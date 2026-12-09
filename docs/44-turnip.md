@@ -122,7 +122,7 @@ actualizaciones · Salir. (Versión del juego = selector dentro de Jugar, como h
 
 **Ajustes → Gráficos y rendimiento:** Preajuste (Bajo/Normal/Alto/Personalizado ★, agrupa
 res+quality+rate) · Resolución interna (`res`: Auto/x1/x2/x3) · Calidad de texturas
-(`quality`) · Pantalla del partido (`screen`: completa / 16:9 PSP) · Cámara (`camera`) ·
+(`quality`) · Pantalla del partido (`screen`: completa / 16:9 PSP) ·
 Lógica del partido (`rate`: 30/60) · Límite de FPS ★.
 
 **Ajustes → Controles y sonido:** Esquema táctil (`controls`) · Mano (`hand`) · Correr en el
@@ -135,6 +135,9 @@ memoria ★ · Restablecer ajustes ★.
 
 **Ajustes → Archivos del juego:** ISO/EBOOT (selector existente) · Datos y saves
 (`SAVEDATA`) · Importar/exportar · Espacio usado.
+
+**Cámara:** sin ajuste. `camera` (CAMERA_*) y `PES6_CAMERA` se retiran; más adelante
+se añadirá una cámara estilo PS2 como **única** cámara del juego (no seleccionable).
 
 **Reglas:** (1) cambiar motor/driver/resolución pide reiniciar la actividad (se avisa en el
 panel); el resto rige desde el siguiente partido. (2) Si el hardware no lo soporta, la fila
