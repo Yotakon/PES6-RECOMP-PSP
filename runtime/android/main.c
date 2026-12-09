@@ -1801,6 +1801,10 @@ static void audio_start(void) {
     if (AAudioStreamBuilder_openStream(b, &stream) == AAUDIO_OK &&
         AAudioStream_requestStart(stream) == AAUDIO_OK) {
         g_audio = stream;
+        /* the device's own buffer is often 4+ bursts: two keep the sound close to the picture */
+        const int32_t burst = AAudioStream_getFramesPerBurst(stream);
+        if (burst > 0) AAudioStream_setBufferSizeInFrames(stream, burst * 2);
+        LOGI("audio burst %d, buffer %d", burst, AAudioStream_getBufferSizeInFrames(stream));
         pes6_audio_set_sink(1);
         LOGI("audio started");
     } else {
