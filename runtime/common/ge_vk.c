@@ -367,6 +367,8 @@ typedef struct {
     int w, h, fmt, bufw, swizzled;
     const uint32_t *repl;
     uint64_t used_at;
+    int slab;                        /* 1 + the texture slab holding the image (0: it has its own memory) */
+    VkDeviceSize soff, ssize;
     uint64_t queued;                 /* g_flush_seq when a queued draw last used it */
     int opaque;
 } gl_tex;
@@ -640,10 +642,101 @@ static void vk_write_sets(gl_tex *e) {
     }
 }
 
+/* ---- texture memory ---------------------------------------------------------------------------
+ * The images of the textures live in a few big blocks (slabs) instead of one allocation each: phones allow
+ * only a few thousand allocations and each costs a kernel call. Like PPSSPP the total has a limit: past
+ * VK_TEX_SOFT the textures not used for a good while are freed (see vk_tex_trim). */
+#define VK_SLAB_BYTES   ((VkDeviceSize)16 << 20)
+#define VK_MAX_SLABS    40
+#define VK_SLAB_SPANS   256
+#define VK_TEX_SOFT     ((VkDeviceSize)128 << 20)
+#define VK_TEX_HARD     ((VkDeviceSize)192 << 20)
+typedef struct { VkDeviceMemory mem; VkDeviceSize size; int type; int n; struct { VkDeviceSize off, size; } fr[VK_SLAB_SPANS]; } vk_slab;
+static vk_slab g_slab[VK_MAX_SLABS];
+static int g_nslab;
+static VkDeviceSize g_tex_bytes;
+
+static VkDeviceSize vk_align(VkDeviceSize v, VkDeviceSize a) { return (v + a - 1) / a * a; }
+
+/* A place for an image of these requirements; 0 and slab/off filled, or -1. */
+static int vk_slab_alloc(const VkMemoryRequirements *rq, int type, int *slab, VkDeviceSize *off, VkDeviceSize *size) {
+    const VkDeviceSize al = rq->alignment ? rq->alignment : 1;
+    for (int i = 0; i < g_nslab; i++) {
+        vk_slab *b = &g_slab[i];
+        if (b->type != type || !b->mem) continue;
+        for (int j = 0; j < b->n; j++) {
+            const VkDeviceSize a = vk_align(b->fr[j].off, al);
+            if (a + rq->size > b->fr[j].off + b->fr[j].size) continue;
+            const VkDeviceSize head = a - b->fr[j].off, tail = b->fr[j].off + b->fr[j].size - (a + rq->size);
+            if (head && tail) {
+                if (b->n == VK_SLAB_SPANS) continue;                 /* no room to split this hole */
+                memmove(&b->fr[j + 2], &b->fr[j + 1], (size_t)(b->n - j - 1) * sizeof b->fr[0]);
+                b->fr[j + 1].off = a + rq->size; b->fr[j + 1].size = tail; b->fr[j].size = head; b->n++;
+            } else if (tail) { b->fr[j].off = a + rq->size; b->fr[j].size = tail; }
+            else if (head) b->fr[j].size = head;
+            else { memmove(&b->fr[j], &b->fr[j + 1], (size_t)(b->n - j - 1) * sizeof b->fr[0]); b->n--; }
+            *slab = i + 1; *off = a; *size = rq->size;
+            return 0;
+        }
+    }
+    int i = -1;
+    for (int k = 0; k < g_nslab; k++) if (!g_slab[k].mem) { i = k; break; }
+    if (i < 0) { if (g_nslab == VK_MAX_SLABS) return -1; i = g_nslab++; }
+    vk_slab *b = &g_slab[i];
+    const VkDeviceSize sz = rq->size > VK_SLAB_BYTES / 2 ? vk_align(rq->size, 65536) : VK_SLAB_BYTES;
+    VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+    ai.allocationSize = sz; ai.memoryTypeIndex = (uint32_t)type;
+    if (vkAllocateMemory(G.dev, &ai, NULL, &b->mem) != VK_SUCCESS) { b->mem = VK_NULL_HANDLE; return -1; }
+    b->size = sz; b->type = type; b->n = 0;
+    if (sz > rq->size) { b->fr[0].off = rq->size; b->fr[0].size = sz - rq->size; b->n = 1; }
+    *slab = i + 1; *off = 0; *size = rq->size;
+    return 0;
+}
+
+static void vk_slab_free(int slab, VkDeviceSize off, VkDeviceSize size) {
+    vk_slab *b = &g_slab[slab - 1];
+    int j = 0;
+    while (j < b->n && b->fr[j].off < off) j++;
+    if (j > 0 && b->fr[j - 1].off + b->fr[j - 1].size == off) { b->fr[j - 1].size += size; j--; }          /* joins the one before */
+    else if (b->n < VK_SLAB_SPANS) { memmove(&b->fr[j + 1], &b->fr[j], (size_t)(b->n - j) * sizeof b->fr[0]); b->fr[j].off = off; b->fr[j].size = size; b->n++; }
+    else return;                                                    /* table full: that hole stays lost until the slab empties */
+    if (j + 1 < b->n && b->fr[j].off + b->fr[j].size == b->fr[j + 1].off) {                            /* and the one after */
+        b->fr[j].size += b->fr[j + 1].size;
+        memmove(&b->fr[j + 1], &b->fr[j + 2], (size_t)(b->n - j - 2) * sizeof b->fr[0]);
+        b->n--;
+    }
+    if (b->n == 1 && b->fr[0].off == 0 && b->fr[0].size == b->size) {      /* the whole slab is free: give it back */
+        vkFreeMemory(G.dev, b->mem, NULL);
+        b->mem = VK_NULL_HANDLE; b->n = 0;
+    }
+}
+
+/* A sampled RGBA image for a texture, in a slab. */
+static int vk_tex_image(gl_tex *e, int w, int h) {
+    VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    ii.imageType = VK_IMAGE_TYPE_2D; ii.format = COLOR_FMT; ii.extent.width = (uint32_t)w; ii.extent.height = (uint32_t)h; ii.extent.depth = 1;
+    ii.mipLevels = 1; ii.arrayLayers = 1; ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT; ii.sharingMode = VK_SHARING_MODE_EXCLUSIVE; ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VKOK(vkCreateImage(G.dev, &ii, NULL, &e->img));
+    VkMemoryRequirements rq;
+    vkGetImageMemoryRequirements(G.dev, e->img, &rq);
+    int t = vk_memtype(rq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (t < 0) t = vk_memtype(rq.memoryTypeBits, 0);
+    if (t < 0 || vk_slab_alloc(&rq, t, &e->slab, &e->soff, &e->ssize) != 0) { vkDestroyImage(G.dev, e->img, NULL); e->img = VK_NULL_HANDLE; return -1; }
+    if (vkBindImageMemory(G.dev, e->img, g_slab[e->slab - 1].mem, e->soff) != VK_SUCCESS) { vk_slab_free(e->slab, e->soff, e->ssize); e->slab = 0; vkDestroyImage(G.dev, e->img, NULL); e->img = VK_NULL_HANDLE; return -1; }
+    VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+    vi.image = e->img; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = COLOR_FMT;
+    vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = 1;
+    VKOK(vkCreateImageView(G.dev, &vi, NULL, &e->view));
+    g_tex_bytes += e->ssize;
+    return 0;
+}
+
 static void vk_drop_tex_image(gl_tex *e) {
     if (e->view) vkDestroyImageView(G.dev, e->view, NULL);
     if (e->img) vkDestroyImage(G.dev, e->img, NULL);
-    if (e->mem) vkFreeMemory(G.dev, e->mem, NULL);
+    if (e->slab) { vk_slab_free(e->slab, e->soff, e->ssize); g_tex_bytes -= e->ssize; e->slab = 0; }
+    else if (e->mem) vkFreeMemory(G.dev, e->mem, NULL);
     e->view = VK_NULL_HANDLE; e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->img_valid = 0;
 }
 
@@ -658,8 +751,7 @@ static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) {
     if (e->img_valid && (e->iw != w || e->ih != h)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
     const int fresh = !e->img_valid;
     if (fresh) {
-        if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-                          &e->img, &e->mem, &e->view) != 0) return -1;
+        if (vk_tex_image(e, w, h) != 0) return -1;
         e->img_valid = 1; e->iw = w; e->ih = h;
         if (!e->set[0]) {
             VkDescriptorSetLayout l4[4] = { G.dsl, G.dsl, G.dsl, G.dsl };
@@ -1383,6 +1475,24 @@ static uint32_t g_ncmds, g_nverts;
 static uint64_t g_flush_seq = 1;     /* counts the submissions of queued draws (gl_tex.queued) */
 static int g_tex_opaque;             /* of the texture gl_texture just returned */
 
+/* Past the soft limit, free the textures nobody has used for a while (PPSSPP: 200 frames, 6 for the palette
+ * variants); past the hard limit, anything older than the frames still in flight. Runs every 13 frames.
+ * A slot a queued draw points at is never touched. */
+static void vk_tex_trim(void) {
+    if (g_tex_bytes <= VK_TEX_SOFT) return;
+    const uint64_t age_old = 200, age_clut = 6, age_min = 8;
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass == 1 && g_tex_bytes <= VK_TEX_HARD) break;
+        for (int i = 0; i < GL_TEX_CACHE; i++) {
+            gl_tex *e = &G.tex[i];
+            if (!e->img_valid || !e->slab || e->queued == g_flush_seq) continue;
+            const uint64_t idle = G.tick - e->used_at;
+            if (idle >= (pass == 0 ? (e->clut_hash ? age_clut : age_old) : age_min)) vk_drop_tex_image(e);
+            if (pass == 1 && g_tex_bytes <= VK_TEX_HARD) break;
+        }
+    }
+}
+
 GE_STAGE static int gl_texture(const draw_ctx *c) {
     const texture *t = &c->tex;
     const uint32_t addr = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
@@ -2040,6 +2150,7 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     if (finish) vkQueueWaitIdle(G.queue);
     const uint64_t t1 = finish ? gl_now() : 0;
     G.tick++;
+    if (G.tick % 13 == 0) vk_tex_trim();
     if (g_gl_timing > 0 && G.tick % 300 == 0) {
         fprintf(stderr, "[vk] %llu flushes, %llu commands; ms: copy %.0f  record+submit %.0f\n",
                 (unsigned long long)g_gl_flushes, (unsigned long long)g_gl_ns[0], g_gl_ns[3] / 1e6, g_gl_ns[4] / 1e6);
