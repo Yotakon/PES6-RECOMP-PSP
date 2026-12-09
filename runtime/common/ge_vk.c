@@ -1185,11 +1185,17 @@ static int vk_init_frames(void) {
     return 0;
 }
 
+static int g_gl_timing;                       /* defined with PES6_GL_TIMING below */
+static uint64_t g_gl_ns[6];
+static inline uint64_t gl_now(void);
+
 /* The slot's previous frame is over: its pool, vertex space and staging are ours again. */
 static void vk_frame_ready(void) {
     vk_frame *f = &G.fr[G.fidx];
     if (f->ready) return;
+    const uint64_t _w = g_gl_timing > 0 ? gl_now() : 0;
     vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+    if (_w) g_gl_ns[5] += gl_now() - _w;          /* waiting for the GPU: the frame is GPU-bound */
     vkResetCommandPool(G.dev, f->pool, 0);
     f->voff = 0;
     f->toff = 0;
@@ -1449,7 +1455,7 @@ typedef struct {
  * 300 presents. The way to find which GL call a mobile driver stalls on. */
 #include <time.h>
 static int g_gl_timing = -1;
-static uint64_t g_gl_ns[6], g_gl_flushes;
+static uint64_t g_gl_flushes;
 static inline uint64_t gl_now(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -2157,8 +2163,8 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     G.tick++;
     if (G.tick % 13 == 0) vk_tex_trim();
     if (g_gl_timing > 0 && G.tick % 300 == 0) {
-        fprintf(stderr, "[vk] %llu flushes, %llu commands; ms: copy %.0f  record+submit %.0f\n",
-                (unsigned long long)g_gl_flushes, (unsigned long long)g_gl_ns[0], g_gl_ns[3] / 1e6, g_gl_ns[4] / 1e6);
+        fprintf(stderr, "[vk] %llu flushes, %llu commands; ms: copy %.0f  record+submit %.0f  GPU wait %.0f\n",
+                (unsigned long long)g_gl_flushes, (unsigned long long)g_gl_ns[0], g_gl_ns[3] / 1e6, g_gl_ns[4] / 1e6, g_gl_ns[5] / 1e6);
         fprintf(stderr, "[vk] per frame: %llu tris, %llu alpha tested, %llu blended, %llu no depth, %llu clears; %s\n",
                 (unsigned long long)g_gl_mix[0] / 300, (unsigned long long)g_gl_mix[1] / 300, (unsigned long long)g_gl_mix[2] / 300,
                 (unsigned long long)g_gl_mix[3] / 300, (unsigned long long)g_gl_mix[4] / 300, g_gl_first);
