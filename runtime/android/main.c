@@ -2819,9 +2819,9 @@ static const char *pick_root(struct android_app *app) {
     static const char *const sub[] = { "drivers", "mods", "audio" };
     char p[300];
     for (size_t i = 0; i < sizeof sub / sizeof sub[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, sub[i]); mkdir(p, 0755); }
-    /* the layout of Kitserver 6 (PC) without its GDB level: uni (kits), faces, hair, boots, balls, afs */
+    /* inside mods/: the layout of Kitserver 6 (PC) without its GDB level: uni (kits), faces, hair, boots, balls, afs */
     static const char *const ks[] = { "uni", "faces", "hair", "boots", "balls", "balls/mdl", "afs", "afs/0_text" };
-    for (size_t i = 0; i < sizeof ks / sizeof ks[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, ks[i]); mkdir(p, 0755); }
+    for (size_t i = 0; i < sizeof ks / sizeof ks[0]; i++) { snprintf(p, sizeof p, "%s/mods/%s", root, ks[i]); mkdir(p, 0755); }
     snprintf(p, sizeof p, "%s/drivers", root);
     if (access(root, W_OK) != 0 || access(p, W_OK) != 0) return fallback;
     return root;
@@ -2930,7 +2930,7 @@ void android_main(struct android_app *app) {
     pes6_tuning_init(dir);                      /* gameplay parameters: <files>/tuning.txt (docs/25 §2) */
     pes6_tuning_apply_data("EBOOT.elf");
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
-    pes6_kserv_init(dir);
+    pes6_kserv_init(mods);
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     psp_sysmem_set_range((module_end + 0xFFu) & ~0xFFu, 0);
     psp_cpu_reset();
@@ -2956,7 +2956,7 @@ void android_main(struct android_app *app) {
     }
 
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
-    pes6_afs_entries_load(dir);                  /* <root>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
+    pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution and quality (settings.h) */
         scale = pes6_settings_scale(cs, g_h);

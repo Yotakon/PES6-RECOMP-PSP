@@ -3,7 +3,7 @@
 Fuente de la lógica: rama `pes6-kitserver` de `Yotakon/PES-PSP` (`pes6-kitserver/src/main.c`, `README.md`,
 `docs/formato-pes6-psp.md`, `docs/minikits-kitserver-pc.md`). La estructura sigue Kitserver 6 de PC, sin el nivel `GDB`.
 
-## Carpetas (raíz `/sdcard/PES6Recomp`)
+## Carpetas (dentro de `/sdcard/PES6Recomp/mods/`)
 
 | Carpeta | Contenido | Estado |
 |---|---|---|
