@@ -10,6 +10,9 @@
  * scaled; nothing is taken from the game's data. Its words are in the phone's language (lang.h). */
 #include "launcher.h"
 #include "menu_bg.h"
+#ifndef PES6_APP_VERSION
+#define PES6_APP_VERSION "dev"
+#endif
 #include "lang.h"
 #include "patch.h"
 #include "online.h"
@@ -235,6 +238,8 @@ static const font_style VALUE = { 10, 0.84f, 0.0f, 0.38f, 0.2f, 0 };
 static const font_style HELP  = { 7, 0.82f, 0.0f, 0.44f, 0.2f, 0 };
 static const font_style PLAY  = { 14, 0.88f, 0.0f, 0.36f, 0.7f, 1 };
 static const font_style BODY  = { 8, 0.80f, 0.0f, 0.42f, 0.2f, 0 };     /* the schemes' descriptions */
+static const font_style DBODY = { 6.2f, 0.80f, 0.0f, 0.42f, 0.2f, 0 };   /* the controls page's text */
+static const font_style DHEAD = { 6.6f, 0.82f, 0.0f, 0.42f, 0.5f, 1 };
 static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* inside the picture's small controls */
 
 /* Layout, in 480x272 units. */
@@ -268,6 +273,7 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define SEL_RUN   (CTRL_COUNT + 1)                     /* ctl_sel: the switch (CTRL_COUNT is EDITAR) */
 #define EDIT_X    ROW_X
 #define EDIT_Y    232
+#define CTL_BW    66          /* EDITAR and Mano share the width left of the preview */
 #define PV_X      184
 #define PV_Y      10
 #define PV_W      260
@@ -275,7 +281,7 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define TEXT_Y    (PV_Y + PV_H + 6)
 #define TEXT_H    (264 - TEXT_Y)
 #define TEXT_PAD  8
-#define TEXT_LINE 13.0f
+#define TEXT_LINE 10.0f
 #define BAR_W     3          /* the scroll bar */
 
 /* The backdrop, made once per scale: deep blue fading to black, a cool glow up on the right,
@@ -467,13 +473,17 @@ static void chevron(uint32_t *px, float cx, float cy, float r, int right, uint32
 }
 
 /* A quiet lozenge with a label: CONTROLES and EDITAR. */
-static void side_button(uint32_t *px, float x, float y, const char *label, int focus) {
-    if (focus) rrect(px, x - 3, y - 3, SIDE_W + 6, SIDE_H + 6, 9, 0, RGB(130, 180, 255), 0.30f);
-    rrect2(px, x, y, SIDE_W, SIDE_H, 6, 0, focus ? RGB(60, 104, 200) : RGB(30, 52, 110),
+static void side_button_w(uint32_t *px, float x, float y, float W_, const char *label, int focus) {
+    if (focus) rrect(px, x - 3, y - 3, W_ + 6, SIDE_H + 6, 9, 0, RGB(130, 180, 255), 0.30f);
+    rrect2(px, x, y, W_, SIDE_H, 6, 0, focus ? RGB(60, 104, 200) : RGB(30, 52, 110),
            focus ? RGB(24, 50, 130) : RGB(14, 26, 64), 1);
-    rrect(px, x, y, SIDE_W, SIDE_H, 6, 0.75f, RGB(150, 180, 240), focus ? 0.8f : 0.4f);
-    text_draw(px, x + (SIDE_W - text_width(label, &VALUE)) / 2, y + (SIDE_H - VALUE.cap) / 2, label, &VALUE,
+    rrect(px, x, y, W_, SIDE_H, 6, 0.75f, RGB(150, 180, 240), focus ? 0.8f : 0.4f);
+    const font_style *fs = text_width(label, &VALUE) <= W_ - 8 ? &VALUE : &BODY;
+    text_draw(px, x + (W_ - text_width(label, fs)) / 2, y + (SIDE_H - fs->cap) / 2, label, fs,
               RGB(230, 238, 255), RGB(190, 210, 245), 0);
+}
+static void side_button(uint32_t *px, float x, float y, const char *label, int focus) {
+    side_button_w(px, x, y, SIDE_W, label, focus);
 }
 
 /* ---- the Controls page -------------------------------------------------------- */
@@ -644,7 +654,7 @@ static void desc_wrap(int scheme) {
                 if (n < sizeof t) {
                     memcpy(t, p, n);
                     t[n] = 0;
-                    if (text_width(t, head ? &SUB : &BODY) <= width) break;
+                    if (text_width(t, head ? &DHEAD : &DBODY) <= width) break;
                 }
                 const char *q = cut - 1;
                 while (q > p && *q != ' ') q--;
@@ -827,7 +837,7 @@ static void description_render(int scheme) {
     for (int i = 0; i < g_ndesc; i++) {
         const uint32_t c = g_desc[i].head ? RGB(255, 236, 160) : RGB(216, 224, 242);
         text_draw(g_text_px, PV_X + TEXT_PAD, TEXT_PAD + (float)i * TEXT_LINE, g_desc[i].s,
-                  g_desc[i].head ? &SUB : &BODY, c, c, 0);
+                  g_desc[i].head ? &DHEAD : &DBODY, c, c, 0);
     }
     g_canvas_h = 0;
 }
@@ -939,8 +949,8 @@ static void controls_static(const pes6_launcher *l, uint32_t *px) {
         text_draw(px, ROW_X + 12, y + (LIST_H - LABEL.cap) / 2, scheme_name(i), &LABEL, c, c, 0);
     }
     run_switch(l, px);
-    side_button(px, EDIT_X, EDIT_Y, L("Edit", "Editar"), l->ctl_sel == CTRL_COUNT);
-    side_button(px, EDIT_X + SIDE_W + 8, EDIT_Y, l->s->hand ? L("Left hand", "Mano izq.") : L("Right hand", "Mano der."),
+    side_button_w(px, EDIT_X, EDIT_Y, CTL_BW, L("Edit", "Editar"), l->ctl_sel == CTRL_COUNT);
+    side_button_w(px, EDIT_X + CTL_BW + 4, EDIT_Y, CTL_BW, l->s->hand ? L("Left hand", "Mano izq.") : L("Right hand", "Mano der."),
                 l->ctl_sel == SEL_HAND);
     preview_draw(l, px);
     rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 6, 0, TEXT_BG, 1);
@@ -961,9 +971,9 @@ static int inside(float x, float y, float rx, float ry, float rw, float rh, floa
 static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
         if (inside(x, y, BACK_X, BACK_Y, BACK_W, BACK_H, 8)) { l->page = 5; return -1; }
-        if (inside(x, y, EDIT_X, EDIT_Y, SIDE_W, SIDE_H, 6)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
+        if (inside(x, y, EDIT_X, EDIT_Y, CTL_BW, SIDE_H, 6)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
         if (inside(x, y, ROW_X, RUN_Y, LIST_W, RUN_H, 2)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
-        if (inside(x, y, EDIT_X + SIDE_W + 8, EDIT_Y, SIDE_W, SIDE_H, 6)) { l->ctl_sel = SEL_HAND; l->s->hand = !l->s->hand; }
+        if (inside(x, y, EDIT_X + CTL_BW + 4, EDIT_Y, CTL_BW, SIDE_H, 6)) { l->ctl_sel = SEL_HAND; l->s->hand = !l->s->hand; }
         for (int i = 0; i < CTRL_COUNT; i++)
             if (inside(x, y, ROW_X, LIST_Y + i * LIST_DY, LIST_W, LIST_DY, 0)) controls_pick(l, i);
     }
@@ -1536,6 +1546,155 @@ static int online_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
     return -1;
 }
 
+
+/* ---- strokes, slanted bars and icons for the gold pages ------------------------------------- */
+
+/* A thick line with round ends, antialiased. */
+static void line_k(uint32_t *px, float x0, float y0, float x1, float y1, float w, uint32_t c, float alpha) {
+    x0 *= K; y0 *= K; x1 *= K; y1 *= K; w *= K * 0.5f;
+    const int ax = (int)(fminf(x0, x1) - w - 1), bx = (int)(fmaxf(x0, x1) + w + 1);
+    const int ay = (int)(fminf(y0, y1) - w - 1), by = (int)(fmaxf(y0, y1) + w + 1);
+    const float dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy;
+    for (int y = ay; y <= by; y++)
+        for (int x = ax; x <= bx; x++) {
+            if (x < 0 || y < 0 || x >= BW || y >= BH) continue;
+            const float qx = x + 0.5f - x0, qy = y + 0.5f - y0;
+            const float t = len2 > 0 ? clampf((qx * dx + qy * dy) / len2, 0, 1) : 0;
+            const float ex = qx - dx * t, ey = qy - dy * t;
+            const float a = clampf(w - sqrtf(ex * ex + ey * ey) + 0.5f, 0, 1);
+            if (a > 0) px[y * BW + x] = mix(px[y * BW + x], c, a * alpha);
+        }
+}
+
+/* A parallelogram (the top edge pushed right by `skew`), filled with a vertical gradient and/or outlined. */
+static void slant(uint32_t *px, float x, float y, float w, float h, float skew, float ring, uint32_t c, uint32_t c2,
+                  float alpha) {
+    x *= K; y *= K; w *= K; h *= K; skew *= K; ring *= K;
+    for (int py = (int)y - 1; py <= (int)(y + h) + 1; py++)
+        for (int qx = (int)(x - 1); qx <= (int)(x + w + skew) + 1; qx++) {
+            if (qx < 0 || py < 0 || qx >= BW || py >= BH) continue;
+            const float fy = clampf(((float)py + 0.5f - y) / h, 0, 1);
+            const float xl = x + skew * (1 - fy), xr = xl + w, X = (float)qx + 0.5f, Y = (float)py + 0.5f;
+            const float dh = fminf(X - xl, xr - X) * (h / sqrtf(h * h + skew * skew)), dv = fminf(Y - y, y + h - Y);
+            const float d = fminf(dh, dv);
+            float a = clampf(d + 0.5f, 0, 1);
+            if (ring > 0) a *= clampf(ring - d + 0.5f, 0, 1);
+            if (a > 0) px[py * BW + qx] = mix(px[py * BW + qx], c == c2 ? c : lerp_rgb(c, c2, fy), a * alpha);
+        }
+}
+
+enum { IC_GEAR, IC_PAD, IC_SCREEN, IC_SPEAKER, IC_DATA, IC_INFO, IC_CHIP, IC_FPS, IC_ASPECT, IC_MAGNIFY, IC_SUN,
+       IC_FULL, IC_PLAY, IC_GLOBE, IC_QUIT };
+
+/* A 14-unit icon centred on (cx, cy). */
+static void icon(uint32_t *px, int kind, float cx, float cy, uint32_t c) {
+    switch (kind) {
+    case IC_GEAR:
+        disc(px, cx, cy, 5.2f, 2.3f, c, 1);
+        for (int i = 0; i < 8; i++) {
+            const float a = (float)i * 0.785398f, ca = cosf(a), sa = sinf(a);
+            line_k(px, cx + ca * 5, cy + sa * 5, cx + ca * 6.8f, cy + sa * 6.8f, 2.2f, c, 1);
+        }
+        break;
+    case IC_PAD:
+        rrect(px, cx - 7, cy - 4, 14, 8.5f, 4, 0, c, 1);
+        line_k(px, cx - 4.2f, cy - 0.5f, cx - 1.8f, cy - 0.5f, 1.3f, RGB(14, 14, 16), 1);
+        line_k(px, cx - 3, cy - 1.8f, cx - 3, cy + 0.8f, 1.3f, RGB(14, 14, 16), 1);
+        disc(px, cx + 2.6f, cy - 1.2f, 0.9f, 0, RGB(14, 14, 16), 1);
+        disc(px, cx + 4.4f, cy + 0.5f, 0.9f, 0, RGB(14, 14, 16), 1);
+        break;
+    case IC_SCREEN:
+        rrect(px, cx - 7, cy - 5.5f, 14, 9.5f, 1.5f, 1.4f, c, 1);
+        line_k(px, cx - 3, cy + 6, cx + 3, cy + 6, 1.4f, c, 1);
+        line_k(px, cx, cy + 4, cx, cy + 6, 1.4f, c, 1);
+        break;
+    case IC_SPEAKER:
+        rrect(px, cx - 6.5f, cy - 2.2f, 4, 4.4f, 0.8f, 0, c, 1);
+        line_k(px, cx - 3, cy - 2.2f, cx + 0.8f, cy - 5, 1.6f, c, 1);
+        line_k(px, cx - 3, cy + 2.2f, cx + 0.8f, cy + 5, 1.6f, c, 1);
+        line_k(px, cx + 0.8f, cy - 5, cx + 0.8f, cy + 5, 1.6f, c, 1);
+        chevron(px, cx + 3.6f, cy, 2.6f, 1, c, 1);
+        chevron(px, cx + 5.8f, cy, 4.2f, 1, c, 0.9f);
+        break;
+    case IC_DATA:
+        for (int i = 0; i < 3; i++) rrect(px, cx - 5.5f, cy - 6 + i * 4.4f, 11, 3.4f, 1.7f, 0, c, 1);
+        break;
+    case IC_INFO:
+        disc(px, cx, cy, 6.2f, 0, c, 1);
+        disc(px, cx, cy - 3.1f, 0.95f, 0, RGB(14, 14, 16), 1);
+        line_k(px, cx, cy - 1, cx, cy + 3.4f, 1.7f, RGB(14, 14, 16), 1);
+        break;
+    case IC_CHIP:
+        rrect(px, cx - 4, cy - 4, 8, 8, 1.2f, 0, c, 1);
+        for (int i = 0; i < 3; i++) {
+            const float o = -2.4f + 2.4f * i;
+            line_k(px, cx + o, cy - 6.4f, cx + o, cy - 4, 1.1f, c, 1);
+            line_k(px, cx + o, cy + 4, cx + o, cy + 6.4f, 1.1f, c, 1);
+            line_k(px, cx - 6.4f, cy + o, cx - 4, cy + o, 1.1f, c, 1);
+            line_k(px, cx + 4, cy + o, cx + 6.4f, cy + o, 1.1f, c, 1);
+        }
+        break;
+    case IC_FPS:
+        rrect(px, cx - 7, cy - 4.5f, 14, 9, 2, 1.2f, c, 1);
+        text_draw(px, cx - text_width("FPS", &TINY) / 2, cy - TINY.cap / 2, "FPS", &TINY, c, c, 0);
+        break;
+    case IC_ASPECT:
+        rrect(px, cx - 7, cy - 5, 14, 10, 1.8f, 1.4f, c, 1);
+        rrect(px, cx - 4.8f, cy - 2.8f, 5.5f, 4, 0.8f, 0, c, 1);
+        break;
+    case IC_MAGNIFY:
+        disc(px, cx - 1.5f, cy - 1.5f, 4.8f, 3.2f, c, 1);
+        line_k(px, cx + 2, cy + 2, cx + 6, cy + 6, 2, c, 1);
+        break;
+    case IC_SUN:
+        disc(px, cx, cy, 3.2f, 0, c, 1);
+        for (int i = 0; i < 8; i++) {
+            const float a = (float)i * 0.785398f, ca = cosf(a), sa = sinf(a);
+            line_k(px, cx + ca * 4.8f, cy + sa * 4.8f, cx + ca * 6.8f, cy + sa * 6.8f, 1.4f, c, 1);
+        }
+        break;
+    case IC_FULL:
+        for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2) {
+                line_k(px, cx + sx * 6.5f, cy + sy * 6.5f, cx + sx * 2.8f, cy + sy * 6.5f, 1.7f, c, 1);
+                line_k(px, cx + sx * 6.5f, cy + sy * 6.5f, cx + sx * 6.5f, cy + sy * 2.8f, 1.7f, c, 1);
+            }
+        break;
+    case IC_PLAY:
+        for (float t = -5.5f; t <= 5.5f; t += 0.5f) {
+            const float k = 1 - fabsf(t) / 5.5f;
+            line_k(px, cx - 3.5f, cy + t, cx - 3.5f + 9 * k, cy + t, 1, c, 1);
+        }
+        break;
+    case IC_GLOBE:
+        disc(px, cx, cy, 6.4f, 5.0f, c, 1);
+        line_k(px, cx - 6, cy, cx + 6, cy, 1.1f, c, 1);
+        line_k(px, cx, cy - 6.4f, cx, cy + 6.4f, 1.1f, c, 1);
+        disc(px, cx, cy, 3.0f, 2.0f, c, 1);
+        break;
+    default: /* QUIT: a door with an arrow */
+        rrect(px, cx - 6, cy - 6, 8, 12, 1, 1.4f, c, 1);
+        line_k(px, cx - 1, cy, cx + 6.5f, cy, 1.6f, c, 1);
+        chevron(px, cx + 4.6f, cy, 3, 1, c, 1);
+        break;
+    }
+}
+
+static int row_icon(int kind) {
+    switch (kind) {
+    case ROW_GFX: return IC_CHIP;
+    case ROW_RATE: return IC_FPS;
+    case ROW_SCREEN: return IC_ASPECT;
+    case ROW_WINDOW: return IC_FULL;
+    case ROW_RES: return IC_SCREEN;
+    case ROW_QUALITY: return IC_MAGNIFY;
+    case ROW_SHADERS: return IC_SUN;
+    case ROW_VSYNC: return IC_SCREEN;
+    case ROW_VOLUME: case ROW_MUSIC: case ROW_EFFECTS: case ROW_OUTPUT: return IC_SPEAKER;
+    default: return IC_DATA;
+    }
+}
+
 /* ---- the main menu and Settings (docs/44 §7-§9): black and gold, PES 6 -------------------------
  * Page 4: Jugar, Ajustes, Salir. Page 5: the six sections on the left (General, Graficos, Audio,
  * Controles, Gestion de datos, Acerca de) and the section's rows on the right, with a line or two
@@ -1657,21 +1816,48 @@ static const uint32_t *backdrop_gold(void) {
 }
 
 static void gold_header(uint32_t *px, const char *sub) {
-    text_draw(px, 16, 8, "PES 6", &PLAY, GOLD_HI, GOLD, 0);
-    text_draw(px, 16 + text_width("PES 6", &PLAY) + 8, 12, "PSP RECOMP", &TITLE, RGB(240, 240, 240), RGB(200, 200, 200), 0);
+    slant(px, 0, 0, W, 36, 0, 0, RGB(4, 4, 4), RGB(14, 12, 6), 0.88f);
+    slant(px, 292, 30, 190, 5, 22, 0, GOLD_HI, GOLD_LO, 1);          /* the gold swoosh */
+    slant(px, 262, 33, 110, 2, 16, 0, GOLD, GOLD_LO, 0.9f);
+    rrect2(px, 0, 35, 300, 2.2f, 0.9f, 0, GOLD_HI, GOLD_LO, 1);
+    text_draw(px, 14, 6, "PES", &PLAY, GOLD_HI, GOLD, 0);
+    const float bx = 14 + text_width("PES", &PLAY) + 4;
+    rrect2(px, bx, 4, 22, 24, 4, 0, GOLD_HI, GOLD_LO, 1);
+    text_draw(px, bx + (22 - text_width("6", &PLAY)) / 2, 6, "6", &PLAY, INK, INK, 0);
+    text_draw(px, bx + 30, 5, "PSP", &TITLE, RGB(245, 245, 245), RGB(200, 200, 200), 0);
+    text_draw(px, bx + 30, 17, "RECOMP", &TITLE, GOLD_HI, GOLD, 0);
     const float w = text_width(sub, &SUB);
-    text_draw(px, W - 16 - w, 16, sub, &SUB, RGB(235, 235, 235), RGB(200, 200, 200), 0);
-    rrect2(px, 12, 36, W - 24, 1.5f, 0.7f, 0, GOLD_HI, GOLD_LO, 1);
+    text_draw(px, W - 18 - w, 10, sub, &SUB, RGB(240, 240, 240), RGB(200, 200, 200), 0);
 }
 
 static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus) {
     if (focus) {
-        rrect(px, x - 2, y - 2, w + 4, h + 4, 7, 0, GOLD, 0.25f);
-        rrect2(px, x, y, w, h, 5, 0, RGB(255, 222, 80), RGB(214, 150, 10), 1);
-        rrect(px, x, y, w, h, 5, 0.75f, RGB(255, 240, 170), 0.9f);
+        slant(px, x - 2, y - 2, w + 4, h + 4, 6, 0, GOLD, GOLD, 0.22f);
+        slant(px, x, y, w, h, 6, 0, RGB(255, 226, 90), RGB(214, 150, 10), 1);
+        slant(px, x, y, w, h * 0.45f, 6 * 0.45f, 0, RGB(255, 244, 180), RGB(255, 226, 90), 0.55f);
     } else {
-        rrect2(px, x, y, w, h, 5, 0, RGB(30, 30, 32), RGB(10, 10, 12), 0.85f);
-        rrect(px, x, y, w, h, 5, 0.75f, RGB(120, 100, 40), 0.5f);
+        slant(px, x, y, w, h, 6, 0, RGB(34, 34, 36), RGB(10, 10, 12), 0.88f);
+        slant(px, x, y, w, h, 6, 0.9f, RGB(120, 100, 40), RGB(120, 100, 40), 0.6f);
+    }
+}
+
+/* The key legend along the bottom: D-pad Select, X Confirm, O Back. */
+static void gold_footer(uint32_t *px, int back) {
+    slant(px, 0, 248, W, 24, 0, 0, RGB(4, 4, 4), RGB(14, 12, 6), 0.92f);
+    rrect2(px, 0, 247, W, 1.6f, 0.8f, 0, GOLD_LO, GOLD_HI, 1);
+    const uint32_t tc = RGB(235, 235, 235), ic = RGB(215, 215, 215);
+    float x = 116;
+    line_k(px, x - 5, 260, x + 5, 260, 1.6f, ic, 1); line_k(px, x, 255, x, 265, 1.6f, ic, 1);
+    text_draw(px, x + 10, 256, L("Select", "Seleccionar"), &HELP, tc, tc, 0);
+    x = 220;
+    disc(px, x, 260, 6, 4.8f, RGB(120, 150, 255), 1);
+    line_k(px, x - 2.4f, 257.6f, x + 2.4f, 262.4f, 1.3f, RGB(120, 150, 255), 1);
+    line_k(px, x + 2.4f, 257.6f, x - 2.4f, 262.4f, 1.3f, RGB(120, 150, 255), 1);
+    text_draw(px, x + 10, 256, L("Confirm", "Confirmar"), &HELP, tc, tc, 0);
+    if (back) {
+        x = 318;
+        disc(px, x, 260, 6, 4.8f, RGB(255, 90, 90), 1);
+        text_draw(px, x + 10, 256, L("Back", "Atras"), &HELP, tc, tc, 0);
     }
 }
 
@@ -1691,10 +1877,11 @@ static void menu_draw(const pes6_launcher *l, uint32_t *px) {
         const int f = l->menu_sel == i;
         gold_bar(px, MM_X, y, MM_W, MM_H, f);
         const uint32_t c = f ? INK : RGB(225, 225, 225);
-        text_draw(px, MM_X + 22, y + (MM_H - PLAY.cap) / 2, mm_label(i), &PLAY, c, c, 0);
+        static const int ic[4] = { IC_PLAY, IC_GLOBE, IC_GEAR, IC_QUIT };
+        icon(px, ic[i], MM_X + 22, y + MM_H / 2.0f, f ? INK : GOLD_HI);
+        text_draw(px, MM_X + 44, y + (MM_H - PLAY.cap) / 2, mm_label(i), &PLAY, c, c, 0);
     }
-    const char *keys = L("\x04 Accept", "\x04 Aceptar");
-    text_draw(px, W - 16 - text_width(keys, &HELP), 254.5f, keys, &HELP, RGB(200, 180, 110), RGB(200, 180, 110), 0);
+    gold_footer(px, 0);
 }
 
 static int menu_play(pes6_launcher *l) {
@@ -1751,9 +1938,11 @@ static void set_draw(const pes6_launcher *l, uint32_t *px) {
         const int cur = i == l->set_sec, f = cur && !l->set_in;
         if (cur) gold_bar(px, ST_SX, y, ST_SW, ST_SH, f);
         else gold_bar(px, ST_SX, y, ST_SW, ST_SH, 0);
-        if (cur && !f) rrect(px, ST_SX, y, ST_SW, ST_SH, 5, 1.2f, GOLD, 0.8f);
+        if (cur && !f) slant(px, ST_SX, y, ST_SW, ST_SH, 6, 1.2f, GOLD, GOLD, 0.9f);
         const uint32_t c = f ? INK : cur ? GOLD_HI : RGB(210, 210, 210);
-        text_draw(px, ST_SX + 12, y + (ST_SH - LABEL.cap) / 2, sec_name(i), &LABEL, c, c, 0);
+        static const int sic[SEC_COUNT] = { IC_GEAR, IC_SCREEN, IC_SPEAKER, IC_PAD, IC_DATA, IC_INFO };
+        icon(px, sic[i], ST_SX + 15, y + ST_SH / 2.0f, f ? INK : GOLD_HI);
+        text_draw(px, ST_SX + 30, y + (ST_SH - LABEL.cap) / 2, sec_name(i), &LABEL, c, c, 0);
     }
     /* the rows' panel */
     rrect2(px, ST_RX - 4, ST_RY - 4, ST_RW + 8, 4 * ST_RDY + 4, 7, 0, RGB(24, 22, 14), RGB(8, 8, 8), 0.6f);
@@ -1763,7 +1952,7 @@ static void set_draw(const pes6_launcher *l, uint32_t *px) {
     if (sec == SEC_ABOUT) {
         char build[64];
         snprintf(build, sizeof build, "%s%s", L("Build: ", "Compilado: "), __DATE__);
-        const char *lines[] = { "PES 6 PSP RECOMP",
+        const char *lines[] = { "PES 6 PSP RECOMP  v" PES6_APP_VERSION,
             L("Unofficial fan port of PES 6 (PSP) to Android.", "Port no oficial de PES 6 (PSP) a Android."),
             L("Bring your own copy of the game.", "Trae tu propia copia del juego."),
             "GPL-3.0  -  psprecomp / allegrexrecomp, Havenii",
@@ -1789,7 +1978,8 @@ static void set_draw(const pes6_launcher *l, uint32_t *px) {
             rrect(px, ST_RX, y, ST_RW, ST_RH, 5, 0.75f, RGB(255, 240, 170), 0.9f);
         } else if (i < n - 1) fill(px, ST_RX + 6, (int)(y + ST_RDY - 2), ST_RW - 12, 1, RGB(60, 52, 24));
         const uint32_t lc = f ? INK : dis ? RGB(130, 126, 110) : RGB(235, 235, 235);
-        text_draw(px, ST_RX + 12, y + (ST_RH - LABEL.cap) / 2, set_label(l, kind), &LABEL, lc, lc, 0);
+        icon(px, row_icon(kind), ST_RX + 16, y + ST_RH / 2.0f, f ? INK : dis ? RGB(130, 126, 110) : GOLD_HI);
+        text_draw(px, ST_RX + 32, y + (ST_RH - LABEL.cap) / 2, set_label(l, kind), &LABEL, lc, lc, 0);
         const char *names[8];
         int cur = 0;
         const int nc = row_choices(l, kind, names, &cur);
@@ -1813,9 +2003,7 @@ static void set_draw(const pes6_launcher *l, uint32_t *px) {
         text_draw(px, ST_RX + 5.5f, ST_IY + ST_IH / 2.0f - 4.5f, "i", &HELP, INK, INK, 0);
         help_lines(px, ST_RX + 20, ST_IY + 7, help);
     }
-    text_draw(px, 16, 254.5f, L("O  Back", "O  Atras"), &HELP, RGB(200, 180, 110), RGB(200, 180, 110), 0);
-    const char *keys = L("\x04 Accept   < > Change", "\x04 Aceptar   < > Cambiar");
-    text_draw(px, W - 16 - text_width(keys, &HELP), 254.5f, keys, &HELP, RGB(200, 180, 110), RGB(200, 180, 110), 0);
+    gold_footer(px, 1);
 }
 
 static void controls_open(pes6_launcher *l);
@@ -1867,9 +2055,9 @@ static int set_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     return -1;
 }
 
-void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
+static void draw_pages(const pes6_launcher *l, uint32_t *px, int scale) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
-    const uint32_t *bg = l->page == 4 || l->page == 5 ? backdrop_gold() : backdrop();
+    const uint32_t *bg = backdrop_gold();
     if (bg) memcpy(px, bg, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
     if (l->page == 4) { menu_draw(l, px); return; }
     if (l->page == 5) { set_draw(l, px); return; }
@@ -1948,6 +2136,26 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
     }
     const char *keys = L("\x04 Accept   < > Change", "\x04 Aceptar   < > Cambiar");
     text_draw(px, ROW_X + ROW_W - text_width(keys, &HELP), 254.5f, keys, &HELP, RGB(120, 136, 180), RGB(120, 136, 180), 0);
+}
+
+/* The Controls, Patches and Online pages were drawn in the PS2's blues; recolour whatever is blue to the
+ * PES 6 gold (same brightness), so the whole launcher has one look. */
+static void recolor_gold(uint32_t *px) {
+    for (size_t i = 0, n = (size_t)BW * (size_t)BH; i < n; i++) {
+        const uint32_t p = px[i];
+        const int r = (int)(p & 255), g = (int)((p >> 8) & 255), b = (int)((p >> 16) & 255);
+        const int d = b - r;
+        if (d <= 8 || b < g) continue;
+        const float s = d >= 80 ? 1.0f : (float)d / 80.0f, v = (float)b;
+        const float tr = v, tg = v * 0.80f, tb = v * 0.14f;
+        const int nr = (int)(r + (tr - r) * s), ng = (int)(g + (tg - g) * s), nb = (int)(b + (tb - b) * s);
+        px[i] = RGB(nr > 255 ? 255 : nr, ng > 255 ? 255 : ng, nb > 255 ? 255 : nb);
+    }
+}
+
+void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
+    draw_pages(l, px, scale);
+    if (l->page != 4 && l->page != 5) recolor_gold(px);
 }
 
 /* ---- the touch controls' editor ------------------------------------------------------------ */

@@ -34,10 +34,13 @@
 set -euo pipefail
 BUNDLE=0; INSTALL=0; MODS=0; ISO=0; RELEASE=0
 for a in "$@"; do case "$a" in bundle) BUNDLE=1; MODS=1;; mods) MODS=1;; iso) ISO=1; MODS=1;; install) INSTALL=1;; release) RELEASE=1;; esac; done
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Version: VERSION env, else the VERSION file (1.0.0; 1.0.1 for small changes, 1.2.0 for big ones, 2.0.0 for huge ones).
+VERSION="${VERSION:-$(tr -d ' \n' < "$ROOT/VERSION")}"
+[[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?$ ]] || { echo "VERSION=<major>.<minor>[.<patch>]"; exit 1; }
+VERSION_CODE=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + ${BASH_REMATCH[4]:-0} ))
 if [ "$RELEASE" = 1 ]; then
     [ "$ISO" = 1 ] || { echo "release: only the iso APK is published"; exit 1; }
-    [[ "${VERSION:-}" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?$ ]] || { echo "release: VERSION=<major>.<minor>[.<patch>]"; exit 1; }
-    VERSION_CODE=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + ${BASH_REMATCH[4]:-0} ))
     RKS="${PES6_KEYSTORE:-$HOME/.android/pes6-release.jks}"
     [ -f "$RKS" ] && [ -f "$RKS.pass" ] || { echo "release: no key at $RKS (+ $RKS.pass)"; exit 1; }
 fi
@@ -73,7 +76,7 @@ PY
 cmake -S "$ROOT/runtime/android" -B "$ROOT/runtime/android/build" \
       -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
       -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
-      -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" -DPES6_VULKAN="$([ -n "${VULKAN:-}" ] && echo ON || echo OFF)" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
+      -DPES6_APP_VERSION="$VERSION" -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" -DPES6_VULKAN="$([ -n "${VULKAN:-}" ] && echo ON || echo OFF)" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
   || { mkdir -p "$OUT"; tail -20 "$OUT.cmake.log"; exit 1; }
 cmake --build "$ROOT/runtime/android/build" -j${JOBS:-}
 # The lobby server must really be in the library (a wrong source path once left it out silently).
@@ -91,14 +94,14 @@ for lib in libpes6.so libpes6_gl.so libpes6_vk.so; do
 done
 # Launcher icon (tools/app_icon.py): from the user's logo in mods/app_icon/ when there is
 # one (not versioned), else a plain one.
-ICON_SRC=$(ls "$ROOT"/mods/app_icon/icon.* 2>/dev/null | head -1 || true)
+ICON_SRC=$(ls "$ROOT"/assets/app_icon/icon.* "$ROOT"/mods/app_icon/icon.* 2>/dev/null | head -1 || true)
 python3 "$ROOT/tools/app_icon.py" ${ICON_SRC:+"$ICON_SRC"} "$OUT/res"
 cp -R "$ROOT/runtime/android/res/." "$OUT/res/"     # the theme (values*/styles.xml): screen cutout
 "$BT/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM/android.jar" \
     --manifest "$ROOT/runtime/android/AndroidManifest.xml" "$OUT/res.zip" \
     $( [ "$ISO" = 1 ] && echo --rename-manifest-package "$PKG" ) \
-    $( [ "$RELEASE" = 1 ] && echo --version-name "$VERSION" --version-code "$VERSION_CODE" --replace-version )
+    --version-name "$VERSION" --version-code "$VERSION_CODE" --replace-version
 (cd "$OUT/pkg" && zip -q -r ../base.apk lib)
 # Java helpers (Wi-Fi Direct): classes.dex at the APK root.
 mkdir -p "$OUT/classes" "$OUT/dex"
