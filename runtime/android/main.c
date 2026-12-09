@@ -42,6 +42,7 @@ void pes6_vk_swap(void);
 void pes6_vk_overlay(const void *verts, int n, int w, int h);
 void pes6_vk_overlay_font(const uint8_t *r8, int w, int h);
 const char *pes6_vk_gpu_name(void);
+void pes6_vk_set_cache(const char *path);
 void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, const char *hook, const char *guard);
 #define eglSwapBuffers(d, s) pes6_vk_swap()
 #define eglMakeCurrent(d, s, r, c) ((void)0)
@@ -2296,6 +2297,11 @@ static void vk_driver_setup(const char *dir) {
         }
     }
     snprintf(g_run_drv, sizeof g_run_drv, "%s", s.vk_driver);
+    {   /* compiled shaders kept between runs, one file per driver */
+        char pc[760];
+        snprintf(pc, sizeof pc, "%s/pipeline_cache_%s.bin", dir, s.vk_driver[0] ? s.vk_driver : "system");
+        pes6_vk_set_cache(pc);
+    }
     if (!s.vk_driver[0]) { pes6_vk_set_driver("", "", tmp, "", guard); return; }
     char sub[800], meta[900], txt[2048] = "", lib[128] = "";
     snprintf(sub, sizeof sub, "%s%s/", drv, s.vk_driver);

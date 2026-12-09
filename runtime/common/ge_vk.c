@@ -36,6 +36,9 @@
  * libadrenotools hands back when the player chose a Turnip driver. Every call below is a function pointer
  * with the usual name. */
 static PFN_vkAcquireNextImageKHR pf_vkAcquireNextImageKHR;
+static PFN_vkCreatePipelineCache pf_vkCreatePipelineCache;
+static PFN_vkGetPipelineCacheData pf_vkGetPipelineCacheData;
+static PFN_vkDestroyPipelineCache pf_vkDestroyPipelineCache;
 static PFN_vkAllocateCommandBuffers pf_vkAllocateCommandBuffers;
 static PFN_vkAllocateDescriptorSets pf_vkAllocateDescriptorSets;
 static PFN_vkAllocateMemory pf_vkAllocateMemory;
@@ -115,6 +118,9 @@ static PFN_vkUnmapMemory pf_vkUnmapMemory;
 static PFN_vkUpdateDescriptorSets pf_vkUpdateDescriptorSets;
 static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkAcquireNextImageKHR pf_vkAcquireNextImageKHR
+#define vkCreatePipelineCache pf_vkCreatePipelineCache
+#define vkGetPipelineCacheData pf_vkGetPipelineCacheData
+#define vkDestroyPipelineCache pf_vkDestroyPipelineCache
 #define vkAllocateCommandBuffers pf_vkAllocateCommandBuffers
 #define vkAllocateDescriptorSets pf_vkAllocateDescriptorSets
 #define vkAllocateMemory pf_vkAllocateMemory
@@ -233,6 +239,9 @@ static int vk_open(int custom) {
 
 static void vk_resolve(VkInstance inst) {
     pf_vkAcquireNextImageKHR = (PFN_vkAcquireNextImageKHR)pf_gipa(inst, "vkAcquireNextImageKHR");
+    pf_vkCreatePipelineCache = (PFN_vkCreatePipelineCache)pf_gipa(inst, "vkCreatePipelineCache");
+    pf_vkGetPipelineCacheData = (PFN_vkGetPipelineCacheData)pf_gipa(inst, "vkGetPipelineCacheData");
+    pf_vkDestroyPipelineCache = (PFN_vkDestroyPipelineCache)pf_gipa(inst, "vkDestroyPipelineCache");
     pf_vkAllocateCommandBuffers = (PFN_vkAllocateCommandBuffers)pf_gipa(inst, "vkAllocateCommandBuffers");
     pf_vkAllocateDescriptorSets = (PFN_vkAllocateDescriptorSets)pf_gipa(inst, "vkAllocateDescriptorSets");
     pf_vkAllocateMemory = (PFN_vkAllocateMemory)pf_gipa(inst, "vkAllocateMemory");
@@ -323,6 +332,7 @@ static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
 #define GL_TEX_CACHE    1024
 #define GL_MAX_VERTS    (MAX_VERTS * 10)  /* one frame, as triangles (18 MB) */
 #define VK_NFRAMES      2
+#define VK_TSTAGE_BYTES ((VkDeviceSize)24 << 20)   /* texture staging per frame slot */
 #define VK_VBUF_BYTES   ((VkDeviceSize)sizeof(gl_vert) * GL_MAX_VERTS * 2)
 #define VK_MAX_PIPES    256
 #define VK_MAX_SC       8
@@ -365,10 +375,10 @@ enum { PROG_ATEST = 1, PROG_FAST = 2, PROG_COUNT = 4 };
 typedef struct {
     VkCommandPool pool;
     VkFence fence;
-    VkBuffer vbuf, stage;
-    VkDeviceMemory vmem, smem;
-    void *vmap, *smap;
-    VkDeviceSize voff, ssize;
+    VkBuffer vbuf, stage, tstage;
+    VkDeviceMemory vmem, smem, tmem;
+    void *vmap, *smap, *tmap;
+    VkDeviceSize voff, ssize, toff;
     int ready;
 } vk_frame;
 
@@ -435,6 +445,9 @@ static struct {
     gl_target target[GL_MAX_TARGETS];
     gl_tex tex[GL_TEX_CACHE];
     uint64_t tick;
+    VkPipelineCache pcache;          /* compiled shaders kept between runs (the file g_pc_path) */
+    int pc_dirty;
+    time_t pc_saved;
     uint64_t draws, prims, tex_uploads, target_switches;
     gl_vert *verts;
 } G;
@@ -442,6 +455,7 @@ static struct {
 void *pes6_vk_window;                /* the ANativeWindow, set by the host before pes6_ge_gl_enable */
 
 static void gl_flush(void);
+static void vk_frame_ready(void);
 void pes6_vk_swap(void);
 
 #define VKOK(x) do { VkResult _r = (x); if (_r != VK_SUCCESS) { fprintf(stderr, "ge_vk: %s failed (%d) at %s:%d\n", #x, (int)_r, __FILE__, __LINE__); return -1; } } while (0)
@@ -624,11 +638,16 @@ static void vk_drop_tex_image(gl_tex *e) {
     e->view = VK_NULL_HANDLE; e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->img_valid = 0;
 }
 
-/* Fill `e` with w x h RGBA texels (top row first). The queue is idle when it returns. */
+/* Fill `e` with w x h RGBA texels (top row first), without stopping the GPU: the texels go to this
+ * frame slot's staging ring and a small command buffer copies them, ordered after the draws already
+ * submitted (the barrier's first scope is everything earlier in the queue) and before the ones to come.
+ * The ring is ours again when the slot's fence says the frame is over. Only a texture changing size
+ * (its image and descriptors are replaced) and a ring that runs out wait for the queue. */
 static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) {
+    vk_frame_ready();
+    vk_frame *f = &G.fr[G.fidx];
     if (e->img_valid && (e->iw != w || e->ih != h)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
-    int fresh = !e->img_valid;
-    if (!fresh) vkQueueWaitIdle(G.queue);       /* queued draws may still sample the texels about to change */
+    const int fresh = !e->img_valid;
     if (fresh) {
         if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
                           &e->img, &e->mem, &e->view) != 0) return -1;
@@ -642,19 +661,44 @@ static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) {
         vk_write_sets(e);
     }
     const VkDeviceSize bytes = (VkDeviceSize)w * (VkDeviceSize)h * 4;
-    if (vk_ensure(&G.tstage, &G.tstage_mem, &G.tstage_map, &G.tstage_size, bytes < 1048576 ? 1048576 : bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0) return -1;
-    memcpy(G.tstage_map, px, (size_t)bytes);
-    VkCommandBuffer cb = vk_once_begin();
-    if (!cb) return -1;
+    VkBuffer src;
+    VkDeviceSize off = 0;
+    int oversize = bytes > VK_TSTAGE_BYTES;
+    if (oversize) {                                  /* a huge replacement texture: the slow, one-off way */
+        vkQueueWaitIdle(G.queue);
+        if (vk_ensure(&G.tstage, &G.tstage_mem, &G.tstage_map, &G.tstage_size, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0) return -1;
+        memcpy(G.tstage_map, px, (size_t)bytes);
+        src = G.tstage;
+    } else {
+        if (f->toff + bytes > VK_TSTAGE_BYTES) { vkQueueWaitIdle(G.queue); f->toff = 0; }   /* the ring wrapped */
+        off = f->toff;
+        memcpy((char *)f->tmap + off, px, (size_t)bytes);
+        f->toff = (off + bytes + 255) & ~(VkDeviceSize)255;
+        src = f->tstage;
+    }
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+    VkCommandBuffer cb;
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return -1;
+    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &bi);
+    /* The old texels are not wanted (UNDEFINED); wait for the shaders that read them and for an earlier copy. */
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+               fresh ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : (VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT),
+               fresh ? 0 : VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
     VkBufferImageCopy bc = { 0 };
+    bc.bufferOffset = off;
     bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1;
     bc.imageExtent.width = (uint32_t)w; bc.imageExtent.height = (uint32_t)h; bc.imageExtent.depth = 1;
-    vkCmdCopyBufferToImage(cb, G.tstage, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+    vkCmdCopyBufferToImage(cb, src, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-    vk_once_end(cb);
+    vkEndCommandBuffer(cb);
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.commandBufferCount = 1; si.pCommandBuffers = &cb;
+    vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
+    if (oversize) vkQueueWaitIdle(G.queue);
     return 0;
 }
 
@@ -764,11 +808,65 @@ void pes6_vk_set_window(void *w) {
 
 /* ---- pipelines -------------------------------------------------------------------------------- */
 
+/* The pipeline cache lives in a file next to the settings: the driver rejects data from another driver
+ * or GPU by itself, so a changed Turnip simply starts a new one. */
+static char g_pc_path[720];
+void pes6_vk_set_cache(const char *path) { snprintf(g_pc_path, sizeof g_pc_path, "%s", path ? path : ""); }
+
+static void vk_cache_open(void) {
+    if (G.pcache) return;
+    void *data = NULL;
+    size_t n = 0;
+    FILE *f = g_pc_path[0] ? fopen(g_pc_path, "rb") : NULL;
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        const long sz = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (sz > 0 && sz < (64 << 20) && (data = malloc((size_t)sz)) != NULL) {
+            if (fread(data, 1, (size_t)sz, f) == (size_t)sz) n = (size_t)sz; else { free(data); data = NULL; }
+        }
+        fclose(f);
+    }
+    VkPipelineCacheCreateInfo ci = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
+    ci.initialDataSize = n; ci.pInitialData = data;
+    if (vkCreatePipelineCache(G.dev, &ci, NULL, &G.pcache) != VK_SUCCESS) {
+        ci.initialDataSize = 0; ci.pInitialData = NULL;
+        if (vkCreatePipelineCache(G.dev, &ci, NULL, &G.pcache) != VK_SUCCESS) G.pcache = VK_NULL_HANDLE;
+    }
+    free(data);
+    fprintf(stderr, "ge_vk: pipeline cache %s (%zu bytes loaded)\n", G.pcache ? "on" : "unavailable", n);
+}
+
+static void vk_cache_save(void) {
+    if (!G.pcache || !g_pc_path[0] || !G.pc_dirty) return;
+    G.pc_dirty = 0;
+    G.pc_saved = time(NULL);
+    size_t n = 0;
+    if (vkGetPipelineCacheData(G.dev, G.pcache, &n, NULL) != VK_SUCCESS || n == 0 || n > (64u << 20)) return;
+    void *data = malloc(n);
+    if (!data) return;
+    if (vkGetPipelineCacheData(G.dev, G.pcache, &n, data) == VK_SUCCESS) {
+        char tmp[760];
+        snprintf(tmp, sizeof tmp, "%s.tmp", g_pc_path);
+        FILE *f = fopen(tmp, "wb");
+        if (f) {
+            const int ok = fwrite(data, 1, n, f) == n;
+            if (fclose(f) == 0 && ok) rename(tmp, g_pc_path); else remove(tmp);
+        }
+    }
+    free(data);
+}
+
 static VkPipeline vk_pipeline(const vk_key *k) {
+    static vk_key last_k;
+    static VkPipeline last_p;
+    if (last_p && memcmp(&last_k, k, sizeof *k) == 0) return last_p;       /* the same state as the draw before */
+    vk_cache_open();
     for (int i = 0; i < G.npipes; i++)
-        if (memcmp(&G.pkey[i], k, sizeof *k) == 0) return G.pipe[i];
+        if (memcmp(&G.pkey[i], k, sizeof *k) == 0) { last_k = *k; last_p = G.pipe[i]; return G.pipe[i]; }
     if (G.npipes == VK_MAX_PIPES) {
         vkDeviceWaitIdle(G.dev);
+        last_p = VK_NULL_HANDLE;
         for (int i = 0; i < G.npipes; i++) vkDestroyPipeline(G.dev, G.pipe[i], NULL);
         G.npipes = 0;
     }
@@ -814,12 +912,14 @@ static VkPipeline vk_pipeline(const vk_key *k) {
     pi.pRasterizationState = &rs; pi.pMultisampleState = &ms; pi.pDepthStencilState = &ds; pi.pColorBlendState = &cb;
     pi.pDynamicState = &dy; pi.layout = G.pl; pi.renderPass = G.rp;
     VkPipeline p;
-    if (vkCreateGraphicsPipelines(G.dev, VK_NULL_HANDLE, 1, &pi, NULL, &p) != VK_SUCCESS) {
+    if (vkCreateGraphicsPipelines(G.dev, G.pcache, 1, &pi, NULL, &p) != VK_SUCCESS) {
         fprintf(stderr, "ge_vk: pipeline creation failed\n");
         return VK_NULL_HANDLE;
     }
     G.pkey[G.npipes] = *k;
     G.pipe[G.npipes++] = p;
+    G.pc_dirty = 1;
+    last_k = *k; last_p = p;
     return p;
 }
 
@@ -891,7 +991,8 @@ static int vk_make_overlay(void) {
     pi.stageCount = 2; pi.pStages = st; pi.pVertexInputState = &vi; pi.pInputAssemblyState = &ia; pi.pViewportState = &vp;
     pi.pRasterizationState = &rs; pi.pMultisampleState = &ms; pi.pColorBlendState = &cb; pi.pDynamicState = &dy;
     pi.layout = G.ov_pl; pi.renderPass = G.ov_rp;
-    VKOK(vkCreateGraphicsPipelines(G.dev, VK_NULL_HANDLE, 1, &pi, NULL, &G.ov_pipe));
+    vk_cache_open();
+    VKOK(vkCreateGraphicsPipelines(G.dev, G.pcache, 1, &pi, NULL, &G.ov_pipe));
     return 0;
 }
 
@@ -909,6 +1010,7 @@ static int vk_init_frames(void) {
         fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->fence));
         if (vk_make_buffer(VK_VBUF_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
+        if (vk_make_buffer(VK_TSTAGE_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &f->tstage, &f->tmem, &f->tmap) != 0) return -1;
         f->ready = 0;
     }
     return 0;
@@ -921,6 +1023,7 @@ static void vk_frame_ready(void) {
     vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
     vkResetCommandPool(G.dev, f->pool, 0);
     f->voff = 0;
+    f->toff = 0;
     f->ready = 1;
 }
 
@@ -1262,7 +1365,11 @@ static int gl_full_clear(const gl_cmd *cmd) {
 }
 
 /* Where the commands being recorded stand: the open pass and what is bound in it. */
-typedef struct { int tgt; VkPipeline pipe; VkDescriptorSet set; VkBuffer vbuf; VkDeviceSize vbase; } vk_rs;
+typedef struct {
+    int tgt; VkPipeline pipe; VkDescriptorSet set; VkBuffer vbuf; VkDeviceSize vbase;
+    int have_vp, have_sc, have_bc, have_pc;                 /* dynamic state already set in this command buffer */
+    VkViewport vp; VkRect2D sc; float bc[4]; vk_pc pc;
+} vk_rs;
 
 static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
     if (!rs->tgt) return;
@@ -1336,7 +1443,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     if (!p) return;
     if (p != rs->pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); rs->pipe = p; }
     VkViewport vp = { 0, 0, (float)(st->wide * s), (float)(272 * s), 0.0f, 1.0f };
-    vkCmdSetViewport(cb, 0, 1, &vp);
+    if (!rs->have_vp || memcmp(&rs->vp, &vp, sizeof vp)) { vkCmdSetViewport(cb, 0, 1, &vp); rs->vp = vp; rs->have_vp = 1; }
     VkRect2D sc;
     if (pad && st->sx0 <= 0 && st->sx1 >= 479) {     /* the whole screen: the whole wide frame */
         sc.offset.x = 0; sc.extent.width = (uint32_t)(st->wide * s);
@@ -1344,15 +1451,18 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         sc.offset.x = (st->sx0 + pad) * s; sc.extent.width = (uint32_t)((st->sx1 - st->sx0 + 1) * s);
     }
     sc.offset.y = st->sy0 * s; sc.extent.height = (uint32_t)((st->sy1 - st->sy0 + 1) * s);
-    vkCmdSetScissor(cb, 0, 1, &sc);
-    vkCmdSetBlendConstants(cb, blendc);
+    if (!rs->have_sc || memcmp(&rs->sc, &sc, sizeof sc)) { vkCmdSetScissor(cb, 0, 1, &sc); rs->sc = sc; rs->have_sc = 1; }
+    if (!rs->have_bc || memcmp(rs->bc, blendc, sizeof blendc)) { vkCmdSetBlendConstants(cb, blendc); memcpy(rs->bc, blendc, sizeof blendc); rs->have_bc = 1; }
     const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
     VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0)];
     if (ds != rs->set) {
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 0, NULL);
         rs->set = ds;
     }
-    vkCmdPushConstants(cb, G.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+    if (!rs->have_pc || memcmp(&rs->pc, &pc, sizeof pc)) {
+        vkCmdPushConstants(cb, G.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+        rs->pc = pc; rs->have_pc = 1;
+    }
     vkCmdDraw(cb, cmd->count, 1, cmd->first, 0);
     G.draws++;
 }
@@ -1701,6 +1811,7 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
 /* The picture (and the controls, if any) go to the window. */
 void pes6_vk_swap(void) {
     if (!G.pend.active) return;
+    if (G.pc_dirty && time(NULL) - G.pc_saved >= 10) vk_cache_save();      /* new shaders compiled: keep them */
     if (g_guard_frames > 0 && --g_guard_frames == 0) { if (g_drv_guard[0]) unlink(g_drv_guard); g_guard_frames = -1; }
     VkCommandBuffer cb = G.pend.cb;
     const uint32_t idx = G.pend.idx;
