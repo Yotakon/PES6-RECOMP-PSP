@@ -90,7 +90,7 @@ Fuente: manual de Kitserver 6 (`kitserver6/docs/manual.html`, kitserver.mapote.c
   stadiums/<estadio>/info.txt  preview.png  <escenario>/...
   faces/map.txt   hair/map.txt                     <id jugador>,"<archivo>"   (hair: tercer valor, opacidad 0-255)
   boots/map.txt                                    <id jugador>,"<archivo>"
-  gloves/map.txt                                   <id jugador>, <guante izq>, <guante der opcional>
+  gloves/map.txt                                   OPCIONAL, no se crea por defecto: <id jugador>, <guante izq>, <guante der>
   skins/map.txt                                    <id jugador>, <skin>, <overlay de guantes opcional>
   textures/<16 hex>.png                            OPCIONAL, no se crea por defecto (reemplazo por hash)
 ```
@@ -98,7 +98,7 @@ Fuente: manual de Kitserver 6 (`kitserver6/docs/manual.html`, kitserver.mapote.c
 ### 8.1 Reglas y decisiones
 
 - **Kits:** igual que KS6: `all.*` es la textura completa; `shirt/shorts/socks` la sustituyen por partes y, si faltan, cae a `all`. `config.txt` usa `atributo = valor` (`model`, `collar`, `numbers`, `shirt.number.location`, `name.location`, `radar.color`, `mask`, `overlay`, `shirt.folder`...). Carpetas sin espacios.
-- **Guantes:** el kit del portero (`ga`/`gb`) lleva sus guantes por defecto. `gloves/` (como el Gloveserver de KS6) los cambia **por jugador**: `<id jugador>, <guante izq>, <guante der>`; si falta el derecho se usa el izquierdo en ambas manos. El guante derecho se entrega ya reflejado (el juego lo vuelve a reflejar). PNG de 64x128; HD mayor (128x256, 256x512). El overlay de guantes de `skins/map.txt` es opcional y separado.
+- **Guantes:** el kit del portero (`ga`/`gb`) lleva sus guantes por defecto. `gloves/` (como el Gloveserver de KS6) es opcional: no se crea por defecto y el juego solo la lee si el usuario la crea. Cambia los guantes **por jugador**: `<id jugador>, <guante izq>, <guante der>`; si falta el derecho se usa el izquierdo en ambas manos. El guante derecho se entrega ya reflejado (el juego lo vuelve a reflejar). PNG de 64x128; HD mayor (128x256, 256x512). El overlay de guantes de `skins/map.txt` es opcional y separado.
 - **`skins/`:** textura de piel por jugador, como el Skinserver de KS6 (`<id jugador>, <piel>, <overlay>`). Aquí sirve para tatuajes y accesorios (vendaje en la mano): la imagen puede ser una piel completa o una capa con alfa que se compone encima de la piel original.
 - **Balones y modelos:** `balls/map.txt` apunta a un `.glb` en `balls/mdl/` y su PNG; si falta el PNG, la textura integrada del `.glb`; si falta, la del juego. Igual para `faces/`, `hair/`, `boots/` cuando el archivo es `.glb`.
 - **Estadios:** cada carpeta es un estadio (el césped va aquí). Interfaz y menús, en `afs/`.
