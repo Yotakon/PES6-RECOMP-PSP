@@ -2262,6 +2262,7 @@ static void restart_app(void) {
     _exit(0);
 }
 
+static int g_run_tu;                     /* the Turnip flags this run started with (tu_ubwc | tu_s8 << 1) */
 static char g_run_drv[64];               /* the driver this run started with: a different choice relaunches the app */
 
 static int gpu_is_adreno(void) {
@@ -2277,7 +2278,6 @@ static int gpu_is_adreno(void) {
  * A mark file stays while a custom driver has not shown a few frames: if the app died with it, this
  * start finds the mark and goes back to the system's driver. */
 #ifdef PES6_USE_VK
-static int g_run_tu;
 static void vk_driver_setup(const char *dir) {
     pes6_settings s;
     pes6_settings_load(&s, dir);
@@ -2361,6 +2361,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
 #endif
 #ifndef PES6_USE_VK
         snprintf(g_run_drv, sizeof g_run_drv, "%s", settings.vk_driver);
+        g_run_tu = settings.tu_ubwc | (settings.tu_s8 << 1);
 #endif
         g_tap = g_back = 0;
         if (I.on) iso_step(&l, 0);
