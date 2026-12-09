@@ -91,9 +91,9 @@ jobs:
           mkdir -p data/extracted
           $AR extract data/pes6.iso SYSDIR data/extracted
           git clone --depth 1 https://github.com/John-K/pspdecrypt /tmp/pspdecrypt
-          cmake -S /tmp/pspdecrypt -B /tmp/pspdecrypt/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build /tmp/pspdecrypt/build -j3
-          PD=$(find /tmp/pspdecrypt/build -maxdepth 2 -type f -name pspdecrypt | head -1)
+          make -C /tmp/pspdecrypt -j3
+          PD=$(find /tmp/pspdecrypt -maxdepth 2 -type f -name pspdecrypt | head -1)
+          mkdir -p build
           "$PD" data/extracted/PSP_GAME_SYSDIR_EBOOT.BIN -o build/EBOOT.elf
           ls -l build/EBOOT.elf
           mkdir -p build/gen build/gen_ovl
