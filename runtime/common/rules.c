@@ -358,8 +358,6 @@ void pes6_rules_init(const char *io_root) {
             enable(tok, "PES6_RULES");
         free(copy);
     }
-    const char *cam = getenv("PES6_CAMERA");          /* development: PES6_CAMERA=1.3 */
-    if (cam && *cam) pes6_camera_set_distance((float)atof(cam));
     pes6_rules_report(stderr);
 }
 

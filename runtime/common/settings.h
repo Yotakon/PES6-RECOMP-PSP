@@ -15,7 +15,6 @@ enum { CTRL_CLASSIC = 0, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_PRO_DPAD, CTRL
 enum { RES_AUTO = 0, RES_1X, RES_2X, RES_3X, RES_COUNT };          /* internal resolution */
 enum { QUALITY_LOW = 0, QUALITY_NORMAL, QUALITY_HIGH, QUALITY_COUNT };
 enum { SCREEN_FULL = 0, SCREEN_169, SCREEN_COUNT };              /* the match: whole screen or PSP 16:9 */
-enum { CAMERA_NORMAL = 0, CAMERA_FAR, CAMERA_FARTHEST, CAMERA_COUNT };   /* match camera distance */
 enum { MATCH_30 = 0, MATCH_60, MATCH_RATE_COUNT };              /* the match's logic rate (docs/18 §5b) */
 
 typedef struct {
@@ -29,7 +28,6 @@ typedef struct {
     int res;            /* internal resolution, RES_*: 480x272 times 1-3, or by the screen */
     int quality;        /* QUALITY_*: low = unfiltered everywhere, high = smoothed textures */
     int screen;         /* SCREEN_*: the match fills a wide phone (docs/31) or keeps the PSP's 16:9 */
-    int camera;         /* CAMERA_*: the match camera as the game has it, or farther back */
     int rate;           /* MATCH_*: the match at the PSP's 30 Hz or at 60 (both sides of a WIRELESS match alike) */
     char version[64];   /* game version id (docs/17), "" = the last one */
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */
@@ -43,7 +41,6 @@ int  pes6_settings_scale(const pes6_settings *s, int screen_h);    /* internal s
 extern int pes6_settings_gpu_cap;
 int  pes6_gpu_scale_cap(const char *renderer);
 void pes6_settings_set_controls(pes6_settings *s, int controls);   /* the scheme and what it implies */
-float pes6_settings_camera_distance(const pes6_settings *s);        /* CAMERA_* -> factor (rules.h) */
 void pes6_settings_load(pes6_settings *s, const char *io_root);
 int  pes6_settings_save(const pes6_settings *s, const char *io_root);
 
