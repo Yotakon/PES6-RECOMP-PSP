@@ -1,0 +1,292 @@
+name: App Release
+
+# Compila la app para Android ARM64 (OpenGL ES y Vulkan en el mismo APK), la firma con ANDROID_KEY y
+# publica una release versionada (v1.0.N, desde 1.0.0) en este repo. El APK no lleva datos del juego
+# (android_build.sh lo comprueba): cada uno pone su ISO. Los datos para compilar (ELF/ISO) se bajan en
+# el runner con PRIVATE_REPO_TOKEN y no se publican.
+on:
+  workflow_dispatch:
+    inputs:
+      vulkan:
+        description: "1 = Vulkan, vacio = OpenGL ES"
+        default: "1"
+
+permissions:
+  contents: write
+
+# Una corrida a la vez: las demas esperan en cola (asi dos corridas no se pisan el numero de version).
+concurrency:
+  group: app-release
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      PRIV_REPO: Yotakon/PES6-Recomp           # solo datos del build (ELF/ISO); no se publica nada alli
+      PUB_REPO: ${{ github.repository }}       # los APK se publican en este repo
+      DATA_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Liberar disco
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+
+      # Perfiles de analisis (semillas, funciones) del repo CI.
+      - uses: actions/checkout@v4
+        with:
+          repository: Yotakon/PES6-Recomp-CI
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: ci
+
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+          submodules: false
+
+      # Version 1.0.N desde 1.0.0: N = siguiente al mayor tag v1.0.N del repo del fork (si no hay ninguno, 1.0.0).
+      - name: Version
+        id: ver
+        run: |
+          set -euo pipefail
+          last=$(gh release list -R "$PUB_REPO" --limit 200 --json tagName --jq '.[].tagName' \
+                 | sed -n 's/^v1\.0\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
+          if [ -z "$last" ]; then n=0; else n=$(( last + 1 )); fi
+          echo "1.0.$n" > fork/VERSION
+          echo "v=1.0.$n" >> "$GITHUB_OUTPUT"
+          echo "Version: 1.0.$n"
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with: { ndk-version: r27c, add-to-path: false }
+
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++ python3 python3-pip zip unzip binutils
+          python3 -m pip install --quiet --break-system-packages pillow
+
+      - name: Datos (ELF + ISO)
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p fork/build fork/data /tmp/iso
+          gh release download corpus --pattern pes6_EBOOT.ELF --dir /tmp/iso -R "$PRIV_REPO" --clobber
+          cp /tmp/iso/pes6_EBOOT.ELF fork/build/EBOOT.elf
+          gh release download material-C --pattern ULES00476.iso --dir /tmp/iso \
+            -R Yotakon/PES-PSP --clobber || \
+          gh release download datos-iso --pattern '*.iso' --dir /tmp/iso -R "$PRIV_REPO" --clobber
+          mv /tmp/iso/*.iso fork/data/pes6.iso
+          ls -l fork/build/EBOOT.elf fork/data/pes6.iso
+
+      - name: Emitir C (allegrexrecomp)
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          cmake -S third_party/psprecomp -B third_party/psprecomp/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          ninja -j3 -C third_party/psprecomp/build allegrexrecomp
+          AR=third_party/psprecomp/build/tools/allegrexrecomp/allegrexrecomp
+          mkdir -p build/gen build/gen_ovl
+          # semillas: funciones y destinos de tablas del analisis del repo CI
+          cat ../ci/profiles/pes6/analysis/pes6_semillas_auto.csv > build/seeds_ghidra_ppsspp.txt
+          tail -n +2 ../ci/profiles/pes6/analysis/pes6_functions_full.csv | cut -d, -f2 >> build/seeds_ghidra_ppsspp.txt
+          cut -d, -f4 ../ci/profiles/pes6/analysis/pes6_tablas_destinos.csv | grep -i '^0x0' >> build/seeds_ghidra_ppsspp.txt || true
+          sed -i 's/^0x//' build/seeds_ghidra_ppsspp.txt; sort -u -o build/seeds_ghidra_ppsspp.txt build/seeds_ghidra_ppsspp.txt
+          wc -l build/seeds_ghidra_ppsspp.txt
+          export ALLEGREX_SEEDS=build/seeds_ghidra_ppsspp.txt
+          python3 tools/names/tunables.py
+          python3 tools/names/data_ranges.py || echo "sin data_ranges"
+          export ALLEGREX_NAMES=tools/names/pes6_eboot.txt
+          [ -f build/names/tunables_eboot.txt ] && export ALLEGREX_TUNABLES=build/names/tunables_eboot.txt
+          [ -f build/names/hooks_eboot.txt ] && export ALLEGREX_HOOKS=build/names/hooks_eboot.txt
+          [ -f build/names/data_ranges.txt ] && export ALLEGREX_DATA_NAMES=build/names/data_ranges.txt
+          $AR emit build/EBOOT.elf build/gen pes6 2>&1 | tail -15
+          ls build/gen | wc -l
+
+      - name: Overlays
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          mkdir -p build/overlays
+          python3 tools/afs_overlays.py data/pes6.iso build/overlays 2>&1 | tail -5
+          python3 tools/ovl_recomp.py --jobs 3 2>&1 | tail -40
+          ls build/gen_ovl 2>/dev/null | wc -l
+
+      # Si alguien hace commit en el fork mientras corre esto, la corrida se PAUSA: espera a que el
+      # fork este quieto (3 min sin cambios, maximo 20) y se descarta, porque lo compilado ya no es
+      # lo ultimo. Se vuelve a lanzar y toma el commit nuevo.
+      - name: "Vigilar commits del fork (antes de FFmpeg)"
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] && exit 0
+          built=$(git -C fork rev-parse HEAD)
+          head_of() { git ls-remote https://github.com/${{ github.repository }} "refs/heads/$REF" | cut -f1; }
+          now=$(head_of)
+          [ -z "$now" ] || [ "$now" = "$built" ] && exit 0
+          echo "::warning::Commit nuevo en el fork (${built:0:7} -> ${now:0:7}): corrida en pausa"
+          quiet=0; last=$now
+          for i in $(seq 1 40); do
+            sleep 30
+            cur=$(head_of)
+            if [ "$cur" = "$last" ]; then quiet=$((quiet+30)); else quiet=0; last=$cur; fi
+            [ "$quiet" -ge 180 ] && break
+          done
+          echo "::error::El fork cambio durante la corrida (compilando ${built:0:7}, ahora ${last:0:7}). Corrida descartada: vuelve a lanzarla para compilar lo ultimo."
+          exit 1
+
+      - name: FFmpeg (arm64-v8a; video y musica)
+        id: ffcache
+        uses: actions/cache@v4
+        with:
+          path: fork/vendor/ffmpeg-android
+          key: ffmpeg-7.1.1-arm64-v8a-v1
+
+      - name: Compilar FFmpeg
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        working-directory: fork
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ABI: arm64-v8a
+        run: bash tools/android_ffmpeg.sh 2>&1 | tail -5
+
+      # Paralelismo acotado SIEMPRE, sea cual sea la rama: android_build.sh de algunas ramas compila con
+      # `cmake --build -j` sin numero (todos los nucleos a la vez) y agota la memoria del runner.
+      - name: Limitar paralelismo a JOBS (-j3)
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          sed -i -E 's/(cmake --build [^|;&]*) -j$/\1 -j3/' tools/android_build.sh
+          grep -n "cmake --build" tools/android_build.sh
+
+      # Clave de firma de la serie 1.0.x (secreto ANDROID_KEY_V1): cada version se instala sobre la
+      # anterior. Es obligatoria: sin el secreto la corrida falla (nunca se firma con la clave debug).
+      - name: Clave de firma (ANDROID_KEY)
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEY" ]; then echo "::error::falta el secret ANDROID_KEY: el APK debe firmarse con la clave de la 1.0.0"; exit 1; fi
+          printf '%s' "$ANDROID_KEY" | base64 -d > /tmp/android_key.json
+          python3 - <<'PY'
+          import base64, json, os
+          k = json.load(open('/tmp/android_key.json'))
+          open('/tmp/pes6-release.jks', 'wb').write(base64.b64decode(k['keystore']))
+          print('::add-mask::' + k['password'])
+          with open(os.environ['GITHUB_ENV'], 'a') as e:
+              e.write('SIGN_KS=/tmp/pes6-release.jks\nSIGN_ALIAS=%s\nSIGN_PASS=%s\n' % (k['alias'], k['password']))
+          PY
+          rm -f /tmp/android_key.json
+
+      # Si alguien hace commit en el fork mientras corre esto, la corrida se PAUSA: espera a que el
+      # fork este quieto (3 min sin cambios, maximo 20) y se descarta, porque lo compilado ya no es
+      # lo ultimo. Se vuelve a lanzar y toma el commit nuevo.
+      - name: "Vigilar commits del fork (antes del APK)"
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] && exit 0
+          built=$(git -C fork rev-parse HEAD)
+          head_of() { git ls-remote https://github.com/${{ github.repository }} "refs/heads/$REF" | cut -f1; }
+          now=$(head_of)
+          [ -z "$now" ] || [ "$now" = "$built" ] && exit 0
+          echo "::warning::Commit nuevo en el fork (${built:0:7} -> ${now:0:7}): corrida en pausa"
+          quiet=0; last=$now
+          for i in $(seq 1 40); do
+            sleep 30
+            cur=$(head_of)
+            if [ "$cur" = "$last" ]; then quiet=$((quiet+30)); else quiet=0; last=$cur; fi
+            [ "$quiet" -ge 180 ] && break
+          done
+          echo "::error::El fork cambio durante la corrida (compilando ${built:0:7}, ahora ${last:0:7}). Corrida descartada: vuelve a lanzarla para compilar lo ultimo."
+          exit 1
+
+      - name: APK arm64-v8a
+        timeout-minutes: 60
+        working-directory: fork
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ABI: arm64-v8a
+          JOBS: "3"
+          VULKAN: ${{ inputs.vulkan }}
+        run: |
+          set -euo pipefail
+          SDK=$ANDROID_HOME
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
+          mkdir -p build/android
+          bash tools/android_build.sh 2>&1 | tail -40
+          ls -l build/android/*.apk
+
+      - name: Verificar firma (ANDROID_KEY)
+        run: |
+          set -euo pipefail
+          AS=$(ls /usr/local/lib/android/sdk/build-tools/34.0.0/apksigner)
+          apk=$(ls fork/build/android/*.apk | head -1)
+          "$AS" verify --print-certs "$apk" | tee /tmp/cert.txt
+          want=$(keytool -list -v -keystore "$SIGN_KS" -storepass "$SIGN_PASS" -alias "$SIGN_ALIAS" | sed -n 's/.*SHA-256: *//p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          grep -qi "SHA-256 digest: $want" /tmp/cert.txt || { echo "::error::el APK no esta firmado con ANDROID_KEY"; exit 1; }
+          echo "Firmado con ANDROID_KEY (SHA-256 ${want:0:16}...)"
+
+      - name: Nombrar APK
+        id: apk
+        run: |
+          set -euo pipefail
+          V=$(tr -d ' \n' < fork/VERSION)
+          mkdir -p out
+          cp "$(ls fork/build/android/*.apk | head -1)" "out/PES6-Recomp-$V.apk"
+          echo "name=PES6-Recomp-$V" >> "$GITHUB_OUTPUT"
+          ls -l out
+
+      # Si alguien hace commit en el fork mientras corre esto, la corrida se PAUSA: espera a que el
+      # fork este quieto (3 min sin cambios, maximo 20) y se descarta, porque lo compilado ya no es
+      # lo ultimo. Se vuelve a lanzar y toma el commit nuevo.
+      - name: "Vigilar commits del fork (antes de publicar)"
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] && exit 0
+          built=$(git -C fork rev-parse HEAD)
+          head_of() { git ls-remote https://github.com/${{ github.repository }} "refs/heads/$REF" | cut -f1; }
+          now=$(head_of)
+          [ -z "$now" ] || [ "$now" = "$built" ] && exit 0
+          echo "::warning::Commit nuevo en el fork (${built:0:7} -> ${now:0:7}): corrida en pausa"
+          quiet=0; last=$now
+          for i in $(seq 1 40); do
+            sleep 30
+            cur=$(head_of)
+            if [ "$cur" = "$last" ]; then quiet=$((quiet+30)); else quiet=0; last=$cur; fi
+            [ "$quiet" -ge 180 ] && break
+          done
+          echo "::error::El fork cambio durante la corrida (compilando ${built:0:7}, ahora ${last:0:7}). Corrida descartada: vuelve a lanzarla para compilar lo ultimo."
+          exit 1
+
+      # Un release por version (no se borran los anteriores), en el repo del fork. El APK no lleva datos del
+      # juego (android_build.sh lo comprueba), asi que puede ser publico.
+      - name: Publicar release versionado (repo del fork)
+        env:
+          REF: ${{ github.ref_name }}
+          V: ${{ steps.ver.outputs.v }}
+        run: |
+          set -euo pipefail
+          sha=$(git -C fork rev-parse --short HEAD)
+          # Si otra corrida publico esa version mientras esta compilaba, no se pisa: sube a la siguiente libre.
+          n=${V##*.}
+          while gh release view "v1.0.$n" -R "$PUB_REPO" >/dev/null 2>&1; do n=$((n+1)); done
+          if [ "1.0.$n" != "$V" ]; then
+            echo "::warning::v${V} ya existia: se publica como 1.0.$n"
+            mv "out/PES6-Recomp-${V}.apk" "out/PES6-Recomp-1.0.$n.apk"
+            V="1.0.$n"
+          fi
+          tag="v${V}"
+          gh release create "$tag" "out/PES6-Recomp-${V}.apk" -R "$PUB_REPO" \
+            --title "PES6 Recomp ${V}" \
+            --notes "APK Android ARM64 ${V}, rama ${REF}, commit ${sha}. Vulkan=${{ inputs.vulkan }}. Sin datos del juego: cada uno pone su ISO. Generado por el workflow App Release." \
+            --target "${{ github.sha }}"
