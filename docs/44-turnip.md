@@ -108,3 +108,36 @@ despliega al elegir la opción; al pulsar Atrás vuelve al menú sin tocar nada.
 
 Implementación: páginas nuevas en `launcher.c` (ya tiene menú, páginas y pie de ayuda); cada
 fila escribe en `settings`/`env.txt`. Texto de ayuda por opción en `L("English","Español")`.
+
+## 9. Reparto previo de los ajustes (borrador, 9/12/2026)
+La imagen es solo orientativa; este es el reparto propuesto con lo que **ya existe** en
+`settings.h` (clave entre paréntesis) y lo nuevo (marcado ★). Una opción por fila, con su
+ayuda de 1-2 líneas en el panel.
+
+**Menú principal:** Jugar · Parches · Ajustes · Driver gráfico ★ · Registro · Buscar
+actualizaciones · Salir. (Versión del juego = selector dentro de Jugar, como hoy.)
+
+**Driver gráfico ★** (panel propio): Motor (OpenGL ES / Vulkan, `gfx`★) · Driver Vulkan
+(Sistema / Turnip instalados / Instalar ZIP, `vk_driver`★; solo Adreno).
+
+**Ajustes → Gráficos y rendimiento:** Preajuste (Bajo/Normal/Alto/Personalizado ★, agrupa
+res+quality+rate) · Resolución interna (`res`: Auto/x1/x2/x3) · Calidad de texturas
+(`quality`) · Pantalla del partido (`screen`: completa / 16:9 PSP) · Cámara (`camera`) ·
+Lógica del partido (`rate`: 30/60) · Límite de FPS ★.
+
+**Ajustes → Controles y sonido:** Esquema táctil (`controls`) · Mano (`hand`) · Correr en el
+borde (`rim_run`) · Editar controles (editor existente) · Comentarios (`commentary`) · Música
+y volumen ★ (hoy `PES6_MUSIC_*`).
+
+**Ajustes → Avanzado:** Nombre y lobby en línea (`net_name`, `lobby`) · Búfer de red
+(`PES6_NET_BUFFER`) · Registro de FPS/GPU (`PES6_FPS_LOG`, `PES6_GL_TIMING`) · Modo bajo de
+memoria ★ · Restablecer ajustes ★.
+
+**Ajustes → Archivos del juego:** ISO/EBOOT (selector existente) · Datos y saves
+(`SAVEDATA`) · Importar/exportar · Espacio usado.
+
+**Reglas:** (1) cambiar motor/driver/resolución pide reiniciar la actividad (se avisa en el
+panel); el resto rige desde el siguiente partido. (2) Si el hardware no lo soporta, la fila
+sale desactivada con el motivo. (3) Toda fila avanzada que hoy es una variable de entorno
+`PES6_*` se queda como tal y la pantalla solo la escribe en `env.txt`. (4) Idioma sigue la
+configuración del sistema salvo que se fije aquí (`PES6_LANG`).
