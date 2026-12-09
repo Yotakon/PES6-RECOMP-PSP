@@ -2221,6 +2221,33 @@ static _Atomic int g_ltext_state;                /* 0 none, 1 asked, 2 answered 
 static int g_ltext_ok;
 static char g_ltext[96];
 
+/* The engine running now (libpes6_gl.so / libpes6_vk.so, loader.c): changing the Graphics row
+ * relaunches the app so the loader picks the other one. */
+#ifdef PES6_USE_VK
+#define RUNNING_GFX GFX_VK
+#else
+#define RUNNING_GFX GFX_GL
+#endif
+static void restart_app(void) {
+    JavaVM *vm = g_app->activity->vm;
+    JNIEnv *env = NULL;
+    if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) return;
+    jobject act = g_app->activity->clazz;
+    jclass ac = (*env)->GetObjectClass(env, act);
+    jobject pm = (*env)->CallObjectMethod(env, act, (*env)->GetMethodID(env, ac, "getPackageManager", "()Landroid/content/pm/PackageManager;"));
+    jobject name = (*env)->CallObjectMethod(env, act, (*env)->GetMethodID(env, ac, "getPackageName", "()Ljava/lang/String;"));
+    jclass pc = (*env)->GetObjectClass(env, pm);
+    jobject in = (*env)->CallObjectMethod(env, pm, (*env)->GetMethodID(env, pc, "getLaunchIntentForPackage",
+                 "(Ljava/lang/String;)Landroid/content/Intent;"), name);
+    if (in) {
+        jclass ic = (*env)->GetObjectClass(env, in);
+        (*env)->CallObjectMethod(env, in, (*env)->GetMethodID(env, ic, "addFlags", "(I)Landroid/content/Intent;"), 0x10008000);
+        (*env)->CallVoidMethod(env, act, (*env)->GetMethodID(env, ac, "startActivity", "(Landroid/content/Intent;)V"), in);
+    }
+    (*env)->ExceptionClear(env);
+    _exit(0);
+}
+
 static const pes6_version *choose_version(const char *io_root, const char *mods) {
     pes6_version *v = g_versions;
     static pes6_settings settings;
@@ -2292,6 +2319,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         }
         snprintf(settings.version, sizeof settings.version, "%s", v[i].id);
         pes6_settings_save(&settings, io_root);
+        if (settings.gfx != RUNNING_GFX && !getenv("PES6_GFX_FALLBACK")) restart_app();         /* the other engine: relaunch */
     }
     if (i < 0) i = 0;
     pes6_settings_current = settings;
@@ -2704,7 +2732,19 @@ void android_main(struct android_app *app) {
     int scale = g_h / 272;
     if (scale > 3) scale = 3;
     if (scale < 1) scale = 1;
-    if (pes6_ge_gl_enable(scale) != 0) { LOGE("GPU rasterizer failed to start"); return; }
+    if (pes6_ge_gl_enable(scale) != 0) {
+        LOGE("GPU rasterizer failed to start");
+#ifdef PES6_USE_VK
+        {   /* no usable Vulkan on this phone: back to OpenGL ES and relaunch */
+            pes6_settings fix;
+            pes6_settings_load(&fix, dir);
+            fix.gfx = GFX_GL;
+            pes6_settings_save(&fix, dir);
+            restart_app();
+        }
+#endif
+        return;
+    }
 #ifdef PES6_USE_VK
     {
         const char *gpu = pes6_vk_gpu_name();

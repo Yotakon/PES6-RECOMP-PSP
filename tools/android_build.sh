@@ -77,15 +77,18 @@ cmake -S "$ROOT/runtime/android" -B "$ROOT/runtime/android/build" \
   || { mkdir -p "$OUT"; tail -20 "$OUT.cmake.log"; exit 1; }
 cmake --build "$ROOT/runtime/android/build" -j
 # The lobby server must really be in the library (a wrong source path once left it out silently).
-if [ -n "${PES6_LOBBY_SERVER:-}" ] && ! strings -a "$ROOT/runtime/android/build/libpes6.so" | grep -xF "$PES6_LOBBY_SERVER" >/dev/null; then
-    echo "PES6_LOBBY_SERVER=$PES6_LOBBY_SERVER is not in libpes6.so"; exit 1
+if [ -n "${PES6_LOBBY_SERVER:-}" ] && ! strings -a "$ROOT/runtime/android/build/libpes6_gl.so" | grep -xF "$PES6_LOBBY_SERVER" >/dev/null; then
+    echo "PES6_LOBBY_SERVER=$PES6_LOBBY_SERVER is not in libpes6_gl.so"; exit 1
 fi
 
 # the work files go; the APKs already built stay (bundle, mods and iso live side by side)
 mkdir -p "$OUT"; find "$OUT" -mindepth 1 -maxdepth 1 ! -name '*.apk' -exec rm -rf {} +
 mkdir -p "$OUT/pkg/lib/$ABI"
-"$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -o "$OUT/pkg/lib/$ABI/libpes6.so" \
-    "$ROOT/runtime/android/build/libpes6.so"
+# libpes6.so picks the engine (loader.c); libpes6_gl.so / libpes6_vk.so are the game itself
+for lib in libpes6.so libpes6_gl.so libpes6_vk.so; do
+    [ -f "$ROOT/runtime/android/build/$lib" ] || continue
+    "$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -o "$OUT/pkg/lib/$ABI/$lib" "$ROOT/runtime/android/build/$lib"
+done
 # Launcher icon (tools/app_icon.py): from the user's logo in mods/app_icon/ when there is
 # one (not versioned), else a plain one.
 ICON_SRC=$(ls "$ROOT"/mods/app_icon/icon.* 2>/dev/null | head -1 || true)

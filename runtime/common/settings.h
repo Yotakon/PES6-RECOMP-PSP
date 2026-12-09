@@ -15,6 +15,7 @@ enum { CTRL_CLASSIC = 0, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_PRO_DPAD, CTRL
 enum { RES_AUTO = 0, RES_1X, RES_2X, RES_3X, RES_COUNT };          /* internal resolution */
 enum { QUALITY_LOW = 0, QUALITY_NORMAL, QUALITY_HIGH, QUALITY_COUNT };
 enum { SCREEN_FULL = 0, SCREEN_169, SCREEN_COUNT };              /* the match: whole screen or PSP 16:9 */
+enum { GFX_GL = 0, GFX_VK, GFX_COUNT };                           /* graphics engine */
 enum { MATCH_30 = 0, MATCH_60, MATCH_RATE_COUNT };              /* the match's logic rate (docs/18 §5b) */
 
 typedef struct {
@@ -28,6 +29,7 @@ typedef struct {
     int res;            /* internal resolution, RES_*: 480x272 times 1-3, or by the screen */
     int quality;        /* QUALITY_*: low = unfiltered everywhere, high = smoothed textures */
     int screen;         /* SCREEN_*: the match fills a wide phone (docs/31) or keeps the PSP's 16:9 */
+    int gfx;            /* GFX_*: the graphics engine (Android: OpenGL ES or Vulkan); read by loader.c too, as gfx=gl|vk */
     int rate;           /* MATCH_*: the match at the PSP's 30 Hz or at 60 (both sides of a WIRELESS match alike) */
     char version[64];   /* game version id (docs/17), "" = the last one */
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */

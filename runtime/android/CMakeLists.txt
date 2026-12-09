@@ -32,13 +32,15 @@ add_compile_options(-w ${PES6_GEN_OPT} -foptimize-sibling-calls -fwrapv -fno-str
 # into the generated code (mask and add, no call). On the desktop since iteration 35.
 add_compile_definitions(PSP_MEM_FAST)
 
-add_library(pes6 SHARED
-    main.c
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# Everything except main.c and ge.c (the two that depend on the graphics engine) is compiled once
+# into pes6_core and linked into both engine libraries (libpes6_gl.so, libpes6_vk.so).
+add_library(pes6_core OBJECT
     "${PES6_ROOT}/runtime/desktop/overlays.c"
     "${PES6_ROOT}/runtime/desktop/input.c"
     "${PES6_ROOT}/runtime/desktop/bot.c"
     "${PES6_ROOT}/runtime/desktop/rbprobe.c"
-    "${COMMON}/ge.c" "${COMMON}/mpeg.c" "${COMMON}/atrac.c" "${COMMON}/h264.c"
+    "${COMMON}/mpeg.c" "${COMMON}/atrac.c" "${COMMON}/h264.c"
     "${COMMON}/version.c" "${COMMON}/afs_mods.c" "${COMMON}/patch.c" "${COMMON}/pcof.c" "${COMMON}/launcher.c"
     "${COMMON}/at3.c" "${COMMON}/audio.c" "${COMMON}/commentary.c" "${COMMON}/widescreen.c" "${COMMON}/net.c" "${COMMON}/online.c" "${COMMON}/osk.c" "${COMMON}/settings.c" "${COMMON}/lang.c"
     "${COMMON}/tuning.c" "${COMMON}/rules.c" "${COMMON}/flow.c" "${COMMON}/faces.c" "${COMMON}/iso_eboot.c"
@@ -58,9 +60,9 @@ add_library(pes6 SHARED
     "${PSPRECOMP}/src/hle/display.c" "${PSPRECOMP}/src/hle/ge.c" "${PSPRECOMP}/src/hle/sascore.c"
     "${PSPRECOMP}/src/hle/iofilemgr.c" "${PSPRECOMP}/src/hle/misc.c"
 )
-target_include_directories(pes6 PRIVATE "${GEN}" "${GEN_OVL}" "${PSPRECOMP}/include" "${COMMON}"
+target_include_directories(pes6_core PRIVATE "${GEN}" "${GEN_OVL}" "${PSPRECOMP}/include" "${COMMON}"
     "${PES6_ROOT}/runtime/desktop" "${GLUE}")
-target_compile_definitions(pes6 PRIVATE PES6_HAVE_GL=1)
+target_compile_definitions(pes6_core PRIVATE PES6_HAVE_GL=1)
 
 # The EBOOT this build was recompiled from (tools/android_build.sh, from build/EBOOT.elf): a
 # decrypted ISO must give exactly it (iso_eboot.c). 0 = no check.
@@ -84,14 +86,11 @@ set_property(SOURCE "${COMMON}/online.c" APPEND PROPERTY COMPILE_DEFINITIONS "PE
 # Movie and music decoding: the static FFmpeg built by tools/android_ffmpeg.sh.
 # Without it the intro is black and there is no music.
 set(FFMPEG "${PES6_ROOT}/vendor/ffmpeg-android")
+set(PES6_FFMPEG_LIBS "")
 if(EXISTS "${FFMPEG}/lib/libavcodec.a")
-    target_include_directories(pes6 PRIVATE "${FFMPEG}/include")
-    target_link_libraries(pes6 PRIVATE "${FFMPEG}/lib/libavcodec.a" "${FFMPEG}/lib/libswscale.a"
-        "${FFMPEG}/lib/libavutil.a")
-    target_compile_definitions(pes6 PRIVATE PES6_HAVE_FFMPEG=1)
-    # FFmpeg's AArch64 assembly refers to its own tables non-PIC; binding the
-    # library's symbols to itself lets it link into a shared object.
-    target_link_options(pes6 PRIVATE -Wl,-Bsymbolic)
+    target_include_directories(pes6_core PRIVATE "${FFMPEG}/include")
+    target_compile_definitions(pes6_core PRIVATE PES6_HAVE_FFMPEG=1)
+    set(PES6_FFMPEG_LIBS "${FFMPEG}/lib/libavcodec.a" "${FFMPEG}/lib/libswscale.a" "${FFMPEG}/lib/libavutil.a")
     message(STATUS "pes6: FFmpeg found, movie and music decoding enabled")
 else()
     message(STATUS "pes6: no vendor/ffmpeg-android (run tools/android_ffmpeg.sh): no movie, no music")
@@ -101,34 +100,60 @@ set_source_files_properties(
     "${COMMON}/ge.c" "${COMMON}/audio.c" "${COMMON}/commentary.c" "${PSPRECOMP}/src/vfpu.c" "${PSPRECOMP}/src/mem.c"
     "${PSPRECOMP}/src/dispatch.c" "${PSPRECOMP}/src/hle/sascore.c"
     PROPERTIES COMPILE_OPTIONS "-O2;-g")   # -g: line numbers for simpleperf; stripped from the APK
-# Vulkan instead of OpenGL ES for the GE (docs/43-vulkan.md): -DPES6_VULKAN=ON. The shaders in
-# runtime/common/shaders are compiled with the NDK's glslc into a header (tools/spv2c.py).
-option(PES6_VULKAN "rasterize the GE with Vulkan (ge_vk.c) instead of OpenGL ES (ge_gl.c)" OFF)
-if(PES6_VULKAN)
-    file(GLOB GLSLC_DIRS LIST_DIRECTORIES true "${ANDROID_NDK}/shader-tools/*")
-    find_program(GLSLC glslc HINTS ${GLSLC_DIRS})
-    if(NOT GLSLC)
-        message(FATAL_ERROR "PES6_VULKAN: glslc not found (it ships with the NDK in shader-tools/)")
+# The two engine libraries (docs/43-vulkan.md, docs/44-turnip.md): the same game, ge.c with
+# ge_gl.c (OpenGL ES) or with ge_vk.c (Vulkan, shaders compiled by the NDK's glslc into a header,
+# tools/spv2c.py). libpes6.so (loader.c) chooses between them when the app starts.
+option(PES6_VULKAN "also build the Vulkan engine (libpes6_vk.so)" OFF)
+function(pes6_engine name vulkan)
+    add_library(${name} SHARED main.c "${COMMON}/ge.c" $<TARGET_OBJECTS:pes6_core>)
+    target_include_directories(${name} PRIVATE "${GEN}" "${GEN_OVL}" "${PSPRECOMP}/include" "${COMMON}"
+        "${PES6_ROOT}/runtime/desktop" "${GLUE}")
+    target_compile_definitions(${name} PRIVATE PES6_HAVE_GL=1)
+    if(PES6_FFMPEG_LIBS)
+        target_include_directories(${name} PRIVATE "${FFMPEG}/include")
+        target_compile_definitions(${name} PRIVATE PES6_HAVE_FFMPEG=1)
+        target_link_libraries(${name} PRIVATE ${PES6_FFMPEG_LIBS})
+        # FFmpeg's AArch64 assembly refers to its own tables non-PIC; binding the
+        # library's symbols to itself lets it link into a shared object.
+        target_link_options(${name} PRIVATE -Wl,-Bsymbolic)
     endif()
-    set(SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/spv")
-    file(MAKE_DIRECTORY "${SPV_DIR}")
-    add_custom_command(OUTPUT "${SPV_DIR}/ge_vk_spv.h"
-        COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.vert" -o "${SPV_DIR}/ge.vert.spv"
-        COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
-        COMMAND "${GLSLC}" -O "${COMMON}/shaders/ov.vert" -o "${SPV_DIR}/ov.vert.spv"
-        COMMAND "${GLSLC}" -O "${COMMON}/shaders/ov.frag" -o "${SPV_DIR}/ov.frag.spv"
-        COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv"
-                "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv" "${SPV_DIR}/ge_vk_spv.h"
-        DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${COMMON}/shaders/ov.vert" "${COMMON}/shaders/ov.frag"
-                "${PES6_ROOT}/tools/spv2c.py"
-        COMMENT "GE shaders -> SPIR-V")
-    add_custom_target(ge_shaders DEPENDS "${SPV_DIR}/ge_vk_spv.h")
-    add_dependencies(pes6 ge_shaders)
-    target_include_directories(pes6 PRIVATE "${SPV_DIR}")
-    target_compile_definitions(pes6 PRIVATE PES6_USE_VK=1)
-    target_link_libraries(pes6 PRIVATE vulkan)
-    message(STATUS "pes6: Vulkan GE backend")
+    if(vulkan)
+        file(GLOB GLSLC_DIRS LIST_DIRECTORIES true "${ANDROID_NDK}/shader-tools/*")
+        find_program(GLSLC glslc HINTS ${GLSLC_DIRS})
+        if(NOT GLSLC)
+            message(FATAL_ERROR "PES6_VULKAN: glslc not found (it ships with the NDK in shader-tools/)")
+        endif()
+        set(SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/spv")
+        file(MAKE_DIRECTORY "${SPV_DIR}")
+        add_custom_command(OUTPUT "${SPV_DIR}/ge_vk_spv.h"
+            COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.vert" -o "${SPV_DIR}/ge.vert.spv"
+            COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
+            COMMAND "${GLSLC}" -O "${COMMON}/shaders/ov.vert" -o "${SPV_DIR}/ov.vert.spv"
+            COMMAND "${GLSLC}" -O "${COMMON}/shaders/ov.frag" -o "${SPV_DIR}/ov.frag.spv"
+            COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv"
+                    "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv" "${SPV_DIR}/ge_vk_spv.h"
+            DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${COMMON}/shaders/ov.vert" "${COMMON}/shaders/ov.frag"
+                    "${PES6_ROOT}/tools/spv2c.py"
+            COMMENT "GE shaders -> SPIR-V")
+        add_custom_target(ge_shaders DEPENDS "${SPV_DIR}/ge_vk_spv.h")
+        add_dependencies(${name} ge_shaders)
+        target_include_directories(${name} PRIVATE "${SPV_DIR}")
+        target_compile_definitions(${name} PRIVATE PES6_USE_VK=1)
+        target_link_libraries(${name} PRIVATE vulkan)
+    endif()
+    target_link_libraries(${name} PRIVATE android log EGL GLESv3 aaudio m z)
+    # NativeActivity looks this symbol up (through loader.c); nothing in the library references it.
+    target_link_options(${name} PRIVATE -u ANativeActivity_onCreate)
+endfunction()
+pes6_engine(pes6_gl OFF)
+if(PES6_VULKAN)
+    pes6_engine(pes6_vk ON)
+    message(STATUS "pes6: Vulkan engine too (libpes6_vk.so)")
 endif()
-target_link_libraries(pes6 PRIVATE android log EGL GLESv3 aaudio m z)
-# NativeActivity looks this symbol up; nothing in the library references it.
-target_link_options(pes6 PRIVATE -u ANativeActivity_onCreate)
+# libpes6.so: what the manifest names; only chooses the engine.
+add_library(pes6 SHARED loader.c)
+target_link_libraries(pes6 PRIVATE android log dl)
+add_dependencies(pes6 pes6_gl)
+if(PES6_VULKAN)
+    add_dependencies(pes6 pes6_vk)
+endif()

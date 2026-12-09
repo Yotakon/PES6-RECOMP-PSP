@@ -326,14 +326,14 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 
 /* ---- the rows ------------------------------------------------------------ */
 
-enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES, ROW_QUALITY, ROW_KINDS };
+enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_GFX, ROW_RATE, ROW_RES, ROW_QUALITY, ROW_KINDS };
 
 /* The rows on this host, top to bottom; JUGAR comes after them. */
 static int rows(const pes6_launcher *l, int *kind) {
     int n = 0;
     if (l->iso) kind[n++] = ROW_ISO;
     if (l->n > 1) kind[n++] = ROW_VERSION;
-    if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_SCREEN; }
+    if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_SCREEN; kind[n++] = ROW_GFX; }
     else kind[n++] = ROW_RENDER;
     kind[n++] = ROW_RATE;   /* PES6-RECOMP: sin fila de camara, la del juego original */
     kind[n++] = ROW_RES;
@@ -357,6 +357,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_RENDER:  return L("Engine", "Motor");
     case ROW_HAND:    return L("Hand", "Mano");
     case ROW_SCREEN:  return L("Screen", "Pantalla");
+    case ROW_GFX:     return L("Graphics", "Graficos");
     case ROW_RATE:    return L("Match", "Partido");
     case ROW_RES:     return L("Resolution", "Resolucion");
     case ROW_QUALITY: return L("Quality", "Calidad");
@@ -385,6 +386,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         return 1;
     case ROW_RENDER:   out[0] = "GPU"; out[1] = "Software"; *current = !s->gpu; return 2;
     case ROW_SCREEN:   out[0] = L("Full", "Completa"); out[1] = "16:9"; *current = s->screen; return SCREEN_COUNT;
+    case ROW_GFX:      out[0] = "OpenGL ES"; out[1] = "Vulkan"; *current = s->gfx; return GFX_COUNT;
     case ROW_RATE:     out[0] = "30 fps"; out[1] = "60 fps"; *current = s->rate; return MATCH_RATE_COUNT;
     case ROW_HAND:     out[0] = L("Right", "Derecha"); out[1] = L("Left", "Izquierda"); *current = s->hand; return 2;
     case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816";
@@ -396,6 +398,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
 
 /* What the focused row says, one line under the rows: the ISO's state. */
 static const char *row_help(const pes6_launcher *l, int kind) {
+    if (kind == ROW_GFX) return L("The graphics engine; changing it restarts the app.", "El motor grafico; al cambiarlo la app se reinicia.");
     return kind == ROW_ISO && l->iso_help ? l->iso_help : "";
 }
 
@@ -406,6 +409,7 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_RENDER:   s->gpu = choice == 0; break;
     case ROW_HAND:     s->hand = choice; break;
     case ROW_SCREEN:   s->screen = choice; break;
+    case ROW_GFX:      s->gfx = choice; break;
     case ROW_RATE:     s->rate = choice; break;
     case ROW_RES:      s->res = choice; break;
     case ROW_QUALITY:  s->quality = choice; break;
