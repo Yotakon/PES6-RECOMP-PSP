@@ -24,10 +24,21 @@
 
 #define W 480              /* the layout is in 480x272 units... */
 #define H 272
+static float clampf_(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int K = 1;          /* ...drawn K times larger (pes6_launcher_draw), so it is sharp */
 #define BW (W * K)
 #define BH (H * K)
-#define RGB(r, g, b) ((uint32_t)(r) | ((uint32_t)(g) << 8) | ((uint32_t)(b) << 16) | 0xFF000000u)
+#define RAW(r, g, b) ((uint32_t)(r) | ((uint32_t)(g) << 8) | ((uint32_t)(b) << 16) | 0xFF000000u)
+/* The look is black and gold. The layout code names its colours in the old blues; any blue-ish
+ * colour comes out gold of the same brightness (greys, whites, greens and reds are left alone). */
+static uint32_t themed(int r, int g, int b) {
+    if (b < r + 12 || b < g) return RAW(r, g, b);
+    const float v = (float)b, sat = clampf_((float)(b - r) / v * 1.5f, 0, 1);
+    const float gr = v * 0.93f, gg = v * 0.80f, gb = v * 0.52f;       /* a grey with a warm cast */
+    const float or_ = v * 1.00f, og = v * 0.74f, ob = v * 0.20f;      /* the gold */
+    return RAW((int)(gr + (or_ - gr) * sat), (int)(gg + (og - gg) * sat), (int)(gb + (ob - gb) * sat));
+}
+#define RGB(r, g, b) themed(r, g, b)
 
 #define BTN_UP     0x0010u
 #define BTN_RIGHT  0x0020u
@@ -328,14 +339,11 @@ static const uint32_t *backdrop(void) {
     for (int py = 0; py < BH; py++)
         for (int qx = 0; qx < BW; qx++) {
             const float x = ((float)qx + 0.5f) / K, y = ((float)py + 0.5f) / K;     /* layout units */
-            const float ny = y / H;
-            uint32_t c = lerp_rgb(RGB(10, 18, 46), RGB(1, 2, 8), clampf(ny * 1.15f, 0, 1));
-            const float gx = x - 390, gy = y - 30;
-            c = mix(c, RGB(40, 80, 170), expf(-(gx * gx + gy * gy) / (2 * 120.0f * 120.0f)) * 0.55f);
-            const float band = sinf((x * 0.9f + y * 2.2f) / 38.0f);
-            if (band > 0.82f) c = mix(c, RGB(70, 110, 200), (band - 0.82f) * 5.5f * 0.06f);
-            const float hz = fabsf(y - 196);
-            c = mix(c, RGB(90, 140, 255), expf(-hz * hz / 18.0f) * 0.10f);
+            uint32_t c = lerp_rgb(RAW(14, 12, 10), RAW(2, 2, 2), clampf(y / H * 1.1f, 0, 1));
+            const float gx = x - 410, gy = y - 120;                                  /* a warm glow on the right */
+            c = mix(c, RAW(120, 84, 28), expf(-(gx * gx + gy * gy) / (2 * 110.0f * 110.0f)) * 0.30f);
+            const float vx = x / W - 0.5f, vy = y / H - 0.5f;                        /* vignette */
+            c = mix(c, RAW(0, 0, 0), clampf((vx * vx + vy * vy) * 1.1f, 0, 0.7f));
             bg[py * BW + qx] = c;
         }
     return bg;
@@ -365,23 +373,34 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 
 /* ---- the rows ------------------------------------------------------------ */
 
-enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_CAMERA, ROW_RATE, ROW_RES, ROW_QUALITY, ROW_KINDS };
+enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_CAMERA, ROW_RATE, ROW_RES, ROW_QUALITY,
+       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_KINDS };
+enum { CAT_DRV, CAT_GFX, CAT_PERF, CAT_SCR, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
-/* The rows on this host, top to bottom; JUGAR comes after them. */
+/* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
 static int rows(const pes6_launcher *l, int *kind) {
     int n = 0;
-    if (l->iso) kind[n++] = ROW_ISO;
-    if (l->n > 1) kind[n++] = ROW_VERSION;
-    if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_SCREEN; }
-    else kind[n++] = ROW_RENDER;
-    kind[n++] = ROW_RATE;   /* PES6-RECOMP: sin fila de camara, la del juego original */
-    kind[n++] = ROW_RES;
-    kind[n++] = ROW_QUALITY;
+    switch (l->cat - 1) {
+    case CAT_DRV:  if (!l->android) kind[n++] = ROW_RENDER; break;
+    case CAT_GFX:  kind[n++] = ROW_RES; kind[n++] = ROW_QUALITY; break;
+    case CAT_PERF: kind[n++] = ROW_RATE; break;   /* PES6-RECOMP: no camera row, the original game's */
+    case CAT_SCR:  if (l->android) kind[n++] = ROW_SCREEN; break;
+    case CAT_CTL:  if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; } break;
+    case CAT_AUD:  if (l->mods) kind[n++] = ROW_AUDIO; break;
+    case CAT_SYS:
+        if (l->iso) kind[n++] = ROW_ISO;
+        if (l->n > 1) kind[n++] = ROW_VERSION;
+        if (l->mods) kind[n++] = ROW_PATCHES;
+        if (l->online) kind[n++] = ROW_ONLINE;
+        break;
+    default: break;
+    }
     return n;
 }
+static int is_button(int kind) {
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_AUDIO;
+}
 
-static float row_dy(int nrows) { return nrows > 7 ? 19.0f : nrows > 6 ? 21.0f : nrows > 5 ? 24.0f : nrows > 4 ? 28.0f : 34.0f; }
-static float row_y0(int nrows) { return nrows > 6 ? 45.0f : ROW_Y0; }   /* top of the first row */
 
 /* The product's version row is a switch (docs/29): the patch, [0], or the original, [1]. */
 static int league_switch(const pes6_launcher *l) {
@@ -392,14 +411,18 @@ static int league_switch(const pes6_launcher *l) {
 static const char *row_label(const pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return "ISO";
-    case ROW_VERSION: return league_switch(l) ? L("Chilean league", "Liga chilena") : L("Version", "Version");
+    case ROW_VERSION: return league_switch(l) ? L("Chilean league", "Liga chilena") : L("Version", "Versión");
     case ROW_RENDER:  return L("Engine", "Motor");
     case ROW_HAND:    return L("Hand", "Mano");
     case ROW_SCREEN:  return L("Screen", "Pantalla");
-    case ROW_CAMERA:  return L("Camera", "Camara");
+    case ROW_CAMERA:  return L("Camera", "Cámara");
     case ROW_RATE:    return L("Match", "Partido");
-    case ROW_RES:     return L("Resolution", "Resolucion");
+    case ROW_RES:     return L("Resolution", "Resolución");
     case ROW_QUALITY: return L("Quality", "Calidad");
+    case ROW_CTLPAGE: return L("Layouts and editor", "Esquemas y editor");
+    case ROW_PATCHES: return L("Patches", "Parches");
+    case ROW_ONLINE:  return "Online";
+    case ROW_AUDIO:   return L("Commentary", "Comentarista");
     default:          return "";
     }
 }
@@ -417,6 +440,8 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     const pes6_settings *s = l->s;
     switch (kind) {
     case ROW_ISO:      out[0] = l->iso ? l->iso : ""; *current = 0; return 1;
+    case ROW_CTLPAGE: case ROW_PATCHES: case ROW_ONLINE: case ROW_AUDIO:
+                       out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
         if (league_switch(l)) { out[0] = L("Yes", "Si"); out[1] = "No"; *current = l->ver; return 2; }
         option_name(l->v[l->ver].title, names[0], sizeof names[0]);   /* any number of patches: */
@@ -437,7 +462,21 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
 
 /* What the focused row says, one line under the rows: the ISO's state. */
 static const char *row_help(const pes6_launcher *l, int kind) {
-    return kind == ROW_ISO && l->iso_help ? l->iso_help : "";
+    switch (kind) {
+    case ROW_ISO:     return l->iso_help ? l->iso_help : "";
+    case ROW_VERSION: return L("Which game version or patch to start.", "Qué versión o parche del juego iniciar.");
+    case ROW_RENDER:  return L("GPU draws on the graphics card; Software on the processor.", "GPU dibuja con la tarjeta gráfica; Software con el procesador.");
+    case ROW_HAND:    return L("Which side the touch buttons sit on.", "De qué lado van los botones táctiles.");
+    case ROW_SCREEN:  return L("Fill the screen or keep the PSP's 16:9.", "Llenar la pantalla o mantener el 16:9 de la PSP.");
+    case ROW_RATE:    return L("60 fps needs a faster device.", "60 fps necesita un dispositivo más rápido.");
+    case ROW_RES:     return L("Internal resolution; Auto fits the window.", "Resolución interna; Auto se ajusta a la ventana.");
+    case ROW_QUALITY: return L("Texture filtering and effects.", "Filtrado de texturas y efectos.");
+    case ROW_CTLPAGE: return L("Pick a touch layout or move the buttons.", "Elige un esquema táctil o mueve los botones.");
+    case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
+    case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
+    case ROW_AUDIO:   return L("Import or remove the commentary bank.", "Importa o quita el banco de comentarios.");
+    default:          return "";
+    }
 }
 
 static void row_set(pes6_launcher *l, int kind, int choice) {
@@ -470,7 +509,7 @@ void pes6_launcher_init(pes6_launcher *l, const pes6_version *v, int n, int ver,
     l->ver = ver >= 0 && ver < n ? ver : 0;
     l->s = s;
     l->android = android;
-    l->sel = rows(l, (int[ROW_KINDS]){ 0 });     /* the focus starts on JUGAR */
+    l->hub_sel = 0;                               /* the hub, first category in focus */
     l->held = ~0u;                                /* whatever is down now must be let go first */
 }
 
@@ -479,7 +518,6 @@ void pes6_launcher_set_pad(pes6_launcher *l, const char *name) {
 }
 
 void pes6_launcher_set_iso(pes6_launcher *l, const char *value, const char *help, int ready) {
-    if (!l->iso && value) l->sel++;               /* a row above the focus appeared */
     l->iso = value;
     l->iso_help = help;
     l->iso_ready = ready;
@@ -732,7 +770,7 @@ static void centred(uint32_t *px, float x, float y, const char *s, const font_st
 static void preview_control(uint32_t *px, const pes6_preview_control *c, int rim) {
     const float x = PV_X + c->x * PV_W, y = PV_Y + c->y * PV_H, r = c->r * PV_H;
     const uint32_t ink = RGB(236, 242, 255), dark = RGB(8, 22, 26);
-    static const uint32_t FACE[4] = { RGB(242, 143, 219), RGB(122, 168, 255), RGB(250, 102, 102), RGB(77, 219, 168) };
+    static const uint32_t FACE[4] = { RAW(242, 143, 219), RAW(122, 168, 255), RAW(250, 102, 102), RAW(77, 219, 168) };
     switch (c->kind) {
     case PES6_PV_STICK:
         disc(px, x, y, r, 0, dark, 0.45f);
@@ -843,7 +881,7 @@ static void preview_draw(const pes6_launcher *l, uint32_t *px) {
 
 /* The whole description, drawn once off screen on the box's colour, so that scrolling only copies
  * rows: text is the menu's dearest drawing, and a phone redraws all of this every frame. */
-#define TEXT_BG RGB(10, 19, 48)
+#define TEXT_BG RAW(14, 12, 10)
 static uint32_t *g_text_px;
 static int g_text_rows, g_text_scheme = -1, g_text_k;
 
@@ -1566,6 +1604,263 @@ static int online_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
     return -1;
 }
 
+/* ---- the hub: seven categories, an info bar and the pad's hints ------------------------------------- */
+
+#define GOLD_HI   RAW(255, 205, 84)
+#define GOLD_LO   RAW(196, 126, 24)
+#define GOLD_INK  RAW(36, 24, 4)
+#define HUB_X     28
+#define HUB_W     206
+#define HUB_Y0    64
+#define HUB_DY    21
+#define HUB_H     19
+#define INFO_Y    216
+#define INFO_H    26
+#define HUB_PLAY_W 150
+#define HUB_PLAY_H 30
+#define HUB_PLAY_X 300
+#define HUB_PLAY_Y 168
+
+static void controls_open(pes6_launcher *l);
+
+static const char *cat_name(int c) {
+    switch (c) {
+    case CAT_DRV:  return L("Drivers and Rendering", "Drivers y Renderizado");
+    case CAT_GFX:  return L("Graphics", "Gráficos");
+    case CAT_PERF: return L("Performance", "Rendimiento");
+    case CAT_SCR:  return L("Screen", "Pantalla");
+    case CAT_CTL:  return L("Controls", "Controles");
+    case CAT_AUD:  return L("Audio", "Audio");
+    default:       return L("System and Data", "Sistema y Datos");
+    }
+}
+static const char *cat_info(int c) {
+    switch (c) {
+    case CAT_DRV:  return L("Graphics driver and the way the picture is drawn.", "Controlador gráfico y la forma de dibujar la imagen.");
+    case CAT_GFX:  return L("Resolution and picture quality.", "Resolución y calidad de la imagen.");
+    case CAT_PERF: return L("Match speed: 30 or 60 frames per second.", "Velocidad del partido: 30 o 60 cuadros por segundo.");
+    case CAT_SCR:  return L("How the picture fits the screen.", "Cómo se ajusta la imagen a la pantalla.");
+    case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
+    case CAT_AUD:  return L("Commentary and sound banks.", "Comentarios y bancos de sonido.");
+    default:       return L("Game version, ISO, patches and online rooms.", "Versión del juego, ISO, parches y salas online.");
+    }
+}
+
+/* Small line icons, 14 units across, centred on (cx, cy). */
+static void cat_icon(uint32_t *px, int c, float cx, float cy, uint32_t col) {
+    switch (c) {
+    case CAT_DRV:                                              /* a chip */
+        rrect(px, cx - 4.5f, cy - 4.5f, 9, 9, 1.5f, 1.1f, col, 1);
+        for (int i = -1; i <= 1; i++) {
+            rrect(px, cx + i * 3 - 0.5f, cy - 7, 1, 2.5f, 0.4f, 0, col, 1);
+            rrect(px, cx + i * 3 - 0.5f, cy + 4.5f, 1, 2.5f, 0.4f, 0, col, 1);
+            rrect(px, cx - 7, cy + i * 3 - 0.5f, 2.5f, 1, 0.4f, 0, col, 1);
+            rrect(px, cx + 4.5f, cy + i * 3 - 0.5f, 2.5f, 1, 0.4f, 0, col, 1);
+        }
+        break;
+    case CAT_GFX:                                              /* a cube */
+        stroke(px, cx, cy - 6.5f, cx + 6, cy - 3, 1.1f, col, 1);  stroke(px, cx + 6, cy - 3, cx + 6, cy + 3.5f, 1.1f, col, 1);
+        stroke(px, cx + 6, cy + 3.5f, cx, cy + 7, 1.1f, col, 1);  stroke(px, cx, cy + 7, cx - 6, cy + 3.5f, 1.1f, col, 1);
+        stroke(px, cx - 6, cy + 3.5f, cx - 6, cy - 3, 1.1f, col, 1); stroke(px, cx - 6, cy - 3, cx, cy - 6.5f, 1.1f, col, 1);
+        stroke(px, cx - 6, cy - 3, cx, cy + 0.5f, 1.0f, col, 1);  stroke(px, cx + 6, cy - 3, cx, cy + 0.5f, 1.0f, col, 1);
+        stroke(px, cx, cy + 0.5f, cx, cy + 7, 1.0f, col, 1);
+        break;
+    case CAT_PERF:                                             /* a gauge */
+        for (float a = 3.4f; a <= 6.03f; a += 0.12f) disc(px, cx + 6.5f * cosf(a), cy + 1 + 6.5f * sinf(a), 0.65f, 0, col, 1);
+        stroke(px, cx, cy + 1, cx + 3.5f, cy - 3.5f, 1.2f, col, 1);
+        disc(px, cx, cy + 1, 1.3f, 0, col, 1);
+        break;
+    case CAT_SCR:                                              /* a monitor */
+        rrect(px, cx - 7, cy - 5.5f, 14, 9.5f, 1.5f, 1.1f, col, 1);
+        rrect(px, cx - 3, cy + 5.2f, 6, 1.1f, 0.5f, 0, col, 1);
+        rrect(px, cx - 0.6f, cy + 4, 1.2f, 1.5f, 0, 0, col, 1);
+        break;
+    case CAT_CTL:                                              /* a gamepad */
+        rrect(px, cx - 7, cy - 4, 14, 8.5f, 4, 1.1f, col, 1);
+        rrect(px, cx - 4.6f, cy - 0.5f, 3.6f, 1, 0.4f, 0, col, 1); rrect(px, cx - 3.3f, cy - 1.8f, 1, 3.6f, 0.4f, 0, col, 1);
+        disc(px, cx + 3, cy - 1.5f, 0.9f, 0, col, 1); disc(px, cx + 5, cy + 0.5f, 0.9f, 0, col, 1);
+        break;
+    case CAT_AUD:                                              /* a speaker */
+        rrect(px, cx - 6.5f, cy - 2.2f, 3.5f, 4.4f, 0.6f, 0, col, 1);
+        stroke(px, cx - 3, cy - 2.2f, cx + 0.5f, cy - 5.5f, 1.1f, col, 1); stroke(px, cx + 0.5f, cy - 5.5f, cx + 0.5f, cy + 5.5f, 1.1f, col, 1);
+        stroke(px, cx + 0.5f, cy + 5.5f, cx - 3, cy + 2.2f, 1.1f, col, 1);
+        for (float a = -0.9f; a <= 0.9f; a += 0.15f) disc(px, cx + 1 + 4.5f * cosf(a), cy + 4.5f * sinf(a), 0.6f, 0, col, 1);
+        break;
+    default:                                                   /* a gear */
+        disc(px, cx, cy, 4.2f, 2.5f, col, 1);
+        for (int i = 0; i < 8; i++) {
+            const float a = (float)i * 0.7854f;
+            stroke(px, cx + 4.2f * cosf(a), cy + 4.2f * sinf(a), cx + 6.4f * cosf(a), cy + 6.4f * sinf(a), 1.4f, col, 1);
+        }
+        break;
+    }
+}
+
+static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus) {
+    if (focus) {
+        rrect(px, x - 2, y - 2, w + 4, h + 4, 6, 0, RAW(255, 190, 60), 0.28f);
+        rrect2(px, x, y, w, h, 4, 0, GOLD_HI, GOLD_LO, 1);
+        rrect(px, x, y, w, h, 4, 0.7f, RAW(255, 236, 170), 0.9f);
+    } else {
+        rrect2(px, x, y, w, h, 4, 0, RAW(34, 28, 16), RAW(14, 12, 8), 0.9f);
+        rrect(px, x, y, w, h, 4, 0.6f, RAW(150, 112, 40), 0.55f);
+    }
+}
+
+static void info_bar(uint32_t *px, const char *text) {
+    rrect2(px, HUB_X, INFO_Y, 428, INFO_H, 5, 0, RAW(26, 21, 11), RAW(10, 9, 6), 0.92f);
+    rrect(px, HUB_X, INFO_Y, 428, INFO_H, 5, 0.8f, RAW(190, 140, 44), 0.8f);
+    disc(px, HUB_X + 14, INFO_Y + INFO_H / 2, 5.5f, 4.4f, RAW(230, 176, 60), 1);
+    rrect(px, HUB_X + 13.4f, INFO_Y + INFO_H / 2 - 0.5f, 1.2f, 3.6f, 0.4f, 0, RAW(230, 176, 60), 1);
+    disc(px, HUB_X + 14, INFO_Y + INFO_H / 2 - 2.6f, 0.7f, 0, RAW(230, 176, 60), 1);
+    text_draw(px, HUB_X + 28, INFO_Y + (INFO_H - HELP.cap) / 2, text, &HELP, RAW(236, 220, 176), RAW(236, 220, 176), 0);
+}
+
+static void hints(uint32_t *px, const char *a, const char *b, const char *c) {
+    static const font_style H8 = { 7, 0.82f, 0.0f, 0.44f, 0.2f, 0 };
+    const char *t[3] = { a, b, c };
+    float total = 0;
+    for (int i = 0; i < 3; i++) if (t[i]) total += text_width(t[i], &H8) + 22;
+    float x = HUB_X + 428 - total + 22;
+    for (int i = 0; i < 3; i++) {
+        if (!t[i]) continue;
+        text_draw(px, x, 252, t[i], &H8, RAW(176, 150, 96), RAW(176, 150, 96), 0);
+        x += text_width(t[i], &H8) + 22;
+    }
+}
+
+static void header(uint32_t *px, const char *title) {
+    text_draw(px, HUB_X, 12, "PES6 PSP RECOMP", &TITLE, RAW(255, 214, 110), RAW(214, 150, 40), 0);
+    static const font_style PAGE = { 12, 0.86f, 0.0f, 0.40f, 0.2f, 0 };
+    text_draw(px, HUB_X, 36, title, &PAGE, RAW(255, 248, 232), RAW(236, 222, 190), 0);
+    fill(px, HUB_X, 56, 428, 1, RAW(120, 88, 30));
+    fill(px, HUB_X, 56, 64, 1, RAW(255, 196, 70));
+}
+
+static void pad_badge(uint32_t *px, const pes6_launcher *l) {
+    if (!l->pad_name[0]) return;
+    char pad[96];
+    snprintf(pad, sizeof pad, l->android ? L("Controller: %s", "Mando: %s") : L("Controller connected: %s", "Mando conectado: %s"), l->pad_name);
+    const float w = text_width(pad, &HELP), right = HUB_X + 428;
+    disc(px, right - w - 8, 16.5f, 2.5f, 0, RAW(90, 230, 130), 1);
+    text_draw(px, right - w, 13, pad, &HELP, RAW(170, 230, 190), RAW(170, 230, 190), 0);
+}
+
+static void hub_draw(const pes6_launcher *l, uint32_t *px) {
+    header(px, L("Settings", "Configuración"));
+    pad_badge(px, l);
+    for (int i = 0; i < CAT_N; i++) {
+        const float y = HUB_Y0 + i * HUB_DY;
+        const int focus = l->hub_sel == i;
+        gold_bar(px, HUB_X, y, HUB_W, HUB_H, focus);
+        const uint32_t ink = focus ? GOLD_INK : RAW(238, 208, 138);
+        cat_icon(px, i, HUB_X + 15, y + HUB_H / 2.0f, ink);
+        text_draw(px, HUB_X + 30, y + (HUB_H - LABEL.cap) / 2, cat_name(i), &LABEL, ink, ink, 0);
+    }
+    /* JUGAR, right, over what would be the artwork. */
+    const int pf = l->hub_sel == CAT_N;
+    gold_bar(px, HUB_PLAY_X, HUB_PLAY_Y, HUB_PLAY_W, HUB_PLAY_H, pf);
+    const char *play = L("Play", "Jugar");
+    const uint32_t ink = pf ? GOLD_INK : RAW(255, 226, 150);
+    text_draw(px, HUB_PLAY_X + (HUB_PLAY_W - text_width(play, &PLAY)) / 2, HUB_PLAY_Y + (HUB_PLAY_H - PLAY.cap) / 2, play, &PLAY, ink, ink, 0);
+    info_bar(px, l->hub_sel < CAT_N ? cat_info(l->hub_sel) : L("Start the game.", "Iniciar el juego."));
+    hints(px, L("\x05\x06 Select", "\x05\x06 Seleccionar"), L("\x04 Confirm", "\x04 Confirmar"), NULL);
+}
+
+static void cat_draw(const pes6_launcher *l, uint32_t *px) {
+    header(px, cat_name(l->cat - 1));
+    pad_badge(px, l);
+    int kind[ROW_KINDS];
+    const int nrows = rows(l, kind);
+    if (!nrows)
+        text_draw(px, HUB_X + 8, HUB_Y0 + 8, L("Nothing to change here on this device.", "Aquí no hay nada que cambiar en este dispositivo."),
+                  &LABEL, RAW(176, 150, 96), RAW(176, 150, 96), 0);
+    for (int i = 0; i < nrows; i++) {
+        const float y = HUB_Y0 + i * 28.0f, cy = y + 13;
+        const int focus = i == l->sel;
+        gold_bar(px, HUB_X, y, 428, 26, focus);
+        const uint32_t ink = focus ? GOLD_INK : RAW(238, 208, 138);
+        text_draw(px, HUB_X + 14, cy - LABEL.cap / 2, row_label(l, kind[i]), &LABEL, ink, ink, 0);
+        const char *names[8];
+        int current = 0;
+        const int n = row_choices(l, kind[i], names, &current);
+        if (n <= 0) continue;
+        const char *v = names[current < n ? current : 0];
+        const float vx0 = VALUE_R + 12 - VALUE_W, vw = text_width(v, &VALUE);
+        if (is_button(kind[i])) {
+            const float w = text_width(v, &VALUE);
+            text_draw(px, VALUE_R + 12 - w - 10, cy - VALUE.cap / 2, v, &VALUE, ink, ink, 0);
+            continue;
+        }
+        text_draw(px, vx0 + (VALUE_W - vw) / 2, cy - VALUE.cap / 2, v, &VALUE, ink, ink, 0);
+        chevron(px, vx0 + 4, cy, 5, 0, ink, 1);
+        chevron(px, VALUE_R + 12 - 4, cy, 5, 1, ink, 1);
+    }
+    /* Back, top left over the rule. */
+    info_bar(px, nrows && l->sel < nrows ? (row_help(l, kind[l->sel])[0] ? row_help(l, kind[l->sel]) : cat_info(l->cat - 1))
+                                        : cat_info(l->cat - 1));
+    hints(px, L("\x05\x06 Select", "\x05\x06 Seleccionar"), L("\x07\x08 Change", "\x07\x08 Cambiar"), L("\x03 Back", "\x03 Atrás"));
+}
+
+static int play_now(pes6_launcher *l) {
+    if (pes6_online_active()) online_identity(l);
+    return l->iso && !l->iso_ready ? PES6_LAUNCHER_PICK_ISO : l->ver;
+}
+
+static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
+    if (tap) {
+        if (inside(x, y, HUB_PLAY_X, HUB_PLAY_Y, HUB_PLAY_W, HUB_PLAY_H, 6)) { l->hub_sel = CAT_N; return play_now(l); }
+        for (int i = 0; i < CAT_N; i++)
+            if (inside(x, y, HUB_X, HUB_Y0 + i * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = i; l->cat = i + 1; l->sel = 0; return -1; }
+    }
+    if (pressed & BTN_UP)    l->hub_sel = (l->hub_sel + CAT_N) % (CAT_N + 1);
+    if (pressed & BTN_DOWN)  l->hub_sel = (l->hub_sel + 1) % (CAT_N + 1);
+    if ((pressed & BTN_RIGHT) && l->hub_sel < CAT_N) l->hub_sel = CAT_N;
+    if ((pressed & BTN_LEFT) && l->hub_sel == CAT_N) l->hub_sel = 0;
+    if (pressed & BTN_CROSS) {
+        if (l->hub_sel == CAT_N) return play_now(l);
+        l->cat = l->hub_sel + 1;
+        l->sel = 0;
+    }
+    return -1;
+}
+
+static int row_act(pes6_launcher *l, int kind) {
+    switch (kind) {
+    case ROW_ISO:     return PES6_LAUNCHER_PICK_ISO;
+    case ROW_CTLPAGE: controls_open(l); return -1;
+    case ROW_PATCHES: patches_open(l); return -1;
+    case ROW_AUDIO:   patches_open(l); l->psel = l->n; return -1;
+    case ROW_ONLINE:  return online_open(l);
+    default:          return -1;
+    }
+}
+
+static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
+    int kind[ROW_KINDS];
+    const int nrows = rows(l, kind);
+    if (tap) {
+        if (y < 56 && x < HUB_X + 170) { l->cat = 0; return -1; }                       /* the title: back */
+        for (int i = 0; i < nrows; i++) {
+            if (!inside(x, y, HUB_X, HUB_Y0 + i * 28.0f, 428, 26, 0)) continue;
+            l->sel = i;
+            if (is_button(kind[i])) return row_act(l, kind[i]);
+            row_step(l, kind[i], x < VALUE_R + 12 - VALUE_W / 2 ? -1 : 1);
+            return -1;
+        }
+    }
+    if (pressed & BTN_CIRCLE) { l->cat = 0; return -1; }
+    if (!nrows) return -1;
+    if (l->sel >= nrows) l->sel = nrows - 1;
+    if (pressed & BTN_UP)   l->sel = (l->sel + nrows - 1) % nrows;
+    if (pressed & BTN_DOWN) l->sel = (l->sel + 1) % nrows;
+    if (pressed & (BTN_LEFT | BTN_RIGHT | BTN_CROSS)) {
+        if (is_button(kind[l->sel])) { if (pressed & BTN_CROSS) return row_act(l, kind[l->sel]); }
+        else row_step(l, kind[l->sel], (pressed & BTN_LEFT) ? -1 : 1);
+    }
+    return -1;
+}
+
 void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
     const uint32_t *bg = backdrop();
@@ -1573,78 +1868,7 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
     if (l->page == 3) { online_draw(l, px); return; }
     if (l->page == 2) { patches_draw(l, px); return; }
     if (l->page) { controls_draw(l, px); return; }
-    int kind[ROW_KINDS];
-    const int nrows = rows(l, kind);
-    const float dy = row_dy(nrows);
-
-    /* Title and a thin rule under it. */
-    text_draw(px, ROW_X, 16, PES6_PRODUCT_NAME, &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
-    text_draw(px, ROW_X + text_width(PES6_PRODUCT_NAME, &TITLE) + 10, 20, L("Settings", "Ajustes"), &SUB,
-              RGB(120, 140, 190), RGB(120, 140, 190), 0);
-    fill(px, ROW_X, 38, ROW_W, 1, RGB(60, 84, 150));
-
-    for (int i = 0; i < nrows; i++) {
-        const float y = row_y0(nrows) + i * dy, cy = y + dy / 2;
-        const int focus = i == l->sel;
-        if (focus) {                                  /* the PS2's translucent blue bar */
-            rrect2(px, ROW_X, y + 2, ROW_W, dy - 4, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.55f);
-            rrect(px, ROW_X, y + 2, ROW_W, dy - 4, 4, 0.75f, RGB(150, 190, 255), 0.65f);
-        } else {
-            fill(px, ROW_X + 4, (int)(y + dy - 1), ROW_W - 8, 1, RGB(26, 38, 70));
-        }
-        const uint32_t lc = focus ? RGB(255, 255, 255) : RGB(168, 182, 214);
-        text_draw(px, ROW_X + 14, cy - LABEL.cap / 2, row_label(l, kind[i]), &LABEL, lc, lc, 0);
-
-        const char *names[8];
-        int current = 0;
-        const int n = row_choices(l, kind[i], names, &current);
-        if (n <= 0) continue;
-        const char *v = names[current < n ? current : 0];
-        const float vx0 = VALUE_R - VALUE_W, vw = text_width(v, &VALUE);
-        const uint32_t vc = focus ? RGB(255, 236, 160) : RGB(220, 226, 240);
-        text_draw(px, vx0 + (VALUE_W - vw) / 2, cy - VALUE.cap / 2, v, &VALUE, vc, vc, 0);
-        if (kind[i] == ROW_ISO) continue;            /* a button, not a choice */
-        const uint32_t cc = focus ? RGB(255, 255, 255) : RGB(110, 126, 170);
-        chevron(px, vx0 + 4, cy, 5, 0, cc, focus ? 1.0f : 0.7f);
-        chevron(px, VALUE_R - 4, cy, 5, 1, cc, focus ? 1.0f : 0.7f);
-    }
-
-    /* What the focused row's choice does. */
-    const float help_y = row_y0(nrows) + nrows * dy + 6;
-    if (l->sel < nrows)
-        text_draw(px, ROW_X + 14, help_y, row_help(l, kind[l->sel]), &HELP, RGB(150, 170, 215), RGB(150, 170, 215), 0);
-
-    /* JUGAR: a blue lozenge, lit from above; a white halo when focused. */
-    const int pf = l->sel == nrows;
-    if (pf) rrect(px, PLAY_X - 4, PLAY_Y - 4, PLAY_W + 8, PLAY_H + 8, 10, 0, RGB(130, 180, 255), 0.35f);
-    rrect2(px, PLAY_X, PLAY_Y, PLAY_W, PLAY_H, 7, 0, pf ? RGB(78, 140, 255) : RGB(44, 84, 180),
-           pf ? RGB(28, 70, 190) : RGB(18, 40, 110), 1);
-    rrect(px, PLAY_X, PLAY_Y, PLAY_W, PLAY_H, 7, 0.75f, RGB(190, 215, 255), pf ? 0.9f : 0.5f);
-    const char *play = L("Play", "Jugar");
-    const float pw = text_width(play, &PLAY);
-    text_draw(px, PLAY_X + (PLAY_W - pw) / 2, PLAY_Y + (PLAY_H - PLAY.cap) / 2, play, &PLAY,
-              RGB(255, 255, 255), RGB(210, 225, 255), 0);
-
-    /* CONTROLES: the same lozenge, smaller and quieter; focus is one step right of JUGAR. PARCHES
-     * (docs/38) is its mirror, one step left. */
-    if (l->android) side_button(px, OPEN_X, OPEN_Y, L("Controls", "Controles"), l->sel == nrows + 1);
-    if (l->mods) side_button(px, PATCH_X, OPEN_Y, L("Patches", "Parches"), l->sel == nrows + 2);
-    if (l->online) side_button(px, OPEN_X, ONLINE_Y, "Online", l->sel == nrows + 3);
-
-    /* The gamepad, if there is one, and the keys. */
-    char pad[96];
-    if (l->pad_name[0] && !l->android) {
-        snprintf(pad, sizeof pad, L("Controller connected: %s", "Mando conectado: %s"), l->pad_name);
-        disc(px, ROW_X + 4, 258, 2.5f, 0, RGB(90, 230, 130), 1);
-        text_draw(px, ROW_X + 12, 254.5f, pad, &HELP, RGB(170, 230, 190), RGB(170, 230, 190), 0);
-    } else if (l->pad_name[0]) {              /* Android: the pad goes top right */
-        snprintf(pad, sizeof pad, L("Controller: %s", "Mando: %s"), l->pad_name);
-        const float w = text_width(pad, &HELP), right = l->online ? OPEN_X - 10 : ROW_X + ROW_W;
-        disc(px, right - w - 8, 23.5f, 2.5f, 0, RGB(90, 230, 130), 1);
-        text_draw(px, right - w, 20, pad, &HELP, RGB(170, 230, 190), RGB(170, 230, 190), 0);
-    }
-    const char *keys = L("\x04 Accept   < > Change", "\x04 Aceptar   < > Cambiar");
-    text_draw(px, ROW_X + ROW_W - text_width(keys, &HELP), 254.5f, keys, &HELP, RGB(120, 136, 180), RGB(120, 136, 180), 0);
+    if (l->cat) cat_draw(l, px); else hub_draw(l, px);
 }
 
 /* ---- the touch controls' editor ------------------------------------------------------------ */
@@ -1695,71 +1919,7 @@ int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, 
     if (l->page == 3) return online_update(l, pressed, tap, tx * W, ty * H);
     if (l->page == 2) return patches_update(l, pressed, tap, tx * W, ty * H);
     if (l->page) return controls_update(l, buttons, pressed, tap, tx * W, ty * H);
-    int kind[ROW_KINDS];
-    const int nrows = rows(l, kind);
-    const float dy = row_dy(nrows);
-    if (tap) {
-        const float x = tx * W, y = ty * H;
-        if (x >= PLAY_X - 10 && x < PLAY_X + PLAY_W + 10 && y >= PLAY_Y - 8 && y < PLAY_Y + PLAY_H + 8) {
-            l->sel = nrows;
-            if (pes6_online_active()) online_identity(l);
-            return l->iso && !l->iso_ready ? PES6_LAUNCHER_PICK_ISO : l->ver;
-        }
-        if (l->android && inside(x, y, OPEN_X, OPEN_Y, SIDE_W, SIDE_H, 8)) {
-            l->sel = nrows + 1;
-            controls_open(l);
-            return -1;
-        }
-        if (l->mods && inside(x, y, PATCH_X, OPEN_Y, SIDE_W, SIDE_H, 8)) {
-            l->sel = nrows + 2;
-            patches_open(l);
-            return -1;
-        }
-        if (l->online && inside(x, y, OPEN_X, ONLINE_Y, SIDE_W, ONLINE_H, 6)) {
-            l->sel = nrows + 3;
-            return online_open(l);
-        }
-        for (int i = 0; i < nrows; i++) {
-            const float y0 = row_y0(nrows) + i * dy;
-            if (y < y0 || y >= y0 + dy || x < ROW_X - 10 || x >= ROW_X + ROW_W + 10) continue;
-            l->sel = i;                               /* left of the value's middle: back; right: on */
-            if (kind[i] == ROW_ISO) return PES6_LAUNCHER_PICK_ISO;
-            row_step(l, kind[i], x < VALUE_R - VALUE_W / 2 && x >= VALUE_R - VALUE_W - 6 ? -1 : 1);
-            return -1;
-        }
-    }
-    if (l->sel == nrows + 1) {                    /* CONTROLES: up and down as JUGAR, left back to it */
-        if (pressed & (BTN_UP | BTN_DOWN | BTN_LEFT)) { l->sel = nrows; pressed &= ~(BTN_LEFT | BTN_UP | BTN_DOWN); }
-        else if (pressed & BTN_CROSS) { controls_open(l); return -1; }
-    } else if (l->sel == nrows + 2) {             /* PARCHES: the same, to the left */
-        if (pressed & (BTN_UP | BTN_DOWN | BTN_RIGHT)) { l->sel = nrows; pressed &= ~(BTN_RIGHT | BTN_UP | BTN_DOWN); }
-        else if (pressed & BTN_CROSS) { patches_open(l); return -1; }
-    } else if (l->sel == nrows + 3) {             /* ONLINE, top right: down to the first row */
-        if (pressed & BTN_DOWN) { l->sel = 0; return -1; }
-        if (pressed & BTN_UP) { l->sel = nrows; return -1; }
-        if (pressed & BTN_CROSS) return online_open(l);
-        return -1;
-    } else if (l->sel == 0 && l->online && (pressed & BTN_UP)) {
-        l->sel = nrows + 3;
-        return -1;
-    } else if (l->sel == nrows && l->android && (pressed & BTN_RIGHT)) {
-        l->sel = nrows + 1;
-        return -1;
-    } else if (l->sel == nrows && l->mods && (pressed & BTN_LEFT)) {
-        l->sel = nrows + 2;
-        return -1;
-    }
-    if (pressed & BTN_UP)   l->sel = (l->sel + nrows) % (nrows + 1);
-    if (pressed & BTN_DOWN) l->sel = (l->sel + 1) % (nrows + 1);
-    if (l->sel < nrows && kind[l->sel] == ROW_ISO && (pressed & BTN_CROSS)) {
-        return PES6_LAUNCHER_PICK_ISO;
-    } else if (l->sel < nrows && (pressed & (BTN_LEFT | BTN_RIGHT | BTN_CROSS))) {
-        row_step(l, kind[l->sel], (pressed & BTN_LEFT) ? -1 : 1);
-    } else if (l->sel == nrows && (pressed & BTN_CROSS)) {
-        if (pes6_online_active()) online_identity(l);
-        return l->iso && !l->iso_ready ? PES6_LAUNCHER_PICK_ISO : l->ver;
-    }
-    return -1;
+    return l->cat ? cat_update(l, pressed, tap, tx * W, ty * H) : hub_update(l, pressed, tap, tx * W, ty * H);
 }
 
 void pes6_launcher_window_point(float x, float y, int win_w, int win_h, float *tx, float *ty) {

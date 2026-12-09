@@ -37,8 +37,9 @@ int main(int argc, char **argv) {
     memset(&l, 0, sizeof l);
     pes6_launcher_init(&l, NULL, 0, 0, &s, 1);
     l.page = page;
-    if (argc > 4) l.sel = atoi(argv[4]);
-    snprintf(l.pad_name, sizeof l.pad_name, "%s", "");
+    if (argc > 4) l.cat = atoi(argv[4]);                 /* page 0: 0 the hub, 1..7 a category */
+    if (argc > 5) { if (l.cat) l.sel = atoi(argv[5]); else l.hub_sel = atoi(argv[5]); }
+    snprintf(l.pad_name, sizeof l.pad_name, "%s", argc > 6 ? argv[6] : "");
     const int w = 480 * k, h = 272 * k;
     uint32_t *px = calloc((size_t)w * h, 4);
     pes6_launcher_draw(&l, px, k);

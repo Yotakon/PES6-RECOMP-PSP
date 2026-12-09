@@ -31,7 +31,9 @@ typedef struct {
     const char *iso;      /* its value: the file, or what is being done with it */
     const char *iso_help; /* the line under the rows while it is focused */
     int iso_ready;        /* a valid ISO is installed: Play may start */
-    int sel;            /* highlighted row */
+    int cat;            /* page 0: 0 the hub of categories, else 1 + the open category */
+    int hub_sel;        /* the hub's focus: a category, or CAT_N for JUGAR */
+    int sel;            /* highlighted row of the open category */
     uint32_t held;      /* buttons down at the last update: act on presses only */
     /* The Controls screen (Android, docs/19 §9), a page of this same menu. */
     int page;           /* 0 the settings, 1 Controls, 2 Patches */
