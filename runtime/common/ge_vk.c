@@ -343,6 +343,7 @@ typedef struct { float x, y, z, w, u, v; uint32_t col; } gl_vert;
 typedef struct {
     uint32_t addr;
     int valid, w, h;
+    int depth_valid;                 /* the depth buffer was stored by the pass before (else it is cleared, not loaded) */
     VkImage color, depth;
     VkDeviceMemory cmem, dmem;
     VkImageView cview, dview;
@@ -402,7 +403,8 @@ static struct {
     VkImage sc_img[VK_MAX_SC];
     VkSemaphore sc_done[VK_MAX_SC];
     VkSemaphore acquire;
-    VkRenderPass rp;
+    VkRenderPass rp;                 /* load both, store both: the one pipelines and framebuffers are made with */
+    VkRenderPass rpv[8];             /* its compatible variants, see vk_rp_index */
     VkDescriptorSetLayout dsl;
     VkPipelineLayout pl;
     VkDescriptorPool dpool;
@@ -590,6 +592,7 @@ static int gl_make_target(gl_target *t, int w, int h) {
                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
     vk_once_end(cb);
     t->valid = 1;
+    t->depth_valid = 1;
     return 0;
 }
 
@@ -1128,7 +1131,20 @@ int pes6_ge_gl_enable(int scale) {
     dep[1].dstAccessMask = AC | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
     VkRenderPassCreateInfo rpi = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
     rpi.attachmentCount = 2; rpi.pAttachments = at; rpi.subpassCount = 1; rpi.pSubpasses = &sp; rpi.dependencyCount = 2; rpi.pDependencies = dep;
-    VKOK(vkCreateRenderPass(G.dev, &rpi, NULL, &G.rp));
+    /* Variants that differ only in load/store actions are compatible with each other (same formats, same
+     * layouts): the pipelines work with all of them. Index bits: 1 clear the colour, 2 clear the depth,
+     * 4 do not keep the depth afterwards. On a tiler a CLEAR load never reads the image from memory and a
+     * DONT_CARE store never writes it back. */
+    for (int v = 0; v < 8; v++) {
+        VkAttachmentDescription av[2] = { at[0], at[1] };
+        av[0].loadOp = (v & 1) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        av[1].loadOp = (v & 2) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        av[1].storeOp = (v & 4) ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderPassCreateInfo rv = rpi;
+        rv.pAttachments = av;
+        VKOK(vkCreateRenderPass(G.dev, &rv, NULL, &G.rpv[v]));
+    }
+    G.rp = G.rpv[0];
 
     VkDescriptorSetLayoutBinding lb = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
     VkDescriptorSetLayoutCreateInfo li = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
@@ -1374,6 +1390,9 @@ static int gl_full_clear(const gl_cmd *cmd) {
 typedef struct {
     int tgt; VkPipeline pipe; VkDescriptorSet set; VkBuffer vbuf; VkDeviceSize vbase;
     int have_vp, have_sc, have_bc, have_pc;                 /* dynamic state already set in this command buffer */
+    int idx;                                                 /* the command being run (its place in g_cmds) */
+    int end_frame;                                           /* this flush ends the frame: last passes need not keep their depth */
+    const int *last;                                         /* last command of each target in this flush */
     VkViewport vp; VkRect2D sc; float bc[4]; vk_pc pc;
 } vk_rs;
 
@@ -1388,17 +1407,41 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     const gl_state *st = &cmd->st;
     const int s = G.scale;
     gl_target *tg = &G.target[st->fbo - 1];
+    const int clear_now = st->clear && gl_full_clear(cmd);
+    int began_cleared = 0;
     if (rs->tgt != st->fbo) {
         vk_end_pass(cb, rs);
+        /* The pass starts with a full clear: no load at all. If it is the last pass of this target in the frame's
+         * last flush, its depth is not kept; the next pass then clears the depth instead of loading it. */
+        int end = rs->idx;
+        while (end < (int)g_ncmds && (int)g_cmds[end].st.fbo == st->fbo) end++;
+        const int final_pass = rs->end_frame && rs->last[st->fbo] < end;
+        int v = 0;
+        if (clear_now) v |= 3; else if (!tg->depth_valid) v |= 2;
+        if (final_pass) v |= 4;
+        tg->depth_valid = !final_pass;
+        VkClearValue cv[2];
+        memset(cv, 0, sizeof cv);
+        cv[0].color.float32[3] = 1.0f;
+        cv[1].depthStencil.depth = 1.0f;
+        if (clear_now) {
+            const gl_vert *cvv = &G.verts[cmd->first];
+            cv[0].color.float32[0] = CR(cvv[0].col) / 255.0f; cv[0].color.float32[1] = CG(cvv[0].col) / 255.0f;
+            cv[0].color.float32[2] = CB(cvv[0].col) / 255.0f; cv[0].color.float32[3] = (cvv[0].col >> 24) / 255.0f;
+            cv[1].depthStencil.depth = fminf(fmaxf(cvv[0].z / 65535.0f, 0.0f), 1.0f);
+            began_cleared = 1;
+        }
         VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
-        bi.renderPass = G.rp; bi.framebuffer = tg->fb; bi.renderArea.extent.width = (uint32_t)tg->w; bi.renderArea.extent.height = (uint32_t)tg->h;
+        bi.renderPass = G.rpv[v]; bi.framebuffer = tg->fb; bi.renderArea.extent.width = (uint32_t)tg->w; bi.renderArea.extent.height = (uint32_t)tg->h;
+        bi.clearValueCount = 2; bi.pClearValues = cv;
         vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
         rs->tgt = st->fbo;
         VkDeviceSize off = rs->vbase;
         vkCmdBindVertexBuffers(cb, 0, 1, &rs->vbuf, &off);
         G.target_switches++;
     }
-    if (st->clear && gl_full_clear(cmd)) {
+    if (clear_now && began_cleared) { G.draws++; return; }          /* the pass itself cleared */
+    if (clear_now) {
         const gl_vert *v = &G.verts[cmd->first];
         VkClearAttachment ca[2] = { { 0 }, { 0 } };
         ca[0].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; ca[0].colorAttachment = 0;
@@ -1518,6 +1561,7 @@ static void gl_note_frame(void) {
 
 /* Send the frame so far: the vertices into this slot's buffer, then every command, in one command
  * buffer. Submitted at once; the fence of the frame's last submission (the present) says when it is over. */
+static int g_end_frame;              /* set while the flush at the frame's end runs */
 static void gl_flush(void) {
     if (!g_ncmds) return;
     if (g_gl_timing < 0) g_gl_timing = getenv("PES6_GL_TIMING") != NULL;
@@ -1539,7 +1583,11 @@ static void gl_flush(void) {
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
     if (g_gl_timing) gl_note_frame();
-    for (uint32_t i = 0; i < g_ncmds; i++) gl_run(cb, &rs, &g_cmds[i]);
+    int last_of[GL_MAX_TARGETS + 1];
+    for (int t = 0; t <= GL_MAX_TARGETS; t++) last_of[t] = -1;
+    for (uint32_t i = 0; i < g_ncmds; i++) last_of[g_cmds[i].st.fbo] = (int)i;
+    rs.last = last_of; rs.end_frame = g_end_frame;
+    for (uint32_t i = 0; i < g_ncmds; i++) { rs.idx = (int)i; gl_run(cb, &rs, &g_cmds[i]); }
     vk_end_pass(cb, &rs);
     vkEndCommandBuffer(cb);
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
@@ -1913,7 +1961,9 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     if (finish < 0) finish = getenv("PES6_GPU_FINISH") != NULL;
     const int new_frame = g_ncmds != 0;
     const uint64_t t0 = finish ? gl_now() : 0;
+    g_end_frame = 1;
     gl_flush();
+    g_end_frame = 0;
     if (finish) vkQueueWaitIdle(G.queue);
     const uint64_t t1 = finish ? gl_now() : 0;
     G.tick++;
