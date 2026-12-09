@@ -22,6 +22,7 @@
 #include "settings.h"
 #include "ui_font.h"
 #include "ui_bg.h"
+#include "ui_logo.h"
 
 #define W 480              /* the layout is in 480x272 units... */
 #define H 272
@@ -1754,8 +1755,38 @@ static void hints(uint32_t *px, const char *a, const char *b, const char *c) {
     }
 }
 
+/* The PES 6 logo (ui_logo.h, premultiplied RGBA), `h` layout units tall with its top-left at (x, y). */
+static void logo_draw(uint32_t *px, float x, float y, float h) {
+    const float sc = h * K / UI_LOGO_H;                         /* output pixels per logo pixel */
+    const int x0 = (int)(x * K), y0 = (int)(y * K), w = (int)(UI_LOGO_W * sc), hh = (int)(UI_LOGO_H * sc);
+    for (int py = 0; py < hh; py++) {
+        if (y0 + py < 0 || y0 + py >= BH) continue;
+        for (int qx = 0; qx < w; qx++) {
+            if (x0 + qx < 0 || x0 + qx >= BW) continue;
+            const float fx = clampf(((float)qx + 0.5f) / sc - 0.5f, 0, UI_LOGO_W - 1.001f);
+            const float fy = clampf(((float)py + 0.5f) / sc - 0.5f, 0, UI_LOGO_H - 1.001f);
+            const int ix = (int)fx, iy = (int)fy;
+            const float ux = fx - (float)ix, uy = fy - (float)iy;
+            float c[4] = { 0, 0, 0, 0 };
+            for (int k = 0; k < 4; k++) {
+                const int sx = ix + (k & 1), sy = iy + (k >> 1);
+                const float wgt = ((k & 1) ? ux : 1 - ux) * ((k >> 1) ? uy : 1 - uy);
+                const unsigned char *q = &UI_LOGO[(sy * UI_LOGO_W + sx) * 4];
+                for (int j = 0; j < 4; j++) c[j] += (float)q[j] * wgt;
+            }
+            if (c[3] < 0.5f) continue;
+            uint32_t *d = &px[(y0 + py) * BW + x0 + qx];
+            const float ia = 1 - c[3] / 255;                      /* premultiplied: out = src + dst * (1 - a) */
+            const int r = (int)(c[0] + (float)(*d & 255) * ia), g = (int)(c[1] + (float)((*d >> 8) & 255) * ia),
+                      bl = (int)(c[2] + (float)((*d >> 16) & 255) * ia);
+            *d = RAW(r > 255 ? 255 : r, g > 255 ? 255 : g, bl > 255 ? 255 : bl);
+        }
+    }
+}
+
 static void header(uint32_t *px, const char *title) {
-    text_draw(px, HUB_X, 12, "PES6 PSP RECOMP", &TITLE, RAW(255, 214, 110), RAW(214, 150, 40), 0);
+    rrect2(px, HUB_X - 4, 4, 112, 30, 6, 0, RAW(236, 214, 160), RAW(150, 118, 60), 0.30f);   /* the logo's black needs a light plate */
+    logo_draw(px, HUB_X, 6, 26);
     static const font_style PAGE = { 12, 0.86f, 0.0f, 0.40f, 0.2f, 0 };
     text_draw(px, HUB_X, 36, title, &PAGE, RAW(255, 248, 232), RAW(236, 222, 190), 0);
     fill(px, HUB_X, 56, 428, 1, RAW(120, 88, 30));
