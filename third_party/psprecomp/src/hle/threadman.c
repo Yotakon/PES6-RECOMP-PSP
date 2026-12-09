@@ -71,6 +71,18 @@ __asm__(
     "  ldp d14, d15, [sp, #144]\n"
     "  add sp, sp, #176\n  ret\n");
 #define HOST_CTX_ASM 1
+#elif defined(__ANDROID__) && defined(__x86_64__)
+/* Android x86_64 (emulator, CI): same idea, callee-saved rbx rbp r12-r15. */
+typedef struct { void *sp; } host_ctx;
+void psp_ctx_switch(host_ctx *from, host_ctx *to);
+__asm__(
+    ".text\n.align 16\n.global psp_ctx_switch\n.type psp_ctx_switch,@function\n"
+    "psp_ctx_switch:\n"
+    "  pushq %rbp\n  pushq %rbx\n  pushq %r12\n  pushq %r13\n  pushq %r14\n  pushq %r15\n"
+    "  movq %rsp, (%rdi)\n  movq (%rsi), %rsp\n"
+    "  popq %r15\n  popq %r14\n  popq %r13\n  popq %r12\n  popq %rbx\n  popq %rbp\n"
+    "  ret\n");
+#define HOST_CTX_ASM 1
 #else
 #include <ucontext.h>
 typedef ucontext_t host_ctx;
@@ -554,10 +566,18 @@ static void hle_StartThread(void) {
     if (!t->host_stack) { psp_ret(SCE_KERNEL_ERROR_NO_MEMORY); return; }
 #ifdef HOST_CTX_ASM
     {   /* A frame psp_ctx_switch will "return" from, into thread_boot. */
+#if defined(__x86_64__)
+        uint64_t *top = (uint64_t *)(((uintptr_t)t->host_stack + TH_HOST_STACK) & ~(uintptr_t)15);
+        uint64_t *sp = top - 8;                           /* 6 regs, return address, pad */
+        memset(sp, 0, 8 * sizeof *sp);
+        sp[6] = (uint64_t)(uintptr_t)thread_boot;         /* ret slot: 16-aligned, so rsp%16==8 on entry */
+        t->uctx.sp = sp;
+#else
         uint64_t *sp = (uint64_t *)(((uintptr_t)t->host_stack + TH_HOST_STACK) & ~(uintptr_t)15) - 22;
         memset(sp, 0, 22 * sizeof *sp);
         sp[11] = (uint64_t)(uintptr_t)thread_boot;        /* x30 */
         t->uctx.sp = sp;
+#endif
     }
 #else
     getcontext(&t->uctx);
