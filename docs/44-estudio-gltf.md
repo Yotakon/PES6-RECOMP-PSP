@@ -92,18 +92,19 @@ Reglas:
 - El cargador de categorías es nuevo; `faces/` y `textures/` ya existen y se mantienen compatibles (`faces/<id>.pam` sigue valiendo).
 - Los ids de equipo y jugador salen de la base de datos del juego (`faces.c` ya mapea personaje -> id), no de hashes: arregla el límite de Kitserver en `docs/38` §0.2 si se añade el gancho de equipación por equipo.
 
-### 8.1 Texturas de jugador (tatuajes), carpeta `textures/` y no `skins/`
+### 8.1 `textures/` y tatuajes (corregido)
 
-Decisión del usuario: la categoría se llama `textures/` (no `skins/` como en Kitserver 6) y sirve también para colocar tatuajes en los jugadores.
+Cada categoría lleva su textura al lado (`<nombre>.glb` + `<nombre>.png`), así que `textures/` no es una categoría. Solo queda para lo que no tiene categoría: reemplazos por hash de cualquier textura del juego (césped, interfaz, menús...) y compatibilidad con los `.pam` actuales.
+
+Los tatuajes y la piel de un jugador van en su propia categoría, por id de jugador:
 
 ```
-textures/<16 hex>.png|.pam           reemplazo directo por hash (como hoy)
-textures/players/<id jugador>/       texturas por jugador
-    body.png                         sustituye la piel del cuerpo (128x64 en el original)
-    tattoo_<zona>.png                capa con alfa que se pinta ENCIMA de la piel
-    map.txt                          zona -> rectangulo (x,y,w,h) dentro de la textura del cuerpo
+players/<id jugador>/
+    body.png                  sustituye la piel del cuerpo (128x64 en el original)
+    tattoo_<zona>.png         capa con alfa encima de la piel
+    map.txt                   zona -> rectangulo (x,y,w,h) en la textura del cuerpo
 ```
 
-- El id de jugador sale de `model_render` + `faces.c` (personaje -> ficha -> id), como las caras.
-- Los tatuajes se componen sobre los texels de la piel del jugador al cargar (alfa sobre RGB), no en cada frame; la textura resultante se entrega por el mismo mecanismo de sustitución (`pes6_ge_set_tex_swap`).
-- Las zonas (brazo, pantorrilla, cuello...) dependen del despliegue UV de la piel del cuerpo: hay que medirlo (`PES6_GE_UVDUMP=f,128x64`).
+- El id sale de `model_render` + `faces.c` (personaje -> ficha -> id), como las caras.
+- Los tatuajes se componen una vez al cargar, sobre los texels de la piel, y se entregan con `pes6_ge_set_tex_swap`.
+- Pendiente: medir el despliegue UV de la piel (`PES6_GE_UVDUMP=f,128x64`).
