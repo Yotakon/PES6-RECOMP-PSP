@@ -103,6 +103,18 @@ static void camera_focal_wide(void) {
     wr_f(CAM_FOCAL, f);
 }
 
+/* Master League probe (PES6_ML_LOG=1): which growth candidates run, when, and with what arguments */
+#define ML_PROBE(NAME, TAG) \
+    static void NAME##_logged(void) { \
+        fprintf(stderr, "[ml] " TAG " scene %u frame %u a0=%08x a1=%08x a2=%08x ra=%08x\n", pes6_scene(), pes6_scene_frame(), \
+                psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6], psp_cpu.r[31]); \
+        psp_orig_##NAME(); \
+    }
+ML_PROBE(ml_cand_6C438, "cand_6C438")
+ML_PROBE(ml_cand_6F318, "cand_6F318")
+ML_PROBE(ml_cand_6D9B0, "cand_6D9B0")
+ML_PROBE(ml_cand_6B9B8, "cand_6B9B8")
+
 void pes6_camera_set_distance(float k) {
     g_cam_k = k;
     psp_hook_camera_build_view = k > 0.99f && k < 1.01f ? NULL : camera_farther;
@@ -358,6 +370,11 @@ void pes6_rules_init(const char *io_root) {
     const char *ease = getenv("PES6_NET_EASE");
     if (ease && *ease) g_ease_env = atoi(ease);
     if (!getenv("PES6_CAM_ORIG")) psp_hook_camera_update_matrices = camera_focal_wide;
+    const char *ml = getenv("PES6_ML_LOG");
+    if (ml && *ml == '1') {
+        psp_hook_ml_cand_6C438 = ml_cand_6C438_logged; psp_hook_ml_cand_6F318 = ml_cand_6F318_logged;
+        psp_hook_ml_cand_6D9B0 = ml_cand_6D9B0_logged; psp_hook_ml_cand_6B9B8 = ml_cand_6B9B8_logged;
+    }
     psp_add_vblank_task(net_ease_task);
     psp_add_vblank_task(rate_task);
     const char *sim60 = getenv("PES6_SIM60");

@@ -69,3 +69,10 @@ PES6_HOOK(face_attr, "EBOOT.elf", 0x0883F640u, "face type from the player's stru
 /* the match camera's projection: reads the focal length (0x089D6590) and builds the two matrices from it.
  * rules.c scales it in a match for the PS2-wide view (the EBOOT patch "camara maxima" of PES-PSP) */
 PES6_HOOK(camera_update_matrices, "EBOOT.elf", 0x0880C9C8u, "camera: projection and view-projection from the focal length")
+
+/* Master League: candidates for the players' growth (docs/46). Only logged (PES6_ML_LOG=1): they use the random
+ * generator and mask 7-bit attributes; the log shows which of them run after a match or a matchday */
+PES6_HOOK(ml_cand_6C438, "league_common.ovl", 0x08D6C438u, "ML candidate: 8 random draws, 21 attribute masks")
+PES6_HOOK(ml_cand_6F318, "league_common.ovl", 0x08D6F318u, "ML candidate: 8 random draws, 27 attribute masks")
+PES6_HOOK(ml_cand_6D9B0, "league_common.ovl", 0x08D6D9B0u, "ML candidate: 7 random draws")
+PES6_HOOK(ml_cand_6B9B8, "league_common.ovl", 0x08D6B9B8u, "ML candidate: 3 random draws")
