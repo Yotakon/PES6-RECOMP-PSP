@@ -335,7 +335,8 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_GFX, ROW_RATE, ROW_RES, ROW_QUALITY,
-       ROW_WINDOW, ROW_SHADERS, ROW_VSYNC, ROW_VOLUME, ROW_MUSIC, ROW_EFFECTS, ROW_OUTPUT, ROW_OPTION, ROW_CACHE, ROW_KINDS };
+       ROW_WINDOW, ROW_SHADERS, ROW_VSYNC, ROW_VOLUME, ROW_MUSIC, ROW_EFFECTS, ROW_OUTPUT, ROW_OPTION, ROW_CACHE,
+       ROW_COMMENT, ROW_SOUNDBANK, ROW_PATCHES, ROW_IMPORTZIP, ROW_UPDATE, ROW_KINDS };
 
 /* The rows on this host, top to bottom; JUGAR comes after them. */
 static int rows(const pes6_launcher *l, int *kind) {
@@ -400,6 +401,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816"; out[4] = "4x  1920x1088";
                        *current = s->res; return RES_COUNT;
     case ROW_QUALITY:  out[0] = L("Low", "Baja"); out[1] = "Normal"; out[2] = L("High", "Alta"); *current = s->quality; return QUALITY_COUNT;
+    case ROW_COMMENT:  out[0] = L("On", "Activados"); out[1] = L("Off", "Desactivados"); *current = s->commentary ? 0 : 1; return 2;
     default: return 0;
     }
 }
@@ -421,6 +423,7 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_RATE:     s->rate = choice; break;
     case ROW_RES:      s->res = choice; break;
     case ROW_QUALITY:  s->quality = choice; break;
+    case ROW_COMMENT:  s->commentary = choice == 0; break;
     default: break;
     }
 }
@@ -1690,7 +1693,7 @@ static int row_icon(int kind) {
     case ROW_QUALITY: return IC_MAGNIFY;
     case ROW_SHADERS: return IC_SUN;
     case ROW_VSYNC: return IC_SCREEN;
-    case ROW_VOLUME: case ROW_MUSIC: case ROW_EFFECTS: case ROW_OUTPUT: return IC_SPEAKER;
+    case ROW_VOLUME: case ROW_MUSIC: case ROW_EFFECTS: case ROW_OUTPUT: case ROW_COMMENT: case ROW_SOUNDBANK: return IC_SPEAKER;
     default: return IC_DATA;
     }
 }
@@ -1707,24 +1710,23 @@ static int row_icon(int kind) {
 #define INK     RGB(14, 14, 16)
 #define PAGE_MENU 4
 #define PAGE_SET  5
-enum { SEC_GENERAL, SEC_GRAPHICS, SEC_AUDIO, SEC_CONTROLS, SEC_DATA, SEC_ABOUT, SEC_COUNT };
+enum { SEC_GRAPHICS, SEC_AUDIO, SEC_CONTROLS, SEC_DATA, SEC_ABOUT, SEC_COUNT };
+#define SET_VIS 5            /* rows in view; more scroll */
 
-static const int SEC_ROWS[SEC_COUNT][5] = {
-    { ROW_GFX, ROW_RATE, ROW_SCREEN, ROW_WINDOW, -1 },
-    { ROW_RES, ROW_QUALITY, ROW_SHADERS, ROW_VSYNC, -1 },
-    { ROW_VOLUME, ROW_MUSIC, ROW_EFFECTS, ROW_OUTPUT, -1 },
+static const int SEC_ROWS[SEC_COUNT][10] = {
+    { ROW_GFX, ROW_RATE, ROW_RES, ROW_QUALITY, ROW_SCREEN, ROW_WINDOW, ROW_SHADERS, ROW_VSYNC, -1 },
+    { ROW_COMMENT, ROW_VOLUME, ROW_MUSIC, ROW_EFFECTS, ROW_OUTPUT, -1 },
     { -1 },
-    { ROW_ISO, ROW_OPTION, ROW_CACHE, -1 },
-    { -1 },
+    { ROW_ISO, ROW_SOUNDBANK, ROW_PATCHES, ROW_IMPORTZIP, ROW_OPTION, ROW_CACHE, -1 },
+    { ROW_UPDATE, -1 },
 };
 
 static const char *sec_name(int s) {
     switch (s) {
-    case SEC_GENERAL:  return L("General", "General");
     case SEC_GRAPHICS: return L("Graphics", "Graficos");
     case SEC_AUDIO:    return "Audio";
     case SEC_CONTROLS: return L("Controls", "Controles");
-    case SEC_DATA:     return L("Data", "Gestion de datos");
+    case SEC_DATA:     return L("Data", "Datos");
     default:           return L("About", "Acerca de");
     }
 }
@@ -1736,7 +1738,9 @@ static int set_disabled(const pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_GFX: return !l->android;
     case ROW_WINDOW: case ROW_SHADERS: case ROW_VSYNC: case ROW_VOLUME: case ROW_MUSIC: case ROW_EFFECTS:
-    case ROW_OUTPUT: case ROW_OPTION: case ROW_CACHE: return 1;
+    case ROW_OUTPUT: case ROW_OPTION: case ROW_CACHE: case ROW_UPDATE: return 1;
+    case ROW_SOUNDBANK: case ROW_IMPORTZIP: return !l->mods || !l->can_import;
+    case ROW_PATCHES: return !l->mods;
     default: return 0;
     }
 }
@@ -1748,7 +1752,7 @@ static const char *set_label(const pes6_launcher *l, int kind) {
     case ROW_SCREEN:  return L("Aspect ratio", "Aspect Ratio");
     case ROW_WINDOW:  return L("Screen mode", "Modo de pantalla");
     case ROW_RES:     return L("Internal resolution", "Resolucion interna");
-    case ROW_QUALITY: return L("Texture filter and detail", "Filtro y detalle");
+    case ROW_QUALITY: return L("Filter and detail", "Filtro y detalle");
     case ROW_SHADERS: return "Shaders";
     case ROW_VSYNC:   return "VSync";
     case ROW_VOLUME:  return L("Master volume", "Volumen general");
@@ -1758,6 +1762,11 @@ static const char *set_label(const pes6_launcher *l, int kind) {
     case ROW_ISO:     return L("ISO / extracted data", "ISO / datos extraidos");
     case ROW_OPTION:  return "Option file";
     case ROW_CACHE:   return L("Cache", "Cache");
+    case ROW_COMMENT: return L("Commentary", "Comentarios");
+    case ROW_SOUNDBANK: return L("Sound bank (AFS)", "Banco de sonido (AFS)");
+    case ROW_PATCHES: return L("Patches", "Parches");
+    case ROW_IMPORTZIP: return L("Import mod ZIP", "Importar ZIP de mods");
+    case ROW_UPDATE:  return L("Check for updates", "Buscar actualizaciones");
     default:          return row_label(l, kind);
     }
 }
@@ -1781,6 +1790,14 @@ static const char *set_help(const pes6_launcher *l, int kind) {
                                : L("Choose the ISO of your own copy of PES 6.", "Elige la ISO de tu copia de PES 6.");
     case ROW_OPTION:  return L("Import or export the option file (save data).|Coming soon.",
                                "Importar o exportar el option file (SAVEDATA).|Proximamente.");
+    case ROW_COMMENT: return L("Match commentary on or off.|Needs a commentary bank (Data > Sound bank).",
+                               "Comentarios del partido: activados o no.|Necesita un banco de comentarios (Datos > Banco de sonido).");
+    case ROW_SOUNDBANK: return L("Pick an AFS sound bank (e_sound.afs, S-sound...) of your own copy.",
+                                 "Elige un banco de sonido AFS (e_sound.afs, S-sound...) de tu copia.");
+    case ROW_PATCHES: return L("Patches and mods: choose, enable or delete.", "Parches y mods: elegir, activar o borrar.");
+    case ROW_IMPORTZIP: return L("Import a ZIP with the whole mod folder tree.|Patch data goes into place by itself.",
+                                 "Importa un ZIP con la estructura completa de carpetas mod.|Los datos del parche se colocan solos.");
+    case ROW_UPDATE:  return L("Look for a newer version of the app.|Coming soon.", "Busca una version nueva de la app.|Proximamente.");
     case ROW_CACHE:   return L("See the space used and clear the cache.|Coming soon.",
                                "Ver el espacio usado y limpiar la cache.|Proximamente.");
     default:          return L("Coming soon.", "Proximamente.");
@@ -1913,8 +1930,8 @@ static int menu_update(pes6_launcher *l, uint32_t pressed, int tap, float x, flo
 #define ST_RX  158           /* the rows panel */
 #define ST_RW  306
 #define ST_RY  46
-#define ST_RDY 30
-#define ST_RH  26
+#define ST_RDY 24
+#define ST_RH  21
 #define ST_IY  178           /* the info line */
 #define ST_IH  36
 #define ST_VW  112           /* a row's value box */
@@ -1931,6 +1948,14 @@ static void help_lines(uint32_t *px, float x, float y, const char *s) {
     }
 }
 
+/* The first row in view: the focus stays in it. */
+static int set_top(const pes6_launcher *l, int n) {
+    int top = l->set_top;
+    if (l->set_in) { if (l->set_row < top) top = l->set_row; if (l->set_row >= top + SET_VIS) top = l->set_row - SET_VIS + 1; }
+    if (top > n - SET_VIS) top = n - SET_VIS;
+    return top < 0 ? 0 : top;
+}
+
 static void set_draw(const pes6_launcher *l, uint32_t *px) {
     gold_header(px, L("Set up your game", "Configura tu experiencia de juego"));
     for (int i = 0; i < SEC_COUNT; i++) {
@@ -1940,13 +1965,13 @@ static void set_draw(const pes6_launcher *l, uint32_t *px) {
         else gold_bar(px, ST_SX, y, ST_SW, ST_SH, 0);
         if (cur && !f) slant(px, ST_SX, y, ST_SW, ST_SH, 6, 1.2f, GOLD, GOLD, 0.9f);
         const uint32_t c = f ? INK : cur ? GOLD_HI : RGB(210, 210, 210);
-        static const int sic[SEC_COUNT] = { IC_GEAR, IC_SCREEN, IC_SPEAKER, IC_PAD, IC_DATA, IC_INFO };
+        static const int sic[SEC_COUNT] = { IC_SCREEN, IC_SPEAKER, IC_PAD, IC_DATA, IC_INFO };
         icon(px, sic[i], ST_SX + 15, y + ST_SH / 2.0f, f ? INK : GOLD_HI);
         text_draw(px, ST_SX + 30, y + (ST_SH - LABEL.cap) / 2, sec_name(i), &LABEL, c, c, 0);
     }
     /* the rows' panel */
-    rrect2(px, ST_RX - 4, ST_RY - 4, ST_RW + 8, 4 * ST_RDY + 4, 7, 0, RGB(24, 22, 14), RGB(8, 8, 8), 0.6f);
-    rrect(px, ST_RX - 4, ST_RY - 4, ST_RW + 8, 4 * ST_RDY + 4, 7, 1.0f, GOLD_LO, 0.9f);
+    rrect2(px, ST_RX - 4, ST_RY - 4, ST_RW + 8, SET_VIS * ST_RDY + 4, 7, 0, RGB(24, 22, 14), RGB(8, 8, 8), 0.6f);
+    rrect(px, ST_RX - 4, ST_RY - 4, ST_RW + 8, SET_VIS * ST_RDY + 4, 7, 1.0f, GOLD_LO, 0.9f);
     const int sec = l->set_sec, n = sec_nrows(sec);
     const char *help = "";
     if (sec == SEC_ABOUT) {
@@ -1970,13 +1995,14 @@ static void set_draw(const pes6_launcher *l, uint32_t *px) {
                   l->set_in ? INK : RGB(225, 225, 225), l->set_in ? INK : RGB(225, 225, 225), 0);
         help = L("Controls page: scheme, hand, sprint at the rim, editor.", "Pagina de controles: esquema, mano, correr al borde, editor.");
     }
-    for (int i = 0; i < n; i++) {
+    const int top = set_top(l, n);
+    for (int i = top; i < n && i < top + SET_VIS; i++) {
         const int kind = SEC_ROWS[sec][i], dis = set_disabled(l, kind), f = l->set_in && i == l->set_row;
-        const float y = ST_RY + i * ST_RDY;
+        const float y = ST_RY + (i - top) * ST_RDY;
         if (f) {
             rrect2(px, ST_RX, y, ST_RW, ST_RH, 5, 0, RGB(255, 222, 80), RGB(214, 150, 10), 1);
             rrect(px, ST_RX, y, ST_RW, ST_RH, 5, 0.75f, RGB(255, 240, 170), 0.9f);
-        } else if (i < n - 1) fill(px, ST_RX + 6, (int)(y + ST_RDY - 2), ST_RW - 12, 1, RGB(60, 52, 24));
+        } else if (i < n - 1 && i < top + SET_VIS - 1) fill(px, ST_RX + 6, (int)(y + ST_RDY - 2), ST_RW - 12, 1, RGB(60, 52, 24));
         const uint32_t lc = f ? INK : dis ? RGB(130, 126, 110) : RGB(235, 235, 235);
         icon(px, row_icon(kind), ST_RX + 16, y + ST_RH / 2.0f, f ? INK : dis ? RGB(130, 126, 110) : GOLD_HI);
         text_draw(px, ST_RX + 32, y + (ST_RH - LABEL.cap) / 2, set_label(l, kind), &LABEL, lc, lc, 0);
@@ -1985,6 +2011,7 @@ static void set_draw(const pes6_launcher *l, uint32_t *px) {
         const int nc = row_choices(l, kind, names, &cur);
         const char *v = dis || nc <= 0 ? (kind == ROW_WINDOW ? L("Full screen", "Pantalla completa") : L("Soon", "Pronto")) : names[cur < nc ? cur : 0];
         if (kind == ROW_ISO && !dis) v = l->iso ? l->iso : "";
+        if (!dis && nc <= 0 && (kind == ROW_SOUNDBANK || kind == ROW_IMPORTZIP || kind == ROW_PATCHES)) v = L("Open", "Abrir");
         const float vx0 = ST_RX + ST_RW - 10 - ST_VW, vw = text_width(v, &VALUE);
         const uint32_t vc = f ? INK : dis ? RGB(130, 126, 110) : GOLD_HI;
         text_draw(px, vx0 + (ST_VW - vw) / 2, y + (ST_RH - VALUE.cap) / 2, v, &VALUE, vc, vc, 0);
@@ -1994,6 +2021,10 @@ static void set_draw(const pes6_launcher *l, uint32_t *px) {
             chevron(px, vx0 + ST_VW - 3, y + ST_RH / 2.0f, 5, 1, cc, f ? 1.0f : 0.8f);
         }
         if (l->set_in && i == l->set_row) help = set_help(l, kind);
+    }
+    if (n > SET_VIS) {          /* a scroll bar */
+        const float h = SET_VIS * ST_RDY, bar = h * SET_VIS / n;
+        rrect(px, ST_RX + ST_RW + 1, ST_RY + (h - bar) * top / (n - SET_VIS), 2, bar, 1, 0, GOLD_LO, 0.9f);
     }
     if (!l->set_in && n > 0) help = set_help(l, SEC_ROWS[sec][0]);
     if (help[0] || sec != SEC_ABOUT) {
@@ -2014,23 +2045,35 @@ static int set_enter(pes6_launcher *l) {
     return -1;
 }
 
+/* A row that does something instead of choosing: the host's picker or a page. 0 for a plain choice. */
+static int set_action(pes6_launcher *l, int kind) {
+    switch (kind) {
+    case ROW_ISO:       return PES6_LAUNCHER_PICK_ISO;
+    case ROW_SOUNDBANK: return PES6_LAUNCHER_PICK_BANK;
+    case ROW_IMPORTZIP: return PES6_LAUNCHER_IMPORT;
+    case ROW_PATCHES:   patches_open(l); return -1;
+    default:            return 0;
+    }
+}
+
 static int set_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     const int sec = l->set_sec, n = sec_nrows(sec);
     if (tap) {
         if (inside(x, y, 12, 248, 90, 20, 4)) { l->page = PAGE_MENU; return -1; }
         for (int i = 0; i < SEC_COUNT; i++)
             if (inside(x, y, ST_SX, ST_SY + i * ST_SDY, ST_SW, ST_SDY, 0)) {
-                l->set_sec = i; l->set_in = 0;
+                l->set_sec = i; l->set_in = 0; l->set_top = 0;
                 if (i == SEC_CONTROLS) { controls_open(l); return -1; }
                 return -1;
             }
         if (sec == SEC_CONTROLS && inside(x, y, ST_RX + 10, ST_RY + 36, 150, ST_RH, 6)) { controls_open(l); return -1; }
-        for (int i = 0; i < n; i++)
-            if (inside(x, y, ST_RX, ST_RY + i * ST_RDY, ST_RW, ST_RDY, 0)) {
+        const int top = set_top(l, n);
+        for (int i = top; i < n && i < top + SET_VIS; i++)
+            if (inside(x, y, ST_RX, ST_RY + (i - top) * ST_RDY, ST_RW, ST_RDY, 0)) {
                 const int kind = SEC_ROWS[sec][i];
-                l->set_in = 1; l->set_row = i;
+                l->set_in = 1; l->set_row = i; l->set_top = top;
                 if (set_disabled(l, kind)) return -1;
-                if (kind == ROW_ISO) return PES6_LAUNCHER_PICK_ISO;
+                { const int a = set_action(l, kind); if (a != 0) return a; }
                 const float vx0 = ST_RX + ST_RW - 10 - ST_VW;
                 row_step(l, kind, x < vx0 + ST_VW / 2 && x >= vx0 - 6 ? -1 : 1);
                 return -1;
@@ -2039,17 +2082,18 @@ static int set_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     }
     if (!l->set_in) {
         if (pressed & BTN_CIRCLE) { l->page = PAGE_MENU; return -1; }
-        if (pressed & BTN_UP)   l->set_sec = (sec + SEC_COUNT - 1) % SEC_COUNT;
-        if (pressed & BTN_DOWN) l->set_sec = (sec + 1) % SEC_COUNT;
+        if (pressed & BTN_UP)   { l->set_sec = (sec + SEC_COUNT - 1) % SEC_COUNT; l->set_top = 0; }
+        if (pressed & BTN_DOWN) { l->set_sec = (sec + 1) % SEC_COUNT; l->set_top = 0; }
         if (pressed & (BTN_RIGHT | BTN_CROSS)) return set_enter(l);
         return -1;
     }
     if (pressed & BTN_CIRCLE) { l->set_in = 0; return -1; }
     if (pressed & BTN_UP)   l->set_row = (l->set_row + n - 1) % n;
     if (pressed & BTN_DOWN) l->set_row = (l->set_row + 1) % n;
+    l->set_top = set_top(l, n);
     const int kind = SEC_ROWS[sec][l->set_row];
     if (!set_disabled(l, kind)) {
-        if (kind == ROW_ISO) { if (pressed & BTN_CROSS) return PES6_LAUNCHER_PICK_ISO; }
+        if (set_action(l, kind) != 0 || kind == ROW_ISO) { if (pressed & BTN_CROSS) return set_action(l, kind); }
         else if (pressed & (BTN_LEFT | BTN_RIGHT | BTN_CROSS)) row_step(l, kind, (pressed & BTN_LEFT) ? -1 : 1);
     }
     return -1;

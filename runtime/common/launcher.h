@@ -36,7 +36,7 @@ typedef struct {
     /* The Controls screen (Android, docs/19 §9), a page of this same menu. */
     int page;           /* 4 the main menu (first), 5 Settings, 1 Controls, 2 Patches, 3 Online; 0 the old one-page settings */
     int menu_sel;       /* the main menu's focus: Jugar, Ajustes, Salir */
-    int set_sec, set_row, set_in;   /* Settings: the section, the row in it, and whether the focus is on the rows */
+    int set_sec, set_row, set_in, set_top;   /* Settings: the section, the row in it, and whether the focus is on the rows */
     int ctl_sel;        /* its pad focus: a scheme, or CTRL_COUNT for Editar */
     float scroll;       /* its text, in 480x272 units from the top */
     pes6_preview_control preview[PES6_PREVIEW_MAX];   /* the scheme's picture, from the host */
