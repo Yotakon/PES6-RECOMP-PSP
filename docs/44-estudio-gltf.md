@@ -88,12 +88,12 @@ Por categoría de contenido, directamente dentro del parche (`<mods>/<id>/`), si
 Reglas:
 - `map.txt`: `id = archivo` por línea (id de equipo, jugador o balón del juego). Sin `map.txt` valen los nombres `<id>.glb` / `<id>.png`.
 - Un modelo `<nombre>.glb` usa antes `<nombre>.png` que su textura integrada; sin ninguno usa la del juego.
-- El cargador de categorías es nuevo; `faces/` y `textures/` ya existen y se mantienen compatibles (`faces/<id>.pam` sigue valiendo).
+- El cargador de categorías es nuevo; `faces/` y `textures/` ya existen y se mantienen compatibles (`faces/<id>.png` (los `.pam` se eliminan, ver §8.2)).
 - Los ids de equipo y jugador salen de la base de datos del juego (`faces.c` ya mapea personaje -> id), no de hashes: arregla el límite de Kitserver en `docs/38` §0.2 si se añade el gancho de equipación por equipo.
 
 ### 8.1 `textures/` (opcional) y tatuajes
 
-Decisión del usuario: el césped va en `stadiums/`, y la interfaz y los menús en `afs/`. `textures/` no forma parte del conjunto de carpetas de un parche: no se crea por defecto. Si el usuario la crea, el juego la lee (reemplazo por hash, `.png` o `.pam`, igual que hoy), pero es un recurso avanzado sin categoría.
+Decisión del usuario: el césped va en `stadiums/`, y la interfaz y los menús en `afs/`. `textures/` no forma parte del conjunto de carpetas de un parche: no se crea por defecto. Si el usuario la crea, el juego la lee (reemplazo por hash, solo `.png`), pero es un recurso avanzado sin categoría.
 
 Tatuajes y piel de un jugador, en su categoría y por id de jugador:
 
@@ -107,3 +107,12 @@ players/<id jugador>/
 - El id sale de `model_render` + `faces.c` (personaje -> ficha -> id), como las caras.
 - Los tatuajes se componen una vez al cargar, sobre los texels de la piel, y se entregan con `pes6_ge_set_tex_swap`.
 - Pendiente: medir el despliegue UV de la piel (`PES6_GE_UVDUMP=f,128x64`).
+
+### 8.2 Solo PNG (se elimina `.pam`)
+
+Decisión del usuario: todas las texturas de los parches son PNG (RGBA, con alfa); el formato `.pam` desaparece.
+
+- Cargador único con `stb_image.h` (dominio público), tope de 2048x2048 como hoy.
+- Cambios de código previstos: `ge.c` §3b (`tr_scan`, `tr_lookup`, lector PAM), `faces.c` (`faces/<id>.png`), `tools/pech_*.py` y `tools/pech_faces.py` (escriben PNG), `tools/patch_test.sh`, `patch.c` (validación al importar) y `docs/16`, `28`, `38`.
+- Migración: `tools/pam2png.py` convierte los `.pam` de `mods/pech2026`; después se borra el lector PAM.
+- `PES6_TEX_DUMP` vuelca PNG en vez de PAM.
