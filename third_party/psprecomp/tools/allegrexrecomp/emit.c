@@ -372,8 +372,8 @@ static const char *hook_name(uint32_t addr) {
         char line[256];
         while (hf && fgets(line, sizeof line, hf)) {
             unsigned a;
-            char n[64];
-            if (line[0] == '#' || sscanf(line, "%x %63s", &a, n) != 2) continue;
+            char n[64], kind[16] = "";
+            if (line[0] == '#' || sscanf(line, "%x %63s %15s", &a, n, kind) < 2) continue;
             hook_t *grown = (hook_t *)realloc(g_hooks, (g_nhooks + 1) * sizeof *g_hooks);
             if (!grown) break;
             g_hooks = grown;
