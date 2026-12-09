@@ -47,3 +47,20 @@ El cuello de botella medido (docs/32) es CPU por llamada de dibujo y estado (~26
 4. Profundidad, blending, máscara, variantes ATEST/FAST_MOD; verificar partido.
 5. Medir contra GL (`PES6_GL_TIMING`) y optimizar (agrupar por destino, pipeline cache en disco).
 6. Si supera a GL en el móvil, hacerlo el predeterminado y dejar GL de respaldo.
+
+## Estado (9/12/2026)
+Las fases 1–4 están **escritas**; la 5 y la 6 necesitan un teléfono con el juego, que esta sesión no tiene.
+
+| Pieza | Dónde |
+|---|---|
+| Capa GPU con la interfaz `pes6_ge_gl_*` | `runtime/common/ge_vk.c` (ge.c la incluye con `PES6_USE_VK`, en lugar de `ge_gl.c`) |
+| Shaders del GE (ATEST y FAST_MOD como constantes de especialización) | `runtime/common/shaders/ge.vert`, `ge.frag` |
+| Controles táctiles sobre la imagen | `shaders/ov.vert`, `ov.frag` (el mismo SDF que `OV_FS` de `main.c`); `pes6_vk_overlay`, `pes6_vk_overlay_font`, `pes6_vk_swap` |
+| Android sin EGL | `runtime/android/main.c`: con `PES6_USE_VK` los nombres `EGL*` pasan a ser inertes y `eglSwapBuffers` es `pes6_vk_swap` |
+| SPIR-V | `glslc` del NDK en CMake (`-DPES6_VULKAN=ON`), `tools/spv2c.py` lo vuelca a `ge_vk_spv.h` |
+| Compilar con Vulkan | `VULKAN=1 tools/android_build.sh iso` |
+| Comprobación en CI | `.github/workflows/vulkan-check.yml`: shaders con glslang + `spirv-val`, `ge.c` y `main.c` con el compilador del NDK, con y sin Vulkan |
+
+Cómo funciona (resumen): `gl_draw` (vértices, estado, fusión de comandos, pantalla ancha) es el de OpenGL sin cambios; `gl_flush` copia los vértices al buffer del cuadro (2 cuadros en vuelo, un `VkFence` cada uno), graba un command buffer con un render pass por tramo de comandos sobre el mismo destino y lo envía; los pipelines se crean al vuelo por (blend, profundidad, máscara, variante). La presentación blitea el destino al swapchain y deja el cuadro abierto hasta `pes6_vk_swap`, donde se dibujan los controles y se presenta.
+
+Lo que **no** está comprobado: nada de esto se ha ejecutado todavía (solo compila y los shaders validan). Al primer arranque en un teléfono, mirar en `pes6.log` las líneas `ge_vk:` (GPU, swapchain, errores `VkResult`) y comparar capturas con OpenGL (`PES6_CAPTURE_FULL`). Conocido y a propósito: subir una textura, crear un destino o leer píxeles esperan a la cola (`vkQueueWaitIdle`); es lo primero a quitar si el perfil lo pide. Sin hacer: leer un framebuffer GPU como textura, factores de blend x2, alfa de destino como stencil (igual que en GL).
