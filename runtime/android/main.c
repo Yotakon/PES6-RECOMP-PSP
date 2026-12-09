@@ -2283,7 +2283,7 @@ static void vk_driver_setup(const char *dir) {
     pes6_settings_load(&s, dir);
     char drv[700], tmp[720], guard[720];
     snprintf(drv, sizeof drv, "%s/drivers/", dir);
-    snprintf(tmp, sizeof tmp, "%s/drivers/.tmp/", dir);
+    snprintf(tmp, sizeof tmp, "%s/drivers_tmp/", g_app->activity->internalDataPath);   /* the driver's libraries need an executable place: private storage */
     snprintf(guard, sizeof guard, "%s/drivers/.trying", dir);
     char top[720];
     snprintf(top, sizeof top, "%s/drivers", dir);
@@ -2780,6 +2780,49 @@ static void *wifi_thread(void *arg) {
     return NULL;
 }
 
+/* The app's root folder: /sdcard/PES6Recomp, with everything inside (settings, drivers, mods, audio, saves,
+ * the log). It needs the storage permission: the player is taken to the system page once. If it is not
+ * given, or the folder cannot be made, the app's own folder (Android/data/<package>/files) is used. */
+static const char *pick_root(struct android_app *app) {
+    static char root[] = "/storage/emulated/0/PES6Recomp";
+    const char *fallback = app->activity->externalDataPath;
+    JNIEnv *env = main_env();
+    jclass cls = env ? app_class(env, "com.pes6port.Device") : NULL;
+    if (!cls) return fallback;
+    jmethodID ready = (*env)->GetStaticMethodID(env, cls, "storageReady", "(Landroid/app/Activity;)Z");
+    jmethodID ask = (*env)->GetStaticMethodID(env, cls, "storageRequest", "(Landroid/app/Activity;)V");
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return fallback; }
+    int ok = (*env)->CallStaticBooleanMethod(env, cls, ready, app->activity->clazz);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); ok = 0; }
+    if (!ok) {
+        (*env)->CallStaticVoidMethod(env, cls, ask, app->activity->clazz);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        int left = 0;
+        for (;;) {                                   /* until it is given, or the player comes back without giving it */
+            pump_events(100);
+            if (app->destroyRequested) return fallback;
+            if (g_paused) left = 1;
+            if (left || g_paused) {
+                if (g_paused) continue;
+                ok = (*env)->CallStaticBooleanMethod(env, cls, ready, app->activity->clazz);
+                if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); ok = 0; }
+                break;
+            }
+            ok = (*env)->CallStaticBooleanMethod(env, cls, ready, app->activity->clazz);
+            if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); ok = 0; }
+            if (ok) break;
+        }
+    }
+    if (!ok) return fallback;
+    mkdir(root, 0755);
+    static const char *const sub[] = { "drivers", "mods", "audio" };
+    char p[300];
+    for (size_t i = 0; i < sizeof sub / sizeof sub[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, sub[i]); mkdir(p, 0755); }
+    snprintf(p, sizeof p, "%s/drivers", root);
+    if (access(root, W_OK) != 0 || access(p, W_OK) != 0) return fallback;
+    return root;
+}
+
 void android_main(struct android_app *app) {
     g_app = app;
     app->onAppCmd = on_cmd;
@@ -2787,7 +2830,7 @@ void android_main(struct android_app *app) {
     /* The game has no pause yet: do not let the screen time out under it. */
     ANativeActivity_setWindowFlags(app->activity, AWINDOW_FLAG_KEEP_SCREEN_ON | AWINDOW_FLAG_FULLSCREEN, 0);
 
-    const char *dir = app->activity->externalDataPath;
+    const char *dir = pick_root(app);
     char path[768];
     snprintf(path, sizeof path, "%s/pes6.log", dir);
     if (freopen(path, "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);

@@ -23,6 +23,36 @@ import android.view.WindowInsetsController;
 public final class Device {
     private static Vibrator vibrator;
 
+    /* The shared folder PES6Recomp (the app's root): Android 11+ wants "all files access", before that the
+     * storage permission. */
+    @SuppressWarnings("deprecation")
+    public static boolean storageReady(Activity activity) {
+        if (Build.VERSION.SDK_INT >= 30) return android.os.Environment.isExternalStorageManager();
+        return activity.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /* Opens the system page where the player allows it (or asks for the permission before Android 11). */
+    public static void storageRequest(final Activity activity) {
+        activity.runOnUiThread(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.content.Intent in = new android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            android.net.Uri.parse("package:" + activity.getPackageName()));
+                    try { activity.startActivity(in); }
+                    catch (Exception e) {
+                        activity.startActivity(new android.content.Intent(
+                                android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                    }
+                } else {
+                    activity.requestPermissions(new String[] { android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                            android.Manifest.permission.READ_EXTERNAL_STORAGE }, 1);
+                }
+            } catch (Exception ignored) { }
+        });
+    }
+
     public static String gamepad() {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice d = InputDevice.getDevice(id);
