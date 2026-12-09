@@ -2818,10 +2818,9 @@ static const char *pick_root(struct android_app *app) {
     static const char *const sub[] = { "drivers", "mods", "audio" };
     char p[300];
     for (size_t i = 0; i < sizeof sub / sizeof sub[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, sub[i]); mkdir(p, 0755); }
-    /* mods/: the layout of Kitserver 6 (PC) without its GDB -- one folder per kind of asset */
-    static const char *const kinds[] = { "kits", "faces", "hair", "balls", "boots", "crests", "fonts",
-        "adboards", "scoreboards", "nets", "goals", "turf", "stadiums", "textures", "afs", "commentary", "music" };
-    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) { snprintf(p, sizeof p, "%s/mods/%s", root, kinds[i]); mkdir(p, 0755); }
+    /* the layout of Kitserver 6 (PC) without its GDB level: uni (kits), faces, hair, boots, balls, afs */
+    static const char *const ks[] = { "uni", "faces", "hair", "boots", "balls", "balls/mdl", "afs", "afs/0_text" };
+    for (size_t i = 0; i < sizeof ks / sizeof ks[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, ks[i]); mkdir(p, 0755); }
     snprintf(p, sizeof p, "%s/drivers", root);
     if (access(root, W_OK) != 0 || access(p, W_OK) != 0) return fallback;
     return root;
@@ -2955,6 +2954,7 @@ void android_main(struct android_app *app) {
     }
 
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
+    pes6_afs_entries_load(dir);                  /* <root>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution and quality (settings.h) */
         scale = pes6_settings_scale(cs, g_h);

@@ -106,6 +106,60 @@ int pes6_afs_mods_load(const char *mods_dir, const char *id) {
     return n;
 }
 
+/* ---- Kitserver-style entries: <root>/afs/<archive>/<entry number>.bin ---- */
+
+static int load_entries(const char *dir, const char *archive) {
+    char path[1024];
+    snprintf(path, sizeof path, "PSP_GAME/USRDIR/%s.afs", archive);
+    int64_t afs_off, afs_size;
+    if (psp_io_disc_extent(path, &afs_off, &afs_size) != 0) return 0;
+    const char *img = getenv("PES6_DISC_ISO");
+    FILE *iso = fopen(img && *img ? img : "data/pes6.iso", "rb");
+    if (!iso) return 0;
+    DIR *d = opendir(dir);
+    int n = 0;
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char *end;
+        unsigned long entry = strtoul(e->d_name, &end, 10);
+        if (end == e->d_name || strcmp(end, ".bin")) continue;
+        uint8_t t[8];
+        if (fseek(iso, (long)(afs_off + 8 * (int64_t)entry), SEEK_SET) != 0 || fread(t, 1, 8, iso) != 8) continue;
+        const uint32_t start = t[0] | t[1] << 8 | t[2] << 16 | (uint32_t)t[3] << 24;
+        const uint32_t sectors = t[4] | t[5] << 8 | t[6] << 16 | (uint32_t)t[7] << 24;
+        const int64_t room = (int64_t)sectors * AFS_SECTOR;
+        if (!sectors || (int64_t)start * AFS_SECTOR + room > afs_size) continue;
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        long len;
+        uint8_t *data = read_file(path, &len);
+        if (!data) continue;
+        if (len > room) { fprintf(stderr, "[afs] %s: cut to the member's size\n", path); len = (long)room; }
+        if (psp_io_disc_patch(afs_off + (int64_t)start * AFS_SECTOR, data, (uint32_t)len) == 0) n++;
+        free(data);
+    }
+    if (d) closedir(d);
+    fclose(iso);
+    return n;
+}
+
+int pes6_afs_entries_load(const char *root) {
+    char base[1024];
+    snprintf(base, sizeof base, "%s/afs", root);
+    DIR *d = opendir(base);
+    if (!d) return 0;
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char sub[1200];
+        snprintf(sub, sizeof sub, "%s/%s", base, e->d_name);
+        n += load_entries(sub, e->d_name);
+    }
+    closedir(d);
+    if (n) fprintf(stderr, "[afs] %s/afs: %d member(s) replaced\n", root, n);
+    return n;
+}
+
 /* ---- the PSP's goal shout, silenced at run time (tools/goal_voice_off.py did it into a mod) ---- */
 
 int pes6_afs_goal_voice_off(void) {

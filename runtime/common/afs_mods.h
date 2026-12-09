@@ -7,6 +7,11 @@
  * set up (psp_hle_init). Returns how many members were replaced. */
 int pes6_afs_mods_load(const char *mods_dir, const char *id);
 
+/* Kitserver 6's AFS2FS: <root>/afs/<archive>/<entry>.bin (e.g. afs/0_text/1162.bin) replaces the
+ * member NUMBER <entry> of <archive>.afs, laid over the disc image in memory. A file longer than the
+ * member is cut to its size (the game uses the table's sizes). Returns how many were laid. */
+int pes6_afs_entries_load(const char *root);
+
 /* Silence the PSP's own goal shout ("It's in! Yes!", the game's only voice: sceSas banks
  * 8941..8949 of 0_text.afs, one per language), at run time: each bank is read from the player's
  * disc, its VAG ADPCM zeroed but for the flags (length and loops unchanged) and laid over the image
