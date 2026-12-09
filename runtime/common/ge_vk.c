@@ -417,16 +417,10 @@ static int vk_make_swapchain(void) {
     VkSwapchainCreateInfoKHR si = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
     si.surface = G.surf; si.minImageCount = n; si.imageFormat = pick.format; si.imageColorSpace = pick.colorSpace;
     si.imageExtent = cap.currentExtent; si.imageArrayLayers = 1;
-    /* Android reports the extent in the panel's native orientation when the window is rotated. The game
-     * draws upright, so ask for IDENTITY (the compositor rotates) and swap the extent to the window's. */
+    /* The game draws upright, so ask for IDENTITY and let the compositor rotate. With IDENTITY the extent is
+     * the window's own (currentExtent, unswapped); swapping it is only for a pre-rotated swapchain. */
     VkSurfaceTransformFlagBitsKHR pre = cap.currentTransform;
-    if (cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) {
-        if (pre == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR || pre == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR) {
-            si.imageExtent.width = cap.currentExtent.height;
-            si.imageExtent.height = cap.currentExtent.width;
-        }
-        pre = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-    }
+    if (cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) pre = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     si.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; si.preTransform = pre;
     si.compositeAlpha = (cap.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
