@@ -26,3 +26,18 @@ con el PNG original del kit, a la resolución de pantalla. El kit del partido si
 2. kits por PNG (+ minikits HD)
 3. botas, balones
 4. skins por jugador (tatuajes), estadios
+
+## Caras y pelo: lo que se sabe del plugin (para portarlo)
+
+- Registro del jugador: `0x08A30158 + equipo*32*0x348 ...` (840 B por jugador); el ID real está en `slot+0x46` (u16).
+  Lista de IDs: `0x08A2AA98` (`[equipo*32 + posición]`).
+- Punto donde Kitserver/plugin cambia cara y pelo: `0x088D9B00` (`sb a1,0x33(s0)`, dentro de `sub_088D992C`, 1371 instr.).
+  Destino = `s0`; tipo de cara `d+0x33` (0 creada, 1 especial, 2 normal), FaceID `d+0x40`, pelo `d+0x34`, piel `d[0x31]&3`.
+- Índice de entrada de cara = base[piel] + FaceID, con base `{2535, 2897, 2464, 2417}`; pelo = `3537 + ID`.
+  Para un jugador del mapa: tipo = 2 y FaceID/ID de pelo tales que el índice caiga en una entrada **virtual** (≥ 12288).
+- Tablas por ID: `0x0883F690` (transparencia del pelo; llamada en `0x08842080`) y `0x0883F640` (tipo de cara; llamadas en
+  `0x089363BC` y `0x089599FC`): con ID virtual hay que devolver 255 / tipo válido.
+- Tabla del AFS en memoria: punteros en `0x089F5E28`; el plugin la copia con las entradas virtuales (LBN falsos desde
+  `0x00A00000`) y sirve esos LBN con el `.bin` del mapa.
+- Pendiente en la app: el gancho es a mitad de función (los de `pes6_hooks.h` son a la entrada); hace falta enganchar
+  `sub_088D992C` y retocar el destino al volver, o ampliar el recompilador con ganchos en una dirección.
