@@ -338,6 +338,7 @@ static void vk_drop_tex_image(gl_tex *e) {
 static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) {
     if (e->img_valid && (e->iw != w || e->ih != h)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
     int fresh = !e->img_valid;
+    if (!fresh) vkQueueWaitIdle(G.queue);       /* queued draws may still sample the texels about to change */
     if (fresh) {
         if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
                           &e->img, &e->mem, &e->view) != 0) return -1;
@@ -1012,7 +1013,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     }
     sc.offset.y = st->sy0 * s; sc.extent.height = (uint32_t)((st->sy1 - st->sy0 + 1) * s);
     vkCmdSetScissor(cb, 0, 1, &sc);
-    if (k.blend) vkCmdSetBlendConstants(cb, blendc);
+    vkCmdSetBlendConstants(cb, blendc);
     const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
     VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0)];
     if (ds != rs->set) {
