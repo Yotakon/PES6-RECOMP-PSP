@@ -420,7 +420,13 @@ static int vk_make_swapchain(void) {
     /* The game draws upright, so ask for IDENTITY and let the compositor rotate. With IDENTITY the extent is
      * the window's own (currentExtent, unswapped); swapping it is only for a pre-rotated swapchain. */
     VkSurfaceTransformFlagBitsKHR pre = cap.currentTransform;
-    if (cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) pre = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    const char *vp = getenv("PES6_VK_PRE");                 /* test: 0 identity, 1 identity + swapped extent, 2 the current one */
+    const int mode_pre = vp ? atoi(vp) : 0;
+    if (mode_pre != 2 && (cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)) pre = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    if (mode_pre == 1) { si.imageExtent.width = cap.currentExtent.height; si.imageExtent.height = cap.currentExtent.width; }
+    fprintf(stderr, "ge_vk: surface current=%dx%d transform=0x%x supported=0x%x -> pre=0x%x extent=%ux%u (mode %d)\n",
+            (int)cap.currentExtent.width, (int)cap.currentExtent.height, (unsigned)cap.currentTransform,
+            (unsigned)cap.supportedTransforms, (unsigned)pre, si.imageExtent.width, si.imageExtent.height, mode_pre);
     si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     si.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; si.preTransform = pre;
     si.compositeAlpha = (cap.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
