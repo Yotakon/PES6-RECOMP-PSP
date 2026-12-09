@@ -75,7 +75,7 @@ cmake -S "$ROOT/runtime/android" -B "$ROOT/runtime/android/build" \
       -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
       -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" -DPES6_VULKAN="$([ -n "${VULKAN:-}" ] && echo ON || echo OFF)" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
   || { mkdir -p "$OUT"; tail -20 "$OUT.cmake.log"; exit 1; }
-cmake --build "$ROOT/runtime/android/build" -j
+cmake --build "$ROOT/runtime/android/build" -j${JOBS:-}
 # The lobby server must really be in the library (a wrong source path once left it out silently).
 if [ -n "${PES6_LOBBY_SERVER:-}" ] && ! strings -a "$ROOT/runtime/android/build/libpes6_gl.so" | grep -xF "$PES6_LOBBY_SERVER" >/dev/null; then
     echo "PES6_LOBBY_SERVER=$PES6_LOBBY_SERVER is not in libpes6_gl.so"; exit 1
