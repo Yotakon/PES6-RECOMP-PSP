@@ -1959,13 +1959,18 @@ static void vk_rot_quad(VkCommandBuffer cb) {
 /* Show a picture on the window: a GPU target (`t`) or w x h RGBA from memory, letterboxed to the
  * picture's shape and filtered. One command buffer: [upload], blit, present. */
 static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh) {
-    if (!G.sc) return;
+    if (!G.sc) {                     /* the window came back (from the background) but its swapchain could not be made yet: retry */
+        if (G.surf) vk_make_swapchain();
+        else if (pes6_vk_window) pes6_vk_set_window(pes6_vk_window);
+        if (!G.sc) return;
+    }
     pes6_vk_swap();                  /* a picture still waiting (the host did not swap): show it first */
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
     uint32_t idx = 0;
     VkResult r = vkAcquireNextImageKHR(G.dev, G.sc, UINT64_MAX, G.acquire, VK_NULL_HANDLE, &idx);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { vk_make_swapchain(); return; }
+    if (r == VK_ERROR_SURFACE_LOST_KHR) { pes6_vk_set_window(pes6_vk_window); return; }       /* the surface died: a new one */
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
     VkImage src;
     if (rgba) {

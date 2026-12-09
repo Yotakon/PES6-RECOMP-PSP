@@ -530,7 +530,7 @@ void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *s
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES, ROW_QUALITY,
        ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_KINDS };
-enum { CAT_DRV, CAT_GFX, CAT_PERF, CAT_SCR, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
+enum { CAT_DRV, CAT_GFX, CAT_SCR, CAT_PERF, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
 static int rows(const pes6_launcher *l, int *kind) {
