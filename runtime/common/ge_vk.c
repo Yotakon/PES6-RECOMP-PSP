@@ -28,6 +28,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <pthread.h>
 #ifdef PES6_ADRENOTOOLS
 #include <adrenotools/driver.h>
 #endif
@@ -335,7 +336,7 @@ static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
 #define GL_MAX_TARGETS  8
 #define GL_TEX_CACHE    1024
 #define GL_MAX_VERTS    (MAX_VERTS * 10)  /* one frame, as triangles (18 MB) */
-#define VK_NFRAMES      2
+#define VK_NFRAMES      3
 #define VK_TSTAGE_BYTES ((VkDeviceSize)24 << 20)   /* texture staging per frame slot */
 #define VK_VBUF_BYTES   ((VkDeviceSize)sizeof(gl_vert) * GL_MAX_VERTS * 2)
 #define VK_MAX_PIPES    256
@@ -865,19 +866,17 @@ static void vk_cache_save(void) {
     free(data);
 }
 
-static VkPipeline vk_pipeline(const vk_key *k) {
-    static vk_key last_k;
-    static VkPipeline last_p;
-    if (last_p && memcmp(&last_k, k, sizeof *k) == 0) return last_p;       /* the same state as the draw before */
-    vk_cache_open();
-    for (int i = 0; i < G.npipes; i++)
-        if (memcmp(&G.pkey[i], k, sizeof *k) == 0) { last_k = *k; last_p = G.pipe[i]; return G.pipe[i]; }
-    if (G.npipes == VK_MAX_PIPES) {
-        vkDeviceWaitIdle(G.dev);
-        last_p = VK_NULL_HANDLE;
-        for (int i = 0; i < G.npipes; i++) vkDestroyPipeline(G.dev, G.pipe[i], NULL);
-        G.npipes = 0;
-    }
+static unsigned g_pgen;                                        /* bumps when the table is emptied */
+static pthread_mutex_t g_pmx = PTHREAD_MUTEX_INITIALIZER;     /* guards G.pipe / G.pkey / G.npipes */
+
+/* The index of the key in the table, or -1. The caller holds g_pmx. */
+static int vk_pipe_find(const vk_key *k) {
+    for (int i = 0; i < G.npipes; i++) if (memcmp(&G.pkey[i], k, sizeof *k) == 0) return i;
+    return -1;
+}
+
+/* Compile one pipeline (no table, no lock). The shader cache is thread safe in Vulkan. */
+static VkPipeline vk_pipeline_make(const vk_key *k) {
     VkBool32 spec[2] = { (k->variant & PROG_ATEST) != 0, (k->variant & PROG_FAST) != 0 };
     VkSpecializationMapEntry me[2] = { { 0, 0, 4 }, { 1, 4, 4 } };
     VkSpecializationInfo sp = { 2, me, sizeof spec, spec };
@@ -924,10 +923,80 @@ static VkPipeline vk_pipeline(const vk_key *k) {
         fprintf(stderr, "ge_vk: pipeline creation failed\n");
         return VK_NULL_HANDLE;
     }
+    return p;
+}
+
+/* Put a finished pipeline in the table (unless another thread already did); returns the one to use. */
+static VkPipeline vk_pipe_add(const vk_key *k, VkPipeline p) {
+    pthread_mutex_lock(&g_pmx);
+    const int i = vk_pipe_find(k);
+    if (i >= 0) { VkPipeline q = G.pipe[i]; pthread_mutex_unlock(&g_pmx); vkDestroyPipeline(G.dev, p, NULL); return q; }
+    if (G.npipes == VK_MAX_PIPES) {
+        vkDeviceWaitIdle(G.dev);
+        for (int j = 0; j < G.npipes; j++) vkDestroyPipeline(G.dev, G.pipe[j], NULL);
+        G.npipes = 0;
+        g_pgen++;
+    }
     G.pkey[G.npipes] = *k;
     G.pipe[G.npipes++] = p;
     G.pc_dirty = 1;
-    last_k = *k; last_p = p;
+    pthread_mutex_unlock(&g_pmx);
+    return p;
+}
+
+/* The states the player's earlier sessions needed, compiled in the background so the match does not stutter
+ * when each shows up for the first time. The file beside the shader cache lists them. */
+static void *vk_warm_thread(void *arg) {
+    (void)arg;
+    char path[760];
+    snprintf(path, sizeof path, "%s.keys", g_pc_path);
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    vk_key k;
+    int n = 0;
+    while (n < VK_MAX_PIPES / 2 && fread(&k, sizeof k, 1, f) == 1) {
+        pthread_mutex_lock(&g_pmx);
+        const int have = vk_pipe_find(&k) >= 0;
+        pthread_mutex_unlock(&g_pmx);
+        if (have) continue;
+        VkPipeline p = vk_pipeline_make(&k);
+        if (p) { vk_pipe_add(&k, p); n++; }
+    }
+    fclose(f);
+    fprintf(stderr, "ge_vk: %d pipelines compiled in the background\n", n);
+    return NULL;
+}
+
+static void vk_warm_start(void) {
+    static int started;
+    if (started || !g_pc_path[0]) return;
+    started = 1;
+    pthread_t t;
+    if (pthread_create(&t, NULL, vk_warm_thread, NULL) == 0) pthread_detach(t);
+}
+
+static VkPipeline vk_pipeline(const vk_key *k) {
+    static vk_key last_k;
+    static VkPipeline last_p;
+    static unsigned last_gen;
+    if (last_p && last_gen == g_pgen && memcmp(&last_k, k, sizeof *k) == 0) return last_p;       /* the same state as the draw before */
+    vk_cache_open();
+    vk_warm_start();
+    pthread_mutex_lock(&g_pmx);
+    const int i = vk_pipe_find(k);
+    VkPipeline have = i >= 0 ? G.pipe[i] : VK_NULL_HANDLE;
+    pthread_mutex_unlock(&g_pmx);
+    if (have) { last_k = *k; last_p = have; last_gen = g_pgen; return have; }
+    VkPipeline p = vk_pipeline_make(k);
+    if (!p) return VK_NULL_HANDLE;
+    p = vk_pipe_add(k, p);
+    if (g_pc_path[0]) {                                  /* remember the state for the next sessions' background pass */
+        char path[760];
+        snprintf(path, sizeof path, "%s.keys", g_pc_path);
+        FILE *f = fopen(path, "ab");
+        if (f) { fseek(f, 0, SEEK_END); if (ftell(f) < (long)(512 * sizeof *k)) fwrite(k, sizeof *k, 1, f); fclose(f); }
+    }
+    last_k = *k; last_p = p; last_gen = g_pgen;
     return p;
 }
 
