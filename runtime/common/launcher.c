@@ -263,6 +263,7 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define LIST_H    24
 #define RUN_Y     (LIST_Y + CTRL_COUNT * LIST_DY + 2)   /* the switch "Correr al borde" (settings.rim_run) */
 #define RUN_H     21
+#define SEL_HAND  (CTRL_COUNT + 2)                     /* ctl_sel: the Mano (hand) button */
 #define SEL_RUN   (CTRL_COUNT + 1)                     /* ctl_sel: the switch (CTRL_COUNT is EDITAR) */
 #define EDIT_X    ROW_X
 #define EDIT_Y    232
@@ -332,8 +333,7 @@ enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_GFX, ROW_RATE
 static int rows(const pes6_launcher *l, int *kind) {
     int n = 0;
     if (l->iso) kind[n++] = ROW_ISO;
-    if (l->n > 1) kind[n++] = ROW_VERSION;
-    if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_SCREEN; kind[n++] = ROW_GFX; }
+    if (l->android) { kind[n++] = ROW_SCREEN; kind[n++] = ROW_GFX; }
     else kind[n++] = ROW_RENDER;
     kind[n++] = ROW_RATE;   /* PES6-RECOMP: sin fila de camara, la del juego original */
     kind[n++] = ROW_RES;
@@ -389,7 +389,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_GFX:      out[0] = "OpenGL ES"; out[1] = "Vulkan"; *current = s->gfx; return GFX_COUNT;
     case ROW_RATE:     out[0] = "30 fps"; out[1] = "60 fps"; *current = s->rate; return MATCH_RATE_COUNT;
     case ROW_HAND:     out[0] = L("Right", "Derecha"); out[1] = L("Left", "Izquierda"); *current = s->hand; return 2;
-    case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816";
+    case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816"; out[4] = "4x  1920x1088";
                        *current = s->res; return RES_COUNT;
     case ROW_QUALITY:  out[0] = L("Low", "Baja"); out[1] = "Normal"; out[2] = L("High", "Alta"); *current = s->quality; return QUALITY_COUNT;
     default: return 0;
@@ -906,11 +906,12 @@ static void run_toggle(pes6_launcher *l) {
 
 /* Up and down through the schemes, the switch and EDITAR. */
 static void controls_step(pes6_launcher *l, int d) {
-    static const int ORDER_N = CTRL_COUNT + 2;
-    int at = l->ctl_sel == SEL_RUN ? CTRL_COUNT : l->ctl_sel == CTRL_COUNT ? CTRL_COUNT + 1 : l->ctl_sel;
+    static const int ORDER_N = CTRL_COUNT + 3;      /* the schemes, the switch, EDITAR, MANO */
+    int at = l->ctl_sel == SEL_RUN ? CTRL_COUNT : l->ctl_sel == CTRL_COUNT ? CTRL_COUNT + 1 :
+             l->ctl_sel == SEL_HAND ? CTRL_COUNT + 2 : l->ctl_sel;
     at = (at + d + ORDER_N) % ORDER_N;
     if (at < CTRL_COUNT) controls_pick(l, at);
-    else l->ctl_sel = at == CTRL_COUNT ? SEL_RUN : CTRL_COUNT;
+    else l->ctl_sel = at == CTRL_COUNT ? SEL_RUN : at == CTRL_COUNT + 1 ? CTRL_COUNT : SEL_HAND;
 }
 
 static void controls_static(const pes6_launcher *l, uint32_t *px) {
@@ -936,6 +937,8 @@ static void controls_static(const pes6_launcher *l, uint32_t *px) {
     }
     run_switch(l, px);
     side_button(px, EDIT_X, EDIT_Y, L("Edit", "Editar"), l->ctl_sel == CTRL_COUNT);
+    side_button(px, EDIT_X + SIDE_W + 8, EDIT_Y, l->s->hand ? L("Left hand", "Mano izq.") : L("Right hand", "Mano der."),
+                l->ctl_sel == SEL_HAND);
     preview_draw(l, px);
     rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 6, 0, TEXT_BG, 1);
     rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 6, 0.75f, RGB(150, 180, 240), 0.4f);
@@ -957,6 +960,7 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
         if (inside(x, y, BACK_X, BACK_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
         if (inside(x, y, EDIT_X, EDIT_Y, SIDE_W, SIDE_H, 6)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
         if (inside(x, y, ROW_X, RUN_Y, LIST_W, RUN_H, 2)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
+        if (inside(x, y, EDIT_X + SIDE_W + 8, EDIT_Y, SIDE_W, SIDE_H, 6)) { l->ctl_sel = SEL_HAND; l->s->hand = !l->s->hand; }
         for (int i = 0; i < CTRL_COUNT; i++)
             if (inside(x, y, ROW_X, LIST_Y + i * LIST_DY, LIST_W, LIST_DY, 0)) controls_pick(l, i);
     }
@@ -964,6 +968,7 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
     if (pressed & BTN_UP)   controls_step(l, -1);
     if (pressed & BTN_DOWN) controls_step(l, 1);
     if (l->ctl_sel == SEL_RUN && (pressed & BTN_CROSS)) run_toggle(l);
+    if (l->ctl_sel == SEL_HAND && (pressed & BTN_CROSS)) l->s->hand = !l->s->hand;
     if (l->ctl_sel == CTRL_COUNT && (pressed & BTN_CROSS)) return PES6_LAUNCHER_EDIT_CONTROLS;
     /* L and R scroll the text: a line per press, then steadily while held. */
     const float d = ((pressed & BTN_R) ? TEXT_LINE : 0) - ((pressed & BTN_L) ? TEXT_LINE : 0) +

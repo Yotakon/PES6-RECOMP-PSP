@@ -365,3 +365,16 @@ void pes6_rules_report(FILE *out) {
     for (int i = 0; i < N_RULES; i++)
         if (*g_rules[i].hook == g_rules[i].fn) fprintf(out, "[rules] %s: %s\n", g_rules[i].name, g_rules[i].what);
 }
+
+/* The table of five LOD pointers (0x089B0C90): the game picks a model's detail by distance through
+ * it. All five at the first (most detailed) one = High LOD. Only if the original bytes are there. */
+#define LOD_TABLE 0x089B0C90u
+void pes6_high_lod(int on) {
+    static const uint32_t orig[5] = { 0x08840618u, 0x08840508u, 0x0884040Cu, 0x0884040Cu, 0x08840324u };
+    for (int i = 0; i < 5; i++) {
+        const uint32_t now = psp_read32(LOD_TABLE + 4u * i);
+        if (on && now == orig[i]) psp_write32(LOD_TABLE + 4u * i, orig[0]);
+        else if (!on && now == orig[0] && i) psp_write32(LOD_TABLE + 4u * i, orig[i]);
+    }
+    fprintf(stderr, "[lod] %s\n", on ? "high detail at every distance" : "the game's own detail");
+}

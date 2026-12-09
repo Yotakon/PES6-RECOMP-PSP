@@ -12,6 +12,9 @@ void pes6_rules_report(FILE *out);
 /* The match camera's distance to what it looks at, as a factor of the game's own (1 = as the
  * game has it; 1.3 sits it farther back, as the PS2 camera mods do). Only in a match. */
 void pes6_camera_set_distance(float k);
+/* High LOD (Calidad alta): the game always loads the most detailed models and textures; the same
+ * five pointers PES-PSP's patch_pes6_high_lod.py changes in the EBOOT, here in guest memory. */
+void pes6_high_lod(int on);
 
 /* The match at 60 Hz (the launcher's Partido setting, or PES6_SIM60): the game's own 60 fps
  * values every vblank (docs/18 §5b). The wish is for the whole run; 0 does nothing. */

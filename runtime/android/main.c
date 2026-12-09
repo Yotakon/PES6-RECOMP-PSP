@@ -2815,6 +2815,7 @@ void android_main(struct android_app *app) {
         scale = pes6_settings_scale(cs, g_h);
         pes6_ge_gl_configure(scale, cs->quality == QUALITY_HIGH, cs->quality != QUALITY_LOW);
         setup_commentary(dir, mods);
+        pes6_high_lod(cs->quality == QUALITY_HIGH);       /* Calidad alta: model detail at every distance */
         const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
         pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */
         /* the match in the screen's shape (docs/31), unless the player keeps the PSP's 16:9

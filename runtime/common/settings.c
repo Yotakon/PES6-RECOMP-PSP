@@ -81,7 +81,7 @@ int pes6_gpu_scale_cap(const char *renderer) {
 }
 
 int pes6_settings_scale(const pes6_settings *s, int screen_h) {
-    if (s->res >= RES_1X && s->res <= RES_3X) return s->res;
+    if (s->res >= RES_1X && s->res <= RES_4X) return s->res;   /* 4x = 1920x1088, about 1080p */
     int k = screen_h / 272;                  /* RES_AUTO: as many times 272 as the screen has, */
     if (k > pes6_settings_gpu_cap) k = pes6_settings_gpu_cap;   /* as far as the GPU keeps up */
     return k < 1 ? 1 : k > 3 ? 3 : k;
