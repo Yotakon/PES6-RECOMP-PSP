@@ -115,7 +115,7 @@ fila se muestra desactivada hasta que el motor lo soporte. Sin ajuste de cámara
 
 | Sección | Filas |
 |---|---|
-| **General** | Driver gráfico (`gfx` ya hecho; con Vulkan en Adreno, Turnip `vk_driver` ★) · Límite de FPS ★ (`rate` 30/60 hoy) · Aspect Ratio (`screen`: completa/16:9; el ensanchado de `widescreen.c`) · Modo de pantalla ★ (completa/ventana, escritorio) · Idioma (`PES6_LANG`, auto por sistema) |
+| **General** | Driver gráfico (`gfx` ya hecho; con Vulkan en Adreno, Turnip `vk_driver` ★) · Límite de FPS ★ (`rate` 30/60 hoy) · Aspect Ratio (`screen`: completa/16:9; el ensanchado de `widescreen.c`) · Modo de pantalla ★ (completa/ventana, escritorio) |
 | **Gráficos** | Resolución interna (`res`) · Filtro de texturas (`quality`) · Shaders ★ (desact.) · VSync ★ (Vulkan: present mode; GL: swap interval) |
 | **Audio** | Volumen general ★ · Música ★ (`PES6_MUSIC_*`) · Efectos ★ · Salida ★ · Comentarios (`commentary`) |
 | **Controles** | Mando / táctil (`controls`, `hand`, `rim_run`) · Vibración ★ · Mapeo (editor existente de controles) |
