@@ -85,3 +85,26 @@ Aspect Ratio (16:9 = widescreen existente), Filtro de Texturas, Shaders, Modo de
 Idioma. Pie: Seleccionar / Confirmar (X) / Atrás (O), igual que el lanzador actual
 (`launcher.c`, 480x272 escalado). Cada fila debe mapear a una clave de `settings`/`env.txt`;
 las que el motor aún no soporta (Shaders, Modo de Pantalla) se muestran desactivadas.
+
+## 8. Estructura de menús (referencia de otra app, 9/12/2026) con la estética PES 6
+Capturas en `docs/img/ref-estructura-*.png`: de ellas solo se toma la **estructura**; el aspecto
+es el del §7 (negro/dorado, PES 6 PSP RECOMP). No se copia marca ni arte de la otra app.
+
+**Menú principal** (columna izquierda, ítem resaltado con barra dorada):
+Jugar · Parches · Ajustes · Driver gráfico · Registro · Buscar actualizaciones · Salir.
+Versión y build arriba a la derecha; franja inferior con el aviso "Port no oficial. Trae tu propia copia".
+
+**Panel desplegable:** al abrir una opción se muestra a la derecha (o a pantalla completa en
+Ajustes) un panel con **título + explicación breve de 1-2 líneas** y sus controles. Solo se
+despliega al elegir la opción; al pulsar Atrás vuelve al menú sin tocar nada.
+- *Driver gráfico*: motor (OpenGL ES / Vulkan) y, con Vulkan en Adreno, Turnip (§4).
+- *Ajustes*, pestañas: **Gráficos y rendimiento** (preajuste Bajo/Medio/Alto según GPU y RAM,
+  resolución de pantalla, MSAA, FSR, límite de FPS), **Controles y sonido**, **Avanzado**,
+  **Archivos del juego** (ISO/EBOOT). Los cambios se guardan al instante y rigen desde el
+  siguiente partido; el pie de pantalla lo dice.
+- *Preajuste*: texto "Este teléfono parece Alto (GPU, núcleos, RAM)", usando
+  `pes6_gpu_scale_cap`/`pes6_vk_gpu_name`; cambiar cualquier ajuste lo pasa a "Personalizado".
+- *Buscar actualizaciones*: diálogo con versión actual y estado de los datos del juego.
+
+Implementación: páginas nuevas en `launcher.c` (ya tiene menú, páginas y pie de ayuda); cada
+fila escribe en `settings`/`env.txt`. Texto de ayuda por opción en `L("English","Español")`.
