@@ -77,6 +77,7 @@ add_executable(pes6
     ../common/rules.c
     ../common/flow.c
     ../common/faces.c
+    ../common/kserv.c
     ../common/net.c
     ../common/online.c
     ../common/osk.c
