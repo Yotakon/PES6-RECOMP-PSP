@@ -75,3 +75,13 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
 - libadrenotools (bylaws): https://github.com/bylaws/libadrenotools
 - Integración de referencia (Yuzu Android `InitializeGpuDriver`), mirror:
   https://git.morozoff.pro/aiden/yuzu/commit/4c38220a644f8292f4915eaabb2f80d3d0badab0
+
+## 7. Referencia visual de la pantalla (propuesta del usuario, 9/12/2026)
+`docs/img/config-inicial-referencia.png`: menú lateral (Configuración General, Controles,
+Gráficos, Audio, Gestión de Datos, Acerca de) y filas con flechas ‹ valor ›.
+Configuración General: **Driver Gráfico** (OpenGL ES / Vulkan; con Vulkan, sublista de
+drivers Turnip, §4), Resolución Interna (x1…x2…auto → `pes6_ge_gl_configure`), Límite de FPS,
+Aspect Ratio (16:9 = widescreen existente), Filtro de Texturas, Shaders, Modo de Pantalla,
+Idioma. Pie: Seleccionar / Confirmar (X) / Atrás (O), igual que el lanzador actual
+(`launcher.c`, 480x272 escalado). Cada fila debe mapear a una clave de `settings`/`env.txt`;
+las que el motor aún no soporta (Shaders, Modo de Pantalla) se muestran desactivadas.
