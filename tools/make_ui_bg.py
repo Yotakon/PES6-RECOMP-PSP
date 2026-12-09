@@ -13,7 +13,8 @@ for r, g, bl in im.getdata():
     b += bytes((v & 255, v >> 8))
 with open(out, "w") as f:
     f.write("/* generado por tools/make_ui_bg.py: fondo del menú, RGB565 little-endian */\n")
-    f.write("#define UI_BG_W %d\n#define UI_BG_H %d\nstatic const unsigned char UI_BG[] = {\n" % (W, H))
+    f.write("#define UI_BG_W %d\n#define UI_BG_H %d\n" % (W, H))
+    f.write("static const unsigned char UI_BG[] =\n")   # cadena literal: el compilador la lee mucho mas barato que 400 mil numeros
     for i in range(0, len(b), 32):
-        f.write(",".join(str(x) for x in b[i:i + 32]) + ",\n")
-    f.write("};\n")
+        f.write('    "' + "".join("\\%03o" % x for x in b[i:i + 32]) + '"\n')
+    f.write(";\n")

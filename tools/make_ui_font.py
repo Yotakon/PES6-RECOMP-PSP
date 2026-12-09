@@ -49,8 +49,8 @@ with open(OUT, "w") as f:
     f.write("static const ui_glyph UI_GLYPHS[] = {\n")
     for g in glyphs:
         f.write("    { %d, %d, %d, %d, %d, %.3ff, %d },\n" % g)
-    f.write("};\n#define UI_GLYPH_COUNT %d\nstatic const unsigned char UI_SDF[] = {\n" % len(glyphs))
+    f.write("};\n#define UI_GLYPH_COUNT %d\nstatic const unsigned char UI_SDF[] =\n" % len(glyphs))
     for i in range(0, len(data), 24):
-        f.write("    " + ",".join(str(b) for b in data[i:i + 24]) + ",\n")
-    f.write("};\n")
+        f.write('    "' + "".join("\\%03o" % b for b in data[i:i + 32]) + '"\n')
+    f.write(";\n")
 print(len(glyphs), "glifos,", len(data), "bytes")

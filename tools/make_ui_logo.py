@@ -15,7 +15,8 @@ for r, g, bl, a in im.convert("RGBA").get_flattened_data() if hasattr(im, "get_f
     b += bytes((r * a // 255, g * a // 255, bl * a // 255, a))
 with open(out, "w") as f:
     f.write("/* generado por tools/make_ui_logo.py: logo del menú, RGBA premultiplicado */\n")
-    f.write("#define UI_LOGO_W %d\n#define UI_LOGO_H %d\nstatic const unsigned char UI_LOGO[] = {\n" % (W, H))
+    f.write("#define UI_LOGO_W %d\n#define UI_LOGO_H %d\n" % (W, H))
+    f.write("static const unsigned char UI_LOGO[] =\n")   # cadena literal: el compilador la lee mucho mas barato que 400 mil numeros
     for i in range(0, len(b), 32):
-        f.write(",".join(str(x) for x in b[i:i + 32]) + ",\n")
-    f.write("};\n")
+        f.write('    "' + "".join("\\%03o" % x for x in b[i:i + 32]) + '"\n')
+    f.write(";\n")

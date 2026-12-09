@@ -159,6 +159,11 @@ if [ "$RELEASE" = 1 ]; then
     APK="PES6-$VERSION.apk"
     "$BT/apksigner" sign --ks "$RKS" --ks-pass "file:$RKS.pass" \
         --out "$OUT/$APK" "$OUT/aligned.apk"
+elif [ -n "${SIGN_KS:-}" ]; then
+    # CI: the release key from the ANDROID_KEY secret (SIGN_KS, SIGN_ALIAS, SIGN_PASS in the environment),
+    # so every build installs over the last one. Any package mode.
+    "$BT/apksigner" sign --ks "$SIGN_KS" --ks-key-alias "$SIGN_ALIAS" --ks-pass env:SIGN_PASS --key-pass env:SIGN_PASS \
+        --out "$OUT/$APK" "$OUT/aligned.apk"
 else
     "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
         --out "$OUT/$APK" "$OUT/aligned.apk"
