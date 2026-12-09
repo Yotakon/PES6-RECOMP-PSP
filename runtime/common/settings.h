@@ -34,6 +34,7 @@ typedef struct {
     char version[64];   /* game version id (docs/17), "" = the last one */
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */
     char lobby[80];     /* the lobby server host:port; "" the one built in (online.h) */
+    char vk_driver[64]; /* the Turnip driver chosen for Vulkan (its folder in <files>/drivers); "" = the system's */
 } pes6_settings;
 
 /* Defaults, then whatever <io_root>/settings.txt says. */

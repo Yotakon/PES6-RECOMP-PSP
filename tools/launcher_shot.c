@@ -37,6 +37,7 @@ int main(int argc, char **argv) {
     memset(&l, 0, sizeof l);
     pes6_launcher_init(&l, NULL, 0, 0, &s, 1);
     l.page = page;
+    if (getenv("DRV")) { s.gfx = GFX_VK; snprintf(s.vk_driver, sizeof s.vk_driver, "turnip-b"); pes6_launcher_set_drivers(&l, getenv("DRV")); }
     if (argc > 4) l.cat = atoi(argv[4]);                 /* page 0: 0 the hub, 1..7 a category */
     if (argc > 5) { if (l.cat) l.sel = atoi(argv[5]); else l.hub_sel = atoi(argv[5]); }
     snprintf(l.pad_name, sizeof l.pad_name, "%s", argc > 6 ? argv[6] : "");

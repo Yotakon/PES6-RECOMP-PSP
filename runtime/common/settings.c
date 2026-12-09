@@ -36,6 +36,7 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "layout")) seen_layout = atoi(v) >= 2;   /* 2: Pro + cruceta became the default */
         else if (!strcmp(line, "camera")) {}   /* removed setting: old files still load */
         else if (!strcmp(line, "gfx")) s->gfx = v[0] == 'v' ? GFX_VK : GFX_GL;
+        else if (!strcmp(line, "vk_driver")) snprintf(s->vk_driver, sizeof s->vk_driver, "%s", v);
         else if (!strcmp(line, "rate")) s->rate = clampi(atoi(v), 0, MATCH_RATE_COUNT - 1);
         else if (!strcmp(line, "version")) snprintf(s->version, sizeof s->version, "%s", v);
         else if (!strcmp(line, "net_name")) snprintf(s->net_name, sizeof s->net_name, "%s", v);
@@ -95,9 +96,9 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\n",
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvk_driver=%s\n",
             s->move, s->rim_run, s->hand, s->gpu, s->commentary, s->controls, s->res, s->quality, s->screen,
-            s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby);
+            s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby, s->vk_driver);
     return fclose(f) == 0 ? 0 : -1;
 }
 

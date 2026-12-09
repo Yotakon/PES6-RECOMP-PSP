@@ -23,8 +23,294 @@
 #ifdef __ANDROID__
 #define VK_USE_PLATFORM_ANDROID_KHR 1
 #endif
+#define VK_NO_PROTOTYPES 1
 #include <vulkan/vulkan.h>
+#include <dlfcn.h>
+#include <unistd.h>
+#ifdef PES6_ADRENOTOOLS
+#include <adrenotools/driver.h>
+#endif
 #include "ge_vk_spv.h"
+
+/* Vulkan is resolved at run time (docs/44-turnip.md): through the system's libvulkan.so, or through the one
+ * libadrenotools hands back when the player chose a Turnip driver. Every call below is a function pointer
+ * with the usual name. */
+static PFN_vkAcquireNextImageKHR pf_vkAcquireNextImageKHR;
+static PFN_vkAllocateCommandBuffers pf_vkAllocateCommandBuffers;
+static PFN_vkAllocateDescriptorSets pf_vkAllocateDescriptorSets;
+static PFN_vkAllocateMemory pf_vkAllocateMemory;
+static PFN_vkBeginCommandBuffer pf_vkBeginCommandBuffer;
+static PFN_vkBindBufferMemory pf_vkBindBufferMemory;
+static PFN_vkBindImageMemory pf_vkBindImageMemory;
+static PFN_vkCmdBeginRenderPass pf_vkCmdBeginRenderPass;
+static PFN_vkCmdBindDescriptorSets pf_vkCmdBindDescriptorSets;
+static PFN_vkCmdBindPipeline pf_vkCmdBindPipeline;
+static PFN_vkCmdBindVertexBuffers pf_vkCmdBindVertexBuffers;
+static PFN_vkCmdBlitImage pf_vkCmdBlitImage;
+static PFN_vkCmdClearAttachments pf_vkCmdClearAttachments;
+static PFN_vkCmdClearColorImage pf_vkCmdClearColorImage;
+static PFN_vkCmdClearDepthStencilImage pf_vkCmdClearDepthStencilImage;
+static PFN_vkCmdCopyBufferToImage pf_vkCmdCopyBufferToImage;
+static PFN_vkCmdCopyImageToBuffer pf_vkCmdCopyImageToBuffer;
+static PFN_vkCmdDraw pf_vkCmdDraw;
+static PFN_vkCmdEndRenderPass pf_vkCmdEndRenderPass;
+static PFN_vkCmdPipelineBarrier pf_vkCmdPipelineBarrier;
+static PFN_vkCmdPushConstants pf_vkCmdPushConstants;
+static PFN_vkCmdSetBlendConstants pf_vkCmdSetBlendConstants;
+static PFN_vkCmdSetScissor pf_vkCmdSetScissor;
+static PFN_vkCmdSetViewport pf_vkCmdSetViewport;
+static PFN_vkCreateAndroidSurfaceKHR pf_vkCreateAndroidSurfaceKHR;
+static PFN_vkCreateBuffer pf_vkCreateBuffer;
+static PFN_vkCreateCommandPool pf_vkCreateCommandPool;
+static PFN_vkCreateDescriptorPool pf_vkCreateDescriptorPool;
+static PFN_vkCreateDescriptorSetLayout pf_vkCreateDescriptorSetLayout;
+static PFN_vkCreateDevice pf_vkCreateDevice;
+static PFN_vkCreateFence pf_vkCreateFence;
+static PFN_vkCreateFramebuffer pf_vkCreateFramebuffer;
+static PFN_vkCreateGraphicsPipelines pf_vkCreateGraphicsPipelines;
+static PFN_vkCreateImage pf_vkCreateImage;
+static PFN_vkCreateImageView pf_vkCreateImageView;
+static PFN_vkCreateInstance pf_vkCreateInstance;
+static PFN_vkCreatePipelineLayout pf_vkCreatePipelineLayout;
+static PFN_vkCreateRenderPass pf_vkCreateRenderPass;
+static PFN_vkCreateSampler pf_vkCreateSampler;
+static PFN_vkCreateSemaphore pf_vkCreateSemaphore;
+static PFN_vkCreateShaderModule pf_vkCreateShaderModule;
+static PFN_vkCreateSwapchainKHR pf_vkCreateSwapchainKHR;
+static PFN_vkDestroyBuffer pf_vkDestroyBuffer;
+static PFN_vkDestroyFramebuffer pf_vkDestroyFramebuffer;
+static PFN_vkDestroyImage pf_vkDestroyImage;
+static PFN_vkDestroyImageView pf_vkDestroyImageView;
+static PFN_vkDestroyInstance pf_vkDestroyInstance;
+static PFN_vkDestroyPipeline pf_vkDestroyPipeline;
+static PFN_vkDestroyRenderPass pf_vkDestroyRenderPass;
+static PFN_vkDestroySampler pf_vkDestroySampler;
+static PFN_vkDestroySemaphore pf_vkDestroySemaphore;
+static PFN_vkDestroySurfaceKHR pf_vkDestroySurfaceKHR;
+static PFN_vkDestroySwapchainKHR pf_vkDestroySwapchainKHR;
+static PFN_vkDeviceWaitIdle pf_vkDeviceWaitIdle;
+static PFN_vkEndCommandBuffer pf_vkEndCommandBuffer;
+static PFN_vkEnumeratePhysicalDevices pf_vkEnumeratePhysicalDevices;
+static PFN_vkFreeCommandBuffers pf_vkFreeCommandBuffers;
+static PFN_vkFreeMemory pf_vkFreeMemory;
+static PFN_vkGetBufferMemoryRequirements pf_vkGetBufferMemoryRequirements;
+static PFN_vkGetDeviceQueue pf_vkGetDeviceQueue;
+static PFN_vkGetImageMemoryRequirements pf_vkGetImageMemoryRequirements;
+static PFN_vkGetPhysicalDeviceFeatures pf_vkGetPhysicalDeviceFeatures;
+static PFN_vkGetPhysicalDeviceMemoryProperties pf_vkGetPhysicalDeviceMemoryProperties;
+static PFN_vkGetPhysicalDeviceProperties pf_vkGetPhysicalDeviceProperties;
+static PFN_vkGetPhysicalDeviceQueueFamilyProperties pf_vkGetPhysicalDeviceQueueFamilyProperties;
+static PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR pf_vkGetPhysicalDeviceSurfaceCapabilitiesKHR;
+static PFN_vkGetPhysicalDeviceSurfaceFormatsKHR pf_vkGetPhysicalDeviceSurfaceFormatsKHR;
+static PFN_vkGetPhysicalDeviceSurfacePresentModesKHR pf_vkGetPhysicalDeviceSurfacePresentModesKHR;
+static PFN_vkGetPhysicalDeviceSurfaceSupportKHR pf_vkGetPhysicalDeviceSurfaceSupportKHR;
+static PFN_vkGetSwapchainImagesKHR pf_vkGetSwapchainImagesKHR;
+static PFN_vkMapMemory pf_vkMapMemory;
+static PFN_vkQueuePresentKHR pf_vkQueuePresentKHR;
+static PFN_vkQueueSubmit pf_vkQueueSubmit;
+static PFN_vkQueueWaitIdle pf_vkQueueWaitIdle;
+static PFN_vkResetCommandPool pf_vkResetCommandPool;
+static PFN_vkResetFences pf_vkResetFences;
+static PFN_vkUnmapMemory pf_vkUnmapMemory;
+static PFN_vkUpdateDescriptorSets pf_vkUpdateDescriptorSets;
+static PFN_vkWaitForFences pf_vkWaitForFences;
+#define vkAcquireNextImageKHR pf_vkAcquireNextImageKHR
+#define vkAllocateCommandBuffers pf_vkAllocateCommandBuffers
+#define vkAllocateDescriptorSets pf_vkAllocateDescriptorSets
+#define vkAllocateMemory pf_vkAllocateMemory
+#define vkBeginCommandBuffer pf_vkBeginCommandBuffer
+#define vkBindBufferMemory pf_vkBindBufferMemory
+#define vkBindImageMemory pf_vkBindImageMemory
+#define vkCmdBeginRenderPass pf_vkCmdBeginRenderPass
+#define vkCmdBindDescriptorSets pf_vkCmdBindDescriptorSets
+#define vkCmdBindPipeline pf_vkCmdBindPipeline
+#define vkCmdBindVertexBuffers pf_vkCmdBindVertexBuffers
+#define vkCmdBlitImage pf_vkCmdBlitImage
+#define vkCmdClearAttachments pf_vkCmdClearAttachments
+#define vkCmdClearColorImage pf_vkCmdClearColorImage
+#define vkCmdClearDepthStencilImage pf_vkCmdClearDepthStencilImage
+#define vkCmdCopyBufferToImage pf_vkCmdCopyBufferToImage
+#define vkCmdCopyImageToBuffer pf_vkCmdCopyImageToBuffer
+#define vkCmdDraw pf_vkCmdDraw
+#define vkCmdEndRenderPass pf_vkCmdEndRenderPass
+#define vkCmdPipelineBarrier pf_vkCmdPipelineBarrier
+#define vkCmdPushConstants pf_vkCmdPushConstants
+#define vkCmdSetBlendConstants pf_vkCmdSetBlendConstants
+#define vkCmdSetScissor pf_vkCmdSetScissor
+#define vkCmdSetViewport pf_vkCmdSetViewport
+#define vkCreateAndroidSurfaceKHR pf_vkCreateAndroidSurfaceKHR
+#define vkCreateBuffer pf_vkCreateBuffer
+#define vkCreateCommandPool pf_vkCreateCommandPool
+#define vkCreateDescriptorPool pf_vkCreateDescriptorPool
+#define vkCreateDescriptorSetLayout pf_vkCreateDescriptorSetLayout
+#define vkCreateDevice pf_vkCreateDevice
+#define vkCreateFence pf_vkCreateFence
+#define vkCreateFramebuffer pf_vkCreateFramebuffer
+#define vkCreateGraphicsPipelines pf_vkCreateGraphicsPipelines
+#define vkCreateImage pf_vkCreateImage
+#define vkCreateImageView pf_vkCreateImageView
+#define vkCreateInstance pf_vkCreateInstance
+#define vkCreatePipelineLayout pf_vkCreatePipelineLayout
+#define vkCreateRenderPass pf_vkCreateRenderPass
+#define vkCreateSampler pf_vkCreateSampler
+#define vkCreateSemaphore pf_vkCreateSemaphore
+#define vkCreateShaderModule pf_vkCreateShaderModule
+#define vkCreateSwapchainKHR pf_vkCreateSwapchainKHR
+#define vkDestroyBuffer pf_vkDestroyBuffer
+#define vkDestroyFramebuffer pf_vkDestroyFramebuffer
+#define vkDestroyImage pf_vkDestroyImage
+#define vkDestroyImageView pf_vkDestroyImageView
+#define vkDestroyInstance pf_vkDestroyInstance
+#define vkDestroyPipeline pf_vkDestroyPipeline
+#define vkDestroyRenderPass pf_vkDestroyRenderPass
+#define vkDestroySampler pf_vkDestroySampler
+#define vkDestroySemaphore pf_vkDestroySemaphore
+#define vkDestroySurfaceKHR pf_vkDestroySurfaceKHR
+#define vkDestroySwapchainKHR pf_vkDestroySwapchainKHR
+#define vkDeviceWaitIdle pf_vkDeviceWaitIdle
+#define vkEndCommandBuffer pf_vkEndCommandBuffer
+#define vkEnumeratePhysicalDevices pf_vkEnumeratePhysicalDevices
+#define vkFreeCommandBuffers pf_vkFreeCommandBuffers
+#define vkFreeMemory pf_vkFreeMemory
+#define vkGetBufferMemoryRequirements pf_vkGetBufferMemoryRequirements
+#define vkGetDeviceQueue pf_vkGetDeviceQueue
+#define vkGetImageMemoryRequirements pf_vkGetImageMemoryRequirements
+#define vkGetPhysicalDeviceFeatures pf_vkGetPhysicalDeviceFeatures
+#define vkGetPhysicalDeviceMemoryProperties pf_vkGetPhysicalDeviceMemoryProperties
+#define vkGetPhysicalDeviceProperties pf_vkGetPhysicalDeviceProperties
+#define vkGetPhysicalDeviceQueueFamilyProperties pf_vkGetPhysicalDeviceQueueFamilyProperties
+#define vkGetPhysicalDeviceSurfaceCapabilitiesKHR pf_vkGetPhysicalDeviceSurfaceCapabilitiesKHR
+#define vkGetPhysicalDeviceSurfaceFormatsKHR pf_vkGetPhysicalDeviceSurfaceFormatsKHR
+#define vkGetPhysicalDeviceSurfacePresentModesKHR pf_vkGetPhysicalDeviceSurfacePresentModesKHR
+#define vkGetPhysicalDeviceSurfaceSupportKHR pf_vkGetPhysicalDeviceSurfaceSupportKHR
+#define vkGetSwapchainImagesKHR pf_vkGetSwapchainImagesKHR
+#define vkMapMemory pf_vkMapMemory
+#define vkQueuePresentKHR pf_vkQueuePresentKHR
+#define vkQueueSubmit pf_vkQueueSubmit
+#define vkQueueWaitIdle pf_vkQueueWaitIdle
+#define vkResetCommandPool pf_vkResetCommandPool
+#define vkResetFences pf_vkResetFences
+#define vkUnmapMemory pf_vkUnmapMemory
+#define vkUpdateDescriptorSets pf_vkUpdateDescriptorSets
+#define vkWaitForFences pf_vkWaitForFences
+static PFN_vkGetInstanceProcAddr pf_gipa;
+static char g_drv_dir[512], g_drv_name[128], g_drv_tmp[512], g_hook_dir[512], g_drv_guard[600];
+static int g_guard_frames = -1;                 /* frames left before the "trying a driver" mark is removed; -1: none */
+
+/* The Turnip driver the player chose: its folder and library, and the app's work folders. Empty name = the
+ * system's driver. `guard` is a file written while a custom driver has not yet shown 120 frames: if the app
+ * dies in that time the host finds it at the next start and goes back to the system's driver. */
+void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, const char *hook, const char *guard) {
+    snprintf(g_drv_dir, sizeof g_drv_dir, "%s", dir ? dir : "");
+    snprintf(g_drv_name, sizeof g_drv_name, "%s", name ? name : "");
+    snprintf(g_drv_tmp, sizeof g_drv_tmp, "%s", tmp ? tmp : "");
+    snprintf(g_hook_dir, sizeof g_hook_dir, "%s", hook ? hook : "");
+    snprintf(g_drv_guard, sizeof g_drv_guard, "%s", guard ? guard : "");
+}
+
+static int vk_open(int custom) {
+    void *h = NULL;
+#ifdef PES6_ADRENOTOOLS
+    if (custom) {
+        void *map = NULL;
+        h = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, g_drv_tmp, g_hook_dir, g_drv_dir, g_drv_name, NULL, &map);
+        fprintf(stderr, "ge_vk: driver %s: %s\n", g_drv_name, h ? "loaded" : "could not be loaded");
+        if (h && g_drv_guard[0]) {
+            FILE *f = fopen(g_drv_guard, "w");
+            if (f) { fprintf(f, "%s\n", g_drv_name); fclose(f); g_guard_frames = 120; }
+        }
+    }
+#else
+    (void)custom;
+#endif
+    if (!h) h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    if (!h) { fprintf(stderr, "ge_vk: libvulkan.so not found\n"); return -1; }
+    pf_gipa = (PFN_vkGetInstanceProcAddr)dlsym(h, "vkGetInstanceProcAddr");
+    if (!pf_gipa) return -1;
+    pf_vkCreateInstance = (PFN_vkCreateInstance)pf_gipa(NULL, "vkCreateInstance");
+    return pf_vkCreateInstance ? 0 : -1;
+}
+
+static void vk_resolve(VkInstance inst) {
+    pf_vkAcquireNextImageKHR = (PFN_vkAcquireNextImageKHR)pf_gipa(inst, "vkAcquireNextImageKHR");
+    pf_vkAllocateCommandBuffers = (PFN_vkAllocateCommandBuffers)pf_gipa(inst, "vkAllocateCommandBuffers");
+    pf_vkAllocateDescriptorSets = (PFN_vkAllocateDescriptorSets)pf_gipa(inst, "vkAllocateDescriptorSets");
+    pf_vkAllocateMemory = (PFN_vkAllocateMemory)pf_gipa(inst, "vkAllocateMemory");
+    pf_vkBeginCommandBuffer = (PFN_vkBeginCommandBuffer)pf_gipa(inst, "vkBeginCommandBuffer");
+    pf_vkBindBufferMemory = (PFN_vkBindBufferMemory)pf_gipa(inst, "vkBindBufferMemory");
+    pf_vkBindImageMemory = (PFN_vkBindImageMemory)pf_gipa(inst, "vkBindImageMemory");
+    pf_vkCmdBeginRenderPass = (PFN_vkCmdBeginRenderPass)pf_gipa(inst, "vkCmdBeginRenderPass");
+    pf_vkCmdBindDescriptorSets = (PFN_vkCmdBindDescriptorSets)pf_gipa(inst, "vkCmdBindDescriptorSets");
+    pf_vkCmdBindPipeline = (PFN_vkCmdBindPipeline)pf_gipa(inst, "vkCmdBindPipeline");
+    pf_vkCmdBindVertexBuffers = (PFN_vkCmdBindVertexBuffers)pf_gipa(inst, "vkCmdBindVertexBuffers");
+    pf_vkCmdBlitImage = (PFN_vkCmdBlitImage)pf_gipa(inst, "vkCmdBlitImage");
+    pf_vkCmdClearAttachments = (PFN_vkCmdClearAttachments)pf_gipa(inst, "vkCmdClearAttachments");
+    pf_vkCmdClearColorImage = (PFN_vkCmdClearColorImage)pf_gipa(inst, "vkCmdClearColorImage");
+    pf_vkCmdClearDepthStencilImage = (PFN_vkCmdClearDepthStencilImage)pf_gipa(inst, "vkCmdClearDepthStencilImage");
+    pf_vkCmdCopyBufferToImage = (PFN_vkCmdCopyBufferToImage)pf_gipa(inst, "vkCmdCopyBufferToImage");
+    pf_vkCmdCopyImageToBuffer = (PFN_vkCmdCopyImageToBuffer)pf_gipa(inst, "vkCmdCopyImageToBuffer");
+    pf_vkCmdDraw = (PFN_vkCmdDraw)pf_gipa(inst, "vkCmdDraw");
+    pf_vkCmdEndRenderPass = (PFN_vkCmdEndRenderPass)pf_gipa(inst, "vkCmdEndRenderPass");
+    pf_vkCmdPipelineBarrier = (PFN_vkCmdPipelineBarrier)pf_gipa(inst, "vkCmdPipelineBarrier");
+    pf_vkCmdPushConstants = (PFN_vkCmdPushConstants)pf_gipa(inst, "vkCmdPushConstants");
+    pf_vkCmdSetBlendConstants = (PFN_vkCmdSetBlendConstants)pf_gipa(inst, "vkCmdSetBlendConstants");
+    pf_vkCmdSetScissor = (PFN_vkCmdSetScissor)pf_gipa(inst, "vkCmdSetScissor");
+    pf_vkCmdSetViewport = (PFN_vkCmdSetViewport)pf_gipa(inst, "vkCmdSetViewport");
+    pf_vkCreateAndroidSurfaceKHR = (PFN_vkCreateAndroidSurfaceKHR)pf_gipa(inst, "vkCreateAndroidSurfaceKHR");
+    pf_vkCreateBuffer = (PFN_vkCreateBuffer)pf_gipa(inst, "vkCreateBuffer");
+    pf_vkCreateCommandPool = (PFN_vkCreateCommandPool)pf_gipa(inst, "vkCreateCommandPool");
+    pf_vkCreateDescriptorPool = (PFN_vkCreateDescriptorPool)pf_gipa(inst, "vkCreateDescriptorPool");
+    pf_vkCreateDescriptorSetLayout = (PFN_vkCreateDescriptorSetLayout)pf_gipa(inst, "vkCreateDescriptorSetLayout");
+    pf_vkCreateDevice = (PFN_vkCreateDevice)pf_gipa(inst, "vkCreateDevice");
+    pf_vkCreateFence = (PFN_vkCreateFence)pf_gipa(inst, "vkCreateFence");
+    pf_vkCreateFramebuffer = (PFN_vkCreateFramebuffer)pf_gipa(inst, "vkCreateFramebuffer");
+    pf_vkCreateGraphicsPipelines = (PFN_vkCreateGraphicsPipelines)pf_gipa(inst, "vkCreateGraphicsPipelines");
+    pf_vkCreateImage = (PFN_vkCreateImage)pf_gipa(inst, "vkCreateImage");
+    pf_vkCreateImageView = (PFN_vkCreateImageView)pf_gipa(inst, "vkCreateImageView");
+    pf_vkCreatePipelineLayout = (PFN_vkCreatePipelineLayout)pf_gipa(inst, "vkCreatePipelineLayout");
+    pf_vkCreateRenderPass = (PFN_vkCreateRenderPass)pf_gipa(inst, "vkCreateRenderPass");
+    pf_vkCreateSampler = (PFN_vkCreateSampler)pf_gipa(inst, "vkCreateSampler");
+    pf_vkCreateSemaphore = (PFN_vkCreateSemaphore)pf_gipa(inst, "vkCreateSemaphore");
+    pf_vkCreateShaderModule = (PFN_vkCreateShaderModule)pf_gipa(inst, "vkCreateShaderModule");
+    pf_vkCreateSwapchainKHR = (PFN_vkCreateSwapchainKHR)pf_gipa(inst, "vkCreateSwapchainKHR");
+    pf_vkDestroyBuffer = (PFN_vkDestroyBuffer)pf_gipa(inst, "vkDestroyBuffer");
+    pf_vkDestroyFramebuffer = (PFN_vkDestroyFramebuffer)pf_gipa(inst, "vkDestroyFramebuffer");
+    pf_vkDestroyImage = (PFN_vkDestroyImage)pf_gipa(inst, "vkDestroyImage");
+    pf_vkDestroyImageView = (PFN_vkDestroyImageView)pf_gipa(inst, "vkDestroyImageView");
+    pf_vkDestroyInstance = (PFN_vkDestroyInstance)pf_gipa(inst, "vkDestroyInstance");
+    pf_vkDestroyPipeline = (PFN_vkDestroyPipeline)pf_gipa(inst, "vkDestroyPipeline");
+    pf_vkDestroyRenderPass = (PFN_vkDestroyRenderPass)pf_gipa(inst, "vkDestroyRenderPass");
+    pf_vkDestroySampler = (PFN_vkDestroySampler)pf_gipa(inst, "vkDestroySampler");
+    pf_vkDestroySemaphore = (PFN_vkDestroySemaphore)pf_gipa(inst, "vkDestroySemaphore");
+    pf_vkDestroySurfaceKHR = (PFN_vkDestroySurfaceKHR)pf_gipa(inst, "vkDestroySurfaceKHR");
+    pf_vkDestroySwapchainKHR = (PFN_vkDestroySwapchainKHR)pf_gipa(inst, "vkDestroySwapchainKHR");
+    pf_vkDeviceWaitIdle = (PFN_vkDeviceWaitIdle)pf_gipa(inst, "vkDeviceWaitIdle");
+    pf_vkEndCommandBuffer = (PFN_vkEndCommandBuffer)pf_gipa(inst, "vkEndCommandBuffer");
+    pf_vkEnumeratePhysicalDevices = (PFN_vkEnumeratePhysicalDevices)pf_gipa(inst, "vkEnumeratePhysicalDevices");
+    pf_vkFreeCommandBuffers = (PFN_vkFreeCommandBuffers)pf_gipa(inst, "vkFreeCommandBuffers");
+    pf_vkFreeMemory = (PFN_vkFreeMemory)pf_gipa(inst, "vkFreeMemory");
+    pf_vkGetBufferMemoryRequirements = (PFN_vkGetBufferMemoryRequirements)pf_gipa(inst, "vkGetBufferMemoryRequirements");
+    pf_vkGetDeviceQueue = (PFN_vkGetDeviceQueue)pf_gipa(inst, "vkGetDeviceQueue");
+    pf_vkGetImageMemoryRequirements = (PFN_vkGetImageMemoryRequirements)pf_gipa(inst, "vkGetImageMemoryRequirements");
+    pf_vkGetPhysicalDeviceFeatures = (PFN_vkGetPhysicalDeviceFeatures)pf_gipa(inst, "vkGetPhysicalDeviceFeatures");
+    pf_vkGetPhysicalDeviceMemoryProperties = (PFN_vkGetPhysicalDeviceMemoryProperties)pf_gipa(inst, "vkGetPhysicalDeviceMemoryProperties");
+    pf_vkGetPhysicalDeviceProperties = (PFN_vkGetPhysicalDeviceProperties)pf_gipa(inst, "vkGetPhysicalDeviceProperties");
+    pf_vkGetPhysicalDeviceQueueFamilyProperties = (PFN_vkGetPhysicalDeviceQueueFamilyProperties)pf_gipa(inst, "vkGetPhysicalDeviceQueueFamilyProperties");
+    pf_vkGetPhysicalDeviceSurfaceCapabilitiesKHR = (PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR)pf_gipa(inst, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+    pf_vkGetPhysicalDeviceSurfaceFormatsKHR = (PFN_vkGetPhysicalDeviceSurfaceFormatsKHR)pf_gipa(inst, "vkGetPhysicalDeviceSurfaceFormatsKHR");
+    pf_vkGetPhysicalDeviceSurfacePresentModesKHR = (PFN_vkGetPhysicalDeviceSurfacePresentModesKHR)pf_gipa(inst, "vkGetPhysicalDeviceSurfacePresentModesKHR");
+    pf_vkGetPhysicalDeviceSurfaceSupportKHR = (PFN_vkGetPhysicalDeviceSurfaceSupportKHR)pf_gipa(inst, "vkGetPhysicalDeviceSurfaceSupportKHR");
+    pf_vkGetSwapchainImagesKHR = (PFN_vkGetSwapchainImagesKHR)pf_gipa(inst, "vkGetSwapchainImagesKHR");
+    pf_vkMapMemory = (PFN_vkMapMemory)pf_gipa(inst, "vkMapMemory");
+    pf_vkQueuePresentKHR = (PFN_vkQueuePresentKHR)pf_gipa(inst, "vkQueuePresentKHR");
+    pf_vkQueueSubmit = (PFN_vkQueueSubmit)pf_gipa(inst, "vkQueueSubmit");
+    pf_vkQueueWaitIdle = (PFN_vkQueueWaitIdle)pf_gipa(inst, "vkQueueWaitIdle");
+    pf_vkResetCommandPool = (PFN_vkResetCommandPool)pf_gipa(inst, "vkResetCommandPool");
+    pf_vkResetFences = (PFN_vkResetFences)pf_gipa(inst, "vkResetFences");
+    pf_vkUnmapMemory = (PFN_vkUnmapMemory)pf_gipa(inst, "vkUnmapMemory");
+    pf_vkUpdateDescriptorSets = (PFN_vkUpdateDescriptorSets)pf_gipa(inst, "vkUpdateDescriptorSets");
+    pf_vkWaitForFences = (PFN_vkWaitForFences)pf_gipa(inst, "vkWaitForFences");
+}
 
 enum {
     GLX_CLEAR    = 1,                /* a frame's full-screen clear is a clear, not a draw */
@@ -640,13 +926,33 @@ int pes6_ge_gl_enable(int scale) {
     app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_0;
     VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     ii.pApplicationInfo = &app; ii.enabledExtensionCount = 2; ii.ppEnabledExtensionNames = iext;
-    VKOK(vkCreateInstance(&ii, NULL, &G.inst));
-    VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
-    si.window = (struct ANativeWindow *)pes6_vk_window;
-    VKOK(vkCreateAndroidSurfaceKHR(G.inst, &si, NULL, &G.surf));
+    int custom = g_drv_name[0] != 0;
     uint32_t np = 1;
-    VkResult r = vkEnumeratePhysicalDevices(G.inst, &np, &G.phys);
-    if ((r != VK_SUCCESS && r != VK_INCOMPLETE) || np < 1) { fprintf(stderr, "ge_vk: no Vulkan device\n"); return -1; }
+    VkResult r;
+    for (;;) {
+        if (vk_open(custom) != 0) return -1;
+        r = vkCreateInstance(&ii, NULL, &G.inst);
+        if (r == VK_SUCCESS) {
+            vk_resolve(G.inst);
+            VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
+            si.window = (struct ANativeWindow *)pes6_vk_window;
+            r = vkCreateAndroidSurfaceKHR(G.inst, &si, NULL, &G.surf);
+            if (r == VK_SUCCESS) {
+                np = 1;
+                r = vkEnumeratePhysicalDevices(G.inst, &np, &G.phys);
+                if ((r == VK_SUCCESS || r == VK_INCOMPLETE) && np >= 1) break;
+                vkDestroySurfaceKHR(G.inst, G.surf, NULL);
+                G.surf = VK_NULL_HANDLE;
+            }
+            vkDestroyInstance(G.inst, NULL);
+            G.inst = VK_NULL_HANDLE;
+        }
+        if (!custom) { fprintf(stderr, "ge_vk: no Vulkan device\n"); return -1; }
+        fprintf(stderr, "ge_vk: the driver %s failed (%d); back to the system's\n", g_drv_name, (int)r);
+        custom = 0;
+        if (g_drv_guard[0]) unlink(g_drv_guard);
+        g_guard_frames = -1;
+    }
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(G.phys, &props);
     snprintf(G.gpu_name, sizeof G.gpu_name, "%s", props.deviceName);
@@ -1313,6 +1619,7 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
 /* The picture (and the controls, if any) go to the window. */
 void pes6_vk_swap(void) {
     if (!G.pend.active) return;
+    if (g_guard_frames > 0 && --g_guard_frames == 0) { if (g_drv_guard[0]) unlink(g_drv_guard); g_guard_frames = -1; }
     VkCommandBuffer cb = G.pend.cb;
     const uint32_t idx = G.pend.idx;
     vk_frame *f = &G.fr[G.fidx];

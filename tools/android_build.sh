@@ -88,7 +88,7 @@ fi
 mkdir -p "$OUT"; find "$OUT" -mindepth 1 -maxdepth 1 ! -name '*.apk' -exec rm -rf {} +
 mkdir -p "$OUT/pkg/lib/$ABI"
 # libpes6.so picks the engine (loader.c); libpes6_gl.so / libpes6_vk.so are the game itself
-for lib in libpes6.so libpes6_gl.so libpes6_vk.so; do
+for lib in libpes6.so libpes6_gl.so libpes6_vk.so libhook_impl.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so; do
     [ -f "$ROOT/runtime/android/build/$lib" ] || continue
     "$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -o "$OUT/pkg/lib/$ABI/$lib" "$ROOT/runtime/android/build/$lib"
 done

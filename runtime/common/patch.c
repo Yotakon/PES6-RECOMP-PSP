@@ -1658,6 +1658,94 @@ int pes6_bank_import(pes6_patch_job *job, int fd, const char *name, const char *
     return rc;
 }
 
+
+/* ---- a Turnip driver (docs/44-turnip.md) ----------------------------------------------------
+ * A zip with a meta.json ("name", "libraryName") and the library next to it, as the Turnip builds
+ * for Android are shared. It goes to <drivers>/<slug>/; nothing is run here. */
+static int json_text(const char *t, const char *key, char *out, size_t cap) {
+    char pat[40];
+    snprintf(pat, sizeof pat, "\"%s\"", key);
+    const char *p = strstr(t, pat);
+    if (p) p = strchr(p + strlen(pat), ':');
+    if (p) p = strchr(p, '"');
+    if (!p) return -1;
+    size_t n = 0;
+    for (p++; *p && *p != '"' && n + 1 < cap; p++) out[n++] = *p;
+    out[n] = 0;
+    return n ? 0 : -1;
+}
+
+int pes6_driver_import(pes6_patch_job *job, int fd, const char *name, const char *drivers) {
+    (void)name;
+    job->done = 0;
+    job->at = job->total = 0;
+    job->bank = 0;
+    job->id[0] = job->msg[0] = 0;
+    int rc = -1;
+    zipf z;
+    memset(&z, 0, sizeof z);
+    char stage[900] = "";
+    if (fd < 0) { say(job, "%s", L("The file could not be read.", "No se pudo leer el archivo.")); goto out; }
+    if (zip_open(job, fd, &z) != 0) { if (!job->msg[0]) say(job, "%s", L("The file could not be read.", "No se pudo leer el archivo.")); goto out; }
+    int meta = -1;
+    for (int i = 0; i < z.n; i++) {
+        const zentry *e = &z.e[i];
+        if (zip_junk(e->name) || e->dir || strcmp(base_name(e->name), "meta.json")) continue;
+        if (meta < 0 || strlen(e->name) < strlen(z.e[meta].name)) meta = i;
+    }
+    if (meta < 0) { say(job, "%s", L("Not a driver: the zip has no meta.json.", "No es un driver: el zip no tiene meta.json.")); goto out; }
+    char prefix[512];
+    snprintf(prefix, sizeof prefix, "%s", z.e[meta].name);
+    *(char *)base_name(prefix) = 0;                                  /* "folder/" or "" */
+    const size_t pl = strlen(prefix);
+    int64_t total = 0;
+    for (int i = 0; i < z.n; i++)
+        if (!zip_junk(z.e[i].name) && !z.e[i].dir && !strncmp(z.e[i].name, prefix, pl)) total += z.e[i].usize;
+    if (total > (400ll << 20)) { say(job, "%s", L("That zip is too big for a driver.", "Ese zip es demasiado grande para un driver.")); goto out; }
+    job->total = total;
+    snprintf(stage, sizeof stage, "%s/.stage", drivers);
+    rm_rf(stage);
+    mkdirs(stage);
+    for (int i = 0; i < z.n; i++) {
+        const zentry *e = &z.e[i];
+        if (zip_junk(e->name) || e->dir || e->link || strncmp(e->name, prefix, pl)) continue;
+        const char *rel = e->name + pl;
+        if (!safe_path(rel)) continue;
+        char path[1100];
+        snprintf(path, sizeof path, "%s/%s", stage, rel);
+        if (zip_extract(job, &z, e, path) != 0) goto out;
+    }
+    char mp[1000], txt[4096] = "", dname[96] = "", lib[128] = "";
+    snprintf(mp, sizeof mp, "%s/meta.json", stage);
+    FILE *f = fopen(mp, "rb");
+    if (f) { const size_t k = fread(txt, 1, sizeof txt - 1, f); fclose(f); txt[k] = 0; }
+    if (json_text(txt, "libraryName", lib, sizeof lib) != 0 || !safe_path(lib)) {
+        say(job, "%s", L("meta.json has no libraryName.", "meta.json no trae libraryName.")); goto out;
+    }
+    char lp[1100];
+    snprintf(lp, sizeof lp, "%s/%s", stage, lib);
+    if (access(lp, R_OK) != 0) { say(job, L("The zip lacks %s.", "Al zip le falta %s."), lib); goto out; }
+    if (json_text(txt, "name", dname, sizeof dname) != 0) snprintf(dname, sizeof dname, "driver");
+    char nz[160], id[64];
+    snprintf(nz, sizeof nz, "%s.zip", dname);
+    slug(nz, id, sizeof id);
+    if (!strcmp(id, "patch")) snprintf(id, sizeof id, "driver");
+    char dst[900];
+    snprintf(dst, sizeof dst, "%s/%s", drivers, id);
+    rm_rf(dst);
+    if (rename(stage, dst) != 0) { say(job, "%s", L("No room for the driver.", "No hay espacio para el driver.")); goto out; }
+    stage[0] = 0;
+    snprintf(job->id, sizeof job->id, "%s", id);
+    say(job, L("Driver installed: %s", "Driver instalado: %s"), dname);
+    rc = 0;
+out:
+    if (rc != 0 && stage[0]) rm_rf(stage);
+    if (z.e) free(z.e);
+    if (fd >= 0) close(fd);
+    job->done = rc == 0 ? 1 : -1;
+    return rc;
+}
+
 /* ---- in a thread ------------------------------------------------------------------------- */
 
 typedef struct {
@@ -1669,7 +1757,8 @@ typedef struct {
 
 static void *job_thread(void *arg) {
     job_args *a = arg;
-    if (a->bank_only) pes6_bank_import(a->job, a->fd, a->name, a->audio);
+    if (a->bank_only == 2) pes6_driver_import(a->job, a->fd, a->name, a->audio);
+    else if (a->bank_only) pes6_bank_import(a->job, a->fd, a->name, a->audio);
     else pes6_patch_import(a->job, a->fd, a->name, a->mods, &a->disc, a->audio);
     free(a);
     return NULL;
@@ -1710,4 +1799,8 @@ int pes6_patch_import_start(pes6_patch_job *job, int fd, const char *name, const
 
 int pes6_bank_import_start(pes6_patch_job *job, int fd, const char *name, const char *audio_dir) {
     return start(job, fd, name, NULL, NULL, audio_dir, 1);
+}
+
+int pes6_driver_import_start(pes6_patch_job *job, int fd, const char *name, const char *drivers_dir) {
+    return start(job, fd, name, NULL, NULL, drivers_dir, 2);
 }

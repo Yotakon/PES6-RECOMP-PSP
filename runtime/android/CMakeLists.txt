@@ -104,6 +104,14 @@ set_source_files_properties(
 # ge_gl.c (OpenGL ES) or with ge_vk.c (Vulkan, shaders compiled by the NDK's glslc into a header,
 # tools/spv2c.py). libpes6.so (loader.c) chooses between them when the app starts.
 option(PES6_VULKAN "also build the Vulkan engine (libpes6_vk.so)" OFF)
+# Turnip / custom Vulkan drivers (docs/44-turnip.md): libadrenotools (BSD-2) is arm64 only; its hook
+# libraries travel in the APK's lib folder (extractNativeLibs) and the engine loads the driver through it.
+set(PES6_ADRENOTOOLS OFF)
+if(PES6_VULKAN AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a" AND EXISTS "${PES6_ROOT}/third_party/libadrenotools/CMakeLists.txt")
+    set(PES6_ADRENOTOOLS ON)
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    add_subdirectory("${PES6_ROOT}/third_party/libadrenotools" "${CMAKE_CURRENT_BINARY_DIR}/adrenotools")
+endif()
 function(pes6_engine name vulkan)
     add_library(${name} SHARED main.c "${COMMON}/ge.c" $<TARGET_OBJECTS:pes6_core>)
     target_include_directories(${name} PRIVATE "${GEN}" "${GEN_OVL}" "${PSPRECOMP}/include" "${COMMON}"
@@ -139,7 +147,11 @@ function(pes6_engine name vulkan)
         add_dependencies(${name} ge_shaders)
         target_include_directories(${name} PRIVATE "${SPV_DIR}")
         target_compile_definitions(${name} PRIVATE PES6_USE_VK=1)
-        target_link_libraries(${name} PRIVATE vulkan)
+        target_link_libraries(${name} PRIVATE dl)
+        if(PES6_ADRENOTOOLS)
+            target_compile_definitions(${name} PRIVATE PES6_ADRENOTOOLS=1)
+            target_link_libraries(${name} PRIVATE adrenotools)
+        endif()
     endif()
     target_link_libraries(${name} PRIVATE android log EGL GLESv3 aaudio m z)
     # NativeActivity looks this symbol up (through loader.c); nothing in the library references it.
@@ -156,4 +168,7 @@ target_link_libraries(pes6 PRIVATE android log dl)
 add_dependencies(pes6 pes6_gl)
 if(PES6_VULKAN)
     add_dependencies(pes6 pes6_vk)
+    if(PES6_ADRENOTOOLS)
+        add_dependencies(pes6 hook_impl main_hook file_redirect_hook gsl_alloc_hook)
+    endif()
 endif()

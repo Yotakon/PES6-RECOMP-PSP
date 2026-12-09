@@ -16,6 +16,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -467,17 +468,78 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
     rrect2(px, x, y, w, h, r, ring, c, c, alpha);
 }
 
+/* ---- the Turnip drivers installed (docs/44-turnip.md) -------------------------- */
+
+#define DRV_MAX 6
+static int g_ndrv;
+static char g_drvslug[DRV_MAX][64], g_drvname[DRV_MAX][48];
+
+/* "key": "value" in a small JSON text. */
+static int json_str(const char *t, const char *key, char *out, size_t cap) {
+    char pat[40];
+    snprintf(pat, sizeof pat, "\"%s\"", key);
+    const char *p = strstr(t, pat);
+    if (!p) return -1;
+    p = strchr(p + strlen(pat), ':');
+    if (!p) return -1;
+    p = strchr(p, '"');
+    if (!p) return -1;
+    p++;
+    size_t n = 0;
+    while (*p && *p != '"' && n + 1 < cap) out[n++] = *p++;
+    out[n] = 0;
+    return n ? 0 : -1;
+}
+
+static void drivers_read(const pes6_launcher *l) {
+    g_ndrv = 0;
+    DIR *d = l->drivers ? opendir(l->drivers) : NULL;
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d)) && g_ndrv < DRV_MAX) {
+        if (e->d_name[0] == '.' || strlen(e->d_name) >= sizeof g_drvslug[0]) continue;
+        char path[900], txt[2048] = "";
+        snprintf(path, sizeof path, "%s/%s/meta.json", l->drivers, e->d_name);
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        const size_t k = fread(txt, 1, sizeof txt - 1, f);
+        fclose(f);
+        txt[k] = 0;
+        char lib[96];
+        if (json_str(txt, "libraryName", lib, sizeof lib) != 0) continue;
+        snprintf(g_drvslug[g_ndrv], sizeof g_drvslug[0], "%s", e->d_name);
+        if (json_str(txt, "name", g_drvname[g_ndrv], sizeof g_drvname[0]) != 0)
+            snprintf(g_drvname[g_ndrv], sizeof g_drvname[0], "%s", e->d_name);
+        g_ndrv++;
+    }
+    closedir(d);
+}
+
+void pes6_launcher_set_drivers(pes6_launcher *l, const char *dir) {
+    l->drivers = dir;
+    drivers_read(l);
+}
+
+void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *slug) {
+    if (msg) snprintf(l->dmsg, sizeof l->dmsg, "%s", msg);
+    drivers_read(l);
+    if (slug && *slug) snprintf(l->s->vk_driver, sizeof l->s->vk_driver, "%s", slug);
+}
+
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES, ROW_QUALITY,
-       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_GFX, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_KINDS };
 enum { CAT_DRV, CAT_GFX, CAT_PERF, CAT_SCR, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
 static int rows(const pes6_launcher *l, int *kind) {
     int n = 0;
     switch (l->cat - 1) {
-    case CAT_DRV:  kind[n++] = l->android ? ROW_GFX : ROW_RENDER; break;
+    case CAT_DRV:
+        kind[n++] = l->android ? ROW_GFX : ROW_RENDER;
+        if (l->android && l->drivers && l->s->gfx == GFX_VK) { kind[n++] = ROW_DRIVER; kind[n++] = ROW_DRVADD; }
+        break;
     case CAT_GFX:  kind[n++] = ROW_RES; kind[n++] = ROW_QUALITY; break;
     case CAT_PERF: kind[n++] = ROW_RATE; break;   /* PES6-RECOMP: no camera row, the original game's */
     case CAT_SCR:  if (l->android) kind[n++] = ROW_SCREEN; break;
@@ -494,7 +556,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_AUDIO;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_AUDIO || kind == ROW_DRVADD;
 }
 
 
@@ -519,6 +581,8 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_ONLINE:  return "Online";
     case ROW_AUDIO:   return L("Commentary", "Comentarista");
     case ROW_GFX:     return L("Renderer", "Renderizador");
+    case ROW_DRIVER:  return "Driver Vulkan";
+    case ROW_DRVADD:  return L("Install driver", "Instalar driver");
     default:          return "";
     }
 }
@@ -536,6 +600,16 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     const pes6_settings *s = l->s;
     switch (kind) {
     case ROW_ISO:      out[0] = l->iso ? l->iso : ""; *current = 0; return 1;
+    case ROW_DRIVER: {
+        out[0] = L("System", "Sistema");
+        *current = 0;
+        for (int i = 0; i < g_ndrv; i++) {
+            out[i + 1] = g_drvname[i];
+            if (!strcmp(g_drvslug[i], s->vk_driver)) *current = i + 1;
+        }
+        return g_ndrv + 1;
+    }
+    case ROW_DRVADD:   out[0] = "ZIP"; *current = 0; return 1;
     case ROW_CTLPAGE: case ROW_PATCHES: case ROW_ONLINE: case ROW_AUDIO:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
@@ -571,6 +645,8 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
     case ROW_AUDIO:   return L("Import or remove the commentary bank.", "Importa o quita el banco de comentarios.");
+    case ROW_DRIVER:  return L("Turnip driver for Vulkan. System: the phone's. If one fails, the app goes back to it.", "Driver Turnip para Vulkan. Sistema: el del teléfono. Si uno falla, la app vuelve a él sola.");
+    case ROW_DRVADD:  return l->dmsg[0] ? l->dmsg : L("Import a Turnip driver (.zip with meta.json).", "Importa un driver Turnip (.zip con meta.json).");
     case ROW_GFX:     return L("Graphics API used to draw: OpenGL ES or Vulkan. Changing it restarts the app.", "API gráfica con que se dibuja: OpenGL ES o Vulkan. Al cambiarlo la app se reinicia.");
     default:          return "";
     }
@@ -584,6 +660,7 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_HAND:     s->hand = choice; break;
     case ROW_SCREEN:   s->screen = choice; break;
     case ROW_GFX:      s->gfx = choice; break;
+    case ROW_DRIVER:   snprintf(s->vk_driver, sizeof s->vk_driver, "%s", choice > 0 && choice <= g_ndrv ? g_drvslug[choice - 1] : ""); break;
     case ROW_RATE:     s->rate = choice; break;
     case ROW_RES:      s->res = choice; break;
     case ROW_QUALITY:  s->quality = choice; break;
@@ -1955,6 +2032,7 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 static int row_act(pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return PES6_LAUNCHER_PICK_ISO;
+    case ROW_DRVADD:  return PES6_LAUNCHER_PICK_DRIVER;
     case ROW_CTLPAGE: controls_open(l); return -1;
     case ROW_PATCHES: patches_open(l); return -1;
     case ROW_AUDIO:   patches_open(l); l->psel = l->n; return -1;
