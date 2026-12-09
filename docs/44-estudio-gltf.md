@@ -70,50 +70,46 @@ Catálogo propuesto: `mods/<mod>/models/<clave>.glb` más un `model.json` opcion
 
 F0 no cambia comportamiento y es lo más barato. F2 con el balón valida la idea completa.
 
-## 8. Estructura de carpetas (estilo Kitserver 6, sin GDB)
+## 8. Estructura de carpetas (basada en la documentación de Kitserver 6, sin `GDB/`)
 
-Por categoría de contenido, directamente dentro del parche (`<mods>/<id>/`), sin la carpeta intermedia `GDB/`. Cada categoría trae un `map.txt` que enlaza un id del juego con su archivo, como Kitserver 6, y una carpeta o archivo por objeto.
+Fuente: manual de Kitserver 6 (`kitserver6/docs/manual.html`, kitserver.mapote.com/ks6). Se conserva su organización y sus nombres reservados; las carpetas van directamente dentro del parche `<mods>/<id>/`, sin `GDB/`. Imágenes siempre PNG con alfa (se elimina `.pam`, §8.2).
 
 ```
 <mods>/<id>/
-  mod.json
-  save/                          (como hoy)
-  kits/<equipo>/                 ga gb (portero, con sus guantes) pa pb; gc pc... = kits extra; .png + map.txt
-  skins/<id jugador>/            tatuajes y accesorios (vendaje...), ver 8.1
-  faces/  hair/  boots/          un .glb por objeto (opcional .png con su nombre) + map.txt
-  balls/  goals/  stadiums/      idem; el balón es la primera prueba
-  crests/  adboards/  scoreboards/   solo .png
-  afs/  commentary/              como hoy
+  mod.json   save/   afs/   commentary/            (como hoy)
+  kits/map.txt                                     <id equipo>,"<carpeta>"   (comillas obligatorias)
+  kits/<carpeta>/<equipo>/
+      pa/ pb/  ga/ gb/                             1.ª y 2.ª de jugador y de portero (los guantes del portero van aquí)
+      p<extra>/ g<extra>/                          kits extra (px-azul, gc...): cualquier nombre que empiece por p o g
+      <kit>/all.png  font.png  shirt.png shorts.png socks.png  config.txt
+  kits/masks/   kits/overlay/                      máscaras (PNG de 8 bits) y overlays con alfa
+  balls/map.txt                                    "<nombre>","<modelo>","<textura>"   (modelo relativo a balls/mdl/)
+  balls/home_map.txt                               <id equipo>,"<nombre de balón>"
+  balls/mdl/<modelo>.glb   balls/<textura>.png
+  stadiums/map.txt                                 opcional: <id equipo>,"<carpeta>"
+  stadiums/<estadio>/info.txt  preview.png  <escenario>/...
+  faces/map.txt   hair/map.txt                     <id jugador>,"<archivo>"   (hair: tercer valor, opacidad 0-255)
+  boots/map.txt                                    <id jugador>,"<archivo>"
+  skins/map.txt                                    <id jugador>, <skin>, <overlay de guantes opcional>
+  textures/<16 hex>.png                            OPCIONAL, no se crea por defecto (reemplazo por hash)
 ```
 
-Reglas:
-- `map.txt`: `id = archivo` por línea (id de equipo, jugador o balón del juego). Sin `map.txt` valen los nombres `<id>.glb` / `<id>.png`.
-- Un modelo `<nombre>.glb` usa antes `<nombre>.png` que su textura integrada; sin ninguno usa la del juego.
-- El cargador de categorías es nuevo; `faces/` y `textures/` ya existen y se mantienen compatibles (`faces/<id>.png` (los `.pam` se eliminan, ver §8.2)).
-- Los ids de equipo y jugador salen de la base de datos del juego (`faces.c` ya mapea personaje -> id), no de hashes: arregla el límite de Kitserver en `docs/38` §0.2 si se añade el gancho de equipación por equipo.
+### 8.1 Reglas y decisiones
 
-### 8.1 `skins/`: tatuajes y accesorios (sustituye a `players/`, `gloves/` y `textures/`)
-
-- **`gloves/` no existe:** los guantes del portero van en la textura de su kit (`ga`, `gb`...).
-- **Kits:** `kits/<nombre del equipo>/` con `ga gb` (portero), `pa pb` (jugadores) y letras más allá de b (`gc pc`...) para kits extra.
-- **`skins/<id jugador>/`:** lo que se pinta encima de la piel de un jugador concreto: tatuajes, vendajes en la mano, etc. PNG con alfa:
-
-```
-skins/<id jugador>/
-    <nombre>.png          capa con alfa (tattoo_brazo.png, vendaje_mano.png...)
-    map.txt               nombre -> rectangulo (x,y,w,h) en la textura del cuerpo
-```
-
-- El id sale de `model_render` + `faces.c` (personaje -> ficha -> id), como las caras.
-- Las capas se componen una vez al cargar sobre los texels de la piel y se entregan con `pes6_ge_set_tex_swap`.
-- Pendiente: medir el despliegue UV de la piel (`PES6_GE_UVDUMP=f,128x64`) para saber dónde cae cada zona.
-- `textures/` (reemplazo por hash) sigue siendo opcional: no se crea por defecto y solo se lee si el usuario la crea.
+- **Kits:** igual que KS6: `all.*` es la textura completa; `shirt/shorts/socks` la sustituyen por partes y, si faltan, cae a `all`. `config.txt` usa `atributo = valor` (`model`, `collar`, `numbers`, `shirt.number.location`, `name.location`, `radar.color`, `mask`, `overlay`, `shirt.folder`...). Carpetas sin espacios.
+- **Guantes de portero:** dentro de la textura del kit `ga`/`gb`, no hay carpeta `gloves/` para ellos. (KS6 tiene `gloves/map.txt` por jugador: `id, guante izq, guante der`; queda fuera de este diseño por decisión del usuario.)
+- **`skins/`:** textura de piel por jugador, como el Skinserver de KS6 (`<id jugador>, <piel>, <overlay>`). Aquí sirve para tatuajes y accesorios (vendaje en la mano): la imagen puede ser una piel completa o una capa con alfa que se compone encima de la piel original.
+- **Balones y modelos:** `balls/map.txt` apunta a un `.glb` en `balls/mdl/` y su PNG; si falta el PNG, la textura integrada del `.glb`; si falta, la del juego. Igual para `faces/`, `hair/`, `boots/` cuando el archivo es `.glb`.
+- **Estadios:** cada carpeta es un estadio (el césped va aquí). Interfaz y menús, en `afs/`.
+- **Ids** de equipo y jugador: los de la base de datos del juego (`uni.txt` de KS6 es la referencia de equipos). `faces.c` ya mapea personaje -> id de jugador.
+- **`afs/`:** equivale al AFS2FS de KS6 (carpeta con el nombre del `.afs` y miembros `<nombre>_<n>.bin`); aquí ya existe como `afs/<archivo>/<slot>.bin`.
+- **`textures/`:** no forma parte del conjunto; si el usuario la crea, el juego la lee.
+- Dimensiones de referencia de KS6 (para validar): piel 256x128 (HD 512x256, 1024x512), botas 170x256 (HD 340x512, 680x1024), rostro 64x128 y 32x64, pelo 128x64 y 64x32, texturas de balón 256, 512 o 1024.
 
 ### 8.2 Solo PNG (se elimina `.pam`)
 
-Decisión del usuario: todas las texturas de los parches son PNG (RGBA, con alfa); el formato `.pam` desaparece.
+Decisión del usuario: todas las texturas son PNG (RGBA); el formato `.pam` desaparece.
 
 - Cargador único con `stb_image.h` (dominio público), tope de 2048x2048 como hoy.
-- Cambios de código previstos: `ge.c` §3b (`tr_scan`, `tr_lookup`, lector PAM), `faces.c` (`faces/<id>.png`), `tools/pech_*.py` y `tools/pech_faces.py` (escriben PNG), `tools/patch_test.sh`, `patch.c` (validación al importar) y `docs/16`, `28`, `38`.
-- Migración: `tools/pam2png.py` convierte los `.pam` de `mods/pech2026`; después se borra el lector PAM.
-- `PES6_TEX_DUMP` vuelca PNG en vez de PAM.
+- Cambios de código previstos: `ge.c` §3b (`tr_scan`, `tr_lookup`, lector PAM), `faces.c`, `patch.c` (validación al importar), `tools/pech_*.py`, `tools/pech_faces.py`, `tools/chile_kits.py`, `tools/pes6_looks.py`, `tools/roster_update.py`, `tools/menu_background.py`, `tools/android_build.sh`, `tools/patch_test.sh`.
+- Migración: `tools/pam2png.py` convierte los `.pam` de `mods/pech2026`; después se borra el lector PAM. `PES6_TEX_DUMP` vuelca PNG.
