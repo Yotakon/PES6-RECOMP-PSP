@@ -220,6 +220,46 @@ int psp_io_disc_patch(int64_t off, const void *data, uint32_t len) {
     return 0;
 }
 
+typedef struct { uint32_t lbn, len; uint8_t *data; } vext;
+static vext *g_vext;
+static int g_nvext;
+
+int psp_io_disc_virtual(uint32_t lbn, const void *data, uint32_t len) {
+    for (int i = 0; i < g_nvext; i++)
+        if (g_vext[i].lbn == lbn) { free(g_vext[i].data); g_vext[i].data = NULL; g_vext[i].len = 0; g_vext[i].data = NULL;
+            uint32_t pad = (len + 2047u) & ~2047u;
+            g_vext[i].data = (uint8_t *)calloc(1, pad ? pad : 2048);
+            if (!g_vext[i].data) return -1;
+            memcpy(g_vext[i].data, data, len); g_vext[i].len = pad ? pad : 2048; return 0; }
+    vext *n = (vext *)realloc(g_vext, (size_t)(g_nvext + 1) * sizeof *n);
+    if (!n) return -1;
+    g_vext = n;
+    uint32_t pad = (len + 2047u) & ~2047u;
+    n[g_nvext].data = (uint8_t *)calloc(1, pad ? pad : 2048);
+    if (!n[g_nvext].data) return -1;
+    memcpy(n[g_nvext].data, data, len);
+    n[g_nvext].lbn = lbn;
+    n[g_nvext].len = pad ? pad : 2048;
+    g_nvext++;
+    return 0;
+}
+
+int64_t psp_io_disc_lbn(const char *path) {
+    int64_t off, size;
+    if (psp_io_disc_extent(path, &off, &size) != 0) return -1;
+    return (off - g_disc_base) / 2048;
+}
+
+int psp_io_disc_read(const char *path, int64_t at, void *buf, uint32_t n) {
+    int64_t off, size;
+    FILE *iso = fopen(g_disc, "rb");
+    if (!iso) return -1;
+    int rc = iso_lookup(iso, path, &off, &size);
+    if (rc == 0 && (at < 0 || at + n > size || fseek(iso, (long)(off + at), SEEK_SET) != 0 || fread(buf, 1, n, iso) != n)) rc = -1;
+    fclose(iso);
+    return rc;
+}
+
 /* Lay the patches over `buf`, which holds image bytes [pos, pos+n). */
 static void apply_patches(uint8_t *buf, int64_t pos, size_t n) {
     for (int i = 0; i < g_npatch; i++) {
@@ -299,6 +339,13 @@ static int32_t do_open(const char *guest, uint32_t flags) {
                 unsigned long long sector = strtoull(lbn + 7, &end, 16);
                 if (!strncmp(end, "_size", 5)) {
                     unsigned long long bytes = strtoull(end + 5, NULL, 16);
+#ifndef _WIN32
+                    for (int vi = 0; vi < g_nvext; vi++)
+                        if (g_vext[vi].lbn == sector) {
+                            FILE *vf = fmemopen(g_vext[vi].data, g_vext[vi].len, "rb");
+                            if (vf) { fclose(iso); return alloc_fd(vf, 0, g_vext[vi].len); }
+                        }
+#endif
                     off = g_disc_base + (int64_t)sector * 2048;
                     fseek(iso, (long)off, SEEK_SET);
                     return alloc_disc_fd(iso, off, (int64_t)bytes);

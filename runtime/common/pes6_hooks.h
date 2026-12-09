@@ -60,3 +60,8 @@ PES6_HOOK(camera_build_view, "EBOOT.elf", 0x08839348u, "camera: view matrix from
  * shadows, 2D layers, HUD) and the screen fade. The draw half of a step; a rollback re-simulation
  * skips it (runtime/desktop/rbprobe.c PES6_RB_SKIPDRAW, docs/27 §11) */
 PES6_HOOK(frame_callbacks_run, "EBOOT.elf", 0x0880497Cu, "main loop: camera and the frame's draw callbacks")
+
+/* the tables by hair id / face id (kserv.c, docs/45): a custom player's hair is opaque and his face a
+ * normal one. Only the calls at 0x08842080 (hair) and 0x089363BC / 0x089599FC (face) are changed */
+PES6_HOOK(hair_transp, "EBOOT.elf", 0x0883F690u, "hair transparency from the player's structure")
+PES6_HOOK(face_attr, "EBOOT.elf", 0x0883F640u, "face type from the player's structure")
