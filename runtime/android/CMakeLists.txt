@@ -105,8 +105,8 @@ set_source_files_properties(
 # runtime/common/shaders are compiled with the NDK's glslc into a header (tools/spv2c.py).
 option(PES6_VULKAN "rasterize the GE with Vulkan (ge_vk.c) instead of OpenGL ES (ge_gl.c)" OFF)
 if(PES6_VULKAN)
-    file(GLOB GLSLC_CANDIDATES "${ANDROID_NDK}/shader-tools/*/glslc")
-    find_program(GLSLC glslc HINTS ${GLSLC_CANDIDATES})
+    file(GLOB GLSLC_DIRS LIST_DIRECTORIES true "${ANDROID_NDK}/shader-tools/*")
+    find_program(GLSLC glslc HINTS ${GLSLC_DIRS})
     if(NOT GLSLC)
         message(FATAL_ERROR "PES6_VULKAN: glslc not found (it ships with the NDK in shader-tools/)")
     endif()
