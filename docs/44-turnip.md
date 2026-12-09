@@ -109,38 +109,29 @@ despliega al elegir la opción; al pulsar Atrás vuelve al menú sin tocar nada.
 Implementación: páginas nuevas en `launcher.c` (ya tiene menú, páginas y pie de ayuda); cada
 fila escribe en `settings`/`env.txt`. Texto de ayuda por opción en `L("English","Español")`.
 
-## 9. Reparto previo de los ajustes (borrador, 9/12/2026)
-La imagen es solo orientativa; este es el reparto propuesto con lo que **ya existe** en
-`settings.h` (clave entre paréntesis) y lo nuevo (marcado ★). Una opción por fila, con su
-ayuda de 1-2 líneas en el panel.
+## 9. Reparto de los ajustes (definido por el usuario, 9/12/2026)
+Orden por uso. Entre paréntesis la clave existente (`settings.h`); ★ = nueva; (desact.) = la
+fila se muestra desactivada hasta que el motor lo soporte. Sin ajuste de cámara (§9.1).
 
-**Menú principal:** Jugar · Parches · Ajustes · Driver gráfico ★ · Registro · Buscar
-actualizaciones · Salir. (Versión del juego = selector dentro de Jugar, como hoy.)
+| Sección | Filas |
+|---|---|
+| **General** | Driver gráfico (`gfx` ya hecho; con Vulkan en Adreno, Turnip `vk_driver` ★) · Límite de FPS ★ (`rate` 30/60 hoy) · Aspect Ratio (`screen`: completa/16:9; el ensanchado de `widescreen.c`) · Modo de pantalla ★ (completa/ventana, escritorio) · Idioma (`PES6_LANG`, auto por sistema) |
+| **Gráficos** | Resolución interna (`res`) · Filtro de texturas (`quality`) · Shaders ★ (desact.) · VSync ★ (Vulkan: present mode; GL: swap interval) |
+| **Audio** | Volumen general ★ · Música ★ (`PES6_MUSIC_*`) · Efectos ★ · Salida ★ · Comentarios (`commentary`) |
+| **Controles** | Mando / táctil (`controls`, `hand`, `rim_run`) · Vibración ★ · Mapeo (editor existente de controles) |
+| **Gestión de datos** | ISO / datos extraídos (selector ISO existente) · Option file / SAVEDATA (importar/exportar) · Caché: ver tamaño y limpiar ★ |
+| **Acerca de** | Versión y build · Créditos y licencias (GPL-3, psprecomp, Havenii, FFmpeg, libadrenotools) · Enlaces (repositorio, incidencias) |
 
-**Driver gráfico ★** (panel propio): Motor (OpenGL ES / Vulkan, `gfx`★) · Driver Vulkan
-(Sistema / Turnip instalados / Instalar ZIP, `vk_driver`★; solo Adreno).
+Cada panel abre con 1-2 líneas que explican la función (§8). Cambiar Driver, Resolución o
+Aspect Ratio de ventana pide reiniciar (se avisa); lo demás rige desde el siguiente partido.
+Una fila no soportada sale desactivada con el motivo. Las variables `PES6_*` se quedan y la
+pantalla solo las escribe en `env.txt`.
 
-**Ajustes → Gráficos y rendimiento:** Preajuste (Bajo/Normal/Alto/Personalizado ★, agrupa
-res+quality+rate) · Resolución interna (`res`: Auto/x1/x2/x3) · Calidad de texturas
-(`quality`) · Pantalla del partido (`screen`: completa / 16:9 PSP) ·
-Lógica del partido (`rate`: 30/60) · Límite de FPS ★.
+### 9.1 Cámara
+Sin ajuste: `camera`/`PES6_CAMERA` ya se quitaron (commit `4be5a11`). Más adelante se añadirá
+una cámara estilo PS2 como única del juego, enganchada en `rules.c` (`camera_farther`).
 
-**Ajustes → Controles y sonido:** Esquema táctil (`controls`) · Mano (`hand`) · Correr en el
-borde (`rim_run`) · Editar controles (editor existente) · Comentarios (`commentary`) · Música
-y volumen ★ (hoy `PES6_MUSIC_*`).
-
-**Ajustes → Avanzado:** Nombre y lobby en línea (`net_name`, `lobby`) · Búfer de red
-(`PES6_NET_BUFFER`) · Registro de FPS/GPU (`PES6_FPS_LOG`, `PES6_GL_TIMING`) · Modo bajo de
-memoria ★ · Restablecer ajustes ★.
-
-**Ajustes → Archivos del juego:** ISO/EBOOT (selector existente) · Datos y saves
-(`SAVEDATA`) · Importar/exportar · Espacio usado.
-
-**Cámara:** sin ajuste. `camera` (CAMERA_*) y `PES6_CAMERA` se retiran; más adelante
-se añadirá una cámara estilo PS2 como **única** cámara del juego (no seleccionable).
-
-**Reglas:** (1) cambiar motor/driver/resolución pide reiniciar la actividad (se avisa en el
-panel); el resto rige desde el siguiente partido. (2) Si el hardware no lo soporta, la fila
-sale desactivada con el motivo. (3) Toda fila avanzada que hoy es una variable de entorno
-`PES6_*` se queda como tal y la pantalla solo la escribe en `env.txt`. (4) Idioma sigue la
-configuración del sistema salvo que se fije aquí (`PES6_LANG`).
+### 9.2 Orden de implementación
+1. Esqueleto de la pantalla (menú lateral + panel con ayuda) en `launcher.c`, con General y
+   Gráficos con lo que ya existe. 2. Audio y Gestión de datos. 3. Turnip (libadrenotools) y
+   Shaders/VSync. 4. Acerca de y créditos.
