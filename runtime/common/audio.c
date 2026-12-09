@@ -45,6 +45,7 @@ typedef struct {
     int16_t  ring[RING_FRAMES * 2];
     atomic_uint wr, rd;              /* frame counters; guest writes, host reads */
     int      primed;                 /* host side: playing, not (re)buffering */
+    int      fade_in;                /* host side: frames of fade-in left after (re)starting */
     uint32_t idle_wr;                /* host side: wr at the previous pull */
     int      idle_pulls;
     FILE    *dump;
@@ -240,16 +241,23 @@ void pes6_audio_pull(int16_t *out, int frames) {
             if (!c->primed) {
                 if (n < (pes6_match_at_60 ? PREBUFFER_60 : PREBUFFER) && c->idle_pulls < 8) continue;
                 c->primed = 1;
+                c->fade_in = 256;               /* start from silence: no click */
             }
             if (n < (uint32_t)chunk) {
                 c->primed = 0;
                 if (n && c->idle_pulls < 8) atomic_fetch_add(&g_underruns, 1);
             }
             if (n > (uint32_t)chunk) n = (uint32_t)chunk;
+            /* Running dry (a load or a stall holds the guest): fade the last frames out instead of
+             * cutting the waveform, which crackled; and fade in when it restarts. */
+            const int dry = !c->primed && n && c->idle_pulls < 8;
             for (uint32_t i = 0; i < n; i++) {
                 const uint32_t at = ((rd + i) & (RING_FRAMES - 1)) * 2;
-                mix[i * 2] += c->ring[at];
-                mix[i * 2 + 1] += c->ring[at + 1];
+                int l = c->ring[at], r = c->ring[at + 1];
+                if (dry && n - i <= 256) { const int g = (int)(n - i); l = l * g / 256; r = r * g / 256; }
+                if (c->fade_in > 0) { const int g = 256 - c->fade_in--; l = l * g / 256; r = r * g / 256; }
+                mix[i * 2] += l;
+                mix[i * 2 + 1] += r;
             }
             atomic_store(&c->rd, rd + n);
         }
