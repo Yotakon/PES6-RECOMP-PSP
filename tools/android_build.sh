@@ -162,7 +162,7 @@ KS="$ROOT/build/android-debug.keystore"
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug \
     -dname "CN=PES6PORT debug" -keyalg RSA -keysize 2048 -validity 10000 > /dev/null 2>&1
 if [ "$RELEASE" = 1 ]; then
-    APK="PES6-$VERSION.apk"
+    APK="PES6-Recomp-$VERSION.apk"
     "$BT/apksigner" sign --ks "$RKS" --ks-pass "file:$RKS.pass" \
         --out "$OUT/$APK" "$OUT/aligned.apk"
 else
