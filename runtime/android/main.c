@@ -2307,7 +2307,8 @@ static void vk_driver_setup(const char *dir) {
     }
     {   /* compiled shaders kept between runs, one file per driver */
         char pc[760];
-        snprintf(pc, sizeof pc, "%s/pipeline_cache_%s.bin", dir, s.vk_driver[0] ? s.vk_driver : "system");
+        { char cd[800]; snprintf(cd, sizeof cd, "%s/cache", dir); mkdir(cd, 0755); }
+        snprintf(pc, sizeof pc, "%s/cache/pipeline_cache_%s.bin", dir, s.vk_driver[0] ? s.vk_driver : "system");
         pes6_vk_set_cache(pc);
     }
     if (!s.vk_driver[0]) { pes6_vk_set_driver("", "", tmp, "", guard); return; }
@@ -2816,7 +2817,7 @@ static const char *pick_root(struct android_app *app) {
     }
     if (!ok) return fallback;
     mkdir(root, 0755);
-    static const char *const sub[] = { "drivers", "mods", "audio" };
+    static const char *const sub[] = { "drivers", "mods", "audio", "cache" };
     char p[300];
     for (size_t i = 0; i < sizeof sub / sizeof sub[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, sub[i]); mkdir(p, 0755); }
     /* inside mods/: the layout of Kitserver 6 (PC) without its GDB level: uni (kits), faces, hair, boots, balls, afs */
