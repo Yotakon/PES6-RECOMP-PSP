@@ -1632,20 +1632,20 @@ static int online_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
 
 /* ---- the hub: seven categories, an info bar and the pad's hints ------------------------------------- */
 
-#define GOLD_HI   RAW(255, 205, 84)
-#define GOLD_LO   RAW(196, 126, 24)
-#define GOLD_INK  RAW(36, 24, 4)
+#define GOLD_HI   RAW(250, 230, 40)
+#define GOLD_LO   RAW(190, 150, 20)
+#define GOLD_INK  RAW(0, 0, 0)
 #define HUB_X     28
 #define HUB_W     206
-#define HUB_Y0    64
-#define HUB_DY    21
-#define HUB_H     19
-#define INFO_Y    216
-#define INFO_H    26
+#define HUB_Y0    68
+#define HUB_DY    20
+#define HUB_H     18
+#define INFO_Y    218
+#define INFO_H    24
 #define HUB_PLAY_W 150
 #define HUB_PLAY_H 30
 #define HUB_PLAY_X 300
-#define HUB_PLAY_Y 168
+#define HUB_PLAY_Y 172
 
 static void controls_open(pes6_launcher *l);
 
@@ -1724,22 +1724,22 @@ static void cat_icon(uint32_t *px, int c, float cx, float cy, uint32_t col) {
 
 static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus) {
     if (focus) {
-        rrect(px, x - 2, y - 2, w + 4, h + 4, 6, 0, RAW(255, 190, 60), 0.28f);
+        rrect(px, x - 2, y - 2, w + 4, h + 4, 6, 0, RAW(250, 225, 40), 0.28f);
         rrect2(px, x, y, w, h, 4, 0, GOLD_HI, GOLD_LO, 1);
-        rrect(px, x, y, w, h, 4, 0.7f, RAW(255, 236, 170), 0.9f);
+        rrect(px, x, y, w, h, 4, 0.7f, RAW(255, 245, 150), 0.9f);
     } else {
-        rrect2(px, x, y, w, h, 4, 0, RAW(34, 28, 16), RAW(14, 12, 8), 0.78f);
-        rrect(px, x, y, w, h, 4, 0.6f, RAW(150, 112, 40), 0.55f);
+        rrect2(px, x, y, w, h, 4, 0, RAW(8, 8, 8), RAW(0, 0, 0), 0.78f);
+        rrect(px, x, y, w, h, 4, 0.6f, RAW(190, 160, 30), 0.55f);
     }
 }
 
 static void info_bar(uint32_t *px, const char *text) {
-    rrect2(px, HUB_X, INFO_Y, 428, INFO_H, 5, 0, RAW(26, 21, 11), RAW(10, 9, 6), 0.92f);
-    rrect(px, HUB_X, INFO_Y, 428, INFO_H, 5, 0.8f, RAW(190, 140, 44), 0.8f);
-    disc(px, HUB_X + 14, INFO_Y + INFO_H / 2, 5.5f, 4.4f, RAW(230, 176, 60), 1);
-    rrect(px, HUB_X + 13.4f, INFO_Y + INFO_H / 2 - 0.5f, 1.2f, 3.6f, 0.4f, 0, RAW(230, 176, 60), 1);
-    disc(px, HUB_X + 14, INFO_Y + INFO_H / 2 - 2.6f, 0.7f, 0, RAW(230, 176, 60), 1);
-    text_draw(px, HUB_X + 28, INFO_Y + (INFO_H - HELP.cap) / 2, text, &HELP, RAW(236, 220, 176), RAW(236, 220, 176), 0);
+    rrect2(px, HUB_X, INFO_Y, 428, INFO_H, 5, 0, RAW(10, 10, 10), RAW(0, 0, 0), 0.92f);
+    rrect(px, HUB_X, INFO_Y, 428, INFO_H, 5, 0.8f, RAW(210, 180, 35), 0.8f);
+    disc(px, HUB_X + 14, INFO_Y + INFO_H / 2, 5.5f, 4.4f, RAW(240, 215, 45), 1);
+    rrect(px, HUB_X + 13.4f, INFO_Y + INFO_H / 2 - 0.5f, 1.2f, 3.6f, 0.4f, 0, RAW(240, 215, 45), 1);
+    disc(px, HUB_X + 14, INFO_Y + INFO_H / 2 - 2.6f, 0.7f, 0, RAW(240, 215, 45), 1);
+    text_draw(px, HUB_X + 28, INFO_Y + (INFO_H - HELP.cap) / 2, text, &HELP, RAW(250, 240, 190), RAW(250, 240, 190), 0);
 }
 
 static void hints(uint32_t *px, const char *a, const char *b, const char *c) {
@@ -1750,7 +1750,7 @@ static void hints(uint32_t *px, const char *a, const char *b, const char *c) {
     float x = HUB_X + 428 - total + 22;
     for (int i = 0; i < 3; i++) {
         if (!t[i]) continue;
-        text_draw(px, x, 252, t[i], &H8, RAW(176, 150, 96), RAW(176, 150, 96), 0);
+        text_draw(px, x, 252, t[i], &H8, RAW(210, 185, 60), RAW(210, 185, 60), 0);
         x += text_width(t[i], &H8) + 22;
     }
 }
@@ -1788,9 +1788,9 @@ static void header(uint32_t *px, const char *title) {
     rrect2(px, HUB_X - 4, 4, 112, 30, 6, 0, RAW(236, 214, 160), RAW(150, 118, 60), 0.30f);   /* the logo's black needs a light plate */
     logo_draw(px, HUB_X, 6, 26);
     static const font_style PAGE = { 12, 0.86f, 0.0f, 0.40f, 0.2f, 0 };
-    text_draw(px, HUB_X, 36, title, &PAGE, RAW(255, 248, 232), RAW(236, 222, 190), 0);
-    fill(px, HUB_X, 56, 428, 1, RAW(120, 88, 30));
-    fill(px, HUB_X, 56, 64, 1, RAW(255, 196, 70));
+    text_draw(px, HUB_X, 40, title, &PAGE, RAW(255, 248, 232), RAW(236, 222, 190), 0);
+    fill(px, HUB_X, 60, 428, 1, RAW(170, 140, 25));
+    fill(px, HUB_X, 60, 64, 1, RAW(250, 230, 40));
 }
 
 static void pad_badge(uint32_t *px, const pes6_launcher *l) {
@@ -1809,7 +1809,7 @@ static void hub_draw(const pes6_launcher *l, uint32_t *px) {
         const float y = HUB_Y0 + i * HUB_DY;
         const int focus = l->hub_sel == i;
         gold_bar(px, HUB_X, y, HUB_W, HUB_H, focus);
-        const uint32_t ink = focus ? GOLD_INK : RAW(238, 208, 138);
+        const uint32_t ink = focus ? GOLD_INK : RAW(240, 215, 50);
         cat_icon(px, i, HUB_X + 15, y + HUB_H / 2.0f, ink);
         text_draw(px, HUB_X + 30, y + (HUB_H - LABEL.cap) / 2, cat_name(i), &LABEL, ink, ink, 0);
     }
@@ -1817,7 +1817,7 @@ static void hub_draw(const pes6_launcher *l, uint32_t *px) {
     const int pf = l->hub_sel == CAT_N;
     gold_bar(px, HUB_PLAY_X, HUB_PLAY_Y, HUB_PLAY_W, HUB_PLAY_H, pf);
     const char *play = L("Play", "Jugar");
-    const uint32_t ink = pf ? GOLD_INK : RAW(255, 226, 150);
+    const uint32_t ink = pf ? GOLD_INK : RAW(250, 230, 40);
     text_draw(px, HUB_PLAY_X + (HUB_PLAY_W - text_width(play, &PLAY)) / 2, HUB_PLAY_Y + (HUB_PLAY_H - PLAY.cap) / 2, play, &PLAY, ink, ink, 0);
     info_bar(px, l->hub_sel < CAT_N ? cat_info(l->hub_sel) : L("Start the game.", "Iniciar el juego."));
     hints(px, L("\x05\x06 Select", "\x05\x06 Seleccionar"), L("\x04 Confirm", "\x04 Confirmar"), NULL);
@@ -1830,12 +1830,12 @@ static void cat_draw(const pes6_launcher *l, uint32_t *px) {
     const int nrows = rows(l, kind);
     if (!nrows)
         text_draw(px, HUB_X + 8, HUB_Y0 + 8, L("Nothing to change here on this device.", "Aquí no hay nada que cambiar en este dispositivo."),
-                  &LABEL, RAW(176, 150, 96), RAW(176, 150, 96), 0);
+                  &LABEL, RAW(210, 185, 60), RAW(210, 185, 60), 0);
     for (int i = 0; i < nrows; i++) {
         const float y = HUB_Y0 + i * 28.0f, cy = y + 13;
         const int focus = i == l->sel;
         gold_bar(px, HUB_X, y, 428, 26, focus);
-        const uint32_t ink = focus ? GOLD_INK : RAW(238, 208, 138);
+        const uint32_t ink = focus ? GOLD_INK : RAW(240, 215, 50);
         text_draw(px, HUB_X + 14, cy - LABEL.cap / 2, row_label(l, kind[i]), &LABEL, ink, ink, 0);
         const char *names[8];
         int current = 0;
@@ -1896,7 +1896,7 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     int kind[ROW_KINDS];
     const int nrows = rows(l, kind);
     if (tap) {
-        if (y < 56 && x < HUB_X + 170) { l->cat = 0; return -1; }                       /* the title: back */
+        if (y < 60 && x < HUB_X + 170) { l->cat = 0; return -1; }                       /* the title: back */
         for (int i = 0; i < nrows; i++) {
             if (!inside(x, y, HUB_X, HUB_Y0 + i * 28.0f, 428, 26, 0)) continue;
             l->sel = i;
