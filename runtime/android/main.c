@@ -65,6 +65,7 @@ void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, cons
 #include "tuning.h"
 #include "rules.h"
 #include "faces.h"
+#include "kserv.h"
 #include "ge.h"
 #include "mpeg.h"
 #include "net.h"
@@ -2929,6 +2930,7 @@ void android_main(struct android_app *app) {
     pes6_tuning_init(dir);                      /* gameplay parameters: <files>/tuning.txt (docs/25 §2) */
     pes6_tuning_apply_data("EBOOT.elf");
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
+    pes6_kserv_init(dir);
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     psp_sysmem_set_range((module_end + 0xFFu) & ~0xFFu, 0);
     psp_cpu_reset();
