@@ -518,7 +518,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_PATCHES: return L("Patches", "Parches");
     case ROW_ONLINE:  return "Online";
     case ROW_AUDIO:   return L("Commentary", "Comentarista");
-    case ROW_GFX:     return L("Graphics driver", "Driver gráfico");
+    case ROW_GFX:     return L("Renderer", "Renderizador");
     default:          return "";
     }
 }
@@ -571,7 +571,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
     case ROW_AUDIO:   return L("Import or remove the commentary bank.", "Importa o quita el banco de comentarios.");
-    case ROW_GFX:     return L("OpenGL ES or Vulkan; changing it restarts the app.", "OpenGL ES o Vulkan; al cambiarlo la app se reinicia.");
+    case ROW_GFX:     return L("Graphics API used to draw: OpenGL ES or Vulkan. Changing it restarts the app.", "API gráfica con que se dibuja: OpenGL ES o Vulkan. Al cambiarlo la app se reinicia.");
     default:          return "";
     }
 }
