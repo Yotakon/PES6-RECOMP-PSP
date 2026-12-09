@@ -9,6 +9,7 @@
  * the chosen one, its description and EDITAR. Text comes from a 5x7 bitmap font smoothed when
  * scaled; nothing is taken from the game's data. Its words are in the phone's language (lang.h). */
 #include "launcher.h"
+#include "menu_bg.h"
 #include "lang.h"
 #include "patch.h"
 #include "online.h"
@@ -1634,16 +1635,24 @@ static const uint32_t *backdrop_gold(void) {
     free(bg);
     if (!(bg = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH))) { made = 0; return NULL; }
     made = K;
-    for (int py = 0; py < BH; py++)
+    for (int py = 0; py < BH; py++) {
+        const float fy = clampf(((float)py + 0.5f) * MENU_BG_H / (float)BH - 0.5f, 0, MENU_BG_H - 1.001f);
+        const int y0 = (int)fy; const float ty = fy - y0;
         for (int qx = 0; qx < BW; qx++) {
-            const float x = ((float)qx + 0.5f) / K, y = ((float)py + 0.5f) / K;
-            uint32_t c = lerp_rgb(RGB(22, 20, 14), RGB(3, 3, 3), clampf(y / H * 1.1f, 0, 1));
-            const float gx = x - 410, gy = y - 20;
-            c = mix(c, RGB(150, 110, 12), expf(-(gx * gx + gy * gy) / (2 * 110.0f * 110.0f)) * 0.45f);
-            const float band = sinf((x * 0.9f + y * 2.2f) / 38.0f);
-            if (band > 0.84f) c = mix(c, RGB(230, 180, 40), (band - 0.84f) * 5.5f * 0.05f);
-            bg[py * BW + qx] = c;
+            const float fx = clampf(((float)qx + 0.5f) * MENU_BG_W / (float)BW - 0.5f, 0, MENU_BG_W - 1.001f);
+            const int x0 = (int)fx; const float tx = fx - x0;
+            float c[3];
+            for (int k = 0; k < 3; k++) {
+                const unsigned char *p = menu_bg_rgb + (size_t)(y0 * MENU_BG_W + x0) * 3 + k;
+                const float a0 = p[0] + (p[3] - p[0]) * tx;
+                const float a1 = p[MENU_BG_W * 3] + (p[MENU_BG_W * 3 + 3] - p[MENU_BG_W * 3]) * tx;
+                c[k] = a0 + (a1 - a0) * ty;
+            }
+            /* a touch darker on the left, where the buttons are, so the text reads */
+            const float shade = 0.55f + 0.45f * clampf(fx / (MENU_BG_W * 0.6f), 0, 1);
+            bg[py * BW + qx] = RGB((int)(c[0] * shade), (int)(c[1] * shade), (int)(c[2] * shade));
         }
+    }
     return bg;
 }
 
