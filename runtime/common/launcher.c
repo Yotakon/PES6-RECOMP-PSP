@@ -21,6 +21,7 @@
 
 #include "settings.h"
 #include "ui_font.h"
+#include "ui_bg.h"
 
 #define W 480              /* the layout is in 480x272 units... */
 #define H 272
@@ -329,22 +330,46 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 /* The backdrop, made once per scale: deep blue fading to black, a cool glow up on the right,
  * a faint horizon line with its bloom and a few slow diagonal light bands -- the PS2's
  * system screens, not the game's menus. */
-static const uint32_t *backdrop(void) {
-    static uint32_t *bg;
-    static int made;                           /* the K it was made for */
-    if (made == K) return bg;
-    free(bg);
-    if (!(bg = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH))) { made = 0; return NULL; }
-    made = K;
+static void bg_sample(float u, float v, float *r, float *g, float *b) {   /* the photo, bilinear; u, v in 0..1 */
+    float x = clampf(u, 0, 1) * (UI_BG_W - 1), y = clampf(v, 0, 1) * (UI_BG_H - 1);
+    const int x0 = (int)x, y0 = (int)y, x1 = x0 + 1 < UI_BG_W ? x0 + 1 : x0, y1 = y0 + 1 < UI_BG_H ? y0 + 1 : y0;
+    const float fx = x - (float)x0, fy = y - (float)y0;
+    const int xs[4] = { x0, x1, x0, x1 }, ys[4] = { y0, y0, y1, y1 };
+    const float wt[4] = { (1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy };
+    *r = *g = *b = 0;
+    for (int i = 0; i < 4; i++) {
+        const unsigned c = UI_BG[(ys[i] * UI_BG_W + xs[i]) * 2] | (UI_BG[(ys[i] * UI_BG_W + xs[i]) * 2 + 1] << 8);
+        *r += (float)((c >> 11) * 255 / 31) * wt[i];
+        *g += (float)(((c >> 5) & 63) * 255 / 63) * wt[i];
+        *b += (float)((c & 31) * 255 / 31) * wt[i];
+    }
+}
+
+/* The backdrop, made once per scale and per kind: the hub shows the photo (a little darker to
+ * the left, under the list); inside a category it is dimmed, still there so you know you are in
+ * a menu. */
+static const uint32_t *backdrop(int dim) {
+    static uint32_t *bgs[2];
+    static int made[2];                        /* the K each was made for */
+    if (made[dim] == K && bgs[dim]) return bgs[dim];
+    free(bgs[dim]);
+    uint32_t *bg = bgs[dim] = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
+    if (!bg) { made[dim] = 0; return NULL; }
+    made[dim] = K;
+    const float cover = ((float)W / (float)H) / ((float)UI_BG_W / (float)UI_BG_H);
     for (int py = 0; py < BH; py++)
         for (int qx = 0; qx < BW; qx++) {
             const float x = ((float)qx + 0.5f) / K, y = ((float)py + 0.5f) / K;     /* layout units */
-            uint32_t c = lerp_rgb(RAW(14, 12, 10), RAW(2, 2, 2), clampf(y / H * 1.1f, 0, 1));
-            const float gx = x - 410, gy = y - 120;                                  /* a warm glow on the right */
-            c = mix(c, RAW(120, 84, 28), expf(-(gx * gx + gy * gy) / (2 * 110.0f * 110.0f)) * 0.30f);
-            const float vx = x / W - 0.5f, vy = y / H - 0.5f;                        /* vignette */
-            c = mix(c, RAW(0, 0, 0), clampf((vx * vx + vy * vy) * 1.1f, 0, 0.7f));
-            bg[py * BW + qx] = c;
+            float r, g, b;
+            bg_sample(0.5f + (x / W - 0.5f) * cover, y / H, &r, &g, &b);
+            float k = dim ? 0.38f : 0.92f;                                          /* brightness */
+            const float side = clampf(1.0f - (x - 20) / 230.0f, 0, 1);              /* shade under the list */
+            k *= 1.0f - side * (dim ? 0.30f : 0.55f);
+            const float vx = x / W - 0.5f, vy = y / H - 0.5f;
+            k *= 1.0f - clampf((vx * vx + vy * vy) * 0.9f, 0, 0.5f);
+            const float lum = (r + g + b) / 3;                                      /* a little warmth to match the gold */
+            r = (r * 0.8f + lum * 0.2f + 6) * k; g = (g * 0.8f + lum * 0.2f + 4) * k; b = (b * 0.8f + lum * 0.2f) * k;
+            bg[py * BW + qx] = RAW((int)clampf(r, 0, 255), (int)clampf(g, 0, 255), (int)clampf(b, 0, 255));
         }
     return bg;
 }
@@ -1702,7 +1727,7 @@ static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus
         rrect2(px, x, y, w, h, 4, 0, GOLD_HI, GOLD_LO, 1);
         rrect(px, x, y, w, h, 4, 0.7f, RAW(255, 236, 170), 0.9f);
     } else {
-        rrect2(px, x, y, w, h, 4, 0, RAW(34, 28, 16), RAW(14, 12, 8), 0.9f);
+        rrect2(px, x, y, w, h, 4, 0, RAW(34, 28, 16), RAW(14, 12, 8), 0.78f);
         rrect(px, x, y, w, h, 4, 0.6f, RAW(150, 112, 40), 0.55f);
     }
 }
@@ -1863,7 +1888,7 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 
 void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
-    const uint32_t *bg = backdrop();
+    const uint32_t *bg = backdrop(l->page || l->cat);
     if (bg) memcpy(px, bg, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
     if (l->page == 3) { online_draw(l, px); return; }
     if (l->page == 2) { patches_draw(l, px); return; }
@@ -1881,7 +1906,7 @@ static const struct { const char *en, *es; float x, w; } EDITOR_BTN[PES6_EDITOR_
 
 void pes6_launcher_draw_editor(uint32_t *px, int scale, const char *help, int focus) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
-    const uint32_t *bg = backdrop();
+    const uint32_t *bg = backdrop(1);
     if (bg) memcpy(px, bg, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
     text_draw(px, ROW_X, 16, L("Edit", "Editar"), &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
     for (int i = 0; i < PES6_EDITOR_BUTTONS; i++) {
