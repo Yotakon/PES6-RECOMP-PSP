@@ -136,6 +136,10 @@ static struct {
     VkPipeline ov_pipe;
     VkShaderModule ov_vs, ov_fs;
     VkSampler font_samp;
+    int rot;                         /* pre-rotated swapchain: 0 none, 1/2/3 = ROTATE_90/180/270 */
+    int lg_w, lg_h;                  /* the window as the player holds the phone (what the host draws in) */
+    gl_tex rtex;                     /* the letterboxed picture, upright, in lg_w x lg_h: turned onto the swapchain by a quad */
+    int rtex_w, rtex_h;
     char gpu_name[256];
     struct {                         /* the picture blitted to the window and not yet presented (pes6_vk_swap) */
         int active, in_ov;
@@ -420,13 +424,25 @@ static int vk_make_swapchain(void) {
     /* The game draws upright, so ask for IDENTITY and let the compositor rotate. With IDENTITY the extent is
      * the window's own (currentExtent, unswapped); swapping it is only for a pre-rotated swapchain. */
     VkSurfaceTransformFlagBitsKHR pre = cap.currentTransform;
-    const char *vp = getenv("PES6_VK_PRE");                 /* test: 0 identity, 1 identity + swapped extent, 2 the current one */
+    const char *vp = getenv("PES6_VK_PRE");                 /* test: 0 auto, 1 identity + swapped extent, 2 the current one, 3 no pre-rotation */
     const int mode_pre = vp ? atoi(vp) : 0;
-    if (mode_pre != 2 && (cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)) pre = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-    if (mode_pre == 1) { si.imageExtent.width = cap.currentExtent.height; si.imageExtent.height = cap.currentExtent.width; }
-    fprintf(stderr, "ge_vk: surface current=%dx%d transform=0x%x supported=0x%x -> pre=0x%x extent=%ux%u (mode %d)\n",
+    G.rot = 0; G.lg_w = (int)cap.currentExtent.width; G.lg_h = (int)cap.currentExtent.height;
+    /* Phones report the panel's own (portrait) extent with ROTATE_90/270 when the game is held sideways: an
+     * IDENTITY swapchain then comes out turned and stretched. Match the transform and turn the picture
+     * ourselves (a quad in the overlay pass). The emulator reports a landscape extent: it keeps IDENTITY. */
+    const int tq = pre == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR ? 1 : pre == VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR ? 2
+                 : pre == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR ? 3 : 0;
+    const int portrait = cap.currentExtent.height > cap.currentExtent.width;
+    if (mode_pre == 0 && tq && ((tq != 2 && portrait) || tq == 2)) {
+        G.rot = tq;
+        if (tq != 2) { G.lg_w = (int)cap.currentExtent.height; G.lg_h = (int)cap.currentExtent.width; }
+    } else {
+        if (mode_pre != 2 && (cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)) pre = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        if (mode_pre == 1) { si.imageExtent.width = cap.currentExtent.height; si.imageExtent.height = cap.currentExtent.width; }
+    }
+    fprintf(stderr, "ge_vk: surface current=%dx%d transform=0x%x supported=0x%x -> pre=0x%x extent=%ux%u rot=%d logical=%dx%d (mode %d)\n",
             (int)cap.currentExtent.width, (int)cap.currentExtent.height, (unsigned)cap.currentTransform,
-            (unsigned)cap.supportedTransforms, (unsigned)pre, si.imageExtent.width, si.imageExtent.height, mode_pre);
+            (unsigned)cap.supportedTransforms, (unsigned)pre, si.imageExtent.width, si.imageExtent.height, G.rot, G.lg_w, G.lg_h, mode_pre);
     si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     si.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; si.preTransform = pre;
     si.compositeAlpha = (cap.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
@@ -551,7 +567,7 @@ static int vk_make_overlay(void) {
         VKOK(vkCreateFramebuffer(G.dev, &fi, NULL, &G.sc_fb[i]));
     }
     if (!G.ov_pl) {
-        VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT, 0, 2 * sizeof(float) };
+        VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT, 0, 3 * sizeof(float) };
         VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
         pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
         VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.ov_pl));
@@ -1231,6 +1247,61 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
 
 /* ---- presenting and reading back --------------------------------------------------------------- */
 
+/* The upright picture's image (lg_w x lg_h), made when the window changes; leaves it in TRANSFER_DST. */
+static int vk_rot_target(VkCommandBuffer cb, int w, int h) {
+    if (G.rtex.img_valid && (G.rtex_w != w || G.rtex_h != h)) { vkDeviceWaitIdle(G.dev); vk_drop_tex_image(&G.rtex); }
+    if (!G.rtex.img_valid) {
+        if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+                          &G.rtex.img, &G.rtex.mem, &G.rtex.view) != 0) return -1;
+        G.rtex.img_valid = 1; G.rtex_w = w; G.rtex_h = h;
+        if (!G.rtex.set[0]) {
+            VkDescriptorSetLayout l4[4] = { G.dsl, G.dsl, G.dsl, G.dsl };
+            VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 4; ai.pSetLayouts = l4;
+            VKOK(vkAllocateDescriptorSets(G.dev, &ai, G.rtex.set));
+        }
+        vk_write_sets(&G.rtex);
+    }
+    vk_barrier(cb, G.rtex.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    return 0;
+}
+
+static void vk_ov_begin(VkCommandBuffer cb) {
+    VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+    bi.renderPass = G.ov_rp; bi.framebuffer = G.sc_fb[G.pend.idx]; bi.renderArea.extent = G.sc_ext;
+    vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pipe);
+    VkViewport vp = { 0, 0, (float)G.sc_ext.width, (float)G.sc_ext.height, 0.0f, 1.0f };
+    VkRect2D sc = { { 0, 0 }, G.sc_ext };
+    vkCmdSetViewport(cb, 0, 1, &vp);
+    vkCmdSetScissor(cb, 0, 1, &sc);
+    G.pend.in_ov = 1;
+}
+
+/* Turn the upright picture onto the pre-rotated swapchain: one quad over the window (ov.frag shape 20). */
+static void vk_rot_quad(VkCommandBuffer cb) {
+    vk_frame *f = &G.fr[G.fidx];
+    float v[6][10];
+    static const float c[6][2] = { {0,0}, {1,0}, {1,1}, {0,0}, {1,1}, {0,1} };
+    for (int i = 0; i < 6; i++) {
+        v[i][0] = c[i][0] * (float)G.lg_w; v[i][1] = c[i][1] * (float)G.lg_h;
+        v[i][2] = c[i][0]; v[i][3] = c[i][1];
+        v[i][4] = v[i][5] = v[i][6] = 1.0f;
+        v[i][7] = 20.0f; v[i][8] = 0.0f; v[i][9] = 1.0f;
+    }
+    const VkDeviceSize bytes = sizeof v, off = f->voff;
+    if (off + bytes > VK_VBUF_BYTES) return;
+    memcpy((char *)f->vmap + off, v, sizeof v);
+    f->voff += (bytes + 15) & ~(VkDeviceSize)15;
+    vk_ov_begin(cb);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &G.rtex.set[0], 0, NULL);
+    const float pc[3] = { (float)G.lg_w, (float)G.lg_h, (float)G.rot };
+    vkCmdPushConstants(cb, G.ov_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof pc, pc);
+    vkCmdBindVertexBuffers(cb, 0, 1, &f->vbuf, &off);
+    vkCmdDraw(cb, 6, 1, 0, 0);
+}
+
 /* Show a picture on the window: a GPU target (`t`) or w x h RGBA from memory, letterboxed to the
  * picture's shape and filtered. One command buffer: [upload], blit, present. */
 static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh) {
@@ -1289,7 +1360,7 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT };
     vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
     /* letterbox to the picture's shape */
-    const int ww = (int)G.sc_ext.width, wh = (int)G.sc_ext.height;
+    const int ww = G.rot ? G.lg_w : (int)G.sc_ext.width, wh = G.rot ? G.lg_h : (int)G.sc_ext.height;
     int bw = ww, bh = (int)((long long)ww * sh / sw);
     if (bh > wh) { bh = wh; bw = (int)((long long)wh * sw / sh); }
     const int bx = (ww - bw) / 2, by = (wh - bh) / 2;
@@ -1299,6 +1370,16 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     blit.srcOffsets[1].x = sw; blit.srcOffsets[1].y = sh; blit.srcOffsets[1].z = 1;
     blit.dstOffsets[0].x = bx; blit.dstOffsets[0].y = by;
     blit.dstOffsets[1].x = bx + bw; blit.dstOffsets[1].y = by + bh; blit.dstOffsets[1].z = 1;
+    if (G.rot) {
+        if (vk_rot_target(cb, ww, wh) != 0) { vkEndCommandBuffer(cb); return; }
+        VkClearColorValue blk = { { 0, 0, 0, 1 } };
+        vkCmdClearColorImage(cb, G.rtex.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &blk, 1, &range);
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+        vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, G.rtex.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                       G.smooth_present ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+        vk_barrier(cb, G.rtex.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+    } else
     vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
                    G.smooth_present ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
     if (!rgba)
@@ -1308,6 +1389,7 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     /* The frame stays open: the host may draw the touch controls over it (pes6_vk_overlay), then
      * pes6_vk_swap() submits and presents -- the place eglSwapBuffers had. */
     G.pend.active = 1; G.pend.in_ov = 0; G.pend.cb = cb; G.pend.idx = idx;
+    if (G.rot) vk_rot_quad(cb);
 }
 
 /* The picture (and the controls, if any) go to the window. */
@@ -1365,20 +1447,10 @@ void pes6_vk_overlay(const void *verts, int n, int w, int h) {
     const VkDeviceSize off = f->voff;
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     VkCommandBuffer cb = G.pend.cb;
-    if (!G.pend.in_ov) {
-        VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
-        bi.renderPass = G.ov_rp; bi.framebuffer = G.sc_fb[G.pend.idx]; bi.renderArea.extent = G.sc_ext;
-        vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pipe);
-        VkViewport vp = { 0, 0, (float)G.sc_ext.width, (float)G.sc_ext.height, 0.0f, 1.0f };
-        VkRect2D sc = { { 0, 0 }, G.sc_ext };
-        vkCmdSetViewport(cb, 0, 1, &vp);
-        vkCmdSetScissor(cb, 0, 1, &sc);
-        G.pend.in_ov = 1;
-    }
+    if (!G.pend.in_ov) vk_ov_begin(cb);
     VkDescriptorSet ds = G.font.img_valid ? G.font.set[0] : G.dummy.set[0];
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &ds, 0, NULL);
-    const float size[2] = { (float)w, (float)h };
+    const float size[3] = { (float)w, (float)h, (float)G.rot };
     vkCmdPushConstants(cb, G.ov_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof size, size);
     vkCmdBindVertexBuffers(cb, 0, 1, &f->vbuf, &off);
     vkCmdDraw(cb, (uint32_t)n, 1, 0, 0);
