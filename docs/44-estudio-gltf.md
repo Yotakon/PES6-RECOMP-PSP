@@ -78,8 +78,9 @@ Por categoría de contenido, directamente dentro del parche (`<mods>/<id>/`), si
 <mods>/<id>/
   mod.json
   save/                          (como hoy)
-  kits/<equipo>/                 equipaciones: ga/gb/pa/pb... .png + map.txt
-  faces/  hair/  boots/  gloves/ un .glb por objeto (opcional .png con su nombre) + map.txt
+  kits/<equipo>/                 ga gb (portero, con sus guantes) pa pb; gc pc... = kits extra; .png + map.txt
+  skins/<id jugador>/            tatuajes y accesorios (vendaje...), ver 8.1
+  faces/  hair/  boots/          un .glb por objeto (opcional .png con su nombre) + map.txt
   balls/  goals/  stadiums/      idem; el balón es la primera prueba
   crests/  adboards/  scoreboards/   solo .png
   afs/  commentary/              como hoy
@@ -91,22 +92,22 @@ Reglas:
 - El cargador de categorías es nuevo; `faces/` y `textures/` ya existen y se mantienen compatibles (`faces/<id>.png` (los `.pam` se eliminan, ver §8.2)).
 - Los ids de equipo y jugador salen de la base de datos del juego (`faces.c` ya mapea personaje -> id), no de hashes: arregla el límite de Kitserver en `docs/38` §0.2 si se añade el gancho de equipación por equipo.
 
-### 8.1 `textures/` (opcional) y tatuajes
+### 8.1 `skins/`: tatuajes y accesorios (sustituye a `players/`, `gloves/` y `textures/`)
 
-Decisión del usuario: el césped va en `stadiums/`, y la interfaz y los menús en `afs/`. `textures/` no forma parte del conjunto de carpetas de un parche: no se crea por defecto. Si el usuario la crea, el juego la lee (reemplazo por hash, solo `.png`), pero es un recurso avanzado sin categoría.
-
-Tatuajes y piel de un jugador, en su categoría y por id de jugador:
+- **`gloves/` no existe:** los guantes del portero van en la textura de su kit (`ga`, `gb`...).
+- **Kits:** `kits/<nombre del equipo>/` con `ga gb` (portero), `pa pb` (jugadores) y letras más allá de b (`gc pc`...) para kits extra.
+- **`skins/<id jugador>/`:** lo que se pinta encima de la piel de un jugador concreto: tatuajes, vendajes en la mano, etc. PNG con alfa:
 
 ```
-players/<id jugador>/
-    body.png                  sustituye la piel del cuerpo (128x64 en el original)
-    tattoo_<zona>.png         capa con alfa encima de la piel
-    map.txt                   zona -> rectangulo (x,y,w,h) en la textura del cuerpo
+skins/<id jugador>/
+    <nombre>.png          capa con alfa (tattoo_brazo.png, vendaje_mano.png...)
+    map.txt               nombre -> rectangulo (x,y,w,h) en la textura del cuerpo
 ```
 
 - El id sale de `model_render` + `faces.c` (personaje -> ficha -> id), como las caras.
-- Los tatuajes se componen una vez al cargar, sobre los texels de la piel, y se entregan con `pes6_ge_set_tex_swap`.
-- Pendiente: medir el despliegue UV de la piel (`PES6_GE_UVDUMP=f,128x64`).
+- Las capas se componen una vez al cargar sobre los texels de la piel y se entregan con `pes6_ge_set_tex_swap`.
+- Pendiente: medir el despliegue UV de la piel (`PES6_GE_UVDUMP=f,128x64`) para saber dónde cae cada zona.
+- `textures/` (reemplazo por hash) sigue siendo opcional: no se crea por defecto y solo se lee si el usuario la crea.
 
 ### 8.2 Solo PNG (se elimina `.pam`)
 
