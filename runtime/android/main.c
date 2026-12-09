@@ -2818,6 +2818,10 @@ static const char *pick_root(struct android_app *app) {
     static const char *const sub[] = { "drivers", "mods", "audio" };
     char p[300];
     for (size_t i = 0; i < sizeof sub / sizeof sub[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, sub[i]); mkdir(p, 0755); }
+    /* mods/: the layout of Kitserver 6 (PC) without its GDB -- one folder per kind of asset */
+    static const char *const kinds[] = { "kits", "faces", "hair", "balls", "boots", "crests", "fonts",
+        "adboards", "scoreboards", "nets", "goals", "turf", "stadiums", "textures", "afs", "commentary", "music" };
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) { snprintf(p, sizeof p, "%s/mods/%s", root, kinds[i]); mkdir(p, 0755); }
     snprintf(p, sizeof p, "%s/drivers", root);
     if (access(root, W_OK) != 0 || access(p, W_OK) != 0) return fallback;
     return root;
