@@ -361,6 +361,7 @@ typedef struct {
     int w, h, fmt, bufw, swizzled;
     const uint32_t *repl;
     uint64_t used_at;
+    uint64_t queued;                 /* g_flush_seq when a queued draw last used it */
     int opaque;
 } gl_tex;
 
@@ -1290,6 +1291,7 @@ static uint32_t g_ncmds, g_nverts;
  * This runs for every textured primitive, so the common case must be nearly
  * free: what identifies the content (tex_hash, ge.c) is worked out once per
  * draw, entries are found through a small hash index (not a scan). */
+static uint64_t g_flush_seq = 1;     /* counts the submissions of queued draws (gl_tex.queued) */
 static int g_tex_opaque;             /* of the texture gl_texture just returned */
 
 GE_STAGE static int gl_texture(const draw_ctx *c) {
@@ -1316,7 +1318,7 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
     /* Content check on every use (a game may redraw a texture in place between
      * two primitives): the 48-sample hash of tex_hash (ge.c), once per draw. */
     const uint32_t dh = t->sample;
-    if (e && e->data_hash == dh) { e->used_at = G.tick; g_tex_opaque = e->opaque; return (int)(e - G.tex) + 1; }
+    if (e && e->data_hash == dh) { e->used_at = G.tick; e->queued = g_flush_seq; g_tex_opaque = e->opaque; return (int)(e - G.tex) + 1; }
     if (!e) e = victim;
 
     static uint32_t pixels[512 * 512];
@@ -1328,8 +1330,12 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
         for (int y = 0; y < t->h; y++)
             for (int x = 0; x < t->w; x++) pixels[y * t->w + x] = tex_fetch(t, x, y);
     }
-    gl_flush();                      /* the upload rebinds state the pending batch relies on */
+    /* Only a slot a queued draw still points at must wait for those draws to be sent: the copy is ordered
+     * after everything already submitted and before what is submitted later, so any other slot can be
+     * filled in the middle of a batch (one render pass per frame instead of one per texture). */
+    if (e->queued == g_flush_seq) gl_flush();
     if (vk_upload_texture(e, up, uw, uh) != 0) return 0;
+    e->queued = g_flush_seq;
     e->addr = addr; e->w = t->w; e->h = t->h; e->fmt = t->fmt; e->bufw = t->bufw;
     e->swizzled = t->swizzled; e->clut_hash = ch; e->data_hash = dh; e->repl = t->repl;
     e->used_at = G.tick;
@@ -1528,7 +1534,7 @@ static void gl_flush(void) {
     VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
     ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
     VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = 0; return; }
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = 0; g_flush_seq++; return; }
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
@@ -1543,6 +1549,7 @@ static void gl_flush(void) {
     g_gl_flushes++;
     g_gl_ns[0] += g_ncmds;           /* reused as a command counter */
     g_ncmds = g_nverts = 0;
+    g_flush_seq++;
 }
 /* Queue the n transformed vertices in g_verts as primitive `type`. */
 GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
