@@ -3,7 +3,7 @@ name: App Release
 # Compila la app para Android ARM64 (OpenGL ES y Vulkan en el mismo APK), la firma con ANDROID_KEY y
 # publica una release versionada (v1.0.N, desde 1.0.0) en este repo. El APK no lleva datos del juego
 # (android_build.sh lo comprueba): cada uno pone su ISO. Los datos para compilar (ELF/ISO) se bajan en
-# el runner con PRIVATE_REPO_TOKEN y no se publican.
+# el runner con PRIVATE_REPO_TOKEN (ISO de Yotakon/PES-PSP) y no se publican.
 on:
   workflow_dispatch:
     inputs:
@@ -24,9 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      PRIV_REPO: Yotakon/PES6-Recomp           # solo datos del build (ELF/ISO); no se publica nada alli
       PUB_REPO: ${{ github.repository }}       # los APK se publican en este repo
-      DATA_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     steps:
       # Falla al instante si faltan los secretos (en vez de a la hora de compilar).
@@ -40,13 +38,6 @@ jobs:
 
       - name: Liberar disco
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
-
-      # Perfiles de analisis (semillas, funciones) del repo CI.
-      - uses: actions/checkout@v4
-        with:
-          repository: Yotakon/PES6-Recomp-CI
-          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
-          path: ci
 
       - uses: actions/checkout@v4
         with:
@@ -78,19 +69,16 @@ jobs:
           sudo apt-get install -y -qq cmake ninja-build g++ python3 python3-pip zip unzip binutils
           python3 -m pip install --quiet --break-system-packages pillow
 
-      - name: Datos (ELF + ISO)
+      # La ISO sale de la release material-C de Yotakon/PES-PSP (privada); el ELF se saca de ella mas abajo.
+      - name: Datos (ISO)
         env:
           GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p fork/build fork/data /tmp/iso
-          gh release download corpus --pattern pes6_EBOOT.ELF --dir /tmp/iso -R "$PRIV_REPO" --clobber
-          cp /tmp/iso/pes6_EBOOT.ELF fork/build/EBOOT.elf
-          gh release download material-C --pattern ULES00476.iso --dir /tmp/iso \
-            -R Yotakon/PES-PSP --clobber || \
-          gh release download datos-iso --pattern '*.iso' --dir /tmp/iso -R "$PRIV_REPO" --clobber
-          mv /tmp/iso/*.iso fork/data/pes6.iso
-          ls -l fork/build/EBOOT.elf fork/data/pes6.iso
+          gh release download material-C --pattern ULES00476.iso --dir /tmp/iso -R Yotakon/PES-PSP --clobber
+          mv /tmp/iso/ULES00476.iso fork/data/pes6.iso
+          ls -l fork/data/pes6.iso
 
       - name: Emitir C (allegrexrecomp)
         working-directory: fork
@@ -99,11 +87,20 @@ jobs:
           cmake -S third_party/psprecomp -B third_party/psprecomp/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           ninja -j3 -C third_party/psprecomp/build allegrexrecomp
           AR=third_party/psprecomp/build/tools/allegrexrecomp/allegrexrecomp
+          # EBOOT.elf: el EBOOT.BIN de la ISO, descifrado con pspdecrypt (claves KIRK embebidas)
+          mkdir -p data/extracted
+          $AR extract data/pes6.iso SYSDIR data/extracted
+          git clone --depth 1 https://github.com/John-K/pspdecrypt /tmp/pspdecrypt
+          cmake -S /tmp/pspdecrypt -B /tmp/pspdecrypt/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/pspdecrypt/build -j3
+          PD=$(find /tmp/pspdecrypt/build -maxdepth 2 -type f -name pspdecrypt | head -1)
+          "$PD" data/extracted/PSP_GAME_SYSDIR_EBOOT.BIN -o build/EBOOT.elf
+          ls -l build/EBOOT.elf
           mkdir -p build/gen build/gen_ovl
-          # semillas: funciones y destinos de tablas del analisis del repo CI
-          cat ../ci/profiles/pes6/analysis/pes6_semillas_auto.csv > build/seeds_ghidra_ppsspp.txt
-          tail -n +2 ../ci/profiles/pes6/analysis/pes6_functions_full.csv | cut -d, -f2 >> build/seeds_ghidra_ppsspp.txt
-          cut -d, -f4 ../ci/profiles/pes6/analysis/pes6_tablas_destinos.csv | grep -i '^0x0' >> build/seeds_ghidra_ppsspp.txt || true
+          # semillas: funciones y destinos de tablas del analisis (tools/analysis)
+          cat tools/analysis/pes6_semillas_auto.csv > build/seeds_ghidra_ppsspp.txt
+          tail -n +2 tools/analysis/pes6_functions_full.csv | cut -d, -f2 >> build/seeds_ghidra_ppsspp.txt
+          cut -d, -f4 tools/analysis/pes6_tablas_destinos.csv | grep -i '^0x0' >> build/seeds_ghidra_ppsspp.txt || true
           sed -i 's/^0x//' build/seeds_ghidra_ppsspp.txt; sort -u -o build/seeds_ghidra_ppsspp.txt build/seeds_ghidra_ppsspp.txt
           wc -l build/seeds_ghidra_ppsspp.txt
           export ALLEGREX_SEEDS=build/seeds_ghidra_ppsspp.txt
