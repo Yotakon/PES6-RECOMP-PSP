@@ -1293,6 +1293,11 @@ static void ov_draw(void) {
                 ov_quad(sx + g_stick_x * sr, sy + g_stick_y * sr, sr * 0.40f, sr * 0.40f, OV_FLOW, running,
                         g_flow_col[0], g_flow_col[1], g_flow_col[2], 0);
         }
+    } else if (!dpad_mode() && g_stick_id < 0 && in_match() && !g_ed.on) {
+        /* idle: the stick's well and knob faintly where the thumb is expected, so the control is always visible */
+        const float ix = mirror_x(0.20f) * (float)g_w, iy = 0.62f * H;
+        ov_quad(ix, iy, sr, sr, OV_STICK, 0, 1.0f, 1.0f, 1.0f, 2.0f);
+        ov_quad(ix, iy, sr * 0.36f, sr * 0.36f, OV_KNOB, 0, 0.88f, 0.90f, 0.94f, 1);
     } else if (!dpad_mode() && g_stick_id >= 0) {
         /* the dashed walk/run ring only when the rim runs (radius > 1 hides it) */
         ov_quad(sx, sy, sr, sr, OV_STICK, moving, 1.0f, 1.0f, 1.0f,
@@ -2221,6 +2226,33 @@ static _Atomic int g_ltext_state;                /* 0 none, 1 asked, 2 answered 
 static int g_ltext_ok;
 static char g_ltext[96];
 
+/* The engine running now (libpes6_gl.so / libpes6_vk.so, loader.c): changing the Graphics row
+ * relaunches the app so the loader picks the other one. */
+#ifdef PES6_USE_VK
+#define RUNNING_GFX GFX_VK
+#else
+#define RUNNING_GFX GFX_GL
+#endif
+static void restart_app(void) {
+    JavaVM *vm = g_app->activity->vm;
+    JNIEnv *env = NULL;
+    if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) return;
+    jobject act = g_app->activity->clazz;
+    jclass ac = (*env)->GetObjectClass(env, act);
+    jobject pm = (*env)->CallObjectMethod(env, act, (*env)->GetMethodID(env, ac, "getPackageManager", "()Landroid/content/pm/PackageManager;"));
+    jobject name = (*env)->CallObjectMethod(env, act, (*env)->GetMethodID(env, ac, "getPackageName", "()Ljava/lang/String;"));
+    jclass pc = (*env)->GetObjectClass(env, pm);
+    jobject in = (*env)->CallObjectMethod(env, pm, (*env)->GetMethodID(env, pc, "getLaunchIntentForPackage",
+                 "(Ljava/lang/String;)Landroid/content/Intent;"), name);
+    if (in) {
+        jclass ic = (*env)->GetObjectClass(env, in);
+        (*env)->CallObjectMethod(env, in, (*env)->GetMethodID(env, ic, "addFlags", "(I)Landroid/content/Intent;"), 0x10008000);
+        (*env)->CallVoidMethod(env, act, (*env)->GetMethodID(env, ac, "startActivity", "(Landroid/content/Intent;)V"), in);
+    }
+    (*env)->ExceptionClear(env);
+    _exit(0);
+}
+
 static const pes6_version *choose_version(const char *io_root, const char *mods) {
     pes6_version *v = g_versions;
     static pes6_settings settings;
@@ -2257,13 +2289,14 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
                 float y0, y1, unused;
                 pes6_launcher_window_point(0, 0, g_w, g_h, &unused, &y0);
                 pes6_launcher_window_point(0, g_scroll_px, g_w, g_h, &unused, &y1);
-                if (l.page) pes6_launcher_scroll(&l, -(y1 - y0) * 272.0f);
+                if (l.page == 1) pes6_launcher_scroll(&l, -(y1 - y0) * 272.0f);
                 g_scroll_px = 0;
             }
             const uint32_t back = g_back ? 0x2000u : 0;      /* Back as circle: the page's way out */
             g_back = 0;
             i = pes6_launcher_update(&l, g_touch_buttons | g_key_buttons | pad_buttons(1) | back, tap, tx, ty);
-            if (l.page) menu_preview(&l, &settings);
+            if (l.page == 1) menu_preview(&l, &settings);
+            if (i == PES6_LAUNCHER_QUIT) { ANativeActivity_finish(g_app->activity); return NULL; }
             if (i == PES6_LAUNCHER_EDIT_CONTROLS) {         /* the layout of the scheme now chosen */
                 pes6_settings_current = settings;
                 if (edit_controls(px) != 0) return NULL;
@@ -2292,6 +2325,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         }
         snprintf(settings.version, sizeof settings.version, "%s", v[i].id);
         pes6_settings_save(&settings, io_root);
+        if (settings.gfx != RUNNING_GFX && !getenv("PES6_GFX_FALLBACK")) restart_app();         /* the other engine: relaunch */
     }
     if (i < 0) i = 0;
     pes6_settings_current = settings;
@@ -2704,7 +2738,19 @@ void android_main(struct android_app *app) {
     int scale = g_h / 272;
     if (scale > 3) scale = 3;
     if (scale < 1) scale = 1;
-    if (pes6_ge_gl_enable(scale) != 0) { LOGE("GPU rasterizer failed to start"); return; }
+    if (pes6_ge_gl_enable(scale) != 0) {
+        LOGE("GPU rasterizer failed to start");
+#ifdef PES6_USE_VK
+        {   /* no usable Vulkan on this phone: back to OpenGL ES and relaunch */
+            pes6_settings fix;
+            pes6_settings_load(&fix, dir);
+            fix.gfx = GFX_GL;
+            pes6_settings_save(&fix, dir);
+            restart_app();
+        }
+#endif
+        return;
+    }
 #ifdef PES6_USE_VK
     {
         const char *gpu = pes6_vk_gpu_name();
@@ -2775,7 +2821,7 @@ void android_main(struct android_app *app) {
         scale = pes6_settings_scale(cs, g_h);
         pes6_ge_gl_configure(scale, cs->quality == QUALITY_HIGH, cs->quality != QUALITY_LOW);
         setup_commentary(dir, mods);
-        pes6_camera_set_distance(pes6_settings_camera_distance(cs));
+        pes6_high_lod(cs->quality == QUALITY_HIGH);       /* Calidad alta: model detail at every distance */
         const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
         pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */
         /* the match in the screen's shape (docs/31), unless the player keeps the PSP's 16:9

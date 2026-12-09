@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Not debuggable: a debuggable app runs the framework's Java interpreted, and the touch input
          path alone cost ~14% of a core on the Redmi (docs/32 §8). profileable keeps simpleperf. -->
-    <application android:label="PES6" android:icon="@mipmap/ic_launcher" android:hasCode="true" android:debuggable="false">
+    <application android:label="PES 6 Recomp" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:hasCode="true" android:debuggable="false">
         <profileable android:shell="true" />
         <activity android:name="android.app.NativeActivity" android:exported="true"
             android:screenOrientation="sensorLandscape"

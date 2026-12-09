@@ -36,7 +36,9 @@ typedef struct {
     int sel;            /* highlighted row of the open category */
     uint32_t held;      /* buttons down at the last update: act on presses only */
     /* The Controls screen (Android, docs/19 §9), a page of this same menu. */
-    int page;           /* 0 the settings, 1 Controls, 2 Patches */
+    int page;           /* 4 the main menu (first), 5 Settings, 1 Controls, 2 Patches, 3 Online; 0 the old one-page settings */
+    int menu_sel;       /* the main menu's focus: Jugar, Ajustes, Salir */
+    int set_sec, set_row, set_in;   /* Settings: the section, the row in it, and whether the focus is on the rows */
     int ctl_sel;        /* its pad focus: a scheme, or CTRL_COUNT for Editar */
     float scroll;       /* its text, in 480x272 units from the top */
     pes6_preview_control preview[PES6_PREVIEW_MAX];   /* the scheme's picture, from the host */
@@ -85,6 +87,8 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *rgba, int scale);
  * name, a room's): the host asks with l->text_title, starting from l->text_initial, and answers
  * with pes6_launcher_text_done. */
 #define PES6_LAUNCHER_TEXT (-6)
+/* ...or PES6_LAUNCHER_QUIT when the player picks Salir in the main menu. */
+#define PES6_LAUNCHER_QUIT (-7)
 int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, float ty);
 
 /* Offer the Online page (an Online button on the first page): the lobby starts when it opens. */

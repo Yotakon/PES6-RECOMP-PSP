@@ -358,12 +358,27 @@ void pes6_rules_init(const char *io_root) {
             enable(tok, "PES6_RULES");
         free(copy);
     }
-    const char *cam = getenv("PES6_CAMERA");          /* development: PES6_CAMERA=1.3 */
-    if (cam && *cam) pes6_camera_set_distance((float)atof(cam));
     pes6_rules_report(stderr);
 }
 
 void pes6_rules_report(FILE *out) {
     for (int i = 0; i < N_RULES; i++)
         if (*g_rules[i].hook == g_rules[i].fn) fprintf(out, "[rules] %s: %s\n", g_rules[i].name, g_rules[i].what);
+}
+
+/* The table of five LOD pointers (0x089B0C90): the game picks a model's detail by distance through
+ * it. All five at the first (most detailed) one = High LOD. Only if the original bytes are there. */
+#define LOD_TABLE 0x089B0C90u
+void pes6_high_lod(int on) {
+    static const uint32_t orig[5] = { 0x08840618u, 0x08840508u, 0x0884040Cu, 0x0884040Cu, 0x08840324u };
+    uint32_t before[5], after[5];
+    for (int i = 0; i < 5; i++) {
+        before[i] = psp_read32(LOD_TABLE + 4u * i);
+        if (on) psp_write32(LOD_TABLE + 4u * i, orig[0]);      /* five times the most detailed one */
+        else psp_write32(LOD_TABLE + 4u * i, orig[i]);         /* the game's own */
+        after[i] = psp_read32(LOD_TABLE + 4u * i);
+    }
+    fprintf(stderr, "[lod] %s: %08x %08x %08x %08x %08x -> %08x %08x %08x %08x %08x\n",
+            on ? "high detail at every distance" : "the game's own detail",
+            before[0], before[1], before[2], before[3], before[4], after[0], after[1], after[2], after[3], after[4]);
 }

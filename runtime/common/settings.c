@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_PRO, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, CAMERA_NORMAL, MATCH_30, "" }
+#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_PRO_DPAD, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_30, "" }
 
 pes6_settings pes6_settings_current = DEFAULTS;
 
@@ -15,6 +15,7 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
     const pes6_settings defaults = DEFAULTS;
     *s = defaults;
     char path[1024], line[256];
+    int seen_layout = 0;
     snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "r");
     if (!f) return;
@@ -32,13 +33,16 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "res")) s->res = clampi(atoi(v), 0, RES_COUNT - 1);
         else if (!strcmp(line, "quality")) s->quality = clampi(atoi(v), 0, QUALITY_COUNT - 1);
         else if (!strcmp(line, "screen")) s->screen = clampi(atoi(v), 0, SCREEN_COUNT - 1);
-        else if (!strcmp(line, "camera")) s->camera = CAMERA_NORMAL;   /* PES6-RECOMP: camara original */
+        else if (!strcmp(line, "layout")) seen_layout = atoi(v) >= 2;   /* 2: Pro + cruceta became the default */
+        else if (!strcmp(line, "camera")) {}   /* removed setting: old files still load */
+        else if (!strcmp(line, "gfx")) s->gfx = v[0] == 'v' ? GFX_VK : GFX_GL;
         else if (!strcmp(line, "rate")) s->rate = clampi(atoi(v), 0, MATCH_RATE_COUNT - 1);
         else if (!strcmp(line, "version")) snprintf(s->version, sizeof s->version, "%s", v);
         else if (!strcmp(line, "net_name")) snprintf(s->net_name, sizeof s->net_name, "%s", v);
         else if (!strcmp(line, "lobby")) snprintf(s->lobby, sizeof s->lobby, "%s", v);
     }
     fclose(f);
+    if (!seen_layout) s->controls = CTRL_PRO_DPAD;       /* once: older files get the d-pad scheme */
     pes6_settings_set_controls(s, s->controls);
     s->commentary = 1;                       /* no longer a choice (docs/29 §5d) */
 }
@@ -46,12 +50,6 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
 void pes6_settings_set_controls(pes6_settings *s, int controls) {
     s->controls = clampi(controls, 0, CTRL_COUNT - 1);
     s->move = s->controls == CTRL_DPAD ? MOVE_DPAD : MOVE_STICK;
-}
-
-/* Measured on the reference match (docs/25 §2b): 1.3 shows about a third more of the pitch,
- * 1.6 most of a half, as the PS2 camera mods do. */
-float pes6_settings_camera_distance(const pes6_settings *s) {
-    return s->camera == CAMERA_FARTHEST ? 1.6f : s->camera == CAMERA_FAR ? 1.3f : 1.0f;
 }
 
 int pes6_settings_gpu_cap = 3;
@@ -86,7 +84,7 @@ int pes6_gpu_scale_cap(const char *renderer) {
 }
 
 int pes6_settings_scale(const pes6_settings *s, int screen_h) {
-    if (s->res >= RES_1X && s->res <= RES_3X) return s->res;
+    if (s->res >= RES_1X && s->res <= RES_4X) return s->res;   /* 4x = 1920x1088, about 1080p */
     int k = screen_h / 272;                  /* RES_AUTO: as many times 272 as the screen has, */
     if (k > pes6_settings_gpu_cap) k = pes6_settings_gpu_cap;   /* as far as the GPU keeps up */
     return k < 1 ? 1 : k > 3 ? 3 : k;
@@ -97,9 +95,9 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "move=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ncamera=%d\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\n",
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\n",
             s->move, s->rim_run, s->hand, s->gpu, s->commentary, s->controls, s->res, s->quality, s->screen,
-            s->camera, s->rate, s->version, s->net_name, s->lobby);
+            s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby);
     return fclose(f) == 0 ? 0 : -1;
 }
 

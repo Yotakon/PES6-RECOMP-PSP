@@ -6,6 +6,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VER=7.1.1
+ABI="${ABI:-arm64-v8a}"   # arm64-v8a, or x86_64 for the CI emulator
+if [ "$ABI" = x86_64 ]; then ARCH=x86_64; TRIPLE=x86_64-linux-android26; EXTRA=--disable-x86asm; else ARCH=aarch64; TRIPLE=aarch64-linux-android26; EXTRA=; fi
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 NDK="${ANDROID_NDK_HOME:-$( (ls -d "$SDK"/ndk/*/ /opt/homebrew/share/android-commandlinetools/ndk/*/ 2>/dev/null || true) | sort | tail -1)}"
 NDK="${NDK%/}"
@@ -18,14 +20,14 @@ if [ ! -d "$SRC" ]; then
     tar -xf "$ROOT/vendor/ffmpeg-$VER.tar.xz" -C "$ROOT/vendor"
 fi
 cd "$SRC"
-./configure --prefix="$OUT" --target-os=android --arch=aarch64 --enable-cross-compile \
-    --cc="$TC/bin/aarch64-linux-android26-clang" --cxx="$TC/bin/aarch64-linux-android26-clang++" \
+./configure --prefix="$OUT" --target-os=android --arch=$ARCH --enable-cross-compile \
+    --cc="$TC/bin/$TRIPLE-clang" --cxx="$TC/bin/$TRIPLE-clang++" \
     --nm="$TC/bin/llvm-nm" --ar="$TC/bin/llvm-ar" --ranlib="$TC/bin/llvm-ranlib" --strip="$TC/bin/llvm-strip" \
     --sysroot="$TC/sysroot" \
     --disable-everything --disable-programs --disable-doc --disable-network --disable-debug \
     --disable-avdevice --disable-avformat --disable-avfilter --disable-swresample \
     --enable-swscale --enable-decoder=h264 --enable-decoder=atrac3 --enable-decoder=atrac3p \
-    --enable-parser=h264 --enable-static --disable-shared --enable-pic
-make -j"$(sysctl -n hw.ncpu)"
+    --enable-parser=h264 --enable-static --disable-shared --enable-pic $EXTRA
+make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 make install
 ls -lh "$OUT/lib/"*.a

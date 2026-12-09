@@ -417,14 +417,24 @@ static int vk_make_swapchain(void) {
     VkSwapchainCreateInfoKHR si = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
     si.surface = G.surf; si.minImageCount = n; si.imageFormat = pick.format; si.imageColorSpace = pick.colorSpace;
     si.imageExtent = cap.currentExtent; si.imageArrayLayers = 1;
+    /* The game draws upright, so ask for IDENTITY and let the compositor rotate. With IDENTITY the extent is
+     * the window's own (currentExtent, unswapped); swapping it is only for a pre-rotated swapchain. */
+    VkSurfaceTransformFlagBitsKHR pre = cap.currentTransform;
+    const char *vp = getenv("PES6_VK_PRE");                 /* test: 0 identity, 1 identity + swapped extent, 2 the current one */
+    const int mode_pre = vp ? atoi(vp) : 0;
+    if (mode_pre != 2 && (cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)) pre = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    if (mode_pre == 1) { si.imageExtent.width = cap.currentExtent.height; si.imageExtent.height = cap.currentExtent.width; }
+    fprintf(stderr, "ge_vk: surface current=%dx%d transform=0x%x supported=0x%x -> pre=0x%x extent=%ux%u (mode %d)\n",
+            (int)cap.currentExtent.width, (int)cap.currentExtent.height, (unsigned)cap.currentTransform,
+            (unsigned)cap.supportedTransforms, (unsigned)pre, si.imageExtent.width, si.imageExtent.height, mode_pre);
     si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    si.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; si.preTransform = cap.currentTransform;
+    si.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; si.preTransform = pre;
     si.compositeAlpha = (cap.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
                                                                                             : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
     si.presentMode = mode; si.clipped = VK_TRUE; si.oldSwapchain = VK_NULL_HANDLE;
     vk_destroy_swapchain();
     VKOK(vkCreateSwapchainKHR(G.dev, &si, NULL, &G.sc));
-    G.sc_fmt = pick.format; G.sc_ext = cap.currentExtent;
+    G.sc_fmt = pick.format; G.sc_ext = si.imageExtent;
     G.sc_n = VK_MAX_SC;
     VKOK(vkGetSwapchainImagesKHR(G.dev, G.sc, &G.sc_n, G.sc_img));
     VkSemaphoreCreateInfo sm = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
