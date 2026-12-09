@@ -18,6 +18,7 @@ float gletter(int r, vec2 p) {  /* 0 L, 1 R */
   return min(g, seg(p, vec2(c.x, 0.0), vec2(0.24, 0.40))); }
 void main() {
   int shape = int(prm.x + 0.5); float pressed = prm.y, asp = prm.z;
+  if (shape == 20) { o = vec4(texture(tex, uv).rgb, 1.0); return; }   /* the upright picture, turned by ov.vert */
   if (shape == 13) {           /* a letter, with a soft edge of shadow to lift it off the pitch */
     float d = texture(tex, uv).r, e = max(fwidth(d) * 0.7, 0.012);
     float ink = smoothstep(0.5 - e, 0.5 + e, d), sh = smoothstep(0.26, 0.5, d) * 0.55;
