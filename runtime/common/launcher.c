@@ -186,6 +186,27 @@ static float glyph_field(const uint8_t *g, float u, float v) {
 
 /* Montserrat as a signed-distance atlas (ui_font.h): the same glyphs at any size, a little bolder or
  * outlined by moving the threshold. Codes 1..8 (the PSP's buttons and arrows) stay the old 5x7 shapes. */
+static void disc(uint32_t *px, float cx, float cy, float r, float inner, uint32_t c, float alpha);
+static void stroke(uint32_t *px, float x0, float y0, float x1, float y1, float w, uint32_t c, float alpha);
+static void rrect(uint32_t *px, float x, float y, float w, float h, float r, float ring, uint32_t c, float alpha);
+
+/* The PSP's face buttons (codes 1..4: square, triangle, circle, cross) are drawn as icons, not letters:
+ * a yellow disc with the symbol in white. All in layout units, centred on (cx, cy), radius r. */
+static void button_icon(uint32_t *px, int code, float cx, float cy, float r) {
+    const uint32_t white = RAW(255, 255, 255);
+    disc(px, cx, cy, r, 0, RAW(250, 230, 40), 1);
+    const float t = fmaxf(0.9f, r * 0.2f);                       /* the symbol's line */
+    switch (code) {
+    case 1: rrect(px, cx - r * 0.42f, cy - r * 0.42f, r * 0.84f, r * 0.84f, 0, t, white, 1); break;
+    case 2: stroke(px, cx, cy - r * 0.5f, cx - r * 0.5f, cy + r * 0.36f, t * 0.5f, white, 1);
+            stroke(px, cx - r * 0.5f, cy + r * 0.36f, cx + r * 0.5f, cy + r * 0.36f, t * 0.5f, white, 1);
+            stroke(px, cx + r * 0.5f, cy + r * 0.36f, cx, cy - r * 0.5f, t * 0.5f, white, 1); break;
+    case 3: disc(px, cx, cy, r * 0.5f, r * 0.5f - t, white, 1); break;
+    default: stroke(px, cx - r * 0.42f, cy - r * 0.42f, cx + r * 0.42f, cy + r * 0.42f, t * 0.5f, white, 1);
+             stroke(px, cx + r * 0.42f, cy - r * 0.42f, cx - r * 0.42f, cy + r * 0.42f, t * 0.5f, white, 1); break;
+    }
+}
+
 static float ui_scale(const font_style *f) { return f->cap / UI_FONT_CAP; }       /* logical units per atlas pixel */
 
 static float text_width(const char *s, const font_style *f) {
@@ -193,6 +214,7 @@ static float text_width(const char *s, const font_style *f) {
     const float sc = ui_scale(f);
     for (const unsigned char *p = (const unsigned char *)s; *p;) {
         const unsigned cp = next_cp(&p, f->upper);
+        if (cp >= 1 && cp <= 4 && f->cap >= 6) { w += 1.24f * f->cap + 2; continue; }
         if (cp < 9) { w += (6 + f->spacing) * f->cap / 7; continue; }
         const ui_glyph *g = ui_find(cp);
         if (!g) g = ui_find('?');
@@ -232,7 +254,13 @@ static void text_draw(uint32_t *px, float x, float y, const char *s, const font_
     const int maxh = g_canvas_h ? g_canvas_h : BH;
     for (const unsigned char *p = (const unsigned char *)s; *p;) {
         const unsigned cp = next_cp(&p, f->upper);
-        if (cp < 9) {                                   /* a PSP button or an arrow: the 5x7 shape */
+        if (cp >= 1 && cp <= 4 && logical->cap >= 6) {  /* a face button: an icon (not inside the picture of the touch buttons) */
+            const float rl = logical->cap * 0.62f;
+            button_icon(px, (int)cp, x / K + rl, y / K + logical->cap / 2, rl);
+            x += (2 * rl + 2) * K;
+            continue;
+        }
+        if (cp < 9) {                                   /* an arrow: the 5x7 shape */
             const uint8_t *g5 = glyph((char)cp);
             const float ch = f->cap / 7;
             if (g5) {
