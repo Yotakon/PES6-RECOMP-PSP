@@ -49,6 +49,7 @@ BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
 PLATFORM="$(ls -d "$SDK"/platforms/android-3[4-9]* | sort -V | head -1)"
 ADB="$SDK/platform-tools/adb"
 OUT="$ROOT/build/android"
+ABI=${ABI:-arm64-v8a}   # x86_64 para emulador (CI)
 PKG=com.pes6port
 APK=pes6port.apk
 [ "$ISO" = 1 ] && { PKG=com.pes6port.iso; APK=pes6port-iso.apk; }
@@ -71,7 +72,7 @@ PY
 
 cmake -S "$ROOT/runtime/android" -B "$ROOT/runtime/android/build" \
       -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
+      -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
       -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" -DPES6_VULKAN="$([ -n "${VULKAN:-}" ] && echo ON || echo OFF)" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
   || { mkdir -p "$OUT"; tail -20 "$OUT.cmake.log"; exit 1; }
 cmake --build "$ROOT/runtime/android/build" -j
@@ -82,8 +83,8 @@ fi
 
 # the work files go; the APKs already built stay (bundle, mods and iso live side by side)
 mkdir -p "$OUT"; find "$OUT" -mindepth 1 -maxdepth 1 ! -name '*.apk' -exec rm -rf {} +
-mkdir -p "$OUT/pkg/lib/arm64-v8a"
-"$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -o "$OUT/pkg/lib/arm64-v8a/libpes6.so" \
+mkdir -p "$OUT/pkg/lib/$ABI"
+"$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -o "$OUT/pkg/lib/$ABI/libpes6.so" \
     "$ROOT/runtime/android/build/libpes6.so"
 # Launcher icon (tools/app_icon.py): from the user's logo in mods/app_icon/ when there is
 # one (not versioned), else a plain one.
