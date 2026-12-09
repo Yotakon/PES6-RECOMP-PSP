@@ -100,6 +100,7 @@ jobs:
           # semillas: funciones y destinos de tablas del analisis (tools/analysis)
           cat tools/analysis/pes6_semillas_auto.csv > build/seeds_ghidra_ppsspp.txt
           tail -n +2 tools/analysis/pes6_functions_full.csv | cut -d, -f2 >> build/seeds_ghidra_ppsspp.txt
+          cat tools/analysis/pes6_semillas_stubs.txt >> build/seeds_ghidra_ppsspp.txt
           cut -d, -f4 tools/analysis/pes6_tablas_destinos.csv | grep -i '^0x0' >> build/seeds_ghidra_ppsspp.txt || true
           sed -i 's/^0x//' build/seeds_ghidra_ppsspp.txt; sort -u -o build/seeds_ghidra_ppsspp.txt build/seeds_ghidra_ppsspp.txt
           wc -l build/seeds_ghidra_ppsspp.txt
