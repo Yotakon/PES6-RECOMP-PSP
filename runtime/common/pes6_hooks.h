@@ -65,3 +65,7 @@ PES6_HOOK(frame_callbacks_run, "EBOOT.elf", 0x0880497Cu, "main loop: camera and 
  * normal one. Only the calls at 0x08842080 (hair) and 0x089363BC / 0x089599FC (face) are changed */
 PES6_HOOK(hair_transp, "EBOOT.elf", 0x0883F690u, "hair transparency from the player's structure")
 PES6_HOOK(face_attr, "EBOOT.elf", 0x0883F640u, "face type from the player's structure")
+
+/* the match camera's projection: reads the focal length (0x089D6590) and builds the two matrices from it.
+ * rules.c scales it in a match for the PS2-wide view (the EBOOT patch "camara maxima" of PES-PSP) */
+PES6_HOOK(camera_update_matrices, "EBOOT.elf", 0x0880C9C8u, "camera: projection and view-projection from the focal length")

@@ -85,6 +85,24 @@ static void camera_farther(void) {
     for (int i = 0; i < 3; i++) wr_f(CAM_EYE + 4u * i, eye[i]);
 }
 
+/* The camera of the PS2 version, by default in a match ("camara maxima" of PES-PSP's patch_pes6.py, imm 0x3F35):
+ * the distance of the camera is the same on both consoles, but the PSP's 480x272 screen with the same focal
+ * sees less of the pitch than the PS2's. The focal (0x089D6590, 512 -> x0.7070) is scaled only while the
+ * projection is built, in scenes 8 and 15, and put back: the menus and the editor keep the original one. */
+#define CAM_FOCAL         0x089D6590u
+#define CAM_FOCAL_FACTOR  0.7070f
+static void camera_focal_wide(void) {
+    const uint32_t s = pes6_scene();
+    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded()) {
+        psp_orig_camera_update_matrices();
+        return;
+    }
+    const float f = rd_f(CAM_FOCAL);
+    wr_f(CAM_FOCAL, f * CAM_FOCAL_FACTOR);
+    psp_orig_camera_update_matrices();
+    wr_f(CAM_FOCAL, f);
+}
+
 void pes6_camera_set_distance(float k) {
     g_cam_k = k;
     psp_hook_camera_build_view = k > 0.99f && k < 1.01f ? NULL : camera_farther;
@@ -339,6 +357,7 @@ void pes6_rules_init(const char *io_root) {
     if (fill && *fill && atof(fill) > 0) g_shot_fill = (float)atof(fill);
     const char *ease = getenv("PES6_NET_EASE");
     if (ease && *ease) g_ease_env = atoi(ease);
+    if (!getenv("PES6_CAM_ORIG")) psp_hook_camera_update_matrices = camera_focal_wide;
     psp_add_vblank_task(net_ease_task);
     psp_add_vblank_task(rate_task);
     const char *sim60 = getenv("PES6_SIM60");

@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_PRO_DPAD, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_30, "", 1, 0 }
+#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_PRO_DPAD, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", 1, 0 }
 
 pes6_settings pes6_settings_current = DEFAULTS;
 
