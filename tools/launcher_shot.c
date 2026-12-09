@@ -1,0 +1,53 @@
+/* Banco de prueba del menu previo: dibuja una pagina a un PPM sin abrir el juego.
+ *   gcc -O1 -Iruntime/common tools/launcher_shot.c runtime/common/launcher.c runtime/common/settings.c \
+ *       -lm -o build/launcher_shot && build/launcher_shot out.ppm [pagina] [escala] [seleccion] */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "launcher.h"
+#include "lang.h"
+#include "online.h"
+#include "patch.h"
+
+int pes6_lang = PES6_LANG_ES;
+int pes6_bank_delete(const char *a) { (void)a; return 0; }
+int pes6_bank_installed(const char *a, char *b, int c, char *d, int e, char *f, int g) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g; return 0; }
+int pes6_online_active(void) { return 0; }
+void pes6_online_create(const char *a, const char *b) { (void)a;(void)b; }
+void pes6_online_get(pes6_online_view *o) { memset(o, 0, sizeof *o); }
+void pes6_online_join(const char *a, const char *b) { (void)a;(void)b; }
+void pes6_online_leave(void) {}
+void pes6_online_refresh(void) {}
+void pes6_online_set_identity(const char *a, int b, const char *c) { (void)a;(void)b;(void)c; }
+int pes6_online_start(const char *a, const char *b, int c, const char *d) { (void)a;(void)b;(void)c;(void)d; return 0; }
+void pes6_patch_clean(const char *a) { (void)a; }
+int pes6_patch_delete(const char *a, const char *b) { (void)a;(void)b; return 0; }
+int pes6_patch_list(const char *a, pes6_patch *o, int m) { (void)a;(void)o;(void)m; return 0; }
+int pes6_versions_list(const char *a, pes6_version *o, int m) { (void)a;(void)o;(void)m; return 0; }
+int pes6_version_find(const pes6_version *v, int n, const char *id) { (void)v;(void)n;(void)id; return -1; }
+
+int main(int argc, char **argv) {
+    const char *out = argc > 1 ? argv[1] : "launcher.ppm";
+    const int page = argc > 2 ? atoi(argv[2]) : 0;
+    const int k = argc > 3 ? atoi(argv[3]) : 3;
+    pes6_settings s;
+    memset(&s, 0, sizeof s);
+    pes6_launcher l;
+    memset(&l, 0, sizeof l);
+    pes6_launcher_init(&l, NULL, 0, 0, &s, 1);
+    l.page = page;
+    if (argc > 4) l.sel = atoi(argv[4]);
+    snprintf(l.pad_name, sizeof l.pad_name, "%s", "");
+    const int w = 480 * k, h = 272 * k;
+    uint32_t *px = calloc((size_t)w * h, 4);
+    pes6_launcher_draw(&l, px, k);
+    FILE *f = fopen(out, "wb");
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int i = 0; i < w * h; i++) {
+        const unsigned char c[3] = { px[i] & 255, (px[i] >> 8) & 255, (px[i] >> 16) & 255 };
+        fwrite(c, 1, 3, f);
+    }
+    fclose(f);
+    return 0;
+}

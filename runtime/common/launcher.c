@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "settings.h"
+#include "ui_font.h"
 
 #define W 480              /* the layout is in 480x272 units... */
 #define H 272
@@ -77,12 +78,6 @@ static const struct { char c; uint8_t row[7]; } FONT[] = {
     {'\x07', {0,4,8,31,8,4,0}},       {'\x08', {0,4,2,31,2,4,0}},       /* left, right */
 };
 
-/* Rows a lower-case glyph sits below the others: g p q y are drawn from their
- * x-height down to their tail, so they start two rows lower; j one. */
-static int descent(char c) {
-    return c == 'g' || c == 'p' || c == 'q' || c == 'y' ? 2 : c == 'j' ? 1 : 0;
-}
-
 static const uint8_t *glyph(char c) {
     for (int pass = 0; pass < 2; pass++) {
         for (size_t i = 0; i < sizeof FONT / sizeof FONT[0]; i++)
@@ -92,28 +87,26 @@ static const uint8_t *glyph(char c) {
     return NULL;                                  /* space and anything unknown: blank */
 }
 
-/* UTF-8 -> the font's letters: accented Spanish letters lose the accent, and
- * with `upper` everything is in capitals. */
-static size_t to_font(const char *s, char *out, size_t cap, int upper) {
-    size_t n = 0;
-    for (const unsigned char *p = (const unsigned char *)s; *p && n + 1 < cap; p++) {
-        char c;
-        if (*p == 0xC3 && p[1]) {
-            const unsigned char x = p[1] | 0x20;  /* lower case of the Latin-1 letter */
-            c = x == 0xA1 ? 'a' : x == 0xA9 ? 'e' : x == 0xAD ? 'i' : x == 0xB3 ? 'o' :
-                (x == 0xBA || x == 0xBC) ? 'u' : x == 0xB1 ? 'n' : '?';
-            if (p[1] < 0xA0) c = (char)(c - 'a' + 'A');
-            p++;
-        } else if (*p < 0x80) {
-            c = (char)*p;
-        } else {
-            continue;
-        }
-        if (upper && c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-        out[n++] = c;
+/* UTF-8 -> code points; with `upper` everything is in capitals (accents kept). */
+static unsigned next_cp(const unsigned char **pp, int upper) {
+    const unsigned char *p = *pp;
+    unsigned c = *p++;
+    if (c >= 0xC0 && (*p & 0xC0) == 0x80) {
+        if (c < 0xE0) { c = ((c & 0x1F) << 6) | (*p++ & 0x3F); }
+        else if (c < 0xF0 && (p[1] & 0xC0) == 0x80) { c = ((c & 0x0F) << 12) | ((p[0] & 0x3F) << 6) | (p[1] & 0x3F); p += 2; }
+        else { c = '?'; while ((*p & 0xC0) == 0x80) p++; }
     }
-    out[n] = 0;
-    return n;
+    if (upper && ((c >= 'a' && c <= 'z') || c == 0xE1 || c == 0xE9 || c == 0xED || c == 0xF3 || c == 0xFA ||
+                  c == 0xFC || c == 0xF1))
+        c -= 32;
+    *pp = p;
+    return c;
+}
+
+static const ui_glyph *ui_find(unsigned cp) {
+    for (int i = 0; i < UI_GLYPH_COUNT; i++)
+        if (UI_GLYPHS[i].code == cp) return &UI_GLYPHS[i];
+    return NULL;
 }
 
 /* ---- pixels --------------------------------------------------------------- */
@@ -178,50 +171,96 @@ static float glyph_field(const uint8_t *g, float u, float v) {
     return s;
 }
 
+/* Montserrat as a signed-distance atlas (ui_font.h): the same glyphs at any size, a little bolder or
+ * outlined by moving the threshold. Codes 1..8 (the PSP's buttons and arrows) stay the old 5x7 shapes. */
+static float ui_scale(const font_style *f) { return f->cap / UI_FONT_CAP; }       /* logical units per atlas pixel */
+
 static float text_width(const char *s, const font_style *f) {
-    char t[160];
-    const size_t n = to_font(s, t, sizeof t, f->upper);
-    const float cell = f->cap / 7 * f->aspect;
-    return n ? (float)n * (6 + f->spacing) * cell - cell + f->slant * f->cap : 0;
+    float w = 0;
+    const float sc = ui_scale(f);
+    for (const unsigned char *p = (const unsigned char *)s; *p;) {
+        const unsigned cp = next_cp(&p, f->upper);
+        if (cp < 9) { w += (6 + f->spacing) * f->cap / 7; continue; }
+        const ui_glyph *g = ui_find(cp);
+        if (!g) g = ui_find('?');
+        w += (g->adv + f->spacing * 1.2f) * sc * f->aspect;
+    }
+    return w + f->slant * f->cap;
 }
 
 static int g_canvas_h;     /* text_draw's height in pixels when it draws off screen; 0: the screen's */
 
-/* Draw `s` with its capitals' top-left at (x, y); `grow` (in cells) fattens the
- * strokes, for an outline drawn first in another colour. Colour runs from
- * `top` to `bottom` over the capital height. */
+static float sdf_at(const ui_glyph *g, float u, float v) {      /* u, v in atlas pixels from the glyph's cell */
+    u -= 0.5f; v -= 0.5f;
+    const int i = (int)floorf(u), j = (int)floorf(v);
+    const float fu = u - (float)i, fv = v - (float)j;
+    float s = 0;
+    for (int b = 0; b < 2; b++)
+        for (int a = 0; a < 2; a++) {
+            const int x = i + a, y = j + b;
+            const float val = (x >= 0 && x < g->w && y >= 0 && y < g->h) ? (float)UI_SDF[g->off + y * g->w + x] : 0.0f;
+            s += val * (a ? fu : 1 - fu) * (b ? fv : 1 - fv);
+        }
+    return s;
+}
+
+/* Draw `s` with its capitals' top-left at (x, y); `grow` (in cells of cap/7) fattens the strokes, for
+ * an outline drawn first in another colour. Colour runs from `top` to `bottom` over the capital height. */
 static void text_draw(uint32_t *px, float x, float y, const char *s, const font_style *logical,
                       uint32_t top, uint32_t bottom, float grow) {
-    char t[160];
     font_style scaled = *logical;
     const font_style *f = &scaled;
     scaled.cap *= K;
     x *= K;
     y *= K;
-    to_font(s, t, sizeof t, f->upper);
-    const float ch = f->cap / 7, cw = ch * f->aspect, thr = f->weight - grow;
-    const int pad = (int)(grow * ch * 2) + 2;
-    for (const char *p = t; *p; p++, x += (6 + f->spacing) * cw) {
-        const uint8_t *g = glyph(*p);
-        if (!g) continue;
-        const int x0 = (int)x - pad, x1 = (int)(x + 5 * cw + f->slant * f->cap) + pad;
-        const int y0 = (int)y - pad, y1 = (int)(y + f->cap + descent(*p) * ch) + pad;
-        for (int py = y0; py <= y1; py++) {
-            if (py < 0 || py >= (g_canvas_h ? g_canvas_h : BH)) continue;
-            const uint32_t c = lerp_rgb(top, bottom, clampf(((float)py - y) / f->cap, 0, 1));
-            for (int qx = x0; qx <= x1; qx++) {
-                if (qx < 0 || qx >= BW) continue;
-                int cov = 0;
-                for (int sy = 0; sy < 3; sy++)
-                    for (int sx = 0; sx < 3; sx++) {
-                        const float fy = (float)py + (sy + 0.5f) / 3, fx = (float)qx + (sx + 0.5f) / 3;
-                        const float v = (fy - y) / ch - (float)descent(*p);
-                        const float u = (fx - x - f->slant * (y + f->cap - fy)) / cw;
-                        cov += glyph_field(g, u, v) > thr;
+    const float sc = ui_scale(f);                       /* pixels per atlas pixel */
+    const float base = y + f->cap;                      /* the baseline */
+    const float bold = (0.5f - f->weight) * 0.16f * f->cap + grow * f->cap / 7;   /* threshold shift, in pixels */
+    const int maxh = g_canvas_h ? g_canvas_h : BH;
+    for (const unsigned char *p = (const unsigned char *)s; *p;) {
+        const unsigned cp = next_cp(&p, f->upper);
+        if (cp < 9) {                                   /* a PSP button or an arrow: the 5x7 shape */
+            const uint8_t *g5 = glyph((char)cp);
+            const float ch = f->cap / 7;
+            if (g5) {
+                const int pad = (int)(grow * ch * 2) + 2;
+                for (int py = (int)y - pad; py <= (int)(y + f->cap) + pad; py++) {
+                    if (py < 0 || py >= maxh) continue;
+                    const uint32_t c = lerp_rgb(top, bottom, clampf(((float)py - y) / f->cap, 0, 1));
+                    for (int qx = (int)x - pad; qx <= (int)(x + 5 * ch) + pad; qx++) {
+                        if (qx < 0 || qx >= BW) continue;
+                        int cov = 0;
+                        for (int sy = 0; sy < 3; sy++)
+                            for (int sx = 0; sx < 3; sx++)
+                                cov += glyph_field(g5, ((float)qx + (sx + 0.5f) / 3 - x) / ch,
+                                                   ((float)py + (sy + 0.5f) / 3 - y) / ch) > 0.5f - grow;
+                        if (cov) px[py * BW + qx] = mix(px[py * BW + qx], c, (float)cov / 9);
                     }
-                if (cov) px[py * BW + qx] = mix(px[py * BW + qx], c, (float)cov / 9);
+                }
+            }
+            x += (6 + f->spacing) * ch;
+            continue;
+        }
+        const ui_glyph *g = ui_find(cp);
+        if (!g) g = ui_find('?');
+        if (g->w) {
+            const float gx = x + (float)g->ox * sc * f->aspect, gy = base + (float)g->oy * sc;
+            const int x0 = (int)gx - 1, x1 = (int)(gx + g->w * sc * f->aspect + f->slant * f->cap) + 2;
+            const int y0 = (int)gy - 1, y1 = (int)(gy + g->h * sc) + 2;
+            for (int py = y0; py <= y1; py++) {
+                if (py < 0 || py >= maxh) continue;
+                const uint32_t c = lerp_rgb(top, bottom, clampf(((float)py - y) / f->cap, 0, 1));
+                const float v = ((float)py + 0.5f - gy) / sc;
+                for (int qx = x0; qx <= x1; qx++) {
+                    if (qx < 0 || qx >= BW) continue;
+                    const float u = ((float)qx + 0.5f - gx - f->slant * (base - (float)py)) / (sc * f->aspect);
+                    const float d = ((sdf_at(g, u, v) - 128.0f) / 127.0f * UI_FONT_SPREAD) * sc;   /* + inside, px */
+                    const float a = clampf(d + bold + 0.5f, 0, 1);
+                    if (a > 0) px[py * BW + qx] = mix(px[py * BW + qx], c, a);
+                }
             }
         }
+        x += (g->adv + f->spacing * 1.2f) * sc * f->aspect;
     }
 }
 
