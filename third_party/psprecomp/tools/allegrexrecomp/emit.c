@@ -144,8 +144,8 @@ static const char *sym_name(uint32_t addr) {
         size_t cap = 0;
         while (nf && fgets(line, sizeof line, nf)) {
             unsigned a;
-            char n[64];
-            if (line[0] == '#' || sscanf(line, "%x %63s", &a, n) != 2) continue;
+            char n[64], kind[16] = "";
+            if (line[0] == '#' || sscanf(line, "%x %63s %15s", &a, n, kind) < 2) continue;
             if (g_nnames == cap) {
                 cap = cap ? cap * 2 : 256;
                 sym_name_t *grown = (sym_name_t *)realloc(g_names, cap * sizeof *g_names);
@@ -359,7 +359,7 @@ static const tunable_t *tunable_at(uint32_t addr) {
 
 /* PES6PORT: replaceable functions. ALLEGREX_HOOKS=<file> lists "<hex address> <name>" of
  * function entries the host may replace at run time (see the function wrapper below). */
-typedef struct { uint32_t addr; char name[64]; } hook_t;
+typedef struct { uint32_t addr; char name[64]; int site; } hook_t;
 static hook_t *g_hooks;
 static size_t g_nhooks;
 static int g_hooks_loaded;
@@ -378,13 +378,24 @@ static const char *hook_name(uint32_t addr) {
             if (!grown) break;
             g_hooks = grown;
             g_hooks[g_nhooks].addr = a;
+            g_hooks[g_nhooks].site = !strcmp(kind, "site");
             snprintf(g_hooks[g_nhooks].name, sizeof g_hooks[g_nhooks].name, "%s", n);
             g_nhooks++;
         }
         if (hf) fclose(hf);
     }
     for (size_t i = 0; i < g_nhooks; i++)
-        if (g_hooks[i].addr == addr) return g_hooks[i].name;
+        if (g_hooks[i].addr == addr && !g_hooks[i].site) return g_hooks[i].name;
+    return NULL;
+}
+
+/* PES6PORT: a site hook ("<addr> <name> site"): the host's psp_site_<name>() runs just before the
+ * instruction at addr, like Kitserver 6 patching a code address. It sees and may change the game's
+ * registers (psp_cpu) and memory. */
+static const char *site_name(uint32_t addr) {
+    (void)hook_name(0);
+    for (size_t i = 0; i < g_nhooks; i++)
+        if (g_hooks[i].addr == addr && g_hooks[i].site) return g_hooks[i].name;
     return NULL;
 }
 
@@ -525,6 +536,10 @@ static void emit_vmatrix(FILE *f, const a_insn *in, const char *ind, int kind, i
 static void emit_simple(ectx *c, const a_insn *in, const char *ind) {
     FILE *f = c->out;
     const char *rd = RN[in->rd], *rs = RN[in->rs], *rt = RN[in->rt];
+    {
+        const char *site = site_name(in->addr);
+        if (site) fprintf(f, "%sextern void (*psp_site_%s)(void); if (psp_site_%s) psp_site_%s();\n", ind, site, site, site);
+    }
     if (emit_tunable(c, in, ind)) return;
 
     /* Writes to $zero are discarded by the hardware. Emitting them would

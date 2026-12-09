@@ -39,6 +39,14 @@ def main():
             os.path.join(ROOT, 'runtime/common/pes6_hooks.h')).read(), re.M):
         tag = 'eboot' if m.group(2) == 'EBOOT.elf' else m.group(2)[:-4]
         hooks.setdefault(tag, []).append((int(m.group(3), 16), m.group(1)))
+    sites = {}
+    sp = os.path.join(ROOT, 'runtime/common/pes6_sites.h')
+    if os.path.exists(sp):
+        for m in re.finditer(r'^PES6_SITE\((\w+),\s*"([^"]+)",\s*(0x[0-9A-Fa-f]+)u?,', open(sp).read(), re.M):
+            tag = 'eboot' if m.group(2) == 'EBOOT.elf' else m.group(2)[:-4]
+            sites.setdefault(tag, []).append((int(m.group(3), 16), m.group(1) + ' site'))
+    for tag, rows in sites.items():
+        hooks.setdefault(tag, []).extend(rows)
     for old in os.listdir(os.path.join(ROOT, 'build/names')):
         if old.startswith('hooks_') and old.endswith('.txt'):
             os.unlink(os.path.join(ROOT, 'build/names', old))
