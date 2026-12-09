@@ -69,3 +69,25 @@ Catálogo propuesto: `mods/<mod>/models/<clave>.glb` más un `model.json` opcion
 ## 7. Decisión pendiente
 
 F0 no cambia comportamiento y es lo más barato. F2 con el balón valida la idea completa.
+
+## 8. Estructura de carpetas (estilo Kitserver 6, sin GDB)
+
+Por categoría de contenido, directamente dentro del parche (`<mods>/<id>/`), sin la carpeta intermedia `GDB/`. Cada categoría trae un `map.txt` que enlaza un id del juego con su archivo, como Kitserver 6, y una carpeta o archivo por objeto.
+
+```
+<mods>/<id>/
+  mod.json
+  save/                          (como hoy)
+  kits/<equipo>/                 equipaciones: ga/gb/pa/pb... .png + map.txt
+  faces/  hair/  boots/  gloves/ un .glb por objeto (opcional .png con su nombre) + map.txt
+  balls/  goals/  stadiums/      idem; el balón es la primera prueba
+  crests/  adboards/  scoreboards/   solo .png
+  textures/<hash>.png|.pam       reemplazo directo por hash (como hoy)
+  afs/  commentary/              como hoy
+```
+
+Reglas:
+- `map.txt`: `id = archivo` por línea (id de equipo, jugador o balón del juego). Sin `map.txt` valen los nombres `<id>.glb` / `<id>.png`.
+- Un modelo `<nombre>.glb` usa antes `<nombre>.png` que su textura integrada; sin ninguno usa la del juego.
+- El cargador de categorías es nuevo; `faces/` y `textures/` ya existen y se mantienen compatibles (`faces/<id>.pam` sigue valiendo).
+- Los ids de equipo y jugador salen de la base de datos del juego (`faces.c` ya mapea personaje -> id), no de hashes: arregla el límite de Kitserver en `docs/38` §0.2 si se añade el gancho de equipación por equipo.
