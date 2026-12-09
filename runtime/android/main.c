@@ -28,8 +28,26 @@
 #include <android/log.h>
 #include <android/window.h>
 #include <aaudio/AAudio.h>
+#ifdef PES6_USE_VK
+/* The GE on Vulkan (docs/43-vulkan.md): no EGL. The names stay, so the lifecycle code below is the same;
+ * g_surf is 1 while the window exists, and the buffer swap is ge_vk.c's. */
+#include <android/native_window.h>
+typedef int EGLDisplay, EGLSurface, EGLContext, EGLConfig;
+#define EGL_NO_DISPLAY 0
+#define EGL_NO_SURFACE 0
+#define EGL_NO_CONTEXT 0
+extern void *pes6_vk_window;
+void pes6_vk_set_window(void *w);
+void pes6_vk_swap(void);
+void pes6_vk_overlay(const void *verts, int n, int w, int h);
+void pes6_vk_overlay_font(const uint8_t *r8, int w, int h);
+const char *pes6_vk_gpu_name(void);
+#define eglSwapBuffers(d, s) pes6_vk_swap()
+#define eglMakeCurrent(d, s, r, c) ((void)0)
+#else
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
+#endif
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/dispatch.h>
@@ -937,7 +955,11 @@ static void load_env(const char *dir) {
  * glass body, a light rim and the button's symbol -- so edges are smooth at
  * any size and nothing needs a texture. */
 typedef struct { float x, y, u, v, r, g, b, shape, pressed, aspect; } ov_vert;
+#ifdef PES6_USE_VK
+static struct { int prog, tex; ov_vert v[6 * 200]; int n; } OV;
+#else
 static struct { GLuint prog, vao, vbo, tex; GLint size, tex_at; ov_vert v[6 * 200]; int n; } OV;
+#endif
 
 enum { OV_TRIANGLE = 1, OV_CIRCLE, OV_CROSS, OV_SQUARE, OV_L, OV_R, OV_SELECT, OV_START, OV_STICK, OV_KNOB,
        OV_ARROW, OV_TEXT = 13, OV_FLOW, OV_WELL = 16 };   /* OV_ARROW: d-pad arrow; its last parameter is the
@@ -1053,6 +1075,9 @@ static const char *OV_FS =
     "  o = vec4(rgb, a);\n"
     "}\n";
 
+#ifdef PES6_USE_VK
+static void ov_init(void) { OV.prog = 1; }          /* ge_vk.c made the pipeline with the swapchain */
+#else
 static void ov_init(void) {
     static const char *vs =
         "#version 300 es\nlayout(location=0) in vec2 a_p; layout(location=1) in vec2 a_uv;\n"
@@ -1081,6 +1106,8 @@ static void ov_init(void) {
     glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(ov_vert), (void *)(7 * sizeof(float)));
 }
 
+#endif
+
 /* One control: centre, half-size in pixels, shape, pressed, colour. `extra`
  * is the pill's width/height ratio, or the stick's run radius. */
 static void ov_quad(float cx, float cy, float hw, float hh, int shape, int pressed,
@@ -1099,6 +1126,12 @@ static void ov_quad(float cx, float cy, float hw, float hh, int shape, int press
 }
 
 /* FLOW's lettering: Barlow Condensed as a distance field (tools/flow_font.py), sharp at any size. */
+#ifdef PES6_USE_VK
+static void font_init(void) {
+    pes6_vk_overlay_font(FLOW_FONT_PX, FLOW_FONT_W, FLOW_FONT_H);
+    OV.tex = 1;
+}
+#else
 static void font_init(void) {
     glGenTextures(1, &OV.tex);
     glBindTexture(GL_TEXTURE_2D, OV.tex);
@@ -1109,6 +1142,8 @@ static void font_init(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
+
+#endif
 
 /* One line of a label in capitals, centred on (cx, cy), `cap` pixels tall and no wider than `max`. */
 static void ov_text(float cx, float cy, float cap, float max, const char *s, size_t n, float alpha) {
@@ -1316,6 +1351,9 @@ static void ov_layout(uint32_t lit, int chosen) {
 }
 
 /* The quads gathered in OV, drawn over whatever is on the screen. */
+#ifdef PES6_USE_VK
+static void ov_submit(void) { pes6_vk_overlay(OV.v, OV.n, g_w, g_h); }
+#else
 static void ov_submit(void) {
     const float W = (float)g_w, H = (float)g_h;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1336,6 +1374,7 @@ static void ov_submit(void) {
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)OV.n * sizeof(ov_vert)), OV.v, GL_STREAM_DRAW);
     glDrawArrays(GL_TRIANGLES, 0, OV.n);
 }
+#endif
 
 /* ---- lifecycle, video ----------------------------------------------------- */
 
@@ -1346,6 +1385,20 @@ static void ov_submit(void) {
  * point. */
 /* The surface's size, read again on every event pump: a window may first come
  * 1x1, or portrait, and be resized once the activity turns landscape. */
+#ifdef PES6_USE_VK
+static void surface_size(void) {
+    if (!g_surf || !g_app->window) return;
+    g_w = ANativeWindow_getWidth(g_app->window);
+    g_h = ANativeWindow_getHeight(g_app->window);
+}
+
+static void surface_create(void) {
+    if (g_surf || !g_app->window) return;
+    g_surf = 1;
+    pes6_vk_set_window(g_app->window);
+    surface_size();
+}
+#else
 static void surface_size(void) {
     if (g_surf == EGL_NO_SURFACE) return;
     EGLint w = 0, h = 0;
@@ -1361,6 +1414,7 @@ static void surface_create(void) {
     eglSwapInterval(g_dpy, 0);               /* pacing is the scheduler's job */
     surface_size();
 }
+#endif
 
 static int g_immersive = 1;          /* the system bars are to be hidden (again): Device.immersive */
 static int g_bars_req;               /* ...asked of the JNI thread once the game runs (wifi_thread) */
@@ -1368,6 +1422,14 @@ static int g_jni_thread;             /* wifi_thread is up */
 static void immersive(void);
 
 /* The context and the surface belong to the GE thread once it runs (docs/32 §11). */
+#ifdef PES6_USE_VK
+static void surface_destroy(void) {
+    pes6_vk_set_window(NULL);
+    g_surf = 0;
+}
+
+static void take_gl(void) {}
+#else
 static void surface_destroy(void) {
     eglMakeCurrent(g_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroySurface(g_dpy, g_surf);
@@ -1377,6 +1439,7 @@ static void surface_destroy(void) {
 static void take_gl(void) {
     if (g_surf != EGL_NO_SURFACE) eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx);
 }
+#endif
 
 static void on_cmd(struct android_app *app, int32_t cmd) {
     (void)app;
@@ -1424,6 +1487,15 @@ static void pump_events(int wait_ms) {
     surface_size();
 }
 
+#ifdef PES6_USE_VK
+static int egl_init(void) {
+    g_ctx = 1;
+    surface_create();
+    if (!g_surf) return -1;
+    LOGI("window %dx%d (Vulkan)", g_w, g_h);
+    return 0;
+}
+#else
 static int egl_init(void) {
     const EGLint cfg_attr[] = { EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
                                 EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE };
@@ -1442,6 +1514,7 @@ static int egl_init(void) {
     fprintf(stderr, "gpu: %s -> automatic resolution up to x%d\n", gpu ? gpu : "?", pes6_settings_gpu_cap);
     return 0;
 }
+#endif
 
 /* Once per guest vblank, on the scheduler's stack: events, picture, swap. */
 /* Commentary (docs/24): a PS2 ?_sound.afs and its catalogue in the chosen version's
@@ -2632,6 +2705,13 @@ void android_main(struct android_app *app) {
     if (scale > 3) scale = 3;
     if (scale < 1) scale = 1;
     if (pes6_ge_gl_enable(scale) != 0) { LOGE("GPU rasterizer failed to start"); return; }
+#ifdef PES6_USE_VK
+    {
+        const char *gpu = pes6_vk_gpu_name();
+        pes6_settings_gpu_cap = pes6_gpu_scale_cap(gpu);    /* what Auto resolution may use (docs/32 §9) */
+        fprintf(stderr, "gpu: %s (Vulkan) -> automatic resolution up to x%d\n", gpu, pes6_settings_gpu_cap);
+    }
+#endif
     char mods[800];
     snprintf(mods, sizeof mods, "%s/mods", dir);
     extract_mods(app->activity->assetManager, mods);
@@ -2650,8 +2730,10 @@ void android_main(struct android_app *app) {
         /* Red screen instead of a silent exit, so the cause is visible. */
         for (int i = 0; i < 300; i++) {
             pump_events(16);
+#ifndef PES6_USE_VK
             glClearColor(0.5f, 0.0f, 0.0f, 1.0f);
             glClear(GL_COLOR_BUFFER_BIT);
+#endif
             eglSwapBuffers(g_dpy, g_surf);
         }
         return;

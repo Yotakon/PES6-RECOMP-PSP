@@ -115,8 +115,12 @@ if(PES6_VULKAN)
     add_custom_command(OUTPUT "${SPV_DIR}/ge_vk_spv.h"
         COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.vert" -o "${SPV_DIR}/ge.vert.spv"
         COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
-        COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv" "${SPV_DIR}/ge_vk_spv.h"
-        DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${PES6_ROOT}/tools/spv2c.py"
+        COMMAND "${GLSLC}" -O "${COMMON}/shaders/ov.vert" -o "${SPV_DIR}/ov.vert.spv"
+        COMMAND "${GLSLC}" -O "${COMMON}/shaders/ov.frag" -o "${SPV_DIR}/ov.frag.spv"
+        COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv"
+                "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv" "${SPV_DIR}/ge_vk_spv.h"
+        DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${COMMON}/shaders/ov.vert" "${COMMON}/shaders/ov.frag"
+                "${PES6_ROOT}/tools/spv2c.py"
         COMMENT "GE shaders -> SPIR-V")
     add_custom_target(ge_shaders DEPENDS "${SPV_DIR}/ge_vk_spv.h")
     add_dependencies(pes6 ge_shaders)

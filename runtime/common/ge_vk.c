@@ -40,6 +40,7 @@ static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
 #define VK_VBUF_BYTES   ((VkDeviceSize)sizeof(gl_vert) * GL_MAX_VERTS * 2)
 #define VK_MAX_PIPES    256
 #define VK_MAX_SC       8
+#define OV_STRIDE       40                /* the touch controls' vertex: 10 floats (main.c ov_vert) */
 
 typedef struct { float x, y, z, w, u, v; uint32_t col; } gl_vert;
 
@@ -127,7 +128,20 @@ static struct {
     VkImage cpu_img;                 /* the picture presented from memory (menu, intro) */
     VkDeviceMemory cpu_mem;
     int cpu_w, cpu_h;
-    gl_tex dummy;
+    gl_tex dummy, font;              /* a white texel; the touch controls' lettering (distance field) */
+    VkImageView sc_view[VK_MAX_SC];  /* the touch controls are drawn onto the swapchain image */
+    VkFramebuffer sc_fb[VK_MAX_SC];
+    VkRenderPass ov_rp;
+    VkPipelineLayout ov_pl;
+    VkPipeline ov_pipe;
+    VkShaderModule ov_vs, ov_fs;
+    VkSampler font_samp;
+    char gpu_name[256];
+    struct {                         /* the picture blitted to the window and not yet presented (pes6_vk_swap) */
+        int active, in_ov;
+        VkCommandBuffer cb;
+        uint32_t idx;
+    } pend;
     gl_target target[GL_MAX_TARGETS];
     gl_tex tex[GL_TEX_CACHE];
     uint64_t tick;
@@ -138,6 +152,7 @@ static struct {
 void *pes6_vk_window;                /* the ANativeWindow, set by the host before pes6_ge_gl_enable */
 
 static void gl_flush(void);
+void pes6_vk_swap(void);
 
 #define VKOK(x) do { VkResult _r = (x); if (_r != VK_SUCCESS) { fprintf(stderr, "ge_vk: %s failed (%d) at %s:%d\n", #x, (int)_r, __FILE__, __LINE__); return -1; } } while (0)
 #define VKOKV(x) do { VkResult _r = (x); if (_r != VK_SUCCESS) { fprintf(stderr, "ge_vk: %s failed (%d) at %s:%d\n", #x, (int)_r, __FILE__, __LINE__); return; } } while (0)
@@ -352,11 +367,20 @@ static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) {
     return 0;
 }
 
+static int vk_make_overlay(void);
+
 /* ---- swapchain -------------------------------------------------------------------------------- */
 
 static void vk_destroy_swapchain(void) {
     if (!G.dev) return;
     vkDeviceWaitIdle(G.dev);
+    if (G.pend.active) { vkEndCommandBuffer(G.pend.cb); G.pend.active = G.pend.in_ov = 0; }
+    for (uint32_t i = 0; i < VK_MAX_SC; i++) {
+        if (G.sc_fb[i]) { vkDestroyFramebuffer(G.dev, G.sc_fb[i], NULL); G.sc_fb[i] = VK_NULL_HANDLE; }
+        if (G.sc_view[i]) { vkDestroyImageView(G.dev, G.sc_view[i], NULL); G.sc_view[i] = VK_NULL_HANDLE; }
+    }
+    if (G.ov_pipe) { vkDestroyPipeline(G.dev, G.ov_pipe, NULL); G.ov_pipe = VK_NULL_HANDLE; }
+    if (G.ov_rp) { vkDestroyRenderPass(G.dev, G.ov_rp, NULL); G.ov_rp = VK_NULL_HANDLE; }
     for (uint32_t i = 0; i < G.sc_n; i++)
         if (G.sc_done[i]) { vkDestroySemaphore(G.dev, G.sc_done[i], NULL); G.sc_done[i] = VK_NULL_HANDLE; }
     if (G.acquire) { vkDestroySemaphore(G.dev, G.acquire, NULL); G.acquire = VK_NULL_HANDLE; }
@@ -405,6 +429,7 @@ static int vk_make_swapchain(void) {
     VkSemaphoreCreateInfo sm = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
     for (uint32_t i = 0; i < G.sc_n; i++) VKOK(vkCreateSemaphore(G.dev, &sm, NULL, &G.sc_done[i]));
     VKOK(vkCreateSemaphore(G.dev, &sm, NULL, &G.acquire));
+    if (vk_make_overlay() != 0) return -1;
     fprintf(stderr, "ge_vk: swapchain %ux%u, %u images, format %d, present mode %d\n", G.sc_ext.width, G.sc_ext.height, G.sc_n, (int)pick.format, (int)mode);
     return 0;
 }
@@ -485,6 +510,78 @@ static VkPipeline vk_pipeline(const vk_key *k) {
     return p;
 }
 
+/* The touch controls' render pass (onto a swapchain image that was just blitted to), framebuffers and
+ * pipeline: made with every swapchain, which can change format. */
+static int vk_make_overlay(void) {
+    VkAttachmentDescription at = { 0 };
+    at.format = G.sc_fmt; at.samples = VK_SAMPLE_COUNT_1_BIT;
+    at.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; at.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    at.stencilLoadOp = at.stencilStoreOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    at.initialLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; at.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    VkAttachmentReference cr = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+    VkSubpassDescription sp = { 0 };
+    sp.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS; sp.colorAttachmentCount = 1; sp.pColorAttachments = &cr;
+    VkSubpassDependency dep = { 0 };
+    dep.srcSubpass = VK_SUBPASS_EXTERNAL; dep.dstSubpass = 0;
+    dep.srcStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT; dep.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    dep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo rpi = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
+    rpi.attachmentCount = 1; rpi.pAttachments = &at; rpi.subpassCount = 1; rpi.pSubpasses = &sp; rpi.dependencyCount = 1; rpi.pDependencies = &dep;
+    VKOK(vkCreateRenderPass(G.dev, &rpi, NULL, &G.ov_rp));
+    for (uint32_t i = 0; i < G.sc_n; i++) {
+        VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+        vi.image = G.sc_img[i]; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = G.sc_fmt;
+        vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = 1;
+        VKOK(vkCreateImageView(G.dev, &vi, NULL, &G.sc_view[i]));
+        VkFramebufferCreateInfo fi = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
+        fi.renderPass = G.ov_rp; fi.attachmentCount = 1; fi.pAttachments = &G.sc_view[i];
+        fi.width = G.sc_ext.width; fi.height = G.sc_ext.height; fi.layers = 1;
+        VKOK(vkCreateFramebuffer(G.dev, &fi, NULL, &G.sc_fb[i]));
+    }
+    if (!G.ov_pl) {
+        VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT, 0, 2 * sizeof(float) };
+        VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+        pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
+        VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.ov_pl));
+    }
+    VkPipelineShaderStageCreateInfo st[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO }, { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO } };
+    st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = G.ov_vs; st[0].pName = "main";
+    st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = G.ov_fs; st[1].pName = "main";
+    VkVertexInputBindingDescription bd = { 0, OV_STRIDE, VK_VERTEX_INPUT_RATE_VERTEX };
+    VkVertexInputAttributeDescription ad[4] = {
+        { 0, 0, VK_FORMAT_R32G32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R32G32_SFLOAT, 8 },
+        { 2, 0, VK_FORMAT_R32G32B32_SFLOAT, 16 }, { 3, 0, VK_FORMAT_R32G32B32_SFLOAT, 28 } };
+    VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+    vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &bd;
+    vi.vertexAttributeDescriptionCount = 4; vi.pVertexAttributeDescriptions = ad;
+    VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
+    ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
+    vp.viewportCount = 1; vp.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
+    rs.polygonMode = VK_POLYGON_MODE_FILL; rs.cullMode = VK_CULL_MODE_NONE; rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE; rs.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
+    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState ba = { 0 };
+    ba.blendEnable = VK_TRUE;
+    ba.srcColorBlendFactor = ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    ba.dstColorBlendFactor = ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    ba.colorBlendOp = ba.alphaBlendOp = VK_BLEND_OP_ADD;
+    ba.colorWriteMask = 15;
+    VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
+    cb.attachmentCount = 1; cb.pAttachments = &ba;
+    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
+    dy.dynamicStateCount = 2; dy.pDynamicStates = dyn;
+    VkGraphicsPipelineCreateInfo pi = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
+    pi.stageCount = 2; pi.pStages = st; pi.pVertexInputState = &vi; pi.pInputAssemblyState = &ia; pi.pViewportState = &vp;
+    pi.pRasterizationState = &rs; pi.pMultisampleState = &ms; pi.pColorBlendState = &cb; pi.pDynamicState = &dy;
+    pi.layout = G.ov_pl; pi.renderPass = G.ov_rp;
+    VKOK(vkCreateGraphicsPipelines(G.dev, VK_NULL_HANDLE, 1, &pi, NULL, &G.ov_pipe));
+    return 0;
+}
+
 /* ---- init ------------------------------------------------------------------------------------- */
 
 static int vk_init_frames(void) {
@@ -541,6 +638,7 @@ int pes6_ge_gl_enable(int scale) {
     if ((r != VK_SUCCESS && r != VK_INCOMPLETE) || np < 1) { fprintf(stderr, "ge_vk: no Vulkan device\n"); return -1; }
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(G.phys, &props);
+    snprintf(G.gpu_name, sizeof G.gpu_name, "%s", props.deviceName);
     fprintf(stderr, "ge_vk: %s, Vulkan %u.%u\n", props.deviceName, VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion));
     vkGetPhysicalDeviceMemoryProperties(G.phys, &G.mem);
     VkPhysicalDeviceFeatures feat;
@@ -603,16 +701,26 @@ int pes6_ge_gl_enable(int scale) {
     VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
     pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
     VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.pl));
-    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * (GL_TEX_CACHE + 1) };
+    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * (GL_TEX_CACHE + 2) };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-    dpi.maxSets = 4 * (GL_TEX_CACHE + 1); dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+    dpi.maxSets = 4 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
     VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
     mi.codeSize = sizeof ge_vert_spv; mi.pCode = ge_vert_spv;
     VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.vs));
     mi.codeSize = sizeof ge_frag_spv; mi.pCode = ge_frag_spv;
     VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.fs));
+    mi.codeSize = sizeof ov_vert_spv; mi.pCode = ov_vert_spv;
+    VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.ov_vs));
+    mi.codeSize = sizeof ov_frag_spv; mi.pCode = ov_frag_spv;
+    VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.ov_fs));
     vk_make_samplers();
+    {   /* the lettering's: linear, clamped, whatever the player's choice for the game's textures */
+        VkSamplerCreateInfo si = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
+        si.magFilter = si.minFilter = VK_FILTER_LINEAR; si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; si.maxLod = 0.25f;
+        VKOK(vkCreateSampler(G.dev, &si, NULL, &G.font_samp));
+    }
     if (vk_init_frames() != 0) return -1;
     {   /* a 1x1 white texture for the draws without one: the pipeline layout always has a set */
         static const uint32_t white = 0xFFFFFFFFu;
@@ -1116,6 +1224,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
  * picture's shape and filtered. One command buffer: [upload], blit, present. */
 static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh) {
     if (!G.sc) return;
+    pes6_vk_swap();                  /* a picture still waiting (the host did not swap): show it first */
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
     uint32_t idx = 0;
@@ -1181,13 +1290,26 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     blit.dstOffsets[1].x = bx + bw; blit.dstOffsets[1].y = by + bh; blit.dstOffsets[1].z = 1;
     vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
                    G.smooth_present ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
-    vk_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
     if (!rgba)
         vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+    /* The frame stays open: the host may draw the touch controls over it (pes6_vk_overlay), then
+     * pes6_vk_swap() submits and presents -- the place eglSwapBuffers had. */
+    G.pend.active = 1; G.pend.in_ov = 0; G.pend.cb = cb; G.pend.idx = idx;
+}
+
+/* The picture (and the controls, if any) go to the window. */
+void pes6_vk_swap(void) {
+    if (!G.pend.active) return;
+    VkCommandBuffer cb = G.pend.cb;
+    const uint32_t idx = G.pend.idx;
+    vk_frame *f = &G.fr[G.fidx];
+    if (G.pend.in_ov) vkCmdEndRenderPass(cb);           /* its final layout is the one to present */
+    else vk_barrier(cb, G.sc_img[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
     vkEndCommandBuffer(cb);
+    G.pend.active = G.pend.in_ov = 0;
     const VkPipelineStageFlags wait = VK_PIPELINE_STAGE_TRANSFER_BIT;
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
     si.waitSemaphoreCount = 1; si.pWaitSemaphores = &G.acquire; si.pWaitDstStageMask = &wait;
@@ -1199,8 +1321,56 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     G.fidx = (G.fidx + 1) % VK_NFRAMES;
     VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
     pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &G.sc_done[idx]; pi.swapchainCount = 1; pi.pSwapchains = &G.sc; pi.pImageIndices = &idx;
-    r = vkQueuePresentKHR(G.queue, &pi);
+    VkResult r = vkQueuePresentKHR(G.queue, &pi);
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) vk_make_swapchain();
+}
+
+/* The touch controls' lettering: a w x h distance field, one byte a texel (main.c font_init). */
+void pes6_vk_overlay_font(const uint8_t *r8, int w, int h) {
+    if (!G.ready) return;
+    uint32_t *px = (uint32_t *)malloc((size_t)w * (size_t)h * 4);
+    if (!px) return;
+    for (int i = 0; i < w * h; i++) px[i] = 0xFF000000u | r8[i];
+    if (vk_upload_texture(&G.font, px, w, h) == 0) {
+        VkDescriptorImageInfo di = { G.font_samp, G.font.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet wr = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+        wr.dstSet = G.font.set[0]; wr.descriptorCount = 1; wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wr.pImageInfo = &di;
+        vkUpdateDescriptorSets(G.dev, 1, &wr, 0, NULL);
+    }
+    free(px);
+}
+
+/* The window's name for the GPU (settings.c pes6_gpu_scale_cap), after pes6_ge_gl_enable. */
+const char *pes6_vk_gpu_name(void) { return G.gpu_name; }
+
+/* Draw `n` vertices of the touch controls (OV_STRIDE bytes each, main.c ov_vert) over the picture that
+ * is waiting for pes6_vk_swap, in a w x h pixel space. */
+void pes6_vk_overlay(const void *verts, int n, int w, int h) {
+    if (!G.pend.active || n <= 0 || !G.ov_pipe) return;
+    vk_frame *f = &G.fr[G.fidx];
+    const VkDeviceSize bytes = (VkDeviceSize)n * OV_STRIDE;
+    if (f->voff + bytes > VK_VBUF_BYTES) return;
+    memcpy((char *)f->vmap + f->voff, verts, (size_t)bytes);
+    const VkDeviceSize off = f->voff;
+    f->voff += (bytes + 15) & ~(VkDeviceSize)15;
+    VkCommandBuffer cb = G.pend.cb;
+    if (!G.pend.in_ov) {
+        VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+        bi.renderPass = G.ov_rp; bi.framebuffer = G.sc_fb[G.pend.idx]; bi.renderArea.extent = G.sc_ext;
+        vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pipe);
+        VkViewport vp = { 0, 0, (float)G.sc_ext.width, (float)G.sc_ext.height, 0.0f, 1.0f };
+        VkRect2D sc = { { 0, 0 }, G.sc_ext };
+        vkCmdSetViewport(cb, 0, 1, &vp);
+        vkCmdSetScissor(cb, 0, 1, &sc);
+        G.pend.in_ov = 1;
+    }
+    VkDescriptorSet ds = G.font.img_valid ? G.font.set[0] : G.dummy.set[0];
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &ds, 0, NULL);
+    const float size[2] = { (float)w, (float)h };
+    vkCmdPushConstants(cb, G.ov_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof size, size);
+    vkCmdBindVertexBuffers(cb, 0, 1, &f->vbuf, &off);
+    vkCmdDraw(cb, (uint32_t)n, 1, 0, 0);
 }
 
 /* PES6_GPU_FINISH=1: the GPU's real time per frame, for measuring. It waits for the GPU after the
