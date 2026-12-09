@@ -1670,14 +1670,14 @@ static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus
 #define MM_X 40
 #define MM_Y 78
 #define MM_W 250
-#define MM_H 36
-#define MM_DY 48
+#define MM_H 32
+#define MM_DY 40
 
-static const char *mm_label(int i) { return i == 0 ? L("Play", "Jugar") : i == 1 ? L("Settings", "Ajustes") : L("Quit", "Salir"); }
+static const char *mm_label(int i) { return i == 0 ? L("Play", "Jugar") : i == 1 ? "Online" : i == 2 ? L("Settings", "Ajustes") : L("Quit", "Salir"); }
 
 static void menu_draw(const pes6_launcher *l, uint32_t *px) {
     gold_header(px, L("Your match, your way", "Tu partido, a tu manera"));
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         const float y = MM_Y + i * MM_DY;
         const int f = l->menu_sel == i;
         gold_bar(px, MM_X, y, MM_W, MM_H, f);
@@ -1696,14 +1696,15 @@ static int menu_play(pes6_launcher *l) {
 static int menu_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     int act = -1;
     if (tap)
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
             if (inside(x, y, MM_X, MM_Y + i * MM_DY, MM_W, MM_H, 6)) { l->menu_sel = i; act = i; }
-    if (pressed & BTN_UP)   l->menu_sel = (l->menu_sel + 2) % 3;
-    if (pressed & BTN_DOWN) l->menu_sel = (l->menu_sel + 1) % 3;
+    if (pressed & BTN_UP)   l->menu_sel = (l->menu_sel + 3) % 4;
+    if (pressed & BTN_DOWN) l->menu_sel = (l->menu_sel + 1) % 4;
     if (pressed & BTN_CROSS) act = l->menu_sel;
     if (act == 0) return menu_play(l);
-    if (act == 1) { l->page = PAGE_SET; l->set_in = 0; return -1; }
-    if (act == 2) return PES6_LAUNCHER_QUIT;
+    if (act == 1) return online_open(l);
+    if (act == 2) { l->page = PAGE_SET; l->set_in = 0; return -1; }
+    if (act == 3) return PES6_LAUNCHER_QUIT;
     return -1;
 }
 
