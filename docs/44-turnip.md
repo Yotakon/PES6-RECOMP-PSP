@@ -127,6 +127,12 @@ Aspect Ratio de ventana pide reiniciar (se avisa); lo demás rige desde el sigui
 Una fila no soportada sale desactivada con el motivo. Las variables `PES6_*` se quedan y la
 pantalla solo las escribe en `env.txt`.
 
+### 9.0 Menú principal (orden fijado por el usuario)
+**Jugar** (primera) · Ajustes (General, Gráficos, Audio, Controles, Gestión de datos, Acerca de)
+· **Salir** (última). Sin selector de versión (PES 6 es la única) y la mano pasa a Controles
+(hecho en `bcce12a`). Hoy el lanzador tiene Jugar al final de la página; se reordena con el
+esqueleto nuevo.
+
 ### 9.1 Cámara
 Sin ajuste: `camera`/`PES6_CAMERA` ya se quitaron (commit `4be5a11`). Más adelante se añadirá
 una cámara estilo PS2 como única del juego, enganchada en `rules.c` (`camera_farther`).
