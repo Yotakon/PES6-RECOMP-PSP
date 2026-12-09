@@ -88,12 +88,12 @@ static void camera_farther(void) {
 /* The camera of the PS2 version, by default in a match ("camara maxima" of PES-PSP's patch_pes6.py, imm 0x3F35):
  * the distance of the camera is the same on both consoles, but the PSP's 480x272 screen with the same focal
  * sees less of the pitch than the PS2's. The focal (0x089D6590, 512 -> x0.7070) is scaled only while the
- * projection is built, in a match, training and WIRELESS, and put back: the menus and the editor keep the original one. */
+ * projection is built, in a match and training only (never the editor), and put back: the menus and the editor keep the original one. */
 #define CAM_FOCAL         0x089D6590u
 #define CAM_FOCAL_FACTOR  0.7070f
 static void camera_focal_wide(void) {
     const uint32_t s = pes6_scene();
-    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded()) {
+    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING) || !pes6_game_ovl_loaded()) {
         psp_orig_camera_update_matrices();
         return;
     }
