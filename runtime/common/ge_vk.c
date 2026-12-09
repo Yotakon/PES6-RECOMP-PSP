@@ -1,0 +1,1337 @@
+/* PES6PORT — GE rasterization on the GPU through Vulkan (docs/43-vulkan.md, phase 1).
+ *
+ * The same job and the same interface as ge_gl.c: this file is #included by ge.c (instead of ge_gl.c
+ * when the host defines PES6_USE_VK) and keeps the function names pes6_ge_gl_*, so ge.c and the hosts
+ * change as little as possible. The front half -- gl_draw: vertices, state, command merging, the
+ * widescreen stretch, gl_settle_opaque -- is the one of ge_gl.c unchanged. The back half is Vulkan:
+ *
+ *   targets     a VkImage (RGBA8) + a D32 depth image + a framebuffer per guest framebuffer address; one
+ *               render pass (LOAD/STORE) for all of them; a pass per run of commands on one target
+ *   pipelines   made on demand, keyed by blend / depth / mask / shader variant; viewport, scissor and the
+ *               blend constant are dynamic. ATEST and FAST_MOD are specialization constants.
+ *   textures    decoded on the CPU as in the GL path, one VkImage each, 4 descriptor sets (the 4 samplers)
+ *   frames      two slots, each with a command pool, a vertex buffer and a fence; flush records and submits
+ *   present     vkCmdBlitImage from the target to the swapchain image (letterboxed, filtered)
+ *
+ * Differences that matter: depth is 0..1 (the vertex shader divides by 65535), +y goes down the picture so
+ * nothing is flipped, a scissor's origin is the top left. Shaders: shaders/ge.vert, ge.frag, compiled with
+ * glslc into ge_vk_spv.h (tools/spv2c.py; runtime/android/CMakeLists.txt).
+ *
+ * Mid-frame uploads (a new texture, a new target, a read-back) flush and wait for the queue: simple and
+ * correct first; making them asynchronous is a later phase.
+ */
+#ifdef __ANDROID__
+#define VK_USE_PLATFORM_ANDROID_KHR 1
+#endif
+#include <vulkan/vulkan.h>
+#include "ge_vk_spv.h"
+
+enum {
+    GLX_CLEAR    = 1,                /* a frame's full-screen clear is a clear, not a draw */
+    GLX_OPAQUE   = 2,                /* draws that can't show through lose blending and alpha test */
+    GLX_FAST_MOD = 4,                /* a short shader for the commonest draw */
+};
+static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
+
+#define GL_MAX_TARGETS  8
+#define GL_TEX_CACHE    1024
+#define GL_MAX_VERTS    (MAX_VERTS * 10)  /* one frame, as triangles (18 MB) */
+#define VK_NFRAMES      2
+#define VK_VBUF_BYTES   ((VkDeviceSize)sizeof(gl_vert) * GL_MAX_VERTS * 2)
+#define VK_MAX_PIPES    256
+#define VK_MAX_SC       8
+
+typedef struct { float x, y, z, w, u, v; uint32_t col; } gl_vert;
+
+typedef struct {
+    uint32_t addr;
+    int valid, w, h;
+    VkImage color, depth;
+    VkDeviceMemory cmem, dmem;
+    VkImageView cview, dview;
+    VkFramebuffer fb;
+    uint64_t drawn_at;
+} gl_target;
+
+typedef struct {
+    int img_valid;
+    VkImage img;
+    VkDeviceMemory mem;
+    VkImageView view;
+    VkDescriptorSet set[4];
+    int iw, ih;
+    uint32_t addr, clut_hash, data_hash;
+    int w, h, fmt, bufw, swizzled;
+    const uint32_t *repl;
+    uint64_t used_at;
+    int opaque;
+} gl_tex;
+
+typedef struct { float xf[4], zw[4], ts[4]; int32_t tm[4], at[4]; float env2[4]; } vk_pc;
+
+typedef struct {
+    int blend, eq, src, dst, cmask, ztest, zfunc, zwrite, variant;
+} vk_key;
+
+enum { PROG_ATEST = 1, PROG_FAST = 2, PROG_COUNT = 4 };
+
+typedef struct {
+    VkCommandPool pool;
+    VkFence fence;
+    VkBuffer vbuf, stage;
+    VkDeviceMemory vmem, smem;
+    void *vmap, *smap;
+    VkDeviceSize voff, ssize;
+    int ready;
+} vk_frame;
+
+static struct {
+    int on, scale, ready;
+    int wide, wide_max;
+    int smooth_tex, smooth_present;
+    VkInstance inst;
+    VkPhysicalDevice phys;
+    VkDevice dev;
+    VkQueue queue;
+    uint32_t qfam;
+    VkPhysicalDeviceMemoryProperties mem;
+    int depth_clamp;
+    VkSurfaceKHR surf;
+    VkSwapchainKHR sc;
+    VkFormat sc_fmt;
+    VkExtent2D sc_ext;
+    uint32_t sc_n;
+    VkImage sc_img[VK_MAX_SC];
+    VkSemaphore sc_done[VK_MAX_SC];
+    VkSemaphore acquire;
+    VkRenderPass rp;
+    VkDescriptorSetLayout dsl;
+    VkPipelineLayout pl;
+    VkDescriptorPool dpool;
+    VkShaderModule vs, fs;
+    VkSampler sampler[4];
+    VkPipeline pipe[VK_MAX_PIPES];
+    vk_key pkey[VK_MAX_PIPES];
+    int npipes;
+    vk_frame fr[VK_NFRAMES];
+    int fidx;
+    VkCommandPool once_pool;
+    VkBuffer tstage;
+    VkDeviceMemory tstage_mem;
+    void *tstage_map;
+    VkDeviceSize tstage_size;
+    VkBuffer rbuf;
+    VkDeviceMemory rbuf_mem;
+    void *rbuf_map;
+    VkDeviceSize rbuf_size;
+    VkImage cpu_img;                 /* the picture presented from memory (menu, intro) */
+    VkDeviceMemory cpu_mem;
+    int cpu_w, cpu_h;
+    gl_tex dummy;
+    gl_target target[GL_MAX_TARGETS];
+    gl_tex tex[GL_TEX_CACHE];
+    uint64_t tick;
+    uint64_t draws, prims, tex_uploads, target_switches;
+    gl_vert *verts;
+} G;
+
+void *pes6_vk_window;                /* the ANativeWindow, set by the host before pes6_ge_gl_enable */
+
+static void gl_flush(void);
+
+#define VKOK(x) do { VkResult _r = (x); if (_r != VK_SUCCESS) { fprintf(stderr, "ge_vk: %s failed (%d) at %s:%d\n", #x, (int)_r, __FILE__, __LINE__); return -1; } } while (0)
+#define VKOKV(x) do { VkResult _r = (x); if (_r != VK_SUCCESS) { fprintf(stderr, "ge_vk: %s failed (%d) at %s:%d\n", #x, (int)_r, __FILE__, __LINE__); return; } } while (0)
+
+static int vk_memtype(uint32_t bits, VkMemoryPropertyFlags want) {
+    for (uint32_t i = 0; i < G.mem.memoryTypeCount; i++)
+        if ((bits & (1u << i)) && (G.mem.memoryTypes[i].propertyFlags & want) == want) return (int)i;
+    return -1;
+}
+
+static int vk_make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer *b, VkDeviceMemory *m, void **map) {
+    VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+    bi.size = size; bi.usage = usage; bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VKOK(vkCreateBuffer(G.dev, &bi, NULL, b));
+    VkMemoryRequirements rq;
+    vkGetBufferMemoryRequirements(G.dev, *b, &rq);
+    int t = vk_memtype(rq.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (t < 0) return -1;
+    VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+    ai.allocationSize = rq.size; ai.memoryTypeIndex = (uint32_t)t;
+    VKOK(vkAllocateMemory(G.dev, &ai, NULL, m));
+    VKOK(vkBindBufferMemory(G.dev, *b, *m, 0));
+    VKOK(vkMapMemory(G.dev, *m, 0, VK_WHOLE_SIZE, 0, map));
+    return 0;
+}
+
+static void vk_free_buffer(VkBuffer *b, VkDeviceMemory *m) {
+    if (*b) vkDestroyBuffer(G.dev, *b, NULL);
+    if (*m) { vkUnmapMemory(G.dev, *m); vkFreeMemory(G.dev, *m, NULL); }
+    *b = VK_NULL_HANDLE; *m = VK_NULL_HANDLE;
+}
+
+static int vk_make_image(int w, int h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect,
+                         VkImage *img, VkDeviceMemory *mem, VkImageView *view) {
+    VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    ii.imageType = VK_IMAGE_TYPE_2D; ii.format = fmt; ii.extent.width = (uint32_t)w; ii.extent.height = (uint32_t)h; ii.extent.depth = 1;
+    ii.mipLevels = 1; ii.arrayLayers = 1; ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ii.usage = usage; ii.sharingMode = VK_SHARING_MODE_EXCLUSIVE; ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VKOK(vkCreateImage(G.dev, &ii, NULL, img));
+    VkMemoryRequirements rq;
+    vkGetImageMemoryRequirements(G.dev, *img, &rq);
+    int t = vk_memtype(rq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (t < 0) t = vk_memtype(rq.memoryTypeBits, 0);
+    if (t < 0) return -1;
+    VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+    ai.allocationSize = rq.size; ai.memoryTypeIndex = (uint32_t)t;
+    VKOK(vkAllocateMemory(G.dev, &ai, NULL, mem));
+    VKOK(vkBindImageMemory(G.dev, *img, *mem, 0));
+    if (view) {
+        VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+        vi.image = *img; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = fmt;
+        vi.subresourceRange.aspectMask = aspect; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = 1;
+        VKOK(vkCreateImageView(G.dev, &vi, NULL, view));
+    }
+    return 0;
+}
+
+static void vk_barrier(VkCommandBuffer cb, VkImage img, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to,
+                       VkPipelineStageFlags s0, VkAccessFlags a0, VkPipelineStageFlags s1, VkAccessFlags a1) {
+    VkImageMemoryBarrier b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+    b.srcAccessMask = a0; b.dstAccessMask = a1; b.oldLayout = from; b.newLayout = to;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = img; b.subresourceRange.aspectMask = aspect; b.subresourceRange.levelCount = 1; b.subresourceRange.layerCount = 1;
+    vkCmdPipelineBarrier(cb, s0, s1, 0, 0, NULL, 0, NULL, 1, &b);
+}
+
+/* A one-off command buffer, run to completion. Used for uploads, new targets and read-backs. */
+static VkCommandBuffer vk_once_begin(void) {
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ai.commandPool = G.once_pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+    VkCommandBuffer cb;
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return VK_NULL_HANDLE;
+    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &bi);
+    return cb;
+}
+
+static void vk_once_end(VkCommandBuffer cb) {
+    vkEndCommandBuffer(cb);
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.commandBufferCount = 1; si.pCommandBuffers = &cb;
+    vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
+    vkQueueWaitIdle(G.queue);
+    vkFreeCommandBuffers(G.dev, G.once_pool, 1, &cb);
+}
+
+static int vk_ensure(VkBuffer *b, VkDeviceMemory *m, void **map, VkDeviceSize *have, VkDeviceSize need, VkBufferUsageFlags usage) {
+    if (*have >= need) return 0;
+    vkDeviceWaitIdle(G.dev);
+    vk_free_buffer(b, m);
+    *have = 0;
+    if (vk_make_buffer(need, usage, b, m, map) != 0) return -1;
+    *have = need;
+    return 0;
+}
+
+#define COLOR_FMT VK_FORMAT_R8G8B8A8_UNORM
+#define DEPTH_FMT VK_FORMAT_D32_SFLOAT
+
+static int gl_make_target(gl_target *t, int w, int h) {
+    memset(t, 0, sizeof *t);
+    t->w = w; t->h = h;
+    if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                      VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+                      &t->color, &t->cmem, &t->cview) != 0) return -1;
+    if (vk_make_image(w, h, DEPTH_FMT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                      VK_IMAGE_ASPECT_DEPTH_BIT, &t->depth, &t->dmem, &t->dview) != 0) return -1;
+    VkImageView att[2] = { t->cview, t->dview };
+    VkFramebufferCreateInfo fi = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
+    fi.renderPass = G.rp; fi.attachmentCount = 2; fi.pAttachments = att; fi.width = (uint32_t)w; fi.height = (uint32_t)h; fi.layers = 1;
+    VKOK(vkCreateFramebuffer(G.dev, &fi, NULL, &t->fb));
+    /* black, alpha 1, depth 1: then into the layouts the render pass expects */
+    VkCommandBuffer cb = vk_once_begin();
+    if (!cb) return -1;
+    vk_barrier(cb, t->color, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    vk_barrier(cb, t->depth, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    VkClearColorValue cc = { { 0, 0, 0, 1 } };
+    VkImageSubresourceRange cr = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }, dr = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1 };
+    vkCmdClearColorImage(cb, t->color, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &cc, 1, &cr);
+    VkClearDepthStencilValue dc = { 1.0f, 0 };
+    vkCmdClearDepthStencilImage(cb, t->depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &dc, 1, &dr);
+    vk_barrier(cb, t->color, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+               VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+    vk_barrier(cb, t->depth, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+               VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    vk_once_end(cb);
+    t->valid = 1;
+    return 0;
+}
+
+static void gl_drop_target(gl_target *t) {
+    if (t->fb) vkDestroyFramebuffer(G.dev, t->fb, NULL);
+    if (t->cview) vkDestroyImageView(G.dev, t->cview, NULL);
+    if (t->dview) vkDestroyImageView(G.dev, t->dview, NULL);
+    if (t->color) vkDestroyImage(G.dev, t->color, NULL);
+    if (t->depth) vkDestroyImage(G.dev, t->depth, NULL);
+    if (t->cmem) vkFreeMemory(G.dev, t->cmem, NULL);
+    if (t->dmem) vkFreeMemory(G.dev, t->dmem, NULL);
+    memset(t, 0, sizeof *t);
+}
+
+static void gl_drop_all_targets(void) {
+    gl_flush();
+    vkDeviceWaitIdle(G.dev);
+    for (int i = 0; i < GL_MAX_TARGETS; i++) gl_drop_target(&G.target[i]);
+}
+
+static void vk_make_samplers(void) {
+    for (int i = 0; i < 4; i++) {
+        VkSamplerCreateInfo si = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
+        si.magFilter = si.minFilter = G.smooth_tex ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        si.addressModeU = (i & 1) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        si.addressModeV = (i & 2) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        si.maxLod = 0.25f;
+        vkCreateSampler(G.dev, &si, NULL, &G.sampler[i]);
+    }
+}
+
+static void vk_write_sets(gl_tex *e) {
+    for (int i = 0; i < 4; i++) {
+        VkDescriptorImageInfo di = { G.sampler[i], e->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+        w.dstSet = e->set[i]; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &di;
+        vkUpdateDescriptorSets(G.dev, 1, &w, 0, NULL);
+    }
+}
+
+static void vk_drop_tex_image(gl_tex *e) {
+    if (e->view) vkDestroyImageView(G.dev, e->view, NULL);
+    if (e->img) vkDestroyImage(G.dev, e->img, NULL);
+    if (e->mem) vkFreeMemory(G.dev, e->mem, NULL);
+    e->view = VK_NULL_HANDLE; e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->img_valid = 0;
+}
+
+/* Fill `e` with w x h RGBA texels (top row first). The queue is idle when it returns. */
+static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) {
+    if (e->img_valid && (e->iw != w || e->ih != h)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
+    int fresh = !e->img_valid;
+    if (fresh) {
+        if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+                          &e->img, &e->mem, &e->view) != 0) return -1;
+        e->img_valid = 1; e->iw = w; e->ih = h;
+        if (!e->set[0]) {
+            VkDescriptorSetLayout l4[4] = { G.dsl, G.dsl, G.dsl, G.dsl };
+            VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 4; ai.pSetLayouts = l4;
+            VKOK(vkAllocateDescriptorSets(G.dev, &ai, e->set));
+        }
+        vk_write_sets(e);
+    }
+    const VkDeviceSize bytes = (VkDeviceSize)w * (VkDeviceSize)h * 4;
+    if (vk_ensure(&G.tstage, &G.tstage_mem, &G.tstage_map, &G.tstage_size, bytes < 1048576 ? 1048576 : bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0) return -1;
+    memcpy(G.tstage_map, px, (size_t)bytes);
+    VkCommandBuffer cb = vk_once_begin();
+    if (!cb) return -1;
+    vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    VkBufferImageCopy bc = { 0 };
+    bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1;
+    bc.imageExtent.width = (uint32_t)w; bc.imageExtent.height = (uint32_t)h; bc.imageExtent.depth = 1;
+    vkCmdCopyBufferToImage(cb, G.tstage, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+    vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+    vk_once_end(cb);
+    return 0;
+}
+
+/* ---- swapchain -------------------------------------------------------------------------------- */
+
+static void vk_destroy_swapchain(void) {
+    if (!G.dev) return;
+    vkDeviceWaitIdle(G.dev);
+    for (uint32_t i = 0; i < G.sc_n; i++)
+        if (G.sc_done[i]) { vkDestroySemaphore(G.dev, G.sc_done[i], NULL); G.sc_done[i] = VK_NULL_HANDLE; }
+    if (G.acquire) { vkDestroySemaphore(G.dev, G.acquire, NULL); G.acquire = VK_NULL_HANDLE; }
+    if (G.sc) { vkDestroySwapchainKHR(G.dev, G.sc, NULL); G.sc = VK_NULL_HANDLE; }
+    G.sc_n = 0;
+}
+
+static int vk_make_swapchain(void) {
+    if (!G.surf) return -1;
+    VkSurfaceCapabilitiesKHR cap;
+    VKOK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(G.phys, G.surf, &cap));
+    if (cap.currentExtent.width == 0 || cap.currentExtent.height == 0) return -1;
+    uint32_t nf = 0;
+    vkGetPhysicalDeviceSurfaceFormatsKHR(G.phys, G.surf, &nf, NULL);
+    VkSurfaceFormatKHR fm[32];
+    if (nf > 32) nf = 32;
+    vkGetPhysicalDeviceSurfaceFormatsKHR(G.phys, G.surf, &nf, fm);
+    VkSurfaceFormatKHR pick = fm[0];
+    for (uint32_t i = 0; i < nf; i++)
+        if (fm[i].format == VK_FORMAT_R8G8B8A8_UNORM || fm[i].format == VK_FORMAT_B8G8R8A8_UNORM) { pick = fm[i]; break; }
+    uint32_t nm = 0;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(G.phys, G.surf, &nm, NULL);
+    VkPresentModeKHR pm[16];
+    if (nm > 16) nm = 16;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(G.phys, G.surf, &nm, pm);
+    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;           /* pacing is the scheduler's job: never block on vsync if possible */
+    for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = VK_PRESENT_MODE_MAILBOX_KHR;
+    if (mode == VK_PRESENT_MODE_FIFO_KHR)
+        for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+    uint32_t n = cap.minImageCount + 1;
+    if (cap.maxImageCount && n > cap.maxImageCount) n = cap.maxImageCount;
+    if (n > VK_MAX_SC) n = VK_MAX_SC;
+    VkSwapchainCreateInfoKHR si = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
+    si.surface = G.surf; si.minImageCount = n; si.imageFormat = pick.format; si.imageColorSpace = pick.colorSpace;
+    si.imageExtent = cap.currentExtent; si.imageArrayLayers = 1;
+    si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    si.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; si.preTransform = cap.currentTransform;
+    si.compositeAlpha = (cap.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+                                                                                            : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+    si.presentMode = mode; si.clipped = VK_TRUE; si.oldSwapchain = VK_NULL_HANDLE;
+    vk_destroy_swapchain();
+    VKOK(vkCreateSwapchainKHR(G.dev, &si, NULL, &G.sc));
+    G.sc_fmt = pick.format; G.sc_ext = cap.currentExtent;
+    G.sc_n = VK_MAX_SC;
+    VKOK(vkGetSwapchainImagesKHR(G.dev, G.sc, &G.sc_n, G.sc_img));
+    VkSemaphoreCreateInfo sm = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+    for (uint32_t i = 0; i < G.sc_n; i++) VKOK(vkCreateSemaphore(G.dev, &sm, NULL, &G.sc_done[i]));
+    VKOK(vkCreateSemaphore(G.dev, &sm, NULL, &G.acquire));
+    fprintf(stderr, "ge_vk: swapchain %ux%u, %u images, format %d, present mode %d\n", G.sc_ext.width, G.sc_ext.height, G.sc_n, (int)pick.format, (int)mode);
+    return 0;
+}
+
+/* The host's window came (w != NULL) or went (NULL): Android pauses and resumes the surface. */
+void pes6_vk_set_window(void *w) {
+    pes6_vk_window = w;
+    if (!G.dev) return;
+    vk_destroy_swapchain();
+    if (G.surf) { vkDestroySurfaceKHR(G.inst, G.surf, NULL); G.surf = VK_NULL_HANDLE; }
+#ifdef __ANDROID__
+    if (w) {
+        VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
+        si.window = (struct ANativeWindow *)w;
+        if (vkCreateAndroidSurfaceKHR(G.inst, &si, NULL, &G.surf) == VK_SUCCESS) vk_make_swapchain();
+    }
+#endif
+}
+
+/* ---- pipelines -------------------------------------------------------------------------------- */
+
+static VkPipeline vk_pipeline(const vk_key *k) {
+    for (int i = 0; i < G.npipes; i++)
+        if (memcmp(&G.pkey[i], k, sizeof *k) == 0) return G.pipe[i];
+    if (G.npipes == VK_MAX_PIPES) {
+        vkDeviceWaitIdle(G.dev);
+        for (int i = 0; i < G.npipes; i++) vkDestroyPipeline(G.dev, G.pipe[i], NULL);
+        G.npipes = 0;
+    }
+    VkBool32 spec[2] = { (k->variant & PROG_ATEST) != 0, (k->variant & PROG_FAST) != 0 };
+    VkSpecializationMapEntry me[2] = { { 0, 0, 4 }, { 1, 4, 4 } };
+    VkSpecializationInfo sp = { 2, me, sizeof spec, spec };
+    VkPipelineShaderStageCreateInfo st[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO }, { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO } };
+    st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = G.vs; st[0].pName = "main";
+    st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = G.fs; st[1].pName = "main"; st[1].pSpecializationInfo = &sp;
+    VkVertexInputBindingDescription bd = { 0, sizeof(gl_vert), VK_VERTEX_INPUT_RATE_VERTEX };
+    VkVertexInputAttributeDescription ad[3] = {
+        { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
+        { 1, 0, VK_FORMAT_R32G32_SFLOAT, 4 * sizeof(float) },
+        { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, 6 * sizeof(float) } };
+    VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+    vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &bd;
+    vi.vertexAttributeDescriptionCount = 3; vi.pVertexAttributeDescriptions = ad;
+    VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
+    ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
+    vp.viewportCount = 1; vp.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
+    rs.polygonMode = VK_POLYGON_MODE_FILL; rs.cullMode = VK_CULL_MODE_NONE; rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rs.lineWidth = 1.0f; rs.depthClampEnable = G.depth_clamp ? VK_TRUE : VK_FALSE;   /* the GE clamps depth */
+    VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
+    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
+    ds.depthTestEnable = k->ztest ? VK_TRUE : VK_FALSE; ds.depthWriteEnable = (k->ztest && k->zwrite) ? VK_TRUE : VK_FALSE;
+    ds.depthCompareOp = (VkCompareOp)k->zfunc; ds.maxDepthBounds = 1.0f;
+    VkPipelineColorBlendAttachmentState ba = { 0 };
+    ba.blendEnable = k->blend ? VK_TRUE : VK_FALSE;
+    ba.srcColorBlendFactor = ba.srcAlphaBlendFactor = (VkBlendFactor)k->src;
+    ba.dstColorBlendFactor = ba.dstAlphaBlendFactor = (VkBlendFactor)k->dst;
+    ba.colorBlendOp = ba.alphaBlendOp = (VkBlendOp)k->eq;
+    ba.colorWriteMask = (VkColorComponentFlags)k->cmask;
+    VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
+    cb.attachmentCount = 1; cb.pAttachments = &ba;
+    VkDynamicState dyn[3] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_BLEND_CONSTANTS };
+    VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
+    dy.dynamicStateCount = 3; dy.pDynamicStates = dyn;
+    VkGraphicsPipelineCreateInfo pi = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
+    pi.stageCount = 2; pi.pStages = st; pi.pVertexInputState = &vi; pi.pInputAssemblyState = &ia; pi.pViewportState = &vp;
+    pi.pRasterizationState = &rs; pi.pMultisampleState = &ms; pi.pDepthStencilState = &ds; pi.pColorBlendState = &cb;
+    pi.pDynamicState = &dy; pi.layout = G.pl; pi.renderPass = G.rp;
+    VkPipeline p;
+    if (vkCreateGraphicsPipelines(G.dev, VK_NULL_HANDLE, 1, &pi, NULL, &p) != VK_SUCCESS) {
+        fprintf(stderr, "ge_vk: pipeline creation failed\n");
+        return VK_NULL_HANDLE;
+    }
+    G.pkey[G.npipes] = *k;
+    G.pipe[G.npipes++] = p;
+    return p;
+}
+
+/* ---- init ------------------------------------------------------------------------------------- */
+
+static int vk_init_frames(void) {
+    VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
+    pi.queueFamilyIndex = G.qfam;
+    pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    VKOK(vkCreateCommandPool(G.dev, &pi, NULL, &G.once_pool));
+    for (int i = 0; i < VK_NFRAMES; i++) {
+        vk_frame *f = &G.fr[i];
+        VKOK(vkCreateCommandPool(G.dev, &pi, NULL, &f->pool));
+        VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+        fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+        VKOK(vkCreateFence(G.dev, &fi, NULL, &f->fence));
+        if (vk_make_buffer(VK_VBUF_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
+        f->ready = 0;
+    }
+    return 0;
+}
+
+/* The slot's previous frame is over: its pool, vertex space and staging are ours again. */
+static void vk_frame_ready(void) {
+    vk_frame *f = &G.fr[G.fidx];
+    if (f->ready) return;
+    vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+    vkResetCommandPool(G.dev, f->pool, 0);
+    f->voff = 0;
+    f->ready = 1;
+}
+
+int pes6_ge_gl_enable(int scale) {
+    G.scale = scale < 1 ? 1 : scale > 4 ? 4 : scale;
+    if (!G.wide_max) G.wide = G.wide_max = 480;
+    {
+        const char *mask = getenv("PES6_GLX");
+        if (mask) g_glx = (int)strtol(mask, NULL, 0);
+        fprintf(stderr, "ge_vk: fill-rate options 0x%X\n", g_glx);
+    }
+#ifndef __ANDROID__
+    fprintf(stderr, "ge_vk: only the Android surface is implemented\n");
+    return -1;
+#else
+    if (!pes6_vk_window) { fprintf(stderr, "ge_vk: no window\n"); return -1; }
+    const char *iext[2] = { "VK_KHR_surface", "VK_KHR_android_surface" };
+    VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO };
+    app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_0;
+    VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+    ii.pApplicationInfo = &app; ii.enabledExtensionCount = 2; ii.ppEnabledExtensionNames = iext;
+    VKOK(vkCreateInstance(&ii, NULL, &G.inst));
+    VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
+    si.window = (struct ANativeWindow *)pes6_vk_window;
+    VKOK(vkCreateAndroidSurfaceKHR(G.inst, &si, NULL, &G.surf));
+    uint32_t np = 1;
+    VkResult r = vkEnumeratePhysicalDevices(G.inst, &np, &G.phys);
+    if ((r != VK_SUCCESS && r != VK_INCOMPLETE) || np < 1) { fprintf(stderr, "ge_vk: no Vulkan device\n"); return -1; }
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(G.phys, &props);
+    fprintf(stderr, "ge_vk: %s, Vulkan %u.%u\n", props.deviceName, VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion));
+    vkGetPhysicalDeviceMemoryProperties(G.phys, &G.mem);
+    VkPhysicalDeviceFeatures feat;
+    vkGetPhysicalDeviceFeatures(G.phys, &feat);
+    G.depth_clamp = feat.depthClamp != 0;
+    uint32_t nq = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(G.phys, &nq, NULL);
+    VkQueueFamilyProperties qp[16];
+    if (nq > 16) nq = 16;
+    vkGetPhysicalDeviceQueueFamilyProperties(G.phys, &nq, qp);
+    G.qfam = UINT32_MAX;
+    for (uint32_t i = 0; i < nq && G.qfam == UINT32_MAX; i++) {
+        VkBool32 pres = VK_FALSE;
+        vkGetPhysicalDeviceSurfaceSupportKHR(G.phys, i, G.surf, &pres);
+        if ((qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && pres) G.qfam = i;
+    }
+    if (G.qfam == UINT32_MAX) { fprintf(stderr, "ge_vk: no graphics queue that presents\n"); return -1; }
+    float prio = 1.0f;
+    VkDeviceQueueCreateInfo qi = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
+    qi.queueFamilyIndex = G.qfam; qi.queueCount = 1; qi.pQueuePriorities = &prio;
+    const char *dext[1] = { "VK_KHR_swapchain" };
+    VkPhysicalDeviceFeatures en = { 0 };
+    en.depthClamp = feat.depthClamp;
+    VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+    di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = 1; di.ppEnabledExtensionNames = dext;
+    di.pEnabledFeatures = &en;
+    VKOK(vkCreateDevice(G.phys, &di, NULL, &G.dev));
+    vkGetDeviceQueue(G.dev, G.qfam, 0, &G.queue);
+
+    /* the one render pass: colour + depth, loaded and stored, always in their attachment layouts */
+    VkAttachmentDescription at[2] = { { 0 }, { 0 } };
+    at[0].format = COLOR_FMT; at[0].samples = VK_SAMPLE_COUNT_1_BIT;
+    at[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; at[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    at[0].stencilLoadOp = at[0].stencilStoreOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    at[0].initialLayout = at[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    at[1] = at[0];
+    at[1].format = DEPTH_FMT;
+    at[1].initialLayout = at[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    VkAttachmentReference cr = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL }, dr = { 1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
+    VkSubpassDescription sp = { 0 };
+    sp.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS; sp.colorAttachmentCount = 1; sp.pColorAttachments = &cr; sp.pDepthStencilAttachment = &dr;
+    VkSubpassDependency dep[2] = { { 0 }, { 0 } };
+    const VkPipelineStageFlags ST = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    const VkAccessFlags AC = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    dep[0].srcSubpass = VK_SUBPASS_EXTERNAL; dep[0].dstSubpass = 0; dep[0].srcStageMask = ST | VK_PIPELINE_STAGE_TRANSFER_BIT;
+    dep[0].dstStageMask = ST; dep[0].srcAccessMask = AC | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT; dep[0].dstAccessMask = AC;
+    dep[1].srcSubpass = 0; dep[1].dstSubpass = VK_SUBPASS_EXTERNAL; dep[1].srcStageMask = ST;
+    dep[1].dstStageMask = ST | VK_PIPELINE_STAGE_TRANSFER_BIT; dep[1].srcAccessMask = AC;
+    dep[1].dstAccessMask = AC | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    VkRenderPassCreateInfo rpi = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
+    rpi.attachmentCount = 2; rpi.pAttachments = at; rpi.subpassCount = 1; rpi.pSubpasses = &sp; rpi.dependencyCount = 2; rpi.pDependencies = dep;
+    VKOK(vkCreateRenderPass(G.dev, &rpi, NULL, &G.rp));
+
+    VkDescriptorSetLayoutBinding lb = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
+    VkDescriptorSetLayoutCreateInfo li = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+    li.bindingCount = 1; li.pBindings = &lb;
+    VKOK(vkCreateDescriptorSetLayout(G.dev, &li, NULL, &G.dsl));
+    VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(vk_pc) };
+    VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+    pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
+    VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.pl));
+    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * (GL_TEX_CACHE + 1) };
+    VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+    dpi.maxSets = 4 * (GL_TEX_CACHE + 1); dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+    VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
+    VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+    mi.codeSize = sizeof ge_vert_spv; mi.pCode = ge_vert_spv;
+    VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.vs));
+    mi.codeSize = sizeof ge_frag_spv; mi.pCode = ge_frag_spv;
+    VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.fs));
+    vk_make_samplers();
+    if (vk_init_frames() != 0) return -1;
+    {   /* a 1x1 white texture for the draws without one: the pipeline layout always has a set */
+        static const uint32_t white = 0xFFFFFFFFu;
+        if (vk_upload_texture(&G.dummy, &white, 1, 1) != 0) return -1;
+    }
+    G.verts = (gl_vert *)malloc(sizeof(gl_vert) * GL_MAX_VERTS);
+    if (!G.verts) return -1;
+    if (vk_make_swapchain() != 0) return -1;
+    G.ready = 1;
+    G.on = 1;
+    return 0;
+#endif
+}
+
+void pes6_ge_gl_raster(int on) { G.on = on && G.ready; }
+
+void pes6_ge_gl_configure(int scale, int smooth_textures, int smooth_present) {
+    if (scale > 0 && (scale > 4 ? 4 : scale) != G.scale) {
+        G.scale = scale > 4 ? 4 : scale;
+        gl_drop_all_targets();
+    }
+    if (G.smooth_tex != !!smooth_textures || !G.sampler[0]) {
+        G.smooth_tex = !!smooth_textures;
+        vkDeviceWaitIdle(G.dev);
+        for (int i = 0; i < 4; i++) if (G.sampler[i]) vkDestroySampler(G.dev, G.sampler[i], NULL);
+        vk_make_samplers();
+        for (int i = 0; i < GL_TEX_CACHE; i++) if (G.tex[i].img_valid) vk_write_sets(&G.tex[i]);
+        vk_write_sets(&G.dummy);
+    }
+    G.smooth_present = !!smooth_present;
+    fprintf(stderr, "ge_vk: internal resolution %dx%d, textures %s, picture scaled %s\n", 480 * G.scale, 272 * G.scale,
+            smooth_textures ? "smoothed" : "sharp", smooth_present ? "smoothly" : "sharp");
+}
+
+void pes6_ge_gl_set_wide_max(int max) {
+    max = max < 480 ? 480 : max > 1024 ? 1024 : max & ~1;
+    if (max == G.wide_max) return;
+    if (G.ready) gl_drop_all_targets();
+    G.wide_max = max;
+    if (G.wide > max) G.wide = max;
+}
+
+static void set_wide_job(uint64_t w, uint64_t unused) {
+    (void)unused;
+    G.wide = (int)w < 480 ? 480 : (int)w > G.wide_max ? G.wide_max : (int)w;
+}
+
+void pes6_ge_gl_set_wide(int w) {
+    static int last = -1;                /* the host asks every vblank */
+    w &= ~1;
+    if (w != last) { last = w; pes6_ge_post(set_wide_job, (uint64_t)w, 0); }
+}
+
+static uint32_t gl_fb_key(uint32_t addr) { return addr & 0x00FFFFFFu; }
+
+static gl_target *gl_find_target(uint32_t addr, int create) {
+    const uint32_t key = gl_fb_key(addr);
+    gl_target *victim = NULL;
+    for (int i = 0; i < GL_MAX_TARGETS; i++) {
+        gl_target *t = &G.target[i];
+        if (t->valid && t->addr == key) return t;
+        if (!victim || (victim->valid && (!t->valid || t->drawn_at < victim->drawn_at))) victim = t;
+    }
+    if (!create) return NULL;
+    if (victim->valid) {
+        gl_flush();                      /* queued commands may still draw into it */
+        vkDeviceWaitIdle(G.dev);
+        gl_drop_target(victim);
+    }
+    if (gl_make_target(victim, G.wide_max * G.scale, 272 * G.scale) != 0) { gl_drop_target(victim); return NULL; }
+    victim->addr = key;
+    victim->drawn_at = 0;
+    return victim;
+}
+static inline void gl_put(gl_vert *o, float x, float y, float z, float w, float u, float v, uint32_t col) {
+    o->x = x; o->y = y; o->z = z; o->w = w; o->u = u; o->v = v; o->col = col;
+}
+
+static int vk_blend_factor(int sel, int is_src) {
+    switch (sel) {
+    case 0:  return is_src ? VK_BLEND_FACTOR_DST_COLOR : VK_BLEND_FACTOR_SRC_COLOR;
+    case 1:  return is_src ? VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR : VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+    case 2: case 6:  return VK_BLEND_FACTOR_SRC_ALPHA;                 /* 6 is 2x: approximated */
+    case 3: case 7:  return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    case 4: case 8:  return VK_BLEND_FACTOR_DST_ALPHA;
+    case 5: case 9:  return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+    default: return VK_BLEND_FACTOR_CONSTANT_COLOR;
+    }
+}
+
+/* Everything a draw call depends on. Consecutive primitives whose state is byte-for-byte equal are
+ * merged into one call (see ge_gl.c). `fbo` and `tex` are 1 + an index into G.target / G.tex. */
+typedef struct {
+    int fbo, tex;
+    int clamp_u, clamp_v;
+    int sx0, sy0, sx1, sy1;
+    float xf[4], zf[2], tex_size[2];
+    int flat, clear, clear_color, clear_alpha, clear_depth;
+    int tex_func, tex_alpha;
+    uint32_t env, fix, mask;
+    int atest, atest_func, atest_ref, atest_mask;
+    int ztest, ztest_func, zwrite;
+    int blend, blend_a, blend_b, blend_eq;
+    int wide;                        /* the frame's width in PSP pixels (480, or more in widescreen) */
+    int keep_alpha;                  /* blending was dropped (gl_settle_opaque): destination alpha stays */
+} gl_state;
+/* PES6_GL_TIMING=1: wall time spent in each stage of gl_flush, printed every
+ * 300 presents. The way to find which GL call a mobile driver stalls on. */
+#include <time.h>
+static int g_gl_timing = -1;
+static uint64_t g_gl_ns[6], g_gl_flushes;
+static inline uint64_t gl_now(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+#define GL_T(i) do { if (g_gl_timing) { uint64_t _n = gl_now(); g_gl_ns[i] += _n - _t; _t = _n; } } while (0)
+
+/* The frame so far: draw commands over one CPU-side vertex array. Nothing is
+ * sent to the GPU until gl_flush() -- once per presented frame -- because on
+ * a mobile driver (measured on Adreno 610) every write to a vertex buffer in
+ * mid-frame costs ~0.7 ms, however it is done (glBufferData, glBufferSubData
+ * or an unsynchronized map): ~200 batches made a match frame take 180 ms. */
+typedef struct { gl_state st; uint32_t first, count; } gl_cmd;
+#define GL_MAX_CMDS 16384
+static gl_cmd *g_cmds;
+static uint32_t g_ncmds, g_nverts;
+/* The texture the draw_ctx describes, as a GL texture: decoded once and kept
+ * until its address is seen with different parameters, palette or content.
+ *
+ * This runs for every textured primitive, so the common case must be nearly
+ * free: what identifies the content (tex_hash, ge.c) is worked out once per
+ * draw, entries are found through a small hash index (not a scan). */
+static int g_tex_opaque;             /* of the texture gl_texture just returned */
+
+GE_STAGE static int gl_texture(const draw_ctx *c) {
+    const texture *t = &c->tex;
+    const uint32_t addr = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
+    tex_hash((texture *)t);
+    const uint32_t ch = t->clut_hash;
+    if (t->w > 512 || t->h > 512) return 0;
+
+    /* Open addressing on (address, palette, shape). */
+    uint32_t h = (addr * 2654435761u) ^ (ch * 40503u) ^ (uint32_t)(t->w << 4 | t->h << 16 | t->fmt);
+    h ^= h >> 15;
+    gl_tex *e = NULL, *victim = NULL;
+    for (int probe = 0; probe < 8; probe++) {
+        gl_tex *x = &G.tex[(h + (uint32_t)probe) % GL_TEX_CACHE];
+        if (x->img_valid && x->addr == addr && x->clut_hash == ch && x->w == t->w && x->h == t->h &&
+            x->fmt == t->fmt && x->bufw == t->bufw && x->swizzled == t->swizzled && x->repl == t->repl) {
+            e = x;
+            break;
+        }
+        if (!victim || (victim->img_valid && (!x->img_valid || x->used_at < victim->used_at))) victim = x;
+    }
+
+    /* Content check on every use (a game may redraw a texture in place between
+     * two primitives): the 48-sample hash of tex_hash (ge.c), once per draw. */
+    const uint32_t dh = t->sample;
+    if (e && e->data_hash == dh) { e->used_at = G.tick; g_tex_opaque = e->opaque; return (int)(e - G.tex) + 1; }
+    if (!e) e = victim;
+
+    static uint32_t pixels[512 * 512];
+    const uint32_t *up = pixels;
+    int uw = t->w, uh = t->h;
+    if (t->hd && t->hd_w <= 4096 && t->hd_h <= 4096) {
+        up = t->hd; uw = t->hd_w; uh = t->hd_h;      /* a larger replacement, as it is (sampled 0..1) */
+    } else {
+        for (int y = 0; y < t->h; y++)
+            for (int x = 0; x < t->w; x++) pixels[y * t->w + x] = tex_fetch(t, x, y);
+    }
+    gl_flush();                      /* the upload rebinds state the pending batch relies on */
+    if (vk_upload_texture(e, up, uw, uh) != 0) return 0;
+    e->addr = addr; e->w = t->w; e->h = t->h; e->fmt = t->fmt; e->bufw = t->bufw;
+    e->swizzled = t->swizzled; e->clut_hash = ch; e->data_hash = dh; e->repl = t->repl;
+    e->used_at = G.tick;
+    {
+        uint32_t all = 0xFF000000u;
+        const size_t texels = (size_t)uw * (size_t)uh;
+        for (size_t i = 0; i < texels; i++) all &= up[i];
+        e->opaque = g_tex_opaque = (all >> 24) == 0xFF;
+    }
+    G.tex_uploads++;
+    return (int)(e - G.tex) + 1;
+}
+
+/* A clear of colour, alpha and depth over the whole frame, in one flat colour: the game's way to start
+ * one (eight 64 wide strips). Becomes vkCmdClearAttachments. Returns 1 if it was that. */
+static int gl_full_clear(const gl_cmd *cmd) {
+    const gl_state *st = &cmd->st;
+    if (!(g_glx & GLX_CLEAR) || !st->clear_color || !st->clear_alpha || !st->clear_depth) return 0;
+    if (st->sx0 > 0 || st->sy0 > 0 || st->sx1 < 479 || st->sy1 < 271 || cmd->count < 3) return 0;
+    const gl_vert *v = &G.verts[cmd->first];
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, area = 0;
+    for (uint32_t i = 0; i < cmd->count; i++) {
+        if (v[i].col != v[0].col || v[i].z != v[0].z || v[i].w != 1.0f) return 0;
+        x0 = fminf(x0, v[i].x); x1 = fmaxf(x1, v[i].x);
+        y0 = fminf(y0, v[i].y); y1 = fmaxf(y1, v[i].y);
+    }
+    for (uint32_t i = 0; i + 2 < cmd->count; i += 3)
+        area += fabsf((v[i + 1].x - v[i].x) * (v[i + 2].y - v[i].y) - (v[i + 2].x - v[i].x) * (v[i + 1].y - v[i].y)) * 0.5f;
+    const float pad = (float)(st->wide - 480) / 2.0f;
+    if (x0 > -pad || x1 < 480.0f + pad || y0 > 0.0f || y1 < 272.0f) return 0;
+    if (area < (x1 - x0) * (y1 - y0) - 1.0f) return 0;           /* strips with gaps between them */
+    return 1;
+}
+
+/* Where the commands being recorded stand: the open pass and what is bound in it. */
+typedef struct { int tgt; VkPipeline pipe; VkDescriptorSet set; VkBuffer vbuf; VkDeviceSize vbase; } vk_rs;
+
+static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
+    if (!rs->tgt) return;
+    vkCmdEndRenderPass(cb);
+    rs->tgt = 0; rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE;
+}
+
+/* Apply one command's state and draw it from the bound vertex buffer. */
+static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
+    const gl_state *st = &cmd->st;
+    const int s = G.scale;
+    gl_target *tg = &G.target[st->fbo - 1];
+    if (rs->tgt != st->fbo) {
+        vk_end_pass(cb, rs);
+        VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+        bi.renderPass = G.rp; bi.framebuffer = tg->fb; bi.renderArea.extent.width = (uint32_t)tg->w; bi.renderArea.extent.height = (uint32_t)tg->h;
+        vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
+        rs->tgt = st->fbo;
+        VkDeviceSize off = rs->vbase;
+        vkCmdBindVertexBuffers(cb, 0, 1, &rs->vbuf, &off);
+        G.target_switches++;
+    }
+    if (st->clear && gl_full_clear(cmd)) {
+        const gl_vert *v = &G.verts[cmd->first];
+        VkClearAttachment ca[2] = { { 0 }, { 0 } };
+        ca[0].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; ca[0].colorAttachment = 0;
+        ca[0].clearValue.color.float32[0] = CR(v[0].col) / 255.0f; ca[0].clearValue.color.float32[1] = CG(v[0].col) / 255.0f;
+        ca[0].clearValue.color.float32[2] = CB(v[0].col) / 255.0f; ca[0].clearValue.color.float32[3] = (v[0].col >> 24) / 255.0f;
+        ca[1].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        ca[1].clearValue.depthStencil.depth = fminf(fmaxf(v[0].z / 65535.0f, 0.0f), 1.0f);
+        VkClearRect cr = { { { 0, 0 }, { (uint32_t)tg->w, (uint32_t)tg->h } }, 0, 1 };
+        vkCmdClearAttachments(cb, 2, ca, 1, &cr);
+        G.draws++;
+        return;
+    }
+    const int fast = (g_glx & GLX_FAST_MOD) && !st->clear && st->tex && st->tex_func == 0 && st->tex_alpha && !st->flat;
+    vk_key k;
+    memset(&k, 0, sizeof k);
+    k.variant = (st->atest || !(g_glx & GLX_OPAQUE) ? PROG_ATEST : 0) | (fast ? PROG_FAST : 0);
+    vk_pc pc;
+    memset(&pc, 0, sizeof pc);
+    const int pad = (st->wide - 480) / 2;            /* the 480 wide picture sits in the middle */
+    memcpy(pc.xf, st->xf, sizeof pc.xf);
+    pc.zw[0] = st->zf[0]; pc.zw[1] = st->zf[1]; pc.zw[2] = (float)pad; pc.zw[3] = st->wide * 0.5f;
+    pc.tm[3] = st->flat;
+    float blendc[4] = { 0, 0, 0, 1 };
+    if (st->clear) {
+        k.cmask = (st->clear_color ? 7 : 0) | (st->clear_alpha ? 8 : 0);
+        k.ztest = st->clear_depth; k.zfunc = VK_COMPARE_OP_ALWAYS; k.zwrite = 1;
+    } else {
+        pc.tm[0] = st->tex != 0; pc.tm[1] = st->tex_func; pc.tm[2] = st->tex_alpha;
+        pc.ts[0] = st->tex_size[0]; pc.ts[1] = st->tex_size[1];
+        pc.ts[2] = CR(st->env) / 255.0f; pc.ts[3] = CG(st->env) / 255.0f; pc.env2[0] = CB(st->env) / 255.0f;
+        pc.at[0] = st->atest; pc.at[1] = st->atest_func; pc.at[2] = st->atest_ref; pc.at[3] = st->atest_mask;
+        static const int ZF[8] = { VK_COMPARE_OP_NEVER, VK_COMPARE_OP_ALWAYS, VK_COMPARE_OP_EQUAL, VK_COMPARE_OP_NOT_EQUAL,
+                                   VK_COMPARE_OP_LESS, VK_COMPARE_OP_LESS_OR_EQUAL, VK_COMPARE_OP_GREATER, VK_COMPARE_OP_GREATER_OR_EQUAL };
+        k.ztest = st->ztest; k.zfunc = ZF[st->ztest_func & 7]; k.zwrite = st->zwrite;
+        const uint32_t m = st->mask;
+        int wa = (m >> 24) != 0xFF && !st->keep_alpha;
+        if (st->blend) {
+            static const int EQ[6] = { VK_BLEND_OP_ADD, VK_BLEND_OP_SUBTRACT, VK_BLEND_OP_REVERSE_SUBTRACT,
+                                       VK_BLEND_OP_MIN, VK_BLEND_OP_MAX, VK_BLEND_OP_ADD };
+            k.blend = 1; k.eq = EQ[st->blend_eq > 5 ? 5 : st->blend_eq];
+            k.src = vk_blend_factor(st->blend_a, 1); k.dst = vk_blend_factor(st->blend_b, 0);
+            blendc[0] = CR(st->fix) / 255.0f; blendc[1] = CG(st->fix) / 255.0f; blendc[2] = CB(st->fix) / 255.0f;
+            wa = 0;                  /* blending never touches destination alpha on a GE */
+        }
+        k.cmask = ((m & 0xFF) != 0xFF ? 1 : 0) | (((m >> 8) & 0xFF) != 0xFF ? 2 : 0) | (((m >> 16) & 0xFF) != 0xFF ? 4 : 0) | (wa ? 8 : 0);
+    }
+    VkPipeline p = vk_pipeline(&k);
+    if (!p) return;
+    if (p != rs->pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); rs->pipe = p; }
+    VkViewport vp = { 0, 0, (float)(st->wide * s), (float)(272 * s), 0.0f, 1.0f };
+    vkCmdSetViewport(cb, 0, 1, &vp);
+    VkRect2D sc;
+    if (pad && st->sx0 <= 0 && st->sx1 >= 479) {     /* the whole screen: the whole wide frame */
+        sc.offset.x = 0; sc.extent.width = (uint32_t)(st->wide * s);
+    } else {
+        sc.offset.x = (st->sx0 + pad) * s; sc.extent.width = (uint32_t)((st->sx1 - st->sx0 + 1) * s);
+    }
+    sc.offset.y = st->sy0 * s; sc.extent.height = (uint32_t)((st->sy1 - st->sy0 + 1) * s);
+    vkCmdSetScissor(cb, 0, 1, &sc);
+    if (k.blend) vkCmdSetBlendConstants(cb, blendc);
+    const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
+    VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0)];
+    if (ds != rs->set) {
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 0, NULL);
+        rs->set = ds;
+    }
+    vkCmdPushConstants(cb, G.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+    vkCmdDraw(cb, cmd->count, 1, cmd->first, 0);
+    G.draws++;
+}
+/* A primitive whose every pixel comes out with alpha 255 replaces what's behind it, whatever the
+ * game's state says: an alpha test that 255 passes and "source alpha, one minus source alpha"
+ * blending change nothing, and cost the GPU its early depth rejection and a read of the target.
+ * Nearly all of a match frame is drawn with both on (docs/32 §10). */
+GE_STAGE static void gl_settle_opaque(gl_state *st, const gl_vert *v, uint32_t count) {
+    if (!(g_glx & GLX_OPAQUE) || st->clear || (!st->blend && !st->atest)) return;
+    const int alpha_of_tex = st->tex && st->tex_alpha && st->tex_func != 1;
+    if (alpha_of_tex && !g_tex_opaque) return;
+    if (!(st->tex && st->tex_alpha && st->tex_func == 3))        /* "replace" ignores the vertices' alpha */
+        for (uint32_t i = 0; i < count; i++)
+            if ((v[i].col >> 24) != 0xFF) return;
+    if (st->atest) {
+        const int a = 255 & st->atest_mask, r = st->atest_ref & st->atest_mask, f = st->atest_func;
+        const int pass = f == 1 || (f == 2 && a == r) || (f == 3 && a != r) || (f == 4 && a < r) ||
+                         (f == 5 && a <= r) || (f == 6 && a > r) || (f == 7 && a >= r);
+        if (pass) st->atest = st->atest_func = st->atest_ref = st->atest_mask = 0;
+    }
+    if (st->blend && st->blend_a == 2 && st->blend_b == 3 && st->blend_eq == 0) {
+        st->blend = st->blend_a = st->blend_b = 0;
+        st->fix = 0;
+        st->keep_alpha = 1;
+    }
+}
+
+/* PES6_GL_TIMING: what a frame is made of, for the fill-rate work (docs/32). */
+static uint64_t g_gl_mix[8];         /* triangles: all, alpha tested, blended, no depth test; clears */
+static char g_gl_first[160];
+static void gl_note_frame(void) {
+    for (uint32_t i = 0; i < g_ncmds; i++) {
+        const gl_state *st = &g_cmds[i].st;
+        const uint64_t tris = g_cmds[i].count / 3;
+        if (st->clear) { g_gl_mix[4]++; continue; }
+        g_gl_mix[0] += tris;
+        if (st->atest) g_gl_mix[1] += tris;
+        if (st->blend) g_gl_mix[2] += tris;
+        if (!st->ztest) g_gl_mix[3] += tris;
+    }
+    const gl_cmd *c = &g_cmds[0];
+    const gl_vert *v = &G.verts[c->first];
+    snprintf(g_gl_first, sizeof g_gl_first, "first clear=%d c%d a%d d%d scissor %d,%d-%d,%d verts %u x %.0f..%.0f y %.0f..%.0f z %.0f col %08X",
+             c->st.clear, c->st.clear_color, c->st.clear_alpha, c->st.clear_depth, c->st.sx0, c->st.sy0, c->st.sx1, c->st.sy1,
+             c->count, v[0].x, v[c->count - 2 < c->count ? c->count - 2 : 0].x, v[0].y, v[c->count - 2 < c->count ? c->count - 2 : 0].y, v[0].z, v[0].col);
+}
+
+/* Send the frame so far: the vertices into this slot's buffer, then every command, in one command
+ * buffer. Submitted at once; the fence of the frame's last submission (the present) says when it is over. */
+static void gl_flush(void) {
+    if (!g_ncmds) return;
+    if (g_gl_timing < 0) g_gl_timing = getenv("PES6_GL_TIMING") != NULL;
+    uint64_t _t = g_gl_timing ? gl_now() : 0;
+    vk_frame_ready();
+    vk_frame *f = &G.fr[G.fidx];
+    const VkDeviceSize bytes = (VkDeviceSize)g_nverts * sizeof(gl_vert);
+    if (f->voff + bytes > VK_VBUF_BYTES) { vkQueueWaitIdle(G.queue); f->voff = 0; }
+    memcpy((char *)f->vmap + f->voff, G.verts, (size_t)bytes);
+    vk_rs rs = { 0 };
+    rs.vbuf = f->vbuf; rs.vbase = f->voff;
+    f->voff += (bytes + 15) & ~(VkDeviceSize)15;
+    GL_T(3);                         /* vertex copy */
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+    VkCommandBuffer cb;
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = 0; return; }
+    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &bi);
+    if (g_gl_timing) gl_note_frame();
+    for (uint32_t i = 0; i < g_ncmds; i++) gl_run(cb, &rs, &g_cmds[i]);
+    vk_end_pass(cb, &rs);
+    vkEndCommandBuffer(cb);
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.commandBufferCount = 1; si.pCommandBuffers = &cb;
+    vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
+    GL_T(4);                         /* record + submit */
+    g_gl_flushes++;
+    g_gl_ns[0] += g_ncmds;           /* reused as a command counter */
+    g_ncmds = g_nverts = 0;
+}
+/* Queue the n transformed vertices in g_verts as primitive `type`. */
+GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
+    const int through = (int)((S.cmd[C_VTYPE] >> 23) & 1);
+    const int screen = through || type == 6;     /* sprites are projected on the CPU */
+
+    gl_state st;
+    memset(&st, 0, sizeof st);                   /* padding too: states are compared with memcmp */
+    const uint32_t fbp = ((S.cmd[C_FBW] & 0xFF0000u) << 8) | S.cmd[C_FBP];
+    gl_target *tg = gl_find_target(fbp, 1);
+    if (!tg) return;
+    tg->drawn_at = G.tick + 1;
+    st.fbo = (int)(tg - G.target) + 1;
+    st.sx0 = c->sx0; st.sy0 = c->sy0; st.sx1 = c->sx1; st.sy1 = c->sy1;
+    st.wide = G.wide;
+    const float pad = (float)(G.wide - 480) / 2.0f;
+    if (screen) {
+        st.xf[0] = 1; st.xf[2] = 1; st.zf[0] = 1;
+    } else {
+        st.xf[0] = f24(S.cmd[C_VPXSCALE]);
+        st.xf[1] = f24(S.cmd[C_VPXCENTER]) - (float)(S.cmd[C_OFFSETX] & 0xFFFF) / 16.0f;
+        st.xf[2] = f24(S.cmd[C_VPYSCALE]);
+        st.xf[3] = f24(S.cmd[C_VPYCENTER]) - (float)(S.cmd[C_OFFSETY] & 0xFFFF) / 16.0f;
+        st.zf[0] = f24(S.cmd[C_VPZSCALE]);
+        st.zf[1] = f24(S.cmd[C_VPZCENTER]);
+    }
+    st.flat = !c->gouraud;
+    st.tex_size[0] = st.tex_size[1] = 1;
+    if (c->clear) {
+        st.clear = 1; st.clear_color = c->clear_color; st.clear_alpha = c->clear_alpha; st.clear_depth = c->clear_depth;
+    } else {
+        if (c->textured) {
+            /* A cache miss uploads a texture, which flushes the queued commands: do it
+             * before anything is queued under the new state. */
+            st.tex = gl_texture(c);
+            if (st.tex) {
+                st.clamp_u = c->tex.clamp_u; st.clamp_v = c->tex.clamp_v;
+                st.tex_size[0] = (float)c->tex.w; st.tex_size[1] = (float)c->tex.h;
+                st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha;
+                if (c->tex_func == 2) st.env = c->env & 0xFFFFFFu;
+            }
+        }
+        if (c->atest) { st.atest = 1; st.atest_func = c->atest_func; st.atest_ref = c->atest_ref; st.atest_mask = c->atest_mask; }
+        if (c->ztest) { st.ztest = 1; st.ztest_func = c->ztest_func; st.zwrite = c->zwrite; }
+        if (c->blend) {
+            st.blend = 1; st.blend_a = c->blend_a; st.blend_b = c->blend_b; st.blend_eq = c->blend_eq;
+            if (c->blend_a >= 10 || c->blend_b >= 10) st.fix = (c->blend_a >= 10 ? c->fix_a : c->fix_b) & 0xFFFFFFu;
+        }
+        st.mask = c->write_mask;
+    }
+
+    if (!g_cmds && !(g_cmds = (gl_cmd *)malloc(sizeof(gl_cmd) * GL_MAX_CMDS))) return;
+    if (g_nverts + n * 3 > GL_MAX_VERTS || g_ncmds == GL_MAX_CMDS) gl_flush();
+    gl_vert *out = G.verts + g_nverts;
+    uint32_t count = 0;
+#define PUT(SRC) do { const svert *_v = (SRC); \
+        if (through) gl_put(&out[count++], _v->x, _v->y, _v->z, 1, _v->u, _v->v, _v->col); \
+        else         gl_put(&out[count++], _v->cx, _v->cy, _v->cz, _v->cw, _v->u, _v->v, _v->col); } while (0)
+    if (type == 6) {
+        for (uint32_t i = 0; i + 1 < n; i += 2) {
+            const svert *a = &g_verts[i], *b = &g_verts[i + 1];
+            if (a->clipped || b->clipped) continue;
+            float x0 = a->x, x1 = b->x, y0 = a->y, y1 = b->y, u0 = a->u, u1 = b->u, v0 = a->v, v1 = b->v;
+            if (x0 > x1) { float t = x0; x0 = x1; x1 = t; t = u0; u0 = u1; u1 = t; }
+            if (y0 > y1) { float t = y0; y0 = y1; y1 = t; t = v0; v0 = v1; v1 = t; }
+            gl_put(&out[count++], x0, y0, b->z, 1, u0, v0, b->col);
+            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col);
+            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col);
+            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col);
+            gl_put(&out[count++], x1, y1, b->z, 1, u1, v1, b->col);
+            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col);
+        }
+    } else if (type == 4) {
+        /* Strips and fans become plain triangles so they can share a call.
+         * The last vertex stays last: it is the one flat shading takes. */
+        for (uint32_t i = 0; i + 2 < n; i++) { PUT(&g_verts[i]); PUT(&g_verts[i + 1]); PUT(&g_verts[i + 2]); }
+    } else if (type == 5) {
+        for (uint32_t i = 1; i + 1 < n; i++) { PUT(&g_verts[0]); PUT(&g_verts[i]); PUT(&g_verts[i + 1]); }
+    } else {
+        for (uint32_t i = 0; i + 2 < n; i += 3) { PUT(&g_verts[i]); PUT(&g_verts[i + 1]); PUT(&g_verts[i + 2]); }
+    }
+#undef PUT
+    /* Widescreen: 2D across the whole screen (a backdrop, a fade, a title bar) is stretched to the
+     * whole wide frame; the rest of the 2D stays in the middle 480 (docs/31). Across the whole
+     * screen: one triangle, or a draw of pieces at least 32 wide that together are (backdrops and
+     * clears come in 64-wide slices; a line of text is narrower pieces). */
+    if (screen && pad > 0 && count >= 3) {
+        const float k = (240.0f + pad) / 240.0f;
+        float all_lo = 1e9f, all_hi = -1e9f, narrowest = 1e9f;
+        for (uint32_t i = 0; i + 2 < count; i += 3) {
+            const gl_vert *t = &out[i];
+            const float lo = fminf(t[0].x, fminf(t[1].x, t[2].x)), hi = fmaxf(t[0].x, fmaxf(t[1].x, t[2].x));
+            all_lo = fminf(all_lo, lo); all_hi = fmaxf(all_hi, hi); narrowest = fminf(narrowest, hi - lo);
+        }
+        const int whole = all_lo <= 0.0f && all_hi >= 480.0f && narrowest >= 32.0f;
+        for (uint32_t i = 0; i + 2 < count; i += 3) {
+            gl_vert *t = &out[i];
+            const float lo = fminf(t[0].x, fminf(t[1].x, t[2].x)), hi = fmaxf(t[0].x, fmaxf(t[1].x, t[2].x));
+            if (whole || (lo <= 0.0f && hi >= 480.0f))
+                for (int m = 0; m < 3; m++) t[m].x = (t[m].x - 240.0f) * k + 240.0f;
+        }
+    }
+    if (count) {
+        gl_settle_opaque(&st, out, count);
+        /* Same state as the previous command: it simply grows. */
+        if (g_ncmds && memcmp(&st, &g_cmds[g_ncmds - 1].st, sizeof st) == 0) {
+            g_cmds[g_ncmds - 1].count += count;
+        } else {
+            g_cmds[g_ncmds].st = st;
+            g_cmds[g_ncmds].first = g_nverts;
+            g_cmds[g_ncmds].count = count;
+            g_ncmds++;
+        }
+        g_nverts += count;
+    }
+    G.prims++;
+}
+
+/* ---- presenting and reading back --------------------------------------------------------------- */
+
+/* Show a picture on the window: a GPU target (`t`) or w x h RGBA from memory, letterboxed to the
+ * picture's shape and filtered. One command buffer: [upload], blit, present. */
+static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh) {
+    if (!G.sc) return;
+    vk_frame_ready();
+    vk_frame *f = &G.fr[G.fidx];
+    uint32_t idx = 0;
+    VkResult r = vkAcquireNextImageKHR(G.dev, G.sc, UINT64_MAX, G.acquire, VK_NULL_HANDLE, &idx);
+    if (r == VK_ERROR_OUT_OF_DATE_KHR) { vk_make_swapchain(); return; }
+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
+    VkImage src;
+    if (rgba) {
+        const VkDeviceSize bytes = (VkDeviceSize)w * (VkDeviceSize)h * 4;
+        if (G.cpu_w != w || G.cpu_h != h) {
+            vkDeviceWaitIdle(G.dev);
+            if (G.cpu_img) { vkDestroyImage(G.dev, G.cpu_img, NULL); vkFreeMemory(G.dev, G.cpu_mem, NULL); G.cpu_img = VK_NULL_HANDLE; }
+            if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+                              &G.cpu_img, &G.cpu_mem, NULL) != 0) return;
+            G.cpu_w = w; G.cpu_h = h;
+        }
+        if (vk_ensure(&f->stage, &f->smem, &f->smap, &f->ssize, bytes < 1048576 ? 1048576 : bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0) return;
+        memcpy(f->smap, rgba, (size_t)bytes);
+        src = G.cpu_img;
+        sw = w; sh = h;
+    } else {
+        src = t->color;
+    }
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+    VkCommandBuffer cb;
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return;
+    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &bi);
+    if (rgba) {
+        vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+        VkBufferImageCopy bc = { 0 };
+        bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1;
+        bc.imageExtent.width = (uint32_t)w; bc.imageExtent.height = (uint32_t)h; bc.imageExtent.depth = 1;
+        vkCmdCopyBufferToImage(cb, f->stage, src, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+        vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+    } else {
+        vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+    }
+    VkImage dst = G.sc_img[idx];
+    vk_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    VkClearColorValue black = { { 0, 0, 0, 1 } };
+    VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    vkCmdClearColorImage(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
+    VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT };
+    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+    /* letterbox to the picture's shape */
+    const int ww = (int)G.sc_ext.width, wh = (int)G.sc_ext.height;
+    int bw = ww, bh = (int)((long long)ww * sh / sw);
+    if (bh > wh) { bh = wh; bw = (int)((long long)wh * sw / sh); }
+    const int bx = (ww - bw) / 2, by = (wh - bh) / 2;
+    VkImageBlit blit = { 0 };
+    blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; blit.srcSubresource.layerCount = 1;
+    blit.dstSubresource = blit.srcSubresource;
+    blit.srcOffsets[1].x = sw; blit.srcOffsets[1].y = sh; blit.srcOffsets[1].z = 1;
+    blit.dstOffsets[0].x = bx; blit.dstOffsets[0].y = by;
+    blit.dstOffsets[1].x = bx + bw; blit.dstOffsets[1].y = by + bh; blit.dstOffsets[1].z = 1;
+    vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                   G.smooth_present ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+    vk_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
+    if (!rgba)
+        vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                   VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+    vkEndCommandBuffer(cb);
+    const VkPipelineStageFlags wait = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.waitSemaphoreCount = 1; si.pWaitSemaphores = &G.acquire; si.pWaitDstStageMask = &wait;
+    si.commandBufferCount = 1; si.pCommandBuffers = &cb;
+    si.signalSemaphoreCount = 1; si.pSignalSemaphores = &G.sc_done[idx];
+    vkResetFences(G.dev, 1, &f->fence);
+    vkQueueSubmit(G.queue, 1, &si, f->fence);
+    f->ready = 0;
+    G.fidx = (G.fidx + 1) % VK_NFRAMES;
+    VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
+    pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &G.sc_done[idx]; pi.swapchainCount = 1; pi.pSwapchains = &G.sc; pi.pImageIndices = &idx;
+    r = vkQueuePresentKHR(G.queue, &pi);
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) vk_make_swapchain();
+}
+
+/* PES6_GPU_FINISH=1: the GPU's real time per frame, for measuring. It waits for the GPU after the
+ * game's pass and after the picture reaches the window, so it costs frames: not for playing. */
+static void gl_finish_report(double pass_ms, double show_ms) {
+    enum { N = 300 };
+    static float pass[N], show[N];
+    static int n;
+    pass[n] = (float)pass_ms; show[n] = (float)show_ms;
+    if (++n < N) return;
+    n = 0;
+    float s[N], worst = 0, sum = 0, sum_show = 0;
+    for (int i = 0; i < N; i++) {
+        s[i] = pass[i]; sum += pass[i]; sum_show += show[i];
+        if (pass[i] > worst) worst = pass[i];
+    }
+    for (int i = 1; i < N; i++) {                /* insertion sort: 300 floats, once in 10 s */
+        float x = s[i];
+        int j = i;
+        for (; j > 0 && s[j - 1] > x; j--) s[j] = s[j - 1];
+        s[j] = x;
+    }
+    fprintf(stderr, "[gpu] pass ms: mean %.1f median %.1f p95 %.1f max %.1f; picture to window %.1f\n", sum / N, s[N / 2],
+            s[N * 95 / 100], worst, sum_show / N);
+}
+
+/* Show the guest framebuffer at `display_addr`. Returns 1 if the GPU held it (drawn recently), 0 if the
+ * caller must supply the pixels from guest memory with pes6_ge_gl_present_pixels. */
+int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
+    (void)win_w; (void)win_h;
+    static int finish = -1;
+    if (finish < 0) finish = getenv("PES6_GPU_FINISH") != NULL;
+    const int new_frame = g_ncmds != 0;
+    const uint64_t t0 = finish ? gl_now() : 0;
+    gl_flush();
+    if (finish) vkQueueWaitIdle(G.queue);
+    const uint64_t t1 = finish ? gl_now() : 0;
+    G.tick++;
+    if (g_gl_timing > 0 && G.tick % 300 == 0) {
+        fprintf(stderr, "[vk] %llu flushes, %llu commands; ms: copy %.0f  record+submit %.0f\n",
+                (unsigned long long)g_gl_flushes, (unsigned long long)g_gl_ns[0], g_gl_ns[3] / 1e6, g_gl_ns[4] / 1e6);
+        fprintf(stderr, "[vk] per frame: %llu tris, %llu alpha tested, %llu blended, %llu no depth, %llu clears; %s\n",
+                (unsigned long long)g_gl_mix[0] / 300, (unsigned long long)g_gl_mix[1] / 300, (unsigned long long)g_gl_mix[2] / 300,
+                (unsigned long long)g_gl_mix[3] / 300, (unsigned long long)g_gl_mix[4] / 300, g_gl_first);
+        memset(g_gl_mix, 0, sizeof g_gl_mix);
+        memset(g_gl_ns, 0, sizeof g_gl_ns);
+        g_gl_flushes = 0;
+    }
+    gl_target *t = gl_find_target(display_addr, 0);
+    if (!t || t->drawn_at + 30 < G.tick) return 0;
+    vk_present_picture(t, NULL, 0, 0, G.wide * G.scale, 272 * G.scale);
+    if (finish && new_frame) {
+        vkQueueWaitIdle(G.queue);
+        gl_finish_report((t1 - t0) / 1e6, (gl_now() - t1) / 1e6);
+    }
+    return 1;
+}
+
+void pes6_ge_gl_present_pixels(const uint32_t *rgba, int win_w, int win_h) {
+    (void)win_w; (void)win_h;
+    vk_present_picture(NULL, rgba, 480, 272, 480, 272);
+}
+
+/* Any w x h RGBA picture (top row first), letterboxed and filtered to the window: the pre-game menu. */
+void pes6_ge_gl_present_image(const uint32_t *rgba, int w, int h, int win_w, int win_h) {
+    (void)win_w; (void)win_h;
+    vk_present_picture(NULL, rgba, w, h, w, h);
+}
+
+/* The w x h top-left part of a target, as RGBA, into G.rbuf_map (top row first). */
+static int vk_read_target(gl_target *t, int w, int h) {
+    gl_flush();
+    const VkDeviceSize bytes = (VkDeviceSize)w * (VkDeviceSize)h * 4;
+    if (vk_ensure(&G.rbuf, &G.rbuf_mem, &G.rbuf_map, &G.rbuf_size, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT) != 0) return -1;
+    VkCommandBuffer cb = vk_once_begin();
+    if (!cb) return -1;
+    vk_barrier(cb, t->color, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+    VkBufferImageCopy bc = { 0 };
+    bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1;
+    bc.imageExtent.width = (uint32_t)w; bc.imageExtent.height = (uint32_t)h; bc.imageExtent.depth = 1;
+    vkCmdCopyImageToBuffer(cb, t->color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, G.rbuf, 1, &bc);
+    vk_barrier(cb, t->color, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+               VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+    vk_once_end(cb);
+    return 0;
+}
+
+/* Read a GPU-held framebuffer back as 480x272 RGBA (top row first), or with `width` its whole width
+ * (widescreen: *width gets it, up to 1024). Returns 0 on success, -1 if the GPU does not hold that buffer. */
+static int gl_read_rgba_w(uint32_t *out, uint32_t addr, int *width) {
+    gl_target *t = G.on ? gl_find_target(addr, 0) : NULL;
+    if (!t || t->drawn_at + 30 < G.tick) return -1;
+    const int s = G.scale, w = G.wide * s, h = 272 * s, ow = width ? G.wide : 480;
+    const int pad = width ? 0 : (G.wide - 480) / 2 * s;
+    if (vk_read_target(t, w, h) != 0) return -1;
+    if (width) *width = ow;
+    const uint32_t *buf = (const uint32_t *)G.rbuf_map;
+    for (int y = 0; y < 272; y++)
+        for (int x = 0; x < ow; x++) out[y * ow + x] = buf[(size_t)(y * s) * (size_t)w + (size_t)(pad + x * s)];
+    return 0;
+}
+
+static int gl_read_rgba(uint32_t *out, uint32_t addr) { return gl_read_rgba_w(out, addr, NULL); }
+
+/* PES6_CAPTURE_FULL=1: a GPU-held framebuffer at the internal resolution, as a PPM. */
+static int gl_capture_full(const char *path, uint32_t addr) {
+    gl_target *t = G.on ? gl_find_target(addr, 0) : NULL;
+    if (!t || t->drawn_at + 30 < G.tick) return -1;
+    const int w = G.wide * G.scale, h = 272 * G.scale;
+    if (vk_read_target(t, w, h) != 0) return -1;
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    const uint8_t *buf = (const uint8_t *)G.rbuf_map;
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) fwrite(buf + ((size_t)y * w + x) * 4, 1, 3, f);
+    fclose(f);
+    return 0;
+}
+
+static void gl_report(FILE *f) {
+    if (G.on) {
+        fprintf(f, "ge gpu (vulkan): %llu primitives in %llu draw calls, %llu texture uploads, %llu target switches, "
+                "%llu presents, internal resolution %dx%d, %d pipelines\n",
+                (unsigned long long)G.prims, (unsigned long long)G.draws, (unsigned long long)G.tex_uploads,
+                (unsigned long long)G.target_switches, (unsigned long long)G.tick, 480 * G.scale, 272 * G.scale, G.npipes);
+        fprintf(f, "ge gpu targets:");
+        for (int i = 0; i < GL_MAX_TARGETS; i++)
+            if (G.target[i].valid) fprintf(f, " 0x%06X", G.target[i].addr);
+        fprintf(f, "\n");
+    }
+}

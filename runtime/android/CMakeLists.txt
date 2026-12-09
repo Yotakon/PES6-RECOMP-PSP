@@ -101,6 +101,30 @@ set_source_files_properties(
     "${COMMON}/ge.c" "${COMMON}/audio.c" "${COMMON}/commentary.c" "${PSPRECOMP}/src/vfpu.c" "${PSPRECOMP}/src/mem.c"
     "${PSPRECOMP}/src/dispatch.c" "${PSPRECOMP}/src/hle/sascore.c"
     PROPERTIES COMPILE_OPTIONS "-O2;-g")   # -g: line numbers for simpleperf; stripped from the APK
+# Vulkan instead of OpenGL ES for the GE (docs/43-vulkan.md): -DPES6_VULKAN=ON. The shaders in
+# runtime/common/shaders are compiled with the NDK's glslc into a header (tools/spv2c.py).
+option(PES6_VULKAN "rasterize the GE with Vulkan (ge_vk.c) instead of OpenGL ES (ge_gl.c)" OFF)
+if(PES6_VULKAN)
+    file(GLOB GLSLC_CANDIDATES "${ANDROID_NDK}/shader-tools/*/glslc")
+    find_program(GLSLC glslc HINTS ${GLSLC_CANDIDATES})
+    if(NOT GLSLC)
+        message(FATAL_ERROR "PES6_VULKAN: glslc not found (it ships with the NDK in shader-tools/)")
+    endif()
+    set(SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/spv")
+    file(MAKE_DIRECTORY "${SPV_DIR}")
+    add_custom_command(OUTPUT "${SPV_DIR}/ge_vk_spv.h"
+        COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.vert" -o "${SPV_DIR}/ge.vert.spv"
+        COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
+        COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv" "${SPV_DIR}/ge_vk_spv.h"
+        DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${PES6_ROOT}/tools/spv2c.py"
+        COMMENT "GE shaders -> SPIR-V")
+    add_custom_target(ge_shaders DEPENDS "${SPV_DIR}/ge_vk_spv.h")
+    add_dependencies(pes6 ge_shaders)
+    target_include_directories(pes6 PRIVATE "${SPV_DIR}")
+    target_compile_definitions(pes6 PRIVATE PES6_USE_VK=1)
+    target_link_libraries(pes6 PRIVATE vulkan)
+    message(STATUS "pes6: Vulkan GE backend")
+endif()
 target_link_libraries(pes6 PRIVATE android log EGL GLESv3 aaudio m z)
 # NativeActivity looks this symbol up; nothing in the library references it.
 target_link_options(pes6 PRIVATE -u ANativeActivity_onCreate)

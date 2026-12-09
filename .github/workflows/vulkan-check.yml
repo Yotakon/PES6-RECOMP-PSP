@@ -1,0 +1,25 @@
+name: vulkan-check
+on:
+  push:
+    paths: ['runtime/common/ge_vk.c', 'runtime/common/ge.c', 'runtime/common/shaders/**', 'tools/spv2c.py', '.github/workflows/vulkan-check.yml']
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools libvulkan-dev libsdl2-dev
+      - name: Shaders (compile, validate, turn into a header)
+        run: |
+          mkdir -p build/spv
+          glslangValidator -V runtime/common/shaders/ge.vert -o build/spv/ge.vert.spv
+          glslangValidator -V runtime/common/shaders/ge.frag -o build/spv/ge.frag.spv
+          spirv-val build/spv/ge.vert.spv
+          spirv-val build/spv/ge.frag.spv
+          python3 tools/spv2c.py build/spv/ge.vert.spv build/spv/ge.frag.spv build/spv/ge_vk_spv.h
+      - name: ge_vk.c compiles inside ge.c (Android surface code included)
+        run: |
+          gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPES6_HAVE_GL -DPES6_USE_VK -D__ANDROID__ -DPSP_MEM_FAST \
+            -Ibuild/spv -Ithird_party/psprecomp/include -Ithird_party/psprecomp/src -Iruntime/common -Iruntime/desktop \
+            runtime/common/ge.c

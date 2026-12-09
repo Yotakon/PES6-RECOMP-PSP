@@ -1485,7 +1485,11 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns) {
 }
 
 #ifdef PES6_HAVE_GL
+#ifdef PES6_USE_VK
+#include "ge_vk.c"          /* the same, on Vulkan (docs/43-vulkan.md) */
+#else
 #include "ge_gl.c"          /* GPU rasterization; shares this file's private types */
+#endif
 #endif
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
