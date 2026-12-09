@@ -207,6 +207,47 @@ static void button_icon(uint32_t *px, int code, float cx, float cy, float r) {
     }
 }
 
+/* A filled polygon in layout units, antialiased by 3x3 sampling. */
+static void fill_poly(uint32_t *px, const float *pt, int n, uint32_t c) {
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    for (int i = 0; i < n; i++) {
+        x0 = fminf(x0, pt[2 * i]); x1 = fmaxf(x1, pt[2 * i]); y0 = fminf(y0, pt[2 * i + 1]); y1 = fmaxf(y1, pt[2 * i + 1]);
+    }
+    for (int py = (int)(y0 * K) - 1; py <= (int)(y1 * K) + 1; py++)
+        for (int qx = (int)(x0 * K) - 1; qx <= (int)(x1 * K) + 1; qx++) {
+            if (qx < 0 || py < 0 || qx >= BW || py >= BH) continue;
+            int in = 0;
+            for (int sy = 0; sy < 3; sy++)
+                for (int sx = 0; sx < 3; sx++) {
+                    const float fx = ((float)qx + (sx + 0.5f) / 3) / K, fy = ((float)py + (sy + 0.5f) / 3) / K;
+                    int cross = 0;
+                    for (int i = 0, j = n - 1; i < n; j = i++) {
+                        const float ax = pt[2 * i], ay = pt[2 * i + 1], bx = pt[2 * j], by = pt[2 * j + 1];
+                        if ((ay > fy) != (by > fy) && fx < (bx - ax) * (fy - ay) / (by - ay) + ax) cross ^= 1;
+                    }
+                    in += cross;
+                }
+            if (in) px[py * BW + qx] = mix(px[py * BW + qx], c, (float)in / 9);
+        }
+}
+
+/* The PSP's direction keys (codes 5..8: up, down, left, right): a yellow key, flat on the outside and
+ * pointed towards the middle of the pad, with a white triangle on it. */
+static void dpad_icon(uint32_t *px, int code, float cx, float cy, float r) {
+    static const float KEY[10] = { -0.8f, -0.9f, 0.8f, -0.9f, 0.8f, 0.25f, 0.0f, 0.95f, -0.8f, 0.25f };
+    static const float TRI[6] = { 0.0f, -0.55f, -0.42f, 0.05f, 0.42f, 0.05f };
+    const float ang = code == 5 ? 0.0f : code == 6 ? 3.14159265f : code == 7 ? -1.5707963f : 1.5707963f;
+    const float ca = cosf(ang), sa = sinf(ang);
+    float key[10], tri[6];
+    for (int i = 0; i < 5; i++) { key[2 * i] = cx + r * (KEY[2 * i] * ca - KEY[2 * i + 1] * sa); key[2 * i + 1] = cy + r * (KEY[2 * i] * sa + KEY[2 * i + 1] * ca); }
+    for (int i = 0; i < 3; i++) { tri[2 * i] = cx + r * (TRI[2 * i] * ca - TRI[2 * i + 1] * sa); tri[2 * i + 1] = cy + r * (TRI[2 * i] * sa + TRI[2 * i + 1] * ca); }
+    fill_poly(px, key, 5, RAW(250, 230, 40));
+    const float t = fmaxf(0.45f, r * 0.1f);
+    for (int i = 0; i < 5; i++)                                 /* the key's edge, in white too */
+        stroke(px, key[2 * i], key[2 * i + 1], key[2 * ((i + 1) % 5)], key[2 * ((i + 1) % 5) + 1], t, RAW(255, 255, 255), 1);
+    for (int i = 0; i < 3; i++) stroke(px, tri[2 * i], tri[2 * i + 1], tri[2 * ((i + 1) % 3)], tri[2 * ((i + 1) % 3) + 1], t, RAW(255, 255, 255), 1);
+}
+
 static float ui_scale(const font_style *f) { return f->cap / UI_FONT_CAP; }       /* logical units per atlas pixel */
 
 static float text_width(const char *s, const font_style *f) {
@@ -214,7 +255,7 @@ static float text_width(const char *s, const font_style *f) {
     const float sc = ui_scale(f);
     for (const unsigned char *p = (const unsigned char *)s; *p;) {
         const unsigned cp = next_cp(&p, f->upper);
-        if (cp >= 1 && cp <= 4 && f->cap >= 6) { w += 1.24f * f->cap + 2; continue; }
+        if (cp >= 1 && cp <= 8 && f->cap >= 6) { w += 1.24f * f->cap + 2; continue; }
         if (cp < 9) { w += (6 + f->spacing) * f->cap / 7; continue; }
         const ui_glyph *g = ui_find(cp);
         if (!g) g = ui_find('?');
@@ -254,9 +295,10 @@ static void text_draw(uint32_t *px, float x, float y, const char *s, const font_
     const int maxh = g_canvas_h ? g_canvas_h : BH;
     for (const unsigned char *p = (const unsigned char *)s; *p;) {
         const unsigned cp = next_cp(&p, f->upper);
-        if (cp >= 1 && cp <= 4 && logical->cap >= 6) {  /* a face button: an icon (not inside the picture of the touch buttons) */
+        if (cp >= 1 && cp <= 8 && logical->cap >= 6) {  /* a face button or a direction key: an icon (not inside the picture of the touch buttons) */
             const float rl = logical->cap * 0.62f;
-            button_icon(px, (int)cp, x / K + rl, y / K + logical->cap / 2, rl);
+            if (cp <= 4) button_icon(px, (int)cp, x / K + rl, y / K + logical->cap / 2, rl);
+            else dpad_icon(px, (int)cp, x / K + rl, y / K + logical->cap / 2, rl);
             x += (2 * rl + 2) * K;
             continue;
         }
