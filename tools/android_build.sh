@@ -95,8 +95,8 @@ done
 # Launcher icon (tools/app_icon.py): from the user's logo in mods/app_icon/ when there is
 # one (not versioned), else a plain one.
 ICON_SRC=$(ls "$ROOT"/assets/app_icon/icon.* "$ROOT"/mods/app_icon/icon.* 2>/dev/null | head -1 || true)
-python3 "$ROOT/tools/app_icon.py" ${ICON_SRC:+"$ICON_SRC"} "$OUT/res"
-[ -d "$ROOT/assets/app_icon_res" ] && cp -R "$ROOT/assets/app_icon_res/." "$OUT/res/"   # the icon of the project's other app (adaptive, PES 6 PSP RECOMP)
+if [ -d "$ROOT/assets/app_icon_res" ]; then rm -rf "$OUT/res"; mkdir -p "$OUT/res"; cp -R "$ROOT/assets/app_icon_res/." "$OUT/res/"   # the icon of the project's other app (adaptive, PES 6 PSP RECOMP)
+else python3 "$ROOT/tools/app_icon.py" ${ICON_SRC:+"$ICON_SRC"} "$OUT/res"; fi
 cp -R "$ROOT/runtime/android/res/." "$OUT/res/"     # the theme (values*/styles.xml): screen cutout
 "$BT/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM/android.jar" \
