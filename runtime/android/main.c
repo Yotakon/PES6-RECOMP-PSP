@@ -1293,6 +1293,11 @@ static void ov_draw(void) {
                 ov_quad(sx + g_stick_x * sr, sy + g_stick_y * sr, sr * 0.40f, sr * 0.40f, OV_FLOW, running,
                         g_flow_col[0], g_flow_col[1], g_flow_col[2], 0);
         }
+    } else if (!dpad_mode() && g_stick_id < 0 && in_match() && !g_ed.on) {
+        /* idle: the stick's well and knob faintly where the thumb is expected, so the control is always visible */
+        const float ix = mirror_x(0.20f) * (float)g_w, iy = 0.62f * H;
+        ov_quad(ix, iy, sr, sr, OV_STICK, 0, 1.0f, 1.0f, 1.0f, 2.0f);
+        ov_quad(ix, iy, sr * 0.36f, sr * 0.36f, OV_KNOB, 0, 0.88f, 0.90f, 0.94f, 1);
     } else if (!dpad_mode() && g_stick_id >= 0) {
         /* the dashed walk/run ring only when the rim runs (radius > 1 hides it) */
         ov_quad(sx, sy, sr, sr, OV_STICK, moving, 1.0f, 1.0f, 1.0f,
