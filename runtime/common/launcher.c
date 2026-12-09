@@ -529,7 +529,7 @@ void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *s
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES, ROW_QUALITY,
-       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_GFX, ROW_DRIVER, ROW_DRVADD,
+       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8,
        ROW_COMMENT, ROW_SNDBANK, ROW_IMPORTZIP, ROW_KINDS };
 enum { CAT_GFX, CAT_AUD, CAT_CTL, CAT_SYS, CAT_N };   /* the hub's categories (Online and Jugar are buttons of the hub) */
 
@@ -539,7 +539,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     switch (l->cat - 1) {
     case CAT_GFX:                                       /* everything about the picture, and the 60 fps */
         kind[n++] = l->android ? ROW_GFX : ROW_RENDER;
-        if (l->android && l->drivers && l->s->gfx == GFX_VK) { kind[n++] = ROW_DRIVER; kind[n++] = ROW_DRVADD; }
+        if (l->android && l->drivers && l->s->gfx == GFX_VK) { kind[n++] = ROW_DRIVER; kind[n++] = ROW_DRVADD; if (l->s->vk_driver[0]) { kind[n++] = ROW_TUUBWC; kind[n++] = ROW_TUS8; } }
         kind[n++] = ROW_RATE;   /* PES6-RECOMP: no camera row, the original game's */
         kind[n++] = ROW_RES;
         kind[n++] = ROW_QUALITY;
@@ -593,6 +593,8 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_GFX:     return L("Renderer", "Renderizador");
     case ROW_DRIVER:  return "Driver Vulkan";
     case ROW_DRVADD:  return L("Install driver", "Instalar driver");
+    case ROW_TUUBWC:  return L("Turnip: UBWC", "Turnip: UBWC");
+    case ROW_TUS8:    return L("Turnip: 8-bit storage", "Turnip: almacén 8 bits");
     default:          return "";
     }
 }
@@ -620,6 +622,8 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         return g_ndrv + 1;
     }
     case ROW_DRVADD:   out[0] = "ZIP"; *current = 0; return 1;
+    case ROW_TUUBWC:   out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_ubwc; return 2;
+    case ROW_TUS8:     out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_s8; return 2;
     case ROW_CTLPAGE: case ROW_PATCHES: case ROW_ONLINE: case ROW_AUDIO: case ROW_SNDBANK: case ROW_IMPORTZIP:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
@@ -661,6 +665,8 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_IMPORTZIP: return L("Import a ZIP with the whole mod folder tree (patch data).", "Importa un ZIP con toda la estructura de carpetas mod (datos del parche).");
     case ROW_DRIVER:  return L("Turnip driver for Vulkan. System: the phone's. If one fails, the app goes back to it.", "Driver Turnip para Vulkan. Sistema: el del teléfono. Si uno falla, la app vuelve a él sola.");
     case ROW_DRVADD:  return l->dmsg[0] ? l->dmsg : L("Import a Turnip driver (.zip with meta.json).", "Importa un driver Turnip (.zip con meta.json).");
+    case ROW_TUUBWC:  return L("Compressed framebuffers (less memory traffic). Turn off if the picture glitches. Restarts the app.", "Framebuffers comprimidos (menos tráfico de memoria). Apágalo si la imagen falla. Reinicia la app.");
+    case ROW_TUS8:    return L("Lets the driver use 8-bit storage. Restarts the app.", "Deja que el driver use almacenamiento de 8 bits. Reinicia la app.");
     case ROW_GFX:     return L("Graphics API used to draw: OpenGL ES or Vulkan. Changing it restarts the app.", "API gráfica con que se dibuja: OpenGL ES o Vulkan. Al cambiarlo la app se reinicia.");
     default:          return "";
     }
@@ -675,6 +681,8 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_SCREEN:   s->screen = choice; break;
     case ROW_GFX:      s->gfx = choice; break;
     case ROW_DRIVER:   snprintf(s->vk_driver, sizeof s->vk_driver, "%s", choice > 0 && choice <= g_ndrv ? g_drvslug[choice - 1] : ""); break;
+    case ROW_TUUBWC:   s->tu_ubwc = choice; break;
+    case ROW_TUS8:     s->tu_s8 = choice; break;
     case ROW_RATE:     s->rate = choice; break;
     case ROW_RES:      s->res = choice; break;
     case ROW_QUALITY:  s->quality = choice; break;

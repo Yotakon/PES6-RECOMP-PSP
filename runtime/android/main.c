@@ -2277,6 +2277,7 @@ static int gpu_is_adreno(void) {
  * A mark file stays while a custom driver has not shown a few frames: if the app died with it, this
  * start finds the mark and goes back to the system's driver. */
 #ifdef PES6_USE_VK
+static int g_run_tu;
 static void vk_driver_setup(const char *dir) {
     pes6_settings s;
     pes6_settings_load(&s, dir);
@@ -2297,6 +2298,12 @@ static void vk_driver_setup(const char *dir) {
         }
     }
     snprintf(g_run_drv, sizeof g_run_drv, "%s", s.vk_driver);
+    g_run_tu = s.tu_ubwc | (s.tu_s8 << 1);
+    {   /* the driver reads these flags when it loads */
+        char fd[96];
+        snprintf(fd, sizeof fd, "enable_tp_ubwc_flag_hint=%d,storage_8bit=%d", s.tu_ubwc, s.tu_s8);
+        if (s.vk_driver[0]) setenv("FD_DEV_FEATURES", fd, 1);
+    }
     {   /* compiled shaders kept between runs, one file per driver */
         char pc[760];
         snprintf(pc, sizeof pc, "%s/pipeline_cache_%s.bin", dir, s.vk_driver[0] ? s.vk_driver : "system");
@@ -2406,7 +2413,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         snprintf(settings.version, sizeof settings.version, "%s", v[i].id);
         pes6_settings_save(&settings, io_root);
         if (settings.gfx != RUNNING_GFX && !getenv("PES6_GFX_FALLBACK")) restart_app();
-        if (RUNNING_GFX == GFX_VK && settings.gfx == GFX_VK && strcmp(settings.vk_driver, g_run_drv) && !getenv("PES6_GFX_FALLBACK")) restart_app();   /* another driver */         /* the other engine: relaunch */
+        if (RUNNING_GFX == GFX_VK && settings.gfx == GFX_VK && (strcmp(settings.vk_driver, g_run_drv) || (settings.vk_driver[0] && (settings.tu_ubwc | (settings.tu_s8 << 1)) != g_run_tu)) && !getenv("PES6_GFX_FALLBACK")) restart_app();   /* another driver */         /* the other engine: relaunch */
     }
     if (i < 0) i = 0;
     pes6_settings_current = settings;

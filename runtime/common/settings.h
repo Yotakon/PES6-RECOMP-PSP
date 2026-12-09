@@ -35,6 +35,8 @@ typedef struct {
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */
     char lobby[80];     /* the lobby server host:port; "" the one built in (online.h) */
     char vk_driver[64]; /* the Turnip driver chosen for Vulkan (its folder in <files>/drivers); "" = the system's */
+    int tu_ubwc;        /* Turnip: enable_tp_ubwc_flag_hint (compressed framebuffers), on by default */
+    int tu_s8;          /* Turnip: storage_8bit */
 } pes6_settings;
 
 /* Defaults, then whatever <io_root>/settings.txt says. */
