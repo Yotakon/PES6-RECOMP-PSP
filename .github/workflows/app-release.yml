@@ -29,6 +29,15 @@ jobs:
       DATA_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      # Falla al instante si faltan los secretos (en vez de a la hora de compilar).
+      - name: Comprobar secretos
+        env:
+          K: ${{ secrets.ANDROID_KEY }}
+          T: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          [ -n "$K" ] || { echo "::error::falta el secret ANDROID_KEY en este repo"; exit 1; }
+          [ -n "$T" ] || { echo "::error::falta el secret PRIVATE_REPO_TOKEN en este repo (baja los datos del build)"; exit 1; }
+
       - name: Liberar disco
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
 
