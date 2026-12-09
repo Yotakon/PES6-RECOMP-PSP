@@ -193,8 +193,8 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* The PSP's face buttons (codes 1..4: square, triangle, circle, cross) are drawn as icons, not letters:
  * a yellow disc with the symbol in white. All in layout units, centred on (cx, cy), radius r. */
 static void button_icon(uint32_t *px, int code, float cx, float cy, float r) {
-    const uint32_t white = RAW(255, 255, 255);
-    disc(px, cx, cy, r, 0, RAW(250, 230, 40), 1);
+    const uint32_t white = RAW(0, 0, 0);
+    disc(px, cx, cy, r, 0, RAW(240, 215, 50), 1);
     const float t = fmaxf(0.9f, r * 0.2f);                       /* the symbol's line */
     switch (code) {
     case 1: rrect(px, cx - r * 0.42f, cy - r * 0.42f, r * 0.84f, r * 0.84f, 0, t, white, 1); break;
@@ -241,11 +241,11 @@ static void dpad_icon(uint32_t *px, int code, float cx, float cy, float r) {
     float key[10], tri[6];
     for (int i = 0; i < 5; i++) { key[2 * i] = cx + r * (KEY[2 * i] * ca - KEY[2 * i + 1] * sa); key[2 * i + 1] = cy + r * (KEY[2 * i] * sa + KEY[2 * i + 1] * ca); }
     for (int i = 0; i < 3; i++) { tri[2 * i] = cx + r * (TRI[2 * i] * ca - TRI[2 * i + 1] * sa); tri[2 * i + 1] = cy + r * (TRI[2 * i] * sa + TRI[2 * i + 1] * ca); }
-    fill_poly(px, key, 5, RAW(250, 230, 40));
+    fill_poly(px, key, 5, RAW(240, 215, 50));
     const float t = fmaxf(0.45f, r * 0.1f);
     for (int i = 0; i < 5; i++)                                 /* the key's edge, in white too */
-        stroke(px, key[2 * i], key[2 * i + 1], key[2 * ((i + 1) % 5)], key[2 * ((i + 1) % 5) + 1], t, RAW(255, 255, 255), 1);
-    for (int i = 0; i < 3; i++) stroke(px, tri[2 * i], tri[2 * i + 1], tri[2 * ((i + 1) % 3)], tri[2 * ((i + 1) % 3) + 1], t, RAW(255, 255, 255), 1);
+        stroke(px, key[2 * i], key[2 * i + 1], key[2 * ((i + 1) % 5)], key[2 * ((i + 1) % 5) + 1], t, RAW(0, 0, 0), 1);
+    for (int i = 0; i < 3; i++) stroke(px, tri[2 * i], tri[2 * i + 1], tri[2 * ((i + 1) % 3)], tri[2 * ((i + 1) % 3) + 1], t, RAW(0, 0, 0), 1);
 }
 
 static float ui_scale(const font_style *f) { return f->cap / UI_FONT_CAP; }       /* logical units per atlas pixel */
@@ -1820,7 +1820,7 @@ static void hints(uint32_t *px, const char *a, const char *b, const char *c) {
     float x = HUB_X + 428 - total + 22;
     for (int i = 0; i < 3; i++) {
         if (!t[i]) continue;
-        text_draw(px, x, 252, t[i], &H8, RAW(210, 185, 60), RAW(210, 185, 60), 0);
+        text_draw(px, x, 252, t[i], &H8, RAW(240, 215, 50), RAW(240, 215, 50), 0);
         x += text_width(t[i], &H8) + 22;
     }
 }
@@ -1900,7 +1900,7 @@ static void cat_draw(const pes6_launcher *l, uint32_t *px) {
     const int nrows = rows(l, kind);
     if (!nrows)
         text_draw(px, HUB_X + 8, HUB_Y0 + 8, L("Nothing to change here on this device.", "Aquí no hay nada que cambiar en este dispositivo."),
-                  &LABEL, RAW(210, 185, 60), RAW(210, 185, 60), 0);
+                  &LABEL, RAW(240, 215, 50), RAW(240, 215, 50), 0);
     for (int i = 0; i < nrows; i++) {
         const float y = HUB_Y0 + i * 28.0f, cy = y + 13;
         const int focus = i == l->sel;
