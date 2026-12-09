@@ -82,7 +82,6 @@ Por categoría de contenido, directamente dentro del parche (`<mods>/<id>/`), si
   faces/  hair/  boots/  gloves/ un .glb por objeto (opcional .png con su nombre) + map.txt
   balls/  goals/  stadiums/      idem; el balón es la primera prueba
   crests/  adboards/  scoreboards/   solo .png
-  textures/<hash>.png|.pam       reemplazo directo por hash (como hoy)
   afs/  commentary/              como hoy
 ```
 
@@ -92,11 +91,11 @@ Reglas:
 - El cargador de categorías es nuevo; `faces/` y `textures/` ya existen y se mantienen compatibles (`faces/<id>.pam` sigue valiendo).
 - Los ids de equipo y jugador salen de la base de datos del juego (`faces.c` ya mapea personaje -> id), no de hashes: arregla el límite de Kitserver en `docs/38` §0.2 si se añade el gancho de equipación por equipo.
 
-### 8.1 `textures/` y tatuajes (corregido)
+### 8.1 `textures/` (opcional) y tatuajes
 
-Cada categoría lleva su textura al lado (`<nombre>.glb` + `<nombre>.png`), así que `textures/` no es una categoría. Solo queda para lo que no tiene categoría: reemplazos por hash de cualquier textura del juego (césped, interfaz, menús...) y compatibilidad con los `.pam` actuales.
+Decisión del usuario: el césped va en `stadiums/`, y la interfaz y los menús en `afs/`. `textures/` no forma parte del conjunto de carpetas de un parche: no se crea por defecto. Si el usuario la crea, el juego la lee (reemplazo por hash, `.png` o `.pam`, igual que hoy), pero es un recurso avanzado sin categoría.
 
-Los tatuajes y la piel de un jugador van en su propia categoría, por id de jugador:
+Tatuajes y piel de un jugador, en su categoría y por id de jugador:
 
 ```
 players/<id jugador>/
