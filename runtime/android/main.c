@@ -2284,13 +2284,14 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
                 float y0, y1, unused;
                 pes6_launcher_window_point(0, 0, g_w, g_h, &unused, &y0);
                 pes6_launcher_window_point(0, g_scroll_px, g_w, g_h, &unused, &y1);
-                if (l.page) pes6_launcher_scroll(&l, -(y1 - y0) * 272.0f);
+                if (l.page == 1) pes6_launcher_scroll(&l, -(y1 - y0) * 272.0f);
                 g_scroll_px = 0;
             }
             const uint32_t back = g_back ? 0x2000u : 0;      /* Back as circle: the page's way out */
             g_back = 0;
             i = pes6_launcher_update(&l, g_touch_buttons | g_key_buttons | pad_buttons(1) | back, tap, tx, ty);
-            if (l.page) menu_preview(&l, &settings);
+            if (l.page == 1) menu_preview(&l, &settings);
+            if (i == PES6_LAUNCHER_QUIT) { ANativeActivity_finish(g_app->activity); return NULL; }
             if (i == PES6_LAUNCHER_EDIT_CONTROLS) {         /* the layout of the scheme now chosen */
                 pes6_settings_current = settings;
                 if (edit_controls(px) != 0) return NULL;
