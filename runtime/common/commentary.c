@@ -841,6 +841,10 @@ void pes6_commentary_frame(void) {
 /* ---- setup ---------------------------------------------------------------- */
 int pes6_commentary_open(const char *afs, const char *catalogue) {
     pes6_commentary_close();
+    /* PES6-RECOMP: el audio es el del PES 6 PSP original; la narracion de PS2 queda apagada
+     * (se reemplazara por una implementacion propia). Solo para desarrollo: PES6_COMMENTARY_DEV=1. */
+    const char *dev = getenv("PES6_COMMENTARY_DEV");
+    if (!dev || !*dev || *dev == '0') return -1;
     const char *lg = getenv("PES6_COMMENTARY_LOG");
     g_log = lg && *lg && *lg != '0';
     /* never seeded before 7/11: every launch said the same lines in the same order (the welcome
