@@ -566,7 +566,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_SCREEN:  return L("Fill the screen or keep the PSP's 16:9.", "Llenar la pantalla o mantener el 16:9 de la PSP.");
     case ROW_RATE:    return L("60 fps needs a faster device.", "60 fps necesita un dispositivo más rápido.");
     case ROW_RES:     return L("Internal resolution; Auto fits the window.", "Resolución interna; Auto se ajusta a la ventana.");
-    case ROW_QUALITY: return L("Texture filtering and effects.", "Filtrado de texturas y efectos.");
+    case ROW_QUALITY: return L("Low: no filter. Normal: smoothed textures. High: also the most detailed models (High LOD).", "Baja: sin filtro. Normal: texturas suavizadas. Alta: además los modelos más detallados (High LOD).");
     case ROW_CTLPAGE: return L("Pick a touch layout or move the buttons.", "Elige un esquema táctil o mueve los botones.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
