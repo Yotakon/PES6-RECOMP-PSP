@@ -1080,3 +1080,9 @@ del informe final y `PSP_HLE_TRACE`. Medir antes de teorizar.
 Herramientas para consultar estructura del código: usar el **knowledge graph** (codebase-memory
 MCP) sobre `third_party/psprecomp` cuando se navegue el toolkit. Para preguntas de RE concretas, los
 helpers de `tools/ghidra/` (decompilar/xrefs) contra el proyecto Ghidra `build/ghidra_proj`.
+
+## Notas de cada release (pedido del usuario, 9/12)
+
+Cada publicación lista las mejoras de esa versión. El workflow App Release las saca de los **asuntos de
+los commits** desde la release anterior (omite los que empiezan por `CI:` o `docs`). Escribe cada asunto
+en español y entendible para quien juega.

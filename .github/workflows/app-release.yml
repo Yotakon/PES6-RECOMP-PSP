@@ -43,6 +43,7 @@ jobs:
         with:
           path: fork
           submodules: false
+          fetch-depth: 0        # historia y tags: las notas de la release salen de los commits
 
       # Version 1.0.N desde 1.0.0: N = siguiente al mayor tag v1.0.N del repo del fork (si no hay ninguno, 1.0.0).
       - name: Version
@@ -293,7 +294,21 @@ jobs:
             V="1.0.$n"
           fi
           tag="v${V}"
+          # Mejoras de esta version: los asuntos de los commits desde la release anterior de esta misma historia.
+          git -C fork fetch -q --tags
+          prev=$(git -C fork tag --merged HEAD --list 'v1.0.*' --sort=-v:refname | head -1)
+          {
+            if [ -n "$prev" ]; then echo "## Mejoras desde $prev"; else echo "## Mejoras"; fi
+            echo
+            git -C fork log --no-merges --format='%s' ${prev:+"$prev..HEAD"} -n 40 \
+              | { grep -viE '^(ci|docs?)[ :/]' || true; } | sed 's/^/- /' > /tmp/mejoras.md
+            if [ -s /tmp/mejoras.md ]; then cat /tmp/mejoras.md; else echo "- Sin cambios en la app."; fi
+            echo
+            echo "---"
+            echo "APK Android ARM64 ${V}, rama ${REF}, commit ${sha}. Vulkan=${{ inputs.vulkan }}. Sin datos del juego: cada uno pone su ISO."
+          } > /tmp/notas.md
+          cat /tmp/notas.md
           gh release create "$tag" "out/PES6-Recomp-${V}.apk" -R "$PUB_REPO" \
             --title "PES6 Recomp ${V}" \
-            --notes "APK Android ARM64 ${V}, rama ${REF}, commit ${sha}. Vulkan=${{ inputs.vulkan }}. Sin datos del juego: cada uno pone su ISO. Generado por el workflow App Release." \
+            --notes-file /tmp/notas.md \
             --target "${{ github.sha }}"
