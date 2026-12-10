@@ -312,7 +312,7 @@ jobs:
           {
             if [ -n "$prev" ]; then echo "## Mejoras desde $prev"; else echo "## Mejoras"; fi
             echo
-            git -C fork log --no-merges --format='%s' ${prev:+"$prev..HEAD"} -n 40 \
+            git -C fork log --first-parent --no-merges --format='%s' ${prev:+"$prev..HEAD"} -n 40 \
               | { grep -viE '^(ci|docs?)[ :/]' || true; } | sed 's/^/- /' > /tmp/mejoras.md
             if [ -s /tmp/mejoras.md ]; then cat /tmp/mejoras.md; else echo "- Sin cambios en la app."; fi
             echo
