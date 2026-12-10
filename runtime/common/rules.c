@@ -67,9 +67,15 @@ static void wr_f(uint32_t a, float f) { uint32_t w; memcpy(&w, &f, 4); psp_write
 #define CAM_LOW  1500.0f      /* an eye this high or lower: the game's own distance */
 #define CAM_HIGH 4000.0f      /* this high or more: the setting's distance */
 
-static float camera_distance(float eye_y) {
+/* 0 with the eye low (corner, goal kick), 1 at match height; the same ramp feeds the distance and
+ * the focal, so low cameras get the PS2 field of view without moving the eye (which clipped). */
+static float camera_t(float eye_y) {
     const float t = (-eye_y - CAM_LOW) / (CAM_HIGH - CAM_LOW);    /* y is negative upwards */
-    return 1.0f + (g_cam_k - 1.0f) * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t);
+    return t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+}
+
+static float camera_distance(float eye_y) {
+    return 1.0f + (g_cam_k - 1.0f) * camera_t(eye_y);
 }
 
 static void camera_farther(void) {
@@ -96,7 +102,7 @@ static void camera_farther(void) {
 #define CAM_FOCAL_FACTOR  0.7070f
 static void camera_focal_wide(void) {
     const uint32_t s = pes6_scene();
-    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING) || !pes6_game_ovl_loaded()) {
+    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded()) {
         psp_orig_camera_update_matrices();
         return;
     }
@@ -104,6 +110,33 @@ static void camera_focal_wide(void) {
     wr_f(CAM_FOCAL, f * CAM_FOCAL_FACTOR);
     psp_orig_camera_update_matrices();
     wr_f(CAM_FOCAL, f);
+}
+
+/* With the eye low (corner 600, goal kick 260), the distance is left to the game and the PS2 field of
+ * view is got from the focal instead: it widens the picture without moving the eye, so it cannot go
+ * under the pitch or behind the stand. Blended with the height ramp, so the game's cuts don't show. */
+static void camera_focal_ramp(void) {
+    const uint32_t s = pes6_scene();
+    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded()) {
+        psp_orig_camera_update_matrices();
+        return;
+    }
+    const float t = camera_t(rd_f(CAM_EYE + 4u));
+    if (t >= 1.0f) { psp_orig_camera_update_matrices(); return; }     /* match height: distance does it */
+    const float f = rd_f(CAM_FOCAL);
+    wr_f(CAM_FOCAL, f * (1.0f + (CAM_FOCAL_FACTOR - 1.0f) * (1.0f - t)));
+    psp_orig_camera_update_matrices();
+    wr_f(CAM_FOCAL, f);
+}
+
+/* PES6_CAM_LOG=1: once a second, what the camera decides (eye height, ramp, distance, focal). */
+static int g_cam_log;
+static void camera_log_task(void) {
+    static int n;
+    if (!g_cam_log || (++n % 60) != 0) return;
+    const float y = rd_f(CAM_EYE + 4u), t = camera_t(y);
+    fprintf(stderr, "[cam] scene %u eye_y %.0f t %.2f distance %.2f focal x%.3f\n", pes6_scene(), y, t,
+            camera_distance(y), 1.0f + (CAM_FOCAL_FACTOR - 1.0f) * (1.0f - t));
 }
 
 /* Master League probe (PES6_ML_LOG=1): which growth candidates run, when, and with what arguments */
@@ -411,7 +444,12 @@ void pes6_rules_init(const char *io_root) {
     if (!getenv("PES6_CAM_ORIG")) {
         const char *cf = getenv("PES6_CAM_FOCAL"), *ck = getenv("PES6_CAMERA");
         if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
-        else pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.3f);
+        else {
+            pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.3f);
+            psp_hook_camera_update_matrices = camera_focal_ramp;      /* corners and goal kicks: focal, not distance */
+        }
+        const char *cl = getenv("PES6_CAM_LOG");
+        if (cl && *cl == '1') { g_cam_log = 1; psp_add_vblank_task(camera_log_task); }
     }
     snprintf(g_ml_root, sizeof g_ml_root, "%s", io_root ? io_root : ".");
     { const char *d = getenv("PES6_ML_DUMP"); if (d && *d == '1') psp_add_vblank_task(ml_dump_task); }

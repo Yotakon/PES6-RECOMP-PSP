@@ -133,6 +133,15 @@ parada; 600 en el córner; ~260 en el saque de arco. Hasta 1500 se usa la distan
 4000, la del ajuste. El juego corta entre esas cámaras de un cuadro a otro, así que no hay suavizado
 y el cambio no se ve.
 
+**Córners y saques de arco con la vista PS2 (2026-12-10).** Dejarles la distancia del juego los
+mantenía con el encuadre estrecho de la PSP. Ahora la misma rampa de altura reparte las dos cosas:
+con el ojo alto (partido, tiros libres) se aleja el ojo como antes; con el ojo bajo (córner, saque
+de arco) se deja la distancia del juego y se escala la **focal** (x0,707, PS2), que ensancha sin
+mover la cámara y por tanto no se mete bajo el césped. Entre 1500 y 4000 se mezclan. Escenas 8, 14
+y 15 (antes la vía de la focal se dejaba fuera WIRELESS). `PES6_CAM_FOCAL=1` sigue siendo la focal
+fija en todo el partido y `PES6_CAM_ORIG=1` apaga todo. Sonda: `PES6_CAM_LOG=1` imprime una vez por
+segundo `[cam] scene … eye_y … t … distance … focal …`.
+
 ## 3. Reglas: sustituir funciones del juego
 
 `runtime/common/pes6_hooks.h` lista funciones que el port puede **reemplazar**: su entrada comprueba
