@@ -45,6 +45,7 @@ typedef struct {
     int16_t  ring[RING_FRAMES * 2];
     atomic_uint wr, rd;              /* frame counters; guest writes, host reads */
     int      primed;                 /* host side: playing, not (re)buffering */
+    int      played;                 /* it has played at least once: re-priming needs less */
     int      fade_in;                /* host side: frames of fade-in left after (re)starting */
     uint32_t idle_wr;                /* host side: wr at the previous pull */
     int      idle_pulls;
@@ -222,6 +223,7 @@ void pes6_audio_flush(void) {
     for (int k = 0; k < CHANNELS; k++) {
         atomic_store(&g_ch[k].rd, atomic_load(&g_ch[k].wr));
         g_ch[k].primed = 0;
+        g_ch[k].played = 0;
     }
 }
 
@@ -264,9 +266,13 @@ void pes6_audio_pull(int16_t *out, int frames) {
             else if (pes6_settings_current.latency == LATENCY_HIGH) cushion *= 2;
             if (g_boost_until_us > host_usec_now()) cushion *= 3;    /* a load is stalling the guest */
             if (!c->primed) {
-                if (n < cushion && c->idle_pulls < 8) continue;
+                /* The first time, the full cushion; after running dry (a load, a stall) a quarter of
+                 * it: waiting the whole ~70 ms again was a short silence heard as a stop. */
+                const uint32_t need = c->played ? cushion / 4 : cushion;
+                if (n < need && c->idle_pulls < 8) continue;
                 c->primed = 1;
-                c->fade_in = 256;               /* start from silence: no click */
+                c->played = 1;
+                c->fade_in = 512;               /* start from silence: no click */
             }
             if (n < (uint32_t)chunk) {
                 c->primed = 0;
@@ -279,8 +285,8 @@ void pes6_audio_pull(int16_t *out, int frames) {
             for (uint32_t i = 0; i < n; i++) {
                 const uint32_t at = ((rd + i) & (RING_FRAMES - 1)) * 2;
                 int l = c->ring[at], r = c->ring[at + 1];
-                if (dry && n - i <= 256) { const int g = (int)(n - i); l = l * g / 256; r = r * g / 256; }
-                if (c->fade_in > 0) { const int g = 256 - c->fade_in--; l = l * g / 256; r = r * g / 256; }
+                if (dry && n - i <= 512) { const int g = (int)(n - i); l = l * g / 512; r = r * g / 512; }
+                if (c->fade_in > 0) { const int g = 512 - c->fade_in--; l = l * g / 512; r = r * g / 512; }
                 mix[i * 2] += l;
                 mix[i * 2 + 1] += r;
             }
