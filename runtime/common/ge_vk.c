@@ -418,6 +418,8 @@ typedef struct {
     VkCommandBuffer up;              /* the open upload batch */
     int up_open, up_pending;
     VkQueryPool qpool;               /* two timestamps: the GPU time of this slot's frame */
+    VkImage up_img[96];              /* uploads whose final layout is committed in one barrier */
+    int up_n;
     VkBuffer vbuf, stage, tstage;
     VkDeviceMemory vmem, smem, tmem;
     void *vmap, *smap, *tmap;
@@ -890,8 +892,11 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
         vkCmdCopyBufferToImage(cb, src, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
         at += (VkDeviceSize)bc.imageExtent.width * bc.imageExtent.height * 4;
     }
-    vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+    /* The transition to shader-read goes in one barrier for the whole burst (vk_up_flush), like
+     * PPSSPP's VulkanBarrierBatch: one call for N images instead of one per texture. */
+    if (f->up_n < (int)(sizeof f->up_img / sizeof f->up_img[0])) f->up_img[f->up_n++] = e->img;
+    else vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
     /* Submitted with the rest of the burst by vk_up_flush(); the reads of the staging ring are only
      * waited on if it wraps (below) or the texture/target is rebuilt. */
     if (oversize) { vk_up_flush(); vk_up_wait(); }
@@ -1398,6 +1403,7 @@ static void vk_frame_ready(void) {
     f->toff = 0;
     f->ncb = 0;
     f->up_open = 0;
+    f->up_n = 0;
     f->ready = 1;
 }
 
@@ -1407,6 +1413,23 @@ static void vk_frame_ready(void) {
 static void vk_up_flush(void) {
     vk_frame *f = &G.fr[G.fidx];
     if (!f->up_open) return;
+    if (f->up_n > 0) {
+        VkImageMemoryBarrier ib[96];
+        memset(ib, 0, sizeof ib);
+        for (int i = 0; i < f->up_n; i++) {
+            ib[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            ib[i].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            ib[i].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            ib[i].srcQueueFamilyIndex = ib[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            ib[i].image = f->up_img[i];
+            ib[i].subresourceRange = (VkImageSubresourceRange){ VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, 1 };
+            ib[i].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            ib[i].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        }
+        vkCmdPipelineBarrier(f->up, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
+                             0, NULL, 0, NULL, (uint32_t)f->up_n, ib);
+        f->up_n = 0;
+    }
     vkEndCommandBuffer(f->up);
     f->up_open = 0;
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
