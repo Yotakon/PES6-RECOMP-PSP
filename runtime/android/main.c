@@ -1856,9 +1856,9 @@ static void audio_start(void) {
     AAudioStreamBuilder_setErrorCallback(b, on_audio_error, NULL);
     aaudio_result_t r = AAudioStreamBuilder_openStream(b, &stream);
     if (r == AAUDIO_OK) {
-        /* the device's own buffer is often 4+ bursts: two keep the sound close to the picture */
+        /* The device's own buffer; only "low latency" shrinks it to two bursts, at the risk of cuts. */
         const int32_t burst = AAudioStream_getFramesPerBurst(stream);
-        if (burst > 0) AAudioStream_setBufferSizeInFrames(stream, burst * (pes6_settings_current.latency == LATENCY_HIGH ? 4 : 2));
+        if (burst > 0 && pes6_settings_current.latency == LATENCY_LOW) AAudioStream_setBufferSizeInFrames(stream, burst * 2);
         pes6_audio_flush();
         r = AAudioStream_requestStart(stream);
         if (r == AAUDIO_OK) {

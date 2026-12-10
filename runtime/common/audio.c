@@ -14,7 +14,6 @@
  */
 #include "audio.h"
 #include "commentary.h"
-#include "rules.h"
 #include "settings.h"
 
 #include <psprecomp/hle.h>
@@ -32,7 +31,6 @@
 #define FORMAT_MONO   0x10u
 #define CATCHUP_USEC  250000u         /* lateness a channel may make up */
 #define PREBUFFER     3072u           /* frames queued before a channel plays (~70 ms) */
-#define PREBUFFER_60  1536u           /* the same at 60 Hz: the guest's bursts come every 17 ms, not 33 (~35 ms) */
 
 #define ERROR_AUDIO_CHANNEL_BUSY  0x80260002u
 #define ERROR_AUDIO_INVALID_CH    0x80260003u
@@ -249,7 +247,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
              * being fed plays out what is left. */
             c->idle_pulls = wr == c->idle_wr ? c->idle_pulls + 1 : 0;
             c->idle_wr = wr;
-            uint32_t cushion = pes6_match_at_60 ? PREBUFFER_60 : PREBUFFER;
+            uint32_t cushion = PREBUFFER;
             if (pes6_settings_current.latency == LATENCY_LOW) cushion /= 2;
             else if (pes6_settings_current.latency == LATENCY_HIGH) cushion *= 2;
             if (!c->primed) {
