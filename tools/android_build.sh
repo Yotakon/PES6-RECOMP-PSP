@@ -32,6 +32,8 @@
 #                                     ~/.android/pes6-release.jks, password in <keystore>.pass),
 #                                     never in the repo. Out: build/android/PES6-<VERSION>.apk.
 set -euo pipefail
+# Which line failed, when it is the CI that runs this (the runner only shows the last lines).
+trap 'echo "android_build: fallo en la línea $LINENO: $BASH_COMMAND" >&2' ERR
 BUNDLE=0; INSTALL=0; MODS=0; ISO=0; RELEASE=0
 for a in "$@"; do case "$a" in bundle) BUNDLE=1; MODS=1;; mods) MODS=1;; iso) ISO=1; MODS=1;; install) INSTALL=1;; release) RELEASE=1;; esac; done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
