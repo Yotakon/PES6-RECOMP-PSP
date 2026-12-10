@@ -544,7 +544,7 @@ static int vk_make_overlay(void) {
     VkAttachmentDescription at = { 0 };
     at.format = G.sc_fmt; at.samples = VK_SAMPLE_COUNT_1_BIT;
     at.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; at.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    at.stencilLoadOp = at.stencilStoreOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    at.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; at.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     at.initialLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; at.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     VkAttachmentReference cr = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
     VkSubpassDescription sp = { 0 };
