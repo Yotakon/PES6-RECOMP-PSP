@@ -1920,6 +1920,16 @@ static void audio_start(void) {
     AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setDataCallback(b, on_audio, NULL);
     AAudioStreamBuilder_setErrorCallback(b, on_audio_error, NULL);
+    /* AAudio's mmap path (API 28+, PPSSPP's `AndroidAudioMMap`): the same buffer with less latency.
+     * Resolved at run time: the APK is built for Android 8, where the call does not exist. */
+    {
+        int (*set_mmap)(AAudioStreamBuilder *, int32_t) =
+            (int (*)(AAudioStreamBuilder *, int32_t))dlsym(RTLD_DEFAULT, "AAudioStreamBuilder_setMMapPolicy");
+        const char *mm = getenv("PES6_AUDIO_MMAP");
+        if (set_mmap && !(mm && *mm == '0')) {
+            if (set_mmap(b, 1) == AAUDIO_OK) fprintf(stderr, "[audio] AAudio mmap: auto\n");   /* AAUDIO_MMAP_POLICY_AUTO */
+        }
+    }
     aaudio_result_t r = AAudioStreamBuilder_openStream(b, &stream);
     if (r == AAUDIO_OK) {
         /* The device's own buffer; only "low latency" shrinks it to two bursts, at the risk of cuts. */
