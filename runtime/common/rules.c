@@ -147,8 +147,8 @@ static void ml_dump_task(void) {
  * player and larger than the picture */
 static void layer_scale_wide(void) {
     const uint32_t s = pes6_scene();
-    if ((s == PES6_SCENE_MATCH || s == PES6_SCENE_TRAINING) && pes6_game_ovl_loaded() && !getenv("PES6_CAM_ORIG"))
-        psp_cpu.f[1] *= CAM_FOCAL_FACTOR;
+    if ((s == PES6_SCENE_MATCH || s == PES6_SCENE_TRAINING) && pes6_game_ovl_loaded())
+        psp_cpu.f[1] *= CAM_FOCAL_FACTOR;      /* only with PES6_CAM_FOCAL=1 */
 }
 
 void pes6_camera_set_distance(float k) {
@@ -405,7 +405,14 @@ void pes6_rules_init(const char *io_root) {
     if (fill && *fill && atof(fill) > 0) g_shot_fill = (float)atof(fill);
     const char *ease = getenv("PES6_NET_EASE");
     if (ease && *ease) g_ease_env = atoi(ease);
-    if (!getenv("PES6_CAM_ORIG")) { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
+    /* The PS2-like camera: the eye is moved back along the line of sight (the view matrix itself), so the 2D layers
+     * (indicator, names) stay on the players. PES6_CAMERA=<factor> (default 1.3), PES6_CAM_ORIG=1 the game's own;
+     * PES6_CAM_FOCAL=1 the focal-length widening instead (the EBOOT patch's way; the indicator drifts with it) */
+    if (!getenv("PES6_CAM_ORIG")) {
+        const char *cf = getenv("PES6_CAM_FOCAL"), *ck = getenv("PES6_CAMERA");
+        if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
+        else pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.3f);
+    }
     snprintf(g_ml_root, sizeof g_ml_root, "%s", io_root ? io_root : ".");
     { const char *d = getenv("PES6_ML_DUMP"); if (d && *d == '1') psp_add_vblank_task(ml_dump_task); }
     const char *ml = getenv("PES6_ML_LOG");

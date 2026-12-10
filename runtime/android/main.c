@@ -943,7 +943,7 @@ static void load_env(const char *dir) {
         f = fopen(path, "w");
         if (f) {
             fputs("# PES6Recomp: one KEY=VALUE per line; remove the # to turn a line on.\n"
-                  "#PES6_GL_TIMING=1\n#PES6_SIM60=1\n#PES6_CAM_ORIG=1\n#PES6_ML_LOG=1\n#PES6_ML_DUMP=1\n#PES6_KSERV_LOG=1\n", f);
+                  "#PES6_GL_TIMING=1\n#PES6_SIM60=1\n#PES6_CAM_ORIG=1\n#PES6_CAMERA=1.3\n#PES6_ML_LOG=1\n#PES6_ML_DUMP=1\n#PES6_KSERV_LOG=1\n", f);
             fclose(f);
         }
         return;
