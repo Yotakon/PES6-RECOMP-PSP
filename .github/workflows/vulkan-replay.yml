@@ -50,7 +50,10 @@ jobs:
           for bin in /tmp/d/m*.bin; do
             f=$(basename $bin .bin); f=${f#m}
             /tmp/replay_sw $bin /tmp/sw$f.ppm 2>/dev/null
-            VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation /tmp/replay_vk $bin /tmp/vk$f.ppm > /tmp/vk$f.log 2>&1 || { tail -40 /tmp/vk$f.log; exit 1; }
+            # La RAM del backend, medida (máximo residente del proceso) además del fotograma.
+            /usr/bin/time -f '%M' -o /tmp/rss.$f.txt \
+              env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation /tmp/replay_vk $bin /tmp/vk$f.ppm > /tmp/vk$f.log 2>&1 || { tail -40 /tmp/vk$f.log; exit 1; }
+            echo "maxrss $f: $(cat /tmp/rss.$f.txt) KB"
             grep '^ge_vk' /tmp/vk$f.log || true
             echo "validacion $f: $(grep -c 'Validation Error' /tmp/vk$f.log) errores"
             grep -o 'VUID-[A-Za-z0-9-]*' /tmp/vk$f.log | sort | uniq -c || true
@@ -65,3 +68,11 @@ jobs:
               python3 tools/ge_dump/psnr.py /tmp/sw$f.ppm /tmp/d/pp$f.png /tmp/vk$f.ppm /tmp/d/pp$f.png
             fi
           done
+          # Memoria: el mayor de los fotogramas, con un techo que solo salta si algo se desborda de verdad.
+          max=0
+          for r in /tmp/rss.*.txt; do [ -f "$r" ] || continue; v=$(cat "$r"); [ -n "$v" ] && [ "$v" -gt "$max" ] && max=$v; done
+          if [ "$max" -gt 0 ]; then
+            mb=$(( max / 1024 ))
+            echo "RAM máxima de Vulkan: ${mb} MB" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$mb" -le 1024 ] || { echo "::error::Vulkan usa ${mb} MB (tope 1024): revisar texturas/destinos" ; exit 1; }
+          fi

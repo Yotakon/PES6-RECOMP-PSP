@@ -19,6 +19,9 @@ on:
       ffmpeg:
         description: "1 = compilar FFmpeg (vídeo y música); 0 = APK sin vídeo ni música"
         default: "1"
+      replay:
+        description: "1 = probar el backend Vulkan sin ventana (lavapipe) y medir su RAM"
+        default: "1"
 
 permissions:
   contents: read
@@ -60,7 +63,8 @@ jobs:
       - name: Dependencias
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq cmake ninja-build g++ python3 python3-pip zip unzip binutils
+          sudo apt-get install -y -qq cmake ninja-build g++ python3 python3-pip zip unzip binutils \
+            glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers libegl-dev libgles-dev zlib1g-dev
           python3 -m pip install --quiet --break-system-packages pillow
 
       - name: Datos (ISO)
@@ -126,6 +130,32 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
           ABI: arm64-v8a
         run: bash tools/android_ffmpeg.sh 2>&1 | tail -5
+
+      # El backend Vulkan, además de compilar, dibuja: la escena sintética (sin datos del juego) con
+      # lavapipe y la RAM máxima del proceso. Si algo se desborda en texturas o destinos, salta aquí.
+      - name: Vulkan sin ventana (RAM y validación)
+        if: inputs.replay == '1'
+        working-directory: fork
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          S=runtime/common/shaders
+          for f in ge.vert ge.frag ov.vert ov.frag; do glslc -O $S/$f -o /tmp/$f.spv; done
+          python3 tools/spv2c.py /tmp/ge.vert.spv /tmp/ge.frag.spv /tmp/ov.vert.spv /tmp/ov.frag.spv /tmp/ge_vk_spv.h
+          cmake -S third_party/psprecomp -B /tmp/pr -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-DPSP_MEM_FAST
+          ninja -C /tmp/pr psprecomp
+          LIB=$(find /tmp/pr -name libpsprecomp.a | head -1)
+          FLAGS="-O2 -w -DPSP_MEM_FAST -Iruntime/common -Ithird_party/psprecomp/include -I/tmp"
+          gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_vk
+          python3 tools/ge_dump/synth.py /tmp/msynth.bin
+          /usr/bin/time -f '%M' -o /tmp/rss.txt \
+            env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation /tmp/replay_vk /tmp/msynth.bin /tmp/vk.ppm > /tmp/vk.log 2>&1 || { tail -40 /tmp/vk.log; exit 1; }
+          echo "validacion: $(grep -c 'Validation Error' /tmp/vk.log) errores"
+          grep -o 'VUID-[A-Za-z0-9-]*' /tmp/vk.log | sort | uniq -c || true
+          mb=$(( $(cat /tmp/rss.txt) / 1024 ))
+          echo "RAM máxima de Vulkan (lavapipe): ${mb} MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$mb" -le 1024 ] || { echo "::error::Vulkan usa ${mb} MB (tope 1024)"; exit 1; }
 
       - name: Clave de firma (ANDROID_KEY)
         env:

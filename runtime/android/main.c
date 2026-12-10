@@ -1653,6 +1653,18 @@ static void hint_open(void) {
     fprintf(stderr, "[hint] performance hint session %s (threads %d %d)\n", g_hint.session ? "on" : "refused", tids[0], tids[1]);
 }
 
+/* The process's resident memory, MB (the whole app: guest RAM is a reservation, the GPU side lives
+ * in the driver). Next to the frame line, so a test says both "va bien" and "cuánta RAM". */
+static double rss_mb(void) {
+    FILE *f = fopen("/proc/self/statm", "r");
+    if (!f) return 0.0;
+    unsigned long size = 0, resident = 0;
+    const int n = fscanf(f, "%lu %lu", &size, &resident);
+    fclose(f);
+    (void)size;
+    return n == 2 ? (double)resident * 4096.0 / (1024.0 * 1024.0) : 0.0;
+}
+
 /* Once per game frame: how long it took, wall clock from the last one, against a frame at the
  * match's rate. The game thread's CPU time alone (the first try, 2/11) did not do it on the
  * second phone: the frame waits for the GE thread and the GPU too, and the system saw time to spare.
@@ -1803,9 +1815,10 @@ static void on_vblank(void) {
             net_status(fps);
         }
         if (last.tv_sec)
-            fprintf(stderr, "[fps] %.1f  (scene %u frame %u) worst %d ms, %d over 50 ms; GE thread %.0f%%, game waits for it %.1f ms/frame\n",
+            fprintf(stderr, "[fps] %.1f  (scene %u frame %u) worst %d ms, %d over 50 ms; GE thread %.0f%%, game waits for it %.1f ms/frame; rss %.0f MB\n",
                     (double)(flips - last_flips) / dt, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME), g_worst_ms, g_hitches,
-                    (double)(ge_cpu - ge_cpu0) / (dt * 1e7), flips != last_flips ? (double)(ge_wait - ge_wait0) / 1e6 / (double)(flips - last_flips) : 0.0);
+                    (double)(ge_cpu - ge_cpu0) / (dt * 1e7), flips != last_flips ? (double)(ge_wait - ge_wait0) / 1e6 / (double)(flips - last_flips) : 0.0,
+                    rss_mb());
 #ifdef PES6_USE_VK
         static uint64_t load0[4];
         uint64_t load[4];
