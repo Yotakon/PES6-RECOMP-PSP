@@ -24,6 +24,8 @@
 #define VK_USE_PLATFORM_ANDROID_KHR 1
 #endif
 #define VK_NO_PROTOTYPES 1
+#include <stdatomic.h>
+#include <time.h>
 #include <vulkan/vulkan.h>
 #include <dlfcn.h>
 #include <unistd.h>
@@ -753,7 +755,18 @@ static void vk_drop_tex_image(gl_tex *e) {
  * submitted (the barrier's first scope is everything earlier in the queue) and before the ones to come.
  * The ring is ours again when the slot's fence says the frame is over. Only a texture changing size
  * (its image and descriptors are replaced) and a ring that runs out wait for the queue. */
+/* What a stall is made of, for pes6.log: textures sent to the GPU and shaders built, and their time. */
+static _Atomic uint64_t g_load[4];           /* textures, their usec, pipelines, their usec */
+static uint64_t vk_usec(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+}
+static void vk_load_add(int what, uint64_t since) { g_load[what]++; g_load[what + 1] += vk_usec() - since; }
+void pes6_vk_load_stats(uint64_t out[4]) { for (int i = 0; i < 4; i++) out[i] = g_load[i]; }
+
 static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int levels) {
+    const uint64_t t0 = vk_usec();
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
     if (e->img_valid && (e->iw != w || e->ih != h || e->levels != levels)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
@@ -816,6 +829,7 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     si.commandBufferCount = 1; si.pCommandBuffers = &cb;
     vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
     if (oversize) vkQueueWaitIdle(G.queue);
+    vk_load_add(0, t0);
     return 0;
 }
 
@@ -1035,10 +1049,12 @@ static VkPipeline vk_pipeline_make(const vk_key *k) {
     pi.pRasterizationState = &rs; pi.pMultisampleState = &ms; pi.pDepthStencilState = &ds; pi.pColorBlendState = &cb;
     pi.pDynamicState = &dy; pi.layout = G.pl; pi.renderPass = G.rp;
     VkPipeline p;
+    const uint64_t t0 = vk_usec();
     if (vkCreateGraphicsPipelines(G.dev, G.pcache, 1, &pi, NULL, &p) != VK_SUCCESS) {
         fprintf(stderr, "ge_vk: pipeline creation failed\n");
         return VK_NULL_HANDLE;
     }
+    vk_load_add(2, t0);
     return p;
 }
 

@@ -41,6 +41,7 @@ void pes6_vk_set_window(void *w);
 void pes6_vk_swap(void);
 void pes6_vk_overlay(const void *verts, int n, int w, int h);
 void pes6_vk_overlay_font(const uint8_t *r8, int w, int h);
+void pes6_vk_load_stats(uint64_t out[4]);
 const char *pes6_vk_gpu_name(void);
 void pes6_vk_set_cache(const char *path);
 void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, const char *hook, const char *guard);
@@ -1801,6 +1802,16 @@ static void on_vblank(void) {
             fprintf(stderr, "[fps] %.1f  (scene %u frame %u) worst %d ms, %d over 50 ms; GE thread %.0f%%, game waits for it %.1f ms/frame\n",
                     (double)(flips - last_flips) / dt, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME), g_worst_ms, g_hitches,
                     (double)(ge_cpu - ge_cpu0) / (dt * 1e7), flips != last_flips ? (double)(ge_wait - ge_wait0) / 1e6 / (double)(flips - last_flips) : 0.0);
+#ifdef PES6_USE_VK
+        static uint64_t load0[4];
+        uint64_t load[4];
+        pes6_vk_load_stats(load);
+        if (g_hitches && last.tv_sec)
+            fprintf(stderr, "[load] %llu textures %.0f ms, %llu shaders %.0f ms\n",
+                    (unsigned long long)(load[0] - load0[0]), (double)(load[1] - load0[1]) / 1000.0,
+                    (unsigned long long)(load[2] - load0[2]), (double)(load[3] - load0[3]) / 1000.0);
+        memcpy(load0, load, sizeof load0);
+#endif
         static unsigned dry0;
         const unsigned dry = pes6_audio_underruns();
         if (dry != dry0) fprintf(stderr, "[audio] %u cuts (a channel ran dry)\n", dry - dry0);
