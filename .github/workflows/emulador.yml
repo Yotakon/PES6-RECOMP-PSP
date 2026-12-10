@@ -1,0 +1,151 @@
+name: Emulador
+
+# Compila el APK x86_64 (Vulkan o GLES), arranca un emulador Android con KVM (SwiftShader), entra a un
+# partido con un script de entrada y guarda capturas + pes6.log por cada factor de camara (PES6_CAMERA).
+# Sirve para afinar la camara (linea lateral superior apenas visible) y probar el camino Vulkan.
+on:
+  workflow_dispatch:
+    inputs:
+      camaras:
+        description: "Factores PES6_CAMERA separados por espacio"
+        default: "1.0 1.15 1.3 1.45"
+      vulkan:
+        description: "1 = Vulkan, vacio = OpenGL ES"
+        default: "1"
+      espera:
+        description: "Segundos por factor hasta terminar de capturar"
+        default: "420"
+      intervalo:
+        description: "Segundos entre capturas"
+        default: "30"
+
+permissions:
+  contents: read
+
+jobs:
+  emu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Comprobar secreto
+        env: { T: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: '[ -n "$T" ] || { echo "::error::falta PRIVATE_REPO_TOKEN"; exit 1; }'
+
+      - name: Liberar disco
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+
+      - uses: actions/checkout@v4
+        with: { path: fork, submodules: false }
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with: { ndk-version: r27c, add-to-path: false }
+
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++ python3 python3-pip zip unzip binutils
+          python3 -m pip install --quiet --break-system-packages pillow
+
+      - name: Datos (ISO)
+        env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: |
+          set -euo pipefail
+          mkdir -p fork/build fork/data /tmp/iso
+          gh release download material-C --pattern ULES00476.iso --dir /tmp/iso -R Yotakon/PES-PSP --clobber
+          mv /tmp/iso/ULES00476.iso fork/data/pes6.iso
+
+      - name: Emitir C
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          cmake -S third_party/psprecomp -B third_party/psprecomp/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          ninja -j3 -C third_party/psprecomp/build allegrexrecomp
+          AR=third_party/psprecomp/build/tools/allegrexrecomp/allegrexrecomp
+          mkdir -p data/extracted
+          $AR extract data/pes6.iso SYSDIR data/extracted
+          git clone --depth 1 https://github.com/John-K/pspdecrypt /tmp/pspdecrypt
+          make -C /tmp/pspdecrypt -j3
+          PD=$(find /tmp/pspdecrypt -maxdepth 2 -type f -name pspdecrypt | head -1)
+          "$PD" data/extracted/PSP_GAME_SYSDIR_EBOOT.BIN -o build/EBOOT.elf
+          mkdir -p build/gen build/gen_ovl
+          cat tools/analysis/pes6_semillas_auto.csv > build/seeds_ghidra_ppsspp.txt
+          tail -n +2 tools/analysis/pes6_functions_full.csv | cut -d, -f2 >> build/seeds_ghidra_ppsspp.txt
+          cat tools/analysis/pes6_semillas_stubs.txt >> build/seeds_ghidra_ppsspp.txt
+          cut -d, -f4 tools/analysis/pes6_tablas_destinos.csv | grep -i '^0x0' >> build/seeds_ghidra_ppsspp.txt || true
+          sed -i 's/^0x//' build/seeds_ghidra_ppsspp.txt; sort -u -o build/seeds_ghidra_ppsspp.txt build/seeds_ghidra_ppsspp.txt
+          export ALLEGREX_SEEDS=build/seeds_ghidra_ppsspp.txt
+          python3 tools/names/tunables.py
+          python3 tools/names/data_ranges.py || echo "sin data_ranges"
+          export ALLEGREX_NAMES=tools/names/pes6_eboot.txt
+          [ -f build/names/tunables_eboot.txt ] && export ALLEGREX_TUNABLES=build/names/tunables_eboot.txt
+          [ -f build/names/hooks_eboot.txt ] && export ALLEGREX_HOOKS=build/names/hooks_eboot.txt
+          [ -f build/names/data_ranges.txt ] && export ALLEGREX_DATA_NAMES=build/names/data_ranges.txt
+          $AR emit build/EBOOT.elf build/gen pes6 2>&1 | tail -5
+
+      - name: Overlays
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          mkdir -p build/overlays
+          python3 tools/afs_overlays.py data/pes6.iso build/overlays 2>&1 | tail -3
+          python3 tools/ovl_recomp.py --jobs 3 2>&1 | tail -10
+
+      - name: FFmpeg (x86_64)
+        id: ffcache
+        uses: actions/cache@v4
+        with:
+          path: fork/vendor/ffmpeg-android
+          key: ffmpeg-7.1.1-x86_64-v1
+
+      - name: Compilar FFmpeg
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        working-directory: fork
+        env: { ANDROID_NDK_HOME: "${{ steps.ndk.outputs.ndk-path }}", ABI: x86_64 }
+        run: bash tools/android_ffmpeg.sh 2>&1 | tail -5
+
+      - name: APK x86_64
+        timeout-minutes: 60
+        working-directory: fork
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ABI: x86_64
+          JOBS: "3"
+          VULKAN: ${{ inputs.vulkan }}
+        run: |
+          set -euo pipefail
+          sed -i -E 's/(cmake --build [^|;&]*) -j$/\1 -j3/' tools/android_build.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
+          mkdir -p build/android
+          bash tools/android_build.sh 2>&1 | tail -20
+          ls -l build/android/*.apk
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+
+      - name: Emulador y capturas
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: fork
+          script: |
+            adb install -r build/android/*.apk
+            bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-emulador
+          path: fork/out
+          retention-days: 14
