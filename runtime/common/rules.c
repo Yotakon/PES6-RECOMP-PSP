@@ -411,7 +411,7 @@ void pes6_rules_init(const char *io_root) {
     if (!getenv("PES6_CAM_ORIG")) {
         const char *cf = getenv("PES6_CAM_FOCAL"), *ck = getenv("PES6_CAMERA");
         if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
-        else pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.3f);
+        else pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.1f);
     }
     snprintf(g_ml_root, sizeof g_ml_root, "%s", io_root ? io_root : ".");
     { const char *d = getenv("PES6_ML_DUMP"); if (d && *d == '1') psp_add_vblank_task(ml_dump_task); }
