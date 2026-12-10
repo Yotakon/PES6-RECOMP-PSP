@@ -1,4 +1,4 @@
-/* PES6PORT — "Buscar actualizaciones" (menu, Datos).
+/* PES6PORT — "Actualizar" (main menu).
  *
  * Asks GitHub for the latest published release, compares its version with the
  * installed one and, when it is newer, offers to open the APK's download in the

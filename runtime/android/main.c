@@ -1989,7 +1989,7 @@ static void immersive(void) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
-/* "Buscar actualizaciones": Updater.java asks GitHub and shows what it finds. */
+/* "Actualizar": Updater.java asks GitHub and shows what it finds. */
 static void check_update(void) {
     static jclass cls;
     JNIEnv *env = main_env();

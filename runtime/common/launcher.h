@@ -101,7 +101,7 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *rgba, int scale);
  * (a .zip). The host picks the file, imports it (pes6_driver_import_start) and then calls
  * pes6_launcher_drivers_done. */
 #define PES6_LAUNCHER_PICK_DRIVER (-8)
-/* ...or PES6_LAUNCHER_CHECK_UPDATE from Datos (Android): look for a newer release (Updater.java). */
+/* ...or PES6_LAUNCHER_CHECK_UPDATE from the hub's Actualizar (Android): look for a newer release (Updater.java). */
 #define PES6_LAUNCHER_CHECK_UPDATE (-9)
 int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, float ty);
 
