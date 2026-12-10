@@ -52,6 +52,7 @@ typedef struct {
     FILE    *dump;
     uint32_t dump_bytes;
     uint64_t blocks, frames;
+    uint32_t probe_wr;               /* wr at the last PES6_AUDIO_LOG line */
 } channel;
 
 static channel g_ch[CHANNELS];
@@ -302,10 +303,14 @@ void pes6_audio_pull(int16_t *out, int frames) {
         const int vol = pes6_settings_current.vol;
         if (pes6_settings_current.mono)
             for (int i = 0; i < chunk; i++) mix[i * 2] = mix[i * 2 + 1] = (mix[i * 2] + mix[i * 2 + 1]) / 2;
+        /* Only the channels that are being fed: a silent one is always empty and would say nothing. */
         uint32_t queued_min = 0xFFFFFFFFu;
         for (int k = 0; k < CHANNELS; k++) {
-            const channel *c = &g_ch[k];
-            const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
+            channel *c = &g_ch[k];
+            const uint32_t wr = atomic_load(&c->wr);
+            if (!c->played || wr == c->probe_wr) continue;
+            c->probe_wr = wr;
+            const uint32_t q = wr - atomic_load(&c->rd);
             if (q < queued_min) queued_min = q;
         }
         for (int i = 0; i < chunk * 2; i++) {

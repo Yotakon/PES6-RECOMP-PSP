@@ -1791,6 +1791,9 @@ static void on_vblank(void) {
                         all_wall / 1e6, (double)(all_cpu - show_cpu) / 1e6, ge_wait, show_cpu / 1e6, (double)(show_wall - show_cpu) / 1e6,
                         ((double)all_wall - (double)all_cpu - ((double)show_wall - (double)show_cpu)) / 1e6 - ge_wait,
                         psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME));
+            /* A frame this late held the guest: keep a deeper audio cushion for a while, so the ring
+             * does not run dry while it catches up (the crackle without a visible drop). */
+            if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u) pes6_audio_boost(2);
             seen = f; at_wall = wall; at_cpu = cpu; waited0 = waited;
             show_wall = show_cpu = 0;
         }
