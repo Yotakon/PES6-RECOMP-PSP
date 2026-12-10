@@ -119,6 +119,7 @@ static PFN_vkQueueWaitIdle pf_vkQueueWaitIdle;
 static PFN_vkResetCommandPool pf_vkResetCommandPool;
 static PFN_vkResetFences pf_vkResetFences;
 static PFN_vkResetCommandBuffer pf_vkResetCommandBuffer;
+static PFN_vkEnumerateDeviceExtensionProperties pf_vkEnumerateDeviceExtensionProperties;
 static PFN_vkUnmapMemory pf_vkUnmapMemory;
 static PFN_vkUpdateDescriptorSets pf_vkUpdateDescriptorSets;
 static PFN_vkWaitForFences pf_vkWaitForFences;
@@ -202,6 +203,7 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkResetCommandPool pf_vkResetCommandPool
 #define vkResetFences pf_vkResetFences
 #define vkResetCommandBuffer pf_vkResetCommandBuffer
+#define vkEnumerateDeviceExtensionProperties pf_vkEnumerateDeviceExtensionProperties
 #define vkUnmapMemory pf_vkUnmapMemory
 #define vkUpdateDescriptorSets pf_vkUpdateDescriptorSets
 #define vkWaitForFences pf_vkWaitForFences
@@ -326,6 +328,7 @@ static void vk_resolve(VkInstance inst) {
     pf_vkResetCommandPool = (PFN_vkResetCommandPool)pf_gipa(inst, "vkResetCommandPool");
     pf_vkResetFences = (PFN_vkResetFences)pf_gipa(inst, "vkResetFences");
     pf_vkResetCommandBuffer = (PFN_vkResetCommandBuffer)pf_gipa(inst, "vkResetCommandBuffer");
+    pf_vkEnumerateDeviceExtensionProperties = (PFN_vkEnumerateDeviceExtensionProperties)pf_gipa(inst, "vkEnumerateDeviceExtensionProperties");
     pf_vkUnmapMemory = (PFN_vkUnmapMemory)pf_gipa(inst, "vkUnmapMemory");
     pf_vkUpdateDescriptorSets = (PFN_vkUpdateDescriptorSets)pf_gipa(inst, "vkUpdateDescriptorSets");
     pf_vkWaitForFences = (PFN_vkWaitForFences)pf_gipa(inst, "vkWaitForFences");
@@ -1133,6 +1136,61 @@ static void vk_warm_start(void) {
     if (pthread_create(&t, NULL, vk_warm_thread, NULL) == 0) pthread_detach(t);
 }
 
+/* Pipelines are compiled on a worker, as PPSSPP does (its "ShaderCompile" thread): the GE thread asks
+ * for a state, the worker builds it, and the GE thread waits for that one. While it waits, the states
+ * already queued (a new match state brings several at once) are built in the same pass, so the next
+ * ones are there without another stall. With the disk cache warm a new state is rare (a whole match
+ * compiled 0 in the last logs), so this is the rare case, not the common one. */
+static pthread_cond_t g_pcond = PTHREAD_COND_INITIALIZER;
+static vk_key g_pq[64];
+static int g_pq_n, g_worker, g_worker_stop;
+
+static void *vk_pipe_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_pmx);
+        while (!g_pq_n && !g_worker_stop) pthread_cond_wait(&g_pcond, &g_pmx);
+        if (!g_pq_n && g_worker_stop) { pthread_mutex_unlock(&g_pmx); break; }
+        vk_key k = g_pq[0];
+        memmove(g_pq, g_pq + 1, sizeof g_pq[0] * (size_t)(--g_pq_n));
+        pthread_mutex_unlock(&g_pmx);
+        if (vk_pipe_find(&k) < 0) {
+            VkPipeline p = vk_pipeline_make(&k);
+            if (p) vk_pipe_add(&k, p);
+        }
+        pthread_mutex_lock(&g_pmx);
+        pthread_cond_broadcast(&g_pcond);
+        pthread_mutex_unlock(&g_pmx);
+    }
+    return NULL;
+}
+
+static void vk_pipe_enqueue(const vk_key *k) {
+    pthread_mutex_lock(&g_pmx);
+    if (!g_worker) {
+        g_worker = 1;
+        pthread_t t;
+        if (pthread_create(&t, NULL, vk_pipe_worker, NULL) == 0) pthread_detach(t);
+        else { g_worker = 0; pthread_mutex_unlock(&g_pmx); return; }
+    }
+    if (g_pq_n < (int)(sizeof g_pq / sizeof g_pq[0]) && vk_pipe_find(k) < 0) {
+        int dup = 0;
+        for (int i = 0; i < g_pq_n; i++) if (!memcmp(&g_pq[i], k, sizeof *k)) dup = 1;
+        if (!dup) { g_pq[g_pq_n++] = *k; pthread_cond_signal(&g_pcond); }
+    }
+    pthread_mutex_unlock(&g_pmx);
+}
+
+/* Wait for a queued state to appear in the table (the worker broadcasts when it adds one). */
+static VkPipeline vk_pipe_wait(const vk_key *k) {
+    pthread_mutex_lock(&g_pmx);
+    for (;;) {
+        const int i = vk_pipe_find(k);
+        if (i >= 0) { VkPipeline p = G.pipe[i]; pthread_mutex_unlock(&g_pmx); return p; }
+        pthread_cond_wait(&g_pcond, &g_pmx);
+    }
+}
+
 static VkPipeline vk_pipeline(const vk_key *k) {
     static vk_key last_k;
     static VkPipeline last_p;
@@ -1144,18 +1202,19 @@ static VkPipeline vk_pipeline(const vk_key *k) {
     const int i = vk_pipe_find(k);
     VkPipeline have = i >= 0 ? G.pipe[i] : VK_NULL_HANDLE;
     pthread_mutex_unlock(&g_pmx);
-    if (have) { last_k = *k; last_p = have; last_gen = g_pgen; return have; }
-    VkPipeline p = vk_pipeline_make(k);
-    if (!p) return VK_NULL_HANDLE;
-    p = vk_pipe_add(k, p);
+    if (!have) {
+        vk_pipe_enqueue(k);
+        have = vk_pipe_wait(k);                          /* the worker compiles it (and the ones queued after) */
+    }
+    if (!have) return VK_NULL_HANDLE;
     if (g_pc_path[0]) {                                  /* remember the state for the next sessions' background pass */
         char path[760];
         snprintf(path, sizeof path, "%s.keys", g_pc_path);
         FILE *f = fopen(path, "ab");
         if (f) { fseek(f, 0, SEEK_END); if (ftell(f) < (long)(512 * sizeof *k)) fwrite(k, sizeof *k, 1, f); fclose(f); }
     }
-    last_k = *k; last_p = p; last_gen = g_pgen;
-    return p;
+    last_k = *k; last_p = have; last_gen = g_pgen;
+    return have;
 }
 
 /* The touch controls' render pass (onto a swapchain image that was just blitted to), framebuffers and
@@ -1376,6 +1435,21 @@ int pes6_ge_gl_enable(int scale) {
     vkGetPhysicalDeviceProperties(G.phys, &props);
     snprintf(G.gpu_name, sizeof G.gpu_name, "%s", props.deviceName);
     fprintf(stderr, "ge_vk: %s, Vulkan %u.%u\n", props.deviceName, VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion));
+    {   /* PPSSPP uses VK_KHR_push_descriptor when the driver has it (no descriptor set per draw); log
+         * whether this one does, so the port can grow that path only where it runs. */
+        uint32_t ne = 0;
+        VkExtensionProperties ep[64];
+        if (vkEnumerateDeviceExtensionProperties(G.phys, NULL, &ne, NULL) == VK_SUCCESS && ne <= 64 &&
+            vkEnumerateDeviceExtensionProperties(G.phys, NULL, &ne, ep) == VK_SUCCESS) {
+            int push = 0, cache = 0;
+            for (uint32_t i = 0; i < ne; i++) {
+                if (!strcmp(ep[i].extensionName, "VK_KHR_push_descriptor")) push = 1;
+                if (!strcmp(ep[i].extensionName, "VK_EXT_pipeline_creation_cache_control")) cache = 1;
+            }
+            fprintf(stderr, "ge_vk: extensions: push_descriptor %s, pipeline_creation_cache_control %s (%u in total)\n",
+                    push ? "yes" : "no", cache ? "yes" : "no", ne);
+        }
+    }
     vkGetPhysicalDeviceMemoryProperties(G.phys, &G.mem);
     VkPhysicalDeviceFeatures feat;
     vkGetPhysicalDeviceFeatures(G.phys, &feat);
