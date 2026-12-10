@@ -75,13 +75,44 @@ static float camera_t(float eye_y) {
     return t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
 }
 
+/* The camera's mode (0x089F62E0, the one camera_clamp_by_mode reads): the match's cinematics (the
+ * referee's card, the change, the ball being placed) are cameras of their own and must keep the
+ * game's view. PES6_CAM_MODES=1,2,... lists the modes that do get it; empty (default) = all, which is
+ * how it was before the list is known. */
+#define CAM_MODE 0x089F62E0u
+static int g_cam_modes[32];
+static int g_ncam_modes = -1;             /* -1: every mode */
+
+static void camera_modes_init(void) {
+    const char *e = getenv("PES6_CAM_MODES");
+    if (!e || !*e) { g_ncam_modes = -1; return; }
+    g_ncam_modes = 0;
+    while (*e && g_ncam_modes < 32) {
+        char *end;
+        const long v = strtol(e, &end, 10);
+        if (end == e) break;
+        g_cam_modes[g_ncam_modes++] = (int)v;
+        e = *end == ',' ? end + 1 : end;
+    }
+    fprintf(stderr, "[cam] %d modes allowed (PES6_CAM_MODES):", g_ncam_modes);
+    for (int i = 0; i < g_ncam_modes; i++) fprintf(stderr, " %d", g_cam_modes[i]);
+    fprintf(stderr, "\n");
+}
+
+static int camera_mode_ok(void) {
+    if (g_ncam_modes < 0) return 1;
+    const int m = (int)(psp_read32(CAM_MODE) & 0xFF);
+    for (int i = 0; i < g_ncam_modes; i++) if (g_cam_modes[i] == m) return 1;
+    return 0;
+}
+
 static float camera_distance(float eye_y) {
     return 1.0f + (g_cam_k - 1.0f) * camera_t(eye_y);
 }
 
 static void camera_farther(void) {
     const uint32_t s = pes6_scene();
-    if (s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) {
+    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !camera_mode_ok()) {
         psp_orig_camera_build_view();
         return;
     }
@@ -118,7 +149,8 @@ static void camera_focal_wide(void) {
  * under the pitch or behind the stand. Blended with the height ramp, so the game's cuts don't show. */
 static void camera_focal_ramp(void) {
     const uint32_t s = pes6_scene();
-    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded()) {
+    if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded() ||
+        !camera_mode_ok()) {
         psp_orig_camera_update_matrices();
         return;
     }
@@ -456,6 +488,7 @@ void pes6_rules_init(const char *io_root) {
      * PES6_CAM_FOCAL=1 the focal-length widening instead (the EBOOT patch's way; the indicator drifts with it) */
     if (!getenv("PES6_CAM_ORIG")) {
         const char *cf = getenv("PES6_CAM_FOCAL"), *ck = getenv("PES6_CAMERA");
+        camera_modes_init();
         if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
         else {
             pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.3f);
