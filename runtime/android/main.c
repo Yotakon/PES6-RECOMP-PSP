@@ -142,6 +142,8 @@ static uint64_t g_last_touch_ms, g_last_pad_ms;   /* the touch controls hide whi
 static int g_haptic_ms;                       /* a tick for the JNI thread to play (Device.vibrate) */
 static int g_tap;                    /* a finger was lifted at (g_tap_x, g_tap_y): the launcher's taps */
 static float g_tap_x, g_tap_y;
+static int g_drag_ev;                /* a finger moved with the menu up: the launcher's sliders */
+static float g_drag_x, g_drag_y;
 static float g_drag_y, g_drag_sum;   /* the finger now on the screen: its last y, how far from where it landed */
 static float g_scroll_px;            /* its vertical travel, not yet given to the Controls page */
 static int g_back;                   /* Android's Back was pressed */
@@ -757,6 +759,11 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             g_scroll_px += y - g_drag_y;
             g_drag_sum += y - g_drag_y;
             g_drag_y = y;
+        }
+        if (what == AMOTION_EVENT_ACTION_MOVE && !psp_mem.ram) {
+            g_drag_x = AMotionEvent_getX(ev, 0);
+            g_drag_y = AMotionEvent_getY(ev, 0);
+            g_drag_ev = 1;
         }
         if (what == AMOTION_EVENT_ACTION_UP && fabsf(g_drag_sum) < 0.05f * (float)g_h) {   /* a drag is not a tap */
             g_tap = 1;
@@ -2510,7 +2517,7 @@ static int drv_copy_file(const char *src, const char *dst, const struct stat *st
     }
     close(in);
     struct timespec ts[2] = { st->st_atim, st->st_mtim };   /* keep mtime: drv_tree_same compares it */
-    if (futimens(out, ts) != 0) rc = -1;
+    (void)futimens(out, ts);                                /* only an optimisation: recopy if it fails */
     if (close(out) != 0) rc = -1;
     if (rc != 0) unlink(dst);
     return rc;
@@ -2606,6 +2613,7 @@ static int drv_stage(const char *src, const char *dst) {
 static void vk_driver_setup(const char *dir) {
     pes6_settings s;
     pes6_settings_load(&s, dir);
+    if (!custom_driver_supported()) s.vk_driver[0] = 0;
     char drv[700], run[720], tmp[720], guard[720];
     snprintf(drv, sizeof drv, "%s/drivers/", dir);
     snprintf(run, sizeof run, "%s/drivers/", g_app->activity->internalDataPath);       /* dlopen cannot use /sdcard */
@@ -2711,6 +2719,12 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             const int tap = g_tap;
             if (tap) pes6_launcher_window_point(g_tap_x, g_tap_y, g_w, g_h, &tx, &ty);
             g_tap = 0;
+            if (g_drag_ev) {
+                float dx = 0, dy = 0;
+                pes6_launcher_window_point(g_drag_x, g_drag_y, g_w, g_h, &dx, &dy);
+                pes6_launcher_drag(&l, dx, dy);
+                g_drag_ev = 0;
+            }
             pes6_launcher_set_pad(&l, g_pad_name[0] ? g_pad_name : g_pad_seen ? "mando" : "");
             if (g_scroll_px != 0 && g_h > 0) {               /* the finger carries the text with it */
                 float y0, y1, unused;

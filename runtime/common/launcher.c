@@ -2198,6 +2198,20 @@ static void cat_draw(const pes6_launcher *l, uint32_t *px) {
             text_draw(px, VALUE_R + EX + 12 - w - 10, cy - VALUE.cap / 2, v, &VALUE, ink, ink, 0);
             continue;
         }
+        const int level = kind[i] == ROW_VOL || kind[i] == ROW_VOLMUS || kind[i] == ROW_VOLAMB;
+        if (level) {
+            /* The percentage above and a bar under it: a finger on the bar sets the value (drag). */
+            const int *pv = volume_of(l->s, kind[i]);
+            const int max = kind[i] == ROW_VOL ? 150 : 100;
+            const float bx = vx0 + 8, bw = (float)VALUE_W - 16, by = cy + 2, bh = 7;
+            text_draw(px, vx0 + (VALUE_W - vw) / 2, cy - VALUE.cap - 2, v, &VALUE, ink, ink, 0);
+            rrect(px, bx, by, bw, bh, bh / 2, 0, RAW(40, 38, 28), 1);
+            const float f = (float)(*pv > max ? max : *pv) / (float)max;
+            if (f > 0.01f) rrect(px, bx, by, bw * f, bh, bh / 2, 0, GOLD_HI, 1);
+            rrect(px, bx, by, bw, bh, bh / 2, 0.8f, GOLD_LO, 1);
+            disc(px, bx + bw * f, by + bh / 2, 5, 0, focus ? GOLD_INK : CREAM, 1);
+            continue;
+        }
         text_draw(px, vx0 + (VALUE_W - vw) / 2, cy - VALUE.cap / 2, v, &VALUE, ink, ink, 0);
         chevron(px, vx0 + 4, cy, 5, 0, ink, 1);
         chevron(px, VALUE_R + EX + 12 - 4, cy, 5, 1, ink, 1);
@@ -2266,13 +2280,26 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
         x -= 0.5f * EX;
         for (int i = 0; i < nrows; i++) {
             if (!inside(x, y, HUB_X, HUB_Y0 + i * 28.0f, 428 + EX, 26, 0)) continue;
+            l->drag_row = 0;
             l->sel = i;
             if (is_button(kind[i])) return row_act(l, kind[i]);
             /* "<" and what is a little left of it go back; ">" and the value's right half go on. On
              * a volume the rest of the row only takes the focus, so a touch there changes nothing. */
             const float vx0 = VALUE_R + EX + 12 - VALUE_W, mid = vx0 + VALUE_W / 2;
             const int level = kind[i] == ROW_VOL || kind[i] == ROW_VOLMUS || kind[i] == ROW_VOLAMB;
-            if (level && x < vx0 - 30) return -1;
+            l->drag_row = 0;
+            if (level) {
+                const float bx = vx0 + 8, bw = (float)VALUE_W - 16;
+                if (x >= bx && x <= bx + bw) {                 /* the bar: to that position, and drag */
+                    int *v = volume_of(l->s, kind[i]);
+                    const int max = kind[i] == ROW_VOL ? 150 : 100;
+                    const float f = (x - bx) / bw;
+                    *v = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * max + 0.5f);
+                    l->drag_row = kind[i];
+                    return -1;
+                }
+                if (x < vx0 - 30) return -1;                   /* the rest of the row only focuses */
+            }
             row_step(l, kind[i], x >= vx0 - 30 && x < mid ? -1 : 1);
             return -1;
         }
@@ -2287,6 +2314,18 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
         else row_step(l, kind[l->sel], (pressed & BTN_LEFT) ? -1 : 1);
     }
     return -1;
+}
+
+/* A finger moving with the screen still down: a volume bar follows it. */
+void pes6_launcher_drag(pes6_launcher *l, float tx, float ty) {
+    (void)ty;
+    if (!l->drag_row) return;
+    const float vx0 = VALUE_R + EX + 12 - VALUE_W, bx = vx0 + 8, bw = (float)VALUE_W - 16;
+    int *v = volume_of(l->s, l->drag_row);
+    if (!v) return;
+    const int max = l->drag_row == ROW_VOL ? 150 : 100;
+    const float f = ((tx - 0.5f * EX) - bx) / bw;
+    *v = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * max + 0.5f);
 }
 
 /* ---- the gamepad page: which key of a physical controller is each PSP button ------------------ */

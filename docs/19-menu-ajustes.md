@@ -262,3 +262,10 @@ Para quien juega con mando físico: la lista de esquemas de la pantalla **Contro
 `main.c`); el mando conectado sigue igual, y los botones ya se ocultaban solos al detectar uno.
 Se guarda como `controls=6` (`CTRL_OFF` en `settings.h`); cualquier otro esquema lo devuelve.
 La lista baja a filas de 18 px para que quepan los seis esquemas sin mover «Correr al borde» ni Editar.
+
+## 10/12/2026 — barras deslizables en Volumen, Música y Ambiente
+
+Las tres filas de volumen mantienen el porcentaje arriba y añaden una barra debajo: un toque en la
+barra lleva el valor a esa posición y, con el dedo apoyado, el valor sigue al dedo
+(`pes6_launcher_drag`, alimentado por los MOVE del host mientras el menú está abierto). Los chevrones
+siguen sumando de 10 en 10, y tocar el resto de la fila solo la enfoca.

@@ -57,6 +57,7 @@ typedef struct {
     int capture;        /* 1 + the PADMAP_* waiting for a key on the gamepad; 0 none */
     int pfirst;         /* the first version in view */
     float pdrag;        /* a finger's travel not yet a whole row */
+    int drag_row;       /* the volume row a finger is dragging (ROW_VOL*), 0 none */
     int psel;           /* its focus: a version, or n for the Commentator row */
     int pconfirm;       /* a delete waiting for its second press: 1 + version, -1 the bank; 0 none */
     const char *busy;   /* "Importing 40%" while the host imports, else NULL */
@@ -125,6 +126,8 @@ enum { NOTICE_NONE, NOTICE_OK, NOTICE_DOWNLOAD, NOTICE_WAIT };
 /* Show a notice over the menu (NOTICE_NONE closes it). `body` may hold several lines, or NULL. */
 void pes6_launcher_notice(pes6_launcher *l, int kind, const char *title, const char *body);
 int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, float ty);
+/* A finger still down and moving: only the volume sliders use it (a drag follows the bar). */
+void pes6_launcher_drag(pes6_launcher *l, float tx, float ty);
 
 /* Offer the Online page (an Online button on the first page): the lobby starts when it opens. */
 void pes6_launcher_set_online(pes6_launcher *l);
