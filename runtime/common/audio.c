@@ -23,6 +23,7 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define CHANNELS      8
 #define RATE          44100u
@@ -56,6 +57,17 @@ static channel g_ch[CHANNELS];
 static atomic_int g_sink;
 static uint64_t g_dropped;
 static atomic_uint g_underruns;
+static int64_t g_boost_until_us;          /* host time until the deeper cushion is kept */
+
+static int64_t host_usec_now(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
+void pes6_audio_boost(int seconds) {
+    if (seconds > 0) g_boost_until_us = host_usec_now() + (int64_t)seconds * 1000000;
+}
 
 void pes6_audio_timeline(uint64_t *busy, int set) {
     for (int i = 0; i < CHANNELS; i++) { if (set) g_ch[i].busy_until = busy[i]; else busy[i] = g_ch[i].busy_until; }
@@ -250,6 +262,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
             uint32_t cushion = PREBUFFER;
             if (pes6_settings_current.latency == LATENCY_LOW) cushion /= 2;
             else if (pes6_settings_current.latency == LATENCY_HIGH) cushion *= 2;
+            if (g_boost_until_us > host_usec_now()) cushion *= 3;    /* a load is stalling the guest */
             if (!c->primed) {
                 if (n < cushion && c->idle_pulls < 8) continue;
                 c->primed = 1;
@@ -257,7 +270,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
             }
             if (n < (uint32_t)chunk) {
                 c->primed = 0;
-                if (n && c->idle_pulls < 8) atomic_fetch_add(&g_underruns, 1);
+                if (n && c->idle_pulls < 8) { atomic_fetch_add(&g_underruns, 1); pes6_audio_boost(2); }
             }
             if (n > (uint32_t)chunk) n = (uint32_t)chunk;
             /* Running dry (a load or a stall holds the guest): fade the last frames out instead of

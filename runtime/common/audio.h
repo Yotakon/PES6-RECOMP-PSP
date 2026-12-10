@@ -16,6 +16,9 @@ void pes6_audio_flush(void);
 unsigned pes6_audio_underruns(void);
 int pes6_audio_sink_active(void);
 void pes6_audio_pull(int16_t *out, int frames);
+/* Keep a deeper cushion of mixed audio for a few seconds: the guest stalls while it loads (lineup,
+ * match start) and the ring would run dry mid-block. Latency goes up only during that window. */
+void pes6_audio_boost(int seconds);
 /* Each channel's busy_until (guest usec, 8 values): save (set 0) or put back (set 1) with a rollback
  * snapshot, or the sound threads sleep on the other timeline (docs/27 §12). */
 void pes6_audio_timeline(uint64_t *busy, int set);

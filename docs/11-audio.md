@@ -249,3 +249,14 @@ sin cambio) y `step_envelope` sigue los modos (`env_curve`). Con `0xFF`/`0x1FCF`
 nivel completo y una liberación lineal de ~3 s. Las pruebas del toolkit pasan (10/10). En el mismo
 partido el canal 6 baja de −24,2 a −28,8 dBFS de media porque las oleadas ahora se apagan como
 piden. Sin grabación de la PSP real para comparar: lo juzga el usuario de oído.
+
+## 10/12/2026 — la carga de recursos ya no hace petardear el audio
+
+Al cargar la alineación y al arrancar el partido el hilo del juego se queda 40–60 ms esperando a las
+subidas de texturas (`[load] 296 textures 61 ms`); en ese hueco el guest no produce muestras y el
+anillo (cushion de ~70 ms, `PREBUFFER` en `audio.c`) se quedaba seco a mitad de bloque: el chasquido.
+
+Arreglo: `pes6_audio_boost(segundos)` sube el cushion ×3 durante una ventana corta. Se arma al entrar
+en las escenas 5 (carga) y 8 (partido, donde cae la alineación) y también, como respaldo, 2 s cada vez
+que se detecta un underrun. La latencia extra (~140 ms) solo existe en esos segundos; después vuelve
+al valor del ajuste (Latencia: baja/normal/alta). No hace falta tocar el búfer de AAudio.
