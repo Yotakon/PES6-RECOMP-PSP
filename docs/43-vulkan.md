@@ -77,3 +77,4 @@ Lo que **no** está comprobado: nada de esto se ha ejecutado todavía (solo comp
 - Con mipmaps: 37,6 y 37,4 dB (software frente a PPSSPP).
 - En Vulkan el dithering se aplica a los píxeles opacos (sin mezcla, o con alfa 1 en la mezcla normal);
   los translúcidos van sin él. Sin luces especulares ni de foco: el partido no las usa.
+- GL ES lleva lo mismo (niebla, filtro por dibujo, mipmaps, dithering); la misma prueba lo ejecuta sin ventana (EGL surfaceless).

@@ -19,7 +19,7 @@ jobs:
       - name: Herramientas
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers ninja-build python3-pil zlib1g-dev
+          sudo apt-get install -y -qq glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers libegl-dev libgles-dev libegl-mesa0 ninja-build python3-pil zlib1g-dev
       - name: Shaders
         run: |
           S=runtime/common/shaders
@@ -33,6 +33,7 @@ jobs:
           FLAGS="-O2 -w -DPSP_MEM_FAST -Iruntime/common -Ithird_party/psprecomp/include -I/tmp"
           gcc $FLAGS tools/ge_dump/ge_replay.c $LIB -lz -lm -lpthread -o /tmp/replay_sw
           gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -lvulkan -lz -lm -lpthread -o /tmp/replay_vk
+          gcc $FLAGS -DPES6_HAVE_GL tools/ge_dump/ge_replay.c $LIB -lEGL -lGLESv2 -lz -lm -lpthread -o /tmp/replay_gl
       - name: Fotogramas
         env:
           GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
@@ -56,7 +57,11 @@ jobs:
             python3 tools/ge_dump/psnr.py /tmp/vk$f.ppm /tmp/sw$f.ppm
             # Solo la escena de prueba (no lleva datos del juego): la imagen de Vulkan, en el log.
             [ $f != synth ] || { python3 -c "from PIL import Image; Image.open('/tmp/vksynth.ppm').save('/tmp/vksynth.png')"; echo "PNG $(base64 -w0 /tmp/vksynth.png)"; }
+            /tmp/replay_gl $bin /tmp/gl$f.ppm > /tmp/gl$f.log 2>&1 || { tail -40 /tmp/gl$f.log; exit 1; }
+            grep -i 'ge_gl: shader\|GL error\|failed to link' /tmp/gl$f.log || true
+            python3 tools/ge_dump/psnr.py /tmp/gl$f.ppm /tmp/sw$f.ppm
             if [ -f /tmp/d/pp$f.png ]; then
+              python3 tools/ge_dump/psnr.py /tmp/gl$f.ppm /tmp/d/pp$f.png
               python3 tools/ge_dump/psnr.py /tmp/sw$f.ppm /tmp/d/pp$f.png /tmp/vk$f.ppm /tmp/d/pp$f.png
             fi
           done
