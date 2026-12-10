@@ -1,0 +1,67 @@
+name: Vulkan replay
+
+# Compila el backend Vulkan, reproduce dos fotogramas de partido con lavapipe y da el PSNR frente a
+# PPSSPP. Los volcados salen de una release privada; aqui no se publica ninguna imagen, solo numeros.
+on:
+  workflow_dispatch:
+  push:
+    branches: [vulkan-fidelidad, graficos-ppsspp]
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herramientas
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers libegl-dev libgles-dev libegl-mesa0 ninja-build python3-pil zlib1g-dev
+      - name: Shaders
+        run: |
+          S=runtime/common/shaders
+          for f in ge.vert ge.frag ov.vert ov.frag; do glslc -O $S/$f -o /tmp/$f.spv; done
+          python3 tools/spv2c.py /tmp/ge.vert.spv /tmp/ge.frag.spv /tmp/ov.vert.spv /tmp/ov.frag.spv /tmp/ge_vk_spv.h
+      - name: Compilar
+        run: |
+          cmake -S third_party/psprecomp -B /tmp/pr -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-DPSP_MEM_FAST
+          ninja -C /tmp/pr psprecomp
+          LIB=$(find /tmp/pr -name libpsprecomp.a | head -1)
+          FLAGS="-O2 -w -DPSP_MEM_FAST -Iruntime/common -Ithird_party/psprecomp/include -I/tmp"
+          gcc $FLAGS tools/ge_dump/ge_replay.c $LIB -lz -lm -lpthread -o /tmp/replay_sw
+          gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_vk
+          gcc $FLAGS -DPES6_HAVE_GL tools/ge_dump/ge_replay.c $LIB -lEGL -lGLESv2 -lz -lm -lpthread -o /tmp/replay_gl
+      - name: Fotogramas
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          mkdir /tmp/d
+          python3 tools/ge_dump/synth.py /tmp/d/msynth.bin
+          if gh release download ge-dumps --pattern ge-dumps.tar.gz --dir /tmp -R Yotakon/PES-PSP; then
+            tar -xzf /tmp/ge-dumps.tar.gz -C /tmp/d
+          else
+            echo "::notice::sin la release privada ge-dumps: solo la escena de prueba"
+          fi
+      - name: Comparar
+        run: |
+          for bin in /tmp/d/m*.bin; do
+            f=$(basename $bin .bin); f=${f#m}
+            /tmp/replay_sw $bin /tmp/sw$f.ppm 2>/dev/null
+            VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation /tmp/replay_vk $bin /tmp/vk$f.ppm > /tmp/vk$f.log 2>&1 || { tail -40 /tmp/vk$f.log; exit 1; }
+            grep '^ge_vk' /tmp/vk$f.log || true
+            echo "validacion $f: $(grep -c 'Validation Error' /tmp/vk$f.log) errores"
+            grep -o 'VUID-[A-Za-z0-9-]*' /tmp/vk$f.log | sort | uniq -c || true
+            python3 tools/ge_dump/psnr.py /tmp/vk$f.ppm /tmp/sw$f.ppm
+            # Solo la escena de prueba (no lleva datos del juego): la imagen de Vulkan, en el log.
+            [ $f != synth ] || { python3 -c "from PIL import Image; Image.open('/tmp/vksynth.ppm').save('/tmp/vksynth.png')"; echo "PNG $(base64 -w0 /tmp/vksynth.png)"; }
+            /tmp/replay_gl $bin /tmp/gl$f.ppm > /tmp/gl$f.log 2>&1 || { tail -40 /tmp/gl$f.log; exit 1; }
+            grep -i 'ge_gl: shader\|GL error\|failed to link' /tmp/gl$f.log || true
+            python3 tools/ge_dump/psnr.py /tmp/gl$f.ppm /tmp/sw$f.ppm
+            if [ -f /tmp/d/pp$f.png ]; then
+              python3 tools/ge_dump/psnr.py /tmp/gl$f.ppm /tmp/d/pp$f.png
+              python3 tools/ge_dump/psnr.py /tmp/sw$f.ppm /tmp/d/pp$f.png /tmp/vk$f.ppm /tmp/d/pp$f.png
+            fi
+          done

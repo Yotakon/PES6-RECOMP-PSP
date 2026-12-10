@@ -45,7 +45,7 @@ static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
 #define GL_TEX_CACHE    1024
 #define GL_MAX_VERTS    (MAX_VERTS * 10)  /* one frame, as triangles (18 MB) */
 
-typedef struct { float x, y, z, w, u, v; uint32_t col; } gl_vert;
+typedef struct { float x, y, z, w, u, v; uint32_t col; float fog; } gl_vert;
 
 typedef struct { uint32_t addr; GLuint fbo, color, depth; uint64_t drawn_at; } gl_target;
 
@@ -56,9 +56,10 @@ typedef struct {
     const uint32_t *repl;            /* the texels drawn instead (mods/, a player's face) */
     uint64_t used_at;                /* in presented frames (G.tick) */
     int opaque;                      /* every texel's alpha is 255 */
+    int levels;                      /* mip levels uploaded */
 } gl_tex;
 
-typedef struct { GLuint prog; GLint xf, zf, wide, tex_size, tex_mode, env, atest, flat; } gl_prog;
+typedef struct { GLuint prog; GLint xf, zf, wide, tex_size, tex_mode, env, atest, flat, fog, dither; } gl_prog;
 
 enum { PROG_ATEST = 1, PROG_FAST = 2, PROG_COUNT = 4 };   /* gl_prog variants: bits */
 
@@ -67,7 +68,7 @@ static struct {
     int wide, wide_max;              /* widescreen (widescreen.c): the frame's width in PSP pixels, targets' */
     GLenum present_filter;           /* scaling the picture to the window (pes6_ge_gl_configure) */
     GLuint prog, vao, vbo, cpu_tex, cpu_fbo;
-    GLuint sampler[4];               /* nearest (or linear, configure); bit 0 clamps u, bit 1 clamps v */
+    GLuint sampler[16];              /* bit 0 clamps u, 1 clamps v, 2 linear, 3 mipmapped */
     gl_prog pv[PROG_COUNT];
     int cur_prog;
     gl_target target[GL_MAX_TARGETS];
@@ -80,6 +81,7 @@ static struct {
 
 static const char *GL_VS = GLSL_HEADER
     "layout(location=0) in vec4 a_pos; layout(location=1) in vec2 a_uv; layout(location=2) in vec4 a_col;\n"
+    "layout(location=3) in float a_fog; out float v_fog;\n"
     "uniform vec4 u_xf;   /* x scale, x offset, y scale, y offset (GE viewport) */\n"
     "uniform vec2 u_zf;   /* z scale, z offset */\n"
     "uniform vec2 u_wide; /* widescreen: x added to the 480 wide picture, half the frame's width */\n"
@@ -90,7 +92,7 @@ static const char *GL_VS = GLSL_HEADER
     "  float sy = a_pos.y * u_xf.z + u_xf.w * a_pos.w;\n"
     "  float sz = a_pos.z * u_zf.x + u_zf.y * a_pos.w;\n"
     "  gl_Position = vec4((sx + u_wide.x * a_pos.w) / u_wide.y - a_pos.w, a_pos.w - sy / 136.0, sz / 32767.5 - a_pos.w, a_pos.w);\n"
-    "  v_col = a_col; v_flat = a_col; v_uv = a_uv / u_tex_size;\n"
+    "  v_col = a_col; v_flat = a_col; v_uv = a_uv / u_tex_size; v_fog = a_fog;\n"
     "}\n";
 
 /* Variants (gl_prog): ATEST carries the alpha test, and with it `discard`, whose mere presence
@@ -103,6 +105,9 @@ static const char *GL_FS =
     "uniform vec3 u_env;\n"
     "uniform ivec4 u_atest;     /* enabled, function, reference, mask */\n"
     "uniform int u_flat;\n"
+    "in float v_fog;\n"
+    "uniform vec3 u_fog;        /* fog colour; v_fog = 1 leaves the pixel alone */\n"
+    "uniform uvec4 u_dither;    /* a row each: 4 signed nibbles; bit 16 on, 17 opaque only, 20.. target height, 31.. */\n"
     "out vec4 o_col;\n"
     "void main() {\n"
     "#ifdef FAST_MOD\n"
@@ -127,6 +132,16 @@ static const char *GL_FS =
     "    if (!pass) discard;\n"
     "  }\n"
     "#endif\n"
+    "  c.rgb = mix(u_fog, c.rgb, v_fog);\n"
+    "  if ((u_dither.x & 0x10000u) != 0u && ((u_dither.x & 0x20000u) == 0u || c.a > 254.5 / 255.0)) {\n"
+    "    /* the PSP's framebuffer here is 5551: add the matrix (per PSP pixel), keep 5 bits; GL's rows go up */\n"
+    "    int s = int(u_dither.y >> 16u);\n"
+    "    ivec2 p = ivec2(int(gl_FragCoord.x) / s, 271 - int(gl_FragCoord.y) / s) & 3;\n"
+    "    int d = int((u_dither[p.y] >> uint(p.x * 4)) & 15u);\n"
+    "    if (d >= 8) d -= 16;\n"
+    "    ivec3 q = clamp(ivec3(c.rgb * 255.0 + 0.5) + d, 0, 255) >> 3;\n"
+    "    c.rgb = vec3((q << 3) | (q >> 2)) / 255.0;\n"
+    "  }\n"
     "  o_col = c;\n"
     "}\n";
 
@@ -177,6 +192,17 @@ static void gl_make_target(GLuint *fbo, GLuint *color, GLuint *depth, int w, int
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
+/* Each sampler's filters: what the game asks (bits 2 and 3 of its index), or linear everywhere when
+ * the player wants smooth textures. Mipmapped is PES 6's 0x106: nearest texel, blended between levels. */
+static void gl_filters(int smooth) {
+    for (int i = 0; i < 16; i++) {
+        const GLint mag = (smooth || (i & 4)) ? GL_LINEAR : GL_NEAREST;
+        const GLint min = !(i & 8) ? mag : smooth ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR;
+        glSamplerParameteri(G.sampler[i], GL_TEXTURE_MIN_FILTER, min);
+        glSamplerParameteri(G.sampler[i], GL_TEXTURE_MAG_FILTER, mag);
+    }
+}
+
 /* 0: rasterize in software again (the GPU only presents), 1: on the GPU. */
 void pes6_ge_gl_raster(int on) { G.on = on && G.prog; }
 
@@ -203,6 +229,8 @@ int pes6_ge_gl_enable(int scale) {
         p->env = glGetUniformLocation(p->prog, "u_env");
         p->atest = glGetUniformLocation(p->prog, "u_atest");
         p->flat = glGetUniformLocation(p->prog, "u_flat");
+        p->fog = glGetUniformLocation(p->prog, "u_fog");
+        p->dither = glGetUniformLocation(p->prog, "u_dither");
     }
     G.prog = G.pv[PROG_ATEST].prog;
 
@@ -216,11 +244,12 @@ int pes6_ge_gl_enable(int scale) {
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(gl_vert), (void *)(4 * sizeof(float)));
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(gl_vert), (void *)(6 * sizeof(float)));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(gl_vert), (void *)(7 * sizeof(float)));
 
-    glGenSamplers(4, G.sampler);
-    for (int i = 0; i < 4; i++) {
-        glSamplerParameteri(G.sampler[i], GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glSamplerParameteri(G.sampler[i], GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glGenSamplers(16, G.sampler);
+    gl_filters(0);
+    for (int i = 0; i < 16; i++) {
         glSamplerParameteri(G.sampler[i], GL_TEXTURE_WRAP_S, (i & 1) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
         glSamplerParameteri(G.sampler[i], GL_TEXTURE_WRAP_T, (i & 2) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
     }
@@ -249,11 +278,7 @@ void pes6_ge_gl_configure(int scale, int smooth_textures, int smooth_present) {
             t->fbo = 0;
         }
     }
-    for (int i = 0; i < 4; i++) {
-        const GLint f = smooth_textures ? GL_LINEAR : GL_NEAREST;
-        glSamplerParameteri(G.sampler[i], GL_TEXTURE_MIN_FILTER, f);
-        glSamplerParameteri(G.sampler[i], GL_TEXTURE_MAG_FILTER, f);
-    }
+    gl_filters(smooth_textures);
     G.present_filter = smooth_present ? GL_LINEAR : GL_NEAREST;
     fprintf(stderr, "ge_gl: internal resolution %dx%d, textures %s, picture scaled %s\n", 480 * G.scale, 272 * G.scale,
             smooth_textures ? "smoothed" : "sharp", smooth_present ? "smoothly" : "sharp");
@@ -324,6 +349,11 @@ GE_STAGE static GLuint gl_texture(const draw_ctx *c) {
     tex_hash((texture *)t);
     const uint32_t ch = t->clut_hash;
     if (t->w > 512 || t->h > 512) return 0;
+    /* GL wants each level half the one above: stop at the first that is not. */
+    int levels = 1;
+    while (levels <= c->nmip && c->mip[levels - 1].w == (t->w >> levels ? t->w >> levels : 1) &&
+           c->mip[levels - 1].h == (t->h >> levels ? t->h >> levels : 1))
+        levels++;
 
     /* Open addressing on (address, palette, shape). */
     uint32_t h = (addr * 2654435761u) ^ (ch * 40503u) ^ (uint32_t)(t->w << 4 | t->h << 16 | t->fmt);
@@ -342,7 +372,7 @@ GE_STAGE static GLuint gl_texture(const draw_ctx *c) {
     /* Content check on every use (a game may redraw a texture in place between
      * two primitives): the 48-sample hash of tex_hash (ge.c), once per draw. */
     const uint32_t dh = t->sample;
-    if (e && e->data_hash == dh) { e->used_at = G.tick; g_tex_opaque = e->opaque; return e->id; }
+    if (e && e->data_hash == dh && e->levels >= levels) { e->used_at = G.tick; g_tex_opaque = e->opaque; return e->id; }
     if (!e) e = victim;
 
     static uint32_t pixels[512 * 512];
@@ -358,6 +388,15 @@ GE_STAGE static GLuint gl_texture(const draw_ctx *c) {
     if (!e->id) glGenTextures(1, &e->id);
     glBindTexture(GL_TEXTURE_2D, e->id);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, uw, uh, 0, GL_RGBA, GL_UNSIGNED_BYTE, up);
+    for (int i = 1; i < levels; i++) {
+        static uint32_t small[256 * 256];
+        const texture l = mip_level(c, i);
+        for (int y = 0; y < l.h; y++)
+            for (int x = 0; x < l.w; x++) small[y * l.w + x] = tex_fetch(&l, x, y);
+        glTexImage2D(GL_TEXTURE_2D, i, GL_RGBA8, l.w, l.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, small);
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
+    e->levels = levels;
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     e->addr = addr; e->w = t->w; e->h = t->h; e->fmt = t->fmt; e->bufw = t->bufw;
@@ -385,8 +424,9 @@ static GLenum gl_blend_factor(int sel, int is_src) {
     }
 }
 
-static inline void gl_put(gl_vert *o, float x, float y, float z, float w, float u, float v, uint32_t col) {
-    o->x = x; o->y = y; o->z = z; o->w = w; o->u = u; o->v = v; o->col = col;
+static inline void gl_put(gl_vert *o, float x, float y, float z, float w, float u, float v, uint32_t col,
+                          float fog) {
+    o->x = x; o->y = y; o->z = z; o->w = w; o->u = u; o->v = v; o->col = col; o->fog = fog;
 }
 
 /* Everything a draw call depends on. Consecutive primitives whose state is
@@ -399,8 +439,10 @@ typedef struct {
     int sx0, sy0, sx1, sy1;
     float xf[4], zf[2], tex_size[2];
     int flat, clear, clear_color, clear_alpha, clear_depth;
-    int tex_func, tex_alpha;
-    uint32_t env, fix, mask;
+    int tex_func, tex_alpha, linear, mip;
+    int dither;                  /* store as 5 bits a channel, after the GE's matrix */
+    uint16_t dmx[4];
+    uint32_t env, fix, mask, fog_col;
     int atest, atest_func, atest_ref, atest_mask;
     int ztest, ztest_func, zwrite;
     int blend, blend_a, blend_b, blend_eq;
@@ -487,6 +529,12 @@ static void gl_run(const gl_cmd *cmd) {
     glUniform2f(P->zf, st->zf[0], st->zf[1]);
     glUniform1i(P->flat, st->flat);
 
+    glUniform3f(P->fog, CR(st->fog_col) / 255.0f, CG(st->fog_col) / 255.0f, CB(st->fog_col) / 255.0f);
+    if (st->dither)
+        glUniform4ui(P->dither, st->dmx[0] | 0x10000u | (st->dither == 2 ? 0x20000u : 0u),
+                     st->dmx[1] | ((uint32_t)s << 16), st->dmx[2], st->dmx[3]);
+    else
+        glUniform4ui(P->dither, 0, 0, 0, 0);
     if (st->clear) {
         glUniform3i(P->tex_mode, 0, 0, 0);
         glUniform4i(P->atest, 0, 0, 0, 0);
@@ -502,7 +550,7 @@ static void gl_run(const gl_cmd *cmd) {
             /* Wrap modes come from a sampler object. Setting them on the
              * texture itself modifies an object that queued draws still use,
              * and the Adreno driver submits its whole queue each time. */
-            glBindSampler(0, G.sampler[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0)]);
+            glBindSampler(0, G.sampler[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? 8 : 0)]);
         }
         glUniform2f(P->tex_size, st->tex_size[0], st->tex_size[1]);
         glUniform3f(P->env, CR(st->env) / 255.0f, CG(st->env) / 255.0f, CB(st->env) / 255.0f);
@@ -638,6 +686,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
                 st.clamp_u = c->tex.clamp_u; st.clamp_v = c->tex.clamp_v;
                 st.tex_size[0] = (float)c->tex.w; st.tex_size[1] = (float)c->tex.h;
                 st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha;
+                st.linear = c->linear; st.mip = c->nmip > 0;
                 if (c->tex_func == 2) st.env = c->env & 0xFFFFFFu;
             }
         }
@@ -648,6 +697,14 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
             if (c->blend_a >= 10 || c->blend_b >= 10) st.fix = (c->blend_a >= 10 ? c->fix_a : c->fix_b) & 0xFFFFFFu;
         }
         st.mask = c->write_mask;
+        if (c->fog) st.fog_col = c->fog_col;
+        /* Right only for a pixel nothing is mixed into (the target is RGBA8): unblended draws, and
+         * the opaque pixels of ordinary alpha blending. */
+        const int over = c->blend && c->blend_a == 2 && c->blend_b == 3 && c->blend_eq == 0;
+        if (c->dither && c->fb_fmt == 1 && (!c->blend || over)) {
+            st.dither = over ? 2 : 1;
+            for (int y = 0; y < 4; y++) st.dmx[y] = (uint16_t)S.cmd[C_DITHER0 + y];
+        }
     }
 
     if (!g_cmds && !(g_cmds = (gl_cmd *)malloc(sizeof(gl_cmd) * GL_MAX_CMDS))) return;
@@ -655,8 +712,8 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     gl_vert *out = G.verts + g_nverts;
     uint32_t count = 0;
 #define PUT(SRC) do { const svert *_v = (SRC); \
-        if (through) gl_put(&out[count++], _v->x, _v->y, _v->z, 1, _v->u, _v->v, _v->col); \
-        else         gl_put(&out[count++], _v->cx, _v->cy, _v->cz, _v->cw, _v->u, _v->v, _v->col); } while (0)
+        if (through) gl_put(&out[count++], _v->x, _v->y, _v->z, 1, _v->u, _v->v, _v->col, 1.0f); \
+        else         gl_put(&out[count++], _v->cx, _v->cy, _v->cz, _v->cw, _v->u, _v->v, _v->col, _v->fog); } while (0)
     if (type == 6) {
         for (uint32_t i = 0; i + 1 < n; i += 2) {
             const svert *a = &g_verts[i], *b = &g_verts[i + 1];
@@ -664,12 +721,12 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
             float x0 = a->x, x1 = b->x, y0 = a->y, y1 = b->y, u0 = a->u, u1 = b->u, v0 = a->v, v1 = b->v;
             if (x0 > x1) { float t = x0; x0 = x1; x1 = t; t = u0; u0 = u1; u1 = t; }
             if (y0 > y1) { float t = y0; y0 = y1; y1 = t; t = v0; v0 = v1; v1 = t; }
-            gl_put(&out[count++], x0, y0, b->z, 1, u0, v0, b->col);
-            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col);
-            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col);
-            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col);
-            gl_put(&out[count++], x1, y1, b->z, 1, u1, v1, b->col);
-            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col);
+            gl_put(&out[count++], x0, y0, b->z, 1, u0, v0, b->col, b->fog);
+            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col, b->fog);
+            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col, b->fog);
+            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col, b->fog);
+            gl_put(&out[count++], x1, y1, b->z, 1, u1, v1, b->col, b->fog);
+            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col, b->fog);
         }
     } else if (type == 4) {
         /* Strips and fans become plain triangles so they can share a call.

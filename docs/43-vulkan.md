@@ -64,3 +64,17 @@ Las fases 1–4 están **escritas**; la 5 y la 6 necesitan un teléfono con el j
 Cómo funciona (resumen): `gl_draw` (vértices, estado, fusión de comandos, pantalla ancha) es el de OpenGL sin cambios; `gl_flush` copia los vértices al buffer del cuadro (2 cuadros en vuelo, un `VkFence` cada uno), graba un command buffer con un render pass por tramo de comandos sobre el mismo destino y lo envía; los pipelines se crean al vuelo por (blend, profundidad, máscara, variante). La presentación blitea el destino al swapchain y deja el cuadro abierto hasta `pes6_vk_swap`, donde se dibujan los controles y se presenta.
 
 Lo que **no** está comprobado: nada de esto se ha ejecutado todavía (solo compila y los shaders validan). Al primer arranque en un teléfono, mirar en `pes6.log` las líneas `ge_vk:` (GPU, swapchain, errores `VkResult`) y comparar capturas con OpenGL (`PES6_CAPTURE_FULL`). Conocido y a propósito: subir una textura, crear un destino o leer píxeles esperan a la cola (`vkQueueWaitIdle`); es lo primero a quitar si el perfil lo pide. Sin hacer: leer un framebuffer GPU como textura, factores de blend x2, alfa de destino como stencil (igual que en GL).
+
+## Fidelidad frente a PPSSPP (rama `vulkan-fidelidad`)
+
+- Se reproduce el mismo fotograma: volcado GE de PPSSPPHeadless (`--record-dump-at`), `tools/ge_dump/ppdmp2bin.py`
+  y `tools/ge_dump/ge_replay.c`. Los volcados llevan datos del juego: no se versionan.
+- Dos fotogramas de partido, software frente a PPSSPP: 25 dB antes; 34,8 y 35,2 dB con niebla, bilineal,
+  luces por vértice y dithering.
+- `.github/workflows/vulkan-replay.yml` ejecuta Vulkan sin ventana (`PES6_VK_HEADLESS`) en lavapipe. Con la
+  escena de `synth.py`: 40,8 dB frente al software y 0 errores de validación. Los fotogramas de partido
+  salen de la release `ge-dumps` de Yotakon/PES-PSP (`m140.bin`, `m160.bin`, `pp140.png`, `pp160.png`), si existe.
+- Con mipmaps: 37,6 y 37,4 dB (software frente a PPSSPP).
+- En Vulkan el dithering se aplica a los píxeles opacos (sin mezcla, o con alfa 1 en la mezcla normal);
+  los translúcidos van sin él. Sin luces especulares ni de foco: el partido no las usa.
+- GL ES lleva lo mismo (niebla, filtro por dibujo, mipmaps, dithering); la misma prueba lo ejecuta sin ventana (EGL surfaceless).
