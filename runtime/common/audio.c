@@ -20,6 +20,7 @@
 #include <psprecomp/mem.h>
 #include <psprecomp/cpu.h>
 
+#include <math.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +54,7 @@ typedef struct {
     uint32_t dump_bytes;
     uint64_t blocks, frames;
     uint32_t probe_wr;               /* wr at the last PES6_AUDIO_LOG line */
+    float    ratio, frac;            /* resampling (PES6_AUDIO_RESAMPLE): rate and phase */
 } channel;
 
 static channel g_ch[CHANNELS];
@@ -60,6 +62,7 @@ static atomic_int g_sink;
 static uint64_t g_dropped;
 static atomic_uint g_underruns;
 static int64_t g_boost_until_us;          /* host time until the deeper cushion is kept */
+static int g_resample = -1;               /* PES6_AUDIO_RESAMPLE=1: absorb a clock drift by resampling */
 
 static int64_t host_usec_now(void) {
     struct timespec ts;
@@ -252,7 +255,13 @@ static inline int16_t soft_limit(int v) {
 
 /* Host audio thread: mix what the channels have queued into `out`. */
 void pes6_audio_pull(int16_t *out, int frames) {
-    if (g_probe_on < 0) { const char *e = getenv("PES6_AUDIO_LOG"); g_probe_on = e && *e == '1'; }
+    if (g_probe_on < 0) {
+        const char *e = getenv("PES6_AUDIO_LOG");
+        g_probe_on = e && *e == '1';
+        const char *r = getenv("PES6_AUDIO_RESAMPLE");
+        g_resample = r && *r == '1';
+        for (int k = 0; k < CHANNELS; k++) g_ch[k].ratio = 1.0f;
+    }
     static int mix[4096 * 2];
     while (frames > 0) {
         const int chunk = frames > 4096 ? 4096 : frames;
@@ -289,15 +298,48 @@ void pes6_audio_pull(int16_t *out, int frames) {
             /* Running dry (a load or a stall holds the guest): fade the last frames out instead of
              * cutting the waveform, which crackled; and fade in when it restarts. */
             const int dry = !c->primed && n && c->idle_pulls < 8;
-            for (uint32_t i = 0; i < n; i++) {
-                const uint32_t at = ((rd + i) & (RING_FRAMES - 1)) * 2;
-                int l = c->ring[at], r = c->ring[at + 1];
-                if (dry && n - i <= 512) { const int g = (int)(n - i); l = l * g / 512; r = r * g / 512; }
-                if (c->fade_in > 0) { const int g = 512 - c->fade_in--; l = l * g / 512; r = r * g / 512; }
-                mix[i * 2] += l;
-                mix[i * 2 + 1] += r;
+            if (g_resample > 0) {
+                /* PPSSPP's AudioSyncMode RESAMPLE: if the emulated clock and the device drift apart, read
+                 * the ring slightly faster or slower instead of letting it run dry or build up. At the
+                 * nominal rate (ratio 1) the samples go through untouched, which is the normal case. */
+                const float fill = (float)n;
+                float want = 1.0f;
+                if (fill < (float)cushion * 0.8f) want = 0.998f;
+                else if (fill > (float)cushion * 1.4f) want = 1.002f;
+                c->ratio += (want - c->ratio) * 0.05f;
+                if (fabsf(c->ratio - 1.0f) < 0.0002f) c->ratio = 1.0f;
             }
-            atomic_store(&c->rd, rd + n);
+            if (g_resample > 0 && c->ratio != 1.0f) {
+                float pos = c->frac;
+                uint32_t i = 0;
+                for (; i < (uint32_t)chunk; i++) {
+                    const uint32_t base = (uint32_t)pos;
+                    if (rd + base + 1 >= wr) break;          /* the two frames this sample needs are not there */
+                    const float fr = pos - (float)base;
+                    const uint32_t a = ((rd + base) & (RING_FRAMES - 1)) * 2, b = ((rd + base + 1) & (RING_FRAMES - 1)) * 2;
+                    int l = (int)((float)c->ring[a] + ((float)c->ring[b] - (float)c->ring[a]) * fr);
+                    int r = (int)((float)c->ring[a + 1] + ((float)c->ring[b + 1] - (float)c->ring[a + 1]) * fr);
+                    if (dry && n - i <= 512) { const int g = (int)(n - i); l = l * g / 512; r = r * g / 512; }
+                    if (c->fade_in > 0) { const int g = 512 - c->fade_in--; l = l * g / 512; r = r * g / 512; }
+                    mix[i * 2] += l;
+                    mix[i * 2 + 1] += r;
+                    pos += c->ratio;
+                }
+                const uint32_t used = (uint32_t)pos;
+                c->frac = pos - (float)used;
+                atomic_store(&c->rd, rd + used);
+            } else {
+                c->frac = 0;
+                for (uint32_t i = 0; i < n; i++) {
+                    const uint32_t at = ((rd + i) & (RING_FRAMES - 1)) * 2;
+                    int l = c->ring[at], r = c->ring[at + 1];
+                    if (dry && n - i <= 512) { const int g = (int)(n - i); l = l * g / 512; r = r * g / 512; }
+                    if (c->fade_in > 0) { const int g = 512 - c->fade_in--; l = l * g / 512; r = r * g / 512; }
+                    mix[i * 2] += l;
+                    mix[i * 2 + 1] += r;
+                }
+                atomic_store(&c->rd, rd + n);
+            }
         }
         pes6_commentary_mix(mix, chunk);            /* the commentator, over a ducked game */
         const int vol = pes6_settings_current.vol;

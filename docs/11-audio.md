@@ -260,3 +260,14 @@ Arreglo: `pes6_audio_boost(segundos)` sube el cushion ×3 durante una ventana co
 en las escenas 5 (carga) y 8 (partido, donde cae la alineación) y también, como respaldo, 2 s cada vez
 que se detecta un underrun. La latencia extra (~140 ms) solo existe en esos segundos; después vuelve
 al valor del ajuste (Latencia: baja/normal/alta). No hace falta tocar el búfer de AAudio.
+
+## 10/12/2026 — mmap de AAudio y resampleo opcional (de PPSSPP)
+
+- **AAudio mmap** (`AndroidAudioMMap` de PPSSPP): `AAudioStreamBuilder_setMMapPolicy(..., AUTO)` se
+  resuelve con `dlsym` porque la APK se compila para Android 8; si el teléfono lo tiene, el mismo
+  colchón suena con menos latencia. `PES6_AUDIO_MMAP=0` lo apaga.
+- **Resampleo** (`AudioSyncMode::RESAMPLE` de PPSSPP): con `PES6_AUDIO_RESAMPLE=1` cada canal lee su
+  anillo con interpolación lineal y un factor que se aparta de 1 solo ±0,2 % cuando el llenado se
+  sale de la banda del colchón; sin deriva el factor es exactamente 1 y las muestras pasan intactas.
+  Apagado por defecto: aquí emisor y dispositivo van a 44,1 kHz y el reloj del guest lo marca el
+  planificador, así que la deriva esperada es cero.
