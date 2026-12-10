@@ -939,7 +939,15 @@ static void load_env(const char *dir) {
     char path[768], line[4096];
     snprintf(path, sizeof path, "%s/env.txt", dir);
     FILE *f = fopen(path, "r");
-    if (!f) return;
+    if (!f) {                                    /* first run: leave a template to edit (all lines off) */
+        f = fopen(path, "w");
+        if (f) {
+            fputs("# PES6Recomp: one KEY=VALUE per line; remove the # to turn a line on.\n"
+                  "#PES6_GL_TIMING=1\n#PES6_SIM60=1\n#PES6_CAM_ORIG=1\n#PES6_ML_LOG=1\n#PES6_KSERV_LOG=1\n", f);
+            fclose(f);
+        }
+        return;
+    }
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         char *eq = strchr(line, '=');
