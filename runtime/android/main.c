@@ -1721,7 +1721,7 @@ static void on_vblank(void) {
     {   /* A load holds the guest 40-60 ms (lineup, match start, the [load] bursts): a deeper audio
          * cushion for a few seconds there, so the ring does not run dry mid-block. */
         static uint32_t last_scene;
-        const uint32_t sc = pes6_scene();
+        const uint32_t sc = psp_read32(PES6_SCENE_STACK);
         if (sc != last_scene) {
             last_scene = sc;
             if (sc == 5 || sc == 8) pes6_audio_boost(5);
