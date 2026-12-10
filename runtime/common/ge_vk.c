@@ -709,7 +709,7 @@ int pes6_ge_gl_enable(int scale) {
     VkAttachmentDescription at[2] = { { 0 }, { 0 } };
     at[0].format = COLOR_FMT; at[0].samples = VK_SAMPLE_COUNT_1_BIT;
     at[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; at[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    at[0].stencilLoadOp = at[0].stencilStoreOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    at[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; at[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     at[0].initialLayout = at[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     at[1] = at[0];
     at[1].format = DEPTH_FMT;
