@@ -118,6 +118,7 @@ static PFN_vkQueueSubmit pf_vkQueueSubmit;
 static PFN_vkQueueWaitIdle pf_vkQueueWaitIdle;
 static PFN_vkResetCommandPool pf_vkResetCommandPool;
 static PFN_vkResetFences pf_vkResetFences;
+static PFN_vkResetCommandBuffer pf_vkResetCommandBuffer;
 static PFN_vkUnmapMemory pf_vkUnmapMemory;
 static PFN_vkUpdateDescriptorSets pf_vkUpdateDescriptorSets;
 static PFN_vkWaitForFences pf_vkWaitForFences;
@@ -200,6 +201,7 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkQueueWaitIdle pf_vkQueueWaitIdle
 #define vkResetCommandPool pf_vkResetCommandPool
 #define vkResetFences pf_vkResetFences
+#define vkResetCommandBuffer pf_vkResetCommandBuffer
 #define vkUnmapMemory pf_vkUnmapMemory
 #define vkUpdateDescriptorSets pf_vkUpdateDescriptorSets
 #define vkWaitForFences pf_vkWaitForFences
@@ -323,6 +325,7 @@ static void vk_resolve(VkInstance inst) {
     pf_vkQueueWaitIdle = (PFN_vkQueueWaitIdle)pf_gipa(inst, "vkQueueWaitIdle");
     pf_vkResetCommandPool = (PFN_vkResetCommandPool)pf_gipa(inst, "vkResetCommandPool");
     pf_vkResetFences = (PFN_vkResetFences)pf_gipa(inst, "vkResetFences");
+    pf_vkResetCommandBuffer = (PFN_vkResetCommandBuffer)pf_gipa(inst, "vkResetCommandBuffer");
     pf_vkUnmapMemory = (PFN_vkUnmapMemory)pf_gipa(inst, "vkUnmapMemory");
     pf_vkUpdateDescriptorSets = (PFN_vkUpdateDescriptorSets)pf_gipa(inst, "vkUpdateDescriptorSets");
     pf_vkWaitForFences = (PFN_vkWaitForFences)pf_gipa(inst, "vkWaitForFences");
@@ -390,13 +393,23 @@ enum { PROG_ATEST = 1, PROG_FAST = 2, PROG_COUNT = 4 };
 
 typedef struct {
     VkCommandPool pool;
-    VkFence fence;
+    VkFence fence;                   /* the present of this slot: says when a whole frame is over */
+    VkFence ufence;                  /* its texture uploads (batched: one submit per burst) */
+    VkCommandBuffer cb[4];           /* recorded every frame and reset with the pool: never allocated per frame */
+    int ncb;
+    VkCommandBuffer cbp;             /* the present (blit / overlay) */
+    VkCommandBuffer up;              /* the open upload batch */
+    int up_open, up_pending;
     VkBuffer vbuf, stage, tstage;
     VkDeviceMemory vmem, smem, tmem;
     void *vmap, *smap, *tmap;
     VkDeviceSize voff, ssize, toff;
     int ready;
 } vk_frame;
+
+static void vk_up_flush(void);       /* the upload batch of the slot */
+static void vk_up_wait(void);
+static void vk_wait_all(void);       /* the slots' fences */
 
 static struct {
     int on, scale, ready;
@@ -628,7 +641,8 @@ static void gl_drop_target(gl_target *t) {
 
 static void gl_drop_all_targets(void) {
     gl_flush();
-    vkDeviceWaitIdle(G.dev);
+    vk_up_flush(); vk_up_wait();
+    vk_wait_all();                   /* the slots' fences instead of stopping the device */
     for (int i = 0; i < GL_MAX_TARGETS; i++) gl_drop_target(&G.target[i]);
 }
 
@@ -773,7 +787,7 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     const uint64_t t0 = vk_usec();
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
-    if (e->img_valid && (e->iw != w || e->ih != h || e->levels != levels)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
+    if (e->img_valid && (e->iw != w || e->ih != h || e->levels != levels)) { vk_up_flush(); vk_up_wait(); vk_wait_all(); vk_drop_tex_image(e); }
     const int fresh = !e->img_valid;
     if (fresh) {
         if (vk_tex_image(e, w, h, levels) != 0) return -1;
@@ -793,24 +807,24 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     VkDeviceSize off = 0;
     int oversize = bytes > VK_TSTAGE_BYTES;
     if (oversize) {                                  /* a huge replacement texture: the slow, one-off way */
-        vkQueueWaitIdle(G.queue);
+        vk_up_flush(); vk_up_wait(); vk_wait_all();
         if (vk_ensure(&G.tstage, &G.tstage_mem, &G.tstage_map, &G.tstage_size, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0) return -1;
         memcpy(G.tstage_map, px, (size_t)bytes);
         src = G.tstage;
     } else {
-        if (f->toff + bytes > VK_TSTAGE_BYTES) { vkQueueWaitIdle(G.queue); f->toff = 0; }   /* the ring wrapped */
+        if (f->toff + bytes > VK_TSTAGE_BYTES) { vk_up_flush(); vk_up_wait(); f->toff = 0; }   /* the ring wrapped */
         off = f->toff;
         memcpy((char *)f->tmap + off, px, (size_t)bytes);
         f->toff = (off + bytes + 255) & ~(VkDeviceSize)255;
         src = f->tstage;
     }
-    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
-    VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return -1;
-    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
-    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(cb, &bi);
+    if (!f->up_open) {
+        VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (vkBeginCommandBuffer(f->up, &bi) != VK_SUCCESS) return -1;
+        f->up_open = 1;
+    }
+    VkCommandBuffer cb = f->up;
     /* The old texels are not wanted (UNDEFINED); wait for the shaders that read them and for an earlier copy. */
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                fresh ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : (VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT),
@@ -828,11 +842,9 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     }
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-    vkEndCommandBuffer(cb);
-    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-    si.commandBufferCount = 1; si.pCommandBuffers = &cb;
-    vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
-    if (oversize) vkQueueWaitIdle(G.queue);
+    /* Submitted with the rest of the burst by vk_up_flush(); the reads of the staging ring are only
+     * waited on if it wraps (below) or the texture/target is rebuilt. */
+    if (oversize) { vk_up_flush(); vk_up_wait(); }
     vk_load_add(0, t0);
     return 0;
 }
@@ -1232,6 +1244,16 @@ static int vk_init_frames(void) {
         VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
         fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->fence));
+        VKOK(vkCreateFence(G.dev, &fi, NULL, &f->ufence));
+        {
+            VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+            ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 5;
+            VkCommandBuffer five[5];
+            VKOK(vkAllocateCommandBuffers(G.dev, &ai, five));
+            for (int k = 0; k < 4; k++) f->cb[k] = five[k];
+            f->cbp = five[4];
+            f->ncb = 0;
+        }
         if (vk_make_buffer(VK_VBUF_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
         if (vk_make_buffer(VK_TSTAGE_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &f->tstage, &f->tmem, &f->tmap) != 0) return -1;
         f->ready = 0;
@@ -1249,11 +1271,44 @@ static void vk_frame_ready(void) {
     if (f->ready) return;
     const uint64_t _w = g_gl_timing > 0 ? gl_now() : 0;
     vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+    if (f->up_pending) { vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX); f->up_pending = 0; }
     if (_w) g_gl_ns[5] += gl_now() - _w;          /* waiting for the GPU: the frame is GPU-bound */
     vkResetCommandPool(G.dev, f->pool, 0);
     f->voff = 0;
     f->toff = 0;
+    f->ncb = 0;
+    f->up_open = 0;
     f->ready = 1;
+}
+
+/* The textures of this burst of uploads go in one command buffer and one submit (before it was one
+ * submit per texture: 296 of them when a match loads). It is flushed before the draws that use them
+ * and waited on only when the staging ring wraps, a texture is replaced or a target is recycled. */
+static void vk_up_flush(void) {
+    vk_frame *f = &G.fr[G.fidx];
+    if (!f->up_open) return;
+    vkEndCommandBuffer(f->up);
+    f->up_open = 0;
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.commandBufferCount = 1; si.pCommandBuffers = &f->up;
+    vkResetFences(G.dev, 1, &f->ufence);
+    if (vkQueueSubmit(G.queue, 1, &si, f->ufence) == VK_SUCCESS) f->up_pending = 1;
+}
+
+static void vk_up_wait(void) {
+    vk_frame *f = &G.fr[G.fidx];
+    if (!f->up_pending) return;
+    vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX);
+    f->up_pending = 0;
+}
+
+/* Everything submitted so far, without stopping the device: each slot's present fence. */
+static void vk_wait_all(void) {
+    for (int i = 0; i < VK_NFRAMES; i++) {
+        vk_frame *f = &G.fr[i];
+        if (f->ready) continue;
+        vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+    }
 }
 
 int pes6_ge_gl_enable(int scale) {
@@ -1476,7 +1531,8 @@ static gl_target *gl_find_target(uint32_t addr, int create) {
     if (!create) return NULL;
     if (victim->valid) {
         gl_flush();                      /* queued commands may still draw into it */
-        vkDeviceWaitIdle(G.dev);
+        vk_up_flush(); vk_up_wait();
+        vk_wait_all();                   /* its slot fences, not the whole device */
         gl_drop_target(victim);
     }
     if (gl_make_target(victim, G.wide_max * G.scale, 272 * G.scale) != 0) { gl_drop_target(victim); return NULL; }
@@ -1845,10 +1901,13 @@ static void gl_flush(void) {
     rs.vbuf = f->vbuf; rs.vbase = f->voff;
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     GL_T(3);                         /* vertex copy */
-    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
     VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = 0; g_flush_seq++; return; }
+    if (f->ncb < 4) { cb = f->cb[f->ncb++]; if (vkResetCommandBuffer) vkResetCommandBuffer(cb, 0); }   /* the slot's own: reset, never allocated */
+    else {
+        VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+        ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+        if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = 0; g_flush_seq++; return; }
+    }
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
@@ -1860,6 +1919,7 @@ static void gl_flush(void) {
     for (uint32_t i = 0; i < g_ncmds; i++) { rs.idx = (int)i; gl_run(cb, &rs, &g_cmds[i]); }
     vk_end_pass(cb, &rs);
     vkEndCommandBuffer(cb);
+    vk_up_flush();                   /* the textures this frame needed, one submit, before the draws */
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
     si.commandBufferCount = 1; si.pCommandBuffers = &cb;
     vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
@@ -2086,10 +2146,9 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     } else {
         src = t->color;
     }
-    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
-    VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return;
+    vk_up_flush();                   /* any texture of this frame, before the picture is read */
+    VkCommandBuffer cb = f->cbp;
+    if (vkResetCommandBuffer) vkResetCommandBuffer(cb, 0);
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
