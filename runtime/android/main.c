@@ -1784,7 +1784,9 @@ static void on_vblank(void) {
             uint64_t ge_cpu, waited;
             pes6_ge_thread_stats(&ge_cpu, &waited);
             const double ge_wait = (double)(waited - waited0) / 1e6;
-            if (at_wall && all_wall > 40000000u)
+            static int slow_ms = -1;
+            if (slow_ms < 0) { const char *v = getenv("PES6_SLOW_MS"); slow_ms = v && *v ? atoi(v) : 40; }
+            if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u)
                 fprintf(stderr, "[slow] %.1f ms: game %.1f, waiting for the GE %.1f, present cpu %.1f, present blocked %.1f, other %.1f (scene %u frame %u)\n",
                         all_wall / 1e6, (double)(all_cpu - show_cpu) / 1e6, ge_wait, show_cpu / 1e6, (double)(show_wall - show_cpu) / 1e6,
                         ((double)all_wall - (double)all_cpu - ((double)show_wall - (double)show_cpu)) / 1e6 - ge_wait,

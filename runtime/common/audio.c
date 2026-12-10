@@ -227,6 +227,11 @@ void pes6_audio_flush(void) {
     }
 }
 
+/* PES6_AUDIO_LOG=1: once a second, the mixed peak (how close to clipping) and the least audio queued
+ * (how close the ring came to running dry). A crackle without a frame drop is one of the two. */
+static uint64_t g_probe_frames, g_probe_peak, g_probe_minq = 0xFFFFFFFFu;
+static int g_probe_on = -1;
+
 unsigned pes6_audio_underruns(void) { return atomic_load(&g_underruns); }
 
 void pes6_audio_set_sink(int active) { atomic_store(&g_sink, active); }
@@ -246,6 +251,7 @@ static inline int16_t soft_limit(int v) {
 
 /* Host audio thread: mix what the channels have queued into `out`. */
 void pes6_audio_pull(int16_t *out, int frames) {
+    if (g_probe_on < 0) { const char *e = getenv("PES6_AUDIO_LOG"); g_probe_on = e && *e == '1'; }
     static int mix[4096 * 2];
     while (frames > 0) {
         const int chunk = frames > 4096 ? 4096 : frames;
@@ -296,7 +302,28 @@ void pes6_audio_pull(int16_t *out, int frames) {
         const int vol = pes6_settings_current.vol;
         if (pes6_settings_current.mono)
             for (int i = 0; i < chunk; i++) mix[i * 2] = mix[i * 2 + 1] = (mix[i * 2] + mix[i * 2 + 1]) / 2;
-        for (int i = 0; i < chunk * 2; i++) out[i] = soft_limit(mix[i] * vol / 100);
+        uint32_t queued_min = 0xFFFFFFFFu;
+        for (int k = 0; k < CHANNELS; k++) {
+            const channel *c = &g_ch[k];
+            const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
+            if (q < queued_min) queued_min = q;
+        }
+        for (int i = 0; i < chunk * 2; i++) {
+            const int v = mix[i] * vol / 100;
+            const unsigned a = (unsigned)(v < 0 ? -v : v);
+            if (a > g_probe_peak) g_probe_peak = a;
+            out[i] = soft_limit(v);
+        }
+        if (g_probe_on && queued_min < g_probe_minq) g_probe_minq = queued_min;
+        if (g_probe_on) {
+            g_probe_frames += (uint64_t)chunk;
+            if (g_probe_frames >= RATE) {
+                fprintf(stderr, "[audio] peak %llu%% of full scale, least queued %llu frames (%.0f ms)\n",
+                        (unsigned long long)(g_probe_peak * 100 / 32768), (unsigned long long)g_probe_minq,
+                        (double)g_probe_minq * 1000.0 / RATE);
+                g_probe_frames = 0; g_probe_peak = 0; g_probe_minq = 0xFFFFFFFFu;
+            }
+        }
         out += chunk * 2;
         frames -= chunk;
     }
