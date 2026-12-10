@@ -1847,6 +1847,15 @@ static void on_vblank(void) {
         static uint64_t load0[4];
         uint64_t load[4];
         pes6_vk_load_stats(load);
+        {   /* the vertex ring: a wrap waits the GPU; growing it only happens once */
+            static unsigned w0, g0;
+            unsigned w, g;
+            pes6_ge_vb_stats(&w, &g);
+            if (w != w0 || g != g0) {
+                fprintf(stderr, "[vb] vertex ring: %u wraps, %u grows\n", w - w0, g - g0);
+                w0 = w; g0 = g;
+            }
+        }
         if (g_hitches && last.tv_sec)
             fprintf(stderr, "[load] %llu textures %.0f ms, %llu shaders %.0f ms\n",
                     (unsigned long long)(load[0] - load0[0]), (double)(load[1] - load0[1]) / 1000.0,

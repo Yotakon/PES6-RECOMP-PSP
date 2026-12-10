@@ -337,6 +337,9 @@ enum {
     GLX_FAST_MOD = 4,                /* a short shader for the commonest draw */
 };
 static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
+/* Vertex ring: a mid-frame wrap waits the GPU (a hitch); growing it does not. Counted for the log. */
+static unsigned g_vwrap, g_vgrow;
+void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow) { if (wrap) *wrap = g_vwrap; if (grow) *grow = g_vgrow; }
 
 #define GL_MAX_TARGETS  8
 #define GL_TEX_CACHE    1024
@@ -403,7 +406,7 @@ typedef struct {
     VkBuffer vbuf, stage, tstage;
     VkDeviceMemory vmem, smem, tmem;
     void *vmap, *smap, *tmap;
-    VkDeviceSize voff, ssize, toff;
+    VkDeviceSize voff, ssize, toff, vsize;
     int ready;
 } vk_frame;
 
@@ -1256,6 +1259,7 @@ static int vk_init_frames(void) {
             f->ncb = 0;
         }
         if (vk_make_buffer(VK_VBUF_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
+        f->vsize = VK_VBUF_BYTES;
         if (vk_make_buffer(VK_TSTAGE_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &f->tstage, &f->tmem, &f->tmap) != 0) return -1;
         f->ready = 0;
     }
@@ -1897,7 +1901,24 @@ static void gl_flush(void) {
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
     const VkDeviceSize bytes = (VkDeviceSize)g_nverts * sizeof(gl_vert);
-    if (f->voff + bytes > VK_VBUF_BYTES) { vkQueueWaitIdle(G.queue); f->voff = 0; }
+    /* Room for this flush in the slot's vertex buffer. A frame that needs more than the buffer grows
+     * it once (a queue wait, once) instead of waiting the GPU every frame; a mid-frame wrap (several
+     * flushes in one frame) waits, and it is counted so the log says whether it happens. */
+    if (f->voff + bytes > f->vsize) {
+        if (bytes > f->vsize) {
+            VkDeviceSize need = 1;
+            while (need < bytes * 2) need <<= 1;
+            vkQueueWaitIdle(G.queue);
+            vk_free_buffer(&f->vbuf, &f->vmem);
+            if (vk_make_buffer(need, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return;
+            f->vsize = need;
+            g_vgrow++;
+        } else {
+            vkQueueWaitIdle(G.queue);
+            g_vwrap++;
+        }
+        f->voff = 0;
+    }
     memcpy((char *)f->vmap + f->voff, G.verts, (size_t)bytes);
     vk_rs rs = { 0 };
     rs.vbuf = f->vbuf; rs.vbase = f->voff;
@@ -2104,7 +2125,7 @@ static void vk_rot_quad(VkCommandBuffer cb) {
         v[i][7] = 20.0f; v[i][8] = 0.0f; v[i][9] = 1.0f;
     }
     const VkDeviceSize bytes = sizeof v, off = f->voff;
-    if (off + bytes > VK_VBUF_BYTES) return;
+    if (off + bytes > f->vsize) return;
     memcpy((char *)f->vmap + off, v, sizeof v);
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     vk_ov_begin(cb);
@@ -2220,7 +2241,7 @@ static void vk_opaque(VkCommandBuffer cb) {
         v[i][7] = 21.0f; v[i][9] = 1.0f;
     }
     const VkDeviceSize bytes = sizeof v, off = f->voff;
-    if (!G.ov_alpha_pipe || off + bytes > VK_VBUF_BYTES) return;
+    if (!G.ov_alpha_pipe || off + bytes > f->vsize) return;
     memcpy((char *)f->vmap + off, v, sizeof v);
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     if (!G.pend.in_ov) vk_ov_begin(cb);
@@ -2285,7 +2306,7 @@ void pes6_vk_overlay(const void *verts, int n, int w, int h) {
     if (!G.pend.active || n <= 0 || !G.ov_pipe) return;
     vk_frame *f = &G.fr[G.fidx];
     const VkDeviceSize bytes = (VkDeviceSize)n * OV_STRIDE;
-    if (f->voff + bytes > VK_VBUF_BYTES) return;
+    if (f->voff + bytes > f->vsize) return;
     memcpy((char *)f->vmap + f->voff, verts, (size_t)bytes);
     const VkDeviceSize off = f->voff;
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
