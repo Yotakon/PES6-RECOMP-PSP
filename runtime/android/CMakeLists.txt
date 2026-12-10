@@ -112,11 +112,27 @@ set_source_files_properties(
 option(PES6_VULKAN "also build the Vulkan engine (libpes6_vk.so)" OFF)
 # Turnip / custom Vulkan drivers (docs/44-turnip.md): libadrenotools (BSD-2) is arm64 only; its hook
 # libraries travel in the APK's lib folder (extractNativeLibs) and the engine loads the driver through it.
+# The NDK toolchain sets CMAKE_ANDROID_ARCH_ABI, but tools/android-termux.cmake (the phone build) only
+# sets ANDROID_ABI/CMAKE_SYSTEM_PROCESSOR: derive it, or libadrenotools is silently left out.
+if(CMAKE_ANDROID_ARCH_ABI)
+    set(PES6_ABI "${CMAKE_ANDROID_ARCH_ABI}")
+elseif(ANDROID_ABI)
+    set(PES6_ABI "${ANDROID_ABI}")
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+    set(PES6_ABI "arm64-v8a")
+else()
+    set(PES6_ABI "")
+endif()
 set(PES6_ADRENOTOOLS OFF)
-if(PES6_VULKAN AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a" AND EXISTS "${PES6_ROOT}/third_party/libadrenotools/CMakeLists.txt")
+if(PES6_VULKAN AND PES6_ABI STREQUAL "arm64-v8a" AND EXISTS "${PES6_ROOT}/third_party/libadrenotools/CMakeLists.txt")
     set(PES6_ADRENOTOOLS ON)
+    # libadrenotools' own CMakeLists checks this variable, and the Termux toolchain does not set it.
+    if(NOT CMAKE_ANDROID_ARCH_ABI)
+        set(CMAKE_ANDROID_ARCH_ABI "${PES6_ABI}")
+    endif()
     set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     add_subdirectory("${PES6_ROOT}/third_party/libadrenotools" "${CMAKE_CURRENT_BINARY_DIR}/adrenotools")
+    message(STATUS "pes6: custom Adreno drivers (libadrenotools) for ${PES6_ABI}")
 endif()
 function(pes6_engine name vulkan)
     add_library(${name} SHARED main.c "${COMMON}/ge.c" $<TARGET_OBJECTS:pes6_core>)

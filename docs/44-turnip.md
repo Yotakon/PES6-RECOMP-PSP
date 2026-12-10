@@ -21,8 +21,8 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
                  tmp_lib_dir, hook_lib_dir, custom_driver_dir, custom_driver_name,
                  file_redirect_dir, &user_mapping_handle);
 
-- `tmp_lib_dir`: carpeta de la app donde la lib copia temporalmente (necesaria en
-  Android ≥10 por el W^X de `/data`; `ADRENOTOOLS_DRIVER_CUSTOM` ya la gestiona).
+- `tmp_lib_dir`: carpeta de la app donde la lib copia temporalmente el `libvulkan` parcheado
+  en Android 9; en API 29+ usa `memfd_create` y la ignora.
 - `hook_lib_dir`: `nativeLibraryDir` de la app; contiene `libhook_impl.so`,
   `libmain_hook.so`, `libgsl_alloc_hook.so`, `libfile_redirect_hook.so` (los construye la
   propia libadrenotools con CMake/NDK y deben ir en el APK como `lib/<abi>/`).
@@ -45,6 +45,11 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
 
 - **Compilar:** `VULKAN=1 tools/android_build.sh …` (CMake `-DPES6_VULKAN=ON`). En x86_64 no
   se compila libadrenotools y el motor Vulkan usa el driver del sistema.
+  El toolchain de Termux (`tools/android-termux.cmake`) no define `CMAKE_ANDROID_ARCH_ABI`; el
+  `CMakeLists.txt` deriva `PES6_ABI` de `ANDROID_ABI`/`CMAKE_SYSTEM_PROCESSOR` y se lo pasa a
+  libadrenotools. Sin eso, la compilación del teléfono se quedaba **sin** los hooks y sin
+  `PES6_ADRENOTOOLS` (el menú no ofrecía Turnip). `android_build.sh` ahora falla si `VULKAN=1`
+  no activa libadrenotools.
 - **Carga:** `vk_open(1)` llama a `adrenotools_open_libvulkan(RTLD_NOW, CUSTOM |
   FILE_REDIRECT, <privado>/drivers_tmp/, <nativeLibraryDir>, <privado>/drivers/<slug>/,
   <libraryName>, <privado>/drivers_tmp/vk_file_redirect/, NULL)`. El último argumento
@@ -77,9 +82,10 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
 - El ZIP se descomprime en `<raíz>/drivers/<slug>/`; se leen `name` y `libraryName` de
   `meta.json`. La elección se guarda en `env.txt` (`vk_driver`) y cambiar de driver o de
   motor reinicia la app, porque la superficie nativa solo admite una API por proceso.
-- **Pendiente:** validar `minApi` contra la API del teléfono al importar y descargar drivers
-  desde Internet (Eden usa `DriverFetcher`; aquí basta el ZIP). La fila se oculta si el equipo
-  no es Adreno, no es arm64 o no tiene API ≥ 28 + KGSL.
+- Al importar se comprueba `minApi` de `meta.json` contra la API del teléfono y se rechaza el
+  ZIP si pide una más nueva.
+- **Pendiente:** descargar drivers desde Internet (Eden usa `DriverFetcher`; aquí basta el
+  ZIP). La fila se oculta si el equipo no es Adreno, no es arm64 o no tiene API ≥ 28 + KGSL.
 - **Elegir motor en tiempo de ejecución** no hace falta: `libpes6.so` (`loader.c`) elige
   `libpes6_gl.so` o `libpes6_vk.so` al arrancar y el menú reinicia la actividad al cambiarlo.
 

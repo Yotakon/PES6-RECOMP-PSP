@@ -19,6 +19,9 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <zlib.h>
+#ifdef __ANDROID__
+#include <android/api-level.h>
+#endif
 
 #define SECTOR 2048
 #define AFS_SLOT 0x8000
@@ -1675,6 +1678,16 @@ static int json_text(const char *t, const char *key, char *out, size_t cap) {
     return n ? 0 : -1;
 }
 
+/* "key": 34 (not a string) in a meta.json; -1 when absent. */
+static int json_int(const char *t, const char *key) {
+    char pat[40];
+    snprintf(pat, sizeof pat, "\"%s\"", key);
+    const char *p = strstr(t, pat);
+    if (p) p = strchr(p + strlen(pat), ':');
+    if (!p) return -1;
+    return atoi(p + 1);
+}
+
 int pes6_driver_import(pes6_patch_job *job, int fd, const char *name, const char *drivers) {
     (void)name;
     job->done = 0;
@@ -1719,6 +1732,15 @@ int pes6_driver_import(pes6_patch_job *job, int fd, const char *name, const char
     snprintf(mp, sizeof mp, "%s/meta.json", stage);
     FILE *f = fopen(mp, "rb");
     if (f) { const size_t k = fread(txt, 1, sizeof txt - 1, f); fclose(f); txt[k] = 0; }
+#ifdef __ANDROID__
+    {   /* Eden's meta.json: do not install a driver built for a newer Android (it would fail later) */
+        const int min_api = json_int(txt, "minApi");
+        if (min_api > 0 && min_api > android_get_device_api_level()) {
+            say(job, L("The driver needs Android API %d.", "El driver necesita Android API %d."), min_api);
+            goto out;
+        }
+    }
+#endif
     if (json_text(txt, "libraryName", lib, sizeof lib) != 0 || !safe_path(lib)) {
         say(job, "%s", L("meta.json has no libraryName.", "meta.json no trae libraryName.")); goto out;
     }
