@@ -120,6 +120,7 @@ static EGLSurface g_surf = EGL_NO_SURFACE;
 static EGLContext g_ctx = EGL_NO_CONTEXT;
 static EGLConfig g_cfg;
 static AAudioStream *g_audio;
+static atomic_int g_audio_lost;     /* the output was closed under us (headphones in or out): open another */
 static int g_paused;                 /* the activity is not in the foreground */
 static int g_w, g_h;
 static uint32_t g_touch_buttons, g_key_buttons;
@@ -1689,11 +1690,14 @@ static void net_status(double fps) {
     pes6_net_set_status(line);
 }
 
+static void audio_watch(void);
+
 static void on_vblank(void) {
     pump_events(0);
     static int hint = -1;                        /* env.txt PES6_HINT=0 turns the hints off */
     if (hint < 0) { const char *h = getenv("PES6_HINT"); hint = !(h && *h == '0'); }
     if (hint) hint_frame();
+    audio_watch();
     if (g_paused || g_surf == EGL_NO_SURFACE) {
         /* In the background: stop the clock and the sound, and sit here until
          * the activity is in front again with a window to draw on. */
@@ -1703,7 +1707,7 @@ static void on_vblank(void) {
         fprintf(stderr, "[android] paused\n");
         while (g_paused || g_surf == EGL_NO_SURFACE) pump_events(250);
         fprintf(stderr, "[android] resumed\n");
-        if (g_audio) AAudioStream_requestStart(g_audio);
+        if (g_audio && AAudioStream_requestStart(g_audio) != AAUDIO_OK) atomic_store(&g_audio_lost, 1);
         pes6_audio_set_sink(1);
         psp_threadman_set_realtime(1);
     }
@@ -1797,6 +1801,10 @@ static void on_vblank(void) {
             fprintf(stderr, "[fps] %.1f  (scene %u frame %u) worst %d ms, %d over 50 ms; GE thread %.0f%%, game waits for it %.1f ms/frame\n",
                     (double)(flips - last_flips) / dt, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME), g_worst_ms, g_hitches,
                     (double)(ge_cpu - ge_cpu0) / (dt * 1e7), flips != last_flips ? (double)(ge_wait - ge_wait0) / 1e6 / (double)(flips - last_flips) : 0.0);
+        static unsigned dry0;
+        const unsigned dry = pes6_audio_underruns();
+        if (dry != dry0) fprintf(stderr, "[audio] %u cuts (a channel ran dry)\n", dry - dry0);
+        dry0 = dry;
         ge_cpu0 = ge_cpu; ge_wait0 = ge_wait;
         g_worst_ms = g_hitches = 0;
         last = now;
@@ -1812,28 +1820,59 @@ static aaudio_data_callback_result_t on_audio(AAudioStream *s, void *user, void 
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
+/* Android disconnects the stream when the output device changes. The stream can't be closed from
+ * here, so on_vblank does it (audio_watch). */
+static void on_audio_error(AAudioStream *s, void *user, aaudio_result_t error) {
+    (void)s; (void)user;
+    fprintf(stderr, "[audio] output lost: %s\n", AAudio_convertResultToText(error));
+    atomic_store(&g_audio_lost, 1);
+}
+
 static void audio_start(void) {
     AAudioStreamBuilder *b = NULL;
     AAudioStream *stream = NULL;
-    if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return;
+    atomic_store(&g_audio_lost, 0);
+    if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) { atomic_store(&g_audio_lost, 1); return; }
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
     AAudioStreamBuilder_setChannelCount(b, 2);
     AAudioStreamBuilder_setSampleRate(b, 44100);
     AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setDataCallback(b, on_audio, NULL);
-    if (AAudioStreamBuilder_openStream(b, &stream) == AAUDIO_OK &&
-        AAudioStream_requestStart(stream) == AAUDIO_OK) {
-        g_audio = stream;
+    AAudioStreamBuilder_setErrorCallback(b, on_audio_error, NULL);
+    aaudio_result_t r = AAudioStreamBuilder_openStream(b, &stream);
+    if (r == AAUDIO_OK) {
         /* the device's own buffer is often 4+ bursts: two keep the sound close to the picture */
         const int32_t burst = AAudioStream_getFramesPerBurst(stream);
         if (burst > 0) AAudioStream_setBufferSizeInFrames(stream, burst * (pes6_settings_current.latency == LATENCY_HIGH ? 4 : 2));
-        LOGI("audio burst %d, buffer %d", burst, AAudioStream_getBufferSizeInFrames(stream));
-        pes6_audio_set_sink(1);
-        LOGI("audio started");
-    } else {
-        LOGE("no audio output");
+        pes6_audio_flush();
+        r = AAudioStream_requestStart(stream);
+        if (r == AAUDIO_OK) {
+            g_audio = stream;
+            pes6_audio_set_sink(1);
+            fprintf(stderr, "[audio] started: burst %d, buffer %d\n", burst, AAudioStream_getBufferSizeInFrames(stream));
+        } else {
+            AAudioStream_close(stream);
+        }
+    }
+    if (r != AAUDIO_OK) {
+        fprintf(stderr, "[audio] no output: %s\n", AAudio_convertResultToText(r));
+        atomic_store(&g_audio_lost, 1);
     }
     AAudioStreamBuilder_delete(b);
+}
+
+/* Once per vblank: replace a lost output. A failed attempt is repeated a second later. */
+static void audio_watch(void) {
+    static int wait, tick;
+    /* not every device calls the error callback, above all for a paused stream */
+    if (++tick % 60 == 0 && g_audio && AAudioStream_getState(g_audio) == AAUDIO_STREAM_STATE_DISCONNECTED)
+        atomic_store(&g_audio_lost, 1);
+    if (wait > 0) { wait--; return; }
+    if (!atomic_load(&g_audio_lost)) return;
+    pes6_audio_set_sink(0);
+    if (g_audio) { AAudioStream_close(g_audio); g_audio = NULL; }
+    audio_start();
+    wait = 60;
 }
 
 /* ---- the game ------------------------------------------------------------- */

@@ -440,7 +440,7 @@ static struct {
     VkFramebuffer sc_fb[VK_MAX_SC];
     VkRenderPass ov_rp;
     VkPipelineLayout ov_pl;
-    VkPipeline ov_pipe;
+    VkPipeline ov_pipe, ov_alpha_pipe;
     VkShaderModule ov_vs, ov_fs;
     VkSampler font_samp;
     int rot;                         /* pre-rotated swapchain: 0 none, 1/2/3 = ROTATE_90/180/270 */
@@ -834,6 +834,7 @@ static void vk_destroy_swapchain(void) {
         if (G.sc_view[i]) { vkDestroyImageView(G.dev, G.sc_view[i], NULL); G.sc_view[i] = VK_NULL_HANDLE; }
     }
     if (G.ov_pipe) { vkDestroyPipeline(G.dev, G.ov_pipe, NULL); G.ov_pipe = VK_NULL_HANDLE; }
+    if (G.ov_alpha_pipe) { vkDestroyPipeline(G.dev, G.ov_alpha_pipe, NULL); G.ov_alpha_pipe = VK_NULL_HANDLE; }
     if (G.ov_rp) { vkDestroyRenderPass(G.dev, G.ov_rp, NULL); G.ov_rp = VK_NULL_HANDLE; }
     for (uint32_t i = 0; i < G.sc_n; i++)
         if (G.sc_done[i]) { vkDestroySemaphore(G.dev, G.sc_done[i], NULL); G.sc_done[i] = VK_NULL_HANDLE; }
@@ -1185,6 +1186,9 @@ static int vk_make_overlay(void) {
     pi.layout = G.ov_pl; pi.renderPass = G.ov_rp;
     vk_cache_open();
     VKOK(vkCreateGraphicsPipelines(G.dev, G.pcache, 1, &pi, NULL, &G.ov_pipe));
+    ba.blendEnable = VK_FALSE;                           /* the same, writing nothing but alpha (vk_opaque) */
+    ba.colorWriteMask = VK_COLOR_COMPONENT_A_BIT;
+    VKOK(vkCreateGraphicsPipelines(G.dev, G.pcache, 1, &pi, NULL, &G.ov_alpha_pipe));
     return 0;
 }
 
@@ -2117,6 +2121,29 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     if (G.rot) vk_rot_quad(cb);
 }
 
+/* The blit carries the game's own alpha (the PSP keeps its stencil there) to the window. Android
+ * leaves it alone on screen but not in the recent apps' thumbnail, which came out see-through. */
+static void vk_opaque(VkCommandBuffer cb) {
+    vk_frame *f = &G.fr[G.fidx];
+    float v[6][10] = { { 0 } };
+    static const float c[6][2] = { {0,0}, {1,0}, {1,1}, {0,0}, {1,1}, {0,1} };
+    for (int i = 0; i < 6; i++) {
+        v[i][0] = c[i][0]; v[i][1] = c[i][1];
+        v[i][7] = 21.0f; v[i][9] = 1.0f;
+    }
+    const VkDeviceSize bytes = sizeof v, off = f->voff;
+    if (!G.ov_alpha_pipe || off + bytes > VK_VBUF_BYTES) return;
+    memcpy((char *)f->vmap + off, v, sizeof v);
+    f->voff += (bytes + 15) & ~(VkDeviceSize)15;
+    if (!G.pend.in_ov) vk_ov_begin(cb);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_alpha_pipe);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &G.dummy.set[0], 0, NULL);
+    const float pc[3] = { 1.0f, 1.0f, 0.0f };
+    vkCmdPushConstants(cb, G.ov_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof pc, pc);
+    vkCmdBindVertexBuffers(cb, 0, 1, &f->vbuf, &off);
+    vkCmdDraw(cb, 6, 1, 0, 0);
+}
+
 /* The picture (and the controls, if any) go to the window. */
 void pes6_vk_swap(void) {
     if (!G.pend.active) return;
@@ -2125,6 +2152,7 @@ void pes6_vk_swap(void) {
     VkCommandBuffer cb = G.pend.cb;
     const uint32_t idx = G.pend.idx;
     vk_frame *f = &G.fr[G.fidx];
+    vk_opaque(cb);
     if (G.pend.in_ov) vkCmdEndRenderPass(cb);           /* its final layout is the one to present */
     else vk_barrier(cb, G.sc_img[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);

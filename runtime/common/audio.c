@@ -207,6 +207,16 @@ void pes6_audio_init(void) {
     psp_hle_register(0xB7E1D8E7, "sceAudio", "sceAudioChangeChannelVolume",  hle_ChangeChannelVolume);
 }
 
+/* Only with no host stream running: what was queued for the old one would come out late. */
+void pes6_audio_flush(void) {
+    for (int k = 0; k < CHANNELS; k++) {
+        atomic_store(&g_ch[k].rd, atomic_load(&g_ch[k].wr));
+        g_ch[k].primed = 0;
+    }
+}
+
+unsigned pes6_audio_underruns(void) { return atomic_load(&g_underruns); }
+
 void pes6_audio_set_sink(int active) { atomic_store(&g_sink, active); }
 int pes6_audio_sink_active(void) { return atomic_load(&g_sink); }
 

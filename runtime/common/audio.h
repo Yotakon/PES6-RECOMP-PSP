@@ -12,6 +12,8 @@ void pes6_audio_report(FILE *out);
 /* A host with an audio device: enable the sink, then call pes6_audio_pull
  * from the device's callback for `frames` stereo 16-bit frames at 44.1 kHz. */
 void pes6_audio_set_sink(int active);
+void pes6_audio_flush(void);
+unsigned pes6_audio_underruns(void);
 int pes6_audio_sink_active(void);
 void pes6_audio_pull(int16_t *out, int frames);
 /* Each channel's busy_until (guest usec, 8 values): save (set 0) or put back (set 1) with a rollback
