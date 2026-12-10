@@ -104,8 +104,19 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
   `9f9f278a39ebce8e9623609897da8f9bd99e9824b4c362c654666922a66455c2`. `Verificar APK`
   pasó con `libpes6_vk.so` y los cuatro hooks. Vulkan replay: 158 MB y un único aviso de
   validación (`VUID-vkCmdWriteTimestamp-None-00830`, no bloqueante).
-- Falta la prueba en un Adreno real: importar un ZIP Turnip, elegir el driver y revisar el
-  log; el APK de esta corrida está en `/sdcard/Download/PES6-test-c2472ab.apk`.
+- Prueba en un Adreno real (Retroid Pocket 5, Android 13): el APK `c2472ab` arrancó pero
+  **sin Turnip**. El log decía `ge_vk: driver libvulkan_freedreno.so: could not be loaded` y
+  el juego iba a ~35 fps con el driver del sistema. Causa: `ge_vk.c` pasaba `&map` como
+  `userMappingHandle` sin activar `GPU_MAPPING_IMPORT`, y `driver.cpp` devuelve NULL en ese
+  caso. Corregido en `0749aca` (se pasa `NULL`).
+- Corregido: run `48637252083` sobre `test` (`0749aca`) **success**; artefacto
+  `PES6-test-0749aca` (59.563.856 B), SHA-256
+  `896371519087647576e6aeb0a88b243f83b87c1fced6861f778ad7c2e08fd69f`. `Verificar APK` pasó
+  con `libpes6_vk.so` y los cuatro hooks; Vulkan replay 158 MB y el mismo aviso
+  `VUID-vkCmdWriteTimestamp-None-00830`.
+- Siguiente prueba en el Retroid Pocket 5: instalar `PES6-test-0749aca`, elegir TurnipZ
+  v0.5.0 y comprobar en `pes6.log` que dice `ge_vk: driver libvulkan_freedreno.so: loaded`;
+  medir fps. Copia para instalar: `/sdcard/Download/PES6-test-0749aca.apk`.
 
 ## 5. Riesgos
 - Turnip en dispositivos con kernel/gralloc antiguos puede colgarse: de ahí el fallo seguro.
