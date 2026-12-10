@@ -10,6 +10,9 @@ on:
       vulkan:
         description: "1 = Vulkan, vacio = OpenGL ES"
         default: "1"
+      publicar:
+        description: "1 = publicar release; 0 = solo compilar (el APK queda en la corrida)"
+        default: "1"
 
 permissions:
   contents: write
@@ -276,9 +279,18 @@ jobs:
           echo "::error::El fork cambio durante la corrida (compilando ${built:0:7}, ahora ${last:0:7}). Corrida descartada: vuelve a lanzarla para compilar lo ultimo."
           exit 1
 
+      - name: APK de prueba (sin release)
+        if: inputs.publicar != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: out/*.apk
+          retention-days: 14
+
       # Un release por version (no se borran los anteriores), en el repo del fork. El APK no lleva datos del
       # juego (android_build.sh lo comprueba), asi que puede ser publico.
       - name: Publicar release versionado (repo del fork)
+        if: inputs.publicar == '1'
         env:
           REF: ${{ github.ref_name }}
           V: ${{ steps.ver.outputs.v }}
