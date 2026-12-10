@@ -1206,41 +1206,6 @@ static void ov_icon(float cx, float cy, float half, int icon, float alpha) {
     }
 }
 
-/* One line of a label in capitals, centred on (cx, cy), `cap` pixels tall and no wider than `max`. */
-static void ov_text(float cx, float cy, float cap, float max, const char *s, size_t n, float alpha) {
-    float width = 0;
-    int glyph[24];
-    if (n > 24) n = 24;
-    for (size_t i = 0; i < n; i++) {
-        const char c = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 'a' + 'A') : s[i];
-        const char *at = c ? strchr(FLOW_FONT_CHARS, c) : NULL;
-        glyph[i] = at ? (int)(at - FLOW_FONT_CHARS) : -1;
-        width += glyph[i] >= 0 ? FLOW_FONT_ADVANCE[glyph[i]] : 0.26f;
-    }
-    width += 0.05f * (float)(n ? n - 1 : 0);          /* a little air: capitals, and small */
-    if (width * cap > max) cap = max / width;
-    float x = cx - width * cap / 2;
-    const float scale = cap / FLOW_FONT_CAP, hw = (float)FLOW_FONT_CELL_W * scale / 2, hh = (float)FLOW_FONT_CELL_H * scale / 2;
-    static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
-    for (size_t i = 0; i < n; i++) {
-        const int g = glyph[i];
-        const float adv = (g >= 0 ? FLOW_FONT_ADVANCE[g] : 0.26f) * cap;
-        if (g >= 0 && OV.n + 6 <= (int)(sizeof OV.v / sizeof OV.v[0])) {
-            const float u0 = (float)(g % FLOW_FONT_COLS * FLOW_FONT_CELL_W) / FLOW_FONT_W;
-            const float v0 = (float)(g / FLOW_FONT_COLS * FLOW_FONT_CELL_H) / ATLAS_H;
-            for (int k = 0; k < 6; k++) {
-                ov_vert *o = &OV.v[OV.n++];
-                o->x = x + adv / 2 - hw + X[k] * hw * 2; o->y = cy - hh + Y[k] * hh * 2;
-                o->u = u0 + X[k] * (float)FLOW_FONT_CELL_W / FLOW_FONT_W;
-                o->v = v0 + Y[k] * (float)FLOW_FONT_CELL_H / ATLAS_H;
-                o->r = o->g = o->b = 0.97f;
-                o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = alpha;
-            }
-        }
-        x += adv + 0.05f * cap;
-    }
-}
-
 /* A gamepad in use hides the touch controls: one is plugged in (or was just used) and the
  * screen has not been touched since its last button. A touch brings them back. */
 static int pad_in_use(void) {
@@ -1249,17 +1214,6 @@ static int pad_in_use(void) {
 
 /* The PRO buttons, lit as pro_buttons() says; in PRO, square and triangle carry a faint L above
  * and R below (the flicks), lit while one is held. */
-static void ov_label(float x, float y, float cap, float max, const char *label, float alpha) {
-    if (!label) return;
-    const char *nl = strchr(label, '\n');
-    if (nl) {
-        ov_text(x, y - cap * 0.62f, cap, max, label, (size_t)(nl - label), alpha);
-        ov_text(x, y + cap * 0.62f, cap, max, nl + 1, strlen(nl + 1), alpha);
-    } else {
-        ov_text(x, y, cap * 1.14f, max, label, strlen(label), alpha);
-    }
-}
-
 /* FLOW's controls (docs/37 §9). The colour eases towards the play's, and a label that changes
  * cross-fades: nothing jumps under the thumb. */
 #define FLOW_FADE_MS 170.0f
@@ -1286,22 +1240,15 @@ static void ov_flow(uint32_t lit) {
         for (int g = FLOW_UP; g < FLOW_GESTURES; g++) mask |= c->act[g] ? 1 << (g - FLOW_UP) : 0;
         if (!c->label) mask += 16 * SYM[i];
         ov_quad(x, y, r, r, OV_FLOW, (lit & p->mask) == p->mask, g_flow_col[0], g_flow_col[1], g_flow_col[2], (float)mask);
-        const float cap = (i < FLOW_A ? 0.0245f : 0.0205f) * (float)g_h * ctl_size(i);
-        if (pes6_settings_current.flow_icons) {
-            if (t < 1.0f) ov_icon(x, y, r * 0.70f, pes6_flow_icon(was[i]), 1.0f - t);
-            ov_icon(x, y, r * 0.70f, pes6_flow_icon(c->label), t);
-        } else {
-            if (t < 1.0f) ov_label(x, y, cap, r * 1.34f, pes6_flow_label(was[i]), 1.0f - t);
-            ov_label(x, y, cap, r * 1.34f, pes6_flow_label(c->label), t);
-        }
+        if (t < 1.0f) ov_icon(x, y, r * 0.70f, pes6_flow_icon(was[i]), 1.0f - t);
+        ov_icon(x, y, r * 0.70f, pes6_flow_icon(c->label), t);
     }
     if (flow_dash()) {
         float x, y;
         ctl_pos(C_DASH, &x, &y);
         const float r = pro_r(C_DASH);
         ov_quad(x, y, r, r, OV_FLOW, (lit & LIT_DASH) != 0, g_flow_col[0], g_flow_col[1], g_flow_col[2], 0);
-        if (pes6_settings_current.flow_icons) ov_icon(x, y, r * 0.70f, FI_RUN, 1.0f);
-        else ov_label(x, y, 0.0205f * (float)g_h * ctl_size(C_DASH), r * 1.34f, L("Dash", "Correr"), 1.0f);
+        ov_icon(x, y, r * 0.70f, FI_RUN, 1.0f);
     }
 }
 

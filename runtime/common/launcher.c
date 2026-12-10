@@ -401,11 +401,9 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define N_SCHEMES 5          /* the ones offered (SCHEMES) */
 #define RUN_Y     (LIST_Y + N_SCHEMES * LIST_DY + 1)    /* the switch "Correr al borde" (settings.rim_run) */
 #define RUN_H     20
-#define ICON_Y    (RUN_Y + RUN_H + 2)                   /* the switch "Iconos en Flow" (settings.flow_icons) */
 #define SEL_RUN   (CTRL_COUNT + 1)                     /* ctl_sel: the switch (CTRL_COUNT is EDITAR) */
-#define SEL_ICONS (CTRL_COUNT + 2)
-#define EDIT_Y    214
-#define EDIT_H    24
+#define EDIT_Y    196
+#define EDIT_H    28
 #define PV_X      190
 #define PV_Y      10
 #define PV_W      266
@@ -864,7 +862,7 @@ static const char *const SCHEME_TEXT[PES6_LANG_COUNT][CTRL_COUNT] = {
                           "# Shortcuts\n"
                           "Four small buttons, no swiping:\n"
                           "L+\x01 Chip shot\nL+\x02 Through pass in the air\nR+\x01 and R+\x02\n" EN_BUTTONS,
-        [CTRL_FLOW] = "The buttons stay in place: what they do changes with the play, and each one shows its name. "
+        [CTRL_FLOW] = "The buttons stay in place: what they do changes with the play, and each one shows a picture of its action. "
                       "The colour tells the play: amber in attack, coral in defence.\n"
                       "# How to read them\n"
                       "The notches on the rim are the swipes you can make. An empty disc does nothing in that play.\n"
@@ -902,14 +900,13 @@ static const char *const SCHEME_TEXT[PES6_LANG_COUNT][CTRL_COUNT] = {
                           "# Atajos\n"
                           "Cuatro botones pequeños, sin deslizar:\n"
                           "L+\x01 Vaselina\nL+\x02 Pase al hueco por alto\nR+\x01 y R+\x02\n" ES_BUTTONS,
-        [CTRL_FLOW] = "Los botones no se mueven: cambia lo que hacen según la jugada, y cada uno muestra su nombre. "
-                      "El color indica la jugada: ámbar en ataque, coral en defensa. Con Iconos en Flow, cada botón muestra un "
-                      "dibujo en vez del nombre.\n"
+        [CTRL_FLOW] = "Los botones no se mueven: cambia lo que hacen según la jugada, y cada uno muestra un dibujo de su "
+                      "acción. El color indica la jugada: ámbar en ataque, coral en defensa.\n"
                       "# Cómo leerlos\n"
                       "Las muescas del borde son los deslizamientos posibles. Un disco vacío no tiene función en esa jugada.\n"
                       "# Pulgar izquierdo\n"
                       "Centro de la palanca, con balón: conducción lenta\nZona media: conducción normal\n"
-                      "Borde de color: correr, con vibración. Con Correr al borde apagado, el botón CORRER, abajo a la derecha\n"
+                      "Borde de color: correr, con vibración. Con Correr al borde apagado, el botón de correr, abajo a la derecha\n"
                       "1 toque: frenar\n2 toques: pisar el balón, frenar y girar, saltar\n"
                       "Toque y arrastrar: girar sin tocar el balón\n"
                       "# Ataque\n"
@@ -1238,7 +1235,7 @@ static void preview_draw(const pes6_launcher *l, uint32_t *px) {
     const pes6_preview_control *c = l->npreview ? l->preview : generic;
     const int n = l->npreview ? l->npreview : preview_generic(l, generic);
     for (int i = 0; i < n; i++) {
-        if (l->s->controls == CTRL_FLOW) flow_control(px, &c[i], l->s->rim_run, l->s->flow_icons);
+        if (l->s->controls == CTRL_FLOW) flow_control(px, &c[i], l->s->rim_run, 1);
         else preview_control(px, &c[i], l->s->rim_run, l->s->controls == CTRL_PRO);
     }
 }
@@ -1296,7 +1293,7 @@ static void description_draw(const pes6_launcher *l, uint32_t *px) {
 static void controls_static(const pes6_launcher *l, uint32_t *px);
 
 /* Everything but the text changes only with the choice, so it is drawn once per change. */
-typedef struct { int scheme, edit, run, run_focus, icons, icons_focus, n; pes6_preview_control c[PES6_PREVIEW_MAX]; } page_key;
+typedef struct { int scheme, edit, run, run_focus, n; pes6_preview_control c[PES6_PREVIEW_MAX]; } page_key;
 
 static void controls_draw(const pes6_launcher *l, uint32_t *px) {
     static uint32_t *page;
@@ -1308,8 +1305,6 @@ static void controls_draw(const pes6_launcher *l, uint32_t *px) {
     now.edit = l->ctl_sel == CTRL_COUNT;
     now.run = l->s->rim_run;
     now.run_focus = l->ctl_sel == SEL_RUN;
-    now.icons = l->s->flow_icons;
-    now.icons_focus = l->ctl_sel == SEL_ICONS;
     now.n = l->npreview;
     memcpy(now.c, l->preview, sizeof now.c);
     if (page_k != STAMP) {
@@ -1347,16 +1342,11 @@ static void run_toggle(pes6_launcher *l) {
     if (l->s->controls != CTRL_DPAD) l->s->rim_run = !l->s->rim_run;
 }
 
-static void icons_toggle(pes6_launcher *l) {
-    if (l->s->controls == CTRL_FLOW) l->s->flow_icons = !l->s->flow_icons;
-}
-
 /* Up and down through the schemes, the two switches and EDITAR. */
 static void controls_step(pes6_launcher *l, int d) {
     int order[N_SCHEMES + 3], n = 0, at = 0;
     for (int i = 0; i < N_SCHEMES; i++) order[n++] = SCHEMES[i];
     order[n++] = SEL_RUN;
-    order[n++] = SEL_ICONS;
     order[n++] = CTRL_COUNT;
     for (int i = 0; i < n; i++) if (order[i] == l->ctl_sel) at = i;
     at = (at + d + n) % n;
@@ -1376,7 +1366,6 @@ static void controls_static(const pes6_launcher *l, uint32_t *px) {
     }
     const int stick = l->s->controls != CTRL_DPAD, flow = l->s->controls == CTRL_FLOW;
     page_switch(px, RUN_Y, L("Edge sprint", "Correr al borde"), l->s->rim_run && stick, stick, l->ctl_sel == SEL_RUN);
-    page_switch(px, ICON_Y, L("Icons in Flow", "Iconos en Flow"), l->s->flow_icons && flow, flow, l->ctl_sel == SEL_ICONS);
     const int ef = l->ctl_sel == CTRL_COUNT;
     gold_bar(px, HUB_X, EDIT_Y, LIST_W, EDIT_H, ef);
     const char *edit = L("Edit buttons", "Editar botones");
@@ -1407,7 +1396,6 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
         x -= 0.5f * EX;                                  /* the left column */
         if (inside(x, y, HUB_X, EDIT_Y, LIST_W, EDIT_H, 4)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
         if (inside(x, y, HUB_X, RUN_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
-        if (inside(x, y, HUB_X, ICON_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_ICONS; icons_toggle(l); }
         for (int i = 0; i < N_SCHEMES; i++)
             if (inside(x, y, HUB_X, LIST_Y + i * LIST_DY, LIST_W, LIST_DY, 0)) controls_pick(l, SCHEMES[i]);
     }
@@ -1415,7 +1403,6 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
     if (pressed & BTN_UP)   controls_step(l, -1);
     if (pressed & BTN_DOWN) controls_step(l, 1);
     if (l->ctl_sel == SEL_RUN && (pressed & BTN_CROSS)) run_toggle(l);
-    if (l->ctl_sel == SEL_ICONS && (pressed & BTN_CROSS)) icons_toggle(l);
     if (l->ctl_sel == CTRL_COUNT && (pressed & BTN_CROSS)) return PES6_LAUNCHER_EDIT_CONTROLS;
     /* L and R scroll the text: a line per press, then steadily while held. */
     const float d = ((pressed & BTN_R) ? TEXT_LINE : 0) - ((pressed & BTN_L) ? TEXT_LINE : 0) +

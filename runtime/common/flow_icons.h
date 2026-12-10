@@ -1,4 +1,4 @@
-/* PES6PORT — FLOW's pictograms: what a button does, drawn instead of its name (settings.flow_icons).
+/* PES6PORT — FLOW's pictograms: what a button does, drawn instead of its name.
  * Strokes in a square from -1 to 1 (y down). The match turns them into cells of its lettering's
  * distance field (runtime/android/main.c) and the Controls page draws them from the same numbers
  * (launcher.c), so both look alike. */
