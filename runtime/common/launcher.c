@@ -545,7 +545,7 @@ void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *s
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES, ROW_QUALITY,
-       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_UPDATE, ROW_KINDS };
 enum { CAT_DRV, CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -567,13 +567,14 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->iso) kind[n++] = ROW_ISO;
         if (l->n > 1) kind[n++] = ROW_VERSION;
         if (l->mods) kind[n++] = ROW_PATCHES;
+        if (l->android) kind[n++] = ROW_UPDATE;
         break;
     default: break;
     }
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_AUDIO || kind == ROW_DRVADD;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_AUDIO || kind == ROW_DRVADD || kind == ROW_UPDATE;
 }
 
 
@@ -586,6 +587,7 @@ static int league_switch(const pes6_launcher *l) {
 static const char *row_label(const pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return "ISO";
+    case ROW_UPDATE:  return L("Check for updates", "Buscar actualizaciones");
     case ROW_VERSION: return league_switch(l) ? L("Chilean league", "Liga chilena") : L("Version", "Versión");
     case ROW_RENDER:  return L("Engine", "Motor");
     case ROW_HAND:    return L("Hand", "Mano");
@@ -629,6 +631,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         return g_ndrv + 1;
     }
     case ROW_DRVADD:   out[0] = "ZIP"; *current = 0; return 1;
+    case ROW_UPDATE:   out[0] = L("Check", "Buscar"); *current = 0; return 1;
     case ROW_TUUBWC:   out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_ubwc; return 2;
     case ROW_TUS8:     out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_s8; return 2;
     case ROW_CTLPAGE: case ROW_PATCHES: case ROW_ONLINE: case ROW_AUDIO:
@@ -655,6 +658,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
 static const char *row_help(const pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return l->iso_help ? l->iso_help : "";
+    case ROW_UPDATE:  return L("Look for a newer version of the app and download it.", "Busca una versión nueva de la app y la descarga.");
     case ROW_VERSION: return L("Which game version or patch to start.", "Qué versión o parche del juego iniciar.");
     case ROW_RENDER:  return L("GPU draws on the graphics card; Software on the processor.", "GPU dibuja con la tarjeta gráfica; Software con el procesador.");
     case ROW_HAND:    return L("Which side the touch buttons sit on.", "De qué lado van los botones táctiles.");
@@ -1876,7 +1880,7 @@ static const char *cat_info(int c) {
     case CAT_GFX:  return L("Resolution, quality, screen fit and match speed (30 or 60 fps).", "Resolución, calidad, ajuste de pantalla y velocidad del partido (30 o 60 fps).");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
     case CAT_AUD:  return L("Commentary and sound banks.", "Comentarios y bancos de sonido.");
-    default:       return L("Game version, ISO and patches.", "Versión del juego, ISO y parches.");
+    default:       return L("Game version, ISO and patches.", "Versión del juego, ISO, parches y actualizaciones.");
     }
 }
 
@@ -2099,6 +2103,7 @@ static int row_act(pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return PES6_LAUNCHER_PICK_ISO;
     case ROW_DRVADD:  return PES6_LAUNCHER_PICK_DRIVER;
+    case ROW_UPDATE:  return PES6_LAUNCHER_CHECK_UPDATE;
     case ROW_CTLPAGE: controls_open(l); return -1;
     case ROW_PATCHES: patches_open(l); return -1;
     case ROW_AUDIO:   patches_open(l); l->psel = l->n; return -1;

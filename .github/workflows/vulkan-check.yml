@@ -1,7 +1,7 @@
 name: vulkan-check
 on:
   push:
-    paths: ['runtime/common/ge_vk.c', 'runtime/common/ge.c', 'runtime/common/shaders/**', 'tools/spv2c.py', '.github/workflows/vulkan-check.yml']
+    paths: ['runtime/common/ge_vk.c', 'runtime/common/ge.c', 'runtime/common/shaders/**', 'tools/spv2c.py', 'runtime/android/**', '.github/workflows/vulkan-check.yml']
   workflow_dispatch:
 jobs:
   check:
@@ -24,6 +24,10 @@ jobs:
           gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPES6_HAVE_GL -DPES6_USE_VK -D__ANDROID__ -DPSP_MEM_FAST \
             -Ibuild/spv -Ithird_party/psprecomp/include -Ithird_party/psprecomp/src -Iruntime/common -Iruntime/desktop \
             runtime/common/ge.c
+      - name: The app's Java compiles
+        run: |
+          mkdir -p build/classes
+          javac --release 8 -cp "$ANDROID_HOME/platforms/android-34/android.jar" -d build/classes $(find runtime/android/java -name '*.java')
       - name: main.c and ge.c with the NDK (GLES and Vulkan builds)
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"

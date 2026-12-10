@@ -1989,6 +1989,16 @@ static void immersive(void) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
+/* "Buscar actualizaciones": Updater.java asks GitHub and shows what it finds. */
+static void check_update(void) {
+    static jclass cls;
+    JNIEnv *env = main_env();
+    if (!env || (!cls && !(cls = app_class(env, "com.pes6port.Updater")))) return;
+    (*env)->CallStaticVoidMethod(env, cls, (*env)->GetStaticMethodID(env, cls, "check", "(Landroid/app/Activity;)V"),
+                                 g_app->activity->clazz);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+}
+
 static jclass iso_class(JNIEnv *env) {
     return I.cls ? I.cls : (I.cls = app_class(env, "com.pes6port.IsoPicker"));
 }
@@ -2432,6 +2442,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             }
             if (I.on) iso_step(&l, i == PES6_LAUNCHER_PICK_ISO);
             patch_step(&l, i, io_root, mods);
+            if (i == PES6_LAUNCHER_CHECK_UPDATE) { check_update(); i = -1; }
             if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT || i == PES6_LAUNCHER_PICK_BANK || i == PES6_LAUNCHER_PICK_DRIVER) i = -1;
             if (i >= 0 && P.state) i = -1;                   /* Play waits for an import to end */
             n = l.n;
