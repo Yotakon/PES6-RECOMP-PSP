@@ -59,7 +59,8 @@ typedef struct {
     VkImage img;
     VkDeviceMemory mem;
     VkImageView view;
-    VkDescriptorSet set[8];         /* clamp u, clamp v, linear */
+    VkDescriptorSet set[16];        /* clamp u, clamp v, linear, mipmapped */
+    int levels;
     int iw, ih;
     uint32_t addr, clut_hash, data_hash;
     int w, h, fmt, bufw, swizzled;
@@ -110,7 +111,7 @@ static struct {
     VkPipelineLayout pl;
     VkDescriptorPool dpool;
     VkShaderModule vs, fs;
-    VkSampler sampler[8];
+    VkSampler sampler[16];
     VkPipeline pipe[VK_MAX_PIPES];
     vk_key pkey[VK_MAX_PIPES];
     int npipes;
@@ -189,11 +190,11 @@ static void vk_free_buffer(VkBuffer *b, VkDeviceMemory *m) {
     *b = VK_NULL_HANDLE; *m = VK_NULL_HANDLE;
 }
 
-static int vk_make_image(int w, int h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect,
-                         VkImage *img, VkDeviceMemory *mem, VkImageView *view) {
+static int vk_make_image_mips(int w, int h, int levels, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect,
+                              VkImage *img, VkDeviceMemory *mem, VkImageView *view) {
     VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
     ii.imageType = VK_IMAGE_TYPE_2D; ii.format = fmt; ii.extent.width = (uint32_t)w; ii.extent.height = (uint32_t)h; ii.extent.depth = 1;
-    ii.mipLevels = 1; ii.arrayLayers = 1; ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ii.mipLevels = (uint32_t)levels; ii.arrayLayers = 1; ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.tiling = VK_IMAGE_TILING_OPTIMAL;
     ii.usage = usage; ii.sharingMode = VK_SHARING_MODE_EXCLUSIVE; ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     VKOK(vkCreateImage(G.dev, &ii, NULL, img));
     VkMemoryRequirements rq;
@@ -208,10 +209,15 @@ static int vk_make_image(int w, int h, VkFormat fmt, VkImageUsageFlags usage, Vk
     if (view) {
         VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
         vi.image = *img; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = fmt;
-        vi.subresourceRange.aspectMask = aspect; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = 1;
+        vi.subresourceRange.aspectMask = aspect; vi.subresourceRange.levelCount = (uint32_t)levels; vi.subresourceRange.layerCount = 1;
         VKOK(vkCreateImageView(G.dev, &vi, NULL, view));
     }
     return 0;
+}
+
+static int vk_make_image(int w, int h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect,
+                         VkImage *img, VkDeviceMemory *mem, VkImageView *view) {
+    return vk_make_image_mips(w, h, 1, fmt, usage, aspect, img, mem, view);
 }
 
 static void vk_barrier(VkCommandBuffer cb, VkImage img, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to,
@@ -219,7 +225,7 @@ static void vk_barrier(VkCommandBuffer cb, VkImage img, VkImageAspectFlags aspec
     VkImageMemoryBarrier b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
     b.srcAccessMask = a0; b.dstAccessMask = a1; b.oldLayout = from; b.newLayout = to;
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.image = img; b.subresourceRange.aspectMask = aspect; b.subresourceRange.levelCount = 1; b.subresourceRange.layerCount = 1;
+    b.image = img; b.subresourceRange.aspectMask = aspect; b.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS; b.subresourceRange.layerCount = 1;
     vkCmdPipelineBarrier(cb, s0, s1, 0, 0, NULL, 0, NULL, 1, &b);
 }
 
@@ -310,20 +316,22 @@ static void gl_drop_all_targets(void) {
 }
 
 static void vk_make_samplers(void) {
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 16; i++) {
         VkSamplerCreateInfo si = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
         si.magFilter = si.minFilter = (G.smooth_tex || (i & 4)) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        /* mipmapped: as PES 6 asks (TEXFILTER 0x106): nearest texel, blended between levels */
+        if ((i & 8) && !G.smooth_tex) si.minFilter = VK_FILTER_NEAREST;
+        si.mipmapMode = (i & 8) ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
         si.addressModeU = (i & 1) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.addressModeV = (i & 2) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        si.maxLod = 0.25f;
+        si.maxLod = (i & 8) ? 8.0f : 0.25f;
         vkCreateSampler(G.dev, &si, NULL, &G.sampler[i]);
     }
 }
 
 static void vk_write_sets(gl_tex *e) {
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 16; i++) {
         VkDescriptorImageInfo di = { G.sampler[i], e->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
         VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
         w.dstSet = e->set[i]; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &di;
@@ -339,38 +347,49 @@ static void vk_drop_tex_image(gl_tex *e) {
 }
 
 /* Fill `e` with w x h RGBA texels (top row first). The queue is idle when it returns. */
-static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) {
-    if (e->img_valid && (e->iw != w || e->ih != h)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
+static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int levels) {
+    if (e->img_valid && (e->iw != w || e->ih != h || e->levels != levels)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
     int fresh = !e->img_valid;
     if (!fresh) vkQueueWaitIdle(G.queue);       /* queued draws may still sample the texels about to change */
     if (fresh) {
-        if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-                          &e->img, &e->mem, &e->view) != 0) return -1;
-        e->img_valid = 1; e->iw = w; e->ih = h;
+        if (vk_make_image_mips(w, h, levels, COLOR_FMT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                               VK_IMAGE_ASPECT_COLOR_BIT, &e->img, &e->mem, &e->view) != 0) return -1;
+        e->img_valid = 1; e->iw = w; e->ih = h; e->levels = levels;
         if (!e->set[0]) {
-            VkDescriptorSetLayout l8[8] = { G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl };
+            VkDescriptorSetLayout l16[16];
+            for (int k = 0; k < 16; k++) l16[k] = G.dsl;
             VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 8; ai.pSetLayouts = l8;
+            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 16; ai.pSetLayouts = l16;
             VKOK(vkAllocateDescriptorSets(G.dev, &ai, e->set));
         }
         vk_write_sets(e);
     }
-    const VkDeviceSize bytes = (VkDeviceSize)w * (VkDeviceSize)h * 4;
+    VkDeviceSize bytes = 0;
+    for (int i = 0; i < levels; i++) bytes += (VkDeviceSize)(w >> i ? w >> i : 1) * (VkDeviceSize)(h >> i ? h >> i : 1) * 4;
     if (vk_ensure(&G.tstage, &G.tstage_mem, &G.tstage_map, &G.tstage_size, bytes < 1048576 ? 1048576 : bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0) return -1;
     memcpy(G.tstage_map, px, (size_t)bytes);
     VkCommandBuffer cb = vk_once_begin();
     if (!cb) return -1;
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-    VkBufferImageCopy bc = { 0 };
-    bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1;
-    bc.imageExtent.width = (uint32_t)w; bc.imageExtent.height = (uint32_t)h; bc.imageExtent.depth = 1;
-    vkCmdCopyBufferToImage(cb, G.tstage, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+    VkDeviceSize at = 0;
+    for (int i = 0; i < levels; i++) {
+        VkBufferImageCopy bc = { 0 };
+        bc.bufferOffset = at;
+        bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1;
+        bc.imageSubresource.mipLevel = (uint32_t)i;
+        bc.imageExtent.width = (uint32_t)(w >> i ? w >> i : 1); bc.imageExtent.height = (uint32_t)(h >> i ? h >> i : 1);
+        bc.imageExtent.depth = 1;
+        vkCmdCopyBufferToImage(cb, G.tstage, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+        at += (VkDeviceSize)bc.imageExtent.width * bc.imageExtent.height * 4;
+    }
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
     vk_once_end(cb);
     return 0;
 }
+
+static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) { return vk_upload_mips(e, px, w, h, 1); }
 
 static int vk_make_overlay(void);
 
@@ -738,9 +757,9 @@ int pes6_ge_gl_enable(int scale) {
     VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
     pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
     VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.pl));
-    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 * (GL_TEX_CACHE + 2) };
+    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16 * (GL_TEX_CACHE + 2) };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-    dpi.maxSets = 8 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+    dpi.maxSets = 16 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
     VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
     mi.codeSize = sizeof ge_vert_spv; mi.pCode = ge_vert_spv;
@@ -782,7 +801,7 @@ void pes6_ge_gl_configure(int scale, int smooth_textures, int smooth_present) {
     if (G.smooth_tex != !!smooth_textures || !G.sampler[0]) {
         G.smooth_tex = !!smooth_textures;
         vkDeviceWaitIdle(G.dev);
-        for (int i = 0; i < 8; i++) if (G.sampler[i]) vkDestroySampler(G.dev, G.sampler[i], NULL);
+        for (int i = 0; i < 16; i++) if (G.sampler[i]) vkDestroySampler(G.dev, G.sampler[i], NULL);
         vk_make_samplers();
         for (int i = 0; i < GL_TEX_CACHE; i++) if (G.tex[i].img_valid) vk_write_sets(&G.tex[i]);
         vk_write_sets(&G.dummy);
@@ -857,7 +876,7 @@ typedef struct {
     int sx0, sy0, sx1, sy1;
     float xf[4], zf[2], tex_size[2];
     int flat, clear, clear_color, clear_alpha, clear_depth;
-    int tex_func, tex_alpha, linear;
+    int tex_func, tex_alpha, linear, mip;
     int dither;                  /* store as 5 bits a channel, after the GE's matrix */
     uint16_t dmx[4];
     uint32_t env, fix, mask, fog_col;
@@ -902,6 +921,11 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
     tex_hash((texture *)t);
     const uint32_t ch = t->clut_hash;
     if (t->w > 512 || t->h > 512) return 0;
+    /* Vulkan wants each level half the one above: stop at the first that is not. */
+    int levels = 1;
+    while (levels <= c->nmip && c->mip[levels - 1].w == (t->w >> levels ? t->w >> levels : 1) &&
+           c->mip[levels - 1].h == (t->h >> levels ? t->h >> levels : 1))
+        levels++;
 
     /* Open addressing on (address, palette, shape). */
     uint32_t h = (addr * 2654435761u) ^ (ch * 40503u) ^ (uint32_t)(t->w << 4 | t->h << 16 | t->fmt);
@@ -920,10 +944,10 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
     /* Content check on every use (a game may redraw a texture in place between
      * two primitives): the 48-sample hash of tex_hash (ge.c), once per draw. */
     const uint32_t dh = t->sample;
-    if (e && e->data_hash == dh) { e->used_at = G.tick; g_tex_opaque = e->opaque; return (int)(e - G.tex) + 1; }
+    if (e && e->data_hash == dh && e->levels >= levels) { e->used_at = G.tick; g_tex_opaque = e->opaque; return (int)(e - G.tex) + 1; }
     if (!e) e = victim;
 
-    static uint32_t pixels[512 * 512];
+    static uint32_t pixels[512 * 512 * 2];      /* all the levels, one after another */
     const uint32_t *up = pixels;
     int uw = t->w, uh = t->h;
     if (t->hd && t->hd_w <= 4096 && t->hd_h <= 4096) {
@@ -932,14 +956,20 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
         for (int y = 0; y < t->h; y++)
             for (int x = 0; x < t->w; x++) pixels[y * t->w + x] = tex_fetch(t, x, y);
     }
+    size_t texels = (size_t)uw * (size_t)uh;
+    for (int i = 1; i < levels; i++) {
+        const texture l = mip_level(c, i);
+        for (int y = 0; y < l.h; y++)
+            for (int x = 0; x < l.w; x++) pixels[texels + (size_t)(y * l.w + x)] = tex_fetch(&l, x, y);
+        texels += (size_t)l.w * (size_t)l.h;
+    }
     gl_flush();                      /* the upload rebinds state the pending batch relies on */
-    if (vk_upload_texture(e, up, uw, uh) != 0) return 0;
+    if (vk_upload_mips(e, up, uw, uh, levels) != 0) return 0;
     e->addr = addr; e->w = t->w; e->h = t->h; e->fmt = t->fmt; e->bufw = t->bufw;
     e->swizzled = t->swizzled; e->clut_hash = ch; e->data_hash = dh; e->repl = t->repl;
     e->used_at = G.tick;
     {
         uint32_t all = 0xFF000000u;
-        const size_t texels = (size_t)uw * (size_t)uh;
         for (size_t i = 0; i < texels; i++) all &= up[i];
         e->opaque = g_tex_opaque = (all >> 24) == 0xFF;
     }
@@ -1024,7 +1054,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         pc.ts[0] = st->tex_size[0]; pc.ts[1] = st->tex_size[1];
         pc.ts[2] = CR(st->env) / 255.0f; pc.ts[3] = CG(st->env) / 255.0f; pc.env2[0] = CB(st->env) / 255.0f;
         pc.env2[1] = CR(st->fog_col) / 255.0f; pc.env2[2] = CG(st->fog_col) / 255.0f; pc.env2[3] = CB(st->fog_col) / 255.0f;
-        if (st->dither) for (int y = 0; y < 4; y++) pc.dither[y] = st->dmx[y] | 0x10000u | ((uint32_t)s << 24);
+        if (st->dither) for (int y = 0; y < 4; y++) pc.dither[y] = st->dmx[y] | 0x10000u | (st->dither == 2 ? 0x20000u : 0) | ((uint32_t)s << 24);
         pc.at[0] = st->atest; pc.at[1] = st->atest_func; pc.at[2] = st->atest_ref; pc.at[3] = st->atest_mask;
         static const int ZF[8] = { VK_COMPARE_OP_NEVER, VK_COMPARE_OP_ALWAYS, VK_COMPARE_OP_EQUAL, VK_COMPARE_OP_NOT_EQUAL,
                                    VK_COMPARE_OP_LESS, VK_COMPARE_OP_LESS_OR_EQUAL, VK_COMPARE_OP_GREATER, VK_COMPARE_OP_GREATER_OR_EQUAL };
@@ -1056,7 +1086,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     vkCmdSetScissor(cb, 0, 1, &sc);
     vkCmdSetBlendConstants(cb, blendc);
     const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
-    VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0)];
+    VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? 8 : 0)];
     if (ds != rs->set) {
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 0, NULL);
         rs->set = ds;
@@ -1180,7 +1210,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
             if (st.tex) {
                 st.clamp_u = c->tex.clamp_u; st.clamp_v = c->tex.clamp_v;
                 st.tex_size[0] = (float)c->tex.w; st.tex_size[1] = (float)c->tex.h;
-                st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha; st.linear = c->linear;
+                st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha; st.linear = c->linear; st.mip = c->nmip > 0;
                 if (c->tex_func == 2) st.env = c->env & 0xFFFFFFu;
             }
         }
@@ -1192,9 +1222,12 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
         }
         st.mask = c->write_mask;
         if (c->fog) st.fog_col = c->fog_col;
-        /* Only where nothing is blended afterwards: the target is RGBA8, the quantization is ours. */
-        if (c->dither && c->fb_fmt == 1 && !c->blend) {
-            st.dither = 1;
+        /* The target is RGBA8, so the quantization is ours, and it is right only for a pixel that
+         * nothing is mixed into: unblended draws, and the opaque pixels of ordinary alpha blending
+         * (a match frame is drawn entirely with blending on). */
+        const int over = c->blend && c->blend_a == 2 && c->blend_b == 3 && c->blend_eq == 0;
+        if (c->dither && c->fb_fmt == 1 && (!c->blend || over)) {
+            st.dither = over ? 2 : 1;
             for (int y = 0; y < 4; y++) st.dmx[y] = (uint16_t)S.cmd[C_DITHER0 + y];
         }
     }
@@ -1276,9 +1309,10 @@ static int vk_rot_target(VkCommandBuffer cb, int w, int h) {
                           &G.rtex.img, &G.rtex.mem, &G.rtex.view) != 0) return -1;
         G.rtex.img_valid = 1; G.rtex_w = w; G.rtex_h = h;
         if (!G.rtex.set[0]) {
-            VkDescriptorSetLayout l8[8] = { G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl };
+            VkDescriptorSetLayout l16[16];
+            for (int k = 0; k < 16; k++) l16[k] = G.dsl;
             VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 8; ai.pSetLayouts = l8;
+            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 16; ai.pSetLayouts = l16;
             VKOK(vkAllocateDescriptorSets(G.dev, &ai, G.rtex.set));
         }
         vk_write_sets(&G.rtex);

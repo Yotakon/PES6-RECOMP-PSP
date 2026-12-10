@@ -37,7 +37,7 @@ void main() {
         if (!pass) discard;
     }
     c.rgb = mix(pc.env2.yzw, c.rgb, v_fog);
-    if ((pc.dither.x & 0x10000u) != 0u) {
+    if ((pc.dither.x & 0x10000u) != 0u && ((pc.dither.x & 0x20000u) == 0u || c.a > 254.5 / 255.0)) {
         // The PSP's framebuffer here is 5551: add the matrix (per PSP pixel), keep 5 bits.
         ivec2 p = (ivec2(gl_FragCoord.xy) / int(pc.dither.x >> 24)) & 3;
         int d = bitfieldExtract(int(pc.dither[p.y]), p.x * 4, 4);

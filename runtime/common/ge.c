@@ -53,6 +53,7 @@ enum {
     C_MATEMISSIVE = 0x54, C_MATDIFFUSE = 0x56, C_AMBIENT = 0x5C, C_AMBIENTALPHA = 0x5D,
     C_LIGHTENABLE0 = 0x18, C_LIGHTTYPE0 = 0x5F, C_LIGHTPOS0 = 0x63, C_LIGHTATT0 = 0x7B,
     C_LIGHTAMB0 = 0x8F,
+    C_TEXLEVEL = 0xC8,
     C_WORLDN = 0x3A, C_WORLDD = 0x3B, C_VIEWN = 0x3C, C_VIEWD = 0x3D,
     C_PROJN = 0x3E, C_PROJD = 0x3F, C_TGENN = 0x40, C_TGEND = 0x41,
     C_VPXSCALE = 0x42, C_VPYSCALE = 0x43, C_VPZSCALE = 0x44,
@@ -648,7 +649,13 @@ typedef struct {
     uint32_t write_mask;         /* bits set are NOT written */
     uint32_t fix_a, fix_b, env;
     texture tex;
-    int linear;                  /* TEXFILTER asks for bilinear */
+    int linear;                  /* TEXFILTER asks for bilinear (magnifying) */
+    int min_linear;              /* ...and when the texture is minified */
+    int nmip;                    /* levels below the first (0: no mipmapping) */
+    int mip_linear;              /* blend the two nearest levels */
+    int lod_mode;                /* TEXLEVEL: 0 from the slope on screen, 1 the bias alone */
+    float lod_bias;
+    struct { const uint8_t *data; int w, h, bufw; } mip[7];
     int fog;                     /* fog on: vertices carry the factor */
     uint32_t fog_col;
     int dither;                  /* add dmx[y & 3][x & 3] before the colour is stored */
@@ -795,12 +802,38 @@ static inline uint32_t fog_apply(uint32_t col, uint32_t fog, float f) {
 #undef MIX
 }
 
+/* Level `n` of the texture as a texture of its own (same format and palette). */
+static inline texture mip_level(const draw_ctx *c, int n) {
+    texture t = c->tex;
+    if (n > 0) { t.data = c->mip[n - 1].data; t.w = c->mip[n - 1].w; t.h = c->mip[n - 1].h; t.bufw = c->mip[n - 1].bufw; }
+    return t;
+}
+
+/* The texel colour at (u, v), in level-0 texels, with level of detail `lod`. */
+static inline uint32_t tex_sample(const draw_ctx *c, float u, float v, float lod) {
+    const int linear = lod > 0.0f ? c->min_linear : c->linear;
+    if (!c->nmip || lod <= 0.0f)
+        return linear ? tex_bilinear(&c->tex, u, v) : tex_fetch(&c->tex, (int)floorf(u), (int)floorf(v));
+    if (lod > (float)c->nmip) lod = (float)c->nmip;
+    const int l0 = c->mip_linear ? (int)lod : (int)(lod + 0.5f);
+    const int k = c->mip_linear && l0 < c->nmip ? (int)((lod - (float)l0) * 16.0f) : 0;
+    uint32_t col[2] = { 0, 0 };
+    for (int i = 0; i < (k ? 2 : 1); i++) {
+        const texture t = mip_level(c, l0 + i);
+        const float su = u * (float)t.w / (float)c->tex.w, sv = v * (float)t.h / (float)c->tex.h;
+        col[i] = linear ? tex_bilinear(&t, su, sv) : tex_fetch(&t, (int)floorf(su), (int)floorf(sv));
+    }
+    if (!k) return col[0];
+#define MIX(C) ((C(col[0]) * (16 - k) + C(col[1]) * k) >> 4)
+    return RGBA(MIX(CR), MIX(CG), MIX(CB), MIX(CA));
+#undef MIX
+}
+
 /* Combine the interpolated vertex colour with the texel (the "texture
  * function"). */
-static inline uint32_t shade(const draw_ctx *c, uint32_t vc, float u, float v) {
+static inline uint32_t shade(const draw_ctx *c, uint32_t vc, float u, float v, float lod) {
     if (!c->textured) return vc;
-    uint32_t t = c->linear ? tex_bilinear(&c->tex, u, v)
-                           : tex_fetch(&c->tex, (int)floorf(u), (int)floorf(v));
+    const uint32_t t = tex_sample(c, u, v, lod);
     int r, g, b, a;
     switch (c->tex_func) {
     case 0:                                         /* modulate */
@@ -832,6 +865,30 @@ static inline uint32_t shade(const draw_ctx *c, uint32_t vc, float u, float v) {
         break;
     }
     return RGBA(r, g, b, a);
+}
+
+/* The smaller levels of the texture, when the minification filter uses them. A replaced texture
+ * has only the one it was given. */
+GE_STAGE static void mip_setup(draw_ctx *c) {
+    c->nmip = 0;
+    if (!c->textured || c->clear || !(S.cmd[C_TEXFILTER] & 4) || c->tex.repl || c->tex.hd) return;
+    const int max = (int)((S.cmd[C_TEXMODE] >> 16) & 7);
+    c->mip_linear = (int)((S.cmd[C_TEXFILTER] >> 1) & 1);
+    c->lod_mode = (int)(S.cmd[C_TEXLEVEL] & 3);
+    c->lod_bias = (float)(int8_t)((S.cmd[C_TEXLEVEL] >> 16) & 0xFF) / 16.0f;
+    static const int BITS[8] = { 16, 16, 16, 32, 4, 8, 16, 32 };
+    for (int i = 1; i <= max; i++) {
+        uint32_t addr = ((S.cmd[C_TEXBUFW0 + i] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0 + i];
+        if (addr < 0x04000000u) addr = vram_addr(addr);
+        const int w = 1 << (S.cmd[C_TEXSIZE0 + i] & 0xF), h = 1 << ((S.cmd[C_TEXSIZE0 + i] >> 8) & 0xF);
+        const int bufw = (int)(S.cmd[C_TEXBUFW0 + i] & 0xFFFF);
+        if (bufw <= 0 || w > 512 || h > 512 || c->tex.fmt > 7) return;
+        const uint32_t bytes = (uint32_t)((size_t)bufw * (size_t)h * (size_t)BITS[c->tex.fmt] / 8);
+        const uint8_t *data = (const uint8_t *)psp_mem_ptr(addr, bytes);
+        if (!data) return;
+        c->mip[i - 1].data = data; c->mip[i - 1].w = w; c->mip[i - 1].h = h; c->mip[i - 1].bufw = bufw;
+        c->nmip = i;
+    }
 }
 
 /* Build the drawing context from the registers. Returns 0 if there is
@@ -884,7 +941,9 @@ GE_STAGE static int draw_setup(draw_ctx *c) {
     c->fix_a = S.cmd[C_BLENDFIXA];
     c->fix_b = S.cmd[C_BLENDFIXB];
     c->gouraud = (int)(S.cmd[C_SHADEMODE] & 1);
-    c->linear = (S.cmd[C_TEXFILTER] & 0x101u) != 0;
+    c->linear = (int)((S.cmd[C_TEXFILTER] >> 8) & 1);
+    c->min_linear = (int)(S.cmd[C_TEXFILTER] & 1);
+    mip_setup(c);
     c->fog = (int)(S.cmd[C_FOGENABLE] & 1) && !c->clear && !((S.cmd[C_VTYPE] >> 23) & 1);
     c->fog_col = S.cmd[C_FOGCOLOR] & 0xFFFFFFu;
     c->dither = (int)(S.cmd[C_DITHERENABLE] & 1) && !c->clear;
@@ -993,7 +1052,24 @@ static void draw_triangle(const draw_ctx *c, const svert *a, const svert *b, con
                 if (q != 0) {
                     float u = (q0 * a->u + q1 * b->u + q2 * cc->u) / q;
                     float v = (q0 * a->v + q1 * b->v + q2 * cc->v) / q;
-                    col = shade(c, col, u, v);
+                    float lod = 0.0f;
+                    if (c->nmip) {
+                        if (c->lod_mode != 1) {
+                            /* d(U/Q) = (dU - u dQ) / Q, with U and Q affine across the triangle. */
+                            const float d0 = dx0 * inv * a->iw, d1 = dx1 * inv * b->iw, d2 = dx2 * inv * cc->iw;
+                            const float e0y = (cc->x - b->x) * inv * a->iw, e1y = (a->x - cc->x) * inv * b->iw,
+                                        e2y = (b->x - a->x) * inv * cc->iw;
+                            const float dqx = d0 + d1 + d2, dqy = e0y + e1y + e2y;
+                            const float dux = fabsf(d0 * a->u + d1 * b->u + d2 * cc->u - u * dqx),
+                                        dvx = fabsf(d0 * a->v + d1 * b->v + d2 * cc->v - v * dqx),
+                                        duy = fabsf(e0y * a->u + e1y * b->u + e2y * cc->u - u * dqy),
+                                        dvy = fabsf(e0y * a->v + e1y * b->v + e2y * cc->v - v * dqy);
+                            const float m = fmaxf(fmaxf(dux, dvx), fmaxf(duy, dvy)) / fabsf(q);
+                            lod = m > 0.0f ? log2f(m) : 0.0f;
+                        }
+                        lod += c->lod_bias;
+                    }
+                    col = shade(c, col, u, v, lod);
                 }
             }
             if (c->fog) {
@@ -1088,7 +1164,7 @@ static void draw_sprite(const draw_ctx *c, const svert *a, const svert *b) {
         float v = v0 + ((float)y + 0.5f - y0) * dvdy;
         for (int x = ix0; x <= ix1; x++) {
             uint32_t col = b->col;
-            if (tex) col = shade(c, col, u0 + ((float)x + 0.5f - x0) * dudx, v);
+            if (tex) col = shade(c, col, u0 + ((float)x + 0.5f - x0) * dudx, v, 0.0f);
             if (c->fog) col = fog_apply(col, c->fog_col, b->fog);
             fragment(c, x, y, z, col);
         }

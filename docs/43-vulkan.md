@@ -74,5 +74,6 @@ Lo que **no** está comprobado: nada de esto se ha ejecutado todavía (solo comp
 - `.github/workflows/vulkan-replay.yml` ejecuta Vulkan sin ventana (`PES6_VK_HEADLESS`) en lavapipe. Con la
   escena de `synth.py`: 40,8 dB frente al software y 0 errores de validación. Los fotogramas de partido
   salen de la release `ge-dumps` de Yotakon/PES-PSP (`m140.bin`, `m160.bin`, `pp140.png`, `pp160.png`), si existe.
-- Falta: mipmaps. El backend GL ES recibe las luces (son de la parte común), no la niebla, el bilineal
-  por dibujo ni el dithering. En Vulkan el dithering solo se aplica sin mezcla. Sin probar en teléfono.
+- Con mipmaps: 37,6 y 37,4 dB (software frente a PPSSPP).
+- En Vulkan el dithering se aplica a los píxeles opacos (sin mezcla, o con alfa 1 en la mezcla normal);
+  los translúcidos van sin él. Sin luces especulares ni de foco: el partido no las usa.

@@ -12,7 +12,7 @@ layout(push_constant) uniform PC {
     ivec4 tm;       // texture enabled, function, use texture alpha, flat
     ivec4 at;       // alpha test: enabled, function, reference, mask
     vec4 env2;      // env colour b (x), fog colour (yzw)
-    uvec4 dither;   // a row each: 4 signed nibbles, bit 16 = on, bits 24.. = internal scale
+    uvec4 dither;   // a row each: 4 signed nibbles, bit 16 = on, 17 = opaque pixels only, bits 24.. = internal scale
 } pc;
 layout(location=0) out vec4 v_col;
 layout(location=1) flat out vec4 v_flat;
