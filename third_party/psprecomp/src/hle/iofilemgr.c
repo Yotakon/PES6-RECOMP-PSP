@@ -387,10 +387,19 @@ static int32_t do_open(const char *guest, uint32_t flags) {
     return alloc_fd(f, 0, -1);
 }
 
+/* The port's movie player (docs/11): whether the game ever opens the movie is the first question when
+ * the intro is skipped, so those opens are always logged. */
+static void note_movie(const char *path, int32_t fd) {
+    if (!strstr(path, ".pmf") && !strstr(path, ".PMF") && !strstr(path, ".pss") && !strstr(path, "MOVIE")) return;
+    fprintf(stderr, "[io] movie %s -> %d\n", path, (int)fd);
+}
+
 static void hle_Open(void) {
     char guest[512];
     psp_str(psp_arg(0), guest, sizeof guest);
-    psp_ret((uint32_t)do_open(guest, psp_arg(1)));
+    const int32_t fd = do_open(guest, psp_arg(1));
+    note_movie(guest, fd);
+    psp_ret((uint32_t)fd);
 }
 
 static io_file *fd_arg(void) {
@@ -586,6 +595,7 @@ static void hle_OpenAsync(void) {
     char guest[512];
     psp_str(psp_arg(0), guest, sizeof guest);
     int32_t fd = do_open(guest, psp_arg(1));
+    note_movie(guest, fd);
     /* This game takes the descriptor from sceIoWaitAsync(fd,&res), not from
      * the return value, so the open's async result must be the fd itself. */
     if (fd >= 3) g_file[fd - 3].ares = fd;
