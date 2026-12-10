@@ -132,11 +132,23 @@ static void camera_focal_ramp(void) {
 /* PES6_CAM_LOG=1: once a second, what the camera decides (eye height, ramp, distance, focal). */
 static int g_cam_log;
 static void camera_log_task(void) {
-    static int n;
-    if (!g_cam_log || (++n % 60) != 0) return;
-    const float y = rd_f(CAM_EYE + 4u), t = camera_t(y);
-    fprintf(stderr, "[cam] scene %u eye_y %.0f t %.2f distance %.2f focal x%.3f\n", pes6_scene(), y, t,
-            camera_distance(y), 1.0f + (CAM_FOCAL_FACTOR - 1.0f) * (1.0f - t));
+    /* One line per change (a cut, a set piece, a card), not one per second: the cuts last a few
+     * frames and the log has to show which camera each one used. */
+    static uint32_t last_scene = ~0u;
+    static float last_y = 1e9f, last_f = -1.0f;
+    static int calm;
+    if (!g_cam_log) return;
+    const uint32_t sc = pes6_scene();
+    const float y = rd_f(CAM_EYE + 4u), f = rd_f(CAM_FOCAL), t = camera_t(y);
+    const int moved = sc != last_scene || fabsf(y - last_y) > 60.0f || fabsf(f - last_f) > 0.5f;
+    if (!moved) { if (++calm > 600) return; return; }
+    calm = 0;
+    last_scene = sc; last_y = y; last_f = f;
+    /* The camera object's mode (camera_clamp_by_mode reads it): the candidate for telling gameplay from
+     * the match's cinematics (the PES 2011 research, kitserver11/HALLAZGOS.md and docs/25). */
+    fprintf(stderr, "[cam] scene %u mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f view %s\n",
+            sc, psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
+            1.0f + (CAM_FOCAL_FACTOR - 1.0f) * (1.0f - t), psp_hook_camera_build_view ? "hook" : "game");
 }
 
 /* Master League probe (PES6_ML_LOG=1): which growth candidates run, when, and with what arguments */
