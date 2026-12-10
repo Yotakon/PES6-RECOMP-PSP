@@ -54,6 +54,8 @@ jobs:
             echo "validacion $f: $(grep -c 'Validation Error' /tmp/vk$f.log) errores"
             grep -o 'VUID-[A-Za-z0-9-]*' /tmp/vk$f.log | sort | uniq -c || true
             python3 tools/ge_dump/psnr.py /tmp/vk$f.ppm /tmp/sw$f.ppm
+            # Solo la escena de prueba (no lleva datos del juego): la imagen de Vulkan, en el log.
+            [ $f != synth ] || { python3 -c "from PIL import Image; Image.open('/tmp/vksynth.ppm').save('/tmp/vksynth.png')"; echo "PNG $(base64 -w0 /tmp/vksynth.png)"; }
             if [ -f /tmp/d/pp$f.png ]; then
               python3 tools/ge_dump/psnr.py /tmp/sw$f.ppm /tmp/d/pp$f.png /tmp/vk$f.ppm /tmp/d/pp$f.png
             fi
