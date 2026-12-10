@@ -9,6 +9,7 @@
  * the chosen one, its description and EDITAR. Text comes from a 5x7 bitmap font smoothed when
  * scaled; nothing is taken from the game's data. Its words are in the phone's language (lang.h). */
 #include "launcher.h"
+#include "flow_icons.h"
 #include "lang.h"
 #include "patch.h"
 #include "online.h"
@@ -394,24 +395,40 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define BACK_Y    10
 #define BACK_W    30
 #define BACK_H    24
-#define LIST_W    136
-#define LIST_Y    44
-#define LIST_DY   27         /* room for a sixth scheme and the sprint switch above EDITAR */
-#define LIST_H    24
-#define RUN_Y     (LIST_Y + CTRL_COUNT * LIST_DY + 2)   /* the switch "Correr al borde" (settings.rim_run) */
-#define RUN_H     21
+#define LIST_W    150
+#define LIST_Y    58
+#define LIST_DY   20
+#define LIST_H    18
+#define N_SCHEMES 5          /* the ones offered (SCHEMES) */
+#define RUN_Y     (LIST_Y + N_SCHEMES * LIST_DY + 2)    /* the switch "Correr al borde" (settings.rim_run) */
+#define RUN_H     18
+#define ICON_Y    (RUN_Y + RUN_H + 3)                   /* the switch "Iconos en Flow" (settings.flow_icons) */
 #define SEL_RUN   (CTRL_COUNT + 1)                     /* ctl_sel: the switch (CTRL_COUNT is EDITAR) */
-#define EDIT_X    ROW_X
-#define EDIT_Y    232
-#define PV_X      184
+#define SEL_ICONS (CTRL_COUNT + 2)
+#define EDIT_Y    202
+#define EDIT_H    22
+#define PV_X      190
 #define PV_Y      10
-#define PV_W      260
-#define PV_H      117        /* about the phones' 20:9 */
+#define PV_W      266
+#define PV_H      120        /* about the phones' 20:9 */
 #define TEXT_Y    (PV_Y + PV_H + 6)
-#define TEXT_H    (264 - TEXT_Y)
+#define TEXT_H    (244 - TEXT_Y)
 #define TEXT_PAD  8
 #define TEXT_LINE 13.0f
 #define BAR_W     3          /* the scroll bar */
+static const int SCHEMES[N_SCHEMES] = { CTRL_CLASSIC, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_FLOW };
+
+/* The hub's look (below), which every page shares. */
+#define GOLD_HI   RAW(250, 230, 40)
+#define GOLD_LO   RAW(190, 150, 20)
+#define GOLD_INK  RAW(0, 0, 0)
+#define GOLD_TXT  RAW(240, 215, 50)
+#define CREAM     RAW(250, 240, 190)
+#define HUB_X     28
+static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus);
+static void header(uint32_t *px, const char *title);
+static void info_bar(uint32_t *px, const char *text);
+static void hints(uint32_t *px, const char *a, const char *b, const char *c);
 
 /* The backdrop, made once per scale: deep blue fading to black, a cool glow up on the right,
  * a faint horizon line with its bloom and a few slow diagonal light bands -- the PS2's
@@ -766,23 +783,22 @@ static void side_button(uint32_t *px, float x, float y, const char *label, int f
  * (docs/36). "# " starts a heading, "\n" a line; the rest wraps to the box. */
 static const char *scheme_name(int i) {
     switch (i) {
-    case CTRL_CLASSIC:  return L("Classic", "Clasico");
+    case CTRL_CLASSIC:  return L("Classic", "Clásico");
     case CTRL_DPAD:     return L("D-pad", "Cruceta");
     case CTRL_PRO:      return "Pro";
     case CTRL_PRO_KEYS: return L("Pro shortcuts", "Pro atajos");
-    case CTRL_PRO_DPAD: return L("Pro + d-pad", "Pro + cruceta");
     case CTRL_FLOW:     return "Flow";
     default:            return "";
     }
 }
 
 #define ES_BUTTONS \
-    "# Con balon\n" \
-    "\x01 Shoot   \x04 Short Pass\n\x03 Long Pass   \x02 Through Pass\n" \
-    "L + \x01 Chip shot\nL + \x02 Through pass in the air\n" \
-    "# Sin balon\n" \
-    "\x04 Pressure 1   \x01 Pressure 2\n\x03 Sliding tackle   \x02 Rush forward\n" \
-    "L Cursor change\n\x03 + \x02 Super cancel\n"
+    "# Con balón\n" \
+    "\x01 Tiro   \x04 Pase corto\n\x03 Pase largo   \x02 Pase al hueco\n" \
+    "L + \x01 Vaselina\nL + \x02 Pase al hueco por alto\n" \
+    "# Sin balón\n" \
+    "\x04 Marcar   \x01 Apoyo de un compañero\n\x03 Barrida   \x02 Salida del arquero\n" \
+    "L Cambiar de jugador\n\x03 + \x02 Anular la carrera automática\n"
 #define EN_BUTTONS \
     "# With the ball\n" \
     "\x01 Shoot   \x04 Short Pass\n\x03 Long Pass   \x02 Through Pass\n" \
@@ -792,9 +808,9 @@ static const char *scheme_name(int i) {
     "L Cursor change\n\x03 + \x02 Super cancel\n"
 #define ES_ZONE \
     "# Movimiento\n" \
-    "Stick flotante: Dribbling. Hacia el borde entras en la zona de Dash: el telefono vibra y la " \
-    "perilla se pone naranja. Volviendo hacia el centro dejas de correr. Con Correr al borde " \
-    "apagado el stick no corre: corres con R.\n"
+    "Palanca flotante: conducir el balón. Hacia el borde empiezas a correr: el teléfono vibra y la " \
+    "perilla se pone naranja. Al volver hacia el centro dejas de correr. Con Correr al borde " \
+    "apagado la palanca no corre: corres con R.\n"
 #define EN_ZONE \
     "# Movement\n" \
     "Floating stick: Dribbling. Towards the rim you enter the Dash zone: the phone vibrates and the " \
@@ -802,9 +818,9 @@ static const char *scheme_name(int i) {
     "does not run: run with R.\n"
 #define ES_SWIPE \
     "# Deslizar\n" \
-    "Desliza mientras pulsas el boton:\n" \
-    "\x05 sobre \x01 Chip shot\n\x05 sobre \x02 Through pass in the air\n" \
-    "\x06 sobre \x01 o \x02 agrega R\n"
+    "Desliza mientras pulsas el botón:\n" \
+    "\x05 sobre \x01 Vaselina\n\x05 sobre \x02 Pase al hueco por alto\n" \
+    "\x06 sobre \x01 o \x02 añade R\n"
 #define EN_SWIPE \
     "# Swipes\n" \
     "Swipe while you press the button:\n" \
@@ -825,7 +841,6 @@ static const char *const SCHEME_TEXT[PES6_LANG_COUNT][CTRL_COUNT] = {
                           "# Shortcuts\n"
                           "Four small buttons, no swiping:\n"
                           "L+\x01 Chip shot\nL+\x02 Through pass in the air\nR+\x01 and R+\x02\n" EN_BUTTONS,
-        [CTRL_PRO_DPAD] = "Like Pro, with a d-pad as well as the stick.\n" EN_ZONE EN_SWIPE EN_BUTTONS,
         [CTRL_FLOW] = "The buttons stay in place: what they do changes with the play, and each one shows its name. "
                       "The colour tells the play: amber in attack, coral in defence.\n"
                       "# How to read them\n"
@@ -855,48 +870,48 @@ static const char *const SCHEME_TEXT[PES6_LANG_COUNT][CTRL_COUNT] = {
     },
     [PES6_LANG_ES] = {
         [CTRL_CLASSIC] = "# Movimiento\n"
-                         "Stick flotante: Dribbling; en el borde, Dash. Tambien hay una cruceta pequena arriba, para "
-                         "quien la prefiera.\n" ES_BUTTONS,
+                         "Palanca flotante: conducir el balón; en el borde, correr. También hay una cruceta pequeña "
+                         "arriba, para quien la prefiera.\n" ES_BUTTONS,
         [CTRL_DPAD] = "# Movimiento\n"
-                      "Cruceta fija: Dribbling. Mantén R para Dash.\n" ES_BUTTONS,
+                      "Cruceta fija: conducir el balón. Mantén R para correr.\n" ES_BUTTONS,
         [CTRL_PRO] = ES_ZONE ES_SWIPE ES_BUTTONS,
         [CTRL_PRO_KEYS] = ES_ZONE
                           "# Atajos\n"
-                          "Cuatro botones pequenos, sin deslizar:\n"
-                          "L+\x01 Chip shot\nL+\x02 Through pass in the air\nR+\x01 y R+\x02\n" ES_BUTTONS,
-        [CTRL_PRO_DPAD] = "Igual que Pro, con una cruceta ademas del stick.\n" ES_ZONE ES_SWIPE ES_BUTTONS,
-        [CTRL_FLOW] = "Los botones no se mueven: cambia lo que hacen segun la jugada, y cada uno muestra su nombre. "
-                      "El color indica la jugada: ambar en ataque, coral en defensa.\n"
-                      "# Como leerlos\n"
-                      "Las muescas del borde son los deslizamientos posibles. Un disco vacio no tiene funcion en esa jugada.\n"
+                          "Cuatro botones pequeños, sin deslizar:\n"
+                          "L+\x01 Vaselina\nL+\x02 Pase al hueco por alto\nR+\x01 y R+\x02\n" ES_BUTTONS,
+        [CTRL_FLOW] = "Los botones no se mueven: cambia lo que hacen según la jugada, y cada uno muestra su nombre. "
+                      "El color indica la jugada: ámbar en ataque, coral en defensa. Con Iconos en Flow, cada botón muestra un "
+                      "dibujo en vez del nombre.\n"
+                      "# Cómo leerlos\n"
+                      "Las muescas del borde son los deslizamientos posibles. Un disco vacío no tiene función en esa jugada.\n"
                       "# Pulgar izquierdo\n"
-                      "Centro del stick, con balon: Low-speed dribbling\nZona media: Dribbling\n"
-                      "Borde de color: Dash, con vibracion. Con Correr al borde apagado, el boton Dash, abajo a la derecha\n"
-                      "1 toque: Quick stop\n2 toques: Stop ball, Quick stop and turn, Jump\n"
-                      "Toque y arrastrar: Turn around without touching the ball\n"
+                      "Centro de la palanca, con balón: conducción lenta\nZona media: conducción normal\n"
+                      "Borde de color: correr, con vibración. Con Correr al borde apagado, el botón CORRER, abajo a la derecha\n"
+                      "1 toque: frenar\n2 toques: pisar el balón, frenar y girar, saltar\n"
+                      "Toque y arrastrar: girar sin tocar el balón\n"
                       "# Ataque\n"
-                      "\x01 Shoot\n\x05 Chip shot   \x06 Controlled shot\n\x07 Kick dummy   \x08 Chip shot 2\n"
-                      "\x04 Short Pass\n\x05 1-2 pass   \x06 Pass and follow\n"
-                      "\x03 Long Pass\n\x05 Early cross   \x06 Cross along the ground\n\x07 Cross near side   \x08 Kick dummy\n"
-                      "\x02 Through Pass\n\x05 Through pass in the air\n"
-                      "Skill: Step over\n\x05 Marseille Roulette   \x06 Lift ball\n\x08 Step over 2\n"
-                      "Tap out; en carrera, Kick far\n"
-                      "# Recepcion\n"
-                      "Los mismos cuatro botones, al primer toque y sin espera. Los dos de arriba pasan a Cursor change y "
-                      "Super cancel.\n"
+                      "\x01 Tiro\n\x05 Vaselina   \x06 Tiro colocado\n\x07 Amague de tiro   \x08 Vaselina 2\n"
+                      "\x04 Pase corto\n\x05 Pared   \x06 Pasar y acompañar\n"
+                      "\x03 Pase largo\n\x05 Centro anticipado   \x06 Centro raso\n\x07 Centro al primer palo   \x08 Amague de tiro\n"
+                      "\x02 Pase al hueco\n\x05 Pase al hueco por alto\n"
+                      "REGATE: bicicleta\n\x05 Ruleta   \x06 Levantar el balón\n\x08 Bicicleta 2\n"
+                      "TOQUE LARGO; en carrera, AUTOPASE\n"
+                      "# Recepción\n"
+                      "Los mismos cuatro botones, al primer toque y sin espera. Los dos de arriba pasan a CAMBIO y "
+                      "ANULAR.\n"
                       "# Defensa\n"
-                      "\x04 Pressure 1   \x01 Pressure 2\n\x03 Sliding tackle   \x02 Rush forward\n"
-                      "Cursor change y Super cancel\n"
-                      "# Balon parado\n"
-                      "Cada boton muestra su accion. Al ejecutar, los dos de arriba son Adjust left y Adjust right.\n"
-                      "# Tactica\n"
-                      "Mantén Select: el stick elige Strategy, y los dos de arriba son Defence-strong y Attack-strong.\n",
+                      "\x04 Marcar   \x01 Apoyo de un compañero\n\x03 Barrida   \x02 Salida del arquero\n"
+                      "CAMBIO de jugador y ANULAR\n"
+                      "# Balón parado\n"
+                      "Cada botón muestra su acción. Al cobrar, los dos de arriba dan efecto a la izquierda y a la derecha.\n"
+                      "# Táctica\n"
+                      "Mantén Select: la palanca elige la estrategia, y los dos de arriba son DEFENDER y ATACAR.\n",
     },
 };
 
 /* The chosen scheme's text, wrapped once to the box. */
-#define DESC_MAX 72
-static struct { char s[64]; int head; } g_desc[DESC_MAX];
+#define DESC_MAX 110
+static struct { char s[96]; int head; } g_desc[DESC_MAX];
 static int g_ndesc, g_desc_for = -1;
 
 static void desc_line(const char *s, size_t n, int head) {
@@ -922,7 +937,7 @@ static void desc_wrap(int scheme) {
         }
         while (p < end) {                            /* the longest run of words that fits */
             const char *cut = end;
-            char t[64];
+            char t[96];
             for (;;) {
                 const size_t n = (size_t)(cut - p);
                 if (n < sizeof t) {
@@ -970,7 +985,7 @@ static int preview_generic(const pes6_launcher *l, pes6_preview_control *p) {
     const int c = l->s->controls;
     p[n++] = c == CTRL_DPAD ? (pes6_preview_control){ 0.20f, 0.62f, 0.12f, PES6_PV_DPAD }
                             : (pes6_preview_control){ 0.20f, 0.62f, 0.20f, PES6_PV_STICK };
-    if (c == CTRL_CLASSIC || c == CTRL_PRO_DPAD) p[n++] = (pes6_preview_control){ 0.11f, 0.30f, 0.07f, PES6_PV_DPAD };
+    if (c == CTRL_CLASSIC) p[n++] = (pes6_preview_control){ 0.11f, 0.30f, 0.07f, PES6_PV_DPAD };
     return n;
 }
 
@@ -978,43 +993,134 @@ static void centred(uint32_t *px, float x, float y, const char *s, const font_st
     text_draw(px, x - text_width(s, f) / 2, y - f->cap / 2, s, f, c, c, 0);
 }
 
-static void preview_control(uint32_t *px, const pes6_preview_control *c, int rim) {
+/* The match's own touch controls, in the picture: the same distance functions as the overlay's
+ * shader (runtime/android/main.c, OV_FS) -- dark glass, a light rim and the symbol in its colour. */
+enum { MB_TRIANGLE = 1, MB_CIRCLE, MB_CROSS, MB_SQUARE, MB_L, MB_R, MB_SELECT, MB_START, MB_STICK, MB_KNOB,
+       MB_ARROW, MB_COMBO };
+
+static float mb_seg(float x, float y, float ax, float ay, float bx, float by) {
+    const float px = x - ax, py = y - ay, dx = bx - ax, dy = by - ay;
+    const float t = clampf((px * dx + py * dy) / (dx * dx + dy * dy), 0, 1);
+    return hypotf(px - dx * t, py - dy * t);
+}
+static float mb_box(float x, float y, float hx, float hy) {
+    const float qx = fabsf(x) - hx, qy = fabsf(y) - hy;
+    return hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0);
+}
+static float mb_tri(float x, float y, float ax, float ay, float bx, float by, float cx, float cy) {
+    return fminf(mb_seg(x, y, ax, ay, bx, by), fminf(mb_seg(x, y, bx, by, cx, cy), mb_seg(x, y, cx, cy, ax, ay)));
+}
+static float mb_face(int f, float x, float y) {
+    if (f == MB_TRIANGLE) return mb_tri(x, y, 0, -0.50f, -0.47f, 0.33f, 0.47f, 0.33f);
+    if (f == MB_CIRCLE) return fabsf(hypotf(x, y) - 0.44f);
+    if (f == MB_CROSS) return fminf(mb_seg(x, y, -0.38f, -0.38f, 0.38f, 0.38f), mb_seg(x, y, -0.38f, 0.38f, 0.38f, -0.38f));
+    return fabsf(mb_box(x, y, 0.38f, 0.38f));
+}
+static float mb_letter(int r, float x, float y) {          /* 0 L, 1 R */
+    if (!r) return fminf(mb_seg(x, y, -0.17f, -0.40f, -0.17f, 0.40f), mb_seg(x, y, -0.17f, 0.40f, 0.23f, 0.40f));
+    float g = mb_seg(x, y, -0.21f, -0.40f, -0.21f, 0.40f);
+    g = fminf(g, fminf(mb_seg(x, y, -0.21f, -0.40f, 0.03f, -0.40f), mb_seg(x, y, -0.21f, 0, 0.03f, 0)));
+    if (x >= 0.03f) g = fminf(g, fabsf(hypotf(x - 0.03f, y + 0.20f) - 0.20f));
+    return fminf(g, mb_seg(x, y, 0.03f, 0, 0.24f, 0.40f));
+}
+static float mb_step(float a, float b, float v) {
+    const float t = clampf((v - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+/* One control, (cx, cy) and half-sizes in layout units; col 0..1; asp as the shader's. */
+static void match_button(uint32_t *px, float cx, float cy, float hw, float hh, int shape, const float *col, float asp,
+                         float fade) {
+    const float X = (cx + OX) * K, Y = (cy + OY) * K, W2 = hw * K, H2 = hh * K;
+    const float aa = 1.3f / H2;
+    for (int py = (int)(Y - H2 * 1.08f); py <= (int)(Y + H2 * 1.08f); py++)
+        for (int qx = (int)(X - W2 * 1.08f); qx <= (int)(X + W2 * 1.08f); qx++) {
+            if (qx < 0 || py < 0 || qx >= BW || py >= BH) continue;
+            const float u = ((float)qx + 0.5f - X) / W2, v = ((float)py + 0.5f - Y) / H2;
+            const int pill = shape == MB_SELECT || shape == MB_START;
+            const float qxa = u * asp;
+            const float body = pill ? mb_box(qxa, v, asp - 1, 0) - 1 : hypotf(u, v) - 1;
+            const float in = 1 - mb_step(-aa, aa, body);
+            const float rim = 1 - mb_step(0, aa * 1.5f, fabsf(body + 0.075f) - 0.03f);
+            float g = 1e9f, w = 0.07f;
+            if (shape <= MB_SQUARE) g = mb_face(shape, u, v);
+            else if (shape == MB_L || shape == MB_R) { g = mb_letter(shape == MB_R, u, v); w = 0.048f; }
+            else if (shape == MB_SELECT) { g = fabsf(mb_box(qxa, v, 0.55f, 0.20f)); w = 0.06f; }
+            else if (shape == MB_START) { g = mb_tri(qxa, v, -0.35f, -0.40f, 0.45f, 0, -0.35f, 0.40f); w = 0.06f; }
+            else if (shape == MB_COMBO) {
+                const int code = (int)(asp + 0.5f);
+                g = fminf(mb_face(code % 10, (u - 0.17f) / 0.60f, (v - 0.14f) / 0.60f) * 0.60f,
+                          mb_letter(code / 10 - 1, (u + 0.40f) / 0.46f, (v + 0.36f) / 0.46f) * 0.46f);
+                w = 0.055f;
+            } else if (shape == MB_ARROW) {
+                const int d = (int)(asp + 0.5f);
+                const float rx = d == 1 ? v : d == 2 ? -u : d == 3 ? -v : u, ry = d == 1 ? -u : d == 2 ? -v : d == 3 ? u : v;
+                g = mb_tri(rx, ry, 0, -0.42f, -0.40f, 0.22f, 0.40f, 0.22f);
+            }
+            float rgb[3] = { 0.04f, 0.05f, 0.07f }, a = 0.30f * in;
+            if (shape == MB_STICK) a = 0.14f * in;
+            else if (shape == MB_KNOB) {
+                const float k = mb_step(0, 1.4f, hypotf(u + 0.25f, v + 0.30f));
+                for (int j = 0; j < 3; j++) rgb[j] = col[j] * (1 - 0.55f * k);
+                a = 0.62f * in;
+            }
+            for (int j = 0; j < 3; j++) rgb[j] += (1 - rgb[j]) * rim * 0.55f;
+            a = fmaxf(a, rim * 0.55f * in);
+            const float gm = (1 - mb_step(w - aa, w + aa, g)) * in;
+            for (int j = 0; j < 3; j++) rgb[j] += (col[j] - rgb[j]) * gm;
+            a = fmaxf(a, gm * 0.95f) * fade;
+            if (a <= 0.003f) continue;
+            uint32_t *dst = &px[(size_t)py * BW + qx];
+            *dst = mix(*dst, RAW((int)(rgb[0] * 255), (int)(rgb[1] * 255), (int)(rgb[2] * 255)), a);
+        }
+}
+
+static void preview_control(uint32_t *px, const pes6_preview_control *c, int rim, int flicks) {
     const float x = PV_X + c->x * PV_W, y = PV_Y + c->y * PV_H, r = c->r * PV_H;
-    const uint32_t ink = RGB(236, 242, 255), dark = RGB(8, 22, 26);
-    static const uint32_t FACE[4] = { RAW(242, 143, 219), RAW(122, 168, 255), RAW(250, 102, 102), RAW(77, 219, 168) };
+    static const float PINK[3] = { 0.95f, 0.56f, 0.86f }, BLUE[3] = { 0.48f, 0.66f, 1.00f },
+                       RED[3] = { 0.98f, 0.40f, 0.40f }, GREEN[3] = { 0.30f, 0.86f, 0.66f },
+                       WHITE[3] = { 1, 1, 1 }, PALE[3] = { 0.92f, 0.92f, 0.92f }, KNOB[3] = { 0.88f, 0.90f, 0.94f };
     switch (c->kind) {
-    case PES6_PV_STICK:
-        disc(px, x, y, r, 0, dark, 0.45f);
-        if (rim) disc(px, x, y, r, r * 0.80f, RGB(255, 157, 82), 0.45f);
-        disc(px, x, y, r, r - 0.8f, ink, 0.8f);
-        disc(px, x, y, r * 0.42f, 0, ink, 0.75f);
-        break;
-    case PES6_PV_DPAD: {
-        const float t = r * 0.78f, a = r * 1.65f;
-        rrect(px, x - a, y - t / 2, a * 2, t, 2, 0, dark, 0.65f);
-        rrect(px, x - t / 2, y - a, t, a * 2, 2, 0, dark, 0.65f);
-        rrect(px, x - a, y - t / 2, a * 2, t, 2, 0.7f, ink, 0.85f);
-        rrect(px, x - t / 2, y - a, t, a * 2, 2, 0.7f, ink, 0.85f);
+    case PES6_PV_SQUARE: case PES6_PV_TRIANGLE: {
+        const int sq = c->kind == PES6_PV_SQUARE;
+        match_button(px, x, y, r, r, sq ? MB_SQUARE : MB_TRIANGLE, sq ? PINK : GREEN, 1, 1);
+        if (flicks) {                                    /* the swipes: L above, R below */
+            const float h = r * 0.30f;
+            match_button(px, x, y - r - h * 1.2f, h, h, MB_L, WHITE, 1, 0.45f);
+            match_button(px, x, y + r + h * 1.2f, h, h, MB_R, WHITE, 1, 0.45f);
+        }
         break;
     }
-    case PES6_PV_DASH:
-        disc(px, x, y, r, 0, dark, 0.7f);
-        disc(px, x, y, r, r - 0.9f, ink, 0.95f);
-        centred(px, x, y, "Dash", &TINY, ink);
+    case PES6_PV_CROSS:  match_button(px, x, y, r, r, MB_CROSS, BLUE, 1, 1); break;
+    case PES6_PV_CIRCLE: match_button(px, x, y, r, r, MB_CIRCLE, RED, 1, 1); break;
+    case PES6_PV_L:      match_button(px, x, y, r, r, MB_L, WHITE, 1, 1); break;
+    case PES6_PV_R:      match_button(px, x, y, r, r, MB_R, WHITE, 1, 1); break;
+    case PES6_PV_L_SQUARE:   match_button(px, x, y, r, r, MB_COMBO, PINK, 14, 1); break;
+    case PES6_PV_R_SQUARE:   match_button(px, x, y, r, r, MB_COMBO, PINK, 24, 1); break;
+    case PES6_PV_L_TRIANGLE: match_button(px, x, y, r, r, MB_COMBO, GREEN, 11, 1); break;
+    case PES6_PV_R_TRIANGLE: match_button(px, x, y, r, r, MB_COMBO, GREEN, 21, 1); break;
+    case PES6_PV_UP: case PES6_PV_RIGHT: case PES6_PV_DOWN: case PES6_PV_LEFT:
+        match_button(px, x, y, r, r, MB_ARROW, PALE, (float)(c->kind - PES6_PV_UP), 1);
         break;
+    case PES6_PV_DPAD: {                                 /* the stand-in picture: arm = 1.25 r */
+        const float a = r * 1.25f, b = r * 0.82f;
+        static const float DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
+        for (int d = 0; d < 4; d++) match_button(px, x + DX[d] * a, y + DY[d] * a, b, b, MB_ARROW, PALE, (float)d, 1);
+        break;
+    }
     case PES6_PV_SELECT: case PES6_PV_START:
-        rrect(px, x - 9, y - 3.5f, 18, 7, 3, 0, dark, 0.65f);
-        rrect(px, x - 9, y - 3.5f, 18, 7, 3, 0.6f, ink, 0.6f);
-        centred(px, x, y, c->kind == PES6_PV_SELECT ? "Sel" : "Start", &TINY, ink);
+        match_button(px, x, y, r * (6.0f / 2.6f), r, c->kind == PES6_PV_SELECT ? MB_SELECT : MB_START, PALE, 6.0f / 2.6f, 1);
         break;
-    default: {
-        static const char *const NAME[] = { "\x01", "\x04", "\x03", "\x02", "L", "R", "L\x01", "R\x01", "L\x02", "R\x02" };
-        const int face = c->kind <= PES6_PV_TRIANGLE;
-        const uint32_t col = face ? FACE[c->kind] : ink;
-        disc(px, x, y, r, 0, dark, 0.7f);
-        disc(px, x, y, r, r - 0.9f, col, 0.95f);
-        centred(px, x, y, NAME[c->kind], c->kind < PES6_PV_L_SQUARE ? &HELP : &TINY, col);
-    }
+    case PES6_PV_STICK:
+        match_button(px, x, y, r, r, MB_STICK, WHITE, 1, 1);
+        if (rim)                                         /* the Dash zone's dashed ring */
+            for (int i = 0; i < 28; i += 2) {
+                const float a = (float)i * 6.2831853f / 28;
+                disc(px, x + cosf(a) * r * 0.80f, y + sinf(a) * r * 0.80f, 0.6f, 0, RAW(255, 255, 255), 0.55f);
+            }
+        match_button(px, x, y, r * 0.36f, r * 0.36f, MB_KNOB, KNOB, 1, 1);
+        break;
+    default: break;
     }
 }
 
@@ -1037,7 +1143,18 @@ static void flow_label(uint32_t *px, float x, float y, float room, const char *a
     if (b) centred(px, x, y + f.cap * 0.68f, b, &f, ink);
 }
 
-static void flow_control(uint32_t *px, const pes6_preview_control *c, int rim) {
+static void flow_icon(uint32_t *px, float cx, float cy, float half, int icon) {      /* as ov_icon */
+    const float X = (cx + OX) * K, Y = (cy + OY) * K, H2 = half * K;
+    for (int py = (int)(Y - H2); py <= (int)(Y + H2); py++)
+        for (int qx = (int)(X - H2); qx <= (int)(X + H2); qx++) {
+            if (qx < 0 || py < 0 || qx >= BW || py >= BH) continue;
+            const float d = pes6_icon_dist(icon, ((float)qx + 0.5f - X) / H2 * 1.15f, ((float)py + 0.5f - Y) / H2 * 1.15f);
+            const float a = clampf(0.5f - d * H2 / 1.15f, 0, 1);
+            if (a > 0) px[(size_t)py * BW + qx] = mix(px[(size_t)py * BW + qx], RAW(247, 249, 255), a);
+        }
+}
+
+static void flow_control(uint32_t *px, const pes6_preview_control *c, int rim, int icons) {
     const float x = PV_X + c->x * PV_W, y = PV_Y + c->y * PV_H, r = c->r * PV_H;
     const uint32_t glass = RGB(16, 34, 34), ink = RGB(238, 244, 236);
     if (c->kind == PES6_PV_STICK) {
@@ -1058,41 +1175,45 @@ static void flow_control(uint32_t *px, const pes6_preview_control *c, int rim) {
     if (c->kind == PES6_PV_DASH) {                    /* the Dash button, with the edge's sprint off */
         disc(px, x, y, r, 0, glass, 0.86f);
         disc(px, x, y, r * 0.925f + 0.5f, r * 0.925f - 0.5f, FLOW_AMBER, 1);
-        flow_label(px, x, y, r * 1.36f, "Dash", NULL);
+        if (icons) flow_icon(px, x, y, r * 0.70f, FI_RUN);
+        else flow_label(px, x, y, r * 1.36f, L("Dash", "Correr"), NULL);
         return;
     }
-    if (c->kind > PES6_PV_R) { preview_control(px, c, 0); return; }
+    if (c->kind > PES6_PV_R) { preview_control(px, c, 0, 0); return; }
     /* slots: the labels and the notches of the attack: up, down, left, right */
-    static const struct { const char *a, *b; int notch; } SLOT[6] = {
-        { "Shoot", NULL, 15 }, { "Short", "Pass", 3 }, { "Long", "Pass", 15 }, { "Through", "Pass", 1 },
-        { "Skill", NULL, 11 }, { "Tap", "out", 0 },
+    static const struct { const char *a, *b, *es_a, *es_b; int notch; } SLOT[6] = {
+        { "Shoot", NULL, "Tiro", NULL, 15 }, { "Short", "Pass", "Pase", "corto", 3 }, { "Long", "Pass", "Pase", "largo", 15 },
+        { "Through", "Pass", "Al", "hueco", 1 }, { "Skill", NULL, "Regate", NULL, 11 }, { "Tap", "out", "Toque", "largo", 0 },
     };
+    static const int ICON[6] = { FI_SHOOT, FI_PASS, FI_CROSS, FI_THROUGH, FI_SKILL, FI_PUSH };
+    const int es = pes6_lang == PES6_LANG_ES;
     disc(px, x, y, r, 0, glass, 0.86f);
     disc(px, x, y, r * 0.925f + 0.5f, r * 0.925f - 0.5f, FLOW_AMBER, 1);
     static const float DX[4] = { 0, 0, -1, 1 }, DY[4] = { -1, 1, 0, 0 };
     for (int i = 0; i < 4; i++)
         if (SLOT[c->kind].notch >> i & 1)
             stroke(px, x + DX[i] * r * 0.74f, y + DY[i] * r * 0.74f, x + DX[i] * r * 0.88f, y + DY[i] * r * 0.88f, 0.4f, FLOW_AMBER, 1);
-    flow_label(px, x, y, r * 1.36f, SLOT[c->kind].a, SLOT[c->kind].b);
+    if (icons) flow_icon(px, x, y, r * 0.70f, ICON[c->kind]);
+    else flow_label(px, x, y, r * 1.36f, es ? SLOT[c->kind].es_a : SLOT[c->kind].a, es ? SLOT[c->kind].es_b : SLOT[c->kind].b);
 }
 
 static void preview_draw(const pes6_launcher *l, uint32_t *px) {
-    rrect2(px, PV_X, PV_Y, PV_W, PV_H, 6, 0, RGB(30, 82, 62), RGB(20, 60, 46), 1);
-    fill(px, PV_X + PV_W / 2, PV_Y + 1, 1, PV_H - 2, RGB(62, 118, 96));
-    disc(px, PV_X + PV_W / 2.0f, PV_Y + PV_H / 2.0f, 22, 21.3f, RGB(92, 146, 124), 0.8f);
-    rrect(px, PV_X, PV_Y, PV_W, PV_H, 6, 0.75f, RGB(150, 180, 240), 0.5f);
+    rrect2(px, PV_X, PV_Y, PV_W, PV_H, 5, 0, RAW(38, 84, 40), RAW(24, 58, 28), 1);            /* the pitch */
+    fill(px, PV_X + PV_W / 2, PV_Y + 1, 1, PV_H - 2, RAW(78, 122, 78));
+    disc(px, PV_X + PV_W / 2.0f, PV_Y + PV_H / 2.0f, 22, 21.3f, RAW(255, 255, 255), 0.22f);
+    rrect(px, PV_X, PV_Y, PV_W, PV_H, 5, 0.8f, RAW(210, 180, 35), 0.8f);
     pes6_preview_control generic[PES6_PREVIEW_MAX];
     const pes6_preview_control *c = l->npreview ? l->preview : generic;
     const int n = l->npreview ? l->npreview : preview_generic(l, generic);
     for (int i = 0; i < n; i++) {
-        if (l->s->controls == CTRL_FLOW) flow_control(px, &c[i], l->s->rim_run);
-        else preview_control(px, &c[i], l->s->rim_run);
+        if (l->s->controls == CTRL_FLOW) flow_control(px, &c[i], l->s->rim_run, l->s->flow_icons);
+        else preview_control(px, &c[i], l->s->rim_run, l->s->controls == CTRL_PRO);
     }
 }
 
 /* The whole description, drawn once off screen on the box's colour, so that scrolling only copies
  * rows: text is the menu's dearest drawing, and a phone redraws all of this every frame. */
-#define TEXT_BG RAW(14, 12, 10)
+#define TEXT_BG RAW(6, 6, 6)
 static uint32_t *g_text_px;
 static int g_text_rows, g_text_scheme = -1, g_text_k;
 
@@ -1111,7 +1232,7 @@ static void description_render(int scheme) {
     const float ox = OX, oy = OY;
     at(0, 0);
     for (int i = 0; i < g_ndesc; i++) {
-        const uint32_t c = g_desc[i].head ? RGB(255, 236, 160) : RGB(216, 224, 242);
+        const uint32_t c = g_desc[i].head ? GOLD_TXT : CREAM;
         text_draw(g_text_px, PV_X + TEXT_PAD, TEXT_PAD + (float)i * TEXT_LINE, g_desc[i].s,
                   g_desc[i].head ? &SUB : &BODY, c, c, 0);
     }
@@ -1135,15 +1256,15 @@ static void description_draw(const pes6_launcher *l, uint32_t *px) {
     if (max > 0) {                                /* the bar: the box's share of the whole text */
         const float track = TEXT_H - 12, knob = track * TEXT_H / (TEXT_H + max);
         const float kx = PV_X + PV_W - BAR_W - 3, ky = TEXT_Y + 6 + (track - knob) * l->scroll / max;
-        rrect(px, kx, TEXT_Y + 6, BAR_W, track, 1.5f, 0, RGB(50, 66, 112), 0.7f);
-        rrect(px, kx, ky, BAR_W, knob, 1.5f, 0, RGB(170, 195, 245), 0.95f);
+        rrect(px, kx, TEXT_Y + 6, BAR_W, track, 1.5f, 0, RAW(80, 68, 18), 0.7f);
+        rrect(px, kx, ky, BAR_W, knob, 1.5f, 0, GOLD_TXT, 0.95f);
     }
 }
 
 static void controls_static(const pes6_launcher *l, uint32_t *px);
 
 /* Everything but the text changes only with the choice, so it is drawn once per change. */
-typedef struct { int scheme, edit, run, run_focus, n; pes6_preview_control c[PES6_PREVIEW_MAX]; } page_key;
+typedef struct { int scheme, edit, run, run_focus, icons, icons_focus, n; pes6_preview_control c[PES6_PREVIEW_MAX]; } page_key;
 
 static void controls_draw(const pes6_launcher *l, uint32_t *px) {
     static uint32_t *page;
@@ -1155,6 +1276,8 @@ static void controls_draw(const pes6_launcher *l, uint32_t *px) {
     now.edit = l->ctl_sel == CTRL_COUNT;
     now.run = l->s->rim_run;
     now.run_focus = l->ctl_sel == SEL_RUN;
+    now.icons = l->s->flow_icons;
+    now.icons_focus = l->ctl_sel == SEL_ICONS;
     now.n = l->npreview;
     memcpy(now.c, l->preview, sizeof now.c);
     if (page_k != STAMP) {
@@ -1177,63 +1300,61 @@ static void controls_pick(pes6_launcher *l, int scheme);
 
 /* The stick's edge sprints, or R does (and FLOW gets a Dash button): a switch under the schemes.
  * The d-pad scheme has no stick, so there it is greyed out. */
-static void run_switch(const pes6_launcher *l, uint32_t *px) {
-    static const font_style SMALL = { 8, 0.84f, 0.0f, 0.42f, 0.2f, 0 };
-    const int usable = l->s->controls != CTRL_DPAD, on = l->s->rim_run && usable;
+static void page_switch(uint32_t *px, float y, const char *label, int on, int usable, int focus) {
     const float a = usable ? 1.0f : 0.4f;
-    if (l->ctl_sel == SEL_RUN) rrect(px, ROW_X - 3, RUN_Y - 3, LIST_W + 6, RUN_H + 6, 7, 0, RGB(130, 180, 255), 0.30f);
-    rrect2(px, ROW_X, RUN_Y, LIST_W, RUN_H, 4, 0, RGB(18, 30, 66), RGB(8, 14, 38), 0.65f * a);
-    rrect(px, ROW_X, RUN_Y, LIST_W, RUN_H, 4, 0.75f, RGB(90, 112, 170), 0.35f * a);
-    const uint32_t ink = usable ? RGB(216, 226, 248) : RGB(110, 120, 150);
-    text_draw(px, ROW_X + 9, RUN_Y + (RUN_H - SMALL.cap) / 2, L("Edge sprint", "Correr al borde"), &SMALL, ink, ink, 0);
-    const float pw = 22, ph = 11, pxl = ROW_X + LIST_W - pw - 8, py = RUN_Y + (RUN_H - ph) / 2;
-    rrect(px, pxl, py, pw, ph, ph / 2, 0, on ? RGB(60, 150, 255) : RGB(40, 50, 80), a);
-    rrect(px, pxl, py, pw, ph, ph / 2, 0.6f, RGB(150, 180, 240), 0.5f * a);
-    disc(px, on ? pxl + pw - ph / 2 : pxl + ph / 2, py + ph / 2, ph / 2 - 1.5f, 0, RGB(245, 248, 255), a);
+    gold_bar(px, HUB_X, y, LIST_W, RUN_H, focus);
+    const uint32_t ink = focus ? GOLD_INK : usable ? GOLD_TXT : RAW(120, 108, 45);
+    text_draw(px, HUB_X + 10, y + (RUN_H - HELP.cap) / 2, label, &HELP, ink, ink, 0);
+    const float pw = 22, ph = 11, pxl = HUB_X + LIST_W - pw - 8, py = y + (RUN_H - ph) / 2;
+    rrect(px, pxl, py, pw, ph, ph / 2, 0, on ? GOLD_HI : RAW(40, 38, 28), a);
+    rrect(px, pxl, py, pw, ph, ph / 2, 0.7f, focus ? GOLD_INK : GOLD_LO, a);
+    disc(px, on ? pxl + pw - ph / 2 : pxl + ph / 2, py + ph / 2, ph / 2 - 1.5f, 0, on ? GOLD_INK : CREAM, a);
 }
 
 static void run_toggle(pes6_launcher *l) {
     if (l->s->controls != CTRL_DPAD) l->s->rim_run = !l->s->rim_run;
 }
 
-/* Up and down through the schemes, the switch and EDITAR. */
+static void icons_toggle(pes6_launcher *l) {
+    if (l->s->controls == CTRL_FLOW) l->s->flow_icons = !l->s->flow_icons;
+}
+
+/* Up and down through the schemes, the two switches and EDITAR. */
 static void controls_step(pes6_launcher *l, int d) {
-    static const int ORDER_N = CTRL_COUNT + 2;
-    int at = l->ctl_sel == SEL_RUN ? CTRL_COUNT : l->ctl_sel == CTRL_COUNT ? CTRL_COUNT + 1 : l->ctl_sel;
-    at = (at + d + ORDER_N) % ORDER_N;
-    if (at < CTRL_COUNT) controls_pick(l, at);
-    else l->ctl_sel = at == CTRL_COUNT ? SEL_RUN : CTRL_COUNT;
+    int order[N_SCHEMES + 3], n = 0, at = 0;
+    for (int i = 0; i < N_SCHEMES; i++) order[n++] = SCHEMES[i];
+    order[n++] = SEL_RUN;
+    order[n++] = SEL_ICONS;
+    order[n++] = CTRL_COUNT;
+    for (int i = 0; i < n; i++) if (order[i] == l->ctl_sel) at = i;
+    at = (at + d + n) % n;
+    if (order[at] < CTRL_COUNT) controls_pick(l, order[at]);
+    else l->ctl_sel = order[at];
 }
 
 static void controls_static(const pes6_launcher *l, uint32_t *px) {
-    const float cy = BACK_Y + BACK_H / 2.0f;
-    at(0, EY);
-    rrect2(px, BACK_X, BACK_Y, BACK_W, BACK_H, 6, 0, RGB(30, 52, 110), RGB(14, 26, 64), 1);
-    rrect(px, BACK_X, BACK_Y, BACK_W, BACK_H, 6, 0.75f, RGB(150, 180, 240), 0.5f);
-    chevron(px, BACK_X + 9, cy, 6, 0, RGB(236, 242, 255), 1);
-    rrect(px, BACK_X + 9, cy - 0.9f, 13, 1.8f, 0.9f, 0, RGB(236, 242, 255), 1);
-    text_draw(px, BACK_X + BACK_W + 10, cy - TITLE.cap / 2, L("Controls", "Controles"), &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
-
+    header(px, L("Controls", "Controles"));
     at(0.5f * EX, EY);
-    for (int i = 0; i < CTRL_COUNT; i++) {
+    for (int i = 0; i < N_SCHEMES; i++) {
         const float y = LIST_Y + i * LIST_DY;
-        const int on = i == l->s->controls;
-        if (on) {
-            rrect2(px, ROW_X, y, LIST_W, LIST_H, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.65f);
-            rrect(px, ROW_X, y, LIST_W, LIST_H, 4, 0.75f, RGB(150, 190, 255), 0.75f);
-        } else {
-            rrect2(px, ROW_X, y, LIST_W, LIST_H, 4, 0, RGB(18, 30, 66), RGB(8, 14, 38), 0.65f);
-            rrect(px, ROW_X, y, LIST_W, LIST_H, 4, 0.75f, RGB(90, 112, 170), 0.35f);
-        }
-        const uint32_t c = on ? RGB(255, 255, 255) : RGB(168, 182, 214);
-        text_draw(px, ROW_X + 12, y + (LIST_H - LABEL.cap) / 2, scheme_name(i), &LABEL, c, c, 0);
+        const int on = SCHEMES[i] == l->s->controls;           /* the chosen scheme is the lit one */
+        gold_bar(px, HUB_X, y, LIST_W, LIST_H, on);
+        const uint32_t c = on ? GOLD_INK : GOLD_TXT;
+        text_draw(px, HUB_X + 10, y + (LIST_H - LABEL.cap) / 2, scheme_name(SCHEMES[i]), &LABEL, c, c, 0);
     }
-    run_switch(l, px);
-    side_button(px, EDIT_X, EDIT_Y, L("Edit", "Editar"), l->ctl_sel == CTRL_COUNT);
+    const int stick = l->s->controls != CTRL_DPAD, flow = l->s->controls == CTRL_FLOW;
+    page_switch(px, RUN_Y, L("Edge sprint", "Correr al borde"), l->s->rim_run && stick, stick, l->ctl_sel == SEL_RUN);
+    page_switch(px, ICON_Y, L("Icons in Flow", "Iconos en Flow"), l->s->flow_icons && flow, flow, l->ctl_sel == SEL_ICONS);
+    const int ef = l->ctl_sel == CTRL_COUNT;
+    gold_bar(px, HUB_X, EDIT_Y, LIST_W, EDIT_H, ef);
+    const char *edit = L("Edit buttons", "Editar botones");
+    const uint32_t ec = ef ? GOLD_INK : GOLD_TXT;
+    text_draw(px, HUB_X + (LIST_W - text_width(edit, &LABEL)) / 2, EDIT_Y + (EDIT_H - LABEL.cap) / 2, edit, &LABEL, ec, ec, 0);
     at(1.5f * EX, EY);
     preview_draw(l, px);
-    rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 6, 0, TEXT_BG, 1);
-    rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 6, 0.75f, RGB(150, 180, 240), 0.4f);
+    rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 5, 0, TEXT_BG, 1);
+    rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 5, 0.8f, RAW(210, 180, 35), 0.8f);
+    hints(px, L("\x05\x06 Select", "\x05\x06 Seleccionar"), L("L R Scroll", "L R Leer más"), L("\x03 Back", "\x03 Atrás"));
 }
 
 static void controls_pick(pes6_launcher *l, int scheme) {
@@ -1249,18 +1370,20 @@ static int inside(float x, float y, float rx, float ry, float rw, float rh, floa
 
 static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
+        if (y < 60 && x < HUB_X + 150) { l->page = 0; return -1; }                      /* the title: back */
         y -= EY;
-        if (inside(x, y, BACK_X, BACK_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
         x -= 0.5f * EX;                                  /* the left column */
-        if (inside(x, y, EDIT_X, EDIT_Y, SIDE_W, SIDE_H, 6)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
-        if (inside(x, y, ROW_X, RUN_Y, LIST_W, RUN_H, 2)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
-        for (int i = 0; i < CTRL_COUNT; i++)
-            if (inside(x, y, ROW_X, LIST_Y + i * LIST_DY, LIST_W, LIST_DY, 0)) controls_pick(l, i);
+        if (inside(x, y, HUB_X, EDIT_Y, LIST_W, EDIT_H, 4)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
+        if (inside(x, y, HUB_X, RUN_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
+        if (inside(x, y, HUB_X, ICON_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_ICONS; icons_toggle(l); }
+        for (int i = 0; i < N_SCHEMES; i++)
+            if (inside(x, y, HUB_X, LIST_Y + i * LIST_DY, LIST_W, LIST_DY, 0)) controls_pick(l, SCHEMES[i]);
     }
     if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
     if (pressed & BTN_UP)   controls_step(l, -1);
     if (pressed & BTN_DOWN) controls_step(l, 1);
     if (l->ctl_sel == SEL_RUN && (pressed & BTN_CROSS)) run_toggle(l);
+    if (l->ctl_sel == SEL_ICONS && (pressed & BTN_CROSS)) icons_toggle(l);
     if (l->ctl_sel == CTRL_COUNT && (pressed & BTN_CROSS)) return PES6_LAUNCHER_EDIT_CONTROLS;
     /* L and R scroll the text: a line per press, then steadily while held. */
     const float d = ((pressed & BTN_R) ? TEXT_LINE : 0) - ((pressed & BTN_L) ? TEXT_LINE : 0) +
@@ -1566,18 +1689,16 @@ static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, 
  * itself is the game's WIRELESS mode: after Play, MATCH > WIRELESS shows the room's members. */
 
 #define O_TOP_Y   10
-#define O_STAT_Y  40
-#define O_LIST_Y  54
-#define O_ROW_H   21
-#define O_ROWS    6
-#define O_BTN_Y   (O_LIST_Y + O_ROWS * O_ROW_H + 6)
-#define O_BTN_W   96
-#define O_BTN_H   20
-#define O_TEXT_Y  (O_BTN_Y + O_BTN_H + 6)
-#define O_KEYS_Y  254.5f
-#define ONLINE_Y  8          /* the Online button of the first page, top right */
-#define ONLINE_H  22
-
+#define O_STAT_Y  58
+#define O_LIST_Y  70
+#define O_ROW_H   22
+#define O_ROWS    5
+#define O_BTN_Y   188
+#define O_BTN_W   104
+#define O_BTN_H   22
+#define O_W       (428 + EX)             /* the list, as the categories' rows */
+#define O_NAME_W  120
+#define O_NAME_X  (HUB_X + 428 - O_NAME_W)
 static pes6_online_view g_ov;                   /* refreshed every update */
 
 void pes6_launcher_set_online(pes6_launcher *l) { l->online = 1; }
@@ -1643,13 +1764,11 @@ static int online_play(pes6_launcher *l) {
 }
 
 /* Play, at the right of the buttons' row: brighter than the others, as on the first page. */
-static void play_button(uint32_t *px, float x, float y, float w, float h, const char *label, int focus) {
-    static const font_style SMALL = { 8, 0.88f, 0.0f, 0.42f, 0.4f, 1 };
-    if (focus) rrect(px, x - 3, y - 3, w + 6, h + 6, 8, 0, RGB(130, 180, 255), 0.35f);
-    rrect2(px, x, y, w, h, 5, 0, focus ? RGB(78, 140, 255) : RGB(44, 84, 180), focus ? RGB(30, 70, 190) : RGB(20, 44, 120), 1);
-    rrect(px, x, y, w, h, 5, 0.75f, RGB(190, 215, 255), focus ? 0.9f : 0.5f);
-    text_draw(px, x + (w - text_width(label, &SMALL)) / 2, y + (h - SMALL.cap) / 2, label, &SMALL,
-              RGB(255, 255, 255), RGB(210, 225, 255), 0);
+/* A button of the page: the hub's bar with its label centred; `on` 0 greys it out. */
+static void page_button(uint32_t *px, float x, float y, float w, float h, const char *label, int focus, int on) {
+    gold_bar(px, x, y, w, h, focus);
+    const uint32_t ink = focus ? GOLD_INK : on ? GOLD_TXT : RAW(120, 108, 45);
+    text_draw(px, x + (w - text_width(label, &LABEL)) / 2, y + (h - LABEL.cap) / 2, label, &LABEL, ink, ink, 0);
 }
 
 static const char *member_state(const pes6_online_member *m) {
@@ -1657,17 +1776,11 @@ static const char *member_state(const pes6_online_member *m) {
 }
 
 static void online_paint(const pes6_launcher *l, uint32_t *px) {
-    const float cy = O_TOP_Y + BACK_H / 2.0f;
-    at(0, EY);
-    rrect2(px, BACK_X, O_TOP_Y, BACK_W, BACK_H, 6, 0, RGB(30, 52, 110), RGB(14, 26, 64), 1);
-    rrect(px, BACK_X, O_TOP_Y, BACK_W, BACK_H, 6, 0.75f, RGB(150, 180, 240), 0.5f);
-    chevron(px, BACK_X + 9, cy, 6, 0, RGB(236, 242, 255), 1);
-    rrect(px, BACK_X + 9, cy - 0.9f, 13, 1.8f, 0.9f, 0, RGB(236, 242, 255), 1);
-    text_draw(px, BACK_X + BACK_W + 10, cy - TITLE.cap / 2, "Online", &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
+    header(px, "Online");
     char name[64];
-    snprintf(name, sizeof name, "%s", l->s->net_name[0] ? l->s->net_name : L("Name", "Nombre"));
-    at(2 * EX, EY);
-    side_button(px, OPEN_X, O_TOP_Y - 1, name, 0);
+    snprintf(name, sizeof name, "%s", l->s->net_name[0] ? l->s->net_name : L("Your name", "Tu nombre"));
+    at(2 * EX, 0);
+    page_button(px, O_NAME_X, O_TOP_Y, O_NAME_W, O_BTN_H, name, 0, 1);
 
     at(0.5f * EX, EY);
     /* the server */
@@ -1681,30 +1794,25 @@ static void online_paint(const pes6_launcher *l, uint32_t *px) {
         snprintf(st, sizeof st, "%s %s", L("Connecting to", "Conectando con"), g_ov.server[0] ? g_ov.server : "...");
         sc = RGB(255, 226, 170);
     } else {
-        snprintf(st, sizeof st, "%s", g_ov.error[0] ? g_ov.error : L("Not connected.", "Sin conexion."));
+        snprintf(st, sizeof st, "%s", g_ov.error[0] ? g_ov.error : L("Not connected.", "Sin conexión."));
         sc = RGB(255, 170, 150);
     }
-    disc(px, ROW_X + 4, O_STAT_Y + 3.5f, 2.5f, 0, sc, 1);
-    text_draw(px, ROW_X + 12, O_STAT_Y, st, &HELP, sc, sc, 0);
+    disc(px, HUB_X + 4, O_STAT_Y + 3.5f, 2.5f, 0, sc, 1);
+    text_draw(px, HUB_X + 12, O_STAT_Y, st, &HELP, sc, sc, 0);
 
     const int in_room = g_ov.room_id[0] != 0, rows_n = online_rows();
     if (in_room) {
         char head[96];
         snprintf(head, sizeof head, "%s: %s", L("Room", "Sala"), g_ov.room_name);
-        text_draw(px, ROW_X + ROW_WX - text_width(head, &HELP), O_STAT_Y, head, &HELP, RGB(255, 236, 160), RGB(255, 236, 160), 0);
+        text_draw(px, HUB_X + O_W - text_width(head, &HELP), O_STAT_Y, head, &HELP, GOLD_TXT, GOLD_TXT, 0);
     }
     for (int r = 0; r < O_ROWS && l->ofirst + r < rows_n; r++) {
         const int i = l->ofirst + r;
         const float y = O_LIST_Y + r * O_ROW_H, my = y + O_ROW_H / 2.0f;
         const int focus = i == l->osel;
-        if (focus) {
-            rrect2(px, ROW_X, y + 1, ROW_WX, O_ROW_H - 2, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.55f);
-            rrect(px, ROW_X, y + 1, ROW_WX, O_ROW_H - 2, 4, 0.75f, RGB(150, 190, 255), 0.65f);
-        } else {
-            fill(px, ROW_X + 4, (int)(y + O_ROW_H - 1), ROW_WX - 8, 1, RGB(26, 38, 70));
-        }
+        gold_bar(px, HUB_X, y + 1, O_W, O_ROW_H - 3, focus);
         char left[96], right[96];
-        uint32_t rc = focus ? RGB(220, 230, 250) : RGB(130, 146, 186);
+        uint32_t rc = focus ? GOLD_INK : CREAM;
         if (in_room) {
             const pes6_online_member *m = &g_ov.members[i];
             /* Its menu's rate, and for the others the match against it: the lower one (docs/15 §18). */
@@ -1721,45 +1829,43 @@ static void online_paint(const pes6_launcher *l, uint32_t *px) {
                 snprintf(right, sizeof right, "%s   %s%s", member_state(m),
                          m->route == ROUTE_DIRECT ? L("direct", "directo") : m->route == ROUTE_RELAY ? L("via the server", "por el servidor")
                                                                                          : L("connecting...", "conectando..."), ping);
-                if (m->route == ROUTE_TRYING) rc = RGB(255, 226, 170);
+                if (m->route == ROUTE_TRYING && !focus) rc = RGB(255, 226, 170);
             }
-            disc(px, ROW_X + 12, my, 4.5f, m->you ? 0 : 3.4f, m->busy == 2 ? RGB(255, 170, 120) : RGB(150, 230, 170), 1);
+            disc(px, HUB_X + 12, my, 4.5f, m->you ? 0 : 3.4f, m->busy == 2 ? RGB(255, 170, 120) : RGB(150, 230, 170), 1);
         } else {
             const pes6_online_room *ro = &g_ov.rooms[i];
             snprintf(left, sizeof left, "%s", ro->name);
             snprintf(right, sizeof right, "%s%d/%d", ro->locked ? L("password  ", "con clave  ") : "", ro->members, ro->max);
-            disc(px, ROW_X + 12, my, 4.5f, ro->members ? 0 : 3.4f, RGB(120, 160, 230), 1);
+            disc(px, HUB_X + 12, my, 4.5f, ro->members ? 0 : 3.4f, focus ? GOLD_INK : GOLD_TXT, 1);
         }
-        const uint32_t lc = focus ? RGB(255, 255, 255) : RGB(190, 202, 228);
-        text_draw(px, ROW_X + 24, my - LABEL.cap / 2, left, &LABEL, lc, lc, 0);
-        text_draw(px, ROW_X + ROW_WX - 10 - text_width(right, &HELP), my - HELP.cap / 2, right, &HELP, rc, rc, 0);
+        const uint32_t lc = focus ? GOLD_INK : GOLD_TXT;
+        text_draw(px, HUB_X + 24, my - LABEL.cap / 2, left, &LABEL, lc, lc, 0);
+        text_draw(px, HUB_X + O_W - 10 - text_width(right, &HELP), my - HELP.cap / 2, right, &HELP, rc, rc, 0);
     }
     if (!rows_n && g_ov.state == ONLINE_READY)
-        text_draw(px, ROW_X + 14, O_LIST_Y + 8, in_room ? "" : L("No rooms yet: create one.", "Aun no hay salas: crea una."), &HELP,
-                  RGB(150, 170, 215), RGB(150, 170, 215), 0);
+        text_draw(px, HUB_X + 12, O_LIST_Y + 8, in_room ? "" : L("No rooms yet: create one.", "Aún no hay salas: crea una."), &HELP,
+                  CREAM, CREAM, 0);
 
     const int b0 = rows_n;
     if (in_room) {
-        small_button(px, ROW_X, O_BTN_Y, O_BTN_W, O_BTN_H, L("Leave room", "Salir de la sala"), l->osel == b0, 1);
+        page_button(px, HUB_X, O_BTN_Y, O_BTN_W, O_BTN_H, L("Leave room", "Salir de la sala"), l->osel == b0, 1);
     } else {
-        small_button(px, ROW_X, O_BTN_Y, O_BTN_W, O_BTN_H, L("Create room", "Crear sala"), l->osel == b0, g_ov.state == ONLINE_READY);
-        small_button(px, ROW_X + O_BTN_W + 8, O_BTN_Y, O_BTN_W, O_BTN_H, L("Refresh", "Actualizar"), l->osel == b0 + 1, 1);
+        page_button(px, HUB_X, O_BTN_Y, O_BTN_W, O_BTN_H, L("Create room", "Crear sala"), l->osel == b0, g_ov.state == ONLINE_READY);
+        page_button(px, HUB_X + O_BTN_W + 8, O_BTN_Y, O_BTN_W, O_BTN_H, L("Refresh", "Recargar"), l->osel == b0 + 1, 1);
     }
-    play_button(px, O_PLAY_X + EX, O_BTN_Y, O_BTN_W, O_BTN_H, L("Play", "Jugar"), l->osel == b0 + online_buttons() - 1);
-    const char *text = g_ov.error[0] && g_ov.state == ONLINE_READY ? g_ov.error
-                     : in_room ? L("Press Play, then MATCH > WIRELESS: the players of your room show up there to challenge. "
-                                   "A match between 30 and 60 fps is played at 30 by both.",
-                                   "Pulsa Jugar y entra en PARTIDO > WIRELESS: ahi aparecen los de tu sala para desafiarlos. "
-                                   "Entre 30 y 60 fps, los dos juegan a 30.")
-                               : L("Join a room: its players see each other in the game's WIRELESS mode. Same game version as "
-                                   "yours; 30 and 60 fps play together, at 30.",
-                                   "Entra en una sala: sus jugadores se ven en el modo WIRELESS del juego. Misma version del juego "
-                                   "que la tuya; 30 y 60 fps juegan juntos, a 30.");
-    wrap2(px, ROW_X + 4, O_TEXT_Y, ROW_WX - 8, text, g_ov.error[0] && g_ov.state == ONLINE_READY ? RGB(255, 226, 170) : RGB(150, 170, 215));
-    const char *keys = in_room ? L("\x01 Leave  \x02 Name  \x03 Back", "\x01 Salir  \x02 Nombre  \x03 Volver")
-                               : L("\x04 Join  \x01 Create  \x02 Name  \x03 Back", "\x04 Entrar  \x01 Crear  \x02 Nombre  \x03 Volver");
-    at(0, EY);
-    text_draw(px, ROW_X, O_KEYS_Y, keys, &HELP, RGB(120, 136, 180), RGB(120, 136, 180), 0);
+    const int pf = l->osel == b0 + online_buttons() - 1;                      /* as the hub's JUGAR */
+    gold_bar(px, HUB_X + O_W - O_BTN_W, O_BTN_Y - 3, O_BTN_W, O_BTN_H + 6, pf);
+    const char *play = L("Play", "Jugar");
+    const uint32_t ink = pf ? GOLD_INK : RAW(250, 230, 40);
+    text_draw(px, HUB_X + O_W - O_BTN_W + (O_BTN_W - text_width(play, &PLAY)) / 2, O_BTN_Y + (O_BTN_H - PLAY.cap) / 2, play,
+              &PLAY, ink, ink, 0);
+    info_bar(px, g_ov.error[0] && g_ov.state == ONLINE_READY ? g_ov.error
+                 : in_room ? L("Press Play, then MATCH > WIRELESS to challenge your room (30/60 fps play at 30).",
+                               "Pulsa Jugar y entra en PARTIDO > WIRELESS para retar a tu sala (30/60 fps: a 30).")
+                           : L("Join a room to play in the game's WIRELESS mode, with the same game version.",
+                               "Entra en una sala para jugar en el modo WIRELESS, con la misma versión del juego."));
+    hints(px, in_room ? L("\x01 Leave", "\x01 Salir") : L("\x04 Join   \x01 Create", "\x04 Entrar   \x01 Crear"),
+          L("\x02 Name", "\x02 Nombre"), L("\x03 Back", "\x03 Atrás"));
 }
 
 static void online_draw(const pes6_launcher *l, uint32_t *px) {
@@ -1807,19 +1913,18 @@ static int online_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
     if (l->osel >= total) l->osel = total - 1;
     if (l->osel < 0) l->osel = 0;
     if (tap) {
+        if (y < 60 && x < HUB_X + 150) { l->page = 0; return -1; }                      /* the title: back */
+        if (inside(x - 2 * EX, y, O_NAME_X, O_TOP_Y, O_NAME_W, O_BTN_H, 6)) return online_ask(l, 1);
         y -= EY;
-        const float xl = x, xr = x - 2 * EX;
         x -= 0.5f * EX;                                  /* the list and its buttons */
-        if (inside(xl, y, BACK_X, O_TOP_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
-        if (inside(xr, y, OPEN_X, O_TOP_Y, SIDE_W, SIDE_H, 6)) return online_ask(l, 1);
-        if (inside(x, y, O_PLAY_X + EX, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) return online_play(l);
-        if (inside(x, y, ROW_X, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) { l->osel = rows_n; return online_act(l, rows_n); }
-        if (!g_ov.room_id[0] && inside(x, y, ROW_X + O_BTN_W + 8, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) {
+        if (inside(x, y, HUB_X + O_W - O_BTN_W, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) return online_play(l);
+        if (inside(x, y, HUB_X, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) { l->osel = rows_n; return online_act(l, rows_n); }
+        if (!g_ov.room_id[0] && inside(x, y, HUB_X + O_BTN_W + 8, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) {
             l->osel = rows_n + 1;
             return online_act(l, rows_n + 1);
         }
         for (int r = 0; r < O_ROWS && l->ofirst + r < rows_n; r++)
-            if (inside(x, y, ROW_X, O_LIST_Y + r * O_ROW_H, ROW_WX, O_ROW_H, 0)) {
+            if (inside(x, y, HUB_X, O_LIST_Y + r * O_ROW_H, O_W, O_ROW_H, 0)) {
                 l->osel = l->ofirst + r;
                 return online_act(l, l->osel);
             }
@@ -1842,10 +1947,6 @@ static int online_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
 
 /* ---- the hub: seven categories, an info bar and the pad's hints ------------------------------------- */
 
-#define GOLD_HI   RAW(250, 230, 40)
-#define GOLD_LO   RAW(190, 150, 20)
-#define GOLD_INK  RAW(0, 0, 0)
-#define HUB_X     28
 #define HUB_W     206
 #define HUB_Y0    68
 #define HUB_DY    20
@@ -2182,21 +2283,23 @@ void pes6_launcher_draw_editor(uint32_t *px, int scale, const char *help, int fo
     at(0, 0);
     const uint32_t *bg = backdrop(1);
     if (bg) memcpy(px, bg, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
+    header(px, L("Edit", "Editar"));
     at(EX, 0);                                            /* the editor's bar stays centred */
-    text_draw(px, ROW_X, 16, L("Edit", "Editar"), &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
     for (int i = 0; i < PES6_EDITOR_BUTTONS; i++) {
         const float x = EDITOR_BTN[i].x, w = EDITOR_BTN[i].w;
-        const int f = i == focus, done = i == PES6_EDITOR_DONE;
-        rrect2(px, x, EDITOR_BTN_Y, w, EDITOR_BTN_H, 5, 0, done || f ? RGB(70, 130, 245) : RGB(36, 60, 124),
-               done || f ? RGB(26, 64, 170) : RGB(16, 30, 72), 1);
-        rrect(px, x, EDITOR_BTN_Y, w, EDITOR_BTN_H, 5, 0.75f, RGB(170, 200, 250), f ? 0.95f : 0.5f);
+        const int lit = i == focus || i == PES6_EDITOR_DONE;
+        gold_bar(px, x, EDITOR_BTN_Y, w, EDITOR_BTN_H, lit);
         const char *label = L(EDITOR_BTN[i].en, EDITOR_BTN[i].es);
-        const float tw = text_width(label, &VALUE);
-        text_draw(px, x + (w - tw) / 2, EDITOR_BTN_Y + (EDITOR_BTN_H - VALUE.cap) / 2, label, &VALUE,
-                  RGB(255, 255, 255), RGB(215, 228, 255), 0);
+        const uint32_t ink = lit ? GOLD_INK : GOLD_TXT;
+        text_draw(px, x + (w - text_width(label, &VALUE)) / 2, EDITOR_BTN_Y + (EDITOR_BTN_H - VALUE.cap) / 2, label,
+                  &VALUE, ink, ink, 0);
     }
-    fill(px, ROW_X, 40, ROW_W, 1, RGB(60, 84, 150));
-    text_draw(px, ROW_X, 46, help ? help : "", &HELP, RGB(150, 170, 215), RGB(150, 170, 215), 0);
+    if (help && help[0]) {
+        const float w = text_width(help, &HELP) + 16, x = 456 - w;
+        rrect(px, x, 40, w, 16, 4, 0, RAW(0, 0, 0), 0.85f);
+        rrect(px, x, 40, w, 16, 4, 0.7f, RAW(210, 180, 35), 0.8f);
+        text_draw(px, x + 8, 40 + (16 - HELP.cap) / 2, help, &HELP, CREAM, CREAM, 0);
+    }
 }
 
 int pes6_launcher_editor_hit(float tx, float ty) {

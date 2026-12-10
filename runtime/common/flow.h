@@ -41,6 +41,10 @@ void pes6_flow_start(int action);
 /* The action that presses just what plain slot `slot` presses: L for A, R for B... */
 int pes6_flow_plain(int slot);
 int pes6_flow_has_gestures(const pes6_flow_control *c);
+/* A control's label in the player's language (lang.h); NULL stays NULL. */
+const char *pes6_flow_label(const char *en);
+/* The pictogram for that label (flow_icons.h), FI_NONE if it has none. */
+int pes6_flow_icon(const char *en);
 
 /* The situation now. `dashing`: the host's sprint; `select`: SELECT is held; `face`: a face button
  * is held. Call it once per pad read. */

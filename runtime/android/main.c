@@ -75,6 +75,7 @@ void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, cons
 #include "iso_eboot.h"
 #include "flow.h"
 #include "flow_font.h"
+#include "flow_icons.h"
 #include "lang.h"
 #include "launcher.h"
 #include "product.h"
@@ -243,7 +244,7 @@ static const pro_button PRO_BTN[] = {   /* indexed by C_* (below): 0..9, then C_
 };
 static int pro_mode(void) {
     const int c = pes6_settings_current.controls;
-    return c == CTRL_PRO || c == CTRL_PRO_KEYS || c == CTRL_PRO_DPAD || c == CTRL_FLOW;
+    return c == CTRL_PRO || c == CTRL_PRO_KEYS || c == CTRL_FLOW;
 }
 static int flow_mode(void) { return pes6_settings_current.controls == CTRL_FLOW; }
 /* The stick's edge sprints (Controles' switch, settings.rim_run); off, R does, and FLOW gets a Dash
@@ -251,7 +252,6 @@ static int flow_mode(void) { return pes6_settings_current.controls == CTRL_FLOW;
 static int edge_sprint(void) { return pes6_settings_current.rim_run; }
 static int flow_dash(void) { return flow_mode() && !edge_sprint(); }
 static int pro_flicks(void) { return pes6_settings_current.controls != CTRL_PRO_KEYS && !flow_mode(); }
-static int pro_dpad(void) { return pes6_settings_current.controls == CTRL_PRO_DPAD; }
 
 /* The PRO schemes' layout (docs/19 §7): every control can be moved and resized by the player
  * (the editor, edit_controls), and <files>/layout.txt keeps it as "name x y size" lines. x and y
@@ -261,8 +261,8 @@ static int pro_dpad(void) { return pes6_settings_current.controls == CTRL_PRO_DP
 enum { C_DPAD = 10, C_SELECT, C_START, C_DASH, C_COUNT };   /* 0..9 and C_DASH: PRO_BTN */
 static const char *const C_NAME[C_COUNT] = { "square", "cross", "circle", "triangle", "l", "r", "l_square",
                                              "r_square", "l_triangle", "r_triangle", "dpad", "select", "start", "dash" };
-static const char *const C_LABEL_ES[C_COUNT] = { "Cuadrado", "Equis", "Circulo", "Triangulo", "L", "R", "L + cuadrado",
-                                                 "R + cuadrado", "L + triangulo", "R + triangulo", "Cruceta", "Select",
+static const char *const C_LABEL_ES[C_COUNT] = { "Cuadrado", "Equis", "Círculo", "Triángulo", "L", "R", "L + cuadrado",
+                                                 "R + cuadrado", "L + triángulo", "R + triángulo", "Cruceta", "Select",
                                                  "Start", "Correr" };
 static const char *const C_LABEL_EN[C_COUNT] = { "Square", "Cross", "Circle", "Triangle", "L", "R", "L + square",
                                                  "R + square", "L + triangle", "R + triangle", "D-pad", "Select",
@@ -280,7 +280,7 @@ static struct { int set; float x, y, s; } g_lays[3][C_COUNT];
 #define g_lay (g_lays[pro_mode() ? 1 : dpad_mode() ? 2 : 0])
 static const char *const LAYOUT_NAME[3] = { "classic", "pro", "dpad" };
 static char g_layout_path[800];
-#define PDPAD_A   0.25f       /* PRO_DPAD's and CLASSIC's d-pad: centre from the left edge, in heights... */
+#define PDPAD_A   0.25f       /* CLASSIC's d-pad: centre from the left edge, in heights... */
 #define PDPAD_B   0.33f       /* ...and from the top */
 #define PDPAD_ARM 0.085f      /* centre to each arrow, in heights */
 
@@ -358,7 +358,7 @@ static int pro_hit(float px, float py) {
 
 /* The d-pad, small beside the stick (PRO_DPAD, CLASSIC) or in its place (DPAD): a finger near it
  * (DPAD: anywhere on its side) presses the way it points from the centre. */
-static int has_dpad(void) { return pro_dpad() || dpad_mode() || pes6_settings_current.controls == CTRL_CLASSIC; }
+static int has_dpad(void) { return dpad_mode() || pes6_settings_current.controls == CTRL_CLASSIC; }
 static float pdpad_arm(void) { return (dpad_mode() ? DPAD_ARM : PDPAD_ARM) * (float)g_h * ctl_size(C_DPAD); }
 static int pdpad_hit(float px, float py) {
     if (!has_dpad()) return 0;
@@ -1137,24 +1137,68 @@ static void ov_quad(float cx, float cy, float hw, float hh, int shape, int press
 }
 
 /* FLOW's lettering: Barlow Condensed as a distance field (tools/flow_font.py), sharp at any size. */
+/* The lettering's field and, under it, one cell per pictogram (flow_icons.h): the text shape draws both. */
+#define ICON_CELL 64
+#define ICON_COLS (FLOW_FONT_W / ICON_CELL)
+#define ICON_SPAN 1.15f                       /* a cell goes from -ICON_SPAN to ICON_SPAN */
+#define ATLAS_H   (FLOW_FONT_H + ICON_CELL * ((FI_COUNT + ICON_COLS - 1) / ICON_COLS))
+
+static unsigned char *atlas_make(void) {
+    unsigned char *a = (unsigned char *)calloc(FLOW_FONT_W, ATLAS_H);
+    if (!a) return NULL;
+    memcpy(a, FLOW_FONT_PX, (size_t)FLOW_FONT_W * FLOW_FONT_H);
+    for (int i = 0; i < FI_COUNT; i++)
+        for (int y = 0; y < ICON_CELL; y++)
+            for (int x = 0; x < ICON_CELL; x++) {
+                const float u = (((float)x + 0.5f) / ICON_CELL * 2 - 1) * ICON_SPAN;
+                const float v = (((float)y + 0.5f) / ICON_CELL * 2 - 1) * ICON_SPAN;
+                const float d = 0.5f - pes6_icon_dist(i, u, v) * 2.0f;       /* 0.5 at the ink's edge */
+                a[(size_t)(FLOW_FONT_H + i / ICON_COLS * ICON_CELL + y) * FLOW_FONT_W + i % ICON_COLS * ICON_CELL + x] =
+                    (unsigned char)(d <= 0 ? 0 : d >= 1 ? 255 : d * 255);
+            }
+    return a;
+}
+
 #ifdef PES6_USE_VK
 static void font_init(void) {
-    pes6_vk_overlay_font(FLOW_FONT_PX, FLOW_FONT_W, FLOW_FONT_H);
+    unsigned char *a = atlas_make();
+    if (!a) return;
+    pes6_vk_overlay_font(a, FLOW_FONT_W, ATLAS_H);
+    free(a);
     OV.tex = 1;
 }
 #else
 static void font_init(void) {
+    unsigned char *a = atlas_make();
+    if (!a) return;
     glGenTextures(1, &OV.tex);
     glBindTexture(GL_TEXTURE_2D, OV.tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, FLOW_FONT_W, FLOW_FONT_H, 0, GL_RED, GL_UNSIGNED_BYTE, FLOW_FONT_PX);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, FLOW_FONT_W, ATLAS_H, 0, GL_RED, GL_UNSIGNED_BYTE, a);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    free(a);
 }
 
 #endif
+
+/* One pictogram centred on (cx, cy), its cell `half` pixels each way. */
+static void ov_icon(float cx, float cy, float half, int icon, float alpha) {
+    static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
+    if (icon < 0 || icon >= FI_COUNT || OV.n + 6 > (int)(sizeof OV.v / sizeof OV.v[0])) return;
+    const float u0 = (float)(icon % ICON_COLS * ICON_CELL) / FLOW_FONT_W;
+    const float v0 = (float)(FLOW_FONT_H + icon / ICON_COLS * ICON_CELL) / ATLAS_H;
+    for (int k = 0; k < 6; k++) {
+        ov_vert *o = &OV.v[OV.n++];
+        o->x = cx + (X[k] * 2 - 1) * half; o->y = cy + (Y[k] * 2 - 1) * half;
+        o->u = u0 + X[k] * (float)ICON_CELL / FLOW_FONT_W;
+        o->v = v0 + Y[k] * (float)ICON_CELL / ATLAS_H;
+        o->r = o->g = o->b = 0.97f;
+        o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = alpha;
+    }
+}
 
 /* One line of a label in capitals, centred on (cx, cy), `cap` pixels tall and no wider than `max`. */
 static void ov_text(float cx, float cy, float cap, float max, const char *s, size_t n, float alpha) {
@@ -1177,12 +1221,12 @@ static void ov_text(float cx, float cy, float cap, float max, const char *s, siz
         const float adv = (g >= 0 ? FLOW_FONT_ADVANCE[g] : 0.26f) * cap;
         if (g >= 0 && OV.n + 6 <= (int)(sizeof OV.v / sizeof OV.v[0])) {
             const float u0 = (float)(g % FLOW_FONT_COLS * FLOW_FONT_CELL_W) / FLOW_FONT_W;
-            const float v0 = (float)(g / FLOW_FONT_COLS * FLOW_FONT_CELL_H) / FLOW_FONT_H;
+            const float v0 = (float)(g / FLOW_FONT_COLS * FLOW_FONT_CELL_H) / ATLAS_H;
             for (int k = 0; k < 6; k++) {
                 ov_vert *o = &OV.v[OV.n++];
                 o->x = x + adv / 2 - hw + X[k] * hw * 2; o->y = cy - hh + Y[k] * hh * 2;
                 o->u = u0 + X[k] * (float)FLOW_FONT_CELL_W / FLOW_FONT_W;
-                o->v = v0 + Y[k] * (float)FLOW_FONT_CELL_H / FLOW_FONT_H;
+                o->v = v0 + Y[k] * (float)FLOW_FONT_CELL_H / ATLAS_H;
                 o->r = o->g = o->b = 0.97f;
                 o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = alpha;
             }
@@ -1237,15 +1281,21 @@ static void ov_flow(uint32_t lit) {
         if (!c->label) mask += 16 * SYM[i];
         ov_quad(x, y, r, r, OV_FLOW, (lit & p->mask) == p->mask, g_flow_col[0], g_flow_col[1], g_flow_col[2], (float)mask);
         const float cap = (i < FLOW_A ? 0.0245f : 0.0205f) * (float)g_h * ctl_size(i);
-        if (t < 1.0f) ov_label(x, y, cap, r * 1.34f, was[i], 1.0f - t);
-        ov_label(x, y, cap, r * 1.34f, c->label, t);
+        if (pes6_settings_current.flow_icons) {
+            if (t < 1.0f) ov_icon(x, y, r * 0.70f, pes6_flow_icon(was[i]), 1.0f - t);
+            ov_icon(x, y, r * 0.70f, pes6_flow_icon(c->label), t);
+        } else {
+            if (t < 1.0f) ov_label(x, y, cap, r * 1.34f, pes6_flow_label(was[i]), 1.0f - t);
+            ov_label(x, y, cap, r * 1.34f, pes6_flow_label(c->label), t);
+        }
     }
     if (flow_dash()) {
         float x, y;
         ctl_pos(C_DASH, &x, &y);
         const float r = pro_r(C_DASH);
         ov_quad(x, y, r, r, OV_FLOW, (lit & LIT_DASH) != 0, g_flow_col[0], g_flow_col[1], g_flow_col[2], 0);
-        ov_label(x, y, 0.0205f * (float)g_h * ctl_size(C_DASH), r * 1.34f, "Dash", 1.0f);
+        if (pes6_settings_current.flow_icons) ov_icon(x, y, r * 0.70f, FI_RUN, 1.0f);
+        else ov_label(x, y, 0.0205f * (float)g_h * ctl_size(C_DASH), r * 1.34f, L("Dash", "Correr"), 1.0f);
     }
 }
 
@@ -2227,9 +2277,9 @@ static int edit_controls(uint32_t *px) {
         char help[128];
         if (g_ed.sel < 0)
             snprintf(help, sizeof help, "%s", L("Drag a button to move it. Tap one and use - and + for its size.",
-                                                "Arrastra un boton para moverlo. Toca uno y usa - y + para su tamano."));
+                                                "Arrastra un botón para moverlo. Tócalo y usa - y + para su tamaño."));
         else snprintf(help, sizeof help, L("%s, size x%.1f: drag it, or - and + for the size.",
-                                           "%s, tamano x%.1f: arrastralo, o - y + para el tamano."), C_LABEL[g_ed.sel],
+                                           "%s, tamaño x%.1f: arrástralo, o - y + para el tamaño."), C_LABEL[g_ed.sel],
                       ctl_size(g_ed.sel));
         const int k = pes6_launcher_scale_for(g_w, g_h);
         pes6_launcher_draw_editor(px, k, help, -1);
@@ -2256,10 +2306,17 @@ static void menu_preview(pes6_launcher *l, const pes6_settings *s) {
         if (!ctl_visible(c)) continue;
         float x, y;
         ctl_pos(c, &x, &y);
-        const float r = is_btn(c) ? pro_r(c) : c == C_DPAD ? pdpad_arm() * 0.8f : 0.03f * H;
-        p[n++] = (pes6_preview_control){ x / W, y / H, r / H, c == C_DASH ? PES6_PV_DASH : c };
+        if (c == C_DPAD) {                           /* the four arrows, as ov_layout places them */
+            const float a = pdpad_arm(), r = (dpad_mode() ? 0.066f : 0.056f) * ctl_size(c);
+            static const float DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
+            for (int d = 0; d < 4; d++)
+                p[n++] = (pes6_preview_control){ (x + DX[d] * a) / W, (y + DY[d] * a) / H, r, PES6_PV_UP + d };
+            continue;
+        }
+        const float r = is_btn(c) ? pro_r(c) / H : 0.026f * ctl_size(c);
+        p[n++] = (pes6_preview_control){ x / W, y / H, r, c == C_DASH ? PES6_PV_DASH : c };
     }
-    if (!dpad_mode()) p[n++] = (pes6_preview_control){ mirror_x(0.20f), 0.62f, 0.20f, PES6_PV_STICK };
+    if (!dpad_mode()) p[n++] = (pes6_preview_control){ mirror_x(0.20f), 0.62f, STICK_R, PES6_PV_STICK };
     pes6_launcher_set_preview(l, p, n);
 }
 

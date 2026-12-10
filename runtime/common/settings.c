@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_PRO_DPAD, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", 1, 0 }
+#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", "", 1, 0, 0 }
 
 pes6_settings pes6_settings_current = DEFAULTS;
 
@@ -33,25 +33,28 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "res")) s->res = clampi(atoi(v), 0, RES_COUNT - 1);
         else if (!strcmp(line, "quality")) s->quality = clampi(atoi(v), 0, QUALITY_COUNT - 1);
         else if (!strcmp(line, "screen")) s->screen = clampi(atoi(v), 0, SCREEN_COUNT - 1);
-        else if (!strcmp(line, "layout")) seen_layout = atoi(v) >= 2;   /* 2: Pro + cruceta became the default */
+        else if (!strcmp(line, "layout")) seen_layout = atoi(v) >= 2;   /* an older file than that: the default */
         else if (!strcmp(line, "camera")) {}   /* removed setting: old files still load */
         else if (!strcmp(line, "gfx")) s->gfx = v[0] == 'v' ? GFX_VK : GFX_GL;
         else if (!strcmp(line, "vk_driver")) snprintf(s->vk_driver, sizeof s->vk_driver, "%s", v);
         else if (!strcmp(line, "tu_ubwc")) s->tu_ubwc = atoi(v) != 0;
         else if (!strcmp(line, "tu_s8")) s->tu_s8 = atoi(v) != 0;
+        else if (!strcmp(line, "flow_icons")) s->flow_icons = atoi(v) != 0;
         else if (!strcmp(line, "rate")) s->rate = clampi(atoi(v), 0, MATCH_RATE_COUNT - 1);
         else if (!strcmp(line, "version")) snprintf(s->version, sizeof s->version, "%s", v);
         else if (!strcmp(line, "net_name")) snprintf(s->net_name, sizeof s->net_name, "%s", v);
         else if (!strcmp(line, "lobby")) snprintf(s->lobby, sizeof s->lobby, "%s", v);
     }
     fclose(f);
-    if (!seen_layout) s->controls = CTRL_PRO_DPAD;       /* once: older files get the d-pad scheme */
+    if ((unsigned char)s->net_name[0] < ' ') s->net_name[0] = 0;   /* a bad default once saved a control byte */
+    if (!seen_layout) s->controls = CTRL_CLASSIC;        /* once: older files get the default scheme */
     pes6_settings_set_controls(s, s->controls);
     s->commentary = 1;                       /* no longer a choice (docs/29 §5d) */
 }
 
 void pes6_settings_set_controls(pes6_settings *s, int controls) {
     s->controls = clampi(controls, 0, CTRL_COUNT - 1);
+    if (s->controls == CTRL_RETIRED) s->controls = CTRL_CLASSIC;
     s->move = s->controls == CTRL_DPAD ? MOVE_DPAD : MOVE_STICK;
 }
 
@@ -98,9 +101,9 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvk_driver=%s\ntu_ubwc=%d\ntu_s8=%d\n",
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvk_driver=%s\ntu_ubwc=%d\ntu_s8=%d\nflow_icons=%d\n",
             s->move, s->rim_run, s->hand, s->gpu, s->commentary, s->controls, s->res, s->quality, s->screen,
-            s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby, s->vk_driver, s->tu_ubwc, s->tu_s8);
+            s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby, s->vk_driver, s->tu_ubwc, s->tu_s8, s->flow_icons);
     return fclose(f) == 0 ? 0 : -1;
 }
 

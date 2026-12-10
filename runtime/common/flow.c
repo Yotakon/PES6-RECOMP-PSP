@@ -4,6 +4,9 @@
  * press comes within about 12 reads, and a held R2 is Low-speed dribbling (input.c makes one);
  * R then a direction is a Dash, not the slow dribble the Command List suggests. */
 #include "flow.h"
+#include "lang.h"
+#include "flow_icons.h"
+#include <string.h>
 
 #include <stddef.h>
 #include <stdio.h>
@@ -169,6 +172,93 @@ static const pes6_flow_control TABLE[FLOW_CONTEXTS][FLOW_SLOTS] = {
         EMPTY(A_SQ), EMPTY(A_X), EMPTY(A_CIR), EMPTY(A_TRI), ONE("Defence\nstrong", A_L), ONE("Attack\nstrong", A_R),
     },
 };
+
+const char *pes6_flow_label(const char *en) {
+    static const char *const ES[][2] = {
+        { "Shoot", "TIRO" },
+        { "Short\nPass", "PASE\nCORTO" },
+        { "Long\nPass", "PASE\nLARGO" },
+        { "Through\nPass", "AL\nHUECO" },
+        { "Cursor\nchange", "CAMBIO" },
+        { "Dash", "CORRER" },
+        { "Skill", "REGATE" },
+        { "Tap\nout", "TOQUE\nLARGO" },
+        { "Kick\nfar", "AUTO\nPASE" },
+        { "Super\ncancel", "ANULAR" },
+        { "Pressure\n2", "APOYO" },
+        { "Pressure\n1", "MARCAR" },
+        { "Sliding\ntackle", "BARRIDA" },
+        { "Rush\nforward", "SALIDA\nARQUERO" },
+        { "Clear", "DESPEJE" },
+        { "Header\npass", "CABEZA\nCORTO" },
+        { "Header\nlong", "CABEZA\nLARGO" },
+        { "Drop\nkick", "VOLEA" },
+        { "Throw\nin", "CON LA\nMANO" },
+        { "Put ball\ndown", "SOLTAR" },
+        { "Short\nCorner", "CORNER\nCORTO" },
+        { "Standard", "NORMAL" },
+        { "Kicker\n2", "OTRO\nCOBRADOR" },
+        { "Adjust\nleft", "EFECTO\nIZQ" },
+        { "Adjust\nright", "EFECTO\nDER" },
+        { "All\njump", "TODOS\nSALTAN" },
+        { "All\nstand", "NADIE\nSALTA" },
+        { "Rush +\nJump", "SALIR +\nSALTAR" },
+        { "Toward\nwall", "MOVER\nBARRERA" },
+        { "Short\nthrow", "SAQUE\nCORTO" },
+        { "Long\nthrow", "SAQUE\nLARGO" },
+        { "Lead\nthrow", "SAQUE\nAL HUECO" },
+        { "Kick", "COBRAR" },
+        { "Defence\nstrong", "DEFENDER" },
+        { "Attack\nstrong", "ATACAR" },
+    };
+    if (!en || pes6_lang != PES6_LANG_ES) return en;
+    for (size_t i = 0; i < sizeof ES / sizeof ES[0]; i++)
+        if (!strcmp(en, ES[i][0])) return ES[i][1];
+    return en;
+}
+
+int pes6_flow_icon(const char *en) {
+    static const struct { const char *label; int icon; } ICON[] = {
+        { "Shoot", FI_SHOOT },
+        { "Short\nPass", FI_PASS },
+        { "Long\nPass", FI_CROSS },
+        { "Through\nPass", FI_THROUGH },
+        { "Cursor\nchange", FI_SWAP },
+        { "Dash", FI_RUN },
+        { "Skill", FI_SKILL },
+        { "Tap\nout", FI_PUSH },
+        { "Kick\nfar", FI_BURST },
+        { "Super\ncancel", FI_CANCEL },
+        { "Pressure\n2", FI_SUPPORT },
+        { "Pressure\n1", FI_MARK },
+        { "Sliding\ntackle", FI_SLIDE },
+        { "Rush\nforward", FI_KEEPER },
+        { "Clear", FI_CLEAR },
+        { "Header\npass", FI_HEAD },
+        { "Header\nlong", FI_HEAD_LONG },
+        { "Drop\nkick", FI_CLEAR },
+        { "Throw\nin", FI_KEEPER },
+        { "Put ball\ndown", FI_DROP },
+        { "Short\nCorner", FI_CORNER },
+        { "Standard", FI_BALL },
+        { "Kicker\n2", FI_SUPPORT },
+        { "Adjust\nleft", FI_CURVE_L },
+        { "Adjust\nright", FI_CURVE_R },
+        { "All\njump", FI_JUMP },
+        { "All\nstand", FI_STAY },
+        { "Rush +\nJump", FI_BURST },
+        { "Toward\nwall", FI_WALL },
+        { "Short\nthrow", FI_PASS },
+        { "Long\nthrow", FI_CROSS },
+        { "Lead\nthrow", FI_THROUGH },
+        { "Kick", FI_PENALTY },
+        { "Defence\nstrong", FI_SHIELD },
+        { "Attack\nstrong", FI_ATTACK },
+    };
+    for (size_t i = 0; en && i < sizeof ICON / sizeof ICON[0]; i++)
+        if (!strcmp(en, ICON[i].label)) return ICON[i].icon;
+    return FI_NONE;
+}
 
 const pes6_flow_control *pes6_flow_control_at(pes6_flow_context c, int slot) {
     return &TABLE[(unsigned)c < FLOW_CONTEXTS ? c : FLOW_OFF][(unsigned)slot < FLOW_SLOTS ? slot : 0];

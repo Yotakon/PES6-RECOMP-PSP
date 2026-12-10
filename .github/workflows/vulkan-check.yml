@@ -39,3 +39,5 @@ jobs:
             echo "== ge.c $vk"
             $CC -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL=1 $vk $INC runtime/common/ge.c
           done
+          echo "== flow.c, launcher.c, settings.c"
+          for f in flow launcher settings; do $CC -fsyntax-only -std=gnu11 -w -DPSP_MEM_FAST $INC runtime/common/$f.c; done

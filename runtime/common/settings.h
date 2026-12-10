@@ -9,9 +9,9 @@ enum { HAND_RIGHT = 0, HAND_LEFT };          /* touch layout */
  * that sprints at its rim, or a d-pad, and the PSP diamond); PRO is made for two thumbs: a
  * proportional stick with a sprint zone, big buttons in the thumb's arc and a flick on a button
  * to add L (up) or R (down); PRO_KEYS is PRO with buttons for L+square, R+square, L+triangle,
- * R+triangle instead of the flicks. PRO_DPAD is PRO with a d-pad as well as the stick, on the
- * stick's side. The PRO schemes' controls can be moved and resized (layout.txt, docs/19 §7). */
-enum { CTRL_CLASSIC = 0, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_PRO_DPAD, CTRL_FLOW, CTRL_COUNT };
+ * R+triangle instead of the flicks. CTRL_RETIRED was PRO with a d-pad (redundant with CLASSIC):
+ * its number stays so saved files keep meaning the same. The PRO schemes' controls can be moved and resized (layout.txt, docs/19 §7). */
+enum { CTRL_CLASSIC = 0, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_RETIRED, CTRL_FLOW, CTRL_COUNT };
 enum { RES_AUTO = 0, RES_1X, RES_2X, RES_3X, RES_4X, RES_COUNT };          /* internal resolution */
 enum { QUALITY_LOW = 0, QUALITY_NORMAL, QUALITY_HIGH, QUALITY_COUNT };
 enum { SCREEN_FULL = 0, SCREEN_169, SCREEN_COUNT };              /* the match: whole screen or PSP 16:9 */
@@ -37,6 +37,7 @@ typedef struct {
     char vk_driver[64]; /* the Turnip driver chosen for Vulkan (its folder in <files>/drivers); "" = the system's */
     int tu_ubwc;        /* Turnip: enable_tp_ubwc_flag_hint (compressed framebuffers), on by default */
     int tu_s8;          /* Turnip: storage_8bit */
+    int flow_icons;     /* FLOW: 1 draws what each button does (flow_icons.h) instead of its name */
 } pes6_settings;
 
 /* Defaults, then whatever <io_root>/settings.txt says. */
