@@ -1411,6 +1411,14 @@ static void surface_size(void) {
 static void surface_create(void) {
     if (g_surf || !g_app->window) return;
     g_surf = 1;
+    /* The match is drawn at 60: say so, so a 90/120 Hz panel runs at 60 or a multiple of it and
+     * every picture is shown the same number of refreshes (API 30; env.txt PES6_REFRESH=0 skips) */
+    const char *rf = getenv("PES6_REFRESH");
+    if (!rf || *rf != '0') {
+        typedef int32_t (*set_fr_t)(ANativeWindow *, float, int8_t);
+        set_fr_t set_fr = (set_fr_t)dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate");
+        if (set_fr) set_fr(g_app->window, 60.0f, 1 /* FIXED_SOURCE */);
+    }
     pes6_vk_set_window(g_app->window);
     surface_size();
 }

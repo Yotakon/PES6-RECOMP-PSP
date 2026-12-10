@@ -843,9 +843,13 @@ static int vk_make_swapchain(void) {
     if (nm > 16) nm = 16;
     vkGetPhysicalDeviceSurfacePresentModesKHR(G.phys, G.surf, &nm, pm);
     VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;           /* pacing is the scheduler's job: never block on vsync if possible */
-    for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = VK_PRESENT_MODE_MAILBOX_KHR;
-    if (mode == VK_PRESENT_MODE_FIFO_KHR)
-        for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+    const char *want = getenv("PES6_VK_PRESENT");            /* fifo | mailbox | immediate (default: as before) */
+    if (want && !strcmp(want, "fifo")) { /* vsync: the display's own pace, no dropped or doubled pictures */ }
+    else {
+        for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = VK_PRESENT_MODE_MAILBOX_KHR;
+        if (mode == VK_PRESENT_MODE_FIFO_KHR)
+            for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+    }
     uint32_t n = cap.minImageCount + 1;
     if (cap.maxImageCount && n > cap.maxImageCount) n = cap.maxImageCount;
     if (n > VK_MAX_SC) n = VK_MAX_SC;
