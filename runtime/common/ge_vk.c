@@ -232,11 +232,12 @@ static int vk_open(int custom) {
     void *h = NULL;
 #ifdef PES6_ADRENOTOOLS
     if (custom) {
-        void *map = NULL;
         char redir[780];     /* the driver's own files (its shader cache) go to a folder of the app */
         snprintf(redir, sizeof redir, "%svk_file_redirect/", g_drv_tmp);
         mkdir(redir, 0700);
-        h = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM | ADRENOTOOLS_DRIVER_FILE_REDIRECT, g_drv_tmp, g_hook_dir, g_drv_dir, g_drv_name, redir, &map);
+        /* userMappingHandle must stay NULL unless ADRENOTOOLS_DRIVER_GPU_MAPPING_IMPORT is set:
+         * driver.cpp returns NULL when it is non-NULL and that flag is off. */
+        h = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM | ADRENOTOOLS_DRIVER_FILE_REDIRECT, g_drv_tmp, g_hook_dir, g_drv_dir, g_drv_name, redir, NULL);
         fprintf(stderr, "ge_vk: driver %s: %s\n", g_drv_name, h ? "loaded" : "could not be loaded");
         if (h && g_drv_guard[0]) {
             FILE *f = fopen(g_drv_guard, "w");

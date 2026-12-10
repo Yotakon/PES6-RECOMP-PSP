@@ -52,8 +52,11 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
   no activa libadrenotools.
 - **Carga:** `vk_open(1)` llama a `adrenotools_open_libvulkan(RTLD_NOW, CUSTOM |
   FILE_REDIRECT, <privado>/drivers_tmp/, <nativeLibraryDir>, <privado>/drivers/<slug>/,
-  <libraryName>, <privado>/drivers_tmp/vk_file_redirect/, …)`. Si devuelve NULL, `vk_open(0)`
-  hace `dlopen("libvulkan.so")`: el driver del sistema.
+  <libraryName>, <privado>/drivers_tmp/vk_file_redirect/, NULL)`. El último argumento
+  (`userMappingHandle`) **debe ser NULL** si no se activa `GPU_MAPPING_IMPORT`: `driver.cpp`
+  devuelve NULL si es no-NULL y el flag está apagado, y el juego cae al driver del sistema
+  (así iba a ~35 fps con `turnipz-v0-5-0` sin cargarlo). Si devuelve NULL, `vk_open(0)` hace
+  `dlopen("libvulkan.so")`.
 - **Copia a almacenamiento privado:** el ZIP se importa a `<raíz>/drivers/<slug>/` (visible
   para el usuario), pero `dlopen` no puede ejecutar un `.so` desde `/sdcard` (montaje
   `noexec`). `vk_driver_setup` copia la carpeta a `<files>/drivers/<slug>/` y pasa esa copia
