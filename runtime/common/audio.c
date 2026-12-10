@@ -58,6 +58,7 @@ static channel g_ch[CHANNELS];
 static atomic_int g_sink;
 static uint64_t g_dropped;
 static atomic_uint g_underruns;
+static atomic_uint g_late;              /* frames thrown away for being too old */
 
 void pes6_audio_timeline(uint64_t *busy, int set) {
     for (int i = 0; i < CHANNELS; i++) { if (set) g_ch[i].busy_until = busy[i]; else busy[i] = g_ch[i].busy_until; }
@@ -252,6 +253,17 @@ void pes6_audio_pull(int16_t *out, int frames) {
             uint32_t cushion = pes6_match_at_60 ? PREBUFFER_60 : PREBUFFER;
             if (pes6_settings_current.latency == LATENCY_LOW) cushion /= 2;
             else if (pes6_settings_current.latency == LATENCY_HIGH) cushion *= 2;
+            /* A queue never shrinks by itself (the guest writes as fast as the device plays), so what
+             * piles up after a stall -- silence played, then the missed blocks delivered late -- stayed
+             * as delay on every sound that followed, up to the whole ring. Skip the old part. */
+            if (n > cushion + 2u * c->len + (uint32_t)chunk + 2048u) {
+                const uint32_t keep = cushion + c->len + (uint32_t)chunk;
+                atomic_fetch_add(&g_late, n - keep);
+                rd += n - keep;
+                n = keep;
+                atomic_store(&c->rd, rd);
+                c->fade_in = 256;                   /* a jump in the waveform: no click */
+            }
             if (!c->primed) {
                 if (n < cushion && c->idle_pulls < 8) continue;
                 c->primed = 1;
@@ -294,5 +306,6 @@ void pes6_audio_report(FILE *out) {
                 (double)c->frames / RATE);
     }
     if (atomic_load(&g_underruns)) fprintf(out, "audio: %u underruns (a channel ran dry while being fed)\n", atomic_load(&g_underruns));
+    if (atomic_load(&g_late)) fprintf(out, "audio: %.1f s skipped to catch up after stalls\n", (double)atomic_load(&g_late) / RATE);
     if (g_dropped) fprintf(out, "audio: %.1f s dropped (host sink full)\n", (double)g_dropped / RATE);
 }
