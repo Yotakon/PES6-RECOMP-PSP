@@ -846,6 +846,11 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     return 1;
 }
 
+/* A skipped frame: the queued commands are dropped (nothing was sent to the GPU yet). */
+void pes6_ge_gl_drop_frame(void) {
+    g_ncmds = g_nverts = 0;
+}
+
 void pes6_ge_gl_present_pixels(const uint32_t *rgba, int win_w, int win_h) {
     glBindTexture(GL_TEXTURE_2D, G.cpu_tex);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 480, 272, GL_RGBA, GL_UNSIGNED_BYTE, rgba);

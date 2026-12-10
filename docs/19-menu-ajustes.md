@@ -262,3 +262,11 @@ Para quien juega con mando físico: la lista de esquemas de la pantalla **Contro
 `main.c`); el mando conectado sigue igual, y los botones ya se ocultaban solos al detectar uno.
 Se guarda como `controls=6` (`CTRL_OFF` en `settings.h`); cualquier otro esquema lo devuelve.
 La lista baja a filas de 18 px para que quepan los seis esquemas sin mover «Correr al borde» ni Editar.
+
+## 10/12/2026 — frameskip para bajar temperatura
+
+El port ya mantiene 60 fps a x3/x4, así que el calor es trabajo de GPU. `PES6_FRAMESKIP=1` (o `auto`)
+descarta el cuadro antes de grabarlo (`pes6_ge_gl_drop_frame`): la lógica sigue a 60 Hz pero se dibujan
+la mitad de las imágenes, así que ese cuadro no cuesta ni CPU ni GPU. `auto` solo salta mientras el
+partido quede por debajo de 58,5 fps y deja de saltar al recuperarse. Es el "FrameSkip" de PPSSPP, sin
+tocar el ritmo del juego (a diferencia de Partido 30/60, que cambia la simulación).

@@ -1611,9 +1611,32 @@ static void setup_commentary(const char *dir, const char *mods) {
 /* One picture on its way to the screen: on the GE thread, behind the lists of its frame. */
 static atomic_int g_shows;
 
+/* Frame skip (PPSSPP's "FrameSkip"), the heat lever when the port already holds 60 fps: the game
+ * keeps its 60 Hz logic but every other picture is thrown away, so that frame costs neither CPU nor
+ * GPU. PES6_FRAMESKIP=1 draws every other frame; =auto only while the match stays under 58.5 fps. */
+static int g_fs_mode = -2;                 /* -2 unread, 0 off, 1 manual, 2 auto */
+static int g_fs_auto, g_fs_phase;
+
+static void frameskip_poll(double fps) {
+    if (g_fs_mode < 0) {
+        const char *e = getenv("PES6_FRAMESKIP");
+        g_fs_mode = !e || !*e ? 0 : !strcmp(e, "auto") ? 2 : atoi(e) ? 1 : 0;
+    }
+    if (g_fs_mode == 2 && in_match()) {
+        if (!g_fs_auto && fps < 58.5) { g_fs_auto = 1; fprintf(stderr, "[frameskip] auto on (%.1f fps)\n", fps); }
+        else if (g_fs_auto && fps > 59.5) { g_fs_auto = 0; fprintf(stderr, "[frameskip] auto off\n"); }
+    } else if (g_fs_mode != 2) g_fs_auto = 0;
+}
+
+static int frame_skipped(void) {
+    if (g_fs_mode == 1) return (g_fs_phase++ & 1) != 0;      /* every other picture */
+    return g_fs_mode == 2 && g_fs_auto;
+}
+
 static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     const uint32_t fb = (uint32_t)fb_stride, stride = (uint32_t)(fb_stride >> 32);
     const int fmt = (int)(fmt_w_h & 0xFF), w = (int)((fmt_w_h >> 8) & 0xFFFFFF), h = (int)(fmt_w_h >> 32);
+    if (in_match() && frame_skipped()) { pes6_ge_gl_drop_frame(); atomic_fetch_sub(&g_shows, 1); return; }
     if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0)
         pes6_ge_gl_present_pixels(g_pixels, w, h);
     if (!getenv("PES6_NO_OVERLAY")) ov_draw();
@@ -1837,6 +1860,7 @@ static void on_vblank(void) {
                 }
             } else late = 0;
             net_status(fps);
+            frameskip_poll(fps);
         }
         if (last.tv_sec)
             fprintf(stderr, "[fps] %.1f  (scene %u frame %u) worst %d ms, %d over 50 ms; GE thread %.0f%%, game waits for it %.1f ms/frame; rss %.0f MB\n",

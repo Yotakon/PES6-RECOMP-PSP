@@ -2529,6 +2529,12 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     return 1;
 }
 
+/* A skipped frame: the queued commands are dropped, the GPU never sees them. */
+void pes6_ge_gl_drop_frame(void) {
+    g_ncmds = g_nverts = 0;
+    g_flush_seq++;
+}
+
 void pes6_ge_gl_present_pixels(const uint32_t *rgba, int win_w, int win_h) {
     (void)win_w; (void)win_h;
     vk_present_picture(NULL, rgba, 480, 272, 480, 272);
