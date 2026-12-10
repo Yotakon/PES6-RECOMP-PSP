@@ -185,6 +185,7 @@ static float g_stick_x, g_stick_y;      /* deflection, -1..1 (0 = released) */
 
 /* Scene 8 is a match and 14 training (the scene stack, docs/03-scenes.md). */
 static int in_match(void) {
+    if (!psp_mem.ram) return 0;             /* the menu: the game is not loaded yet */
     const uint32_t scene = psp_read32(PES6_SCENE_STACK);
     if (scene == PES6_SCENE_MATCH || scene == PES6_SCENE_TRAINING) return 1;
     /* A WIRELESS match runs inside scene 15: tell it from the lobby menus by
@@ -757,6 +758,9 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             g_tap_x = AMotionEvent_getX(ev, 0);
             g_tap_y = AMotionEvent_getY(ev, 0);
         }
+        /* Before the game is loaded the menu only wants the tap and the drag above. The match's
+         * controls below read the game's memory, which does not exist yet: that closed the app. */
+        if (!psp_mem.ram) return 1;
         int stick_seen = 0;
         const uint64_t now = now_ms();
         int32_t ids[MAX_FINGERS + 2], rids[MAX_FINGERS + 2];
