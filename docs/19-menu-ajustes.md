@@ -245,3 +245,12 @@ el idioma del teléfono: **español si el teléfono está en español, inglés e
 - Para agregar un idioma: un valor más en `PES6_LANG_*`, un argumento más en `L()` y una columna más en `SCHEME_TEXT`.
 - Comprobado dibujando el menú en los dos idiomas (programa de prueba en el scratchpad de la sesión). Regresión PASS.
   La APK compila; falta verla en el teléfono.
+
+## 10/12/2026 — una sola imagen: se quita la fila Calidad
+
+Decisión del usuario: los niveles Bajo/Normal/Alto solo cambiaban los samplers (bilineal o no, en la
+textura y en el blit) y la tabla de LOD; mipmaps, niebla, dithering y luces se generan igual en todos.
+Queda **una** imagen, la fiel a la PSP: filtrado del GE (nearest + mezcla de mips), blit suave a la
+pantalla y **High LOD** siempre activo (`main.c`, `pes6_ge_gl_configure(scale, 0, 1)` + `pes6_high_lod(1)`).
+La clave `quality` de `settings.txt` se sigue leyendo y guardando, pero ya no se usa. El host de
+escritorio conserva la suya para las capturas de regresión.

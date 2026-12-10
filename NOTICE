@@ -1,0 +1,15 @@
+Avisos de terceros
+==================
+
+Este repositorio se distribuye bajo GNU GPL v3.0 (ver LICENSE). Incluye o enlaza:
+
+- android_native_app_glue (third_party/android_native_app_glue/)
+  Apache License 2.0. Copyright (C) 2010 The Android Open Source Project.
+  Copia del NDK/AOSP, vendorizada para poder compilar sin NDK (Termux).
+
+- libadrenotools (third_party/libadrenotools/) — BSD-2-Clause. Ver su LICENSE.
+- psprecomp (third_party/psprecomp/) — MIT. Ver su LICENSE.
+- pspdecrypt (third_party/pspdecrypt/) — GPL-3.0. Ver su LICENSE.TXT.
+
+PES 6 y todo su contenido son propiedad de Konami. Este repositorio no incluye ni
+distribuye datos del juego: cada uno aporta su propia ISO.

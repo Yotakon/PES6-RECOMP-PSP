@@ -65,6 +65,23 @@ Cómo funciona (resumen): `gl_draw` (vértices, estado, fusión de comandos, pan
 
 Lo que **no** está comprobado: nada de esto se ha ejecutado todavía (solo compila y los shaders validan). Al primer arranque en un teléfono, mirar en `pes6.log` las líneas `ge_vk:` (GPU, swapchain, errores `VkResult`) y comparar capturas con OpenGL (`PES6_CAPTURE_FULL`). Conocido y a propósito: subir una textura, crear un destino o leer píxeles esperan a la cola (`vkQueueWaitIdle`); es lo primero a quitar si el perfil lo pide. Sin hacer: leer un framebuffer GPU como textura, factores de blend x2, alfa de destino como stencil (igual que en GL).
 
+## Presentación sin espera al vsync (10/12/2026, prueba de calor)
+
+OpenGL presenta con `eglSwapInterval(0)`: no espera al display, el ritmo lo pone el vblank emulado del
+planificador. Vulkan, en cambio, usaba **FIFO** por defecto, así que el *present* se quedaba dentro del
+driver esperando al vsync. En un Adreno 650 a 1920x1088 (x3) eso coincidía con 47 °C y ~30 % de uso, y con
+un `PES6_SPIN` (busy-wait del planificador) que arrancaba al primer cuadro a 56,8 fps y no paraba en todo el
+partido.
+
+Cambio: el modo por defecto pasa a **MAILBOX** (o IMMEDIATE si no está), la misma lógica que OpenGL;
+`PES6_VK_PRESENT=fifo` vuelve al comportamiento anterior y el log anota `ge_vk: present mode …`.
+Lo que hay que mirar en la prueba: temperatura con el mismo partido, `[fps]` (sigue 59,x) y, con
+`PES6_GL_TIMING=1`, la línea `[vk] per frame: … copy / record+submit / GPU wait`, que separa nuestro
+trabajo de CPU de la espera al driver.
+
+Compilar en el propio teléfono (sin SDK ni NDK): `VULKAN=1 tools/android_build.sh` detecta Termux, usa
+`tools/android-termux.cmake` + `tools/apk_add.py` (no hay `zip`) y firma con `build/keystore/pes6recomp.jks`.
+
 ## Fidelidad frente a PPSSPP (rama `vulkan-fidelidad`)
 
 - Se reproduce el mismo fotograma: volcado GE de PPSSPPHeadless (`--record-dump-at`), `tools/ge_dump/ppdmp2bin.py`

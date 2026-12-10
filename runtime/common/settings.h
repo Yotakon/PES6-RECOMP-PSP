@@ -27,7 +27,7 @@ typedef struct {
     int commentary;     /* 1: match commentary when a voice bank is installed (docs/24); always on */
     int controls;       /* touch scheme, CTRL_* (Android); sets move and rim_run */
     int res;            /* internal resolution, RES_*: 480x272 times 1-3, or by the screen */
-    int quality;        /* QUALITY_*: low = unfiltered everywhere, high = smoothed textures */
+    int quality;        /* legacy: read and saved, ignored. One picture now (main.c, 10/12/2026) */
     int screen;         /* SCREEN_*: the match fills a wide phone (docs/31) or keeps the PSP's 16:9 */
     int gfx;            /* GFX_*: the graphics engine (Android: OpenGL ES or Vulkan); read by loader.c too, as gfx=gl|vk */
     int rate;           /* MATCH_*: the match at the PSP's 30 Hz or at 60 (both sides of a WIRELESS match alike) */

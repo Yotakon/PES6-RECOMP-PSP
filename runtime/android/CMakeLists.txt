@@ -13,7 +13,13 @@ set(PSPRECOMP "${PES6_ROOT}/third_party/psprecomp")
 set(GEN       "${PES6_ROOT}/build/gen")
 set(GEN_OVL   "${PES6_ROOT}/build/gen_ovl")
 set(COMMON    "${PES6_ROOT}/runtime/common")
-set(GLUE      "${ANDROID_NDK}/sources/android/native_app_glue")
+# The NDK's copy when there is an NDK; the vendored AOSP one (Apache-2.0, third_party) otherwise
+# (Termux builds without an NDK).
+if(EXISTS "${PES6_ROOT}/third_party/android_native_app_glue/android_native_app_glue.c")
+    set(GLUE "${PES6_ROOT}/third_party/android_native_app_glue")
+else()
+    set(GLUE "${ANDROID_NDK}/sources/android/native_app_glue")
+endif()
 
 if(NOT EXISTS "${GEN}/pes6_funcs.c" OR NOT EXISTS "${GEN_OVL}/overlays_registry.c")
     message(FATAL_ERROR "generate the recompiled sources first (see AGENTS.md, quick commands)")
@@ -128,16 +134,23 @@ function(pes6_engine name vulkan)
     if(vulkan)
         file(GLOB GLSLC_DIRS LIST_DIRECTORIES true "${ANDROID_NDK}/shader-tools/*")
         find_program(GLSLC glslc HINTS ${GLSLC_DIRS})
-        if(NOT GLSLC)
-            message(FATAL_ERROR "PES6_VULKAN: glslc not found (it ships with the NDK in shader-tools/)")
+        if(GLSLC)
+            set(SPV_COMPILE "${GLSLC}" -O)
+        else()
+            # Termux has no NDK glslc: the glslang package does the same (-V = Vulkan SPIR-V).
+            find_program(GLSLANG_VALIDATOR glslangValidator)
+            if(NOT GLSLANG_VALIDATOR)
+                message(FATAL_ERROR "PES6_VULKAN: neither glslc (NDK shader-tools) nor glslangValidator found")
+            endif()
+            set(SPV_COMPILE "${GLSLANG_VALIDATOR}" -V)
         endif()
         set(SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/spv")
         file(MAKE_DIRECTORY "${SPV_DIR}")
         add_custom_command(OUTPUT "${SPV_DIR}/ge_vk_spv.h"
-            COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.vert" -o "${SPV_DIR}/ge.vert.spv"
-            COMMAND "${GLSLC}" -O "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
-            COMMAND "${GLSLC}" -O "${COMMON}/shaders/ov.vert" -o "${SPV_DIR}/ov.vert.spv"
-            COMMAND "${GLSLC}" -O "${COMMON}/shaders/ov.frag" -o "${SPV_DIR}/ov.frag.spv"
+            COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ge.vert" -o "${SPV_DIR}/ge.vert.spv"
+            COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
+            COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ov.vert" -o "${SPV_DIR}/ov.vert.spv"
+            COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ov.frag" -o "${SPV_DIR}/ov.frag.spv"
             COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv"
                     "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv" "${SPV_DIR}/ge_vk_spv.h"
             DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${COMMON}/shaders/ov.vert" "${COMMON}/shaders/ov.frag"

@@ -875,14 +875,19 @@ static int vk_make_swapchain(void) {
     VkPresentModeKHR pm[16];
     if (nm > 16) nm = 16;
     vkGetPhysicalDeviceSurfacePresentModesKHR(G.phys, G.surf, &nm, pm);
-    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;           /* pacing is the scheduler's job: never block on vsync if possible */
-    const char *want = getenv("PES6_VK_PRESENT");            /* fifo (default: vsync) | mailbox | immediate */
-    if (!want || !*want || !strcmp(want, "fifo")) { /* vsync: the display's own pace, no dropped or doubled pictures */ }
-    else {
+    /* The same pace the OpenGL backend keeps (eglSwapInterval(0)): the scheduler's emulated vblank is what
+     * sets the frame rate, so the present must not block inside the driver waiting for the display. Only
+     * PES6_VK_PRESENT=fifo goes back to blocking on vsync (docs/43). */
+    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
+    const char *want = getenv("PES6_VK_PRESENT");            /* fifo | mailbox (default) | immediate */
+    if (!(want && *want && !strcmp(want, "fifo"))) {
         for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = VK_PRESENT_MODE_MAILBOX_KHR;
         if (mode == VK_PRESENT_MODE_FIFO_KHR)
             for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
     }
+    fprintf(stderr, "ge_vk: present mode %s\n", mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox, no vsync wait"
+                                               : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate, no vsync wait"
+                                               : "fifo, vsync (PES6_VK_PRESENT=fifo)");
     uint32_t n = cap.minImageCount + 1;
     if (cap.maxImageCount && n > cap.maxImageCount) n = cap.maxImageCount;
     if (n > VK_MAX_SC) n = VK_MAX_SC;

@@ -3136,11 +3136,15 @@ void android_main(struct android_app *app) {
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     {
-        const pes6_settings *cs = &pes6_settings_current;      /* resolution and quality (settings.h) */
+        const pes6_settings *cs = &pes6_settings_current;      /* resolution (settings.h) */
         scale = pes6_settings_scale(cs, g_h);
-        pes6_ge_gl_configure(scale, cs->quality == QUALITY_HIGH, cs->quality != QUALITY_LOW);
+        /* One picture, the faithful one (10/12/2026, decision of the user): the GE's own sharp texture
+         * filtering with mip levels, a smooth blit to the panel, and the most detailed model at every
+         * distance. The old Low/Normal/High row only changed the samplers and this LOD table; mipmaps,
+         * fog, dithering and lights are generated either way, so the selector is gone. */
+        pes6_ge_gl_configure(scale, 0, 1);
         setup_commentary(dir, mods);
-        pes6_high_lod(cs->quality == QUALITY_HIGH);       /* Calidad alta: model detail at every distance */
+        pes6_high_lod(1);
         const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
         pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */
         /* the match in the screen's shape (docs/31), unless the player keeps the PSP's 16:9

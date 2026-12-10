@@ -562,7 +562,7 @@ void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *s
 
 /* ---- the rows ------------------------------------------------------------ */
 
-enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES, ROW_QUALITY,
+enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
        ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_KINDS };
 enum { CAT_DRV, CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
@@ -575,7 +575,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->android && l->drivers && l->s->gfx == GFX_VK) { kind[n++] = ROW_DRIVER; kind[n++] = ROW_DRVADD; if (l->s->vk_driver[0]) { kind[n++] = ROW_TUUBWC; kind[n++] = ROW_TUS8; } }
         break;
     case CAT_GFX:                                       /* picture, screen fit and match speed, together */
-        kind[n++] = ROW_RES; kind[n++] = ROW_QUALITY;
+        kind[n++] = ROW_RES;
         if (l->android) kind[n++] = ROW_SCREEN;
         kind[n++] = ROW_RATE;                           /* PES6-RECOMP: no camera row, the original game's */
         break;
@@ -613,7 +613,6 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_SCREEN:  return L("Screen", "Pantalla");
     case ROW_RATE:    return L("Match", "Partido");
     case ROW_RES:     return L("Resolution", "Resolución");
-    case ROW_QUALITY: return L("Quality", "Calidad");
     case ROW_CTLPAGE: return L("Virtual pad", "Mando virtual");
     case ROW_PADMAP:  return L("Gamepad buttons", "Mando físico");
     case ROW_PATCHES: return L("Patches", "Parches");
@@ -682,7 +681,6 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_HAND:     out[0] = L("Right", "Derecha"); out[1] = L("Left", "Izquierda"); *current = s->hand; return 2;
     case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816"; out[4] = "4x  1920x1088";
                        *current = s->res; return RES_COUNT;
-    case ROW_QUALITY:  out[0] = L("Low", "Baja"); out[1] = "Normal"; out[2] = L("High", "Alta"); *current = s->quality; return QUALITY_COUNT;
     default: return 0;
     }
 }
@@ -697,7 +695,6 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_SCREEN:  return L("Fill the screen or keep the PSP's 16:9.", "Llenar la pantalla o mantener el 16:9 de la PSP.");
     case ROW_RATE:    return L("60 fps needs a faster device.", "60 fps necesita un dispositivo más rápido.");
     case ROW_RES:     return L("Internal resolution; Auto fits the window.", "Resolución interna; Auto se ajusta a la ventana.");
-    case ROW_QUALITY: return L("Low: no filter. Normal: smoothed textures. High: also the most detailed models (High LOD).", "Baja: sin filtro. Normal: texturas suavizadas. Alta: además los modelos más detallados (High LOD).");
     case ROW_CTLPAGE: return L("Pick a touch layout or move the buttons.", "Elige un esquema táctil o mueve los botones.");
     case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
@@ -731,7 +728,6 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_OUTPUT:   s->mono = choice; break;
     case ROW_LATENCY:  s->latency = choice; break;
     case ROW_RES:      s->res = choice; break;
-    case ROW_QUALITY:  s->quality = choice; break;
     default: break;
     }
 }

@@ -45,12 +45,36 @@ if [ "$RELEASE" = 1 ]; then
     [ -f "$RKS" ] && [ -f "$RKS.pass" ] || { echo "release: no key at $RKS (+ $RKS.pass)"; exit 1; }
 fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-NDK="${ANDROID_NDK_HOME:-$( (ls -d "$SDK"/ndk/*/ /opt/homebrew/share/android-commandlinetools/ndk/*/ 2>/dev/null || true) | sort | tail -1)}"
-NDK="${NDK%/}"
-BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
-PLATFORM="$(ls -d "$SDK"/platforms/android-3[4-9]* | sort -V | head -1)"
-ADB="$SDK/platform-tools/adb"
+# Termux / the phone itself: no SDK and no NDK, but Termux's clang with ndk-sysroot and
+# ndk-multilib, plus aapt2/d8/apksigner/openjdk. The same script then compiles libpes6*.so
+# for aarch64-linux-android26 with tools/android-termux.cmake and packages the APK by hand
+# (tools/apk_add.py instead of zip, no zipalign: extractNativeLibs=true).
+TERMUX=0
+if [ -x "${PREFIX:-}/bin/aarch64-linux-android-clang" ] && [ -z "${ANDROID_NDK_HOME:-}" ] &&
+   [ ! -d "${ANDROID_HOME:-/nonexistent}/ndk" ]; then
+    TERMUX=1
+fi
+if [ "$TERMUX" = 1 ]; then
+    SDK="${PREFIX}"
+    NDK=""
+    BT="$PREFIX/bin"
+    JAR="${ANDROID_JAR:-$HOME/android-platform/android-34/android.jar}"
+    [ -f "$JAR" ] || { echo "Termux: no android.jar (set ANDROID_JAR)"; exit 1; }
+    PLATFORM="$(dirname "$JAR")"
+    ADB="$PREFIX/bin/adb"
+    TOOLCHAIN="$ROOT/tools/android-termux.cmake"
+else
+    SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+    NDK="${ANDROID_NDK_HOME:-$( (ls -d "$SDK"/ndk/*/ /opt/homebrew/share/android-commandlinetools/ndk/*/ 2>/dev/null || true) | sort | tail -1)}"
+    NDK="${NDK%/}"
+    BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+    PLATFORM="$(ls -d "$SDK"/platforms/android-3[4-9]* | sort -V | head -1)"
+    JAR="$PLATFORM/android.jar"
+    ADB="$SDK/platform-tools/adb"
+    TOOLCHAIN="$NDK/build/cmake/android.toolchain.cmake"
+fi
+# Into the APK: zip is not in Termux; apk_add.py replaces entries in place.
+apk_add() { python3 "$ROOT/tools/apk_add.py" "$@"; }
 OUT="$ROOT/build/android"
 ABI=${ABI:-arm64-v8a}   # x86_64 para emulador (CI)
 PKG=com.pes6port
@@ -58,8 +82,13 @@ APK=pes6port.apk
 [ "$ISO" = 1 ] && { PKG=com.pes6port.iso; APK=pes6port-iso.apk; }
 PRODUCT=${PRODUCT-}               # a patch the app plays alone (product.h); empty: every patch (docs/38)
 PATCHES=${PATCHES-}              # the patches the APK brings preinstalled (docs/38 §7)
-[ -d "$NDK" ] || { echo "Android NDK not found (set ANDROID_NDK_HOME)"; exit 1; }
-echo "NDK: $NDK"; echo "build-tools: $BT"; echo "platform: $PLATFORM"
+if [ "$TERMUX" = 0 ]; then
+    [ -d "$NDK" ] || { echo "Android NDK not found (set ANDROID_NDK_HOME)"; exit 1; }
+    echo "NDK: $NDK"
+else
+    echo "Termux: clang aarch64-linux-android26 + ndk-sysroot/ndk-multilib"
+fi
+echo "build-tools: $BT"; echo "platform: $PLATFORM"
 # The EBOOT the generated code comes from: a decrypted ISO must give exactly it (docs/35).
 eboot_defs() {
     [ -f "$ROOT/build/EBOOT.elf" ] || { echo "-DPES6_EBOOT_SIZE=0 -DPES6_EBOOT_FNV=0"; return; }
@@ -73,8 +102,10 @@ print('-DPES6_EBOOT_SIZE=%d -DPES6_EBOOT_FNV=0x%016xull' % (len(d), h))
 PY
 }
 
+TERMUX_CMAKE=()
+[ "$TERMUX" = 1 ] && TERMUX_CMAKE=(-DCMAKE_SYSTEM_NAME=Linux)
 cmake -S "$ROOT/runtime/android" -B "$ROOT/runtime/android/build" \
-      -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+      -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" "${TERMUX_CMAKE[@]}" \
       -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
       -DPES6_APP_VERSION="$VERSION" -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" -DPES6_VULKAN="$([ -n "${VULKAN:-}" ] && echo ON || echo OFF)" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
   || { mkdir -p "$OUT"; tail -20 "$OUT.cmake.log"; exit 1; }
@@ -90,7 +121,8 @@ mkdir -p "$OUT/pkg/lib/$ABI"
 # libpes6.so picks the engine (loader.c); libpes6_gl.so / libpes6_vk.so are the game itself
 for lib in libpes6.so libpes6_gl.so libpes6_vk.so libhook_impl.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so; do
     [ -f "$ROOT/runtime/android/build/$lib" ] || continue
-    "$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -o "$OUT/pkg/lib/$ABI/$lib" "$ROOT/runtime/android/build/$lib"
+    if [ "$TERMUX" = 1 ]; then STRIP=llvm-strip; else STRIP=$("$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -h >/dev/null 2>&1 && echo "$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip); fi
+    "$STRIP" -o "$OUT/pkg/lib/$ABI/$lib" "$ROOT/runtime/android/build/$lib"
 done
 # Launcher icon (tools/app_icon.py): from the user's logo in mods/app_icon/ when there is
 # one (not versioned), else a plain one.
@@ -99,22 +131,23 @@ if [ -d "$ROOT/assets/app_icon_res" ]; then rm -rf "$OUT/res"; mkdir -p "$OUT/re
 else python3 "$ROOT/tools/app_icon.py" ${ICON_SRC:+"$ICON_SRC"} "$OUT/res"; fi
 cp -R "$ROOT/runtime/android/res/." "$OUT/res/"     # the theme (values*/styles.xml): screen cutout
 "$BT/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
-"$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM/android.jar" \
+"$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" \
     --manifest "$ROOT/runtime/android/AndroidManifest.xml" "$OUT/res.zip" \
     $( [ "$ISO" = 1 ] && echo --rename-manifest-package "$PKG" ) \
     --version-name "$VERSION" --version-code "$VERSION_CODE" --replace-version
-(cd "$OUT/pkg" && zip -q -r ../base.apk lib)
+apk_add "$OUT/base.apk" lib "$OUT/pkg/lib"
 # Java helpers (Wi-Fi Direct): classes.dex at the APK root.
 mkdir -p "$OUT/classes" "$OUT/dex"
-javac --release 8 -cp "$PLATFORM/android.jar" -d "$OUT/classes" $(find "$ROOT/runtime/android/java" -name '*.java')
-"$BT/d8" --release --min-api 26 --lib "$PLATFORM/android.jar" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
-(cd "$OUT/dex" && zip -q ../base.apk classes.dex)
+javac --release 8 -cp "$JAR" -d "$OUT/classes" $(find "$ROOT/runtime/android/java" -name '*.java')
+"$BT/d8" --release --min-api 26 --lib "$JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+apk_add "$OUT/base.apk" classes.dex "$OUT/dex/classes.dex"
 if [ "$BUNDLE" = 1 ]; then
     # -0: stored, so the host reads the ISO in place (AAsset_openFileDescriptor64).
     mkdir -p "$OUT/pkg/assets"
     ln -f "$ROOT/build/EBOOT.elf" "$OUT/pkg/assets/EBOOT.elf"
     ln -f "$ROOT/data/pes6.iso" "$OUT/pkg/assets/pes6.iso"
-    (cd "$OUT/pkg" && zip -q -0 ../base.apk assets/EBOOT.elf assets/pes6.iso)
+    apk_add "$OUT/base.apk" assets/EBOOT.elf "$OUT/pkg/assets/EBOOT.elf" --stored
+    apk_add "$OUT/base.apk" assets/pes6.iso "$OUT/pkg/assets/pes6.iso" --stored
 fi
 if [ "$MODS" = 1 ]; then
     # What goes in, as paths under mods/ (one per line), then linked into assets/mods/ with
@@ -156,9 +189,14 @@ with open(os.path.join(dst, 'index.txt'), 'w') as ix:
                 h.update(chunk)
         ix.write('%s %d %s\n' % (rel, os.path.getsize(a), h.hexdigest()))
 PY
-    [ -s "$OUT/pkg/assets/mods/index.txt" ] && (cd "$OUT/pkg" && zip -q -r ../base.apk assets/mods)
+    [ -s "$OUT/pkg/assets/mods/index.txt" ] && apk_add "$OUT/base.apk" assets/mods "$OUT/pkg/assets/mods"
 fi
-"$BT/zipalign" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"; rm -f "$OUT/base.apk"   # disk: one copy at a time
+if [ "$TERMUX" = 1 ]; then
+    # No zipalign in Termux: extractNativeLibs=true extracts the libraries, so alignment is not needed.
+    mv "$OUT/base.apk" "$OUT/aligned.apk"
+else
+    "$BT/zipalign" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"; rm -f "$OUT/base.apk"   # disk: one copy at a time
+fi
 KS="$ROOT/build/android-debug.keystore"
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug \
     -dname "CN=PES6PORT debug" -keyalg RSA -keysize 2048 -validity 10000 > /dev/null 2>&1
