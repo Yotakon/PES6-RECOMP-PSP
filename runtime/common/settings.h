@@ -11,7 +11,7 @@ enum { HAND_RIGHT = 0, HAND_LEFT };          /* touch layout */
  * to add L (up) or R (down); PRO_KEYS is PRO with buttons for L+square, R+square, L+triangle,
  * R+triangle instead of the flicks. CTRL_RETIRED was PRO with a d-pad (redundant with CLASSIC):
  * its number stays so saved files keep meaning the same. The PRO schemes' controls can be moved and resized (layout.txt, docs/19 §7). */
-enum { CTRL_CLASSIC = 0, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_RETIRED, CTRL_FLOW, CTRL_OFF, CTRL_COUNT };
+enum { CTRL_CLASSIC = 0, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_RETIRED, CTRL_FLOW, CTRL_COUNT };
 enum { RES_AUTO = 0, RES_1X, RES_2X, RES_3X, RES_4X, RES_COUNT };          /* internal resolution */
 enum { QUALITY_LOW = 0, QUALITY_NORMAL, QUALITY_HIGH, QUALITY_COUNT };
 enum { SCREEN_FULL = 0, SCREEN_169, SCREEN_COUNT };              /* the match: whole screen or PSP 16:9 */
@@ -34,7 +34,7 @@ typedef struct {
     char version[64];   /* game version id (docs/17), "" = the last one */
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */
     char lobby[80];     /* the lobby server host:port; "" the one built in (online.h) */
-    char vk_driver[64]; /* the Turnip driver chosen for Vulkan (its folder in <files>/drivers); "" = the system's */
+    char vk_driver[64]; /* the Turnip driver chosen for Vulkan (its folder under <root>/drivers); "" = the system's */
     int tu_ubwc;        /* Turnip: enable_tp_ubwc_flag_hint (compressed framebuffers), on by default */
     int tu_s8;          /* Turnip: storage_8bit */
     int vol;            /* the whole output, percent (0..150) */
@@ -42,6 +42,7 @@ typedef struct {
     int vol_amb;        /* the stadium's ambient loop, percent (0..100) */
     int mono;           /* 1: both speakers play the same */
     int latency;        /* LATENCY_*: how much sound is kept queued */
+    int pad;            /* 1: the touch pad (buttons and stick) is drawn and takes touches; 0 for a controller */
     int padmap[8];      /* the gamepad's key (Android keycode) for each PADMAP_*; 0 = the usual one */
 } pes6_settings;
 enum { PADMAP_CROSS, PADMAP_CIRCLE, PADMAP_SQUARE, PADMAP_TRIANGLE, PADMAP_L, PADMAP_R, PADMAP_START, PADMAP_SELECT, PADMAP_COUNT };

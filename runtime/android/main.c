@@ -23,6 +23,7 @@
  *   bottom centre          SELECT / START
  */
 #include <android_native_app_glue.h>
+#include <android/api-level.h>
 #include <android/asset_manager.h>
 #include <android/configuration.h>
 #include <android/log.h>
@@ -85,6 +86,9 @@ void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, cons
 #include "patch.h"
 
 #include <jni.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -252,7 +256,7 @@ static int pro_mode(void) {
     return c == CTRL_PRO || c == CTRL_PRO_KEYS || c == CTRL_FLOW;
 }
 static int flow_mode(void) { return pes6_settings_current.controls == CTRL_FLOW; }
-static int pad_off(void) { return pes6_settings_current.controls == CTRL_OFF; }
+static int pad_off(void) { return !pes6_settings_current.pad; }
 /* The stick's edge sprints (Controles' switch, settings.rim_run); off, R does, and FLOW gets a Dash
  * button of its own (the user's request, 2/11). */
 static int edge_sprint(void) { return pes6_settings_current.rim_run; }
@@ -2471,6 +2475,130 @@ static int gpu_is_adreno(void) {
     return g && strstr(g, "Adreno");
 }
 
+/* libadrenotools needs the hidden linker namespace API (Android 9, API 28) and KGSL. Without both,
+ * the system's driver is the only option and the menu hides the Driver row (as Eden does). */
+static int custom_driver_supported(void) {
+#ifdef PES6_ADRENOTOOLS
+    return android_get_device_api_level() >= 28 && access("/dev/kgsl-3d0", F_OK) == 0;
+#else
+    return 0;
+#endif
+}
+
+/* libadrenotools loads the driver's .so with dlopen, and Android does not let an app execute a library
+ * from shared storage (/sdcard is mounted noexec and the linker rejects it). The zip is imported to
+ * <root>/drivers so the player can see it, but the copy used at run time lives in the app's private
+ * folder. These helpers keep that copy in sync without rewriting 20 MB on every start. */
+static int drv_copy_file(const char *src, const char *dst, const struct stat *st) {
+    int in = open(src, O_RDONLY | O_CLOEXEC);
+    if (in < 0) return -1;
+    int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st->st_mode & 0777);
+    if (out < 0) { close(in); return -1; }
+    char buf[65536];
+    int rc = 0;
+    for (;;) {
+        ssize_t n = read(in, buf, sizeof buf);
+        if (n < 0) { rc = -1; break; }
+        if (n == 0) break;
+        char *p = buf;
+        while (n > 0) {
+            ssize_t w = write(out, p, (size_t)n);
+            if (w <= 0) { rc = -1; break; }
+            p += w; n -= w;
+        }
+        if (rc != 0) break;
+    }
+    close(in);
+    struct timespec ts[2] = { st->st_atim, st->st_mtim };   /* keep mtime: drv_tree_same compares it */
+    if (futimens(out, ts) != 0) rc = -1;
+    if (close(out) != 0) rc = -1;
+    if (rc != 0) unlink(dst);
+    return rc;
+}
+
+static int drv_mkdirs(const char *path) {
+    char tmp[1024];
+    if (snprintf(tmp, sizeof tmp, "%s", path) >= (int)sizeof tmp) return -1;
+    for (char *p = tmp + 1; *p; p++) {
+        if (*p != '/') continue;
+        *p = 0;
+        if (mkdir(tmp, 0755) != 0 && errno != EEXIST) return -1;
+        *p = '/';
+    }
+    return (mkdir(tmp, 0755) == 0 || errno == EEXIST) ? 0 : -1;
+}
+
+static int drv_rm_rf(const char *path) {
+    struct stat st;
+    if (lstat(path, &st) != 0) return 0;
+    if (!S_ISDIR(st.st_mode)) return unlink(path);
+    DIR *d = opendir(path);
+    if (!d) return -1;
+    int rc = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char sub[1200];
+        if (snprintf(sub, sizeof sub, "%s/%s", path, e->d_name) >= (int)sizeof sub) { rc = -1; continue; }
+        if (drv_rm_rf(sub) != 0) rc = -1;
+    }
+    closedir(d);
+    if (rmdir(path) != 0) rc = -1;
+    return rc;
+}
+
+/* Every file of `src` is already in `dst` with the same size and mtime (the driver has not changed). */
+static int drv_tree_same(const char *src, const char *dst) {
+    DIR *d = opendir(src);
+    if (!d) return 0;
+    int same = 1;
+    struct dirent *e;
+    while (same && (e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char a[1200], b[1200];
+        if (snprintf(a, sizeof a, "%s/%s", src, e->d_name) >= (int)sizeof a ||
+            snprintf(b, sizeof b, "%s/%s", dst, e->d_name) >= (int)sizeof b) { same = 0; break; }
+        struct stat sa, sb;
+        if (lstat(a, &sa) != 0) { same = 0; break; }
+        if (S_ISDIR(sa.st_mode)) { same = drv_tree_same(a, b); continue; }
+        if (!S_ISREG(sa.st_mode)) continue;              /* links are not part of a driver */
+        if (stat(b, &sb) != 0 || !S_ISREG(sb.st_mode) || sb.st_size != sa.st_size ||
+            sb.st_mtime != sa.st_mtime) same = 0;
+    }
+    closedir(d);
+    return same;
+}
+
+static int drv_copy_tree(const char *src, const char *dst) {
+    struct stat st;
+    if (lstat(src, &st) != 0) return -1;
+    if (S_ISDIR(st.st_mode)) {
+        if (drv_mkdirs(dst) != 0) return -1;
+        DIR *d = opendir(src);
+        if (!d) return -1;
+        int rc = 0;
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            char a[1200], b[1200];
+            if (snprintf(a, sizeof a, "%s/%s", src, e->d_name) >= (int)sizeof a ||
+                snprintf(b, sizeof b, "%s/%s", dst, e->d_name) >= (int)sizeof b) { rc = -1; continue; }
+            if (drv_copy_tree(a, b) != 0) rc = -1;
+        }
+        closedir(d);
+        return rc;
+    }
+    if (!S_ISREG(st.st_mode)) return 0;                  /* ignore links and special files */
+    return drv_copy_file(src, dst, &st);
+}
+
+/* Make <private>/drivers/<slug>/ match the imported <root>/drivers/<slug>/. */
+static int drv_stage(const char *src, const char *dst) {
+    if (drv_tree_same(src, dst)) return 0;
+    drv_rm_rf(dst);
+    return drv_copy_tree(src, dst);
+}
+
 /* The Turnip driver chosen in the menu (docs/44-turnip.md), told to the Vulkan engine before it starts.
  * A mark file stays while a custom driver has not shown a few frames: if the app died with it, this
  * start finds the mark and goes back to the system's driver. */
@@ -2478,13 +2606,15 @@ static int gpu_is_adreno(void) {
 static void vk_driver_setup(const char *dir) {
     pes6_settings s;
     pes6_settings_load(&s, dir);
-    char drv[700], tmp[720], guard[720];
+    char drv[700], run[720], tmp[720], guard[720];
     snprintf(drv, sizeof drv, "%s/drivers/", dir);
+    snprintf(run, sizeof run, "%s/drivers/", g_app->activity->internalDataPath);       /* dlopen cannot use /sdcard */
     snprintf(tmp, sizeof tmp, "%s/drivers_tmp/", g_app->activity->internalDataPath);   /* the driver's libraries need an executable place: private storage */
     snprintf(guard, sizeof guard, "%s/drivers/.trying", dir);
     char top[720];
     snprintf(top, sizeof top, "%s/drivers", dir);
     mkdir(top, 0755);
+    drv_mkdirs(run);
     mkdir(tmp, 0755);
     if (access(guard, F_OK) == 0) {
         unlink(guard);
@@ -2507,9 +2637,14 @@ static void vk_driver_setup(const char *dir) {
         snprintf(pc, sizeof pc, "%s/cache/pipeline_cache_%s.bin", dir, s.vk_driver[0] ? s.vk_driver : "system");
         pes6_vk_set_cache(pc);
     }
+    if (s.vk_driver[0] && (strchr(s.vk_driver, '/') || strstr(s.vk_driver, ".."))) {
+        LOGE("driver %s: invalid name, the system's is used", s.vk_driver);
+        s.vk_driver[0] = 0;
+    }
     if (!s.vk_driver[0]) { pes6_vk_set_driver("", "", tmp, "", guard); return; }
-    char sub[800], meta[900], txt[2048] = "", lib[128] = "";
+    char sub[800], runsub[820], meta[900], txt[2048] = "", lib[128] = "";
     snprintf(sub, sizeof sub, "%s%s/", drv, s.vk_driver);
+    snprintf(runsub, sizeof runsub, "%s%s/", run, s.vk_driver);
     snprintf(meta, sizeof meta, "%smeta.json", sub);
     FILE *f = fopen(meta, "rb");
     if (f) { const size_t k = fread(txt, 1, sizeof txt - 1, f); fclose(f); txt[k] = 0; }
@@ -2517,6 +2652,7 @@ static void vk_driver_setup(const char *dir) {
     if (p) p = strchr(p + 13, ':');
     if (p) p = strchr(p, '"');
     if (p) { size_t n = 0; for (p++; *p && *p != '"' && n + 1 < sizeof lib; p++) lib[n++] = *p; lib[n] = 0; }
+    if (strchr(lib, '/') || strstr(lib, "..")) lib[0] = 0;
     Dl_info di;
     char hook[600] = "";
     if (dladdr((void *)vk_driver_setup, &di) && di.dli_fname) {
@@ -2525,8 +2661,13 @@ static void vk_driver_setup(const char *dir) {
         if (sl) *sl = 0;
     }
     if (!lib[0] || !hook[0]) { LOGE("driver %s: incomplete, the system's is used", s.vk_driver); pes6_vk_set_driver("", "", tmp, "", guard); return; }
-    LOGE("driver: %s (%s) hooks in %s", s.vk_driver, lib, hook);
-    pes6_vk_set_driver(sub, lib, tmp, hook, guard);
+    if (drv_stage(sub, runsub) != 0) {
+        LOGE("driver %s: could not copy it to private storage, the system's is used", s.vk_driver);
+        pes6_vk_set_driver("", "", tmp, "", guard);
+        return;
+    }
+    LOGE("driver: %s (%s) hooks in %s, private copy %s", s.vk_driver, lib, hook, runsub);
+    pes6_vk_set_driver(runsub, lib, tmp, hook, guard);
 }
 #endif
 
@@ -2555,7 +2696,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
 #if defined(__aarch64__)
         static char drvdir[900];
         snprintf(drvdir, sizeof drvdir, "%s/drivers", io_root);
-        if (gpu_is_adreno()) pes6_launcher_set_drivers(&l, drvdir);     /* Turnip: Adreno GPUs only */
+        if (gpu_is_adreno() && custom_driver_supported()) pes6_launcher_set_drivers(&l, drvdir);     /* Turnip: Adreno GPUs only */
 #endif
 #ifndef PES6_USE_VK
         snprintf(g_run_drv, sizeof g_run_drv, "%s", settings.vk_driver);

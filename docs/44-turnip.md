@@ -1,8 +1,8 @@
 # 44 — Drivers Turnip (Vulkan) y pantalla de configuración inicial
 
-Estado: **investigación, sin implementar** (9/12/2026). La pantalla de configuración
-inicial se desarrolla en otra sesión; este documento fija cómo encajan en ella el selector
-de motor y los drivers Turnip. Depende de `docs/43-vulkan.md` (backend `ge_vk.c`).
+Estado: **implementado** (9/12/2026, endurecido 10/12/2026). Falta la prueba en un Adreno
+real y la descarga de drivers desde Internet (hoy se importa un ZIP). Depende de
+`docs/43-vulkan.md` (backend `ge_vk.c`).
 
 ## 1. Qué es y qué no es
 - Turnip = driver Vulkan de código abierto (Mesa) para GPU **Qualcomm Adreno** (A6xx/A7xx).
@@ -31,37 +31,54 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
   a `dlopen("libvulkan.so")` (driver del sistema). Requiere Android ≥ 9 aprox.; los
   drivers actuales piden Android 12-14.
 
-## 3. Cambios necesarios en nuestro código
-1. **Resolución de símbolos Vulkan.** `ge_vk.c` y `main.c` hoy enlazan `-lvulkan` y llaman a
-   `vkXxx` directamente. Con driver propio hay que usar el handle devuelto: cargar
-   `vkGetInstanceProcAddr` con `dlsym(h, ...)` y resolver el resto en una tabla (estilo
-   volk, o la cabecera `vk_no_prototypes` + `PFN_*`). Es mecánico: ~120 funciones.
-2. `pes6_vk_set_driver(dir, name)` (nuevo): la configuración inicial la fija antes de
-   `pes6_ge_gl_enable`; vacío = driver del sistema.
-3. **Fallo seguro:** si `vkCreateInstance`/`vkEnumeratePhysicalDevices` falla con el driver
-   custom, reintentar con el del sistema y, si también falla, caer a OpenGL ES. Marcar la
-   opción como "falló" en `env.txt` para no entrar en bucle de cierres.
-4. **Dependencia:** añadir libadrenotools como submódulo en `third_party/libadrenotools`
-   (+ `linkernsbypass`, que trae como submódulo) y compilarlo en `runtime/android/CMakeLists.txt`
-   bajo `PES6_VULKAN`. Solo arm64-v8a (en x86_64 del emulador se omite).
-5. **Licencia:** BSD-2 (libadrenotools) y MIT (Mesa/Turnip) son compatibles con GPL-3; los
-   ZIP de drivers no se incluyen en el APK, los aporta el usuario (como la ISO).
+## 3. Implementación en este fork (hecho)
 
-## 4. Interfaz (para la sesión de la pantalla inicial)
-- Selector **Motor gráfico**: `OpenGL ES` | `Vulkan`. Por defecto OpenGL ES hasta validar
-  Vulkan en dispositivo; Vulkan deshabilitado si `vkEnumerateInstanceVersion` no existe o no
-  hay `VkPhysicalDevice` con cola gráfica.
-- Si Vulkan: lista **Driver**: `Sistema` + drivers instalados + `Instalar driver (ZIP)…`
-  (selector de archivos). Mostrar solo si el nombre de GPU (`pes6_vk_gpu_name`) contiene
-  "Adreno"; si no, ocultar y explicar "Turnip solo para Adreno".
-- Instalar = descomprimir el ZIP en `<files>/drivers/<nombre>/` y leer `meta.json`
-  (`name`, `libraryName`, `minApi`). Validar que `minApi` ≤ API del teléfono.
-- Persistencia: claves en `env.txt` (el mecanismo actual): `PES6_GFX=gl|vk`,
-  `PES6_VK_DRIVER=<carpeta>`. `main.c` las lee antes de crear superficie.
-- **Elegir motor en tiempo de ejecución** exige tener ambos backends en la misma librería:
-  prefijar los símbolos públicos de `ge_gl.c` (`gl_`→`glb_`) y `ge_vk.c` (`vkb_`) detrás de
-  una tabla de funciones `pes6_ge_ops` que `ge.c` usa. La superficie nativa solo admite una
-  API a la vez, así que cambiar de motor requiere reiniciar la actividad (el menú lo avisa).
+| Pieza | Dónde |
+|---|---|
+| Carga dinámica de Vulkan (`vkGetInstanceProcAddr` + tabla `PFN_*`, sin `-lvulkan`) | `runtime/common/ge_vk.c` |
+| `pes6_vk_set_driver(dir, name, tmp, hook, guard)` y `pes6_vk_set_cache` | `ge_vk.c`; los llama `vk_driver_setup` en `runtime/android/main.c` |
+| libadrenotools + linkernsbypass (BSD-2), solo arm64-v8a | `third_party/libadrenotools/`; `PES6_ADRENOTOOLS` en `runtime/android/CMakeLists.txt` |
+| Hooks `libhook_impl.so`, `libmain_hook.so`, `libfile_redirect_hook.so`, `libgsl_alloc_hook.so` en el APK | `tools/android_build.sh` los copia a `lib/arm64-v8a/`; `extractNativeLibs="true"` |
+| Importar un ZIP (`meta.json` + `.so`) | `pes6_driver_import` en `runtime/common/patch.c` |
+| Menú **Drivers y Renderizado** | `runtime/common/launcher.c` (`ROW_DRIVER`, `ROW_DRVADD`, `ROW_TUUBWC`, `ROW_TUS8`) |
+| Ajustes | `vk_driver`, `tu_ubwc`, `tu_s8` en `runtime/common/settings.[ch]` |
+
+- **Compilar:** `VULKAN=1 tools/android_build.sh …` (CMake `-DPES6_VULKAN=ON`). En x86_64 no
+  se compila libadrenotools y el motor Vulkan usa el driver del sistema.
+- **Carga:** `vk_open(1)` llama a `adrenotools_open_libvulkan(RTLD_NOW, CUSTOM |
+  FILE_REDIRECT, <privado>/drivers_tmp/, <nativeLibraryDir>, <privado>/drivers/<slug>/,
+  <libraryName>, <privado>/drivers_tmp/vk_file_redirect/, …)`. Si devuelve NULL, `vk_open(0)`
+  hace `dlopen("libvulkan.so")`: el driver del sistema.
+- **Copia a almacenamiento privado:** el ZIP se importa a `<raíz>/drivers/<slug>/` (visible
+  para el usuario), pero `dlopen` no puede ejecutar un `.so` desde `/sdcard` (montaje
+  `noexec`). `vk_driver_setup` copia la carpeta a `<files>/drivers/<slug>/` y pasa esa copia
+  a libadrenotools; si tamaño y `mtime` no cambian, no vuelve a copiar. Un fallo de copia deja
+  el driver del sistema.
+- **Fallo seguro:** si `vkCreateInstance`, la superficie o `vkEnumeratePhysicalDevices`
+  fallan con el driver custom, se reintenta con el del sistema. Además se escribe
+  `<raíz>/drivers/.trying` al cargar el custom y se borra tras 120 cuadros presentados; si la
+  app muere antes, el siguiente arranque ve la marca, borra `vk_driver` de `env.txt` y vuelve
+  al sistema. Si tampoco hay Vulkan, `main.c` pone `gfx=gl` y reinicia con OpenGL ES.
+- **Variables para Turnip:** con un driver elegido se pone
+  `FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=<0|1>,storage_8bit=<0|1>` antes de abrirlo (filas
+  **Turnip: UBWC** y **Turnip: almacén 8 bits**). La caché de pipelines es
+  `<raíz>/cache/pipeline_cache_<driver|system>.bin`, una por driver.
+- **Licencia:** BSD-2 (libadrenotools) y MIT (Mesa/Turnip) son compatibles con GPL-3; los ZIP
+  de drivers no se incluyen en el APK, los aporta el usuario (como la ISO).
+
+## 4. Interfaz (estado)
+
+- En **Drivers y Renderizado**: fila **Driver Vulkan** (`Sistema` + hasta 6 drivers
+  instalados) y **Instalar driver** (selector de ZIP de Android), solo con Vulkan y GPU
+  Adreno (`pes6_vk_gpu_name()` contiene "Adreno").
+- El ZIP se descomprime en `<raíz>/drivers/<slug>/`; se leen `name` y `libraryName` de
+  `meta.json`. La elección se guarda en `env.txt` (`vk_driver`) y cambiar de driver o de
+  motor reinicia la app, porque la superficie nativa solo admite una API por proceso.
+- **Pendiente:** validar `minApi` contra la API del teléfono al importar y descargar drivers
+  desde Internet (Eden usa `DriverFetcher`; aquí basta el ZIP). La fila se oculta si el equipo
+  no es Adreno, no es arm64 o no tiene API ≥ 28 + KGSL.
+- **Elegir motor en tiempo de ejecución** no hace falta: `libpes6.so` (`loader.c`) elige
+  `libpes6_gl.so` o `libpes6_vk.so` al arrancar y el menú reinicia la actividad al cambiarlo.
 
 ## 5. Riesgos
 - Turnip en dispositivos con kernel/gralloc antiguos puede colgarse: de ahí el fallo seguro.
@@ -69,6 +86,8 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
   problema (usamos Vulkan 1.0 + `depthClamp` opcional).
 - No se puede probar Turnip en el emulador de CI (x86_64 + SwiftShader): hace falta un
   Adreno real. En CI solo se compila.
+- La copia privada ocupa el tamaño del driver en `<files>`; borrar el driver desde el menú
+  todavía no limpia esa copia (se reemplaza al elegir otro o al reinstalar).
 
 ## 6. Fuentes
 - PPSSPP, "Custom Adreno graphics drivers": https://ppsspp.org/docs/reference/custom-drivers

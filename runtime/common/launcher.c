@@ -398,10 +398,12 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define LIST_Y    58
 #define LIST_DY   18
 #define LIST_H    18
-#define N_SCHEMES 6          /* the ones offered (SCHEMES) */
+#define N_SCHEMES 5          /* the ones offered (SCHEMES) */
 #define RUN_Y     (LIST_Y + N_SCHEMES * LIST_DY + 1)    /* the switch "Correr al borde" (settings.rim_run) */
 #define RUN_H     20
-#define SEL_RUN   (CTRL_COUNT + 1)                     /* ctl_sel: the switch (CTRL_COUNT is EDITAR) */
+#define PAD_Y     (RUN_Y + RUN_H + 3)                   /* the "Hide pad" switch, under Edge sprint */
+#define SEL_RUN   (CTRL_COUNT + 1)                     /* ctl_sel: Edge sprint */
+#define SEL_PAD   (CTRL_COUNT + 2)                     /* ... and Hide pad (CTRL_COUNT is EDITAR) */
 #define EDIT_Y    196
 #define EDIT_H    28
 #define PV_X      190
@@ -413,7 +415,7 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define TEXT_PAD  8
 #define TEXT_LINE 13.0f
 #define BAR_W     3          /* the scroll bar */
-static const int SCHEMES[N_SCHEMES] = { CTRL_CLASSIC, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_FLOW, CTRL_OFF };
+static const int SCHEMES[N_SCHEMES] = { CTRL_CLASSIC, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_FLOW };
 
 /* The hub's look (below), which every page shares. */
 #define GOLD_HI   RAW(250, 230, 40)
@@ -806,7 +808,6 @@ static const char *scheme_name(int i) {
     case CTRL_PRO:      return "Pro";
     case CTRL_PRO_KEYS: return L("Pro shortcuts", "Pro atajos");
     case CTRL_FLOW:     return "Flow";
-    case CTRL_OFF:      return L("Hide virtual pad", "Ocultar mando virtual");
     default:            return "";
     }
 }
@@ -850,10 +851,6 @@ static const char *scheme_name(int i) {
  * (docs/36), in English in both. "# " starts a heading, "\n" a line; the rest wraps to the box. */
 static const char *const SCHEME_TEXT[PES6_LANG_COUNT][CTRL_COUNT] = {
     [PES6_LANG_EN] = {
-        [CTRL_OFF] = "# Hide virtual pad\n"
-                     "For a controller: the touch buttons and the stick are not drawn and the screen does not "
-                     "take touches. A connected controller works as always.\n"
-                     "Choose any other scheme to bring the pad back.",
         [CTRL_CLASSIC] = "# Movement\n"
                          "Floating stick: Dribbling; at the rim, Dash. There is also a small d-pad at the top, for "
                          "those who prefer it.\n" EN_BUTTONS,
@@ -892,10 +889,6 @@ static const char *const SCHEME_TEXT[PES6_LANG_COUNT][CTRL_COUNT] = {
                       "Hold Select: the stick picks a Strategy, and the top two are Defence-strong and Attack-strong.\n",
     },
     [PES6_LANG_ES] = {
-        [CTRL_OFF] = "# Ocultar mando virtual\n"
-                     "Para jugar con mando: no se dibujan los botones ni el stick y la pantalla no toma "
-                     "toques. El mando conectado funciona igual que siempre.\n"
-                     "Elige otro esquema para recuperar el mando en pantalla.",
         [CTRL_CLASSIC] = "# Movimiento\n"
                          "Palanca flotante: conducir el balón; en el borde, correr. También hay una cruceta pequeña "
                          "arriba, para quien la prefiera.\n" ES_BUTTONS,
@@ -1237,7 +1230,7 @@ static void preview_draw(const pes6_launcher *l, uint32_t *px) {
     fill(px, PV_X + PV_W / 2, PV_Y + 1, 1, PV_H - 2, RAW(78, 122, 78));
     disc(px, PV_X + PV_W / 2.0f, PV_Y + PV_H / 2.0f, 22, 21.3f, RAW(255, 255, 255), 0.22f);
     rrect(px, PV_X, PV_Y, PV_W, PV_H, 5, 0.8f, RAW(210, 180, 35), 0.8f);
-    if (l->s->controls == CTRL_OFF) return;          /* no pad: the pitch, nothing over it */
+    if (!l->s->pad) return;                            /* hidden pad: the pitch, nothing over it */
     pes6_preview_control generic[PES6_PREVIEW_MAX];
     const pes6_preview_control *c = l->npreview ? l->preview : generic;
     const int n = l->npreview ? l->npreview : preview_generic(l, generic);
@@ -1338,7 +1331,7 @@ static void page_switch(uint32_t *px, float y, const char *label, int on, int us
     const float a = usable ? 1.0f : 0.4f;
     gold_bar(px, HUB_X, y, LIST_W, RUN_H, focus);
     const uint32_t ink = focus ? GOLD_INK : usable ? GOLD_TXT : RAW(120, 108, 45);
-    text_draw(px, HUB_X + 10, y + (RUN_H - HELP.cap) / 2, label, &HELP, ink, ink, 0);
+    text_draw(px, HUB_X + 10, y + (RUN_H - LABEL.cap) / 2, label, &LABEL, ink, ink, 0);
     const float pw = 22, ph = 11, pxl = HUB_X + LIST_W - pw - 8, py = y + (RUN_H - ph) / 2;
     rrect(px, pxl, py, pw, ph, ph / 2, 0, on ? GOLD_HI : RAW(40, 38, 28), a);
     rrect(px, pxl, py, pw, ph, ph / 2, 0.7f, focus ? GOLD_INK : GOLD_LO, a);
@@ -1351,9 +1344,10 @@ static void run_toggle(pes6_launcher *l) {
 
 /* Up and down through the schemes, the two switches and EDITAR. */
 static void controls_step(pes6_launcher *l, int d) {
-    int order[N_SCHEMES + 3], n = 0, at = 0;
+    int order[N_SCHEMES + 4], n = 0, at = 0;
     for (int i = 0; i < N_SCHEMES; i++) order[n++] = SCHEMES[i];
     order[n++] = SEL_RUN;
+    order[n++] = SEL_PAD;
     order[n++] = CTRL_COUNT;
     for (int i = 0; i < n; i++) if (order[i] == l->ctl_sel) at = i;
     at = (at + d + n) % n;
@@ -1373,6 +1367,7 @@ static void controls_static(const pes6_launcher *l, uint32_t *px) {
     }
     const int stick = l->s->controls != CTRL_DPAD, flow = l->s->controls == CTRL_FLOW;
     page_switch(px, RUN_Y, L("Edge sprint", "Correr al borde"), l->s->rim_run && stick, stick, l->ctl_sel == SEL_RUN);
+    page_switch(px, PAD_Y, L("Hide pad", "Ocultar mando"), !l->s->pad, 1, l->ctl_sel == SEL_PAD);
     const int ef = l->ctl_sel == CTRL_COUNT;
     gold_bar(px, HUB_X, EDIT_Y, LIST_W, EDIT_H, ef);
     const char *edit = L("Edit buttons", "Editar botones");
@@ -1403,6 +1398,7 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
         x -= 0.5f * EX;                                  /* the left column */
         if (inside(x, y, HUB_X, EDIT_Y, LIST_W, EDIT_H, 4)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
         if (inside(x, y, HUB_X, RUN_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
+        if (inside(x, y, HUB_X, PAD_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_PAD; l->s->pad = !l->s->pad; }
         for (int i = 0; i < N_SCHEMES; i++)
             if (inside(x, y, HUB_X, LIST_Y + i * LIST_DY, LIST_W, LIST_DY, 0)) controls_pick(l, SCHEMES[i]);
     }
@@ -1410,6 +1406,7 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
     if (pressed & BTN_UP)   controls_step(l, -1);
     if (pressed & BTN_DOWN) controls_step(l, 1);
     if (l->ctl_sel == SEL_RUN && (pressed & BTN_CROSS)) run_toggle(l);
+    if (l->ctl_sel == SEL_PAD && (pressed & BTN_CROSS)) l->s->pad = !l->s->pad;
     if (l->ctl_sel == CTRL_COUNT && (pressed & BTN_CROSS)) return PES6_LAUNCHER_EDIT_CONTROLS;
     /* L and R scroll the text: a line per press, then steadily while held. */
     const float d = ((pressed & BTN_R) ? TEXT_LINE : 0) - ((pressed & BTN_L) ? TEXT_LINE : 0) +
