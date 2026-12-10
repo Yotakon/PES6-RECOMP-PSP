@@ -843,8 +843,8 @@ static int vk_make_swapchain(void) {
     if (nm > 16) nm = 16;
     vkGetPhysicalDeviceSurfacePresentModesKHR(G.phys, G.surf, &nm, pm);
     VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;           /* pacing is the scheduler's job: never block on vsync if possible */
-    const char *want = getenv("PES6_VK_PRESENT");            /* fifo | mailbox | immediate (default: as before) */
-    if (want && !strcmp(want, "fifo")) { /* vsync: the display's own pace, no dropped or doubled pictures */ }
+    const char *want = getenv("PES6_VK_PRESENT");            /* fifo (default: vsync) | mailbox | immediate */
+    if (!want || !*want || !strcmp(want, "fifo")) { /* vsync: the display's own pace, no dropped or doubled pictures */ }
     else {
         for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = VK_PRESENT_MODE_MAILBOX_KHR;
         if (mode == VK_PRESENT_MODE_FIFO_KHR)
