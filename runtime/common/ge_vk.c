@@ -344,12 +344,12 @@ void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow) { if (wrap) *wrap = g_vwra
 #define GL_MAX_TARGETS  8
 #define GL_TEX_CACHE    1024
 #define GL_MAX_VERTS    (MAX_VERTS * 10)  /* one frame, as triangles (18 MB) */
-/* RAM (10/12/2026): two frames in flight and one frame's vertices per slot. The slot is reset when
- * its fence signals (vk_frame_ready), and gl_flush already cuts a frame at GL_MAX_VERTS, so the old
- * x2 never held anything more. Staging: 8 MB per slot, the authored textures are small; a texture
- * bigger than the ring has its own allocation (vk_tex_upload). */
-#define VK_NFRAMES      2
-#define VK_TSTAGE_BYTES ((VkDeviceSize)8 << 20)    /* texture staging per frame slot */
+/* 10/12/2026: the smaller buffers (2 frames, 8 MB of staging) bought RAM at the price of stalls, and
+ * the user prefers smoothness and temperature over memory. Back to three frames in flight (a late
+ * frame has one more slot before it waits) and 24 MB of staging per slot (a load does not wrap the
+ * ring and wait the queue). The vertex buffer grows on demand (gl_flush), so it is never a wait. */
+#define VK_NFRAMES      3
+#define VK_TSTAGE_BYTES ((VkDeviceSize)24 << 20)   /* texture staging per frame slot */
 #define VK_VBUF_BYTES   ((VkDeviceSize)sizeof(gl_vert) * GL_MAX_VERTS)
 #define VK_MAX_PIPES    256
 #define VK_MAX_SC       8
@@ -907,9 +907,9 @@ static int vk_make_swapchain(void) {
     fprintf(stderr, "ge_vk: present mode %s\n", mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox, no vsync wait"
                                                : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate, no vsync wait"
                                                : "fifo, vsync (PES6_VK_PRESENT=fifo)");
-    /* No extra image on top of minImageCount: with non-blocking present there is nothing to gain from
-     * a deeper queue, and each 1080p image is ~8 MB. */
-    uint32_t n = cap.minImageCount;
+    /* One extra image on top of minImageCount (the usual 4 at 1080p): with mailbox the compositor has
+     * one to take while we draw into the next, and a hitch does not stall the acquire. */
+    uint32_t n = cap.minImageCount + 1;
     if (cap.maxImageCount && n > cap.maxImageCount) n = cap.maxImageCount;
     if (n > VK_MAX_SC) n = VK_MAX_SC;
     VkSwapchainCreateInfoKHR si = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };

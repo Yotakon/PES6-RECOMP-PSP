@@ -31,7 +31,7 @@
 #define MAX_BLOCK     0x10000u
 #define FORMAT_MONO   0x10u
 #define CATCHUP_USEC  250000u         /* lateness a channel may make up */
-#define PREBUFFER     3072u           /* frames queued before a channel plays (~70 ms) */
+#define PREBUFFER     4096u           /* frames queued before a channel plays (~93 ms) */
 
 #define ERROR_AUDIO_CHANNEL_BUSY  0x80260002u
 #define ERROR_AUDIO_INVALID_CH    0x80260003u

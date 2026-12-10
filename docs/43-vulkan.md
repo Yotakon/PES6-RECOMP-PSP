@@ -73,6 +73,11 @@ driver esperando al vsync. En un Adreno 650 a 1920x1088 (x3) eso coincidía con 
 un `PES6_SPIN` (busy-wait del planificador) que arrancaba al primer cuadro a 56,8 fps y no paraba en todo el
 partido.
 
+**10/12/2026, tarde:** los recortes de RAM (2 frames en vuelo, 8 MB de staging, sin imagen extra)
+traían esperas del hilo GE en las jugadas con más descargas; el usuario prefiere suavidad y temperatura
+a memoria. Vuelven 3 frames en vuelo, 24 MB de staging y la imagen extra del swapchain. El buffer de
+vértices ya no es fijo: crece cuando un cuadro lo desborda (`[vb]` cuenta wraps y crecimientos).
+
 Cambio: el modo por defecto pasa a **MAILBOX** (o IMMEDIATE si no está), la misma lógica que OpenGL;
 `PES6_VK_PRESENT=fifo` vuelve al comportamiento anterior y el log anota `ge_vk: present mode …`.
 Lo que hay que mirar en la prueba: temperatura con el mismo partido, `[fps]` (sigue 59,x) y, con
