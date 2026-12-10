@@ -1922,9 +1922,9 @@ static void cat_icon(uint32_t *px, int c, float cx, float cy, uint32_t col) {
 }
 
 static void update_icon(uint32_t *px, float cx, float cy, uint32_t col) {      /* an arrow up */
-    stroke(px, cx, cy - 6, cx, cy + 6, 1.4f, col, 1);
-    stroke(px, cx, cy - 6, cx - 5, cy - 1, 1.4f, col, 1);
-    stroke(px, cx, cy - 6, cx + 5, cy - 1, 1.4f, col, 1);
+    stroke(px, cx, cy - 5.5f, cx, cy + 5.5f, 1.1f, col, 1);
+    stroke(px, cx, cy - 5.5f, cx - 4.5f, cy - 1, 1.1f, col, 1);
+    stroke(px, cx, cy - 5.5f, cx + 4.5f, cy - 1, 1.1f, col, 1);
 }
 
 static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus) {
