@@ -203,21 +203,21 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* The PSP's face buttons (codes 1..4: square, triangle, circle, cross) are drawn as icons, not letters:
  * a yellow disc with the symbol in white. All in layout units, centred on (cx, cy), radius r. */
 static void button_icon(uint32_t *px, int code, float cx, float cy, float r) {
-    const uint32_t white = RAW(0, 0, 0);
+    const uint32_t black = RAW(0, 0, 0);
+    const float t = fmaxf(0.45f, r * 0.1f);                      /* the d-pad keys' line */
     disc(px, cx, cy, r, 0, RAW(240, 215, 50), 1);
-    disc(px, cx, cy, r * 0.92f, r * 0.92f - fmaxf(0.55f, r * 0.15f), white, 1);   /* the black edge, as on the keys */
-    const float t = fmaxf(0.8f, r * 0.17f);                      /* the symbol's line */
+    disc(px, cx, cy, r + t, r - t, black, 1);                    /* the black edge, as on the d-pad keys */
     switch (code) {
-    case 1: for (int i = -1; i <= 1; i += 2) {                       /* four strokes: an open square */
-                stroke(px, cx - r * 0.32f, cy + i * r * 0.32f, cx + r * 0.32f, cy + i * r * 0.32f, t * 0.45f, white, 1);
-                stroke(px, cx + i * r * 0.32f, cy - r * 0.32f, cx + i * r * 0.32f, cy + r * 0.32f, t * 0.45f, white, 1);
+    case 1: for (int i = -1; i <= 1; i += 2) {                   /* four strokes: an open square */
+                stroke(px, cx - r * 0.36f, cy + i * r * 0.36f, cx + r * 0.36f, cy + i * r * 0.36f, t, black, 1);
+                stroke(px, cx + i * r * 0.36f, cy - r * 0.36f, cx + i * r * 0.36f, cy + r * 0.36f, t, black, 1);
             } break;
-    case 2: stroke(px, cx, cy - r * 0.4f, cx - r * 0.4f, cy + r * 0.29f, t * 0.5f, white, 1);
-            stroke(px, cx - r * 0.4f, cy + r * 0.29f, cx + r * 0.4f, cy + r * 0.29f, t * 0.5f, white, 1);
-            stroke(px, cx + r * 0.4f, cy + r * 0.29f, cx, cy - r * 0.4f, t * 0.5f, white, 1); break;
-    case 3: disc(px, cx, cy, r * 0.4f, r * 0.4f - t, white, 1); break;
-    default: stroke(px, cx - r * 0.34f, cy - r * 0.34f, cx + r * 0.34f, cy + r * 0.34f, t * 0.5f, white, 1);
-             stroke(px, cx + r * 0.34f, cy - r * 0.34f, cx - r * 0.34f, cy + r * 0.34f, t * 0.5f, white, 1); break;
+    case 2: stroke(px, cx, cy - r * 0.46f, cx - r * 0.46f, cy + r * 0.32f, t, black, 1);
+            stroke(px, cx - r * 0.46f, cy + r * 0.32f, cx + r * 0.46f, cy + r * 0.32f, t, black, 1);
+            stroke(px, cx + r * 0.46f, cy + r * 0.32f, cx, cy - r * 0.46f, t, black, 1); break;
+    case 3: disc(px, cx, cy, r * 0.44f + t, r * 0.44f - t, black, 1); break;
+    default: stroke(px, cx - r * 0.38f, cy - r * 0.38f, cx + r * 0.38f, cy + r * 0.38f, t, black, 1);
+             stroke(px, cx + r * 0.38f, cy - r * 0.38f, cx - r * 0.38f, cy + r * 0.38f, t, black, 1); break;
     }
 }
 
