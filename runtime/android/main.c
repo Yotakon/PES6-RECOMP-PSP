@@ -2318,6 +2318,7 @@ static pes6_version g_versions[PES6_PATCH_MAX + 1];
 /* The menu's own text prompts (the Online page's name and rooms, docs/41): the same keyboard
  * dialog as the game's (osk_prompt below), its answer kept here for the menu's loop. */
 static void launcher_prompt(const pes6_launcher *l);
+static void launcher_typing(pes6_launcher *l);
 static _Atomic int g_ltext_state;                /* 0 none, 1 asked, 2 answered */
 static int g_ltext_ok;
 static char g_ltext[96];
@@ -2494,6 +2495,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             }
             if (i == PES6_LAUNCHER_TEXT && !atomic_load(&g_ltext_state)) launcher_prompt(&l);
             if (i == PES6_LAUNCHER_TEXT) i = -1;
+            launcher_typing(&l);
             if (atomic_load(&g_ltext_state) == 2) {
                 atomic_store(&g_ltext_state, 0);
                 pes6_launcher_text_done(&l, g_ltext_ok, g_ltext);
@@ -2698,8 +2700,11 @@ static void JNICALL osk_done(JNIEnv *env, jclass cls, jboolean ok, jstring text)
     osk_reply(ok == JNI_TRUE, buf, len);
 }
 
+static jclass g_osk_cls;
+static int g_osk_inline;                          /* only the keyboard: the menu draws the text */
+
 static void osk_prompt(JNIEnv *env, jobject activity) {
-    static jclass cls;
+    jclass cls = g_osk_cls;
     char title[400], initial[400];
     int max;
     pthread_mutex_lock(&g_wifi_mu);
@@ -2726,10 +2731,11 @@ static void osk_prompt(JNIEnv *env, jobject activity) {
             osk_reply(0, t, n);
             return;
         }
-        cls = (jclass)(*env)->NewGlobalRef(env, c);
+        cls = g_osk_cls = (jclass)(*env)->NewGlobalRef(env, c);
     }
     (*env)->CallStaticVoidMethod(env, cls,
-        (*env)->GetStaticMethodID(env, cls, "show", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;I)V"),
+        (*env)->GetStaticMethodID(env, cls, g_osk_inline ? "showInline" : "show",
+                                  "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;I)V"),
         activity, (*env)->NewStringUTF(env, title), (*env)->NewStringUTF(env, initial), max);
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); }
 }
@@ -2741,7 +2747,22 @@ static void launcher_prompt(const pes6_launcher *l) {
     g_osk_max = 22;
     pthread_mutex_unlock(&g_wifi_mu);
     atomic_store(&g_ltext_state, 1);
+    g_osk_inline = l->text_want == 1;
     osk_prompt(main_env(), g_app->activity->clazz);       /* the menu runs before the helper thread starts */
+    g_osk_inline = 0;
+}
+
+/* What is in the hidden field while the name is typed. */
+static void launcher_typing(pes6_launcher *l) {
+    JNIEnv *env = main_env();
+    if (!env || !g_osk_cls || l->text_want != 1 || atomic_load(&g_ltext_state) != 1) return;
+    jstring js = (jstring)(*env)->CallStaticObjectMethod(env, g_osk_cls,
+        (*env)->GetStaticMethodID(env, g_osk_cls, "typed", "()Ljava/lang/String;"));
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
+    if (!js) return;
+    const char *c = (*env)->GetStringUTFChars(env, js, NULL);
+    if (c) { pes6_launcher_text_live(l, c); (*env)->ReleaseStringUTFChars(env, js, c); }
+    (*env)->DeleteLocalRef(env, js);
 }
 
 /* com.pes6port.Device (java/com/pes6port/Device.java): the connected gamepad, the haptic tick. */

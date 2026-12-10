@@ -614,7 +614,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_RATE:    return L("Match", "Partido");
     case ROW_RES:     return L("Resolution", "Resolución");
     case ROW_QUALITY: return L("Quality", "Calidad");
-    case ROW_CTLPAGE: return L("Layouts and editor", "Esquemas y editor");
+    case ROW_CTLPAGE: return L("Virtual pad", "Mando virtual");
     case ROW_PADMAP:  return L("Gamepad buttons", "Mando físico");
     case ROW_PATCHES: return L("Patches", "Parches");
     case ROW_ONLINE:  return "Online";
@@ -661,7 +661,8 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_DRVADD:   out[0] = "ZIP"; *current = 0; return 1;
     case ROW_TUUBWC:   out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_ubwc; return 2;
     case ROW_TUS8:     out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_s8; return 2;
-    case ROW_CTLPAGE: case ROW_PADMAP: case ROW_PATCHES: case ROW_ONLINE:
+    case ROW_CTLPAGE: case ROW_PADMAP: out[0] = ""; *current = 0; return 1;      /* the row is the button */
+    case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
         if (league_switch(l)) { out[0] = L("Yes", "Si"); out[1] = "No"; *current = l->ver; return 2; }
@@ -1704,7 +1705,7 @@ static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, 
 #define O_BTN_W   104
 #define O_BTN_H   28
 #define O_W       (428 + EX)             /* the list, as the categories' rows */
-#define O_NAME_W  120
+#define O_NAME_W  160
 #define O_NAME_X  (HUB_X + 428 - O_NAME_W)
 static pes6_online_view g_ov;                   /* refreshed every update */
 
@@ -1716,6 +1717,8 @@ static void online_identity(const pes6_launcher *l) {
 
 static int online_ask(pes6_launcher *l, int want) {
     l->text_want = want;
+    l->text_live[0] = 0;
+    if (want == 1) snprintf(l->text_live, sizeof l->text_live, "%s", l->s->net_name);
     if (want == 1) {
         snprintf(l->text_title, sizeof l->text_title, "%s", L("Your name in the lobby", "Tu nombre en las salas"));
         snprintf(l->text_initial, sizeof l->text_initial, "%s", l->s->net_name);
@@ -1727,6 +1730,10 @@ static int online_ask(pes6_launcher *l, int want) {
         l->text_initial[0] = 0;
     }
     return PES6_LAUNCHER_TEXT;
+}
+
+void pes6_launcher_text_live(pes6_launcher *l, const char *text) {
+    if (l->text_want == 1) snprintf(l->text_live, sizeof l->text_live, "%s", text);
 }
 
 void pes6_launcher_text_done(pes6_launcher *l, int ok, const char *text) {
@@ -1787,7 +1794,9 @@ static void online_paint(const pes6_launcher *l, uint32_t *px) {
     char name[64];
     snprintf(name, sizeof name, "%s", l->s->net_name[0] ? l->s->net_name : L("Your name", "Tu nombre"));
     at(2 * EX, 0);
-    page_button(px, O_NAME_X, O_TOP_Y, O_NAME_W, O_BTN_H, name, 0, 1);
+    const int typing = l->text_want == 1;             /* the keyboard writes into this box */
+    if (typing) snprintf(name, sizeof name, "%s|", l->text_live);
+    page_button(px, O_NAME_X, O_TOP_Y, O_NAME_W, O_BTN_H, name, typing, 1);
 
     at(0.5f * EX, EY);
     /* the server */
@@ -1880,7 +1889,8 @@ static void online_draw(const pes6_launcher *l, uint32_t *px) {
     static int page_k;
     static char was[160];
     char now[160];
-    snprintf(now, sizeof now, "%d|%d|%d|%u|%s|%d", K, l->osel, l->ofirst, g_ov.serial, l->s->net_name, g_ov.state);
+    snprintf(now, sizeof now, "%d|%d|%d|%u|%s|%d|%d|%s", K, l->osel, l->ofirst, g_ov.serial, l->s->net_name, g_ov.state,
+             l->text_want, l->text_live);
     if (page_k != STAMP) {
         free(page);
         page = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
@@ -2283,7 +2293,6 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 #define M_H      30
 #define M_W      ((428 + EX - 8) / 2)        /* two columns as wide, together, as the other pages' rows */
 #define M_X2     (HUB_X + M_W + 8)
-#define M_RESET_Y 190
 
 static const char *key_name(int key, char *buf, size_t cap) {
     static const struct { int key; const char *name; } K[] = {
@@ -2311,7 +2320,8 @@ static void padmap_draw(const pes6_launcher *l, uint32_t *px) {
         const char *v = l->capture == i + 1 ? L("Press...", "Pulsa...") : key_name(pes6_padmap_key(l->s, i), buf, sizeof buf);
         text_draw(px, x + M_W - 14 - text_width(v, &VALUE), y + (M_H - VALUE.cap) / 2, v, &VALUE, ink, ink, 0);
     }
-    page_button(px, HUB_X + (428 + EX - 130) / 2, M_RESET_Y, 130, 26, L("Reset", "Restablecer"), l->msel == PADMAP_COUNT, 1);
+    at(2 * EX, 0);                                     /* where Online has the name */
+    page_button(px, O_NAME_X, O_TOP_Y, O_NAME_W, O_BTN_H, L("Reset", "Restablecer"), l->msel == PADMAP_COUNT, 1);
     info_bar(px, l->capture ? L("Press the button on your controller. Touch the screen to cancel.", "Pulsa el botón en tu mando. Toca la pantalla para cancelar.")
                             : L("Touch an action, then press the button you want for it.", "Toca una acción y pulsa en el mando el botón que quieras."));
     hints(px, L("\x04 Change", "\x04 Cambiar"), L("\x01 Reset", "\x01 Restablecer"), L("\x03 Back", "\x03 Atrás"));
@@ -2330,11 +2340,11 @@ static int padmap_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
         return -1;
     }
     if (tap) {
+        if (inside(x - 2 * EX, y, O_NAME_X, O_TOP_Y, O_NAME_W, O_BTN_H, 6)) { memset(l->s->padmap, 0, sizeof l->s->padmap); return -1; }
         y -= EY;
         x -= 0.5f * EX;
         for (int i = 0; i < PADMAP_COUNT; i++)
             if (inside(x, y, i < 4 ? HUB_X : M_X2, M_Y0 + (i % 4) * M_DY, M_W, M_H, 2)) { l->msel = i; l->capture = i + 1; }
-        if (inside(x, y, HUB_X + (428 + EX - 130) / 2, M_RESET_Y, 130, 26, 1)) memset(l->s->padmap, 0, sizeof l->s->padmap);
         return -1;
     }
     if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
