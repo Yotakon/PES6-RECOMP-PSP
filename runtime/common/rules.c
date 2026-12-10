@@ -23,6 +23,9 @@
 #define PES6_HOOK(name, prog, addr, what) void psp_orig_##name(void);
 #include "pes6_hooks.h"
 #undef PES6_HOOK
+#define PES6_SITE(name, prog, addr, what) extern void (*psp_site_##name)(void);
+#include "pes6_sites.h"
+#undef PES6_SITE
 
 /* ---- the rules ---------------------------------------------------------------------------- */
 
@@ -136,6 +139,16 @@ static void ml_dump_task(void) {
         }
     }
     prev = s;
+}
+
+/* The 2D layers placed at a world point (indicators, names, shadows) scale by focal / depth: 0x0882EDF4 returns it
+ * from the focal variable, which is left as the game has it. In the wide view the 3D is drawn with the scaled focal,
+ * so the same factor is applied there (just after the load of $f1), or they land farther from the centre than the
+ * player and larger than the picture */
+static void layer_scale_wide(void) {
+    const uint32_t s = pes6_scene();
+    if ((s == PES6_SCENE_MATCH || s == PES6_SCENE_TRAINING) && pes6_game_ovl_loaded() && !getenv("PES6_CAM_ORIG"))
+        psp_cpu.f[1] *= CAM_FOCAL_FACTOR;
 }
 
 void pes6_camera_set_distance(float k) {
@@ -392,7 +405,7 @@ void pes6_rules_init(const char *io_root) {
     if (fill && *fill && atof(fill) > 0) g_shot_fill = (float)atof(fill);
     const char *ease = getenv("PES6_NET_EASE");
     if (ease && *ease) g_ease_env = atoi(ease);
-    if (!getenv("PES6_CAM_ORIG")) psp_hook_camera_update_matrices = camera_focal_wide;
+    if (!getenv("PES6_CAM_ORIG")) { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
     snprintf(g_ml_root, sizeof g_ml_root, "%s", io_root ? io_root : ".");
     { const char *d = getenv("PES6_ML_DUMP"); if (d && *d == '1') psp_add_vblank_task(ml_dump_task); }
     const char *ml = getenv("PES6_ML_LOG");

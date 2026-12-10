@@ -1479,7 +1479,11 @@ static void on_cmd(struct android_app *app, int32_t cmd) {
         g_immersive = 1;
         break;
     case APP_CMD_TERM_WINDOW:
+#ifdef PES6_USE_VK
+        if (g_surf) pes6_ge_call(surface_destroy);      /* no EGL display in this build: the old test never held */
+#else
         if (g_dpy != EGL_NO_DISPLAY && g_surf != EGL_NO_SURFACE) pes6_ge_call(surface_destroy);
+#endif
         break;
     case APP_CMD_INIT_WINDOW:
         if (g_ctx != EGL_NO_CONTEXT) pes6_ge_call(surface_create);

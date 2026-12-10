@@ -8,3 +8,6 @@
 /* sub_088D992C copies a player's record to the match structure: just before "sb a1,0x33(s0)" a1 is
  * the face type (0 created, 1 special, 2 normal), s0 the destination, a0 the source (+0x11 slot, +0x12 team) */
 PES6_SITE(player_face_store, "EBOOT.elf", 0x088D9B00u, "player record copy: face type about to be stored")
+
+/* 0x0882EDF4 (a world point -> focal / depth, for the 2D layers drawn at a player): $f1 holds the focal just loaded */
+PES6_SITE(layer_scale, "EBOOT.elf", 0x0882EE5Cu, "2D layer at a world point: the focal before dividing by the depth")
