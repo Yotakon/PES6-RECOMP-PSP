@@ -9,6 +9,7 @@ cd "$(dirname "$0")/../.."
 sed '$d' tools/club_match.sh > /tmp/cm.sh
 ROOT=$PWD; source /tmp/cm.sh
 INPUT=$PES6_INPUT
+adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow; adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE 2>/dev/null; adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE 2>/dev/null
 adb shell mkdir -p $D
 adb push data/pes6.iso $D/pes6.iso >/dev/null
 for k in $CAMS; do
