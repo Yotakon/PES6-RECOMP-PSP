@@ -2281,7 +2281,7 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 #define M_Y0     58
 #define M_DY     33
 #define M_H      30
-#define M_W      210
+#define M_W      ((428 + EX - 8) / 2)        /* two columns as wide, together, as the other pages' rows */
 #define M_X2     (HUB_X + M_W + 8)
 #define M_RESET_Y 190
 
@@ -2311,7 +2311,7 @@ static void padmap_draw(const pes6_launcher *l, uint32_t *px) {
         const char *v = l->capture == i + 1 ? L("Press...", "Pulsa...") : key_name(pes6_padmap_key(l->s, i), buf, sizeof buf);
         text_draw(px, x + M_W - 14 - text_width(v, &VALUE), y + (M_H - VALUE.cap) / 2, v, &VALUE, ink, ink, 0);
     }
-    page_button(px, HUB_X, M_RESET_Y, 130, 26, L("Reset", "Restablecer"), l->msel == PADMAP_COUNT, 1);
+    page_button(px, HUB_X + (428 + EX - 130) / 2, M_RESET_Y, 130, 26, L("Reset", "Restablecer"), l->msel == PADMAP_COUNT, 1);
     info_bar(px, l->capture ? L("Press the button on your controller. Touch the screen to cancel.", "Pulsa el botón en tu mando. Toca la pantalla para cancelar.")
                             : L("Touch an action, then press the button you want for it.", "Toca una acción y pulsa en el mando el botón que quieras."));
     hints(px, L("\x04 Change", "\x04 Cambiar"), L("\x01 Reset", "\x01 Restablecer"), L("\x03 Back", "\x03 Atrás"));
@@ -2334,7 +2334,7 @@ static int padmap_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
         x -= 0.5f * EX;
         for (int i = 0; i < PADMAP_COUNT; i++)
             if (inside(x, y, i < 4 ? HUB_X : M_X2, M_Y0 + (i % 4) * M_DY, M_W, M_H, 2)) { l->msel = i; l->capture = i + 1; }
-        if (inside(x, y, HUB_X, M_RESET_Y, 130, 26, 1)) memset(l->s->padmap, 0, sizeof l->s->padmap);
+        if (inside(x, y, HUB_X + (428 + EX - 130) / 2, M_RESET_Y, 130, 26, 1)) memset(l->s->padmap, 0, sizeof l->s->padmap);
         return -1;
     }
     if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
