@@ -206,7 +206,13 @@ jobs:
           grep -q "classes.dex" /tmp/apk.txt
           grep -q "lib/arm64-v8a/libpes6.so" /tmp/apk.txt
           grep -q "lib/arm64-v8a/libpes6_gl.so" /tmp/apk.txt
-          if [ "${{ inputs.vulkan }}" = "1" ]; then grep -q "lib/arm64-v8a/libpes6_vk.so" /tmp/apk.txt; fi
+          if [ "${{ inputs.vulkan }}" = "1" ]; then
+            grep -q "lib/arm64-v8a/libpes6_vk.so" /tmp/apk.txt
+            # Turnip (docs/44-turnip.md): sin los hooks, libadrenotools no puede cargar el driver.
+            for lib in libhook_impl.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so; do
+              grep -q "lib/arm64-v8a/$lib" /tmp/apk.txt || { echo "::error::falta lib/arm64-v8a/$lib"; exit 1; }
+            done
+          fi
           /usr/local/lib/android/sdk/build-tools/34.0.0/apksigner verify --print-certs "$apk" | head -4
           echo "APK OK: $apk"
 
