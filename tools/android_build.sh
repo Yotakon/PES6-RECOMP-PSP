@@ -154,6 +154,7 @@ if [ "$MODS" = 1 ]; then
     # assets/mods/index.txt ("<path> <size> <sha1>"), from which the app copies them into its
     # files directory on start.
     LIST="$OUT/mods_list.txt"; : > "$LIST"
+    [ -d "$ROOT/mods" ] || mkdir -p "$ROOT/mods"      # a fresh checkout has no mods/ (CI): nothing to preinstall
     # Preinstalled patches (docs/38 §7): mods/<id>/ for each id in PATCHES (and PRODUCT) -- mod.json or
     # version.txt, textures/, afs/, faces/, commentary/ and save/ (not the .orig pristine copies, the
     # .base copy of tools/roster_update.py, nor source images). The player can delete them.
