@@ -1,0 +1,205 @@
+name: Test APK
+
+# APK de prueba, sin release y sin tocar el número de versión: para probar un commit (calor, present de
+# Vulkan, controles, audio…) sin publicar nada. Se lanza a mano desde Actions > Test APK (o con
+# `gh workflow run "Test APK"`), tarda lo mismo que App Release (~7 min, FFmpeg cacheado) y deja el APK
+# como artefacto de la corrida, firmado con ANDROID_KEY para que se instale encima de la app instalada.
+#
+# Diferencias con App Release: ni versión nueva, ni release, ni la pausa que espera a que el fork esté
+# quieto. El resto de pasos es el mismo (misma ISO privada, mismo emisor, mismos overlays, mismo APK).
+on:
+  workflow_dispatch:
+    inputs:
+      vulkan:
+        description: "1 = incluir el motor Vulkan (libpes6_vk.so)"
+        default: "1"
+      iso:
+        description: "1 = variante ISO (com.pes6port.iso, elige la ISO en el menú); 0 = la normal"
+        default: "1"
+      ffmpeg:
+        description: "1 = compilar FFmpeg (vídeo y música); 0 = APK sin vídeo ni música"
+        default: "1"
+
+permissions:
+  contents: read
+
+# Un test a la vez: si se lanza otro, éste se cancela (no publica nada, así que no hay riesgo).
+concurrency:
+  group: test-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Comprobar secretos
+        env:
+          K: ${{ secrets.ANDROID_KEY }}
+          T: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          [ -n "$K" ] || { echo "::error::falta el secret ANDROID_KEY"; exit 1; }
+          [ -n "$T" ] || { echo "::error::falta el secret PRIVATE_REPO_TOKEN (baja la ISO del build)"; exit 1; }
+
+      - name: Liberar disco
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+          submodules: false
+          fetch-depth: 1
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with: { ndk-version: r27c, add-to-path: false }
+
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++ python3 python3-pip zip unzip binutils
+          python3 -m pip install --quiet --break-system-packages pillow
+
+      - name: Datos (ISO)
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p fork/build fork/data /tmp/iso
+          gh release download material-C --pattern ULES00476.iso --dir /tmp/iso -R Yotakon/PES-PSP --clobber
+          mv /tmp/iso/ULES00476.iso fork/data/pes6.iso
+          ls -l fork/data/pes6.iso
+
+      - name: Emitir C (allegrexrecomp)
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          cmake -S third_party/psprecomp -B third_party/psprecomp/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          ninja -j3 -C third_party/psprecomp/build allegrexrecomp
+          AR=third_party/psprecomp/build/tools/allegrexrecomp/allegrexrecomp
+          mkdir -p data/extracted
+          $AR extract data/pes6.iso SYSDIR data/extracted
+          git clone --depth 1 https://github.com/John-K/pspdecrypt /tmp/pspdecrypt
+          make -C /tmp/pspdecrypt -j3
+          PD=$(find /tmp/pspdecrypt -maxdepth 2 -type f -name pspdecrypt | head -1)
+          mkdir -p build
+          "$PD" data/extracted/PSP_GAME_SYSDIR_EBOOT.BIN -o build/EBOOT.elf
+          ls -l build/EBOOT.elf
+          mkdir -p build/gen build/gen_ovl
+          cat tools/analysis/pes6_semillas_auto.csv > build/seeds_ghidra_ppsspp.txt
+          tail -n +2 tools/analysis/pes6_functions_full.csv | cut -d, -f2 >> build/seeds_ghidra_ppsspp.txt
+          cat tools/analysis/pes6_semillas_stubs.txt >> build/seeds_ghidra_ppsspp.txt
+          cut -d, -f4 tools/analysis/pes6_tablas_destinos.csv | grep -i '^0x0' >> build/seeds_ghidra_ppsspp.txt || true
+          sed -i 's/^0x//' build/seeds_ghidra_ppsspp.txt; sort -u -o build/seeds_ghidra_ppsspp.txt build/seeds_ghidra_ppsspp.txt
+          export ALLEGREX_SEEDS=build/seeds_ghidra_ppsspp.txt
+          python3 tools/names/tunables.py
+          python3 tools/names/data_ranges.py || echo "sin data_ranges"
+          export ALLEGREX_NAMES=tools/names/pes6_eboot.txt
+          [ -f build/names/tunables_eboot.txt ] && export ALLEGREX_TUNABLES=build/names/tunables_eboot.txt
+          [ -f build/names/hooks_eboot.txt ] && export ALLEGREX_HOOKS=build/names/hooks_eboot.txt
+          [ -f build/names/data_ranges.txt ] && export ALLEGREX_DATA_NAMES=build/names/data_ranges.txt
+          $AR emit build/EBOOT.elf build/gen pes6 2>&1 | tail -15
+
+      - name: Overlays
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          mkdir -p build/overlays
+          python3 tools/afs_overlays.py data/pes6.iso build/overlays 2>&1 | tail -5
+          python3 tools/ovl_recomp.py --jobs 3 2>&1 | tail -40
+
+      - name: FFmpeg (arm64-v8a; vídeo y música)
+        if: inputs.ffmpeg == '1'
+        id: ffcache
+        uses: actions/cache@v4
+        with:
+          path: fork/vendor/ffmpeg-android
+          key: ffmpeg-7.1.1-arm64-v8a-v1
+
+      - name: Compilar FFmpeg
+        if: inputs.ffmpeg == '1' && steps.ffcache.outputs.cache-hit != 'true'
+        working-directory: fork
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ABI: arm64-v8a
+        run: bash tools/android_ffmpeg.sh 2>&1 | tail -5
+
+      - name: Clave de firma (ANDROID_KEY)
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$ANDROID_KEY" | base64 -d > /tmp/android_key.json
+          python3 - <<'PY'
+          import base64, json, os
+          k = json.load(open('/tmp/android_key.json'))
+          open('/tmp/pes6-release.jks', 'wb').write(base64.b64decode(k['keystore']))
+          print('::add-mask::' + k['password'])
+          with open(os.environ['GITHUB_ENV'], 'a') as e:
+              e.write('SIGN_KS=/tmp/pes6-release.jks\nSIGN_ALIAS=%s\nSIGN_PASS=%s\n' % (k['alias'], k['password']))
+          PY
+          rm -f /tmp/android_key.json
+
+      - name: APK arm64-v8a
+        timeout-minutes: 60
+        working-directory: fork
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ABI: arm64-v8a
+          JOBS: "3"
+          VULKAN: ${{ inputs.vulkan }}
+        run: |
+          set -euo pipefail
+          SDK=$ANDROID_HOME
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
+          mkdir -p build/android
+          bash tools/android_build.sh ${{ inputs.iso == '1' && 'iso' || '' }} 2>&1 | tail -40
+          ls -l build/android/*.apk
+
+      - name: Verificar APK
+        run: |
+          set -euo pipefail
+          apk=$(ls fork/build/android/*.apk | head -1)
+          unzip -l "$apk" > /tmp/apk.txt
+          grep -q "classes.dex" /tmp/apk.txt
+          grep -q "lib/arm64-v8a/libpes6.so" /tmp/apk.txt
+          grep -q "lib/arm64-v8a/libpes6_gl.so" /tmp/apk.txt
+          if [ "${{ inputs.vulkan }}" = "1" ]; then grep -q "lib/arm64-v8a/libpes6_vk.so" /tmp/apk.txt; fi
+          /usr/local/lib/android/sdk/build-tools/34.0.0/apksigner verify --print-certs "$apk" | head -4
+          echo "APK OK: $apk"
+
+      - name: Nombrar y resumir
+        id: apk
+        run: |
+          set -euo pipefail
+          sha=$(git -C fork rev-parse --short HEAD)
+          subj=$(git -C fork log -1 --format='%s')
+          mkdir -p out
+          cp "$(ls fork/build/android/*.apk | head -1)" "out/PES6-test-$sha.apk"
+          echo "name=PES6-test-$sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "### APK de prueba"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Commit | \`$sha\` |"
+            echo "| Asunto | $subj |"
+            echo "| Rama | \`${{ github.ref_name }}\` |"
+            echo "| Vulkan | ${{ inputs.vulkan }} |"
+            echo "| Variante | ${{ inputs.iso == '1' && 'ISO (com.pes6port.iso)' || 'normal' }} |"
+            echo "| FFmpeg | ${{ inputs.ffmpeg }} |"
+            echo "| Tamaño | $(du -h out/*.apk | cut -f1) |"
+            echo "| SHA-256 | \`$(sha256sum out/*.apk | cut -d' ' -f1)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          sha256sum out/*.apk
+
+      - name: APK de prueba (artefacto)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: out/*.apk
+          retention-days: 14
