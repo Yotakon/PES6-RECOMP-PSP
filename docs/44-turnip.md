@@ -86,6 +86,24 @@ Llamada (como en Yuzu/Citra-Android) antes de crear la `VkInstance`:
 - **Elegir motor en tiempo de ejecución** no hace falta: `libpes6.so` (`loader.c`) elige
   `libpes6_gl.so` o `libpes6_vk.so` al arrancar y el menú reinicia la actividad al cambiarlo.
 
+## 4b. Prueba en la rama `test` (10/12/2026)
+
+- Baseline: la última compilación de test era `e1e4506` (`PES6-test-e1e4506.apk`,
+  SHA-256 `82178009…e7fce6e`); ya traía `libpes6_vk.so` y los cuatro hooks porque el CI usa el
+  NDK (allí `CMAKE_ANDROID_ARCH_ABI` sí existe).
+- La rama `test` sale de `bc6ef4c`: `e1e4506` + Turnip (`9fc9325`) + el audio nuevo. La punta
+  que se manda al workflow es `c2472ab`, que además hace que `test.yml` falle si el APK no
+  lleva `libhook_impl.so`, `libmain_hook.so`, `libfile_redirect_hook.so` y
+  `libgsl_alloc_hook.so`.
+- Workflow: `Test APK` sobre `test`, con `vulkan=1 iso=1 ffmpeg=1 replay=1`.
+- Resultado: run `48633113152`, **success** (7m 20s). Artefacto `PES6-test-c2472ab`
+  (59.564.379 B), SHA-256
+  `9f9f278a39ebce8e9623609897da8f9bd99e9824b4c362c654666922a66455c2`. `Verificar APK`
+  pasó con `libpes6_vk.so` y los cuatro hooks. Vulkan replay: 158 MB y un único aviso de
+  validación (`VUID-vkCmdWriteTimestamp-None-00830`, no bloqueante).
+- Falta la prueba en un Adreno real: importar un ZIP Turnip, elegir el driver y revisar el
+  log; el APK de esta corrida está en `/sdcard/Download/PES6-test-c2472ab.apk`.
+
 ## 5. Riesgos
 - Turnip en dispositivos con kernel/gralloc antiguos puede colgarse: de ahí el fallo seguro.
 - Drivers nuevos exigen extensiones que nuestro backend no usa; al revés, no debería haber
