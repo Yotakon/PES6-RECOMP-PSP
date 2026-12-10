@@ -2514,7 +2514,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
                 pes6_launcher_window_point(0, g_scroll_px, g_w, g_h, &unused, &y1);
                 int cw, ch;
                 pes6_launcher_image_size(1, &cw, &ch);
-                if (l.page == 1) pes6_launcher_scroll(&l, -(y1 - y0) * (float)ch);
+                if (l.page == 1 || l.page == 2) pes6_launcher_scroll(&l, -(y1 - y0) * (float)ch);
                 g_scroll_px = 0;
             }
             const uint32_t back = g_back ? 0x2000u : 0;      /* Back as circle: the page's way out */

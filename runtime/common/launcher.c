@@ -428,6 +428,10 @@ static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus
 static void header(uint32_t *px, const char *title);
 static void info_bar(uint32_t *px, const char *text);
 static void hints(uint32_t *px, const char *a, const char *b, const char *c);
+#define BACK_BTN_W 92
+#define BACK_BTN_H 24
+#define BACK_BTN_X (HUB_X + 428 - BACK_BTN_W)
+#define BACK_BTN_Y 244
 
 /* The backdrop, made once per scale: deep blue fading to black, a cool glow up on the right,
  * a faint horizon line with its bloom and a few slow diagonal light bands -- the PS2's
@@ -981,7 +985,16 @@ static float scroll_max(const pes6_launcher *l) {
     return m > 0 ? m : 0;
 }
 
-void pes6_launcher_scroll(pes6_launcher *l, float d) { l->scroll = clampf(l->scroll + d, 0, scroll_max(l)); }
+void pes6_launcher_scroll(pes6_launcher *l, float d) {
+    if (l->page == 2) {                          /* Patches: a row of travel moves the list one row */
+        l->pdrag += d;
+        while (l->pdrag >= 28 && l->pfirst + 4 < l->n) { l->pfirst++; l->pdrag -= 28; }
+        while (l->pdrag <= -28 && l->pfirst > 0) { l->pfirst--; l->pdrag += 28; }
+        if (l->pdrag >= 28 || l->pdrag <= -28) l->pdrag = 0;
+        return;
+    }
+    l->scroll = clampf(l->scroll + d, 0, scroll_max(l));
+}
 
 void pes6_launcher_set_preview(pes6_launcher *l, const pes6_preview_control *c, int n) {
     if (n > PES6_PREVIEW_MAX) n = PES6_PREVIEW_MAX;
@@ -1412,19 +1425,24 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
 /* ---- the Patches page (docs/38 §6) --------------------------------------------------------- */
 
 #define P_LIST_Y  56
-#define P_ROW_H   22
-#define P_ROWS    5           /* rows seen at once; the list scrolls with the focus */
-#define P_VOICE_Y 170         /* the Spanish commentary's row */
-#define P_BTN_Y   194
+#define P_ROW_H   28
+#define P_ROWS    4           /* rows seen at once; the list follows the focus and the finger */
+#define P_VOICE_Y 172         /* the Spanish commentary's row, and Remove beside it */
+#define P_VOICE_H 30
+#define P_MSG_Y   204
 #define P_BTN_W   104
-#define P_BTN_H   20
+#define P_BTN_H   28
 #define P_IMPORT_X (HUB_X + 428 - P_BTN_W)
+#define P_DELETE_X (P_IMPORT_X - P_BTN_W - 8)
 #define P_W       (428 + EX)
+#define P_VOICE_W (P_W - P_BTN_W - 8)
 
 static pes6_patch g_pinfo[PES6_PATCH_MAX];
 static int g_npinfo;
 static char g_bank[96];
 static int g_has_bank;
+
+static void patches_follow(pes6_launcher *l);
 
 static void patches_read(pes6_launcher *l) {
     g_npinfo = l->mods ? pes6_patch_list(l->mods, g_pinfo, PES6_PATCH_MAX) : 0;
@@ -1465,6 +1483,7 @@ void pes6_launcher_patches_done(pes6_launcher *l, const char *msg, const char *i
     if (msg) snprintf(l->pmsg, sizeof l->pmsg, "%s", msg);
     patches_reload(l, id);
     if (id && *id) l->psel = l->ver;
+    patches_follow(l);
     l->pconfirm = 0;
 }
 
@@ -1473,14 +1492,23 @@ static void patches_open(pes6_launcher *l) {
     l->psel = l->ver;
     l->pconfirm = 0;
     l->pmsg[0] = 0;
+    l->pfirst = 0;
+    l->pdrag = 0;
     patches_read(l);
+    patches_follow(l);
 }
 
 /* The first visible row: the focus stays in view. */
 static int patches_first(const pes6_launcher *l) {
+    const int last = l->n > P_ROWS ? l->n - P_ROWS : 0;
+    return l->pfirst < 0 ? 0 : l->pfirst > last ? last : l->pfirst;
+}
+
+static void patches_follow(pes6_launcher *l) {                 /* the focus stays in view */
     const int focus = l->psel < l->n ? l->psel : l->n - 1;
-    int first = focus - P_ROWS + 1;
-    return first < 0 ? 0 : first;
+    l->pfirst = patches_first(l);
+    if (focus < l->pfirst) l->pfirst = focus;
+    if (focus >= l->pfirst + P_ROWS) l->pfirst = focus - P_ROWS + 1;
 }
 
 /* Up to two lines of `s` from (x, y), wrapped at word ends to `room`. */
@@ -1522,7 +1550,7 @@ static void patches_draw(const pes6_launcher *l, uint32_t *px) {
     static int page_k;
     static char was[640];
     char now[640];
-    snprintf(now, sizeof now, "%d|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s", K, l->psel, l->ver, l->pconfirm, l->n, g_npinfo,
+    snprintf(now, sizeof now, "%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s", K, patches_first(l), l->psel, l->ver, l->pconfirm, l->n, g_npinfo,
              l->busy ? l->busy : "", l->pmsg, g_has_bank ? g_bank : "", l->v[l->n - 1].id, l->v[l->ver].id);
     if (page_k != STAMP) {
         free(page);
@@ -1540,8 +1568,10 @@ static void patches_draw(const pes6_launcher *l, uint32_t *px) {
 
 static void patches_paint(const pes6_launcher *l, uint32_t *px) {
     header(px, L("Patches", "Parches"));
+    const int deletable = l->psel < l->n && strcmp(l->v[l->psel].id, "original");
     at(2 * EX, 0);
-    page_button(px, P_IMPORT_X, 10, P_BTN_W, 22, l->busy ? l->busy : L("Import", "Importar"), 0, 1);
+    page_button(px, P_DELETE_X, 10, P_BTN_W, P_BTN_H, L("Delete", "Borrar"), 0, deletable);
+    page_button(px, P_IMPORT_X, 10, P_BTN_W, P_BTN_H, l->busy ? l->busy : L("Import", "Importar"), 0, 1);
 
     at(0.5f * EX, EY);
     const int first = patches_first(l);
@@ -1576,19 +1606,16 @@ static void patches_paint(const pes6_launcher *l, uint32_t *px) {
 
     /* the commentary in Spanish: the player's PS2 s_sound.afs */
     const int vf = l->psel == l->n;
-    const float vy = P_VOICE_Y + (P_ROW_H - 2) / 2.0f;
-    gold_bar(px, HUB_X, P_VOICE_Y, P_W, P_ROW_H - 2, vf);
+    const float vy = P_VOICE_Y + P_VOICE_H / 2.0f;
+    gold_bar(px, HUB_X, P_VOICE_Y, P_VOICE_W, P_VOICE_H, vf);
     const uint32_t vink = vf ? GOLD_INK : GOLD_TXT;
     const char *vl = L("Spanish commentary", "Comentarios en español");
     const char *vv = l->pconfirm == -1 ? L("Remove? Press again", "¿Quitar? Pulsa otra vez")
                    : g_has_bank ? g_bank : L("Choose s_sound.afs", "Elegir s_sound.afs");
     text_draw(px, HUB_X + 12, vy - LABEL.cap / 2, vl, &LABEL, vink, vink, 0);
-    text_draw(px, HUB_X + P_W - 10 - text_width(vv, &LABEL), vy - LABEL.cap / 2, vv, &LABEL, vink, vink, 0);
-
-    const int deletable = l->psel < l->n && strcmp(l->v[l->psel].id, "original");
-    page_button(px, HUB_X, P_BTN_Y, P_BTN_W, P_BTN_H, vf ? L("Remove", "Quitar") : L("Delete", "Borrar"), 0,
-                vf ? g_has_bank : deletable);
-    if (l->pmsg[0]) wrap2(px, HUB_X + P_BTN_W + 10, P_BTN_Y, P_W - P_BTN_W - 12, l->pmsg, CREAM);
+    text_draw(px, HUB_X + P_VOICE_W - 10 - text_width(vv, &HELP), vy - HELP.cap / 2, vv, &HELP, vink, vink, 0);
+    page_button(px, HUB_X + P_W - P_BTN_W, P_VOICE_Y + 1, P_BTN_W, P_BTN_H, L("Remove", "Quitar"), 0, g_has_bank);
+    if (l->pmsg[0]) wrap2(px, HUB_X + 4, P_MSG_Y, P_W - 8, l->pmsg, CREAM);
 
     const pes6_patch *p = l->psel < l->n ? patch_info(l->v[l->psel].id) : NULL;
     const char *text = vf ? L("Your PS2 PES6 commentary (s_sound.afs): the game speaks with it.",
@@ -1642,12 +1669,13 @@ static int patches_import(pes6_launcher *l, int bank) {
 static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
         const int was = l->pconfirm;
-        if (y < 60 && x < HUB_X + 170) { l->page = 0; return -1; }          /* the title: back */
-        if (inside(x - 2 * EX, y, P_IMPORT_X, 10, P_BTN_W, 22, 6)) return patches_import(l, 0);
+        if (y < 56 && x < HUB_X + 170) { l->page = 0; return -1; }          /* the title: back */
+        if (inside(x - 2 * EX, y, P_IMPORT_X, 10, P_BTN_W, P_BTN_H, 4)) return patches_import(l, 0);
+        if (inside(x - 2 * EX, y, P_DELETE_X, 10, P_BTN_W, P_BTN_H, 4)) return patches_delete(l);
         y -= EY;
         const float xm = x - 0.5f * EX;
-        if (inside(xm, y, HUB_X, P_VOICE_Y, P_W, P_ROW_H - 2, 1)) { l->psel = l->n; return patches_import(l, 1); }
-        if (inside(xm, y, HUB_X, P_BTN_Y, P_BTN_W, P_BTN_H, 3)) return l->psel == l->n ? patches_drop_bank(l) : patches_delete(l);
+        if (inside(xm, y, HUB_X, P_VOICE_Y, P_VOICE_W, P_VOICE_H, 1)) { l->psel = l->n; l->pconfirm = 0; return patches_import(l, 1); }
+        if (inside(xm, y, HUB_X + P_W - P_BTN_W, P_VOICE_Y, P_BTN_W, P_VOICE_H, 2)) { l->psel = l->n; return patches_drop_bank(l); }
         const int first = patches_first(l);
         for (int r = 0; r < P_ROWS && first + r < l->n; r++)
             if (inside(xm, y, HUB_X, P_LIST_Y + r * P_ROW_H, P_W, P_ROW_H, 0)) {
@@ -1662,6 +1690,7 @@ static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, 
         l->psel = (l->psel + ((pressed & BTN_UP) ? l->n : 1)) % (l->n + 1);
         l->pconfirm = 0;
         l->pmsg[0] = 0;
+        patches_follow(l);
     }
     if (pressed & BTN_TRIANGLE) return patches_import(l, 0);
     if (pressed & BTN_SQUARE) return l->psel == l->n ? patches_drop_bank(l) : patches_delete(l);
@@ -1938,8 +1967,8 @@ static int online_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
 
 #define HUB_W     206
 #define HUB_Y0    68
-#define HUB_DY    20
-#define HUB_H     18
+#define HUB_DY    24
+#define HUB_H     22
 #define INFO_Y    218
 #define INFO_H    24
 #define HUB_PLAY_W 150
@@ -2040,15 +2069,20 @@ static void info_bar(uint32_t *px, const char *text) {
 
 static void hints(uint32_t *px, const char *a, const char *b, const char *c) {
     static const font_style H8 = { 7, 0.82f, 0.0f, 0.44f, 0.2f, 0 };
-    const char *t[3] = { a, b, c };
+    const char *t[3] = { a, b, NULL };                    /* the third, Back, is a button to touch */
     float total = 0;
     for (int i = 0; i < 3; i++) if (t[i]) total += text_width(t[i], &H8) + 22;
-    float x = HUB_X + 428 - total + 22;
+    float x = HUB_X + 428 - total + 22 - (c ? BACK_BTN_W + 14 : 0);
     at(2 * EX, 2 * EY);
     for (int i = 0; i < 3; i++) {
         if (!t[i]) continue;
         text_draw(px, x, 252, t[i], &H8, RAW(240, 215, 50), RAW(240, 215, 50), 0);
         x += text_width(t[i], &H8) + 22;
+    }
+    if (c) {
+        gold_bar(px, BACK_BTN_X, BACK_BTN_Y, BACK_BTN_W, BACK_BTN_H, 0);
+        text_draw(px, BACK_BTN_X + (BACK_BTN_W - text_width(c, &VALUE)) / 2, BACK_BTN_Y + (BACK_BTN_H - VALUE.cap) / 2, c,
+                  &VALUE, GOLD_TXT, GOLD_TXT, 0);
     }
 }
 
@@ -2231,7 +2265,12 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
             if (!inside(x, y, HUB_X, HUB_Y0 + i * 28.0f, 428 + EX, 26, 0)) continue;
             l->sel = i;
             if (is_button(kind[i])) return row_act(l, kind[i]);
-            row_step(l, kind[i], x < VALUE_R + EX + 12 - VALUE_W / 2 ? -1 : 1);
+            /* "<" and what is a little left of it go back; ">" and the value's right half go on. On
+             * a volume the rest of the row only takes the focus, so a touch there changes nothing. */
+            const float vx0 = VALUE_R + EX + 12 - VALUE_W, mid = vx0 + VALUE_W / 2;
+            const int level = kind[i] == ROW_VOL || kind[i] == ROW_VOLMUS || kind[i] == ROW_VOLAMB;
+            if (level && x < vx0 - 30) return -1;
+            row_step(l, kind[i], x >= vx0 - 30 && x < mid ? -1 : 1);
             return -1;
         }
     }
@@ -2254,7 +2293,7 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 #define N_LINE   11
 #define N_LINES  9
 #define N_BTN_W  104
-#define N_BTN_H  22
+#define N_BTN_H  28
 
 void pes6_launcher_notice(pes6_launcher *l, int kind, const char *title, const char *body) {
     l->notice = kind;
@@ -2415,6 +2454,11 @@ int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, 
     uint32_t pressed = buttons & ~l->held;
     l->held = buttons;
     if (l->notice) return notice_update(l, pressed, tap, tx * CW, ty * CH);
+    if (tap && (l->page || l->cat) &&
+        inside(tx * CW - 2 * EX, ty * CH - 2 * EY, BACK_BTN_X, BACK_BTN_Y, BACK_BTN_W, BACK_BTN_H, 5)) {
+        pressed |= BTN_CIRCLE;                            /* the Back button, as circle */
+        tap = 0;
+    }
     if (l->page == 3) return online_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 2) return patches_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page) return controls_update(l, buttons, pressed, tap, tx * CW, ty * CH);

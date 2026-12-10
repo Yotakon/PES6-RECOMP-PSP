@@ -52,6 +52,8 @@ typedef struct {
     pes6_version *vbuf; /* the host's versions array (l->v), rebuilt when patches change */
     int vcap;
     int can_import;     /* the host has a file picker */
+    int pfirst;         /* the first version in view */
+    float pdrag;        /* a finger's travel not yet a whole row */
     int psel;           /* its focus: a version, or n for the Commentator row */
     int pconfirm;       /* a delete waiting for its second press: 1 + version, -1 the bank; 0 none */
     const char *busy;   /* "Importing 40%" while the host imports, else NULL */
