@@ -55,6 +55,7 @@ static void keep_mod_data(void) {
 #define CAM_EYE    0x089F64E0u
 #define CAM_TARGET 0x089F64F0u
 static float g_cam_k = 1.0f;
+static float g_cam_shift = 0.0f;   /* both eye and target moved along z (the pitch's width: the camera looks across it): negative puts the play lower on the screen, so the far touchline comes into view */
 
 static float rd_f(uint32_t a) { uint32_t w = psp_read32(a); float f; memcpy(&f, &w, 4); return f; }
 static void wr_f(uint32_t a, float f) { uint32_t w; memcpy(&w, &f, 4); psp_write32(a, w); }
@@ -67,9 +68,9 @@ static void wr_f(uint32_t a, float f) { uint32_t w; memcpy(&w, &f, 4); psp_write
 #define CAM_LOW  1500.0f      /* an eye this high or lower: the game's own distance */
 #define CAM_HIGH 4000.0f      /* this high or more: the setting's distance */
 
-static float camera_distance(float eye_y) {
+static float camera_ramp(float eye_y) {
     const float t = (-eye_y - CAM_LOW) / (CAM_HIGH - CAM_LOW);    /* y is negative upwards */
-    return 1.0f + (g_cam_k - 1.0f) * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t);
+    return t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
 }
 
 static void camera_farther(void) {
@@ -78,14 +79,19 @@ static void camera_farther(void) {
         psp_orig_camera_build_view();
         return;
     }
-    const float k = camera_distance(rd_f(CAM_EYE + 4u));
+    const float t = camera_ramp(rd_f(CAM_EYE + 4u));
+    const float k = 1.0f + (g_cam_k - 1.0f) * t, shift = g_cam_shift * t;
     float eye[3];
+    const float tz = rd_f(CAM_TARGET + 8u);
     for (int i = 0; i < 3; i++) {
         eye[i] = rd_f(CAM_EYE + 4u * i);
         wr_f(CAM_EYE + 4u * i, rd_f(CAM_TARGET + 4u * i) + (eye[i] - rd_f(CAM_TARGET + 4u * i)) * k);
     }
+    wr_f(CAM_EYE + 8u, rd_f(CAM_EYE + 8u) + shift);
+    wr_f(CAM_TARGET + 8u, tz + shift);
     psp_orig_camera_build_view();
     for (int i = 0; i < 3; i++) wr_f(CAM_EYE + 4u * i, eye[i]);
+    wr_f(CAM_TARGET + 8u, tz);
 }
 
 /* The camera of the PS2 version, by default in a match ("camara maxima" of PES-PSP's patch_pes6.py, imm 0x3F35):
@@ -153,8 +159,10 @@ static void layer_scale_wide(void) {
 
 void pes6_camera_set_distance(float k) {
     g_cam_k = k;
-    psp_hook_camera_build_view = k > 0.99f && k < 1.01f ? NULL : camera_farther;
-    if (psp_hook_camera_build_view) fprintf(stderr, "[camera] match camera at %.2f of the game's distance\n", k);
+    const char *sh = getenv("PES6_CAMERA_SHIFT");
+    g_cam_shift = sh && *sh ? (float)atof(sh) : (k > 1.01f ? -1500.0f : 0.0f);
+    psp_hook_camera_build_view = k > 0.99f && k < 1.01f && g_cam_shift == 0.0f ? NULL : camera_farther;
+    if (psp_hook_camera_build_view) fprintf(stderr, "[camera] match camera at %.2f of the game's distance, view shifted %.0f\n", k, g_cam_shift);
 }
 
 static const struct { const char *name; void (**hook)(void); void (*fn)(void); const char *what; } g_rules[] = {
@@ -411,7 +419,7 @@ void pes6_rules_init(const char *io_root) {
     if (!getenv("PES6_CAM_ORIG")) {
         const char *cf = getenv("PES6_CAM_FOCAL"), *ck = getenv("PES6_CAMERA");
         if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
-        else pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.1f);
+        else pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.6f);
     }
     snprintf(g_ml_root, sizeof g_ml_root, "%s", io_root ? io_root : ".");
     { const char *d = getenv("PES6_ML_DUMP"); if (d && *d == '1') psp_add_vblank_task(ml_dump_task); }
