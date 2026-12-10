@@ -254,3 +254,11 @@ Queda **una** imagen, la fiel a la PSP: filtrado del GE (nearest + mezcla de mip
 pantalla y **High LOD** siempre activo (`main.c`, `pes6_ge_gl_configure(scale, 0, 1)` + `pes6_high_lod(1)`).
 La clave `quality` de `settings.txt` se sigue leyendo y guardando, pero ya no se usa. El host de
 escritorio conserva la suya para las capturas de regresión.
+
+## 10/12/2026 — «Sin mando» en Controles
+
+Para quien juega con mando físico: la lista de esquemas de la pantalla **Controles** termina en
+**Sin mando**. Con él no se dibujan botones ni stick y la pantalla no toma toques (`pad_off()` en
+`main.c`); el mando conectado sigue igual, y los botones ya se ocultaban solos al detectar uno.
+Se guarda como `controls=6` (`CTRL_OFF` en `settings.h`); cualquier otro esquema lo devuelve.
+La lista baja a filas de 18 px para que quepan los seis esquemas sin mover «Correr al borde» ni Editar.

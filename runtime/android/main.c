@@ -252,6 +252,7 @@ static int pro_mode(void) {
     return c == CTRL_PRO || c == CTRL_PRO_KEYS || c == CTRL_FLOW;
 }
 static int flow_mode(void) { return pes6_settings_current.controls == CTRL_FLOW; }
+static int pad_off(void) { return pes6_settings_current.controls == CTRL_OFF; }
 /* The stick's edge sprints (Controles' switch, settings.rim_run); off, R does, and FLOW gets a Dash
  * button of its own (the user's request, 2/11). */
 static int edge_sprint(void) { return pes6_settings_current.rim_run; }
@@ -758,6 +759,8 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             g_tap_x = AMotionEvent_getX(ev, 0);
             g_tap_y = AMotionEvent_getY(ev, 0);
         }
+        /* Controles: "Sin mando" (a controller): the screen takes no touches and nothing is drawn. */
+        if (pad_off()) { g_touch_buttons = 0; g_stick_id = -1; g_stick_x = g_stick_y = 0; return 1; }
         /* Before the game is loaded the menu only wants the tap and the drag above. The match's
          * controls below read the game's memory, which does not exist yet: that closed the app. */
         if (!psp_mem.ram) return 1;
@@ -1290,6 +1293,7 @@ static void ov_layout(uint32_t lit, int chosen);
 static void ov_submit(void);
 
 static void ov_draw(void) {
+    if (pad_off()) return;                            /* Controles: "Sin mando", for a controller */
     if (!OV.prog) ov_init();
     if (flow_mode() && !OV.tex) font_init();
     if (pad_in_use()) return;
