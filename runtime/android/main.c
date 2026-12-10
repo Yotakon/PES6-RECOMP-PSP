@@ -1686,11 +1686,14 @@ static void hint_frame(void) {
     int64_t took = at ? (int64_t)(now - at) : 0;
     at = now;
     if (took > 4 * want) took = 0;                /* a load or the menu's pause: not a frame's work */
-    /* No hints on this Android, a match at 60: keep the cores awake (env.txt PES6_SPIN=0 never,
-     * =1 always in a match). */
+    /* The busy wait is opt-in (env.txt PES6_SPIN=1 always in a match, =0 never) or the fallback after
+     * a sustained drop (g_spin_auto). It used to come on by default at 60 Hz on Androids without the
+     * performance hints, and that kept a core at full clock for the whole match: the handhelds got
+     * warm with the CPU at ~22 % and the temperature did not follow the work but the clock. The
+     * scheduler's naps are precise enough since the present no longer blocks (docs/43). */
     static int spin_env = -2;
     if (spin_env == -2) { const char *e = getenv("PES6_SPIN"); spin_env = e && *e ? atoi(e) : -1; }
-    const int spin = in_match() && (spin_env == 1 || (spin_env != 0 && (g_spin_auto || (!g_hint.session && pes6_match_at_60))));
+    const int spin = in_match() && (spin_env == 1 || (spin_env != 0 && g_spin_auto));
     if (spin != g_spin) {
         g_spin = spin;
         psp_threadman_set_idle_spin(spin);
@@ -1809,13 +1812,16 @@ static void on_vblank(void) {
         pes6_ge_thread_stats(&ge_cpu, &ge_wait);
         if (last.tv_sec) {
             const double fps = (double)(flips - last_flips) / dt;
-            if (!in_match()) g_spin_auto = 0;
-            /* Only where the hints were refused: on a phone that takes them (the Redmi) the busy cores
-             * only warmed it, and it ran slower over a long match (3/11). */
-            else if (!g_spin_auto && !g_hint.session && fps < (pes6_match_at_60 ? 57.0 : 28.5)) {
-                g_spin_auto = 1;
-                fprintf(stderr, "[hint] the match fell to %.1f fps: cores kept busy until it ends\n", fps);
-            }
+            static int late;
+            if (!in_match()) { g_spin_auto = 0; late = 0; }
+            /* Three 5 s windows in a row below the target before pinning the cores: one hiccup (a load,
+             * a goal) is not a reason to heat the device for the rest of the match. */
+            else if (fps < (pes6_match_at_60 ? 57.0 : 28.5)) {
+                if (!g_spin_auto && ++late >= 3) {
+                    g_spin_auto = 1;
+                    fprintf(stderr, "[hint] the match stayed at %.1f fps: cores kept busy until it ends\n", fps);
+                }
+            } else late = 0;
             net_status(fps);
         }
         if (last.tv_sec)

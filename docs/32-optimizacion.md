@@ -371,6 +371,13 @@ Tres cambios:
   siguiente plazo en un bucle activo en vez de con `nanosleep`, y el gobernador de frecuencias ve el núcleo
   ocupado. Se enciende en el partido si no hay sesión de avisos y el partido va a 60, o si un periodo de 5 s
   baja de 57 fps (28,5 a 30), y dura hasta que se acaba el partido. `PES6_SPIN=0` lo prohíbe y `=1` lo fuerza.
+
+**10/12/2026 — el busy-wait deja de ser el defecto.** En las consolas portátiles sin avisos ADPF se
+encendía solo en partido a 60 Hz y dejaba un núcleo a plena frecuencia todo el partido: 46 °C con el
+CPU al 22 % y el mismo calor con OpenGL, Vulkan o sin High LOD, porque no seguía al trabajo sino al
+reloj. Ahora solo entra con `PES6_SPIN=1` o como respaldo tras **tres ventanas de 5 s seguidas** por
+debajo del objetivo (antes bastaba una). Con el present sin bloqueo (docs/43) las siestas del
+planificador bastan. `[hint]` sigue diciendo si está encendido.
   Gasta más batería.
 - **Estado por la red** (`pes6_net_set_status`): cada HELLO lleva una línea como
   `2312DRA50G sdk33 hint+ spin- 60Hz 45fps`, con modelo, Android, si hay avisos, si hay CPU ocupada, el ritmo
