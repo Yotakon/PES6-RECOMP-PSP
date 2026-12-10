@@ -43,7 +43,12 @@ typedef struct {
     int vol_amb;        /* the stadium's ambient loop, percent (0..100) */
     int mono;           /* 1: both speakers play the same */
     int latency;        /* LATENCY_*: how much sound is kept queued */
+    int padmap[8];      /* the gamepad's key (Android keycode) for each PADMAP_*; 0 = the usual one */
 } pes6_settings;
+enum { PADMAP_CROSS, PADMAP_CIRCLE, PADMAP_SQUARE, PADMAP_TRIANGLE, PADMAP_L, PADMAP_R, PADMAP_START, PADMAP_SELECT, PADMAP_COUNT };
+int      pes6_padmap_key(const pes6_settings *s, int i);              /* the key that is PADMAP i */
+unsigned pes6_padmap_psp(const pes6_settings *s, int key);            /* what that key presses on the PSP */
+void     pes6_padmap_assign(pes6_settings *s, int i, int key);        /* another button's key is swapped over */
 enum { LATENCY_LOW, LATENCY_NORMAL, LATENCY_HIGH, LATENCY_COUNT };
 
 /* Defaults, then whatever <io_root>/settings.txt says. */

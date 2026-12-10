@@ -5,9 +5,30 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", "", 1, 0, 0, 100, 100, 100, 0, LATENCY_NORMAL }
+#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", "", 1, 0, 0, 100, 100, 100, 0, LATENCY_NORMAL, { 0 } }
 
 pes6_settings pes6_settings_current = DEFAULTS;
+
+/* Android's AKEYCODE_BUTTON_*: A, B, X, Y, L1, R1, START, SELECT. */
+static const int PAD_KEY[PADMAP_COUNT] = { 96, 97, 99, 100, 102, 103, 108, 109 };
+static const unsigned PAD_PSP[PADMAP_COUNT] = { 0x4000, 0x2000, 0x8000, 0x1000, 0x0100, 0x0200, 0x0008, 0x0001 };
+
+int pes6_padmap_key(const pes6_settings *s, int i) { return s->padmap[i] ? s->padmap[i] : PAD_KEY[i]; }
+
+unsigned pes6_padmap_psp(const pes6_settings *s, int key) {
+    unsigned b = 0;
+    for (int i = 0; i < PADMAP_COUNT; i++)
+        if (pes6_padmap_key(s, i) == key) b |= PAD_PSP[i];
+    if (!b) b = key == 104 ? 0x0100 : key == 105 ? 0x0200 : 0;          /* L2 and R2, while nothing took them */
+    return b;
+}
+
+void pes6_padmap_assign(pes6_settings *s, int i, int key) {
+    const int old = pes6_padmap_key(s, i);
+    for (int j = 0; j < PADMAP_COUNT; j++)
+        if (j != i && pes6_padmap_key(s, j) == key) s->padmap[j] = old;
+    s->padmap[i] = key;
+}
 
 static int percent(const char *v, int max) {
     const int n = atoi(v);
@@ -48,6 +69,10 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "vol")) s->vol = percent(v, 150);
         else if (!strcmp(line, "vol_music")) s->vol_music = percent(v, 100);
         else if (!strcmp(line, "vol_amb")) s->vol_amb = percent(v, 100);
+        else if (!strcmp(line, "pad")) {
+            const char *p = v;
+            for (int i = 0; i < PADMAP_COUNT && p; i++, p = strchr(p, ','), p = p ? p + 1 : NULL) s->padmap[i] = atoi(p);
+        }
         else if (!strcmp(line, "mono")) s->mono = atoi(v) != 0;
         else if (!strcmp(line, "latency")) { const int n = atoi(v); s->latency = n >= 0 && n < LATENCY_COUNT ? n : LATENCY_NORMAL; }
         else if (!strcmp(line, "rate")) s->rate = clampi(atoi(v), 0, MATCH_RATE_COUNT - 1);
@@ -111,10 +136,11 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvk_driver=%s\ntu_ubwc=%d\ntu_s8=%d\nflow_icons=%d\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\n",
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvk_driver=%s\ntu_ubwc=%d\ntu_s8=%d\nflow_icons=%d\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\n",
             s->move, s->rim_run, s->hand, s->gpu, s->commentary, s->controls, s->res, s->quality, s->screen,
             s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby, s->vk_driver, s->tu_ubwc, s->tu_s8, s->flow_icons,
-            s->vol, s->vol_music, s->vol_amb, s->mono, s->latency);
+            s->vol, s->vol_music, s->vol_amb, s->mono, s->latency,
+            s->padmap[0], s->padmap[1], s->padmap[2], s->padmap[3], s->padmap[4], s->padmap[5], s->padmap[6], s->padmap[7]);
     return fclose(f) == 0 ? 0 : -1;
 }
 

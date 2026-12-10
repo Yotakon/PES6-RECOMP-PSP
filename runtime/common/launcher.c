@@ -396,16 +396,16 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define BACK_H    24
 #define LIST_W    150
 #define LIST_Y    58
-#define LIST_DY   20
-#define LIST_H    18
+#define LIST_DY   22
+#define LIST_H    20
 #define N_SCHEMES 5          /* the ones offered (SCHEMES) */
-#define RUN_Y     (LIST_Y + N_SCHEMES * LIST_DY + 2)    /* the switch "Correr al borde" (settings.rim_run) */
-#define RUN_H     18
-#define ICON_Y    (RUN_Y + RUN_H + 3)                   /* the switch "Iconos en Flow" (settings.flow_icons) */
+#define RUN_Y     (LIST_Y + N_SCHEMES * LIST_DY + 1)    /* the switch "Correr al borde" (settings.rim_run) */
+#define RUN_H     20
+#define ICON_Y    (RUN_Y + RUN_H + 2)                   /* the switch "Iconos en Flow" (settings.flow_icons) */
 #define SEL_RUN   (CTRL_COUNT + 1)                     /* ctl_sel: the switch (CTRL_COUNT is EDITAR) */
 #define SEL_ICONS (CTRL_COUNT + 2)
-#define EDIT_Y    202
-#define EDIT_H    22
+#define EDIT_Y    214
+#define EDIT_H    24
 #define PV_X      190
 #define PV_Y      10
 #define PV_W      266
@@ -565,7 +565,7 @@ void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *s
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES, ROW_QUALITY,
-       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_KINDS };
 enum { CAT_DRV, CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -581,7 +581,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->android) kind[n++] = ROW_SCREEN;
         kind[n++] = ROW_RATE;                           /* PES6-RECOMP: no camera row, the original game's */
         break;
-    case CAT_CTL:  if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; } break;
+    case CAT_CTL:  if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; kind[n++] = ROW_PADMAP; } break;
     case CAT_AUD:
         kind[n++] = ROW_VOL; kind[n++] = ROW_VOLMUS; kind[n++] = ROW_VOLAMB;
         kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
@@ -596,7 +596,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_DRVADD;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_DRVADD;
 }
 
 
@@ -617,6 +617,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_RES:     return L("Resolution", "Resolución");
     case ROW_QUALITY: return L("Quality", "Calidad");
     case ROW_CTLPAGE: return L("Layouts and editor", "Esquemas y editor");
+    case ROW_PADMAP:  return L("Gamepad buttons", "Mando físico");
     case ROW_PATCHES: return L("Patches", "Parches");
     case ROW_ONLINE:  return "Online";
     case ROW_VOL:     return L("Volume", "Volumen");
@@ -662,7 +663,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_DRVADD:   out[0] = "ZIP"; *current = 0; return 1;
     case ROW_TUUBWC:   out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_ubwc; return 2;
     case ROW_TUS8:     out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_s8; return 2;
-    case ROW_CTLPAGE: case ROW_PATCHES: case ROW_ONLINE:
+    case ROW_CTLPAGE: case ROW_PADMAP: case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
         if (league_switch(l)) { out[0] = L("Yes", "Si"); out[1] = "No"; *current = l->ver; return 2; }
@@ -699,6 +700,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_RES:     return L("Internal resolution; Auto fits the window.", "Resolución interna; Auto se ajusta a la ventana.");
     case ROW_QUALITY: return L("Low: no filter. Normal: smoothed textures. High: also the most detailed models (High LOD).", "Baja: sin filtro. Normal: texturas suavizadas. Alta: además los modelos más detallados (High LOD).");
     case ROW_CTLPAGE: return L("Pick a touch layout or move the buttons.", "Elige un esquema táctil o mueve los botones.");
+    case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
     case ROW_VOL:     return L("Everything the game plays. Over 100 % boosts it.", "Todo lo que suena en el juego. Sobre 100 % lo amplifica.");
@@ -1709,11 +1711,11 @@ static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, 
 #define O_TOP_Y   10
 #define O_STAT_Y  58
 #define O_LIST_Y  70
-#define O_ROW_H   22
-#define O_ROWS    5
-#define O_BTN_Y   188
+#define O_ROW_H   28
+#define O_ROWS    4
+#define O_BTN_Y   186
 #define O_BTN_W   104
-#define O_BTN_H   22
+#define O_BTN_H   28
 #define O_W       (428 + EX)             /* the list, as the categories' rows */
 #define O_NAME_W  120
 #define O_NAME_X  (HUB_X + 428 - O_NAME_W)
@@ -2249,6 +2251,7 @@ static int row_act(pes6_launcher *l, int kind) {
     case ROW_DRVADD:  return PES6_LAUNCHER_PICK_DRIVER;
     case ROW_CTLPAGE: controls_open(l); return -1;
     case ROW_PATCHES: patches_open(l); return -1;
+    case ROW_PADMAP:  l->page = 4; l->msel = 0; l->capture = 0; return -1;
     case ROW_ONLINE:  return online_open(l);
     default:          return -1;
     }
@@ -2282,6 +2285,79 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     if (pressed & (BTN_LEFT | BTN_RIGHT | BTN_CROSS)) {
         if (is_button(kind[l->sel])) { if (pressed & BTN_CROSS) return row_act(l, kind[l->sel]); }
         else row_step(l, kind[l->sel], (pressed & BTN_LEFT) ? -1 : 1);
+    }
+    return -1;
+}
+
+/* ---- the gamepad page: which key of a physical controller is each PSP button ------------------ */
+
+#define M_Y0     58
+#define M_DY     33
+#define M_H      30
+#define M_W      210
+#define M_X2     (HUB_X + M_W + 8)
+#define M_RESET_Y 190
+
+static const char *key_name(int key, char *buf, size_t cap) {
+    static const struct { int key; const char *name; } K[] = {
+        { 96, "A" }, { 97, "B" }, { 98, "C" }, { 99, "X" }, { 100, "Y" }, { 101, "Z" }, { 102, "L1" }, { 103, "R1" },
+        { 104, "L2" }, { 105, "R2" }, { 106, "L3" }, { 107, "R3" }, { 108, "Start" }, { 109, "Select" }, { 110, "Mode" },
+    };
+    for (size_t i = 0; i < sizeof K / sizeof K[0]; i++)
+        if (K[i].key == key) return K[i].name;
+    snprintf(buf, cap, "%s %d", L("Button", "Botón"), key >= 188 && key <= 203 ? key - 187 : key);
+    return buf;
+}
+
+static void padmap_draw(const pes6_launcher *l, uint32_t *px) {
+    static const char *const NAME[PADMAP_COUNT] = { "\x04", "\x03", "\x01", "\x02", "L", "R", "Start", "Select" };
+    header(px, L("Gamepad", "Mando físico"));
+    pad_badge(px, l);
+    at(0.5f * EX, EY);
+    for (int i = 0; i < PADMAP_COUNT; i++) {
+        const float x = i < 4 ? HUB_X : M_X2, y = M_Y0 + (i % 4) * M_DY;
+        const int focus = l->msel == i;
+        gold_bar(px, x, y, M_W, M_H, focus);
+        const uint32_t ink = focus ? GOLD_INK : GOLD_TXT;
+        text_draw(px, x + 14, y + (M_H - LABEL.cap) / 2, NAME[i], &LABEL, ink, ink, 0);
+        char buf[32];
+        const char *v = l->capture == i + 1 ? L("Press...", "Pulsa...") : key_name(pes6_padmap_key(l->s, i), buf, sizeof buf);
+        text_draw(px, x + M_W - 14 - text_width(v, &VALUE), y + (M_H - VALUE.cap) / 2, v, &VALUE, ink, ink, 0);
+    }
+    page_button(px, HUB_X, M_RESET_Y, 130, 26, L("Reset", "Restablecer"), l->msel == PADMAP_COUNT, 1);
+    info_bar(px, l->capture ? L("Press the button on your controller. Touch the screen to cancel.", "Pulsa el botón en tu mando. Toca la pantalla para cancelar.")
+                            : L("Touch an action, then press the button you want for it.", "Toca una acción y pulsa en el mando el botón que quieras."));
+    hints(px, L("\x04 Change", "\x04 Cambiar"), L("\x01 Reset", "\x01 Restablecer"), L("\x03 Back", "\x03 Atrás"));
+}
+
+void pes6_launcher_pad_key(pes6_launcher *l, int key) {
+    if (!l->capture || key <= 0) return;
+    pes6_padmap_assign(l->s, l->capture - 1, key);
+    l->capture = 0;
+    l->held = ~0u;                                /* the same press does nothing else */
+}
+
+static int padmap_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
+    if (l->capture) {                             /* the pad's presses arrive by pes6_launcher_pad_key */
+        if (tap || (pressed & BTN_CIRCLE)) l->capture = 0;
+        return -1;
+    }
+    if (tap) {
+        y -= EY;
+        x -= 0.5f * EX;
+        for (int i = 0; i < PADMAP_COUNT; i++)
+            if (inside(x, y, i < 4 ? HUB_X : M_X2, M_Y0 + (i % 4) * M_DY, M_W, M_H, 2)) { l->msel = i; l->capture = i + 1; }
+        if (inside(x, y, HUB_X, M_RESET_Y, 130, 26, 1)) memset(l->s->padmap, 0, sizeof l->s->padmap);
+        return -1;
+    }
+    if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
+    if (pressed & BTN_UP)   l->msel = (l->msel + PADMAP_COUNT) % (PADMAP_COUNT + 1);
+    if (pressed & BTN_DOWN) l->msel = (l->msel + 1) % (PADMAP_COUNT + 1);
+    if ((pressed & (BTN_LEFT | BTN_RIGHT)) && l->msel < PADMAP_COUNT) l->msel = (l->msel + 4) % 8;
+    if (pressed & BTN_SQUARE) memset(l->s->padmap, 0, sizeof l->s->padmap);
+    if (pressed & BTN_CROSS) {
+        if (l->msel == PADMAP_COUNT) memset(l->s->padmap, 0, sizeof l->s->padmap);
+        else l->capture = l->msel + 1;
     }
     return -1;
 }
@@ -2398,6 +2474,7 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
 }
 
 static void page_draw(const pes6_launcher *l, uint32_t *px) {
+    if (l->page == 4) { padmap_draw(l, px); return; }
     if (l->page == 3) { online_draw(l, px); return; }
     if (l->page == 2) { patches_draw(l, px); return; }
     if (l->page) { controls_draw(l, px); return; }
@@ -2459,6 +2536,7 @@ int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, 
         pressed |= BTN_CIRCLE;                            /* the Back button, as circle */
         tap = 0;
     }
+    if (l->page == 4) return padmap_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 3) return online_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 2) return patches_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page) return controls_update(l, buttons, pressed, tap, tx * CW, ty * CH);

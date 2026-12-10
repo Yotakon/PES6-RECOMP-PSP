@@ -125,7 +125,9 @@ static int g_w, g_h;
 static uint32_t g_touch_buttons, g_key_buttons;
 /* A gamepad (XInput-style, docs/19): face buttons by position, then mapped by
  * the profile; its left stick, d-pad hat and triggers come as motion events. */
-static int g_face[4];                         /* south, east, west, north held */
+static uint8_t g_held[256];                   /* the gamepad's buttons held, by keycode */
+static int g_last_key;                        /* the last one to go down, for the menu's gamepad page */
+static int g_axis_l2, g_axis_r2;              /* the analog triggers, pressed */
 static float g_pad_lx, g_pad_ly;              /* left stick, -1..1 */
 static uint32_t g_pad_bits;                   /* hat d-pad and triggers, as PSP buttons */
 static int g_pad_seen;
@@ -628,20 +630,14 @@ static uint32_t key_to_button(int32_t code) {
     switch (code) {
     case AKEYCODE_DPAD_UP: return 0x0010;      case AKEYCODE_DPAD_RIGHT: return 0x0020;
     case AKEYCODE_DPAD_DOWN: return 0x0040;    case AKEYCODE_DPAD_LEFT: return 0x0080;
-    case AKEYCODE_BUTTON_L1: return 0x0100;    case AKEYCODE_BUTTON_R1: return 0x0200;
-    case AKEYCODE_BUTTON_L2: return 0x0100;    case AKEYCODE_BUTTON_R2: return 0x0200;
-    case AKEYCODE_BUTTON_START: return 0x0008; case AKEYCODE_BUTTON_SELECT: return 0x0001;
     default: return 0;
     }
 }
 
-/* Face buttons A B X Y (by position) -> index into g_face. */
-static int face_index(int32_t code) {
-    switch (code) {
-    case AKEYCODE_BUTTON_A: return 0;  case AKEYCODE_BUTTON_B: return 1;
-    case AKEYCODE_BUTTON_X: return 2;  case AKEYCODE_BUTTON_Y: return 3;
-    default: return -1;
-    }
+/* A gamepad button the player can reassign (settings.padmap): not the d-pad. */
+static int pad_key(int32_t code) {
+    return (code >= AKEYCODE_BUTTON_A && code <= AKEYCODE_BUTTON_MODE) ||
+           (code >= AKEYCODE_BUTTON_1 && code <= AKEYCODE_BUTTON_16);
 }
 
 /* The touch controls' editor (edit_controls): one finger drags a control or presses one of the
@@ -729,8 +725,10 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
         if (hx > 0.5f)  b |= 0x0020;
         if (hy > 0.5f)  b |= 0x0040;
         if (hx < -0.5f) b |= 0x0080;
-        if (lt > 0.5f)  b |= 0x0100;
-        if (rt > 0.5f)  b |= 0x0200;
+        if (lt > 0.5f && !g_axis_l2) g_last_key = AKEYCODE_BUTTON_L2;      /* analog triggers: L2, R2 */
+        if (rt > 0.5f && !g_axis_r2) g_last_key = AKEYCODE_BUTTON_R2;
+        g_axis_l2 = lt > 0.5f;
+        g_axis_r2 = rt > 0.5f;
         g_pad_bits = b;
         g_pad_seen = 1;
         g_last_pad_ms = now_ms();
@@ -831,10 +829,14 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             if (AKeyEvent_getAction(ev) == AKEY_EVENT_ACTION_DOWN) g_back = 1;    /* the menu's pages use it */
             return 1;
         }
-        const int fi = face_index(AKeyEvent_getKeyCode(ev));
-        if (fi >= 0) {
-            if (AKeyEvent_getAction(ev) == AKEY_EVENT_ACTION_DOWN) g_face[fi] = 1;
-            else if (AKeyEvent_getAction(ev) == AKEY_EVENT_ACTION_UP) g_face[fi] = 0;
+        const int32_t code = AKeyEvent_getKeyCode(ev);
+        if (pad_key(code)) {
+            if (AKeyEvent_getAction(ev) == AKEY_EVENT_ACTION_DOWN) {
+                if (!g_held[code]) g_last_key = code;
+                g_held[code] = 1;
+            } else if (AKeyEvent_getAction(ev) == AKEY_EVENT_ACTION_UP) {
+                g_held[code] = 0;
+            }
             g_pad_seen = 1;
             g_last_pad_ms = now_ms();
             return 1;
@@ -895,7 +897,11 @@ static uint32_t stick_buttons(void) {
 /* The gamepad's buttons, face ones by the chosen profile; with `stick_dpad`
  * its left stick also pushes the d-pad (menus). */
 static uint32_t pad_buttons(int stick_dpad) {
-    uint32_t b = g_pad_bits | pes6_pad_face(g_face[0], g_face[1], g_face[2], g_face[3]);
+    uint32_t b = g_pad_bits;
+    for (int k = AKEYCODE_BUTTON_A; k < 256; k++)
+        if (g_held[k]) b |= pes6_padmap_psp(&pes6_settings_current, k);
+    if (g_axis_l2) b |= pes6_padmap_psp(&pes6_settings_current, AKEYCODE_BUTTON_L2);
+    if (g_axis_r2) b |= pes6_padmap_psp(&pes6_settings_current, AKEYCODE_BUTTON_R2);
     if (stick_dpad) {
         if (g_pad_ly < -0.6f) b |= 0x0010;
         if (g_pad_lx > 0.6f)  b |= 0x0020;
@@ -2519,7 +2525,16 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             }
             const uint32_t back = g_back ? 0x2000u : 0;      /* Back as circle: the page's way out */
             g_back = 0;
-            i = pes6_launcher_update(&l, g_touch_buttons | g_key_buttons | pad_buttons(1) | back, tap, tx, ty);
+            /* The match's touch controls are not drawn here, so a finger only taps: their
+             * invisible buttons (g_touch_buttons) must not press things too. */
+            memcpy(pes6_settings_current.padmap, settings.padmap, sizeof settings.padmap);
+            if (l.capture && g_last_key) {
+                pes6_launcher_pad_key(&l, g_last_key);
+                pes6_settings_save(&settings, io_root);
+                memcpy(pes6_settings_current.padmap, settings.padmap, sizeof settings.padmap);
+            }
+            g_last_key = 0;
+            i = pes6_launcher_update(&l, g_key_buttons | pad_buttons(1) | back, tap, tx, ty);
             if (l.page == 1) menu_preview(&l, &settings);
             if (i == PES6_LAUNCHER_QUIT) { ANativeActivity_finish(g_app->activity); return NULL; }
             if (i == PES6_LAUNCHER_EDIT_CONTROLS) {         /* the layout of the scheme now chosen */

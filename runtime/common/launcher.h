@@ -38,7 +38,7 @@ typedef struct {
     int sel;            /* highlighted row of the open category */
     uint32_t held;      /* buttons down at the last update: act on presses only */
     /* The Controls screen (Android, docs/19 §9), a page of this same menu. */
-    int page;           /* 4 the main menu (first), 5 Settings, 1 Controls, 2 Patches, 3 Online; 0 the old one-page settings */
+    int page;           /* 0 the hub and its categories, 1 Controls, 2 Patches, 3 Online, 4 Gamepad */
     int menu_sel;       /* the main menu's focus: Jugar, Ajustes, Salir */
     int set_sec, set_row, set_in;   /* Settings: the section, the row in it, and whether the focus is on the rows */
     int ctl_sel;        /* its pad focus: a scheme, or CTRL_COUNT for Editar */
@@ -52,6 +52,9 @@ typedef struct {
     pes6_version *vbuf; /* the host's versions array (l->v), rebuilt when patches change */
     int vcap;
     int can_import;     /* the host has a file picker */
+    /* The gamepad page, page 4. */
+    int msel;           /* its focus: a PADMAP_*, or PADMAP_COUNT for Reset */
+    int capture;        /* 1 + the PADMAP_* waiting for a key on the gamepad; 0 none */
     int pfirst;         /* the first version in view */
     float pdrag;        /* a finger's travel not yet a whole row */
     int psel;           /* its focus: a version, or n for the Commentator row */
@@ -113,6 +116,8 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *rgba, int scale);
 #define PES6_LAUNCHER_CHECK_UPDATE (-9)
 /* "Download", in the notice of a newer version. */
 #define PES6_LAUNCHER_DOWNLOAD (-10)
+/* The key the host saw go down while the gamepad page waits for one (l->capture). */
+void pes6_launcher_pad_key(pes6_launcher *l, int key);
 enum { NOTICE_NONE, NOTICE_OK, NOTICE_DOWNLOAD, NOTICE_WAIT };
 /* Show a notice over the menu (NOTICE_NONE closes it). `body` may hold several lines, or NULL. */
 void pes6_launcher_notice(pes6_launcher *l, int kind, const char *title, const char *body);
