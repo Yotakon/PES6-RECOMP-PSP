@@ -1367,7 +1367,16 @@ static void controls_static(const pes6_launcher *l, uint32_t *px) {
     }
     const int stick = l->s->controls != CTRL_DPAD, flow = l->s->controls == CTRL_FLOW;
     page_switch(px, RUN_Y, L("Edge sprint", "Correr al borde"), l->s->rim_run && stick, stick, l->ctl_sel == SEL_RUN);
-    page_switch(px, PAD_Y, L("Hide pad", "Ocultar mando"), !l->s->pad, 1, l->ctl_sel == SEL_PAD);
+    {   /* Profile: the touch pad, or a controller with no pad on screen. A row like the schemes:
+         * as a switch it toggled on any tap and looked like it turned itself on. */
+        const uint32_t ink = l->ctl_sel == SEL_PAD ? GOLD_INK : GOLD_TXT;
+        gold_bar(px, HUB_X, PAD_Y, LIST_W, LIST_H, l->ctl_sel == SEL_PAD);
+        text_draw(px, HUB_X + 10, PAD_Y + (LIST_H - LABEL.cap) / 2, L("Profile", "Perfil"), &LABEL, ink, ink, 0);
+        const char *v = l->s->pad ? L("Touch", "Táctil") : L("Gamepad", "Mando");
+        const float vw = text_width(v, &LABEL);
+        text_draw(px, HUB_X + LIST_W - 14 - vw, PAD_Y + (LIST_H - LABEL.cap) / 2, v, &LABEL, ink, ink, 0);
+        chevron(px, HUB_X + LIST_W - 10, PAD_Y + LIST_H / 2, 4, 1, ink, 1);
+    }
     const int ef = l->ctl_sel == CTRL_COUNT;
     gold_bar(px, HUB_X, EDIT_Y, LIST_W, EDIT_H, ef);
     const char *edit = L("Edit buttons", "Editar botones");
@@ -1398,7 +1407,7 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
         x -= 0.5f * EX;                                  /* the left column */
         if (inside(x, y, HUB_X, EDIT_Y, LIST_W, EDIT_H, 4)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
         if (inside(x, y, HUB_X, RUN_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
-        if (inside(x, y, HUB_X, PAD_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_PAD; l->s->pad = !l->s->pad; }
+        if (inside(x, y, HUB_X, PAD_Y, LIST_W, LIST_H, 1)) { l->ctl_sel = SEL_PAD; l->s->pad = !l->s->pad; }
         for (int i = 0; i < N_SCHEMES; i++)
             if (inside(x, y, HUB_X, LIST_Y + i * LIST_DY, LIST_W, LIST_DY, 0)) controls_pick(l, SCHEMES[i]);
     }
@@ -1406,7 +1415,7 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
     if (pressed & BTN_UP)   controls_step(l, -1);
     if (pressed & BTN_DOWN) controls_step(l, 1);
     if (l->ctl_sel == SEL_RUN && (pressed & BTN_CROSS)) run_toggle(l);
-    if (l->ctl_sel == SEL_PAD && (pressed & BTN_CROSS)) l->s->pad = !l->s->pad;
+    if (l->ctl_sel == SEL_PAD && (pressed & (BTN_CROSS | BTN_LEFT | BTN_RIGHT))) l->s->pad = !l->s->pad;
     if (l->ctl_sel == CTRL_COUNT && (pressed & BTN_CROSS)) return PES6_LAUNCHER_EDIT_CONTROLS;
     /* L and R scroll the text: a line per press, then steadily while held. */
     const float d = ((pressed & BTN_R) ? TEXT_LINE : 0) - ((pressed & BTN_L) ? TEXT_LINE : 0) +
