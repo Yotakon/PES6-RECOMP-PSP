@@ -13,7 +13,7 @@
 
 int pes6_lang = PES6_LANG_ES;
 int pes6_bank_delete(const char *a) { (void)a; return 0; }
-int pes6_bank_installed(const char *a, char *b, int c, char *d, int e, char *f, int g) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g; return 0; }
+int pes6_bank_installed(const char *a, char *b, int c, char *d, int e, char *f, int g) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g; return -1; }
 int pes6_online_active(void) { return 0; }
 void pes6_online_create(const char *a, const char *b) { (void)a;(void)b; }
 void pes6_online_get(pes6_online_view *o) { memset(o, 0, sizeof *o); }

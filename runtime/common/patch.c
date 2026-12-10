@@ -775,7 +775,7 @@ static int bank_take(pes6_patch_job *job, int fd, const char *name, const char *
     uint64_t fp = 0;
     const int kind = bank_probe(fd, &fp);
     if (kind <= 0) {
-        say(job, "%s", kind < 0 ? L("Not a PS2 commentary bank (e_sound.afs).", "No es un banco de comentarios de PS2 (e_sound.afs).")
+        say(job, "%s", kind < 0 ? L("Not a PS2 commentary bank (s_sound.afs).", "No es un banco de comentarios de PS2 (s_sound.afs).")
                                 : L("An .afs, but not a PES6 PS2 commentary bank (13127 clips).",
                                     "Es un .afs, pero no un banco de comentarios del PES6 de PS2 (13127 clips)."));
         return -1;

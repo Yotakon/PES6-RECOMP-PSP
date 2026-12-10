@@ -1607,11 +1607,26 @@ static void goal_shout_off(void) {
     if (!(gs && *gs == '1')) pes6_afs_goal_voice_off();
 }
 
-/* Only a patch that brings its own commentary speaks (the menu has no Commentator option). */
-static void setup_commentary(const char *mods) {
+static void setup_commentary(const char *dir, const char *mods) {
     static const char *const banks[] = { "s_sound.afs", "e_sound.afs" };
     const char *id = getenv("PES6_MOD");
     const int voice = pes6_patch_voice(mods, id);
+    /* the original game, or a patch that asks for it (docs/38 §5): the player's own PS2 bank,
+     * imported in the Patches page into <files>/audio, with the app's catalogue for it */
+    if (voice == PATCH_VOICE_BASE) {
+        char afs[900], cat[900], audio[900];
+        snprintf(audio, sizeof audio, "%s/audio", dir);
+        if (pes6_bank_paths(audio, mods, afs, sizeof afs, cat, sizeof cat) != 0) {
+            LOGI("commentary: no bank of the player's (Patches > Spanish commentary)");
+            return;
+        }
+        if (pes6_commentary_open(afs, cat) != 0) return;
+        goal_shout_off();
+        pes6_commentary_set_enabled(pes6_settings_current.commentary);
+        psp_add_vblank_task(commentary_task);
+        LOGI("commentary from %s", afs);
+        return;
+    }
     if (voice != PATCH_VOICE_OWN) return;
     char path[900];
     for (int b = 0; b < 2; b++) {                    /* the patch's own (PECH: Palma's) */
@@ -3087,7 +3102,7 @@ void android_main(struct android_app *app) {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution and quality (settings.h) */
         scale = pes6_settings_scale(cs, g_h);
         pes6_ge_gl_configure(scale, cs->quality == QUALITY_HIGH, cs->quality != QUALITY_LOW);
-        setup_commentary(mods);
+        setup_commentary(dir, mods);
         pes6_high_lod(cs->quality == QUALITY_HIGH);       /* Calidad alta: model detail at every distance */
         const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
         pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */
