@@ -17,6 +17,10 @@ Pedido del usuario (2026-10-28): que la imagen se adapte a la pantalla del telé
     píxeles PSP (`272 × ancho / alto`);
   - **al salir:** vuelve a escribir 480.
 - **El rasterizador por GPU (`ge_gl.c`):**
+  - el juego sigue poniendo un viewport de 480 aunque la cámara sea de `ancho`: `vp_xscale()`
+    (`ge.c`) lo ensancha `ancho / 480` en las órdenes cuya proyección tiene la forma ancha
+    (`proj[5] / proj[0] = ancho / 272`). Sin eso lo 3D salía angosto (jugadores «estirados») y los
+    indicadores, que el juego proyecta por su cuenta, no caían sobre el jugador;
   - cada orden lleva el ancho del cuadro (`gl_state.wide`) y los destinos se crean así de anchos
     (`pes6_ge_gl_set_wide_max`);
   - todo se desplaza `(ancho − 480) / 2` (uniforme `u_wide`): lo 3D llena el ancho y lo 2D

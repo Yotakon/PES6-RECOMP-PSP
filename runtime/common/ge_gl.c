@@ -304,6 +304,7 @@ void pes6_ge_gl_set_wide_max(int max) {
 static void set_wide_job(uint64_t w, uint64_t unused) {
     (void)unused;
     G.wide = (int)w < 480 ? 480 : (int)w > G.wide_max ? G.wide_max : (int)w;
+    g_view_wide = G.wide;
 }
 
 void pes6_ge_gl_set_wide(int w) {
@@ -666,7 +667,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     if (screen) {
         st.xf[0] = 1; st.xf[2] = 1; st.zf[0] = 1;
     } else {
-        st.xf[0] = f24(S.cmd[C_VPXSCALE]);
+        st.xf[0] = vp_xscale();
         st.xf[1] = f24(S.cmd[C_VPXCENTER]) - (float)(S.cmd[C_OFFSETX] & 0xFFFF) / 16.0f;
         st.xf[2] = f24(S.cmd[C_VPYSCALE]);
         st.xf[3] = f24(S.cmd[C_VPYCENTER]) - (float)(S.cmd[C_OFFSETY] & 0xFFFF) / 16.0f;

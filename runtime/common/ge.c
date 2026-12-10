@@ -1082,10 +1082,24 @@ static void draw_triangle(const draw_ctx *c, const svert *a, const svert *b, con
     }
 }
 
+/* Widescreen (docs/31): the frame's width in PSP pixels; set by the GPU back ends, 480 in software. */
+static int g_view_wide = 480;
+
+/* The viewport's x scale. The match camera is told the wide screen (widescreen.c), so its projection
+ * fits W pixels into -1..1, but the game still sets a viewport 480 across: stretched back here, or the
+ * players come out narrow. Only for a projection with that shape (a 3D picture in a menu keeps 480). */
+static inline float vp_xscale(void) {
+    const float x = f24(S.cmd[C_VPXSCALE]);
+    if (g_view_wide <= 480) return x;
+    const float shape = (float)g_view_wide / 272.0f;
+    const int wide_camera = fabsf(fabsf(S.proj[5]) - shape * fabsf(S.proj[0])) < 0.02f * shape * fabsf(S.proj[0]);
+    return wide_camera ? x * (float)g_view_wide / 480.0f : x;
+}
+
 /* Clip space -> screen space, for a vertex in front of the near plane. */
 static inline void project(svert *o) {
     const float iw = 1.0f / o->cw;
-    o->x = o->cx * iw * f24(S.cmd[C_VPXSCALE]) + f24(S.cmd[C_VPXCENTER]) - (float)(S.cmd[C_OFFSETX] & 0xFFFF) / 16.0f;
+    o->x = o->cx * iw * vp_xscale() + f24(S.cmd[C_VPXCENTER]) - (float)(S.cmd[C_OFFSETX] & 0xFFFF) / 16.0f;
     o->y = o->cy * iw * f24(S.cmd[C_VPYSCALE]) + f24(S.cmd[C_VPYCENTER]) - (float)(S.cmd[C_OFFSETY] & 0xFFFF) / 16.0f;
     o->z = o->cz * iw * f24(S.cmd[C_VPZSCALE]) + f24(S.cmd[C_VPZCENTER]);
     o->iw = iw;
