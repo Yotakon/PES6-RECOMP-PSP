@@ -258,7 +258,7 @@ escritorio conserva la suya para las capturas de regresión.
 ## 10/12/2026 — «Sin mando» en Controles
 
 Para quien juega con mando físico: la lista de esquemas de la pantalla **Controles** termina en
-**Sin mando**. Con él no se dibujan botones ni stick y la pantalla no toma toques (`pad_off()` en
+**Ocultar mando virtual**. Con él no se dibujan botones ni stick y la pantalla no toma toques (`pad_off()` en
 `main.c`); el mando conectado sigue igual, y los botones ya se ocultaban solos al detectar uno.
 Se guarda como `controls=6` (`CTRL_OFF` en `settings.h`); cualquier otro esquema lo devuelve.
 La lista baja a filas de 18 px para que quepan los seis esquemas sin mover «Correr al borde» ni Editar.

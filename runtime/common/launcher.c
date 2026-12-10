@@ -806,7 +806,7 @@ static const char *scheme_name(int i) {
     case CTRL_PRO:      return "Pro";
     case CTRL_PRO_KEYS: return L("Pro shortcuts", "Pro atajos");
     case CTRL_FLOW:     return "Flow";
-    case CTRL_OFF:      return L("No pad", "Sin mando");
+    case CTRL_OFF:      return L("Hide virtual pad", "Ocultar mando virtual");
     default:            return "";
     }
 }
@@ -850,7 +850,7 @@ static const char *scheme_name(int i) {
  * (docs/36), in English in both. "# " starts a heading, "\n" a line; the rest wraps to the box. */
 static const char *const SCHEME_TEXT[PES6_LANG_COUNT][CTRL_COUNT] = {
     [PES6_LANG_EN] = {
-        [CTRL_OFF] = "# No pad\n"
+        [CTRL_OFF] = "# Hide virtual pad\n"
                      "For a controller: the touch buttons and the stick are not drawn and the screen does not "
                      "take touches. A connected controller works as always.\n"
                      "Choose any other scheme to bring the pad back.",
@@ -892,7 +892,7 @@ static const char *const SCHEME_TEXT[PES6_LANG_COUNT][CTRL_COUNT] = {
                       "Hold Select: the stick picks a Strategy, and the top two are Defence-strong and Attack-strong.\n",
     },
     [PES6_LANG_ES] = {
-        [CTRL_OFF] = "# Sin mando\n"
+        [CTRL_OFF] = "# Ocultar mando virtual\n"
                      "Para jugar con mando: no se dibujan los botones ni el stick y la pantalla no toma "
                      "toques. El mando conectado funciona igual que siempre.\n"
                      "Elige otro esquema para recuperar el mando en pantalla.",
