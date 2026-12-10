@@ -11,8 +11,6 @@ ROOT=$PWD; source /tmp/cm.sh
 INPUT=$PES6_INPUT
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow; adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE 2>/dev/null; adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE 2>/dev/null
 adb shell mkdir -p $D $D2
-adb push data/pes6.iso $D/pes6.iso >/dev/null
-adb shell cp $D/pes6.iso $D2/pes6.iso
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
   printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\n' "$INPUT" "$k" > /tmp/env.txt

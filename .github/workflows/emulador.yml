@@ -121,7 +121,7 @@ jobs:
           sed -i -E 's/(cmake --build [^|;&]*) -j$/\1 -j3/' tools/android_build.sh
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
           mkdir -p build/android
-          bash tools/android_build.sh 2>&1 | tail -20
+          bash tools/android_build.sh bundle 2>&1 | tail -20
           ls -l build/android/*.apk
 
       - name: KVM
