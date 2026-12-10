@@ -166,14 +166,14 @@ if [ "$MODS" = 1 ]; then
     done
     sort -u -o "$LIST" "$LIST"
     # Textures for every version (mods/common/textures: the menu background, tools/menu_background.py).
-    (cd "$ROOT/mods" && find common/textures -type f -name '*.pam' 2>/dev/null) >> "$LIST"
+    (cd "$ROOT/mods" && find common/textures -type f -name '*.pam' 2>/dev/null || true) >> "$LIST"
     # Replacement music (tools/music_replace.py, docs/11 §8): mods/music/track*.pcm, for every version.
-    (cd "$ROOT/mods" && find music -maxdepth 1 -type f -name 'track*.pcm' 2>/dev/null) >> "$LIST"
+    (cd "$ROOT/mods" && find music -maxdepth 1 -type f -name 'track*.pcm' 2>/dev/null || true) >> "$LIST"
     # Commentary (docs/24, docs/38 §5): only the catalogues, mods/catalogues/<bank>.txt (clip numbers,
     # from tools/commentary/build_catalogue.py). The PS2 bank itself is the player's: imported in the
     # menu's Patches page. No APK carries one (7/11, decision of the user). e_sound.lengths: the English
     # bank's 13127 clip sizes (numbers, no sound), to place a bank in another language (docs/40).
-    (cd "$ROOT/mods" && find catalogues -maxdepth 1 -type f \( -name '*.txt' -o -name '*.lengths' \) 2>/dev/null) >> "$LIST"
+    (cd "$ROOT/mods" && find catalogues -maxdepth 1 -type f \( -name '*.txt' -o -name '*.lengths' \) 2>/dev/null || true) >> "$LIST"
     if grep -E '\.afs$' "$LIST" | grep -vE '^[^/]+/(commentary|afs)/' | grep -q .; then
         echo "a PS2 commentary bank outside a patch would go into the APK:"; grep -E '\.afs$' "$LIST" | grep -vE '^[^/]+/(commentary|afs)/'; exit 1
     fi
