@@ -42,7 +42,7 @@ static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
 #define VK_MAX_SC       8
 #define OV_STRIDE       40                /* the touch controls' vertex: 10 floats (main.c ov_vert) */
 
-typedef struct { float x, y, z, w, u, v; uint32_t col; } gl_vert;
+typedef struct { float x, y, z, w, u, v; uint32_t col; float fog; } gl_vert;
 
 typedef struct {
     uint32_t addr;
@@ -59,7 +59,7 @@ typedef struct {
     VkImage img;
     VkDeviceMemory mem;
     VkImageView view;
-    VkDescriptorSet set[4];
+    VkDescriptorSet set[8];         /* clamp u, clamp v, linear */
     int iw, ih;
     uint32_t addr, clut_hash, data_hash;
     int w, h, fmt, bufw, swizzled;
@@ -68,7 +68,7 @@ typedef struct {
     int opaque;
 } gl_tex;
 
-typedef struct { float xf[4], zw[4], ts[4]; int32_t tm[4], at[4]; float env2[4]; } vk_pc;
+typedef struct { float xf[4], zw[4], ts[4]; int32_t tm[4], at[4]; float env2[4]; uint32_t dither[4]; } vk_pc;
 
 typedef struct {
     int blend, eq, src, dst, cmask, ztest, zfunc, zwrite, variant;
@@ -110,7 +110,7 @@ static struct {
     VkPipelineLayout pl;
     VkDescriptorPool dpool;
     VkShaderModule vs, fs;
-    VkSampler sampler[4];
+    VkSampler sampler[8];
     VkPipeline pipe[VK_MAX_PIPES];
     vk_key pkey[VK_MAX_PIPES];
     int npipes;
@@ -310,9 +310,9 @@ static void gl_drop_all_targets(void) {
 }
 
 static void vk_make_samplers(void) {
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 8; i++) {
         VkSamplerCreateInfo si = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
-        si.magFilter = si.minFilter = G.smooth_tex ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+        si.magFilter = si.minFilter = (G.smooth_tex || (i & 4)) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
         si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
         si.addressModeU = (i & 1) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.addressModeV = (i & 2) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -323,7 +323,7 @@ static void vk_make_samplers(void) {
 }
 
 static void vk_write_sets(gl_tex *e) {
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 8; i++) {
         VkDescriptorImageInfo di = { G.sampler[i], e->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
         VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
         w.dstSet = e->set[i]; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &di;
@@ -348,9 +348,9 @@ static int vk_upload_texture(gl_tex *e, const uint32_t *px, int w, int h) {
                           &e->img, &e->mem, &e->view) != 0) return -1;
         e->img_valid = 1; e->iw = w; e->ih = h;
         if (!e->set[0]) {
-            VkDescriptorSetLayout l4[4] = { G.dsl, G.dsl, G.dsl, G.dsl };
+            VkDescriptorSetLayout l8[8] = { G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl };
             VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 4; ai.pSetLayouts = l4;
+            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 8; ai.pSetLayouts = l8;
             VKOK(vkAllocateDescriptorSets(G.dev, &ai, e->set));
         }
         vk_write_sets(e);
@@ -493,13 +493,14 @@ static VkPipeline vk_pipeline(const vk_key *k) {
     st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = G.vs; st[0].pName = "main";
     st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = G.fs; st[1].pName = "main"; st[1].pSpecializationInfo = &sp;
     VkVertexInputBindingDescription bd = { 0, sizeof(gl_vert), VK_VERTEX_INPUT_RATE_VERTEX };
-    VkVertexInputAttributeDescription ad[3] = {
+    VkVertexInputAttributeDescription ad[4] = {
         { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
         { 1, 0, VK_FORMAT_R32G32_SFLOAT, 4 * sizeof(float) },
-        { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, 6 * sizeof(float) } };
+        { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, 6 * sizeof(float) },
+        { 3, 0, VK_FORMAT_R32_SFLOAT, 7 * sizeof(float) } };
     VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
     vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &bd;
-    vi.vertexAttributeDescriptionCount = 3; vi.pVertexAttributeDescriptions = ad;
+    vi.vertexAttributeDescriptionCount = 4; vi.pVertexAttributeDescriptions = ad;
     VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
     ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
@@ -646,20 +647,29 @@ int pes6_ge_gl_enable(int scale) {
         if (mask) g_glx = (int)strtol(mask, NULL, 0);
         fprintf(stderr, "ge_vk: fill-rate options 0x%X\n", g_glx);
     }
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(PES6_VK_HEADLESS)
     fprintf(stderr, "ge_vk: only the Android surface is implemented\n");
     return -1;
 #else
+#ifndef PES6_VK_HEADLESS
     if (!pes6_vk_window) { fprintf(stderr, "ge_vk: no window\n"); return -1; }
     const char *iext[2] = { "VK_KHR_surface", "VK_KHR_android_surface" };
     VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO };
     app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_0;
     VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     ii.pApplicationInfo = &app; ii.enabledExtensionCount = 2; ii.ppEnabledExtensionNames = iext;
+#else
+    VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO };
+    app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_0;
+    VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+    ii.pApplicationInfo = &app;                  /* tests (tools/ge_dump): no window, no surface */
+#endif
     VKOK(vkCreateInstance(&ii, NULL, &G.inst));
+#ifndef PES6_VK_HEADLESS
     VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
     si.window = (struct ANativeWindow *)pes6_vk_window;
     VKOK(vkCreateAndroidSurfaceKHR(G.inst, &si, NULL, &G.surf));
+#endif
     uint32_t np = 1;
     VkResult r = vkEnumeratePhysicalDevices(G.inst, &np, &G.phys);
     if ((r != VK_SUCCESS && r != VK_INCOMPLETE) || np < 1) { fprintf(stderr, "ge_vk: no Vulkan device\n"); return -1; }
@@ -678,8 +688,8 @@ int pes6_ge_gl_enable(int scale) {
     vkGetPhysicalDeviceQueueFamilyProperties(G.phys, &nq, qp);
     G.qfam = UINT32_MAX;
     for (uint32_t i = 0; i < nq && G.qfam == UINT32_MAX; i++) {
-        VkBool32 pres = VK_FALSE;
-        vkGetPhysicalDeviceSurfaceSupportKHR(G.phys, i, G.surf, &pres);
+        VkBool32 pres = VK_TRUE;
+        if (G.surf) vkGetPhysicalDeviceSurfaceSupportKHR(G.phys, i, G.surf, &pres);
         if ((qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && pres) G.qfam = i;
     }
     if (G.qfam == UINT32_MAX) { fprintf(stderr, "ge_vk: no graphics queue that presents\n"); return -1; }
@@ -690,7 +700,7 @@ int pes6_ge_gl_enable(int scale) {
     VkPhysicalDeviceFeatures en = { 0 };
     en.depthClamp = feat.depthClamp;
     VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
-    di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = 1; di.ppEnabledExtensionNames = dext;
+    di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = G.surf ? 1 : 0; di.ppEnabledExtensionNames = dext;
     di.pEnabledFeatures = &en;
     VKOK(vkCreateDevice(G.phys, &di, NULL, &G.dev));
     vkGetDeviceQueue(G.dev, G.qfam, 0, &G.queue);
@@ -728,9 +738,9 @@ int pes6_ge_gl_enable(int scale) {
     VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
     pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
     VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.pl));
-    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * (GL_TEX_CACHE + 2) };
+    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 * (GL_TEX_CACHE + 2) };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-    dpi.maxSets = 4 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+    dpi.maxSets = 8 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
     VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
     mi.codeSize = sizeof ge_vert_spv; mi.pCode = ge_vert_spv;
@@ -755,7 +765,7 @@ int pes6_ge_gl_enable(int scale) {
     }
     G.verts = (gl_vert *)malloc(sizeof(gl_vert) * GL_MAX_VERTS);
     if (!G.verts) return -1;
-    if (vk_make_swapchain() != 0) return -1;
+    if (G.surf && vk_make_swapchain() != 0) return -1;
     G.ready = 1;
     G.on = 1;
     return 0;
@@ -772,7 +782,7 @@ void pes6_ge_gl_configure(int scale, int smooth_textures, int smooth_present) {
     if (G.smooth_tex != !!smooth_textures || !G.sampler[0]) {
         G.smooth_tex = !!smooth_textures;
         vkDeviceWaitIdle(G.dev);
-        for (int i = 0; i < 4; i++) if (G.sampler[i]) vkDestroySampler(G.dev, G.sampler[i], NULL);
+        for (int i = 0; i < 8; i++) if (G.sampler[i]) vkDestroySampler(G.dev, G.sampler[i], NULL);
         vk_make_samplers();
         for (int i = 0; i < GL_TEX_CACHE; i++) if (G.tex[i].img_valid) vk_write_sets(&G.tex[i]);
         vk_write_sets(&G.dummy);
@@ -822,8 +832,9 @@ static gl_target *gl_find_target(uint32_t addr, int create) {
     victim->drawn_at = 0;
     return victim;
 }
-static inline void gl_put(gl_vert *o, float x, float y, float z, float w, float u, float v, uint32_t col) {
-    o->x = x; o->y = y; o->z = z; o->w = w; o->u = u; o->v = v; o->col = col;
+static inline void gl_put(gl_vert *o, float x, float y, float z, float w, float u, float v, uint32_t col,
+                          float fog) {
+    o->x = x; o->y = y; o->z = z; o->w = w; o->u = u; o->v = v; o->col = col; o->fog = fog;
 }
 
 static int vk_blend_factor(int sel, int is_src) {
@@ -846,8 +857,10 @@ typedef struct {
     int sx0, sy0, sx1, sy1;
     float xf[4], zf[2], tex_size[2];
     int flat, clear, clear_color, clear_alpha, clear_depth;
-    int tex_func, tex_alpha;
-    uint32_t env, fix, mask;
+    int tex_func, tex_alpha, linear;
+    int dither;                  /* store as 5 bits a channel, after the GE's matrix */
+    uint16_t dmx[4];
+    uint32_t env, fix, mask, fog_col;
     int atest, atest_func, atest_ref, atest_mask;
     int ztest, ztest_func, zwrite;
     int blend, blend_a, blend_b, blend_eq;
@@ -1010,6 +1023,8 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         pc.tm[0] = st->tex != 0; pc.tm[1] = st->tex_func; pc.tm[2] = st->tex_alpha;
         pc.ts[0] = st->tex_size[0]; pc.ts[1] = st->tex_size[1];
         pc.ts[2] = CR(st->env) / 255.0f; pc.ts[3] = CG(st->env) / 255.0f; pc.env2[0] = CB(st->env) / 255.0f;
+        pc.env2[1] = CR(st->fog_col) / 255.0f; pc.env2[2] = CG(st->fog_col) / 255.0f; pc.env2[3] = CB(st->fog_col) / 255.0f;
+        if (st->dither) for (int y = 0; y < 4; y++) pc.dither[y] = st->dmx[y] | 0x10000u | ((uint32_t)s << 24);
         pc.at[0] = st->atest; pc.at[1] = st->atest_func; pc.at[2] = st->atest_ref; pc.at[3] = st->atest_mask;
         static const int ZF[8] = { VK_COMPARE_OP_NEVER, VK_COMPARE_OP_ALWAYS, VK_COMPARE_OP_EQUAL, VK_COMPARE_OP_NOT_EQUAL,
                                    VK_COMPARE_OP_LESS, VK_COMPARE_OP_LESS_OR_EQUAL, VK_COMPARE_OP_GREATER, VK_COMPARE_OP_GREATER_OR_EQUAL };
@@ -1041,7 +1056,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     vkCmdSetScissor(cb, 0, 1, &sc);
     vkCmdSetBlendConstants(cb, blendc);
     const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
-    VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0)];
+    VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0)];
     if (ds != rs->set) {
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 0, NULL);
         rs->set = ds;
@@ -1165,7 +1180,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
             if (st.tex) {
                 st.clamp_u = c->tex.clamp_u; st.clamp_v = c->tex.clamp_v;
                 st.tex_size[0] = (float)c->tex.w; st.tex_size[1] = (float)c->tex.h;
-                st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha;
+                st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha; st.linear = c->linear;
                 if (c->tex_func == 2) st.env = c->env & 0xFFFFFFu;
             }
         }
@@ -1176,6 +1191,12 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
             if (c->blend_a >= 10 || c->blend_b >= 10) st.fix = (c->blend_a >= 10 ? c->fix_a : c->fix_b) & 0xFFFFFFu;
         }
         st.mask = c->write_mask;
+        if (c->fog) st.fog_col = c->fog_col;
+        /* Only where nothing is blended afterwards: the target is RGBA8, the quantization is ours. */
+        if (c->dither && c->fb_fmt == 1 && !c->blend) {
+            st.dither = 1;
+            for (int y = 0; y < 4; y++) st.dmx[y] = (uint16_t)S.cmd[C_DITHER0 + y];
+        }
     }
 
     if (!g_cmds && !(g_cmds = (gl_cmd *)malloc(sizeof(gl_cmd) * GL_MAX_CMDS))) return;
@@ -1183,8 +1204,8 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     gl_vert *out = G.verts + g_nverts;
     uint32_t count = 0;
 #define PUT(SRC) do { const svert *_v = (SRC); \
-        if (through) gl_put(&out[count++], _v->x, _v->y, _v->z, 1, _v->u, _v->v, _v->col); \
-        else         gl_put(&out[count++], _v->cx, _v->cy, _v->cz, _v->cw, _v->u, _v->v, _v->col); } while (0)
+        if (through) gl_put(&out[count++], _v->x, _v->y, _v->z, 1, _v->u, _v->v, _v->col, 1.0f); \
+        else         gl_put(&out[count++], _v->cx, _v->cy, _v->cz, _v->cw, _v->u, _v->v, _v->col, _v->fog); } while (0)
     if (type == 6) {
         for (uint32_t i = 0; i + 1 < n; i += 2) {
             const svert *a = &g_verts[i], *b = &g_verts[i + 1];
@@ -1192,12 +1213,12 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
             float x0 = a->x, x1 = b->x, y0 = a->y, y1 = b->y, u0 = a->u, u1 = b->u, v0 = a->v, v1 = b->v;
             if (x0 > x1) { float t = x0; x0 = x1; x1 = t; t = u0; u0 = u1; u1 = t; }
             if (y0 > y1) { float t = y0; y0 = y1; y1 = t; t = v0; v0 = v1; v1 = t; }
-            gl_put(&out[count++], x0, y0, b->z, 1, u0, v0, b->col);
-            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col);
-            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col);
-            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col);
-            gl_put(&out[count++], x1, y1, b->z, 1, u1, v1, b->col);
-            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col);
+            gl_put(&out[count++], x0, y0, b->z, 1, u0, v0, b->col, b->fog);
+            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col, b->fog);
+            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col, b->fog);
+            gl_put(&out[count++], x1, y0, b->z, 1, u1, v0, b->col, b->fog);
+            gl_put(&out[count++], x1, y1, b->z, 1, u1, v1, b->col, b->fog);
+            gl_put(&out[count++], x0, y1, b->z, 1, u0, v1, b->col, b->fog);
         }
     } else if (type == 4) {
         /* Strips and fans become plain triangles so they can share a call.
@@ -1255,9 +1276,9 @@ static int vk_rot_target(VkCommandBuffer cb, int w, int h) {
                           &G.rtex.img, &G.rtex.mem, &G.rtex.view) != 0) return -1;
         G.rtex.img_valid = 1; G.rtex_w = w; G.rtex_h = h;
         if (!G.rtex.set[0]) {
-            VkDescriptorSetLayout l4[4] = { G.dsl, G.dsl, G.dsl, G.dsl };
+            VkDescriptorSetLayout l8[8] = { G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl, G.dsl };
             VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 4; ai.pSetLayouts = l4;
+            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 8; ai.pSetLayouts = l8;
             VKOK(vkAllocateDescriptorSets(G.dev, &ai, G.rtex.set));
         }
         vk_write_sets(&G.rtex);

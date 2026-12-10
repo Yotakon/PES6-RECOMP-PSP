@@ -48,7 +48,11 @@ enum {
     C_RET = 0x0B, C_END = 0x0C, C_SIGNAL = 0x0E, C_FINISH = 0x0F, C_BASE = 0x10,
     C_VTYPE = 0x12, C_OFFSETADDR = 0x13, C_ORIGIN = 0x14,
     C_LIGHTING = 0x17, C_CULLENABLE = 0x1D, C_TEXENABLE = 0x1E, C_BLENDENABLE = 0x21,
-    C_ATESTENABLE = 0x22, C_ZTESTENABLE = 0x23,
+    C_ATESTENABLE = 0x22, C_ZTESTENABLE = 0x23, C_FOGENABLE = 0x1F,
+    C_DITHERENABLE = 0x20, C_DITHER0 = 0xE2, C_REVNORMAL = 0x51, C_MATUPDATE = 0x53,
+    C_MATEMISSIVE = 0x54, C_MATDIFFUSE = 0x56, C_AMBIENT = 0x5C, C_AMBIENTALPHA = 0x5D,
+    C_LIGHTENABLE0 = 0x18, C_LIGHTTYPE0 = 0x5F, C_LIGHTPOS0 = 0x63, C_LIGHTATT0 = 0x7B,
+    C_LIGHTAMB0 = 0x8F,
     C_WORLDN = 0x3A, C_WORLDD = 0x3B, C_VIEWN = 0x3C, C_VIEWD = 0x3D,
     C_PROJN = 0x3E, C_PROJD = 0x3F, C_TGENN = 0x40, C_TGEND = 0x41,
     C_VPXSCALE = 0x42, C_VPYSCALE = 0x43, C_VPZSCALE = 0x44,
@@ -61,6 +65,7 @@ enum {
     C_TRSRC = 0xB2, C_TRSRCW = 0xB3, C_TRDST = 0xB4, C_TRDSTW = 0xB5,
     C_TEXSIZE0 = 0xB8, C_TEXMODE = 0xC2, C_TEXFORMAT = 0xC3, C_LOADCLUT = 0xC4,
     C_CLUTFORMAT = 0xC5, C_TEXWRAP = 0xC7, C_TEXFUNC = 0xC9, C_TEXENVCOLOR = 0xCA,
+    C_TEXFILTER = 0xC6, C_FOGEND = 0xCD, C_FOGSCALE = 0xCE, C_FOGCOLOR = 0xCF,
     C_FBFORMAT = 0xD2, C_CLEARMODE = 0xD3, C_SCISSOR1 = 0xD4, C_SCISSOR2 = 0xD5,
     C_ALPHATEST = 0xDB, C_ZTEST = 0xDE, C_BLENDMODE = 0xDF, C_BLENDFIXA = 0xE0,
     C_BLENDFIXB = 0xE1, C_ZWRITEDISABLE = 0xE7, C_MASKRGB = 0xE8, C_MASKALPHA = 0xE9,
@@ -643,6 +648,11 @@ typedef struct {
     uint32_t write_mask;         /* bits set are NOT written */
     uint32_t fix_a, fix_b, env;
     texture tex;
+    int linear;                  /* TEXFILTER asks for bilinear */
+    int fog;                     /* fog on: vertices carry the factor */
+    uint32_t fog_col;
+    int dither;                  /* add dmx[y & 3][x & 3] before the colour is stored */
+    int8_t dmx[4][4];
     uint64_t *npix;              /* where to count pixels (per thread) */
 } draw_ctx;
 
@@ -756,16 +766,41 @@ static inline void fragment(const draw_ctx *c, int x, int y, int z, uint32_t col
         }
         if (c->write_mask) col = (col & ~c->write_mask) | (dst & c->write_mask);
     }
+    if (c->dither) {
+        const int d = c->dmx[y & 3][x & 3];
+        col = RGBA(clamp255(CR(col) + d), clamp255(CG(col) + d), clamp255(CB(col) + d), CA(col));
+    }
     fb_write(c, x, y, col);
     if (zp && c->zwrite && c->ztest) *zp = (uint16_t)z;
     (*c->npix)++;
+}
+
+/* Four texels around (u, v), weighted in sixteenths as the GE does. */
+static inline uint32_t tex_bilinear(const texture *t, float u, float v) {
+    const int fu = (int)floorf(u * 16.0f) - 8, fv = (int)floorf(v * 16.0f) - 8;
+    const int x = fu >> 4, y = fv >> 4, a = fu & 15, b = fv & 15;
+    const uint32_t p = tex_fetch(t, x, y), q = tex_fetch(t, x + 1, y),
+                   r = tex_fetch(t, x, y + 1), s = tex_fetch(t, x + 1, y + 1);
+    const int wp = (16 - a) * (16 - b), wq = a * (16 - b), wr = (16 - a) * b, ws = a * b;
+#define MIX(C) ((C(p) * wp + C(q) * wq + C(r) * wr + C(s) * ws) >> 8)
+    return RGBA(MIX(CR), MIX(CG), MIX(CB), MIX(CA));
+#undef MIX
+}
+
+/* Fade towards the fog colour: f = 1 leaves the fragment as it is. Alpha stays. */
+static inline uint32_t fog_apply(uint32_t col, uint32_t fog, float f) {
+    const int k = clamp255((int)(f * 255.0f + 0.5f));
+#define MIX(C) ((C(col) * k + C(fog) * (255 - k) + 255) >> 8)
+    return RGBA(MIX(CR), MIX(CG), MIX(CB), CA(col));
+#undef MIX
 }
 
 /* Combine the interpolated vertex colour with the texel (the "texture
  * function"). */
 static inline uint32_t shade(const draw_ctx *c, uint32_t vc, float u, float v) {
     if (!c->textured) return vc;
-    uint32_t t = tex_fetch(&c->tex, (int)floorf(u), (int)floorf(v));
+    uint32_t t = c->linear ? tex_bilinear(&c->tex, u, v)
+                           : tex_fetch(&c->tex, (int)floorf(u), (int)floorf(v));
     int r, g, b, a;
     switch (c->tex_func) {
     case 0:                                         /* modulate */
@@ -849,6 +884,15 @@ GE_STAGE static int draw_setup(draw_ctx *c) {
     c->fix_a = S.cmd[C_BLENDFIXA];
     c->fix_b = S.cmd[C_BLENDFIXB];
     c->gouraud = (int)(S.cmd[C_SHADEMODE] & 1);
+    c->linear = (S.cmd[C_TEXFILTER] & 0x101u) != 0;
+    c->fog = (int)(S.cmd[C_FOGENABLE] & 1) && !c->clear && !((S.cmd[C_VTYPE] >> 23) & 1);
+    c->fog_col = S.cmd[C_FOGCOLOR] & 0xFFFFFFu;
+    c->dither = (int)(S.cmd[C_DITHERENABLE] & 1) && !c->clear;
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 4; x++) {
+            const int n = (int)((S.cmd[C_DITHER0 + y] >> (x * 4)) & 0xF);
+            c->dmx[y][x] = (int8_t)(n >= 8 ? n - 16 : n);
+        }
     c->write_mask = (S.cmd[C_MASKRGB] & 0xFFFFFFu) | ((S.cmd[C_MASKALPHA] & 0xFFu) << 24);
     return 1;
 }
@@ -863,6 +907,7 @@ typedef struct {
     uint32_t col;
     int clipped;                 /* behind the near plane: x/y/z/iw are not set */
     float cx, cy, cz, cw;        /* clip space (transformed vertices only) */
+    float fog;                   /* 1 = no fog, 0 = all fog colour */
 } svert;
 
 static inline float edge(const svert *a, const svert *b, float px, float py) {
@@ -951,6 +996,11 @@ static void draw_triangle(const draw_ctx *c, const svert *a, const svert *b, con
                     col = shade(c, col, u, v);
                 }
             }
+            if (c->fog) {
+                float q0 = w0 * a->iw, q1 = w1 * b->iw, q2 = w2 * cc->iw;
+                float q = q0 + q1 + q2;
+                if (q != 0) col = fog_apply(col, c->fog_col, (q0 * a->fog + q1 * b->fog + q2 * cc->fog) / q);
+            }
             fragment(c, x, y, zi, col);
         }
     }
@@ -993,6 +1043,7 @@ static void draw_triangle_clipped(const draw_ctx *c, const svert *a, const svert
             o->cw = p->cw + (q->cw - p->cw) * t;
             o->u = p->u + (q->u - p->u) * t;
             o->v = p->v + (q->v - p->v) * t;
+            o->fog = p->fog + (q->fog - p->fog) * t;
             o->col = RGBA((int)(CR(p->col) + (CR(q->col) - CR(p->col)) * t),
                           (int)(CG(p->col) + (CG(q->col) - CG(p->col)) * t),
                           (int)(CB(p->col) + (CB(q->col) - CB(p->col)) * t),
@@ -1038,6 +1089,7 @@ static void draw_sprite(const draw_ctx *c, const svert *a, const svert *b) {
         for (int x = ix0; x <= ix1; x++) {
             uint32_t col = b->col;
             if (tex) col = shade(c, col, u0 + ((float)x + 0.5f - x0) * dudx, v);
+            if (c->fog) col = fog_apply(col, c->fog_col, b->fog);
             fragment(c, x, y, z, col);
         }
     }
@@ -1047,7 +1099,7 @@ static void draw_sprite(const draw_ctx *c, const svert *a, const svert *b) {
 
 typedef struct {
     int tc, col, nrm, pos, wt, idx, nweights, morph, through;
-    int wt_off, tc_off, col_off, pos_off;
+    int wt_off, tc_off, col_off, pos_off, nrm_off;
     int size;                    /* bytes per vertex (one morph target) */
 } vformat;
 
@@ -1070,7 +1122,7 @@ GE_STAGE static void vformat_decode(uint32_t vt, vformat *f) {
     if (f->wt)  { a = SZ[f->wt];  off = ALIGN(off, a); f->wt_off = off; off += a * f->nweights; if (a > maxa) maxa = a; }
     if (f->tc)  { a = SZ[f->tc];  off = ALIGN(off, a); f->tc_off = off; off += 2 * a; if (a > maxa) maxa = a; }
     if (f->col) { a = f->col == 7 ? 4 : 2; off = ALIGN(off, a); f->col_off = off; off += a; if (a > maxa) maxa = a; }
-    if (f->nrm) { a = SZ[f->nrm]; off = ALIGN(off, a); off += 3 * a; if (a > maxa) maxa = a; }
+    if (f->nrm) { a = SZ[f->nrm]; off = ALIGN(off, a); f->nrm_off = off; off += 3 * a; if (a > maxa) maxa = a; }
     if (f->pos) { a = SZ[f->pos]; off = ALIGN(off, a); f->pos_off = off; off += 3 * a; if (a > maxa) maxa = a; }
     f->size = ALIGN(off, maxa);
 #undef ALIGN
@@ -1086,8 +1138,84 @@ typedef struct {
     float tw, th;                /* texture size */
     uint32_t ambient;            /* the material colour, for vertices without one */
     int screen;                  /* project to screen space too (software raster, GL sprites) */
+    int fog;                     /* fog factor = (view z + fog_end) * fog_scale */
+    float fog_z[4];              /* the row of view x world that gives view z */
+    float fog_end, fog_scale;
     float m[16];                 /* !screen: projection x view x world, column-major (vshared_matrix) */
+    int lit;                     /* the vertex colour comes from the lights */
+    int nlights;
+    struct { float v[3], att[3], amb[3], dif[3]; int point; } light[4];
+    float emissive[3], ambient_g[3], mat_amb[3], mat_dif[3], alpha;
+    int mat_update;              /* which of those the vertex colour replaces */
+    float nsign;
 } vshared;
+
+static inline void rgb01(uint32_t c, float o[3]) {
+    o[0] = (float)CR(c) / 255.0f; o[1] = (float)CG(c) / 255.0f; o[2] = (float)CB(c) / 255.0f;
+}
+
+GE_STAGE static void vshared_lights(vshared *sh) {
+    sh->nlights = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!(S.cmd[C_LIGHTENABLE0 + i] & 1)) continue;
+        const int n = sh->nlights++;
+        sh->light[n].point = ((S.cmd[C_LIGHTTYPE0 + i] >> 8) & 3) != 0;
+        for (int k = 0; k < 3; k++) {
+            sh->light[n].v[k] = f24(S.cmd[C_LIGHTPOS0 + i * 3 + k]);
+            sh->light[n].att[k] = f24(S.cmd[C_LIGHTATT0 + i * 3 + k]);
+        }
+        rgb01(S.cmd[C_LIGHTAMB0 + i * 3], sh->light[n].amb);
+        rgb01(S.cmd[C_LIGHTAMB0 + i * 3 + 1], sh->light[n].dif);
+    }
+    rgb01(S.cmd[C_MATEMISSIVE], sh->emissive);
+    rgb01(S.cmd[C_AMBIENT], sh->ambient_g);
+    rgb01(S.cmd[C_MATAMBIENT], sh->mat_amb);
+    rgb01(S.cmd[C_MATDIFFUSE], sh->mat_dif);
+    sh->alpha = (float)((S.cmd[C_AMBIENTALPHA] & 0xFF) * (S.cmd[C_MATALPHA] & 0xFF)) / (255.0f * 255.0f);
+    sh->mat_update = (int)(S.cmd[C_MATUPDATE] & 7);
+    sh->nsign = (S.cmd[C_REVNORMAL] & 1) ? -1.0f : 1.0f;
+}
+
+/* The GE's vertex lighting: emissive + ambient + the diffuse term of each light, with directional
+ * and point lights. Specular and spot lights are left out: PES 6's match uses neither. (px, py, pz)
+ * and (nx, ny, nz) are in model space after skinning; the lights are in world space. */
+GE_STAGE static uint32_t light_vertex(const vshared *sh, float px, float py, float pz,
+                                      float nx, float ny, float nz, uint32_t vcol, int has_col) {
+    const float *W = S.world;
+    float wn[3], wp[3];
+    for (int k = 0; k < 3; k++) {
+        wn[k] = (nx * W[k] + ny * W[3 + k] + nz * W[6 + k]) * sh->nsign;
+        wp[k] = px * W[k] + py * W[3 + k] + pz * W[6 + k] + W[9 + k];
+    }
+    const float nl = sqrtf(wn[0] * wn[0] + wn[1] * wn[1] + wn[2] * wn[2]);
+    if (nl > 0) { wn[0] /= nl; wn[1] /= nl; wn[2] /= nl; }
+
+    float vc[3], amb[3], dif[3], out[3], a = sh->alpha;
+    rgb01(vcol, vc);
+    for (int k = 0; k < 3; k++) {
+        amb[k] = has_col && (sh->mat_update & 1) ? vc[k] : sh->mat_amb[k];
+        dif[k] = has_col && (sh->mat_update & 2) ? vc[k] : sh->mat_dif[k];
+        out[k] = sh->emissive[k] + sh->ambient_g[k] * amb[k];
+    }
+    if (has_col && (sh->mat_update & 1)) a *= (float)CA(vcol) / (float)((S.cmd[C_MATALPHA] & 0xFF) | 1);
+    for (int i = 0; i < sh->nlights; i++) {
+        float L[3] = { sh->light[i].v[0], sh->light[i].v[1], sh->light[i].v[2] };
+        if (sh->light[i].point) { L[0] -= wp[0]; L[1] -= wp[1]; L[2] -= wp[2]; }
+        const float d = sqrtf(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
+        float att = 1.0f;
+        if (sh->light[i].point) {
+            const float q = sh->light[i].att[0] + sh->light[i].att[1] * d + sh->light[i].att[2] * d * d;
+            att = q > 0 ? 1.0f / q : 1.0f;
+            if (att > 1.0f) att = 1.0f;
+        }
+        float dot = d > 0 ? (L[0] * wn[0] + L[1] * wn[1] + L[2] * wn[2]) / d : 0.0f;
+        if (dot < 0) dot = 0;
+        for (int k = 0; k < 3; k++)
+            out[k] += att * (sh->light[i].amb[k] * amb[k] + sh->light[i].dif[k] * dif[k] * dot);
+    }
+    return RGBA(clamp255((int)(out[0] * 255.0f)), clamp255((int)(out[1] * 255.0f)),
+                clamp255((int)(out[2] * 255.0f)), clamp255((int)(a * 255.0f + 0.5f)));
+}
 
 /* GL path: the three matrices folded into one per primitive. 16 multiply-adds a vertex instead of
  * 34; the rounding is not the chained one, so the software raster (the reference the regression
@@ -1146,10 +1274,18 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
         break;
     }
 
+    float nx = 0, ny = 0, nz = 1;
+    if (sh->lit) {
+        const uint8_t *np = p + f->nrm_off;
+        if (f->nrm == 1) { nx = (int8_t)np[0] / 127.0f; ny = (int8_t)np[1] / 127.0f; nz = (int8_t)np[2] / 127.0f; }
+        else if (f->nrm == 2) { nx = rds16(np) / 32767.0f; ny = rds16(np + 2) / 32767.0f; nz = rds16(np + 4) / 32767.0f; }
+        else if (f->nrm == 3) { nx = rdf(np); ny = rdf(np + 4); nz = rdf(np + 8); }
+    }
+
     /* Skinning: the position is a weighted blend of its images under up to
      * eight bone matrices; the world matrix then applies as usual. */
     if (f->wt && !f->through) {
-        float sx = 0, sy = 0, sz = 0;
+        float sx = 0, sy = 0, sz = 0, tx = 0, ty = 0, tz = 0;
         for (int i = 0; i < f->nweights; i++) {
             const uint8_t *wp = p + f->wt_off;
             float w = f->wt == 1 ? (float)wp[i] / 128.0f
@@ -1159,11 +1295,24 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
             sx += w * (x * B[0] + y * B[3] + z * B[6] + B[9]);
             sy += w * (x * B[1] + y * B[4] + z * B[7] + B[10]);
             sz += w * (x * B[2] + y * B[5] + z * B[8] + B[11]);
+            if (sh->lit) {
+                tx += w * (nx * B[0] + ny * B[3] + nz * B[6]);
+                ty += w * (nx * B[1] + ny * B[4] + nz * B[7]);
+                tz += w * (nx * B[2] + ny * B[5] + nz * B[8]);
+            }
         }
         x = sx; y = sy; z = sz;
+        if (sh->lit) { nx = tx; ny = ty; nz = tz; }
     }
+    if (sh->lit) o->col = light_vertex(sh, x, y, z, nx, ny, nz, o->col, f->col >= 4);
 
     o->clipped = 0;
+    o->fog = 1.0f;
+    if (sh->fog && !f->through) {
+        const float vz = x * sh->fog_z[0] + y * sh->fog_z[1] + z * sh->fog_z[2] + sh->fog_z[3];
+        const float k = (vz + sh->fog_end) * sh->fog_scale;
+        o->fog = k > 0.0f ? (k < 1.0f ? k : 1.0f) : 0.0f;
+    }
     if (f->through) {
         /* Already in screen space, texture coordinates already in texels. */
         o->x = x; o->y = y; o->z = z; o->iw = 1.0f; o->u = u; o->v = v;
@@ -1522,6 +1671,16 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         sh.tw = (float)c.tex.w; sh.th = (float)c.tex.h;
         sh.ambient = (S.cmd[C_MATAMBIENT] & 0xFFFFFFu) | ((S.cmd[C_MATALPHA] & 0xFFu) << 24);
         sh.screen = 1;
+        sh.fog = c.fog;
+        sh.lit = (int)(S.cmd[C_LIGHTING] & 1) && !f.through && !c.clear;
+        if (sh.lit) vshared_lights(&sh);
+        if (c.fog) {
+            for (int k = 0; k < 4; k++)
+                sh.fog_z[k] = S.view[2] * S.world[k * 3] + S.view[5] * S.world[k * 3 + 1] +
+                              S.view[8] * S.world[k * 3 + 2] + (k == 3 ? S.view[11] : 0.0f);
+            sh.fog_end = f24(S.cmd[C_FOGEND]);
+            sh.fog_scale = f24(S.cmd[C_FOGSCALE]);
+        }
 #ifdef PES6_HAVE_GL
         if (G.on && type != 6 && g_debug_prims <= 0 && !g_tr.uv) sh.screen = 0;
 #endif
