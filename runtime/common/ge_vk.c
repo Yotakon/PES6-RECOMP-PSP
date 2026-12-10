@@ -1247,11 +1247,12 @@ static int vk_init_frames(void) {
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->ufence));
         {
             VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-            ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 5;
-            VkCommandBuffer five[5];
-            VKOK(vkAllocateCommandBuffers(G.dev, &ai, five));
-            for (int k = 0; k < 4; k++) f->cb[k] = five[k];
-            f->cbp = five[4];
+            ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 6;
+            VkCommandBuffer six[6];
+            VKOK(vkAllocateCommandBuffers(G.dev, &ai, six));
+            for (int k = 0; k < 4; k++) f->cb[k] = six[k];
+            f->cbp = six[4];
+            f->up = six[5];
             f->ncb = 0;
         }
         if (vk_make_buffer(VK_VBUF_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
@@ -1306,6 +1307,7 @@ static void vk_up_wait(void) {
 static void vk_wait_all(void) {
     for (int i = 0; i < VK_NFRAMES; i++) {
         vk_frame *f = &G.fr[i];
+        if (f->up_pending) { vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX); f->up_pending = 0; }
         if (f->ready) continue;
         vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
     }
