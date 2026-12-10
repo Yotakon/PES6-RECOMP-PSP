@@ -173,6 +173,14 @@ jobs:
           PY
           rm -f /tmp/android_key.json
 
+      # La app de prueba se llama distinto en el lanzador, para no confundirla con la instalada.
+      - name: Nombre de la app (prueba)
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          sed -i 's/android:label="PES 6 Recomp"/android:label="PES6 Recomp Test"/' runtime/android/AndroidManifest.xml
+          grep -n 'android:label' runtime/android/AndroidManifest.xml
+
       - name: APK arm64-v8a
         timeout-minutes: 60
         working-directory: fork
