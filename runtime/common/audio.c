@@ -15,6 +15,7 @@
 #include "audio.h"
 #include "commentary.h"
 #include "rules.h"
+#include "settings.h"
 
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
@@ -239,7 +240,9 @@ void pes6_audio_pull(int16_t *out, int frames) {
              * being fed plays out what is left. */
             c->idle_pulls = wr == c->idle_wr ? c->idle_pulls + 1 : 0;
             c->idle_wr = wr;
-            const uint32_t cushion = pes6_match_at_60 ? PREBUFFER_60 : PREBUFFER;
+            uint32_t cushion = pes6_match_at_60 ? PREBUFFER_60 : PREBUFFER;
+            if (pes6_settings_current.latency == LATENCY_LOW) cushion /= 2;
+            else if (pes6_settings_current.latency == LATENCY_HIGH) cushion *= 2;
             /* A queue never shrinks by itself (the guest writes as fast as the device plays), so what
              * piles up after a stall -- silence played, then the missed blocks delivered late -- stayed
              * as delay on every sound that followed, up to the whole ring. Skip the old part. */
@@ -275,7 +278,10 @@ void pes6_audio_pull(int16_t *out, int frames) {
             atomic_store(&c->rd, rd + n);
         }
         pes6_commentary_mix(mix, chunk);            /* the commentator, over a ducked game */
-        for (int i = 0; i < chunk * 2; i++) out[i] = soft_limit(mix[i]);
+        const int vol = pes6_settings_current.vol;
+        if (pes6_settings_current.mono)
+            for (int i = 0; i < chunk; i++) mix[i * 2] = mix[i * 2 + 1] = (mix[i * 2] + mix[i * 2 + 1]) / 2;
+        for (int i = 0; i < chunk * 2; i++) out[i] = soft_limit(mix[i] * vol / 100);
         out += chunk * 2;
         frames -= chunk;
     }

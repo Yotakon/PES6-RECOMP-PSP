@@ -24,6 +24,7 @@
  * PES6_MOD is set but empty (the original game chosen in the launcher).
  */
 #include "atrac.h"
+#include "settings.h"
 #include "at3.h"
 #include "pes6_addrs.h"
 #include "pes6_game.h"
@@ -348,6 +349,15 @@ static void hle_AddStreamData(void) {
 
 /* int sceAtracDecodeData(int id, s16 *out, int *samples, int *finished, int *remain)
  * One frame of stereo 16-bit PCM per call. */
+/* The player's level for this stream: the long loops and the songs are music, the rest is the
+ * stadium's ambient (Ajustes > Audio). */
+static void set_level(const atrac *a, int16_t *pcm, uint32_t n) {
+    const int vol = a->repl || a->end_sample >= MENU_MUSIC_MIN || team_menu_loop(a)
+                  ? pes6_settings_current.vol_music : pes6_settings_current.vol_amb;
+    if (vol == 100) return;
+    for (uint32_t i = 0; i < n * 2; i++) pcm[i] = (int16_t)(pcm[i] * vol / 100);
+}
+
 static void hle_DecodeData(void) {
     atrac *a = id_arg();
     const uint32_t out = psp_arg(1), samples_ptr = psp_arg(2), finish_ptr = psp_arg(3),
@@ -372,6 +382,7 @@ static void hle_DecodeData(void) {
         fseek(a->repl, (long)(a->repl_pos * 4), SEEK_SET);
         const size_t got = fread(pcm, 4, n, a->repl);
         if (got < n) memset(pcm + got * 2, 0, (n - got) * 4);
+        set_level(a, pcm, n);
         if (psp_mem_write_block(out, pcm, n * 4) != 0)
             for (uint32_t i = 0; i < n * 2; i++) psp_write16(out + i * 2, (uint16_t)pcm[i]);
         a->repl_pos += n;
@@ -403,6 +414,7 @@ static void hle_DecodeData(void) {
     int got = pes6_at3_decode(a->dec, a->file + frame_offset(a), (int)a->frame_bytes, pcm, 2048);
     if (got > 0) g_decoded++;
     if ((uint32_t)got < n) memset(pcm + got * 2, 0, (n - (uint32_t)got) * 4);   /* silence */
+    set_level(a, pcm, n);
     if (psp_mem_write_block(out, pcm, n * 4) != 0)
         for (uint32_t i = 0; i < n * 2; i++) psp_write16(out + i * 2, (uint16_t)pcm[i]);
     a->cur += (int32_t)a->frame_samples;

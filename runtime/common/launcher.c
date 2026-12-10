@@ -364,7 +364,6 @@ static void text_draw(uint32_t *px, float x, float y, const char *s, const font_
 
 /* ---- the screen ------------------------------------------------------------ */
 
-static const font_style TITLE = { 11, 0.86f, 0.0f, 0.42f, 0.6f, 1 };
 static const font_style SUB   = { 7, 0.82f, 0.0f, 0.44f, 0.5f, 1 };
 static const font_style LABEL = { 10, 0.84f, 0.0f, 0.42f, 0.2f, 0 };
 static const font_style VALUE = { 10, 0.84f, 0.0f, 0.38f, 0.2f, 0 };
@@ -562,7 +561,7 @@ void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *s
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES, ROW_QUALITY,
-       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_AUDIO, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_KINDS };
 enum { CAT_DRV, CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -579,7 +578,10 @@ static int rows(const pes6_launcher *l, int *kind) {
         kind[n++] = ROW_RATE;                           /* PES6-RECOMP: no camera row, the original game's */
         break;
     case CAT_CTL:  if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; } break;
-    case CAT_AUD:  if (l->mods) kind[n++] = ROW_AUDIO; break;
+    case CAT_AUD:
+        kind[n++] = ROW_VOL; kind[n++] = ROW_VOLMUS; kind[n++] = ROW_VOLAMB;
+        kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
+        break;
     case CAT_SYS:
         if (l->iso) kind[n++] = ROW_ISO;
         if (l->n > 1) kind[n++] = ROW_VERSION;
@@ -590,7 +592,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_AUDIO || kind == ROW_DRVADD;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_DRVADD;
 }
 
 
@@ -613,7 +615,11 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_CTLPAGE: return L("Layouts and editor", "Esquemas y editor");
     case ROW_PATCHES: return L("Patches", "Parches");
     case ROW_ONLINE:  return "Online";
-    case ROW_AUDIO:   return L("Commentary", "Comentarista");
+    case ROW_VOL:     return L("Volume", "Volumen");
+    case ROW_VOLMUS:  return L("Music", "Música");
+    case ROW_VOLAMB:  return L("Crowd", "Ambiente");
+    case ROW_OUTPUT:  return L("Output", "Salida");
+    case ROW_LATENCY: return L("Latency", "Latencia");
     case ROW_GFX:     return L("Renderer", "Renderizador");
     case ROW_DRIVER:  return "Driver Vulkan";
     case ROW_DRVADD:  return L("Install driver", "Instalar driver");
@@ -628,6 +634,10 @@ static void option_name(const char *title, char *out, size_t cap) {
     snprintf(out, cap, "%s", title);
     char *paren = strstr(out, " (");
     if (paren) *paren = 0;
+}
+
+static int *volume_of(pes6_settings *s, int kind) {
+    return kind == ROW_VOL ? &s->vol : kind == ROW_VOLMUS ? &s->vol_music : &s->vol_amb;
 }
 
 /* A row's choices, and which one is set. */
@@ -648,7 +658,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_DRVADD:   out[0] = "ZIP"; *current = 0; return 1;
     case ROW_TUUBWC:   out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_ubwc; return 2;
     case ROW_TUS8:     out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_s8; return 2;
-    case ROW_CTLPAGE: case ROW_PATCHES: case ROW_ONLINE: case ROW_AUDIO:
+    case ROW_CTLPAGE: case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
         if (league_switch(l)) { out[0] = L("Yes", "Si"); out[1] = "No"; *current = l->ver; return 2; }
@@ -656,6 +666,11 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         out[0] = names[0];                                             /* row_step walks them */
         *current = 0;
         return 1;
+    case ROW_VOL: case ROW_VOLMUS: case ROW_VOLAMB:
+        snprintf(names[1], sizeof names[1], "%d %%", *volume_of(l->s, kind));
+        out[0] = names[1]; *current = 0; return 1;
+    case ROW_OUTPUT:   out[0] = L("Stereo", "Estéreo"); out[1] = "Mono"; *current = s->mono; return 2;
+    case ROW_LATENCY:  out[0] = L("Low", "Baja"); out[1] = "Normal"; out[2] = L("High", "Alta"); *current = s->latency; return LATENCY_COUNT;
     case ROW_RENDER:   out[0] = "GPU"; out[1] = "Software"; *current = !s->gpu; return 2;
     case ROW_SCREEN:   out[0] = L("Full", "Completa"); out[1] = "16:9"; *current = s->screen; return SCREEN_COUNT;
     case ROW_GFX:      out[0] = "OpenGL ES"; out[1] = "Vulkan"; *current = s->gfx; return GFX_COUNT;
@@ -682,7 +697,11 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_CTLPAGE: return L("Pick a touch layout or move the buttons.", "Elige un esquema táctil o mueve los botones.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
-    case ROW_AUDIO:   return L("Import or remove the commentary bank.", "Importa o quita el banco de comentarios.");
+    case ROW_VOL:     return L("Everything the game plays. Over 100 % boosts it.", "Todo lo que suena en el juego. Sobre 100 % lo amplifica.");
+    case ROW_VOLMUS:  return L("The menus' music.", "La música de los menús.");
+    case ROW_VOLAMB:  return L("The stadium's background crowd.", "El público de fondo del estadio.");
+    case ROW_OUTPUT:  return L("Stereo, or the same sound on both speakers.", "Estéreo, o el mismo sonido en los dos parlantes.");
+    case ROW_LATENCY: return L("Low answers sooner; raise it if the sound crackles.", "Baja responde antes; súbela si el sonido se entrecorta.");
     case ROW_DRIVER:  return L("Turnip driver for Vulkan. System: the phone's. If one fails, the app goes back to it.", "Driver Turnip para Vulkan. Sistema: el del teléfono. Si uno falla, la app vuelve a él sola.");
     case ROW_DRVADD:  return l->dmsg[0] ? l->dmsg : L("Import a Turnip driver (.zip with meta.json).", "Importa un driver Turnip (.zip con meta.json).");
     case ROW_TUUBWC:  return L("Compressed framebuffers (less memory traffic). Turn off if the picture glitches. Restarts the app.", "Framebuffers comprimidos (menos tráfico de memoria). Apágalo si la imagen falla. Reinicia la app.");
@@ -704,6 +723,8 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_TUUBWC:   s->tu_ubwc = choice; break;
     case ROW_TUS8:     s->tu_s8 = choice; break;
     case ROW_RATE:     s->rate = choice; break;
+    case ROW_OUTPUT:   s->mono = choice; break;
+    case ROW_LATENCY:  s->latency = choice; break;
     case ROW_RES:      s->res = choice; break;
     case ROW_QUALITY:  s->quality = choice; break;
     default: break;
@@ -712,6 +733,12 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
 
 static void row_step(pes6_launcher *l, int kind, int d) {
     if (kind == ROW_VERSION && !league_switch(l)) { l->ver = (l->ver + l->n + d) % l->n; return; }
+    if (kind == ROW_VOL || kind == ROW_VOLMUS || kind == ROW_VOLAMB) {       /* steps of 10, no wrap */
+        int *v = volume_of(l->s, kind);
+        const int max = kind == ROW_VOL ? 150 : 100, next = *v + 10 * d;
+        *v = next < 0 ? 0 : next > max ? max : next;
+        return;
+    }
     const char *names[8];
     int current = 0;
     const int n = row_choices(l, kind, names, &current);
@@ -765,16 +792,6 @@ static void chevron(uint32_t *px, float cx, float cy, float r, int right, uint32
         disc(px, cx + dx, cy - r * (1 - t), 0.9f, 0, c, alpha);
         disc(px, cx + dx, cy + r * (1 - t), 0.9f, 0, c, alpha);
     }
-}
-
-/* A quiet lozenge with a label: CONTROLES and EDITAR. */
-static void side_button(uint32_t *px, float x, float y, const char *label, int focus) {
-    if (focus) rrect(px, x - 3, y - 3, SIDE_W + 6, SIDE_H + 6, 9, 0, RGB(130, 180, 255), 0.30f);
-    rrect2(px, x, y, SIDE_W, SIDE_H, 6, 0, focus ? RGB(60, 104, 200) : RGB(30, 52, 110),
-           focus ? RGB(24, 50, 130) : RGB(14, 26, 64), 1);
-    rrect(px, x, y, SIDE_W, SIDE_H, 6, 0.75f, RGB(150, 180, 240), focus ? 0.8f : 0.4f);
-    text_draw(px, x + (SIDE_W - text_width(label, &VALUE)) / 2, y + (SIDE_H - VALUE.cap) / 2, label, &VALUE,
-              RGB(230, 238, 255), RGB(190, 210, 245), 0);
 }
 
 /* ---- the Controls page -------------------------------------------------------- */
@@ -1394,27 +1411,21 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
 
 /* ---- the Patches page (docs/38 §6) --------------------------------------------------------- */
 
-#define P_TOP_Y   10          /* Back, the title and Importar */
-#define P_LIST_Y  44
+#define P_LIST_Y  56
 #define P_ROW_H   22
-#define P_ROWS    6           /* rows seen at once; the list scrolls with the focus */
-#define P_BANK_Y  (P_LIST_Y + P_ROWS * P_ROW_H + 8)
-#define P_BANK_H  22
-#define P_BTN_W   62          /* Elegir and Quitar */
-#define P_PICK_X  (ROW_X + ROW_W - 2 * P_BTN_W - 6)
-#define P_DROP_X  (ROW_X + ROW_W - P_BTN_W)
-#define P_TEXT_Y  (P_BANK_Y + P_BANK_H + 8)
-#define P_DEL_Y   238
-#define P_IMPORT_X OPEN_X
+#define P_ROWS    5           /* rows seen at once; the list scrolls with the focus */
+#define P_TEXTS_Y 170         /* the Spanish texts' row */
+#define P_BTN_Y   194
+#define P_BTN_W   104
+#define P_BTN_H   20
+#define P_IMPORT_X (HUB_X + 428 - P_BTN_W)
+#define P_W       (428 + EX)
 
 static pes6_patch g_pinfo[PES6_PATCH_MAX];
 static int g_npinfo;
-static char g_bank[96];
-static int g_has_bank;
 
 static void patches_read(pes6_launcher *l) {
     g_npinfo = l->mods ? pes6_patch_list(l->mods, g_pinfo, PES6_PATCH_MAX) : 0;
-    g_has_bank = l->audio && pes6_bank_installed(l->audio, NULL, 0, NULL, 0, g_bank, sizeof g_bank) == 0;
 }
 
 static const pes6_patch *patch_info(const char *id) {
@@ -1469,16 +1480,6 @@ static int patches_first(const pes6_launcher *l) {
     return first < 0 ? 0 : first;
 }
 
-static void small_button(uint32_t *px, float x, float y, float w, float h, const char *label, int focus, int on) {
-    static const font_style SMALL = { 8, 0.84f, 0.0f, 0.42f, 0.2f, 0 };
-    const float a = on ? 1.0f : 0.4f;
-    if (focus) rrect(px, x - 2, y - 2, w + 4, h + 4, 7, 0, RGB(130, 180, 255), 0.30f);
-    rrect2(px, x, y, w, h, 5, 0, focus ? RGB(60, 104, 200) : RGB(30, 52, 110), focus ? RGB(24, 50, 130) : RGB(14, 26, 64), a);
-    rrect(px, x, y, w, h, 5, 0.75f, RGB(150, 180, 240), (focus ? 0.8f : 0.4f) * a);
-    text_draw(px, x + (w - text_width(label, &SMALL)) / 2, y + (h - SMALL.cap) / 2, label, &SMALL,
-              RGB(230, 238, 255), RGB(190, 210, 245), 0);
-}
-
 /* Up to two lines of `s` from (x, y), wrapped at word ends to `room`. */
 static void wrap2(uint32_t *px, float x, float y, float room, const char *s, uint32_t c) {
     char line[200];
@@ -1510,6 +1511,7 @@ static void size_text(int64_t bytes, char *out, size_t cap) {
 }
 
 static void patches_paint(const pes6_launcher *l, uint32_t *px);
+static void page_button(uint32_t *px, float x, float y, float w, float h, const char *label, int focus, int on);
 
 /* Drawn again only when something on it changed (the text is costly at the screen's resolution). */
 static void patches_draw(const pes6_launcher *l, uint32_t *px) {
@@ -1517,8 +1519,8 @@ static void patches_draw(const pes6_launcher *l, uint32_t *px) {
     static int page_k;
     static char was[640];
     char now[640];
-    snprintf(now, sizeof now, "%d|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s", K, l->psel, l->ver, l->pconfirm, l->n, g_npinfo,
-             l->busy ? l->busy : "", l->pmsg, g_has_bank ? g_bank : "", l->v[l->n - 1].id, l->v[l->ver].id);
+    snprintf(now, sizeof now, "%d|%d|%d|%d|%d|%d|%s|%s|%s|%s", K, l->psel, l->ver, l->pconfirm, l->n, g_npinfo,
+             l->busy ? l->busy : "", l->pmsg, l->v[l->n - 1].id, l->v[l->ver].id);
     if (page_k != STAMP) {
         free(page);
         page = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
@@ -1534,15 +1536,9 @@ static void patches_draw(const pes6_launcher *l, uint32_t *px) {
 }
 
 static void patches_paint(const pes6_launcher *l, uint32_t *px) {
-    const float cy = P_TOP_Y + BACK_H / 2.0f;
-    at(0, EY);
-    rrect2(px, BACK_X, P_TOP_Y, BACK_W, BACK_H, 6, 0, RGB(30, 52, 110), RGB(14, 26, 64), 1);
-    rrect(px, BACK_X, P_TOP_Y, BACK_W, BACK_H, 6, 0.75f, RGB(150, 180, 240), 0.5f);
-    chevron(px, BACK_X + 9, cy, 6, 0, RGB(236, 242, 255), 1);
-    rrect(px, BACK_X + 9, cy - 0.9f, 13, 1.8f, 0.9f, 0, RGB(236, 242, 255), 1);
-    text_draw(px, BACK_X + BACK_W + 10, cy - TITLE.cap / 2, L("Patches", "Parches"), &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
-    at(2 * EX, EY);
-    side_button(px, P_IMPORT_X, P_TOP_Y - 1, l->busy ? l->busy : L("Import", "Importar"), 0);
+    header(px, L("Patches", "Parches"));
+    at(2 * EX, 0);
+    page_button(px, P_IMPORT_X, 10, P_BTN_W, 22, l->busy ? l->busy : L("Import", "Importar"), 0, 1);
 
     at(0.5f * EX, EY);
     const int first = patches_first(l);
@@ -1550,19 +1546,14 @@ static void patches_paint(const pes6_launcher *l, uint32_t *px) {
         const int i = first + r;
         const float y = P_LIST_Y + r * P_ROW_H, my = y + P_ROW_H / 2.0f;
         const int focus = i == l->psel, on = i == l->ver;
-        if (focus) {
-            rrect2(px, ROW_X, y + 1, ROW_WX, P_ROW_H - 2, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.55f);
-            rrect(px, ROW_X, y + 1, ROW_WX, P_ROW_H - 2, 4, 0.75f, RGB(150, 190, 255), 0.65f);
-        } else {
-            fill(px, ROW_X + 4, (int)(y + P_ROW_H - 1), ROW_WX - 8, 1, RGB(26, 38, 70));
-        }
-        disc(px, ROW_X + 12, my, 4.5f, on ? 0 : 3.4f, on ? RGB(255, 236, 160) : RGB(120, 136, 180), 1);
-        const uint32_t lc = focus ? RGB(255, 255, 255) : on ? RGB(255, 236, 160) : RGB(190, 202, 228);
-        text_draw(px, ROW_X + 24, my - LABEL.cap / 2, l->v[i].title, &LABEL, lc, lc, 0);
+        gold_bar(px, HUB_X, y + 1, P_W, P_ROW_H - 3, focus);
+        const uint32_t ink = focus ? GOLD_INK : GOLD_TXT;
+        disc(px, HUB_X + 12, my, 4.5f, on ? 0 : 3.4f, ink, 1);
+        text_draw(px, HUB_X + 24, my - LABEL.cap / 2, l->v[i].title, &LABEL, ink, ink, 0);
         char detail[160];
         const pes6_patch *p = patch_info(l->v[i].id);
         if (!strcmp(l->v[i].id, "original")) {
-            snprintf(detail, sizeof detail, "%s", L("factory game", "juego de fabrica"));
+            snprintf(detail, sizeof detail, "%s", L("factory game", "juego de fábrica"));
         } else if (p) {
             char size[24];
             size_text(p->bytes, size, sizeof size);
@@ -1571,44 +1562,38 @@ static void patches_paint(const pes6_launcher *l, uint32_t *px) {
         } else {
             detail[0] = 0;
         }
-        if (l->pconfirm == i + 1) snprintf(detail, sizeof detail, "%s", L("Delete? Press again", "Borrar? Pulsa otra vez"));
-        const uint32_t dc = l->pconfirm == i + 1 ? RGB(255, 170, 150) : focus ? RGB(220, 230, 250) : RGB(130, 146, 186);
-        text_draw(px, ROW_X + ROW_WX - 10 - text_width(detail, &HELP), my - HELP.cap / 2, detail, &HELP, dc, dc, 0);
+        if (l->pconfirm == i + 1) snprintf(detail, sizeof detail, "%s", L("Delete? Press again", "¿Borrar? Pulsa otra vez"));
+        const uint32_t dc = focus ? GOLD_INK : l->pconfirm == i + 1 ? RAW(255, 170, 150) : CREAM;
+        text_draw(px, HUB_X + P_W - 10 - text_width(detail, &HELP), my - HELP.cap / 2, detail, &HELP, dc, dc, 0);
     }
     if (l->n > P_ROWS) {                              /* where the list is */
         const float h = P_ROWS * P_ROW_H, bar = h * P_ROWS / l->n;
-        rrect(px, ROW_X + ROW_WX + 4, P_LIST_Y + (h - bar) * first / (l->n - P_ROWS), 3, bar, 1.5f, 0, RGB(150, 180, 240), 0.6f);
+        rrect(px, HUB_X + P_W + 4, P_LIST_Y + (h - bar) * first / (l->n - P_ROWS), 3, bar, 1.5f, 0, GOLD_TXT, 0.8f);
     }
 
-    /* the player's commentary bank */
-    const int bf = l->psel == l->n;
-    if (bf) rrect2(px, ROW_X, P_BANK_Y, ROW_WX, P_BANK_H, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.35f);
-    rrect(px, ROW_X, P_BANK_Y, ROW_WX, P_BANK_H, 4, 0.75f, RGB(90, 112, 170), 0.4f);
-    const float by = P_BANK_Y + P_BANK_H / 2.0f;
-    text_draw(px, ROW_X + 10, by - LABEL.cap / 2, L("Commentator", "Comentarista"), &LABEL, RGB(216, 226, 248), RGB(216, 226, 248), 0);
-    const char *bank = l->pconfirm == -1 ? L("Remove? Press again", "Quitar? Pulsa otra vez")
-                     : g_has_bank ? g_bank : L("none (add your e_sound.afs)", "ninguno (agrega tu e_sound.afs)");
-    const uint32_t bc = l->pconfirm == -1 ? RGB(255, 170, 150) : g_has_bank ? RGB(255, 236, 160) : RGB(130, 146, 186);
-    text_draw(px, ROW_X + 112, by - HELP.cap / 2, bank, &HELP, bc, bc, 0);
-    small_button(px, P_PICK_X + EX, P_BANK_Y + 2, P_BTN_W, P_BANK_H - 4, L("Choose", "Elegir"), bf, 1);
-    small_button(px, P_DROP_X + EX, P_BANK_Y + 2, P_BTN_W, P_BANK_H - 4, L("Remove", "Quitar"), 0, g_has_bank);
-
-    /* what the focused patch is about, or the last import's outcome */
-    const pes6_patch *p = l->psel < l->n ? patch_info(l->v[l->psel].id) : NULL;
-    const char *text = l->pmsg[0] ? l->pmsg
-                     : l->psel == l->n ? L("Your own PES6 PS2 commentary bank (e_sound.afs): the original game speaks with it.",
-                                           "Tu banco de comentarios del PES6 de PS2 (e_sound.afs): con el habla el juego original.")
-                     : p && p->desc[0] ? p->desc
-                     : l->psel < l->n && !strcmp(l->v[l->psel].id, "original") ? L("PES6 as it came on the disc.", "El PES6 tal como viene en el disco.")
-                     : "";
-    wrap2(px, ROW_X + 4, P_TEXT_Y, ROW_WX - 8, text, l->pmsg[0] ? RGB(255, 226, 170) : RGB(150, 170, 215));
+    /* the game's texts in Spanish: the player's s_text.afs, installed as a patch */
+    const int tf = l->psel == l->n;
+    const float ty = P_TEXTS_Y + (P_ROW_H - 2) / 2.0f;
+    gold_bar(px, HUB_X, P_TEXTS_Y, P_W, P_ROW_H - 2, tf);
+    const uint32_t tink = tf ? GOLD_INK : GOLD_TXT;
+    const char *tl = L("Spanish texts", "Textos en español"), *pick = L("Choose s_text.afs", "Elegir s_text.afs");
+    text_draw(px, HUB_X + 12, ty - LABEL.cap / 2, tl, &LABEL, tink, tink, 0);
+    text_draw(px, HUB_X + P_W - 10 - text_width(pick, &LABEL), ty - LABEL.cap / 2, pick, &LABEL, tink, tink, 0);
 
     const int deletable = l->psel < l->n && strcmp(l->v[l->psel].id, "original");
-    at(2 * EX, EY);
-    small_button(px, OPEN_X, P_DEL_Y, SIDE_W, SIDE_H - 4, L("Delete", "Borrar"), 0, deletable);
-    const char *keys = L("\x04 Use  \x02 Import  \x01 Delete  \x03 Back", "\x04 Usar  \x02 Importar  \x01 Borrar  \x03 Volver");
-    at(0, EY);
-    text_draw(px, ROW_X, P_DEL_Y + 7, keys, &HELP, RGB(120, 136, 180), RGB(120, 136, 180), 0);
+    page_button(px, HUB_X, P_BTN_Y, P_BTN_W, P_BTN_H, L("Delete", "Borrar"), 0, deletable);
+    if (l->pmsg[0]) wrap2(px, HUB_X + P_BTN_W + 10, P_BTN_Y, P_W - P_BTN_W - 12, l->pmsg, CREAM);
+
+    const pes6_patch *p = l->psel < l->n ? patch_info(l->v[l->psel].id) : NULL;
+    const char *text = tf ? L("Pick your s_text.afs: it is installed as a patch.", "Elige tu s_text.afs: se instala como parche.")
+                     : p && p->desc[0] ? p->desc
+                     : l->psel < l->n && !strcmp(l->v[l->psel].id, "original") ? L("PES6 as it came on the disc.", "El PES6 tal como viene en el disco.")
+                     : L("Choose the version to play.", "Elige la versión que vas a jugar.");
+    char one[96];                                     /* the bar holds one line */
+    snprintf(one, sizeof one, "%s", text);
+    if (strlen(text) >= sizeof one) strcpy(one + sizeof one - 4, "...");
+    info_bar(px, one);
+    hints(px, L("\x04 Use", "\x04 Usar"), L("\x02 Import   \x01 Delete", "\x02 Importar   \x01 Borrar"), L("\x03 Back", "\x03 Atrás"));
 }
 
 static int patches_delete(pes6_launcher *l) {
@@ -1626,17 +1611,7 @@ static int patches_delete(pes6_launcher *l) {
     return -1;
 }
 
-static int patches_drop_bank(pes6_launcher *l) {
-    if (!g_has_bank || !l->audio) return -1;
-    if (l->pconfirm != -1) { l->pconfirm = -1; return -1; }
-    pes6_bank_delete(l->audio);
-    snprintf(l->pmsg, sizeof l->pmsg, "%s", L("Commentator removed.", "Comentarista quitado."));
-    l->pconfirm = 0;
-    patches_read(l);
-    return -1;
-}
-
-static int patches_import(pes6_launcher *l, int bank) {
+static int patches_import(pes6_launcher *l) {
     l->pconfirm = 0;
     if (l->busy) return -1;
     if (!l->can_import) {
@@ -1644,24 +1619,21 @@ static int patches_import(pes6_launcher *l, int bank) {
         return -1;
     }
     l->pmsg[0] = 0;
-    return bank ? PES6_LAUNCHER_PICK_BANK : PES6_LAUNCHER_IMPORT;
+    return PES6_LAUNCHER_IMPORT;
 }
 
 static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
         const int was = l->pconfirm;
+        if (y < 60 && x < HUB_X + 170) { l->page = 0; return -1; }          /* the title: back */
+        if (inside(x - 2 * EX, y, P_IMPORT_X, 10, P_BTN_W, 22, 6)) return patches_import(l);
         y -= EY;
-        const float xl = x, xr = x - 2 * EX;             /* anchored left, right; xm: the list */
         const float xm = x - 0.5f * EX;
-        if (inside(xl, y, BACK_X, P_TOP_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
-        if (inside(xr, y, P_IMPORT_X, P_TOP_Y, SIDE_W, SIDE_H, 6)) return patches_import(l, 0);
-        if (inside(xm, y, P_PICK_X + EX, P_BANK_Y, P_BTN_W, P_BANK_H, 3)) { l->psel = l->n; return patches_import(l, 1); }
-        if (inside(xm, y, P_DROP_X + EX, P_BANK_Y, P_BTN_W, P_BANK_H, 3)) { l->psel = l->n; return patches_drop_bank(l); }
-        if (inside(xr, y, OPEN_X, P_DEL_Y, SIDE_W, SIDE_H, 4)) return patches_delete(l);
-        if (inside(xm, y, ROW_X, P_BANK_Y, ROW_WX, P_BANK_H, 0)) { l->psel = l->n; l->pconfirm = 0; return -1; }
+        if (inside(xm, y, HUB_X, P_TEXTS_Y, P_W, P_ROW_H - 2, 1)) { l->psel = l->n; return patches_import(l); }
+        if (inside(xm, y, HUB_X, P_BTN_Y, P_BTN_W, P_BTN_H, 3)) return patches_delete(l);
         const int first = patches_first(l);
         for (int r = 0; r < P_ROWS && first + r < l->n; r++)
-            if (inside(xm, y, ROW_X, P_LIST_Y + r * P_ROW_H, ROW_WX, P_ROW_H, 0)) {
+            if (inside(xm, y, HUB_X, P_LIST_Y + r * P_ROW_H, P_W, P_ROW_H, 0)) {
                 l->psel = l->ver = first + r;          /* a tap uses it */
                 l->pmsg[0] = 0;
                 if (was) l->pconfirm = 0;
@@ -1674,10 +1646,10 @@ static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, 
         l->pconfirm = 0;
         l->pmsg[0] = 0;
     }
-    if (pressed & BTN_TRIANGLE) return patches_import(l, 0);
-    if (pressed & BTN_SQUARE) return l->psel == l->n ? patches_drop_bank(l) : patches_delete(l);
+    if (pressed & BTN_TRIANGLE) return patches_import(l);
+    if (pressed & BTN_SQUARE) return patches_delete(l);
     if (pressed & BTN_CROSS) {
-        if (l->psel == l->n) return patches_import(l, 1);
+        if (l->psel == l->n) return patches_import(l);
         l->ver = l->psel;
         l->pconfirm = 0;
     }
@@ -1977,7 +1949,7 @@ static const char *cat_info(int c) {
     case CAT_DRV:  return L("Graphics driver and the way the picture is drawn.", "Controlador gráfico y la forma de dibujar la imagen.");
     case CAT_GFX:  return L("Resolution, quality, screen fit and match speed (30 or 60 fps).", "Resolución, calidad, ajuste de pantalla y velocidad del partido (30 o 60 fps).");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
-    case CAT_AUD:  return L("Commentary and sound banks.", "Comentarios y bancos de sonido.");
+    case CAT_AUD:  return L("Volume, stereo or mono, and latency.", "Volumen, estéreo o mono y latencia.");
     default:       return L("Game version, ISO and patches.", "Versión del juego, ISO y parches.");
     }
 }
@@ -2226,7 +2198,6 @@ static int row_act(pes6_launcher *l, int kind) {
     case ROW_DRVADD:  return PES6_LAUNCHER_PICK_DRIVER;
     case ROW_CTLPAGE: controls_open(l); return -1;
     case ROW_PATCHES: patches_open(l); return -1;
-    case ROW_AUDIO:   patches_open(l); l->psel = l->n; return -1;
     case ROW_ONLINE:  return online_open(l);
     default:          return -1;
     }
@@ -2259,11 +2230,118 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     return -1;
 }
 
+/* ---- the notice, over whatever page is open -------------------------------------------------- */
+
+#define N_W      360
+#define N_X      60
+#define N_LINE   11
+#define N_LINES  9
+#define N_BTN_W  104
+#define N_BTN_H  22
+
+void pes6_launcher_notice(pes6_launcher *l, int kind, const char *title, const char *body) {
+    l->notice = kind;
+    l->nsel = 0;
+    snprintf(l->ntitle, sizeof l->ntitle, "%s", title ? title : "");
+    snprintf(l->nbody, sizeof l->nbody, "%s", body ? body : "");
+}
+
+/* The body in lines of at most `room`, wrapped at word ends; returns how many. */
+static int notice_lines(const char *p, float room, char out[N_LINES][128]) {
+    int rows_n = 0;
+    while (*p && rows_n < N_LINES) {
+        size_t best = 0, n = 0;
+        while (p[n] && p[n] != '\n' && n + 1 < 128) {
+            n++;
+            if (p[n] && p[n] != ' ' && p[n] != '\n') continue;
+            memcpy(out[rows_n], p, n);
+            out[rows_n][n] = 0;
+            if (text_width(out[rows_n], &HELP) > room && best) break;
+            best = n;
+        }
+        if (!best) best = n;
+        memcpy(out[rows_n], p, best);
+        out[rows_n][best] = 0;
+        p += best;
+        while (*p == ' ') p++;
+        if (*p == '\n') p++;
+        rows_n++;
+    }
+    if (*p && rows_n) {                                      /* more than fits */
+        char *last = out[rows_n - 1];
+        size_t n = strlen(last);
+        if (n > 120) n = 120;
+        while (n && (last[n - 1] & 0xC0) == 0x80) n--;
+        strcpy(last + n, "...");
+    }
+    return rows_n;
+}
+
+/* The panel's height and where its buttons sit, in the 480x272 units. */
+static void notice_box(const pes6_launcher *l, float *y, float *h, float *by) {
+    char lines[N_LINES][128];
+    const int n = notice_lines(l->nbody, N_W - 32, lines);
+    *h = 38 + (n ? n * N_LINE + 8 : 0) + N_BTN_H + 12;
+    *y = (272 - *h) / 2;
+    *by = *y + *h - N_BTN_H - 10;
+}
+
+static float notice_btn_x(const pes6_launcher *l, int i) {
+    return l->notice == NOTICE_DOWNLOAD ? N_X + N_W / 2.0f + (i ? 6 : -N_BTN_W - 6) : N_X + (N_W - N_BTN_W) / 2.0f;
+}
+
+static void notice_draw(const pes6_launcher *l, uint32_t *px) {
+    for (size_t i = 0, n = (size_t)BW * (size_t)BH; i < n; i++)       /* the page, dimmed */
+        px[i] = ((px[i] >> 2) & 0x003F3F3Fu) | 0xFF000000u;
+    float y, h, by;
+    notice_box(l, &y, &h, &by);
+    at(EX, EY);
+    rrect2(px, N_X, y, N_W, h, 7, 0, RAW(18, 16, 8), RAW(0, 0, 0), 0.98f);
+    rrect(px, N_X, y, N_W, h, 7, 1.0f, RAW(210, 180, 35), 0.9f);
+    rrect2(px, N_X + 8, y + 8, N_W - 16, 22, 4, 0, GOLD_HI, GOLD_LO, 1);
+    text_draw(px, N_X + (N_W - text_width(l->ntitle, &LABEL)) / 2, y + 8 + (22 - LABEL.cap) / 2, l->ntitle, &LABEL,
+              GOLD_INK, GOLD_INK, 0);
+    char lines[N_LINES][128];
+    const int n = notice_lines(l->nbody, N_W - 32, lines);
+    for (int i = 0; i < n; i++) text_draw(px, N_X + 16, y + 38 + i * N_LINE, lines[i], &HELP, CREAM, CREAM, 0);
+    if (l->notice == NOTICE_DOWNLOAD) {
+        page_button(px, notice_btn_x(l, 0), by, N_BTN_W, N_BTN_H, L("Download", "Descargar"), l->nsel == 0, 1);
+        page_button(px, notice_btn_x(l, 1), by, N_BTN_W, N_BTN_H, L("Cancel", "Cancelar"), l->nsel == 1, 1);
+    } else {
+        page_button(px, notice_btn_x(l, 0), by, N_BTN_W, N_BTN_H,
+                    l->notice == NOTICE_WAIT ? L("Cancel", "Cancelar") : L("OK", "Aceptar"), 1, 1);
+    }
+}
+
+static int notice_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
+    const int download = l->notice == NOTICE_DOWNLOAD;
+    int act = -1;                                            /* the button pressed */
+    if (tap) {
+        float ny, h, by;
+        notice_box(l, &ny, &h, &by);
+        for (int i = 0; i < 1 + download; i++)
+            if (inside(x - EX, y - EY, notice_btn_x(l, i), by, N_BTN_W, N_BTN_H, 4)) act = i;
+    }
+    if (download && (pressed & (BTN_LEFT | BTN_RIGHT))) l->nsel ^= 1;
+    if (pressed & BTN_CROSS) act = download ? l->nsel : 0;
+    if (pressed & BTN_CIRCLE) act = download ? 1 : 0;
+    if (act < 0) return -1;
+    l->notice = NOTICE_NONE;
+    return download && act == 0 ? PES6_LAUNCHER_DOWNLOAD : -1;
+}
+
+static void page_draw(const pes6_launcher *l, uint32_t *px);
+
 void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
     at(0, 0);
     const uint32_t *bg = backdrop(l->page || l->cat);
     if (bg) memcpy(px, bg, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
+    page_draw(l, px);
+    if (l->notice) notice_draw(l, px);
+}
+
+static void page_draw(const pes6_launcher *l, uint32_t *px) {
     if (l->page == 3) { online_draw(l, px); return; }
     if (l->page == 2) { patches_draw(l, px); return; }
     if (l->page) { controls_draw(l, px); return; }
@@ -2319,6 +2397,7 @@ static void controls_open(pes6_launcher *l) {
 int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, float ty) {
     uint32_t pressed = buttons & ~l->held;
     l->held = buttons;
+    if (l->notice) return notice_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 3) return online_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 2) return patches_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page) return controls_update(l, buttons, pressed, tap, tx * CW, ty * CH);

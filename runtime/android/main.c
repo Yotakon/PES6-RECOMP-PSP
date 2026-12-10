@@ -1607,26 +1607,11 @@ static void goal_shout_off(void) {
     if (!(gs && *gs == '1')) pes6_afs_goal_voice_off();
 }
 
-static void setup_commentary(const char *dir, const char *mods) {
+/* Only a patch that brings its own commentary speaks (the menu has no Commentator option). */
+static void setup_commentary(const char *mods) {
     static const char *const banks[] = { "s_sound.afs", "e_sound.afs" };
     const char *id = getenv("PES6_MOD");
     const int voice = pes6_patch_voice(mods, id);
-    /* the original game, or a patch that asks for it (docs/38 §5): the player's own PS2 bank,
-     * imported in the Patches page into <files>/audio, with the app's catalogue for it */
-    if (voice == PATCH_VOICE_BASE) {
-        char afs[900], cat[900], audio[900];
-        snprintf(audio, sizeof audio, "%s/audio", dir);
-        if (pes6_bank_paths(audio, mods, afs, sizeof afs, cat, sizeof cat) != 0) {
-            LOGI("commentary: no bank of the player's (Patches > Commentator)");
-            return;
-        }
-        if (pes6_commentary_open(afs, cat) != 0) return;
-        goal_shout_off();
-        pes6_commentary_set_enabled(pes6_settings_current.commentary);
-        psp_add_vblank_task(commentary_task);
-        LOGI("commentary from %s", afs);
-        return;
-    }
     if (voice != PATCH_VOICE_OWN) return;
     char path[900];
     for (int b = 0; b < 2; b++) {                    /* the patch's own (PECH: Palma's) */
@@ -1873,7 +1858,7 @@ static void audio_start(void) {
         g_audio = stream;
         /* the device's own buffer is often 4+ bursts: two keep the sound close to the picture */
         const int32_t burst = AAudioStream_getFramesPerBurst(stream);
-        if (burst > 0) AAudioStream_setBufferSizeInFrames(stream, burst * 2);
+        if (burst > 0) AAudioStream_setBufferSizeInFrames(stream, burst * (pes6_settings_current.latency == LATENCY_HIGH ? 4 : 2));
         LOGI("audio burst %d, buffer %d", burst, AAudioStream_getBufferSizeInFrames(stream));
         pes6_audio_set_sink(1);
         LOGI("audio started");
@@ -2039,14 +2024,54 @@ static void immersive(void) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
-/* "Actualizar": Updater.java asks GitHub and shows what it finds. */
-static void check_update(void) {
+/* "Actualizar": Updater.java asks GitHub; its answer is drawn by the menu itself. */
+static jclass updater_class(JNIEnv *env) {
     static jclass cls;
+    return cls ? cls : (cls = app_class(env, "com.pes6port.Updater"));
+}
+
+static void check_update(pes6_launcher *l) {
     JNIEnv *env = main_env();
-    if (!env || (!cls && !(cls = app_class(env, "com.pes6port.Updater")))) return;
+    jclass cls = env ? updater_class(env) : NULL;
+    if (!cls) return;
     (*env)->CallStaticVoidMethod(env, cls, (*env)->GetStaticMethodID(env, cls, "check", "(Landroid/app/Activity;)V"),
                                  g_app->activity->clazz);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
+    pes6_launcher_notice(l, NOTICE_WAIT, L("Looking for updates...", "Buscando actualizaciones..."), NULL);
+}
+
+/* The answer, when it has come: "<kind>\001<title>\001<notes>". Dropped if the notice was closed. */
+static void update_step(pes6_launcher *l) {
+    JNIEnv *env = main_env();
+    jclass cls = env && l->notice == NOTICE_WAIT ? updater_class(env) : NULL;
+    if (!cls) return;
+    jstring js = (jstring)(*env)->CallStaticObjectMethod(env, cls,
+        (*env)->GetStaticMethodID(env, cls, "take", "()Ljava/lang/String;"));
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
+    if (!js) return;
+    const char *c = (*env)->GetStringUTFChars(env, js, NULL);
+    if (c) {
+        char text[800];
+        snprintf(text, sizeof text, "%s", c);
+        (*env)->ReleaseStringUTFChars(env, js, c);
+        char *title = strchr(text, 1), *notes = title ? strchr(title + 1, 1) : NULL;
+        if (title && notes) {
+            *title++ = 0;
+            *notes++ = 0;
+            pes6_launcher_notice(l, text[0] == '1' ? NOTICE_DOWNLOAD : NOTICE_OK, title, notes);
+        }
+    }
+    (*env)->DeleteLocalRef(env, js);
+}
+
+static void download_update(pes6_launcher *l) {
+    JNIEnv *env = main_env();
+    jclass cls = env ? updater_class(env) : NULL;
+    if (!cls) return;
+    const jboolean ok = (*env)->CallStaticBooleanMethod(env, cls,
+        (*env)->GetStaticMethodID(env, cls, "download", "(Landroid/app/Activity;)Z"), g_app->activity->clazz);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    else if (!ok) pes6_launcher_notice(l, NOTICE_OK, L("No browser to download with.", "No hay navegador para descargar."), NULL);
 }
 
 static jclass iso_class(JNIEnv *env) {
@@ -2499,7 +2524,9 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             }
             if (I.on) iso_step(&l, i == PES6_LAUNCHER_PICK_ISO);
             patch_step(&l, i, io_root, mods);
-            if (i == PES6_LAUNCHER_CHECK_UPDATE) { check_update(); i = -1; }
+            if (i == PES6_LAUNCHER_CHECK_UPDATE) { check_update(&l); i = -1; }
+            if (i == PES6_LAUNCHER_DOWNLOAD) { download_update(&l); i = -1; }
+            update_step(&l);
             if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT || i == PES6_LAUNCHER_PICK_BANK || i == PES6_LAUNCHER_PICK_DRIVER) i = -1;
             if (i >= 0 && P.state) i = -1;                   /* Play waits for an import to end */
             n = l.n;
@@ -3060,7 +3087,7 @@ void android_main(struct android_app *app) {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution and quality (settings.h) */
         scale = pes6_settings_scale(cs, g_h);
         pes6_ge_gl_configure(scale, cs->quality == QUALITY_HIGH, cs->quality != QUALITY_LOW);
-        setup_commentary(dir, mods);
+        setup_commentary(mods);
         pes6_high_lod(cs->quality == QUALITY_HIGH);       /* Calidad alta: model detail at every distance */
         const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
         pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */

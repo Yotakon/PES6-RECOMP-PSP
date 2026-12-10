@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
     const int page = argc > 2 ? atoi(argv[2]) : 0;
     const int k = argc > 3 ? atoi(argv[3]) : 3;
     pes6_settings s;
-    memset(&s, 0, sizeof s);
+    pes6_settings_load(&s, "/nonexistent");
     pes6_launcher l;
     memset(&l, 0, sizeof l);
     static const pes6_version one = { .id = "original", .title = "PES 6 (original)" };
@@ -44,6 +44,7 @@ int main(int argc, char **argv) {
     if (argc > 4) l.cat = atoi(argv[4]);                 /* page 0: 0 the hub, 1..7 a category */
     if (argc > 5) { if (l.cat) l.sel = atoi(argv[5]); else l.hub_sel = atoi(argv[5]); }
     snprintf(l.pad_name, sizeof l.pad_name, "%s", argc > 6 ? argv[6] : "");
+    if (getenv("NOTICE")) pes6_launcher_notice(&l, atoi(getenv("NOTICE")), getenv("NTITLE"), getenv("NBODY"));
     int sw = 480, sh = 272, w, h;
     if (getenv("SCREEN")) sscanf(getenv("SCREEN"), "%dx%d", &sw, &sh);
     pes6_launcher_scale_for(sw, sh);

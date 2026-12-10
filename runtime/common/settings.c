@@ -5,9 +5,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", "", 1, 0, 0 }
+#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", "", 1, 0, 0, 100, 100, 100, 0, LATENCY_NORMAL }
 
 pes6_settings pes6_settings_current = DEFAULTS;
+
+static int percent(const char *v, int max) {
+    const int n = atoi(v);
+    return n < 0 ? 0 : n > max ? max : n;
+}
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -40,6 +45,11 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "tu_ubwc")) s->tu_ubwc = atoi(v) != 0;
         else if (!strcmp(line, "tu_s8")) s->tu_s8 = atoi(v) != 0;
         else if (!strcmp(line, "flow_icons")) s->flow_icons = atoi(v) != 0;
+        else if (!strcmp(line, "vol")) s->vol = percent(v, 150);
+        else if (!strcmp(line, "vol_music")) s->vol_music = percent(v, 100);
+        else if (!strcmp(line, "vol_amb")) s->vol_amb = percent(v, 100);
+        else if (!strcmp(line, "mono")) s->mono = atoi(v) != 0;
+        else if (!strcmp(line, "latency")) { const int n = atoi(v); s->latency = n >= 0 && n < LATENCY_COUNT ? n : LATENCY_NORMAL; }
         else if (!strcmp(line, "rate")) s->rate = clampi(atoi(v), 0, MATCH_RATE_COUNT - 1);
         else if (!strcmp(line, "version")) snprintf(s->version, sizeof s->version, "%s", v);
         else if (!strcmp(line, "net_name")) snprintf(s->net_name, sizeof s->net_name, "%s", v);
@@ -101,9 +111,10 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvk_driver=%s\ntu_ubwc=%d\ntu_s8=%d\nflow_icons=%d\n",
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvk_driver=%s\ntu_ubwc=%d\ntu_s8=%d\nflow_icons=%d\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\n",
             s->move, s->rim_run, s->hand, s->gpu, s->commentary, s->controls, s->res, s->quality, s->screen,
-            s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby, s->vk_driver, s->tu_ubwc, s->tu_s8, s->flow_icons);
+            s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby, s->vk_driver, s->tu_ubwc, s->tu_s8, s->flow_icons,
+            s->vol, s->vol_music, s->vol_amb, s->mono, s->latency);
     return fclose(f) == 0 ? 0 : -1;
 }
 

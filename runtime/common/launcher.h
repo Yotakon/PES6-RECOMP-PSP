@@ -60,6 +60,10 @@ typedef struct {
     int online;         /* the host offers it (pes6_launcher_set_online) */
     int osel;           /* its focus */
     int ofirst;         /* the first room in view */
+    /* A notice over any page (the update check's answer). */
+    int notice;         /* 0 none, else NOTICE_* */
+    int nsel;           /* its focus: 0 Download, 1 Cancel */
+    char ntitle[96], nbody[600];
     int text_want;      /* the text the page waits for (PES6_LAUNCHER_TEXT): 1 the name, 2 a room's name, 3 a password */
     char text_title[96], text_initial[32], text_room[96];
 } pes6_launcher;
@@ -105,6 +109,11 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *rgba, int scale);
 #define PES6_LAUNCHER_PICK_DRIVER (-8)
 /* ...or PES6_LAUNCHER_CHECK_UPDATE from the hub's Actualizar (Android): look for a newer release (Updater.java). */
 #define PES6_LAUNCHER_CHECK_UPDATE (-9)
+/* "Download", in the notice of a newer version. */
+#define PES6_LAUNCHER_DOWNLOAD (-10)
+enum { NOTICE_NONE, NOTICE_OK, NOTICE_DOWNLOAD, NOTICE_WAIT };
+/* Show a notice over the menu (NOTICE_NONE closes it). `body` may hold several lines, or NULL. */
+void pes6_launcher_notice(pes6_launcher *l, int kind, const char *title, const char *body);
 int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, float ty);
 
 /* Offer the Online page (an Online button on the first page): the lobby starts when it opens. */

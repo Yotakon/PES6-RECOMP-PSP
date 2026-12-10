@@ -38,7 +38,13 @@ typedef struct {
     int tu_ubwc;        /* Turnip: enable_tp_ubwc_flag_hint (compressed framebuffers), on by default */
     int tu_s8;          /* Turnip: storage_8bit */
     int flow_icons;     /* FLOW: 1 draws what each button does (flow_icons.h) instead of its name */
+    int vol;            /* the whole output, percent (0..150) */
+    int vol_music;      /* menu music, percent (0..100) */
+    int vol_amb;        /* the stadium's ambient loop, percent (0..100) */
+    int mono;           /* 1: both speakers play the same */
+    int latency;        /* LATENCY_*: how much sound is kept queued */
 } pes6_settings;
+enum { LATENCY_LOW, LATENCY_NORMAL, LATENCY_HIGH, LATENCY_COUNT };
 
 /* Defaults, then whatever <io_root>/settings.txt says. */
 int  pes6_settings_scale(const pes6_settings *s, int screen_h);    /* internal scale for RES_* */
