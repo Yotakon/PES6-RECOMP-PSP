@@ -115,6 +115,29 @@ ML_PROBE(ml_cand_6F318, "cand_6F318")
 ML_PROBE(ml_cand_6D9B0, "cand_6D9B0")
 ML_PROBE(ml_cand_6B9B8, "cand_6B9B8")
 
+/* Master League data dump (PES6_ML_DUMP=1): the first 256 KB of the league block (*0x08C16080, docs/23) each time the
+ * ML scene (7) is entered, to <root>/ml_dump_<n>.bin: the player table (26 bytes a player at +0x252A2) before and after a
+ * match shows which bytes the game changes (growth, form), with no season to play */
+static char g_ml_root[768];
+static void ml_dump_task(void) {
+    static uint32_t prev, n;
+    const uint32_t s = pes6_scene();
+    if (s == 7 && prev != 7) {
+        const uint32_t root = psp_read32(0x08C16080u);
+        if (root >= 0x08800000u && root < 0x09FF0000u) {
+            char path[1024];
+            snprintf(path, sizeof path, "%s/ml_dump_%u.bin", g_ml_root, n++);
+            FILE *f = fopen(path, "wb");
+            if (f) {
+                for (uint32_t a = 0; a < 0x40000u; a += 4) { uint32_t w = psp_read32(root + a); fwrite(&w, 4, 1, f); }
+                fclose(f);
+                fprintf(stderr, "[ml] dump %s (root %08x, scene frames so far)\n", path, root);
+            }
+        }
+    }
+    prev = s;
+}
+
 void pes6_camera_set_distance(float k) {
     g_cam_k = k;
     psp_hook_camera_build_view = k > 0.99f && k < 1.01f ? NULL : camera_farther;
@@ -370,6 +393,8 @@ void pes6_rules_init(const char *io_root) {
     const char *ease = getenv("PES6_NET_EASE");
     if (ease && *ease) g_ease_env = atoi(ease);
     if (!getenv("PES6_CAM_ORIG")) psp_hook_camera_update_matrices = camera_focal_wide;
+    snprintf(g_ml_root, sizeof g_ml_root, "%s", io_root ? io_root : ".");
+    { const char *d = getenv("PES6_ML_DUMP"); if (d && *d == '1') psp_add_vblank_task(ml_dump_task); }
     const char *ml = getenv("PES6_ML_LOG");
     if (ml && *ml == '1') {
         psp_hook_ml_cand_6C438 = ml_cand_6C438_logged; psp_hook_ml_cand_6F318 = ml_cand_6F318_logged;
