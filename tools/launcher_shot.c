@@ -1,6 +1,7 @@
 /* Banco de prueba del menu previo: dibuja una pagina a un PPM sin abrir el juego.
  *   gcc -O1 -Iruntime/common tools/launcher_shot.c runtime/common/launcher.c runtime/common/settings.c \
- *       -lm -o build/launcher_shot && build/launcher_shot out.ppm [pagina] [escala] [seleccion] */
+ *       -lm -o build/launcher_shot && build/launcher_shot out.ppm [pagina] [escala] [categoria] [seleccion] [mando]
+ * SCREEN=2400x1080 da al lienzo la forma de esa pantalla. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,13 +36,17 @@ int main(int argc, char **argv) {
     memset(&s, 0, sizeof s);
     pes6_launcher l;
     memset(&l, 0, sizeof l);
-    pes6_launcher_init(&l, NULL, 0, 0, &s, 1);
+    static const pes6_version one = { .id = "original", .title = "PES 6 (original)" };
+    pes6_launcher_init(&l, &one, 1, 0, &s, 1);
     l.page = page;
     if (getenv("DRV")) { s.gfx = GFX_VK; snprintf(s.vk_driver, sizeof s.vk_driver, "turnip-b"); pes6_launcher_set_drivers(&l, getenv("DRV")); }
     if (argc > 4) l.cat = atoi(argv[4]);                 /* page 0: 0 the hub, 1..7 a category */
     if (argc > 5) { if (l.cat) l.sel = atoi(argv[5]); else l.hub_sel = atoi(argv[5]); }
     snprintf(l.pad_name, sizeof l.pad_name, "%s", argc > 6 ? argv[6] : "");
-    const int w = 480 * k, h = 272 * k;
+    int sw = 480, sh = 272, w, h;
+    if (getenv("SCREEN")) sscanf(getenv("SCREEN"), "%dx%d", &sw, &sh);
+    pes6_launcher_scale_for(sw, sh);
+    pes6_launcher_image_size(k, &w, &h);
     uint32_t *px = calloc((size_t)w * h, 4);
     pes6_launcher_draw(&l, px, k);
     FILE *f = fopen(out, "wb");

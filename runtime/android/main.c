@@ -2223,7 +2223,9 @@ static int edit_controls(uint32_t *px) {
                       ctl_size(g_ed.sel));
         const int k = pes6_launcher_scale_for(g_w, g_h);
         pes6_launcher_draw_editor(px, k, help, -1);
-        pes6_ge_gl_present_image(px, 480 * k, 272 * k, g_w, g_h);
+        int iw, ih;
+        pes6_launcher_image_size(k, &iw, &ih);
+        pes6_ge_gl_present_image(px, iw, ih, g_w, g_h);
         OV.n = 0;
         ov_layout(0, g_ed.sel);
         ov_submit();
@@ -2372,7 +2374,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
     const int menu = !getenv("PES6_INPUT") && !(menu_env && *menu_env == '0');
     if (menu) {
         static uint32_t *px;                         /* the menu at the screen's resolution */
-        if (!px) px = (uint32_t *)malloc(sizeof(uint32_t) * 480 * 272 * PES6_LAUNCHER_MAX_SCALE * PES6_LAUNCHER_MAX_SCALE);
+        if (!px) px = (uint32_t *)malloc(sizeof(uint32_t) * PES6_LAUNCHER_MAX_PIXELS);
         if (!px) return NULL;
         pes6_launcher l;
         pes6_launcher_init(&l, v, n, i >= 0 ? i : pes6_version_last(io_root, v, n), &settings, 1);
@@ -2403,7 +2405,9 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
                 float y0, y1, unused;
                 pes6_launcher_window_point(0, 0, g_w, g_h, &unused, &y0);
                 pes6_launcher_window_point(0, g_scroll_px, g_w, g_h, &unused, &y1);
-                if (l.page == 1) pes6_launcher_scroll(&l, -(y1 - y0) * 272.0f);
+                int cw, ch;
+                pes6_launcher_image_size(1, &cw, &ch);
+                if (l.page == 1) pes6_launcher_scroll(&l, -(y1 - y0) * (float)ch);
                 g_scroll_px = 0;
             }
             const uint32_t back = g_back ? 0x2000u : 0;      /* Back as circle: the page's way out */
@@ -2434,7 +2438,9 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             if (g_surf == EGL_NO_SURFACE) continue;            /* paused: nothing to draw on */
             const int k = pes6_launcher_scale_for(g_w, g_h);
             pes6_launcher_draw(&l, px, k);
-            pes6_ge_gl_present_image(px, 480 * k, 272 * k, g_w, g_h);
+            int iw, ih;
+            pes6_launcher_image_size(k, &iw, &ih);
+            pes6_ge_gl_present_image(px, iw, ih, g_w, g_h);
             eglSwapBuffers(g_dpy, g_surf);
         }
         snprintf(settings.version, sizeof settings.version, "%s", v[i].id);

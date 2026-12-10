@@ -341,19 +341,21 @@ int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6
 #ifdef PES6_HAVE_GL
         if (g_gpu) {                                    /* drawn at the window's resolution: sharp */
             static uint32_t *menu;
-            if (!menu) menu = (uint32_t *)malloc(sizeof(uint32_t) * 480 * 272 * PES6_LAUNCHER_MAX_SCALE * PES6_LAUNCHER_MAX_SCALE);
+            if (!menu) menu = (uint32_t *)malloc(sizeof(uint32_t) * PES6_LAUNCHER_MAX_PIXELS);
             int w, h;
             SDL_GL_GetDrawableSize(g_window, &w, &h);
             const int k = pes6_launcher_scale_for(w, h);
             if (menu) {
                 pes6_launcher_draw(&l, menu, k);
+                int iw, ih;
+                pes6_launcher_image_size(k, &iw, &ih);
                 if (cap && next && frame % 20 == 9) {    /* scripted capture, at full resolution */
                     char path[512];
                     snprintf(path, sizeof path, "%s_full_%d.ppm", cap, step);
                     FILE *f = fopen(path, "wb");
                     if (f) {
-                        fprintf(f, "P6\n%d %d\n255\n", 480 * k, 272 * k);
-                        for (int i = 0; i < 480 * 272 * k * k; i++) {
+                        fprintf(f, "P6\n%d %d\n255\n", iw, ih);
+                        for (int i = 0; i < iw * ih; i++) {
                             const unsigned char rgb[3] = { (unsigned char)menu[i], (unsigned char)(menu[i] >> 8),
                                                            (unsigned char)(menu[i] >> 16) };
                             fwrite(rgb, 1, 3, f);
@@ -361,7 +363,7 @@ int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6
                         fclose(f);
                     }
                 }
-                pes6_ge_gl_present_image(menu, 480 * k, 272 * k, w, h);
+                pes6_ge_gl_present_image(menu, iw, ih, w, h);
                 SDL_GL_SwapWindow(g_window);
                 if (chosen >= 0) { *n = l.n; return chosen; }
                 SDL_Delay(16);
@@ -369,6 +371,7 @@ int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6
             }
         }
 #endif
+        pes6_launcher_scale_for(480, 272);          /* the software window is 480x272 */
         pes6_launcher_draw(&l, g_pixels, 1);
         present_pixels();
         if (chosen >= 0) { *n = l.n; return chosen; }

@@ -69,7 +69,13 @@ void pes6_launcher_set_iso(pes6_launcher *l, const char *value, const char *help
 /* Draw into a (480 * scale) x (272 * scale) RGBA buffer: scale it to the
  * screen's pixels (pes6_launcher_scale_for) so the menu is sharp. */
 #define PES6_LAUNCHER_MAX_SCALE 4
+/* The canvas, in layout units: 480x272, widened or heightened to the window's shape by
+ * pes6_launcher_scale_for, which also gives the scale to draw it at. */
+#define PES6_LAUNCHER_MAX_W 654
+#define PES6_LAUNCHER_MAX_H 360
+#define PES6_LAUNCHER_MAX_PIXELS (PES6_LAUNCHER_MAX_W * PES6_LAUNCHER_MAX_H * PES6_LAUNCHER_MAX_SCALE * PES6_LAUNCHER_MAX_SCALE)
 int  pes6_launcher_scale_for(int win_w, int win_h);
+void pes6_launcher_image_size(int scale, int *w, int *h);
 void pes6_launcher_draw(const pes6_launcher *l, uint32_t *rgba, int scale);
 
 /* One input step. `tap` set: a touch ended at (tx, ty), in 0..1 of the picture.

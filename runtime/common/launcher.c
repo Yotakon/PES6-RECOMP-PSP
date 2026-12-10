@@ -29,8 +29,17 @@
 #define H 272
 static float clampf_(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int K = 1;          /* ...drawn K times larger (pes6_launcher_draw), so it is sharp */
-#define BW (W * K)
-#define BH (H * K)
+/* The canvas follows the screen's shape (pes6_launcher_scale_for): wider than 480 on long phones,
+ * taller than 272 on tablets. EX and EY are the extra room at each side; OX and OY move whatever is
+ * drawn next: 0 keeps it on the left (top) edge, EX centred, 2*EX on the right (bottom) edge. */
+static int CW = W, CH = H;
+static float OX, OY;
+#define EX ((float)(CW - W) / 2)
+#define EY ((float)(CH - H) / 2)
+static void at(float x, float y) { OX = x; OY = y; }
+#define BW (CW * K)
+#define BH (CH * K)
+#define STAMP (K | CW << 4 | CH << 16)   /* what the cached pictures were made for */
 #define RAW(r, g, b) ((uint32_t)(r) | ((uint32_t)(g) << 8) | ((uint32_t)(b) << 16) | 0xFF000000u)
 /* The look is black and gold. The layout code names its colours in the old blues; any blue-ish
  * colour comes out gold of the same brightness (greys, whites, greens and reds are left alone). */
@@ -139,7 +148,7 @@ static uint32_t mix(uint32_t d, uint32_t s, float a) {
 static uint32_t lerp_rgb(uint32_t a, uint32_t b, float t) { return mix(a | 0xFF000000u, b, t); }
 
 static void fill(uint32_t *px, int x, int y, int w, int h, uint32_t c) {
-    x *= K; y *= K; w *= K; h *= K;
+    x = (int)(((float)x + OX) * K); y = (int)(((float)y + OY) * K); w *= K; h *= K;
     for (int j = y < 0 ? 0 : y; j < y + h && j < BH; j++)
         for (int i = x < 0 ? 0 : x; i < x + w && i < BW; i++) px[j * BW + i] = c;
 }
@@ -148,7 +157,7 @@ static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ?
 
 /* A disc (or ring, with inner > 0) of radius r around (cx, cy), antialiased. */
 static void disc(uint32_t *px, float cx, float cy, float r, float inner, uint32_t c, float alpha) {
-    cx *= K; cy *= K; r *= K; inner *= K;
+    cx = (cx + OX) * K; cy = (cy + OY) * K; r *= K; inner *= K;
     for (int y = (int)(cy - r - 1); y <= (int)(cy + r + 1); y++)
         for (int x = (int)(cx - r - 1); x <= (int)(cx + r + 1); x++) {
             if (x < 0 || y < 0 || x >= BW || y >= BH) continue;
@@ -214,13 +223,13 @@ static void fill_poly(uint32_t *px, const float *pt, int n, uint32_t c) {
     for (int i = 0; i < n; i++) {
         x0 = fminf(x0, pt[2 * i]); x1 = fmaxf(x1, pt[2 * i]); y0 = fminf(y0, pt[2 * i + 1]); y1 = fmaxf(y1, pt[2 * i + 1]);
     }
-    for (int py = (int)(y0 * K) - 1; py <= (int)(y1 * K) + 1; py++)
-        for (int qx = (int)(x0 * K) - 1; qx <= (int)(x1 * K) + 1; qx++) {
+    for (int py = (int)((y0 + OY) * K) - 1; py <= (int)((y1 + OY) * K) + 1; py++)
+        for (int qx = (int)((x0 + OX) * K) - 1; qx <= (int)((x1 + OX) * K) + 1; qx++) {
             if (qx < 0 || py < 0 || qx >= BW || py >= BH) continue;
             int in = 0;
             for (int sy = 0; sy < 3; sy++)
                 for (int sx = 0; sx < 3; sx++) {
-                    const float fx = ((float)qx + (sx + 0.5f) / 3) / K, fy = ((float)py + (sy + 0.5f) / 3) / K;
+                    const float fx = ((float)qx + (sx + 0.5f) / 3) / K - OX, fy = ((float)py + (sy + 0.5f) / 3) / K - OY;
                     int cross = 0;
                     for (int i = 0, j = n - 1; i < n; j = i++) {
                         const float ax = pt[2 * i], ay = pt[2 * i + 1], bx = pt[2 * j], by = pt[2 * j + 1];
@@ -288,8 +297,8 @@ static void text_draw(uint32_t *px, float x, float y, const char *s, const font_
     font_style scaled = *logical;
     const font_style *f = &scaled;
     scaled.cap *= K;
-    x *= K;
-    y *= K;
+    x = (x + OX) * K;
+    y = (y + OY) * K;
     const float sc = ui_scale(f);                       /* pixels per atlas pixel */
     const float base = y + f->cap;                      /* the baseline */
     const float bold = (0.5f - f->weight) * 0.16f * f->cap + grow * f->cap / 7;   /* threshold shift, in pixels */
@@ -298,8 +307,8 @@ static void text_draw(uint32_t *px, float x, float y, const char *s, const font_
         const unsigned cp = next_cp(&p, f->upper);
         if (cp >= 1 && cp <= 8 && logical->cap >= 6) {  /* a face button or a direction key: an icon (not inside the picture of the touch buttons) */
             const float rl = logical->cap * 0.62f;
-            if (cp <= 4) button_icon(px, (int)cp, x / K + rl, y / K + logical->cap / 2, rl);
-            else dpad_icon(px, (int)cp, x / K + rl, y / K + logical->cap / 2, rl);
+            if (cp <= 4) button_icon(px, (int)cp, x / K - OX + rl, y / K - OY + logical->cap / 2, rl);
+            else dpad_icon(px, (int)cp, x / K - OX + rl, y / K - OY + logical->cap / 2, rl);
             x += (2 * rl + 2) * K;
             continue;
         }
@@ -363,6 +372,7 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define ROW_X     36
 #define ROW_W     408
 #define ROW_Y0    52         /* top of the first row */
+#define ROW_WX    (ROW_W + EX)           /* a list row on this canvas */
 #define VALUE_R   (ROW_X + ROW_W - 14)   /* right edge of a row's "< value >" */
 #define VALUE_W   150        /* the value's box: chevrons at both ends */
 #define PLAY_W    170
@@ -417,27 +427,29 @@ static void bg_sample(float u, float v, float *r, float *g, float *b) {   /* the
     }
 }
 
-/* The backdrop, made once per scale and per kind: the hub shows the photo (a little darker to
+/* The backdrop, made once per scale, canvas and kind: the hub shows the photo (a little darker to
  * the left, under the list); inside a category it is dimmed, still there so you know you are in
- * a menu. */
+ * a menu. The photo always fills the height and stays on the right edge, where the player is, so he
+ * is never cut. The left of the picture is only the stadium out of focus: a screen narrower than
+ * 16:9 loses some of it, a wider one gets it mirrored. */
 static const uint32_t *backdrop(int dim) {
     static uint32_t *bgs[2];
-    static int made[2];                        /* the K each was made for */
-    if (made[dim] == K && bgs[dim]) return bgs[dim];
+    static int made[2];                        /* the STAMP each was made for */
+    if (made[dim] == STAMP && bgs[dim]) return bgs[dim];
     free(bgs[dim]);
     uint32_t *bg = bgs[dim] = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
     if (!bg) { made[dim] = 0; return NULL; }
-    made[dim] = K;
-    const float cover = ((float)W / (float)H) / ((float)UI_BG_W / (float)UI_BG_H);
+    made[dim] = STAMP;
+    const float pw = (float)CH * (float)UI_BG_W / (float)UI_BG_H;   /* the photo's width on this canvas */
     for (int py = 0; py < BH; py++)
         for (int qx = 0; qx < BW; qx++) {
-            const float x = ((float)qx + 0.5f) / K, y = ((float)py + 0.5f) / K;     /* layout units */
+            const float x = ((float)qx + 0.5f) / K, y = ((float)py + 0.5f) / K;     /* canvas units */
             float r, g, b;
-            bg_sample(0.5f + (x / W - 0.5f) * cover, y / H, &r, &g, &b);
+            bg_sample(fabsf((x - (CW - pw)) / pw), y / CH, &r, &g, &b);             /* < 0: mirrored */
             float k = dim ? 0.38f : 0.92f;                                          /* brightness */
-            const float side = clampf(1.0f - (x - 20) / 230.0f, 0, 1);              /* shade under the list */
+            const float side = clampf(1.0f - (x - 20 - EX / 2) / 230.0f, 0, 1);     /* shade under the list */
             k *= 1.0f - side * (dim ? 0.30f : 0.55f);
-            const float vx = x / W - 0.5f, vy = y / H - 0.5f;
+            const float vx = x / CW - 0.5f, vy = y / CH - 0.5f;
             k *= 1.0f - clampf((vx * vx + vy * vy) * 0.9f, 0, 0.5f);
             const float lum = (r + g + b) / 3;                                      /* a little warmth to match the gold */
             r = (r * 0.8f + lum * 0.2f + 6) * k; g = (g * 0.8f + lum * 0.2f + 4) * k; b = (b * 0.8f + lum * 0.2f) * k;
@@ -450,7 +462,7 @@ static const uint32_t *backdrop(int dim) {
  * its colour runs from `c` at the top to `c2` at the bottom. */
 static void rrect2(uint32_t *px, float x, float y, float w, float h, float r, float ring, uint32_t c, uint32_t c2,
                    float alpha) {
-    x *= K; y *= K; w *= K; h *= K; r *= K; ring *= K;
+    x = (x + OX) * K; y = (y + OY) * K; w *= K; h *= K; r *= K; ring *= K;
     for (int py = (int)y - 1; py <= (int)(y + h) + 1; py++)
         for (int qx = (int)x - 1; qx <= (int)(x + w) + 1; qx++) {
             if (qx < 0 || py < 0 || qx >= BW || py >= BH) continue;
@@ -707,10 +719,22 @@ void pes6_launcher_set_iso(pes6_launcher *l, const char *value, const char *help
 }
 
 int pes6_launcher_scale_for(int win_w, int win_h) {
-    int h = win_w * 272 / 480;                    /* the letterboxed picture's height */
+    CW = W; CH = H;
+    if (win_w > 0 && win_h > 0) {                  /* the canvas takes the window's shape */
+        if (win_w * H > win_h * W) CW = (H * win_w / win_h) & ~1;
+        else CH = (W * win_h / win_w) & ~1;
+        CW = CW < W ? W : CW > PES6_LAUNCHER_MAX_W ? PES6_LAUNCHER_MAX_W : CW;
+        CH = CH < H ? H : CH > PES6_LAUNCHER_MAX_H ? PES6_LAUNCHER_MAX_H : CH;
+    }
+    int h = win_w * CH / CW;                       /* the letterboxed picture's height */
     if (h > win_h) h = win_h;
-    const int k = (h + 271) / 272;
+    const int k = (h + CH - 1) / CH;
     return k < 1 ? 1 : k > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : k;
+}
+
+void pes6_launcher_image_size(int scale, int *w, int *h) {
+    *w = CW * scale;
+    *h = CH * scale;
 }
 
 /* A chevron (< or >) of half-height r at (cx, cy), as two antialiased strokes. */
@@ -1069,26 +1093,30 @@ static uint32_t *g_text_px;
 static int g_text_rows, g_text_scheme = -1, g_text_k;
 
 static void description_render(int scheme) {
-    if (g_text_scheme == scheme && g_text_k == K && g_text_px) return;
+    if (g_text_scheme == scheme && g_text_k == STAMP && g_text_px) return;
     desc_wrap(scheme);
     const int rows = (int)(((float)g_ndesc * TEXT_LINE + 2 * TEXT_PAD) * (float)K);
     free(g_text_px);
     g_text_px = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)rows);
     if (!g_text_px) { g_text_scheme = -1; return; }
     g_text_scheme = scheme;
-    g_text_k = K;
+    g_text_k = STAMP;
     g_text_rows = rows;
     for (size_t i = 0; i < (size_t)BW * (size_t)rows; i++) g_text_px[i] = TEXT_BG;
     g_canvas_h = rows;
+    const float ox = OX, oy = OY;
+    at(0, 0);
     for (int i = 0; i < g_ndesc; i++) {
         const uint32_t c = g_desc[i].head ? RGB(255, 236, 160) : RGB(216, 224, 242);
         text_draw(g_text_px, PV_X + TEXT_PAD, TEXT_PAD + (float)i * TEXT_LINE, g_desc[i].s,
                   g_desc[i].head ? &SUB : &BODY, c, c, 0);
     }
     g_canvas_h = 0;
+    at(ox, oy);
 }
 
 static void description_draw(const pes6_launcher *l, uint32_t *px) {
+    at(1.5f * EX, EY);
     description_render(l->s->controls);
     if (!g_text_px) return;
     const float max = scroll_max(l);
@@ -1096,8 +1124,9 @@ static void description_draw(const pes6_launcher *l, uint32_t *px) {
     const int offset = 2 * K + (int)(l->scroll * (float)K);
     for (int y = y0; y < y1; y++) {
         const int src = y - y0 + offset;
-        if (src < g_text_rows) memcpy(px + (size_t)y * BW + x0, g_text_px + (size_t)src * BW + x0, sizeof(uint32_t) * (size_t)w);
-        else for (int x = 0; x < w; x++) px[(size_t)y * BW + x0 + x] = TEXT_BG;
+        uint32_t *dst = px + (size_t)(y + (int)(OY * K)) * BW + x0 + (int)(OX * K);
+        if (src < g_text_rows) memcpy(dst, g_text_px + (size_t)src * BW + x0, sizeof(uint32_t) * (size_t)w);
+        else for (int x = 0; x < w; x++) dst[x] = TEXT_BG;
     }
     if (max > 0) {                                /* the bar: the box's share of the whole text */
         const float track = TEXT_H - 12, knob = track * TEXT_H / (TEXT_H + max);
@@ -1124,10 +1153,10 @@ static void controls_draw(const pes6_launcher *l, uint32_t *px) {
     now.run_focus = l->ctl_sel == SEL_RUN;
     now.n = l->npreview;
     memcpy(now.c, l->preview, sizeof now.c);
-    if (page_k != K) {
+    if (page_k != STAMP) {
         free(page);
         page = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
-        page_k = page ? K : 0;
+        page_k = page ? STAMP : 0;
         was.scheme = 0;
     }
     if (page && !memcmp(&was, &now, sizeof was)) {
@@ -1174,12 +1203,14 @@ static void controls_step(pes6_launcher *l, int d) {
 
 static void controls_static(const pes6_launcher *l, uint32_t *px) {
     const float cy = BACK_Y + BACK_H / 2.0f;
+    at(0, EY);
     rrect2(px, BACK_X, BACK_Y, BACK_W, BACK_H, 6, 0, RGB(30, 52, 110), RGB(14, 26, 64), 1);
     rrect(px, BACK_X, BACK_Y, BACK_W, BACK_H, 6, 0.75f, RGB(150, 180, 240), 0.5f);
     chevron(px, BACK_X + 9, cy, 6, 0, RGB(236, 242, 255), 1);
     rrect(px, BACK_X + 9, cy - 0.9f, 13, 1.8f, 0.9f, 0, RGB(236, 242, 255), 1);
     text_draw(px, BACK_X + BACK_W + 10, cy - TITLE.cap / 2, L("Controls", "Controles"), &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
 
+    at(0.5f * EX, EY);
     for (int i = 0; i < CTRL_COUNT; i++) {
         const float y = LIST_Y + i * LIST_DY;
         const int on = i == l->s->controls;
@@ -1195,6 +1226,7 @@ static void controls_static(const pes6_launcher *l, uint32_t *px) {
     }
     run_switch(l, px);
     side_button(px, EDIT_X, EDIT_Y, L("Edit", "Editar"), l->ctl_sel == CTRL_COUNT);
+    at(1.5f * EX, EY);
     preview_draw(l, px);
     rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 6, 0, TEXT_BG, 1);
     rrect(px, PV_X, TEXT_Y, PV_W, TEXT_H, 6, 0.75f, RGB(150, 180, 240), 0.4f);
@@ -1213,7 +1245,9 @@ static int inside(float x, float y, float rx, float ry, float rw, float rh, floa
 
 static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
+        y -= EY;
         if (inside(x, y, BACK_X, BACK_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
+        x -= 0.5f * EX;                                  /* the left column */
         if (inside(x, y, EDIT_X, EDIT_Y, SIDE_W, SIDE_H, 6)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
         if (inside(x, y, ROW_X, RUN_Y, LIST_W, RUN_H, 2)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
         for (int i = 0; i < CTRL_COUNT; i++)
@@ -1358,10 +1392,10 @@ static void patches_draw(const pes6_launcher *l, uint32_t *px) {
     char now[640];
     snprintf(now, sizeof now, "%d|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s", K, l->psel, l->ver, l->pconfirm, l->n, g_npinfo,
              l->busy ? l->busy : "", l->pmsg, g_has_bank ? g_bank : "", l->v[l->n - 1].id, l->v[l->ver].id);
-    if (page_k != K) {
+    if (page_k != STAMP) {
         free(page);
         page = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
-        page_k = page ? K : 0;
+        page_k = page ? STAMP : 0;
         was[0] = 0;
     }
     if (page && !strcmp(was, now)) {
@@ -1374,23 +1408,26 @@ static void patches_draw(const pes6_launcher *l, uint32_t *px) {
 
 static void patches_paint(const pes6_launcher *l, uint32_t *px) {
     const float cy = P_TOP_Y + BACK_H / 2.0f;
+    at(0, EY);
     rrect2(px, BACK_X, P_TOP_Y, BACK_W, BACK_H, 6, 0, RGB(30, 52, 110), RGB(14, 26, 64), 1);
     rrect(px, BACK_X, P_TOP_Y, BACK_W, BACK_H, 6, 0.75f, RGB(150, 180, 240), 0.5f);
     chevron(px, BACK_X + 9, cy, 6, 0, RGB(236, 242, 255), 1);
     rrect(px, BACK_X + 9, cy - 0.9f, 13, 1.8f, 0.9f, 0, RGB(236, 242, 255), 1);
     text_draw(px, BACK_X + BACK_W + 10, cy - TITLE.cap / 2, L("Patches", "Parches"), &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
+    at(2 * EX, EY);
     side_button(px, P_IMPORT_X, P_TOP_Y - 1, l->busy ? l->busy : L("Import", "Importar"), 0);
 
+    at(0.5f * EX, EY);
     const int first = patches_first(l);
     for (int r = 0; r < P_ROWS && first + r < l->n; r++) {
         const int i = first + r;
         const float y = P_LIST_Y + r * P_ROW_H, my = y + P_ROW_H / 2.0f;
         const int focus = i == l->psel, on = i == l->ver;
         if (focus) {
-            rrect2(px, ROW_X, y + 1, ROW_W, P_ROW_H - 2, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.55f);
-            rrect(px, ROW_X, y + 1, ROW_W, P_ROW_H - 2, 4, 0.75f, RGB(150, 190, 255), 0.65f);
+            rrect2(px, ROW_X, y + 1, ROW_WX, P_ROW_H - 2, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.55f);
+            rrect(px, ROW_X, y + 1, ROW_WX, P_ROW_H - 2, 4, 0.75f, RGB(150, 190, 255), 0.65f);
         } else {
-            fill(px, ROW_X + 4, (int)(y + P_ROW_H - 1), ROW_W - 8, 1, RGB(26, 38, 70));
+            fill(px, ROW_X + 4, (int)(y + P_ROW_H - 1), ROW_WX - 8, 1, RGB(26, 38, 70));
         }
         disc(px, ROW_X + 12, my, 4.5f, on ? 0 : 3.4f, on ? RGB(255, 236, 160) : RGB(120, 136, 180), 1);
         const uint32_t lc = focus ? RGB(255, 255, 255) : on ? RGB(255, 236, 160) : RGB(190, 202, 228);
@@ -1409,25 +1446,25 @@ static void patches_paint(const pes6_launcher *l, uint32_t *px) {
         }
         if (l->pconfirm == i + 1) snprintf(detail, sizeof detail, "%s", L("Delete? Press again", "Borrar? Pulsa otra vez"));
         const uint32_t dc = l->pconfirm == i + 1 ? RGB(255, 170, 150) : focus ? RGB(220, 230, 250) : RGB(130, 146, 186);
-        text_draw(px, ROW_X + ROW_W - 10 - text_width(detail, &HELP), my - HELP.cap / 2, detail, &HELP, dc, dc, 0);
+        text_draw(px, ROW_X + ROW_WX - 10 - text_width(detail, &HELP), my - HELP.cap / 2, detail, &HELP, dc, dc, 0);
     }
     if (l->n > P_ROWS) {                              /* where the list is */
         const float h = P_ROWS * P_ROW_H, bar = h * P_ROWS / l->n;
-        rrect(px, ROW_X + ROW_W + 4, P_LIST_Y + (h - bar) * first / (l->n - P_ROWS), 3, bar, 1.5f, 0, RGB(150, 180, 240), 0.6f);
+        rrect(px, ROW_X + ROW_WX + 4, P_LIST_Y + (h - bar) * first / (l->n - P_ROWS), 3, bar, 1.5f, 0, RGB(150, 180, 240), 0.6f);
     }
 
     /* the player's commentary bank */
     const int bf = l->psel == l->n;
-    if (bf) rrect2(px, ROW_X, P_BANK_Y, ROW_W, P_BANK_H, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.35f);
-    rrect(px, ROW_X, P_BANK_Y, ROW_W, P_BANK_H, 4, 0.75f, RGB(90, 112, 170), 0.4f);
+    if (bf) rrect2(px, ROW_X, P_BANK_Y, ROW_WX, P_BANK_H, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.35f);
+    rrect(px, ROW_X, P_BANK_Y, ROW_WX, P_BANK_H, 4, 0.75f, RGB(90, 112, 170), 0.4f);
     const float by = P_BANK_Y + P_BANK_H / 2.0f;
     text_draw(px, ROW_X + 10, by - LABEL.cap / 2, L("Commentator", "Comentarista"), &LABEL, RGB(216, 226, 248), RGB(216, 226, 248), 0);
     const char *bank = l->pconfirm == -1 ? L("Remove? Press again", "Quitar? Pulsa otra vez")
                      : g_has_bank ? g_bank : L("none (add your e_sound.afs)", "ninguno (agrega tu e_sound.afs)");
     const uint32_t bc = l->pconfirm == -1 ? RGB(255, 170, 150) : g_has_bank ? RGB(255, 236, 160) : RGB(130, 146, 186);
     text_draw(px, ROW_X + 112, by - HELP.cap / 2, bank, &HELP, bc, bc, 0);
-    small_button(px, P_PICK_X, P_BANK_Y + 2, P_BTN_W, P_BANK_H - 4, L("Choose", "Elegir"), bf, 1);
-    small_button(px, P_DROP_X, P_BANK_Y + 2, P_BTN_W, P_BANK_H - 4, L("Remove", "Quitar"), 0, g_has_bank);
+    small_button(px, P_PICK_X + EX, P_BANK_Y + 2, P_BTN_W, P_BANK_H - 4, L("Choose", "Elegir"), bf, 1);
+    small_button(px, P_DROP_X + EX, P_BANK_Y + 2, P_BTN_W, P_BANK_H - 4, L("Remove", "Quitar"), 0, g_has_bank);
 
     /* what the focused patch is about, or the last import's outcome */
     const pes6_patch *p = l->psel < l->n ? patch_info(l->v[l->psel].id) : NULL;
@@ -1437,11 +1474,13 @@ static void patches_paint(const pes6_launcher *l, uint32_t *px) {
                      : p && p->desc[0] ? p->desc
                      : l->psel < l->n && !strcmp(l->v[l->psel].id, "original") ? L("PES6 as it came on the disc.", "El PES6 tal como viene en el disco.")
                      : "";
-    wrap2(px, ROW_X + 4, P_TEXT_Y, ROW_W - 8, text, l->pmsg[0] ? RGB(255, 226, 170) : RGB(150, 170, 215));
+    wrap2(px, ROW_X + 4, P_TEXT_Y, ROW_WX - 8, text, l->pmsg[0] ? RGB(255, 226, 170) : RGB(150, 170, 215));
 
     const int deletable = l->psel < l->n && strcmp(l->v[l->psel].id, "original");
+    at(2 * EX, EY);
     small_button(px, OPEN_X, P_DEL_Y, SIDE_W, SIDE_H - 4, L("Delete", "Borrar"), 0, deletable);
     const char *keys = L("\x04 Use  \x02 Import  \x01 Delete  \x03 Back", "\x04 Usar  \x02 Importar  \x01 Borrar  \x03 Volver");
+    at(0, EY);
     text_draw(px, ROW_X, P_DEL_Y + 7, keys, &HELP, RGB(120, 136, 180), RGB(120, 136, 180), 0);
 }
 
@@ -1484,15 +1523,18 @@ static int patches_import(pes6_launcher *l, int bank) {
 static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
         const int was = l->pconfirm;
-        if (inside(x, y, BACK_X, P_TOP_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
-        if (inside(x, y, P_IMPORT_X, P_TOP_Y, SIDE_W, SIDE_H, 6)) return patches_import(l, 0);
-        if (inside(x, y, P_PICK_X, P_BANK_Y, P_BTN_W, P_BANK_H, 3)) { l->psel = l->n; return patches_import(l, 1); }
-        if (inside(x, y, P_DROP_X, P_BANK_Y, P_BTN_W, P_BANK_H, 3)) { l->psel = l->n; return patches_drop_bank(l); }
-        if (inside(x, y, OPEN_X, P_DEL_Y, SIDE_W, SIDE_H, 4)) return patches_delete(l);
-        if (inside(x, y, ROW_X, P_BANK_Y, ROW_W, P_BANK_H, 0)) { l->psel = l->n; l->pconfirm = 0; return -1; }
+        y -= EY;
+        const float xl = x, xr = x - 2 * EX;             /* anchored left, right; xm: the list */
+        const float xm = x - 0.5f * EX;
+        if (inside(xl, y, BACK_X, P_TOP_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
+        if (inside(xr, y, P_IMPORT_X, P_TOP_Y, SIDE_W, SIDE_H, 6)) return patches_import(l, 0);
+        if (inside(xm, y, P_PICK_X + EX, P_BANK_Y, P_BTN_W, P_BANK_H, 3)) { l->psel = l->n; return patches_import(l, 1); }
+        if (inside(xm, y, P_DROP_X + EX, P_BANK_Y, P_BTN_W, P_BANK_H, 3)) { l->psel = l->n; return patches_drop_bank(l); }
+        if (inside(xr, y, OPEN_X, P_DEL_Y, SIDE_W, SIDE_H, 4)) return patches_delete(l);
+        if (inside(xm, y, ROW_X, P_BANK_Y, ROW_WX, P_BANK_H, 0)) { l->psel = l->n; l->pconfirm = 0; return -1; }
         const int first = patches_first(l);
         for (int r = 0; r < P_ROWS && first + r < l->n; r++)
-            if (inside(x, y, ROW_X, P_LIST_Y + r * P_ROW_H, ROW_W, P_ROW_H, 0)) {
+            if (inside(xm, y, ROW_X, P_LIST_Y + r * P_ROW_H, ROW_WX, P_ROW_H, 0)) {
                 l->psel = l->ver = first + r;          /* a tap uses it */
                 l->pmsg[0] = 0;
                 if (was) l->pconfirm = 0;
@@ -1612,6 +1654,7 @@ static const char *member_state(const pes6_online_member *m) {
 
 static void online_paint(const pes6_launcher *l, uint32_t *px) {
     const float cy = O_TOP_Y + BACK_H / 2.0f;
+    at(0, EY);
     rrect2(px, BACK_X, O_TOP_Y, BACK_W, BACK_H, 6, 0, RGB(30, 52, 110), RGB(14, 26, 64), 1);
     rrect(px, BACK_X, O_TOP_Y, BACK_W, BACK_H, 6, 0.75f, RGB(150, 180, 240), 0.5f);
     chevron(px, BACK_X + 9, cy, 6, 0, RGB(236, 242, 255), 1);
@@ -1619,8 +1662,10 @@ static void online_paint(const pes6_launcher *l, uint32_t *px) {
     text_draw(px, BACK_X + BACK_W + 10, cy - TITLE.cap / 2, "Online", &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
     char name[64];
     snprintf(name, sizeof name, "%s", l->s->net_name[0] ? l->s->net_name : L("Name", "Nombre"));
+    at(2 * EX, EY);
     side_button(px, OPEN_X, O_TOP_Y - 1, name, 0);
 
+    at(0.5f * EX, EY);
     /* the server */
     char st[200];
     uint32_t sc;
@@ -1642,17 +1687,17 @@ static void online_paint(const pes6_launcher *l, uint32_t *px) {
     if (in_room) {
         char head[96];
         snprintf(head, sizeof head, "%s: %s", L("Room", "Sala"), g_ov.room_name);
-        text_draw(px, ROW_X + ROW_W - text_width(head, &HELP), O_STAT_Y, head, &HELP, RGB(255, 236, 160), RGB(255, 236, 160), 0);
+        text_draw(px, ROW_X + ROW_WX - text_width(head, &HELP), O_STAT_Y, head, &HELP, RGB(255, 236, 160), RGB(255, 236, 160), 0);
     }
     for (int r = 0; r < O_ROWS && l->ofirst + r < rows_n; r++) {
         const int i = l->ofirst + r;
         const float y = O_LIST_Y + r * O_ROW_H, my = y + O_ROW_H / 2.0f;
         const int focus = i == l->osel;
         if (focus) {
-            rrect2(px, ROW_X, y + 1, ROW_W, O_ROW_H - 2, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.55f);
-            rrect(px, ROW_X, y + 1, ROW_W, O_ROW_H - 2, 4, 0.75f, RGB(150, 190, 255), 0.65f);
+            rrect2(px, ROW_X, y + 1, ROW_WX, O_ROW_H - 2, 4, 0, RGB(52, 104, 230), RGB(24, 56, 150), 0.55f);
+            rrect(px, ROW_X, y + 1, ROW_WX, O_ROW_H - 2, 4, 0.75f, RGB(150, 190, 255), 0.65f);
         } else {
-            fill(px, ROW_X + 4, (int)(y + O_ROW_H - 1), ROW_W - 8, 1, RGB(26, 38, 70));
+            fill(px, ROW_X + 4, (int)(y + O_ROW_H - 1), ROW_WX - 8, 1, RGB(26, 38, 70));
         }
         char left[96], right[96];
         uint32_t rc = focus ? RGB(220, 230, 250) : RGB(130, 146, 186);
@@ -1683,7 +1728,7 @@ static void online_paint(const pes6_launcher *l, uint32_t *px) {
         }
         const uint32_t lc = focus ? RGB(255, 255, 255) : RGB(190, 202, 228);
         text_draw(px, ROW_X + 24, my - LABEL.cap / 2, left, &LABEL, lc, lc, 0);
-        text_draw(px, ROW_X + ROW_W - 10 - text_width(right, &HELP), my - HELP.cap / 2, right, &HELP, rc, rc, 0);
+        text_draw(px, ROW_X + ROW_WX - 10 - text_width(right, &HELP), my - HELP.cap / 2, right, &HELP, rc, rc, 0);
     }
     if (!rows_n && g_ov.state == ONLINE_READY)
         text_draw(px, ROW_X + 14, O_LIST_Y + 8, in_room ? "" : L("No rooms yet: create one.", "Aun no hay salas: crea una."), &HELP,
@@ -1696,7 +1741,7 @@ static void online_paint(const pes6_launcher *l, uint32_t *px) {
         small_button(px, ROW_X, O_BTN_Y, O_BTN_W, O_BTN_H, L("Create room", "Crear sala"), l->osel == b0, g_ov.state == ONLINE_READY);
         small_button(px, ROW_X + O_BTN_W + 8, O_BTN_Y, O_BTN_W, O_BTN_H, L("Refresh", "Actualizar"), l->osel == b0 + 1, 1);
     }
-    play_button(px, O_PLAY_X, O_BTN_Y, O_BTN_W, O_BTN_H, L("Play", "Jugar"), l->osel == b0 + online_buttons() - 1);
+    play_button(px, O_PLAY_X + EX, O_BTN_Y, O_BTN_W, O_BTN_H, L("Play", "Jugar"), l->osel == b0 + online_buttons() - 1);
     const char *text = g_ov.error[0] && g_ov.state == ONLINE_READY ? g_ov.error
                      : in_room ? L("Press Play, then MATCH > WIRELESS: the players of your room show up there to challenge. "
                                    "A match between 30 and 60 fps is played at 30 by both.",
@@ -1706,9 +1751,10 @@ static void online_paint(const pes6_launcher *l, uint32_t *px) {
                                    "yours; 30 and 60 fps play together, at 30.",
                                    "Entra en una sala: sus jugadores se ven en el modo WIRELESS del juego. Misma version del juego "
                                    "que la tuya; 30 y 60 fps juegan juntos, a 30.");
-    wrap2(px, ROW_X + 4, O_TEXT_Y, ROW_W - 8, text, g_ov.error[0] && g_ov.state == ONLINE_READY ? RGB(255, 226, 170) : RGB(150, 170, 215));
+    wrap2(px, ROW_X + 4, O_TEXT_Y, ROW_WX - 8, text, g_ov.error[0] && g_ov.state == ONLINE_READY ? RGB(255, 226, 170) : RGB(150, 170, 215));
     const char *keys = in_room ? L("\x01 Leave  \x02 Name  \x03 Back", "\x01 Salir  \x02 Nombre  \x03 Volver")
                                : L("\x04 Join  \x01 Create  \x02 Name  \x03 Back", "\x04 Entrar  \x01 Crear  \x02 Nombre  \x03 Volver");
+    at(0, EY);
     text_draw(px, ROW_X, O_KEYS_Y, keys, &HELP, RGB(120, 136, 180), RGB(120, 136, 180), 0);
 }
 
@@ -1718,10 +1764,10 @@ static void online_draw(const pes6_launcher *l, uint32_t *px) {
     static char was[160];
     char now[160];
     snprintf(now, sizeof now, "%d|%d|%d|%u|%s|%d", K, l->osel, l->ofirst, g_ov.serial, l->s->net_name, g_ov.state);
-    if (page_k != K) {
+    if (page_k != STAMP) {
         free(page);
         page = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
-        page_k = page ? K : 0;
+        page_k = page ? STAMP : 0;
         was[0] = 0;
     }
     if (page && !strcmp(was, now)) {
@@ -1757,16 +1803,19 @@ static int online_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
     if (l->osel >= total) l->osel = total - 1;
     if (l->osel < 0) l->osel = 0;
     if (tap) {
-        if (inside(x, y, BACK_X, O_TOP_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
-        if (inside(x, y, OPEN_X, O_TOP_Y, SIDE_W, SIDE_H, 6)) return online_ask(l, 1);
-        if (inside(x, y, O_PLAY_X, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) return online_play(l);
+        y -= EY;
+        const float xl = x, xr = x - 2 * EX;
+        x -= 0.5f * EX;                                  /* the list and its buttons */
+        if (inside(xl, y, BACK_X, O_TOP_Y, BACK_W, BACK_H, 8)) { l->page = 0; return -1; }
+        if (inside(xr, y, OPEN_X, O_TOP_Y, SIDE_W, SIDE_H, 6)) return online_ask(l, 1);
+        if (inside(x, y, O_PLAY_X + EX, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) return online_play(l);
         if (inside(x, y, ROW_X, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) { l->osel = rows_n; return online_act(l, rows_n); }
         if (!g_ov.room_id[0] && inside(x, y, ROW_X + O_BTN_W + 8, O_BTN_Y, O_BTN_W, O_BTN_H, 4)) {
             l->osel = rows_n + 1;
             return online_act(l, rows_n + 1);
         }
         for (int r = 0; r < O_ROWS && l->ofirst + r < rows_n; r++)
-            if (inside(x, y, ROW_X, O_LIST_Y + r * O_ROW_H, ROW_W, O_ROW_H, 0)) {
+            if (inside(x, y, ROW_X, O_LIST_Y + r * O_ROW_H, ROW_WX, O_ROW_H, 0)) {
                 l->osel = l->ofirst + r;
                 return online_act(l, l->osel);
             }
@@ -1814,7 +1863,7 @@ static const char *cat_name(int c) {
     case CAT_GFX:  return L("Graphics", "Gráficos");
     case CAT_CTL:  return L("Controls", "Controles");
     case CAT_AUD:  return L("Audio", "Audio");
-    default:       return L("System and Data", "Sistema y Datos");
+    default:       return L("Data", "Datos");
     }
 }
 static const char *cat_info(int c) {
@@ -1879,8 +1928,9 @@ static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus
 }
 
 static void info_bar(uint32_t *px, const char *text) {
-    rrect2(px, HUB_X, INFO_Y, 428, INFO_H, 5, 0, RAW(10, 10, 10), RAW(0, 0, 0), 0.92f);
-    rrect(px, HUB_X, INFO_Y, 428, INFO_H, 5, 0.8f, RAW(210, 180, 35), 0.8f);
+    at(0, 2 * EY);
+    rrect2(px, HUB_X, INFO_Y, 428 + 2 * EX, INFO_H, 5, 0, RAW(10, 10, 10), RAW(0, 0, 0), 0.92f);
+    rrect(px, HUB_X, INFO_Y, 428 + 2 * EX, INFO_H, 5, 0.8f, RAW(210, 180, 35), 0.8f);
     disc(px, HUB_X + 14, INFO_Y + INFO_H / 2, 5.5f, 4.4f, RAW(240, 215, 45), 1);
     rrect(px, HUB_X + 13.4f, INFO_Y + INFO_H / 2 - 0.5f, 1.2f, 3.6f, 0.4f, 0, RAW(240, 215, 45), 1);
     disc(px, HUB_X + 14, INFO_Y + INFO_H / 2 - 2.6f, 0.7f, 0, RAW(240, 215, 45), 1);
@@ -1893,6 +1943,7 @@ static void hints(uint32_t *px, const char *a, const char *b, const char *c) {
     float total = 0;
     for (int i = 0; i < 3; i++) if (t[i]) total += text_width(t[i], &H8) + 22;
     float x = HUB_X + 428 - total + 22;
+    at(2 * EX, 2 * EY);
     for (int i = 0; i < 3; i++) {
         if (!t[i]) continue;
         text_draw(px, x, 252, t[i], &H8, RAW(240, 215, 50), RAW(240, 215, 50), 0);
@@ -1903,7 +1954,7 @@ static void hints(uint32_t *px, const char *a, const char *b, const char *c) {
 /* The PES 6 logo (ui_logo.h, premultiplied RGBA), `h` layout units tall with its top-left at (x, y). */
 static void logo_draw(uint32_t *px, float x, float y, float h) {
     const float sc = h * K / UI_LOGO_H;                         /* output pixels per logo pixel */
-    const int x0 = (int)(x * K), y0 = (int)(y * K), w = (int)(UI_LOGO_W * sc), hh = (int)(UI_LOGO_H * sc);
+    const int x0 = (int)((x + OX) * K), y0 = (int)((y + OY) * K), w = (int)(UI_LOGO_W * sc), hh = (int)(UI_LOGO_H * sc);
     for (int py = 0; py < hh; py++) {
         if (y0 + py < 0 || y0 + py >= BH) continue;
         for (int qx = 0; qx < w; qx++) {
@@ -1930,12 +1981,11 @@ static void logo_draw(uint32_t *px, float x, float y, float h) {
 }
 
 static void header(uint32_t *px, const char *title) {
+    at(0, 0);
     rrect2(px, HUB_X - 4, 4, 112, 30, 6, 0, RAW(236, 214, 160), RAW(150, 118, 60), 0.30f);   /* the logo's black needs a light plate */
     logo_draw(px, HUB_X, 6, 26);
     static const font_style PAGE = { 12, 0.86f, 0.0f, 0.40f, 0.2f, 0 };
     text_draw(px, HUB_X, 40, title, &PAGE, RAW(255, 248, 232), RAW(236, 222, 190), 0);
-    fill(px, HUB_X, 60, 428, 1, RAW(170, 140, 25));
-    fill(px, HUB_X, 60, 64, 1, RAW(250, 230, 40));
 }
 
 static void pad_badge(uint32_t *px, const pes6_launcher *l) {
@@ -1943,6 +1993,7 @@ static void pad_badge(uint32_t *px, const pes6_launcher *l) {
     char pad[96];
     snprintf(pad, sizeof pad, l->android ? L("Controller: %s", "Mando: %s") : L("Controller connected: %s", "Mando conectado: %s"), l->pad_name);
     const float w = text_width(pad, &HELP), right = HUB_X + 428;
+    at(2 * EX, 0);
     disc(px, right - w - 8, 16.5f, 2.5f, 0, RAW(90, 230, 130), 1);
     text_draw(px, right - w, 13, pad, &HELP, RAW(170, 230, 190), RAW(170, 230, 190), 0);
 }
@@ -1950,6 +2001,7 @@ static void pad_badge(uint32_t *px, const pes6_launcher *l) {
 static void hub_draw(const pes6_launcher *l, uint32_t *px) {
     header(px, L("Settings", "Configuración"));
     pad_badge(px, l);
+    at(0.5f * EX, EY);                                   /* the options lean out towards the sides */
     for (int i = 0; i < CAT_N; i++) {
         const float y = HUB_Y0 + i * HUB_DY;
         const int focus = l->hub_sel == i;
@@ -1959,6 +2011,7 @@ static void hub_draw(const pes6_launcher *l, uint32_t *px) {
         text_draw(px, HUB_X + 30, y + (HUB_H - LABEL.cap) / 2, cat_name(i), &LABEL, ink, ink, 0);
     }
     /* JUGAR, right, over what would be the artwork. */
+    at(1.5f * EX, EY);
     const int pf = l->hub_sel == CAT_N;
     gold_bar(px, HUB_PLAY_X, HUB_PLAY_Y, HUB_PLAY_W, HUB_PLAY_H, pf);
     const char *play = L("Play", "Jugar");
@@ -1977,6 +2030,7 @@ static void hub_draw(const pes6_launcher *l, uint32_t *px) {
 static void cat_draw(const pes6_launcher *l, uint32_t *px) {
     header(px, cat_name(l->cat - 1));
     pad_badge(px, l);
+    at(0.5f * EX, EY);
     int kind[ROW_KINDS];
     const int nrows = rows(l, kind);
     if (!nrows)
@@ -1985,7 +2039,7 @@ static void cat_draw(const pes6_launcher *l, uint32_t *px) {
     for (int i = 0; i < nrows; i++) {
         const float y = HUB_Y0 + i * 28.0f, cy = y + 13;
         const int focus = i == l->sel;
-        gold_bar(px, HUB_X, y, 428, 26, focus);
+        gold_bar(px, HUB_X, y, 428 + EX, 26, focus);
         const uint32_t ink = focus ? GOLD_INK : RAW(240, 215, 50);
         text_draw(px, HUB_X + 14, cy - LABEL.cap / 2, row_label(l, kind[i]), &LABEL, ink, ink, 0);
         const char *names[8];
@@ -1993,15 +2047,15 @@ static void cat_draw(const pes6_launcher *l, uint32_t *px) {
         const int n = row_choices(l, kind[i], names, &current);
         if (n <= 0) continue;
         const char *v = names[current < n ? current : 0];
-        const float vx0 = VALUE_R + 12 - VALUE_W, vw = text_width(v, &VALUE);
+        const float vx0 = VALUE_R + EX + 12 - VALUE_W, vw = text_width(v, &VALUE);
         if (is_button(kind[i])) {
             const float w = text_width(v, &VALUE);
-            text_draw(px, VALUE_R + 12 - w - 10, cy - VALUE.cap / 2, v, &VALUE, ink, ink, 0);
+            text_draw(px, VALUE_R + EX + 12 - w - 10, cy - VALUE.cap / 2, v, &VALUE, ink, ink, 0);
             continue;
         }
         text_draw(px, vx0 + (VALUE_W - vw) / 2, cy - VALUE.cap / 2, v, &VALUE, ink, ink, 0);
         chevron(px, vx0 + 4, cy, 5, 0, ink, 1);
-        chevron(px, VALUE_R + 12 - 4, cy, 5, 1, ink, 1);
+        chevron(px, VALUE_R + EX + 12 - 4, cy, 5, 1, ink, 1);
     }
     /* Back, top left over the rule. */
     info_bar(px, nrows && l->sel < nrows ? (row_help(l, kind[l->sel])[0] ? row_help(l, kind[l->sel]) : cat_info(l->cat - 1))
@@ -2016,10 +2070,13 @@ static int play_now(pes6_launcher *l) {
 
 static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
+        y -= EY;
+        const float xm = x - 0.5f * EX;
+        x -= 1.5f * EX;
         if (inside(x, y, HUB_PLAY_X, HUB_PLAY_Y, HUB_PLAY_W, HUB_PLAY_H, 6)) { l->hub_sel = CAT_N; return play_now(l); }
         if (l->online && inside(x, y, HUB_PLAY_X, HUB_ONL_Y, HUB_PLAY_W, HUB_PLAY_H, 6)) { l->hub_sel = CAT_N + 1; return online_open(l); }
         for (int i = 0; i < CAT_N; i++)
-            if (inside(x, y, HUB_X, HUB_Y0 + i * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = i; l->cat = i + 1; l->sel = 0; return -1; }
+            if (inside(xm, y, HUB_X, HUB_Y0 + i * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = i; l->cat = i + 1; l->sel = 0; return -1; }
     }
     if (pressed & BTN_UP)    l->hub_sel = (l->hub_sel + HUB_N(l) - 1) % HUB_N(l);
     if (pressed & BTN_DOWN)  l->hub_sel = (l->hub_sel + 1) % HUB_N(l);
@@ -2051,11 +2108,13 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     const int nrows = rows(l, kind);
     if (tap) {
         if (y < 60 && x < HUB_X + 170) { l->cat = 0; return -1; }                       /* the title: back */
+        y -= EY;
+        x -= 0.5f * EX;
         for (int i = 0; i < nrows; i++) {
-            if (!inside(x, y, HUB_X, HUB_Y0 + i * 28.0f, 428, 26, 0)) continue;
+            if (!inside(x, y, HUB_X, HUB_Y0 + i * 28.0f, 428 + EX, 26, 0)) continue;
             l->sel = i;
             if (is_button(kind[i])) return row_act(l, kind[i]);
-            row_step(l, kind[i], x < VALUE_R + 12 - VALUE_W / 2 ? -1 : 1);
+            row_step(l, kind[i], x < VALUE_R + EX + 12 - VALUE_W / 2 ? -1 : 1);
             return -1;
         }
     }
@@ -2073,6 +2132,7 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 
 void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
+    at(0, 0);
     const uint32_t *bg = backdrop(l->page || l->cat);
     if (bg) memcpy(px, bg, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
     if (l->page == 3) { online_draw(l, px); return; }
@@ -2091,8 +2151,10 @@ static const struct { const char *en, *es; float x, w; } EDITOR_BTN[PES6_EDITOR_
 
 void pes6_launcher_draw_editor(uint32_t *px, int scale, const char *help, int focus) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
+    at(0, 0);
     const uint32_t *bg = backdrop(1);
     if (bg) memcpy(px, bg, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
+    at(EX, 0);                                            /* the editor's bar stays centred */
     text_draw(px, ROW_X, 16, L("Edit", "Editar"), &TITLE, RGB(236, 242, 255), RGB(180, 200, 240), 0);
     for (int i = 0; i < PES6_EDITOR_BUTTONS; i++) {
         const float x = EDITOR_BTN[i].x, w = EDITOR_BTN[i].w;
@@ -2110,7 +2172,7 @@ void pes6_launcher_draw_editor(uint32_t *px, int scale, const char *help, int fo
 }
 
 int pes6_launcher_editor_hit(float tx, float ty) {
-    const float x = tx * W, y = ty * H;
+    const float x = tx * CW - EX, y = ty * CH;
     for (int i = 0; i < PES6_EDITOR_BUTTONS; i++)
         if (x >= EDITOR_BTN[i].x - 3 && x < EDITOR_BTN[i].x + EDITOR_BTN[i].w + 3 &&
             y >= EDITOR_BTN_Y - 6 && y < EDITOR_BTN_Y + EDITOR_BTN_H + 6) return i;
@@ -2126,15 +2188,15 @@ static void controls_open(pes6_launcher *l) {
 int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, float ty) {
     uint32_t pressed = buttons & ~l->held;
     l->held = buttons;
-    if (l->page == 3) return online_update(l, pressed, tap, tx * W, ty * H);
-    if (l->page == 2) return patches_update(l, pressed, tap, tx * W, ty * H);
-    if (l->page) return controls_update(l, buttons, pressed, tap, tx * W, ty * H);
-    return l->cat ? cat_update(l, pressed, tap, tx * W, ty * H) : hub_update(l, pressed, tap, tx * W, ty * H);
+    if (l->page == 3) return online_update(l, pressed, tap, tx * CW, ty * CH);
+    if (l->page == 2) return patches_update(l, pressed, tap, tx * CW, ty * CH);
+    if (l->page) return controls_update(l, buttons, pressed, tap, tx * CW, ty * CH);
+    return l->cat ? cat_update(l, pressed, tap, tx * CW, ty * CH) : hub_update(l, pressed, tap, tx * CW, ty * CH);
 }
 
 void pes6_launcher_window_point(float x, float y, int win_w, int win_h, float *tx, float *ty) {
-    int w = win_w, h = win_w * 272 / 480;
-    if (h > win_h) { h = win_h; w = win_h * 480 / 272; }
+    int w = win_w, h = win_w * CH / CW;
+    if (h > win_h) { h = win_h; w = win_h * CW / CH; }
     *tx = (x - (float)(win_w - w) / 2) / (float)(w ? w : 1);
     *ty = (y - (float)(win_h - h) / 2) / (float)(h ? h : 1);
 }
