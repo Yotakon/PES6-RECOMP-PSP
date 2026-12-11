@@ -606,6 +606,7 @@ static void texrepl_init(void) {
         const char *from = getenv("PES6_GE_UVDUMP_FROM");
         g_tr.uv_from = from ? strtoull(from, NULL, 10) : 0;
         g_tr.uv = fopen(path, "w");
+        if (g_tr.uv) setvbuf(g_tr.uv, NULL, _IOLBF, 0);   /* a run killed at PES6_STOP_AT keeps it */
     }
     /* PES6_GE_DLLOG=file: for each (texture, vertex buffer, vertex type), the first time,
      * "name WxH texels pc call..." -- where the texels are, the PRIM's address and the return addresses of the CALLs that
