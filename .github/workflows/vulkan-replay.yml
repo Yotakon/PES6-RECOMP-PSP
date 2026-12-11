@@ -40,6 +40,7 @@ jobs:
         run: |
           mkdir /tmp/d
           python3 tools/ge_dump/synth.py /tmp/d/msynth.bin
+          python3 tools/ge_dump/synth_skin.py /tmp/d/mskin.bin     # con huesos: la etapa 2
           if gh release download ge-dumps --pattern ge-dumps.tar.gz --dir /tmp -R Yotakon/PES-PSP; then
             tar -xzf /tmp/ge-dumps.tar.gz -C /tmp/d
           else
@@ -70,6 +71,16 @@ jobs:
               python3 tools/ge_dump/psnr.py /tmp/sw$f.ppm /tmp/d/pp$f.png /tmp/vk$f.ppm /tmp/d/pp$f.png
             fi
           done
+          # Etapa 2 (PES6_GPU_XFORM=2): la escena con huesos pasa por el skinning, la luz y la niebla
+          # del shader; el rasterizador de software hace las mismas cuentas en la CPU y es la
+          # referencia. Aqui los pesos son u8, asi que la tolerancia es la de la cuantizacion.
+          /tmp/replay_sw /tmp/d/mskin.bin /tmp/swskin.ppm 2>/dev/null
+          env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation PES6_GPU_XFORM=2 \
+            /tmp/replay_vk /tmp/d/mskin.bin /tmp/vkskin.ppm > /tmp/vkskin.log 2>&1 || { tail -40 /tmp/vkskin.log; exit 1; }
+          echo "validacion skin: $(grep -c 'Validation Error' /tmp/vkskin.log) errores"
+          ps=$(python3 tools/ge_dump/psnr.py /tmp/vkskin.ppm /tmp/swskin.ppm | grep -o '[0-9.]* dB' | cut -d' ' -f1)
+          awk -v v="$ps" 'BEGIN { if (v < 38) { printf "::error::PSNR de la etapa 2 en %.1f dB (< 38)\n", v; exit 1 } }'
+          echo "PSNR skin: $ps dB" | tee -a "$GITHUB_STEP_SUMMARY"
           # Memoria: el mayor de los fotogramas, con un techo que solo salta si algo se desborda de verdad.
           max=0
           for r in /tmp/rss.*.txt; do [ -f "$r" ] || continue; v=$(cat "$r"); [ -n "$v" ] && [ "$v" -gt "$max" ] && max=$v; done

@@ -5,6 +5,9 @@ layout(location=0) in vec4 a_pos;
 layout(location=1) in vec2 a_uv;
 layout(location=2) in vec4 a_col;
 layout(location=3) in float a_fog;
+layout(location=4) in vec4 a_w0;        // skinning weights 0..3, 8 bits each (PES6_GPU_XFORM=2)
+layout(location=5) in vec4 a_w1;        // weights 4..7
+layout(location=6) in vec4 a_n;         // the model normal, 16-bit signed
 layout(push_constant) uniform PC {
     vec4 xf;        // x scale, x offset, y scale, y offset (GE viewport)
     vec4 zw;        // z scale, z offset, widescreen: x added to the 480 wide picture, half the frame's width
@@ -13,9 +16,26 @@ layout(push_constant) uniform PC {
     ivec4 at;       // alpha test: enabled, function, reference, mask
     vec4 env2;      // env colour b (x), fog colour (yzw)
     uvec4 dither;   // a row each: 4 signed nibbles, bit 16 = on, 17 = opaque pixels only, bits 24.. = internal scale
-    mat4 xm;        // model -> clip, when gx.x != 0 (PES6_GPU_XFORM=1, docs/43)
-    ivec4 gx;       // x: 1 = a_pos is a model-space position, the shader transforms it
+    mat4 xm;        // model -> clip, when gx.x != 0 (PES6_GPU_XFORM, docs/43)
+    ivec4 gx;       // x: 0 none, 1 the matrix only, 2 the bones, the lights and the fog too
 } pc;
+// One draw's bones, world matrix, lights, material and fog row (ge.c, xf_block_new): the same maths
+// as light_vertex, done per vertex here.
+layout(set = 0, binding = 1) uniform DrawData {
+    vec4 bone[32];      // eight bones, four columns each: c0, c1, c2 and the translation
+    vec4 world[4];      // the world matrix, columns
+    vec4 lightv[4];     // each light's direction (or position), w = 1 for a point light
+    vec4 lighta[4];     // its attenuation: constant, linear, quadratic
+    vec4 lightamb[4];
+    vec4 lightdif[4];
+    vec4 m0;            // emissive (rgb), material alpha
+    vec4 m1;            // global ambient (rgb), MATUPDATE
+    vec4 m2;            // material ambient (rgb), the normal sign
+    vec4 m3;            // material diffuse (rgb), light count
+    vec4 fogz;          // the view z row of view x world
+    vec4 fog2;          // fog end, fog scale, fog on, lit
+    vec4 m4;            // a vertex colour is present, MATALPHA | 1
+} dd;
 layout(location=0) out vec4 v_col;
 layout(location=1) flat out vec4 v_flat;
 layout(location=2) out vec2 v_uv;
@@ -23,11 +43,68 @@ layout(location=3) out float v_fog;     // 1 = no fog
 void main() {
     // Hardware vertex transform: with the flag on, the CPU hands over the model position and the
     // projection x view x world, and the clipping is the pipeline's. Otherwise a_pos arrives in
-    // clip space, as it always has.
-    vec4 p = (pc.gx.x != 0) ? pc.xm * vec4(a_pos.xyz, 1.0) : a_pos;
+    // clip space, as it always has. At 2 the shader also blends the bones, lights the vertex and
+    // works out its fog factor (model here is the skinned position).
+    vec4 p;
+    vec4 col = a_col;
+    float fog = a_fog;
+    if (pc.gx.x == 2) {
+        vec3 mpos = a_pos.xyz;
+        vec3 sp = vec3(0.0), sn = vec3(0.0);
+        float w[8] = float[8](a_w0.x, a_w0.y, a_w0.z, a_w0.w, a_w1.x, a_w1.y, a_w1.z, a_w1.w);
+        for (int i = 0; i < 8; i++) {
+            if (w[i] == 0.0) continue;
+            vec4 c0 = dd.bone[i * 4 + 0], c1 = dd.bone[i * 4 + 1], c2 = dd.bone[i * 4 + 2], c3 = dd.bone[i * 4 + 3];
+            sp += w[i] * (mpos.x * c0.xyz + mpos.y * c1.xyz + mpos.z * c2.xyz + c3.xyz);
+            sn += w[i] * (a_n.x * c0.xyz + a_n.y * c1.xyz + a_n.z * c2.xyz);
+        }
+        p = pc.xm * vec4(sp, 1.0);
+        if (dd.fog2.w != 0.0) {
+            // Light, as light_vertex does: emissive + global ambient + each light's ambient and
+            // diffuse terms, in world space.
+            vec3 vc = a_col.rgb;
+            int mu = int(dd.m1.w + 0.5);
+            bool has = dd.m4.x != 0.0;
+            vec3 amb = (has && (mu & 1) != 0) ? vc : dd.m2.rgb;
+            vec3 dif = (has && (mu & 2) != 0) ? vc : dd.m3.rgb;
+            vec3 wn = (sn.x * dd.world[0].xyz + sn.y * dd.world[1].xyz + sn.z * dd.world[2].xyz) * dd.m2.w;
+            float nl = length(wn);
+            if (nl > 0.0) wn /= nl;
+            vec3 wp = sp.x * dd.world[0].xyz + sp.y * dd.world[1].xyz + sp.z * dd.world[2].xyz + dd.world[3].xyz;
+            vec3 out3 = dd.m0.rgb + dd.m1.rgb * amb;
+            float a = dd.m0.w;
+            if (has && (mu & 1) != 0) a *= (a_col.a * 255.0) / dd.m4.y;
+            int n = int(dd.m3.w + 0.5);
+            for (int i = 0; i < 4; i++) {
+                if (i >= n) break;
+                bool point = dd.lightv[i].w != 0.0;
+                vec3 L = dd.lightv[i].xyz;
+                if (point) L -= wp;
+                float d = length(L);
+                float att = 1.0;
+                if (point) {
+                    float q = dd.lighta[i].x + dd.lighta[i].y * d + dd.lighta[i].z * d * d;
+                    att = q > 0.0 ? 1.0 / q : 1.0;
+                    att = min(att, 1.0);
+                }
+                float dt = d > 0.0 ? dot(L / d, wn) : 0.0;
+                dt = max(dt, 0.0);
+                out3 += att * (dd.lightamb[i].rgb * amb + dd.lightdif[i].rgb * dif * dt);
+            }
+            // The GE stores eight bits a channel: truncate as the CPU does.
+            col = vec4(floor(clamp(out3, 0.0, 1.0) * 255.0) / 255.0,
+                       floor(clamp(a, 0.0, 1.0) * 255.0 + 0.5) / 255.0);
+        }
+        if (dd.fog2.z != 0.0) {
+            float vz = dot(sp, dd.fogz.xyz) + dd.fogz.w;
+            fog = clamp((vz + dd.fog2.x) * dd.fog2.y, 0.0, 1.0);
+        }
+    } else {
+        p = (pc.gx.x != 0) ? pc.xm * vec4(a_pos.xyz, 1.0) : a_pos;
+    }
     float sx = p.x * pc.xf.x + pc.xf.y * p.w;
     float sy = p.y * pc.xf.z + pc.xf.w * p.w;
     float sz = p.z * pc.zw.x + pc.zw.y * p.w;
     gl_Position = vec4((sx + pc.zw.z * p.w) / pc.zw.w - p.w, sy / 136.0 - p.w, sz / 65535.0, p.w);
-    v_col = a_col; v_flat = a_col; v_uv = a_uv / pc.ts.xy; v_fog = a_fog;
+    v_col = col; v_flat = col; v_uv = a_uv / pc.ts.xy; v_fog = fog;
 }

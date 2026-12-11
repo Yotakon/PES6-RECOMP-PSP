@@ -153,3 +153,42 @@ una escena girada. Si algún día vuelve la release `ge-dumps`, los fotogramas d
 falta.
 
 
+
+## Transformación de vértices en la GPU — etapa 2: huesos, luces y niebla
+
+**Qué.** Con `PES6_GPU_XFORM=2` (por defecto **0**, y 1 = solo la etapa 1) también los modelos con huesos
+hacen todo el recorrido en el shader: el shader mezcla las ocho matrices de hueso con los pesos del vértice,
+ilumina el vértice igual que `light_vertex` y calcula su factor de niebla. La CPU solo **desempaqueta** la
+posición de modelo, los pesos y la normal, y no aplica ninguna matriz ni el recorte.
+
+- **Vértice** (`gl_vert`, 48 B): `x,y,z,w` siguen siendo *clip space* o, con el flag, la posición de modelo
+  (`w = 1`); se añaden `wt[8]` (pesos 0..255) y `nrm[4]` (la normal de modelo, 16 bits con signo). Son tres
+  atributos nuevos: `R8G8B8A8_UNORM` ×2 y `R16G16B16A16_SNORM`.
+- **Bloque por dibujo** (`xf_block_new` en `ge.c`, 944 B de los 1 KB que ocupa): las ocho matrices de hueso
+  (4 columnas cada una, la última la traslación), la matriz de mundo, las cuatro luces (dirección/posición,
+  atenuación, ambiente y difusa), el material (emisivo, ambiente global, ambiente y difusa del material,
+  `MATUPDATE`, signo de la normal, alfa), la fila de niebla de `view × world` y su fin/escala.
+- **Búfer**: uno solo, visible desde la CPU, con una región fija por fotograma (1 MB = 1024 bloques de 1 KB).
+  El *descriptor* de la textura (binding 1) es un `UNIFORM_BUFFER_DYNAMIC` y cada dibujo lo ata con su
+  **dynamic offset**; no se reescribe ningún descriptor por dibujo. Si un fotograma necesita más bloque que
+  su región se espera a la cola y se envuelve (contado).
+- **Shader** (`ge.vert`): con `pc.gx.x == 2` calcula `sp` y `sn` con los ocho pesos, `p = pc.xm * vec4(sp,1)`,
+  la luz en espacio de mundo (normal normalizada, ambiente + difusa por luz, atenuación de las de punto) y la
+  niebla con la fila de `view × world`. Redondea a 8 bits por canal como la CPU, para que el color salga igual.
+- **GL** sigue ignorando el flag y el camino con el flag apagado es el de siempre, byte a byte.
+- **Sprites** (`type == 6`), *through* y morphing quedan como estaban; el skinning solo se mueve al shader
+  cuando el formato de vértice trae huesos (`f.wt`).
+
+**Validación** (`tools/ge_dump/synth_skin.py`, escena nueva con huesos, luces y niebla, con lavapipe y
+comparada contra el rasterizador de software del propio proyecto, que hace el skinning en la CPU):
+
+| Escena | peso float (×4 huesos) | peso u8 (×4) | peso u16 (×4) | 3 primitivas |
+|---|---|---|---|---|
+| flag 0 / 1 (CPU) | 55,8 dB | 52,8 dB | 55,8 dB | 99,0 dB |
+| flag 2 (GPU) | 41,9 dB | 41,8 dB | 39,6 dB | 37,2 dB |
+
+La diferencia entre 41 y 55 dB son **23 píxeles del borde** (los que cambian de lado con 1e-7 de diferencia
+en la posición por el orden de las sumas y por cuantizar los pesos a 8 bits); con **un solo hueso y pesos
+1/0 la imagen es idéntica: 99,0 dB**, que es lo que valida la luz, la niebla, la matriz y el cableado.
+Los tres formatos de peso del GE (u8, u16 y float) dan lo mismo. En el CI, `.github/workflows/vulkan-replay.yml`
+genera `mskin.bin` con `synth_skin.py`, lo dibuja con `PES6_GPU_XFORM=2` y **falla si el PSNR baja de 38 dB**.
