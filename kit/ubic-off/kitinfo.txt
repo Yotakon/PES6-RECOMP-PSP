@@ -1,0 +1,26 @@
+== ubic-off
+[kits] 2 team(s) from /storage/emulated/0/PES6Recomp/mods/kitinfo/uni/map.txt
+[kits] /storage/emulated/0/PES6Recomp/mods/kitinfo/uni: 2 team(s)
+[kits] KITINFO team 64 written
+[kits] KITINFO team 69 written
+[kits] KITINFO team 64 written
+[kits] KITINFO team 69 written
+[kits] numbers entry 6375: digit index 7 colour 0f0f0f
+[kits] read entry 6375: team 64 ga numbers
+[kits] read entry 6376: team 64 ga font
+[kits] read entry 6374: team 64 ga
+[kits] team 64 ga: 512x256 image
+[kits] numbers entry 6381: digit index 7 colour 0f0f0f
+[kits] read entry 6381: team 64 pa numbers
+[kits] read entry 6382: team 64 pa font
+[kits] read entry 6380: team 64 pa
+[kits] numbers entry 6435: digit index 2 colour 181818
+[kits] read entry 6435: team 69 ga numbers
+[kits] read entry 6436: team 69 ga font
+[kits] read entry 6434: team 69 ga
+[kits] numbers entry 6441: digit index 2 colour 181818
+[kits] read entry 6441: team 69 pa numbers
+[kits] read entry 6442: team 69 pa font
+[kits] read entry 6440: team 69 pa
+[kits] team 69 pa: 512x256 image
+-- imagenes
