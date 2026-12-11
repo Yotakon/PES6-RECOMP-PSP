@@ -1869,8 +1869,11 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
                 buf[0] = x3 * g_mesh_scale + g_mesh_off[0];
                 buf[1] = y3 * g_mesh_scale + g_mesh_off[1];
                 buf[2] = z2 * g_mesh_scale + g_mesh_off[2];
-                buf[3] = p[3];
-                buf[4] = p[4];
+                /* Our UVs are 0..1 over the atlas; the GE's texture transform expects the
+                 * game's UV space (often texel units, with TEXSCALE = 1/size). Undo it here so
+                 * both map 0..1 over their own texture. */
+                buf[3] = sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
+                buf[4] = sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
                 buf[5] = p[5];
                 buf[6] = p[6];
                 buf[7] = p[7];
