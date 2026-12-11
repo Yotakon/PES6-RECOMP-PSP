@@ -1458,6 +1458,43 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
         else if (f->nrm == 3) { nx = rdf(np); ny = rdf(np + 4); nz = rdf(np + 8); }
     }
 
+    /* Skinning: the position is a weighted blend of its images under up to
+     * eight bone matrices; the world matrix then applies as usual. */
+    if (f->wt && !f->through) {
+        float sx = 0, sy = 0, sz = 0, tx = 0, ty = 0, tz = 0;
+        for (int i = 0; i < f->nweights; i++) {
+            const uint8_t *wp = p + f->wt_off;
+            float w = f->wt == 1 ? (float)wp[i] / 128.0f
+                    : f->wt == 2 ? (float)rdu16(wp + i * 2) / 32768.0f : rdf(wp + i * 4);
+            if (w == 0) continue;
+            const float *B = S.bone + i * 12;
+            sx += w * (x * B[0] + y * B[3] + z * B[6] + B[9]);
+            sy += w * (x * B[1] + y * B[4] + z * B[7] + B[10]);
+            sz += w * (x * B[2] + y * B[5] + z * B[8] + B[11]);
+            if (sh->lit) {
+                tx += w * (nx * B[0] + ny * B[3] + nz * B[6]);
+                ty += w * (nx * B[1] + ny * B[4] + nz * B[7]);
+                tz += w * (nx * B[2] + ny * B[5] + nz * B[8]);
+            }
+        }
+        x = sx; y = sy; z = sz;
+        if (sh->lit) { nx = tx; ny = ty; nz = tz; }
+    }
+    if (sh->lit) o->col = light_vertex(sh, x, y, z, nx, ny, nz, o->col, f->col >= 4);
+
+    o->clipped = 0;
+    o->fog = 1.0f;
+    if (sh->fog && !f->through) {
+        const float vz = x * sh->fog_z[0] + y * sh->fog_z[1] + z * sh->fog_z[2] + sh->fog_z[3];
+        const float k = (vz + sh->fog_end) * sh->fog_scale;
+        o->fog = k > 0.0f ? (k < 1.0f ? k : 1.0f) : 0.0f;
+    }
+    if (f->through) {
+        /* Already in screen space, texture coordinates already in texels. */
+        o->x = x; o->y = y; o->z = z; o->iw = 1.0f; o->u = u; o->v = v;
+        return;
+    }
+
     if (!sh->screen) {
         const float *M = sh->m;
         const float cx = x * M[0] + y * M[4] + z * M[8] + M[12];
