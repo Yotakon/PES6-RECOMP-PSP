@@ -584,6 +584,7 @@ static void db_apply(int team) {
         kit_cfg_load(team, slot);
         kitinfo_write(team, slot, &K.kits[team * 4 + slot].cfg);
     }
+    if (K.log) fprintf(stderr, "[kits] KITINFO team %d written\n", team);
 }
 
 /* ---- 0_text.afs: which entry a disc read is ----------------------------- */
@@ -755,6 +756,14 @@ static const uint32_t *kits_swap(uint64_t name, int w, int h, uint32_t addr, con
         if (scene < 8 || (scene > 8 && scene != 15)) {
             map_clear();
             if (scene <= 5) memset(K.applied, 0, sizeof K.applied);
+        }
+        /* The match copies the four KITINFO records into its own structure when it is set up
+         * (game.ovl, 0x08AB7588): write them before that, at the team and strip screens. */
+        if (scene == 4 || scene == 5) {
+            for (int i = 0; i < K.nteams; i++) {
+                db_apply(K.teams[i].id);
+                K.applied[K.teams[i].id] = 1;
+            }
         }
         K.scene = scene;
     }
