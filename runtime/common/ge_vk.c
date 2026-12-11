@@ -397,6 +397,9 @@ typedef struct {
     VkDeviceMemory vmem, smem, tmem;
     void *vmap, *smap, *tmap;
     VkDeviceSize voff, ssize, toff, vsize;
+    VkCommandBuffer upcb;            /* the frame's texture uploads: one command buffer, one submit */
+    VkFence ufence;
+    int up_open, up_pending;
     int ready;
 } vk_frame;
 
@@ -771,6 +774,27 @@ static uint64_t vk_usec(void) {
 static void vk_load_add(int what, uint64_t since) { g_load[what]++; g_load[what + 1] += vk_usec() - since; }
 void pes6_vk_load_stats(uint64_t out[4]) { for (int i = 0; i < 4; i++) out[i] = g_load[i]; }
 
+/* The frame's texture uploads go in one command buffer and one submit (before: one command buffer and
+ * one submit per texture; a burst of ten on a camera turn was ten of each). */
+static void vk_up_flush(void) {
+    vk_frame *f = &G.fr[G.fidx];
+    if (!f->up_open) return;
+    vkEndCommandBuffer(f->upcb);
+    f->up_open = 0;
+    if (f->up_pending) { vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX); f->up_pending = 0; }
+    vkResetFences(G.dev, 1, &f->ufence);
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.commandBufferCount = 1; si.pCommandBuffers = &f->upcb;
+    if (vkQueueSubmit(G.queue, 1, &si, f->ufence) == VK_SUCCESS) f->up_pending = 1;
+}
+
+static void vk_up_wait(void) {
+    vk_frame *f = &G.fr[G.fidx];
+    if (!f->up_pending) return;
+    vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX);
+    f->up_pending = 0;
+}
+
 static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int levels) {
     const uint64_t t0 = vk_usec();
     vk_frame_ready();
@@ -795,24 +819,25 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     VkDeviceSize off = 0;
     int oversize = bytes > VK_TSTAGE_BYTES;
     if (oversize) {                                  /* a huge replacement texture: the slow, one-off way */
+        vk_up_flush(); vk_up_wait();
         vkQueueWaitIdle(G.queue);
         if (vk_ensure(&G.tstage, &G.tstage_mem, &G.tstage_map, &G.tstage_size, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0) return -1;
         memcpy(G.tstage_map, px, (size_t)bytes);
         src = G.tstage;
     } else {
-        if (f->toff + bytes > VK_TSTAGE_BYTES) { vkQueueWaitIdle(G.queue); f->toff = 0; }   /* the ring wrapped */
+        if (f->toff + bytes > VK_TSTAGE_BYTES) { vk_up_flush(); vk_up_wait(); vkQueueWaitIdle(G.queue); f->toff = 0; }   /* the ring wrapped */
         off = f->toff;
         memcpy((char *)f->tmap + off, px, (size_t)bytes);
         f->toff = (off + bytes + 255) & ~(VkDeviceSize)255;
         src = f->tstage;
     }
-    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
-    VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return -1;
-    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
-    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(cb, &bi);
+    if (!f->up_open) {
+        VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (vkBeginCommandBuffer(f->upcb, &bi) != VK_SUCCESS) return -1;
+        f->up_open = 1;
+    }
+    VkCommandBuffer cb = f->upcb;
     /* The old texels are not wanted (UNDEFINED); wait for the shaders that read them and for an earlier copy. */
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                fresh ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : (VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT),
@@ -830,11 +855,7 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     }
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-    vkEndCommandBuffer(cb);
-    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-    si.commandBufferCount = 1; si.pCommandBuffers = &cb;
-    vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
-    if (oversize) vkQueueWaitIdle(G.queue);
+    if (oversize) { vk_up_flush(); vk_up_wait(); }   /* its staging buffer is shared: read before the next */
     vk_load_add(0, t0);
     return 0;
 }
@@ -1236,6 +1257,12 @@ static int vk_init_frames(void) {
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->fence));
         if (vk_make_buffer(VK_VBUF_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
         f->vsize = VK_VBUF_BYTES;
+        VKOK(vkCreateFence(G.dev, &fi, NULL, &f->ufence));
+        {
+            VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+            ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+            VKOK(vkAllocateCommandBuffers(G.dev, &ai, &f->upcb));
+        }
         if (vk_make_buffer(VK_TSTAGE_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &f->tstage, &f->tmem, &f->tmap) != 0) return -1;
         f->ready = 0;
     }
@@ -1253,7 +1280,9 @@ static void vk_frame_ready(void) {
     const uint64_t _w = g_gl_timing > 0 ? gl_now() : 0;
     vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
     if (_w) g_gl_ns[5] += gl_now() - _w;          /* waiting for the GPU: the frame is GPU-bound */
+    if (f->up_open) vk_up_flush();
     vkResetCommandPool(G.dev, f->pool, 0);
+    f->up_open = 0;
     f->voff = 0;
     f->toff = 0;
     f->ready = 1;
@@ -1880,6 +1909,7 @@ static void gl_flush(void) {
     for (uint32_t i = 0; i < g_ncmds; i++) { rs.idx = (int)i; gl_run(cb, &rs, &g_cmds[i]); }
     vk_end_pass(cb, &rs);
     vkEndCommandBuffer(cb);
+    vk_up_flush();                   /* the textures this frame needed, one submit, before the draws */
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
     si.commandBufferCount = 1; si.pCommandBuffers = &cb;
     vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
