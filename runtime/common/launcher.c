@@ -401,9 +401,7 @@ static const font_style TINY  = { 4.5f, 0.84f, 0.0f, 0.36f, 0.2f, 1 };  /* insid
 #define N_SCHEMES 5          /* the ones offered (SCHEMES) */
 #define RUN_Y     (LIST_Y + N_SCHEMES * LIST_DY + 1)    /* the switch "Correr al borde" (settings.rim_run) */
 #define RUN_H     20
-#define PAD_Y     (RUN_Y + RUN_H + 3)                   /* the "Hide pad" switch, under Edge sprint */
 #define SEL_RUN   (CTRL_COUNT + 1)                     /* ctl_sel: Edge sprint */
-#define SEL_PAD   (CTRL_COUNT + 2)                     /* ... and Hide pad (CTRL_COUNT is EDITAR) */
 #define EDIT_Y    196
 #define EDIT_H    28
 #define PV_X      190
@@ -504,68 +502,10 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
     rrect2(px, x, y, w, h, r, ring, c, c, alpha);
 }
 
-/* ---- the Turnip drivers installed (docs/44-turnip.md) -------------------------- */
-
-#define DRV_MAX 6
-static int g_ndrv;
-static char g_drvslug[DRV_MAX][64], g_drvname[DRV_MAX][48];
-
-/* "key": "value" in a small JSON text. */
-static int json_str(const char *t, const char *key, char *out, size_t cap) {
-    char pat[40];
-    snprintf(pat, sizeof pat, "\"%s\"", key);
-    const char *p = strstr(t, pat);
-    if (!p) return -1;
-    p = strchr(p + strlen(pat), ':');
-    if (!p) return -1;
-    p = strchr(p, '"');
-    if (!p) return -1;
-    p++;
-    size_t n = 0;
-    while (*p && *p != '"' && n + 1 < cap) out[n++] = *p++;
-    out[n] = 0;
-    return n ? 0 : -1;
-}
-
-static void drivers_read(const pes6_launcher *l) {
-    g_ndrv = 0;
-    DIR *d = l->drivers ? opendir(l->drivers) : NULL;
-    if (!d) return;
-    struct dirent *e;
-    while ((e = readdir(d)) && g_ndrv < DRV_MAX) {
-        if (e->d_name[0] == '.' || strlen(e->d_name) >= sizeof g_drvslug[0]) continue;
-        char path[900], txt[2048] = "";
-        snprintf(path, sizeof path, "%s/%s/meta.json", l->drivers, e->d_name);
-        FILE *f = fopen(path, "rb");
-        if (!f) continue;
-        const size_t k = fread(txt, 1, sizeof txt - 1, f);
-        fclose(f);
-        txt[k] = 0;
-        char lib[96];
-        if (json_str(txt, "libraryName", lib, sizeof lib) != 0) continue;
-        snprintf(g_drvslug[g_ndrv], sizeof g_drvslug[0], "%s", e->d_name);
-        if (json_str(txt, "name", g_drvname[g_ndrv], sizeof g_drvname[0]) != 0)
-            snprintf(g_drvname[g_ndrv], sizeof g_drvname[0], "%s", e->d_name);
-        g_ndrv++;
-    }
-    closedir(d);
-}
-
-void pes6_launcher_set_drivers(pes6_launcher *l, const char *dir) {
-    l->drivers = dir;
-    drivers_read(l);
-}
-
-void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *slug) {
-    if (msg) snprintf(l->dmsg, sizeof l->dmsg, "%s", msg);
-    drivers_read(l);
-    if (slug && *slug) snprintf(l->s->vk_driver, sizeof l->s->vk_driver, "%s", slug);
-}
-
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
-       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_DRIVER, ROW_DRVADD, ROW_TUUBWC, ROW_TUS8, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_KINDS };
 enum { CAT_DRV, CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -574,14 +514,13 @@ static int rows(const pes6_launcher *l, int *kind) {
     switch (l->cat - 1) {
     case CAT_DRV:
         kind[n++] = l->android ? ROW_GFX : ROW_RENDER;
-        if (l->android && l->drivers && l->s->gfx == GFX_VK) { kind[n++] = ROW_DRIVER; kind[n++] = ROW_DRVADD; if (l->s->vk_driver[0]) { kind[n++] = ROW_TUUBWC; kind[n++] = ROW_TUS8; } }
         break;
     case CAT_GFX:                                       /* picture, screen fit and match speed, together */
         kind[n++] = ROW_RES;
         if (l->android) kind[n++] = ROW_SCREEN;
         kind[n++] = ROW_RATE;                           /* PES6-RECOMP: no camera row, the original game's */
         break;
-    case CAT_CTL:  if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; kind[n++] = ROW_PADMAP; } break;
+    case CAT_CTL:  if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; kind[n++] = ROW_PADMAP; kind[n++] = ROW_PAD; } break;
     case CAT_AUD:
         kind[n++] = ROW_VOL; kind[n++] = ROW_VOLMUS; kind[n++] = ROW_VOLAMB;
         kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
@@ -596,7 +535,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_DRVADD;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE;
 }
 
 
@@ -616,6 +555,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_RATE:    return L("Match", "Partido");
     case ROW_RES:     return L("Resolution", "Resolución");
     case ROW_CTLPAGE: return L("Virtual pad", "Mando virtual");
+    case ROW_PAD:     return L("Hide pad", "Ocultar mando");
     case ROW_PADMAP:  return L("Gamepad buttons", "Mando físico");
     case ROW_PATCHES: return L("Patches", "Parches");
     case ROW_ONLINE:  return "Online";
@@ -625,10 +565,6 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_OUTPUT:  return L("Output", "Salida");
     case ROW_LATENCY: return L("Latency", "Latencia");
     case ROW_GFX:     return L("Renderer", "Renderizador");
-    case ROW_DRIVER:  return "Driver Vulkan";
-    case ROW_DRVADD:  return L("Install driver", "Instalar driver");
-    case ROW_TUUBWC:  return L("Turnip: UBWC", "Turnip: UBWC");
-    case ROW_TUS8:    return L("Turnip: 8-bit storage", "Turnip: almacén 8 bits");
     default:          return "";
     }
 }
@@ -650,19 +586,8 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     const pes6_settings *s = l->s;
     switch (kind) {
     case ROW_ISO:      out[0] = l->iso ? l->iso : ""; *current = 0; return 1;
-    case ROW_DRIVER: {
-        out[0] = L("System", "Sistema");
-        *current = 0;
-        for (int i = 0; i < g_ndrv; i++) {
-            out[i + 1] = g_drvname[i];
-            if (!strcmp(g_drvslug[i], s->vk_driver)) *current = i + 1;
-        }
-        return g_ndrv + 1;
-    }
-    case ROW_DRVADD:   out[0] = "ZIP"; *current = 0; return 1;
-    case ROW_TUUBWC:   out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_ubwc; return 2;
-    case ROW_TUS8:     out[0] = L("Off", "No"); out[1] = L("On", "Sí"); *current = s->tu_s8; return 2;
     case ROW_CTLPAGE: case ROW_PADMAP: out[0] = ""; *current = 0; return 1;      /* the row is the button */
+    case ROW_PAD:      out[0] = L("No", "No"); out[1] = L("Yes", "Sí"); *current = s->pad ? 0 : 1; return 2;
     case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
@@ -698,18 +623,15 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_RATE:    return L("60 fps needs a faster device.", "60 fps necesita un dispositivo más rápido.");
     case ROW_RES:     return L("Internal resolution; Auto fits the window.", "Resolución interna; Auto se ajusta a la ventana.");
     case ROW_CTLPAGE: return L("Pick a touch layout or move the buttons.", "Elige un esquema táctil o mueve los botones.");
+    case ROW_PAD:     return L("For a controller: no touch buttons and the screen takes no touches.", "Para mando físico: sin botones táctiles y la pantalla no toma toques.");
     case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
-    case ROW_VOL:     return L("Everything the game plays. Over 100 % boosts it.", "Todo lo que suena en el juego. Sobre 100 % lo amplifica.");
+    case ROW_VOL:     return L("Everything the game plays, up to full scale.", "Todo lo que suena en el juego, hasta el máximo.");
     case ROW_VOLMUS:  return L("The menus' music.", "La música de los menús.");
     case ROW_VOLAMB:  return L("The stadium's background crowd.", "El público de fondo del estadio.");
     case ROW_OUTPUT:  return L("Stereo, or the same sound on both speakers.", "Estéreo, o el mismo sonido en los dos parlantes.");
     case ROW_LATENCY: return L("Low answers sooner; raise it if the sound crackles.", "Baja responde antes; súbela si el sonido se entrecorta.");
-    case ROW_DRIVER:  return L("Turnip driver for Vulkan. System: the phone's. If one fails, the app goes back to it.", "Driver Turnip para Vulkan. Sistema: el del teléfono. Si uno falla, la app vuelve a él sola.");
-    case ROW_DRVADD:  return l->dmsg[0] ? l->dmsg : L("Import a Turnip driver (.zip with meta.json).", "Importa un driver Turnip (.zip con meta.json).");
-    case ROW_TUUBWC:  return L("Compressed framebuffers (less memory traffic). Turn off if the picture glitches. Restarts the app.", "Framebuffers comprimidos (menos tráfico de memoria). Apágalo si la imagen falla. Reinicia la app.");
-    case ROW_TUS8:    return L("Lets the driver use 8-bit storage. Restarts the app.", "Deja que el driver use almacenamiento de 8 bits. Reinicia la app.");
     case ROW_GFX:     return L("Graphics API used to draw: OpenGL ES or Vulkan. Changing it restarts the app.", "API gráfica con que se dibuja: OpenGL ES o Vulkan. Al cambiarlo la app se reinicia.");
     default:          return "";
     }
@@ -723,13 +645,11 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_HAND:     s->hand = choice; break;
     case ROW_SCREEN:   s->screen = choice; break;
     case ROW_GFX:      s->gfx = choice; break;
-    case ROW_DRIVER:   snprintf(s->vk_driver, sizeof s->vk_driver, "%s", choice > 0 && choice <= g_ndrv ? g_drvslug[choice - 1] : ""); break;
-    case ROW_TUUBWC:   s->tu_ubwc = choice; break;
-    case ROW_TUS8:     s->tu_s8 = choice; break;
     case ROW_RATE:     s->rate = choice; break;
     case ROW_OUTPUT:   s->mono = choice; break;
     case ROW_LATENCY:  s->latency = choice; break;
     case ROW_RES:      s->res = choice; break;
+    case ROW_PAD:      s->pad = choice == 0; break;
     default: break;
     }
 }
@@ -738,7 +658,7 @@ static void row_step(pes6_launcher *l, int kind, int d) {
     if (kind == ROW_VERSION && !league_switch(l)) { l->ver = (l->ver + l->n + d) % l->n; return; }
     if (kind == ROW_VOL || kind == ROW_VOLMUS || kind == ROW_VOLAMB) {       /* steps of 10, no wrap */
         int *v = volume_of(l->s, kind);
-        const int max = kind == ROW_VOL ? 150 : 100, next = *v + 10 * d;
+        const int max = 100, next = *v + 10 * d;    /* the output never over full scale (11/12/2026) */
         *v = next < 0 ? 0 : next > max ? max : next;
         return;
     }
@@ -1347,7 +1267,6 @@ static void controls_step(pes6_launcher *l, int d) {
     int order[N_SCHEMES + 4], n = 0, at = 0;
     for (int i = 0; i < N_SCHEMES; i++) order[n++] = SCHEMES[i];
     order[n++] = SEL_RUN;
-    order[n++] = SEL_PAD;
     order[n++] = CTRL_COUNT;
     for (int i = 0; i < n; i++) if (order[i] == l->ctl_sel) at = i;
     at = (at + d + n) % n;
@@ -1367,16 +1286,6 @@ static void controls_static(const pes6_launcher *l, uint32_t *px) {
     }
     const int stick = l->s->controls != CTRL_DPAD, flow = l->s->controls == CTRL_FLOW;
     page_switch(px, RUN_Y, L("Edge sprint", "Correr al borde"), l->s->rim_run && stick, stick, l->ctl_sel == SEL_RUN);
-    {   /* Profile: the touch pad, or a controller with no pad on screen. A row like the schemes:
-         * as a switch it toggled on any tap and looked like it turned itself on. */
-        const uint32_t ink = l->ctl_sel == SEL_PAD ? GOLD_INK : GOLD_TXT;
-        gold_bar(px, HUB_X, PAD_Y, LIST_W, LIST_H, l->ctl_sel == SEL_PAD);
-        text_draw(px, HUB_X + 10, PAD_Y + (LIST_H - LABEL.cap) / 2, L("Profile", "Perfil"), &LABEL, ink, ink, 0);
-        const char *v = l->s->pad ? L("Touch", "Táctil") : L("Gamepad", "Mando");
-        const float vw = text_width(v, &LABEL);
-        text_draw(px, HUB_X + LIST_W - 14 - vw, PAD_Y + (LIST_H - LABEL.cap) / 2, v, &LABEL, ink, ink, 0);
-        chevron(px, HUB_X + LIST_W - 10, PAD_Y + LIST_H / 2, 4, 1, ink, 1);
-    }
     const int ef = l->ctl_sel == CTRL_COUNT;
     gold_bar(px, HUB_X, EDIT_Y, LIST_W, EDIT_H, ef);
     const char *edit = L("Edit buttons", "Editar botones");
@@ -1407,7 +1316,6 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
         x -= 0.5f * EX;                                  /* the left column */
         if (inside(x, y, HUB_X, EDIT_Y, LIST_W, EDIT_H, 4)) { l->ctl_sel = CTRL_COUNT; return PES6_LAUNCHER_EDIT_CONTROLS; }
         if (inside(x, y, HUB_X, RUN_Y, LIST_W, RUN_H, 1)) { l->ctl_sel = SEL_RUN; run_toggle(l); }
-        if (inside(x, y, HUB_X, PAD_Y, LIST_W, LIST_H, 1)) { l->ctl_sel = SEL_PAD; l->s->pad = !l->s->pad; }
         for (int i = 0; i < N_SCHEMES; i++)
             if (inside(x, y, HUB_X, LIST_Y + i * LIST_DY, LIST_W, LIST_DY, 0)) controls_pick(l, SCHEMES[i]);
     }
@@ -1415,7 +1323,6 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
     if (pressed & BTN_UP)   controls_step(l, -1);
     if (pressed & BTN_DOWN) controls_step(l, 1);
     if (l->ctl_sel == SEL_RUN && (pressed & BTN_CROSS)) run_toggle(l);
-    if (l->ctl_sel == SEL_PAD && (pressed & (BTN_CROSS | BTN_LEFT | BTN_RIGHT))) l->s->pad = !l->s->pad;
     if (l->ctl_sel == CTRL_COUNT && (pressed & BTN_CROSS)) return PES6_LAUNCHER_EDIT_CONTROLS;
     /* L and R scroll the text: a line per press, then steadily while held. */
     const float d = ((pressed & BTN_R) ? TEXT_LINE : 0) - ((pressed & BTN_L) ? TEXT_LINE : 0) +
@@ -2211,7 +2118,7 @@ static void cat_draw(const pes6_launcher *l, uint32_t *px) {
         if (level) {
             /* The percentage above and a bar under it: a finger on the bar sets the value (drag). */
             const int *pv = volume_of(l->s, kind[i]);
-            const int max = kind[i] == ROW_VOL ? 150 : 100;
+            const int max = 100;
             const float bx = vx0 + 8, bw = (float)VALUE_W - 16, by = cy + 2, bh = 7;
             text_draw(px, vx0 + (VALUE_W - vw) / 2, cy - VALUE.cap - 2, v, &VALUE, ink, ink, 0);
             rrect(px, bx, by, bw, bh, bh / 2, 0, RAW(40, 38, 28), 1);
@@ -2271,7 +2178,6 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 static int row_act(pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return PES6_LAUNCHER_PICK_ISO;
-    case ROW_DRVADD:  return PES6_LAUNCHER_PICK_DRIVER;
     case ROW_CTLPAGE: controls_open(l); return -1;
     case ROW_PATCHES: patches_open(l); return -1;
     case ROW_PADMAP:  l->page = 4; l->msel = 0; l->capture = 0; return -1;
@@ -2301,7 +2207,7 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
                 const float bx = vx0 + 8, bw = (float)VALUE_W - 16;
                 if (x >= bx && x <= bx + bw) {                 /* the bar: to that position, and drag */
                     int *v = volume_of(l->s, kind[i]);
-                    const int max = kind[i] == ROW_VOL ? 150 : 100;
+                    const int max = 100;
                     const float f = (x - bx) / bw;
                     *v = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * max + 0.5f);
                     l->drag_row = kind[i];
@@ -2332,7 +2238,7 @@ void pes6_launcher_drag(pes6_launcher *l, float tx, float ty) {
     const float vx0 = VALUE_R + EX + 12 - VALUE_W, bx = vx0 + 8, bw = (float)VALUE_W - 16;
     int *v = volume_of(l->s, l->drag_row);
     if (!v) return;
-    const int max = l->drag_row == ROW_VOL ? 150 : 100;
+    const int max = 100;
     const float f = ((tx - 0.5f * EX) - bx) / bw;
     *v = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * max + 0.5f);
 }

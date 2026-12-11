@@ -269,3 +269,11 @@ Las tres filas de volumen mantienen el porcentaje arriba y añaden una barra deb
 barra lleva el valor a esa posición y, con el dedo apoyado, el valor sigue al dedo
 (`pes6_launcher_drag`, alimentado por los MOVE del host mientras el menú está abierto). Los chevrones
 siguen sumando de 10 en 10, y tocar el resto de la fila solo la enfoca.
+
+## 11/12/2026 — sin drivers externos; volumen a 100; «Ocultar mando» en Controles
+
+Decisión del usuario: Adreno/Turnip no rinde bien, se elimina del todo (libadrenotools, fila Driver,
+instalar ZIP, UBWC/8-bit, `vk_driver`/`tu_*` en `settings.txt`) y Vulkan usa **solo el driver del
+sistema**. El volumen total ya no pasa de **100 %** (antes 150). **Ocultar mando** deja de ser una fila
+del editor de mando virtual y pasa a la categoría Controles con **Sí/No**; se aplica en el acto
+(`settings.pad` se copia a `pes6_settings_current` y se guarda en cada cambio, no al cerrar el menú).

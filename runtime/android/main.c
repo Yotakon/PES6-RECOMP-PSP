@@ -45,7 +45,6 @@ void pes6_vk_overlay_font(const uint8_t *r8, int w, int h);
 void pes6_vk_load_stats(uint64_t out[4]);
 const char *pes6_vk_gpu_name(void);
 void pes6_vk_set_cache(const char *path);
-void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, const char *hook, const char *guard);
 #define eglSwapBuffers(d, s) pes6_vk_swap()
 #define eglMakeCurrent(d, s, r, c) ((void)0)
 #else
@@ -2292,19 +2291,18 @@ static char g_iso_path[768];             /* the ISO the game reads: <files>/pes6
 static struct {
     int state;                           /* 0 idle, 1 the picker is open, 2 importing */
     int bank;                            /* the Commentator row asked */
-    int driver;                          /* the Install driver row asked (docs/44-turnip.md) */
     pes6_patch_job job;
     char busy[48];
 } P;
 
 static void patch_step(pes6_launcher *l, int want, const char *dir, const char *mods) {
     JNIEnv *env = main_env();
-    if ((want == PES6_LAUNCHER_IMPORT || want == PES6_LAUNCHER_PICK_BANK || want == PES6_LAUNCHER_PICK_DRIVER) && P.state == 0 && I.state != ISO_PICKING &&
+    if ((want == PES6_LAUNCHER_IMPORT || want == PES6_LAUNCHER_PICK_BANK) && P.state == 0 && I.state != ISO_PICKING &&
         I.state != ISO_COPYING && iso_class(env)) {
         (*env)->CallStaticVoidMethod(env, I.cls,
             (*env)->GetStaticMethodID(env, I.cls, "pick", "(Landroid/app/Activity;)V"), g_app->activity->clazz);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-        else { P.state = 1; P.bank = want == PES6_LAUNCHER_PICK_BANK; P.driver = want == PES6_LAUNCHER_PICK_DRIVER; }
+        else { P.state = 1; P.bank = want == PES6_LAUNCHER_PICK_BANK; }
     }
     if (P.state == 1) {
         const int s = (*env)->CallStaticIntMethod(env, I.cls, (*env)->GetStaticMethodID(env, I.cls, "state", "()I"));
@@ -2331,17 +2329,12 @@ static void patch_step(pes6_launcher *l, int want, const char *dir, const char *
             char ref[900];                           /* a bank in another language is placed against the English one */
             snprintf(ref, sizeof ref, "%s/catalogues", mods);
             pes6_bank_set_reference(ref);
-            char drvdir[900];
-            snprintf(drvdir, sizeof drvdir, "%s/drivers", dir);
-            mkdir(drvdir, 0755);
             const int rc = fd < 0 ? -1
-                         : P.driver ? pes6_driver_import_start(&P.job, fd, name, drvdir)
                          : P.bank ? pes6_bank_import_start(&P.job, fd, name, audio)
                                   : pes6_patch_import_start(&P.job, fd, name, mods, &disc, audio);
             if (rc != 0) {
                 if (fd >= 0) close(fd);
-                if (P.driver) pes6_launcher_drivers_done(l, L("The file could not be read.", "No se pudo leer el archivo."), NULL);
-                else pes6_launcher_patches_done(l, L("The file could not be read.", "No se pudo leer el archivo."), NULL);
+                pes6_launcher_patches_done(l, L("The file could not be read.", "No se pudo leer el archivo."), NULL);
                 P.state = 0;
             } else {
                 P.state = 2;
@@ -2351,8 +2344,7 @@ static void patch_step(pes6_launcher *l, int want, const char *dir, const char *
     if (P.state == 2) {
         if (P.job.done) {
             l->busy = NULL;
-            if (P.driver) pes6_launcher_drivers_done(l, P.job.msg, P.job.done > 0 ? P.job.id : NULL);
-            else pes6_launcher_patches_done(l, P.job.msg, P.job.done > 0 ? P.job.id : NULL);
+            pes6_launcher_patches_done(l, P.job.msg, P.job.done > 0 ? P.job.id : NULL);
             P.state = 0;
         } else {
             const int64_t t = P.job.total;
@@ -2470,212 +2462,14 @@ static void restart_app(void) {
     _exit(0);
 }
 
-static int g_run_tu;                     /* the Turnip flags this run started with (tu_ubwc | tu_s8 << 1) */
-static char g_run_drv[64];               /* the driver this run started with: a different choice relaunches the app */
-
-static int gpu_is_adreno(void) {
+/* The compiled-shader cache on disk, shared by every run (the system's Vulkan driver only). */
 #ifdef PES6_USE_VK
-    const char *g = pes6_vk_gpu_name();
-#else
-    const char *g = (const char *)glGetString(GL_RENDERER);
-#endif
-    return g && strstr(g, "Adreno");
-}
-
-/* libadrenotools needs the hidden linker namespace API (Android 9, API 28) and KGSL. Without both,
- * the system's driver is the only option and the menu hides the Driver row (as Eden does). */
-static int custom_driver_supported(void) {
-#ifdef PES6_ADRENOTOOLS
-    return android_get_device_api_level() >= 28 && access("/dev/kgsl-3d0", F_OK) == 0;
-#else
-    return 0;
-#endif
-}
-
-/* libadrenotools loads the driver's .so with dlopen, and Android does not let an app execute a library
- * from shared storage (/sdcard is mounted noexec and the linker rejects it). The zip is imported to
- * <root>/drivers so the player can see it, but the copy used at run time lives in the app's private
- * folder. These helpers keep that copy in sync without rewriting 20 MB on every start. */
-static int drv_copy_file(const char *src, const char *dst, const struct stat *st) {
-    int in = open(src, O_RDONLY | O_CLOEXEC);
-    if (in < 0) return -1;
-    int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st->st_mode & 0777);
-    if (out < 0) { close(in); return -1; }
-    char buf[65536];
-    int rc = 0;
-    for (;;) {
-        ssize_t n = read(in, buf, sizeof buf);
-        if (n < 0) { rc = -1; break; }
-        if (n == 0) break;
-        char *p = buf;
-        while (n > 0) {
-            ssize_t w = write(out, p, (size_t)n);
-            if (w <= 0) { rc = -1; break; }
-            p += w; n -= w;
-        }
-        if (rc != 0) break;
-    }
-    close(in);
-    struct timespec ts[2] = { st->st_atim, st->st_mtim };   /* keep mtime: drv_tree_same compares it */
-    (void)futimens(out, ts);                                /* only an optimisation: recopy if it fails */
-    if (close(out) != 0) rc = -1;
-    if (rc != 0) unlink(dst);
-    return rc;
-}
-
-static int drv_mkdirs(const char *path) {
-    char tmp[1024];
-    if (snprintf(tmp, sizeof tmp, "%s", path) >= (int)sizeof tmp) return -1;
-    for (char *p = tmp + 1; *p; p++) {
-        if (*p != '/') continue;
-        *p = 0;
-        if (mkdir(tmp, 0755) != 0 && errno != EEXIST) return -1;
-        *p = '/';
-    }
-    return (mkdir(tmp, 0755) == 0 || errno == EEXIST) ? 0 : -1;
-}
-
-static int drv_rm_rf(const char *path) {
-    struct stat st;
-    if (lstat(path, &st) != 0) return 0;
-    if (!S_ISDIR(st.st_mode)) return unlink(path);
-    DIR *d = opendir(path);
-    if (!d) return -1;
-    int rc = 0;
-    struct dirent *e;
-    while ((e = readdir(d)) != NULL) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        char sub[1200];
-        if (snprintf(sub, sizeof sub, "%s/%s", path, e->d_name) >= (int)sizeof sub) { rc = -1; continue; }
-        if (drv_rm_rf(sub) != 0) rc = -1;
-    }
-    closedir(d);
-    if (rmdir(path) != 0) rc = -1;
-    return rc;
-}
-
-/* Every file of `src` is already in `dst` with the same size and mtime (the driver has not changed). */
-static int drv_tree_same(const char *src, const char *dst) {
-    DIR *d = opendir(src);
-    if (!d) return 0;
-    int same = 1;
-    struct dirent *e;
-    while (same && (e = readdir(d)) != NULL) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        char a[1200], b[1200];
-        if (snprintf(a, sizeof a, "%s/%s", src, e->d_name) >= (int)sizeof a ||
-            snprintf(b, sizeof b, "%s/%s", dst, e->d_name) >= (int)sizeof b) { same = 0; break; }
-        struct stat sa, sb;
-        if (lstat(a, &sa) != 0) { same = 0; break; }
-        if (S_ISDIR(sa.st_mode)) { same = drv_tree_same(a, b); continue; }
-        if (!S_ISREG(sa.st_mode)) continue;              /* links are not part of a driver */
-        if (stat(b, &sb) != 0 || !S_ISREG(sb.st_mode) || sb.st_size != sa.st_size ||
-            sb.st_mtime != sa.st_mtime) same = 0;
-    }
-    closedir(d);
-    return same;
-}
-
-static int drv_copy_tree(const char *src, const char *dst) {
-    struct stat st;
-    if (lstat(src, &st) != 0) return -1;
-    if (S_ISDIR(st.st_mode)) {
-        if (drv_mkdirs(dst) != 0) return -1;
-        DIR *d = opendir(src);
-        if (!d) return -1;
-        int rc = 0;
-        struct dirent *e;
-        while ((e = readdir(d)) != NULL) {
-            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-            char a[1200], b[1200];
-            if (snprintf(a, sizeof a, "%s/%s", src, e->d_name) >= (int)sizeof a ||
-                snprintf(b, sizeof b, "%s/%s", dst, e->d_name) >= (int)sizeof b) { rc = -1; continue; }
-            if (drv_copy_tree(a, b) != 0) rc = -1;
-        }
-        closedir(d);
-        return rc;
-    }
-    if (!S_ISREG(st.st_mode)) return 0;                  /* ignore links and special files */
-    return drv_copy_file(src, dst, &st);
-}
-
-/* Make <private>/drivers/<slug>/ match the imported <root>/drivers/<slug>/. */
-static int drv_stage(const char *src, const char *dst) {
-    if (drv_tree_same(src, dst)) return 0;
-    drv_rm_rf(dst);
-    return drv_copy_tree(src, dst);
-}
-
-/* The Turnip driver chosen in the menu (docs/44-turnip.md), told to the Vulkan engine before it starts.
- * A mark file stays while a custom driver has not shown a few frames: if the app died with it, this
- * start finds the mark and goes back to the system's driver. */
-#ifdef PES6_USE_VK
-static void vk_driver_setup(const char *dir) {
-    pes6_settings s;
-    pes6_settings_load(&s, dir);
-    if (!custom_driver_supported()) s.vk_driver[0] = 0;
-    char drv[700], run[720], tmp[720], guard[720];
-    snprintf(drv, sizeof drv, "%s/drivers/", dir);
-    snprintf(run, sizeof run, "%s/drivers/", g_app->activity->internalDataPath);       /* dlopen cannot use /sdcard */
-    snprintf(tmp, sizeof tmp, "%s/drivers_tmp/", g_app->activity->internalDataPath);   /* the driver's libraries need an executable place: private storage */
-    snprintf(guard, sizeof guard, "%s/drivers/.trying", dir);
-    char top[720];
-    snprintf(top, sizeof top, "%s/drivers", dir);
-    mkdir(top, 0755);
-    drv_mkdirs(run);
-    mkdir(tmp, 0755);
-    if (access(guard, F_OK) == 0) {
-        unlink(guard);
-        if (s.vk_driver[0]) {
-            LOGE("the driver %s brought the app down: back to the system's", s.vk_driver);
-            s.vk_driver[0] = 0;
-            pes6_settings_save(&s, dir);
-        }
-    }
-    snprintf(g_run_drv, sizeof g_run_drv, "%s", s.vk_driver);
-    g_run_tu = s.tu_ubwc | (s.tu_s8 << 1);
-    {   /* the driver reads these flags when it loads */
-        char fd[96];
-        snprintf(fd, sizeof fd, "enable_tp_ubwc_flag_hint=%d,storage_8bit=%d", s.tu_ubwc, s.tu_s8);
-        if (s.vk_driver[0]) setenv("FD_DEV_FEATURES", fd, 1);
-    }
-    {   /* compiled shaders kept between runs, one file per driver */
-        char pc[760];
-        { char cd[800]; snprintf(cd, sizeof cd, "%s/cache", dir); mkdir(cd, 0755); }
-        snprintf(pc, sizeof pc, "%s/cache/pipeline_cache_%s.bin", dir, s.vk_driver[0] ? s.vk_driver : "system");
-        pes6_vk_set_cache(pc);
-    }
-    if (s.vk_driver[0] && (strchr(s.vk_driver, '/') || strstr(s.vk_driver, ".."))) {
-        LOGE("driver %s: invalid name, the system's is used", s.vk_driver);
-        s.vk_driver[0] = 0;
-    }
-    if (!s.vk_driver[0]) { pes6_vk_set_driver("", "", tmp, "", guard); return; }
-    char sub[800], runsub[820], meta[900], txt[2048] = "", lib[128] = "";
-    snprintf(sub, sizeof sub, "%s%s/", drv, s.vk_driver);
-    snprintf(runsub, sizeof runsub, "%s%s/", run, s.vk_driver);
-    snprintf(meta, sizeof meta, "%smeta.json", sub);
-    FILE *f = fopen(meta, "rb");
-    if (f) { const size_t k = fread(txt, 1, sizeof txt - 1, f); fclose(f); txt[k] = 0; }
-    const char *p = strstr(txt, "\"libraryName\"");
-    if (p) p = strchr(p + 13, ':');
-    if (p) p = strchr(p, '"');
-    if (p) { size_t n = 0; for (p++; *p && *p != '"' && n + 1 < sizeof lib; p++) lib[n++] = *p; lib[n] = 0; }
-    if (strchr(lib, '/') || strstr(lib, "..")) lib[0] = 0;
-    Dl_info di;
-    char hook[600] = "";
-    if (dladdr((void *)vk_driver_setup, &di) && di.dli_fname) {
-        snprintf(hook, sizeof hook, "%s", di.dli_fname);
-        char *sl = strrchr(hook, '/');
-        if (sl) *sl = 0;
-    }
-    if (!lib[0] || !hook[0]) { LOGE("driver %s: incomplete, the system's is used", s.vk_driver); pes6_vk_set_driver("", "", tmp, "", guard); return; }
-    if (drv_stage(sub, runsub) != 0) {
-        LOGE("driver %s: could not copy it to private storage, the system's is used", s.vk_driver);
-        pes6_vk_set_driver("", "", tmp, "", guard);
-        return;
-    }
-    LOGE("driver: %s (%s) hooks in %s, private copy %s", s.vk_driver, lib, hook, runsub);
-    pes6_vk_set_driver(runsub, lib, tmp, hook, guard);
+static void vk_cache_setup(const char *dir) {
+    char cd[800], pc[820];
+    snprintf(cd, sizeof cd, "%s/cache", dir);
+    mkdir(cd, 0755);
+    snprintf(pc, sizeof pc, "%s/cache/pipeline_cache.bin", dir);
+    pes6_vk_set_cache(pc);
 }
 #endif
 
@@ -2702,13 +2496,8 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         pes6_launcher_set_patches(&l, mods, audio, v, PES6_PATCH_MAX + 1, 1);
         pes6_launcher_set_online(&l);
 #if defined(__aarch64__)
-        static char drvdir[900];
-        snprintf(drvdir, sizeof drvdir, "%s/drivers", io_root);
-        if (gpu_is_adreno() && custom_driver_supported()) pes6_launcher_set_drivers(&l, drvdir);     /* Turnip: Adreno GPUs only */
 #endif
 #ifndef PES6_USE_VK
-        snprintf(g_run_drv, sizeof g_run_drv, "%s", settings.vk_driver);
-        g_run_tu = settings.tu_ubwc | (settings.tu_s8 << 1);
 #endif
         g_tap = g_back = 0;
         if (I.on) iso_step(&l, 0);
@@ -2747,6 +2536,12 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             }
             g_last_key = 0;
             i = pes6_launcher_update(&l, g_key_buttons | pad_buttons(1) | back, tap, tx, ty);
+            /* The pad switch applies at once (it was read only when the menu closed): the touch
+             * editor, the launcher's own preview and the next frame all see the new value. */
+            if (settings.pad != pes6_settings_current.pad) {
+                pes6_settings_current.pad = settings.pad;
+                pes6_settings_save(&settings, io_root);
+            }
             if (l.page == 1) menu_preview(&l, &settings);
             if (i == PES6_LAUNCHER_QUIT) { ANativeActivity_finish(g_app->activity); return NULL; }
             if (i == PES6_LAUNCHER_EDIT_CONTROLS) {         /* the layout of the scheme now chosen */
@@ -2770,7 +2565,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             if (i == PES6_LAUNCHER_CHECK_UPDATE) { check_update(&l); i = -1; }
             if (i == PES6_LAUNCHER_DOWNLOAD) { download_update(&l); i = -1; }
             update_step(&l);
-            if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT || i == PES6_LAUNCHER_PICK_BANK || i == PES6_LAUNCHER_PICK_DRIVER) i = -1;
+            if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT || i == PES6_LAUNCHER_PICK_BANK) i = -1;
             if (i >= 0 && P.state) i = -1;                   /* Play waits for an import to end */
             n = l.n;
             if (g_surf == EGL_NO_SURFACE) continue;            /* paused: nothing to draw on */
@@ -2784,7 +2579,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         snprintf(settings.version, sizeof settings.version, "%s", v[i].id);
         pes6_settings_save(&settings, io_root);
         if (settings.gfx != RUNNING_GFX && !getenv("PES6_GFX_FALLBACK")) restart_app();
-        if (RUNNING_GFX == GFX_VK && settings.gfx == GFX_VK && (strcmp(settings.vk_driver, g_run_drv) || (settings.vk_driver[0] && (settings.tu_ubwc | (settings.tu_s8 << 1)) != g_run_tu)) && !getenv("PES6_GFX_FALLBACK")) restart_app();   /* another driver */         /* the other engine: relaunch */
+        /* the other engine: relaunch */
     }
     if (i < 0) i = 0;
     pes6_settings_current = settings;
@@ -3263,7 +3058,7 @@ void android_main(struct android_app *app) {
     if (scale > 3) scale = 3;
     if (scale < 1) scale = 1;
 #ifdef PES6_USE_VK
-    vk_driver_setup(dir);
+    vk_cache_setup(dir);
 #endif
     if (pes6_ge_gl_enable(scale) != 0) {
         LOGE("GPU rasterizer failed to start");

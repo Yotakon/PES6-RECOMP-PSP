@@ -74,9 +74,6 @@ int pes6_patch_import_start(pes6_patch_job *job, int fd, const char *name, const
                             const pes6_disc *disc, const char *audio_dir);
 /* Only a commentary bank (the menu's Commentator row): anything else is refused. */
 int pes6_bank_import(pes6_patch_job *job, int fd, const char *name, const char *audio_dir);
-/* A Turnip driver zip (meta.json + library) into <drivers_dir>/<slug>/, in a thread; job->id is the slug. */
-int pes6_driver_import_start(pes6_patch_job *job, int fd, const char *name, const char *drivers_dir);
-int pes6_driver_import(pes6_patch_job *job, int fd, const char *name, const char *drivers_dir);
 int pes6_bank_import_start(pes6_patch_job *job, int fd, const char *name, const char *audio_dir);
 
 /* Where the English catalogue and its clip lengths are (<mods>/catalogues): a bank in another language,

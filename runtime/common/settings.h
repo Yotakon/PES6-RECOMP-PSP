@@ -34,9 +34,6 @@ typedef struct {
     char version[64];   /* game version id (docs/17), "" = the last one */
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */
     char lobby[80];     /* the lobby server host:port; "" the one built in (online.h) */
-    char vk_driver[64]; /* the Turnip driver chosen for Vulkan (its folder under <root>/drivers); "" = the system's */
-    int tu_ubwc;        /* Turnip: enable_tp_ubwc_flag_hint (compressed framebuffers), on by default */
-    int tu_s8;          /* Turnip: storage_8bit */
     int vol;            /* the whole output, percent (0..150) */
     int vol_music;      /* menu music, percent (0..100) */
     int vol_amb;        /* the stadium's ambient loop, percent (0..100) */

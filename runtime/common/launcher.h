@@ -46,8 +46,6 @@ typedef struct {
     pes6_preview_control preview[PES6_PREVIEW_MAX];   /* the scheme's picture, from the host */
     int npreview;       /* 0: a generic one */
     /* The Patches page (docs/38 §6), page 2: pes6_launcher_set_patches turns it on. */
-    const char *drivers; /* where the Turnip drivers live; NULL: no Driver row */
-    char dmsg[200];     /* the last driver install's result */
     const char *mods, *audio;   /* where the patches and the player's commentary bank live */
     pes6_version *vbuf; /* the host's versions array (l->v), rebuilt when patches change */
     int vcap;
@@ -110,10 +108,6 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *rgba, int scale);
 #define PES6_LAUNCHER_TEXT (-6)
 /* ...or PES6_LAUNCHER_QUIT when the player picks Salir in the main menu. */
 #define PES6_LAUNCHER_QUIT (-7)
-/* ...or PES6_LAUNCHER_PICK_DRIVER from Drivers y Renderizado: the player wants to install a Turnip driver
- * (a .zip). The host picks the file, imports it (pes6_driver_import_start) and then calls
- * pes6_launcher_drivers_done. */
-#define PES6_LAUNCHER_PICK_DRIVER (-8)
 /* ...or PES6_LAUNCHER_CHECK_UPDATE from the hub's Actualizar (Android): look for a newer release (Updater.java). */
 #define PES6_LAUNCHER_CHECK_UPDATE (-9)
 /* "Download", in the notice of a newer version. */
@@ -141,12 +135,6 @@ void pes6_launcher_set_patches(pes6_launcher *l, const char *mods, const char *a
 /* An import or a pick ended: msg says how (NULL keeps the page's), the list is read again and the
  * version installed (`id`, may be NULL) becomes the chosen one. */
 void pes6_launcher_patches_done(pes6_launcher *l, const char *msg, const char *id);
-
-/* Turn on the Driver row (Vulkan on an Adreno GPU): the Turnip drivers installed live in `dir`, one folder
- * each with its meta.json. An install ended: msg says how, the list is read again and `slug` (may be NULL)
- * becomes the chosen driver. */
-void pes6_launcher_set_drivers(pes6_launcher *l, const char *dir);
-void pes6_launcher_drivers_done(pes6_launcher *l, const char *msg, const char *slug);
 
 /* The Controls screen: scroll its text by d units of the 480x272 picture (a finger or a wheel),
  * and give it the scheme's controls (n 0: a generic picture). */

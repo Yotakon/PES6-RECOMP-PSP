@@ -31,14 +31,10 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <pthread.h>
-#ifdef PES6_ADRENOTOOLS
-#include <adrenotools/driver.h>
-#endif
 #include "ge_vk_spv.h"
 
-/* Vulkan is resolved at run time (docs/44-turnip.md): through the system's libvulkan.so, or through the one
- * libadrenotools hands back when the player chose a Turnip driver. Every call below is a function pointer
- * with the usual name. */
+/* Vulkan is resolved at run time through the system's libvulkan.so: every call below is a function
+ * pointer with the usual name. The port does not load third-party drivers (decision 11/12/2026). */
 static PFN_vkAcquireNextImageKHR pf_vkAcquireNextImageKHR;
 static PFN_vkCreatePipelineCache pf_vkCreatePipelineCache;
 static PFN_vkGetPipelineCacheData pf_vkGetPipelineCacheData;
@@ -204,38 +200,9 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkUpdateDescriptorSets pf_vkUpdateDescriptorSets
 #define vkWaitForFences pf_vkWaitForFences
 static PFN_vkGetInstanceProcAddr pf_gipa;
-static char g_drv_dir[512], g_drv_name[128], g_drv_tmp[512], g_hook_dir[512], g_drv_guard[600];
-static int g_guard_frames = -1;                 /* frames left before the "trying a driver" mark is removed; -1: none */
-
-/* The Turnip driver the player chose: its folder and library, and the app's work folders. Empty name = the
- * system's driver. `guard` is a file written while a custom driver has not yet shown 120 frames: if the app
- * dies in that time the host finds it at the next start and goes back to the system's driver. */
-void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, const char *hook, const char *guard) {
-    snprintf(g_drv_dir, sizeof g_drv_dir, "%s", dir ? dir : "");
-    snprintf(g_drv_name, sizeof g_drv_name, "%s", name ? name : "");
-    snprintf(g_drv_tmp, sizeof g_drv_tmp, "%s", tmp ? tmp : "");
-    snprintf(g_hook_dir, sizeof g_hook_dir, "%s", hook ? hook : "");
-    snprintf(g_drv_guard, sizeof g_drv_guard, "%s", guard ? guard : "");
-}
-
-static int vk_open(int custom) {
-    void *h = NULL;
-#ifdef PES6_ADRENOTOOLS
-    if (custom) {
-        char redir[780];     /* the driver's own files (its shader cache) go to a folder of the app */
-        snprintf(redir, sizeof redir, "%svk_file_redirect/", g_drv_tmp);
-        mkdir(redir, 0700);
-        h = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM | ADRENOTOOLS_DRIVER_FILE_REDIRECT, g_drv_tmp, g_hook_dir, g_drv_dir, g_drv_name, redir, NULL);
-        fprintf(stderr, "ge_vk: driver %s: %s\n", g_drv_name, h ? "loaded" : "could not be loaded");
-        if (h && g_drv_guard[0]) {
-            FILE *f = fopen(g_drv_guard, "w");
-            if (f) { fprintf(f, "%s\n", g_drv_name); fclose(f); g_guard_frames = 120; }
-        }
-    }
-#else
-    (void)custom;
-#endif
-    if (!h) h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+/* The system's Vulkan loader. */
+static int vk_open(void) {
+    void *h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     if (!h) { fprintf(stderr, "ge_vk: libvulkan.so not found\n"); return -1; }
     pf_gipa = (PFN_vkGetInstanceProcAddr)dlsym(h, "vkGetInstanceProcAddr");
     if (!pf_gipa) return -1;
@@ -1336,18 +1303,16 @@ int pes6_ge_gl_enable(int scale) {
     app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_0;
     VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     ii.pApplicationInfo = &app; ii.enabledExtensionCount = 2; ii.ppEnabledExtensionNames = iext;
-    int custom = g_drv_name[0] != 0;
 #else
     VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO };
     app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_0;
     VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     ii.pApplicationInfo = &app;                  /* tests (tools/ge_dump): no window, no surface */
-    int custom = 0;
 #endif
     uint32_t np = 1;
     VkResult r;
     for (;;) {
-        if (vk_open(custom) != 0) return -1;
+        if (vk_open() != 0) return -1;
         r = vkCreateInstance(&ii, NULL, &G.inst);
         if (r == VK_SUCCESS) {
             vk_resolve(G.inst);
@@ -1366,11 +1331,8 @@ int pes6_ge_gl_enable(int scale) {
             vkDestroyInstance(G.inst, NULL);
             G.inst = VK_NULL_HANDLE;
         }
-        if (!custom) { fprintf(stderr, "ge_vk: no Vulkan device\n"); return -1; }
-        fprintf(stderr, "ge_vk: the driver %s failed (%d); back to the system's\n", g_drv_name, (int)r);
-        custom = 0;
-        if (g_drv_guard[0]) unlink(g_drv_guard);
-        g_guard_frames = -1;
+        fprintf(stderr, "ge_vk: no Vulkan device (%d)\n", (int)r);
+        return -1;
     }
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(G.phys, &props);
@@ -2254,7 +2216,6 @@ static void vk_opaque(VkCommandBuffer cb) {
 void pes6_vk_swap(void) {
     if (!G.pend.active) return;
     if (G.pc_dirty && time(NULL) - G.pc_saved >= 10) vk_cache_save();      /* new shaders compiled: keep them */
-    if (g_guard_frames > 0 && --g_guard_frames == 0) { if (g_drv_guard[0]) unlink(g_drv_guard); g_guard_frames = -1; }
     VkCommandBuffer cb = G.pend.cb;
     const uint32_t idx = G.pend.idx;
     vk_frame *f = &G.fr[G.fidx];

@@ -111,11 +111,6 @@ cmake -S "$ROOT/runtime/android" -B "$ROOT/runtime/android/build" \
       -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
       -DPES6_APP_VERSION="$VERSION" -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" -DPES6_VULKAN="$([ -n "${VULKAN:-}" ] && echo ON || echo OFF)" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
   || { mkdir -p "$OUT"; tail -20 "$OUT.cmake.log"; exit 1; }
-# VULKAN=1 must bring the Turnip loader (docs/44-turnip.md): without libadrenotools the app would
-# only offer the system driver, and the missing hooks would silently skip the APK's lib folder.
-if [ -n "${VULKAN:-}" ] && [ "$ABI" = "arm64-v8a" ] && ! grep -q "pes6: custom Adreno drivers" "$OUT.cmake.log"; then
-    echo "VULKAN=1 but libadrenotools was not enabled; check third_party/libadrenotools"; exit 1
-fi
 cmake --build "$ROOT/runtime/android/build" -j"${JOBS:-3}"
 # The lobby server must really be in the library (a wrong source path once left it out silently).
 if [ -n "${PES6_LOBBY_SERVER:-}" ] && ! strings -a "$ROOT/runtime/android/build/libpes6_gl.so" | grep -xF "$PES6_LOBBY_SERVER" >/dev/null; then
@@ -126,7 +121,7 @@ fi
 mkdir -p "$OUT"; find "$OUT" -mindepth 1 -maxdepth 1 ! -name '*.apk' -exec rm -rf {} +
 mkdir -p "$OUT/pkg/lib/$ABI"
 # libpes6.so picks the engine (loader.c); libpes6_gl.so / libpes6_vk.so are the game itself
-for lib in libpes6.so libpes6_gl.so libpes6_vk.so libhook_impl.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so; do
+for lib in libpes6.so libpes6_gl.so libpes6_vk.so; do
     [ -f "$ROOT/runtime/android/build/$lib" ] || continue
     if [ "$TERMUX" = 1 ]; then STRIP=llvm-strip; else STRIP=$("$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -h >/dev/null 2>&1 && echo "$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip); fi
     "$STRIP" -o "$OUT/pkg/lib/$ABI/$lib" "$ROOT/runtime/android/build/$lib"
