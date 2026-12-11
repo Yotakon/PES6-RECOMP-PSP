@@ -86,6 +86,54 @@ static void add(const char *path) {
     fprintf(stderr, "[mesh] %s: %u vertices, %u triangulos, id %d\n", path, m.nv, m.nt, m.id);
 }
 
+/* map.txt: <id jugador>,"<archivo>" (una linea por jugador; lo de detras de la coma
+ * no se usa, igual que en Kitserver). El nombre del .mesh (<id>.mesh) sigue valiendo
+ * si no hay mapa; con mapa manda el id del mapa. */
+static void set_id(const char *path, int id) {
+    for (int i = 0; i < L.n; i++)
+        if (!strcmp(L.m[i].path, path)) {
+            if (L.m[i].id != id) {
+                fprintf(stderr, "[mesh] %s: id %d -> %d (map.txt)\n", path, L.m[i].id, id);
+                L.m[i].id = id;
+            }
+            return;
+        }
+    int before = L.n;
+    add(path);
+    if (L.n > before) L.m[L.n - 1].id = id;
+}
+
+static void scan_map(const char *dir) {
+    char path[700];
+    snprintf(path, sizeof path, "%s/map.txt", dir);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '#' || *p == ';' || *p == '\n' || *p == '\r') continue;
+        char *end = NULL;
+        long id = strtol(p, &end, 10);
+        if (end == p || id < 0 || id > 65535) continue;
+        p = end;
+        while (*p == ' ' || *p == '\t' || *p == ',') p++;
+        if (*p == '"') p++;
+        char name[256];
+        size_t k = 0;
+        while (*p && *p != '"' && *p != ',' && *p != '\n' && *p != '\r' && k + 1 < sizeof name)
+            name[k++] = *p++;
+        name[k] = 0;
+        while (k && (name[k - 1] == ' ' || name[k - 1] == '\t')) name[--k] = 0;
+        if (!k) continue;
+        char full[900];
+        if (name[0] == '/') snprintf(full, sizeof full, "%s", name);
+        else snprintf(full, sizeof full, "%s/%s", dir, name);
+        set_id(full, (int)id);
+    }
+    fclose(f);
+}
+
 static void scan_dir(const char *dir) {
     DIR *d = opendir(dir);
     if (!d) return;
@@ -99,6 +147,7 @@ static void scan_dir(const char *dir) {
         }
     }
     closedir(d);
+    scan_map(dir);
 }
 
 int pes6_mesh_scan(const char *mods) {

@@ -7,10 +7,13 @@ Rama `vif-carga`. Carga y **sustitución en el dibujo** de las mallas del mod
 
 - `runtime/common/mesh.c|h` — al arrancar recorre `<mods>/faces/*.mesh` y
   `<mods>/<versión>/faces/*.mesh`, valida `P6M1` (u32 versión, vértices de 32 B
-  `x,y,z,u,v,nx,ny,nz`, triángulos u32) y guarda el id del nombre (`1751.mesh`
-  → jugador 1751; `1751_pelo.mesh` → sin id propio). La textura es el `.pam`
-  del mismo nombre: RGBA, se reduce a 512 de lado como mucho (el camino GPU solo
-  sube hasta 512) y se guarda.
+  `x,y,z,u,v,nx,ny,nz`, triángulos u32) y guarda el id del nombre (`1475.mesh`
+  → jugador 1475; `*_pelo.mesh` → sin id propio).
+- **`faces/map.txt`** (formato Kitserver): `<id jugador>,"archivo.mesh"`, una
+  línea por jugador; manda sobre el nombre del fichero. Ejemplo de la prueba:
+  `1475,"valderrama.mesh"` (Adebayor).
+- La textura es el `.pam` del mismo nombre que el mesh: RGBA, se reduce a 512 de
+  lado como mucho (el camino GPU solo sube hasta 512) y se guarda.
 - `ge.c` §6b — `pes6_ge_set_mesh()` registra un gancho que, por cada primitiva
   texturizada, recibe la **dirección y tamaño de la textura** que el juego va a
   dibujar. Si devuelve una malla, el GE la dibuja en ese punto (con las matrices
