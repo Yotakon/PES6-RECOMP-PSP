@@ -33,6 +33,7 @@ kitinfo_env() {   # la variante -> PES6_KIT_INFO (el mismo lenguaje que config.t
     case "$1" in
         control) echo "" ;;
         modelo)  echo "model=33;collar=0" ;;
+        radar)   echo "radar.color=FF00FF" ;;   # los puntos del minimapa: si salen magenta, el KITINFO se aplica
         ubic-a)  echo "name.location=top;logo.location=top;shirt.number.location=center;shorts.number.location=left" ;;
         ubic-b)  echo "name.location=bottom;logo.location=bottom;shirt.number.location=topright;shorts.number.location=both" ;;
         *)       echo "" ;;
@@ -58,6 +59,17 @@ for v in $VARIANTS; do
         adb exec-out screencap -p > "$o/t$(printf %04d $t).png" || true
     done
     adb pull "$D/pes6.log" "$o/pes6.log" >/dev/null 2>&1 || true
+    if ! grep -q "read entry" "$o/pes6.log" 2>/dev/null; then
+        echo "$v: no llego al partido, segundo intento"
+        adb shell am force-stop $PKG; adb shell rm -f "$D/pes6.log"
+        adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+        t=0
+        while [ $t -lt "$WAIT" ]; do
+            sleep "$STEP"; t=$((t + STEP))
+            adb exec-out screencap -p > "$o/r$(printf %04d $t).png" || true
+        done
+        adb pull "$D/pes6.log" "$o/pes6.log" >/dev/null 2>&1 || true
+    fi
     adb logcat -d -t 400 > "$o/logcat.txt" 2>&1 || true
     adb shell am force-stop $PKG
     echo "$v: $o"
