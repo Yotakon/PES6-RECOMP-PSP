@@ -198,7 +198,8 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     const uint32_t base = model & 0x0FFFFFFFu;
     if (base < 0x08800000u || base > 0x09FF0000u) return;
     for (uint32_t off = 0; off + 12 * 4 <= 0x2000; off += 4) {
-        const float *f = (const float *)(uintptr_t)PSP_HOST(base + off);
+        const float *f = (const float *)psp_mem_ptr(base + off, 12 * 4);
+        if (!f) break;
         int ok = 1;
         for (int c = 0; c < 3 && ok; c++) {
             const float x = f[c], y = f[3 + c], z = f[6 + c];
