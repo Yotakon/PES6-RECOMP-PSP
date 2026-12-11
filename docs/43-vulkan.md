@@ -133,3 +133,15 @@ estadio.
 niebla) da **99,0 dB con la imagen idéntica byte a byte** entre no-transform y transform, que es la prueba
 fuerte de que la luz y la niebla del shader coinciden con las de la CPU; las escenas con huesos siguen en
 39–42 dB (cuantización de los pesos) y la de un solo hueso en 99 dB.
+
+### Qué crece en memoria (11/12/2026)
+
+El backend lleva su cuenta (`ge_vk: memory: textures …, vertex buffers …, xf blocks …, pipeline cache …`,
+cada 300 fotogramas) y en el partido daba **93 MB**: texturas 43, búferes de vértices 48, bloques 2 y la
+caché de tuberías 0,06. Con el proceso en **1 GB de RSS**, lo que crece no son esos búferes. Para saber
+quién es, cada 30 s se lee `/proc/self/smaps` y se agrupan los mapeos por nombre (`kgsl-3d0` es el driver
+de la GPU, `[anon:libc_malloc]` nuestros mallocs, `[anon:dalvik…]` el runtime), con el tamaño de cada uno.
+
+Con eso se decide el siguiente recorte: si manda `kgsl-3d0`, el gasto es del driver (menos imágenes de
+swapchain, menos conjuntos de descriptores por textura, granulación de slabs más pequeña); si manda
+`libc_malloc`, es de nuestras estructuras o del juego.

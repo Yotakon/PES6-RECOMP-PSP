@@ -2472,6 +2472,47 @@ static void gl_finish_report(double pass_ms, double show_ms) {
 
 /* Show the guest framebuffer at `display_addr`. Returns 1 if the GPU held it (drawn recently), 0 if the
  * caller must supply the pixels from guest memory with pes6_ge_gl_present_pixels. */
+/* What the process's memory is made of: /proc/self/smaps, grouped by mapping name (kgsl-3d0 is the
+ * GPU driver, [anon:libc_malloc] our own mallocs, and so on). Every 30 s, on the same line as the
+ * backend's accounting, to know what is growing when the RSS climbs (docs/43). */
+static void mem_dump(const char *why) {
+    FILE *f = fopen("/proc/self/smaps", "r");
+    if (!f) return;
+    static struct { char name[40]; unsigned long long kb; } top[8];
+    memset(top, 0, sizeof top);
+    char line[256], cur[40] = "(noname)";
+    int have = 0;
+    while (fgets(line, sizeof line, f)) {
+        if (strchr(line, '-') && strchr(line, ' ') && line[0] != ' ') {
+            const char *br = strchr(line, '[');
+            cur[0] = 0;
+            if (br) snprintf(cur, sizeof cur, "%s", br);
+            else snprintf(cur, sizeof cur, "%s", "(anon)");
+            have = 1;
+            continue;
+        }
+        if (have && !strncmp(line, "Size:", 5)) {
+            unsigned long long kb = strtoull(line + 5, NULL, 10);
+            int i = 0, n = (int)(sizeof top / sizeof top[0]);
+            for (; i < n; i++) if (top[i].kb && !strcmp(top[i].name, cur)) break;
+            if (i == n) {                       /* a new name: put it in the smallest slot */
+                int m = 0;
+                for (int j = 1; j < n; j++) if (top[j].kb < top[m].kb) m = j;
+                i = m;
+                snprintf(top[i].name, sizeof top[i].name, "%s", cur);
+                top[i].kb = 0;
+            }
+            top[i].kb += kb;
+            have = 0;
+        }
+    }
+    fclose(f);
+    fprintf(stderr, "ge_vk: memory map (%s):", why);
+    for (int i = 0; i < (int)(sizeof top / sizeof top[0]); i++)
+        if (top[i].kb) fprintf(stderr, " %s %.0f MB;", top[i].name, (double)top[i].kb / 1024.0);
+    fputc('\n', stderr);
+}
+
 int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     (void)win_w; (void)win_h;
     static int finish = -1;
@@ -2485,6 +2526,8 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     const uint64_t t1 = finish ? gl_now() : 0;
     G.tick++;
     if (G.tick % 13 == 0) vk_tex_trim();
+
+    if (G.tick % 1800 == 0) mem_dump("30 s");
     if (G.tick % 300 == 0) {                        /* where the memory is going (docs/43) */
         VkDeviceSize vb = 0;
         for (int i = 0; i < VK_NFRAMES; i++) vb += G.fr[i].vsize;
