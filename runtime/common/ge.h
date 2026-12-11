@@ -84,6 +84,12 @@ void pes6_ge_set_tex_swap(pes6_ge_tex_swap_fn fn);
 /* One more swap (faces.c, kits.c): asked in the order they were added, the first one that returns
    texels wins. pes6_ge_set_tex_swap is the same as having a single one. */
 void pes6_ge_add_tex_swap(pes6_ge_tex_swap_fn fn);
+/* The texture being bound (only while a swap hook runs): its format (0-7, 4 = 4 bits, 5 = 8) and
+   one of its palette's entries, already decoded to 0xAABBGGRR. Numbers and kits are both 256x128
+   and are told apart by the format; the shorts numbers use another palette. */
+int      pes6_ge_tex_format(void);
+uint32_t pes6_ge_tex_clut(int index);
+
 /* How large the model being drawn is on screen: pixels per model unit at its origin (the world
    matrix's translation) on the 272-line screen. For a swap that depends on the camera (faces.c). */
 float pes6_ge_model_scale(void);

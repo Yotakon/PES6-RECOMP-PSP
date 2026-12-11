@@ -3,7 +3,8 @@
  *   cc -O1 -o /tmp/kits_test tools/kits_test.c runtime/common/kits.c runtime/common/png.c \
  *      -Iruntime/common -Ithird_party/psprecomp/include -lz
  *   read AFS_OFF AFS_SIZE <<< "$(python3 tools/afs_dump.py where <iso> 0_text.afs)"
- *   /tmp/kits_test <iso> $AFS_OFF $AFS_SIZE <mod dir> <team> <slot 0..3> [out.pam]
+ *   /tmp/kits_test <iso> $AFS_OFF $AFS_SIZE <mod dir> <team> <slot 0..3> ;;
+ *                [kit.pam] [numbers.pam] [shorts.pam] [font.pam]
  *
  * It fakes the 24 MB of guest RAM the game would have, feeds the module the same read the game
  * makes of one kit entry of 0_text.afs, asks it for the 256x128 texture the GE would bind, and
@@ -39,6 +40,12 @@ uint32_t psp_read32(uint32_t a) { uint32_t v; memcpy(&v, at(a), 4); return v; }
 void psp_write8(uint32_t a, uint8_t v) { *at(a) = v; }
 void psp_write16(uint32_t a, uint16_t v) { memcpy(at(a), &v, 2); }
 void psp_write32(uint32_t a, uint32_t v) { memcpy(at(a), &v, 4); }
+
+/* What ge.c tells a swap hook about the texture being bound. */
+static int g_fmt = 5;
+static uint32_t g_clut[16];
+int pes6_ge_tex_format(void) { return g_fmt; }
+uint32_t pes6_ge_tex_clut(int index) { return g_clut[index & 15]; }
 
 /* The GE's swap list: kits.c adds its hook here; the test calls it. */
 static const uint32_t *(*swap_fn)(uint64_t, int, int, uint32_t, const uint32_t *(*)(void));
@@ -130,6 +137,31 @@ int main(int argc, char **argv) {
     printf("far image: 128x64 %s\n", far ? "ok" : "MISSING");
     const uint32_t *gl = swap_fn(0, 64, 128, 0x09D10000u, &pes6_ge_swap_base);
     printf("gloves: 64x128 %s\n", gl ? "ok" : "(none)");
+
+    /* numbers (256x128, 4 bits) and the shorts variant (another CLUT, Kitserver's images 1/2) */
+    const int num_entry = 5606 + 12 * team + 3 * slot + 1, font_entry = num_entry + 1;
+    if (afs_entry_offset(iso, afs_off, num_entry, &off, &len)) {
+        psp_io_disc_read_notify(off, len);
+        g_fmt = 4;                                   /* the game's own palette: shirt numbers */
+        uint32_t ridx = 0, rcol = 0;
+        if (pes6_kits_numbers_ref(&ridx, &rcol))
+            printf("numbers reference: index %u colour %06x\n", ridx, rcol);
+        for (int i = 0; i < 16; i++) g_clut[i] = rcol;
+        const uint32_t *num = swap_fn(0, 256, 128, 0x09E00000u, &pes6_ge_swap_base);
+        printf("numbers: %s\n", num ? "ok" : "MISSING");
+        if (num && argc > 8) pam(argv[8], num, 256, 128);
+        g_clut[ridx & 15] = 0x0000FFu;               /* another palette: the shorts numbers */
+        const uint32_t *sh = swap_fn(0, 256, 128, 0x09E10000u, &pes6_ge_swap_base);
+        printf("shorts numbers: %s\n", sh ? "ok" : "(none)");
+        if (sh && argc > 9) pam(argv[9], sh, 256, 128);
+    }
+    if (afs_entry_offset(iso, afs_off, font_entry, &off, &len)) {
+        psp_io_disc_read_notify(off, len);
+        g_fmt = 4;
+        const uint32_t *fo = swap_fn(0, 256, 64, 0x09E20000u, &pes6_ge_swap_base);
+        printf("font: %s\n", fo ? "ok" : "MISSING");
+        if (fo && argc > 10) pam(argv[10], fo, 256, 64);
+    }
 
     /* the team database: KITPACKINFO of the team, 62 B a kit (gkHome, plHome, gkAway, plAway) */
     const uint32_t db = team < 64 ? 0x0992E310u + 352u * (uint32_t)team : 0x09933B10u + 544u * (uint32_t)(team - 64);

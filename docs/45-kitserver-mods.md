@@ -133,7 +133,9 @@ Herramientas: `python3 tools/afs_dump.py list <iso> 0_text.afs 5606 5617`,
 `... info <iso> 0_text.afs <entrada>` (campos de cada imagen del pack) y
 `... png <iso> 0_text.afs <entrada> <salida.png> [--img N] [--lineal|--swizzle]`
 (solo entradas de zlib plano; las K van con `pes6_kbin.py` de PES-PSP). Verificado con la ISO real:
-5607 da los dígitos 0-9 legibles y 5611 el abecedario.
+5607 da los dígitos 0-9 legibles y 5611 el abecedario. `png` conserva el alfa de la paleta, que es la
+máscara de los números. `where <iso> <afs>` da el desplazamiento y el tamaño del archivo en la imagen
+(lo usa `tools/kits_test.c`).
 
 ## Kits nativos en el port, fase 1 (11/12/2026)
 
@@ -181,8 +183,22 @@ read OFF SZ <<< "$(python3 tools/afs_dump.py where <iso> 0_text.afs)"
 /tmp/kits_test <iso> $OFF $SZ <carpeta de mods> 69 3 salida.pam
 ```
 
-**Fase 2.** Números y fuente (entradas +1/+2, packs de 4 bits y paletas `shorts.num-pal`), mezcla de
-partes (`shorts.png`/`socks.png` con `all.png` de máscara), `mask`/`overlay`, kits HD (el GE es
-nuestro: la imagen grande se puede dibujar sin reducir) y los mini-kits de la pantalla de uniformes.
-Queda por medir en el juego el momento del `KITINFO`: se escribe al leer la entrada del kit; si el
-motor ya copió el paquete antes, habrá que adelantarlo a la escena 4/5.
+**Números y fuente (hecho, 11/12/2026).** El port ve también las entradas `+1` (números) y `+2`
+(fuente) de cada ranura y sustituye sus texturas:
+
+- `numbers.png` (o el fichero que diga `numbers` en el `config.txt`, con rutas relativas como
+  `..\num-whiteblack.png`) se lleva a 256×128 y se devuelve en el bind de **4 bits** de 256×128;
+  la fuente (`font.png`, o `name.png`/`letters.png`) a 256×64. El kit y los números son ambos de
+  256×128: los distingue el **formato** de la textura (`pes6_ge_tex_format`, 8 bits el kit, 4 los
+  números).
+- Números del pantalón, como Kitserver: al leer la entrada de números se decodifica el pack real y
+  se guarda el índice de un dígito y su color en la paleta del juego; si el bind trae **otra**
+  paleta (`pes6_ge_tex_clut`), es el del pantalón y los dígitos se tiñen con el color dominante de
+  `shorts.num-pal[.<ranura>]`. Sin esa clave se quedan como el PNG.
+- La referencia se guarda por equipo y ranura, así que los dos equipos de un partido no se pisan.
+
+**Fase 2 (resto).** Mezcla de partes (`shorts.png`/`socks.png` con `all.png` de máscara),
+`mask`/`overlay`, kits HD (el GE es nuestro: la imagen grande se puede dibujar sin reducir) y los
+mini-kits de la pantalla de uniformes. Queda por medir en el juego el momento del `KITINFO`: se
+escribe al leer la entrada del kit; si el motor ya copió el paquete antes, habrá que adelantarlo a
+la escena 4/5.

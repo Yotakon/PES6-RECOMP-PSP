@@ -284,8 +284,7 @@ def main():
         pal = []
         for k in range(ncolors):
             c = im[i["pal"] + 4 * k:i["pal"] + 4 * k + 4]
-            a = c[3] / 255.0 if len(c) == 4 else 1.0
-            pal.append(bytes([round(c[j] * a + 255 * (1 - a)) for j in range(3)] + [255]))
+            pal.append(bytes(c[:3]) + bytes([c[3] if len(c) == 4 else 255]))
         indices = image_indices(im, i, lineal)
         png_write(out, i["w"], i["h"], b"".join(pal[p] for p in indices))
         print("%d img%d: %dx%d fmt%d -> %s" % (idx, imgno, i["w"], i["h"], i["fmt"], out))

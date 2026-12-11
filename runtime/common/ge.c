@@ -494,6 +494,15 @@ static const uint32_t *swap_base(void) {
     return px;
 }
 
+int pes6_ge_tex_format(void) {
+    return g_swap_tex ? g_swap_tex->fmt : -1;
+}
+
+uint32_t pes6_ge_tex_clut(int index) {
+    if (!g_swap_tex || !g_swap_tex->clut_mask) return 0;
+    return clut_lookup(g_swap_tex, (uint32_t)index & 0xFF);
+}
+
 float pes6_ge_model_scale(void) {
     const float *W = S.world, *V = S.view, *P = S.proj;
     const float vx = W[9] * V[0] + W[10] * V[3] + W[11] * V[6] + V[9];
