@@ -120,6 +120,72 @@ int pes6_mesh_scan(const char *mods) {
     return L.n;
 }
 
+/* ---- textura (.pam RGBA) tal cual, la del atlas del mesh ---- */
+static uint32_t *read_pam(const char *path, int *w, int *h) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    char line[128];
+    int depth = 0, maxval = 0;
+    *w = *h = 0;
+    if (!fgets(line, sizeof line, f) || strncmp(line, "P7", 2)) { fclose(f); return NULL; }
+    while (fgets(line, sizeof line, f) && strncmp(line, "ENDHDR", 6)) {
+        sscanf(line, "WIDTH %d", w);
+        sscanf(line, "HEIGHT %d", h);
+        sscanf(line, "DEPTH %d", &depth);
+        sscanf(line, "MAXVAL %d", &maxval);
+    }
+    uint32_t *px = NULL;
+    if (depth == 4 && maxval == 255 && *w > 0 && *h > 0 && *w <= 2048 && *h <= 2048 &&
+        (px = malloc((size_t)*w * (size_t)*h * 4)) &&
+        fread(px, 4, (size_t)*w * (size_t)*h, f) != (size_t)*w * (size_t)*h) {
+        free(px);
+        px = NULL;
+    }
+    fclose(f);
+    return px;
+}
+
+/* <mesh>.pam, the atlas as it is (0xAABBGGRR texels); loaded once and kept. */
+const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
+    if (!m || !w || !h) return NULL;
+    static struct { const pes6_mesh *m; uint32_t *px; int w, h; } cache[32];
+    static int n;
+    for (int i = 0; i < n; i++)
+        if (cache[i].m == m) { *w = cache[i].w; *h = cache[i].h; return cache[i].px; }
+    char path[600];
+    snprintf(path, sizeof path, "%s", m->path);
+    char *dot = strrchr(path, '.');
+    if (!dot) return NULL;
+    snprintf(dot, sizeof path - (size_t)(dot - path), ".pam");
+    int tw = 0, th = 0;
+    uint32_t *px = read_pam(path, &tw, &th);
+    if (!px) {
+        fprintf(stderr, "[mesh] %s: sin textura\n", path);
+        return NULL;
+    }
+    if (tw > 512 || th > 512) {          /* the GPU path uploads up to 512x512 */
+        const int nw = tw > th ? 512 : (int)((long)tw * 512 / th);
+        const int nh = th >= tw ? 512 : (int)((long)th * 512 / tw);
+        uint32_t *sm = malloc((size_t)nw * nh * 4);
+        if (sm) {
+            for (int y = 0; y < nh; y++)
+                for (int x = 0; x < nw; x++)
+                    sm[y * nw + x] = px[(size_t)((long)y * th / nh) * tw + (long)x * tw / nw];
+            free(px);
+            px = sm;
+            fprintf(stderr, "[mesh] %s: textura %dx%d -> %dx%d\n", m->path, tw, th, nw, nh);
+            tw = nw;
+            th = nh;
+        }
+    }
+    if (n < (int)(sizeof cache / sizeof cache[0])) {
+        cache[n].m = m; cache[n].px = px; cache[n].w = tw; cache[n].h = th; n++;
+    }
+    *w = tw;
+    *h = th;
+    return px;
+}
+
 int pes6_mesh_count(void) { return L.n; }
 const pes6_mesh *pes6_mesh_get(int i) { return i >= 0 && i < L.n ? &L.m[i] : NULL; }
 

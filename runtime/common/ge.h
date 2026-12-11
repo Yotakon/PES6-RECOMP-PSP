@@ -81,6 +81,21 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns);
 typedef const uint32_t *(*pes6_ge_tex_swap_fn)(uint64_t name, int w, int h, uint32_t addr,
                                                const uint32_t *(*base)(void));
 void pes6_ge_set_tex_swap(pes6_ge_tex_swap_fn fn);
+/* A mesh from the mods (P6M1) to draw instead of the game's, e.g. a player's head. ge.c asks the
+ * hook for every textured primitive with the texture's guest address and size; returning the mesh
+ * replaces that primitive and hides the rest of the same model instance (until model_start). The
+ * mesh is rigid: its vertices are in the model's space, and ge.c applies the GE's matrices. */
+typedef struct {
+    const float *v;          /* 8 floats per vertex: x,y,z,u,v,nx,ny,nz */
+    uint32_t nv, nt;
+    const uint32_t *idx;     /* 3 indices per triangle */
+    const uint32_t *px;      /* RGBA texels (0xAABBGGRR), or NULL to keep the game's */
+    int tw, th;
+} pes6_ge_mesh;
+typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
+void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
+/* A new model instance starts drawing: what a previous one replaced is no longer skipped. */
+void pes6_ge_mesh_model_start(void);
 /* How large the model being drawn is on screen: pixels per model unit at its origin (the world
    matrix's translation) on the 272-line screen. For a swap that depends on the camera (faces.c). */
 float pes6_ge_model_scale(void);

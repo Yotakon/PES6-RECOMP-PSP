@@ -1731,6 +1731,144 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns) {
 #endif
 #endif
 
+/* ---- 6b. meshes from the mods (P6M1) ------------------------------------- */
+
+/* faces.c (or whoever finds the mesh) answers, for a primitive's texture, which mesh replaces the
+ * model being drawn; NULL keeps the game's. The replacement is rigid: ge.c applies the matrices the
+ * game has set (world, view, projection) as with any other primitive. */
+static pes6_ge_mesh_fn g_mesh;
+static int g_mesh_skip;                 /* the rest of the model instance with the mesh: hidden */
+static int g_mesh_skipped;              /* primitives hidden for it (PES6_MESH_LOG) */
+static int g_mesh_env = -1;
+static int g_mesh_log;
+static float g_mesh_scale = 1.0f / 32768.0f;   /* P6M1 units -> the GE's (int16/32768) */
+static float g_mesh_off[3];
+
+void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
+void pes6_ge_mesh_model_start(void) {
+    if (g_mesh_skip && g_mesh_log)
+        fprintf(stderr, "[mesh] modelo oculto: %d primitiva(s) del juego\n", g_mesh_skipped);
+    g_mesh_skip = 0;
+    g_mesh_skipped = 0;
+}
+
+/* PES6_MESH=0 turns it off; PES6_MESH_SCALE (the mesh's units, 1 = the model's) and
+ * PES6_MESH_OFF="x,y,z" place it inside the model. */
+static void mesh_env(void) {
+    g_mesh_env = 1;
+    const char *e = getenv("PES6_MESH");
+    if (e && *e == '0') { g_mesh = NULL; return; }
+    g_mesh_log = getenv("PES6_MESH_LOG") != NULL;
+    e = getenv("PES6_MESH_SCALE");
+    if (e && *e) g_mesh_scale = (float)atof(e);
+    e = getenv("PES6_MESH_OFF");
+    if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_off[0], &g_mesh_off[1], &g_mesh_off[2]);
+}
+
+GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
+    if (!g_mesh_env) mesh_env();
+    if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
+    if (g_mesh_log) {
+        static const void *seen[8];
+        static int nseen;
+        int k = 0;
+        while (k < nseen && seen[k] != (const void *)m) k++;
+        if (k == nseen) {
+            float x0 = 1e30f, y0 = 1e30f, z0 = 1e30f, x1 = -1e30f, y1 = -1e30f, z1 = -1e30f;
+            for (uint32_t i = 0; i < m->nv; i++) {
+                const float *p = m->v + (size_t)i * 8;
+                if (p[0] < x0) x0 = p[0];
+                if (p[1] < y0) y0 = p[1];
+                if (p[2] < z0) z0 = p[2];
+                if (p[0] > x1) x1 = p[0];
+                if (p[1] > y1) y1 = p[1];
+                if (p[2] > z1) z1 = p[2];
+            }
+            fprintf(stderr, "[mesh] dibujo: %u v, %u t, tex %dx%d, escala %.6f, off %.2f,%.2f,%.2f\n",
+                    m->nv, m->nt, m->tw, m->th, g_mesh_scale, g_mesh_off[0], g_mesh_off[1], g_mesh_off[2]);
+            fprintf(stderr, "[mesh]   caja x[%.1f,%.1f] y[%.1f,%.1f] z[%.1f,%.1f] -> x[%.3f,%.3f] y[%.3f,%.3f] z[%.3f,%.3f]\n",
+                    x0, x1, y0, y1, z0, z1, x0 * g_mesh_scale + g_mesh_off[0], x1 * g_mesh_scale + g_mesh_off[0],
+                    y0 * g_mesh_scale + g_mesh_off[1], y1 * g_mesh_scale + g_mesh_off[1],
+                    z0 * g_mesh_scale + g_mesh_off[2], z1 * g_mesh_scale + g_mesh_off[2]);
+            if (nseen < (int)(sizeof seen / sizeof seen[0])) seen[nseen++] = m;
+        }
+    }
+    if (m->px) {                        /* the mesh's own atlas, not the game's texture */
+        c->tex.repl = m->px;
+        c->tex.hd = NULL;
+        c->tex.data = (const uint8_t *)m->px;
+        c->tex.w = m->tw;
+        c->tex.h = m->th;
+        c->tex.bufw = m->tw;
+        c->tex.swizzled = 0;
+        c->nmip = 0;
+        c->mip_linear = 0;
+        c->textured = 1;
+    }
+
+    vshared sh;
+    sh.su = f24(S.cmd[C_TEXSCALEU]); sh.ou = f24(S.cmd[C_TEXOFFSETU]);
+    sh.sv = f24(S.cmd[C_TEXSCALEV]); sh.ov = f24(S.cmd[C_TEXOFFSETV]);
+    sh.tw = (float)c->tex.w;
+    sh.th = (float)c->tex.h;
+    sh.ambient = (S.cmd[C_MATAMBIENT] & 0xFFFFFFu) | ((S.cmd[C_MATALPHA] & 0xFFu) << 24);
+    sh.screen = 1;
+    sh.fog = c->fog;
+    sh.lit = (int)(S.cmd[C_LIGHTING] & 1) && !c->clear;
+    if (sh.lit) vshared_lights(&sh);
+    if (c->fog) {
+        for (int k = 0; k < 4; k++)
+            sh.fog_z[k] = S.view[2] * S.world[k * 3] + S.view[5] * S.world[k * 3 + 1] +
+                          S.view[8] * S.world[k * 3 + 2] + (k == 3 ? S.view[11] : 0.0f);
+        sh.fog_end = f24(S.cmd[C_FOGEND]);
+        sh.fog_scale = f24(S.cmd[C_FOGSCALE]);
+    }
+#ifdef PES6_HAVE_GL
+    if (G.on) sh.screen = 0;
+#endif
+    if (!sh.screen) vshared_matrix(&sh);
+
+    vformat f;
+    memset(&f, 0, sizeof f);
+    f.size = 32;
+    f.morph = 1;
+    f.pos = 3; f.pos_off = 0;
+    f.tc = 3;  f.tc_off = 12;
+    f.nrm = 3; f.nrm_off = 20;
+
+    /* The winding of a foreign mesh is not the game's: culling off while it is drawn. */
+    const uint32_t cull = S.cmd[C_CULLENABLE];
+    S.cmd[C_CULLENABLE] = 0;
+    uint32_t done = 0;
+    while (done < m->nt) {
+        uint32_t n = 0;
+        for (; done < m->nt && n + 3 <= MAX_VERTS; done++) {
+            const uint32_t *t = m->idx + (size_t)done * 3;
+            for (int k = 0; k < 3; k++, n++) {
+                uint32_t i = t[k];
+                if (i >= m->nv) i = 0;
+                const float *p = m->v + (size_t)i * 8;
+                float buf[8];
+                buf[0] = p[0] * g_mesh_scale + g_mesh_off[0];
+                buf[1] = p[1] * g_mesh_scale + g_mesh_off[1];
+                buf[2] = p[2] * g_mesh_scale + g_mesh_off[2];
+                buf[3] = p[3];
+                buf[4] = p[4];
+                buf[5] = p[5];
+                buf[6] = p[6];
+                buf[7] = p[7];
+                vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
+            }
+        }
+#ifdef PES6_HAVE_GL
+        if (G.on) gl_draw(c, 3, n);       /* triangle list */
+        else
+#endif
+        raster_parallel(c, 3, n);
+    }
+    S.cmd[C_CULLENABLE] = cull;
+}
+
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
  * long headless runs that only need the match (bot matches for the commentary, docs/39 §6). */
 static int g_nodraw;
@@ -1750,6 +1888,27 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     if (drawable && !(type == 3 || type == 4 || type == 5 || type == 6)) {
         g_stats.skipped_prims++;             /* points and lines */
         drawable = 0;
+    }
+    /* A mesh from the mods in place of the game's model (a player's head): the first primitive
+     * whose texture the hook recognizes is replaced by it, and the model's rest is hidden. */
+    const pes6_ge_mesh *sub = NULL;
+    if (drawable && g_mesh && !g_mesh_skip) {
+        if (!g_mesh_env) mesh_env();
+        if (g_mesh && c.textured) {
+            uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
+            if (ta < 0x04000000u) ta = vram_addr(ta);
+            sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
+            if (sub) {
+                mesh_draw(sub, &c);
+                g_mesh_skip = 1;
+                g_mesh_skipped = 0;
+            }
+        }
+    }
+    if (sub) drawable = 0;
+    else if (g_mesh_skip) {
+        drawable = 0;
+        g_mesh_skipped++;
     }
 
     if (drawable) {

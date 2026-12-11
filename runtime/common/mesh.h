@@ -32,4 +32,8 @@ int pes6_mesh_count(void);
 const pes6_mesh *pes6_mesh_get(int i);
 const pes6_mesh *pes6_mesh_for_player(int id);   /* por id del nombre, o NULL */
 
+/* Textura del mesh (<nombre>.pam) tal cual (0xAABBGGRR texels); deja su tamano en *w, *h
+ * y devuelve NULL si no hay. Se lee una vez y se guarda. */
+const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h);
+
 #endif
