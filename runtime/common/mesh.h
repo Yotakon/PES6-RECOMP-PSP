@@ -25,7 +25,7 @@ typedef struct {
 int pes6_mesh_load(const char *path, pes6_mesh *m);
 void pes6_mesh_free(pes6_mesh *m);
 
-/* Recorre <mods>/faces/*.mesh y <mods>/<id>/faces/*.mesh; devuelve cuántas cargó
+/* Recorre las carpetas faces de los mods (ficheros .mesh) y devuelve cuantos cargo
  * y las deja en memoria (el dibujo se engancha después). */
 int pes6_mesh_scan(const char *mods);
 int pes6_mesh_count(void);
