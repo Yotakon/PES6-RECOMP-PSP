@@ -1697,14 +1697,13 @@ static void hint_frame(void) {
     int64_t took = at ? (int64_t)(now - at) : 0;
     at = now;
     if (took > 4 * want) took = 0;                /* a load or the menu's pause: not a frame's work */
-    /* The busy wait is opt-in (env.txt PES6_SPIN=1 always in a match, =0 never) or the fallback after
-     * a sustained drop (g_spin_auto). It used to come on by default at 60 Hz on Androids without the
-     * performance hints, and that kept a core at full clock for the whole match: the handhelds got
-     * warm with the CPU at ~22 % and the temperature did not follow the work but the clock. The
-     * scheduler's naps are precise enough since the present no longer blocks (docs/43). */
+    /* The busy wait (the "hint" the fork has always had): at 60 Hz on an Android without performance
+     * hints the clocks fall when nobody touches the screen and the match loses frames at odd moments.
+     * PES6_SPIN=0 turns it off, =1 on; without the variable it is on in a match at 60 Hz with no hint
+     * session, and g_spin_auto adds it after three slow windows. */
     static int spin_env = -2;
     if (spin_env == -2) { const char *e = getenv("PES6_SPIN"); spin_env = e && *e ? atoi(e) : -1; }
-    const int spin = in_match() && (spin_env == 1 || (spin_env != 0 && g_spin_auto));
+    const int spin = in_match() && (spin_env == 1 || (spin_env != 0 && (g_spin_auto || (!g_hint.session && pes6_match_at_60))));
     if (spin != g_spin) {
         g_spin = spin;
         psp_threadman_set_idle_spin(spin);
