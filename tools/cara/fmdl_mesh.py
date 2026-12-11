@@ -99,7 +99,9 @@ def main():
     a = ap.parse_args()
 
     mallas = fmdl(a.face)
-    usadas = [2, 1, 3, 5, 6] if a.solo_cabeza else [2, 4, 1, 3, 5, 6]
+    # las pestanas/lid van con OTRA textura (face_eyelash) y el contenedor admite
+    # una sola; sin soporte multi-material se quedan fuera y no manchan el pomulo
+    usadas = [2] if a.solo_cabeza else [2, 4, 1, 3, 5, 6]
     Ps, Us, Fs, off = [], [], [], 0
     for i in usadas:
         P, U, I, mat = mallas[i]
@@ -123,6 +125,44 @@ def main():
     # reparto original: sin soldar ni recortar; cada malla conserva sus vertices
     ok = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])
     F = F[ok]
+    # cerrar la cuenca del ojo en la cabeza (queda como piel; el globo va delante)
+    E = {}
+    for t in F:
+        for k in range(3):
+            e = tuple(sorted((int(t[k]), int(t[(k + 1) % 3]))))
+            E[e] = E.get(e, 0) + 1
+    ady = {}
+    for ea, eb in ((a, b) for a, b in E if E[(a, b)] == 1):
+        ady.setdefault(ea, []).append(eb)
+        ady.setdefault(eb, []).append(ea)
+    vistos = set()
+    nuevos = []
+    for va in ady:
+        if va in vistos:
+            continue
+        loop, prev, cur = [va], None, va
+        vistos.add(va)
+        while True:
+            nx = [x for x in ady.get(cur, []) if x != prev and x not in vistos]
+            if not nx:
+                break
+            prev, cur = cur, nx[0]
+            loop.append(cur)
+            vistos.add(cur)
+        if not (15 <= len(loop) <= 32):
+            continue
+        c = P[loop].mean(0)
+        if not (-470 < c[1] < -280 and 60 < abs(c[2]) < 380):
+            continue
+        uv = UV[loop].mean(0)
+        ci = len(P)
+        P = np.vstack([P, c]);
+        UV = np.vstack([UV, uv])
+        for k in range(len(loop)):
+            nuevos.append([ci, loop[k], loop[(k + 1) % len(loop)]])
+    if nuevos:
+        F = np.vstack([F, np.array(nuevos)])
+        print("cuenca cerrada:", len(nuevos), "triangulos")
     N = normales(P, F)
     with open(a.salida, "wb") as o:
         o.write(b"P6M1" + struct.pack("<III", 1, len(P), len(F)))
