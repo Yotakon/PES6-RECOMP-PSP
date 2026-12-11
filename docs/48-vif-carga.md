@@ -12,6 +12,9 @@ sustituir en el GE) es el paso siguiente.**
 - `runtime/common/vifmods.c` — al arrancar recorre `<mods>/<id>/models/*.vif`
   (o `.bin`) y `PES6_VIF=<fichero>`; cada bloque se lee y se resume en el log
   (`[vif] ... trozos, grupos, vértices, triángulos, nodos`).
+- `pes6_vif_load_entry` acepta también la **entrada tal cual del AFS de PS2**
+  (envuelta zlib `00 0X 01 00` y contenedor de N bloques); `pes6_vif_load` toma
+  ya un bloque `03 00 FF FF`. Bloque 0 = LOD alto.
 - Los datos quedan en arrays del host: posición/normal/UV int16, pesos (2–4
   valores de 12 bits), y por grupo la lista de direcciones de matriz de la VU1.
   No se mapean huesos ni texturas: eso lo hará el consumidor.
@@ -51,6 +54,12 @@ clang -O2 -Wall -Wextra -o test_vif tools/vif/test_vif.c runtime/common/vif.c
 Los cuatro coinciden exactamente con el decodificador de Python (grupos,
 vértices distintos, rachas y triángulos), así que el lector C no reinterpreta:
 solo traduce el VIF a arrays.
+
+**Caras**: la cara de PS2 también es VIF. Entrada 2024 (3 bloques: cara, pelo y
+textura): el bloque 0 da 6 trozos, 6 grupos, **372 vértices**, 63 rachas y
+**376 triángulos** (nodos `0x64 0x66 0x73 0x76`, todos rígidos: `nweights=0`),
+idéntico al decodificador de Python. El lector acepta la entrada comprimida del
+AFS directamente.
 
 ## Pendiente
 

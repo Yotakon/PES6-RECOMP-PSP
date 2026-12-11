@@ -43,7 +43,7 @@ int pes6_vif_load_file(const char *path) {
         return -1;
     }
     pes6_vif_model m;
-    if (pes6_vif_load(data, size, &m) != 0) {
+    if (pes6_vif_load_entry(data, size, 0, &m) != 0) {
         fprintf(stderr, "[vif] %s: %s\n", path, m.err);
         free(data);
         return -1;

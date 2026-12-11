@@ -79,6 +79,11 @@ typedef struct {
 /* Lee un bloque de modelo de PS2 (el que empieza por 03 00 FF FF). Devuelve 0
  * y llena `m`; -1 y deja el motivo en m->err. Liberar con pes6_vif_free. */
 int pes6_vif_load(const uint8_t *data, size_t size, pes6_vif_model *m);
+
+/* Igual, pero acepta tambien la entrada completa de un AFS de PS2: la envuelta
+ * zlib (cabecera de 0x20) y el contenedor de N bloques. `block` elige el bloque
+ * (0 = LOD alto de cuerpos y caras). */
+int pes6_vif_load_entry(const uint8_t *data, size_t size, int block, pes6_vif_model *m);
 void pes6_vif_free(pes6_vif_model *m);
 
 /* Numero de triangulos de una racha (len - 2; 0 si es demasiado corta). */

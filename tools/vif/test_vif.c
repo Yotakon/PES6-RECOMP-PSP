@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
     unsigned char *data = read_file(argv[1], &size);
     if (!data) { fprintf(stderr, "no puedo leer %s\n", argv[1]); return 1; }
     pes6_vif_model m;
-    if (pes6_vif_load(data, size, &m) != 0) {
+    if (pes6_vif_load_entry(data, size, 0, &m) != 0) {
         fprintf(stderr, "ERROR: %s\n", m.err);
         free(data);
         return 1;

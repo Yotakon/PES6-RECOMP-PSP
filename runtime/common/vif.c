@@ -2,6 +2,7 @@
 #include "vif.h"
 
 #include <stdio.h>
+#include <zlib.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -369,6 +370,60 @@ int pes6_vif_load(const uint8_t *data, size_t size, pes6_vif_model *m) {
         return -1;
     }
     return 0;
+}
+
+int pes6_vif_load_entry(const uint8_t *data, size_t size, int block, pes6_vif_model *m) {
+    memset(m, 0, sizeof *m);
+    if (!data || size < 8) {
+        snprintf(m->err, sizeof m->err, "entrada demasiado corta");
+        return -1;
+    }
+    const uint8_t *buf = data;
+    size_t n = size;
+    unsigned char *tmp = NULL;
+    if (memcmp(data, "\x03\x00\xFF\xFF", 4) != 0) {
+        /* Envuelta del AFS: 00 00 01|00, tamano comprimido en +4, original en +8. */
+        if (size > 0x20 && data[0] == 0 && data[2] == 1 && data[3] == 0) {
+            uint32_t comp = 0, orig = 0;
+            memcpy(&comp, data + 4, 4);
+            memcpy(&orig, data + 8, 4);
+            if (comp && orig && (size_t)0x20 + comp <= size && orig <= (8u << 20)) {
+                tmp = malloc(orig);
+                uLongf out = orig;
+                if (tmp && uncompress(tmp, &out, data + 0x20, comp) == Z_OK && out == orig) {
+                    buf = tmp;
+                    n = orig;
+                } else {
+                    free(tmp);
+                    tmp = NULL;
+                }
+            }
+        }
+        /* Contenedor de bloques: {n, 8, offsets[n]} (los cuerpos llevan 5). */
+        uint32_t nb = 0, eight = 0;
+        if (n >= 8) { memcpy(&nb, buf, 4); memcpy(&eight, buf + 4, 4); }
+        if (eight == 8 && nb > 0 && nb <= 4096 && 8 + (size_t)4 * nb <= n) {
+            if (block < 0 || (uint32_t)block >= nb) {
+                snprintf(m->err, sizeof m->err, "bloque %d de %u", block, nb);
+                free(tmp);
+                return -1;
+            }
+            uint32_t off = 0, end = (uint32_t)n;
+            memcpy(&off, buf + 8 + 4 * (size_t)block, 4);
+            if ((uint32_t)block + 1 < nb) memcpy(&end, buf + 8 + 4 * (size_t)(block + 1), 4);
+            if (off >= end || end > n) {
+                snprintf(m->err, sizeof m->err, "bloque %d fuera (0x%X..0x%X de 0x%zX)", block, off, end, n);
+                free(tmp);
+                return -1;
+            }
+            int rc = pes6_vif_load(buf + off, (size_t)(end - off), m);
+            free(tmp);
+            return rc;
+        }
+    }
+    int rc = pes6_vif_load(buf, n, m);
+    free(tmp);
+    return rc;
 }
 
 void pes6_vif_free(pes6_vif_model *m) {
