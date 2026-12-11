@@ -94,6 +94,10 @@ def main():
     ap.add_argument("atlas")
     ap.add_argument("salida")
     ap.add_argument("--sin-dientes", action="store_true")
+    ap.add_argument("--cuello-y", type=float, default=-1400.0,
+                    help="altura del corte del cuello (con --solo-cabeza)")
+    ap.add_argument("--cuello-radio", type=float, default=250.0,
+                    help="radio del corte circular del cuello")
     ap.add_argument("--solo-cabeza", action="store_true",
                     help="solo la malla 2 (cabeza); deja ojos/cejas del juego")
     a = ap.parse_args()
@@ -111,9 +115,13 @@ def main():
         Q = transforma(P)
         T = I
         if a.solo_cabeza and i == 0:
-            # de la malla de piel solo la parte de la cara (el cuello/pecho va en el cuerpo)
-            keep = Q[I][:, :, 1].mean(1) > -1290
-            T = I[keep]
+            # de la malla de piel solo la cara y el cuello, con corte CIRCULAR
+            # (radio alrededor del eje del cuello); el pecho/hombros fuera
+            cen = Q[I].mean(1)
+            rad = np.hypot(cen[:, 0], cen[:, 2])
+            cara = cen[:, 1] > -1290          # cara: se queda entera
+            cuello = (cen[:, 1] > a.cuello_y) & (rad < a.cuello_radio)   # cuello: tubo circular
+            T = I[cara | cuello]
         Ps.append(Q)
         Us.append(U)
         Fs.append(T + off)
