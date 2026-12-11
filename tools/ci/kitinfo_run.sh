@@ -24,6 +24,7 @@ export HOME_SLOT=0 AWAY_SLOT=5
 source "$TMP/cm.sh"
 INPUT=$PES6_INPUT
 
+adb shell appops set com.pes6port MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
 adb shell mkdir -p "$D"
 adb push data/pes6.iso "$D/pes6.iso" >/dev/null
 
