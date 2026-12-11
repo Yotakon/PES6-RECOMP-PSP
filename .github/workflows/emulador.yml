@@ -122,11 +122,13 @@ jobs:
           ABI: x86_64
           JOBS: "3"
           VULKAN: ${{ inputs.vulkan }}
+          PATCHES: ${{ inputs.kitinfo == '1' && 'kitinfo' || '' }}
         run: |
           set -euo pipefail
           sed -i -E 's/(cmake --build [^|;&]*) -j$/\1 -j3/' tools/android_build.sh
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
           mkdir -p build/android
+          if [ "${{ inputs.kitinfo }}" = "1" ]; then python3 tools/ci/kitinfo_mod.py mods/kitinfo control; fi
           bash tools/android_build.sh 2>&1 | tail -20
           ls -l build/android/*.apk
 

@@ -4,10 +4,11 @@
 #
 #   tools/ci/kitinfo_run.sh ["control modelo ubic-a ubic-b"] <segundos hasta el final>
 #
-# Crea el mod de prueba (tools/ci/kitinfo_mod.py: kit sintetico, Arsenal 64 y London FC 69), lo deja
-# en la carpeta de la app por adb (asi sobrevive a los extract del APK), y por variante: empuja su
-# config.txt, arranca con PES6_VERSION=kitinfo y PES6_INPUT del guion de partido, captura cada
-# PASO segundos y guarda pes6.log. Resultado en out/kit/<variante>/.
+# El mod de prueba (kit sintetico para Arsenal 64 y London FC 69) va dentro del APK (PATCHES=kitinfo,
+# ver .github/workflows/emulador.yml); aqui solo se arranca con PES6_VERSION=kitinfo y PES6_INPUT del
+# guion de partido. Las variantes cambian PES6_KIT_INFO (no se puede crear una carpeta por adb bajo
+# /sdcard/Android/data: scoped storage), captura cada PASO segundos y guarda pes6.log.
+# Resultado en out/kit/<variante>.
 set -u
 VARIANTS=${1:-"control modelo ubic-a ubic-b"}
 WAIT=${2:-200}
@@ -23,17 +24,24 @@ export HOME_SLOT=0 AWAY_SLOT=5
 source "$TMP/cm.sh"
 INPUT=$PES6_INPUT
 
-adb shell mkdir -p "$D/mods" "$D"
+adb shell mkdir -p "$D"
 adb push data/pes6.iso "$D/pes6.iso" >/dev/null
+
+kitinfo_env() {   # la variante -> PES6_KIT_INFO (el mismo lenguaje que config.txt)
+    case "$1" in
+        control) echo "" ;;
+        modelo)  echo "model=33;collar=0" ;;
+        ubic-a)  echo "name.location=top;logo.location=top;shirt.number.location=center;shorts.number.location=left" ;;
+        ubic-b)  echo "name.location=bottom;logo.location=bottom;shirt.number.location=topright;shorts.number.location=both" ;;
+        *)       echo "" ;;
+    esac
+}
 
 for v in $VARIANTS; do
     o=out/kit/$v; mkdir -p "$o"
-    rm -rf "$TMP/kitmod"
-    python3 tools/ci/kitinfo_mod.py "$TMP/kitmod" "$v" || exit 1
-    adb shell rm -rf "$D/mods/kitinfo"
-    adb push "$TMP/kitmod" "$D/mods/kitinfo" >/dev/null || exit 1
-    printf 'PES6_INPUT=%s\nPES6_VERSION=kitinfo\nPES6_KIT_LOG=1\nPES6_FPS_LOG=1\n' "$INPUT" > "$TMP/env.txt"
-    adb push /tmp/env.txt "$D/env.txt" >/dev/null
+    KITINFO=$(kitinfo_env "$v")
+    printf 'PES6_INPUT=%s\nPES6_VERSION=kitinfo\nPES6_KIT_LOG=1\nPES6_FPS_LOG=1\nPES6_KIT_INFO=%s\n' "$INPUT" "$KITINFO" > "$TMP/env.txt"
+    adb push "$TMP/env.txt" "$D/env.txt" >/dev/null || exit 1
     adb shell am force-stop $PKG
     adb shell rm -f "$D/pes6.log"
     adb logcat -c || true

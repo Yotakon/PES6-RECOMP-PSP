@@ -172,18 +172,15 @@ static void mod_path(char *out, size_t cap, const char *folder, const char *slot
 
 /* ---- config.txt --------------------------------------------------------- */
 
-static void cfg_read(kitcfg *c, const char *path, int slot) {
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    char line[512];
-    while (fgets(line, sizeof line, f)) {
+static void cfg_line(kitcfg *c, char *line, int slot) {
+    {
         char *hash = strchr(line, '#');
         if (hash) *hash = 0;
         char *eq = strchr(line, '=');
-        if (!eq) continue;
+        if (!eq) return;
         *eq = 0;
         char *key = trim(line), *val = trim(eq + 1);
-        if (!*key || !*val) continue;
+        if (!*key || !*val) return;
         if (!strcmp(key, "model") && isdigit((unsigned char)*val)) {
             c->model = atoi(val);
             c->set |= CFG_MODEL;
@@ -228,7 +225,25 @@ static void cfg_read(kitcfg *c, const char *path, int slot) {
         }
         /* *.folder, mask, overlay, description: not used yet */
     }
+}
+
+/* A config.txt of the mod. */
+static void cfg_read(kitcfg *c, const char *path, int slot) {
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof line, f)) cfg_line(c, line, slot);
     fclose(f);
+}
+
+/* PES6_KIT_INFO="key=value;key=value": the same keys from the environment, over the config.txt (to
+ * try attributes without editing the mod; the CI's KITINFO test uses it). */
+static void cfg_env(kitcfg *c, int slot) {
+    const char *e = getenv("PES6_KIT_INFO");
+    if (!e || !*e) return;
+    char buf[512];
+    snprintf(buf, sizeof buf, "%s", e);
+    for (char *save, *tok = strtok_r(buf, ";", &save); tok; tok = strtok_r(NULL, ";", &save)) cfg_line(c, tok, slot);
 }
 
 /* ---- uni/map.txt and the kit images ------------------------------------- */
@@ -284,6 +299,7 @@ static int kit_cfg_load(int team, int slot) {
     char path[900];
     snprintf(path, sizeof path, "%s/%s/%s/config.txt", K.dir, folder, SLOTS[slot]);
     cfg_read(&k->cfg, path, slot);
+    cfg_env(&k->cfg, slot);
     return 1;
 }
 
