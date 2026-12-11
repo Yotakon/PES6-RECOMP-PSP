@@ -61,3 +61,6 @@ build-*/
 
 # The player's own PS2 game files (banks, texts): never in the repo
 PS2DAT/
+
+# Inventario derivado de PES 2013 (se regenera con tools/pes2013/inventario.py)
+docs/pes2013/inventario.json
