@@ -76,3 +76,21 @@ AFS directamente.
 3. Texturas: PNG en layout PS2/PC desde el MOD (misma UV que el modelo).
 4. Cara: mismas funciones si el modelo de cara de PS2 viene en el mismo
    contenedor VIF; si no, su lector propio.
+
+## Estado del mapeo de huesos (11/12/2026)
+
+Medido sobre `body0996.vif` (cuerpo PS2, 19 huesos, 27 pares):
+
+- La cabecera trae el **esqueleto de reposo**: 19 matrices 4×4 desde `+0x80` (traslaciones 463,2 / ±37,6 /
+  380,8) y la tabla de padres en `+0x10` (`FFFF, 0, 1, 1, 2, 3, 0, 6, …`).
+- Los grupos del VIF dan **direcciones de la VU1** (196, 200, 208 … en un trozo; 436 en otro), y **cada
+  trozo usa su propio tramo**: no hay una base común. El trozo no sube esas matrices (el lector solo
+  guarda datos de 16 bits; las matrices son de 32), así que **las pone el juego al dibujar**.
+- Por eso el índice de hueso no se puede deducir solo del fichero: dentro de un trozo, los huecos van
+  `base + 4·i`, pero *qué* hueso es cada `i` depende del juego.
+- Herramientas de diagnóstico añadidas: `PES6_VIF_OPS=1` (paquetes VIF de cada trozo) y `PES6_VIF_MATS=1`
+  (contenido de la VU1 en el hueco del primer grupo), y `tools/vif/test_vif.c` para OBJ.
+
+**Siguiente medida**: en un partido, registrar por primitiva el **nodo** del modelo y los huesos que usa
+(el `VTYPE` del PSP los trae) para construir la tabla nodo → huesos; con ella, cada hueco del VIF de PS2
+se asigna por nodo y orden. Alternativa directa: leer la VU1 que sube el juego (sonda `[skel]`/dbgmem).

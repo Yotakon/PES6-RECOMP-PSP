@@ -173,6 +173,14 @@ static int parse_chunk(const uint8_t *block, size_t off, size_t size,
     ch->node_id = (ch->node >= 0 && ch->node < nnodes) ? nodes[ch->node] : -1;
 
     const int i0 = index_start_of(&ops);
+    if (getenv("PES6_VIF_OPS")) {
+        fprintf(stderr, "[vifops] trozo nodo %d: %d ops, i0 %d\n", ch->node, ops.n, i0);
+        for (int i = 0; i < ops.n && i < 40; i++) {
+            const vif_op *o = &ops.op[i];
+            fprintf(stderr, "[vifops]  %2d addr %4d vn %d bits %2d n %2d cl %d wl %d usn %d\n", i, (int)o->addr,
+                    o->vn, o->bits, o->n, o->cl, o->wl, o->usn);
+        }
+    }
     int nctrl = 0, ninfo = 0;
     for (int i = 0; i < ops.n; i++) {
         const vif_op *o = &ops.op[i];
@@ -216,6 +224,17 @@ static int parse_chunk(const uint8_t *block, size_t off, size_t size,
             return -1;
         }
         ch->ngroups = ninfo;
+    }
+
+    if (getenv("PES6_VIF_MATS") && ch->ngroups) {
+        /* The matrices the chunk uploads to the VU1, at the address its first group asks for. */
+        const int a = ch->groups[0].bones[0];
+        if (a > 0 && a + 4 <= VU_WORDS) {
+            fprintf(stderr, "[vifmats] trozo %d slot %d:\n", ch->node, a);
+            for (int r = 0; r < 4; r++)
+                fprintf(stderr, "[vifmats]   %.3f %.3f %.3f %.3f\n",
+                        vu->q[a + r][0], vu->q[a + r][1], vu->q[a + r][2], vu->q[a + r][3]);
+        }
     }
 
     /* Indices: UNPACK V4-16 con cl=wl=1 a partir de i0. */
