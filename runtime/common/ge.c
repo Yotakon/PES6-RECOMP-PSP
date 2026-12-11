@@ -1927,12 +1927,14 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     /* A mesh from the mods in place of the game's model (a player's head): the first primitive
      * whose texture the hook recognizes is replaced by it, and the model's rest is hidden. */
     const pes6_ge_mesh *sub = NULL;
+    int w0_ = 0, h0_ = 0;
     if (drawable && g_mesh && !g_mesh_skip) {
         if (!g_mesh_env) mesh_env();
         if (g_mesh && c.textured) {
             uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
             if (ta < 0x04000000u) ta = vram_addr(ta);
             sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
+            if (sub) { w0_ = c.tex.w; h0_ = c.tex.h; }
             if (sub) {
                 if (getenv("PES6_MESH_LOG")) {
                     uint32_t index = 0;
@@ -1953,7 +1955,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                     else if (p0 && f.pos == 3)
                         fprintf(stderr, " v0 %.4f %.4f %.4f (float)", rdf(p0 + f.pos_off),
                                 rdf(p0 + f.pos_off + 4), rdf(p0 + f.pos_off + 8));
-                    fprintf(stderr, "\n[mesh] mundo:");
+                    fprintf(stderr, "\n[mesh] tex %dx%d escala uv %.6f %.6f off %.6f %.6f\n",
+                            w0_, h0_, f24(S.cmd[C_TEXSCALEU]), f24(S.cmd[C_TEXSCALEV]),
+                            f24(S.cmd[C_TEXOFFSETU]), f24(S.cmd[C_TEXOFFSETV]));
+                    fprintf(stderr, "[mesh] mundo:");
                     for (int k = 0; k < 12; k++) fprintf(stderr, " %.4f", S.world[k]);
                     fprintf(stderr, "\n[mesh] vista:");
                     for (int k = 0; k < 12; k++) fprintf(stderr, " %.4f", S.view[k]);
