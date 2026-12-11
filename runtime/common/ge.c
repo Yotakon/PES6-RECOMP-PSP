@@ -1463,7 +1463,9 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
     if (g_xf_prim == 2) {
         /* Skinned: the shader blends the bones, lights the vertex and works out its fog factor. The
          * CPU only hands over the model position, the eight weights (8 bits, 0..1) and the normal;
-         * there is no near-plane test, the pipeline clips. */
+         * there is no near-plane test, the pipeline clips. Fog off is "no fog", as on the CPU path. */
+        o->clipped = 0;
+        o->fog = 1.0f;
         for (int i = 0; i < 8; i++) {
             float w = 0.0f;
             if (i < f->nweights) {
