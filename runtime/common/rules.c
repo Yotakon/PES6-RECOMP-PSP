@@ -10,6 +10,7 @@
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
+#include <psprecomp/vfpu.h>
 
 #include <math.h>
 #include <stdatomic.h>
@@ -216,6 +217,31 @@ static void camera_focal_ramp(void) {
     wr_f(CAM_FOCAL, f * (1.0f + (low_focal() - 1.0f) * (1.0f - t)));
     psp_orig_camera_update_matrices();
     wr_f(CAM_FOCAL, f);
+}
+
+/* PES6_VFPU_LOG=1 (docs/18): the VFPU operations of each second, by kind. It is the measurement that
+ * decides what to rewrite (NEON, no copies): the micro-drops of a scrolling camera are the game thread
+ * and the guest's vector maths is most of what it runs. */
+static void vfpu_log_task(void) {
+    static int on = -1;
+    static uint64_t last[PSP_VFPU_OP_KINDS], last_frames;
+    if (on < 0) on = getenv("PES6_VFPU_LOG") != NULL;
+    if (!on) return;
+    const uint64_t f = pes6_scene_frame();
+    uint64_t now[PSP_VFPU_OP_KINDS];
+    psp_vfpu_op_counts(now);
+    if (f - last_frames >= 60) {
+        static const char *const N[] = { "add", "sub", "mul", "dot", "scl", "vtfm", "vhtfm", "mmul",
+                                         "mscl", "v4", "lv.q", "sv.q" };
+        uint64_t total = 0;
+        for (int i = 0; i < PSP_VFPU_OP_KINDS; i++) total += now[i] - last[i];
+        fprintf(stderr, "[vfpu] %llu ops/frame:", (unsigned long long)(total / (f - last_frames)));
+        for (int i = 0; i < PSP_VFPU_OP_KINDS; i++)
+            if (now[i] != last[i]) fprintf(stderr, " %s %llu", N[i], (unsigned long long)(now[i] - last[i]));
+        fputc('\n', stderr);
+        memcpy(last, now, sizeof last);
+        last_frames = f;
+    }
 }
 
 /* PES6_CAM_LOG=1: once a second, what the camera decides (eye height, ramp, distance, focal). */
@@ -560,6 +586,7 @@ void pes6_rules_init(const char *io_root) {
         }
         const char *cl = getenv("PES6_CAM_LOG");
         if (cl && *cl == '1') { g_cam_log = 1; psp_add_vblank_task(camera_log_task); }
+        psp_add_vblank_task(vfpu_log_task);
     }
     snprintf(g_ml_root, sizeof g_ml_root, "%s", io_root ? io_root : ".");
     { const char *d = getenv("PES6_ML_DUMP"); if (d && *d == '1') psp_add_vblank_task(ml_dump_task); }

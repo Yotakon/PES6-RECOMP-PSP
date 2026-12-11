@@ -8,6 +8,13 @@
 #include <stdio.h>
 #include <string.h>
 
+/* PES6_VFPU_LOG=1 (docs/18): how many VFPU operations the game runs and which ones, so a rewrite
+ * (NEON, no copies) goes where the time actually is. One increment per operation. */
+enum { VOP_ADD, VOP_SUB, VOP_MUL, VOP_DOT, VOP_SCL, VOP_VTFM, VOP_VHTFM, VOP_MMUL, VOP_MScl,
+       VOP_4, VOP_LQ, VOP_SQ, VOP_COUNT };
+uint64_t pes6_vfpu_ops[VOP_COUNT];
+void psp_vfpu_op_counts(uint64_t out[VOP_COUNT]) { memcpy(out, pes6_vfpu_ops, sizeof pes6_vfpu_ops); }
+
 static uint32_t g_prefix[3];      /* vpfxs, vpfxt, vpfxd */
 static int      g_prefix_set[3];
 int psp_vfpu_pfx_any;             /* any of the three set: what eat_prefixes has to clear (vfpu.h) */
@@ -111,19 +118,25 @@ void psp_sv_s(uint32_t vt, uint32_t addr) {
     psp_write_f32(addr & ~3u, psp_cpu.v[r[0]]);
 }
 
-void psp_lv_q(uint32_t vt, uint32_t addr) {
+void psp_lv_q(
+uint32_t vt, uint32_t addr) {
+    pes6_vfpu_ops[VOP_LQ]++;
     const uint8_t *r = idx(vt, 4);
     addr &= ~15u;                       /* quad access is 16-byte aligned */
     for (int i = 0; i < 4; i++)
         psp_cpu.v[r[i]] = psp_read_f32(addr + (uint32_t)i * 4);
 }
 
-void psp_sv_q(uint32_t vt, uint32_t addr) {
+void psp_sv_q(
+uint32_t vt, uint32_t addr) {
+    pes6_vfpu_ops[VOP_SQ]++;
     const uint8_t *r = idx(vt, 4);
     addr &= ~15u;
     for (int i = 0; i < 4; i++)
         psp_write_f32(addr + (uint32_t)i * 4, psp_cpu.v[r[i]]);
 }
+
+
 
 /* ---- prefixes (PES6PORT) ---------------------------------------------------
  * vpfxs / vpfxt rewrite the next operation's source operands -- per lane: pick
@@ -200,8 +213,11 @@ static void eat_prefixes(void) {
 
 /* ---- arithmetic ---------------------------------------------------------- */
 
-#define BINOP(name, expr)                                                    \
+
+
+#define BINOP(name, id, expr)                                                \
     void psp_##name(uint32_t vd, uint32_t vs, uint32_t vt, int size) {       \
+        pes6_vfpu_ops[id]++;                                                 \
         float sv[4], tv[4], out[4];                                          \
         int n = get_src(0, vs, size, sv);                                    \
         get_src(1, vt, size, tv);                                            \
@@ -213,17 +229,19 @@ static void eat_prefixes(void) {
         eat_prefixes();                                                      \
     }
 
-BINOP(vadd, a + b)
-BINOP(vsub, a - b)
-BINOP(vmul, a * b)
-BINOP(vdiv, a / b)
-BINOP(vmin, a < b ? a : b)
-BINOP(vmax, a > b ? a : b)
-BINOP(vsge, a >= b ? 1.0f : 0.0f)
-BINOP(vslt, a <  b ? 1.0f : 0.0f)
+BINOP(vadd, VOP_ADD, a + b)
+BINOP(vsub, VOP_SUB, a - b)
+BINOP(vmul, VOP_MUL, a * b)
+BINOP(vdiv, VOP_MUL, a / b)
+BINOP(vmin, VOP_ADD, a < b ? a : b)
+BINOP(vmax, VOP_ADD, a > b ? a : b)
+BINOP(vsge, VOP_ADD, a >= b ? 1.0f : 0.0f)
+BINOP(vslt, VOP_ADD, a <  b ? 1.0f : 0.0f)
 
 /* Dot product: sums all lanes into a single destination lane. */
-void psp_vdot(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+void psp_vdot(
+uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+    pes6_vfpu_ops[VOP_DOT]++;
     float sv[4], tv[4], out[4] = { 0 };
     int n = get_src(0, vs, size, sv);
     get_src(1, vt, size, tv);
@@ -233,7 +251,9 @@ void psp_vdot(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
 }
 
 /* Scale: every lane of vs multiplied by the scalar in vt. */
-void psp_vscl(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+void psp_vscl(
+uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+    pes6_vfpu_ops[VOP_SCL]++;
     float sv[4], tv[4], out[4];
     int n = get_src(0, vs, size, sv);
     get_src(1, vt, 1, tv);
@@ -377,7 +397,9 @@ static float sat1(float v) { return v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v); }
 
 /* The VFPU4 ops that are not element-wise: sorts, butterflies, sums, byte
  * packing. `sel` is the instruction's selector field (bits 16-22). */
-void psp_vfpu4(uint32_t sel, uint32_t vd, uint32_t vs, int size) {
+void psp_vfpu4(
+uint32_t sel, uint32_t vd, uint32_t vs, int size) {
+    pes6_vfpu_ops[VOP_4]++;
     float a[4], o[4] = { 0, 0, 0, 0 };
     int n = get_src(0, vs, size, a), dn = size;
 #define MIN(x, y) ((x) < (y) ? (x) : (y))
@@ -607,7 +629,9 @@ void psp_vmmov(uint32_t vd, uint32_t vs, int size) {
 
 /* Scale every element of a matrix by a scalar. Orientation-independent, so
  * this one is unambiguous. */
-void psp_vmscl(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+void psp_vmscl(
+uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+    pes6_vfpu_ops[VOP_MScl]++;
     eat_prefixes();     /* matrix and constant ops take no prefix */
     float m[4][4];
     int t[4];
@@ -629,7 +653,9 @@ void psp_vmscl(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
  * agree -- column c of vmmul's result is vtfm of column c of its second
  * operand -- and the previous orientation here was the transpose of vmmul's,
  * which sent every skinning matrix PES6 builds off by orders of magnitude. */
-void psp_vtfm(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+void psp_vtfm(
+uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+    pes6_vfpu_ops[VOP_VTFM]++;
     eat_prefixes();     /* matrix and constant ops take no prefix */
     float m[4][4];
     int d[4], t[4];
@@ -653,7 +679,9 @@ void psp_vtfm(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
  * order-1 lanes and an implicit final 1, and order-1 lanes are written: a
  * point through an affine matrix, translation included. Same orientation as
  * psp_vtfm. */
-void psp_vhtfm(uint32_t vd, uint32_t vs, uint32_t vt, int order) {
+void psp_vhtfm(
+uint32_t vd, uint32_t vs, uint32_t vt, int order) {
+    pes6_vfpu_ops[VOP_VHTFM]++;
     eat_prefixes();
     float m[4][4];
     int d[4], t[4];
@@ -684,7 +712,9 @@ void psp_vhtfm(uint32_t vd, uint32_t vs, uint32_t vt, int order) {
  * the two apart. If recompiled geometry comes out scrambled rather than
  * absent, this is the first thing to check against an oracle. Recorded rather
  * than glossed, because a wrong orientation produces plausible output. */
-void psp_vmmul(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+void psp_vmmul(
+uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+    pes6_vfpu_ops[VOP_MMUL]++;
     eat_prefixes();     /* matrix and constant ops take no prefix */
     float a[4][4], b[4][4], out[4][4];
     matrix_read(vs, size, a);

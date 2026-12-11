@@ -242,3 +242,18 @@ señaló a la paleta como el coste real.
 
 En el Mac, el tiempo real del camino de GPU lo limita la GPU (resolución interna 1920×1088), no
 esta CPU; donde estas mejoras se notan es en el teléfono, cuyo hilo del juego va al 65 % de un núcleo.
+
+## Conteo de operaciones VFPU (11/12/2026)
+
+Los microtirones con la cámara barriendo son del **hilo del juego** (20–30 ms en `[slow]`, con la espera
+al GE en 0–2 ms), no del render. Para saber qué reescribir antes de reescribirlo, con `PES6_VFPU_LOG=1` el
+port imprime una línea por segundo:
+
+```
+[vfpu] 41234 ops/frame: add 12000 mul 8000 dot 6000 scl 3000 vtfm 2100 mmul 300 lv.q 4000
+```
+
+Contadores por tipo (un incremento por operación) en `third_party/psprecomp/src/vfpu.c`; el orden de los
+índices está en `psp_vfpu_op_counts` (`vfpu.h`). Con esa mezcla se decide si lo que pesa son las
+operaciones de 4 carriles (NEON directo), las matrices (`vmmul`/`vtfm`, reescribir sin copias) o los
+accesos `lv.q`/`sv.q`.

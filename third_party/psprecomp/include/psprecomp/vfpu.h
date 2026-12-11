@@ -38,6 +38,11 @@
 
 #include <stdint.h>
 
+/* PES6_VFPU_LOG (docs/18): how many VFPU operations ran, by kind, so a rewrite goes where the time
+ * is. Index order: add, sub, mul, dot, scl, vtfm, vhtfm, mmul, mscl, 4-op, lv.q, sv.q. */
+#define PSP_VFPU_OP_KINDS 12
+void psp_vfpu_op_counts(uint64_t out[PSP_VFPU_OP_KINDS]);
+
 #ifdef __cplusplus
 extern "C" {
 #endif
