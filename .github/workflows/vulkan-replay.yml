@@ -51,8 +51,10 @@ jobs:
             f=$(basename $bin .bin); f=${f#m}
             /tmp/replay_sw $bin /tmp/sw$f.ppm 2>/dev/null
             # La RAM del backend, medida (máximo residente del proceso) además del fotograma.
+            # PES6_GPU_XFORM=1 (rama gpu-transform): así el fotograma pasa por la transformación de
+            # vértices en la GPU; en la app va apagada por defecto.
             /usr/bin/time -f '%M' -o /tmp/rss.$f.txt \
-              env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation /tmp/replay_vk $bin /tmp/vk$f.ppm > /tmp/vk$f.log 2>&1 || { tail -40 /tmp/vk$f.log; exit 1; }
+              env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation PES6_GPU_XFORM=1 /tmp/replay_vk $bin /tmp/vk$f.ppm > /tmp/vk$f.log 2>&1 || { tail -40 /tmp/vk$f.log; exit 1; }
             echo "maxrss $f: $(cat /tmp/rss.$f.txt) KB"
             grep '^ge_vk' /tmp/vk$f.log || true
             echo "validacion $f: $(grep -c 'Validation Error' /tmp/vk$f.log) errores"
