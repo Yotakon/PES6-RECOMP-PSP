@@ -12,6 +12,7 @@ asset is shipped). The variants change only what the test looks at:
     radar     collar = 1 (PES6_KIT_INFO adds radar.color=FF00FF: the minimap dots go magenta)
     ubic-a    name top, logo top, number center, shorts left
     ubic-b    name bottom, logo bottom, number topright, shorts both
+    ubic-off  name, logo, shirt number and shorts number off (do they disappear?)
 
 The kit image is the same in every variant, so any difference in the match comes from the KITINFO.
 """
@@ -34,6 +35,8 @@ VARIANTS = {
                "shirt.number.location = center", "shorts.number.location = left"],
     "ubic-b": ["collar = 1", "name.location = bottom", "logo.location = bottom",
                "shirt.number.location = topright", "shorts.number.location = both"],
+    "ubic-off": ["collar = 1", "name.location = off", "logo.location = off",
+                 "shirt.number.location = off", "shorts.number.location = off"],
 }
 
 

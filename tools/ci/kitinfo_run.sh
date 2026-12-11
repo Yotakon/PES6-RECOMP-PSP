@@ -36,6 +36,7 @@ kitinfo_env() {   # la variante -> PES6_KIT_INFO (el mismo lenguaje que config.t
         radar)   echo "radar.color=FF00FF" ;;   # los puntos del minimapa: si salen magenta, el KITINFO se aplica
         ubic-a)  echo "name.location=top;logo.location=top;shirt.number.location=center;shorts.number.location=left" ;;
         ubic-b)  echo "name.location=bottom;logo.location=bottom;shirt.number.location=topright;shorts.number.location=both" ;;
+        ubic-off) echo "name.location=off;logo.location=off;shirt.number.location=off;shorts.number.location=off" ;;
         *)       echo "" ;;
     esac
 }
