@@ -4,10 +4,10 @@
 El FMDL de PES 2021 no trae globo ocular (la oclusion es un billboard). Aqui se
 genera una esfera pequena en la cuenca, con una textura de ojo propia (esclera,
 iris y pupila) metida en un hueco libre del atlas; queda todo en un solo .mesh y
-un solo .pam.
+un solo .png.
 
 Uso:
-  globos.py ENTRADA.mesh ATLAS.pam [--centro 733,-357,188] [--radio 60]
+  globos.py ENTRADA.mesh ATLAS.png [--centro 733,-357,188] [--radio 60]
              [--salida SALIDA.mesh]
 
 El centro/radio salen del borde de la cuenca (loop de 22 vertices de la cabeza
@@ -38,7 +38,10 @@ def leer_mesh(path):
     return V, T
 
 
-def leer_pam(path):
+def leer_atlas(path):
+    """Atlas del mesh: PNG (o el .pam de antes, por si acaso)."""
+    if path.lower().endswith(".png"):
+        return Image.open(path).convert("RGBA"), b""
     d = open(path, "rb").read()
     i = d.find(b"ENDHDR\n") + 7
     w = h = 0
@@ -124,7 +127,7 @@ def main():
     cx, cy, cz = [float(x) for x in a.centro.split(",")]
     V, T = leer_mesh(a.mesh)
     tris_uv = [[(V[i][3], V[i][4]) for i in t] for t in T]
-    im, cabeza = leer_pam(a.atlas)
+    im, cabeza = leer_atlas(a.atlas)
     lado = 128
     hueco = hueco_libre(im, tris_uv, lado)
     if not hueco:
@@ -145,10 +148,8 @@ def main():
             o.write(struct.pack("<8f", *v))
         for t in T:
             o.write(struct.pack("<3I", *t))
-    pam = salida.rsplit(".", 1)[0] + ".pam"
-    with open(pam, "wb") as o:
-        o.write(cabeza)
-        o.write(im.tobytes())
+    png = salida.rsplit(".", 1)[0] + ".png"
+    im.save(png, "PNG")
     print("%s: +%d v +%d t (globo r=%.0f en %s); atlas con el ojo en %d,%d" % (
         salida, len(CE), len(TE), r, a.centro, hx, hy))
 

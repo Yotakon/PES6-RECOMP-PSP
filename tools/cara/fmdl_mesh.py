@@ -18,7 +18,7 @@ Contenedor (little endian, "P6M1"):
 
 Coordenadas: FMDL (x lateral, y arriba, z delante) -> cara del juego
 (x delante, y arriba, z lateral) con la escala/centro medidos para PES 6.
-Salida .pam: el atlas tal cual (RGBA).
+Salida .png: el atlas tal cual (RGBA).
 
 Necesita numpy. Detalle: docs/49-cara-2021-pes6.md.
 """
@@ -185,15 +185,12 @@ def main():
             o.write(struct.pack("<3I", *t))
     print("%s: %d vertices, %d triangulos" % (a.salida, len(P), len(F)))
 
-    # atlas -> PAM RGBA (lo que lee el port)
+    # atlas -> PNG RGBA (lo que lee el port; del .pam de antes se sigue leyendo)
     from PIL import Image
     im = Image.open(a.atlas).convert("RGBA")
-    pam = a.salida.rsplit(".", 1)[0] + ".pam"
-    with open(pam, "wb") as o:
-        o.write(("P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n" %
-                 (im.width, im.height)).encode())
-        o.write(im.tobytes())
-    print("%s: %dx%d" % (pam, im.width, im.height))
+    png = a.salida.rsplit(".", 1)[0] + ".png"
+    im.save(png, "PNG")
+    print("%s: %dx%d" % (png, im.width, im.height))
 
 
 if __name__ == "__main__":
