@@ -94,10 +94,10 @@ def main():
     ap.add_argument("atlas")
     ap.add_argument("salida")
     ap.add_argument("--sin-dientes", action="store_true")
-    ap.add_argument("--cuello-y", type=float, default=-1400.0,
+    ap.add_argument("--cuello-y", type=float, default=-1290.0,
                     help="altura del corte del cuello (con --solo-cabeza)")
-    ap.add_argument("--cuello-radio", type=float, default=250.0,
-                    help="radio del corte circular del cuello")
+    ap.add_argument("--cuello-radio", type=float, default=1000.0,
+                    help="radio del corte circular del cuello (1000 = sin limite; manda el borde de la cabeza)")
     ap.add_argument("--solo-cabeza", action="store_true",
                     help="solo la malla 2 (cabeza); deja ojos/cejas del juego")
     a = ap.parse_args()
