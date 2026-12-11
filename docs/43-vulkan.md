@@ -146,7 +146,7 @@ Con eso se decide el siguiente recorte: si manda `kgsl-3d0`, el gasto es del dri
 swapchain, menos conjuntos de descriptores por textura, granulación de slabs más pequeña); si manda
 `libc_malloc`, es de nuestras estructuras o del juego.
 
-### Los tirones de ~1 s al entrar en cada escena: la tabla de tuberías (11/12/2026)
+### Los tirones de ~1 s al entrar en cada escena: la caché de tuberías en frío (11/12/2026)
 
 Los `[slow]` de 600–1030 ms de esos momentos eran **`waiting for the GE`**: el hilo del GE estaba
 recompilando tuberías. La tabla tenía un tope de 256 y, al llenarse, **tiraba todas** y las volvía a
@@ -155,3 +155,8 @@ nuevos eran 600–800 ms de parón.
 
 Ahora la tabla **crece** (256 → 512 → … hasta 4096) en vez de vaciarse, y el índice hash acompaña
 (`VK_PHASH 8192`). El registro de memoria dice también cuántas tuberías vivas hay (`pipelines N`).
+
+**Medido después**: con la caché ya caliente el partido va a 59,7–59,9 fps con peor cuadro de 17–33 ms y
+**solo 15 tuberías** vivas, así que los parones de 600–1030 ms eran la *compilación en frío* (la caché se
+había reiniciado al cambiar el shader: nombre nuevo, fichero vacío) y no el tope de la tabla. La tabla que
+crece se queda como red de seguridad.
