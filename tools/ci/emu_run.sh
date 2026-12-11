@@ -4,7 +4,7 @@
 # Uso: emu_run.sh "<factores>" <segundos de espera> <intervalo de captura>
 set -u
 CAMS=${1:-1.3}; WAIT=${2:-420}; STEP=${3:-30}
-PKG=com.pes6port; D=/sdcard/Android/data/$PKG/files
+PKG=com.pes6port; D=/storage/emulated/0/PES6Recomp   # la raiz de la app con permiso de almacenamiento (pick_root)
 cd "$(dirname "$0")/../.."
 sed '$d' tools/club_match.sh > /tmp/cm.sh
 ROOT=$PWD; source /tmp/cm.sh

@@ -13,7 +13,7 @@ set -u
 VARIANTS=${1:-"control modelo ubic-a ubic-b"}
 WAIT=${2:-200}
 STEP=${3:-20}
-PKG=com.pes6port; D=/sdcard/Android/data/$PKG/files
+PKG=com.pes6port; D=/storage/emulated/0/PES6Recomp   # la raiz de la app con permiso de almacenamiento (pick_root)
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 
@@ -41,6 +41,10 @@ kitinfo_env() {   # la variante -> PES6_KIT_INFO (el mismo lenguaje que config.t
 for v in $VARIANTS; do
     o=out/kit/$v; mkdir -p "$o"
     KITINFO=$(kitinfo_env "$v")
+    rm -rf "$TMP/kitmod"
+    python3 tools/ci/kitinfo_mod.py "$TMP/kitmod" "$v" || exit 1
+    adb shell rm -rf "$D/mods/kitinfo"
+    adb push "$TMP/kitmod" "$D/mods/kitinfo" >/dev/null || exit 1
     printf 'PES6_INPUT=%s\nPES6_VERSION=kitinfo\nPES6_KIT_LOG=1\nPES6_FPS_LOG=1\nPES6_KIT_INFO=%s\n' "$INPUT" "$KITINFO" > "$TMP/env.txt"
     adb push "$TMP/env.txt" "$D/env.txt" >/dev/null || exit 1
     adb shell am force-stop $PKG
