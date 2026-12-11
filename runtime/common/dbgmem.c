@@ -92,11 +92,13 @@ static int serve(int fd, const char *req) {
         reply(fd, rc ? "400 Bad Request" : "200 OK", "text/plain", out, (size_t)k);
         return 0;
     }
-    if (plen == 4 && (!strncmp(path, "/mem", 4) || !strncmp(path, "/ram", 4))) {
+    const int is_hex = plen == 4 && !strncmp(path, "/mem", 4);
+    const int is_raw = plen == 8 && !strncmp(path, "/ram.bin", 8);
+    if (is_hex || is_raw) {
         const unsigned long addr = query(query_str, "addr=");
         unsigned long len = query(query_str, "len=");
         if (!len) len = 64;
-        const int raw = !strncmp(path, "/ram", 4);
+        const int raw = is_raw;
         const unsigned long cap = raw ? (64u << 20) : (128u << 10);   /* hex is for reading by eye */
         if (len > cap) len = cap;
         static uint8_t buf[(256u << 10)];
