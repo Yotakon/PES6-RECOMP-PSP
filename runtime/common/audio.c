@@ -62,6 +62,7 @@ static atomic_int g_sink;
 static uint64_t g_dropped;
 static atomic_uint g_underruns;
 static int64_t g_boost_until_us;          /* host time until the deeper cushion is kept */
+static int g_probe_on = -1;               /* PES6_AUDIO_LOG=1 */
 static int g_resample = -1;               /* PES6_AUDIO_RESAMPLE=1: absorb a clock drift by resampling */
 
 static int64_t host_usec_now(void) {
@@ -174,6 +175,10 @@ static void hle_ChReserve(void) {
 static void hle_ChRelease(void) {
     channel *c = ch_arg();
     if (!c) { psp_ret(ERROR_AUDIO_INVALID_CH); return; }
+    if (g_probe_on > 0) {
+        const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
+        if (q) fprintf(stderr, "[audio] release with %u frames still queued (%.1f ms)\n", q, (double)q * 1000.0 / RATE);
+    }
     c->reserved = 0;
     psp_ret(0);
 }
@@ -234,7 +239,6 @@ void pes6_audio_flush(void) {
 /* PES6_AUDIO_LOG=1: once a second, the mixed peak (how close to clipping) and the least audio queued
  * (how close the ring came to running dry). A crackle without a frame drop is one of the two. */
 static uint64_t g_probe_frames, g_probe_peak, g_probe_minq = 0xFFFFFFFFu;
-static int g_probe_on = -1;
 
 unsigned pes6_audio_underruns(void) { return atomic_load(&g_underruns); }
 
@@ -244,13 +248,21 @@ int pes6_audio_sink_active(void) { return atomic_load(&g_sink); }
 /* Bring a mixed sample into 16 bits. Below the knee it is untouched; above,
  * it is bent smoothly towards full scale instead of being cut flat, so a loud
  * effect over the music is compressed rather than turned into crackle. */
-static inline int16_t soft_limit(int v) {
-    enum { KNEE = 22000, ROOM = 32767 - KNEE };
-    const int a = v < 0 ? -v : v;
-    if (a <= KNEE) return (int16_t)v;
-    const int over = a - KNEE;
-    const int lim = KNEE + (int)((int64_t)over * ROOM / (over + ROOM));
-    return (int16_t)(v < 0 ? -lim : lim);
+/* The PSP mixes in 16 bits and saturates: anything over full scale is clipped flat. A soft knee
+ * (what this used to do) compresses the loud passages instead, which is audible as a different timbre
+ * in chants and on goals. PES6_AUDIO_SOFT=1 brings the soft knee back. */
+static int g_soft = -1;
+static inline int16_t out_limit(int v) {
+    if (g_soft < 0) { const char *e = getenv("PES6_AUDIO_SOFT"); g_soft = !!(e && *e == '1'); }
+    if (g_soft) {
+        enum { KNEE = 22000, ROOM = 32767 - KNEE };
+        const int a = v < 0 ? -v : v;
+        if (a <= KNEE) return (int16_t)v;
+        const int over = a - KNEE;
+        const int lim = KNEE + (int)((int64_t)over * ROOM / (over + ROOM));
+        return (int16_t)(v < 0 ? -lim : lim);
+    }
+    return v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
 }
 
 /* Host audio thread: mix what the channels have queued into `out`. */
@@ -359,7 +371,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
             const int v = mix[i] * vol / 100;
             const unsigned a = (unsigned)(v < 0 ? -v : v);
             if (a > g_probe_peak) g_probe_peak = a;
-            out[i] = soft_limit(v);
+            out[i] = out_limit(v);
         }
         if (g_probe_on && queued_min < g_probe_minq) g_probe_minq = queued_min;
         if (g_probe_on) {
