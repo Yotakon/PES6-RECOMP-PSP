@@ -101,7 +101,7 @@ def main():
     mallas = fmdl(a.face)
     # las pestanas/lid van con OTRA textura (face_eyelash) y el contenedor admite
     # una sola; sin soporte multi-material se quedan fuera y no manchan el pomulo
-    usadas = [2] if a.solo_cabeza else [2, 4, 1, 3, 5, 6]
+    usadas = [0, 2] if a.solo_cabeza else [2, 4, 1, 3, 5, 6]
     Ps, Us, Fs, off = [], [], [], 0
     for i in usadas:
         P, U, I, mat = mallas[i]
@@ -109,9 +109,14 @@ def main():
             print("aviso: malla", i, "sin posicion/UV, se omite")
             continue
         Q = transforma(P)
+        T = I
+        if a.solo_cabeza and i == 0:
+            # de la malla de piel solo la parte de la cara (el cuello/pecho va en el cuerpo)
+            keep = Q[I][:, :, 1].mean(1) > -1290
+            T = I[keep]
         Ps.append(Q)
         Us.append(U)
-        Fs.append(I + off)
+        Fs.append(T + off)
         off += len(Q)
     if not a.sin_dientes:
         Po, Uo, Io, mat = fmdl(a.oral)[0]
