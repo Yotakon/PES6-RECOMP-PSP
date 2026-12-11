@@ -142,3 +142,14 @@ Flag 1 frente a flag 0: **99,0 dB** en las dos (la misma imagen). **0 errores de
 `ge_vk: hardware vertex transform on (push constants 192)`. No está probado en un teléfono: falta ver el
 partido y medir CPU con el flag encendido.
 
+En el CI (`.github/workflows/vulkan-replay.yml`, corridas 48725339944 con el flag apagado y 48726167171 con
+`PES6_GPU_XFORM=1` en el paso Comparar): **43,4 dB y 0 errores de validación en las dos**, con
+`ge_vk: hardware vertex transform on (push constants 192)` en la segunda. `Test APK` (48727709242, Vulkan)
+compila la APK con el shader nuevo (`libpes6_vk.so`).
+
+Nota para el futuro: el vector de prueba del CI lleva matrices identidad, así que comprueba el cableado
+(matriz, push constants, shader) pero no un caso raro de proyección; por eso se probó además en local con
+una escena girada. Si algún día vuelve la release `ge-dumps`, los fotogramas de partido son la prueba que
+falta.
+
+
