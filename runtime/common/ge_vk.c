@@ -991,7 +991,17 @@ void pes6_vk_set_window(void *w) {
 /* The pipeline cache lives in a file next to the settings: the driver rejects data from another driver
  * or GPU by itself, so a changed Turnip simply starts a new one. */
 static char g_pc_path[720];
-void pes6_vk_set_cache(const char *path) { snprintf(g_pc_path, sizeof g_pc_path, "%s", path ? path : ""); }
+/* The file is named after the shaders: a new Shader means a new cache, so a driver can never reuse a
+ * pipeline compiled for an older layout (a black screen after changing the vertex layout). */
+void pes6_vk_set_cache(const char *path) {
+    if (!path || !*path) { g_pc_path[0] = 0; return; }
+    uint32_t h = 2166136261u;
+    const uint32_t *w[2] = { ge_vert_spv, ge_frag_spv };
+    const size_t n[2] = { sizeof ge_vert_spv, sizeof ge_frag_spv };
+    for (int k = 0; k < 2; k++)
+        for (size_t i = 0; i < n[k]; i++) { h ^= w[k][i]; h *= 16777619u; }
+    snprintf(g_pc_path, sizeof g_pc_path, "%s.%08x", path, h);
+}
 
 static void vk_cache_open(void) {
     if (G.pcache) return;
