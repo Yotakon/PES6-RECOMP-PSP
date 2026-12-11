@@ -519,7 +519,8 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->android) kind[n++] = ROW_SCREEN;
         kind[n++] = ROW_RATE;                           /* PES6-RECOMP: no camera row, the original game's */
         break;
-    case CAT_CTL:  if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; kind[n++] = ROW_PADMAP; kind[n++] = ROW_PAD; } break;
+    case CAT_CTL:                        /* Hide pad, right under the virtual pad it hides */
+        if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; kind[n++] = ROW_PAD; kind[n++] = ROW_PADMAP; } break;
     case CAT_AUD:
         kind[n++] = ROW_VOL; kind[n++] = ROW_VOLMUS; kind[n++] = ROW_VOLAMB;
         kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
