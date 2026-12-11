@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define PES6_SITE(name, prog, addr, what) void (*psp_site_##name)(void);
 #include "pes6_sites.h"
@@ -80,6 +81,13 @@ static int map_load(mapt *m, const char *file) {
         int transp = 255;
         while (*p == ' ' || *p == '\t' || *p == ',') p++;
         if (*p >= '0' && *p <= '9') transp = atoi(p) > 255 ? 255 : atoi(p);
+        /* A .mesh/.png/.pam is not a game face/hair entry (those are PSP model blocks):
+         * loading one as the player's face is a null call when the match starts. */
+        const char *dot = strrchr(a, '.');
+        if (dot && (!strcasecmp(dot, ".mesh") || !strcasecmp(dot, ".png") || !strcasecmp(dot, ".pam"))) {
+            fprintf(stderr, "[kserv] %s: linea %d ignorada (%s no es una entrada del juego)\n", file, id, a);
+            continue;
+        }
         int dup = 0;
         for (int i = 0; i < m->n; i++) if (m->e[i].id == id) { dup = 1; break; }   /* the first line of a player wins */
         if (dup || id <= 0) continue;
