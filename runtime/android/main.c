@@ -84,6 +84,7 @@ void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, cons
 #include "version.h"
 #include "afs_mods.h"
 #include "vifmods.h"
+#include "mesh.h"
 #include "patch.h"
 
 #include <jni.h>
@@ -3290,6 +3291,7 @@ void android_main(struct android_app *app) {
     snprintf(mods, sizeof mods, "%s/mods", dir);
     extract_mods(app->activity->assetManager, mods);
     pes6_vif_scan(mods);                         /* mods/<id>/models/*.vif: se leen al cargar */
+    pes6_mesh_scan(mods);                        /* mods/faces/*.mesh (P6M1): caras/pelo */
     snprintf(g_iso_path, sizeof g_iso_path, "%s", iso);
     psp_io_set_root(dir);                       /* the lobby's net_id (online.c) lives there too */
     const pes6_version *version = choose_version(dir, mods);

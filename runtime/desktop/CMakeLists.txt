@@ -86,6 +86,7 @@ add_executable(pes6
     ../common/version.c
     ../common/afs_mods.c
     ../common/vif.c
+    ../common/mesh.c
     ../common/vifmods.c
     ../common/patch.c
     ../common/pcof.c
