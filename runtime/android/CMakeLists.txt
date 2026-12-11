@@ -111,7 +111,7 @@ set_source_files_properties(
 # tools/spv2c.py). libpes6.so (loader.c) chooses between them when the app starts.
 option(PES6_VULKAN "also build the Vulkan engine (libpes6_vk.so)" OFF)
 function(pes6_engine name vulkan)
-    add_library(${name} SHARED main.c "${COMMON}/ge.c" $<TARGET_OBJECTS:pes6_core>)
+    add_library(${name} SHARED main.c "${COMMON}/ge.c" "${COMMON}/dbgmem.c" $<TARGET_OBJECTS:pes6_core>)
     target_include_directories(${name} PRIVATE "${GEN}" "${GEN_OVL}" "${PSPRECOMP}/include" "${COMMON}"
         "${PES6_ROOT}/runtime/desktop" "${GLUE}")
     target_compile_definitions(${name} PRIVATE PES6_HAVE_GL=1)

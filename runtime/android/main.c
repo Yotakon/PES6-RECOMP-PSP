@@ -61,6 +61,7 @@ void pes6_vk_set_cache(const char *path);
 #include "../desktop/rbprobe.h"
 #include "atrac.h"
 #include "audio.h"
+#include "dbgmem.h"
 #include "commentary.h"
 #include "widescreen.h"
 #include "tuning.h"
@@ -3129,6 +3130,13 @@ void android_main(struct android_app *app) {
     pes6_audio_init();
     pes6_net_init();
     pes6_osk_init();
+    {   /* PES6_DEBUG_SERVER=1: read and poke the guest's memory from a PC on the same Wi-Fi */
+        const char *e = getenv("PES6_DEBUG_SERVER");
+        if (e && *e && *e != '0') {
+            const char *p = getenv("PES6_DEBUG_PORT");
+            pes6_dbgmem_start(p && *p ? atoi(p) : 8080);
+        }
+    }
     {
         pthread_t t;
         if (pthread_create(&t, NULL, wifi_thread, app->activity) == 0) {

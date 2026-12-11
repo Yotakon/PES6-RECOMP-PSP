@@ -71,6 +71,7 @@ add_executable(pes6
     ../common/h264.c
     ../common/at3.c
     ../common/audio.c
+    ../common/dbgmem.c
     ../common/commentary.c
     ../common/widescreen.c
     ../common/tuning.c

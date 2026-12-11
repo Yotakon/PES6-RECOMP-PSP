@@ -29,6 +29,7 @@
 #include "mpeg.h"
 #include "atrac.h"
 #include "audio.h"
+#include "dbgmem.h"
 #include "net.h"
 #include "osk.h"
 #include "online.h"
@@ -572,6 +573,13 @@ int main(int argc, char **argv) {
     pes6_audio_init();
     pes6_net_init();
     pes6_osk_init();
+    {   /* PES6_DEBUG_SERVER=1: read and poke the guest's memory from another machine */
+        const char *e = getenv("PES6_DEBUG_SERVER");
+        if (e && *e && *e != '0') {
+            const char *p = getenv("PES6_DEBUG_PORT");
+            pes6_dbgmem_start(p && *p ? atoi(p) : 8080);
+        }
+    }
     {   /* online lobby (docs/41): from the menu's Online page, or PES6_LOBBY for a scripted test */
         const char *lobby = getenv("PES6_LOBBY");
         if (lobby && *lobby) {
