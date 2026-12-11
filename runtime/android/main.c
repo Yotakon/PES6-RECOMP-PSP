@@ -83,6 +83,7 @@ void pes6_vk_set_driver(const char *dir, const char *name, const char *tmp, cons
 #include "product.h"
 #include "version.h"
 #include "afs_mods.h"
+#include "vifmods.h"
 #include "patch.h"
 
 #include <jni.h>
