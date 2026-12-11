@@ -99,6 +99,48 @@ static void camera_modes_init(void) {
     fprintf(stderr, "\n");
 }
 
+/* Who asks for the camera: the match camera and the cinematics (goal, card, substitution, replay) all
+ * live in the match scene, so the scene cannot tell them apart. Each call is counted by its return
+ * address, with the eye height it came with; PES6_CAM_LOG prints the table every 10 s. */
+#define CAM_RA_MAX 32
+static struct { uint32_t ra; uint32_t n; float eye; uint32_t scene; } g_cam_ra[CAM_RA_MAX];
+static int g_cam_nra;
+
+static void camera_note_ra(void) {
+    const uint32_t ra = psp_cpu.r[31];
+    const float eye = rd_f(CAM_EYE + 4u);
+    for (int i = 0; i < g_cam_nra; i++)
+        if (g_cam_ra[i].ra == ra) { g_cam_ra[i].n++; g_cam_ra[i].eye = eye; g_cam_ra[i].scene = pes6_scene(); return; }
+    if (g_cam_nra < CAM_RA_MAX) {
+        g_cam_ra[g_cam_nra].ra = ra;
+        g_cam_ra[g_cam_nra].n = 1;
+        g_cam_ra[g_cam_nra].eye = eye;
+        g_cam_ra[g_cam_nra].scene = pes6_scene();
+        g_cam_nra++;
+    }
+}
+
+/* Callers whose camera is a cinematic (goal, card, substitution, replay): PES6_CAM_SKIP_RA with their
+ * return addresses, comma separated, keeps the game's camera there and the match one in play. Empty by
+ * default; the [cam] table says which addresses are which. */
+static uint32_t g_cam_skip[8];
+static int g_cam_nskip = -1;
+static int camera_ra_skipped(void) {
+    if (g_cam_nskip < 0) {
+        g_cam_nskip = 0;
+        const char *e = getenv("PES6_CAM_SKIP_RA");
+        if (e && *e) {
+            char buf[160];
+            snprintf(buf, sizeof buf, "%s", e);
+            for (char *p = strtok(buf, ","); p && g_cam_nskip < 8; p = strtok(NULL, ","))
+                g_cam_skip[g_cam_nskip++] = (uint32_t)strtoul(p, NULL, 0);
+        }
+        if (g_cam_nskip) fprintf(stderr, "[camera] the game's camera for %d callers (cinematics)\n", g_cam_nskip);
+    }
+    for (int i = 0; i < g_cam_nskip; i++) if (psp_cpu.r[31] == g_cam_skip[i]) return 1;
+    return 0;
+}
+
 static int camera_mode_ok(void) {
     if (g_ncam_modes < 0) return 1;
     const int m = (int)(psp_read32(CAM_MODE) & 0xFF);
@@ -111,6 +153,8 @@ static float camera_distance(float eye_y) {
 }
 
 static void camera_farther(void) {
+    camera_note_ra();
+    if (camera_ra_skipped()) { psp_orig_camera_build_view(); return; }
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !camera_mode_ok()) {
         psp_orig_camera_build_view();
@@ -158,6 +202,8 @@ static float low_focal(void) {
 }
 
 static void camera_focal_ramp(void) {
+    camera_note_ra();
+    if (camera_ra_skipped()) { psp_orig_camera_update_matrices(); return; }
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded() ||
         !camera_mode_ok()) {
@@ -189,9 +235,17 @@ static void camera_log_task(void) {
     last_scene = sc; last_y = y; last_f = f;
     /* The camera object's mode (camera_clamp_by_mode reads it): the candidate for telling gameplay from
      * the match's cinematics (the PES 2011 research, kitserver11/HALLAZGOS.md and docs/25). */
-    fprintf(stderr, "[cam] scene %u mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f view %s\n",
+    fprintf(stderr, "[cam] scene %u mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f "
+            "ra %08X view %s\n",
             sc, psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
-            1.0f + (low_focal() - 1.0f) * (1.0f - t), psp_hook_camera_build_view ? "hook" : "game");
+            1.0f + (low_focal() - 1.0f) * (1.0f - t), psp_cpu.r[31], psp_hook_camera_build_view ? "hook" : "game");
+    if (g_cam_nra) {                 /* every distinct camera caller: who, how often and with what eye */
+        for (int i = 0; i < g_cam_nra; i++)
+            fprintf(stderr, "[cam] caller %08X calls %u scene %u eye %.0f\n",
+                    g_cam_ra[i].ra, g_cam_ra[i].n, g_cam_ra[i].scene, g_cam_ra[i].eye);
+        g_cam_nra = 0;
+        memset(g_cam_ra, 0, sizeof g_cam_ra);
+    }
 }
 
 /* Master League probe (PES6_ML_LOG=1): which growth candidates run, when, and with what arguments */
