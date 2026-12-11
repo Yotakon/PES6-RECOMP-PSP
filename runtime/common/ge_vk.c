@@ -670,17 +670,24 @@ static void vk_del_free(const vk_del *d) {
 }
 
 static void vk_del_push(const vk_del *d) {
-    if (g_ndel == (int)(sizeof g_del / sizeof g_del[0])) { vk_del_free(d); return; }   /* full: the old way */
+    if (g_ndel == (int)(sizeof g_del / sizeof g_del[0])) {   /* full: wait the frames, then free (correct, and rare) */
+        vk_wait_all();
+        vk_del_free(d);
+        return;
+    }
     g_del[g_ndel] = *d;
     g_del[g_ndel].frames = VK_NFRAMES;
     g_ndel++;
 }
 
 static void vk_del_tick(void) {
+    int freed = 0;                       /* a burst of destroys in one frame is a stall: at most 16 */
     for (int i = 0; i < g_ndel;) {
         if (--g_del[i].frames <= 0) {
+            if (freed == 16) { g_del[i].frames = 1; i++; continue; }
             vk_del_free(&g_del[i]);
             g_del[i] = g_del[--g_ndel];
+            freed++;
         } else i++;
     }
 }
@@ -895,8 +902,10 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     }
     /* The transition to shader-read goes in one barrier for the whole burst (vk_up_flush), like
      * PPSSPP's VulkanBarrierBatch: one call for N images instead of one per texture. */
-    if (f->up_n < (int)(sizeof f->up_img / sizeof f->up_img[0])) f->up_img[f->up_n++] = e->img;
-    else vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    int dup = 0;
+    for (int i = 0; i < f->up_n; i++) if (f->up_img[i] == e->img) { dup = 1; break; }
+    if (!dup && f->up_n < (int)(sizeof f->up_img / sizeof f->up_img[0])) f->up_img[f->up_n++] = e->img;
+    else if (!dup) vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
     /* Submitted with the rest of the burst by vk_up_flush(); the reads of the staging ring are only
      * waited on if it wraps (below) or the texture/target is rebuilt. */
@@ -1414,6 +1423,9 @@ static void vk_frame_ready(void) {
 static void vk_up_flush(void) {
     vk_frame *f = &G.fr[G.fidx];
     if (!f->up_open) return;
+    /* The fence of the slot's previous upload may still be pending (another flush in this same frame):
+     * vkResetFences on a pending fence is invalid, and some drivers then serialize the queue. */
+    if (f->up_pending) { vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX); f->up_pending = 0; }
     if (f->up_n > 0) {
         VkImageMemoryBarrier ib[96];
         memset(ib, 0, sizeof ib);
