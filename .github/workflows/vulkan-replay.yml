@@ -33,8 +33,6 @@ jobs:
           FLAGS="-O2 -w -DPSP_MEM_FAST -Iruntime/common -Ithird_party/psprecomp/include -I/tmp"
           gcc $FLAGS tools/ge_dump/ge_replay.c $LIB -lz -lm -lpthread -o /tmp/replay_sw
           gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_vk
-          # Anillo del transform lleno a proposito: las primitivas que no caben vuelven a la CPU.
-          gcc $FLAGS -DXF_MAX_BLOCKS=0 -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_cap
           gcc $FLAGS -DPES6_HAVE_GL tools/ge_dump/ge_replay.c $LIB -lEGL -lGLESv2 -lz -lm -lpthread -o /tmp/replay_gl
       - name: Fotogramas
         env:
@@ -42,7 +40,6 @@ jobs:
         run: |
           mkdir /tmp/d
           python3 tools/ge_dump/synth.py /tmp/d/msynth.bin
-          python3 tools/ge_dump/synth_skin.py /tmp/d/mskin.bin     # con huesos: la etapa 2
           if gh release download ge-dumps --pattern ge-dumps.tar.gz --dir /tmp -R Yotakon/PES-PSP; then
             tar -xzf /tmp/ge-dumps.tar.gz -C /tmp/d
           else
@@ -54,10 +51,8 @@ jobs:
             f=$(basename $bin .bin); f=${f#m}
             /tmp/replay_sw $bin /tmp/sw$f.ppm 2>/dev/null
             # La RAM del backend, medida (máximo residente del proceso) además del fotograma.
-            # PES6_GPU_XFORM=1 (rama gpu-transform): así el fotograma pasa por la transformación de
-            # vértices en la GPU; en la app va apagada por defecto.
             /usr/bin/time -f '%M' -o /tmp/rss.$f.txt \
-              env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation PES6_GPU_XFORM=1 /tmp/replay_vk $bin /tmp/vk$f.ppm > /tmp/vk$f.log 2>&1 || { tail -40 /tmp/vk$f.log; exit 1; }
+              env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation /tmp/replay_vk $bin /tmp/vk$f.ppm > /tmp/vk$f.log 2>&1 || { tail -40 /tmp/vk$f.log; exit 1; }
             echo "maxrss $f: $(cat /tmp/rss.$f.txt) KB"
             grep '^ge_vk' /tmp/vk$f.log || true
             echo "validacion $f: $(grep -c 'Validation Error' /tmp/vk$f.log) errores"
@@ -73,23 +68,6 @@ jobs:
               python3 tools/ge_dump/psnr.py /tmp/sw$f.ppm /tmp/d/pp$f.png /tmp/vk$f.ppm /tmp/d/pp$f.png
             fi
           done
-          # Etapa 2 (PES6_GPU_XFORM=2): la escena con huesos pasa por el skinning, la luz y la niebla
-          # del shader; el rasterizador de software hace las mismas cuentas en la CPU y es la
-          # referencia. Aqui los pesos son u8, asi que la tolerancia es la de la cuantizacion.
-          /tmp/replay_sw /tmp/d/mskin.bin /tmp/swskin.ppm 2>/dev/null
-          env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation PES6_GPU_XFORM=2 \
-            /tmp/replay_vk /tmp/d/mskin.bin /tmp/vkskin.ppm > /tmp/vkskin.log 2>&1 || { tail -40 /tmp/vkskin.log; exit 1; }
-          echo "validacion skin: $(grep -c 'Validation Error' /tmp/vkskin.log) errores"
-          ps=$(python3 tools/ge_dump/psnr.py /tmp/vkskin.ppm /tmp/swskin.ppm | grep -o '[0-9.]* dB' | cut -d' ' -f1)
-          awk -v v="$ps" 'BEGIN { if (v < 38) { printf "::error::PSNR de la etapa 2 en %.1f dB (< 38)\n", v; exit 1 } }'
-          echo "PSNR skin: $ps dB" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Con el anillo lleno desde el principio (0 bloques) todo se dibuja en la CPU y la imagen
-          # tiene que seguir cuadrando.
-          env PES6_GPU_XFORM=2 /tmp/replay_cap /tmp/d/mskin.bin /tmp/vkcap.ppm > /tmp/vkcap.log 2>&1 || { tail -40 /tmp/vkcap.log; exit 1; }
-          grep -q "the transform ring filled" /tmp/vkcap.log || { echo "::error::el tope del anillo no se probo"; exit 1; }
-          pc=$(python3 tools/ge_dump/psnr.py /tmp/vkcap.ppm /tmp/swskin.ppm | grep -o '[0-9.]* dB' | cut -d' ' -f1)
-          awk -v v="$pc" 'BEGIN { if (v < 38) { printf "::error::PSNR con el anillo lleno en %.1f dB (< 38)\n", v; exit 1 } }'
-          echo "PSNR anillo lleno: $pc dB" | tee -a "$GITHUB_STEP_SUMMARY"
           # Memoria: el mayor de los fotogramas, con un techo que solo salta si algo se desborda de verdad.
           max=0
           for r in /tmp/rss.*.txt; do [ -f "$r" ] || continue; v=$(cat "$r"); [ -n "$v" ] && [ "$v" -gt "$max" ] && max=$v; done

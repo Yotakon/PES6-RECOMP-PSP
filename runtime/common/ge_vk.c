@@ -318,15 +318,7 @@ void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow) { if (wrap) *wrap = g_vwra
 #define VK_MAX_SC       8
 #define OV_STRIDE       40                /* the touch controls' vertex: 10 floats (main.c ov_vert) */
 
-/* The vertex the GPU sees. x/y/z/w are clip space, or the model position (w = 1) with the hardware
- * transform on; wt/nrm are the skinning weights and the model normal for its second stage. */
-typedef struct {
-    float x, y, z, w, u, v;
-    uint32_t col;
-    float fog;
-    uint8_t wt[8];               /* weights 0..7, 0..255 (PES6_GPU_XFORM=2) */
-    int16_t nrm[4];              /* the model normal, 16-bit signed */
-} gl_vert;
+typedef struct { float x, y, z, w, u, v; uint32_t col; float fog; } gl_vert;
 
 typedef struct {
     uint32_t addr;
@@ -357,8 +349,7 @@ typedef struct {
     int opaque;
 } gl_tex;
 
-/* Push constants, the state of one draw. `xm`/`gx` are the hardware vertex transform (docs/43):
- * with gx.x != 0 a_pos is a model-space position and the vertex shader multiplies it by xm. */
+/* Push constants: the state of one draw. */
 typedef struct {
     float xf[4], zw[4], ts[4];
     int32_t tm[4], at[4];
@@ -381,7 +372,6 @@ typedef struct {
     VkDeviceMemory vmem, smem, tmem;
     void *vmap, *smap, *tmap;
     VkDeviceSize voff, ssize, toff, vsize;
-    VkDeviceSize xoff;               /* bytes written so far */
     VkCommandBuffer upcb;            /* the frame's texture uploads: one command buffer, one submit */
     VkFence ufence;
     int up_open, up_pending;
@@ -436,9 +426,6 @@ static struct {
     VkFramebuffer sc_fb[VK_MAX_SC];
     VkRenderPass ov_rp;
     VkPipelineLayout ov_pl;
-    VkBuffer xfbuf;                  /* the skinned draws' blocks (docs/43) */
-    VkDeviceMemory xfmem;
-    void *xfmap;
     VkPipeline ov_pipe, ov_alpha_pipe;
     VkShaderModule ov_vs, ov_fs;
     VkSampler font_samp;
@@ -644,27 +631,12 @@ static void vk_make_samplers(void) {
     }
 }
 
-/* ---- the skinned draws' block (docs/43) ----
- * One host-visible buffer with a fixed region per frame. Every skinned draw of a flush gets a block
- * with its bones, lights and fog, and the draw binds it with a dynamic offset: no descriptor set is
- * touched per draw. */
-#define VK_XF_BLOCK  1024
-/* One ring for every frame: block 0 is kept zero (a draw with no transform reads it as "mode 0")
- * and each flush takes the blocks after the last. It wraps only when the GPU is done with it. */
-#define VK_XF_RING   ((VkDeviceSize)VK_XF_BLOCK * (XF_MAX_BLOCKS + 1))
-static VkDeviceSize g_xf_used = VK_XF_BLOCK;   /* first free block */
-static int g_xf_wraps, g_xf_warn;
-
 static void vk_write_sets(gl_tex *e) {
-    VkDescriptorBufferInfo bi = { G.xfbuf, 0, VK_XF_BLOCK };
     for (int i = 0; i < 16; i++) {
         VkDescriptorImageInfo di = { G.sampler[i], e->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
-        VkWriteDescriptorSet w[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }, { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
-        w[0].dstSet = e->set[i]; w[0].dstBinding = 0; w[0].descriptorCount = 1;
-        w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[0].pImageInfo = &di;
-        w[1].dstSet = e->set[i]; w[1].dstBinding = 1; w[1].descriptorCount = 1;
-        w[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC; w[1].pBufferInfo = &bi;
-        vkUpdateDescriptorSets(G.dev, 2, w, 0, NULL);
+        VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+        w.dstSet = e->set[i]; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &di;
+        vkUpdateDescriptorSets(G.dev, 1, &w, 0, NULL);
     }
 }
 
@@ -1083,17 +1055,14 @@ static VkPipeline vk_pipeline_make(const vk_key *k) {
     st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = G.vs; st[0].pName = "main";
     st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = G.fs; st[1].pName = "main"; st[1].pSpecializationInfo = &sp;
     VkVertexInputBindingDescription bd = { 0, sizeof(gl_vert), VK_VERTEX_INPUT_RATE_VERTEX };
-    VkVertexInputAttributeDescription ad[7] = {
+    VkVertexInputAttributeDescription ad[4] = {
         { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
         { 1, 0, VK_FORMAT_R32G32_SFLOAT, 4 * sizeof(float) },
         { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, 6 * sizeof(float) },
-        { 3, 0, VK_FORMAT_R32_SFLOAT, 7 * sizeof(float) },
-        { 4, 0, VK_FORMAT_R8G8B8A8_UNORM, 8 * sizeof(float) },      /* weights 0..3 */
-        { 5, 0, VK_FORMAT_R8G8B8A8_UNORM, 9 * sizeof(float) },      /* weights 4..7 */
-        { 6, 0, VK_FORMAT_R16G16B16A16_SNORM, 10 * sizeof(float) } };/* the model normal */
+        { 3, 0, VK_FORMAT_R32_SFLOAT, 7 * sizeof(float) } };
     VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
     vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &bd;
-    vi.vertexAttributeDescriptionCount = 7; vi.pVertexAttributeDescriptions = ad;
+    vi.vertexAttributeDescriptionCount = 4; vi.pVertexAttributeDescriptions = ad;
     VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
     ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
@@ -1390,12 +1359,8 @@ int pes6_ge_gl_enable(int scale) {
         fprintf(stderr, "ge_vk: push constants %u < %u: PES6_GPU_XFORM not available\n",
                 props.limits.maxPushConstantsSize, (unsigned)sizeof(vk_pc));
     } else {
-        g_xf_backend = 2;                    /* unskinned and skinned (docs/43) */
-        _Static_assert(sizeof(vk_pc) <= 128, "a Vulkan device must take the draw state");
+
     }
-    if (getenv("PES6_GPU_XFORM"))
-        fprintf(stderr, "ge_vk: hardware vertex transform %s (push constants %u)\n",
-                g_xf_backend ? "on" : "unavailable", g_pc_bytes);
     vkGetPhysicalDeviceMemoryProperties(G.phys, &G.mem);
     VkPhysicalDeviceFeatures feat;
     vkGetPhysicalDeviceFeatures(G.phys, &feat);
@@ -1462,26 +1427,18 @@ int pes6_ge_gl_enable(int scale) {
     }
     G.rp = G.rpv[0];
 
-    /* Binding 0 the texture; binding 1 the skinned draw's bones, lights and fog (dynamic offset). */
-    VkDescriptorSetLayoutBinding lb[2] = {
-        { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
-        { 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL } };
+    VkDescriptorSetLayoutBinding lb = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
     VkDescriptorSetLayoutCreateInfo li = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-    li.bindingCount = 2; li.pBindings = lb;
+    li.bindingCount = 1; li.pBindings = &lb;
     VKOK(vkCreateDescriptorSetLayout(G.dev, &li, NULL, &G.dsl));
     VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes };
     VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
     pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
     VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.pl));
-    VkDescriptorPoolSize ps[2] = {
-        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16 * (GL_TEX_CACHE + 2) },
-        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 16 * (GL_TEX_CACHE + 2) } };
+    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16 * (GL_TEX_CACHE + 2) };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-    dpi.maxSets = 16 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
+    dpi.maxSets = 16 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
-    if (vk_make_buffer(VK_XF_RING, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-                       &G.xfbuf, &G.xfmem, &G.xfmap) != 0) return -1;
-    memset(G.xfmap, 0, VK_XF_BLOCK);             /* block 0: "no hardware transform" */
     VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
     mi.codeSize = sizeof ge_vert_spv; mi.pCode = ge_vert_spv;
     VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.vs));
@@ -1597,9 +1554,6 @@ typedef struct {
     int clamp_u, clamp_v;
     int sx0, sy0, sx1, sy1;
     float xf[4], zf[2], tex_size[2];
-    float mx[16];                    /* model -> clip, when gx: the shader does the transform (docs/43) */
-    int gx;                          /* 0 off, 1 unskinned, 2 skinned (the shader does the bones too) */
-    int bone;                        /* the block with the bones, lights and fog of a skinned draw */
     int flat, clear, clear_color, clear_alpha, clear_depth;
     int tex_func, tex_alpha, linear, mip;
     int dither;                  /* store as 5 bits a channel, after the GE's matrix */
@@ -1763,8 +1717,6 @@ static int gl_full_clear(const gl_cmd *cmd) {
 /* Where the commands being recorded stand: the open pass and what is bound in it. */
 typedef struct {
     int tgt; VkPipeline pipe; VkDescriptorSet set; VkBuffer vbuf; VkDeviceSize vbase;
-    VkDeviceSize xbase;              /* this flush's first block in the ring */
-    uint32_t xoff;                   /* the dynamic offset bound for binding 1 */
     int have_vp, have_sc, have_bc, have_pc;                 /* dynamic state already set in this command buffer */
     int idx;                                                 /* the command being run (its place in g_cmds) */
     int end_frame;                                           /* this flush ends the frame: last passes need not keep their depth */
@@ -1775,7 +1727,7 @@ typedef struct {
 static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
     if (!rs->tgt) return;
     vkCmdEndRenderPass(cb);
-    rs->tgt = 0; rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE; rs->xoff = ~0u;
+    rs->tgt = 0; rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE;
 }
 
 /* Apply one command's state and draw it from the bound vertex buffer. */
@@ -1882,13 +1834,9 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     if (!rs->have_bc || memcmp(rs->bc, blendc, sizeof blendc)) { vkCmdSetBlendConstants(cb, blendc); memcpy(rs->bc, blendc, sizeof blendc); rs->have_bc = 1; }
     const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
     VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? 8 : 0)];
-    /* Without a block the draw reads the zeroed first one: mode 0, the CPU did everything. */
-    const uint32_t xoff = st->bone >= 0
-        ? (uint32_t)(rs->xbase + (VkDeviceSize)st->bone * VK_XF_BLOCK)
-        : 0;                                     /* the zero block */
-    if (ds != rs->set || xoff != rs->xoff) {
-        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 1, &xoff);
-        rs->set = ds; rs->xoff = xoff;
+    if (ds != rs->set) {
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 0, NULL);
+        rs->set = ds;
     }
     if (!rs->have_pc || memcmp(&rs->pc, &pc, sizeof pc)) {
         vkCmdPushConstants(cb, G.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes, &pc);
@@ -1972,31 +1920,14 @@ static void gl_flush(void) {
     }
     memcpy((char *)f->vmap + f->voff, G.verts, (size_t)bytes);
     /* The skinned blocks of this flush go into the frame's region; the draw binds its own. */
-    const VkDeviceSize xbytes = (VkDeviceSize)g_xf_nblocks * VK_XF_BLOCK;
-    if (g_xf_used + xbytes > VK_XF_RING) {       /* the ring is full: wait for the GPU, start over */
-        vkQueueWaitIdle(G.queue);
-        g_xf_used = VK_XF_BLOCK;
-        g_xf_wraps++;
-        if (G.xfmap) memset(G.xfmap, 0, VK_XF_BLOCK);
-    }
-    const VkDeviceSize xbase = g_xf_used;
-    if (xbytes) memcpy((char *)G.xfmap + xbase, g_xf_blocks, (size_t)xbytes);
-    g_xf_used += xbytes;
-    if (g_xf_capped && !g_xf_warn) {
-        g_xf_warn = 1;
-        fprintf(stderr, "ge_vk: the transform ring filled (%d blocks): %d primitives on the CPU\n",
-                XF_MAX_BLOCKS, g_xf_capped);
-        if (g_xf_wraps) fprintf(stderr, "ge_vk: transform ring wraps %d\n", g_xf_wraps);
-    }
     vk_rs rs = { 0 };
-    rs.vbuf = f->vbuf; rs.vbase = f->voff; rs.xoff = ~0u;
-    rs.xbase = xbase;
+    rs.vbuf = f->vbuf; rs.vbase = f->voff;
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     GL_T(3);                         /* vertex copy */
     VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
     ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
     VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = g_xf_nblocks = 0; g_xf_last1 = -1; g_flush_seq++; return; }
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = 0; g_flush_seq++; return; }
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
@@ -2015,8 +1946,7 @@ static void gl_flush(void) {
     GL_T(4);                         /* record + submit */
     g_gl_flushes++;
     g_gl_ns[0] += g_ncmds;           /* reused as a command counter */
-    g_ncmds = g_nverts = g_xf_nblocks = 0;
-    g_xf_last1 = -1;
+    g_ncmds = g_nverts = 0;
     g_flush_seq++;
 }
 /* Queue the n transformed vertices in g_verts as primitive `type`. */
@@ -2026,7 +1956,6 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
 
     gl_state st;
     memset(&st, 0, sizeof st);                   /* padding too: states are compared with memcmp */
-    st.bone = -1;                                /* no block: the draw reads the zero one */
     const uint32_t fbp = ((S.cmd[C_FBW] & 0xFF0000u) << 8) | S.cmd[C_FBP];
     gl_target *tg = gl_find_target(fbp, 1);
     if (!tg) return;
@@ -2034,10 +1963,6 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     st.fbo = (int)(tg - G.target) + 1;
     st.sx0 = c->sx0; st.sy0 = c->sy0; st.sx1 = c->sx1; st.sy1 = c->sy1;
     st.wide = G.wide;
-    if (!screen && g_xf_prim) {          /* the matrix and the mode travel in the draw's block */
-        st.gx = g_xf_prim;
-        st.bone = g_xf_bone;
-    }
     const float pad = (float)(G.wide - 480) / 2.0f;
     if (screen) {
         st.xf[0] = 1; st.xf[2] = 1; st.zf[0] = 1;
@@ -2090,8 +2015,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
 #define PUT(SRC) do { const svert *_v = (SRC); \
         if (through) gl_put(&out[count++], _v->x, _v->y, _v->z, 1, _v->u, _v->v, _v->col, 1.0f); \
         else         gl_put(&out[count++], _v->cx, _v->cy, _v->cz, _v->cw, _v->u, _v->v, _v->col, _v->fog); \
-        if (g_xf_prim == 2) { memcpy(out[count - 1].wt, _v->wt, sizeof out[0].wt); \
-                              memcpy(out[count - 1].nrm, _v->nrm, sizeof out[0].nrm); } } while (0)
+        } while (0)
     if (type == 6) {
         for (uint32_t i = 0; i + 1 < n; i += 2) {
             const svert *a = &g_verts[i], *b = &g_verts[i + 1];
@@ -2203,8 +2127,7 @@ static void vk_rot_quad(VkCommandBuffer cb) {
     memcpy((char *)f->vmap + off, v, sizeof v);
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     vk_ov_begin(cb);
-    const uint32_t zero_off = 0;             /* binding 1 is dynamic; the overlay does not read it */
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &G.rtex.set[0], 1, &zero_off);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &G.rtex.set[0], 0, NULL);
     const float pc[3] = { (float)G.lg_w, (float)G.lg_h, (float)G.rot };
     vkCmdPushConstants(cb, G.ov_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof pc, pc);
     vkCmdBindVertexBuffers(cb, 0, 1, &f->vbuf, &off);
@@ -2322,8 +2245,7 @@ static void vk_opaque(VkCommandBuffer cb) {
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     if (!G.pend.in_ov) vk_ov_begin(cb);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_alpha_pipe);
-    const uint32_t zero_off = 0;
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &G.dummy.set[0], 1, &zero_off);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &G.dummy.set[0], 0, NULL);
     const float pc[3] = { 1.0f, 1.0f, 0.0f };
     vkCmdPushConstants(cb, G.ov_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof pc, pc);
     vkCmdBindVertexBuffers(cb, 0, 1, &f->vbuf, &off);
@@ -2389,8 +2311,7 @@ void pes6_vk_overlay(const void *verts, int n, int w, int h) {
     VkCommandBuffer cb = G.pend.cb;
     if (!G.pend.in_ov) vk_ov_begin(cb);
     VkDescriptorSet ds = G.font.img_valid ? G.font.set[0] : G.dummy.set[0];
-    const uint32_t zero_off = 0;
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &ds, 1, &zero_off);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.ov_pl, 0, 1, &ds, 0, NULL);
     const float size[3] = { (float)w, (float)h, (float)G.rot };
     vkCmdPushConstants(cb, G.ov_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof size, size);
     vkCmdBindVertexBuffers(cb, 0, 1, &f->vbuf, &off);

@@ -107,126 +107,14 @@ Compilar en el propio teléfono (sin SDK ni NDK): `VULKAN=1 tools/android_build.
   los translúcidos van sin él. Sin luces especulares ni de foco: el partido no las usa.
 - GL ES lleva lo mismo (niebla, filtro por dibujo, mipmaps, dithering); la misma prueba lo ejecuta sin ventana (EGL surfaceless).
 
-## Transformación de vértices en la GPU — etapa 1 (rama `gpu-transform`)
+## Transformación de vértices en la GPU — retirada (11/12/2026)
 
-**Qué.** El GE llevaba los vértices de la CPU en *clip space* y el shader solo mapeaba el viewport. Con
-`PES6_GPU_XFORM=1` (por defecto **0**, comportamiento actual intacto) el vértice sale de `ge.c` en
-**espacio de modelo** (`w = 1`) y el *vertex shader* hace la matriz y el recorte.
+Se implementaron dos etapas (matriz por dibujo y, después, huesos, luces y niebla en el shader) con
+`PES6_GPU_XFORM`, validadas con el rasterizador de software (43,4 dB la escena del CI; idénticas con un
+solo hueso). **Se han quitado**: en el partido a cámara abierta el hilo GE son ~15,7 ms y el reparto medido
+con `PES6_GL_TIMING` es copia de vértices 3,5 ms, grabación y envío 4,8 ms por 5 100 comandos, espera a la
+GPU 0 y ~7 ms de decodificar y preparar primitivas: lo que el transform quitaba (cuentas por vértice y
+skinning, ~7,6 % del hilo según `docs/18`) no paga el vértice de 48 B ni el bloque por primitiva. El
+vértice vuelve a 32 B y el shader solo mapea el viewport. **Se conserva** la memoria cacheada de los
+búferes de host y el registro del tamaño del búfer de vértices.
 
-- `ge.c` (`draw_prim`): por primitiva, y **solo para geometría no skinned** (`!f.wt`), no *through* y que no
-  sea sprite, se guarda la matriz **P·V·W** en column-major. Con el camino plegado (`!sh->screen`) es la que
-  ya calculaba `vshared_matrix`; con la cadena (`PES6_GE_FOLD=0`) se pliega en `pvw_matrix()` una vez por
-  primitiva, nunca por vértice.
-- `vertex_transform`: en ese caso escribe `cx,cy,cz = x,y,z` y `cw = 1` y **no** calcula `cx..cw` ni marca el
-  recorte near de CPU (lo hace el pipeline). El color, la niebla y las coordenadas de textura siguen en la CPU.
-- `gl_state` (las dos copias, `ge_gl.c` y `ge_vk.c`) gana `float mx[16]` y `int gx`; el comando los lleva.
-- `ge_vk.c`: `vk_pc` gana `mat4 xm` + `ivec4 gx` (192 bytes de push constants). Si el dispositivo no da para
-  tanto (`maxPushConstantsSize < 192`; el mínimo de Vulkan es 128) se queda con los 128 de antes y la
-  transformación sigue en la CPU: el backend no se rompe.
-- `shaders/ge.vert`: `vec4 p = (pc.gx.x != 0) ? pc.xm * vec4(a_pos.xyz, 1.0) : a_pos;` y de ahí el mismo
-  mapeo de viewport de siempre (`pc.xf`, `pc.zw`).
-- **GL ignora el flag** (no se implementó ahí): `g_xf_backend` solo lo pone el backend Vulkan.
-
-Fuera de esta etapa, a propósito: skinning (`S.bone`), luces y niebla en la CPU, sprites (`type == 6`) y
-*through* siguen exactamente como estaban. Tampoco se tocan cámara (focal 0,707), High LOD ni el present
-mailbox.
-
-**Validación (`tools/ge_dump/ge_replay.c` con lavapipe en local, y el CI).**
-
-| Fotograma | vulkan flag 0 | vulkan flag 1 |
-|---|---|---|
-| `synth.py` (escena del CI) frente al software | 43,4 dB | 43,4 dB |
-| escena con matrices reales (giro 25°, vista +z, proyección con `w = z + 1`) frente al software | 43,0 dB | 43,0 dB |
-
-Flag 1 frente a flag 0: **99,0 dB** en las dos (la misma imagen). **0 errores de validación**. El log dice
-`ge_vk: hardware vertex transform on (push constants 192)`. No está probado en un teléfono: falta ver el
-partido y medir CPU con el flag encendido.
-
-En el CI (`.github/workflows/vulkan-replay.yml`, corridas 48725339944 con el flag apagado y 48726167171 con
-`PES6_GPU_XFORM=1` en el paso Comparar): **43,4 dB y 0 errores de validación en las dos**, con
-`ge_vk: hardware vertex transform on (push constants 192)` en la segunda. `Test APK` (48727709242, Vulkan)
-compila la APK con el shader nuevo (`libpes6_vk.so`).
-
-Nota para el futuro: el vector de prueba del CI lleva matrices identidad, así que comprueba el cableado
-(matriz, push constants, shader) pero no un caso raro de proyección; por eso se probó además en local con
-una escena girada. Si algún día vuelve la release `ge-dumps`, los fotogramas de partido son la prueba que
-falta.
-
-
-
-## Transformación de vértices en la GPU — etapa 2: huesos, luces y niebla
-
-**Qué.** Con `PES6_GPU_XFORM=2` (por defecto **0**, y 1 = solo la etapa 1) también los modelos con huesos
-hacen todo el recorrido en el shader: el shader mezcla las ocho matrices de hueso con los pesos del vértice,
-ilumina el vértice igual que `light_vertex` y calcula su factor de niebla. La CPU solo **desempaqueta** la
-posición de modelo, los pesos y la normal, y no aplica ninguna matriz ni el recorte.
-
-- **Vértice** (`gl_vert`, 48 B): `x,y,z,w` siguen siendo *clip space* o, con el flag, la posición de modelo
-  (`w = 1`); se añaden `wt[8]` (pesos 0..255) y `nrm[4]` (la normal de modelo, 16 bits con signo). Son tres
-  atributos nuevos: `R8G8B8A8_UNORM` ×2 y `R16G16B16A16_SNORM`.
-- **Bloque por dibujo** (`xf_block_new` en `ge.c`, 944 B de los 1 KB que ocupa): las ocho matrices de hueso
-  (4 columnas cada una, la última la traslación), la matriz de mundo, las cuatro luces (dirección/posición,
-  atenuación, ambiente y difusa), el material (emisivo, ambiente global, ambiente y difusa del material,
-  `MATUPDATE`, signo de la normal, alfa), la fila de niebla de `view × world` y su fin/escala.
-- **Búfer**: uno solo, visible desde la CPU, con una región fija por fotograma (1 MB = 1024 bloques de 1 KB).
-  El *descriptor* de la textura (binding 1) es un `UNIFORM_BUFFER_DYNAMIC` y cada dibujo lo ata con su
-  **dynamic offset**; no se reescribe ningún descriptor por dibujo. Si un fotograma necesita más bloque que
-  su región se espera a la cola y se envuelve (contado).
-- **Shader** (`ge.vert`): con `pc.gx.x == 2` calcula `sp` y `sn` con los ocho pesos, `p = pc.xm * vec4(sp,1)`,
-  la luz en espacio de mundo (normal normalizada, ambiente + difusa por luz, atenuación de las de punto) y la
-  niebla con la fila de `view × world`. Redondea a 8 bits por canal como la CPU, para que el color salga igual.
-- **GL** sigue ignorando el flag y el camino con el flag apagado es el de siempre, byte a byte.
-- **Sprites** (`type == 6`), *through* y morphing quedan como estaban; el skinning solo se mueve al shader
-  cuando el formato de vértice trae huesos (`f.wt`).
-
-**Validación** (`tools/ge_dump/synth_skin.py`, escena nueva con huesos, luces y niebla, con lavapipe y
-comparada contra el rasterizador de software del propio proyecto, que hace el skinning en la CPU):
-
-| Escena | peso float (×4 huesos) | peso u8 (×4) | peso u16 (×4) | 3 primitivas |
-|---|---|---|---|---|
-| flag 0 / 1 (CPU) | 55,8 dB | 52,8 dB | 55,8 dB | 99,0 dB |
-| flag 2 (GPU) | 41,9 dB | 41,8 dB | 39,6 dB | 37,2 dB |
-
-La diferencia entre 41 y 55 dB son **23 píxeles del borde** (los que cambian de lado con 1e-7 de diferencia
-en la posición por el orden de las sumas y por cuantizar los pesos a 8 bits); con **un solo hueso y pesos
-1/0 la imagen es idéntica: 99,0 dB**, que es lo que valida la luz, la niebla, la matriz y el cableado.
-Los tres formatos de peso del GE (u8, u16 y float) dan lo mismo. En el CI, `.github/workflows/vulkan-replay.yml`
-genera `mskin.bin` con `synth_skin.py`, lo dibuja con `PES6_GPU_XFORM=2` y **falla si el PSNR baja de 38 dB**.
-
-### Push constants: 112 bytes, no más (Adreno 650 da 128)
-
-El Adreno 650 de prueba declara `maxPushConstantsSize = 128`, así que la matriz y el modo **no** pueden ir
-en los push constants (la versión de la etapa 2 usaba 192 y **fallaba al crear la tubería**: la app no
-dibujaba nada, `ge_vk: pipeline creation failed`). Ahora viajan en el **bloque por dibujo** (`dd.xm[4]` y
-`dd.mode`), que ya se ata con dynamic offset; los push constants se quedan en los 112 bytes del estado
-(`xf`, `zw`, `ts`, `tm`, `at`, `env2`, `dither`) y un `_Static_assert` impide volver a pasarse. El primer
-bloque de la región de cada fotograma se deja a cero: un dibujo sin transformación lee `mode = 0`.
-
-### El anillo del transform (12 MB) y el tope por fotograma
-
-La primera versión daba **1024 bloques por fotograma** (1 MB); un partido manda miles de primitivas por
-fotograma, así que el `memcpy` del bloque salía de la región y, en el tercer fotograma, del búfer mapeado:
-la app se cerraba al cargar el partido. Ahora hay **un solo anillo** de `XF_MAX_BLOCKS + 1` bloques
-(12 MB), compartido por todos los fotogramas:
-
-- el bloque 0 se queda **a cero** y es el que leen los dibujos sin transformación (modo 0);
-- cada `gl_flush` toma los bloques siguientes; si no caben, espera a la cola y vuelve a empezar;
-- `xf_block_new` **no da más de `XF_MAX_BLOCKS` por flush**: la primitiva que no cabe vuelve al camino de
-  CPU (se cuenta y se avisa una vez en el log). Así el `memcpy` nunca puede salirse del búfer.
-
-También se corregía un fallo de estado: `st.bone` arrancaba en 0 y un dibujo sin bloque ataba el **primer
-bloque del flush** (modo 1/2 con las matrices de otro dibujo) en vez del bloque cero. El CI prueba el tope a
-propósito (`-DXF_MAX_BLOCKS=2`) y exige que la imagen siga cuadrando.
-
-### Coste por primitiva: bloques ligeros y memoria cacheada (11/12/2026)
-
-Medido con `PES6_GL_TIMING=1` en el partido a cámara abierta (Adreno 650, 1440x816): **~5 100 comandos y
-~40 000 triángulos por fotograma**, y el hilo del GE en ~8 ms dentro de `gl_flush` (copia de vértices 3,5 ms,
-grabación y envío 4,8 ms, espera a la GPU 0) más ~7 ms de decodificación de vértices y preparación por
-primitiva. `GPU wait` es 0: la GPU no es el muro.
-
-- Los bloques ya **no hacen `memset` de 1 KB**: se escriben solo los campos que el shader lee, y un dibujo
-  sin huesos cuya matriz coincide con la del anterior **comparte su bloque** (el estadio manda miles de
-  primitivas con la misma matriz). Antes eran 1 KB de cero + escritura por primitiva.
-- Los búferes de vértices y de bloques piden **memoria cacheada** de host (`HOST_CACHED`) si el
-  dispositivo la tiene: escribir en memoria *write-combined* daba ~1,6 GB/s (5,8 MB por fotograma = 3,5 ms).

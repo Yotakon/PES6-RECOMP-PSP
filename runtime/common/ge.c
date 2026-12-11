@@ -1048,8 +1048,6 @@ typedef struct {
     int clipped;                 /* behind the near plane: x/y/z/iw are not set */
     float cx, cy, cz, cw;        /* clip space (transformed vertices only) */
     float fog;                   /* 1 = no fog, 0 = all fog colour */
-    uint8_t wt[8];               /* skinning weights, 0..255 (PES6_GPU_XFORM=2) */
-    int16_t nrm[4];              /* the model normal, 16-bit signed (PES6_GPU_XFORM=2) */
 } svert;
 
 static inline float edge(const svert *a, const svert *b, float px, float py) {
@@ -1414,111 +1412,6 @@ static void pvw_matrix(float *mm) {
 static void vshared_matrix(vshared *sh) { pvw_matrix(sh->m); }
 
 
-/* Hardware vertex transform (PES6_GPU_XFORM, docs/43-vulkan.md).
- *   1 (stage 1): geometry that is not skinned. A vertex keeps its model position (w = 1) and the
- *     shader multiplies it by the primitive's projection x view x world, clipping in clip space
- *     instead of the CPU. Colour, fog and texture coordinates are still worked out here.
- *   2 (stage 2): also the skinned models. The shader blends the eight bones, lights the vertex and
- *     works out its fog factor; the CPU only decodes the model position, the weights (8 bits) and
- *     the normal.
- * 0 (the default) keeps every vertex on the CPU path. g_xf_prim is set by draw_prim for one
- * primitive at a time; g_xf_backend says what the GPU back end can take (today only Vulkan). */
-#define XF_BLOCK_FLOATS 256          /* 1 KB, the same as VK_XF_BLOCK: 59 vec4 in use */
-#ifndef XF_MAX_BLOCKS
-#define XF_MAX_BLOCKS 12000          /* the back end's ring (VK_XF_RING): past this, the CPU transforms */
-#endif
-static int g_xf_prim;
-static int g_xf_bone = -1;           /* the block of the current skinned primitive */
-static float *g_xf_blocks;           /* the blocks of the flush being built */
-static int g_xf_nblocks, g_xf_maxblocks;
-static int g_xf_capped;              /* primitives that fell back to the CPU (the ring was full) */
-static int g_xf_last1 = -1;          /* the last unskinned block, to share matrices */
-#ifdef PES6_HAVE_GL
-static int g_xf_backend;
-static int g_xf_env = -1;
-static float g_xf_m[16];
-
-/* How much of the transform the shader takes: 0 off, 1 unskinned, 2 also skinned. Read once. */
-static int xf_wanted(void) {
-    if (g_xf_env < 0) {
-        const char *e = getenv("PES6_GPU_XFORM");
-        int v = e && *e ? atoi(e) : 0;
-        if (v == 0 && e && *e && *e != '0') v = 1;      /* "on", "yes": the first stage */
-        if (v < 0) v = 0;
-        if (v > 2) v = 2;
-        g_xf_env = v;
-    }
-    return g_xf_env < g_xf_backend ? g_xf_env : g_xf_backend;
-}
-#endif
-
-#ifdef PES6_HAVE_GL
-/* The block the vertex shader reads for one skinned draw, laid out as vec4 arrays (std140): eight
- * bone matrices (four columns each), the world matrix, the four lights, the material and the fog
- * row. It mirrors what light_vertex does, so the GPU and the CPU agree. Returns its index, or -1. */
-GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
-    if (g_xf_nblocks >= XF_MAX_BLOCKS) {            /* the ring is full: this one on the CPU */
-        g_xf_capped++;
-        return -1;
-    }
-    if (g_xf_nblocks == g_xf_maxblocks) {
-        const int n = g_xf_maxblocks ? g_xf_maxblocks * 2 : 64;
-        float *p = (float *)realloc(g_xf_blocks, (size_t)n * XF_BLOCK_FLOATS * sizeof(float));
-        if (!p) return -1;
-        g_xf_blocks = p; g_xf_maxblocks = n;
-    }
-    /* Only the fields the shader reads are written: no 1 KB memset per primitive (the match sends
-     * thousands). An unskinned primitive that shares the previous matrix shares its block too. */
-    if (mode < 2) {
-        if (g_xf_last1 >= 0) {
-            const float *p = g_xf_blocks + (size_t)g_xf_last1 * XF_BLOCK_FLOATS;
-            if (memcmp(p + 236, g_xf_m, 16 * sizeof(float)) == 0) return g_xf_last1;
-        }
-        float *b = g_xf_blocks + (size_t)g_xf_nblocks * XF_BLOCK_FLOATS;
-        memcpy(b + 236, g_xf_m, 16 * sizeof(float));
-        b[252] = (float)mode;
-        g_xf_last1 = g_xf_nblocks;
-        return g_xf_nblocks++;
-    }
-    float *b = g_xf_blocks + (size_t)g_xf_nblocks * XF_BLOCK_FLOATS;
-    memcpy(b + 236, g_xf_m, 16 * sizeof(float));        /* model -> clip */
-    b[252] = (float)mode;
-    for (int i = 0; i < 8; i++) {                       /* columns of the 4x3, translation last */
-        const float *B = S.bone + i * 12;
-        float *o = b + i * 16;
-        o[0] = B[0]; o[1] = B[1]; o[2] = B[2];
-        o[4] = B[3]; o[5] = B[4]; o[6] = B[5];
-        o[8] = B[6]; o[9] = B[7]; o[10] = B[8];
-        o[12] = B[9]; o[13] = B[10]; o[14] = B[11];
-    }
-    for (int k = 0; k < 3; k++) {                       /* world: wp = p*x + y + z + translation */
-        b[128 + k] = S.world[k];
-        b[132 + k] = S.world[3 + k];
-        b[136 + k] = S.world[6 + k];
-        b[140 + k] = S.world[9 + k];
-    }
-    for (int i = 0; i < sh->nlights && i < 4; i++) {
-        b[144 + i * 4] = sh->light[i].v[0]; b[145 + i * 4] = sh->light[i].v[1];
-        b[146 + i * 4] = sh->light[i].v[2]; b[147 + i * 4] = sh->light[i].point ? 1.0f : 0.0f;
-        b[160 + i * 4] = sh->light[i].att[0]; b[161 + i * 4] = sh->light[i].att[1];
-        b[162 + i * 4] = sh->light[i].att[2];
-        b[176 + i * 4] = sh->light[i].amb[0]; b[177 + i * 4] = sh->light[i].amb[1];
-        b[178 + i * 4] = sh->light[i].amb[2];
-        b[192 + i * 4] = sh->light[i].dif[0]; b[193 + i * 4] = sh->light[i].dif[1];
-        b[194 + i * 4] = sh->light[i].dif[2];
-    }
-    b[208] = sh->emissive[0]; b[209] = sh->emissive[1]; b[210] = sh->emissive[2]; b[211] = sh->alpha;
-    b[212] = sh->ambient_g[0]; b[213] = sh->ambient_g[1]; b[214] = sh->ambient_g[2];
-    b[215] = (float)sh->mat_update;
-    b[216] = sh->mat_amb[0]; b[217] = sh->mat_amb[1]; b[218] = sh->mat_amb[2]; b[219] = sh->nsign;
-    b[220] = sh->mat_dif[0]; b[221] = sh->mat_dif[1]; b[222] = sh->mat_dif[2]; b[223] = (float)sh->nlights;
-    b[224] = sh->fog_z[0]; b[225] = sh->fog_z[1]; b[226] = sh->fog_z[2]; b[227] = sh->fog_z[3];
-    b[228] = sh->fog_end; b[229] = sh->fog_scale; b[230] = sh->fog ? 1.0f : 0.0f; b[231] = sh->lit ? 1.0f : 0.0f;
-    b[232] = has_col ? 1.0f : 0.0f; b[233] = (float)((S.cmd[C_MATALPHA] & 0xFF) | 1);
-    return g_xf_nblocks++;
-}
-#endif
-
 /* Decode one vertex and take it to screen space. */
 GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const vshared *sh, int textured,
                              svert *o) {
@@ -1562,85 +1455,6 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
         if (f->nrm == 1) { nx = (int8_t)np[0] / 127.0f; ny = (int8_t)np[1] / 127.0f; nz = (int8_t)np[2] / 127.0f; }
         else if (f->nrm == 2) { nx = rds16(np) / 32767.0f; ny = rds16(np + 2) / 32767.0f; nz = rds16(np + 4) / 32767.0f; }
         else if (f->nrm == 3) { nx = rdf(np); ny = rdf(np + 4); nz = rdf(np + 8); }
-    }
-
-    if (g_xf_prim == 2) {
-        /* Skinned: the shader blends the bones, lights the vertex and works out its fog factor. The
-         * CPU only hands over the model position, the eight weights (8 bits, 0..1) and the normal;
-         * there is no near-plane test, the pipeline clips. Fog off is "no fog", as on the CPU path. */
-        o->clipped = 0;
-        o->fog = 1.0f;
-        for (int i = 0; i < 8; i++) {
-            float w = 0.0f;
-            if (i < f->nweights) {
-                const uint8_t *wp = p + f->wt_off;
-                w = f->wt == 1 ? (float)wp[i] / 128.0f
-                  : f->wt == 2 ? (float)rdu16(wp + i * 2) / 32768.0f : rdf(wp + i * 4);
-            }
-            o->wt[i] = (uint8_t)(w <= 0.0f ? 0 : w >= 1.0f ? 255 : (int)(w * 255.0f + 0.5f));
-        }
-        const float nc[3] = { nx, ny, nz };
-        for (int k = 0; k < 3; k++)
-            o->nrm[k] = (int16_t)(nc[k] <= -1.0f ? -32767 : nc[k] >= 1.0f ? 32767 : (int)(nc[k] * 32767.0f));
-        o->nrm[3] = 0;
-        o->cx = x; o->cy = y; o->cz = z; o->cw = 1.0f;
-        if (textured) {
-            o->u = (u * sh->su + sh->ou) * sh->tw;
-            o->v = (v * sh->sv + sh->ov) * sh->th;
-        } else {
-            o->u = o->v = 0;
-        }
-        return;
-    }
-
-    /* Skinning: the position is a weighted blend of its images under up to
-     * eight bone matrices; the world matrix then applies as usual. */
-    if (f->wt && !f->through) {
-        float sx = 0, sy = 0, sz = 0, tx = 0, ty = 0, tz = 0;
-        for (int i = 0; i < f->nweights; i++) {
-            const uint8_t *wp = p + f->wt_off;
-            float w = f->wt == 1 ? (float)wp[i] / 128.0f
-                    : f->wt == 2 ? (float)rdu16(wp + i * 2) / 32768.0f : rdf(wp + i * 4);
-            if (w == 0) continue;
-            const float *B = S.bone + i * 12;
-            sx += w * (x * B[0] + y * B[3] + z * B[6] + B[9]);
-            sy += w * (x * B[1] + y * B[4] + z * B[7] + B[10]);
-            sz += w * (x * B[2] + y * B[5] + z * B[8] + B[11]);
-            if (sh->lit) {
-                tx += w * (nx * B[0] + ny * B[3] + nz * B[6]);
-                ty += w * (nx * B[1] + ny * B[4] + nz * B[7]);
-                tz += w * (nx * B[2] + ny * B[5] + nz * B[8]);
-            }
-        }
-        x = sx; y = sy; z = sz;
-        if (sh->lit) { nx = tx; ny = ty; nz = tz; }
-    }
-    if (sh->lit) o->col = light_vertex(sh, x, y, z, nx, ny, nz, o->col, f->col >= 4);
-
-    o->clipped = 0;
-    o->fog = 1.0f;
-    if (sh->fog && !f->through) {
-        const float vz = x * sh->fog_z[0] + y * sh->fog_z[1] + z * sh->fog_z[2] + sh->fog_z[3];
-        const float k = (vz + sh->fog_end) * sh->fog_scale;
-        o->fog = k > 0.0f ? (k < 1.0f ? k : 1.0f) : 0.0f;
-    }
-    if (f->through) {
-        /* Already in screen space, texture coordinates already in texels. */
-        o->x = x; o->y = y; o->z = z; o->iw = 1.0f; o->u = u; o->v = v;
-        return;
-    }
-
-    if (g_xf_prim) {
-        /* The GPU does the matrix (g_xf_m, handed over with the command) and the clipping: the
-         * vertex carries its model position and w = 1. No near-plane test here. */
-        o->cx = x; o->cy = y; o->cz = z; o->cw = 1.0f;
-        if (textured) {
-            o->u = (u * sh->su + sh->ou) * sh->tw;
-            o->v = (v * sh->sv + sh->ov) * sh->th;
-        } else {
-            o->u = o->v = 0;
-        }
-        return;
     }
 
     if (!sh->screen) {
@@ -2014,27 +1828,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (fold) vshared_matrix(&sh);
             else sh.screen = 2;                  /* chained, still no projection */
         }
-        g_xf_prim = 0;
-        g_xf_bone = -1;
-#ifdef PES6_HAVE_GL
-        /* Hardware transform (PES6_GPU_XFORM, docs/43-vulkan.md), once per primitive. !screen
-         * takes the projection this primitive already folded; the chained mode (PES6_GE_FOLD=0)
-         * folds it once here, still not per vertex. Skinned geometry needs the whole block. */
-        const int xf = xf_wanted();
-        if (xf && G.on && !f.through && type != 6 && !c.clear) {
-            const int skin = f.wt && xf >= 2;
-            if (!f.wt) {
-                if (!sh.screen) memcpy(g_xf_m, sh.m, sizeof g_xf_m);
-                else pvw_matrix(g_xf_m);
-            } else if (skin) {
-                pvw_matrix(g_xf_m);
-            }
-            if (!f.wt || skin) {
-                const int bi = xf_block_new(&sh, f.col >= 4, skin ? 2 : 1);
-                if (bi >= 0) { g_xf_prim = skin ? 2 : 1; g_xf_bone = bi; }
-            }
-        }
-#endif
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;
