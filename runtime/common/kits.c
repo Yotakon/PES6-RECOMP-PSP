@@ -228,6 +228,12 @@ static int kit_cfg_load(int team, int slot) {
     return 1;
 }
 
+static int file_ok(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (f) fclose(f);
+    return f != NULL;
+}
+
 static int kit_load(int team, int slot) {
     kit *k = &K.kits[team * 4 + slot];
     if (k->state) return k->state > 0;
@@ -243,6 +249,7 @@ static int kit_load(int team, int slot) {
     for (int i = 0; i < 2 && !ok; i++) {
         snprintf(path, sizeof path, "%s/%s/%s/%s", K.dir, folder, (const char *[]){ "ga", "gb", "pa", "pb" }[slot],
                  names[i]);
+        if (!file_ok(path)) continue;
         k->tex.px = pes6_png_load(path, &k->tex.w, &k->tex.h);
         ok = k->tex.px != NULL;
     }
@@ -256,7 +263,7 @@ static int kit_load(int team, int slot) {
         for (int i = 0; i < 3 && !k->gloves.px; i++) {
             snprintf(path, sizeof path, "%s/%s/%s/%s", K.dir, folder,
                      (const char *[]){ "ga", "gb", "pa", "pb" }[slot], gnames[i]);
-            k->gloves.px = pes6_png_load(path, &k->gloves.w, &k->gloves.h);
+            if (file_ok(path)) k->gloves.px = pes6_png_load(path, &k->gloves.w, &k->gloves.h);
         }
     }
     k->state = 1;

@@ -125,6 +125,12 @@ int main(int argc, char **argv) {
     printf("kit image: 256x128\n");
     if (argc > 7) pam(argv[7], px, 256, 128);
 
+    /* the far copy the game decodes from the same entry (128x64), and the gloves (64x128, keepers) */
+    const uint32_t *far = swap_fn(0, 128, 64, 0x09D00000u, &pes6_ge_swap_base);
+    printf("far image: 128x64 %s\n", far ? "ok" : "MISSING");
+    const uint32_t *gl = swap_fn(0, 64, 128, 0x09D10000u, &pes6_ge_swap_base);
+    printf("gloves: 64x128 %s\n", gl ? "ok" : "(none)");
+
     /* the team database: KITPACKINFO of the team, 62 B a kit (gkHome, plHome, gkAway, plAway) */
     const uint32_t db = team < 64 ? 0x0992E310u + 352u * (uint32_t)team : 0x09933B10u + 544u * (uint32_t)(team - 64);
     static const int idx[4] = { 0, 2, 1, 3 };
