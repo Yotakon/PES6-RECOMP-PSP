@@ -1768,7 +1768,7 @@ static void mesh_env(void) {
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     if (!g_mesh_env) mesh_env();
     if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
-    if (g_mesh_log) {
+    {
         static const void *seen[8];
         static int nseen;
         int k = 0;
