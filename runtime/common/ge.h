@@ -94,6 +94,12 @@ uint32_t pes6_ge_tex_clut(int index);
    GPU path draws it as it is, sampled over 0..1, instead of the game's size. Only the current bind. */
 void pes6_ge_swap_hd(const uint32_t *px, int w, int h);
 
+/* The mip chain of such an image (level 0 as it is, then each half by averaging 2x2), packed one level
+ * after another, as the GPU backends upload them. The GPU paths use it instead of the game's own mip
+ * levels, which are sized for the 256x128 texture and would not match a 512x256 kit. */
+typedef struct { int n; int w[16], h[16]; size_t off[16]; uint32_t *buf; } pes6_mips;
+uint32_t *pes6_ge_mip_chain(const uint32_t *px, int w, int h, int max, pes6_mips *m);
+
 /* How large the model being drawn is on screen: pixels per model unit at its origin (the world
    matrix's translation) on the 272-line screen. For a swap that depends on the camera (faces.c). */
 float pes6_ge_model_scale(void);

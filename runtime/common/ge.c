@@ -495,6 +495,47 @@ static const uint32_t *swap_base(void) {
     return px;
 }
 
+uint32_t *pes6_ge_mip_chain(const uint32_t *px, int w, int h, int max, pes6_mips *m) {
+    if (!px || w <= 0 || h <= 0) return NULL;
+    if (max > 16) max = 16;
+    int n = 1;
+    size_t total = (size_t)w * h;
+    m->w[0] = w;
+    m->h[0] = h;
+    m->off[0] = 0;
+    while (n < max && (m->w[n - 1] > 1 || m->h[n - 1] > 1)) {
+        const int lw = m->w[n - 1] > 1 ? m->w[n - 1] / 2 : 1, lh = m->h[n - 1] > 1 ? m->h[n - 1] / 2 : 1;
+        m->w[n] = lw;
+        m->h[n] = lh;
+        m->off[n] = total;
+        total += (size_t)lw * lh;
+        n++;
+    }
+    uint32_t *buf = malloc(total * 4);
+    if (!buf) return NULL;
+    memcpy(buf, px, (size_t)w * h * 4);
+    for (int i = 1; i < n; i++) {
+        const uint32_t *up = buf + m->off[i - 1];
+        uint32_t *out = buf + m->off[i];
+        const int pw = m->w[i - 1], ph = m->h[i - 1];
+        for (int y = 0; y < m->h[i]; y++)
+            for (int x = 0; x < m->w[i]; x++) {
+                const uint32_t a = up[(size_t)(2 * y) * pw + 2 * x];
+                const uint32_t b = up[(size_t)(2 * y) * pw + (2 * x + 1 < pw ? 2 * x + 1 : 2 * x)];
+                const uint32_t c = up[(size_t)(2 * y + 1 < ph ? 2 * y + 1 : 2 * y) * pw + 2 * x];
+                const uint32_t d = up[(size_t)(2 * y + 1 < ph ? 2 * y + 1 : 2 * y) * pw + (2 * x + 1 < pw ? 2 * x + 1 : 2 * x)];
+                uint32_t r = ((a & 0xFF) + (b & 0xFF) + (c & 0xFF) + (d & 0xFF)) / 4;
+                uint32_t g = (((a >> 8) & 0xFF) + ((b >> 8) & 0xFF) + ((c >> 8) & 0xFF) + ((d >> 8) & 0xFF)) / 4;
+                uint32_t bl = (((a >> 16) & 0xFF) + ((b >> 16) & 0xFF) + ((c >> 16) & 0xFF) + ((d >> 16) & 0xFF)) / 4;
+                uint32_t al = ((a >> 24) + (b >> 24) + (c >> 24) + (d >> 24)) / 4;
+                out[(size_t)y * m->w[i] + x] = r | g << 8 | bl << 16 | al << 24;
+            }
+    }
+    m->n = n;
+    m->buf = buf;
+    return buf;
+}
+
 void pes6_ge_swap_hd(const uint32_t *px, int w, int h) {
     g_swap_hd.px = px;
     g_swap_hd.w = w;

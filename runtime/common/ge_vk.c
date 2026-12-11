@@ -1690,14 +1690,26 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
     static uint32_t pixels[512 * 512 * 2];      /* all the levels, one after another */
     const uint32_t *up = pixels;
     int uw = t->w, uh = t->h;
+    pes6_mips mm = { 0 };
+    uint32_t *hdbuf = NULL;
+    int own_chain = 0;
     if (t->hd && t->hd_w <= 4096 && t->hd_h <= 4096) {
         up = t->hd; uw = t->hd_w; uh = t->hd_h;      /* a larger replacement, as it is (sampled 0..1) */
+        if (levels > 1) {                            /* its own mips: the game's are sized for 256x128 */
+            hdbuf = pes6_ge_mip_chain(t->hd, t->hd_w, t->hd_h, levels, &mm);
+            if (hdbuf) { up = hdbuf; levels = mm.n; own_chain = 1; }
+            else levels = 1;                         /* no chain: level 0 only, never mismatched mips */
+        }
     } else {
         for (int y = 0; y < t->h; y++)
             for (int x = 0; x < t->w; x++) pixels[y * t->w + x] = tex_fetch(t, x, y);
     }
     size_t texels = (size_t)uw * (size_t)uh;
     for (int i = 1; i < levels; i++) {
+        if (own_chain) {
+            texels += (size_t)mm.w[i] * (size_t)mm.h[i];
+            continue;
+        }
         const texture l = mip_level(c, i);
         for (int y = 0; y < l.h; y++)
             for (int x = 0; x < l.w; x++) pixels[texels + (size_t)(y * l.w + x)] = tex_fetch(&l, x, y);
@@ -1707,7 +1719,8 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
      * after everything already submitted and before what is submitted later, so any other slot can be
      * filled in the middle of a batch (one render pass per frame instead of one per texture). */
     if (e->queued == g_flush_seq) gl_flush();
-    if (vk_upload_mips(e, up, uw, uh, levels) != 0) return 0;
+    const int up_rc = vk_upload_mips(e, up, uw, uh, levels);
+    if (up_rc != 0) { free(hdbuf); return 0; }
     e->queued = g_flush_seq;
     e->addr = addr; e->w = t->w; e->h = t->h; e->fmt = t->fmt; e->bufw = t->bufw;
     e->swizzled = t->swizzled; e->clut_hash = ch; e->data_hash = dh; e->repl = t->repl;
@@ -1717,6 +1730,7 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
         for (size_t i = 0; i < texels; i++) all &= up[i];
         e->opaque = g_tex_opaque = (all >> 24) == 0xFF;
     }
+    free(hdbuf);
     G.tex_uploads++;
     return (int)(e - G.tex) + 1;
 }

@@ -379,8 +379,15 @@ GE_STAGE static GLuint gl_texture(const draw_ctx *c) {
     static uint32_t pixels[512 * 512];
     const uint32_t *up = pixels;
     int uw = t->w, uh = t->h;
+    pes6_mips mm = { 0 };
+    uint32_t *hdbuf = NULL;
     if (t->hd && t->hd_w <= 4096 && t->hd_h <= 4096) {
         up = t->hd; uw = t->hd_w; uh = t->hd_h;      /* a larger replacement, as it is (sampled 0..1) */
+        if (levels > 1) {                            /* its own mips: the game's are sized for 256x128 */
+            hdbuf = pes6_ge_mip_chain(t->hd, t->hd_w, t->hd_h, levels, &mm);
+            if (hdbuf) levels = mm.n;
+            else levels = 1;                         /* no chain: level 0 only, never mismatched mips */
+        }
     } else {
         for (int y = 0; y < t->h; y++)
             for (int x = 0; x < t->w; x++) pixels[y * t->w + x] = tex_fetch(t, x, y);
@@ -390,6 +397,10 @@ GE_STAGE static GLuint gl_texture(const draw_ctx *c) {
     glBindTexture(GL_TEXTURE_2D, e->id);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, uw, uh, 0, GL_RGBA, GL_UNSIGNED_BYTE, up);
     for (int i = 1; i < levels; i++) {
+        if (hdbuf) {
+            glTexImage2D(GL_TEXTURE_2D, i, GL_RGBA8, mm.w[i], mm.h[i], 0, GL_RGBA, GL_UNSIGNED_BYTE, mm.buf + mm.off[i]);
+            continue;
+        }
         static uint32_t small[256 * 256];
         const texture l = mip_level(c, i);
         for (int y = 0; y < l.h; y++)
@@ -409,6 +420,7 @@ GE_STAGE static GLuint gl_texture(const draw_ctx *c) {
         for (size_t i = 0; i < texels; i++) all &= up[i];
         e->opaque = g_tex_opaque = (all >> 24) == 0xFF;
     }
+    free(hdbuf);
     G.tex_uploads++;
     return e->id;
 }

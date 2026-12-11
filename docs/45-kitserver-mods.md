@@ -210,10 +210,13 @@ paleta del molde. Un `mask = "archivo.png"` propio (en la carpeta del kit o en `
 al del juego. `overlay = "archivo.png"` se mezcla encima con su alfa. `all.png` **no** es una parte
 (es el kit entero y, como mucho, la máscara), igual que en PC.
 
-**Kits HD (hecho para la GPU).** Si el PNG es mayor que la textura del juego (512×256, 1024×512...),
-además de los 256×128 que pide el rasterizador de software se le ofrece a la GPU con
-`pes6_ge_swap_hd`: el camino OpenGL lo dibuja a su tamaño muestreando 0..1, así que en el teléfono el
-kit sale a la resolución del mod. Con partes mezcladas se compone a 256×128 (el HD no se compone).
+**Kits HD (hecho, OpenGL y Vulkan).** Si el PNG es mayor que la textura del juego (512×256,
+1024×512...), además de los 256×128 que pide el rasterizador de software se le ofrece a la GPU con
+`pes6_ge_swap_hd`: las dos GPU dibujan la imagen a su tamaño muestreando 0..1, así que el kit sale a
+la resolución del mod. Las dos reciben la **cadena de mips de la propia imagen** (`pes6_ge_mip_chain`,
+promedio 2×2): los mips que trae el juego están calculados para 256×128 y no cuadran con 512×256 —en
+OpenGL la textura quedaba incompleta y en Vulkan el nivel 0 y los mips se leían de búferes distintos.
+Con partes mezcladas se compone a 256×128 (el HD no se compone).
 
 **Fase 2 (lo que queda).** Mini-kits de la pantalla de uniformes. Queda por medir en el juego el
 momento del `KITINFO`: se escribe al leer la entrada del kit; si el motor ya copió el paquete antes,
