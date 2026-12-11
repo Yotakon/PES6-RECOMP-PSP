@@ -158,11 +158,12 @@ if [ "$MODS" = 1 ]; then
     LIST="$OUT/mods_list.txt"; : > "$LIST"
     [ -d "$ROOT/mods" ] || mkdir -p "$ROOT/mods"      # a fresh checkout has no mods/ (CI): nothing to preinstall
     # Preinstalled patches (docs/38 §7): mods/<id>/ for each id in PATCHES (and PRODUCT) -- mod.json or
-    # version.txt, textures/, afs/, faces/, commentary/ and save/ (not the .orig pristine copies, the
-    # .base copy of tools/roster_update.py, nor source images). The player can delete them.
+    # version.txt, textures/, afs/, faces/, commentary/, save/ and uni/ (the kits, docs/45: map.txt +
+    # the kit folders; not the .orig pristine copies, the .base copy of tools/roster_update.py, nor
+    # source images). The player can delete them.
     for id in $PATCHES $PRODUCT; do
         [ -f "$ROOT/mods/$id/mod.json" ] || [ -f "$ROOT/mods/$id/version.txt" ] || { echo "no patch mods/$id"; exit 1; }
-        (cd "$ROOT/mods" && find "$id/mod.json" "$id/version.txt" "$id/textures" "$id/afs" "$id/faces" "$id/commentary" "$id/save" -type f ! -name '*.orig' ! -name '*.base' 2>/dev/null || true) >> "$LIST"   # a missing mod.json or version.txt is fine
+        (cd "$ROOT/mods" && find "$id/mod.json" "$id/version.txt" "$id/textures" "$id/afs" "$id/faces" "$id/commentary" "$id/save" "$id/uni" -type f ! -name '*.orig' ! -name '*.base' 2>/dev/null || true) >> "$LIST"   # a missing mod.json or version.txt is fine
     done
     sort -u -o "$LIST" "$LIST"
     # Textures for every version (mods/common/textures: the menu background, tools/menu_background.py).

@@ -1,0 +1,62 @@
+#!/bin/bash
+# La prueba de KITINFO en el emulador (docs/45): un partido por variante, con el mismo guion y las
+# mismas capturas, cambiando solo lo que el modulo de kits escribe en la base de equipos.
+#
+#   tools/ci/kitinfo_run.sh ["control modelo ubic-a ubic-b"] <segundos hasta el final>
+#
+# Crea el mod de prueba (tools/ci/kitinfo_mod.py: kit sintetico, Arsenal 64 y London FC 69), lo deja
+# en la carpeta de la app por adb (asi sobrevive a los extract del APK), y por variante: empuja su
+# config.txt, arranca con PES6_VERSION=kitinfo y PES6_INPUT del guion de partido, captura cada
+# PASO segundos y guarda pes6.log. Resultado en out/kit/<variante>/.
+set -u
+VARIANTS=${1:-"control modelo ubic-a ubic-b"}
+WAIT=${2:-200}
+STEP=${3:-20}
+PKG=com.pes6port; D=/sdcard/Android/data/$PKG/files
+cd "$(dirname "$0")/../.."
+ROOT=$PWD
+
+# el guion de entrada de un partido de clubes (tools/club_match.sh sin su ultima linea, el exec)
+TMP=${TMPDIR:-/tmp}
+sed '$d' tools/club_match.sh > "$TMP/cm.sh"
+export HOME_SLOT=0 AWAY_SLOT=5
+source "$TMP/cm.sh"
+INPUT=$PES6_INPUT
+
+adb shell mkdir -p "$D/mods" "$D"
+adb push data/pes6.iso "$D/pes6.iso" >/dev/null
+
+for v in $VARIANTS; do
+    o=out/kit/$v; mkdir -p "$o"
+    rm -rf "$TMP/kitmod"
+    python3 tools/ci/kitinfo_mod.py "$TMP/kitmod" "$v" || exit 1
+    adb shell rm -rf "$D/mods/kitinfo"
+    adb push "$TMP/kitmod" "$D/mods/kitinfo" >/dev/null || exit 1
+    printf 'PES6_INPUT=%s\nPES6_VERSION=kitinfo\nPES6_KIT_LOG=1\nPES6_FPS_LOG=1\n' "$INPUT" > "$TMP/env.txt"
+    adb push /tmp/env.txt "$D/env.txt" >/dev/null
+    adb shell am force-stop $PKG
+    adb shell rm -f "$D/pes6.log"
+    adb logcat -c || true
+    adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    t=0
+    while [ $t -lt "$WAIT" ]; do
+        sleep "$STEP"; t=$((t + STEP))
+        adb exec-out screencap -p > "$o/t$(printf %04d $t).png" || true
+    done
+    adb pull "$D/pes6.log" "$o/pes6.log" >/dev/null 2>&1 || true
+    adb logcat -d -t 400 > "$o/logcat.txt" 2>&1 || true
+    adb shell am force-stop $PKG
+    echo "$v: $o"
+done
+
+# lo que el modulo escribio, para leerlo de un vistazo
+for v in $VARIANTS; do
+    f=out/kit/$v/pes6.log
+    [ -f "$f" ] || continue
+    {
+        echo "== $v"
+        grep -E "^\[kits\]" "$f" | head -40
+        echo "-- imagenes"
+        grep -E "^\[png\].*(cannot|unsupported|bad)" "$f" | head -10
+    } > "out/kit/$v/kitinfo.txt"
+done
