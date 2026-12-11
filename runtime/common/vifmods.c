@@ -24,6 +24,18 @@ static unsigned char *read_all(const char *path, size_t *size) {
     return p;
 }
 
+/* The models stay loaded (the drawing needs them): <id>.vif names the player for a body. */
+#define VIF_MODELS_MAX 8
+static struct { pes6_vif_model m; char name[64]; } g_vif[VIF_MODELS_MAX];
+static int g_nvif;
+
+int pes6_vif_model_count(void) { return g_nvif; }
+const pes6_vif_model *pes6_vif_model_get(int i, const char **name) {
+    if (i < 0 || i >= g_nvif) return NULL;
+    if (name) *name = g_vif[i].name;
+    return &g_vif[i].m;
+}
+
 static void log_model(const char *tag, const char *path, const pes6_vif_model *m) {
     int verts = 0, tris = 0, groups = 0;
     for (int i = 0; i < m->nchunks; i++) {
@@ -49,7 +61,14 @@ int pes6_vif_load_file(const char *path) {
         return -1;
     }
     log_model("mod", path, &m);
-    pes6_vif_free(&m);
+    if (g_nvif < VIF_MODELS_MAX) {
+        g_vif[g_nvif].m = m;                       /* kept: the mesh is built from it */
+        const char *base = strrchr(path, '/');
+        snprintf(g_vif[g_nvif].name, sizeof g_vif[g_nvif].name, "%s", base ? base + 1 : path);
+        g_nvif++;
+    } else {
+        pes6_vif_free(&m);
+    }
     free(data);
     return 0;
 }

@@ -104,6 +104,21 @@ uint32_t *pes6_ge_mip_chain(const uint32_t *px, int w, int h, int max, pes6_mips
    matrix's translation) on the 272-line screen. For a swap that depends on the camera (faces.c). */
 float pes6_ge_model_scale(void);
 
+/* A mesh from the mods (PS2 bodies, P6M1 heads) drawn instead of the game's model: ge.c asks the hook
+ * for every textured primitive with the texture's guest address and size; returning a mesh replaces that
+ * primitive and hides the rest of the same model instance (until model_start). Vertices are 8 floats
+ * (x,y,z,u,v,nx,ny,nz) in the model's space; ge.c applies the GE's matrices. */
+typedef struct {
+    const float *v;
+    uint32_t nv, nt;
+    const uint32_t *idx;     /* 3 indices per triangle */
+    const uint32_t *px;      /* RGBA texels (0xAABBGGRR) or NULL to keep the game's */
+    int tw, th;
+} pes6_ge_mesh;
+typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
+void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
+void pes6_ge_mesh_model_start(void);
+
 /* The framebuffer format/stride the game last selected for drawing. */
 int      pes6_ge_fb_format(void);
 uint32_t pes6_ge_fb_stride(void);

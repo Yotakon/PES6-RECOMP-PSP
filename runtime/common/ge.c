@@ -1957,6 +1957,112 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns) {
 #endif
 #endif
 
+/* ---- a mesh from the mods in place of the game's (docs/48, docs/49) ------------------------- */
+static pes6_ge_mesh_fn g_mesh;
+static int g_mesh_skip;                 /* the rest of this model instance is hidden */
+static int g_mesh_skipped;
+static int g_mesh_env = -1;
+static float g_mesh_scale = 1.0f / 32768.0f;
+static float g_mesh_off[3];
+static int g_mesh_swap;
+static float g_mesh_rot[3];
+
+void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
+void pes6_ge_mesh_model_start(void) { g_mesh_skip = 0; g_mesh_skipped = 0; }
+
+/* PES6_MESH=0 turns it off; PES6_MESH_SCALE (the mesh's units) and PES6_MESH_OFF="x,y,z" place it
+ * inside the model; PES6_MESH_SWAP=PES6_MESH_ROT adapt the axes of a foreign mesh. */
+static void mesh_env(void) {
+    g_mesh_env = 1;
+    const char *e = getenv("PES6_MESH");
+    if (e && *e == '0') { g_mesh = NULL; return; }
+    e = getenv("PES6_MESH_SCALE");
+    if (e && *e) g_mesh_scale = (float)atof(e);
+    e = getenv("PES6_MESH_OFF");
+    if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_off[0], &g_mesh_off[1], &g_mesh_off[2]);
+    e = getenv("PES6_MESH_SWAP");
+    g_mesh_swap = e && *e && *e != '0';
+    e = getenv("PES6_MESH_ROT");
+    if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_rot[0], &g_mesh_rot[1], &g_mesh_rot[2]);
+}
+
+GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
+    if (!g_mesh_env) mesh_env();
+    if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
+    if (m->px) {                        /* the mesh's own atlas */
+        c->tex.repl = m->px;
+        c->tex.hd = NULL;
+        c->tex.data = (const uint8_t *)m->px;
+        c->tex.w = m->tw; c->tex.h = m->th; c->tex.bufw = m->tw;
+        c->tex.swizzled = 0;
+        c->nmip = 0; c->mip_linear = 0; c->textured = 1;
+    }
+    vshared sh;
+    sh.su = f24(S.cmd[C_TEXSCALEU]); sh.ou = f24(S.cmd[C_TEXOFFSETU]);
+    sh.sv = f24(S.cmd[C_TEXSCALEV]); sh.ov = f24(S.cmd[C_TEXOFFSETV]);
+    sh.tw = (float)c->tex.w; sh.th = (float)c->tex.h;
+    sh.ambient = (S.cmd[C_MATAMBIENT] & 0xFFFFFFu) | ((S.cmd[C_MATALPHA] & 0xFFu) << 24);
+    sh.screen = 1;
+    sh.fog = c->fog;
+    sh.lit = (int)(S.cmd[C_LIGHTING] & 1) && !c->clear;
+    if (sh.lit) vshared_lights(&sh);
+    if (c->fog) {
+        for (int k = 0; k < 4; k++)
+            sh.fog_z[k] = S.view[2] * S.world[k * 3] + S.view[5] * S.world[k * 3 + 1] +
+                          S.view[8] * S.world[k * 3 + 2] + (k == 3 ? S.view[11] : 0.0f);
+        sh.fog_end = f24(S.cmd[C_FOGEND]);
+        sh.fog_scale = f24(S.cmd[C_FOGSCALE]);
+    }
+#ifdef PES6_HAVE_GL
+    if (G.on) sh.screen = 0;
+#endif
+    if (!sh.screen) vshared_matrix(&sh);
+
+    const float rx = g_mesh_rot[0] * 3.14159265f / 180.0f, ry = g_mesh_rot[1] * 3.14159265f / 180.0f,
+                rz = g_mesh_rot[2] * 3.14159265f / 180.0f;
+    const float cx = cosf(rx), sx_ = sinf(rx), cy = cosf(ry), sy_ = sinf(ry), cz = cosf(rz), sz = sinf(rz);
+
+    vformat f;
+    memset(&f, 0, sizeof f);
+    f.size = 32; f.morph = 1;
+    f.pos = 3; f.pos_off = 0;
+    f.tc = 3;  f.tc_off = 12;
+    f.nrm = 3; f.nrm_off = 20;
+
+    const uint32_t cull = S.cmd[C_CULLENABLE];
+    S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
+    uint32_t done = 0;
+    while (done < m->nt) {
+        uint32_t n = 0;
+        for (; done < m->nt && n + 3 <= MAX_VERTS; done++) {
+            const uint32_t *t = m->idx + (size_t)done * 3;
+            for (int k = 0; k < 3; k++, n++) {
+                uint32_t i = t[k];
+                if (i >= m->nv) i = 0;
+                const float *p = m->v + (size_t)i * 8;
+                const float x = g_mesh_swap ? p[2] : p[0], y = p[1], z = g_mesh_swap ? p[0] : p[2];
+                const float y1 = y * cx - z * sx_, z1 = y * sx_ + z * cx;
+                const float x2 = x * cy + z1 * sy_, z2 = -x * sy_ + z1 * cy;
+                const float x3 = x2 * cz - y1 * sz, y3 = x2 * sz + y1 * cz;
+                float buf[8];
+                buf[0] = x3 * g_mesh_scale + g_mesh_off[0];
+                buf[1] = y3 * g_mesh_scale + g_mesh_off[1];
+                buf[2] = z2 * g_mesh_scale + g_mesh_off[2];
+                buf[3] = sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
+                buf[4] = sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
+                buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];
+                vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
+            }
+        }
+#ifdef PES6_HAVE_GL
+        if (G.on) gl_draw(c, 3, n);
+        else
+#endif
+        raster_parallel(c, 3, n);
+    }
+    S.cmd[C_CULLENABLE] = cull;
+}
+
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
  * long headless runs that only need the match (bot matches for the commentary, docs/39 §6). */
 static int g_nodraw;
@@ -1978,6 +2084,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         drawable = 0;
     }
 
+    if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
+        drawable = 0;
+        g_mesh_skipped++;
+    }
     if (drawable) {
         if (c.textured) g_stats.textured_prims++;
         const uint8_t *ip = f.idx ? (const uint8_t *)psp_mem_ptr(S.iaddr, count * ISZ[f.idx]) : NULL;
@@ -2027,6 +2137,18 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             }
         }
 #endif
+        /* A mesh from the mods in place of the game's model (a PS2 body, a head): the first primitive
+         * whose texture the hook recognizes is replaced by it and the instance's rest is hidden. */
+        const pes6_ge_mesh *sub = NULL;
+        if (g_mesh && !g_mesh_skip) {
+            if (!g_mesh_env) mesh_env();
+            if (g_mesh && c.textured) {
+                uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
+                sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
+            }
+        }
+        if (sub) { mesh_draw(sub, &c); g_mesh_skip = 1; g_mesh_skipped = 0; }
+
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;
@@ -2170,11 +2292,13 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             }
         }
 
+        if (!sub) {
 #ifdef PES6_HAVE_GL
-        if (G.on) gl_draw(&c, type, n);
-        else
+            if (G.on) gl_draw(&c, type, n);
+            else
 #endif
-        raster_parallel(&c, type, n);
+            raster_parallel(&c, type, n);
+        }
     }
 
     /* The vertex (or index) pointer runs on, so consecutive PRIMs without a
