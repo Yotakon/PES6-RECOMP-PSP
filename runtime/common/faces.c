@@ -237,6 +237,7 @@ static void faces_model_render(void) {
                 break;
             }
     }
+    pes6_ge_set_node(psp_cpu.r[6] - PES6_NODE_MATRIX);   /* which part of the model comes next (docs/48) */
     pes6_ge_post(set_current, (uint64_t)(int64_t)current, texels);
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
 }

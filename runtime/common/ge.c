@@ -1968,6 +1968,8 @@ static int g_mesh_swap;
 static float g_mesh_rot[3];
 
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
+static uint32_t g_node;                     /* node of the model being drawn (PES6_BONE_LOG) */
+void pes6_ge_set_node(uint32_t node) { g_node = node; }
 void pes6_ge_mesh_model_start(void) { g_mesh_skip = 0; g_mesh_skipped = 0; }
 
 /* PES6_MESH=0 turns it off; PES6_MESH_SCALE (the mesh's units) and PES6_MESH_OFF="x,y,z" place it
@@ -2139,6 +2141,21 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 #endif
         /* A mesh from the mods in place of the game's model (a PS2 body, a head): the first primitive
          * whose texture the hook recognizes is replaced by it and the instance's rest is hidden. */
+        if (f.wt && getenv("PES6_BONE_LOG")) {
+            static uint32_t seen[64];
+            static int nseen;
+            const uint32_t key = (g_node << 8) | (uint32_t)f.nweights;
+            int k = 0;
+            while (k < nseen && seen[k] != key) k++;
+            if (k == nseen && nseen < 64) {
+                seen[nseen++] = key;
+                fprintf(stderr, "[bone] nodo %08X huesos %d:", g_node, f.nweights);
+                for (int b = 0; b < f.nweights && b < 8; b++)
+                    fprintf(stderr, " (%.2f %.2f %.2f)", S.bone[b * 12 + 9], S.bone[b * 12 + 10], S.bone[b * 12 + 11]);
+                fprintf(stderr, " verts %u\n", count);
+            }
+        }
+
         const pes6_ge_mesh *sub = NULL;
         if (g_mesh && !g_mesh_skip) {
             if (!g_mesh_env) mesh_env();
