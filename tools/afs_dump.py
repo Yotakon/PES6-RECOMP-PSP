@@ -3,6 +3,7 @@
 
     python3 tools/afs_dump.py list    <iso> <afs> [first [last]]
     python3 tools/afs_dump.py extract <iso> <afs> <index> <out>
+    python3 tools/afs_dump.py where   <iso> <afs>        (image offset and size, for other tools)
     python3 tools/afs_dump.py info    <iso> <afs> <index>
     python3 tools/afs_dump.py png     <iso> <afs> <index> <out.png> [--img N] [--lineal|--swizzle]
 
@@ -227,6 +228,9 @@ def main():
             off, sz = table[i]
             h = head_bytes(iso, lba, off, 16)
             print("%6d  %8d  %s" % (i, sz, h.hex(" ")))
+        return 0
+    if mode == "where":
+        print("%d %d" % (lba * SECTOR, size))
         return 0
     if mode == "extract":
         if len(sys.argv) < 6:

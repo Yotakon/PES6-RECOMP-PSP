@@ -8,7 +8,7 @@ Fuente de la lógica: rama `pes6-kitserver` de `Yotakon/PES-PSP` (`pes6-kitserve
 | Carpeta | Contenido | Estado |
 |---|---|---|
 | `afs/0_text/<entrada>.bin` | reemplaza la entrada N de `0_text.afs` (AFS2FS; si es más larga se corta) | hecho (`afs_mods.c`) |
-| `uni/map.txt` + `<carpeta>/{pa,pb,ga,gb}/all.png` | kits por PNG (entradas K = `5606 + 12*ID + 3*ranura`, 256x128 + 128x64) | pendiente |
+| `uni/map.txt` + `<carpeta>/{pa,pb,ga,gb}/all.png` | kits por PNG (entradas K = `5606 + 12*ID + 3*ranura`, 256x128 + 128x64) | **hecho (fase 1)**: ver al final |
 | `faces/map.txt`, `hair/map.txt` | `<id jugador>,"archivo.bin"` (el pelo, 3.er campo = transparencia) | pendiente |
 | `boots/map.txt` | `<id jugador>,"archivo.png"` | pendiente |
 | `balls/map.txt`, `balls/mdl/` | `"nombre","modelo","textura.png"`; modelo solo si está en `mdl/`, si no `@N` (balón N del juego) | pendiente |
@@ -134,3 +134,55 @@ Herramientas: `python3 tools/afs_dump.py list <iso> 0_text.afs 5606 5617`,
 `... png <iso> 0_text.afs <entrada> <salida.png> [--img N] [--lineal|--swizzle]`
 (solo entradas de zlib plano; las K van con `pes6_kbin.py` de PES-PSP). Verificado con la ISO real:
 5607 da los dígitos 0-9 legibles y 5611 el abecedario.
+
+## Kits nativos en el port, fase 1 (11/12/2026)
+
+Implementado en `runtime/common/kits.c` (+ `png.c`): nada del juego se modifica, como en Kitserver.
+
+**Lo que trae un mod** (`mods/<id>/uni/`, sin nivel `GDB`):
+
+```
+uni/map.txt                             <id de equipo>,"<carpeta>"
+uni/<carpeta>/<ga|gb|pa|pb>/shirt.png   (o all.png; shirt tiene prioridad)
+                            /config.txt  model, collar, radar.color, shorts.color,
+                                         name.location, name.shape, *.number.location, logo.location
+                            /*-gloves.png  guantes del portero (shirt-gloves.png / all-gloves.png)
+```
+
+El PNG puede ser de cualquier tamaño: 512×256 (el de Kitserver) se reduce por promedio de área a
+256×128, y de ahí salen también el 128×64 de lejos y el 64×128 de guantes. 16 bits e imágenes
+entrelazadas se rechazan (se guardan en 8 bits).
+
+**Cómo llega al juego.** El port ve cada lectura del disco (`psp_io_disc_read_notify`, en
+`hle/iofilemgr.c`) y resuelve a qué entrada de `0_text.afs` pertenece con su directorio
+(`5606 + 12·ID + 3·ranura`). Con eso sabe `(equipo, ranura)` y recuerda la dirección de la textura
+que el GE engancha después (256×128 kit, 128×64 lejos, 64×128 guantes), igual que `kservProcessKit`
+mapea `decBuf → id`. `ge.c` admite ahora **varios** ganchos de textura (`pes6_ge_add_tex_swap`):
+`faces.c` y `kits.c` conviven, el primero que devuelve texels gana.
+
+**Atributos.** Al leer la primera entrada de un equipo se escribe su `KITPACKINFO` en la base de RAM
+(`0x0992E310 + 352·ID` selecciones, `0x09933B10 + 544·(ID−64)` clubes; orden gkHome, plHome, gkAway,
+plAway; 62 B por kit): `kitType = 1` (`+0x3A`), `model` (`+0x3C`), `collar` (`+0x2A`), `nameLocation`
+(`+0x32`), `nameShape` (`+0x34`), `shirtNumberLocation` (`+0x36`), `shortsNumberLocation` (`+0x37`),
+`logoLocation` (`+0x38`), y los colores con la fórmula de `SetKitInfo`:
+`0x8000 | (r>>3) | (g>>3)<<5 | (b>>3)<<10` en `shirtColors[0]` (radar) y `shortsColors[0]`.
+
+**Opciones.** `PES6_KITS=0` lo apaga; `PES6_KIT_LOG=1` escribe cada kit leído y cada imagen cargada.
+
+**Prueba sin el juego** (`tools/kits_test.c`): simula la RAM del invitado, alimenta al módulo la
+lectura real de una entrada de la ISO, pide la textura de 256×128 y comprueba el `KITINFO`. Con
+London FC (69) y `pb`, entrada 6443: devuelve su kit de visitante y escribe `kitType=1, model=12,
+radar=0x8019` (CE0005), `shorts=0xfc00` (0000FF) en `0x0993466A`.
+
+```bash
+cc -O1 -o /tmp/kits_test tools/kits_test.c runtime/common/kits.c runtime/common/png.c \
+   -Iruntime/common -Ithird_party/psprecomp/include -lz
+read OFF SZ <<< "$(python3 tools/afs_dump.py where <iso> 0_text.afs)"
+/tmp/kits_test <iso> $OFF $SZ <carpeta de mods> 69 3 salida.pam
+```
+
+**Fase 2.** Números y fuente (entradas +1/+2, packs de 4 bits y paletas `shorts.num-pal`), mezcla de
+partes (`shorts.png`/`socks.png` con `all.png` de máscara), `mask`/`overlay`, kits HD (el GE es
+nuestro: la imagen grande se puede dibujar sin reducir) y los mini-kits de la pantalla de uniformes.
+Queda por medir en el juego el momento del `KITINFO`: se escribe al leer la entrada del kit; si el
+motor ya copió el paquete antes, habrá que adelantarlo a la escena 4/5.
