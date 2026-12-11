@@ -72,6 +72,9 @@ add_executable(pes6
     ../common/at3.c
     ../common/audio.c
     ../common/dbgmem.c
+    ../common/vif.c
+    ../common/vifmods.c
+    ../common/mesh.c
     ../common/commentary.c
     ../common/widescreen.c
     ../common/tuning.c

@@ -1,0 +1,78 @@
+# 48 — Modelos VIF de PS2 leídos al cargar (port)
+
+> **Portado a `main` el 11/12/2026** desde la rama `vif-carga`: `runtime/common/vif.c`, `vifmods.c`,
+> `mesh.c|h`, `tools/ps2/`, `tools/vif/`. El lector C coincide con el de Python sobre el AFS de PS2 real
+> (`ps2_0_text.afs`, entrada 996): **87 trozos, 365 grupos, 3820 vértices, 1059 rachas, 4529 triángulos**.
+> Los loaders ya se llaman al arrancar (`pes6_vif_scan`, `pes6_mesh_scan`). Falta el dibujo: mapear las
+> direcciones de matriz de la VU1 a los huesos del juego y sustituir la malla en el GE, y las texturas.
+
+Rama `vif-carga`. Lector en C de los modelos de PS2 (cuerpos y piezas) que viajan
+en los mods. **Estado: lee y valida al cargar; el dibujo (mapear huesos y
+sustituir en el GE) es el paso siguiente.**
+
+## Qué hace
+
+- `runtime/common/vif.c` — decodifica un bloque `03 00 FF FF` de PS2: cadena VIF
+  de cada trozo (UNPACK V4/V3/V2-16 con STCYCL), memoria de la VU1, grupos de
+  vértices, tabla de índices con ADC y rachas de triángulos con la paridad global.
+- `runtime/common/vifmods.c` — al arrancar recorre `<mods>/<id>/models/*.vif`
+  (o `.bin`) y `PES6_VIF=<fichero>`; cada bloque se lee y se resume en el log
+  (`[vif] ... trozos, grupos, vértices, triángulos, nodos`).
+- `pes6_vif_load_entry` acepta también la **entrada tal cual del AFS de PS2**
+  (envuelta zlib `00 0X 01 00` y contenedor de N bloques); `pes6_vif_load` toma
+  ya un bloque `03 00 FF FF`. Bloque 0 = LOD alto.
+- Los datos quedan en arrays del host: posición/normal/UV int16, pesos (2–4
+  valores de 12 bits), y por grupo la lista de direcciones de matriz de la VU1.
+  No se mapean huesos ni texturas: eso lo hará el consumidor.
+
+## Formato (medido con `pes6_ps2model.py`)
+
+- Bloque: `03 00 FF FF`, tabla de trozos en `+0x24`, nodos en `+0x38`/`+0x3C`.
+- Trozo: cabecera `0xB0`; VIF desde `+0xB0`; nodo en `+0x34`, categoría en
+  `+0x43`, nº de índices en `+0x10`.
+- Grupo: `UNPACK V4-16` `(0,0,inicio,fin)` + `V4-16` con hasta 4 direcciones de
+  matriz + `V2-16` `(vértices, 2×(huesos−1))`; huesos 1..4.
+- Vértice: 4 quadwords — posición V3-16, normal V3-16, pesos (2–4 valores de 12
+  bits que suman 4095; la ranura queda vacía si el grupo no tiene pesos) y UV
+  V2-16 (4096 = 1,0; puede repetir textura).
+- Índices: `UNPACK V4-16` con `cl=wl=1`; u16 = dirección en la VU1 y bit 15 ADC
+  (1 = no dibuja el triángulo que acaba ahí).
+- Rachas: bloques de ADC=0; cada una empieza dos índices antes y, si el arranque
+  cae en índice impar, se repite el primero (paridad del GS).
+
+## Validación
+
+`tools/vif/test_vif.c` (clang, sin dependencias) compara con la referencia de
+`tools/pes6_ps2model.py` sobre `ps2_0_text.afs`:
+
+```
+clang -O2 -Wall -Wextra -o test_vif tools/vif/test_vif.c runtime/common/vif.c
+./test_vif bloque.bin [salida.obj]
+```
+
+| modelo (entrada 996+n) | trozos | grupos | vértices | rachas | triángulos | nweights |
+|---|---|---|---|---|---|---|
+| 0 | 87 | 365 | 3 820 | 1 059 | 4 529 | 0:104 2:168 4:74 6:19 |
+| 33 | 87 | 363 | 3 848 | 1 061 | 4 627 | 0:108 2:163 4:71 6:21 |
+| 71 | 87 | 366 | 3 820 | 1 055 | 4 622 | 0:108 2:164 4:73 6:21 |
+| 100 | 82 | 342 | 3 756 | 1 038 | 4 423 | 0:105 2:154 4:66 6:17 |
+
+Los cuatro coinciden exactamente con el decodificador de Python (grupos,
+vértices distintos, rachas y triángulos), así que el lector C no reinterpreta:
+solo traduce el VIF a arrays.
+
+**Caras**: la cara de PS2 también es VIF. Entrada 2024 (3 bloques: cara, pelo y
+textura): el bloque 0 da 6 trozos, 6 grupos, **372 vértices**, 63 rachas y
+**376 triángulos** (nodos `0x64 0x66 0x73 0x76`, todos rígidos: `nweights=0`),
+idéntico al decodificador de Python. El lector acepta la entrada comprimida del
+AFS directamente.
+
+## Pendiente
+
+1. Mapear las direcciones de matriz del grupo a los huesos del rig del juego
+   (tabla 1/tabla 2) y partir los trozos de más de 8 huesos.
+2. Sustituir en el GE (`draw_prim`) cuando el kit del MOD declare el cuerpo PS2;
+   sin esa referencia, la malla del juego se queda como está.
+3. Texturas: PNG en layout PS2/PC desde el MOD (misma UV que el modelo).
+4. Cara: mismas funciones si el modelo de cara de PS2 viene en el mismo
+   contenedor VIF; si no, su lector propio.

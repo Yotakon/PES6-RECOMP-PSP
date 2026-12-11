@@ -1,0 +1,39 @@
+/* PES6PORT — mallas del mod en contenedor propio P6M1 (caras/pelo de 2021).
+ *
+ * Formato (ver docs/49-cara-2021-pes6.md):
+ *   "P6M1" u32 version=1 u32 nverts u32 ntris
+ *   vertice 32 B: f32 x,y,z,u,v,nx,ny,nz
+ *   triangulo 12 B: u32 a,b,c
+ * Rígido: sin pesos; cada malla va a un hueso (cara/pelo -> cabeza).
+ * La textura va aparte: <nombre>.png (RGBA; el .pam de antes sigue valiendo).
+ */
+#ifndef PES6_MESH_H
+#define PES6_MESH_H
+
+#include <stdint.h>
+
+typedef struct {
+    float *v;            /* 8 floats por vértice */
+    uint32_t nv;
+    uint32_t *idx;       /* 3 índices por triángulo */
+    uint32_t nt;
+    int id;              /* id de jugador si el nombre es <id>.mesh, si no -1 */
+    char path[512];
+} pes6_mesh;
+
+/* Carga un .mesh; 0 = bien. */
+int pes6_mesh_load(const char *path, pes6_mesh *m);
+void pes6_mesh_free(pes6_mesh *m);
+
+/* Recorre las carpetas faces de los mods (ficheros .mesh) y devuelve cuantos cargo
+ * y las deja en memoria (el dibujo se engancha después). */
+int pes6_mesh_scan(const char *mods);
+int pes6_mesh_count(void);
+const pes6_mesh *pes6_mesh_get(int i);
+const pes6_mesh *pes6_mesh_for_player(int id);   /* por id del nombre, o NULL */
+
+/* Textura del mesh (<nombre>.png, o .pam) tal cual (0xAABBGGRR texels); deja su tamano
+ * en *w, *h y devuelve NULL si no hay. Se lee una vez y se guarda. */
+const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h);
+
+#endif

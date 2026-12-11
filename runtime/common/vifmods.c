@@ -1,0 +1,92 @@
+/* PES6PORT — carga de modelos VIF de PS2 desde los mods (ver vifmods.h). */
+#include "vifmods.h"
+
+#include <dirent.h>
+#include <strings.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include "vif.h"
+
+static unsigned char *read_all(const char *path, size_t *size) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    long n = ftell(f);
+    if (n <= 0) { fclose(f); return NULL; }
+    rewind(f);
+    unsigned char *p = malloc((size_t)n);
+    if (!p || fread(p, 1, (size_t)n, f) != (size_t)n) { free(p); fclose(f); return NULL; }
+    fclose(f);
+    *size = (size_t)n;
+    return p;
+}
+
+static void log_model(const char *tag, const char *path, const pes6_vif_model *m) {
+    int verts = 0, tris = 0, groups = 0;
+    for (int i = 0; i < m->nchunks; i++) {
+        verts += m->chunks[i].nverts;
+        tris += m->chunks[i].ntris;
+        groups += m->chunks[i].ngroups;
+    }
+    fprintf(stderr, "[vif] %s: %s: %d trozos, %d grupos, %d vertices, %d triangulos, %d nodos\n",
+            tag, path, m->nchunks, groups, verts, tris, m->nnodes);
+}
+
+int pes6_vif_load_file(const char *path) {
+    size_t size = 0;
+    unsigned char *data = read_all(path, &size);
+    if (!data) {
+        fprintf(stderr, "[vif] no puedo leer %s\n", path);
+        return -1;
+    }
+    pes6_vif_model m;
+    if (pes6_vif_load_entry(data, size, 0, &m) != 0) {
+        fprintf(stderr, "[vif] %s: %s\n", path, m.err);
+        free(data);
+        return -1;
+    }
+    log_model("mod", path, &m);
+    pes6_vif_free(&m);
+    free(data);
+    return 0;
+}
+
+static int has_model_ext(const char *name) {
+    const char *dot = strrchr(name, '.');
+    if (!dot) return 0;
+    return !strcasecmp(dot, ".vif") || !strcasecmp(dot, ".bin");
+}
+
+int pes6_vif_scan(const char *mods) {
+    int loaded = 0;
+    const char *env = getenv("PES6_VIF");
+    if (env && *env) loaded += pes6_vif_load_file(env) == 0;
+    if (!mods || !*mods) return loaded;
+
+    DIR *top = opendir(mods);
+    if (!top) return loaded;
+    struct dirent *e;
+    while ((e = readdir(top)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        char dir[1200];
+        snprintf(dir, sizeof dir, "%s/%s/models", mods, e->d_name);
+        DIR *d = opendir(dir);
+        if (!d) continue;
+        struct dirent *f;
+        while ((f = readdir(d)) != NULL) {
+            if (f->d_name[0] == '.' || !has_model_ext(f->d_name)) continue;
+            char path[1600];
+            snprintf(path, sizeof path, "%s/%s", dir, f->d_name);
+            struct stat st;
+            if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+            if (pes6_vif_load_file(path) == 0) loaded++;
+        }
+        closedir(d);
+    }
+    closedir(top);
+    if (loaded) fprintf(stderr, "[vif] %d modelo(s) VIF de PS2 en %s\n", loaded, mods);
+    return loaded;
+}

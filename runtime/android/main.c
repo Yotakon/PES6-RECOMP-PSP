@@ -69,6 +69,8 @@ void pes6_vk_set_cache(const char *path);
 #include "faces.h"
 #include "kserv.h"
 #include "kits.h"
+#include "vifmods.h"
+#include "mesh.h"
 #include "ge.h"
 #include "mpeg.h"
 #include "net.h"
@@ -3150,6 +3152,8 @@ void android_main(struct android_app *app) {
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_kits_init(mods, version && version->id ? version->id : "");   /* <mods>/<id>/uni: kits by PNG (docs/45) */
+    pes6_vif_scan(mods);                        /* <mods>/<id>/models/*.vif: PS2 bodies (docs/48) */
+    pes6_mesh_scan(mods);                       /* <mods>/**/faces/*.mesh: P6M1 meshes (docs/49) */
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution (settings.h) */
         scale = pes6_settings_scale(cs, g_h);

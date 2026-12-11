@@ -1,0 +1,263 @@
+/* PES6PORT — carga de mallas P6M1 (ver mesh.h). */
+#include "mesh.h"
+
+#include "png.h"
+
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+typedef struct {
+    pes6_mesh *m;
+    int n, cap;
+} mesh_list;
+
+static mesh_list L;
+
+static unsigned char *read_all(const char *path, size_t *size) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    long n = ftell(f);
+    if (n < 16) { fclose(f); return NULL; }
+    rewind(f);
+    unsigned char *p = malloc((size_t)n);
+    if (!p || fread(p, 1, (size_t)n, f) != (size_t)n) { free(p); fclose(f); return NULL; }
+    fclose(f);
+    *size = (size_t)n;
+    return p;
+}
+
+int pes6_mesh_load(const char *path, pes6_mesh *m) {
+    memset(m, 0, sizeof *m);
+    m->id = -1;
+    size_t size = 0;
+    unsigned char *d = read_all(path, &size);
+    if (!d) return -1;
+    if (memcmp(d, "P6M1", 4) != 0) { free(d); return -1; }
+    uint32_t ver, nv, nt;
+    memcpy(&ver, d + 4, 4);
+    memcpy(&nv, d + 8, 4);
+    memcpy(&nt, d + 12, 4);
+    if (ver != 1 || nv == 0 || nt == 0 || 16 + (size_t)nv * 32 + (size_t)nt * 12 > size) {
+        free(d);
+        return -1;
+    }
+    m->v = malloc((size_t)nv * 8 * sizeof(float));
+    m->idx = malloc((size_t)nt * 3 * sizeof(uint32_t));
+    if (!m->v || !m->idx) { free(d); pes6_mesh_free(m); return -1; }
+    memcpy(m->v, d + 16, (size_t)nv * 32);
+    memcpy(m->idx, d + 16 + (size_t)nv * 32, (size_t)nt * 12);
+    m->nv = nv;
+    m->nt = nt;
+    snprintf(m->path, sizeof m->path, "%s", path);
+    {   /* <id>.mesh -> id */
+        const char *base = strrchr(path, '/');
+        base = base ? base + 1 : path;
+        char *end = NULL;
+        long id = strtol(base, &end, 10);
+        if (end && *end == '.' ) m->id = (int)id;
+    }
+    free(d);
+    return 0;
+}
+
+void pes6_mesh_free(pes6_mesh *m) {
+    if (!m) return;
+    free(m->v);
+    free(m->idx);
+    memset(m, 0, sizeof *m);
+}
+
+static void add(const char *path) {
+    if (L.n == L.cap) {
+        int cap = L.cap ? L.cap * 2 : 8;
+        pes6_mesh *p = realloc(L.m, (size_t)cap * sizeof *p);
+        if (!p) return;
+        L.m = p;
+        L.cap = cap;
+    }
+    pes6_mesh m;
+    if (pes6_mesh_load(path, &m) != 0) {
+        fprintf(stderr, "[mesh] %s: no es P6M1 valido\n", path);
+        return;
+    }
+    L.m[L.n++] = m;
+    fprintf(stderr, "[mesh] %s: %u vertices, %u triangulos, id %d\n", path, m.nv, m.nt, m.id);
+}
+
+/* faces/map.txt: <id jugador>,"<archivo>" (el mismo de Kitserver; toda la info va ahi).
+ * De aqui solo se toman las lineas que apuntan a un .mesh (P6M1); las .bin de caras y
+ * pelos del juego se dejan para kserv, que a su vez ignora las .mesh. El nombre
+ * <id>.mesh vale si no hay mapa. */
+static void set_id(const char *path, int id) {
+    for (int i = 0; i < L.n; i++)
+        if (!strcmp(L.m[i].path, path)) {
+            if (L.m[i].id != id) {
+                fprintf(stderr, "[mesh] %s: id %d -> %d (map.txt)\n", path, L.m[i].id, id);
+                L.m[i].id = id;
+            }
+            return;
+        }
+    int before = L.n;
+    add(path);
+    if (L.n > before) L.m[L.n - 1].id = id;
+}
+
+static void scan_map_file(const char *dir, const char *file) {
+    char path[700];
+    snprintf(path, sizeof path, "%s/%s", dir, file);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '#' || *p == ';' || *p == '\n' || *p == '\r') continue;
+        char *end = NULL;
+        long id = strtol(p, &end, 10);
+        if (end == p || id < 0 || id > 65535) continue;
+        p = end;
+        while (*p == ' ' || *p == '\t' || *p == ',') p++;
+        if (*p == '"') p++;
+        char name[256];
+        size_t k = 0;
+        while (*p && *p != '"' && *p != ',' && *p != '\n' && *p != '\r' && k + 1 < sizeof name)
+            name[k++] = *p++;
+        name[k] = 0;
+        while (k && (name[k - 1] == ' ' || name[k - 1] == '\t')) name[--k] = 0;
+        if (!k) continue;
+        const size_t ln = strlen(name);
+        if (ln < 5 || strcasecmp(name + ln - 5, ".mesh")) continue;   /* not ours: kserv's entry */
+        char full[900];
+        if (name[0] == '/') snprintf(full, sizeof full, "%s", name);
+        else snprintf(full, sizeof full, "%s/%s", dir, name);
+        set_id(full, (int)id);
+    }
+    fclose(f);
+}
+
+static void scan_map(const char *dir) {
+    scan_map_file(dir, "map.txt");      /* the Kitserver file, shared: .mesh lines only */
+}
+
+static void scan_dir(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) {
+        fprintf(stderr, "[mesh] no puedo abrir %s\n", dir);
+        return;
+    }
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        size_t n = strlen(e->d_name);
+        if (n > 5 && !strcasecmp(e->d_name + n - 5, ".mesh")) {
+            char path[700];
+            snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+            add(path);
+        }
+    }
+    closedir(d);
+    scan_map(dir);
+}
+
+int pes6_mesh_scan(const char *mods) {
+    if (!mods || !*mods) return 0;
+    char dir[600];
+    snprintf(dir, sizeof dir, "%s/faces", mods);
+    scan_dir(dir);
+    DIR *top = opendir(mods);
+    if (top) {
+        struct dirent *e;
+        while ((e = readdir(top)) != NULL) {
+            if (e->d_name[0] == '.') continue;
+            snprintf(dir, sizeof dir, "%s/%s/faces", mods, e->d_name);
+            scan_dir(dir);
+        }
+        closedir(top);
+    }
+    if (L.n) fprintf(stderr, "[mesh] %d malla(s) P6M1\n", L.n);
+    return L.n;
+}
+
+/* ---- textura (.pam RGBA) tal cual, la del atlas del mesh ---- */
+static uint32_t *read_pam(const char *path, int *w, int *h) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    char line[128];
+    int depth = 0, maxval = 0;
+    *w = *h = 0;
+    if (!fgets(line, sizeof line, f) || strncmp(line, "P7", 2)) { fclose(f); return NULL; }
+    while (fgets(line, sizeof line, f) && strncmp(line, "ENDHDR", 6)) {
+        sscanf(line, "WIDTH %d", w);
+        sscanf(line, "HEIGHT %d", h);
+        sscanf(line, "DEPTH %d", &depth);
+        sscanf(line, "MAXVAL %d", &maxval);
+    }
+    uint32_t *px = NULL;
+    if (depth == 4 && maxval == 255 && *w > 0 && *h > 0 && *w <= 2048 && *h <= 2048 &&
+        (px = malloc((size_t)*w * (size_t)*h * 4)) &&
+        fread(px, 4, (size_t)*w * (size_t)*h, f) != (size_t)*w * (size_t)*h) {
+        free(px);
+        px = NULL;
+    }
+    fclose(f);
+    return px;
+}
+
+/* <mesh>.pam, the atlas as it is (0xAABBGGRR texels); loaded once and kept. */
+const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
+    if (!m || !w || !h) return NULL;
+    static struct { const pes6_mesh *m; uint32_t *px; int w, h; } cache[32];
+    static int n;
+    for (int i = 0; i < n; i++)
+        if (cache[i].m == m) { *w = cache[i].w; *h = cache[i].h; return cache[i].px; }
+    char path[600];
+    snprintf(path, sizeof path, "%s", m->path);
+    char *dot = strrchr(path, '.');
+    if (!dot) return NULL;
+    int tw = 0, th = 0;
+    uint32_t *px = NULL;
+    snprintf(dot, sizeof path - (size_t)(dot - path), ".png");
+    px = pes6_png_load(path, &tw, &th);          /* PNG (lo normal en los mods) */
+    if (!px) {                                   /* ... y el .pam de antes, si está */
+        snprintf(dot, sizeof path - (size_t)(dot - path), ".pam");
+        px = read_pam(path, &tw, &th);
+        if (px) fprintf(stderr, "[mesh] %s: PAM (mejor en PNG)\n", path);
+    }
+    if (!px) {
+        fprintf(stderr, "[mesh] %s: sin textura\n", path);
+        return NULL;
+    }
+    if (tw > 512 || th > 512) {          /* the GPU path uploads up to 512x512 */
+        const int nw = tw > th ? 512 : (int)((long)tw * 512 / th);
+        const int nh = th >= tw ? 512 : (int)((long)th * 512 / tw);
+        uint32_t *sm = malloc((size_t)nw * nh * 4);
+        if (sm) {
+            for (int y = 0; y < nh; y++)
+                for (int x = 0; x < nw; x++)
+                    sm[y * nw + x] = px[(size_t)((long)y * th / nh) * tw + (long)x * tw / nw];
+            free(px);
+            px = sm;
+            fprintf(stderr, "[mesh] %s: textura %dx%d -> %dx%d\n", m->path, tw, th, nw, nh);
+            tw = nw;
+            th = nh;
+        }
+    }
+    if (n < (int)(sizeof cache / sizeof cache[0])) {
+        cache[n].m = m; cache[n].px = px; cache[n].w = tw; cache[n].h = th; n++;
+    }
+    *w = tw;
+    *h = th;
+    return px;
+}
+
+int pes6_mesh_count(void) { return L.n; }
+const pes6_mesh *pes6_mesh_get(int i) { return i >= 0 && i < L.n ? &L.m[i] : NULL; }
+
+const pes6_mesh *pes6_mesh_for_player(int id) {
+    for (int i = 0; i < L.n; i++)
+        if (L.m[i].id == id) return &L.m[i];
+    return NULL;
+}
