@@ -3153,7 +3153,7 @@ void android_main(struct android_app *app) {
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_kits_init(mods, version && version->id ? version->id : "");   /* <mods>/<id>/uni: kits by PNG (docs/45) */
     pes6_vif_scan(mods);                        /* <mods>/<id>/models/*.vif: PS2 bodies (docs/48) */
-    pes6_mesh_scan(mods);                       /* <mods>/**/faces/*.mesh: P6M1 meshes (docs/49) */
+    pes6_mesh_scan(mods);                       /* faces/*.mesh under the mods: P6M1 meshes (docs/49) */
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution (settings.h) */
         scale = pes6_settings_scale(cs, g_h);
