@@ -145,3 +145,13 @@ de la GPU, `[anon:libc_malloc]` nuestros mallocs, `[anon:dalvik…]` el runtime)
 Con eso se decide el siguiente recorte: si manda `kgsl-3d0`, el gasto es del driver (menos imágenes de
 swapchain, menos conjuntos de descriptores por textura, granulación de slabs más pequeña); si manda
 `libc_malloc`, es de nuestras estructuras o del juego.
+
+### Los tirones de ~1 s al entrar en cada escena: la tabla de tuberías (11/12/2026)
+
+Los `[slow]` de 600–1030 ms de esos momentos eran **`waiting for the GE`**: el hilo del GE estaba
+recompilando tuberías. La tabla tenía un tope de 256 y, al llenarse, **tiraba todas** y las volvía a
+compilar sobre la marcha (cada una ~40 ms en el Adreno 650): al entrar en una escena nueva, 15–20 estados
+nuevos eran 600–800 ms de parón.
+
+Ahora la tabla **crece** (256 → 512 → … hasta 4096) en vez de vaciarse, y el índice hash acompaña
+(`VK_PHASH 8192`). El registro de memoria dice también cuántas tuberías vivas hay (`pipelines N`).

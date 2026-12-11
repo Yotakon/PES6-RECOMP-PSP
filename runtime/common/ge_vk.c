@@ -314,7 +314,7 @@ void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow) { if (wrap) *wrap = g_vwra
 #define VK_NFRAMES      3
 #define VK_TSTAGE_BYTES ((VkDeviceSize)8 << 20)    /* texture staging per frame slot (a big one takes the slow path) */
 #define VK_VBUF_BYTES   ((VkDeviceSize)sizeof(gl_vert) * GL_MAX_VERTS)
-#define VK_MAX_PIPES    256
+#define VK_MAX_PIPES    4096          /* grown on demand; never wiped (each new one is a compile) */
 #define VK_MAX_SC       8
 #define OV_STRIDE       40                /* the touch controls' vertex: 10 floats (main.c ov_vert) */
 
@@ -414,8 +414,9 @@ static struct {
     VkDescriptorPool dpool;
     VkShaderModule vs, fs;
     VkSampler sampler[16];
-    VkPipeline pipe[VK_MAX_PIPES];
-    vk_key pkey[VK_MAX_PIPES];
+    VkPipeline *pipe;
+    vk_key *pkey;
+    int npipes_cap;
     int npipes;
     vk_frame fr[VK_NFRAMES];
     int fidx;
@@ -1084,7 +1085,7 @@ static pthread_mutex_t g_pmx = PTHREAD_MUTEX_INITIALIZER;     /* guards G.pipe /
 /* The pipelines are looked up by hash, not by walking the table: a match frame swaps state between a
  * few dozen pipelines thousands of times, and the linear scan was milliseconds of the GE thread. The
  * table only holds indices, so it is rebuilt (256 entries at most) when a pipeline is added. */
-#define VK_PHASH 1024
+#define VK_PHASH 8192
 static int16_t g_ph[VK_PHASH];          /* index + 1, 0 = free */
 
 static uint32_t vk_key_hash(const vk_key *k) {
@@ -1175,12 +1176,18 @@ static VkPipeline vk_pipe_add(const vk_key *k, VkPipeline p) {
     pthread_mutex_lock(&g_pmx);
     const int i = vk_pipe_find(k);
     if (i >= 0) { VkPipeline q = G.pipe[i]; pthread_mutex_unlock(&g_pmx); vkDestroyPipeline(G.dev, p, NULL); return q; }
-    if (G.npipes == VK_MAX_PIPES) {
-        vkDeviceWaitIdle(G.dev);
-        for (int j = 0; j < G.npipes; j++) vkDestroyPipeline(G.dev, G.pipe[j], NULL);
-        G.npipes = 0;
-        memset(g_ph, 0, sizeof g_ph);
-        g_pgen++;
+    if (G.npipes == G.npipes_cap) {              /* grow: wiping the table meant recompiling the match */
+        int cap = G.npipes_cap ? G.npipes_cap * 2 : 256;
+        if (cap > VK_MAX_PIPES) cap = VK_MAX_PIPES;
+        if (cap > G.npipes_cap) {
+            VkPipeline *p2 = (VkPipeline *)realloc(G.pipe, sizeof *p2 * (size_t)cap);
+            vk_key *k2 = (vk_key *)realloc(G.pkey, sizeof *k2 * (size_t)cap);
+            if (!p2 || !k2) { if (p2) G.pipe = p2; if (k2) G.pkey = k2; pthread_mutex_unlock(&g_pmx); vkDestroyPipeline(G.dev, p, NULL); return VK_NULL_HANDLE; }
+            G.pipe = p2; G.pkey = k2; G.npipes_cap = cap;
+        } else if (G.npipes >= VK_MAX_PIPES) {     /* the hard ceiling: use it, do not keep it */
+            pthread_mutex_unlock(&g_pmx);
+            return p;
+        }
     }
     G.pkey[G.npipes] = *k;
     G.pipe[G.npipes++] = p;
@@ -2472,9 +2479,9 @@ static void gl_finish_report(double pass_ms, double show_ms) {
 
 /* Show the guest framebuffer at `display_addr`. Returns 1 if the GPU held it (drawn recently), 0 if the
  * caller must supply the pixels from guest memory with pes6_ge_gl_present_pixels. */
-/* What the process's memory is made of: /proc/self/smaps, grouped by mapping name (kgsl-3d0 is the
- * GPU driver, [anon:libc_malloc] our own mallocs, and so on). Every 30 s, on the same line as the
- * backend's accounting, to know what is growing when the RSS climbs (docs/43). */
+/* What the process's memory is made of (PES6_MEM_MAP=1): /proc/self/smaps, grouped by mapping name
+ * and summed by RESIDENT pages (Size is address space, and dalvik reserves 512 MB of it). kgsl-3d0 is
+ * the GPU driver and [anon:libc_malloc] our own mallocs, so it says what to trim (docs/43). */
 static void mem_dump(const char *why) {
     FILE *f = fopen("/proc/self/smaps", "r");
     if (!f) return;
@@ -2483,35 +2490,35 @@ static void mem_dump(const char *why) {
     char line[256], cur[40] = "(noname)";
     int have = 0;
     while (fgets(line, sizeof line, f)) {
-        if (strchr(line, '-') && strchr(line, ' ') && line[0] != ' ') {
+        if (line[0] != ' ' && strchr(line, '-')) {
             const char *br = strchr(line, '[');
-            cur[0] = 0;
             if (br) snprintf(cur, sizeof cur, "%s", br);
             else snprintf(cur, sizeof cur, "%s", "(anon)");
             have = 1;
             continue;
         }
-        if (have && !strncmp(line, "Size:", 5)) {
-            unsigned long long kb = strtoull(line + 5, NULL, 10);
-            int i = 0, n = (int)(sizeof top / sizeof top[0]);
-            for (; i < n; i++) if (top[i].kb && !strcmp(top[i].name, cur)) break;
-            if (i == n) {                       /* a new name: put it in the smallest slot */
+        if (have && !strncmp(line, "Rss:", 4)) {
+            const unsigned long long kb = strtoull(line + 4, NULL, 10);
+            int i2 = 0, n = (int)(sizeof top / sizeof top[0]);
+            for (; i2 < n; i2++) if (top[i2].kb && !strcmp(top[i2].name, cur)) break;
+            if (i2 == n) {
                 int m = 0;
-                for (int j = 1; j < n; j++) if (top[j].kb < top[m].kb) m = j;
-                i = m;
-                snprintf(top[i].name, sizeof top[i].name, "%s", cur);
-                top[i].kb = 0;
+                for (int j2 = 1; j2 < n; j2++) if (top[j2].kb < top[m].kb) m = j2;
+                i2 = m;
+                snprintf(top[i2].name, sizeof top[i2].name, "%s", cur);
+                top[i2].kb = 0;
             }
-            top[i].kb += kb;
+            top[i2].kb += kb;
             have = 0;
         }
     }
     fclose(f);
     fprintf(stderr, "ge_vk: memory map (%s):", why);
-    for (int i = 0; i < (int)(sizeof top / sizeof top[0]); i++)
-        if (top[i].kb) fprintf(stderr, " %s %.0f MB;", top[i].name, (double)top[i].kb / 1024.0);
+    for (int i2 = 0; i2 < (int)(sizeof top / sizeof top[0]); i2++)
+        if (top[i2].kb) fprintf(stderr, " %s %.0f MB;", top[i2].name, (double)top[i2].kb / 1024.0);
     fputc('\n', stderr);
 }
+
 
 int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     (void)win_w; (void)win_h;
@@ -2527,17 +2534,20 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     G.tick++;
     if (G.tick % 13 == 0) vk_tex_trim();
 
-    if (G.tick % 1800 == 0) mem_dump("30 s");
+    {   static int mm = -1;
+        if (mm < 0) mm = getenv("PES6_MEM_MAP") != NULL;
+        if (mm && G.tick % 1800 == 0) mem_dump("30 s");
+    }
     if (G.tick % 300 == 0) {                        /* where the memory is going (docs/43) */
         VkDeviceSize vb = 0;
         for (int i = 0; i < VK_NFRAMES; i++) vb += G.fr[i].vsize;
         size_t pc = 0;
         if (G.pcache) vkGetPipelineCacheData(G.dev, G.pcache, &pc, NULL);
         fprintf(stderr, "ge_vk: memory: textures %.0f MB, vertex buffers %.0f MB, xf blocks %.0f MB, "
-                "pipeline cache %.0f kB\n",
+                "pipelines %d, pipeline cache %.0f kB\n",
                 (double)g_tex_bytes / (1024.0 * 1024.0), (double)vb / (1024.0 * 1024.0),
                 (double)g_xf_maxblocks * XF_BLOCK_FLOATS * sizeof(float) / (1024.0 * 1024.0),
-                (double)pc / 1024.0);
+                G.npipes, (double)pc / 1024.0);
     }
     if (g_gl_timing > 0 && G.tick % 300 == 0) {
         fprintf(stderr, "[vk] %llu flushes, %llu commands; ms: copy %.0f  record+submit %.0f  GPU wait %.0f\n",
