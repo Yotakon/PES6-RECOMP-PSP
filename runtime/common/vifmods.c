@@ -25,7 +25,7 @@ static unsigned char *read_all(const char *path, size_t *size) {
 }
 
 /* The models stay loaded (the drawing needs them): <id>.vif names the player for a body. */
-#define VIF_MODELS_MAX 8
+#define VIF_MODELS_MAX 32
 static struct { pes6_vif_model m; char name[64]; } g_vif[VIF_MODELS_MAX];
 static int g_nvif;
 
@@ -85,6 +85,23 @@ int pes6_vif_scan(const char *mods) {
     if (env && *env) loaded += pes6_vif_load_file(env) == 0;
     if (!mods || !*mods) return loaded;
 
+    {   /* the layout of the mods folder itself: <mods>/models/*.vif (what the app uses on the phone) */
+        char dir[1200];
+        snprintf(dir, sizeof dir, "%s/models", mods);
+        DIR *d = opendir(dir);
+        if (d) {
+            struct dirent *f;
+            while ((f = readdir(d)) != NULL) {
+                if (f->d_name[0] == '.' || !has_model_ext(f->d_name)) continue;
+                char path[1600];
+                snprintf(path, sizeof path, "%s/%s", dir, f->d_name);
+                struct stat st;
+                if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+                if (pes6_vif_load_file(path) == 0) loaded++;
+            }
+            closedir(d);
+        }
+    }
     DIR *top = opendir(mods);
     if (!top) return loaded;
     struct dirent *e;
