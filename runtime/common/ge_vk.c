@@ -993,8 +993,10 @@ void pes6_vk_set_window(void *w) {
 static char g_pc_path[720];
 /* The file is named after the shaders: a new Shader means a new cache, so a driver can never reuse a
  * pipeline compiled for an older layout (a black screen after changing the vertex layout). */
+static char g_pc_legacy[720];        /* the old, unhashed name: its .keys list is still useful */
 void pes6_vk_set_cache(const char *path) {
     if (!path || !*path) { g_pc_path[0] = 0; return; }
+    snprintf(g_pc_legacy, sizeof g_pc_legacy, "%s", path);
     uint32_t h = 2166136261u;
     const uint32_t *w[2] = { ge_vert_spv, ge_frag_spv };
     const size_t n[2] = { sizeof ge_vert_spv, sizeof ge_frag_spv };
@@ -1135,6 +1137,11 @@ static void *vk_warm_thread(void *arg) {
     char path[760];
     snprintf(path, sizeof path, "%s.keys", g_pc_path);
     FILE *f = fopen(path, "rb");
+    if (!f && g_pc_legacy[0]) {                       /* the states learnt before the file was hashed */
+        char was[760];
+        snprintf(was, sizeof was, "%s.keys", g_pc_legacy);
+        if (rename(was, path) == 0) f = fopen(path, "rb");
+    }
     if (!f) return NULL;
     vk_key k;
     int n = 0;
