@@ -168,6 +168,8 @@ static void hle_ChReserve(void) {
             if (!g_ch[i].reserved) { ch = i; break; }
     if (ch < 0 || ch >= CHANNELS || g_ch[ch].reserved) { psp_ret(ERROR_AUDIO_NO_CHANNELS); return; }
     g_ch[ch].reserved = 1;
+    g_ch[ch].dying = 0;                       /* a new sound on it is not the old one fading */
+    g_ch[ch].fade_out = 0;
     g_ch[ch].len = psp_arg(1);
     g_ch[ch].format = psp_arg(2);
     g_ch[ch].busy_until = 0;
