@@ -27,6 +27,7 @@ INPUT=$PES6_INPUT
 adb shell appops set com.pes6port MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
 adb shell mkdir -p "$D"
 adb push data/pes6.iso "$D/pes6.iso" >/dev/null
+adb push build/EBOOT.elf "$D/EBOOT.elf" >/dev/null     # el juego recompilado (sin el APK "bundle")
 
 kitinfo_env() {   # la variante -> PES6_KIT_INFO (el mismo lenguaje que config.txt)
     case "$1" in
