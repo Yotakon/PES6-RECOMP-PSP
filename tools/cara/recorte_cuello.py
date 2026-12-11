@@ -82,12 +82,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fmdl")
     ap.add_argument("salida")
-    ap.add_argument("--corte-y", type=float, default=-1500.0)
+    ap.add_argument("--corte-y", type=float, default=None,
+                    help="plano del corte; por defecto borde de la cara (--rim-y) menos --solape")
+    ap.add_argument("--rim-y", type=float, default=-1288.0,
+                    help="borde inferior de la cabeza de PES 6 (entrada 2024: -1288)")
+    ap.add_argument("--solape", type=float, default=12.0,
+                    help="cuanto baja el corte por debajo del borde de la cara")
     ap.add_argument("--sin-cabeza", action="store_true", help="solo la malla del cuello (0)")
     ap.add_argument("--escala", type=float, default=ESCALA)
     ap.add_argument("--centro", default=",".join(str(x) for x in CENTRO))
     a = ap.parse_args()
     centro = [float(x) for x in a.centro.split(",")]
+    if a.corte_y is None:
+        a.corte_y = a.rim_y - a.solape
+    print("corte y=%.1f (borde de la cara %.1f, solape %.1f)" % (a.corte_y, a.rim_y, a.solape))
     face = fmdl(a.fmdl)
     mallas = (0,) if a.sin_cabeza else (0, 2)
     Ps, Us, Fs, off = [], [], [], 0
