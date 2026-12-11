@@ -51,13 +51,16 @@ void main() {
     vec3 sp = a_pos.xyz;                 // the vertex in model space (skinned below, if it has bones)
     vec3 sn = a_n.xyz;
     if (dd.mode.x == 2.0) {
+        // 8-bit weights stored as w * 128 (the GE's own scale), read as UNORM (* 255/128)
+        const float KW = 255.0 / 128.0;
         float w[8] = float[8](a_w0.x, a_w0.y, a_w0.z, a_w0.w, a_w1.x, a_w1.y, a_w1.z, a_w1.w);
         sp = vec3(0.0); sn = vec3(0.0);
         for (int i = 0; i < 8; i++) {
-            if (w[i] == 0.0) continue;
+            float wi = w[i] * KW;
+            if (wi == 0.0) continue;
             vec4 c0 = dd.bone[i * 4 + 0], c1 = dd.bone[i * 4 + 1], c2 = dd.bone[i * 4 + 2], c3 = dd.bone[i * 4 + 3];
-            sp += w[i] * (a_pos.x * c0.xyz + a_pos.y * c1.xyz + a_pos.z * c2.xyz + c3.xyz);
-            sn += w[i] * (a_n.x * c0.xyz + a_n.y * c1.xyz + a_n.z * c2.xyz);
+            sp += wi * (a_pos.x * c0.xyz + a_pos.y * c1.xyz + a_pos.z * c2.xyz + c3.xyz);
+            sn += wi * (a_n.x * c0.xyz + a_n.y * c1.xyz + a_n.z * c2.xyz);
         }
     }
     p = (dd.mode.x != 0.0) ? mat4(dd.xm[0], dd.xm[1], dd.xm[2], dd.xm[3]) * vec4(sp, 1.0) : a_pos;

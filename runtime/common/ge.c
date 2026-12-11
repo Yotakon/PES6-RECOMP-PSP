@@ -1578,7 +1578,9 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
                     w = f->wt == 1 ? (float)wp[i] / 128.0f
                       : f->wt == 2 ? (float)rdu16(wp + i * 2) / 32768.0f : rdf(wp + i * 4);
                 }
-                o->wt[i] = (uint8_t)(w <= 0.0f ? 0 : w >= 1.0f ? 255 : (int)(w * 255.0f + 0.5f));
+                /* The GE's weights are not limited to 1 (u8 weights are /128, so up to ~1,99):
+                 * clamping them at 1 shortened the blend and folded the model over itself. */
+                o->wt[i] = (uint8_t)(w <= 0.0f ? 0 : w >= 1.992f ? 255 : (int)(w * 128.0f + 0.5f));
             }
         }
         const float nc[3] = { nx, ny, nz };
