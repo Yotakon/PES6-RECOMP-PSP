@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define RAM_BASE 0x08800000u
 #define RAM_SIZE 0x1800000u
@@ -41,6 +42,11 @@ void psp_write8(uint32_t a, uint8_t v) { *at(a) = v; }
 void psp_write16(uint32_t a, uint16_t v) { memcpy(at(a), &v, 2); }
 void psp_write32(uint32_t a, uint32_t v) { memcpy(at(a), &v, 4); }
 
+/* The HD image a swap offers (ge_gl draws it at its own size). */
+static const uint32_t *g_hd;
+static int g_hd_w, g_hd_h;
+void pes6_ge_swap_hd(const uint32_t *px, int w, int h) { g_hd = px; g_hd_w = w; g_hd_h = h; }
+
 /* What ge.c tells a swap hook about the texture being bound. */
 static int g_fmt = 5;
 static uint32_t g_clut[16];
@@ -53,7 +59,19 @@ static const uint32_t *(*swap_fn)(uint64_t, int, int, uint32_t, const uint32_t *
 void pes6_ge_add_tex_swap(const uint32_t *(*fn)(uint64_t, int, int, uint32_t, const uint32_t *(*)(void))) {
     swap_fn = fn;
 }
-const uint32_t *pes6_ge_swap_base(void) { return NULL; }
+/* What the game would draw: for the parts test, a texture whose palette marks the regions as
+ * Kitserver's masks do (blue = shorts, yellow = socks). */
+const uint32_t *pes6_ge_swap_base(void) {
+    static uint32_t px[256 * 128];
+    static int done;
+    if (!done) {
+        for (int y = 0; y < 128; y++)
+            for (int x = 0; x < 256; x++)
+                px[y * 256 + x] = (x < 128 ? 0x00FF0000u : 0x0000FFFFu) | 0xFF000000u;  /* 0xAABBGGRR */
+        done = 1;
+    }
+    return px;
+}
 
 /* The runtime's side of the io hook (iofilemgr.c calls it for every disc read). */
 void psp_io_disc_read_notify(int64_t pos, size_t n);
@@ -114,7 +132,19 @@ int main(int argc, char **argv) {
     if (!iso) { perror(argv[1]); return 1; }
     printf("0_text.afs at 0x%llx, %lld bytes\n", (unsigned long long)afs_off, (long long)afs_size);
 
-    pes6_kits_init(mod, "test");                        /* <mod dir>/test/uni */
+    /* <mod dir>/uni, or <mod dir>/test/uni (the hand-made tree of the examples) */
+    char probe[900];
+    snprintf(probe, sizeof probe, "%s/uni/map.txt", mod);
+    if (access(probe, R_OK) == 0) {
+        char root[900];
+        snprintf(root, sizeof root, "%s", mod);
+        char *slash = strrchr(root, '/');
+        const char *id = slash ? slash + 1 : mod;
+        if (slash) *slash = 0;
+        pes6_kits_init(slash ? root : ".", id);
+    } else {
+        pes6_kits_init(mod, "test");
+    }
     if (!swap_fn) { fprintf(stderr, "the kits module did not register a swap\n"); return 1; }
 
     const int entry = 5606 + 12 * team + 3 * slot;      /* GA_KIT, GB_KIT, PA_SHIRT, PB_SHIRT */
@@ -130,6 +160,7 @@ int main(int argc, char **argv) {
     const uint32_t *px = swap_fn(0, 256, 128, 0x09A89950u, &pes6_ge_swap_base);
     if (!px) { fprintf(stderr, "no kit for the 256x128 texture\n"); return 1; }
     printf("kit image: 256x128\n");
+    printf("hd image: %dx%d\n", g_hd_w, g_hd_h);
     if (argc > 7) pam(argv[7], px, 256, 128);
 
     /* the far copy the game decodes from the same entry (128x64), and the gloves (64x128, keepers) */

@@ -176,6 +176,11 @@ lectura real de una entrada de la ISO, pide la textura de 256×128 y comprueba e
 London FC (69) y `pb`, entrada 6443: devuelve su kit de visitante y escribe `kitType=1, model=12,
 radar=0x8019` (CE0005), `shorts=0xfc00` (0000FF) en `0x0993466A`.
 
+Para llevar un GDB de Kitserver al mod (sin su nivel `GDB`), `python3 tools/gdb_uni_import.py
+<patch>/GDB mods/<id> [--teams 64,69]`: copia `uni/map.txt` y las carpetas de los equipos con sus
+imágenes y `config.txt`. Probado con el GDB real de 2 equipos (28 ficheros) y luego cargado por el
+módulo (Arsenal `pa`: entrada 6380, kit y HD 512×256, fuente; `KITINFO` en `0x09933B4E`).
+
 ```bash
 cc -O1 -o /tmp/kits_test tools/kits_test.c runtime/common/kits.c runtime/common/png.c \
    -Iruntime/common -Ithird_party/psprecomp/include -lz
@@ -197,8 +202,19 @@ read OFF SZ <<< "$(python3 tools/afs_dump.py where <iso> 0_text.afs)"
   `shorts.num-pal[.<ranura>]`. Sin esa clave se quedan como el PNG.
 - La referencia se guarda por equipo y ranura, así que los dos equipos de un partido no se pisan.
 
-**Fase 2 (resto).** Mezcla de partes (`shorts.png`/`socks.png` con `all.png` de máscara),
-`mask`/`overlay`, kits HD (el GE es nuestro: la imagen grande se puede dibujar sin reducir) y los
-mini-kits de la pantalla de uniformes. Queda por medir en el juego el momento del `KITINFO`: se
-escribe al leer la entrada del kit; si el motor ya copió el paquete antes, habrá que adelantarlo a
-la escena 4/5.
+**Partes, máscara y overlay (hecho).** Como `mixKits` de Kitserver: si la carpeta del kit trae
+`shorts.png` y/o `socks.png` (o los nombres de `shorts.folder`/`socks.folder`), se componen sobre la
+camiseta copiando cada parte **solo donde la textura del juego marca la región**: azul (`0x0000FF`)
+el pantalón, amarillo (`0xFFFF00`) las medias — los mismos marcadores que `applyKitMask` busca en la
+paleta del molde. Un `mask = "archivo.png"` propio (en la carpeta del kit o en `uni/masks/`) sustituye
+al del juego. `overlay = "archivo.png"` se mezcla encima con su alfa. `all.png` **no** es una parte
+(es el kit entero y, como mucho, la máscara), igual que en PC.
+
+**Kits HD (hecho para la GPU).** Si el PNG es mayor que la textura del juego (512×256, 1024×512...),
+además de los 256×128 que pide el rasterizador de software se le ofrece a la GPU con
+`pes6_ge_swap_hd`: el camino OpenGL lo dibuja a su tamaño muestreando 0..1, así que en el teléfono el
+kit sale a la resolución del mod. Con partes mezcladas se compone a 256×128 (el HD no se compone).
+
+**Fase 2 (lo que queda).** Mini-kits de la pantalla de uniformes. Queda por medir en el juego el
+momento del `KITINFO`: se escribe al leer la entrada del kit; si el motor ya copió el paquete antes,
+habrá que adelantarlo a la escena 4/5.

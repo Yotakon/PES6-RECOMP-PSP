@@ -483,6 +483,7 @@ static void texrepl_apply(texture *t, uint32_t addr) {
 #define MAX_SWAPS 4
 static pes6_ge_tex_swap_fn g_swap[MAX_SWAPS];
 static int g_nswap;
+static struct { const uint32_t *px; int w, h; } g_swap_hd;   /* what the last swap offered as HD */
 static const texture *g_swap_tex;
 
 static const uint32_t *swap_base(void) {
@@ -492,6 +493,12 @@ static const uint32_t *swap_base(void) {
     for (int y = 0; y < t->h; y++)
         for (int x = 0; x < t->w; x++) px[y * t->w + x] = tex_fetch(t, x, y);
     return px;
+}
+
+void pes6_ge_swap_hd(const uint32_t *px, int w, int h) {
+    g_swap_hd.px = px;
+    g_swap_hd.w = w;
+    g_swap_hd.h = h;
 }
 
 int pes6_ge_tex_format(void) {
@@ -576,9 +583,19 @@ static int texture_setup_slow(texture *t, uint32_t addr);
 static void texture_swap(texture *t, uint32_t addr) {
     if (!t->data || !g_nswap || !t->name) return;
     g_swap_tex = t;
+    g_swap_hd.px = NULL;
     for (int i = 0; i < g_nswap; i++) {
         const uint32_t *r = g_swap[i](t->name, t->w, t->h, addr, swap_base);
-        if (r) { t->repl = r; t->hd = NULL; return; }
+        if (r) {
+            t->repl = r;
+            t->hd = NULL;
+            if (g_swap_hd.px && g_swap_hd.w > t->w && g_swap_hd.h >= t->h) {
+                t->hd = g_swap_hd.px;
+                t->hd_w = g_swap_hd.w;
+                t->hd_h = g_swap_hd.h;
+            }
+            return;
+        }
     }
 }
 
@@ -1366,10 +1383,14 @@ static void vshared_matrix(vshared *sh) { pvw_matrix(sh->m); }
  * 0 (the default) keeps every vertex on the CPU path. g_xf_prim is set by draw_prim for one
  * primitive at a time; g_xf_backend says what the GPU back end can take (today only Vulkan). */
 #define XF_BLOCK_FLOATS 256          /* 1 KB, the same as VK_XF_BLOCK: 59 vec4 in use */
+#ifndef XF_MAX_BLOCKS
+#define XF_MAX_BLOCKS 12000          /* the back end's ring (VK_XF_RING): past this, the CPU transforms */
+#endif
 static int g_xf_prim;
 static int g_xf_bone = -1;           /* the block of the current skinned primitive */
 static float *g_xf_blocks;           /* the blocks of the flush being built */
 static int g_xf_nblocks, g_xf_maxblocks;
+static int g_xf_capped;              /* primitives that fell back to the CPU (the ring was full) */
 #ifdef PES6_HAVE_GL
 static int g_xf_backend;
 static int g_xf_env = -1;
@@ -1394,6 +1415,10 @@ static int xf_wanted(void) {
  * bone matrices (four columns each), the world matrix, the four lights, the material and the fog
  * row. It mirrors what light_vertex does, so the GPU and the CPU agree. Returns its index, or -1. */
 GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
+    if (g_xf_nblocks >= XF_MAX_BLOCKS) {            /* the ring is full: this one on the CPU */
+        g_xf_capped++;
+        return -1;
+    }
     if (g_xf_nblocks == g_xf_maxblocks) {
         const int n = g_xf_maxblocks ? g_xf_maxblocks * 2 : 64;
         float *p = (float *)realloc(g_xf_blocks, (size_t)n * XF_BLOCK_FLOATS * sizeof(float));

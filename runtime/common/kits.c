@@ -72,6 +72,8 @@ typedef struct {
     int name_loc, name_shape, shirt_num, shorts_num, logo;
     char numbers[200];                /* the numbers image, relative to the kit folder */
     char shorts_pal[200];             /* shorts.num-pal of this kit */
+    char shirt_folder[120], shorts_folder[120], socks_folder[120];   /* *.folder of Kitserver */
+    char mask[200], overlay[200];
 } kitcfg;
 
 #define CFG_MODEL 1
@@ -97,6 +99,8 @@ typedef struct {
     int small_ok[3];
     pes6_img num, font, num_shorts;   /* already at the game's sizes (256x128, 256x64) */
     int num_state, font_state;        /* 0 not tried, 1 loaded, -1 none */
+    pes6_img shorts, socks, mask, overlay;   /* the parts of a Kitserver kit (optional) */
+    int parts_state;                  /* 0 not tried, 1 read, -1 none */
 } kit;
 
 typedef struct { uint32_t addr; int w, h, team, slot, kind, part; } bindmap;
@@ -205,6 +209,16 @@ static void cfg_read(kitcfg *c, const char *path, int slot) {
         } else if (!strcmp(key, "logo.location")) {
             c->logo = !strcmp(val, "top") ? 1 : !strcmp(val, "bottom") ? 2 : 0;
             c->set |= CFG_LOGO;
+        } else if (!strcmp(key, "shirt.folder")) {
+            snprintf(c->shirt_folder, sizeof c->shirt_folder, "%s", val);
+        } else if (!strcmp(key, "shorts.folder")) {
+            snprintf(c->shorts_folder, sizeof c->shorts_folder, "%s", val);
+        } else if (!strcmp(key, "socks.folder")) {
+            snprintf(c->socks_folder, sizeof c->socks_folder, "%s", val);
+        } else if (!strcmp(key, "mask")) {
+            snprintf(c->mask, sizeof c->mask, "%s", val);
+        } else if (!strcmp(key, "overlay")) {
+            snprintf(c->overlay, sizeof c->overlay, "%s", val);
         } else if (!strcmp(key, "numbers")) {
             snprintf(c->numbers, sizeof c->numbers, "%s", val);
         } else if (!strcmp(key, "shorts.num-pal")) {
@@ -309,18 +323,110 @@ static int kit_load(int team, int slot) {
     return 1;
 }
 
+/* ---- shorts, socks, mask and overlay (the parts of a Kitserver kit) ------ */
+
+/* The colours Kitserver's masks use to mark the regions of the kit texture (applyKitMask). */
+static int is_blue(uint32_t c) { return ((c >> 16) & 0xFF) > 200 && (c & 0xFF) < 60 && ((c >> 8) & 0xFF) < 60; }
+static int is_yellow(uint32_t c) { return (c & 0xFF) > 200 && ((c >> 8) & 0xFF) > 200 && ((c >> 16) & 0xFF) < 60; }
+
+/* One part: "shorts.png" in the kit folder or in *.folder. all.png is *not* a part (it is the whole
+ * kit, and Kitserver only takes it as the mask); with no part there is nothing to mix. */
+static uint32_t *part_load(const char *folder, const char *suffix, pes6_img *out) {
+    char path[900], name[64];
+    snprintf(name, sizeof name, "%s.png", suffix);
+    snprintf(path, sizeof path, "%s/%s/%s", K.dir, folder, name);
+    if (file_ok(path)) out->px = pes6_png_load(path, &out->w, &out->h);
+    return out->px;
+}
+
+static int parts_load(kit *k) {
+    if (k->parts_state) return k->parts_state > 0;
+    k->parts_state = 1;
+    const char *folder = team_folder(k->team);
+    if (!folder) return 0;
+    char path[900], sub[400];
+    const char *slot = SLOTS[k->slot];
+    snprintf(sub, sizeof sub, "%s/%s", folder, *k->cfg.shorts_folder ? k->cfg.shorts_folder : slot);
+    part_load(sub, "shorts", &k->shorts);
+    snprintf(sub, sizeof sub, "%s/%s", folder, *k->cfg.socks_folder ? k->cfg.socks_folder : slot);
+    part_load(sub, "socks", &k->socks);
+    if (*k->cfg.mask) {
+        mod_path(path, sizeof path, folder, slot, k->cfg.mask);
+        if (!file_ok(path)) snprintf(path, sizeof path, "%s/masks/%s", K.dir, k->cfg.mask);
+        if (file_ok(path)) k->mask.px = pes6_png_load(path, &k->mask.w, &k->mask.h);
+    }
+    if (*k->cfg.overlay) {
+        mod_path(path, sizeof path, folder, slot, k->cfg.overlay);
+        if (file_ok(path)) k->overlay.px = pes6_png_load(path, &k->overlay.w, &k->overlay.h);
+    }
+    k->parts_state = (k->shorts.px || k->socks.px || k->overlay.px) ? 1 : -1;
+    if (K.log && k->parts_state > 0)
+        fprintf(stderr, "[kits] team %d %s: parts%s%s%s\n", k->team, slot, k->shorts.px ? " shorts" : "",
+                k->socks.px ? " socks" : "", k->overlay.px ? " overlay" : "");
+    return k->parts_state > 0;
+}
+
+/* The kit at w x h: the shirt, the shorts and socks where the game's texels (or the mask) mark the
+ * regions, and the overlay blended on top. Kitserver's applyKitMask/applyOverlay. */
+static int kit_compose(kit *k, const pes6_img *shirt, int w, int h, const uint32_t *(*base)(void), pes6_img *out) {
+    if (!pes6_img_resize(shirt, out, w, h)) return 0;
+    const uint32_t *mark = NULL;
+    int mark_owned = 0;
+    if (k->mask.px) {
+        pes6_img m = { 0 };
+        if (pes6_img_resize(&k->mask, &m, w, h)) { mark = m.px; mark_owned = 1; }
+        else return 1;
+    } else if (base) {
+        mark = base();                                   /* the game's own kit: its palette marks them */
+    }
+    if (mark && (k->shorts.px || k->socks.px)) {
+        pes6_img sh = { 0 }, so = { 0 };
+        const int ok_sh = k->shorts.px && pes6_img_resize(&k->shorts, &sh, w, h);
+        const int ok_so = k->socks.px && pes6_img_resize(&k->socks, &so, w, h);
+        for (int i = 0; i < w * h; i++) {
+            if (ok_sh && is_blue(mark[i])) out->px[i] = sh.px[i];
+            else if (ok_so && is_yellow(mark[i])) out->px[i] = so.px[i];
+        }
+        free(sh.px);
+        free(so.px);
+        if (mark_owned) free((void *)mark);
+    }
+    if (k->overlay.px) {
+        pes6_img ov = { 0 };
+        if (pes6_img_resize(&k->overlay, &ov, w, h)) {
+            for (int i = 0; i < w * h; i++) {
+                const uint32_t c = ov.px[i];
+                const unsigned a = c >> 24;
+                if (!a) continue;
+                const uint32_t d = out->px[i];
+                if (a == 255) { out->px[i] = (c & 0xFFFFFFu) | (d & 0xFF000000u); continue; }
+                uint32_t r = ((c & 0xFF) * a + (d & 0xFF) * (255 - a)) / 255;
+                uint32_t g = (((c >> 8) & 0xFF) * a + ((d >> 8) & 0xFF) * (255 - a)) / 255;
+                uint32_t b = (((c >> 16) & 0xFF) * a + ((d >> 16) & 0xFF) * (255 - a)) / 255;
+                out->px[i] = r | g << 8 | b << 16 | (d & 0xFF000000u);
+            }
+            free(ov.px);
+        }
+    }
+    return 1;
+}
+
 /* The image of one of the kit's textures, at the size the game binds it. */
-static const uint32_t *kit_image(int team, int slot, int part, int w, int h) {
+static const uint32_t *kit_image(int team, int slot, int part, int w, int h, const uint32_t *(*base)(void)) {
     kit *k = &K.kits[team * 4 + slot];
     if (!kit_load(team, slot)) return NULL;
     const pes6_img *src = part == PART_GLOVES ? &k->gloves : &k->tex;
     if (!src->px) return NULL;
-    if (src->w == w && src->h == h) return src->px;
+    const int mixed = part != PART_GLOVES && parts_load(k);
+    if (!mixed && src->w == w && src->h == h) return src->px;
     if (!k->small_ok[part]) {
         memset(&k->small[part], 0, sizeof k->small[part]);
-        k->small_ok[part] = pes6_img_resize(src, &k->small[part], w, h);
+        k->small_ok[part] = mixed ? kit_compose(k, src, w, h, base, &k->small[part])
+                                  : pes6_img_resize(src, &k->small[part], w, h);
         if (!k->small_ok[part]) return NULL;
     }
+    /* the GPU path draws the mod's own image at its size (a 512x256 kit is HD, not a 2:1 reduction) */
+    if (!mixed && src->w > w && src->h >= h) pes6_ge_swap_hd(src->px, src->w, src->h);
     return k->small[part].px;
 }
 
@@ -654,7 +760,7 @@ static const uint32_t *kits_swap(uint64_t name, int w, int h, uint32_t addr, con
     }
     if (e->kind == KIND_NUM) return numbers_image(e->team, e->slot, numbers_shorts(e->team, e->slot));
     if (e->kind == KIND_FONT) return font_image(e->team, e->slot);
-    return kit_image(e->team, e->slot, e->part, w, h);
+    return kit_image(e->team, e->slot, e->part, w, h, base);
 }
 
 /* ---- init --------------------------------------------------------------- */

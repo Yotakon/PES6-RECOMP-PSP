@@ -90,6 +90,10 @@ void pes6_ge_add_tex_swap(pes6_ge_tex_swap_fn fn);
 int      pes6_ge_tex_format(void);
 uint32_t pes6_ge_tex_clut(int index);
 
+/* A swap may leave a larger version of its texels (a 512x256 kit for the 256x128 texture): the
+   GPU path draws it as it is, sampled over 0..1, instead of the game's size. Only the current bind. */
+void pes6_ge_swap_hd(const uint32_t *px, int w, int h);
+
 /* How large the model being drawn is on screen: pixels per model unit at its origin (the world
    matrix's translation) on the 272-line screen. For a swap that depends on the camera (faces.c). */
 float pes6_ge_model_scale(void);
