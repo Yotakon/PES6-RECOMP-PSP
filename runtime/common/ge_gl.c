@@ -439,6 +439,8 @@ typedef struct {
     int clamp_u, clamp_v;
     int sx0, sy0, sx1, sy1;
     float xf[4], zf[2], tex_size[2];
+    float mx[16];                    /* model -> clip, when gx: the shader does the transform (docs/43) */
+    int gx;
     int flat, clear, clear_color, clear_alpha, clear_depth;
     int tex_func, tex_alpha, linear, mip;
     int dither;                  /* store as 5 bits a channel, after the GE's matrix */
@@ -663,6 +665,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     st.fbo = tg->fbo;
     st.sx0 = c->sx0; st.sy0 = c->sy0; st.sx1 = c->sx1; st.sy1 = c->sy1;
     st.wide = G.wide;
+    if (!screen && g_xf_prim) { memcpy(st.mx, g_xf_m, sizeof st.mx); st.gx = 1; }
     const float pad = (float)(G.wide - 480) / 2.0f;
     if (screen) {
         st.xf[0] = 1; st.xf[2] = 1; st.zf[0] = 1;

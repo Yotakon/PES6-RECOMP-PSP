@@ -1307,10 +1307,8 @@ GE_STAGE static uint32_t light_vertex(const vshared *sh, float px, float py, flo
                 clamp255((int)(out[2] * 255.0f)), clamp255((int)(a * 255.0f + 0.5f)));
 }
 
-/* GL path: the three matrices folded into one per primitive. 16 multiply-adds a vertex instead of
- * 34; the rounding is not the chained one, so the software raster (the reference the regression
- * checks) keeps the chain. */
-static void vshared_matrix(vshared *sh) {
+/* projection x view x world, column-major: the four matrices of the GE as one. */
+static void pvw_matrix(float *mm) {
     const float *W = S.world, *V = S.view, *P = S.proj;
     float mv[12];                                /* view x world, 4x3 */
     for (int c = 0; c < 4; c++)
@@ -1323,9 +1321,33 @@ static void vshared_matrix(vshared *sh) {
         for (int r = 0; r < 4; r++) {
             float s = P[0 * 4 + r] * mv[c * 3 + 0] + P[1 * 4 + r] * mv[c * 3 + 1] + P[2 * 4 + r] * mv[c * 3 + 2];
             if (c == 3) s += P[12 + r];
-            sh->m[c * 4 + r] = s;
+            mm[c * 4 + r] = s;
         }
 }
+
+/* GL path: the three matrices folded into one per primitive. 16 multiply-adds a vertex instead of
+ * 34; the rounding is not the chained one, so the software raster (the reference the regression
+ * checks) keeps the chain. */
+static void vshared_matrix(vshared *sh) { pvw_matrix(sh->m); }
+
+/* Hardware vertex transform (PES6_GPU_XFORM=1, docs/43-vulkan.md). Stage 1: geometry that is not
+ * skinned. A vertex keeps its model position (w = 1) and the shader multiplies it by the primitive's
+ * projection x view x world, clipping in clip space instead of the CPU. The colour, the fog factor
+ * and the texture coordinates are still worked out here. 0 keeps every vertex on the CPU path, so
+ * with the flag off nothing changes. g_xf_prim is set by draw_prim for one primitive at a time;
+ * g_xf_backend says whether the GPU back end can take the matrix (today only Vulkan). */
+static int g_xf_prim;
+#ifdef PES6_HAVE_GL
+static int g_xf_backend;
+static int g_xf_env = -1;
+static float g_xf_m[16];
+
+/* Is the GPU transform on at all? The flag, read once, and whether the back end can take the matrix. */
+static int xf_wanted(void) {
+    if (g_xf_env < 0) { const char *e = getenv("PES6_GPU_XFORM"); g_xf_env = e && *e && *e != '0'; }
+    return g_xf_env && g_xf_backend;
+}
+#endif
 
 /* Decode one vertex and take it to screen space. */
 GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const vshared *sh, int textured,
@@ -1406,6 +1428,19 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
     if (f->through) {
         /* Already in screen space, texture coordinates already in texels. */
         o->x = x; o->y = y; o->z = z; o->iw = 1.0f; o->u = u; o->v = v;
+        return;
+    }
+
+    if (g_xf_prim) {
+        /* The GPU does the matrix (g_xf_m, handed over with the command) and the clipping: the
+         * vertex carries its model position and w = 1. No near-plane test here. */
+        o->cx = x; o->cy = y; o->cz = z; o->cw = 1.0f;
+        if (textured) {
+            o->u = (u * sh->su + sh->ou) * sh->tw;
+            o->v = (v * sh->sv + sh->ov) * sh->th;
+        } else {
+            o->u = o->v = 0;
+        }
         return;
     }
 
@@ -1780,6 +1815,17 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (fold) vshared_matrix(&sh);
             else sh.screen = 2;                  /* chained, still no projection */
         }
+        g_xf_prim = 0;
+#ifdef PES6_HAVE_GL
+        /* Hardware transform (PES6_GPU_XFORM=1, docs/43-vulkan.md): unskinned geometry only, once
+         * per primitive. !screen takes the projection this primitive already folded; the chained
+         * mode (PES6_GE_FOLD=0) folds it once here, still not per vertex. */
+        if (xf_wanted() && G.on && !f.through && !f.wt && type != 6 && !c.clear) {
+            if (!sh.screen) memcpy(g_xf_m, sh.m, sizeof g_xf_m);
+            else pvw_matrix(g_xf_m);
+            g_xf_prim = 1;
+        }
+#endif
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;

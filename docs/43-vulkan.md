@@ -106,3 +106,39 @@ Compilar en el propio teléfono (sin SDK ni NDK): `VULKAN=1 tools/android_build.
 - En Vulkan el dithering se aplica a los píxeles opacos (sin mezcla, o con alfa 1 en la mezcla normal);
   los translúcidos van sin él. Sin luces especulares ni de foco: el partido no las usa.
 - GL ES lleva lo mismo (niebla, filtro por dibujo, mipmaps, dithering); la misma prueba lo ejecuta sin ventana (EGL surfaceless).
+
+## Transformación de vértices en la GPU — etapa 1 (rama `gpu-transform`)
+
+**Qué.** El GE llevaba los vértices de la CPU en *clip space* y el shader solo mapeaba el viewport. Con
+`PES6_GPU_XFORM=1` (por defecto **0**, comportamiento actual intacto) el vértice sale de `ge.c` en
+**espacio de modelo** (`w = 1`) y el *vertex shader* hace la matriz y el recorte.
+
+- `ge.c` (`draw_prim`): por primitiva, y **solo para geometría no skinned** (`!f.wt`), no *through* y que no
+  sea sprite, se guarda la matriz **P·V·W** en column-major. Con el camino plegado (`!sh->screen`) es la que
+  ya calculaba `vshared_matrix`; con la cadena (`PES6_GE_FOLD=0`) se pliega en `pvw_matrix()` una vez por
+  primitiva, nunca por vértice.
+- `vertex_transform`: en ese caso escribe `cx,cy,cz = x,y,z` y `cw = 1` y **no** calcula `cx..cw` ni marca el
+  recorte near de CPU (lo hace el pipeline). El color, la niebla y las coordenadas de textura siguen en la CPU.
+- `gl_state` (las dos copias, `ge_gl.c` y `ge_vk.c`) gana `float mx[16]` y `int gx`; el comando los lleva.
+- `ge_vk.c`: `vk_pc` gana `mat4 xm` + `ivec4 gx` (192 bytes de push constants). Si el dispositivo no da para
+  tanto (`maxPushConstantsSize < 192`; el mínimo de Vulkan es 128) se queda con los 128 de antes y la
+  transformación sigue en la CPU: el backend no se rompe.
+- `shaders/ge.vert`: `vec4 p = (pc.gx.x != 0) ? pc.xm * vec4(a_pos.xyz, 1.0) : a_pos;` y de ahí el mismo
+  mapeo de viewport de siempre (`pc.xf`, `pc.zw`).
+- **GL ignora el flag** (no se implementó ahí): `g_xf_backend` solo lo pone el backend Vulkan.
+
+Fuera de esta etapa, a propósito: skinning (`S.bone`), luces y niebla en la CPU, sprites (`type == 6`) y
+*through* siguen exactamente como estaban. Tampoco se tocan cámara (focal 0,707), High LOD ni el present
+mailbox.
+
+**Validación (`tools/ge_dump/ge_replay.c` con lavapipe en local, y el CI).**
+
+| Fotograma | vulkan flag 0 | vulkan flag 1 |
+|---|---|---|
+| `synth.py` (escena del CI) frente al software | 43,4 dB | 43,4 dB |
+| escena con matrices reales (giro 25°, vista +z, proyección con `w = z + 1`) frente al software | 43,0 dB | 43,0 dB |
+
+Flag 1 frente a flag 0: **99,0 dB** en las dos (la misma imagen). **0 errores de validación**. El log dice
+`ge_vk: hardware vertex transform on (push constants 192)`. No está probado en un teléfono: falta ver el
+partido y medir CPU con el flag encendido.
+

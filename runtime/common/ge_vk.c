@@ -349,7 +349,18 @@ typedef struct {
     int opaque;
 } gl_tex;
 
-typedef struct { float xf[4], zw[4], ts[4]; int32_t tm[4], at[4]; float env2[4]; uint32_t dither[4]; } vk_pc;
+/* Push constants, the state of one draw. `xm`/`gx` are the hardware vertex transform (docs/43):
+ * with gx.x != 0 a_pos is a model-space position and the vertex shader multiplies it by xm. */
+typedef struct {
+    float xf[4], zw[4], ts[4];
+    int32_t tm[4], at[4];
+    float env2[4];
+    uint32_t dither[4];
+    float xm[16];                    /* model -> clip, column-major */
+    int32_t gx[4];                   /* x: 1 = transform a_pos with xm */
+} vk_pc;
+/* What the device takes; == sizeof(vk_pc) unless it is one of the rare ones with 128 bytes. */
+static uint32_t g_pc_bytes = sizeof(vk_pc);
 
 typedef struct {
     int blend, eq, src, dst, cmask, ztest, zfunc, zwrite, variant;
@@ -1338,6 +1349,19 @@ int pes6_ge_gl_enable(int scale) {
     vkGetPhysicalDeviceProperties(G.phys, &props);
     snprintf(G.gpu_name, sizeof G.gpu_name, "%s", props.deviceName);
     fprintf(stderr, "ge_vk: %s, Vulkan %u.%u\n", props.deviceName, VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion));
+    /* Push constants have to take the whole draw state. The minimum a Vulkan device must offer is 128
+     * bytes, which is the state before the hardware transform; a device that small keeps that and the
+     * transform stays on the CPU (docs/43). */
+    if (props.limits.maxPushConstantsSize < sizeof(vk_pc)) {
+        g_pc_bytes = props.limits.maxPushConstantsSize & ~3u;
+        fprintf(stderr, "ge_vk: push constants %u < %u: PES6_GPU_XFORM not available\n",
+                props.limits.maxPushConstantsSize, (unsigned)sizeof(vk_pc));
+    } else {
+        g_xf_backend = 1;
+    }
+    if (getenv("PES6_GPU_XFORM"))
+        fprintf(stderr, "ge_vk: hardware vertex transform %s (push constants %u)\n",
+                g_xf_backend ? "on" : "unavailable", g_pc_bytes);
     vkGetPhysicalDeviceMemoryProperties(G.phys, &G.mem);
     VkPhysicalDeviceFeatures feat;
     vkGetPhysicalDeviceFeatures(G.phys, &feat);
@@ -1408,7 +1432,7 @@ int pes6_ge_gl_enable(int scale) {
     VkDescriptorSetLayoutCreateInfo li = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
     li.bindingCount = 1; li.pBindings = &lb;
     VKOK(vkCreateDescriptorSetLayout(G.dev, &li, NULL, &G.dsl));
-    VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(vk_pc) };
+    VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes };
     VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
     pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
     VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.pl));
@@ -1531,6 +1555,8 @@ typedef struct {
     int clamp_u, clamp_v;
     int sx0, sy0, sx1, sy1;
     float xf[4], zf[2], tex_size[2];
+    float mx[16];                    /* model -> clip, when gx: the shader does the transform (docs/43) */
+    int gx;
     int flat, clear, clear_color, clear_alpha, clear_depth;
     int tex_func, tex_alpha, linear, mip;
     int dither;                  /* store as 5 bits a channel, after the GE's matrix */
@@ -1755,6 +1781,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     memcpy(pc.xf, st->xf, sizeof pc.xf);
     pc.zw[0] = st->zf[0]; pc.zw[1] = st->zf[1]; pc.zw[2] = (float)pad; pc.zw[3] = st->wide * 0.5f;
     pc.tm[3] = st->flat;
+    if (st->gx) { memcpy(pc.xm, st->mx, sizeof pc.xm); pc.gx[0] = 1; }
     float blendc[4] = { 0, 0, 0, 1 };
     if (st->clear) {
         k.cmask = (st->clear_color ? 7 : 0) | (st->clear_alpha ? 8 : 0);
@@ -1802,7 +1829,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         rs->set = ds;
     }
     if (!rs->have_pc || memcmp(&rs->pc, &pc, sizeof pc)) {
-        vkCmdPushConstants(cb, G.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+        vkCmdPushConstants(cb, G.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes, &pc);
         rs->pc = pc; rs->have_pc = 1;
     }
     vkCmdDraw(cb, cmd->count, 1, cmd->first, 0);
@@ -1924,6 +1951,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     st.fbo = (int)(tg - G.target) + 1;
     st.sx0 = c->sx0; st.sy0 = c->sy0; st.sx1 = c->sx1; st.sy1 = c->sy1;
     st.wide = G.wide;
+    if (!screen && g_xf_prim) { memcpy(st.mx, g_xf_m, sizeof st.mx); st.gx = 1; }
     const float pad = (float)(G.wide - 480) / 2.0f;
     if (screen) {
         st.xf[0] = 1; st.xf[2] = 1; st.zf[0] = 1;
