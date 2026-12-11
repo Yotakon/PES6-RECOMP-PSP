@@ -1743,6 +1743,8 @@ static int g_mesh_env = -1;
 static int g_mesh_log;
 static float g_mesh_scale = 1.0f / 32768.0f;   /* P6M1 units -> the GE's (int16/32768) */
 static float g_mesh_off[3];
+static int g_mesh_swap;                 /* 1: x <-> z before scaling (model axes) */
+static float g_mesh_rot[3];             /* degrees around x, y, z, in that order */
 
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
 void pes6_ge_mesh_model_start(void) {
@@ -1763,6 +1765,10 @@ static void mesh_env(void) {
     if (e && *e) g_mesh_scale = (float)atof(e);
     e = getenv("PES6_MESH_OFF");
     if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_off[0], &g_mesh_off[1], &g_mesh_off[2]);
+    e = getenv("PES6_MESH_SWAP");
+    g_mesh_swap = e && *e && *e != '0';
+    e = getenv("PES6_MESH_ROT");
+    if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_rot[0], &g_mesh_rot[1], &g_mesh_rot[2]);
 }
 
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
@@ -1828,6 +1834,11 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
 #endif
     if (!sh.screen) vshared_matrix(&sh);
 
+    /* The mesh's own axes/units -> the model's: swap, rotation (degrees), scale, offset. */
+    float rx = g_mesh_rot[0] * 3.14159265f / 180.0f, ry = g_mesh_rot[1] * 3.14159265f / 180.0f,
+          rz = g_mesh_rot[2] * 3.14159265f / 180.0f;
+    const float cx = cosf(rx), sx_ = sinf(rx), cy = cosf(ry), sy_ = sinf(ry), cz = cosf(rz), sz = sinf(rz);
+
     vformat f;
     memset(&f, 0, sizeof f);
     f.size = 32;
@@ -1848,10 +1859,16 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
                 uint32_t i = t[k];
                 if (i >= m->nv) i = 0;
                 const float *p = m->v + (size_t)i * 8;
+                float x = g_mesh_swap ? p[2] : p[0];
+                float y = p[1];
+                float z = g_mesh_swap ? p[0] : p[2];
+                float y1 = y * cx - z * sx_, z1 = y * sx_ + z * cx;
+                float x2 = x * cy + z1 * sy_, z2 = -x * sy_ + z1 * cy;
+                float x3 = x2 * cz - y1 * sz, y3 = x2 * sz + y1 * cz;
                 float buf[8];
-                buf[0] = p[0] * g_mesh_scale + g_mesh_off[0];
-                buf[1] = p[1] * g_mesh_scale + g_mesh_off[1];
-                buf[2] = p[2] * g_mesh_scale + g_mesh_off[2];
+                buf[0] = x3 * g_mesh_scale + g_mesh_off[0];
+                buf[1] = y3 * g_mesh_scale + g_mesh_off[1];
+                buf[2] = z2 * g_mesh_scale + g_mesh_off[2];
                 buf[3] = p[3];
                 buf[4] = p[4];
                 buf[5] = p[5];
@@ -1867,6 +1884,24 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
         raster_parallel(c, 3, n);
     }
     S.cmd[C_CULLENABLE] = cull;
+}
+
+/* A model-space point through the GE's matrices, for the mesh log (PES6_MESH_LOG). */
+static void mesh_log_screen(const char *tag, float x, float y, float z) {
+    const float *W = S.world, *V = S.view, *P = S.proj;
+    float wx = x * W[0] + y * W[3] + z * W[6] + W[9];
+    float wy = x * W[1] + y * W[4] + z * W[7] + W[10];
+    float wz = x * W[2] + y * W[5] + z * W[8] + W[11];
+    float vx = wx * V[0] + wy * V[3] + wz * V[6] + V[9];
+    float vy = wx * V[1] + wy * V[4] + wz * V[7] + V[10];
+    float vz = wx * V[2] + wy * V[5] + wz * V[8] + V[11];
+    float cx = vx * P[0] + vy * P[4] + vz * P[8] + P[12];
+    float cy = vx * P[1] + vy * P[5] + vz * P[9] + P[13];
+    float cw = vx * P[3] + vy * P[7] + vz * P[11] + P[15];
+    fprintf(stderr, "[mesh] %s: modelo(%.4f,%.4f,%.4f) clip(%.3f,%.3f) w %.3f -> pantalla(%.1f,%.1f)\n",
+            tag, x, y, z, cx, cy, cw,
+            cw != 0 ? (cx / cw * 0.5f + 0.5f) * 480.0f : -1.0f,
+            cw != 0 ? (0.5f - cy / cw * 0.5f) * 272.0f : -1.0f);
 }
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
@@ -1918,9 +1953,32 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                     else if (p0 && f.pos == 3)
                         fprintf(stderr, " v0 %.4f %.4f %.4f (float)", rdf(p0 + f.pos_off),
                                 rdf(p0 + f.pos_off + 4), rdf(p0 + f.pos_off + 8));
-                    fprintf(stderr, "\n[mesh] mundo escala %.4f t %.1f %.1f %.1f\n",
-                            sqrtf(S.world[0]*S.world[0] + S.world[1]*S.world[1] + S.world[2]*S.world[2]),
-                            S.world[9], S.world[10], S.world[11]);
+                    fprintf(stderr, "\n[mesh] mundo:");
+                    for (int k = 0; k < 12; k++) fprintf(stderr, " %.4f", S.world[k]);
+                    fprintf(stderr, "\n[mesh] vista:");
+                    for (int k = 0; k < 12; k++) fprintf(stderr, " %.4f", S.view[k]);
+                    fprintf(stderr, "\n[mesh] proj:");
+                    for (int k = 0; k < 16; k++) fprintf(stderr, " %.4f", S.proj[k]);
+                    fprintf(stderr, "\n[mesh] hueso0:");
+                    for (int k = 0; k < 12; k++) fprintf(stderr, " %.4f", S.bone[k]);
+                    fprintf(stderr, "\n");
+                    if (p0 && f.pos == 2)
+                        mesh_log_screen("v0 del juego", rds16(p0 + f.pos_off) / 32768.0f,
+                                        rds16(p0 + f.pos_off + 2) / 32768.0f,
+                                        rds16(p0 + f.pos_off + 4) / 32768.0f);
+                    {   /* the centre of our mesh, as it is drawn now */
+                        const pes6_ge_mesh *mm = sub;
+                        float cx = 0, cy = 0, cz = 0;
+                        for (uint32_t i = 0; i < mm->nv; i++) {
+                            const float *q = mm->v + (size_t)i * 8;
+                            float x = g_mesh_swap ? q[2] : q[0], y = q[1], z = g_mesh_swap ? q[0] : q[2];
+                            cx += x; cy += y; cz += z;
+                        }
+                        cx = cx / (float)mm->nv * g_mesh_scale + g_mesh_off[0];
+                        cy = cy / (float)mm->nv * g_mesh_scale + g_mesh_off[1];
+                        cz = cz / (float)mm->nv * g_mesh_scale + g_mesh_off[2];
+                        mesh_log_screen("centro de la malla", cx, cy, cz);
+                    }
                 }
                 mesh_draw(sub, &c);
                 g_mesh_skip = 1;

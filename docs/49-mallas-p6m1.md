@@ -43,7 +43,8 @@ espacio, en unidades int16. El GE decodifica posiciones int16 como
 `valor / 32768`, así que el factor por defecto es **1/32768** (no 1/32: 1/32 era
 la unidad del render de `psp_malla`, que multiplica por 1024).
 
-`PES6_MESH_SCALE` y `PES6_MESH_OFF="x,y,z"` lo ajustan sin recompilar;
+`PES6_MESH_SCALE`, `PES6_MESH_OFF="x,y,z"`, `PES6_MESH_SWAP=1` (x<->z) y
+`PES6_MESH_ROT="rx,ry,rz"` (grados) lo ajustan sin recompilar;
 `PES6_MESH=0` apaga la sustitución y `PES6_MESH_LOG=1` saca por `pes6.log` la
 caja de la malla, la escala y cuántas primitivas del juego se ocultaron.
 
