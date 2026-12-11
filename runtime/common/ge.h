@@ -81,6 +81,9 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns);
 typedef const uint32_t *(*pes6_ge_tex_swap_fn)(uint64_t name, int w, int h, uint32_t addr,
                                                const uint32_t *(*base)(void));
 void pes6_ge_set_tex_swap(pes6_ge_tex_swap_fn fn);
+/* One more swap (faces.c, kits.c): asked in the order they were added, the first one that returns
+   texels wins. pes6_ge_set_tex_swap is the same as having a single one. */
+void pes6_ge_add_tex_swap(pes6_ge_tex_swap_fn fn);
 /* How large the model being drawn is on screen: pixels per model unit at its origin (the world
    matrix's translation) on the 272-line screen. For a swap that depends on the camera (faces.c). */
 float pes6_ge_model_scale(void);

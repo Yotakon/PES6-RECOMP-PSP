@@ -16,8 +16,6 @@ layout(push_constant) uniform PC {
     ivec4 at;       // alpha test: enabled, function, reference, mask
     vec4 env2;      // env colour b (x), fog colour (yzw)
     uvec4 dither;   // a row each: 4 signed nibbles, bit 16 = on, 17 = opaque pixels only, bits 24.. = internal scale
-    mat4 xm;        // model -> clip, when gx.x != 0 (PES6_GPU_XFORM, docs/43)
-    ivec4 gx;       // x: 0 none, 1 the matrix only, 2 the bones, the lights and the fog too
 } pc;
 // One draw's bones, world matrix, lights, material and fog row (ge.c, xf_block_new): the same maths
 // as light_vertex, done per vertex here.
@@ -35,6 +33,8 @@ layout(set = 0, binding = 1) uniform DrawData {
     vec4 fogz;          // the view z row of view x world
     vec4 fog2;          // fog end, fog scale, fog on, lit
     vec4 m4;            // a vertex colour is present, MATALPHA | 1
+    vec4 xm[4];         // model -> clip (PES6_GPU_XFORM, docs/43)
+    vec4 mode;          // x: 0 none, 1 the matrix only, 2 the bones, the lights and the fog too
 } dd;
 layout(location=0) out vec4 v_col;
 layout(location=1) flat out vec4 v_flat;
@@ -48,7 +48,7 @@ void main() {
     vec4 p;
     vec4 col = a_col;
     float fog = a_fog;
-    if (pc.gx.x == 2) {
+    if (dd.mode.x == 2.0) {
         vec3 mpos = a_pos.xyz;
         vec3 sp = vec3(0.0), sn = vec3(0.0);
         float w[8] = float[8](a_w0.x, a_w0.y, a_w0.z, a_w0.w, a_w1.x, a_w1.y, a_w1.z, a_w1.w);
@@ -58,7 +58,7 @@ void main() {
             sp += w[i] * (mpos.x * c0.xyz + mpos.y * c1.xyz + mpos.z * c2.xyz + c3.xyz);
             sn += w[i] * (a_n.x * c0.xyz + a_n.y * c1.xyz + a_n.z * c2.xyz);
         }
-        p = pc.xm * vec4(sp, 1.0);
+        p = mat4(dd.xm[0], dd.xm[1], dd.xm[2], dd.xm[3]) * vec4(sp, 1.0);
         if (dd.fog2.w != 0.0) {
             // Light, as light_vertex does: emissive + global ambient + each light's ambient and
             // diffuse terms, in world space.
@@ -100,7 +100,7 @@ void main() {
             fog = clamp((vz + dd.fog2.x) * dd.fog2.y, 0.0, 1.0);
         }
     } else {
-        p = (pc.gx.x != 0) ? pc.xm * vec4(a_pos.xyz, 1.0) : a_pos;
+        p = (dd.mode.x != 0.0) ? mat4(dd.xm[0], dd.xm[1], dd.xm[2], dd.xm[3]) * vec4(a_pos.xyz, 1.0) : a_pos;
     }
     float sx = p.x * pc.xf.x + pc.xf.y * p.w;
     float sy = p.y * pc.xf.z + pc.xf.w * p.w;

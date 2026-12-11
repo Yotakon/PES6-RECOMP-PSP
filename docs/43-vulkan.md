@@ -192,3 +192,12 @@ en la posición por el orden de las sumas y por cuantizar los pesos a 8 bits); c
 1/0 la imagen es idéntica: 99,0 dB**, que es lo que valida la luz, la niebla, la matriz y el cableado.
 Los tres formatos de peso del GE (u8, u16 y float) dan lo mismo. En el CI, `.github/workflows/vulkan-replay.yml`
 genera `mskin.bin` con `synth_skin.py`, lo dibuja con `PES6_GPU_XFORM=2` y **falla si el PSNR baja de 38 dB**.
+
+### Push constants: 112 bytes, no más (Adreno 650 da 128)
+
+El Adreno 650 de prueba declara `maxPushConstantsSize = 128`, así que la matriz y el modo **no** pueden ir
+en los push constants (la versión de la etapa 2 usaba 192 y **fallaba al crear la tubería**: la app no
+dibujaba nada, `ge_vk: pipeline creation failed`). Ahora viajan en el **bloque por dibujo** (`dd.xm[4]` y
+`dd.mode`), que ya se ata con dynamic offset; los push constants se quedan en los 112 bytes del estado
+(`xf`, `zw`, `ts`, `tm`, `at`, `env2`, `dither`) y un `_Static_assert` impide volver a pasarse. El primer
+bloque de la región de cada fotograma se deja a cero: un dibujo sin transformación lee `mode = 0`.

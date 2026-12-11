@@ -364,8 +364,6 @@ typedef struct {
     int32_t tm[4], at[4];
     float env2[4];
     uint32_t dither[4];
-    float xm[16];                    /* model -> clip, column-major */
-    int32_t gx[4];                   /* x: 1 = transform a_pos with xm */
 } vk_pc;
 /* What the device takes; == sizeof(vk_pc) unless it is one of the rare ones with 128 bytes. */
 static uint32_t g_pc_bytes = sizeof(vk_pc);
@@ -1319,7 +1317,10 @@ static void vk_frame_ready(void) {
     f->up_open = 0;
     f->voff = 0;
     f->toff = 0;
-    f->xoff = 0;
+    /* The first block of the region stays zero: a draw with no hardware transform reads it and
+     * sees mode 0. The frame's own blocks start after it. */
+    f->xoff = VK_XF_BLOCK;
+    if (G.xfmap) memset((char *)G.xfmap + (size_t)G.fidx * VK_XF_REGION, 0, VK_XF_BLOCK);
     f->ready = 1;
 }
 
@@ -1386,6 +1387,7 @@ int pes6_ge_gl_enable(int scale) {
                 props.limits.maxPushConstantsSize, (unsigned)sizeof(vk_pc));
     } else {
         g_xf_backend = 2;                    /* unskinned and skinned (docs/43) */
+        _Static_assert(sizeof(vk_pc) <= 128, "a Vulkan device must take the draw state");
     }
     if (getenv("PES6_GPU_XFORM"))
         fprintf(stderr, "ge_vk: hardware vertex transform %s (push constants %u)\n",
@@ -1819,7 +1821,6 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     memcpy(pc.xf, st->xf, sizeof pc.xf);
     pc.zw[0] = st->zf[0]; pc.zw[1] = st->zf[1]; pc.zw[2] = (float)pad; pc.zw[3] = st->wide * 0.5f;
     pc.tm[3] = st->flat;
-    if (st->gx) { memcpy(pc.xm, st->mx, sizeof pc.xm); pc.gx[0] = st->gx; }
     float blendc[4] = { 0, 0, 0, 1 };
     if (st->clear) {
         k.cmask = (st->clear_color ? 7 : 0) | (st->clear_alpha ? 8 : 0);
@@ -1862,7 +1863,10 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     if (!rs->have_bc || memcmp(rs->bc, blendc, sizeof blendc)) { vkCmdSetBlendConstants(cb, blendc); memcpy(rs->bc, blendc, sizeof blendc); rs->have_bc = 1; }
     const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
     VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? 8 : 0)];
-    const uint32_t xoff = (uint32_t)(rs->xbase + (st->bone >= 0 ? (VkDeviceSize)st->bone * VK_XF_BLOCK : 0));
+    /* Without a block the draw reads the zeroed first one: mode 0, the CPU did everything. */
+    const uint32_t xoff = st->bone >= 0
+        ? (uint32_t)(rs->xbase + (VkDeviceSize)st->bone * VK_XF_BLOCK)
+        : (uint32_t)((VkDeviceSize)G.fidx * VK_XF_REGION);
     if (ds != rs->set || xoff != rs->xoff) {
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 1, &xoff);
         rs->set = ds; rs->xoff = xoff;
@@ -1951,9 +1955,9 @@ static void gl_flush(void) {
     VkDeviceSize xbase = f->xoff;
     const VkDeviceSize xbytes = (VkDeviceSize)g_xf_nblocks * VK_XF_BLOCK;
     if (xbytes) {
-        if (xbase + xbytes > VK_XF_REGION) {         /* more skinned draws than the region: wrap */
+        if (xbase + xbytes > VK_XF_REGION) {         /* more transformed draws than the region: wrap */
             vkQueueWaitIdle(G.queue);
-            xbase = 0;
+            xbase = VK_XF_BLOCK;
             g_xwrap++;
         }
         memcpy((char *)G.xfmap + (size_t)G.fidx * VK_XF_REGION + xbase, g_xf_blocks, (size_t)xbytes);
@@ -2003,10 +2007,9 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     st.fbo = (int)(tg - G.target) + 1;
     st.sx0 = c->sx0; st.sy0 = c->sy0; st.sx1 = c->sx1; st.sy1 = c->sy1;
     st.wide = G.wide;
-    if (!screen && g_xf_prim) {
-        memcpy(st.mx, g_xf_m, sizeof st.mx);
+    if (!screen && g_xf_prim) {          /* the matrix and the mode travel in the draw's block */
         st.gx = g_xf_prim;
-        st.bone = g_xf_prim == 2 ? g_xf_bone : -1;
+        st.bone = g_xf_bone;
     }
     const float pad = (float)(G.wide - 480) / 2.0f;
     if (screen) {

@@ -417,6 +417,13 @@ static void hle_Close(void) {
     psp_ret(0);
 }
 
+/* PES6PORT: whoever is interested in the image's reads (kits.c: which archive member a read is).
+ * Weak here, replaced by the runtime when it has something to say. */
+__attribute__((weak)) void psp_io_disc_read_notify(int64_t pos, size_t n) {
+    (void)pos;
+    (void)n;
+}
+
 static int32_t do_read(io_file *h, uint32_t dst, uint32_t size) {
     if (!h) return (int32_t)0x80020323u;
     size *= (uint32_t)h->unit;
@@ -442,6 +449,7 @@ static int32_t do_read(io_file *h, uint32_t dst, uint32_t size) {
     }
     if (rlog && h->disc && got) fprintf(rlog, "%llu %lld %zu\n", (unsigned long long)psp_display_vblanks(),
                                         (long long)pos, got);
+    if (h->disc && got) psp_io_disc_read_notify(pos, got);
     if (got && psp_mem_write_block(dst, tmp, (uint32_t)got) != 0)
         for (size_t i = 0; i < got; i++) psp_write8(dst + (uint32_t)i, tmp[i]);
     free(tmp);

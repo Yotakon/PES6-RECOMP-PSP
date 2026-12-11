@@ -478,8 +478,11 @@ static void texrepl_apply(texture *t, uint32_t addr) {
     t->hd = victim->hd; t->hd_w = victim->hd_w; t->hd_h = victim->hd_h;
 }
 
-/* pes6_ge_set_tex_swap: the texture being bound, for base(). */
-static pes6_ge_tex_swap_fn g_swap;
+/* pes6_ge_set_tex_swap: the texture being bound, for base(). Several subscribers (faces, kits):
+ * the first one that returns texels wins. */
+#define MAX_SWAPS 4
+static pes6_ge_tex_swap_fn g_swap[MAX_SWAPS];
+static int g_nswap;
 static const texture *g_swap_tex;
 
 static const uint32_t *swap_base(void) {
@@ -501,8 +504,18 @@ float pes6_ge_model_scale(void) {
 }
 
 void pes6_ge_set_tex_swap(pes6_ge_tex_swap_fn fn) {
-    g_swap = fn;
+    g_nswap = 0;
+    g_swap[g_nswap++] = fn;
     g_tr.on = g_tr.on || fn;
+}
+
+void pes6_ge_add_tex_swap(pes6_ge_tex_swap_fn fn) {
+    if (!fn) return;
+    for (int i = 0; i < g_nswap; i++)                 /* already there (a second init) */
+        if (g_swap[i] == fn) return;
+    if (g_nswap == MAX_SWAPS) return;
+    g_swap[g_nswap++] = fn;
+    g_tr.on = 1;
 }
 
 /* Run on the first texture, not at GE init: the host may pick the game version
@@ -542,7 +555,7 @@ static void texrepl_init(void) {
      * reached it (which display list, and which model inside it, draws a texture) */
     const char *dl = getenv("PES6_GE_DLLOG");
     if (dl && *dl && (g_tr.dl = fopen(dl, "w"))) setvbuf(g_tr.dl, NULL, _IOLBF, 0);
-    g_tr.on = g_tr.nfiles > 0 || g_tr.dump || g_tr.uv || g_tr.dl || g_swap;
+    g_tr.on = g_tr.nfiles > 0 || g_tr.dump || g_tr.uv || g_tr.dl || g_nswap > 0;
     if (g_tr.nfiles) fprintf(stderr, "[ge] %d replacement texture(s) from %s\n", g_tr.nfiles,
                              mods && *mods ? mods : "mods");
 }
@@ -552,10 +565,11 @@ static void texrepl_init(void) {
  * which shows its shape and vertex colour instead of nothing). */
 static int texture_setup_slow(texture *t, uint32_t addr);
 static void texture_swap(texture *t, uint32_t addr) {
-    if (t->data && g_swap && t->name) {
-        g_swap_tex = t;
-        const uint32_t *r = g_swap(t->name, t->w, t->h, addr, swap_base);
-        if (r) { t->repl = r; t->hd = NULL; }
+    if (!t->data || !g_nswap || !t->name) return;
+    g_swap_tex = t;
+    for (int i = 0; i < g_nswap; i++) {
+        const uint32_t *r = g_swap[i](t->name, t->w, t->h, addr, swap_base);
+        if (r) { t->repl = r; t->hd = NULL; return; }
     }
 }
 
@@ -1370,7 +1384,7 @@ static int xf_wanted(void) {
 /* The block the vertex shader reads for one skinned draw, laid out as vec4 arrays (std140): eight
  * bone matrices (four columns each), the world matrix, the four lights, the material and the fog
  * row. It mirrors what light_vertex does, so the GPU and the CPU agree. Returns its index, or -1. */
-GE_STAGE static int xf_block_new(const vshared *sh, int has_col) {
+GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
     if (g_xf_nblocks == g_xf_maxblocks) {
         const int n = g_xf_maxblocks ? g_xf_maxblocks * 2 : 64;
         float *p = (float *)realloc(g_xf_blocks, (size_t)n * XF_BLOCK_FLOATS * sizeof(float));
@@ -1379,6 +1393,9 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col) {
     }
     float *b = g_xf_blocks + (size_t)g_xf_nblocks * XF_BLOCK_FLOATS;
     memset(b, 0, XF_BLOCK_FLOATS * sizeof(float));
+    memcpy(b + 236, g_xf_m, 16 * sizeof(float));        /* model -> clip */
+    b[252] = (float)mode;
+    if (mode < 2) return g_xf_nblocks++;                /* unskinned: no bones, no lights, no fog */
     for (int i = 0; i < 8; i++) {                       /* columns of the 4x3, translation last */
         const float *B = S.bone + i * 12;
         float *o = b + i * 16;
@@ -1918,14 +1935,16 @@ GE_STAGE static void draw_prim(uint32_t arg) {
          * folds it once here, still not per vertex. Skinned geometry needs the whole block. */
         const int xf = xf_wanted();
         if (xf && G.on && !f.through && type != 6 && !c.clear) {
+            const int skin = f.wt && xf >= 2;
             if (!f.wt) {
                 if (!sh.screen) memcpy(g_xf_m, sh.m, sizeof g_xf_m);
                 else pvw_matrix(g_xf_m);
-                g_xf_prim = 1;
-            } else if (xf >= 2) {
+            } else if (skin) {
                 pvw_matrix(g_xf_m);
-                const int bi = xf_block_new(&sh, f.col >= 4);
-                if (bi >= 0) { g_xf_prim = 2; g_xf_bone = bi; }
+            }
+            if (!f.wt || skin) {
+                const int bi = xf_block_new(&sh, f.col >= 4, skin ? 2 : 1);
+                if (bi >= 0) { g_xf_prim = skin ? 2 : 1; g_xf_bone = bi; }
             }
         }
 #endif

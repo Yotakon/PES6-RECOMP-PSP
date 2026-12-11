@@ -24,6 +24,7 @@
 #include "../common/rules.h"
 #include "../common/faces.h"
 #include "../common/kserv.h"
+#include "../common/kits.h"
 #include "ge.h"
 #include "mpeg.h"
 #include "atrac.h"
@@ -564,6 +565,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "version %s: cannot prepare its save\n", v[i].id);
             return 1;
         }
+        pes6_kits_init(mods, v[i].id);          /* <mods>/<id>/uni: kits by PNG (docs/45) */
     }
     pes6_mpeg_init();
     pes6_atrac_init();
