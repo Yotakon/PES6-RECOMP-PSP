@@ -41,3 +41,28 @@ con el PNG original del kit, a la resolución de pantalla. El kit del partido si
   `0x00A00000`) y sirve esos LBN con el `.bin` del mapa.
 - Pendiente en la app: el gancho es a mitad de función (los de `pes6_hooks.h` son a la entrada); hace falta enganchar
   `sub_088D992C` y retocar el destino al volver, o ampliar el recompilador con ganchos en una dirección.
+
+## Kits en `0_text.afs`: formato confirmado (10/12/2026)
+
+Volcado con `tools/afs_dump.py` sobre `ULES00476.iso` (0_text.afs = 11 922 miembros; el directorio
+son pares little-endian de sector de 2 KB y longitud en sectores, en los primeros slots, sin magic).
+
+**12 entradas por equipo**, en el mismo orden que el enum de Kitserver 6 PC (`FILES_PER_TEAM 12`):
+
+| +0 | +1 | +2 | +3 | +4 | +5 | +6 | +7 | +8 | +9 | +10 | +11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| GA_KIT | GA_NUM | GA_FONT | GB_KIT | GB_NUM | GB_FONT | PA_SHIRT | PA_NUM | PA_FONT | PB_SHIRT | PB_NUM | PB_FONT |
+
+Base `5606 + 12*ID`. Medido en el equipo 0: kit 40960/38912/34816/30720 B; **números y fuentes son
+4096 B** cada uno (32 B de cabecera + zlib; descomprime a 16 800 B, un `TEXIMGPACK` de 3 ficheros).
+La cabecera del miembro: `00 06 01 00 | tamaño comprimido | tamaño descomprimido` (LE). Los kits
+llevan mips en el mismo miembro; números/fuentes no.
+
+Con eso, el soporte Kitserver completo en el port es: leer `uni/map.txt` + `config.txt`
+(`numbers`, `font.png`, `shorts.num-pal.X`, colores, modelo, cuello...), convertir PNG -> ese
+`TEXIMGPACK` de 4096 B (4 bits + paletas) en C, y servirlo como **entrada virtual del AFS** (el
+mecanismo de `kserv.c` para caras/pelo), sin tocar el EBOOT. Falta por localizar la tabla de
+*kit info* (modelo, cuello, colores) para escribirla como `kservWriteKitInfo`.
+
+Herramienta: `python3 tools/afs_dump.py list <iso> 0_text.afs 5606 5617` y
+`... extract <iso> 0_text.afs <entrada> <salida>`.
