@@ -9,9 +9,12 @@ Rama `vif-carga`. Carga y **sustitución en el dibujo** de las mallas del mod
   `<mods>/<versión>/faces/*.mesh`, valida `P6M1` (u32 versión, vértices de 32 B
   `x,y,z,u,v,nx,ny,nz`, triángulos u32) y guarda el id del nombre (`1475.mesh`
   → jugador 1475; `*_pelo.mesh` → sin id propio).
-- **`faces/map.txt`** (formato Kitserver): `<id jugador>,"archivo.mesh"`, una
-  línea por jugador; manda sobre el nombre del fichero. Ejemplo de la prueba:
-  `1475,"valderrama.mesh"` (Adebayor).
+- **`faces/mesh.txt`**: `<id jugador>,"archivo.mesh"`, una línea por jugador;
+  manda sobre el nombre del fichero. Ejemplo: `1475,"valderrama.mesh"`
+  (Adebayor). **No se usa `map.txt`**: ese ya es el de Kitserver
+  (`faces/map.txt` = entradas de cara `.bin`) y al compartirlo, Kitserver tomaba
+  la malla P6M1 como entrada del juego y el partido caía al cargar
+  (`indirect call to 0x00000000`, escena 4).
 - La textura es un **PNG RGBA** del mismo nombre que el mesh
   (`valderrama.mesh` → `valderrama.png`), leído con `runtime/common/png.c`
   (zlib del port; 8 bits, sin entrelazar, tipos 0/2/3/4/6). Se reduce a 512 de

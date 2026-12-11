@@ -88,14 +88,15 @@ static void add(const char *path) {
     fprintf(stderr, "[mesh] %s: %u vertices, %u triangulos, id %d\n", path, m.nv, m.nt, m.id);
 }
 
-/* map.txt: <id jugador>,"<archivo>" (una linea por jugador; lo de detras de la coma
- * no se usa, igual que en Kitserver). El nombre del .mesh (<id>.mesh) sigue valiendo
- * si no hay mapa; con mapa manda el id del mapa. */
+/* mesh.txt: <id jugador>,"<archivo.mesh>" (una linea por jugador). NO se llama map.txt
+ * porque faces/map.txt ya es el de Kitserver (entradas de cara .bin) y usar el mismo
+ * fichero le daba una malla P6M1 como entrada del juego. El nombre <id>.mesh sigue
+ * valiendo si no hay mesh.txt; con mesh.txt manda su id. */
 static void set_id(const char *path, int id) {
     for (int i = 0; i < L.n; i++)
         if (!strcmp(L.m[i].path, path)) {
             if (L.m[i].id != id) {
-                fprintf(stderr, "[mesh] %s: id %d -> %d (map.txt)\n", path, L.m[i].id, id);
+                fprintf(stderr, "[mesh] %s: id %d -> %d (mesh.txt)\n", path, L.m[i].id, id);
                 L.m[i].id = id;
             }
             return;
@@ -107,7 +108,7 @@ static void set_id(const char *path, int id) {
 
 static void scan_map(const char *dir) {
     char path[700];
-    snprintf(path, sizeof path, "%s/map.txt", dir);
+    snprintf(path, sizeof path, "%s/mesh.txt", dir);
     FILE *f = fopen(path, "r");
     if (!f) return;
     char line[512];
