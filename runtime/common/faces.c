@@ -206,6 +206,18 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
 
 /* model_render(model, instance, matrix): which match character owns the matrix's node. The answer
  * goes down the GE's queue: the lists drawn from here on are his, whenever they run. */
+/* PES6_MESH_LOG=1: the head builder of each player seen, once (to find the hair texture). */
+static void mesh_dump_builder(int i, int db_id) {
+    static uint8_t seen[0x10000 / 8];
+    if (db_id < 0 || db_id >= 0x10000 || (seen[db_id >> 3] & (1 << (db_id & 7)))) return;
+    seen[db_id >> 3] |= (uint8_t)(1 << (db_id & 7));
+    const uint32_t b = psp_read32(PES6_HEAD_BUILDERS + 4u * (uint32_t)i);
+    if (!b) return;
+    fprintf(stderr, "[mesh] %u builder %08X:", db_id, b);
+    for (uint32_t k = 0; k < 0x20; k++) fprintf(stderr, " %02X", psp_read8(b + k));
+    fprintf(stderr, " texels %08X\n", pes6_chara_face_texels(i));
+}
+
 static void faces_model_render(void) {
     if (!F.inited) faces_load();
     int current = -1;
@@ -217,6 +229,7 @@ static void faces_model_render(void) {
             if (pes6_chara_render_node(i) == node) {
                 pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
                 if (s && (texels = pes6_chara_face_texels(i))) current = s->db_id;
+                if (s && getenv("PES6_MESH_LOG")) mesh_dump_builder(i, s->db_id);
                 if (F.log && s) {
                     static uint8_t seen[0x10000 / 8];
                     if (!(seen[s->db_id >> 3] & (1 << (s->db_id & 7)))) {
