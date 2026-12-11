@@ -271,3 +271,15 @@ al valor del ajuste (Latencia: baja/normal/alta). No hace falta tocar el búfer 
   sale de la banda del colchón; sin deriva el factor es exactamente 1 y las muestras pasan intactas.
   Apagado por defecto: aquí emisor y dispositivo van a 44,1 kHz y el reloj del guest lo marca el
   planificador, así que la deriva esperada es cero.
+
+## Limitador limpio y fundido al parar (11/12/2026)
+
+- **Limitador final** (`out_limit` en `audio.c`): limitador de pico con 0,5 dB de margen, ataque
+  instantáneo y liberación de ~80 ms, más un tope duro que no debería tocarse. Antes era saturación dura
+  (igual que la PSP) y en el partido se veían picos del 107 y 117 % de escala completa: techo plano. Con
+  `PES6_AUDIO_LIMIT=0` vuelve el corte plano de la PSP y con `PES6_AUDIO_SOFT=1` la rodilla suave.
+- **Fundido al parar**: `sceAudioChRelease` con muestras en cola marcaba el canal libre y tiraba lo que
+  quedaba: un escalón en la onda que se oye como chasquido al pasar de la música de alineación al público.
+  Ahora el canal queda *muriendo* y su cola se apaga con un fundido de 512 muestras (~12 ms).
+- El renglón `[audio]` añade `limited %` (cuánto trabaja el limitador), `over full scale` (muestras que
+  llegan al tope duro) y `underruns` (canales que se quedaron secos).

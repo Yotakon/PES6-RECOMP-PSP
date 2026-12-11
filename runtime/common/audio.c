@@ -48,6 +48,8 @@ typedef struct {
     int      primed;                 /* host side: playing, not (re)buffering */
     int      played;                 /* it has played at least once: re-priming needs less */
     int      fade_in;                /* host side: frames of fade-in left after (re)starting */
+    int      fade_out;               /* host side: the game stopped it; fade the queue out and stop */
+    int      dying;                  /* host side: fading out after the game released it */
     uint32_t idle_wr;                /* host side: wr at the previous pull */
     int      idle_pulls;
     FILE    *dump;
@@ -177,8 +179,11 @@ static void hle_ChRelease(void) {
     if (!c) { psp_ret(ERROR_AUDIO_INVALID_CH); return; }
     if (g_probe_on > 0) {
         const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
-        if (q) fprintf(stderr, "[audio] release with %u frames still queued (%.1f ms)\n", q, (double)q * 1000.0 / RATE);
+        if (q) fprintf(stderr, "[audio] release with %u frames still queued (%.1f ms): fading out\n", q, (double)q * 1000.0 / RATE);
     }
+    /* The game stops the menu music when the crowd starts: the queue is still playing, so instead of
+     * dropping it (a step in the waveform, heard as a crack) it fades out over ~12 ms and stops. */
+    if (atomic_load(&c->wr) != atomic_load(&c->rd)) { c->fade_out = 512; c->dying = 1; }
     c->reserved = 0;
     psp_ret(0);
 }
@@ -248,12 +253,21 @@ int pes6_audio_sink_active(void) { return atomic_load(&g_sink); }
 /* Bring a mixed sample into 16 bits. Below the knee it is untouched; above,
  * it is bent smoothly towards full scale instead of being cut flat, so a loud
  * effect over the music is compressed rather than turned into crackle. */
-/* The PSP mixes in 16 bits and saturates: anything over full scale is clipped flat. A soft knee
- * (what this used to do) compresses the loud passages instead, which is audible as a different timbre
- * in chants and on goals. PES6_AUDIO_SOFT=1 brings the soft knee back. */
-static int g_soft = -1;
+/* The final stage: a limiter with headroom, not the flat clipping the GE does. A feed-forward peak
+ * limiter (instant attack, ~80 ms release) keeps 0,5 dB of margin, so a loud goal or the crowd over
+ * the music is turned down for a moment instead of cut flat; the hard guard at full scale should
+ * never be reached. PES6_AUDIO_SOFT=1 keeps the old smooth knee, PES6_AUDIO_LIMIT=0 the PSP's flat
+ * clipping, for comparing by ear. */
+static int g_soft = -1, g_nolimit = -1;
+static float g_lim = 1.0f;                  /* the limiter's current gain */
+static uint64_t g_lim_samples, g_lim_hard;  /* samples it turned down, and the ones over full scale */
 static inline int16_t out_limit(int v) {
-    if (g_soft < 0) { const char *e = getenv("PES6_AUDIO_SOFT"); g_soft = !!(e && *e == '1'); }
+    if (g_soft < 0) {
+        const char *e = getenv("PES6_AUDIO_SOFT");
+        g_soft = !!(e && *e == '1');
+        const char *n = getenv("PES6_AUDIO_LIMIT");
+        g_nolimit = n && *n == '0';
+    }
     if (g_soft) {
         enum { KNEE = 22000, ROOM = 32767 - KNEE };
         const int a = v < 0 ? -v : v;
@@ -262,7 +276,18 @@ static inline int16_t out_limit(int v) {
         const int lim = KNEE + (int)((int64_t)over * ROOM / (over + ROOM));
         return (int16_t)(v < 0 ? -lim : lim);
     }
-    return v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
+    if (g_nolimit) return v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
+    const float x = (float)v / 32768.0f;
+    const float a = x < 0 ? -x : x;
+    const float target = a > 0.94f ? 0.94f / a : 1.0f;
+    /* attack ~0,1 ms, release ~80 ms at 44,1 kHz: fast enough for a transient, slow enough to
+     * not pump on the crowd. */
+    g_lim += (target - g_lim) * (target < g_lim ? 0.20f : 0.0003f);
+    if (g_lim > 1.0f) g_lim = 1.0f;
+    if (g_lim < 0.94f) g_lim_samples++;
+    float y = x * g_lim;
+    if (y > 0.999f || y < -0.999f) { g_lim_hard++; y = y > 0 ? 0.999f : -0.999f; }
+    return (int16_t)(y * 32767.0f);
 }
 
 /* Host audio thread: mix what the channels have queued into `out`. */
@@ -306,6 +331,12 @@ void pes6_audio_pull(int16_t *out, int frames) {
                 c->primed = 0;
                 if (n && c->idle_pulls < 8) { atomic_fetch_add(&g_underruns, 1); pes6_audio_boost(2); }
             }
+            if (c->fade_out == 0 && c->dying) {          /* the fade finished: discard the rest */
+                c->dying = 0;
+                atomic_store(&c->rd, atomic_load(&c->wr));
+                c->played = 0;
+                n = 0;
+            }
             if (n > (uint32_t)chunk) n = (uint32_t)chunk;
             /* Running dry (a load or a stall holds the guest): fade the last frames out instead of
              * cutting the waveform, which crackled; and fade in when it restarts. */
@@ -333,6 +364,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
                     int r = (int)((float)c->ring[a + 1] + ((float)c->ring[b + 1] - (float)c->ring[a + 1]) * fr);
                     if (dry && n - i <= 512) { const int g = (int)(n - i); l = l * g / 512; r = r * g / 512; }
                     if (c->fade_in > 0) { const int g = 512 - c->fade_in--; l = l * g / 512; r = r * g / 512; }
+                    if (c->fade_out > 0) { const int g = c->fade_out--; l = l * g / 512; r = r * g / 512; }
                     mix[i * 2] += l;
                     mix[i * 2 + 1] += r;
                     pos += c->ratio;
@@ -347,6 +379,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
                     int l = c->ring[at], r = c->ring[at + 1];
                     if (dry && n - i <= 512) { const int g = (int)(n - i); l = l * g / 512; r = r * g / 512; }
                     if (c->fade_in > 0) { const int g = 512 - c->fade_in--; l = l * g / 512; r = r * g / 512; }
+                    if (c->fade_out > 0) { const int g = c->fade_out--; l = l * g / 512; r = r * g / 512; }
                     mix[i * 2] += l;
                     mix[i * 2 + 1] += r;
                 }
@@ -377,10 +410,14 @@ void pes6_audio_pull(int16_t *out, int frames) {
         if (g_probe_on) {
             g_probe_frames += (uint64_t)chunk;
             if (g_probe_frames >= RATE) {
-                fprintf(stderr, "[audio] peak %llu%% of full scale, least queued %llu frames (%.0f ms)\n",
+                fprintf(stderr, "[audio] peak %llu%% of full scale, least queued %llu frames (%.0f ms), "
+                        "limited %.1f%%, over full scale %llu, underruns %u\n",
                         (unsigned long long)(g_probe_peak * 100 / 32768), (unsigned long long)g_probe_minq,
-                        (double)g_probe_minq * 1000.0 / RATE);
+                        (double)g_probe_minq * 1000.0 / RATE,
+                        100.0 * (double)g_lim_samples / (double)g_probe_frames,
+                        (unsigned long long)g_lim_hard, atomic_load(&g_underruns));
                 g_probe_frames = 0; g_probe_peak = 0; g_probe_minq = 0xFFFFFFFFu;
+                g_lim_samples = 0; g_lim_hard = 0;
             }
         }
         out += chunk * 2;
