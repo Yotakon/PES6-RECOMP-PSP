@@ -666,7 +666,7 @@ static void vk_write_sets(gl_tex *e) {
  * only a few thousand allocations and each costs a kernel call. Like PPSSPP the total has a limit: past
  * VK_TEX_SOFT the textures not used for a good while are freed (see vk_tex_trim). */
 #define VK_SLAB_BYTES   ((VkDeviceSize)16 << 20)
-#define VK_MAX_SLABS    40
+#define VK_MAX_SLABS    12            /* 192 MB: the old 40 (640 MB) grew to 900 MB of RSS */
 #define VK_SLAB_SPANS   256
 #define VK_TEX_SOFT     ((VkDeviceSize)128 << 20)
 #define VK_TEX_HARD     ((VkDeviceSize)192 << 20)
@@ -678,8 +678,12 @@ static VkDeviceSize g_tex_bytes;
 static VkDeviceSize vk_align(VkDeviceSize v, VkDeviceSize a) { return (v + a - 1) / a * a; }
 
 /* A place for an image of these requirements; 0 and slab/off filled, or -1. */
+static void vk_drop_tex_image(gl_tex *e);
+
 static int vk_slab_alloc(const VkMemoryRequirements *rq, int type, int *slab, VkDeviceSize *off, VkDeviceSize *size) {
     const VkDeviceSize al = rq->alignment ? rq->alignment : 1;
+    int room = 0;
+    for (int attempt = 0; attempt < 2 && !room; attempt++) {
     for (int i = 0; i < g_nslab; i++) {
         vk_slab *b = &g_slab[i];
         if (b->type != type || !b->mem) continue;
@@ -698,6 +702,21 @@ static int vk_slab_alloc(const VkMemoryRequirements *rq, int type, int *slab, Vk
             return 0;
         }
     }
+    if (g_nslab < VK_MAX_SLABS) { room = 1; break; }
+    /* No hole and no room for another block: free the textures nobody is drawing (this is what the
+     * 640 MB of slabs was: images dropped, holes never rejoined into a whole block) and retry once. */
+    if (attempt == 0) {
+        int freed = 0;
+        for (int k = 0; k < GL_TEX_CACHE; k++) {
+            gl_tex *e = &G.tex[k];
+            if (!e->img_valid || !e->slab || G.tick - e->used_at < 2) continue;
+            vk_drop_tex_image(e);
+            freed++;
+        }
+        if (!freed) break;
+    }
+    }
+    if (!room) return -1;
     int i = -1;
     for (int k = 0; k < g_nslab; k++) if (!g_slab[k].mem) { i = k; break; }
     if (i < 0) { if (g_nslab == VK_MAX_SLABS) return -1; i = g_nslab++; }
@@ -741,8 +760,18 @@ static int vk_tex_image(gl_tex *e, int w, int h, int levels) {
     vkGetImageMemoryRequirements(G.dev, e->img, &rq);
     int t = vk_memtype(rq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     if (t < 0) t = vk_memtype(rq.memoryTypeBits, 0);
-    if (t < 0 || vk_slab_alloc(&rq, t, &e->slab, &e->soff, &e->ssize) != 0) { vkDestroyImage(G.dev, e->img, NULL); e->img = VK_NULL_HANDLE; return -1; }
-    if (vkBindImageMemory(G.dev, e->img, g_slab[e->slab - 1].mem, e->soff) != VK_SUCCESS) { vk_slab_free(e->slab, e->soff, e->ssize); e->slab = 0; vkDestroyImage(G.dev, e->img, NULL); e->img = VK_NULL_HANDLE; return -1; }
+    if (t < 0) { vkDestroyImage(G.dev, e->img, NULL); e->img = VK_NULL_HANDLE; return -1; }
+    if (vk_slab_alloc(&rq, t, &e->slab, &e->soff, &e->ssize) != 0) {
+        /* The blocks are full and nothing could be evicted: this image gets memory of its own
+         * (before it was dropped and the texture went missing). */
+        VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+        ai.allocationSize = rq.size; ai.memoryTypeIndex = (uint32_t)t;
+        if (vkAllocateMemory(G.dev, &ai, NULL, &e->mem) != VK_SUCCESS) { e->mem = VK_NULL_HANDLE; vkDestroyImage(G.dev, e->img, NULL); e->img = VK_NULL_HANDLE; return -1; }
+        if (vkBindImageMemory(G.dev, e->img, e->mem, 0) != VK_SUCCESS) { vkFreeMemory(G.dev, e->mem, NULL); e->mem = VK_NULL_HANDLE; vkDestroyImage(G.dev, e->img, NULL); e->img = VK_NULL_HANDLE; return -1; }
+        e->slab = 0; e->soff = 0; e->ssize = rq.size;
+    } else if (vkBindImageMemory(G.dev, e->img, g_slab[e->slab - 1].mem, e->soff) != VK_SUCCESS) {
+        vk_slab_free(e->slab, e->soff, e->ssize); e->slab = 0; vkDestroyImage(G.dev, e->img, NULL); e->img = VK_NULL_HANDLE; return -1;
+    }
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
     vi.image = e->img; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = COLOR_FMT;
     vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; vi.subresourceRange.levelCount = (uint32_t)levels; vi.subresourceRange.layerCount = 1;
@@ -755,7 +784,7 @@ static void vk_drop_tex_image(gl_tex *e) {
     if (e->view) vkDestroyImageView(G.dev, e->view, NULL);
     if (e->img) vkDestroyImage(G.dev, e->img, NULL);
     if (e->slab) { vk_slab_free(e->slab, e->soff, e->ssize); g_tex_bytes -= e->ssize; e->slab = 0; }
-    else if (e->mem) vkFreeMemory(G.dev, e->mem, NULL);
+    else if (e->mem) { vkFreeMemory(G.dev, e->mem, NULL); g_tex_bytes -= e->ssize; }
     e->view = VK_NULL_HANDLE; e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->img_valid = 0;
 }
 
