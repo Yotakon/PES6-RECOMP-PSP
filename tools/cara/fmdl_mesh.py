@@ -108,77 +108,26 @@ def main():
             continue
         Q = transforma(P)
         Ps.append(Q)
-        Us.append(U[I])
+        Us.append(U)
         Fs.append(I + off)
         off += len(Q)
     if not a.sin_dientes:
         Po, Uo, Io, mat = fmdl(a.oral)[0]
         Q = transforma(Po)
         Ps.append(Q)
-        Us.append(Uo[Io])
+        Us.append(Uo)
         Fs.append(Io + off)
     P = np.vstack(Ps)
     F = np.vstack(Fs)
-    UV = np.vstack(Us)
-    # soldar por posicion redondeada
-    key, inv = np.unique(np.round(P).astype(np.int64), axis=0, return_inverse=True)
-    inv = inv.ravel()
-    F = inv[F]
+    UV = np.vstack([U for U in Us])     # UV por vertice, como en el FMDL
+    # reparto original: sin soldar ni recortar; cada malla conserva sus vertices
     ok = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])
     F = F[ok]
-    UVf = np.zeros((len(key), 2))
-    for t, uvt in zip(F, UV[ok]):
-        for k in range(3):
-            UVf[t[k]] = uvt[k]
-    P = key.astype(np.float64)
-    # cerrar las cuencas de los ojos (el globo de 2021 es un billboard degenerado):
-    # abanico al centro del borde, con la UV media (sale el ojo pintado del atlas)
-    E = {}
-    for t in F:
-        for k in range(3):
-            e = tuple(sorted((int(t[k]), int(t[(k + 1) % 3]))))
-            E[e] = E.get(e, 0) + 1
-    bnd = {e for e, n in E.items() if n == 1}
-    ady = {}
-    for ea, eb in bnd:
-        ady.setdefault(ea, []).append(eb)
-        ady.setdefault(eb, []).append(ea)
-    usados = set()
-    loops = []
-    for va in ady:
-        if va in usados:
-            continue
-        loop, prev, cur = [va], None, va
-        usados.add(va)
-        while True:
-            nxt = [x for x in ady.get(cur, []) if x != prev and x not in usados]
-            if not nxt:
-                break
-            prev, cur = cur, nxt[0]
-            loop.append(cur)
-            usados.add(cur)
-        loops.append(loop)
-    nuevos = []
-    for loop in loops:
-        if len(loop) < 5:
-            continue
-        c = P[loop].mean(0)
-        if not (-950 < c[1] < -250 and 80 < abs(c[2]) < 520):
-            continue                      # solo cuencas de ojos; no cuello/nuca
-        uv = UVf[loop].mean(0)
-        ci = len(P)
-        P = np.vstack([P, c])
-        UVf = np.vstack([UVf, uv])
-        for k in range(len(loop)):
-            nuevos.append([ci, loop[k], loop[(k + 1) % len(loop)]])
-    if nuevos:
-        F = np.vstack([F, np.array(nuevos)])
-        print("cuencas cerradas:", len(nuevos), "triangulos")
     N = normales(P, F)
     with open(a.salida, "wb") as o:
         o.write(b"P6M1" + struct.pack("<III", 1, len(P), len(F)))
         for i in range(len(P)):
-            o.write(struct.pack("<8f", *P[i], *UVf[i], *N[i]))
+            o.write(struct.pack("<8f", *P[i], *UV[i], *N[i]))
         for t in F:
             o.write(struct.pack("<3I", *t))
     print("%s: %d vertices, %d triangulos" % (a.salida, len(P), len(F)))
