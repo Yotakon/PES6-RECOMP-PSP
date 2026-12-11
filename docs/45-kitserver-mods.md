@@ -96,10 +96,27 @@ Comprobado sobre la ISO real y el log de partida de una sesión anterior:
   entradas 6434-6436 (GA) y 6443-6445 (PB), igual que el Arsenal (licenciado) lee 6374-6376/6380-6382.
 - Su kit de visitante (entrada **6443**, T8 256x128) decodificado es **camiseta blanca con paneles
   azules y pantalón azul**, exactamente la textura que se midió en la RAM del partido para `0xFA3`.
-  Es decir, el juego dibuja la textura de la entrada **tal cual**, ya coloreada: no hace falta
-  `model != 0` ni recolorear nada para cambiar el kit de un equipo sin licencia.
+  Es decir, el juego dibuja la textura de la entrada **tal cual**, ya coloreada: para cambiar el kit
+  de un equipo sin licencia no hay que «hacerlo licenciado» ni recolorear nada.
+- `model` (+0x3C del KITINFO) no es una marca de licencia: elige la **disposición de la plantilla**
+  (qué zona de la textura son mangas, espalda, pantalón y medias) que esperan las UV del modelo. Si el
+  PNG nuevo usa otra plantilla hay que escribirlo, y es lo que hace el plugin de PES 6
+  (`GDB/uni/<equipo>/<pa|pb|ga|gb>/config.txt`) en el `KITINFO` desde la escena 3.
 - Con la entrada K descifrable y recifrable (`pes6_kbin.py`), la fila «reemplazar la entrada K del
   AFS: bloqueado» que había en el doc de PES 6 PSP queda resuelta.
+
+**Estudio de referencia: el plugin `pes6_kitserver` de PSP (v0.15.0-alpha.20).** Ya lo tiene todo hecho y
+probado en PPSSPP, y es la guía para el port: los kits se sirven **como entradas K completas** (las tres
+imágenes: 0 = 256x128, 1 = 128x64 de lejos, 2 = guantes), reconstruidas desde el PNG y guardadas en
+`cache/k<entrada>.bin`; el `model`/`collar`/capas/colores se escriben en el `KITINFO` de la base de
+equipos desde `config.txt`; y los mini-kits de la pantalla de uniformes (v0.14.0) usan la misma textura
+con la plantilla del `model`. Sustituir solo la imagen 0 dejaba el kit original de lejos (imagen 1), que
+es justo por lo que se pasó a servir la K entera. Ese estudio está en `docs/formato-pes6-psp.md` del
+plugin (rama `pes6-kitserver` de PES-PSP); la decodificación K está en `tools/pes6_kbin.py`.
+
+La diferencia del port es solo el punto de entrega: el plugin corta la lectura del AFS con un gancho a
+`sceIoRead`, y el port puede dejarla ya sustituida en el disco (AFS2FS), sin gancho ni PRX más grande,
+porque la K reconstruida ocupa exactamente lo mismo que la original.
 
 Con eso, el soporte Kitserver completo en el port es: leer `uni/map.txt` + `config.txt`, convertir
 PNG -> entrada K del kit (T8, 256x128 + 128x64 con los mips del original) y -> packs de números y
