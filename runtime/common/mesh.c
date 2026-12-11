@@ -88,15 +88,15 @@ static void add(const char *path) {
     fprintf(stderr, "[mesh] %s: %u vertices, %u triangulos, id %d\n", path, m.nv, m.nt, m.id);
 }
 
-/* mesh.txt: <id jugador>,"<archivo.mesh>" (una linea por jugador). NO se llama map.txt
- * porque faces/map.txt ya es el de Kitserver (entradas de cara .bin) y usar el mismo
- * fichero le daba una malla P6M1 como entrada del juego. El nombre <id>.mesh sigue
- * valiendo si no hay mesh.txt; con mesh.txt manda su id. */
+/* faces/map.txt: <id jugador>,"<archivo>" (el mismo de Kitserver; toda la info va ahi).
+ * De aqui solo se toman las lineas que apuntan a un .mesh (P6M1); las .bin de caras y
+ * pelos del juego se dejan para kserv, que a su vez ignora las .mesh. El nombre
+ * <id>.mesh vale si no hay mapa. */
 static void set_id(const char *path, int id) {
     for (int i = 0; i < L.n; i++)
         if (!strcmp(L.m[i].path, path)) {
             if (L.m[i].id != id) {
-                fprintf(stderr, "[mesh] %s: id %d -> %d (mesh.txt)\n", path, L.m[i].id, id);
+                fprintf(stderr, "[mesh] %s: id %d -> %d (map.txt)\n", path, L.m[i].id, id);
                 L.m[i].id = id;
             }
             return;
@@ -106,9 +106,9 @@ static void set_id(const char *path, int id) {
     if (L.n > before) L.m[L.n - 1].id = id;
 }
 
-static void scan_map(const char *dir) {
+static void scan_map_file(const char *dir, const char *file) {
     char path[700];
-    snprintf(path, sizeof path, "%s/mesh.txt", dir);
+    snprintf(path, sizeof path, "%s/%s", dir, file);
     FILE *f = fopen(path, "r");
     if (!f) return;
     char line[512];
@@ -129,12 +129,18 @@ static void scan_map(const char *dir) {
         name[k] = 0;
         while (k && (name[k - 1] == ' ' || name[k - 1] == '\t')) name[--k] = 0;
         if (!k) continue;
+        const size_t ln = strlen(name);
+        if (ln < 5 || strcasecmp(name + ln - 5, ".mesh")) continue;   /* not ours: kserv's entry */
         char full[900];
         if (name[0] == '/') snprintf(full, sizeof full, "%s", name);
         else snprintf(full, sizeof full, "%s/%s", dir, name);
         set_id(full, (int)id);
     }
     fclose(f);
+}
+
+static void scan_map(const char *dir) {
+    scan_map_file(dir, "map.txt");      /* the Kitserver file, shared: .mesh lines only */
 }
 
 static void scan_dir(const char *dir) {
