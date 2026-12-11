@@ -1858,15 +1858,6 @@ static void on_vblank(void) {
         static uint64_t load0[4];
         uint64_t load[4];
         pes6_vk_load_stats(load);
-        {   /* GPU time of a frame, from the Vulkan timestamps */
-            static uint64_t ns0; static unsigned f0;
-            uint64_t ns; unsigned nf;
-            pes6_ge_gpu_stats(&ns, &nf);
-            if (nf != f0)
-                fprintf(stderr, "[gpu] %.1f ms per frame (Vulkan timestamps)\n",
-                        (double)(ns - ns0) / 1e6 / (double)(nf - f0));
-            ns0 = ns; f0 = nf;
-        }
         {   /* the vertex ring: a wrap waits the GPU; growing it only happens once */
             static unsigned w0, g0;
             unsigned w, g;

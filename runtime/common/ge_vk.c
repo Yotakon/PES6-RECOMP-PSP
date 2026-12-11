@@ -118,11 +118,6 @@ static PFN_vkQueueSubmit pf_vkQueueSubmit;
 static PFN_vkQueueWaitIdle pf_vkQueueWaitIdle;
 static PFN_vkResetCommandPool pf_vkResetCommandPool;
 static PFN_vkResetFences pf_vkResetFences;
-static PFN_vkResetCommandBuffer pf_vkResetCommandBuffer;
-static PFN_vkEnumerateDeviceExtensionProperties pf_vkEnumerateDeviceExtensionProperties;
-static PFN_vkCreateQueryPool pf_vkCreateQueryPool;
-static PFN_vkCmdWriteTimestamp pf_vkCmdWriteTimestamp;
-static PFN_vkGetQueryPoolResults pf_vkGetQueryPoolResults;
 static PFN_vkUnmapMemory pf_vkUnmapMemory;
 static PFN_vkUpdateDescriptorSets pf_vkUpdateDescriptorSets;
 static PFN_vkWaitForFences pf_vkWaitForFences;
@@ -205,11 +200,6 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkQueueWaitIdle pf_vkQueueWaitIdle
 #define vkResetCommandPool pf_vkResetCommandPool
 #define vkResetFences pf_vkResetFences
-#define vkResetCommandBuffer pf_vkResetCommandBuffer
-#define vkEnumerateDeviceExtensionProperties pf_vkEnumerateDeviceExtensionProperties
-#define vkCreateQueryPool pf_vkCreateQueryPool
-#define vkCmdWriteTimestamp pf_vkCmdWriteTimestamp
-#define vkGetQueryPoolResults pf_vkGetQueryPoolResults
 #define vkUnmapMemory pf_vkUnmapMemory
 #define vkUpdateDescriptorSets pf_vkUpdateDescriptorSets
 #define vkWaitForFences pf_vkWaitForFences
@@ -235,8 +225,6 @@ static int vk_open(int custom) {
         char redir[780];     /* the driver's own files (its shader cache) go to a folder of the app */
         snprintf(redir, sizeof redir, "%svk_file_redirect/", g_drv_tmp);
         mkdir(redir, 0700);
-        /* userMappingHandle must stay NULL unless ADRENOTOOLS_DRIVER_GPU_MAPPING_IMPORT is set:
-         * driver.cpp returns NULL when it is non-NULL and that flag is off. */
         h = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM | ADRENOTOOLS_DRIVER_FILE_REDIRECT, g_drv_tmp, g_hook_dir, g_drv_dir, g_drv_name, redir, NULL);
         fprintf(stderr, "ge_vk: driver %s: %s\n", g_drv_name, h ? "loaded" : "could not be loaded");
         if (h && g_drv_guard[0]) {
@@ -334,11 +322,6 @@ static void vk_resolve(VkInstance inst) {
     pf_vkQueueWaitIdle = (PFN_vkQueueWaitIdle)pf_gipa(inst, "vkQueueWaitIdle");
     pf_vkResetCommandPool = (PFN_vkResetCommandPool)pf_gipa(inst, "vkResetCommandPool");
     pf_vkResetFences = (PFN_vkResetFences)pf_gipa(inst, "vkResetFences");
-    pf_vkResetCommandBuffer = (PFN_vkResetCommandBuffer)pf_gipa(inst, "vkResetCommandBuffer");
-    pf_vkEnumerateDeviceExtensionProperties = (PFN_vkEnumerateDeviceExtensionProperties)pf_gipa(inst, "vkEnumerateDeviceExtensionProperties");
-    pf_vkCreateQueryPool = (PFN_vkCreateQueryPool)pf_gipa(inst, "vkCreateQueryPool");
-    pf_vkCmdWriteTimestamp = (PFN_vkCmdWriteTimestamp)pf_gipa(inst, "vkCmdWriteTimestamp");
-    pf_vkGetQueryPoolResults = (PFN_vkGetQueryPoolResults)pf_gipa(inst, "vkGetQueryPoolResults");
     pf_vkUnmapMemory = (PFN_vkUnmapMemory)pf_gipa(inst, "vkUnmapMemory");
     pf_vkUpdateDescriptorSets = (PFN_vkUpdateDescriptorSets)pf_gipa(inst, "vkUpdateDescriptorSets");
     pf_vkWaitForFences = (PFN_vkWaitForFences)pf_gipa(inst, "vkWaitForFences");
@@ -352,8 +335,6 @@ enum {
 static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
 /* Vertex ring: a mid-frame wrap waits the GPU (a hitch); growing it does not. Counted for the log. */
 static unsigned g_vwrap, g_vgrow;
-static uint64_t g_gpu_ns; static unsigned g_gpu_frames;
-void pes6_ge_gpu_stats(uint64_t *ns, unsigned *frames) { if (ns) *ns = g_gpu_ns; if (frames) *frames = g_gpu_frames; }
 void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow) { if (wrap) *wrap = g_vwrap; if (grow) *grow = g_vgrow; }
 
 #define GL_MAX_TARGETS  8
@@ -411,26 +392,13 @@ enum { PROG_ATEST = 1, PROG_FAST = 2, PROG_COUNT = 4 };
 
 typedef struct {
     VkCommandPool pool;
-    VkFence fence;                   /* the present of this slot: says when a whole frame is over */
-    VkFence ufence;                  /* its texture uploads (batched: one submit per burst) */
-    VkCommandBuffer cb[4];           /* recorded every frame and reset with the pool: never allocated per frame */
-    int ncb;
-    VkCommandBuffer cbp;             /* the present (blit / overlay) */
-    VkCommandBuffer up;              /* the open upload batch */
-    int up_open, up_pending;
-    VkQueryPool qpool;               /* two timestamps: the GPU time of this slot's frame */
-    VkImage up_img[96];              /* uploads whose final layout is committed in one barrier */
-    int up_n;
+    VkFence fence;
     VkBuffer vbuf, stage, tstage;
     VkDeviceMemory vmem, smem, tmem;
     void *vmap, *smap, *tmap;
     VkDeviceSize voff, ssize, toff, vsize;
-    int ready, q_written;
+    int ready;
 } vk_frame;
-
-static void vk_up_flush(void);       /* the upload batch of the slot */
-static void vk_up_wait(void);
-static void vk_wait_all(void);       /* the slots' fences */
 
 static struct {
     int on, scale, ready;
@@ -649,61 +617,20 @@ static int gl_make_target(gl_target *t, int w, int h) {
     return 0;
 }
 
-/* PPSSPP's deferred deletion (VulkanContext::Delete): a resource that a frame in flight may still be
- * reading is queued and destroyed when the frames that could use it are over, instead of waiting the
- * device. The queue is drained in vk_frame_ready (one frame completes there) and at teardown. */
-static void vk_slab_free(int slab, VkDeviceSize off, VkDeviceSize size);
-
-typedef struct {
-    VkImage img; VkDeviceMemory mem; VkImageView view; VkFramebuffer fb;
-    int slab; VkDeviceSize soff, ssize; int frames;      /* slab: 1 + index, or 0 */
-} vk_del;
-static vk_del g_del[96];
-static int g_ndel;
-
-static void vk_del_free(const vk_del *d) {
-    if (d->fb) vkDestroyFramebuffer(G.dev, d->fb, NULL);
-    if (d->view) vkDestroyImageView(G.dev, d->view, NULL);
-    if (d->img) vkDestroyImage(G.dev, d->img, NULL);
-    if (d->mem) vkFreeMemory(G.dev, d->mem, NULL);
-    if (d->slab) vk_slab_free(d->slab, d->soff, d->ssize);
-}
-
-static void vk_del_push(const vk_del *d) {
-    if (g_ndel == (int)(sizeof g_del / sizeof g_del[0])) {   /* full: wait the frames, then free (correct, and rare) */
-        vk_wait_all();
-        vk_del_free(d);
-        return;
-    }
-    g_del[g_ndel] = *d;
-    g_del[g_ndel].frames = VK_NFRAMES;
-    g_ndel++;
-}
-
-static void vk_del_tick(void) {
-    int freed = 0;                       /* a burst of destroys in one frame is a stall: at most 16 */
-    for (int i = 0; i < g_ndel;) {
-        if (--g_del[i].frames <= 0) {
-            if (freed == 16) { g_del[i].frames = 1; i++; continue; }
-            vk_del_free(&g_del[i]);
-            g_del[i] = g_del[--g_ndel];
-            freed++;
-        } else i++;
-    }
-}
-
 static void gl_drop_target(gl_target *t) {
-    vk_del d = { .img = t->color, .mem = t->cmem, .view = t->cview, .fb = t->fb };
-    vk_del_push(&d);
-    vk_del d2 = { .img = t->depth, .mem = t->dmem, .view = t->dview };
-    vk_del_push(&d2);
+    if (t->fb) vkDestroyFramebuffer(G.dev, t->fb, NULL);
+    if (t->cview) vkDestroyImageView(G.dev, t->cview, NULL);
+    if (t->dview) vkDestroyImageView(G.dev, t->dview, NULL);
+    if (t->color) vkDestroyImage(G.dev, t->color, NULL);
+    if (t->depth) vkDestroyImage(G.dev, t->depth, NULL);
+    if (t->cmem) vkFreeMemory(G.dev, t->cmem, NULL);
+    if (t->dmem) vkFreeMemory(G.dev, t->dmem, NULL);
     memset(t, 0, sizeof *t);
 }
 
 static void gl_drop_all_targets(void) {
     gl_flush();
-    vk_up_flush(); vk_up_wait();
-    vk_wait_all();                   /* the slots' fences instead of stopping the device */
+    vkDeviceWaitIdle(G.dev);
     for (int i = 0; i < GL_MAX_TARGETS; i++) gl_drop_target(&G.target[i]);
 }
 
@@ -822,9 +749,10 @@ static int vk_tex_image(gl_tex *e, int w, int h, int levels) {
 }
 
 static void vk_drop_tex_image(gl_tex *e) {
-    vk_del d = { .img = e->img, .mem = e->mem, .view = e->view, .slab = e->slab, .soff = e->soff, .ssize = e->ssize };
-    vk_del_push(&d);
-    if (e->slab) { g_tex_bytes -= e->ssize; e->slab = 0; }
+    if (e->view) vkDestroyImageView(G.dev, e->view, NULL);
+    if (e->img) vkDestroyImage(G.dev, e->img, NULL);
+    if (e->slab) { vk_slab_free(e->slab, e->soff, e->ssize); g_tex_bytes -= e->ssize; e->slab = 0; }
+    else if (e->mem) vkFreeMemory(G.dev, e->mem, NULL);
     e->view = VK_NULL_HANDLE; e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->img_valid = 0;
 }
 
@@ -847,7 +775,7 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     const uint64_t t0 = vk_usec();
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
-    if (e->img_valid && (e->iw != w || e->ih != h || e->levels != levels)) vk_drop_tex_image(e);
+    if (e->img_valid && (e->iw != w || e->ih != h || e->levels != levels)) { vkQueueWaitIdle(G.queue); vk_drop_tex_image(e); }
     const int fresh = !e->img_valid;
     if (fresh) {
         if (vk_tex_image(e, w, h, levels) != 0) return -1;
@@ -867,24 +795,24 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
     VkDeviceSize off = 0;
     int oversize = bytes > VK_TSTAGE_BYTES;
     if (oversize) {                                  /* a huge replacement texture: the slow, one-off way */
-        vk_up_flush(); vk_up_wait(); vk_wait_all();
+        vkQueueWaitIdle(G.queue);
         if (vk_ensure(&G.tstage, &G.tstage_mem, &G.tstage_map, &G.tstage_size, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0) return -1;
         memcpy(G.tstage_map, px, (size_t)bytes);
         src = G.tstage;
     } else {
-        if (f->toff + bytes > VK_TSTAGE_BYTES) { vk_up_flush(); vk_up_wait(); f->toff = 0; }   /* the ring wrapped */
+        if (f->toff + bytes > VK_TSTAGE_BYTES) { vkQueueWaitIdle(G.queue); f->toff = 0; }   /* the ring wrapped */
         off = f->toff;
         memcpy((char *)f->tmap + off, px, (size_t)bytes);
         f->toff = (off + bytes + 255) & ~(VkDeviceSize)255;
         src = f->tstage;
     }
-    if (!f->up_open) {
-        VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
-        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        if (vkBeginCommandBuffer(f->up, &bi) != VK_SUCCESS) return -1;
-        f->up_open = 1;
-    }
-    VkCommandBuffer cb = f->up;
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+    VkCommandBuffer cb;
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return -1;
+    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &bi);
     /* The old texels are not wanted (UNDEFINED); wait for the shaders that read them and for an earlier copy. */
     vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                fresh ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : (VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT),
@@ -900,16 +828,13 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
         vkCmdCopyBufferToImage(cb, src, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
         at += (VkDeviceSize)bc.imageExtent.width * bc.imageExtent.height * 4;
     }
-    /* The transition to shader-read goes in one barrier for the whole burst (vk_up_flush), like
-     * PPSSPP's VulkanBarrierBatch: one call for N images instead of one per texture. */
-    int dup = 0;
-    for (int i = 0; i < f->up_n; i++) if (f->up_img[i] == e->img) { dup = 1; break; }
-    if (!dup && f->up_n < (int)(sizeof f->up_img / sizeof f->up_img[0])) f->up_img[f->up_n++] = e->img;
-    else if (!dup) vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-    /* Submitted with the rest of the burst by vk_up_flush(); the reads of the staging ring are only
-     * waited on if it wraps (below) or the texture/target is rebuilt. */
-    if (oversize) { vk_up_flush(); vk_up_wait(); }
+    vk_barrier(cb, e->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+    vkEndCommandBuffer(cb);
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.commandBufferCount = 1; si.pCommandBuffers = &cb;
+    vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
+    if (oversize) vkQueueWaitIdle(G.queue);
     vk_load_add(0, t0);
     return 0;
 }
@@ -1195,61 +1120,6 @@ static void vk_warm_start(void) {
     if (pthread_create(&t, NULL, vk_warm_thread, NULL) == 0) pthread_detach(t);
 }
 
-/* Pipelines are compiled on a worker, as PPSSPP does (its "ShaderCompile" thread): the GE thread asks
- * for a state, the worker builds it, and the GE thread waits for that one. While it waits, the states
- * already queued (a new match state brings several at once) are built in the same pass, so the next
- * ones are there without another stall. With the disk cache warm a new state is rare (a whole match
- * compiled 0 in the last logs), so this is the rare case, not the common one. */
-static pthread_cond_t g_pcond = PTHREAD_COND_INITIALIZER;
-static vk_key g_pq[64];
-static int g_pq_n, g_worker, g_worker_stop;
-
-static void *vk_pipe_worker(void *arg) {
-    (void)arg;
-    for (;;) {
-        pthread_mutex_lock(&g_pmx);
-        while (!g_pq_n && !g_worker_stop) pthread_cond_wait(&g_pcond, &g_pmx);
-        if (!g_pq_n && g_worker_stop) { pthread_mutex_unlock(&g_pmx); break; }
-        vk_key k = g_pq[0];
-        memmove(g_pq, g_pq + 1, sizeof g_pq[0] * (size_t)(--g_pq_n));
-        pthread_mutex_unlock(&g_pmx);
-        if (vk_pipe_find(&k) < 0) {
-            VkPipeline p = vk_pipeline_make(&k);
-            if (p) vk_pipe_add(&k, p);
-        }
-        pthread_mutex_lock(&g_pmx);
-        pthread_cond_broadcast(&g_pcond);
-        pthread_mutex_unlock(&g_pmx);
-    }
-    return NULL;
-}
-
-static void vk_pipe_enqueue(const vk_key *k) {
-    pthread_mutex_lock(&g_pmx);
-    if (!g_worker) {
-        g_worker = 1;
-        pthread_t t;
-        if (pthread_create(&t, NULL, vk_pipe_worker, NULL) == 0) pthread_detach(t);
-        else { g_worker = 0; pthread_mutex_unlock(&g_pmx); return; }
-    }
-    if (g_pq_n < (int)(sizeof g_pq / sizeof g_pq[0]) && vk_pipe_find(k) < 0) {
-        int dup = 0;
-        for (int i = 0; i < g_pq_n; i++) if (!memcmp(&g_pq[i], k, sizeof *k)) dup = 1;
-        if (!dup) { g_pq[g_pq_n++] = *k; pthread_cond_signal(&g_pcond); }
-    }
-    pthread_mutex_unlock(&g_pmx);
-}
-
-/* Wait for a queued state to appear in the table (the worker broadcasts when it adds one). */
-static VkPipeline vk_pipe_wait(const vk_key *k) {
-    pthread_mutex_lock(&g_pmx);
-    for (;;) {
-        const int i = vk_pipe_find(k);
-        if (i >= 0) { VkPipeline p = G.pipe[i]; pthread_mutex_unlock(&g_pmx); return p; }
-        pthread_cond_wait(&g_pcond, &g_pmx);
-    }
-}
-
 static VkPipeline vk_pipeline(const vk_key *k) {
     static vk_key last_k;
     static VkPipeline last_p;
@@ -1261,19 +1131,18 @@ static VkPipeline vk_pipeline(const vk_key *k) {
     const int i = vk_pipe_find(k);
     VkPipeline have = i >= 0 ? G.pipe[i] : VK_NULL_HANDLE;
     pthread_mutex_unlock(&g_pmx);
-    if (!have) {
-        vk_pipe_enqueue(k);
-        have = vk_pipe_wait(k);                          /* the worker compiles it (and the ones queued after) */
-    }
-    if (!have) return VK_NULL_HANDLE;
+    if (have) { last_k = *k; last_p = have; last_gen = g_pgen; return have; }
+    VkPipeline p = vk_pipeline_make(k);
+    if (!p) return VK_NULL_HANDLE;
+    p = vk_pipe_add(k, p);
     if (g_pc_path[0]) {                                  /* remember the state for the next sessions' background pass */
         char path[760];
         snprintf(path, sizeof path, "%s.keys", g_pc_path);
         FILE *f = fopen(path, "ab");
         if (f) { fseek(f, 0, SEEK_END); if (ftell(f) < (long)(512 * sizeof *k)) fwrite(k, sizeof *k, 1, f); fclose(f); }
     }
-    last_k = *k; last_p = have; last_gen = g_pgen;
-    return have;
+    last_k = *k; last_p = p; last_gen = g_pgen;
+    return p;
 }
 
 /* The touch controls' render pass (onto a swapchain image that was just blitted to), framebuffers and
@@ -1365,24 +1234,8 @@ static int vk_init_frames(void) {
         VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
         fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->fence));
-        VKOK(vkCreateFence(G.dev, &fi, NULL, &f->ufence));
-        {
-            VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-            ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 6;
-            VkCommandBuffer six[6];
-            VKOK(vkAllocateCommandBuffers(G.dev, &ai, six));
-            for (int k = 0; k < 4; k++) f->cb[k] = six[k];
-            f->cbp = six[4];
-            f->up = six[5];
-            f->ncb = 0;
-        }
         if (vk_make_buffer(VK_VBUF_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
         f->vsize = VK_VBUF_BYTES;
-        if (vkCreateQueryPool && vkCmdWriteTimestamp && vkGetQueryPoolResults) {   /* GPU time of the frame */
-            VkQueryPoolCreateInfo qi = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
-            qi.queryType = VK_QUERY_TYPE_TIMESTAMP; qi.queryCount = 2;
-            if (vkCreateQueryPool(G.dev, &qi, NULL, &f->qpool) != VK_SUCCESS) f->qpool = VK_NULL_HANDLE;
-        }
         if (vk_make_buffer(VK_TSTAGE_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &f->tstage, &f->tmem, &f->tmap) != 0) return -1;
         f->ready = 0;
     }
@@ -1399,73 +1252,11 @@ static void vk_frame_ready(void) {
     if (f->ready) return;
     const uint64_t _w = g_gl_timing > 0 ? gl_now() : 0;
     vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
-    if (f->up_pending) { vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX); f->up_pending = 0; }
     if (_w) g_gl_ns[5] += gl_now() - _w;          /* waiting for the GPU: the frame is GPU-bound */
-    if (f->qpool && f->q_written) {
-        uint64_t t[2];
-        if (vkGetQueryPoolResults(G.dev, f->qpool, 0, 2, sizeof t, t, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS &&
-            t[1] > t[0]) { g_gpu_ns += t[1] - t[0]; g_gpu_frames++; }
-        f->q_written = 0;
-    }
-    vk_del_tick();
     vkResetCommandPool(G.dev, f->pool, 0);
     f->voff = 0;
     f->toff = 0;
-    f->ncb = 0;
-    f->up_open = 0;
-    f->up_n = 0;
     f->ready = 1;
-}
-
-/* The textures of this burst of uploads go in one command buffer and one submit (before it was one
- * submit per texture: 296 of them when a match loads). It is flushed before the draws that use them
- * and waited on only when the staging ring wraps, a texture is replaced or a target is recycled. */
-static void vk_up_flush(void) {
-    vk_frame *f = &G.fr[G.fidx];
-    if (!f->up_open) return;
-    /* The fence of the slot's previous upload may still be pending (another flush in this same frame):
-     * vkResetFences on a pending fence is invalid, and some drivers then serialize the queue. */
-    if (f->up_pending) { vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX); f->up_pending = 0; }
-    if (f->up_n > 0) {
-        VkImageMemoryBarrier ib[96];
-        memset(ib, 0, sizeof ib);
-        for (int i = 0; i < f->up_n; i++) {
-            ib[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            ib[i].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            ib[i].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            ib[i].srcQueueFamilyIndex = ib[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            ib[i].image = f->up_img[i];
-            ib[i].subresourceRange = (VkImageSubresourceRange){ VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, 1 };
-            ib[i].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            ib[i].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        }
-        vkCmdPipelineBarrier(f->up, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
-                             0, NULL, 0, NULL, (uint32_t)f->up_n, ib);
-        f->up_n = 0;
-    }
-    vkEndCommandBuffer(f->up);
-    f->up_open = 0;
-    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-    si.commandBufferCount = 1; si.pCommandBuffers = &f->up;
-    vkResetFences(G.dev, 1, &f->ufence);
-    if (vkQueueSubmit(G.queue, 1, &si, f->ufence) == VK_SUCCESS) f->up_pending = 1;
-}
-
-static void vk_up_wait(void) {
-    vk_frame *f = &G.fr[G.fidx];
-    if (!f->up_pending) return;
-    vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX);
-    f->up_pending = 0;
-}
-
-/* Everything submitted so far, without stopping the device: each slot's present fence. */
-static void vk_wait_all(void) {
-    for (int i = 0; i < VK_NFRAMES; i++) {
-        vk_frame *f = &G.fr[i];
-        if (f->up_pending) { vkWaitForFences(G.dev, 1, &f->ufence, VK_TRUE, UINT64_MAX); f->up_pending = 0; }
-        if (f->ready) continue;
-        vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
-    }
 }
 
 int pes6_ge_gl_enable(int scale) {
@@ -1527,21 +1318,6 @@ int pes6_ge_gl_enable(int scale) {
     vkGetPhysicalDeviceProperties(G.phys, &props);
     snprintf(G.gpu_name, sizeof G.gpu_name, "%s", props.deviceName);
     fprintf(stderr, "ge_vk: %s, Vulkan %u.%u\n", props.deviceName, VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion));
-    {   /* PPSSPP uses VK_KHR_push_descriptor when the driver has it (no descriptor set per draw); log
-         * whether this one does, so the port can grow that path only where it runs. */
-        uint32_t ne = 0;
-        VkExtensionProperties ep[64];
-        if (vkEnumerateDeviceExtensionProperties(G.phys, NULL, &ne, NULL) == VK_SUCCESS && ne <= 64 &&
-            vkEnumerateDeviceExtensionProperties(G.phys, NULL, &ne, ep) == VK_SUCCESS) {
-            int push = 0, cache = 0;
-            for (uint32_t i = 0; i < ne; i++) {
-                if (!strcmp(ep[i].extensionName, "VK_KHR_push_descriptor")) push = 1;
-                if (!strcmp(ep[i].extensionName, "VK_EXT_pipeline_creation_cache_control")) cache = 1;
-            }
-            fprintf(stderr, "ge_vk: extensions: push_descriptor %s, pipeline_creation_cache_control %s (%u in total)\n",
-                    push ? "yes" : "no", cache ? "yes" : "no", ne);
-        }
-    }
     vkGetPhysicalDeviceMemoryProperties(G.phys, &G.mem);
     VkPhysicalDeviceFeatures feat;
     vkGetPhysicalDeviceFeatures(G.phys, &feat);
@@ -1701,7 +1477,11 @@ static gl_target *gl_find_target(uint32_t addr, int create) {
         if (!victim || (victim->valid && (!t->valid || t->drawn_at < victim->drawn_at))) victim = t;
     }
     if (!create) return NULL;
-    if (victim->valid) gl_drop_target(victim);        /* queued: freed when the frames in flight end */
+    if (victim->valid) {
+        gl_flush();                      /* queued commands may still draw into it */
+        vkDeviceWaitIdle(G.dev);
+        gl_drop_target(victim);
+    }
     if (gl_make_target(victim, G.wide_max * G.scale, 272 * G.scale) != 0) { gl_drop_target(victim); return NULL; }
     victim->addr = key;
     victim->drawn_at = 0;
@@ -2085,17 +1865,13 @@ static void gl_flush(void) {
     rs.vbuf = f->vbuf; rs.vbase = f->voff;
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     GL_T(3);                         /* vertex copy */
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
     VkCommandBuffer cb;
-    if (f->ncb < 4) { cb = f->cb[f->ncb++]; if (vkResetCommandBuffer) vkResetCommandBuffer(cb, 0); }   /* the slot's own: reset, never allocated */
-    else {
-        VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-        ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
-        if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = 0; g_flush_seq++; return; }
-    }
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = 0; g_flush_seq++; return; }
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
-    if (f->qpool && !f->q_written) { vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, f->qpool, 0); f->q_written = 1; }
     if (g_gl_timing) gl_note_frame();
     int last_of[GL_MAX_TARGETS + 1];
     for (int t = 0; t <= GL_MAX_TARGETS; t++) last_of[t] = -1;
@@ -2104,7 +1880,6 @@ static void gl_flush(void) {
     for (uint32_t i = 0; i < g_ncmds; i++) { rs.idx = (int)i; gl_run(cb, &rs, &g_cmds[i]); }
     vk_end_pass(cb, &rs);
     vkEndCommandBuffer(cb);
-    vk_up_flush();                   /* the textures this frame needed, one submit, before the draws */
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
     si.commandBufferCount = 1; si.pCommandBuffers = &cb;
     vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
@@ -2331,9 +2106,10 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     } else {
         src = t->color;
     }
-    vk_up_flush();                   /* any texture of this frame, before the picture is read */
-    VkCommandBuffer cb = f->cbp;
-    if (vkResetCommandBuffer) vkResetCommandBuffer(cb, 0);
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+    VkCommandBuffer cb;
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return;
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
@@ -2427,7 +2203,6 @@ void pes6_vk_swap(void) {
     if (G.pend.in_ov) vkCmdEndRenderPass(cb);           /* its final layout is the one to present */
     else vk_barrier(cb, G.sc_img[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
-    if (f->qpool && f->q_written) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f->qpool, 1);
     vkEndCommandBuffer(cb);
     G.pend.active = G.pend.in_ov = 0;
     const VkPipelineStageFlags wait = VK_PIPELINE_STAGE_TRANSFER_BIT;
