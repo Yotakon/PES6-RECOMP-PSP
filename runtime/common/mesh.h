@@ -5,7 +5,7 @@
  *   vertice 32 B: f32 x,y,z,u,v,nx,ny,nz
  *   triangulo 12 B: u32 a,b,c
  * Rígido: sin pesos; cada malla va a un hueso (cara/pelo -> cabeza).
- * La textura va aparte (<nombre>.pam, el mismo atlas que el mesh).
+ * La textura va aparte: <nombre>.png (RGBA; el .pam de antes sigue valiendo).
  */
 #ifndef PES6_MESH_H
 #define PES6_MESH_H
@@ -32,8 +32,8 @@ int pes6_mesh_count(void);
 const pes6_mesh *pes6_mesh_get(int i);
 const pes6_mesh *pes6_mesh_for_player(int id);   /* por id del nombre, o NULL */
 
-/* Textura del mesh (<nombre>.pam) tal cual (0xAABBGGRR texels); deja su tamano en *w, *h
- * y devuelve NULL si no hay. Se lee una vez y se guarda. */
+/* Textura del mesh (<nombre>.png, o .pam) tal cual (0xAABBGGRR texels); deja su tamano
+ * en *w, *h y devuelve NULL si no hay. Se lee una vez y se guarda. */
 const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h);
 
 #endif

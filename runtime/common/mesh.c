@@ -1,6 +1,8 @@
 /* PES6PORT — carga de mallas P6M1 (ver mesh.h). */
 #include "mesh.h"
 
+#include "png.h"
+
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -205,9 +207,15 @@ const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
     snprintf(path, sizeof path, "%s", m->path);
     char *dot = strrchr(path, '.');
     if (!dot) return NULL;
-    snprintf(dot, sizeof path - (size_t)(dot - path), ".pam");
     int tw = 0, th = 0;
-    uint32_t *px = read_pam(path, &tw, &th);
+    uint32_t *px = NULL;
+    snprintf(dot, sizeof path - (size_t)(dot - path), ".png");
+    px = pes6_png_load(path, &tw, &th);          /* PNG (lo normal en los mods) */
+    if (!px) {                                   /* ... y el .pam de antes, si está */
+        snprintf(dot, sizeof path - (size_t)(dot - path), ".pam");
+        px = read_pam(path, &tw, &th);
+        if (px) fprintf(stderr, "[mesh] %s: PAM (mejor en PNG)\n", path);
+    }
     if (!px) {
         fprintf(stderr, "[mesh] %s: sin textura\n", path);
         return NULL;
