@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define PES6_HOOK(name, prog, addr, what) extern void (*psp_hook_##name)(void); void psp_orig_##name(void);
 #include "pes6_hooks.h"
@@ -33,7 +34,7 @@
 
 /* A player's face, loaded when first drawn and then kept (the GL backend may still hold the
  * texels by this pointer); px NULL: not loaded yet, w < 0: unreadable. */
-typedef struct { int id; int w, h; uint32_t *px; } face_tex;
+typedef struct { int id; int w, h; uint32_t *px; char file[256]; } face_tex;   /* file: from map.txt */
 
 static struct {
     int inited, on;
@@ -93,6 +94,39 @@ static void faces_load(void) {
         F.faces[F.nfaces++] = (face_tex){ .id = atoi(line) };
     }
     if (f) fclose(f);
+    /* map.txt (the same Kitserver file): <id>,"archivo.png" is that player's face texture.
+     * The .mesh lines are heads for the GE (mesh.c) and the .bin ones Kitserver's; skipped here. */
+    snprintf(path, sizeof path, "%s/map.txt", F.dir);
+    if ((f = fopen(path, "r"))) {
+        char mline[512];
+        while (fgets(mline, sizeof mline, f)) {
+            char *p = mline;
+            while (*p == ' ' || *p == '\t') p++;
+            if (*p < '0' || *p > '9') continue;
+            int id = (int)strtol(p, &p, 10);
+            while (*p == ' ' || *p == '\t' || *p == ',') p++;
+            if (*p == '"') p++;
+            char name[256];
+            size_t k = 0;
+            while (*p && *p != '"' && *p != ',' && *p != '\n' && *p != '\r' && k + 1 < sizeof name)
+                name[k++] = *p++;
+            name[k] = 0;
+            while (k && (name[k - 1] == ' ' || name[k - 1] == '\t')) name[--k] = 0;
+            const size_t ln = strlen(name);
+            if (ln < 5 || (strcasecmp(name + ln - 4, ".png") && strcasecmp(name + ln - 4, ".pam"))) continue;
+            int i = 0;
+            while (i < F.nfaces && F.faces[i].id != id) i++;
+            if (i == F.nfaces) {
+                face_tex *n = realloc(F.faces, sizeof *n * (size_t)(F.nfaces + 1));
+                if (!n) break;
+                F.faces = n;
+                F.faces[F.nfaces++] = (face_tex){ .id = id };
+                i = F.nfaces - 1;
+            }
+            snprintf(F.faces[i].file, sizeof F.faces[i].file, "%s", name);
+        }
+        fclose(f);
+    }
     qsort(F.faces, (size_t)F.nfaces, sizeof *F.faces, face_cmp);
     /* heads from the mods (the .mesh files, P6M1) need the player tracking even without index.txt */
     F.on = F.nfaces > 0 || pes6_mesh_count() > 0;
@@ -104,11 +138,18 @@ static face_tex *face_of(int id) {
     face_tex *t = bsearch(&key, F.faces, (size_t)F.nfaces, sizeof key, face_cmp);
     if (t && !t->px && t->w >= 0) {
         char path[700];
-        snprintf(path, sizeof path, "%s/%d.png", F.dir, id);   /* PNG (lo normal) */
-        t->px = pes6_png_load(path, &t->w, &t->h);
-        if (!t->px) {                                          /* ... y el .pam de antes */
-            snprintf(path, sizeof path, "%s/%d.pam", F.dir, id);
-            t->px = read_pam(path, &t->w, &t->h);
+        if (t->file[0]) {                                      /* the file map.txt gives */
+            snprintf(path, sizeof path, "%s/%s", F.dir, t->file);
+            const char *dot = strrchr(t->file, '.');
+            if (dot && !strcasecmp(dot, ".png")) t->px = pes6_png_load(path, &t->w, &t->h);
+            else                                 t->px = read_pam(path, &t->w, &t->h);
+        } else {
+            snprintf(path, sizeof path, "%s/%d.png", F.dir, id);   /* PNG (lo normal) */
+            t->px = pes6_png_load(path, &t->w, &t->h);
+            if (!t->px) {                                          /* ... y el .pam de antes */
+                snprintf(path, sizeof path, "%s/%d.pam", F.dir, id);
+                t->px = read_pam(path, &t->w, &t->h);
+            }
         }
         if (!t->px) t->w = -1;
     }
