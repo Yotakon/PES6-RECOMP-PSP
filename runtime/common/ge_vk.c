@@ -312,7 +312,7 @@ void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow) { if (wrap) *wrap = g_vwra
  * frame has one more slot before it waits) and 24 MB of staging per slot (a load does not wrap the
  * ring and wait the queue). The vertex buffer grows on demand (gl_flush), so it is never a wait. */
 #define VK_NFRAMES      3
-#define VK_TSTAGE_BYTES ((VkDeviceSize)24 << 20)   /* texture staging per frame slot */
+#define VK_TSTAGE_BYTES ((VkDeviceSize)8 << 20)    /* texture staging per frame slot (a big one takes the slow path) */
 #define VK_VBUF_BYTES   ((VkDeviceSize)sizeof(gl_vert) * GL_MAX_VERTS)
 #define VK_MAX_PIPES    256
 #define VK_MAX_SC       8
@@ -675,8 +675,8 @@ static void vk_write_sets(gl_tex *e) {
 #define VK_SLAB_BYTES   ((VkDeviceSize)16 << 20)
 #define VK_MAX_SLABS    12            /* 192 MB: the old 40 (640 MB) grew to 900 MB of RSS */
 #define VK_SLAB_SPANS   256
-#define VK_TEX_SOFT     ((VkDeviceSize)128 << 20)
-#define VK_TEX_HARD     ((VkDeviceSize)192 << 20)
+#define VK_TEX_SOFT     ((VkDeviceSize)96 << 20)
+#define VK_TEX_HARD     ((VkDeviceSize)144 << 20)
 typedef struct { VkDeviceMemory mem; VkDeviceSize size; int type; int n; struct { VkDeviceSize off, size; } fr[VK_SLAB_SPANS]; } vk_slab;
 static vk_slab g_slab[VK_MAX_SLABS];
 static int g_nslab;
@@ -1340,8 +1340,11 @@ static int vk_init_frames(void) {
         VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
         fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->fence));
-        if (vk_make_buffer(VK_VBUF_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
-        f->vsize = VK_VBUF_BYTES;
+        /* A frame's scratch starts small and grows when a frame needs more: three buffers of the
+         * worst case at 48 B a vertex were 94 MB of resident memory for nothing (docs/43). */
+        const VkDeviceSize vstart = (VkDeviceSize)4 << 20;
+        if (vk_make_buffer(vstart, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
+        f->vsize = vstart;
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->ufence));
         {
             VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
