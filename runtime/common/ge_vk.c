@@ -2482,6 +2482,17 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     const uint64_t t1 = finish ? gl_now() : 0;
     G.tick++;
     if (G.tick % 13 == 0) vk_tex_trim();
+    if (G.tick % 300 == 0) {                        /* where the memory is going (docs/43) */
+        VkDeviceSize vb = 0;
+        for (int i = 0; i < VK_NFRAMES; i++) vb += G.fr[i].vsize;
+        size_t pc = 0;
+        if (G.pcache) vkGetPipelineCacheData(G.dev, G.pcache, &pc, NULL);
+        fprintf(stderr, "ge_vk: memory: textures %.0f MB, vertex buffers %.0f MB, xf blocks %.0f MB, "
+                "pipeline cache %.0f kB\n",
+                (double)g_tex_bytes / (1024.0 * 1024.0), (double)vb / (1024.0 * 1024.0),
+                (double)g_xf_maxblocks * XF_BLOCK_FLOATS * sizeof(float) / (1024.0 * 1024.0),
+                (double)pc / 1024.0);
+    }
     if (g_gl_timing > 0 && G.tick % 300 == 0) {
         fprintf(stderr, "[vk] %llu flushes, %llu commands; ms: copy %.0f  record+submit %.0f  GPU wait %.0f\n",
                 (unsigned long long)g_gl_flushes, (unsigned long long)g_gl_ns[0], g_gl_ns[3] / 1e6, g_gl_ns[4] / 1e6, g_gl_ns[5] / 1e6);
