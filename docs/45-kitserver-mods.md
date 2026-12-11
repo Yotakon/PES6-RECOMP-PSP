@@ -82,14 +82,34 @@ u16 inicio de paleta, `+0x14` u16 ancho, `+0x16` u16 alto, `+0x19` formato (4 = 
 
 Muestreado en los equipos 0, 1, 2, 50, 100, 200 y 204: los píxeles de números/fuentes son idénticos
 en casi todos (solo cambian las paletas de tinte), salvo el equipo 100, cuya hoja de dígitos tiene
-otro espaciado/estilo. Sigue sin confirmar cómo elige el juego el id de números/fuente por kit en
-tiempo de ejecución (la hipótesis de trabajo es la ranura fija de este reparto) ni dónde están en
-PES 6 PSP el modelo/cuello/colores del kit (la tabla *kit info* a escribir como `kservWriteKitInfo`).
+otro espaciado/estilo.
 
-Con eso, el soporte Kitserver completo en el port es: leer `uni/map.txt` + `config.txt`
-(`numbers`, `font.png`, `shorts.num-pal.X`, colores, modelo, cuello...), convertir PNG -> ese pack
-(4 bits + paletas, swizzle en números y lineal en fuentes) en C, y servirlo como **entrada virtual
-del AFS** (el mecanismo de `kserv.c` para caras/pelo), sin tocar el EBOOT.
+### Sin licencia también: el hueco del AFS es el ID de equipo (11/12/2026)
+
+En Kitserver 6 PC solo los equipos licenciados tienen hueco (lista `LICENSED_LIST` del EXE), y por eso
+su `setTeamKitInfo` mete el ID del equipo no licenciado en dos posiciones de esa lista mientras dura el
+partido. **En la PSP ese límite no existe**: hay 12 entradas por cada ID 0-276, con o sin licencia.
+
+Comprobado sobre la ISO real y el log de partida de una sesión anterior:
+
+- El equipo 69 (London FC = Chelsea, `model = 0`, sin licencia) lee al cargar el partido sus propias
+  entradas 6434-6436 (GA) y 6443-6445 (PB), igual que el Arsenal (licenciado) lee 6374-6376/6380-6382.
+- Su kit de visitante (entrada **6443**, T8 256x128) decodificado es **camiseta blanca con paneles
+  azules y pantalón azul**, exactamente la textura que se midió en la RAM del partido para `0xFA3`.
+  Es decir, el juego dibuja la textura de la entrada **tal cual**, ya coloreada: no hace falta
+  `model != 0` ni recolorear nada para cambiar el kit de un equipo sin licencia.
+- Con la entrada K descifrable y recifrable (`pes6_kbin.py`), la fila «reemplazar la entrada K del
+  AFS: bloqueado» que había en el doc de PES 6 PSP queda resuelta.
+
+Con eso, el soporte Kitserver completo en el port es: leer `uni/map.txt` + `config.txt`, convertir
+PNG -> entrada K del kit (T8, 256x128 + 128x64 con los mips del original) y -> packs de números y
+fuente (4 bits, swizzle en números y lineal en fuentes), y escribirlos en
+`mods/<id>/afs/0_text/<entrada>.bin`, que `pes6_afs_entries_load` superpone al disco: **sin tocar el
+EBOOT y sin crecer el PRX**, para los 277 equipos. Los atributos (modelo, cuello, capas, colores,
+posición de nombre/dorsal/escudo) son el `KITINFO` de 62 B por kit que el juego tiene en RAM
+(`0x0992E310` selecciones / `0x09933B10` clubes, `model` en `+0x3C`), cargado de la entrada 51 y del
+option file; se escriben por el save (lo que ya hace `tools/pech_look.py` con los colores) y, si hace
+falta, reemplazando la entrada 51.
 
 Herramientas: `python3 tools/afs_dump.py list <iso> 0_text.afs 5606 5617`,
 `... extract <iso> 0_text.afs <entrada> <salida>`,
