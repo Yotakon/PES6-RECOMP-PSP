@@ -16,6 +16,7 @@
 
 #include "ge.h"
 #include "mesh.h"
+#include "png.h"
 #include "pes6_game.h"
 
 #include <psprecomp/cpu.h>
@@ -103,8 +104,12 @@ static face_tex *face_of(int id) {
     face_tex *t = bsearch(&key, F.faces, (size_t)F.nfaces, sizeof key, face_cmp);
     if (t && !t->px && t->w >= 0) {
         char path[700];
-        snprintf(path, sizeof path, "%s/%d.pam", F.dir, id);
-        t->px = read_pam(path, &t->w, &t->h);
+        snprintf(path, sizeof path, "%s/%d.png", F.dir, id);   /* PNG (lo normal) */
+        t->px = pes6_png_load(path, &t->w, &t->h);
+        if (!t->px) {                                          /* ... y el .pam de antes */
+            snprintf(path, sizeof path, "%s/%d.pam", F.dir, id);
+            t->px = read_pam(path, &t->w, &t->h);
+        }
         if (!t->px) t->w = -1;
     }
     return t && t->px ? t : NULL;
