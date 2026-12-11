@@ -201,3 +201,19 @@ dibujaba nada, `ge_vk: pipeline creation failed`). Ahora viajan en el **bloque p
 `dd.mode`), que ya se ata con dynamic offset; los push constants se quedan en los 112 bytes del estado
 (`xf`, `zw`, `ts`, `tm`, `at`, `env2`, `dither`) y un `_Static_assert` impide volver a pasarse. El primer
 bloque de la región de cada fotograma se deja a cero: un dibujo sin transformación lee `mode = 0`.
+
+### El anillo del transform (12 MB) y el tope por fotograma
+
+La primera versión daba **1024 bloques por fotograma** (1 MB); un partido manda miles de primitivas por
+fotograma, así que el `memcpy` del bloque salía de la región y, en el tercer fotograma, del búfer mapeado:
+la app se cerraba al cargar el partido. Ahora hay **un solo anillo** de `XF_MAX_BLOCKS + 1` bloques
+(12 MB), compartido por todos los fotogramas:
+
+- el bloque 0 se queda **a cero** y es el que leen los dibujos sin transformación (modo 0);
+- cada `gl_flush` toma los bloques siguientes; si no caben, espera a la cola y vuelve a empezar;
+- `xf_block_new` **no da más de `XF_MAX_BLOCKS` por flush**: la primitiva que no cabe vuelve al camino de
+  CPU (se cuenta y se avisa una vez en el log). Así el `memcpy` nunca puede salirse del búfer.
+
+También se corregía un fallo de estado: `st.bone` arrancaba en 0 y un dibujo sin bloque ataba el **primer
+bloque del flush** (modo 1/2 con las matrices de otro dibujo) en vez del bloque cero. El CI prueba el tope a
+propósito (`-DXF_MAX_BLOCKS=2`) y exige que la imagen siga cuadrando.

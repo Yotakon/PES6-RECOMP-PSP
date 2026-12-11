@@ -33,6 +33,8 @@ jobs:
           FLAGS="-O2 -w -DPSP_MEM_FAST -Iruntime/common -Ithird_party/psprecomp/include -I/tmp"
           gcc $FLAGS tools/ge_dump/ge_replay.c $LIB -lz -lm -lpthread -o /tmp/replay_sw
           gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_vk
+          # Anillo del transform lleno a proposito: las primitivas que no caben vuelven a la CPU.
+          gcc $FLAGS -DXF_MAX_BLOCKS=2 -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_cap
           gcc $FLAGS -DPES6_HAVE_GL tools/ge_dump/ge_replay.c $LIB -lEGL -lGLESv2 -lz -lm -lpthread -o /tmp/replay_gl
       - name: Fotogramas
         env:
@@ -81,6 +83,13 @@ jobs:
           ps=$(python3 tools/ge_dump/psnr.py /tmp/vkskin.ppm /tmp/swskin.ppm | grep -o '[0-9.]* dB' | cut -d' ' -f1)
           awk -v v="$ps" 'BEGIN { if (v < 38) { printf "::error::PSNR de la etapa 2 en %.1f dB (< 38)\n", v; exit 1 } }'
           echo "PSNR skin: $ps dB" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Con el anillo lleno (2 bloques) la tercera primitiva se dibuja en la CPU y la imagen
+          # tiene que seguir cuadrando.
+          env PES6_GPU_XFORM=2 /tmp/replay_cap /tmp/d/mskin.bin /tmp/vkcap.ppm > /tmp/vkcap.log 2>&1 || { tail -40 /tmp/vkcap.log; exit 1; }
+          grep -q "the transform ring filled" /tmp/vkcap.log || { echo "::error::el tope del anillo no se probo"; exit 1; }
+          pc=$(python3 tools/ge_dump/psnr.py /tmp/vkcap.ppm /tmp/swskin.ppm | grep -o '[0-9.]* dB' | cut -d' ' -f1)
+          awk -v v="$pc" 'BEGIN { if (v < 38) { printf "::error::PSNR con el anillo lleno en %.1f dB (< 38)\n", v; exit 1 } }'
+          echo "PSNR anillo lleno: $pc dB" | tee -a "$GITHUB_STEP_SUMMARY"
           # Memoria: el mayor de los fotogramas, con un techo que solo salta si algo se desborda de verdad.
           max=0
           for r in /tmp/rss.*.txt; do [ -f "$r" ] || continue; v=$(cat "$r"); [ -n "$v" ] && [ "$v" -gt "$max" ] && max=$v; done

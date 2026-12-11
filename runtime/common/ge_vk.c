@@ -367,7 +367,6 @@ typedef struct {
 } vk_pc;
 /* What the device takes; == sizeof(vk_pc) unless it is one of the rare ones with 128 bytes. */
 static uint32_t g_pc_bytes = sizeof(vk_pc);
-static int g_xwrap;                   /* the skinned blocks wrapped their region (counted) */
 
 typedef struct {
     int blend, eq, src, dst, cmask, ztest, zfunc, zwrite, variant;
@@ -382,7 +381,7 @@ typedef struct {
     VkDeviceMemory vmem, smem, tmem;
     void *vmap, *smap, *tmap;
     VkDeviceSize voff, ssize, toff, vsize;
-    VkDeviceSize xoff;               /* blocks used in this frame's region */
+    VkDeviceSize xoff;               /* bytes written so far */
     VkCommandBuffer upcb;            /* the frame's texture uploads: one command buffer, one submit */
     VkFence ufence;
     int up_open, up_pending;
@@ -646,7 +645,11 @@ static void vk_make_samplers(void) {
  * with its bones, lights and fog, and the draw binds it with a dynamic offset: no descriptor set is
  * touched per draw. */
 #define VK_XF_BLOCK  1024
-#define VK_XF_REGION ((VkDeviceSize)VK_XF_BLOCK * 1024)      /* one frame's worth: 1 MB */
+/* One ring for every frame: block 0 is kept zero (a draw with no transform reads it as "mode 0")
+ * and each flush takes the blocks after the last. It wraps only when the GPU is done with it. */
+#define VK_XF_RING   ((VkDeviceSize)VK_XF_BLOCK * (XF_MAX_BLOCKS + 1))
+static VkDeviceSize g_xf_used = VK_XF_BLOCK;   /* first free block */
+static int g_xf_wraps, g_xf_warn;
 
 static void vk_write_sets(gl_tex *e) {
     VkDescriptorBufferInfo bi = { G.xfbuf, 0, VK_XF_BLOCK };
@@ -1317,10 +1320,7 @@ static void vk_frame_ready(void) {
     f->up_open = 0;
     f->voff = 0;
     f->toff = 0;
-    /* The first block of the region stays zero: a draw with no hardware transform reads it and
-     * sees mode 0. The frame's own blocks start after it. */
-    f->xoff = VK_XF_BLOCK;
-    if (G.xfmap) memset((char *)G.xfmap + (size_t)G.fidx * VK_XF_REGION, 0, VK_XF_BLOCK);
+
     f->ready = 1;
 }
 
@@ -1475,8 +1475,9 @@ int pes6_ge_gl_enable(int scale) {
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     dpi.maxSets = 16 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
-    if (vk_make_buffer(VK_XF_REGION * VK_NFRAMES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+    if (vk_make_buffer(VK_XF_RING, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                        &G.xfbuf, &G.xfmem, &G.xfmap) != 0) return -1;
+    memset(G.xfmap, 0, VK_XF_BLOCK);             /* block 0: "no hardware transform" */
     VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
     mi.codeSize = sizeof ge_vert_spv; mi.pCode = ge_vert_spv;
     VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.vs));
@@ -1744,7 +1745,7 @@ static int gl_full_clear(const gl_cmd *cmd) {
 /* Where the commands being recorded stand: the open pass and what is bound in it. */
 typedef struct {
     int tgt; VkPipeline pipe; VkDescriptorSet set; VkBuffer vbuf; VkDeviceSize vbase;
-    VkDeviceSize xbase;              /* this flush's first block in the frame's region */
+    VkDeviceSize xbase;              /* this flush's first block in the ring */
     uint32_t xoff;                   /* the dynamic offset bound for binding 1 */
     int have_vp, have_sc, have_bc, have_pc;                 /* dynamic state already set in this command buffer */
     int idx;                                                 /* the command being run (its place in g_cmds) */
@@ -1866,7 +1867,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     /* Without a block the draw reads the zeroed first one: mode 0, the CPU did everything. */
     const uint32_t xoff = st->bone >= 0
         ? (uint32_t)(rs->xbase + (VkDeviceSize)st->bone * VK_XF_BLOCK)
-        : (uint32_t)((VkDeviceSize)G.fidx * VK_XF_REGION);
+        : 0;                                     /* the zero block */
     if (ds != rs->set || xoff != rs->xoff) {
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 1, &xoff);
         rs->set = ds; rs->xoff = xoff;
@@ -1944,6 +1945,7 @@ static void gl_flush(void) {
             if (vk_make_buffer(need, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return;
             f->vsize = need;
             g_vgrow++;
+            fprintf(stderr, "ge_vk: vertex buffer %llu MB (%d grows)\n", (unsigned long long)(need >> 20), g_vgrow);
         } else {
             vkQueueWaitIdle(G.queue);
             g_vwrap++;
@@ -1952,20 +1954,25 @@ static void gl_flush(void) {
     }
     memcpy((char *)f->vmap + f->voff, G.verts, (size_t)bytes);
     /* The skinned blocks of this flush go into the frame's region; the draw binds its own. */
-    VkDeviceSize xbase = f->xoff;
     const VkDeviceSize xbytes = (VkDeviceSize)g_xf_nblocks * VK_XF_BLOCK;
-    if (xbytes) {
-        if (xbase + xbytes > VK_XF_REGION) {         /* more transformed draws than the region: wrap */
-            vkQueueWaitIdle(G.queue);
-            xbase = VK_XF_BLOCK;
-            g_xwrap++;
-        }
-        memcpy((char *)G.xfmap + (size_t)G.fidx * VK_XF_REGION + xbase, g_xf_blocks, (size_t)xbytes);
-        f->xoff = xbase + xbytes;
+    if (g_xf_used + xbytes > VK_XF_RING) {       /* the ring is full: wait for the GPU, start over */
+        vkQueueWaitIdle(G.queue);
+        g_xf_used = VK_XF_BLOCK;
+        g_xf_wraps++;
+        if (G.xfmap) memset(G.xfmap, 0, VK_XF_BLOCK);
+    }
+    const VkDeviceSize xbase = g_xf_used;
+    if (xbytes) memcpy((char *)G.xfmap + xbase, g_xf_blocks, (size_t)xbytes);
+    g_xf_used += xbytes;
+    if (g_xf_capped && !g_xf_warn) {
+        g_xf_warn = 1;
+        fprintf(stderr, "ge_vk: the transform ring filled (%d blocks): %d primitives on the CPU\n",
+                XF_MAX_BLOCKS, g_xf_capped);
+        if (g_xf_wraps) fprintf(stderr, "ge_vk: transform ring wraps %d\n", g_xf_wraps);
     }
     vk_rs rs = { 0 };
     rs.vbuf = f->vbuf; rs.vbase = f->voff; rs.xoff = ~0u;
-    rs.xbase = (VkDeviceSize)G.fidx * VK_XF_REGION + (xbase < VK_XF_REGION ? xbase : 0);
+    rs.xbase = xbase;
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     GL_T(3);                         /* vertex copy */
     VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
@@ -2000,6 +2007,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
 
     gl_state st;
     memset(&st, 0, sizeof st);                   /* padding too: states are compared with memcmp */
+    st.bone = -1;                                /* no block: the draw reads the zero one */
     const uint32_t fbp = ((S.cmd[C_FBW] & 0xFF0000u) << 8) | S.cmd[C_FBP];
     gl_target *tg = gl_find_target(fbp, 1);
     if (!tg) return;
