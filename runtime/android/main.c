@@ -3288,6 +3288,7 @@ void android_main(struct android_app *app) {
     char mods[800];
     snprintf(mods, sizeof mods, "%s/mods", dir);
     extract_mods(app->activity->assetManager, mods);
+    pes6_vif_scan(mods);                         /* mods/<id>/models/*.vif: se leen al cargar */
     snprintf(g_iso_path, sizeof g_iso_path, "%s", iso);
     psp_io_set_root(dir);                       /* the lobby's net_id (online.c) lives there too */
     const pes6_version *version = choose_version(dir, mods);

@@ -85,6 +85,8 @@ add_executable(pes6
     ../common/lang.c
     ../common/version.c
     ../common/afs_mods.c
+    ../common/vif.c
+    ../common/vifmods.c
     ../common/patch.c
     ../common/pcof.c
     ../common/launcher.c
