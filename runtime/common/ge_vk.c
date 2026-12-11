@@ -1053,8 +1053,36 @@ static unsigned g_pgen;                                        /* bumps when the
 static pthread_mutex_t g_pmx = PTHREAD_MUTEX_INITIALIZER;     /* guards G.pipe / G.pkey / G.npipes */
 
 /* The index of the key in the table, or -1. The caller holds g_pmx. */
+/* The pipelines are looked up by hash, not by walking the table: a match frame swaps state between a
+ * few dozen pipelines thousands of times, and the linear scan was milliseconds of the GE thread. The
+ * table only holds indices, so it is rebuilt (256 entries at most) when a pipeline is added. */
+#define VK_PHASH 1024
+static int16_t g_ph[VK_PHASH];          /* index + 1, 0 = free */
+static unsigned g_phgen;
+
+static uint32_t vk_key_hash(const vk_key *k) {
+    const uint8_t *b = (const uint8_t *)k;
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < sizeof *k; i++) { h ^= b[i]; h *= 16777619u; }
+    return h;
+}
+
+static void vk_pipe_rehash(void) {       /* the caller holds g_pmx */
+    memset(g_ph, 0, sizeof g_ph);
+    for (int i = 0; i < G.npipes; i++) {
+        uint32_t h = vk_key_hash(&G.pkey[i]) & (VK_PHASH - 1);
+        while (g_ph[h]) h = (h + 1) & (VK_PHASH - 1);
+        g_ph[h] = (int16_t)(i + 1);
+    }
+}
+
 static int vk_pipe_find(const vk_key *k) {
-    for (int i = 0; i < G.npipes; i++) if (memcmp(&G.pkey[i], k, sizeof *k) == 0) return i;
+    uint32_t h = vk_key_hash(k) & (VK_PHASH - 1);
+    for (int n = 0; n < VK_PHASH; n++, h = (h + 1) & (VK_PHASH - 1)) {
+        const int16_t e = g_ph[h];
+        if (!e) return -1;
+        if (memcmp(&G.pkey[e - 1], k, sizeof *k) == 0) return e - 1;
+    }
     return -1;
 }
 
@@ -1121,10 +1149,12 @@ static VkPipeline vk_pipe_add(const vk_key *k, VkPipeline p) {
         vkDeviceWaitIdle(G.dev);
         for (int j = 0; j < G.npipes; j++) vkDestroyPipeline(G.dev, G.pipe[j], NULL);
         G.npipes = 0;
+        memset(g_ph, 0, sizeof g_ph);
         g_pgen++;
     }
     G.pkey[G.npipes] = *k;
     G.pipe[G.npipes++] = p;
+    vk_pipe_rehash();
     G.pc_dirty = 1;
     pthread_mutex_unlock(&g_pmx);
     return p;
