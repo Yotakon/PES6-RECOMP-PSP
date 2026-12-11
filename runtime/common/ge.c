@@ -1899,6 +1899,29 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (ta < 0x04000000u) ta = vram_addr(ta);
             sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             if (sub) {
+                if (getenv("PES6_MESH_LOG")) {
+                    uint32_t index = 0;
+                    if (f.idx) {
+                        const uint8_t *ip = (const uint8_t *)psp_mem_ptr(S.iaddr, count * ISZ[f.idx]);
+                        if (ip) {
+                            if (f.idx == 1) index = ip[0];
+                            else if (f.idx == 2) index = (uint32_t)rdu16(ip);
+                            else memcpy(&index, ip, 4);
+                        }
+                    }
+                    const uint8_t *p0 = (const uint8_t *)psp_mem_ptr(S.vaddr + index * stride, (uint32_t)f.size);
+                    fprintf(stderr, "[mesh] primitiva: vtype %06X pos %d tc %d idx %d size %d n %u",
+                            S.cmd[C_VTYPE] & 0xFFFFFF, f.pos, f.tc, f.idx, f.size, count);
+                    if (p0 && f.pos == 2)
+                        fprintf(stderr, " v0 %d %d %d (raw int16)", rds16(p0 + f.pos_off),
+                                rds16(p0 + f.pos_off + 2), rds16(p0 + f.pos_off + 4));
+                    else if (p0 && f.pos == 3)
+                        fprintf(stderr, " v0 %.4f %.4f %.4f (float)", rdf(p0 + f.pos_off),
+                                rdf(p0 + f.pos_off + 4), rdf(p0 + f.pos_off + 8));
+                    fprintf(stderr, "\n[mesh] mundo escala %.4f t %.1f %.1f %.1f\n",
+                            sqrtf(S.world[0]*S.world[0] + S.world[1]*S.world[1] + S.world[2]*S.world[2]),
+                            S.world[9], S.world[10], S.world[11]);
+                }
                 mesh_draw(sub, &c);
                 g_mesh_skip = 1;
                 g_mesh_skipped = 0;
