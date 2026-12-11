@@ -217,3 +217,16 @@ la app se cerraba al cargar el partido. Ahora hay **un solo anillo** de `XF_MAX_
 También se corregía un fallo de estado: `st.bone` arrancaba en 0 y un dibujo sin bloque ataba el **primer
 bloque del flush** (modo 1/2 con las matrices de otro dibujo) en vez del bloque cero. El CI prueba el tope a
 propósito (`-DXF_MAX_BLOCKS=2`) y exige que la imagen siga cuadrando.
+
+### Coste por primitiva: bloques ligeros y memoria cacheada (11/12/2026)
+
+Medido con `PES6_GL_TIMING=1` en el partido a cámara abierta (Adreno 650, 1440x816): **~5 100 comandos y
+~40 000 triángulos por fotograma**, y el hilo del GE en ~8 ms dentro de `gl_flush` (copia de vértices 3,5 ms,
+grabación y envío 4,8 ms, espera a la GPU 0) más ~7 ms de decodificación de vértices y preparación por
+primitiva. `GPU wait` es 0: la GPU no es el muro.
+
+- Los bloques ya **no hacen `memset` de 1 KB**: se escriben solo los campos que el shader lee, y un dibujo
+  sin huesos cuya matriz coincide con la del anterior **comparte su bloque** (el estadio manda miles de
+  primitivas con la misma matriz). Antes eran 1 KB de cero + escritura por primitiva.
+- Los búferes de vértices y de bloques piden **memoria cacheada** de host (`HOST_CACHED`) si el
+  dispositivo la tiene: escribir en memoria *write-combined* daba ~1,6 GB/s (5,8 MB por fotograma = 3,5 ms).

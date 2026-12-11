@@ -1432,6 +1432,7 @@ static int g_xf_bone = -1;           /* the block of the current skinned primiti
 static float *g_xf_blocks;           /* the blocks of the flush being built */
 static int g_xf_nblocks, g_xf_maxblocks;
 static int g_xf_capped;              /* primitives that fell back to the CPU (the ring was full) */
+static int g_xf_last1 = -1;          /* the last unskinned block, to share matrices */
 #ifdef PES6_HAVE_GL
 static int g_xf_backend;
 static int g_xf_env = -1;
@@ -1466,11 +1467,22 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
         if (!p) return -1;
         g_xf_blocks = p; g_xf_maxblocks = n;
     }
+    /* Only the fields the shader reads are written: no 1 KB memset per primitive (the match sends
+     * thousands). An unskinned primitive that shares the previous matrix shares its block too. */
+    if (mode < 2) {
+        if (g_xf_last1 >= 0) {
+            const float *p = g_xf_blocks + (size_t)g_xf_last1 * XF_BLOCK_FLOATS;
+            if (memcmp(p + 236, g_xf_m, 16 * sizeof(float)) == 0) return g_xf_last1;
+        }
+        float *b = g_xf_blocks + (size_t)g_xf_nblocks * XF_BLOCK_FLOATS;
+        memcpy(b + 236, g_xf_m, 16 * sizeof(float));
+        b[252] = (float)mode;
+        g_xf_last1 = g_xf_nblocks;
+        return g_xf_nblocks++;
+    }
     float *b = g_xf_blocks + (size_t)g_xf_nblocks * XF_BLOCK_FLOATS;
-    memset(b, 0, XF_BLOCK_FLOATS * sizeof(float));
     memcpy(b + 236, g_xf_m, 16 * sizeof(float));        /* model -> clip */
     b[252] = (float)mode;
-    if (mode < 2) return g_xf_nblocks++;                /* unskinned: no bones, no lights, no fog */
     for (int i = 0; i < 8; i++) {                       /* columns of the 4x3, translation last */
         const float *B = S.bone + i * 12;
         float *o = b + i * 16;

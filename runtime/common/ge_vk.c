@@ -483,7 +483,11 @@ static int vk_make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer 
     VKOK(vkCreateBuffer(G.dev, &bi, NULL, b));
     VkMemoryRequirements rq;
     vkGetBufferMemoryRequirements(G.dev, *b, &rq);
-    int t = vk_memtype(rq.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    /* Cached host memory when the device has it: the vertex buffer and the draw blocks are written
+     * every frame, and uncached (write-combined) writes are ~6x slower (docs/43). */
+    int t = vk_memtype(rq.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+    if (t < 0) t = vk_memtype(rq.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     if (t < 0) return -1;
     VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
     ai.allocationSize = rq.size; ai.memoryTypeIndex = (uint32_t)t;
@@ -1992,7 +1996,7 @@ static void gl_flush(void) {
     VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
     ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
     VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = g_xf_nblocks = 0; g_flush_seq++; return; }
+    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = g_xf_nblocks = 0; g_xf_last1 = -1; g_flush_seq++; return; }
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
@@ -2012,6 +2016,7 @@ static void gl_flush(void) {
     g_gl_flushes++;
     g_gl_ns[0] += g_ncmds;           /* reused as a command counter */
     g_ncmds = g_nverts = g_xf_nblocks = 0;
+    g_xf_last1 = -1;
     g_flush_seq++;
 }
 /* Queue the n transformed vertices in g_verts as primitive `type`. */
