@@ -44,8 +44,9 @@ con el PNG original del kit, a la resolución de pantalla. El kit del partido si
 
 ## Kits en `0_text.afs`: formato confirmado (10/12/2026)
 
-Volcado con `tools/afs_dump.py` sobre `ULES00476.iso` (0_text.afs = 11 922 miembros; el directorio
-son pares little-endian de sector de 2 KB y longitud en sectores, en los primeros slots, sin magic).
+Volcado con `tools/afs_dump.py` sobre `ULES00476.iso` (0_text.afs = 11 922 miembros, 673 185 792 B; el
+directorio son pares little-endian de sector de 2 KB y longitud en sectores, en los primeros slots,
+sin magic).
 
 **12 entradas por equipo**, en el mismo orden que el enum de Kitserver 6 PC (`FILES_PER_TEAM 12`):
 
@@ -54,15 +55,45 @@ son pares little-endian de sector de 2 KB y longitud en sectores, en los primero
 | GA_KIT | GA_NUM | GA_FONT | GB_KIT | GB_NUM | GB_FONT | PA_SHIRT | PA_NUM | PA_FONT | PB_SHIRT | PB_NUM | PB_FONT |
 
 Base `5606 + 12*ID`. Medido en el equipo 0: kit 40960/38912/34816/30720 B; **números y fuentes son
-4096 B** cada uno (32 B de cabecera + zlib; descomprime a 16 800 B, un `TEXIMGPACK` de 3 ficheros).
-La cabecera del miembro: `00 06 01 00 | tamaño comprimido | tamaño descomprimido` (LE). Los kits
-llevan mips en el mismo miembro; números/fuentes no.
+4096 B** cada uno. La cabecera del miembro es `00 06 01 00 | tamaño comprimido | tamaño descomprimido`
+(LE) y un zlib en `+0x20`, **pero los kits no son zlib plano**: llevan la clave XOR en `+0x10..0x1F`
+(entradas K; descifrado/encode verificado en `pes6_kbin.py` de PES-PSP,
+`pes2011-ramdump/tools/kits/pes6/`). Números/fuentes tienen esa clave a cero (zlib plano).
+
+El contenido descomprimido es un pack: `u32 n, u32 8, n x u32 offsets` (relleno hasta alinear el
+primero a 16). Cada imagen empieza por la firma `94 72 85 29` (DEC_SIG_IMAGE) y su cabecera ocupa
+64 B: `+0x08` tamaño (fin del nivel principal), `+0x0C` id, `+0x10` u16 inicio de píxeles, `+0x12`
+u16 inicio de paleta, `+0x14` u16 ancho, `+0x16` u16 alto, `+0x19` formato (4 = T4, 5 = T8),
+`+0x1A/+0x1B` = log2(ancho)/log2(alto) observados. La paleta son colores RGBA de 4 B.
+
+- **Números** (p. ej. 5607): pack de 3 imágenes, 16 800 B. La 0 (id `0x1004`, 256x128, fmt 4) lleva
+  paleta de **16 colores en `+64`** (64 B, no 32 colores) y píxeles en `+128`: 256*128/2 = 16 384 B
+  a 4 bits, nibble bajo primero, **swizzle por bloques de 16 B x 8 filas** (el mismo de la GPU, con
+  el ancho en bytes = 128). Son los dígitos 0-9 en dos filas. Las imágenes 1 y 2 (ids `0x1005/0x1006`)
+  miden 128 B: cabecera de 64 B + paleta de 16 colores, **sin píxeles** (paletas alternativas de
+  tinte, p. ej. para los números del pantalón; en el equipo 0 a veces una duplica a la principal).
+- **Fuentes** (p. ej. 5608/5611): pack de 1 imagen (id `0x1007`, salvo la 5608 del equipo 0, id 0),
+  256x64 fmt 4, paleta de 16 colores en `+64` (12 usados) y 8 192 B de píxeles en `+128`, **lineales**
+  (nibble bajo primero, sin swizzle: es el abecedario A-Z y `.`). Ojo: números y fuentes **no** comparten
+  orden de píxeles.
+- **Kits**: imágenes fmt 5 (T8, paleta de 256 en `+64`, píxeles swizzle 16 px x 8 en `+1088`):
+  256x128 principal, 128x64 de lejos y, en porteros, 64x128 de guantes; en las dos últimas el tamaño
+  del pack incluye una cola de mip (2 048 B) que el campo de tamaño no cuenta.
+
+Muestreado en los equipos 0, 1, 2, 50, 100, 200 y 204: los píxeles de números/fuentes son idénticos
+en casi todos (solo cambian las paletas de tinte), salvo el equipo 100, cuya hoja de dígitos tiene
+otro espaciado/estilo. Sigue sin confirmar cómo elige el juego el id de números/fuente por kit en
+tiempo de ejecución (la hipótesis de trabajo es la ranura fija de este reparto) ni dónde están en
+PES 6 PSP el modelo/cuello/colores del kit (la tabla *kit info* a escribir como `kservWriteKitInfo`).
 
 Con eso, el soporte Kitserver completo en el port es: leer `uni/map.txt` + `config.txt`
-(`numbers`, `font.png`, `shorts.num-pal.X`, colores, modelo, cuello...), convertir PNG -> ese
-`TEXIMGPACK` de 4096 B (4 bits + paletas) en C, y servirlo como **entrada virtual del AFS** (el
-mecanismo de `kserv.c` para caras/pelo), sin tocar el EBOOT. Falta por localizar la tabla de
-*kit info* (modelo, cuello, colores) para escribirla como `kservWriteKitInfo`.
+(`numbers`, `font.png`, `shorts.num-pal.X`, colores, modelo, cuello...), convertir PNG -> ese pack
+(4 bits + paletas, swizzle en números y lineal en fuentes) en C, y servirlo como **entrada virtual
+del AFS** (el mecanismo de `kserv.c` para caras/pelo), sin tocar el EBOOT.
 
-Herramienta: `python3 tools/afs_dump.py list <iso> 0_text.afs 5606 5617` y
-`... extract <iso> 0_text.afs <entrada> <salida>`.
+Herramientas: `python3 tools/afs_dump.py list <iso> 0_text.afs 5606 5617`,
+`... extract <iso> 0_text.afs <entrada> <salida>`,
+`... info <iso> 0_text.afs <entrada>` (campos de cada imagen del pack) y
+`... png <iso> 0_text.afs <entrada> <salida.png> [--img N] [--lineal|--swizzle]`
+(solo entradas de zlib plano; las K van con `pes6_kbin.py` de PES-PSP). Verificado con la ISO real:
+5607 da los dígitos 0-9 legibles y 5611 el abecedario.
