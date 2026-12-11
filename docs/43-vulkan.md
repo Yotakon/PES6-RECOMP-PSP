@@ -118,3 +118,18 @@ skinning, ~7,6 % del hilo según `docs/18`) no paga el vértice de 48 B ni el bl
 vértice vuelve a 32 B y el shader solo mapea el viewport. **Se conserva** la memoria cacheada de los
 búferes de host y el registro del tamaño del búfer de vértices.
 
+
+### Optimización del transform: la luz y la niebla también pasan a la GPU (11/12/2026)
+
+El transform por hardware apenas movía la aguja porque el **estadio** (geometría sin huesos, la mayoría de
+los vértices) seguía pagando en la CPU lo más caro por vértice: `light_vertex` (un `sqrt` y hasta tres
+luces) y el factor de niebla. Ahora, en cuanto la primitiva usa el transform (`g_xf_prim` 1 o 2), la CPU
+solo deja la posición de modelo, el color, la normal (y los pesos si hay huesos) y el shader hace matriz,
+luces y niebla. El bloque por dibujo lleva ya esas luces y el material en las dos etapas, y sigue
+compartiéndose cuando la primitiva repite estado (misma matriz, mismo material), que es lo normal en el
+estadio.
+
+**Validación** (lavapipe, contra el rasterizador de software): la escena del CI (sin huesos, con luz y
+niebla) da **99,0 dB con la imagen idéntica byte a byte** entre no-transform y transform, que es la prueba
+fuerte de que la luz y la niebla del shader coinciden con las de la CPU; las escenas con huesos siguen en
+39–42 dB (cuantización de los pesos) y la de un solo hueso en 99 dB.
