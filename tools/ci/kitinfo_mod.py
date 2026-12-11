@@ -9,6 +9,7 @@ asset is shipped). The variants change only what the test looks at:
 
     control   collar = 1                            (nothing else)
     modelo    model = 33, collar = 0                (positive control: is the KITINFO applied?)
+    radar     collar = 1 (PES6_KIT_INFO adds radar.color=FF00FF: the minimap dots go magenta)
     ubic-a    name top, logo top, number center, shorts left
     ubic-b    name bottom, logo bottom, number topright, shorts both
 
@@ -28,6 +29,7 @@ SLOTS = ("ga", "gb", "pa", "pb")
 VARIANTS = {
     "control": ["collar = 1"],
     "modelo": ["model = 33", "collar = 0"],
+    "radar": ["collar = 1"],
     "ubic-a": ["collar = 1", "name.location = top", "logo.location = top",
                "shirt.number.location = center", "shorts.number.location = left"],
     "ubic-b": ["collar = 1", "name.location = bottom", "logo.location = bottom",
