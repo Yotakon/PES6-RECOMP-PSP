@@ -132,6 +132,11 @@ static void camera_farther(void) {
  * projection is built, in a match and training only (never the editor), and put back: the menus and the editor keep the original one. */
 #define CAM_FOCAL         0x089D6590u
 #define CAM_FOCAL_FACTOR  0.7070f
+/* The PS2 view at a low eye (corner, goal kick) is 0.707 wide, but that widens the frustum ~41 % and
+ * the goal-kick camera already sees the whole stadium: the GE thread saturates and the game waits
+ * 11 ms/frame (40 fps). 0.80 keeps most of the effect at ~18 % more geometry; PES6_CAM_LOW_FOCAL
+ * sets it (0.707 = the PS2 view). */
+static float g_low_focal = 0.80f;
 static void camera_focal_wide(void) {
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded()) {
@@ -147,6 +152,12 @@ static void camera_focal_wide(void) {
 /* With the eye low (corner 600, goal kick 260), the distance is left to the game and the PS2 field of
  * view is got from the focal instead: it widens the picture without moving the eye, so it cannot go
  * under the pitch or behind the stand. Blended with the height ramp, so the game's cuts don't show. */
+static float low_focal(void) {
+    static int read;
+    if (!read) { const char *e = getenv("PES6_CAM_LOW_FOCAL"); read = 1; if (e && *e) { const float v = (float)atof(e); if (v > 0.3f && v <= 1.0f) g_low_focal = v; } }
+    return g_low_focal;
+}
+
 static void camera_focal_ramp(void) {
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded() ||
@@ -157,7 +168,7 @@ static void camera_focal_ramp(void) {
     const float t = camera_t(rd_f(CAM_EYE + 4u));
     if (t >= 1.0f) { psp_orig_camera_update_matrices(); return; }     /* match height: distance does it */
     const float f = rd_f(CAM_FOCAL);
-    wr_f(CAM_FOCAL, f * (1.0f + (CAM_FOCAL_FACTOR - 1.0f) * (1.0f - t)));
+    wr_f(CAM_FOCAL, f * (1.0f + (low_focal() - 1.0f) * (1.0f - t)));
     psp_orig_camera_update_matrices();
     wr_f(CAM_FOCAL, f);
 }
@@ -181,7 +192,7 @@ static void camera_log_task(void) {
      * the match's cinematics (the PES 2011 research, kitserver11/HALLAZGOS.md and docs/25). */
     fprintf(stderr, "[cam] scene %u mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f view %s\n",
             sc, psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
-            1.0f + (CAM_FOCAL_FACTOR - 1.0f) * (1.0f - t), psp_hook_camera_build_view ? "hook" : "game");
+            1.0f + (low_focal() - 1.0f) * (1.0f - t), psp_hook_camera_build_view ? "hook" : "game");
 }
 
 /* Master League probe (PES6_ML_LOG=1): which growth candidates run, when, and with what arguments */
