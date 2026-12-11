@@ -32,7 +32,7 @@ file(GLOB OVL_SOURCES CONFIGURE_DEPENDS "${GEN_OVL}/ovl_*_funcs_part*.c")
 # of -O0 with identical frames (docs/18) and builds in ~3 min; -fwrapv and
 # -fno-strict-aliasing keep the compiler from exploiting UB that the MIPS
 # semantics do not have.
-set(PES6_GEN_OPT "-O1" CACHE STRING "optimisation level of the generated code")
+set(PES6_GEN_OPT "-O2" CACHE STRING "optimisation level of the generated code")
 add_compile_options(-w ${PES6_GEN_OPT} -foptimize-sibling-calls -fwrapv -fno-strict-aliasing)
 # PSP_MEM_FAST (docs/18 §6, docs/32): guest memory as one host reservation, accessors inlined
 # into the generated code (mask and add, no call). On the desktop since iteration 35.

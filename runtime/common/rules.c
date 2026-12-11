@@ -132,11 +132,10 @@ static void camera_farther(void) {
  * projection is built, in a match and training only (never the editor), and put back: the menus and the editor keep the original one. */
 #define CAM_FOCAL         0x089D6590u
 #define CAM_FOCAL_FACTOR  0.7070f
-/* The PS2 view at a low eye (corner, goal kick) is 0.707 wide, but that widens the frustum ~41 % and
- * the goal-kick camera already sees the whole stadium: the GE thread saturates and the game waits
- * 11 ms/frame (40 fps). 0.80 keeps most of the effect at ~18 % more geometry; PES6_CAM_LOW_FOCAL
- * sets it (0.707 = the PS2 view). */
-static float g_low_focal = 0.80f;
+/* The PS2 view at a low eye (corner, goal kick): 0.707, the same focal as the "camara maxima" patch.
+ * The goal-kick camera then sees the whole stadium and the GE thread is the wall; the fix has to be
+ * the vertex path (hardware transform), not narrowing the view. PES6_CAM_LOW_FOCAL overrides it. */
+static float g_low_focal = 0.7070f;   /* the PS2 view; PES6_CAM_LOW_FOCAL changes it */
 static void camera_focal_wide(void) {
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded()) {
