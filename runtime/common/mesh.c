@@ -145,7 +145,10 @@ static void scan_map(const char *dir) {
 
 static void scan_dir(const char *dir) {
     DIR *d = opendir(dir);
-    if (!d) return;
+    if (!d) {
+        fprintf(stderr, "[mesh] no puedo abrir %s\n", dir);
+        return;
+    }
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         size_t n = strlen(e->d_name);

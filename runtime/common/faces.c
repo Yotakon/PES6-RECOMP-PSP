@@ -84,6 +84,12 @@ static void faces_load(void) {
     const char *mods = getenv("PES6_MODS"), *only = getenv("PES6_MOD");
     if (only && *only) snprintf(F.dir, sizeof F.dir, "%s/%s/faces", mods && *mods ? mods : "mods", only);
     else snprintf(F.dir, sizeof F.dir, "%s/faces", mods && *mods ? mods : "mods");   /* no version: the mods root */
+    /* The early scan (main.c) can run before Android has the shared storage ready:
+     * at the first model drawn, if nothing was found, try again. */
+    if (pes6_mesh_count() == 0) {
+        const char *m = getenv("PES6_MODS");
+        if (m && *m) pes6_mesh_scan(m);
+    }
     char path[700], line[64];
     snprintf(path, sizeof path, "%s/index.txt", F.dir);      /* the database ids with a face */
     FILE *f = fopen(path, "r");
