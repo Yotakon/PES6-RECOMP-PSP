@@ -45,6 +45,22 @@ static void log_model(const char *tag, const char *path, const pes6_vif_model *m
     }
     fprintf(stderr, "[vif] %s: %s: %d trozos, %d grupos, %d vertices, %d triangulos, %d nodos\n",
             tag, path, m->nchunks, groups, verts, tris, m->nnodes);
+    if (getenv("PES6_VIF_BONES")) {
+        /* La lista de huesos (+0x90): n1 de la tabla 1 (las 19 animadas, iguales PS2/PSP) y n2 de la
+         * tabla 2 (locales); las ranuras de cada grupo son (direccion - base) / 4. docs/48. */
+        for (int i = 0; i < m->nchunks; i++) {
+            const pes6_vif_chunk *ch = &m->chunks[i];
+            fprintf(stderr, "[vifbones] trozo %2d nodo %d cat %2d base %d t1 %d t2 %d:",
+                    i, ch->node_id, ch->cat, ch->bone_base, ch->n1, ch->n2);
+            for (int k = 0; k < ch->n1 + ch->n2 && k < 32; k++)
+                fprintf(stderr, " %s%d", k < ch->n1 ? "t1:" : "t2:", ch->bone_list ? ch->bone_list[k] : -1);
+            fprintf(stderr, "\n");
+            if (ch->ngroups)
+                fprintf(stderr, "[vifbones]   grupo 0: %d ranuras: %d %d %d %d\n", ch->ngroups,
+                        ch->groups[0].slots[0], ch->groups[0].slots[1], ch->groups[0].slots[2],
+                        ch->groups[0].slots[3]);
+        }
+    }
 }
 
 int pes6_vif_load_file(const char *path) {

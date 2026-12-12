@@ -44,6 +44,7 @@ typedef struct {
     int nweights;                   /* campo del fichero: 0/2/4/6 */
     int nbones;                     /* 1..4 */
     uint32_t bones[PES6_VIF_MAX_W]; /* direcciones de las matrices en la VU1 */
+    int slots[PES6_VIF_MAX_W];      /* ranura de cada matriz: (direccion - bone_base) / 4 */
     int first_vert, vert_count;     /* rango en el array del trozo */
 } pes6_vif_group;
 
@@ -53,6 +54,9 @@ typedef struct {
 
 typedef struct {
     int node;                       /* indice en la tabla de nodos (+0x34) */
+    int bone_base;                  /* VU1: donde empiezan las matrices del trozo (fin de la cabecera raiz) */
+    int n1, n2;                     /* huesos de tabla 1 y de tabla 2 (+0x1C,+0x24) */
+    uint16_t *bone_list;            /* lista de +0x90: n1 indices de tabla 1 y luego n2 de tabla 2 */
     int node_id;                    /* id del nodo (p. ej. 0x65), -1 si no se sabe */
     int cat;                        /* categoria (+0x43) */
     pes6_vif_group *groups;

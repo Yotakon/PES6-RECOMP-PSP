@@ -143,3 +143,22 @@ menos 6 traslaciones distintas (`[skel] RAM43 …` / `[skel] RAM4x4 …`). El re
 hace sobre la **mejor tirada** (antes usaba la última que hubiera visto). Es la forma de encontrar el
 rig si no vive junto al modelo o a la instancia, que es lo que decía el log del 12/12: con los
 barridos de 0x2000/0x3000 no aparece ninguna tirada 4x3.
+
+### El mapeo de huesos, por la lista del trozo (12/12/2026)
+
+El dato está en el propio modelo y en el fork `PES-PSP` (`kitserver11/tools/pes6_port/pes6_body_port.py`,
+`pes6_boots_port.py`, y `docs/cuerpo_ps2_a_psp.md`): cada trozo guarda en **`+0x90`** su lista de huesos —
+**`n1` índices de la tabla 1** (las **19 matrices animadas, idénticas en PS2 y PSP**) y **`n2` de la
+tabla 2** (matrices locales; el juego compone la ranura `j` como `local_j × hueso padre` en `0x08815F8C`).
+La ranura de una matriz de un grupo es **`(direccion - bone_base) / 4`**, con `bone_base` = el fin de la
+cabecera raíz del trozo; esa ranura indexa la lista de `+0x90`. Ejemplo de `body0996`, primer trozo:
+`t1:6,11,16 t2:10,11,12,13,20`.
+
+El lector VIF del port ya guarda `n1`/`n2`/`bone_list` y la ranura de cada matriz del grupo (`vif.h`);
+con `PES6_VIF_BONES=1` el log lo imprime (`[vifbones] trozo …`). Lo que falta para dibujar el cuerpo PS2
+con la animación del juego es llevar esa lista a la matriz que el juego sube al GE para el trozo PSP del
+mismo nodo/categoría (tabla 1 → índice directo; tabla 2 → hueso real de la tabla 1 con `real_bone`).
+
+**Textura**: el cuerpo PS2 tiene **otro mapa UV** (y la forma y los huesos difieren algo), así que la
+textura del kit de la PSP no lo cubre: hay que usar la textura de PS2/Kitserver (`ps2_0_text.afs` o
+`mods/uni`), no la que el juego tiene puesta para el cuerpo PSP.

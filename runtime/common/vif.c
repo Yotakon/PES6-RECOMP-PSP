@@ -167,6 +167,17 @@ static int parse_chunk(const uint8_t *block, size_t off, size_t size,
     if (!vu) { snprintf(err, 128, "sin memoria"); return -1; }
     if (vif_decode(data, size, vu, &ops, err) != 0) { free(vu); free(ops.op); return -1; }
 
+    ch->n1 = (int)((uint32_t)data[0x1C] | ((uint32_t)data[0x1D] << 8) |
+                   ((uint32_t)data[0x1E] << 16) | ((uint32_t)data[0x1F] << 24));
+    ch->n2 = (int)((uint32_t)data[0x24] | ((uint32_t)data[0x25] << 8) |
+                   ((uint32_t)data[0x26] << 16) | ((uint32_t)data[0x27] << 24));
+    ch->bone_base = 0;
+    if (ch->n1 >= 0 && ch->n2 >= 0 && ch->n1 + ch->n2 <= 64 && 0x90u + 2u * (uint32_t)(ch->n1 + ch->n2) <= size) {
+        ch->bone_list = calloc((size_t)(ch->n1 + ch->n2), sizeof *ch->bone_list);
+        if (ch->bone_list)
+            for (int k = 0; k < ch->n1 + ch->n2; k++)
+                ch->bone_list[k] = (uint16_t)(data[0x90 + 2 * k] | (data[0x91 + 2 * k] << 8));
+    }
     ch->node = (int)((uint32_t)data[0x34] | ((uint32_t)data[0x35] << 8) |
                      ((uint32_t)data[0x36] << 16) | ((uint32_t)data[0x37] << 24));
     ch->cat = data[0x43];
@@ -201,13 +212,22 @@ static int parse_chunk(const uint8_t *block, size_t off, size_t size,
             const vif_op *o = &ops.op[i];
             if ((int)o->addr >= i0) continue;
             if (o->vn == 4 && o->bits == 16 && o->n == 2 && o->cl == 1 && o->wl == 1) {
-                if (first) { first = 0; continue; }           /* cabecera raiz */
+                if (first) {                                 /* cabecera raiz: su fin es la base de las matrices */
+                    first = 0;
+                    uint16_t row[2][4];
+                    v4_rows(o, row);
+                    ch->bone_base = row[0][3];
+                    continue;
+                }
                 uint16_t row[2][4];
                 v4_rows(o, row);
                 pes6_vif_group *g = &ch->groups[ic++];
                 g->start = row[0][2];
                 g->end = row[0][3];
-                for (int k = 0; k < 4; k++) g->bones[k] = row[1][k];
+                for (int k = 0; k < 4; k++) {
+                    g->bones[k] = row[1][k];
+                    g->slots[k] = row[1][k] ? ((int)row[1][k] - ch->bone_base) / 4 : -1;
+                }
                 g->nbones = 0;
                 for (int k = 0; k < 4; k++) if (g->bones[k]) g->nbones++;
                 if (g->nbones < 1) g->nbones = 1;
@@ -448,7 +468,8 @@ int pes6_vif_load_entry(const uint8_t *data, size_t size, int block, pes6_vif_mo
 void pes6_vif_free(pes6_vif_model *m) {
     if (!m) return;
     for (int i = 0; i < m->nchunks; i++) {
-        free(m->chunks[i].groups);
+        free(m->chunks[i].bone_list);
+    free(m->chunks[i].groups);
         free(m->chunks[i].verts);
         free(m->chunks[i].idx);
         free(m->chunks[i].runs);
