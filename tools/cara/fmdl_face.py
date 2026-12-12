@@ -202,6 +202,21 @@ def ojos_psp(path, cuencas, uv_ref):
     return V, UV, np.array(tri)
 
 
+def cara_pc(path):
+    """Cara de PES 6 PC (.bin, Kitserver): vertices en unidades de PC (x adelante, y abajo, z lateral)."""
+    import zlib
+    d = open(path, "rb").read()
+    clen = struct.unpack_from("<I", d, 4)[0]
+    z = zlib.decompress(d[32:32 + clen])
+    n = struct.unpack_from("<I", z, 0)[0]
+    offs = [struct.unpack_from("<I", z, 8 + 4 * k)[0] for k in range(n)] + [len(z)]
+    m = z[offs[0]:offs[1]]
+    vb, ib = struct.unpack_from("<II", m, 0x10)
+    cnt, stride = struct.unpack_from("<HH", m, vb + 8)
+    V = np.array([struct.unpack_from("<3f", m, vb + 16 + i * stride) for i in range(cnt)], float)
+    return V
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fmdl", help="face_high.fmdl")
@@ -212,6 +227,8 @@ def main():
     ap.add_argument("--atlas", help="PNG del atlas (se copia a <salida>.png, 512 de lado como mucho)")
     ap.add_argument("--ojos", help="entrada de cara de PES 6 PSP (0_text.afs) de donde salen los 16 vertices de ojos")
     ap.add_argument("--flip-y", action="store_true", help="invierte Y (el modelo del juego va con Y hacia abajo)")
+    ap.add_argument("--ref", help="cara de PES 6 PC (.bin) de referencia: escala por su altura y alinea menton/nariz")
+    ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
     piezas = [2, 1, 3, 5, 6]
@@ -319,9 +336,23 @@ def main():
     ln[ln == 0] = 1
     N /= ln[:, None]
 
+    if a.ojos_tex:                      # el atlas lleva los ojos en la esquina 0.75..1
+        ne = 16 if a.ojos else 0
+        VU[:len(VU) - ne] *= 0.75
+        if ne:
+            VU[len(VU) - ne:] = 0.75 + VU[len(VU) - ne:] * 0.25
     if a.flip_y:                        # el espacio de la cara del juego tiene Y hacia abajo
         V[:, 1] = -V[:, 1]
         N[:, 1] = -N[:, 1]
+    if a.ref:
+        R = cara_pc(a.ref) * 16.0        # unidades de PC -> int16 de la cara del juego
+        rh = R[:, 1].max() - R[:, 1].min()
+        oh = V[:, 1].max() - V[:, 1].min()
+        s = rh / oh if oh > 0 else 1.0
+        ao = np.array([V[:, 0].max(), V[:, 1].max(), 0.5 * (V[:, 2].min() + V[:, 2].max())])
+        ar = np.array([R[:, 0].max(), R[:, 1].max(), 0.5 * (R[:, 2].min() + R[:, 2].max())])
+        V = (V - ao) * s + ar
+        print("referencia %s: escala %.4f, nariz %.0f menton %.0f" % (a.ref, s, ar[0], ar[1]))
     with open(a.salida, "wb") as o:
         o.write(b"P6M1" + struct.pack("<III", 1, len(V), len(F)))
         for i in range(len(V)):
@@ -332,6 +363,13 @@ def main():
     if a.atlas:
         from PIL import Image
         im = Image.open(a.atlas).convert("RGBA")
+        if a.ojos_tex:
+            im = im.resize((384, 384), Image.LANCZOS)
+            eye = Image.open(a.ojos_tex).convert("RGBA").resize((128, 128), Image.LANCZOS)
+            im = im.resize((512, 512), Image.LANCZOS)
+            im.paste(Image.new("RGBA", (384, 384)), (0, 0))
+            im.paste(Image.open(a.atlas).convert("RGBA").resize((384, 384), Image.LANCZOS), (0, 0))
+            im.paste(eye, (384, 384))
         if max(im.size) > 512:
             im = im.resize((512, 512), Image.LANCZOS)
         png = a.salida.rsplit(".", 1)[0] + ".png"

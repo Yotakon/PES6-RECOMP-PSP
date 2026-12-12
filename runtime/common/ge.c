@@ -1960,6 +1960,8 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns) {
 /* ---- a mesh from the mods in place of the game's (docs/48, docs/49) ------------------------- */
 static pes6_ge_mesh_fn g_mesh;
 static int g_mesh_skip;                 /* the rest of this model instance is hidden */
+static uint32_t g_mesh_node;            /* ...but only this node (the head): eyes, ears and brows of the
+                                         * game keep being drawn (they are animated and textured) */
 static int g_mesh_skipped;
 static int g_mesh_env = -1;
 static float g_mesh_scale = 1.0f / 32768.0f;
@@ -2087,7 +2089,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         drawable = 0;
     }
 
-    if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
+    if (drawable && g_mesh_skip && g_node == g_mesh_node) {   /* the head is drawn by the mod mesh */
         drawable = 0;
         g_mesh_skipped++;
     }
@@ -2166,7 +2168,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             }
         }
-        if (sub) { mesh_draw(sub, &c); g_mesh_skip = 1; g_mesh_skipped = 0; }
+        if (sub) { mesh_draw(sub, &c); g_mesh_skip = 1; g_mesh_node = g_node; g_mesh_skipped = 0; }
 
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
