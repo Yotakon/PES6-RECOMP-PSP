@@ -52,7 +52,8 @@ lo recorren y capturan cada paso (`prefijo_full_N.ppm` a resolución completa).
 ## Controles
 
 - **Mando físico (XInput / Xbox y similares):** botones frontales por posición, como en la PSP
-  (A=✕, B=○, X=□, Y=△); bumpers y **gatillos** = L/R (R es esprintar en PES6); cruceta; stick
+  (A=✕, B=○, X=□, Y=△); bumpers = L/R (R esprinta en PES6); **gatillos = L2/R2 reales**
+  (RT en Xbox, R2 en PlayStation; low-speed dribbling, no sprint); cruceta; stick
   izquierdo analógico en el partido y como cruceta en los menús. Escritorio: SDL GameController
   (con conexión y desconexión en caliente). Android: teclas `BUTTON_*` y, **nuevo**, los ejes de
   `AINPUT_SOURCE_CLASS_JOYSTICK` (stick `AXIS_X/Y`, cruceta `AXIS_HAT_X/Y`, gatillos

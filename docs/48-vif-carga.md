@@ -119,3 +119,18 @@ salta escribiendo la pila de escenas (`memory.write_u32` en `0x089ECF88`: 2→3)
 con ✕, pero el **menú se queda en el cuadro 1** sin avanzar (probado sin memstick). Falta llegar a un
 partido: con el memstick del teléfono y/o dejando terminar la carga del boot-check, o con un estado
 guardado por el usuario.
+
+### Lo medido con el índice de pulsaciones (12/12/2026)
+
+El repo `PES-PSP` ya tiene el índice para PPSSPPHeadless: `kitserver11/tools/pulsaciones_hasta_el_partido.txt`
+y `docs/ppsspp_headless_navegacion.md` (máscaras de `sceCtrl`, tiempos emulados). Aplicado al PES 6:
+
+- **Escena 1 → 2**: cruz (16384) a los ~10 s emulados (cuadro 600). START (8) también la pasa.
+- **Escena 2 (intro/logos)**: no termina por sí sola; su subestado (`0x089ECF90`) avanza 1→3 y se queda.
+  Escribir 5 ahí **sí la cierra** (escena 3) y una vez el menú llegó a avanzar de cuadro con eso.
+- **Título (3)**: **START → menú (4)**; **cruz → demo (12)**, que es un partido de attract y corre.
+- **Menú (4)**: con el subestado forzado a veces se queda en el cuadro 1 (le falta algo que la intro
+  normal carga); otras veces avanza. La vía fiable sigue siendo el port.
+- `game.speed.set` no basta con `percent`: el headless mantiene `fastForward` y gana; hay que mandar
+  `fastForward: false` para que el tiempo emulado vaya al ritmo pedido (si no, corre ~7× y los tiempos
+  de reloj de la prueba se comen el `--timeout-emulated`).

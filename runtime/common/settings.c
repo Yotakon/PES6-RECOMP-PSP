@@ -1,5 +1,6 @@
 /* PES6PORT — the player's settings. See settings.h. */
 #include "settings.h"
+#include "pes6_addrs.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +20,11 @@ unsigned pes6_padmap_psp(const pes6_settings *s, int key) {
     unsigned b = 0;
     for (int i = 0; i < PADMAP_COUNT; i++)
         if (pes6_padmap_key(s, i) == key) b |= PAD_PSP[i];
-    if (!b) b = key == 104 ? 0x0100 : key == 105 ? 0x0200 : 0;          /* L2 and R2, while nothing took them */
+    /* The dedicated triggers (Android AKEYCODE_BUTTON_L2/R2, a PlayStation's L2/R2 or an
+     * Xbox's LT/RT) are not R/L: they are the game's real L2/R2, which input.c makes from the
+     * stick (PES6_PAD_TRIGGERS). Mapping them to R/L made R2 sprint instead of low-speed
+     * dribbling. An explicit padmap for the key still wins. */
+    if (!b) b = key == 104 ? PES6_PAD_L2 : key == 105 ? PES6_PAD_R2 : 0;
     return b;
 }
 

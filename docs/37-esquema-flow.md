@@ -111,7 +111,7 @@ gestos y dibujo en `runtime/android/main.c`; el mando en `runtime/desktop/input.
 |---|---|
 | R×2 con balón | El juego lo convierte en R2 (`0x200`) si la segunda pulsación llega en unas 12 lecturas |
 | Low-speed dribbling | **No es R y luego dirección** (eso da Dash), sino R2 sostenido: velocidad de 44 a 22–30 |
-| R2 real en PSP | `ctrl_read` lo saca del stick a fondo si `PES6_PAD_TRIGGERS` está activo; `input.c` lo activa y entrega el bit `PES6_PAD_R2`, sostenido. Exige dirección en la cruceta, que gana al stick |
+| R2 real en PSP | `ctrl_read` lo saca del stick a fondo si `PES6_PAD_TRIGGERS` está activo; `input.c` lo activa y entrega el bit `PES6_PAD_R2`, sostenido. Exige dirección en la cruceta, que gana al stick. Los gatillos físicos (R2 de PlayStation, RT de Xbox) entregan ese mismo `PES6_PAD_R2`, no R (`settings.c`, `window.c`) |
 | Type 3 con cruceta | Funciona. Se activa solo mientras dura el macro (`PES6_PLAYER_STICK_TYPE`): con Type 1, R2 fijo no da fintas |
 | Step over 1 y 2, Marseille Roulette, Lift ball, Kick dummy | Estado `0x40`, movimiento especial |
 | Controlled shot, Chip shot 2 | R2 y R llegan durante el indicador. **No medí la trayectoria del balón** |

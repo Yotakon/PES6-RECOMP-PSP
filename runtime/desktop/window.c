@@ -16,6 +16,7 @@
 #include "ge.h"
 #include "audio.h"
 #include "launcher.h"
+#include "pes6_addrs.h"
 #include "product.h"
 #include "widescreen.h"
 
@@ -74,14 +75,15 @@ static void read_input(void) {
     if (g_pad) {
         for (size_t i = 0; i < sizeof P / sizeof P[0]; i++)
             if (SDL_GameControllerGetButton(g_pad, P[i].b)) b |= P[i].mask;
-        /* Face buttons by the chosen profile (docs/19); triggers are L / R too
-         * (an XInput pad's LT / RT: R is PES6's sprint). */
+        /* Face buttons by the chosen profile (docs/19). The dedicated triggers are the game's
+         * real L2/R2 (not L/R): an Xbox's LT/RT or a PlayStation's L2/R2, which input.c turns
+         * into R2 for low-speed dribbling; R (sprint) stays on the right shoulder. */
         b |= pes6_pad_face(SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_A),
                            SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_B),
                            SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_X),
                            SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_Y));
-        if (SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) b |= 0x0100;
-        if (SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) b |= 0x0200;
+        if (SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) b |= PES6_PAD_L2;
+        if (SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) b |= PES6_PAD_R2;
         g_lx = (uint8_t)((SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTX) + 32768) >> 8);
         g_ly = (uint8_t)((SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTY) + 32768) >> 8);
     }
