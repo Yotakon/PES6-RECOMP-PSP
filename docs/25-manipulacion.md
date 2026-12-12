@@ -259,13 +259,19 @@ cámara nueva (informe del usuario, 12/12/2026).
 
 **El obstáculo (12/12/2026).** El motivo de fondo del informe: al alejar las **cámaras de cinemática**
 con nuestra distancia (1,3), el juego no las coloca para un ojo más atrás y la vista acababa **detrás de
-una obstáculo** (la grada, el techo) al final del tiempo. Con la puerta por focal esas cámaras usan la
+un obstáculo** (la grada, el techo) al final del tiempo. Con la puerta por focal esas cámaras usan la
 del juego tal cual, así que ya no se mueven; la del partido, que sí es la nuestra, va a la altura de
 juego y no se mete en la grada.
 
-**Transición suave (11-12/12/2026).** Cuando la focal cambia poco a poco (el travelling que se convierte
-en primer plano al final del tiempo) nuestro factor pasaba de 1,3 a 1,0 en un cuadro. Ahora se
-**suaviza al 5 % por cuadro** (~0,6 s al 90 %) **sólo mientras el efecto disminuye y la cámara no corta**;
-en un corte (el juego salta a otra cámara, el ojo se mueve cientos de unidades en un cuadro) el factor va
-con la cámara nueva desde el primer cuadro, porque el salto ya es del juego y no hay nada que esconder.
-`PES6_CAM_SMOOTH=0` lo apaga.
+**El saque de centro y el saque de puerta (12/12/2026, informe del usuario).** Con el peso por focal, el
+**saque de centro** (fase 13/14, saque 0) recibía parte de la nuestra durante la animación con la que el
+juego coloca a los jugadores y aleja la cámara: ahora va **sin tocar** (peso 0, la animación del juego tal
+cual). El **saque de puerta** (saque 2) era el caso contrario: su cámara cambia la focal (5000) y el peso
+la tomaba por una cinemática, así que perdía la nuestra; ahora la puerta y su cámara baja llevan **nuestra
+distancia con la rampa y la focal PS2** en el ojo bajo.
+
+**Sin suavizado temporal (12/12/2026, informe del usuario).** El peso por focal ya hace **gradual** lo que
+el juego hace gradual (el alejamiento del inicio, una repetición corta) y **de golpe** lo que el juego hace
+de golpe: al salir de un tiro libre el juego **corta** a la cámara del partido, y el suavizado de tiempo
+que había encima convertía ese corte en un alejamiento animado que el juego no hace. Ya no hay suavizado
+de tiempo (desaparece `PES6_CAM_SMOOTH`): cada cuadro aplica el peso que toca.

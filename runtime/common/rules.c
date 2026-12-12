@@ -194,6 +194,18 @@ static float camera_gate(void) {
      * close-ups and their crane shots, and they keep the game's view whole (the user asked for it). The
      * weight is not used here: it would leave part of ours on the crane's intermediate focals. */
     if (ph == 12 && psp_read8(0x08A2FEFEu) == 2) return 0.0f;
+    const int saque = psp_read8(0x08A2FEFFu);            /* the restart 0x08A2FEFF: 0 kickoff, 1 throw-in,
+                                                          * 2 goal kick, 3 corner, 4 free kick... */
+    if ((ph == 13 || ph == 14) && saque == 0) return 0.0f;   /* the kickoff: the game has its own animation
+                                                              * to place the players and pull the camera
+                                                              * back; it goes untouched (the user) */
+    if (ph >= 12 && saque == 2) {                        /* the goal kick: the game's own low camera, which
+                                                          * changes its focal; it keeps our distance ramp
+                                                          * and the PS2 low-eye focal (the user: with the
+                                                          * focal weight the goal-kick camera lost it) */
+        g_cam_ramp = 1;
+        return 1.0f;
+    }
     /* The rest of the match: our camera on the match camera (the only one whose focal does not change)
      * and the game's on its cinematics (a card, a change) and on their close-ups and long shots, which
      * the game does not place for a farther eye. */
@@ -212,29 +224,11 @@ static float camera_distance(float eye_y) {
     return 1.0f + (g_cam_k - 1.0f) * camera_t(eye_y);
 }
 
-/* Our factor, eased: when the gate changes while the game moves its camera smoothly (the crane shot
- * that becomes a close-up at the end of the half) the eye would jump by a third of the distance in one
- * frame. It is eased at 5 % a frame (~0.6 s to 90 %), which is the "gradual approach" the player asked
- * for; PES6_CAM_SMOOTH=0 turns it off. A **cut** (the game jumping to another camera, which moves the
- * eye a long way in one frame) is not eased: the jump is the game's own and our factor must be the new
- * camera's from its first frame. */
+/* Our factor. The game's own cuts are cuts and its zooms are zooms: the weight below follows the focal
+ * each frame, so a zoom takes our effect away (or brings it back) little by little and a cut takes it
+ * away at once. There is no time smoothing on top: easing it made the game's cuts (the way out of a free
+ * kick) look like an animated pull-back, which the game does not do (the user's report). */
 static float g_k_eff = 1.0f, g_f_eff = 1.0f;
-static int g_cam_smooth = -1;
-static float g_prev_eye[3];
-static int g_prev_eye_ok;
-static int cam_effect(float v) { return fabsf(v - 1.0f) > 0.002f; }
-static float cam_lerp(float cur, float target) {
-    if (g_cam_smooth < 0) { const char *e = getenv("PES6_CAM_SMOOTH"); g_cam_smooth = !(e && *e == '0'); }
-    const float ex = rd_f(CAM_EYE), ey = rd_f(CAM_EYE + 4u), ez = rd_f(CAM_EYE + 8u);
-    int cut = 0;
-    if (g_prev_eye_ok) {
-        const float dx = ex - g_prev_eye[0], dy = ey - g_prev_eye[1], dz = ez - g_prev_eye[2];
-        cut = dx * dx + dy * dy + dz * dz > 500.0f * 500.0f;
-    }
-    g_prev_eye[0] = ex; g_prev_eye[1] = ey; g_prev_eye[2] = ez; g_prev_eye_ok = 1;
-    if (!g_cam_smooth || cut || cam_effect(target) >= cam_effect(cur)) return target;
-    return cur + (target - cur) * 0.05f;
-}
 
 static void camera_farther(void) {
     camera_note_ra();
@@ -246,7 +240,7 @@ static void camera_farther(void) {
         return;
     }
     const float target = g_cam_ramp ? camera_distance(rd_f(CAM_EYE + 4u)) : g_cam_k;
-    g_k_eff = cam_lerp(g_k_eff, 1.0f + (target - 1.0f) * w);
+    g_k_eff = 1.0f + (target - 1.0f) * w;
     const float k = g_k_eff;
     float eye[3];
     for (int i = 0; i < 3; i++) {
@@ -298,14 +292,14 @@ static void camera_focal_ramp(void) {
         return;
     }
     /* Our field of view: the PS2 wide focal at a low eye (corner, goal kick) and the game's elsewhere.
-     * It follows the same weight as the distance, so a cinematic or a zoom takes it back gradually. */
+     * It follows the same weight as the distance: a zoom takes it back gradually, a cut at once. */
     float target = 1.0f;
     if (g_cam_ramp) {
         const float t = camera_t(rd_f(CAM_EYE + 4u));
         if (t < 1.0f) target = 1.0f + (low_focal() - 1.0f) * (1.0f - t);   /* match height: the distance does it */
     }
-    g_f_eff = cam_lerp(g_f_eff, 1.0f + (target - 1.0f) * w);
-    if (!cam_effect(g_f_eff)) { g_f_eff = 1.0f; psp_orig_camera_update_matrices(); return; }
+    g_f_eff = 1.0f + (target - 1.0f) * w;
+    if (fabsf(g_f_eff - 1.0f) <= 0.002f) { g_f_eff = 1.0f; psp_orig_camera_update_matrices(); return; }
     const float f = rd_f(CAM_FOCAL);
     wr_f(CAM_FOCAL, f * g_f_eff);
     psp_orig_camera_update_matrices();
