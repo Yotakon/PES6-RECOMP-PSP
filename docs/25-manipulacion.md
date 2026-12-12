@@ -258,4 +258,6 @@ para afinar las tarjetas y los cambios en cuanto se midan.
 factor pasaba de 1,3 a 1,0 en un cuadro: el ojo saltaba un tercio de la distancia. Ahora el factor
 (distancia y focal) se **suaviza al 8 % por cuadro** (~0,35 s al 90 %), así que entra y sale de la
 cinemática acercándose poco a poco a la cámara del juego, que es lo que pidió el usuario.
-`PES6_CAM_SMOOTH=0` lo apaga.
+`PES6_CAM_SMOOTH=0` lo apaga. El suavizado es **sólo de entrada**: cuando el efecto crece (el juego
+vuelve a nuestro ajuste tras la cinemática) se aplica de golpe, porque el juego ya hace su propio corte
+ahí y no hay salto que esconder (petición del usuario).

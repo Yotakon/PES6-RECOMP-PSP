@@ -196,9 +196,15 @@ static float camera_distance(float eye_y) {
  * the "gradual approach" the player asked for; PES6_CAM_SMOOTH=0 turns it off. */
 static float g_k_eff = 1.0f, g_f_eff = 1.0f;
 static int g_cam_smooth = -1;
+/* Eased only when our effect is *going away* (the camera returning to the game's: the goal's cinematic,
+ * a cut to a stop). When it comes back (leaving the cinematic) the game cuts anyway, so there is no
+ * jump to hide and the setting applies at once the player asked for the gradual entry only. */
+static int cam_effect(float v) { return fabsf(v - 1.0f) > 0.002f; }
 static float cam_lerp(float cur, float target) {
     if (g_cam_smooth < 0) { const char *e = getenv("PES6_CAM_SMOOTH"); g_cam_smooth = !(e && *e == '0'); }
-    return g_cam_smooth ? cur + (target - cur) * 0.08f : target;
+    if (!g_cam_smooth) return target;
+    const int leaving = cam_effect(target) > cam_effect(cur);      /* our effect grows: snap */
+    return leaving ? target : cur + (target - cur) * 0.08f;
 }
 
 static void camera_farther(void) {
