@@ -190,6 +190,7 @@ static void look_dump(uint32_t node) {
 static void set_current(uint64_t id, uint64_t texels) {
     F.current = (int)(int64_t)id;
     F.texels = (uint32_t)texels;
+    pes6_ge_mesh_model_start();          /* another model: the previous one's mesh no longer replaces */
 }
 
 /* model_render(model, instance, matrix): which match character owns the matrix's node. The answer
@@ -300,6 +301,9 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return NULL;
     const pes6_mesh *m = pes6_mesh_for_player(F.current);
     if (!m) return NULL;
+    static int log = -1;
+    if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
+    if (log) fprintf(stderr, "[mesh] dibuja jugador %d (%u v, %u tris) escena %u\n", F.current, m->nv, m->nt, sc);
     static pes6_ge_mesh g;
     int tw = 0, th = 0;
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
