@@ -247,3 +247,9 @@ focal PS2) se queda en: **balón en juego**, **balón fuera** (el corte al salir
 partido, sin acercarse), **córner**, **falta** y **saque de puerta**. No se aplica en la **pausa de
 la parada** (fase 12: árbitro, celebración, tarjeta, cambio, repetición) ni en **saques de banda ni de
 centro** (son 13/14 pero con saque 1 o 0).
+
+**La pausa del árbitro también (11/12/2026).** La fase 12 incluye la pausa del árbitro al pitar (falta,
+balón fuera) y la celebración/repetición del gol. Ahora la fase 12 aplica la cámara del partido **si la
+causa no es un gol** (`0x08A2FEFE` = 2), que es la que trae celebración y repetición; el resto de la
+pausa (el árbitro) sigue con la nuestra, a la altura de juego. El `[cam]` imprime `causa` y `parada`
+para afinar las tarjetas y los cambios en cuanto se midan.

@@ -170,8 +170,15 @@ static int camera_gate(void) {
         if (saque == 1 || saque == 0) return 0;          /* a throw-in or a kickoff: the game's camera */
         return 2;                                        /* corner, goal kick, free kick: the PS2 view */
     }
-    return 0;                                            /* 12 the stoppage's pause: referee, celebration,
-                                                          * card, substitution, replay */
+    if (ph == 12) {
+        /* The stoppage's pause: the referee's whistle (a foul, the ball out) keeps our camera; a goal's
+         * (cause 2: celebration and replay), a card's or a substitution's do not (docs/21 §0b has the
+         * cause in 0x08A2FEFE; the card and the substitution still need their own signature). */
+        const int cause = psp_read8(0x08A2FEFEu);
+        if (cause == 2) return 0;
+        return 1;
+    }
+    return 0;                                            /* any other in-match cut: the game's camera */
 }
 
 static int camera_mode_ok(void) {
@@ -307,9 +314,10 @@ static void camera_log_task(void) {
     last_scene = sc; last_y = y; last_f = f;
     /* The camera object's mode (camera_clamp_by_mode reads it): the candidate for telling gameplay from
      * the match's cinematics (the PES 2011 research, kitserver11/HALLAZGOS.md and docs/25). */
-    fprintf(stderr, "[cam] scene %u fase %d saque %d mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f "
+    fprintf(stderr, "[cam] scene %u fase %d saque %d causa %d parada %d mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f "
             "ra %08X view %s\n",
-            sc, camera_phase(), psp_read8(0x08A2FEFFu), psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
+            sc, camera_phase(), psp_read8(0x08A2FEFFu), psp_read8(0x08A2FEFEu), psp_read8(0x08A2F724u),
+            psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
             1.0f + (low_focal() - 1.0f) * (1.0f - t), psp_cpu.r[31], psp_hook_camera_build_view ? "hook" : "game");
     {   /* every distinct camera caller once a second: printing it per change flooded the log (and the
          * log is a file on the phone: writing it costs the frame, docs/48) */
