@@ -207,10 +207,12 @@ static float camera_gate(void) {
     /* The kickoff: our camera from the first frame of its animation (the game pulls the camera back as
      * the players walk in and, before, ours only came in when the ball was touched: a jump, the user). */
     if (ph >= 12 && saque == 0) return 1.0f;
-    if (ph >= 12 && saque == 2) {                        /* the goal kick: the game's own low camera, which
-                                                          * changes its focal; it keeps our distance ramp
-                                                          * and the PS2 low-eye focal (the user: with the
-                                                          * focal weight the goal-kick camera lost it) */
+    if (ph >= 12 && (saque == 2 || saque == 3)) {        /* the goal kick and the corner: the game's own
+                                                          * low camera, which changes its focal; they keep
+                                                          * our distance ramp and the PS2 low-eye focal
+                                                          * with no focal weight at all (the user: with
+                                                          * the weight the goal-kick camera and the corner
+                                                          * lost our view) */
         g_cam_ramp = 1;
         return 1.0f;
     }

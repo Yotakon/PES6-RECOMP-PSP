@@ -266,9 +266,9 @@ juego y no se mete en la grada.
 **El saque de centro, el saque de puerta y el fin de tiempo (12/12/2026, informe del usuario).** El
 **saque de centro** (saque 0) lleva **nuestra cámara desde el primer cuadro** de su animación: antes el
 peso por focal la metía sólo al acercarse a la focal del partido, así que hasta tocar el balón iba la
-normal y luego pegaba un salto (el usuario). El **saque de puerta** (saque 2) cambia la focal (5000) y el
-peso lo tomaba por una cinemática: ahora lleva **nuestra distancia con la rampa y la focal PS2** en el ojo
-bajo. El **fin de tiempo, de partido o de la prórroga** (causa 1) corta de la cámara del partido a un
+normal y luego pegaba un salto (el usuario). El **saque de puerta** (saque 2) y el **córner** (saque 3) cambian la focal (5000, 1127…) y
+el peso los tomaba por cinemáticas: ahora llevan **nuestra distancia con la rampa y la focal PS2** en el
+ojo bajo, sin peso por focal. El **fin de tiempo, de partido o de la prórroga** (causa 1) corta de la cámara del partido a un
 primer plano de los jugadores: la del partido sigue con la nuestra y los primeros planos son los del
 juego, **sin suavizado** (el corte ya es del juego). El **gol** (causa 2) es el único con **entrada
 gradual** al 5 % por cuadro: el resto de cortes van al instante.
