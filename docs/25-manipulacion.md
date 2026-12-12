@@ -253,3 +253,9 @@ balón fuera) y la celebración/repetición del gol. Ahora la fase 12 aplica la 
 causa no es un gol** (`0x08A2FEFE` = 2), que es la que trae celebración y repetición; el resto de la
 pausa (el árbitro) sigue con la nuestra, a la altura de juego. El `[cam]` imprime `causa` y `parada`
 para afinar las tarjetas y los cambios en cuanto se midan.
+
+**Transición suave (11/12/2026).** Con la puerta por fase, al empezar la cinemática del gol nuestro
+factor pasaba de 1,3 a 1,0 en un cuadro: el ojo saltaba un tercio de la distancia. Ahora el factor
+(distancia y focal) se **suaviza al 8 % por cuadro** (~0,35 s al 90 %), así que entra y sale de la
+cinemática acercándose poco a poco a la cámara del juego, que es lo que pidió el usuario.
+`PES6_CAM_SMOOTH=0` lo apaga.

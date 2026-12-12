@@ -191,16 +191,26 @@ static float camera_distance(float eye_y) {
     return 1.0f + (g_cam_k - 1.0f) * camera_t(eye_y);
 }
 
+/* Our factor, eased: when the gate changes (a goal's cinematic, a cut to a set piece) the eye would
+ * jump by a third of the distance in one frame. It is eased at 8 % a frame (~0.35 s to 90 %), which is
+ * the "gradual approach" the player asked for; PES6_CAM_SMOOTH=0 turns it off. */
+static float g_k_eff = 1.0f, g_f_eff = 1.0f;
+static int g_cam_smooth = -1;
+static float cam_lerp(float cur, float target) {
+    if (g_cam_smooth < 0) { const char *e = getenv("PES6_CAM_SMOOTH"); g_cam_smooth = !(e && *e == '0'); }
+    return g_cam_smooth ? cur + (target - cur) * 0.08f : target;
+}
+
 static void camera_farther(void) {
     camera_note_ra();
     const int gate = camera_ra_skipped() ? 0 : camera_gate();
-    if (gate == 0) { psp_orig_camera_build_view(); return; }
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !camera_mode_ok()) {
         psp_orig_camera_build_view();
         return;
     }
-    const float k = gate == 1 ? g_cam_k : camera_distance(rd_f(CAM_EYE + 4u));
+    g_k_eff = cam_lerp(g_k_eff, gate == 0 ? 1.0f : gate == 1 ? g_cam_k : camera_distance(rd_f(CAM_EYE + 4u)));
+    const float k = g_k_eff;
     float eye[3];
     for (int i = 0; i < 3; i++) {
         eye[i] = rd_f(CAM_EYE + 4u * i);
@@ -253,7 +263,8 @@ static void camera_focal_ramp(void) {
     const float t = camera_t(rd_f(CAM_EYE + 4u));
     if (t >= 1.0f) { psp_orig_camera_update_matrices(); return; }     /* match height: distance does it */
     const float f = rd_f(CAM_FOCAL);
-    wr_f(CAM_FOCAL, f * (1.0f + (low_focal() - 1.0f) * (1.0f - t)));
+    g_f_eff = cam_lerp(g_f_eff, 1.0f + (low_focal() - 1.0f) * (1.0f - t));
+    wr_f(CAM_FOCAL, f * g_f_eff);
     psp_orig_camera_update_matrices();
     wr_f(CAM_FOCAL, f);
 }
