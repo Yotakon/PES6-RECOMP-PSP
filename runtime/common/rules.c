@@ -210,8 +210,11 @@ static int cam_effect(float v) { return fabsf(v - 1.0f) > 0.002f; }
 static float cam_lerp(float cur, float target) {
     if (g_cam_smooth < 0) { const char *e = getenv("PES6_CAM_SMOOTH"); g_cam_smooth = !(e && *e == '0'); }
     if (!g_cam_smooth) return target;
-    const int entering_goal = g_cam_reason == 1 && cam_effect(target) < cam_effect(cur);
-    return entering_goal ? cur + (target - cur) * 0.05f : target;
+    /* Only while our effect shrinks, which is what happens when *any* cinematic starts (the goal's, the
+     * end of the match): the camera goes back to the game's little by little. Cutting to a corner or a
+     * kickoff grows the effect and snaps, as the game itself cuts there. */
+    const int entering_cinematic = cam_effect(target) < cam_effect(cur);
+    return entering_cinematic ? cur + (target - cur) * 0.05f : target;
 }
 
 static void camera_farther(void) {
