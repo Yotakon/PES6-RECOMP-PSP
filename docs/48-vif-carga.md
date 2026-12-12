@@ -134,3 +134,12 @@ y `docs/ppsspp_headless_navegacion.md` (máscaras de `sceCtrl`, tiempos emulados
 - `game.speed.set` no basta con `percent`: el headless mantiene `fastForward` y gana; hay que mandar
   `fastForward: false` para que el tiempo emulado vaya al ritmo pedido (si no, corre ~7× y los tiempos
   de reloj de la prueba se comen el `--timeout-emulated`).
+
+### Barrido de toda la RAM (12/12/2026)
+
+Con `PES6_SKEL_LOG=1` la sonda hace además **un barrido completo de la RAM de usuario** en el primer
+modelo: busca tiradas de matrices **4x3** y **4x4** en 1 MB a 1 MB y sólo imprime las que tienen al
+menos 6 traslaciones distintas (`[skel] RAM43 …` / `[skel] RAM4x4 …`). El recuento de sitios ahora se
+hace sobre la **mejor tirada** (antes usaba la última que hubiera visto). Es la forma de encontrar el
+rig si no vive junto al modelo o a la instancia, que es lo que decía el log del 12/12: con los
+barridos de 0x2000/0x3000 no aparece ninguna tirada 4x3.

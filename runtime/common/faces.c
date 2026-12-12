@@ -214,34 +214,35 @@ static int ortho4(const float *m) {
 /* The longest run of consecutive 4x4 matrices that looks like a rig: orthonormal columns and at least
  * six different translations (a run of identity or null matrices is not a skeleton). */
 static void scan_rig(uint32_t base, uint32_t size, const char *tag) {
-    if (base < 0x08800000u || base > 0x09F00000u) return;
-    int best = 0, best_off = 0, best_distinct = 0;
-    int run = 0, run_off = 0;
-    float tr[32][3];
-    int ntr = 0;
+    if (base < 0x08800000u || base >= 0x0A000000u) return;
+    int best = 0, best_off = 0, run = 0, run_off = 0;
     for (uint32_t off = 0; off + 0x40 <= size; off += 4) {
         const float *m = (const float *)psp_mem_ptr(base + off, 0x40);
         if (!m) break;
         if (ortho4(m)) {
-            if (!run) { run_off = (int)off; ntr = 0; }
+            if (!run) run_off = (int)off;
             run++;
-            if (ntr < 32) { tr[ntr][0] = m[12]; tr[ntr][1] = m[13]; tr[ntr][2] = m[14]; ntr++; }
         } else {
             if (run > best) { best = run; best_off = run_off; }
             run = 0;
         }
     }
     if (run > best) { best = run; best_off = run_off; }
-    for (int i = 0; i < ntr; i++) {                        /* how many different places */
+    int distinct = 0;                                      /* how many different places, in the best run */
+    for (int i = 0; i < best && i < 32; i++) {
+        const float *m = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)i * 0x40, 0x40);
+        if (!m) break;
         int dup = 0;
-        for (int j = 0; j < i && !dup; j++)
-            if (fabsf(tr[i][0] - tr[j][0]) < 0.5f && fabsf(tr[i][1] - tr[j][1]) < 0.5f &&
-                fabsf(tr[i][2] - tr[j][2]) < 0.5f) dup = 1;
-        if (!dup) best_distinct++;
+        for (int j = 0; j < i && !dup; j++) {
+            const float *n = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)j * 0x40, 0x40);
+            if (n && fabsf(m[12] - n[12]) < 0.5f && fabsf(m[13] - n[13]) < 0.5f &&
+                fabsf(m[14] - n[14]) < 0.5f) dup = 1;
+        }
+        if (!dup) distinct++;
     }
-    if (best >= 6) {
-        fprintf(stderr, "[skel]   %s %08X: %d matrices in a row at +0x%03X, %d sitios",
-                tag, base, best, best_off, best_distinct);
+    if (best >= 8 && distinct >= 6) {
+        fprintf(stderr, "[skel]   %s %08X: %d matrices 4x4 in a row at +0x%03X, %d sitios",
+                tag, base, best, best_off, distinct);
         for (int i = 0; i < best && i < 20; i++) {
             const float *m = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)i * 0x40, 0x40);
             if (!m) break;
@@ -268,33 +269,35 @@ static int ortho3(const float *m) {
 }
 
 static void scan_rig43(uint32_t base, uint32_t size, const char *tag) {
-    if (base < 0x08800000u || base > 0x09F00000u) return;
-    int best = 0, best_off = 0, best_distinct = 0, run = 0, run_off = 0;
-    float tr[32][3];
-    int ntr = 0;
+    if (base < 0x08800000u || base >= 0x0A000000u) return;
+    int best = 0, best_off = 0, run = 0, run_off = 0;
     for (uint32_t off = 0; off + 0x30 <= size; off += 4) {
         const float *m = (const float *)psp_mem_ptr(base + off, 0x30);
         if (!m) break;
         if (ortho3(m)) {
-            if (!run) { run_off = (int)off; ntr = 0; }
+            if (!run) run_off = (int)off;
             run++;
-            if (ntr < 32) { tr[ntr][0] = m[9]; tr[ntr][1] = m[10]; tr[ntr][2] = m[11]; ntr++; }
         } else {
             if (run > best) { best = run; best_off = run_off; }
             run = 0;
         }
     }
     if (run > best) { best = run; best_off = run_off; }
-    for (int i = 0; i < ntr; i++) {
+    int distinct = 0;
+    for (int i = 0; i < best && i < 32; i++) {
+        const float *m = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)i * 0x30, 0x30);
+        if (!m) break;
         int dup = 0;
-        for (int j = 0; j < i && !dup; j++)
-            if (fabsf(tr[i][0] - tr[j][0]) < 0.5f && fabsf(tr[i][1] - tr[j][1]) < 0.5f &&
-                fabsf(tr[i][2] - tr[j][2]) < 0.5f) dup = 1;
-        if (!dup) best_distinct++;
+        for (int j = 0; j < i && !dup; j++) {
+            const float *n = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)j * 0x30, 0x30);
+            if (n && fabsf(m[9] - n[9]) < 0.5f && fabsf(m[10] - n[10]) < 0.5f &&
+                fabsf(m[11] - n[11]) < 0.5f) dup = 1;
+        }
+        if (!dup) distinct++;
     }
-    if (best >= 10) {
+    if (best >= 10 && distinct >= 6) {
         fprintf(stderr, "[skel]   %s %08X: %d matrices 4x3 in a row at +0x%03X, %d sitios",
-                tag, base, best, best_off, best_distinct);
+                tag, base, best, best_off, distinct);
         for (int i = 0; i < best && i < 20; i++) {
             const float *m = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)i * 0x30, 0x30);
             if (!m) break;
@@ -304,12 +307,29 @@ static void scan_rig43(uint32_t base, uint32_t size, const char *tag) {
     }
 }
 
+/* PES6_SKEL_LOG=1: one scan of the whole user RAM for the rig, the first time (the matrices may not
+ * live next to the model or the instance: the game builds them per frame and sends them to the VU1).
+ * The rig is a run of 4x3 bone matrices (or 4x4, as the model's bind pose) with distinct translations;
+ * a whole-RAM pass costs a second once, and the line says where it is (docs/48). */
+static void scan_all_ram(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    fprintf(stderr, "[skel] barrido de la RAM (una vez)...\n");
+    for (uint32_t base = 0x08800000u; base < 0x0A000000u; base += 0x0FF000u) {
+        scan_rig43(base, 0x100000, "RAM43 ");
+        scan_rig(base, 0x100000, "RAM4x4");
+    }
+    fprintf(stderr, "[skel] fin del barrido\n");
+}
+
 static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     static uint32_t seen[32];
     static int nseen;
     for (int i = 0; i < nseen; i++) if (seen[i] == model) return;
     if (nseen < 32) seen[nseen++] = model;
     fprintf(stderr, "[skel] model %08X instance %08X matrix %08X\n", model, inst, mtx);
+    scan_all_ram();
     scan_rig(model, 0x2000, "modelo ");
     scan_rig(inst, 0x2000, "instanc");
     scan_rig(mtx & 0xFFFFFFFCu, 0x1000, "matriz ");
