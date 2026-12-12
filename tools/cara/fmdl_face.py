@@ -228,6 +228,10 @@ def main():
     ap.add_argument("--ojos", help="entrada de cara de PES 6 PSP (0_text.afs) de donde salen los 16 vertices de ojos")
     ap.add_argument("--flip-y", action="store_true", help="invierte Y (el modelo del juego va con Y hacia abajo)")
     ap.add_argument("--ref", help="cara de PES 6 PC (.bin) de referencia: escala por su altura y alinea menton/nariz")
+    ap.add_argument("--ref-unit", type=float, default=16.0, help="unidades de la cara de PC por unidad int16 (16 medido)")
+    ap.add_argument("--ref-scale", type=float, default=0.0, help="escala propia (0 = la que da la altura de la referencia)")
+    ap.add_argument("--ring", type=float, default=90.0, help="radio del anillo del cuello (int16; la cara de PC: 90; 0 = sin encoger)")
+    ap.add_argument("--shift", default="0,0,0", help="desplazamiento final x,y,z en int16")
     ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
@@ -317,6 +321,13 @@ def main():
         for i in ring:
             if nb[i]:
                 V[i] = 0.5 * V[i] + 0.25 * (V[nb[i][0]] + V[nb[i][1]])
+    if ring and a.ring > 0:              # el cuello de la cara de PC es un agujero pequeno (r=90)
+        cen0 = V[ring].mean(0)
+        rr = np.hypot(V[ring][:, 0] - cen0[0], V[ring][:, 2] - cen0[2]).mean()
+        if rr > 0:
+            k = a.ring / rr
+            V[ring, 0] = cen0[0] + (V[ring][:, 0] - cen0[0]) * k
+            V[ring, 2] = cen0[2] + (V[ring][:, 2] - cen0[2]) * k
     if ring:
         cen = V[ring].mean(0)
         cuv = VU[ring].mean(0)
@@ -341,14 +352,18 @@ def main():
         VU[:len(VU) - ne] *= 0.75
         if ne:
             VU[len(VU) - ne:] = 0.75 + VU[len(VU) - ne:] * 0.25
+    sx, sy, sz = (float(v) for v in a.shift.split(","))
+    V[:, 0] += sx
+    V[:, 1] += sy
+    V[:, 2] += sz
     if a.flip_y:                        # el espacio de la cara del juego tiene Y hacia abajo
         V[:, 1] = -V[:, 1]
         N[:, 1] = -N[:, 1]
     if a.ref:
-        R = cara_pc(a.ref) * 16.0        # unidades de PC -> int16 de la cara del juego
+        R = cara_pc(a.ref) * a.ref_unit  # unidades de PC -> int16 de la cara del juego
         rh = R[:, 1].max() - R[:, 1].min()
         oh = V[:, 1].max() - V[:, 1].min()
-        s = rh / oh if oh > 0 else 1.0
+        s = a.ref_scale if a.ref_scale > 0 else (rh / oh if oh > 0 else 1.0)
         ao = np.array([V[:, 0].max(), V[:, 1].max(), 0.5 * (V[:, 2].min() + V[:, 2].max())])
         ar = np.array([R[:, 0].max(), R[:, 1].max(), 0.5 * (R[:, 2].min() + R[:, 2].max())])
         V = (V - ao) * s + ar

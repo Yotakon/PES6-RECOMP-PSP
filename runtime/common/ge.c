@@ -2089,7 +2089,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         drawable = 0;
     }
 
-    if (drawable && g_mesh_skip && g_node == g_mesh_node) {   /* the head is drawn by the mod mesh */
+    if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
         drawable = 0;
         g_mesh_skipped++;
     }
