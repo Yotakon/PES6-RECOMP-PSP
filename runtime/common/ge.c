@@ -2153,7 +2153,8 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 fprintf(stderr, "[bone] nodo %08X huesos %d:", g_node, f.nweights);
                 for (int b = 0; b < f.nweights && b < 8; b++)
                     fprintf(stderr, " (%.2f %.2f %.2f)", S.bone[b * 12 + 9], S.bone[b * 12 + 10], S.bone[b * 12 + 11]);
-                fprintf(stderr, " verts %u\n", count);
+                fprintf(stderr, " verts %u tex %dx%d mundo %.1f %.1f %.1f\n", count, c.tex.w, c.tex.h,
+                        S.world[9], S.world[10], S.world[11]);
             }
         }
 

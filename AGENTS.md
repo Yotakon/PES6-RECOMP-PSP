@@ -766,6 +766,13 @@ tiempo (no espera al otro); la red irregular se ve como correcciones del movimie
 retraso (p90 18 % → 9 %). Protocolo `P6N3`. **Falta: probar con dos teléfonos** (el usuario
 consigue el segundo); después, mods de código cargables (pedido del usuario). Idea a futuro: lockstep/rollback por entradas, investigado en `docs/27-rollback.md` (sin implementar).
 
+**11/12 — Kitserver por `uni/` (docs/38 §2, docs/45):** el fork pasa a usar el nombre de Kitserver
+(`uni/`) para las equipaciones, no `kits/`. `patch.c|h`: `PATCH_UNI` (`"uni"` en `replaces`), `check_uni`
+(exige `uni/map.txt`, solo PNG y texto) y un zip «a lo bruto» con `uni/`, `GDB/uni/` o
+`kitserver/GDB/uni/` se instala como `mods/<id>/uni/`; el resto del GDB se rechaza con su motivo.
+`kits.c` ya lo dibujaba. Probado con zips sintéticos; `tools/patch_test.sh` sin correr aquí (no hay
+`data/pes6.iso` ni `mods/` en esta copia).
+
 **Parches PECH (2026-10-19, `docs/28`):** a petición del usuario (liga chilena del año que quiera, varias temporadas). El option file de PES6 PC se descifra (`tools/pes6_pcof.py`) y se pasa al guardado de la PSP (`tools/pcof_to_psp.py`: bloques 3–8 a −336, nombres de liga); `tools/league_version.sh` arma la versión. **PECH 2026 hecho y jugado en desktop** (`mods/pech2026/`).
 Escudos: bancos `.flg` del disco sustituidos (`mods/<id>/afs/`, `afs_mods.c`, `tools/pes6_flg.py`,
 `tools/pech_crests.py`). Colores de equipación: `tools/pech_look.py`. Equipaciones HD:

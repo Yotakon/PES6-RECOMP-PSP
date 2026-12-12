@@ -8,7 +8,7 @@ Fuente de la lógica: rama `pes6-kitserver` de `Yotakon/PES-PSP` (`pes6-kitserve
 | Carpeta | Contenido | Estado |
 |---|---|---|
 | `afs/0_text/<entrada>.bin` | reemplaza la entrada N de `0_text.afs` (AFS2FS; si es más larga se corta) | hecho (`afs_mods.c`) |
-| `uni/map.txt` + `<carpeta>/{pa,pb,ga,gb}/all.png` | kits por PNG (entradas K = `5606 + 12*ID + 3*ranura`, 256x128 + 128x64) | **hecho (fase 1)**: ver al final |
+| `uni/map.txt` + `<carpeta>/{pa,pb,ga,gb}/all.png` | kits por PNG (entradas K = `5606 + 12*ID + 3*ranura`, 256x128 + 128x64) | **hecho**: motor (`kits.c`) e importador (`uni/`, 11/12) |
 | `faces/map.txt`, `hair/map.txt` | `<id jugador>,"archivo.bin"` (el pelo, 3.er campo = transparencia) | pendiente |
 | `boots/map.txt` | `<id jugador>,"archivo.png"` | pendiente |
 | `balls/map.txt`, `balls/mdl/` | `"nombre","modelo","textura.png"`; modelo solo si está en `mdl/`, si no `@N` (balón N del juego) | pendiente |
@@ -154,6 +154,12 @@ uni/<carpeta>/<ga|gb|pa|pb>/shirt.png   (o all.png; shirt tiene prioridad)
 El PNG puede ser de cualquier tamaño: 512×256 (el de Kitserver) se reduce por promedio de área a
 256×128, y de ahí salen también el 128×64 de lejos y el 64×128 de guantes. 16 bits e imágenes
 entrelazadas se rechazan (se guardan en 8 bits).
+
+**Cómo entra el mod.** La carpeta es `uni/` (el nombre de Kitserver), también dentro de un parche:
+el importador (`patch.c`, 11/12) acepta un zip con `uni/` o con `GDB/uni/` (o `kitserver/GDB/uni/`) y lo
+guarda como `mods/<id>/uni/`; el resto del GDB (caras, pelo, botas: archivos de PC) se rechaza nombrando el
+primer miembro que no sirve. `replaces` lo declara como `"uni"`. Fuera de la app, `tools/gdb_uni_import.py`
+sigue sirviendo para convertir un GDB entero.
 
 **Cómo llega al juego.** El port ve cada lectura del disco (`psp_io_disc_read_notify`, en
 `hle/iofilemgr.c`) y resuelve a qué entrada de `0_text.afs` pertenece con su directorio

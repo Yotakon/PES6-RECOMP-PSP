@@ -58,7 +58,16 @@ mk('bad_two_json.zip', [('a/mod.json', meta().encode()), ('b/mod.json', meta().e
 mk('Parche Bruto 2027.zip', [('Parche/ULES00476PATCH/DATA.BIN', os.path.join(save, 'DATA.BIN')),
                              ('Parche/ULES00476PATCH/PARAM.BIN', os.path.join(save, 'PARAM.BIN')), ('Parche/leeme.txt', b'x')])
 mk('raw_pc_afs.zip', [('dat/0_text.afs', b'AFS\0' + struct.pack('<I', 3) + b'\0' * 4096)])
-mk('raw_kitserver.zip', [('kitserver/GDB/uni/123/ga/all.png', b'png'), ('readme.txt', b'x')])
+# uni/: the kits, as Kitserver keeps them (docs/45)
+png = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
+mk('raw_uni.zip', [('uni/map.txt', b'500,"arsenal"\n'), ('uni/arsenal/pa/all.png', png)])
+mk('raw_gdb_uni.zip', [('kitserver/GDB/uni/map.txt', b'500,"arsenal"\n'),
+                       ('kitserver/GDB/uni/arsenal/pb/shirt.png', png)])
+mk('ok_json_uni.zip', [('mod.json', meta(replaces=['uni']).encode()),
+                       ('uni/map.txt', b'500,"arsenal"\n'), ('uni/arsenal/pa/config.txt', b'model=12\n')])
+mk('bad_uni_nomap.zip', [('uni/arsenal/pa/all.png', png)])
+mk('bad_uni_ext.zip', [('uni/map.txt', b'500,"arsenal"\n'), ('uni/arsenal/pa/all.bmp', b'x')])
+mk('raw_kitserver.zip', [('kitserver/GDB/faces/1234.bin', b'x')])
 mk('raw_pcof.zip', [('save/KONAMI-WIN32PES6OPT', b'\0' * 100)])
 mk('raw_dkz.zip', [('kits/a.dkz', b'\0' * 100)])
 mk('raw_unknown.zip', [('setup.exe', b'MZ')])
@@ -154,8 +163,13 @@ check REFUSED  "JSON"               import "$M" "$ISO" "$I/bad_json.zip"
 check REFUSED  "cifrado"            import "$M" "$ISO" "$I/bad_save_size.zip"
 check REFUSED  "mas de un"          import "$M" "$ISO" "$I/bad_two_json.zip"
 check ACCEPTED "instalado"          import "$M" "$ISO" "$I/Parche Bruto 2027.zip"
+check ACCEPTED "instalado"          import "$M" "$ISO" "$I/raw_uni.zip"
+check ACCEPTED "instalado"          import "$M" "$ISO" "$I/raw_gdb_uni.zip"
+check ACCEPTED "instalado"          import "$M" "$ISO" "$I/ok_json_uni.zip"
+check REFUSED  "falta uni/map.txt"  import "$M" "$ISO" "$I/bad_uni_nomap.zip"
+check REFUSED  "solo van PNG"       import "$M" "$ISO" "$I/bad_uni_ext.zip"
 check REFUSED  "PC o PS2"           import "$M" "$ISO" "$I/raw_pc_afs.zip"
-check REFUSED  "Kitserver"          import "$M" "$ISO" "$I/raw_kitserver.zip"
+check REFUSED  "solo se importa uni" import "$M" "$ISO" "$I/raw_kitserver.zip"
 check REFUSED  "tamano es otro"     import "$M" "$ISO" "$I/raw_pcof.zip"
 check REFUSED  "dkz"                import "$M" "$ISO" "$I/raw_dkz.zip"
 check REFUSED  "setup.exe"          import "$M" "$ISO" "$I/raw_unknown.zip"

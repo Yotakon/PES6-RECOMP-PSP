@@ -77,12 +77,12 @@ Fuente: manual de Kitserver 6 (`kitserver6/docs/manual.html`, kitserver.mapote.c
 ```
 <mods>/<id>/
   mod.json   save/   afs/   commentary/            (como hoy)
-  kits/map.txt                                     <id equipo>,"<carpeta>"   (comillas obligatorias)
-  kits/<carpeta>/<equipo>/
+  uni/map.txt                                      <id equipo>,"<carpeta>"   (comillas obligatorias)
+  uni/<carpeta>/<equipo>/
       pa/ pb/  ga/ gb/                             1.ª y 2.ª de jugador y de portero (los guantes del portero van aquí)
       p<extra>/ g<extra>/                          kits extra (px-azul, gc...): cualquier nombre que empiece por p o g
       <kit>/all.png  font.png  shirt.png shorts.png socks.png  config.txt
-  kits/masks/   kits/overlay/                      máscaras (PNG de 8 bits) y overlays con alfa
+  uni/masks/   uni/overlay/                        máscaras (PNG de 8 bits) y overlays con alfa
   balls/map.txt                                    "<nombre>","<modelo>","<textura>"   (modelo relativo a balls/mdl/)
   balls/home_map.txt                               <id equipo>,"<nombre de balón>"
   balls/mdl/<modelo>.glb   balls/<textura>.png

@@ -210,7 +210,7 @@ static int valid_id(const char *id) {
 
 static const struct { const char *name; unsigned bit; } REPLACES[] = {
     { "save", PATCH_SAVE }, { "afs", PATCH_AFS }, { "textures", PATCH_TEXTURES },
-    { "faces", PATCH_FACES }, { "commentary", PATCH_COMMENTARY },
+    { "faces", PATCH_FACES }, { "commentary", PATCH_COMMENTARY }, { "uni", PATCH_UNI },
 };
 #define NREPLACES (int)(sizeof REPLACES / sizeof REPLACES[0])
 
@@ -1144,6 +1144,42 @@ static int check_flat(pes6_patch_job *job, const char *dir, const char *what) {
     return ok ? 0 : -1;
 }
 
+/* uni/: the kits of the mod, laid out as Kitserver 6 does (docs/45): uni/map.txt names the
+ * folder of each team and inside it pa/pb/ga/gb keep the PNGs and config.txt. PNG and text
+ * only: the images are what kits.c turns into the kit of the game. */
+static int check_uni(pes6_patch_job *job, const char *dir) {
+    char map[1200];
+    snprintf(map, sizeof map, "%s/map.txt", dir);
+    if (!is_file(map)) {
+        say(job, "%s", L("uni/map.txt is missing (the teams and their folders).", "falta uni/map.txt (los equipos y sus carpetas)."));
+        return -1;
+    }
+    struct { DIR *d; char path[1400]; } st[16];
+    int depth = 0, ok = 1;
+    snprintf(st[0].path, sizeof st[0].path, "%s", dir);
+    st[depth++].d = opendir(dir);
+    while (ok && depth > 0) {
+        DIR *d = st[depth - 1].d;
+        struct dirent *e = d ? readdir(d) : NULL;
+        if (d && !e) { closedir(d); depth--; continue; }
+        if (!d) { depth--; continue; }
+        if (e->d_name[0] == '.') continue;
+        char p[2000];
+        snprintf(p, sizeof p, "%s/%s", st[depth - 1].path, e->d_name);
+        if (is_dir(p)) {
+            if (depth == (int)(sizeof st / sizeof st[0])) { say(job, "%s", L("uni/: folders too deep.", "uni/: carpetas demasiado profundas.")); ok = 0; }
+            else { snprintf(st[depth].path, sizeof st[depth].path, "%s", p); st[depth++].d = opendir(p); }
+        } else if (!ends_with(e->d_name, ".png") && !ends_with(e->d_name, ".txt")) {
+            say(job, L("uni/%s: only PNG and text files go there (docs/45).", "uni/%s: ahi solo van PNG y texto (docs/45)."),
+                p + strlen(dir) + 1);
+            ok = 0;
+        }
+    }
+    for (int i = 0; i < depth; i++)
+        if (st[i].d) closedir(st[i].d);
+    return ok ? 0 : -1;
+}
+
 static int check_tree(pes6_patch_job *job, const char *root, const pes6_patch *p, const disc_fd *disc) {
     DIR *d = opendir(root);
     unsigned seen = 0;
@@ -1162,14 +1198,15 @@ static int check_tree(pes6_patch_job *job, const char *root, const pes6_patch *p
         const unsigned bit = replaces_bit(e->d_name);
         if (!bit || !(p->replaces & bit)) {
             say(job, bit ? L("%s/ is there but not in \"replaces\".", "%s/ esta pero no figura en \"replaces\".")
-                         : L("%s/: unknown folder (save, afs, textures, faces, commentary).",
-                             "%s/: carpeta desconocida (save, afs, textures, faces, commentary)."), e->d_name);
+                         : L("%s/: unknown folder (save, afs, textures, faces, commentary, uni).",
+                             "%s/: carpeta desconocida (save, afs, textures, faces, commentary, uni)."), e->d_name);
             ok = 0;
             break;
         }
         seen |= bit;
         if (bit == PATCH_SAVE) ok = check_save(job, sub) == 0;
         else if (bit == PATCH_AFS) ok = check_afs(job, sub, disc) == 0;
+        else if (bit == PATCH_UNI) ok = check_uni(job, sub) == 0;
         else ok = check_flat(job, sub, e->d_name) == 0;
     }
     if (d) closedir(d);
@@ -1414,13 +1451,27 @@ static int import_zip_json(pes6_patch_job *job, zipf *z, int at, const char *mod
     return ok ? 0 : -1;
 }
 
+/* The tail after the first "uni/" segment of a zip member: Kitserver 6 keeps its kits there
+ * (uni/, GDB/uni/, kitserver/GDB/uni/), and that is the folder a patch keeps (docs/45).
+ * NULL when the member is not under one. */
+static const char *uni_tail(const char *name) {
+    for (const char *p = name; *p;) {
+        const char *s = strchr(p, '/');
+        const size_t n = s ? (size_t)(s - p) : strlen(p);
+        if (n == 3 && !strncasecmp(p, "uni", 3)) return s ? s + 1 : p + n;
+        if (!s) break;
+        p = s + 1;
+    }
+    return NULL;
+}
+
 /* What a member of a raw zip is (docs/38 §4). */
-enum { RAW_IGNORE, RAW_AFS, RAW_SAVE, RAW_PCOF, RAW_KITSERVER, RAW_DKZ, RAW_UNKNOWN };
+enum { RAW_IGNORE, RAW_AFS, RAW_SAVE, RAW_PCOF, RAW_UNI, RAW_KITSERVER, RAW_DKZ, RAW_UNKNOWN };
 
 static int raw_kind(const char *name) {
     const char *b = base_name(name);
-    if (!strncasecmp(name, "uni/", 4) || strstr(name, "/uni/") || !strncasecmp(name, "GDB/", 4) || strstr(name, "/GDB/") ||
-        strcasestr(name, "kitserver"))
+    if (uni_tail(name)) return RAW_UNI;
+    if (!strncasecmp(name, "GDB/", 4) || strstr(name, "/GDB/") || strcasestr(name, "kitserver"))
         return RAW_KITSERVER;
     if (ends_with(b, ".dkz")) return RAW_DKZ;
     if (pcof_name(b)) return RAW_PCOF;
@@ -1439,8 +1490,8 @@ static int import_zip_raw(pes6_patch_job *job, zipf *z, const char *zip_name, co
         if (e->dir) continue;
         switch (raw_kind(e->name)) {
         case RAW_KITSERVER:
-            say(job, "%s", L("Kitserver kits: not importable yet (the app needs to know each team's kit, docs/38).",
-                             "Equipaciones de Kitserver: aun no se importan (la app debe saber el uniforme de cada equipo, docs/38)."));
+            say(job, "%s", L("Kitserver: only uni/ (the kits) is imported; faces, hair and boots there are PC files (docs/45).",
+                             "Kitserver: solo se importa uni/ (las equipaciones); caras, pelo y botas de ahi son de PC (docs/45)."));
             return -1;
         case RAW_DKZ:
             say(job, L("%s: a PES PC texture (.dkz), not a PSP one.", "%s: es una textura de PES PC (.dkz), no de PSP."), base_name(e->name));
@@ -1509,6 +1560,12 @@ static int import_zip_raw(pes6_patch_job *job, zipf *z, const char *zip_name, co
             remove(path);
             if (!ok) break;
             p.replaces |= PATCH_SAVE;
+        } else if (kind == RAW_UNI) {               /* uni/ keeps its Kitserver layout, whatever it came in (GDB/uni/) */
+            const char *rel = uni_tail(e->name);
+            if (!rel || !*rel || !safe_path(rel)) { say(job, L("%s: unsafe path.", "%s: ruta no segura."), e->name); ok = 0; break; }
+            snprintf(path, sizeof path, "%s/uni/%s", stage, rel);
+            if (zip_extract(job, z, e, path) != 0) { ok = 0; break; }
+            p.replaces |= PATCH_UNI;
         } else if (kind == RAW_SAVE) {
             const char *folder = strcasestr(e->name, PES6_PATCH_BASE);
             snprintf(path, sizeof path, "%s/save/%s", stage, folder);
@@ -1517,6 +1574,10 @@ static int import_zip_raw(pes6_patch_job *job, zipf *z, const char *zip_name, co
         }
     }
     if (ok && !p.replaces) { say(job, "%s", L("Nothing in the zip a patch can use.", "No hay nada en el zip que sirva para un parche.")); ok = 0; }
+    if (ok && (p.replaces & PATCH_UNI)) {
+        snprintf(path, sizeof path, "%s/uni", stage);
+        ok = check_uni(job, path) == 0;
+    }
     if (ok && (p.replaces & PATCH_SAVE)) {             /* the save's extra files a PSP folder has: dropped */
         snprintf(path, sizeof path, "%s/save", stage);
         ok = check_save(job, path) == 0;

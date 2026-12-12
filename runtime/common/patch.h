@@ -2,7 +2,7 @@
  * bank (docs/38).
  *
  * A patch is a game version (version.h): mods/<id>/ with mod.json (or, from before, version.txt),
- * and its save/, afs/, textures/, faces/, commentary/. The importer takes what the player already
+ * and its save/, afs/, textures/, faces/, uni/, commentary/. The importer takes what the player already
  * has -- a .zip (with a mod.json, or "raw": PSP .afs archives, a save folder), a loose PSP .afs, or
  * a PS2 commentary bank -- checks all of it first and only then puts it in place: it is accepted
  * whole or refused with the reason, never left half done. Nothing of the game's own data is kept:
@@ -16,6 +16,7 @@
 
 enum {                                /* mod.json "replaces" */
     PATCH_SAVE = 1, PATCH_AFS = 2, PATCH_TEXTURES = 4, PATCH_FACES = 8, PATCH_COMMENTARY = 16,
+    PATCH_UNI = 32,                   /* uni/: kits, the way Kitserver 6 keeps them (kits.c, docs/45) */
 };
 enum { PATCH_VOICE_NONE, PATCH_VOICE_OWN, PATCH_VOICE_BASE };   /* mod.json "commentary" */
 

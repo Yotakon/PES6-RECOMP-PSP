@@ -20,13 +20,7 @@
    se aprovecha lo que tiene un conversor: el option file (`tools/pcof_to_psp.py`), los escudos
    (`tools/pech_crests.py`), las caras (`tools/pech_faces.py`) y las equipaciones (punto 2). Esos conversores
    hoy son de Python, para el Mac; hacerlos en el teléfono es trabajo aparte (§8).
-2. **Kitserver no se puede importar con el mecanismo de texturas de hoy.** Las texturas de reemplazo se
-   nombran por el hash de sus texels (`ge.c` §3b). Las equipaciones que el juego arma con los colores del
-   guardado cambian de hash con cada option file. Por eso `tools/pech_kits.py` necesitó jugar partidos y volcar
-   texturas (`tools/kit_dumps.sh`) para PECH 2026. En el teléfono no hay forma de hacer eso al importar. Para que
-   un Kitserver GDB funcione hace falta un gancho que sepa **qué equipo y qué uniforme** se dibuja (como el de
-   las caras, `model_render` en `faces.c`) y cambie la textura por eso, no por hash. Mientras no exista, el
-   importador **reconoce** una carpeta Kitserver y la **rechaza** con ese motivo; no la guarda a medias (§6.4).
+2. **Kitserver se importa por `uni/`.** Las equipaciones no usan el mecanismo de texturas por hash: `kits.c` sabe **qué equipo y qué uniforme** se dibuja (por la entrada del AFS que el juego lee) y pone su PNG en su sitio, como Kitserver 6. El parche las lleva en `uni/` (el nombre de Kitserver), con su `map.txt` y las carpetas `pa/pb/ga/gb`; el importador acepta esa carpeta tal cual, venga sola o dentro de `GDB/uni/`. Lo que **no** se importa es el resto del GDB (caras, pelo, botas: archivos de PC) y se rechaza nombrando el primer miembro que no sirve.
 3. **Un parche no puede agrandar un miembro de una `.afs`.** `afs_mods.c` escribe el reemplazo encima de la
    imagen del disco, en el hueco del miembro original. Un parche de PSP que traiga un miembro más grande se
    rechaza entero. Levantarlo implicaría servir una `.afs` rehecha (otra tabla), no un parche al disco.
@@ -54,6 +48,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
   afs/<archivo>/<slot>.bin  miembros de las .afs del disco reemplazados (afs_mods.c)
   textures/<16 hex>.pam     texturas del GE reemplazadas por hash (ge.c §3b)
   faces/<id jugador>.pam    caras por jugador + faces/index.txt (faces.c)
+  uni/map.txt + <carpeta>/  equipaciones al estilo Kitserver 6 (kits.c, docs/45)
   commentary/<banco>.afs    su comentarista (+ <banco>.txt, el catálogo; names.afs opcional)
 ```
 
@@ -75,7 +70,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
   "version": "1.0.2",
   "description": "Plantillas de la Primera A y B al 1 de febrero de 2027, escudos y caras.",
   "base": "ULES00476",
-  "replaces": ["save", "afs", "textures", "faces", "commentary"],
+  "replaces": ["save", "afs", "textures", "faces", "uni", "commentary"],
   "commentary": "own"
 }
 ```
@@ -91,7 +86,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
 | `version` | no | ≤ 24 bytes, texto libre (`1.0.2`, `2027-02`). |
 | `description` | no | ≤ 400 bytes. |
 | `base` | sí | el juego que modifica: hoy solo `ULES00476` (PES6 PSP Europa, el de `docs/35`). |
-| `replaces` | sí | lista sin repetidos de `save`, `afs`, `textures`, `faces`, `commentary`. **Cada carpeta presente debe estar declarada y cada una declarada debe existir;** si no, rechazado. |
+| `replaces` | sí | lista sin repetidos de `save`, `afs`, `textures`, `faces`, `uni`, `commentary`. **Cada carpeta presente debe estar declarada y cada una declarada debe existir;** si no, rechazado. |
 | `commentary` | no | `own` (su `commentary/`; por defecto si lo declara en `replaces`), `base` (el banco del usuario, §5, sabiendo el problema 5), `none` (por defecto si no). |
 
 Los campos desconocidos se ignoran, para que un parche hecho para una app más nueva siga funcionando si no
@@ -110,6 +105,8 @@ Contenido, comprobado al importar (lo mismo que hace el juego al cargar, para fa
   `afs_mods.c` lo vuelve a comprobar al cargar.
 - **`textures/`:** nombres `<16 hex>.pam`, PAM RGBA (`P7`, `TUPLTYPE RGB_ALPHA`), lados de 8 a 1024.
 - **`faces/`:** `<entero>.pam` más `index.txt`.
+- **`uni/`:** `uni/map.txt` obligatorio (`<id de equipo>,"<carpeta>"`) y, debajo, solo PNG y texto (`config.txt`,
+  `shirt.png`/`all.png`, números, fuente, partes, máscara, overlay; docs/45).
 - **`commentary/`:** un `.afs` de PS2 (`AFS\0`) y su `.txt` con el mismo nombre; `names.afs` opcional.
 - **Tamaño:** se comprueba que quepa en el teléfono antes de escribir nada (lo descomprimido + 64 MB).
 
@@ -147,7 +144,8 @@ miembro.
 | `<nombre>.afs` **con** `AFS\0` | rechazado todo el zip: PC/PS2 (problema 1). Si es un banco de 13 127 clips: «impórtalo en la fila Comentarista» |
 | carpeta `ULES00476*/` con `DATA.BIN` y `PARAM.BIN` | `save/<carpeta>/` (reglas de §2.2) |
 | `KONAMI-WIN32PES6OPT` (option file de PC, en cualquier carpeta) | se convierte a `save/ULES004760013000/` (§8). Un zip con más de una base de datos (dos option files, o uno y un guardado de PSP) se rechaza |
-| carpeta `uni/` o `GDB/uni/` (Kitserver) | rechazado: problema 2 |
+| miembros bajo `uni/` (o `GDB/uni/`, o `kitserver/GDB/uni/`) | `uni/<lo que haya tras uni/>`: las equipaciones (§2, docs/45) |
+| otras carpetas del GDB (`GDB/faces`, `GDB/hair`, `GDB/boots`…) o `*.dkz` | rechazado todo el zip: son archivos de PC |
 | `*.dkz` | rechazado: textura de PES PC, no de la PSP |
 | `*.txt`, `*.md`, `*.nfo`, `*.png`, `*.jpg`, `*.url` sueltos | ignorados |
 | otra cosa | rechazado todo el zip, nombrando el primer miembro desconocido |
@@ -260,7 +258,6 @@ file.
 ## 8b. Fuera de esta tanda
 
 - Escudos y caras de PC en la app.
-- Gancho de equipaciones por equipo y uniforme, y con él Kitserver GDB (`uni/<equipo>/{ga,gb,pa,pb}/`) (problema 2).
 - `.dkz`.
 - Apilar parches.
 - Guardados cifrados de PSP.
@@ -278,7 +275,7 @@ pes6patch delete <mods> <id>
 ```
 
 `tools/patch_test.sh` arma zips de prueba (con `mod.json`, a lo bruto, rutas con `..`, una `.afs` con `AFS\0`, un
-Kitserver, un miembro que no cabe) y comprueba que cada uno se acepta o se rechaza con su mensaje. Usa `data/pes6.iso`
+`uni/` de Kitserver (con y sin `GDB/`), un miembro que no cabe) y comprueba que cada uno se acepta o se rechaza con su mensaje. Usa `data/pes6.iso`
 y, si está, `~/Downloads/e_sound.afs` (`E_SOUND=`). Escribe solo en `build/patchtest/`.
 
 ## 10. Estado (7/11, sin commit)
@@ -291,5 +288,7 @@ y, si está, `~/Downloads/e_sound.afs` (`E_SOUND=`). Escribe solo en `build/patc
   (`[afs] e-text: 1 archive member(s) replaced`); el original habla con el banco importado
   (`build/audio/e_sound.afs … catalogue …/catalogues/e_sound.txt: 2748 entries`); `pech2026` sigue con Palma.
 - Android: compila (`-fsyntax-only` con el NDK); **sin APK ni prueba en el teléfono** (no se pidió).
-- Kitserver y `.dkz`: reconocidos y rechazados con su motivo (problema 2); el importador real necesita el gancho de
-  equipaciones por equipo, que es investigación aparte.
+- **`uni/` (Kitserver) importable (11/12):** `PATCH_UNI` en `patch.c|h`; `check_uni` exige `uni/map.txt` y solo PNG y
+  texto; un zip «a lo bruto» con `GDB/uni/` (o `kitserver/GDB/uni/`) se guarda como `uni/`; el resto del GDB sigue
+  rechazado con su motivo (caras, pelo y botas son archivos de PC, docs/45). Probado con zips sintéticos (aceptado,
+  `GDB/faces` rechazado, `uni/` sin `map.txt` y con `.bmp` rechazados); `kits.c` ya lo dibuja.

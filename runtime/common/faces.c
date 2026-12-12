@@ -185,33 +185,47 @@ static void set_current(uint64_t id, uint64_t texels) {
 
 /* model_render(model, instance, matrix): which match character owns the matrix's node. The answer
  * goes down the GE's queue: the lists drawn from here on are his, whenever they run. */
-/* PES6_SKEL_LOG=1: where the model's skeleton lives. model_render gives the model object (a0) and the
- * matrix it is being drawn with (a2); the body of the model holds its bone matrices (12 floats each,
- * 3 columns and a translation), so the object is scanned once for blocks that look like one. That is the
- * piece the PS2 bodies need to be drawn with the game's rig (docs/48). */
+/* PES6_SKEL_LOG=1: where the model's skeleton lives. The bones of a PES 6 model are 4x4 matrices
+ * (orthonormal columns and a translation), one after another; the object is scanned for the longest
+ * run of them, which is the rig. Knowing where it is lets the PS2 bodies be drawn with the game's
+ * animation (docs/48). */
+static int ortho4(const float *m) {
+    for (int c = 0; c < 3; c++) {
+        const float x = m[c], y = m[4 + c], z = m[8 + c];
+        const float n = sqrtf(x * x + y * y + z * z);
+        if (!(n > 0.50f && n < 2.0f)) return 0;
+    }
+    const float d01 = m[0] * m[4] + m[1] * m[5] + m[2] * m[6];
+    const float d02 = m[0] * m[8] + m[1] * m[9] + m[2] * m[10];
+    const float d12 = m[4] * m[8] + m[5] * m[9] + m[6] * m[10];
+    return fabsf(d01) < 0.30f && fabsf(d02) < 0.30f && fabsf(d12) < 0.30f;
+}
+
+/* The longest run of consecutive 4x4 matrices starting at base (the rig), if there is one. */
+static void scan_rig(uint32_t base, uint32_t size, const char *tag) {
+    if (base < 0x08800000u || base > 0x09F00000u) return;
+    int best = 0, best_off = 0, run = 0, run_off = 0;
+    for (uint32_t off = 0; off + 0x40 <= size; off += 4) {
+        const float *m = (const float *)psp_mem_ptr(base + off, 0x40);
+        if (!m) break;
+        if (ortho4(m)) { if (!run) run_off = (int)off; run++; }
+        else { if (run > best) { best = run; best_off = run_off; } run = 0; }
+    }
+    if (run > best) { best = run; best_off = run_off; }
+    if (best >= 8)
+        fprintf(stderr, "[skel]   %s %08X: %d matrices in a row at +0x%03X (stride 0x40)\n",
+                tag, base, best, best_off);
+}
+
 static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     static uint32_t seen[32];
     static int nseen;
     for (int i = 0; i < nseen; i++) if (seen[i] == model) return;
     if (nseen < 32) seen[nseen++] = model;
     fprintf(stderr, "[skel] model %08X instance %08X matrix %08X\n", model, inst, mtx);
-    const uint32_t base = model & 0x0FFFFFFFu;
-    if (base < 0x08800000u || base > 0x09FF0000u) return;
-    for (uint32_t off = 0; off + 12 * 4 <= 0x2000; off += 4) {
-        const float *f = (const float *)psp_mem_ptr(base + off, 12 * 4);
-        if (!f) break;
-        int ok = 1;
-        for (int c = 0; c < 3 && ok; c++) {
-            const float x = f[c], y = f[3 + c], z = f[6 + c];
-            const float n = sqrtf(x * x + y * y + z * z);
-            if (!(n > 0.8f && n < 1.25f)) ok = 0;
-        }
-        if (!ok) continue;
-        const float d01 = f[0] * f[3] + f[1] * f[4] + f[2] * f[5];
-        const float d02 = f[0] * f[6] + f[1] * f[7] + f[2] * f[8];
-        if (fabsf(d01) > 0.25f || fabsf(d02) > 0.25f) continue;
-        fprintf(stderr, "[skel]   matrix at +0x%03X: t %.0f %.0f %.0f\n", off, f[9], f[10], f[11]);
-    }
+    scan_rig(model, 0x2000, "modelo ");
+    scan_rig(inst, 0x2000, "instanc");
+    scan_rig(mtx & 0xFFFFFFFCu, 0x1000, "matriz ");
 }
 
 static void faces_model_render(void) {
