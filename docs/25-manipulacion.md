@@ -278,3 +278,10 @@ el juego hace gradual (el alejamiento del inicio, una repetición corta) y **de 
 de golpe: al salir de un tiro libre el juego **corta** a la cámara del partido, y el suavizado de tiempo
 que había encima convertía ese corte en un alejamiento animado que el juego no hace. Ya no hay suavizado
 de tiempo (desaparece `PES6_CAM_SMOOTH`): cada cuadro aplica el peso que toca.
+
+**Entrenamiento y gol más suave (12/12/2026, petición del usuario).** En la escena de **entrenamiento**
+(14) el juego no lleva la fase del partido, así que la puerta devolvía la cámara del juego: ahora, si la
+escena es entrenamiento, se aplica la nuestra **con la rampa** (distancia del ajuste a la altura de
+juego y focal PS2 en el ojo bajo), de modo que sus **córners y saques de falta** tengan la vista PS2. La
+entrada de la cinemática del **gol** pasa de 5 % a **2,5 % por cuadro** (~1,2 s al 90 %), más lenta y
+suave.
