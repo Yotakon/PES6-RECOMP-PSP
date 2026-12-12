@@ -190,9 +190,13 @@ static float camera_gate(void) {
         return 1.0f;
     }
     if (ph < 0) return 0.0f;                             /* the match's own loading: the game's camera */
+    /* The stop of the goal (cause 2): its celebration and the replay are the game's cameras, with their
+     * close-ups and their crane shots, and they keep the game's view whole (the user asked for it). The
+     * weight is not used here: it would leave part of ours on the crane's intermediate focals. */
+    if (ph == 12 && psp_read8(0x08A2FEFEu) == 2) return 0.0f;
     /* The rest of the match: our camera on the match camera (the only one whose focal does not change)
-     * and the game's on its cinematics (a card, a change, the celebration and the replay) and on their
-     * close-ups and long shots, which the game does not place for a farther eye. */
+     * and the game's on its cinematics (a card, a change) and on their close-ups and long shots, which
+     * the game does not place for a farther eye. */
     if (ph == 13 || ph == 14) g_cam_ramp = 1;            /* the set pieces keep the low-eye focal */
     return camera_weight(fov);
 }
