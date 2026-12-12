@@ -1,0 +1,185 @@
+LISTA DE EQUIPOS DE PES 6 PSP (ULES00476) Y SU ID DE KIT
+==============================================================
+
+id   = indice del equipo en la tabla del juego (0x089AA89C); es el mismo que usa el
+       kit: entrada K de 0_text.afs = 5606 + 12*id + 3*ranura.
+       ranuras: ga 0, gb 3 (porteros, 3 imagenes), pa 6, pb 9 (jugadores, 2 imagenes).
+tipo = seleccion (0-63, incluidas las clasicas) | club (64 en adelante).
+
+TEXTURAS: 2:1. PSP 256x128 (+128x64); PS2 512x256 (el mismo atlas al doble);
+HD de Kitserver 1024x512. NO se usan cuadradas.
+El ORDEN DE EQUIPOS DEL PS2 NO ES EL MISMO que el de la PSP: el id de arriba es el de
+PSP; para sacar el kit equivalente de PS2 hay que emparejarlos por la imagen
+(pes6_kbin.py match, de PES-PSP).
+
+  id  tipo       ga    gb    pa    pb    NOMBRE
+--------------------------------------------------------------
+   0  seleccion   5606  5609  5612  5615  Austria
+   1  seleccion   5618  5621  5624  5627  Belgium
+   2  seleccion   5630  5633  5636  5639  Bulgaria
+   3  seleccion   5642  5645  5648  5651  Croatia
+   4  seleccion   5654  5657  5660  5663  Czech Republic
+   5  seleccion   5666  5669  5672  5675  Denmark
+   6  seleccion   5678  5681  5684  5687  England
+   7  seleccion   5690  5693  5696  5699  Finland
+   8  seleccion   5702  5705  5708  5711  France
+   9  seleccion   5714  5717  5720  5723  Germany
+  10  seleccion   5726  5729  5732  5735  Greece
+  11  seleccion   5738  5741  5744  5747  Hungary
+  12  seleccion   5750  5753  5756  5759  Ireland ("Eire")
+  13  seleccion   5762  5765  5768  5771  Italy
+  14  seleccion   5774  5777  5780  5783  Latvia
+  15  seleccion   5786  5789  5792  5795  Netherlands
+  16  seleccion   5798  5801  5804  5807  Northern Ireland
+  17  seleccion   5810  5813  5816  5819  Norway
+  18  seleccion   5822  5825  5828  5831  Poland
+  19  seleccion   5834  5837  5840  5843  Portugal
+  20  seleccion   5846  5849  5852  5855  Romania
+  21  seleccion   5858  5861  5864  5867  Russia
+  22  seleccion   5870  5873  5876  5879  Scotland
+  23  seleccion   5882  5885  5888  5891  Serbia and Montenegro
+  24  seleccion   5894  5897  5900  5903  Slovakia
+  25  seleccion   5906  5909  5912  5915  Slovenia
+  26  seleccion   5918  5921  5924  5927  Spain
+  27  seleccion   5930  5933  5936  5939  Sweden
+  28  seleccion   5942  5945  5948  5951  Switzerland
+  29  seleccion   5954  5957  5960  5963  Turkey
+  30  seleccion   5966  5969  5972  5975  Ukraine
+  31  seleccion   5978  5981  5984  5987  Wales
+  33  seleccion   6002  6005  6008  6011  Cameroon
+  34  seleccion   6014  6017  6020  6023  Cote d'Ivoire
+  36  seleccion   6038  6041  6044  6047  Nigeria
+  37  seleccion   6050  6053  6056  6059  South Africa
+  39  seleccion   6074  6077  6080  6083  Tunisia
+  40  seleccion   6086  6089  6092  6095  Costa Rica
+  41  seleccion   6098  6101  6104  6107  Mexico
+  42  seleccion   6110  6113  6116  6119  Trinidad and Tobago
+  43  seleccion   6122  6125  6128  6131  United States
+  44  seleccion   6134  6137  6140  6143  Argentina
+  45  seleccion   6146  6149  6152  6155  Brazil
+  46  seleccion   6158  6161  6164  6167  Chile
+  47  seleccion   6170  6173  6176  6179  Colombia
+  48  seleccion   6182  6185  6188  6191  Ecuador
+  49  seleccion   6194  6197  6200  6203  Paraguay
+  50  seleccion   6206  6209  6212  6215  Peru
+  51  seleccion   6218  6221  6224  6227  Uruguay
+  52  seleccion   6230  6233  6236  6239  Iran
+  53  seleccion   6242  6245  6248  6251  Japan
+  54  seleccion   6254  6257  6260  6263  Saudi Arabia
+  55  seleccion   6266  6269  6272  6275  South Korea
+  56  seleccion   6278  6281  6284  6287  Australia
+  57  seleccion   6290  6293  6296  6299  Classic England
+  58  seleccion   6302  6305  6308  6311  Classic France
+  59  seleccion   6314  6317  6320  6323  Classic Germany
+  60  seleccion   6326  6329  6332  6335  Classic Italy
+  61  seleccion   6338  6341  6344  6347  Classic Netherlands
+  62  seleccion   6350  6353  6356  6359  Classic Argentina
+  63  seleccion   6362  6365  6368  6371  Classic Brazil
+  64  club        6374  6377  6380  6383  Arsenal
+  65  club        6386  6389  6392  6395  West Midlands Village
+  66  club        6398  6401  6404  6407  Lancashire
+  67  club        6410  6413  6416  6419  Middlebrook
+  68  club        6422  6425  6428  6431  South East London Reds
+  69  club        6434  6437  6440  6443  London FC: the bank says "Chelsea"
+  70  club        6446  6449  6452  6455  Merseyside Blue
+  71  club        6458  6461  6464  6467  West London White
+  72  club        6470  6473  6476  6479  Merseyside Red
+  73  club        6482  6485  6488  6491  Man Blue
+  74  club        6494  6497  6500  6503  Manchester United: the bank says "Man Red"
+  75  club        6506  6509  6512  6515  Teesside
+  76  club        6518  6521  6524  6527  Tyneside
+  77  club        6530  6533  6536  6539  Pompy
+  80  club        6566  6569  6572  6575  North East London
+  84  club        6614  6617  6620  6623  AJ Auxerre: Bourgogne
+  85  club        6626  6629  6632  6635  Bordeaux: Aquitaine
+  86  club        6638  6641  6644  6647  Le Mans: Sarthe
+  87  club        6650  6653  6656  6659  RC Lens: Pas de Calais
+  88  club        6662  6665  6668  6671  Lille: Nord
+  90  club        6686  6689  6692  6695  Lyon: Rhône
+  91  club        6698  6701  6704  6707  Marseille: Bouches du Rhône
+  94  club        6734  6737  6740  6743  Nantes: Loire Océan
+  95  club        6746  6749  6752  6755  Nice: Alpes Maritimes
+  96  club        6758  6761  6764  6767  Paris Saint-Germain: Île de France
+  97  club        6770  6773  6776  6779  Rennes: Bretagne
+ 100  club        6806  6809  6812  6815  Sochaux: Franche-Comté
+ 101  club        6818  6821  6824  6827  Toulouse: Garonne
+ 105  club        6866  6869  6872  6875  Atalanta
+ 106  club        6878  6881  6884  6887  Cagliari
+ 108  club        6902  6905  6908  6911  Chievo Verona
+ 110  club        6926  6929  6932  6935  Fiorentina
+ 111  club        6938  6941  6944  6947  Inter
+ 112  club        6950  6953  6956  6959  Lazio
+ 113  club        6962  6965  6968  6971  Livorno
+ 114  club        6974  6977  6980  6983  Messina
+ 115  club        6986  6989  6992  6995  A.C. Milan
+ 116  club        6998  7001  7004  7007  Palermo
+ 117  club        7010  7013  7016  7019  Parma
+ 118  club        7022  7025  7028  7031  Reggina
+ 119  club        7034  7037  7040  7043  A.S. Roma
+ 120  club        7046  7049  7052  7055  Sampdoria
+ 121  club        7058  7061  7064  7067  Siena
+ 123  club        7082  7085  7088  7091  Udinese
+ 124  club        7094  7097  7100  7103  ADO Den Haag
+ 125  club        7106  7109  7112  7115  Ajax
+ 126  club        7118  7121  7124  7127  AZ
+ 128  club        7142  7145  7148  7151  Feyenoord
+ 129  club        7154  7157  7160  7163  FC Groningen
+ 130  club        7166  7169  7172  7175  SC Heerenveen
+ 131  club        7178  7181  7184  7187  Heracles Almelo
+ 132  club        7190  7193  7196  7199  NAC Breda
+ 133  club        7202  7205  7208  7211  N.E.C.
+ 134  club        7214  7217  7220  7223  PSV
+ 135  club        7226  7229  7232  7235  RKC Waalwijk
+ 136  club        7238  7241  7244  7247  Roda JC
+ 137  club        7250  7253  7256  7259  Sparta Rotterdam
+ 138  club        7262  7265  7268  7271  FC Twente
+ 139  club        7274  7277  7280  7283  FC Utrecht
+ 140  club        7286  7289  7292  7295  Vitesse
+ 141  club        7298  7301  7304  7307  Willem II
+ 142  club        7310  7313  7316  7319  Athletic Club
+ 143  club        7322  7325  7328  7331  Barcelona
+ 144  club        7334  7337  7340  7343  Betis
+ 146  club        7358  7361  7364  7367  Deportivo de la Coruña
+ 147  club        7370  7373  7376  7379  Espanyol
+ 148  club        7382  7385  7388  7391  Getafe
+ 151  club        7418  7421  7424  7427  Levante
+ 152  club        7430  7433  7436  7439  Atlético de Madrid
+ 153  club        7442  7445  7448  7451  Real Madrid
+ 154  club        7454  7457  7460  7463  Mallorca
+ 155  club        7466  7469  7472  7475  Osasuna
+ 156  club        7478  7481  7484  7487  Racing de Santander
+ 157  club        7490  7493  7496  7499  Real Sociedad
+ 158  club        7502  7505  7508  7511  Sevilla
+ 159  club        7514  7517  7520  7523  Valencia
+ 160  club        7526  7529  7532  7535  Villarreal
+ 161  club        7538  7541  7544  7547  Real Zaragoza
+ 162  club        7550  7553  7556  7559  Bruxelles
+ 163  club        7562  7565  7568  7571  FC Belgium
+ 164  club        7574  7577  7580  7583  AC Czech
+ 166  club        7598  7601  7604  7607  Bayern München: Recordmeister
+ 167  club        7610  7613  7616  7619  Olympiacos: Peloponisos
+ 168  club        7622  7625  7628  7631  Athenakos FC
+ 169  club        7634  7637  7640  7643  Juventus
+ 174  club        7694  7697  7700  7703  Celtic: Old Firm Green
+ 177  club        7730  7733  7736  7739  FC Bosphorus
+ 178  club        7742  7745  7748  7751  Constanti
+ 181  club        7778  7781  7784  7787  Patagonia
+ 182  club        7790  7793  7796  7799  Pampas
+ 183  club        7802  7805  7808  7811  Caopolo
+ 184  club        7814  7817  7820  7823  PES United
+ 185  club        7826  7829  7832  7835  WE United
+ 210  club        8126  8129  8132  8135  Panama
+ 212  club        8150  8153  8156  8159  Venezuela
+ 214  club        8174  8177  8180  8183  China
+ 220  club        8246  8249  8252  8255  Uzbekistan
+ 221  club        8258  8261  8264  8267  ML United
+ 254  club        8654  8657  8660  8663  World Selection
+ 255  club        8666  8669  8672  8675  European Selection
+ 256  club        8678  8681  8684  8687  North American Selection
+ 257  club        8690  8693  8696  8699  South American Selection
+ 258  club        8702  8705  8708  8711  Asia Oceanian Selection
+ 259  club        8714  8717  8720  8723  African Selection
+ 260  club        8726  8729  8732  8735  Master League Youth Squad
+ 261  club        8738  8741  8744  8747  The Jaguars: Los felinos
+ 262  club        8750  8753  8756  8759  The Goliaths: Los forzudos
+ 272  club        8870  8873  8876  8879  Canuch
