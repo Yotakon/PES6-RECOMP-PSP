@@ -162,16 +162,16 @@ static int camera_gate(void) {
     if (!g_cam_gate) return 2;                           /* the old behaviour: everywhere */
     const int ph = camera_phase();
     if (ph < 0) return 2;                                /* not a running match: as before */
-    if (ph == 1) return 1;                               /* ball in play: the distance, always at the
-                                                          * play height (a cut while the ball goes out
-                                                          * must not zoom in for a moment) */
+    if (ph == 1 || ph == 10) return 1;                   /* ball in play, and the ball just out (it
+                                                          * keeps our camera: no zoom of a moment),
+                                                          * always at the play height */
     if (ph == 13 || ph == 14) {                          /* going to the restart, or preparing it */
         const int saque = psp_read8(0x08A2FEFFu);        /* 0 kickoff, 1 throw-in, ... (docs/21 §0b) */
         if (saque == 1 || saque == 0) return 0;          /* a throw-in or a kickoff: the game's camera */
         return 2;                                        /* corner, goal kick, free kick: the PS2 view */
     }
-    return 0;                                            /* 10 ball just out, 12 the stoppage's pause:
-                                                          * referee, celebration, card, replay */
+    return 0;                                            /* 12 the stoppage's pause: referee, celebration,
+                                                          * card, substitution, replay */
 }
 
 static int camera_mode_ok(void) {

@@ -241,3 +241,9 @@ Ahora la puerta devuelve **cuánto** aplicar: en fase **1** sólo la distancia d
 la altura de juego** (sin rampa: un corte no acerca la cámara); en **13/14** la rampa completa (focal
 PS2) **sólo si el saque no es banda ni centro** (`0x08A2FEFF`: 1 = banda, 0 = centro); en 10 y 12,
 nada. El `[cam]` imprime `fase` y `saque` para vérselo en el log.
+
+**La lista definitiva (11/12/2026, petición del usuario).** Nuestra cámara (distancia del ajuste y
+focal PS2) se queda en: **balón en juego**, **balón fuera** (el corte al salir conserva la del
+partido, sin acercarse), **córner**, **falta** y **saque de puerta**. No se aplica en la **pausa de
+la parada** (fase 12: árbitro, celebración, tarjeta, cambio, repetición) ni en **saques de banda ni de
+centro** (son 13/14 pero con saque 1 o 0).
