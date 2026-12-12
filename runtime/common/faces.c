@@ -130,6 +130,12 @@ static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr, co
         return buf[k];
     }
     if (F.current < 0 || (addr & 0x0FFFFFFFu) != F.texels) return NULL;
+    /* Only in the match: the line-up and the menus draw the players with other matrices and the
+     * mesh (a foreign display list) came out wrong there (the app closed at the line-up). */
+    {
+        const uint32_t sc = pes6_scene();
+        if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return NULL;
+    }
     /* Close to the camera (goal celebrations, replays, cut-scenes) the game animates the face:
      * the jaw opens onto a band of the face texture made for it (open mouth, teeth) and the brows
      * move. A PC face has its own anatomy there (beard, higher brows) and comes out stretched, so
