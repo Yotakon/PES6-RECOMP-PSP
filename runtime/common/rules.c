@@ -161,6 +161,7 @@ static int camera_phase(void) {
  * Learned in play, so it follows whatever the game's camera type is. docs/25 §2b. */
 static float g_match_focal;
 static int g_cam_ramp;
+static int g_cam_ease;          /* 1: the change is eased (only the goal's entry) */
 
 /* 1 while it is the match camera, fading to 0 by 20 % away from its focal. The game's **zooms are
  * gradual** (the pull-back at the start of the match, the short replay that closes in on the ball) and
@@ -180,6 +181,7 @@ static float camera_gate(void) {
         g_cam_gate = !(e && *e == '0');
     }
     g_cam_ramp = 0;
+    g_cam_ease = 0;
     if (!g_cam_gate) { g_cam_ramp = 1; return 1.0f; }    /* the old behaviour: everywhere */
     const int ph = camera_phase();
     const float fov = rd_f(CAM_FOCAL);
@@ -190,15 +192,21 @@ static float camera_gate(void) {
         return 1.0f;
     }
     if (ph < 0) return 0.0f;                             /* the match's own loading: the game's camera */
-    /* The stop of the goal (cause 2): its celebration and the replay are the game's cameras, with their
-     * close-ups and their crane shots, and they keep the game's view whole (the user asked for it). The
-     * weight is not used here: it would leave part of ours on the crane's intermediate focals. */
-    if (ph == 12 && psp_read8(0x08A2FEFEu) == 2) return 0.0f;
+    const int cause = ph == 12 ? psp_read8(0x08A2FEFEu) : -1;
+    /* The goal (cause 2): the celebration and the replay are the game's cameras, with their close-ups and
+     * their crane shots. It is **the only scene whose entry is eased** (5 % a frame): the camera goes from
+     * the match's distance back to the game's little by little (the user). */
+    if (cause == 2) { g_cam_ease = 1; return 0.0f; }
+    /* The end of the half, of the match or of extra time (cause 1): the game cuts from the match camera to
+     * a close-up of the players and back. The match camera keeps ours and the close-ups are the game's, at
+     * the cut, with no easing at all (the cut is the game's, the user's report). */
+    if (cause == 1) return (g_match_focal > 100.0f && fabsf(fov - g_match_focal) <= g_match_focal * 0.02f)
+                             ? 1.0f : 0.0f;
     const int saque = psp_read8(0x08A2FEFFu);            /* the restart 0x08A2FEFF: 0 kickoff, 1 throw-in,
                                                           * 2 goal kick, 3 corner, 4 free kick... */
-    if ((ph == 13 || ph == 14) && saque == 0) return 0.0f;   /* the kickoff: the game has its own animation
-                                                              * to place the players and pull the camera
-                                                              * back; it goes untouched (the user) */
+    /* The kickoff: our camera from the first frame of its animation (the game pulls the camera back as
+     * the players walk in and, before, ours only came in when the ball was touched: a jump, the user). */
+    if (ph >= 12 && saque == 0) return 1.0f;
     if (ph >= 12 && saque == 2) {                        /* the goal kick: the game's own low camera, which
                                                           * changes its focal; it keeps our distance ramp
                                                           * and the PS2 low-eye focal (the user: with the
@@ -240,7 +248,9 @@ static void camera_farther(void) {
         return;
     }
     const float target = g_cam_ramp ? camera_distance(rd_f(CAM_EYE + 4u)) : g_cam_k;
-    g_k_eff = 1.0f + (target - 1.0f) * w;
+    const float want = 1.0f + (target - 1.0f) * w;
+    g_k_eff = (g_cam_ease && fabsf(want - 1.0f) < fabsf(g_k_eff - 1.0f))
+                  ? g_k_eff + (want - g_k_eff) * 0.05f : want;      /* the goal's entry, 5 % a frame */
     const float k = g_k_eff;
     float eye[3];
     for (int i = 0; i < 3; i++) {
@@ -298,7 +308,9 @@ static void camera_focal_ramp(void) {
         const float t = camera_t(rd_f(CAM_EYE + 4u));
         if (t < 1.0f) target = 1.0f + (low_focal() - 1.0f) * (1.0f - t);   /* match height: the distance does it */
     }
-    g_f_eff = 1.0f + (target - 1.0f) * w;
+    const float want = 1.0f + (target - 1.0f) * w;
+    g_f_eff = (g_cam_ease && fabsf(want - 1.0f) < fabsf(g_f_eff - 1.0f))
+                  ? g_f_eff + (want - g_f_eff) * 0.05f : want;      /* the goal's entry, 5 % a frame */
     if (fabsf(g_f_eff - 1.0f) <= 0.002f) { g_f_eff = 1.0f; psp_orig_camera_update_matrices(); return; }
     const float f = rd_f(CAM_FOCAL);
     wr_f(CAM_FOCAL, f * g_f_eff);

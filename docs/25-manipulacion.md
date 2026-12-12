@@ -263,12 +263,15 @@ un obstáculo** (la grada, el techo) al final del tiempo. Con la puerta por foca
 del juego tal cual, así que ya no se mueven; la del partido, que sí es la nuestra, va a la altura de
 juego y no se mete en la grada.
 
-**El saque de centro y el saque de puerta (12/12/2026, informe del usuario).** Con el peso por focal, el
-**saque de centro** (fase 13/14, saque 0) recibía parte de la nuestra durante la animación con la que el
-juego coloca a los jugadores y aleja la cámara: ahora va **sin tocar** (peso 0, la animación del juego tal
-cual). El **saque de puerta** (saque 2) era el caso contrario: su cámara cambia la focal (5000) y el peso
-la tomaba por una cinemática, así que perdía la nuestra; ahora la puerta y su cámara baja llevan **nuestra
-distancia con la rampa y la focal PS2** en el ojo bajo.
+**El saque de centro, el saque de puerta y el fin de tiempo (12/12/2026, informe del usuario).** El
+**saque de centro** (saque 0) lleva **nuestra cámara desde el primer cuadro** de su animación: antes el
+peso por focal la metía sólo al acercarse a la focal del partido, así que hasta tocar el balón iba la
+normal y luego pegaba un salto (el usuario). El **saque de puerta** (saque 2) cambia la focal (5000) y el
+peso lo tomaba por una cinemática: ahora lleva **nuestra distancia con la rampa y la focal PS2** en el ojo
+bajo. El **fin de tiempo, de partido o de la prórroga** (causa 1) corta de la cámara del partido a un
+primer plano de los jugadores: la del partido sigue con la nuestra y los primeros planos son los del
+juego, **sin suavizado** (el corte ya es del juego). El **gol** (causa 2) es el único con **entrada
+gradual** al 5 % por cuadro: el resto de cortes van al instante.
 
 **Sin suavizado temporal (12/12/2026, informe del usuario).** El peso por focal ya hace **gradual** lo que
 el juego hace gradual (el alejamiento del inicio, una repetición corta) y **de golpe** lo que el juego hace
