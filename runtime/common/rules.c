@@ -269,17 +269,24 @@ static float low_focal(void) {
 
 static void camera_focal_ramp(void) {
     camera_note_ra();
-    if (camera_ra_skipped() || camera_gate() < 2) { psp_orig_camera_update_matrices(); return; }
+    const int gate = camera_ra_skipped() ? 0 : camera_gate();
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded() ||
         !camera_mode_ok()) {
         psp_orig_camera_update_matrices();
         return;
     }
-    const float t = camera_t(rd_f(CAM_EYE + 4u));
-    if (t >= 1.0f) { psp_orig_camera_update_matrices(); return; }     /* match height: distance does it */
+    /* Our field of view: the PS2 wide focal at a low eye (corner, goal kick) and the game's elsewhere.
+     * When the eye rises or a cinematic takes over (gate 0) it goes back to the game's the same way as
+     * the distance, so the field of view does not jump when the cinematic starts. */
+    float target = 1.0f;
+    if (gate >= 2) {
+        const float t = camera_t(rd_f(CAM_EYE + 4u));
+        if (t < 1.0f) target = 1.0f + (low_focal() - 1.0f) * (1.0f - t);   /* match height: the distance does it */
+    }
+    g_f_eff = cam_lerp(g_f_eff, target);
+    if (!cam_effect(g_f_eff)) { g_f_eff = 1.0f; psp_orig_camera_update_matrices(); return; }
     const float f = rd_f(CAM_FOCAL);
-    g_f_eff = cam_lerp(g_f_eff, 1.0f + (low_focal() - 1.0f) * (1.0f - t));
     wr_f(CAM_FOCAL, f * g_f_eff);
     psp_orig_camera_update_matrices();
     wr_f(CAM_FOCAL, f);

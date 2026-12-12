@@ -243,21 +243,17 @@ PS2) **sólo si el saque no es banda ni centro** (`0x08A2FEFF`: 1 = banda, 0 = c
 nada. El `[cam]` imprime `fase` y `saque` para vérselo en el log.
 
 **La lista definitiva (11/12/2026, petición del usuario).** Nuestra cámara (distancia del ajuste y
-focal PS2) se queda en: **balón en juego**, **balón fuera** (el corte al salir conserva la del
-partido, sin acercarse), **córner**, **falta** y **saque de puerta**. No se aplica en la **pausa de
-la parada** (fase 12: árbitro, celebración, tarjeta, cambio, repetición) ni en **saques de banda ni de
-centro** (son 13/14 pero con saque 1 o 0).
+focal PS2) se queda en todo el partido: **balón en juego** (1), **balón fuera** (10), **la pausa del
+árbitro al pitar** una falta o un balón fuera (12 con causa distinta de 1 y 2) y los **saques**
+(13/14: centro, banda, córner, tiro libre, saque de puerta). No se aplica en **ninguna otra escena
+del partido**: la celebración y la repetición del gol (12 con causa 2) y el **fin de tiempo y de
+partido** (12 con causa 1, la cinemática de los jugadores en el campo) usan **la cámara del juego**,
+que es la que coloca esa escena (antes la nuestra la dejaba vista desde otro sitio).
 
-**La pausa del árbitro también (11/12/2026).** La fase 12 incluye la pausa del árbitro al pitar (falta,
-balón fuera) y la celebración/repetición del gol. Ahora la fase 12 aplica la cámara del partido **si la
-causa no es un gol** (`0x08A2FEFE` = 2), que es la que trae celebración y repetición; el resto de la
-pausa (el árbitro) sigue con la nuestra, a la altura de juego. El `[cam]` imprime `causa` y `parada`
-para afinar las tarjetas y los cambios en cuanto se midan.
-
-**Transición suave (11/12/2026).** Con la puerta por fase, al empezar la cinemática del gol nuestro
-factor pasaba de 1,3 a 1,0 en un cuadro: el ojo saltaba un tercio de la distancia. Ahora el factor
-(distancia y focal) se **suaviza al 8 % por cuadro** (~0,35 s al 90 %), así que entra y sale de la
-cinemática acercándose poco a poco a la cámara del juego, que es lo que pidió el usuario.
-`PES6_CAM_SMOOTH=0` lo apaga. El suavizado es **sólo de entrada**: cuando el efecto crece (el juego
-vuelve a nuestro ajuste tras la cinemática) se aplica de golpe, porque el juego ya hace su propio corte
-ahí y no hay salto que esconder (petición del usuario).
+**Transición suave (11/12/2026).** Con la puerta por fase, al empezar una cinemática nuestro factor
+pasaba de 1,3 a 1,0 en un cuadro: el ojo saltaba un tercio de la distancia. Ahora el factor
+(distancia y focal) se **suaviza al 5 % por cuadro** (~0,6 s al 90 %) **sólo mientras el efecto
+disminuye**, que es justo la entrada en la cinemática: el juego devuelve su cámara poco a poco. En
+el sentido contrario (el juego vuelve a nuestro ajuste tras la cinemática, un corte a córner o un
+saque) se aplica de golpe, porque ahí el juego ya hace su propio corte y no hay salto que esconder
+(petición del usuario). `PES6_CAM_SMOOTH=0` lo apaga.
