@@ -230,3 +230,14 @@ repetición)**, 13 camino del saque, 14 preparación del saque. `camera_gate_ok(
 1, 13 y 14; en 10 y 12 deja la del juego. `PES6_CAM_GATE=0` vuelve al comportamiento anterior y el
 `[cam]` imprime ahora `fase N` para comprobarlo. Además el log de cámara se limita a **5 líneas por
 segundo** (una por cuadro bloqueaba el hilo al escribir en `/sdcard`: 180–390 ms en un gol).
+
+**Ajuste con el balón fuera y los saques de banda (11/12/2026).** Dos quejas del usuario: se aplicaba
+al salir el balón por la banda y la cámara se **acercaba un momento** en el saque de banda. El primero
+era la cámara de corte del juego en fase 1 (el balón aún en juego) con el ojo bajo: la rampa bajaba la
+distancia a la del juego mientras el resto del partido va a 1,3. El segundo, que el saque de banda
+también pasaba por 13/14 y recibía la focal y la distancia de balón parado.
+
+Ahora la puerta devuelve **cuánto** aplicar: en fase **1** sólo la distancia del ajuste, **siempre a
+la altura de juego** (sin rampa: un corte no acerca la cámara); en **13/14** la rampa completa (focal
+PS2) **sólo si el saque no es banda ni centro** (`0x08A2FEFF`: 1 = banda, 0 = centro); en 10 y 12,
+nada. El `[cam]` imprime `fase` y `saque` para vérselo en el log.

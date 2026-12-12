@@ -152,15 +152,26 @@ static int camera_phase(void) {
     if (psp_read8(MATCH_PHASES) != 4) return -1;         /* not in the running match */
     return psp_read8(MATCH_PHASES + 1u);
 }
-static int camera_gate_ok(void) {
+/* How much of the match camera this call gets (docs/25 §2b): 0 the game's own, 1 the setting's
+ * distance at the play height (no low-eye ramp), 2 both the distance and the set piece focal. */
+static int camera_gate(void) {
     if (g_cam_gate < 0) {
         const char *e = getenv("PES6_CAM_GATE");
         g_cam_gate = !(e && *e == '0');
     }
-    if (!g_cam_gate) return 1;
+    if (!g_cam_gate) return 2;                           /* the old behaviour: everywhere */
     const int ph = camera_phase();
-    if (ph < 0) return 1;                                /* not a running match: as before */
-    return ph == 1 || ph == 13 || ph == 14;              /* play, going to the restart, set piece */
+    if (ph < 0) return 2;                                /* not a running match: as before */
+    if (ph == 1) return 1;                               /* ball in play: the distance, always at the
+                                                          * play height (a cut while the ball goes out
+                                                          * must not zoom in for a moment) */
+    if (ph == 13 || ph == 14) {                          /* going to the restart, or preparing it */
+        const int saque = psp_read8(0x08A2FEFFu);        /* 0 kickoff, 1 throw-in, ... (docs/21 §0b) */
+        if (saque == 1 || saque == 0) return 0;          /* a throw-in or a kickoff: the game's camera */
+        return 2;                                        /* corner, goal kick, free kick: the PS2 view */
+    }
+    return 0;                                            /* 10 ball just out, 12 the stoppage's pause:
+                                                          * referee, celebration, card, replay */
 }
 
 static int camera_mode_ok(void) {
@@ -176,13 +187,14 @@ static float camera_distance(float eye_y) {
 
 static void camera_farther(void) {
     camera_note_ra();
-    if (camera_ra_skipped() || !camera_gate_ok()) { psp_orig_camera_build_view(); return; }
+    const int gate = camera_ra_skipped() ? 0 : camera_gate();
+    if (gate == 0) { psp_orig_camera_build_view(); return; }
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !camera_mode_ok()) {
         psp_orig_camera_build_view();
         return;
     }
-    const float k = camera_distance(rd_f(CAM_EYE + 4u));
+    const float k = gate == 1 ? g_cam_k : camera_distance(rd_f(CAM_EYE + 4u));
     float eye[3];
     for (int i = 0; i < 3; i++) {
         eye[i] = rd_f(CAM_EYE + 4u * i);
@@ -225,7 +237,7 @@ static float low_focal(void) {
 
 static void camera_focal_ramp(void) {
     camera_note_ra();
-    if (camera_ra_skipped() || !camera_gate_ok()) { psp_orig_camera_update_matrices(); return; }
+    if (camera_ra_skipped() || camera_gate() < 2) { psp_orig_camera_update_matrices(); return; }
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded() ||
         !camera_mode_ok()) {
@@ -295,9 +307,9 @@ static void camera_log_task(void) {
     last_scene = sc; last_y = y; last_f = f;
     /* The camera object's mode (camera_clamp_by_mode reads it): the candidate for telling gameplay from
      * the match's cinematics (the PES 2011 research, kitserver11/HALLAZGOS.md and docs/25). */
-    fprintf(stderr, "[cam] scene %u fase %d mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f "
+    fprintf(stderr, "[cam] scene %u fase %d saque %d mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f "
             "ra %08X view %s\n",
-            sc, camera_phase(), psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
+            sc, camera_phase(), psp_read8(0x08A2FEFFu), psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
             1.0f + (low_focal() - 1.0f) * (1.0f - t), psp_cpu.r[31], psp_hook_camera_build_view ? "hook" : "game");
     {   /* every distinct camera caller once a second: printing it per change flooded the log (and the
          * log is a file on the phone: writing it costs the frame, docs/48) */
