@@ -329,7 +329,9 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     for (int i = 0; i < nseen; i++) if (seen[i] == model) return;
     if (nseen < 32) seen[nseen++] = model;
     fprintf(stderr, "[skel] model %08X instance %08X matrix %08X\n", model, inst, mtx);
-    scan_all_ram();
+    /* El barrido de la RAM tarda demasiado en el teléfono (congelaba el primer cuadro y Android sacaba
+     * el diálogo de "no responde"): sólo con PES6_SKEL_ALL=1, aparte de la sonda normal. */
+    if (getenv("PES6_SKEL_ALL")) scan_all_ram();
     scan_rig(model, 0x2000, "modelo ");
     scan_rig(inst, 0x2000, "instanc");
     scan_rig(mtx & 0xFFFFFFFCu, 0x1000, "matriz ");
