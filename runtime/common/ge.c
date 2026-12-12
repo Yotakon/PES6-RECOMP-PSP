@@ -1969,7 +1969,8 @@ static float g_mesh_rot[3];
 
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
 static uint32_t g_node;                     /* node of the model being drawn (PES6_BONE_LOG) */
-void pes6_ge_set_node(uint32_t node) { g_node = node; }
+static void set_node_job(uint64_t node, uint64_t unused) { (void)unused; g_node = (uint32_t)node; }
+void pes6_ge_set_node(uint32_t node) { pes6_ge_post(set_node_job, node, 0); }
 void pes6_ge_mesh_model_start(void) { g_mesh_skip = 0; g_mesh_skipped = 0; }
 
 /* PES6_MESH=0 turns it off; PES6_MESH_SCALE (the mesh's units) and PES6_MESH_OFF="x,y,z" place it

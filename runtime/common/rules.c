@@ -235,9 +235,11 @@ static void vfpu_log_task(void) {
                                          "mscl", "v4", "lv.q", "sv.q" };
         uint64_t total = 0;
         for (int i = 0; i < PSP_VFPU_OP_KINDS; i++) total += now[i] - last[i];
-        fprintf(stderr, "[vfpu] %llu ops/frame:", (unsigned long long)(total / (f - last_frames)));
+        const uint64_t per = f - last_frames ? f - last_frames : 1;
+        fprintf(stderr, "[vfpu] %llu ops/frame:", (unsigned long long)(total / per));
         for (int i = 0; i < PSP_VFPU_OP_KINDS; i++)
-            if (now[i] != last[i]) fprintf(stderr, " %s %llu", N[i], (unsigned long long)(now[i] - last[i]));
+            if (now[i] != last[i])
+                fprintf(stderr, " %s %llu", N[i], (unsigned long long)((now[i] - last[i]) / per));
         fputc('\n', stderr);
         memcpy(last, now, sizeof last);
         last_frames = f;
@@ -255,8 +257,14 @@ static void camera_log_task(void) {
     if (!g_cam_log) return;
     const uint32_t sc = pes6_scene();
     const float y = rd_f(CAM_EYE + 4u), f = rd_f(CAM_FOCAL), t = camera_t(y);
-    const int moved = sc != last_scene || fabsf(y - last_y) > 60.0f || fabsf(f - last_f) > 0.5f;
+    /* One line per cut, not per frame: a celebration moves the eye every frame and 60 lines a second
+     * is a file write a frame (the log is on the phone's storage, docs/48). Two a second at most. */
+    static uint64_t last_frame;
+    const int moved = sc != last_scene || fabsf(y - last_y) > 200.0f || fabsf(f - last_f) > 2.0f;
+    const uint64_t now_f = pes6_scene_frame();
     if (!moved) { if (++calm > 600) return; return; }
+    if (now_f - last_frame < 30) return;
+    last_frame = now_f;
     calm = 0;
     last_scene = sc; last_y = y; last_f = f;
     /* The camera object's mode (camera_clamp_by_mode reads it): the candidate for telling gameplay from
@@ -265,13 +273,45 @@ static void camera_log_task(void) {
             "ra %08X view %s\n",
             sc, psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
             1.0f + (low_focal() - 1.0f) * (1.0f - t), psp_cpu.r[31], psp_hook_camera_build_view ? "hook" : "game");
-    if (g_cam_nra) {                 /* every distinct camera caller: who, how often and with what eye */
-        for (int i = 0; i < g_cam_nra; i++)
-            fprintf(stderr, "[cam] caller %08X calls %u scene %u eye %.0f\n",
-                    g_cam_ra[i].ra, g_cam_ra[i].n, g_cam_ra[i].scene, g_cam_ra[i].eye);
-        g_cam_nra = 0;
-        memset(g_cam_ra, 0, sizeof g_cam_ra);
+    {   /* every distinct camera caller once a second: printing it per change flooded the log (and the
+         * log is a file on the phone: writing it costs the frame, docs/48) */
+        static uint64_t last_t;
+        const uint64_t now = pes6_scene_frame() / 60;
+        if (g_cam_nra && now != last_t) {
+            last_t = now;
+            for (int i = 0; i < g_cam_nra; i++)
+                fprintf(stderr, "[cam] caller %08X calls %u scene %u eye %.0f\n",
+                        g_cam_ra[i].ra, g_cam_ra[i].n, g_cam_ra[i].scene, g_cam_ra[i].eye);
+            g_cam_nra = 0;
+            memset(g_cam_ra, 0, sizeof g_cam_ra);
+        }
     }
+}
+
+/* PES6_CAM_DUMP=1: what the camera object holds (docs/25 §3: *0x089F62F4 has near, far, fov,
+ * viewport and the view). One line a second, or when its first words change, so a goal, a card and a
+ * substitution can be compared with normal play WITHOUT flooding the log. The field that only changes
+ * in the cinematics is the gate: distance and focal must keep the game's view there. */
+#define CAM_OBJ_PTR 0x089F62F4u
+static void camera_dump_task(void) {
+    static int on = -1;
+    static uint32_t was[6];
+    static uint64_t last_s;
+    if (on < 0) on = getenv("PES6_CAM_DUMP") != NULL;
+    if (!on) return;
+    const uint32_t obj = psp_read32(CAM_OBJ_PTR);
+    if (obj < 0x08800000u || obj > 0x09FF0000u) return;
+    uint32_t now[6];
+    for (int i = 0; i < 6; i++) now[i] = psp_read32(obj + (uint32_t)i * 4u);
+    const uint64_t s = pes6_scene_frame() / 60;
+    if (!memcmp(now, was, sizeof now) && s == last_s) return;
+    memcpy(was, now, sizeof was);
+    last_s = s;
+    fprintf(stderr, "[camobj] %08X scene %u eye %.0f %.0f %.0f tgt %.0f %.0f %.0f fov %.3f:",
+            obj, pes6_scene(), rd_f(CAM_EYE), rd_f(CAM_EYE + 4u), rd_f(CAM_EYE + 8u),
+            rd_f(CAM_TARGET), rd_f(CAM_TARGET + 4u), rd_f(CAM_TARGET + 8u), rd_f(CAM_FOCAL));
+    for (int i = 0; i < 24; i++) fprintf(stderr, " %08X", psp_read32(obj + (uint32_t)i * 4u));
+    fputc('\n', stderr);
 }
 
 /* Master League probe (PES6_ML_LOG=1): which growth candidates run, when, and with what arguments */
@@ -587,6 +627,7 @@ void pes6_rules_init(const char *io_root) {
         const char *cl = getenv("PES6_CAM_LOG");
         if (cl && *cl == '1') { g_cam_log = 1; psp_add_vblank_task(camera_log_task); }
         psp_add_vblank_task(vfpu_log_task);
+        psp_add_vblank_task(camera_dump_task);
     }
     snprintf(g_ml_root, sizeof g_ml_root, "%s", io_root ? io_root : ".");
     { const char *d = getenv("PES6_ML_DUMP"); if (d && *d == '1') psp_add_vblank_task(ml_dump_task); }
