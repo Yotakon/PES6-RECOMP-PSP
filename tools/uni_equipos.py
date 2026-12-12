@@ -11,8 +11,11 @@ doble) y HD de Kitserver 1024x512. El orden de equipos del PS2 no es el de la PS
 id de esta guía es el de PSP y el equivalente de PS2 se saca emparejando por imagen.
 
 Uso:
-    python3 tools/uni_equipos.py [SALIDA]        (por defecto tools/data/uni_equipos.txt)
+    python3 tools/uni_equipos.py [SALIDA] [--match JSON]
+        SALIDA por defecto tools/data/uni_equipos.txt
+        --match JSON   el de `pes6_kbin.py match` (PS2 -> PSP): añade el id de PS2 de cada equipo
 """
+import json
 import os
 import re
 import sys
@@ -37,7 +40,16 @@ def main(argv):
     if len(argv) > 1 and argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0
-    dest = argv[1] if len(argv) > 1 else os.path.join(ROOT, "tools", "data", "uni_equipos.txt")
+    match = {}
+    args = [a for a in argv[1:]]
+    if "--match" in args:
+        i = args.index("--match")
+        with open(args[i + 1], encoding="utf-8") as f:
+            m = json.load(f)
+        for k, v in m.items():                      # PS2 id -> PSP id
+            match.setdefault(int(v["psp"]), int(k))
+        del args[i:i + 2]
+    dest = args[0] if args else os.path.join(ROOT, "tools", "data", "uni_equipos.txt")
     r = rows()
     out = [
         "LISTA DE EQUIPOS DE PES 6 PSP (ULES00476) Y SU ID DE KIT",
@@ -54,14 +66,19 @@ def main(argv):
         "PSP; para sacar el kit equivalente de PS2 hay que emparejarlos por la imagen",
         "(pes6_kbin.py match, de PES-PSP).",
         "",
-        "  id  tipo       ga    gb    pa    pb    NOMBRE",
-        "-" * 62,
+        "ps2  = id del MISMO equipo en el orden del PS2 (0_text.afs de PS2 = 5473 + 12*ps2 +",
+        "       3*ranura), emparejado por la imagen del kit (`pes6_kbin.py match`); '-' si no",
+        "       hay pareja clara (equipos que solo existen en una version).",
+        "",
+        "  id  tipo       ga    gb    pa    pb  ps2    NOMBRE",
+        "-" * 70,
     ]
     for i, name in r:
         tipo = "seleccion" if i < 64 else "club     "
-        out.append("%4d  %s  %5d %5d %5d %5d  %s" %
+        ps2 = "%3d" % match[i] if i in match else "  -"
+        out.append("%4d  %s  %5d %5d %5d %5d  %s  %s" %
                    (i, tipo, BASE + 12 * i, BASE + 12 * i + 3, BASE + 12 * i + 6,
-                    BASE + 12 * i + 9, name))
+                    BASE + 12 * i + 9, ps2, name))
     with open(dest, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
     print("[uni] %d equipos -> %s" % (len(r), dest))

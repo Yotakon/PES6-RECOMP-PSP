@@ -162,3 +162,12 @@ mismo nodo/categoría (tabla 1 → índice directo; tabla 2 → hueso real de la
 **Textura**: el cuerpo PS2 tiene **otro mapa UV** (y la forma y los huesos difieren algo), así que la
 textura del kit de la PSP no lo cubre: hay que usar la textura de PS2/Kitserver (`ps2_0_text.afs` o
 `mods/uni`), no la que el juego tiene puesta para el cuerpo PSP.
+
+### Texturas de kit PSP y PS2: el mismo atlas (12/12/2026)
+
+Comparadas las texturas de kit de PES 6 con `pes6_kbin.py` (PES-PSP): la de PS2 es **512×256** y la de
+PSP **256×128**, es decir **el mismo atlas al doble**, y al bajar la de PS2 a 256×128 coincide con la de
+PSP (diferencia media **1,5** en Arsenal, equipo 64 → PS2 11; **3,2** en Japón, 53 → PS2 8). Por eso el
+cuerpo PS2 puede llevar la **textura del juego** (y el HD 2:1 de Kitserver, 1024×512). Los kits HD
+cuadrados no se usan. La lista de equipos con su id y el del PS2 está en `mods/uni/equipos.txt`
+(`tools/uni_equipos.py`); el orden de equipos del PS2 no es el de PSP y se empareja por imagen.
