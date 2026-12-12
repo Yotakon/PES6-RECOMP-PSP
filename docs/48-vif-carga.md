@@ -94,3 +94,28 @@ Medido sobre `body0996.vif` (cuerpo PS2, 19 huesos, 27 pares):
 **Siguiente medida**: en un partido, registrar por primitiva el **nodo** del modelo y los huesos que usa
 (el `VTYPE` del PSP los trae) para construir la tabla nodo → huesos; con ella, cada hueco del VIF de PS2
 se asigna por nodo y orden. Alternativa directa: leer la VU1 que sube el juego (sonda `[skel]`/dbgmem).
+
+## El rig es 4x3 (12/12/2026)
+
+La sonda `[skel]` buscaba matrices **4x4** (64 B) y sólo encontraba tiradas de identidades con traslación 0.
+El juego **anima y sube a la VU1 matrices 4x3** (12 floats: tres filas de rotación y la traslación en
+9..11; el estado del GE las lee en `S.bone[b*12+9..11]`, y de ahí salen las traslaciones que imprime
+`[bone]`: `(0.84 -30.16 2854.12)`…). Las 19 matrices de `+0x80` del modelo son 4x4 (reposo), pero lo que
+se mueve es 4x3. La sonda busca ahora **las dos** e imprime `matrices 4x3 in a row at +0x…` con los sitios;
+`tools/find_rig.py` hace lo mismo sobre un volcado de RAM (`--stride 48`, el del juego, u `64`).
+
+## PPSSPPHeadless para ver el rig (12/12/2026)
+
+El PPSSPPHeadless presta su depurador WebSocket (`--debugger-run PUERTO`): `memory.read/write`,
+`input.buttons.press` (duración en cuadros emulados) y `game.state.save/load`. Nuevas herramientas:
+
+- `tools/ppsspp_drive.py`: la escena (pila `0x089ECF88`), pulsar botones, volcar la RAM y el camino
+  `match` (boot → título → menú → partido con el guion de referencia del port).
+- `tools/ppsspp_ramdump.py`: volcado de la RAM por el depurador (32 MB, con progreso).
+- `tools/find_rig.py`: busca la tirada de huesos en el volcado; `--save-dir` deja las matrices.
+
+Medido en el build headless: la **intro (escena 2) no termina** (se queda ahí para siempre), así que se
+salta escribiendo la pila de escenas (`memory.write_u32` en `0x089ECF88`: 2→3); el título pasa al menú
+con ✕, pero el **menú se queda en el cuadro 1** sin avanzar (probado sin memstick). Falta llegar a un
+partido: con el memstick del teléfono y/o dejando terminar la carga del boot-check, o con un estado
+guardado por el usuario.

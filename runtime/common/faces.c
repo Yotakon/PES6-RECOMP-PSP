@@ -251,6 +251,59 @@ static void scan_rig(uint32_t base, uint32_t size, const char *tag) {
     }
 }
 
+/* The bones the game animates and sends to the VU1 are **4x3** matrices: 12 floats, three rows of
+ * rotation and the translation in the last three (the GE state reads S.bone[b*12+9..11]). The model's
+ * bind matrices at +0x80 are 4x4, which is why scanning for 0x40-byte matrices only found identity
+ * runs with translation 0. */
+static int ortho3(const float *m) {
+    for (int r = 0; r < 3; r++) {
+        const float x = m[r * 3], y = m[r * 3 + 1], z = m[r * 3 + 2];
+        const float n = sqrtf(x * x + y * y + z * z);
+        if (!(n > 0.50f && n < 2.0f)) return 0;
+    }
+    const float d01 = m[0] * m[3] + m[1] * m[4] + m[2] * m[5];
+    const float d02 = m[0] * m[6] + m[1] * m[7] + m[2] * m[8];
+    const float d12 = m[3] * m[6] + m[4] * m[7] + m[5] * m[8];
+    return fabsf(d01) < 0.30f && fabsf(d02) < 0.30f && fabsf(d12) < 0.30f;
+}
+
+static void scan_rig43(uint32_t base, uint32_t size, const char *tag) {
+    if (base < 0x08800000u || base > 0x09F00000u) return;
+    int best = 0, best_off = 0, best_distinct = 0, run = 0, run_off = 0;
+    float tr[32][3];
+    int ntr = 0;
+    for (uint32_t off = 0; off + 0x30 <= size; off += 4) {
+        const float *m = (const float *)psp_mem_ptr(base + off, 0x30);
+        if (!m) break;
+        if (ortho3(m)) {
+            if (!run) { run_off = (int)off; ntr = 0; }
+            run++;
+            if (ntr < 32) { tr[ntr][0] = m[9]; tr[ntr][1] = m[10]; tr[ntr][2] = m[11]; ntr++; }
+        } else {
+            if (run > best) { best = run; best_off = run_off; }
+            run = 0;
+        }
+    }
+    if (run > best) { best = run; best_off = run_off; }
+    for (int i = 0; i < ntr; i++) {
+        int dup = 0;
+        for (int j = 0; j < i && !dup; j++)
+            if (fabsf(tr[i][0] - tr[j][0]) < 0.5f && fabsf(tr[i][1] - tr[j][1]) < 0.5f &&
+                fabsf(tr[i][2] - tr[j][2]) < 0.5f) dup = 1;
+        if (!dup) best_distinct++;
+    }
+    if (best >= 10) {
+        fprintf(stderr, "[skel]   %s %08X: %d matrices 4x3 in a row at +0x%03X, %d sitios",
+                tag, base, best, best_off, best_distinct);
+        for (int i = 0; i < best && i < 20; i++) {
+            const float *m = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)i * 0x30, 0x30);
+            if (!m) break;
+            fprintf(stderr, " (%.0f %.0f %.0f)", m[9], m[10], m[11]);
+        }
+        fputc('\n', stderr);
+    }
+}
+
 static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     static uint32_t seen[32];
     static int nseen;
@@ -260,6 +313,9 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     scan_rig(model, 0x2000, "modelo ");
     scan_rig(inst, 0x2000, "instanc");
     scan_rig(mtx & 0xFFFFFFFCu, 0x1000, "matriz ");
+    scan_rig43(model, 0x2000, "modelo43");
+    scan_rig43(inst, 0x3000, "inst43 ");
+    scan_rig43(mtx & 0xFFFFFFFCu, 0x1000, "mat43  ");
 }
 
 static void faces_model_render(void) {

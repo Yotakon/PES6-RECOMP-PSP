@@ -1994,11 +1994,12 @@ static void mesh_env(void) {
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     if (!g_mesh_env) mesh_env();
     if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
-    if (m->px) {                        /* the mesh's own atlas */
+    if (m->px) {                        /* the mesh's own atlas (RGBA texels, not the game's format) */
         c->tex.repl = m->px;
         c->tex.hd = NULL;
         c->tex.data = (const uint8_t *)m->px;
         c->tex.w = m->tw; c->tex.h = m->th; c->tex.bufw = m->tw;
+        c->tex.fmt = 7;
         c->tex.swizzled = 0;
         c->nmip = 0; c->mip_linear = 0; c->textured = 1;
     }
@@ -2022,6 +2023,13 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     if (G.on) sh.screen = 0;
 #endif
     if (!sh.screen) vshared_matrix(&sh);
+#ifdef PES6_HAVE_GL
+    /* The mesh is rigid (P6M1 has no weights): the GPU's bone path would blend it with zero
+     * weights and collapse it to a point. Transform it on the CPU and leave the primitive's
+     * hardware path as it was for the caller. */
+    const int xf_saved = g_xf_prim;
+    g_xf_prim = 0;
+#endif
 
     const float rx = g_mesh_rot[0] * 3.14159265f / 180.0f, ry = g_mesh_rot[1] * 3.14159265f / 180.0f,
                 rz = g_mesh_rot[2] * 3.14159265f / 180.0f;
@@ -2066,6 +2074,9 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
         raster_parallel(c, 3, n);
     }
     S.cmd[C_CULLENABLE] = cull;
+#ifdef PES6_HAVE_GL
+    g_xf_prim = xf_saved;
+#endif
 }
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
