@@ -212,9 +212,16 @@ static void scan_rig(uint32_t base, uint32_t size, const char *tag) {
         else { if (run > best) { best = run; best_off = run_off; } run = 0; }
     }
     if (run > best) { best = run; best_off = run_off; }
-    if (best >= 8)
-        fprintf(stderr, "[skel]   %s %08X: %d matrices in a row at +0x%03X (stride 0x40)\n",
+    if (best >= 5) {
+        fprintf(stderr, "[skel]   %s %08X: %d matrices in a row at +0x%03X (stride 0x40)",
                 tag, base, best, best_off);
+        for (int i = 0; i < best && i < 20; i++) {           /* where each bone sits */
+            const float *m = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)i * 0x40, 0x40);
+            if (!m) break;
+            fprintf(stderr, " (%.0f %.0f %.0f)", m[12], m[13], m[14]);
+        }
+        fputc('\n', stderr);
+    }
 }
 
 static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
