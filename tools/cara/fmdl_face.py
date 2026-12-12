@@ -211,6 +211,7 @@ def main():
     ap.add_argument("--sin-fondo", action="store_true", help="no incluir el fondo de la cuenca")
     ap.add_argument("--atlas", help="PNG del atlas (se copia a <salida>.png, 512 de lado como mucho)")
     ap.add_argument("--ojos", help="entrada de cara de PES 6 PSP (0_text.afs) de donde salen los 16 vertices de ojos")
+    ap.add_argument("--flip-y", action="store_true", help="invierte Y (el modelo del juego va con Y hacia abajo)")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
     piezas = [2, 1, 3, 5, 6]
@@ -318,6 +319,9 @@ def main():
     ln[ln == 0] = 1
     N /= ln[:, None]
 
+    if a.flip_y:                        # el espacio de la cara del juego tiene Y hacia abajo
+        V[:, 1] = -V[:, 1]
+        N[:, 1] = -N[:, 1]
     with open(a.salida, "wb") as o:
         o.write(b"P6M1" + struct.pack("<III", 1, len(V), len(F)))
         for i in range(len(V)):

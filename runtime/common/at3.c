@@ -68,6 +68,33 @@ int pes6_at3_decode(pes6_at3 *d, const uint8_t *frame, int len, int16_t *out, in
         d->in = (uint8_t *)malloc((size_t)d->in_cap);
         if (!d->in) { d->in_cap = 0; return 0; }
     }
+    /* FFmpeg keeps the packets it has been given until a frame comes out: sending one per call while
+     * the decoder is still holding one made its queue grow (the RSS climbed ~2 MB/s with the music).
+     * Take the pending frame first; only when there is none is the packet sent. */
+    if (avcodec_receive_frame(d->ctx, d->frame) == 0) {
+        const AVFrame *fp = d->frame;
+        int np = fp->nb_samples < max_samples ? fp->nb_samples : max_samples;
+        const int ch = fp->ch_layout.nb_channels;
+        for (int i = 0; i < np; i++) {
+            int16_t l, r;
+            if (fp->format == AV_SAMPLE_FMT_FLTP) {
+                l = to_s16(((const float *)fp->data[0])[i]);
+                r = ch > 1 ? to_s16(((const float *)fp->data[1])[i]) : l;
+            } else if (fp->format == AV_SAMPLE_FMT_FLT) {
+                l = to_s16(((const float *)fp->data[0])[i * ch]);
+                r = ch > 1 ? to_s16(((const float *)fp->data[0])[i * ch + 1]) : l;
+            } else if (fp->format == AV_SAMPLE_FMT_S16P) {
+                l = ((const int16_t *)fp->data[0])[i];
+                r = ch > 1 ? ((const int16_t *)fp->data[1])[i] : l;
+            } else {
+                l = r = 0;
+            }
+            out[i * 2] = l;
+            out[i * 2 + 1] = r;
+        }
+        av_frame_unref(d->frame);
+        return np;
+    }
     memcpy(d->in, frame, (size_t)len);
     memset(d->in + len, 0, AV_INPUT_BUFFER_PADDING_SIZE);
     d->pkt->data = d->in;

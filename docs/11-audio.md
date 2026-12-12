@@ -283,3 +283,11 @@ al valor del ajuste (Latencia: baja/normal/alta). No hace falta tocar el búfer 
   Ahora el canal queda *muriendo* y su cola se apaga con un fundido de 512 muestras (~12 ms).
 - El renglón `[audio]` añade `limited %` (cuánto trabaja el limitador), `over full scale` (muestras que
   llegan al tope duro) y `underruns` (canales que se quedaron secos).
+
+## Fuga de memoria del decodificador ATRAC (11/12/2026)
+
+El RSS del proceso subía **~2 MB/s** desde los menús (mapa de memoria: todo en `[anon:scudo:primary]`, el
+montón de `malloc`), hasta 2,8 GB en un partido largo. La causa: `pes6_at3_decode` enviaba **un paquete
+por llamada** aunque FFmpeg aún tuviera uno en cola (`avcodec_receive_frame` devolvía `EAGAIN` y se
+descartaba): la cola interna del decodificador crecía sin límite. Ahora se **recibe primero** la trama
+pendiente y sólo se envía el paquete cuando no hay ninguna, así la cola no puede crecer.
