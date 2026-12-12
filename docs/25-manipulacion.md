@@ -242,18 +242,20 @@ la altura de juego** (sin rampa: un corte no acerca la cámara); en **13/14** la
 PS2) **sólo si el saque no es banda ni centro** (`0x08A2FEFF`: 1 = banda, 0 = centro); en 10 y 12,
 nada. El `[cam]` imprime `fase` y `saque` para vérselo en el log.
 
-**La lista definitiva (11/12/2026, petición del usuario).** Nuestra cámara (distancia del ajuste y
+**La lista definitiva (11-12/12/2026, petición del usuario).** Nuestra cámara (distancia del ajuste y
 focal PS2) se queda en todo el partido: **balón en juego** (1), **balón fuera** (10), **la pausa del
-árbitro al pitar** una falta o un balón fuera (12 con causa distinta de 1 y 2) y los **saques**
-(13/14: centro, banda, córner, tiro libre, saque de puerta). No se aplica en **ninguna otra escena
-del partido**: la celebración y la repetición del gol (12 con causa 2) y el **fin de tiempo y de
-partido** (12 con causa 1, la cinemática de los jugadores en el campo) usan **la cámara del juego**,
-que es la que coloca esa escena (antes la nuestra la dejaba vista desde otro sitio).
+árbitro al pitar** una falta o un balón fuera y el **fin de tiempo y de partido** (12, causa 1) y los
+**saques** (13/14: centro, banda, córner, tiro libre, saque de puerta). El fin de tiempo **no es una
+cinemática de cerca**: el juego enseña a los jugadores marcharse **con la cámara del partido**, desde
+lejos (medido: el mismo ojo que en juego y después un plano largo por el campo), y luego pasa al menú
+del descanso; por eso se queda con la nuestra, igual que el juego la deja tal cual. Lo único que usa
+**la cámara del juego** es la celebración y la repetición del **gol** (12 con causa 2), que son
+cámaras propias del juego con sus primeros planos. Poner el fin de tiempo con la del juego hacía que
+toda la imagen se acercara de golpe en el pitido (informe del usuario).
 
-**Transición suave (11/12/2026).** Con la puerta por fase, al empezar una cinemática nuestro factor
-pasaba de 1,3 a 1,0 en un cuadro: el ojo saltaba un tercio de la distancia. Ahora el factor
-(distancia y focal) se **suaviza al 5 % por cuadro** (~0,6 s al 90 %) **sólo mientras el efecto
-disminuye**, que es justo la entrada en la cinemática: el juego devuelve su cámara poco a poco. En
-el sentido contrario (el juego vuelve a nuestro ajuste tras la cinemática, un corte a córner o un
-saque) se aplica de golpe, porque ahí el juego ya hace su propio corte y no hay salto que esconder
-(petición del usuario). `PES6_CAM_SMOOTH=0` lo apaga.
+**Transición suave (11/12/2026).** Al empezar la cinemática del **gol** nuestro factor pasaba de 1,3
+a 1,0 en un cuadro: el ojo saltaba un tercio de la distancia. Ahora el factor (distancia y focal) se
+**suaviza al 5 % por cuadro** (~0,6 s al 90 %) **sólo mientras el efecto disminuye**, que es justo la
+entrada en la cinemática: el juego devuelve su cámara poco a poco. En el sentido contrario (la
+vuelta del gol, un corte a córner o un saque) se aplica de golpe, porque ahí el juego ya hace su
+propio corte y no hay salto que esconder (petición del usuario). `PES6_CAM_SMOOTH=0` lo apaga.

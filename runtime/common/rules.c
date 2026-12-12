@@ -177,11 +177,13 @@ static int camera_gate(void) {
          * (cause 2: celebration and replay), a card's or a substitution's do not (docs/21 §0b has the
          * cause in 0x08A2FEFE; the card and the substitution still need their own signature). */
         const int cause = psp_read8(0x08A2FEFEu);
-        /* 1: the end of the half (or of the match, or extra time): the game cuts to the players on the
-         * pitch and that cinematic is placed by the game, so ours would show it from elsewhere.
-         * 2: the goal (its celebration and the replay). Both keep the game's camera. */
+        /* 2: the goal: its celebration and the replay are cameras of the game's own, with their close-ups. */
         if (cause == 2) { g_cam_reason = 1; return 0; }    /* the goal: eased on entry */
-        if (cause == 1) return 0;
+        /* Anything else in the pause (cause 1, the end of the half or of the match, included): the game
+         * shows the players walking off **with the match camera**, from far away (measured: the same eye
+         * it had in play, then a long shot down the pitch), and only then cuts to the menu. It is a match
+         * camera, so it keeps ours: the game leaves it as it is. Giving it the game's own factor made the
+         * whole image jump closer the moment the whistle blew (the user's report). */
         return 1;
     }
     return 0;                                            /* any other in-match cut: the game's camera */
