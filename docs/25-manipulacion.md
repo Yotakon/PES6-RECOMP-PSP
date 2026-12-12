@@ -242,20 +242,26 @@ la altura de juego** (sin rampa: un corte no acerca la cámara); en **13/14** la
 PS2) **sólo si el saque no es banda ni centro** (`0x08A2FEFF`: 1 = banda, 0 = centro); en 10 y 12,
 nada. El `[cam]` imprime `fase` y `saque` para vérselo en el log.
 
-**La lista definitiva (11-12/12/2026, petición del usuario).** Nuestra cámara (distancia del ajuste y
-focal PS2) se queda en todo el partido: **balón en juego** (1), **balón fuera** (10), **la pausa del
-árbitro al pitar** una falta o un balón fuera y el **fin de tiempo y de partido** (12, causa 1) y los
-**saques** (13/14: centro, banda, córner, tiro libre, saque de puerta). El fin de tiempo **no es una
-cinemática de cerca**: el juego enseña a los jugadores marcharse **con la cámara del partido**, desde
-lejos (medido: el mismo ojo que en juego y después un plano largo por el campo), y luego pasa al menú
-del descanso; por eso se queda con la nuestra, igual que el juego la deja tal cual. Lo único que usa
-**la cámara del juego** es la celebración y la repetición del **gol** (12 con causa 2), que son
-cámaras propias del juego con sus primeros planos. Poner el fin de tiempo con la del juego hacía que
-toda la imagen se acercara de golpe en el pitido (informe del usuario).
+**La cámara del partido y las cinemáticas, por la focal (12/12/2026, informe del usuario).** El juego da
+a **su cámara del partido** una focal propia (1430 en el PAL, la misma en juego y en los saques) y **sus
+cinemáticas la cambian** (5000 en un primer plano, 425 en un plano abierto, 1210, 2087…). Por eso la
+puerta ya no decide por fase ni por causa, sino por **la focal de la cámara** (`0x089D6590`, aprendida
+en juego, así que sigue el tipo de cámara del juego): **la cámara del partido se queda con la nuestra**
+(distancia del ajuste y focal PS2, con la rampa de altura en un ojo bajo) y **cualquier otra cámara es la
+del juego**. Eso cubre la celebración y la repetición del gol, las tarjetas, los cambios y el fin de
+tiempo y de partido: los primeros planos y los planos largos son los del juego, y el plano lejano de los
+jugadores marchándose (la cámara del partido) sigue con la nuestra. La causa (`0x08A2FEFE`) no sirve
+para esto: el gol y una falta la comparten.
 
-**Transición suave (11/12/2026).** Al empezar la cinemática del **gol** nuestro factor pasaba de 1,3
-a 1,0 en un cuadro: el ojo saltaba un tercio de la distancia. Ahora el factor (distancia y focal) se
-**suaviza al 5 % por cuadro** (~0,6 s al 90 %) **sólo mientras el efecto disminuye**, que es justo la
-entrada en la cinemática: el juego devuelve su cámara poco a poco. En el sentido contrario (la
-vuelta del gol, un corte a córner o un saque) se aplica de golpe, porque ahí el juego ya hace su
-propio corte y no hay salto que esconder (petición del usuario). `PES6_CAM_SMOOTH=0` lo apaga.
+**El obstáculo (12/12/2026).** El motivo de fondo del informe: al alejar las **cámaras de cinemática**
+con nuestra distancia (1,3), el juego no las coloca para un ojo más atrás y la vista acababa **detrás de
+una obstáculo** (la grada, el techo) al final del tiempo. Con la puerta por focal esas cámaras usan la
+del juego tal cual, así que ya no se mueven; la del partido, que sí es la nuestra, va a la altura de
+juego y no se mete en la grada.
+
+**Transición suave (11-12/12/2026).** Cuando la focal cambia poco a poco (el travelling que se convierte
+en primer plano al final del tiempo) nuestro factor pasaba de 1,3 a 1,0 en un cuadro. Ahora se
+**suaviza al 5 % por cuadro** (~0,6 s al 90 %) **sólo mientras el efecto disminuye y la cámara no corta**;
+en un corte (el juego salta a otra cámara, el ojo se mueve cientos de unidades en un cuadro) el factor va
+con la cámara nueva desde el primer cuadro, porque el salto ya es del juego y no hay nada que esconder.
+`PES6_CAM_SMOOTH=0` lo apaga.

@@ -56,6 +56,7 @@ static void keep_mod_data(void) {
  * camera movement is untouched. Only in a match (training, WIRELESS): the menus' 3D stays. */
 #define CAM_EYE    0x089F64E0u
 #define CAM_TARGET 0x089F64F0u
+#define CAM_FOCAL  0x089D6590u   /* the projection focal the game sets per camera */
 static float g_cam_k = 1.0f;
 
 static float rd_f(uint32_t a) { uint32_t w = psp_read32(a); float f; memcpy(&f, &w, 4); return f; }
@@ -154,10 +155,17 @@ static int camera_phase(void) {
 }
 /* How much of the match camera this call gets (docs/25 §2b): 0 the game's own, 1 the setting's
  * distance at the play height (no low-eye ramp), 2 both the distance and the set piece focal. */
-static int g_cam_reason;                                 /* 1: the goal's cinematic (the only eased one) */
+
+/* The focal the game gives its own match camera: it is the same in play and in the set pieces (1430 in
+ * the PAL game), and **the game's cinematics change it** (5000 for a close-up, 425 for a wide shot, ...).
+ * Learned in play, so it follows whatever the game's camera type is. docs/25 §2b. */
+static float g_match_focal;
+
+static int match_camera(float fov) {
+    return g_match_focal > 100.0f && fabsf(fov - g_match_focal) <= g_match_focal * 0.02f;
+}
 
 static int camera_gate(void) {
-    g_cam_reason = 0;
     if (g_cam_gate < 0) {
         const char *e = getenv("PES6_CAM_GATE");
         g_cam_gate = !(e && *e == '0');
@@ -165,28 +173,23 @@ static int camera_gate(void) {
     if (!g_cam_gate) return 2;                           /* the old behaviour: everywhere */
     const int ph = camera_phase();
     if (ph < 0) return 2;                                /* not a running match: as before */
-    if (ph == 1 || ph == 10) return 1;                   /* ball in play, and the ball just out (it
-                                                          * keeps our camera: no zoom of a moment),
-                                                          * always at the play height */
-    if (ph == 13 || ph == 14) return 2;                  /* going to the restart, or preparing it: the
-                                                          * kickoff, a throw-in, a corner, a goal kick or
-                                                          * a free kick all get the PS2 view (the user's
-                                                          * list: everything but the cinematics) */
-    if (ph == 12) {
-        /* The stoppage's pause: the referee's whistle (a foul, the ball out) keeps our camera; a goal's
-         * (cause 2: celebration and replay), a card's or a substitution's do not (docs/21 §0b has the
-         * cause in 0x08A2FEFE; the card and the substitution still need their own signature). */
-        const int cause = psp_read8(0x08A2FEFEu);
-        /* 2: the goal: its celebration and the replay are cameras of the game's own, with their close-ups. */
-        if (cause == 2) { g_cam_reason = 1; return 0; }    /* the goal: eased on entry */
-        /* Anything else in the pause (cause 1, the end of the half or of the match, included): the game
-         * shows the players walking off **with the match camera**, from far away (measured: the same eye
-         * it had in play, then a long shot down the pitch), and only then cuts to the menu. It is a match
-         * camera, so it keeps ours: the game leaves it as it is. Giving it the game's own factor made the
-         * whole image jump closer the moment the whistle blew (the user's report). */
+    const float fov = rd_f(CAM_FOCAL);
+    if (ph == 1 || ph == 10) {                           /* ball in play and the ball just out: the
+                                                          * match camera, always at the play height (a
+                                                          * cut does not bring the camera closer) */
+        if (fov > 100.0f) g_match_focal = fov;
         return 1;
     }
-    return 0;                                            /* any other in-match cut: the game's camera */
+    /* From here on only **the match camera** gets ours; the game's cinematics keep the game's, which is
+     * what it does itself: the referee's card, a change, the goal's celebration and the replay are
+     * cameras of their own (close-ups, long shots), and pulling them back was what left the view behind
+     * an obstacle at the end of the half or of the match (the user's report). The match camera is the
+     * one whose focal does not change, so the focal tells them apart; the cause (0x08A2FEFE) is not
+     * needed and cannot be: the goal and a foul share it. */
+    if (!match_camera(fov)) return 0;
+    return 2;                                            /* the restart or the stoppage's match camera:
+                                                          * the setting's distance + the set piece focal
+                                                          * at a low eye (corner, goal kick) */
 }
 
 static int camera_mode_ok(void) {
@@ -200,23 +203,28 @@ static float camera_distance(float eye_y) {
     return 1.0f + (g_cam_k - 1.0f) * camera_t(eye_y);
 }
 
-/* Our factor, eased: when the gate changes (a goal's cinematic, a cut to a set piece) the eye would
- * jump by a third of the distance in one frame. It is eased at 8 % a frame (~0.35 s to 90 %), which is
- * the "gradual approach" the player asked for; PES6_CAM_SMOOTH=0 turns it off. */
+/* Our factor, eased: when the gate changes while the game moves its camera smoothly (the crane shot
+ * that becomes a close-up at the end of the half) the eye would jump by a third of the distance in one
+ * frame. It is eased at 5 % a frame (~0.6 s to 90 %), which is the "gradual approach" the player asked
+ * for; PES6_CAM_SMOOTH=0 turns it off. A **cut** (the game jumping to another camera, which moves the
+ * eye a long way in one frame) is not eased: the jump is the game's own and our factor must be the new
+ * camera's from its first frame. */
 static float g_k_eff = 1.0f, g_f_eff = 1.0f;
 static int g_cam_smooth = -1;
-/* Eased only when entering **the goal's** cinematic (and only while our effect shrinks): the other
- * cuts (a corner, the replay, the restart) are the game's own and are not touched. Softer than a
- * plain lerp (5 % a frame, ~0,6 s to 90 %): the player asked for a subtle entry. */
+static float g_prev_eye[3];
+static int g_prev_eye_ok;
 static int cam_effect(float v) { return fabsf(v - 1.0f) > 0.002f; }
 static float cam_lerp(float cur, float target) {
     if (g_cam_smooth < 0) { const char *e = getenv("PES6_CAM_SMOOTH"); g_cam_smooth = !(e && *e == '0'); }
-    if (!g_cam_smooth) return target;
-    /* Only while our effect shrinks, which is what happens when *any* cinematic starts (the goal's, the
-     * end of the match): the camera goes back to the game's little by little. Cutting to a corner or a
-     * kickoff grows the effect and snaps, as the game itself cuts there. */
-    const int entering_cinematic = cam_effect(target) < cam_effect(cur);
-    return entering_cinematic ? cur + (target - cur) * 0.05f : target;
+    const float ex = rd_f(CAM_EYE), ey = rd_f(CAM_EYE + 4u), ez = rd_f(CAM_EYE + 8u);
+    int cut = 0;
+    if (g_prev_eye_ok) {
+        const float dx = ex - g_prev_eye[0], dy = ey - g_prev_eye[1], dz = ez - g_prev_eye[2];
+        cut = dx * dx + dy * dy + dz * dz > 500.0f * 500.0f;
+    }
+    g_prev_eye[0] = ex; g_prev_eye[1] = ey; g_prev_eye[2] = ez; g_prev_eye_ok = 1;
+    if (!g_cam_smooth || cut || cam_effect(target) >= cam_effect(cur)) return target;
+    return cur + (target - cur) * 0.05f;
 }
 
 static void camera_farther(void) {
@@ -242,7 +250,6 @@ static void camera_farther(void) {
  * the distance of the camera is the same on both consoles, but the PSP's 480x272 screen with the same focal
  * sees less of the pitch than the PS2's. The focal (0x089D6590, 512 -> x0.7070) is scaled only while the
  * projection is built, in a match and training only (never the editor), and put back: the menus and the editor keep the original one. */
-#define CAM_FOCAL         0x089D6590u
 #define CAM_FOCAL_FACTOR  0.7070f
 /* The PS2 view at a low eye (corner, goal kick): 0.707, the same focal as the "camara maxima" patch.
  * The goal-kick camera then sees the whole stadium and the GE thread is the wall; the fix has to be
