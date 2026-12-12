@@ -165,11 +165,10 @@ static int camera_gate(void) {
     if (ph == 1 || ph == 10) return 1;                   /* ball in play, and the ball just out (it
                                                           * keeps our camera: no zoom of a moment),
                                                           * always at the play height */
-    if (ph == 13 || ph == 14) {                          /* going to the restart, or preparing it */
-        const int saque = psp_read8(0x08A2FEFFu);        /* 0 kickoff, 1 throw-in, ... (docs/21 §0b) */
-        if (saque == 1 || saque == 0) return 0;          /* a throw-in or a kickoff: the game's camera */
-        return 2;                                        /* corner, goal kick, free kick: the PS2 view */
-    }
+    if (ph == 13 || ph == 14) return 2;                  /* going to the restart, or preparing it: the
+                                                          * kickoff, a throw-in, a corner, a goal kick or
+                                                          * a free kick all get the PS2 view (the user's
+                                                          * list: everything but the cinematics) */
     if (ph == 12) {
         /* The stoppage's pause: the referee's whistle (a foul, the ball out) keeps our camera; a goal's
          * (cause 2: celebration and replay), a card's or a substitution's do not (docs/21 §0b has the
