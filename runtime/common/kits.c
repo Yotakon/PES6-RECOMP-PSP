@@ -816,8 +816,12 @@ void pes6_kits_init(const char *mods_dir, const char *id) {
     const char *off = getenv("PES6_KITS");
     if (off && *off == '0') return;
     K.log = getenv("PES6_KIT_LOG") != NULL;
-    if (!id || !*id) return;                             /* the original game: no mods of its own */
-    snprintf(K.dir, sizeof K.dir, "%s/%s/uni", mods_dir && *mods_dir ? mods_dir : "mods", id);
+    /* The Kitserver `uni/` lives at the mods root (mods/uni) when the game runs the Original (no mod
+     * id), which is how the user installs it; with a mod id it is mods/<id>/uni. The old early return
+     * left the Original with no kits at all (the user's report: neither the kit nor the models). */
+    const char *base = mods_dir && *mods_dir ? mods_dir : "mods";
+    if (id && *id) snprintf(K.dir, sizeof K.dir, "%s/%s/uni", base, id);
+    else snprintf(K.dir, sizeof K.dir, "%s/uni", base);
     teams_read();
     if (!K.nteams) return;
     K.on = 1;
