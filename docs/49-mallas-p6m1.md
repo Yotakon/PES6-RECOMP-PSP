@@ -48,6 +48,28 @@ la unidad del render de `psp_malla`, que multiplica por 1024).
 `PES6_MESH=0` apaga la sustitución y `PES6_MESH_LOG=1` saca por `pes6.log` la
 caja de la malla, la escala y cuántas primitivas del juego se ocultaron.
 
+## Cara de PES 2021 (FMDL) sin cuello (11/12/2026)
+
+Herramienta: `tools/cara/fmdl_face.py FACE_HIGH.fmdl ORAL.fmdl SALIDA.mesh [--corte-y -1035]
+[--sin-fondo] [--atlas ATLAS.png]`.
+
+- **Piezas** de `face_high.fmdl` (medidas con el mod de Valderrama): 0 cuello/pecho **se
+  descarta**, salvo su pieza de **fondo de cuenca** (58 v; es la que tapa el recorte del pómulo y
+  la que hace que la cara se vea bien); 1/3/5 pestañas, cejas y párpados; 2 cabeza (1 788 v);
+  6 fondo/oclusión (40 v, dos piezas). `oral.fmdl` (325 v) = dientes y boca interior.
+- **Corte**: plano y = −1035 (unidades de la cara, 2 bajo el mentón como la cara de PES 6 PC),
+  con **interpolación de UV**, anillo soldado y **relajado 6 pasadas**, y **tapa** en abanico.
+  Resultado con Valderrama: **2 426 vértices y 4 395 triángulos** (sin cuello, cara cerrada).
+- **Giro de cabeza**: la malla se dibuja con las matrices del juego en el gancho
+  `model_render`, así que sigue al hueso de la cabeza sin código extra.
+- **Pendiente**: los **ojos** (malla 4) no se leen: sus posiciones son locales al hueso
+  (formato *half* + pesos) y hay que aplicarles el **bind pose** del esqueleto de 38 huesos
+  (`sk_head`, `skf_jaw`, `skf_brow_*`, `skf_eyelid_*`, `skf_lip_*`). Y la **animación** de
+  cejas/ojos/boca: la cara de PES 6 tiene un solo hueso, así que hay que medir si el juego
+  deforma vértices en RAM para replicarlo; si no, se mueven las piezas por estado del partido.
+- Ojo con los números de la tabla de `docs/49-cara-2021-pes6.md` (rama `cara-2021-pes6`): su
+  columna «triángulos» son **índices** (×3). Reales: 370, 34, 3 478, 90, 302, 104, 46 y 530.
+
 ## Estado
 
 - Cabeza: hecha (se dibuja en el sitio de la cara del juego, con su atlas).

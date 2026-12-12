@@ -154,7 +154,10 @@ static int camera_phase(void) {
 }
 /* How much of the match camera this call gets (docs/25 §2b): 0 the game's own, 1 the setting's
  * distance at the play height (no low-eye ramp), 2 both the distance and the set piece focal. */
+static int g_cam_reason;                                 /* 1: the goal's cinematic (the only eased one) */
+
 static int camera_gate(void) {
+    g_cam_reason = 0;
     if (g_cam_gate < 0) {
         const char *e = getenv("PES6_CAM_GATE");
         g_cam_gate = !(e && *e == '0');
@@ -174,7 +177,7 @@ static int camera_gate(void) {
          * (cause 2: celebration and replay), a card's or a substitution's do not (docs/21 §0b has the
          * cause in 0x08A2FEFE; the card and the substitution still need their own signature). */
         const int cause = psp_read8(0x08A2FEFEu);
-        if (cause == 2) return 0;
+        if (cause == 2) { g_cam_reason = 1; return 0; }    /* the goal: eased on entry */
         return 1;
     }
     return 0;                                            /* any other in-match cut: the game's camera */
@@ -196,15 +199,15 @@ static float camera_distance(float eye_y) {
  * the "gradual approach" the player asked for; PES6_CAM_SMOOTH=0 turns it off. */
 static float g_k_eff = 1.0f, g_f_eff = 1.0f;
 static int g_cam_smooth = -1;
-/* Eased only when our effect is *going away* (the camera returning to the game's: the goal's cinematic,
- * a cut to a stop). When it comes back (leaving the cinematic) the game cuts anyway, so there is no
- * jump to hide and the setting applies at once the player asked for the gradual entry only. */
+/* Eased only when entering **the goal's** cinematic (and only while our effect shrinks): the other
+ * cuts (a corner, the replay, the restart) are the game's own and are not touched. Softer than a
+ * plain lerp (5 % a frame, ~0,6 s to 90 %): the player asked for a subtle entry. */
 static int cam_effect(float v) { return fabsf(v - 1.0f) > 0.002f; }
 static float cam_lerp(float cur, float target) {
     if (g_cam_smooth < 0) { const char *e = getenv("PES6_CAM_SMOOTH"); g_cam_smooth = !(e && *e == '0'); }
     if (!g_cam_smooth) return target;
-    const int leaving = cam_effect(target) > cam_effect(cur);      /* our effect grows: snap */
-    return leaving ? target : cur + (target - cur) * 0.08f;
+    const int entering_goal = g_cam_reason == 1 && cam_effect(target) < cam_effect(cur);
+    return entering_goal ? cur + (target - cur) * 0.05f : target;
 }
 
 static void camera_farther(void) {

@@ -201,21 +201,38 @@ static int ortho4(const float *m) {
     return fabsf(d01) < 0.30f && fabsf(d02) < 0.30f && fabsf(d12) < 0.30f;
 }
 
-/* The longest run of consecutive 4x4 matrices starting at base (the rig), if there is one. */
+/* The longest run of consecutive 4x4 matrices that looks like a rig: orthonormal columns and at least
+ * six different translations (a run of identity or null matrices is not a skeleton). */
 static void scan_rig(uint32_t base, uint32_t size, const char *tag) {
     if (base < 0x08800000u || base > 0x09F00000u) return;
-    int best = 0, best_off = 0, run = 0, run_off = 0;
+    int best = 0, best_off = 0, best_distinct = 0;
+    int run = 0, run_off = 0;
+    float tr[32][3];
+    int ntr = 0;
     for (uint32_t off = 0; off + 0x40 <= size; off += 4) {
         const float *m = (const float *)psp_mem_ptr(base + off, 0x40);
         if (!m) break;
-        if (ortho4(m)) { if (!run) run_off = (int)off; run++; }
-        else { if (run > best) { best = run; best_off = run_off; } run = 0; }
+        if (ortho4(m)) {
+            if (!run) { run_off = (int)off; ntr = 0; }
+            run++;
+            if (ntr < 32) { tr[ntr][0] = m[12]; tr[ntr][1] = m[13]; tr[ntr][2] = m[14]; ntr++; }
+        } else {
+            if (run > best) { best = run; best_off = run_off; }
+            run = 0;
+        }
     }
     if (run > best) { best = run; best_off = run_off; }
-    if (best >= 5) {
-        fprintf(stderr, "[skel]   %s %08X: %d matrices in a row at +0x%03X (stride 0x40)",
-                tag, base, best, best_off);
-        for (int i = 0; i < best && i < 20; i++) {           /* where each bone sits */
+    for (int i = 0; i < ntr; i++) {                        /* how many different places */
+        int dup = 0;
+        for (int j = 0; j < i && !dup; j++)
+            if (fabsf(tr[i][0] - tr[j][0]) < 0.5f && fabsf(tr[i][1] - tr[j][1]) < 0.5f &&
+                fabsf(tr[i][2] - tr[j][2]) < 0.5f) dup = 1;
+        if (!dup) best_distinct++;
+    }
+    if (best >= 6) {
+        fprintf(stderr, "[skel]   %s %08X: %d matrices in a row at +0x%03X, %d sitios",
+                tag, base, best, best_off, best_distinct);
+        for (int i = 0; i < best && i < 20; i++) {
             const float *m = (const float *)psp_mem_ptr(base + (uint32_t)best_off + (uint32_t)i * 0x40, 0x40);
             if (!m) break;
             fprintf(stderr, " (%.0f %.0f %.0f)", m[12], m[13], m[14]);
