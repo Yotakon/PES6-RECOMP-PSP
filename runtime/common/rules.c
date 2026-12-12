@@ -142,6 +142,27 @@ static int camera_ra_skipped(void) {
     return 0;
 }
 
+/* The match's phase (docs/21 §0): level 0 = 4 while the match runs and level 1 says what is going on:
+ * 1 ball in play, 10 ball just out, **12 the stoppage's pause (referee, celebration, card, replay)**,
+ * 13 going to the restart, 14 preparing it. The game's own camera in 10 and 12; the match camera (and
+ * the set piece focal) in 1, 13 and 14. PES6_CAM_GATE=0 keeps the old behaviour (everywhere). */
+#define MATCH_PHASES 0x090B9C18u
+static int g_cam_gate = -1;
+static int camera_phase(void) {
+    if (psp_read8(MATCH_PHASES) != 4) return -1;         /* not in the running match */
+    return psp_read8(MATCH_PHASES + 1u);
+}
+static int camera_gate_ok(void) {
+    if (g_cam_gate < 0) {
+        const char *e = getenv("PES6_CAM_GATE");
+        g_cam_gate = !(e && *e == '0');
+    }
+    if (!g_cam_gate) return 1;
+    const int ph = camera_phase();
+    if (ph < 0) return 1;                                /* not a running match: as before */
+    return ph == 1 || ph == 13 || ph == 14;              /* play, going to the restart, set piece */
+}
+
 static int camera_mode_ok(void) {
     if (g_ncam_modes < 0) return 1;
     const int m = (int)(psp_read32(CAM_MODE) & 0xFF);
@@ -155,7 +176,7 @@ static float camera_distance(float eye_y) {
 
 static void camera_farther(void) {
     camera_note_ra();
-    if (camera_ra_skipped()) { psp_orig_camera_build_view(); return; }
+    if (camera_ra_skipped() || !camera_gate_ok()) { psp_orig_camera_build_view(); return; }
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !camera_mode_ok()) {
         psp_orig_camera_build_view();
@@ -204,7 +225,7 @@ static float low_focal(void) {
 
 static void camera_focal_ramp(void) {
     camera_note_ra();
-    if (camera_ra_skipped()) { psp_orig_camera_update_matrices(); return; }
+    if (camera_ra_skipped() || !camera_gate_ok()) { psp_orig_camera_update_matrices(); return; }
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded() ||
         !camera_mode_ok()) {
@@ -246,9 +267,14 @@ static void vfpu_log_task(void) {
     }
 }
 
-/* PES6_CAM_LOG=1: once a second, what the camera decides (eye height, ramp, distance, focal). */
+/* PES6_CAM_LOG=1: what the camera decides (eye height, ramp, distance, focal), at most five lines a
+ * second: the camera moves every frame and a line per frame ended up writing to /sdcard 60 times a
+ * second, which stalled the frame by itself (measured: 180-390 ms at a goal, docs/43). */
 static int g_cam_log;
+static uint32_t g_cam_log_last;
 static void camera_log_task(void) {
+    if (g_cam_log && g_cam_log_last && pes6_scene_frame() - g_cam_log_last < 12) return;
+    g_cam_log_last = pes6_scene_frame();
     /* One line per change (a cut, a set piece, a card), not one per second: the cuts last a few
      * frames and the log has to show which camera each one used. */
     static uint32_t last_scene = ~0u;
@@ -269,9 +295,9 @@ static void camera_log_task(void) {
     last_scene = sc; last_y = y; last_f = f;
     /* The camera object's mode (camera_clamp_by_mode reads it): the candidate for telling gameplay from
      * the match's cinematics (the PES 2011 research, kitserver11/HALLAZGOS.md and docs/25). */
-    fprintf(stderr, "[cam] scene %u mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f "
+    fprintf(stderr, "[cam] scene %u fase %d mode %u eye %.0f %.0f %.0f focal %.1f t %.2f distance %.2f focal x%.3f "
             "ra %08X view %s\n",
-            sc, psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
+            sc, camera_phase(), psp_read32(0x089F62E0u), rd_f(CAM_EYE), y, rd_f(CAM_EYE + 8u), f, t, camera_distance(y),
             1.0f + (low_focal() - 1.0f) * (1.0f - t), psp_cpu.r[31], psp_hook_camera_build_view ? "hook" : "game");
     {   /* every distinct camera caller once a second: printing it per change flooded the log (and the
          * log is a file on the phone: writing it costs the frame, docs/48) */

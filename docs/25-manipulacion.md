@@ -219,3 +219,14 @@ printf("marcador %d-%d, fase %d.%d\n", pes6_team_goals(0), pes6_team_goals(1), p
 ```
 
 `runtime/common/commentary.c` es el ejemplo completo: todo el comentarista lee el partido así.
+
+**La cámara del partido, sólo en juego y a balón parado (11/12/2026).** Las celebraciones, las
+tarjetas, los cambios y las repeticiones ocurren **dentro de la escena 8** y usaban la misma cámara
+(también se les aplicaba la distancia/focal del partido). El discriminador no es el llamador (los
+mismos tres en juego y en el festejo) ni el ojo (se solapan, −5 200 a −3 500): es la **fase del
+partido** (`docs/21` §0), un array en `0x090B9C18`, nivel 0 = 4 en partido y **nivel 1**:
+1 balón en juego, 10 balón fuera, **12 pausa de la parada (árbitro, celebración, tarjeta,
+repetición)**, 13 camino del saque, 14 preparación del saque. `camera_gate_ok()` aplica la cámara en
+1, 13 y 14; en 10 y 12 deja la del juego. `PES6_CAM_GATE=0` vuelve al comportamiento anterior y el
+`[cam]` imprime ahora `fase N` para comprobarlo. Además el log de cámara se limita a **5 líneas por
+segundo** (una por cuadro bloqueaba el hilo al escribir en `/sdcard`: 180–390 ms en un gol).
