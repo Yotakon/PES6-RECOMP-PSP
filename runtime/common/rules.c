@@ -177,7 +177,11 @@ static int camera_gate(void) {
          * (cause 2: celebration and replay), a card's or a substitution's do not (docs/21 §0b has the
          * cause in 0x08A2FEFE; the card and the substitution still need their own signature). */
         const int cause = psp_read8(0x08A2FEFEu);
+        /* 1: the end of the half (or of the match, or extra time): the game cuts to the players on the
+         * pitch and that cinematic is placed by the game, so ours would show it from elsewhere.
+         * 2: the goal (its celebration and the replay). Both keep the game's camera. */
         if (cause == 2) { g_cam_reason = 1; return 0; }    /* the goal: eased on entry */
+        if (cause == 1) return 0;
         return 1;
     }
     return 0;                                            /* any other in-match cut: the game's camera */

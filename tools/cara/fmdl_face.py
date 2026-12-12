@@ -10,7 +10,8 @@ tapa con un abanico, para que el borde quede limpio como en la cara de PES 6 PC.
 
 Piezas (face_high.fmdl, medidas con el mod de Valderrama):
   0 cuello/pecho (se descarta) + fondo de cuenca (se conserva)
-  1, 3, 5 pestanas, cejas y parpados   2 cabeza   4 ojos (formato *half*: no se leen aun)
+  1 parche de pomulo (se funde con la cabeza)   2 cabeza   3 cejas   5 pestanas/parpados
+  4 ojos (formato *half*: se sustituyen por los de PES 6 PSP con --ojos)
   6 fondo/oclusion de la cuenca
 oral.fmdl: dientes y boca interior.
 
@@ -75,6 +76,13 @@ def transforma(P):
     return np.c_[P[:, 2], P[:, 1], P[:, 0]] * ESCALA + np.array(CENTRO, float)
 
 
+def borde(Q, I):
+    """Vertices del borde (aristas usadas una sola vez)."""
+    e = np.sort(np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]), axis=1)
+    uq, cnt = np.unique(e, axis=0, return_counts=True)
+    return np.unique(uq[cnt == 1].ravel())
+
+
 def componentes(Q, I):
     """Componentes conexas de la malla: lista de listas de indices de vertice."""
     par = list(range(len(Q)))
@@ -104,6 +112,96 @@ def fondo_cuenca(M):
     return P0, M[0][1], tri, keep
 
 
+def cuencas(Q, I):
+    """Centros y radios de las cuencas de los ojos (bucles de borde a la altura del ojo)."""
+    e = np.sort(np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]), axis=1)
+    uq, cnt = np.unique(e, axis=0, return_counts=True)
+    bd = uq[cnt == 1]
+    par = list(range(len(Q)))
+
+    def f(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+
+    for x, y in bd:
+        par[f(x)] = f(y)
+    loops = {}
+    for x, y in bd:
+        loops.setdefault(f(x), set()).update([x, y])
+    out = []
+    for vs in loops.values():
+        A = Q[list(vs)]
+        c = A.mean(0)
+        if 5 <= len(vs) <= 40 and -520 < c[1] < -240 and abs(c[2]) > 50:
+            out.append((c, float(np.hypot(A[:, 2] - c[2], A[:, 1] - c[1]).max())))
+    if len(out) == 1:                       # el otro lado no tiene hueco: se espeja
+        c, r = out[0]
+        out.append((np.array([c[0], c[1], -c[2]]), r))
+    return out
+
+
+def ojos_psp(path, cuencas, uv_ref):
+    """Los 16 vertices de ojos de una cara de PES 6 PSP, puestos en las cuencas del FMDL."""
+    import zlib
+    d = open(path, "rb").read()
+    if d[:4] == b"\x00\x06\x01\x00":
+        d = zlib.decompress(d[32:32 + struct.unpack_from("<I", d, 4)[0]])
+    b = d[0x20:]                            # bloque 0: el modelo de la cara
+    c = struct.unpack_from("<I", b, 0x24)[0]
+    while c + 0xB0 < len(b):
+        size = struct.unpack_from("<I", b, c)[0]
+        if struct.unpack_from("<I", b, c + 0x10)[0] == 16:
+            break
+        if not size:
+            sys.exit("no encuentro el trozo de ojos (16 vertices)")
+        c += size
+    start = struct.unpack_from("<I", b, c + 0x30)[0]
+    p = c + (start if 0x80 <= start <= 0xB0 and start % 4 == 0 else 0xB0)
+    org = vaddr = 0
+    while p + 4 <= len(b):
+        w = struct.unpack_from("<I", b, p)[0]
+        cmd, arg = w >> 24, w & 0xFFFFFF
+        if cmd == 0x14:
+            org = p
+        elif cmd == 0x01:
+            vaddr = arg
+        elif cmd == 0x0B:
+            break
+        p += 4
+    vd = org + vaddr
+    V, UV = [], []
+    for i in range(16):
+        tu, tv = struct.unpack_from("<HH", b, vd + 14 * i)
+        x, y, z = struct.unpack_from("<3h", b, vd + 14 * i + 8)
+        V.append((x, y, z))
+        UV.append(((tu - 32768) / 4096.0, (tv - 32768) / 4096.0))
+    V, UV = np.array(V, float), np.array(UV, float)
+    idx = list(struct.unpack_from("<16H", b, vd + 16 * 14))
+    tri, k = [], 0
+    for n in (3, 4, 3, 6):
+        st = idx[k:k + n]
+        k += n
+        for j in range(n - 2):
+            tri.append((st[j], st[j + 1], st[j + 2]) if j % 2 == 0 else (st[j + 1], st[j], st[j + 2]))
+    for (cen, rad), sgn in zip(cuencas, (1, -1)):
+        g = [i for i in range(16) if (V[i, 2] > 0) == (sgn > 0)]
+        A = V[g]
+        cc = A.mean(0)
+        r = max(np.hypot(A[:, 2] - cc[2], A[:, 1] - cc[1]).max(), 1)
+        s = rad / r
+        for i in g:
+            V[i] = cen + (V[i] - cc) * s
+    if uv_ref is not None:
+        u0, u1 = UV[:, 0].min(), UV[:, 0].max()
+        v0, v1 = UV[:, 1].min(), UV[:, 1].max()
+        a0, a1 = uv_ref[:, 0].min(), uv_ref[:, 0].max()
+        b0, b1 = uv_ref[:, 1].min(), uv_ref[:, 1].max()
+        UV = np.c_[a0 + (UV[:, 0] - u0) / (u1 - u0) * (a1 - a0), b0 + (UV[:, 1] - v0) / (v1 - v0) * (b1 - b0)]
+    return V, UV, np.array(tri)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fmdl", help="face_high.fmdl")
@@ -112,12 +210,22 @@ def main():
     ap.add_argument("--corte-y", type=float, default=-1035.0, help="plano del corte (unidades de la cara)")
     ap.add_argument("--sin-fondo", action="store_true", help="no incluir el fondo de la cuenca")
     ap.add_argument("--atlas", help="PNG del atlas (se copia a <salida>.png, 512 de lado como mucho)")
+    ap.add_argument("--ojos", help="entrada de cara de PES 6 PSP (0_text.afs) de donde salen los 16 vertices de ojos")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
     piezas = [2, 1, 3, 5, 6]
     Ps, Us, Is, off = [], [], [], 0
+    Q2 = transforma(M[2][0])
+    b2 = Q2[borde(Q2, M[2][2])]
     for mi in piezas:
-        Ps.append(transforma(M[mi][0]))
+        Q = transforma(M[mi][0])
+        if mi == 1:                        # parche de pomulo: se pega al borde de la cabeza
+            for i in range(len(Q)):
+                d = np.linalg.norm(b2 - Q[i], axis=1)
+                j = int(d.argmin())
+                if d[j] < 20.0:
+                    Q[i] = b2[j]
+        Ps.append(Q)
         Us.append(M[mi][1])
         Is.append(M[mi][2] + off)
         off += len(M[mi][0])
@@ -137,6 +245,12 @@ def main():
         Us.append(O[1])
         Is.append(O[2] + off)
         off += len(O[0])
+    if a.ojos:
+        V, UV, tri = ojos_psp(a.ojos, cuencas(transforma(M[2][0]), M[2][2]), M[4][1])
+        Ps.append(V)
+        Us.append(UV)
+        Is.append(tri + off)
+        off += len(V)
     P, UV, I = np.vstack(Ps), np.vstack(Us), np.vstack(Is)
 
     V, VU, F, key = [], [], [], {}

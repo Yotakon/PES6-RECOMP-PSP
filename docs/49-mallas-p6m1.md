@@ -62,9 +62,10 @@ Herramienta: `tools/cara/fmdl_face.py FACE_HIGH.fmdl ORAL.fmdl SALIDA.mesh [--co
   Resultado con Valderrama: **2 426 vértices y 4 395 triángulos** (sin cuello, cara cerrada).
 - **Giro de cabeza**: la malla se dibuja con las matrices del juego en el gancho
   `model_render`, así que sigue al hueso de la cabeza sin código extra.
-- **Pendiente**: los **ojos** (malla 4) no se leen: sus posiciones son locales al hueso
-  (formato *half* + pesos) y hay que aplicarles el **bind pose** del esqueleto de 38 huesos
-  (`sk_head`, `skf_jaw`, `skf_brow_*`, `skf_eyelid_*`, `skf_lip_*`). Y la **animación** de
+- **Ojos**: se usan los de **PES 6 PSP** (`--ojos <entrada 2024>`): 16 vértices en el trozo de
+  0x1F60 (14 B; índices en las tiras 3+4+3+6), escalados y centrados en cada cuenca de la cabeza
+  2021 (centro (733,−357,±188), radio 100; si solo hay un hueco se espeja), con las UV llevadas
+  al trozo de atlas de los ojos. La malla 4 de 2021 (local al hueso, *half*) no se usa. Y la **animación** de
   cejas/ojos/boca: la cara de PES 6 tiene un solo hueso, así que hay que medir si el juego
   deforma vértices en RAM para replicarlo; si no, se mueven las piezas por estado del partido.
 - Ojo con los números de la tabla de `docs/49-cara-2021-pes6.md` (rama `cara-2021-pes6`): su

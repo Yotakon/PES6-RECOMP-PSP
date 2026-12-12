@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Pelo de PES 2021 (hair_high.fmdl) -> malla P6M1 para el port.
+
+Junta las cuatro mallas del FMDL del pelo (materiales 0-3, un solo atlas difuso) y escribe
+P6M1 con sus UV. El atlas va aparte (hair_parts_bsm_alp.ftex -> PNG, ver ftex_png.py).
+
+  fmdl_pelo.py HAIR_HIGH.fmdl SALIDA.mesh [--atlas ATLAS.png]
+
+El pelo se dibuja con la matriz del hueso de la cabeza, como la cara (docs/49). Los mechones
+son tarjetas planas: el GE tiene que hacer alpha test con el alfa del atlas.
+"""
+import argparse
+import struct
+
+import numpy as np
+
+ESCALA = 7032.7
+CENTRO = (-349.9, -12315.3, -31.6)
+
+
+def fmdl(path):
+    d = open(path, "rb").read()
+    desc = struct.unpack_from("<Q", d, 8)[0]
+    n0, n1, o0, l0, o1 = struct.unpack_from("<IIIII", d, 32)
+    S = {}
+    for i in range(n0):
+        t, c, o = struct.unpack_from("<HHI", d, desc + 8 * i)
+        S[t] = (c, o0 + o)
+    buf = None
+    for i in range(n1):
+        t, o, l = struct.unpack_from("<III", d, desc + 8 * n0 + 12 * i)
+        if t == 2:
+            buf = o1 + o
+    bo = [struct.unpack_from("<III", d, S[14][1] + 16 * i) for i in range(S[14][0])]
+    out = []
+    for k in range(S[3][0]):
+        p = S[3][1] + 48 * k
+        mat = struct.unpack_from("<H", d, p + 4)[0]
+        nv = struct.unpack_from("<H", d, p + 10)[0]
+        first, nf = struct.unpack_from("<II", d, p + 16)
+        nm, nvf, _, _, fm, fv = struct.unpack_from("<4B2H", d, S[9][1] + 8 * k)
+        P = U = None
+        for j in range(nm):
+            bi, cnt, stride, typ, off = struct.unpack_from("<4BI", d, S[10][1] + 8 * (fm + j))
+            for q in range(cnt):
+                use, dt, vo = struct.unpack_from("<BBH", d, S[11][1] + 4 * fv)
+                fv += 1
+                base = buf + bo[bi][2] + off + vo
+                if use in (0, 8):
+                    code, ncomp = {1: ("<f4", 3), 6: ("<f2", 4), 7: ("<f2", 2)}[dt]
+                    a = np.array([np.frombuffer(d, code, ncomp, base + stride * v) for v in range(nv)], float)
+                    if use == 0:
+                        P = a[:, :3]
+                    else:
+                        U = a[:, :2]
+        fb = [b for b in bo if b[0] == 1][0]
+        I = np.frombuffer(d, "<u2", nf, buf + fb[2] + 2 * first).reshape(-1, 3)
+        out.append((P, U, I, mat))
+    return out
+
+
+def transforma(P):
+    return np.c_[P[:, 2], P[:, 1], P[:, 0]] * ESCALA + np.array(CENTRO, float)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("fmdl")
+    ap.add_argument("salida")
+    ap.add_argument("--atlas")
+    a = ap.parse_args()
+    M = fmdl(a.fmdl)
+    Ps, Us, Is, off = [], [], [], 0
+    for P, U, I, mat in M:
+        Ps.append(transforma(P))
+        Us.append(U)
+        Is.append(I + off)
+        off += len(P)
+    P, UV, F = np.vstack(Ps), np.vstack(Us), np.vstack(Is)
+    N = np.zeros_like(P)
+    fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    for k in range(3):
+        np.add.at(N, F[:, k], fn)
+    ln = np.linalg.norm(N, axis=1)
+    ln[ln == 0] = 1
+    N /= ln[:, None]
+    with open(a.salida, "wb") as o:
+        o.write(b"P6M1" + struct.pack("<III", 1, len(P), len(F)))
+        for i in range(len(P)):
+            o.write(struct.pack("<8f", *P[i], *UV[i], *N[i]))
+        for t in F:
+            o.write(struct.pack("<3I", *t))
+    print("%s: %d vertices, %d triangulos" % (a.salida, len(P), len(F)))
+    if a.atlas:
+        from PIL import Image
+        im = Image.open(a.atlas).convert("RGBA")
+        if max(im.size) > 512:
+            im = im.resize((512, 512), Image.LANCZOS)
+        png = a.salida.rsplit(".", 1)[0] + ".png"
+        im.save(png, "PNG")
+        print("%s: %dx%d" % (png, im.width, im.height))
+
+
+if __name__ == "__main__":
+    main()
