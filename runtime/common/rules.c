@@ -153,43 +153,48 @@ static int camera_phase(void) {
     if (psp_read8(MATCH_PHASES) != 4) return -1;         /* not in the running match */
     return psp_read8(MATCH_PHASES + 1u);
 }
-/* How much of the match camera this call gets (docs/25 §2b): 0 the game's own, 1 the setting's
- * distance at the play height (no low-eye ramp), 2 both the distance and the set piece focal. */
+/* How much of the match camera this call gets (docs/25 §2b): 1 all of it, 0 the game's own, in
+ * between a blend. g_cam_ramp says whether the set piece focal (a low eye: corner, goal kick) applies. */
 
 /* The focal the game gives its own match camera: it is the same in play and in the set pieces (1430 in
  * the PAL game), and **the game's cinematics change it** (5000 for a close-up, 425 for a wide shot, ...).
  * Learned in play, so it follows whatever the game's camera type is. docs/25 §2b. */
 static float g_match_focal;
+static int g_cam_ramp;
 
-static int match_camera(float fov) {
-    return g_match_focal > 100.0f && fabsf(fov - g_match_focal) <= g_match_focal * 0.02f;
+/* 1 while it is the match camera, fading to 0 by 20 % away from its focal. The game's **zooms are
+ * gradual** (the pull-back at the start of the match, the short replay that closes in on the ball) and
+ * the focal moves with them, so ours fades with them instead of cutting. A **cut** jumps the focal,
+ * and then ours goes with the new camera at once, because the jump is the game's own. */
+static float camera_weight(float fov) {
+    if (g_match_focal <= 100.0f) return 1.0f;            /* not learned yet: as before */
+    const float dev = fabsf(fov - g_match_focal) / g_match_focal;
+    if (dev <= 0.02f) return 1.0f;                       /* the 2 % the game moves it in play */
+    if (dev >= 0.20f) return 0.0f;
+    return (0.20f - dev) / 0.18f;
 }
 
-static int camera_gate(void) {
+static float camera_gate(void) {
     if (g_cam_gate < 0) {
         const char *e = getenv("PES6_CAM_GATE");
         g_cam_gate = !(e && *e == '0');
     }
-    if (!g_cam_gate) return 2;                           /* the old behaviour: everywhere */
+    g_cam_ramp = 0;
+    if (!g_cam_gate) { g_cam_ramp = 1; return 1.0f; }    /* the old behaviour: everywhere */
     const int ph = camera_phase();
-    if (ph < 0) return 2;                                /* not a running match: as before */
     const float fov = rd_f(CAM_FOCAL);
     if (ph == 1 || ph == 10) {                           /* ball in play and the ball just out: the
                                                           * match camera, always at the play height (a
                                                           * cut does not bring the camera closer) */
         if (fov > 100.0f) g_match_focal = fov;
-        return 1;
+        return 1.0f;
     }
-    /* From here on only **the match camera** gets ours; the game's cinematics keep the game's, which is
-     * what it does itself: the referee's card, a change, the goal's celebration and the replay are
-     * cameras of their own (close-ups, long shots), and pulling them back was what left the view behind
-     * an obstacle at the end of the half or of the match (the user's report). The match camera is the
-     * one whose focal does not change, so the focal tells them apart; the cause (0x08A2FEFE) is not
-     * needed and cannot be: the goal and a foul share it. */
-    if (!match_camera(fov)) return 0;
-    return 2;                                            /* the restart or the stoppage's match camera:
-                                                          * the setting's distance + the set piece focal
-                                                          * at a low eye (corner, goal kick) */
+    if (ph < 0) return 0.0f;                             /* the match's own loading: the game's camera */
+    /* The rest of the match: our camera on the match camera (the only one whose focal does not change)
+     * and the game's on its cinematics (a card, a change, the celebration and the replay) and on their
+     * close-ups and long shots, which the game does not place for a farther eye. */
+    if (ph == 13 || ph == 14) g_cam_ramp = 1;            /* the set pieces keep the low-eye focal */
+    return camera_weight(fov);
 }
 
 static int camera_mode_ok(void) {
@@ -229,13 +234,15 @@ static float cam_lerp(float cur, float target) {
 
 static void camera_farther(void) {
     camera_note_ra();
-    const int gate = camera_ra_skipped() ? 0 : camera_gate();
+    float w = 0.0f;
+    if (camera_ra_skipped()) g_cam_ramp = 0; else w = camera_gate();
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !camera_mode_ok()) {
         psp_orig_camera_build_view();
         return;
     }
-    g_k_eff = cam_lerp(g_k_eff, gate == 0 ? 1.0f : gate == 1 ? g_cam_k : camera_distance(rd_f(CAM_EYE + 4u)));
+    const float target = g_cam_ramp ? camera_distance(rd_f(CAM_EYE + 4u)) : g_cam_k;
+    g_k_eff = cam_lerp(g_k_eff, 1.0f + (target - 1.0f) * w);
     const float k = g_k_eff;
     float eye[3];
     for (int i = 0; i < 3; i++) {
@@ -278,7 +285,8 @@ static float low_focal(void) {
 
 static void camera_focal_ramp(void) {
     camera_note_ra();
-    const int gate = camera_ra_skipped() ? 0 : camera_gate();
+    float w = 0.0f;
+    if (camera_ra_skipped()) g_cam_ramp = 0; else w = camera_gate();
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded() ||
         !camera_mode_ok()) {
@@ -286,14 +294,13 @@ static void camera_focal_ramp(void) {
         return;
     }
     /* Our field of view: the PS2 wide focal at a low eye (corner, goal kick) and the game's elsewhere.
-     * When the eye rises or a cinematic takes over (gate 0) it goes back to the game's the same way as
-     * the distance, so the field of view does not jump when the cinematic starts. */
+     * It follows the same weight as the distance, so a cinematic or a zoom takes it back gradually. */
     float target = 1.0f;
-    if (gate >= 2) {
+    if (g_cam_ramp) {
         const float t = camera_t(rd_f(CAM_EYE + 4u));
         if (t < 1.0f) target = 1.0f + (low_focal() - 1.0f) * (1.0f - t);   /* match height: the distance does it */
     }
-    g_f_eff = cam_lerp(g_f_eff, target);
+    g_f_eff = cam_lerp(g_f_eff, 1.0f + (target - 1.0f) * w);
     if (!cam_effect(g_f_eff)) { g_f_eff = 1.0f; psp_orig_camera_update_matrices(); return; }
     const float f = rd_f(CAM_FOCAL);
     wr_f(CAM_FOCAL, f * g_f_eff);

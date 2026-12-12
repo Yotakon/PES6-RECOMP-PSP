@@ -251,7 +251,11 @@ en juego, así que sigue el tipo de cámara del juego): **la cámara del partido
 del juego**. Eso cubre la celebración y la repetición del gol, las tarjetas, los cambios y el fin de
 tiempo y de partido: los primeros planos y los planos largos son los del juego, y el plano lejano de los
 jugadores marchándose (la cámara del partido) sigue con la nuestra. La causa (`0x08A2FEFE`) no sirve
-para esto: el gol y una falta la comparten.
+para esto: el gol y una falta la comparten. La focal **no es un interruptor**: el peso de la nuestra
+va de 1 a 0 entre el **2 % y el 20 %** de desviación, así los **zooms graduales** del juego (el
+alejamiento con el que empieza el partido, la repetición corta que se acerca al balón para ver la
+jugada) la quitan poco a poco, sin cortes, y un **corte** (la focal salta) la quita de golpe con la
+cámara nueva (informe del usuario, 12/12/2026).
 
 **El obstáculo (12/12/2026).** El motivo de fondo del informe: al alejar las **cámaras de cinemática**
 con nuestra distancia (1,3), el juego no las coloca para un ojo más atrás y la vista acababa **detrás de
