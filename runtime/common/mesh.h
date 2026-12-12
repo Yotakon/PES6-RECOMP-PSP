@@ -30,6 +30,8 @@ void pes6_mesh_free(pes6_mesh *m);
 int pes6_mesh_scan(const char *mods);
 int pes6_mesh_count(void);
 const pes6_mesh *pes6_mesh_get(int i);
+/* La malla de un jugador (id de la ficha, de <id>.mesh o de map.txt), o NULL. */
+const pes6_mesh *pes6_mesh_for_player(int id);
 const pes6_mesh *pes6_mesh_for_player(int id);   /* por id del nombre, o NULL */
 
 /* Textura del mesh (<nombre>.png, o .pam) tal cual (0xAABBGGRR texels); deja su tamano

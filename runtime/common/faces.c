@@ -15,6 +15,7 @@
 #include "faces.h"
 
 #include "ge.h"
+#include "mesh.h"
 #include "pes6_game.h"
 
 #include <psprecomp/cpu.h>
@@ -80,22 +81,24 @@ static void faces_load(void) {
     const char *off = getenv("PES6_FACES");          /* PES6_FACES=0: the game's own faces */
     if (off && *off == '0') return;
     const char *mods = getenv("PES6_MODS"), *only = getenv("PES6_MOD");
-    if (!only || !*only) return;
-    snprintf(F.dir, sizeof F.dir, "%s/%s/faces", mods && *mods ? mods : "mods", only);
+    /* the version's faces/ or, with the Original (no version), the mods root (faces/map.txt) */
+    if (only && *only) snprintf(F.dir, sizeof F.dir, "%s/%s/faces", mods && *mods ? mods : "mods", only);
+    else snprintf(F.dir, sizeof F.dir, "%s/faces", mods && *mods ? mods : "mods");
+    if (pes6_mesh_count() == 0 && mods && *mods) pes6_mesh_scan(mods);   /* shared storage may come later */
     char path[700], line[64];
     snprintf(path, sizeof path, "%s/index.txt", F.dir);      /* the database ids with a face */
     FILE *f = fopen(path, "r");
-    if (!f) return;
-    while (fgets(line, sizeof line, f)) {
+    while (f && fgets(line, sizeof line, f)) {
         face_tex *n = realloc(F.faces, sizeof *n * (size_t)(F.nfaces + 1));
         if (!n) break;
         F.faces = n;
         F.faces[F.nfaces++] = (face_tex){ .id = atoi(line) };
     }
-    fclose(f);
+    if (f) fclose(f);
     qsort(F.faces, (size_t)F.nfaces, sizeof *F.faces, face_cmp);
-    F.on = F.nfaces > 0;
-    fprintf(stderr, "[faces] %d face(s) from %s\n", F.nfaces, F.dir);
+    /* heads from the mods (the .mesh files): the player tracking is needed even without index.txt */
+    F.on = F.nfaces > 0 || pes6_mesh_count() > 0;
+    fprintf(stderr, "[faces] %d face(s), %d malla(s) from %s\n", F.nfaces, pes6_mesh_count(), F.dir);
 }
 
 static face_tex *face_of(int id) {
@@ -269,7 +272,8 @@ static void faces_model_render(void) {
         for (int i = 1; i < PES6_CHARAS; i++)
             if (pes6_chara_render_node(i) == node) {
                 pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
-                if (s && face_of(s->db_id) && (texels = pes6_chara_face_texels(i))) current = s->db_id;
+                if (s && (face_of(s->db_id) || pes6_mesh_for_player(s->db_id)) &&
+                    (texels = pes6_chara_face_texels(i))) current = s->db_id;
                 if (F.log && s) {
                     static uint8_t seen[0x10000 / 8];
                     if (!(seen[s->db_id >> 3] & (1 << (s->db_id & 7)))) {
@@ -286,6 +290,24 @@ static void faces_model_render(void) {
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
 }
 
+/* The GE asks per primitive: the face texels of the player being drawn become his .mesh (a P6M1
+ * head, drawn with the game's matrices). Only in the match: the line-up and the menus draw the
+ * players with other matrices (docs/49). */
+static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
+    (void)w; (void)h;
+    if (F.current < 0 || (texaddr & 0x0FFFFFFFu) != F.texels) return NULL;
+    const uint32_t sc = pes6_scene();
+    if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return NULL;
+    const pes6_mesh *m = pes6_mesh_for_player(F.current);
+    if (!m) return NULL;
+    static pes6_ge_mesh g;
+    int tw = 0, th = 0;
+    const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
+    g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
+    g.px = px; g.tw = tw; g.th = th;
+    return &g;
+}
+
 void pes6_faces_init(void) {
     const char *log = getenv("PES6_FACE_LOG");
     F.log = log && *log >= '1' && *log <= '9' ? *log - '0' : 0;
@@ -294,4 +316,5 @@ void pes6_faces_init(void) {
     F.near = near && *near ? (float)atof(near) : 1.75f;
     psp_hook_model_render = faces_model_render;
     pes6_ge_set_tex_swap(faces_swap);
+    pes6_ge_set_mesh(faces_mesh);
 }
