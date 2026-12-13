@@ -68,9 +68,12 @@ def bloques(u):
     return [u[offs[i]:offs[i + 1]] for i in range(n)]
 
 
-def modelo_p6m1(m):
+def modelo_p6m1(m, sin=()):
     V, UV, F = [], [], []
     for c, s in P.ps2_chunks(m):
+        if c in sin:
+            print("trozo %#x fuera" % c)
+            continue
         mem, idx = P.chunk_mesh(m, c, s)
         vs = P.vertices(mem, idx)
         pos = {}
@@ -100,6 +103,8 @@ def main():
     ap.add_argument("--bloque", type=int, default=0, help="bloque del modelo (0 = LOD alto)")
     ap.add_argument("--imagen", type=int, help="bloque de la textura (por defecto, se busca la firma)")
     ap.add_argument("--png", help="PNG de salida (por defecto <salida>.png)")
+    ap.add_argument("--sin-trozo", action="append", default=[],
+                    help="direccion (hex) de un trozo VIF que no se incluye, p.ej. 0x4b10")
     ap.add_argument("--rim", action="store_true",
                     help="encaja el borde en la plantilla FACE_RIM de PES 5 (lo que hace el conversor de Xbox)")
     ap.add_argument("--suaviza", type=int, default=0,
@@ -114,7 +119,7 @@ def main():
         u = descomprime(lee_entrada(a.afs, a.entrada, a.iso_lba))
     bl = bloques(u)
     print("%d bloques: %s" % (len(bl), [len(b) for b in bl]))
-    P3, T, F = modelo_p6m1(bl[a.bloque])
+    P3, T, F = modelo_p6m1(bl[a.bloque], {int(x, 16) for x in a.sin_trozo})
     esc = 1.0
     if a.rim:                            # plantilla del borde de PES 5 (x, y, z) en unidades /16
         half = [(4.1584, -19.04, 27.36), (4.9584, -46.4, 34.4), (6.0784, -61.6, 32.8),

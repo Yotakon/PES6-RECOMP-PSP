@@ -339,3 +339,9 @@ vértice** (0 de 540): la plantilla va en **unidades y ejes de PES 5** (x peque�
 usa x hasta 882 en el mismo espacio int16, así que hay que **alinear la plantilla con el borde real**
 (ajuste de escala/rotación/traslación por mínimos cuadrados contra el bucle del contorno) antes de
 encajar. Sin ese paso, el snap no hace nada.
+
+**Trozos de la cara 1700 (13/12/2026).** Coloreados: `0x2e60` ojos (20 v), `0x30c0` boca (20 v),
+`0x3320` **orejas** (92 v), `0x38d0` cara frontal (152 v), `0x41f0` laterales/nuca (164 v),
+`0x4b10` **mandíbula/mentón (donde va la barba)** (92 v). Quitar `0x4b10` deja un **hueco** bajo la
+boca, así que la barba que hay que quitar en el port no es esa malla: o es la textura (pintada) o la
+pieza de pelo que se superpone. `--sin-trozo 0x4b10` queda disponible para probar.
