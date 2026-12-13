@@ -73,3 +73,20 @@ en `+0x10` y `+0x12`, el ancho y el alto en `+0x14` y `+0x16`, y el tamaño cuad
 256×512 de 4 bits…). Falta dar con la **paleta** (16 colores de 4 B) y con el orden de los índices:
 con lo probado hasta ahora salen en negro, así que el paso siguiente es leer una de esas paletas byte
 a byte y compararla con la imagen que el juego dibuja (o con el volcado del GE, `PES6_TEX_DUMP`).
+
+## Dónde está un decodificador (búsqueda del 13/12/2026)
+
+- **`moth1995/PES_WE_11_14_OF_Editor`** (Python, GitHub): editor del archivo de opciones de PES/WE
+  2011–2014 para PS2, PSP y 3DS, **con las configuraciones por juego** (`config/PSP/PES 2011 PSP.yaml`
+  trae el mapa del OF: bloques, tamaños, plantillas). Su `editor/emblems.py` confirma cómo trata las
+  imágenes PES: **indexadas, 4 bits (16 colores) y 8 bits (256)**, con paleta aparte — lo mismo que
+  venimos viendo en las T4. No decodifica los widgets del `s_text`, pero es la referencia abierta más
+  cercana y sirve para las caras y los escudos.
+- **GGS (Game Graphic Studio) y DKZ Studio**: los que la comunidad usa de verdad para estas texturas
+  (cierran el círculo con «interlace PS2/PSP/BGR+I»), pero son cerrados. El «Face viewer tool» de
+  canapozzo88 hace lo mismo con las caras PSP.
+- **El decodificador que ya tenemos:** el propio port. `runtime/common/ge.c` implementa el camino de
+  texturas del GE de PSP entero (T4/T8, `bufw`, swizzle, CLUT) y el juego lo usa a diario; con
+  `PES6_TEX_DUMP` vuelca a PAM exactamente lo que sube. Para fijar la paleta de los widgets del
+  `s_text` de PSP, lo más corto es volcar una de esas imágenes desde el menú de la ML y compararla con
+  lo que saca `tools/pes2_tex.py` (que ya lista los 50 widgets y acierta tamaños).
