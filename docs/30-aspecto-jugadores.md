@@ -126,3 +126,26 @@ correctos para la mayoría (Vidal con su cresta, Bolados rizado). Los errores so
 
 Los que entran con `tools/roster_update.py` no tienen foto: toman el aspecto de un compatriota con
 cara de foto de edad parecida (`docs/33` §1d).
+
+## Las caras: datos y carga (12/12/2026)
+
+**Datos (0_text.afs de PSP).** Las caras empiezan en la entrada **1534** (las primeras: 1534-2000 con el
+mismo tamaño descomprimido de **45 200 B**). Son contenedores **cifrados con la clave K** (la misma de los
+kits, en `+0x10`): `pes6_kbin.py decode` los abre. Cada entrada lleva **2 imágenes**:
+
+- principal: **256x128**, formato `0x0` (T8), paleta RGBA de 256 en `+0x40` y píxeles en `+0x440`;
+- mip: **128x64**, formato `0x80`, misma disposición (id `0x1409` / `0x140a`).
+
+**Carga (EBOOT).** El constructor de cabeza **`FUN_08841d20`** (descompilado con Ghidra) recibe el objeto
+del personaje y:
+
+- `*(obj+0x10)` = la instancia del nodo; `*obj` = la piel, que indexa la tabla **`0x089F7604`** (el
+  aspecto decodificado: `+3` = el tono/índice que luego se usa como textura);
+- `obj[0x31]` indexa **`DAT_089B0FEC`** (id de textura de la piel/cara);
+- ajusta los nodos **0x66, 0x73, 0x76 y 100** (`FUN_0882921C`/`FUN_08829200`) y elige las texturas
+  internas `0x4B1`, `0x4B5`, `0x4B8`, `0x4BE`, `0x7D6`, `0x834`, `0x866` según la piel, el peinado y la
+  barba (`obj[0x1F9]`, `obj[0x1FA]`);
+- sube la textura con `FUN_08816C2C` y guarda el resultado en **`obj+0x28`**.
+
+El port (`faces.c`) sustituye por la textura del mod la que el juego sube para el jugador (por el hash de
+sus texels); con esto se sabe de dónde sale y qué tamaño tiene (256x128 T8 + mip 128x64).
