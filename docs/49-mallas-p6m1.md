@@ -345,3 +345,10 @@ encajar. Sin ese paso, el snap no hace nada.
 `0x4b10` **mandíbula/mentón (donde va la barba)** (92 v). Quitar `0x4b10` deja un **hueco** bajo la
 boca, así que la barba que hay que quitar en el port no es esa malla: o es la textura (pintada) o la
 pieza de pelo que se superpone. `--sin-trozo 0x4b10` queda disponible para probar.
+
+**La barba es el trozo `0x4b10` (turquesa) — y es la mandíbula (13/12/2026).** En el bloque 0 la cara
+está partida en frente (0x38d0), laterales (0x41f0) y **mandíbula+barba (0x4b10)**: quitar la barba
+deja un **hueco** en el mentón porque no hay otra pieza debajo. El **bloque 1** (356 v / 273 tri) es
+una cabeza **entera y sin esa capa de barba**: se ve cerrada y con los ojos/boca de la textura. Se
+deja ese en el teléfono (`ronaldinho.mesh`) hasta decidir si se quiere el bloque 0 sin barba (habría
+que cerrar el mentón).
