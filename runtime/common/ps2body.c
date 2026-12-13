@@ -119,12 +119,14 @@ static int build(uint32_t node) {
                 if (s < 0 || s >= 64) continue;
                 const float w = (float)v->w[k] / wsum;
                 const float *M = mat[s];
-                px += w * (M[0] * v->pos[0] + M[1] * v->pos[1] + M[2] * v->pos[2] + M[12]);
-                py += w * (M[4] * v->pos[0] + M[5] * v->pos[1] + M[6] * v->pos[2] + M[13]);
-                pz += w * (M[8] * v->pos[0] + M[9] * v->pos[1] + M[10] * v->pos[2] + M[14]);
-                nx -= w * (M[0] * v->nrm[0] + M[1] * v->nrm[1] + M[2] * v->nrm[2]);
-                ny -= w * (M[4] * v->nrm[0] + M[5] * v->nrm[1] + M[6] * v->nrm[2]);
-                nz -= w * (M[8] * v->nrm[0] + M[9] * v->nrm[1] + M[10] * v->nrm[2]);
+                /* vector fila: x' = x*M[0] + y*M[4] + z*M[8] + M[12] (FUN_089862cc empaqueta
+                 * las columnas 0..2 de las 4 filas del 4x4 y el GE aplica B[0],B[3],B[6],B[9]). */
+                px += w * (M[0] * v->pos[0] + M[4] * v->pos[1] + M[8] * v->pos[2] + M[12]);
+                py += w * (M[1] * v->pos[0] + M[5] * v->pos[1] + M[9] * v->pos[2] + M[13]);
+                pz += w * (M[2] * v->pos[0] + M[6] * v->pos[1] + M[10] * v->pos[2] + M[14]);
+                nx -= w * (M[0] * v->nrm[0] + M[4] * v->nrm[1] + M[8] * v->nrm[2]);
+                ny -= w * (M[1] * v->nrm[0] + M[5] * v->nrm[1] + M[9] * v->nrm[2]);
+                nz -= w * (M[2] * v->nrm[0] + M[6] * v->nrm[1] + M[10] * v->nrm[2]);
             }
             const float nl = sqrtf(nx * nx + ny * ny + nz * nz);
             if (nl > 1e-6f) { nx /= nl; ny /= nl; nz /= nl; }
@@ -201,6 +203,7 @@ static const pes6_ge_mesh *hook(uint32_t texaddr, int w, int h) {
     out[node % PS2_NODES].idx = b->idx;
     out[node % PS2_NODES].nt = b->nt;
     out[node % PS2_NODES].px = NULL;                 /* la textura del juego (atlas del kit) */
+    out[node % PS2_NODES].scale = 1.0f;              /* ya esta en el espacio del mundo (el rig) */
     out[node % PS2_NODES].tw = out[node % PS2_NODES].th = 0;
     return &out[node % PS2_NODES];
 }

@@ -2034,6 +2034,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     g_xf_prim = 0;
 #endif
 
+    const float mscale = m->scale != 0.0f ? m->scale : g_mesh_scale;
     const float rx = g_mesh_rot[0] * 3.14159265f / 180.0f, ry = g_mesh_rot[1] * 3.14159265f / 180.0f,
                 rz = g_mesh_rot[2] * 3.14159265f / 180.0f;
     const float cx = cosf(rx), sx_ = sinf(rx), cy = cosf(ry), sy_ = sinf(ry), cz = cosf(rz), sz = sinf(rz);
@@ -2061,9 +2062,9 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
                 const float x2 = x * cy + z1 * sy_, z2 = -x * sy_ + z1 * cy;
                 const float x3 = x2 * cz - y1 * sz, y3 = x2 * sz + y1 * cz;
                 float buf[8];
-                buf[0] = x3 * g_mesh_scale + g_mesh_off[0];
-                buf[1] = y3 * g_mesh_scale + g_mesh_off[1];
-                buf[2] = z2 * g_mesh_scale + g_mesh_off[2];
+                buf[0] = x3 * mscale + g_mesh_off[0];
+                buf[1] = y3 * mscale + g_mesh_off[1];
+                buf[2] = z2 * mscale + g_mesh_off[2];
                 buf[3] = sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
                 buf[4] = sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
                 buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];

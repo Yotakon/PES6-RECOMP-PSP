@@ -207,3 +207,22 @@ Con Ghidra en el teléfono (`build/ghidra_proj`, descompilador aarch64 propio) s
   PSP es `[1]`. Para el cuerpo PS2: los índices de **tabla 1** salen directos de `[0]`; los de **tabla 2**
   se componen como el juego (`local_j × [0][padre_j]`) usando las locales y los pares del modelo PS2.
   Para la interpolación a 60 fps: lerp/slerp de las 19 matrices de `[0]` entre los dos pasos de lógica.
+
+## Las matrices del rig, confirmadas en el código (13/12/2026)
+
+`FUN_089862cc` (`sceGuBoneMatrix` del juego) empaqueta la matriz `i` para el GE leyendo el 4x4 a
+**paso 0x40** y enviando, en este orden, las **columnas 0..2 de las 4 filas** — con la traslación en
+los elementos **12, 13, 14** (fila 4) y descartando la 4.ª componente de cada fila (3 bytes por
+valor, `>> 8`). El GE la aplica como **vector fila**:
+
+    x' = x*M[0]  + y*M[4]  + z*M[8]  + M[12]
+    y' = x*M[1]  + y*M[5]  + z*M[9]  + M[13]
+    z' = x*M[2]  + y*M[6]  + z*M[10] + M[14]
+
+Antes el cuerpo PS2 aplicaba la matriz **traspuesta** (`M[1]`, `M[2]`…), de ahí la pose deformada.
+`FUN_08815f8c` compone la tabla 2 con `local_j × tabla1[padre_j]`, el padre es el **segundo** s16 del
+par (`+2`) y las locales van a paso 0x40: todo como lo hace `ps2body.c`.
+
+El cuerpo PS2 ya sale en el **espacio del mundo** (las traslaciones del rig son la posición del
+jugador), así que la malla se marca con `scale = 1.0` y `mesh_draw` no la vuelve a dividir por 32768;
+las mallas de los mods siguen con la escala de siempre.

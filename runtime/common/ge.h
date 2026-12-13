@@ -114,6 +114,8 @@ typedef struct {
     const uint32_t *idx;     /* 3 indices per triangle */
     const uint32_t *px;      /* RGBA texels (0xAABBGGRR) or NULL to keep the game's */
     int tw, th;
+    float scale;             /* 0 = la de siempre (1/32768, vertices en unidades crudas del juego);
+                              * 1 = los vertices ya estan en el espacio del mundo (cuerpo PS2) */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
