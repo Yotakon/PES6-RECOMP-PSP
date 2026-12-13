@@ -375,3 +375,18 @@ Límites:
   cuadro exacto.
 - Cada consulta de memoria frena un poco a PPSSPP: la herramienta solo consulta rápido cerca de
   un objetivo.
+
+### Ghidra en Termux (12/12/2026)
+
+- **Instalado en el repo local**: `vendor/ghidra` → `ghidra_11.2_PUBLIC` (la que acepta el JDK 21 de
+  Termux; la 12.2 queda en `vendor/ghidra_12.2_PUBLIC` para el Mac/CI, porque el JDK 21 de Termux no
+  le vale). `vendor/` está en `.gitignore`.
+- **Funciona**: `support/analyzeHeadless` importa y analiza (probado con un binario aarch64, 18 s) y los
+  scripts de `tools/ghidra/` (Xrefs, ExportFunctions, ApplyNames…) corren; `tools/ghidra/ghidra.sh` elige
+  el venv de PyGhidra si existe y, si no, el `analyzeHeadless` con el `java` del PATH (antes tenía el
+  JRE del Mac).
+- **No decompila en el teléfono**: el descompilador nativo no trae Linux ARM64 y el Makefile del fuente
+  (que sí viene en el zip) pide **BFD** (`bfd.h`/`-lbfd`), que el clang bionic de Termux no puede usar
+  (el `bfd.h`/`libbfd` de Termux está en el prefijo glibc). Para descompilar: el Mac/la CI, o box64, o
+  compilarlo con el toolchain de glibc. El C del juego ya se tiene por el recompilador (`build/gen`,
+  `build/gen_ovl`), que es lo que se usa para localizar el rig y demás.

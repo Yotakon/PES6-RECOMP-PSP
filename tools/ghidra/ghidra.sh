@@ -3,11 +3,24 @@
 # Usage: tools/ghidra/ghidra.sh <ScriptName.py> [args...]
 # Requires the project at build/ghidra_proj (name PES6), program build/EBOOT.elf.
 # PES6_PROGRAM=select.ovl targets an imported overlay instead of the ELF.
+#
+# Runs on macOS (pyghidra venv + the brew JDK 21) and on Termux/aarch64 (the JDK's own
+# analyzeHeadless with the java from PATH; the decompiler's native is x86_64 only, so there the
+# analysis and the scripts that do not decompile work, and the decompile needs the CI or box64).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 GHIDRA_ABS="$ROOT/vendor/ghidra"
-exec "$ROOT/build/pyghidra_venv/bin/python" -m pyghidra.ghidra_launch \
-    --install-dir "$GHIDRA_ABS" ghidra.app.util.headless.AnalyzeHeadless \
-    "$ROOT/build/ghidra_proj" PES6 -process "${PES6_PROGRAM:-EBOOT.elf}" \
+PROJ="$ROOT/build/ghidra_proj"
+PROG="${PES6_PROGRAM:-EBOOT.elf}"
+PY="$ROOT/build/pyghidra_venv/bin/python"
+
+if [ -d /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ]; then
+    export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+fi
+if [ -x "$PY" ] && "$PY" -c 'import pyghidra' 2>/dev/null; then
+    exec "$PY" -m pyghidra.ghidra_launch --install-dir "$GHIDRA_ABS" \
+        ghidra.app.util.headless.AnalyzeHeadless "$PROJ" PES6 -process "$PROG" \
+        -scriptPath "$ROOT/tools/ghidra" -postScript "$@"
+fi
+exec "$GHIDRA_ABS/support/analyzeHeadless" "$PROJ" PES6 -process "$PROG" \
     -scriptPath "$ROOT/tools/ghidra" -postScript "$@"
