@@ -326,3 +326,9 @@ dice qué vértice local corresponde a cada índice base. Aplicándolos se mueve
 párpados (probado: 15 morphs, 50–136 entradas). **Los ojos siguen cerrados** porque la textura los
 pinta cerrados; para abrirlos habría que pintarlos (o usar una textura con los ojos abiertos).
 El conversor de Xbox los conserva tal cual (`XboxModel.Morph`), por eso allí animan.
+
+**"Cuadrada" (13/12/2026).** La malla de la cara 1700 es la de mayor detalle del fichero (540 v / 385
+tri) y es la misma que dibuja la PS2; el aspecto anguloso es del propio modelo (borde de pocos
+vértices). El conversor de Xbox lo disimula **encajando el borde** en la plantilla `FACE_RIM` de
+PES 5 (`snapRim`, tolerancia 1.0) y con el sombreado de PES 5. Suavizar con Laplaciano (probado 2 y
+4 pasadas) **hunde la cara**, así que no vale: el camino es el `snapRim` o dejarla tal cual.

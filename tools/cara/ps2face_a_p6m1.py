@@ -100,6 +100,8 @@ def main():
     ap.add_argument("--bloque", type=int, default=0, help="bloque del modelo (0 = LOD alto)")
     ap.add_argument("--imagen", type=int, help="bloque de la textura (por defecto, se busca la firma)")
     ap.add_argument("--png", help="PNG de salida (por defecto <salida>.png)")
+    ap.add_argument("--suaviza", type=int, default=0,
+                    help="pasadas de suavizado (Laplaciano) para redondear la cara; 0 = tal cual")
     ap.add_argument("--alfa-binario", action="store_true",
                     help="deja el alfa a 0/255 (por defecto se conserva el de la paleta)")
     a = ap.parse_args()
@@ -111,6 +113,18 @@ def main():
     bl = bloques(u)
     print("%d bloques: %s" % (len(bl), [len(b) for b in bl]))
     P3, T, F = modelo_p6m1(bl[a.bloque])
+    if a.suaviza > 0:                    # redondea la malla (el modelo de PS2 es de pocos vertices)
+        nbr = [set() for _ in range(len(P3))]
+        for t in F:
+            for i in range(3):
+                nbr[t[i]].add(t[(i + 1) % 3])
+                nbr[t[(i + 1) % 3]].add(t[i])
+        for _ in range(a.suaviza):
+            Q = P3.copy()
+            for i, ns in enumerate(nbr):
+                if ns:
+                    Q[i] = 0.5 * P3[i] + 0.5 * P3[list(ns)].mean(0)
+            P3 = Q
     N = np.zeros_like(P3)
     fn = np.cross(P3[F[:, 1]] - P3[F[:, 0]], P3[F[:, 2]] - P3[F[:, 0]])
     for k in range(3):
