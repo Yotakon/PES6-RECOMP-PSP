@@ -214,3 +214,9 @@ z 70..326). Es la única forma de ojo que trae el modelo y está solo en un lado
 otro lado (z, UV u y winding) y lo lleva al **x de la piel** de su ventana. Con la sclera en el trozo
 0.75..1 del atlas quedan los dos ojos en su sitio, sin recortar nada. Datos en el teléfono:
 `valderrama.mesh` 1 901 v / 3 662 tri.
+
+**El hueco del ojo con la pieza 6 (13/12/2026).** La pieza 6 (`fox_eyeOcclusion_mat`, 40 v/46 tri) es
+la **forma de la cuenca**: su silueta en (y,z), escalada, es el recorte de la cabeza (`--corte-p6 F`;
+F=1 → 88 de 3 478 triángulos fuera). El óvalo que trae la malla 0 se une a la cara como ojo
+(`--ojos-oval`, espejado al otro lado) y queda dentro del recorte. Datos en el teléfono:
+`valderrama.mesh` 1 870 v / 3 574 tri.

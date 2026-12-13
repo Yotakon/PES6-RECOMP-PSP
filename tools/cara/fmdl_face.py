@@ -349,6 +349,9 @@ def main():
                     help="desplazamiento de la malla de ojos (x,y,z en unidades de la cara)")
     ap.add_argument("--ojos-dentro", type=float, default=0.10,
                     help="cuanto se mete el ojo hacia dentro (factor de r; 0 = en el plano)")
+    ap.add_argument("--corte-p6", type=float, default=0.0,
+                    help="recorta la cabeza con la silueta de la pieza 6 (factor de escala de la "
+                         "silueta; 0 = no). La pieza 6 es la oclusion del ojo y marca el hueco")
     ap.add_argument("--ojo-hueco", type=float, default=0.0,
                     help="abre un hueco en la cabeza en cada cuenca (factor del radio; 1.0 = el bucle). "
                          "Las caras de PSP tienen hueco en los ojos y los pinta la textura")
@@ -372,6 +375,25 @@ def main():
     Q2 = transforma(M[2][0])
     b2 = Q2[borde(Q2, M[2][2])]
     I2 = M[2][2]
+    if a.corte_p6 > 0:                   # la silueta de la pieza 6 (oclusion) es el hueco del ojo
+        P6 = transforma(M[6][0])
+        C6 = P6[M[6][2]]                 # 46 triangulos: su huella en (y,z)
+        c6 = P6.mean(0)
+        P6 = c6 + (P6 - c6) * a.corte_p6
+        C6 = P6[M[6][2]]
+        Ch = Q2[M[2][2]].mean(1)
+        keep = np.ones(len(M[2][2]), bool)
+        for t in C6:
+            a2, b2_, c2 = t[0], t[1], t[2]
+            det = (b2_[1] - a2[1]) * (c2[2] - a2[2]) - (c2[1] - a2[1]) * (b2_[2] - a2[2])
+            if abs(det) < 1e-9:
+                continue
+            w0 = ((b2_[1] - Ch[:, 1]) * (c2[2] - Ch[:, 2]) - (c2[1] - Ch[:, 1]) * (b2_[2] - Ch[:, 2])) / det
+            w1 = ((c2[1] - Ch[:, 1]) * (a2[2] - Ch[:, 2]) - (a2[1] - Ch[:, 1]) * (c2[2] - Ch[:, 2])) / det
+            w2 = 1.0 - w0 - w1
+            keep &= ~((w0 >= 0) & (w1 >= 0) & (w2 >= 0))
+        I2 = M[2][2][keep]
+        print("corte con la pieza 6: %d de %d triangulos fuera" % (len(M[2][2]) - len(I2), len(M[2][2])))
     if a.ojo_hueco > 0:                  # hueco en los ojos (la textura de PSP los pinta)
         cs2 = cuencas(Q2, M[2][2])
         I2t = M[2][2]
