@@ -127,6 +127,30 @@ static int build(uint32_t node) {
         vo += (uint32_t)ch->nverts;
     }
     b->nv = vo; b->nt = io / 3;
+    /* PES6_PS2POSE=1: una línea por segundo con la cadena del rig y el primer vértice de la malla, para
+     * comparar la pose con lo que imprime [bone] (docs/48). */
+    if (getenv("PES6_PS2POSE")) {
+        static uint32_t last;
+        const uint32_t now = pes6_scene_frame();
+        if (now - last >= 60) {
+            last = now;
+            const pes6_vif_chunk *c0 = m->nchunks ? &m->chunks[0] : NULL;
+            const pes6_vif_vert *v0 = c0 && c0->nverts ? &c0->verts[0] : NULL;
+            const pes6_vif_group *g0 = NULL;
+            if (c0 && v0) for (int k = 0; k < c0->ngroups; k++)
+                if (v0->addr >= c0->groups[k].start && v0->addr < c0->groups[k].end) { g0 = &c0->groups[k]; break; }
+            fprintf(stderr, "[ps2pose] nodo %08X anim %08X t1 %08X t2 %08X huesos %u t1 %d t2 %d\n",
+                    node, anim, t1, anim ? psp_read32(anim + 4) : 0, m->nchunks, c0 ? c0->n1 : 0, c0 ? c0->n2 : 0);
+            if (v0)
+                fprintf(stderr, "[ps2pose]   v0 local (%d %d %d) uv (%d %d) nw %d pesos %d %d %d %d slot %d %d %d %d -> mundo (%.1f %.1f %.1f)\n",
+                        v0->pos[0], v0->pos[1], v0->pos[2], v0->uv[0], v0->uv[1], v0->nw,
+                        v0->w[0], v0->w[1], v0->w[2], v0->w[3],
+                        g0 ? g0->slots[0] : -1, g0 ? g0->slots[1] : -1, g0 ? g0->slots[2] : -1, g0 ? g0->slots[3] : -1,
+                        b->v[0], b->v[1], b->v[2]);
+            const float *r0 = (const float *)psp_mem_ptr(t1, 16);
+            if (r0) fprintf(stderr, "[ps2pose]   rig0 traslacion (%.1f %.1f %.1f)\n", r0[12], r0[13], r0[14]);
+        }
+    }
     return b->nv > 0;
 }
 
