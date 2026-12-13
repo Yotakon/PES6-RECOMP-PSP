@@ -398,11 +398,22 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     static int log = -1;
     if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
     if (log) fprintf(stderr, "[mesh] dibuja jugador %d (%u v, %u tris) escena %u\n", F.current, m->nv, m->nt, sc);
-    static pes6_ge_mesh g;
+    static pes6_ge_mesh g, h;
     int tw = 0, th = 0;
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
     g.px = px; g.tw = tw; g.th = th;
+    g.alpha = m->alpha; g.hair = NULL;
+    static int pelo = -1;
+    if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
+    if (m->hair && pelo) {                /* el pelo del mismo jugador, con su atlas */
+        int hw = 0, hh = 0;
+        const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
+        if (!hpx) return &g;
+        h.v = m->hair->v; h.nv = m->hair->nv; h.idx = m->hair->idx; h.nt = m->hair->nt;
+        h.px = hpx; h.tw = hw; h.th = hh; h.alpha = 1; h.hair = NULL;
+        g.hair = &h;
+    }
     return &g;
 }
 

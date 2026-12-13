@@ -59,6 +59,8 @@ int pes6_mesh_load(const char *path, pes6_mesh *m) {
         char *end = NULL;
         long id = strtol(base, &end, 10);
         if (end && *end == '.' ) m->id = (int)id;
+        const size_t bl = strlen(base);
+        if (bl > 10 && !strcasecmp(base + bl - 10, "_pelo.mesh")) m->alpha = 1;
     }
     free(d);
     return 0;
@@ -176,6 +178,20 @@ int pes6_mesh_scan(const char *mods) {
             scan_dir(dir);
         }
         closedir(top);
+    }
+    /* <nombre>_pelo.mesh se dibuja con <nombre>.mesh (docs/49) */
+    for (int i = 0; i < L.n; i++) {
+        const size_t pl = strlen(L.m[i].path);
+        if (pl <= 10 || strcasecmp(L.m[i].path + pl - 10, "_pelo.mesh")) continue;
+        char base[600];
+        snprintf(base, sizeof base, "%.*s.mesh", (int)(pl - 10), L.m[i].path);
+        for (int j = 0; j < L.n; j++)
+            if (!strcmp(L.m[j].path, base)) {
+                L.m[j].hair = &L.m[i];
+                L.m[i].id = -1;                  /* el pelo no se busca por jugador */
+                fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
+                break;
+            }
     }
     if (L.n) fprintf(stderr, "[mesh] %d malla(s) P6M1\n", L.n);
     return L.n;

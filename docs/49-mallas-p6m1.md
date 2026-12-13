@@ -105,3 +105,17 @@ Primera prueba con Valderrama: la textura y la malla se veían mal. Causas y arr
 Resultado con Valderrama: `valderrama.mesh` **1 819 vértices / 3 510 triángulos** (cabeza 1 788 +
 2 discos de ojos) y `valderrama.png` 512. Se ve la cara completa (cejas, bigote, barbilla), sin
 solapas ni mentón cortado. Falta el pelo (malla aparte, sin gancho todavía).
+
+## Pelo 2021 junto a la cara (13/12/2026)
+
+El pelo de PES 2021 es `hair_high.fmdl` (4 mallas, 7 222 v / 8 624 tri, `hair_parts_bsm_alp`
+1024 DXT5 con alfa; se baja a 512). Herramienta: `tools/cara/fmdl_pelo.py`, que ya lo convertía.
+
+- **Convención de nombre**: `<nombre>_pelo.mesh` (+ su `.png`) en la misma carpeta que
+  `<nombre>.mesh`; `mesh.c` las enlaza al terminar el escaneo (no se buscan por id).
+- **Dibujo**: `faces_mesh` devuelve la cara con `hair` apuntando a la malla del pelo y `ge.c`
+  la dibuja **después**, con su atlas y con **alpha test forzado** (`GEQUAL 0x80`), porque las
+  tarjetas del pelo llevan el corte en el alfa y la primitiva de la cara puede no tenerlo.
+  `PES6_PELO=0` lo apaga para comparar.
+- Resultado: `valderrama_pelo.mesh` (7 222 v) + `valderrama_pelo.png` (512). Falta verlo en el
+  juego: el pelo son tarjetas planas y con blending del juego puede necesitar orden o dos pasadas.

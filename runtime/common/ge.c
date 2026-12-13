@@ -1999,6 +1999,10 @@ static void mesh_env(void) {
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     if (!g_mesh_env) mesh_env();
     if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
+    const int at0 = c->atest, af0 = c->atest_func, ar0 = c->atest_ref, am0 = c->atest_mask;
+    if (m->alpha) {                     /* las tarjetas del pelo llevan el corte en el alfa */
+        c->atest = 1; c->atest_func = 7; c->atest_ref = 0x80; c->atest_mask = 0xFF;
+    }
     if (m->px) {                        /* the mesh's own atlas (RGBA texels, not the game's format) */
         c->tex.repl = m->px;
         c->tex.hd = NULL;
@@ -2083,6 +2087,8 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
 #ifdef PES6_HAVE_GL
     g_xf_prim = xf_saved;
 #endif
+    if (m->hair) mesh_draw(m->hair, c);  /* el pelo, despues de la cara */
+    c->atest = at0; c->atest_func = af0; c->atest_ref = ar0; c->atest_mask = am0;
 }
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for

@@ -18,6 +18,8 @@ typedef struct {
     uint32_t *idx;       /* 3 índices por triángulo */
     uint32_t nt;
     int id;              /* id de jugador si el nombre es <id>.mesh, si no -1 */
+    int alpha;           /* pelo: tarjetas con alfa (alpha test al dibujar) */
+    const struct pes6_mesh *hair;   /* <nombre>_pelo.mesh, dibujada en el mismo sitio */
     char path[512];
 } pes6_mesh;
 
@@ -32,7 +34,6 @@ int pes6_mesh_count(void);
 const pes6_mesh *pes6_mesh_get(int i);
 /* La malla de un jugador (id de la ficha, de <id>.mesh o de map.txt), o NULL. */
 const pes6_mesh *pes6_mesh_for_player(int id);
-const pes6_mesh *pes6_mesh_for_player(int id);   /* por id del nombre, o NULL */
 
 /* Textura del mesh (<nombre>.png, o .pam) tal cual (0xAABBGGRR texels); deja su tamano
  * en *w, *h y devuelve NULL si no hay. Se lee una vez y se guarda. */
