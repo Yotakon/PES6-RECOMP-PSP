@@ -192,3 +192,10 @@ del bucle del ojo: **dz 128, dy 47** (una rendija de 2,7:1). El disco se hace ex
 tamaño (0.98×) y se mete 0.1·r; la UV toma **una banda central** de la sclera (`v = 0.5 ± 0.5/asp`,
 asp = R/Rv) para que el iris no salga aplastado. Así el ojo animado ocupa solo el hueco pintado,
 ni un píxel más. Valores por defecto de `fmdl_face.py` con `--ojos-tex`.
+
+**Sin recorte y ojo sobre la piel (13/12/2026).** El recorte sobraba: el ojo va **en la superficie**
+(el x de la piel en la ventana del ojo, +4) y tapa el hueco que la malla ya trae; nada de cortar
+(se quitó `--ojo-hueco` por defecto). El tamaño sale del bucle del ojo (**dz 128, dy 47**) por
+1.08 × 1.25 para tapar el hueco irregular. Queda por afinar el lado sin hueco (el modelo no es
+simétrico) y, si se quiere exacto, el warping de la malla rígida de PSP sobre la 2021 (hace falta
+su malla con posiciones y UV, que el port puede volcar con `PES6_GE_UVDUMP`).

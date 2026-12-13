@@ -171,7 +171,11 @@ def discos_ojos(Q, I, seg=16, rf=0.90, off=0.12, rv=0.55):
         up /= np.linalg.norm(up)
         R = dz * rf if dz > 0 else rf * r                # ancho y alto del ojo pintado
         Vv = dy * rv if dy > 0 else rv * r
-        p0 = c + n * (off * r)                          # casi en el plano de la cuenca
+        # la cara del ojo: el x de la superficie de la cabeza en esa ventana (los dos lados no son
+        # simetricos; sin esto el ojo de un lado se queda detras de la piel)
+        win = (np.abs(Q[:, 2] - c[2]) < 1.4 * max(dz, 1)) & (np.abs(Q[:, 1] - c[1]) < 2.0 * max(dy, 1)) & (Q[:, 0] > 0.4 * Q[:, 0].max())
+        xsup = float(Q[win, 0].max()) if win.any() else c[0]
+        p0 = np.array([xsup + 4.0, c[1], c[2]])
         V = [p0]
         UV = [(0.5, 0.5)]
         for k in range(seg):
@@ -343,11 +347,11 @@ def main():
                     help="desplazamiento de la malla de ojos (x,y,z en unidades de la cara)")
     ap.add_argument("--ojos-dentro", type=float, default=0.10,
                     help="cuanto se mete el ojo hacia dentro (factor de r; 0 = en el plano)")
-    ap.add_argument("--ojo-hueco", type=float, default=0.9,
+    ap.add_argument("--ojo-hueco", type=float, default=0.0,
                     help="abre un hueco en la cabeza en cada cuenca (factor del radio; 1.0 = el bucle). "
                          "Las caras de PSP tienen hueco en los ojos y los pinta la textura")
-    ap.add_argument("--ojos-r", type=float, default=0.98, help="radio horizontal del ojo (factor de r)")
-    ap.add_argument("--ojos-rv", type=float, default=0.98, help="radio vertical del ojo (factor de r)")
+    ap.add_argument("--ojos-r", type=float, default=1.08, help="radio horizontal del ojo (factor de r)")
+    ap.add_argument("--ojos-rv", type=float, default=1.25, help="radio vertical del ojo (factor de r)")
     ap.add_argument("--ojos-esfera", action="store_true", help="globo ocular (esfera) en vez del disco")
     ap.add_argument("--ojos-centra", action="store_true",
                     help="centra cada tarjeta de ojos en su cuenca (la del FMDL viene asimetrica)")
