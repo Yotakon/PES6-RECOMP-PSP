@@ -328,6 +328,7 @@ def main():
     ap.add_argument("--corte-y", type=float, default=None,
                     help="plano del corte (unidades de la cara; por defecto no se corta)")
     ap.add_argument("--piezas", help="lista de piezas del FMDL a juntar (por defecto 2; p.ej. 2,1)")
+    ap.add_argument("--quita", help="indices de triangulo a borrar (los de preview_malla.py), p.ej. \"1234,1235\"")
     ap.add_argument("--detalles", action="store_true",
                     help="incluye cejas/pestanas/parpados/oclusion (piezas 1/3/5/6; necesitan su "
                          "propia textura: con el atlas de la piel se ven mal)")
@@ -354,6 +355,8 @@ def main():
     ap.add_argument("--ojos-r", type=float, default=1.08, help="radio horizontal del ojo (factor de r)")
     ap.add_argument("--ojos-rv", type=float, default=1.25, help="radio vertical del ojo (factor de r)")
     ap.add_argument("--ojos-esfera", action="store_true", help="globo ocular (esfera) en vez del disco")
+    ap.add_argument("--ojos-superficie", action="store_true",
+                    help="lleva cada tarjeta de ojos al x de la piel (los dos lados no son simetricos)")
     ap.add_argument("--ojos-centra", action="store_true",
                     help="centra cada tarjeta de ojos en su cuenca (la del FMDL viene asimetrica)")
     ap.add_argument("--ojos-malla", type=int,
@@ -425,6 +428,19 @@ def main():
         V = transforma(M[a.ojos_malla][0])
         ox, oy, oz = (float(v) for v in a.ojos_off.split(","))
         V += np.array([ox, oy, oz])
+        if a.ojos_superficie:            # cada tarjeta al x de la piel en su ventana
+            Q2b = transforma(M[2][0])
+            for sgn in (1.0, -1.0):
+                m = V[:, 2] * sgn > 0
+                if not m.any():
+                    continue
+                yc, zc = V[m][:, 1].mean(), V[m][:, 2].mean()
+                hw = 0.9 * (V[m][:, 2].max() - V[m][:, 2].min())
+                hh = 1.5 * (V[m][:, 1].max() - V[m][:, 1].min())
+                win = ((np.abs(Q2b[:, 1] - yc) < hh) & (np.abs(Q2b[:, 2] - zc) < hw) &
+                       (Q2b[:, 0] > 0.4 * Q2b[:, 0].max()))
+                if win.any():
+                    V[m] += float(Q2b[win, 0].max()) + 3.0 - V[m][:, 0].mean()
         if a.ojos_centra:                # cada tarjeta, centrada en su cuenca
             cs = cuencas(transforma(M[2][0]), M[2][2])
             for sgn in (1.0, -1.0):
@@ -436,7 +452,12 @@ def main():
                 V[m] += (tgt - V[m].mean(0))
                 print("ojo %s centrado en (%.0f, %.0f, %.0f)" % ("+" if sgn > 0 else "-", tgt[0], tgt[1], tgt[2]))
         UV = np.array(M[a.ojos_malla][1], float)
-        UV = (UV - UV.min(0)) / np.maximum(UV.max(0) - UV.min(0), 1e-9)
+        for sgn in (1.0, -1.0):          # cada ojo se normaliza por su lado (las dos tarjetas)
+            m = V[:, 2] * sgn > 0
+            if not m.any():
+                continue
+            lo, hi = UV[m].min(0), UV[m].max(0)
+            UV[m] = (UV[m] - lo) / np.maximum(hi - lo, 1e-9)
         n_ojos = len(V)
         Ps.append(V)
         Us.append(UV)
@@ -489,6 +510,11 @@ def main():
         for k in range(1, len(poly) - 1):
             F.append([vid(poly[0], polyU[0]), vid(poly[k], polyU[k]), vid(poly[k + 1], polyU[k + 1])])
     V, VU, F = np.array(V), np.array(VU), np.array(F)
+    if a.quita:                          # triangulos que se quitan a mano (cuenca del ojo, docs/49)
+        q = {int(x) for x in a.quita.replace(" ", "").split(",") if x}
+        keep = np.array([i not in q for i in range(len(F))])
+        print("quito %d de %d triangulos" % (len(F) - int(keep.sum()), len(F)))
+        F = F[keep]
 
     e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1)
     uq, cnt = np.unique(e, axis=0, return_counts=True)
