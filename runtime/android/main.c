@@ -1001,9 +1001,9 @@ static void load_env(const char *dir) {
  * any size and nothing needs a texture. */
 typedef struct { float x, y, u, v, r, g, b, shape, pressed, aspect; } ov_vert;
 #ifdef PES6_USE_VK
-static struct { int prog, tex; ov_vert v[6 * 800]; int n; } OV;
+static struct { int prog, tex; ov_vert v[6 * 1200]; int n; } OV;
 #else
-static struct { GLuint prog, vao, vbo, tex, img; GLint size, tex_at; ov_vert v[6 * 800]; int n; } OV;
+static struct { GLuint prog, vao, vbo, tex, img; GLint size, tex_at; ov_vert v[6 * 1200]; int n; } OV;
 #endif
 
 enum { OV_TRIANGLE = 1, OV_CIRCLE, OV_CROSS, OV_SQUARE, OV_L, OV_R, OV_SELECT, OV_START, OV_STICK, OV_KNOB,
@@ -1394,68 +1394,156 @@ static void ball_preview_draw(void) {
  * held when the match ended (the first half second is ignored). */
 static void ml_dev_panel_input(void) {
     static int up, frames;
-    if (!pes6_ml_dev_panel()) { up = 0; frames = 0; return; }
-    if (!up) { up = 1; frames = 0; return; }
-    if (frames++ < 45) return;
-    if (android_buttons() & (0x8000u | 0x4000u | 0x2000u | 0x1000u | 0x0008u)) pes6_ml_dev_panel_hide();
+    static uint32_t was;
+    if (!pes6_ml_dev_panel()) { up = 0; frames = 0; was = 0; return; }
+    const uint32_t b = android_buttons();
+    if (!up) { up = 1; frames = 0; was = b; return; }
+    if (frames++ < 45) { was = b; return; }          /* the button that ended the match */
+    const uint32_t pressed = b & ~was;
+    was = b;
+    if (pressed & 0x0010u) pes6_ml_dev_panel_move(-1);          /* up */
+    if (pressed & 0x0040u) pes6_ml_dev_panel_move(1);           /* down */
+    if (pressed & (0x4000u | 0x0008u | 0x2000u)) pes6_ml_dev_panel_hide();   /* X, START, circle */
 }
 
-/* The Master League development panel (docs/50): what each player who took the pitch
- * earned in the match just played. Over the picture, one page: two columns of eleven. */
+/* ---- the post-match experience screen (docs/50) ------------------------------------------
+ * The game's own page, as the PS2/PSP draw it: the players who took the pitch on the left
+ * with their position, and on the right the twenty-six abilities of the selected one, each
+ * with its value, a blue bar of the experience it has (0..99) and that experience in orange.
+ * Up and down choose a player; X or START closes it. No PS2 code and no PS2 assets: the
+ * layout is these numbers, the lettering is FLOW's distance field (flow_font.h). */
+
+static const char *const ABILITY_ES[PES6_ML_STATS] = {
+    "ATAQUE", "DEFENSA", "EQUILIBRIO", "RESISTENCIA", "VEL. MAXIMA", "ACELERACION", "REACCION",
+    "AGILIDAD", "PREC. REGATE", "VEL. REGATE", "PREC. P. CORTO", "VEL. P. CORTO",
+    "PREC. P. LARGO", "VEL. P. LARGO", "PREC. TIRO", "POTENCIA TIRO", "TEC. TIRO",
+    "PREC. FALTA", "EFECTO", "CABEZAZO", "SALTO", "TRAB. EQUIPO", "TECNICA", "AGRESIVIDAD",
+    "MENTALIDAD", "PORTERO" };
+static const char *const ABILITY_EN[PES6_ML_STATS] = {
+    "ATTACK", "DEFENCE", "BALANCE", "STAMINA", "TOP SPEED", "ACCELERATION", "RESPONSE",
+    "AGILITY", "DRIBBLE ACC.", "DRIBBLE SPD.", "S. PASS ACC.", "S. PASS SPD.",
+    "L. PASS ACC.", "L. PASS SPD.", "SHOT ACC.", "SHOT POWER", "SHOT TECH.",
+    "FREE KICK", "CURLING", "HEADER", "JUMP", "TEAMWORK", "TECHNIQUE", "AGGRESSION",
+    "MENTALITY", "KEEPER" };
+
+/* The badge the game puts before the name (registered position, docs/21 §2b-bis). */
+static const char *ml_pos_badge(int pos) {
+    switch (pos) {
+    case 0:  return "PT";
+    case 2:  return "LIB";
+    case 3:  return "DC";
+    case 4:  return "LAT";
+    case 5:  return "VOL";
+    case 6:  return "CAR";
+    case 7:  return "MC";
+    case 8:  return "MI";
+    case 9:  return "MP";
+    case 10: return "EX";
+    case 11: return "SD";
+    case 12: return "DL";
+    default: return "--";
+    }
+}
+
+static void ml_pos_colour(int pos, float *r, float *g, float *b) {
+    if (pos == 0)                     { *r = 0.85f; *g = 0.68f; *b = 0.10f; }   /* keeper */
+    else if (pos <= 6)                { *r = 0.16f; *g = 0.38f; *b = 0.72f; }   /* defence */
+    else if (pos <= 9)                { *r = 0.10f; *g = 0.55f; *b = 0.32f; }   /* midfield */
+    else                              { *r = 0.75f; *g = 0.16f; *b = 0.14f; }   /* attack */
+}
+
 static void ml_dev_panel_draw(void) {
     if (!pes6_ml_dev_panel()) return;
-    pes6_ml_dev_row rows[24];
-    const int n = pes6_ml_dev_rows(rows, 24);
+    pes6_ml_dev_row rows[64];
+    const int n = pes6_ml_dev_rows(rows, 64);
     if (n <= 0) return;
     if (!OV.prog) ov_init();
     if (!OV.tex) font_init();
     OV.n = 0;
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
-    ov_rect(0, 0, W, H, 0.015f, 0.02f, 0.035f, 0.85f);
-    ov_rect(10 * u, 8 * u, W - 20 * u, H - 16 * u, 0.07f, 0.09f, 0.12f, 1.0f);
-    ov_rect(10 * u, 8 * u, W - 20 * u, 2.2f * u, 0.86f, 0.71f, 0.30f, 1.0f);
-    const char *title = L("PLAYER DEVELOPMENT", "DESARROLLO DE JUGADORES");
-    const float tcap = 10.5f * u;
-    ov_text((W - ov_text_width(title, tcap)) * 0.5f, 13 * u, tcap, title, 0.97f, 0.97f, 0.95f, 1.0f);
+    const float capT = 8.6f * u, capR = 6.6f * u, capA = 5.1f * u, capH = 5.5f * u;
+    const float ink[3] = { 0.13f, 0.11f, 0.09f }, orange[3] = { 0.93f, 0.52f, 0.10f };
 
-    const float top = 30 * u, rowh = (H - top - 20 * u) / 11.0f;
-    const float colw = (W - 26 * u) / 2.0f;
-    const float capn = 8.2f * u, caps = 7.4f * u;
-    for (int col = 0; col < 2; col++) {
-        const float x = 13 * u + (float)col * colw;
-        ov_text(x, top - 10 * u, caps, L("PLAYER", "JUGADOR"), 0.86f, 0.71f, 0.30f, 1.0f);
-        ov_text(x + colw * 0.50f, top - 10 * u, caps, L("AGE", "EDAD"), 0.86f, 0.71f, 0.30f, 1.0f);
-        ov_text(x + colw * 0.62f, top - 10 * u, caps, L("LV", "NIV"), 0.86f, 0.71f, 0.30f, 1.0f);
-        ov_text(x + colw * 0.73f, top - 10 * u, caps, "EXP", 0.86f, 0.71f, 0.30f, 1.0f);
-        ov_text(x + colw * 0.92f, top - 10 * u, caps, L("+", "+"), 0.86f, 0.71f, 0.30f, 1.0f);
+    /* the paper and the title */
+    ov_rect(0, 0, W, H, 0.86f, 0.85f, 0.78f, 1.0f);
+    ov_rect(0, 0, W, H * 0.40f, 0.92f, 0.91f, 0.85f, 1.0f);
+    const char *title = L("EXPERIENCE POINTS", "PUNTOS DE EXPERIENCIA");
+    ov_text(9 * u + 0.9f * u, 6 * u + 0.9f * u, capT, title, 1, 1, 1, 0.9f);
+    ov_text(9 * u, 6 * u, capT, title, ink[0], ink[1], ink[2], 1.0f);
+    {
+        const float pw = 66 * u, ph = 11.5f * u, px = W * 0.5f - pw * 0.5f, py = 4 * u;
+        ov_rect(px, py, pw, ph, 0.98f, 0.98f, 0.96f, 1.0f);
+        ov_rect(px, py, pw, 1.4f * u, 0.50f, 0.52f, 0.55f, 1.0f);
+        ov_text(px + (pw - ov_text_width("OK", capR)) * 0.5f, py + (ph - capR) * 0.5f, capR, "OK",
+                ink[0], ink[1], ink[2], 1.0f);
     }
-    for (int i = 0; i < n && i < 22; i++) {
+
+    const float lp_x = 7 * u, lp_y = 19 * u, lp_w = W * 0.452f, lp_h = H - 32 * u;
+    const float rp_x = lp_x + lp_w + 6 * u, rp_y = lp_y, rp_w = W - rp_x - 7 * u, rp_h = lp_h;
+    ov_rect(lp_x, lp_y, lp_w, lp_h, 0.97f, 0.97f, 0.95f, 1.0f);
+    ov_rect(rp_x, rp_y, rp_w, rp_h, 0.97f, 0.97f, 0.95f, 1.0f);
+    ov_rect(lp_x, lp_y, lp_w, 9 * u, 0.42f, 0.44f, 0.47f, 1.0f);
+    ov_rect(rp_x, rp_y, rp_w, 9 * u, 0.42f, 0.44f, 0.47f, 1.0f);
+    ov_text(lp_x + 15 * u, lp_y + 1.7f * u, capH, L("PLAYER", "JUGADOR"), 1, 1, 1, 1);
+    ov_text(lp_x + lp_w * 0.82f, lp_y + 1.7f * u, capH, L("AGE", "EDAD"), 1, 1, 1, 1);
+    ov_text(rp_x + 1.6f * u, rp_y + 1.7f * u, capH, L("ABILITY", "CUALIDAD"), 1, 1, 1, 1);
+    ov_text(rp_x + rp_w * 0.87f, rp_y + 1.7f * u, capH, "EXP", 1, 1, 1, 1);
+
+    /* the list of players, fourteen at a time */
+    const int vis = 14;
+    const float row0 = lp_y + 10 * u, rowh = (lp_h - 10 * u) / (float)vis;
+    int start = pes6_ml_dev_panel_sel() - vis / 2;
+    if (start > n - vis) start = n - vis;
+    if (start < 0) start = 0;
+    for (int line = 0; line < vis && start + line < n; line++) {
+        const int i = start + line;
         const pes6_ml_dev_row *r = &rows[i];
-        const int col = i / 11, line = i % 11;
-        const float x = 13 * u + (float)col * colw;
-        const float y = top + (float)line * rowh + (rowh - capn) * 0.5f;
-        char name[13], num[8];
-        snprintf(name, sizeof name, "%.12s", r->name);
-        ov_text(x, y, capn, name, 0.95f, 0.95f, 0.93f, 1.0f);
+        const float y = row0 + (float)line * rowh;
+        if (i == pes6_ml_dev_panel_sel())
+            ov_rect(lp_x + 1 * u, y, lp_w - 2 * u, rowh - 0.5f * u, 0.62f, 0.76f, 0.93f, 1.0f);
+        else if (line & 1)
+            ov_rect(lp_x + 1 * u, y, lp_w - 2 * u, rowh - 0.5f * u, 0.93f, 0.94f, 0.92f, 1.0f);
+        float br, bg, bb;
+        ml_pos_colour(r->pos, &br, &bg, &bb);
+        ov_rect(lp_x + 2 * u, y + (rowh - 8 * u) * 0.5f, 12 * u, 8 * u, br, bg, bb, 1.0f);
+        const char *badge = ml_pos_badge(r->pos);
+        const float bcap = 5.3f * u;
+        ov_text(lp_x + 2 * u + (12 * u - ov_text_width(badge, bcap)) * 0.5f, y + (rowh - bcap) * 0.5f,
+                bcap, badge, 1, 1, 1, 1);
+        char name[32], num[8];
+        snprintf(name, sizeof name, "%.16s", r->name);
+        ov_text(lp_x + 16 * u, y + (rowh - capR) * 0.5f, capR, name, ink[0], ink[1], ink[2], 1.0f);
         snprintf(num, sizeof num, "%u", (unsigned)r->age);
-        ov_text(x + colw * 0.50f, y, caps, num, 0.80f, 0.82f, 0.86f, 1.0f);
-        snprintf(num, sizeof num, "%u", (unsigned)r->level);
-        ov_text(x + colw * 0.62f, y, caps, num, 0.80f, 0.82f, 0.86f, 1.0f);
-        /* the bar is the level in progress: the EXP earned inside it */
-        const float bx = x + colw * 0.72f, bw = colw * 0.17f, bh = 5.0f * u, by = y + capn * 0.5f - bh * 0.5f;
-        ov_rect(bx, by, bw, bh, 0.22f, 0.24f, 0.28f, 1.0f);
-        const float frac = (float)(r->exp % 100) / 100.0f;
-        if (frac > 0.0f) ov_rect(bx, by, bw * frac, bh, 0.86f, 0.71f, 0.30f, 1.0f);
-        if (r->gain) {
-            snprintf(num, sizeof num, "+%d", (int)r->gain);
-            ov_text(x + colw * 0.92f, y, capn, num, 0.55f, 0.90f, 0.55f, 1.0f);
-        } else {
-            ov_text(x + colw * 0.92f, y, capn, "-", 0.55f, 0.57f, 0.60f, 1.0f);
-        }
+        ov_text(lp_x + lp_w * 0.87f, y + (rowh - capR) * 0.5f, capR, num, 0.25f, 0.24f, 0.22f, 1.0f);
     }
-    const char *foot = L("X / START: CONTINUE", "X / START: CONTINUAR");
-    const float fcap = 6.6f * u;
-    ov_text((W - ov_text_width(foot, fcap)) * 0.5f, H - 15 * u, fcap, foot, 0.75f, 0.77f, 0.80f, 1.0f);
+    if (n > vis) {                            /* the scroll bar */
+        const float track = lp_h - 10 * u;
+        const float sh = track * (float)vis / (float)n;
+        const float sy = row0 + (track - sh) * (float)start / (float)(n - vis);
+        ov_rect(lp_x + lp_w - 2.4f * u, sy, 1.4f * u, sh, 0.25f, 0.27f, 0.30f, 1.0f);
+    }
+
+    /* the selected player's abilities */
+    const pes6_ml_dev_row *sel = &rows[pes6_ml_dev_panel_sel()];
+    const char *const *names = pes6_lang == PES6_LANG_ES ? ABILITY_ES : ABILITY_EN;
+    const float a0 = rp_y + 10 * u, arh = (rp_h - 10 * u) / (float)PES6_ML_STATS;
+    for (int i = 0; i < PES6_ML_STATS; i++) {
+        const float y = a0 + (float)i * arh;
+        if (i & 1) ov_rect(rp_x + 0.6f * u, y, rp_w - 1.2f * u, arh - 0.3f * u, 0.93f, 0.94f, 0.92f, 1.0f);
+        ov_text(rp_x + 1.6f * u, y + (arh - capA) * 0.5f, capA, names[i], ink[0], ink[1], ink[2], 1.0f);
+        const float bx = rp_x + rp_w * 0.50f, bw = rp_w * 0.26f, bh = 3.3f * u, by = y + (arh - bh) * 0.5f;
+        ov_rect(bx, by, bw, bh, 0.32f, 0.34f, 0.37f, 1.0f);
+        const float frac = (float)sel->exp[i] / 100.0f;
+        if (frac > 0.0f) ov_rect(bx, by, bw * frac, bh, 0.36f, 0.63f, 0.96f, 1.0f);
+        char num[8];
+        snprintf(num, sizeof num, "%u", (unsigned)sel->stats[i]);
+        ov_text(bx + bw + 1.2f * u, y + (arh - capA) * 0.5f, capA, num, 0.16f, 0.16f, 0.16f, 1.0f);
+        snprintf(num, sizeof num, "%u", (unsigned)sel->exp[i]);
+        ov_text(rp_x + rp_w * 0.885f, y + (arh - capA) * 0.5f, capA, num, orange[0], orange[1], orange[2], 1.0f);
+    }
+
+    const char *foot = L("UP / DOWN: PLAYER      X / START: OK", "ARRIBA / ABAJO: JUGADOR      X / START: OK");
+    ov_text(7 * u, H - 9.5f * u, 5.6f * u, foot, 0.22f, 0.20f, 0.17f, 1.0f);
     ov_submit();
 }
 

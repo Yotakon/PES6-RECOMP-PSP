@@ -26,6 +26,7 @@ static int      g_last_n;
 static pes6_ml_dev_row g_rows[MAX_PLAYED];
 static int      g_rows_n;
 static int      g_panel, g_panel_frames;   /* the post-match panel, and vblanks it has been up */
+static int      g_sel;                     /* the player the right panel shows */
 
 static void read_env(void) {
     const char *e = getenv("PES6_ML_DEV");
@@ -116,7 +117,7 @@ static void after_match(void) {
         pes6_ml_dev *r = record_for(p, id);
         if (!r) continue;
         const int before = pes6_ml_dev_growth(r);
-        pes6_ml_dev_add_exp(id, g_exp);
+        pes6_ml_dev_add_exp(r, g_exp);
         refresh(r, p);
         if (g_last_n < MAX_PLAYED) g_last[g_last_n++] = id;
         if (g_rows_n < MAX_PLAYED) {
@@ -129,22 +130,24 @@ static void after_match(void) {
                 row->name[k] = (ch >= 32 && ch < 127) ? (char)ch : '?';
             }
             row->name[k] = 0;
-            row->age = r->age; row->curve = r->curve; row->level = (uint8_t)pes6_ml_dev_level(r->exp);
-            row->exp = r->exp;
+            row->age = r->age; row->curve = r->curve; row->pos = (uint8_t)(p->position >> 4);
+            pes6_ml_dev_target(r, row->stats);
+            memcpy(row->exp, r->exp, PES6_ML_STATS);
             row->gain = (int16_t)(pes6_ml_dev_growth(r) - before);
         }
         if (g_log) {
             char name[48] = "?";
             for (int k = 0; k < 15 && p->name[k]; k++) name[k] = (char)p->name[k];
             name[15] = 0;
-            fprintf(stderr, "[ml_dev] %u %s age %u curve %u exp %u: %+d -> %+d\n",
-                    id, name, (unsigned)r->age, (unsigned)r->curve, (unsigned)r->exp,
+            fprintf(stderr, "[ml_dev] %u %s age %u curve %u pts %d: +%d -> +%d\n",
+                    id, name, (unsigned)r->age, (unsigned)r->curve, pes6_ml_dev_growth(r),
                     before, pes6_ml_dev_growth(r));
         }
     }
     if (g_nplayed) {
         g_panel = g_rows_n > 0;
         g_panel_frames = 0;
+        g_sel = 0;
         pes6_ml_dev_save(psp_io_root());
         if (g_log) fprintf(stderr, "[ml_dev] %d players after %u frames\n", g_nplayed, g_frames);
     }
@@ -178,6 +181,15 @@ int pes6_ml_dev_rows(pes6_ml_dev_row *out, int max) {
 int pes6_ml_dev_panel(void) { return g_panel; }
 
 void pes6_ml_dev_panel_hide(void) { g_panel = 0; }
+
+int pes6_ml_dev_panel_sel(void) { return g_sel < g_rows_n ? g_sel : 0; }
+
+void pes6_ml_dev_panel_move(int delta) {
+    int s = g_sel + delta;
+    if (s < 0) s = 0;
+    if (g_rows_n && s > g_rows_n - 1) s = g_rows_n - 1;
+    g_sel = s;
+}
 
 int pes6_ml_dev_last_count(void) { return g_last_n; }
 
