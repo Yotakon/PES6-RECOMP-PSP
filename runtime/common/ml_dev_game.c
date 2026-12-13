@@ -23,6 +23,9 @@ static uint32_t g_played[MAX_PLAYED];
 static int      g_nplayed;
 static uint32_t g_last[MAX_PLAYED];   /* the last match's players, for the screen */
 static int      g_last_n;
+static pes6_ml_dev_row g_rows[MAX_PLAYED];
+static int      g_rows_n;
+static int      g_panel, g_panel_frames;   /* the post-match panel, and vblanks it has been up */
 
 static void read_env(void) {
     const char *e = getenv("PES6_ML_DEV");
@@ -103,7 +106,8 @@ static void sample_played(void) {
 /* The match is over and the Master League is back: the training EXP and the growth of
  * everyone who played, once every player record is refreshed with the new age. */
 static void after_match(void) {
-    g_last_n = 0;
+    g_last_n = g_rows_n = 0;
+    g_panel = 0;
     if (g_frames < MIN_MATCH_FRAMES) return;
     for (int i = 0; i < g_nplayed; i++) {
         const uint32_t id = g_played[i];
@@ -115,6 +119,20 @@ static void after_match(void) {
         pes6_ml_dev_add_exp(id, g_exp);
         refresh(r, p);
         if (g_last_n < MAX_PLAYED) g_last[g_last_n++] = id;
+        if (g_rows_n < MAX_PLAYED) {
+            pes6_ml_dev_row *row = &g_rows[g_rows_n++];
+            memset(row, 0, sizeof *row);
+            row->id = id;
+            int k = 0;
+            for (; k < 19 && p->name[k]; k++) {
+                const uint16_t ch = p->name[k];
+                row->name[k] = (ch >= 32 && ch < 127) ? (char)ch : '?';
+            }
+            row->name[k] = 0;
+            row->age = r->age; row->curve = r->curve; row->level = (uint8_t)pes6_ml_dev_level(r->exp);
+            row->exp = r->exp;
+            row->gain = (int16_t)(pes6_ml_dev_growth(r) - before);
+        }
         if (g_log) {
             char name[48] = "?";
             for (int k = 0; k < 15 && p->name[k]; k++) name[k] = (char)p->name[k];
@@ -125,6 +143,8 @@ static void after_match(void) {
         }
     }
     if (g_nplayed) {
+        g_panel = g_rows_n > 0;
+        g_panel_frames = 0;
         pes6_ml_dev_save(psp_io_root());
         if (g_log) fprintf(stderr, "[ml_dev] %d players after %u frames\n", g_nplayed, g_frames);
     }
@@ -144,8 +164,20 @@ void pes6_ml_dev_frame(void) {
     }
     /* Entering the Master League after the game reloaded its data: put the growth back. */
     if (scene == PES6_SCENE_ML && g_scene != PES6_SCENE_ML) refresh_all();
+    /* The panel goes away on its own so it can never trap the menu. */
+    if (g_panel && ++g_panel_frames > 900) g_panel = 0;
     g_scene = scene;
 }
+
+int pes6_ml_dev_rows(pes6_ml_dev_row *out, int max) {
+    int n = g_rows_n < max ? g_rows_n : max;
+    for (int i = 0; i < n; i++) out[i] = g_rows[i];
+    return n;
+}
+
+int pes6_ml_dev_panel(void) { return g_panel; }
+
+void pes6_ml_dev_panel_hide(void) { g_panel = 0; }
 
 int pes6_ml_dev_last_count(void) { return g_last_n; }
 

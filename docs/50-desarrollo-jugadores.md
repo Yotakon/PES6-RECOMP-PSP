@@ -90,12 +90,32 @@ El sidecar pasa a `"MLD2"`: por jugador `u32 id, u8 edad, u8 edad0, u8 curva, u8
 u16 exp, 26 bytes de stats base` (36 B). `pes6_ml_dev_target` es idempotente: siempre parte de la
 base, así que reaplicar no acumula.
 
+## La pantalla tras el partido
+
+`pes6.log` enseñó el primer problema real: todos los jugadores salían con `+0 -> +0` (la EXP del
+partido, 20, no llega al primer nivel de 100), así que no había nada que ver. Además no existía
+ninguna pantalla: el motor del PS2 no se puede cargar y la PSP no trae la suya.
+
+Ahora, al volver de un partido de ML, el port dibuja su propia página (`main.c`,
+`ml_dev_panel_draw`) sobre el menú de la liga, con la fuente de distancia de los controles
+(FLOW, `flow_font.h`: A-Z, 0-9 y `+`):
+
+- dos columnas de once filas: nombre, edad, nivel, barra de la EXP del nivel (0-100) y los puntos
+  de stat ganados en el partido (`+N`, o `-` si no hubo subida);
+- una forma nueva del shader del overlay (`shape 17`, rectángulo plano con alfa) para el panel y
+  las barras, en las dos copias del shader (`OV_FS` en `main.c` y `shaders/ov.frag`);
+- se cierra con ✕/START (o cualquier botón de cara) y sola a los 15 s; el botón que venía pulsado
+  del final del partido se ignora durante medio segundo;
+- los quads del overlay pasan de 200 a 800 por frame (la página gasta ~500).
+
+Los datos salen de `pes6_ml_dev_rows` (nombre, edad, curva, nivel, EXP y ganancia del partido),
+que llena `ml_dev_game.c` al terminar; `pes6_ml_dev_panel()` dice si hay que pintarla.
+
 ## Lo que falta
 
-1. **Pantalla**: filas por jugador con barra de EXP/nivel y el delta de stats tras el partido
-   (`pes6_ml_dev_last_id` ya deja la lista), con el estilo del menú del port (`launcher.c`),
-   confirmada con ✕/START. Los assets y el layout del PS2 (fondos, barras, colores) se pueden
-   importar de `result.ovl`/`fantasista.ovl`, pero el código GS no se ejecuta aquí.
+1. **Crecimiento visible más a menudo**: con 20 de EXP por partido el primer punto de stat llega a
+   los cinco partidos (`PES6_ML_DEV_EXP` lo cambia). La EXP del PS2 es semanal, no por partido: si
+   se quiere el ritmo del original, hay que acumular por semana y resetear al cambiar de temporada.
 2. **Tabla de la ML**: el bloque de liga guarda 26 bytes por jugador en `+0x252A2` (PS2). Si la PSP
    tiene la misma tabla y es la que pintan las pantallas de la ML, hay que escribir ahí también
    (hace falta un `ml_dump` de la PSP: `PES6_ML_DUMP=1` en `env.txt`, entrar en la ML).

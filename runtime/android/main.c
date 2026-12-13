@@ -999,9 +999,9 @@ static void load_env(const char *dir) {
  * any size and nothing needs a texture. */
 typedef struct { float x, y, u, v, r, g, b, shape, pressed, aspect; } ov_vert;
 #ifdef PES6_USE_VK
-static struct { int prog, tex; ov_vert v[6 * 200]; int n; } OV;
+static struct { int prog, tex; ov_vert v[6 * 800]; int n; } OV;
 #else
-static struct { GLuint prog, vao, vbo, tex; GLint size, tex_at; ov_vert v[6 * 200]; int n; } OV;
+static struct { GLuint prog, vao, vbo, tex; GLint size, tex_at; ov_vert v[6 * 800]; int n; } OV;
 #endif
 
 enum { OV_TRIANGLE = 1, OV_CIRCLE, OV_CROSS, OV_SQUARE, OV_L, OV_R, OV_SELECT, OV_START, OV_STICK, OV_KNOB,
@@ -1028,6 +1028,8 @@ static const char *OV_FS =
     "  return min(g, seg(p, vec2(c.x, 0.0), vec2(0.24, 0.40))); }\n"
     "void main() {\n"
     "  int shape = int(prm.x + 0.5); float pressed = prm.y, asp = prm.z;\n"
+    "  if (shape == 17) {           /* a flat panel or bar: asp is its alpha, the quad is the shape */\n"
+    "    o = vec4(col, clamp(asp, 0.0, 1.0)); return; }\n"
     "  if (shape == 13) {           /* a letter, with a soft edge of shadow to lift it off the pitch */\n"
     "    float d = texture(tex, uv).r, e = max(fwidth(d) * 0.7, 0.012);\n"
     "    float ink = smoothstep(0.5 - e, 0.5 + e, d), sh = smoothstep(0.26, 0.5, d) * 0.55;\n"
@@ -1230,6 +1232,133 @@ static void ov_icon(float cx, float cy, float half, int icon, float alpha) {
         o->r = o->g = o->b = 0.97f;
         o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = alpha;
     }
+}
+
+/* A flat rectangle: a panel, a bar's track or its fill (shape 17 in OV_FS / ov.frag). */
+static void ov_rect(float x, float y, float w, float h, float r, float g, float b, float a) {
+    static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
+    if (OV.n + 6 > (int)(sizeof OV.v / sizeof OV.v[0])) return;
+    for (int k = 0; k < 6; k++) {
+        ov_vert *o = &OV.v[OV.n++];
+        o->x = x + X[k] * w; o->y = y + Y[k] * h;
+        o->u = 0; o->v = 0;
+        o->r = r; o->g = g; o->b = b;
+        o->shape = 17; o->pressed = 0; o->aspect = a;
+    }
+}
+
+/* Upper-case text with FLOW's distance-field lettering (flow_font.h: A-Z 0-9 +), `cap` pixels
+ * tall, from (x, y) as the top left. Returns the width. Anything else advances as a space. */
+static float ov_text(float x, float y, float cap, const char *s, float r, float g, float b, float a) {
+    static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
+    const float cell_h = cap * (60.0f / 30.833f);          /* the cell that holds that cap */
+    const float cell_w = cell_h * (48.0f / 60.0f);
+    float pen = x;
+    for (; *s; s++) {
+        char c = *s;
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        const char *p = c == ' ' ? NULL : strchr(FLOW_FONT_CHARS, c);
+        if (!p) { pen += cap * 0.34f; continue; }
+        const int i = (int)(p - FLOW_FONT_CHARS);
+        if (OV.n + 6 <= (int)(sizeof OV.v / sizeof OV.v[0])) {
+            const float cx = pen + cell_w * 0.5f, cy = y + cell_h * 0.5f;
+            const float u0 = (float)(i % FLOW_FONT_COLS * FLOW_FONT_CELL_W) / FLOW_FONT_W;
+            const float v0 = (float)(i / FLOW_FONT_COLS * FLOW_FONT_CELL_H) / FLOW_FONT_H;
+            for (int k = 0; k < 6; k++) {
+                ov_vert *o = &OV.v[OV.n++];
+                o->x = cx + (X[k] * 2 - 1) * cell_w * 0.5f; o->y = cy + (Y[k] * 2 - 1) * cell_h * 0.5f;
+                o->u = u0 + X[k] * (float)FLOW_FONT_CELL_W / FLOW_FONT_W;
+                o->v = v0 + Y[k] * (float)FLOW_FONT_CELL_H / FLOW_FONT_H;
+                o->r = r; o->g = g; o->b = b;
+                o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = a;
+            }
+        }
+        pen += FLOW_FONT_ADVANCE[i] * cap;
+    }
+    return pen - x;
+}
+
+/* The width ov_text would use, to centre a line. */
+static float ov_text_width(const char *s, float cap) {
+    float w = 0;
+    for (; *s; s++) {
+        char c = *s;
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        const char *p = c == ' ' ? NULL : strchr(FLOW_FONT_CHARS, c);
+        w += p ? FLOW_FONT_ADVANCE[(int)(p - FLOW_FONT_CHARS)] * cap : cap * 0.34f;
+    }
+    return w;
+}
+
+static void ov_submit(void);
+
+/* The development page closes on a face button or START, but not on the press that was still
+ * held when the match ended (the first half second is ignored). */
+static void ml_dev_panel_input(void) {
+    static int up, frames;
+    if (!pes6_ml_dev_panel()) { up = 0; frames = 0; return; }
+    if (!up) { up = 1; frames = 0; return; }
+    if (frames++ < 45) return;
+    if (android_buttons() & (0x8000u | 0x4000u | 0x2000u | 0x1000u | 0x0008u)) pes6_ml_dev_panel_hide();
+}
+
+/* The Master League development panel (docs/50): what each player who took the pitch
+ * earned in the match just played. Over the picture, one page: two columns of eleven. */
+static void ml_dev_panel_draw(void) {
+    if (!pes6_ml_dev_panel()) return;
+    pes6_ml_dev_row rows[24];
+    const int n = pes6_ml_dev_rows(rows, 24);
+    if (n <= 0) return;
+    if (!OV.prog) ov_init();
+    if (!OV.tex) font_init();
+    OV.n = 0;
+    const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
+    ov_rect(0, 0, W, H, 0.015f, 0.02f, 0.035f, 0.70f);
+    ov_rect(10 * u, 8 * u, W - 20 * u, H - 16 * u, 0.07f, 0.09f, 0.12f, 0.95f);
+    ov_rect(10 * u, 8 * u, W - 20 * u, 2.2f * u, 0.86f, 0.71f, 0.30f, 1.0f);
+    const char *title = L("PLAYER DEVELOPMENT", "DESARROLLO DE JUGADORES");
+    const float tcap = 10.5f * u;
+    ov_text((W - ov_text_width(title, tcap)) * 0.5f, 13 * u, tcap, title, 0.97f, 0.97f, 0.95f, 1.0f);
+
+    const float top = 30 * u, rowh = (H - top - 20 * u) / 11.0f;
+    const float colw = (W - 26 * u) / 2.0f;
+    const float capn = 8.2f * u, caps = 7.4f * u;
+    for (int col = 0; col < 2; col++) {
+        const float x = 13 * u + (float)col * colw;
+        ov_text(x, top - 10 * u, caps, L("PLAYER", "JUGADOR"), 0.86f, 0.71f, 0.30f, 1.0f);
+        ov_text(x + colw * 0.50f, top - 10 * u, caps, L("AGE", "EDAD"), 0.86f, 0.71f, 0.30f, 1.0f);
+        ov_text(x + colw * 0.62f, top - 10 * u, caps, L("LV", "NIV"), 0.86f, 0.71f, 0.30f, 1.0f);
+        ov_text(x + colw * 0.73f, top - 10 * u, caps, "EXP", 0.86f, 0.71f, 0.30f, 1.0f);
+        ov_text(x + colw * 0.92f, top - 10 * u, caps, L("+", "+"), 0.86f, 0.71f, 0.30f, 1.0f);
+    }
+    for (int i = 0; i < n && i < 22; i++) {
+        const pes6_ml_dev_row *r = &rows[i];
+        const int col = i / 11, line = i % 11;
+        const float x = 13 * u + (float)col * colw;
+        const float y = top + (float)line * rowh + (rowh - capn) * 0.5f;
+        char name[13], num[8];
+        snprintf(name, sizeof name, "%.12s", r->name);
+        ov_text(x, y, capn, name, 0.95f, 0.95f, 0.93f, 1.0f);
+        snprintf(num, sizeof num, "%u", (unsigned)r->age);
+        ov_text(x + colw * 0.50f, y, caps, num, 0.80f, 0.82f, 0.86f, 1.0f);
+        snprintf(num, sizeof num, "%u", (unsigned)r->level);
+        ov_text(x + colw * 0.62f, y, caps, num, 0.80f, 0.82f, 0.86f, 1.0f);
+        /* the bar is the level in progress: the EXP earned inside it */
+        const float bx = x + colw * 0.72f, bw = colw * 0.17f, bh = 5.0f * u, by = y + capn * 0.5f - bh * 0.5f;
+        ov_rect(bx, by, bw, bh, 0.22f, 0.24f, 0.28f, 1.0f);
+        const float frac = (float)(r->exp % 100) / 100.0f;
+        if (frac > 0.0f) ov_rect(bx, by, bw * frac, bh, 0.86f, 0.71f, 0.30f, 1.0f);
+        if (r->gain) {
+            snprintf(num, sizeof num, "+%d", (int)r->gain);
+            ov_text(x + colw * 0.92f, y, capn, num, 0.55f, 0.90f, 0.55f, 1.0f);
+        } else {
+            ov_text(x + colw * 0.92f, y, capn, "-", 0.55f, 0.57f, 0.60f, 1.0f);
+        }
+    }
+    const char *foot = L("X / START: CONTINUE", "X / START: CONTINUAR");
+    const float fcap = 6.6f * u;
+    ov_text((W - ov_text_width(foot, fcap)) * 0.5f, H - 15 * u, fcap, foot, 0.75f, 0.77f, 0.80f, 1.0f);
+    ov_submit();
 }
 
 /* A gamepad in use hides the touch controls: one is plugged in (or was just used) and the
@@ -1634,6 +1763,7 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0)
         pes6_ge_gl_present_pixels(g_pixels, w, h);
     if (!getenv("PES6_NO_OVERLAY")) ov_draw();
+    ml_dev_panel_draw();                     /* the Master League development page (docs/50) */
     eglSwapBuffers(g_dpy, g_surf);
     atomic_fetch_sub(&g_shows, 1);
 }
@@ -1746,6 +1876,7 @@ static void on_vblank(void) {
             if (sc == 5 || sc == 8) pes6_audio_boost(5);
         }
     }
+    ml_dev_panel_input();                        /* the development page: a button closes it */
     static int hint = -1;                        /* env.txt PES6_HINT=0 turns the hints off */
     if (hint < 0) { const char *h = getenv("PES6_HINT"); hint = !(h && *h == '0'); }
     if (hint) hint_frame();

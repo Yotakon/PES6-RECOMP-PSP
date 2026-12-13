@@ -29,4 +29,21 @@ void pes6_ml_dev_frame(void);
 int      pes6_ml_dev_last_count(void);
 uint32_t pes6_ml_dev_last_id(int index);
 
+/* The same list with what the screen needs: name (ASCII, as the database has it), age,
+ * curve, level, EXP and the stat points this match added. Returns how many were filled. */
+typedef struct {
+    uint32_t id;
+    char     name[20];
+    uint8_t  age, curve, level;
+    uint16_t exp;
+    int16_t  gain;              /* stat points added by this match */
+} pes6_ml_dev_row;
+
+int pes6_ml_dev_rows(pes6_ml_dev_row *out, int max);
+
+/* The post-match panel: 1 while it should be drawn, hide() closes it (a button). It shows
+ * itself after each match and goes away on its own after 15 s. */
+int  pes6_ml_dev_panel(void);
+void pes6_ml_dev_panel_hide(void);
+
 #endif
