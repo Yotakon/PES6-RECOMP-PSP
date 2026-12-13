@@ -421,3 +421,8 @@ Queda como `Ghidra/Extensions/ee-reloaded` (versión 11.2) y añade el procesado
 (MMI y VU0 macro/COP2, que es donde el juego PS2 hace el skinning) además del loader de
 ELF de PS2. Import de prueba: `analyzeHeadless <proj> pes2 -import SLES_543.62
 -processor "R5900:LE:32:default"`. El MIPS genérico no decodifica MMI ni COP2 macro.
+
+Los scripts propios (`tools/ghidra/`) no están en los directorios de scripts de Ghidra: al
+usar `analyzeHeadless` hay que pasar `-scriptPath $HOME/PES6-RECOMP-PSP/tools/ghidra` o da
+`Script not found`. `FindVuMacro.py` lista las funciones con más instrucciones COP2 de VU0
+macro (candidatas al skinning del juego de PS2).
