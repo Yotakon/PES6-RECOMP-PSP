@@ -362,3 +362,15 @@ sombreado** (una máscara suave), no un rectángulo (la primera prueba quedó un
 **Quitado el trozo de la barba a petición (13/12/2026).** `--sin-trozo 0x4b10` deja **448 v / 320 tri**
 (el trozo turquesa es una concha del mentón con su franja de UV propia). Está en el teléfono como
 `ronaldinho.mesh`; si en el juego se ve el hueco del mentón, habrá que cerrarlo cosiendo el borde.
+
+## Cara de PES 2011 PSP (13/12/2026)
+
+La base de datos del juego (`tools/caras/base_jugadores.py`) da, por jugador, **tipo de cara, id_cara,
+id_pelo y los archivos**: cara `E` → **1533 + id_cara**, pelo → **3600 + id_pelo** (o 5202).
+
+- **Ronaldinho** (jugador 2780): cara `E`, **id_cara 64 → entrada 1597**; **id_pelo 64 → 3664**.
+- La entrada 1597 descomprime a 23 584 B (**2 bloques**) con la textura en 15328: **128×128, fmt 8 (T4)**
+  y **sin paleta utilizable** dentro (los 64 B tras la cabecera no son RGBA) → falta la paleta
+  compartida para decodificarla.
+- La **3664** (pelo) descomprime a 30 336 B y su textura es **T8 con paleta propia** (128×128): se
+  decodifica bien con `pes6_kbin` y es el pelo rizado oscuro de Ronaldinho.

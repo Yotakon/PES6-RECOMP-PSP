@@ -61,14 +61,31 @@ def main():
                     d = dx * dx + dy * dy + dz * dz
                     if d < bd:
                         bd, best, bestn = d, rt, rn
-                if best is not None and bd < 0.004:      # ~0.06 de distancia: mismo vertice
+                if best is not None and (bd < 0.004 or what in ('normal', 'both')):
                     if what in ("uv", "both") and "t" in lay:
                         struct.pack_into("<HH", raw, blk + p + toff,
                                          int(round(best[0] * 4096)) & 0xFFFF,
                                          int(round(best[1] * 4096)) & 0xFFFF)
                     if what in ("normal", "both") and "n" in lay:
-                        struct.pack_into("<bbb", raw, blk + p + noff,
-                                         *[max(-127, min(127, int(round(c * 127)))) for c in bestn])
+                        # mezcla de las 3 normales PSP mas cercanas (peso 1/d^2): con el vecino puro
+                        # quedaban costuras donde el vertice PS2 no existe en PSP
+                        def d2(rp):
+                            dx, dy, dz = rp[0] - x, rp[1] - y, rp[2] - z
+                            return dx * dx + dy * dy + dz * dz
+                        near = sorted(ref, key=lambda r: d2(r[0]))[:3]
+                        acc = [0.0, 0.0, 0.0]
+                        wsum = 0.0
+                        for rp, _rt, rn in near:
+                            if not rn:
+                                continue
+                            w = 1.0 / (d2(rp) + 1e-9)
+                            acc[0] += rn[0] * w; acc[1] += rn[1] * w; acc[2] += rn[2] * w
+                            wsum += w
+                        if wsum > 0:
+                            acc = [c / wsum for c in acc]
+                            ln = (acc[0] ** 2 + acc[1] ** 2 + acc[2] ** 2) ** 0.5 or 1.0
+                            struct.pack_into("<bbb", raw, blk + p + noff,
+                                             *[max(-127, min(127, int(round(c / ln * 127)))) for c in acc])
                 p += ch["vsz"]
     out = zlib.compress(bytes(raw), 9)
     hdr = bytearray(data[:0x20])
