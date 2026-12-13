@@ -187,11 +187,16 @@ static int build(uint32_t node) {
             fprintf(stderr, "[ps2pose] nodo %08X anim %08X t1 %08X t2 %08X huesos %u t1 %d t2 %d\n",
                     node, anim, t1, anim ? psp_read32(anim + 4) : 0, m->nchunks, c0 ? c0->n1 : 0, c0 ? c0->n2 : 0);
             if (v0)
-                fprintf(stderr, "[ps2pose]   v0 local (%d %d %d) uv (%d %d) nw %d pesos %d %d %d %d slot %d %d %d %d -> mundo (%.1f %.1f %.1f)\n",
-                        v0->pos[0], v0->pos[1], v0->pos[2], v0->uv[0], v0->uv[1], v0->nw,
+                fprintf(stderr, "[ps2pose]   v0 addr %d local (%d %d %d) uv (%d %d) nw %d pesos %d %d %d %d slot %d %d %d %d -> mundo (%.1f %.1f %.1f)\n",
+                        v0->addr, v0->pos[0], v0->pos[1], v0->pos[2], v0->uv[0], v0->uv[1], v0->nw,
                         v0->w[0], v0->w[1], v0->w[2], v0->w[3],
                         g0 ? g0->slots[0] : -1, g0 ? g0->slots[1] : -1, g0 ? g0->slots[2] : -1, g0 ? g0->slots[3] : -1,
                         b->v[0], b->v[1], b->v[2]);
+                for (int k = 1; k < 4 && k < c0->nverts; k++)          /* 3 vertices mas, con su direccion */
+                    fprintf(stderr, "[ps2pose]   v%d addr %d pos (%d %d %d) nrm (%d %d %d) uv (%d %d) w %d %d\n",
+                            k, c0->verts[k].addr, c0->verts[k].pos[0], c0->verts[k].pos[1], c0->verts[k].pos[2],
+                            c0->verts[k].nrm[0], c0->verts[k].nrm[1], c0->verts[k].nrm[2],
+                            c0->verts[k].uv[0], c0->verts[k].uv[1], c0->verts[k].w[0], c0->verts[k].w[1]);
             if (c0 && c0->bone_list) {
                 fprintf(stderr, "[ps2pose]   trozo0 n1 %d n2 %d lista:", c0->n1, c0->n2);
                 for (int k = 0; k < c0->n1 + c0->n2; k++) fprintf(stderr, " %d", c0->bone_list[k]);
