@@ -171,3 +171,22 @@ PSP (diferencia media **1,5** en Arsenal, equipo 64 → PS2 11; **3,2** en Japó
 cuerpo PS2 puede llevar la **textura del juego** (y el HD 2:1 de Kitserver, 1024×512). Los kits HD
 cuadrados no se usan. La lista de equipos con su id y el del PS2 está en `mods/uni/equipos.txt`
 (`tools/uni_equipos.py`); el orden de equipos del PS2 no es el de PSP y se empareja por imagen.
+
+### El rig, localizado en el código (12/12/2026)
+
+Sin sondas de memoria: el emisor de huesos del GE es **`sceGuBoneMatrix`** (`0x089862CC`; escribe
+`0x2A` BONEMATRIXNUMBER y `0x2B` BONEMATRIXDATA). El bucle que sube los huesos está en `0x088233BC`
+(dentro de la función de modelo que empieza sobre `0x08822A50`):
+
+- número de huesos = `*(instancia + 0x1C)`;
+- lista de índices u16 = `instancia + *(instancia + 0x20)`;
+- matriz de cada hueso = **`*(*(0x089E3B2C)) + índice * 0x40`** → matrices **4x4** (de ahí salen los 12
+  floats 4x3 que empaqueta el GE).
+
+El global `0x089E3B2C` es el **objeto de animación/modelo del momento**; su primer puntero es el array de
+las **19 matrices del rig**. Por eso el barrido de la RAM (`0x08800000-0x0A000000`) no lo encontraba:
+el array puede estar en la **scratchpad**. La sonda `[skel] rig:` (con `PES6_SKEL_LOG=1`) imprime el
+objeto, el array, el número de huesos, la lista de índices y las traslaciones.
+
+Con esto: la interpolación a 60 fps de los huesos y el skinning de los cuerpos PS2 (tabla 1 = el array
+del rig, en orden) ya tienen de dónde leer sin buscar a ciegas.

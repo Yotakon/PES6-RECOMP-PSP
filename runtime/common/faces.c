@@ -329,6 +329,22 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     for (int i = 0; i < nseen; i++) if (seen[i] == model) return;
     if (nseen < 32) seen[nseen++] = model;
     fprintf(stderr, "[skel] model %08X instance %08X matrix %08X\n", model, inst, mtx);
+    /* El rig, por el código (docs/48): el objeto de animación en 0x089E3B2C -> +0 es el array de
+     * matrices 4x4 de los huesos (64 B cada una); la instancia del modelo lleva en +28 cuántos huesos
+     * dibuja y en +32 el desplazamiento de su lista de índices u16. Es el mismo dato que lee
+     * sceGuBoneMatrix (0x089862CC) para subir los huesos al GE. */
+    {
+        const uint32_t anim = psp_read32(0x089E3B2Cu);
+        const uint32_t mats = anim ? psp_read32(anim) : 0;
+        const uint32_t nb = psp_read32(inst + 28u), loff = psp_read32(inst + 32u);
+        fprintf(stderr, "[skel] rig: anim %08X matrices %08X huesos %u lista +0x%X\n", anim, mats, nb, loff);
+        for (uint32_t i = 0; i < nb && i < 24 && mats; i++) {
+            const uint32_t idx = psp_read16(inst + loff + 2u * i);
+            const float *m = (const float *)psp_mem_ptr(mats + idx * 64u, 0x40);
+            if (!m) break;
+            fprintf(stderr, "[skel]   %2u: idx %2u (%.1f %.1f %.1f)\n", i, idx, m[12], m[13], m[14]);
+        }
+    }
     /* El barrido de la RAM tarda demasiado en el teléfono (congelaba el primer cuadro y Android sacaba
      * el diálogo de "no responde"): sólo con PES6_SKEL_ALL=1, aparte de la sonda normal. */
     if (getenv("PES6_SKEL_ALL")) scan_all_ram();
