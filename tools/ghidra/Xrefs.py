@@ -1,17 +1,13 @@
-# @category PES6
-# List all references (call sites / data refs) to one or more addresses.
-# Usage: -postScript Xrefs.py <address> [address2 ...]
-
-for a in getScriptArgs():
-    addr = toAddr(a)
-    refs = getReferencesTo(addr)
-    print("== refs to %s ==" % addr)
-    count = 0
-    for r in refs:
-        fromAddr = r.getFromAddress()
-        func = getFunctionContaining(fromAddr)
-        fname = func.getName() if func else "?"
-        fentry = func.getEntryPoint() if func else "?"
-        print("  %s  %-18s  in %s (%s)" % (fromAddr, r.getReferenceType(), fname, fentry))
-        count += 1
-    print("  total: %d" % count)
+# Lista las referencias (call/jump/fallthrough) a una direccion.
+# Uso: -postScript Xrefs.py 0x0882331c
+args = getScriptArgs()
+addr = toAddr(args[0])
+refs = getReferenceManager().getReferencesTo(addr)
+n = 0
+for r in refs:
+    frm = r.getFromAddress()
+    fn = getFunctionContaining(frm)
+    print("%s  %s  %s  (fn %s %s)" % (frm, r.getReferenceType(), r.getToAddress(),
+                                      fn.getEntryPoint() if fn else "?", fn.getName() if fn else "?"))
+    n += 1
+print("referencias: %d" % n)

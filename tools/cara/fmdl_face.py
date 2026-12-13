@@ -142,7 +142,7 @@ def cuencas(Q, I):
     return out
 
 
-def discos_ojos(Q, I, seg=16):
+def discos_ojos(Q, I, seg=16, rf=0.90, off=0.12, rv=0.55):
     """Ojos redondos (un abanico por cuenca) con la textura de ojos (esfera completa).
 
     La cara de PES 2021 trae los ojos en otro formato (half, local a un hueso) y los 16
@@ -155,7 +155,7 @@ def discos_ojos(Q, I, seg=16):
         sys.exit("no encuentro las cuencas de los ojos")
     # centro de la cabeza: media de la caja de la malla (sin el cuello)
     cen0 = 0.5 * (Q.min(0) + Q.max(0))
-    Vs, Us, Is, off = [], [], [], 0
+    Vs, Us, Is, voff = [], [], [], 0
     for c, r in cs:
         n = c - cen0
         n[0] = max(n[0], 0.2 * np.linalg.norm(n))       # siempre hacia delante (+x)
@@ -167,22 +167,72 @@ def discos_ojos(Q, I, seg=16):
         right /= np.linalg.norm(right)
         up = np.cross(n, right)
         up /= np.linalg.norm(up)
-        R = 0.90 * r
-        p0 = c + n * (0.12 * r)                          # casi en el plano de la cuenca
+        R = rf * r
+        Vv = rv * r                                      # el ojo visible es mas ancho que alto
+        p0 = c + n * (off * r)                          # casi en el plano de la cuenca
         V = [p0]
         UV = [(0.5, 0.5)]
         for k in range(seg):
             a = 2.0 * math.pi * k / seg
-            d = math.cos(a) * right + math.sin(a) * up
-            V.append(p0 + R * d)
+            d = math.cos(a) * right * R + math.sin(a) * up * Vv
+            V.append(p0 + d)
             UV.append((0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a)))
         tri = []
         for k in range(seg):
             tri.append((0, 1 + k, 1 + (k + 1) % seg))
         Vs.append(np.array(V))
         Us.append(np.array(UV))
-        Is.append(np.array(tri) + off)
-        off += len(V)
+        Is.append(np.array(tri) + voff)
+        voff += len(V)
+    return np.vstack(Vs), np.vstack(Us), np.vstack(Is)
+
+
+def esferas_ojos(Q, I, nlat=10, nlon=16, rf=0.95, atras=0.35):
+    """Globos oculares: una esfera por cuenca, metida hacia dentro (atras*r) para que el
+    parpado pintado la tape por el borde. La UV es la proyeccion frontal de la esfera sobre
+    el trozo de ojos del atlas (el iris queda al frente)."""
+    cs = cuencas(Q, I)
+    if not cs:
+        sys.exit("no encuentro las cuencas de los ojos")
+    cen0 = 0.5 * (Q.min(0) + Q.max(0))
+    Vs, Us, Is, voff = [], [], [], 0
+    for c, r in cs:
+        n = c - cen0
+        n[0] = max(n[0], 0.2 * np.linalg.norm(n))
+        n /= np.linalg.norm(n)
+        up = np.array([0.0, 1.0, 0.0])
+        right = np.cross(up, n)
+        right /= np.linalg.norm(right)
+        up = np.cross(n, right)
+        up /= np.linalg.norm(up)
+        R = rf * r
+        cen = c - n * (atras * r)
+        V, UV = [], []
+        for i in range(1, nlat):
+            th = math.pi * i / nlat                 # 0..pi desde el polo +n
+            for j in range(nlon):
+                ph = 2.0 * math.pi * j / nlon
+                d = (math.sin(th) * math.cos(ph) * right + math.sin(th) * math.sin(ph) * up +
+                     math.cos(th) * n)
+                V.append(cen + R * d)
+                a = math.sin(th) * math.cos(ph)
+                b = math.sin(th) * math.sin(ph)
+                UV.append((0.5 + 0.5 * a, 0.5 + 0.5 * b))
+        top = len(V); V.append(cen + R * n); UV.append((0.5, 0.5))
+        bot = len(V); V.append(cen - R * n); UV.append((0.5, 0.0))
+        tri = []
+        for i in range(nlat - 2):
+            for j in range(nlon):
+                a = i * nlon + j
+                b = (i + 1) * nlon + j
+                a2 = i * nlon + (j + 1) % nlon
+                b2 = (i + 1) * nlon + (j + 1) % nlon
+                tri.append((a, b, a2)); tri.append((a2, b, b2))
+        for j in range(nlon):
+            tri.append((top, (j + 1) % nlon, j))
+            tri.append((bot, (nlat - 2) * nlon + j, (nlat - 2) * nlon + (j + 1) % nlon))
+        Vs.append(np.array(V)); Us.append(np.array(UV)); Is.append(np.array(tri) + voff)
+        voff += len(V)
     return np.vstack(Vs), np.vstack(Us), np.vstack(Is)
 
 
@@ -286,6 +336,12 @@ def main():
     ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
     ap.add_argument("--ojos-off", default="0,0,0",
                     help="desplazamiento de la malla de ojos (x,y,z en unidades de la cara)")
+    ap.add_argument("--ojo-hueco", type=float, default=0.0,
+                    help="abre un hueco en la cabeza en cada cuenca (factor del radio; 1.0 = el bucle). "
+                         "Las caras de PSP tienen hueco en los ojos y los pinta la textura")
+    ap.add_argument("--ojos-r", type=float, default=0.90, help="radio horizontal del ojo (factor de r)")
+    ap.add_argument("--ojos-rv", type=float, default=0.55, help="radio vertical del ojo (factor de r)")
+    ap.add_argument("--ojos-esfera", action="store_true", help="globo ocular (esfera) en vez del disco")
     ap.add_argument("--ojos-centra", action="store_true",
                     help="centra cada tarjeta de ojos en su cuenca (la del FMDL viene asimetrica)")
     ap.add_argument("--ojos-malla", type=int,
@@ -297,6 +353,18 @@ def main():
     Ps, Us, Is, off = [], [], [], 0
     Q2 = transforma(M[2][0])
     b2 = Q2[borde(Q2, M[2][2])]
+    I2 = M[2][2]
+    if a.ojo_hueco > 0:                  # hueco en los ojos (la textura de PSP los pinta)
+        cs2 = cuencas(Q2, M[2][2])
+        I2t = M[2][2]
+        keep = np.ones(len(I2t), bool)
+        for cen, r in cs2:
+            dyv = (Q2[:, 1] - cen[1]) / (0.45 * a.ojo_hueco * r)
+            dzv = (Q2[:, 2] - cen[2]) / (0.75 * a.ojo_hueco * r)
+            inside = (dyv * dyv + dzv * dzv < 1.0) & (Q2[:, 0] > cen[0] - 2.0 * r)
+            keep &= ~inside[I2t].any(1)     # fuera el triangulo si toca el hueco
+        I2 = M[2][2][keep]
+        print("huecos de ojos: %d de %d triangulos" % (len(M[2][2]) - len(I2), len(M[2][2])))
     for mi in piezas:
         Q = transforma(M[mi][0])
         if mi == 1:                        # parche de pomulo: se pega al borde de la cabeza
@@ -307,7 +375,7 @@ def main():
                     Q[i] = b2[j]
         Ps.append(Q)
         Us.append(M[mi][1])
-        Is.append(M[mi][2] + off)
+        Is.append((I2 if mi == 2 else M[mi][2]) + off)
         off += len(M[mi][0])
     if not a.sin_fondo:
         f = fondo_cuenca(M)
@@ -354,8 +422,10 @@ def main():
         Us.append(UV)
         Is.append(M[a.ojos_malla][2] + off)
         off += len(V)
-    elif a.ojos_tex:                     # ojos redondos con la textura de la esfera
-        V, UV, tri = discos_ojos(transforma(M[2][0]), M[2][2])
+    elif a.ojos_esfera:                  # globo ocular (esfera)
+        V, UV, tri = esferas_ojos(transforma(M[2][0]), M[2][2], rf=a.ojos_r)
+    elif a.ojos_tex:                     # disco en la cuenca con la textura de la esfera
+        V, UV, tri = discos_ojos(transforma(M[2][0]), M[2][2], rf=a.ojos_r, rv=a.ojos_rv)
         n_ojos = len(V)
         Ps.append(V)
         Us.append(UV)
