@@ -14,10 +14,10 @@ original | 20 bytes a cero) con un flujo zlib detras:
 Comandos:
   list   ISO                             los 24 balones del juego (entradas, tamanos)
   export ISO BALON DIR                   el balon: DIR/balon<N>.png (textura editable) y DIR/balon<N>_modelo.bin
-  make   --name N --png T.png [--model M.bin | --game-model N] --root MODS
-                                         textura .bin (256x256), modelo a balls/mdl/ y linea en balls/map.txt
-  build  --root MODS [--force] [--stored]
-                                         convierte a .bin los PNG/BMP que nombre balls/map.txt
+  make   --name N --png T.png [--model M.bin | --game-model N] --root MODS [--iso ISO]
+                                         el PNG a balls/, modelo a balls/mdl/ y linea en balls/map.txt
+                                         (con --iso, tambien la previa .pv)
+  build  --root MODS --iso ISO [--force] las previas .pv de las lineas del mapa
   check  TEX.bin [--png SALIDA]          comprueba una textura .bin y, si se pide, la dibuja
   preview --root MODS [--iso ISO]        previa del balon del mapa: frames girando sobre su eje (.pv)
           [--ball N] [--side 96] [--frames 32] [--out F.pv] [--sheet S.png]
@@ -28,8 +28,7 @@ juego (/sdcard/PES6Recomp/mods en el telefono), la que tiene faces/, hair/, uni/
 Ejemplo (balon nuevo con el modelo del balon 3 del juego):
   python3 tools/balls/pes6_balls.py make --name "Mi balon" --png mi_balon.png --game-model 3 \\
           --root /sdcard/PES6Recomp/mods
-  python3 tools/balls/pes6_balls.py build --root /sdcard/PES6Recomp/mods
-  python3 tools/balls/pes6_balls.py preview --root /sdcard/PES6Recomp/mods --iso ~/pes6data/ULES00476.iso
+  python3 tools/balls/pes6_balls.py build --root /sdcard/PES6Recomp/mods --iso ~/pes6data/ULES00476.iso
 
 La previa (.pv) son los fotogramas del balon girando sobre su propio eje, con su modelo y su textura,
 como el Ballserver de Kitserver PC dibuja la previa en 3D. El port la dibuja en la pantalla de
