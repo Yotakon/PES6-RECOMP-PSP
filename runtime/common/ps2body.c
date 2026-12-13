@@ -109,6 +109,10 @@ static int build(uint32_t node) {
             const pes6_vif_vert *v = &ch->verts[vi];
             const int gi = ch->vgroup ? ch->vgroup[vi] : -1;
             const pes6_vif_group *g = gi >= 0 ? &ch->groups[gi] : NULL;
+            /* Las posiciones del modelo van en s16 como las de PSP: el juego las pasa a 1.0 con
+             * /32768 antes de aplicar los huesos (vertex_transform; las matrices llevan escala). */
+            const float vx = v->pos[0] / 32768.0f, vy = v->pos[1] / 32768.0f, vz = v->pos[2] / 32768.0f;
+            const float mx = v->nrm[0] / 32767.0f, my = v->nrm[1] / 32767.0f, mz = v->nrm[2] / 32767.0f;
             float wsum = 0.0f;
             for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) wsum += v->w[k];
             if (wsum <= 0.0f) wsum = 1.0f;
@@ -121,12 +125,12 @@ static int build(uint32_t node) {
                 const float *M = mat[s];
                 /* vector fila: x' = x*M[0] + y*M[4] + z*M[8] + M[12] (FUN_089862cc empaqueta
                  * las columnas 0..2 de las 4 filas del 4x4 y el GE aplica B[0],B[3],B[6],B[9]). */
-                px += w * (M[0] * v->pos[0] + M[4] * v->pos[1] + M[8] * v->pos[2] + M[12]);
-                py += w * (M[1] * v->pos[0] + M[5] * v->pos[1] + M[9] * v->pos[2] + M[13]);
-                pz += w * (M[2] * v->pos[0] + M[6] * v->pos[1] + M[10] * v->pos[2] + M[14]);
-                nx -= w * (M[0] * v->nrm[0] + M[4] * v->nrm[1] + M[8] * v->nrm[2]);
-                ny -= w * (M[1] * v->nrm[0] + M[5] * v->nrm[1] + M[9] * v->nrm[2]);
-                nz -= w * (M[2] * v->nrm[0] + M[6] * v->nrm[1] + M[10] * v->nrm[2]);
+                px += w * (M[0] * vx + M[4] * vy + M[8] * vz + M[12]);
+                py += w * (M[1] * vx + M[5] * vy + M[9] * vz + M[13]);
+                pz += w * (M[2] * vx + M[6] * vy + M[10] * vz + M[14]);
+                nx -= w * (M[0] * mx + M[4] * my + M[8] * mz);
+                ny -= w * (M[1] * mx + M[5] * my + M[9] * mz);
+                nz -= w * (M[2] * mx + M[6] * my + M[10] * mz);
             }
             const float nl = sqrtf(nx * nx + ny * ny + nz * nz);
             if (nl > 1e-6f) { nx /= nl; ny /= nl; nz /= nl; }
