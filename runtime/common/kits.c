@@ -767,6 +767,14 @@ static int numbers_shorts(int team, int slot) {
     return ((c ^ p) & 0xF8F8F8u) != 0;                   /* 5 bits a channel, as the palettes */
 }
 
+/* La ultima trama de la escena 4 que dibujo una textura de equipacion o de numeros. */
+static uint32_t g_menu_kit_frame;
+
+int pes6_kits_menu_active(void) {
+    if (pes6_scene() != PES6_SCENE_MENU || !g_menu_kit_frame) return 0;
+    return pes6_scene_frame() - g_menu_kit_frame < 4;
+}
+
 static const uint32_t *kits_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
     (void)name;
     (void)base;
@@ -792,6 +800,7 @@ static const uint32_t *kits_swap(uint64_t name, int w, int h, uint32_t addr, con
     int kind, part;
     classify(w, h, pes6_ge_tex_format(), &kind, &part);
     if (kind < 0) return NULL;
+    if (scene == PES6_SCENE_MENU) g_menu_kit_frame = pes6_scene_frame() | 1u;   /* docs/45: la pantalla de uniformes */
     bindmap *e = map_find(addr, w, h);
     if (!e) {
         if (K.pend_team < 0 || K.pend_kind != kind) return NULL;   /* not the texture just read */

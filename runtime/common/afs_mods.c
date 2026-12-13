@@ -23,6 +23,10 @@
 #define AFS_SLOT 0x8000
 #define AFS_SECTOR 0x800
 
+/* Virtual extents (fake sectors past the image): one counter for every path, and below 2^20 sectors
+ * so that sector * 2048 stays a positive 32-bit number (the game does that sum; docs/48). */
+static uint32_t g_virt = 0x0FF000u;
+
 static uint8_t *read_file(const char *path, long *len) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
@@ -60,8 +64,7 @@ static int relocate_entry(int64_t itoc_off, const char *path, long len) {
     /* Sector virtual DENTRO de 2^21 (sector*2048 tiene que caber en 32 bits: el juego hace esa
      * cuenta; con 0x70000000 se desbordaba y el juego se colgaba al abrir el miembro). La imagen
      * de PES6 son ~800 000 sectores, asi que 0x0FF000 queda fuera de ella. */
-    static uint32_t virt = 0x0FF000u;
-    const uint32_t lbn = virt++;
+    const uint32_t lbn = g_virt++;
     const uint32_t sectors = (uint32_t)((len + AFS_SECTOR - 1) / AFS_SECTOR);
     uint8_t e[8];
     e[0] = (uint8_t)lbn; e[1] = (uint8_t)(lbn >> 8); e[2] = (uint8_t)(lbn >> 16); e[3] = (uint8_t)(lbn >> 24);
@@ -75,7 +78,7 @@ static int relocate_member(FILE *iso, int64_t afs_off, uint32_t slot, const char
     const uint32_t start = slot * (AFS_SLOT / AFS_SECTOR);
     uint8_t dir[AFS_SLOT];
     uint32_t first = UINT32_MAX;
-    static uint32_t virt = 0x0FF000u;          /* fuera de la imagen pero < 2^21 sectores (32 bits) */
+
     for (int64_t at = 0; at < (int64_t)first * AFS_SECTOR; at += AFS_SLOT) {
         if (fseek(iso, (long)(afs_off + at), SEEK_SET) != 0 ||
             fread(dir, 1, sizeof dir, iso) != sizeof dir) return 0;
@@ -83,7 +86,7 @@ static int relocate_member(FILE *iso, int64_t afs_off, uint32_t slot, const char
             uint32_t s = dir[i] | dir[i + 1] << 8 | dir[i + 2] << 16 | (uint32_t)dir[i + 3] << 24;
             uint32_t n = dir[i + 4] | dir[i + 5] << 8 | dir[i + 6] << 16 | (uint32_t)dir[i + 7] << 24;
             if (s == start && n) {
-                const uint32_t lbn = virt++;
+                const uint32_t lbn = g_virt++;
                 const uint32_t sectors = (uint32_t)((len + AFS_SECTOR - 1) / AFS_SECTOR);
                 uint8_t e[8];
                 e[0] = (uint8_t)lbn; e[1] = (uint8_t)(lbn >> 8); e[2] = (uint8_t)(lbn >> 16); e[3] = (uint8_t)(lbn >> 24);
@@ -191,14 +194,11 @@ static int itoc_put(int64_t itoc_off, uint32_t start, uint32_t sectors) {
     return psp_io_disc_patch(itoc_off, e, 8) == 0;
 }
 
-/* Virtual extents made of bytes in memory: away from relocate_entry's counter and below 2^21
- * sectors (sector * 2048 must fit in 32 bits). */
-static uint32_t g_virt_block = 0x180000u;
 
 static int relocate_block(int64_t itoc_off, const uint8_t *data, long len) {
-    const uint32_t lbn = g_virt_block;
+    const uint32_t lbn = g_virt;
     const uint32_t sectors = (uint32_t)((len + AFS_SECTOR - 1) / AFS_SECTOR);
-    g_virt_block += sectors ? sectors : 1;
+    g_virt += sectors ? sectors : 1;
     if (psp_io_disc_virtual(lbn, data, (uint32_t)len) != 0) return 0;
     return itoc_put(itoc_off, lbn, sectors);
 }
@@ -246,9 +246,9 @@ int pes6_afs_entries_data(const char *archive, const int *entries, int n, const 
                 psp_io_disc_patch(afs_off + (int64_t)start * AFS_SECTOR, data, len) == 0) ok++;
         }
     } else if (fits == 0) {                             /* one virtual extent for all of them */
-        const uint32_t lbn = g_virt_block;
+        const uint32_t lbn = g_virt;
         const uint32_t sectors = (len + AFS_SECTOR - 1) / AFS_SECTOR;
-        g_virt_block += sectors ? sectors : 1;
+        g_virt += sectors ? sectors : 1;
         if (psp_io_disc_virtual(lbn, data, len) == 0)
             for (int i = 0; i < n; i++)
                 if (itoc_put(afs_off + 8 * (int64_t)entries[i], lbn, sectors)) ok++;

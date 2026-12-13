@@ -1367,7 +1367,21 @@ static void ball_preview_draw(void) {
     const char *env = getenv("PES6_BALL_PREVIEW");
     if (env && *env == '0') return;
     if (!pes6_balls_name() || pes6_scene() != PES6_SCENE_MENU) return;
-    if (!(env && *env == '1') && !pes6_faces_menu_model()) return;
+    {
+        static uint64_t lastlog;
+        static uint32_t last_scene = 0xFFFFFFFFu;
+        const uint64_t n = now_ms();
+        if (pes6_scene() != last_scene || n - lastlog > 2000) {
+            char line[200];
+            snprintf(line, sizeof line, "scene %u gate faces %d kits %d ready %d forced %d",
+                     pes6_scene(), pes6_faces_menu_model(), pes6_kits_menu_active(), pes6_ball3d_ready(),
+                     env && *env == '1');
+            pes6_balls_debug(line);
+            lastlog = n;
+            last_scene = pes6_scene();
+        }
+    }
+    if (!(env && *env == '1') && !pes6_faces_menu_model() && !pes6_kits_menu_active()) return;
     if (!pes6_ball3d_ready()) return;
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
     const float s = 23.0f * u;                       /* half the ball: 46 px at 272 lines */

@@ -33,6 +33,7 @@
 #define GAME_BALLS   24
 
 static struct {
+    char log_path[600];
     char name[48];
     int  game_model;                 /* >= 0: "@N"; -1: the file in model */
     char model[512];
@@ -105,13 +106,26 @@ static int resolve(const char *root, const char *sub, const char *file, char *ou
 
 const char *pes6_balls_name(void) { return B.name[0] ? B.name : NULL; }
 
+void pes6_balls_debug(const char *line) {
+    if (!B.log_path[0]) return;
+    FILE *f = fopen(B.log_path, "a");
+    if (!f) return;
+    fprintf(f, "%s\n", line);
+    fclose(f);
+}
+
 void pes6_balls_init(const char *root) {
     memset(&B, 0, sizeof B);
     B.game_model = -1;
+    snprintf(B.log_path, sizeof B.log_path, "%s/balls_log.txt", root);
+    {
+        const char *off = getenv("PES6_BALLS");
+        if (off && *off == '0') { pes6_balls_debug("PES6_BALLS=0: balls off"); return; }
+    }
     char path[700];
     snprintf(path, sizeof path, "%s/balls/map.txt", root);
     FILE *f = fopen(path, "r");
-    if (!f) return;
+    if (!f) { pes6_balls_debug("no balls/map.txt"); return; }
     char line[1024];
     int lines = 0, have = 0;
     while (fgets(line, sizeof line, f)) {
@@ -227,6 +241,13 @@ void pes6_balls_init(const char *root) {
     }
     fprintf(stderr, "[balls] \"%s\": %d of the %d ball entries served (%s, %s)%s\n", B.name, served,
             BALL_ENTRIES - 1, B.game_model >= 0 ? "game model" : B.model, B.texture, failed ? ", some failed" : "");
+    {
+        char line[900];
+        snprintf(line, sizeof line, "map ok: \"%s\" model %s texture %s served %d/%d 3d %s",
+                 B.name, B.game_model >= 0 ? "game" : B.model, B.texture, served, BALL_ENTRIES - 1,
+                 pes6_ball3d_ready() ? "ready" : "NOT ready");
+        pes6_balls_debug(line);
+    }
     if (lines > 1)
         fprintf(stderr, "[balls] %d more line(s) in the map: the port serves the first one for every ball\n", lines - 1);
 }

@@ -12,4 +12,7 @@ void pes6_kits_init(const char *mods_dir, const char *id);
  * The shorts numbers bind the same texels with another palette: this is how they are told apart. */
 int pes6_kits_numbers_ref(uint32_t *index, uint32_t *colour);
 
+/* 1 mientras la escena 4 dibuja texturas de equipacion: la pantalla de uniformes (docs/45). */
+int pes6_kits_menu_active(void);
+
 #endif
