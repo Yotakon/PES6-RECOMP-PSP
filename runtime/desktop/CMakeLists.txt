@@ -87,6 +87,7 @@ add_executable(pes6
     ../common/kserv.c
     ../common/balls.c
     ../common/balltex.c
+    ../common/ball3d.c
     ../common/net.c
     ../common/online.c
     ../common/osk.c

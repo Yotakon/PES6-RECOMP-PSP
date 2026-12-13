@@ -72,6 +72,7 @@ void pes6_vk_set_cache(const char *path);
 #include "kserv.h"
 #include "kits.h"
 #include "balls.h"
+#include "ball3d.h"
 #include "vifmods.h"
 #include "mesh.h"
 #include "ge.h"
@@ -1299,6 +1300,7 @@ static float ov_text_width(const char *s, float cap) {
 static void ov_submit(void);
 
 /* ---- the ball preview of the strip screen (docs/45) ---------------------- */
+#define MAX_SIDE_OV 320
 /* A picture over the game: the ball that gives its own map's name, turning on its own axis, as the
  * Ballserver of Kitserver PC draws it. The frames come from tools/balls/pes6_balls.py preview
  * (<texture>.pv). Only the GL engine draws pictures: the Vulkan one skips it. */
@@ -1367,19 +1369,27 @@ static void ball_preview_draw(void) {
     if (env && *env == '0') return;
     if (!pes6_balls_name() || pes6_scene() != PES6_SCENE_MENU) return;
     if (!(env && *env == '1') && !pes6_faces_menu_model()) return;
-    const uint32_t *px;
-    int side = 0, frames = 0, turn = 4000;
-    static uint64_t t0;
-    if (!t0) t0 = now_ms();
-    const int frame = (int)(((now_ms() - t0) % (uint64_t)turn) * (uint64_t)frames / (uint64_t)turn);
-    if (!pes6_balls_preview(&px, &side, &frames, &turn, frame)) return;
-    if (!OV.prog) ov_init();
-    if (!OV.tex) font_init();
-    static int was = -1;
-    if (was != frame) { ov_image_upload(px, side, side); was = frame; }   /* the texels only change with the frame */
+    if (!pes6_ball3d_ready()) return;
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
     const float s = 23.0f * u;                       /* half the ball: 46 px at 272 lines */
     const float cy = 0.60f * H;
+    /* El balon, en 3D y girando en tiempo real: el modelo del mapa con la textura de su PNG. */
+    static uint32_t *px;
+    static int side;
+    const int want = (int)(2.0f * s) & ~1;
+    if (want != side) {
+        free(px);
+        side = want < 32 ? 32 : want > MAX_SIDE_OV ? MAX_SIDE_OV : want;
+        px = (uint32_t *)malloc((size_t)side * side * 4);
+        if (!px) { side = 0; return; }
+    }
+    static uint64_t t0;
+    if (!t0) t0 = now_ms();
+    const float angle = (float)((now_ms() - t0) % 4000u) * (6.2831853f / 4000.0f);
+    pes6_ball3d_render(angle, side, px);
+    if (!OV.prog) ov_init();
+    if (!OV.tex) font_init();
+    ov_image_upload(px, side, side);
     OV.n = 0;
     ov_image_quad(W * 0.5f - s, cy - s, 2 * s, 2 * s, 1.0f);
     char text[96], name[64];

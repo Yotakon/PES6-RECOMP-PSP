@@ -286,44 +286,40 @@ python3 tools/balls/pes6_balls.py list   ~/pes6data/ULES00476.iso
 python3 tools/balls/pes6_balls.py export ~/pes6data/ULES00476.iso 3 balon3/    # PNG editable + modelo
 python3 tools/balls/pes6_balls.py make --name "Mi balón" --png mi_balon.png --game-model 3 \
         --root /sdcard/PES6Recomp/mods --iso ~/pes6data/ULES00476.iso
-python3 tools/balls/pes6_balls.py build --root /sdcard/PES6Recomp/mods --iso ~/pes6data/ULES00476.iso   # previas .pv
 python3 tools/balls/pes6_balls.py check un.bin --png salida.png
 ```
 
-`make` copia el PNG a `balls/`, añade la línea al mapa con el `.png` y, con `--iso`, genera su previa;
-`build` genera las previas (`.pv`) de las líneas del mapa que no las tengan al día. `check` sigue
-sirviendo para mirar un `.bin`: exportar el balón 3 del juego, envolverlo y volver a abrirlo da la
-textura **idéntica píxel a píxel** (65 536/65 536) y 45 056 B, lo mismo que la original.
+`make` copia el PNG a `balls/` y añade la línea al mapa con el `.png`; el port lo convierte al cargar
+y la previa 3D lo usa tal cual (no hay nada que precalcular). `check` sigue sirviendo para mirar un
+`.bin`: exportar el balón 3 del juego, envolverlo y volver a abrirlo da la textura **idéntica píxel a
+píxel** (65 536/65 536) y 45 056 B, lo mismo que la original.
 
 **Pendiente de probar en el juego** (prueba del usuario): que el balón del mod salga en el partido y
 en las repeticiones; el menú de opciones puede enseñar el mismo balón en las 24 miniaturas, porque
 todas las entradas sirven el mismo archivo.
 
-### La previa: el balón girando en la pantalla de uniformes (13/12/2026)
+### La previa: el balón en 3D, en tiempo real, en la pantalla de uniformes (13/12/2026)
 
 Como el Ballserver de PC, el port enseña el balón del mod sobre la pantalla de uniformes, con su
-nombre y **girando sobre su propio eje**. Los fotogramas se generan con el propio modelo y la textura
-del mapa (no hay previa por balón: es uno, el del mapa), y el port solo los dibuja.
+nombre y **girando sobre su propio eje**, y lo dibuja **en 3D en cada cuadro**: no hay fotogramas
+precalculados. El modelo sale del mapa (`@N`, el del juego, leído del disco; o el `.bin` de `mdl/`) y
+la textura es el **PNG** de la carpeta, el mismo que se sirve al juego.
 
-- `tools/balls/pes6_balls.py preview --root <mods> --iso <ISO>` escribe `<textura>.pv` al lado de la
-  textura (`--ball N` hace la previa de un balón del juego sin mapa; `--sheet hoja.png` los pinta
-  todos en un PNG para mirarlos). `build` hace lo mismo con todas las líneas del mapa, y `make ... --iso`
-  la genera al añadir el balón.
-- Formato `.pv`: `PBA1` | `u16` lado | `u16` fotogramas | `u16` ms por vuelta (4000) | `u16` 0, y
-  después los fotogramas RGBA de lado × lado (texeles 0xAABBGGRR). Por defecto 96×96 y 32 fotogramas
-  (11,25° cada uno, 1,18 MB), 2,4 s de cálculo.
-- El render (en la herramienta, `numpy`): los PRIM de tipo 4 del modelo son tiras de triángulos
-  (208 en el balón 3), z-buffer, luz fija y supermuestreo 2×2; el alfa sale de la cobertura, así el
-  borde del balón queda suave. El modelo del balón va de −90 a 90 unidades (posiciones int16 /32768)
-  y sus UV son `U = (t − 1) × 8` (de 0 a 1 en la textura completa).
-- El port lo carga en `balls.c` al arrancar (`<textura>.pv`) y el host Android lo dibuja como una
-  imagen RGBA sobre el juego (forma 22 del shader del overlay, segunda textura): 46 px de balón a 272
-  líneas, centrado al 60 % de la altura, con `BALON: <nombre>` debajo en la letra de FLOW (mayúsculas;
-  los acentos pasan a su letra base).
+- `runtime/common/ball3d.c`: al arrancar descomprime el modelo (contenedor de 0x20 + zlib) y parsea
+  su lista de comandos de la GPU (`VERTEXTYPE`, `ORIGIN`, `VADDR`, `PRIM`; tiras de triángulos) con
+  el mismo reparto de campos que el lector de modelos de PSP; los UV del balón van de `0x8000` a
+  `0x9000` sobre la textura completa, así que `U = (t − 1) × 8`, y las posiciones son int16 de −90 a
+  90. El PNG se lee con `png.c` (a 256×256 si hace falta).
+- Cada cuadro: giro sobre el eje propio (una vuelta cada 4 s) e inclinación de 18° hacia el
+  observador, z-buffer, una luz fija y la textura del PNG; sale una imagen RGBA de 46 px por lado a
+  272 líneas (o su tamaño real en pantalla, hasta 320), con alfa fuera del balón.
+- El host Android la sube como textura y la dibuja con el overlay (forma 22, segunda textura), con
+  `BALON: <nombre>` debajo en la letra de FLOW (mayúsculas; los acentos pasan a su letra base).
 - **Cuándo**: en la escena 4 y solo cuando el juego está dibujando a los jugadores de la pantalla de
   uniformes (`pes6_faces_menu_model`: un `model_render` en la escena 4 en los últimos cuadros), que es
   la heurística del plugin de PSP («escena 4 + pelo cargado»). `PES6_BALL_PREVIEW=1` la enseña en
   cualquier pantalla de la escena 4 y `=0` la apaga, para acotarla si aparece donde no debe.
 - El motor **Vulkan** todavía no dibuja imágenes en su overlay (solo la letra): con él la previa no
   sale. El de GL (el de por defecto) sí.
-- La velocidad de giro y el tamaño son del port (4000 ms por vuelta, como `ball_spin` del plugin).
+- El modelo lo da el mapa: con `@N` se lee la entrada del balón N del disco (el mismo modelo que usa
+  el juego); con un `.bin` de `mdl/`, ese archivo.

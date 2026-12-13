@@ -18,6 +18,9 @@
 
 #include "afs_mods.h"
 #include "balltex.h"
+#include "ball3d.h"
+
+#include <psprecomp/hle.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,8 +37,6 @@ static struct {
     int  game_model;                 /* >= 0: "@N"; -1: the file in model */
     char model[512];
     char texture[512];
-    uint32_t *pv;                    /* the frames of the preview, 0xAABBGGRR */
-    int pv_side, pv_frames, pv_turn;
 } B;
 
 /* The model entry of the game's ball N (0-23). */
@@ -102,50 +103,7 @@ static int resolve(const char *root, const char *sub, const char *file, char *ou
     return 0;
 }
 
-/* <texture>.pv: "PBA1" | u16 side | u16 frames | u16 turn_ms | u16 (the tool writes it). */
-static void preview_load(void) {
-    char path[600];
-    snprintf(path, sizeof path, "%s", B.texture);
-    char *dot = strrchr(path, '.');
-    if (!dot) return;
-    snprintf(dot, sizeof path - (size_t)(dot - path), ".pv");
-    FILE *f = fopen(path, "rb");
-    if (!f) return;
-    struct { char magic[4]; uint16_t side, frames, turn, spare; } h;
-    if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, "PBA1", 4) || h.side < 8 || h.side > 512 ||
-        h.frames < 2 || h.frames > 256) {
-        fprintf(stderr, "[balls] %s: not a preview\n", path);
-        fclose(f);
-        return;
-    }
-    const size_t bytes = (size_t)h.side * h.side * 4u * h.frames;
-    uint32_t *px = (uint32_t *)malloc(bytes);
-    if (!px || fread(px, 1, bytes, f) != bytes) {
-        fprintf(stderr, "[balls] %s: cannot read %zu bytes\n", path, bytes);
-        free(px);
-        fclose(f);
-        return;
-    }
-    fclose(f);
-    B.pv = px;
-    B.pv_side = h.side;
-    B.pv_frames = h.frames;
-    B.pv_turn = h.turn ? h.turn : 4000;
-    fprintf(stderr, "[balls] preview %s: %d frames of %d, %.1f s a turn\n", path, h.frames, h.side, B.pv_turn / 1000.0);
-}
-
 const char *pes6_balls_name(void) { return B.name[0] ? B.name : NULL; }
-
-int pes6_balls_preview(const uint32_t **px, int *side, int *frames, int *turn_ms, int frame) {
-    if (!B.pv) return 0;
-    if (frame < 0) frame = 0;
-    if (frame >= B.pv_frames) frame %= B.pv_frames;
-    *px = B.pv + (size_t)frame * (size_t)B.pv_side * (size_t)B.pv_side;
-    *side = B.pv_side;
-    *frames = B.pv_frames;
-    *turn_ms = B.pv_turn;
-    return 1;
-}
 
 void pes6_balls_init(const char *root) {
     memset(&B, 0, sizeof B);
@@ -190,7 +148,35 @@ void pes6_balls_init(const char *root) {
         return;
     }
 
-    preview_load();
+    /* El modelo del balon, para la previa en 3D en tiempo real (ball3d.c): el del juego (@N) o el
+     * .bin de mdl/. La textura de la previa es el PNG del mapa, el mismo que se sirve al juego. */
+    {
+        uint8_t *model = NULL;
+        uint32_t mlen = 0;
+        if (B.game_model >= 0) {
+            int64_t off = 0;
+            uint32_t len = 0;
+            if (pes6_afs_entry_extent("0_text", game_model_entry(B.game_model), &off, &len) && len && len < (1u << 20)) {
+                model = (uint8_t *)malloc(len);
+                if (!model || psp_io_disc_read("PSP_GAME/USRDIR/0_text.afs", off, model, len) != 0) {
+                    free(model);
+                    model = NULL;
+                } else {
+                    mlen = len;
+                }
+            }
+            if (!model) fprintf(stderr, "[balls] ball %d: its model could not be read from the disc\n", B.game_model);
+        } else {
+            long l = 0;
+            model = read_all(B.model, &l);
+            mlen = (uint32_t)l;
+        }
+        if (model && ends_with(B.texture, ".png") && pes6_ball3d_init(model, mlen, B.texture))
+            fprintf(stderr, "[balls] preview in 3D from %s\n", B.texture);
+        else if (model)
+            fprintf(stderr, "[balls] no 3D preview: the texture must be a PNG\n");
+        free(model);
+    }
     int mm[GAME_BALLS], tt[GAME_BALLS], nm = 0, nt = 0;
     for (int e = 0; e < BALL_ENTRIES; e++) {
         if (e == NOT_A_BALL) continue;
