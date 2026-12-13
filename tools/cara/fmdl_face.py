@@ -231,8 +231,8 @@ def esferas_ojos(Q, I, nlat=10, nlon=16, rf=0.95, atras=0.35):
                 a = math.sin(th) * math.cos(ph)
                 b = math.sin(th) * math.sin(ph)
                 # la parte del globo que se ve por el hueco ocupa toda la textura del ojo
-                UV.append((min(max(0.5 + 0.5 * a / esc, 0.002), 0.998),
-                           min(max(0.5 + 0.5 * b / esc, 0.002), 0.998)))
+                UV.append((min(max(0.5 + 0.40 * a / esc, 0.10), 0.90),
+                           min(max(0.5 + 0.40 * b / esc, 0.10), 0.90)))
         top = len(V); V.append(cen + R * n); UV.append((0.5, 0.5))
         bot = len(V); V.append(cen - R * n); UV.append((0.5, 0.0))
         tri = []

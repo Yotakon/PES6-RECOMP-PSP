@@ -220,3 +220,14 @@ la **forma de la cuenca**: su silueta en (y,z), escalada, es el recorte de la ca
 F=1 → 88 de 3 478 triángulos fuera). El óvalo que trae la malla 0 se une a la cara como ojo
 (`--ojos-oval`, espejado al otro lado) y queda dentro del recorte. Datos en el teléfono:
 `valderrama.mesh` 1 870 v / 3 574 tri.
+
+**Sin ojos, con la cuenca abierta y el pómulo de la 0 (13/12/2026).** La cara va con la malla 0
+(tal como viene: cuello/pecho + **pómulo de la cuenca**, 58 v), la cabeza recortada con la silueta
+de la pieza 6 y **sin ojos** (para decidir su sitio): `1800 v / 3482 tri`.
+
+**Referencia de la cara de PSP (entrada 2024, parseada con `tools/ps2/pes6_models.py`).** Cabeza:
+y −1292..217, z ±550, x 0..939 (unidades int16). Hay un trozo de **17 vértices** a **x 537..627,
+y −659..−539, z ±337** que es el candidato a ojos (par, simétrico). Frente a la cuenca de la 2021
+(**y −357, z ±188**) los ojos de PSP salen **~240 más bajos y ~150 más separados**; con la cabeza
+alineada (misma caja) eso es un 54 % desde la coronilla, que parece demasiado bajo para ojos:
+falta confirmar qué trozo es (el de 16 vértices, y −7..−2, es la boca).
