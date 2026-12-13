@@ -283,3 +283,10 @@ por **puntos de referencia** (comisuras de ojos/boca, nariz, mentón) y RBF, no 
   entrada **1526** (24 B de cabecera + zlib) y el AFS está en el **LBA 9192** del ISO.
 - El PNG del pelo **sale mal** (blanco con una cruz): su paleta trae el alfa a cero en el orden que
   usa `image_rgba`; queda por probar el orden ABGR y el CSM1 de 16 bits.
+
+### Numeración de caras/pelos en PES 2010 PS2 (13/12/2026)
+
+En el `0_TEXT.AFS` de PES 2010 PS2 las caras empiezan en la entrada **1526** y los pelos en la **4467**
+(comprobado: 333 pelos seguidos desde 4467). El número de cara que se usa en los facepacks no es la
+entrada del AFS: **slot = entrada_pelo − 4467 + 1** y la **cara = 1526 + slot − 1**. Para el pelo 4593
+sale slot 127 → **cara 1652** (Ronaldinho, comprobado contra la textura).
