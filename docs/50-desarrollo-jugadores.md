@@ -287,3 +287,28 @@ rectángulos.
 
 Siguiente: decodificar los contenedores `00 02` de la entrada 298 a PAM/PNG (el panel, los marcos y
 la barra) y dibujarlos desde el overlay.
+
+### `S_TEXT.AFS`: formato de los widgets y mapa (13/12/2026)
+
+Las entradas del AFS (PS2 **y** PSP) son **packs `TXS`**, no imágenes sueltas. Formato (documentado
+en `lazanet/PES6-AFS-Tools`, GPLv3; es lo que leen GGS y DKZ Studio):
+
+```
+0x00  u32 magic, u32 largo (contado desde 0x20)
+0x20  u32 cuántos ficheros, u32 0x10 (separador), u32 posición de la tabla de ficheros
+0x30  u32 nombresPos[n]        nombre en 0x20 + nombresPos[i] (16 caracteres)
+      u32 ficheros[n]          cabecera en 0x20 + ficheros[i]: u32 total, u32 comprimido, u32 ?
+      y en +0x20 el zlib de cada uno
+```
+
+Cada fichero descomprimido es una imagen con la firma `94 72 85 29` (la misma de las caras) y una
+cabecera propia de PS2 de **0x80 bytes**, paleta de 256 colores y texels de 8 bits: en la entrada 298
+(52 widgets) el primero mide **128×128** (0x4480 = 0x80 cabecera + 1024 paleta + 16384 texels). Falta
+sólo el orden exacto de la paleta y del swizzle de PS2 para volcarlos a PNG.
+
+Mapa de `S_TEXT.AFS` (comunidad, PES 6 PS2): 0001–0004 y 0006 textos de menús (imágenes), 0007
+plantillas de emblema, 0008 logos de competición, 0009 botas, 0015–0016 iconos de menús, 0018–0124
+minikits 2D, 0128 símbolos de alineación, **0151 símbolos (flechas de condición, lesión, marcador)**,
+0152–0153 fondos, 0285 pantalla de análisis, **0298 iconos del menú principal y logos**, 0356 menú
+principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets de la ML que buscábamos:
+`ml_mainmenu01..03`, `ml_analysis_field`, `ml_my11`, `ml_parameter00`, `ml_training`.
