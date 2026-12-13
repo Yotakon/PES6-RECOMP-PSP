@@ -75,6 +75,9 @@ typedef struct {
 typedef struct {
     pes6_vif_chunk *chunks;
     int nchunks;
+    int t2_count;                   /* matrices locales de tabla 2 (+0x14) */
+    int16_t *t2_pair;               /* t2_count pares (marco, padre) en +0x18 */
+    float *t2_local;                /* t2_count matrices 4x4 en +0x1C */
     int nodes[64];
     int nnodes;
     char err[128];                  /* vacio si todo fue bien */

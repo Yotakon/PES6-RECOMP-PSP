@@ -1,0 +1,156 @@
+/* PES6PORT — cuerpos PS2 con la animación del juego (ver ps2body.h y docs/48). */
+#include "ps2body.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ge.h"
+#include "pes6_game.h"
+#include "vif.h"
+#include "vifmods.h"
+
+#define ANIM_GLOBAL 0x089E3B2Cu      /* el puntero del objeto de animación: [0] tabla 1, [1] tabla 2 */
+#define PS2_NODES 64
+
+typedef struct {
+    float *v;                        /* 8 floats por vértice (x,y,z,u,v,nx,ny,nz) */
+    uint32_t *idx;
+    uint32_t capv, capt, nv, nt;
+    int built;
+} body;
+
+static body g_b[PS2_NODES];
+static pes6_ge_mesh_fn g_prev;
+static int g_model = -2;             /* el modelo VIF de la prueba (-2 sin elegir) */
+
+static int on(void) {
+    static int o = -1;
+    if (o < 0) o = getenv("PES6_PS2BODY") != NULL;
+    return o;
+}
+
+static void mul44(float out[16], const float *a, const float *b) {
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 4; c++) {
+            float s = 0.0f;
+            for (int k = 0; k < 4; k++) s += a[r * 4 + k] * b[k * 4 + c];
+            out[r * 4 + c] = s;
+        }
+}
+
+static const pes6_vif_model *test_model(void) {
+    if (g_model == -2) {
+        g_model = -1;
+        for (int i = 0; i < pes6_vif_model_count(); i++) {
+            const char *name = NULL;
+            const pes6_vif_model *m = pes6_vif_model_get(i, &name);
+            if (m && m->nchunks) { g_model = i; break; }
+        }
+    }
+    return g_model >= 0 ? pes6_vif_model_get(g_model, NULL) : NULL;
+}
+
+/* La matriz de la ranura s de un trozo: tabla 1 directa, tabla 2 local × padre. */
+static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_chunk *ch, uint32_t t1, int s) {
+    memset(out, 0, 16 * sizeof *out);
+    if (s < 0 || s >= ch->n1 + ch->n2 || !ch->bone_list) return;
+    if (s < ch->n1) {
+        const float *src = (const float *)psp_mem_ptr(t1 + (uint32_t)ch->bone_list[s] * 64u, 64);
+        if (src) memcpy(out, src, 64);
+        return;
+    }
+    const int j = ch->bone_list[s];
+    if (j < 0 || j >= m->t2_count || !m->t2_local || !m->t2_pair) return;
+    const int parent = m->t2_pair[j * 2 + 1];
+    const float *p = parent >= 0 ? (const float *)psp_mem_ptr(t1 + (uint32_t)parent * 64u, 64) : NULL;
+    if (p) mul44(out, m->t2_local + j * 16, p);
+}
+
+static int build(uint32_t node) {
+    const pes6_vif_model *m = test_model();
+    if (!m) return 0;
+    const uint32_t anim = psp_read32(ANIM_GLOBAL);
+    const uint32_t t1 = anim ? psp_read32(anim) : 0;
+    if (!t1) return 0;
+    body *b = &g_b[node % PS2_NODES];
+    if (!b->built) {                                 /* tamaños del modelo: una vez por nodo */
+        uint32_t nv = 0, nt = 0;
+        for (int i = 0; i < m->nchunks; i++) { nv += (uint32_t)m->chunks[i].nverts; nt += (uint32_t)m->chunks[i].nrun_idx; }
+        if (!nv || !nt) return 0;
+        b->v = malloc(sizeof(float) * 8 * nv);
+        b->idx = malloc(sizeof(uint32_t) * nt);
+        if (!b->v || !b->idx) { free(b->v); free(b->idx); b->v = NULL; b->idx = NULL; return 0; }
+        b->capv = nv; b->capt = nt; b->built = 1;
+    }
+    uint32_t vo = 0, io = 0;
+    for (int ci = 0; ci < m->nchunks; ci++) {
+        const pes6_vif_chunk *ch = &m->chunks[ci];
+        if (vo + (uint32_t)ch->nverts > b->capv || io + (uint32_t)ch->nrun_idx > b->capt) break;
+        float mat[64][16];
+        for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) slot_matrix(mat[s], m, ch, t1, s);
+        int gi = 0;
+        for (int vi = 0; vi < ch->nverts; vi++) {
+            const pes6_vif_vert *v = &ch->verts[vi];
+            while (gi < ch->ngroups - 1 && vi >= ch->groups[gi].first_vert + ch->groups[gi].vert_count) gi++;
+            const pes6_vif_group *g = ch->ngroups ? &ch->groups[gi] : NULL;
+            float wsum = 0.0f;
+            for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) wsum += v->w[k];
+            if (wsum <= 0.0f) wsum = 1.0f;
+            float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
+            for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) {
+                if (!g) break;
+                const int s = g->slots[k];
+                if (s < 0 || s >= 64) continue;
+                const float w = (float)v->w[k] / wsum;
+                const float *M = mat[s];
+                px += w * (M[0] * v->pos[0] + M[1] * v->pos[1] + M[2] * v->pos[2] + M[12]);
+                py += w * (M[4] * v->pos[0] + M[5] * v->pos[1] + M[6] * v->pos[2] + M[13]);
+                pz += w * (M[8] * v->pos[0] + M[9] * v->pos[1] + M[10] * v->pos[2] + M[14]);
+                nx += w * (M[0] * v->nrm[0] + M[1] * v->nrm[1] + M[2] * v->nrm[2]);
+                ny += w * (M[4] * v->nrm[0] + M[5] * v->nrm[1] + M[6] * v->nrm[2]);
+                nz += w * (M[8] * v->nrm[0] + M[9] * v->nrm[1] + M[10] * v->nrm[2]);
+            }
+            const float nl = sqrtf(nx * nx + ny * ny + nz * nz);
+            if (nl > 1e-6f) { nx /= nl; ny /= nl; nz /= nl; }
+            float *o = b->v + (vo + (uint32_t)vi) * 8;
+            o[0] = px; o[1] = py; o[2] = pz;
+            o[3] = (float)v->uv[0] / 4096.0f; o[4] = (float)v->uv[1] / 4096.0f;
+            o[5] = nx; o[6] = ny; o[7] = nz;
+        }
+        for (int r = 0; r < ch->nruns; r++) {
+            const int nk = ch->run_idx ? ch->runs[r].count : 0;
+            for (int k = 0; k < nk; k++)
+                b->idx[io++] = vo + (uint32_t)ch->run_idx[ch->runs[r].first + k];
+        }
+        vo += (uint32_t)ch->nverts;
+    }
+    b->nv = vo; b->nt = io / 3;
+    return b->nv > 0;
+}
+
+static const pes6_ge_mesh *hook(uint32_t texaddr, int w, int h) {
+    const pes6_ge_mesh *prev = g_prev ? g_prev(texaddr, w, h) : NULL;
+    if (prev) return prev;
+    if (!on()) return NULL;
+    const uint32_t node = pes6_ge_node();
+    if (!build(node)) return NULL;
+    static pes6_ge_mesh out[PS2_NODES];
+    body *b = &g_b[node % PS2_NODES];
+    const float *v[1] = { b->v };
+    out[node % PS2_NODES].v = v[0];
+    out[node % PS2_NODES].nv = b->nv;
+    out[node % PS2_NODES].idx = b->idx;
+    out[node % PS2_NODES].nt = b->nt;
+    out[node % PS2_NODES].px = NULL;                 /* la textura del juego (atlas del kit) */
+    out[node % PS2_NODES].tw = out[node % PS2_NODES].th = 0;
+    return &out[node % PS2_NODES];
+}
+
+void pes6_ps2body_init(void) {
+    if (!on()) return;
+    g_prev = pes6_ge_mesh_current();
+    pes6_ge_set_mesh(hook);
+    fprintf(stderr, "[ps2body] cuerpos PS2 con la animacion del juego (modelo 0)\n");
+}

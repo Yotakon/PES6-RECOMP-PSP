@@ -74,6 +74,7 @@ add_executable(pes6
     ../common/dbgmem.c
     ../common/vif.c
     ../common/vifmods.c
+    ../common/ps2body.c
     ../common/mesh.c
     ../common/commentary.c
     ../common/widescreen.c

@@ -358,6 +358,21 @@ fail:
 
 int pes6_vif_load(const uint8_t *data, size_t size, pes6_vif_model *m) {
     memset(m, 0, sizeof *m);
+    /* Tabla 2 del modelo (+0x14 cuantas, +0x18 pares (marco, padre), +0x1C locales 4x4): el juego
+     * compone la ranura j como local_j x (tabla 1 animada del padre). FUN_08815f8c (docs/48). */
+    if (size >= 0x20) {
+        uint32_t cnt = 0, poff = 0, loff = 0;
+        memcpy(&cnt, data + 0x14, 4); memcpy(&poff, data + 0x18, 4); memcpy(&loff, data + 0x1C, 4);
+        if (cnt > 0 && cnt <= 64 && poff + 4 * (size_t)cnt <= size && loff + 64 * (size_t)cnt <= size) {
+            m->t2_pair = malloc(4 * (size_t)cnt);
+            m->t2_local = malloc(64 * (size_t)cnt);
+            if (m->t2_pair && m->t2_local) {
+                memcpy(m->t2_pair, data + poff, 4 * (size_t)cnt);
+                memcpy(m->t2_local, data + loff, 64 * (size_t)cnt);
+                m->t2_count = (int)cnt;
+            } else { free(m->t2_pair); free(m->t2_local); m->t2_pair = NULL; m->t2_local = NULL; }
+        }
+    }
     if (!data || size < 0x80 || memcmp(data, "\x03\x00\xFF\xFF", 4) != 0) {
         snprintf(m->err, sizeof m->err, "no es un bloque de modelo (03 00 FF FF)");
         return -1;
@@ -412,6 +427,7 @@ int pes6_vif_load(const uint8_t *data, size_t size, pes6_vif_model *m) {
 }
 
 int pes6_vif_load_entry(const uint8_t *data, size_t size, int block, pes6_vif_model *m) {
+    memset(m, 0, sizeof *m);
     memset(m, 0, sizeof *m);
     if (!data || size < 8) {
         snprintf(m->err, sizeof m->err, "entrada demasiado corta");
@@ -476,5 +492,7 @@ void pes6_vif_free(pes6_vif_model *m) {
         free(m->chunks[i].run_idx);
     }
     free(m->chunks);
+    free(m->t2_pair);
+    free(m->t2_local);
     memset(m, 0, sizeof *m);
 }

@@ -120,6 +120,8 @@ void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
 /* The node of the model being rendered (model_render's), so the GE can say which bones each part uses:
  * it is the column that maps the PS2 body's VU1 slots to the game's rig (docs/48). */
 void pes6_ge_set_node(uint32_t node);
+uint32_t pes6_ge_node(void);
+pes6_ge_mesh_fn pes6_ge_mesh_current(void);
 void pes6_ge_mesh_model_start(void);
 
 /* The framebuffer format/stride the game last selected for drawing. */
