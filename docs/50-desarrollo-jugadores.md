@@ -61,17 +61,45 @@ Verificado: la tabla del `.c` es idéntica a la del overlay (`--check`), y con e
 EXP 250 sale crecimiento 768 centésimas → +7 a cada stat (90 → 97), EXP 5000 se acota a 650
 (nivel 5).
 
-## Lo que falta para que se vea en el juego
+## El disparo: `runtime/common/ml_dev_game.c`
 
-1. **Disparo**: detectar el final del partido de Master League (escena 8 → resultado → vuelta a 7)
-   y llamar al desarrollo una vez, solo con los jugadores que jugaron. La PSP no trae el flujo de
-   fantasista, así que el disparo es del port.
-2. **Datos por jugador**: rellenar `age` y `curve` desde el registro de la ML (`+0x4B760`,
-   plantilla 32 × 0x16) — la edad existe en el DB; la curva hay que derivarla (posición/estado) o
-   fijarla por jugador en el sidecar.
-3. **Aplicar al DB**: escribir los 26 stats en el registro del jugador y guardar; el sidecar
-   conserva EXP/edad/curva entre partidas.
-4. **Pantalla**: filas por jugador con barra de EXP/nivel y el delta de stats, con el estilo del
-   menú del port (`launcher.c`), confirmada con ✕/START; activable en Ajustes. Los assets y el
-   layout del PS2 (fondos, barras, colores) se pueden importar de `result.ovl`/`fantasista.ovl`,
-   pero el código GS no se ejecuta aquí.
+La PSP no trae el flujo de fantasista, así que el disparo es del port: una tarea por vblank
+(`pes6_ml_dev_init`, registrada en los dos `main`) que mira la pila de escenas.
+
+- **Durante el partido** (escena 8) apunta los `db_id` de los 22 que están en el campo, leídos de
+  las fichas (`pes6_chara_sheet`). Se unen los que van entrando, hasta 64.
+- **Al volver a la ML** (escena 7) con un partido detrás de al menos 900 vblanks (15 s: salir en el
+  minuto 1 no da nada): cada uno recibe la EXP del partido (20 por defecto, tope 650) y se le
+  escribe en la base de jugadores `base + curvas/100 + nivel`, acotado 1–99, conservando el bit
+  alto de cada byte.
+- **Al entrar en la ML** se reaplica el crecimiento de todos los jugadores del sidecar, porque el
+  juego vuelve a cargar la base de datos al cargar la partida: así lo ganado no se pierde.
+- **Edad**: se lee de la base (`+0x71`, `(byte >> 1) + 15`). Cuando el juego avanza la temporada y
+  cambia esa edad, el crecimiento entre la edad inicial (`age0`) y la nueva sale de la curva.
+- **Curva**: la PS2 la saca de `[registro+0x22]` del registro de fantasista, que la base de la PSP
+  no tiene. El port la asigna por posición (GK 0; SW/CB/DMF/CMF 3; SB/WB 2; SMF/AMF 1; WF/SS/CF 5),
+  provisional, y el sidecar guarda la de cada jugador para poder cambiarla.
+
+```
+PES6_ML_DEV=0         lo apaga (por defecto encendido)
+PES6_ML_DEV_EXP=NNN   EXP por partido y jugador (20 por defecto)
+PES6_ML_DEV_LOG=1     una línea por jugador con su crecimiento
+```
+
+El sidecar pasa a `"MLD2"`: por jugador `u32 id, u8 edad, u8 edad0, u8 curva, u8 relleno,
+u16 exp, 26 bytes de stats base` (36 B). `pes6_ml_dev_target` es idempotente: siempre parte de la
+base, así que reaplicar no acumula.
+
+## Lo que falta
+
+1. **Pantalla**: filas por jugador con barra de EXP/nivel y el delta de stats tras el partido
+   (`pes6_ml_dev_last_id` ya deja la lista), con el estilo del menú del port (`launcher.c`),
+   confirmada con ✕/START. Los assets y el layout del PS2 (fondos, barras, colores) se pueden
+   importar de `result.ovl`/`fantasista.ovl`, pero el código GS no se ejecuta aquí.
+2. **Tabla de la ML**: el bloque de liga guarda 26 bytes por jugador en `+0x252A2` (PS2). Si la PSP
+   tiene la misma tabla y es la que pintan las pantallas de la ML, hay que escribir ahí también
+   (hace falta un `ml_dump` de la PSP: `PES6_ML_DUMP=1` en `env.txt`, entrar en la ML).
+3. **Guardado**: el crecimiento vive en la base de datos en RAM y en el sidecar; el guardado de la
+   ML (tarjeta) no lo lleva. Para que sobreviva a un guardado del juego habría que enganchar la
+   escritura del bloque de la ML o la del archivo de opciones.
+

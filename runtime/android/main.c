@@ -67,6 +67,7 @@ void pes6_vk_set_cache(const char *path);
 #include "tuning.h"
 #include "rules.h"
 #include "faces.h"
+#include "ml_dev_game.h"
 #include "ps2body.h"
 #include "kserv.h"
 #include "kits.h"
@@ -3124,6 +3125,7 @@ void android_main(struct android_app *app) {
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
     pes6_kserv_init(mods);
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
+    pes6_ml_dev_init();                         /* Master League development (docs/50) */
     pes6_ps2body_init();                        /* PS2 bodies with the game's animation (docs/48) */
     psp_sysmem_set_range((module_end + 0xFFu) & ~0xFFu, 0);
     psp_cpu_reset();
