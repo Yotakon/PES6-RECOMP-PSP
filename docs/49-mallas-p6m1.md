@@ -318,3 +318,11 @@ matriz** (identidad): la cara es rígida, y los trozos de **ojos (0x2e60) y boca
 cada uno**, son **piezas de morph** (el conversor de Xbox las separa por rangos de morph en
 `Converter.kt`); en reposo quedan dentro de la cabeza y no se ven. La piel que se ve es el trozo de
 la cabeza, con los ojos pintados cerrados, igual que en las caras de PES 6 PSP.
+
+**Morphs de la cara 1700 (13/12/2026).** El modelo trae **15 morphs** (`+0x4C`), con
+`morphBaseCount = 225` (`+0x44`) y la tabla de pares (cuenta, offset) en `+0x50`; cada entrada es
+`(dx,dy,dz,base)` en s16 y el `morphRange` de cada trozo (`+0x90..+0x94`: base, dirección, cuenta)
+dice qué vértice local corresponde a cada índice base. Aplicándolos se mueven mandíbula, boca y
+párpados (probado: 15 morphs, 50–136 entradas). **Los ojos siguen cerrados** porque la textura los
+pinta cerrados; para abrirlos habría que pintarlos (o usar una textura con los ojos abiertos).
+El conversor de Xbox los conserva tal cual (`XboxModel.Morph`), por eso allí animan.
