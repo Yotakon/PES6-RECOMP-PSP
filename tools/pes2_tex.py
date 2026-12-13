@@ -196,7 +196,7 @@ def decode_psp(img, flip):
     return w, h, rgba
 
 
-def decode(img, use_csm1=True, flip=False):
+def decode(img, use_csm1=True, flip=False, force_psp=False):
     """A decompressed widget -> (w, h, RGBA bytes)."""
     if img[:4] != IMG_MAGIC:
         raise ValueError("no 94 72 85 29 magic")
@@ -207,6 +207,8 @@ def decode(img, use_csm1=True, flip=False):
         raise ValueError("unexpected size %dx%d" % (w, h))
     # The palette is always the GS's 256 entries (1 KB), also for 4-bit images: the 16 the
     # texture uses are one of its 16 blocks (CSA). The texels take the rest.
+    if force_psp:
+        return decode_psp(img, flip)
     pal_at, ncolors, pal_len = 0x80, 256, 1024
     texels = total - pal_at - pal_len
     if w * h != texels and w * h // 2 != texels:
@@ -248,6 +250,7 @@ def main():
     ap.add_argument("--no-csm1", action="store_true")
     ap.add_argument("--flip", action="store_true")
     ap.add_argument("--raw", action="store_true")
+    ap.add_argument("--psp", action="store_true", help="forzar la cabecera de PSP (si el tamaño no cuadra)")
     a = ap.parse_args()
 
     data, table = afs_entries(a.afs)
@@ -269,7 +272,7 @@ def main():
             open(out, "wb").write(img)
             print("  %d %s (raw %d bytes)" % (i, names[i], len(img)))
             return 0
-        w, h, rgba = decode(img, not a.no_csm1, a.flip)
+        w, h, rgba = decode(img, not a.no_csm1, a.flip, a.psp)
         png_write(out, w, h, rgba)
         print("  %d %s -> %s (%dx%d)" % (i, names[i], out, w, h))
         return 0
@@ -284,7 +287,7 @@ def main():
                 open(os.path.join(outdir, "%02d_%s.raw" % (i, n)), "wb").write(img)
                 ok += 1
                 continue
-            w, h, rgba = decode(img, not a.no_csm1, a.flip)
+            w, h, rgba = decode(img, not a.no_csm1, a.flip, a.psp)
             png_write(os.path.join(outdir, "%02d_%s.png" % (i, n)), w, h, rgba)
             ok += 1
         except Exception as ex:
