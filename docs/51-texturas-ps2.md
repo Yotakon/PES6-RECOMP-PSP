@@ -60,3 +60,16 @@ Mapa del AFS (comunidad): 0001–0006 textos de menús, 0007 emblemas, 0008 logo
 0015–0016 iconos, 0018–0124 minikits, 0128 símbolos de alineación, **0151 flechas de condición y
 símbolos**, 0152–0153 fondos, 0285 análisis, 0298 menú principal/ML, 0356 menú principal, 0387
 «PRESS START».
+
+## El mismo banco en la PSP (13/12/2026)
+
+El `s_text.afs` de **PES 6 PSP** (26 443 776 B, 396 entradas) es el mismo banco: AFS con
+**directorio en slots de 32 KB** (pares `(sector, unidades)`, entradas cada 0x800) y entradas que
+también son packs **TXS** con los mismos nombres (`common_wind`, `ml_mainmenu01..03`, `ml_my11`,
+`ml_training`… y la **298** con 50 widgets, todos listables). `tools/pes2_tex.py` ya lee ese AFS.
+
+La cabecera de la imagen **no es la del PS2**: los texels y la paleta empiezan donde dicen dos `u16`
+en `+0x10` y `+0x12`, el ancho y el alto en `+0x14` y `+0x16`, y el tamaño cuadra (128×128 de 8 bits,
+256×512 de 4 bits…). Falta dar con la **paleta** (16 colores de 4 B) y con el orden de los índices:
+con lo probado hasta ahora salen en negro, así que el paso siguiente es leer una de esas paletas byte
+a byte y compararla con la imagen que el juego dibuja (o con el volcado del GE, `PES6_TEX_DUMP`).

@@ -127,6 +127,65 @@ def png_write(path, w, h, rgba):
         f.write(chunk(b"IEND", b""))
 
 
+def psp_unswizzle8(data, w, h):
+    out = bytearray(w * h)
+    i = 0
+    for by in range(0, h, 8):
+        for bx in range(0, w, 16):
+            for y in range(8):
+                o = (by + y) * w + bx
+                out[o:o + 16] = data[i:i + 16]
+                i += 16
+    return out
+
+
+def psp_unswizzle4(data, w, h):
+    """16 bytes x 8 rows, low nibble first; 64-high images (fonts) are linear."""
+    bw = w // 2
+    if h != 64:
+        sw = bytearray(bw * h)
+        i = 0
+        for by in range(0, h, 8):
+            for bx in range(0, bw, 16):
+                for y in range(8):
+                    o = (by + y) * bw + bx
+                    sw[o:o + 16] = data[i:i + 16]
+                    i += 16
+        data = sw
+    out = bytearray(w * h)
+    for k in range(w * h):
+        b = data[k >> 1] if (k >> 1) < len(data) else 0
+        out[k] = (b & 0xF) if not (k & 1) else (b >> 4)
+    return out
+
+
+def decode_psp(img, flip):
+    """PES 6 PSP's widgets: the texels and the palette start where the header says, and the
+    palette is 16 RGBA colours (4 B each), also for 8-bit indices."""
+    tex_at = struct.unpack_from("<H", img, 0x10)[0]
+    pal_at = struct.unpack_from("<H", img, 0x12)[0]
+    w = struct.unpack_from("<H", img, 0x14)[0]
+    h = struct.unpack_from("<H", img, 0x16)[0]
+    if not (w and h and w <= 1024 and h <= 1024) or tex_at >= len(img):
+        raise ValueError("PSP header out of range")
+    tex = len(img) - tex_at
+    if w * h == tex:
+        fmt = 5
+    elif w * h // 2 == tex:
+        fmt = 4
+    else:
+        raise ValueError("PSP texels do not fit %dx%d" % (w, h))
+    idx = psp_unswizzle4(img[tex_at:], w, h) if fmt == 4 else psp_unswizzle8(img[tex_at:], w, h)
+    rgba = bytearray(w * h * 4)
+    for y in range(h):
+        sy = h - 1 - y if flip else y
+        for x in range(w):
+            i = idx[sy * w + x] & 0xF                      # 16 colours
+            r, g, b, a = img[pal_at + i * 4:pal_at + i * 4 + 4]
+            rgba[(y * w + x) * 4:(y * w + x) * 4 + 4] = bytes((r, g, b, 255 if a == 0x80 else a))
+    return w, h, rgba
+
+
 def decode(img, use_csm1=True, flip=False):
     """A decompressed widget -> (w, h, RGBA bytes)."""
     if img[:4] != IMG_MAGIC:
@@ -140,6 +199,8 @@ def decode(img, use_csm1=True, flip=False):
     # texture uses are one of its 16 blocks (CSA). The texels take the rest.
     pal_at, ncolors, pal_len = 0x80, 256, 1024
     texels = total - pal_at - pal_len
+    if w * h != texels and w * h // 2 != texels:
+        return decode_psp(img, flip)                 # PES 6 PSP's own layout
     if w * h == texels:
         bpp = 8
     elif w * h // 2 == texels:
