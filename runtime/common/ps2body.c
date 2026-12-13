@@ -12,6 +12,12 @@
 #include "vifmods.h"
 
 #define ANIM_GLOBAL 0x089E3B2Cu      /* el puntero del objeto de animación: [0] tabla 1, [1] tabla 2 */
+
+/* El global sólo es válido dentro de FUN_0882331c (sube los huesos a la GE); en el dibujo vale 0.
+ * El hook lo captura una vez por trozo, antes de que el juego suba las matrices. */
+extern void (*psp_hook_chunk_bones)(void);
+extern void psp_orig_chunk_bones(void);
+static uint32_t g_t1, g_t2;
 #define PS2_NODES 64
 
 typedef struct {
@@ -72,7 +78,8 @@ static int build(uint32_t node) {
     const pes6_vif_model *m = test_model();
     if (!m) return 0;
     const uint32_t anim = psp_read32(ANIM_GLOBAL);
-    const uint32_t t1 = anim ? psp_read32(anim) : 0;
+    uint32_t t1 = anim ? psp_read32(anim) : 0;
+    if (!t1) t1 = g_t1;                           /* capturado en FUN_0882331c (este fotograma) */
     const float *gb = NULL;
     int gn = pes6_ge_bones(&gb) + 1;              /* el bloque que el juego subio para esta primitiva */
     if (gn > 8) gn = 8;
@@ -222,9 +229,18 @@ static const pes6_ge_mesh *hook(uint32_t texaddr, int w, int h) {
     return &out[node % PS2_NODES];
 }
 
+/* FUN_0882331c: el juego va a subir los huesos de un trozo. El global es válido aquí. */
+static void ps2body_chunk_bones(void) {
+    const uint32_t g = psp_read32(ANIM_GLOBAL);
+    const uint32_t t1 = g ? psp_read32(g) : 0;
+    if (t1) { g_t1 = t1; g_t2 = psp_read32(g + 4); }
+    psp_orig_chunk_bones();                      /* y el juego hace lo suyo */
+}
+
 void pes6_ps2body_init(void) {
     if (!on()) return;
     g_prev = pes6_ge_mesh_current();
     pes6_ge_set_mesh(hook);
+    psp_hook_chunk_bones = ps2body_chunk_bones;
     fprintf(stderr, "[ps2body] cuerpos PS2 con la animacion del juego (modelo 0)\n");
 }
