@@ -427,6 +427,10 @@ static void camera_dump_task(void) {
             obj, pes6_scene(), rd_f(CAM_EYE), rd_f(CAM_EYE + 4u), rd_f(CAM_EYE + 8u),
             rd_f(CAM_TARGET), rd_f(CAM_TARGET + 4u), rd_f(CAM_TARGET + 8u), rd_f(CAM_FOCAL));
     for (int i = 0; i < 24; i++) fprintf(stderr, " %08X", psp_read32(obj + (uint32_t)i * 4u));
+    /* The match settings' block (the camera type is one of these: docs/21 §2, 0x090B30AC was the camera
+     * target's x): while the pause menu changes "Tipo de camara" the word that moves is the type. */
+    fprintf(stderr, " | 90B30A0:");
+    for (int i = 0; i < 8; i++) fprintf(stderr, " %08X", psp_read32(0x090B30A0u + (uint32_t)i * 4u));
     fputc('\n', stderr);
 }
 
