@@ -2016,7 +2016,8 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     if (!g_mesh_env) mesh_env();
     if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
     const int at0 = c->atest, af0 = c->atest_func, ar0 = c->atest_ref, am0 = c->atest_mask;
-    if (m->alpha) {                     /* las tarjetas del pelo llevan el corte en el alfa */
+    if (m->px) {                        /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
+                                         * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = 0x80; c->atest_mask = 0xFF;
     }
     if (m->px) {                        /* the mesh's own atlas (RGBA texels, not the game's format) */

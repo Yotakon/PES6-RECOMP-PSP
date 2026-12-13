@@ -100,6 +100,8 @@ def main():
     ap.add_argument("--bloque", type=int, default=0, help="bloque del modelo (0 = LOD alto)")
     ap.add_argument("--imagen", type=int, help="bloque de la textura (por defecto, se busca la firma)")
     ap.add_argument("--png", help="PNG de salida (por defecto <salida>.png)")
+    ap.add_argument("--alfa-binario", action="store_true",
+                    help="deja el alfa a 0/255 (por defecto se conserva el de la paleta)")
     a = ap.parse_args()
 
     if a.entrada < 0:                    # un .bin ya extraido (contenedor PSP o entrada suelta)
@@ -133,11 +135,12 @@ def main():
         sys.exit("hace falta pes6_kbin.py (decodificador de texturas)")
     im = bl[ib]
     w, h, rgba = K.image_rgba(im)
-    # la paleta de PS2 guarda el alfa a 0x80 (o 0 en el fondo): se deja opaco lo que tiene alfa
-    # y transparente el fondo, o el motor lo dibuja translucido (informe del usuario, 13/12)
-    a = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).copy()
-    a[..., 3] = np.where(a[..., 3] > 0, 255, 0).astype(np.uint8)
-    rgba = a.tobytes()
+    # el alfa se deja como viene (la paleta de PS2 trae 0x80 y 0 en el fondo); el corte lo hace
+    # el alpha test del dibujo (GEQUAL 0x80), no el PNG
+    if a.alfa_binario:
+        a2 = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).copy()
+        a2[..., 3] = np.where(a2[..., 3] > 0, 255, 0).astype(np.uint8)
+        rgba = a2.tobytes()
     img = Image.frombytes("RGBA", (w, h), rgba)
     while max(img.size) < 256:
         img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
