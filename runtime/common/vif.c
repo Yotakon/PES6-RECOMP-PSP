@@ -309,6 +309,14 @@ static int parse_chunk(const uint8_t *block, size_t off, size_t size,
             }
         if (!ok) { snprintf(err, 128, "vertice 0x%X fuera de los grupos", a); goto fail; }
     }
+    /* Grupo de cada vertice (los grupos no van en el orden de los vertices): lo usa el cuerpo PS2. */
+    if (ch->ngroups && (ch->vgroup = malloc((size_t)ch->nverts * sizeof *ch->vgroup)))
+        for (int k = 0; k < ch->nverts; k++) {
+            int gg = -1;
+            for (int g = 0; g < ch->ngroups; g++)
+                if (ch->verts[k].addr >= ch->groups[g].start && ch->verts[k].addr < ch->groups[g].end) { gg = g; break; }
+            ch->vgroup[k] = (int16_t)gg;
+        }
 
     /* Rachas de ADC=0 con la paridad del indice global. */
     int flat_cap = ch->nidx + 64;
@@ -485,7 +493,8 @@ void pes6_vif_free(pes6_vif_model *m) {
     if (!m) return;
     for (int i = 0; i < m->nchunks; i++) {
         free(m->chunks[i].bone_list);
-    free(m->chunks[i].groups);
+        free(m->chunks[i].vgroup);
+        free(m->chunks[i].groups);
         free(m->chunks[i].verts);
         free(m->chunks[i].idx);
         free(m->chunks[i].runs);

@@ -107,9 +107,8 @@ static int build(uint32_t node) {
         }
         for (int vi = 0; vi < ch->nverts; vi++) {
             const pes6_vif_vert *v = &ch->verts[vi];
-            const pes6_vif_group *g = NULL;
-            for (int k = 0; k < ch->ngroups; k++)          /* el grupo es el que contiene su direccion */
-                if (v->addr >= ch->groups[k].start && v->addr < ch->groups[k].end) { g = &ch->groups[k]; break; }
+            const int gi = ch->vgroup ? ch->vgroup[vi] : -1;
+            const pes6_vif_group *g = gi >= 0 ? &ch->groups[gi] : NULL;
             float wsum = 0.0f;
             for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) wsum += v->w[k];
             if (wsum <= 0.0f) wsum = 1.0f;
@@ -151,9 +150,8 @@ static int build(uint32_t node) {
             last = now;
             const pes6_vif_chunk *c0 = m->nchunks ? &m->chunks[0] : NULL;
             const pes6_vif_vert *v0 = c0 && c0->nverts ? &c0->verts[0] : NULL;
-            const pes6_vif_group *g0 = NULL;
-            if (c0 && v0) for (int k = 0; k < c0->ngroups; k++)
-                if (v0->addr >= c0->groups[k].start && v0->addr < c0->groups[k].end) { g0 = &c0->groups[k]; break; }
+            const int gi0 = (c0 && c0->vgroup && v0) ? c0->vgroup[0] : -1;
+            const pes6_vif_group *g0 = gi0 >= 0 ? &c0->groups[gi0] : NULL;
             fprintf(stderr, "[ps2pose] nodo %08X anim %08X t1 %08X t2 %08X huesos %u t1 %d t2 %d\n",
                     node, anim, t1, anim ? psp_read32(anim + 4) : 0, m->nchunks, c0 ? c0->n1 : 0, c0 ? c0->n2 : 0);
             if (v0)
@@ -162,6 +160,22 @@ static int build(uint32_t node) {
                         v0->w[0], v0->w[1], v0->w[2], v0->w[3],
                         g0 ? g0->slots[0] : -1, g0 ? g0->slots[1] : -1, g0 ? g0->slots[2] : -1, g0 ? g0->slots[3] : -1,
                         b->v[0], b->v[1], b->v[2]);
+            if (c0 && c0->bone_list) {
+                fprintf(stderr, "[ps2pose]   trozo0 n1 %d n2 %d lista:", c0->n1, c0->n2);
+                for (int k = 0; k < c0->n1 + c0->n2; k++) fprintf(stderr, " %d", c0->bone_list[k]);
+                fprintf(stderr, "\n");
+                for (int s = 0; s < c0->n1 + c0->n2 && s < 8; s++) {
+                    float mm[16];
+                    if (gb && s < gn) { const float *g = gb + s * 12; mm[12] = g[9]; mm[13] = g[10]; mm[14] = g[11]; }
+                    else { slot_matrix(mm, m, c0, t1, s); }
+                    if (s == 0 || s == 3) {          /* las dos ranuras del vertice 0, enteras */
+                        fprintf(stderr, "[ps2pose]     ranura %d:", s);
+                        for (int k = 0; k < 16; k++) fprintf(stderr, " %.2f", mm[k]);
+                        fprintf(stderr, "\n");
+                    } else
+                        fprintf(stderr, "[ps2pose]     ranura %d traslacion (%.1f %.1f %.1f)\n", s, mm[12], mm[13], mm[14]);
+                }
+            }
             const float *r0 = (const float *)psp_mem_ptr(t1, 16);
             if (r0) fprintf(stderr, "[ps2pose]   rig0 traslacion (%.1f %.1f %.1f)\n", r0[12], r0[13], r0[14]);
         }

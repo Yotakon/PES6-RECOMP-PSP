@@ -63,6 +63,7 @@ typedef struct {
     int ngroups;
     pes6_vif_vert *verts;
     int nverts;
+    int16_t *vgroup;                /* grupo de cada vertice (indice en groups), -1 si ninguno */
     int *idx;                       /* direcciones de vertice; bit 15 = ADC */
     int nidx;
     pes6_vif_run *runs;             /* rachas con la paridad ya aplicada */
