@@ -1442,7 +1442,9 @@ static float g_xf_m[16];
 static int xf_wanted(void) {
     if (g_xf_env < 0) {
         const char *e = getenv("PES6_GPU_XFORM");
-        int v = e && *e ? atoi(e) : 0;
+        /* Por defecto la transformacion la hace la GPU (Vulkan): el hilo de la GE hacia las matrices,
+         * luces y niebla en la CPU y a 60 Hz eso calienta. PES6_GPU_XFORM=0 la devuelve a la CPU. */
+        int v = e && *e ? atoi(e) : 2;
         if (v == 0 && e && *e && *e != '0') v = 1;      /* "on", "yes": the first stage */
         if (v < 0) v = 0;
         if (v > 2) v = 2;
