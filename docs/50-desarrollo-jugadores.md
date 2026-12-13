@@ -148,3 +148,26 @@ PES6_ML_DEV_LOG=1     una línea por jugador
    ML (tarjeta) no lo lleva. Para que sobreviva a un guardado del juego habría que enganchar la
    escritura del bloque de la ML o la del archivo de opciones.
 
+
+## PES 2010 PSP: el overlay nativo como referencia (13/12/2026)
+
+PES 2010 PSP sí trae el modo Fantasista y con él el motor de desarrollo: en su `over.afs`
+(`PSP_GAME/USRDIR/over.afs`, 11,3 MB) están `fantasista.ovl` (id `0x2F`, base `0x08FEB000`,
+608 KB de código), `fantasista2.ovl`, `fantasista_common.ovl`, `league_prog.ovl` y
+`masterleague.ovl` (`0x2E`, misma base que fantasista: se turnan).
+
+**Su `over.afs` no es el de PES 6.** PES 6 pone los overlays seguidos desde el slot `0x8000` (el
+slot 0 es el directorio); PES 2010 lleva al principio una tabla de pares `(offset, unidades)` de
+`0x800` bytes y 61 overlays. `tools/afs_overlays.py` ya reconoce las dos cabeceras (elige la
+unidad que hace que todas las entradas caigan en un `MWo3`) y saca los 61 de PES 2010.
+
+**No se puede cargar ese overlay en el port.** Sus 676 importaciones (`jal` fuera de su imagen)
+apuntan al EBOOT y a los overlays de PES 2010 (`0x0885B128`, `0x08EE29F8`, `0x089AE1DC`…), no a
+los de PES 6: llamaría a funciones equivocadas. Sirve como **referencia** para la pantalla: en
+`fantasista.ovl` están las funciones que la dibujan y los números del layout (posición de las dos
+columnas, alto de fila, ancho y colores de la barra, la nota del partido). Los candidatos ya están
+acotados: funciones de PES 2010 fantasista con los inmediatos 26 (cualidades) y 14 (filas) en el
+mismo cuerpo, p. ej. `0x90078E8`, `0x9018948`, `0x90372B8`, `0x905E470`.
+
+Siguiente paso: decompilar esas funciones (Ghidra, Allegrex) y volcar sus constantes al dibujo del
+port, que ya tiene la misma estructura (lista de jugadores + 26 cualidades con barra y EXP).

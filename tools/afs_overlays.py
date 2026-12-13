@@ -80,9 +80,36 @@ def main():
     iso.seek(lba * 2048)
     data = iso.read(size)
 
+    # Two headers are around: PES 6 keeps its overlays back to back from slot 0x8000 (slot 0 is
+    # the directory); PES 2010 puts a directory of (offset, units) pairs at the start and the
+    # overlays are 0x800 apart. The unit that makes every entry land on an "MWo3" is the right one.
+    starts = []
+    for unit in (0x800, SLOT):
+        table = []
+        for i in range(0, min(unit, size), 8):
+            o, cnt = struct.unpack_from("<II", data, i)
+            if o == 0 and cnt == 0:
+                break
+            if o * unit + 0x80 > size or data[o * unit:o * unit + 4] != b"MWo3":
+                table = []
+                break
+            table.append(o * unit)
+        if table:
+            starts, unit_size = table, unit
+            break
+    else:
+        unit_size = SLOT
+
     manifest = []
-    for off in range(SLOT, size, SLOT):  # overlays are slot-aligned
+    off = starts[0] if starts else unit_size
+    while off + 0x80 <= size:                 # overlays are aligned, one after another
+        if starts:
+            nxt = [o for o in starts if o >= off]
+            if not nxt:
+                break
+            off = nxt[0]
         if data[off:off + 4] != b"MWo3":
+            off += unit_size
             continue
         ov_id = struct.unpack_from("<I", data, off + 4)[0]
         load = struct.unpack_from("<I", data, off + 8)[0]
@@ -90,15 +117,22 @@ def main():
         dsz = struct.unpack_from("<I", data, off + 0x10)[0]
         bss = struct.unpack_from("<I", data, off + 0x14)[0]
         end0 = struct.unpack_from("<I", data, off + 0x18)[0]
-        name_end = data.index(b"\x00", off + 0x20)
+        name_end = data.index(b"\x00", off + 0x20, min(off + 0x80, size))
         ov_name = data[off + 0x20:name_end].decode("latin-1")
         image_size = code + dsz
+        # A header, not the "MWo3" text inside another overlay's data: a name that looks like
+        # one, a load address in the game's RAM and a size the slots can hold.
+        if (not ov_name.endswith(".ovl") or not 0x08800000 <= load < 0x0A000000
+                or image_size <= 0 or image_size > size - off - 0x80):
+            off += SLOT
+            continue
         payload = data[off + 0x80:off + 0x80 + image_size]
         with open(os.path.join(outdir, ov_name), "wb") as f:
             f.write(payload)
         manifest.append((ov_id, ov_name, load, code, dsz, bss, end0, off // SLOT, image_size))
         print("  id=0x%02X %-26s load=0x%08X code=0x%06X data=0x%06X bss=0x%06X img=0x%X"
               % (ov_id, ov_name, load, code, dsz, bss, image_size))
+        off += max(1, (image_size + 0x80 + unit_size - 1) // unit_size) * unit_size
 
     manifest.sort()
     with open(os.path.join(outdir, "overlays.tsv"), "w") as f:
