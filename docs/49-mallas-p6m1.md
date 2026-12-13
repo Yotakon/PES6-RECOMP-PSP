@@ -199,3 +199,9 @@ ni un píxel más. Valores por defecto de `fmdl_face.py` con `--ojos-tex`.
 1.08 × 1.25 para tapar el hueco irregular. Queda por afinar el lado sin hueco (el modelo no es
 simétrico) y, si se quiere exacto, el warping de la malla rígida de PSP sobre la 2021 (hace falta
 su malla con posiciones y UV, que el port puede volcar con `PES6_GE_UVDUMP`).
+
+**Previa de la malla para elegir triángulos (13/12/2026).** `tools/cara/preview_malla.py CARA.mesh
+SALIDA.png [--vista frente|lado|arriba] [--sin-numeros] [--ojos --lado 1|-1 --r N] [--zoom x0,y0,x1,y1]
+[--lista out.csv]` dibuja la malla sin textura, sombreado plano y aristas, y numera los triángulos
+(índice en el fichero). `--ojos` recorta y numera solo la zona de los ojos; `--lista` escribe
+índice, centro y área. Con `--piezas 2,1` se junta la cabeza con la pieza 1 (pómulo) tal como viene.

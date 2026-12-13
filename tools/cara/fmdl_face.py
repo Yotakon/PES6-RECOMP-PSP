@@ -327,6 +327,7 @@ def main():
     ap.add_argument("salida", help="salida .mesh (P6M1)")
     ap.add_argument("--corte-y", type=float, default=None,
                     help="plano del corte (unidades de la cara; por defecto no se corta)")
+    ap.add_argument("--piezas", help="lista de piezas del FMDL a juntar (por defecto 2; p.ej. 2,1)")
     ap.add_argument("--detalles", action="store_true",
                     help="incluye cejas/pestanas/parpados/oclusion (piezas 1/3/5/6; necesitan su "
                          "propia textura: con el atlas de la piel se ven mal)")
@@ -360,7 +361,8 @@ def main():
                          "ojos del atlas")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
-    piezas = [2] + ([1, 3, 5, 6] if a.detalles else [])
+    piezas = ([int(x) for x in a.piezas.split(",")] if a.piezas else
+              [2] + ([1, 3, 5, 6] if a.detalles else []))
     Ps, Us, Is, off = [], [], [], 0
     Q2 = transforma(M[2][0])
     b2 = Q2[borde(Q2, M[2][2])]
