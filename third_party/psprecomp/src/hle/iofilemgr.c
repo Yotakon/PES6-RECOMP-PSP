@@ -343,6 +343,9 @@ static int32_t do_open(const char *guest, uint32_t flags) {
                     for (int vi = 0; vi < g_nvext; vi++)
                         if (g_vext[vi].lbn == sector) {
                             FILE *vf = fmemopen(g_vext[vi].data, g_vext[vi].len, "rb");
+                            if (getenv("PES6_BODY_READ"))
+                                fprintf(stderr, "[afs] extent virtual abierto: lbn 0x%X, %u B\n",
+                                        sector, g_vext[vi].len);
                             if (vf) { fclose(iso); return alloc_fd(vf, 0, g_vext[vi].len); }
                         }
 #endif
