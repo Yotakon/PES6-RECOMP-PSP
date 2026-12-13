@@ -311,13 +311,17 @@ jobs:
           set -euo pipefail
           sha=$(git -C fork rev-parse --short HEAD)
           # Si otra corrida publico esa version mientras esta compilaba, no se pisa: sube a la siguiente libre.
-          n=${V##*.}
-          while gh release view "v1.0.$n" -R "$PUB_REPO" >/dev/null 2>&1; do n=$((n+1)); done
-          if [ "1.0.$n" != "$V" ]; then
-            echo "::warning::v${V} ya existia: se publica como 1.0.$n"
-            mv "out/PES6-Recomp-${V}.apk" "out/PES6-Recomp-1.0.$n.apk"
-            V="1.0.$n"
-          fi
+          case "$V" in
+            1.0.*) n=${V##*.}
+              while gh release view "v1.0.$n" -R "$PUB_REPO" >/dev/null 2>&1; do n=$((n+1)); done
+              if [ "1.0.$n" != "$V" ]; then
+                echo "::warning::v${V} ya existia: se publica como 1.0.$n"
+                mv "out/PES6-Recomp-${V}.apk" "out/PES6-Recomp-1.0.$n.apk"
+                V="1.0.$n"
+              fi;;
+            *) if gh release view "v$V" -R "$PUB_REPO" >/dev/null 2>&1; then
+                 echo "::error::v${V} ya existe"; exit 1; fi;;
+          esac
           tag="v${V}"
           # Mejoras de esta version: los asuntos de los commits desde la release anterior de esta misma historia.
           git -C fork fetch -q --tags
