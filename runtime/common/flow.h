@@ -59,6 +59,12 @@ int pes6_flow_at_feet(void);
  * so the stick's sprint must not press it (the user's report, 2/11), whatever the scheme. */
 int pes6_keeper_has_ball(void);
 
+/* The controlled pad is temporarily in analog stick Type 3 (the game's special moves: the
+ * Marseille roulette and the ball lift are native stick gestures). Set while the controlled
+ * player has the ball, restored when he loses it; the hosts can then leave the stick's analog
+ * values alone (e.g. no synthetic R2 for low-speed dribbling). */
+int pes6_flow_type3_active(void);
+
 /* The left thumb: one tap is R, and two make the game's R x 2. */
 void pes6_flow_tap(void);
 

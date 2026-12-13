@@ -57,7 +57,7 @@ la mentalidad no se pueden reasignar.
 | Chip shot 2 | **Type 1:** R con el indicador activo. **Type 2:** toques rápidos de tiro, o R con el indicador |
 | Manual Pass Gauge | Yes / No |
 
-El **Type 3** da Marseille Roulette y Lift ball con el stick. Falta probarlo con el stick táctil.
+El **Type 3** da Marseille Roulette y Lift ball con el stick. El port lo activa solo mientras el jugador controlado tiene el balón (por pad) y lo restaura al perderlo; falta probarlo con el stick táctil en partido, WIRELESS y entrenamiento.
 
 ## 4. Catálogo
 

@@ -112,10 +112,12 @@ gestos y dibujo en `runtime/android/main.c`; el mando en `runtime/desktop/input.
 | R×2 con balón | El juego lo convierte en R2 (`0x200`) si la segunda pulsación llega en unas 12 lecturas |
 | Low-speed dribbling | **No es R y luego dirección** (eso da Dash), sino R2 sostenido: velocidad de 44 a 22–30 |
 | R2 real en PSP | `ctrl_read` lo saca del stick a fondo si `PES6_PAD_TRIGGERS` está activo; `input.c` lo activa y entrega el bit `PES6_PAD_R2`, sostenido. Exige dirección en la cruceta, que gana al stick. Los gatillos físicos (R2 de PlayStation, RT de Xbox) entregan ese mismo `PES6_PAD_R2`, no R (`settings.c`, `window.c`) |
-| Type 3 con cruceta | Funciona. Se activa solo mientras dura el macro (`PES6_PLAYER_STICK_TYPE`): con Type 1, R2 fijo no da fintas |
+| Type 3 con cruceta | Funciona. Se activa **mientras el jugador controlado tiene el balón** en su pad (`PES6_PLAYER_STICK_TYPE + pad·0x24`), se restaura al perderlo, pausa, menú o fin; con Type 1/2 el port lo pone solo para el gesto. Los macros de Skill lo mantienen durante su secuencia. La media vuelta y ↓↑ los reconoce el juego; no hace falta macro. A 60 Hz los pasos de los macros doblan lecturas (`seq_reads`). `PES6_TYPE3_LOG=1` traza pad/type |
 | Step over 1 y 2, Marseille Roulette, Lift ball, Kick dummy | Estado `0x40`, movimiento especial |
 | Controlled shot, Chip shot 2 | R2 y R llegan durante el indicador. **No medí la trayectoria del balón** |
 | Kick far | Con R en toques rápidos frena. Hay que repetir la dirección: el balón queda 200–380 unidades más adelante |
+
+Con Type 3 activo el analógico ya no mueve al jugador: mueve la **cruceta** (el stick táctil sigue generándola en `stick_buttons`; en un mando físico se usa su cruceta) y el analógico hace la media vuelta o el **↓↑**. El R2 sintético del stick lento se omite mientras Type 3 está activo (`pes6_flow_type3_active`), para no pisar el gesto; el R2 físico sigue entregándose.
 
 **Detección de la jugada** (`read_situation`): jugador con `+0x47 < 8`; `+0x16` para balón, saques y
 portero; `0x08A2F667` para quién defiende; `0x08A2FEFF` para el tipo de saque; pausa `0x08A2F5C1`.

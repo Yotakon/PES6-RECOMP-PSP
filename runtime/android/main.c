@@ -897,7 +897,8 @@ static uint32_t stick_buttons(void) {
                                 : d >= STICK_RUN && pes6_settings_current.rim_run ? 0x0200u : 0;
         if (flow_mode()) {
             if (g_flow_rhold) b |= 0x0200u;
-            else if (!g_sprinting && !g_dash_down && d < FLOW_SLOW && g_flow_ctx == FLOW_BALL) b |= PES6_PAD_R2;
+            else if (!g_sprinting && !g_dash_down && d < FLOW_SLOW && g_flow_ctx == FLOW_BALL &&
+                     !pes6_flow_type3_active()) b |= PES6_PAD_R2;   /* Type 3: the stick is the gesture */
         }
         if (pes6_keeper_has_ball()) b &= ~(0x0200u | PES6_PAD_R2);   /* R would drop the ball at his feet */
         if (dx > 0.38f * d) b |= 0x0020; else if (dx < -0.38f * d) b |= 0x0080;

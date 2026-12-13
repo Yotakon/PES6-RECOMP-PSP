@@ -114,6 +114,7 @@ static PFN_vkQueuePresentKHR pf_vkQueuePresentKHR;
 static PFN_vkQueueSubmit pf_vkQueueSubmit;
 static PFN_vkQueueWaitIdle pf_vkQueueWaitIdle;
 static PFN_vkResetCommandPool pf_vkResetCommandPool;
+static PFN_vkResetCommandBuffer pf_vkResetCommandBuffer;
 static PFN_vkResetFences pf_vkResetFences;
 static PFN_vkUnmapMemory pf_vkUnmapMemory;
 static PFN_vkUpdateDescriptorSets pf_vkUpdateDescriptorSets;
@@ -197,6 +198,7 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkQueueSubmit pf_vkQueueSubmit
 #define vkQueueWaitIdle pf_vkQueueWaitIdle
 #define vkResetCommandPool pf_vkResetCommandPool
+#define vkResetCommandBuffer pf_vkResetCommandBuffer
 #define vkResetFences pf_vkResetFences
 #define vkUnmapMemory pf_vkUnmapMemory
 #define vkUpdateDescriptorSets pf_vkUpdateDescriptorSets
@@ -291,6 +293,7 @@ static void vk_resolve(VkInstance inst) {
     pf_vkQueueSubmit = (PFN_vkQueueSubmit)pf_gipa(inst, "vkQueueSubmit");
     pf_vkQueueWaitIdle = (PFN_vkQueueWaitIdle)pf_gipa(inst, "vkQueueWaitIdle");
     pf_vkResetCommandPool = (PFN_vkResetCommandPool)pf_gipa(inst, "vkResetCommandPool");
+    pf_vkResetCommandBuffer = (PFN_vkResetCommandBuffer)pf_gipa(inst, "vkResetCommandBuffer");
     pf_vkResetFences = (PFN_vkResetFences)pf_gipa(inst, "vkResetFences");
     pf_vkUnmapMemory = (PFN_vkUnmapMemory)pf_gipa(inst, "vkUnmapMemory");
     pf_vkUpdateDescriptorSets = (PFN_vkUpdateDescriptorSets)pf_gipa(inst, "vkUpdateDescriptorSets");
@@ -386,6 +389,11 @@ typedef struct {
     VkDeviceSize voff, ssize, toff, vsize;
     VkDeviceSize xoff;               /* bytes written so far */
     VkCommandBuffer upcb;            /* the frame's texture uploads: one command buffer, one submit */
+    VkCommandBuffer dcb[8];          /* the draws' command buffers, made once and reused: allocating them
+                                      * from the pool every frame left the Adreno driver's host memory
+                                      * growing ~2,4 MB/s (PES6_VK_STATS) */
+    int dcb_n;
+    VkCommandBuffer pcb;             /* the present: the same, one per frame slot */
     VkFence ufence;
     int up_open, up_pending;
     int ready;
@@ -1370,6 +1378,12 @@ static int vk_init_frames(void) {
             VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
             ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
             VKOK(vkAllocateCommandBuffers(G.dev, &ai, &f->upcb));
+            VKOK(vkAllocateCommandBuffers(G.dev, &ai, &f->pcb));
+            VkCommandBuffer dcb[8];
+            ai.commandBufferCount = 8;
+            VKOK(vkAllocateCommandBuffers(G.dev, &ai, dcb));
+            memcpy(f->dcb, dcb, sizeof dcb);
+            f->dcb_n = 0;
         }
         if (vk_make_buffer(VK_TSTAGE_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &f->tstage, &f->tmem, &f->tmap) != 0) return -1;
         f->ready = 0;
@@ -1391,6 +1405,7 @@ static void vk_frame_ready(void) {
     if (f->up_open) vk_up_flush();
     vkResetCommandPool(G.dev, f->pool, 0);
     f->up_open = 0;
+    f->dcb_n = 0;
     f->voff = 0;
     f->toff = 0;
 
@@ -2062,11 +2077,18 @@ static void gl_flush(void) {
     rs.xbase = xbase;
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     GL_T(3);                         /* vertex copy */
-    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
     VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = g_xf_nblocks = 0; g_xf_last1 = -1; g_flush_seq++; return; }
-    g_st_cb++;
+    if (f->dcb_n < 8) {
+        cb = f->dcb[f->dcb_n++];
+        vkResetCommandBuffer(cb, 0);
+    } else {                                 /* more flushes than buffers: one of its own (rare) */
+        VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+        ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
+        if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) {
+            g_ncmds = g_nverts = g_xf_nblocks = 0; g_xf_last1 = -1; g_flush_seq++;
+            return;
+        }
+    }
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
@@ -2325,11 +2347,8 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     } else {
         src = t->color;
     }
-    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-    ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
-    VkCommandBuffer cb;
-    if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return;
-    g_st_cb++;
+    VkCommandBuffer cb = f->pcb;
+    vkResetCommandBuffer(cb, 0);
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);

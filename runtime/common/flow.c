@@ -287,7 +287,24 @@ int pes6_flow_find(const char *name) {
 
 static volatile int g_want;          /* an action to start at the next read */
 static const step *g_seq;
-static int g_left, g_type3, g_stick_was;
+static int g_left;
+
+/* Type 3 of the controlled pad, on only while he has the ball (docs/37 §8). g_t3_pad is the pad
+ * whose byte we changed (-1 none), g_t3_saved its original type. The skills' macros keep it
+ * alive for their own sequence too (g_t3_macro), even if the possession state flickers. */
+static int g_t3_pad = -1, g_t3_saved, g_t3_want, g_t3_steady, g_t3_macro;
+static uint32_t g_t3_addr;
+int pes6_flow_type3_active(void) { return g_t3_pad >= 0; }
+
+static void stick3_update(void);
+static int stick3_pad(void);
+static int stick3_has_ball(void);
+static void stick3_open(int pad);
+static void stick3_close(void);
+
+/* A macro's steps count pad reads: at 60 Hz there are twice as many in the same time, so a
+ * two-read press at 30 would last half as long (the correction the R×2 window needs too). */
+static int seq_reads(int n) { return n * (pes6_match_at_60 ? 2 : 1); }
 
 void pes6_flow_start(int action) {
     if ((unsigned)action < A_COUNT && ACT[action].seq) g_want = action;
@@ -297,22 +314,22 @@ void pes6_flow_tap(void) { g_want = -1; }
 
 static void seq_begin(const step *s) {
     g_seq = s;
-    g_left = s->reads;
+    g_left = seq_reads(s->reads);
 }
 
 uint32_t pes6_flow_step(uint32_t buttons, uint32_t *analog) {
+    stick3_update();                             /* Type 3 while the controlled player has the ball */
     const int w = g_want;
     if (w) {
         g_want = 0;
-        if (g_type3) { psp_write8(PES6_PLAYER_STICK_TYPE, (uint8_t)g_stick_was); g_type3 = 0; }
+        g_t3_macro = 0;
         if (w < 0) {
             seq_begin(S_R_TAP);
         } else {
             seq_begin(ACT[w].seq);
-            if (ACT[w].stick3) {                     /* Type 3: d-pad moves, the stick does the moves */
-                g_stick_was = psp_read8(PES6_PLAYER_STICK_TYPE);
-                psp_write8(PES6_PLAYER_STICK_TYPE, 2);
-                g_type3 = 1;
+            if (ACT[w].stick3 && stick3_has_ball()) {   /* the skill's own sequence: force it now */
+                const int pad = stick3_pad();
+                if (pad >= 0) { stick3_close(); stick3_open(pad); g_t3_macro = 1; }
             }
         }
     }
@@ -322,10 +339,10 @@ uint32_t pes6_flow_step(uint32_t buttons, uint32_t *analog) {
     if (--g_left <= 0) {
         g_seq++;
         if (g_seq->reads) {
-            g_left = g_seq->reads;
+            g_left = seq_reads(g_seq->reads);
         } else {
             g_seq = NULL;
-            if (g_type3) { psp_write8(PES6_PLAYER_STICK_TYPE, (uint8_t)g_stick_was); g_type3 = 0; }
+            g_t3_macro = 0;
         }
     }
     return buttons;
@@ -353,6 +370,74 @@ static pes6_chara *controlled(void) {
 static int with_ball(uint8_t state) { return state == 0x02 || state == 0x13 || state == 0x19 || state == 0x40; }
 static int keeper_holds(uint8_t s) {
     return s == 0x81 || s == 0x84 || s == 0x87 || s == 0x91 || s == 0x92 || s == 0x94 || s == 0x95 || s == 0x97;
+}
+
+/* The pad of the player this device controls, or -1. Type 3 is per pad (0x24 bytes each), so
+ * WIRELESS with the local pad 1 must not write pad 0's byte as the old macro did. */
+static int stick3_pad(void) {
+    pes6_chara *c = controlled();
+    if (!c) return -1;
+    const uint32_t i = (uint32_t)(c - pes6_chara_at(0));
+    const uint8_t pad = psp_read8(PES6_PLAYERS + i * PES6_PLAYER_SIZE + PES6_PLAYER_PAD);
+    return pad < 8 ? (int)pad : -1;
+}
+
+static int stick3_scene(void) {
+    const uint32_t sc = pes6_scene();
+    if (sc == PES6_SCENE_MATCH || sc == PES6_SCENE_TRAINING) return 1;
+    return sc == PES6_SCENE_WIRELESS && pes6_game_ovl_loaded();
+}
+
+static int stick3_has_ball(void) {
+    pes6_chara *c = controlled();
+    if (!c) return 0;
+    const uint32_t i = (uint32_t)(c - pes6_chara_at(0));
+    const uint8_t st = psp_read8(PES6_PLAYERS + i * PES6_PLAYER_SIZE + PES6_PLAYER_STATE);
+    return with_ball(st);                       /* the keeper's 0x8x is not a stick move */
+}
+
+static int stick3_log(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("PES6_TYPE3_LOG") != NULL;
+    return on;
+}
+
+static void stick3_close(void) {
+    if (g_t3_pad < 0) return;
+    /* Only undo our own write: if the byte is no longer 3 (the pause menu's Button
+     * Configuration changed it meanwhile), leave the player's choice alone. */
+    if (g_t3_saved != 2 && g_t3_saved >= 0 && g_t3_saved <= 2 && psp_read8(g_t3_addr) == 2)
+        psp_write8(g_t3_addr, (uint8_t)g_t3_saved);
+    if (stick3_log()) fprintf(stderr, "[type3] pad %d -> %d\n", g_t3_pad, g_t3_saved);
+    g_t3_pad = -1;
+}
+
+static void stick3_open(int pad) {
+    if (pad < 0 || pad == g_t3_pad) return;
+    stick3_close();
+    const uint32_t addr = PES6_PLAYER_STICK_TYPE + (uint32_t)pad * 0x24u;
+    const int cur = psp_read8(addr);
+    g_t3_addr = addr;
+    g_t3_saved = cur;
+    if (cur != 2) psp_write8(addr, 2);
+    if (stick3_log()) fprintf(stderr, "[type3] pad %d type %d -> 3 (ball)\n", pad, cur);
+    g_t3_pad = pad;
+}
+
+/* Called once per pad read. On with possession (fast), off after a few reads without it (the
+ * state flickers while dribbling); pause, menus, cut scenes and the end of the match restore it.
+ * A skill macro keeps it until its sequence ends even if possession changes mid-move. */
+static void stick3_update(void) {
+    const int pad = stick3_scene() && !psp_read8(PES6_PAUSED) ? stick3_pad() : -1;
+    const int want = pad >= 0 && stick3_has_ball();
+    const int scale = pes6_match_at_60 ? 2 : 1;
+    if (want != g_t3_want) { g_t3_want = want; g_t3_steady = 0; }
+    const int need = (want ? 2 : 3) * scale;
+    if (g_t3_steady < need) g_t3_steady++;
+    if (g_t3_steady < need) return;
+    if (!want && g_t3_macro) return;              /* the running skill's sequence still needs it */
+    if (want) stick3_open(pad);
+    else stick3_close();
 }
 
 static int g_at_feet;
