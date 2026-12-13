@@ -215,7 +215,11 @@ def esferas_ojos(Q, I, nlat=10, nlon=16, rf=0.95, atras=0.35):
         up = np.cross(n, right)
         up /= np.linalg.norm(up)
         R = rf * r
-        cen = c - n * (atras * r)
+        esc = min(max(min(dz / R, dy / R), 0.25), 1.0) if dz > 0 else 1.0
+        # el globo va detras del hueco: su polo delantero queda en la piel (los lados no son simetricos)
+        win = (np.abs(Q[:, 2] - c[2]) < 1.4 * max(r, 1)) & (np.abs(Q[:, 1] - c[1]) < 1.0 * max(r, 1)) & (Q[:, 0] > 0.4 * Q[:, 0].max())
+        xsup = float(Q[win, 0].max()) if win.any() else c[0]
+        cen = np.array([xsup + 2.0 - R, c[1], c[2]])
         V, UV = [], []
         for i in range(1, nlat):
             th = math.pi * i / nlat                 # 0..pi desde el polo +n
@@ -226,7 +230,9 @@ def esferas_ojos(Q, I, nlat=10, nlon=16, rf=0.95, atras=0.35):
                 V.append(cen + R * d)
                 a = math.sin(th) * math.cos(ph)
                 b = math.sin(th) * math.sin(ph)
-                UV.append((0.5 + 0.5 * a, 0.5 + 0.5 * b))
+                # la parte del globo que se ve por el hueco ocupa toda la textura del ojo
+                UV.append((min(max(0.5 + 0.5 * a / esc, 0.002), 0.998),
+                           min(max(0.5 + 0.5 * b / esc, 0.002), 0.998)))
         top = len(V); V.append(cen + R * n); UV.append((0.5, 0.5))
         bot = len(V); V.append(cen - R * n); UV.append((0.5, 0.0))
         tri = []
@@ -525,6 +531,11 @@ def main():
         off += len(V)
     elif a.ojos_esfera:                  # globo ocular (esfera)
         V, UV, tri = esferas_ojos(transforma(M[2][0]), M[2][2], rf=a.ojos_r)
+        n_ojos = len(V)
+        Ps.append(V)
+        Us.append(UV)
+        Is.append(tri + off)
+        off += len(V)
     elif a.ojos_tex:                     # disco en la cuenca con la textura de la esfera
         V, UV, tri = discos_ojos(transforma(M[2][0]), M[2][2], rf=a.ojos_r, rv=a.ojos_rv,
                                  off=-a.ojos_dentro)
