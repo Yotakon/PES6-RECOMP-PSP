@@ -1,0 +1,41 @@
+name: Descompilador ARM64 (Ghidra)
+
+# Compila el descompilador nativo de Ghidra para Linux ARM64 (aarch64) y lo deja como artefacto, para
+# usarlo en Termux: el binario oficial no trae esa arquitectura y compilarlo en el teléfono choca con
+# BFD (el clang bionic no enlaza el libbfd del prefijo glibc). Aquí el cross de Debian sí trae BFD.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias (cross aarch64 con BFD)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          echo "--- BFD del cross ---"
+          ls /usr/aarch64-linux-gnu/include/bfd.h /usr/aarch64-linux-gnu/lib/libbfd* 2>/dev/null | head
+      - name: Ghidra 11.2 (fuente del descompilador)
+        run: |
+          curl -L --retry 3 -o /tmp/ghidra.zip \
+            https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.2_build/ghidra_11.2_PUBLIC_20240926.zip
+          unzip -q /tmp/ghidra.zip -d /tmp
+          ls -d /tmp/ghidra_11.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp
+      - name: Compilar para aarch64
+        run: |
+          cd /tmp/ghidra_11.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp
+          python3 "$GITHUB_WORKSPACE/tools/ghidra/patch_makefile_aarch64.py" Makefile
+          BFD=/usr/aarch64-linux-gnu
+          make -j2 CXX="aarch64-linux-gnu-g++ -std=c++11" BFDHOME=$BFD \
+               ADDITIONAL_FLAGS="-I$BFD/include" BFDLIB="-L$BFD/lib -lbfd" decompile
+          ls -lh decompile
+      - name: Artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: decompiler-linux-arm64
+          path: /tmp/ghidra_11.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/decompile
+          if-no-files-found: error
