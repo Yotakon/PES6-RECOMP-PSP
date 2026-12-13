@@ -295,3 +295,8 @@ sale slot 127 → **cara 1652** (Ronaldinho, comprobado contra la textura).
 4467), la cara **1700** (slot 175) son **540 v / 385 tri** y su pelo **4641** (mismo slot) **464 v /
 348 tri** con textura **128×64** (sale bien: pelo oscuro rizado sobre negro; el alfa marca el corte).
 Copiados como `ronaldinho.mesh|.png` y `ronaldinho_pelo.mesh|.png` en `mods/faces/` (mapa a 1475).
+
+**Correspondencia pelo = cara + 2892.** Comprobado con las parejas del usuario: cara 1701 → pelo 4593,
+cara 1700 → pelo 4592. El pelo 4592 son **468 v / 337 tri** y su textura 128×64 sale oscura (pelo
+negro rizado; el alfa del fondo va a 0). Copiados como `ronaldinho.mesh|.png` y
+`ronaldinho_pelo.mesh|.png` (mapa a 1475).
