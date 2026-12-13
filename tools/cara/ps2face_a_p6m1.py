@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Cara (o pelo) de PES 2010 PS2 -> P6M1 + PNG para el port.
+
+  ps2face_a_p6m1.py 0_TEXT.AFS ENTRADA SALIDA.mesh [--bloque 0] [--psp-textura]
+
+- La entrada de PES 2010 PS2 es: u32 tamano, 20 bytes a cero y un flujo **zlib**; dentro, un contenedor
+  de bloques (u32 n + offsets): bloque 0 = modelo de la cabeza (trozos VIF, el LOD alto), y una imagen
+  `94 72 85 29` (paleta RGBA de 256 y pixeles PSMT8) que puede ir en el mismo bloque o en otro.
+- El modelo se lee con `tools/ps2/pes6_ps2model.py` (mismo formato que los cuerpos de PES 6 PS2) y se
+  escribe P6M1 (vertices de 32 B) para el gancho de mallas del port (docs/49).
+- La textura se decodifica con `pes6_kbin.image_rgba` (PSMT8 + paleta) y se guarda como PNG.
+- El AFS puede ser un fichero suelto o el propio ISO: `--iso` lee el AFS del LBA que se indique.
+
+Ejemplo (Ronaldinho de PES 2010 PS2, cara 1701 y pelo 4593):
+  ps2face_a_p6m1.py "PES 2010 ....iso" 1701 ronaldinho.mesh --iso-lba 9192
+  ps2face_a_p6m1.py "PES 2010 ....iso" 4593 ronaldinho_pelo.mesh --iso-lba 9192
+"""
+import argparse
+import struct
+import sys
+import zlib
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, __file__.rsplit("/", 3)[0] + "/tools/ps2")
+sys.path.insert(0, "/data/data/com.termux/files/home/PES-PSP/pes2011-ramdump/tools/kits/pes6")
+import pes6_ps2model as P  # noqa: E402
+
+try:
+    import pes6_kbin as K
+except Exception:                       # el decodificador de texturas es opcional
+    K = None
+
+
+def lee_entrada(path, idx, lba=None):
+    f = open(path, "rb")
+    if lba:
+        f.seek(lba * 2048)
+    h = f.read(16)
+    if h[:4] != b"AFS\x00":
+        sys.exit("%s: no es un AFS (usa --iso-lba)" % path)
+    n = struct.unpack_from("<I", h, 4)[0]
+    toc = f.read(n * 8)
+    o, s = struct.unpack_from("<II", toc, 8 * idx)
+    base = lba * 2048 if lba else 0
+    f.seek(base + o + 8)
+    d = f.read(s)
+    f.close()
+    return d
+
+
+def descomprime(d):
+    if len(d) > 26 and d[24:26] in (b"\x78\xda", b"\x78\x9c", b"\x78\x01"):
+        return zlib.decompress(d[24:])
+    return d
+
+
+def bloques(u):
+    n = struct.unpack_from("<I", u, 0)[0]
+    offs = [struct.unpack_from("<I", u, 8 + 4 * i)[0] for i in range(n)] + [len(u)]
+    return [u[offs[i]:offs[i + 1]] for i in range(n)]
+
+
+def modelo_p6m1(m):
+    V, UV, F = [], [], []
+    for c, s in P.ps2_chunks(m):
+        mem, idx = P.chunk_mesh(m, c, s)
+        vs = P.vertices(mem, idx)
+        pos = {}
+        for v in vs:
+            if not v["p"]:
+                continue
+            pos[id(v)] = len(V)
+            V.append(v["p"])
+            t = v["t"] or (0, 0)
+            UV.append((t[0] / 4096.0, t[1] / 4096.0))
+        for run in P.triangle_runs(vs):
+            for k in range(len(run) - 2):
+                tri = [run[k], run[k + 1], run[k + 2]] if k % 2 == 0 else [run[k + 1], run[k], run[k + 2]]
+                try:
+                    F.append([pos[id(x)] for x in tri])
+                except KeyError:
+                    pass
+    return np.array(V, float), np.array(UV, float), np.array(F, int)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("afs", help="0_TEXT.AFS suelto o la ISO")
+    ap.add_argument("entrada", type=int)
+    ap.add_argument("salida")
+    ap.add_argument("--iso-lba", type=int, help="LBA del 0_TEXT.AFS dentro de la ISO (PES 2010 PS2: 9192)")
+    ap.add_argument("--bloque", type=int, default=0, help="bloque del modelo (0 = LOD alto)")
+    ap.add_argument("--imagen", type=int, help="bloque de la textura (por defecto, se busca la firma)")
+    ap.add_argument("--png", help="PNG de salida (por defecto <salida>.png)")
+    a = ap.parse_args()
+
+    u = descomprime(lee_entrada(a.afs, a.entrada, a.iso_lba))
+    bl = bloques(u)
+    print("%d bloques: %s" % (len(bl), [len(b) for b in bl]))
+    P3, T, F = modelo_p6m1(bl[a.bloque])
+    N = np.zeros_like(P3)
+    fn = np.cross(P3[F[:, 1]] - P3[F[:, 0]], P3[F[:, 2]] - P3[F[:, 0]])
+    for k in range(3):
+        np.add.at(N, F[:, k], fn)
+    ln = np.linalg.norm(N, axis=1)
+    ln[ln == 0] = 1
+    N /= ln[:, None]
+    with open(a.salida, "wb") as o:
+        o.write(b"P6M1" + struct.pack("<III", 1, len(P3), len(F)))
+        for i in range(len(P3)):
+            o.write(struct.pack("<8f", *P3[i], *T[i], *N[i]))
+        for t in F:
+            o.write(struct.pack("<3I", *t))
+    print("%s: %d vertices, %d triangulos, y %.0f..%.0f" % (a.salida, len(P3), len(F), P3[:, 1].min(), P3[:, 1].max()))
+
+    png = a.png or a.salida.rsplit(".", 1)[0] + ".png"
+    ib = a.imagen if a.imagen is not None else next((i for i, b in enumerate(bl) if b.find(b"\x94\x72\x85\x29") == 0), None)
+    if ib is None:
+        print("sin textura")
+        return
+    if K is None:
+        sys.exit("hace falta pes6_kbin.py (decodificador de texturas)")
+    im = bl[ib]
+    w, h, rgba = K.image_rgba(im)
+    img = Image.frombytes("RGBA", (w, h), rgba)
+    while max(img.size) < 256:
+        img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
+    img.save(png)
+    print("%s: %dx%d" % (png, img.width, img.height))
+
+
+if __name__ == "__main__":
+    main()

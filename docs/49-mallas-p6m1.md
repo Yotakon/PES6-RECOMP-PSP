@@ -267,3 +267,19 @@ con transferencia de UV del vértice más cercano. Los **huecos de los ojos se c
 la topología). Resultado: la forma sale, pero la UV transferida por vecino más cercano **mezcla
 zonas del atlas** (parches) y el shrink-wrap ingenuo pliega la malla; hace falta correspondencia
 por **puntos de referencia** (comisuras de ojos/boca, nariz, mentón) y RBF, no vecino más cercano.
+
+## Cara de PES 2010 PS2 (13/12/2026)
+
+`tools/cara/ps2face_a_p6m1.py ISO_0TEXT ENTRADA SALIDA.mesh [--iso-lba 9192]` convierte una cara
+(o pelo) de **PES 2010 PS2** a P6M1 + PNG para el port:
+
+- Entrada: **u32 tamaño + 20 bytes a cero + zlib** (no el `00 06 01 00` de la PSP); dentro, bloques
+  (`u32 n` + offsets). Bloque 0 = **modelo** de la cabeza (trozos VIF, LOD alto), y la imagen
+  `94 72 85 29` (**PSMT8**, paleta de 256) en otro bloque.
+- El modelo se lee con `tools/ps2/pes6_ps2model.py` (mismo formato que los cuerpos de PES 6 PS2) y se
+  escribe P6M1; los triángulos salen de `triangle_runs` con la paridad de tira.
+- **Ronaldinho**: cara = entrada **1701** (536 v / 386 tri, textura 64×128), pelo = **4593**
+  (340 v / 245 tri, texturas 128×64 y 64×32). En el 0_TEXT.AFS de PES 2010 PS2 la cara empieza en la
+  entrada **1526** (24 B de cabecera + zlib) y el AFS está en el **LBA 9192** del ISO.
+- El PNG del pelo **sale mal** (blanco con una cruz): su paleta trae el alfa a cero en el orden que
+  usa `image_rgba`; queda por probar el orden ABGR y el CSM1 de 16 bits.
