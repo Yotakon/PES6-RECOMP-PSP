@@ -761,6 +761,8 @@ static void vk_slab_free(int slab, VkDeviceSize off, VkDeviceSize size) {
 }
 
 /* A sampled RGBA image for a texture, in a slab. */
+/* PES6_VK_STATS=1: que objetos crea y destruye Vulkan por segundo (la fuga de host del driver). */
+static uint64_t g_st_tex, g_st_tex_d, g_st_sets, g_st_sets_d, g_st_cb;
 static int vk_tex_image(gl_tex *e, int w, int h, int levels) {
     VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
     ii.imageType = VK_IMAGE_TYPE_2D; ii.format = COLOR_FMT; ii.extent.width = (uint32_t)w; ii.extent.height = (uint32_t)h; ii.extent.depth = 1;
@@ -788,15 +790,17 @@ static int vk_tex_image(gl_tex *e, int w, int h, int levels) {
     vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; vi.subresourceRange.levelCount = (uint32_t)levels; vi.subresourceRange.layerCount = 1;
     VKOK(vkCreateImageView(G.dev, &vi, NULL, &e->view));
     g_tex_bytes += e->ssize;
+    g_st_tex++;
     return 0;
 }
 
 static void vk_drop_tex_image(gl_tex *e) {
+    g_st_tex_d++;
     /* The 16 descriptor sets of the texture come from the shared pool and were never given back: every
      * texture evicted from the cache (the game streams textures) left its sets allocated, and the Adreno
      * driver keeps them in host memory (scudo) forever. That is the leak the GL backend does not have
      * (docs/43). Free them with the image. */
-    if (e->set[0]) { vkFreeDescriptorSets(G.dev, G.dpool, 16, e->set); memset(e->set, 0, sizeof e->set); }
+    if (e->set[0]) { vkFreeDescriptorSets(G.dev, G.dpool, 16, e->set); memset(e->set, 0, sizeof e->set); g_st_sets_d += 16; }
     if (e->view) vkDestroyImageView(G.dev, e->view, NULL);
     if (e->img) vkDestroyImage(G.dev, e->img, NULL);
     if (e->slab) { vk_slab_free(e->slab, e->soff, e->ssize); g_tex_bytes -= e->ssize; e->slab = 0; }
@@ -855,6 +859,7 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
             VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
             ai.descriptorPool = G.dpool; ai.descriptorSetCount = 16; ai.pSetLayouts = l16;
             VKOK(vkAllocateDescriptorSets(G.dev, &ai, e->set));
+            g_st_sets += 16;
         }
         vk_write_sets(e);
     }
@@ -2061,6 +2066,7 @@ static void gl_flush(void) {
     ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
     VkCommandBuffer cb;
     if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) { g_ncmds = g_nverts = g_xf_nblocks = 0; g_xf_last1 = -1; g_flush_seq++; return; }
+    g_st_cb++;
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
@@ -2278,6 +2284,17 @@ static void vk_rot_quad(VkCommandBuffer cb) {
 /* Show a picture on the window: a GPU target (`t`) or w x h RGBA from memory, letterboxed to the
  * picture's shape and filtered. One command buffer: [upload], blit, present. */
 static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh) {
+    if (getenv("PES6_VK_STATS")) {
+        static time_t t; static uint64_t a, b, c, d, e_;
+        const time_t now = time(NULL);
+        if (now != t) {
+            if (t) fprintf(stderr, "[vkstats] tex +%llu/-%llu  sets +%llu/-%llu  cmd buffers +%llu\n",
+                           (unsigned long long)(g_st_tex - a), (unsigned long long)(g_st_tex_d - b),
+                           (unsigned long long)(g_st_sets - c), (unsigned long long)(g_st_sets_d - d),
+                           (unsigned long long)(g_st_cb - e_));
+            t = now; a = g_st_tex; b = g_st_tex_d; c = g_st_sets; d = g_st_sets_d; e_ = g_st_cb;
+        }
+    }
     if (!G.sc) {                     /* the window came back (from the background) but its swapchain could not be made yet: retry */
         if (G.surf) vk_make_swapchain();
         else if (pes6_vk_window) pes6_vk_set_window(pes6_vk_window);
@@ -2312,6 +2329,7 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
     VkCommandBuffer cb;
     if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) return;
+    g_st_cb++;
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
