@@ -1263,12 +1263,12 @@ static float ov_text(float x, float y, float cap, const char *s, float r, float 
         if (OV.n + 6 <= (int)(sizeof OV.v / sizeof OV.v[0])) {
             const float cx = pen + cell_w * 0.5f, cy = y + cell_h * 0.5f;
             const float u0 = (float)(i % FLOW_FONT_COLS * FLOW_FONT_CELL_W) / FLOW_FONT_W;
-            const float v0 = (float)(i / FLOW_FONT_COLS * FLOW_FONT_CELL_H) / FLOW_FONT_H;
+            const float v0 = (float)(i / FLOW_FONT_COLS * FLOW_FONT_CELL_H) / ATLAS_H;   /* the icons sit below */
             for (int k = 0; k < 6; k++) {
                 ov_vert *o = &OV.v[OV.n++];
                 o->x = cx + (X[k] * 2 - 1) * cell_w * 0.5f; o->y = cy + (Y[k] * 2 - 1) * cell_h * 0.5f;
                 o->u = u0 + X[k] * (float)FLOW_FONT_CELL_W / FLOW_FONT_W;
-                o->v = v0 + Y[k] * (float)FLOW_FONT_CELL_H / FLOW_FONT_H;
+                o->v = v0 + Y[k] * (float)FLOW_FONT_CELL_H / ATLAS_H;
                 o->r = r; o->g = g; o->b = b;
                 o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = a;
             }
@@ -1313,8 +1313,8 @@ static void ml_dev_panel_draw(void) {
     if (!OV.tex) font_init();
     OV.n = 0;
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
-    ov_rect(0, 0, W, H, 0.015f, 0.02f, 0.035f, 0.70f);
-    ov_rect(10 * u, 8 * u, W - 20 * u, H - 16 * u, 0.07f, 0.09f, 0.12f, 0.95f);
+    ov_rect(0, 0, W, H, 0.015f, 0.02f, 0.035f, 0.85f);
+    ov_rect(10 * u, 8 * u, W - 20 * u, H - 16 * u, 0.07f, 0.09f, 0.12f, 1.0f);
     ov_rect(10 * u, 8 * u, W - 20 * u, 2.2f * u, 0.86f, 0.71f, 0.30f, 1.0f);
     const char *title = L("PLAYER DEVELOPMENT", "DESARROLLO DE JUGADORES");
     const float tcap = 10.5f * u;
