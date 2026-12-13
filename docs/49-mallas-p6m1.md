@@ -157,3 +157,17 @@ Qué hay en `face_high.fmdl` (medido, coordenadas de la cara):
 - Por eso los ojos se siguen poniendo como **discos de 16 segmentos** en las cuencas de la cabeza
   (`cuencas()`: los bucles de borde a la altura del ojo), con la sclera en el trozo 0.75..1 del
   atlas, `R = 0.90·r` y `0.12·r` por delante para que no se hundan en la cara.
+
+### Hueco del ojo y el fallo del desplazamiento (13/12/2026)
+
+- **Fallo**: en `discos_ojos` el parámetro `off` (cuánto se adelanta el ojo) se **sobrescribía**
+  con el contador de vértices del bucle: el segundo ojo se iba a `c + n·(17·r)` ≈ **2 300
+  unidades** del primero. Eso era el «ojo mal acomodado» del informe, no la posición.
+- **Hueco** (`--ojo-hueco F`, por defecto 0): se quitan los triángulos de la cabeza que tocan una
+  elipse en cada cuenca (0.45·F·r de alto, 0.75·F·r de ancho), como las caras de PSP, que tienen el
+  ojo aparte. Con 0.9 se van **249 de 3 478** triángulos.
+- **Ojo** (`--ojos-r`, `--ojos-rv`): disco **elíptico** (0.85·r × 0.55·r) con la sclera en el trozo
+  0.75..1; queda dentro del hueco y el párpado pintado hace de borde. `--ojos-esfera` prueba un
+  globo (peor: se ve como una bola y el iris se descentra).
+- Datos en el teléfono: `valderrama.mesh` 1 750 v / 3 339 tri + `valderrama_pelo.mesh` 7 222 v.
+  Falta verlo en el juego con la APK `PES6-test-d423a6b`.
