@@ -149,3 +149,18 @@ del personaje y:
 
 El port (`faces.c`) sustituye por la textura del mod la que el juego sube para el jugador (por el hash de
 sus texels); con esto se sabe de dónde sale y qué tamaño tiene (256x128 T8 + mip 128x64).
+
+### La cara: contenedor con dos mallas y textura (12/12/2026)
+
+Las caras del juego son **contenedores** (no sólo textura). Ejemplo, entrada **3000** (zlib normal):
+`{n=3 bloques}` con **dos modelos + la textura**:
+
+- **bloque 1 (malla simple, rígida)**: 3 nodos **0x64, 0x67, 0x73**, trozos con `vtype 0x122` (sin pesos).
+- **bloque 0 (malla deformable)**: 5 nodos **0x64, 0x66, 0x67, 0x73, 0x76**, trozos con `vtype 0x1122`
+  (**con pesos/skinning**). Son las partes que el juego deforma; el constructor de cabeza
+  (`FUN_08841d20`) ajusta precisamente los nodos **0x66, 0x73 y 0x76** y elige la textura de piel.
+- **bloque 2**: la textura (firma `94 72 85 29`), 256×128 T8 + mip 128×64, paleta RGBA de 256.
+
+Las caras 1534-2000 del rango son **texturas** (contenedor K, 2 imágenes + una tabla de 2 KB); las
+caras con malla van en entradas de zlib normal (p. ej. 3000) y traen los dos modelos: el rígido y el
+deformable. La deformación de la cara es, por tanto, **skinning por nodos** (no morphs) en esta versión.
