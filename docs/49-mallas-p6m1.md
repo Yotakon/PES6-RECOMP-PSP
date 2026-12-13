@@ -244,3 +244,18 @@ quitar triángulos concretos: `--quita "i,j,k"` (los números de `preview_malla.
 cabeza + pómulo (sin recorte automático). Solo queda abierto el ojo marcado; el otro conserva su
 párpado y su hueco original. `1856 v / 3588 tri` sin pómulo, `1901 / 3646` con él (el que va al
 teléfono).
+
+**Deformar la cara rígida de PSP sobre la 2021 (idea, 13/12/2026).** La cara de PSP (entrada 2024)
+ya está extraída con `tools/ps2/pes6_models.py`: **368 v / 344 tri**, posiciones en int16
+(y −1310..327), UV 0..1,12 y su textura de **32×64**. Pasos para usarla como base y que se parezca
+a Valderrama **sin mover los ojos**:
+
+1. Alinear las dos cabezas (ya están casi en el mismo espacio: mentón/coronilla).
+2. **Shrink-wrap con suavizado**: para cada vértice del PSP, punto más cercano en la cabeza 2021 y
+   media con sus vecinos (varias pasadas) → la topología y los **huecos de los ojos se conservan**;
+   solo se mueve la piel de alrededor.
+3. **Transferir UV**: cada vértice del PSP toma la UV del vértice 2021 más cercano → la malla pasa a
+   muestrear el atlas de Valderrama (piel, bigote, etc.).
+4. Los ojos se quedan donde están los huecos del PSP (que ya son dos), y detrás se pone el globo.
+
+Ventaja: topología de PSP (2 huecos, ~350 tri) con la forma y la textura de 2021.
