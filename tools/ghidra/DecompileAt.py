@@ -27,7 +27,7 @@ if func is None:
 else:
     iface = DecompInterface()
     iface.openProgram(currentProgram)
-    res = iface.decompileFunction(func, 60, ConsoleTaskMonitor())
+    res = iface.decompileFunction(func, 300, ConsoleTaskMonitor())   # a menu-sized function needs more than a minute
     if not res.decompileCompleted():
         print("decompile failed: %s" % res.getErrorMessage())
     else:

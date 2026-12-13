@@ -193,3 +193,22 @@ implementar. El camino, ya hecho:
 Con ese mapeo, cada importación del overlay de PES 2010 se traduce a la función que el port ya
 tiene recompilada; las que no tienen gemela se implementan desde el C generado (`pes2010_funcs.c`)
 sobre las primitivas del port. Es el camino para traer la pantalla nativa sin cargar código ajeno.
+
+### Revisión contra el código Allegrex: la lógica PS2 era correcta (13/12/2026)
+
+El mismo motor en PES 2010 PSP se lee mucho mejor (misma ISA que el port), así que sirve para
+comprobar lo que se portó del PS2:
+
+- **La tabla es la misma.** En `fantasista.ovl` de PES 2010 PSP, offset `0x98938` (virtual
+  `0x090839B8`), están las **6 curvas × 30 `int16` idénticas byte a byte** a las del PS2
+  (`0xBC5D40`): 125, 125…, 500, 142…, 55, 55… Comprobado con un `cmp` de las dos tablas.
+- **La fórmula es la misma.** `FUN_090137E0` (la que usa la tabla) hace lo que `0xB4C220`/`0xB46FA0`:
+  índice de curva `[registro+0x22] − 1`, edad base de los bits de `[registro+0x3D]`, lee
+  `curva[edad]`, y `stat + entrada/100` con **tope 99** (y mínimo 1). Ningún error en lo portado; la
+  única diferencia es de forma: el PSP aplica la entrada de un año por llamada y el port suma las
+  entradas entre la edad guardada y la actual, que es lo mismo cuando pasa un año.
+- **La tabla de 26 bytes por jugador de la ML (`root + 0x252A2`) no es la EXP.** `league_common.ovl`
+  (`0x08D524C8`) la lee como **forma/condición**: `índice*0x1A + equipo*4`, el nibble alto a la ficha
+  `+0x40` y tres bits a `+0x41`, y `[1]` a `+0x42` según el modo; índice < 0x400 (1024 jugadores).
+  Es decir, la PSP no guarda la EXP por cualidad y el sidecar del port sigue siendo necesario; queda
+  corregida la hipótesis que la tomaba por la tabla de desarrollo.
