@@ -290,3 +290,8 @@ En el `0_TEXT.AFS` de PES 2010 PS2 las caras empiezan en la entrada **1526** y l
 (comprobado: 333 pelos seguidos desde 4467). El número de cara que se usa en los facepacks no es la
 entrada del AFS: **slot = entrada_pelo − 4467 + 1** y la **cara = 1526 + slot − 1**. Para el pelo 4593
 sale slot 127 → **cara 1652** (Ronaldinho, comprobado contra la textura).
+
+**Cara 1700 y pelo 4641 (13/12/2026).** Con la numeración del AFS (caras desde 1526, pelos desde
+4467), la cara **1700** (slot 175) son **540 v / 385 tri** y su pelo **4641** (mismo slot) **464 v /
+348 tri** con textura **128×64** (sale bien: pelo oscuro rizado sobre negro; el alfa marca el corte).
+Copiados como `ronaldinho.mesh|.png` y `ronaldinho_pelo.mesh|.png` en `mods/faces/` (mapa a 1475).
