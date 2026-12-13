@@ -119,3 +119,17 @@ El pelo de PES 2021 es `hair_high.fmdl` (4 mallas, 7 222 v / 8 624 tri, `hair_pa
   `PES6_PELO=0` lo apaga para comparar.
 - Resultado: `valderrama_pelo.mesh` (7 222 v) + `valderrama_pelo.png` (512). Falta verlo en el
   juego: el pelo son tarjetas planas y con blending del juego puede necesitar orden o dos pasadas.
+
+### Orientación (13/12/2026)
+
+En la primera prueba en el juego (Adebayor, APK de `6367c8a`) la cabeza salía **de cabeza**: el
+espacio de la cara del juego va con **Y hacia abajo**, así que hay que **espejar Y** y encajar la
+altura en la cara de PES 6 PSP, que va de **mentón +222 a coronilla −1 320**:
+
+- `fmdl_face.py --alinea-psp`: `chin, crown = min/max(Y)`; `escala = 1542 / (crown - chin)`;
+  `Y' = 222 - (Y - chin) * escala`, y `N.y = -N.y` (es un espejo).
+- `fmdl_pelo.py --alinea FACE_HIGH.fmdl`: calcula el mismo `chin/crown/escala` con la malla de la
+  cabeza y aplica la misma fórmula al pelo, para que vayan juntos.
+
+Con Valderrama: escala Y 1.0239, cara **y −1320..222**, pelo **y −1958..459** (cuelga por debajo
+de la barbilla). `valderrama.mesh` 1 819 v / 3 510 tri, `valderrama_pelo.mesh` 7 222 v / 8 624 tri.
