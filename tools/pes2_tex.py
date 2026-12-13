@@ -196,7 +196,7 @@ def decode_psp(img, flip):
     return w, h, rgba
 
 
-def decode(img, use_csm1=True, flip=False, force_psp=False, bgr=True):
+def decode(img, use_csm1=True, flip=False, force_psp=False, bgr=False):
     """A decompressed widget -> (w, h, RGBA bytes)."""
     if img[:4] != IMG_MAGIC:
         raise ValueError("no 94 72 85 29 magic")
@@ -253,7 +253,7 @@ def main():
     ap.add_argument("--no-csm1", action="store_true")
     ap.add_argument("--flip", action="store_true")
     ap.add_argument("--raw", action="store_true")
-    ap.add_argument("--rgba", action="store_true", help="paleta RGBA (modo PS2) en vez de BGR+I")
+    ap.add_argument("--bgr", action="store_true", help="paleta BGR+I (GGS) en vez de RGBA, que es el modo de estas")
     ap.add_argument("--psp", action="store_true", help="forzar la cabecera de PSP (si el tamaño no cuadra)")
     a = ap.parse_args()
 
@@ -276,7 +276,7 @@ def main():
             open(out, "wb").write(img)
             print("  %d %s (raw %d bytes)" % (i, names[i], len(img)))
             return 0
-        w, h, rgba = decode(img, not a.no_csm1, a.flip, a.psp, not a.rgba)
+        w, h, rgba = decode(img, not a.no_csm1, a.flip, a.psp, a.bgr)
         png_write(out, w, h, rgba)
         print("  %d %s -> %s (%dx%d)" % (i, names[i], out, w, h))
         return 0
@@ -291,7 +291,7 @@ def main():
                 open(os.path.join(outdir, "%02d_%s.raw" % (i, n)), "wb").write(img)
                 ok += 1
                 continue
-            w, h, rgba = decode(img, not a.no_csm1, a.flip, a.psp, not a.rgba)
+            w, h, rgba = decode(img, not a.no_csm1, a.flip, a.psp, a.bgr)
             png_write(os.path.join(outdir, "%02d_%s.png" % (i, n)), w, h, rgba)
             ok += 1
         except Exception as ex:
