@@ -176,13 +176,23 @@ def decode_psp(img, flip):
     else:
         raise ValueError("PSP texels do not fit %dx%d" % (w, h))
     idx = psp_unswizzle4(img[tex_at:], w, h) if fmt == 4 else psp_unswizzle8(img[tex_at:], w, h)
+    # The palette is 16 entries: 32 bits each when it is RGBA (64 B) or 16 bits when it is the
+    # GS's RGBA5551 (32 B, which is what these widgets use: reading them as RGBA gives black).
+    pal16 = img[pal_at:pal_at + 32]
+    use5551 = len(pal16) == 32 and img[pal_at + 3] == 0 and img[pal_at + 7] == 0
     rgba = bytearray(w * h * 4)
     for y in range(h):
         sy = h - 1 - y if flip else y
         for x in range(w):
-            i = idx[sy * w + x] & 0xF                      # 16 colours
-            r, g, b, a = img[pal_at + i * 4:pal_at + i * 4 + 4]
-            rgba[(y * w + x) * 4:(y * w + x) * 4 + 4] = bytes((r, g, b, 255 if a == 0x80 else a))
+            i = idx[sy * w + x] & 0xF
+            if use5551:
+                v = struct.unpack_from("<H", pal16, i * 2)[0]
+                r, g, b = (v & 0x1F) << 3, ((v >> 5) & 0x1F) << 3, ((v >> 10) & 0x1F) << 3
+                a = 255 if v & 0x8000 else 0
+            else:
+                r, g, b, a = img[pal_at + i * 4:pal_at + i * 4 + 4]
+                a = 255 if a == 0x80 else a
+            rgba[(y * w + x) * 4:(y * w + x) * 4 + 4] = bytes((r, g, b, a))
     return w, h, rgba
 
 

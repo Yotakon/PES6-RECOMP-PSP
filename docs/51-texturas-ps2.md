@@ -90,3 +90,10 @@ a byte y compararla con la imagen que el juego dibuja (o con el volcado del GE, 
   `PES6_TEX_DUMP` vuelca a PAM exactamente lo que sube. Para fijar la paleta de los widgets del
   `s_text` de PSP, lo más corto es volcar una de esas imágenes desde el menú de la ML y compararla con
   lo que saca `tools/pes2_tex.py` (que ya lista los 50 widgets y acierta tamaños).
+
+**Resuelto a medias y con el GE como referencia (13/12/2026).** Las cabeceras de los widgets del
+`s_text` de PSP traen los texels en `+0x10` y la **paleta en `+0x12`** (aquí `0x440` y `0x40`), con
+el tamaño en `+0x14/+0x16` (128×128). La paleta que funciona es de **16 colores en RGBA5551**
+(32 B); leída como RGBA de 32 bits sale todo negro — que es justo lo que pasaba. `tools/pes2_tex.py`
+ya decodifica así el widget `lc_icon_c` (PNG con contenido); falta contrastar los colores y el orden
+de índices con una captura del juego.
