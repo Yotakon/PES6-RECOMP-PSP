@@ -53,6 +53,35 @@ static int64_t member_room(FILE *iso, int64_t afs_off, uint32_t slot) {
     return -1;
 }
 
+/* Un miembro mas grande que su hueco: se sirve como extent virtual (sector fuera de la imagen) y se
+ * reescribe su entrada en la ITOC (slot 0 del .afs) para que el juego lo abra ahi. Asi un .bin puede
+ * crecer sin recortar el contenido (docs/48). */
+static int relocate_member(FILE *iso, int64_t afs_off, uint32_t slot, const uint8_t *data, long len) {
+    const uint32_t start = slot * (AFS_SLOT / AFS_SECTOR);
+    uint8_t dir[AFS_SLOT];
+    uint32_t first = UINT32_MAX;
+    static uint32_t virt = 0x70000000u;        /* sectores muy por encima de cualquier imagen */
+    for (int64_t at = 0; at < (int64_t)first * AFS_SECTOR; at += AFS_SLOT) {
+        if (fseek(iso, (long)(afs_off + at), SEEK_SET) != 0 ||
+            fread(dir, 1, sizeof dir, iso) != sizeof dir) return 0;
+        for (size_t i = 0; i + 8 <= sizeof dir; i += 8) {
+            uint32_t s = dir[i] | dir[i + 1] << 8 | dir[i + 2] << 16 | (uint32_t)dir[i + 3] << 24;
+            uint32_t n = dir[i + 4] | dir[i + 5] << 8 | dir[i + 6] << 16 | (uint32_t)dir[i + 7] << 24;
+            if (s == start && n) {
+                const uint32_t lbn = virt++;
+                const uint32_t sectors = (uint32_t)((len + AFS_SECTOR - 1) / AFS_SECTOR);
+                uint8_t e[8];
+                e[0] = (uint8_t)lbn; e[1] = (uint8_t)(lbn >> 8); e[2] = (uint8_t)(lbn >> 16); e[3] = (uint8_t)(lbn >> 24);
+                e[4] = (uint8_t)sectors; e[5] = (uint8_t)(sectors >> 8); e[6] = (uint8_t)(sectors >> 16); e[7] = (uint8_t)(sectors >> 24);
+                if (psp_io_disc_virtual(lbn, data, (uint32_t)len) != 0) return 0;
+                return psp_io_disc_patch(afs_off + at + (int64_t)i, e, 8) == 0;
+            }
+            if (n && s < first) first = s;
+        }
+    }
+    return 0;
+}
+
 static int load_archive(const char *dir, const char *archive) {
     char path[1024];
     snprintf(path, sizeof path, "PSP_GAME/USRDIR/%s", archive);
@@ -75,9 +104,17 @@ static int load_archive(const char *dir, const char *archive) {
         long len;
         uint8_t *data = read_file(path, &len);
         const int64_t room = member_room(iso, afs_off, (uint32_t)slot);
-        if (!data || room < 0 || len > room || (int64_t)slot * AFS_SLOT + len > afs_size) {
+        if (!data || room < 0 || (int64_t)slot * AFS_SLOT + len > afs_size) {
             fprintf(stderr, "[afs] %s: skipped (%s)\n", path,
-                    !data ? "unreadable" : room < 0 ? "no member starts at that slot" : "larger than the member");
+                    !data ? "unreadable" : room < 0 ? "no member starts at that slot" : "outside the archive");
+        } else if (len > room) {
+            if (relocate_member(iso, afs_off, (uint32_t)slot, data, len)) {
+                fprintf(stderr, "[afs] %s: %ld B (hueco %lld), ampliado con extent virtual\n",
+                        path, len, (long long)room);
+                n++;
+            } else {
+                fprintf(stderr, "[afs] %s: skipped (larger than the member and no room to move it)\n", path);
+            }
         } else if (psp_io_disc_patch(afs_off + (int64_t)slot * AFS_SLOT, data, (uint32_t)len) == 0) {
             n++;
         }
