@@ -374,3 +374,33 @@ id_pelo y los archivos**: cara `E` → **1533 + id_cara**, pelo → **3600 + id_
   compartida para decodificarla.
 - La **3664** (pelo) descomprime a 30 336 B y su textura es **T8 con paleta propia** (128×128): se
   decodifica bien con `pes6_kbin` y es el pelo rizado oscuro de Ronaldinho.
+
+## Texturas T4 de las caras de PES 2011–2014 PSP: paleta y `bufw` (13/12/2026)
+
+La entrada de la cara (p. ej. 1597 de PES 2011 PSP: 23 584 B en 2 bloques, textura en 15328) es
+**128×128 T4** y no se deja ver porque falta la paleta. Lo que hay que probar, por orden:
+
+- **La paleta de una T4 son 16 colores, no 256.** En PSP el CLUT se sube casi siempre como
+  **RGBA5551 de 16 bits** (16 × 2 = **32 bytes**), y eso explica que «los 64 B tras la cabecera no
+  sean RGBA»: leídos como 4 B por color salen colores basura. Leerlos como 16 entradas `u16`
+  (`0x8000 | B<<10 | G<<5 | R`, alfa 1 bit) y expandir a RGBA. Si aun así sale mal, probar 32
+  entradas de 16 bits (64 B) y 16 de 32 bits.
+- **`bufw` es el ancho de fila en unidades de 16 bytes, no el ancho en texels.** Para una T4 de
+  128 de ancho: 128/2 = 64 B por fila → `bufw = 4`. Si el juego guarda la textura con la fila
+  rellenada a 128 B (por ejemplo por alineación a 256 de ancho), el `bufw` real es **8** y con 4 la
+  imagen sale cortada en diagonal. Hay que dejar el parámetro y probar 4 y 8.
+- **Swizzle.** El TEX0 del GE puede venir con el bit de swizzle (bloques 16×8); si la imagen sale
+  «a cuadros», deshacerlo con ese patrón antes que nada.
+
+Dónde está el valor de verdad: el **TEX0 que escribe el juego** al subir la cara (en el EBOOT o en
+el overlay de edición). En el port se ve en el estado del GE (`st->bufw`, `fmt`, `swizzled` de
+`runtime/common/ge.c`) —una línea de log por textura de cara lo da sin adivinar—; en PPSSPP, el
+visor de texturas del depurador. Las herramientas de la comunidad que ya las abren son el «Face
+viewer tool» de canapozzo88 (exporta DDS/PNG) y **`moth1995/PES_WE_11_14_OF_Editor`** (importa y
+exporta caras/pelos .bin/.str de PS2 y PSP), y confirman que el contenedor de 2011–2014 lleva
+**modelo + animación + textura**; en algunas versiones la textura va como **PNG** dentro del
+contenedor, no como T4 cruda, así que conviene mirar la firma (`89 50 4E 47`) antes de pelearse con
+el `bufw`.
+
+Referencia de tamaños de la saga en PSP: WE 2008 PSP usa caras **32×64 T8** y **16×32 T8**; PES 2011
+PSP ya **128×128 T4**; el pelo de 2011 va aparte y es **T8 con paleta propia** (128×128).
