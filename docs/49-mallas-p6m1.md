@@ -259,3 +259,11 @@ a Valderrama **sin mover los ojos**:
 4. Los ojos se quedan donde están los huecos del PSP (que ya son dos), y detrás se pone el globo.
 
 Ventaja: topología de PSP (2 huecos, ~350 tri) con la forma y la textura de 2021.
+
+**Primera prueba del warp PSP→2021 (13/12/2026).** `tools/cara/psp_a_2021.py PSP.mesh CABEZA.mesh
+SALIDA.mesh [--rigido] [--iter N] [--mezcla F]`: escala por cajas (x1.09, y1.02, z1.06) y
+shrink-wrap al vértice 2021 más cercano, suavizando con los vecinos (6 pasadas, error 70 unidades),
+con transferencia de UV del vértice más cercano. Los **huecos de los ojos se conservan** (no se toca
+la topología). Resultado: la forma sale, pero la UV transferida por vecino más cercano **mezcla
+zonas del atlas** (parches) y el shrink-wrap ingenuo pliega la malla; hace falta correspondencia
+por **puntos de referencia** (comisuras de ojos/boca, nariz, mentón) y RBF, no vecino más cercano.
