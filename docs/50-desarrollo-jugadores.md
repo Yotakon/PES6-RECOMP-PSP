@@ -139,7 +139,8 @@ PES6_ML_DEV_LOG=1     una línea por jugador
 ## Lo que falta
 
 1. **Ritmo de la EXP**: el PS2 la acumula por semana y la reparte entre las cualidades que entrena;
-   aquí se reparte a las 26 por igual. Falta ligar el reparto a la posición y al entrenamiento.
+   aquí se reparte a las 26 por igual. Falta ligar el reparto a la posición, al entrenamiento y al
+   **nivel de juego** (la dificultad de la ML debería escalar lo que se gana).
 2. **Tabla de la ML**: el bloque de liga guarda 26 bytes por jugador en `+0x252A2` (PS2). Si la PSP
    tiene la misma tabla y es la que pintan las pantallas de la ML, hay que escribir ahí también
    (hace falta un `ml_dump` de la PSP: `PES6_ML_DUMP=1` en `env.txt`, entrar en la ML).
