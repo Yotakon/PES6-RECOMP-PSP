@@ -311,3 +311,10 @@ modelo dentro es **PS2 VIF**: se convierte igual (**540 v / 385 tri**), idéntic
 Los ojos y la boca son dos trozos de **20 vértices** dentro del bloque 0 (0x2e60 y 0x30c0) y van
 incluidos en la malla; si en el juego no se ven, el siguiente paso es mirar el filtrado por hueso de
 `Converter.kt` (`xbone`/`chunks.filter`) y la plantilla de UV de ojo que usa para Xbox.
+
+**LOD y piezas ocultas de la cara 1700 (13/12/2026).** Bloque 0 (el que usa el conversor) = **540 v /
+385 tri**; bloque 1 = 356 v / 273 tri → el 0 es el **mayor detalle**. El bloque 0 tiene **una sola
+matriz** (identidad): la cara es rígida, y los trozos de **ojos (0x2e60) y boca (0x30c0), 20 vértices
+cada uno**, son **piezas de morph** (el conversor de Xbox las separa por rangos de morph en
+`Converter.kt`); en reposo quedan dentro de la cabeza y no se ven. La piel que se ve es el trozo de
+la cabeza, con los ojos pintados cerrados, igual que en las caras de PES 6 PSP.
