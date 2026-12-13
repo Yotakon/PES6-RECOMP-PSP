@@ -2,7 +2,7 @@
 # Uso: -postScript Xrefs.py 0x0882331c
 args = getScriptArgs()
 addr = toAddr(args[0])
-refs = getReferenceManager().getReferencesTo(addr)
+refs = currentProgram.getReferenceManager().getReferencesTo(addr)
 n = 0
 for r in refs:
     frm = r.getFromAddress()

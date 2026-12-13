@@ -176,3 +176,13 @@ Qué hay en `face_high.fmdl` (medido, coordenadas de la cara):
 delante; el hueco de la cabeza es pequeño (0.34·F·r de alto, 0.56·F·r de ancho, F 0.7 → 56
 triángulos fuera) y el disco es mayor (1.0·r × 0.65·r) para que lo tape y no se vea el interior de
 la cabeza. Esos son ya los valores por defecto de `fmdl_face.py` con `--ojos-tex`.
+
+**La cabeza 2021 ya tiene un hueco de ojo (13/12/2026).** Buscando los bucles de borde de la malla
+aparece **un** hueco real (2 733, −357, +188, r 139, 22 vértices); el otro lado está cerrado. Por eso
+solo se abre el hueco que falta: `--ojo-hueco` **no toca un ojo que ya tiene borde**
+(`min dist(borde, centro) < 0.5·r`), y el ojo va **metido** 0.2·r, disco 1.05·r × 0.7·r. Así los dos
+ojos quedan dentro de la cuenca, con el párpado pintado de borde y sin sobresalir.
+
+Esto es además el camino para lo que pide el usuario (deformar la malla rígida de la cara de PSP
+sobre la de Valderrama para saber dónde van los ojos): la referencia buena son los **huecos** de la
+malla, que ya coinciden con los párpados pintados.

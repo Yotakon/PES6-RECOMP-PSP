@@ -336,13 +336,13 @@ def main():
     ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
     ap.add_argument("--ojos-off", default="0,0,0",
                     help="desplazamiento de la malla de ojos (x,y,z en unidades de la cara)")
-    ap.add_argument("--ojos-dentro", type=float, default=0.15,
+    ap.add_argument("--ojos-dentro", type=float, default=0.20,
                     help="cuanto se mete el ojo hacia dentro (factor de r; 0 = en el plano)")
     ap.add_argument("--ojo-hueco", type=float, default=0.7,
                     help="abre un hueco en la cabeza en cada cuenca (factor del radio; 1.0 = el bucle). "
                          "Las caras de PSP tienen hueco en los ojos y los pinta la textura")
-    ap.add_argument("--ojos-r", type=float, default=1.0, help="radio horizontal del ojo (factor de r)")
-    ap.add_argument("--ojos-rv", type=float, default=0.65, help="radio vertical del ojo (factor de r)")
+    ap.add_argument("--ojos-r", type=float, default=1.05, help="radio horizontal del ojo (factor de r)")
+    ap.add_argument("--ojos-rv", type=float, default=0.70, help="radio vertical del ojo (factor de r)")
     ap.add_argument("--ojos-esfera", action="store_true", help="globo ocular (esfera) en vez del disco")
     ap.add_argument("--ojos-centra", action="store_true",
                     help="centra cada tarjeta de ojos en su cuenca (la del FMDL viene asimetrica)")
@@ -360,7 +360,14 @@ def main():
         cs2 = cuencas(Q2, M[2][2])
         I2t = M[2][2]
         keep = np.ones(len(I2t), bool)
+        # los huecos que ya existen en la malla no se tocan (el ojo de un lado suele estar abierto)
+        e2 = np.sort(np.concatenate([I2t[:, [0, 1]], I2t[:, [1, 2]], I2t[:, [2, 0]]]), axis=1)
+        uq2, cn2 = np.unique(e2, axis=0, return_counts=True)
+        bd2 = Q2[np.unique(uq2[cn2 == 1].ravel())] if len(uq2) else np.zeros((0, 3))
         for cen, r in cs2:
+            if len(bd2) and np.min(np.linalg.norm(bd2 - cen, axis=1)) < 0.5 * r:
+                print("ojo (%.0f, %.0f) ya tiene hueco" % (cen[1], cen[2]))
+                continue
             dyv = (Q2[:, 1] - cen[1]) / (0.34 * a.ojo_hueco * r)
             dzv = (Q2[:, 2] - cen[2]) / (0.56 * a.ojo_hueco * r)
             inside = (dyv * dyv + dzv * dzv < 1.0) & (Q2[:, 0] > cen[0] - 2.0 * r)
