@@ -29,13 +29,15 @@ jobs:
         run: |
           cd /tmp/ghidra_11.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp
           python3 "$GITHUB_WORKSPACE/tools/ghidra/patch_makefile_aarch64.py" Makefile
-          BFD=/usr/aarch64-linux-gnu
-          make -j2 CXX="aarch64-linux-gnu-g++ -std=c++11" BFDHOME=$BFD \
-               ADDITIONAL_FLAGS="-I$BFD/include" BFDLIB="-L$BFD/lib -lbfd" decompile
-          ls -lh decompile
+          # El modo plugin de Ghidra (ghidra_opt) NO usa BFD: lleva loadimage_ghidra, no
+          # loadimage_bfd. El BFD solo lo necesita el decompilador de linea de comandos.
+          make -j2 CXX="aarch64-linux-gnu-g++ -std=c++11" ghidra_opt sleigh_opt
+          ls -lh ghidra_opt sleigh_opt
       - name: Artefacto
         uses: actions/upload-artifact@v4
         with:
           name: decompiler-linux-arm64
-          path: /tmp/ghidra_11.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/decompile
+          path: |
+            /tmp/ghidra_11.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/ghidra_opt
+            /tmp/ghidra_11.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/sleigh_opt
           if-no-files-found: error
