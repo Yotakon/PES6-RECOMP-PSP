@@ -1960,6 +1960,7 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns) {
 /* ---- a mesh from the mods in place of the game's (docs/48, docs/49) ------------------------- */
 static pes6_ge_mesh_fn g_mesh;
 static int g_mesh_skip;                 /* the rest of this model instance is hidden */
+static int g_mesh_skinned;              /* la primitiva actual lleva huesos (cuerpo animado) */
 static uint32_t g_mesh_node;            /* ...but only this node (the head): eyes, ears and brows of the
                                          * game keep being drawn (they are animated and textured) */
 static int g_mesh_skipped;
@@ -1972,6 +1973,7 @@ static float g_mesh_rot[3];
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
 pes6_ge_mesh_fn pes6_ge_mesh_current(void) { return g_mesh; }
 uint32_t pes6_ge_node(void) { return g_mesh_node; }
+int pes6_ge_skinned(void) { return g_mesh_skinned; }
 int pes6_ge_bones(const float **m) { *m = S.bone; return S.bone_n; }
 static uint32_t g_node;                     /* node of the model being drawn (PES6_BONE_LOG) */
 static void set_node_job(uint64_t node, uint64_t unused) { (void)unused; g_node = (uint32_t)node; }
@@ -2175,6 +2177,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             }
         }
 
+        g_mesh_skinned = f.wt != 0 && f.nweights > 0;   /* primitiva con huesos: cuerpo de jugador */
         const pes6_ge_mesh *sub = NULL;
         if (g_mesh && !g_mesh_skip) {
             if (!g_mesh_env) mesh_env();

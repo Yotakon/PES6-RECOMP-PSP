@@ -172,7 +172,14 @@ static int build(uint32_t node) {
                 fprintf(stderr, "\n");
                 for (int s = 0; s < c0->n1 + c0->n2 && s < 8; s++) {
                     float mm[16];
-                    if (gb && s < gn) { const float *g = gb + s * 12; mm[12] = g[9]; mm[13] = g[10]; mm[14] = g[11]; }
+                    if (gb && s < gn) {
+                        const float *g = gb + s * 12;
+                        memset(mm, 0, sizeof mm);
+                        mm[0] = g[0]; mm[1] = g[1]; mm[2] = g[2];
+                        mm[4] = g[3]; mm[5] = g[4]; mm[6] = g[5];
+                        mm[8] = g[6]; mm[9] = g[7]; mm[10] = g[8];
+                        mm[12] = g[9]; mm[13] = g[10]; mm[14] = g[11]; mm[15] = 1.0f;
+                    }
                     else { slot_matrix(mm, m, c0, t1, s); }
                     if (s == 0 || s == 3) {          /* las dos ranuras del vertice 0, enteras */
                         fprintf(stderr, "[ps2pose]     ranura %d:", s);
@@ -197,6 +204,9 @@ static const pes6_ge_mesh *hook(uint32_t texaddr, int w, int h) {
      * hook se llama para TODA primitiva texturada (estadio, público…): sin este filtro el estadio se
      * dibujaba con la malla del cuerpo (la cámara aparecía dentro de la grada, informe del usuario). */
     if (w != 256 || h != 128) return NULL;
+    /* Y solo si va con huesos: el estadio, el publico y los menus tambien usan texturas de
+     * 256x128; sustituirlos dejaba el partido sin imagen (informe del usuario, 13/12). */
+    if (!pes6_ge_skinned()) return NULL;
     const uint32_t node = pes6_ge_node();
     if (!build(node)) return NULL;
     static pes6_ge_mesh out[PS2_NODES];
