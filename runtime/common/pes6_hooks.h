@@ -35,10 +35,6 @@ PES6_HOOK(shot_kick, "game.ovl", 0x08EED288u, "shot: the kick (ball speed and li
  * time at 60 Hz) or a fixed speed from 33 places (twice as fast at 60 Hz; rules.c) */
 PES6_HOOK(screen_fade, "EBOOT.elf", 0x08820788u, "screen: fade in or out by a speed a step")
 
-/* renderer: sube a la GE los huesos de un trozo (tabla 1 y tabla 2 del rig). Aqui el global
- * *_DAT_089e3b2c apunta a las dos tablas de matrices; en el dibujo ya vale 0 (ps2body, docs/48) */
-PES6_HOOK(chunk_bones, "EBOOT.elf", 0x0882331Cu, "renderer: huesos de un trozo")
-
 /* renderer: draws one model instance (model, ?, 4x4 matrix) in a display list of its own,
  * run there and then; faces.c knows from it which player is being drawn */
 PES6_HOOK(model_render, "EBOOT.elf", 0x08816418u, "renderer: one model instance")
