@@ -20,6 +20,14 @@ struct pes6_at3 {
     AVFrame *frame;
     uint8_t *in;
     int in_cap;
+    /* Bounded queue of packets waiting for the decoder. FFmpeg only accepts a packet when its
+     * internal queue has room (EAGAIN otherwise): sending one per call while a frame is pending
+     * made the queue grow (the RSS leak) and receiving first dropped the new packet (the cuts).
+     * A few packets are kept, sent as the decoder accepts them, and the oldest is dropped only if
+     * the queue ever fills (never in practice). */
+    uint8_t *pq[8];
+    int pq_len[8];
+    int pq_rd, pq_wr, pq_n;
 };
 
 pes6_at3 *pes6_at3_open(int plus, int channels, int sample_rate, int frame_bytes,
@@ -51,6 +59,7 @@ void pes6_at3_close(pes6_at3 *d) {
     if (d->ctx) avcodec_free_context(&d->ctx);
     if (d->pkt) av_packet_free(&d->pkt);
     if (d->frame) av_frame_free(&d->frame);
+    for (int i = 0; i < 8; i++) free(d->pq[i]);
     free(d->in);
     free(d);
 }
@@ -60,48 +69,8 @@ static int16_t to_s16(float v) {
     return (int16_t)(v > 32767.0f ? 32767 : v < -32768.0f ? -32768 : (int)v);
 }
 
-int pes6_at3_decode(pes6_at3 *d, const uint8_t *frame, int len, int16_t *out, int max_samples) {
-    if (!d || len <= 0) return 0;
-    if (len + AV_INPUT_BUFFER_PADDING_SIZE > d->in_cap) {
-        free(d->in);
-        d->in_cap = len + AV_INPUT_BUFFER_PADDING_SIZE;
-        d->in = (uint8_t *)malloc((size_t)d->in_cap);
-        if (!d->in) { d->in_cap = 0; return 0; }
-    }
-    /* FFmpeg keeps the packets it has been given until a frame comes out: sending one per call while
-     * the decoder is still holding one made its queue grow (the RSS climbed ~2 MB/s with the music).
-     * Take the pending frame first; only when there is none is the packet sent. */
-    if (avcodec_receive_frame(d->ctx, d->frame) == 0) {
-        const AVFrame *fp = d->frame;
-        int np = fp->nb_samples < max_samples ? fp->nb_samples : max_samples;
-        const int ch = fp->ch_layout.nb_channels;
-        for (int i = 0; i < np; i++) {
-            int16_t l, r;
-            if (fp->format == AV_SAMPLE_FMT_FLTP) {
-                l = to_s16(((const float *)fp->data[0])[i]);
-                r = ch > 1 ? to_s16(((const float *)fp->data[1])[i]) : l;
-            } else if (fp->format == AV_SAMPLE_FMT_FLT) {
-                l = to_s16(((const float *)fp->data[0])[i * ch]);
-                r = ch > 1 ? to_s16(((const float *)fp->data[0])[i * ch + 1]) : l;
-            } else if (fp->format == AV_SAMPLE_FMT_S16P) {
-                l = ((const int16_t *)fp->data[0])[i];
-                r = ch > 1 ? ((const int16_t *)fp->data[1])[i] : l;
-            } else {
-                l = r = 0;
-            }
-            out[i * 2] = l;
-            out[i * 2 + 1] = r;
-        }
-        av_frame_unref(d->frame);
-        return np;
-    }
-    memcpy(d->in, frame, (size_t)len);
-    memset(d->in + len, 0, AV_INPUT_BUFFER_PADDING_SIZE);
-    d->pkt->data = d->in;
-    d->pkt->size = len;
-    if (avcodec_send_packet(d->ctx, d->pkt) < 0) return 0;
-    if (avcodec_receive_frame(d->ctx, d->frame) < 0) return 0;
-
+/* The current frame to interleaved stereo 16-bit, up to max_samples; returns how many. */
+static int frame_out(pes6_at3 *d, int16_t *out, int max_samples) {
     const AVFrame *f = d->frame;
     int n = f->nb_samples < max_samples ? f->nb_samples : max_samples;
     const int chans = f->ch_layout.nb_channels;
@@ -124,6 +93,36 @@ int pes6_at3_decode(pes6_at3 *d, const uint8_t *frame, int len, int16_t *out, in
     }
     av_frame_unref(d->frame);
     return n;
+}
+
+int pes6_at3_decode(pes6_at3 *d, const uint8_t *frame, int len, int16_t *out, int max_samples) {
+    if (!d || len <= 0) return 0;
+    /* Queue a copy of the packet: the caller reuses its buffer. */
+    if (d->pq_n < 8) {
+        uint8_t *c = (uint8_t *)malloc((size_t)len);
+        if (c) {
+            memcpy(c, frame, (size_t)len);
+            d->pq[d->pq_wr] = c;
+            d->pq_len[d->pq_wr] = len;
+            d->pq_wr = (d->pq_wr + 1) & 7;
+            d->pq_n++;
+        }
+    }
+    /* Give the decoder every packet it will take. EAGAIN means its queue is full: the rest wait for
+     * a frame to be taken out (the next call). */
+    while (d->pq_n) {
+        d->pkt->data = d->pq[d->pq_rd];
+        d->pkt->size = d->pq_len[d->pq_rd];
+        const int r = avcodec_send_packet(d->ctx, d->pkt);
+        free(d->pq[d->pq_rd]);
+        d->pq[d->pq_rd] = NULL;
+        d->pq_len[d->pq_rd] = 0;
+        d->pq_rd = (d->pq_rd + 1) & 7;
+        d->pq_n--;
+        if (r < 0) break;
+    }
+    if (avcodec_receive_frame(d->ctx, d->frame) != 0) return 0;
+    return frame_out(d, out, max_samples);
 }
 
 void pes6_at3_flush(pes6_at3 *d) { if (d && d->ctx) avcodec_flush_buffers(d->ctx); }
