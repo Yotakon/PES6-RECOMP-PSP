@@ -397,3 +397,11 @@ Límites:
   (crear antes `ghi_opt/depend` vacío, que el Makefile incluye). Probado: `analyzeHeadless … -postScript
   TestDecomp.py` descompila `_start` en el teléfono (`tools/ghidra/TestDecomp.py`). La CI también lo
   compila (`.github/workflows/decomp-arm64.yml`, con el BFD del cross).
+
+**Módulo Allegrex (13/12/2026).** El Ghidra local (11.2) ya trae la extensión de PSP:
+`kotcrab/ghidra-allegrex` v20.1, asset `ghidra_11.2_PUBLIC_20241103_ghidra-allegrex.zip`,
+descomprimido en `vendor/ghidra_11.2_PUBLIC/Ghidra/Extensions/ghidra-allegrex/` (versión-locked al parche
+de Ghidra; para 12.2 haría falta el asset de v21.5 y JVM 25). Comprobado: el EBOOT importa con
+`Allegrex:LE:32:default` (instrucciones Allegrex/VFPU y loader de ELF de PSP) y el descompilador aarch64
+lo descompila. El proyecto `build/ghidra_proj` actual se importó antes de la extensión (MIPS genérico):
+para código con VFPU conviene reimportar EBOOT/overlays con ella.
