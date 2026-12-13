@@ -285,3 +285,11 @@ escena es entrenamiento, se aplica la nuestra **con la rampa** (distancia del aj
 juego y focal PS2 en el ojo bajo), de modo que sus **córners y saques de falta** tengan la vista PS2. La
 entrada de la cinemática del **gol** pasa de 5 % a **2,5 % por cuadro** (~1,2 s al 90 %), más lenta y
 suave.
+
+## El «Tipo de cámara» del juego está en el guardado (13/12/2026)
+
+Comparando dos `DATA.BIN` del guardado (mismo partido, distinto ajuste) el único byte que cambia es el
+**offset 0x1721** (5921, base 0): `03` con el tipo **Amplia/Wide** y `00` con la otra cámara. Es el campo
+del tipo en el bloque de ajustes del OF; el juego lo lee de ahí al montar la cámara del partido. Para
+usarlo (escalar distancia/altura por tipo, como el `camera.cpp` de PES 5) falta la dirección en RAM del
+bloque del OF (base + 0x1721) y su lector en el código del partido.
