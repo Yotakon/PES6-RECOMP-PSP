@@ -41,6 +41,7 @@ static PFN_vkGetPipelineCacheData pf_vkGetPipelineCacheData;
 static PFN_vkDestroyPipelineCache pf_vkDestroyPipelineCache;
 static PFN_vkAllocateCommandBuffers pf_vkAllocateCommandBuffers;
 static PFN_vkAllocateDescriptorSets pf_vkAllocateDescriptorSets;
+static PFN_vkFreeDescriptorSets pf_vkFreeDescriptorSets;
 static PFN_vkAllocateMemory pf_vkAllocateMemory;
 static PFN_vkBeginCommandBuffer pf_vkBeginCommandBuffer;
 static PFN_vkBindBufferMemory pf_vkBindBufferMemory;
@@ -123,6 +124,7 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkDestroyPipelineCache pf_vkDestroyPipelineCache
 #define vkAllocateCommandBuffers pf_vkAllocateCommandBuffers
 #define vkAllocateDescriptorSets pf_vkAllocateDescriptorSets
+#define vkFreeDescriptorSets pf_vkFreeDescriptorSets
 #define vkAllocateMemory pf_vkAllocateMemory
 #define vkBeginCommandBuffer pf_vkBeginCommandBuffer
 #define vkBindBufferMemory pf_vkBindBufferMemory
@@ -217,6 +219,7 @@ static void vk_resolve(VkInstance inst) {
     pf_vkDestroyPipelineCache = (PFN_vkDestroyPipelineCache)pf_gipa(inst, "vkDestroyPipelineCache");
     pf_vkAllocateCommandBuffers = (PFN_vkAllocateCommandBuffers)pf_gipa(inst, "vkAllocateCommandBuffers");
     pf_vkAllocateDescriptorSets = (PFN_vkAllocateDescriptorSets)pf_gipa(inst, "vkAllocateDescriptorSets");
+    pf_vkFreeDescriptorSets = (PFN_vkFreeDescriptorSets)pf_gipa(inst, "vkFreeDescriptorSets");
     pf_vkAllocateMemory = (PFN_vkAllocateMemory)pf_gipa(inst, "vkAllocateMemory");
     pf_vkBeginCommandBuffer = (PFN_vkBeginCommandBuffer)pf_gipa(inst, "vkBeginCommandBuffer");
     pf_vkBindBufferMemory = (PFN_vkBindBufferMemory)pf_gipa(inst, "vkBindBufferMemory");
@@ -789,6 +792,11 @@ static int vk_tex_image(gl_tex *e, int w, int h, int levels) {
 }
 
 static void vk_drop_tex_image(gl_tex *e) {
+    /* The 16 descriptor sets of the texture come from the shared pool and were never given back: every
+     * texture evicted from the cache (the game streams textures) left its sets allocated, and the Adreno
+     * driver keeps them in host memory (scudo) forever. That is the leak the GL backend does not have
+     * (docs/43). Free them with the image. */
+    if (e->set[0]) { vkFreeDescriptorSets(G.dev, G.dpool, 16, e->set); memset(e->set, 0, sizeof e->set); }
     if (e->view) vkDestroyImageView(G.dev, e->view, NULL);
     if (e->img) vkDestroyImage(G.dev, e->img, NULL);
     if (e->slab) { vk_slab_free(e->slab, e->soff, e->ssize); g_tex_bytes -= e->ssize; e->slab = 0; }
