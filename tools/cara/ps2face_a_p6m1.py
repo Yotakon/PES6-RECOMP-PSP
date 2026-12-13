@@ -124,6 +124,11 @@ def main():
         sys.exit("hace falta pes6_kbin.py (decodificador de texturas)")
     im = bl[ib]
     w, h, rgba = K.image_rgba(im)
+    # la paleta de PS2 guarda el alfa a 0x80 (o 0 en el fondo): se deja opaco lo que tiene alfa
+    # y transparente el fondo, o el motor lo dibuja translucido (informe del usuario, 13/12)
+    a = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).copy()
+    a[..., 3] = np.where(a[..., 3] > 0, 255, 0).astype(np.uint8)
+    rgba = a.tobytes()
     img = Image.frombytes("RGBA", (w, h), rgba)
     while max(img.size) < 256:
         img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)

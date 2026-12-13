@@ -300,3 +300,7 @@ Copiados como `ronaldinho.mesh|.png` y `ronaldinho_pelo.mesh|.png` en `mods/face
 cara 1700 → pelo 4592. El pelo 4592 son **468 v / 337 tri** y su textura 128×64 sale oscura (pelo
 negro rizado; el alfa del fondo va a 0). Copiados como `ronaldinho.mesh|.png` y
 `ronaldinho_pelo.mesh|.png` (mapa a 1475).
+
+**Alfa de las texturas de PES 2010 PS2 (13/12/2026).** La paleta guarda el alfa a **0x80** (o 0 en el
+fondo), así que el motor dibujaba la cara **translúcida**. `ps2face_a_p6m1.py` lo deja **binario**:
+alfa > 0 → 255, fondo → 0. Con eso la cara sale opaca y el pelo recortado por su alfa.
