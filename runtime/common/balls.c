@@ -17,6 +17,7 @@
 #include "balls.h"
 
 #include "afs_mods.h"
+#include "balltex.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,6 +61,24 @@ static int quoted(char *line, char **out, int max) {
         p = b + 1;
     }
     return n;
+}
+
+/* The whole file, malloc'd, or NULL. */
+static uint8_t *read_all(const char *path, long *len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    *len = ftell(f);
+    if (*len <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+    uint8_t *d = (uint8_t *)malloc((size_t)*len);
+    if (d && fread(d, 1, (size_t)*len, f) != (size_t)*len) { free(d); d = NULL; }
+    fclose(f);
+    return d;
+}
+
+static int ends_with(const char *s, const char *tail) {
+    const size_t n = strlen(s), m = strlen(tail);
+    return n >= m && !strcmp(s + n - m, tail);
 }
 
 static int exists(const char *path) {
@@ -159,8 +178,7 @@ void pes6_balls_init(const char *root) {
             B.game_model = -1;
         }
         if (!resolve(root, "", fd[2], B.texture, sizeof B.texture)) {
-            fprintf(stderr, "[balls] texture not found: %s/balls/%s (build it: python3 tools/balls/pes6_balls.py build --root %s)\n",
-                    root, fd[2], root);
+            fprintf(stderr, "[balls] texture not found: %s/balls/%s\n", root, fd[2]);
             continue;
         }
         snprintf(B.name, sizeof B.name, "%s", fd[0]);
@@ -173,18 +191,56 @@ void pes6_balls_init(const char *root) {
     }
 
     preview_load();
-    int served = 0, failed = 0;
-    const int gm = B.game_model >= 0 ? game_model_entry(B.game_model) : -1;
+    int mm[GAME_BALLS], tt[GAME_BALLS], nm = 0, nt = 0;
     for (int e = 0; e < BALL_ENTRIES; e++) {
         if (e == NOT_A_BALL) continue;
-        int ok;
-        if (is_model_entry(e)) ok = gm >= 0 ? pes6_afs_entry_point("0_text", e, gm)
-                                            : pes6_afs_entry_file("0_text", e, B.model);
-        else ok = pes6_afs_entry_file("0_text", e, B.texture);
-        if (ok) served++; else failed++;
+        if (is_model_entry(e)) mm[nm++] = e; else tt[nt++] = e;
+    }
+    int served = 0, failed = 0;
+    if (B.game_model >= 0) {
+        const int gm = game_model_entry(B.game_model);
+        for (int i = 0; i < nm; i++) { if (pes6_afs_entry_point("0_text", mm[i], gm)) served++; else failed++; }
+    } else {
+        long len = 0;
+        uint8_t *data = read_all(B.model, &len);
+        if (data) {
+            const int ok = pes6_afs_entries_data("0_text", mm, nm, data, (uint32_t)len);
+            served += ok; failed += nm - ok;
+            free(data);
+        } else {
+            failed += nm;
+            fprintf(stderr, "[balls] model %s: not readable\n", B.model);
+        }
+    }
+    /* La textura: el PNG del mapa (como en Kitserver PC) se convierte aqui mismo al formato del
+     * juego; un .bin ya convertido se sirve tal cual. */
+    {
+        uint8_t *data = NULL;
+        uint32_t len = 0;
+        if (ends_with(B.texture, ".png") || ends_with(B.texture, ".PNG")) {
+            if (!pes6_balltex_from_png(B.texture, &data, &len)) {
+                failed += nt;
+                fprintf(stderr, "[balls] %s: cannot be read as a PNG (256x256, 8 bits or palette)\n", B.texture);
+            }
+        } else if (ends_with(B.texture, ".bmp") || ends_with(B.texture, ".BMP")) {
+            failed += nt;
+            fprintf(stderr, "[balls] %s: save the texture as PNG (the port converts PNG, not BMP)\n", B.texture);
+        } else {
+            long l = 0;
+            uint8_t *raw = read_all(B.texture, &l);
+            if (raw) { data = raw; len = (uint32_t)l; }
+            else fprintf(stderr, "[balls] %s: not readable\n", B.texture);
+        }
+        if (data) {
+            const int ok = pes6_afs_entries_data("0_text", tt, nt, data, len);
+            served += ok; failed += nt - ok;
+            free(data);
+        } else {
+            failed += nt;
+        }
     }
     fprintf(stderr, "[balls] \"%s\": %d of the %d ball entries served (%s, %s)%s\n", B.name, served,
-            BALL_ENTRIES - 1, gm >= 0 ? "game model" : B.model, B.texture, failed ? ", some failed" : "");
+            BALL_ENTRIES - 1, B.game_model >= 0 ? "game model" : B.model, B.texture, failed ? ", some failed" : "");
     if (lines > 1)
         fprintf(stderr, "[balls] %d more line(s) in the map: the port serves the first one for every ball\n", lines - 1);
 }

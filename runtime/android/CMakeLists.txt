@@ -33,6 +33,16 @@ file(GLOB OVL_SOURCES CONFIGURE_DEPENDS "${GEN_OVL}/ovl_*_funcs_part*.c")
 # -fno-strict-aliasing keep the compiler from exploiting UB that the MIPS
 # semantics do not have.
 set(PES6_GEN_OPT "-O2" CACHE STRING "optimisation level of the generated code")
+# Some phones' clang runs out of memory on the ~1M-line pes6_funcs.c at -O1/-O2 ("mprotect failed
+# on atexit array"). With this ON that one file is compiled at -O0 (the overlays, which hold the
+# match's hot code, keep their level). Not set on CI, which has the memory.
+# On Termux (the phone builds itself) it is ON by default: the hosts there are short of memory.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Android")
+    set(PES6_GEN_NOOPT_DEFAULT ON)
+else()
+    set(PES6_GEN_NOOPT_DEFAULT OFF)
+endif()
+option(PES6_GEN_NOOPT "compile the generated EBOOT C at -O0 (low-memory host)" ${PES6_GEN_NOOPT_DEFAULT})
 add_compile_options(-w ${PES6_GEN_OPT} -foptimize-sibling-calls -fwrapv -fno-strict-aliasing)
 # PSP_MEM_FAST (docs/18 §6, docs/32): guest memory as one host reservation, accessors inlined
 # into the generated code (mask and add, no call). On the desktop since iteration 35.
@@ -41,6 +51,10 @@ add_compile_definitions(PSP_MEM_FAST)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # Everything except main.c and ge.c (the two that depend on the graphics engine) is compiled once
 # into pes6_core and linked into both engine libraries (libpes6_gl.so, libpes6_vk.so).
+if(PES6_GEN_NOOPT)
+    set_source_files_properties("${GEN}/pes6_funcs.c" PROPERTIES COMPILE_OPTIONS "-O0")
+endif()
+
 add_library(pes6_core OBJECT
     "${PES6_ROOT}/runtime/desktop/overlays.c"
     "${PES6_ROOT}/runtime/desktop/input.c"
@@ -49,7 +63,7 @@ add_library(pes6_core OBJECT
     "${COMMON}/mpeg.c" "${COMMON}/atrac.c" "${COMMON}/h264.c"
     "${COMMON}/version.c" "${COMMON}/afs_mods.c" "${COMMON}/patch.c" "${COMMON}/pcof.c" "${COMMON}/launcher.c"
     "${COMMON}/at3.c" "${COMMON}/audio.c" "${COMMON}/commentary.c" "${COMMON}/widescreen.c" "${COMMON}/net.c" "${COMMON}/online.c" "${COMMON}/osk.c" "${COMMON}/settings.c" "${COMMON}/lang.c"
-    "${COMMON}/tuning.c" "${COMMON}/rules.c" "${COMMON}/flow.c" "${COMMON}/faces.c" "${COMMON}/kits.c" "${COMMON}/png.c" "${COMMON}/kserv.c" "${COMMON}/iso_eboot.c" "${COMMON}/balls.c"
+    "${COMMON}/tuning.c" "${COMMON}/rules.c" "${COMMON}/flow.c" "${COMMON}/faces.c" "${COMMON}/kits.c" "${COMMON}/png.c" "${COMMON}/kserv.c" "${COMMON}/iso_eboot.c" "${COMMON}/balls.c" "${COMMON}/balltex.c"
     "${COMMON}/ml_dev.c" "${COMMON}/ml_dev_game.c"
     # the EBOOT of the player's ISO decrypted on the phone (docs/35): pspdecrypt, GPL-3
     "${PES6_ROOT}/third_party/pspdecrypt/PrxDecrypter.cpp" "${PES6_ROOT}/third_party/pspdecrypt/pspdecrypt_shim.cpp"

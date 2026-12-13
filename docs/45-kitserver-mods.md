@@ -266,21 +266,34 @@ original | 20 bytes a cero` + zlib (la clave de los kits, `+0x10`, va a cero aqu
 - Se aplica antes de que arranque el juego, así que la tabla que lee al cargar el partido ya está
   cambiada.
 
+**La textura es siempre PNG** (`"nombre","modelo","textura.png"`), como el resto de los mods (kits,
+caras). El port la convierte él mismo al arrancar, `runtime/common/balltex.c`:
+
+- `png.c` la lee (8 bits o paleta, sin entrelazar); si no es 256×256, **bilineal** a 256×256 (no el
+  vecino más próximo de `pes6_img_resize`, que con factores no enteros emborronaba);
+- cuantiza a 256 colores: histograma de 5 bits por canal y **corte por mediana** hasta 256 cajas,
+  con el color medio real de cada caja (exacto si la imagen ya tiene 256 colores o menos; medido
+  contra una reducción bilineal de la misma imagen, error máximo 6 y medio 1,8 de 255);
+- escribe el formato del juego: cabecera de 0x40, paleta RGBA de 256 y los índices en swizzle, y lo
+  envuelve con **zlib nivel 9** en el contenedor de 0x20 bytes, relleno a sector;
+- no hay que convertir nada antes de jugar: se cae un PNG en `balls/`, se nombra en el mapa y listo.
+  Un `.bin` ya convertido (de cuando la herramienta lo hacía) se sigue sirviendo tal cual.
+
 **Herramienta** `tools/balls/pes6_balls.py` (sin dependencias):
 
 ```
 python3 tools/balls/pes6_balls.py list   ~/pes6data/ULES00476.iso
 python3 tools/balls/pes6_balls.py export ~/pes6data/ULES00476.iso 3 balon3/    # PNG editable + modelo
-python3 tools/balls/pes6_balls.py make --name "Mi balón" --png mi_balon.png --game-model 3 --root /sdcard/PES6Recomp/mods
-python3 tools/balls/pes6_balls.py build --root /sdcard/PES6Recomp/mods        # PNG/BMP -> .bin
-python3 tools/balls/pes6_balls.py check mi_balon.bin --png salida.png
+python3 tools/balls/pes6_balls.py make --name "Mi balón" --png mi_balon.png --game-model 3 \
+        --root /sdcard/PES6Recomp/mods --iso ~/pes6data/ULES00476.iso
+python3 tools/balls/pes6_balls.py build --root /sdcard/PES6Recomp/mods --iso ~/pes6data/ULES00476.iso   # previas .pv
+python3 tools/balls/pes6_balls.py check un.bin --png salida.png
 ```
 
-`make` convierte el PNG (recorte a 256×256 y cuantización a 256 colores por corte de mediana), lo
-envuelve con zlib y añade la línea al mapa; `build` reconvierte los PNG/BMP que el mapa nombre (como
-el `pes6_balls.py build` del plugin de PSP, que tampoco lee PNG en el juego). Medido con el balón 3
-exportado y vuelto a construir: la textura sale **idéntica píxel a píxel** (65 536/65 536) y pesa
-45 056 B, lo mismo que la original.
+`make` copia el PNG a `balls/`, añade la línea al mapa con el `.png` y, con `--iso`, genera su previa;
+`build` genera las previas (`.pv`) de las líneas del mapa que no las tengan al día. `check` sigue
+sirviendo para mirar un `.bin`: exportar el balón 3 del juego, envolverlo y volver a abrirlo da la
+textura **idéntica píxel a píxel** (65 536/65 536) y 45 056 B, lo mismo que la original.
 
 **Pendiente de probar en el juego** (prueba del usuario): que el balón del mod salga en el partido y
 en las repeticiones; el menú de opciones puede enseñar el mismo balón en las 24 miniaturas, porque
@@ -294,7 +307,8 @@ del mapa (no hay previa por balón: es uno, el del mapa), y el port solo los dib
 
 - `tools/balls/pes6_balls.py preview --root <mods> --iso <ISO>` escribe `<textura>.pv` al lado de la
   textura (`--ball N` hace la previa de un balón del juego sin mapa; `--sheet hoja.png` los pinta
-  todos en un PNG para mirarlos).
+  todos en un PNG para mirarlos). `build` hace lo mismo con todas las líneas del mapa, y `make ... --iso`
+  la genera al añadir el balón.
 - Formato `.pv`: `PBA1` | `u16` lado | `u16` fotogramas | `u16` ms por vuelta (4000) | `u16` 0, y
   después los fotogramas RGBA de lado × lado (texeles 0xAABBGGRR). Por defecto 96×96 y 32 fotogramas
   (11,25° cada uno, 1,18 MB), 2,4 s de cálculo.

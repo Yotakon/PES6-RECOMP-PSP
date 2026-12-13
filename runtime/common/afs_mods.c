@@ -191,13 +191,14 @@ static int itoc_put(int64_t itoc_off, uint32_t start, uint32_t sectors) {
     return psp_io_disc_patch(itoc_off, e, 8) == 0;
 }
 
-/* Bytes in memory, padded to the sector, served as a virtual extent (a file that is not a whole
- * number of sectors: the game reads sectors * 2048 and would get a short read). */
+/* Virtual extents made of bytes in memory: away from relocate_entry's counter and below 2^21
+ * sectors (sector * 2048 must fit in 32 bits). */
+static uint32_t g_virt_block = 0x180000u;
+
 static int relocate_block(int64_t itoc_off, const uint8_t *data, long len) {
-    static uint32_t virt = 0x180000u;            /* away from relocate_entry's and below 2^21 sectors */
-    const uint32_t lbn = virt;
+    const uint32_t lbn = g_virt_block;
     const uint32_t sectors = (uint32_t)((len + AFS_SECTOR - 1) / AFS_SECTOR);
-    virt += sectors ? sectors : 1;
+    g_virt_block += sectors ? sectors : 1;
     if (psp_io_disc_virtual(lbn, data, (uint32_t)len) != 0) return 0;
     return itoc_put(itoc_off, lbn, sectors);
 }
@@ -225,6 +226,35 @@ int pes6_afs_entry_point(const char *archive, int entry, int from) {
                    (int64_t)start * AFS_SECTOR + (int64_t)sectors * AFS_SECTOR <= afs_size;
     fclose(iso);
     return ok && itoc_put(afs_off + 8 * (int64_t)entry, start, sectors);
+}
+
+int pes6_afs_entries_data(const char *archive, const int *entries, int n, const void *data, uint32_t len) {
+    FILE *iso;
+    int64_t afs_off, afs_size;
+    if (n <= 0 || !archive_open(archive, &iso, &afs_off, &afs_size)) return 0;
+    int fits = 1, ok = 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t start = 0, sectors = 0;
+        if (!itoc_get(iso, afs_off, entries[i], &start, &sectors) ||
+            (int64_t)start * AFS_SECTOR + (int64_t)sectors * AFS_SECTOR > afs_size) { fits = -1; break; }
+        if (len > (uint32_t)sectors * AFS_SECTOR) fits = 0;
+    }
+    if (fits > 0) {                                     /* the same bytes fit in every member */
+        for (int i = 0; i < n; i++) {
+            uint32_t start = 0, sectors = 0;
+            if (itoc_get(iso, afs_off, entries[i], &start, &sectors) &&
+                psp_io_disc_patch(afs_off + (int64_t)start * AFS_SECTOR, data, len) == 0) ok++;
+        }
+    } else if (fits == 0) {                             /* one virtual extent for all of them */
+        const uint32_t lbn = g_virt_block;
+        const uint32_t sectors = (len + AFS_SECTOR - 1) / AFS_SECTOR;
+        g_virt_block += sectors ? sectors : 1;
+        if (psp_io_disc_virtual(lbn, data, len) == 0)
+            for (int i = 0; i < n; i++)
+                if (itoc_put(afs_off + 8 * (int64_t)entries[i], lbn, sectors)) ok++;
+    }
+    fclose(iso);
+    return ok;
 }
 
 int pes6_afs_entry_file(const char *archive, int entry, const char *path) {

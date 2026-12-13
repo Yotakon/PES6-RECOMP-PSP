@@ -491,51 +491,88 @@ def cmd_make(a):
         model = "@%d" % a.game_model
     else:
         model = "@0"
-    stem = a.file or safe_stem(a.name).lower()
-    tex = stem + ".bin"
-    n = write_texture(a.png, os.path.join(balls, tex), a.stored)
+    stem = re.sub(r"\.(png|bmp)$", "", a.file or safe_stem(a.name).lower(), flags=re.I)
+    tex = stem + ".png"
+    dst = os.path.join(balls, tex)
+    if not (a.png.lower().endswith(".png") and os.path.abspath(a.png) == os.path.abspath(dst)):
+        w, h, rgb = read_image(a.png)           # la textura del mapa es siempre PNG (el port lo convierte)
+        if (w, h) != (256, 256):
+            print("aviso: %s es de %dx%d; la previa se ajusta a 256x256" % (os.path.basename(a.png), w, h))
+        png_write(dst, w, h, rgb)
     added = map_line_add(os.path.join(balls, "map.txt"), a.name, model, tex)
-    print("textura %s (%d bytes)" % (os.path.join(balls, tex), n))
+    print("textura %s" % dst)
     print("modelo  %s" % (model if model.startswith("@") else os.path.join(balls, "mdl", model)))
     print("map.txt %s" % ("linea anadida" if added else "ya habia un balon con ese nombre; no se toco"))
+    if a.iso:
+        make_preview(a.root, a.name, model, tex, a.iso, a.side, a.frames, None)
+    else:
+        print("previa  falta: python3 tools/balls/pes6_balls.py build --root %s --iso <ISO>" % a.root)
 
 
 IMG_EXT = (".png", ".bmp")
 
 
-def cmd_build(a):
-    balls = os.path.join(a.root, "balls")
-    mp = os.path.join(balls, "map.txt")
+def map_lines(root):
+    """Las lineas del mapa: (nombre, modelo, textura)."""
+    mp = os.path.join(root, "balls", "map.txt")
+    out = []
     if not os.path.exists(mp):
         sys.exit("no existe %s" % mp)
-    done = skipped = 0
     for line in open(mp, encoding="utf-8", errors="replace"):
         line = line.split("#", 1)[0]
         f = re.findall(r'"([^"]*)"', line)
-        if len(f) < 3:
-            continue
-        name, model, tex = f[0], f[1], f[2].replace("\\", "/")
-        ext = os.path.splitext(tex)[1].lower()
-        if ext == ".bin":
-            skipped += 1
-            continue
-        if ext not in IMG_EXT:
-            print("aviso: \"%s\": la textura %s no es PNG, BMP ni .bin" % (name, tex))
-            continue
-        src = os.path.join(balls, tex)
-        out = os.path.splitext(src)[0] + ".bin"
+        if len(f) >= 3:
+            out.append((f[0], f[1], f[2].replace("\\", "/")))
+    return out
+
+
+def make_preview(root, name, model, tex, iso, side, frames, sheet):
+    """La previa de un balon del mapa: <textura>.pv con los fotogramas girando."""
+    if np is None:
+        sys.exit("la previa necesita numpy (pkg install python-numpy)")
+    m = _model_bytes(root, model, iso)
+    rgb = _texture_rgb(root, tex, iso)
+    tris = model_triangles(m)
+    if not tris:
+        sys.exit("%s: el modelo no tiene triangulos" % model)
+    tex_px = np.frombuffer(rgb, dtype=np.uint8).reshape(256, 256, 3).astype(np.float32)
+    fr = [_render_frame(tris, tex_px, side, 2.0 * math.pi * i / frames) for i in range(frames)]
+    out = os.path.splitext(os.path.join(root, "balls", tex))[0] + ".pv"
+    write_pv(out, fr, side)
+    print("%-32s -> %s (%d fotogramas de %d, %d bytes)" % (name[:32], os.path.relpath(out, root), frames, side,
+                                                         os.path.getsize(out)))
+    if sheet:
+        cols = min(len(fr), 8)
+        rows = (len(fr) + cols - 1) // cols
+        buf = bytearray(cols * side * rows * side * 3)
+        for i, f in enumerate(fr):
+            ox, oy = (i % cols) * side, (i // cols) * side
+            for y in range(side):
+                dst = (oy + y) * cols * side * 3 + ox * 3
+                buf[dst:dst + side * 3] = bytes(b for p in f[y] for b in p[:3])
+        png_write(sheet, cols * side, rows * side, bytes(buf))
+        print("hoja de fotogramas -> %s" % sheet)
+    return out
+
+
+def cmd_build(a):
+    """Genera la previa (.pv) de cada linea del mapa; se rehace si la textura es mas nueva."""
+    done = skipped = 0
+    for name, model, tex in map_lines(a.root):
+        src = os.path.join(a.root, "balls", tex)
         if not os.path.exists(src):
             print("aviso: \"%s\": no existe %s" % (name, src))
+            continue
+        out = os.path.splitext(src)[0] + ".pv"
+        if model.startswith("@") and not a.iso:
+            print("aviso: \"%s\": el modelo es %s y falta --iso" % (name, model))
             continue
         if not a.force and os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(src):
             skipped += 1
             continue
-        if not model.startswith("@") and not os.path.exists(os.path.join(balls, "mdl", model.replace("\\", "/"))):
-            print("aviso: \"%s\": no existe el modelo %s" % (name, os.path.join(balls, "mdl", model)))
-        n = write_texture(src, out, a.stored, quiet=True)
-        print("%-40s -> %s (%d bytes)" % (name[:40], os.path.relpath(out, a.root), n))
+        make_preview(a.root, name, model, tex, a.iso, a.side, a.frames, None)
         done += 1
-    print("%d convertidas, %d al dia" % (done, skipped))
+    print("%d previas hechas, %d al dia" % (done, skipped))
 
 
 def cmd_check(a):
@@ -718,8 +755,6 @@ def _texture_rgb(root, tex, iso):
 
 
 def cmd_preview(a):
-    if np is None:
-        sys.exit("la previa necesita numpy (pkg install python-numpy)")
     if a.ball is not None:
         if not a.iso:
             sys.exit("--ball necesita --iso")
@@ -730,33 +765,19 @@ def cmd_preview(a):
         afs.close()
         out = a.out or "balon%d.pv" % a.ball
         name = "balon %d" % a.ball
-    else:
-        name, model_field, tex_field = _map_first(a.root)
-        model = _model_bytes(a.root, model_field, a.iso)
-        tex = _texture_rgb(a.root, tex_field, a.iso)
-        out = a.out or os.path.join(a.root, "balls", os.path.splitext(tex_field)[0] + ".pv")
-    tris = model_triangles(model)
-    if not tris:
-        sys.exit("el modelo no tiene triangulos: %d" % len(tris))
-    tex = np.frombuffer(tex, dtype=np.uint8).reshape(256, 256, 3).astype(np.float32)
-    frames = [_render_frame(tris, tex, a.side, 2.0 * math.pi * i / a.frames)
-              for i in range(a.frames)]
-    write_pv(out, frames, a.side)
-    side, n = read_pv(out)
-    print('"%s": %d triangulos, previa %dx%d de %d fotogramas -> %s (%d bytes)'
-          % (name, len(tris), side, side, n, out, os.path.getsize(out)))
-    if a.sheet:
-        cols = min(n, 8)
-        rows = (n + cols - 1) // cols
-        sheet = bytearray(cols * side * rows * side * 3)
-        for i, fr in enumerate(frames):
-            ox, oy = (i % cols) * side, (i // cols) * side
-            for y in range(side):
-                src = fr[y]
-                dst = (oy + y) * cols * side * 3 + ox * 3
-                sheet[dst:dst + side * 3] = bytes(b for p in src for b in p[:3])
-        png_write(a.sheet, cols * side, rows * side, bytes(sheet))
-        print("hoja de fotogramas -> %s" % a.sheet)
+        if np is None:
+            sys.exit("la previa necesita numpy (pkg install python-numpy)")
+        tris = model_triangles(model)
+        px = np.frombuffer(tex, dtype=np.uint8).reshape(256, 256, 3).astype(np.float32)
+        fr = [_render_frame(tris, px, a.side, 2.0 * math.pi * i / a.frames) for i in range(a.frames)]
+        write_pv(out, fr, a.side)
+        print('"%s": %d triangulos, previa %dx%d de %d fotogramas -> %s (%d bytes)'
+              % (name, len(tris), a.side, a.side, a.frames, out, os.path.getsize(out)))
+        return
+    if not a.root:
+        sys.exit("preview necesita --root (o --ball N --iso ISO)")
+    name, model, tex = map_lines(a.root)[0]
+    make_preview(a.root, name, model, tex, a.iso, a.side, a.frames, a.sheet)
 
 
 def main():
@@ -770,13 +791,18 @@ def main():
     p.add_argument("--model", help="modelo .bin (entrada del AFS o descomprimido) -> balls/mdl/")
     p.add_argument("--game-model", type=int, help="usar el modelo del balon N del juego (@N)")
     p.add_argument("--root", required=True, help="carpeta de mods (la que tiene balls/)")
-    p.add_argument("--file", help="nombre del .bin de la textura (por defecto, el del nombre)")
+    p.add_argument("--file", help="nombre del PNG de la textura (por defecto, el del nombre)")
+    p.add_argument("--iso", help="ISO del juego: genera tambien la previa (.pv)")
+    p.add_argument("--side", type=int, default=96)
+    p.add_argument("--frames", type=int, default=32)
     p.add_argument("--stored", action="store_true", help="textura sin comprimir (66 KB)")
     p.set_defaults(fn=cmd_make)
     p = sp.add_parser("build")
     p.add_argument("--root", required=True)
-    p.add_argument("--force", action="store_true", help="reconvierte aunque el .bin este al dia")
-    p.add_argument("--stored", action="store_true")
+    p.add_argument("--iso", help="ISO del juego (para los modelos @N)")
+    p.add_argument("--force", action="store_true", help="rehace la previa aunque este al dia")
+    p.add_argument("--side", type=int, default=96)
+    p.add_argument("--frames", type=int, default=32)
     p.set_defaults(fn=cmd_build)
     p = sp.add_parser("check"); p.add_argument("bin"); p.add_argument("--png")
     p.set_defaults(fn=cmd_check)
