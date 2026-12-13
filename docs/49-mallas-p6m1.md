@@ -358,3 +358,7 @@ tira de UV `u 0.006..0.090, v 0.016..0.323`, que es **piel lisa** (comprobado al
 una textura de barba aparte. La barba es la **sombra de barba pintada** alrededor de la boca/mentón
 en la textura de la cara (64×128). Para quitarla hay que **repintar esa zona con piel siguiendo el
 sombreado** (una máscara suave), no un rectángulo (la primera prueba quedó un parche).
+
+**Quitado el trozo de la barba a petición (13/12/2026).** `--sin-trozo 0x4b10` deja **448 v / 320 tri**
+(el trozo turquesa es una concha del mentón con su franja de UV propia). Está en el teléfono como
+`ronaldinho.mesh`; si en el juego se ve el hueco del mentón, habrá que cerrarlo cosiendo el borde.
