@@ -171,3 +171,25 @@ mismo cuerpo, p. ej. `0x90078E8`, `0x9018948`, `0x90372B8`, `0x905E470`.
 
 Siguiente paso: decompilar esas funciones (Ghidra, Allegrex) y volcar sus constantes al dibujo del
 port, que ya tiene la misma estructura (lista de jugadores + 26 cualidades con barra y EXP).
+
+## El EBOOT de PES 2010, descifrado y en C (13/12/2026)
+
+El overlay no se puede cargar en el port, pero sus **funciones llamadas** sí se pueden estudiar e
+implementar. El camino, ya hecho:
+
+1. **Descifrar el EBOOT.** `bash tools/decrypt_eboot.sh "PES 2010 ….iso" build/EBOOT_2010.elf`
+   (usa el mismo camino que el port: `runtime/common/iso_eboot.c` + `third_party/pspdecrypt`; el
+   `EBOOT.BIN` de PES 2010 PSP es un `~PSP` de 2,27 MB). Sale un ELF con `.text` en `0x08804000`,
+   1.956.624 bytes, **15.073 funciones** y **231 llamadas al firmware**.
+2. **Pasarlo a C.** `allegrexrecomp emit build/EBOOT_2010.elf <salida> pes2010` → 54 MB de C
+   (`pes2010_funcs.c`, `pes2010_funcs.h`, `pes2010_imports.c`). Ahí está el cuerpo de cada función
+   que el overlay llama, ya en C.
+3. **Saber cuáles ya existen en el port.** `tools/match_eboots.py` compara las funciones de los dos
+   EBOOT por su código (la secuencia de instrucciones con los destinos de salto enmascarados):
+   **3.968 de 10.720 funciones de PES 6 (37,0 %) son idénticas** en PES 2010. Es decir, buena parte
+   del motor (matemáticas, DMA, GE, listas, memoria) es el mismo código en otra dirección; el resto
+   es lo que hay que portar o sustituir a mano. El mapeo se escribe con `--tsv` (`0x… \t 0x…`).
+
+Con ese mapeo, cada importación del overlay de PES 2010 se traduce a la función que el port ya
+tiene recompilada; las que no tienen gemela se implementan desde el C generado (`pes2010_funcs.c`)
+sobre las primitivas del port. Es el camino para traer la pantalla nativa sin cargar código ajeno.
