@@ -385,8 +385,15 @@ Límites:
   scripts de `tools/ghidra/` (Xrefs, ExportFunctions, ApplyNames…) corren; `tools/ghidra/ghidra.sh` elige
   el venv de PyGhidra si existe y, si no, el `analyzeHeadless` con el `java` del PATH (antes tenía el
   JRE del Mac).
-- **No decompila en el teléfono**: el descompilador nativo no trae Linux ARM64 y el Makefile del fuente
-  (que sí viene en el zip) pide **BFD** (`bfd.h`/`-lbfd`), que el clang bionic de Termux no puede usar
-  (el `bfd.h`/`libbfd` de Termux está en el prefijo glibc). Para descompilar: el Mac/la CI, o box64, o
-  compilarlo con el toolchain de glibc. El C del juego ya se tiene por el recompilador (`build/gen`,
-  `build/gen_ovl`), que es lo que se usa para localizar el rig y demás.
+- **Sí decompila en el teléfono** (12/12/2026): el binario nativo para Linux ARM64 se compila del fuente
+  del zip. El Makefile original no trae aarch64 (cae en `linux_x86_32`): `tools/ghidra/patch_makefile_aarch64.py`
+  lo agrega. El objetivo correcto es **`ghidra_opt`** (el del plugin, que usa `loadimage_ghidra` y **no
+  necesita BFD**; el `decomp_opt` de línea de comandos sí lo pide) y **`sleigh_opt`**:
+  ```
+  make -j2 CXX="clang++ -std=c++11" ghidra_opt sleigh_opt
+  cp ghidra_opt Ghidra/Features/Decompiler/os/linux_arm_64/decompile
+  cp sleigh_opt Ghidra/Features/Decompiler/os/linux_arm_64/sleigh
+  ```
+  (crear antes `ghi_opt/depend` vacío, que el Makefile incluye). Probado: `analyzeHeadless … -postScript
+  TestDecomp.py` descompila `_start` en el teléfono (`tools/ghidra/TestDecomp.py`). La CI también lo
+  compila (`.github/workflows/decomp-arm64.yml`, con el BFD del cross).
