@@ -100,6 +100,8 @@ def main():
     ap.add_argument("--bloque", type=int, default=0, help="bloque del modelo (0 = LOD alto)")
     ap.add_argument("--imagen", type=int, help="bloque de la textura (por defecto, se busca la firma)")
     ap.add_argument("--png", help="PNG de salida (por defecto <salida>.png)")
+    ap.add_argument("--rim", action="store_true",
+                    help="encaja el borde en la plantilla FACE_RIM de PES 5 (lo que hace el conversor de Xbox)")
     ap.add_argument("--suaviza", type=int, default=0,
                     help="pasadas de suavizado (Laplaciano) para redondear la cara; 0 = tal cual")
     ap.add_argument("--alfa-binario", action="store_true",
@@ -113,6 +115,25 @@ def main():
     bl = bloques(u)
     print("%d bloques: %s" % (len(bl), [len(b) for b in bl]))
     P3, T, F = modelo_p6m1(bl[a.bloque])
+    esc = 1.0
+    if a.rim:                            # plantilla del borde de PES 5 (x, y, z) en unidades /16
+        half = [(4.1584, -19.04, 27.36), (4.9584, -46.4, 34.4), (6.0784, -61.6, 32.8),
+                (7.3584, -36.8, 32.32), (10.4, 5.6, 20.0), (10.5584, -28.8, 30.56),
+                (10.5584, -13.6, 28.16), (18.8784, -80.8, 10.4), (18.8784, -73.6, 23.68),
+                (26.4771, 13.584, 7.2)]
+        rim = np.array(half + [(x, y, -z) for x, y, z in half]) * 16.0
+        if P3[:, 0].max() > 0:           # la plantilla va en unidades de PES 5: se lleva a esta cara
+            esc = P3[:, 0].max() / max(rim[:, 0].max(), 1e-9)
+            rim *= esc
+            print("rim: plantilla escalada x%.2f (tolerancia %.1f)" % (esc, 16.0 * esc))
+        n = 0
+        for i in range(len(P3)):
+            d = np.linalg.norm(rim - P3[i], axis=1)
+            k = int(d.argmin())
+            if d[k] < 16.0 * (esc if a.rim else 1.0):
+                P3[i] = rim[k]
+                n += 1
+        print("rim: %d vertices encajados en la plantilla" % n)
     if a.suaviza > 0:                    # redondea la malla (el modelo de PS2 es de pocos vertices)
         nbr = [set() for _ in range(len(P3))]
         for t in F:

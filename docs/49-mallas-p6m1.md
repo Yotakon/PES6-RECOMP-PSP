@@ -332,3 +332,10 @@ tri) y es la misma que dibuja la PS2; el aspecto anguloso es del propio modelo (
 vértices). El conversor de Xbox lo disimula **encajando el borde** en la plantilla `FACE_RIM` de
 PES 5 (`snapRim`, tolerancia 1.0) y con el sombreado de PES 5. Suavizar con Laplaciano (probado 2 y
 4 pasadas) **hunde la cara**, así que no vale: el camino es el `snapRim` o dejarla tal cual.
+
+**`--rim` implementado, pero la plantilla no encaja todavía (13/12/2026).** Se porta `snapRim` con los
+20 puntos de `FACE_RIM` (10 espejados en z) y tolerancia 1.0·16. En la cara 1700 **no encaja ningún
+vértice** (0 de 540): la plantilla va en **unidades y ejes de PES 5** (x pequeña, 4..26) y esta cara
+usa x hasta 882 en el mismo espacio int16, así que hay que **alinear la plantilla con el borde real**
+(ajuste de escala/rotación/traslación por mínimos cuadrados contra el bucle del contorno) antes de
+encajar. Sin ese paso, el snap no hace nada.
