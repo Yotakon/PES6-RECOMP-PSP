@@ -12,7 +12,7 @@
 
 #include <stdint.h>
 
-typedef struct {
+typedef struct pes6_mesh {
     float *v;            /* 8 floats por vértice */
     uint32_t nv;
     uint32_t *idx;       /* 3 índices por triángulo */

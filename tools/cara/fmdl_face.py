@@ -280,6 +280,9 @@ def main():
     ap.add_argument("--ref-scale", type=float, default=0.0, help="escala propia (0 = la que da la altura de la referencia)")
     ap.add_argument("--ring", type=float, default=90.0, help="radio del anillo del cuello (int16; la cara de PC: 90; 0 = sin encoger)")
     ap.add_argument("--shift", default="0,0,0", help="desplazamiento final x,y,z en int16")
+    ap.add_argument("--alinea-psp", action="store_true",
+                    help="espeja Y y encaja la cara en el espacio de la cara de PES 6 PSP "
+                         "(menton +222, coronilla -1320)")
     ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
@@ -419,6 +422,12 @@ def main():
     if a.flip_y:                        # el espacio de la cara del juego tiene Y hacia abajo
         V[:, 1] = -V[:, 1]
         N[:, 1] = -N[:, 1]
+    if a.alinea_psp:                    # espacio de la cara del juego: menton +222, coronilla -1320
+        chin, crown = float(V[:, 1].min()), float(V[:, 1].max())
+        s = (222.0 + 1320.0) / (crown - chin) if crown > chin else 1.0
+        V[:, 1] = 222.0 - (V[:, 1] - chin) * s
+        N[:, 1] = -N[:, 1]
+        print("alineado a PSP: escala Y %.4f (menton 222, coronilla -1320)" % s)
     if a.ref:
         R = cara_pc(a.ref) * a.ref_unit  # unidades de PC -> int16 de la cara del juego
         rh = R[:, 1].max() - R[:, 1].min()

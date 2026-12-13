@@ -108,7 +108,7 @@ float pes6_ge_model_scale(void);
  * for every textured primitive with the texture's guest address and size; returning a mesh replaces that
  * primitive and hides the rest of the same model instance (until model_start). Vertices are 8 floats
  * (x,y,z,u,v,nx,ny,nz) in the model's space; ge.c applies the GE's matrices. */
-typedef struct {
+typedef struct pes6_ge_mesh {
     const float *v;
     uint32_t nv, nt;
     const uint32_t *idx;     /* 3 indices per triangle */

@@ -68,11 +68,23 @@ def main():
     ap.add_argument("fmdl")
     ap.add_argument("salida")
     ap.add_argument("--atlas")
+    ap.add_argument("--alinea", help="face_high.fmdl: usa su menton/coronilla para el mismo "
+                                     "espacio que la cara (menton +222, coronilla -1320)")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
+    if a.alinea:                        # la cara manda: mismo espejo y escala que ella
+        F = fmdl(a.alinea)
+        Fy = transforma(F[2][0])[:, 1]
+        chin, crown = float(Fy.min()), float(Fy.max())
+        esc = (222.0 + 1320.0) / (crown - chin) if crown > chin else 1.0
+    else:
+        chin, crown, esc = None, None, 1.0
     Ps, Us, Is, off = [], [], [], 0
     for P, U, I, mat in M:
-        Ps.append(transforma(P))
+        Q = transforma(P)
+        if a.alinea:
+            Q[:, 1] = 222.0 - (Q[:, 1] - chin) * esc
+        Ps.append(Q)
         Us.append(U)
         Is.append(I + off)
         off += len(P)
