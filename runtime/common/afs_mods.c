@@ -161,47 +161,113 @@ int pes6_afs_mods_load(const char *mods_dir, const char *id) {
 
 /* ---- Kitserver-style entries: <root>/afs/<archive>/<entry number>.bin ---- */
 
-static int load_entries(const char *dir, const char *archive) {
+/* ---- one member by number (balls, docs/45) ---- */
+
+/* The archive's file on the disc and its image. Return 0 when it is not there. */
+static int archive_open(const char *archive, FILE **iso, int64_t *afs_off, int64_t *afs_size) {
     char path[1024];
-    snprintf(path, sizeof path, "PSP_GAME/USRDIR/%s.afs", archive);
-    int64_t afs_off, afs_size;
-    if (psp_io_disc_extent(path, &afs_off, &afs_size) != 0) return 0;
+    if (strstr(archive, ".afs")) snprintf(path, sizeof path, "PSP_GAME/USRDIR/%s", archive);
+    else snprintf(path, sizeof path, "PSP_GAME/USRDIR/%s.afs", archive);
+    *iso = NULL;
+    if (psp_io_disc_extent(path, afs_off, afs_size) != 0) return 0;
     const char *img = getenv("PES6_DISC_ISO");
-    FILE *iso = fopen(img && *img ? img : "data/pes6.iso", "rb");
-    if (!iso) return 0;
+    *iso = fopen(img && *img ? img : "data/pes6.iso", "rb");
+    return *iso != NULL;
+}
+
+/* The member's (start sector, sectors) from the archive's own directory, or 0. */
+static int itoc_get(FILE *iso, int64_t afs_off, int entry, uint32_t *start, uint32_t *sectors) {
+    uint8_t t[8];
+    if (fseek(iso, (long)(afs_off + 8 * (int64_t)entry), SEEK_SET) != 0 || fread(t, 1, 8, iso) != 8) return 0;
+    *start = t[0] | t[1] << 8 | t[2] << 16 | (uint32_t)t[3] << 24;
+    *sectors = t[4] | t[5] << 8 | t[6] << 16 | (uint32_t)t[7] << 24;
+    return *sectors != 0;
+}
+
+static int itoc_put(int64_t itoc_off, uint32_t start, uint32_t sectors) {
+    uint8_t e[8];
+    e[0] = (uint8_t)start; e[1] = (uint8_t)(start >> 8); e[2] = (uint8_t)(start >> 16); e[3] = (uint8_t)(start >> 24);
+    e[4] = (uint8_t)sectors; e[5] = (uint8_t)(sectors >> 8); e[6] = (uint8_t)(sectors >> 16); e[7] = (uint8_t)(sectors >> 24);
+    return psp_io_disc_patch(itoc_off, e, 8) == 0;
+}
+
+/* Bytes in memory, padded to the sector, served as a virtual extent (a file that is not a whole
+ * number of sectors: the game reads sectors * 2048 and would get a short read). */
+static int relocate_block(int64_t itoc_off, const uint8_t *data, long len) {
+    static uint32_t virt = 0x180000u;            /* away from relocate_entry's and below 2^21 sectors */
+    const uint32_t lbn = virt;
+    const uint32_t sectors = (uint32_t)((len + AFS_SECTOR - 1) / AFS_SECTOR);
+    virt += sectors ? sectors : 1;
+    if (psp_io_disc_virtual(lbn, data, (uint32_t)len) != 0) return 0;
+    return itoc_put(itoc_off, lbn, sectors);
+}
+
+int pes6_afs_entry_extent(const char *archive, int entry, int64_t *off, uint32_t *len) {
+    FILE *iso;
+    int64_t afs_off, afs_size;
+    uint32_t start = 0, sectors = 0;
+    if (!archive_open(archive, &iso, &afs_off, &afs_size)) return 0;
+    const int ok = itoc_get(iso, afs_off, entry, &start, &sectors) &&
+                   (int64_t)start * AFS_SECTOR + (int64_t)sectors * AFS_SECTOR <= afs_size;
+    fclose(iso);
+    if (!ok) return 0;
+    *off = (int64_t)start * AFS_SECTOR;
+    *len = sectors * AFS_SECTOR;
+    return 1;
+}
+
+int pes6_afs_entry_point(const char *archive, int entry, int from) {
+    FILE *iso;
+    int64_t afs_off, afs_size;
+    uint32_t start = 0, sectors = 0;
+    if (!archive_open(archive, &iso, &afs_off, &afs_size)) return 0;
+    const int ok = itoc_get(iso, afs_off, from, &start, &sectors) &&
+                   (int64_t)start * AFS_SECTOR + (int64_t)sectors * AFS_SECTOR <= afs_size;
+    fclose(iso);
+    return ok && itoc_put(afs_off + 8 * (int64_t)entry, start, sectors);
+}
+
+int pes6_afs_entry_file(const char *archive, int entry, const char *path) {
+    FILE *iso;
+    int64_t afs_off, afs_size;
+    uint32_t start = 0, sectors = 0;
+    if (!archive_open(archive, &iso, &afs_off, &afs_size)) return 0;
+    int ok = 0;
+    if (itoc_get(iso, afs_off, entry, &start, &sectors) &&
+        (int64_t)start * AFS_SECTOR + (int64_t)sectors * AFS_SECTOR <= afs_size) {
+        long len = 0;
+        uint8_t *data = read_file(path, &len);
+        if (data && len > 0) {
+            const int64_t room = (int64_t)sectors * AFS_SECTOR;
+            const int64_t itoc_off = afs_off + 8 * (int64_t)entry;
+            if (len <= room) {
+                ok = psp_io_disc_patch(afs_off + (int64_t)start * AFS_SECTOR, data, (uint32_t)len) == 0;
+            } else if (len % AFS_SECTOR == 0) {
+                ok = relocate_entry(itoc_off, path, len);
+            } else {
+                ok = relocate_block(itoc_off, data, len);
+            }
+        }
+        free(data);
+    }
+    fclose(iso);
+    return ok;
+}
+
+static int load_entries(const char *dir, const char *archive) {
     DIR *d = opendir(dir);
     int n = 0;
     struct dirent *e;
     while (d && (e = readdir(d))) {
         char *end;
-        unsigned long entry = strtoul(e->d_name, &end, 10);
-        if (end == e->d_name || strcmp(end, ".bin")) continue;
-        uint8_t t[8];
-        if (fseek(iso, (long)(afs_off + 8 * (int64_t)entry), SEEK_SET) != 0 || fread(t, 1, 8, iso) != 8) continue;
-        const uint32_t start = t[0] | t[1] << 8 | t[2] << 16 | (uint32_t)t[3] << 24;
-        const uint32_t sectors = t[4] | t[5] << 8 | t[6] << 16 | (uint32_t)t[7] << 24;
-        const int64_t room = (int64_t)sectors * AFS_SECTOR;
-        if (!sectors || (int64_t)start * AFS_SECTOR + room > afs_size) continue;
+        const unsigned long entry = strtoul(e->d_name, &end, 10);
+        if (end == e->d_name || strcmp(end, ".bin") || entry > 0xFFFFu) continue;
+        char path[1024];
         snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
-        long len;
-        uint8_t *data = read_file(path, &len);
-        if (!data) continue;
-        if (len > room) {
-            if (relocate_entry(afs_off + 8 * (int64_t)entry, path, len)) {
-                fprintf(stderr, "[afs] %s: %ld B (hueco %lld), ampliado con extent virtual\n",
-                        path, len, (long long)room);
-                n++;
-            } else {
-                fprintf(stderr, "[afs] %s: skipped (larger than the member and no room to move it)\n", path);
-            }
-            free(data);
-            continue;
-        }
-        if (psp_io_disc_patch(afs_off + (int64_t)start * AFS_SECTOR, data, (uint32_t)len) == 0) n++;
-        free(data);
+        if (pes6_afs_entry_file(archive, (int)entry, path)) n++;
+        else fprintf(stderr, "[afs] %s: skipped (no such member, or larger with no room to move it)\n", path);
     }
     if (d) closedir(d);
-    fclose(iso);
     return n;
 }
 

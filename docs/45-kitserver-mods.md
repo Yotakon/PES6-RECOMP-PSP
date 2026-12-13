@@ -9,9 +9,9 @@ Fuente de la lógica: rama `pes6-kitserver` de `Yotakon/PES-PSP` (`pes6-kitserve
 |---|---|---|
 | `afs/0_text/<entrada>.bin` | reemplaza la entrada N de `0_text.afs` (AFS2FS; si es más larga se corta) | hecho (`afs_mods.c`) |
 | `uni/map.txt` + `<carpeta>/{pa,pb,ga,gb}/all.png` | kits por PNG (entradas K = `5606 + 12*ID + 3*ranura`, 256x128 + 128x64) | **hecho**: motor (`kits.c`) e importador (`uni/`, 11/12) |
-| `faces/map.txt`, `hair/map.txt` | `<id jugador>,"archivo.bin"` (el pelo, 3.er campo = transparencia) | pendiente |
+| `faces/map.txt`, `hair/map.txt` | `<id jugador>,"archivo.bin"` (el pelo, 3.er campo = transparencia) | hecho (`kserv.c`, `faces.c`) |
 | `boots/map.txt` | `<id jugador>,"archivo.png"` | pendiente |
-| `balls/map.txt`, `balls/mdl/` | `"nombre","modelo","textura.png"`; modelo solo si está en `mdl/`, si no `@N` (balón N del juego) | pendiente |
+| `balls/map.txt`, `balls/mdl/` | `"nombre","modelo","textura.bin"`; modelo `@N` (el del juego) o un `.bin` de `mdl/` | **hecho** (`balls.c` + `tools/balls/pes6_balls.py`) |
 | `stadiums/` | carga de estadios (el plugin la tiene a medias: `docs/estadios.md`) | pendiente |
 | `skins/` | piel de cuerpo por jugador (tatuajes): `<id jugador>.png`; engancha `model_render` como `faces.c` | pendiente |
 
@@ -227,3 +227,61 @@ Con partes mezcladas se compone a 256×128 (el HD no se compone).
 **Fase 2 (lo que queda).** Mini-kits de la pantalla de uniformes. Queda por medir en el juego el
 momento del `KITINFO`: se escribe al leer la entrada del kit; si el motor ya copió el paquete antes,
 habrá que adelantarlo a la escena 4/5.
+
+## Balones: entradas 0-48 de `0_text.afs` (13/12/2026)
+
+`balls/map.txt`, el `map.txt` del Ballserver de Kitserver 6: `"nombre","modelo","textura"` (`#` es
+comentario). El **modelo** es `@N` (el modelo del balón N del juego, 0-23, sin archivo) o un `.bin` de
+`balls/mdl/`; la **textura** es un `.bin` de `balls/` (el formato del juego, ver abajo).
+
+**Disposición** (la de `bserv.h`: `NUM_BALL_FILES` 49, `NOT_A_BALL_FILE` 38), confirmada en la ISO
+`ULES00476`:
+
+| Balón | Modelo | Textura |
+|---|---|---|
+| 0-18 | entrada `2b` (par) | `2b+1` |
+| — | la **38** no es un balón (`00 06 01 00`, otro contenido) | — |
+| 19-23 | entrada impar (39, 41, 43, 45, 47) | par (40, 42, 44, 46, 48) |
+
+24 balones. Modelos de 2 048 B en el AFS (1 024 de ellos la entrada 41) y 3 408-7 552 B
+descomprimidos; texturas de 12 288 a 51 200 B en el AFS y **siempre 0x10440 B descomprimidas**.
+
+**Formato de las entradas.** Contenedor de 0x20 bytes `00 00 01 00 | tamaño comprimido | tamaño
+original | 20 bytes a cero` + zlib (la clave de los kits, `+0x10`, va a cero aquí):
+
+- modelo: empieza por `03 00 FF FF` (lista de comandos de la GPU: `VERTEXTYPE` `0x000122`, 14 B por
+  vértice, tiras de triángulos);
+- textura: cabecera de 0x40 (`94 72 85 29…`, 256×256, 8 bits), paleta de 256 colores RGBA en `+0x40`
+  y 65 536 índices en `+0x440` en **swizzle** de la GPU (bloques de 16×8); leídos en lineal salen
+  desordenados.
+
+**En el port** (`runtime/common/balls.c`):
+
+- Lee `balls/map.txt` al arrancar y sirve **la primera línea para las 48 entradas** de balón (el port
+  no tiene selector de balón: el balón del mod se dibuja sea cual sea el que pida el juego). Las
+  demás líneas se cargan y se ignoran (queda en el log).
+- La entrega es la de `afs_mods.c`: si el archivo cabe en el hueco del miembro se escribe en la
+  imagen; si no, se sirve como *extent* virtual y se reescribe su entrada del ITOC (`docs/48`). El
+  `@N` no copia nada: apunta el ITOC de cada modelo a los sectores del modelo del balón N del juego.
+- Se aplica antes de que arranque el juego, así que la tabla que lee al cargar el partido ya está
+  cambiada.
+
+**Herramienta** `tools/balls/pes6_balls.py` (sin dependencias):
+
+```
+python3 tools/balls/pes6_balls.py list   ~/pes6data/ULES00476.iso
+python3 tools/balls/pes6_balls.py export ~/pes6data/ULES00476.iso 3 balon3/    # PNG editable + modelo
+python3 tools/balls/pes6_balls.py make --name "Mi balón" --png mi_balon.png --game-model 3 --root /sdcard/PES6Recomp/mods
+python3 tools/balls/pes6_balls.py build --root /sdcard/PES6Recomp/mods        # PNG/BMP -> .bin
+python3 tools/balls/pes6_balls.py check mi_balon.bin --png salida.png
+```
+
+`make` convierte el PNG (recorte a 256×256 y cuantización a 256 colores por corte de mediana), lo
+envuelve con zlib y añade la línea al mapa; `build` reconvierte los PNG/BMP que el mapa nombre (como
+el `pes6_balls.py build` del plugin de PSP, que tampoco lee PNG en el juego). Medido con el balón 3
+exportado y vuelto a construir: la textura sale **idéntica píxel a píxel** (65 536/65 536) y pesa
+45 056 B, lo mismo que la original.
+
+**Pendiente de probar en el juego** (prueba del usuario): que el balón del mod salga en el partido y
+en las repeticiones; el menú de opciones puede enseñar el mismo balón en las 24 miniaturas, porque
+todas las entradas sirven el mismo archivo.

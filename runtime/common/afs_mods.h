@@ -3,14 +3,30 @@
 #ifndef PES6_AFS_MODS_H
 #define PES6_AFS_MODS_H
 
+#include <stdint.h>
+
 /* Lay the members of mods/<id>/afs over the disc image. Needs the HLE's disc
  * set up (psp_hle_init). Returns how many members were replaced. */
 int pes6_afs_mods_load(const char *mods_dir, const char *id);
 
 /* Kitserver 6's AFS2FS: <root>/afs/<archive>/<entry>.bin (e.g. afs/0_text/1162.bin) replaces the
  * member NUMBER <entry> of <archive>.afs, laid over the disc image in memory. A file longer than the
- * member is cut to its size (the game uses the table's sizes). Returns how many were laid. */
+ * member is moved to a virtual extent and the table's entry is rewritten (docs/48). Returns how many
+ * were laid. */
 int pes6_afs_entries_load(const char *root);
+
+/* One member by number, for the maps that name entries rather than files (balls, docs/45): the same
+ * way as above (in the image if it fits, moved to a virtual extent if not). `archive` is the file
+ * name on the disc without the extension ("0_text"). Return 1 when the member is served. */
+int pes6_afs_entry_file(const char *archive, int entry, const char *path);
+
+/* Make member `entry` read the same sectors as member `from` (no copy): the balls map's "@N", the
+ * game's own model of ball N, for every ball slot. Return 1 on success. */
+int pes6_afs_entry_point(const char *archive, int entry, int from);
+
+/* Where member `entry` lies inside <archive>.afs (offset from the start of the file) and how many
+ * bytes the game will read from it. Return 1 on success. */
+int pes6_afs_entry_extent(const char *archive, int entry, int64_t *off, uint32_t *len);
 
 /* Silence the PSP's own goal shout ("It's in! Yes!", the game's only voice: sceSas banks
  * 8941..8949 of 0_text.afs, one per language), at run time: each bank is read from the player's

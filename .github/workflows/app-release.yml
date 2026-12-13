@@ -56,7 +56,9 @@ jobs:
         id: ver
         run: |
           set -euo pipefail
-          want='${{ inputs.version }}'
+          want='${{ github.event.inputs.version }}'
+          [ -n "$want" ] || want='${{ inputs.version }}'
+          echo "Version pedida: '$want'"
           if [ -n "$want" ]; then
             case "$want" in *[!0-9.]*|.*|*.|*..*) echo "::error::version invalida: $want"; exit 1;; esac
             echo "$want" > fork/VERSION
