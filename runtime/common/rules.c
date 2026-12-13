@@ -429,7 +429,9 @@ static void camera_dump_task(void) {
     for (int i = 0; i < 24; i++) fprintf(stderr, " %08X", psp_read32(obj + (uint32_t)i * 4u));
     /* The match settings' block (the camera type is one of these: docs/21 §2, 0x090B30AC was the camera
      * target's x): while the pause menu changes "Tipo de camara" the word that moves is the type. */
-    fprintf(stderr, " | 90B30A0:");
+    fprintf(stderr, " | tipo %u %u ang %08X | 90B30A0:",
+            (unsigned)psp_read16(0x090B87E2u), (unsigned)psp_read16(0x090B87E4u),
+            psp_read32(0x090BAE04u));
     for (int i = 0; i < 8; i++) fprintf(stderr, " %08X", psp_read32(0x090B30A0u + (uint32_t)i * 4u));
     fputc('\n', stderr);
 }
