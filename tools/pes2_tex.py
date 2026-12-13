@@ -229,7 +229,7 @@ def decode(img, use_csm1=True, flip=False):
                 i = csm1(i)
             if i >= ncolors:
                 continue
-            r, g, b, a = pal[i * 4:i * 4 + 4]
+            b, g, r, a = pal[i * 4:i * 4 + 4]      # GGS reads these palettes BGR+I
             o = (y * w + x) * 4
             rgba[o] = r
             rgba[o + 1] = g
