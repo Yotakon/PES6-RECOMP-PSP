@@ -134,6 +134,10 @@ static const pes6_ge_mesh *hook(uint32_t texaddr, int w, int h) {
     const pes6_ge_mesh *prev = g_prev ? g_prev(texaddr, w, h) : NULL;
     if (prev) return prev;
     if (!on()) return NULL;
+    /* Sólo el cuerpo: sus primitivas van con la textura del kit (el atlas de 256x128 en la PSP). El
+     * hook se llama para TODA primitiva texturada (estadio, público…): sin este filtro el estadio se
+     * dibujaba con la malla del cuerpo (la cámara aparecía dentro de la grada, informe del usuario). */
+    if (w != 256 || h != 128) return NULL;
     const uint32_t node = pes6_ge_node();
     if (!build(node)) return NULL;
     static pes6_ge_mesh out[PS2_NODES];
