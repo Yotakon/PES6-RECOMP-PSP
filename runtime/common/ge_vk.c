@@ -1400,12 +1400,12 @@ int pes6_ge_gl_enable(int scale) {
     if (!pes6_vk_window) { fprintf(stderr, "ge_vk: no window\n"); return -1; }
     const char *iext[2] = { "VK_KHR_surface", "VK_KHR_android_surface" };
     VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO };
-    app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_0;
+    app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_1;
     VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     ii.pApplicationInfo = &app; ii.enabledExtensionCount = 2; ii.ppEnabledExtensionNames = iext;
 #else
     VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO };
-    app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_0;
+    app.pApplicationName = "PES6"; app.apiVersion = VK_API_VERSION_1_1;
     VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     ii.pApplicationInfo = &app;                  /* tests (tools/ge_dump): no window, no surface */
 #endif
