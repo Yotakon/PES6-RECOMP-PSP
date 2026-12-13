@@ -78,3 +78,30 @@ Herramienta: `tools/cara/fmdl_face.py FACE_HIGH.fmdl ORAL.fmdl SALIDA.mesh [--co
   textura enlaza el modelo de pelo del jugador (entrada propia, 3537+ID) para
   reconocerlo; el log de la primera prueba lo dará.
 - Materiales: un solo atlas por malla (el pelo lleva el suyo en `.pam`).
+
+## Corrección de la cara 2021 (13/12/2026)
+
+Primera prueba con Valderrama: la textura y la malla se veían mal. Causas y arreglos:
+
+- **Piezas 1/3/5/6** (pómulo, cejas, pestañas, oclusión) **no usan el atlas de la piel**:
+  son `eyeline_SG` (sin difusa), `fox_eyelash_mat` y `fox_eyeOcclusion_mat`. Metidas en el atlas
+  de piel salían como solapas de piel sobre los ojos. Ahora solo se añaden con `--detalles`.
+- **`oral.fmdl`** tiene su propia textura (`fox_oral_teeth_mat`): tampoco va con el atlas de la
+  piel. Se pasa `-` salvo que se quiera convertir aparte.
+- **Sin corte por defecto**: la cara de PES 6 PSP (entrada 2024) va de **y −1 320 a 222** y la de
+  2021, con `ESCALA 7032.7`, de **−1 290 a 216** (mismo espacio). El corte `-1035` (pensado para
+  la cara de PC) **cortaba el mentón**; ahora `--corte-y` es opcional.
+- **`--sin-fondo`**: la pieza de fondo de cuenca es de la malla 0 (pecho, hasta y −2 551); sin
+  corte no hace falta y dejaba púas bajo la barbilla.
+- **Ojos**: los 16 vértices que saca `ojos_psp` de la entrada 2024 no forman la esfera
+  (x 428..776, y −238..−74, z ±174). Con `--ojos-tex` y sin `--ojos` se generan **discos de 16
+  segmentos** en cada cuenca, orientados hacia fuera, con la UV 0..1 del trozo de ojos.
+- **Textura de ojos**: `eye_sclera_bsm.ftex` es **BC7** (DDS con cabecera `DX10`: formato en
+  `+0x80`, datos en `+0x94`); decodificar con `decode_bc7`. Antes se decodificaba como BC1 y
+  salía ruido.
+- **Atlas**: 512×512 limpio, piel 384×384 arriba a la izquierda y ojos 128×128 en (384,384);
+  las UV de la piel se escalan ×0.75 y las de los ojos van a 0.75..1.
+
+Resultado con Valderrama: `valderrama.mesh` **1 819 vértices / 3 510 triángulos** (cabeza 1 788 +
+2 discos de ojos) y `valderrama.png` 512. Se ve la cara completa (cejas, bigote, barbilla), sin
+solapas ni mentón cortado. Falta el pelo (malla aparte, sin gancho todavía).

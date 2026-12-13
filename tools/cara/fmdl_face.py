@@ -142,6 +142,50 @@ def cuencas(Q, I):
     return out
 
 
+def discos_ojos(Q, I, seg=16):
+    """Ojos redondos (un abanico por cuenca) con la textura de ojos (esfera completa).
+
+    La cara de PES 2021 trae los ojos en otro formato (half, local a un hueso) y los 16
+    vertices de la cara de PES 6 PSP no son la esfera: es mas simple y mas fiable poner un
+    disco en cada cuenca, orientado hacia fuera de la cabeza y con la UV 0..1 del trozo de
+    ojos del atlas. Devuelve (V, UV, tri).
+    """
+    cs = cuencas(Q, I)
+    if not cs:
+        sys.exit("no encuentro las cuencas de los ojos")
+    # centro de la cabeza: media de la caja de la malla (sin el cuello)
+    cen0 = 0.5 * (Q.min(0) + Q.max(0))
+    Vs, Us, Is, off = [], [], [], 0
+    for c, r in cs:
+        n = c - cen0
+        n[0] = max(n[0], 0.2 * np.linalg.norm(n))       # siempre hacia delante (+x)
+        n /= np.linalg.norm(n)
+        up = np.array([0.0, 1.0, 0.0])
+        right = np.cross(up, n)
+        if np.linalg.norm(right) < 1e-6:
+            right = np.array([0.0, 0.0, 1.0])
+        right /= np.linalg.norm(right)
+        up = np.cross(n, right)
+        up /= np.linalg.norm(up)
+        R = 0.92 * r
+        p0 = c + n * (0.35 * r)                          # un poco por delante de la cuenca
+        V = [p0]
+        UV = [(0.5, 0.5)]
+        for k in range(seg):
+            a = 2.0 * math.pi * k / seg
+            d = math.cos(a) * right + math.sin(a) * up
+            V.append(p0 + R * d)
+            UV.append((0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a)))
+        tri = []
+        for k in range(seg):
+            tri.append((0, 1 + k, 1 + (k + 1) % seg))
+        Vs.append(np.array(V))
+        Us.append(np.array(UV))
+        Is.append(np.array(tri) + off)
+        off += len(V)
+    return np.vstack(Vs), np.vstack(Us), np.vstack(Is)
+
+
 def ojos_psp(path, cuencas, uv_ref):
     """Los 16 vertices de ojos de una cara de PES 6 PSP, puestos en las cuencas del FMDL."""
     import zlib
@@ -222,7 +266,11 @@ def main():
     ap.add_argument("fmdl", help="face_high.fmdl")
     ap.add_argument("oral", nargs="?", help="oral.fmdl (dientes); '-' para no incluirlo")
     ap.add_argument("salida", help="salida .mesh (P6M1)")
-    ap.add_argument("--corte-y", type=float, default=-1035.0, help="plano del corte (unidades de la cara)")
+    ap.add_argument("--corte-y", type=float, default=None,
+                    help="plano del corte (unidades de la cara; por defecto no se corta)")
+    ap.add_argument("--detalles", action="store_true",
+                    help="incluye cejas/pestanas/parpados/oclusion (piezas 1/3/5/6; necesitan su "
+                         "propia textura: con el atlas de la piel se ven mal)")
     ap.add_argument("--sin-fondo", action="store_true", help="no incluir el fondo de la cuenca")
     ap.add_argument("--atlas", help="PNG del atlas (se copia a <salida>.png, 512 de lado como mucho)")
     ap.add_argument("--ojos", help="entrada de cara de PES 6 PSP (0_text.afs) de donde salen los 16 vertices de ojos")
@@ -235,7 +283,7 @@ def main():
     ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
-    piezas = [2, 1, 3, 5, 6]
+    piezas = [2] + ([1, 3, 5, 6] if a.detalles else [])
     Ps, Us, Is, off = [], [], [], 0
     Q2 = transforma(M[2][0])
     b2 = Q2[borde(Q2, M[2][2])]
@@ -267,8 +315,17 @@ def main():
         Us.append(O[1])
         Is.append(O[2] + off)
         off += len(O[0])
+    n_ojos = 0
     if a.ojos:
         V, UV, tri = ojos_psp(a.ojos, cuencas(transforma(M[2][0]), M[2][2]), M[4][1])
+        n_ojos = len(V)
+        Ps.append(V)
+        Us.append(UV)
+        Is.append(tri + off)
+        off += len(V)
+    elif a.ojos_tex:                     # ojos redondos con la textura de la esfera
+        V, UV, tri = discos_ojos(transforma(M[2][0]), M[2][2])
+        n_ojos = len(V)
         Ps.append(V)
         Us.append(UV)
         Is.append(tri + off)
@@ -286,6 +343,9 @@ def main():
         return key[k]
 
     for t in I:
+        if a.corte_y is None:               # sin corte: la cabeza entera (el cuello lo tapa el cuerpo)
+            F.append([vid(P[i], UV[i]) for i in t])
+            continue
         ys = P[t][:, 1]
         ins = ys >= a.corte_y
         n = int(ins.sum())
@@ -310,7 +370,7 @@ def main():
 
     e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1)
     uq, cnt = np.unique(e, axis=0, return_counts=True)
-    ring = [i for i in np.unique(uq[cnt == 1].ravel()) if abs(V[i, 1] - a.corte_y) < 1e-3]
+    ring = [] if a.corte_y is None else [i for i in np.unique(uq[cnt == 1].ravel()) if abs(V[i, 1] - a.corte_y) < 1e-3]
     for _ in range(6):
         nb = {i: [] for i in ring}
         for x, y in uq[cnt == 1]:
@@ -348,7 +408,7 @@ def main():
     N /= ln[:, None]
 
     if a.ojos_tex:                      # el atlas lleva los ojos en la esquina 0.75..1
-        ne = 16 if a.ojos else 0
+        ne = n_ojos
         VU[:len(VU) - ne] *= 0.75
         if ne:
             VU[len(VU) - ne:] = 0.75 + VU[len(VU) - ne:] * 0.25
@@ -374,19 +434,18 @@ def main():
             o.write(struct.pack("<8f", *V[i], *VU[i], *N[i]))
         for t in F:
             o.write(struct.pack("<3I", *t))
-    print("%s: %d vertices, %d triangulos; corte y=%.0f, anillo %d" % (a.salida, len(V), len(F), a.corte_y, len(ring)))
+    print("%s: %d vertices, %d triangulos; corte %s, anillo %d" % (
+        a.salida, len(V), len(F), "no" if a.corte_y is None else "y=%.0f" % a.corte_y, len(ring)))
     if a.atlas:
         from PIL import Image
-        im = Image.open(a.atlas).convert("RGBA")
+        face = Image.open(a.atlas).convert("RGBA")
         if a.ojos_tex:
-            im = im.resize((384, 384), Image.LANCZOS)
-            eye = Image.open(a.ojos_tex).convert("RGBA").resize((128, 128), Image.LANCZOS)
-            im = im.resize((512, 512), Image.LANCZOS)
-            im.paste(Image.new("RGBA", (384, 384)), (0, 0))
-            im.paste(Image.open(a.atlas).convert("RGBA").resize((384, 384), Image.LANCZOS), (0, 0))
-            im.paste(eye, (384, 384))
-        if max(im.size) > 512:
-            im = im.resize((512, 512), Image.LANCZOS)
+            # el atlas es 512: la piel en 0..0.75 y los ojos en el trozo 0.75..1
+            im = Image.new("RGBA", (512, 512))
+            im.paste(face.resize((384, 384), Image.LANCZOS), (0, 0))
+            im.paste(Image.open(a.ojos_tex).convert("RGBA").resize((128, 128), Image.LANCZOS), (384, 384))
+        else:
+            im = face if max(face.size) <= 512 else face.resize((512, 512), Image.LANCZOS)
         png = a.salida.rsplit(".", 1)[0] + ".png"
         im.save(png, "PNG")
         print("%s: %dx%d" % (png, im.width, im.height))
