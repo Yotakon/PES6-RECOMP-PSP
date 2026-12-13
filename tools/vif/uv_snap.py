@@ -118,6 +118,42 @@ def main():
     n, eight = struct.unpack_from("<II", raw, 0)
     offs = list(struct.unpack_from("<%dI" % n, raw, 8)) + [len(raw)]
     blk = offs[1]
+    if what == "weld":                       # promediar normales por posicion (costuras entre trozos)
+        acc = {}
+        for ch in pm.parse_chunks(bytes(raw[blk:offs[2]])):
+            lay = pm.vtype_layout(ch["vtype"])[1]
+            if "n" not in lay or "p" not in lay:
+                continue
+            noff, poff = lay["n"][0], lay["p"][0]
+            q = ch["vdata"]
+            for _t, strip in ch["strips"]:
+                for _v in strip:
+                    key = struct.unpack_from("<hhh", raw, blk + q + poff)
+                    nx, ny, nz = struct.unpack_from("<bbb", raw, blk + q + noff)
+                    a = acc.setdefault(key, [0.0, 0.0, 0.0, 0])
+                    a[0] += nx; a[1] += ny; a[2] += nz; a[3] += 1
+                    q += ch["vsz"]
+        for ch in pm.parse_chunks(bytes(raw[blk:offs[2]])):
+            lay = pm.vtype_layout(ch["vtype"])[1]
+            if "n" not in lay or "p" not in lay:
+                continue
+            noff, poff = lay["n"][0], lay["p"][0]
+            q = ch["vdata"]
+            for _t, strip in ch["strips"]:
+                for _v in strip:
+                    key = struct.unpack_from("<hhh", raw, blk + q + poff)
+                    a = acc[key]
+                    n = [a[0] / a[3], a[1] / a[3], a[2] / a[3]]
+                    ln = (n[0] ** 2 + n[1] ** 2 + n[2] ** 2) ** 0.5 or 1.0
+                    struct.pack_into("<bbb", raw, blk + q + noff,
+                                     *[max(-127, min(127, int(round(c / ln * 127)))) for c in n])
+                    q += ch["vsz"]
+        out = zlib.compress(bytes(raw), 9)
+        hdr = bytearray(data[:0x20])
+        struct.pack_into("<II", hdr, 4, len(out), len(raw))
+        open(sys.argv[4], "wb").write(bytes(hdr) + out)
+        print("escrito %s: %d B (bloque %d B, weld)" % (sys.argv[4], 0x20 + len(out), len(raw)))
+        return
     for ch in pm.parse_chunks(bytes(raw[offs[1]:offs[2]])):
         lay = pm.vtype_layout(ch["vtype"])[1]
         if "p" not in lay or ("t" not in lay and "n" not in lay):
