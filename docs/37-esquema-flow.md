@@ -233,3 +233,15 @@ forward, L Cursor change, R Super cancel. Sale en el córner del rival, del piti
 (`corner_pending` del otro equipo), y al defender con el balón a más de ~1,5 m (sale bajo ~0,8 m;
 `ball_high`). Pedido del usuario (3/11): en el córner en contra seguían Pressure y Sliding.
 × y ○ como cabezazo a un compañero es inferido, sin medir. **Falta:** verlo en el teléfono.
+
+## Nota: la mejora de la ruleta y levantar el balón (12/12/2026)
+
+El cambio viajó **dentro del commit `14c68c2`** (el de Vulkan; el mensaje no lo menciona porque era
+trabajo local sin commitear que entró con `git add -A`). Es `runtime/common/flow.c`:
+
+- **Type 3** (el stick hace las fintas: Marseille Roulette, Lift ball) solo mientras el jugador
+  controlado tiene el balón, por pad, y se restaura al perderlo; las **macros de habilidad** lo
+  mantienen durante su propia secuencia aunque la posesión parpadee (`g_t3_macro`, `stick3_*`).
+- Las secuencias cuentan **lecturas del pad**: a 60 Hz hay el doble en el mismo tiempo, así que
+  `seq_reads(n)` duplica las lecturas a 60 Hz y un toque de dos lecturas a 30 dura lo mismo.
+- La vista previa de Flow no cambia.
