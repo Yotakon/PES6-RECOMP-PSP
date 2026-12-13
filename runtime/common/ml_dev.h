@@ -21,6 +21,8 @@
 #define PES6_ML_AGE_MIN 15
 #define PES6_ML_AGE_MAX 44
 #define PES6_ML_EXP_MAX 99      /* a bar goes 0..99: at 100 the ability wins a point */
+#define PES6_ML_YOUTH_ID0 0x1372u   /* the Master League's own cast: their curve starts at 17 */
+#define PES6_ML_YOUTH_ID1 0x1422u
 
 typedef struct {
     uint32_t id;                /* player's database id (pes6_db_player index) */

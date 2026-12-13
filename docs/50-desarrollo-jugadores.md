@@ -212,3 +212,32 @@ comprobar lo que se portó del PS2:
   `+0x40` y tres bits a `+0x41`, y `[1]` a `+0x42` según el modo; índice < 0x400 (1024 jugadores).
   Es decir, la PSP no guarda la EXP por cualidad y el sidecar del port sigue siendo necesario; queda
   corregida la hipótesis que la tomaba por la tabla de desarrollo.
+
+### PES 2008 PSP: el más cercano, y dos correcciones (13/12/2026)
+
+PES 2008 PSP es el build más parecido a PES 6 (45,9 % de las funciones del EBOOT de PES 6 son
+idénticas, frente al 37,0 % de PES 2010) y su **`masterleague.ovl` lleva el desarrollo** (no hay
+`fantasista.ovl`: 37 overlays, sin él). La tabla de curvas está en `masterleague.ovl +0x9AD98`
+(virtual `0x08F8D618`) y es **la misma de 6 curvas × 30 `int16`**, idéntica byte a byte a la del PS2.
+
+Leyendo su Allegrex (que sí es fácil) aparecen dos cosas que al port le faltaban:
+
+- **El declive cuenta una cuarta parte.** `FUN_08F0A0F8` (la que da el valor de la curva para una
+  edad) devuelve la entrada tal cual, pero **si es negativa la multiplica por 0,25** para casi todos
+  los modos: los años malos restan un cuarto de lo que dice la tabla. El port restaba el valor
+  entero.
+- **La plantilla propia de la ML empieza la curva a los 17, no a los 15.** Para los ids
+  `0x1372…0x1422` (Castolo, Espimas…) esa misma función devuelve edad base `0x11` (17) y para el
+  resto `edad − 15`; el port usaba siempre 15, así que a esos jugadores les aplicaba dos años de
+  curva de más.
+
+Ambas están ya en `ml_dev.c` (`age_base`, `curve_entry`). También están identificadas las funciones
+que dibujan la pantalla y las que clasifican al jugador en periodo de crecimiento, pico y declive
+(`FUN_08F07348`, `FUN_08F06AF8`), que son las que hay que seguir para la copia exacta del layout.
+
+**Sobre cargar el overlay tal cual:** las direcciones no coinciden. De las 838 importaciones de su
+`masterleague.ovl`, sólo 7 caen en una entrada de función del EBOOT del port; emparejando por código
+(`tools/match_eboots.py`) se resuelven el 21,4 % de las llamadas, y el resto son funciones de *otros*
+overlays de PES 2008 (`0x08DB…`, `0x08DC…`), que habría que mapear también. Por eso la vía limpia
+sigue siendo implementar las funciones: la tabla, la fórmula, la edad base y el declive ya están
+verificados contra el Allegrex.

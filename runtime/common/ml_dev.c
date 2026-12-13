@@ -25,6 +25,7 @@ static const int16_t CURVE[PES6_ML_CURVES][PES6_ML_AGES] = {
 
 
 typedef struct { pes6_ml_dev *v; int n, cap; } dev_list;
+static int curve_entry(const pes6_ml_dev *r, int age);
 static dev_list D;
 
 int pes6_ml_dev_count(void) { return D.n; }
@@ -75,7 +76,7 @@ int pes6_ml_dev_add_exp(pes6_ml_dev *r, int amount) {
     if (!r) return -1;
     /* The fantasista's curve decides what a full bar does: in the years of decline the
      * ability loses a point instead of winning one (the PS2 subtracts those entries). */
-    const int decline = CURVE[clamp_curve(r->curve)][clamp_age(r->age) - PES6_ML_AGE_MIN] < 0;
+    const int decline = curve_entry(r, clamp_age(r->age)) < 0;
     for (int i = 0; i < PES6_ML_STATS; i++) {
         int e = (int)r->exp[i] + amount;
         while (e >= 100) {                    /* a full bar: the ability changes by a point */
@@ -98,10 +99,28 @@ int pes6_ml_dev_curve_sum(int curve, int age) {
     return sum;
 }
 
+/* The Master League's own cast (Castolo, Espimas…: ids 0x1372..0x1422) starts its curve at 17,
+ * not 15: PES 2008 PSP's FUN_08F0A0F8 returns 0x11 for them and `age - 15` for everybody else. */
+static int age_base(uint32_t id) {
+    return id >= PES6_ML_YOUTH_ID0 && id <= PES6_ML_YOUTH_ID1 ? 17 : PES6_ML_AGE_MIN;
+}
+
+/* One year of the curve, in hundredths. A year of decline (a negative entry) counts a quarter:
+ * the same FUN_08F0A0F8 multiplies it by 0.25 for every mode but a few. */
+static int curve_entry(const pes6_ml_dev *r, int age) {
+    int i = age - age_base(r->id);
+    if (i < 0) return 0;
+    if (i > PES6_ML_AGES - 1) i = PES6_ML_AGES - 1;
+    int v = CURVE[clamp_curve(r->curve)][i];
+    if (v < 0) v = -((-v) / 4);
+    return v;
+}
+
 int pes6_ml_dev_curve_points(const pes6_ml_dev *r) {
     if (!r) return 0;
-    return (pes6_ml_dev_curve_sum(r->curve, r->age) -
-            pes6_ml_dev_curve_sum(r->curve, r->age0)) / 100;
+    int sum = 0;
+    for (int a = r->age0; a <= r->age; a++) sum += curve_entry(r, a);
+    return sum / 100;
 }
 
 void pes6_ml_dev_target(const pes6_ml_dev *r, uint8_t out[PES6_ML_STATS]) {
