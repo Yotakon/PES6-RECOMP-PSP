@@ -160,3 +160,21 @@ Ahora la tabla **crece** (256 → 512 → … hasta 4096) en vez de vaciarse, y 
 **solo 15 tuberías** vivas, así que los parones de 600–1030 ms eran la *compilación en frío* (la caché se
 había reiniciado al cambiar el shader: nombre nuevo, fichero vacío) y no el tope de la tabla. La tabla que
 crece se queda como red de seguridad.
+
+## La fuga de memoria del backend (12/12/2026)
+
+Medido con `PES6_MEM_MAP=1` y `PES6_VK_STATS=1`: en Vulkan el `scudo:primary` (memoria **host** del
+proceso, incluida la que reserva el driver) crecía **~2,4 MB/s** hasta 1,4 GB en un partido; con **GL**
+se quedaba plano (~155 MB de `rss`). La sonda dijo que texturas y descriptor sets iban a +0 durante el
+partido pero se creaban **~120 `VkCommandBuffer` por segundo** (~2 por cuadro) desde el pool de cada
+frame: el driver de Adreno guarda memoria host por cada uno y al no reutilizarlos no la devolvía.
+
+Arreglo:
+- cada frame slot preasigna **8 command buffers de dibujo y 1 de present** al iniciar y los **resetea y
+  reutiliza** (`vkResetCommandBuffer`); si un cuadro gasta más de 8 cae al camino anterior (uno propio);
+  el simulador de 8 se resetea por frame en `vk_frame_ready`;
+- los **16 descriptor sets** de una textura se devuelven al pool en `vk_drop_tex_image` (antes se
+  quedaban para siempre al evictar la textura de la caché).
+
+Resultado medido en el Redmi (Adreno 650): `scudo:primary` **28 MB estable**, `rss` ~320 MB plano en el
+partido, `[vkstats] cmd buffers +0`. La fuga ha desaparecido.
