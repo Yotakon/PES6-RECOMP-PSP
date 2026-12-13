@@ -405,3 +405,19 @@ de Ghidra; para 12.2 haría falta el asset de v21.5 y JVM 25). Comprobado: el EB
 `Allegrex:LE:32:default` (instrucciones Allegrex/VFPU y loader de ELF de PSP) y el descompilador aarch64
 lo descompila. El proyecto `build/ghidra_proj` actual se importó antes de la extensión (MIPS genérico):
 para código con VFPU conviene reimportar EBOOT/overlays con ella.
+
+**Extensión R5900 (EE de PS2) en el Ghidra 11.2 local (13/12/2026).** Las releases de
+`chaoticgd/ghidra-emotionengine-reloaded` van version-locked (11.4 y 12.x), pero compila
+contra la 11.2 desde fuente con el JDK 21 de Termux:
+
+```
+pkg install -y gradle
+git clone --depth 1 https://github.com/chaoticgd/ghidra-emotionengine-reloaded
+gradle -PGHIDRA_INSTALL_DIR=$HOME/PES6-RECOMP-PSP/vendor/ghidra_11.2_PUBLIC buildExtension
+unzip dist/ghidra_11.2_PUBLIC_*_ee-reloaded.zip -d vendor/ghidra_11.2_PUBLIC/Ghidra/Extensions/
+```
+
+Queda como `Ghidra/Extensions/ee-reloaded` (versión 11.2) y añade el procesador **R5900**
+(MMI y VU0 macro/COP2, que es donde el juego PS2 hace el skinning) además del loader de
+ELF de PS2. Import de prueba: `analyzeHeadless <proj> pes2 -import SLES_543.62
+-processor "R5900:LE:32:default"`. El MIPS genérico no decodifica MMI ni COP2 macro.
