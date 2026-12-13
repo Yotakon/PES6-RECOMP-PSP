@@ -33,6 +33,8 @@ static struct {
     int  game_model;                 /* >= 0: "@N"; -1: the file in model */
     char model[512];
     char texture[512];
+    uint32_t *pv;                    /* the frames of the preview, 0xAABBGGRR */
+    int pv_side, pv_frames, pv_turn;
 } B;
 
 /* The model entry of the game's ball N (0-23). */
@@ -81,6 +83,51 @@ static int resolve(const char *root, const char *sub, const char *file, char *ou
     return 0;
 }
 
+/* <texture>.pv: "PBA1" | u16 side | u16 frames | u16 turn_ms | u16 (the tool writes it). */
+static void preview_load(void) {
+    char path[600];
+    snprintf(path, sizeof path, "%s", B.texture);
+    char *dot = strrchr(path, '.');
+    if (!dot) return;
+    snprintf(dot, sizeof path - (size_t)(dot - path), ".pv");
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    struct { char magic[4]; uint16_t side, frames, turn, spare; } h;
+    if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, "PBA1", 4) || h.side < 8 || h.side > 512 ||
+        h.frames < 2 || h.frames > 256) {
+        fprintf(stderr, "[balls] %s: not a preview\n", path);
+        fclose(f);
+        return;
+    }
+    const size_t bytes = (size_t)h.side * h.side * 4u * h.frames;
+    uint32_t *px = (uint32_t *)malloc(bytes);
+    if (!px || fread(px, 1, bytes, f) != bytes) {
+        fprintf(stderr, "[balls] %s: cannot read %zu bytes\n", path, bytes);
+        free(px);
+        fclose(f);
+        return;
+    }
+    fclose(f);
+    B.pv = px;
+    B.pv_side = h.side;
+    B.pv_frames = h.frames;
+    B.pv_turn = h.turn ? h.turn : 4000;
+    fprintf(stderr, "[balls] preview %s: %d frames of %d, %.1f s a turn\n", path, h.frames, h.side, B.pv_turn / 1000.0);
+}
+
+const char *pes6_balls_name(void) { return B.name[0] ? B.name : NULL; }
+
+int pes6_balls_preview(const uint32_t **px, int *side, int *frames, int *turn_ms, int frame) {
+    if (!B.pv) return 0;
+    if (frame < 0) frame = 0;
+    if (frame >= B.pv_frames) frame %= B.pv_frames;
+    *px = B.pv + (size_t)frame * (size_t)B.pv_side * (size_t)B.pv_side;
+    *side = B.pv_side;
+    *frames = B.pv_frames;
+    *turn_ms = B.pv_turn;
+    return 1;
+}
+
 void pes6_balls_init(const char *root) {
     memset(&B, 0, sizeof B);
     B.game_model = -1;
@@ -125,6 +172,7 @@ void pes6_balls_init(const char *root) {
         return;
     }
 
+    preview_load();
     int served = 0, failed = 0;
     const int gm = B.game_model >= 0 ? game_model_entry(B.game_model) : -1;
     for (int e = 0; e < BALL_ENTRIES; e++) {

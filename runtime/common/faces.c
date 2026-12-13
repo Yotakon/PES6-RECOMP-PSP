@@ -356,7 +356,16 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     scan_rig43(mtx & 0xFFFFFFFCu, 0x1000, "mat43  ");
 }
 
+/* The last scene-4 frame that drew a player model (the strip selection screen, docs/45). */
+static uint32_t g_menu_model_frame;
+
+int pes6_faces_menu_model(void) {
+    if (pes6_scene() != PES6_SCENE_MENU || !g_menu_model_frame) return 0;
+    return pes6_scene_frame() - g_menu_model_frame < 4;
+}
+
 static void faces_model_render(void) {
+    if (pes6_scene() == PES6_SCENE_MENU) g_menu_model_frame = pes6_scene_frame() | 1u;
     if (!F.inited) faces_load();
     if (getenv("PES6_SKEL_LOG")) skel_probe(psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6]);
     int current = -1;

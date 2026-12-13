@@ -4,4 +4,8 @@
 
 void pes6_faces_init(void);
 
+/* 1 while scene 4 is drawing a player model: the strip selection screen draws the two teams'
+ * players (docs/45). The ball preview is drawn there, as Kitserver does on the PC. */
+int pes6_faces_menu_model(void);
+
 #endif

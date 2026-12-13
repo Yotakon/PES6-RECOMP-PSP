@@ -285,3 +285,31 @@ exportado y vuelto a construir: la textura sale **idéntica píxel a píxel** (6
 **Pendiente de probar en el juego** (prueba del usuario): que el balón del mod salga en el partido y
 en las repeticiones; el menú de opciones puede enseñar el mismo balón en las 24 miniaturas, porque
 todas las entradas sirven el mismo archivo.
+
+### La previa: el balón girando en la pantalla de uniformes (13/12/2026)
+
+Como el Ballserver de PC, el port enseña el balón del mod sobre la pantalla de uniformes, con su
+nombre y **girando sobre su propio eje**. Los fotogramas se generan con el propio modelo y la textura
+del mapa (no hay previa por balón: es uno, el del mapa), y el port solo los dibuja.
+
+- `tools/balls/pes6_balls.py preview --root <mods> --iso <ISO>` escribe `<textura>.pv` al lado de la
+  textura (`--ball N` hace la previa de un balón del juego sin mapa; `--sheet hoja.png` los pinta
+  todos en un PNG para mirarlos).
+- Formato `.pv`: `PBA1` | `u16` lado | `u16` fotogramas | `u16` ms por vuelta (4000) | `u16` 0, y
+  después los fotogramas RGBA de lado × lado (texeles 0xAABBGGRR). Por defecto 96×96 y 32 fotogramas
+  (11,25° cada uno, 1,18 MB), 2,4 s de cálculo.
+- El render (en la herramienta, `numpy`): los PRIM de tipo 4 del modelo son tiras de triángulos
+  (208 en el balón 3), z-buffer, luz fija y supermuestreo 2×2; el alfa sale de la cobertura, así el
+  borde del balón queda suave. El modelo del balón va de −90 a 90 unidades (posiciones int16 /32768)
+  y sus UV son `U = (t − 1) × 8` (de 0 a 1 en la textura completa).
+- El port lo carga en `balls.c` al arrancar (`<textura>.pv`) y el host Android lo dibuja como una
+  imagen RGBA sobre el juego (forma 22 del shader del overlay, segunda textura): 46 px de balón a 272
+  líneas, centrado al 60 % de la altura, con `BALON: <nombre>` debajo en la letra de FLOW (mayúsculas;
+  los acentos pasan a su letra base).
+- **Cuándo**: en la escena 4 y solo cuando el juego está dibujando a los jugadores de la pantalla de
+  uniformes (`pes6_faces_menu_model`: un `model_render` en la escena 4 en los últimos cuadros), que es
+  la heurística del plugin de PSP («escena 4 + pelo cargado»). `PES6_BALL_PREVIEW=1` la enseña en
+  cualquier pantalla de la escena 4 y `=0` la apaga, para acotarla si aparece donde no debe.
+- El motor **Vulkan** todavía no dibuja imágenes en su overlay (solo la letra): con él la previa no
+  sale. El de GL (el de por defecto) sí.
+- La velocidad de giro y el tamaño son del port (4000 ms por vuelta, como `ball_spin` del plugin).

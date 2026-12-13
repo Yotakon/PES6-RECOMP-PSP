@@ -80,6 +80,7 @@ void pes6_vk_set_cache(const char *path);
 #include "osk.h"
 #include "online.h"
 #include "pes6_addrs.h"
+#include "pes6_game.h"
 #include "iso_eboot.h"
 #include "flow.h"
 #include "flow_font.h"
@@ -1002,7 +1003,7 @@ typedef struct { float x, y, u, v, r, g, b, shape, pressed, aspect; } ov_vert;
 #ifdef PES6_USE_VK
 static struct { int prog, tex; ov_vert v[6 * 800]; int n; } OV;
 #else
-static struct { GLuint prog, vao, vbo, tex; GLint size, tex_at; ov_vert v[6 * 800]; int n; } OV;
+static struct { GLuint prog, vao, vbo, tex, img; GLint size, tex_at; ov_vert v[6 * 800]; int n; } OV;
 #endif
 
 enum { OV_TRIANGLE = 1, OV_CIRCLE, OV_CROSS, OV_SQUARE, OV_L, OV_R, OV_SELECT, OV_START, OV_STICK, OV_KNOB,
@@ -1012,7 +1013,7 @@ enum { OV_TRIANGLE = 1, OV_CIRCLE, OV_CROSS, OV_SQUARE, OV_L, OV_R, OV_SELECT, O
 
 static const char *OV_FS =
     "#version 300 es\nprecision highp float;\n"
-    "in vec2 uv; in vec3 col; in vec3 prm; out vec4 o; uniform sampler2D tex;\n"
+    "in vec2 uv; in vec3 col; in vec3 prm; out vec4 o; uniform sampler2D tex; uniform sampler2D img;\n"
     "float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a;\n"
     "  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }\n"
     "float box(vec2 p, vec2 h) { vec2 q = abs(p) - h; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }\n"
@@ -1029,6 +1030,8 @@ static const char *OV_FS =
     "  return min(g, seg(p, vec2(c.x, 0.0), vec2(0.24, 0.40))); }\n"
     "void main() {\n"
     "  int shape = int(prm.x + 0.5); float pressed = prm.y, asp = prm.z;\n"
+    "  if (shape == 22) {           /* an RGBA picture (the ball preview): texels as they are, asp scales the alpha */\n"
+    "    vec4 c = texture(img, uv); o = vec4(c.rgb, c.a * asp); return; }\n"
     "  if (shape == 17) {           /* a flat panel or bar: asp is its alpha, the quad is the shape */\n"
     "    o = vec4(col, clamp(asp, 0.0, 1.0)); return; }\n"
     "  if (shape == 13) {           /* a letter, with a soft edge of shadow to lift it off the pitch */\n"
@@ -1141,6 +1144,8 @@ static void ov_init(void) {
     glAttachShader(OV.prog, v); glAttachShader(OV.prog, f); glLinkProgram(OV.prog);
     OV.size = glGetUniformLocation(OV.prog, "size");
     OV.tex_at = glGetUniformLocation(OV.prog, "tex");
+    glUseProgram(OV.prog);
+    glUniform1i(glGetUniformLocation(OV.prog, "img"), 1);     /* the picture, always unit 1 */
     glGenVertexArrays(1, &OV.vao);
     glBindVertexArray(OV.vao);
     glGenBuffers(1, &OV.vbo);
@@ -1292,6 +1297,98 @@ static float ov_text_width(const char *s, float cap) {
 }
 
 static void ov_submit(void);
+
+/* ---- the ball preview of the strip screen (docs/45) ---------------------- */
+/* A picture over the game: the ball that gives its own map's name, turning on its own axis, as the
+ * Ballserver of Kitserver PC draws it. The frames come from tools/balls/pes6_balls.py preview
+ * (<texture>.pv). Only the GL engine draws pictures: the Vulkan one skips it. */
+
+static void ov_image_quad(float x, float y, float w, float h, float a) {
+    static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
+    if (OV.n + 6 > (int)(sizeof OV.v / sizeof OV.v[0])) return;
+    for (int k = 0; k < 6; k++) {
+        ov_vert *o = &OV.v[OV.n++];
+        o->x = x + X[k] * w; o->y = y + Y[k] * h;
+        o->u = X[k]; o->v = Y[k];
+        o->r = o->g = o->b = 1.0f;
+        o->shape = 22; o->pressed = 0; o->aspect = a;
+    }
+}
+
+#ifndef PES6_USE_VK
+static void ov_image_upload(const uint32_t *px, int w, int h) {
+    if (!OV.img) {
+        glGenTextures(1, &OV.img);
+        glBindTexture(GL_TEXTURE_2D, OV.img);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, OV.img);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+}
+#else
+static void ov_image_upload(const uint32_t *px, int w, int h) { (void)px; (void)w; (void)h; }
+#endif
+
+/* The label's lettering is the FLOW font (A-Z 0-9): upper case, accents to their base letter and
+ * anything else a space. */
+static void ball_label(char *out, size_t cap, const char *name) {
+    static const struct { const char *from; char to; } ACC[] = {
+        { "\xC3\xA1", 'A' }, { "\xC3\xA9", 'E' }, { "\xC3\xAD", 'I' }, { "\xC3\xB3", 'O' }, { "\xC3\xBA", 'U' },
+        { "\xC3\xBC", 'U' }, { "\xC3\xB1", 'N' }, { "\xC3\x81", 'A' }, { "\xC3\x89", 'E' }, { "\xC3\x8D", 'I' },
+        { "\xC3\x93", 'O' }, { "\xC3\x9A", 'U' }, { "\xC3\x91", 'N' }, { "\xC2\xBA", ' ' }, { "\xC2\xAA", ' ' },
+    };
+    size_t j = 0;
+    for (const char *p = name; *p && j + 1 < cap; ) {
+        char c = *p;
+        int used = 1;
+        for (size_t i = 0; i < sizeof ACC / sizeof ACC[0]; i++)
+            if (!strncmp(p, ACC[i].from, strlen(ACC[i].from))) { c = ACC[i].to; used = (int)strlen(ACC[i].from); break; }
+        p += used;
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        const int ok = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.';
+        if (!ok && c != ' ') c = ' ';
+        if (c == ' ' && (j == 0 || out[j - 1] == ' ')) continue;
+        out[j++] = c;
+    }
+    while (j && out[j - 1] == ' ') j--;
+    out[j] = 0;
+}
+
+/* In scene 4, on the strip screen (the game drawing the players, pes6_faces_menu_model), the ball of
+ * balls/map.txt turns below the kits. PES6_BALL_PREVIEW=1 shows it on any scene-4 screen; =0 hides it. */
+static void ball_preview_draw(void) {
+#ifdef PES6_USE_VK
+    return;                                  /* the Vulkan overlay has no picture texture yet */
+#endif
+    const char *env = getenv("PES6_BALL_PREVIEW");
+    if (env && *env == '0') return;
+    if (!pes6_balls_name() || pes6_scene() != PES6_SCENE_MENU) return;
+    if (!(env && *env == '1') && !pes6_faces_menu_model()) return;
+    const uint32_t *px;
+    int side = 0, frames = 0, turn = 4000;
+    static uint64_t t0;
+    if (!t0) t0 = now_ms();
+    const int frame = (int)(((now_ms() - t0) % (uint64_t)turn) * (uint64_t)frames / (uint64_t)turn);
+    if (!pes6_balls_preview(&px, &side, &frames, &turn, frame)) return;
+    if (!OV.prog) ov_init();
+    if (!OV.tex) font_init();
+    static int was = -1;
+    if (was != frame) { ov_image_upload(px, side, side); was = frame; }   /* the texels only change with the frame */
+    const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
+    const float s = 23.0f * u;                       /* half the ball: 46 px at 272 lines */
+    const float cy = 0.60f * H;
+    OV.n = 0;
+    ov_image_quad(W * 0.5f - s, cy - s, 2 * s, 2 * s, 1.0f);
+    char text[96], name[64];
+    ball_label(name, sizeof name, pes6_balls_name());
+    snprintf(text, sizeof text, "%s %s", L("BALL:", "BALON:"), name);
+    const float cap = 6.2f * u;
+    ov_text((W - ov_text_width(text, cap)) * 0.5f, cy + s + 2.0f * u, cap, text, 0.97f, 0.97f, 0.95f, 0.95f);
+    ov_submit();
+}
 
 /* The development page closes on a face button or START, but not on the press that was still
  * held when the match ended (the first half second is ignored). */
@@ -1545,6 +1642,9 @@ static void ov_submit(void) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, OV.tex);
     glUniform1i(OV.tex_at, 0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, OV.img);
+    glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(OV.vao);
     glBindBuffer(GL_ARRAY_BUFFER, OV.vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)OV.n * sizeof(ov_vert)), OV.v, GL_STREAM_DRAW);
@@ -1765,6 +1865,7 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
         pes6_ge_gl_present_pixels(g_pixels, w, h);
     if (!getenv("PES6_NO_OVERLAY")) ov_draw();
     ml_dev_panel_draw();                     /* the Master League development page (docs/50) */
+    ball_preview_draw();                     /* the ball of the mods, turning (docs/45) */
     eglSwapBuffers(g_dpy, g_surf);
     atomic_fetch_sub(&g_shows, 1);
 }
