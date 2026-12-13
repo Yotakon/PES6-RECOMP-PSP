@@ -1618,6 +1618,20 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
         }
         x = sx; y = sy; z = sz;
         if (sh->lit) { nx = tx; ny = ty; nz = tz; }
+        if (getenv("PES6_GBOX")) {              /* caja de los vertices skineados del propio juego */
+            static float blo[3] = { 1e9f, 1e9f, 1e9f }, bhi[3] = { -1e9f, -1e9f, -1e9f };
+            static uint32_t lastb;
+            const uint32_t nowb = (uint32_t)psp_display_vblanks();
+            if (x < blo[0]) blo[0] = x; if (y < blo[1]) blo[1] = y; if (z < blo[2]) blo[2] = z;
+            if (x > bhi[0]) bhi[0] = x; if (y > bhi[1]) bhi[1] = y; if (z > bhi[2]) bhi[2] = z;
+            if (nowb - lastb >= 60) {
+                lastb = nowb;
+                fprintf(stderr, "[gbox] x %.1f..%.1f y %.1f..%.1f z %.1f..%.1f\n",
+                        blo[0], bhi[0], blo[1], bhi[1], blo[2], bhi[2]);
+                blo[0] = blo[1] = blo[2] = 1e9f;
+                bhi[0] = bhi[1] = bhi[2] = -1e9f;
+            }
+        }
     }
     if (sh->lit) o->col = light_vertex(sh, x, y, z, nx, ny, nz, o->col, f->col >= 4);
 
