@@ -1,0 +1,177 @@
+/* PES6PORT — Master League player development (see ml_dev.h). */
+#include "ml_dev.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* fantasista.ovl, 0xBC5D40: six growth curves, one int16 per age (15..44).
+ * The values are hundredths of a stat point per age; negative is the decline
+ * after the peak. Dumped from the PS2 overlay (docs/20 §Ghidra). */
+static const int16_t CURVE[PES6_ML_CURVES][PES6_ML_AGES] = {
+    { 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, -250, -250, 0, 0,
+      -142, -142, -142, -142, -142, -142, -142, -142, -142, -142, -142, -142, -142, -142 },
+    { 142, 142, 142, 142, 142, 142, 142, 62, 62, 62, 62, 62, 62, 62, 62, -166,
+      -166, -166, -166, -166, -166, -166, -166, -166, -166, -166, -166, -166, -166, -166 },
+    { 166, 166, 166, 166, 166, 166, 100, 100, 100, 100, 100, -131, -131, -131, -131, -131,
+      -131, -131, -131, -131, -131, -131, -131, -131, -131, -131, -131, -131, -131, -131 },
+    { 166, 166, 166, 166, 166, 166, 71, 71, 71, 71, 71, 71, 71, -147, -147, -147,
+      -147, -147, -147, -147, -147, -147, -147, -147, -147, -147, -147, -147, -147, -147 },
+    { 500, 142, 142, 142, 142, 142, 142, 142, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, -227, -227, -227, -227, -227, -227, -227, -227, -227, -227, -227 },
+    { 55, 55, 55, 55, 55, 55, 55, 55, 55, 333, 333, 333, -138, -138, -138, -138,
+      -138, -138, -138, -138, -138, -138, -138, -138, -138, -138, -138, -138, -138, -138 },
+};
+
+typedef struct { pes6_ml_dev *v; int n, cap; } dev_list;
+static dev_list D;
+
+int pes6_ml_dev_count(void) { return D.n; }
+
+const pes6_ml_dev *pes6_ml_dev_get(int index) {
+    return index >= 0 && index < D.n ? &D.v[index] : NULL;
+}
+
+pes6_ml_dev *pes6_ml_dev_find(uint32_t id) {
+    for (int i = 0; i < D.n; i++)
+        if (D.v[i].id == id) return &D.v[i];
+    return NULL;
+}
+
+static int clamp_age(int age) {
+    if (age < PES6_ML_AGE_MIN) return PES6_ML_AGE_MIN;
+    if (age > PES6_ML_AGE_MAX) return PES6_ML_AGE_MAX;
+    return age;
+}
+
+static int clamp_curve(int curve) {
+    if (curve < 0) return 0;
+    if (curve >= PES6_ML_CURVES) return PES6_ML_CURVES - 1;
+    return curve;
+}
+
+pes6_ml_dev *pes6_ml_dev_add(uint32_t id, int age, int curve) {
+    pes6_ml_dev *r = pes6_ml_dev_find(id);
+    if (r) return r;
+    if (D.n == D.cap) {
+        int cap = D.cap ? D.cap * 2 : 32;
+        pes6_ml_dev *n = realloc(D.v, (size_t)cap * sizeof *n);
+        if (!n) return NULL;
+        D.v = n;
+        D.cap = cap;
+    }
+    r = &D.v[D.n++];
+    memset(r, 0, sizeof *r);
+    r->id = id;
+    r->age = (uint8_t)clamp_age(age);
+    r->curve = (uint8_t)clamp_curve(curve);
+    return r;
+}
+
+int pes6_ml_dev_level(uint16_t exp) {
+    int level = exp / 100;
+    if (level < 0) level = 0;
+    if (level >= PES6_ML_LEVELS) level = PES6_ML_LEVELS - 1;
+    return level;
+}
+
+int pes6_ml_dev_add_exp(uint32_t id, int amount) {
+    pes6_ml_dev *r = pes6_ml_dev_find(id);
+    if (!r) return -1;
+    int exp = (int)r->exp + amount;
+    if (exp < 0) exp = 0;
+    if (exp > PES6_ML_EXP_MAX) exp = PES6_ML_EXP_MAX;
+    r->exp = (uint16_t)exp;
+    return 0;
+}
+
+int pes6_ml_dev_curve_sum(int curve, int age) {
+    curve = clamp_curve(curve);
+    age = clamp_age(age);
+    int sum = 0;
+    for (int a = PES6_ML_AGE_MIN; a <= age; a++)
+        sum += CURVE[curve][a - PES6_ML_AGE_MIN];
+    return sum;
+}
+
+int pes6_ml_dev_growth(const pes6_ml_dev *r) {
+    if (!r) return 0;
+    /* One stat point per training level, plus the age curve. */
+    return pes6_ml_dev_curve_sum(r->curve, r->age) + pes6_ml_dev_level(r->exp) * 100;
+}
+
+void pes6_ml_dev_apply(const pes6_ml_dev *r, uint8_t stats[PES6_ML_STATS]) {
+    if (!r || !stats) return;
+    int points = pes6_ml_dev_growth(r) / 100;   /* keep the table's hundredths */
+    for (int i = 0; i < PES6_ML_STATS; i++) {
+        int v = (int)stats[i] + points;
+        if (v < 1) v = 1;
+        if (v > 99) v = 99;
+        stats[i] = (uint8_t)v;
+    }
+}
+
+const int16_t *pes6_ml_dev_curve(int curve) {
+    return CURVE[clamp_curve(curve)];
+}
+
+static void path_of(char *path, size_t cap, const char *io_root) {
+    snprintf(path, cap, "%s/ml_dev.bin", io_root && *io_root ? io_root : ".");
+}
+
+int pes6_ml_dev_load(const char *io_root) {
+    free(D.v);
+    memset(&D, 0, sizeof D);
+    char path[1024];
+    path_of(path, sizeof path, io_root);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;                         /* no sidecar: empty, not an error */
+    char magic[4];
+    uint32_t n = 0;
+    if (fread(magic, 1, 4, f) != 4 || memcmp(magic, "MLD1", 4) ||
+        fread(&n, 4, 1, f) != 1 || n > 200000) {
+        fclose(f);
+        return -1;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t id;
+        uint8_t age, curve;
+        uint16_t exp;
+        if (fread(&id, 4, 1, f) != 1 || fread(&age, 1, 1, f) != 1 ||
+            fread(&curve, 1, 1, f) != 1 || fread(&exp, 2, 1, f) != 1)
+            break;
+        pes6_ml_dev *r = pes6_ml_dev_add(id, age, curve);
+        if (r) r->exp = exp > PES6_ML_EXP_MAX ? PES6_ML_EXP_MAX : exp;
+    }
+    fclose(f);
+    return 0;
+}
+
+int pes6_ml_dev_save(const char *io_root) {
+    char path[1024], tmp[1024];
+    path_of(path, sizeof path, io_root);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return -1;
+    uint32_t n = (uint32_t)D.n;
+    if (fwrite("MLD1", 1, 4, f) != 4 || fwrite(&n, 4, 1, f) != 1) {
+        fclose(f);
+        remove(tmp);
+        return -1;
+    }
+    for (int i = 0; i < D.n; i++) {
+        const pes6_ml_dev *r = &D.v[i];
+        if (fwrite(&r->id, 4, 1, f) != 1 || fwrite(&r->age, 1, 1, f) != 1 ||
+            fwrite(&r->curve, 1, 1, f) != 1 || fwrite(&r->exp, 2, 1, f) != 1) {
+            fclose(f);
+            remove(tmp);
+            return -1;
+        }
+    }
+    if (fclose(f) != 0) {
+        remove(tmp);
+        return -1;
+    }
+    remove(path);
+    return rename(tmp, path) == 0 ? 0 : -1;
+}

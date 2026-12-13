@@ -95,6 +95,7 @@ add_executable(pes6
     ../common/patch.c
     ../common/pcof.c
     ../common/launcher.c
+    ../common/ml_dev.c
     "${GEN_OVL}/overlays_registry.c"
     $<TARGET_OBJECTS:pes6_gen>
 )
