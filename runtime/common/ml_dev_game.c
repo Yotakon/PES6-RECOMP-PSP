@@ -10,6 +10,7 @@
 
 #define MAX_PLAYED 64           /* ids remembered from a match (22 players + subs) */
 #define MIN_MATCH_FRAMES 900    /* a match must last 15 s: quitting at once grows nothing */
+#define MAX_DB_ID 6000          /* the database's ids end near 4780 (docs/21 §2b-bis) */
 
 static int g_on = -1;           /* PES6_ML_DEV, decided on the first frame */
 static int g_log;               /* PES6_ML_DEV_LOG */
@@ -82,7 +83,7 @@ static void refresh(pes6_ml_dev *r, pes6_db_player *p) {
 static void refresh_all(void) {
     for (int i = 0; i < pes6_ml_dev_count(); i++) {
         const pes6_ml_dev *r = pes6_ml_dev_get(i);
-        pes6_db_player *p = r ? pes6_db_player_at(r->id) : NULL;
+        pes6_db_player *p = r && r->id < MAX_DB_ID ? pes6_db_player_at(r->id) : NULL;
         if (p) refresh(pes6_ml_dev_find(r->id), p);
     }
 }
@@ -92,7 +93,7 @@ static void sample_played(void) {
     for (int i = 1; i < PES6_CHARAS; i++) {
         const pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
         const uint32_t id = s ? s->db_id : 0;
-        if (!id) continue;
+        if (!id || id >= MAX_DB_ID) continue;
         int seen = 0;
         for (int k = 0; k < g_nplayed; k++) if (g_played[k] == id) { seen = 1; break; }
         if (!seen && g_nplayed < MAX_PLAYED) g_played[g_nplayed++] = id;
