@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Rehace las UV de un cuerpo convertido usando las del modelo PSP por vecino mas cercano.
+
+Motivo: el cuerpo de PS2 tiene vertices que el de PSP no tiene; sus UV vienen del atlas de PS2 y en
+el atlas de PSP caen en otra region, dejando bandas de color en el pecho/cintura (informe del
+usuario). Aqui cada vertice del modelo convertido toma la UV del vertice PSP mas cercano en posicion,
+asi todo el cuerpo usa el mapa UV de PSP.
+
+Uso: uv_snap.py <psp_0_text.afs> <entrada_psp> <convertido.bin> <salida.bin>
+"""
+import struct
+import sys
+import zlib
+
+sys.path.insert(0, "/data/data/com.termux/files/home/PES-PSP/kitserver11/tools/pes6_port")
+import pes6_afs      # noqa: E402
+import pes6_models as pm  # noqa: E402
+
+
+def psp_vertices(path, entry, block=1):
+    f = open(path, "rb")
+    fmt, ents = pes6_afs.read_toc(f)
+    parts = pm.load_model(f, ents, entry)
+    f.close()
+    out = []
+    for ch in pm.parse_chunks(parts[block]):
+        for _t, strip in ch["strips"]:
+            for v in strip:
+                if v.get("p") and v.get("t"):
+                    out.append((v["p"], v["t"]))
+    return out
+
+
+def main():
+    if len(sys.argv) < 5:
+        sys.exit(__doc__)
+    ref = psp_vertices(sys.argv[1], int(sys.argv[2]))
+    data = open(sys.argv[3], "rb").read()
+    comp, orig = struct.unpack_from("<II", data, 4)
+    raw = bytearray(zlib.decompress(data[0x20:0x20 + comp]))
+    n, eight = struct.unpack_from("<II", raw, 0)
+    offs = list(struct.unpack_from("<%dI" % n, raw, 8)) + [len(raw)]
+    blk = offs[1]
+    for ch in pm.parse_chunks(bytes(raw[offs[1]:offs[2]])):
+        lay = pm.vtype_layout(ch["vtype"])[1]
+        if "t" not in lay or "p" not in lay:
+            continue
+        toff = lay["t"][0]
+        poff = lay["p"][0]
+        p = ch["vdata"]
+        for _t, strip in ch["strips"]:
+            for _ in strip:
+                px, py, pz = struct.unpack_from("<hhh", raw, blk + p + poff)
+                x, y, z = px / 32768.0, py / 32768.0, pz / 32768.0
+                best, bd = None, 1e9
+                for (rp, rt) in ref:
+                    dx, dy, dz = rp[0] - x, rp[1] - y, rp[2] - z
+                    d = dx * dx + dy * dy + dz * dz
+                    if d < bd:
+                        bd, best = d, rt
+                if best is not None and bd < 0.004:      # ~0.06 de distancia: mismo vertice
+                    struct.pack_into("<HH", raw, blk + p + toff,
+                                     int(round(best[0] * 4096)) & 0xFFFF,
+                                     int(round(best[1] * 4096)) & 0xFFFF)
+                p += ch["vsz"]
+    out = zlib.compress(bytes(raw), 9)
+    hdr = bytearray(data[:0x20])
+    struct.pack_into("<II", hdr, 4, len(out), len(raw))
+    open(sys.argv[4], "wb").write(bytes(hdr) + out)
+    print("escrito %s: %d B (bloque %d B)" % (sys.argv[4], 0x20 + len(out), len(raw)))
+
+
+if __name__ == "__main__":
+    main()
