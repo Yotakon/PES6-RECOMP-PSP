@@ -238,3 +238,9 @@ cuenca** (`--corte-p6 F`), porque las dos tarjetas del FMDL no son simétricas. 
 +1|-1` recorta solo un ojo (el otro ya tiene hueco: el borde de +188 tiene 22 vértices, el de −188
 ninguno). `--pomulo` pone el fondo de cuenca de la malla 0 en **los dos** ojos (espejado). Para
 quitar triángulos concretos: `--quita "i,j,k"` (los números de `preview_malla.py`).
+
+**Quitados a mano los triángulos marcados (13/12/2026).** Lista aplicada con `--quita`:
+`1157,1160,1161,1162,1168,1169,1188,1191,1192,1194,1234,1235,1270,1274,3474,3475` sobre
+cabeza + pómulo (sin recorte automático). Solo queda abierto el ojo marcado; el otro conserva su
+párpado y su hueco original. `1856 v / 3588 tri` sin pómulo, `1901 / 3646` con él (el que va al
+teléfono).
