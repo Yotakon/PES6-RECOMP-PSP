@@ -311,16 +311,18 @@ la textura es el **PNG** de la carpeta, el mismo que se sirve al juego.
   `0x9000` sobre la textura completa, así que `U = (t − 1) × 8`, y las posiciones son int16 de −90 a
   90. El PNG se lee con `png.c` (a 256×256 si hace falta).
 - Giro sobre el eje propio (una vuelta cada 4 s) e inclinación de 18° hacia el observador, z-buffer,
-  una luz fija y la textura del PNG; sale una imagen RGBA de 46 px por lado a 272 líneas (o su tamaño
-  real en pantalla, hasta 320), con alfa fuera del balón. Se rinde 30 veces por segundo (basta para
-  el giro y no gasta cuadros de partido) y el host la sube como textura del overlay.
+  una luz fija y la textura del PNG; sale una imagen RGBA de 256×256 con alfa fuera del balón, que el
+  host dibuja a 46 px por lado a 272 líneas (o su tamaño real en pantalla). Se rinde 30 veces por
+  segundo (basta para el giro y no gasta cuadros de partido) y el host la sube como textura del
+  overlay: `ov_image_upload` en GL y `pes6_vk_overlay_image` en Vulkan.
 - El host Android la sube como textura y la dibuja con el overlay (forma 22, segunda textura), con
   `BALON: <nombre>` debajo en la letra de FLOW (mayúsculas; los acentos pasan a su letra base).
 - **Cuándo**: en la escena 4 y solo cuando el juego está dibujando a los jugadores de la pantalla de
   uniformes (`pes6_faces_menu_model`: un `model_render` en la escena 4 en los últimos cuadros), que es
   la heurística del plugin de PSP («escena 4 + pelo cargado»). `PES6_BALL_PREVIEW=1` la enseña en
   cualquier pantalla de la escena 4 y `=0` la apaga, para acotarla si aparece donde no debe.
-- El motor **Vulkan** todavía no dibuja imágenes en su overlay (solo la letra): con él la previa no
-  sale. El de GL (el de por defecto) sí.
+- Los dos motores la dibujan: GL (segunda textura del overlay) y Vulkan (`pes6_vk_overlay_image`,
+  la imagen entra en el cuadro que se está grabando, como las texturas del kit) con la forma 22 del
+  shader del overlay.
 - El modelo lo da el mapa: con `@N` se lee la entrada del balón N del disco (el mismo modelo que usa
   el juego); con un `.bin` de `mdl/`, ese archivo.

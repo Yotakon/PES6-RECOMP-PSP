@@ -42,6 +42,7 @@ void pes6_vk_set_window(void *w);
 void pes6_vk_swap(void);
 void pes6_vk_overlay(const void *verts, int n, int w, int h);
 void pes6_vk_overlay_font(const uint8_t *r8, int w, int h);
+void pes6_vk_overlay_image(const uint32_t *rgba, int w, int h);
 void pes6_vk_load_stats(uint64_t out[4]);
 const char *pes6_vk_gpu_name(void);
 void pes6_vk_set_cache(const char *path);
@@ -1362,9 +1363,6 @@ static void ball_label(char *out, size_t cap, const char *name) {
 /* In scene 4, on the strip screen (the game drawing the players, pes6_faces_menu_model), the ball of
  * balls/map.txt turns below the kits. PES6_BALL_PREVIEW=1 shows it on any scene-4 screen; =0 hides it. */
 static void ball_preview_draw(void) {
-#ifdef PES6_USE_VK
-    return;                                  /* the Vulkan overlay has no picture texture yet */
-#endif
     const char *env = getenv("PES6_BALL_PREVIEW");
     if (env && *env == '0') return;
     if (!pes6_balls_name() || pes6_scene() != PES6_SCENE_MENU) return;
@@ -1376,10 +1374,8 @@ static void ball_preview_draw(void) {
     /* El balon, en 3D y girando en tiempo real: el modelo del mapa con la textura de su PNG. */
     static uint32_t *px;
     static int side;
-    const int want = (int)(2.0f * s) & ~1;
-    if (want != side) {
-        free(px);
-        side = want < 32 ? 32 : want > MAX_SIDE_OV ? MAX_SIDE_OV : want;
+    if (!px) {
+        side = 256;                          /* el balon se rinde a 256 y el overlay lo escala */
         px = (uint32_t *)malloc((size_t)side * side * 4);
         if (!px) { side = 0; return; }
     }
@@ -1391,7 +1387,11 @@ static void ball_preview_draw(void) {
     if (now - last >= 33 || !last) {                 /* 30 veces por segundo basta para el giro */
         const float angle = (float)((now - t0) % 4000u) * (6.2831853f / 4000.0f);
         pes6_ball3d_render(angle, side, px);
+#ifdef PES6_USE_VK
+        pes6_vk_overlay_image(px, side, side);
+#else
         ov_image_upload(px, side, side);
+#endif
         last = now;
     }
     OV.n = 0;

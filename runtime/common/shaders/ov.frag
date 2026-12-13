@@ -18,6 +18,7 @@ float gletter(int r, vec2 p) {  /* 0 L, 1 R */
   return min(g, seg(p, vec2(c.x, 0.0), vec2(0.24, 0.40))); }
 void main() {
   int shape = int(prm.x + 0.5); float pressed = prm.y, asp = prm.z;
+  if (shape == 22) { vec4 c = texture(tex, uv); o = vec4(c.rgb, c.a * asp); return; }  /* an RGBA picture (the ball preview) */
   if (shape == 20) { o = vec4(texture(tex, uv).rgb, 1.0); return; }   /* the upright picture, turned by ov.vert */
   if (shape == 21) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }   /* alpha only: the window is opaque */
   if (shape == 17) { o = vec4(col, clamp(asp, 0.0, 1.0)); return; }   /* flat panel or bar: asp is its alpha */
