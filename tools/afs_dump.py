@@ -49,6 +49,8 @@ def iso_files(iso):
             dsize = struct.unpack_from("<I", rec, 10)[0]
             namelen = rec[32]
             name = rec[33:33 + namelen].decode("latin-1")
+            if ";" in name:                       # ISO 9660 version suffix ("S_TEXT.AFS;1", PS2 discs)
+                name = name.split(";", 1)[0]
             flags = rec[25]
             if name not in ("\x00", "\x01"):
                 yield name, ext, dsize, flags

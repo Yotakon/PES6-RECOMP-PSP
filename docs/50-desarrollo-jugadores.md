@@ -269,3 +269,21 @@ portero**, que es el bloqueo que se ve en el juego (un delantero nunca sube cual
 defensas y medios reparten a defensa/pase, los delanteros a tiro/regate/velocidad. Está marcado como
 provisional: la tabla real vive en `masterleague.ovl` junto al reparto por tipo de entrenamiento
 (tiro, pase, regate, defensa, físico…), que es lo que falta por localizar.
+
+### `S_TEXT.AFS` del PS2: los widgets de los menús (13/12/2026)
+
+El disco de PS2 (PES 6, Spain) trae la UI de los menús en **`S_TEXT.AFS`** (24.770.560 B, LBA
+224414 en el ISO, cabecera `AFS\0` con el contador en **little-endian** y 421 entradas): son las
+piezas con las que el juego monta las pantallas. `tools/afs_dump.py` ya encuentra estos AFS (antes
+fallaba: los nombres ISO 9660 del disco de PS2 llevan sufijo `;1`).
+
+Dentro hay dos tipos de contenedor: `00 06 01 00` (zlib, el mismo de las texturas de PSP) y
+`00 02 00 00` (los recursos de menú). La entrada **0** es la tabla de nombres (512 posiciones,
+`common_wind`, `position`, `d_logo`, `footer`…) y la **298** es la de los menús de la Master League:
+`ml_mainmenu01..03`, `ml_analysis_field`, `ml_my11`, **`ml_parameter00`**, **`ml_training`**, y los
+escudos `emb_ml_*` — además de balones, animales del menú de edición y demás widgets. Ésos son los
+recursos con los que se puede montar la pantalla con las texturas del propio juego en vez de
+rectángulos.
+
+Siguiente: decodificar los contenedores `00 02` de la entrada 298 a PAM/PNG (el panel, los marcos y
+la barra) y dibujarlos desde el overlay.
