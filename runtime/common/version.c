@@ -172,7 +172,10 @@ int pes6_version_apply(const pes6_version *v, const char *io_root, const char *m
     setenv("PES6_SAVEDATA", saves, 1);
     setenv("PES6_MODS", mods_dir, 1);
     setenv("PES6_MOD", original ? "" : v->id, 1);
+    /* Con la version Original tambien se cargan los miembros del AFS de mods/afs (como mods/uni):
+     * asi un .bin convertido entra sin tener que elegir un parche. */
     if (!original) pes6_afs_mods_load(mods_dir, v->id);
+    else pes6_afs_mods_load(mods_dir, ".");
 
     char path[1024];
     snprintf(path, sizeof path, "%s/version_last.txt", io_root);
