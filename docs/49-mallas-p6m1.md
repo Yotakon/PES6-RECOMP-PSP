@@ -352,3 +352,9 @@ deja un **hueco** en el mentón porque no hay otra pieza debajo. El **bloque 1**
 una cabeza **entera y sin esa capa de barba**: se ve cerrada y con los ojos/boca de la textura. Se
 deja ese en el teléfono (`ronaldinho.mesh`) hasta decidir si se quiere el bloque 0 sin barba (habría
 que cerrar el mentón).
+
+**La barba está pintada en la textura (13/12/2026).** El trozo de la mandíbula (`0x4b10`) usa la
+tira de UV `u 0.006..0.090, v 0.016..0.323`, que es **piel lisa** (comprobado al ampliarla): no lleva
+una textura de barba aparte. La barba es la **sombra de barba pintada** alrededor de la boca/mentón
+en la textura de la cara (64×128). Para quitarla hay que **repintar esa zona con piel siguiendo el
+sombreado** (una máscara suave), no un rectángulo (la primera prueba quedó un parche).
