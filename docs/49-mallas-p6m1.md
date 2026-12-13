@@ -186,3 +186,9 @@ ojos quedan dentro de la cuenca, con el párpado pintado de borde y sin sobresal
 Esto es además el camino para lo que pide el usuario (deformar la malla rígida de la cara de PSP
 sobre la de Valderrama para saber dónde van los ojos): la referencia buena son los **huecos** de la
 malla, que ya coinciden con los párpados pintados.
+
+**El ojo ocupa solo el ojo pintado (13/12/2026).** `cuencas()` devuelve además las semi-extensions
+del bucle del ojo: **dz 128, dy 47** (una rendija de 2,7:1). El disco se hace exactamente de ese
+tamaño (0.98×) y se mete 0.1·r; la UV toma **una banda central** de la sclera (`v = 0.5 ± 0.5/asp`,
+asp = R/Rv) para que el iris no salga aplastado. Así el ojo animado ocupa solo el hueco pintado,
+ni un píxel más. Valores por defecto de `fmdl_face.py` con `--ojos-tex`.

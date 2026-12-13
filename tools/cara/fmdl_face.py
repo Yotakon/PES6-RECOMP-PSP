@@ -135,10 +135,12 @@ def cuencas(Q, I):
         A = Q[list(vs)]
         c = A.mean(0)
         if 5 <= len(vs) <= 40 and -520 < c[1] < -240 and abs(c[2]) > 50:
-            out.append((c, float(np.hypot(A[:, 2] - c[2], A[:, 1] - c[1]).max())))
+            dz = float(A[:, 2].max() - A[:, 2].min()) * 0.5
+            dy = float(A[:, 1].max() - A[:, 1].min()) * 0.5
+            out.append((c, float(np.hypot(A[:, 2] - c[2], A[:, 1] - c[1]).max()), dz, dy))
     if len(out) == 1:                       # el otro lado no tiene hueco: se espeja
-        c, r = out[0]
-        out.append((np.array([c[0], c[1], -c[2]]), r))
+        c, r, dz, dy = out[0]
+        out.append((np.array([c[0], c[1], -c[2]]), r, dz, dy))
     return out
 
 
@@ -156,7 +158,7 @@ def discos_ojos(Q, I, seg=16, rf=0.90, off=0.12, rv=0.55):
     # centro de la cabeza: media de la caja de la malla (sin el cuello)
     cen0 = 0.5 * (Q.min(0) + Q.max(0))
     Vs, Us, Is, voff = [], [], [], 0
-    for c, r in cs:
+    for c, r, dz, dy in cs:
         n = c - cen0
         n[0] = max(n[0], 0.2 * np.linalg.norm(n))       # siempre hacia delante (+x)
         n /= np.linalg.norm(n)
@@ -167,8 +169,8 @@ def discos_ojos(Q, I, seg=16, rf=0.90, off=0.12, rv=0.55):
         right /= np.linalg.norm(right)
         up = np.cross(n, right)
         up /= np.linalg.norm(up)
-        R = rf * r
-        Vv = rv * r                                      # el ojo visible es mas ancho que alto
+        R = dz * rf if dz > 0 else rf * r                # ancho y alto del ojo pintado
+        Vv = dy * rv if dy > 0 else rv * r
         p0 = c + n * (off * r)                          # casi en el plano de la cuenca
         V = [p0]
         UV = [(0.5, 0.5)]
@@ -176,7 +178,10 @@ def discos_ojos(Q, I, seg=16, rf=0.90, off=0.12, rv=0.55):
             a = 2.0 * math.pi * k / seg
             d = math.cos(a) * right * R + math.sin(a) * up * Vv
             V.append(p0 + d)
-            UV.append((0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a)))
+            # el ojo visible es una rendija: se toma una banda de la textura para que el iris no se aplaste
+            asp = max(R / max(Vv, 1e-6), 1.0)
+            UV.append((0.5 + 0.5 * math.cos(a),
+                       0.5 + 0.5 * math.sin(a) / asp))
         tri = []
         for k in range(seg):
             tri.append((0, 1 + k, 1 + (k + 1) % seg))
@@ -196,7 +201,7 @@ def esferas_ojos(Q, I, nlat=10, nlon=16, rf=0.95, atras=0.35):
         sys.exit("no encuentro las cuencas de los ojos")
     cen0 = 0.5 * (Q.min(0) + Q.max(0))
     Vs, Us, Is, voff = [], [], [], 0
-    for c, r in cs:
+    for c, r, dz, dy in cs:
         n = c - cen0
         n[0] = max(n[0], 0.2 * np.linalg.norm(n))
         n /= np.linalg.norm(n)
@@ -336,13 +341,13 @@ def main():
     ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
     ap.add_argument("--ojos-off", default="0,0,0",
                     help="desplazamiento de la malla de ojos (x,y,z en unidades de la cara)")
-    ap.add_argument("--ojos-dentro", type=float, default=0.20,
+    ap.add_argument("--ojos-dentro", type=float, default=0.10,
                     help="cuanto se mete el ojo hacia dentro (factor de r; 0 = en el plano)")
-    ap.add_argument("--ojo-hueco", type=float, default=0.7,
+    ap.add_argument("--ojo-hueco", type=float, default=0.9,
                     help="abre un hueco en la cabeza en cada cuenca (factor del radio; 1.0 = el bucle). "
                          "Las caras de PSP tienen hueco en los ojos y los pinta la textura")
-    ap.add_argument("--ojos-r", type=float, default=1.05, help="radio horizontal del ojo (factor de r)")
-    ap.add_argument("--ojos-rv", type=float, default=0.70, help="radio vertical del ojo (factor de r)")
+    ap.add_argument("--ojos-r", type=float, default=0.98, help="radio horizontal del ojo (factor de r)")
+    ap.add_argument("--ojos-rv", type=float, default=0.98, help="radio vertical del ojo (factor de r)")
     ap.add_argument("--ojos-esfera", action="store_true", help="globo ocular (esfera) en vez del disco")
     ap.add_argument("--ojos-centra", action="store_true",
                     help="centra cada tarjeta de ojos en su cuenca (la del FMDL viene asimetrica)")
@@ -364,7 +369,7 @@ def main():
         e2 = np.sort(np.concatenate([I2t[:, [0, 1]], I2t[:, [1, 2]], I2t[:, [2, 0]]]), axis=1)
         uq2, cn2 = np.unique(e2, axis=0, return_counts=True)
         bd2 = Q2[np.unique(uq2[cn2 == 1].ravel())] if len(uq2) else np.zeros((0, 3))
-        for cen, r in cs2:
+        for cen, r, dz, dy in cs2:
             if len(bd2) and np.min(np.linalg.norm(bd2 - cen, axis=1)) < 0.5 * r:
                 print("ojo (%.0f, %.0f) ya tiene hueco" % (cen[1], cen[2]))
                 continue
@@ -420,7 +425,7 @@ def main():
                 m = V[:, 2] * sgn > 0
                 if not m.any():
                     continue
-                cand = [c for c, r in cs if c[2] * sgn > 0] or [c for c, r in cs]
+                cand = [c for c, r, dz, dy in cs if c[2] * sgn > 0] or [c for c, r, dz, dy in cs]
                 tgt = min(cand, key=lambda c: abs(c[2] - V[m][:, 2].mean()))
                 V[m] += (tgt - V[m].mean(0))
                 print("ojo %s centrado en (%.0f, %.0f, %.0f)" % ("+" if sgn > 0 else "-", tgt[0], tgt[1], tgt[2]))
