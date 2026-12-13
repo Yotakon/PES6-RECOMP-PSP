@@ -121,6 +121,8 @@ void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
  * it is the column that maps the PS2 body's VU1 slots to the game's rig (docs/48). */
 void pes6_ge_set_node(uint32_t node);
 uint32_t pes6_ge_node(void);
+/* El bloque de huesos (4x3, 12 floats) que el juego subio para la primitiva actual, y cuantos. */
+int pes6_ge_bones(const float **m);
 pes6_ge_mesh_fn pes6_ge_mesh_current(void);
 void pes6_ge_mesh_model_start(void);
 

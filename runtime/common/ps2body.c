@@ -73,7 +73,11 @@ static int build(uint32_t node) {
     if (!m) return 0;
     const uint32_t anim = psp_read32(ANIM_GLOBAL);
     const uint32_t t1 = anim ? psp_read32(anim) : 0;
-    if (!t1) return 0;
+    const float *gb = NULL;
+    int gn = pes6_ge_bones(&gb) + 1;              /* el bloque que el juego subio para esta primitiva */
+    if (gn > 8) gn = 8;
+    if (!gb || gn <= 1) { gb = NULL; gn = 0; }
+    if (!t1 && !gb) return 0;
     body *b = &g_b[node % PS2_NODES];
     if (!b->built) {                                 /* tamaños del modelo: una vez por nodo */
         uint32_t nv = 0, nt = 0;
@@ -89,7 +93,18 @@ static int build(uint32_t node) {
         const pes6_vif_chunk *ch = &m->chunks[ci];
         if (vo + (uint32_t)ch->nverts > b->capv || io + (uint32_t)ch->nrun_idx > b->capt) break;
         float mat[64][16];
-        for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) slot_matrix(mat[s], m, ch, t1, s);
+        for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) {
+            if (gb && s < gn) {                    /* el bloque del GE: 4x3 con la traslacion en 9..11 */
+                const float *g = gb + s * 12;
+                memset(mat[s], 0, sizeof mat[s]);
+                mat[s][0] = g[0]; mat[s][1] = g[1]; mat[s][2] = g[2];
+                mat[s][4] = g[3]; mat[s][5] = g[4]; mat[s][6] = g[5];
+                mat[s][8] = g[6]; mat[s][9] = g[7]; mat[s][10] = g[8];
+                mat[s][12] = g[9]; mat[s][13] = g[10]; mat[s][14] = g[11]; mat[s][15] = 1.0f;
+            } else {
+                slot_matrix(mat[s], m, ch, t1, s);
+            }
+        }
         for (int vi = 0; vi < ch->nverts; vi++) {
             const pes6_vif_vert *v = &ch->verts[vi];
             const pes6_vif_group *g = NULL;
