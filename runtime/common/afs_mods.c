@@ -57,7 +57,10 @@ static int64_t member_room(FILE *iso, int64_t afs_off, uint32_t slot) {
  * entrada de 8 bytes en la ITOC (sector, sectores) para que el juego lo abra ahi. Asi un .bin puede
  * crecer sin recortar el contenido (docs/48). */
 static int relocate_entry(int64_t itoc_off, const uint8_t *data, long len) {
-    static uint32_t virt = 0x70000000u;
+    /* Sector virtual DENTRO de 2^21 (sector*2048 tiene que caber en 32 bits: el juego hace esa
+     * cuenta; con 0x70000000 se desbordaba y el juego se colgaba al abrir el miembro). La imagen
+     * de PES6 son ~800 000 sectores, asi que 0x0FF000 queda fuera de ella. */
+    static uint32_t virt = 0x0FF000u;
     const uint32_t lbn = virt++;
     const uint32_t sectors = (uint32_t)((len + AFS_SECTOR - 1) / AFS_SECTOR);
     uint8_t e[8];
@@ -72,7 +75,7 @@ static int relocate_member(FILE *iso, int64_t afs_off, uint32_t slot, const uint
     const uint32_t start = slot * (AFS_SLOT / AFS_SECTOR);
     uint8_t dir[AFS_SLOT];
     uint32_t first = UINT32_MAX;
-    static uint32_t virt = 0x70000000u;        /* sectores muy por encima de cualquier imagen */
+    static uint32_t virt = 0x0FF000u;          /* fuera de la imagen pero < 2^21 sectores (32 bits) */
     for (int64_t at = 0; at < (int64_t)first * AFS_SECTOR; at += AFS_SLOT) {
         if (fseek(iso, (long)(afs_off + at), SEEK_SET) != 0 ||
             fread(dir, 1, sizeof dir, iso) != sizeof dir) return 0;
