@@ -90,11 +90,11 @@ static int build(uint32_t node) {
         if (vo + (uint32_t)ch->nverts > b->capv || io + (uint32_t)ch->nrun_idx > b->capt) break;
         float mat[64][16];
         for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) slot_matrix(mat[s], m, ch, t1, s);
-        int gi = 0;
         for (int vi = 0; vi < ch->nverts; vi++) {
             const pes6_vif_vert *v = &ch->verts[vi];
-            while (gi < ch->ngroups - 1 && vi >= ch->groups[gi].first_vert + ch->groups[gi].vert_count) gi++;
-            const pes6_vif_group *g = ch->ngroups ? &ch->groups[gi] : NULL;
+            const pes6_vif_group *g = NULL;
+            for (int k = 0; k < ch->ngroups; k++)          /* el grupo es el que contiene su direccion */
+                if (v->addr >= ch->groups[k].start && v->addr < ch->groups[k].end) { g = &ch->groups[k]; break; }
             float wsum = 0.0f;
             for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) wsum += v->w[k];
             if (wsum <= 0.0f) wsum = 1.0f;
@@ -108,9 +108,9 @@ static int build(uint32_t node) {
                 px += w * (M[0] * v->pos[0] + M[1] * v->pos[1] + M[2] * v->pos[2] + M[12]);
                 py += w * (M[4] * v->pos[0] + M[5] * v->pos[1] + M[6] * v->pos[2] + M[13]);
                 pz += w * (M[8] * v->pos[0] + M[9] * v->pos[1] + M[10] * v->pos[2] + M[14]);
-                nx += w * (M[0] * v->nrm[0] + M[1] * v->nrm[1] + M[2] * v->nrm[2]);
-                ny += w * (M[4] * v->nrm[0] + M[5] * v->nrm[1] + M[6] * v->nrm[2]);
-                nz += w * (M[8] * v->nrm[0] + M[9] * v->nrm[1] + M[10] * v->nrm[2]);
+                nx -= w * (M[0] * v->nrm[0] + M[1] * v->nrm[1] + M[2] * v->nrm[2]);
+                ny -= w * (M[4] * v->nrm[0] + M[5] * v->nrm[1] + M[6] * v->nrm[2]);
+                nz -= w * (M[8] * v->nrm[0] + M[9] * v->nrm[1] + M[10] * v->nrm[2]);
             }
             const float nl = sqrtf(nx * nx + ny * ny + nz * nz);
             if (nl > 1e-6f) { nx /= nl; ny /= nl; nz /= nl; }
