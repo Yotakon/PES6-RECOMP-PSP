@@ -28,10 +28,31 @@ IMG_MAGIC = bytes.fromhex("94728529")
 
 def afs_entries(path):
     d = open(path, "rb").read()
-    if d[:4] != b"AFS\x00":
+    if d[:4] == b"AFS\x00":                       # PS2: "AFS\0", little-endian count, pairs
+        count = struct.unpack_from("<I", d, 4)[0]
+        return d, [struct.unpack_from("<II", d, 8 + 8 * i) for i in range(count)]
+    # PSP: a directory of (sector, units) pairs in 32 KB slots, the entries 0x800 apart
+    table, slot, first = [], 0, None
+    while True:
+        block = d[slot * 0x8000:(slot + 1) * 0x8000]
+        if len(block) < 8:
+            break
+        empty = True
+        for i in range(0, len(block), 8):
+            sec, n = struct.unpack_from("<II", block, i)
+            if n == 0:
+                continue
+            empty = False
+            if first is None:
+                first = sec
+            table.append((sec * 0x800, n * 0x800))
+        if empty and slot > 0:
+            break
+        slot += 1
+        if first is not None and slot * 0x8000 >= first * 0x800:
+            break
+    if not table:
         sys.exit(f"{path}: not an AFS")
-    count = struct.unpack_from("<I", d, 4)[0]
-    table = [struct.unpack_from("<II", d, 8 + 8 * i) for i in range(count)]
     return d, table
 
 
