@@ -336,11 +336,13 @@ def main():
     ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
     ap.add_argument("--ojos-off", default="0,0,0",
                     help="desplazamiento de la malla de ojos (x,y,z en unidades de la cara)")
-    ap.add_argument("--ojo-hueco", type=float, default=0.0,
+    ap.add_argument("--ojos-dentro", type=float, default=0.15,
+                    help="cuanto se mete el ojo hacia dentro (factor de r; 0 = en el plano)")
+    ap.add_argument("--ojo-hueco", type=float, default=0.7,
                     help="abre un hueco en la cabeza en cada cuenca (factor del radio; 1.0 = el bucle). "
                          "Las caras de PSP tienen hueco en los ojos y los pinta la textura")
-    ap.add_argument("--ojos-r", type=float, default=0.90, help="radio horizontal del ojo (factor de r)")
-    ap.add_argument("--ojos-rv", type=float, default=0.55, help="radio vertical del ojo (factor de r)")
+    ap.add_argument("--ojos-r", type=float, default=1.0, help="radio horizontal del ojo (factor de r)")
+    ap.add_argument("--ojos-rv", type=float, default=0.65, help="radio vertical del ojo (factor de r)")
     ap.add_argument("--ojos-esfera", action="store_true", help="globo ocular (esfera) en vez del disco")
     ap.add_argument("--ojos-centra", action="store_true",
                     help="centra cada tarjeta de ojos en su cuenca (la del FMDL viene asimetrica)")
@@ -359,8 +361,8 @@ def main():
         I2t = M[2][2]
         keep = np.ones(len(I2t), bool)
         for cen, r in cs2:
-            dyv = (Q2[:, 1] - cen[1]) / (0.45 * a.ojo_hueco * r)
-            dzv = (Q2[:, 2] - cen[2]) / (0.75 * a.ojo_hueco * r)
+            dyv = (Q2[:, 1] - cen[1]) / (0.34 * a.ojo_hueco * r)
+            dzv = (Q2[:, 2] - cen[2]) / (0.56 * a.ojo_hueco * r)
             inside = (dyv * dyv + dzv * dzv < 1.0) & (Q2[:, 0] > cen[0] - 2.0 * r)
             keep &= ~inside[I2t].any(1)     # fuera el triangulo si toca el hueco
         I2 = M[2][2][keep]
@@ -425,7 +427,8 @@ def main():
     elif a.ojos_esfera:                  # globo ocular (esfera)
         V, UV, tri = esferas_ojos(transforma(M[2][0]), M[2][2], rf=a.ojos_r)
     elif a.ojos_tex:                     # disco en la cuenca con la textura de la esfera
-        V, UV, tri = discos_ojos(transforma(M[2][0]), M[2][2], rf=a.ojos_r, rv=a.ojos_rv)
+        V, UV, tri = discos_ojos(transforma(M[2][0]), M[2][2], rf=a.ojos_r, rv=a.ojos_rv,
+                                 off=-a.ojos_dentro)
         n_ojos = len(V)
         Ps.append(V)
         Us.append(UV)

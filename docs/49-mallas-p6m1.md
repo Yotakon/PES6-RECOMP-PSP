@@ -171,3 +171,8 @@ Qué hay en `face_high.fmdl` (medido, coordenadas de la cara):
   globo (peor: se ve como una bola y el iris se descentra).
 - Datos en el teléfono: `valderrama.mesh` 1 750 v / 3 339 tri + `valderrama_pelo.mesh` 7 222 v.
   Falta verlo en el juego con la APK `PES6-test-d423a6b`.
+
+**Ojos dentro de la cuenca (13/12/2026).** El ojo va **metido** (`--ojos-dentro 0.15·r`), no por
+delante; el hueco de la cabeza es pequeño (0.34·F·r de alto, 0.56·F·r de ancho, F 0.7 → 56
+triángulos fuera) y el disco es mayor (1.0·r × 0.65·r) para que lo tape y no se vea el interior de
+la cabeza. Esos son ya los valores por defecto de `fmdl_face.py` con `--ojos-tex`.
