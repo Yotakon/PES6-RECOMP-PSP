@@ -312,6 +312,13 @@ void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow) { if (wrap) *wrap = g_vwra
 
 #define GL_MAX_TARGETS  8
 #define GL_TEX_CACHE    1024
+/* Descriptor sets: 16 per texture (clamp u/v, linear, mipmapped), and the pool must also hold the
+ * sets of the overlay's picture, the dummy and the font, 16 each. It was sized for 1024 + 2, so
+ * those three took the headroom and, once a mode had streamed a thousand textures (the Master
+ * League: crests, menus), the last ones got no sets at all: vkAllocateDescriptorSets returned
+ * VK_ERROR_OUT_OF_POOL_MEMORY and the draws bound set 0, i.e. other pictures (docs/43 §sets). */
+#define VK_DS_PER_TEX   16
+#define VK_DS_TOTAL     (VK_DS_PER_TEX * (GL_TEX_CACHE + 8))
 #define GL_MAX_VERTS    (MAX_VERTS * 10)  /* one frame, as triangles (18 MB) */
 /* 10/12/2026: the smaller buffers (2 frames, 8 MB of staging) bought RAM at the price of stalls, and
  * the user prefers smoothness and temperature over memory. Back to three frames in flight (a late
@@ -808,7 +815,7 @@ static void vk_drop_tex_image(gl_tex *e) {
      * texture evicted from the cache (the game streams textures) left its sets allocated, and the Adreno
      * driver keeps them in host memory (scudo) forever. That is the leak the GL backend does not have
      * (docs/43). Free them with the image. */
-    if (e->set[0]) { vkFreeDescriptorSets(G.dev, G.dpool, 16, e->set); memset(e->set, 0, sizeof e->set); g_st_sets_d += 16; }
+    if (e->set[0]) { vkFreeDescriptorSets(G.dev, G.dpool, VK_DS_PER_TEX, e->set); memset(e->set, 0, sizeof e->set); g_st_sets_d += VK_DS_PER_TEX; }
     if (e->view) vkDestroyImageView(G.dev, e->view, NULL);
     if (e->img) vkDestroyImage(G.dev, e->img, NULL);
     if (e->slab) { vk_slab_free(e->slab, e->soff, e->ssize); g_tex_bytes -= e->ssize; e->slab = 0; }
@@ -862,12 +869,20 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
         if (vk_tex_image(e, w, h, levels) != 0) return -1;
         e->img_valid = 1; e->iw = w; e->ih = h; e->levels = levels;
         if (!e->set[0]) {
-            VkDescriptorSetLayout l16[16];
-            for (int k = 0; k < 16; k++) l16[k] = G.dsl;
+            VkDescriptorSetLayout l16[VK_DS_PER_TEX];
+            for (int k = 0; k < VK_DS_PER_TEX; k++) l16[k] = G.dsl;
             VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 16; ai.pSetLayouts = l16;
-            VKOK(vkAllocateDescriptorSets(G.dev, &ai, e->set));
-            g_st_sets += 16;
+            ai.descriptorPool = G.dpool; ai.descriptorSetCount = VK_DS_PER_TEX; ai.pSetLayouts = l16;
+            /* No sets, no texture: the draw falls back to the dummy one (gl_texture's 0) instead of
+             * binding set 0, which shows another picture (the pool's first set). */
+            if (vkAllocateDescriptorSets(G.dev, &ai, e->set) != VK_SUCCESS) {
+                static int warned;
+                if (!warned) { warned = 1; fprintf(stderr, "ge_vk: out of descriptor sets (%d), textures will be untextured\n", VK_DS_TOTAL); }
+                memset(e->set, 0, sizeof e->set);
+                vk_drop_tex_image(e);        /* give the image and the memory back too */
+                return -1;
+            }
+            g_st_sets += VK_DS_PER_TEX;
         }
         vk_write_sets(e);
     }
@@ -1558,10 +1573,10 @@ int pes6_ge_gl_enable(int scale) {
     pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
     VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.pl));
     VkDescriptorPoolSize ps[2] = {
-        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16 * (GL_TEX_CACHE + 2) },
-        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 16 * (GL_TEX_CACHE + 2) } };
+        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DS_TOTAL },
+        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_DS_TOTAL } };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-    dpi.maxSets = 16 * (GL_TEX_CACHE + 2); dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
+    dpi.maxSets = VK_DS_TOTAL; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
     if (vk_make_buffer(VK_XF_RING, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                        &G.xfbuf, &G.xfmem, &G.xfmap) != 0) return -1;
@@ -2254,10 +2269,10 @@ static int vk_rot_target(VkCommandBuffer cb, int w, int h) {
                           &G.rtex.img, &G.rtex.mem, &G.rtex.view) != 0) return -1;
         G.rtex.img_valid = 1; G.rtex_w = w; G.rtex_h = h;
         if (!G.rtex.set[0]) {
-            VkDescriptorSetLayout l16[16];
-            for (int k = 0; k < 16; k++) l16[k] = G.dsl;
+            VkDescriptorSetLayout l16[VK_DS_PER_TEX];
+            for (int k = 0; k < VK_DS_PER_TEX; k++) l16[k] = G.dsl;
             VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-            ai.descriptorPool = G.dpool; ai.descriptorSetCount = 16; ai.pSetLayouts = l16;
+            ai.descriptorPool = G.dpool; ai.descriptorSetCount = VK_DS_PER_TEX; ai.pSetLayouts = l16;
             VKOK(vkAllocateDescriptorSets(G.dev, &ai, G.rtex.set));
         }
         vk_write_sets(&G.rtex);

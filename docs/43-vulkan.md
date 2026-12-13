@@ -178,3 +178,30 @@ Arreglo:
 
 Resultado medido en el Redmi (Adreno 650): `scudo:primary` **28 MB estable**, `rss` ~320 MB plano en el
 partido, `[vkstats] cmd buffers +0`. La fuga ha desaparecido.
+
+## El pool de descriptores se quedaba corto: texturas de otra imagen (13/12/2026)
+
+Síntoma del usuario: en **Liga Master** —y sólo ahí— artefactos 2D, la textura del campo que desaparece,
+texturas de otras imágenes en los nombres y errores 3D variados. El `pes6.log` lo decía:
+
+```
+ge_vk: vkAllocateDescriptorSets(G.dev, &ai, e->set) failed (-1000069000) at ge_vk.c:869
+```
+
+`-1000069000` es `VK_ERROR_OUT_OF_POOL_MEMORY`. El pool se creaba con `16 * (GL_TEX_CACHE + 2)` = 16 416
+conjuntos, justo para las 1024 texturas de la caché **más dos**; pero además de las texturas piden sus 16
+conjuntos **la imagen del cuadro volteado (`rtex`), la blanca de reserva (`dummy`) y la fuente de los
+controles (`font`)**: 3 × 16 = 48. La cuenta real es 1024 × 16 + 48 = 16 432, así que a las últimas
+texturas no les quedaba ninguno. Y no era un fallo limpio: `VKOK` registraba el error y seguía, con lo que
+la textura quedaba con `set[0] = 0` y el dibujo **enlazaba el conjunto 0 del pool**, es decir, la imagen de
+otra textura. La Liga Master es la que más texturas transmite (escudos, retratos y menús: 100–270 por
+escena), así que es la que llegaba al límite; de ahí que sólo pasara ahí.
+
+Arreglo:
+- `VK_DS_PER_TEX` (16) y `VK_DS_TOTAL = 16 × (GL_TEX_CACHE + 8)`: 16 512 conjuntos, con sitio para las tres
+  imágenes fijas y ocho texturas de holgura. Es un tope por construcción: la caché no puede pasar de 1024
+  entradas y cada una devuelve sus conjuntos al salir (`vk_drop_tex_image`).
+- Si aun así fallara la reserva, `vk_upload_mips` devuelve error: la textura no se usa y el dibujo cae en la
+  blanca de reserva, en vez de enlazar un conjunto ajeno. Se avisa una sola vez por el log.
+
+Con esto desaparecen los `vkAllocateDescriptorSets ... failed` y los artefactos de la Liga Master.
