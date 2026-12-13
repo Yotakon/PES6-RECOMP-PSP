@@ -404,3 +404,8 @@ el `bufw`.
 
 Referencia de tamaños de la saga en PSP: WE 2008 PSP usa caras **32×64 T8** y **16×32 T8**; PES 2011
 PSP ya **128×128 T4**; el pelo de 2011 va aparte y es **T8 con paleta propia** (128×128).
+
+**`PES6_TEX_DUMP` también saca PNG (13/12/2026).** Cada textura nueva que ve el GE se vuelca como
+`<16 hex>.pam` **y** `<16 hex>.png` (`pes6_png_save` en `png.c`: RGBA 8 bits, sin entrelazar, zlib).
+Ventaja: el PNG sale **ya decodificado con el T4/T8, bufw, swizzle y CLUT del propio GE**, así que
+sirve para ver el CLUT/bufw reales de una textura T4 (doc `kitserver11/docs/caras_2011_textura.md`).

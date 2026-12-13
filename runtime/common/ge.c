@@ -17,6 +17,7 @@
  * logic ops, dithering, colour test.
  */
 #include "ge.h"
+#include "png.h"
 
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
@@ -371,6 +372,9 @@ static void tr_dump(uint64_t name, const uint32_t *px, int w, int h) {
     fprintf(f, "P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", w, h);
     fwrite(px, 4, (size_t)w * (size_t)h, f);
     fclose(f);
+    char png[600];
+    snprintf(png, sizeof png, "%s/%016llx.png", g_tr.dump, (unsigned long long)name);
+    pes6_png_save(png, px, w, h);        /* la misma textura ya decodificada, en PNG (docs/49) */
 }
 
 /* What identifies a bound texture's content, for the replacement lookup and the GPU path's texture

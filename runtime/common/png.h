@@ -13,6 +13,9 @@
  * NULL if it cannot be read or decoded ("why" goes to stderr). */
 uint32_t *pes6_png_load(const char *path, int *w, int *h);
 
+/* Guarda una imagen RGBA (0xAABBGGRR por texel) como PNG de 8 bits sin entrelazar. 0 = bien. */
+int pes6_png_save(const char *path, const uint32_t *px, int w, int h);
+
 /* An image in memory, already RGBA. */
 typedef struct { int w, h; uint32_t *px; } pes6_img;
 
