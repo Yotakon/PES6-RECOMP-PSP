@@ -355,6 +355,8 @@ def main():
     ap.add_argument("--ojos-r", type=float, default=1.08, help="radio horizontal del ojo (factor de r)")
     ap.add_argument("--ojos-rv", type=float, default=1.25, help="radio vertical del ojo (factor de r)")
     ap.add_argument("--ojos-esfera", action="store_true", help="globo ocular (esfera) en vez del disco")
+    ap.add_argument("--ojos-oval", action="store_true",
+                    help="usa la pieza de la cuenca de la malla 0 (58 v, un ojo) para los dos ojos")
     ap.add_argument("--ojos-superficie", action="store_true",
                     help="lleva cada tarjeta de ojos al x de la piel (los dos lados no son simetricos)")
     ap.add_argument("--ojos-centra", action="store_true",
@@ -424,7 +426,43 @@ def main():
         Us.append(UV)
         Is.append(tri + off)
         off += len(V)
-    if a.ojos_malla is not None:         # la forma de ojo que trae el propio FMDL
+    if a.ojos_oval:                      # la cuenca de la malla 0 (un ojo) vale para los dos
+        Q0 = transforma(M[0][0])
+        comps0 = componentes(Q0, M[0][2])
+        keep = [c for c in comps0 if len(c) >= 20 and Q0[c][:, 1].min() > -700]
+        cs0 = cuencas(transforma(M[2][0]), M[2][2])
+        if not keep:
+            sys.exit("no encuentro la pieza de cuenca en la malla 0")
+        V0 = Q0[keep[0]]
+        UV0 = np.array([M[0][1][i] for i in keep[0]], float)
+        tri0 = [t for t in M[0][2] if all(i in set(keep[0]) for i in t)]
+        remap = {v: k for k, v in enumerate(keep[0])}
+        tri0 = np.array([[remap[i] for i in t] for t in tri0])
+        lo, hi = UV0.min(0), UV0.max(0)
+        UV0 = (UV0 - lo) / np.maximum(hi - lo, 1e-9)
+        Vlist, Ulist, Ilist, off2 = [], [], [], 0
+        cen0b = 0.5 * (Q0.min(0) + Q0.max(0))
+        for cen, r, dz, dy in cs0:
+            V, UVc, Tc = V0.copy(), UV0.copy(), tri0.copy()
+            if V[:, 2].mean() * cen[2] < 0:          # el ojo del otro lado: espejo (y winding)
+                V[:, 2] = -V[:, 2]
+                UVc[:, 0] = 1.0 - UVc[:, 0]
+                Tc = Tc[:, [0, 2, 1]]
+            V += (np.array(cen, float) - V.mean(0))
+            # al x de la piel en la ventana del ojo (los dos lados no son simetricos)
+            Q2b = transforma(M[2][0])
+            hw = 0.9 * (V[:, 2].max() - V[:, 2].min())
+            hh = 1.5 * (V[:, 1].max() - V[:, 1].min())
+            win = ((np.abs(Q2b[:, 1] - V[:, 1].mean()) < hh) &
+                   (np.abs(Q2b[:, 2] - V[:, 2].mean()) < hw) & (Q2b[:, 0] > 0.4 * Q2b[:, 0].max()))
+            if win.any():
+                V[:, 0] += float(Q2b[win, 0].max()) + 3.0 - V[:, 0].mean()
+            Vlist.append(V); Ulist.append(UVc); Ilist.append(Tc + off2); off2 += len(V)
+        V = np.vstack(Vlist); UV = np.vstack(Ulist); tri = np.vstack(Ilist)
+        n_ojos = len(V)
+        Ps.append(V); Us.append(UV); Is.append(tri + off)
+        off += len(V)
+    elif a.ojos_malla is not None:         # la forma de ojo que trae el propio FMDL
         V = transforma(M[a.ojos_malla][0])
         ox, oy, oz = (float(v) for v in a.ojos_off.split(","))
         V += np.array([ox, oy, oz])

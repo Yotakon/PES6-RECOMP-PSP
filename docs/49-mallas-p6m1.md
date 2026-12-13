@@ -205,3 +205,12 @@ SALIDA.png [--vista frente|lado|arriba] [--sin-numeros] [--ojos --lado 1|-1 --r 
 [--lista out.csv]` dibuja la malla sin textura, sombreado plano y aristas, y numera los triángulos
 (índice en el fichero). `--ojos` recorta y numera solo la zona de los ojos; `--lista` escribe
 índice, centro y área. Con `--piezas 2,1` se junta la cabeza con la pieza 1 (pómulo) tal como viene.
+
+**La pieza 0 y el óvalo de la cuenca (13/12/2026).** La malla 0 (cuello/pecho, 237 v) tiene **dos
+componentes**: el pecho (179 v) y un **óvalo de 58 v en la cuenca de UN ojo** (x 580..794, y −419..−326,
+z 70..326). Es la única forma de ojo que trae el modelo y está solo en un lado.
+
+`--ojos-oval` lo usa para **los dos ojos**: copia el óvalo, lo centra en cada cuenca, espeja el del
+otro lado (z, UV u y winding) y lo lleva al **x de la piel** de su ventana. Con la sclera en el trozo
+0.75..1 del atlas quedan los dos ojos en su sitio, sin recortar nada. Datos en el teléfono:
+`valderrama.mesh` 1 901 v / 3 662 tri.
