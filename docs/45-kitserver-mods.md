@@ -310,9 +310,10 @@ la textura es el **PNG** de la carpeta, el mismo que se sirve al juego.
   el mismo reparto de campos que el lector de modelos de PSP; los UV del balón van de `0x8000` a
   `0x9000` sobre la textura completa, así que `U = (t − 1) × 8`, y las posiciones son int16 de −90 a
   90. El PNG se lee con `png.c` (a 256×256 si hace falta).
-- Cada cuadro: giro sobre el eje propio (una vuelta cada 4 s) e inclinación de 18° hacia el
-  observador, z-buffer, una luz fija y la textura del PNG; sale una imagen RGBA de 46 px por lado a
-  272 líneas (o su tamaño real en pantalla, hasta 320), con alfa fuera del balón.
+- Giro sobre el eje propio (una vuelta cada 4 s) e inclinación de 18° hacia el observador, z-buffer,
+  una luz fija y la textura del PNG; sale una imagen RGBA de 46 px por lado a 272 líneas (o su tamaño
+  real en pantalla, hasta 320), con alfa fuera del balón. Se rinde 30 veces por segundo (basta para
+  el giro y no gasta cuadros de partido) y el host la sube como textura del overlay.
 - El host Android la sube como textura y la dibuja con el overlay (forma 22, segunda textura), con
   `BALON: <nombre>` debajo en la letra de FLOW (mayúsculas; los acentos pasan a su letra base).
 - **Cuándo**: en la escena 4 y solo cuando el juego está dibujando a los jugadores de la pantalla de

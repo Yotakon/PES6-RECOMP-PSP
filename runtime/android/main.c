@@ -1383,13 +1383,17 @@ static void ball_preview_draw(void) {
         px = (uint32_t *)malloc((size_t)side * side * 4);
         if (!px) { side = 0; return; }
     }
-    static uint64_t t0;
-    if (!t0) t0 = now_ms();
-    const float angle = (float)((now_ms() - t0) % 4000u) * (6.2831853f / 4000.0f);
-    pes6_ball3d_render(angle, side, px);
+    static uint64_t t0, last;
+    const uint64_t now = now_ms();
+    if (!t0) t0 = now;
     if (!OV.prog) ov_init();
     if (!OV.tex) font_init();
-    ov_image_upload(px, side, side);
+    if (now - last >= 33 || !last) {                 /* 30 veces por segundo basta para el giro */
+        const float angle = (float)((now - t0) % 4000u) * (6.2831853f / 4000.0f);
+        pes6_ball3d_render(angle, side, px);
+        ov_image_upload(px, side, side);
+        last = now;
+    }
     OV.n = 0;
     ov_image_quad(W * 0.5f - s, cy - s, 2 * s, 2 * s, 1.0f);
     char text[96], name[64];
