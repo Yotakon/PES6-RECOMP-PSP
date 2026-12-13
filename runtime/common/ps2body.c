@@ -156,6 +156,23 @@ static int build(uint32_t node) {
         vo += (uint32_t)ch->nverts;
     }
     b->nv = vo; b->nt = io / 3;
+    if (getenv("PES6_PS2POSE")) {
+        static uint32_t lastbox;
+        const uint32_t now = pes6_scene_frame();
+        if (now - lastbox >= 60) {
+            float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f };
+            for (uint32_t i = 0; i < vo; i++) {
+                const float *o = b->v + (size_t)i * 8;
+                for (int k = 0; k < 3; k++) {
+                    if (o[k] < lo[k]) lo[k] = o[k];
+                    if (o[k] > hi[k]) hi[k] = o[k];
+                }
+            }
+            lastbox = now;
+            fprintf(stderr, "[ps2box] nodo %08X nv %u nt %u  x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f\n",
+                    node, vo, io / 3, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
+        }
+    }
     /* PES6_PS2POSE=1: una línea por segundo con la cadena del rig y el primer vértice de la malla, para
      * comparar la pose con lo que imprime [bone] (docs/48). */
     if (getenv("PES6_PS2POSE")) {
