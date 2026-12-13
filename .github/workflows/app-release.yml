@@ -13,6 +13,9 @@ on:
       publicar:
         description: "1 = publicar release; 0 = solo compilar (el APK queda en la corrida)"
         default: "1"
+      version:
+        description: "Versión a publicar (p. ej. 1.1.0); vacío = siguiente 1.0.N"
+        default: ""
 
 permissions:
   contents: write
@@ -53,6 +56,14 @@ jobs:
         id: ver
         run: |
           set -euo pipefail
+          want='${{ inputs.version }}'
+          if [ -n "$want" ]; then
+            case "$want" in *[!0-9.]*|.*|*.|*..*) echo "::error::version invalida: $want"; exit 1;; esac
+            echo "$want" > fork/VERSION
+            echo "v=$want" >> "$GITHUB_OUTPUT"
+            echo "Version: $want"
+            exit 0
+          fi
           last=$(gh release list -R "$PUB_REPO" --limit 200 --json tagName --jq '.[].tagName' \
                  | sed -n 's/^v1\.0\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
           if [ -z "$last" ]; then n=0; else n=$(( last + 1 )); fi
