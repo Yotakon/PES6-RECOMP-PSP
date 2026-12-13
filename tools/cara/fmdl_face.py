@@ -167,8 +167,8 @@ def discos_ojos(Q, I, seg=16):
         right /= np.linalg.norm(right)
         up = np.cross(n, right)
         up /= np.linalg.norm(up)
-        R = 0.92 * r
-        p0 = c + n * (0.35 * r)                          # un poco por delante de la cuenca
+        R = 0.90 * r
+        p0 = c + n * (0.12 * r)                          # casi en el plano de la cuenca
         V = [p0]
         UV = [(0.5, 0.5)]
         for k in range(seg):
@@ -284,6 +284,13 @@ def main():
                     help="espeja Y y encaja la cara en el espacio de la cara de PES 6 PSP "
                          "(menton +222, coronilla -1320)")
     ap.add_argument("--ojos-tex", help="PNG de los ojos (sclera): se pega en la esquina 0.75..1 del atlas")
+    ap.add_argument("--ojos-off", default="0,0,0",
+                    help="desplazamiento de la malla de ojos (x,y,z en unidades de la cara)")
+    ap.add_argument("--ojos-centra", action="store_true",
+                    help="centra cada tarjeta de ojos en su cuenca (la del FMDL viene asimetrica)")
+    ap.add_argument("--ojos-malla", type=int,
+                    help="pieza del FMDL con la forma del ojo (p.ej. 6); su UV se normaliza al trozo de "
+                         "ojos del atlas")
     a = ap.parse_args()
     M = fmdl(a.fmdl)
     piezas = [2] + ([1, 3, 5, 6] if a.detalles else [])
@@ -325,6 +332,27 @@ def main():
         Ps.append(V)
         Us.append(UV)
         Is.append(tri + off)
+        off += len(V)
+    if a.ojos_malla is not None:         # la forma de ojo que trae el propio FMDL
+        V = transforma(M[a.ojos_malla][0])
+        ox, oy, oz = (float(v) for v in a.ojos_off.split(","))
+        V += np.array([ox, oy, oz])
+        if a.ojos_centra:                # cada tarjeta, centrada en su cuenca
+            cs = cuencas(transforma(M[2][0]), M[2][2])
+            for sgn in (1.0, -1.0):
+                m = V[:, 2] * sgn > 0
+                if not m.any():
+                    continue
+                cand = [c for c, r in cs if c[2] * sgn > 0] or [c for c, r in cs]
+                tgt = min(cand, key=lambda c: abs(c[2] - V[m][:, 2].mean()))
+                V[m] += (tgt - V[m].mean(0))
+                print("ojo %s centrado en (%.0f, %.0f, %.0f)" % ("+" if sgn > 0 else "-", tgt[0], tgt[1], tgt[2]))
+        UV = np.array(M[a.ojos_malla][1], float)
+        UV = (UV - UV.min(0)) / np.maximum(UV.max(0) - UV.min(0), 1e-9)
+        n_ojos = len(V)
+        Ps.append(V)
+        Us.append(UV)
+        Is.append(M[a.ojos_malla][2] + off)
         off += len(V)
     elif a.ojos_tex:                     # ojos redondos con la textura de la esfera
         V, UV, tri = discos_ojos(transforma(M[2][0]), M[2][2])

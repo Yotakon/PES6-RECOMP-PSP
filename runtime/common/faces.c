@@ -398,7 +398,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     static int log = -1;
     if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
     if (log) fprintf(stderr, "[mesh] dibuja jugador %d (%u v, %u tris) escena %u\n", F.current, m->nv, m->nt, sc);
-    static pes6_ge_mesh g, h;
+    static pes6_ge_mesh g, gh;
     int tw = 0, th = 0;
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
@@ -410,9 +410,9 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
         int hw = 0, hh = 0;
         const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
         if (!hpx) return &g;
-        h.v = m->hair->v; h.nv = m->hair->nv; h.idx = m->hair->idx; h.nt = m->hair->nt;
-        h.px = hpx; h.tw = hw; h.th = hh; h.alpha = 1; h.hair = NULL;
-        g.hair = &h;
+        gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
+        gh.px = hpx; gh.tw = hw; gh.th = hh; gh.alpha = 1; gh.hair = NULL;
+        g.hair = &gh;
     }
     return &g;
 }
