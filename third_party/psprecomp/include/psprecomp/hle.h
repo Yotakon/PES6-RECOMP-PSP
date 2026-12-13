@@ -158,6 +158,7 @@ int psp_io_disc_patch(int64_t off, const void *data, uint32_t len);
  * instead of the image. psp_io_disc_lbn: absolute sector of a disc file, or -1. psp_io_disc_read:
  * n bytes at `off` inside a disc file (0 on success). */
 int     psp_io_disc_virtual(uint32_t lbn, const void *data, uint32_t len);
+int     psp_io_disc_virtual_file(uint32_t lbn, const char *path, uint32_t len);
 int64_t psp_io_disc_lbn(const char *path);
 int     psp_io_disc_read(const char *path, int64_t off, void *buf, uint32_t n);
 

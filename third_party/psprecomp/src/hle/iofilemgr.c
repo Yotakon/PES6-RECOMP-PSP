@@ -220,7 +220,7 @@ int psp_io_disc_patch(int64_t off, const void *data, uint32_t len) {
     return 0;
 }
 
-typedef struct { uint32_t lbn, len; uint8_t *data; } vext;
+typedef struct { uint32_t lbn, len; uint8_t *data; char *path; } vext;
 static vext *g_vext;
 static int g_nvext;
 
@@ -240,6 +240,32 @@ int psp_io_disc_virtual(uint32_t lbn, const void *data, uint32_t len) {
     memcpy(n[g_nvext].data, data, len);
     n[g_nvext].lbn = lbn;
     n[g_nvext].len = pad ? pad : 2048;
+    g_nvext++;
+    return 0;
+}
+
+/* Igual que psp_io_disc_virtual pero el contenido NO se copia a RAM: se guarda la ruta y se abre el
+ * fichero del host en cada open (el que pide el juego). Para mods grandes (un modelo convertido) no
+ * ocupa RAM emulada, solo la cache del sistema. */
+int psp_io_disc_virtual_file(uint32_t lbn, const char *path, uint32_t len) {
+    for (int i = 0; i < g_nvext; i++)
+        if (g_vext[i].lbn == lbn) {
+            free(g_vext[i].data);
+            free(g_vext[i].path);
+            g_vext[i].data = NULL;
+            g_vext[i].path = NULL;
+            g_vext[i].len = len;
+            if (path && *path) { g_vext[i].path = strdup(path); return g_vext[i].path ? 0 : -1; }
+            return 0;
+        }
+    vext *n = (vext *)realloc(g_vext, (size_t)(g_nvext + 1) * sizeof *n);
+    if (!n) return -1;
+    g_vext = n;
+    n[g_nvext].data = NULL;
+    n[g_nvext].path = path && *path ? strdup(path) : NULL;
+    n[g_nvext].lbn = lbn;
+    n[g_nvext].len = len;
+    if (path && *path && !n[g_nvext].path) return -1;
     g_nvext++;
     return 0;
 }
@@ -342,10 +368,11 @@ static int32_t do_open(const char *guest, uint32_t flags) {
 #ifndef _WIN32
                     for (int vi = 0; vi < g_nvext; vi++)
                         if (g_vext[vi].lbn == sector) {
-                            FILE *vf = fmemopen(g_vext[vi].data, g_vext[vi].len, "rb");
+                            FILE *vf = g_vext[vi].path ? fopen(g_vext[vi].path, "rb")
+                                                       : fmemopen(g_vext[vi].data, g_vext[vi].len, "rb");
                             if (getenv("PES6_BODY_READ"))
-                                fprintf(stderr, "[afs] extent virtual abierto: lbn 0x%X, %u B\n",
-                                        sector, g_vext[vi].len);
+                                fprintf(stderr, "[afs] extent virtual abierto: lbn 0x%X, %u B%s\n",
+                                        sector, g_vext[vi].len, g_vext[vi].path ? " (fichero, sin RAM)" : "");
                             if (vf) { fclose(iso); return alloc_fd(vf, 0, g_vext[vi].len); }
                         }
 #endif
