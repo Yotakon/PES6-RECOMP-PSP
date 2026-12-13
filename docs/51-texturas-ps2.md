@@ -97,3 +97,9 @@ el tamaño en `+0x14/+0x16` (128×128). La paleta que funciona es de **16 colore
 (32 B); leída como RGBA de 32 bits sale todo negro — que es justo lo que pasaba. `tools/pes2_tex.py`
 ya decodifica así el widget `lc_icon_c` (PNG con contenido); falta contrastar los colores y el orden
 de índices con una captura del juego.
+
+**Los 50 widgets del menú de la ML de PSP salen ya completos (13/12/2026).** En la entrada 298 del
+`s_text.afs` de PES 6 PSP, `tools/pes2_tex.py all` escribe los 50 PNG: `ml_mainmenu01..03`,
+`ml_analysis_field`, `ml_my11`, `ml_training` y **`ml_parameter00`** (el más grande, 18 KB de PNG:
+la pantalla de parámetros/desarrollo), más los escudos `emb_ml_*`. Son las texturas del propio juego
+PSP que necesita la pantalla de experiencia, sin volcar nada en el emulador.
