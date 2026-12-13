@@ -237,3 +237,17 @@ de VIF1** (`XTOP`, `ILW`, `LQ`, `JALR`, `IBNE`, `upper` a `NOP`), no el de skinn
 El de skinning (19 matrices + `XGKICK`) no está en el ELF ni en `over_PS2.afs`: haría
 falta un volcado de los 16 KiB de micro del VU1 (savestate de PCSX2). Ver
 `tools/vu/README.md`.
+
+## Dónde viven las tablas del rig (13/12/2026)
+
+Las xrefs del global `_DAT_089e3b2c` en el EBOOT dan sólo dos escrituras:
+
+- `FUN_0881631c` → `_DAT_089e3b2c = &DAT_089aff10` y rellena la estructura con punteros
+  **fijos**: `[0] = 0x089E19C0` (tabla 1, 19 matrices 4x4), `[1] = 0x089DF9C0` (tabla 2
+  compuesta) y `[2] = 0x089D79C0` (una tercera tabla).
+- `FUN_08816310` → `_DAT_089e3b2c = 0` al terminar de dibujar.
+
+Por eso en el dibujo el global vale 0 (`[ps2pose] anim 00000000`) pero las tablas siguen
+siendo las del jugador que se está dibujando: `ps2body.c` lee la estructura
+`0x089AFF10` y usa `[0]` como rig (y compone la tabla 2 con los pares del modelo PS2).
+El hook en `FUN_0882331c` no hace falta (no se dispara en el dibujo de jugadores).
