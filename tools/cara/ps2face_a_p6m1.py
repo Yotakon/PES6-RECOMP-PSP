@@ -51,6 +51,12 @@ def lee_entrada(path, idx, lba=None):
 
 
 def descomprime(d):
+    if d[:4] == b"\x00\x06\x01\x00":          # contenedor PSP: zlib en 0x20
+        comp = struct.unpack_from("<I", d, 4)[0]
+        try:
+            return zlib.decompress(d[0x20:0x20 + comp])
+        except Exception:
+            return zlib.decompress(d[0x20:])
     if len(d) > 26 and d[24:26] in (b"\x78\xda", b"\x78\x9c", b"\x78\x01"):
         return zlib.decompress(d[24:])
     return d
@@ -88,7 +94,7 @@ def modelo_p6m1(m):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("afs", help="0_TEXT.AFS suelto o la ISO")
-    ap.add_argument("entrada", type=int)
+    ap.add_argument("entrada", type=int, help="-1 si el primer argumento es un .bin ya extraido")
     ap.add_argument("salida")
     ap.add_argument("--iso-lba", type=int, help="LBA del 0_TEXT.AFS dentro de la ISO (PES 2010 PS2: 9192)")
     ap.add_argument("--bloque", type=int, default=0, help="bloque del modelo (0 = LOD alto)")
@@ -96,7 +102,10 @@ def main():
     ap.add_argument("--png", help="PNG de salida (por defecto <salida>.png)")
     a = ap.parse_args()
 
-    u = descomprime(lee_entrada(a.afs, a.entrada, a.iso_lba))
+    if a.entrada < 0:                    # un .bin ya extraido (contenedor PSP o entrada suelta)
+        u = descomprime(open(a.afs, "rb").read())
+    else:
+        u = descomprime(lee_entrada(a.afs, a.entrada, a.iso_lba))
     bl = bloques(u)
     print("%d bloques: %s" % (len(bl), [len(b) for b in bl]))
     P3, T, F = modelo_p6m1(bl[a.bloque])

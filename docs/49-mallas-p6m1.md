@@ -304,3 +304,10 @@ negro rizado; el alfa del fondo va a 0). Copiados como `ronaldinho.mesh|.png` y
 **Alfa de las texturas de PES 2010 PS2 (13/12/2026).** La paleta guarda el alfa a **0x80** (o 0 en el
 fondo), así que el motor dibujaba la cara **translúcida**. `ps2face_a_p6m1.py` lo deja **binario**:
 alfa > 0 → 255, fondo → 0. Con eso la cara sale opaca y el pelo recortado por su alfa.
+
+**El .bin del repo es la misma cara 1700 (13/12/2026).** `Ronaldinho FACE PES 2010 PS2.bin` del repo
+`Yotakon/PES-XBOX-face-converter` viene en contenedor **PSP** (`00 06 01 00` + zlib en 0x20) pero el
+modelo dentro es **PS2 VIF**: se convierte igual (**540 v / 385 tri**), idéntico a la entrada 1700.
+Los ojos y la boca son dos trozos de **20 vértices** dentro del bloque 0 (0x2e60 y 0x30c0) y van
+incluidos en la malla; si en el juego no se ven, el siguiente paso es mirar el filtrado por hueso de
+`Converter.kt` (`xbone`/`chunks.filter`) y la plantilla de UV de ojo que usa para Xbox.
