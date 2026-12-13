@@ -133,3 +133,27 @@ altura en la cara de PES 6 PSP, que va de **mentón +222 a coronilla −1 320**:
 
 Con Valderrama: escala Y 1.0239, cara **y −1320..222**, pelo **y −1958..459** (cuelga por debajo
 de la barbilla). `valderrama.mesh` 1 819 v / 3 510 tri, `valderrama_pelo.mesh` 7 222 v / 8 624 tri.
+
+### Los ojos del FMDL (13/12/2026)
+
+La cara de 2021 trae los **párpados pintados cerrados** en `face_bsm_alp`; los ojos van aparte.
+Qué hay en `face_high.fmdl` (medido, coordenadas de la cara):
+
+| pieza | v | material | dónde | qué es |
+|---|---|---|---|---|
+| 0 | 237 | fox_skin_mat | y 1.388..1.705 | cuello/pecho |
+| 1, 3 | 32, 72 | eyeline_SG | y 1.70, z 0.15 | línea húmeda del párpado (sin difusa: cubemap+máscara) |
+| 2 | 1788 | fox_skin_mat | y 1.568..1.782 | cabeza |
+| 4 | 184 | collar_ao | un punto (half, local al hueso) | AO del cuello; el parser no saca sus posiciones |
+| 5 | 134 | fox_eyelash_mat | y 1.698..1.709 | pestañas |
+| 6 | 40 | fox_eyeOcclusion_mat | y 1.700..1.708, z 0.152..0.163 | **dos tarjetas de oclusión**, no la esfera |
+
+- Ningún material usa `eye_sclera_bsm`: esa textura es del **modelo de ojos compartido del juego**
+  (no viene en el `.fpk` del mod), así que aquí no hay malla de globo ocular.
+- Probado `--ojos-malla 6` (con `--ojos-centra`): con la sclera sale un ojo negro y otro pálido —
+  son planos de oclusión, no la esfera. `--ojos-malla 5` son las pestañas.
+- Los 16 vértices que se leían como «ojos» de la entrada 2024 de PSP (x 428..776, y −238..−74,
+  z ±174) son la **boca/dientes** (esa es su altura y su UV 0.63..1 / 0.66..0.83 en la textura).
+- Por eso los ojos se siguen poniendo como **discos de 16 segmentos** en las cuencas de la cabeza
+  (`cuencas()`: los bucles de borde a la altura del ojo), con la sclera en el trozo 0.75..1 del
+  atlas, `R = 0.90·r` y `0.12·r` por delante para que no se hundan en la cara.
