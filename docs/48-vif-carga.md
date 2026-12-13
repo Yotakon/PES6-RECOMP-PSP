@@ -251,3 +251,16 @@ Por eso en el dibujo el global vale 0 (`[ps2pose] anim 00000000`) pero las tabla
 siendo las del jugador que se está dibujando: `ps2body.c` lee la estructura
 `0x089AFF10` y usa `[0]` como rig (y compone la tabla 2 con los pares del modelo PS2).
 El hook en `FUN_0882331c` no hace falta (no se dispara en el dibujo de jugadores).
+
+## Vía `.bin` (modelo PSP convertido), 13/12/2026
+
+El conversor de `PES-PSP` (`kitserver11/tools/pes6_port/pes6_body_port.py`) sirve, pero el
+bloque de nivel 0 convertido (157 KB) comprime a 60 876 B y **no cabe** en el hueco de la
+entrada 1129 (47 104 B). Con `--complete --only-high` queda en **42 489 B** (bloque 1 =
+169 904 B, LODs 2-4 vacíos) y sí cabe: se instala como miembro del AFS **por número de
+slot**, no por entrada: `mods/<parche>/afs/0_text/3144.bin` (0x8000 = 32768; la entrada
+1129 empieza en 103 022 592 → 3144), con un `mod.json` con `"replaces": ["afs"]`.
+
+El lector del port exige que el fichero quepa en el hueco del miembro (no amplía la ITOC),
+así que esta es la vía sin tocar el motor. Con `--only-high` los jugadores pueden
+desaparecer a distancia (LODs vacíos).
