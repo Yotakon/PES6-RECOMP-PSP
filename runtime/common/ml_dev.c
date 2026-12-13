@@ -72,6 +72,43 @@ pes6_ml_dev *pes6_ml_dev_add(uint32_t id, int age, int curve, const uint8_t *bas
     return r;
 }
 
+/* How much of a match's experience each ability takes, per position (0 GK, 2..6 defence,
+ * 7..9 midfield, 10..12 attack; docs/21 §2b-bis). The game keeps the real table with its
+ * training types (still to be found in masterleague.ovl): what is certain is that an
+ * outfielder gets nothing for the keeper's abilities and the keeper gets little of the
+ * outfield ones. */
+static const uint8_t EXP_WEIGHT[4][PES6_ML_STATS] = {
+    /*              ATT DEF BAL STA SPD ACC RES AGI DRA DRV PAS PAV PAL PAL SHO POW SHT FKA CRL HDR JMP TMW TEC AGR MEN KPR */
+    { /* GK  */      0, 10, 40, 60, 50, 50, 60, 60, 20, 20, 30, 30, 30, 30, 20, 20, 20, 20, 20, 20, 60, 60, 30, 20, 60, 100 },
+    { /* DEF */    20,100, 80, 80, 70, 70, 80, 70, 50, 50, 60, 60, 60, 60, 40, 50, 50, 40, 40, 80, 80, 80, 60, 80, 70, 0 },
+    { /* MID */    50, 60, 70, 80, 70, 70, 80, 80, 80, 80,100,100,100,100, 70, 70, 80, 60, 60, 60, 70, 80, 90, 60, 70, 0 },
+    { /* ATT */   100, 20, 60, 70, 90, 90, 80, 90,100,100, 70, 70, 70, 70,100,100,100, 80, 80, 80, 70, 70, 90, 80, 60, 0 },
+};
+
+static int weight_row(int pos) {
+    if (pos <= 0) return 0;                  /* keeper */
+    if (pos <= 6) return 1;                  /* defence */
+    if (pos <= 9) return 2;                  /* midfield */
+    return 3;                                /* attack */
+}
+
+int pes6_ml_dev_add_exp_pos(pes6_ml_dev *r, int amount, int pos) {
+    if (!r) return -1;
+    const uint8_t *w = EXP_WEIGHT[weight_row(pos)];
+    const int decline = curve_entry(r, clamp_age(r->age)) < 0;
+    for (int i = 0; i < PES6_ML_STATS; i++) {
+        int e = (int)r->exp[i] + (amount * (int)w[i]) / 100;
+        while (e >= 100) {
+            e -= 100;
+            if (decline) { if (r->pts[i]) r->pts[i]--; }
+            else if (r->pts[i] < 99) r->pts[i]++;
+        }
+        if (e < 0) e = 0;
+        r->exp[i] = (uint8_t)e;
+    }
+    return 0;
+}
+
 int pes6_ml_dev_add_exp(pes6_ml_dev *r, int amount) {
     if (!r) return -1;
     /* The fantasista's curve decides what a full bar does: in the years of decline the

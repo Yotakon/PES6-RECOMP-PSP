@@ -45,9 +45,13 @@ const pes6_ml_dev *pes6_ml_dev_get(int index);
 int                pes6_ml_dev_count(void);
 pes6_ml_dev       *pes6_ml_dev_add(uint32_t id, int age, int curve, const uint8_t *base);
 
-/* Add the same experience to every ability (0..99 each): 100 fills a bar and gives that
- * ability one point. `amount` may be negative (a bad match takes experience away). */
+/* Add experience to every ability (0..99 each): 100 fills a bar and gives that ability one
+ * point. `amount` may be negative (a bad match takes experience away). The one with a
+ * position gives less to the abilities that position does not train — a keeper keeps on the
+ * goal, an outfielder gets nothing for the keeper's — which is how the game blocks them.
+ * The weights are 0..100 (ml_dev.c: EXP_WEIGHT). */
 int pes6_ml_dev_add_exp(pes6_ml_dev *r, int amount);
+int pes6_ml_dev_add_exp_pos(pes6_ml_dev *r, int amount, int pos);
 
 /* Cumulative growth for a curve up to an age, in hundredths of a stat point.
  * This is the sum of the per-age entries (the PS2's 0xB471E0), so a negative

@@ -144,7 +144,7 @@ static void after_match(void) {
         pes6_ml_dev *r = record_for(p, id);
         if (!r) continue;
         const int before = pes6_ml_dev_growth(r);
-        pes6_ml_dev_add_exp(r, g_exp);
+        pes6_ml_dev_add_exp_pos(r, g_exp, (int)(p->position >> 4));
         refresh(r, p);
         if (g_last_n < MAX_PLAYED) g_last[g_last_n++] = id;
         if (g_rows_n < MAX_PLAYED) {

@@ -259,3 +259,13 @@ El juego no trata las 26 igual, y está en el código:
   reparte experiencia por tipo de entrenamiento), no de la función que aplica la curva. Esa tabla de
   reparto es lo que falta por localizar: está en `masterleague.ovl`, en el código que suma a las
   barras (busca los `+100` junto a la lista de 26 cualidades).
+
+### El reparto de EXP por posición (provisional, 13/12/2026)
+
+Mientras no aparezca la tabla de entrenamientos del juego, el port reparte la EXP del partido con
+`EXP_WEIGHT` (`ml_dev.c`): una tabla 4 × 26 (portero, defensa, medio, ataque) con el porcentaje que
+cada posición da a cada cualidad. **El portero es 0 para un jugador de campo y 100 solo para el
+portero**, que es el bloqueo que se ve en el juego (un delantero nunca sube cualidades de portero);
+defensas y medios reparten a defensa/pase, los delanteros a tiro/regate/velocidad. Está marcado como
+provisional: la tabla real vive en `masterleague.ovl` junto al reparto por tipo de entrenamiento
+(tiro, pase, regate, defensa, físico…), que es lo que falta por localizar.
