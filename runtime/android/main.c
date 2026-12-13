@@ -1708,7 +1708,10 @@ static void hint_frame(void) {
      * session, and g_spin_auto adds it after three slow windows. */
     static int spin_env = -2;
     if (spin_env == -2) { const char *e = getenv("PES6_SPIN"); spin_env = e && *e ? atoi(e) : -1; }
-    const int spin = in_match() && (spin_env == 1 || (spin_env != 0 && (g_spin_auto || (!g_hint.session && pes6_match_at_60))));
+    /* The busy wait between frames heats the phone more than it helps: it is only used when asked
+     * explicitly (PES6_SPIN=1). The automatic "cores kept busy" of the 60 Hz matches and the three
+     * slow windows are gone (the user: it must not heat so much). */
+    const int spin = in_match() && spin_env == 1;
     if (spin != g_spin) {
         g_spin = spin;
         psp_threadman_set_idle_spin(spin);
