@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Rehace las UV de un cuerpo convertido usando las del modelo PSP por vecino mas cercano.
+"""Rehace las UV (y/o las normales) de un cuerpo convertido con las del modelo PSP por vecino mas cercano.
 
 Motivo: el cuerpo de PS2 tiene vertices que el de PSP no tiene; sus UV vienen del atlas de PS2 y en
 el atlas de PSP caen en otra region, dejando bandas de color en el pecho/cintura (informe del
 usuario). Aqui cada vertice del modelo convertido toma la UV del vertice PSP mas cercano en posicion,
 asi todo el cuerpo usa el mapa UV de PSP.
 
-Uso: uv_snap.py <psp_0_text.afs> <entrada_psp> <convertido.bin> <salida.bin>
+Uso: uv_snap.py <psp_0_text.afs> <entrada_psp> <convertido.bin> <salida.bin> [uv|normal|both]
 """
 import struct
 import sys
@@ -26,14 +26,15 @@ def psp_vertices(path, entry, block=1):
     for ch in pm.parse_chunks(parts[block]):
         for _t, strip in ch["strips"]:
             for v in strip:
-                if v.get("p") and v.get("t"):
-                    out.append((v["p"], v["t"]))
+                if v.get("p") and (v.get("t") or v.get("n")):
+                    out.append((v["p"], v.get("t"), v.get("n")))
     return out
 
 
 def main():
     if len(sys.argv) < 5:
         sys.exit(__doc__)
+    what = sys.argv[5] if len(sys.argv) > 5 else "uv"
     ref = psp_vertices(sys.argv[1], int(sys.argv[2]))
     data = open(sys.argv[3], "rb").read()
     comp, orig = struct.unpack_from("<II", data, 4)
@@ -43,9 +44,10 @@ def main():
     blk = offs[1]
     for ch in pm.parse_chunks(bytes(raw[offs[1]:offs[2]])):
         lay = pm.vtype_layout(ch["vtype"])[1]
-        if "t" not in lay or "p" not in lay:
+        if "p" not in lay or ("t" not in lay and "n" not in lay):
             continue
-        toff = lay["t"][0]
+        toff = lay["t"][0] if "t" in lay else 0
+        noff = lay["n"][0] if "n" in lay else 0
         poff = lay["p"][0]
         p = ch["vdata"]
         for _t, strip in ch["strips"]:
@@ -53,15 +55,20 @@ def main():
                 px, py, pz = struct.unpack_from("<hhh", raw, blk + p + poff)
                 x, y, z = px / 32768.0, py / 32768.0, pz / 32768.0
                 best, bd = None, 1e9
-                for (rp, rt) in ref:
+                bestn = None
+                for (rp, rt, rn) in ref:
                     dx, dy, dz = rp[0] - x, rp[1] - y, rp[2] - z
                     d = dx * dx + dy * dy + dz * dz
                     if d < bd:
-                        bd, best = d, rt
+                        bd, best, bestn = d, rt, rn
                 if best is not None and bd < 0.004:      # ~0.06 de distancia: mismo vertice
-                    struct.pack_into("<HH", raw, blk + p + toff,
-                                     int(round(best[0] * 4096)) & 0xFFFF,
-                                     int(round(best[1] * 4096)) & 0xFFFF)
+                    if what in ("uv", "both") and "t" in lay:
+                        struct.pack_into("<HH", raw, blk + p + toff,
+                                         int(round(best[0] * 4096)) & 0xFFFF,
+                                         int(round(best[1] * 4096)) & 0xFFFF)
+                    if what in ("normal", "both") and "n" in lay:
+                        struct.pack_into("<bbb", raw, blk + p + noff,
+                                         *[max(-127, min(127, int(round(c * 127)))) for c in bestn])
                 p += ch["vsz"]
     out = zlib.compress(bytes(raw), 9)
     hdr = bytearray(data[:0x20])

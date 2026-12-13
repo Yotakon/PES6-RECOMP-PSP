@@ -2019,6 +2019,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     if (m->px) {                        /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = 0x80; c->atest_mask = 0xFF;
+        c->blend = 0;                   /* el atlas es opaco: sin mezcla, o la cara sale translucida */
     }
     if (m->px) {                        /* the mesh's own atlas (RGBA texels, not the game's format) */
         c->tex.repl = m->px;
