@@ -709,6 +709,8 @@ int pes6_kits_numbers_ref(uint32_t *index, uint32_t *colour) {
 void psp_io_disc_read_notify(int64_t pos, size_t n) {
     if (!K.on || !n) return;
     const int entry = afs_entry(pos);
+    if (entry >= 1129 && entry <= 1144 && getenv("PES6_BODY_READ"))
+        fprintf(stderr, "[bodyread] entrada %d (modelo %d)\n", entry, entry - 1129);
     if (entry < KIT_FIRST || entry > KIT_FIRST + TEAMS * FILES_TEAM - 1) return;
     const int rel = entry - KIT_FIRST, team = rel / FILES_TEAM, slot = rel % FILES_TEAM / 3, kind = rel % 3;
     if (team >= 0 && team < TEAMS && !K.applied[team]) {   /* the attributes, before this match's kits */
