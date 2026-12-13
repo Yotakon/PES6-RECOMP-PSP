@@ -127,7 +127,12 @@ void pes6_ml_dev_target(const pes6_ml_dev *r, uint8_t out[PES6_ML_STATS]) {
     if (!out) return;
     const int curve = pes6_ml_dev_curve_points(r);
     for (int i = 0; i < PES6_ML_STATS; i++) {
-        int v = (r ? r->base[i] : 0) + curve + (r ? r->pts[i] : 0);
+        int v = (r ? r->base[i] : 0) + (r ? r->pts[i] : 0);
+        int g = curve;
+        /* Above 94 the curve counts a quarter: the Allegrex builds compare against 95*100
+         * (0x251C) and scale by 0.25, so the last points of an ability are four times harder. */
+        if (v >= 95) g /= 4;
+        v += g;
         if (v < 1) v = 1;
         if (v > 99) v = 99;
         out[i] = (uint8_t)v;

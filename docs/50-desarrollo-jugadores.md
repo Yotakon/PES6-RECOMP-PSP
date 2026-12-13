@@ -241,3 +241,21 @@ que dibujan la pantalla y las que clasifican al jugador en periodo de crecimient
 overlays de PES 2008 (`0x08DB…`, `0x08DC…`), que habría que mapear también. Por eso la vía limpia
 sigue siendo implementar las funciones: la tabla, la fórmula, la edad base y el declive ya están
 verificados contra el Allegrex.
+
+### Las cualidades que no suben y las que suben a cuentagotas (13/12/2026)
+
+El juego no trata las 26 igual, y está en el código:
+
+- **Cada cualidad tiene su propio manejador.** La función que aplica la curva es un `switch` sobre
+  el índice de la cualidad que salta a una tabla de punteros: en el PS2 `0xBCFAB0` (a
+  `0xB4C3B0`, `0xB4C3A8`, `0xB4C750`, `0xB4C748`) y en PES 2010 `0x0908D0F8` (a `0x0901395C`,
+  `0x09013954`, `0x09013C7C`…). Ahí están los casos especiales: el PS2 trata aparte la cualidad
+  `0x13` (cabezazo) según un campo de bits del registro, y hay manejadores que no crecen.
+- **Por encima de 94 sube a un cuarto.** Los manejadores comparan con `0x251C` (95 × 100) y, si la
+  cualidad ya está en 95 o más, aplican la ganancia **× 0,25**; por debajo, entera. Es el «cuesta
+  más subir» que se nota en velocidad y en las que ya están altas. Ya está en `ml_dev_target`.
+- **Lo que se bloquea del todo no es la curva, es la EXP.** El que un jugador de campo no suba
+  cualidades de portero sale de **qué entrenamiento da EXP a qué cualidad** (la pantalla de la ML
+  reparte experiencia por tipo de entrenamiento), no de la función que aplica la curva. Esa tabla de
+  reparto es lo que falta por localizar: está en `masterleague.ovl`, en el código que suma a las
+  barras (busca los `+100` junto a la lista de 26 cualidades).
