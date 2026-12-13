@@ -190,3 +190,20 @@ objeto, el array, el número de huesos, la lista de índices y las traslaciones.
 
 Con esto: la interpolación a 60 fps de los huesos y el skinning de los cuerpos PS2 (tabla 1 = el array
 del rig, en orden) ya tienen de dónde leer sin buscar a ciegas.
+
+### La estructura del rig, ya decompilada (12/12/2026)
+
+Con Ghidra en el teléfono (`build/ghidra_proj`, descompilador aarch64 propio) se confirmó el código:
+
+- **`FUN_0882331c`** (el bucle 0x088233BC) sube los huesos de un modelo: la instancia lleva
+  **`+0x1C` = huesos de tabla 1**, **`+0x24` = de tabla 2**, la lista de índices u16 de tabla 1 en
+  `+ *(instancia+0x20)` y la de tabla 2 en `+ *(instancia+0x28)`. Las matrices son
+  **`(*_DAT_089e3b2c)[0] + índice*0x40`** (tabla 1) y **`(*_DAT_089e3b2c)[1] + índice*0x40`** (tabla 2),
+  o sea **4x4 de 64 B**. Hay un camino rápido para un solo hueso de tabla 1 (`FUN_089851f8(2, matriz)`).
+- **`FUN_08815f8c`** compone la tabla 2: `matriz = local_j × (*_DAT_089e3b2c)[0][padre_j]`, con las
+  matrices locales en `instancia + *(instancia+0x1C)` y los pares (marco, padre) s16 en
+  `instancia + *(instancia+0x18)`.
+- Por tanto **el rig (19 matrices animadas, 4x4) es `(*_DAT_089e3b2c)[0]`**, y la tabla 2 compuesta del
+  PSP es `[1]`. Para el cuerpo PS2: los índices de **tabla 1** salen directos de `[0]`; los de **tabla 2**
+  se componen como el juego (`local_j × [0][padre_j]`) usando las locales y los pares del modelo PS2.
+  Para la interpolación a 60 fps: lerp/slerp de las 19 matrices de `[0]` entre los dos pasos de lógica.
