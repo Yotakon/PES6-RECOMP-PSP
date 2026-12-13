@@ -231,3 +231,10 @@ y −659..−539, z ±337** que es el candidato a ojos (par, simétrico). Frente
 (**y −357, z ±188**) los ojos de PSP salen **~240 más bajos y ~150 más separados**; con la cabeza
 alineada (misma caja) eso es un 54 % desde la coronilla, que parece demasiado bajo para ojos:
 falta confirmar qué trozo es (el de 16 vértices, y −7..−2, es la boca).
+
+**Recorte simétrico, por lado, y pómulo en los dos ojos (13/12/2026).** El recorte se hace con **una
+sola** tarjeta de la pieza 6 (la del ojo que ya trae hueco, 20 v), **espejada y centrada en cada
+cuenca** (`--corte-p6 F`), porque las dos tarjetas del FMDL no son simétricas. `--corte-p6-lado
++1|-1` recorta solo un ojo (el otro ya tiene hueco: el borde de +188 tiene 22 vértices, el de −188
+ninguno). `--pomulo` pone el fondo de cuenca de la malla 0 en **los dos** ojos (espejado). Para
+quitar triángulos concretos: `--quita "i,j,k"` (los números de `preview_malla.py`).

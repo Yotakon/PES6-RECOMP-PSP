@@ -339,6 +339,10 @@ def main():
                     help="incluye cejas/pestanas/parpados/oclusion (piezas 1/3/5/6; necesitan su "
                          "propia textura: con el atlas de la piel se ven mal)")
     ap.add_argument("--sin-fondo", action="store_true", help="no incluir el fondo de la cuenca")
+    ap.add_argument("--corte-p6-lado", type=int, default=0, choices=(0, 1, -1),
+                    help="recortar solo el ojo de un lado (+1/-1); 0 = los dos")
+    ap.add_argument("--pomulo", action="store_true",
+                    help="el fondo de cuenca de la malla 0 se pone en los DOS ojos (espejado)")
     ap.add_argument("--atlas", help="PNG del atlas (se copia a <salida>.png, 512 de lado como mucho)")
     ap.add_argument("--ojos", help="entrada de cara de PES 6 PSP (0_text.afs) de donde salen los 16 vertices de ojos")
     ap.add_argument("--flip-y", action="store_true", help="invierte Y (el modelo del juego va con Y hacia abajo)")
@@ -383,23 +387,35 @@ def main():
     I2 = M[2][2]
     if a.corte_p6 > 0:                   # la silueta de la pieza 6 (oclusion) es el hueco del ojo
         P6 = transforma(M[6][0])
-        C6 = P6[M[6][2]]                 # 46 triangulos: su huella en (y,z)
-        c6 = P6.mean(0)
-        P6 = c6 + (P6 - c6) * a.corte_p6
-        C6 = P6[M[6][2]]
+        T6 = M[6][2]
+        C6 = P6[T6].mean(1)
+        cs6 = cuencas(transforma(M[2][0]), M[2][2])
+        # una sola tarjeta (la del ojo que ya trae hueco), espejada y centrada en cada cuenca:
+        # asi el recorte es simetrico (las dos tarjetas del FMDL no lo son)
+        base = T6[C6[:, 2] > 0] if C6[:, 2].mean() >= 0 else T6[C6[:, 2] < 0]
+        B = P6[base]
+        Bc = B.mean(1)
+        cB = Bc.mean(0)
         Ch = Q2[M[2][2]].mean(1)
         keep = np.ones(len(M[2][2]), bool)
-        for t in C6:
-            a2, b2_, c2 = t[0], t[1], t[2]
-            det = (b2_[1] - a2[1]) * (c2[2] - a2[2]) - (c2[1] - a2[1]) * (b2_[2] - a2[2])
-            if abs(det) < 1e-9:
+        for cen, r, dz, dy in cs6:
+            if a.corte_p6_lado and cen[2] * a.corte_p6_lado < 0:
                 continue
-            w0 = ((b2_[1] - Ch[:, 1]) * (c2[2] - Ch[:, 2]) - (c2[1] - Ch[:, 1]) * (b2_[2] - Ch[:, 2])) / det
-            w1 = ((c2[1] - Ch[:, 1]) * (a2[2] - Ch[:, 2]) - (a2[1] - Ch[:, 1]) * (c2[2] - Ch[:, 2])) / det
-            w2 = 1.0 - w0 - w1
-            keep &= ~((w0 >= 0) & (w1 >= 0) & (w2 >= 0))
+            for t, tc in zip(B, Bc):
+                Q = t - cB                          # forma centrada
+                if cen[2] * cB[2] < 0:              # el otro lado: espejo en z
+                    Q = Q * np.array([1.0, 1.0, -1.0])
+                Q = Q * a.corte_p6 + np.array(cen[:3]) + (tc - cB) * 0.0
+                a2, b2_, c2 = Q
+                det = (b2_[1] - a2[1]) * (c2[2] - a2[2]) - (c2[1] - a2[1]) * (b2_[2] - a2[2])
+                if abs(det) < 1e-9:
+                    continue
+                w0 = ((b2_[1] - Ch[:, 1]) * (c2[2] - Ch[:, 2]) - (c2[1] - Ch[:, 1]) * (b2_[2] - Ch[:, 2])) / det
+                w1 = ((c2[1] - Ch[:, 1]) * (a2[2] - Ch[:, 2]) - (a2[1] - Ch[:, 1]) * (c2[2] - Ch[:, 2])) / det
+                w2 = 1.0 - w0 - w1
+                keep &= ~((w0 >= 0) & (w1 >= 0) & (w2 >= 0))
         I2 = M[2][2][keep]
-        print("corte con la pieza 6: %d de %d triangulos fuera" % (len(M[2][2]) - len(I2), len(M[2][2])))
+        print("corte con la pieza 6 (simetrico): %d de %d triangulos fuera" % (len(M[2][2]) - len(I2), len(M[2][2])))
     if a.ojo_hueco > 0:                  # hueco en los ojos (la textura de PSP los pinta)
         cs2 = cuencas(Q2, M[2][2])
         I2t = M[2][2]
@@ -434,6 +450,23 @@ def main():
         f = fondo_cuenca(M)
         if f is None:
             print("aviso: no hay pieza de fondo de cuenca", file=sys.stderr)
+        elif a.pomulo:                   # el pomulo, en los dos ojos (el modelo solo lo trae en uno)
+            P0, U0, tri, keep = f
+            remap = {v: k for k, v in enumerate(keep)}
+            T0 = np.array([[remap[i] for i in t] for t in tri])
+            Q0c = P0[keep]                    # solo el pomulo, no el pecho
+            U0c = np.array(U0, float)[keep]
+            for cen, r, dz, dy in cuencas(transforma(M[2][0]), M[2][2]):
+                Qc, Uc, Tc = Q0c.copy(), U0c.copy(), T0.copy()
+                if Qc[:, 2].mean() * cen[2] < 0:
+                    Qc[:, 2] = -Qc[:, 2]
+                    Uc[:, 0] = 1.0 - Uc[:, 0]
+                    Tc = Tc[:, [0, 2, 1]]
+                Qc += (np.array(cen, float) - Qc.mean(0))
+                Ps.append(Qc)
+                Us.append(Uc)
+                Is.append(Tc + off)
+                off += len(Qc)
         else:
             P0, U0, tri, keep = f
             Ps.append(P0)
