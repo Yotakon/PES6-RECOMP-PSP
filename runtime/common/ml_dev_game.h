@@ -39,6 +39,7 @@ typedef struct {
     uint8_t  age, curve, pos;                   /* pos: the registered position 0..12 */
     uint8_t  stats[PES6_ML_STATS];              /* his stats now (base + growth) */
     uint8_t  exp[PES6_ML_STATS];                /* each ability's bar, 0..99 */
+    uint8_t  rating;                            /* the match's score, in tenths: 60 = 6.0 */
     int16_t  gain;                              /* points won by this match */
 } pes6_ml_dev_row;
 

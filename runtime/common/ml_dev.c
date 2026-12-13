@@ -73,11 +73,15 @@ pes6_ml_dev *pes6_ml_dev_add(uint32_t id, int age, int curve, const uint8_t *bas
 
 int pes6_ml_dev_add_exp(pes6_ml_dev *r, int amount) {
     if (!r) return -1;
+    /* The fantasista's curve decides what a full bar does: in the years of decline the
+     * ability loses a point instead of winning one (the PS2 subtracts those entries). */
+    const int decline = CURVE[clamp_curve(r->curve)][clamp_age(r->age) - PES6_ML_AGE_MIN] < 0;
     for (int i = 0; i < PES6_ML_STATS; i++) {
         int e = (int)r->exp[i] + amount;
-        while (e >= 100) {                    /* a full bar: the ability wins a point */
+        while (e >= 100) {                    /* a full bar: the ability changes by a point */
             e -= 100;
-            if (r->pts[i] < 99) r->pts[i]++;
+            if (decline) { if (r->pts[i]) r->pts[i]--; }
+            else if (r->pts[i] < 99) r->pts[i]++;
         }
         if (e < 0) e = 0;
         r->exp[i] = (uint8_t)e;

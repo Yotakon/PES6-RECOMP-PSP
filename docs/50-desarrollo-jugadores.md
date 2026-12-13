@@ -104,8 +104,18 @@ rojo), las barras y los textos son rectángulos (`shape 17`) y glifos del campo 
 (`flow_font.h`: A-Z, 0-9, `+`), así que no hace falta extraer texturas. Los nombres de las
 cualidades están en el orden de la base de datos (`docs/21` §2b), en español e inglés.
 
+La **nota del partido** sale de lo que el port ve del partido: 6.0 de partida, +0.5 por gol
+(el goleador es el último que tocó el balón del equipo que marca, `pes6_last_touch`) y ±0.5 por el
+resultado de su equipo, en décimas y acotada 0–10. PES6 PSP no guarda una nota por jugador que se
+pueda leer (PES 2011 sí la enseña en esta pantalla); si aparece una, se cambia la fuente.
+
+El **valor de cada cualidad va coloreado por su rango**, como el juego: 75–79 verde, 80–89
+amarillo, 90–94 naranja y 95–99 rojo. La barra azul es la experiencia acumulada de esa cualidad
+(0–99), con el brillo arriba como las barras de carga del juego.
+
 **La experiencia es por cualidad**, como en la pantalla nativa: cada una tiene su barra de 0 a 99 y,
-al llenarse (100), esa cualidad gana un punto. El sidecar guarda `pts[26]` (puntos ganados) y
+al llenarse (100), esa cualidad gana un punto —o lo pierde si la curva de edad está en declive
+(la fantasista resta esos años), que es el «puede subir o bajar» del original. El sidecar guarda `pts[26]` (puntos ganados) y
 `exp[26]` (la barra), así que el valor mostrado es `base + curva de edad + pts`, acotado 1..99, y
 reaplicar nunca acumula. `pes6_ml_dev_add_exp(r, N)` reparte N de experiencia a las 26 (admite
 negativo: un mal partido la quita).

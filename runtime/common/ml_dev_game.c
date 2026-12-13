@@ -27,6 +27,10 @@ static pes6_ml_dev_row g_rows[MAX_PLAYED];
 static int      g_rows_n;
 static int      g_panel, g_panel_frames;   /* the post-match panel, and vblanks it has been up */
 static int      g_sel;                     /* the player the right panel shows */
+static uint8_t  g_team[MAX_PLAYED];         /* each played player's side (0/1) */
+static uint8_t  g_goals[MAX_PLAYED];        /* goals he scored in the match */
+static uint8_t  g_goals_team[2];            /* the score, as the match went */
+static int      g_goal_was;                 /* goal_flag last frame */
 
 static void read_env(void) {
     const char *e = getenv("PES6_ML_DEV");
@@ -92,6 +96,24 @@ static void refresh_all(void) {
     }
 }
 
+/* A goal: the scorer is whoever touched the ball last for the team that scored (the game
+ * keeps both). Counted once, on the flag's rising edge. */
+static void sample_goal(void) {
+    const int flag = pes6_goal_flag();
+    if (flag && !g_goal_was) {
+        const int team = pes6_goal_team() & 1;
+        if (g_goals_team[team] < 250) g_goals_team[team]++;
+        const int who = pes6_last_touch();
+        if (who > 0 && who < PES6_CHARAS) {
+            const pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(who));
+            const uint32_t id = s ? s->db_id : 0;
+            for (int i = 0; i < g_nplayed; i++)
+                if (g_played[i] == id && g_goals[i] < 250) { g_goals[i]++; break; }
+        }
+    }
+    g_goal_was = flag;
+}
+
 /* The 22 on the pitch, from the match sheets (the chara records point at them). */
 static void sample_played(void) {
     for (int i = 1; i < PES6_CHARAS; i++) {
@@ -100,7 +122,12 @@ static void sample_played(void) {
         if (!id || id >= MAX_DB_ID) continue;
         int seen = 0;
         for (int k = 0; k < g_nplayed; k++) if (g_played[k] == id) { seen = 1; break; }
-        if (!seen && g_nplayed < MAX_PLAYED) g_played[g_nplayed++] = id;
+        if (!seen && g_nplayed < MAX_PLAYED) {
+            const pes6_chara *c = pes6_chara_at(i);
+            g_team[g_nplayed] = (uint8_t)(c ? (c->team & 1) : 0);
+            g_goals[g_nplayed] = 0;
+            g_played[g_nplayed++] = id;
+        }
     }
 }
 
@@ -131,6 +158,16 @@ static void after_match(void) {
             }
             row->name[k] = 0;
             row->age = r->age; row->curve = r->curve; row->pos = (uint8_t)(p->position >> 4);
+            {
+                /* 6.0 to start; a goal is +0.5, and the result of his side +-0.5. */
+                int tenths = 60 + 5 * (int)g_goals[i];
+                const int mine = g_team[i] & 1, theirs = mine ^ 1;
+                if (g_goals_team[mine] > g_goals_team[theirs]) tenths += 5;
+                else if (g_goals_team[mine] < g_goals_team[theirs]) tenths -= 5;
+                if (tenths < 0) tenths = 0;
+                if (tenths > 100) tenths = 100;
+                row->rating = (uint8_t)tenths;
+            }
             pes6_ml_dev_target(r, row->stats);
             memcpy(row->exp, r->exp, PES6_ML_STATS);
             row->gain = (int16_t)(pes6_ml_dev_growth(r) - before);
@@ -158,9 +195,14 @@ void pes6_ml_dev_frame(void) {
     if (!g_on) return;
     const uint32_t scene = pes6_scene();
     if (scene == PES6_SCENE_MATCH) {
-        if (!g_collecting) { g_collecting = 1; g_frames = 0; g_nplayed = 0; }
+        if (!g_collecting) {
+            g_collecting = 1; g_frames = 0; g_nplayed = 0;
+            g_goals_team[0] = g_goals_team[1] = 0;
+            g_goal_was = 0;
+        }
         g_frames++;
         sample_played();
+        sample_goal();
     } else if (g_collecting && scene == PES6_SCENE_ML) {
         g_collecting = 0;
         after_match();

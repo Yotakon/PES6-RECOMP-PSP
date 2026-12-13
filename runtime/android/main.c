@@ -1485,7 +1485,7 @@ static void ml_dev_panel_draw(void) {
     ov_rect(lp_x, lp_y, lp_w, 9 * u, 0.42f, 0.44f, 0.47f, 1.0f);
     ov_rect(rp_x, rp_y, rp_w, 9 * u, 0.42f, 0.44f, 0.47f, 1.0f);
     ov_text(lp_x + 15 * u, lp_y + 1.7f * u, capH, L("PLAYER", "JUGADOR"), 1, 1, 1, 1);
-    ov_text(lp_x + lp_w * 0.82f, lp_y + 1.7f * u, capH, L("AGE", "EDAD"), 1, 1, 1, 1);
+    ov_text(lp_x + lp_w * 0.82f, lp_y + 1.7f * u, capH, L("RATING", "NOTA"), 1, 1, 1, 1);
     ov_text(rp_x + 1.6f * u, rp_y + 1.7f * u, capH, L("ABILITY", "CUALIDAD"), 1, 1, 1, 1);
     ov_text(rp_x + rp_w * 0.87f, rp_y + 1.7f * u, capH, "EXP", 1, 1, 1, 1);
 
@@ -1513,8 +1513,9 @@ static void ml_dev_panel_draw(void) {
         char name[32], num[8];
         snprintf(name, sizeof name, "%.16s", r->name);
         ov_text(lp_x + 16 * u, y + (rowh - capR) * 0.5f, capR, name, ink[0], ink[1], ink[2], 1.0f);
-        snprintf(num, sizeof num, "%u", (unsigned)r->age);
-        ov_text(lp_x + lp_w * 0.87f, y + (rowh - capR) * 0.5f, capR, num, 0.25f, 0.24f, 0.22f, 1.0f);
+        snprintf(num, sizeof num, "%u.%u", (unsigned)(r->rating / 10), (unsigned)(r->rating % 10));
+        const float *rc = r->rating >= 75 ? (const float[3]){ 0.10f, 0.50f, 0.20f } : ink;
+        ov_text(lp_x + lp_w * 0.86f, y + (rowh - capR) * 0.5f, capR, num, rc[0], rc[1], rc[2], 1.0f);
     }
     if (n > vis) {                            /* the scroll bar */
         const float track = lp_h - 10 * u;
@@ -1531,13 +1532,22 @@ static void ml_dev_panel_draw(void) {
         const float y = a0 + (float)i * arh;
         if (i & 1) ov_rect(rp_x + 0.6f * u, y, rp_w - 1.2f * u, arh - 0.3f * u, 0.93f, 0.94f, 0.92f, 1.0f);
         ov_text(rp_x + 1.6f * u, y + (arh - capA) * 0.5f, capA, names[i], ink[0], ink[1], ink[2], 1.0f);
-        const float bx = rp_x + rp_w * 0.50f, bw = rp_w * 0.26f, bh = 3.3f * u, by = y + (arh - bh) * 0.5f;
-        ov_rect(bx, by, bw, bh, 0.32f, 0.34f, 0.37f, 1.0f);
+        const float bx = rp_x + rp_w * 0.50f, bw = rp_w * 0.26f, bh = 3.6f * u, by = y + (arh - bh) * 0.5f;
+        ov_rect(bx, by, bw, bh, 0.24f, 0.26f, 0.29f, 1.0f);
         const float frac = (float)sel->exp[i] / 100.0f;
-        if (frac > 0.0f) ov_rect(bx, by, bw * frac, bh, 0.36f, 0.63f, 0.96f, 1.0f);
+        if (frac > 0.0f) {
+            ov_rect(bx, by, bw * frac, bh, 0.30f, 0.58f, 0.93f, 1.0f);
+            ov_rect(bx, by, bw * frac, bh * 0.42f, 0.62f, 0.82f, 1.0f, 1.0f);
+        }
         char num[8];
         snprintf(num, sizeof num, "%u", (unsigned)sel->stats[i]);
-        ov_text(bx + bw + 1.2f * u, y + (arh - capA) * 0.5f, capA, num, 0.16f, 0.16f, 0.16f, 1.0f);
+        const int v = sel->stats[i];
+        const float *vc = v >= 95 ? (const float[3]){ 0.85f, 0.15f, 0.12f } :    /* red */
+                          v >= 90 ? (const float[3]){ 0.95f, 0.52f, 0.10f } :    /* orange */
+                          v >= 80 ? (const float[3]){ 0.88f, 0.74f, 0.10f } :    /* yellow */
+                          v >= 75 ? (const float[3]){ 0.10f, 0.52f, 0.22f } :    /* green */
+                                    (const float[3]){ 0.16f, 0.16f, 0.16f };
+        ov_text(bx + bw + 1.2f * u, y + (arh - capA) * 0.5f, capA, num, vc[0], vc[1], vc[2], 1.0f);
         snprintf(num, sizeof num, "%u", (unsigned)sel->exp[i]);
         ov_text(rp_x + rp_w * 0.885f, y + (arh - capA) * 0.5f, capA, num, orange[0], orange[1], orange[2], 1.0f);
     }
