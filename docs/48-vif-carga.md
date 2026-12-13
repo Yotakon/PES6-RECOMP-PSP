@@ -226,3 +226,14 @@ par (`+2`) y las locales van a paso 0x40: todo como lo hace `ps2body.c`.
 El cuerpo PS2 ya sale en el **espacio del mundo** (las traslaciones del rig son la posición del
 jugador), así que la malla se marca con `scale = 1.0` y `mesh_draw` no la vuelve a dividir por 32768;
 las mallas de los mods siguen con la escala de siempre.
+
+## Desensamblador de VU micro (13/12/2026)
+
+`tools/vu/vudisasm.py` desensambla las instrucciones de 64 bits del VU (lower + upper)
+con las tablas de PCSX2 (`DisVUmicro.h`, `DisVUops.h`): opcode, registros, máscaras
+`xyzw`, inmediatos y sub-opcodes T3. Probado contra el único bloque de microcódigo del
+ELF PS2 (`SLES_543.62`, ~`0x2BE000`–`0x2C4000`), que resulta ser el **kernel de unpack
+de VIF1** (`XTOP`, `ILW`, `LQ`, `JALR`, `IBNE`, `upper` a `NOP`), no el de skinning.
+El de skinning (19 matrices + `XGKICK`) no está en el ELF ni en `over_PS2.afs`: haría
+falta un volcado de los 16 KiB de micro del VU1 (savestate de PCSX2). Ver
+`tools/vu/README.md`.
