@@ -63,7 +63,9 @@ static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_c
     memset(out, 0, 16 * sizeof *out);
     if (s < 0 || s >= ch->n1 + ch->n2 || !ch->bone_list) return;
     if (s < ch->n1) {
-        const float *src = (const float *)psp_mem_ptr(t1 + (uint32_t)ch->bone_list[s] * 64u, 64);
+        const int b = ch->bone_list[s];
+        if (b < 0 || b >= 19) return;                     /* la tabla 1 tiene 19 matrices */
+        const float *src = (const float *)psp_mem_ptr(t1 + (uint32_t)b * 64u, 64);
         if (src) memcpy(out, src, 64);
         return;
     }
@@ -99,6 +101,7 @@ static int build(uint32_t node) {
         const pes6_vif_chunk *ch = &m->chunks[ci];
         if (vo + (uint32_t)ch->nverts > b->capv || io + (uint32_t)ch->nrun_idx > b->capt) break;
         float mat[64][16];
+        memset(mat, 0, sizeof mat);                       /* lo no asignado no da basura */
         for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) {
             if (gb && s < gn) {                    /* el bloque del GE: 4x3 con la traslacion en 9..11 */
                 const float *g = gb + s * 12;
@@ -126,7 +129,7 @@ static int build(uint32_t node) {
             for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) {
                 if (!g) break;
                 const int s = g->slots[k];
-                if (s < 0 || s >= 64) continue;
+                if (s < 0 || s >= ch->n1 + ch->n2 || s >= 64) continue;   /* ranura fuera de la lista */
                 const float w = (float)v->w[k] / wsum;
                 const float *M = mat[s];
                 /* vector fila: x' = x*M[0] + y*M[4] + z*M[8] + M[12] (FUN_089862cc empaqueta
