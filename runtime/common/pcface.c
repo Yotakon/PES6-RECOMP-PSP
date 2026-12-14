@@ -21,8 +21,9 @@
 static uint32_t r32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint32_t r16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
 
-/* cuanto abre el labio cada gesto en una cara de PSP (mediana de 1024), en unidades de la malla */
-static const float BOCA_PSP[MORPHS] = { 195, 142, 161, 88, 47, 54, 58, 0, 0, 0, 0, 0, 0, 0, 79 };
+/* Los gestos de boca (0-6 y 14) van al 50 % de los de PC: es la apertura que se eligio viendolo en el
+ * juego (con Falcao, 45 unidades en lo mas abierto). Los parpados y las cejas, enteros. */
+#define BOCA 0.5f
 #define LABIO_ARRIBA 372
 #define LABIO_ABAJO  441
 #define MANDIBULA    1
@@ -177,14 +178,10 @@ static int pc_load(const char *path, pcmodel *m) {
         if (hueco > 0 && abre > 0)
             for (uint32_t v = 0; v < nv; v++)
                 for (int a = 0; a < 3; a++) m->v[8 * (size_t)v + a] -= d[3 * (size_t)v + a] * (hueco / abre);
-        /* cada gesto de boca abre lo que abre en una cara de PSP */
         for (int g = 0; g < MORPHS; g++) {
+            if (g > 6 && g != 14) continue;
             float *q = m->morph + (size_t)g * nv * 3;
-            const float own = (q[3 * LABIO_ABAJO + 1] - q[3 * LABIO_ARRIBA + 1]) * UNIT;
-            if (BOCA_PSP[g] <= 0 || own <= 1.0f) continue;
-            const float f = BOCA_PSP[g] / own;
-            if (f < 0.5f || f > 1.5f) continue;                /* otra topologia: se deja como viene */
-            for (size_t i = 0; i < (size_t)nv * 3; i++) q[i] *= f;
+            for (size_t i = 0; i < (size_t)nv * 3; i++) q[i] *= BOCA;
         }
     }
     ok = m->nt > 0;

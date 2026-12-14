@@ -506,7 +506,8 @@ y `mods/hair` (y de `mods/<version>/...`) en `.mesh`, `.morf` y `.png`, y cambia
 `map.txt` (`runtime/common/pcface.c`, la misma logica que `tools/cara/pc_face.py`). Probado en PC con la
 cara y el pelo de Falcao; sin probar en el telefono.
 
-**Boca como en PSP.** Cada gesto de boca se escala a la apertura mediana de las caras de PSP.
+**Apertura de la boca.** El conversor deja los gestos de boca (0-6 y 14) al 50 % de los de PC (Falcao abre
+45 unidades en lo mas abierto; una cara PSP tipica, 74). Es la apertura que eligio el usuario.
 
 **Orejas.** La pieza de cuencas lleva tambien las orejas. No se veian porque la cara del jugador de prueba
 (Adebayor) usa para esa pieza el id 75 y no el 81 (solo la cara 3072 de 1048): se tomaba por la cabeza y se
