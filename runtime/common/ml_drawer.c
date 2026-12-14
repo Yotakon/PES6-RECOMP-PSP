@@ -3,6 +3,7 @@
 #include "ml_drawer.h"
 #include "lang.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,7 @@
 #define BTN_R        0x0200u
 #define BTN_CIRCLE   0x2000u
 #define BTN_CROSS    0x4000u
+#define BTN_TRIANGLE 0x1000u
 #define BTN_SQUARE   0x8000u
 
 #define VIS 11                   /* rows of the list on screen */
@@ -188,6 +190,10 @@ static int step(int sel, int n, int by) {
     return sel < 0 ? 0 : sel >= n ? n - 1 : sel;
 }
 
+/* The chart shows the whole curve, or only what has happened up to his age now. Kept while the
+ * game runs, not reset on closing the drawer. */
+static int g_to_now;
+
 void pes6_md_input(uint32_t b) {
     if (!M.open) return;
     if (M.detail) {
@@ -206,6 +212,7 @@ void pes6_md_input(uint32_t b) {
         return;
     }
     if (b & BTN_CIRCLE) { M.open = 0; return; }
+    if (b & BTN_TRIANGLE) g_to_now = !g_to_now;
     if (b & BTN_L) set_tab(M.tab - 1);
     if (b & BTN_R) set_tab(M.tab + 1);
     if (b & BTN_UP) M.sel = step(M.sel, M.rows, -1);
@@ -259,6 +266,8 @@ void pes6_md_tap(float x, float y, int w, int h) {
     } else if (py < LIST_Y && M.tab == MD_TAB_MARKET) {
         const int f = (int)(px / (PW / MD_FILTERS));
         if (f >= 0 && f < MD_FILTERS) open_picker(f);
+    } else if (px >= 276 && py >= 92 && py < 232 && M.rows) {            /* the chart and its label */
+        g_to_now = !g_to_now;
     } else if (py >= LIST_Y && px < LIST_W) {
         const int i = first_row(M.sel, M.rows) + (int)((py - LIST_Y) / ROW_H);
         if (i >= M.rows) return;
@@ -324,24 +333,27 @@ static void chart(const canvas *c, const md_player *p) {
         say(c, x + 8, y + h * 0.5f - 4, 6.4f, L("ml_curves.bin is missing", "Falta ml_curves.bin"), w - 12, GOLD_TXT);
         return;
     }
+    const int now = (int)p->age - 17;
+    const int last = now < 0 ? 0 : now > 29 ? 29 : now;
+    const int n = g_to_now ? last + 1 : 30;                 /* up to today, the scale is its own too */
     int v[30], lo = 0, hi = 0, sum = 0;
-    for (int i = 0; i < 30; i++) {
+    for (int i = 0; i < n; i++) {
         sum += cv[i];
         v[i] = sum;
         if (sum < lo) lo = sum;
         if (sum > hi) hi = sum;
     }
-    const float span = (float)(hi - lo > 0 ? hi - lo : 1), bw = (w - 16) / 30.0f;
-    const int now = (int)p->age - 17;
-    for (int i = 0; i < 30; i++) {
+    const float span = (float)(hi - lo > 0 ? hi - lo : 1), bw = fminf((w - 16) / (float)n, 24.0f);
+    for (int i = 0; i < n; i++) {
         const float top = 8 + (h - 24) * (1.0f - (float)(v[i] - lo) / span);
         const int past = i < now, here = i == now || (now < 0 && i == 0);
         box(c, x + 8 + i * bw, y + top, bw - 1, h - 14 - top, here ? CREAM : past ? GOLD : GOLD_DIM);
     }
-    for (int age = 20; age <= 45; age += 5) {
-        char t[8];
+    const int every = n <= 8 ? 1 : n <= 16 ? 2 : 5;
+    for (int age = every == 1 ? 17 : every == 2 ? 18 : 20; age < 17 + n; age += every) {
+        char t[12];
         snprintf(t, sizeof t, "%d", age);
-        say(c, x + 8 + (age - 17) * bw - 3, y + h - 10, 5.2f, t, 0, GREY);
+        say(c, x + 8 + (age - 17) * bw + bw * 0.5f - 3, y + h - 10, 5.2f, t, 0, GREY);
     }
 }
 
@@ -356,6 +368,8 @@ static void side(const canvas *c, const md_player *p) {
         snprintf(t, sizeof t, "%s %+d", L("Growth so far:", "Crecimiento:"), p->growth);
         say(c, 276, 221, 6.6f, t, 190, GOLD_TXT);
     }
+    const char *mode = g_to_now ? L("\x02 Up to today", "\x02 Hasta hoy") : L("\x02 Whole curve", "\x02 Curva completa");
+    say(c, 466 - c->ui->text_width(mode, 5.8f * c->u) / c->u, 221.5f, 5.8f, mode, 0, GREY);
 }
 
 static const char *const ABILITY[PES6_ML_STATS] = {
