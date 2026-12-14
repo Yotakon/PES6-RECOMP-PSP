@@ -149,8 +149,11 @@ static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr, co
         fprintf(stderr, "[faces] vblank %llu: %d on %08X (%dx%d) scale %.2f%s\n",
                 (unsigned long long)psp_display_vblanks(), F.current, addr, w, h, scale,
                 scale >= F.near ? " (game's face)" : "");
-    if (scale >= F.near) return NULL;
     face_tex *t = face_of(F.current);
+    /* Una textura mas grande que la del juego (con su mismo reparto) es para verse de cerca: se usa
+     * tambien en las repeticiones. */
+    const int hd = t && t->w > w && t->h >= h;
+    if (scale >= F.near && !hd) return NULL;
     if ((F.log == 3 || F.log == 5) && t) {   /* PES6_FACE_LOG=3: a flat colour per player (who is where) */
         static uint32_t flat[64][32 * 64];
         static int flat_id[64];
@@ -162,6 +165,16 @@ static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr, co
             fprintf(stderr, "[faces] colour %06X = %d\n", c & 0xFFFFFFu, F.current);
         }
         return w * h <= 32 * 64 ? flat[k] : NULL;
+    }
+    if (hd) {
+        /* el GE pide ademas los texels al tamano del juego; la grande va aparte (como los uniformes) */
+        static uint32_t small[64 * 128];
+        if (w * h > 64 * 128) return NULL;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                small[y * w + x] = t->px[(size_t)(y * t->h / h) * (size_t)t->w + (size_t)(x * t->w / w)];
+        pes6_ge_swap_hd(t->px, t->w, t->h);
+        return small;
     }
     return t && t->w == w && t->h == h ? t->px : NULL;
 }
