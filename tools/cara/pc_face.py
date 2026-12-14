@@ -7,9 +7,12 @@ unidades de 1/16 de las int16 del GE, asi que solo hay que multiplicar por 16 y 
 
   pc_face.py CARA.bin SALIDA.mesh [--atlas SALIDA.png]
 
+Si la cara trae gestos escribe tambien SALIDA.morf; va junto al .mesh y con el mismo nombre.
+
 El pelo de PC (hair/*.bin) se lee igual; ver tools/pes6_looks.py (pc_model).
 """
 import argparse
+import os
 import struct
 import zlib
 
@@ -45,6 +48,34 @@ def pc_face(path):
     return V, np.array(T, np.uint32), tex
 
 
+def pc_morphs(path):
+    """Los 15 gestos de la cara de PC: {gesto: (vertices, desplazamientos)}; van detras de los vertices."""
+    d = open(path, "rb").read()
+    z = zlib.decompress(d[32:32 + struct.unpack_from("<I", d, 4)[0]])
+    n = struct.unpack_from("<I", z, 0)[0]
+    offs = [struct.unpack_from("<I", z, 8 + 4 * k)[0] for k in range(n)] + [len(z)]
+    m = z[offs[0]:offs[1]]
+    vb = struct.unpack_from("<I", m, 0x10)[0]
+    cnt, stride = struct.unpack_from("<HH", m, vb + 8)
+    base = vb + 16 + cnt * stride
+    if base + 4 > len(m) or struct.unpack_from("<I", m, base)[0] != 15:
+        return {}
+    out = {}
+    for k in range(15):
+        g, num, iv, dv = struct.unpack_from("<HHII", m, base + 4 + 12 * k)
+        out[g] = (struct.unpack_from("<%dH" % num, m, base + iv),
+                  [struct.unpack_from("<3f", m, base + dv + 12 * j) for j in range(num)])
+    return out
+
+
+def game_texture_tris(P, UV, T):
+    """Triangulos de ojos e interior de la boca. PC y PSP los reparten igual en la textura, asi que el
+    port los pinta con la del juego, que lleva iris y dientes (la del .bin ahi solo tiene piel)."""
+    ok = ((UV[:, 0] >= 0.62) & (UV[:, 1] >= 0.64) & (P[:, 0] >= 300) & (P[:, 0] <= 760)
+          & (np.abs(P[:, 2]) <= 330) & (P[:, 1] >= -620) & (P[:, 1] <= 0))
+    return [i for i, t in enumerate(T) if ok[t].all()]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cara")
@@ -63,6 +94,19 @@ def main():
         for t in T:
             o.write(struct.pack("<3I", *t))
     print("%s: %d vertices, %d triangulos" % (a.salida, len(P), len(T)))
+    morphs = pc_morphs(a.cara)
+    if morphs:
+        morf = os.path.splitext(a.salida)[0] + ".morf"
+        with open(morf, "wb") as o:
+            o.write(b"P6MF" + struct.pack("<III", 1, len(P), 15))
+            for g in range(15):
+                iv, dv = morphs.get(g, ((), ()))
+                o.write(struct.pack("<I", len(iv)))
+                for v, delta in zip(iv, dv):
+                    o.write(struct.pack("<I3f", v, *(c * a.unit for c in delta)))
+            propios = game_texture_tris(P, UV, T)
+            o.write(struct.pack("<I%dI" % len(propios), len(propios), *propios))
+        print("%s: %d gestos, %d triangulos de ojos y boca" % (morf, len(morphs), len(propios)))
     if a.atlas:
         from PIL import Image
         im = Image.fromarray(tex if tex is not None else np.zeros((1, 1, 4), np.uint8))

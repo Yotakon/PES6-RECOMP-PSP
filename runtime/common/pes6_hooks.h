@@ -38,6 +38,10 @@ PES6_HOOK(screen_fade, "EBOOT.elf", 0x08820788u, "screen: fade in or out by a sp
 /* renderer: draws one model instance (model, ?, 4x4 matrix) in a display list of its own,
  * run there and then; faces.c knows from it which player is being drawn */
 PES6_HOOK(model_render, "EBOOT.elf", 0x08816418u, "renderer: one model instance")
+/* (model, instance): adds the instance's morph weights (floats at *(instance+0x18), one per target,
+ * model+0x4C of them) to the model's vertices. Faces have 15, hands 9. model_render calls it; faces.c
+ * reads the weights so an imported head makes the same gestures (docs/49) */
+PES6_HOOK(model_morph, "EBOOT.elf", 0x088151A8u, "renderer: morph targets of a face or hand")
 
 /* defaultdataset.ovl: builds the factory option-file data (players, teams, ...) over the loaded
  * one. Entering WIRELESS runs it (from 0x08968A74, scene 15) so both consoles play the factory

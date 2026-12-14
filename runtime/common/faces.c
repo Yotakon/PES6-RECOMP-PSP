@@ -364,6 +364,23 @@ int pes6_faces_menu_model(void) {
     return pes6_scene_frame() - g_menu_model_frame < 4;
 }
 
+/* model_morph(model, instance): the weights the game is about to apply to a face, for the mod's one. */
+static void faces_model_morph(void) {
+    const uint32_t model = psp_cpu.r[4], inst = psp_cpu.r[5];
+    const uint32_t *n = (const uint32_t *)psp_mem_ptr(model + 0x4C, 4);
+    const uint32_t *at = (const uint32_t *)psp_mem_ptr(inst + 0x18, 4);
+    const float *w = n && *n == PES6_MORPHS && at ? (const float *)psp_mem_ptr(*at, PES6_MORPHS * 4) : NULL;
+    if (w) {
+        uint64_t q[2] = { 0, 0 };
+        for (int i = 0; i < PES6_MORPHS; i++) {
+            const float v = w[i] * 128.0f;
+            q[i / 8] |= (uint64_t)(v > 255.0f ? 255 : v > 0.0f ? (int)v : 0) << (8 * (i % 8));
+        }
+        pes6_ge_post(pes6_ge_morph_weights, q[0], q[1]);
+    }
+    psp_orig_model_morph();
+}
+
 static void faces_model_render(void) {
     if (pes6_scene() == PES6_SCENE_MENU) g_menu_model_frame = pes6_scene_frame() | 1u;
     if (!F.inited) faces_load();
@@ -412,7 +429,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
     g.px = px; g.tw = tw; g.th = th;
-    g.alpha = m->alpha; g.hair = NULL; g.morph = 1;
+    g.alpha = m->alpha; g.hair = NULL; g.morph = m->morph; g.ng = m->ng;
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
     if (m->hair && pelo) {                /* el pelo del mismo jugador, con su atlas */
@@ -420,7 +437,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
         const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
         if (!hpx) return &g;
         gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
-        gh.px = hpx; gh.tw = hw; gh.th = hh; gh.alpha = 1; gh.hair = NULL;
+        gh.morph = NULL; gh.ng = 0; gh.px = hpx; gh.tw = hw; gh.th = hh; gh.alpha = 1; gh.hair = NULL;
         g.hair = &gh;
     }
     return &g;
@@ -433,6 +450,7 @@ void pes6_faces_init(void) {
     const char *near = getenv("PES6_FACE_NEAR");     /* measured: 0.25-1.5 in play, 2-14 in close-ups */
     F.near = near && *near ? (float)atof(near) : 1.75f;
     psp_hook_model_render = faces_model_render;
+    psp_hook_model_morph = faces_model_morph;
     pes6_ge_set_tex_swap(faces_swap);
     pes6_ge_set_mesh(faces_mesh);
 }

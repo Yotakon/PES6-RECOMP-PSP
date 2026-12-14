@@ -17,7 +17,6 @@
  * logic ops, dithering, colour test.
  */
 #include "ge.h"
-#include "morph.h"
 #include "png.h"
 
 #include <psprecomp/hle.h>
@@ -1985,8 +1984,7 @@ static int g_mesh_skinned;              /* la primitiva actual lleva huesos (cue
 static uint32_t g_mesh_node;            /* ...but only this node (the head): eyes, ears and brows of the
                                          * game keep being drawn (they are animated and textured) */
 static int g_mesh_skipped;
-static pes6_morph *g_morph;             /* cara del mod que sigue a la del juego (morph.h) */
-static uint32_t g_morph_tex;
+static float g_morph_w[15];             /* gestos de la cara que se dibuja (pes6_ge_morph_weights) */
 static int g_morph_on = 1;              /* PES6_MORPH=0 */
 static int g_mesh_env = -1;
 static float g_mesh_scale = 1.0f / 32768.0f;
@@ -2002,7 +2000,13 @@ int pes6_ge_bones(const float **m) { *m = S.bone; return S.bone_n; }
 static uint32_t g_node;                     /* node of the model being drawn (PES6_BONE_LOG) */
 static void set_node_job(uint64_t node, uint64_t unused) { (void)unused; g_node = (uint32_t)node; }
 void pes6_ge_set_node(uint32_t node) { pes6_ge_post(set_node_job, node, 0); }
-void pes6_ge_mesh_model_start(void) { g_mesh_skip = 0; g_mesh_skipped = 0; g_morph = NULL; }
+void pes6_ge_mesh_model_start(void) {
+    g_mesh_skip = 0; g_mesh_skipped = 0;
+    memset(g_morph_w, 0, sizeof g_morph_w);
+}
+void pes6_ge_morph_weights(uint64_t a, uint64_t b) {
+    for (int i = 0; i < 15; i++) g_morph_w[i] = (float)((i < 8 ? a >> (8 * i) : b >> (8 * (i - 8))) & 0xFF) / 128.0f;
+}
 
 /* PES6_MESH=0 turns it off; PES6_MESH_SCALE (the mesh's units) and PES6_MESH_OFF="x,y,z" place it
  * inside the model; PES6_MESH_SWAP=PES6_MESH_ROT adapt the axes of a foreign mesh. */
@@ -2022,29 +2026,11 @@ static void mesh_env(void) {
     if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_rot[0], &g_mesh_rot[1], &g_mesh_rot[2]);
 }
 
-/* Las posiciones que el juego le ha puesto a su cara en este cuadro, por UV (morph.h). */
-static void morph_capture(const vformat *f, uint32_t count, uint32_t stride) {
-    const uint32_t isz = f->idx == 1 ? 1 : f->idx == 2 ? 2 : 4;
-    const uint8_t *ip = (const uint8_t *)psp_mem_ptr(S.iaddr, count * isz);
-    if (!ip) return;
-    for (uint32_t i = 0; i < count && i < MAX_VERTS; i++) {
-        uint32_t index = 0;
-        if (f->idx == 1) index = ip[i];
-        else if (f->idx == 2) index = (uint32_t)rdu16(ip + i * 2);
-        else memcpy(&index, ip + i * 4, 4);
-        const uint8_t *p = (const uint8_t *)psp_mem_ptr(S.vaddr + index * stride, (uint32_t)f->size);
-        if (!p) return;
-        const uint32_t uv = (uint32_t)rdu16(p + f->tc_off) | (uint32_t)rdu16(p + f->tc_off + 2) << 16;
-        pes6_morph_seen(g_morph, uv, (float)(int16_t)rdu16(p + f->pos_off) / 32768.0f,
-                        (float)(int16_t)rdu16(p + f->pos_off + 2) / 32768.0f,
-                        (float)(int16_t)rdu16(p + f->pos_off + 4) / 32768.0f);
-    }
-}
-
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     if (!g_mesh_env) mesh_env();
     if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
     const int at0 = c->atest, af0 = c->atest_func, ar0 = c->atest_ref, am0 = c->atest_mask;
+    draw_ctx game = *c;              /* con la textura del juego, para los ojos y la boca */
     if (m->px) {                        /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = 0x80; c->atest_mask = 0xFF;
@@ -2099,34 +2085,28 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
     f.tc = 3;  f.tc_off = 12;
     f.nrm = 3; f.nrm_off = 20;
 
-    pes6_morph *mo = m->morph && g_morph_on ? pes6_morph_get(m->v) : NULL;
-    if (mo && !mo->ref && mo->n) {          /* primera vez con la cara del juego ya vista: atar */
-        float *xyz = (float *)malloc((size_t)m->nv * 3 * sizeof *xyz);
-        for (uint32_t i = 0; xyz && i < m->nv; i++) {
-            const float *p = m->v + (size_t)i * 8;
-            const float x = g_mesh_swap ? p[2] : p[0], y = p[1], z = g_mesh_swap ? p[0] : p[2];
-            const float y1 = y * cx - z * sx_, z1 = y * sx_ + z * cx;
-            const float x2 = x * cy + z1 * sy_, z2 = -x * sy_ + z1 * cy;
-            xyz[i * 3 + 0] = (x2 * cz - y1 * sz) * mscale + g_mesh_off[0];
-            xyz[i * 3 + 1] = (x2 * sz + y1 * cz) * mscale + g_mesh_off[1];
-            xyz[i * 3 + 2] = z2 * mscale + g_mesh_off[2];
-        }
-        if (xyz) pes6_morph_bind(mo, xyz, m->nv);
-        free(xyz);
-    }
-
     const uint32_t cull = S.cmd[C_CULLENABLE];
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
     uint32_t done = 0;
+    const uint32_t own = m->ng < m->nt ? m->nt - m->ng : m->nt;   /* con el atlas del mod */
     while (done < m->nt) {
         uint32_t n = 0;
-        for (; done < m->nt && n + 3 <= MAX_VERTS; done++) {
+        draw_ctx *dc = done < own ? c : &game;
+        const uint32_t end = done < own ? own : m->nt;
+        sh.tw = (float)dc->tex.w; sh.th = (float)dc->tex.h;
+        for (; done < end && n + 3 <= MAX_VERTS; done++) {
             const uint32_t *t = m->idx + (size_t)done * 3;
             for (int k = 0; k < 3; k++, n++) {
                 uint32_t i = t[k];
                 if (i >= m->nv) i = 0;
                 const float *p = m->v + (size_t)i * 8;
-                const float x = g_mesh_swap ? p[2] : p[0], y = p[1], z = g_mesh_swap ? p[0] : p[2];
+                float q[3] = { p[0], p[1], p[2] };
+                for (int t = 0; m->morph && g_morph_on && t < 15; t++) {
+                    if (g_morph_w[t] == 0.0f) continue;
+                    const float *d = m->morph + ((size_t)t * m->nv + i) * 3;
+                    for (int a = 0; a < 3; a++) q[a] += g_morph_w[t] * d[a];
+                }
+                const float x = g_mesh_swap ? q[2] : q[0], y = q[1], z = g_mesh_swap ? q[0] : q[2];
                 const float y1 = y * cx - z * sx_, z1 = y * sx_ + z * cx;
                 const float x2 = x * cy + z1 * sy_, z2 = -x * sy_ + z1 * cy;
                 const float x3 = x2 * cz - y1 * sz, y3 = x2 * sz + y1 * cz;
@@ -2134,24 +2114,22 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, draw_ctx *c) {
                 buf[0] = x3 * mscale + g_mesh_off[0];
                 buf[1] = y3 * mscale + g_mesh_off[1];
                 buf[2] = z2 * mscale + g_mesh_off[2];
-                if (mo) pes6_morph_apply(mo, i, buf);
                 buf[3] = sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
                 buf[4] = sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
                 buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];
-                vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
+                vertex_transform(&f, (const uint8_t *)buf, &sh, dc->textured, &g_verts[n]);
             }
         }
 #ifdef PES6_HAVE_GL
-        if (G.on) gl_draw(c, 3, n);
+        if (G.on) gl_draw(dc, 3, n);
         else
 #endif
-        raster_parallel(c, 3, n);
+        raster_parallel(dc, 3, n);
     }
     S.cmd[C_CULLENABLE] = cull;
 #ifdef PES6_HAVE_GL
     g_xf_prim = xf_saved;
 #endif
-    if (mo) pes6_morph_reset(mo);
     if (m->hair) mesh_draw(m->hair, c);  /* el pelo, despues de la cara */
     c->atest = at0; c->atest_func = af0; c->atest_ref = ar0; c->atest_mask = am0;
 }
@@ -2176,12 +2154,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         g_stats.skipped_prims++;             /* points and lines */
         drawable = 0;
     }
-
-    /* La cara del juego que se oculta (o la primera primitiva, antes de sustituirla): sus vertices
-     * animados. Solo la deformable: indexada, sin huesos, posiciones y UV de 16 bits. */
-    if (drawable && g_mesh_skip && g_morph && f.idx && !f.wt && f.pos == 2 && f.tc == 2 &&
-        (((((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu) == g_morph_tex))
-        morph_capture(&f, count, stride);
 
     if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
         drawable = 0;
@@ -2263,12 +2235,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             }
         }
-        if (sub) {
-            mesh_draw(sub, &c); g_mesh_skip = 1; g_mesh_node = g_node; g_mesh_skipped = 0;
-            g_morph = sub->morph && g_morph_on ? pes6_morph_get(sub->v) : NULL;
-            g_morph_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
-            if (g_morph && f.idx && !f.wt && f.pos == 2 && f.tc == 2) morph_capture(&f, count, stride);
-        }
+        if (sub) { mesh_draw(sub, &c); g_mesh_skip = 1; g_mesh_node = g_node; g_mesh_skipped = 0; }
 
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {

@@ -111,6 +111,7 @@ float pes6_ge_model_scale(void);
 typedef struct pes6_ge_mesh {
     const float *v;
     uint32_t nv, nt;
+    uint32_t ng;             /* the last ng triangles keep the game's texture (eyes, mouth) */
     const uint32_t *idx;     /* 3 indices per triangle */
     const uint32_t *px;      /* RGBA texels (0xAABBGGRR) or NULL to keep the game's */
     int tw, th;
@@ -118,7 +119,7 @@ typedef struct pes6_ge_mesh {
                               * 1 = los vertices ya estan en el espacio del mundo (cuerpo PS2) */
     int alpha;               /* tarjetas con alfa (pelo): alpha test al dibujar */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
-    int morph;               /* cara: sigue el movimiento de la cara del juego (morph.h) */
+    const float *morph;      /* 15 * nv * 3 desplazamientos de los gestos, o NULL */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
@@ -132,6 +133,8 @@ int pes6_ge_bones(const float **m);
 int pes6_ge_skinned(void);
 pes6_ge_mesh_fn pes6_ge_mesh_current(void);
 void pes6_ge_mesh_model_start(void);
+/* Los 15 pesos de los gestos del modelo que viene, un byte (peso * 128) cada uno: 0-7 en a, 8-14 en b. */
+void pes6_ge_morph_weights(uint64_t a, uint64_t b);
 
 /* The framebuffer format/stride the game last selected for drawing. */
 int      pes6_ge_fb_format(void);

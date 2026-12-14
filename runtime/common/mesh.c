@@ -30,6 +30,65 @@ static unsigned char *read_all(const char *path, size_t *size) {
     return p;
 }
 
+/* <nombre>.morf junto al .mesh: "P6MF" u32 version=1, nverts, ngestos=15; por gesto u32 n y n veces
+ * (u32 vertice, f32 dx, dy, dz) en las unidades de la malla. Detras, u32 n y n indices de triangulo
+ * que se pintan con la textura del juego. */
+static void load_morph(pes6_mesh *m) {
+    char path[600];
+    snprintf(path, sizeof path, "%s", m->path);
+    char *dot = strrchr(path, '.');
+    if (!dot) return;
+    snprintf(dot, sizeof path - (size_t)(dot - path), ".morf");
+    size_t size = 0;
+    unsigned char *d = read_all(path, &size);
+    if (!d) return;
+    uint32_t h[3] = { 0, 0, 0 };
+    if (size >= 16) memcpy(h, d + 4, 12);
+    float *out = NULL;
+    if (size >= 16 && !memcmp(d, "P6MF", 4) && h[0] == 1 && h[1] == m->nv && h[2] == PES6_MORPHS)
+        out = calloc((size_t)PES6_MORPHS * m->nv * 3, sizeof *out);
+    size_t at = 16;
+    for (int t = 0; out && t < PES6_MORPHS; t++) {
+        uint32_t n = 0;
+        if (at + 4 <= size) memcpy(&n, d + at, 4);
+        else { free(out); out = NULL; break; }
+        at += 4;
+        if (n > (size - at) / 16) { free(out); out = NULL; break; }
+        for (uint32_t i = 0; i < n; i++, at += 16) {
+            uint32_t v;
+            memcpy(&v, d + at, 4);
+            if (v < m->nv) memcpy(out + ((size_t)t * m->nv + v) * 3, d + at + 4, 12);
+        }
+    }
+    if (out && at + 4 <= size) {          /* ojos y boca: al final de la lista de triangulos */
+        uint32_t n = 0;
+        memcpy(&n, d + at, 4);
+        at += 4;
+        unsigned char *mark = n && n <= m->nt && n <= (size - at) / 4 ? calloc(m->nt, 1) : NULL;
+        uint32_t *idx = mark ? malloc((size_t)m->nt * 3 * sizeof *idx) : NULL;
+        if (idx) {
+            for (uint32_t i = 0; i < n; i++) {
+                uint32_t t;
+                memcpy(&t, d + at + i * 4, 4);
+                if (t < m->nt) mark[t] = 1;
+            }
+            uint32_t k = 0;
+            for (int game = 0; game < 2; game++)
+                for (uint32_t t = 0; t < m->nt; t++)
+                    if (mark[t] == game) {
+                        memcpy(idx + (size_t)k++ * 3, m->idx + (size_t)t * 3, 3 * sizeof *idx);
+                        if (game) m->ng++;
+                    }
+            free(m->idx);
+            m->idx = idx;
+        }
+        free(mark);
+    }
+    free(d);
+    m->morph = out;
+    fprintf(stderr, out ? "[mesh] %s: gestos\n" : "[mesh] %s: .morf no valido\n", path);
+}
+
 int pes6_mesh_load(const char *path, pes6_mesh *m) {
     memset(m, 0, sizeof *m);
     m->id = -1;
@@ -62,6 +121,7 @@ int pes6_mesh_load(const char *path, pes6_mesh *m) {
         const size_t bl = strlen(base);
         if (bl > 10 && !strcasecmp(base + bl - 10, "_pelo.mesh")) m->alpha = 1;
     }
+    load_morph(m);
     free(d);
     return 0;
 }
@@ -70,6 +130,7 @@ void pes6_mesh_free(pes6_mesh *m) {
     if (!m) return;
     free(m->v);
     free(m->idx);
+    free(m->morph);
     memset(m, 0, sizeof *m);
 }
 

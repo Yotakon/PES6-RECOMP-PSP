@@ -410,16 +410,38 @@ PSP ya **128×128 T4**; el pelo de 2011 va aparte y es **T8 con paleta propia** 
 Ventaja: el PNG sale **ya decodificado con el T4/T8, bufw, swizzle y CLUT del propio GE**, así que
 sirve para ver el CLUT/bufw reales de una textura T4 (doc `kitserver11/docs/caras_2011_textura.md`).
 
-## La malla se mueve con la cara del juego (13/12/2026)
+## Gestos de la cara importada (13/12/2026)
 
-La cara deformable de PSP (bloque 0, trozos `vtype 0x1122`) **no lleva pesos**: `0x1122` es
-posiciones int16, UV de 16 bits, normales de 8 bits e **índices de 16 bits**. Lo que `docs/30` leyó
-como skinning es el tipo de índice; el juego la anima moviendo los vértices en RAM.
+Las caras de PSP, PS2 y PC traen los **mismos 15 morphs** (misma numeración y mismas unidades; en PC
+×16). En PSP los aplica `0x088151A8` (modelo, instancia): pesos `float` en `*(instancia+0x18)`,
+`+0x4C` del modelo dice cuántos. `docs/30` (skinning) se equivoca: el `vtype 0x1122` son índices de
+16 bits, no pesos.
 
-`runtime/common/morph.h`: mientras se oculta la cara del juego se anota cada vértice por su UV; la
-primera vez queda como reposo y cada vértice de la malla del mod se ata a los 4 más cercanos (entero
-hasta 120 unidades, nada desde 320). Luego suma su desplazamiento, con un cuadro de retraso. No
-cambia P6M1 y vale para cualquier cara. `PES6_MORPH=0` lo apaga.
+- `pc_face.py` escribe `<nombre>.morf` con los desplazamientos de la cara de PC (van detrás de los
+  vértices: `u32 15` y por gesto `u16 id, u16 n, u32 índices, u32 deltas`).
+- El port engancha `model_morph`, pasa los pesos al GE y suma `peso × delta` a la malla del mod.
+  `PES6_MORPH=0` lo apaga. Sin `.morf` la cara queda rígida.
 
-Probado solo con datos (cara 2024 y un movimiento simulado). **Falta verlo en el juego**: que el
-reposo capturado sea neutro y que labio de arriba y de abajo no se arrastren entre sí.
+Comprobado con dos caras de PC: gestos leídos y lectura del `.morf`. **Falta verlo en el juego.**
+
+**Ojos y boca.** PC y PSP reparten igual la zona de ojos y boca de la textura (u ≥ 0,62, v ≥ 0,64).
+El `.bin` de PC solo trae piel ahí; el juego arma la suya con iris y dientes. `pc_face.py` marca esos
+triángulos al final del `.morf` y el port los pinta con la textura del juego. Sin verificar en el
+juego, ni si la mirada se mueve.
+
+## Proceso: cara de PES 6 PC en el port (13/12/2026)
+
+1. **Convertir** (necesita numpy y Pillow):
+   `python3 tools/cara/pc_face.py CARA.bin ID.mesh --atlas ID.png` → `ID.mesh`, `ID.png`, `ID.morf`.
+2. **Instalar:** los tres en `mods/faces/` (o nombre libre + línea `ID,"nombre.mesh"` en `map.txt`).
+   El pelo va aparte como `ID_pelo.mesh` y `ID_pelo.png`.
+3. **Probar** en un partido con una APK que incluya el cambio. `PES6_MESH_LOG=1` registra el dibujo.
+
+**El `.bin` de PC** (tras 32 B, zlib; 3 partes): 0 = cabeza `0x20040520` (514 vértices de 32 B:
+posición, normal, UV; índices en tira) con los 15 gestos detrás de los vértices; 1 = la misma cabeza
+con 114 vértices (poco detalle, no se usa); 2 = imagen 64×128 con paleta y su mipmap. La imagen se
+busca por su firma `94 72 85 29`: leer la parte 1 como textura daba basura.
+
+Toda la geometría y los gestos son los de PC. Del juego solo se toma la **textura** de ojos y boca,
+porque en las caras probadas (dos, de Falcao) esa zona del `.bin` solo trae piel. Los gestos no
+incluyen la mirada.

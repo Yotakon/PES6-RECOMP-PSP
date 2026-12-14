@@ -12,13 +12,17 @@
 
 #include <stdint.h>
 
+#define PES6_MORPHS 15   /* gestos de una cara: los mismos en PC, PS2 y PSP */
+
 typedef struct pes6_mesh {
     float *v;            /* 8 floats por vértice */
     uint32_t nv;
     uint32_t *idx;       /* 3 índices por triángulo */
     uint32_t nt;
+    uint32_t ng;         /* los ultimos ng triangulos van con la textura del juego (ojos, boca) */
     int id;              /* id de jugador si el nombre es <id>.mesh, si no -1 */
     int alpha;           /* pelo: tarjetas con alfa (alpha test al dibujar) */
+    float *morph;        /* <nombre>.morf: PES6_MORPHS * nv * 3 desplazamientos, o NULL */
     const struct pes6_mesh *hair;   /* <nombre>_pelo.mesh, dibujada en el mismo sitio */
     char path[512];
 } pes6_mesh;
