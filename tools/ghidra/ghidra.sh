@@ -5,8 +5,9 @@
 # PES6_PROGRAM=select.ovl targets an imported overlay instead of the ELF.
 #
 # Runs on macOS (pyghidra venv + the brew JDK 21) and on Termux/aarch64 (the JDK's own
-# analyzeHeadless with the java from PATH; the decompiler's native is x86_64 only, so there the
-# analysis and the scripts that do not decompile work, and the decompile needs the CI or box64).
+# analyzeHeadless with the java from PATH; the aarch64 native decompiler is built in
+# vendor/ghidra_11.2_PUBLIC/Ghidra/Features/Decompiler/os/linux_arm_64 and shipped in the
+# ghidra-termux-11.2 release).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GHIDRA_ABS="$ROOT/vendor/ghidra"

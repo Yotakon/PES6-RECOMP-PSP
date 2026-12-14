@@ -426,3 +426,8 @@ Los scripts propios (`tools/ghidra/`) no están en los directorios de scripts de
 usar `analyzeHeadless` hay que pasar `-scriptPath $HOME/PES6-RECOMP-PSP/tools/ghidra` o da
 `Script not found`. `FindVuMacro.py` lista las funciones con más instrucciones COP2 de VU0
 macro (candidatas al skinning del juego de PS2).
+
+**Publicado (14/12/2026):** release `ghidra-termux-11.2` con asset
+`ghidra-termux-11.2-modules.tar.gz` (extensión Allegrex, ee-reloaded/R5900, descompilador
+aarch64 `decompile`/`sleigh` y `tools/ghidra/`). Se desempaqueta sobre `vendor/ghidra_11.2_PUBLIC/`
+tras bajar el zip oficial 11.2; pasos en `tools/ghidra/README-termux.md`.
