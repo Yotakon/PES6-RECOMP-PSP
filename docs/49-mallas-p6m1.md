@@ -478,3 +478,7 @@ juego que en la de PC; `pc_face.py` las pasa a las de PSP. Geometría y gestos n
 
 **Pelo con mezcla (14/12/2026).** El pelo P6M1 se dibuja en dos pasadas: alfa >= 0xE0 opaco con
 profundidad, y el resto mezclado sin escribirla. Sin probar en partido.
+
+**Forma original (14/12/2026).** Las mallas P6M1 igualan la escala de los tres ejes de la matriz del
+mundo, para que el ancho y alto de cabeza de Editar no las deforme; si había estirón, el registro
+dice `[mesh] el juego estira la cabeza`. Sin probar en partido.

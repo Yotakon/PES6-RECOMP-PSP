@@ -2070,6 +2070,25 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->tex.swizzled = 0;
         c->nmip = 0; c->mip_linear = 0; c->textured = 1;
     }
+    /* La forma original de la malla: si el juego estira la cabeza (ancho y alto de Editar), los tres
+     * ejes se igualan a su media geometrica; el giro, la posicion y el tamano medio son los suyos. */
+    float world[12];
+    memcpy(world, S.world, sizeof world);
+    float len[3];
+    for (int k = 0; k < 3; k++)
+        len[k] = sqrtf(world[k * 3] * world[k * 3] + world[k * 3 + 1] * world[k * 3 + 1] +
+                       world[k * 3 + 2] * world[k * 3 + 2]);
+    const float mean = cbrtf(len[0] * len[1] * len[2]);
+    if (mean > 0.0f) {
+        for (int k = 0; k < 9; k++) S.world[k] = world[k] * (mean / len[k / 3]);
+        static int told;
+        if (told < 8 && (fabsf(len[0] / mean - 1.0f) > 0.01f || fabsf(len[1] / mean - 1.0f) > 0.01f ||
+                         fabsf(len[2] / mean - 1.0f) > 0.01f)) {
+            told++;
+            fprintf(stderr, "[mesh] el juego estira la cabeza: %.3f %.3f %.3f (se anula)\n",
+                    len[0] / mean, len[1] / mean, len[2] / mean);
+        }
+    }
     vshared sh;
     sh.su = f24(S.cmd[C_TEXSCALEU]); sh.ou = f24(S.cmd[C_TEXOFFSETU]);
     sh.sv = f24(S.cmd[C_TEXSCALEV]); sh.ov = f24(S.cmd[C_TEXOFFSETV]);
@@ -2161,6 +2180,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     }
     }
     S.cmd[C_CULLENABLE] = cull;
+    memcpy(S.world, world, sizeof world);
 #ifdef PES6_HAVE_GL
     g_xf_prim = xf_saved;
 #endif
