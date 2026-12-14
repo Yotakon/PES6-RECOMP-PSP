@@ -1,0 +1,14 @@
+/* PES6PORT -- the match's weather (docs/52).
+ *
+ * The PSP game keeps PES 6 PS2's choice of weather but draws none of it. This picks it for a winter
+ * exhibition (never clear: rain or snow, light or heavy, now and then only overcast), follows the
+ * game's own in the other modes, and draws rain, splashes and snow as the PS2 code does. */
+#ifndef PES6_WEATHER_H
+#define PES6_WEATHER_H
+
+/* Registers the drawing with the GE. Call once, after pes6_ge_init(). */
+void pes6_weather_init(void);
+/* Once per vblank, with the game running. */
+void pes6_weather_frame(void);
+
+#endif

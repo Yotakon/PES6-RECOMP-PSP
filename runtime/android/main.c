@@ -80,6 +80,7 @@ void pes6_vk_set_cache(const char *path);
 #include "kits.h"
 #include "balls.h"
 #include "stadiums.h"
+#include "weather.h"
 #include "ball3d.h"
 #include "vifmods.h"
 #include "mesh.h"
@@ -3762,6 +3763,7 @@ void android_main(struct android_app *app) {
     psp_recomp_register();
     pes6_overlays_init();
     pes6_ge_init();
+    pes6_weather_init();                         /* rain and snow in the match (docs/52) */
     pes6_input_init();
     pes6_input_extra_buttons = android_buttons;
     psp_savedata_chooser = save_menu_run;
@@ -3817,6 +3819,7 @@ void android_main(struct android_app *app) {
             LOGI("widescreen match: %dx%d", g_w, g_h);
         }
     }
+    psp_add_vblank_task(pes6_weather_frame);     /* docs/52 */
     pes6_rb_setup();                            /* PES6_RB: rollback study (docs/27 §12) */
     audio_start();
     psp_threadman_set_realtime(1);

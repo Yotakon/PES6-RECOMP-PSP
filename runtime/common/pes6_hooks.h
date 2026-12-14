@@ -90,3 +90,7 @@ PES6_HOOK(ml_cand_6B9B8, "league_common.ovl", 0x08D6B9B8u, "ML candidate: 3 rand
  * GE primitive belongs to (node +0x34, category +0x43) */
 PES6_HOOK(body_chunk_draw, "EBOOT.elf", 0x08817034u, "renderer: one visible chunk of a model")
 PES6_HOOK(player_parts, "EBOOT.elf", 0x08935CF0u, "player appearance: which body parts are visible")
+
+/* the match's weather and light as the scene takes them: a0 0x089F5F70, a1 weather (0 clear, 1 rain,
+ * 2 snow) 0x089F5F75, a2 and a3 the two after it. weather.c picks a winter exhibition's there */
+PES6_HOOK(scene3d_set_flags, "EBOOT.elf", 0x088390A4u, "match: weather, night and crowd of the scene")
