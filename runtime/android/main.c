@@ -2236,21 +2236,22 @@ static void on_vblank(void) {
         if (f != seen) {
             const uint64_t wall = clock_ns(CLOCK_MONOTONIC), cpu = clock_ns(CLOCK_THREAD_CPUTIME_ID);
             const uint64_t all_wall = wall - at_wall, all_cpu = cpu - at_cpu;
-            static uint64_t waited0;
+            static uint64_t waited0, ge_cpu0;
             uint64_t ge_cpu, waited;
             pes6_ge_thread_stats(&ge_cpu, &waited);
             const double ge_wait = (double)(waited - waited0) / 1e6;
             static int slow_ms = -1;
             if (slow_ms < 0) { const char *v = getenv("PES6_SLOW_MS"); slow_ms = v && *v ? atoi(v) : 40; }
             if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u)
-                fprintf(stderr, "[slow] %.1f ms: game %.1f, waiting for the GE %.1f, present cpu %.1f, present blocked %.1f, other %.1f (scene %u frame %u)\n",
+                fprintf(stderr, "[slow] %.1f ms: game %.1f, waiting for the GE %.1f, present cpu %.1f, present blocked %.1f, other %.1f, GE thread busy %.1f (scene %u frame %u)\n",
                         all_wall / 1e6, (double)(all_cpu - show_cpu) / 1e6, ge_wait, show_cpu / 1e6, (double)(show_wall - show_cpu) / 1e6,
                         ((double)all_wall - (double)all_cpu - ((double)show_wall - (double)show_cpu)) / 1e6 - ge_wait,
-                        psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME));
+                        (double)(ge_cpu - ge_cpu0) / 1e6, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME));
             /* A frame this late held the guest: keep a deeper audio cushion for a while, so the ring
              * does not run dry while it catches up (the crackle without a visible drop). */
             if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u) pes6_audio_boost(2);
             seen = f; at_wall = wall; at_cpu = cpu; waited0 = waited;
+            ge_cpu0 = ge_cpu;
             show_wall = show_cpu = 0;
         }
     }
