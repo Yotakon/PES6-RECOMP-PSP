@@ -331,3 +331,17 @@ la textura es el **PNG** de la carpeta, el mismo que se sirve al juego.
   shader del overlay.
 - El modelo lo da el mapa: con `@N` se lee la entrada del balón N del disco (el mismo modelo que usa
   el juego); con un `.bin` de `mdl/`, ese archivo.
+
+## Estadios
+
+`mods/stadiums/<nombre>/stad1_main.bin` (o `<nombre>/1_day_fine/stad1_main.bin`): los estadios de
+pes6-kitserver (PES-PSP), tal cual. La elección se guarda en `stadiums/last.txt`.
+
+El juego lee el estadio al entrar en los menús, así que un cambio hecho en la pantalla de uniformes
+vale desde la siguiente vez que carga los menús. Sustituye tanto el de día como el de noche.
+
+## Selector de balón y estadio
+
+En la pantalla de uniformes asoma abajo una barra negra entre los dos minikits: se desliza hacia
+arriba para abrirla y hacia abajo para cerrarla (o SELECT, también en un mando). Cada línea de `balls/map.txt` es un balón; "JUEGO" deja el
+original. El balón elegido se guarda en `balls/last.txt`.

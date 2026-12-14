@@ -111,7 +111,6 @@ static const mapent *map_find(const mapt *m, int id) {
 /* The game's table of 0_text.afs, replaced by a copy with room for the virtual entries. */
 static int toc_install(void) {
     if (K.toc_state) return K.toc_state > 0;
-    K.toc_state = -1;
     K.afs_lbn = psp_io_disc_lbn("PSP_GAME/USRDIR/0_text.afs");
     uint8_t probe[8];
     if (K.afs_lbn < 0 || psp_io_disc_read("PSP_GAME/USRDIR/0_text.afs", 8 * (int64_t)PROBE_ENTRY, probe, 8) != 0) return 0;
@@ -127,7 +126,7 @@ static int toc_install(void) {
         else continue;
         const uint32_t bytes = (uint32_t)(VIRT_FIRST + MAX_VFILES) * 8;
         const uint32_t nt = psp_sysmem_alloc(bytes, 1);
-        if (!nt) { fprintf(stderr, "[kserv] no memory for the extended table\n"); return 0; }
+        if (!nt) { fprintf(stderr, "[kserv] no memory for the extended table\n"); K.toc_state = -1; return 0; }
         for (uint32_t o = 0; o < (uint32_t)TOC_REAL * 8; o += 4) psp_write32(nt + o, psp_read32(p + o));
         for (uint32_t o = (uint32_t)TOC_REAL * 8; o < bytes; o += 4) psp_write32(nt + o, 0);
         psp_write32(TOC_PTR_TABLE + 4u * (uint32_t)i, nt);
@@ -136,8 +135,29 @@ static int toc_install(void) {
         fprintf(stderr, "[kserv] 0_text.afs table replaced (pointer %d, %s sectors)\n", i, K.absolute ? "absolute" : "relative");
         return 1;
     }
-    fprintf(stderr, "[kserv] the table of 0_text.afs was not found\n");
+    static int said;                                    /* not loaded yet: asked again later */
+    if (!said++) fprintf(stderr, "[kserv] the table of 0_text.afs was not found\n");
     return 0;
+}
+
+/* Points member `entry` of 0_text.afs, in the game's table in memory, at virtual sector `lbn` (`len`
+ * bytes); len 0 puts the game's own back (docs/45, stadiums). Returns 1 on success. */
+int pes6_kserv_toc_point(int entry, uint32_t lbn, uint32_t len) {
+    static struct { int entry; uint32_t start, sectors; } own[64];                                 /* 48 of the balls, 2 of the stadiums */
+    static int n;
+    if (entry < 0 || entry >= TOC_REAL || !toc_install()) return 0;
+    const uint32_t at = K.vtoc + (uint32_t)entry * 8;
+    int i = 0;
+    while (i < n && own[i].entry != entry) i++;
+    if (i == n) {
+        if (n >= 64) return 0;
+        own[n].entry = entry;
+        own[n].start = psp_read32(at);
+        own[n++].sectors = psp_read32(at + 4);
+    }
+    psp_write32(at, !len ? own[i].start : K.absolute ? lbn : lbn - (uint32_t)K.afs_lbn);
+    psp_write32(at + 4, !len ? own[i].sectors : (len + 2047u) / 2048u);
+    return 1;
 }
 
 /* The virtual entry of a player's .bin, or -1. */

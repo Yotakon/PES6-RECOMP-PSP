@@ -9,15 +9,17 @@
  *
  *   balls/map.txt   "Nombre","modelo","textura"      (# comments)
  *   model   "@N" (the game's own model of ball N, 0-23) or a .bin in balls/mdl/
- *   texture a .bin in balls/ (tools/balls/pes6_balls.py build turns a PNG into it)
+ *   texture a PNG, or a .bin in balls/ (tools/balls/pes6_balls.py build turns a PNG into it)
  *
- * The port has no ball selector, so the first line is used for every one of the 48 entries: the mod
- * ball is drawn whatever ball the game asks for. The other lines load and are ignored (logged).
+ * Every line is a ball of the strip screen's selector. The chosen one is served for all 48 entries,
+ * through the game's table of 0_text.afs in memory (kserv.c), so it can change between matches. The
+ * choice is kept in balls/last.txt; without it, the first line.
  */
 #include "balls.h"
 
 #include "afs_mods.h"
 #include "balltex.h"
+#include "kserv.h"
 #include "ball3d.h"
 
 #include <psprecomp/hle.h>
@@ -32,12 +34,23 @@
 #define NOT_A_BALL   38
 #define GAME_BALLS   24
 
-static struct {
-    char log_path[600];
+#define MAX_BALLS 64
+#define VLBN_MODEL(i)   (0x00D00000u + (uint32_t)(i) * 0x400u)
+#define VLBN_TEXTURE(i) (VLBN_MODEL(i) + 0x200u)
+#define MAX_FILE        (0x200u * 2048u)
+
+typedef struct {
     char name[48];
     int  game_model;                 /* >= 0: "@N"; -1: the file in model */
     char model[512];
     char texture[512];
+    uint32_t model_lbn, model_len, tex_len;      /* model_len 0: not served yet */
+} ball;
+
+static struct {
+    char root[600], log_path[600];
+    ball b[MAX_BALLS];
+    int n, sel, applied;             /* -1: the game's own */
 } B;
 
 /* The model entry of the game's ball N (0-23). */
@@ -104,7 +117,8 @@ static int resolve(const char *root, const char *sub, const char *file, char *ou
     return 0;
 }
 
-const char *pes6_balls_name(void) { return B.name[0] ? B.name : NULL; }
+int pes6_balls_count(void) { return B.n; }
+const char *pes6_balls_name(void) { return B.sel >= 0 && B.sel < B.n ? B.b[B.sel].name : NULL; }
 
 void pes6_balls_debug(const char *line) {
     if (!B.log_path[0]) return;
@@ -116,7 +130,8 @@ void pes6_balls_debug(const char *line) {
 
 void pes6_balls_init(const char *root) {
     memset(&B, 0, sizeof B);
-    B.game_model = -1;
+    B.sel = B.applied = -1;
+    snprintf(B.root, sizeof B.root, "%s", root);
     snprintf(B.log_path, sizeof B.log_path, "%s/balls_log.txt", root);
     {
         const char *off = getenv("PES6_BALLS");
@@ -127,14 +142,13 @@ void pes6_balls_init(const char *root) {
     FILE *f = fopen(path, "r");
     if (!f) { pes6_balls_debug("no balls/map.txt"); return; }
     char line[1024];
-    int lines = 0, have = 0;
-    while (fgets(line, sizeof line, f)) {
+    while (B.n < MAX_BALLS && fgets(line, sizeof line, f)) {
         char *fd[3];
         char *text = strncmp(line, "\xEF\xBB\xBF", 3) ? line : line + 3;   /* UTF-8 BOM (Notepad) */
-        if (quoted(text, fd, 3) < 3) continue;
-        lines++;
-        if (have) continue;                       /* the first line is the one served */
-        if (!fd[0][0]) continue;
+        if (quoted(text, fd, 3) < 3 || !fd[0][0]) continue;
+        ball *b = &B.b[B.n];
+        memset(b, 0, sizeof *b);
+        b->game_model = -1;
         if (fd[1][0] == '@') {
             char *end;
             const long n = strtol(fd[1] + 1, &end, 10);
@@ -142,113 +156,103 @@ void pes6_balls_init(const char *root) {
                 fprintf(stderr, "[balls] model \"%s\": use @0 to @%d\n", fd[1], GAME_BALLS - 1);
                 continue;
             }
-            B.game_model = (int)n;
-        } else {
-            if (!resolve(root, "mdl/", fd[1], B.model, sizeof B.model)) {
-                fprintf(stderr, "[balls] model not found: %s/balls/mdl/%s\n", root, fd[1]);
-                continue;
-            }
-            B.game_model = -1;
+            b->game_model = (int)n;
+        } else if (!resolve(root, "mdl/", fd[1], b->model, sizeof b->model)) {
+            fprintf(stderr, "[balls] model not found: %s/balls/mdl/%s\n", root, fd[1]);
+            continue;
         }
-        if (!resolve(root, "", fd[2], B.texture, sizeof B.texture)) {
+        if (!resolve(root, "", fd[2], b->texture, sizeof b->texture)) {
             fprintf(stderr, "[balls] texture not found: %s/balls/%s\n", root, fd[2]);
             continue;
         }
-        snprintf(B.name, sizeof B.name, "%s", fd[0]);
-        have = 1;
+        snprintf(b->name, sizeof b->name, "%s", fd[0]);
+        B.n++;
     }
     fclose(f);
-    if (!have) {
-        if (lines) fprintf(stderr, "[balls] %s: %d line(s), none usable\n", path, lines);
+    if (!B.n) return;
+    B.sel = 0;
+    snprintf(path, sizeof path, "%s/balls/last.txt", root);
+    f = fopen(path, "r");
+    if (f) {
+        char last[64] = "";
+        if (fgets(last, sizeof last, f)) last[strcspn(last, "\r\n")] = 0;
+        fclose(f);
+        if (!last[0]) B.sel = -1;
+        for (int i = 0; i < B.n; i++)
+            if (!strcmp(B.b[i].name, last)) B.sel = i;
+    }
+    fprintf(stderr, "[balls] %d ball(s) in the map\n", B.n);
+}
+
+void pes6_balls_step(int dir) {
+    if (!B.n) return;
+    B.sel = (B.sel + 1 + (dir > 0 ? 1 : B.n)) % (B.n + 1) - 1;
+}
+
+/* The model and texture of ball i: read, shown in the preview, and put in virtual sectors. */
+static int serve(int i) {
+    ball *b = &B.b[i];
+    uint8_t *model = NULL, *tex = NULL;
+    uint32_t mlen = 0, tlen = 0;
+    int64_t off = 0;
+    if (b->game_model >= 0) {
+        uint32_t len = 0;
+        if (pes6_afs_entry_extent("0_text", game_model_entry(b->game_model), &off, &len) && len && len <= MAX_FILE) {
+            model = (uint8_t *)malloc(len);
+            if (model && psp_io_disc_read("PSP_GAME/USRDIR/0_text.afs", off, model, len) == 0) mlen = len;
+        }
+    } else {
+        long l = 0;
+        model = read_all(b->model, &l);
+        if (model && l <= (long)MAX_FILE) mlen = (uint32_t)l;
+    }
+    const int png = ends_with(b->texture, ".png") || ends_with(b->texture, ".PNG");
+    if (png) {
+        if (!pes6_balltex_from_png(b->texture, &tex, &tlen)) tlen = 0;
+    } else {
+        long l = 0;
+        tex = read_all(b->texture, &l);
+        if (tex) tlen = (uint32_t)l;
+    }
+    int ok = mlen && tlen && tlen <= MAX_FILE;
+    pes6_ball3d_init(ok && png ? model : NULL, mlen, b->texture);       /* no PNG: no preview */
+    if (ok && !b->model_len) {
+        if (b->game_model >= 0) {
+            const int64_t afs = psp_io_disc_lbn("PSP_GAME/USRDIR/0_text.afs");
+            ok = afs >= 0;
+            b->model_lbn = (uint32_t)(afs + off / 2048);
+        } else {
+            b->model_lbn = VLBN_MODEL(i);
+            ok = psp_io_disc_virtual(b->model_lbn, model, mlen) == 0;
+        }
+        ok = ok && psp_io_disc_virtual(VLBN_TEXTURE(i), tex, tlen) == 0;
+        if (ok) { b->model_len = mlen; b->tex_len = tlen; }
+    }
+    free(model);
+    free(tex);
+    return ok;
+}
+
+void pes6_balls_apply(void) {
+    if (B.sel == B.applied) return;
+    const int i = B.sel;
+    if (i >= 0 && !serve(i)) {
+        fprintf(stderr, "[balls] \"%s\": model or texture not usable\n", B.b[i].name);
+        B.sel = B.applied;
         return;
     }
-
-    /* El modelo del balon, para la previa en 3D en tiempo real (ball3d.c): el del juego (@N) o el
-     * .bin de mdl/. La textura de la previa es el PNG del mapa, el mismo que se sirve al juego. */
-    {
-        uint8_t *model = NULL;
-        uint32_t mlen = 0;
-        if (B.game_model >= 0) {
-            int64_t off = 0;
-            uint32_t len = 0;
-            if (pes6_afs_entry_extent("0_text", game_model_entry(B.game_model), &off, &len) && len && len < (1u << 20)) {
-                model = (uint8_t *)malloc(len);
-                if (!model || psp_io_disc_read("PSP_GAME/USRDIR/0_text.afs", off, model, len) != 0) {
-                    free(model);
-                    model = NULL;
-                } else {
-                    mlen = len;
-                }
-            }
-            if (!model) fprintf(stderr, "[balls] ball %d: its model could not be read from the disc\n", B.game_model);
-        } else {
-            long l = 0;
-            model = read_all(B.model, &l);
-            mlen = (uint32_t)l;
-        }
-        if (model && ends_with(B.texture, ".png") && pes6_ball3d_init(model, mlen, B.texture))
-            fprintf(stderr, "[balls] preview in 3D from %s\n", B.texture);
-        else if (model)
-            fprintf(stderr, "[balls] no 3D preview: the texture must be a PNG\n");
-        free(model);
-    }
-    int mm[GAME_BALLS], tt[GAME_BALLS], nm = 0, nt = 0;
+    if (i < 0) pes6_ball3d_init(NULL, 0, NULL);
     for (int e = 0; e < BALL_ENTRIES; e++) {
         if (e == NOT_A_BALL) continue;
-        if (is_model_entry(e)) mm[nm++] = e; else tt[nt++] = e;
+        const int m = is_model_entry(e);
+        const uint32_t lbn = i < 0 ? 0 : m ? B.b[i].model_lbn : VLBN_TEXTURE(i);
+        const uint32_t len = i < 0 ? 0 : m ? B.b[i].model_len : B.b[i].tex_len;
+        if (!pes6_kserv_toc_point(e, lbn, len)) return;       /* the game's table is not there yet */
     }
-    int served = 0, failed = 0;
-    if (B.game_model >= 0) {
-        const int gm = game_model_entry(B.game_model);
-        for (int i = 0; i < nm; i++) { if (pes6_afs_entry_point("0_text", mm[i], gm)) served++; else failed++; }
-    } else {
-        long len = 0;
-        uint8_t *data = read_all(B.model, &len);
-        if (data) {
-            const int ok = pes6_afs_entries_data("0_text", mm, nm, data, (uint32_t)len);
-            served += ok; failed += nm - ok;
-            free(data);
-        } else {
-            failed += nm;
-            fprintf(stderr, "[balls] model %s: not readable\n", B.model);
-        }
-    }
-    /* La textura: el PNG del mapa (como en Kitserver PC) se convierte aqui mismo al formato del
-     * juego; un .bin ya convertido se sirve tal cual. */
-    {
-        uint8_t *data = NULL;
-        uint32_t len = 0;
-        if (ends_with(B.texture, ".png") || ends_with(B.texture, ".PNG")) {
-            if (!pes6_balltex_from_png(B.texture, &data, &len)) {
-                failed += nt;
-                fprintf(stderr, "[balls] %s: cannot be read as a PNG (256x256, 8 bits or palette)\n", B.texture);
-            }
-        } else if (ends_with(B.texture, ".bmp") || ends_with(B.texture, ".BMP")) {
-            failed += nt;
-            fprintf(stderr, "[balls] %s: save the texture as PNG (the port converts PNG, not BMP)\n", B.texture);
-        } else {
-            long l = 0;
-            uint8_t *raw = read_all(B.texture, &l);
-            if (raw) { data = raw; len = (uint32_t)l; }
-            else fprintf(stderr, "[balls] %s: not readable\n", B.texture);
-        }
-        if (data) {
-            const int ok = pes6_afs_entries_data("0_text", tt, nt, data, len);
-            served += ok; failed += nt - ok;
-            free(data);
-        } else {
-            failed += nt;
-        }
-    }
-    fprintf(stderr, "[balls] \"%s\": %d of the %d ball entries served (%s, %s)%s\n", B.name, served,
-            BALL_ENTRIES - 1, B.game_model >= 0 ? "game model" : B.model, B.texture, failed ? ", some failed" : "");
-    {
-        char line[900];
-        snprintf(line, sizeof line, "map ok: \"%s\" model %s texture %s served %d/%d 3d %s",
-                 B.name, B.game_model >= 0 ? "game" : B.model, B.texture, served, BALL_ENTRIES - 1,
-                 pes6_ball3d_ready() ? "ready" : "NOT ready");
-        pes6_balls_debug(line);
-    }
-    if (lines > 1)
-        fprintf(stderr, "[balls] %d more line(s) in the map: the port serves the first one for every ball\n", lines - 1);
+    B.applied = i;
+    char path[700];
+    snprintf(path, sizeof path, "%s/balls/last.txt", B.root);
+    FILE *f = fopen(path, "w");
+    if (f) { fprintf(f, "%s\n", pes6_balls_name() ? pes6_balls_name() : ""); fclose(f); }
+    pes6_balls_debug(pes6_balls_name() ? pes6_balls_name() : "the game's own balls");
 }

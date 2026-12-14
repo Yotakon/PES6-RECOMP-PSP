@@ -12,6 +12,9 @@
  *              Tab (held) = no speed limit (PES6_UNLIMITED=1: always)       Esc = quit (prints the report)
  *   controller standard layout, left stick = analog stick
  */
+#include "balls.h"
+#include "stadiums.h"
+#include "pes6_addrs.h"
 #include "window.h"
 #include "ge.h"
 #include "audio.h"
@@ -99,6 +102,10 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     const int fmt = (int)(fmt_w_h & 0xFF), w = (int)((fmt_w_h >> 8) & 0xFFFFFF), h = (int)(fmt_w_h >> 32);
     if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0)
         pes6_ge_gl_present_pixels(g_pixels, w, h);      /* a buffer the game filled itself */
+    if (pes6_scene() == PES6_SCENE_TITLE || pes6_scene() == PES6_SCENE_MENU) {
+        pes6_balls_apply();                                 /* the choices of the mods (docs/45) */
+        pes6_stadiums_apply();
+    }
     SDL_GL_SwapWindow(g_window);
     SDL_AtomicAdd(&g_shows, -1);
 }

@@ -1,0 +1,17 @@
+/* PES6PORT -- stadiums of the mods (docs/45): <mods>/stadiums/<name>/[1_day_fine/]stad1_main.bin, a
+ * PSP stadium as PES-PSP's pes6-kitserver builds them (entry 9583, or the whole entry 55 package). */
+#ifndef PES6_STADIUMS_H
+#define PES6_STADIUMS_H
+
+/* Lists the folders and the last choice; the number of stadiums. */
+int pes6_stadiums_init(const char *root);
+int pes6_stadiums_count(void);
+/* The chosen one's folder name, NULL for the game's own. */
+const char *pes6_stadiums_name(void);
+/* The next (+1) or previous (-1) one; the game's own sits between the last and the first. */
+void pes6_stadiums_step(int dir);
+/* With the game running: puts the choice in place if it changed. The game reads the stadium on
+ * entering its menus, so a change made there counts from the next time. */
+void pes6_stadiums_apply(void);
+
+#endif
