@@ -5,11 +5,11 @@ El .bin de PC ya esta en el espacio de la cara del juego (x adelante, y abajo, z
 unidades de 1/16 de las int16 del GE, asi que solo hay que multiplicar por 16 y sacar la textura
 (paleta de 256 + indices) a PNG.
 
-  pc_face.py CARA.bin SALIDA.mesh [--atlas SALIDA.png] [--ojos-juego]
+  pc_face.py CARA.bin SALIDA.mesh [--atlas SALIDA.png]
 
 Si la cara trae gestos escribe tambien SALIDA.morf; va junto al .mesh y con el mismo nombre.
-Todo sale del .bin. Con --ojos-juego, ojos e interior de la boca se pintan con la textura de cara del
-juego (iris y dientes), porque en esa zona el .bin solo trae piel.
+La geometria y los gestos son los de PC. Ojos, cuencas e interior de la boca quedan marcados para
+que el port los pinte con la textura que el juego pone a esas piezas (el .bin ahi solo trae piel).
 
 El pelo de PC (hair/*.bin) se lee igual; ver tools/pes6_looks.py (pc_model).
 """
@@ -22,9 +22,9 @@ import numpy as np
 
 
 def pc_strips(m, ib, cnt):
-    """Triangulos de la cara: son varias tiras seguidas (ojos, boca, parpados y orejas, cabeza), con
-    su numero de indices en la tabla de la cabecera. Leidas como una sola salen triangulos de mas
-    que cruzan de un ojo a la boca."""
+    """Las tiras de la cara, cada una con sus triangulos: ojos, boca, parpados y orejas, cabeza. El
+    numero de indices de cada una esta en la tabla de la cabecera. Leidas como una sola salen
+    triangulos de mas que cruzan de un ojo a la boca."""
     k = struct.unpack_from("<H", m, ib)[0]
     ix = struct.unpack_from("<%dH" % k, m, ib + 2)
     tabla, total = struct.unpack_from("<II", m, 0x18)[0], 0
@@ -34,13 +34,24 @@ def pc_strips(m, ib, cnt):
             largos.append(struct.unpack_from("<H", m, o + 2)[0])
     if not largos or sum(largos) != k:
         largos = [k]
-    T = []
+    tiras = []
     for n in largos:
         s = ix[total:total + n]
         total += n
-        T += [(s[i], s[i + 1], s[i + 2]) if i % 2 == 0 else (s[i + 1], s[i], s[i + 2])
-              for i in range(n - 2) if len(set(s[i:i + 3])) == 3 and max(s[i:i + 3]) < cnt]
-    return T
+        tiras.append([(s[i], s[i + 1], s[i + 2]) if i % 2 == 0 else (s[i + 1], s[i], s[i + 2])
+                      for i in range(n - 2) if len(set(s[i:i + 3])) == 3 and max(s[i:i + 3]) < cnt])
+    return tiras
+
+
+def piezas(P, tiras):
+    """Reparte los triangulos en el orden de la malla: cabeza y orejas (atlas de la cara), ojos,
+    cuencas y boca (textura que el juego pone a esa pieza). Devuelve (triangulos, (ojos, cuencas, boca))."""
+    if len(tiras) != 4:
+        return [t for s in tiras for t in s], (0, 0, 0)
+    ojos, boca, parpados, cabeza = tiras
+    orejas = [t for t in parpados if abs(P[list(t), 2]).mean() >= 420]
+    cuencas = [t for t in parpados if t not in orejas]
+    return cabeza + orejas + ojos + cuencas + boca, (len(ojos), len(cuencas), len(boca))
 
 
 def pc_face(path):
@@ -54,7 +65,7 @@ def pc_face(path):
     vb, ib = struct.unpack_from("<II", m, 0x10)
     cnt, stride = struct.unpack_from("<HH", m, vb + 8)
     V = np.array([struct.unpack_from("<8f", m, vb + 16 + i * stride) for i in range(cnt)], float)
-    T = pc_strips(m, ib, cnt)
+    tiras = pc_strips(m, ib, cnt)
     tex = None
     for o in offs[1:-1]:
         t = z[o:]
@@ -66,7 +77,8 @@ def pc_face(path):
         tex = np.array([(r, g, b, min(255, a * 2)) for r, g, b, a in pal], np.uint8)[
             np.frombuffer(t[px:px + w * h], np.uint8)].reshape(h, w, 4)
         break
-    return V, np.array(T, np.uint32), tex
+    T, n_piezas = piezas(V[:, :3] * 16, tiras)
+    return V, np.array(T, np.uint32), tex, n_piezas
 
 
 def pc_morphs(path):
@@ -89,23 +101,14 @@ def pc_morphs(path):
     return out
 
 
-def game_texture_tris(P, UV, T):
-    """Triangulos de ojos e interior de la boca. PC y PSP los reparten igual en la textura, asi que el
-    port los pinta con la del juego, que lleva iris y dientes (la del .bin ahi solo tiene piel)."""
-    ok = ((UV[:, 0] >= 0.62) & (UV[:, 1] >= 0.64) & (P[:, 0] >= 300) & (P[:, 0] <= 760)
-          & (np.abs(P[:, 2]) <= 330) & (P[:, 1] >= -620) & (P[:, 1] <= 0))
-    return [i for i, t in enumerate(T) if ok[t].all()]
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cara")
     ap.add_argument("salida")
     ap.add_argument("--atlas", help="PNG de salida del atlas")
     ap.add_argument("--unit", type=float, default=16.0, help="unidades de PC por unidad int16 (16 medido)")
-    ap.add_argument("--ojos-juego", action="store_true", help="ojos y boca con la textura del juego")
     a = ap.parse_args()
-    V, T, tex = pc_face(a.cara)
+    V, T, tex, n_piezas = pc_face(a.cara)
     P = V[:, :3] * a.unit
     N = V[:, 3:6] / np.maximum(np.linalg.norm(V[:, 3:6], axis=1), 1e-9)[:, None]
     UV = V[:, 6:8].copy()
@@ -126,9 +129,8 @@ def main():
                 o.write(struct.pack("<I", len(iv)))
                 for v, delta in zip(iv, dv):
                     o.write(struct.pack("<I3f", v, *(c * a.unit for c in delta)))
-            propios = game_texture_tris(P, UV, T) if a.ojos_juego else []
-            o.write(struct.pack("<I%dI" % len(propios), len(propios), *propios))
-        print("%s: %d gestos, %d triangulos de ojos y boca" % (morf, len(morphs), len(propios)))
+            o.write(b"PART" + struct.pack("<3I", *n_piezas))
+        print("%s: %d gestos; triangulos de ojos, cuencas y boca: %d, %d, %d" % ((morf, len(morphs)) + n_piezas))
     if a.atlas:
         from PIL import Image
         im = Image.fromarray(tex if tex is not None else np.zeros((1, 1, 4), np.uint8))

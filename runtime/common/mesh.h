@@ -19,7 +19,8 @@ typedef struct pes6_mesh {
     uint32_t nv;
     uint32_t *idx;       /* 3 índices por triángulo */
     uint32_t nt;
-    uint32_t ng;         /* los ultimos ng triangulos van con la textura del juego (ojos, boca) */
+    uint32_t part[3];    /* triangulos de ojos, cuencas y boca, al final y en ese orden; cada
+                          * pieza se pinta con la textura que el juego pone a la suya */
     int id;              /* id de jugador si el nombre es <id>.mesh, si no -1 */
     int is_hair;         /* viene de hair/: no es la cabeza de nadie */
     int alpha;           /* pelo: tarjetas con alfa (alpha test al dibujar) */

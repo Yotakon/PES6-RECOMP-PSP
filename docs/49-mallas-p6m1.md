@@ -432,7 +432,7 @@ juego, ni si la mirada se mueve.
 ## Proceso: cara de PES 6 PC en el port (13/12/2026)
 
 1. **Convertir** (necesita numpy y Pillow):
-   `python3 tools/cara/pc_face.py CARA.bin ID.mesh --atlas ID.png [--ojos-juego]` → `ID.mesh`, `ID.png`, `ID.morf`.
+   `python3 tools/cara/pc_face.py CARA.bin ID.mesh --atlas ID.png` → `ID.mesh`, `ID.png`, `ID.morf`.
 2. **Instalar:** los tres en `mods/faces/` (o nombre libre + línea `ID,"nombre.mesh"` en `map.txt`).
    El pelo va en `mods/hair/`: `ID.mesh` y `ID.png`, o línea `ID,"nombre.mesh"` en
    `hair/map.txt`. Solo se dibuja si el jugador tiene cara P6M1 en `faces/` de la misma versión.
@@ -447,5 +447,13 @@ busca por su firma `94 72 85 29`: leer la parte 1 como textura daba basura.
 **La cabeza son 4 tiras** (ojos, boca, párpados y orejas, resto): su número de índices está en la tabla
 de la cabecera (palabra `0x0507` + cuenta). Leídas como una sola salían triángulos del ojo a la boca.
 
-Geometría, gestos y textura son los de PC. En las zonas de ojos y boca el `.bin` solo trae piel;
-`--ojos-juego` pinta esas dos con la textura de cara del juego. Los gestos no incluyen la mirada.
+Geometría y gestos son los de PC. En ojos, cuencas y boca el `.bin` solo trae piel: el juego pinta
+cada pieza de su cabeza con su propia textura y desplazamiento de UV (la mirada).
+
+**La cabeza deformable de PSP** (bloque 0; la dibuja `0x08816CB8`/`0x08817034`) tiene 4 trozos, y el
+`+0x34` de cada uno es su ranura: 0 cabeza, 1 ojos, 2 cuencas y orejas, 3 boca (ids 100, 102, 115,
+118). La ranura elige textura (`0x088178F8`) y matriz de UV. Las UV coinciden con las de PC.
+
+**En el port:** el gancho de los gestos anota el rango de cada trozo; al dibujar el GE uno de ellos,
+pone en su lugar la pieza equivalente de la malla (`.morf`, bloque `PART`) con la textura y la
+escala de UV vigentes. Las orejas van con la cabeza y el atlas de PC. Sin probar en partido.

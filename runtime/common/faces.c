@@ -378,6 +378,18 @@ static void faces_model_morph(void) {
         }
         pes6_ge_post(pes6_ge_morph_weights, q[0], q[1]);
     }
+    /* la cabeza deformable: sus 4 trozos y la ranura de cada uno (0 cabeza, 1 ojos, 2 cuencas, 3 boca) */
+    const uint32_t *hd = (const uint32_t *)psp_mem_ptr(model + 0x20, 8);
+    if (w && hd && hd[0] == 4) {
+        uint32_t at_chunk = model + hd[1];
+        for (int k = 0; k < 4; k++) {
+            const uint32_t *ch = (const uint32_t *)psp_mem_ptr(at_chunk, 0x38);
+            if (!ch || ch[0] < 0x38 || ch[0] > 0x10000) break;
+            const uint32_t lo = at_chunk & 0x0FFFFFFFu;
+            pes6_ge_post(pes6_ge_face_part, lo | (uint64_t)(lo + ch[0]) << 32, ch[13] | (k ? 0 : 0x100));
+            at_chunk += ch[0];
+        }
+    }
     psp_orig_model_morph();
 }
 
@@ -416,7 +428,7 @@ static void faces_model_render(void) {
  * players with other matrices (docs/49). */
 static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     (void)w; (void)h;
-    if (F.current < 0 || (texaddr & 0x0FFFFFFFu) != F.texels) return NULL;
+    if (F.current < 0 || (texaddr != PES6_ANY_TEX && (texaddr & 0x0FFFFFFFu) != F.texels)) return NULL;
     const uint32_t sc = pes6_scene();
     if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return NULL;
     const pes6_mesh *m = pes6_mesh_for_player(F.current);
@@ -429,7 +441,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
     g.px = px; g.tw = tw; g.th = th;
-    g.alpha = m->alpha; g.hair = NULL; g.morph = m->morph; g.ng = m->ng;
+    g.alpha = m->alpha; g.hair = NULL; g.morph = m->morph; memcpy(g.part, m->part, sizeof g.part);
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
     if (m->hair && pelo) {                /* el pelo del mismo jugador, con su atlas */
@@ -437,7 +449,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
         const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
         if (!hpx) return &g;
         gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
-        gh.morph = NULL; gh.ng = 0; gh.px = hpx; gh.tw = hw; gh.th = hh; gh.alpha = 1; gh.hair = NULL;
+        gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh; gh.alpha = 1; gh.hair = NULL;
         g.hair = &gh;
     }
     return &g;

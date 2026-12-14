@@ -111,7 +111,6 @@ float pes6_ge_model_scale(void);
 typedef struct pes6_ge_mesh {
     const float *v;
     uint32_t nv, nt;
-    uint32_t ng;             /* the last ng triangles keep the game's texture (eyes, mouth) */
     const uint32_t *idx;     /* 3 indices per triangle */
     const uint32_t *px;      /* RGBA texels (0xAABBGGRR) or NULL to keep the game's */
     int tw, th;
@@ -120,9 +119,15 @@ typedef struct pes6_ge_mesh {
     int alpha;               /* tarjetas con alfa (pelo): alpha test al dibujar */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
     const float *morph;      /* 15 * nv * 3 desplazamientos de los gestos, o NULL */
+    uint32_t part[3];        /* ojos, cuencas y boca: los ultimos triangulos, en ese orden */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
+#define PES6_ANY_TEX 0xFFFFFFFFu     /* pide la malla del jugador actual, sea cual sea la textura */
+/* Un trozo de la cabeza deformable del juego: direcciones [a32 bajos, a32 altos) y su ranura
+ * (0 cabeza, 1 ojos, 2 cuencas y orejas, 3 boca). Sirve para pintar cada pieza de la malla del mod
+ * con la textura y el desplazamiento de UV que el juego pone a la suya. */
+void pes6_ge_face_part(uint64_t range, uint64_t slot);
 /* The node of the model being rendered (model_render's), so the GE can say which bones each part uses:
  * it is the column that maps the PS2 body's VU1 slots to the game's rig (docs/48). */
 void pes6_ge_set_node(uint32_t node);

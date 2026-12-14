@@ -31,8 +31,8 @@ static unsigned char *read_all(const char *path, size_t *size) {
 }
 
 /* <nombre>.morf junto al .mesh: "P6MF" u32 version=1, nverts, ngestos=15; por gesto u32 n y n veces
- * (u32 vertice, f32 dx, dy, dz) en las unidades de la malla. Detras, u32 n y n indices de triangulo
- * que se pintan con la textura del juego. */
+ * (u32 vertice, f32 dx, dy, dz) en las unidades de la malla. Detras, u32 n (lista antigua, n indices)
+ * y "PART" con los triangulos de ojos, cuencas y boca. */
 static void load_morph(pes6_mesh *m) {
     char path[600];
     snprintf(path, sizeof path, "%s", m->path);
@@ -60,29 +60,15 @@ static void load_morph(pes6_mesh *m) {
             if (v < m->nv) memcpy(out + ((size_t)t * m->nv + v) * 3, d + at + 4, 12);
         }
     }
-    if (out && at + 4 <= size) {          /* ojos y boca: al final de la lista de triangulos */
-        uint32_t n = 0;
+    if (out && at + 4 <= size) {          /* lista antigua (se salta) y piezas */
+        uint32_t n = 0, part[3];
         memcpy(&n, d + at, 4);
         at += 4;
-        unsigned char *mark = n && n <= m->nt && n <= (size - at) / 4 ? calloc(m->nt, 1) : NULL;
-        uint32_t *idx = mark ? malloc((size_t)m->nt * 3 * sizeof *idx) : NULL;
-        if (idx) {
-            for (uint32_t i = 0; i < n; i++) {
-                uint32_t t;
-                memcpy(&t, d + at + i * 4, 4);
-                if (t < m->nt) mark[t] = 1;
-            }
-            uint32_t k = 0;
-            for (int game = 0; game < 2; game++)
-                for (uint32_t t = 0; t < m->nt; t++)
-                    if (mark[t] == game) {
-                        memcpy(idx + (size_t)k++ * 3, m->idx + (size_t)t * 3, 3 * sizeof *idx);
-                        if (game) m->ng++;
-                    }
-            free(m->idx);
-            m->idx = idx;
+        if (n <= (size - at) / 4 && size - at - (size_t)n * 4 >= 16 && !memcmp(d + at + (size_t)n * 4, "PART", 4)) {
+            memcpy(part, d + at + (size_t)n * 4 + 4, 12);
+            if (part[0] <= m->nt && part[1] <= m->nt - part[0] && part[2] <= m->nt - part[0] - part[1])
+                memcpy(m->part, part, 12);
         }
-        free(mark);
     }
     free(d);
     m->morph = out;
