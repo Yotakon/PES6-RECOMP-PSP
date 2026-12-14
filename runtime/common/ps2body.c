@@ -127,13 +127,17 @@ static int build(uint32_t node) {
             const float mx = v->nrm[0] / 32767.0f, my = v->nrm[1] / 32767.0f, mz = v->nrm[2] / 32767.0f;
             float wsum = 0.0f;
             for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) wsum += v->w[k];
-            if (wsum <= 0.0f) wsum = 1.0f;
+            /* Vertice rigido (sin pesos, o a cero): va entero al primer hueso de su grupo. Sin esto
+             * la mitad del cuerpo caia en (0,0,0). */
+            const int rigid = wsum <= 0.0f;
+            const int nw = rigid ? 1 : v->nw;
+            if (rigid) wsum = 1.0f;
             float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
-            for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) {
+            for (int k = 0; k < nw && k < PES6_VIF_MAX_W; k++) {
                 if (!g) break;
                 const int s = g->slots[k];
                 if (s < 0 || s >= ch->n1 + ch->n2 || s >= 64) continue;   /* ranura fuera de la lista */
-                const float w = (float)v->w[k] / wsum;
+                const float w = rigid ? 1.0f : (float)v->w[k] / wsum;
                 const float *M = mat[s];
                 /* vector fila: x' = x*M[0] + y*M[4] + z*M[8] + M[12] (FUN_089862cc empaqueta
                  * las columnas 0..2 de las 4 filas del 4x4 y el GE aplica B[0],B[3],B[6],B[9]). */

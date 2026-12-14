@@ -172,9 +172,8 @@ int pes6_version_apply(const pes6_version *v, const char *io_root, const char *m
     setenv("PES6_SAVEDATA", saves, 1);
     setenv("PES6_MODS", mods_dir, 1);
     setenv("PES6_MOD", original ? "" : v->id, 1);
-    /* Los miembros del AFS de mods/afs se cargan SIEMPRE (Original o parche): no hay limite para
-     * cargar mods. Con un parche se suma ademas mods/<id>/afs. */
-    pes6_afs_mods_load(mods_dir, ".");
+    /* mods/afs va por numero de ENTRADA (pes6_afs_entries_load). No leerlo aqui como slots: 1144.bin
+     * pisaba el miembro del slot 1144 y el juego se cerraba. Los de cada parche van por slot. */
     if (!original) pes6_afs_mods_load(mods_dir, v->id);
 
     char path[1024];

@@ -281,3 +281,5 @@ desaparecer a distancia (LODs vacíos).
   de su padre; correcto, 14,6). Se divide entre 2048.
 - Escala de juego medida con `PES6_PS2POSE`: filas de la matriz ≈ 263; hueso 6→11 = 14,6 (reposo 113,4,
   ×0,129 = 263×16/32768). El divisor `/32768` de los vértices es correcto.
+
+- Segunda prueba: 1938 de 3820 vertices (rigidos, peso 0) caian en (0,0,0). Van al primer hueso de su grupo.
