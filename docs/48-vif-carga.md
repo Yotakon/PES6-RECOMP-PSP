@@ -291,3 +291,9 @@ desaparecer a distancia (LODs vacíos).
 - `ps2body.c`: copia del rig tras cada `model_render`; cada primitiva de kit con huesos busca su rig por las matrices
   que trae; gancho propio (`pes6_ge_set_body`) que solo omite las primitivas de cuerpo de ese jugador.
 - Sin probar en partido. El log dice cada 10 s `cuerpos dibujados` y `primitivas sin pose`.
+
+## Tiras de triángulos (14/12/2026)
+
+- Primera prueba con pose por jugador: poses bien (0 sin pose), pero el cuerpo salía en astillas.
+- Causa: `run_idx` son **tiras** y `ps2body.c` las tomaba como triángulos sueltos. Ahora se convierten a triángulos
+  (sin los degenerados de la paridad). Comprobado en pose de reposo fuera del juego; sin probar en partido.

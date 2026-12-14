@@ -155,7 +155,7 @@ static int build(const float *t1) {
     body *b = &g_b;
     if (!b->built) {
         uint32_t nv = 0, nt = 0;
-        for (int i = 0; i < m->nchunks; i++) { nv += (uint32_t)m->chunks[i].nverts; nt += (uint32_t)m->chunks[i].nrun_idx; }
+        for (int i = 0; i < m->nchunks; i++) { nv += (uint32_t)m->chunks[i].nverts; nt += 3u * (uint32_t)m->chunks[i].nrun_idx; }
         if (!nv || !nt) return 0;
         b->v = malloc(sizeof(float) * 8 * nv);
         b->idx = malloc(sizeof(uint32_t) * nt);
@@ -166,7 +166,7 @@ static int build(const float *t1) {
     for (int ci = 0; ci < m->nchunks; ci++) {
         const pes6_vif_chunk *ch = &m->chunks[ci];
         if (!chunk_visible(ch)) continue;
-        if (vo + (uint32_t)ch->nverts > b->capv || io + (uint32_t)ch->nrun_idx > b->capt) break;
+        if (vo + (uint32_t)ch->nverts > b->capv || io + 3u * (uint32_t)ch->nrun_idx > b->capt) break;
         float mat[64][16];
         memset(mat, 0, sizeof mat);                       /* lo no asignado no da basura */
         for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) {
@@ -210,10 +210,16 @@ static int build(const float *t1) {
             o[3] = (float)v->uv[0] / 4096.0f; o[4] = (float)v->uv[1] / 4096.0f;
             o[5] = nx; o[6] = ny; o[7] = nz;
         }
-        for (int r = 0; r < ch->nruns; r++) {
-            const int nk = ch->run_idx ? ch->runs[r].count : 0;
-            for (int k = 0; k < nk; k++)
-                b->idx[io++] = vo + (uint32_t)ch->run_idx[ch->runs[r].first + k];
+        /* Las rachas son TIRAS de triangulos (la paridad ya la trae el lector, con un indice repetido):
+         * cada indice desde el tercero cierra un triangulo con los dos anteriores. */
+        for (int r = 0; r < ch->nruns && ch->run_idx; r++) {
+            const int *s = ch->run_idx + ch->runs[r].first;
+            for (int k = 2; k < ch->runs[r].count; k++) {
+                if (s[k - 2] == s[k - 1] || s[k - 1] == s[k] || s[k - 2] == s[k]) continue;
+                b->idx[io++] = vo + (uint32_t)s[k - 2];
+                b->idx[io++] = vo + (uint32_t)s[k - 1];
+                b->idx[io++] = vo + (uint32_t)s[k];
+            }
         }
         vo += (uint32_t)ch->nverts;
     }
