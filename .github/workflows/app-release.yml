@@ -1,7 +1,8 @@
 name: App Release
 
 # Compila la app para Android ARM64 (OpenGL ES y Vulkan en el mismo APK), la firma con ANDROID_KEY y
-# publica una release versionada (v1.0.N, desde 1.0.0) en este repo. El APK no lleva datos del juego
+# publica una release versionada en este repo: "beta" (pre-release, el siguiente número tras la última
+# estable) o "estable" (la última beta sin el estado beta; un número más si hubo cambios desde ella). El APK no lleva datos del juego
 # (android_build.sh lo comprueba): cada uno pone su ISO. Los datos para compilar (ELF/ISO) se bajan en
 # el runner con PRIVATE_REPO_TOKEN (ISO de Yotakon/PES-PSP) y no se publican.
 on:
@@ -13,8 +14,13 @@ on:
       publicar:
         description: "1 = publicar release; 0 = solo compilar (el APK queda en la corrida)"
         default: "1"
+      tipo:
+        description: "beta (pre-release) o estable"
+        type: choice
+        options: [beta, estable]
+        default: beta
       version:
-        description: "Versión a publicar (p. ej. 1.1.0); vacío = siguiente 1.0.N"
+        description: "Versión a publicar (p. ej. 1.2.0); vacío = la que toque"
         default: ""
 
 permissions:
@@ -51,27 +57,39 @@ jobs:
           submodules: false
           fetch-depth: 0        # historia y tags: las notas de la release salen de los commits
 
-      # Version 1.0.N desde 1.0.0: N = siguiente al mayor tag v1.0.N del repo del fork (si no hay ninguno, 1.0.0).
+      # Estable X.Y.Z; beta X.Y.Z-beta. Beta: un número más que lo último publicado. Estable: el número de
+      # la última beta; si desde ella hubo cambios en la app, uno más.
       - name: Version
         id: ver
+        env:
+          TIPO: ${{ inputs.tipo }}
+          WANT: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          want='${{ github.event.inputs.version }}'
-          [ -n "$want" ] || want='${{ inputs.version }}'
-          echo "Version pedida: '$want'"
-          if [ -n "$want" ]; then
-            case "$want" in *[!0-9.]*|.*|*.|*..*) echo "::error::version invalida: $want"; exit 1;; esac
-            echo "$want" > fork/VERSION
-            echo "v=$want" >> "$GITHUB_OUTPUT"
-            echo "Version: $want"
-            exit 0
+          gh release list -R "$PUB_REPO" --limit 200 --json tagName,isDraft \
+            --jq '.[] | select(.isDraft|not) | .tagName' > /tmp/rel.txt
+          stable=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' /tmp/rel.txt | sort -V | tail -1 || true)
+          beta=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-beta$' /tmp/rel.txt | sed 's/-beta$//' | sort -V | tail -1 || true)
+          top=$(printf '%s\n%s\n' "$stable" "$beta" | sort -V | tail -1)
+          next() { local v=${1#v}; echo "${v%.*}.$(( ${v##*.} + 1 ))"; }
+          if [ -n "$WANT" ]; then
+            [[ "$WANT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version invalida: $WANT"; exit 1; }
+            v=$WANT
+          elif [ -z "$top" ]; then
+            v=1.0.0
+          elif [ "$TIPO" = estable ] && [ -n "$beta" ] && [ "$beta" = "$top" ] && [ "$beta" != "$stable" ]; then
+            git -C fork fetch -q --tags
+            git -C fork merge-base --is-ancestor "$beta-beta" HEAD || { echo "::error::$beta-beta no está en esta rama"; exit 1; }
+            changes=$(git -C fork log --no-merges --format='%s' "$beta-beta..HEAD" | grep -cviE '^(ci|docs?)[ :/]' || true)
+            if [ "$changes" = 0 ]; then v=${beta#v}; else v=$(next "$beta"); fi
+          else
+            v=$(next "$top")
           fi
-          last=$(gh release list -R "$PUB_REPO" --limit 200 --json tagName --jq '.[].tagName' \
-                 | sed -n 's/^v1\.0\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
-          if [ -z "$last" ]; then n=0; else n=$(( last + 1 )); fi
-          echo "1.0.$n" > fork/VERSION
-          echo "v=1.0.$n" >> "$GITHUB_OUTPUT"
-          echo "Version: 1.0.$n"
+          [ "$TIPO" = beta ] && v="$v-beta"
+          if grep -qx "v$v" /tmp/rel.txt; then echo "::error::v$v ya existe"; exit 1; fi
+          echo "$v" > fork/VERSION
+          { echo "v=$v"; echo "stable=$stable"; } >> "$GITHUB_OUTPUT"
+          echo "Versión: $v (estable anterior: ${stable:-ninguna})"
 
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
@@ -307,29 +325,21 @@ jobs:
         env:
           REF: ${{ github.ref_name }}
           V: ${{ steps.ver.outputs.v }}
+          TIPO: ${{ inputs.tipo }}
+          STABLE: ${{ steps.ver.outputs.stable }}
         run: |
           set -euo pipefail
           sha=$(git -C fork rev-parse --short HEAD)
-          # Si otra corrida publico esa version mientras esta compilaba, no se pisa: sube a la siguiente libre.
-          case "$V" in
-            1.0.*) n=${V##*.}
-              while gh release view "v1.0.$n" -R "$PUB_REPO" >/dev/null 2>&1; do n=$((n+1)); done
-              if [ "1.0.$n" != "$V" ]; then
-                echo "::warning::v${V} ya existia: se publica como 1.0.$n"
-                mv "out/PES6-Recomp-${V}.apk" "out/PES6-Recomp-1.0.$n.apk"
-                V="1.0.$n"
-              fi;;
-            *) if gh release view "v$V" -R "$PUB_REPO" >/dev/null 2>&1; then
-                 echo "::error::v${V} ya existe"; exit 1; fi;;
-          esac
           tag="v${V}"
-          # Mejoras de esta version: los asuntos de los commits desde la release anterior de esta misma historia.
           git -C fork fetch -q --tags
-          prev=$(git -C fork tag --merged HEAD --list 'v1.0.*' --sort=-v:refname | head -1)
+          # Cambios: en una beta, desde la release anterior; en una estable, desde la estable anterior.
+          title="PES6 Recomp ${V}"
+          if [ "$TIPO" = estable ]; then prev=$STABLE
+          else prev=$(git -C fork tag --merged HEAD --list 'v[0-9]*' --sort=-creatordate | head -1); fi
           {
-            if [ -n "$prev" ]; then echo "## Mejoras desde $prev"; else echo "## Mejoras"; fi
+            if [ -n "$prev" ]; then echo "## Cambios desde ${prev#v}"; else echo "## Cambios"; fi
             echo
-            git -C fork log --first-parent --no-merges --format='%s' ${prev:+"$prev..HEAD"} -n 40 \
+            git -C fork log --no-merges --format='%s' ${prev:+"$prev..HEAD"} -n 80 \
               | { grep -viE '^(ci|docs?)[ :/]' || true; } | sed 's/^/- /' > /tmp/mejoras.md
             if [ -s /tmp/mejoras.md ]; then cat /tmp/mejoras.md; else echo "- Sin cambios en la app."; fi
             echo
@@ -337,7 +347,7 @@ jobs:
             echo "APK Android ARM64 ${V}, rama ${REF}, commit ${sha}. Vulkan=${{ inputs.vulkan }}. Sin datos del juego: cada uno pone su ISO."
           } > /tmp/notas.md
           cat /tmp/notas.md
-          gh release create "$tag" "out/PES6-Recomp-${V}.apk" -R "$PUB_REPO" \
-            --title "PES6 Recomp ${V}" \
-            --notes-file /tmp/notas.md \
-            --target "${{ github.sha }}"
+          flags=(--latest)
+          [ "$TIPO" = beta ] && flags=(--prerelease --latest=false)
+          gh release create "$tag" out/*.apk -R "$PUB_REPO" "${flags[@]}" \
+            --title "$title" --notes-file /tmp/notas.md --target "${{ github.sha }}"

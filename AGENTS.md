@@ -1093,3 +1093,11 @@ helpers de `tools/ghidra/` (decompilar/xrefs) contra el proyecto Ghidra `build/g
 Cada publicación lista las mejoras de esa versión. El workflow App Release las saca de los **asuntos de
 los commits** desde la release anterior (omite los que empiezan por `CI:` o `docs`). Escribe cada asunto
 en español y entendible para quien juega.
+
+## Versiones: beta y estable (decisión del usuario, 14/12)
+
+- Ya no hay APK de prueba aparte: cada prueba es una **beta**, publicada como pre-release con sus cambios.
+- Numeración desde la última estable: estable 1.1.0 → betas `1.1.1-beta`, `1.1.2-beta`… (tag, APK y app).
+- La **estable** toma el número de la última beta sin `-beta`; si hubo cambios desde ella, suma uno.
+- En la app, Actualizar pregunta Estable o Beta solo la primera vez; luego, en Datos > Canal de actualización.
+- Se lanza con App Release (`tipo` = beta o estable), solo cuando el usuario lo pida.
