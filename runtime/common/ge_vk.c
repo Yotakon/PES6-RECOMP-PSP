@@ -2495,7 +2495,9 @@ void pes6_vk_overlay_font(const uint8_t *r8, int w, int h) {
  * pes6_vk_overlay draws with it; uploading mid-frame is what the game's own texture swaps do. */
 void pes6_vk_overlay_image(const uint32_t *px, int w, int h) {
     if (!G.ready || !px || w <= 0 || h <= 0) return;
-    if (vk_upload_texture(&G.img, px, w, h) == 0) G.img_use = 1;
+    if (vk_upload_texture(&G.img, px, w, h) != 0) return;
+    vk_up_flush();          /* ahead of the frame: pes6_vk_swap submits only the draws */
+    G.img_use = 1;
 }
 
 /* The window's name for the GPU (settings.c pes6_gpu_scale_cap), after pes6_ge_gl_enable. */

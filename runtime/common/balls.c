@@ -130,7 +130,8 @@ void pes6_balls_init(const char *root) {
     int lines = 0, have = 0;
     while (fgets(line, sizeof line, f)) {
         char *fd[3];
-        if (quoted(line, fd, 3) < 3) continue;
+        char *text = strncmp(line, "\xEF\xBB\xBF", 3) ? line : line + 3;   /* UTF-8 BOM (Notepad) */
+        if (quoted(text, fd, 3) < 3) continue;
         lines++;
         if (have) continue;                       /* the first line is the one served */
         if (!fd[0][0]) continue;
