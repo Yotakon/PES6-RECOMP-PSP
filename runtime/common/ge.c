@@ -2061,9 +2061,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = 0x80; c->atest_mask = 0xFF;
         c->blend = 0;                   /* el atlas es opaco: sin mezcla, o la cara sale translucida */
-        if (m->alpha)                   /* pelo: recorte por alfa, sin mezcla. Mezclado escribia la
-                                         * profundidad en los bordes y dejaba ver el cesped a traves */
-            c->atest_ref = 0x60;
         /* the mesh's own atlas (RGBA texels, not the game's format) */
         c->tex.repl = m->px;
         c->tex.hd = NULL;
@@ -2115,6 +2112,16 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 
     const uint32_t cull = S.cmd[C_CULLENABLE];
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
+    /* El pelo, como lo mezcla el juego, en dos pasadas: la parte solida escribe la profundidad y
+     * despues los bordes se mezclan sin escribirla (escribiendola se veia el cesped a traves). */
+    const int passes = !game && m->px && m->alpha ? 2 : 1;
+    for (int pass = 0; pass < passes; pass++) {
+    if (passes == 2) {
+        c->atest_ref = pass ? 0x04 : 0xE0;
+        c->blend = pass;
+        c->blend_eq = 0; c->blend_a = 2; c->blend_b = 3;     /* alfa del texel / 1 - alfa */
+        if (pass) c->zwrite = 0;
+    }
     uint32_t done = first;
     while (done < last) {
         uint32_t n = 0;
@@ -2151,6 +2158,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         else
 #endif
         raster_parallel(c, 3, n);
+    }
     }
     S.cmd[C_CULLENABLE] = cull;
 #ifdef PES6_HAVE_GL

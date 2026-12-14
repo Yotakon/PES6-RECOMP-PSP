@@ -475,3 +475,6 @@ solo en parte. La causa de los ojos transparentes en partido sigue sin determina
 
 **Dientes.** De las UV de la boca, cuatro (las de los dientes) están en otro sitio de la textura del
 juego que en la de PC; `pc_face.py` las pasa a las de PSP. Geometría y gestos no cambian.
+
+**Pelo con mezcla (14/12/2026).** El pelo P6M1 se dibuja en dos pasadas: alfa >= 0xE0 opaco con
+profundidad, y el resto mezclado sin escribirla. Sin probar en partido.
