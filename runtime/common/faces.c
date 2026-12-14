@@ -406,7 +406,8 @@ static uint32_t g_menu_model_frame;
 
 int pes6_faces_menu_model(void) {
     if (pes6_scene() != PES6_SCENE_MENU || !g_menu_model_frame) return 0;
-    return pes6_scene_frame() - g_menu_model_frame < 4;
+    /* + 1: the stored value has bit 0 set, so it can be one ahead of an even frame counter */
+    return pes6_scene_frame() - g_menu_model_frame + 1u < 5u;
 }
 
 /* model_morph(model, instance): the weights the game is about to apply to a face, for the mod's one. */

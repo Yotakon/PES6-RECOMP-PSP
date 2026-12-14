@@ -1402,15 +1402,18 @@ static void ball_preview_draw(void) {
     if (now - last >= 33 || !last) {                 /* 30 veces por segundo basta para el giro */
         const float angle = (float)((now - t0) % 4000u) * (6.2831853f / 4000.0f);
         pes6_ball3d_render(angle, side, px);
-#ifdef PES6_USE_VK
-        pes6_vk_overlay_image(px, side, side);
-#else
+#ifndef PES6_USE_VK
         ov_image_upload(px, side, side);
 #endif
         last = now;
     }
+#ifdef PES6_USE_VK
+    pes6_vk_overlay_image(px, side, side);   /* it holds for one overlay draw only */
+#endif
     OV.n = 0;
     ov_image_quad(W * 0.5f - s, cy - s, 2 * s, 2 * s, 1.0f);
+    ov_submit();                             /* apart from the text: Vulkan binds one picture a draw */
+    OV.n = 0;
     char text[96], name[64];
     ball_label(name, sizeof name, pes6_balls_name());
     snprintf(text, sizeof text, "%s %s", L("BALL:", "BALON:"), name);

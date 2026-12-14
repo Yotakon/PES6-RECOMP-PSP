@@ -259,6 +259,7 @@ static void teams_read(void) {
     int cap = 0;
     while (fgets(line, sizeof line, f)) {
         char *p = line;
+        if (!strncmp(p, "\xEF\xBB\xBF", 3)) p += 3;          /* the BOM of a Windows editor */
         while (*p == ' ' || *p == '\t') p++;
         if (*p < '0' || *p > '9') continue;
         const int id = atoi(p);
@@ -266,6 +267,7 @@ static void teams_read(void) {
         if (!comma || id < 0 || id >= TEAMS) continue;
         char *folder = trim(comma + 1);
         if (!*folder) continue;
+        for (char *q = folder; *q; q++) if (*q == '\\') *q = '/';   /* Kitserver maps use backslashes */
         if (K.nteams == cap) {
             cap = cap ? cap * 2 : 64;
             void *n = realloc(K.teams, sizeof *K.teams * (size_t)cap);
@@ -772,7 +774,8 @@ static uint32_t g_menu_kit_frame;
 
 int pes6_kits_menu_active(void) {
     if (pes6_scene() != PES6_SCENE_MENU || !g_menu_kit_frame) return 0;
-    return pes6_scene_frame() - g_menu_kit_frame < 4;
+    /* + 1: the stored value has bit 0 set, so it can be one ahead of an even frame counter */
+    return pes6_scene_frame() - g_menu_kit_frame + 1u < 5u;
 }
 
 static const uint32_t *kits_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
@@ -827,13 +830,26 @@ void pes6_kits_init(const char *mods_dir, const char *id) {
     const char *off = getenv("PES6_KITS");
     if (off && *off == '0') return;
     K.log = getenv("PES6_KIT_LOG") != NULL;
-    /* The Kitserver `uni/` lives at the mods root (mods/uni) when the game runs the Original (no mod
-     * id), which is how the user installs it; with a mod id it is mods/<id>/uni. The old early return
-     * left the Original with no kits at all (the user's report: neither the kit nor the models). */
+    /* A patch's own kits are in mods/<id>/uni; otherwise mods/uni, next to balls/ and faces/. The
+     * original game's id is "original" (version.c), not empty. */
     const char *base = mods_dir && *mods_dir ? mods_dir : "mods";
-    if (id && *id) snprintf(K.dir, sizeof K.dir, "%s/%s/uni", base, id);
-    else snprintf(K.dir, sizeof K.dir, "%s/uni", base);
-    teams_read();
+    if (id && *id) {
+        snprintf(K.dir, sizeof K.dir, "%s/%s/uni", base, id);
+        teams_read();
+    }
+    if (!K.nteams) {
+        snprintf(K.dir, sizeof K.dir, "%s/uni", base);
+        teams_read();
+    }
+    {   /* <mods>/kits_log.txt: what was found, readable on the phone */
+        char path[700];
+        snprintf(path, sizeof path, "%s/kits_log.txt", base);
+        FILE *f = fopen(path, "w");
+        if (f) {
+            fprintf(f, "version \"%s\": %d team(s) in %s\n", id ? id : "", K.nteams, K.nteams ? K.dir : "(no uni/map.txt)");
+            fclose(f);
+        }
+    }
     if (!K.nteams) return;
     K.on = 1;
     K.pend_team = K.pend_slot = K.pend_kind = -1;
