@@ -2047,6 +2047,27 @@ static void mesh_env(void) {
     if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_rot[0], &g_mesh_rot[1], &g_mesh_rot[2]);
 }
 
+/* Guarda una vez la textura que el juego pone a cada pieza de la cabeza (mods/pieza_N.png), para
+ * ver de donde sale cada parte: 0 cara, 1 ojos, 2 cuencas y orejas, 3 boca. */
+static void face_piece_dump(const draw_ctx *c, int slot) {
+    static unsigned done;
+    const char *mods = getenv("PES6_MODS");
+    if (slot < 0 || slot > 3 || (done & (1u << slot)) || !mods || !*mods) return;
+    done |= 1u << slot;
+    const texture *t = &c->tex;
+    if (t->w <= 0 || t->h <= 0 || t->w > 512 || t->h > 512) return;
+    uint32_t *px = malloc((size_t)t->w * (size_t)t->h * 4);
+    if (!px) return;
+    for (int y = 0; y < t->h; y++)
+        for (int x = 0; x < t->w; x++) px[y * t->w + x] = tex_fetch(t, x, y);
+    char path[700];
+    snprintf(path, sizeof path, "%s/pieza_%d.png", mods, slot);
+    const int rc = pes6_png_save(path, px, t->w, t->h);
+    fprintf(stderr, "[mesh] pieza %d: textura %dx%d fmt %d en %08X -> %s%s\n", slot, t->w, t->h, t->fmt,
+            (unsigned)t->addr, path, rc ? " (no se pudo)" : "");
+    free(px);
+}
+
 /* slot < 0: la malla entera. slot 0: cabeza (y pelo); 1-3: ojos, cuencas o boca, con la textura y
  * las UV del juego. */
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int slot) {
@@ -2059,6 +2080,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         for (int k = 0; k < slot; k++) { first = last; last += m->part[k]; }
     }
     const int game = slot > 0;                 /* textura y UV del juego */
+    face_piece_dump(base, slot);
     draw_ctx ctx = *base, *c = &ctx;
     if (!game && m->px) {                /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
