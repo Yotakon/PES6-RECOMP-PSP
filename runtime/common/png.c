@@ -15,9 +15,9 @@ static int32_t paeth(int a, int b, int c) {
     return (pa <= pb && pa <= pc) ? a : (pb <= pc) ? b : c;
 }
 
-/* Undo the per-row filters of `raw` (stride = 1 + w*bpp) into `out` (w*bpp per row). */
-static int unfilter(uint8_t *out, const uint8_t *raw, int w, int h, int bpp) {
-    const int stride = w * bpp;
+/* Undo the per-row filters of `raw` (1 + stride per row) into `out` (stride per row); `bpp` is the
+ * filters' pixel step, 1 for palettes under 8 bits. */
+static int unfilter(uint8_t *out, const uint8_t *raw, int stride, int h, int bpp) {
     for (int y = 0; y < h; y++) {
         const uint8_t f = *raw++;
         const uint8_t *r = raw;
@@ -104,11 +104,12 @@ uint32_t *pes6_png_load(const char *path, int *ow, int *oh) {
         return NULL;
     }
     const int bpp = (chans * depth + 7) / 8;
-    const size_t rawlen = (size_t)h * (1 + (size_t)w * bpp);
-    uint8_t *raw = malloc(rawlen), *rows = malloc((size_t)w * h * bpp);
+    const int stride = (w * chans * depth + 7) / 8;   /* bytes, not pixels: 4 bits is half a byte */
+    const size_t rawlen = (size_t)h * (1 + (size_t)stride);
+    uint8_t *raw = malloc(rawlen), *rows = malloc((size_t)stride * h);
     if (!raw || !rows || !idat) { free(raw); free(rows); free(idat); return NULL; }
     uLongf outlen = (uLongf)rawlen;
-    if (uncompress(raw, &outlen, idat, (uLong)nidat) != Z_OK || outlen != rawlen || !unfilter(rows, raw, w, h, bpp)) {
+    if (uncompress(raw, &outlen, idat, (uLong)nidat) != Z_OK || outlen != rawlen || !unfilter(rows, raw, stride, h, bpp)) {
         fprintf(stderr, "[png] %s: bad image data\n", path);
         free(raw); free(rows); free(idat);
         return NULL;
@@ -118,7 +119,7 @@ uint32_t *pes6_png_load(const char *path, int *ow, int *oh) {
     uint32_t *base = px = malloc((size_t)w * h * 4);
     if (!px) { free(rows); return NULL; }
     for (int y = 0; y < h; y++) {
-        const uint8_t *r = rows + (size_t)y * w * bpp;
+        const uint8_t *r = rows + (size_t)y * stride;
         for (int x = 0; x < w; x++, px++) {
             int R, G, B, A = 255;
             switch (ctype) {

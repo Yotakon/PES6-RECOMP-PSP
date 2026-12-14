@@ -107,6 +107,7 @@ static int resolve(const char *root, const char *sub, const char *file, char *ou
     char rel[400];
     snprintf(rel, sizeof rel, "%s", file);
     for (char *q = rel; *q; q++) if (*q == '\\') *q = '/';
+    if (*sub && !strncasecmp(rel, sub, strlen(sub))) sub = "";     /* "mdl/x.bin" as well as "x.bin" */
     snprintf(out, cap, "%s/balls/%s%s", root, sub, rel);
     if (exists(out)) return 1;
     const size_t n = strlen(out);
@@ -159,10 +160,16 @@ void pes6_balls_init(const char *root) {
             b->game_model = (int)n;
         } else if (!resolve(root, "mdl/", fd[1], b->model, sizeof b->model)) {
             fprintf(stderr, "[balls] model not found: %s/balls/mdl/%s\n", root, fd[1]);
+            char why[600];
+            snprintf(why, sizeof why, "model not found: balls/mdl/%s", fd[1]);
+            pes6_balls_debug(why);
             continue;
         }
         if (!resolve(root, "", fd[2], b->texture, sizeof b->texture)) {
             fprintf(stderr, "[balls] texture not found: %s/balls/%s\n", root, fd[2]);
+            char why[600];
+            snprintf(why, sizeof why, "texture not found: balls/%s", fd[2]);
+            pes6_balls_debug(why);
             continue;
         }
         snprintf(b->name, sizeof b->name, "%s", fd[0]);

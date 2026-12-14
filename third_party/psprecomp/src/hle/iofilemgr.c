@@ -226,7 +226,7 @@ static int g_nvext;
 
 int psp_io_disc_virtual(uint32_t lbn, const void *data, uint32_t len) {
     for (int i = 0; i < g_nvext; i++)
-        if (g_vext[i].lbn == lbn) { free(g_vext[i].data); g_vext[i].data = NULL; g_vext[i].len = 0; g_vext[i].data = NULL;
+        if (g_vext[i].lbn == lbn) { free(g_vext[i].data); free(g_vext[i].path); g_vext[i].path = NULL; g_vext[i].len = 0;
             uint32_t pad = (len + 2047u) & ~2047u;
             g_vext[i].data = (uint8_t *)calloc(1, pad ? pad : 2048);
             if (!g_vext[i].data) return -1;
@@ -238,6 +238,7 @@ int psp_io_disc_virtual(uint32_t lbn, const void *data, uint32_t len) {
     n[g_nvext].data = (uint8_t *)calloc(1, pad ? pad : 2048);
     if (!n[g_nvext].data) return -1;
     memcpy(n[g_nvext].data, data, len);
+    n[g_nvext].path = NULL;             /* realloc leaves garbage: the open took it for a file */
     n[g_nvext].lbn = lbn;
     n[g_nvext].len = pad ? pad : 2048;
     g_nvext++;
