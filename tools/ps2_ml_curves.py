@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Dump the PS2 Master League development curves (fantasista.ovl) and emit C.
+"""Dump the PS2 Master League development curves and emit C.
+
+For the port use --export with PES6's masterleague.ovl (from OVER.AFS). The rest reads the
+six curves of PES 2011's fantasista.ovl, which are PES6's first six.
 
 The PS2 keeps the player growth in fantasista.ovl: six curves of 30 int16
 entries, one per age 15..44, at virtual 0xBC5D40 (file offset 0x0A5540).
@@ -37,6 +40,17 @@ def read_table(path):
             for c in range(CURVES)]
 
 
+def export(overlay, out):
+    """All 256 curves of PES6's masterleague.ovl, as the port reads them (ml_curves.bin)."""
+    data = open(overlay, "rb").read()
+    first = struct.pack("<14h", *[125] * 12, -250, -250)
+    off = data.find(first)
+    if data[:4] != b"MWo3" or off < 0 or off + 256 * AGES * 2 > len(data):
+        sys.exit(f"{overlay}: not PES6's masterleague.ovl")
+    open(out, "wb").write(data[off:off + 256 * AGES * 2])
+    print(f"ok: {out}")
+
+
 def table_from_c(path):
     src = open(path).read()
     block = src.split("static const int16_t CURVE")[1].split("};")[0]
@@ -51,7 +65,13 @@ def main():
     ap.add_argument("--check", metavar="ML_DEV_C",
                     help="compare against the CURVE table of runtime/common/ml_dev.c")
     ap.add_argument("--c", action="store_true", help="print the C initialiser")
+    ap.add_argument("--export", metavar="ML_CURVES_BIN",
+                    help="write PES6's 256 curves (overlay = its masterleague.ovl)")
     a = ap.parse_args()
+
+    if a.export:
+        export(a.overlay, a.export)
+        return 0
 
     curves = read_table(a.overlay)
 

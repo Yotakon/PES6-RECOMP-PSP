@@ -1,14 +1,14 @@
-/* PES6PORT — Master League player development: EXP, growth curves and stats.
+/* PES6PORT — Master League player development, with the rules of PES6 on PS2 (docs/50).
  *
- * The PSP build has no player development: the PS2 engine kept it in fantasista.ovl
- * (curves at 0xBC5D40, 6 curves x 30 ages) and masterleague.ovl (training EXP, one point
- * per 100). This module is the port's own store and calculator (docs/50); the screen is
- * the game's "Puntos de experiencia": every ability has its own experience bar and every
- * 100% gives that ability one point.
+ * PS2's masterleague.ovl keeps, for every player of the user's squad, what each ability has
+ * earned in hundredths of a point, and on top of it applies the age curve of that player
+ * (256 curves, one int16 per age from 17). This module is that store and arithmetic.
  *
  * Sidecar: <io root>/ml_dev.bin
- *   "MLD3" u32 count, then per player:
- *   u32 id, u8 age, u8 age0, u8 curve, u8 pad, u8 base[26], u8 pts[26], u8 exp[26]
+ *   "MLD6" u32 count, u32 week, then per player:
+ *   u32 id, u8 age, u8 curve, u8 joined, u8 pad, u8 base[26], s16 acc[26], u8 join[26]
+ * Curves (the user's own disc, not in the repo): <io root>/ml_curves.bin, 256 x 30 int16
+ *   (tools/ps2_ml_curves.py --export). Without it only the first six are available.
  */
 #ifndef PES6_ML_DEV_H
 #define PES6_ML_DEV_H
@@ -16,27 +16,31 @@
 #include <stdint.h>
 
 #define PES6_ML_STATS   26
-#define PES6_ML_CURVES   6      /* the six development curves of PES6 */
-#define PES6_ML_AGES    30      /* the table's ages: 15..44 */
+#define PES6_ML_CURVES 256      /* PES6 PS2 has 256 development curves */
+#define PES6_ML_AGES    30      /* a curve's entries: ages 17..46 */
 #define PES6_ML_AGE_MIN 15
-#define PES6_ML_AGE_MAX 44
-#define PES6_ML_EXP_MAX 99      /* a bar goes 0..99: at 100 the ability wins a point */
-#define PES6_ML_YOUTH_ID0 0x1372u   /* the Master League's own cast: their curve starts at 17 */
-#define PES6_ML_YOUTH_ID1 0x1422u
+#define PES6_ML_AGE_MAX 46
+#define PES6_ML_CURVE_AGE 17    /* the age of a curve's first entry */
+#define PES6_ML_LIMIT 9900      /* hundredths: 99.00 */
+#define PES6_ML_KEEPING 25      /* the goalkeeping ability: only a keeper develops it */
 
 typedef struct {
     uint32_t id;                /* player's database id (pes6_db_player index) */
-    uint8_t  age;               /* 15..44, follows the game's own age (DB +0x71) */
-    uint8_t  age0;              /* the age when the record was created: the curve's base */
-    uint8_t  curve;             /* 0..5, the growth curve */
-    uint8_t  base[PES6_ML_STATS];   /* his stats when first seen: growth goes on top */
-    uint8_t  pts[PES6_ML_STATS];    /* points won by experience, one per 100% */
-    uint8_t  exp[PES6_ML_STATS];    /* the bar of that ability, 0..99 */
+    uint8_t  age;               /* 15..46, follows the game's own age (DB +0x71) */
+    uint8_t  curve;             /* 0..255, the growth curve */
+    uint8_t  base[PES6_ML_STATS];   /* his stats on the disc: growth goes on top */
+    int16_t  acc[PES6_ML_STATS];    /* the user's squad: hundredths earned per ability */
+    uint8_t  joined;                /* 1 while he is in the user's squad */
+    uint8_t  join[PES6_ML_STATS];   /* his abilities the day he joined it */
 } pes6_ml_dev;
 
 /* Load/save the sidecar. An absent file is an empty table, not an error. 0 = ok. */
 int  pes6_ml_dev_load(const char *io_root);
 int  pes6_ml_dev_save(const char *io_root);
+
+/* The last league week that was applied (0 = none), kept in the sidecar. */
+int  pes6_ml_dev_last_week(void);
+void pes6_ml_dev_set_week(int week);
 
 /* The record of a player, or NULL. add() creates it (age/curve clamped; `base` may be
  * NULL) and returns the existing one when the id is already there. */
@@ -45,29 +49,48 @@ const pes6_ml_dev *pes6_ml_dev_get(int index);
 int                pes6_ml_dev_count(void);
 pes6_ml_dev       *pes6_ml_dev_add(uint32_t id, int age, int curve, const uint8_t *base);
 
-/* Add experience to every ability (0..99 each): 100 fills a bar and gives that ability one
- * point. `amount` may be negative (a bad match takes experience away). The one with a
- * position gives less to the abilities that position does not train — a keeper keeps on the
- * goal, an outfielder gets nothing for the keeper's — which is how the game blocks them.
- * The weights are 0..100 (ml_dev.c: EXP_WEIGHT). */
-int pes6_ml_dev_add_exp(pes6_ml_dev *r, int amount);
-int pes6_ml_dev_add_exp_pos(pes6_ml_dev *r, int amount, int pos);
+/* Whether an ability develops: PS2 has 23, all but agility (7), aggression (23) and
+ * mentality (24). */
+int pes6_ml_dev_develops(int stat);
 
-/* Cumulative growth for a curve up to an age, in hundredths of a stat point.
- * This is the sum of the per-age entries (the PS2's 0xB471E0), so a negative
- * entry later in life is a decline. */
-int pes6_ml_dev_curve_sum(int curve, int age);
+/* The age curve's value for one ability, hundredths per year (PS2 0xAF4A60): the technical
+ * abilities lose a quarter of a decline. */
+int pes6_ml_dev_curve_at(int curve, int age, int stat);
 
-/* The points the age curve has added between age0 and age, one per ability. */
-int pes6_ml_dev_curve_points(const pes6_ml_dev *r);
+/* One match of a player of the user's squad (0xAF5910): 10 hundredths per ability, one more
+ * for being among his three best, one for a win and 1..3 for a rating of 60/65/70, a
+ * quarter of that bonus above 94. rating 0 = no rating, no bonus. */
+void pes6_ml_dev_match(pes6_ml_dev *r, int keeper, int rating, int won);
 
-/* base + the curve since age0 + the points won, clamped to 1..99 (the PS2's 0xB46FA0). */
+/* One league week of a player of the user's squad (0xAF3C70): a 44th of his curve. */
+void pes6_ml_dev_week(pes6_ml_dev *r, int keeper, int week);
+
+/* One week of a player of a computer team (0xAF3C70), one accumulator for all abilities. */
+int pes6_ml_other_week(int acc, int curve, int age, int week, int reborn);
+
+/* Weeks 15 and 36, a player with no team (0xAF3840). */
+int pes6_ml_free_half(int acc, int curve, int age, int reborn);
+
+/* His abilities now: the user's squad (0xAF4C90, per-ability accumulators)... */
 void pes6_ml_dev_target(const pes6_ml_dev *r, uint8_t out[PES6_ML_STATS]);
+/* ...and everyone else (the same function, one accumulator plus his years and the week). */
+void pes6_ml_other_target(const pes6_ml_dev *r, int acc, int years, int week, int keeper,
+                          uint8_t out[PES6_ML_STATS]);
 
-/* The points won by experience (summed over the abilities), for the log. */
+/* Entering the user's squad takes note of his abilities (the "Joined" column of PS2's
+ * development sheet); leaving it forgets them. */
+void pes6_ml_dev_squad(pes6_ml_dev *r, int in_squad);
+
+/* Progress towards the next point of an ability, 0..99: PS2's "EXP %". */
+int pes6_ml_dev_exp(const pes6_ml_dev *r, int stat);
+
+/* Hundredths earned summed over the abilities, in points, for the screen and the log. */
 int pes6_ml_dev_growth(const pes6_ml_dev *r);
 
-/* The PS2 curve table, for tools and the screen (6 x 30 int16). */
+/* A curve's 30 entries. */
 const int16_t *pes6_ml_dev_curve(int curve);
+
+/* 1 once ml_curves.bin has been loaded: the player's own curve can be used. */
+int pes6_ml_dev_full_curves(void);
 
 #endif

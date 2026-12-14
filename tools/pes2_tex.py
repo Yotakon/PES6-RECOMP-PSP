@@ -181,6 +181,14 @@ def decode_psp(img, flip):
     pal16 = img[pal_at:pal_at + 32]
     use5551 = len(pal16) == 32 and img[pal_at + 3] == 0 and img[pal_at + 7] == 0
     rgba = bytearray(w * h * 4)
+    if fmt == 5 and tex_at - pal_at >= 1024:          # 8-bit: 256 RGBA colours, straight order
+        for y in range(h):
+            sy = h - 1 - y if flip else y
+            for x in range(w):
+                c = pal_at + idx[sy * w + x] * 4
+                r, g, b, al = img[c:c + 4]
+                rgba[(y * w + x) * 4:(y * w + x) * 4 + 4] = bytes((r, g, b, 255 if al == 0x80 else al))
+        return w, h, rgba
     for y in range(h):
         sy = h - 1 - y if flip else y
         for x in range(w):

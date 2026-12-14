@@ -1,12 +1,136 @@
-# 50 — Desarrollo de jugadores (Master League): motor PS2 y módulo del port
+# 50 — Desarrollo de jugadores (Master League): reglas de PES 6 PS2 en el port
 
-La PSP no tiene desarrollo de jugadores: `fantasista.ovl` y `league_prog.ovl` no existen en su
-disco y `masterleague.ovl` solo conserva el menú de entrenamiento (suma EXP, `[registro+0x10]`,
-tope 650). El motor completo está en el PS2, repartido entre `fantasista.ovl` (curvas y
-aplicación) y `masterleague.ovl` (EXP de entrenamiento y nivel). Este documento recoge lo
-localizado y el módulo `runtime/common/ml_dev.c` que lo reproduce.
+La PSP no tiene desarrollo de jugadores. El de PES 6 PS2 está en su `masterleague.ovl`
+(`OVER.AFS`, base `0xAE1800`; releases de PES-PSP). `fantasista.ovl`, `fantasista2.ovl` y
+`fantasista_common.ovl` son de **PES 2011** («Ser una leyenda»): PES 6 no los tiene. La versión
+anterior de este documento se basaba en ellos.
 
-## PS2: dónde está
+## Lo que hace PS2
+
+| Dirección | Qué |
+|---|---|
+| `0xAF5910` | tras cada partido, por jugador de la plantilla propia: suma en centésimas a cada cualidad |
+| `0xAF4C90` | valor final: base + acumulado/100, tope 99; por encima de 95 cuenta un cuarto |
+| `0xAF4A60` | valor de la curva de un jugador a una edad |
+| `0xB798E0` | **256 curvas × 30 `int16`**, una entrada por edad desde los 17 |
+
+- Plantilla propia: hasta 37 registros de 50 B (`id`, marca, 23 × `s16` en centésimas).
+- Se desarrollan 23 cualidades: todas menos agilidad, agresividad y mentalidad. Portero solo en porteros.
+- Por partido: +10 fijo; +1 si está entre sus 3 mejores, +1 si gana, +1/+2/+3 con nota 60/65/70.
+- Curva del jugador: byte `+0x22` de su registro de 72 B, que es `+0x56` de la base de la PSP (sus
+  valores van de 1 a 255).
+- Declive: las cualidades técnicas pierden un cuarto de la curva; las físicas, todo.
+
+## En el port
+
+- `ml_dev.c` (reglas), `ml_dev_game.c` (disparo).
+- Curvas: `<carpeta raíz>/ml_curves.bin`, del disco del usuario
+  (`tools/ps2_ml_curves.py masterleague.ovl --export ml_curves.bin`). Sin él, las 6 primeras por posición.
+- Solo partidos empezados desde la Liga Master, y solo la plantilla propia: equipo en
+  `*0x08C16080 + 0x49CA5`, plantillas en `+0x4B760` (id en +0; accesor `0x08896B90`).
+- Al salir al menú principal se devuelven los valores originales.
+
+## Sin verificar o pendiente
+
+- **Sin probar en partido.** El índice de equipo del bloque de liga no está confirmado: si la plantilla
+  no coincide, nadie mejora y el registro lo dice.
+- La nota es la del port (goles y resultado), no la del juego.
+- PS2 además reparte parte de la curva durante la temporada en ciertos partidos (`curva/44`, tipos 28 y 32
+  de `0x226710`, sin identificar); el port aplica la curva al cambiar de edad.
+- El +10 se asume por jugar el partido (`0xAFDD10` busca al jugador en cuatro listas sin identificar).
+- El progreso no va en la partida guardada: se comparte entre carreras.
+- Faltan condición y tendencia, rendimiento irregular al empezar una liga y entrenamiento en las
+  negociaciones de fin de temporada.
+
+## Inventario de lo que falta y cómo hacerlo nativo (14/12/2026)
+
+Leído con `llvm-objdump` (sin Ghidra). Las funciones de `0x22xxxx`, `0x93xxxx` y `0x97xxxx` son del
+ejecutable o de `league_common`; sin el `SLES`/`SLUS` de PES 6 PS2 lo que hacen es inferido.
+
+| Pieza de PS2 | Dirección | Qué hace | Estado en el port |
+|---|---|---|---|
+| Experiencia por partido (plantilla) | `0xAF5910` | ver arriba | hecha, sin probar |
+| Desarrollo de los demás | `0xAF3840` (lo lanza `0xB20A30`, estado `0x0F` o `0x24`) | dos veces por temporada: `acum += 22·(curva/44 + 0,5)` si la curva sube; `-22` si baja 44 o más; `+22` extra con una marca del jugador (`+6`, bit 6) | falta |
+| Valor efectivo del resto | `0xAF4C90` | base + `+8`/100; si la curva baja, resta además tres cuartos por cada año acumulado (`+0xC`) | falta |
+| Escribir las habilidades | `0xAF54A0` | copia el valor efectivo al registro del jugador | equivale a escribir la base del port |
+| Cambio de temporada | `0xAF9860` | edad +1, años `+0xC` +1; el estado 3 vuelve con 17 años (retirado que renace, inferido) | falta |
+| Carrera nueva | `0xAFA20C` | pone a cero `+8` y `+0xC` de todos | falta (hoy se comparte entre carreras) |
+| Condición, forma al empezar la liga, entrenamiento, sueldos y valor | sin localizar | | falta investigar |
+
+### Plan nativo
+
+1. Acumulador `int16` y años por id (unos 4 800) en el sidecar, uno por carrera.
+2. Paso de media temporada y paso de fin de temporada en `ml_dev.c`, con prueba en el PC.
+3. Disparo: localizar en el bloque de liga (`*0x08C16080`, docs/23) la jornada y la temporada, con
+   volcados `PES6_ML_DUMP=1` en dos jornadas y dos temporadas. **Es lo que bloquea el paso 4.**
+4. Comprobar en la PSP quién envejece y retira a los jugadores, para no hacerlo dos veces
+   (`+0x14` de cada entrada de plantilla parece la edad).
+5. Comprobar si el valor de mercado de la PSP sale de las habilidades de la base.
+
+## Lo que la PSP ya trae (Ghidra 12.1.3, 14/12/2026)
+
+Importando `EBOOT.elf` (`MIPS:LE:32`) con `league_common.ovl` (`0x8D4E800`) y `masterleague.ovl`
+(`0x8E9B800`). Sustituye al punto 3 del plan de arriba.
+
+| Qué | Dónde en la PSP |
+|---|---|
+| Cambio de temporada: edad +1, años +1, retirado vuelve con 17 (igual que PS2 `0xAF9860`) | `0x08EA38C8`, desde `0x08EA53C0` |
+| Relleno de plantillas de la CPU con esos juveniles | `0x08EA3410` |
+| Registro por jugador, 0x20 B (`+6` estado, `+0xC` años) | `0x08895FE0`: `*0x08C16080 + 0x7573C + id*0x20` |
+| Registro de habilidades de 72 B | base de datos `+0x34` (`0x088945B4`): escribir la base es correcto |
+
+- No se encontró el desarrollo por curva: es lo único que hay que añadir.
+- **Disparo nativo:** enganchar `0x08EA38C8` para el fin de temporada.
+- **Guardado por carrera:** `+8` del registro de 0x20 B parece libre (no se vio uso en quienes lo
+  piden; sin probar), y se guardaría con la partida, como en PS2.
+- La media temporada (estados `0x0F`/`0x24` de PS2) no está localizada en la PSP.
+- El importador de PS2 necesita cambiar `lq`/`sq` (R5900) por `ld`/`sd` antes de decompilar; las
+  funciones con `adda.s`/`madd.s` salen cortadas.
+
+## Portado el 14/12/2026 (sustituye al plan y a las notas de arriba sobre el disparo)
+
+Semana de liga: `*0x08C16080 + 0x1FD83` (la que lee el trabajo semanal `0x08EC68E8`).
+
+| Jugador | Cuándo | Regla (PS2) | Dónde se guarda |
+|---|---|---|---|
+| Plantilla propia | cada partido | `0xAF5910` | `ml_dev.bin` |
+| Plantilla propia | cada semana: sube en las que no hay liga (×2 en la 43 y la 1), baja en todas | `0xAF3C70` | `ml_dev.bin` |
+| Equipos de la máquina | cada semana, curva/44 | `0xAF3C70` | `+8` del registro de la partida |
+| Sin equipo | semanas 15 y 36 | `0xAF3840` | `+8` |
+
+Corrige lo dicho antes: los de equipos de la máquina **sí** cambian cada semana.
+
+Falta: base de los retirados que vuelven (`0xAF1F50`; se dejan como los tiene el juego), `+2` por
+descanso/entrenamiento (`0xAF46E0`), condición, nota real del juego (`0x08EA1BB8`), sueldos.
+Sin probar en partido; que `+8` esté libre y que la PSP use el mismo calendario no está confirmado.
+
+## La pantalla: "Puntos de experiencia"
+
+La referencia es la pantalla nativa de la saga (PS2/PSP): a la izquierda la lista de los que
+jugaron, con su posición y su edad, y a la derecha las **26 cualidades** del jugador elegido, cada
+una con su valor, una barra azul de la experiencia acumulada y esa experiencia en naranja. El título
+es "PUNTOS DE EXPERIENCIA" y arriba hay una píldora "OK". Se maneja con arriba/abajo (cambia de
+jugador, con barra de desplazamiento si hay más de catorce) y se cierra con ✕ o START.
+
+En el port es código, sin cargar nada del PS2 (`main.c`, `ml_dev_panel_draw`): el papel, los paneles,
+las franjas de cabecera, las insignias de posición (PT amarillo, defensa azul, medio verde, ataque
+rojo), las barras y los textos son rectángulos (`shape 17`) y glifos del campo de distancia de FLOW
+(`flow_font.h`: A-Z, 0-9, `+`), así que no hace falta extraer texturas. Los nombres de las
+cualidades están en el orden de la base de datos (`docs/21` §2b), en español e inglés.
+
+La **nota del partido** sale de lo que el port ve del partido: 6.0 de partida, +0.5 por gol
+(el goleador es el último que tocó el balón del equipo que marca, `pes6_last_touch`) y ±0.5 por el
+resultado de su equipo, en décimas y acotada 0–10. PES6 PSP no guarda una nota por jugador que se
+pueda leer (PES 2011 sí la enseña en esta pantalla); si aparece una, se cambia la fuente.
+
+El **valor de cada cualidad va coloreado por su rango**, como el juego: 75–79 verde, 80–89
+amarillo, 90–94 naranja y 95–99 rojo. La barra azul es la experiencia acumulada de esa cualidad
+(0–99), con el brillo arriba como las barras de carga del juego.
+
+---
+
+## Investigación anterior (PES 2011, 2008 y 2010): no son las reglas del port
+### PS2: dónde está
 
 | Dirección | Overlay | Qué hace |
 |---|---|---|
@@ -27,7 +151,7 @@ Cadena de llamadas del crecimiento: **19 `jal` a `0xB4C220`** dentro de `fantasi
 `0xB49D68`, `0xB4A710`…). Ni `masterleague.ovl` ni `result.ovl` PS2 llaman al motor: el
 desarrollo de temporada lo dispara el flujo de fantasista, no el resultado del partido.
 
-## La tabla de curvas
+### La tabla de curvas
 
 En `fantasista.ovl`, virtual `0xBC5D40` (offset de fichero `0x0A5540`): **6 curvas × 30 `int16`**
 (una por edad, 15–44), en centésimas de punto de stat por año. Negativo = declive tras el pico.
@@ -45,7 +169,7 @@ curva 5: 55×9, 333×3, -138×18                       (tardío, pico a los 24)
 `tools/ps2_ml_curves.py <overlay>` la vuelca y con `--check runtime/common/ml_dev.c` comprueba que
 la copia del port sigue siendo idéntica al overlay (sale con error si no).
 
-## El módulo del port: `runtime/common/ml_dev.c`
+### El módulo del port: `runtime/common/ml_dev.c`
 
 No carga el `.ovl`: reproduce la tabla y las fórmulas.
 
@@ -61,7 +185,7 @@ Verificado: la tabla del `.c` es idéntica a la del overlay (`--check`), y con e
 EXP 250 sale crecimiento 768 centésimas → +7 a cada stat (90 → 97), EXP 5000 se acota a 650
 (nivel 5).
 
-## El disparo: `runtime/common/ml_dev_game.c`
+### El disparo: `runtime/common/ml_dev_game.c`
 
 La PSP no trae el flujo de fantasista, así que el disparo es del port: una tarea por vblank
 (`pes6_ml_dev_init`, registrada en los dos `main`) que mira la pila de escenas.
@@ -90,7 +214,7 @@ El sidecar pasa a `"MLD2"`: por jugador `u32 id, u8 edad, u8 edad0, u8 curva, u8
 u16 exp, 26 bytes de stats base` (36 B). `pes6_ml_dev_target` es idempotente: siempre parte de la
 base, así que reaplicar no acumula.
 
-## La pantalla: "Puntos de experiencia"
+### La pantalla: "Puntos de experiencia"
 
 La referencia es la pantalla nativa de la saga (PS2/PSP): a la izquierda la lista de los que
 jugaron, con su posición y su edad, y a la derecha las **26 cualidades** del jugador elegido, cada
@@ -120,7 +244,7 @@ al llenarse (100), esa cualidad gana un punto —o lo pierde si la curva de edad
 reaplicar nunca acumula. `pes6_ml_dev_add_exp(r, N)` reparte N de experiencia a las 26 (admite
 negativo: un mal partido la quita).
 
-## Cómo se dispara
+### Cómo se dispara
 
 `pes6_ml_dev_frame`, una tarea por vblank, mira la pila de escenas: durante el partido de ML
 (escena 8) apunta los `db_id` de los 22 que están en el campo, leídos de las fichas; al volver a la
@@ -136,7 +260,7 @@ PES6_ML_DEV_EXP=NNN   EXP por partido y cualidad (50 por defecto)
 PES6_ML_DEV_LOG=1     una línea por jugador
 ```
 
-## Lo que falta
+### Lo que falta
 
 1. **Ritmo de la EXP**: el PS2 la acumula por semana y la reparte entre las cualidades que entrena;
    aquí se reparte a las 26 por igual. Falta ligar el reparto a la posición, al entrenamiento y al
@@ -149,7 +273,7 @@ PES6_ML_DEV_LOG=1     una línea por jugador
    escritura del bloque de la ML o la del archivo de opciones.
 
 
-## PES 2010 PSP: el overlay nativo como referencia (13/12/2026)
+### PES 2010 PSP: el overlay nativo como referencia (13/12/2026)
 
 PES 2010 PSP sí trae el modo Fantasista y con él el motor de desarrollo: en su `over.afs`
 (`PSP_GAME/USRDIR/over.afs`, 11,3 MB) están `fantasista.ovl` (id `0x2F`, base `0x08FEB000`,
@@ -172,7 +296,7 @@ mismo cuerpo, p. ej. `0x90078E8`, `0x9018948`, `0x90372B8`, `0x905E470`.
 Siguiente paso: decompilar esas funciones (Ghidra, Allegrex) y volcar sus constantes al dibujo del
 port, que ya tiene la misma estructura (lista de jugadores + 26 cualidades con barra y EXP).
 
-## El EBOOT de PES 2010, descifrado y en C (13/12/2026)
+### El EBOOT de PES 2010, descifrado y en C (13/12/2026)
 
 El overlay no se puede cargar en el port, pero sus **funciones llamadas** sí se pueden estudiar e
 implementar. El camino, ya hecho:
@@ -312,3 +436,21 @@ minikits 2D, 0128 símbolos de alineación, **0151 símbolos (flechas de condici
 0152–0153 fondos, 0285 pantalla de análisis, **0298 iconos del menú principal y logos**, 0356 menú
 principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets de la ML que buscábamos:
 `ml_mainmenu01..03`, `ml_analysis_field`, `ml_my11`, `ml_parameter00`, `ml_training`.
+
+## Restos del desarrollo en la PSP (14/12/2026)
+
+- `masterleague.ovl` (carga 0x8E9B800) guarda en 0x08F095A0 una tabla de 256 curvas x 30 edades
+  (int8, 0..20): el **nivel** por edad. En 240 de 256 correlaciona > 0,95 con la curva
+  acumulada de PS2. Indice: byte DB+0x56; edad-17.
+- Solo la lee `FUN_08eac820` (sueldo o valor, sin confirmar cual; tope 5000).
+- Registro +8 (acumulador): solo se pone a cero (`FUN_08ea4160`). Ninguna funcion que use los
+  accesores del registro suma ahi.
+- Registro +0xA (nibble): inicial 1..4 (`FUN_08ea4160`), se actualiza segun rendimiento
+  (`FUN_08eab520`, = PS2 b03d70) y solo sube el sueldo/valor (+2..+20 %). No es la tendencia.
+
+## Correcciones de direcciones (14/12/2026)
+
+- Plantillas: equipo `i` en `*0x08C16080 + 0x4B760 + i*0x4D4`, 32 x 0x16, id en +0; 0x76 equipos
+  (`0x0889807C`, `0x08896B90`, `0x08896DD8`). Antes el port leia en +0x4B772.
+- Nota real: `*0x089C1804 + lado*0x280 + puesto*0x14 + 0x5F`; puesto -> entrada en +0x2CD desde las
+  entradas. Sin probar en partido; si no aparece, se usa la nota por goles y resultado.

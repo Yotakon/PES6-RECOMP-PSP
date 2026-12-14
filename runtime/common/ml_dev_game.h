@@ -1,18 +1,12 @@
 /* PES6PORT — Master League development, wired to the game (docs/50).
  *
- * ml_dev.c holds the PS2's curves and the arithmetic; this file is the trigger: it
- * watches the scenes, notes which players take the pitch in a Master League match,
- * gives them the match's training EXP when the match is over and writes the grown
- * stats into the player database (the game builds every sheet from it).
- *
- * It is the port's own mechanic: the PSP build kept no development engine, so there is
- * nothing of the game's to switch on. The sidecar (ml_dev.bin) keeps each player's age,
- * curve, EXP and the stats he had when first seen, so growth is applied once and
- * survives the game reloading its database.
+ * ml_dev.c holds the PS2's rules; this file is the trigger: it watches the scenes, notes
+ * who takes the pitch in a Master League match and, when it is over, develops those of the
+ * user's squad. The growth is written into the player database while in the Master League
+ * and taken out again on leaving for the main menu.
  *
  *   PES6_ML_DEV=0         turn it off (on otherwise)
- *   PES6_ML_DEV_EXP=NNN   training EXP a player earns per match (default 20)
- *   PES6_ML_DEV_LOG=1     one line per match with what grew
+ *   PES6_ML_DEV_LOG=1     one line per player with what grew
  */
 #ifndef PES6_ML_DEV_GAME_H
 #define PES6_ML_DEV_GAME_H
@@ -30,7 +24,7 @@ int      pes6_ml_dev_last_count(void);
 uint32_t pes6_ml_dev_last_id(int index);
 
 /* The same list with what the screen needs: name (ASCII, as the database has it), age,
- * curve, level, EXP and the stat points this match added. Returns how many were filled. */
+ * curve, EXP and the stat points this match added. Returns how many were filled. */
 #include "ml_dev.h"
 
 typedef struct {
