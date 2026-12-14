@@ -2288,6 +2288,49 @@ static void body_cost(uint64_t find_ns, uint64_t draw_ns) {
     last_vblank = vb;
 }
 
+static void draw_prim(uint32_t arg);
+
+/* PES6_SLOW_LOG: en qué se va el hilo de dibujo, por clase de primitiva. Cada 10 s: ms por cuadro de
+ * media y el reparto del cuadro que más costó (los tirones son picos). */
+static void draw_timed(uint32_t arg) {
+    static int on = -1;
+    if (on < 0) on = getenv("PES6_SLOW_LOG") != NULL;
+    if (!on) { draw_prim(arg); return; }
+    enum { D2, SKIN, SCENE, PLAIN, KINDS };
+    static const char *const NAME[KINDS] = { "2D (marcador, menus)", "jugadores y cabezas",
+                                             "escenario", "sin textura" };
+    static uint64_t sum[KINDS], cur[KINDS], worst[KINDS], worst_ns, flip, since_flip, last_vblank;
+    static uint32_t prims[KINDS];
+    const uint32_t vt = S.cmd[C_VTYPE];
+    const uint64_t f = psp_display_flips();
+    if (f != flip) {
+        uint64_t all = 0;
+        for (int k = 0; k < KINDS; k++) all += cur[k];
+        if (all > worst_ns) { worst_ns = all; memcpy(worst, cur, sizeof worst); }
+        memset(cur, 0, sizeof cur);
+        flip = f;
+    }
+    const int kind = (vt >> 23 & 1) ? D2 : (vt >> 9 & 3) ? SKIN : (S.cmd[C_TEXENABLE] & 1) ? SCENE : PLAIN;
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    draw_prim(arg);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    const uint64_t ns = (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
+    sum[kind] += ns; cur[kind] += ns; prims[kind]++;
+    const uint64_t vb = psp_display_vblanks();
+    if (vb - last_vblank < 600) return;
+    const uint64_t n = f - since_flip;
+    if (n) {
+        fprintf(stderr, "[dibujo] ms por cuadro (media / peor cuadro, primitivas):");
+        for (int k = 0; k < KINDS; k++)
+            fprintf(stderr, " %s %.1f/%.1f (%u);", NAME[k], (double)sum[k] / 1e6 / (double)n,
+                    (double)worst[k] / 1e6, (unsigned)(prims[k] / n));
+        fputc('\n', stderr);
+    }
+    memset(sum, 0, sizeof sum); memset(prims, 0, sizeof prims);
+    worst_ns = 0; since_flip = f; last_vblank = vb;
+}
+
 GE_STAGE static void draw_prim(uint32_t arg) {
     uint32_t count = arg & 0xFFFF, type = (arg >> 16) & 7;
     vformat f;
@@ -2692,7 +2735,7 @@ static void run_list(ge_list *l) {
         switch (cmd) {
         case C_VADDR: S.vaddr = rel_addr(arg); break;
         case C_IADDR: S.iaddr = rel_addr(arg); break;
-        case C_PRIM:  draw_prim(arg); break;
+        case C_PRIM:  draw_timed(arg); break;
         case C_BEZIER: case C_SPLINE: g_stats.skipped_prims++; break;
         case C_BBOX:  break;                 /* treated as "visible" */
         case C_BJUMP: break;                 /* ...so the conditional skip is not taken */
