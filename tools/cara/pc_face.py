@@ -55,7 +55,38 @@ def piezas(P, tiras):
     return cabeza + orejas + ojos + cuencas + boca, (len(ojos), len(cuencas), len(boca))
 
 
-def pc_face(path, ojos_propios=False):
+# los 20 puntos (x, y, z) en los que la cara se une a la cabeza en PES 5 y en la PSP, en unidades de PC
+# (FACE_RIM del conversor de Xbox, Converter.kt)
+_BORDE = [(4.1584, -19.04, 27.36), (4.9584, -46.4, 34.4), (6.0784, -61.6, 32.8), (7.3584, -36.8, 32.32),
+          (10.4, 5.6, 20.0), (10.5584, -28.8, 30.56), (10.5584, -13.6, 28.16), (18.8784, -80.8, 10.4),
+          (18.8784, -73.6, 23.68), (26.477, 13.584, 7.2)]
+BORDE = np.array(_BORDE + [(x, y, -z) for x, y, z in _BORDE])
+
+
+def ajustar_borde(V, T, alcance=14.0):
+    """Lleva el contorno de la cara de PC a los puntos de union: a cada punto, el vertice de borde
+    libre mas cercano (a menos de `alcance` unidades de PC). Devuelve cuantos puntos encajaron."""
+    clave = [tuple(np.round(p * 16).astype(int)) for p in V[:, :3]]
+    aristas = {}
+    for t in T:
+        for i in range(3):
+            e = tuple(sorted((clave[t[i]], clave[t[(i + 1) % 3]])))
+            if e[0] != e[1]:
+                aristas[e] = aristas.get(e, 0) + 1
+    libres = sorted({c for e, n in aristas.items() if n == 1 for c in e})
+    pares = sorted((np.linalg.norm(np.array(c) / 16 - r), i, c) for i, r in enumerate(BORDE) for c in libres)
+    hechos, usados = set(), set()
+    for d, i, c in pares:
+        if d <= alcance and i not in hechos and c not in usados:
+            hechos.add(i)
+            usados.add(c)
+            for v, k in enumerate(clave):
+                if k == c:
+                    V[v, :3] = BORDE[i]
+    return len(hechos)
+
+
+def pc_face(path, ojos_propios=False, borde=False):
     """(vertices 8 floats, triangulos, textura RGBA o None) de una cara de PES 6 PC."""
     d = open(path, "rb").read()
     clen = struct.unpack_from("<I", d, 4)[0]
@@ -86,6 +117,9 @@ def pc_face(path, ojos_propios=False):
             t = np.array(plantilla)
             cerca = t[np.abs(V[ojo, k][:, None] - t).argmin(1)]
             V[ojo, k] = np.where(np.abs(cerca - V[ojo, k]) <= 2 / 256, cerca, V[ojo, k])
+    if borde:
+        todos = [t for s in tiras for t in s]
+        print("borde: %d de 20 puntos ajustados" % ajustar_borde(V, todos))
     T, n_piezas = piezas(V[:, :3] * 16, tiras)
     return V, np.array(T, np.uint32), tex, n_piezas
 
@@ -141,8 +175,9 @@ def main():
     ap.add_argument("--unit", type=float, default=16.0, help="unidades de PC por unidad int16 (16 medido)")
     ap.add_argument("--ojos-propios", action="store_true", help="sin las texturas del juego: ojos pintados de la foto")
     ap.add_argument("--escala", type=int, default=4, help="ampliacion del atlas (tope 512)")
+    ap.add_argument("--borde", action="store_true", help="ajusta el contorno a la union con la cabeza")
     a = ap.parse_args()
-    V, T, tex, n_piezas = pc_face(a.cara, a.ojos_propios)
+    V, T, tex, n_piezas = pc_face(a.cara, a.ojos_propios, a.borde)
     P = V[:, :3] * a.unit
     N = V[:, 3:6] / np.maximum(np.linalg.norm(V[:, 3:6], axis=1), 1e-9)[:, None]
     UV = V[:, 6:8].copy()
