@@ -2060,10 +2060,9 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = 0x80; c->atest_mask = 0xFF;
         c->blend = 0;                   /* el atlas es opaco: sin mezcla, o la cara sale translucida */
-        if (m->alpha) {                 /* pelo: se mezcla por el alfa del atlas (bordes suaves) */
-            c->atest_ref = 0x10;
-            c->blend = 1; c->blend_a = 2; c->blend_b = 3; c->blend_eq = 0;
-        }
+        if (m->alpha)                   /* pelo: recorte por alfa, sin mezcla. Mezclado escribia la
+                                         * profundidad en los bordes y dejaba ver el cesped a traves */
+            c->atest_ref = 0x60;
         /* the mesh's own atlas (RGBA texels, not the game's format) */
         c->tex.repl = m->px;
         c->tex.hd = NULL;
