@@ -2087,9 +2087,10 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     const float mean = cbrtf(len[0] * len[1] * len[2]);
     if (mean > 0.0f) {
         for (int k = 0; k < 9; k++) S.world[k] = world[k] * (mean / len[k / 3]);
-        static int told;
-        if (told < 8 && (fabsf(len[0] / mean - 1.0f) > 0.01f || fabsf(len[1] / mean - 1.0f) > 0.01f ||
-                         fabsf(len[2] / mean - 1.0f) > 0.01f)) {
+        static int told, log = -1;
+        if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
+        if (log && told < 8 && (fabsf(len[0] / mean - 1.0f) > 0.01f || fabsf(len[1] / mean - 1.0f) > 0.01f ||
+                                fabsf(len[2] / mean - 1.0f) > 0.01f)) {
             told++;
             fprintf(stderr, "[mesh] el juego estira la cabeza: %.3f %.3f %.3f (se anula)\n",
                     len[0] / mean, len[1] / mean, len[2] / mean);

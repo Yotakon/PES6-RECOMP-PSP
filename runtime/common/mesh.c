@@ -293,13 +293,19 @@ static uint32_t *read_pam(const char *path, int *w, int *h) {
     return px;
 }
 
-/* <mesh>.pam, the atlas as it is (0xAABBGGRR texels); loaded once and kept. */
+/* <mesh>.pam, the atlas as it is (0xAABBGGRR texels); loaded once and kept.
+ * La lista crece: antes tenia 32 entradas fijas y, con mas caras/pelos en un partido, las
+ * texturas que no cabian se volvian a leer del PNG en cada dibujo (tirones y fugas). */
+typedef struct { const pes6_mesh *m; uint32_t *px; int w, h; } mesh_tex;
+static mesh_tex *g_mtex;
+static int g_nmtex, g_cmtex;
+
 const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
     if (!m || !w || !h) return NULL;
-    static struct { const pes6_mesh *m; uint32_t *px; int w, h; } cache[32];
-    static int n;
-    for (int i = 0; i < n; i++)
-        if (cache[i].m == m) { *w = cache[i].w; *h = cache[i].h; return cache[i].px; }
+    for (int i = 0; i < g_nmtex; i++)
+        if (g_mtex[i].m == m) { *w = g_mtex[i].w; *h = g_mtex[i].h; return g_mtex[i].px; }
+    static int log = -1;
+    if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
     char path[600];
     snprintf(path, sizeof path, "%s", m->path);
     char *dot = strrchr(path, '.');
@@ -311,13 +317,12 @@ const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
     if (!px) {                                   /* ... y el .pam de antes, si está */
         snprintf(dot, sizeof path - (size_t)(dot - path), ".pam");
         px = read_pam(path, &tw, &th);
-        if (px) fprintf(stderr, "[mesh] %s: PAM (mejor en PNG)\n", path);
+        if (px && log) fprintf(stderr, "[mesh] %s: PAM (mejor en PNG)\n", path);
     }
     if (!px) {
-        fprintf(stderr, "[mesh] %s: sin textura\n", path);
-        return NULL;
-    }
-    if (tw > 512 || th > 512) {          /* the GPU path uploads up to 512x512 */
+        if (log) fprintf(stderr, "[mesh] %s: sin textura\n", path);
+        tw = th = 0;
+    } else if (tw > 512 || th > 512) {          /* the GPU path uploads up to 512x512 */
         const int nw = tw > th ? 512 : (int)((long)tw * 512 / th);
         const int nh = th >= tw ? 512 : (int)((long)th * 512 / tw);
         uint32_t *sm = malloc((size_t)nw * nh * 4);
@@ -327,13 +332,18 @@ const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
                     sm[y * nw + x] = px[(size_t)((long)y * th / nh) * tw + (long)x * tw / nw];
             free(px);
             px = sm;
-            fprintf(stderr, "[mesh] %s: textura %dx%d -> %dx%d\n", m->path, tw, th, nw, nh);
+            if (log) fprintf(stderr, "[mesh] %s: textura %dx%d -> %dx%d\n", m->path, tw, th, nw, nh);
             tw = nw;
             th = nh;
         }
     }
-    if (n < (int)(sizeof cache / sizeof cache[0])) {
-        cache[n].m = m; cache[n].px = px; cache[n].w = tw; cache[n].h = th; n++;
+    if (g_nmtex == g_cmtex) {
+        const int cap = g_cmtex ? g_cmtex * 2 : 8;
+        mesh_tex *n = realloc(g_mtex, sizeof *n * (size_t)cap);
+        if (n) { g_mtex = n; g_cmtex = cap; }
+    }
+    if (g_nmtex < g_cmtex) {
+        g_mtex[g_nmtex++] = (mesh_tex){ m, px, tw, th };   /* tambien los fallos: no reintentar cada cuadro */
     }
     *w = tw;
     *h = th;
