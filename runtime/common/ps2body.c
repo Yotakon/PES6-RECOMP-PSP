@@ -23,15 +23,9 @@
 #define RIG_STRUCT 0x089AFF10u
 #define RIG_FLOATS (19 * 16)
 #define RIGS 64
+#define SAME_DRAW 300                 /* primitivas */
 #define DRAWN 4096                  /* (jugador, nodo) de un cuadro: tabla directa, potencia de 2 */
 
-typedef struct {
-    float *v;                        /* 8 floats por vértice (x,y,z,u,v,nx,ny,nz) */
-    uint32_t *idx;
-    uint32_t capv, capt, nv, nt;
-} body;
-
-static body g_b;                     /* mesh_draw copia los vertices: basta uno */
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
 static unsigned g_nrig, g_next;
@@ -47,16 +41,13 @@ static const float *live_rig(void) {
     return t1 ? (const float *)psp_mem_ptr(t1, RIG_FLOATS * 4) : NULL;
 }
 
+static void push_rig(const float *r);
 void pes6_ps2body_capture(void) {
     if (!on()) return;
     const float *r = live_rig();
     if (!r) return;
     pthread_mutex_lock(&g_mu);
-    if (!g_nrig || memcmp(g_rig[(g_next + RIGS - 1) % RIGS], r, sizeof g_rig[0])) {
-        memcpy(g_rig[g_next], r, sizeof g_rig[0]);
-        g_next = (g_next + 1) % RIGS;
-        if (g_nrig < RIGS) g_nrig++;
-    }
+    push_rig(r);
     pthread_mutex_unlock(&g_mu);
 }
 
@@ -86,7 +77,7 @@ static int find_rig(float out[RIG_FLOATS], int nweights) {
     (void)pes6_ge_bones(&bones);
     const int n = nweights < 8 ? nweights : 8;
     int best = 0;
-    const float *r = live_rig();
+    const float *r = pes6_ge_thread_on() ? NULL : live_rig();
     if (r && (best = score(r, bones, n)) > 0) memcpy(out, r, RIG_FLOATS * 4);
     pthread_mutex_lock(&g_mu);
     static unsigned last;       /* las primitivas de un jugador van seguidas */
@@ -212,6 +203,14 @@ static uint32_t rig_hash(const float *rig) {
     return h;
 }
 
+/* Con g_mu tomado. */
+static void push_rig(const float *r) {
+    if (g_nrig && !memcmp(g_rig[(g_next + RIGS - 1) % RIGS], r, sizeof g_rig[0])) return;
+    memcpy(g_rig[g_next], r, sizeof g_rig[0]);
+    g_next = (g_next + 1) % RIGS;
+    if (g_nrig < RIGS) g_nrig++;
+}
+
 static void chunk_hook(void) {
     const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5], state = psp_cpu.r[6];
     const uint32_t size = psp_read32(chunk), node = psp_read32(chunk + 0x34);
@@ -227,6 +226,7 @@ static void chunk_hook(void) {
             last_state = state;
             last_vblank = psp_display_vblanks();
             last_hash = rig_hash(rig);
+            push_rig(rig);
             g_who[g_nwho % (RIGS * 2)].hash = last_hash;
             g_who[g_nwho++ % (RIGS * 2)].state = state;
         }
@@ -303,110 +303,215 @@ static int selected(const pes6_vif_chunk *ch, int node, uint64_t bits) {
     return ch->node_id == node && ch->cat >= 0 && ch->cat < 64 && (bits >> ch->cat & 1);
 }
 
-/* La matriz de la ranura s de un trozo: tabla 1 directa, tabla 2 local × padre. */
-static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_chunk *ch, const float *t1, int s) {
-    memset(out, 0, 16 * sizeof *out);
-    if (s < 0 || s >= ch->n1 + ch->n2 || !ch->bone_list) return;
-    if (s < ch->n1) {
+/* La geometría de un (modelo, nodo, piezas) se prepara una vez, en el espacio del modelo y partida en
+ * tramos de ocho huesos como mucho (lo que admite una primitiva de la GE). Hueso 0-18: tabla 1 (el
+ * rig); 19+j: la matriz local j de la tabla 2 sobre su padre. */
+#define PREPS 512
+#define BATCHES 64
+
+typedef struct { uint32_t first, count; int n; uint8_t id[8]; } tramo;
+typedef struct {
+    int vif, node;
+    uint64_t bits;
+    float *v;
+    uint8_t *wt;
+    uint32_t *idx;
+    uint32_t nv, nt, capv, capt;
+    tramo t[BATCHES];
+    uint32_t nbatch;
+} prep;
+
+static prep g_prep[PREPS];
+static unsigned g_nprep, g_prep_next;
+
+/* Los huesos de un vértice (identificador y peso, suma 128). */
+static int influences(const pes6_vif_model *m, const pes6_vif_chunk *ch, int vi, int id[4], int w[4]) {
+    const pes6_vif_vert *v = &ch->verts[vi];
+    const int gi = ch->vgroup ? ch->vgroup[vi] : -1;
+    if (gi < 0) return 0;
+    const pes6_vif_group *g = &ch->groups[gi];
+    float sum = 0.0f;
+    for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) sum += v->w[k];
+    const int rigid = sum <= 0.0f;                    /* sin pesos: entero al primer hueso */
+    const int nw = rigid ? 1 : (v->nw < PES6_VIF_MAX_W ? v->nw : PES6_VIF_MAX_W);
+    int n = 0, total = 0;
+    for (int k = 0; k < nw; k++) {
+        const int s = g->slots[k];
+        if (s < 0 || s >= ch->n1 + ch->n2 || !ch->bone_list) continue;
         const int b = ch->bone_list[s];
-        if (b < 0 || b >= 19) return;                     /* la tabla 1 tiene 19 matrices */
-        memcpy(out, t1 + b * 16, 64);
-        return;
+        int bone;
+        if (s < ch->n1) { if (b >= 19) continue; bone = b; }
+        else { if (b >= m->t2_count || 19 + b >= 64) continue; bone = 19 + b; }
+        const int q = rigid ? 128 : (int)(v->w[k] / sum * 128.0f + 0.5f);
+        if (q <= 0) continue;
+        id[n] = bone; w[n++] = q; total += q;
     }
-    const int j = ch->bone_list[s];
-    if (j < 0 || j >= m->t2_count || !m->t2_local || !m->t2_pair) return;
-    const int parent = m->t2_pair[j * 2 + 1];
-    const float *p = parent >= 0 && parent < 19 ? t1 + parent * 16 : NULL;
-    if (!p) return;
-    /* Las matrices animadas llevan la escala de los vertices (s16/32768); la traslacion local del
-     * fichero va en unidades del esqueleto de reposo (1 = 16 de vertice): / (32768/16). docs/48. */
-    float local[16];
-    memcpy(local, m->t2_local + j * 16, sizeof local);
-    for (int k = 12; k < 15; k++) local[k] /= 2048.0f;
-    mul44(out, local, p);
+    if (n) {                                          /* el redondeo, al hueso que más pesa */
+        int big = 0;
+        for (int k = 1; k < n; k++) if (w[k] > w[big]) big = k;
+        w[big] += 128 - total;
+    }
+    return n;
 }
 
-static int build(const float *t1, const pes6_vif_model *m, int node, uint64_t bits) {
-    body *b = &g_b;
-    uint32_t needv = 0, needt = 0;
-    for (int i = 0; i < m->nchunks; i++)
-        if (selected(&m->chunks[i], node, bits)) {
-            needv += (uint32_t)m->chunks[i].nverts;
-            needt += 3u * (uint32_t)m->chunks[i].nrun_idx;
-        }
-    if (!needv || !needt) return 0;
-    if (needv > b->capv) {
-        float *v = realloc(b->v, sizeof(float) * 8 * needv);
+static int grow(prep *p, uint32_t nv, uint32_t nt) {
+    if (nv > p->capv) {
+        const uint32_t cap = nv * 2;
+        float *v = realloc(p->v, sizeof(float) * 8 * cap);
         if (!v) return 0;
-        b->v = v; b->capv = needv;
+        p->v = v;
+        uint8_t *w = realloc(p->wt, (size_t)8 * cap);
+        if (!w) return 0;
+        p->wt = w; p->capv = cap;
     }
-    if (needt > b->capt) {
-        uint32_t *x = realloc(b->idx, sizeof(uint32_t) * needt);
+    if (nt > p->capt) {
+        const uint32_t cap = nt * 2;
+        uint32_t *x = realloc(p->idx, sizeof(uint32_t) * 3 * cap);
         if (!x) return 0;
-        b->idx = x; b->capt = needt;
+        p->idx = x; p->capt = cap;
     }
-    uint32_t vo = 0, io = 0;
-    for (int ci = 0; ci < m->nchunks; ci++) {
-        const pes6_vif_chunk *ch = &m->chunks[ci];
-        if (!selected(ch, node, bits)) continue;
-        float mat[64][16];
-        memset(mat, 0, sizeof mat);                       /* lo no asignado no da basura */
-        for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) {
-            slot_matrix(mat[s], m, ch, t1, s);
-        }
-        for (int vi = 0; vi < ch->nverts; vi++) {
-            const pes6_vif_vert *v = &ch->verts[vi];
-            const int gi = ch->vgroup ? ch->vgroup[vi] : -1;
-            const pes6_vif_group *g = gi >= 0 ? &ch->groups[gi] : NULL;
-            /* Las posiciones del modelo van en s16 como las de PSP: el juego las pasa a 1.0 con
-             * /32768 antes de aplicar los huesos (vertex_transform; las matrices llevan escala). */
-            const float vx = v->pos[0] / 32768.0f, vy = v->pos[1] / 32768.0f, vz = v->pos[2] / 32768.0f;
-            const float mx = v->nrm[0] / 32767.0f, my = v->nrm[1] / 32767.0f, mz = v->nrm[2] / 32767.0f;
-            float wsum = 0.0f;
-            for (int k = 0; k < v->nw && k < PES6_VIF_MAX_W; k++) wsum += v->w[k];
-            /* Vertice rigido (sin pesos, o a cero): va entero al primer hueso de su grupo. Sin esto
-             * la mitad del cuerpo caia en (0,0,0). */
-            const int rigid = wsum <= 0.0f;
-            const int nw = rigid ? 1 : v->nw;
-            if (rigid) wsum = 1.0f;
-            float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
-            for (int k = 0; k < nw && k < PES6_VIF_MAX_W; k++) {
-                if (!g) break;
-                const int s = g->slots[k];
-                if (s < 0 || s >= ch->n1 + ch->n2 || s >= 64) continue;   /* ranura fuera de la lista */
-                const float w = rigid ? 1.0f : (float)v->w[k] / wsum;
-                const float *M = mat[s];
-                /* vector fila: x' = x*M[0] + y*M[4] + z*M[8] + M[12] (FUN_089862cc empaqueta
-                 * las columnas 0..2 de las 4 filas del 4x4 y el GE aplica B[0],B[3],B[6],B[9]). */
-                px += w * (M[0] * vx + M[4] * vy + M[8] * vz + M[12]);
-                py += w * (M[1] * vx + M[5] * vy + M[9] * vz + M[13]);
-                pz += w * (M[2] * vx + M[6] * vy + M[10] * vz + M[14]);
-                nx -= w * (M[0] * mx + M[4] * my + M[8] * mz);
-                ny -= w * (M[1] * mx + M[5] * my + M[9] * mz);
-                nz -= w * (M[2] * mx + M[6] * my + M[10] * mz);
+    return 1;
+}
+
+/* Un vértice nuevo del tramo t, con sus pesos en el orden de los huesos del tramo. */
+static int add_vert(prep *p, const tramo *t, const pes6_vif_model *m, const pes6_vif_chunk *ch, int vi) {
+    if (!grow(p, p->nv + 1, p->nt)) return -1;
+    const pes6_vif_vert *v = &ch->verts[vi];
+    float *o = p->v + (size_t)p->nv * 8;
+    for (int k = 0; k < 3; k++) {
+        o[k] = v->pos[k] / 32768.0f;                  /* como las de PSP: s16 / 32768 */
+        o[5 + k] = -v->nrm[k] / 32767.0f;
+    }
+    o[3] = v->uv[0] / 4096.0f; o[4] = v->uv[1] / 4096.0f;
+    uint8_t *wt = p->wt + (size_t)p->nv * 8;
+    memset(wt, 0, 8);
+    int id[4], w[4], sum = 0, big = 0;
+    const int n = influences(m, ch, vi, id, w);
+    for (int k = 0; k < n; k++)
+        for (int s = 0; s < t->n; s++)
+            if (t->id[s] == id[k]) {
+                wt[s] = (uint8_t)(wt[s] + w[k]);
+                sum += w[k];
+                if (wt[s] > wt[big]) big = s;
+                break;
             }
-            const float nl = sqrtf(nx * nx + ny * ny + nz * nz);
-            if (nl > 1e-6f) { nx /= nl; ny /= nl; nz /= nl; }
-            float *o = b->v + (vo + (uint32_t)vi) * 8;
-            o[0] = px; o[1] = py; o[2] = pz;
-            o[3] = (float)v->uv[0] / 4096.0f; o[4] = (float)v->uv[1] / 4096.0f;
-            o[5] = nx; o[6] = ny; o[7] = nz;
+    if (sum && sum < 128) wt[big] = (uint8_t)(wt[big] + 128 - sum);    /* un hueso que no cupo */
+    return (int)p->nv++;
+}
+
+/* Los huesos de un triángulo, un bit por identificador; como mucho ocho. */
+static uint64_t tri_bones(const pes6_vif_model *m, const pes6_vif_chunk *ch, const int tri[3]) {
+    uint64_t set = 0;
+    for (int c = 0; c < 3; c++) {
+        int id[4], w[4];
+        const int n = influences(m, ch, tri[c], id, w);
+        for (int k = 0; k < n; k++)
+            if (__builtin_popcountll(set | 1ull << id[k]) <= 8) set |= 1ull << id[k];
+    }
+    return set;
+}
+
+typedef struct { uint16_t chunk; int v[3]; uint64_t bones; uint8_t done; } tri_t;
+
+/* Junta los triángulos en los menos tramos posibles: a cada tramo entra primero todo lo que ya cabe
+ * en sus huesos y luego el triángulo que menos huesos nuevos pide. */
+static void pack(prep *p, const pes6_vif_model *m, tri_t *tri, uint32_t n) {
+    int *map[256] = { 0 };
+    uint32_t left = n;
+    while (left && p->nbatch < BATCHES) {
+        uint64_t set = 0;
+        for (;;) {
+            int best = 9;
+            uint64_t add = 0;
+            for (uint32_t i = 0; i < n && best > 1; i++) {
+                if (tri[i].done) continue;
+                const int fresh = __builtin_popcountll(tri[i].bones & ~set);
+                if (fresh && fresh < best && __builtin_popcountll(set | tri[i].bones) <= 8) {
+                    best = fresh;
+                    add = tri[i].bones;
+                }
+            }
+            if (!add) break;
+            set |= add;
         }
-        /* Las rachas son TIRAS de triangulos (la paridad ya la trae el lector, con un indice repetido):
-         * cada indice desde el tercero cierra un triangulo con los dos anteriores. */
+        tramo *t = &p->t[p->nbatch++];
+        *t = (tramo){ p->nt, 0, 0, { 0 } };
+        for (int b = 0; b < 64; b++)
+            if (set >> b & 1) t->id[t->n++] = (uint8_t)b;
+        for (int c = 0; c < 256; c++) { free(map[c]); map[c] = NULL; }
+        for (uint32_t i = 0; i < n; i++) {
+            if (tri[i].done || (tri[i].bones & ~set)) continue;
+            const int c = tri[i].chunk;
+            const pes6_vif_chunk *ch = &m->chunks[c];
+            if (!map[c]) {
+                map[c] = malloc(sizeof(int) * (size_t)ch->nverts);
+                if (!map[c]) goto out;
+                memset(map[c], 0xFF, sizeof(int) * (size_t)ch->nverts);
+            }
+            if (!grow(p, p->nv, p->nt + 1)) goto out;
+            for (int k = 0; k < 3; k++) {
+                const int vi = tri[i].v[k];
+                if (map[c][vi] < 0) map[c][vi] = add_vert(p, t, m, ch, vi);
+                if (map[c][vi] < 0) goto out;
+                p->idx[p->nt * 3 + (uint32_t)k] = (uint32_t)map[c][vi];
+            }
+            p->nt++;
+            t->count++;
+            tri[i].done = 1;
+            left--;
+        }
+    }
+out:
+    for (int c = 0; c < 256; c++) free(map[c]);
+}
+
+static prep *prepare(int vif, const pes6_vif_model *m, int node, uint64_t bits) {
+    for (unsigned i = 0; i < g_nprep; i++)
+        if (g_prep[i].vif == vif && g_prep[i].node == node && g_prep[i].bits == bits) return &g_prep[i];
+    prep *p = &g_prep[g_nprep < PREPS ? g_nprep++ : g_prep_next++ % PREPS];
+    p->vif = vif; p->node = node; p->bits = bits;
+    p->nv = p->nt = p->nbatch = 0;
+    size_t cap = 0;
+    for (int i = 0; i < m->nchunks && i < 256; i++)
+        if (selected(&m->chunks[i], node, bits)) cap += (size_t)m->chunks[i].nrun_idx;
+    tri_t *tri = cap ? malloc(sizeof *tri * cap) : NULL;
+    uint32_t n = 0;
+    /* Las rachas son TIRAS de triángulos (la paridad ya la trae el lector, con un índice repetido). */
+    for (int i = 0; tri && i < m->nchunks && i < 256; i++) {
+        const pes6_vif_chunk *ch = &m->chunks[i];
+        if (!selected(ch, node, bits)) continue;
         for (int r = 0; r < ch->nruns && ch->run_idx; r++) {
             const int *s = ch->run_idx + ch->runs[r].first;
             for (int k = 2; k < ch->runs[r].count; k++) {
                 if (s[k - 2] == s[k - 1] || s[k - 1] == s[k] || s[k - 2] == s[k]) continue;
-                b->idx[io++] = vo + (uint32_t)s[k - 2];
-                b->idx[io++] = vo + (uint32_t)s[k - 1];
-                b->idx[io++] = vo + (uint32_t)s[k];
+                tri_t *t = &tri[n++];
+                *t = (tri_t){ (uint16_t)i, { s[k - 2], s[k - 1], s[k] }, 0, 0 };
+                t->bones = tri_bones(m, ch, t->v);
             }
         }
-        vo += (uint32_t)ch->nverts;
     }
-    b->nv = vo; b->nt = io / 3;
-    return b->nv > 0;
+    if (tri) pack(p, m, tri, n);
+    free(tri);
+    return p;
+}
+
+/* La matriz 4x4 del hueso `id` en la pose del jugador, en el formato de las de la GE (4x3). */
+static void bone_matrix(float out[12], const pes6_vif_model *m, const float *t1, int id) {
+    float mat[16];
+    memset(mat, 0, sizeof mat);
+    if (id < 19) memcpy(mat, t1 + id * 16, sizeof mat);
+    else {
+        const int j = id - 19;
+        const int parent = m->t2_local && m->t2_pair ? m->t2_pair[j * 2 + 1] : -1;
+        if (parent >= 0 && parent < 19) {
+            /* La traslación local del fichero va en unidades del esqueleto de reposo (/2048). */
+            float local[16];
+            memcpy(local, m->t2_local + j * 16, sizeof local);
+            for (int k = 12; k < 15; k++) local[k] /= 2048.0f;
+            mul44(mat, local, t1 + parent * 16);
+        }
+    }
+    for (int k = 0; k < 12; k++) out[k] = mat[(k / 3) * 4 + k % 3];
 }
 
 /* La primera primitiva de cada nodo de cada jugador en un cuadro se cambia por todas las piezas de
@@ -415,14 +520,19 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     (void)texaddr;
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS];
-    static struct { uint32_t hash; uint64_t vblank; } drawn[DRAWN];
+    static struct { uint32_t hash, epoch, seq; } drawn[DRAWN];
     static unsigned pieces, nomodel, novis, misses;
     static uint64_t spent;
+    static uint32_t target, epoch = 1, seq;
+    /* El cuadro, visto desde la GE: cambia el buffer en el que se dibuja. Además una pieza solo se da
+     * por dibujada entre primitivas cercanas (las de un nodo de un jugador van seguidas). */
+    if (pes6_ge_target() != target) { target = pes6_ge_target(); epoch++; }
+    seq++;
     static uint64_t last_log;
     const uint64_t now = psp_display_vblanks();
     if (now - last_log >= 600) {
         if (pieces || nomodel || novis || misses)
-            fprintf(stderr, "[ps2body] 10 s: %u nodos PS2; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms armando mallas\n",
+            fprintf(stderr, "[ps2body] 10 s: %u nodos PS2; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms en huesos\n",
                     pieces, nomodel, novis, misses, (unsigned)(spent / 1000000));
         pieces = nomodel = novis = misses = 0;
         spent = 0;
@@ -445,21 +555,36 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     const uint32_t key = fnv(rig_hash(rig), &r.node, sizeof r.node);
     *mesh = NULL;
     unsigned slot = key & (DRAWN - 1);
-    for (int i = 0; i < 16 && drawn[slot].vblank == now; i++, slot = (slot + 1) & (DRAWN - 1))
-        if (drawn[slot].hash == key) return 1;
+    for (int i = 0; i < 16 && drawn[slot].epoch == epoch; i++, slot = (slot + 1) & (DRAWN - 1))
+        if (drawn[slot].hash == key) {
+            if (seq - drawn[slot].seq > SAME_DRAW) break;          /* otro cuadro en el mismo buffer */
+            drawn[slot].seq = seq;
+            return 1;
+        }
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
-    if (!build(rig, m, r.node, bits)) return 0;
+    const prep *p = prepare(model, m, r.node, bits);
+    if (!p->nt) return 0;
+    static pes6_ge_batch batch[BATCHES];
+    for (uint32_t b = 0; b < p->nbatch; b++) {
+        batch[b].first = p->t[b].first;
+        batch[b].count = p->t[b].count;
+        for (int k = 0; k < 8; k++) bone_matrix(batch[b].bone + k * 12, m, rig, k < p->t[b].n ? p->t[b].id[k] : 0);
+    }
     clock_gettime(CLOCK_MONOTONIC, &t1);
     spent += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
     drawn[slot].hash = key;
-    drawn[slot].vblank = now;
+    drawn[slot].epoch = epoch;
+    drawn[slot].seq = seq;
     static pes6_ge_mesh out;
-    out.v = g_b.v;
-    out.nv = g_b.nv;
-    out.idx = g_b.idx;
-    out.nt = g_b.nt;
-    out.scale = 1.0f;                /* ya esta en el espacio del mundo (el rig); textura del juego */
+    out.v = p->v;
+    out.nv = p->nv;
+    out.idx = p->idx;
+    out.nt = p->nt;
+    out.wt = p->wt;
+    out.batch = batch;
+    out.nbatch = p->nbatch;
+    out.scale = 1.0f;                /* los huesos llevan al mundo; textura y UV del juego */
     out.game_uv = 1;
     *mesh = &out;
     pieces++;

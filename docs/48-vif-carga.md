@@ -315,3 +315,15 @@ Sustituye al «pieza a pieza»:
 - Modelo: hash de los vértices del cuerpo de PSP que el juego tiene en memoria (`ps2body_ids.h`, `tools/ps2body/ids.py`). En `ram_2.bin` da 71 (Arsenal) y 0 (London FC). Hacen falta los `body0996.vif`…`body1144.vif` en `mods/models/`.
 - Se quedan del juego: botas, manos y guante.
 - Pendiente: probar en el dispositivo; manos deformables de PS2; animación a 30 claves/s. El PSP no lee `p[0xd]`, `o[515]` ni `o[516]`: esos accesorios dependen de que el juego rellene los bytes.
+
+### Huesos en la GPU (sin probar en el juego)
+
+La geometría de cada pieza se prepara **una vez**, en el espacio del modelo, partida en tramos de
+ocho huesos como mucho; por jugador y cuadro solo se calculan las matrices. La mueve el mismo
+shader que a los cuerpos del juego (`PES6_GPU_XFORM`, docs/43); sin él, la CPU.
+
+Funciona con la GE en su hilo (segundo núcleo): el rig se captura al construir la lista y el
+«ya dibujado» va por buffer de dibujo, no por vblank. **Quitar `PES6_GE_ASYNC=0` de `env.txt`.**
+
+Comprobado fuera del juego con los 149 modelos y una pose al azar: mismos triángulos y la misma
+forma que el cálculo anterior (salvo el redondeo de los pesos a 1/128).

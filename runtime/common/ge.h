@@ -108,6 +108,10 @@ float pes6_ge_model_scale(void);
  * for every textured primitive with the texture's guest address and size; returning a mesh replaces that
  * primitive and hides the rest of the same model instance (until model_start). Vertices are 8 floats
  * (x,y,z,u,v,nx,ny,nz) in the model's space; ge.c applies the GE's matrices. */
+/* Un tramo de triángulos que comparte hasta ocho huesos, en el formato de las matrices de la GE
+ * (4x3: tres columnas y la traslación). */
+typedef struct { uint32_t first, count; float bone[8 * 12]; } pes6_ge_batch;
+
 typedef struct pes6_ge_mesh {
     const float *v;
     uint32_t nv, nt;
@@ -121,12 +125,20 @@ typedef struct pes6_ge_mesh {
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
     const float *morph;      /* 15 * nv * 3 desplazamientos de los gestos, o NULL */
     uint32_t part[3];        /* ojos, cuencas y boca: los ultimos triangulos, en ese orden */
+    /* Malla con huesos (cuerpo PS2): v está en el espacio del modelo, wt da 8 pesos (128 = 1) por
+     * vértice y cada tramo trae sus matrices. La mueve la GPU como a los cuerpos del juego (o la CPU
+     * si no hay transformación por hardware). Triángulos, `first` y `count` van en triángulos. */
+    const uint8_t *wt;
+    const pes6_ge_batch *batch;
+    uint32_t nbatch;
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
 /* Cuerpos de jugador (ps2body.c). Se pregunta en cada primitiva texturada con huesos; si devuelve 1
  * la primitiva del juego no se dibuja y en su lugar va *mesh (o nada, si es NULL). No usa el ocultado
  * "hasta el modelo siguiente" de las mallas de mods: ese escondia al resto de jugadores. */
+/* El buffer en el que se está dibujando: alterna entre cuadros (para quien se ejecuta en la GE). */
+uint32_t pes6_ge_target(void);
 typedef int (*pes6_ge_body_fn)(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh);
 void pes6_ge_set_body(pes6_ge_body_fn fn);
 #define PES6_ANY_TEX 0xFFFFFFFFu     /* pide la malla del jugador actual, sea cual sea la textura */

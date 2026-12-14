@@ -1998,6 +1998,7 @@ static float g_mesh_rot[3];
 
 static pes6_ge_body_fn g_body;
 void pes6_ge_set_body(pes6_ge_body_fn fn) { g_body = fn; }
+uint32_t pes6_ge_target(void) { return ((S.cmd[C_FBW] & 0xFF0000u) << 8) | S.cmd[C_FBP]; }
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
 pes6_ge_mesh_fn pes6_ge_mesh_current(void) { return g_mesh; }
 uint32_t pes6_ge_node(void) { return g_mesh_node; }
@@ -2135,10 +2136,10 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #endif
     if (!sh.screen) vshared_matrix(&sh);
 #ifdef PES6_HAVE_GL
-    /* The mesh is rigid (P6M1 has no weights): the GPU's bone path would blend it with zero
-     * weights and collapse it to a point. Transform it on the CPU and leave the primitive's
-     * hardware path as it was for the caller. */
-    const int xf_saved = g_xf_prim;
+    /* A rigid mesh (P6M1 has no weights) must not take the GPU's bone path: it would blend it with
+     * zero weights and collapse it to a point. A skinned one (PS2 bodies) picks that path again per
+     * batch below. Either way the caller's hardware path is left as it was. */
+    const int xf_saved = g_xf_prim, xf_bone_saved = g_xf_bone;
     g_xf_prim = 0;
 #endif
 
@@ -2153,6 +2154,13 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     f.pos = 3; f.pos_off = 0;
     f.tc = 3;  f.tc_off = 12;
     f.nrm = 3; f.nrm_off = 20;
+    const int skinned = m->wt && m->batch && m->nbatch;
+    float bones_saved[8 * 12];
+    if (skinned) {
+        f.size = 40;
+        f.wt = 1; f.wt_off = 32; f.nweights = 8;
+        memcpy(bones_saved, S.bone, sizeof bones_saved);
+    }
 
     const uint32_t cull = S.cmd[C_CULLENABLE];
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
@@ -2188,6 +2196,21 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     static svert cache[MAX_VERTS];
     static uint32_t stamp[MAX_VERTS], gen;
     if (++gen == 0) { memset(stamp, 0, sizeof stamp); gen = 1; }
+    for (uint32_t tramo = 0; tramo < (skinned ? m->nbatch : 1u); tramo++) {
+    if (skinned) {
+        const pes6_ge_batch *b = &m->batch[tramo];
+        first = b->first; last = b->first + b->count;
+        memcpy(S.bone, b->bone, sizeof bones_saved);
+#ifdef PES6_HAVE_GL
+        g_xf_prim = 0;
+        g_xf_bone = -1;
+        if (G.on && !c->clear && xf_wanted() >= 2) {
+            pvw_matrix(g_xf_m);
+            const int bi = xf_block_new(&sh, 0, 2);
+            if (bi >= 0) { g_xf_prim = 2; g_xf_bone = bi; }
+        }
+#endif
+    }
     uint32_t done = first;
     while (done < last) {
         uint32_t n = 0;
@@ -2199,6 +2222,16 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 if (i >= m->nv) i = 0;
                 if (i < MAX_VERTS && stamp[i] == gen) { g_verts[n] = cache[i]; continue; }
                 const float *p = m->v + (size_t)i * 8;
+                if (skinned) {                   /* espacio del modelo: sin giros ni escala de mods */
+                    float vb[10];
+                    memcpy(vb, p, 8 * sizeof(float));
+                    vb[3] = 1.0f + p[3] / 8.0f;
+                    vb[4] = 1.0f + p[4] / 8.0f;
+                    memcpy(vb + 8, m->wt + (size_t)i * 8, 8);
+                    vertex_transform(&f, (const uint8_t *)vb, &sh, c->textured, &g_verts[n]);
+                    if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
+                    continue;
+                }
                 float q[3] = { p[0], p[1], p[2] };
                 for (int t = 0; m->morph && g_morph_on && t < 15; t++) {
                     if (g_morph_w[t] == 0.0f) continue;
@@ -2228,12 +2261,15 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #endif
         raster_parallel(c, 3, n);
     }
+    }                                               /* tramos */
     }
     }
+    if (skinned) memcpy(S.bone, bones_saved, sizeof bones_saved);
     S.cmd[C_CULLENABLE] = cull;
     memcpy(S.world, world, sizeof world);
 #ifdef PES6_HAVE_GL
     g_xf_prim = xf_saved;
+    g_xf_bone = xf_bone_saved;
 #endif
     if (m->hair && slot <= 0) mesh_draw(m->hair, base, -1);  /* el pelo, despues de la cara */
 }
