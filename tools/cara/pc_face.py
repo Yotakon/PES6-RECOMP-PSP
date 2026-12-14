@@ -45,14 +45,14 @@ def pc_strips(m, ib, cnt):
 
 
 def piezas(P, tiras):
-    """Reparte los triangulos en el orden de la malla: cabeza y orejas (atlas de la cara), ojos,
-    cuencas y boca (textura que el juego pone a esa pieza). Devuelve (triangulos, (ojos, cuencas, boca))."""
+    """Reparte los triangulos en el orden de la malla: cabeza (atlas de la cara), ojos,
+    cuencas con orejas y boca (textura que el juego pone a esa pieza). Devuelve (triangulos, (ojos, cuencas, boca))."""
     if len(tiras) != 4:
         return [t for s in tiras for t in s], (0, 0, 0)
     ojos, boca, parpados, cabeza = tiras
-    orejas = [t for t in parpados if abs(P[list(t), 2]).mean() >= 420]
-    cuencas = [t for t in parpados if t not in orejas]
-    return cabeza + orejas + ojos + cuencas + boca, (len(ojos), len(cuencas), len(boca))
+    # la tira de parpados trae tambien las orejas, y sus UV son las de la textura del juego (las mismas
+    # que las del trozo 81 de la PSP), no las de la foto: van juntas con las cuencas
+    return cabeza + ojos + parpados + boca, (len(ojos), len(parpados), len(boca))
 
 
 # los 20 puntos (x, y, z) en los que la cara se une a la cabeza en PES 5 y en la PSP, en unidades de PC

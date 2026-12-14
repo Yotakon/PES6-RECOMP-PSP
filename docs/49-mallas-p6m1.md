@@ -495,3 +495,8 @@ separados (19 unidades) y PSP cerrados. `pc_face.py` cierra la pose con el gesto
 jugador y lo dibuja `0x08816384` (bucle `0x08827124`, justo despues del cuerpo). Por eso la ocultacion no
 actuaba. Enganchado como `model_render_attached`: se oculta alli, con el dueño ya conocido. El intento de
 poner el peinado calvo se retiro (dejaba calvo al jugador en menus). Sin probar en partido.
+
+**Orejas (14/12/2026).** Las UV de las orejas de PC (u 0,914–0,996, v 0,758–0,992) son las del trozo 81 de
+la PSP: se pintan con la textura del juego, no con el atlas de la foto. `pc_face.py` las deja en la pieza
+de cuencas. La amplitud de los gestos de boca de Falcao esta dentro de lo normal entre las 1048 caras de
+PSP (gesto 0: 146 frente a una mediana de 156).
