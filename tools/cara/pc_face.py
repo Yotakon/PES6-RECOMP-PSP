@@ -129,7 +129,7 @@ def main():
                 o.write(struct.pack("<I", len(iv)))
                 for v, delta in zip(iv, dv):
                     o.write(struct.pack("<I3f", v, *(c * a.unit for c in delta)))
-            o.write(b"PART" + struct.pack("<3I", *n_piezas))
+            o.write(struct.pack("<I", 0) + b"PART" + struct.pack("<3I", *n_piezas))
         print("%s: %d gestos; triangulos de ojos, cuencas y boca: %d, %d, %d" % ((morf, len(morphs)) + n_piezas))
     if a.atlas:
         from PIL import Image
