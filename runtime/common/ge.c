@@ -1984,7 +1984,7 @@ static int g_mesh_skinned;              /* la primitiva actual lleva huesos (cue
 static uint32_t g_mesh_node;            /* ...but only this node (the head): eyes, ears and brows of the
                                          * game keep being drawn (they are animated and textured) */
 static int g_mesh_skipped;
-static float g_morph_w[15];             /* gestos de la cara que se dibuja (pes6_ge_morph_weights) */
+static float g_morph_w[15];             /* gestos de la cara que se dibuja (pes6_ge_morph_weight) */
 static int g_morph_on = 1;              /* PES6_MORPH=0 */
 static int g_mesh_env = -1;
 static struct { uint32_t lo, hi, slot; } g_face[5];   /* trozos de la cabeza que se dibuja */
@@ -2021,8 +2021,9 @@ static int face_slot(uint32_t vaddr) {
         if ((vaddr & 0x0FFFFFFFu) >= g_face[i].lo && (vaddr & 0x0FFFFFFFu) < g_face[i].hi) return (int)g_face[i].slot;
     return -1;
 }
-void pes6_ge_morph_weights(uint64_t a, uint64_t b) {
-    for (int i = 0; i < 15; i++) g_morph_w[i] = (float)((i < 8 ? a >> (8 * i) : b >> (8 * (i - 8))) & 0xFF) / 128.0f;
+void pes6_ge_morph_weight(uint64_t i, uint64_t bits) {   /* el peso tal cual, con su signo */
+    const uint32_t b = (uint32_t)bits;
+    if (i < 15) memcpy(&g_morph_w[i], &b, 4);
 }
 
 /* PES6_MESH=0 turns it off; PES6_MESH_SCALE (the mesh's units) and PES6_MESH_OFF="x,y,z" place it

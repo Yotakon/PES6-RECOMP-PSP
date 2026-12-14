@@ -415,13 +415,10 @@ static void faces_model_morph(void) {
     const uint32_t *n = (const uint32_t *)psp_mem_ptr(model + 0x4C, 4);
     const uint32_t *at = (const uint32_t *)psp_mem_ptr(inst + 0x18, 4);
     const float *w = n && *n == PES6_MORPHS && at ? (const float *)psp_mem_ptr(*at, PES6_MORPHS * 4) : NULL;
-    if (w) {
-        uint64_t q[2] = { 0, 0 };
-        for (int i = 0; i < PES6_MORPHS; i++) {
-            const float v = w[i] * 128.0f;
-            q[i / 8] |= (uint64_t)(v > 255.0f ? 255 : v > 0.0f ? (int)v : 0) << (8 * (i % 8));
-        }
-        pes6_ge_post(pes6_ge_morph_weights, q[0], q[1]);
+    for (int i = 0; w && i < PES6_MORPHS; i++) {
+        uint32_t bits;
+        memcpy(&bits, &w[i], 4);
+        pes6_ge_post(pes6_ge_morph_weight, (uint64_t)i, bits);
     }
     /* La cabeza deformable tiene 4 o 5 trozos segun la cara. La pieza se reconoce por su id (+0x10):
      * 17 ojos, 81 cuencas, 16 boca, 83 un segundo trozo de cara (se oculta); el resto es la cabeza.

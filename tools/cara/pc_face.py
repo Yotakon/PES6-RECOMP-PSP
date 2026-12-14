@@ -111,12 +111,6 @@ def pc_face(path, ojos_propios=False, borde=False):
         break
     if ojos_propios:
         V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], tiras)
-    elif len(tiras) == 4:                       # UV exactas de la plantilla, como el conversor de Xbox
-        ojo = sorted({v for t in tiras[0] for v in t})
-        for k, plantilla in ((6, (.73438, .76172, .81641, .87109, .89844)), (7, (.78125, .875, .99219))):
-            t = np.array(plantilla)
-            cerca = t[np.abs(V[ojo, k][:, None] - t).argmin(1)]
-            V[ojo, k] = np.where(np.abs(cerca - V[ojo, k]) <= 2 / 256, cerca, V[ojo, k])
     if borde:
         todos = [t for s in tiras for t in s]
         print("borde: %d de 20 puntos ajustados" % ajustar_borde(V, todos))

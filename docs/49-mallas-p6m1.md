@@ -467,3 +467,8 @@ La cabeza de PSP tiene 4 o 5 trozos (651 de las 1047 caras tienen 5): la pieza s
 
 Textura HD sobre la cara del juego: `faces/map.txt` con `ID,"nombre.bin"` y `faces/nombre.png`
 (mas grande que 32x64). Con `ID,"nombre.mesh"` el PNG es el atlas de la malla.
+
+**Conversión 1:1 (14/12/2026).** `pc_face.py` ya no ajusta las UV de los ojos: vértices, UV, triángulos y
+gestos salen como en el `.bin`. El port aplica los pesos de los gestos sin recortarlos (antes 0..2).
+Con `1 + uv/8` las UV del ojo de PC coinciden con las de PSP (caras 2024, 2100 y 2500); las de la boca
+solo en parte. La causa de los ojos transparentes en partido sigue sin determinar.
