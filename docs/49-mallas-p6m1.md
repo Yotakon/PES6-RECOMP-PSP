@@ -508,6 +508,6 @@ cara y el pelo de Falcao; sin probar en el telefono.
 
 **Boca como en PSP.** Cada gesto de boca se escala a la apertura mediana de las caras de PSP.
 
-**Orejas.** La pieza de cuencas lleva tambien las orejas (u > 0,9); en partido no se veian (el usuario
-confirma que solo faltaba la oreja). Se dibujan en otra pasada sin recorte por alfa ni mezcla. La causa no esta
-confirmada: el registro dice `[mesh] cuencas: ...` con su estado. Sin probar en partido.
+**Orejas.** La pieza de cuencas lleva tambien las orejas. No se veian porque la cara del jugador de prueba
+(Adebayor) usa para esa pieza el id 75 y no el 81 (solo la cara 3072 de 1048): se tomaba por la cabeza y se
+ocultaba. El registro de partido confirmo que la pieza 2 no se dibujaba. Arreglado; sin probar en partido.
