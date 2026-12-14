@@ -86,6 +86,47 @@ def ajustar_borde(V, T, alcance=14.0):
     return len(hechos)
 
 
+def cerrar_boca(V, T):
+    """Cierra la rendija de la boca en reposo: es el contorno libre pequeno, centrado y bajo la nariz.
+    Sus puntos pasan a la altura media; los gestos la siguen abriendo desde ahi."""
+    clave = [tuple(np.round(p * 16).astype(int)) for p in V[:, :3]]
+    aristas = {}
+    for t in T:
+        for i in range(3):
+            e = tuple(sorted((clave[t[i]], clave[t[(i + 1) % 3]])))
+            if e[0] != e[1]:
+                aristas[e] = aristas.get(e, 0) + 1
+    vecinos = {}
+    for (a, b), n in aristas.items():
+        if n == 1:
+            vecinos.setdefault(a, set()).add(b)
+            vecinos.setdefault(b, set()).add(a)
+    vistos = set()
+    for inicio in vecinos:
+        if inicio in vistos:
+            continue
+        lazo, pila = [], [inicio]
+        vistos.add(inicio)
+        while pila:
+            c = pila.pop()
+            lazo.append(c)
+            for o in vecinos[c] - vistos:
+                vistos.add(o)
+                pila.append(o)
+        P = np.array(lazo) / 16.0
+        # en unidades de PC: y hacia abajo, x hacia delante. La rendija es el contorno centrado, bajo
+        # la nariz, que llega mas adelante y casi no tiene altura
+        if abs(P[:, 2].mean()) < 1 and np.abs(P[:, 2]).max() < 12 and P[:, 0].max() > 45 \
+                and -16 < P[:, 1].mean() < 0 and np.ptp(P[:, 1]) < 2:
+            y = P[:, 1].mean()
+            puntos = set(lazo)
+            for v, k in enumerate(clave):
+                if k in puntos:
+                    V[v, 1] = y
+            return len(puntos)
+    return 0
+
+
 def pc_face(path, ojos_propios=False, borde=False):
     """(vertices 8 floats, triangulos, textura RGBA o None) de una cara de PES 6 PC."""
     d = open(path, "rb").read()
@@ -120,6 +161,8 @@ def pc_face(path, ojos_propios=False, borde=False):
     if borde:
         todos = [t for s in tiras for t in s]
         print("borde: %d de 20 puntos ajustados" % ajustar_borde(V, todos))
+    cerrados = cerrar_boca(V, [t for i, s in enumerate(tiras) if i != 1 for t in s])   # sin la pieza interior
+    print("boca: %d puntos cerrados" % cerrados)
     T, n_piezas = piezas(V[:, :3] * 16, tiras)
     return V, np.array(T, np.uint32), tex, n_piezas
 
