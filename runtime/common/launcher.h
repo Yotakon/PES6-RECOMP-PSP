@@ -66,7 +66,7 @@ typedef struct {
     int ofirst;         /* the first room in view */
     /* A notice over any page (the update check's answer). */
     int notice;         /* 0 none, else NOTICE_* */
-    int nsel;           /* its focus: 0 Download, 1 Cancel */
+    int nsel;           /* its focus: the button */
     char ntitle[96], nbody[600];
     char text_live[32]; /* what the keyboard holds so far, for the name box */
     int text_want;      /* the text the page waits for (PES6_LAUNCHER_TEXT): 1 the name, 2 a room's name, 3 a password */
@@ -110,13 +110,16 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *rgba, int scale);
 #define PES6_LAUNCHER_QUIT (-7)
 /* ...or PES6_LAUNCHER_CHECK_UPDATE from the hub's Actualizar (Android): look for a newer release (Updater.java). */
 #define PES6_LAUNCHER_CHECK_UPDATE (-9)
+/* The same from the Estable / Beta choice: which releases to look at. */
+#define PES6_LAUNCHER_CHECK_STABLE (-11)
+#define PES6_LAUNCHER_CHECK_BETA (-12)
 /* "Download", in the notice of a newer version. */
 #define PES6_LAUNCHER_DOWNLOAD (-10)
 /* The key the host saw go down while the gamepad page waits for one (l->capture). */
 void pes6_launcher_pad_key(pes6_launcher *l, int key);
 /* The name as it is being typed (text_want 1: the host shows only the keyboard). */
 void pes6_launcher_text_live(pes6_launcher *l, const char *text);
-enum { NOTICE_NONE, NOTICE_OK, NOTICE_DOWNLOAD, NOTICE_WAIT };
+enum { NOTICE_NONE, NOTICE_OK, NOTICE_DOWNLOAD, NOTICE_WAIT, NOTICE_CHANNEL };
 /* Show a notice over the menu (NOTICE_NONE closes it). `body` may hold several lines, or NULL. */
 void pes6_launcher_notice(pes6_launcher *l, int kind, const char *title, const char *body);
 int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, float ty);

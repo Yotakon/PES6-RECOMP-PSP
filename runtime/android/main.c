@@ -76,6 +76,7 @@ void pes6_vk_set_cache(const char *path);
 #include "kserv.h"
 #include "kits.h"
 #include "balls.h"
+#include "stadiums.h"
 #include "ball3d.h"
 #include "vifmods.h"
 #include "mesh.h"
@@ -662,6 +663,76 @@ static int pad_key(int32_t code) {
            (code >= AKEYCODE_BUTTON_1 && code <= AKEYCODE_BUTTON_16);
 }
 
+/* ---- the selector of the strip screen: balls and stadiums (docs/45) ------
+ * A black drawer at the bottom edge, between the two mini kits and under the turning ball, with a
+ * handle like Android's gesture line. It is pulled up and down with a finger, or with SELECT. In
+ * units of a 272-line screen: 220 wide, 64 tall, 12 of them showing when closed. */
+#define SEL_W    220.0f
+#define SEL_H    64.0f
+#define SEL_PEEK 12.0f
+static struct { int open, row; float t, alpha; } g_sel;
+/* The finger that is on the drawer: it is not the game's. */
+static struct { int32_t id; int tap, done; float y0; } g_grab = { -1, 0, 0, 0 };
+
+static int selector_menu(void) {
+    return psp_mem.ram && (pes6_balls_count() || pes6_stadiums_count()) && pes6_scene() == PES6_SCENE_MENU &&
+           (pes6_faces_menu_model() || pes6_kits_menu_active());
+}
+
+static void selector_step(int row, int dir) {
+    if (row == 0) pes6_balls_step(dir);
+    else pes6_stadiums_step(dir);
+    haptic(12);
+}
+
+/* What is under (px, py): 0 nothing of the drawer, 1 its handle, 2 / 3 ball back / on,
+ * 4 / 5 stadium back / on, 6 the panel itself. */
+static int selector_hit(float px, float py) {
+    if (!selector_menu()) return 0;
+    const float W = (float)g_w, H = (float)g_h, u = H / 272.0f, x = (px - W * 0.5f) / u;
+    if (fabsf(x) > SEL_W * 0.5f) return 0;
+    if (!g_sel.open) return py > H - (SEL_PEEK + 1.0f) * u ? 1 : 0;
+    const float y = (py - (H - SEL_H * u)) / u;
+    if (y < 0) return 0;
+    if (y < 14.0f) return 1;
+    const int row = y < 38.0f ? 0 : 1;
+    if (x < -70.0f) return 2 + 2 * row;
+    if (x > 70.0f) return 3 + 2 * row;
+    return 6;
+}
+
+/* Pulled up from the bottom it opens, pushed down it closes; a finger that does neither is a tap. */
+static void selector_touch(int32_t what, int32_t id, float px, float py) {
+    const float u = (float)g_h / 272.0f;
+    if (what == AMOTION_EVENT_ACTION_DOWN || what == AMOTION_EVENT_ACTION_POINTER_DOWN) {
+        if (g_grab.id >= 0 && what != AMOTION_EVENT_ACTION_DOWN) return;
+        g_grab.id = -1;
+        const int hit = selector_hit(px, py);
+        /* a pull may start a little above the closed edge, where Android has no gesture of its own */
+        const int low = selector_menu() && !g_sel.open && py > (float)g_h - 45.0f * u &&
+                        fabsf(px - (float)g_w * 0.5f) < SEL_W * 0.5f * u;
+        if (!hit && !low) return;
+        g_grab.id = id; g_grab.tap = hit; g_grab.done = 0; g_grab.y0 = py;
+        return;
+    }
+    if (id != g_grab.id) return;
+    const float dy = (py - g_grab.y0) / u;
+    if (what == AMOTION_EVENT_ACTION_MOVE) {
+        if (!g_grab.done && fabsf(dy) > 14.0f && selector_menu()) {
+            const int open = dy < 0;
+            if (open != g_sel.open) { g_sel.open = open; haptic(12); }
+            g_grab.done = 1;
+        }
+        return;
+    }
+    if (what != AMOTION_EVENT_ACTION_CANCEL && !g_grab.done && fabsf(dy) <= 14.0f) {
+        const int hit = selector_hit(px, py);
+        if (hit != g_grab.tap) return;
+        if (hit == 1) { g_sel.open = !g_sel.open; haptic(12); }
+        else if (hit >= 2 && hit <= 5) selector_step((hit - 2) / 2, hit & 1 ? 1 : -1);
+    }
+}
+
 /* The touch controls' editor (edit_controls): one finger drags a control or presses one of the
  * buttons along the top (launcher.c); the control last touched is the one - and + resize. */
 static struct { int on, sel, drag, btn, done; float offx, offy; } g_ed = { 0, -1, 0, -1, 0, 0, 0 };
@@ -782,6 +853,13 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             g_tap_x = AMotionEvent_getX(ev, 0);
             g_tap_y = AMotionEvent_getY(ev, 0);
         }
+        {
+            const size_t n = AMotionEvent_getPointerCount(ev);
+            for (size_t i = 0; i < n; i++) {
+                if (what != AMOTION_EVENT_ACTION_MOVE && what != AMOTION_EVENT_ACTION_CANCEL && i != lifted) continue;
+                selector_touch(what, AMotionEvent_getPointerId(ev, i), AMotionEvent_getX(ev, i), AMotionEvent_getY(ev, i));
+            }
+        }
         /* Controles: "Sin mando" (a controller): the screen takes no touches and nothing is drawn. */
         if (pad_off()) { g_touch_buttons = 0; g_stick_id = -1; g_stick_x = g_stick_y = 0; return 1; }
         /* Before the game is loaded the menu only wants the tap and the drag above. The match's
@@ -797,6 +875,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             if (what == AMOTION_EVENT_ACTION_POINTER_UP && i == lifted) continue;
             const int32_t id = AMotionEvent_getPointerId(ev, i);
             const float px = AMotionEvent_getX(ev, i), py = AMotionEvent_getY(ev, i);
+            if (id == g_grab.id || selector_hit(px, py)) continue;     /* the drawer's, not the game's */
             /* A finger that lands on the stick's side while there is no stick
              * creates one, centred where it touched. */
             const float nx = px / (float)(g_w ? g_w : 1);
@@ -944,6 +1023,22 @@ static uint32_t pad_buttons(int stick_dpad) {
     return b;
 }
 
+/* There, the pad's SELECT opens the drawer; up / down pick the row and left / right change it. The
+ * game sees none of them. */
+static uint32_t selector_input(uint32_t b) {
+    static uint32_t was;
+    const uint32_t pressed = b & ~was;
+    was = b;
+    if (!selector_menu()) { g_sel.open = 0; return b; }
+    if (pressed & 0x0001u) g_sel.open = !g_sel.open;
+    if (!g_sel.open) return b & ~0x0001u;
+    if (pressed & 0x0010u) g_sel.row = 0;
+    if (pressed & 0x0040u) g_sel.row = 1;
+    if (pressed & 0x0080u) selector_step(g_sel.row, -1);
+    if (pressed & 0x0020u) selector_step(g_sel.row, 1);
+    return b & ~0x00F1u;
+}
+
 static uint32_t android_buttons(void) {
     if (g_rp.n && !replay_viewer()) g_rp.n = 0;         /* the viewer closed under the fingers */
     if (flow_mode()) {
@@ -951,8 +1046,8 @@ static uint32_t android_buttons(void) {
         for (int i = 0; i < MAX_FINGERS; i++) face |= g_fing[i].used && g_fing[i].down && g_fing[i].btn < 4;
         g_flow_ctx = in_match() ? pes6_flow_context_now(g_sprinting || g_dash_down, (g_touch_buttons & 1) != 0, face) : FLOW_OFF;
     }
-    return g_touch_buttons | g_key_buttons | stick_buttons() | pad_buttons(!in_match()) | replay_buttons() |
-           (pro_mode() ? pro_buttons(NULL) : 0);
+    return selector_input(g_touch_buttons | g_key_buttons | stick_buttons() | pad_buttons(!in_match()) |
+                         replay_buttons() | (pro_mode() ? pro_buttons(NULL) : 0));
 }
 extern uint32_t (*pes6_input_extra_analog)(void);
 static uint32_t android_analog(void) {
@@ -1476,13 +1571,63 @@ static void ball_preview_draw(void) {
     OV.n = 0;
     ov_image_quad(W * 0.5f - s, cy - s, 2 * s, 2 * s, 1.0f);
     ov_submit();                             /* apart from the text: Vulkan binds one picture a draw */
+}
+
+/* One row: title, the choice, and a button at each end. */
+static void selector_row(float y, int lit, const char *title, const char *name, float a) {
+    const float W = (float)g_w, u = (float)g_h / 272.0f;
+    char label[64];
+    ball_label(label, sizeof label, name ? name : L("GAME", "JUEGO"));
+    ov_rect(W * 0.5f - 106.0f * u, y, 212.0f * u, 23.0f * u, 1.0f, 1.0f, 1.0f, (lit ? 0.22f : 0.07f) * a);
+    ov_text(W * 0.5f - 98.0f * u, y + 6.0f * u, 9.0f * u, "-", 1, 1, 1, a);
+    ov_text(W * 0.5f + 92.0f * u, y + 6.0f * u, 9.0f * u, "+", 1, 1, 1, a);
+    ov_text((W - ov_text_width(title, 4.8f * u)) * 0.5f, y + 2.0f * u, 4.8f * u, title, 0.65f, 0.65f, 0.68f, a);
+    float cap = 7.0f * u;
+    const float wide = ov_text_width(label, cap);
+    if (wide > 130.0f * u) cap *= 130.0f * u / wide;
+    ov_text((W - ov_text_width(label, cap)) * 0.5f, y + 11.0f * u, cap, label, 0.97f, 0.97f, 0.95f, a);
+}
+
+/* The drawer; the choices are put in place from the menus. Entering and leaving the screen it
+ * fades, keeping the height it had. */
+static void selector_draw(void) {
+    const uint32_t scene = pes6_scene();
+    if (scene == PES6_SCENE_TITLE || scene == PES6_SCENE_MENU) {
+        pes6_balls_apply();
+        pes6_stadiums_apply();
+    }
+    static uint64_t last;
+    const uint64_t now = now_ms();
+    const float ms = fminf((float)(now - last), 50.0f);
+    last = now;
+    const int here = selector_menu();
+    g_sel.alpha = here ? fminf(1.0f, g_sel.alpha + ms / 250.0f) : fmaxf(0.0f, g_sel.alpha - ms / 250.0f);
+    if (here) g_sel.t = g_sel.open ? fminf(1.0f, g_sel.t + ms / 180.0f) : fmaxf(0.0f, g_sel.t - ms / 180.0f);
+    else g_sel.open = 0;
+    if (g_sel.alpha <= 0.0f) { g_sel.t = 0; return; }
+    const float W = (float)g_w, H = (float)g_h, u = H / 272.0f, a = g_sel.alpha;
+    const float ease = g_sel.t * g_sel.t * (3.0f - 2.0f * g_sel.t);
+    const float top = H - (SEL_PEEK + (SEL_H - SEL_PEEK) * ease) * u, left = W * 0.5f - SEL_W * 0.5f * u;
+    if (!OV.prog) ov_init();
+    if (!OV.tex) font_init();
     OV.n = 0;
-    char text[96], name[64];
-    ball_label(name, sizeof name, pes6_balls_name());
-    snprintf(text, sizeof text, "%s %s", L("BALL:", "BALON:"), name);
-    const float cap = 6.2f * u;
-    ov_text((W - ov_text_width(text, cap)) * 0.5f, cy + s + 2.0f * u, cap, text, 0.97f, 0.97f, 0.95f, 0.95f);
+    /* black, its top corners rounded in steps */
+    const float r = 8.0f * u;
+    for (int i = 0; i < 8; i++) {
+        const float k = 1.0f - ((float)i + 0.5f) / 8.0f, in = r * (1.0f - sqrtf(1.0f - k * k));
+        ov_rect(left + in, top + (float)i * u, SEL_W * u - 2 * in, u, 0, 0, 0, a);
+    }
+    ov_rect(left, top + r, SEL_W * u, H - top - r, 0, 0, 0, a);
+    /* the handle: a long line with round ends */
+    ov_rect(W * 0.5f - 28.0f * u, top + 4.0f * u, 56.0f * u, 3.0f * u, 0.85f, 0.85f, 0.87f, a);
+    ov_rect(W * 0.5f - 29.0f * u, top + 4.7f * u, u, 1.6f * u, 0.85f, 0.85f, 0.87f, a);
+    ov_rect(W * 0.5f + 28.0f * u, top + 4.7f * u, u, 1.6f * u, 0.85f, 0.85f, 0.87f, a);
+    if (g_sel.t > 0.0f) {
+        selector_row(top + 14.0f * u, g_sel.row == 0, L("BALL", "BALON"), pes6_balls_name(), a);
+        selector_row(top + 39.0f * u, g_sel.row == 1, L("STADIUM", "ESTADIO"), pes6_stadiums_name(), a);
+    }
     ov_submit();
+    OV.n = 0;
 }
 
 /* The development page closes on a face button or START, but not on the press that was still
@@ -1924,6 +2069,7 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     ml_dev_panel_draw();                     /* the Master League development page (docs/50) */
     minikit_draw();                          /* the mods' kits on the strip screen (docs/45) */
     ball_preview_draw();                     /* the ball of the mods, turning (docs/45) */
+    selector_draw();                         /* balls and stadiums (docs/45) */
     eglSwapBuffers(g_dpy, g_surf);
     atomic_fetch_sub(&g_shows, 1);
 }
@@ -2418,12 +2564,12 @@ static jclass updater_class(JNIEnv *env) {
     return cls ? cls : (cls = app_class(env, "com.pes6port.Updater"));
 }
 
-static void check_update(pes6_launcher *l) {
+static void check_update(pes6_launcher *l, int beta) {
     JNIEnv *env = main_env();
     jclass cls = env ? updater_class(env) : NULL;
     if (!cls) return;
-    (*env)->CallStaticVoidMethod(env, cls, (*env)->GetStaticMethodID(env, cls, "check", "(Landroid/app/Activity;)V"),
-                                 g_app->activity->clazz);
+    (*env)->CallStaticVoidMethod(env, cls, (*env)->GetStaticMethodID(env, cls, "check", "(Landroid/app/Activity;Z)V"),
+                                 g_app->activity->clazz, (jboolean)beta);
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
     pes6_launcher_notice(l, NOTICE_WAIT, L("Looking for updates...", "Buscando actualizaciones..."), NULL);
 }
@@ -2836,7 +2982,9 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
                 memcpy(pes6_settings_current.padmap, settings.padmap, sizeof settings.padmap);
             }
             g_last_key = 0;
+            const int channel = settings.channel;
             i = pes6_launcher_update(&l, g_key_buttons | pad_buttons(1) | back, tap, tx, ty);
+            if (settings.channel != channel) pes6_settings_save(&settings, io_root);    /* kept at once */
             /* The pad switch applies at once (it was read only when the menu closed): the touch
              * editor, the launcher's own preview and the next frame all see the new value. */
             if (settings.pad != pes6_settings_current.pad) {
@@ -2863,7 +3011,10 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             }
             if (I.on) iso_step(&l, i == PES6_LAUNCHER_PICK_ISO);
             patch_step(&l, i, io_root, mods);
-            if (i == PES6_LAUNCHER_CHECK_UPDATE) { check_update(&l); i = -1; }
+            if (i == PES6_LAUNCHER_CHECK_STABLE || i == PES6_LAUNCHER_CHECK_BETA) {
+                check_update(&l, i == PES6_LAUNCHER_CHECK_BETA);
+                i = -1;
+            }
             if (i == PES6_LAUNCHER_DOWNLOAD) { download_update(&l); i = -1; }
             update_step(&l);
             if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT || i == PES6_LAUNCHER_PICK_BANK) i = -1;
@@ -3452,6 +3603,7 @@ void android_main(struct android_app *app) {
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_balls_init(mods);                       /* <mods>/balls/map.txt: ball by PNG (docs/45) */
     pes6_kits_init(mods, version && version->id ? version->id : "");   /* <mods>/<id>/uni: kits by PNG (docs/45) */
+    pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
     pes6_vif_scan(mods);                        /* <mods>/<id>/models/*.vif: PS2 bodies (docs/48) */
     pes6_mesh_scan(mods);                       /* faces/*.mesh under the mods: P6M1 meshes (docs/49) */
     {

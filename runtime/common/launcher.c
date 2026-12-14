@@ -506,7 +506,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
-       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -529,6 +529,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->iso) kind[n++] = ROW_ISO;
         if (l->n > 1) kind[n++] = ROW_VERSION;
         if (l->mods) kind[n++] = ROW_PATCHES;
+        if (l->android) kind[n++] = ROW_CHANNEL;
         break;
     default: break;
     }
@@ -565,6 +566,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_OUTPUT:  return L("Output", "Salida");
     case ROW_LATENCY: return L("Latency", "Latencia");
     case ROW_GFX:     return L("Renderer", "Renderizador");
+    case ROW_CHANNEL: return L("Update channel", "Canal de actualización");
     default:          return "";
     }
 }
@@ -587,6 +589,10 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     switch (kind) {
     case ROW_ISO:      out[0] = l->iso ? l->iso : ""; *current = 0; return 1;
     case ROW_CTLPAGE: case ROW_PADMAP: out[0] = ""; *current = 0; return 1;      /* the row is the button */
+    case ROW_CHANNEL:
+        out[0] = L("Stable", "Estable"); out[1] = "Beta"; out[2] = L("Not chosen", "Sin elegir");
+        *current = s->channel == CHANNEL_ASK ? 2 : s->channel - CHANNEL_STABLE;
+        return s->channel == CHANNEL_ASK ? 3 : 2;
     case ROW_PAD:      out[0] = L("No", "No"); out[1] = L("Yes", "Sí"); *current = s->pad ? 0 : 1; return 2;
     case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
@@ -616,6 +622,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
 static const char *row_help(const pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return l->iso_help ? l->iso_help : "";
+    case ROW_CHANNEL: return L("What Update looks for: stable versions or the newest betas.", "Qué busca Actualizar: versiones estables o las betas más nuevas.");
     case ROW_VERSION: return L("Which game version or patch to start.", "Qué versión o parche del juego iniciar.");
     case ROW_RENDER:  return L("GPU draws on the graphics card; Software on the processor.", "GPU dibuja con la tarjeta gráfica; Software con el procesador.");
     case ROW_HAND:    return L("Which side the touch buttons sit on.", "De qué lado van los botones táctiles.");
@@ -650,6 +657,7 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_LATENCY:  s->latency = choice; break;
     case ROW_RES:      s->res = choice; break;
     case ROW_PAD:      s->pad = choice == 0; break;
+    case ROW_CHANNEL:  s->channel = CHANNEL_STABLE + choice; break;
     default: break;
     }
 }
@@ -1940,7 +1948,7 @@ static const char *cat_info(int c) {
     case CAT_GFX:  return L("Resolution, quality, screen fit and match speed (30 or 60 fps).", "Resolución, calidad, ajuste de pantalla y velocidad del partido (30 o 60 fps).");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
     case CAT_AUD:  return L("Volume, stereo or mono, and latency.", "Volumen, estéreo o mono y latencia.");
-    default:       return L("Game version, ISO and patches.", "Versión del juego, ISO y parches.");
+    default:       return L("Game version, ISO, patches and update channel.", "Versión del juego, ISO, parches y canal de actualización.");
     }
 }
 
@@ -2170,8 +2178,40 @@ static int play_now(pes6_launcher *l) {
 
 /* ---- About: the project, who made it and what it stands on (scripts scroll the text) ---- */
 
+/* The About text wrapped to its box, built on each use: lines[] and whether each is a heading. */
+#define ABT_ROWS 48
+static int about_lines(char lines[ABT_ROWS][128], uint8_t head[ABT_ROWS]) {
+    int n = 0;
+    for (int i = 0; i < ABOUT_N; i++) {
+        const char *p = L(ABOUT[i][0], ABOUT[i][1]);
+        const int h = p[0] == '!';
+        if (h) p++;
+        const font_style *st = h ? &LABEL : &BODY;
+        while (*p && n < ABT_ROWS) {
+            size_t best = 0, k = 0;
+            while (p[k] && k + 1 < 128) {
+                k++;
+                if (p[k] && p[k] != ' ') continue;
+                memcpy(lines[n], p, k);
+                lines[n][k] = 0;
+                if (text_width(lines[n], st) > ABT_W - 24 && best) break;
+                best = k;
+            }
+            if (!best) best = k;
+            memcpy(lines[n], p, best);
+            lines[n][best] = 0;
+            head[n++] = (uint8_t)h;
+            p += best;
+            while (*p == ' ') p++;
+        }
+    }
+    return n;
+}
+
 static float about_scroll_max(void) {
-    const float rows = (float)(ABOUT_N + 1) * ABT_LINE + 2 * ABT_PAD;   /* the version line too */
+    char lines[ABT_ROWS][128];
+    uint8_t head[ABT_ROWS];
+    const float rows = (float)(about_lines(lines, head) + 1) * ABT_LINE + 2 * ABT_PAD;   /* the version line too */
     const float m = rows - ABT_H;
     return m > 0 ? m : 0;
 }
@@ -2188,19 +2228,15 @@ static void about_draw(const pes6_launcher *l, uint32_t *px) {
     rrect(px, ABT_X, ABT_Y, ABT_W, ABT_H, 5, 0.7f, RAW(190, 160, 30), 0.5f);
     const float off = l->scroll;
     const float base = ABT_Y + ABT_PAD;
-    {
-        const float y = base - off;
-        if (y + ABT_LINE >= ABT_Y && y <= ABT_Y + ABT_H)
-            text_draw(px, ABT_X + 10, y, first, &LABEL, RAW(255, 240, 170), RAW(255, 240, 170), 0);
-    }
-    for (int i = 0; i < ABOUT_N; i++) {
-        const float y = base + (float)(i + 1) * ABT_LINE - off;
-        if (y + ABT_LINE < ABT_Y || y > ABT_Y + ABT_H) continue;
-        const char *txt = L(ABOUT[i][0], ABOUT[i][1]);
-        const int head = txt[0] == '!';
-        if (head) txt++;
-        text_draw(px, ABT_X + 10, y, txt, head ? &LABEL : &BODY,
-                  head ? GOLD_TXT : CREAM, head ? GOLD_TXT : CREAM, 0);
+    char lines[ABT_ROWS][128];
+    uint8_t head[ABT_ROWS];
+    const int n = about_lines(lines, head);
+    for (int i = 0; i <= n; i++) {                       /* 0: the version */
+        const float y = base + (float)i * ABT_LINE - off;
+        if (y < ABT_Y + 2 || y + ABT_LINE > ABT_Y + ABT_H) continue;     /* whole lines only */
+        const int h = i == 0 || head[i - 1];
+        const uint32_t ink = i == 0 ? RAW(255, 240, 170) : h ? GOLD_TXT : CREAM;
+        text_draw(px, ABT_X + 10, y, i == 0 ? first : lines[i - 1], h ? &LABEL : &BODY, ink, ink, 0);
     }
     const float max = about_scroll_max();
     if (max > 0) {
@@ -2210,7 +2246,7 @@ static void about_draw(const pes6_launcher *l, uint32_t *px) {
         rrect(px, kx, ky, 3, knob, 1.5f, 0, GOLD_TXT, 0.95f);
     }
     info_bar(px, L("The project, its author and those it stands on.", "El proyecto, su autor y aquellos sobre los que se apoya."));
-    hints(px, L("\x05\x06 Scroll", "\x05\x06 Desplazar"), NULL, L("Back", "Atrás"));
+    hints(px, L("\x05\x06 Scroll", "\x05\x06 Desplazar"), NULL, L("\x03 Back", "\x03 Atrás"));
 }
 
 static int about_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
@@ -2225,6 +2261,16 @@ static int about_update(pes6_launcher *l, uint32_t pressed, int tap, float x, fl
     return -1;
 }
 
+/* Actualizar looks at the chosen channel's releases; the first time it asks which one. */
+static int channel_ask(pes6_launcher *l) {
+    if (l->s->channel == CHANNEL_STABLE) return PES6_LAUNCHER_CHECK_STABLE;
+    if (l->s->channel == CHANNEL_BETA) return PES6_LAUNCHER_CHECK_BETA;
+    pes6_launcher_notice(l, NOTICE_CHANNEL, L("Update channel", "Canal de actualización"),
+                         L("Stable: the tested version.\nBeta: the newest changes, it may fail.\nYou can change it later in Data.",
+                           "Estable: la versión probada.\nBeta: lo más nuevo, puede fallar.\nDespués se cambia en Datos."));
+    return -1;
+}
+
 static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
         y -= EY;
@@ -2234,7 +2280,7 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
         if (l->online && inside(x, y, HUB_PLAY_X, HUB_ONL_Y, HUB_PLAY_W, HUB_PLAY_H, 6)) { l->hub_sel = CAT_N + 1; return online_open(l); }
         for (int i = 0; i < CAT_N; i++)
             if (inside(xm, y, HUB_X, HUB_Y0 + i * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = i; l->cat = i + 1; l->sel = 0; return -1; }
-        if (l->android && inside(xm, y, HUB_X, HUB_Y0 + CAT_N * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = HUB_UPD; return PES6_LAUNCHER_CHECK_UPDATE; }
+        if (l->android && inside(xm, y, HUB_X, HUB_Y0 + CAT_N * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = HUB_UPD; return channel_ask(l); }
         if (l->android && inside(xm, y, HUB_X, HUB_Y0 + (CAT_N + 1) * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = HUB_ABT; about_open(l); return -1; }
     }
     /* Up and down go as the buttons are seen: the list, then Play and Online. */
@@ -2249,7 +2295,7 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     if ((pressed & BTN_RIGHT) && in_list) l->hub_sel = CAT_N;
     if ((pressed & BTN_LEFT) && !in_list) l->hub_sel = 0;
     if (pressed & BTN_CROSS) {
-        if (l->hub_sel == HUB_UPD) return PES6_LAUNCHER_CHECK_UPDATE;
+        if (l->hub_sel == HUB_UPD) return channel_ask(l);
         if (l->hub_sel == HUB_ABT) { about_open(l); return -1; }
         if (l->hub_sel == CAT_N) return play_now(l);
         if (l->hub_sel == CAT_N + 1) return online_open(l);
@@ -2418,9 +2464,10 @@ void pes6_launcher_notice(pes6_launcher *l, int kind, const char *title, const c
 
 /* The body in lines of at most `room`, wrapped at word ends; returns how many. */
 static int notice_lines(const char *p, float room, char out[N_LINES][128]) {
-    int rows_n = 0;
+    int rows_n = 0, item = 0;                     /* item: the row where the last "- " began */
     while (*p && rows_n < N_LINES) {
         size_t best = 0, n = 0;
+        if (*p == '-') item = rows_n;
         while (p[n] && p[n] != '\n' && n + 1 < 128) {
             n++;
             if (p[n] && p[n] != ' ' && p[n] != '\n') continue;
@@ -2437,12 +2484,9 @@ static int notice_lines(const char *p, float room, char out[N_LINES][128]) {
         if (*p == '\n') p++;
         rows_n++;
     }
-    if (*p && rows_n) {                                      /* more than fits */
-        char *last = out[rows_n - 1];
-        size_t n = strlen(last);
-        if (n > 120) n = 120;
-        while (n && (last[n - 1] & 0xC0) == 0x80) n--;
-        strcpy(last + n, "...");
+    if (*p && rows_n) {                          /* more than fits: whole items only, and say so */
+        rows_n = item > 0 ? item : rows_n - 1;
+        snprintf(out[rows_n++], 128, "%s", L("And more changes on GitHub.", "Y más cambios en GitHub."));
     }
     return rows_n;
 }
@@ -2456,8 +2500,13 @@ static void notice_box(const pes6_launcher *l, float *y, float *h, float *by) {
     *by = *y + *h - N_BTN_H - 10;
 }
 
+static int notice_buttons(const pes6_launcher *l) {
+    return l->notice == NOTICE_CHANNEL ? 3 : l->notice == NOTICE_DOWNLOAD ? 2 : 1;
+}
+
 static float notice_btn_x(const pes6_launcher *l, int i) {
-    return l->notice == NOTICE_DOWNLOAD ? N_X + N_W / 2.0f + (i ? 6 : -N_BTN_W - 6) : N_X + (N_W - N_BTN_W) / 2.0f;
+    const int n = notice_buttons(l);
+    return N_X + (N_W - n * N_BTN_W - (n - 1) * 12) / 2.0f + i * (N_BTN_W + 12);
 }
 
 static void notice_draw(const pes6_launcher *l, uint32_t *px) {
@@ -2474,7 +2523,11 @@ static void notice_draw(const pes6_launcher *l, uint32_t *px) {
     char lines[N_LINES][128];
     const int n = notice_lines(l->nbody, N_W - 32, lines);
     for (int i = 0; i < n; i++) text_draw(px, N_X + 16, y + 38 + i * N_LINE, lines[i], &HELP, CREAM, CREAM, 0);
-    if (l->notice == NOTICE_DOWNLOAD) {
+    if (l->notice == NOTICE_CHANNEL) {
+        const char *t[3] = { L("Stable", "Estable"), "Beta", L("Back", "Atrás") };
+        for (int i = 0; i < 3; i++)
+            page_button(px, notice_btn_x(l, i), by, N_BTN_W, N_BTN_H, t[i], l->nsel == i, 1);
+    } else if (l->notice == NOTICE_DOWNLOAD) {
         page_button(px, notice_btn_x(l, 0), by, N_BTN_W, N_BTN_H, L("Download", "Descargar"), l->nsel == 0, 1);
         page_button(px, notice_btn_x(l, 1), by, N_BTN_W, N_BTN_H, L("Cancel", "Cancelar"), l->nsel == 1, 1);
     } else {
@@ -2484,20 +2537,26 @@ static void notice_draw(const pes6_launcher *l, uint32_t *px) {
 }
 
 static int notice_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
-    const int download = l->notice == NOTICE_DOWNLOAD;
+    const int kind = l->notice, n = notice_buttons(l);
     int act = -1;                                            /* the button pressed */
     if (tap) {
         float ny, h, by;
         notice_box(l, &ny, &h, &by);
-        for (int i = 0; i < 1 + download; i++)
+        for (int i = 0; i < n; i++)
             if (inside(x - EX, y - EY, notice_btn_x(l, i), by, N_BTN_W, N_BTN_H, 4)) act = i;
     }
-    if (download && (pressed & (BTN_LEFT | BTN_RIGHT))) l->nsel ^= 1;
-    if (pressed & BTN_CROSS) act = download ? l->nsel : 0;
-    if (pressed & BTN_CIRCLE) act = download ? 1 : 0;
+    if (pressed & BTN_LEFT) l->nsel = (l->nsel + n - 1) % n;
+    if (pressed & BTN_RIGHT) l->nsel = (l->nsel + 1) % n;
+    if (pressed & BTN_CROSS) act = l->nsel;
+    if (pressed & BTN_CIRCLE) act = n - 1;                   /* the last one is the way back */
     if (act < 0) return -1;
     l->notice = NOTICE_NONE;
-    return download && act == 0 ? PES6_LAUNCHER_DOWNLOAD : -1;
+    if (kind == NOTICE_CHANNEL) {
+        if (act > 1) return -1;                              /* Back: asked again next time */
+        l->s->channel = act ? CHANNEL_BETA : CHANNEL_STABLE;
+        return act ? PES6_LAUNCHER_CHECK_BETA : PES6_LAUNCHER_CHECK_STABLE;
+    }
+    return kind == NOTICE_DOWNLOAD && act == 0 ? PES6_LAUNCHER_DOWNLOAD : -1;
 }
 
 static void page_draw(const pes6_launcher *l, uint32_t *px);

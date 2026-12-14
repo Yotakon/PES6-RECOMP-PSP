@@ -39,7 +39,7 @@ for a in "$@"; do case "$a" in bundle) BUNDLE=1; MODS=1;; mods) MODS=1;; iso) IS
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Version: VERSION env, else the VERSION file (1.0.0; 1.0.1 for small changes, 1.2.0 for big ones, 2.0.0 for huge ones).
 VERSION="${VERSION:-$(tr -d ' \n' < "$ROOT/VERSION")}"
-[[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?$ ]] || { echo "VERSION=<major>.<minor>[.<patch>]"; exit 1; }
+[[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?(-beta)?$ ]] || { echo "VERSION=<major>.<minor>[.<patch>][-beta]"; exit 1; }
 VERSION_CODE=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + ${BASH_REMATCH[4]:-0} ))
 if [ "$RELEASE" = 1 ]; then
     [ "$ISO" = 1 ] || { echo "release: only the iso APK is published"; exit 1; }

@@ -28,14 +28,17 @@ public final class Updater {
         return "es".equals(java.util.Locale.getDefault().getLanguage()) ? es : en;
     }
 
-    public static void check(final Activity activity) {
+    /* `beta`: the newest of all releases, pre-releases included; else the newest stable one. */
+    public static void check(final Activity activity, final boolean beta) {
         answer = null;
         if (busy) return;
         busy = true;
         new Thread(() -> {
             try {
                 final String mine = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
-                final JSONObject r = new JSONObject(get("https://api.github.com/repos/" + REPO + "/releases/latest"));
+                final String api = "https://api.github.com/repos/" + REPO + "/releases";
+                final JSONObject r = beta ? newest(new JSONArray(get(api + "?per_page=30")))
+                                          : new JSONObject(get(api + "/latest"));
                 final String latest = r.getString("tag_name").replaceFirst("^v", "");
                 if (compare(latest, mine) <= 0) {
                     tell(say("You have the latest version (", "Tienes la última versión (") + mine + ").", null, null);
@@ -47,11 +50,9 @@ public final class Updater {
                     final JSONObject a = assets.getJSONObject(i);
                     if (a.getString("name").endsWith(".apk")) { url = a.getString("browser_download_url"); break; }
                 }
-                String notes = r.optString("body", "");
-                final int rule = notes.indexOf("\n---");         /* below it: build details */
-                if (rule >= 0) notes = notes.substring(0, rule);
-                notes = notes.replace("## ", "").trim();
-                tell(say("New version ", "Nueva versión ") + latest + say(" (you have ", " (tienes ") + mine + ")", notes, url);
+                final String what = r.optBoolean("prerelease") ? say("New beta ", "Nueva beta ")
+                                                               : say("New version ", "Nueva versión ");
+                tell(what + latest + say(" (you have ", " (tienes ") + mine + ")", changes(r.optString("body", "")), url);
             } catch (Exception e) {
                 android.util.Log.w("pes6", "update check", e);
                 tell(say("Could not check. Is there internet?", "No se pudo comprobar. ¿Hay internet?"), null, null);
@@ -61,15 +62,46 @@ public final class Updater {
         }).start();
     }
 
+    private static JSONObject newest(JSONArray all) throws Exception {
+        JSONObject best = null;
+        String top = null;
+        for (int i = 0; i < all.length(); i++) {
+            final JSONObject r = all.getJSONObject(i);
+            final String v = r.getString("tag_name").replaceFirst("^v", "");
+            if (r.optBoolean("draft") || !v.matches("\\d+(\\.\\d+)*(-beta)?")) continue;
+            if (top == null || compare(v, top) > 0) { best = r; top = v; }
+        }
+        if (best == null) throw new Exception("no releases");
+        return best;
+    }
+
+    /* The release's notes for the player: its changes, one "- " item each, without headings, build
+     * details, the developer's lower-case area prefixes ("ge: ") or the tools' lines. */
+    static String changes(String body) {
+        final StringBuilder out = new StringBuilder();
+        for (String line : body.split("\r?\n")) {
+            if (line.startsWith("---")) break;
+            if (!line.startsWith("- ")) continue;
+            String t = line.substring(2).trim();
+            if (t.startsWith("Herramienta:") || t.startsWith("tools/")) continue;
+            t = t.replaceFirst("^[a-z][a-z0-9_./]{0,14}: ", "");
+            if (t.isEmpty()) continue;
+            if (out.length() > 0) out.append('\n');
+            out.append("- ").append(Character.toUpperCase(t.charAt(0))).append(t.substring(1));
+        }
+        return out.toString();
+    }
+
     /* "1.0.10" is newer than "1.0.9": number by number. */
     static int compare(String a, String b) {
-        final String[] x = a.split("\\."), y = b.split("\\.");
+        final boolean p = a.endsWith("-beta"), q = b.endsWith("-beta");
+        final String[] x = a.replace("-beta", "").split("\\."), y = b.replace("-beta", "").split("\\.");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
             final int m = i < x.length ? Integer.parseInt(x[i].trim()) : 0;
             final int n = i < y.length ? Integer.parseInt(y[i].trim()) : 0;
             if (m != n) return m < n ? -1 : 1;
         }
-        return 0;
+        return p == q ? 0 : p ? -1 : 1;                  /* the beta comes before its stable */
     }
 
     private static String get(String address) throws Exception {

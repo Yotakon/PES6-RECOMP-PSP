@@ -18,6 +18,8 @@ enum { SCREEN_FULL = 0, SCREEN_169, SCREEN_COUNT };              /* the match: w
 enum { GFX_GL = 0, GFX_VK, GFX_COUNT };                           /* graphics engine */
 enum { MATCH_30 = 0, MATCH_60, MATCH_RATE_COUNT };              /* the match's logic rate (docs/18 §5b) */
 
+enum { CHANNEL_ASK, CHANNEL_STABLE, CHANNEL_BETA };
+
 typedef struct {
     int move;           /* touch movement: analog stick or d-pad, MOVE_* (Android) */
     int rim_run;        /* 1: pushing the touch stick to its rim also presses R (sprint); the Controls page's switch
@@ -41,6 +43,7 @@ typedef struct {
     int latency;        /* LATENCY_*: how much sound is kept queued */
     int pad;            /* 1: the touch pad (buttons and stick) is drawn and takes touches; 0 for a controller */
     int padmap[8];      /* the gamepad's key (Android keycode) for each PADMAP_*; 0 = the usual one */
+    int channel;        /* CHANNEL_*: which releases Actualizar looks at; CHANNEL_ASK until the player says */
 } pes6_settings;
 enum { PADMAP_CROSS, PADMAP_CIRCLE, PADMAP_SQUARE, PADMAP_TRIANGLE, PADMAP_L, PADMAP_R, PADMAP_START, PADMAP_SELECT, PADMAP_COUNT };
 int      pes6_padmap_key(const pes6_settings *s, int i);              /* the key that is PADMAP i */
