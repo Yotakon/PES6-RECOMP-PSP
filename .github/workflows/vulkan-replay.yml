@@ -31,9 +31,9 @@ jobs:
           ninja -C /tmp/pr psprecomp
           LIB=$(find /tmp/pr -name libpsprecomp.a | head -1)
           FLAGS="-O2 -w -DPSP_MEM_FAST -Iruntime/common -Ithird_party/psprecomp/include -I/tmp"
-          gcc $FLAGS tools/ge_dump/ge_replay.c $LIB -lz -lm -lpthread -o /tmp/replay_sw
-          gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_vk
-          gcc $FLAGS -DPES6_HAVE_GL tools/ge_dump/ge_replay.c $LIB -lEGL -lGLESv2 -lz -lm -lpthread -o /tmp/replay_gl
+          gcc $FLAGS tools/ge_dump/ge_replay.c runtime/common/png.c $LIB -lz -lm -lpthread -o /tmp/replay_sw
+          gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c runtime/common/png.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_vk
+          gcc $FLAGS -DPES6_HAVE_GL tools/ge_dump/ge_replay.c runtime/common/png.c $LIB -lEGL -lGLESv2 -lz -lm -lpthread -o /tmp/replay_gl
       - name: Fotogramas
         env:
           GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}

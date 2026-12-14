@@ -147,7 +147,7 @@ jobs:
           ninja -C /tmp/pr psprecomp
           LIB=$(find /tmp/pr -name libpsprecomp.a | head -1)
           FLAGS="-O2 -w -DPSP_MEM_FAST -Iruntime/common -Ithird_party/psprecomp/include -I/tmp"
-          gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_vk
+          gcc $FLAGS -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS tools/ge_dump/ge_replay.c runtime/common/png.c $LIB -ldl -lz -lm -lpthread -o /tmp/replay_vk
           python3 tools/ge_dump/synth.py /tmp/msynth.bin
           /usr/bin/time -f '%M' -o /tmp/rss.txt \
             env VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation /tmp/replay_vk /tmp/msynth.bin /tmp/vk.ppm > /tmp/vk.log 2>&1 || { tail -40 /tmp/vk.log; exit 1; }
