@@ -2173,6 +2173,33 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #endif
     }
     uint32_t done = first;
+#if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
+    /* Malla fija: los vértices del tramo se preparan una vez y se quedan en la GPU. */
+    uint64_t fixed_key = 0;
+    if (skinned && m->uid && passes == 1 && !sides && g_xf_prim == 2) {
+        const uint32_t n3 = (last - first) * 3;
+        const uint32_t what[] = { (uint32_t)m->uid, (uint32_t)(m->uid >> 32), tramo, sh.ambient, (uint32_t)sh.lit };
+        const float how[] = { sh.su, sh.sv, sh.ou, sh.ov, sh.tw, sh.th };
+        uint64_t key = 1469598103934665603ull;
+        for (size_t q = 0; q < sizeof what / 4; q++) key = (key ^ what[q]) * 1099511628211ull;
+        for (size_t q = 0; q < sizeof how / 4; q++) {
+            uint32_t bits_of;
+            memcpy(&bits_of, &how[q], 4);
+            key = (key ^ bits_of) * 1099511628211ull;
+        }
+        const gl_fixed *e = gl_fixed_find(key);
+        if (n3 <= MAX_VERTS && gl_fixed_ready(e ? 0 : n3)) {
+            /* un vaciado al hacer sitio olvida el bloque de huesos: se vuelve a hacer */
+            const int bi = xf_block_new(&sh, 0, 2);
+            e = gl_fixed_find(key);
+            if (bi >= 0) {
+                g_xf_bone = bi;
+                if (e) { gl_draw_fixed(c, e); continue; }
+                fixed_key = key;
+            }
+        }
+    }
+#endif
     while (done < last) {
         uint32_t n = 0;
         for (; done < last && n + 3 <= MAX_VERTS; done++) {
@@ -2216,6 +2243,11 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             }
         }
 #ifdef PES6_HAVE_GL
+#ifdef PES6_USE_VK
+        const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n) : NULL;
+        if (kept) gl_draw_fixed(c, kept);
+        else
+#endif
         if (G.on) gl_draw(c, 3, n);
         else
 #endif
@@ -2236,6 +2268,19 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
  * long headless runs that only need the match (bot matches for the commentary, docs/39 §6). */
 static int g_nodraw;
+
+/* Lo que cuestan los cuerpos PS2 en este hilo (gancho y dibujo), cada 10 s, en ms por cuadro. */
+static void body_cost(uint64_t ns) {
+    static uint64_t sum, since, frames, last_vblank;
+    const uint64_t vb = psp_display_vblanks();
+    sum += ns;
+    if (pes6_ge_target() != since) { since = pes6_ge_target(); frames++; }
+    if (vb - last_vblank < 600) return;
+    if (frames) fprintf(stderr, "[ps2body] %.1f ms por cuadro en el hilo de dibujo\n", (double)sum / 1e6 / (double)frames);
+    sum = frames = 0;
+    last_vblank = vb;
+}
+
 GE_STAGE static void draw_prim(uint32_t arg) {
     uint32_t count = arg & 0xFFFF, type = (arg >> 16) & 7;
     vformat f;
@@ -2344,10 +2389,14 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (drawable && g_body && c.textured && g_mesh_skinned) {
             const uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
             const pes6_ge_mesh *bm = NULL;
+            struct timespec t0, t1;
+            clock_gettime(CLOCK_MONOTONIC, &t0);
             if (g_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm)) {
                 if (bm) mesh_draw(bm, &c, -1);
                 drawable = 0;
             }
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            body_cost((uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)));
         }
         if (drawable && g_mesh && !g_mesh_skip && !by_part && !g_face_done) {
             if (!g_mesh_env) mesh_env();

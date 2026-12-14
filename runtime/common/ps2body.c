@@ -313,6 +313,7 @@ typedef struct { uint32_t first, count; int n; uint8_t id[8]; } tramo;
 typedef struct {
     int vif, node;
     uint64_t bits;
+    uint32_t serial;                 /* cambia cada vez que se rehace la geometría */
     float *v;
     uint8_t *wt;
     uint32_t *idx;
@@ -469,7 +470,8 @@ static prep *prepare(int vif, const pes6_vif_model *m, int node, uint64_t bits) 
     for (unsigned i = 0; i < g_nprep; i++)
         if (g_prep[i].vif == vif && g_prep[i].node == node && g_prep[i].bits == bits) return &g_prep[i];
     prep *p = &g_prep[g_nprep < PREPS ? g_nprep++ : g_prep_next++ % PREPS];
-    p->vif = vif; p->node = node; p->bits = bits;
+    static uint32_t serial;
+    p->vif = vif; p->node = node; p->bits = bits; p->serial = ++serial;
     p->nv = p->nt = p->nbatch = 0;
     size_t cap = 0;
     for (int i = 0; i < m->nchunks && i < 256; i++)
@@ -584,6 +586,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     out.wt = p->wt;
     out.batch = batch;
     out.nbatch = p->nbatch;
+    out.uid = p->serial;
     out.scale = 1.0f;                /* los huesos llevan al mundo; textura y UV del juego */
     out.game_uv = 1;
     *mesh = &out;

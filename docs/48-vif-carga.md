@@ -327,3 +327,10 @@ Funciona con la GE en su hilo (segundo núcleo): el rig se captura al construir 
 
 Comprobado fuera del juego con los 149 modelos y una pose al azar: mismos triángulos y la misma
 forma que el cálculo anterior (salvo el redondeo de los pesos a 1/128).
+
+### Mallas fijas en la GPU (sin probar en el juego)
+
+Con los huesos en el shader, los vértices de cada tramo no cambian: en Vulkan se escriben **una vez**
+en un buffer propio (`gl_fixed_add`, ge_vk.c) y cada cuadro solo se manda el dibujo con sus huesos.
+En el Snapdragon 865, antes de esto, el partido iba a 20–30 fps con el hilo de dibujo al 66–80 %.
+El log da `[ps2body] N ms por cuadro en el hilo de dibujo`.

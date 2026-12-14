@@ -131,6 +131,7 @@ typedef struct pes6_ge_mesh {
     const uint8_t *wt;
     const pes6_ge_batch *batch;
     uint32_t nbatch;
+    uint64_t uid;            /* si no es 0, v/idx/wt no cambian nunca bajo ese número */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
