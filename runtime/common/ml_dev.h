@@ -81,6 +81,18 @@ void pes6_ml_other_target(const pes6_ml_dev *r, int acc, int years, int week, in
  * development sheet); leaving it forgets them. */
 void pes6_ml_dev_squad(pes6_ml_dev *r, int in_squad);
 
+/* The squad() of a career in play: what he had earned goes with him. Into the user's squad,
+ * every ability starts from the one accumulator he had elsewhere (*other); out of it, *other
+ * becomes the average of what each ability had. The port's choice, not a PS2 rule. */
+void pes6_ml_dev_transfer(pes6_ml_dev *r, int keeper, int in_squad, int *other);
+
+/* What really happened to him: points gained over the disc's abilities, one sample per league
+ * week played, the last PES6_ML_HIST of them. Kept in <io root>/ml_hist.bin. */
+#define PES6_ML_HIST 90         /* two seasons */
+void pes6_ml_hist_push(uint32_t id, int points);
+int  pes6_ml_hist(uint32_t id, const int16_t **out);    /* how many, oldest first */
+void pes6_ml_hist_clear(void);                          /* another career was loaded */
+
 /* Progress towards the next point of an ability, 0..99: PS2's "EXP %". */
 int pes6_ml_dev_exp(const pes6_ml_dev *r, int stat);
 

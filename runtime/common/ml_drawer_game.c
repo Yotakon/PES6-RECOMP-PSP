@@ -47,6 +47,8 @@ static const char *team_name(int team) {
     return name;
 }
 
+static int history_of(int id, const int16_t **v) { return pes6_ml_hist((uint32_t)id, v); }
+
 static const int16_t *curve_of(int c) {
     return pes6_ml_dev_full_curves() ? pes6_ml_dev_curve(c) : NULL;
 }
@@ -105,7 +107,7 @@ static int collect(void) {
 }
 
 void pes6_md_open_game(void) {
-    md_data d = { g_players, collect(), curve_of, team_name };
+    md_data d = { g_players, collect(), curve_of, team_name, history_of };
     if (!d.n) return;
     pes6_md_open(&d);
     fprintf(stderr, "[ml_drawer] open: %d players\n", d.n);

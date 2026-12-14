@@ -190,7 +190,7 @@ static int step(int sel, int n, int by) {
     return sel < 0 ? 0 : sel >= n ? n - 1 : sel;
 }
 
-/* The chart shows the whole curve, or only what has happened up to his age now. Kept while the
+/* The chart shows the whole curve (potential), or what really happened to him week by week. Kept while the
  * game runs, not reset on closing the drawer. */
 static int g_to_now;
 
@@ -323,7 +323,36 @@ static float key(const canvas *c, float x, float y, const char *s) {
     return w;
 }
 
-/* The curve's running total by age (points), his age marked. */
+/* What did happen: points over (or under) the disc's abilities after each league week. */
+static void real(const canvas *c, const md_player *p) {
+    const float x = 276, y = 92, w = 190, h = 122;
+    box(c, x, y, w, h, ROW);
+    frame(c, x, y, w, h, GOLD_DIM);
+    const int16_t *v = NULL;
+    const int n = M.d.history ? M.d.history(p->id, &v) : 0;
+    if (!n) {
+        say(c, x + 8, y + h * 0.5f - 4, 6.4f, L("No weeks played yet", "Aún sin semanas jugadas"), w - 12, GOLD_TXT);
+        return;
+    }
+    int lo = 0, hi = 0;
+    for (int i = 0; i < n; i++) {
+        if (v[i] < lo) lo = v[i];
+        if (v[i] > hi) hi = v[i];
+    }
+    const float span = (float)(hi - lo > 0 ? hi - lo : 1), bw = fminf((w - 16) / (float)n, 24.0f);
+    const float zero = y + 8 + (h - 28) * (float)hi / span;
+    box(c, x + 8, zero, w - 16, 0.7f, GREY);
+    for (int i = 0; i < n; i++) {
+        const float tall = (h - 28) * (float)abs(v[i]) / span;
+        box(c, x + 8 + i * bw, v[i] > 0 ? zero - tall : zero + 0.7f, bw > 2 ? bw - 1 : bw, tall,
+            i == n - 1 ? CREAM : v[i] > 0 ? GOLD : GOLD_LO);
+    }
+    char t[48];
+    snprintf(t, sizeof t, "%s: %d", L("Weeks", "Semanas"), n);
+    say(c, x + 8, y + h - 10, 5.2f, t, 0, GREY);
+}
+
+/* The curve's running total by age (points), his age marked: what he could grow. */
 static void chart(const canvas *c, const md_player *p) {
     const float x = 276, y = 92, w = 190, h = 122;
     box(c, x, y, w, h, ROW);
@@ -333,27 +362,24 @@ static void chart(const canvas *c, const md_player *p) {
         say(c, x + 8, y + h * 0.5f - 4, 6.4f, L("ml_curves.bin is missing", "Falta ml_curves.bin"), w - 12, GOLD_TXT);
         return;
     }
-    const int now = (int)p->age - 17;
-    const int last = now < 0 ? 0 : now > 29 ? 29 : now;
-    const int n = g_to_now ? last + 1 : 30;                 /* up to today, the scale is its own too */
     int v[30], lo = 0, hi = 0, sum = 0;
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < 30; i++) {
         sum += cv[i];
         v[i] = sum;
         if (sum < lo) lo = sum;
         if (sum > hi) hi = sum;
     }
-    const float span = (float)(hi - lo > 0 ? hi - lo : 1), bw = fminf((w - 16) / (float)n, 24.0f);
-    for (int i = 0; i < n; i++) {
+    const float span = (float)(hi - lo > 0 ? hi - lo : 1), bw = (w - 16) / 30.0f;
+    const int now = (int)p->age - 17;
+    for (int i = 0; i < 30; i++) {
         const float top = 8 + (h - 24) * (1.0f - (float)(v[i] - lo) / span);
         const int past = i < now, here = i == now || (now < 0 && i == 0);
         box(c, x + 8 + i * bw, y + top, bw - 1, h - 14 - top, here ? CREAM : past ? GOLD : GOLD_DIM);
     }
-    const int every = n <= 8 ? 1 : n <= 16 ? 2 : 5;
-    for (int age = every == 1 ? 17 : every == 2 ? 18 : 20; age < 17 + n; age += every) {
+    for (int age = 20; age <= 45; age += 5) {
         char t[12];
         snprintf(t, sizeof t, "%d", age);
-        say(c, x + 8 + (age - 17) * bw + bw * 0.5f - 3, y + h - 10, 5.2f, t, 0, GREY);
+        say(c, x + 8 + (age - 17) * bw - 3, y + h - 10, 5.2f, t, 0, GREY);
     }
 }
 
@@ -363,12 +389,15 @@ static void side(const canvas *c, const md_player *p) {
     snprintf(t, sizeof t, "%d %s  ·  %s", p->age, L("years", "años"), value_name(MD_F_CLUB, p->team));
     say(c, 276, 68.5f, 5.8f, t, 190, CREAM);
     say(c, 276, 79.5f, 5.8f, value_name(MD_F_NATION, p->nat), 190, GREY);
-    chart(c, p);
-    if (p->mine) {
-        snprintf(t, sizeof t, "%s %+d", L("Growth so far:", "Crecimiento:"), p->growth);
+    if (g_to_now) real(c, p);
+    else chart(c, p);
+    const int16_t *h = NULL;
+    const int weeks = g_to_now && M.d.history ? M.d.history(p->id, &h) : 0;
+    if (weeks || (!g_to_now && p->mine)) {
+        snprintf(t, sizeof t, "%s %+d", L("Growth:", "Crecimiento:"), weeks ? h[weeks - 1] : p->growth);
         say(c, 276, 221, 6.6f, t, 190, GOLD_TXT);
     }
-    const char *mode = g_to_now ? L("\x02 Up to today", "\x02 Hasta hoy") : L("\x02 Whole curve", "\x02 Curva completa");
+    const char *mode = g_to_now ? L("\x02 Actual", "\x02 Real") : L("\x02 Potential", "\x02 Potencial");
     say(c, 466 - c->ui->text_width(mode, 5.8f * c->u) / c->u, 221.5f, 5.8f, mode, 0, GREY);
 }
 

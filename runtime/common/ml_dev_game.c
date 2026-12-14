@@ -128,6 +128,24 @@ static void target_of(uint32_t root, const pes6_ml_dev *r, const pes6_db_player 
                          psp_read8(root + ML_WEEK), (p->position >> 4) == 0, out);
 }
 
+/* Into or out of the user's squad, carrying what he had earned. */
+static void set_squad(uint32_t root, pes6_ml_dev *r, const pes6_db_player *p, uint32_t id, int mine) {
+    if (id >= ML_IDS) return;
+    const int before = other_acc(root, id);
+    int acc = before;
+    pes6_ml_dev_transfer(r, (p->position >> 4) == 0, mine, &acc);
+    if (acc != before) psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, (uint16_t)acc);
+}
+
+/* Points over the disc's abilities today. */
+static int points_now(uint32_t root, const pes6_ml_dev *r, const pes6_db_player *p) {
+    uint8_t out[PES6_ML_STATS];
+    target_of(root, r, p, out);
+    int n = 0;
+    for (int i = 0; i < PES6_ML_STATS; i++) n += out[i] - r->base[i];
+    return n;
+}
+
 /* The growth into the live database, keeping each byte's high bit (the game's mark). */
 static void write_stats(uint32_t root, pes6_ml_dev *r, pes6_db_player *p) {
     uint8_t out[PES6_ML_STATS];
@@ -153,7 +171,7 @@ static void refresh_all(void) {
         if (!p) continue;
         pes6_ml_dev *r = pes6_ml_dev_find(id);
         refresh(r, p);
-        pes6_ml_dev_squad(r, id < ML_IDS && g_mine[id]);
+        set_squad(root, r, p, id, id < ML_IDS && g_mine[id]);
         write_stats(root, r, p);
     }
 }
@@ -178,7 +196,7 @@ static void apply_week(uint32_t root, int week) {
         pes6_ml_dev *r = record_for(p, id);
         if (!r) continue;
         refresh(r, p);
-        pes6_ml_dev_squad(r, g_mine[id]);
+        set_squad(root, r, p, id, g_mine[id]);
         if (g_mine[id]) {
             pes6_ml_dev_week(r, (p->position >> 4) == 0, week);
         } else if (!reborn(root, id)) {
@@ -188,6 +206,7 @@ static void apply_week(uint32_t root, int week) {
             psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, (uint16_t)acc);
         }
         write_stats(root, r, p);
+        pes6_ml_hist_push(id, points_now(root, r, p));
     }
 }
 
@@ -202,7 +221,7 @@ static void check_week(void) {
     const int next = week == last + 1 || (last >= 44 && week == 1);
     pes6_ml_dev_set_week(week);
     if (next) apply_week(root, week);
-    else refresh_all();
+    else { pes6_ml_hist_clear(); refresh_all(); }      /* a jump: another saved career */
     pes6_ml_dev_save(psp_io_root());
     if (g_log) fprintf(stderr, "[ml_dev] week %d%s\n", week, next ? " applied" : " noted");
 }
@@ -300,6 +319,7 @@ static void after_match(void) {
         const uint32_t root = psp_read32(ML_ROOT_PTR);
         if (id < ML_IDS) g_mine[id] = 1;
         refresh(r, p);
+        set_squad(root, r, p, id, 1);      /* before adding: joining resets the accumulators */
         pes6_ml_dev_match(r, (p->position >> 4) == 0, rating, g_goals_team[us] > g_goals_team[them]);
         write_stats(root, r, p);
         if (g_last_n < MAX_PLAYED) g_last[g_last_n++] = id;

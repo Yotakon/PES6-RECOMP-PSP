@@ -124,6 +124,64 @@ void pes6_ml_dev_squad(pes6_ml_dev *r, int in_squad) {
     r->joined = in_squad != 0;
 }
 
+void pes6_ml_dev_transfer(pes6_ml_dev *r, int keeper, int in_squad, int *other) {
+    if (!r || !other || !in_squad == !r->joined) return;
+    int sum = 0, n = 0;
+    for (int i = 0; i < PES6_ML_STATS; i++) {
+        if (!pes6_ml_dev_develops(i) || (i == PES6_ML_KEEPING && !keeper)) continue;
+        if (in_squad) r->acc[i] = (int16_t)clamp_acc(*other);
+        else { sum += r->acc[i]; n++; }
+    }
+    if (!in_squad && n) *other = sum / n;
+    pes6_ml_dev_squad(r, in_squad);
+}
+
+#define HIST_IDS 8192
+static int16_t g_hist[HIST_IDS][PES6_ML_HIST];
+static uint8_t g_hist_n[HIST_IDS];
+
+void pes6_ml_hist_push(uint32_t id, int points) {
+    if (id >= HIST_IDS) return;
+    if (g_hist_n[id] == PES6_ML_HIST)
+        memmove(g_hist[id], g_hist[id] + 1, (PES6_ML_HIST - 1) * sizeof g_hist[id][0]);
+    else g_hist_n[id]++;
+    g_hist[id][g_hist_n[id] - 1] = (int16_t)(points < -32000 ? -32000 : points > 32000 ? 32000 : points);
+}
+
+int pes6_ml_hist(uint32_t id, const int16_t **out) {
+    if (id >= HIST_IDS) return 0;
+    if (out) *out = g_hist[id];
+    return g_hist_n[id];
+}
+
+void pes6_ml_hist_clear(void) { memset(g_hist_n, 0, sizeof g_hist_n); }
+
+/* "MLH1", then per player with samples: u16 id, u8 count, count x s16. */
+static void hist_io(const char *io_root, int write) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/ml_hist.bin", io_root && *io_root ? io_root : ".");
+    FILE *f = fopen(path, write ? "wb" : "rb");
+    if (!f) return;
+    char magic[4] = { 'M', 'L', 'H', '1' };
+    if (write) {
+        fwrite(magic, 1, 4, f);
+        for (unsigned id = 0; id < HIST_IDS; id++) {
+            const uint16_t k = (uint16_t)id;
+            if (!g_hist_n[id]) continue;
+            fwrite(&k, 2, 1, f);
+            fwrite(&g_hist_n[id], 1, 1, f);
+            fwrite(g_hist[id], 2, g_hist_n[id], f);
+        }
+    } else if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "MLH1", 4)) {
+        uint16_t id;
+        uint8_t n;
+        while (fread(&id, 2, 1, f) == 1 && fread(&n, 1, 1, f) == 1 && id < HIST_IDS && n <= PES6_ML_HIST &&
+               fread(g_hist[id], 2, n, f) == n)
+            g_hist_n[id] = n;
+    }
+    fclose(f);
+}
+
 int pes6_ml_dev_exp(const pes6_ml_dev *r, int stat) {
     if (!r || !pes6_ml_dev_develops(stat)) return 0;
     return (r->acc[stat] % 100 + 100) % 100;
@@ -257,6 +315,8 @@ int pes6_ml_dev_load(const char *io_root) {
     memset(&D, 0, sizeof D);
     memset(g_index, 0, sizeof g_index);
     g_week = 0;
+    pes6_ml_hist_clear();
+    hist_io(io_root, 0);
     char path[1024];
     g_full = 0;
     snprintf(path, sizeof path, "%s/ml_curves.bin", io_root && *io_root ? io_root : ".");
@@ -298,6 +358,7 @@ int pes6_ml_dev_load(const char *io_root) {
 }
 
 int pes6_ml_dev_save(const char *io_root) {
+    hist_io(io_root, 1);
     char path[1024], tmp[1024];
     path_of(path, sizeof path, io_root);
     snprintf(tmp, sizeof tmp, "%s.tmp", path);

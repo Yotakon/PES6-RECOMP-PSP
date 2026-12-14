@@ -104,6 +104,14 @@ Falta: base de los retirados que vuelven (`0xAF1F50`; se dejan como los tiene el
 descanso/entrenamiento (`0xAF46E0`), condición, nota real del juego (`0x08EA1BB8`), sueldos.
 Sin probar en partido; que `+8` esté libre y que la PSP use el mismo calendario no está confirmado.
 
+### Potencial y real
+
+- La curva es el **potencial**. El triángulo cambia a **Real**: puntos ganados sobre los del disco,
+  una muestra por semana jugada (`ml_hist.bin`, 90 semanas).
+- Al fichar o vender, lo ganado se conserva (acumulador único ↔ 23 acumuladores). Es una decisión
+  del port, no una regla de PS2.
+- Sin modelar: lesiones y fatiga (no localizadas en la PSP). Los de la máquina suben jueguen o no.
+
 ## La pantalla: "Puntos de experiencia"
 
 La referencia es la pantalla nativa de la saga (PS2/PSP): a la izquierda la lista de los que

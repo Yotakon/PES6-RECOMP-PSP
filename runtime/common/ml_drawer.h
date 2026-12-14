@@ -29,6 +29,7 @@ typedef struct {
     int n;
     const int16_t *(*curve)(int curve);     /* 30 entries, ages 17..46; NULL without the curves */
     const char *(*team_name)(int team);
+    int (*history)(int id, const int16_t **points);     /* what really happened, week by week; may be NULL */
 } md_data;
 
 enum { MD_TAB_RESULTS, MD_TAB_CURVE, MD_TAB_MARKET, MD_TABS };
