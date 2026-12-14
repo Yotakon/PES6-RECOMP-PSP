@@ -38,6 +38,10 @@ PES6_HOOK(screen_fade, "EBOOT.elf", 0x08820788u, "screen: fade in or out by a sp
 /* renderer: draws one model instance (model, ?, 4x4 matrix) in a display list of its own,
  * run there and then; faces.c knows from it which player is being drawn */
 PES6_HOOK(model_render, "EBOOT.elf", 0x08816418u, "renderer: one model instance")
+/* renderer: draws a model hung from a player's node (a0 = model, a1 = instance, a2 = bone): his hair
+ * among them. The loop at 0x08827124 calls it right after the node's model_render, so faces.c knows
+ * whose it is and hides the game's hair under an imported one (docs/49) */
+PES6_HOOK(model_render_attached, "EBOOT.elf", 0x08816384u, "renderer: a model hung from a player's node")
 /* (model, instance): adds the instance's morph weights (floats at *(instance+0x18), one per target,
  * model+0x4C of them) to the model's vertices. Faces have 15, hands 9. model_render calls it; faces.c
  * reads the weights so an imported head makes the same gestures (docs/49) */

@@ -511,7 +511,7 @@ out:
 /* HAIRSIG-END */
 
 /* Los bytes que ocupa el modelo si es ese pelo, o 0. */
-static uint32_t hair_sig_match(const hair_sig *s, uint32_t model) {
+static uint32_t hair_sig_match(const hair_sig *s, uint32_t model, int vertices) {
     const uint32_t *h = s->ok ? (const uint32_t *)psp_mem_ptr(model + 0x20, 8) : NULL;
     if (!h || h[0] != s->n || h[1] != s->first) return 0;
     uint32_t at = s->first;
@@ -519,7 +519,7 @@ static uint32_t hair_sig_match(const hair_sig *s, uint32_t model) {
         const uint32_t *c = (const uint32_t *)psp_mem_ptr(model + at, 0x14);
         if (!c || c[0] != s->c[k].size || c[4] != s->c[k].id) return 0;
         const void *v = psp_mem_ptr(model + at + s->c[k].vb, 64);
-        if (!v || memcmp(v, s->c[k].v, 64)) return 0;
+        if (!v || (vertices && memcmp(v, s->c[k].v, 64))) return 0;
         at += s->c[k].size;
     }
     return at;
@@ -550,7 +550,8 @@ static void hide_game_hair(uint32_t model, int current) {
             hair_sig_read(s, hid);
             fprintf(stderr, "[faces] jugador %d: pelo del juego %d %s\n", m->id, hid, s->ok ? "leido" : "ilegible");
         }
-        const uint32_t len = hair_sig_match(s, model);
+        /* con el dueño sabido bastan los trozos; sin dueño, tambien los vertices */
+        const uint32_t len = hair_sig_match(s, model, current < 0);
         if (!len) continue;
         if (current < 0) {
             int others = 0;
@@ -567,12 +568,22 @@ static void hide_game_hair(uint32_t model, int current) {
     }
 }
 
-int pes6_faces_own_hair(int id) {
-    const char *pelo = getenv("PES6_PELO");
-    if (pelo && *pelo == '0') return 0;
-    if (!F.inited) faces_load();
-    const pes6_mesh *m = F.on ? pes6_mesh_for_player(id) : NULL;
-    return m && m->hair;
+/* Lo que cuelga del jugador que se acaba de dibujar (g_morph_player): si es su pelo, se oculta. */
+static void faces_model_render_attached(void) {
+    const uint32_t model = psp_cpu.r[4];
+    if (F.on && g_morph_player >= 0 && pes6_mesh_for_player(g_morph_player)) {
+        const uint32_t *h = (const uint32_t *)psp_mem_ptr(model + 0x20, 8);
+        static uint32_t seen[24];
+        static int nseen;
+        int k = 0;
+        while (k < nseen && seen[k] != model) k++;
+        if (h && k == nseen && nseen < 24) {          /* para el registro: cada modelo, una vez */
+            seen[nseen++] = model;
+            fprintf(stderr, "[faces] jugador %d: modelo colgado de %u trozos\n", g_morph_player, h[0]);
+        }
+        hide_game_hair(model, g_morph_player);
+    }
+    psp_orig_model_render_attached();
 }
 
 static void faces_model_render(void) {
@@ -649,6 +660,7 @@ void pes6_faces_init(void) {
     const char *near = getenv("PES6_FACE_NEAR");     /* measured: 0.25-1.5 in play, 2-14 in close-ups */
     F.near = near && *near ? (float)atof(near) : 1.75f;
     psp_hook_model_render = faces_model_render;
+    psp_hook_model_render_attached = faces_model_render_attached;
     psp_hook_model_morph = faces_model_morph;
     pes6_ge_set_tex_swap(faces_swap);
     pes6_ge_set_mesh(faces_mesh);
