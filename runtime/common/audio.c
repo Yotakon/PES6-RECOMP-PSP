@@ -33,6 +33,7 @@
 #define FORMAT_MONO   0x10u
 #define CATCHUP_USEC  250000u         /* lateness a channel may make up */
 #define PREBUFFER     6144u           /* frames queued before a channel plays (~139 ms) */
+#define MAX_LEAD      8820u           /* most frames a refill asks ahead (200 ms, under CATCHUP_USEC) */
 #define RECOVER_NEED  1024u           /* queued frames needed to restart after running dry (~23 ms) */
 #define RELEASE_FADE  512             /* ~12 ms fade when the game releases a channel */
 #define REUSE_FADE    256             /* ~6 ms fade of the old tail when a channel is reserved again */
@@ -46,6 +47,7 @@ typedef struct {
     uint32_t len;                    /* frames per output call */
     uint32_t format;
     uint64_t busy_until;             /* guest usec when the queued audio ends */
+    uint32_t stream_frames;          /* guest side: frames output since the reserve (saturates) */
     int16_t  ring[RING_FRAMES * 2];
     atomic_uint wr, rd;              /* frame counters; guest writes, host reads */
     int      primed;                 /* host side: playing, not (re)buffering */
@@ -138,11 +140,38 @@ static void emit(channel *c, const int16_t *pcm, uint32_t n) {
     atomic_store(&c->wr, wr + n);
 }
 
+/* Frames a channel keeps queued ahead of the device, from the latency setting. */
+static uint32_t base_cushion(void) {
+    if (pes6_settings_current.latency == LATENCY_LOW) return PREBUFFER / 2;
+    if (pes6_settings_current.latency == LATENCY_HIGH) return PREBUFFER * 2;
+    return PREBUFFER;
+}
+
+/* The cushion is only built when a stream starts; a long stall or a device clock slightly faster
+ * than ours used it up for good, and every late block after that was a cut. Keep the ring level
+ * from the producer side: when it is low, date this block back so the game delivers the missing
+ * ones at once (as it already does to catch up a short delay); when it has grown far past the
+ * cushion (slower device clock), let each block last a little longer. */
+static uint64_t pace(const channel *c, uint64_t start, uint64_t now, uint64_t *dur) {
+    if (!atomic_load(&g_sink)) return start;          /* headless runs stay deterministic */
+    uint32_t target = base_cushion();
+    if (target > MAX_LEAD) target = MAX_LEAD;
+    if (c->stream_frames < 2 * target) return start;  /* still starting: the host primes it */
+    const uint32_t queued = atomic_load(&c->wr) - atomic_load(&c->rd);
+    if (queued < target / 2) {          /* counts the block just appended */
+        const uint64_t lead = (uint64_t)(target - queued) * 1000000ull / RATE;
+        if (now > lead && now - lead < start) return now - lead;
+    } else if (queued > 3 * target) {
+        *dur += *dur / 100;
+    }
+    return start;
+}
+
 /* Common body of the output calls. Returns the guest result. */
 static uint32_t output(channel *c, uint32_t lvol, uint32_t rvol, uint32_t buf, int blocking) {
     if (!c) return ERROR_AUDIO_INVALID_CH;
     const uint32_t n = c->len && c->len <= MAX_BLOCK ? c->len : 256;
-    const uint64_t dur = (uint64_t)n * 1000000ull / RATE;
+    uint64_t dur = (uint64_t)n * 1000000ull / RATE;
     uint64_t now = psp_time_usec();
     if (c->busy_until > now && !blocking) return ERROR_AUDIO_CHANNEL_BUSY;
 
@@ -169,7 +198,9 @@ static uint32_t output(channel *c, uint32_t lvol, uint32_t rvol, uint32_t buf, i
      * after a real pause (loading, a stopped stream) does the timeline
      * restart from now. */
     now = psp_time_usec();
-    const uint64_t start = c->busy_until > now || now - c->busy_until < CATCHUP_USEC ? c->busy_until : now;
+    uint64_t start = c->busy_until > now || now - c->busy_until < CATCHUP_USEC ? c->busy_until : now;
+    start = pace(c, start, now, &dur);
+    if (c->stream_frames < RING_FRAMES) c->stream_frames += n;
     c->busy_until = start + dur;
     if (start > now) psp_thread_sleep_usec(start - now);   /* until the previous block ends */
     return n;
@@ -211,6 +242,7 @@ static void hle_ChReserve(void) {
     c->len = psp_arg(1);
     c->format = psp_arg(2);
     c->busy_until = 0;
+    c->stream_frames = 0;
     atomic_store_explicit(&c->reset_req, 1, memory_order_release);
     psp_ret((uint32_t)ch);
 }
@@ -414,9 +446,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
              * out what is left. */
             c->idle_pulls = wr == c->idle_wr ? c->idle_pulls + 1 : 0;
             c->idle_wr = wr;
-            uint32_t cushion = PREBUFFER;
-            if (pes6_settings_current.latency == LATENCY_LOW) cushion /= 2;
-            else if (pes6_settings_current.latency == LATENCY_HIGH) cushion *= 2;
+            uint32_t cushion = base_cushion();
             if (atomic_load(&g_boost_until_us) > host_usec_now()) cushion *= 2;  /* a load is stalling the guest */
             if (!c->primed) {
                 if (n == 0) continue;
@@ -451,7 +481,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
                 /* PPSSPP's AudioSyncMode RESAMPLE: if the emulated clock and the device drift apart, read
                  * the ring slightly faster or slower instead of letting it run dry or build up. At the
                  * nominal rate (ratio 1) the samples go through untouched, which is the normal case. */
-                const float fill = (float)take;
+                const float fill = (float)n;              /* what is queued, not just this callback's share */
                 float want = 1.0f;
                 if (fill < (float)cushion * 0.8f) want = 0.998f;
                 else if (fill > (float)cushion * 1.4f) want = 1.002f;

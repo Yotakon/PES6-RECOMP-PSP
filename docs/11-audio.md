@@ -329,3 +329,18 @@ Vulkan 1440×816, 60 Hz, latencia normal, `PES6_PS2BODY=1`; `pes6.log`:
   porque el contador anterior no contaba los vaciados completos (`n == 0`), solo `0 < n < chunk`.
   Es coherente con los chasquidos oídos: el arreglo de `audio.c` ya cuenta también `n == 0` y
   registra cada episodio con `PES6_AUDIO_LOG=1`.
+
+## 14/12/2026 — el colchón no se recuperaba tras un atasco largo
+
+El colchón (`PREBUFFER`) solo se formaba al empezar un stream. Tras un atasco de 250 ms o más (la línea de
+tiempo se reinicia) o con un reloj de salida algo más rápido que el del juego, el anillo quedaba en
+~1000–2300 muestras para siempre y cada bloque tarde era otro corte.
+
+Arreglo (`pace` en `audio.c`, lado del emisor): si la cola baja de media reserva, el bloque se fecha atrás
+y el juego entrega seguidos los que faltan (como ya hace al recuperar un retraso corto); si pasa de tres
+reservas, cada bloque dura un 1 % más. Sin salida de audio no actúa. De paso, el remuestreo opcional mide
+la cola completa y no solo la parte del callback.
+
+Simulado en PC (salida de 882 muestras, temblor del emisor de hasta 30 ms, latencia normal; no probado en
+teléfono), bloques de 1024: atasco de 400 ms, 11 cortes → 1; deriva de +300 ppm en 15 min, 128 → 0.
+El silencio del propio atasco (lo que dura menos el colchón) sigue: el juego no produce mientras está parado.
