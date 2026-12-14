@@ -2258,6 +2258,9 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (slot < 4 && !(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
             g_face_done |= 1u << slot;
             drawable = 0;
+            /* con pelo propio, lo que quede de esta instancia (el pelo del juego) sobra; solo cuando
+             * ya se sustituyeron las cuatro piezas */
+            if (face->hair && (g_face_done & 0xFu) == 0xFu) g_mesh_skip = 1;
         } else if (face && slot > 0) {  /* malla entera: los ojos y la boca del juego sobran */
             drawable = 0;
         }
@@ -2413,7 +2416,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             }
         }
 
-        if (!sub) {
+        if (!sub && drawable) {    /* drawable = 0: la pieza del juego la sustituye la malla */
 #ifdef PES6_HAVE_GL
             if (G.on) gl_draw(&c, type, n);
             else
