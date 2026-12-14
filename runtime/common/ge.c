@@ -1987,7 +1987,7 @@ static int g_mesh_skipped;
 static float g_morph_w[15];             /* gestos de la cara que se dibuja (pes6_ge_morph_weights) */
 static int g_morph_on = 1;              /* PES6_MORPH=0 */
 static int g_mesh_env = -1;
-static struct { uint32_t lo, hi, slot; } g_face[4];   /* trozos de la cabeza que se dibuja */
+static struct { uint32_t lo, hi, slot; } g_face[5];   /* trozos de la cabeza que se dibuja */
 static int g_nface;
 static unsigned g_face_done;                          /* ranuras ya sustituidas */
 static float g_mesh_scale = 1.0f / 32768.0f;
@@ -2010,9 +2010,9 @@ void pes6_ge_mesh_model_start(void) {
 }
 void pes6_ge_face_part(uint64_t range, uint64_t slot) {
     if (slot >> 8) { g_nface = 0; g_face_done = 0; }       /* primer trozo de una cabeza */
-    if (g_nface >= 4) return;
+    if (g_nface >= 5) return;
     g_face[g_nface].lo = (uint32_t)range; g_face[g_nface].hi = (uint32_t)(range >> 32);
-    g_face[g_nface++].slot = (uint32_t)slot & 3;
+    g_face[g_nface++].slot = (uint32_t)slot & 7;
 }
 static int face_slot(uint32_t vaddr) {
     for (int i = 0; i < g_nface; i++)
@@ -2255,7 +2255,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         const pes6_ge_mesh *face = slot >= 0 ? g_mesh(PES6_ANY_TEX, 0, 0) : NULL;
         const int by_part = face && face->part[0] + face->part[1] + face->part[2] > 0;
         if (by_part) {                  /* pieza a pieza: cada una en lugar de la del juego */
-            if (!(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
+            if (slot < 4 && !(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
             g_face_done |= 1u << slot;
             drawable = 0;
         } else if (face && slot > 0) {  /* malla entera: los ojos y la boca del juego sobran */

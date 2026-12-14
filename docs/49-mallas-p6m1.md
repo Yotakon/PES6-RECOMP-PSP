@@ -461,3 +461,6 @@ escala de UV vigentes. Las orejas van con la cabeza y el atlas de PC. Sin probar
 **Por defecto** se escribe el bloque `PART` (la lógica de `Converter.kt`, rama `app-android` de
 `PES-XBOX-face-converter`: piezas 102/115/118 con sus UV de plantilla y texturas del juego). El pelo
 (`hair/`) se mezcla por alfa. `--ojos-propios` dibuja la malla entera con su atlas. Sin probar en partido.
+
+La cabeza de PSP tiene 4 o 5 trozos (651 de las 1047 caras tienen 5): la pieza se reconoce por su id
+(17 ojos, 81 cuencas, 16 boca, 83 segundo trozo de cara, el resto cabeza), no por su posicion.

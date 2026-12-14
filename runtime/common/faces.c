@@ -378,15 +378,18 @@ static void faces_model_morph(void) {
         }
         pes6_ge_post(pes6_ge_morph_weights, q[0], q[1]);
     }
-    /* la cabeza deformable: sus 4 trozos y la ranura de cada uno (0 cabeza, 1 ojos, 2 cuencas, 3 boca) */
+    /* La cabeza deformable tiene 4 o 5 trozos segun la cara. La pieza se reconoce por su id (+0x10):
+     * 17 ojos, 81 cuencas, 16 boca, 83 un segundo trozo de cara (se oculta); el resto es la cabeza.
+     * Ranura que se manda: 0 cabeza, 1 ojos, 2 cuencas, 3 boca, 4 ocultar. */
     const uint32_t *hd = (const uint32_t *)psp_mem_ptr(model + 0x20, 8);
-    if (w && hd && hd[0] == 4) {
+    if (w && hd && (hd[0] == 4 || hd[0] == 5)) {
         uint32_t at_chunk = model + hd[1];
-        for (int k = 0; k < 4; k++) {
+        for (uint32_t k = 0; k < hd[0]; k++) {
             const uint32_t *ch = (const uint32_t *)psp_mem_ptr(at_chunk, 0x38);
             if (!ch || ch[0] < 0x38 || ch[0] > 0x10000) break;
             const uint32_t lo = at_chunk & 0x0FFFFFFFu;
-            pes6_ge_post(pes6_ge_face_part, lo | (uint64_t)(lo + ch[0]) << 32, ch[13] | (k ? 0 : 0x100));
+            pes6_ge_post(pes6_ge_face_part, lo | (uint64_t)(lo + ch[0]) << 32, (ch[4] == 17u ? 1u : ch[4] == 81u ? 2u : ch[4] == 16u ? 3u : ch[4] == 83u ? 4u : 0u) |
+                                              (k ? 0u : 0x100u));
             at_chunk += ch[0];
         }
     }
