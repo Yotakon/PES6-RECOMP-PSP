@@ -464,3 +464,6 @@ escala de UV vigentes. Las orejas van con la cabeza y el atlas de PC. Sin probar
 
 La cabeza de PSP tiene 4 o 5 trozos (651 de las 1047 caras tienen 5): la pieza se reconoce por su id
 (17 ojos, 81 cuencas, 16 boca, 83 segundo trozo de cara, el resto cabeza), no por su posicion.
+
+Textura HD sobre la cara del juego: `faces/map.txt` con `ID,"nombre.bin"` y `faces/nombre.png`
+(mas grande que 32x64). Con `ID,"nombre.mesh"` el PNG es el atlas de la malla.

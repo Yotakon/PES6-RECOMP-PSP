@@ -17,6 +17,7 @@
 #include "ge.h"
 #include "ps2body.h"
 #include "mesh.h"
+#include "png.h"
 #include "pes6_game.h"
 
 #include <psprecomp/cpu.h>
@@ -34,7 +35,7 @@
 
 /* A player's face, loaded when first drawn and then kept (the GL backend may still hold the
  * texels by this pointer); px NULL: not loaded yet, w < 0: unreadable. */
-typedef struct { int id; int w, h; uint32_t *px; } face_tex;
+typedef struct { int id; int w, h; uint32_t *px; char *png; } face_tex;
 
 static struct {
     int inited, on;
@@ -77,6 +78,34 @@ static uint32_t *read_pam(const char *path, int *w, int *h) {
 }
 
 /* The version's faces/ (the same mods directory and version as texture replacement, ge.c). */
+/* faces/map.txt: <id jugador>,"<cara>.bin": la textura de ese jugador es <cara>.png (cualquier tamano
+ * mayor que el del juego). Las lineas .mesh las lee mesh.c, con su propia textura. */
+static void faces_map(void) {
+    char path[700], line[512];
+    snprintf(path, sizeof path, "%s/map.txt", F.dir);
+    FILE *f = fopen(path, "r");
+    while (f && fgets(line, sizeof line, f)) {
+        int id = -1;
+        char name[256];
+        if (sscanf(line, " %d , \"%255[^\"]\"", &id, name) != 2 &&
+            sscanf(line, " %d , %255[^,\r\n]", &id, name) != 2) continue;
+        char *dot = strrchr(name, '.');
+        if (id < 0 || !dot || strncmp(dot, ".bin", 4)) continue;
+        *dot = 0;
+        char png[700];
+        snprintf(png, sizeof png, "%s/%s.png", F.dir, name);
+        FILE *t = fopen(png, "rb");
+        if (!t) continue;
+        fclose(t);
+        face_tex *n = realloc(F.faces, sizeof *n * (size_t)(F.nfaces + 1));
+        if (!n) break;
+        F.faces = n;
+        F.faces[F.nfaces++] = (face_tex){ .id = id, .png = strdup(png) };
+        fprintf(stderr, "[faces] %d -> %s (map.txt)\n", id, png);
+    }
+    if (f) fclose(f);
+}
+
 static void faces_load(void) {
     F.inited = 1;
     const char *off = getenv("PES6_FACES");          /* PES6_FACES=0: the game's own faces */
@@ -96,6 +125,7 @@ static void faces_load(void) {
         F.faces[F.nfaces++] = (face_tex){ .id = atoi(line) };
     }
     if (f) fclose(f);
+    faces_map();
     qsort(F.faces, (size_t)F.nfaces, sizeof *F.faces, face_cmp);
     /* heads from the mods (the .mesh files): the player tracking is needed even without index.txt */
     F.on = F.nfaces > 0 || pes6_mesh_count() > 0;
@@ -108,7 +138,7 @@ static face_tex *face_of(int id) {
     if (t && !t->px && t->w >= 0) {
         char path[700];
         snprintf(path, sizeof path, "%s/%d.pam", F.dir, id);
-        t->px = read_pam(path, &t->w, &t->h);
+        t->px = t->png ? pes6_png_load(t->png, &t->w, &t->h) : read_pam(path, &t->w, &t->h);
         if (!t->px) t->w = -1;
     }
     return t && t->px ? t : NULL;
