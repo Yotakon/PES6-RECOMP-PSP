@@ -89,9 +89,12 @@ static int collect(void) {
         m->pos = (uint8_t)(p->position >> 4);
         const uint8_t cv = ((const uint8_t *)p)[0x56];
         m->curve = cv ? (uint8_t)(cv - 1) : 0;
-        for (int k = 0; k < 19 && p->name[k]; k++) {
+        size_t o = 0;
+        for (int k = 0; k < 19 && p->name[k] && o + 3 < sizeof m->name; k++) {
             const uint16_t ch = p->name[k];
-            m->name[k] = ch >= 32 && ch < 127 ? (char)ch : ' ';
+            if (ch < 32 || (ch >= 127 && ch < 160) || ch > 0xFF) m->name[o++] = ' ';
+            else if (ch < 128) m->name[o++] = (char)ch;
+            else { m->name[o++] = (char)(0xC0 | ch >> 6); m->name[o++] = (char)(0x80 | (ch & 0x3F)); }
         }
         const pes6_ml_dev *r = m->mine ? pes6_ml_dev_find(id) : NULL;
         if (r) m->growth = (int16_t)pes6_ml_dev_growth(r);

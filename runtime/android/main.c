@@ -74,6 +74,7 @@ void pes6_vk_set_cache(const char *path);
 #include "ml_dev_screen.h"
 #include "savemenu.h"
 #include "ml_drawer.h"
+#include "ui_layout.h"
 #include "ps2body.h"
 #include "kserv.h"
 #include "kits.h"
@@ -1320,7 +1321,8 @@ static void ov_quad(float cx, float cy, float hw, float hh, int shape, int press
 #define ICON_CELL 64
 #define ICON_COLS (FLOW_FONT_W / ICON_CELL)
 #define ICON_SPAN 1.15f                       /* a cell goes from -ICON_SPAN to ICON_SPAN */
-#define ATLAS_H   (FLOW_FONT_H + ICON_CELL * ((FI_COUNT + ICON_COLS - 1) / ICON_COLS))
+#define UI_Y      (FLOW_FONT_H + ICON_CELL * ((FI_COUNT + ICON_COLS - 1) / ICON_COLS))
+#define ATLAS_H   (UI_Y + UI_ATLAS_H)        /* FLOW's letters, its icons, the menu's letters */
 
 static unsigned char *atlas_make(void) {
     unsigned char *a = (unsigned char *)calloc(FLOW_FONT_W, ATLAS_H);
@@ -1335,6 +1337,7 @@ static unsigned char *atlas_make(void) {
                 a[(size_t)(FLOW_FONT_H + i / ICON_COLS * ICON_CELL + y) * FLOW_FONT_W + i % ICON_COLS * ICON_CELL + x] =
                     (unsigned char)(d <= 0 ? 0 : d >= 1 ? 255 : d * 255);
             }
+    ui_atlas(a + (size_t)UI_Y * FLOW_FONT_W, FLOW_FONT_W);
     return a;
 }
 
@@ -1435,6 +1438,31 @@ static float ov_text_width(const char *s, float cap) {
     return w;
 }
 
+/* The pre-game menu's lettering (ui_layout.h), upper and lower case, `cap` pixels of capital
+ * height from (x, y) as the top left. */
+static float ov_ui_text(float x, float y, float cap, const char *s, float r, float g, float b, float a) {
+    static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
+    const float k = cap / UI_FONT_CAP;
+    float pen = x;
+    while (*s) {
+        const int i = ui_index(ui_next(&s));
+        const ui_glyph *q = &UI_GLYPHS[i];
+        if (q->w && OV.n + 6 <= (int)(sizeof OV.v / sizeof OV.v[0])) {
+            const float u0 = (float)(i % UI_CELL_COLS * UI_CELL_W) / FLOW_FONT_W;
+            const float v0 = (float)(UI_Y + i / UI_CELL_COLS * UI_CELL_H) / ATLAS_H;
+            for (int c = 0; c < 6; c++) {
+                ov_vert *o = &OV.v[OV.n++];
+                o->x = pen + ((float)q->ox + X[c] * q->w) * k; o->y = y + cap + ((float)q->oy + Y[c] * q->h) * k;
+                o->u = u0 + X[c] * q->w / FLOW_FONT_W; o->v = v0 + Y[c] * q->h / ATLAS_H;
+                o->r = r; o->g = g; o->b = b;
+                o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = a;
+            }
+        }
+        pen += q->adv * k;
+    }
+    return pen - x;
+}
+
 static void ov_submit(void);
 
 /* ---- the ball preview of the strip screen (docs/45) ---------------------- */
@@ -1533,30 +1561,6 @@ static void minikit_draw(void) {
 #endif
 }
 
-/* The label's lettering is the FLOW font (A-Z 0-9): upper case, accents to their base letter and
- * anything else a space. */
-static void ball_label(char *out, size_t cap, const char *name) {
-    static const struct { const char *from; char to; } ACC[] = {
-        { "\xC3\xA1", 'A' }, { "\xC3\xA9", 'E' }, { "\xC3\xAD", 'I' }, { "\xC3\xB3", 'O' }, { "\xC3\xBA", 'U' },
-        { "\xC3\xBC", 'U' }, { "\xC3\xB1", 'N' }, { "\xC3\x81", 'A' }, { "\xC3\x89", 'E' }, { "\xC3\x8D", 'I' },
-        { "\xC3\x93", 'O' }, { "\xC3\x9A", 'U' }, { "\xC3\x91", 'N' }, { "\xC2\xBA", ' ' }, { "\xC2\xAA", ' ' },
-    };
-    size_t j = 0;
-    for (const char *p = name; *p && j + 1 < cap; ) {
-        char c = *p;
-        int used = 1;
-        for (size_t i = 0; i < sizeof ACC / sizeof ACC[0]; i++)
-            if (!strncmp(p, ACC[i].from, strlen(ACC[i].from))) { c = ACC[i].to; used = (int)strlen(ACC[i].from); break; }
-        p += used;
-        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-        const int ok = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.';
-        if (!ok && c != ' ') c = ' ';
-        if (c == ' ' && (j == 0 || out[j - 1] == ' ')) continue;
-        out[j++] = c;
-    }
-    while (j && out[j - 1] == ' ') j--;
-    out[j] = 0;
-}
 
 /* In scene 4, on the strip screen (the game drawing the players, pes6_faces_menu_model), the ball of
  * balls/map.txt turns below the kits. PES6_BALL_PREVIEW=1 shows it on any scene-4 screen; =0 hides it. */
@@ -1614,17 +1618,23 @@ static void ball_preview_draw(void) {
 
 /* One row: title, the choice, and a button at each end. */
 static void selector_row(float y, int lit, const char *title, const char *name, float a) {
-    const float W = (float)g_w, u = (float)g_h / 272.0f;
-    char label[64];
-    ball_label(label, sizeof label, name ? name : L("GAME", "JUEGO"));
-    ov_rect(W * 0.5f - 106.0f * u, y, 212.0f * u, 23.0f * u, 1.0f, 1.0f, 1.0f, (lit ? 0.22f : 0.07f) * a);
-    ov_text(W * 0.5f - 98.0f * u, y + 6.0f * u, 9.0f * u, "-", 1, 1, 1, a);
-    ov_text(W * 0.5f + 92.0f * u, y + 6.0f * u, 9.0f * u, "+", 1, 1, 1, a);
-    ov_text((W - ov_text_width(title, 4.8f * u)) * 0.5f, y + 2.0f * u, 4.8f * u, title, 0.65f, 0.65f, 0.68f, a);
+    const float W = (float)g_w, u = (float)g_h / 272.0f, x = W * 0.5f - 106.0f * u;
+    const char *label = name ? name : L("From the game", "Del juego");
+    if (lit) ov_rect(x, y, 212.0f * u, 23.0f * u, 0.980f, 0.902f, 0.157f, a);        /* the menu's gold */
+    else {
+        ov_rect(x, y, 212.0f * u, 23.0f * u, 0.075f, 0.068f, 0.047f, a);
+        ov_rect(x, y, 212.0f * u, u, 0.745f, 0.588f, 0.078f, a);
+        ov_rect(x, y + 22.0f * u, 212.0f * u, u, 0.745f, 0.588f, 0.078f, a);
+    }
+    const float ir = lit ? 0.0f : 0.930f, ig = lit ? 0.0f : 0.910f, ib = lit ? 0.0f : 0.840f;
+    ov_ui_text(W * 0.5f - 98.0f * u, y + 7.0f * u, 9.0f * u, "-", ir, ig, ib, a);
+    ov_ui_text(W * 0.5f + 92.0f * u, y + 7.0f * u, 9.0f * u, "+", ir, ig, ib, a);
+    ov_ui_text((W - ui_width(title, 4.8f * u)) * 0.5f, y + 3.0f * u, 4.8f * u, title,
+               lit ? 0.0f : 0.745f, lit ? 0.0f : 0.588f, lit ? 0.0f : 0.078f, a);
     float cap = 7.0f * u;
-    const float wide = ov_text_width(label, cap);
-    if (wide > 130.0f * u) cap *= 130.0f * u / wide;
-    ov_text((W - ov_text_width(label, cap)) * 0.5f, y + 11.0f * u, cap, label, 0.97f, 0.97f, 0.95f, a);
+    const float wide = ui_width(label, cap);
+    if (wide > 150.0f * u) cap *= 150.0f * u / wide;
+    ov_ui_text((W - ui_width(label, cap)) * 0.5f, y + 12.0f * u, cap, label, ir, ig, ib, a);
 }
 
 /* The drawer; the choices are put in place from the menus. Entering and leaving the screen it
@@ -1658,12 +1668,12 @@ static void selector_draw(void) {
     }
     ov_rect(left, top + r, SEL_W * u, H - top - r, 0, 0, 0, a);
     /* the handle: a long line with round ends */
-    ov_rect(W * 0.5f - 28.0f * u, top + 4.0f * u, 56.0f * u, 3.0f * u, 0.85f, 0.85f, 0.87f, a);
-    ov_rect(W * 0.5f - 29.0f * u, top + 4.7f * u, u, 1.6f * u, 0.85f, 0.85f, 0.87f, a);
-    ov_rect(W * 0.5f + 28.0f * u, top + 4.7f * u, u, 1.6f * u, 0.85f, 0.85f, 0.87f, a);
+    ov_rect(W * 0.5f - 28.0f * u, top + 4.0f * u, 56.0f * u, 3.0f * u, 0.941f, 0.843f, 0.196f, a);
+    ov_rect(W * 0.5f - 29.0f * u, top + 4.7f * u, u, 1.6f * u, 0.941f, 0.843f, 0.196f, a);
+    ov_rect(W * 0.5f + 28.0f * u, top + 4.7f * u, u, 1.6f * u, 0.941f, 0.843f, 0.196f, a);
     if (g_sel.t > 0.0f) {
-        selector_row(top + 14.0f * u, g_sel.row == 0, L("BALL", "BALON"), pes6_balls_name(), a);
-        selector_row(top + 39.0f * u, g_sel.row == 1, L("STADIUM", "ESTADIO"), pes6_stadiums_name(), a);
+        selector_row(top + 14.0f * u, g_sel.row == 0, L("Ball", "Balón"), pes6_balls_name(), a);
+        selector_row(top + 39.0f * u, g_sel.row == 1, L("Stadium", "Estadio"), pes6_stadiums_name(), a);
     }
     ov_submit();
     OV.n = 0;
@@ -2119,7 +2129,7 @@ static void drawer_draw(void) {
     if (!OV.prog) ov_init();
     if (!OV.tex) font_init();
     OV.n = 0;
-    const ml_dev_ui ui = { ov_rect, ov_text, ov_text_width, g_w, g_h };
+    const ml_dev_ui ui = { ov_rect, ov_ui_text, ui_width, g_w, g_h };
     if (open) pes6_md_draw(&ui);
     else pes6_md_draw_handle(&ui);
     ov_submit();

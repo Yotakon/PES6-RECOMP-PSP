@@ -20,7 +20,7 @@ typedef struct {
     uint8_t  age, curve, pos, mine, played;
     uint8_t  rating;            /* last match */
     int16_t  gain, growth;      /* points: last match, and in all */
-    char     name[20];
+    char     name[40];          /* UTF-8 */
 } md_player;
 
 /* What the host knows and the drawer asks for. */

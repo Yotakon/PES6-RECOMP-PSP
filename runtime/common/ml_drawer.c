@@ -28,24 +28,24 @@
 /* ---- countries (the game's numbers) ---------------------------------------- */
 
 static const char *const NATION[] = {
-    "Austria", "Belgica", "Bulgaria", "Croacia", "Chequia", "Dinamarca", "Inglaterra", "Finlandia",
-    "Francia", "Alemania", "Grecia", "Hungria", "Irlanda", "Italia", "Letonia", "Holanda",
-    "Irlanda del Norte", "Noruega", "Polonia", "Portugal", "Rumania", "Rusia", "Escocia",
-    "Serbia y Montenegro", "Eslovaquia", "Eslovenia", "Espana", "Suecia", "Suiza", "Turquia",
-    "Ucrania", "Gales", "Angola", "Camerun", "Costa de Marfil", "Ghana", "Nigeria", "Sudafrica",
-    "Togo", "Tunez", "Costa Rica", "Mexico", "Trinidad y Tobago", "Estados Unidos", "Argentina",
-    "Brasil", "Chile", "Colombia", "Ecuador", "Paraguay", "Peru", "Uruguay", "Iran", "Japon",
+    "Austria", "Bélgica", "Bulgaria", "Croacia", "Chequia", "Dinamarca", "Inglaterra", "Finlandia",
+    "Francia", "Alemania", "Grecia", "Hungría", "Irlanda", "Italia", "Letonia", "Holanda",
+    "Irlanda del Norte", "Noruega", "Polonia", "Portugal", "Rumanía", "Rusia", "Escocia",
+    "Serbia y Montenegro", "Eslovaquia", "Eslovenia", "España", "Suecia", "Suiza", "Turquía",
+    "Ucrania", "Gales", "Angola", "Camerún", "Costa de Marfil", "Ghana", "Nigeria", "Sudáfrica",
+    "Togo", "Túnez", "Costa Rica", "México", "Trinidad y Tobago", "Estados Unidos", "Argentina",
+    "Brasil", "Chile", "Colombia", "Ecuador", "Paraguay", "Perú", "Uruguay", "Irán", "Japón",
     "Arabia Saudi", "Corea del Sur", "Australia", "Bosnia", "Estonia", "Israel", "Honduras",
-    "Jamaica", "Panama", "Bolivia", "Venezuela", "China", "Uzbekistan", "Albania", "Chipre",
+    "Jamaica", "Panamá", "Bolivia", "Venezuela", "China", "Uzbekistán", "Albania", "Chipre",
     "Islandia", "Macedonia", "Armenia", "Bielorrusia", "Georgia", "Liechtenstein", "Lituania",
-    "Argelia", "Benin", "Burkina Faso", "Cabo Verde", "Congo", "RD Congo", "Egipto",
-    "Guinea Ecuatorial", "Gabon", "Gambia", "Guinea", "Guinea Bissau", "Kenia", "Liberia", "Libia",
-    "Mali", "Marruecos", "Mozambique", "Senegal", "Sierra Leona", "Zambia", "Zimbabue", "Canada",
-    "Granada", "Guadalupe", "Martinica", "Antillas", "Oman", "Nueva Zelanda" };
+    "Argelia", "Benín", "Burkina Faso", "Cabo Verde", "Congo", "RD Congo", "Egipto",
+    "Guinea Ecuatorial", "Gabón", "Gambia", "Guinea", "Guinea Bissau", "Kenia", "Liberia", "Libia",
+    "Mali", "Marruecos", "Mozambique", "Senegal", "Sierra Leona", "Zambia", "Zimbabue", "Canadá",
+    "Granada", "Guadalupe", "Martinica", "Antillas", "Omán", "Nueva Zelanda" };
 #define NATIONS ((int)(sizeof NATION / sizeof NATION[0]))
 
 enum { RG_EUA, RG_EUB, RG_AFRICA, RG_AMERICA, RG_ASIA, RG_OCEANIA, RG_COUNT };
-static const char *const REGION[RG_COUNT] = { "Europa A", "Europa B", "Africa", "America", "Asia", "Oceania" };
+static const char *const REGION[RG_COUNT] = { "Europa A", "Europa B", "África", "América", "Asia", "Oceanía" };
 
 static int region_of(int n) {
     if (n < 16) return RG_EUA;                       /* Austria .. Netherlands */
@@ -267,43 +267,52 @@ void pes6_md_tap(float x, float y, int w, int h) {
     }
 }
 
-/* ---- drawing --------------------------------------------------------------- */
+/* ---- drawing: black with the pre-game menu's gold --------------------------- */
 
-/* The lettering has A-Z, 0-9 and + only. */
-static void text(const ml_dev_ui *ui, float x, float y, float cap, const char *s, float max,
-                 float r, float g, float b) {
-    char out[48];
-    size_t o = 0;
-    for (; *s && o + 1 < sizeof out; s++) {
-        const char c = *s;
-        const int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+';
-        out[o++] = ok ? c : ' ';
-    }
-    out[o] = 0;
-    while (max > 0 && o && ui->text_width(out, cap) > max) out[--o] = 0;
-    ui->text(x, y, cap, out, r, g, b, 1.0f);
-}
+typedef struct { float r, g, b; } rgb;
+static const rgb BLACK = { 0.00f, 0.00f, 0.00f }, ROW = { 0.075f, 0.068f, 0.047f }, OFF = { 0.157f, 0.149f, 0.110f },
+                 GOLD = { 0.980f, 0.902f, 0.157f }, GOLD_TXT = { 0.941f, 0.843f, 0.196f },
+                 GOLD_LO = { 0.745f, 0.588f, 0.078f }, GOLD_DIM = { 0.330f, 0.270f, 0.070f },
+                 CREAM = { 0.930f, 0.910f, 0.840f }, GREY = { 0.620f, 0.600f, 0.530f };
 
 typedef struct { const ml_dev_ui *ui; float x, y, u; } canvas;
 
-static void box(const canvas *c, float x, float y, float w, float h, float r, float g, float b) {
-    c->ui->rect(c->x + x * c->u, c->y + y * c->u, w * c->u, h * c->u, r, g, b, 1.0f);
+static void box(const canvas *c, float x, float y, float w, float h, rgb k) {
+    c->ui->rect(c->x + x * c->u, c->y + y * c->u, w * c->u, h * c->u, k.r, k.g, k.b, 1.0f);
 }
-static void say(const canvas *c, float x, float y, float cap, const char *s, float max, float r, float g, float b) {
-    text(c->ui, c->x + x * c->u, c->y + y * c->u, cap * c->u, s, max * c->u, r, g, b);
+
+/* Text cut to `max` units (0: whole), never in the middle of a UTF-8 character. */
+static void say(const canvas *c, float x, float y, float cap, const char *s, float max, rgb k) {
+    char out[64];
+    snprintf(out, sizeof out, "%s", s);
+    size_t o = strlen(out);
+    while (max > 0 && o && c->ui->text_width(out, cap * c->u) > max * c->u) {
+        do out[--o] = 0; while (o && ((unsigned char)out[o] & 0xC0) == 0x80);
+    }
+    c->ui->text(c->x + x * c->u, c->y + y * c->u, cap * c->u, out, k.r, k.g, k.b, 1.0f);
 }
+
+static void frame(const canvas *c, float x, float y, float w, float h, rgb k) {
+    box(c, x, y, w, 1, k); box(c, x, y + h - 1, w, 1, k);
+    box(c, x, y, 1, h, k); box(c, x + w - 1, y, 1, h, k);
+}
+
+/* As the menu's buttons: gold with black ink when chosen, else gold on black with a gold edge. */
 static void button(const canvas *c, float x, float y, float w, float h, const char *s, int lit) {
-    box(c, x, y, w, h, lit ? 0.18f : 0.20f, lit ? 0.38f : 0.22f, lit ? 0.70f : 0.27f);
-    say(c, x + 5, y + (h - 6.2f) * 0.5f, 6.2f, s, w - 8, 1, 1, 1);
+    box(c, x, y, w, h, lit ? GOLD : OFF);
+    if (!lit) frame(c, x, y, w, h, GOLD_LO);
+    const float tw = c->ui->text_width(s, 6.4f * c->u) / c->u;
+    say(c, x + (w - tw > 8 ? (w - tw) * 0.5f : 4), y + (h - 6.4f) * 0.5f, 6.4f, s, w - 8, lit ? BLACK : GOLD_TXT);
 }
 
 /* The curve's running total by age (points), his age marked. */
 static void chart(const canvas *c, const md_player *p) {
     const float x = 276, y = 92, w = 190, h = 122;
-    box(c, x, y, w, h, 0.05f, 0.06f, 0.09f);
+    box(c, x, y, w, h, ROW);
+    frame(c, x, y, w, h, GOLD_DIM);
     const int16_t *cv = M.d.curve ? M.d.curve(p->curve) : NULL;
     if (!cv) {
-        say(c, x + 8, y + h * 0.5f - 4, 6.4f, L("ML CURVES FILE MISSING", "FALTA ML CURVES"), w - 12, 1, 0.7f, 0.3f);
+        say(c, x + 8, y + h * 0.5f - 4, 6.4f, L("ml_curves.bin is missing", "Falta ml_curves.bin"), w - 12, GOLD_TXT);
         return;
     }
     int v[30], lo = 0, hi = 0, sum = 0;
@@ -318,106 +327,137 @@ static void chart(const canvas *c, const md_player *p) {
     for (int i = 0; i < 30; i++) {
         const float top = 8 + (h - 24) * (1.0f - (float)(v[i] - lo) / span);
         const int past = i < now, here = i == now || (now < 0 && i == 0);
-        box(c, x + 8 + i * bw, y + top, bw - 1, h - 14 - top,
-            here ? 1.0f : past ? 0.30f : 0.20f, here ? 0.66f : past ? 0.58f : 0.34f, here ? 0.15f : past ? 0.93f : 0.55f);
+        box(c, x + 8 + i * bw, y + top, bw - 1, h - 14 - top, here ? CREAM : past ? GOLD : GOLD_DIM);
     }
     for (int age = 20; age <= 45; age += 5) {
         char t[8];
         snprintf(t, sizeof t, "%d", age);
-        say(c, x + 8 + (age - 17) * bw - 3, y + h - 10, 5.0f, t, 0, 0.6f, 0.65f, 0.75f);
+        say(c, x + 8 + (age - 17) * bw - 3, y + h - 10, 5.2f, t, 0, GREY);
     }
 }
 
 static void side(const canvas *c, const md_player *p) {
-    char t[64];
-    say(c, 276, 56, 7.6f, p->name, 190, 1, 1, 1);
-    snprintf(t, sizeof t, "%s %d   %s", L("AGE", "EDAD"), p->age,
-             value_name(MD_F_CLUB, p->team));
-    say(c, 276, 68, 5.8f, t, 190, 0.72f, 0.76f, 0.85f);
-    say(c, 276, 79, 5.8f, value_name(MD_F_NATION, p->nat), 190, 0.72f, 0.76f, 0.85f);
+    char t[80];
+    say(c, 276, 56, 8.0f, p->name, 190, GOLD);
+    snprintf(t, sizeof t, "%d %s  ·  %s", p->age, L("years", "años"), value_name(MD_F_CLUB, p->team));
+    say(c, 276, 68.5f, 5.8f, t, 190, CREAM);
+    say(c, 276, 79.5f, 5.8f, value_name(MD_F_NATION, p->nat), 190, GREY);
     chart(c, p);
     if (p->mine) {
-        snprintf(t, sizeof t, "%s %s%d", L("GROWTH SO FAR", "CRECIMIENTO"), p->growth < 0 ? "MENOS " : "+",
-                 abs(p->growth));
-        say(c, 276, 220, 6.4f, t, 190, 0.55f, 0.95f, 0.55f);
+        snprintf(t, sizeof t, "%s %+d", L("Growth so far:", "Crecimiento:"), p->growth);
+        say(c, 276, 221, 6.6f, t, 190, GOLD_TXT);
+    }
+}
+
+static const char *const ABILITY[PES6_ML_STATS] = {
+    "Ataque", "Defensa", "Equilibrio", "Resistencia", "Velocidad máxima", "Aceleración", "Reacción",
+    "Agilidad", "Precisión de regate", "Velocidad de regate", "Precisión pase corto",
+    "Velocidad pase corto", "Precisión pase largo", "Velocidad pase largo", "Precisión de tiro",
+    "Potencia de tiro", "Técnica de tiro", "Precisión de falta", "Efecto", "Cabezazo", "Salto",
+    "Trabajo en equipo", "Técnica", "Agresividad", "Mentalidad", "Portero" };
+
+/* The last match, one player: his twenty-six abilities with their experience. */
+static void abilities(const canvas *c, const md_player *p, const pes6_ml_dev_row *r) {
+    say(c, 10, 9, 9.0f, p->name, 320, GOLD);
+    say(c, 340, 10, 6.4f, L("Value · experience", "Valor · experiencia"), 125, GREY);
+    box(c, 6, 24, PW - 12, 1, GOLD_LO);
+    for (int i = 0; i < PES6_ML_STATS; i++) {
+        const float x = i < 13 ? 8 : 242, y = 30 + (i % 13) * 16.2f;
+        if (i % 2 == 0) box(c, x, y, 222, 15, ROW);
+        say(c, x + 4, y + 4.5f, 5.8f, ABILITY[i], 122, CREAM);
+        char t[8];
+        snprintf(t, sizeof t, "%d", r->stats[i]);
+        say(c, x + 132, y + 4.0f, 6.6f, t, 0, GOLD_TXT);
+        box(c, x + 154, y + 5.5f, 64, 4, OFF);
+        box(c, x + 154, y + 5.5f, 64 * (float)r->exp[i] / 100.0f, 4, GOLD);
     }
 }
 
 static void list_box(const canvas *c, int line, int lit, float w) {
-    const float y = LIST_Y + line * ROW_H;
-    box(c, 6, y, w, ROW_H - 1.5f, lit ? 0.18f : 0.14f, lit ? 0.38f : 0.15f, lit ? 0.70f : 0.19f);
+    box(c, 6, LIST_Y + line * ROW_H, w, ROW_H - 1.5f, lit ? GOLD : ROW);
 }
 
 void pes6_md_draw(const ml_dev_ui *ui) {
     if (!M.open) return;
-    if (M.detail && M.rows) {                          /* the abilities page of the last match */
+    const float W = (float)ui->w, H = (float)ui->h, u = H / 272.0f;
+    const canvas c = { ui, (W - PW * u) * 0.5f, (H - PH * u) * 0.5f, u };
+    ui->rect(0, 0, W, H, 0, 0, 0, 0.6f);
+    box(&c, 0, 0, PW, PH, BLACK);
+    frame(&c, 0, 0, PW, PH, GOLD_LO);
+
+    if (M.detail && M.rows) {
         static pes6_ml_dev_row rows[64];
         const int n = pes6_ml_dev_rows(rows, 64);
         const md_player *p = player_at(M.sel);
         for (int i = 0; i < n; i++)
-            if (rows[i].id == p->id) { ml_dev_screen_draw(ui, rows, n, i); return; }
+            if (rows[i].id == p->id) {
+                abilities(&c, p, &rows[i]);
+                button(&c, FT_X[2], FOOT_Y + 2, FT_W, 18, L("O Back", "O Volver"), 0);
+                return;
+            }
     }
-    const float W = (float)ui->w, H = (float)ui->h, u = H / 272.0f;
-    const canvas c = { ui, (W - PW * u) * 0.5f, (H - PH * u) * 0.5f, u };
-    ui->rect(0, 0, W, H, 0, 0, 0, 0.6f);
-    box(&c, 0, 0, PW, PH, 0.09f, 0.10f, 0.13f);
-    const char *tabs[MD_TABS] = { L("RESULTS", "RESULTADOS"), L("MY CURVES", "MI CURVA"), L("MARKET", "MERCADO") };
+
+    const char *tabs[MD_TABS] = { L("Results", "Resultados"), L("My curves", "Mi curva"), L("Market", "Mercado") };
     for (int i = 0; i < MD_TABS; i++)
         button(&c, i * (PW / MD_TABS) + 3, 3, PW / MD_TABS - 6, 18, tabs[i], i == M.tab);
 
     if (M.tab == MD_TAB_MARKET) {
-        const char *label[MD_FILTERS] = { L("REGION", "REGION"), L("NATION", "NACION"), L("LEAGUE", "LIGA"), "CLUB" };
+        const char *label[MD_FILTERS] = { L("Region", "Región"), L("Nation", "Nación"), L("League", "Liga"), "Club" };
         for (int f = 0; f < MD_FILTERS; f++) {
             const float x = f * (PW / MD_FILTERS) + 3, w = PW / MD_FILTERS - 6;
-            box(&c, x, 24, w, 25, f == M.focus ? 0.18f : 0.17f, f == M.focus ? 0.38f : 0.18f, f == M.focus ? 0.70f : 0.23f);
-            say(&c, x + 5, 27, 5.0f, label[f], w - 8, 1, 0.8f, 0.3f);
-            say(&c, x + 5, 37, 6.4f, value_name(f, M.filter[f]), w - 8, 1, 1, 1);
+            box(&c, x, 24, w, 25, ROW);
+            frame(&c, x, 24, w, 25, f == M.focus ? GOLD : GOLD_DIM);
+            say(&c, x + 6, 28, 5.2f, label[f], w - 10, GOLD_LO);
+            say(&c, x + 6, 38, 6.6f, value_name(f, M.filter[f]), w - 10, CREAM);
         }
     } else {
         char t[48];
-        snprintf(t, sizeof t, "%d %s", M.rows, L("PLAYERS", "JUGADORES"));
-        say(&c, 8, 33, 6.4f, M.tab == MD_TAB_RESULTS ? L("LAST MATCH", "ULTIMO PARTIDO") : t, 0, 0.72f, 0.76f, 0.85f);
+        snprintf(t, sizeof t, "%d %s", M.rows, L("players", "jugadores"));
+        say(&c, 8, 33, 6.6f, M.tab == MD_TAB_RESULTS ? L("Last match", "Último partido") : t, 0, GREY);
     }
 
     if (M.picking) {
         const int start = first_row(M.pick_sel, M.pick_n);
         for (int l = 0; l < VIS && start + l < M.pick_n; l++) {
-            list_box(&c, l, start + l == M.pick_sel, PW - 12);
-            say(&c, 14, LIST_Y + l * ROW_H + 5, 6.4f, value_name(M.focus, M.pick[start + l]), PW - 30, 1, 1, 1);
+            const int lit = start + l == M.pick_sel;
+            list_box(&c, l, lit, PW - 12);
+            say(&c, 14, LIST_Y + l * ROW_H + 4.8f, 6.6f, value_name(M.focus, M.pick[start + l]), PW - 30, lit ? BLACK : CREAM);
         }
     } else {
         if (!M.rows)
-            say(&c, 20, 120, 7.0f, M.tab == MD_TAB_RESULTS ? L("NO MATCH PLAYED YET", "AUN NO HAY PARTIDO JUGADO") :
-                                   L("NOBODY HERE", "NO HAY JUGADORES"), 0, 0.75f, 0.75f, 0.75f);
+            say(&c, 20, 120, 7.2f, M.tab == MD_TAB_RESULTS ? L("No match played yet", "Aún no hay partido jugado") :
+                                   L("Nobody here", "No hay jugadores"), 0, GREY);
         const int start = first_row(M.sel, M.rows);
         for (int l = 0; l < VIS && start + l < M.rows; l++) {
             const md_player *p = player_at(start + l);
-            const float y = LIST_Y + l * ROW_H + 5;
-            list_box(&c, l, start + l == M.sel, LIST_W - 6);
-            say(&c, 12, y, 6.4f, p->name, 150, 1, 1, 1);
+            const float y = LIST_Y + l * ROW_H + 4.8f;
+            const int lit = start + l == M.sel;
+            list_box(&c, l, lit, LIST_W - 6);
+            say(&c, 12, y, 6.6f, p->name, 150, lit ? BLACK : CREAM);
             char t[32];
             if (M.tab == MD_TAB_RESULTS) {
-                snprintf(t, sizeof t, "%d %d", p->rating / 10, p->rating % 10);   /* no point in the lettering */
-                say(&c, 180, y, 6.4f, t, 0, 1, 0.8f, 0.3f);
-                box(&c, 180 + 6.0f, y + 5.2f, 1.2f, 1.2f, 1, 0.8f, 0.3f);
+                snprintf(t, sizeof t, "%d.%d", p->rating / 10, p->rating % 10);
+                say(&c, 180, y, 6.6f, t, 0, lit ? BLACK : GOLD_TXT);
                 snprintf(t, sizeof t, "+%d", p->gain < 0 ? 0 : p->gain);
-                say(&c, 226, y, 6.4f, t, 0, 0.55f, 0.95f, 0.55f);
+                say(&c, 226, y, 6.6f, t, 0, lit ? BLACK : GOLD);
             } else {
                 snprintf(t, sizeof t, "%d", p->age);
-                say(&c, 172, y, 6.4f, t, 0, 0.72f, 0.76f, 0.85f);
-                if (M.tab == MD_TAB_MARKET) say(&c, 190, y, 5.4f, value_name(MD_F_CLUB, p->team), 78, 0.72f, 0.76f, 0.85f);
+                say(&c, 170, y, 6.6f, t, 0, lit ? BLACK : GOLD_TXT);
+                if (M.tab == MD_TAB_MARKET)
+                    say(&c, 188, y + 0.4f, 5.6f, value_name(MD_F_CLUB, p->team), 76, lit ? BLACK : GREY);
             }
         }
         if (M.rows) side(&c, player_at(M.sel));
     }
 
-    button(&c, FT_X[0], FOOT_Y + 2, FT_W, 18, L("PAGE UP", "SUBIR"), 0);
-    button(&c, FT_X[1], FOOT_Y + 2, FT_W, 18, L("PAGE DOWN", "BAJAR"), 0);
-    button(&c, FT_X[2], FOOT_Y + 2, FT_W, 18, L("O BACK", "O CERRAR"), 0);
-    say(&c, 180, FOOT_Y + 8, 5.0f,
-        M.picking ? L("X CHOOSE", "X ELEGIR") : M.tab == MD_TAB_MARKET ? L("L R TAB   SQUARE FILTER", "L R PESTANA   CUADRADO FILTRO") :
-        M.tab == MD_TAB_RESULTS ? L("L R TAB   X ABILITIES", "L R PESTANA   X DETALLE") : L("L R TAB", "L R PESTANA"),
-        200, 0.6f, 0.65f, 0.75f);
+    button(&c, FT_X[0], FOOT_Y + 2, FT_W, 18, L("Page up", "Subir"), 0);
+    button(&c, FT_X[1], FOOT_Y + 2, FT_W, 18, L("Page down", "Bajar"), 0);
+    button(&c, FT_X[2], FOOT_Y + 2, FT_W, 18, L("O Close", "O Cerrar"), 0);
+    say(&c, 180, FOOT_Y + 8, 5.4f,
+        M.picking ? L("X: choose", "X: elegir") :
+        M.tab == MD_TAB_MARKET ? L("L R: tab  ·  Square: filter", "L R: pestaña  ·  Cuadrado: filtro") :
+        M.tab == MD_TAB_RESULTS ? L("L R: tab  ·  X: abilities", "L R: pestaña  ·  X: detalle") : L("L R: tab", "L R: pestaña"),
+        200, GREY);
 }
 
 #define HANDLE_W 130.0f
@@ -425,9 +465,11 @@ void pes6_md_draw(const ml_dev_ui *ui) {
 
 void pes6_md_draw_handle(const ml_dev_ui *ui) {
     const float u = (float)ui->h / 272.0f, x = ((float)ui->w - HANDLE_W * u) * 0.5f, y = (float)ui->h - HANDLE_H * u;
-    ui->rect(x, y, HANDLE_W * u, HANDLE_H * u, 0, 0, 0, 0.85f);
-    const char *s = L("SELECT DEVELOPMENT", "SELECT DESARROLLO");
-    ui->text(x + (HANDLE_W * u - ui->text_width(s, 5.6f * u)) * 0.5f, y + 4 * u, 5.6f * u, s, 0.9f, 0.9f, 0.92f, 1.0f);
+    ui->rect(x, y, HANDLE_W * u, HANDLE_H * u, 0, 0, 0, 0.92f);
+    ui->rect(x, y, HANDLE_W * u, u, GOLD_LO.r, GOLD_LO.g, GOLD_LO.b, 1.0f);
+    const char *s = L("SELECT  ·  Development", "SELECT  ·  Desarrollo");
+    ui->text(x + (HANDLE_W * u - ui->text_width(s, 5.8f * u)) * 0.5f, y + 4.2f * u, 5.8f * u, s,
+             GOLD_TXT.r, GOLD_TXT.g, GOLD_TXT.b, 1.0f);
 }
 
 int pes6_md_handle_hit(float x, float y, int w, int h) {
