@@ -161,3 +161,15 @@ void ml_dev_screen_draw(const ml_dev_ui *ui, const pes6_ml_dev_row *rows, int n,
     const char *foot = L("UP / DOWN: PLAYER      X / START: OK", "ARRIBA / ABAJO: JUGADOR      X / START: OK");
     ui->text(7 * u, H - 9.5f * u, 5.6f * u, foot, 0.22f, 0.20f, 0.17f, 1.0f);
 }
+
+int ml_dev_screen_tap(float x, float y, int w, int h, int n, int sel) {
+    const float u = (float)h / 272.0f, lp_w = (float)w * 0.452f;
+    if (y < 19 * u) return x > (float)w * 0.5f - 50 * u && x < (float)w * 0.5f + 50 * u ? -1 : -2;
+    const float row0 = 29 * u, rowh = ((float)h - 32 * u - 10 * u) / 14.0f;       /* as drawn */
+    if (x > 7 * u + lp_w || y < row0) return -2;
+    int start = sel - 7;
+    if (start > n - 14) start = n - 14;
+    if (start < 0) start = 0;
+    const int i = start + (int)((y - row0) / rowh);
+    return i >= 0 && i < n ? i : -2;
+}

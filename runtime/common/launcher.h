@@ -123,6 +123,8 @@ enum { NOTICE_NONE, NOTICE_OK, NOTICE_DOWNLOAD, NOTICE_WAIT, NOTICE_CHANNEL };
 /* Show a notice over the menu (NOTICE_NONE closes it). `body` may hold several lines, or NULL. */
 void pes6_launcher_notice(pes6_launcher *l, int kind, const char *title, const char *body);
 int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, float ty);
+/* A finger just put down, at (tx, ty) in 0..1 of the picture. */
+void pes6_launcher_press(pes6_launcher *l, float tx, float ty);
 /* A finger still down and moving: only the volume sliders use it (a drag follows the bar). */
 void pes6_launcher_drag(pes6_launcher *l, float tx, float ty);
 

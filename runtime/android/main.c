@@ -157,6 +157,8 @@ static char g_pad_name[64];                   /* a connected gamepad (Device.gam
 static uint64_t g_last_touch_ms, g_last_pad_ms;   /* the touch controls hide while a pad is in use */
 static int g_haptic_ms;                       /* a tick for the JNI thread to play (Device.vibrate) */
 static int g_tap;                    /* a finger was lifted at (g_tap_x, g_tap_y): the launcher's taps */
+static int g_press;                  /* ...and one was put down there, for the menu's sliders */
+static float g_press_x, g_press_y;
 static float g_tap_x, g_tap_y;
 static int g_drag_ev;                /* a finger moved with the menu up: the launcher's sliders */
 static float g_drag_x, g_drag_y;
@@ -840,6 +842,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
         if (what == AMOTION_EVENT_ACTION_DOWN) {
             g_drag_y = AMotionEvent_getY(ev, 0);
             g_drag_sum = 0;
+            if (!psp_mem.ram) { g_press = 1; g_press_x = AMotionEvent_getX(ev, 0); g_press_y = g_drag_y; }
         } else if (what == AMOTION_EVENT_ACTION_MOVE) {
             const float y = AMotionEvent_getY(ev, 0);
             g_scroll_px += y - g_drag_y;
@@ -865,6 +868,10 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
         }
         /* Controles: "Sin mando" (a controller): the screen takes no touches and nothing is drawn. */
         if (pad_off()) { g_touch_buttons = 0; g_stick_id = -1; g_stick_x = g_stick_y = 0; return 1; }
+        /* A page of the port's own is up: its taps only, not the buttons hidden under it. */
+        if (pes6_md_is_open() || (psp_mem.ram && pes6_ml_dev_panel())) {
+            g_touch_buttons = 0; g_stick_id = -1; g_stick_x = g_stick_y = 0; return 1;
+        }
         /* Before the game is loaded the menu only wants the tap and the drag above. The match's
          * controls below read the game's memory, which does not exist yet: that closed the app. */
         if (!psp_mem.ram) return 1;
@@ -886,7 +893,10 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             for (int k = 0; k < MAX_FINGERS; k++) on_button |= g_fing[k].used && g_fing[k].down && g_fing[k].id == id;
             const int fixed = pro_center_buttons(px, py) || pdpad_hit(px, py);
             /* In the replay viewer a finger off the buttons drags the replay instead of a stick. */
-            if (viewer && id != g_stick_id && !on_button &&
+            /* ...but one landing on the stick's side is the stick: it changes whom the camera follows. */
+            const int for_stick = !dpad_mode() && g_stick_id < 0 && !fixed && mirror_x(nx) < STICK_ZONE &&
+                                  replay_finger(id) < 0;
+            if (viewer && id != g_stick_id && !on_button && !for_stick &&
                 (replay_finger(id) >= 0 || (!fixed && pro_hit(px, py) < 0))) {
                 replay_touch(id, px, py, now);
                 if (nrids < MAX_FINGERS + 2) rids[nrids++] = id;
@@ -925,7 +935,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
         pro_lift_missing(ids, nids, now);
         replay_lift_missing(rids, nrids, now);
         if (!stick_seen) {
-            if (g_stick_id >= 0 && flow_mode() && in_match() && now - g_stick_t0 < FLOW_TAP_MS &&
+            if (g_stick_id >= 0 && flow_mode() && in_match() && !viewer && now - g_stick_t0 < FLOW_TAP_MS &&
                 g_stick_peak < FLOW_TAP_MOVE) {
                 pes6_flow_tap();
                 g_flow_tap_at = now;
@@ -977,6 +987,8 @@ extern uint32_t (*pes6_input_extra_buttons)(void);
  * slow repeat. */
 static uint32_t stick_buttons(void) {
     const float dx = g_stick_x, dy = g_stick_y, d = sqrtf(dx * dx + dy * dy);
+    /* In the replay viewer the d-pad winds and zooms: the stick goes only as a stick (android_analog). */
+    if (replay_viewer()) return 0;
     if (in_match()) {
         if (pro_mode()) {                          /* PRO: the zone, with hysteresis and a tick */
             const int was = g_sprinting;
@@ -1703,7 +1715,15 @@ static void ml_dev_panel_input(void) {
     static uint32_t was;
     if (!pes6_ml_dev_panel()) { up = 0; frames = 0; was = 0; return; }
     const uint32_t b = android_buttons();
-    if (!up) { up = 1; frames = 0; was = b; return; }
+    if (!up) { up = 1; frames = 0; was = b; g_tap = 0; return; }
+    if (g_tap && frames >= 45) {                   /* a row picks the player, OK closes */
+        static pes6_ml_dev_row rows[64];
+        const int hit = ml_dev_screen_tap(g_tap_x, g_tap_y, g_w, g_h, pes6_ml_dev_rows(rows, 64),
+                                          pes6_ml_dev_panel_sel());
+        if (hit == -1) pes6_ml_dev_panel_hide();
+        else if (hit >= 0) pes6_ml_dev_panel_move(hit - pes6_ml_dev_panel_sel());
+    }
+    g_tap = 0;
     if (frames++ < 45) { was = b; return; }          /* the button that ended the match */
     const uint32_t pressed = b & ~was;
     was = b;
@@ -2681,6 +2701,8 @@ static JNIEnv *main_env(void) {
     return env;
 }
 
+static void device_poll(JNIEnv *env, jobject activity, int vibrate_ms);
+
 /* One of our classes (runtime/android/java), through the activity's class loader: FindClass on
  * a native thread only sees the system's. A global reference, or NULL. */
 static jclass app_class(JNIEnv *env, const char *name) {
@@ -3103,20 +3125,31 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             const int tap = g_tap;
             if (tap) pes6_launcher_window_point(g_tap_x, g_tap_y, g_w, g_h, &tx, &ty);
             g_tap = 0;
+            if (g_press) {
+                float px0 = 0, py0 = 0;
+                pes6_launcher_window_point(g_press_x, g_press_y, g_w, g_h, &px0, &py0);
+                pes6_launcher_press(&l, px0, py0);
+                g_press = 0;
+            }
             if (g_drag_ev) {
                 float dx = 0, dy = 0;
                 pes6_launcher_window_point(g_drag_x, g_drag_y, g_w, g_h, &dx, &dy);
                 pes6_launcher_drag(&l, dx, dy);
                 g_drag_ev = 0;
             }
-            pes6_launcher_set_pad(&l, g_pad_name[0] ? g_pad_name : g_pad_seen ? "mando" : "");
+            {   /* the controller's name: the thread that polls it in play is not up yet */
+                static time_t pads_at;
+                JNIEnv *env = time(NULL) != pads_at ? main_env() : NULL;
+                if (env) { pads_at = time(NULL); device_poll(env, g_app->activity->clazz, 0); }
+            }
+            pes6_launcher_set_pad(&l, g_pad_name[0] ? g_pad_name : g_pad_seen ? "-" : "");
             if (g_scroll_px != 0 && g_h > 0) {               /* the finger carries the text with it */
                 float y0, y1, unused;
                 pes6_launcher_window_point(0, 0, g_w, g_h, &unused, &y0);
                 pes6_launcher_window_point(0, g_scroll_px, g_w, g_h, &unused, &y1);
                 int cw, ch;
                 pes6_launcher_image_size(1, &cw, &ch);
-                if (l.page == 1 || l.page == 2) pes6_launcher_scroll(&l, -(y1 - y0) * (float)ch);
+                if (l.page == 1 || l.page == 2 || l.page == 5) pes6_launcher_scroll(&l, -(y1 - y0) * (float)ch);
                 g_scroll_px = 0;
             }
             const uint32_t back = g_back ? 0x2000u : 0;      /* Back as circle: the page's way out */

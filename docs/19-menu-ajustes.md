@@ -184,7 +184,8 @@ el 5 es la repetición automática tras el gol y el 6 su entrada (perfil de func
 y volcados de RAM; direcciones en `pes6_addrs.h`, `PES6_REPLAY_*`).
 
 En Android (`replay_viewer`, `replay_touch`, `replay_buttons` en `runtime/android/main.c`), con el
-visor abierto, un dedo que cae fuera de los botones no crea el stick sino un gesto:
+visor abierto, un dedo en el lado del stick es el stick (solo analógico: cambia a quién sigue la
+cámara) y uno fuera de él y de los botones es un gesto:
 
 - **arrastrar a un lado y mantener:** atrás o adelante (cruceta ← / →) mientras el dedo siga
   desplazado más de 0,06 del alto de la pantalla;

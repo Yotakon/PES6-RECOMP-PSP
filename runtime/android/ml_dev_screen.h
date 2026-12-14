@@ -21,4 +21,7 @@ typedef struct {
  * twenty-six abilities on the right (value, its experience bar, the experience in orange). */
 void ml_dev_screen_draw(const ml_dev_ui *ui, const pes6_ml_dev_row *rows, int n, int sel);
 
+/* A tap on the page: -1 the OK pill, -2 nothing, else the player of that row. */
+int ml_dev_screen_tap(float x, float y, int w, int h, int n, int sel);
+
 #endif

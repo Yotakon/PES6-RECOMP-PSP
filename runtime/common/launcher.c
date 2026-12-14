@@ -2072,14 +2072,20 @@ static void header(uint32_t *px, const char *title) {
     text_draw(px, HUB_X, 40, title, &PAGE, RAW(255, 248, 232), RAW(236, 222, 190), 0);
 }
 
+/* The connected controller, top right, in the menu's gold and the size of its key hints.
+ * "-": one that was used but gave no name. */
 static void pad_badge(uint32_t *px, const pes6_launcher *l) {
     if (!l->pad_name[0]) return;
     char pad[96];
-    snprintf(pad, sizeof pad, l->android ? L("Controller: %s", "Mando: %s") : L("Controller connected: %s", "Mando conectado: %s"), l->pad_name);
+    if (!strcmp(l->pad_name, "-")) snprintf(pad, sizeof pad, "%s", L("Controller", "Mando"));
+    else snprintf(pad, sizeof pad, L("Controller: %s", "Mando: %s"), l->pad_name);
+    for (size_t n = strlen(pad); n > 8 && text_width(pad, &HELP) > 260; ) {     /* a long name is cut */
+        do pad[--n] = 0; while (n && ((unsigned char)pad[n] & 0xC0) == 0x80);
+    }
     const float w = text_width(pad, &HELP), right = HUB_X + 428;
     at(2 * EX, 0);
-    disc(px, right - w - 8, 16.5f, 2.5f, 0, RAW(90, 230, 130), 1);
-    text_draw(px, right - w, 13, pad, &HELP, RAW(170, 230, 190), RAW(170, 230, 190), 0);
+    disc(px, right - w - 8, 16.5f, 2.5f, 0, GOLD_TXT, 1);
+    text_draw(px, right - w, 13, pad, &HELP, GOLD_TXT, GOLD_TXT, 0);
 }
 
 static void hub_draw(const pes6_launcher *l, uint32_t *px) {
@@ -2379,6 +2385,23 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     return -1;
 }
 
+/* A finger just put down: on a volume bar it takes hold of it, so the same stroke drags it. */
+void pes6_launcher_press(pes6_launcher *l, float tx, float ty) {
+    l->drag_row = 0;
+    if (l->notice || l->page || !l->cat) return;
+    int kind[ROW_KINDS];
+    const int nrows = rows(l, kind);
+    const float x = tx * CW - 0.5f * EX, y = ty * CH - EY;
+    const float bx = VALUE_R + EX + 12 - VALUE_W + 8, bw = (float)VALUE_W - 16;
+    for (int i = 0; i < nrows; i++) {
+        if (kind[i] != ROW_VOL && kind[i] != ROW_VOLMUS && kind[i] != ROW_VOLAMB) continue;
+        if (!inside(x, y, bx - 8, HUB_Y0 + i * 28.0f, bw + 16, 26, 0)) continue;
+        l->drag_row = kind[i];
+        l->sel = i;
+        pes6_launcher_drag(l, tx, ty);
+    }
+}
+
 /* A finger moving with the screen still down: a volume bar follows it. */
 void pes6_launcher_drag(pes6_launcher *l, float tx, float ty) {
     (void)ty;
@@ -2387,7 +2410,7 @@ void pes6_launcher_drag(pes6_launcher *l, float tx, float ty) {
     int *v = volume_of(l->s, l->drag_row);
     if (!v) return;
     const int max = 100;
-    const float f = ((tx - 0.5f * EX) - bx) / bw;
+    const float f = ((tx * CW - 0.5f * EX) - bx) / bw;          /* tx: 0..1 of the picture */
     *v = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * max + 0.5f);
 }
 
