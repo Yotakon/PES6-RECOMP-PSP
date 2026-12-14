@@ -6,6 +6,28 @@
 
 ---
 
+## Reglas de trabajo — PES6-RECOMP-PSP
+
+### Objetivo
+Mejorar, depurar y avanzar la recompilación estática de Pro Evolution Soccer 6 (PSP / MIPS Allegrex) manteniendo el código limpio, compilable y sin regresiones en lo ya funcional.
+
+
+### Flujo de análisis y código (MIPS -> C/C++)
+1. **Antes de editar, ubica con precisión:** Usa `grep` o `glob` para localizar la dirección de memoria (`0x08...`), función recompilada o syscall `sce*` antes de leer archivos extensos.
+2. **Fidelidad al binario PSP:**
+   - Respeta el orden de ejecución de los *branch delay slots* de MIPS.
+   - Verifica alineación de memoria, aritmética con/sin signo (`int32_t` vs `uint32_t`) y registros flotantes/VFPU antes de simplificar código generado.
+   - Al implementar o corregir HLE/syscalls de PSP (`sceGe`, `sceKernel`, `sceDisplay`, `sceCtrl`, `sceIo`), comprueba siempre los valores de retorno esperados por el juego (ej. `0` en éxito) y el manejo de punteros traducidos del espacio de memoria PSP.
+3. **Cambios atómicos y verificables:** Realiza un cambio funcional a la vez, compila y comprueba que no se rompa el flujo existente (menús, carga de archivos o renderizado) antes de pasar al siguiente bloque.
+
+
+### Control de Shell y compilación
+- **No satures el contexto con logs:** Al compilar o generar el APK, redirige toda la salida a `/tmp/build.log` (`> /tmp/build.log 2>&1`) y muestra únicamente las últimas 40 líneas (`tail -n 40 /tmp/build.log`) si ocurre un error.
+- **Sin bucles de espera largos:** Nunca ejecutes bucles tipo `seq 1 180` esperando procesos; ejecuta comandos síncronos o consulta el estado directamente una sola vez.
+- **Higiene de Git:** Antes de hacer commit o generar notas de versión, revisa `git diff` y `git status` para asegurar que no se incluyan binarios temporales ni logs.
+
+---
+
 ## 0. SNAPSHOT DE SESIÓN (leer antes que nada)
 
 **Dónde estamos:** Fases 1–3 completas en desktop a nivel funcional y **Fase de partido

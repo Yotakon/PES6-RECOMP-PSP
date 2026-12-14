@@ -32,7 +32,10 @@
 #define MAX_BLOCK     0x10000u
 #define FORMAT_MONO   0x10u
 #define CATCHUP_USEC  250000u         /* lateness a channel may make up */
-#define PREBUFFER     4096u           /* frames queued before a channel plays (~93 ms) */
+#define PREBUFFER     6144u           /* frames queued before a channel plays (~139 ms) */
+#define RECOVER_NEED  1024u           /* queued frames needed to restart after running dry (~23 ms) */
+#define RELEASE_FADE  512             /* ~12 ms fade when the game releases a channel */
+#define REUSE_FADE    256             /* ~6 ms fade of the old tail when a channel is reserved again */
 
 #define ERROR_AUDIO_CHANNEL_BUSY  0x80260002u
 #define ERROR_AUDIO_INVALID_CH    0x80260003u
@@ -48,8 +51,12 @@ typedef struct {
     int      primed;                 /* host side: playing, not (re)buffering */
     int      played;                 /* it has played at least once: re-priming needs less */
     int      fade_in;                /* host side: frames of fade-in left after (re)starting */
-    int      fade_out;               /* host side: the game stopped it; fade the queue out and stop */
-    int      dying;                  /* host side: fading out after the game released it */
+    int      fade_out;               /* host side: frames of fade-out left on an old released tail */
+    int      fade_out_total;         /* denominator of that fade */
+    atomic_int cut_on;               /* host side: playing/discarding the tail before cut_end */
+    uint32_t cut_end;                /* write index where a released/reused stream stops */
+    atomic_int reset_req;            /* guest reserved the channel: reset playback state on next pull */
+    int      starved;                /* the current dry episode was already counted */
     uint32_t idle_wr;                /* host side: wr at the previous pull */
     int      idle_pulls;
     FILE    *dump;
@@ -63,7 +70,7 @@ static channel g_ch[CHANNELS];
 static atomic_int g_sink;
 static uint64_t g_dropped;
 static atomic_uint g_underruns;
-static int64_t g_boost_until_us;          /* host time until the deeper cushion is kept */
+static atomic_llong g_boost_until_us;   /* host time until the deeper cushion is kept */
 static int g_probe_on = -1;               /* PES6_AUDIO_LOG=1 */
 static int g_resample = -1;               /* PES6_AUDIO_RESAMPLE=1: absorb a clock drift by resampling */
 
@@ -74,7 +81,15 @@ static int64_t host_usec_now(void) {
 }
 
 void pes6_audio_boost(int seconds) {
-    if (seconds > 0) g_boost_until_us = host_usec_now() + (int64_t)seconds * 1000000;
+    if (seconds > 0) atomic_store(&g_boost_until_us, host_usec_now() + (int64_t)seconds * 1000000);
+}
+
+static int probe_enabled(void) {
+    if (g_probe_on < 0) {
+        const char *e = getenv("PES6_AUDIO_LOG");
+        g_probe_on = e && *e == '1';
+    }
+    return g_probe_on;
 }
 
 void pes6_audio_timeline(uint64_t *busy, int set) {
@@ -160,6 +175,22 @@ static uint32_t output(channel *c, uint32_t lvol, uint32_t rvol, uint32_t buf, i
     return n;
 }
 
+/* Mark the queued tail as an old stream to fade out and discard: the new stream starts at cut_end. */
+static void cut_tail(channel *c, int fade_frames) {
+    const uint32_t wr = atomic_load(&c->wr), rd = atomic_load(&c->rd);
+    const uint32_t q = wr - rd;
+    if (!q) {
+        atomic_store_explicit(&c->cut_on, 0, memory_order_release);
+        c->fade_out = 0; c->fade_out_total = 0;
+        return;
+    }
+    uint32_t f = q < (uint32_t)fade_frames ? q : (uint32_t)fade_frames;
+    c->cut_end = wr;
+    c->fade_out = (int)f;
+    c->fade_out_total = (int)f;
+    atomic_store_explicit(&c->cut_on, 1, memory_order_release);
+}
+
 /* int sceAudioChReserve(int channel, int samplecount, int format) */
 static void hle_ChReserve(void) {
     int32_t ch = (int32_t)psp_arg(0);
@@ -167,25 +198,33 @@ static void hle_ChReserve(void) {
         for (int i = CHANNELS - 1; i >= 0; i--)
             if (!g_ch[i].reserved) { ch = i; break; }
     if (ch < 0 || ch >= CHANNELS || g_ch[ch].reserved) { psp_ret(ERROR_AUDIO_NO_CHANNELS); return; }
-    g_ch[ch].reserved = 1;
-    g_ch[ch].dying = 0;                       /* a new sound on it is not the old one fading */
-    g_ch[ch].fade_out = 0;
-    g_ch[ch].len = psp_arg(1);
-    g_ch[ch].format = psp_arg(2);
-    g_ch[ch].busy_until = 0;
+    channel *c = &g_ch[ch];
+    /* Reusing a channel whose previous sound is still queued: fade/discard that old tail through
+     * cut_end and let the new stream start clean (full cushion) after it. */
+    if (!atomic_load_explicit(&c->cut_on, memory_order_acquire)) cut_tail(c, REUSE_FADE);
+    if (probe_enabled()) {
+        const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
+        fprintf(stderr, "[audio] ch%d reserve len=%u fmt=0x%x (queued %u, cut %d)\n",
+                ch, psp_arg(1), psp_arg(2), q, atomic_load(&c->cut_on));
+    }
+    c->reserved = 1;
+    c->len = psp_arg(1);
+    c->format = psp_arg(2);
+    c->busy_until = 0;
+    atomic_store_explicit(&c->reset_req, 1, memory_order_release);
     psp_ret((uint32_t)ch);
 }
 
 static void hle_ChRelease(void) {
     channel *c = ch_arg();
     if (!c) { psp_ret(ERROR_AUDIO_INVALID_CH); return; }
-    if (g_probe_on > 0) {
-        const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
-        if (q) fprintf(stderr, "[audio] release with %u frames still queued (%.1f ms): fading out\n", q, (double)q * 1000.0 / RATE);
-    }
+    const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
+    if (probe_enabled() && q)
+        fprintf(stderr, "[audio] ch%d release with %u frames still queued (%.1f ms): fading out\n",
+                (int)(c - g_ch), q, (double)q * 1000.0 / RATE);
     /* The game stops the menu music when the crowd starts: the queue is still playing, so instead of
      * dropping it (a step in the waveform, heard as a crack) it fades out over ~12 ms and stops. */
-    if (atomic_load(&c->wr) != atomic_load(&c->rd)) { c->fade_out = 512; c->dying = 1; }
+    cut_tail(c, RELEASE_FADE);
     c->reserved = 0;
     psp_ret(0);
 }
@@ -237,9 +276,16 @@ void pes6_audio_init(void) {
 /* Only with no host stream running: what was queued for the old one would come out late. */
 void pes6_audio_flush(void) {
     for (int k = 0; k < CHANNELS; k++) {
-        atomic_store(&g_ch[k].rd, atomic_load(&g_ch[k].wr));
-        g_ch[k].primed = 0;
-        g_ch[k].played = 0;
+        channel *c = &g_ch[k];
+        atomic_store(&c->rd, atomic_load(&c->wr));
+        c->primed = 0;
+        c->played = 0;
+        c->fade_in = 0;
+        c->fade_out = 0;
+        c->fade_out_total = 0;
+        atomic_store_explicit(&c->cut_on, 0, memory_order_release);
+        c->starved = 0;
+        atomic_store_explicit(&c->reset_req, 0, memory_order_release);
     }
 }
 
@@ -292,100 +338,158 @@ static inline int16_t out_limit(int v) {
     return (int16_t)(y * 32767.0f);
 }
 
+/* A released/reused channel first plays its old tail with a short fade and drops the remainder
+ * before cut_end; then the new stream can start from scratch with the full cushion. */
+static void reset_stream_state(channel *c) {
+    c->primed = 0;
+    c->played = 0;
+    c->fade_in = 0;
+    c->starved = 0;
+    c->idle_pulls = 0;
+    c->idle_wr = atomic_load(&c->wr);
+    c->frac = 0;
+    c->ratio = 1.0f;
+}
+static void clear_host_state(channel *c) {
+    reset_stream_state(c);
+    c->fade_out = 0;
+    c->fade_out_total = 0;
+    atomic_store_explicit(&c->cut_on, 0, memory_order_release);
+}
+
 /* Host audio thread: mix what the channels have queued into `out`. */
 void pes6_audio_pull(int16_t *out, int frames) {
-    if (g_probe_on < 0) {
-        const char *e = getenv("PES6_AUDIO_LOG");
-        g_probe_on = e && *e == '1';
+    if (g_resample < 0) {
         const char *r = getenv("PES6_AUDIO_RESAMPLE");
         g_resample = r && *r == '1';
         for (int k = 0; k < CHANNELS; k++) g_ch[k].ratio = 1.0f;
     }
+    (void)probe_enabled();
     static int mix[4096 * 2];
     while (frames > 0) {
         const int chunk = frames > 4096 ? 4096 : frames;
         memset(mix, 0, (size_t)chunk * 2 * sizeof mix[0]);
         for (int k = 0; k < CHANNELS; k++) {
             channel *c = &g_ch[k];
+            if (atomic_exchange_explicit(&c->reset_req, 0, memory_order_acquire)) reset_stream_state(c);
             uint32_t rd = atomic_load(&c->rd);
-            const uint32_t wr = atomic_load(&c->wr);
+            uint32_t wr = atomic_load(&c->wr);
+            if (atomic_load_explicit(&c->cut_on, memory_order_acquire)) {
+                const uint32_t end = c->cut_end;
+                const int32_t left = (int32_t)(end - rd);
+                if (left > 0) {
+                    if (c->fade_out > 0) {
+                        const uint32_t avail = (uint32_t)left;
+                        uint32_t take = avail < (uint32_t)chunk ? avail : (uint32_t)chunk;
+                        if ((uint32_t)c->fade_out < take) take = (uint32_t)c->fade_out;
+                        const int total = c->fade_out_total > 0 ? c->fade_out_total : 1;
+                        for (uint32_t i = 0; i < take; i++) {
+                            const uint32_t at = ((rd + i) & (RING_FRAMES - 1)) * 2;
+                            const int g = c->fade_out * 256 / total;
+                            mix[i * 2] += c->ring[at] * g / 256;
+                            mix[i * 2 + 1] += c->ring[at + 1] * g / 256;
+                            c->fade_out--;
+                        }
+                        rd += take;
+                        atomic_store(&c->rd, rd);
+                        if (c->fade_out <= 0) {
+                            atomic_store(&c->rd, end);      /* discard what is left of the old stream */
+                            clear_host_state(c);
+                        }
+                    } else {
+                        atomic_store(&c->rd, end);
+                        clear_host_state(c);
+                    }
+                    continue;                               /* the new stream starts on the next pull */
+                }
+                clear_host_state(c);
+                rd = atomic_load(&c->rd);
+                wr = atomic_load(&c->wr);
+            }
             uint32_t n = wr - rd;
-            /* Keep a cushion: the guest delivers in bursts (see output()), so
-             * a channel only starts once it has PREBUFFER queued, and goes
-             * back to buffering if it runs dry. A channel that has stopped
-             * being fed plays out what is left. */
+            /* Keep a cushion: the guest delivers in bursts (see output()), so a channel only starts
+             * once it has PREBUFFER queued. After running dry (a load, a stall) a small cushion is
+             * enough to resume: the guest catches up in one burst, and waiting for the full cushion
+             * again was a short silence heard as a stop. A channel that has stopped being fed plays
+             * out what is left. */
             c->idle_pulls = wr == c->idle_wr ? c->idle_pulls + 1 : 0;
             c->idle_wr = wr;
             uint32_t cushion = PREBUFFER;
             if (pes6_settings_current.latency == LATENCY_LOW) cushion /= 2;
             else if (pes6_settings_current.latency == LATENCY_HIGH) cushion *= 2;
-            if (g_boost_until_us > host_usec_now()) cushion *= 3;    /* a load is stalling the guest */
+            if (atomic_load(&g_boost_until_us) > host_usec_now()) cushion *= 2;  /* a load is stalling the guest */
             if (!c->primed) {
-                /* The first time, the full cushion; after running dry (a load, a stall) a quarter of
-                 * it: waiting the whole ~70 ms again was a short silence heard as a stop. */
-                const uint32_t need = c->played ? cushion / 4 : cushion;
+                if (n == 0) continue;
+                const uint32_t need = c->played ? RECOVER_NEED : cushion;
                 if (n < need && c->idle_pulls < 8) continue;
                 c->primed = 1;
                 c->played = 1;
                 c->fade_in = 512;               /* start from silence: no click */
+                c->starved = 0;
             }
-            if (n < (uint32_t)chunk) {
+            uint32_t take = n < (uint32_t)chunk ? n : (uint32_t)chunk;
+            int dry = 0;
+            if (take < (uint32_t)chunk) {
+                if (c->idle_pulls < 8) {
+                    if (!c->starved) {
+                        c->starved = 1;
+                        atomic_fetch_add(&g_underruns, 1);
+                        if (probe_enabled())
+                            fprintf(stderr, "[audio] underrun ch%d: %u of %d frames queued "
+                                    "(cushion %u, played %d, idle %d)\n",
+                                    k, take, chunk, cushion, c->played, c->idle_pulls);
+                    }
+                    if (take > 0) dry = 1;
+                    pes6_audio_boost(2);
+                }
                 c->primed = 0;
-                if (n && c->idle_pulls < 8) { atomic_fetch_add(&g_underruns, 1); pes6_audio_boost(2); }
+            } else {
+                c->starved = 0;
             }
-            if (c->fade_out == 0 && c->dying) {          /* the fade finished: discard the rest */
-                c->dying = 0;
-                atomic_store(&c->rd, atomic_load(&c->wr));
-                c->played = 0;
-                n = 0;
-            }
-            if (n > (uint32_t)chunk) n = (uint32_t)chunk;
-            /* Running dry (a load or a stall holds the guest): fade the last frames out instead of
-             * cutting the waveform, which crackled; and fade in when it restarts. */
-            const int dry = !c->primed && n && c->idle_pulls < 8;
+            if (take == 0) continue;
             if (g_resample > 0) {
                 /* PPSSPP's AudioSyncMode RESAMPLE: if the emulated clock and the device drift apart, read
                  * the ring slightly faster or slower instead of letting it run dry or build up. At the
                  * nominal rate (ratio 1) the samples go through untouched, which is the normal case. */
-                const float fill = (float)n;
+                const float fill = (float)take;
                 float want = 1.0f;
                 if (fill < (float)cushion * 0.8f) want = 0.998f;
                 else if (fill > (float)cushion * 1.4f) want = 1.002f;
                 c->ratio += (want - c->ratio) * 0.05f;
                 if (fabsf(c->ratio - 1.0f) < 0.0002f) c->ratio = 1.0f;
             }
+            const uint32_t fade_tail = dry && take < 512 ? take : 512;
             if (g_resample > 0 && c->ratio != 1.0f) {
                 float pos = c->frac;
                 uint32_t i = 0;
-                for (; i < (uint32_t)chunk; i++) {
+                for (; i < take; i++) {
                     const uint32_t base = (uint32_t)pos;
                     if (rd + base + 1 >= wr) break;          /* the two frames this sample needs are not there */
                     const float fr = pos - (float)base;
                     const uint32_t a = ((rd + base) & (RING_FRAMES - 1)) * 2, b = ((rd + base + 1) & (RING_FRAMES - 1)) * 2;
                     int l = (int)((float)c->ring[a] + ((float)c->ring[b] - (float)c->ring[a]) * fr);
                     int r = (int)((float)c->ring[a + 1] + ((float)c->ring[b + 1] - (float)c->ring[a + 1]) * fr);
-                    if (dry && n - i <= 512) { const int g = (int)(n - i); l = l * g / 512; r = r * g / 512; }
+                    if (dry && take - i <= fade_tail) { const int g = (int)(take - i) * 256 / (int)fade_tail; l = l * g / 256; r = r * g / 256; }
                     if (c->fade_in > 0) { const int g = 512 - c->fade_in--; l = l * g / 512; r = r * g / 512; }
-                    if (c->fade_out > 0) { const int g = c->fade_out--; l = l * g / 512; r = r * g / 512; }
                     mix[i * 2] += l;
                     mix[i * 2 + 1] += r;
                     pos += c->ratio;
                 }
                 const uint32_t used = (uint32_t)pos;
                 c->frac = pos - (float)used;
+                if (used == 0 && take > 0) { c->ratio = 1.0f; }  /* never stall on interpolation */
                 atomic_store(&c->rd, rd + used);
             } else {
                 c->frac = 0;
-                for (uint32_t i = 0; i < n; i++) {
+                for (uint32_t i = 0; i < take; i++) {
                     const uint32_t at = ((rd + i) & (RING_FRAMES - 1)) * 2;
                     int l = c->ring[at], r = c->ring[at + 1];
-                    if (dry && n - i <= 512) { const int g = (int)(n - i); l = l * g / 512; r = r * g / 512; }
+                    if (dry && take - i <= fade_tail) { const int g = (int)(take - i) * 256 / (int)fade_tail; l = l * g / 256; r = r * g / 256; }
                     if (c->fade_in > 0) { const int g = 512 - c->fade_in--; l = l * g / 512; r = r * g / 512; }
-                    if (c->fade_out > 0) { const int g = c->fade_out--; l = l * g / 512; r = r * g / 512; }
                     mix[i * 2] += l;
                     mix[i * 2 + 1] += r;
                 }
-                atomic_store(&c->rd, rd + n);
+                atomic_store(&c->rd, rd + take);
             }
         }
         pes6_commentary_mix(mix, chunk);            /* the commentator, over a ducked game */

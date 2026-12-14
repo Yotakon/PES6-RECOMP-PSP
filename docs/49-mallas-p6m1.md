@@ -512,3 +512,24 @@ cara y el pelo de Falcao; sin probar en el telefono.
 **Orejas.** La pieza de cuencas lleva tambien las orejas. No se veian porque la cara del jugador de prueba
 (Adebayor) usa para esa pieza el id 75 y no el 81 (solo la cara 3072 de 1048): se tomaba por la cabeza y se
 ocultaba. El registro de partido confirmo que la pieza 2 no se dibujaba. Arreglado; sin probar en partido.
+
+**Tirones con caras/pelo propios (14/12/2026).** Con Falcao instalado en `mods/faces` y `mods/hair`, el
+juego daba tirones periodicos (~1,4 s) en partido aunque los fps seguian a 60: `faces_model_morph()`
+escribia `[faces] gestos` en `pes6.log` (en `/sdcard`, con `_IOLBF`) cada 64 llamadas y hasta 80 lineas,
+en el hilo del juego. Cada `write` a almacenamiento compartido bloquea el cuadro; se vio en el log de
+las 15:10 (`worst` de 31-34 ms). Ahora ese registro y los de `modelo colgado` / `pelo del juego` solo
+salen con `PES6_FACE_LOG`; `PES6_MESH_LOG` controla `el juego estira la cabeza`.
+
+Ademas, al revisar el sistema de mods se corrigieron tres fallos de fondo:
+- `mesh.c` tenia una cache fija de 32 texturas: con mas de 16 jugadores con cara+pelo (o varios
+  partidos con caras distintas) las que no cabian se volvian a leer del PNG en cada dibujo (y se
+  perdia la memoria). Ahora la lista crece y guarda tambien los fallos.
+- `hide_game_hair()` recorria todas las mallas en cada `model_render` con `current < 0` y usaba solo
+  8 firmas de pelo: con varios peinados distintos volvia a leer y descomprimir la entrada del ISO en
+  pleno partido. Ahora solo mira al jugador actual, busca su malla directamente y la cache de firmas
+  no tiene tope.
+- Al entrar al partido, `preload_match()` (en el hilo del GE, via `pes6_ge_call`) carga las texturas
+  PNG de caras/pelos/botines y las firmas de pelo de los 23 personajes: asi el primer plano de un
+  jugador al girar la camara no lee del almacenamiento durante el juego.
+
+Sin probar en el telefono todavia.

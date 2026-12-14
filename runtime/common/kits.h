@@ -14,12 +14,9 @@ void pes6_kits_init(const char *mods_dir, const char *id);
  * The shorts numbers bind the same texels with another palette: this is how they are told apart. */
 int pes6_kits_numbers_ref(uint32_t *index, uint32_t *colour);
 
-/* 1 mientras la escena 4 dibuja texturas de equipacion: la pantalla de uniformes (docs/45). */
-int pes6_kits_menu_active(void);
-
-/* The mini-kit of one side of the strip screen (0 left, 1 right), from the last two teams whose
- * outfield kits the game read. 0 when that side's team has no mod image. The pointers stay valid;
- * `key` changes with the team or strip shown. */
+/* The mini-kit of one side of the strip screen (0 left/home, 1 right/away), from the match teams
+ * and the strip choice of the game's strip screen (docs/45). 0 when that side's team has no mod
+ * image. The pointers stay valid; `key` changes with the team or strip shown. */
 int pes6_kits_minikit(int side, const pes6_img **shirt, const pes6_img **shorts, const pes6_img **socks,
                       int *model, int *key);
 

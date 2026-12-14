@@ -226,8 +226,20 @@ Con partes mezcladas se compone a 256×128 (el HD no se compone).
 
 **Mini-kits (14/12, `minikit.c`, solo Android).** Los polígonos 2D de Kitserver 6 dibujados desde el PNG
 del mod a la resolución de la pantalla, encima de los del juego (pantalla PSP: x 44 y 391, y 142, 44×83).
-El lado sale del orden en que el juego lee los dos equipos; `mods/kits_log.txt` anota `minikit side N`.
-`PES6_MINIKITS=0` los apaga. **Sin probar en el juego:** posición, orden local/visitante y ocasión del dibujo.
+El lado sale de los dos equipos del partido (`PES6_MATCH_TEAMS`, `0x08A2F3C8`: local izquierda, visitante
+derecha; equipo 84 = AJ Auxerre, 85 = Girondins de Bordeaux en la prueba) y la combinación de uniformes
+del selector (`0x08D01E10`: 0 = 1ª/1ª, 1 = 1ª/2ª, 2 = 2ª/1ª, 3 = 2ª/2ª; bit 0 = visitante, bit 1 = local):
+1ª = `pa` (ranura 2), 2ª = `pb` (ranura 3). `PES6_MINIKITS=0` los apaga.
+
+**La pantalla de uniformes (mapa de pantallas del juego, 14/12).** No es fiable la heurística de escena 4
+con modelos o peinados cargados: Select Team, Strip Selection y General Settings comparten escena 4 y
+carga. En la escena 4, **`0x089C1954` = número de pantalla** y **`0x08A10964` = subpantalla**:
+Select Team `3/512`, **Strip Selection `31/0`**, General Settings `16/512` (medido con volcados y capturas
+en PPSSPPHeadless; es la misma condición que usa el plugin `pes6_kits_server` en `uni_screen_now`).
+En Liga Master la pantalla es la escena 7 con el mismo `31/0` (según el plugin; pendiente de medir aquí).
+`pes6_menu_strip()` (`pes6_game.h`) es ahora la única puerta de mini-kits, previa del balón y selector;
+`PES6_MINIKITS=0` y `PES6_BALL_PREVIEW=0` los apagan. **Probado en escritorio/PPSSPP:** estado de la
+pantalla y variables; **falta la prueba en el teléfono**.
 
 **Fase 2 (lo que queda).** Queda por medir en el juego el
 momento del `KITINFO`: se escribe al leer la entrada del kit; si el motor ya copió el paquete antes,
@@ -320,12 +332,14 @@ la textura es el **PNG** de la carpeta, el mismo que se sirve al juego.
   host dibuja a 46 px por lado a 272 líneas (o su tamaño real en pantalla). Se rinde 30 veces por
   segundo (basta para el giro y no gasta cuadros de partido) y el host la sube como textura del
   overlay: `ov_image_upload` en GL y `pes6_vk_overlay_image` en Vulkan.
-- El host Android la sube como textura y la dibuja con el overlay (forma 22, segunda textura), con
-  `BALON: <nombre>` debajo en la letra de FLOW (mayúsculas; los acentos pasan a su letra base).
-- **Cuándo**: en la escena 4 y solo cuando el juego está dibujando a los jugadores de la pantalla de
-  uniformes (`pes6_faces_menu_model`: un `model_render` en la escena 4 en los últimos cuadros), que es
-  la heurística del plugin de PSP («escena 4 + pelo cargado»). `PES6_BALL_PREVIEW=1` la enseña en
-  cualquier pantalla de la escena 4 y `=0` la apaga, para acotarla si aparece donde no debe.
+- El host Android la sube como textura y la dibuja con el overlay (forma 22, segunda textura); el
+  nombre sale en la fila BALON del selector, en la letra de FLOW (mayúsculas; los acentos pasan a
+  su letra base).
+- **Cuándo**: en la pantalla de uniformes, con el mapa de pantallas del juego: escena 4, `0x089C1954`
+  = 31 y `0x08A10964` = 0 (`pes6_menu_strip()`). Antes se usaba la heurística de escena 4 + jugadores
+  dibujados, que no se cumple en esta pantalla (no hay `model_render` ni bind de texturas de kit 3D:
+  solo se dibujan los mini-kits 2D). `PES6_BALL_PREVIEW=1` la enseña en cualquier pantalla de la
+  escena 4 y `=0` la apaga, para acotarla si aparece donde no debe.
 - Los dos motores la dibujan: GL (segunda textura del overlay) y Vulkan (`pes6_vk_overlay_image`,
   la imagen entra en el cuadro que se está grabando, como las texturas del kit) con la forma 22 del
   shader del overlay.
