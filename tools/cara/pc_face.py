@@ -123,8 +123,38 @@ def cerrar_boca(V, T):
             for v, k in enumerate(clave):
                 if k in puntos:
                     V[v, 1] = y
-            return len(puntos)
-    return 0
+            return {v for v, k in enumerate(clave) if k in puntos}
+    return set()
+
+
+def unir_labios(im, UV, T, rendija):
+    """La foto trae la linea negra entre los labios y el de arriba casi negro: el labio de arriba se
+    rehace reflejando el de abajo (algo mas oscuro) y la union queda como una raya fina del mismo tono."""
+    from PIL import Image, ImageDraw, ImageFilter
+    mascara = Image.new("L", im.size, 0)
+    dibujo = ImageDraw.Draw(mascara)
+    R = np.array([UV[v] for v in rendija], float)
+    u0, u1, v0 = R[:, 0].min(), R[:, 0].max(), float(np.median(R[:, 1]))
+    for t in T:                                # solo los triangulos de los labios, no los de la mejilla
+        P = np.array([UV[int(v)] for v in t], float)
+        if any(int(v) in rendija for v in t) and P[:, 0].min() > u0 - 0.005 and P[:, 0].max() < u1 + 0.005 \
+                and np.abs(P[:, 1] - v0).max() < 0.07:
+            dibujo.polygon([(float(UV[v, 0]) * im.width, float(UV[v, 1]) * im.height) for v in t], fill=255)
+    dentro = np.asarray(mascara) > 0
+    m = np.asarray(mascara.filter(ImageFilter.GaussianBlur(im.width / 180.0)), float) / 255.0
+    a = np.array(im.convert("RGBA"), float)
+    raya = float(np.median([UV[v, 1] for v in rendija])) * im.height
+    filas = np.nonzero(dentro.any(1))[0]
+    salto = im.height / 90.0                    # lo que ocupa la linea negra por debajo de la union
+    alto_a, alto_b = max(raya - filas[0], 1.0), max(filas[-1] - raya - salto, 1.0)
+    out = a.copy()
+    for y in range(filas[0], int(raya + salto) + 1):
+        lejos = max(raya - y, 0.0)
+        origen = int(round(raya + salto + lejos * min(alto_b / alto_a, 1.0) * 0.8))
+        luz = 0.58 if lejos < salto * 0.4 else 0.74
+        peso = m[y][:, None]
+        out[y, :, :3] = a[y, :, :3] * (1 - peso) + a[min(origen, im.height - 1), :, :3] * luz * peso
+    return Image.fromarray(out.round().astype(np.uint8), "RGBA")
 
 
 def pc_face(path, ojos_propios=False, borde=False):
@@ -162,9 +192,9 @@ def pc_face(path, ojos_propios=False, borde=False):
         todos = [t for s in tiras for t in s]
         print("borde: %d de 20 puntos ajustados" % ajustar_borde(V, todos))
     cerrados = cerrar_boca(V, [t for i, s in enumerate(tiras) if i != 1 for t in s])   # sin la pieza interior
-    print("boca: %d puntos cerrados" % cerrados)
+    print("boca: %d vertices cerrados" % len(cerrados))
     T, n_piezas = piezas(V[:, :3] * 16, tiras)
-    return V, np.array(T, np.uint32), tex, n_piezas
+    return V, np.array(T, np.uint32), tex, n_piezas, cerrados
 
 
 def pintar_ojos(P, UV, tiras):
@@ -220,7 +250,7 @@ def main():
     ap.add_argument("--escala", type=int, default=4, help="ampliacion del atlas (tope 512)")
     ap.add_argument("--borde", action="store_true", help="ajusta el contorno a la union con la cabeza")
     a = ap.parse_args()
-    V, T, tex, n_piezas = pc_face(a.cara, a.ojos_propios, a.borde)
+    V, T, tex, n_piezas, cerrados = pc_face(a.cara, a.ojos_propios, a.borde)
     P = V[:, :3] * a.unit
     N = V[:, 3:6] / np.maximum(np.linalg.norm(V[:, 3:6], axis=1), 1e-9)[:, None]
     UV = V[:, 6:8].copy()
@@ -250,6 +280,8 @@ def main():
         k = min(a.escala, 512 // max(im.size))
         if k > 1:                       # el .bin no trae mas detalle: esto solo suaviza
             im = im.resize((im.width * k, im.height * k), Image.LANCZOS)
+        if cerrados:
+            im = unir_labios(im, UV, T, cerrados)
         im.save(a.atlas, "PNG")
         print("%s: %dx%d" % (a.atlas, im.width, im.height))
 
