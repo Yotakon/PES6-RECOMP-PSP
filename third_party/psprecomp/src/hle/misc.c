@@ -279,11 +279,14 @@ static void hle_UtilityGetSystemParamString(void) {
  *   <io root>/SAVEDATA/<gameName><saveName>/<fileName>   (or $PES6_SAVEDATA/...)
  * holding the game's buffer as it gave it (the firmware would encrypt it; the
  * game only ever sees the plain data, so plain is what is kept), next to
- * PARAM.BIN, the title/detail block the game supplied with it. There is no
- * dialog on screen: a request simply completes. */
+ * PARAM.BIN, the title/detail block the game supplied with it. A request simply
+ * completes, except the list ones when the host shows them (psp_savedata_chooser). */
 enum { SD_NONE = 0, SD_INIT, SD_RUNNING, SD_FINISHED, SD_SHUTDOWN };
 static int      g_sd_status;
 static uint32_t g_sd_param;
+/* PES6PORT: the host's save list; NULL (desktop, tests) keeps the silent completion. */
+psp_savedata_chooser_fn psp_savedata_chooser;
+static char g_sd_pick[21];                          /* the save the player chose, "" the game's */
 
 #define SD_MODE      0x30
 #define SD_GAMENAME  0x3C   /* char[13] */
@@ -324,6 +327,7 @@ static void sd_dir(uint32_t p, char *out, size_t n) {
     /* A list request names its candidates in a separate array. */
     const uint32_t list = psp_read32(p + SD_NAMELIST);
     if (!save[0] && list) psp_str(list, save, 21);
+    if (g_sd_pick[0]) snprintf(save, sizeof save, "%s", g_sd_pick);
     char base[640];
     sd_base(base, sizeof base);
     snprintf(out, n, "%s/%s%s", base, game, save);
@@ -427,11 +431,48 @@ static uint32_t sd_delete(uint32_t p) {
     return 0;
 }
 
+/* The list modes: ask the host which save. Returns 1 when the request is already answered (in
+ * *result), 0 to carry it out on g_sd_pick. */
+static int sd_choose(uint32_t p, uint32_t mode, uint32_t *result) {
+    static char names[32][21];
+    int n = 0;
+    const uint32_t list = psp_read32(p + SD_NAMELIST);
+    for (int i = 0; list && i < 32 && n < 32; i++) {
+        char name[21];
+        psp_str(list + (uint32_t)i * 20, name, 21);
+        if (!name[0]) break;
+        if (strchr(name, '*') || strchr(name, '<')) continue;       /* "any" and "new" markers */
+        memcpy(names[n++], name, sizeof name);
+    }
+    if (!n) { psp_str(p + SD_SAVENAME, names[0], 21); n = 1; }
+    char game[16], file[16], base[640], prefix[700];
+    psp_str(p + SD_GAMENAME, game, 14);
+    psp_str(p + SD_FILENAME, file, 14);
+    sd_base(base, sizeof base);
+    sd_mkdirs(base);
+    snprintf(prefix, sizeof prefix, "%s/%s", base, game);
+    fprintf(stderr, "psprecomp: savedata list mode %u, %d name(s), first \"%s\"\n", mode, n, names[0]);
+    const int kind = mode == 4 ? 0 : mode == 5 ? 1 : 2;
+    char pick[21] = "";
+    const int r = psp_savedata_chooser(kind, prefix, file[0] ? file : "DATA.BIN", (const char (*)[21])names, n, pick);
+    if (r == PSP_SAVEDATA_PICKED) {
+        snprintf(g_sd_pick, sizeof g_sd_pick, "%s", pick);
+        /* the game learns the name only when it is one of its own */
+        const char *tell = n > 1 ? pick : names[0];
+        for (size_t i = 0; i < 20; i++) psp_write8(p + SD_SAVENAME + (uint32_t)i, i < strlen(tell) ? (uint8_t)tell[i] : 0);
+        return 0;
+    }
+    *result = r == PSP_SAVEDATA_DONE ? 0u : r == PSP_SAVEDATA_EMPTY ? 0x80110307u : 1u;   /* 1: cancelled */
+    return 1;
+}
+
 static void hle_SavedataInitStart(void) {
     g_sd_param = psp_arg(0);
     const uint32_t p = g_sd_param, mode = p ? psp_read32(p + SD_MODE) : 0;
     uint32_t result = 0;
-    switch (mode) {
+    g_sd_pick[0] = 0;
+    const int answered = p && psp_savedata_chooser && mode >= 4 && mode <= 6 && sd_choose(p, mode, &result);
+    if (!answered) switch (mode) {
     case 0: case 2: case 4: case 15: case 17:         /* autoload, load, listload, read (secure) */
         result = sd_load(p); break;
     case 1: case 3: case 5: case 11: case 13: case 14: case 16:   /* autosave, save, listsave, make/write */
@@ -449,6 +490,7 @@ static void hle_SavedataInitStart(void) {
         fprintf(stderr, "psprecomp: savedata mode %u (%u bytes) %s -> 0x%08X\n", mode,
                 psp_read32(p + SD_DATASIZE), dir, result);
     }
+    g_sd_pick[0] = 0;
     if (p) psp_write32(p + 0x1C, result);
     g_sd_status = SD_INIT;
     psp_ret(SCE_KERNEL_ERROR_OK);

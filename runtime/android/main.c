@@ -72,6 +72,7 @@ void pes6_vk_set_cache(const char *path);
 #include "faces.h"
 #include "ml_dev_game.h"
 #include "ml_dev_screen.h"
+#include "savemenu.h"
 #include "ps2body.h"
 #include "kserv.h"
 #include "kits.h"
@@ -2060,16 +2061,33 @@ static void setup_commentary(const char *dir, const char *mods) {
 /* One picture on its way to the screen: on the GE thread, behind the lists of its frame. */
 static atomic_int g_shows;
 
+/* The save list (savemenu.h): the copy the GE thread draws, written only when no picture is queued. */
+static pes6_savemenu g_sm_draw;
+static atomic_int g_sm_on;
+
+static void save_menu_draw(void) {
+    if (!OV.prog) ov_init();
+    if (!OV.tex) font_init();
+    OV.n = 0;
+    const ml_dev_ui ui = { ov_rect, ov_text, ov_text_width, g_w, g_h };
+    pes6_savemenu_draw(&g_sm_draw, &ui);
+    ov_submit();
+    OV.n = 0;
+}
+
 static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     const uint32_t fb = (uint32_t)fb_stride, stride = (uint32_t)(fb_stride >> 32);
     const int fmt = (int)(fmt_w_h & 0xFF), w = (int)((fmt_w_h >> 8) & 0xFFFFFF), h = (int)(fmt_w_h >> 32);
     if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0)
         pes6_ge_gl_present_pixels(g_pixels, w, h);
-    if (!getenv("PES6_NO_OVERLAY")) ov_draw();
-    ml_dev_panel_draw();                     /* the Master League development page (docs/50) */
-    minikit_draw();                          /* the mods' kits on the strip screen (docs/45) */
-    ball_preview_draw();                     /* the ball of the mods, turning (docs/45) */
-    selector_draw();                         /* balls and stadiums (docs/45) */
+    if (atomic_load(&g_sm_on)) save_menu_draw();
+    else {
+        if (!getenv("PES6_NO_OVERLAY")) ov_draw();
+        ml_dev_panel_draw();                 /* the Master League development page (docs/50) */
+        minikit_draw();                      /* the mods' kits on the strip screen (docs/45) */
+        ball_preview_draw();                 /* the ball of the mods, turning (docs/45) */
+        selector_draw();                     /* balls and stadiums (docs/45) */
+    }
     eglSwapBuffers(g_dpy, g_surf);
     atomic_fetch_sub(&g_shows, 1);
 }
@@ -2328,6 +2346,54 @@ static void on_vblank(void) {
         last = now;
         last_flips = flips;
     }
+}
+
+/* ---- the save list -------------------------------------------------------- */
+
+/* The game asked for a list of saves: it stays stopped here, its last picture on screen, until the
+ * player loads, saves or goes back. Taps and the gamepad only; the touch controls are hidden. */
+static int save_menu_run(int kind, const char *prefix, const char *file, const char (*names)[21], int n,
+                         char pick[21]) {
+    static pes6_savemenu m;
+    pes6_savemenu_open(&m, kind, prefix, file, names, n);
+    psp_threadman_set_realtime(0);
+    pes6_audio_set_sink(0);
+    if (g_audio) AAudioStream_requestPause(g_audio);
+    uint32_t was = g_key_buttons | g_touch_buttons | pad_buttons(1);   /* held from the game: not a press */
+    g_tap = g_back = 0;
+    int state = SM_OPEN;
+    while (state == SM_OPEN) {
+        pump_events(16);
+        if (g_paused || g_surf == EGL_NO_SURFACE) continue;
+        const uint32_t now = g_key_buttons | pad_buttons(1) | (g_back ? 0x2000u : 0);
+        const uint32_t pressed = now & ~was;
+        was = now;
+        g_back = 0;
+        if (pressed) state = pes6_savemenu_input(&m, pressed);
+        if (state == SM_OPEN && g_tap) state = pes6_savemenu_tap(&m, g_tap_x, g_tap_y, g_w, g_h);
+        g_tap = 0;
+        if (atomic_load(&g_shows) == 0) {
+            g_sm_draw = m;
+            atomic_store(&g_sm_on, 1);
+            atomic_fetch_add(&g_shows, 1);
+            pes6_ge_post(show_job, (uint64_t)psp_display_framebuffer() | (uint64_t)psp_display_stride() << 32,
+                         (uint64_t)(psp_display_format() & 0xFF) | (uint64_t)(g_w & 0xFFFFFF) << 8 | (uint64_t)g_h << 32);
+        }
+    }
+    /* the buttons that closed the list must not reach the game */
+    while (g_key_buttons | g_touch_buttons | pad_buttons(1)) pump_events(16);
+    while (atomic_load(&g_shows)) usleep(500);
+    atomic_store(&g_sm_on, 0);
+    g_tap = g_back = 0;
+    if (g_audio && AAudioStream_requestStart(g_audio) != AAUDIO_OK) atomic_store(&g_audio_lost, 1);
+    pes6_audio_set_sink(1);
+    psp_threadman_set_realtime(1);
+    if (state == SM_CHOSEN) {
+        snprintf(pick, 21, "%s", m.chosen);
+        return PSP_SAVEDATA_PICKED;
+    }
+    if (kind == SM_DELETE && m.deleted) return PSP_SAVEDATA_DONE;
+    return kind == SM_LOAD && !m.rows ? PSP_SAVEDATA_EMPTY : PSP_SAVEDATA_CANCELLED;
 }
 
 /* ---- audio ---------------------------------------------------------------- */
@@ -3577,6 +3643,7 @@ void android_main(struct android_app *app) {
     pes6_ge_init();
     pes6_input_init();
     pes6_input_extra_buttons = android_buttons;
+    psp_savedata_chooser = save_menu_run;
     pes6_input_extra_analog = android_analog;
     pes6_mpeg_init();
     pes6_atrac_init();

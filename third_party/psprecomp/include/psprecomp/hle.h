@@ -229,4 +229,11 @@ void     psp_sysmem_release(uint32_t addr);
 }
 #endif
 
+/* PES6PORT: a host that shows the savedata lists itself. Called inside InitStart with the guest
+ * stopped; kind 0 load, 1 save, 2 delete. The saves are <prefix><name>/<file>. */
+enum { PSP_SAVEDATA_PICKED, PSP_SAVEDATA_DONE, PSP_SAVEDATA_CANCELLED, PSP_SAVEDATA_EMPTY };
+typedef int (*psp_savedata_chooser_fn)(int kind, const char *prefix, const char *file,
+                                       const char (*names)[21], int n, char pick[21]);
+extern psp_savedata_chooser_fn psp_savedata_chooser;
+
 #endif /* PSPRECOMP_HLE_H */
