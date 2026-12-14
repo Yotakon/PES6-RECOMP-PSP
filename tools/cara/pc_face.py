@@ -8,8 +8,9 @@ unidades de 1/16 de las int16 del GE, asi que solo hay que multiplicar por 16 y 
   pc_face.py CARA.bin SALIDA.mesh [--atlas SALIDA.png]
 
 Si la cara trae gestos escribe tambien SALIDA.morf; va junto al .mesh y con el mismo nombre.
-La geometria, los gestos y las texturas son los de PC (la malla de mas detalle); los ojos salen de los pintados en la foto de
-la cara. Con --ojos-del-juego, ojos, cuencas y boca quedan marcados para pintarlos con las del juego.
+La geometria, los gestos y las texturas son los de PC (la malla de mas detalle); 
+ojos, cuencas y boca se pintan con las texturas del juego (la logica del conversor de Xbox: cada pieza
+conserva sus UV de plantilla). Con --ojos-propios la malla va entera, con los ojos de la foto.
 
 El pelo de PC (hair/*.bin) se lee igual; ver tools/pes6_looks.py (pc_model).
 """
@@ -54,7 +55,7 @@ def piezas(P, tiras):
     return cabeza + orejas + ojos + cuencas + boca, (len(ojos), len(cuencas), len(boca))
 
 
-def pc_face(path):
+def pc_face(path, ojos_propios=False):
     """(vertices 8 floats, triangulos, textura RGBA o None) de una cara de PES 6 PC."""
     d = open(path, "rb").read()
     clen = struct.unpack_from("<I", d, 4)[0]
@@ -77,8 +78,9 @@ def pc_face(path):
         tex = np.array([(r, g, b, min(255, a * 2)) for r, g, b, a in pal], np.uint8)[
             np.frombuffer(t[px:px + w * h], np.uint8)].reshape(h, w, 4)
         break
+    if ojos_propios:
+        V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], tiras)
     T, n_piezas = piezas(V[:, :3] * 16, tiras)
-    V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], tiras)
     return V, np.array(T, np.uint32), tex, n_piezas
 
 
@@ -131,10 +133,10 @@ def main():
     ap.add_argument("salida")
     ap.add_argument("--atlas", help="PNG de salida del atlas")
     ap.add_argument("--unit", type=float, default=16.0, help="unidades de PC por unidad int16 (16 medido)")
-    ap.add_argument("--ojos-del-juego", action="store_true", help="ojos, cuencas y boca con las texturas del juego")
+    ap.add_argument("--ojos-propios", action="store_true", help="sin las texturas del juego: ojos pintados de la foto")
     ap.add_argument("--escala", type=int, default=4, help="ampliacion del atlas (tope 512)")
     a = ap.parse_args()
-    V, T, tex, n_piezas = pc_face(a.cara)
+    V, T, tex, n_piezas = pc_face(a.cara, a.ojos_propios)
     P = V[:, :3] * a.unit
     N = V[:, 3:6] / np.maximum(np.linalg.norm(V[:, 3:6], axis=1), 1e-9)[:, None]
     UV = V[:, 6:8].copy()
@@ -155,7 +157,7 @@ def main():
                 o.write(struct.pack("<I", len(iv)))
                 for v, delta in zip(iv, dv):
                     o.write(struct.pack("<I3f", v, *(c * a.unit for c in delta)))
-            if a.ojos_del_juego:
+            if not a.ojos_propios:
                 o.write(struct.pack("<I", 0) + b"PART" + struct.pack("<3I", *n_piezas))
         print("%s: %d gestos; triangulos de ojos, cuencas y boca: %d, %d, %d" % ((morf, len(morphs)) + n_piezas))
     if a.atlas:
