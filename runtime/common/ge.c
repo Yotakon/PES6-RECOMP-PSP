@@ -2140,8 +2140,8 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 buf[2] = z2 * mscale + g_mesh_off[2];
                 /* en las piezas del juego las UV van crudas como las suyas (1 + u/8), para que les
                  * aplique su escala y su desplazamiento (la mirada); en el atlas se anulan */
-                buf[3] = game ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
-                buf[4] = game ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
+                buf[3] = game || m->game_uv ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
+                buf[4] = game || m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
                 buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];
                 vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
             }
@@ -2269,7 +2269,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (drawable && g_body && c.textured && g_mesh_skinned) {
             const uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
             const pes6_ge_mesh *bm = NULL;
-            if (g_body(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h, f.nweights, &bm)) {
+            if (g_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm)) {
                 if (bm) mesh_draw(bm, &c, -1);
                 drawable = 0;
             }

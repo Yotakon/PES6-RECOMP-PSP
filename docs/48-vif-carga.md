@@ -297,3 +297,12 @@ desaparecer a distancia (LODs vacíos).
 - Primera prueba con pose por jugador: poses bien (0 sin pose), pero el cuerpo salía en astillas.
 - Causa: `run_idx` son **tiras** y `ps2body.c` las tomaba como triángulos sueltos. Ahora se convierten a triángulos
   (sin los degenerados de la paridad). Comprobado en pose de reposo fuera del juego; sin probar en partido.
+
+## Pieza a pieza (14/12/2026)
+
+- Antes: todo el cuerpo con la textura del kit y con un filtro fijo de variantes.
+- Ahora: gancho `body_chunk_draw` (`0x08817034`, llamado desde el bucle `0x08816CE4` solo para trozos visibles). La
+  primitiva cuyo vértice cae en un trozo se cambia por los trozos PS2 del mismo nodo y categoría, con la textura, el
+  desplazamiento de UV y el wrap del juego. Si la pieza PS2 no cubre los huesos de la del bloque 1, o es la categoría
+  39 o mayor, se dibuja la del juego.
+- Sin probar en partido.

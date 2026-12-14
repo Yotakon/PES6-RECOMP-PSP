@@ -26,7 +26,7 @@ static unsigned char *read_all(const char *path, size_t *size) {
 
 /* The models stay loaded (the drawing needs them): <id>.vif names the player for a body. */
 #define VIF_MODELS_MAX 32
-static struct { pes6_vif_model m; char name[64]; } g_vif[VIF_MODELS_MAX];
+static struct { pes6_vif_model m, lod1; int has_lod1; char name[64]; } g_vif[VIF_MODELS_MAX];
 static int g_nvif;
 
 int pes6_vif_model_count(void) { return g_nvif; }
@@ -34,6 +34,10 @@ const pes6_vif_model *pes6_vif_model_get(int i, const char **name) {
     if (i < 0 || i >= g_nvif) return NULL;
     if (name) *name = g_vif[i].name;
     return &g_vif[i].m;
+}
+
+const pes6_vif_model *pes6_vif_model_lod1(int i) {
+    return i >= 0 && i < g_nvif && g_vif[i].has_lod1 ? &g_vif[i].lod1 : NULL;
 }
 
 static void log_model(const char *tag, const char *path, const pes6_vif_model *m) {
@@ -79,6 +83,7 @@ int pes6_vif_load_file(const char *path) {
     log_model("mod", path, &m);
     if (g_nvif < VIF_MODELS_MAX) {
         g_vif[g_nvif].m = m;                       /* kept: the mesh is built from it */
+        g_vif[g_nvif].has_lod1 = pes6_vif_load_entry(data, size, 1, &g_vif[g_nvif].lod1) == 0;
         const char *base = strrchr(path, '/');
         snprintf(g_vif[g_nvif].name, sizeof g_vif[g_nvif].name, "%s", base ? base + 1 : path);
         g_nvif++;
