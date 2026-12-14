@@ -1730,7 +1730,7 @@ static inline uint64_t gl_now(void) {
  * a mobile driver (measured on Adreno 610) every write to a vertex buffer in
  * mid-frame costs ~0.7 ms, however it is done (glBufferData, glBufferSubData
  * or an unsynchronized map): ~200 batches made a match frame take 180 ms. */
-typedef struct { gl_state st; uint32_t first, count; } gl_cmd;
+typedef struct { gl_state st; uint32_t first, count; int fixed; } gl_cmd;   /* fixed: from g_fix */
 #define GL_MAX_CMDS 16384
 static gl_cmd *g_cmds;
 static uint32_t g_ncmds, g_nverts;
@@ -1872,6 +1872,7 @@ typedef struct {
     int end_frame;                                           /* this flush ends the frame: last passes need not keep their depth */
     const int *last;                                         /* last command of each target in this flush */
     VkViewport vp; VkRect2D sc; float bc[4]; vk_pc pc;
+    int fixed;                       /* the bound vertex buffer is g_fix */
 } vk_rs;
 
 static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
@@ -1880,10 +1881,13 @@ static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
     rs->tgt = 0; rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE; rs->xoff = ~0u;
 }
 
+static VkBuffer g_fix;                    /* fixed meshes (below, gl_fixed_add) */
+
 /* Apply one command's state and draw it from the bound vertex buffer. */
 static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     const gl_state *st = &cmd->st;
     const int s = G.scale;
+    int began = 0;
     gl_target *tg = &G.target[st->fbo - 1];
     const int clear_now = st->clear && gl_full_clear(cmd);
     int began_cleared = 0;
@@ -1916,6 +1920,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         rs->tgt = st->fbo;
         VkDeviceSize off = rs->vbase;
         vkCmdBindVertexBuffers(cb, 0, 1, &rs->vbuf, &off);
+        began = 1;
         G.target_switches++;
     }
     if (clear_now && began_cleared) { G.draws++; return; }          /* the pass itself cleared */
@@ -1996,6 +2001,12 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         vkCmdPushConstants(cb, G.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes, &pc);
         rs->pc = pc; rs->have_pc = 1;
     }
+    if (began) rs->fixed = 0;
+    if (cmd->fixed != rs->fixed) {          /* between this frame's vertices and the fixed ones */
+        const VkDeviceSize off = cmd->fixed ? 0 : rs->vbase;
+        vkCmdBindVertexBuffers(cb, 0, 1, cmd->fixed ? &g_fix : &rs->vbuf, &off);
+        rs->fixed = cmd->fixed;
+    }
     vkCmdDraw(cb, cmd->count, 1, cmd->first, 0);
     G.draws++;
 }
@@ -2037,6 +2048,7 @@ static void gl_note_frame(void) {
         if (!st->ztest) g_gl_mix[3] += tris;
     }
     const gl_cmd *c = &g_cmds[0];
+    if (c->fixed) return;
     const gl_vert *v = &G.verts[c->first];
     snprintf(g_gl_first, sizeof g_gl_first, "first clear=%d c%d a%d d%d scissor %d,%d-%d,%d verts %u x %.0f..%.0f y %.0f..%.0f z %.0f col %08X",
              c->st.clear, c->st.clear_color, c->st.clear_alpha, c->st.clear_depth, c->st.sx0, c->st.sy0, c->st.sx1, c->st.sy1,
@@ -2129,8 +2141,8 @@ static void gl_flush(void) {
     g_xf_last1 = -1;
     g_flush_seq++;
 }
-/* Queue the n transformed vertices in g_verts as primitive `type`. */
-GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
+/* The state a primitive is drawn with, from the draw_ctx and the GE registers. */
+GE_STAGE static int gl_state_of(const draw_ctx *c, uint32_t type, gl_state *out) {
     const int through = (int)((S.cmd[C_VTYPE] >> 23) & 1);
     const int screen = through || type == 6;     /* sprites are projected on the CPU */
 
@@ -2139,7 +2151,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     st.bone = -1;                                /* no block: the draw reads the zero one */
     const uint32_t fbp = ((S.cmd[C_FBW] & 0xFF0000u) << 8) | S.cmd[C_FBP];
     gl_target *tg = gl_find_target(fbp, 1);
-    if (!tg) return;
+    if (!tg) return 0;
     tg->drawn_at = G.tick + 1;
     st.fbo = (int)(tg - G.target) + 1;
     st.sx0 = c->sx0; st.sy0 = c->sy0; st.sx1 = c->sx1; st.sy1 = c->sy1;
@@ -2193,15 +2205,105 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
         }
     }
 
+    *out = st;                                   /* whole bytes: compared with memcmp */
+    return 1;
+}
+
+/* One transformed vertex as the GPU reads it (model space when the shader transforms). */
+static inline void gl_put_vert(gl_vert *o, const svert *v, int through) {
+    if (through) gl_put(o, v->x, v->y, v->z, 1, v->u, v->v, v->col, 1.0f);
+    else         gl_put(o, v->cx, v->cy, v->cz, v->cw, v->u, v->v, v->col, v->fog);
+    if (g_xf_prim) { memcpy(o->nrm, v->nrm, sizeof o->nrm); if (g_xf_prim == 2) memcpy(o->wt, v->wt, sizeof o->wt); }
+}
+
+/* Meshes that never change (the PS2 bodies: model space, the bones travel in the draw's block) live in
+ * a buffer of their own: written once, then drawn every frame without the CPU touching a vertex. */
+#define GL_FIXED_VERTS (1u << 20)                /* 48 MB: all the kits of a match and more */
+#define GL_FIXED_SLOTS 4096
+typedef struct { uint64_t key; uint32_t first, count; int opaque; } gl_fixed;
+static VkBuffer g_fix;
+static VkDeviceMemory g_fix_mem;
+static void *g_fix_map;
+static gl_fixed g_fixed[GL_FIXED_SLOTS];
+static uint32_t g_fix_used, g_fix_n;
+
+static const gl_fixed *gl_fixed_find(uint64_t key) {
+    for (uint32_t i = 0; i < 16; i++) {
+        const gl_fixed *e = &g_fixed[(key + i) % GL_FIXED_SLOTS];
+        if (e->key == key) return e;
+    }
+    return NULL;
+}
+
+/* Room for one more draw, and for n new vertices: called before the draw's bone block is made,
+ * because a flush here forgets the blocks. */
+static int gl_fixed_ready(uint32_t n) {
+    if (!g_cmds && !(g_cmds = (gl_cmd *)malloc(sizeof(gl_cmd) * GL_MAX_CMDS))) return 0;
+    if (!g_fix) {
+        if (vk_make_buffer(sizeof(gl_vert) * (VkDeviceSize)GL_FIXED_VERTS, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                           &g_fix, &g_fix_mem, &g_fix_map) != 0) { g_fix = VK_NULL_HANDLE; return 0; }
+        fprintf(stderr, "ge_vk: fixed meshes: %u MB\n", (unsigned)((sizeof(gl_vert) * GL_FIXED_VERTS) >> 20));
+    }
+    if (g_ncmds == GL_MAX_CMDS) gl_flush();
+    if (g_fix_used + n > GL_FIXED_VERTS || g_fix_n >= GL_FIXED_SLOTS / 2) {     /* full: start over */
+        gl_flush();
+        vkQueueWaitIdle(G.queue);
+        memset(g_fixed, 0, sizeof g_fixed);
+        g_fix_used = g_fix_n = 0;
+    }
+    return n <= GL_FIXED_VERTS;
+}
+
+/* Keep g_verts[0..n) (triangles, g_xf_prim set) under `key`; gl_fixed_ready(n) came first. */
+static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n) {
+    for (uint32_t i = 0; i < 16; i++) {
+        gl_fixed *e = &g_fixed[(key + i) % GL_FIXED_SLOTS];
+        if (e->key) continue;
+        gl_vert *out = (gl_vert *)g_fix_map + g_fix_used;
+        int opaque = 1;
+        for (uint32_t k = 0; k < n; k++) {
+            gl_vert v;
+            memset(&v, 0, sizeof v);
+            gl_put_vert(&v, &g_verts[k], 0);
+            opaque &= (v.col >> 24) == 0xFF;
+            out[k] = v;
+        }
+        *e = (gl_fixed){ key, g_fix_used, n, opaque };
+        g_fix_used += n;
+        g_fix_n++;
+        return e;
+    }
+    return NULL;
+}
+
+GE_STAGE static void gl_draw_fixed(const draw_ctx *c, const gl_fixed *e) {
+    gl_state st;
+    if (!gl_state_of(c, 3, &st)) return;
+    if (g_ncmds == GL_MAX_CMDS) return;
+    gl_vert probe;
+    probe.col = e->opaque ? 0xFF000000u : 0;
+    gl_settle_opaque(&st, &probe, 1);
+    g_cmds[g_ncmds].st = st;
+    g_cmds[g_ncmds].first = e->first;
+    g_cmds[g_ncmds].count = e->count;
+    g_cmds[g_ncmds].fixed = 1;
+    g_ncmds++;
+    G.prims++;
+}
+
+/* Queue the n transformed vertices in g_verts as primitive `type`. */
+GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
+    const int through = (int)((S.cmd[C_VTYPE] >> 23) & 1);
+    const int screen = through || type == 6;
+    const float pad = (float)(G.wide - 480) / 2.0f;
+    gl_state st;
+    if (!gl_state_of(c, type, &st)) return;
+
     if (!g_cmds && !(g_cmds = (gl_cmd *)malloc(sizeof(gl_cmd) * GL_MAX_CMDS))) return;
     if (g_nverts + n * 3 > GL_MAX_VERTS || g_ncmds == GL_MAX_CMDS) gl_flush();
     gl_vert *out = G.verts + g_nverts;
     uint32_t count = 0;
-#define PUT(SRC) do { const svert *_v = (SRC); \
-        if (through) gl_put(&out[count++], _v->x, _v->y, _v->z, 1, _v->u, _v->v, _v->col, 1.0f); \
-        else         gl_put(&out[count++], _v->cx, _v->cy, _v->cz, _v->cw, _v->u, _v->v, _v->col, _v->fog); \
-        if (g_xf_prim) { memcpy(out[count - 1].nrm, _v->nrm, sizeof out[0].nrm); \
-                         if (g_xf_prim == 2) memcpy(out[count - 1].wt, _v->wt, sizeof out[0].wt); } } while (0)
+#define PUT(SRC) gl_put_vert(&out[count++], (SRC), through)
     if (type == 6) {
         for (uint32_t i = 0; i + 1 < n; i += 2) {
             const svert *a = &g_verts[i], *b = &g_verts[i + 1];
@@ -2249,12 +2351,13 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     if (count) {
         gl_settle_opaque(&st, out, count);
         /* Same state as the previous command: it simply grows. */
-        if (g_ncmds && memcmp(&st, &g_cmds[g_ncmds - 1].st, sizeof st) == 0) {
+        if (g_ncmds && !g_cmds[g_ncmds - 1].fixed && memcmp(&st, &g_cmds[g_ncmds - 1].st, sizeof st) == 0) {
             g_cmds[g_ncmds - 1].count += count;
         } else {
             g_cmds[g_ncmds].st = st;
             g_cmds[g_ncmds].first = g_nverts;
             g_cmds[g_ncmds].count = count;
+            g_cmds[g_ncmds].fixed = 0;
             g_ncmds++;
         }
         g_nverts += count;
