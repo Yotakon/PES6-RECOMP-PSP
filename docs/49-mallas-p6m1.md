@@ -432,7 +432,7 @@ juego, ni si la mirada se mueve.
 ## Proceso: cara de PES 6 PC en el port (13/12/2026)
 
 1. **Convertir** (necesita numpy y Pillow):
-   `python3 tools/cara/pc_face.py CARA.bin ID.mesh --atlas ID.png` → `ID.mesh`, `ID.png`, `ID.morf`.
+   `python3 tools/cara/pc_face.py CARA.bin ID.mesh --atlas ID.png [--ojos-juego]` → `ID.mesh`, `ID.png`, `ID.morf`.
 2. **Instalar:** los tres en `mods/faces/` (o nombre libre + línea `ID,"nombre.mesh"` en `map.txt`).
    El pelo va en `mods/hair/`: `ID.mesh` y `ID.png`, o línea `ID,"nombre.mesh"` en
    `hair/map.txt`. Solo se dibuja si el jugador tiene cara P6M1 en `faces/` de la misma versión.
@@ -444,6 +444,8 @@ posición, normal, UV; índices en tira) con los 15 gestos detrás de los vérti
 con 114 vértices (poco detalle, no se usa); 2 = imagen 64×128 con paleta y su mipmap. La imagen se
 busca por su firma `94 72 85 29`: leer la parte 1 como textura daba basura.
 
-Toda la geometría y los gestos son los de PC. Del juego solo se toma la **textura** de ojos y boca,
-porque en las caras probadas (dos, de Falcao) esa zona del `.bin` solo trae piel. Los gestos no
-incluyen la mirada.
+**La cabeza son 4 tiras** (ojos, boca, párpados y orejas, resto): su número de índices está en la tabla
+de la cabecera (palabra `0x0507` + cuenta). Leídas como una sola salían triángulos del ojo a la boca.
+
+Geometría, gestos y textura son los de PC. En las zonas de ojos y boca el `.bin` solo trae piel;
+`--ojos-juego` pinta esas dos con la textura de cara del juego. Los gestos no incluyen la mirada.
