@@ -108,8 +108,11 @@ Sin probar en partido; que `+8` esté libre y que la PSP use el mismo calendario
 
 - La curva es el **potencial**. El triángulo cambia a **Real**: puntos ganados sobre los del disco,
   una muestra por semana jugada (`ml_hist.bin`, 90 semanas).
-- Al venderlo conserva cada cualidad que ganó y sigue a ritmo de máquina (curva/44 por semana,
-  juegue o no). Al ficharlo por primera vez parte de lo que creció en la máquina.
+- Fichar (PS2 `0xAF6B00`): cada cualidad parte de `(actual − disco)·100 + acum % 100`.
+- Vender (PS2 `0xAF6680`): `acum += Σ(actual − al incorporarse)·100 / 22` (23 si es portero); desde
+  ahí es uno más de la máquina. La columna «al incorporarse» es la que enseña `0xB51460`.
+- No portado: en `0xAF6B00`, un jugador en declive con la marca `+7` a cero empieza con 40
+  centésimas; no se sabe qué es la marca.
 - Sin modelar: lesiones y fatiga (no localizadas en la PSP). Los de la máquina suben jueguen o no.
 
 ## La pantalla: "Puntos de experiencia"
