@@ -486,3 +486,7 @@ dice `[mesh] el juego estira la cabeza`. Sin probar en partido.
 **Pelo del juego (14/12/2026).** Con pelo P6M1 el pelo del juego no se dibuja: `faces.c` reconoce su
 modelo comparándolo con la entrada `3537 + id` del disco y `ge.c` salta lo que salga de él. El registro
 dice `[faces] pelo del juego oculto`. Sin probar en partido.
+
+**Boca en reposo (14/12/2026).** Los gestos de PC miden lo mismo que los de PSP, pero PC trae los labios
+separados (19 unidades) y PSP cerrados. `pc_face.py` cierra la pose con el gesto 1 de la propia cara
+(`--boca-pc` la deja como el `.bin`). El registro apunta los pesos del juego: `[faces] gestos`.

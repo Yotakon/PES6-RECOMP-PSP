@@ -426,6 +426,8 @@ int pes6_faces_menu_model(void) {
     return pes6_scene_frame() - g_menu_model_frame + 1u < 5u;
 }
 
+static int g_morph_player = -1;      /* jugador del modelo en curso (hilo del juego), para el registro */
+
 /* model_morph(model, instance): the weights the game is about to apply to a face, for the mod's one. */
 static void faces_model_morph(void) {
     const uint32_t model = psp_cpu.r[4], inst = psp_cpu.r[5];
@@ -450,6 +452,16 @@ static void faces_model_morph(void) {
             pes6_ge_post(pes6_ge_face_part, lo | (uint64_t)(lo + ch[0]) << 32, (ch[4] == 17u ? 1u : ch[4] == 81u ? 2u : ch[4] == 16u ? 3u : ch[4] == 83u ? 4u : 0u) |
                                               (k ? 0u : 0x100u));
             at_chunk += ch[0];
+        }
+    }
+    /* los pesos que manda el juego al jugador con cara propia: una linea cada 64 veces, hasta 80 */
+    if (w && g_morph_player >= 0 && hd && (hd[0] == 4 || hd[0] == 5) && pes6_mesh_for_player(g_morph_player)) {
+        static unsigned calls, lines;
+        if ((calls++ & 63u) == 0 && lines < 80) {
+            lines++;
+            fprintf(stderr, "[faces] gestos %d:", g_morph_player);
+            for (int i = 0; i < PES6_MORPHS; i++) fprintf(stderr, " %.2f", w[i]);
+            fprintf(stderr, "\n");
         }
     }
     psp_orig_model_morph();
@@ -585,6 +597,7 @@ static void faces_model_render(void) {
     pes6_ge_post(set_current, (uint64_t)(int64_t)current, texels);
     pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
     if (F.on) hide_game_hair(psp_cpu.r[4], current);
+    g_morph_player = current;
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
     pes6_ps2body_capture();
 }

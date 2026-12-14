@@ -86,7 +86,7 @@ def ajustar_borde(V, T, alcance=14.0):
     return len(hechos)
 
 
-def pc_face(path, ojos_propios=False, borde=False):
+def pc_face(path, ojos_propios=False, borde=False, cerrar=True):
     """(vertices 8 floats, triangulos, textura RGBA o None) de una cara de PES 6 PC."""
     d = open(path, "rb").read()
     clen = struct.unpack_from("<I", d, 4)[0]
@@ -113,6 +113,8 @@ def pc_face(path, ojos_propios=False, borde=False):
         V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], tiras)
     elif len(tiras) == 4 and pc_morphs(path):   # solo caras: los dientes de la textura del juego
         boca_psp(V, tiras[1])
+    if cerrar and pc_morphs(path):
+        cerrar_boca(V, pc_morphs(path))
     if borde:
         todos = [t for s in tiras for t in s]
         print("borde: %d de 20 puntos ajustados" % ajustar_borde(V, todos))
@@ -133,6 +135,24 @@ def boca_psp(V, tira):
         for v, q in zip(ids, uv):
             if abs(q - pc).max() <= 1.5 / 256:
                 V[v, 6:8] = psp
+
+
+# la cara de PC trae los labios algo separados en reposo y las de PSP cerrados; los pesos de los gestos
+# del juego parten de la boca cerrada. Se cierra con el propio gesto 1 (mandibula) de la cara.
+_LABIO_ARRIBA, _LABIO_ABAJO, _MANDIBULA = 372, 441, 1
+
+
+def cerrar_boca(V, gestos):
+    if len(V) != 514 or _MANDIBULA not in gestos:
+        return 0.0
+    iv, dv = gestos[_MANDIBULA]
+    d = np.zeros((len(V), 3))
+    d[list(iv)] = dv
+    hueco, abre = V[_LABIO_ABAJO, 1] - V[_LABIO_ARRIBA, 1], d[_LABIO_ABAJO, 1] - d[_LABIO_ARRIBA, 1]
+    if hueco <= 0 or abre <= 0:
+        return 0.0
+    V[:, :3] -= d * (hueco / abre)
+    return float(hueco / abre)
 
 
 def pintar_ojos(P, UV, tiras):
@@ -187,8 +207,9 @@ def main():
     ap.add_argument("--ojos-propios", action="store_true", help="sin las texturas del juego: ojos pintados de la foto")
     ap.add_argument("--escala", type=int, default=4, help="ampliacion del atlas (tope 512)")
     ap.add_argument("--borde", action="store_true", help="ajusta el contorno a la union con la cabeza")
+    ap.add_argument("--boca-pc", action="store_true", help="deja los labios separados como en el .bin")
     a = ap.parse_args()
-    V, T, tex, n_piezas = pc_face(a.cara, a.ojos_propios, a.borde)
+    V, T, tex, n_piezas = pc_face(a.cara, a.ojos_propios, a.borde, not a.boca_pc)
     P = V[:, :3] * a.unit
     N = V[:, 3:6] / np.maximum(np.linalg.norm(V[:, 3:6], axis=1), 1e-9)[:, None]
     UV = V[:, 6:8].copy()
