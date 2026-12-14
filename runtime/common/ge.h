@@ -118,6 +118,7 @@ typedef struct pes6_ge_mesh {
                               * 1 = los vertices ya estan en el espacio del mundo (cuerpo PS2) */
     int alpha;               /* tarjetas con alfa (pelo): alpha test al dibujar */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
+    int morph;               /* cara: sigue el movimiento de la cara del juego (morph.h) */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);

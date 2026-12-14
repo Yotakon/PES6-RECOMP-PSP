@@ -412,7 +412,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
     g.px = px; g.tw = tw; g.th = th;
-    g.alpha = m->alpha; g.hair = NULL;
+    g.alpha = m->alpha; g.hair = NULL; g.morph = 1;
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
     if (m->hair && pelo) {                /* el pelo del mismo jugador, con su atlas */

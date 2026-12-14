@@ -409,3 +409,17 @@ PSP ya **128×128 T4**; el pelo de 2011 va aparte y es **T8 con paleta propia** 
 `<16 hex>.pam` **y** `<16 hex>.png` (`pes6_png_save` en `png.c`: RGBA 8 bits, sin entrelazar, zlib).
 Ventaja: el PNG sale **ya decodificado con el T4/T8, bufw, swizzle y CLUT del propio GE**, así que
 sirve para ver el CLUT/bufw reales de una textura T4 (doc `kitserver11/docs/caras_2011_textura.md`).
+
+## La malla se mueve con la cara del juego (13/12/2026)
+
+La cara deformable de PSP (bloque 0, trozos `vtype 0x1122`) **no lleva pesos**: `0x1122` es
+posiciones int16, UV de 16 bits, normales de 8 bits e **índices de 16 bits**. Lo que `docs/30` leyó
+como skinning es el tipo de índice; el juego la anima moviendo los vértices en RAM.
+
+`runtime/common/morph.h`: mientras se oculta la cara del juego se anota cada vértice por su UV; la
+primera vez queda como reposo y cada vértice de la malla del mod se ata a los 4 más cercanos (entero
+hasta 120 unidades, nada desde 320). Luego suma su desplazamiento, con un cuadro de retraso. No
+cambia P6M1 y vale para cualquier cara. `PES6_MORPH=0` lo apaga.
+
+Probado solo con datos (cara 2024 y un movimiento simulado). **Falta verlo en el juego**: que el
+reposo capturado sea neutro y que labio de arriba y de abajo no se arrastren entre sí.
