@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <psprecomp/hle.h>
 
@@ -22,7 +23,7 @@
 #define RIG_STRUCT 0x089AFF10u
 #define RIG_FLOATS (19 * 16)
 #define RIGS 64
-#define DRAWN 2048                  /* (jugador, pieza, textura) de un cuadro */
+#define DRAWN 4096                  /* (jugador, nodo) de un cuadro: tabla directa, potencia de 2 */
 
 typedef struct {
     float *v;                        /* 8 floats por vértice (x,y,z,u,v,nx,ny,nz) */
@@ -202,7 +203,14 @@ static int range_after(uint32_t a) { /* primero con end > a */
     return lo;
 }
 
-static uint32_t rig_hash(const float *rig) { return fnv(2166136261u, rig, RIG_FLOATS * sizeof *rig); }
+/* Basta con el primer hueso y las traslaciones de los demás: se llama una vez por primitiva. */
+static uint32_t rig_hash(const float *rig) {
+    uint32_t h = 2166136261u, w;
+    for (int k = 0; k < 16; k++) { memcpy(&w, rig + k, 4); h = (h ^ w) * 16777619u; }
+    for (int b = 1; b < 19; b++)
+        for (int k = 12; k < 15; k++) { memcpy(&w, rig + b * 16 + k, 4); h = (h ^ w) * 16777619u; }
+    return h;
+}
 
 static void chunk_hook(void) {
     const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5], state = psp_cpu.r[6];
@@ -408,14 +416,16 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS];
     static struct { uint32_t hash; uint64_t vblank; } drawn[DRAWN];
-    static unsigned next, pieces, nomodel, novis, misses;
+    static unsigned pieces, nomodel, novis, misses;
+    static uint64_t spent;
     static uint64_t last_log;
     const uint64_t now = psp_display_vblanks();
     if (now - last_log >= 600) {
         if (pieces || nomodel || novis || misses)
-            fprintf(stderr, "[ps2body] 10 s: %u nodos PS2; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose\n",
-                    pieces, nomodel, novis, misses);
+            fprintf(stderr, "[ps2body] 10 s: %u nodos PS2; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms armando mallas\n",
+                    pieces, nomodel, novis, misses, (unsigned)(spent / 1000000));
         pieces = nomodel = novis = misses = 0;
+        spent = 0;
         last_log = now;
     }
     range r;
@@ -434,12 +444,16 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego */
     const uint32_t key = fnv(rig_hash(rig), &r.node, sizeof r.node);
     *mesh = NULL;
-    for (int i = 0; i < DRAWN; i++)
-        if (drawn[i].hash == key && drawn[i].vblank == now) return 1;
+    unsigned slot = key & (DRAWN - 1);
+    for (int i = 0; i < 16 && drawn[slot].vblank == now; i++, slot = (slot + 1) & (DRAWN - 1))
+        if (drawn[slot].hash == key) return 1;
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
     if (!build(rig, m, r.node, bits)) return 0;
-    drawn[next].hash = key;
-    drawn[next].vblank = now;
-    next = (next + 1) % DRAWN;
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    spent += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
+    drawn[slot].hash = key;
+    drawn[slot].vblank = now;
     static pes6_ge_mesh out;
     out.v = g_b.v;
     out.nv = g_b.nv;

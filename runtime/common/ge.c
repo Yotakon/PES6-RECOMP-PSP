@@ -2183,6 +2183,11 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         *c = as_game;
         if (side) { c->atest = 0; c->blend = 0; }
     }
+    /* Cada vértice se transforma una vez por llamada: en una malla cerrada lo comparten varios
+     * triángulos (los cuerpos de PS2, unas tres esquinas por vértice). */
+    static svert cache[MAX_VERTS];
+    static uint32_t stamp[MAX_VERTS], gen;
+    if (++gen == 0) { memset(stamp, 0, sizeof stamp); gen = 1; }
     uint32_t done = first;
     while (done < last) {
         uint32_t n = 0;
@@ -2192,6 +2197,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             for (int k = 0; k < 3; k++, n++) {
                 uint32_t i = t[k];
                 if (i >= m->nv) i = 0;
+                if (i < MAX_VERTS && stamp[i] == gen) { g_verts[n] = cache[i]; continue; }
                 const float *p = m->v + (size_t)i * 8;
                 float q[3] = { p[0], p[1], p[2] };
                 for (int t = 0; m->morph && g_morph_on && t < 15; t++) {
@@ -2213,6 +2219,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 buf[4] = game || m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
                 buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];
                 vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
+                if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
             }
         }
 #ifdef PES6_HAVE_GL
