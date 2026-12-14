@@ -344,7 +344,7 @@ jobs:
             if [ -s /tmp/mejoras.md ]; then cat /tmp/mejoras.md; else echo "- Sin cambios en la app."; fi
             echo
             echo "---"
-            echo "APK Android ARM64 ${V}, rama ${REF}, commit ${sha}. Vulkan=${{ inputs.vulkan }}. Sin datos del juego: cada uno pone su ISO."
+            echo "APK Android ARM64 ${V}, rama ${REF}, commit ${sha}."
           } > /tmp/notas.md
           cat /tmp/notas.md
           flags=(--latest)
