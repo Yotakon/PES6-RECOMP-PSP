@@ -58,6 +58,15 @@ static const pes6_vif_model *test_model(void) {
     return g_model >= 0 ? pes6_vif_model_get(g_model, NULL) : NULL;
 }
 
+/* El bloque 0 de PS2 trae todas las variantes a la vez; aqui van fuera las que un jugador de campo no
+ * muestra junto con las demas (docs/48): guantes (1, 53), manga de portero (39), segundo cuello (41),
+ * posturas de mano (43..48) y el nodo de accesorios 0x7d. */
+static int chunk_visible(const pes6_vif_chunk *ch) {
+    const int c = ch->cat;
+    if (ch->node_id == 0x7D) return 0;
+    return !(c == 1 || c == 39 || c == 41 || (c >= 43 && c <= 48) || c == 53);
+}
+
 /* La matriz de la ranura s de un trozo: tabla 1 directa, tabla 2 local × padre. */
 static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_chunk *ch, uint32_t t1, int s) {
     memset(out, 0, 16 * sizeof *out);
@@ -81,11 +90,7 @@ static int build(uint32_t node) {
     if (!m) return 0;
     const uint32_t anim = psp_read32(ANIM_GLOBAL);
     uint32_t t1 = anim ? psp_read32(anim) : psp_read32(RIG_STRUCT);
-    const float *gb = NULL;
-    int gn = pes6_ge_bones(&gb) + 1;              /* el bloque que el juego subio para esta primitiva */
-    if (gn > 8) gn = 8;
-    if (!gb || gn <= 1) { gb = NULL; gn = 0; }
-    if (!t1 && !gb) return 0;
+    if (!t1) return 0;
     body *b = &g_b[node % PS2_NODES];
     if (!b->built) {                                 /* tamaños del modelo: una vez por nodo */
         uint32_t nv = 0, nt = 0;
@@ -99,20 +104,12 @@ static int build(uint32_t node) {
     uint32_t vo = 0, io = 0;
     for (int ci = 0; ci < m->nchunks; ci++) {
         const pes6_vif_chunk *ch = &m->chunks[ci];
+        if (!chunk_visible(ch)) continue;
         if (vo + (uint32_t)ch->nverts > b->capv || io + (uint32_t)ch->nrun_idx > b->capt) break;
         float mat[64][16];
         memset(mat, 0, sizeof mat);                       /* lo no asignado no da basura */
         for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) {
-            if (gb && s < gn) {                    /* el bloque del GE: 4x3 con la traslacion en 9..11 */
-                const float *g = gb + s * 12;
-                memset(mat[s], 0, sizeof mat[s]);
-                mat[s][0] = g[0]; mat[s][1] = g[1]; mat[s][2] = g[2];
-                mat[s][4] = g[3]; mat[s][5] = g[4]; mat[s][6] = g[5];
-                mat[s][8] = g[6]; mat[s][9] = g[7]; mat[s][10] = g[8];
-                mat[s][12] = g[9]; mat[s][13] = g[10]; mat[s][14] = g[11]; mat[s][15] = 1.0f;
-            } else {
-                slot_matrix(mat[s], m, ch, t1, s);
-            }
+            slot_matrix(mat[s], m, ch, t1, s);
         }
         for (int vi = 0; vi < ch->nverts; vi++) {
             const pes6_vif_vert *v = &ch->verts[vi];
@@ -203,15 +200,7 @@ static int build(uint32_t node) {
                 fprintf(stderr, "\n");
                 for (int s = 0; s < c0->n1 + c0->n2 && s < 8; s++) {
                     float mm[16];
-                    if (gb && s < gn) {
-                        const float *g = gb + s * 12;
-                        memset(mm, 0, sizeof mm);
-                        mm[0] = g[0]; mm[1] = g[1]; mm[2] = g[2];
-                        mm[4] = g[3]; mm[5] = g[4]; mm[6] = g[5];
-                        mm[8] = g[6]; mm[9] = g[7]; mm[10] = g[8];
-                        mm[12] = g[9]; mm[13] = g[10]; mm[14] = g[11]; mm[15] = 1.0f;
-                    }
-                    else { slot_matrix(mm, m, c0, t1, s); }
+                    slot_matrix(mm, m, c0, t1, s);
                     if (s == 0 || s == 3) {          /* las dos ranuras del vertice 0, enteras */
                         fprintf(stderr, "[ps2pose]     ranura %d:", s);
                         for (int k = 0; k < 16; k++) fprintf(stderr, " %.2f", mm[k]);

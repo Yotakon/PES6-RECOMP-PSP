@@ -264,3 +264,13 @@ slot**, no por entrada: `mods/<parche>/afs/0_text/3144.bin` (0x8000 = 32768; la 
 El lector del port exige que el fichero quepa en el hueco del miembro (no amplía la ITOC),
 así que esta es la vía sin tocar el motor. Con `--only-high` los jugadores pueden
 desaparecer a distancia (LODs vacíos).
+
+## Pose de reposo verificada sin el juego (13/12/2026)
+
+- Con `body0996` (rama `MODs`): `mundo = Σ w · (pos/16, 1) · M[ranura]`, con las 19 matrices de `+0x80` y la
+  tabla 2 como `local × T1[padre]`, da un cuerpo completo en T. Lector, ranuras, pesos e índices están bien.
+- `ps2body.c`: se quita la sustitución por la paleta GE de la primitiva PSP (sus ranuras no son las del trozo
+  PS2) y se ocultan las variantes excluyentes (categorías 1, 39, 41, 43–48, 53 y nodo 0x7d).
+- Sin probar en partido. Pendiente: capturar el rig en el hilo del juego (con el GE en su hilo, `0x089E19C0`
+  puede ser ya de otro jugador; probar con `PES6_GE_ASYNC=0`), confirmar la escala `/32768` con las matrices
+  del juego y leer la visibilidad por jugador (`0x08815F7C`).
