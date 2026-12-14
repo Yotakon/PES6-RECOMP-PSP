@@ -454,3 +454,13 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   (`0x0889807C`, `0x08896B90`, `0x08896DD8`). Antes el port leia en +0x4B772.
 - Nota real: `*0x089C1804 + lado*0x280 + puesto*0x14 + 0x5F`; puesto -> entrada en +0x2CD desde las
   entradas. Sin probar en partido; si no aparece, se usa la nota por goles y resultado.
+
+## Pestaña del menú principal de la Liga Máster (14/12/2026)
+
+- `ml_drawer.c` (estado y dibujo) y `ml_drawer_game.c` (datos): SELECT o tocar la pestaña abre
+  Resultados (último partido de la sesión), Mi curva y Mercado (región, nación, liga, club).
+- Mercado: los que tienen club más los libres; los ids >= 0x1155 sin club solo salen si el estado
+  del registro (`+6 & 0x3F`) no es 0 (leyendas aún no liberadas). Deducido del código, sin probar.
+- Club de la plantilla `i`: u16 en `*0x08C16080 + 0x4B57C + i*0x4D4` = índice de la tabla `0x089AA89C`.
+- El menú principal se reconoce por la textura `ml_mainmenu03`; hasta verla, la pestaña sale en
+  cualquier pantalla de la Liga Máster.

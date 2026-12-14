@@ -73,6 +73,7 @@ void pes6_vk_set_cache(const char *path);
 #include "ml_dev_game.h"
 #include "ml_dev_screen.h"
 #include "savemenu.h"
+#include "ml_drawer.h"
 #include "ps2body.h"
 #include "kserv.h"
 #include "kits.h"
@@ -1040,6 +1041,43 @@ static uint32_t selector_input(uint32_t b) {
     return b & ~0x00F1u;
 }
 
+/* The Master League drawer (ml_drawer.h): SELECT at the hub opens it and while it is open the game
+ * gets nothing; what was held when it closed stays unseen until released. */
+static uint32_t android_buttons(void);
+
+static uint32_t drawer_input(uint32_t b) {
+    static uint32_t was, held;
+    const uint32_t pressed = b & ~was;
+    was = b;
+    if (pes6_md_is_open()) {
+        if (pressed & 0x0001u) pes6_md_close();
+        else pes6_md_input(pressed);
+        held = b;
+        return 0;
+    }
+    held &= b;
+    if (pes6_md_hub() && !pes6_ml_dev_panel() && (pressed & 0x0001u)) {
+        pes6_md_open_game();
+        held = b;
+        return 0;
+    }
+    return b & ~held;
+}
+
+/* Its taps, once per vblank; it closes by itself outside the Master League. */
+static void drawer_frame(void) {
+    pes6_md_watch();
+    if (pes6_md_is_open()) {
+        if (psp_mem.ram && pes6_scene() != PES6_SCENE_ML) pes6_md_close();
+        else if (g_tap) pes6_md_tap(g_tap_x, g_tap_y, g_w, g_h);
+        g_tap = 0;
+        (void)android_buttons();                 /* the pad, even if the game is not reading it */
+    } else if (g_tap) {
+        if (pes6_md_hub() && pes6_md_handle_hit(g_tap_x, g_tap_y, g_w, g_h)) pes6_md_open_game();
+        g_tap = 0;
+    }
+}
+
 static uint32_t android_buttons(void) {
     if (g_rp.n && !replay_viewer()) g_rp.n = 0;         /* the viewer closed under the fingers */
     if (flow_mode()) {
@@ -1047,8 +1085,8 @@ static uint32_t android_buttons(void) {
         for (int i = 0; i < MAX_FINGERS; i++) face |= g_fing[i].used && g_fing[i].down && g_fing[i].btn < 4;
         g_flow_ctx = in_match() ? pes6_flow_context_now(g_sprinting || g_dash_down, (g_touch_buttons & 1) != 0, face) : FLOW_OFF;
     }
-    return selector_input(g_touch_buttons | g_key_buttons | stick_buttons() | pad_buttons(!in_match()) |
-                         replay_buttons() | (pro_mode() ? pro_buttons(NULL) : 0));
+    return drawer_input(selector_input(g_touch_buttons | g_key_buttons | stick_buttons() | pad_buttons(!in_match()) |
+                                       replay_buttons() | (pro_mode() ? pro_buttons(NULL) : 0)));
 }
 extern uint32_t (*pes6_input_extra_analog)(void);
 static uint32_t android_analog(void) {
@@ -2075,18 +2113,33 @@ static void save_menu_draw(void) {
     OV.n = 0;
 }
 
+static void drawer_draw(void) {
+    const int open = pes6_md_is_open();
+    if (!open && !pes6_md_hub()) return;
+    if (!OV.prog) ov_init();
+    if (!OV.tex) font_init();
+    OV.n = 0;
+    const ml_dev_ui ui = { ov_rect, ov_text, ov_text_width, g_w, g_h };
+    if (open) pes6_md_draw(&ui);
+    else pes6_md_draw_handle(&ui);
+    ov_submit();
+    OV.n = 0;
+}
+
 static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     const uint32_t fb = (uint32_t)fb_stride, stride = (uint32_t)(fb_stride >> 32);
     const int fmt = (int)(fmt_w_h & 0xFF), w = (int)((fmt_w_h >> 8) & 0xFFFFFF), h = (int)(fmt_w_h >> 32);
     if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0)
         pes6_ge_gl_present_pixels(g_pixels, w, h);
     if (atomic_load(&g_sm_on)) save_menu_draw();
+    else if (pes6_md_is_open()) drawer_draw();
     else {
         if (!getenv("PES6_NO_OVERLAY")) ov_draw();
         ml_dev_panel_draw();                 /* the Master League development page (docs/50) */
         minikit_draw();                      /* the mods' kits on the strip screen (docs/45) */
         ball_preview_draw();                 /* the ball of the mods, turning (docs/45) */
         selector_draw();                     /* balls and stadiums (docs/45) */
+        drawer_draw();                       /* the Master League's tab (docs/50) */
     }
     eglSwapBuffers(g_dpy, g_surf);
     atomic_fetch_sub(&g_shows, 1);
@@ -2201,6 +2254,7 @@ static void on_vblank(void) {
         }
     }
     ml_dev_panel_input();                        /* the development page: a button closes it */
+    drawer_frame();
     static int hint = -1;                        /* env.txt PES6_HINT=0 turns the hints off */
     if (hint < 0) { const char *h = getenv("PES6_HINT"); hint = !(h && *h == '0'); }
     if (hint) hint_frame();
@@ -2233,7 +2287,7 @@ static void on_vblank(void) {
     const int touched = g_touch_buttons != shown_touch || g_stick_x != shown_sx || g_stick_y != shown_sy ||
                         g_stick_id != shown_id;
     /* A new frame always goes; only the controls moving can wait for the GPU's next one. */
-    if (flips != shown || (touched && atomic_load(&g_shows) == 0)) {
+    if (flips != shown || ((touched || pes6_md_is_open()) && atomic_load(&g_shows) == 0)) {
         const uint64_t wall0 = slow_log ? clock_ns(CLOCK_MONOTONIC) : 0;
         const uint64_t cpu0 = slow_log ? clock_ns(CLOCK_THREAD_CPUTIME_ID) : 0;
         shown_sx = g_stick_x; shown_sy = g_stick_y; shown_id = g_stick_id;

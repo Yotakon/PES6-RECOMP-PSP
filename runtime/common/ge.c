@@ -484,7 +484,7 @@ static void texrepl_apply(texture *t, uint32_t addr) {
 
 /* pes6_ge_set_tex_swap: the texture being bound, for base(). Several subscribers (faces, kits):
  * the first one that returns texels wins. */
-#define MAX_SWAPS 4
+#define MAX_SWAPS 6
 static pes6_ge_tex_swap_fn g_swap[MAX_SWAPS];
 static int g_nswap;
 static struct { const uint32_t *px; int w, h; } g_swap_hd;   /* what the last swap offered as HD */
