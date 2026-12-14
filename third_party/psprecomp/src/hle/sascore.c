@@ -53,6 +53,11 @@ typedef struct {
     int      playing;
     int      ended;
     int      paused;
+
+    /* SPU-style envelope of SetSimpleADSR (from TeamGDB/Yakumo, MIT) */
+    int      spu;
+    uint32_t adsr1, adsr2;
+    int32_t  spu_level, spu_wait;   /* 0 .. 0x7FFF; samples until the next step */
 } sas_voice;
 
 static sas_voice g_voice[SAS_VOICES];
@@ -197,7 +202,48 @@ static int32_t env_curve(int32_t env, int32_t rate, uint32_t mode) {
     return e < 0 ? 0 : e > ENV_MAX ? ENV_MAX : (int32_t)e;
 }
 
+/* The SPU rate code: the low two bits pick the step, the rest a shift (TeamGDB/Yakumo, sas_core.cpp). */
+static void spu_rate(uint32_t rate, int up, int expo, int32_t level, int32_t *step, int32_t *period) {
+    const int shift = (int)((rate >> 2) & 0x1F), k = (int)(rate & 3);
+    *period = 1;
+    *step = up ? 7 - k : -8 + k;
+    if (shift > 11) *period = 1 << (shift - 11);
+    else *step *= 1 << (11 - shift);
+    if (expo) {
+        if (up && level > 0x6000) *period *= 4;
+        else if (!up) *step = (int32_t)((int64_t)*step * level / 0x8000);
+    }
+    if (!*step) *step = up ? 1 : -1;
+}
+
+static int32_t step_spu(sas_voice *v) {
+    if (v->env_state == ENV_OFF || --v->spu_wait > 0) return v->env;
+    int32_t step, period, level = v->spu_level;
+    switch (v->env_state) {
+    case ENV_ATTACK: spu_rate((v->adsr1 >> 8) & 0x7F, 1, (v->adsr1 & 0x8000) != 0, level, &step, &period); break;
+    case ENV_DECAY: spu_rate(((v->adsr1 >> 4) & 0xF) << 2, 0, 1, level, &step, &period); break;
+    case ENV_SUSTAIN:
+        spu_rate((v->adsr2 >> 6) & 0x7F, (v->adsr2 & 0x4000) == 0, (v->adsr2 & 0x8000) != 0, level, &step, &period);
+        break;
+    default: spu_rate((v->adsr2 & 0x1F) << 2, 0, (v->adsr2 & 0x20) != 0, level, &step, &period); break;
+    }
+    v->spu_wait = period;
+    level += step;
+    level = level < 0 ? 0 : level > 0x7FFF ? 0x7FFF : level;
+    if (v->env_state == ENV_ATTACK && level >= 0x7FFF) { v->env_state = ENV_DECAY; v->spu_wait = 0; }
+    else if (v->env_state == ENV_DECAY) {
+        int32_t sustain = (int32_t)((v->adsr1 & 0xF) + 1) * 0x800;
+        if (sustain > 0x7FFF) sustain = 0x7FFF;
+        if (level <= sustain) { level = sustain; v->env_state = ENV_SUSTAIN; v->spu_wait = 0; }
+    }
+    v->spu_level = level;
+    v->env = level << 15;
+    if (v->env_state == ENV_RELEASE && level <= 0) voice_end(v);
+    return v->env;
+}
+
 static int32_t step_envelope(sas_voice *v) {
+    if (v->spu) return step_spu(v);
     switch (v->env_state) {
     case ENV_ATTACK:
         v->env = env_curve(v->env, v->attack_rate, v->attack_mode);
@@ -323,6 +369,7 @@ static void hle_SetADSR(void) {
     sas_voice *v = voice_arg();
     if (!v) { psp_ret(SCE_KERNEL_ERROR_ERROR); return; }
     uint32_t flags = psp_arg(2);
+    v->spu = 0;
     if (flags & 1) v->attack_rate  = (int32_t)psp_arg(3);
     if (flags & 2) v->decay_rate   = (int32_t)psp_arg(4);
     if (flags & 4) v->sustain_level= (int32_t)psp_arg(5);
@@ -335,6 +382,7 @@ static void hle_SetADSRmode(void) {
     sas_voice *v = voice_arg();
     if (!v) { psp_ret(SCE_KERNEL_ERROR_ERROR); return; }
     uint32_t flags = psp_arg(2);
+    v->spu = 0;
     if (flags & 1) v->attack_mode  = psp_arg(3);
     if (flags & 2) v->decay_mode   = psp_arg(4);
     if (flags & 4) v->sustain_mode = psp_arg(5);
@@ -362,6 +410,10 @@ static void hle_SetSimpleADSR(void) {
     sas_voice *v = voice_arg();
     if (!v) { psp_ret(SCE_KERNEL_ERROR_ERROR); return; }
     const uint32_t e1 = psp_arg(2) & 0xFFFF, e2 = psp_arg(3) & 0xFFFF;
+    const char *yk = getenv("PES6_AUDIO_YAKUMO");
+    v->spu = !(yk && *yk == '0');
+    v->adsr1 = e1;
+    v->adsr2 = e2;
     v->attack_mode = (e1 & 0x8000) ? ADSR_LINEAR_BENT : ADSR_LINEAR_INC;
     v->attack_rate = simple_rate((int)(e1 >> 8));
     const int dn = (int)((e1 >> 4) & 0xF);
@@ -401,6 +453,8 @@ static void hle_SetKeyOn(void) {
     v->loop_next = 0;
     v->decoded_valid = 0;
     v->env = 0;
+    v->spu_level = 0;
+    v->spu_wait = 0;
     v->env_state = ENV_ATTACK;
     if (!v->attack_rate) v->attack_rate = 0x40000000 / 64;
     psp_ret(SCE_KERNEL_ERROR_OK);
@@ -410,6 +464,7 @@ static void hle_SetKeyOff(void) {
     sas_voice *v = voice_arg();
     if (!v) { psp_ret(SCE_KERNEL_ERROR_ERROR); return; }
     v->env_state = ENV_RELEASE;                 /* release rate 0 holds the voice (SPU semantics) */
+    v->spu_wait = 0;
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 

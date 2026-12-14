@@ -21,6 +21,7 @@
 #include <psprecomp/cpu.h>
 
 #include <math.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,6 +58,7 @@ typedef struct {
     uint64_t blocks, frames;
     uint32_t probe_wr;               /* wr at the last PES6_AUDIO_LOG line */
     float    ratio, frac;            /* resampling (PES6_AUDIO_RESAMPLE): rate and phase */
+    uint64_t yk_cursor;              /* Yakumo sink: where this channel mixes next */
 } channel;
 
 static channel g_ch[CHANNELS];
@@ -96,6 +98,60 @@ static void wav_header(FILE *f, uint32_t bytes) {
     fwrite(h, 1, sizeof h, f);
 }
 
+/* Output buffer of Yakumo's AudioSink (TeamGDB/Yakumo, MIT, see NOTICE), ported to C: one mix ring,
+ * each channel adds at its own cursor, the device takes from the front and frames nobody wrote are
+ * silence -- no re-buffering and no fades. Test branch: PES6_AUDIO_YAKUMO=0 goes back to ours. */
+#define YK_RING 8192u
+#define YK_PREBUFFER 2048u
+static pthread_mutex_t g_yk_lock = PTHREAD_MUTEX_INITIALIZER;
+static int32_t g_yk_ring[YK_RING * 2];
+static uint64_t g_yk_read, g_yk_end, g_yk_silent, g_yk_dropped;
+
+static int yakumo(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("PES6_AUDIO_YAKUMO");
+        on = !(e && *e == '0');
+        fprintf(stderr, "[audio] sink: %s\n", on ? "Yakumo" : "PES6");
+    }
+    return on;
+}
+
+/* Take `n` frames off the front (into `out`, or dropped when NULL). Lock held. */
+static void yk_retire(uint64_t n, int *out) {
+    const uint64_t have = g_yk_end > g_yk_read ? g_yk_end - g_yk_read : 0;
+    if (n > have) g_yk_silent += n - have;
+    for (uint64_t i = 0; i < n; i++) {
+        const uint32_t at = (uint32_t)((g_yk_read + i) % YK_RING) * 2;
+        if (out) { out[i * 2] = g_yk_ring[at]; out[i * 2 + 1] = g_yk_ring[at + 1]; }
+        g_yk_ring[at] = g_yk_ring[at + 1] = 0;
+    }
+    g_yk_read += n;
+}
+
+static void yk_mix(channel *c, const int16_t *pcm, uint32_t n) {
+    pthread_mutex_lock(&g_yk_lock);
+    if (n > YK_RING) { pcm += (n - YK_RING) * 2; c->yk_cursor += n - YK_RING; n = YK_RING; }
+    if (c->yk_cursor < g_yk_read + YK_PREBUFFER / 4) c->yk_cursor = g_yk_read + YK_PREBUFFER;
+    const uint64_t end = c->yk_cursor + n;
+    if (end > g_yk_read + YK_RING) {
+        const uint64_t excess = end - (g_yk_read + YK_RING);
+        g_yk_dropped += excess;
+        yk_retire(excess, NULL);
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t at = (uint32_t)((c->yk_cursor + i) % YK_RING) * 2;
+        /* saturate on every add, as the original does */
+        for (int s = 0; s < 2; s++) {
+            const int v = g_yk_ring[at + s] + pcm[i * 2 + s];
+            g_yk_ring[at + s] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+        }
+    }
+    c->yk_cursor += n;
+    if (c->yk_cursor > g_yk_end) g_yk_end = c->yk_cursor;
+    pthread_mutex_unlock(&g_yk_lock);
+}
+
 /* Append `n` stereo frames to a channel's outputs. */
 static void emit(channel *c, const int16_t *pcm, uint32_t n) {
     c->frames += n;
@@ -112,6 +168,7 @@ static void emit(channel *c, const int16_t *pcm, uint32_t n) {
         c->dump_bytes += n * 4;
     }
     if (!atomic_load(&g_sink)) return;
+    if (yakumo()) { yk_mix(c, pcm, n); return; }
 
     uint32_t wr = atomic_load(&c->wr), rd = atomic_load(&c->rd);
     if (wr - rd + n > RING_FRAMES) { g_dropped += n; return; }     /* host is not keeping up */
@@ -236,6 +293,11 @@ void pes6_audio_init(void) {
 
 /* Only with no host stream running: what was queued for the old one would come out late. */
 void pes6_audio_flush(void) {
+    pthread_mutex_lock(&g_yk_lock);
+    memset(g_yk_ring, 0, sizeof g_yk_ring);
+    g_yk_end = g_yk_read;
+    for (int k = 0; k < CHANNELS; k++) g_ch[k].yk_cursor = 0;
+    pthread_mutex_unlock(&g_yk_lock);
     for (int k = 0; k < CHANNELS; k++) {
         atomic_store(&g_ch[k].rd, atomic_load(&g_ch[k].wr));
         g_ch[k].primed = 0;
@@ -305,7 +367,11 @@ void pes6_audio_pull(int16_t *out, int frames) {
     while (frames > 0) {
         const int chunk = frames > 4096 ? 4096 : frames;
         memset(mix, 0, (size_t)chunk * 2 * sizeof mix[0]);
-        for (int k = 0; k < CHANNELS; k++) {
+        if (yakumo()) {
+            pthread_mutex_lock(&g_yk_lock);
+            yk_retire((uint64_t)chunk, mix);
+            pthread_mutex_unlock(&g_yk_lock);
+        } else for (int k = 0; k < CHANNELS; k++) {
             channel *c = &g_ch[k];
             uint32_t rd = atomic_load(&c->rd);
             const uint32_t wr = atomic_load(&c->wr);
@@ -406,7 +472,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
             const int v = mix[i] * vol / 100;
             const unsigned a = (unsigned)(v < 0 ? -v : v);
             if (a > g_probe_peak) g_probe_peak = a;
-            out[i] = out_limit(v);
+            out[i] = yakumo() ? (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v) : out_limit(v);
         }
         if (g_probe_on && queued_min < g_probe_minq) g_probe_minq = queued_min;
         if (g_probe_on) {
@@ -418,6 +484,9 @@ void pes6_audio_pull(int16_t *out, int frames) {
                         (double)g_probe_minq * 1000.0 / RATE,
                         100.0 * (double)g_lim_samples / (double)g_probe_frames,
                         (unsigned long long)g_lim_hard, atomic_load(&g_underruns));
+                if (yakumo())
+                    fprintf(stderr, "[audio] Yakumo sink: silent %llu, dropped %llu frames so far\n",
+                            (unsigned long long)g_yk_silent, (unsigned long long)g_yk_dropped);
                 g_probe_frames = 0; g_probe_peak = 0; g_probe_minq = 0xFFFFFFFFu;
                 g_lim_samples = 0; g_lim_hard = 0;
             }
