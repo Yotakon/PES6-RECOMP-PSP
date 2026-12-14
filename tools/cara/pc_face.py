@@ -32,14 +32,16 @@ def pc_face(path):
     T = [(ix[i], ix[i + 1], ix[i + 2]) if i % 2 == 0 else (ix[i + 1], ix[i], ix[i + 2])
          for i in range(k - 2) if len({ix[i], ix[i + 1], ix[i + 2]}) == 3 and max(ix[i:i + 3]) < cnt]
     tex = None
-    if n > 1:
-        t = z[offs[1]:offs[2]]
-        w = 128 if len(t) - 0x480 >= 8192 else 64
-        h = (len(t) - 0x480) // w
-        pal = [tuple(t[0x80 + 4 * i:0x84 + 4 * i]) for i in range(256)]
+    for o in offs[1:-1]:
+        t = z[o:]
+        if t[:4] != b"\x94\x72\x85\x29":        # cabecera de imagen; no siempre es la parte 1
+            continue
+        px, pa, w, h = struct.unpack_from("<4H", t, 0x10)
+        pal = [tuple(t[pa + 4 * i:pa + 4 * i + 4]) for i in range(256)]
         pal = [pal[(i & ~0x18) | (i & 8) << 1 | (i & 16) >> 1] for i in range(256)]
         tex = np.array([(r, g, b, min(255, a * 2)) for r, g, b, a in pal], np.uint8)[
-            np.frombuffer(t[0x480:0x480 + w * h], np.uint8)].reshape(h, w, 4)
+            np.frombuffer(t[px:px + w * h], np.uint8)].reshape(h, w, 4)
+        break
     return V, np.array(T, np.uint32), tex
 
 
@@ -52,8 +54,8 @@ def main():
     a = ap.parse_args()
     V, T, tex = pc_face(a.cara)
     P = V[:, :3] * a.unit
-    N = V[:, 5:8].copy()
-    UV = V[:, 3:5].copy()
+    N = V[:, 3:6] / np.maximum(np.linalg.norm(V[:, 3:6], axis=1), 1e-9)[:, None]
+    UV = V[:, 6:8].copy()
     with open(a.salida, "wb") as o:
         o.write(b"P6M1" + struct.pack("<III", 1, len(P), len(T)))
         for i in range(len(P)):
