@@ -434,7 +434,9 @@ juego, ni si la mirada se mueve.
 1. **Convertir** (necesita numpy y Pillow):
    `python3 tools/cara/pc_face.py CARA.bin ID.mesh --atlas ID.png` → `ID.mesh`, `ID.png`, `ID.morf`.
 2. **Instalar:** los tres en `mods/faces/` (o nombre libre + línea `ID,"nombre.mesh"` en `map.txt`).
-   El pelo va aparte como `ID_pelo.mesh` y `ID_pelo.png`.
+   El pelo va en `mods/hair/`: `ID.mesh` y `ID.png`, o línea `ID,"nombre.mesh"` en
+   `hair/map.txt`. Solo se dibuja si el jugador tiene cara P6M1 en `faces/` de la misma versión.
+   Sigue valiendo `ID_pelo.mesh` junto a la cara; si hay los dos, manda `hair/`.
 3. **Probar** en un partido con una APK que incluya el cambio. `PES6_MESH_LOG=1` registra el dibujo.
 
 **El `.bin` de PC** (tras 32 B, zlib; 3 partes): 0 = cabeza `0x20040520` (514 vértices de 32 B:

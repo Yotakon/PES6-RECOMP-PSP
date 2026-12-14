@@ -206,10 +206,11 @@ static void scan_map(const char *dir) {
     scan_map_file(dir, "map.txt");      /* the Kitserver file, shared: .mesh lines only */
 }
 
-static void scan_dir(const char *dir) {
+static void scan_dir(const char *dir, int hair) {
+    const int first = L.n;
     DIR *d = opendir(dir);
     if (!d) {
-        fprintf(stderr, "[mesh] no puedo abrir %s\n", dir);
+        if (!hair) fprintf(stderr, "[mesh] no puedo abrir %s\n", dir);
         return;
     }
     struct dirent *e;
@@ -223,20 +224,32 @@ static void scan_dir(const char *dir) {
     }
     closedir(d);
     scan_map(dir);
+    for (int i = first; hair && i < L.n; i++) L.m[i].is_hair = L.m[i].alpha = 1;
+}
+
+/* Misma version: las dos rutas cuelgan de la misma carpeta (la de encima de faces/ o hair/). */
+static int same_root(const char *a, const char *af, const char *b, const char *bf) {
+    const char *x = strstr(a, af), *y = strstr(b, bf);
+    return x && y && x - a == y - b && !strncmp(a, b, (size_t)(x - a));
 }
 
 int pes6_mesh_scan(const char *mods) {
     if (!mods || !*mods) return 0;
     char dir[600];
     snprintf(dir, sizeof dir, "%s/faces", mods);
-    scan_dir(dir);
+    scan_dir(dir, 0);
+    snprintf(dir, sizeof dir, "%s/hair", mods);
+    scan_dir(dir, 1);
     DIR *top = opendir(mods);
     if (top) {
         struct dirent *e;
         while ((e = readdir(top)) != NULL) {
             if (e->d_name[0] == '.') continue;
+            if (!strcmp(e->d_name, "faces") || !strcmp(e->d_name, "hair")) continue;
             snprintf(dir, sizeof dir, "%s/%s/faces", mods, e->d_name);
-            scan_dir(dir);
+            scan_dir(dir, 0);
+            snprintf(dir, sizeof dir, "%s/%s/hair", mods, e->d_name);
+            scan_dir(dir, 1);
         }
         closedir(top);
     }
@@ -252,6 +265,16 @@ int pes6_mesh_scan(const char *mods) {
                 L.m[i].id = -1;                  /* el pelo no se busca por jugador */
                 fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
                 break;
+            }
+    }
+    /* hair/<id>.mesh o hair/map.txt: el pelo de ese jugador (manda sobre _pelo) */
+    for (int i = 0; i < L.n; i++) {
+        if (!L.m[i].is_hair || L.m[i].id < 0) continue;
+        for (int j = 0; j < L.n; j++)
+            if (!L.m[j].is_hair && L.m[j].id == L.m[i].id
+                && same_root(L.m[j].path, "/faces/", L.m[i].path, "/hair/")) {
+                L.m[j].hair = &L.m[i];
+                fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
             }
     }
     if (L.n) fprintf(stderr, "[mesh] %d malla(s) P6M1\n", L.n);
@@ -335,6 +358,6 @@ const pes6_mesh *pes6_mesh_get(int i) { return i >= 0 && i < L.n ? &L.m[i] : NUL
 
 const pes6_mesh *pes6_mesh_for_player(int id) {
     for (int i = 0; i < L.n; i++)
-        if (L.m[i].id == id) return &L.m[i];
+        if (!L.m[i].is_hair && L.m[i].id == id) return &L.m[i];
     return NULL;
 }

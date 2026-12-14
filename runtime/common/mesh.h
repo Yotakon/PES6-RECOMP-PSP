@@ -21,9 +21,10 @@ typedef struct pes6_mesh {
     uint32_t nt;
     uint32_t ng;         /* los ultimos ng triangulos van con la textura del juego (ojos, boca) */
     int id;              /* id de jugador si el nombre es <id>.mesh, si no -1 */
+    int is_hair;         /* viene de hair/: no es la cabeza de nadie */
     int alpha;           /* pelo: tarjetas con alfa (alpha test al dibujar) */
     float *morph;        /* <nombre>.morf: PES6_MORPHS * nv * 3 desplazamientos, o NULL */
-    const struct pes6_mesh *hair;   /* <nombre>_pelo.mesh, dibujada en el mismo sitio */
+    const struct pes6_mesh *hair;   /* hair/ o <nombre>_pelo.mesh, dibujada en el mismo sitio */
     char path[512];
 } pes6_mesh;
 
@@ -31,7 +32,7 @@ typedef struct pes6_mesh {
 int pes6_mesh_load(const char *path, pes6_mesh *m);
 void pes6_mesh_free(pes6_mesh *m);
 
-/* Recorre las carpetas faces de los mods (ficheros .mesh) y devuelve cuantos cargo
+/* Recorre las carpetas faces y hair de los mods (ficheros .mesh) y devuelve cuantos cargo
  * y las deja en memoria (el dibujo se engancha después). */
 int pes6_mesh_scan(const char *mods);
 int pes6_mesh_count(void);
