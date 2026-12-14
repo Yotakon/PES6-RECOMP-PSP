@@ -301,8 +301,17 @@ static void frame(const canvas *c, float x, float y, float w, float h, rgb k) {
 static void button(const canvas *c, float x, float y, float w, float h, const char *s, int lit) {
     box(c, x, y, w, h, lit ? GOLD : OFF);
     if (!lit) frame(c, x, y, w, h, GOLD_LO);
-    const float tw = c->ui->text_width(s, 6.4f * c->u) / c->u;
-    say(c, x + (w - tw > 8 ? (w - tw) * 0.5f : 4), y + (h - 6.4f) * 0.5f, 6.4f, s, w - 8, lit ? BLACK : GOLD_TXT);
+    const float cap = (unsigned char)s[0] < 9 && !s[1] ? 9.0f : 6.4f;       /* a lone button is bigger */
+    const float tw = c->ui->text_width(s, cap * c->u) / c->u;
+    say(c, x + (w - tw > 8 ? (w - tw) * 0.5f : 4), y + (h - cap) * 0.5f, cap, s, w - 8, lit ? BLACK : GOLD_TXT);
+}
+
+/* L, R and SELECT, which the menu has no picture of: a gold key with black letters. */
+static float key(const canvas *c, float x, float y, const char *s) {
+    const float w = c->ui->text_width(s, 5.0f * c->u) / c->u + 7;
+    box(c, x, y - 2.5f, w, 10, GOLD_TXT);
+    say(c, x + 3.5f, y, 5.0f, s, 0, BLACK);
+    return w;
 }
 
 /* The curve's running total by age (points), his age marked. */
@@ -392,7 +401,7 @@ void pes6_md_draw(const ml_dev_ui *ui) {
         for (int i = 0; i < n; i++)
             if (rows[i].id == p->id) {
                 abilities(&c, p, &rows[i]);
-                button(&c, FT_X[2], FOOT_Y + 2, FT_W, 18, L("O Back", "O Volver"), 0);
+                button(&c, FT_X[2], FOOT_Y + 2, FT_W, 18, L("\x03 Back", "\x03 Volver"), 0);
                 return;
             }
     }
@@ -450,14 +459,20 @@ void pes6_md_draw(const ml_dev_ui *ui) {
         if (M.rows) side(&c, player_at(M.sel));
     }
 
-    button(&c, FT_X[0], FOOT_Y + 2, FT_W, 18, L("Page up", "Subir"), 0);
-    button(&c, FT_X[1], FOOT_Y + 2, FT_W, 18, L("Page down", "Bajar"), 0);
-    button(&c, FT_X[2], FOOT_Y + 2, FT_W, 18, L("O Close", "O Cerrar"), 0);
-    say(&c, 180, FOOT_Y + 8, 5.4f,
-        M.picking ? L("X: choose", "X: elegir") :
-        M.tab == MD_TAB_MARKET ? L("L R: tab  ·  Square: filter", "L R: pestaña  ·  Cuadrado: filtro") :
-        M.tab == MD_TAB_RESULTS ? L("L R: tab  ·  X: abilities", "L R: pestaña  ·  X: detalle") : L("L R: tab", "L R: pestaña"),
-        200, GREY);
+    button(&c, FT_X[0], FOOT_Y + 2, FT_W, 18, "\x05", 0);
+    button(&c, FT_X[1], FOOT_Y + 2, FT_W, 18, "\x06", 0);
+    button(&c, FT_X[2], FOOT_Y + 2, FT_W, 18, L("\x03 Close", "\x03 Cerrar"), 0);
+    if (M.picking) say(&c, 180, FOOT_Y + 8, 5.8f, L("\x04 Choose", "\x04 Elegir"), 0, GREY);
+    else {
+        float x = 176;
+        x += key(&c, x, FOOT_Y + 8, "L") + 3;
+        x += key(&c, x, FOOT_Y + 8, "R") + 4;
+        const char *tab = L("Tab", "Pestaña");
+        say(&c, x, FOOT_Y + 8, 5.8f, tab, 0, GREY);
+        x += c.ui->text_width(tab, 5.8f * c.u) / c.u + 12;
+        if (M.tab == MD_TAB_MARKET) say(&c, x, FOOT_Y + 8, 5.8f, L("\x01 Filter", "\x01 Filtro"), 0, GREY);
+        else if (M.tab == MD_TAB_RESULTS) say(&c, x, FOOT_Y + 8, 5.8f, L("\x04 Abilities", "\x04 Detalle"), 0, GREY);
+    }
 }
 
 #define HANDLE_W 130.0f
@@ -467,9 +482,12 @@ void pes6_md_draw_handle(const ml_dev_ui *ui) {
     const float u = (float)ui->h / 272.0f, x = ((float)ui->w - HANDLE_W * u) * 0.5f, y = (float)ui->h - HANDLE_H * u;
     ui->rect(x, y, HANDLE_W * u, HANDLE_H * u, 0, 0, 0, 0.92f);
     ui->rect(x, y, HANDLE_W * u, u, GOLD_LO.r, GOLD_LO.g, GOLD_LO.b, 1.0f);
-    const char *s = L("SELECT  ·  Development", "SELECT  ·  Desarrollo");
-    ui->text(x + (HANDLE_W * u - ui->text_width(s, 5.8f * u)) * 0.5f, y + 4.2f * u, 5.8f * u, s,
-             GOLD_TXT.r, GOLD_TXT.g, GOLD_TXT.b, 1.0f);
+    const canvas c = { ui, x, y, u };
+    const char *s = L("Development", "Desarrollo");
+    const float kw = ui->text_width("SELECT", 5.0f * u) / u + 7;
+    const float left = (HANDLE_W - kw - 6 - ui->text_width(s, 5.8f * u) / u) * 0.5f;
+    key(&c, left, 5.0f, "SELECT");
+    say(&c, left + kw + 6, 4.4f, 5.8f, s, 0, GOLD_TXT);
 }
 
 int pes6_md_handle_hit(float x, float y, int w, int h) {

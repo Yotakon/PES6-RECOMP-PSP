@@ -1438,26 +1438,42 @@ static float ov_text_width(const char *s, float cap) {
     return w;
 }
 
-/* The pre-game menu's lettering (ui_layout.h), upper and lower case, `cap` pixels of capital
- * height from (x, y) as the top left. */
-static float ov_ui_text(float x, float y, float cap, const char *s, float r, float g, float b, float a) {
+/* One cell of the menu's atlas, `w` x `h` pixels of it from its corner, drawn at (x, y) k times as big. */
+static void ov_ui_cell(int cell, float x, float y, float w, float h, float ox, float oy, float k,
+                       float r, float g, float b, float a) {
     static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
+    if (OV.n + 6 > (int)(sizeof OV.v / sizeof OV.v[0])) return;
+    const float u0 = ((float)(cell % UI_CELL_COLS * UI_CELL_W) + ox) / FLOW_FONT_W;
+    const float v0 = ((float)(UI_Y + cell / UI_CELL_COLS * UI_CELL_H) + oy) / ATLAS_H;
+    for (int c = 0; c < 6; c++) {
+        ov_vert *o = &OV.v[OV.n++];
+        o->x = x + X[c] * w * k; o->y = y + Y[c] * h * k;
+        o->u = u0 + X[c] * w / FLOW_FONT_W; o->v = v0 + Y[c] * h / ATLAS_H;
+        o->r = r; o->g = g; o->b = b;
+        o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = a;
+    }
+}
+
+/* The pre-game menu's lettering and buttons (ui_layout.h), `cap` pixels of capital height from
+ * (x, y) as the top left. */
+static float ov_ui_text(float x, float y, float cap, const char *s, float r, float g, float b, float a) {
     const float k = cap / UI_FONT_CAP;
     float pen = x;
     while (*s) {
-        const int i = ui_index(ui_next(&s));
-        const ui_glyph *q = &UI_GLYPHS[i];
-        if (q->w && OV.n + 6 <= (int)(sizeof OV.v / sizeof OV.v[0])) {
-            const float u0 = (float)(i % UI_CELL_COLS * UI_CELL_W) / FLOW_FONT_W;
-            const float v0 = (float)(UI_Y + i / UI_CELL_COLS * UI_CELL_H) / ATLAS_H;
-            for (int c = 0; c < 6; c++) {
-                ov_vert *o = &OV.v[OV.n++];
-                o->x = pen + ((float)q->ox + X[c] * q->w) * k; o->y = y + cap + ((float)q->oy + Y[c] * q->h) * k;
-                o->u = u0 + X[c] * q->w / FLOW_FONT_W; o->v = v0 + Y[c] * q->h / ATLAS_H;
-                o->r = r; o->g = g; o->b = b;
-                o->shape = (float)OV_TEXT; o->pressed = 0; o->aspect = a;
-            }
+        const unsigned cp = ui_next(&s);
+        if (cp >= 1 && cp <= 8) {
+            const float ik = 1.6f * cap / (2.2f * UI_ICON_R);
+            const float cx = pen + 0.5f * UI_ICON_ADV * cap, cy = y + 0.5f * cap;
+            for (int l = 0; l < 3; l++)
+                ov_ui_cell(UI_GLYPH_COUNT + ui_icon_cell((int)cp, l), cx - 0.5f * UI_CELL_W * ik, cy - 0.5f * UI_CELL_H * ik,
+                           UI_CELL_W, UI_CELL_H, 0, 0, ik,
+                           l == 1 ? 0.941f : 0.0f, l == 1 ? 0.843f : 0.0f, l == 1 ? 0.196f : 0.0f, a);
+            pen += UI_ICON_ADV * cap;
+            continue;
         }
+        const int i = ui_index(cp);
+        const ui_glyph *q = &UI_GLYPHS[i];
+        if (q->w) ov_ui_cell(i, pen + (float)q->ox * k, y + cap + (float)q->oy * k, q->w, q->h, 0, 0, k, r, g, b, a);
         pen += q->adv * k;
     }
     return pen - x;
@@ -1627,8 +1643,8 @@ static void selector_row(float y, int lit, const char *title, const char *name, 
         ov_rect(x, y + 22.0f * u, 212.0f * u, u, 0.745f, 0.588f, 0.078f, a);
     }
     const float ir = lit ? 0.0f : 0.930f, ig = lit ? 0.0f : 0.910f, ib = lit ? 0.0f : 0.840f;
-    ov_ui_text(W * 0.5f - 98.0f * u, y + 7.0f * u, 9.0f * u, "-", ir, ig, ib, a);
-    ov_ui_text(W * 0.5f + 92.0f * u, y + 7.0f * u, 9.0f * u, "+", ir, ig, ib, a);
+    ov_ui_text(W * 0.5f - 98.0f * u, y + 7.0f * u, 9.0f * u, "\x07", 1, 1, 1, a);
+    ov_ui_text(W * 0.5f + 86.0f * u, y + 7.0f * u, 9.0f * u, "\x08", 1, 1, 1, a);
     ov_ui_text((W - ui_width(title, 4.8f * u)) * 0.5f, y + 3.0f * u, 4.8f * u, title,
                lit ? 0.0f : 0.745f, lit ? 0.0f : 0.588f, lit ? 0.0f : 0.078f, a);
     float cap = 7.0f * u;
