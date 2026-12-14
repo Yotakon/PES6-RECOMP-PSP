@@ -1977,6 +1977,8 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns) {
 #endif
 #endif
 
+static uint32_t g_fixed_hits, g_fixed_new;   /* mallas fijas, para el log de los cuerpos */
+
 /* ---- a mesh from the mods in place of the game's (docs/48, docs/49) ------------------------- */
 static pes6_ge_mesh_fn g_mesh;
 static int g_mesh_skip;                 /* the rest of this model instance is hidden */
@@ -2194,7 +2196,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             e = gl_fixed_find(key);
             if (bi >= 0) {
                 g_xf_bone = bi;
-                if (e) { gl_draw_fixed(c, e); continue; }
+                if (e) { g_fixed_hits++; gl_draw_fixed(c, e); continue; }
                 fixed_key = key;
             }
         }
@@ -2245,7 +2247,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #ifdef PES6_HAVE_GL
 #ifdef PES6_USE_VK
         const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n) : NULL;
-        if (kept) gl_draw_fixed(c, kept);
+        if (kept) { g_fixed_new++; gl_draw_fixed(c, kept); }
         else
 #endif
         if (G.on) gl_draw(c, 3, n);
@@ -2269,15 +2271,20 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
  * long headless runs that only need the match (bot matches for the commentary, docs/39 §6). */
 static int g_nodraw;
 
-/* Lo que cuestan los cuerpos PS2 en este hilo (gancho y dibujo), cada 10 s, en ms por cuadro. */
-static void body_cost(uint64_t ns) {
-    static uint64_t sum, since, frames, last_vblank;
+/* Lo que cuestan los cuerpos PS2 en este hilo, cada 10 s y por cuadro: reconocerlos y dibujarlos. */
+static void body_cost(uint64_t find_ns, uint64_t draw_ns) {
+    static uint64_t find, draw, since, frames, prims, last_vblank;
     const uint64_t vb = psp_display_vblanks();
-    sum += ns;
+    find += find_ns; draw += draw_ns; prims++;
     if (pes6_ge_target() != since) { since = pes6_ge_target(); frames++; }
     if (vb - last_vblank < 600) return;
-    if (frames) fprintf(stderr, "[ps2body] %.1f ms por cuadro en el hilo de dibujo\n", (double)sum / 1e6 / (double)frames);
-    sum = frames = 0;
+    if (frames)
+        fprintf(stderr, "[ps2body] por cuadro: %.1f ms reconociendo %u primitivas, %.1f ms dibujando; "
+                "mallas en la GPU %u reutilizadas, %u nuevas\n",
+                (double)find / 1e6 / (double)frames, (unsigned)(prims / frames), (double)draw / 1e6 / (double)frames,
+                (unsigned)(g_fixed_hits / frames), (unsigned)(g_fixed_new / frames));
+    find = draw = frames = prims = 0;
+    g_fixed_hits = g_fixed_new = 0;
     last_vblank = vb;
 }
 
@@ -2389,14 +2396,17 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (drawable && g_body && c.textured && g_mesh_skinned) {
             const uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
             const pes6_ge_mesh *bm = NULL;
-            struct timespec t0, t1;
+            struct timespec t0, t1, t2;
             clock_gettime(CLOCK_MONOTONIC, &t0);
-            if (g_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm)) {
+            const int mine = g_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            if (mine) {
                 if (bm) mesh_draw(bm, &c, -1);
                 drawable = 0;
             }
-            clock_gettime(CLOCK_MONOTONIC, &t1);
-            body_cost((uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)));
+            clock_gettime(CLOCK_MONOTONIC, &t2);
+            body_cost((uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)),
+                      (uint64_t)((t2.tv_sec - t1.tv_sec) * 1000000000ll + (t2.tv_nsec - t1.tv_nsec)));
         }
         if (drawable && g_mesh && !g_mesh_skip && !by_part && !g_face_done) {
             if (!g_mesh_env) mesh_env();

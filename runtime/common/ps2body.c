@@ -51,43 +51,52 @@ void pes6_ps2body_capture(void) {
     pthread_mutex_unlock(&g_mu);
 }
 
-/* Cuántos huesos de la primitiva (4x3, como los sube sceGuBoneMatrix; el GE pierde los 8 bits bajos)
- * están en este rig. */
-static int score(const float *rig, const float *bones, int n) {
-    int hits = 0;
-    for (int i = 0; i < n; i++) {
-        const float *B = bones + i * 12;
-        if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;   /* sin traslacion: no identifica */
-        for (int m = 0; m < 19; m++) {
-            const float *M = rig + m * 16;
-            int k = 0;
-            for (; k < 12; k++) {
-                const float a = M[(k / 3) * 4 + k % 3];
-                if (fabsf(a - B[k]) > 1e-4f * fabsf(a) + 1e-3f) break;
-            }
-            if (k == 12) { hits++; break; }
+/* ¿Está este hueso de la primitiva (4x3, como lo sube sceGuBoneMatrix; el GE pierde los 8 bits
+ * bajos) en este rig? */
+static int has_bone(const float *rig, const float *B) {
+    for (int m = 0; m < 19; m++) {
+        const float *M = rig + m * 16;
+        int k = 9;                                     /* la traslación primero: descarta casi todo */
+        for (; k < 12; k++) {
+            const float a = M[(k / 3) * 4 + k % 3];
+            if (fabsf(a - B[k]) > 1e-4f * fabsf(a) + 1e-3f) break;
         }
+        if (k < 12) continue;
+        for (k = 0; k < 9; k++) {
+            const float a = M[(k / 3) * 4 + k % 3];
+            if (fabsf(a - B[k]) > 1e-4f * fabsf(a) + 1e-3f) break;
+        }
+        if (k == 9) return 1;
     }
-    return hits;
+    return 0;
 }
 
-/* El rig de quien se está dibujando: el que mas huesos comparte entre el actual y las copias. */
+/* El rig de quien se está dibujando. Un solo hueso igual, con su traslación, ya dice de quién es: no
+ * puede haber dos jugadores con la misma matriz. Antes se buscaba el rig que más huesos compartía, y
+ * como los huesos auxiliares no están en ninguno se recorrían los 64 en cada primitiva (13 µs). */
 static int find_rig(float out[RIG_FLOATS], int nweights) {
     const float *bones = NULL;
     (void)pes6_ge_bones(&bones);
     const int n = nweights < 8 ? nweights : 8;
-    int best = 0;
-    const float *r = pes6_ge_thread_on() ? NULL : live_rig();
-    if (r && (best = score(r, bones, n)) > 0) memcpy(out, r, RIG_FLOATS * 4);
-    pthread_mutex_lock(&g_mu);
+    const float *live = pes6_ge_thread_on() ? NULL : live_rig();
     static unsigned last;       /* las primitivas de un jugador van seguidas */
-    for (unsigned k = 0; k < g_nrig && best < n; k++) {
-        const unsigned i = (last + k) % g_nrig;
-        const int s = score(g_rig[i], bones, n);
-        if (s > best) { best = s; memcpy(out, g_rig[i], RIG_FLOATS * 4); if (s == n) last = i; }
+    int found = 0;
+    pthread_mutex_lock(&g_mu);
+    for (int i = 0; i < n && !found; i++) {
+        const float *B = bones + i * 12;
+        if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;   /* sin traslación: no identifica */
+        if (live && has_bone(live, B)) { memcpy(out, live, RIG_FLOATS * 4); found = 1; break; }
+        for (unsigned k = 0; k < g_nrig; k++) {
+            const unsigned r = (last + k) % g_nrig;
+            if (!has_bone(g_rig[r], B)) continue;
+            memcpy(out, g_rig[r], RIG_FLOATS * 4);
+            last = r;
+            found = 1;
+            break;
+        }
     }
     pthread_mutex_unlock(&g_mu);
-    return best > 0;
+    return found;
 }
 
 static void mul44(float out[16], const float *a, const float *b) {
@@ -211,7 +220,44 @@ static void push_rig(const float *r) {
     if (g_nrig < RIGS) g_nrig++;
 }
 
+static int selected(const pes6_vif_chunk *ch, int node, uint64_t bits);
+
+/* En el hilo del juego: ¿este trozo lo sustituye ya otro del mismo nodo y jugador? Entonces ni se
+ * manda a la GE (eran unas 2000 primitivas por cuadro que se preparaban para tirarlas). El primero sí
+ * pasa: en su sitio se dibuja el cuerpo PS2, con la textura que el juego pone para él. Con g_mu. */
+static int repeated(uint32_t chunk, uint32_t state, const range *r) {
+    static int off = -1;
+    if (off < 0) { const char *e = getenv("PES6_PS2BODY_SKIP"); off = e && *e == '0'; }
+    if (off || r->node == NODE_BOOTS || (r->cat < 64 && (KEEP_GAME >> r->cat & 1))) return 0;
+    const uint32_t vtype = psp_read32(chunk + 0x2C);
+    if (!((vtype >> 9) & 3) || !(vtype & 3)) return 0;      /* sin huesos o sin textura: no se sustituye */
+    int vif = -1;
+    for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
+        if (g_block[k].block == r->block) vif = g_block[k].vif;
+    uint64_t bits = 0;
+    for (unsigned k = 0; k < g_nvis && k < STATES; k++)
+        if (g_vis[k].state == state) bits = g_vis[k].bits;
+    const pes6_vif_model *m = vif >= 0 ? pes6_vif_model_get(vif, NULL) : NULL;
+    if (!m || !bits) return 0;
+    static struct { uint32_t state; int node; uint32_t seq; uint64_t frame; } sent[DRAWN];
+    static uint32_t seq;
+    seq++;
+    const uint64_t frame = psp_display_flips();
+    const unsigned slot = ((state >> 4) * 31u + (unsigned)r->node) & (DRAWN - 1);
+    if (sent[slot].state == state && sent[slot].node == r->node && sent[slot].frame == frame &&
+        seq - sent[slot].seq <= SAME_DRAW) {
+        sent[slot].seq = seq;
+        return 1;
+    }
+    int any = 0;
+    for (int i = 0; i < m->nchunks && !any; i++) any = selected(&m->chunks[i], r->node, bits & ~KEEP_GAME);
+    if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego entero */
+    sent[slot].state = state; sent[slot].node = r->node; sent[slot].frame = frame; sent[slot].seq = seq;
+    return 0;
+}
+
 static void chunk_hook(void) {
+    int skip = 0;
     const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5], state = psp_cpu.r[6];
     const uint32_t size = psp_read32(chunk), node = psp_read32(chunk + 0x34);
     const uint32_t nn = psp_read32(block + 0x38), ids = block + psp_read32(block + 0x3C);
@@ -242,9 +288,10 @@ static void chunk_hook(void) {
                 g_range[i] = r;
             }
         }
+        skip = repeated(chunk, state, &r);
         pthread_mutex_unlock(&g_mu);
     }
-    psp_orig_body_chunk_draw();
+    if (!skip) psp_orig_body_chunk_draw();
 }
 
 /* El objeto de aspecto de un jugador (a0): sus piezas según las reglas de PS2. */
@@ -518,6 +565,15 @@ static void bone_matrix(float out[12], const pes6_vif_model *m, const float *t1,
 
 /* La primera primitiva de cada nodo de cada jugador en un cuadro se cambia por todas las piezas de
  * PS2 visibles de ese nodo; las demás primitivas del juego de ese nodo se omiten. */
+static int has_vif(uint32_t block) {
+    int ok = 0;
+    pthread_mutex_lock(&g_mu);
+    for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
+        if (g_block[k].block == block) ok = g_block[k].vif >= 0;
+    pthread_mutex_unlock(&g_mu);
+    return ok;
+}
+
 static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh) {
     (void)texaddr;
     if (nweights < 1) return 0;
@@ -545,6 +601,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     uint64_t bits = 0;
     if (!lookup(vaddr, NULL, &r, NULL, NULL)) return 0;
     if (r.node == NODE_BOOTS || (r.cat < 64 && (KEEP_GAME >> r.cat & 1))) return 0;
+    if (!has_vif(r.block)) { nomodel++; return 0; }
     if (!find_rig(rig, nweights)) { misses++; return 0; }
     if (!lookup(vaddr, rig, &r, &model, &bits)) return 0;
     const pes6_vif_model *m = model >= 0 ? pes6_vif_model_get(model, NULL) : NULL;
