@@ -452,7 +452,8 @@ static struct {
     int cpu_w, cpu_h;
     gl_tex dummy, font;              /* a white texel; the touch controls' lettering (distance field) */
     gl_tex img;                      /* the overlay's picture (the ball preview, docs/45) */
-    int img_use;                     /* the next pes6_vk_overlay draws with that picture */
+    gl_tex canvas;                   /* and the one that lasts: the mini-kits */
+    int img_use;                     /* the next pes6_vk_overlay draws with: 1 img, 2 canvas */
     VkImageView sc_view[VK_MAX_SC];  /* the touch controls are drawn onto the swapchain image */
     VkFramebuffer sc_fb[VK_MAX_SC];
     VkRenderPass ov_rp;
@@ -2500,6 +2501,16 @@ void pes6_vk_overlay_image(const uint32_t *px, int w, int h) {
     G.img_use = 1;
 }
 
+/* A second picture that lasts between frames (the mini-kits): uploaded when `changed`. */
+void pes6_vk_overlay_canvas(const uint32_t *px, int w, int h, int changed) {
+    if (!G.ready || !px || w <= 0 || h <= 0) return;
+    if (changed || !G.canvas.img_valid) {
+        if (vk_upload_texture(&G.canvas, px, w, h) != 0) return;
+        vk_up_flush();
+    }
+    G.img_use = 2;
+}
+
 /* The window's name for the GPU (settings.c pes6_gpu_scale_cap), after pes6_ge_gl_enable. */
 const char *pes6_vk_gpu_name(void) { return G.gpu_name; }
 
@@ -2515,7 +2526,8 @@ void pes6_vk_overlay(const void *verts, int n, int w, int h) {
     f->voff += (bytes + 15) & ~(VkDeviceSize)15;
     VkCommandBuffer cb = G.pend.cb;
     if (!G.pend.in_ov) vk_ov_begin(cb);
-    VkDescriptorSet ds = G.img_use && G.img.img_valid ? G.img.set[0]
+    VkDescriptorSet ds = G.img_use == 1 && G.img.img_valid ? G.img.set[0]
+                        : G.img_use == 2 && G.canvas.img_valid ? G.canvas.set[0]
                         : G.font.img_valid ? G.font.set[0] : G.dummy.set[0];
     G.img_use = 0;
     const uint32_t zero_off = 0;

@@ -10,7 +10,7 @@ Fuente de la lógica: rama `pes6-kitserver` de `Yotakon/PES-PSP` (`pes6-kitserve
 | `afs/0_text/<entrada>.bin` | reemplaza la entrada N de `0_text.afs` (AFS2FS; si es más larga se corta) | hecho (`afs_mods.c`) |
 | `uni/map.txt` + `<carpeta>/{pa,pb,ga,gb}/all.png` | kits por PNG (entradas K = `5606 + 12*ID + 3*ranura`, 256x128 + 128x64) | **hecho**: motor (`kits.c`) e importador (`uni/`, 11/12) |
 | `faces/map.txt`, `hair/map.txt` | `<id jugador>,"archivo.bin"` (el pelo, 3.er campo = transparencia) | hecho (`kserv.c`, `faces.c`) |
-| `boots/map.txt` | `<id jugador>,"archivo.png"` | pendiente |
+| `boots/map.txt` | `<id jugador>,"archivo.png"` (170x256 o múltiplos como en PC, o mapa de PS2 256x256; los `.bin` del plugin no) | hecho (`boots.c`, sin probar en el juego) |
 | `balls/map.txt`, `balls/mdl/` | `"nombre","modelo","textura.bin"`; modelo `@N` (el del juego) o un `.bin` de `mdl/` | **hecho** (`balls.c` + `tools/balls/pes6_balls.py`) |
 | `stadiums/` | carga de estadios (el plugin la tiene a medias: `docs/estadios.md`) | pendiente |
 | `skins/` | piel de cuerpo por jugador (tatuajes): `<id jugador>.png`; engancha `model_render` como `faces.c` | pendiente |
@@ -224,7 +224,12 @@ promedio 2×2): los mips que trae el juego están calculados para 256×128 y no 
 OpenGL la textura quedaba incompleta y en Vulkan el nivel 0 y los mips se leían de búferes distintos.
 Con partes mezcladas se compone a 256×128 (el HD no se compone).
 
-**Fase 2 (lo que queda).** Mini-kits de la pantalla de uniformes. Queda por medir en el juego el
+**Mini-kits (14/12, `minikit.c`, solo Android).** Los polígonos 2D de Kitserver 6 dibujados desde el PNG
+del mod a la resolución de la pantalla, encima de los del juego (pantalla PSP: x 44 y 391, y 142, 44×83).
+El lado sale del orden en que el juego lee los dos equipos; `mods/kits_log.txt` anota `minikit side N`.
+`PES6_MINIKITS=0` los apaga. **Sin probar en el juego:** posición, orden local/visitante y ocasión del dibujo.
+
+**Fase 2 (lo que queda).** Queda por medir en el juego el
 momento del `KITINFO`: se escribe al leer la entrada del kit; si el motor ya copió el paquete antes,
 habrá que adelantarlo a la escena 4/5.
 

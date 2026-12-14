@@ -121,10 +121,21 @@ static struct {
     struct nref { int ok, idx; uint32_t colour; } nref[TEAMS * 4], last_nref;  /* a digit of the numbers
                                           entry and its colour: tells the shirt binds from the shorts */
     uint32_t scene;
+    struct { int team, slot; } side[2];    /* the mini-kits: the older team read, then the newer */
+    int nside;
     int64_t afs_off;                  /* 0_text.afs in the image */
     afs_ent *tab;
     uint32_t ntab;
 } K = { .pend_team = -1, .pend_slot = -1, .pend_kind = -1 };
+
+static char g_log_path[700];                    /* <mods>/kits_log.txt */
+
+static void kits_log(const char *line) {
+    FILE *f = g_log_path[0] ? fopen(g_log_path, "a") : NULL;
+    if (!f) return;
+    fprintf(f, "%s\n", line);
+    fclose(f);
+}
 
 static const char *const SLOTS[4] = { "ga", "gb", "pa", "pb" };
 
@@ -708,6 +719,43 @@ int pes6_kits_numbers_ref(uint32_t *index, uint32_t *colour) {
 }
 
 /* psprecomp's io layer calls this for every read of the disc image (hle/iofilemgr.c). */
+/* Which two kits the strip screen is showing: a new team pushes the older one out, the same team with
+ * another strip stays on its side. */
+static void side_note(int team, int slot) {
+    if (pes6_scene() > 5) return;                    /* a match loading reads all of them */
+    int i = 0;
+    while (i < K.nside && K.side[i].team != team) i++;
+    if (i == K.nside) {
+        if (K.nside == 2) K.side[0] = K.side[1];
+        else K.nside++;
+        i = K.nside - 1;
+    } else if (K.side[i].slot == slot) {
+        return;
+    }
+    K.side[i].team = team;
+    K.side[i].slot = slot;
+    char line[80];
+    snprintf(line, sizeof line, "minikit side %d: team %d %s", i, team, SLOTS[slot]);
+    kits_log(line);
+}
+
+int pes6_kits_minikit(int side, const pes6_img **shirt, const pes6_img **shorts, const pes6_img **socks,
+                      int *model, int *key) {
+    if (!K.on || side < 0 || side >= K.nside) return 0;
+    const int team = K.side[side].team, slot = K.side[side].slot;
+    if (!kit_load(team, slot)) return 0;
+    kit *k = &K.kits[team * 4 + slot];
+    parts_load(k);
+    *shirt = &k->tex;
+    *shorts = &k->shorts;
+    *socks = &k->socks;
+    const uint32_t db = team_db(team);               /* no `model` in config.txt: the one the game uses */
+    *model = (k->cfg.set & CFG_MODEL) ? k->cfg.model
+             : db ? (int)psp_read8(db + (uint32_t)slot_index(slot) * 62u + KI_MODEL) : -1;
+    *key = team * 4 + slot;
+    return 1;
+}
+
 void psp_io_disc_read_notify(int64_t pos, size_t n) {
     if (!K.on || !n) return;
     const int entry = afs_entry(pos);
@@ -725,6 +773,7 @@ void psp_io_disc_read_notify(int64_t pos, size_t n) {
             fprintf(stderr, "[kits] numbers entry %d: digit index %d colour %06x\n", entry, K.last_nref.idx,
                     K.last_nref.colour);
     }
+    if (kind == KIND_KIT && slot >= 2 && slot < 4) side_note(team, slot);
     K.pend_team = team;
     K.pend_slot = slot;
     K.pend_kind = kind;
@@ -842,9 +891,8 @@ void pes6_kits_init(const char *mods_dir, const char *id) {
         teams_read();
     }
     {   /* <mods>/kits_log.txt: what was found, readable on the phone */
-        char path[700];
-        snprintf(path, sizeof path, "%s/kits_log.txt", base);
-        FILE *f = fopen(path, "w");
+        snprintf(g_log_path, sizeof g_log_path, "%s/kits_log.txt", base);
+        FILE *f = fopen(g_log_path, "w");
         if (f) {
             fprintf(f, "version \"%s\": %d team(s) in %s\n", id ? id : "", K.nteams, K.nteams ? K.dir : "(no uni/map.txt)");
             fclose(f);

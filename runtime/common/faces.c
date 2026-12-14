@@ -14,6 +14,7 @@
  * exactly those texels. PES6_FACES=0 leaves the game's own faces (a control, docs/28 §5). */
 #include "faces.h"
 
+#include "boots.h"
 #include "ge.h"
 #include "ps2body.h"
 #include "mesh.h"
@@ -43,13 +44,15 @@ static struct {
     face_tex *faces;                   /* sorted by id */
     int nfaces;
     int current;                       /* database id of the player being drawn, or -1 */
+    int boot;                          /* ... and his own boots (boots.c), or -1 */
+    int nboots;
     uint32_t texels;                   /* ... and where the game's face texels for him are */
     float near;                        /* model scale (pes6_ge_model_scale) from which the game's face is drawn */
     int look_dump;                     /* PES6_LOOK_DUMP=1 (look_dump) */
     int log;                           /* PES6_FACE_LOG=1: each player seen, once; 2: every swap (with the model's
                                           screen scale); 3: a flat colour per player; 5: also
                                           one per texture size for his other textures */
-} F = { .current = -1 };
+} F = { .current = -1, .boot = -1 };
 
 static int face_cmp(const void *a, const void *b) { return ((const face_tex *)a)->id - ((const face_tex *)b)->id; }
 
@@ -129,7 +132,10 @@ static void faces_load(void) {
     faces_map();
     qsort(F.faces, (size_t)F.nfaces, sizeof *F.faces, face_cmp);
     /* heads from the mods (the .mesh files): the player tracking is needed even without index.txt */
-    F.on = F.nfaces > 0 || pes6_mesh_count() > 0;
+    char root[600];                                          /* boots/ is next to faces/ */
+    snprintf(root, sizeof root, "%.*s", (int)(strlen(F.dir) - strlen("/faces")), F.dir);
+    F.nboots = pes6_boots_init(root);
+    F.on = F.nfaces > 0 || pes6_mesh_count() > 0 || F.nboots > 0;
     fprintf(stderr, "[faces] %d face(s), %d malla(s) from %s\n", F.nfaces, pes6_mesh_count(), F.dir);
 }
 
@@ -150,6 +156,8 @@ static face_tex *face_of(int id) {
 static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
     (void)name;
     (void)base;
+    const uint32_t *boot = pes6_boots_swap(F.boot, w, h, addr);
+    if (boot) return boot;
     if (F.log == 5 && F.current >= 0 && (addr & 0x0FFFFFFFu) != F.texels && w * h <= 256 * 256) {
         /* every other texture of the player being drawn: a flat colour per size */
         static uint32_t buf[16][256 * 256];
@@ -230,6 +238,11 @@ static void look_dump(uint32_t node) {
         fprintf(stderr, "\n");
         return;
     }
+}
+
+static void set_boot(uint64_t boot, uint64_t unused) {
+    (void)unused;
+    F.boot = (int)(int64_t)boot;
 }
 
 static void set_current(uint64_t id, uint64_t texels) {
@@ -443,7 +456,7 @@ static void faces_model_render(void) {
     if (pes6_scene() == PES6_SCENE_MENU) g_menu_model_frame = pes6_scene_frame() | 1u;
     if (!F.inited) faces_load();
     if (getenv("PES6_SKEL_LOG")) skel_probe(psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6]);
-    int current = -1;
+    int current = -1, boot = -1;
     uint32_t texels = 0;
     if (F.look_dump) look_dump(psp_cpu.r[6] - PES6_NODE_MATRIX);
     if (F.on) {
@@ -453,6 +466,7 @@ static void faces_model_render(void) {
                 pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
                 if (s && (face_of(s->db_id) || pes6_mesh_for_player(s->db_id)) &&
                     (texels = pes6_chara_face_texels(i))) current = s->db_id;
+                if (s && F.nboots) boot = pes6_boots_prepare(s->db_id);
                 if (F.log && s) {
                     static uint8_t seen[0x10000 / 8];
                     if (!(seen[s->db_id >> 3] & (1 << (s->db_id & 7)))) {
@@ -466,6 +480,7 @@ static void faces_model_render(void) {
     }
     pes6_ge_set_node(psp_cpu.r[6] - PES6_NODE_MATRIX);   /* which part of the model comes next (docs/48) */
     pes6_ge_post(set_current, (uint64_t)(int64_t)current, texels);
+    pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
     pes6_ps2body_capture();
 }

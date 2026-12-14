@@ -43,6 +43,7 @@ void pes6_vk_swap(void);
 void pes6_vk_overlay(const void *verts, int n, int w, int h);
 void pes6_vk_overlay_font(const uint8_t *r8, int w, int h);
 void pes6_vk_overlay_image(const uint32_t *rgba, int w, int h);
+void pes6_vk_overlay_canvas(const uint32_t *rgba, int w, int h, int changed);
 void pes6_vk_load_stats(uint64_t out[4]);
 const char *pes6_vk_gpu_name(void);
 void pes6_vk_set_cache(const char *path);
@@ -65,6 +66,7 @@ void pes6_vk_set_cache(const char *path);
 #include "dbgmem.h"
 #include "commentary.h"
 #include "widescreen.h"
+#include "minikit.h"
 #include "tuning.h"
 #include "rules.h"
 #include "faces.h"
@@ -1006,7 +1008,7 @@ typedef struct { float x, y, u, v, r, g, b, shape, pressed, aspect; } ov_vert;
 #ifdef PES6_USE_VK
 static struct { int prog, tex; ov_vert v[6 * 1200]; int n; } OV;
 #else
-static struct { GLuint prog, vao, vbo, tex, img; GLint size, tex_at; ov_vert v[6 * 1200]; int n; } OV;
+static struct { GLuint prog, vao, vbo, tex, img, canvas, pic; GLint size, tex_at; ov_vert v[6 * 1200]; int n; } OV;
 #endif
 
 enum { OV_TRIANGLE = 1, OV_CIRCLE, OV_CROSS, OV_SQUARE, OV_L, OV_R, OV_SELECT, OV_START, OV_STICK, OV_KNOB,
@@ -1332,9 +1334,70 @@ static void ov_image_upload(const uint32_t *px, int w, int h) {
     glBindTexture(GL_TEXTURE_2D, OV.img);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
 }
+
+static void ov_canvas_upload(const uint32_t *px, int w, int h) {
+    const GLuint ball = OV.img;                  /* ov_image_upload fills OV.img: borrow it */
+    OV.img = OV.canvas;
+    ov_image_upload(px, w, h);
+    OV.canvas = OV.img;
+    OV.img = ball;
+}
 #else
 static void ov_image_upload(const uint32_t *px, int w, int h) { (void)px; (void)w; (void)h; }
 #endif
+
+/* A quad with the u0..u1 slice of the picture (the two mini-kits share one). */
+static void ov_slice_quad(float x, float y, float w, float h, float u0, float u1) {
+    const int at = OV.n;
+    ov_image_quad(x, y, w, h, 1.0f);
+    for (int k = at; k < OV.n; k++) OV.v[k].u = u0 + OV.v[k].u * (u1 - u0);
+}
+
+/* The mini-kits of the strip screen (docs/45): Kitserver's polygons from the mod's PNG, at the screen's
+ * resolution, over the game's own two (PSP screen: left x 44-88, right x 391-435, y 142-225). */
+static void minikit_draw(void) {
+    const char *env = getenv("PES6_MINIKITS");
+    if ((env && *env == '0') || !pes6_kits_menu_active()) return;
+    const float u = fminf((float)g_w / 480.0f, (float)g_h / 272.0f);      /* the picture is letterboxed */
+    const float ox = ((float)g_w - 480.0f * u) * 0.5f, oy = ((float)g_h - 272.0f * u) * 0.5f;
+    const int w = (int)(44.0f * u + 0.5f), h = (int)(83.0f * u + 0.5f);
+    static uint32_t *px;
+    static int cw, ch, keys[2] = { -2, -2 };
+    if (w < 8 || h < 8) return;
+    int changed = 0;
+    if (w != cw || h != ch) {
+        free(px);
+        px = (uint32_t *)calloc((size_t)w * 2 * (size_t)h, 4);
+        if (!px) { cw = ch = 0; return; }
+        cw = w; ch = h; keys[0] = keys[1] = -2; changed = 1;
+    }
+    for (int side = 0; side < 2; side++) {
+        const pes6_img *shirt, *shorts, *socks;
+        int model, key = -1;
+        if (!pes6_kits_minikit(side, &shirt, &shorts, &socks, &model, &key)) key = -1;
+        if (key == keys[side]) continue;
+        keys[side] = key;
+        changed = 1;
+        if (key >= 0) pes6_minikit_draw(px + side * w, 2 * w, w, h, model, shirt, shorts, socks);
+        else for (int y = 0; y < h; y++) memset(px + y * 2 * w + side * w, 0, (size_t)w * 4);
+    }
+    if (keys[0] < 0 && keys[1] < 0) return;
+    if (!OV.prog) ov_init();
+#ifdef PES6_USE_VK
+    pes6_vk_overlay_canvas(px, 2 * w, h, changed);
+#else
+    if (changed || !OV.canvas) ov_canvas_upload(px, 2 * w, h);
+    OV.pic = OV.canvas;
+#endif
+    OV.n = 0;
+    if (keys[0] >= 0) ov_slice_quad(ox + 44.0f * u, oy + 142.0f * u, (float)w, (float)h, 0.0f, 0.5f);
+    if (keys[1] >= 0) ov_slice_quad(ox + 391.0f * u, oy + 142.0f * u, (float)w, (float)h, 0.5f, 1.0f);
+    ov_submit();
+    OV.n = 0;
+#ifndef PES6_USE_VK
+    OV.pic = 0;
+#endif
+}
 
 /* The label's lettering is the FLOW font (A-Z 0-9): upper case, accents to their base letter and
  * anything else a space. */
@@ -1637,7 +1700,7 @@ static void ov_submit(void) {
     glBindTexture(GL_TEXTURE_2D, OV.tex);
     glUniform1i(OV.tex_at, 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, OV.img);
+    glBindTexture(GL_TEXTURE_2D, OV.pic ? OV.pic : OV.img);
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(OV.vao);
     glBindBuffer(GL_ARRAY_BUFFER, OV.vbo);
@@ -1859,6 +1922,7 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
         pes6_ge_gl_present_pixels(g_pixels, w, h);
     if (!getenv("PES6_NO_OVERLAY")) ov_draw();
     ml_dev_panel_draw();                     /* the Master League development page (docs/50) */
+    minikit_draw();                          /* the mods' kits on the strip screen (docs/45) */
     ball_preview_draw();                     /* the ball of the mods, turning (docs/45) */
     eglSwapBuffers(g_dpy, g_surf);
     atomic_fetch_sub(&g_shows, 1);
