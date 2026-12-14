@@ -2283,7 +2283,7 @@ static void on_vblank(void) {
             if (flip_at.tv_sec) {
                 const int ms = (int)((now.tv_sec - flip_at.tv_sec) * 1000 + (now.tv_nsec - flip_at.tv_nsec) / 1000000);
                 if (ms > g_worst_ms) g_worst_ms = ms;
-                if (ms > 50) g_hitches++;
+                if (ms > 50) { g_hitches++; pes6_audio_boost(3); }
             }
             flip_at = now;
             seen_flips = f;
@@ -2435,15 +2435,28 @@ static void audio_start(void) {
     }
     aaudio_result_t r = AAudioStreamBuilder_openStream(b, &stream);
     if (r == AAUDIO_OK) {
-        /* The device's own buffer; only "low latency" shrinks it to two bursts, at the risk of cuts. */
+        /* More bursts in the output queue absorb a slow frame or a scheduling hiccup without an
+         * AAudio underrun: low = 2 (~10 ms), normal = 4 (~20 ms), high = 8 (~40 ms). The ring in
+         * audio.c is the deeper cushion; this one only protects the device callback itself. */
         const int32_t burst = AAudioStream_getFramesPerBurst(stream);
-        if (burst > 0 && pes6_settings_current.latency == LATENCY_LOW) AAudioStream_setBufferSizeInFrames(stream, burst * 2);
+        const int32_t cap = AAudioStream_getBufferCapacityInFrames(stream);
+        int mult = pes6_settings_current.latency == LATENCY_LOW ? 2
+                 : pes6_settings_current.latency == LATENCY_HIGH ? 8 : 4;
+        const char *bs = getenv("PES6_AUDIO_BURSTS");
+        if (bs && *bs && atoi(bs) > 0) mult = atoi(bs);
+        if (burst > 0) {
+            int32_t want = burst * mult;
+            if (cap > 0 && want > cap) want = cap;
+            AAudioStream_setBufferSizeInFrames(stream, want);
+        }
         pes6_audio_flush();
         r = AAudioStream_requestStart(stream);
         if (r == AAUDIO_OK) {
             g_audio = stream;
             pes6_audio_set_sink(1);
-            fprintf(stderr, "[audio] started: burst %d, buffer %d\n", burst, AAudioStream_getBufferSizeInFrames(stream));
+            fprintf(stderr, "[audio] started: burst %d, buffer %d (cap %d), xruns %d\n",
+                    burst, AAudioStream_getBufferSizeInFrames(stream), cap,
+                    AAudioStream_getXRunCount(stream));
         } else {
             AAudioStream_close(stream);
         }
@@ -2458,9 +2471,18 @@ static void audio_start(void) {
 /* Once per vblank: replace a lost output. A failed attempt is repeated a second later. */
 static void audio_watch(void) {
     static int wait, tick;
+    static int32_t xruns_last = -1;
     /* not every device calls the error callback, above all for a paused stream */
-    if (++tick % 60 == 0 && g_audio && AAudioStream_getState(g_audio) == AAUDIO_STREAM_STATE_DISCONNECTED)
-        atomic_store(&g_audio_lost, 1);
+    if (++tick % 60 == 0 && g_audio) {
+        if (AAudioStream_getState(g_audio) == AAUDIO_STREAM_STATE_DISCONNECTED)
+            atomic_store(&g_audio_lost, 1);
+        else {
+            const int32_t x = AAudioStream_getXRunCount(g_audio);
+            if (xruns_last >= 0 && x > xruns_last)
+                fprintf(stderr, "[audio] xruns +%d (total %d)\n", x - xruns_last, x);
+            xruns_last = x;
+        }
+    }
     if (wait > 0) { wait--; return; }
     if (!atomic_load(&g_audio_lost)) return;
     pes6_audio_set_sink(0);

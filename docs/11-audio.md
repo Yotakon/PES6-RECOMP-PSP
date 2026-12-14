@@ -291,3 +291,30 @@ montón de `malloc`), hasta 2,8 GB en un partido largo. La causa: `pes6_at3_deco
 por llamada** aunque FFmpeg aún tuviera uno en cola (`avcodec_receive_frame` devolvía `EAGAIN` y se
 descartaba): la cola interna del decodificador crecía sin límite. Ahora se **recibe primero** la trama
 pendiente y sólo se envía el paquete cuando no hay ninguna, así la cola no puede crecer.
+
+## 14/12/2026 — cortes al cargar alineación, iniciar el partido y durante el partido
+
+Síntoma del usuario: chasquidos/cortes al cargar el menú de alineación, al iniciar el partido y
+durante el partido. Causas encontradas en el código y arreglos:
+
+- **Reutilizar canal al cambiar de escena:** al pasar de la música de alineación al público, el
+  juego libera y vuelve a reservar el canal con cola pendiente. `sceAudioChRelease` ponía
+  `fade_out=512`; si la cola tenía menos de 512 muestras el fundido no terminaba nunca, y al
+  reservar de nuevo (`hle_ChReserve`) se cancelaba el fundido y **no se reseteaba `played`**:
+  el sonido nuevo arrancaba con el colchón de recuperación (~23 ms) en vez del completo, justo
+  durante la carga del partido. Ahora la cola vieja se funde (512 muestras al liberar, 256 al
+  reutilizar), se descarta hasta `cut_end` y el stream nuevo empieza limpio con el colchón entero.
+- **Detección y recuperación de underrun:** solo se contaba el caso `0 < n < chunk` (un anillo
+  completamente vacío no contaba), y cada shortfall dejaba el canal sin `primed` y repetía un
+  fundido de 512 muestras. Ahora se cuenta el episodio seco una vez (también con 0 muestras), el
+  fundido de salida se aplica sobre las últimas muestras disponibles y la reanudación usa
+  `RECOVER_NEED` (1024 muestras, ~23 ms) en vez de esperar otro colchón completo.
+- **Colchón base:** `PREBUFFER` pasa de 4096 (~93 ms) a **6144 (~139 ms)**; baja = 3072 (~70 ms),
+  normal = 6144, alta = 12288 (~279 ms). El boost por carga (escenas 5/8 y frame > 50 ms, ya sin
+  depender de `PES6_SLOW_LOG`) duplica el colchón de arranque (~278 ms).
+- **Salida AAudio:** el buffer se ajusta en todos los modos de latencia (2/4/8 bursts, o
+  `PES6_AUDIO_BURSTS=N`), no solo en "Baja"; se registra `burst`, `buffer`, capacidad y el conteo
+  de `AAudioStream_getXRunCount` cuando sube (`[audio] xruns +N`).
+- **Diagnóstico:** con `PES6_AUDIO_LOG=1` se registra cada episodio de underrun con canal,
+  muestras disponibles/pedidas, colchón, `played` e `idle`, además de reserva/liberación de canal
+  y la línea `[audio]` por segundo (peak, least queued, limited %, over full scale, underruns).
