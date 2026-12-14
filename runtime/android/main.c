@@ -676,8 +676,7 @@ static struct { int open, row; float t, alpha; } g_sel;
 static struct { int32_t id; int tap, done; float y0; } g_grab = { -1, 0, 0, 0 };
 
 static int selector_menu(void) {
-    return psp_mem.ram && (pes6_balls_count() || pes6_stadiums_count()) && pes6_scene() == PES6_SCENE_MENU &&
-           (pes6_faces_menu_model() || pes6_kits_menu_active());
+    return psp_mem.ram && (pes6_balls_count() || pes6_stadiums_count()) && pes6_menu_strip();
 }
 
 static void selector_step(int row, int dir) {
@@ -1453,7 +1452,7 @@ static void ov_slice_quad(float x, float y, float w, float h, float u0, float u1
  * resolution, over the game's own two (PSP screen: left x 44-88, right x 391-435, y 142-225). */
 static void minikit_draw(void) {
     const char *env = getenv("PES6_MINIKITS");
-    if ((env && *env == '0') || !pes6_kits_menu_active()) return;
+    if ((env && *env == '0') || !pes6_menu_strip()) return;
     const float u = fminf((float)g_w / 480.0f, (float)g_h / 272.0f);      /* the picture is letterboxed */
     const float ox = ((float)g_w - 480.0f * u) * 0.5f, oy = ((float)g_h - 272.0f * u) * 0.5f;
     const int w = (int)(44.0f * u + 0.5f), h = (int)(83.0f * u + 0.5f);
@@ -1520,28 +1519,14 @@ static void ball_label(char *out, size_t cap, const char *name) {
     out[j] = 0;
 }
 
-/* In scene 4, on the strip screen (the game drawing the players, pes6_faces_menu_model), the ball of
- * balls/map.txt turns below the kits. PES6_BALL_PREVIEW=1 shows it on any scene-4 screen; =0 hides it. */
+/* On the strip screen (scene 4 or 7, menu screen 31 / subscreen 0), the ball of balls/map.txt
+ * turns below the kits. PES6_BALL_PREVIEW=1 shows it on any scene-4 screen; =0 hides it. */
 static void ball_preview_draw(void) {
     const char *env = getenv("PES6_BALL_PREVIEW");
     if (env && *env == '0') return;
-    if (!pes6_balls_name() || pes6_scene() != PES6_SCENE_MENU) return;
-    {
-        static uint64_t lastlog;
-        static uint32_t last_scene = 0xFFFFFFFFu;
-        const uint64_t n = now_ms();
-        if (pes6_scene() != last_scene || n - lastlog > 2000) {
-            char line[200];
-            snprintf(line, sizeof line, "scene %u gate faces %d kits %d ready %d forced %d",
-                     pes6_scene(), pes6_faces_menu_model(), pes6_kits_menu_active(), pes6_ball3d_ready(),
-                     env && *env == '1');
-            pes6_balls_debug(line);
-            lastlog = n;
-            last_scene = pes6_scene();
-        }
-    }
-    if (!(env && *env == '1') && !pes6_faces_menu_model() && !pes6_kits_menu_active()) return;
-    if (!pes6_ball3d_ready()) return;
+    if (!pes6_balls_name() || !pes6_ball3d_ready()) return;
+    const int force = env && *env == '1';
+    if (force ? pes6_scene() != PES6_SCENE_MENU : !pes6_menu_strip()) return;
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
     const float s = 23.0f * u;                       /* half the ball: 46 px at 272 lines */
     const float cy = 0.60f * H;
@@ -1593,7 +1578,7 @@ static void selector_row(float y, int lit, const char *title, const char *name, 
  * fades, keeping the height it had. */
 static void selector_draw(void) {
     const uint32_t scene = pes6_scene();
-    if (scene == PES6_SCENE_TITLE || scene == PES6_SCENE_MENU) {
+    if (scene == PES6_SCENE_TITLE || scene == PES6_SCENE_MENU || scene == PES6_SCENE_ML) {
         pes6_balls_apply();
         pes6_stadiums_apply();
     }

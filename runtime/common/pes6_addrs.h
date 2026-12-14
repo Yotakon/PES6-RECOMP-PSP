@@ -39,6 +39,17 @@ enum {
 #define PES6_OVL_GAME_AT   0x08D4E800u
 #define PES6_OVL_GAME_ID   0x11u
 
+/* ---- menus (docs/45; the screen map of the PSP plugin) --------------------
+ * In scene 4, 0x089C1954 is the menu screen number and 0x08A10964 its subscreen:
+ *   Select Team         3 / 512
+ *   Strip Selection    31 / 0
+ *   General Settings   16 / 512
+ * 0x08D01E10 is the strip choice shown there, 0..3 (bit 0: away 2nd strip, bit 1: home 2nd). */
+#define PES6_MENU_SCREEN      0x089C1954u  /* u32 */
+#define PES6_MENU_SUBSCREEN   0x08A10964u  /* u32 */
+#define PES6_MENU_STRIP_SCREEN 31u
+#define PES6_MENU_STRIP_CHOICE 0x08D01E10u /* u32: 0 1st/1st, 1 1st/2nd, 2 2nd/1st, 3 2nd/2nd */
+
 /* ---- the match camera's screen (docs/31) -----------------------------------
  * Width and height in pixels that camera_update_matrices (0x0880C9C8) builds the projection and
  * the culling frustum from (set by 0x0880C704: 480, 272); camera_dirty asks it to run again. */

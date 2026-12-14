@@ -27,6 +27,16 @@
 /* ---- scenes and overlays (docs/03, docs/05) ------------------------------- */
 static inline uint32_t pes6_scene(void) { return psp_read32(PES6_SCENE_STACK); }
 static inline uint32_t pes6_scene_frame(void) { return psp_read32(PES6_SCENE_FRAME); }
+/* The strip selection screen: scene 4 (exhibition/league/cup) or 7 (Master League), with the game's
+ * menu screen 31 and subscreen 0 (the PSP plugin's screen map, docs/45). Distinct from Select Team
+ * (3/512) and General Settings (16/512), which share the scene and load the players' hair/faces. */
+static inline int pes6_menu_strip(void) {
+    const uint32_t sc = pes6_scene();
+    return (sc == PES6_SCENE_MENU || sc == PES6_SCENE_ML) &&
+           psp_read32(PES6_MENU_SCREEN) == PES6_MENU_STRIP_SCREEN &&
+           psp_read32(PES6_MENU_SUBSCREEN) == 0;
+}
+static inline uint32_t pes6_menu_strip_choice(void) { return psp_read32(PES6_MENU_STRIP_CHOICE); }
 /* The engine counts in 1/60 s and the PSP runs it with a step of 2. match_set_frame_rate
  * (0x088E6CAC) has a 60 fps branch nothing reaches; this forces what it would write, plus the
  * clock's ticks per second, and lets every vblank present. */

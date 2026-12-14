@@ -417,15 +417,6 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     scan_rig43(mtx & 0xFFFFFFFCu, 0x1000, "mat43  ");
 }
 
-/* The last scene-4 frame that drew a player model (the strip selection screen, docs/45). */
-static uint32_t g_menu_model_frame;
-
-int pes6_faces_menu_model(void) {
-    if (pes6_scene() != PES6_SCENE_MENU || !g_menu_model_frame) return 0;
-    /* + 1: the stored value has bit 0 set, so it can be one ahead of an even frame counter */
-    return pes6_scene_frame() - g_menu_model_frame + 1u < 5u;
-}
-
 static int g_morph_player = -1;      /* jugador del modelo en curso (hilo del juego), para el registro */
 
 /* model_morph(model, instance): the weights the game is about to apply to a face, for the mod's one. */
@@ -616,7 +607,6 @@ static void preload_match(void) {
 }
 
 static void faces_model_render(void) {
-    if (pes6_scene() == PES6_SCENE_MENU) g_menu_model_frame = pes6_scene_frame() | 1u;
     if (!F.inited) faces_load();
     {
         const uint32_t sc0 = pes6_scene();
