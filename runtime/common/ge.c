@@ -1990,6 +1990,7 @@ static int g_mesh_env = -1;
 static struct { uint32_t lo, hi, slot; } g_face[5];   /* trozos de la cabeza que se dibuja */
 static int g_nface;
 static unsigned g_face_done;                          /* ranuras ya sustituidas */
+static uint32_t g_hide_lo, g_hide_hi;                 /* el pelo del juego del modelo en curso */
 static float g_mesh_scale = 1.0f / 32768.0f;
 static float g_mesh_off[3];
 static int g_mesh_swap;
@@ -2008,8 +2009,10 @@ void pes6_ge_set_node(uint32_t node) { pes6_ge_post(set_node_job, node, 0); }
 void pes6_ge_mesh_model_start(void) {
     g_mesh_skip = 0; g_mesh_skipped = 0;
     g_nface = 0; g_face_done = 0;
+    g_hide_lo = g_hide_hi = 0;
     memset(g_morph_w, 0, sizeof g_morph_w);
 }
+void pes6_ge_hide(uint64_t lo, uint64_t hi) { g_hide_lo = (uint32_t)lo; g_hide_hi = (uint32_t)hi; }
 void pes6_ge_face_part(uint64_t range, uint64_t slot) {
     if (slot >> 8) { g_nface = 0; g_face_done = 0; }       /* primer trozo de una cabeza */
     if (g_nface >= 5) return;
@@ -2281,6 +2284,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 
         g_mesh_skinned = f.wt != 0 && f.nweights > 0;   /* primitiva con huesos: cuerpo de jugador */
         const pes6_ge_mesh *sub = NULL;
+        if ((S.vaddr & 0x0FFFFFFFu) >= g_hide_lo && (S.vaddr & 0x0FFFFFFFu) < g_hide_hi) drawable = 0;
         const int slot = g_mesh && g_nface && c.textured ? face_slot(S.vaddr) : -1;
         const pes6_ge_mesh *face = slot >= 0 ? g_mesh(PES6_ANY_TEX, 0, 0) : NULL;
         const int by_part = face && face->part[0] + face->part[1] + face->part[2] > 0;

@@ -15,6 +15,7 @@
 #include "faces.h"
 
 #include "boots.h"
+#include "kserv.h"
 #include "ge.h"
 #include "ps2body.h"
 #include "mesh.h"
@@ -24,6 +25,8 @@
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
+
+#include <zlib.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -452,6 +455,104 @@ static void faces_model_morph(void) {
     psp_orig_model_morph();
 }
 
+/* El pelo del juego de un jugador con pelo propio: es otro modelo (entrada 3537 + id de 0_text.afs),
+ * sin gestos, asi que no se anuncia como la cara. Se reconoce comparando el modelo que se va a dibujar
+ * con su entrada del disco: tamano e id de cada trozo y el principio de sus vertices. */
+/* HAIRSIG-BEGIN */
+typedef struct { int hid, ok; uint32_t n, first; struct { uint32_t size, id, vb; uint8_t v[64]; } c[16]; } hair_sig;
+
+static uint32_t le32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static void hair_sig_read(hair_sig *s, int hid) {
+    static const char *const AFS = "PSP_GAME/USRDIR/0_text.afs";
+    uint8_t t[8], *raw = NULL, *d = NULL;
+    memset(s, 0, sizeof *s);
+    s->hid = hid;
+    if (psp_io_disc_read(AFS, 8 * (int64_t)(3537 + hid), t, 8) != 0) return;
+    const uint32_t len = le32(t + 4) * 2048u;
+    if (len < 0x40 || len > 0x40000 || !(raw = malloc(len)) ||
+        psp_io_disc_read(AFS, (int64_t)le32(t) * 2048, raw, len) != 0) goto out;
+    const uint32_t comp = le32(raw + 4), orig = le32(raw + 8);
+    uLongf got = orig;
+    if (comp > len - 0x20 || orig < 0x140 || orig > 0x100000 || !(d = malloc(orig)) ||
+        uncompress(d, &got, raw + 0x20, comp) != Z_OK || got != orig) goto out;
+    const uint32_t m = le32(d + 8);                     /* el primer bloque del contenedor */
+    if (m + 0x100 > orig) goto out;
+    s->n = le32(d + m + 0x20);
+    s->first = le32(d + m + 0x24);
+    if (s->n < 1 || s->n > 16) goto out;
+    uint32_t at = m + s->first;
+    for (uint32_t k = 0; k < s->n; k++) {
+        if (at + 0x60 > orig) goto out;
+        s->c[k].size = le32(d + at);
+        s->c[k].id = le32(d + at + 0x10);
+        s->c[k].vb = le32(d + at + 8);
+        if (s->c[k].size < 0x60 || s->c[k].size > orig - at || s->c[k].vb > s->c[k].size - 64) goto out;
+        memcpy(s->c[k].v, d + at + s->c[k].vb, 64);
+        at += s->c[k].size;
+    }
+    s->ok = 1;
+out:
+    free(raw);
+    free(d);
+}
+/* HAIRSIG-END */
+
+/* Los bytes que ocupa el modelo si es ese pelo, o 0. */
+static uint32_t hair_sig_match(const hair_sig *s, uint32_t model) {
+    const uint32_t *h = s->ok ? (const uint32_t *)psp_mem_ptr(model + 0x20, 8) : NULL;
+    if (!h || h[0] != s->n || h[1] != s->first) return 0;
+    uint32_t at = s->first;
+    for (uint32_t k = 0; k < s->n; k++) {
+        const uint32_t *c = (const uint32_t *)psp_mem_ptr(model + at, 0x14);
+        if (!c || c[0] != s->c[k].size || c[4] != s->c[k].id) return 0;
+        const void *v = psp_mem_ptr(model + at + s->c[k].vb, 64);
+        if (!v || memcmp(v, s->c[k].v, 64)) return 0;
+        at += s->c[k].size;
+    }
+    return at;
+}
+
+/* Oculta el modelo si es el pelo del juego de quien se dibuja. current < 0: el nudo no es el de un
+ * jugador; solo se oculta si ese id de pelo no lo lleva nadie mas. */
+static void hide_game_hair(uint32_t model, int current) {
+    static hair_sig sig[8];
+    static int nsig, next;
+    static uint8_t told[8192 / 8];
+    const char *pelo = getenv("PES6_PELO");
+    if (pelo && *pelo == '0') return;
+    for (int i = 0; i < pes6_mesh_count(); i++) {
+        const pes6_mesh *m = pes6_mesh_get(i);
+        if (m->is_hair || !m->hair || m->id <= 0 || m->id >= 8192) continue;
+        if (current >= 0 && m->id != current) continue;
+        const int hid = pes6_kserv_hair(m->id);
+        if (hid < 0 || hid >= 4096) continue;
+        hair_sig *s = NULL;
+        for (int k = 0; k < nsig && !s; k++) if (sig[k].hid == hid) s = &sig[k];
+        if (!s) {
+            s = &sig[next];
+            next = (next + 1) % 8;
+            if (nsig < 8) nsig++;
+            hair_sig_read(s, hid);
+            fprintf(stderr, "[faces] jugador %d: pelo del juego %d %s\n", m->id, hid, s->ok ? "leido" : "ilegible");
+        }
+        const uint32_t len = hair_sig_match(s, model);
+        if (!len) continue;
+        if (current < 0) {
+            int others = 0;
+            for (int id = 1; id < 8192; id++) others += id != m->id && pes6_kserv_hair(id) == hid;
+            if (others) continue;
+        }
+        const uint32_t lo = model & 0x0FFFFFFFu;
+        pes6_ge_post(pes6_ge_hide, lo, lo + len);
+        if (!(told[m->id >> 3] & (1 << (m->id & 7)))) {
+            told[m->id >> 3] |= (uint8_t)(1 << (m->id & 7));
+            fprintf(stderr, "[faces] pelo del juego oculto: jugador %d\n", m->id);
+        }
+        return;
+    }
+}
+
 static void faces_model_render(void) {
     if (pes6_scene() == PES6_SCENE_MENU) g_menu_model_frame = pes6_scene_frame() | 1u;
     if (!F.inited) faces_load();
@@ -481,6 +582,7 @@ static void faces_model_render(void) {
     pes6_ge_set_node(psp_cpu.r[6] - PES6_NODE_MATRIX);   /* which part of the model comes next (docs/48) */
     pes6_ge_post(set_current, (uint64_t)(int64_t)current, texels);
     pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
+    if (F.on) hide_game_hair(psp_cpu.r[4], current);
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
     pes6_ps2body_capture();
 }

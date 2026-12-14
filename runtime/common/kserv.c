@@ -186,9 +186,11 @@ static int vfile_of(const char *path, int transp) {
     return k;
 }
 
+#define KSERV_IDS 8192
+static uint16_t g_hair_of[KSERV_IDS];   /* el id de pelo del juego de cada jugador, + 1 */
+
 /* just before "sb a1,0x33(s0)": a0 = the source record (+0x11 slot, +0x12 team), s0 = destination, a1 = face type */
 static void kserv_face_store(void) {
-    if (!K.face.n && !K.hair.n) return;
     const uint32_t a0 = psp_cpu.r[4], dest = psp_cpu.r[16];
     if (a0 < 0x08800000u || a0 >= 0x0A000000u || dest < 0x08800000u || dest >= 0x0A000000u) return;
     const uint32_t idx = (uint32_t)psp_read8(a0 + 0x12) * 32u + psp_read8(a0 + 0x11);
@@ -212,7 +214,10 @@ static void kserv_face_store(void) {
         psp_write16(dest + 0x34, (uint16_t)(VIRT_FIRST + k - HAIR_BASE));
         if (K.log) fprintf(stderr, "[kserv] player %d: hair %s\n", id, he->path);
     }
+    if (id < KSERV_IDS) g_hair_of[id] = (uint16_t)(psp_read16(dest + 0x34) + 1u);
 }
+
+int pes6_kserv_hair(int id) { return id > 0 && id < KSERV_IDS ? (int)g_hair_of[id] - 1 : -1; }
 
 /* the transparency of a custom hair: the map's third field */
 static void kserv_hair_transp(void) {

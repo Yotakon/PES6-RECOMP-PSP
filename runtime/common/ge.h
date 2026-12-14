@@ -146,6 +146,8 @@ pes6_ge_mesh_fn pes6_ge_mesh_current(void);
 void pes6_ge_mesh_model_start(void);
 /* Los 15 pesos de los gestos del modelo que viene, un byte (peso * 128) cada uno: 0-7 en a, 8-14 en b. */
 void pes6_ge_morph_weight(uint64_t i, uint64_t bits);
+/* No pintar lo que salga de estas direcciones hasta el siguiente modelo: el pelo del juego. */
+void pes6_ge_hide(uint64_t lo, uint64_t hi);
 
 /* The framebuffer format/stride the game last selected for drawing. */
 int      pes6_ge_fb_format(void);
