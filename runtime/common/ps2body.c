@@ -89,9 +89,11 @@ static int find_rig(float out[RIG_FLOATS], int nweights) {
     const float *r = live_rig();
     if (r && (best = score(r, bones, n)) > 0) memcpy(out, r, RIG_FLOATS * 4);
     pthread_mutex_lock(&g_mu);
-    for (unsigned i = 0; i < g_nrig && best < n; i++) {
+    static unsigned last;       /* las primitivas de un jugador van seguidas */
+    for (unsigned k = 0; k < g_nrig && best < n; k++) {
+        const unsigned i = (last + k) % g_nrig;
         const int s = score(g_rig[i], bones, n);
-        if (s > best) { best = s; memcpy(out, g_rig[i], RIG_FLOATS * 4); }
+        if (s > best) { best = s; memcpy(out, g_rig[i], RIG_FLOATS * 4); if (s == n) last = i; }
     }
     pthread_mutex_unlock(&g_mu);
     return best > 0;
@@ -188,11 +190,17 @@ static uint32_t bone_mask(const pes6_vif_model *m, int node, int cat) {
  * propio fichero: si no (un solo brazo, una sola mano) se queda la del juego y no falta nada. De la 39
  * en adelante los numeros no significan lo mismo en los dos niveles: tambien la del juego. */
 static int covers(const pes6_vif_model *m, int node, int cat) {
+    static struct { int node, cat, yes; } memo[128];     /* se pregunta en cada primitiva */
+    static int nmemo;
     if (cat >= 39) return 0;
+    for (int i = 0; i < nmemo; i++)
+        if (memo[i].node == node && memo[i].cat == cat) return memo[i].yes;
     const uint32_t hi = bone_mask(m, node, cat);
     const pes6_vif_model *l = pes6_vif_model_lod1(g_model);
     const uint32_t lo = l ? bone_mask(l, node, cat) : 0;
-    return hi && !(lo & ~hi);
+    const int yes = hi && !(lo & ~hi);
+    if (nmemo < 128) { memo[nmemo].node = node; memo[nmemo].cat = cat; memo[nmemo].yes = yes; nmemo++; }
+    return yes;
 }
 
 /* La matriz de la ranura s de un trozo: tabla 1 directa, tabla 2 local × padre. */
