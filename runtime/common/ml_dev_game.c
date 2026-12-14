@@ -123,18 +123,15 @@ static void target_of(uint32_t root, const pes6_ml_dev *r, const pes6_db_player 
                       uint8_t out[PES6_ML_STATS]) {
     if (r->id >= ML_IDS || g_mine[r->id]) { pes6_ml_dev_target(r, out); return; }
     if (reborn(root, r->id)) { memcpy(out, r->base, PES6_ML_STATS); return; }
+    if (r->own) { pes6_ml_dev_target(r, out); return; }     /* once the user's: ability by ability */
     const int years = (int8_t)psp_read8(root + ML_PLAYERS + r->id * ML_PLAYER_SIZE + 0xC);
     pes6_ml_other_target(r, other_acc(root, r->id), years,
                          psp_read8(root + ML_WEEK), (p->position >> 4) == 0, out);
 }
 
-/* Into or out of the user's squad, carrying what he had earned. */
+/* Into or out of the user's squad. */
 static void set_squad(uint32_t root, pes6_ml_dev *r, const pes6_db_player *p, uint32_t id, int mine) {
-    if (id >= ML_IDS) return;
-    const int before = other_acc(root, id);
-    int acc = before;
-    pes6_ml_dev_transfer(r, (p->position >> 4) == 0, mine, &acc);
-    if (acc != before) psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, (uint16_t)acc);
+    if (id < ML_IDS) pes6_ml_dev_transfer(r, (p->position >> 4) == 0, mine, other_acc(root, id));
 }
 
 /* Points over the disc's abilities today. */
@@ -199,7 +196,12 @@ static void apply_week(uint32_t root, int week) {
         set_squad(root, r, p, id, g_mine[id]);
         if (g_mine[id]) {
             pes6_ml_dev_week(r, (p->position >> 4) == 0, week);
-        } else if (!reborn(root, id)) {
+        } else if (reborn(root, id)) {
+            r->own = 0;                         /* retired and back at 17: a new player */
+            memset(r->acc, 0, sizeof r->acc);
+        } else if (r->own) {
+            pes6_ml_dev_away_week(r, (p->position >> 4) == 0, week, !g_club[id]);
+        } else {
             int acc = other_acc(root, id);
             if (g_club[id]) acc = pes6_ml_other_week(acc, r->curve, r->age, week, 0);
             else if (week == 15 || week == 36) acc = pes6_ml_free_half(acc, r->curve, r->age, 0);

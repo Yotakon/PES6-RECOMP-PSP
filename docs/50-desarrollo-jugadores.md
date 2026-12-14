@@ -108,8 +108,8 @@ Sin probar en partido; que `+8` esté libre y que la PSP use el mismo calendario
 
 - La curva es el **potencial**. El triángulo cambia a **Real**: puntos ganados sobre los del disco,
   una muestra por semana jugada (`ml_hist.bin`, 90 semanas).
-- Al fichar o vender, lo ganado se conserva (acumulador único ↔ 23 acumuladores). Es una decisión
-  del port, no una regla de PS2.
+- Al venderlo conserva cada cualidad que ganó y sigue a ritmo de máquina (curva/44 por semana,
+  juegue o no). Al ficharlo por primera vez parte de lo que creció en la máquina.
 - Sin modelar: lesiones y fatiga (no localizadas en la PSP). Los de la máquina suben jueguen o no.
 
 ## La pantalla: "Puntos de experiencia"

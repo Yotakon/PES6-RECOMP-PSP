@@ -124,16 +124,29 @@ void pes6_ml_dev_squad(pes6_ml_dev *r, int in_squad) {
     r->joined = in_squad != 0;
 }
 
-void pes6_ml_dev_transfer(pes6_ml_dev *r, int keeper, int in_squad, int *other) {
-    if (!r || !other || !in_squad == !r->joined) return;
-    int sum = 0, n = 0;
-    for (int i = 0; i < PES6_ML_STATS; i++) {
-        if (!pes6_ml_dev_develops(i) || (i == PES6_ML_KEEPING && !keeper)) continue;
-        if (in_squad) r->acc[i] = (int16_t)clamp_acc(*other);
-        else { sum += r->acc[i]; n++; }
+void pes6_ml_dev_transfer(pes6_ml_dev *r, int keeper, int in_squad, int other) {
+    if (!r) return;
+    if (in_squad && !r->own) {
+        for (int i = 0; i < PES6_ML_STATS; i++)
+            if (pes6_ml_dev_develops(i) && (i != PES6_ML_KEEPING || keeper)) r->acc[i] = (int16_t)clamp_acc(other);
+        r->own = 1;
     }
-    if (!in_squad && n) *other = sum / n;
     pes6_ml_dev_squad(r, in_squad);
+}
+
+static int double_week(int week) { return week == 43 || week == 1; }
+
+void pes6_ml_dev_away_week(pes6_ml_dev *r, int keeper, int week, int free_agent) {
+    if (!r || (free_agent && week != 15 && week != 36)) return;
+    for (int i = 0; i < PES6_ML_STATS; i++) {
+        if (i == PES6_ML_KEEPING && !keeper) continue;
+        const int c = pes6_ml_dev_curve_at(r->curve, r->age, i);
+        if (!c) continue;
+        int step = c > 0 ? (int)(c / 44.0 + 0.5) : c / 44;
+        if (!step) step = c > 0 ? 1 : -1;
+        step *= free_agent ? 22 : double_week(week) ? 2 : 1;
+        r->acc[i] = (int16_t)clamp_acc(r->acc[i] + step);
+    }
 }
 
 #define HIST_IDS 8192
@@ -238,7 +251,6 @@ void pes6_ml_dev_match(pes6_ml_dev *r, int keeper, int rating, int won) {
     }
 }
 
-static int double_week(int week) { return week == 43 || week == 1; }
 
 void pes6_ml_dev_week(pes6_ml_dev *r, int keeper, int week) {
     if (!r) return;
@@ -347,6 +359,7 @@ int pes6_ml_dev_load(const char *io_root) {
         pes6_ml_dev *r = pes6_ml_dev_add(id, buf[4], buf[5], buf + 8);
         if (!r) continue;
         r->joined = buf[6] != 0;
+        r->own = buf[7] != 0;
         memcpy(r->join, buf + 8 + PES6_ML_STATS * 3, PES6_ML_STATS);
         for (int k = 0; k < PES6_ML_STATS; k++) {
             const uint8_t *p = buf + 8 + PES6_ML_STATS + 2 * k;
@@ -378,7 +391,7 @@ int pes6_ml_dev_save(const char *io_root) {
         buf[4] = r->age;
         buf[5] = r->curve;
         buf[6] = r->joined;
-        buf[7] = 0;
+        buf[7] = r->own;
         memcpy(buf + 8 + PES6_ML_STATS * 3, r->join, PES6_ML_STATS);
         memcpy(buf + 8, r->base, PES6_ML_STATS);
         for (int k = 0; k < PES6_ML_STATS; k++) {

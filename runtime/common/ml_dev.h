@@ -32,6 +32,7 @@ typedef struct {
     int16_t  acc[PES6_ML_STATS];    /* the user's squad: hundredths earned per ability */
     uint8_t  joined;                /* 1 while he is in the user's squad */
     uint8_t  join[PES6_ML_STATS];   /* his abilities the day he joined it */
+    uint8_t  own;               /* he has been in the user's squad: `acc` is his from then on */
 } pes6_ml_dev;
 
 /* Load/save the sidecar. An absent file is an empty table, not an error. 0 = ok. */
@@ -81,10 +82,14 @@ void pes6_ml_other_target(const pes6_ml_dev *r, int acc, int years, int week, in
  * development sheet); leaving it forgets them. */
 void pes6_ml_dev_squad(pes6_ml_dev *r, int in_squad);
 
-/* The squad() of a career in play: what he had earned goes with him. Into the user's squad,
- * every ability starts from the one accumulator he had elsewhere (*other); out of it, *other
- * becomes the average of what each ability had. The port's choice, not a PS2 rule. */
-void pes6_ml_dev_transfer(pes6_ml_dev *r, int keeper, int in_squad, int *other);
+/* squad() in a career in play. The first time he joins, every ability starts from the one
+ * accumulator he had elsewhere (`other`). Selling him changes nothing: he keeps each ability
+ * as he left, and goes on at a computer team's pace (away_week). */
+void pes6_ml_dev_transfer(pes6_ml_dev *r, int keeper, int in_squad, int other);
+
+/* One week of a player who was the user's and no longer is: a 44th of his curve, with a club,
+ * whether he plays or not; without one, half a season at weeks 15 and 36. */
+void pes6_ml_dev_away_week(pes6_ml_dev *r, int keeper, int week, int free_agent);
 
 /* What really happened to him: points gained over the disc's abilities, one sample per league
  * week played, the last PES6_ML_HIST of them. Kept in <io root>/ml_hist.bin. */
