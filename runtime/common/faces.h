@@ -8,4 +8,7 @@ void pes6_faces_init(void);
  * players (docs/45). The ball preview is drawn there, as Kitserver does on the PC. */
 int pes6_faces_menu_model(void);
 
+/* 1 si el jugador lleva pelo propio (mods/hair): el del juego no se debe cargar (kserv.c). */
+int pes6_faces_own_hair(int id);
+
 #endif

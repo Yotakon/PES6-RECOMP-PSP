@@ -567,6 +567,14 @@ static void hide_game_hair(uint32_t model, int current) {
     }
 }
 
+int pes6_faces_own_hair(int id) {
+    const char *pelo = getenv("PES6_PELO");
+    if (pelo && *pelo == '0') return 0;
+    if (!F.inited) faces_load();
+    const pes6_mesh *m = F.on ? pes6_mesh_for_player(id) : NULL;
+    return m && m->hair;
+}
+
 static void faces_model_render(void) {
     if (pes6_scene() == PES6_SCENE_MENU) g_menu_model_frame = pes6_scene_frame() | 1u;
     if (!F.inited) faces_load();

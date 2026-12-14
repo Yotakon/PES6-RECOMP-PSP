@@ -7,6 +7,7 @@
  *     a fake sector; opening that sector serves the player's .bin (psp_io_disc_virtual);
  *   - the tables by hair id / face id answer for the virtual ids. */
 #include "kserv.h"
+#include "faces.h"
 #include "pes6_game.h"
 
 #include <psprecomp/cpu.h>
@@ -213,6 +214,12 @@ static void kserv_face_store(void) {
     if (he && faceset != 1 && (k = vfile_of(he->path, he->transp)) >= 0) {
         psp_write16(dest + 0x34, (uint16_t)(VIRT_FIRST + k - HAIR_BASE));
         if (K.log) fprintf(stderr, "[kserv] player %d: hair %s\n", id, he->path);
+    }
+    /* Con pelo propio el juego ni siquiera carga el suyo: se le pone el peinado 0 (calvo, solo el
+     * cuero cabelludo, que faces.c tambien oculta). */
+    if (pes6_faces_own_hair(id)) {
+        fprintf(stderr, "[kserv] jugador %d: peinado %u del juego quitado\n", id, psp_read16(dest + 0x34));
+        psp_write16(dest + 0x34, 0);
     }
     if (id < KSERV_IDS) g_hair_of[id] = (uint16_t)(psp_read16(dest + 0x34) + 1u);
 }

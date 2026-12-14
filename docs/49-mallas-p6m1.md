@@ -490,3 +490,8 @@ dice `[faces] pelo del juego oculto`. Sin probar en partido.
 **Boca en reposo (14/12/2026).** Los gestos de PC miden lo mismo que los de PSP, pero PC trae los labios
 separados (19 unidades) y PSP cerrados. `pc_face.py` cierra la pose con el gesto 1 de la propia cara
 (`--boca-pc` la deja como el `.bin`). El registro apunta los pesos del juego: `[faces] gestos`.
+
+**Pelo del juego, segundo método (14/12/2026).** La comparación del modelo no ocultó las rastas de
+Adebayor (peinado 998). Ahora, al copiar la ficha al partido (`player_face_store`), a quien tiene pelo en
+`mods/hair/` se le pone el peinado 0 (calvo): el juego no carga el suyo. En alineación y menús, donde no
+se dibuja la malla, ese jugador sale calvo.
