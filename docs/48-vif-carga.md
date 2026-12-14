@@ -339,5 +339,5 @@ El log da `[ps2body] N ms por cuadro en el hilo de dibujo`.
 
 En el 865 los cuerpos costaban 14–28 ms por cuadro. La búsqueda del rig recorría los 64 guardados en
 cada primitiva (13,5 µs en x86, unas 2000 por cuadro). Ahora basta un hueso igual; los bloques sin
-modelo se descartan antes, y el juego ya no manda a la GE los trozos repetidos de un nodo sustituido
-(`repeated`, `PES6_PS2BODY_SKIP=0` lo apaga).
+modelo se descartan antes. Saltarse en el hilo del juego los trozos repetidos (1.1.5) hacía parpadear
+los cuerpos (confirmado en el 865: con `PES6_PS2BODY_SKIP=0` no pasaba) y se quitó.

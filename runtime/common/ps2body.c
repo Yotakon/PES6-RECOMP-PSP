@@ -220,44 +220,7 @@ static void push_rig(const float *r) {
     if (g_nrig < RIGS) g_nrig++;
 }
 
-static int selected(const pes6_vif_chunk *ch, int node, uint64_t bits);
-
-/* En el hilo del juego: ¿este trozo lo sustituye ya otro del mismo nodo y jugador? Entonces ni se
- * manda a la GE (eran unas 2000 primitivas por cuadro que se preparaban para tirarlas). El primero sí
- * pasa: en su sitio se dibuja el cuerpo PS2, con la textura que el juego pone para él. Con g_mu. */
-static int repeated(uint32_t chunk, uint32_t state, const range *r) {
-    static int off = -1;
-    if (off < 0) { const char *e = getenv("PES6_PS2BODY_SKIP"); off = e && *e == '0'; }
-    if (off || r->node == NODE_BOOTS || (r->cat < 64 && (KEEP_GAME >> r->cat & 1))) return 0;
-    const uint32_t vtype = psp_read32(chunk + 0x2C);
-    if (!((vtype >> 9) & 3) || !(vtype & 3)) return 0;      /* sin huesos o sin textura: no se sustituye */
-    int vif = -1;
-    for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
-        if (g_block[k].block == r->block) vif = g_block[k].vif;
-    uint64_t bits = 0;
-    for (unsigned k = 0; k < g_nvis && k < STATES; k++)
-        if (g_vis[k].state == state) bits = g_vis[k].bits;
-    const pes6_vif_model *m = vif >= 0 ? pes6_vif_model_get(vif, NULL) : NULL;
-    if (!m || !bits) return 0;
-    static struct { uint32_t state; int node; uint32_t seq; uint64_t frame; } sent[DRAWN];
-    static uint32_t seq;
-    seq++;
-    const uint64_t frame = psp_display_flips();
-    const unsigned slot = ((state >> 4) * 31u + (unsigned)r->node) & (DRAWN - 1);
-    if (sent[slot].state == state && sent[slot].node == r->node && sent[slot].frame == frame &&
-        seq - sent[slot].seq <= SAME_DRAW) {
-        sent[slot].seq = seq;
-        return 1;
-    }
-    int any = 0;
-    for (int i = 0; i < m->nchunks && !any; i++) any = selected(&m->chunks[i], r->node, bits & ~KEEP_GAME);
-    if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego entero */
-    sent[slot].state = state; sent[slot].node = r->node; sent[slot].frame = frame; sent[slot].seq = seq;
-    return 0;
-}
-
 static void chunk_hook(void) {
-    int skip = 0;
     const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5], state = psp_cpu.r[6];
     const uint32_t size = psp_read32(chunk), node = psp_read32(chunk + 0x34);
     const uint32_t nn = psp_read32(block + 0x38), ids = block + psp_read32(block + 0x3C);
@@ -288,10 +251,9 @@ static void chunk_hook(void) {
                 g_range[i] = r;
             }
         }
-        skip = repeated(chunk, state, &r);
         pthread_mutex_unlock(&g_mu);
     }
-    if (!skip) psp_orig_body_chunk_draw();
+    psp_orig_body_chunk_draw();
 }
 
 /* El objeto de aspecto de un jugador (a0): sus piezas según las reglas de PS2. */
