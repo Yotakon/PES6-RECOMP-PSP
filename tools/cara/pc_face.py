@@ -111,11 +111,28 @@ def pc_face(path, ojos_propios=False, borde=False):
         break
     if ojos_propios:
         V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], tiras)
+    elif len(tiras) == 4 and pc_morphs(path):   # solo caras: los dientes de la textura del juego
+        boca_psp(V, tiras[1])
     if borde:
         todos = [t for s in tiras for t in s]
         print("borde: %d de 20 puntos ajustados" % ajustar_borde(V, todos))
     T, n_piezas = piezas(V[:, :3] * 16, tiras)
     return V, np.array(T, np.uint32), tex, n_piezas
+
+
+# la boca se pinta con la textura del juego: las UV de PC son las de PSP salvo las cuatro de los
+# dientes, que la PSP tiene en otro sitio (UV de PC -> UV de PSP, medido en las caras 2024 y 2500)
+_DIENTES = [((.7856, .884), (.6328125, .671875)), ((.8336, .884), (.71875, .671875)),
+            ((.7872, .9592), (.64453125, .828125)), ((.8376, .9592), (.71484375, .828125))]
+
+
+def boca_psp(V, tira):
+    ids = sorted({v for t in tira for v in t})
+    uv = V[ids, 6:8].copy()
+    for pc, psp in _DIENTES:
+        for v, q in zip(ids, uv):
+            if abs(q - pc).max() <= 1.5 / 256:
+                V[v, 6:8] = psp
 
 
 def pintar_ojos(P, UV, tiras):

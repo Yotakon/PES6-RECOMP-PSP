@@ -472,3 +472,6 @@ Textura HD sobre la cara del juego: `faces/map.txt` con `ID,"nombre.bin"` y `fac
 gestos salen como en el `.bin`. El port aplica los pesos de los gestos sin recortarlos (antes 0..2).
 Con `1 + uv/8` las UV del ojo de PC coinciden con las de PSP (caras 2024, 2100 y 2500); las de la boca
 solo en parte. La causa de los ojos transparentes en partido sigue sin determinar.
+
+**Dientes.** De las UV de la boca, cuatro (las de los dientes) están en otro sitio de la textura del
+juego que en la de PC; `pc_face.py` las pasa a las de PSP. Geometría y gestos no cambian.
