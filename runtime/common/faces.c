@@ -521,6 +521,8 @@ static void hide_game_hair(uint32_t model, int current) {
     static uint8_t told[8192 / 8];
     const char *pelo = getenv("PES6_PELO");
     if (pelo && *pelo == '0') return;
+    const uint32_t sc = pes6_scene();          /* solo donde se dibuja la nuestra (faces_mesh) */
+    if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return;
     for (int i = 0; i < pes6_mesh_count(); i++) {
         const pes6_mesh *m = pes6_mesh_get(i);
         if (m->is_hair || !m->hair || m->id <= 0 || m->id >= 8192) continue;
