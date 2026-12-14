@@ -140,6 +140,7 @@ void pes6_md_open(const md_data *d) {
     set_tab(MD_TAB_RESULTS);
 }
 
+void pes6_md_show(int tab) { if (M.open) set_tab(tab); }
 void pes6_md_close(void) { M.open = 0; }
 int  pes6_md_is_open(void) { return M.open; }
 int  pes6_md_rows(void) { return M.rows; }
@@ -518,23 +519,28 @@ void pes6_md_draw(const ml_dev_ui *ui) {
     }
 }
 
-#define HANDLE_W 130.0f
+#define HANDLE_W 130.0f                     /* each of the two */
 #define HANDLE_H 14.0f
 
 void pes6_md_draw_handle(const ml_dev_ui *ui) {
-    const float u = (float)ui->h / 272.0f, x = ((float)ui->w - HANDLE_W * u) * 0.5f, y = (float)ui->h - HANDLE_H * u;
-    ui->rect(x, y, HANDLE_W * u, HANDLE_H * u, 0, 0, 0, 0.92f);
-    ui->rect(x, y, HANDLE_W * u, u, GOLD_LO.r, GOLD_LO.g, GOLD_LO.b, 1.0f);
-    const canvas c = { ui, x, y, u };
-    const char *s = L("Development", "Desarrollo");
-    const float kw = ui->text_width("SELECT", 5.0f * u) / u + 7;
-    const float left = (HANDLE_W - kw - 6 - ui->text_width(s, 5.8f * u) / u) * 0.5f;
-    key(&c, left, 5.0f, "SELECT");
-    say(&c, left + kw + 6, 4.4f, 5.8f, s, 0, GOLD_TXT);
+    const float u = (float)ui->h / 272.0f, y = (float)ui->h - HANDLE_H * u;
+    for (int i = 0; i < 2; i++) {
+        const float x = (float)ui->w * 0.5f + (i ? 3.0f : -3.0f - HANDLE_W) * u;
+        ui->rect(x, y, HANDLE_W * u, HANDLE_H * u, 0, 0, 0, 0.92f);
+        ui->rect(x, y, HANDLE_W * u, u, GOLD_LO.r, GOLD_LO.g, GOLD_LO.b, 1.0f);
+        const canvas c = { ui, x, y, u };
+        const char *s = i ? L("Growth", "Crecimiento") : L("Results", "Resultados");
+        const float kl = i ? ui->text_width("L", 5.0f * u) / u + 10 : 0;          /* the L key and its gap */
+        const float ks = ui->text_width("SELECT", 5.0f * u) / u + 7;
+        float left = (HANDLE_W - kl - ks - 6 - ui->text_width(s, 5.8f * u) / u) * 0.5f;
+        if (i) left += key(&c, left, 5.0f, "L") + 3;
+        left += key(&c, left, 5.0f, "SELECT") + 6;
+        say(&c, left, 4.4f, 5.8f, s, 0, GOLD_TXT);
+    }
 }
 
 int pes6_md_handle_hit(float x, float y, int w, int h) {
-    const float u = (float)h / 272.0f;
-    return y >= (float)h - (HANDLE_H + 4) * u && x >= ((float)w - HANDLE_W * u) * 0.5f &&
-           x <= ((float)w + HANDLE_W * u) * 0.5f;
+    const float u = (float)h / 272.0f, px = (x - (float)w * 0.5f) / u;
+    if (y < (float)h - (HANDLE_H + 4) * u || px < -3.0f - HANDLE_W || px > 3.0f + HANDLE_W) return 0;
+    return px < 0 ? 1 : 2;
 }

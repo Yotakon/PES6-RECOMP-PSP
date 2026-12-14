@@ -1058,7 +1058,7 @@ static uint32_t drawer_input(uint32_t b) {
     }
     held &= b;
     if (pes6_md_hub() && !pes6_ml_dev_panel() && (pressed & 0x0001u)) {
-        pes6_md_open_game();
+        pes6_md_open_game(b & 0x0100u ? MD_TAB_CURVE : MD_TAB_RESULTS);      /* with L: growth */
         held = b;
         return 0;
     }
@@ -1074,7 +1074,8 @@ static void drawer_frame(void) {
         g_tap = 0;
         (void)android_buttons();                 /* the pad, even if the game is not reading it */
     } else if (g_tap) {
-        if (pes6_md_hub() && pes6_md_handle_hit(g_tap_x, g_tap_y, g_w, g_h)) pes6_md_open_game();
+        const int hit = pes6_md_hub() ? pes6_md_handle_hit(g_tap_x, g_tap_y, g_w, g_h) : 0;
+        if (hit) pes6_md_open_game(hit - 1);
         g_tap = 0;
     }
 }

@@ -36,14 +36,16 @@ enum { MD_TAB_RESULTS, MD_TAB_CURVE, MD_TAB_MARKET, MD_TABS };
 enum { MD_F_REGION, MD_F_NATION, MD_F_LEAGUE, MD_F_CLUB, MD_FILTERS };
 #define MD_ALL (-1)
 
-void pes6_md_open(const md_data *d);
+void pes6_md_open(const md_data *d);       /* on the last match's results */
+void pes6_md_show(int tab);
 void pes6_md_close(void);
 int  pes6_md_is_open(void);
 /* `pressed`: PSP button bits that went down now. */
 void pes6_md_input(uint32_t pressed);
 void pes6_md_tap(float x, float y, int w, int h);
 void pes6_md_draw(const ml_dev_ui *ui);
-/* The closed tab at the foot of the hub, and whether a tap falls on it. */
+/* The two closed tabs at the foot of the hub: SELECT opens the results, L + SELECT the growth.
+ * A tap gives 1 or 2 (tab + 1), 0 outside. */
 void pes6_md_draw_handle(const ml_dev_ui *ui);
 int  pes6_md_handle_hit(float x, float y, int w, int h);
 
@@ -55,6 +57,6 @@ void pes6_md_set_filter(int filter, int value);
 /* The game side (ml_drawer_game.c). */
 int  pes6_md_hub(void);                     /* the Master League hub is on screen */
 void pes6_md_watch(void);                   /* each vblank: hooks the hub's detection */
-void pes6_md_open_game(void);
+void pes6_md_open_game(int tab);
 
 #endif

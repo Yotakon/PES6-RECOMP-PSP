@@ -104,6 +104,11 @@ Falta: base de los retirados que vuelven (`0xAF1F50`; se dejan como los tiene el
 descanso/entrenamiento (`0xAF46E0`), condición, nota real del juego (`0x08EA1BB8`), sueldos.
 Sin probar en partido; que `+8` esté libre y que la PSP use el mismo calendario no está confirmado.
 
+### Accesos
+
+En el menú principal de la Liga Máster: **SELECT** abre los resultados del último partido,
+**L + SELECT** la curva de la plantilla. Táctil: las dos pestañas del borde inferior.
+
 ### Potencial y real
 
 - La curva es el **potencial**. El triángulo cambia a **Real**: puntos ganados sobre los del disco,

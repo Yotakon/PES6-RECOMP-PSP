@@ -106,10 +106,11 @@ static int collect(void) {
     return n;
 }
 
-void pes6_md_open_game(void) {
+void pes6_md_open_game(int tab) {
     md_data d = { g_players, collect(), curve_of, team_name, history_of };
     if (!d.n) return;
     pes6_md_open(&d);
+    pes6_md_show(tab);
     fprintf(stderr, "[ml_drawer] open: %d players\n", d.n);
 }
 
