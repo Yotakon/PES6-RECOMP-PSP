@@ -82,7 +82,13 @@ static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_c
     if (j < 0 || j >= m->t2_count || !m->t2_local || !m->t2_pair) return;
     const int parent = m->t2_pair[j * 2 + 1];
     const float *p = parent >= 0 ? (const float *)psp_mem_ptr(t1 + (uint32_t)parent * 64u, 64) : NULL;
-    if (p) mul44(out, m->t2_local + j * 16, p);
+    if (!p) return;
+    /* Las matrices animadas llevan la escala de los vertices (s16/32768); la traslacion local del
+     * fichero va en unidades del esqueleto de reposo (1 = 16 de vertice): / (32768/16). docs/48. */
+    float local[16];
+    memcpy(local, m->t2_local + j * 16, sizeof local);
+    for (int k = 12; k < 15; k++) local[k] /= 2048.0f;
+    mul44(out, local, p);
 }
 
 static int build(uint32_t node) {

@@ -274,3 +274,10 @@ desaparecer a distancia (LODs vacíos).
 - Sin probar en partido. Pendiente: capturar el rig en el hilo del juego (con el GE en su hilo, `0x089E19C0`
   puede ser ya de otro jugador; probar con `PES6_GE_ASYNC=0`), confirmar la escala `/32768` con las matrices
   del juego y leer la visibilidad por jugador (`0x08815F7C`).
+
+### Primera prueba en partido (13/12/2026)
+
+- Triángulos gigantes: la traslación local de la tabla 2 se sumaba sin escalar (ranura 3 a 29 957 unidades
+  de su padre; correcto, 14,6). Se divide entre 2048.
+- Escala de juego medida con `PES6_PS2POSE`: filas de la matriz ≈ 263; hueso 6→11 = 14,6 (reposo 113,4,
+  ×0,129 = 263×16/32768). El divisor `/32768` de los vértices es correcto.
