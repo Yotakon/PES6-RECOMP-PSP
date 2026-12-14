@@ -77,6 +77,7 @@ static int map_load(mapt *m, const char *file) {
         if (*p == '"') { a = ++p; b = strchr(p, '"'); if (!b) continue; p = b + 1; }
         else { b = strpbrk(p, ",\r\n"); if (!b) b = p + strlen(p); p = b; }
         *b = 0;
+        for (char *c = a; c < b; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
         /* Only the game's own entries (.bin): .mesh/.png/.pam are the other readers' (docs/45);
          * a .mesh served as the game's face entry was the indirect call to 0x00000000. */
         {

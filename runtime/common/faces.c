@@ -89,6 +89,7 @@ static void faces_map(void) {
         char name[256];
         if (sscanf(line, " %d , \"%255[^\"]\"", &id, name) != 2 &&
             sscanf(line, " %d , %255[^,\r\n]", &id, name) != 2) continue;
+        for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
         char *dot = strrchr(name, '.');
         if (id < 0 || !dot || strncmp(dot, ".bin", 4)) continue;
         *dot = 0;

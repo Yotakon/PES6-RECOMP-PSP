@@ -178,6 +178,7 @@ static void scan_map_file(const char *dir, const char *file) {
         name[k] = 0;
         while (k && (name[k - 1] == ' ' || name[k - 1] == '\t')) name[--k] = 0;
         if (!k) continue;
+        for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
         const size_t ln = strlen(name);
         if (ln < 5 || strcasecmp(name + ln - 5, ".mesh")) continue;   /* not ours: kserv's entry */
         char full[900];
