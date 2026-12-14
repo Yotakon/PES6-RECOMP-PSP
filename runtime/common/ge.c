@@ -2144,8 +2144,8 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->blend_eq = 0; c->blend_a = 2; c->blend_b = 3;     /* alfa del texel / 1 - alfa */
         if (pass) c->zwrite = 0;
     }
-    /* La pieza de cuencas lleva tambien las orejas y el lateral de la cara (UV en la franja derecha,
-     * u > 0.9). En partido salian invisibles; van en otra pasada, sin recorte por alfa ni mezcla.
+    /* La pieza de cuencas lleva tambien las orejas (UV en la franja derecha,
+     * u > 0.9). En partido no se veian; van en otra pasada, sin recorte por alfa ni mezcla.
      * Los parpados conservan su hueco. */
     const int sides = slot == 2;
     if (sides) {
