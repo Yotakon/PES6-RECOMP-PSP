@@ -11,6 +11,7 @@
 
 #include "ge.h"
 #include "pes6_game.h"
+#include "ps2vis.h"
 #include "vif.h"
 #include "vifmods.h"
 
@@ -27,11 +28,9 @@ typedef struct {
     float *v;                        /* 8 floats por vértice (x,y,z,u,v,nx,ny,nz) */
     uint32_t *idx;
     uint32_t capv, capt, nv, nt;
-    int built;
 } body;
 
 static body g_b;                     /* mesh_draw copia los vertices: basta uno */
-static int g_model = -2;             /* el modelo VIF de la prueba (-2 sin elegir) */
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
 static unsigned g_nrig, g_next;
@@ -108,28 +107,94 @@ static void mul44(float out[16], const float *a, const float *b) {
         }
 }
 
-static const pes6_vif_model *test_model(void) {
-    if (g_model == -2) {
-        g_model = -1;
-        for (int i = 0; i < pes6_vif_model_count(); i++) {
-            const char *name = NULL;
-            const pes6_vif_model *m = pes6_vif_model_get(i, &name);
-            if (m && m->nchunks) { g_model = i; break; }
-        }
-    }
-    return g_model >= 0 ? pes6_vif_model_get(g_model, NULL) : NULL;
-}
-
-/* Qué piezas dibuja cada jugador lo decide el juego: el gancho de body_chunk_draw apunta dónde está cada
- * trozo visible del cuerpo PSP, y la primitiva que cae dentro se cambia por los trozos PS2 del mismo
- * nodo y categoría, con la textura que el juego tiene puesta. */
+/* Cada jugador se dibuja con el cuerpo PS2 entero de su modelo y las piezas que elegiría PS2:
+ *   - qué piezas: player_parts (la función de visibilidad) da el objeto de aspecto; ps2vis.c le aplica
+ *     las reglas de la función de PS2 y se recuerda por estado de visibilidad (obj+0x10);
+ *   - quién se está dibujando: body_chunk_draw lleva ese estado en a2 y el rig vivo es el del jugador;
+ *   - qué modelo: el juego tiene en memoria los vértices del cuerpo de PSP sin tocar; su hash dice
+ *     en qué modelos están (ps2body_ids.h) y se cruzan los candidatos de cada trozo del bloque;
+ *   - qué textura: la que el juego tiene puesta al dibujar ese nodo. */
 extern void (*psp_hook_body_chunk_draw)(void);
+extern void (*psp_hook_player_parts)(void);
 void psp_orig_body_chunk_draw(void);
+void psp_orig_player_parts(void);
 
 #define RANGES 2048
-typedef struct { uint32_t start, end; int node, cat; } range;
+#define STATES 512                   /* jugadores x niveles de detalle */
+#define MODELS 149
+#define BLOCKS 64
+/* Se quedan del juego: guante (1) y manos (2), que en PS2 anima game.ovl; y el resto del guante (53). */
+#define KEEP_GAME ((1ull << 1) | (1ull << 2) | (1ull << 53))
+#define NODE_BOOTS 0x70
+
+typedef struct { uint32_t start, end, block; int node, cat; } range;
 static range g_range[RANGES];        /* ordenados por start, sin solaparse */
 static int g_nrange;
+
+static struct { uint32_t state; uint64_t bits; } g_vis[STATES];
+static struct { uint32_t hash, state; } g_who[RIGS * 2];
+static unsigned g_nvis, g_nwho;
+static struct { uint32_t block; uint64_t cand[3]; int model, vif; } g_block[BLOCKS];
+static unsigned g_nblock;
+
+static uint32_t fnv(uint32_t h, const void *data, size_t n) {
+    for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)data)[i]) * 16777619u;
+    return h;
+}
+
+static const struct { uint32_t hash; uint64_t models[3]; } IDS[] = {
+#include "ps2body_ids.h"
+};
+
+/* El VIF cargado (body<996+N>) del modelo N, o -1. */
+static int vif_of(int model) {
+    char want[32];
+    snprintf(want, sizeof want, "body%04d.", 996 + model);
+    for (int i = 0; i < pes6_vif_model_count(); i++) {
+        const char *name = NULL;
+        pes6_vif_model_get(i, &name);
+        if (name && !strncmp(name, want, strlen(want))) return i;
+    }
+    return -1;
+}
+
+/* Cada trozo con huesos acota los modelos que puede ser su bloque. */
+static void identify(uint32_t block, uint32_t chunk, uint32_t size) {
+    const uint32_t off = psp_read32(chunk + 0x08), nv = psp_read32(chunk + 0x10), vtype = psp_read32(chunk + 0x2C);
+    if ((vtype & 0x3FFFu) != 0x0522u) return;
+    const uint32_t stride = 2 * (((vtype >> 14) & 7) + 1) + 14;
+    if (!nv || nv > 2000 || off >= size || nv * stride > size - off) return;
+    const uint8_t *v = psp_mem_ptr(chunk + off, nv * stride);
+    if (!v) return;
+    const uint32_t h = fnv(2166136261u, v, nv * stride);
+    size_t lo = 0, hi = sizeof IDS / sizeof *IDS;
+    while (lo < hi) { const size_t mid = (lo + hi) / 2; if (IDS[mid].hash < h) lo = mid + 1; else hi = mid; }
+    if (lo == sizeof IDS / sizeof *IDS || IDS[lo].hash != h) return;
+    unsigned k = 0;
+    while (k < g_nblock && k < BLOCKS && g_block[k].block != block) k++;
+    if (k == g_nblock || k == BLOCKS) {
+        k = g_nblock++ % BLOCKS;
+        g_block[k].block = block;
+        memset(g_block[k].cand, 0xFF, sizeof g_block[k].cand);
+        g_block[k].model = g_block[k].vif = -1;
+    }
+    uint64_t c[3];
+    for (int w = 0; w < 3; w++) c[w] = g_block[k].cand[w] & IDS[lo].models[w];
+    if (!(c[0] | c[1] | c[2])) memcpy(c, IDS[lo].models, sizeof c);     /* otro cuerpo en la misma memoria */
+    memcpy(g_block[k].cand, c, sizeof c);
+    /* Entre candidatos con los mismos vértices (cuerpos idénticos en PSP), el primero que esté cargado. */
+    for (int m = 0; m < MODELS; m++) {
+        if (!(c[m / 64] >> (m % 64) & 1)) continue;
+        if (m == g_block[k].model) return;
+        const int vif = vif_of(m);
+        if (vif < 0) continue;
+        g_block[k].model = m;
+        g_block[k].vif = vif;
+        fprintf(stderr, "[ps2body] bloque %08x: modelo %d (body%04d)\n", block, m, 996 + m);
+        return;
+    }
+    g_block[k].model = g_block[k].vif = -1;
+}
 
 static int range_after(uint32_t a) { /* primero con end > a */
     int lo = 0, hi = g_nrange;
@@ -137,70 +202,97 @@ static int range_after(uint32_t a) { /* primero con end > a */
     return lo;
 }
 
+static uint32_t rig_hash(const float *rig) { return fnv(2166136261u, rig, RIG_FLOATS * sizeof *rig); }
+
 static void chunk_hook(void) {
-    const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5];
+    const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5], state = psp_cpu.r[6];
     const uint32_t size = psp_read32(chunk), node = psp_read32(chunk + 0x34);
     const uint32_t nn = psp_read32(block + 0x38), ids = block + psp_read32(block + 0x3C);
     if (size > 0xB0 && size < 0x40000 && node < nn && nn <= 64) {
-        const range r = { chunk & 0x0FFFFFFFu, (chunk & 0x0FFFFFFFu) + size, (int)psp_read32(ids + 4 * node), psp_read8(chunk + 0x43) };
+        const range r = { chunk & 0x0FFFFFFFu, (chunk & 0x0FFFFFFFu) + size, block,
+                          (int)psp_read32(ids + 4 * node), psp_read8(chunk + 0x43) };
+        const float *rig = live_rig();
+        static uint32_t last_state, last_hash;
+        static uint64_t last_vblank;
         pthread_mutex_lock(&g_mu);
+        if (rig && (state != last_state || psp_display_vblanks() != last_vblank)) {
+            last_state = state;
+            last_vblank = psp_display_vblanks();
+            last_hash = rig_hash(rig);
+            g_who[g_nwho % (RIGS * 2)].hash = last_hash;
+            g_who[g_nwho++ % (RIGS * 2)].state = state;
+        }
         const int i = range_after(r.start);
-        int j = i;
-        while (j < g_nrange && g_range[j].start < r.end) j++;      /* lo que habia ahi ya no esta */
-        if (g_nrange - (j - i) + 1 > RANGES) { g_nrange = 0; g_range[g_nrange++] = r; }
-        else {
-            memmove(g_range + i + 1, g_range + j, (size_t)(g_nrange - j) * sizeof *g_range);
-            g_nrange += 1 - (j - i);
-            g_range[i] = r;
+        if (i >= g_nrange || memcmp(&g_range[i], &r, sizeof r)) {       /* trozo nuevo en memoria */
+            identify(block, chunk, size);
+            int j = i;
+            while (j < g_nrange && g_range[j].start < r.end) j++;      /* lo que habia ahi ya no esta */
+            if (g_nrange - (j - i) + 1 > RANGES) { g_nrange = 0; g_range[g_nrange++] = r; }
+            else {
+                memmove(g_range + i + 1, g_range + j, (size_t)(g_nrange - j) * sizeof *g_range);
+                g_nrange += 1 - (j - i);
+                g_range[i] = r;
+            }
         }
         pthread_mutex_unlock(&g_mu);
     }
     psp_orig_body_chunk_draw();
 }
 
-static int find_range(uint32_t vaddr, range *out) {
+/* El objeto de aspecto de un jugador (a0): sus piezas según las reglas de PS2. */
+static void parts_hook(void) {
+    const uint32_t obj = psp_cpu.r[4];
+    psp_orig_player_parts();
+    const uint32_t set = psp_read32(obj + 0x10), extra = psp_read32(obj + 0x14);
+    const uint8_t *o = psp_mem_ptr(obj, 0x20C), *p = psp_mem_ptr(extra, 16);
+    if (!o || !p || !set) return;
+    /* obj+0x10 tiene un estado por nivel de detalle (cuántos en +4, parejas de 8 bytes en +0x14); el
+     * que recibe el dibujo de los trozos es el segundo puntero de cada pareja (0x08827324). */
+    const int n = (int8_t)psp_read8(set + 4);
+    const uint32_t pairs = psp_read32(set + 0x14);
+    if (n <= 0 || n > 8 || !pairs) return;
+    const uint64_t bits = pes6_ps2vis(o, p);
+    pthread_mutex_lock(&g_mu);
+    for (int i = 0; i < n; i++) {
+        const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
+        unsigned k = 0;
+        while (k < g_nvis && k < STATES && g_vis[k].state != state) k++;
+        if (k == g_nvis || k == STATES) k = g_nvis++ % STATES;
+        g_vis[k].state = state;
+        g_vis[k].bits = bits;
+    }
+    pthread_mutex_unlock(&g_mu);
+}
+
+/* El trozo en el que cae la primitiva, el modelo de su bloque y las piezas del jugador de ese rig. */
+static int lookup(uint32_t vaddr, const float *rig, range *out, int *model, uint64_t *bits) {
+    const uint32_t h = rig ? rig_hash(rig) : 0;
+    int ok = 0;
     pthread_mutex_lock(&g_mu);
     vaddr &= 0x0FFFFFFFu;
     const int i = range_after(vaddr);
-    const int hit = i < g_nrange && g_range[i].start <= vaddr;
-    if (hit) *out = g_range[i];
-    pthread_mutex_unlock(&g_mu);
-    return hit;
-}
-
-/* Huesos (tabla 1; los de tabla 2 cuentan como su padre) que mueven las piezas (nodo, categoria). */
-static uint32_t bone_mask(const pes6_vif_model *m, int node, int cat) {
-    uint32_t mask = 0;
-    for (int i = 0; i < m->nchunks; i++) {
-        const pes6_vif_chunk *ch = &m->chunks[i];
-        if (ch->node_id != node || ch->cat != cat || !ch->bone_list) continue;
-        for (int g = 0; g < ch->ngroups; g++)
-            for (int k = 0; k < ch->groups[g].nbones && k < PES6_VIF_MAX_W; k++) {
-                const int s = ch->groups[g].slots[k];
-                if (s < 0 || s >= ch->n1 + ch->n2) continue;
-                int b = ch->bone_list[s];
-                if (s >= ch->n1) b = b < m->t2_count && m->t2_pair ? m->t2_pair[b * 2 + 1] : -1;
-                if (b >= 0 && b < 19) mask |= 1u << b;
+    if (i < g_nrange && g_range[i].start <= vaddr) {
+        *out = g_range[i];
+        ok = 1;
+        if (rig) {
+            *model = -1;
+            *bits = 0;
+            for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
+                if (g_block[k].block == out->block) *model = g_block[k].vif;
+            for (unsigned n = 0; n < RIGS * 2 && n < g_nwho && !*bits; n++) {
+                const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
+                if (g_who[w].hash != h) continue;
+                for (unsigned k = 0; k < g_nvis && k < STATES; k++)
+                    if (g_vis[k].state == g_who[w].state) *bits = g_vis[k].bits;
             }
+        }
     }
-    return mask;
+    pthread_mutex_unlock(&g_mu);
+    return ok;
 }
 
-/* La pieza PS2 sustituye a la del juego solo si mueve al menos los mismos huesos que la del nivel 1 del
- * propio fichero: si no (un solo brazo, una sola mano) se queda la del juego y no falta nada. De la 39
- * en adelante los numeros no significan lo mismo en los dos niveles: tambien la del juego. */
-static int covers(const pes6_vif_model *m, int node, int cat) {
-    static struct { int node, cat, yes; } memo[128];     /* se pregunta en cada primitiva */
-    static int nmemo;
-    if (cat >= 39) return 0;
-    for (int i = 0; i < nmemo; i++)
-        if (memo[i].node == node && memo[i].cat == cat) return memo[i].yes;
-    const uint32_t hi = bone_mask(m, node, cat);
-    const pes6_vif_model *l = pes6_vif_model_lod1(g_model);
-    const uint32_t lo = l ? bone_mask(l, node, cat) : 0;
-    const int yes = hi && !(lo & ~hi);
-    if (nmemo < 128) { memo[nmemo].node = node; memo[nmemo].cat = cat; memo[nmemo].yes = yes; nmemo++; }
-    return yes;
+static int selected(const pes6_vif_chunk *ch, int node, uint64_t bits) {
+    return ch->node_id == node && ch->cat >= 0 && ch->cat < 64 && (bits >> ch->cat & 1);
 }
 
 /* La matriz de la ranura s de un trozo: tabla 1 directa, tabla 2 local × padre. */
@@ -226,24 +318,29 @@ static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_c
     mul44(out, local, p);
 }
 
-static int build(const float *t1, int node, int cat) {
-    const pes6_vif_model *m = test_model();
-    if (!m) return 0;
+static int build(const float *t1, const pes6_vif_model *m, int node, uint64_t bits) {
     body *b = &g_b;
-    if (!b->built) {
-        uint32_t nv = 0, nt = 0;
-        for (int i = 0; i < m->nchunks; i++) { nv += (uint32_t)m->chunks[i].nverts; nt += 3u * (uint32_t)m->chunks[i].nrun_idx; }
-        if (!nv || !nt) return 0;
-        b->v = malloc(sizeof(float) * 8 * nv);
-        b->idx = malloc(sizeof(uint32_t) * nt);
-        if (!b->v || !b->idx) { free(b->v); free(b->idx); b->v = NULL; b->idx = NULL; return 0; }
-        b->capv = nv; b->capt = nt; b->built = 1;
+    uint32_t needv = 0, needt = 0;
+    for (int i = 0; i < m->nchunks; i++)
+        if (selected(&m->chunks[i], node, bits)) {
+            needv += (uint32_t)m->chunks[i].nverts;
+            needt += 3u * (uint32_t)m->chunks[i].nrun_idx;
+        }
+    if (!needv || !needt) return 0;
+    if (needv > b->capv) {
+        float *v = realloc(b->v, sizeof(float) * 8 * needv);
+        if (!v) return 0;
+        b->v = v; b->capv = needv;
+    }
+    if (needt > b->capt) {
+        uint32_t *x = realloc(b->idx, sizeof(uint32_t) * needt);
+        if (!x) return 0;
+        b->idx = x; b->capt = needt;
     }
     uint32_t vo = 0, io = 0;
     for (int ci = 0; ci < m->nchunks; ci++) {
         const pes6_vif_chunk *ch = &m->chunks[ci];
-        if (ch->node_id != node || ch->cat != cat) continue;
-        if (vo + (uint32_t)ch->nverts > b->capv || io + 3u * (uint32_t)ch->nrun_idx > b->capt) break;
+        if (!selected(ch, node, bits)) continue;
         float mat[64][16];
         memset(mat, 0, sizeof mat);                       /* lo no asignado no da basura */
         for (int s = 0; s < ch->n1 + ch->n2 && s < 64; s++) {
@@ -304,35 +401,42 @@ static int build(const float *t1, int node, int cat) {
     return b->nv > 0;
 }
 
-/* Cada primitiva con huesos que cae en un trozo visible del cuerpo: la primera de cada pieza de cada
- * jugador en un cuadro se cambia por la pieza PS2; las demás de esa pieza se omiten. */
+/* La primera primitiva de cada nodo de cada jugador en un cuadro se cambia por todas las piezas de
+ * PS2 visibles de ese nodo; las demás primitivas del juego de ese nodo se omiten. */
 static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh) {
+    (void)texaddr;
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS];
     static struct { uint32_t hash; uint64_t vblank; } drawn[DRAWN];
-    static unsigned next, pieces, kept, misses;
+    static unsigned next, pieces, nomodel, novis, misses;
     static uint64_t last_log;
     const uint64_t now = psp_display_vblanks();
     if (now - last_log >= 600) {
-        if (pieces || kept || misses)
-            fprintf(stderr, "[ps2body] 10 s: %u piezas PS2, %u primitivas del juego sin pieza PS2 completa, %u sin pose\n",
-                    pieces, kept, misses);
-        pieces = kept = misses = 0;
+        if (pieces || nomodel || novis || misses)
+            fprintf(stderr, "[ps2body] 10 s: %u nodos PS2; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose\n",
+                    pieces, nomodel, novis, misses);
+        pieces = nomodel = novis = misses = 0;
         last_log = now;
     }
     range r;
-    const pes6_vif_model *m = test_model();
-    if (!m || !find_range(vaddr, &r)) return 0;
-    if (!covers(m, r.node, r.cat)) { kept++; return 0; }
+    int model = -1;
+    uint64_t bits = 0;
+    if (!lookup(vaddr, NULL, &r, NULL, NULL)) return 0;
+    if (r.node == NODE_BOOTS || (r.cat < 64 && (KEEP_GAME >> r.cat & 1))) return 0;
     if (!find_rig(rig, nweights)) { misses++; return 0; }
-    uint32_t key = 2166136261u;
-    for (size_t i = 0; i < sizeof rig; i++) key = (key ^ ((const uint8_t *)rig)[i]) * 16777619u;
-    const uint32_t part[3] = { (uint32_t)r.node, (uint32_t)r.cat, texaddr };
-    for (size_t i = 0; i < sizeof part; i++) key = (key ^ ((const uint8_t *)part)[i]) * 16777619u;
+    if (!lookup(vaddr, rig, &r, &model, &bits)) return 0;
+    const pes6_vif_model *m = model >= 0 ? pes6_vif_model_get(model, NULL) : NULL;
+    if (!m) { nomodel++; return 0; }
+    if (!bits) { novis++; return 0; }
+    bits &= ~KEEP_GAME;
+    int any = 0;
+    for (int i = 0; i < m->nchunks && !any; i++) any = selected(&m->chunks[i], r.node, bits);
+    if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego */
+    const uint32_t key = fnv(rig_hash(rig), &r.node, sizeof r.node);
     *mesh = NULL;
     for (int i = 0; i < DRAWN; i++)
         if (drawn[i].hash == key && drawn[i].vblank == now) return 1;
-    if (!build(rig, r.node, r.cat)) return 0;
+    if (!build(rig, m, r.node, bits)) return 0;
     drawn[next].hash = key;
     drawn[next].vblank = now;
     next = (next + 1) % DRAWN;
@@ -352,5 +456,6 @@ void pes6_ps2body_init(void) {
     if (!on()) return;
     pes6_ge_set_body(hook);
     psp_hook_body_chunk_draw = chunk_hook;
-    fprintf(stderr, "[ps2body] cuerpos PS2 pieza a pieza, con la textura y la visibilidad del juego (modelo 0)\n");
+    psp_hook_player_parts = parts_hook;
+    fprintf(stderr, "[ps2body] cuerpos PS2 enteros: modelo del kit, piezas de PS2, textura del juego\n");
 }

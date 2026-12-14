@@ -25,7 +25,7 @@ static unsigned char *read_all(const char *path, size_t *size) {
 }
 
 /* The models stay loaded (the drawing needs them): <id>.vif names the player for a body. */
-#define VIF_MODELS_MAX 32
+#define VIF_MODELS_MAX 160          /* los 149 cuerpos de PS2 */
 static struct { pes6_vif_model m, lod1; int has_lod1; char name[64]; } g_vif[VIF_MODELS_MAX];
 static int g_nvif;
 

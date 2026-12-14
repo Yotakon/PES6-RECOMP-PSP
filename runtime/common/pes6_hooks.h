@@ -85,3 +85,4 @@ PES6_HOOK(ml_cand_6B9B8, "league_common.ovl", 0x08D6B9B8u, "ML candidate: 3 rand
  * 0x08816CE4 calls it only for the chunks that player shows. ps2body.c learns from it which piece each
  * GE primitive belongs to (node +0x34, category +0x43) */
 PES6_HOOK(body_chunk_draw, "EBOOT.elf", 0x08817034u, "renderer: one visible chunk of a model")
+PES6_HOOK(player_parts, "EBOOT.elf", 0x08935CF0u, "player appearance: which body parts are visible")
