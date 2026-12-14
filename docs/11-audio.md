@@ -318,3 +318,14 @@ durante el partido. Causas encontradas en el código y arreglos:
 - **Diagnóstico:** con `PES6_AUDIO_LOG=1` se registra cada episodio de underrun con canal,
   muestras disponibles/pedidas, colchón, `played` e `idle`, además de reserva/liberación de canal
   y la línea `[audio]` por segundo (peak, least queued, limited %, over full scale, underruns).
+
+**Medido en Retroid Pocket 5 (14/12/2026, 1.1.8-beta, aún sin este arreglo):** Android 13,
+Vulkan 1440×816, 60 Hz, latencia normal, `PES6_PS2BODY=1`; `pes6.log`:
+- `[audio] started: burst 882, buffer 1772` (~40 ms de salida; el callback pide bloques de 882
+  muestras, mucho mayores que los 256 del emisor) y un `[audio] output lost:
+  AAUDIO_ERROR_DISCONNECTED` seguido de otro `started` al volver de pausa.
+- En el arranque del partido: `[fps] 55.4 (scene 8 frame 111) worst 143 ms, 4 over 50 ms`,
+  con el anillo de 93 ms → debería haber cortes; sin embargo **no apareció ningún `[audio] N cuts`**
+  porque el contador anterior no contaba los vaciados completos (`n == 0`), solo `0 < n < chunk`.
+  Es coherente con los chasquidos oídos: el arreglo de `audio.c` ya cuenta también `n == 0` y
+  registra cada episodio con `PES6_AUDIO_LOG=1`.
