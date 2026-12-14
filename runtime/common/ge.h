@@ -123,6 +123,11 @@ typedef struct pes6_ge_mesh {
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
+/* Cuerpos de jugador (ps2body.c). Se pregunta en cada primitiva texturada con huesos; si devuelve 1
+ * la primitiva del juego no se dibuja y en su lugar va *mesh (o nada, si es NULL). No usa el ocultado
+ * "hasta el modelo siguiente" de las mallas de mods: ese escondia al resto de jugadores. */
+typedef int (*pes6_ge_body_fn)(uint32_t texaddr, int w, int h, int nweights, const pes6_ge_mesh **mesh);
+void pes6_ge_set_body(pes6_ge_body_fn fn);
 #define PES6_ANY_TEX 0xFFFFFFFFu     /* pide la malla del jugador actual, sea cual sea la textura */
 /* Un trozo de la cabeza deformable del juego: direcciones [a32 bajos, a32 altos) y su ranura
  * (0 cabeza, 1 ojos, 2 cuencas y orejas, 3 boca). Sirve para pintar cada pieza de la malla del mod

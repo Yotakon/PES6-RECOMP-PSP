@@ -1995,6 +1995,8 @@ static float g_mesh_off[3];
 static int g_mesh_swap;
 static float g_mesh_rot[3];
 
+static pes6_ge_body_fn g_body;
+void pes6_ge_set_body(pes6_ge_body_fn fn) { g_body = fn; }
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
 pes6_ge_mesh_fn pes6_ge_mesh_current(void) { return g_mesh; }
 uint32_t pes6_ge_node(void) { return g_mesh_node; }
@@ -2264,7 +2266,15 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         } else if (face && slot > 0) {  /* malla entera: los ojos y la boca del juego sobran */
             drawable = 0;
         }
-        if (g_mesh && !g_mesh_skip && !by_part && !g_face_done) {
+        if (drawable && g_body && c.textured && g_mesh_skinned) {
+            const uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
+            const pes6_ge_mesh *bm = NULL;
+            if (g_body(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h, f.nweights, &bm)) {
+                if (bm) mesh_draw(bm, &c, -1);
+                drawable = 0;
+            }
+        }
+        if (drawable && g_mesh && !g_mesh_skip && !by_part && !g_face_done) {
             if (!g_mesh_env) mesh_env();
             if (g_mesh && c.textured) {
                 uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];

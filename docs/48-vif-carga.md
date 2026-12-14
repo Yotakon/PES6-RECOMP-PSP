@@ -283,3 +283,11 @@ desaparecer a distancia (LODs vacíos).
   ×0,129 = 263×16/32768). El divisor `/32768` de los vértices es correcto.
 
 - Segunda prueba: 1938 de 3820 vertices (rigidos, peso 0) caian en (0,0,0). Van al primer hueso de su grupo.
+
+## Pose por jugador (14/12/2026)
+
+- Video en el Retroid: un solo cuerpo en el centro y sin marcador. Causas probables: la pose se leia al dibujar (una
+  memoria para todos) y la malla de mod ocultaba todo hasta el `model_render` siguiente.
+- `ps2body.c`: copia del rig tras cada `model_render`; cada primitiva de kit con huesos busca su rig por las matrices
+  que trae; gancho propio (`pes6_ge_set_body`) que solo omite las primitivas de cuerpo de ese jugador.
+- Sin probar en partido. El log dice cada 10 s `cuerpos dibujados` y `primitivas sin pose`.

@@ -2,23 +2,25 @@
 #include "ps2body.h"
 
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <psprecomp/hle.h>
 
 #include "ge.h"
 #include "pes6_game.h"
 #include "vif.h"
 #include "vifmods.h"
 
-#define ANIM_GLOBAL 0x089E3B2Cu      /* el puntero del objeto de animación: [0] tabla 1, [1] tabla 2 */
-
-/* 0x089AFF10 es la estructura que FUN_0881631c rellena con las tablas del rig: [0]=tabla 1
- * (19 matrices 4x4 animadas), [1]=tabla 2 compuesta, [2]=una tercera. El puntero global
- * *_DAT_089e3b2c se pone a 0 al terminar (FUN_08816310) pero la estructura sigue siendo la
- * del jugador que se está dibujando (ps2pose: t1 089E19C0, t2 089DF9C0). */
+/* 0x089AFF10 es la estructura que FUN_0881631c rellena con las tablas del rig; [0] apunta a la
+ * tabla 1 (19 matrices 4x4 animadas). Esa memoria es una sola para todos: cuando el GE dibuja, puede
+ * tener ya la pose de otro jugador. Por eso se guarda una copia tras cada model_render y cada
+ * primitiva busca la suya por las matrices de hueso que trae. */
 #define RIG_STRUCT 0x089AFF10u
-#define PS2_NODES 64
+#define RIG_FLOATS (19 * 16)
+#define RIGS 64
 
 typedef struct {
     float *v;                        /* 8 floats por vértice (x,y,z,u,v,nx,ny,nz) */
@@ -27,14 +29,71 @@ typedef struct {
     int built;
 } body;
 
-static body g_b[PS2_NODES];
-static pes6_ge_mesh_fn g_prev;
+static body g_b;                     /* mesh_draw copia los vertices: basta uno */
 static int g_model = -2;             /* el modelo VIF de la prueba (-2 sin elegir) */
+static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+static float g_rig[RIGS][RIG_FLOATS];
+static unsigned g_nrig, g_next;
 
 static int on(void) {
     static int o = -1;
     if (o < 0) o = getenv("PES6_PS2BODY") != NULL;
     return o;
+}
+
+static const float *live_rig(void) {
+    const uint32_t t1 = psp_read32(RIG_STRUCT);
+    return t1 ? (const float *)psp_mem_ptr(t1, RIG_FLOATS * 4) : NULL;
+}
+
+void pes6_ps2body_capture(void) {
+    if (!on()) return;
+    const float *r = live_rig();
+    if (!r) return;
+    pthread_mutex_lock(&g_mu);
+    if (!g_nrig || memcmp(g_rig[(g_next + RIGS - 1) % RIGS], r, sizeof g_rig[0])) {
+        memcpy(g_rig[g_next], r, sizeof g_rig[0]);
+        g_next = (g_next + 1) % RIGS;
+        if (g_nrig < RIGS) g_nrig++;
+    }
+    pthread_mutex_unlock(&g_mu);
+}
+
+/* Cuántos huesos de la primitiva (4x3, como los sube sceGuBoneMatrix; el GE pierde los 8 bits bajos)
+ * están en este rig. */
+static int score(const float *rig, const float *bones, int n) {
+    int hits = 0;
+    for (int i = 0; i < n; i++) {
+        const float *B = bones + i * 12;
+        if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;   /* sin traslacion: no identifica */
+        for (int m = 0; m < 19; m++) {
+            const float *M = rig + m * 16;
+            int k = 0;
+            for (; k < 12; k++) {
+                const float a = M[(k / 3) * 4 + k % 3];
+                if (fabsf(a - B[k]) > 1e-4f * fabsf(a) + 1e-3f) break;
+            }
+            if (k == 12) { hits++; break; }
+        }
+    }
+    return hits;
+}
+
+/* El rig de quien se está dibujando: el que mas huesos comparte entre el actual y las copias. */
+static int find_rig(float out[RIG_FLOATS], int nweights) {
+    const float *bones = NULL;
+    (void)pes6_ge_bones(&bones);
+    const int n = nweights < 8 ? nweights : 8;
+    int best = 0;
+    const float *r = live_rig();
+    if (r && (best = score(r, bones, n)) > 0) memcpy(out, r, RIG_FLOATS * 4);
+    pthread_mutex_lock(&g_mu);
+    for (unsigned i = 0; i < g_nrig && best < n; i++) {
+        const int s = score(g_rig[i], bones, n);
+        if (s > best) { best = s; memcpy(out, g_rig[i], RIG_FLOATS * 4); }
+    }
+    pthread_mutex_unlock(&g_mu);
+    return best > 0;
 }
 
 static void mul44(float out[16], const float *a, const float *b) {
@@ -68,20 +127,19 @@ static int chunk_visible(const pes6_vif_chunk *ch) {
 }
 
 /* La matriz de la ranura s de un trozo: tabla 1 directa, tabla 2 local × padre. */
-static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_chunk *ch, uint32_t t1, int s) {
+static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_chunk *ch, const float *t1, int s) {
     memset(out, 0, 16 * sizeof *out);
     if (s < 0 || s >= ch->n1 + ch->n2 || !ch->bone_list) return;
     if (s < ch->n1) {
         const int b = ch->bone_list[s];
         if (b < 0 || b >= 19) return;                     /* la tabla 1 tiene 19 matrices */
-        const float *src = (const float *)psp_mem_ptr(t1 + (uint32_t)b * 64u, 64);
-        if (src) memcpy(out, src, 64);
+        memcpy(out, t1 + b * 16, 64);
         return;
     }
     const int j = ch->bone_list[s];
     if (j < 0 || j >= m->t2_count || !m->t2_local || !m->t2_pair) return;
     const int parent = m->t2_pair[j * 2 + 1];
-    const float *p = parent >= 0 ? (const float *)psp_mem_ptr(t1 + (uint32_t)parent * 64u, 64) : NULL;
+    const float *p = parent >= 0 && parent < 19 ? t1 + parent * 16 : NULL;
     if (!p) return;
     /* Las matrices animadas llevan la escala de los vertices (s16/32768); la traslacion local del
      * fichero va en unidades del esqueleto de reposo (1 = 16 de vertice): / (32768/16). docs/48. */
@@ -91,14 +149,11 @@ static void slot_matrix(float out[16], const pes6_vif_model *m, const pes6_vif_c
     mul44(out, local, p);
 }
 
-static int build(uint32_t node) {
+static int build(const float *t1) {
     const pes6_vif_model *m = test_model();
     if (!m) return 0;
-    const uint32_t anim = psp_read32(ANIM_GLOBAL);
-    uint32_t t1 = anim ? psp_read32(anim) : psp_read32(RIG_STRUCT);
-    if (!t1) return 0;
-    body *b = &g_b[node % PS2_NODES];
-    if (!b->built) {                                 /* tamaños del modelo: una vez por nodo */
+    body *b = &g_b;
+    if (!b->built) {
         uint32_t nv = 0, nt = 0;
         for (int i = 0; i < m->nchunks; i++) { nv += (uint32_t)m->chunks[i].nverts; nt += (uint32_t)m->chunks[i].nrun_idx; }
         if (!nv || !nt) return 0;
@@ -163,98 +218,48 @@ static int build(uint32_t node) {
         vo += (uint32_t)ch->nverts;
     }
     b->nv = vo; b->nt = io / 3;
-    if (getenv("PES6_PS2POSE")) {
-        static uint32_t lastbox;
-        const uint32_t now = pes6_scene_frame();
-        if (now - lastbox >= 60) {
-            float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f };
-            for (uint32_t i = 0; i < vo; i++) {
-                const float *o = b->v + (size_t)i * 8;
-                for (int k = 0; k < 3; k++) {
-                    if (o[k] < lo[k]) lo[k] = o[k];
-                    if (o[k] > hi[k]) hi[k] = o[k];
-                }
-            }
-            lastbox = now;
-            fprintf(stderr, "[ps2box] nodo %08X nv %u nt %u  x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f\n",
-                    node, vo, io / 3, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
-        }
-    }
-    /* PES6_PS2POSE=1: una línea por segundo con la cadena del rig y el primer vértice de la malla, para
-     * comparar la pose con lo que imprime [bone] (docs/48). */
-    if (getenv("PES6_PS2POSE")) {
-        static uint32_t last;
-        const uint32_t now = pes6_scene_frame();
-        if (now - last >= 60) {
-            last = now;
-            const pes6_vif_chunk *c0 = m->nchunks ? &m->chunks[0] : NULL;
-            const pes6_vif_vert *v0 = c0 && c0->nverts ? &c0->verts[0] : NULL;
-            const int gi0 = (c0 && c0->vgroup && v0) ? c0->vgroup[0] : -1;
-            const pes6_vif_group *g0 = gi0 >= 0 ? &c0->groups[gi0] : NULL;
-            fprintf(stderr, "[ps2pose] nodo %08X anim %08X t1 %08X t2 %08X huesos %u t1 %d t2 %d\n",
-                    node, anim, t1, anim ? psp_read32(anim + 4) : 0, m->nchunks, c0 ? c0->n1 : 0, c0 ? c0->n2 : 0);
-            if (v0)
-                fprintf(stderr, "[ps2pose]   v0 addr %d local (%d %d %d) uv (%d %d) nw %d pesos %d %d %d %d slot %d %d %d %d -> mundo (%.1f %.1f %.1f)\n",
-                        v0->addr, v0->pos[0], v0->pos[1], v0->pos[2], v0->uv[0], v0->uv[1], v0->nw,
-                        v0->w[0], v0->w[1], v0->w[2], v0->w[3],
-                        g0 ? g0->slots[0] : -1, g0 ? g0->slots[1] : -1, g0 ? g0->slots[2] : -1, g0 ? g0->slots[3] : -1,
-                        b->v[0], b->v[1], b->v[2]);
-                for (int k = 1; k < 4 && k < c0->nverts; k++)          /* 3 vertices mas, con su direccion */
-                    fprintf(stderr, "[ps2pose]   v%d addr %d pos (%d %d %d) nrm (%d %d %d) uv (%d %d) w %d %d\n",
-                            k, c0->verts[k].addr, c0->verts[k].pos[0], c0->verts[k].pos[1], c0->verts[k].pos[2],
-                            c0->verts[k].nrm[0], c0->verts[k].nrm[1], c0->verts[k].nrm[2],
-                            c0->verts[k].uv[0], c0->verts[k].uv[1], c0->verts[k].w[0], c0->verts[k].w[1]);
-            if (c0 && c0->bone_list) {
-                fprintf(stderr, "[ps2pose]   trozo0 n1 %d n2 %d lista:", c0->n1, c0->n2);
-                for (int k = 0; k < c0->n1 + c0->n2; k++) fprintf(stderr, " %d", c0->bone_list[k]);
-                fprintf(stderr, "\n");
-                for (int s = 0; s < c0->n1 + c0->n2 && s < 8; s++) {
-                    float mm[16];
-                    slot_matrix(mm, m, c0, t1, s);
-                    if (s == 0 || s == 3) {          /* las dos ranuras del vertice 0, enteras */
-                        fprintf(stderr, "[ps2pose]     ranura %d:", s);
-                        for (int k = 0; k < 16; k++) fprintf(stderr, " %.2f", mm[k]);
-                        fprintf(stderr, "\n");
-                    } else
-                        fprintf(stderr, "[ps2pose]     ranura %d traslacion (%.1f %.1f %.1f)\n", s, mm[12], mm[13], mm[14]);
-                }
-            }
-            const float *r0 = (const float *)psp_mem_ptr(t1, 16);
-            if (r0) fprintf(stderr, "[ps2pose]   rig0 traslacion (%.1f %.1f %.1f)\n", r0[12], r0[13], r0[14]);
-        }
-    }
     return b->nv > 0;
 }
 
-static const pes6_ge_mesh *hook(uint32_t texaddr, int w, int h) {
-    const pes6_ge_mesh *prev = g_prev ? g_prev(texaddr, w, h) : NULL;
-    if (prev) return prev;
-    if (!on()) return NULL;
-    /* Sólo el cuerpo: sus primitivas van con la textura del kit (el atlas de 256x128 en la PSP). El
-     * hook se llama para TODA primitiva texturada (estadio, público…): sin este filtro el estadio se
-     * dibujaba con la malla del cuerpo (la cámara aparecía dentro de la grada, informe del usuario). */
-    if (w != 256 || h != 128) return NULL;
-    /* Y solo si va con huesos: el estadio, el publico y los menus tambien usan texturas de
-     * 256x128; sustituirlos dejaba el partido sin imagen (informe del usuario, 13/12). */
-    if (!pes6_ge_skinned()) return NULL;
-    const uint32_t node = pes6_ge_node();
-    if (!build(node)) return NULL;
-    static pes6_ge_mesh out[PS2_NODES];
-    body *b = &g_b[node % PS2_NODES];
-    const float *v[1] = { b->v };
-    out[node % PS2_NODES].v = v[0];
-    out[node % PS2_NODES].nv = b->nv;
-    out[node % PS2_NODES].idx = b->idx;
-    out[node % PS2_NODES].nt = b->nt;
-    out[node % PS2_NODES].px = NULL;                 /* la textura del juego (atlas del kit) */
-    out[node % PS2_NODES].scale = 1.0f;              /* ya esta en el espacio del mundo (el rig) */
-    out[node % PS2_NODES].tw = out[node % PS2_NODES].th = 0;
-    return &out[node % PS2_NODES];
+/* Sólo el cuerpo: sus primitivas van con la textura del kit (256x128 en la PSP) y con huesos. La
+ * primera de cada jugador en un cuadro se cambia por el cuerpo PS2; las demás suyas se omiten. */
+static int hook(uint32_t texaddr, int w, int h, int nweights, const pes6_ge_mesh **mesh) {
+    (void)texaddr;
+    if (w != 256 || h != 128 || nweights < 1) return 0;
+    static float rig[RIG_FLOATS];
+    static struct { uint32_t hash; uint64_t vblank; } drawn[RIGS];
+    static unsigned next, bodies, misses;
+    static uint64_t last_log;
+    const uint64_t now = psp_display_vblanks();
+    if (now - last_log >= 600) {
+        if (bodies || misses)
+            fprintf(stderr, "[ps2body] 10 s: %u cuerpos dibujados, %u primitivas sin pose (se dibuja el juego)\n", bodies, misses);
+        bodies = misses = 0;
+        last_log = now;
+    }
+    if (!find_rig(rig, nweights)) { misses++; return 0; }
+    uint32_t key = 2166136261u;
+    for (size_t i = 0; i < sizeof rig; i++) key = (key ^ ((const uint8_t *)rig)[i]) * 16777619u;
+    *mesh = NULL;
+    for (int i = 0; i < RIGS; i++)
+        if (drawn[i].hash == key && drawn[i].vblank == now) return 1;
+    if (!build(rig)) return 0;
+    drawn[next].hash = key;
+    drawn[next].vblank = now;
+    next = (next + 1) % RIGS;
+    static pes6_ge_mesh out;
+    out.v = g_b.v;
+    out.nv = g_b.nv;
+    out.idx = g_b.idx;
+    out.nt = g_b.nt;
+    out.scale = 1.0f;                /* ya esta en el espacio del mundo (el rig); textura del juego */
+    *mesh = &out;
+    bodies++;
+    return 1;
 }
 
 void pes6_ps2body_init(void) {
     if (!on()) return;
-    g_prev = pes6_ge_mesh_current();
-    pes6_ge_set_mesh(hook);
-    fprintf(stderr, "[ps2body] cuerpos PS2 con la animacion del juego (modelo 0)\n");
+    pes6_ge_set_body(hook);
+    fprintf(stderr, "[ps2body] cuerpos PS2 con la pose de cada jugador (modelo 0)\n");
 }

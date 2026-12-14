@@ -10,4 +10,5 @@
 #ifndef PES6_PS2BODY_H
 #define PES6_PS2BODY_H
 void pes6_ps2body_init(void);
+void pes6_ps2body_capture(void);     /* tras cada model_render: guarda la pose de ese modelo */
 #endif
