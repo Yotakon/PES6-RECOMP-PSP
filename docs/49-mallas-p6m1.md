@@ -457,3 +457,7 @@ cada pieza de su cabeza con su propia textura y desplazamiento de UV (la mirada)
 **En el port:** el gancho de los gestos anota el rango de cada trozo; al dibujar el GE uno de ellos,
 pone en su lugar la pieza equivalente de la malla (`.morf`, bloque `PART`) con la textura y la
 escala de UV vigentes. Las orejas van con la cabeza y el atlas de PC. Sin probar en partido.
+
+**Por defecto** el convertidor no escribe el bloque `PART`: la malla se dibuja entera con su atlas
+(ojos tomados de la foto de la cara) y el port oculta los ojos, cuencas y boca del juego. El pelo
+(`hair/`) se mezcla por alfa. `--ojos-del-juego` recupera el dibujo pieza por pieza. Sin probar en partido.

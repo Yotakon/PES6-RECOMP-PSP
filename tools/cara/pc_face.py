@@ -8,8 +8,8 @@ unidades de 1/16 de las int16 del GE, asi que solo hay que multiplicar por 16 y 
   pc_face.py CARA.bin SALIDA.mesh [--atlas SALIDA.png]
 
 Si la cara trae gestos escribe tambien SALIDA.morf; va junto al .mesh y con el mismo nombre.
-La geometria y los gestos son los de PC. Ojos, cuencas e interior de la boca quedan marcados para
-que el port los pinte con la textura que el juego pone a esas piezas (el .bin ahi solo trae piel).
+La geometria, los gestos y las texturas son los de PC (la malla de mas detalle); los ojos salen de los pintados en la foto de
+la cara. Con --ojos-del-juego, ojos, cuencas y boca quedan marcados para pintarlos con las del juego.
 
 El pelo de PC (hair/*.bin) se lee igual; ver tools/pes6_looks.py (pc_model).
 """
@@ -78,7 +78,31 @@ def pc_face(path):
             np.frombuffer(t[px:px + w * h], np.uint8)].reshape(h, w, 4)
         break
     T, n_piezas = piezas(V[:, :3] * 16, tiras)
+    V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], tiras)
     return V, np.array(T, np.uint32), tex, n_piezas
+
+
+def pintar_ojos(P, UV, tiras):
+    """El globo del ojo de PC cae en un rincon sin ojo del atlas. La foto de la cara si los trae
+    pintados, siempre en el mismo sitio de la plantilla de PC: el globo pasa a mostrar ese recorte.
+    No usa texturas del juego."""
+    if len(tiras) != 4:
+        return UV
+    # el globo y, delante de el, el trozo de parpados a la altura del ojo (en el juego lleva una
+    # textura con hueco): los dos muestran el mismo recorte, o el parpado tapa el iris
+    alto = min(P[v, 1] for t in tiras[0] for v in t), max(P[v, 1] for t in tiras[0] for v in t)
+    lids = [t for t in tiras[2] if all(alto[0] - 20 <= P[v, 1] <= alto[1] + 20 and abs(P[v, 2]) < 330 for v in t)]
+    globo = sorted({v for t in tiras[0] + lids for v in t})
+    out = UV.copy()
+    for lado, u in ((-1, 0.245), (1, 0.745)):
+        ojo = [v for v in globo if P[v, 2] * lado > 0]
+        if not ojo:
+            continue
+        lo, hi = P[ojo].min(0), P[ojo].max(0)
+        zc, yc = (lo[2] + hi[2]) / 2, (lo[1] + hi[1]) / 2
+        out[ojo, 0] = u + (P[ojo, 2] - zc) / max(hi[2] - lo[2], 1) * 0.20
+        out[ojo, 1] = 0.388 + (P[ojo, 1] - yc) / max(hi[1] - lo[1], 1) * 0.055
+    return out
 
 
 def pc_morphs(path):
@@ -107,6 +131,8 @@ def main():
     ap.add_argument("salida")
     ap.add_argument("--atlas", help="PNG de salida del atlas")
     ap.add_argument("--unit", type=float, default=16.0, help="unidades de PC por unidad int16 (16 medido)")
+    ap.add_argument("--ojos-del-juego", action="store_true", help="ojos, cuencas y boca con las texturas del juego")
+    ap.add_argument("--escala", type=int, default=4, help="ampliacion del atlas (tope 512)")
     a = ap.parse_args()
     V, T, tex, n_piezas = pc_face(a.cara)
     P = V[:, :3] * a.unit
@@ -129,13 +155,15 @@ def main():
                 o.write(struct.pack("<I", len(iv)))
                 for v, delta in zip(iv, dv):
                     o.write(struct.pack("<I3f", v, *(c * a.unit for c in delta)))
-            o.write(struct.pack("<I", 0) + b"PART" + struct.pack("<3I", *n_piezas))
+            if a.ojos_del_juego:
+                o.write(struct.pack("<I", 0) + b"PART" + struct.pack("<3I", *n_piezas))
         print("%s: %d gestos; triangulos de ojos, cuencas y boca: %d, %d, %d" % ((morf, len(morphs)) + n_piezas))
     if a.atlas:
         from PIL import Image
         im = Image.fromarray(tex if tex is not None else np.zeros((1, 1, 4), np.uint8))
-        if max(im.size) > 512:
-            im = im.resize((512, 512), Image.LANCZOS)
+        k = min(a.escala, 512 // max(im.size))
+        if k > 1:                       # el .bin no trae mas detalle: esto solo suaviza
+            im = im.resize((im.width * k, im.height * k), Image.LANCZOS)
         im.save(a.atlas, "PNG")
         print("%s: %dx%d" % (a.atlas, im.width, im.height))
 

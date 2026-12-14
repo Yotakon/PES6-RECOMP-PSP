@@ -2058,6 +2058,10 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = 0x80; c->atest_mask = 0xFF;
         c->blend = 0;                   /* el atlas es opaco: sin mezcla, o la cara sale translucida */
+        if (m->alpha) {                 /* pelo: se mezcla por el alfa del atlas (bordes suaves) */
+            c->atest_ref = 0x10;
+            c->blend = 1; c->blend_a = 2; c->blend_b = 3; c->blend_eq = 0;
+        }
         /* the mesh's own atlas (RGBA texels, not the game's format) */
         c->tex.repl = m->px;
         c->tex.hd = NULL;
@@ -2253,6 +2257,8 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (by_part) {                  /* pieza a pieza: cada una en lugar de la del juego */
             if (!(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
             g_face_done |= 1u << slot;
+            drawable = 0;
+        } else if (face && slot > 0) {  /* malla entera: los ojos y la boca del juego sobran */
             drawable = 0;
         }
         if (g_mesh && !g_mesh_skip && !by_part && !g_face_done) {
