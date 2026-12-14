@@ -101,6 +101,7 @@ add_executable(pes6
     ../common/patch.c
     ../common/pcof.c
     ../common/launcher.c
+    ../common/pcface.c
     ../common/ml_dev.c
     ../common/ml_dev_game.c
     "${GEN_OVL}/overlays_registry.c"

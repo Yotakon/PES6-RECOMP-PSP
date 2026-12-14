@@ -2144,11 +2144,29 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->blend_eq = 0; c->blend_a = 2; c->blend_b = 3;     /* alfa del texel / 1 - alfa */
         if (pass) c->zwrite = 0;
     }
+    /* La pieza de cuencas lleva tambien las orejas y el lateral de la cara (UV en la franja derecha,
+     * u > 0.9). En partido salian invisibles; van en otra pasada, sin recorte por alfa ni mezcla.
+     * Los parpados conservan su hueco. */
+    const int sides = slot == 2;
+    if (sides) {
+        static int told;
+        if (!told++)
+            fprintf(stderr, "[mesh] cuencas: tex %dx%d fmt %d atest %d(f%d ref %d) blend %d(%d,%d) uv %.3f %.3f + %.3f %.3f\n",
+                    c->tex.w, c->tex.h, c->tex.fmt, c->atest, c->atest_func, c->atest_ref, c->blend,
+                    c->blend_a, c->blend_b, sh.su, sh.sv, sh.ou, sh.ov);
+    }
+    const draw_ctx as_game = *c;
+    for (int side = 0; side <= sides; side++) {
+    if (sides) {
+        *c = as_game;
+        if (side) { c->atest = 0; c->blend = 0; }
+    }
     uint32_t done = first;
     while (done < last) {
         uint32_t n = 0;
         for (; done < last && n + 3 <= MAX_VERTS; done++) {
             const uint32_t *t = m->idx + (size_t)done * 3;
+            if (sides && (m->v[(size_t)(t[0] < m->nv ? t[0] : 0) * 8 + 3] > 0.9f) != side) continue;
             for (int k = 0; k < 3; k++, n++) {
                 uint32_t i = t[k];
                 if (i >= m->nv) i = 0;
@@ -2180,6 +2198,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         else
 #endif
         raster_parallel(c, 3, n);
+    }
     }
     }
     S.cmd[C_CULLENABLE] = cull;

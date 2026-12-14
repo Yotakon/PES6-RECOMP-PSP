@@ -155,6 +155,25 @@ def cerrar_boca(V, gestos):
     return float(hueco / abre)
 
 
+# cuanto abre el labio cada gesto en una cara de PSP (mediana de 1024), en unidades de la malla
+_BOCA_PSP = {0: 195, 1: 142, 2: 161, 3: 88, 4: 47, 5: 54, 6: 58, 14: 79}
+
+
+def boca_como_psp(V, gestos, unit=16.0):
+    """Cada gesto de boca abre lo que abre en una cara de PSP; los de PC son algo distintos."""
+    if len(V) != 514:
+        return gestos
+    out = {}
+    for g, (iv, dv) in gestos.items():
+        d = dict(zip(iv, dv))
+        own = (d.get(_LABIO_ABAJO, (0, 0, 0))[1] - d.get(_LABIO_ARRIBA, (0, 0, 0))[1]) * unit
+        f = _BOCA_PSP.get(g, 0) / own if own > 1.0 else 0
+        if 0.5 <= f <= 1.5:
+            dv = [tuple(c * f for c in x) for x in dv]
+        out[g] = (iv, dv)
+    return out
+
+
 def pintar_ojos(P, UV, tiras):
     """El globo del ojo de PC cae en un rincon sin ojo del atlas. La foto de la cara si los trae
     pintados, siempre en el mismo sitio de la plantilla de PC: el globo pasa a mostrar ese recorte.
@@ -220,7 +239,7 @@ def main():
         for t in T:
             o.write(struct.pack("<3I", *t))
     print("%s: %d vertices, %d triangulos" % (a.salida, len(P), len(T)))
-    morphs = pc_morphs(a.cara)
+    morphs = boca_como_psp(V, pc_morphs(a.cara), a.unit)
     if morphs:
         morf = os.path.splitext(a.salida)[0] + ".morf"
         with open(morf, "wb") as o:

@@ -500,3 +500,14 @@ poner el peinado calvo se retiro (dejaba calvo al jugador en menus). Sin probar 
 la PSP: se pintan con la textura del juego, no con el atlas de la foto. `pc_face.py` las deja en la pieza
 de cuencas. La amplitud de los gestos de boca de Falcao esta dentro de lo normal entre las 1048 caras de
 PSP (gesto 0: 146 frente a una mediana de 156).
+
+**Conversor en la app (14/12/2026).** Datos → Caras de PC convierte los `.bin` de PES 6 PC de `mods/faces`
+y `mods/hair` (y de `mods/<version>/...`) en `.mesh`, `.morf` y `.png`, y cambia `.bin` por `.mesh` en
+`map.txt` (`runtime/common/pcface.c`, la misma logica que `tools/cara/pc_face.py`). Probado en PC con la
+cara y el pelo de Falcao; sin probar en el telefono.
+
+**Boca como en PSP.** Cada gesto de boca se escala a la apertura mediana de las caras de PSP.
+
+**Lateral y orejas.** La pieza de cuencas lleva tambien las orejas y el lateral de la cara (u > 0,9); en
+partido salian invisibles. Se dibujan en otra pasada sin recorte por alfa ni mezcla. La causa no esta
+confirmada: el registro dice `[mesh] cuencas: ...` con su estado. Sin probar en partido.

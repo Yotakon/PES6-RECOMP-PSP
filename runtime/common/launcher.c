@@ -8,6 +8,8 @@
  * with cross. On Android, CONTROLES opens a second page (docs/19 §9): the schemes, a picture of
  * the chosen one, its description and EDITAR. Text comes from a 5x7 bitmap font smoothed when
  * scaled; nothing is taken from the game's data. Its words are in the phone's language (lang.h). */
+#include "pcface.h"
+#include "pcface.h"
 #include "launcher.h"
 #include "flow_icons.h"
 #include "lang.h"
@@ -506,7 +508,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
-       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_PCFACE, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -529,6 +531,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->iso) kind[n++] = ROW_ISO;
         if (l->n > 1) kind[n++] = ROW_VERSION;
         if (l->mods) kind[n++] = ROW_PATCHES;
+        if (l->mods) kind[n++] = ROW_PCFACE;
         if (l->android) kind[n++] = ROW_CHANNEL;
         break;
     default: break;
@@ -536,7 +539,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_PCFACE;
 }
 
 
@@ -559,6 +562,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_PAD:     return L("Hide virtual pad", "Ocultar mando virtual");
     case ROW_PADMAP:  return L("Gamepad buttons", "Mando físico");
     case ROW_PATCHES: return L("Patches", "Parches");
+    case ROW_PCFACE:  return L("PC faces", "Caras de PC");
     case ROW_ONLINE:  return "Online";
     case ROW_VOL:     return L("Volume", "Volumen");
     case ROW_VOLMUS:  return L("Music", "Música");
@@ -594,6 +598,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         *current = s->channel == CHANNEL_ASK ? 2 : s->channel - CHANNEL_STABLE;
         return s->channel == CHANNEL_ASK ? 3 : 2;
     case ROW_PAD:      out[0] = L("No", "No"); out[1] = L("Yes", "Sí"); *current = s->pad ? 0 : 1; return 2;
+    case ROW_PCFACE:   out[0] = L("Convert", "Convertir"); *current = 0; return 1;
     case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
@@ -633,6 +638,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_PAD:     return L("For a controller: no touch buttons and the screen takes no touches.", "Mando físico: quita los botones táctiles y la pantalla deja de tomar toques.");
     case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
+    case ROW_PCFACE:  return L("PES 6 PC .bin faces and hair in mods/faces and mods/hair, to P6M1.", "Caras y pelos .bin de PES 6 PC en mods/faces y mods/hair, a P6M1.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
     case ROW_VOL:     return L("Everything the game plays, up to full scale.", "Todo lo que suena en el juego, hasta el máximo.");
     case ROW_VOLMUS:  return L("The menus' music.", "La música de los menús.");
@@ -2305,6 +2311,17 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     return -1;
 }
 
+static void convert_faces(pes6_launcher *l) {
+    int failed = 0;
+    const int done = pes6_pcface_convert(l->mods, &failed);
+    char body[200];
+    if (!done && !failed)
+        snprintf(body, sizeof body, "%s", L("No .bin files in mods/faces or mods/hair.", "No hay archivos .bin en mods/faces ni mods/hair."));
+    else
+        snprintf(body, sizeof body, L("Converted: %d\nNot converted: %d", "Convertidos: %d\nSin convertir: %d"), done, failed);
+    pes6_launcher_notice(l, NOTICE_OK, L("PC faces", "Caras de PC"), body);
+}
+
 static int row_act(pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return PES6_LAUNCHER_PICK_ISO;
@@ -2312,6 +2329,7 @@ static int row_act(pes6_launcher *l, int kind) {
     case ROW_PATCHES: patches_open(l); return -1;
     case ROW_PADMAP:  l->page = 4; l->msel = 0; l->capture = 0; return -1;
     case ROW_ONLINE:  return online_open(l);
+    case ROW_PCFACE:  convert_faces(l); return -1;
     default:          return -1;
     }
 }
