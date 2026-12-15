@@ -136,7 +136,7 @@ static const uint32_t *hub_watch(uint64_t name, int w, int h, uint32_t addr, con
         if (nknown == 32) nknown = 0;
         k = nknown++;
         known[k] = name;
-        is_hub[k] = v == 0x3CF5C565u || v == 0x9375465Du;
+        is_hub[k] = v == 0x148BF539u || v == 0xD7F5EEC5u;
         fprintf(stderr, "[ml_drawer] 128x128 in the Master League: %016llx alpha %08X%s\n", (unsigned long long)name,
                 v, is_hub[k] ? " = hub icons" : "");
     }

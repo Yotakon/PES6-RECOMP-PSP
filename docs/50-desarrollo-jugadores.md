@@ -478,5 +478,7 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
 - Mercado: los que tienen club más los libres; los ids >= 0x1155 sin club solo salen si el estado
   del registro (`+6 & 0x3F`) no es 0 (leyendas aún no liberadas). Deducido del código, sin probar.
 - Club de la plantilla `i`: u16 en `*0x08C16080 + 0x4B57C + i*0x4D4` = índice de la tabla `0x089AA89C`.
-- El menú principal se reconoce por la textura `ml_mainmenu03`; hasta verla, la pestaña sale en
-  cualquier pantalla de la Liga Máster.
+- El menú principal se reconoce por la textura `ml_mainmenu03` (`S_TEXT.AFS` de la PSP, entrada 298,
+  128x128, paleta de 256): huella FNV-1a de su alfa > 64, fila a fila, 0x148BF539 (o 0xD7F5EEC5 si
+  llega boca abajo), calculada del ISO de PSP. Sin verla, la barra «Desarrollo» no sale; el log anota
+  cada 128x128 de la Liga Máster con su huella.
