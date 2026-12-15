@@ -126,6 +126,13 @@ for lib in libpes6.so libpes6_gl.so libpes6_vk.so; do
     if [ "$TERMUX" = 1 ]; then STRIP=llvm-strip; else STRIP=$("$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -h >/dev/null 2>&1 && echo "$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip); fi
     "$STRIP" -o "$OUT/pkg/lib/$ABI/$lib" "$ROOT/runtime/android/build/$lib"
 done
+# Simbolos de la libreria del juego sin recortar: el log de un cierre trae direcciones (pes6_anterior.log) y
+# con este mapa se ve en que funcion estaban. Va como archivo aparte, no dentro del APK.
+NM=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-nm 2>/dev/null | head -1 || true)
+[ -n "$NM" ] || NM=$(command -v llvm-nm || true)
+if [ -n "$NM" ] && [ -f "$ROOT/runtime/android/build/libpes6_vk.so" ]; then
+    "$NM" -n --defined-only "$ROOT/runtime/android/build/libpes6_vk.so" 2>/dev/null | gzip -9 > "$OUT/simbolos-libpes6_vk.txt.gz" || true
+fi
 # Launcher icon (tools/app_icon.py): from the user's logo in mods/app_icon/ when there is
 # one (not versioned), else a plain one.
 ICON_SRC=$(ls "$ROOT"/assets/app_icon/icon.* "$ROOT"/mods/app_icon/icon.* 2>/dev/null | head -1 || true)

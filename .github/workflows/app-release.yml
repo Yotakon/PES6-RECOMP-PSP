@@ -349,5 +349,5 @@ jobs:
           cat /tmp/notas.md
           flags=(--latest)
           [ "$TIPO" = beta ] && flags=(--prerelease --latest=false)
-          gh release create "$tag" out/*.apk -R "$PUB_REPO" "${flags[@]}" \
+          gh release create "$tag" out/*.apk $(ls out/simbolos-*.gz 2>/dev/null) -R "$PUB_REPO" "${flags[@]}" \
             --title "$title" --notes-file /tmp/notas.md --target "${{ github.sha }}"

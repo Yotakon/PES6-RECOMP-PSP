@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <unwind.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <sys/syscall.h>
@@ -71,13 +72,34 @@ static void dump_handler(int sig) {
     char name[32] = "?";
     char path[64];
     snprintf(path, sizeof path, "/proc/self/task/%ld/comm", (long)gettid());
-    FILE *f = fopen(path, "r");
-    if (f) { if (fgets(name, sizeof name, f)) name[strcspn(name, "\n")] = 0; fclose(f); }
+    const int fd = open(path, O_RDONLY);
+    if (fd >= 0) {
+        const ssize_t k = read(fd, name, sizeof name - 1);
+        name[k > 0 ? k : 0] = 0;
+        name[strcspn(name, "\n")] = 0;
+        close(fd);
+    }
     char head[120];
     snprintf(head, sizeof head, "[vigilante] hilo %ld (%s)\n", (long)gettid(), name);
     if (write(2, head, strlen(head)) < 0) {}
     struct bt b = { 0 };
     _Unwind_Backtrace(step, &b);
+}
+
+/* Solo los hilos del juego: los de Android (ART, binder, JIT...) no deben recibir la señal. */
+static int ours(long tid) {
+    char path[64], name[32] = { 0 };
+    snprintf(path, sizeof path, "/proc/self/task/%ld/comm", tid);
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    if (fgets(name, sizeof name, f)) name[strcspn(name, "\n")] = 0;
+    fclose(f);
+    static const char *skip[] = { "Signal Catcher", "perfetto", "ADB", "Jit", "HeapTask", "Reference", "Finalizer",
+        "Binder", "RenderThread", "hwui", "Profile Saver", "queued-work", "Runtime", "FinalizerDaemon", "pool-",
+        "mali", "Vulkan", "Choreographer", "OkHttp", "androidx", NULL };
+    for (int i = 0; skip[i]; i++)
+        if (!strncmp(name, skip[i], strlen(skip[i]))) return 0;
+    return 1;
 }
 
 static void *watchdog(void *arg) {
@@ -88,7 +110,7 @@ static void *watchdog(void *arg) {
         struct timespec ts = { 1, 0 };
         nanosleep(&ts, NULL);
         const uint64_t now = *g_progress;
-        if (now != last) { last = now; still = 0; continue; }
+        if (now != last || now == 0) { last = now; still = 0; continue; }      /* sin armar hasta el primer cuadro: la carga puede tardar */
         if (++still < 3 || dumps >= 3) continue;
         dumps++;
         still = 0;
@@ -101,6 +123,7 @@ static void *watchdog(void *arg) {
         while ((e = readdir(d))) {
             const long tid = atol(e->d_name);
             if (tid <= 0 || tid == me) continue;
+            if (!ours(tid)) continue;
             syscall(SYS_tgkill, getpid(), (pid_t)tid, SIGUSR2);
             struct timespec w = { 0, 150 * 1000 * 1000 };
             nanosleep(&w, NULL);                      /* que un hilo termine de escribir antes del siguiente */
