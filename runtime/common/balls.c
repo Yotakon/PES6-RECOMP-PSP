@@ -122,18 +122,13 @@ int pes6_balls_count(void) { return B.n; }
 const char *pes6_balls_name(void) { return B.sel >= 0 && B.sel < B.n ? B.b[B.sel].name : NULL; }
 
 void pes6_balls_debug(const char *line) {
-    if (!B.log_path[0]) return;
-    FILE *f = fopen(B.log_path, "a");
-    if (!f) return;
-    fprintf(f, "%s\n", line);
-    fclose(f);
+    fprintf(stderr, "[balls] %s\n", line);        /* pes6.log; ya no se crea balls_log.txt */
 }
 
 void pes6_balls_init(const char *root) {
     memset(&B, 0, sizeof B);
     B.sel = B.applied = -1;
     snprintf(B.root, sizeof B.root, "%s", root);
-    snprintf(B.log_path, sizeof B.log_path, "%s/balls_log.txt", root);
     {
         const char *off = getenv("PES6_BALLS");
         if (off && *off == '0') { pes6_balls_debug("PES6_BALLS=0: balls off"); return; }

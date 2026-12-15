@@ -79,6 +79,7 @@ void pes6_vk_set_cache(const char *path);
 #include "kserv.h"
 #include "kits.h"
 #include "balls.h"
+#include "playerlist.h"
 #include "stadiums.h"
 #include "weather.h"
 #include "ball3d.h"
@@ -3648,7 +3649,7 @@ static void *wifi_thread(void *arg) {
     return NULL;
 }
 
-/* The app's root folder: /sdcard/PES6Recomp, with everything inside (settings, drivers, mods, audio, saves,
+/* The app's root folder: /sdcard/PES6Recomp, with everything inside (settings, mods, audio, saves,
  * the log). It needs the storage permission: the player is taken to the system page once. If it is not
  * given, or the folder cannot be made, the app's own folder (Android/data/<package>/files) is used. */
 static const char *pick_root(struct android_app *app) {
@@ -3683,13 +3684,13 @@ static const char *pick_root(struct android_app *app) {
     }
     if (!ok) return fallback;
     mkdir(root, 0755);
-    static const char *const sub[] = { "drivers", "mods", "audio", "cache" };
+    static const char *const sub[] = { "mods", "audio", "cache" };
     char p[300];
     for (size_t i = 0; i < sizeof sub / sizeof sub[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, sub[i]); mkdir(p, 0755); }
     /* inside mods/: the layout of Kitserver 6 (PC) without its GDB level: uni (kits), faces, hair, boots, balls, afs */
     static const char *const ks[] = { "uni", "faces", "hair", "boots", "balls", "balls/mdl", "afs", "afs/0_text" };
     for (size_t i = 0; i < sizeof ks / sizeof ks[0]; i++) { snprintf(p, sizeof p, "%s/mods/%s", root, ks[i]); mkdir(p, 0755); }
-    snprintf(p, sizeof p, "%s/drivers", root);
+    snprintf(p, sizeof p, "%s/mods", root);
     if (access(root, W_OK) != 0 || access(p, W_OK) != 0) return fallback;
     return root;
 }
@@ -3835,6 +3836,7 @@ void android_main(struct android_app *app) {
 
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
+    pes6_playerlist_init(mods);                  /* <mods>/playerlist.txt: ID : nombre de los jugadores */
     pes6_balls_init(mods);                       /* <mods>/balls/map.txt: ball by PNG (docs/45) */
     pes6_kits_init(mods, version && version->id ? version->id : "");   /* <mods>/<id>/uni: kits by PNG (docs/45) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */

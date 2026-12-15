@@ -6,6 +6,7 @@
  * PNG's boot panel (170x256 or a multiple, as on the PC; a 256x256 PS2 map has it at the left) goes into
  * the three panels, so the player's boot type does not matter. */
 #include "boots.h"
+#include "playerlist.h"
 
 #include "ge.h"
 #include "png.h"
@@ -48,10 +49,9 @@ int pes6_boots_init(const char *root) {
     snprintf(path, sizeof path, "%s/boots/map.txt", root);
     FILE *f = fopen(path, "r");
     while (f && fgets(line, sizeof line, f)) {
-        const char *p = strncmp(line, "\xEF\xBB\xBF", 3) ? line : line + 3;
         int id;
         char name[256], png[700];
-        if (sscanf(p, " %d , \"%255[^\"]\"", &id, name) != 2 || id < 0 || strstr(name, "..")) continue;
+        if (!pes6_playerlist_line(line, &id, name, sizeof name) || strstr(name, "..")) continue;
         for (char *c = name; *c; c++) if (*c == '\\') *c = '/';
         int seen = 0;                                    /* a player's first line wins, as on the PC */
         for (int i = 0; i < B.nrules && !seen; i++) seen = B.rule[i].player == id;

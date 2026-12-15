@@ -84,6 +84,7 @@ add_executable(pes6
     ../common/flow.c
     ../common/faces.c
     ../common/boots.c
+    ../common/playerlist.c
     ../common/kits.c
     ../common/png.c
     ../common/kserv.c

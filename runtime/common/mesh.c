@@ -2,6 +2,7 @@
 #include "mesh.h"
 
 #include "png.h"
+#include "playerlist.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -165,10 +166,10 @@ static void scan_map_file(const char *dir, const char *file) {
         char *p = line;
         while (*p == ' ' || *p == '\t') p++;
         if (!*p || *p == '#' || *p == ';' || *p == '\n' || *p == '\r') continue;
-        char *end = NULL;
-        long id = strtol(p, &end, 10);
-        if (end == p || id < 0 || id > 65535) continue;
-        p = end;
+        const char *end = NULL;
+        const long id = pes6_playerlist_field(p, &end);       /* ID o nombre (playerlist.txt) */
+        if (id < 0) continue;
+        p = (char *)end;
         while (*p == ' ' || *p == '\t' || *p == ',') p++;
         if (*p == '"') p++;
         char name[256];

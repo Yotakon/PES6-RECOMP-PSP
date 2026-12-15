@@ -368,3 +368,9 @@ original. El balón elegido se guarda en `balls/last.txt`.
   el cajón de la pantalla de uniformes (una fila por equipo que los tenga); cambiar 1.º/2.º uniforme en el
   juego vuelve al kit normal. `description` es el nombre que muestra la fila.
 - En escritorio, sin cajón: `PES6_KIT_EXTRA="84:px-test;84:g-test"`.
+
+## playerlist.txt y registros (15/12/2026)
+
+- `<mods>/playerlist.txt` (raíz de mods, se crea si falta): `ID : nombre` de los 4783 jugadores, como el de Kitserver. Sirve para saber el ID de un jugador.
+- Los `map.txt` de caras, pelo (`.mesh`) y botines aceptan el nombre en vez del ID: `Henry,"henry.png"` (sin acentos ni mayúsculas, nombre exacto como en la lista; el primero con ese nombre gana).
+- Ya no se crean `balls_log.txt` ni `kits_log.txt` (van a `pes6.log`) ni la carpeta `drivers`; los dos registros viejos y `drivers` vacía se borran al abrir.

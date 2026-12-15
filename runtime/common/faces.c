@@ -13,6 +13,7 @@
  * the next model drawn, the GE (faces_swap) draws that player's face instead when it binds
  * exactly those texels. PES6_FACES=0 leaves the game's own faces (a control, docs/28 §5). */
 #include "faces.h"
+#include "playerlist.h"
 
 #include "boots.h"
 #include "kserv.h"
@@ -93,8 +94,7 @@ static void faces_map(void) {
     while (f && fgets(line, sizeof line, f)) {
         int id = -1;
         char name[256];
-        if (sscanf(line, " %d , \"%255[^\"]\"", &id, name) != 2 &&
-            sscanf(line, " %d , %255[^,\r\n]", &id, name) != 2) continue;
+        if (!pes6_playerlist_line(line, &id, name, sizeof name)) continue;
         for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
         char *dot = strrchr(name, '.');
         if (id < 0 || !dot || strncmp(dot, ".bin", 4)) continue;

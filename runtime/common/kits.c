@@ -145,7 +145,6 @@ static struct {
     uint32_t ntab;
 } K = { .pend_team = -1, .pend_slot = -1, .pend_kind = -1 };
 
-static char g_log_path[700];                    /* <mods>/kits_log.txt */
 
 static const char *const SLOTS[4] = { "ga", "gb", "pa", "pb" };
 
@@ -1226,14 +1225,7 @@ void pes6_kits_init(const char *mods_dir, const char *id) {
         snprintf(K.dir, sizeof K.dir, "%s/uni", base);
         teams_read();
     }
-    {   /* <mods>/kits_log.txt: what was found, readable on the phone */
-        snprintf(g_log_path, sizeof g_log_path, "%s/kits_log.txt", base);
-        FILE *f = fopen(g_log_path, "w");
-        if (f) {
-            fprintf(f, "version \"%s\": %d team(s) in %s\n", id ? id : "", K.nteams, K.nteams ? K.dir : "(no uni/map.txt)");
-            fclose(f);
-        }
-    }
+    fprintf(stderr, "[kits] version \"%s\": %d team(s) in %s\n", id ? id : "", K.nteams, K.nteams ? K.dir : "(no uni/map.txt)");
     if (!K.nteams) return;
     K.on = 1;
     extra_env();
