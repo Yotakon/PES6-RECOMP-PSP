@@ -808,6 +808,9 @@ static void stick_dirs_ps2(void) {
     static const uint32_t row[8] = { 1, 0, 3, 2, 5, 4, 7, 6 };     /* first vector: the left stick (slots 0..3), second: the right (4..7) */
     if (pes6_ps2pad_on)
         for (unsigned i = 0; i < 24; i++) psp_write32(PES6_STICK_ROWS + i * 4u, row[i & 7u]);
+    /* the button table (PES6_BTN_MAP): slot 8 (0x100, "no actions, only the direction") is fed by SELECT on the PSP and by
+     * L2 (word bit 8) on the PS2 (game.ovl 0xC9A3E0 + 8 * 4) */
+    if (pes6_ps2pad_on) psp_write32(PES6_BTN_MAP + 8u * 4u, 8u);
     psp_orig_match_input_stick_dirs();
     if (g_ps2pad_log > 0) {                      /* PES6_PS2PAD_LOG=1: the second vector of pad 0 when it changes */
         static uint32_t last = ~0u;
@@ -824,6 +827,12 @@ static void stick_dirs_ps2(void) {
             }
             break;
         }
+        static uint32_t last_held = ~0u;               /* pad 0's held buttons, when L2's slot (0x100) or R1/R2 change */
+        const uint32_t held = psp_read32(0x090B4058u) & 0xB00u, prsd = psp_read32(0x090B4050u) & 0xB00u;
+        if ((held << 12 | prsd) != last_held) {
+            last_held = held << 12 | prsd;
+            fprintf(stderr, "[ps2pad] pad0 held %03x pressed %03x (0x100 L2 slot, 0x200 R2, 0x800 R1)\n", (unsigned)held, (unsigned)prsd);
+        }
         if (v != last) {
             last = v;
             fprintf(stderr, "[ps2pad] on=%d right=%02x,%02x 2nd=%04x mag %u  1st=%04x mag %u\n", pes6_ps2pad_on,
@@ -832,6 +841,22 @@ static void stick_dirs_ps2(void) {
         }
     }
 }
+
+/* The PS2 cancels the action with R1+R2; the PSP game does it with ○+△ (0x3000) in 24 places of game.ovl
+ * (pes6_sites.h: cancel_NN). Just before each "andi 0x3000" the hook lets the bits through when the command
+ * word holds R1 (0x800) and R2 (0x200). Only with the PS2 pad: the touch scheme keeps its own way. */
+static int g_cancel_seen[24];
+static void cancel_site(unsigned n, unsigned reg) {
+    if (!pes6_ps2pad_on) return;
+    const uint32_t v = psp_cpu.r[reg];
+    if ((v & 0xA00u) != 0xA00u) return;
+    psp_cpu.r[reg] = v | 0x3000u;
+    if (g_ps2pad_log > 0 && !g_cancel_seen[n]) { g_cancel_seen[n] = 1; fprintf(stderr, "[ps2pad] cancel R1+R2 at site %u (word %08x)\n", n, (unsigned)v); }
+}
+#define CANCEL_SITES X(0,00,3) X(1,01,3) X(2,02,3) X(3,03,3) X(4,04,3) X(5,05,17) X(6,06,17) X(7,07,3) X(8,08,3) X(9,09,3) X(10,10,3) X(11,11,6) X(12,12,3) X(13,13,3) X(14,14,3) X(15,15,3) X(16,16,3) X(17,17,3) X(18,18,3) X(19,19,4) X(20,20,3) X(21,21,3) X(22,22,3) X(23,23,4)
+#define X(n, nn, r) static void cancel_##nn(void) { cancel_site(n, r); }
+CANCEL_SITES
+#undef X
 
 void pes6_rules_init(const char *io_root) {
     psp_hook_of_default_build = keep_mod_data;
@@ -846,6 +871,9 @@ void pes6_rules_init(const char *io_root) {
     psp_hook_ctrl_read = ctrl_read_ps2;
     psp_hook_match_input_stick_dirs = stick_dirs_ps2;
     g_ps2pad_log = getenv("PES6_PS2PAD_LOG") != NULL;
+    #define X(n, nn, r) psp_site_cancel_##nn = cancel_##nn;
+    CANCEL_SITES
+#undef X
     psp_hook_screen_fade = screen_fade_scaled;
     const char *sl = getenv("PES6_SHOT_LOG");
     g_shot_log = sl && *sl == '1';
