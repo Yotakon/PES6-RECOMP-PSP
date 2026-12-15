@@ -23,6 +23,8 @@
 #include "../common/tuning.h"
 #include "../common/rules.h"
 #include "../common/faces.h"
+#include "../common/ps2body.h"
+#include "../common/vifmods.h"
 #include "../common/kserv.h"
 #include "../common/kits.h"
 #include "../common/balls.h"
@@ -512,6 +514,8 @@ int main(int argc, char **argv) {
     pes6_kserv_init(getenv("PES6_MODS") && *getenv("PES6_MODS") ? getenv("PES6_MODS") : "mods");
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
+    pes6_ps2body_init();                        /* PS2 bodies (PES6_PS2BODY=1; PES6_MODS/models/*.vif) */
+    pes6_vif_scan(getenv("PES6_MODS") && *getenv("PES6_MODS") ? getenv("PES6_MODS") : "mods");
     /* we10psp is 20 MB in memory: its BSS reaches 0x09C0C000 and contains the
      * regions overlays are loaded into. */
     psp_sysmem_set_range((g_module_end + 0xFFu) & ~0xFFu, 0);

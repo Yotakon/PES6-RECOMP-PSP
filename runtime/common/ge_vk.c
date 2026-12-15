@@ -176,7 +176,7 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkDestroySemaphore pf_vkDestroySemaphore
 #define vkDestroySurfaceKHR pf_vkDestroySurfaceKHR
 #define vkDestroySwapchainKHR pf_vkDestroySwapchainKHR
-#define vkDeviceWaitIdle pf_vkDeviceWaitIdle
+/* vkDeviceWaitIdle: see vk_stall (PES6_SLOW_LOG) */
 #define vkEndCommandBuffer pf_vkEndCommandBuffer
 #define vkEnumeratePhysicalDevices pf_vkEnumeratePhysicalDevices
 #define vkFreeCommandBuffers pf_vkFreeCommandBuffers
@@ -196,14 +196,39 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkMapMemory pf_vkMapMemory
 #define vkQueuePresentKHR pf_vkQueuePresentKHR
 #define vkQueueSubmit pf_vkQueueSubmit
-#define vkQueueWaitIdle pf_vkQueueWaitIdle
+/* vkQueueWaitIdle: see vk_stall (PES6_SLOW_LOG) */
 #define vkResetCommandPool pf_vkResetCommandPool
 #define vkResetCommandBuffer pf_vkResetCommandBuffer
 #define vkResetFences pf_vkResetFences
 #define vkUnmapMemory pf_vkUnmapMemory
 #define vkUpdateDescriptorSets pf_vkUpdateDescriptorSets
-#define vkWaitForFences pf_vkWaitForFences
+/* vkWaitForFences: see vk_stall (PES6_SLOW_LOG) */
 static PFN_vkGetInstanceProcAddr pf_gipa;
+
+/* PES6_SLOW_LOG: every wait for the GPU that holds this thread for more than PES6_STALL_US (1500) is logged
+ * with the line that waited, so a hitch in a match has a name. Costs two clock reads per wait. */
+static uint64_t vk_now_us(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+}
+static void vk_stall(const char *what, int line, uint64_t since) {
+    static int on = -1, limit;
+    if (on < 0) {
+        const char *e = getenv("PES6_STALL_US");
+        on = getenv("PES6_SLOW_LOG") != NULL;
+        limit = e && *e ? atoi(e) : 1500;
+    }
+    if (!on) return;
+    const uint64_t us = vk_now_us() - since;
+    if (us >= (uint64_t)limit)
+        fprintf(stderr, "[stall] %s (ge_vk.c:%d) %.1f ms, vblank %llu\n", what, line, (double)us / 1000.0,
+                (unsigned long long)psp_display_vblanks());
+}
+#define vkDeviceWaitIdle(d) ({ const uint64_t _t0 = vk_now_us(); const VkResult _r = pf_vkDeviceWaitIdle(d); vk_stall("DeviceWaitIdle", __LINE__, _t0); _r; })
+#define vkQueueWaitIdle(q) ({ const uint64_t _t0 = vk_now_us(); const VkResult _r = pf_vkQueueWaitIdle(q); vk_stall("QueueWaitIdle", __LINE__, _t0); _r; })
+#define vkWaitForFences(d, n, f, a, t) ({ const uint64_t _t0 = vk_now_us(); const VkResult _r = pf_vkWaitForFences(d, n, f, a, t); vk_stall("WaitForFences", __LINE__, _t0); _r; })
+
 /* The system's Vulkan loader. */
 static int vk_open(void) {
     void *h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
@@ -933,6 +958,7 @@ static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int level
                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
     if (oversize) { vk_up_flush(); vk_up_wait(); }   /* its staging buffer is shared: read before the next */
     vk_load_add(0, t0);
+    if (vk_now_us() - t0 > 2000) { static int on = -1; if (on < 0) on = getenv("PES6_SLOW_LOG") != NULL; if (on) fprintf(stderr, "[stall] texture upload %dx%d x%d levels %.1f ms (%s), vblank %llu\n", w, h, levels, (double)(vk_now_us() - t0) / 1000.0, oversize ? "oversize" : "staged", (unsigned long long)psp_display_vblanks()); }
     return 0;
 }
 
