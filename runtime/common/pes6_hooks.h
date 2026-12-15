@@ -90,10 +90,6 @@ PES6_HOOK(ml_cand_6B9B8, "league_common.ovl", 0x08D6B9B8u, "ML candidate: 3 rand
  * GE primitive belongs to (node +0x34, category +0x43) */
 PES6_HOOK(body_chunk_draw, "EBOOT.elf", 0x08817034u, "renderer: one visible chunk of a model")
 PES6_HOOK(player_parts, "EBOOT.elf", 0x08935CF0u, "player appearance: which body parts are visible")
-/* the deformable hands (PS2 draws them, the PSP switches them off, docs/48): the near-state function
- * zeroes the two hand flags; the selector picks the fixed hand mesh 41-50 every frame (a0 = entity) */
-PES6_HOOK(player_state_near, "EBOOT.elf", 0x08840618u, "player: near-level state (hand flags)")
-PES6_HOOK(hand_select, "EBOOT.elf", 0x088485D4u, "player: picks the fixed hand mesh 41-50")
 
 /* the match's weather and light as the scene takes them: a0 0x089F5F70, a1 weather (0 clear, 1 rain,
  * 2 snow) 0x089F5F75, a2 and a3 the two after it. weather.c picks a winter exhibition's there */

@@ -124,11 +124,6 @@ static void mul44(float out[16], const float *a, const float *b) {
  *   - qué textura: la que el juego tiene puesta al dibujar ese nodo. */
 extern void (*psp_hook_body_chunk_draw)(void);
 extern void (*psp_hook_player_parts)(void);
-extern void (*psp_hook_player_state_near)(void);
-extern void (*psp_hook_hand_select)(void);
-void psp_orig_player_state_near(void);
-void psp_orig_hand_select(void);
-void psp_func_08827324(void);                  /* (objeto, categoría, máscara): oculta/enseña una categoría */
 void psp_orig_body_chunk_draw(void);
 void psp_orig_player_parts(void);
 
@@ -136,8 +131,7 @@ void psp_orig_player_parts(void);
 #define STATES 512                   /* jugadores x niveles de detalle */
 #define MODELS 149
 #define BLOCKS 64
-/* Manos (2), guante (1) y el resto del guante (53): ahora también de PS2 (rígidas; los dedos que anima game.ovl
- * aún no). PES6_GAME_HANDS=1 / PES6_GAME_BOOTS=1 devuelven las del juego. */
+/* Se quedan del juego: guante (1) y manos (2), que en PS2 anima game.ovl; y el resto del guante (53). */
 #define KEEP_GAME ((1ull << 1) | (1ull << 2) | (1ull << 53))
 #define NODE_BOOTS 0x70
 
@@ -320,28 +314,6 @@ static int lookup(uint32_t vaddr, const float *rig, range *out, int *model, uint
     }
     pthread_mutex_unlock(&g_mu);
     return ok;
-}
-
-
-/* Categorías que el bloque de PSP tiene en un nodo (las que el juego puede pedir dibujar). */
-static uint64_t psp_cats(uint32_t block, int node) {
-    static struct { uint32_t block, nrange; int node; uint64_t cats; } cache[64];
-    static unsigned next;
-    pthread_mutex_lock(&g_mu);
-    for (unsigned i = 0; i < 64; i++)
-        if (cache[i].cats && cache[i].block == block && cache[i].node == node && cache[i].nrange == (uint32_t)g_nrange) {
-            const uint64_t c = cache[i].cats;
-            pthread_mutex_unlock(&g_mu);
-            return c;
-        }
-    uint64_t c = 0;
-    for (int i = 0; i < g_nrange; i++)
-        if (g_range[i].block == block && g_range[i].node == node && g_range[i].cat >= 0 && g_range[i].cat < 64)
-            c |= 1ull << g_range[i].cat;
-    const unsigned k = next++ % 64;
-    cache[k].block = block; cache[k].node = node; cache[k].nrange = (uint32_t)g_nrange; cache[k].cats = c;
-    pthread_mutex_unlock(&g_mu);
-    return c;
 }
 
 static int selected(const pes6_vif_chunk *ch, int node, uint64_t bits) {
@@ -598,35 +570,18 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     int model = -1;
     uint64_t bits = 0;
     if (!lookup(vaddr, NULL, &r, NULL, NULL)) return 0;
-    static int keep_boots = -1, keep_hands = -1;
-    if (keep_boots < 0) { keep_boots = getenv("PES6_GAME_BOOTS") != NULL; keep_hands = getenv("PES6_GAME_HANDS") != NULL; }
-    if ((keep_boots && r.node == NODE_BOOTS) || (keep_hands && r.cat < 64 && (KEEP_GAME >> r.cat & 1))) return 0;
+    if (r.node == NODE_BOOTS || (r.cat < 64 && (KEEP_GAME >> r.cat & 1))) return 0;
     if (!has_vif(r.block)) { nomodel++; return 0; }
     if (!find_rig(rig, nweights)) { misses++; return 0; }
     if (!lookup(vaddr, rig, &r, &model, &bits)) return 0;
     const pes6_vif_model *m = model >= 0 ? pes6_vif_model_get(model, NULL) : NULL;
     if (!m) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
-    if (keep_hands) bits &= ~KEEP_GAME;
+    bits &= ~KEEP_GAME;
     int any = 0;
     for (int i = 0; i < m->nchunks && !any; i++) any = selected(&m->chunks[i], r.node, bits);
     if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego */
-    /* Cada primitiva del juego lleva su propio material (el color de muñequeras, polainas, cintas...): se
-     * sustituye solo por las piezas PS2 de su categoría. Las piezas que el bloque de PSP no tiene (el puño
-     * del guante, 53) van con la primitiva de la categoría 1, y el resto con la primera visible. */
-    static int split = -1;
-    if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
-    if (split && r.cat >= 0 && r.cat < 64) {
-        const uint64_t psp = psp_cats(r.block, r.node);
-        /* accesorios sueltos (muñequeras, polainas, cintas): cada uno con su material; el resto del cuerpo
-         * (hombros, brazos, puño 53...) sale entero con la primera primitiva que llegue */
-        const uint64_t acc = (1ull << 8) | (1ull << 9) | (1ull << 16) | (1ull << 24) | (1ull << 25) |
-                             (1ull << 27) | (1ull << 28) | (1ull << 45) | (1ull << 46) | (1ull << 47) | (1ull << 48);
-        const uint64_t mine = (acc >> r.cat & 1) ? bits & (1ull << r.cat) : bits & ~(acc & psp);
-        if (!mine) { *mesh = NULL; return 1; }          /* su pieza PS2 la dibuja otra primitiva */
-        bits = mine;
-    }
-    const uint32_t key = fnv(fnv(rig_hash(rig), &r.node, sizeof r.node), &bits, sizeof bits);
+    const uint32_t key = fnv(rig_hash(rig), &r.node, sizeof r.node);
     *mesh = NULL;
     unsigned slot = key & (DRAWN - 1);
     for (int i = 0; i < 16 && drawn[slot].epoch == epoch; i++, slot = (slot + 1) & (DRAWN - 1))
@@ -666,53 +621,10 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     return 1;
 }
 
-/* Manos deformables (docs/48): PS2 enciende las dos banderas de dibujo de las manos en el estado cercano
- * (+28 y +56 de la lista de registros del objeto); la PSP las deja a 0 y usa mallas fijas. Igual que el
- * parche V4 de pes6-kitserver: jugador de campo o portero con guantes (entidad[12] | entidad[510]). */
-static int hands_on(void) {
-    static int on = -1;
-    if (on < 0) on = getenv("PES6_GAME_HANDS") == NULL;
-    return on;
-}
-
-static void state_near_hook(void) {
-    const uint32_t ent = psp_cpu.r[4];
-    psp_orig_player_state_near();
-    if (!hands_on()) return;
-    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
-    if (!regs) return;
-    const uint32_t on = (psp_read32(ent + 12) | psp_read8(ent + 510)) != 0;
-    psp_write32(regs + 28, on);
-    psp_write32(regs + 56, on);
-}
-
-/* Con la mano deformable encendida se ocultan las mallas fijas 41-50 y, en el portero con guantes, el guante
- * estático (categoría 1) en el nivel cercano (entrada 1: máscara 0x20011100) si no hay cuerpo PS2: con él esa
- * primitiva es la que hace salir el puño del guante (53) en body_chunk_draw y el propio gancho la omite. */
-static void hand_select_hook(void) {
-    const uint32_t ent = psp_cpu.r[4];
-    psp_orig_hand_select();
-    if (!hands_on()) return;
-    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
-    if (!regs || !psp_read32(regs + 28)) return;
-    const uint32_t save[4] = { psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6], psp_cpu.r[31] };
-    for (uint32_t c = 41; c < 51; c++) {
-        psp_cpu.r[4] = obj; psp_cpu.r[5] = c; psp_cpu.r[6] = 0x20000000u;
-        psp_func_08827324();
-    }
-    if (psp_read32(ent + 12) == 0 && !on()) {      /* con cuerpo PS2 el guante estático dispara el puño (cat. 53) y no se dibuja */
-        psp_cpu.r[4] = obj; psp_cpu.r[5] = 1; psp_cpu.r[6] = 0x20011100u;
-        psp_func_08827324();
-    }
-    psp_cpu.r[4] = save[0]; psp_cpu.r[5] = save[1]; psp_cpu.r[6] = save[2]; psp_cpu.r[31] = save[3];
-}
-
 void pes6_ps2body_init(void) {
     if (!on()) return;
     pes6_ge_set_body(hook);
     psp_hook_body_chunk_draw = chunk_hook;
     psp_hook_player_parts = parts_hook;
-    psp_hook_player_state_near = state_near_hook;
-    psp_hook_hand_select = hand_select_hook;
     fprintf(stderr, "[ps2body] cuerpos PS2 enteros: modelo del kit, piezas de PS2, textura del juego\n");
 }
