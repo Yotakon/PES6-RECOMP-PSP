@@ -534,11 +534,12 @@ Ademas, al revisar el sistema de mods se corrigieron tres fallos de fondo:
 
 Sin probar en el telefono todavia.
 
-## Ruta única por piezas y `.bin` de PC directo (14/12/2026)
+## Anuncio de las piezas y `.bin` de PC directo (14/12/2026)
 
-- **Parpadeo en repeticiones (hipótesis, sin confirmar en partido):** los trozos de la cabeza se anunciaban en
-  `model_morph`; sin esa llamada la malla se dibujaba entera, con el atlas también en ojos, cuencas y boca. Ahora
-  se anuncian en `model_render`. Con `PES6_MESH_LOG=1` cada cambio de ruta sale como `[mesh] … ruta …`.
+- **Las piezas se anuncian en `model_render_attached`**, que es quien dibuja la cabeza (`model_render` dibuja el
+  cuerpo). Con `PES6_MESH_LOG=1` cada cambio de ruta sale como `[mesh] … ruta …`.
+- **Probado en escritorio sin ventana (GE por software):** Arsenal, jugador 1475, saque inicial y repetición
+  girando la cámara. 81 capturas idénticas píxel a píxel a las de `ef98e0a`; la ruta no cambia y **el parpadeo no
+  se reproduce** (ni antes ni después). Sin probar: Android, Vulkan y GLES.
 - **`.bin` de PC sin convertir:** `faces/` y `hair/` los cargan en memoria (`<id>.bin` o línea en `map.txt`).
-  `kserv.c` y `faces.c` los saltan. Comprobado en PC con un `.bin` sintético (igual que convertir y cargar) y con
-  las 10.904 entradas `00 xx 01 00` de `0_text.afs` (ninguna se toma por cara de PC). Falta un `.bin` de PC real.
+  `kserv.c` y `faces.c` los saltan. Probado en partido con un `.bin` sintético. Falta un `.bin` de PC real.
