@@ -117,6 +117,11 @@ static void mul44(float out[16], const float *a, const float *b) {
  *   - qué textura: la que el juego tiene puesta al dibujar ese nodo. */
 extern void (*psp_hook_body_chunk_draw)(void);
 extern void (*psp_hook_player_parts)(void);
+extern void (*psp_hook_player_state_near)(void);
+extern void (*psp_hook_hand_select)(void);
+void psp_orig_player_state_near(void);
+void psp_orig_hand_select(void);
+void psp_func_08827324(void);                  /* (objeto, categoría, máscara): oculta/enseña una categoría */
 void psp_orig_body_chunk_draw(void);
 void psp_orig_player_parts(void);
 
@@ -616,10 +621,52 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     return 1;
 }
 
+/* Manos deformables (docs/48): PS2 enciende las dos banderas de dibujo de las manos en el estado cercano
+ * (+28 y +56 de la lista de registros del objeto); la PSP las deja a 0 y usa mallas fijas. Igual que el
+ * parche V4 de pes6-kitserver: jugador de campo o portero con guantes (entidad[12] | entidad[510]). */
+static int hands_on(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("PES6_GAME_HANDS") == NULL;
+    return on;
+}
+
+static void state_near_hook(void) {
+    const uint32_t ent = psp_cpu.r[4];
+    psp_orig_player_state_near();
+    if (!hands_on()) return;
+    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
+    if (!regs) return;
+    const uint32_t on = (psp_read32(ent + 12) | psp_read8(ent + 510)) != 0;
+    psp_write32(regs + 28, on);
+    psp_write32(regs + 56, on);
+}
+
+/* Con la mano deformable encendida se ocultan las mallas fijas 41-50 y, en el portero con guantes, el guante
+ * estático (categoría 1) en el nivel cercano (entrada 1: máscara 0x20011100). */
+static void hand_select_hook(void) {
+    const uint32_t ent = psp_cpu.r[4];
+    psp_orig_hand_select();
+    if (!hands_on()) return;
+    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
+    if (!regs || !psp_read32(regs + 28)) return;
+    const uint32_t save[4] = { psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6], psp_cpu.r[31] };
+    for (uint32_t c = 41; c < 51; c++) {
+        psp_cpu.r[4] = obj; psp_cpu.r[5] = c; psp_cpu.r[6] = 0x20000000u;
+        psp_func_08827324();
+    }
+    if (psp_read32(ent + 12) == 0) {
+        psp_cpu.r[4] = obj; psp_cpu.r[5] = 1; psp_cpu.r[6] = 0x20011100u;
+        psp_func_08827324();
+    }
+    psp_cpu.r[4] = save[0]; psp_cpu.r[5] = save[1]; psp_cpu.r[6] = save[2]; psp_cpu.r[31] = save[3];
+}
+
 void pes6_ps2body_init(void) {
     if (!on()) return;
     pes6_ge_set_body(hook);
     psp_hook_body_chunk_draw = chunk_hook;
     psp_hook_player_parts = parts_hook;
+    psp_hook_player_state_near = state_near_hook;
+    psp_hook_hand_select = hand_select_hook;
     fprintf(stderr, "[ps2body] cuerpos PS2 enteros: modelo del kit, piezas de PS2, textura del juego\n");
 }
