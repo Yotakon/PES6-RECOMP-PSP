@@ -25,17 +25,24 @@ static int template_of(int model) {
 }
 
 /* (u, v) in texels of a 512x256 kit -> the image at its own size, bilinear, opaque. */
-static uint32_t sample(const pes6_img *t, float u, float v) {
-    float x = u / 512.0f * (float)t->w - 0.5f, y = v / 256.0f * (float)t->h - 0.5f;
+typedef struct { float u0, u1, v0, v1; } uvbox;
+/* Sampling stays inside the polygon's own part of the kit (u0..u1, v0..v1): the next part of the
+ * atlas does not bleed into its edge. */
+static uint32_t sample(const pes6_img *t, float u, float v, const uvbox *b) {
+    const float fx = (float)t->w / 512.0f, fy = (float)t->h / 256.0f;
+    float x = u * fx, y = v * fy;
+    const float xl = b->u0 * fx + 0.5f, xh = b->u1 * fx - 0.5f, yl = b->v0 * fy + 0.5f, yh = b->v1 * fy - 0.5f;
+    x = (xl < xh ? (x < xl ? xl : x > xh ? xh : x) : x) - 0.5f;
+    y = (yl < yh ? (y < yl ? yl : y > yh ? yh : y) : y) - 0.5f;
     x = x < 0 ? 0 : x > (float)(t->w - 1) ? (float)(t->w - 1) : x;
     y = y < 0 ? 0 : y > (float)(t->h - 1) ? (float)(t->h - 1) : y;
     const int x0 = (int)x, y0 = (int)y, x1 = x0 + 1 < t->w ? x0 + 1 : x0, y1 = y0 + 1 < t->h ? y0 + 1 : y0;
-    const float fx = x - (float)x0, fy = y - (float)y0;
+    const float ax = x - (float)x0, ay = y - (float)y0;
     uint32_t out = 0xFF000000u;
     for (int s = 0; s < 24; s += 8) {
         const float a = (float)((t->px[y0 * t->w + x0] >> s) & 0xFF), b = (float)((t->px[y0 * t->w + x1] >> s) & 0xFF);
         const float c = (float)((t->px[y1 * t->w + x0] >> s) & 0xFF), d = (float)((t->px[y1 * t->w + x1] >> s) & 0xFF);
-        out |= (uint32_t)((a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy + 0.5f) << s;
+        out |= (uint32_t)((a + (b - a) * ax) * (1 - ay) + (c + (d - c) * ax) * ay + 0.5f) << s;
     }
     return out;
 }
@@ -46,6 +53,11 @@ static void tri(const canvas *cv, const pes6_img *t, float dx, const int16_t *a,
     for (int i = 0; i < 3; i++) {
         X[i] = ((float)q[i][0] + dx + 3.0f) * cv->sx;
         Y[i] = (float)q[i][1] * cv->sy;
+    }
+    uvbox bx = { 1e9f, -1e9f, 1e9f, -1e9f };
+    for (int i = 0; i < 3; i++) {
+        bx.u0 = fminf(bx.u0, q[i][2]); bx.u1 = fmaxf(bx.u1, q[i][2]);
+        bx.v0 = fminf(bx.v0, q[i][3]); bx.v1 = fmaxf(bx.v1, q[i][3]);
     }
     const float den = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]);
     if (fabsf(den) < 1e-6f) return;
@@ -61,7 +73,7 @@ static void tri(const canvas *cv, const pes6_img *t, float dx, const int16_t *a,
             const float l2 = 1.0f - l0 - l1;
             if (l0 < -0.001f || l1 < -0.001f || l2 < -0.001f) continue;
             cv->out[y * cv->stride + x] = sample(t, l0 * q[0][2] + l1 * q[1][2] + l2 * q[2][2],
-                                                    l0 * q[0][3] + l1 * q[1][3] + l2 * q[2][3]);
+                                                    l0 * q[0][3] + l1 * q[1][3] + l2 * q[2][3], &bx);
         }
 }
 
@@ -112,9 +124,14 @@ void pes6_minikit_draw(uint32_t *out, int stride, int w, int h, int model,
     for (int i = 0; i < 4; i++) shin[i][3] = (int16_t)(shin[i][3] + dv);
     shin[1][0] = shin[3][0] = 50;                    /* the outline's edge: 51 bleeds past it */
     for (int i = 0; i < 7; i++) foot[i][3] = (int16_t)(foot[i][3] + dv);
+    int16_t edge[10][2];                             /* the ankle step (x 52) stuck out of the sock: 50 */
+    memcpy(edge, MK_O_SOCK[t], sizeof edge);
+    for (int i = 0; i < 7; i++) if (foot[i][0] == 52) foot[i][0] = 50;
+    for (int i = 0; i < 10; i++) if (edge[i][0] == 52) edge[i][0] = 50;
     for (int s = 0; s <= 32; s += 32) {              /* both socks: SOCK_SHIFT */
+        if (t == 3) shin[2][2] = s ? 402 : 412;      /* Kitserver's right sock reads u 402 there (g_2Dkit_socks_shin_right) */
         strip(&cv, so, (float)s, (const int16_t (*)[4])shin, 4);
         for (int i = 1; i + 1 < 7; i++) tri(&cv, so, (float)s, foot[0], foot[i], foot[i + 1]);
-        line(&cv, (float)s, MK_O_SOCK[t], 10);
+        line(&cv, (float)s, (const int16_t (*)[2])edge, 10);
     }
 }
