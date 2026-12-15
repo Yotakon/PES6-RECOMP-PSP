@@ -1597,7 +1597,7 @@ static void ov_slice_quad(float x, float y, float w, float h, float u0, float u1
  * resolution, over the game's own two (PSP screen: left x 44-88, right x 391-435, y 142-225). */
 static void minikit_draw(void) {
     const char *env = getenv("PES6_MINIKITS");
-    if ((env && *env == '0') || !pes6_menu_strip()) return;
+    if ((env && *env == '0') || !pes6_menu_strip()) { pes6_ge_hide_2d(NULL, 0); return; }
     const float u = fminf((float)g_w / 480.0f, (float)g_h / 272.0f);      /* the picture is letterboxed */
     const float ox = ((float)g_w - 480.0f * u) * 0.5f, oy = ((float)g_h - 272.0f * u) * 0.5f;
     const int w = (int)(44.0f * u + 0.5f), h = (int)(83.0f * u + 0.5f);
@@ -1620,6 +1620,13 @@ static void minikit_draw(void) {
         changed = 1;
         if (key >= 0) pes6_minikit_draw(px + side * w, 2 * w, w, h, model, shirt, shorts, socks);
         else for (int y = 0; y < h; y++) memset(px + y * 2 * w + side * w, 0, (size_t)w * 4);
+    }
+    {   /* the game's own two mini-kits (PSP x 44-88 / 391-435, y 142-225) go under ours: hide them */
+        static const float box[2][4] = { { 43.0f, 141.0f, 89.0f, 226.0f }, { 390.0f, 141.0f, 436.0f, 226.0f } };
+        float r[2][4];
+        int n = 0;
+        for (int side = 0; side < 2; side++) if (keys[side] >= 0) memcpy(r[n++], box[side], sizeof r[0]);
+        pes6_ge_hide_2d((const float (*)[4])r, n);
     }
     if (keys[0] < 0 && keys[1] < 0) return;
     if (!OV.prog) ov_init();

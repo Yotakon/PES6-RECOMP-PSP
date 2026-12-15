@@ -1983,6 +1983,13 @@ static uint32_t g_fixed_hits, g_fixed_new;   /* mallas fijas, para el log de los
 /* ---- a mesh from the mods in place of the game's (docs/48, docs/49) ------------------------- */
 static pes6_ge_mesh_fn g_mesh;
 static int g_mesh_skip;                 /* the rest of this model instance is hidden */
+static float g_hide2d[2][4];             /* screen rectangles (480x272) whose 2D primitives are not drawn */
+static int g_hide2d_n;
+void pes6_ge_hide_2d(const float (*r)[4], int n) {
+    if (n > 2) n = 2;
+    for (int i = 0; i < n; i++) memcpy(g_hide2d[i], r[i], sizeof g_hide2d[i]);
+    __atomic_store_n(&g_hide2d_n, n, __ATOMIC_RELEASE);
+}
 static int g_mesh_skinned;              /* la primitiva actual lleva huesos (cuerpo animado) */
 static uint32_t g_mesh_node;            /* ...but only this node (the head): eyes, ears and brows of the
                                          * game keep being drawn (they are animated and textured) */
@@ -2474,6 +2481,22 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         drawable = 0;
     }
 
+    if (drawable && f.through && f.pos == 2 && !f.idx && !f.wt && __atomic_load_n(&g_hide2d_n, __ATOMIC_ACQUIRE) &&
+        count && count <= 8) {                /* the game's own mini-kit under a mod's (pes6_ge_hide_2d) */
+        const uint8_t *vp = (const uint8_t *)psp_mem_ptr(S.vaddr, count * stride);
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (uint32_t i = 0; vp && i < count; i++) {
+            const float x = (float)rds16(vp + i * stride + f.pos_off), y = (float)rds16(vp + i * stride + f.pos_off + 2);
+            x0 = fminf(x0, x); x1 = fmaxf(x1, x); y0 = fminf(y0, y); y1 = fmaxf(y1, y);
+        }
+        for (int r = 0; vp && r < g_hide2d_n; r++)
+            if (x0 >= g_hide2d[r][0] && y0 >= g_hide2d[r][1] && x1 <= g_hide2d[r][2] && y1 <= g_hide2d[r][3]) {
+                drawable = 0;
+                static int logged;
+                if (logged++ < 12) fprintf(stderr, "[minikit] se oculta una primitiva del juego (%g,%g)-(%g,%g)\n", x0, y0, x1, y1);
+                break;
+            }
+    }
     if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
         drawable = 0;
         g_mesh_skipped++;
