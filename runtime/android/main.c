@@ -1622,7 +1622,7 @@ static void minikit_draw(void) {
         else for (int y = 0; y < h; y++) memset(px + y * 2 * w + side * w, 0, (size_t)w * 4);
     }
     {   /* the game's own two mini-kits (PSP x 44-88 / 391-435, y 142-225) go under ours: hide them */
-        static const float box[2][4] = { { 43.0f, 141.0f, 89.0f, 226.0f }, { 390.0f, 141.0f, 436.0f, 226.0f } };
+        static const float box[2][4] = { { 36.0f, 136.0f, 96.0f, 232.0f }, { 383.0f, 136.0f, 443.0f, 232.0f } };
         float r[2][4];
         int n = 0;
         for (int side = 0; side < 2; side++) if (keys[side] >= 0) memcpy(r[n++], box[side], sizeof r[0]);
