@@ -20,6 +20,7 @@
 /* The pointers the generated code checks: NULL = the game's own code. */
 #define PES6_HOOK(name, prog, addr, what) void (*psp_hook_##name)(void);
 #include "pes6_hooks.h"
+#include "widescreen.h"
 #undef PES6_HOOK
 /* ... and the game's own code, to call from a replacement. */
 #define PES6_HOOK(name, prog, addr, what) void psp_orig_##name(void);
@@ -487,6 +488,38 @@ void pes6_camera_set_distance(float k) {
     if (psp_hook_camera_build_view) fprintf(stderr, "[camera] match camera at %.2f of the game's distance\n", k);
 }
 
+/* Camera mode, the game's own: the PS2 camera types are already in the PSP game (docs/53): the camera
+ * option byte (the saved options + 0x304 + 5, copied to 0x08A2FF4B at the start of a match) picks a row of the
+ * table at 0x089C0E7C (0 Corta, 1 Intermedia, 2 Larga = the PSP's own, 3 Amplia, 4.. the game's extras) and the
+ * game's own camera code (play, corners, free kicks, goal kicks) does the rest. So a mode is only that option:
+ * no hook, no scaling, no cuts. 0 leaves the game's option alone; 1.. = type 0.. */
+#define CAM_OPT_PTR   0x08A05A0Cu     /* pointer to the game's options block; the camera type is at +0x304+5 */
+#define CAM_TYPE_NOW  0x08A2FF4Bu     /* the type the match camera runs */
+#define CAM_TYPE_COPY 0x089C7306u
+static int g_cam_type = -1;
+
+static void camera_type_task(void) {
+    if (g_cam_type < 0) return;
+    const uint32_t opt = psp_read32(CAM_OPT_PTR);
+    if (opt >= 0x08000000u && opt < 0x0A000000u) psp_write8(opt + 0x304u + 5u, (uint8_t)g_cam_type);
+    const uint32_t s = pes6_scene();
+    if (s == PES6_SCENE_MATCH || s == PES6_SCENE_TRAINING) {
+        const uint8_t now = psp_read8(CAM_TYPE_NOW);
+        if (now <= 3 && now != g_cam_type) {          /* only the player's own types; the game's special ones stay */
+            psp_write8(CAM_TYPE_NOW, (uint8_t)g_cam_type);
+            psp_write8(CAM_TYPE_COPY, (uint8_t)g_cam_type);
+        }
+    }
+}
+
+void pes6_camera_set_mode(int mode) {
+    g_cam_type = mode >= 1 && mode <= 9 ? mode - 1 : -1;
+    pes6_widescreen_set_ps2_view(mode >= 0);            /* the PS2 projection: 384-high camera screen */
+    static int added;
+    if (g_cam_type >= 0 && !added) { added = 1; psp_add_vblank_task(camera_type_task); }
+    fprintf(stderr, "[camera] PS2 view, camera type %s\n", g_cam_type >= 0 ? "forced" : "the game's own option");
+}
+
 static const struct { const char *name; void (**hook)(void); void (*fn)(void); const char *what; } g_rules[] = {
     { "no_offside", &psp_hook_offside_check, rule_no_offside, "the referee never calls offside" },
     { "no_fouls",   &psp_hook_foul_check,    rule_no_fouls,   "the referee never calls a foul" },
@@ -741,7 +774,21 @@ void pes6_rules_init(const char *io_root) {
     if (!getenv("PES6_CAM_ORIG")) {
         const char *cf = getenv("PES6_CAM_FOCAL"), *ck = getenv("PES6_CAMERA");
         camera_modes_init();
-        if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
+        /* The PS2 camera, native (docs/53): the PS2 projection for the whole match and training, no scene
+         * recognition, no distance or focal hooks. PES6_CAM_MODE = game (the game's own camera option, the default) |
+         * corta|intermedia|larga|amplia (or 1..9: that camera type). The old distance/focal camera comes back with
+         * PES6_CAMERA=<factor> or PES6_CAM_FOCAL=1. */
+        const char *cm = getenv("PES6_CAM_MODE");
+        int m = (ck && *ck) || (cf && *cf == '1') ? -1 : 0;
+        if (cm && *cm) {
+            static const char *const nm[4] = { "corta", "intermedia", "larga", "amplia" };
+            m = 0;
+            for (int i = 0; i < 4; i++) if (!strcmp(cm, nm[i])) m = i + 1;
+            if (cm[0] >= '1' && cm[0] <= '9' && !cm[1]) m = cm[0] - '0';
+        }
+        if (m >= 0) pes6_camera_set_mode(m);
+        if (m >= 0) { /* nothing else touches the camera */ }
+        else if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
         else {
             pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.3f);
             psp_hook_camera_update_matrices = camera_focal_ramp;      /* corners and goal kicks: focal, not distance */

@@ -12,6 +12,8 @@ void pes6_rules_report(FILE *out);
 /* The match camera's distance to what it looks at, as a factor of the game's own (1 = as the
  * game has it; 1.3 sits it farther back, as the PS2 camera mods do). Only in a match. */
 void pes6_camera_set_distance(float k);
+/* Camera mode (the game's own camera type, docs/53): -1 off, 0 the PS2 view with the game's own camera option, 1 Corta, 2 Intermedia, 3 Larga (the PSP default), 4 Amplia, 5.. the game's extras. */
+void pes6_camera_set_mode(int mode);
 /* High LOD (Calidad alta): the game always loads the most detailed models and textures; the same
  * five pointers PES-PSP's patch_pes6_high_lod.py changes in the EBOOT, here in guest memory. */
 void pes6_high_lod(int on);

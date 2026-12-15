@@ -13,4 +13,9 @@ void pes6_widescreen_set_aspect(float aspect);
 /* Once per vblank (a psp_add_vblank_task): follows the match in and out. */
 void pes6_widescreen_frame(void);
 
+/* The PS2 view (docs/53): the camera's screen is 384 high (the PS2 projects with tan(v/2) = 192/f, the PSP with
+ * 136/f, so the PSP sees 384/272 = 1.41x closer) and 384 x aspect wide, in a match and training only. The game
+ * then places the 3D and the indicator by its own matrices; the 2D HUD is untouched. */
+void pes6_widescreen_set_ps2_view(int on);
+
 #endif
