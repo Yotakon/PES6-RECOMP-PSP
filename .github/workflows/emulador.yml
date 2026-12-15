@@ -180,4 +180,4 @@ jobs:
           git init -q -b capturas-emulador
           git config user.name ci; git config user.email ci@example.com
           git add -A; git commit -qm "capturas ${{ github.run_id }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" capturas-emulador
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "capturas-emulador:capturas-emulador-${{ github.ref_name }}"
