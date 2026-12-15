@@ -22,14 +22,15 @@
  * primitiva busca la suya por las matrices de hueso que trae. */
 #define RIG_STRUCT 0x089AFF10u
 #define RIG_FLOATS (19 * 16)
-#define RIGS 64
+#define RIGS 256                     /* poses guardadas: 22 jugadores x niveles de detalle x pasadas, con el hilo de la GE retrasado */
 #define SAME_DRAW 300                 /* primitivas */
 #define DRAWN 4096                  /* (jugador, nodo) de un cuadro: tabla directa, potencia de 2 */
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
 static unsigned g_nrig, g_next;
-static unsigned g_pushes;            /* rigs nuevos: invalida los fallos recordados */
+static unsigned g_pushes, g_push_cur, g_push_peak;   /* poses guardadas en el cuadro actual y el maximo visto */
+static uint64_t g_push_vb;            /* rigs nuevos: invalida los fallos recordados */
 
 static int on(void) {
     static int o = -1;
@@ -249,6 +250,8 @@ static void chunk_hook(void) {
             last_state = state;
             last_vblank = psp_display_vblanks();
             last_hash = rig_hash(rig);
+            if (last_vblank != g_push_vb) { if (g_push_cur > g_push_peak) g_push_peak = g_push_cur; g_push_cur = 0; g_push_vb = last_vblank; }
+            g_push_cur++;
             push_rig(rig);
             g_who[g_nwho % (RIGS * 2)].hash = last_hash;
             g_who[g_nwho++ % (RIGS * 2)].state = state;
@@ -587,6 +590,12 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     static uint64_t last_log;
     const uint64_t now = psp_display_vblanks();
     if (now - last_log >= 600) {
+        pthread_mutex_lock(&g_mu);
+        const unsigned peak = g_push_peak > g_push_cur ? g_push_peak : g_push_cur;
+        g_push_peak = 0;
+        pthread_mutex_unlock(&g_mu);
+        if (pieces || nomodel || novis || misses)
+            fprintf(stderr, "[ps2body] poses guardadas por cuadro: hasta %u (caben %d)\n", peak, RIGS);
         if (pieces || nomodel || novis || misses)
             fprintf(stderr, "[ps2body] 10 s: %u nodos PS2; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms en huesos\n",
                     pieces, nomodel, novis, misses, (unsigned)(spent / 1000000));
