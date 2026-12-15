@@ -522,7 +522,7 @@ void pes6_md_draw(const ml_dev_ui *ui) {
 #define HANDLE_W 150.0f
 #define HANDLE_H 14.0f
 
-/* The one closed handle at the bottom: "Desarrollo", with the key that opens it. */
+/* The one closed handle at the bottom: "Desarrollo" in the menu's lettering and gold. */
 void pes6_md_draw_handle(const ml_dev_ui *ui) {
     const float u = (float)ui->h / 272.0f, y = (float)ui->h - HANDLE_H * u;
     const float x = ((float)ui->w - HANDLE_W * u) * 0.5f;
@@ -530,10 +530,8 @@ void pes6_md_draw_handle(const ml_dev_ui *ui) {
     ui->rect(x, y, HANDLE_W * u, u, GOLD_LO.r, GOLD_LO.g, GOLD_LO.b, 1.0f);
     const canvas c = { ui, x, y, u };
     const char *s = L("Development", "Desarrollo");
-    const float tw = ui->text_width(s, 5.8f * u) / u, tx = (HANDLE_W - tw) * 0.5f;   /* the name is centred */
-    const float kw = ui->text_width("SELECT", 5.0f * u) / u + 7;
-    key(&c, tx - kw - 6, 5.0f, "SELECT");
-    say(&c, tx, 4.4f, 5.8f, s, 0, GOLD_TXT);
+    const float tw = ui->text_width(s, 7.2f * u) / u;                              /* the name, centred */
+    say(&c, (HANDLE_W - tw) * 0.5f, 3.4f, 7.2f, s, 0, GOLD_TXT);
 }
 
 /* 1 if (x, y) is on the handle. */
