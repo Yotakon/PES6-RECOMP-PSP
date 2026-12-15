@@ -191,6 +191,15 @@ jobs:
             adb install -r build/android/*.apk
             if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; else CUERPOS_PS2=${{ inputs.ps2 }} bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
 
+      - name: Simbolizar pilas del vigilante
+        if: always()
+        working-directory: fork
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          for l in out/*/pes6*.log; do [ -f "$l" ] && bash tools/ci/simbolizar.sh "$l" "${l%.log}.simbolizado.txt" || true; done
+          ls out/*/ | head -30
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
