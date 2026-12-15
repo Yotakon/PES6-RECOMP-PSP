@@ -7,6 +7,7 @@
  *     a fake sector; opening that sector serves the player's .bin (psp_io_disc_virtual);
  *   - the tables by hair id / face id answer for the virtual ids. */
 #include "kserv.h"
+#include "pcface.h"
 #include "pes6_game.h"
 
 #include <psprecomp/cpu.h>
@@ -164,6 +165,7 @@ int pes6_kserv_toc_point(int entry, uint32_t lbn, uint32_t len) {
 static int vfile_of(const char *path, int transp) {
     for (int k = 0; k < K.nvf; k++) if (!strcmp(K.vf[k].path, path)) return k;
     if (K.nvf >= MAX_VFILES || !toc_install()) return -1;
+    if (pes6_pcface_is_pc(path)) return -1;      /* cara o pelo de PC: lo carga mesh.c */
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
     fseek(f, 0, SEEK_END);

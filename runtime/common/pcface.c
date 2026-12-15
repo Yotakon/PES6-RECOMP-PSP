@@ -233,13 +233,13 @@ static int write_mesh(const char *stem, const pcmodel *m) {
 }
 
 /* el atlas ampliado (hasta 512), con filtro bilineal: el .bin no trae mas detalle */
-static int write_png(const char *stem, const pcmodel *m) {
+static uint32_t *atlas(const pcmodel *m, int *ow, int *oh) {
     int k = 512 / (m->tw > m->th ? m->tw : m->th);
     if (k > 4) k = 4;
     if (k < 1) k = 1;
     const int w = m->tw * k, h = m->th * k;
     uint32_t *px = malloc((size_t)w * h * 4);
-    if (!px) return 0;
+    if (!px) return NULL;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             float sx = (x + 0.5f) / k - 0.5f, sy = (y + 0.5f) / k - 0.5f;
@@ -256,11 +256,50 @@ static int write_png(const char *stem, const pcmodel *m) {
             }
             px[y * w + x] = out;
         }
+    *ow = w;
+    *oh = h;
+    return px;
+}
+
+static int write_png(const char *stem, const pcmodel *m) {
+    int w = 0, h = 0;
+    uint32_t *px = atlas(m, &w, &h);
+    if (!px) return 0;
     char path[960];
     snprintf(path, sizeof path, "%s.png", stem);
     const int rc = pes6_png_save(path, px, w, h);
     free(px);
     return rc == 0;
+}
+
+int pes6_pcface_is_pc(const char *path) {
+    pcmodel m;
+    if (!pc_load(path, &m)) return 0;
+    pc_free(&m);
+    return 1;
+}
+
+/* Lo mismo que write_mesh + write_png y volverlos a leer, sin pasar por el almacenamiento. */
+int pes6_pcface_mesh(const char *path, pes6_mesh *out) {
+    pcmodel m;
+    memset(out, 0, sizeof *out);
+    out->id = -1;
+    if (!pc_load(path, &m)) return -1;
+    for (uint32_t i = 0; i < m.nv; i++) {             /* pos, normal, uv -> pos, uv, normal */
+        float *s = m.v + 8 * (size_t)i;
+        float n = sqrtf(s[3] * s[3] + s[4] * s[4] + s[5] * s[5]);
+        if (n < 1e-9f) n = 1e-9f;
+        const float o[8] = { s[0] * UNIT, s[1] * UNIT, s[2] * UNIT, s[6], s[7], s[3] / n, s[4] / n, s[5] / n };
+        memcpy(s, o, sizeof o);
+    }
+    if (m.morph)
+        for (size_t i = 0; i < (size_t)MORPHS * m.nv * 3; i++) m.morph[i] *= UNIT;
+    out->px = atlas(&m, &out->tw, &out->th);
+    if (!out->px) { pc_free(&m); return -1; }
+    out->v = m.v; out->nv = m.nv; out->idx = m.idx; out->nt = m.nt; out->morph = m.morph;
+    memcpy(out->part, m.part, sizeof out->part);
+    free(m.tex);
+    return 0;
 }
 
 /* map.txt: "x.bin" -> "x.mesh" para los convertidos */

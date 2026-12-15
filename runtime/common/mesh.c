@@ -1,6 +1,8 @@
 /* PES6PORT — carga de mallas P6M1 (ver mesh.h). */
 #include "mesh.h"
 
+#include "pcface.h"
+
 #include "png.h"
 
 #include <dirent.h>
@@ -75,9 +77,27 @@ static void load_morph(pes6_mesh *m) {
     fprintf(stderr, out ? "[mesh] %s: gestos\n" : "[mesh] %s: .morf no valido\n", path);
 }
 
+/* <id>.mesh / <id>.bin -> id; *_pelo -> con alfa */
+static void set_name_id(const char *path, pes6_mesh *m) {
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char *end = NULL;
+    long id = strtol(base, &end, 10);
+    if (end && end != base && *end == '.') m->id = (int)id;
+    const size_t bl = strlen(base);
+    if (bl > 10 && (!strcasecmp(base + bl - 10, "_pelo.mesh") || !strcasecmp(base + bl - 9, "_pelo.bin"))) m->alpha = 1;
+}
+
 int pes6_mesh_load(const char *path, pes6_mesh *m) {
     memset(m, 0, sizeof *m);
     m->id = -1;
+    const size_t len = strlen(path);
+    if (len > 4 && !strcasecmp(path + len - 4, ".bin")) {   /* cara o pelo de PC, tal cual */
+        if (pes6_pcface_mesh(path, m) != 0) return -1;
+        snprintf(m->path, sizeof m->path, "%s", path);
+        set_name_id(path, m);
+        return 0;
+    }
     size_t size = 0;
     unsigned char *d = read_all(path, &size);
     if (!d) return -1;
@@ -98,15 +118,7 @@ int pes6_mesh_load(const char *path, pes6_mesh *m) {
     m->nv = nv;
     m->nt = nt;
     snprintf(m->path, sizeof m->path, "%s", path);
-    {   /* <id>.mesh -> id */
-        const char *base = strrchr(path, '/');
-        base = base ? base + 1 : path;
-        char *end = NULL;
-        long id = strtol(base, &end, 10);
-        if (end && *end == '.' ) m->id = (int)id;
-        const size_t bl = strlen(base);
-        if (bl > 10 && !strcasecmp(base + bl - 10, "_pelo.mesh")) m->alpha = 1;
-    }
+    set_name_id(path, m);
     load_morph(m);
     free(d);
     return 0;
@@ -117,6 +129,7 @@ void pes6_mesh_free(pes6_mesh *m) {
     free(m->v);
     free(m->idx);
     free(m->morph);
+    free(m->px);
     memset(m, 0, sizeof *m);
 }
 
@@ -180,10 +193,12 @@ static void scan_map_file(const char *dir, const char *file) {
         if (!k) continue;
         for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
         const size_t ln = strlen(name);
-        if (ln < 5 || strcasecmp(name + ln - 5, ".mesh")) continue;   /* not ours: kserv's entry */
+        const int bin = ln >= 4 && !strcasecmp(name + ln - 4, ".bin");
+        if (!bin && (ln < 5 || strcasecmp(name + ln - 5, ".mesh"))) continue;   /* not ours */
         char full[900];
         if (name[0] == '/') snprintf(full, sizeof full, "%s", name);
         else snprintf(full, sizeof full, "%s/%s", dir, name);
+        if (bin && !pes6_pcface_is_pc(full)) continue;            /* del juego: es de kserv */
         set_id(full, (int)id);
     }
     fclose(f);
@@ -207,6 +222,16 @@ static void scan_dir(const char *dir, int hair) {
             char path[700];
             snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
             add(path);
+        } else if (n > 4 && !strcasecmp(e->d_name + n - 4, ".bin")) {
+            /* <id>.bin de PC sin convertir (si ya hay <id>.mesh, manda el .mesh) */
+            char path[700], mesh[720];
+            snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+            snprintf(mesh, sizeof mesh, "%s/%.*s.mesh", dir, (int)(n - 4), e->d_name);
+            char *end = NULL;
+            strtol(e->d_name, &end, 10);
+            FILE *t = fopen(mesh, "rb");
+            if (t) fclose(t);
+            else if (end != e->d_name && *end == '.' && pes6_pcface_is_pc(path)) add(path);
         }
     }
     closedir(d);
@@ -302,6 +327,7 @@ static int g_nmtex, g_cmtex;
 
 const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
     if (!m || !w || !h) return NULL;
+    if (m->px) { *w = m->tw; *h = m->th; return m->px; }    /* del .bin de PC, ya en memoria */
     for (int i = 0; i < g_nmtex; i++)
         if (g_mtex[i].m == m) { *w = g_mtex[i].w; *h = g_mtex[i].h; return g_mtex[i].px; }
     static int log = -1;

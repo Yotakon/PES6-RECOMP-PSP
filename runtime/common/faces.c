@@ -19,6 +19,7 @@
 #include "ge.h"
 #include "ps2body.h"
 #include "mesh.h"
+#include "pcface.h"
 #include "png.h"
 #include "pes6_game.h"
 
@@ -98,6 +99,9 @@ static void faces_map(void) {
         for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
         char *dot = strrchr(name, '.');
         if (id < 0 || !dot || strncmp(dot, ".bin", 4)) continue;
+        char bin[900];
+        snprintf(bin, sizeof bin, "%s/%s", F.dir, name);
+        if (pes6_pcface_is_pc(bin)) continue;        /* cara de PC: es una malla (mesh.c) */
         *dot = 0;
         char png[700];
         snprintf(png, sizeof png, "%s/%s.png", F.dir, name);
@@ -417,6 +421,28 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
     scan_rig43(mtx & 0xFFFFFFFCu, 0x1000, "mat43  ");
 }
 
+/* La cabeza deformable tiene 4 o 5 trozos segun la cara. La pieza se reconoce por su id (+0x10):
+ * 17 ojos, 81 cuencas y orejas (75 en una cara, la 3072), 16 boca, 83 un segundo trozo de cara (se
+ * oculta); el resto es la cabeza. Ranura que se manda: 0 cabeza, 1 ojos, 2 cuencas, 3 boca, 4 ocultar.
+ * Se anuncia en model_render y no en model_morph: el juego no siempre aplica gestos (depende del
+ * plano) y la cara del mod saltaba entre "por piezas" y "malla entera" (parpadeo en repeticiones). */
+static void face_parts(uint32_t model) {
+    const uint32_t *n = (const uint32_t *)psp_mem_ptr(model + 0x4C, 4);
+    if (!n || *n != PES6_MORPHS) return;                 /* solo cabezas (las manos tienen 9) */
+    const uint32_t *hd = (const uint32_t *)psp_mem_ptr(model + 0x20, 8);
+    if (!hd || (hd[0] != 4 && hd[0] != 5)) return;
+    uint32_t at = model + hd[1];
+    for (uint32_t k = 0; k < hd[0]; k++) {
+        const uint32_t *ch = (const uint32_t *)psp_mem_ptr(at, 0x38);
+        if (!ch || ch[0] < 0x38 || ch[0] > 0x10000) break;
+        const uint32_t lo = at & 0x0FFFFFFFu;
+        const uint32_t slot = ch[4] == 17u ? 1u : ch[4] == 81u || ch[4] == 75u ? 2u : ch[4] == 16u ? 3u :
+                              ch[4] == 83u ? 4u : 0u;
+        pes6_ge_post(pes6_ge_face_part, lo | (uint64_t)(lo + ch[0]) << 32, slot | (k ? 0u : 0x100u));
+        at += ch[0];
+    }
+}
+
 static int g_morph_player = -1;      /* jugador del modelo en curso (hilo del juego), para el registro */
 
 /* model_morph(model, instance): the weights the game is about to apply to a face, for the mod's one. */
@@ -430,21 +456,7 @@ static void faces_model_morph(void) {
         memcpy(&bits, &w[i], 4);
         pes6_ge_post(pes6_ge_morph_weight, (uint64_t)i, bits);
     }
-    /* La cabeza deformable tiene 4 o 5 trozos segun la cara. La pieza se reconoce por su id (+0x10):
-     * 17 ojos, 81 cuencas y orejas (75 en una cara, la 3072), 16 boca, 83 un segundo trozo de cara (se oculta); el resto es la cabeza.
-     * Ranura que se manda: 0 cabeza, 1 ojos, 2 cuencas, 3 boca, 4 ocultar. */
     const uint32_t *hd = (const uint32_t *)psp_mem_ptr(model + 0x20, 8);
-    if (w && hd && (hd[0] == 4 || hd[0] == 5)) {
-        uint32_t at_chunk = model + hd[1];
-        for (uint32_t k = 0; k < hd[0]; k++) {
-            const uint32_t *ch = (const uint32_t *)psp_mem_ptr(at_chunk, 0x38);
-            if (!ch || ch[0] < 0x38 || ch[0] > 0x10000) break;
-            const uint32_t lo = at_chunk & 0x0FFFFFFFu;
-            pes6_ge_post(pes6_ge_face_part, lo | (uint64_t)(lo + ch[0]) << 32, (ch[4] == 17u ? 1u : ch[4] == 81u || ch[4] == 75u ? 2u : ch[4] == 16u ? 3u : ch[4] == 83u ? 4u : 0u) |
-                                              (k ? 0u : 0x100u));
-            at_chunk += ch[0];
-        }
-    }
     /* Diagnostico opcional: sin PES6_FACE_LOG no se escribe en /sdcard en mitad del partido (cada
      * escritura bloquea el hilo del juego; era un tiron cada ~1,4 s con una cara propia). */
     if (F.log && w && g_morph_player >= 0 && hd && (hd[0] == 4 || hd[0] == 5) && pes6_mesh_for_player(g_morph_player)) {
@@ -642,6 +654,7 @@ static void faces_model_render(void) {
     }
     pes6_ge_set_node(psp_cpu.r[6] - PES6_NODE_MATRIX);   /* which part of the model comes next (docs/48) */
     pes6_ge_post(set_current, (uint64_t)(int64_t)current, texels);
+    if (current >= 0) face_parts(psp_cpu.r[4]);
     pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
     if (F.on) hide_game_hair(psp_cpu.r[4], current);
     g_morph_player = current;

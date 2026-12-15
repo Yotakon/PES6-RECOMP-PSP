@@ -533,3 +533,12 @@ Ademas, al revisar el sistema de mods se corrigieron tres fallos de fondo:
   jugador al girar la camara no lee del almacenamiento durante el juego.
 
 Sin probar en el telefono todavia.
+
+## Ruta única por piezas y `.bin` de PC directo (14/12/2026)
+
+- **Parpadeo en repeticiones (hipótesis, sin confirmar en partido):** los trozos de la cabeza se anunciaban en
+  `model_morph`; sin esa llamada la malla se dibujaba entera, con el atlas también en ojos, cuencas y boca. Ahora
+  se anuncian en `model_render`. Con `PES6_MESH_LOG=1` cada cambio de ruta sale como `[mesh] … ruta …`.
+- **`.bin` de PC sin convertir:** `faces/` y `hair/` los cargan en memoria (`<id>.bin` o línea en `map.txt`).
+  `kserv.c` y `faces.c` los saltan. Comprobado en PC con un `.bin` sintético (igual que convertir y cargar) y con
+  las 10.904 entradas `00 xx 01 00` de `0_text.afs` (ninguna se toma por cara de PC). Falta un `.bin` de PC real.

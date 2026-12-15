@@ -2050,6 +2050,17 @@ static void mesh_env(void) {
     if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_rot[0], &g_mesh_rot[1], &g_mesh_rot[2]);
 }
 
+/* PES6_MESH_LOG=1: cada cambio de ruta de dibujo de las caras, para cazar parpadeos. */
+static void mesh_route(const char *route) {
+    static const char *last;
+    static int log = -1, lines;
+    if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
+    if (!log || route == last || lines >= 200) return;
+    last = route;
+    lines++;
+    fprintf(stderr, "[mesh] vblank %llu: ruta %s\n", (unsigned long long)psp_display_vblanks(), route);
+}
+
 /* slot < 0: la malla entera. slot 0: cabeza (y pelo); 1-3: ojos, cuencas o boca, con la textura y
  * las UV del juego. */
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int slot) {
@@ -2427,6 +2438,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         const int slot = g_mesh && g_nface && c.textured ? face_slot(S.vaddr) : -1;
         const pes6_ge_mesh *face = slot >= 0 ? g_mesh(PES6_ANY_TEX, 0, 0) : NULL;
         const int by_part = face && face->part[0] + face->part[1] + face->part[2] > 0;
+        if (face && slot == 0) mesh_route(by_part ? "por piezas" : "piezas sin PART");
         if (by_part) {                  /* pieza a pieza: cada una en lugar de la del juego */
             if (slot < 4 && !(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
             g_face_done |= 1u << slot;
@@ -2459,6 +2471,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             }
         }
+        if (sub && !g_nface) mesh_route("entera (cabeza sin piezas)");
         if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1; g_mesh_node = g_node; g_mesh_skipped = 0; }
 
         uint32_t n = 0;

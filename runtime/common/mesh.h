@@ -26,6 +26,8 @@ typedef struct pes6_mesh {
     int alpha;           /* pelo: tarjetas con alfa (alpha test al dibujar) */
     float *morph;        /* <nombre>.morf: PES6_MORPHS * nv * 3 desplazamientos, o NULL */
     const struct pes6_mesh *hair;   /* hair/ o <nombre>_pelo.mesh, dibujada en el mismo sitio */
+    uint32_t *px;        /* textura en memoria (.bin de PC); NULL: <nombre>.png */
+    int tw, th;
     char path[512];
 } pes6_mesh;
 
