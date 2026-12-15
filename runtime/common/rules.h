@@ -3,6 +3,7 @@
 #define PES6_RULES_H
 
 #include <stdio.h>
+#include <stdint.h>
 
 /* Turn on the rules named in <io_root>/rules.txt (one per line) and in PES6_RULES
  * ("no_offside,no_fouls"). Call before the game runs any code. */
@@ -30,5 +31,12 @@ void pes6_match_rate_allow_60(int allow);
 size_t pes6_rules_state(void *buf, int set);
 extern int pes6_match_at_60;          /* the rate of the match being played or the next one: 1 = 60 Hz.
                                        * It changes only while no match is loaded. */
+
+/* The PS2 pad (docs/54). With a gamepad that has a right stick the game gets a PS2 report: real L2 / R2 / L3 / R3 and
+ * the right stick, and its three analog stick Types read the sticks as on PS2 (the left moves, the right makes the
+ * second vector: manual passes, Marseille roulette, lift ball). Without one nothing changes. Set by input.c each pad read. */
+extern int pes6_ps2pad_on;
+extern uint32_t pes6_ps2pad_right;      /* rx | ry << 8, 0x80 centred */
+extern uint32_t pes6_ps2pad_buttons;    /* PES6_PAD_L2 | R2 | L3 | R3 held at this read */
 
 #endif

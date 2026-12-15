@@ -39,7 +39,8 @@ static SDL_Texture *g_texture;
 static SDL_GameController *g_pad;
 static uint32_t g_pixels[480 * 272];
 static uint32_t g_buttons;
-static uint8_t g_lx = 0x80, g_ly = 0x80;
+static uint8_t g_lx = 0x80, g_ly = 0x80, g_rx = 0x80, g_ry = 0x80;
+static int g_has_pad;
 static uint64_t g_last_ns;           /* wall time of the previous vblank */
 static int g_fast;
 static uint64_t g_frames, g_late;
@@ -74,7 +75,8 @@ static void read_input(void) {
     for (size_t i = 0; i < sizeof K / sizeof K[0]; i++)
         if (keys[K[i].key]) b |= K[i].mask;
 
-    g_lx = g_ly = 0x80;
+    g_lx = g_ly = g_rx = g_ry = 0x80;
+    g_has_pad = g_pad != NULL;
     if (g_pad) {
         for (size_t i = 0; i < sizeof P / sizeof P[0]; i++)
             if (SDL_GameControllerGetButton(g_pad, P[i].b)) b |= P[i].mask;
@@ -87,6 +89,10 @@ static void read_input(void) {
                            SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_Y));
         if (SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) b |= PES6_PAD_L2;
         if (SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) b |= PES6_PAD_R2;
+        if (SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_LEFTSTICK)) b |= PES6_PAD_L3;
+        if (SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) b |= PES6_PAD_R3;
+        g_rx = (uint8_t)((SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_RIGHTX) + 32768) >> 8);
+        g_ry = (uint8_t)((SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_RIGHTY) + 32768) >> 8);
         g_lx = (uint8_t)((SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTX) + 32768) >> 8);
         g_ly = (uint8_t)((SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTY) + 32768) >> 8);
     }
@@ -407,6 +413,7 @@ void pes6_window_apply(const pes6_settings *s) {
 int pes6_window_active(void) { return g_active; }
 uint32_t pes6_window_buttons(void) { return g_buttons; }
 uint32_t pes6_window_analog(void) { return (uint32_t)g_lx | ((uint32_t)g_ly << 8); }
+uint32_t pes6_window_right(void) { return g_has_pad ? (uint32_t)g_rx | ((uint32_t)g_ry << 8) : 0xFFFFFFFFu; }
 
 void pes6_window_report(FILE *out) {
     if (!g_active) return;

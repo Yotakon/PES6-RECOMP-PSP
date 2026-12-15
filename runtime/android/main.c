@@ -154,6 +154,7 @@ static uint8_t g_held[256];                   /* the gamepad's buttons held, by 
 static int g_last_key;                        /* the last one to go down, for the menu's gamepad page */
 static int g_axis_l2, g_axis_r2;              /* the analog triggers, pressed */
 static float g_pad_lx, g_pad_ly;              /* left stick, -1..1 */
+static float g_pad_rx, g_pad_ry;              /* right stick, -1..1 (docs/54) */
 static uint32_t g_pad_bits;                   /* hat d-pad and triggers, as PSP buttons */
 static int g_pad_seen;
 static char g_pad_name[64];                   /* a connected gamepad (Device.gamepad, polled), "" none */
@@ -849,6 +850,13 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
                                AMotionEvent_getAxisValue(ev, AMOTION_EVENT_AXIS_GAS, 0));
         g_pad_lx = lx;
         g_pad_ly = ly;
+        {   /* the right stick is Z / RZ on most pads (Xbox, PlayStation) and RX / RY on some */
+            const float zx = AMotionEvent_getAxisValue(ev, AMOTION_EVENT_AXIS_Z, 0), zy = AMotionEvent_getAxisValue(ev, AMOTION_EVENT_AXIS_RZ, 0);
+            const float rx = AMotionEvent_getAxisValue(ev, AMOTION_EVENT_AXIS_RX, 0), ry = AMotionEvent_getAxisValue(ev, AMOTION_EVENT_AXIS_RY, 0);
+            const int z = zx * zx + zy * zy >= rx * rx + ry * ry;
+            g_pad_rx = z ? zx : rx;
+            g_pad_ry = z ? zy : ry;
+        }
         uint32_t b = 0;
         if (hy < -0.5f) b |= 0x0010;
         if (hx > 0.5f)  b |= 0x0020;
@@ -1137,6 +1145,13 @@ static uint32_t android_buttons(void) {
                                        replay_buttons() | (pro_mode() ? pro_buttons(NULL) : 0)));
 }
 extern uint32_t (*pes6_input_extra_analog)(void);
+extern uint32_t (*pes6_input_right_stick)(void);
+/* The PS2 pad's right stick: rx | ry << 8, or all ones with no gamepad seen (rules.c, docs/54). Only in a match: the menus ignore it. */
+static uint32_t android_right_stick(void) {
+    if (!g_pad_seen || !in_match()) return 0xFFFFFFFFu;
+    const int rx = 128 + (int)(fmaxf(-1, fminf(1, g_pad_rx)) * 127.0f), ry = 128 + (int)(fmaxf(-1, fminf(1, g_pad_ry)) * 127.0f);
+    return (uint32_t)rx | (uint32_t)ry << 8;
+}
 static uint32_t android_analog(void) {
     /* Any deflection past the dead zone is a full push in that direction:
      * speed is the dash button's job, not the stick's travel. */
@@ -3820,6 +3835,7 @@ void android_main(struct android_app *app) {
     pes6_input_extra_buttons = android_buttons;
     psp_savedata_chooser = save_menu_run;
     pes6_input_extra_analog = android_analog;
+    pes6_input_right_stick = android_right_stick;
     pes6_mpeg_init();
     pes6_atrac_init();
     pes6_audio_init();

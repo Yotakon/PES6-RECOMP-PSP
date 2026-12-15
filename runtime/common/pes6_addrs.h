@@ -108,6 +108,9 @@ enum {
 #define PES6_PAD_TRIGGERS      0x08AA59D8u   /* u32: ctrl_read turns the stick at full left / right into L2 / R2; +4 its hysteresis */
 #define PES6_PAD_L2            0x40000000u   /* host-side buttons, never given to the game as such (input.c) */
 #define PES6_PAD_R2            0x80000000u
+#define PES6_PAD_L3            0x20000000u   /* host-side too: the PS2 pad's stick clicks (docs/54) */
+#define PES6_PAD_R3            0x10000000u
+#define PES6_STICK_ROWS        0x09098F28u   /* game.ovl: 3 types x 8 slots; where each analog stick Type reads its two vectors from (docs/54) */
 #define PES6_PLAYER_STICK_TYPE 0x08A2F195u   /* u8[0x24 stride] analog stick Type - 1 of each pad (Button Configuration) */
 #define PES6_BALL_OWNER        0x08A2F618u   /* u8 player index of the holder, 0 = loose */
 #define PES6_TEAM_DEFENDS      0x08A2F667u   /* u8[2] 1 if the team defends */

@@ -774,6 +774,65 @@ static void rate_task(void) {
     if (pes6_match_at_60) pes6_sim_force_60();
 }
 
+
+/* ---- the PS2 pad (docs/54) -------------------------------------------------------------------------
+ * ctrl_read gives the game a PS2 report from the PSP's pad: the right stick fixed at centre, and L2 / R2 made up from
+ * the left stick at full push. With a gamepad that has a right stick (input.c sets pes6_ps2pad_on) the report gets the
+ * real thing: L2, R2, L3, R3 and both sticks. The three analog stick Types read the pad blocks through a table the PSP
+ * build changed (Types 2 and 3 move the player with the right stick, which the PSP does not have, and put the gestures on
+ * the left): restored here to the PS2 reading, the left stick moves and the right makes the second vector. */
+int pes6_ps2pad_on;
+uint32_t pes6_ps2pad_right = 0x8080u;
+uint32_t pes6_ps2pad_buttons;
+static int g_ps2pad_log = -1;
+
+static void ctrl_read_ps2(void) {
+    const uint32_t out = psp_cpu.r[6];
+    /* the game's own L2 / R2 from the stick at full left / right stay off: they come from the real triggers */
+    if (pes6_ps2pad_on) psp_write32(PES6_PAD_TRIGGERS, 0);
+    psp_orig_ctrl_read();
+    if (!pes6_ps2pad_on || !out) return;
+    uint8_t lo = psp_read8(out + 2), hi = psp_read8(out + 3);     /* active low: SELECT L3 R3 START up right down left / L2 R2 L1 R1 tri cir cro squ */
+    const uint32_t b = pes6_ps2pad_buttons;
+    if (b & PES6_PAD_L3) lo &= (uint8_t)~0x02u;
+    if (b & PES6_PAD_R3) lo &= (uint8_t)~0x04u;
+    if (b & PES6_PAD_L2) hi &= (uint8_t)~0x01u;
+    if (b & PES6_PAD_R2) hi &= (uint8_t)~0x02u;
+    psp_write8(out + 2, lo);
+    psp_write8(out + 3, hi);
+    psp_write8(out + 4, (uint8_t)(pes6_ps2pad_right & 0xFFu));
+    psp_write8(out + 5, (uint8_t)(pes6_ps2pad_right >> 8 & 0xFFu));
+}
+
+static void stick_dirs_ps2(void) {
+    static const uint32_t row[8] = { 1, 0, 3, 2, 5, 4, 7, 6 };     /* first vector: the left stick (slots 0..3), second: the right (4..7) */
+    if (pes6_ps2pad_on)
+        for (unsigned i = 0; i < 24; i++) psp_write32(PES6_STICK_ROWS + i * 4u, row[i & 7u]);
+    psp_orig_match_input_stick_dirs();
+    if (g_ps2pad_log > 0) {                      /* PES6_PS2PAD_LOG=1: the second vector of pad 0 when it changes */
+        static uint32_t last = ~0u;
+        const uint32_t v = psp_read32(0x090B4110u), m = psp_read32(0x090B4130u);
+        static int last_who = -1, last_state = -1;       /* the state of the player pad 0 controls, when it changes */
+        for (int i = 1; i < PES6_CHARAS; i++) {
+            const uint32_t rec = PES6_PLAYERS + (uint32_t)i * PES6_PLAYER_SIZE;
+            if (psp_read8(rec + PES6_PLAYER_PAD) != 0) continue;
+            const int st = psp_read8(rec + PES6_PLAYER_STATE);
+            if (i != last_who || st != last_state) {
+                fprintf(stderr, "[ps2pad] player %d state %02x  2nd=%04x/%u 1st=%04x/%u\n", i, (unsigned)st,
+                        v & 0xFFFFu, v >> 16 & 0xFFu, m & 0xFFFFu, m >> 16 & 0xFFu);
+                last_who = i; last_state = st;
+            }
+            break;
+        }
+        if (v != last) {
+            last = v;
+            fprintf(stderr, "[ps2pad] on=%d right=%02x,%02x 2nd=%04x mag %u  1st=%04x mag %u\n", pes6_ps2pad_on,
+                    (unsigned)(pes6_ps2pad_right & 0xFF), (unsigned)(pes6_ps2pad_right >> 8 & 0xFF), v & 0xFFFFu, v >> 16 & 0xFFu,
+                    m & 0xFFFFu, m >> 16 & 0xFFu);
+        }
+    }
+}
+
 void pes6_rules_init(const char *io_root) {
     psp_hook_of_default_build = keep_mod_data;
     psp_hook_frustum_cull_box = frustum_cull_box;
@@ -784,6 +843,9 @@ void pes6_rules_init(const char *io_root) {
     psp_hook_setpiece_charge = setpiece_charge;
     psp_hook_throw_in_charge = throw_in_charge;
     psp_hook_chara_command_from_pad_r2 = command_r2_window;
+    psp_hook_ctrl_read = ctrl_read_ps2;
+    psp_hook_match_input_stick_dirs = stick_dirs_ps2;
+    g_ps2pad_log = getenv("PES6_PS2PAD_LOG") != NULL;
     psp_hook_screen_fade = screen_fade_scaled;
     const char *sl = getenv("PES6_SHOT_LOG");
     g_shot_log = sl && *sl == '1';

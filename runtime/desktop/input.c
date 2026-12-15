@@ -30,6 +30,7 @@
 #include "ge.h"
 #include "pes6_addrs.h"
 #include "window.h"
+#include "rules.h"
 
 #include <stdio.h>
 #include <signal.h>
@@ -63,6 +64,10 @@ static uint64_t g_reads;
  * its buttons are ORed with the script's and the window's. */
 uint32_t (*pes6_input_extra_buttons)(void);
 uint32_t (*pes6_input_extra_analog)(void);     /* lx | ly << 8, 0x80 = centred */
+/* A gamepad with a right stick: rx | ry << 8 (0x80 centred), or PES6_NO_RIGHT_STICK when none is connected. The game
+ * then gets a PS2 pad (rules.c, docs/54). */
+#define PES6_NO_RIGHT_STICK 0xFFFFFFFFu
+uint32_t (*pes6_input_right_stick)(void);
 
 static const char *parse_when(const char *s, when_t *w) {
     char *end;
@@ -164,6 +169,20 @@ static uint32_t analog_at(uint64_t vblank, uint32_t otherwise) {
     return g_analog_when.fired && g_reads < g_analog_when.fired_read + g_analog_reads ? g_analog_value : otherwise;
 }
 
+/* PES6_ANALOG_R=<when>,<reads>,<rx>,<ry>[;...] (tests): the right stick held there, like PES6_ANALOG's; it also turns the PS2
+ * pad on. PES6_PS2PAD=0 keeps the PSP pad, =1 turns the PS2 pad on with the right stick centred. */
+#define MAX_ANALOG_R 512
+static struct { when_t when; uint32_t reads, value; } g_analog_r[MAX_ANALOG_R];
+static int g_analog_r_n, g_ps2pad_env = -1;
+static uint32_t analog_r_at(uint64_t vblank, uint32_t otherwise) {
+    uint32_t v = otherwise;
+    for (int i = 0; i < g_analog_r_n; i++) {
+        when_fires(&g_analog_r[i].when, vblank);
+        if (g_analog_r[i].when.fired && g_reads < g_analog_r[i].when.fired_read + g_analog_r[i].reads) v = g_analog_r[i].value;
+    }
+    return v;
+}
+
 /* PES6_FLOW_TEST=<when>:<action>,... (tests): run Flow's actions (flow.c) from a script. */
 #define MAX_FLOW_TEST 16
 static when_t g_flow_test[MAX_FLOW_TEST];
@@ -190,13 +209,18 @@ static void hle_CtrlRead(void) {
         buttons = pes6_flow_step(buttons, &analog);
         /* The PSP has no L2 or R2, but the game's ctrl_read makes them from the stick at full
          * left or right while PES6_PAD_TRIGGERS is set (docs/36 §6): arm it for this read. */
-        if (buttons & (PES6_PAD_L2 | PES6_PAD_R2)) {
+        uint32_t right = pes6_input_right_stick ? pes6_input_right_stick() : pes6_window_right();
+        right = analog_r_at(vblank, right);
+        pes6_ps2pad_on = g_ps2pad_env == 0 ? 0 : (g_ps2pad_env > 0 || g_analog_r_n > 0 || right != PES6_NO_RIGHT_STICK);
+        pes6_ps2pad_right = right == PES6_NO_RIGHT_STICK ? 0x8080u : right;
+        pes6_ps2pad_buttons = buttons & (PES6_PAD_L2 | PES6_PAD_R2 | PES6_PAD_L3 | PES6_PAD_R3);
+        if (!pes6_ps2pad_on && (buttons & (PES6_PAD_L2 | PES6_PAD_R2))) {
             psp_write32(PES6_PAD_TRIGGERS, 1);
             psp_write32(PES6_PAD_TRIGGERS + 4, 0);
             analog = (analog & 0xFF00u) | (buttons & PES6_PAD_R2 ? 0xFFu : 0x00u);
         }
         psp_write32(pad, (uint32_t)psp_time_usec());
-        psp_write32(pad + 4, buttons & ~(PES6_PAD_L2 | PES6_PAD_R2));
+        psp_write32(pad + 4, buttons & ~(PES6_PAD_L2 | PES6_PAD_R2 | PES6_PAD_L3 | PES6_PAD_R3));
         psp_write32(pad + 8, analog);
         psp_write32(pad + 12, 0);
     }
@@ -210,6 +234,17 @@ void pes6_input_init(void) {
     const char *rest = an && *an ? parse_when(an, &g_analog_when) : NULL;
     if (rest && sscanf(rest, ",%u,%u,%u", &g_analog_reads, &lx, &ly) == 3) g_analog_value = (lx & 0xFF) | (ly & 0xFF) << 8;
     else g_analog_reads = 0;
+    const char *pp = getenv("PES6_PS2PAD");
+    if (pp && *pp) g_ps2pad_env = atoi(pp) != 0;
+    for (const char *t = getenv("PES6_ANALOG_R"); t && *t && g_analog_r_n < MAX_ANALOG_R; ) {
+        unsigned rx = 128, ry = 128, reads = 0;
+        const char *end = parse_when(t, &g_analog_r[g_analog_r_n].when);
+        if (!end || sscanf(end, ",%u,%u,%u", &reads, &rx, &ry) != 3) { fprintf(stderr, "PES6_ANALOG_R: cannot parse '%s'\n", t); break; }
+        g_analog_r[g_analog_r_n].reads = reads;
+        g_analog_r[g_analog_r_n++].value = (rx & 0xFF) | (ry & 0xFF) << 8;
+        t = strchr(end, ';');
+        if (t) t++;
+    }
     for (const char *t = getenv("PES6_FLOW_TEST"); t && *t && g_flow_test_n < MAX_FLOW_TEST; ) {
         const char *end = parse_when(t, &g_flow_test[g_flow_test_n]);
         if (!end || *end != ':') break;

@@ -16,6 +16,7 @@ int pes6_window_active(void);
 /* Current pad state: PSP button mask, and the analog stick as lx | ly << 8. */
 uint32_t pes6_window_buttons(void);
 uint32_t pes6_window_analog(void);
+uint32_t pes6_window_right(void);   /* the right stick as rx | ry << 8, or 0xFFFFFFFF with no gamepad (docs/54) */
 
 void pes6_window_report(FILE *out);
 
@@ -35,6 +36,7 @@ void pes6_window_apply(const pes6_settings *settings);   /* after the menu */
 #define pes6_window_active() 0
 #define pes6_window_buttons() 0u
 #define pes6_window_analog() 0x8080u
+#define pes6_window_right() 0xFFFFFFFFu
 #define pes6_window_report(out) ((void)(out))
 #define pes6_window_launcher(v, n, cap, sel, s, mods, audio) (-1)
 #endif

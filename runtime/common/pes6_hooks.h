@@ -98,3 +98,12 @@ PES6_HOOK(hand_select, "EBOOT.elf", 0x088485D4u, "player: picks the fixed hand m
 /* the match's weather and light as the scene takes them: a0 0x089F5F70, a1 weather (0 clear, 1 rain,
  * 2 snow) 0x089F5F75, a2 and a3 the two after it. weather.c picks a winter exhibition's there */
 PES6_HOOK(scene3d_set_flags, "EBOOT.elf", 0x088390A4u, "match: weather, night and crowd of the scene")
+
+/* The PSP pad as the game's PS2-style report (a2 = 32 bytes: [2..3] the buttons, active low, [4] [5] the right
+ * stick, [6] [7] the left). The PSP has no right stick and fakes L2 / R2 from the left; rules.c puts a gamepad's
+ * real ones in (docs/54) */
+PES6_HOOK(ctrl_read, "EBOOT.elf", 0x08994E68u, "pad: the PSP pad as a PS2 report")
+/* Each pad's two stick vectors (0x090B4130 movement, 0x090B4110 the second one) from its analog stick Type through
+ * the table at 0x09098F28 (3 rows x 8 slots). The PSP's Types 2 and 3 take the movement from the right stick and the
+ * gestures from the left; rules.c restores the PS2 reading when a gamepad has a right stick (docs/54) */
+PES6_HOOK(match_input_stick_dirs, "game.ovl", 0x08DBBEE0u, "match: each pad's stick vectors from its type")
