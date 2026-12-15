@@ -1,0 +1,930 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+env: PES6_PS2BODY
+env: PES6_SLOW_LOG
+[lang] English (from the locale en)
+gpu: Android Emulator OpenGL ES Translator (Google SwiftShader) -> automatic resolution up to x2
+ge_gl: fill-rate options 0x7
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[ps2body] cuerpos PS2 enteros: modelo del kit, piezas de PS2, textura del juego
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt)
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1074.vif: 86 trozos, 364 grupos, 3798 vertices, 4492 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1015.vif: 86 trozos, 363 grupos, 3840 vertices, 4632 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1019.vif: 87 trozos, 365 grupos, 3839 vertices, 4629 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1105.vif: 94 trozos, 370 grupos, 3886 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1107.vif: 87 trozos, 363 grupos, 3844 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1000.vif: 86 trozos, 362 grupos, 3797 vertices, 4497 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1115.vif: 93 trozos, 368 grupos, 3880 vertices, 4627 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1083.vif: 86 trozos, 362 grupos, 3802 vertices, 4482 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1067.vif: 87 trozos, 366 grupos, 3820 vertices, 4622 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1131.vif: 88 trozos, 365 grupos, 3849 vertices, 4625 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1008.vif: 84 trozos, 350 grupos, 3808 vertices, 4444 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1013.vif: 86 trozos, 364 grupos, 3828 vertices, 4504 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1090.vif: 86 trozos, 359 grupos, 3797 vertices, 4499 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1036.vif: 86 trozos, 362 grupos, 3825 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1108.vif: 86 trozos, 363 grupos, 3828 vertices, 4624 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1054.vif: 86 trozos, 361 grupos, 3824 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1025.vif: 87 trozos, 362 grupos, 3864 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1123.vif: 88 trozos, 366 grupos, 3840 vertices, 4634 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1044.vif: 89 trozos, 365 grupos, 3852 vertices, 4623 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1081.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1109.vif: 93 trozos, 367 grupos, 3882 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1088.vif: 88 trozos, 366 grupos, 3840 vertices, 4634 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1128.vif: 89 trozos, 366 grupos, 3866 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1060.vif: 86 trozos, 364 grupos, 3795 vertices, 4497 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1101.vif: 86 trozos, 364 grupos, 3794 vertices, 4498 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1064.vif: 88 trozos, 367 grupos, 3838 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1046.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1071.vif: 86 trozos, 363 grupos, 3832 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1084.vif: 85 trozos, 357 grupos, 3802 vertices, 4489 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body0996.vif: 87 trozos, 365 grupos, 3820 vertices, 4529 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1037.vif: 87 trozos, 366 grupos, 3820 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1103.vif: 86 trozos, 362 grupos, 3813 vertices, 4501 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1093.vif: 87 trozos, 363 grupos, 3842 vertices, 4618 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1138.vif: 86 trozos, 352 grupos, 3819 vertices, 4602 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1091.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1137.vif: 88 trozos, 366 grupos, 3841 vertices, 4615 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1028.vif: 86 trozos, 362 grupos, 3832 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1058.vif: 86 trozos, 359 grupos, 3794 vertices, 4490 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1117.vif: 19 trozos, 119 grupos, 1704 vertices, 1749 triangulos, 3 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1053.vif: 86 trozos, 359 grupos, 3834 vertices, 4490 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1136.vif: 90 trozos, 368 grupos, 3853 vertices, 4643 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1104.vif: 93 trozos, 369 grupos, 3886 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1139.vif: 93 trozos, 367 grupos, 3877 vertices, 4629 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1116.vif: 21 trozos, 74 grupos, 1915 vertices, 2163 triangulos, 3 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1038.vif: 88 trozos, 365 grupos, 3835 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1004.vif: 88 trozos, 358 grupos, 3764 vertices, 4477 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1075.vif: 87 trozos, 365 grupos, 3851 vertices, 4633 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1050.vif: 94 trozos, 372 grupos, 3878 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1011.vif: 86 trozos, 361 grupos, 3795 vertices, 4499 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1022.vif: 86 trozos, 363 grupos, 3794 vertices, 4487 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1024.vif: 87 trozos, 366 grupos, 3820 vertices, 4626 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1077.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1112.vif: 88 trozos, 365 grupos, 3842 vertices, 4631 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1014.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1063.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1100.vif: 86 trozos, 362 grupos, 3799 vertices, 4501 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body0997.vif: 87 trozos, 368 grupos, 3820 vertices, 4528 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1097.vif: 82 trozos, 342 grupos, 3757 vertices, 4425 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1012.vif: 94 trozos, 372 grupos, 3879 vertices, 4640 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1113.vif: 89 trozos, 365 grupos, 3852 vertices, 4623 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1032.vif: 86 trozos, 359 grupos, 3794 vertices, 4489 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1034.vif: 86 trozos, 366 grupos, 3781 vertices, 4459 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1110.vif: 86 trozos, 353 grupos, 3797 vertices, 4495 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1121.vif: 89 trozos, 366 grupos, 3860 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1070.vif: 88 trozos, 367 grupos, 3838 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1085.vif: 87 trozos, 367 grupos, 3817 vertices, 4613 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1126.vif: 87 trozos, 366 grupos, 3825 vertices, 4628 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1127.vif: 87 trozos, 366 grupos, 3814 vertices, 4613 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1040.vif: 83 trozos, 343 grupos, 3788 vertices, 4446 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1042.vif: 87 trozos, 366 grupos, 3814 vertices, 4613 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1089.vif: 86 trozos, 363 grupos, 3794 vertices, 4487 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1086.vif: 89 trozos, 365 grupos, 3852 vertices, 4623 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1135.vif: 89 trozos, 367 grupos, 3865 vertices, 4640 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1072.vif: 86 trozos, 363 grupos, 3832 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1141.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1073.vif: 86 trozos, 362 grupos, 3799 vertices, 4494 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1066.vif: 89 trozos, 358 grupos, 3852 vertices, 4620 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1001.vif: 86 trozos, 355 grupos, 3831 vertices, 4638 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1005.vif: 87 trozos, 366 grupos, 3818 vertices, 4513 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1096.vif: 82 trozos, 342 grupos, 3756 vertices, 4423 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1059.vif: 87 trozos, 368 grupos, 3838 vertices, 4634 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1119.vif: 86 trozos, 362 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1007.vif: 86 trozos, 361 grupos, 3812 vertices, 4511 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1095.vif: 87 trozos, 361 grupos, 3842 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1027.vif: 93 trozos, 367 grupos, 3882 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body0999.vif: 87 trozos, 370 grupos, 3820 vertices, 4530 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1021.vif: 88 trozos, 366 grupos, 3833 vertices, 4610 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1111.vif: 94 trozos, 372 grupos, 3879 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1094.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1006.vif: 86 trozos, 362 grupos, 3806 vertices, 4492 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1092.vif: 86 trozos, 361 grupos, 3824 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1010.vif: 86 trozos, 367 grupos, 3704 vertices, 4234 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1026.vif: 86 trozos, 376 grupos, 3839 vertices, 4641 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1055.vif: 86 trozos, 359 grupos, 3794 vertices, 4489 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1099.vif: 82 trozos, 342 grupos, 3757 vertices, 4424 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1129.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1069.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1125.vif: 89 trozos, 366 grupos, 3866 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1041.vif: 94 trozos, 370 grupos, 3883 vertices, 4631 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1080.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1120.vif: 89 trozos, 366 grupos, 3860 vertices, 4640 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1047.vif: 86 trozos, 364 grupos, 3794 vertices, 4498 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1114.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1062.vif: 86 trozos, 363 grupos, 3823 vertices, 4610 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1016.vif: 87 trozos, 360 grupos, 3872 vertices, 4666 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1003.vif: 87 trozos, 362 grupos, 3858 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1009.vif: 86 trozos, 364 grupos, 3793 vertices, 4492 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1051.vif: 86 trozos, 359 grupos, 3797 vertices, 4497 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1049.vif: 86 trozos, 363 grupos, 3823 vertices, 4616 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1056.vif: 86 trozos, 362 grupos, 3797 vertices, 4496 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1061.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1132.vif: 86 trozos, 363 grupos, 3832 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1033.vif: 86 trozos, 361 grupos, 3797 vertices, 4501 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1057.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1122.vif: 89 trozos, 364 grupos, 3860 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1052.vif: 87 trozos, 363 grupos, 3839 vertices, 4607 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1020.vif: 86 trozos, 362 grupos, 3799 vertices, 4497 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1031.vif: 88 trozos, 366 grupos, 3833 vertices, 4610 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1124.vif: 89 trozos, 366 grupos, 3860 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body0998.vif: 87 trozos, 367 grupos, 3820 vertices, 4531 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1098.vif: 82 trozos, 342 grupos, 3756 vertices, 4419 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1065.vif: 88 trozos, 369 grupos, 3849 vertices, 4646 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1002.vif: 87 trozos, 360 grupos, 3856 vertices, 4635 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1118.vif: 13 trozos, 139 grupos, 1068 vertices, 1225 triangulos, 3 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1030.vif: 86 trozos, 359 grupos, 3809 vertices, 4504 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1140.vif: 95 trozos, 365 grupos, 3885 vertices, 4616 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1023.vif: 88 trozos, 366 grupos, 3830 vertices, 4610 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1029.vif: 87 trozos, 363 grupos, 3848 vertices, 4627 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1106.vif: 86 trozos, 361 grupos, 3826 vertices, 4620 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1143.vif: 89 trozos, 366 grupos, 3866 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1082.vif: 87 trozos, 368 grupos, 3809 vertices, 4511 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1043.vif: 87 trozos, 363 grupos, 3842 vertices, 4618 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1017.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1130.vif: 89 trozos, 365 grupos, 3876 vertices, 4657 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1078.vif: 86 trozos, 361 grupos, 3824 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1144.vif: 89 trozos, 366 grupos, 3866 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1079.vif: 87 trozos, 363 grupos, 3842 vertices, 4618 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1087.vif: 88 trozos, 366 grupos, 3840 vertices, 4634 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1018.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1045.vif: 89 trozos, 367 grupos, 3854 vertices, 4627 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1068.vif: 87 trozos, 366 grupos, 3820 vertices, 4623 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1102.vif: 86 trozos, 362 grupos, 3809 vertices, 4499 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1039.vif: 94 trozos, 374 grupos, 3887 vertices, 4632 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1142.vif: 89 trozos, 367 grupos, 3838 vertices, 4602 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1076.vif: 86 trozos, 362 grupos, 3798 vertices, 4490 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1134.vif: 89 trozos, 364 grupos, 3876 vertices, 4663 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1035.vif: 87 trozos, 366 grupos, 3821 vertices, 4529 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1133.vif: 89 trozos, 365 grupos, 3901 vertices, 4675 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1048.vif: 87 trozos, 362 grupos, 3864 vertices, 4648 triangulos, 11 nodos
+[vif] 149 modelo(s) VIF de PS2 en /storage/emulated/0/PES6Recomp/mods
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/models/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_gl: internal resolution 480x272, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[audio] started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 480x272
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4502 4533)
+[slow] 114.7 ms: game 2.5, waiting for the GE 8.5, present cpu 0.0, present blocked 0.0, other 103.7, GE thread busy 1012.3 (scene 0 frame 2)
+[slow] 89.2 ms: game 0.2, waiting for the GE 89.0, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 0.0 (scene 0 frame 3)
+[slow] 90.3 ms: game 0.4, waiting for the GE 89.7, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 0 frame 5)
+[slow] 46.0 ms: game 0.8, waiting for the GE 8.1, present cpu 0.0, present blocked 0.0, other 37.1, GE thread busy 5.4 (scene 0 frame 10)
+[slow] 721.4 ms: game 0.6, waiting for the GE 693.5, present cpu 0.0, present blocked 0.0, other 27.3, GE thread busy 381.1 (scene 1 frame 6)
+[slow] 67.2 ms: game 0.5, waiting for the GE 66.7, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 1 frame 62)
+[slow] 95.3 ms: game 0.6, waiting for the GE 78.3, present cpu 0.0, present blocked 0.0, other 16.5, GE thread busy 0.0 (scene 1 frame 63)
+[slow] 89.6 ms: game 0.4, waiting for the GE 89.3, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 35.2 (scene 1 frame 118)
+[slow] 112.8 ms: game 0.4, waiting for the GE 27.8, present cpu 0.0, present blocked 0.0, other 84.6, GE thread busy 19.8 (scene 1 frame 122)
+[slow] 40.3 ms: game 0.4, waiting for the GE 9.1, present cpu 0.0, present blocked 0.0, other 30.7, GE thread busy 4.8 (scene 2 frame 18)
+[slow] 112.3 ms: game 0.5, waiting for the GE 111.7, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 2 frame 32)
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+[audio] 4 cuts (a channel ran dry)
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+[slow] 58.5 ms: game 4.6, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 53.9, GE thread busy 4.5 (scene 2 frame 53)
+[slow] 40.6 ms: game 1.1, waiting for the GE 8.5, present cpu 0.0, present blocked 0.0, other 31.0, GE thread busy 6.9 (scene 2 frame 54)
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+[slow] 98.8 ms: game 0.9, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 98.0, GE thread busy 0.0 (scene 2 frame 70)
+[slow] 418.3 ms: game 1.4, waiting for the GE 386.6, present cpu 0.0, present blocked 0.0, other 30.3, GE thread busy 287.3 (scene 2 frame 71)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.5/93.1 (65); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 40.4 ms: game 2.1, waiting for the GE 0.1, present cpu 0.0, present blocked 0.0, other 38.1, GE thread busy 21.0 (scene 2 frame 87)
+[slow] 40.6 ms: game 0.2, waiting for the GE 40.5, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 2 frame 130)
+[slow] 55.6 ms: game 1.2, waiting for the GE 3.5, present cpu 0.0, present blocked 0.0, other 50.8, GE thread busy 13.8 (scene 2 frame 178)
+[slow] 42.1 ms: game 0.5, waiting for the GE 22.7, present cpu 0.0, present blocked 0.0, other 18.8, GE thread busy 9.9 (scene 2 frame 179)
+[slow] 52.0 ms: game 0.3, waiting for the GE 19.6, present cpu 0.0, present blocked 0.0, other 32.1, GE thread busy 10.5 (scene 2 frame 183)
+[fps] 37.1  (scene 2 frame 247) worst 418 ms, 5 over 50 ms; GE thread 34%, game waits for it 14.4 ms/frame; rss 323 MB
+[audio] 2 cuts (a channel ran dry)
+[slow] 173.5 ms: game 0.5, waiting for the GE 173.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 2 frame 283)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/8.7 (4); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 65.0 ms: game 1.4, waiting for the GE 33.2, present cpu 0.0, present blocked 0.0, other 30.4, GE thread busy 26.4 (scene 2 frame 344)
+[fps] 38.7  (scene 2 frame 448) worst 173 ms, 2 over 50 ms; GE thread 33%, game waits for it 14.2 ms/frame; rss 323 MB
+[audio] 1 cuts (a channel ran dry)
+[slow] 268.3 ms: game 0.7, waiting for the GE 255.4, present cpu 0.0, present blocked 0.0, other 12.2, GE thread busy 0.0 (scene 2 frame 495)
+[slow] 158.6 ms: game 0.2, waiting for the GE 158.4, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 75.2 (scene 2 frame 558)
+[slow] 443.9 ms: game 0.5, waiting for the GE 434.8, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 189.9 (scene 3 frame 1)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/9.4 (5); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 42.7 ms: game 0.5, waiting for the GE 13.5, present cpu 0.0, present blocked 0.0, other 28.8, GE thread busy 13.5 (scene 3 frame 67)
+[fps] 37.4  (scene 3 frame 107) worst 444 ms, 3 over 50 ms; GE thread 36%, game waits for it 16.1 ms/frame; rss 324 MB
+[audio] 2 cuts (a channel ran dry)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/4.0 (32); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 44.0  (scene 3 frame 328) worst 36 ms, 0 over 50 ms; GE thread 41%, game waits for it 13.5 ms/frame; rss 324 MB
+[audio] 1 cuts (a channel ran dry)
+[slow] 379.5 ms: game 2.0, waiting for the GE 357.8, present cpu 0.0, present blocked 0.0, other 19.8, GE thread busy 11.9 (scene 3 frame 336)
+[slow] 301.6 ms: game 0.5, waiting for the GE 297.8, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 0.0 (scene 3 frame 337)
+[slow] 46.5 ms: game 4.8, waiting for the GE 14.7, present cpu 0.0, present blocked 0.0, other 27.0, GE thread busy 6.2 (scene 4 frame 3)
+[slow] 599.4 ms: game 6.6, waiting for the GE 578.8, present cpu 0.0, present blocked 0.0, other 14.0, GE thread busy 553.1 (scene 4 frame 39)
+[slow] 170.2 ms: game 0.5, waiting for the GE 169.7, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 148.1 (scene 4 frame 42)
+[fps] 32.9  (scene 4 frame 191) worst 599 ms, 4 over 50 ms; GE thread 48%, game waits for it 18.2 ms/frame; rss 331 MB
+[audio] 6 cuts (a channel ran dry)
+[slow] 72.6 ms: game 0.3, waiting for the GE 72.3, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 282)
+[slow] 47.9 ms: game 1.1, waiting for the GE 19.3, present cpu 0.0, present blocked 0.0, other 27.5, GE thread busy 9.8 (scene 4 frame 306)
+[slow] 45.8 ms: game 0.4, waiting for the GE 45.4, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 6.6 (scene 4 frame 355)
+[slow] 41.1 ms: game 0.7, waiting for the GE 7.2, present cpu 0.0, present blocked 0.0, other 33.3, GE thread busy 15.6 (scene 4 frame 365)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.7/357.5 (99); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 48.0 ms: game 1.2, waiting for the GE 1.4, present cpu 0.0, present blocked 0.0, other 45.4, GE thread busy 24.1 (scene 4 frame 384)
+[fps] 38.5  (scene 4 frame 388) worst 72 ms, 1 over 50 ms; GE thread 34%, game waits for it 13.3 ms/frame; rss 332 MB
+[slow] 40.3 ms: game 2.2, waiting for the GE 1.7, present cpu 0.0, present blocked 0.0, other 36.3, GE thread busy 11.6 (scene 4 frame 406)
+[slow] 41.9 ms: game 1.1, waiting for the GE 0.2, present cpu 0.0, present blocked 0.0, other 40.7, GE thread busy 14.2 (scene 4 frame 534)
+[fps] 38.1  (scene 4 frame 582) worst 41 ms, 0 over 50 ms; GE thread 35%, game waits for it 13.6 ms/frame; rss 332 MB
+[slow] 45.6 ms: game 0.7, waiting for the GE 33.3, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 5.2 (scene 4 frame 680)
+[slow] 40.6 ms: game 0.9, waiting for the GE 31.7, present cpu 0.0, present blocked 0.0, other 8.0, GE thread busy 0.0 (scene 4 frame 688)
+[fps] 37.3  (scene 4 frame 770) worst 45 ms, 0 over 50 ms; GE thread 42%, game waits for it 16.7 ms/frame; rss 332 MB
+[slow] 42.9 ms: game 0.4, waiting for the GE 42.2, present cpu 0.0, present blocked 0.0, other 0.3, GE thread busy 10.8 (scene 4 frame 793)
+[slow] 40.7 ms: game 0.5, waiting for the GE 40.2, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 10.9 (scene 4 frame 799)
+[slow] 41.5 ms: game 0.8, waiting for the GE 23.7, present cpu 0.0, present blocked 0.0, other 17.1, GE thread busy 0.0 (scene 4 frame 809)
+[slow] 111.2 ms: game 0.6, waiting for the GE 92.3, present cpu 0.0, present blocked 0.0, other 18.2, GE thread busy 0.0 (scene 4 frame 838)
+[slow] 109.0 ms: game 0.7, waiting for the GE 103.7, present cpu 0.0, present blocked 0.0, other 4.6, GE thread busy 0.0 (scene 4 frame 839)
+[slow] 40.3 ms: game 2.3, waiting for the GE 21.7, present cpu 0.0, present blocked 0.0, other 16.3, GE thread busy 0.0 (scene 4 frame 840)
+[slow] 46.9 ms: game 1.0, waiting for the GE 21.5, present cpu 0.0, present blocked 0.0, other 24.4, GE thread busy 32.4 (scene 4 frame 846)
+[slow] 41.0 ms: game 0.8, waiting for the GE 40.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 17.4 (scene 4 frame 847)
+[slow] 46.8 ms: game 1.8, waiting for the GE 1.8, present cpu 0.0, present blocked 0.0, other 43.2, GE thread busy 22.2 (scene 4 frame 871)
+[slow] 72.9 ms: game 0.8, waiting for the GE 59.2, present cpu 0.0, present blocked 0.0, other 12.9, GE thread busy 0.0 (scene 4 frame 907)
+[slow] 68.8 ms: game 0.7, waiting for the GE 64.9, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 6.3 (scene 4 frame 910)
+[slow] 43.1 ms: game 0.5, waiting for the GE 42.7, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 919)
+[slow] 44.5 ms: game 0.8, waiting for the GE 41.6, present cpu 0.0, present blocked 0.0, other 2.1, GE thread busy 0.0 (scene 4 frame 920)
+[slow] 67.7 ms: game 1.1, waiting for the GE 56.5, present cpu 0.0, present blocked 0.0, other 10.1, GE thread busy 0.0 (scene 4 frame 923)
+[slow] 43.9 ms: game 2.0, waiting for the GE 31.6, present cpu 0.0, present blocked 0.0, other 10.3, GE thread busy 0.0 (scene 4 frame 926)
+[slow] 41.8 ms: game 1.5, waiting for the GE 17.4, present cpu 0.0, present blocked 0.0, other 23.0, GE thread busy 0.0 (scene 4 frame 927)
+[slow] 44.6 ms: game 1.0, waiting for the GE 28.6, present cpu 0.0, present blocked 0.0, other 14.9, GE thread busy 0.0 (scene 4 frame 929)
+[slow] 54.2 ms: game 0.7, waiting for the GE 44.6, present cpu 0.0, present blocked 0.0, other 8.9, GE thread busy 0.0 (scene 4 frame 933)
+[slow] 41.5 ms: game 1.6, waiting for the GE 38.2, present cpu 0.0, present blocked 0.0, other 1.6, GE thread busy 0.0 (scene 4 frame 935)
+[slow] 40.9 ms: game 0.9, waiting for the GE 30.4, present cpu 0.0, present blocked 0.0, other 9.6, GE thread busy 0.0 (scene 4 frame 936)
+[slow] 42.0 ms: game 0.7, waiting for the GE 39.5, present cpu 0.0, present blocked 0.0, other 1.7, GE thread busy 0.0 (scene 4 frame 938)
+[fps] 31.0  (scene 4 frame 941) worst 112 ms, 6 over 50 ms; GE thread 29%, game waits for it 21.3 ms/frame; rss 332 MB
+[slow] 47.1 ms: game 1.1, waiting for the GE 26.0, present cpu 0.0, present blocked 0.0, other 19.9, GE thread busy 9.9 (scene 4 frame 945)
+[slow] 45.0 ms: game 1.7, waiting for the GE 25.5, present cpu 0.0, present blocked 2.5, other 15.3, GE thread busy 27.1 (scene 4 frame 955)
+[slow] 45.0 ms: game 1.6, waiting for the GE 2.0, present cpu 0.0, present blocked 0.0, other 41.4, GE thread busy 15.4 (scene 4 frame 961)
+[slow] 40.0 ms: game 1.5, waiting for the GE 0.3, present cpu 0.0, present blocked 0.0, other 38.2, GE thread busy 15.1 (scene 4 frame 963)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.5/18.5 (145); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 50.5 ms: game 0.4, waiting for the GE 23.6, present cpu 0.0, present blocked 0.0, other 26.5, GE thread busy 31.6 (scene 4 frame 980)
+[slow] 44.8 ms: game 0.9, waiting for the GE 36.8, present cpu 0.0, present blocked 18446744073709.6, other 7.0, GE thread busy 11.5 (scene 4 frame 981)
+[slow] 59.7 ms: game 1.9, waiting for the GE 30.1, present cpu 0.0, present blocked 0.0, other 27.7, GE thread busy 14.2 (scene 4 frame 1044)
+[slow] 50.7 ms: game 1.1, waiting for the GE 49.5, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 4 frame 1045)
+[slow] 68.8 ms: game 0.5, waiting for the GE 67.8, present cpu 0.0, present blocked 0.0, other 0.6, GE thread busy 0.0 (scene 4 frame 1120)
+[slow] 41.8 ms: game 1.6, waiting for the GE 29.3, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 0.0 (scene 4 frame 1121)
+[fps] 35.1  (scene 4 frame 1125) worst 68 ms, 2 over 50 ms; GE thread 37%, game waits for it 16.1 ms/frame; rss 333 MB
+[slow] 49.3 ms: game 1.3, waiting for the GE 34.0, present cpu 0.0, present blocked 0.0, other 14.1, GE thread busy 14.7 (scene 4 frame 1126)
+[slow] 63.4 ms: game 0.9, waiting for the GE 50.6, present cpu 0.0, present blocked 0.0, other 11.9, GE thread busy 0.0 (scene 4 frame 1127)
+[slow] 44.4 ms: game 0.5, waiting for the GE 20.2, present cpu 0.0, present blocked 0.0, other 23.7, GE thread busy 16.4 (scene 4 frame 1155)
+[slow] 45.6 ms: game 1.1, waiting for the GE 14.6, present cpu 0.0, present blocked 0.0, other 29.9, GE thread busy 31.2 (scene 4 frame 1160)
+[slow] 65.6 ms: game 2.1, waiting for the GE 38.7, present cpu 0.0, present blocked 0.0, other 24.8, GE thread busy 23.4 (scene 4 frame 1162)
+[fps] 34.9  (scene 4 frame 1303) worst 65 ms, 2 over 50 ms; GE thread 35%, game waits for it 17.5 ms/frame; rss 333 MB
+[slow] 61.7 ms: game 0.8, waiting for the GE 18.2, present cpu 0.0, present blocked 0.0, other 42.7, GE thread busy 22.6 (scene 4 frame 1380)
+[slow] 47.5 ms: game 0.8, waiting for the GE 46.1, present cpu 0.0, present blocked 0.0, other 0.5, GE thread busy 0.0 (scene 4 frame 1401)
+[slow] 42.2 ms: game 9.6, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 32.6, GE thread busy 30.4 (scene 4 frame 1443)
+[slow] 84.2 ms: game 2.3, waiting for the GE 67.5, present cpu 0.0, present blocked 0.0, other 14.4, GE thread busy 13.7 (scene 4 frame 1444)
+[slow] 41.1 ms: game 0.5, waiting for the GE 33.9, present cpu 0.0, present blocked 0.0, other 6.7, GE thread busy 0.0 (scene 4 frame 1476)
+[fps] 35.3  (scene 4 frame 1485) worst 84 ms, 2 over 50 ms; GE thread 35%, game waits for it 17.3 ms/frame; rss 334 MB
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.4/37.6 (255); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 41.8 ms: game 1.3, waiting for the GE 5.6, present cpu 0.0, present blocked 0.0, other 34.9, GE thread busy 10.0 (scene 4 frame 1576)
+[slow] 45.4 ms: game 0.6, waiting for the GE 12.4, present cpu 0.0, present blocked 0.0, other 32.4, GE thread busy 7.8 (scene 4 frame 1622)
+[slow] 46.3 ms: game 0.9, waiting for the GE 23.0, present cpu 0.0, present blocked 0.0, other 22.4, GE thread busy 9.4 (scene 4 frame 1624)
+[slow] 43.6 ms: game 2.3, waiting for the GE 2.7, present cpu 0.0, present blocked 0.0, other 38.6, GE thread busy 9.5 (scene 4 frame 1625)
+[slow] 43.0 ms: game 0.5, waiting for the GE 31.0, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 0.0 (scene 4 frame 1662)
+[fps] 38.9  (scene 4 frame 1684) worst 46 ms, 0 over 50 ms; GE thread 33%, game waits for it 13.6 ms/frame; rss 335 MB
+[slow] 42.6 ms: game 1.2, waiting for the GE 35.7, present cpu 0.0, present blocked 0.0, other 5.7, GE thread busy 0.0 (scene 4 frame 1753)
+[slow] 72.8 ms: game 1.1, waiting for the GE 10.2, present cpu 0.0, present blocked 0.0, other 61.5, GE thread busy 0.0 (scene 4 frame 1755)
+[slow] 41.8 ms: game 1.4, waiting for the GE 27.3, present cpu 0.0, present blocked 0.0, other 13.0, GE thread busy 0.0 (scene 4 frame 1756)
+[slow] 67.8 ms: game 1.4, waiting for the GE 31.2, present cpu 0.0, present blocked 0.0, other 35.1, GE thread busy 11.9 (scene 4 frame 1764)
+[slow] 41.6 ms: game 0.6, waiting for the GE 34.7, present cpu 0.0, present blocked 0.0, other 6.4, GE thread busy 0.0 (scene 4 frame 1781)
+[slow] 42.4 ms: game 1.0, waiting for the GE 32.9, present cpu 0.0, present blocked 0.0, other 8.6, GE thread busy 0.0 (scene 4 frame 1803)
+[slow] 40.0 ms: game 1.1, waiting for the GE 4.5, present cpu 0.0, present blocked 0.0, other 34.4, GE thread busy 8.2 (scene 4 frame 1835)
+[slow] 48.5 ms: game 0.8, waiting for the GE 1.6, present cpu 0.0, present blocked 0.0, other 46.2, GE thread busy 7.5 (scene 4 frame 1839)
+[fps] 38.5  (scene 4 frame 1883) worst 72 ms, 2 over 50 ms; GE thread 30%, game waits for it 13.7 ms/frame; rss 335 MB
+[slow] 41.1 ms: game 0.3, waiting for the GE 40.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 11.5 (scene 4 frame 1927)
+[slow] 43.6 ms: game 0.6, waiting for the GE 27.3, present cpu 0.0, present blocked 0.0, other 15.8, GE thread busy 9.1 (scene 4 frame 1943)
+[slow] 40.1 ms: game 1.0, waiting for the GE 22.9, present cpu 0.0, present blocked 0.0, other 16.3, GE thread busy 12.1 (scene 4 frame 1953)
+[slow] 46.0 ms: game 0.4, waiting for the GE 38.8, present cpu 0.0, present blocked 0.0, other 6.9, GE thread busy 0.0 (scene 4 frame 1979)
+[slow] 50.3 ms: game 0.5, waiting for the GE 49.9, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 1985)
+[slow] 41.3 ms: game 2.1, waiting for the GE 31.3, present cpu 0.0, present blocked 0.0, other 7.9, GE thread busy 10.6 (scene 4 frame 1995)
+[slow] 42.1 ms: game 1.5, waiting for the GE 29.5, present cpu 0.0, present blocked 0.0, other 11.1, GE thread busy 5.6 (scene 4 frame 1997)
+[slow] 48.4 ms: game 1.0, waiting for the GE 24.3, present cpu 0.0, present blocked 0.0, other 23.0, GE thread busy 0.0 (scene 4 frame 1999)
+[slow] 66.0 ms: game 1.2, waiting for the GE 33.4, present cpu 0.0, present blocked 0.0, other 31.3, GE thread busy 20.6 (scene 4 frame 2065)
+[slow] 49.6 ms: game 0.9, waiting for the GE 28.9, present cpu 0.0, present blocked 0.0, other 19.8, GE thread busy 13.6 (scene 4 frame 2069)
+[fps] 37.2  (scene 4 frame 2077) worst 66 ms, 1 over 50 ms; GE thread 29%, game waits for it 15.3 ms/frame; rss 335 MB
+[slow] 50.6 ms: game 1.1, waiting for the GE 22.9, present cpu 0.0, present blocked 0.0, other 26.6, GE thread busy 18.1 (scene 4 frame 2079)
+[slow] 49.6 ms: game 1.0, waiting for the GE 36.8, present cpu 0.0, present blocked 0.0, other 11.8, GE thread busy 18.2 (scene 4 frame 2093)
+[slow] 62.5 ms: game 3.5, waiting for the GE 58.1, present cpu 0.0, present blocked 0.0, other 0.9, GE thread busy 0.0 (scene 4 frame 2132)
+[slow] 59.4 ms: game 1.5, waiting for the GE 30.4, present cpu 0.0, present blocked 0.0, other 27.5, GE thread busy 10.8 (scene 4 frame 2162)
+[slow] 43.3 ms: game 2.5, waiting for the GE 16.7, present cpu 0.0, present blocked 0.0, other 24.1, GE thread busy 11.9 (scene 4 frame 2166)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.4/28.8 (212); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 40.3  (scene 4 frame 2282) worst 62 ms, 2 over 50 ms; GE thread 43%, game waits for it 11.6 ms/frame; rss 335 MB
+[fps] 43.4  (scene 4 frame 2499) worst 37 ms, 0 over 50 ms; GE thread 47%, game waits for it 12.0 ms/frame; rss 335 MB
+[slow] 54.1 ms: game 3.4, waiting for the GE 24.2, present cpu 0.0, present blocked 0.0, other 26.5, GE thread busy 0.0 (scene 4 frame 2638)
+[slow] 44.8 ms: game 2.4, waiting for the GE 23.7, present cpu 0.0, present blocked 0.0, other 18.8, GE thread busy 0.0 (scene 4 frame 2652)
+[slow] 60.7 ms: game 0.8, waiting for the GE 43.8, present cpu 0.0, present blocked 0.0, other 16.1, GE thread busy 0.0 (scene 4 frame 2664)
+[slow] 41.5 ms: game 1.2, waiting for the GE 28.3, present cpu 0.0, present blocked 0.0, other 12.1, GE thread busy 0.0 (scene 4 frame 2667)
+[slow] 63.6 ms: game 2.0, waiting for the GE 43.6, present cpu 0.0, present blocked 0.0, other 17.9, GE thread busy 0.0 (scene 4 frame 2669)
+[slow] 46.1 ms: game 2.3, waiting for the GE 13.1, present cpu 0.0, present blocked 0.0, other 30.7, GE thread busy 0.0 (scene 4 frame 2670)
+[slow] 48.9 ms: game 1.3, waiting for the GE 41.8, present cpu 0.0, present blocked 0.0, other 5.7, GE thread busy 0.0 (scene 4 frame 2672)
+[slow] 40.9 ms: game 2.3, waiting for the GE 3.8, present cpu 0.0, present blocked 0.0, other 34.8, GE thread busy 75.1 (scene 4 frame 2673)
+[slow] 60.2 ms: game 2.1, waiting for the GE 48.6, present cpu 0.0, present blocked 0.0, other 9.5, GE thread busy 0.0 (scene 4 frame 2678)
+[slow] 84.1 ms: game 1.6, waiting for the GE 64.7, present cpu 0.0, present blocked 0.0, other 17.7, GE thread busy 50.8 (scene 4 frame 2679)
+[slow] 47.4 ms: game 2.5, waiting for the GE 16.3, present cpu 0.0, present blocked 0.0, other 28.6, GE thread busy 4.3 (scene 4 frame 2680)
+[fps] 35.0  (scene 4 frame 2686) worst 83 ms, 5 over 50 ms; GE thread 32%, game waits for it 16.0 ms/frame; rss 336 MB
+[slow] 48.7 ms: game 1.2, waiting for the GE 42.1, present cpu 0.0, present blocked 0.0, other 5.4, GE thread busy 0.0 (scene 4 frame 2687)
+[slow] 40.8 ms: game 2.7, waiting for the GE 10.8, present cpu 0.1, present blocked 0.0, other 27.2, GE thread busy 27.1 (scene 4 frame 2688)
+[slow] 60.8 ms: game 0.7, waiting for the GE 60.2, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 2689)
+[slow] 47.2 ms: game 0.7, waiting for the GE 46.5, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 2691)
+[slow] 49.5 ms: game 1.4, waiting for the GE 36.4, present cpu 0.0, present blocked 0.0, other 11.6, GE thread busy 0.0 (scene 4 frame 2692)
+[slow] 47.5 ms: game 1.9, waiting for the GE 34.2, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 0.0 (scene 4 frame 2693)
+[slow] 45.6 ms: game 1.6, waiting for the GE 30.8, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 0.0 (scene 4 frame 2695)
+[slow] 47.4 ms: game 2.1, waiting for the GE 24.9, present cpu 0.0, present blocked 0.0, other 20.4, GE thread busy 0.0 (scene 4 frame 2714)
+[slow] 53.0 ms: game 2.2, waiting for the GE 2.6, present cpu 0.0, present blocked 0.0, other 48.1, GE thread busy 25.7 (scene 4 frame 2715)
+[slow] 40.7 ms: game 1.2, waiting for the GE 32.1, present cpu 0.0, present blocked 0.0, other 7.4, GE thread busy 0.0 (scene 4 frame 2761)
+[slow] 41.2 ms: game 0.8, waiting for the GE 39.9, present cpu 0.0, present blocked 0.0, other 0.5, GE thread busy 0.0 (scene 4 frame 2766)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.3/11.3 (233); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 35.6  (scene 4 frame 2873) worst 61 ms, 2 over 50 ms; GE thread 35%, game waits for it 16.9 ms/frame; rss 336 MB
+[slow] 72.2 ms: game 1.1, waiting for the GE 9.0, present cpu 0.0, present blocked 0.0, other 62.1, GE thread busy 37.7 (scene 4 frame 2940)
+[slow] 70.2 ms: game 1.4, waiting for the GE 37.8, present cpu 0.0, present blocked 0.0, other 30.9, GE thread busy 28.2 (scene 4 frame 2942)
+[fps] 39.7  (scene 4 frame 3074) worst 72 ms, 2 over 50 ms; GE thread 47%, game waits for it 12.8 ms/frame; rss 337 MB
+[fps] 41.2  (scene 4 frame 3281) worst 34 ms, 0 over 50 ms; GE thread 48%, game waits for it 12.5 ms/frame; rss 337 MB
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.3/11.8 (278); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 40.0  (scene 4 frame 3481) worst 35 ms, 0 over 50 ms; GE thread 42%, game waits for it 12.3 ms/frame; rss 337 MB
+[slow] 48.6 ms: game 1.5, waiting for the GE 15.8, present cpu 0.0, present blocked 0.0, other 31.4, GE thread busy 20.5 (scene 4 frame 3506)
+[slow] 51.4 ms: game 0.8, waiting for the GE 0.8, present cpu 0.0, present blocked 0.0, other 49.8, GE thread busy 12.0 (scene 4 frame 3535)
+[slow] 221.0 ms: game 1.8, waiting for the GE 201.1, present cpu 0.0, present blocked 0.0, other 18.0, GE thread busy 183.6 (scene 4 frame 3644)
+[slow] 45.6 ms: game 0.9, waiting for the GE 44.7, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 3645)
+[fps] 38.9  (scene 4 frame 3684) worst 221 ms, 2 over 50 ms; GE thread 51%, game waits for it 12.7 ms/frame; rss 338 MB
+[slow] 40.4 ms: game 0.8, waiting for the GE 7.4, present cpu 0.0, present blocked 0.0, other 32.1, GE thread busy 8.0 (scene 4 frame 3786)
+[fps] 39.4  (scene 4 frame 3882) worst 40 ms, 0 over 50 ms; GE thread 45%, game waits for it 13.0 ms/frame; rss 338 MB
+[slow] 56.5 ms: game 0.6, waiting for the GE 21.0, present cpu 0.0, present blocked 18446744073709.6, other 34.9, GE thread busy 12.6 (scene 4 frame 3889)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.6/190.0 (274); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 54.1 ms: game 1.3, waiting for the GE 5.2, present cpu 0.0, present blocked 0.0, other 47.6, GE thread busy 36.3 (scene 4 frame 3971)
+[slow] 78.1 ms: game 2.0, waiting for the GE 51.6, present cpu 0.0, present blocked 0.1, other 24.4, GE thread busy 23.9 (scene 4 frame 3973)
+[slow] 176.5 ms: game 0.5, waiting for the GE 176.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 118.4 (scene 4 frame 4032)
+[weather] winter exhibition: overcast
+[slow] 78.9 ms: game 53.1, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 25.8, GE thread busy 21.4 (scene 4 frame 4044)
+[slow] 65.9 ms: game 48.2, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 17.7, GE thread busy 14.9 (scene 5 frame 31)
+[slow] 64.8 ms: game 0.7, waiting for the GE 35.7, present cpu 0.0, present blocked 0.0, other 28.4, GE thread busy 31.7 (scene 5 frame 33)
+[slow] 52.0 ms: game 1.1, waiting for the GE 35.1, present cpu 0.0, present blocked 0.0, other 15.9, GE thread busy 21.2 (scene 5 frame 38)
+[fps] 38.0  (scene 5 frame 40) worst 176 ms, 8 over 50 ms; GE thread 44%, game waits for it 15.6 ms/frame; rss 339 MB
+[slow] 50.9 ms: game 2.0, waiting for the GE 0.2, present cpu 0.0, present blocked 0.0, other 48.7, GE thread busy 19.5 (scene 5 frame 60)
+[slow] 41.3 ms: game 1.7, waiting for the GE 25.2, present cpu 0.0, present blocked 0.0, other 14.5, GE thread busy 0.0 (scene 5 frame 70)
+[slow] 41.7 ms: game 2.5, waiting for the GE 0.6, present cpu 0.0, present blocked 0.0, other 38.5, GE thread busy 25.5 (scene 5 frame 88)
+[slow] 42.4 ms: game 2.9, waiting for the GE 0.4, present cpu 0.0, present blocked 0.0, other 39.1, GE thread busy 34.2 (scene 5 frame 93)
+[slow] 54.5 ms: game 2.4, waiting for the GE 32.4, present cpu 0.0, present blocked 0.0, other 19.7, GE thread busy 56.2 (scene 5 frame 96)
+[slow] 65.1 ms: game 2.3, waiting for the GE 45.7, present cpu 0.0, present blocked 0.0, other 17.0, GE thread busy 46.1 (scene 5 frame 99)
+[slow] 65.8 ms: game 2.6, waiting for the GE 35.8, present cpu 0.0, present blocked 18446744073709.6, other 27.3, GE thread busy 40.1 (scene 5 frame 102)
+[slow] 56.3 ms: game 2.1, waiting for the GE 37.0, present cpu 0.0, present blocked 0.0, other 17.2, GE thread busy 5.6 (scene 5 frame 106)
+[slow] 65.0 ms: game 2.2, waiting for the GE 35.4, present cpu 0.0, present blocked 0.0, other 27.3, GE thread busy 71.2 (scene 5 frame 113)
+[slow] 50.1 ms: game 2.0, waiting for the GE 3.5, present cpu 0.0, present blocked 0.0, other 44.6, GE thread busy 48.7 (scene 5 frame 117)
+[slow] 40.7 ms: game 1.3, waiting for the GE 26.5, present cpu 0.0, present blocked 0.0, other 12.9, GE thread busy 104.0 (scene 5 frame 129)
+[slow] 41.7 ms: game 2.4, waiting for the GE 0.3, present cpu 0.0, present blocked 0.0, other 39.0, GE thread busy 72.6 (scene 5 frame 151)
+[slow] 50.7 ms: game 1.5, waiting for the GE 2.2, present cpu 0.0, present blocked 0.0, other 46.9, GE thread busy 85.4 (scene 5 frame 155)
+[slow] 43.4 ms: game 1.4, waiting for the GE 0.2, present cpu 0.0, present blocked 0.0, other 41.8, GE thread busy 121.3 (scene 5 frame 160)
+[slow] 40.4 ms: game 2.3, waiting for the GE 0.4, present cpu 0.0, present blocked 0.0, other 37.7, GE thread busy 29.8 (scene 5 frame 174)
+[slow] 47.7 ms: game 5.9, waiting for the GE 3.2, present cpu 0.0, present blocked 0.0, other 38.6, GE thread busy 29.4 (scene 5 frame 179)
+[slow] 57.7 ms: game 31.8, waiting for the GE 0.4, present cpu 0.0, present blocked 0.0, other 25.5, GE thread busy 16.3 (scene 5 frame 180)
+[slow] 40.2 ms: game 1.7, waiting for the GE 15.4, present cpu 0.0, present blocked 0.1, other 23.0, GE thread busy 72.6 (scene 5 frame 203)
+[slow] 43.3 ms: game 1.2, waiting for the GE 0.7, present cpu 0.0, present blocked 0.0, other 41.3, GE thread busy 14.3 (scene 5 frame 205)
+[fps] 28.8  (scene 5 frame 206) worst 65 ms, 6 over 50 ms; GE thread 53%, game waits for it 20.0 ms/frame; rss 343 MB
+[slow] 66.6 ms: game 1.6, waiting for the GE 43.0, present cpu 0.0, present blocked 0.0, other 22.0, GE thread busy 49.7 (scene 5 frame 224)
+[slow] 48.3 ms: game 2.5, waiting for the GE 0.4, present cpu 0.0, present blocked 0.0, other 45.4, GE thread busy 34.0 (scene 5 frame 230)
+[slow] 42.2 ms: game 1.1, waiting for the GE 40.6, present cpu 0.0, present blocked 0.0, other 0.5, GE thread busy 0.0 (scene 5 frame 236)
+[slow] 41.1 ms: game 1.8, waiting for the GE 5.0, present cpu 0.0, present blocked 0.0, other 34.3, GE thread busy 46.3 (scene 5 frame 245)
+[slow] 46.0 ms: game 1.7, waiting for the GE 5.6, present cpu 0.0, present blocked 0.0, other 38.7, GE thread busy 144.9 (scene 5 frame 255)
+[slow] 41.2 ms: game 1.1, waiting for the GE 29.9, present cpu 0.0, present blocked 0.0, other 10.2, GE thread busy 7.8 (scene 5 frame 258)
+[slow] 46.6 ms: game 1.4, waiting for the GE 2.7, present cpu 0.0, present blocked 0.0, other 42.5, GE thread busy 14.2 (scene 5 frame 260)
+[slow] 66.1 ms: game 2.6, waiting for the GE 36.9, present cpu 0.0, present blocked 0.0, other 26.7, GE thread busy 43.2 (scene 5 frame 267)
+[slow] 41.7 ms: game 1.0, waiting for the GE 37.3, present cpu 0.0, present blocked 0.0, other 3.4, GE thread busy 0.0 (scene 5 frame 269)
+[slow] 45.4 ms: game 1.6, waiting for the GE 37.6, present cpu 0.0, present blocked 0.0, other 6.2, GE thread busy 0.0 (scene 5 frame 274)
+[slow] 40.0 ms: game 1.3, waiting for the GE 30.3, present cpu 0.0, present blocked 0.0, other 8.4, GE thread busy 69.6 (scene 5 frame 276)
+[slow] 66.3 ms: game 2.2, waiting for the GE 38.5, present cpu 0.0, present blocked 0.0, other 25.6, GE thread busy 9.3 (scene 5 frame 278)
+[slow] 41.7 ms: game 1.3, waiting for the GE 37.3, present cpu 0.0, present blocked 0.0, other 3.1, GE thread busy 0.0 (scene 5 frame 282)
+[slow] 43.5 ms: game 2.1, waiting for the GE 32.1, present cpu 0.0, present blocked 0.0, other 9.4, GE thread busy 0.0 (scene 5 frame 283)
+[slow] 41.9 ms: game 1.3, waiting for the GE 26.9, present cpu 0.0, present blocked 0.0, other 13.7, GE thread busy 12.7 (scene 5 frame 287)
+[slow] 50.1 ms: game 1.0, waiting for the GE 38.4, present cpu 0.0, present blocked 0.0, other 10.7, GE thread busy 0.0 (scene 5 frame 290)
+[slow] 66.0 ms: game 2.6, waiting for the GE 37.4, present cpu 0.0, present blocked 0.0, other 26.0, GE thread busy 129.4 (scene 5 frame 295)
+[slow] 46.2 ms: game 1.4, waiting for the GE 38.2, present cpu 0.0, present blocked 0.0, other 6.6, GE thread busy 0.0 (scene 5 frame 301)
+[slow] 45.4 ms: game 0.8, waiting for the GE 7.1, present cpu 0.0, present blocked 0.0, other 37.4, GE thread busy 114.4 (scene 5 frame 303)
+[slow] 1030.8 ms: game 3.0, waiting for the GE 1016.2, present cpu 0.0, present blocked 0.0, other 11.6, GE thread busy 854.9 (scene 8 frame 2)
+[slow] 45.4 ms: game 1.6, waiting for the GE 30.8, present cpu 0.0, present blocked 0.0, other 13.0, GE thread busy 20.3 (scene 8 frame 3)
+[slow] 52.3 ms: game 1.1, waiting for the GE 48.6, present cpu 0.0, present blocked 0.0, other 2.6, GE thread busy 20.8 (scene 8 frame 4)
+[slow] 42.2 ms: game 20.8, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 21.4, GE thread busy 0.0 (scene 8 frame 17)
+[slow] 68.6 ms: game 2.2, waiting for the GE 39.7, present cpu 0.0, present blocked 0.0, other 26.7, GE thread busy 48.3 (scene 8 frame 18)
+[slow] 43.5 ms: game 1.1, waiting for the GE 31.6, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 0.0 (scene 8 frame 32)
+[slow] 59.6 ms: game 4.4, waiting for the GE 30.3, present cpu 0.0, present blocked 0.0, other 24.9, GE thread busy 54.4 (scene 8 frame 34)
+[slow] 42.1 ms: game 3.2, waiting for the GE 27.0, present cpu 0.0, present blocked 0.0, other 11.9, GE thread busy 29.9 (scene 8 frame 35)
+[slow] 65.7 ms: game 2.9, waiting for the GE 50.5, present cpu 0.0, present blocked 0.0, other 12.2, GE thread busy 17.8 (scene 8 frame 37)
+[slow] 40.9 ms: game 1.7, waiting for the GE 16.4, present cpu 0.0, present blocked 0.0, other 22.8, GE thread busy 0.0 (scene 8 frame 45)
+[slow] 40.5 ms: game 0.8, waiting for the GE 24.9, present cpu 0.0, present blocked 0.0, other 14.8, GE thread busy 0.0 (scene 8 frame 50)
+[fps] 24.0  (scene 8 frame 60) worst 1030 ms, 9 over 50 ms; GE thread 49%, game waits for it 28.6 ms/frame; rss 346 MB
+[audio] 2 cuts (a channel ran dry)
+[slow] 46.4 ms: game 1.0, waiting for the GE 17.0, present cpu 0.0, present blocked 0.0, other 28.4, GE thread busy 0.0 (scene 8 frame 81)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.5/1.2 (211); jugadores y cabezas 0.8/144.7 (181); escenario 1.5/567.7 (219); sin textura 0.0/0.0 (0);
+[slow] 42.2 ms: game 0.7, waiting for the GE 41.1, present cpu 0.0, present blocked 0.0, other 0.4, GE thread busy 0.0 (scene 8 frame 115)
+[slow] 49.8 ms: game 0.9, waiting for the GE 42.4, present cpu 0.0, present blocked 0.0, other 6.4, GE thread busy 0.0 (scene 8 frame 125)
+[slow] 40.5 ms: game 1.0, waiting for the GE 28.7, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 0.0 (scene 8 frame 126)
+[slow] 76.8 ms: game 0.6, waiting for the GE 76.3, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 9.0 (scene 8 frame 128)
+[slow] 42.2 ms: game 0.9, waiting for the GE 41.7, present cpu 0.0, present blocked 0.0, other -0.4, GE thread busy 9.6 (scene 8 frame 130)
+[slow] 40.4 ms: game 1.6, waiting for the GE 25.5, present cpu 0.0, present blocked 0.0, other 13.4, GE thread busy 0.0 (scene 8 frame 156)
+[slow] 41.6 ms: game 0.7, waiting for the GE 41.1, present cpu 0.0, present blocked 0.0, other -0.2, GE thread busy 0.0 (scene 8 frame 160)
+[slow] 40.2 ms: game 1.7, waiting for the GE 17.7, present cpu 0.0, present blocked 0.0, other 20.8, GE thread busy 0.0 (scene 8 frame 163)
+[slow] 44.0 ms: game 1.3, waiting for the GE 24.6, present cpu 0.0, present blocked 0.0, other 18.2, GE thread busy 0.0 (scene 8 frame 164)
+[slow] 41.4 ms: game 1.0, waiting for the GE 30.3, present cpu 0.0, present blocked 0.0, other 10.1, GE thread busy 0.0 (scene 8 frame 166)
+[slow] 44.5 ms: game 1.4, waiting for the GE 43.3, present cpu 0.0, present blocked 0.0, other -0.2, GE thread busy 13.6 (scene 8 frame 178)
+[slow] 41.5 ms: game 0.7, waiting for the GE 38.6, present cpu 0.0, present blocked 0.0, other 2.1, GE thread busy 22.2 (scene 8 frame 181)
+[slow] 44.7 ms: game 0.9, waiting for the GE 33.1, present cpu 0.0, present blocked 0.0, other 10.6, GE thread busy 10.9 (scene 8 frame 182)
+[slow] 40.4 ms: game 1.1, waiting for the GE 23.4, present cpu 0.0, present blocked 0.0, other 15.9, GE thread busy 0.0 (scene 8 frame 183)
+[slow] 44.8 ms: game 1.0, waiting for the GE 22.9, present cpu 0.0, present blocked 0.0, other 20.9, GE thread busy 0.0 (scene 8 frame 185)
+[slow] 50.1 ms: game 1.2, waiting for the GE 34.4, present cpu 0.0, present blocked 0.0, other 14.6, GE thread busy 8.2 (scene 8 frame 190)
+[slow] 41.8 ms: game 1.7, waiting for the GE 25.5, present cpu 0.0, present blocked 0.0, other 14.5, GE thread busy 16.7 (scene 8 frame 191)
+[slow] 56.7 ms: game 1.1, waiting for the GE 40.9, present cpu 0.0, present blocked 0.0, other 14.8, GE thread busy 12.9 (scene 8 frame 217)
+[slow] 42.8 ms: game 1.2, waiting for the GE 30.6, present cpu 0.0, present blocked 0.0, other 11.0, GE thread busy 32.4 (scene 8 frame 219)
+[slow] 41.8 ms: game 2.0, waiting for the GE 38.7, present cpu 0.0, present blocked 0.0, other 1.1, GE thread busy 12.7 (scene 8 frame 220)
+[fps] 30.7  (scene 8 frame 225) worst 76 ms, 2 over 50 ms; GE thread 41%, game waits for it 21.8 ms/frame; rss 347 MB
+[audio] 1 cuts (a channel ran dry)
+[ps2body] poses guardadas por cuadro: hasta 17 (caben 256)
+[ps2body] 10 s: 0 nodos PS2; primitivas del juego: 221459 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[ps2body] por cuadro: 0.2 ms reconociendo 915 primitivas, 0.0 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (69); jugadores y cabezas 2.1/11.1 (914); escenario 1.2/4.7 (1108); sin textura 0.0/0.0 (0);
+[slow] 239.7 ms: game 1.1, waiting for the GE 219.2, present cpu 0.0, present blocked 0.0, other 19.4, GE thread busy 156.9 (scene 8 frame 314)
+[slow] 66.6 ms: game 1.6, waiting for the GE 36.4, present cpu 0.0, present blocked 0.0, other 28.7, GE thread busy 37.6 (scene 8 frame 322)
+[slow] 43.4 ms: game 1.8, waiting for the GE 4.0, present cpu 0.0, present blocked 0.0, other 37.6, GE thread busy 22.8 (scene 8 frame 324)
+[slow] 42.3 ms: game 0.9, waiting for the GE 2.3, present cpu 0.0, present blocked 0.0, other 39.1, GE thread busy 28.6 (scene 8 frame 326)
+[slow] 44.5 ms: game 1.1, waiting for the GE 34.9, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 0.0 (scene 8 frame 331)
+[slow] 44.3 ms: game 1.5, waiting for the GE 25.5, present cpu 0.0, present blocked 0.0, other 17.2, GE thread busy 0.0 (scene 8 frame 332)
+[slow] 46.1 ms: game 2.9, waiting for the GE 38.6, present cpu 0.0, present blocked 0.0, other 4.6, GE thread busy 0.0 (scene 8 frame 333)
+[slow] 40.8 ms: game 1.0, waiting for the GE 40.0, present cpu 0.0, present blocked 0.0, other -0.3, GE thread busy 17.7 (scene 8 frame 356)
+[slow] 42.0 ms: game 1.4, waiting for the GE 4.8, present cpu 0.0, present blocked 0.0, other 35.7, GE thread busy 23.8 (scene 8 frame 357)
+[slow] 42.1 ms: game 1.4, waiting for the GE 36.5, present cpu 0.0, present blocked 0.0, other 4.3, GE thread busy 52.7 (scene 8 frame 368)
+[slow] 434.5 ms: game 1.2, waiting for the GE 427.5, present cpu 0.0, present blocked 0.0, other 5.8, GE thread busy 0.0 (scene 8 frame 373)
+[slow] 165.7 ms: game 1.5, waiting for the GE 157.8, present cpu 0.0, present blocked 0.0, other 6.4, GE thread busy 530.2 (scene 8 frame 374)
+[slow] 49.4 ms: game 1.6, waiting for the GE 40.5, present cpu 0.0, present blocked 0.0, other 7.4, GE thread busy 0.0 (scene 8 frame 392)
+[slow] 42.9 ms: game 1.3, waiting for the GE 33.8, present cpu 0.0, present blocked 0.0, other 7.8, GE thread busy 0.0 (scene 8 frame 393)
+[hint] the match stayed at 28.0 fps: cores kept busy until it ends
+[fps] 28.0  (scene 8 frame 396) worst 434 ms, 4 over 50 ms; GE thread 57%, game waits for it 25.3 ms/frame; rss 347 MB
+[audio] 1 cuts (a channel ran dry)
+[slow] 65.9 ms: game 1.4, waiting for the GE 56.3, present cpu 0.0, present blocked 0.0, other 8.2, GE thread busy 25.8 (scene 8 frame 397)
+[slow] 53.1 ms: game 2.2, waiting for the GE 44.1, present cpu 0.0, present blocked 0.0, other 6.8, GE thread busy 35.1 (scene 8 frame 400)
+[slow] 40.9 ms: game 0.8, waiting for the GE 40.4, present cpu 0.0, present blocked 0.0, other -0.3, GE thread busy 0.0 (scene 8 frame 405)
+[slow] 49.8 ms: game 1.2, waiting for the GE 29.7, present cpu 0.0, present blocked 0.0, other 18.9, GE thread busy 14.6 (scene 8 frame 409)
+[slow] 66.0 ms: game 1.5, waiting for the GE 38.0, present cpu 0.0, present blocked 0.0, other 26.4, GE thread busy 30.2 (scene 8 frame 421)
+[slow] 42.8 ms: game 2.7, waiting for the GE 29.3, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 22.6 (scene 8 frame 430)
+[slow] 453.5 ms: game 2.8, waiting for the GE 436.2, present cpu 0.0, present blocked 0.0, other 14.5, GE thread busy 364.3 (scene 8 frame 432)
+[slow] 50.0 ms: game 2.1, waiting for the GE 10.0, present cpu 0.0, present blocked 0.0, other 37.9, GE thread busy 38.6 (scene 8 frame 435)
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/models/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces
+[ps2body] bloque 09ab0480: modelo 0 (body0996)
+
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4472 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4483 (binder:4472_1)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4484 (binder:4472_2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4488 (binder:4472_3)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4502 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24ed2a9
+  #03 libpes6_gl.so offset 0x24fdc39
+  #04 libpes6_gl.so offset 0x258c23d
+  #05 libpes6_gl.so offset 0x258838a
+  #06 libpes6_gl.so offset 0x258ce45
+  #07 libpes6_gl.so offset 0x2493725
+  #08 libpes6_gl.so offset 0x24908f4
+  #09 libpes6_gl.so offset 0x2d04be7
+  #10 libpes6_gl.so offset 0x51f00b1
+  #11 libpes6_gl.so offset 0x51f0066
+[vigilante] hilo 4508 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4509 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4511 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4520 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2413a77
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4521 (Thread-3)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402654
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4532 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libaudioclient.so _ZN7android11ClientProxy12obtainBufferEPNS_5Proxy6BufferEPK8timespecPS4_+780 (offset 0xb238c)
+  #04 libaudioclient.so _ZN7android10AudioTrack12obtainBufferEPNS0_6BufferEPK8timespecPS3_Pm+682 (offset 0xa26aa)
+  #05 libaudioclient.so _ZN7android10AudioTrack18processAudioBufferEv+3102 (offset 0xa05fe)
+  #06 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+275 (offset 0x9f693)
+  #07 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #08 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #09 libc.so offset 0xcd06b
+  #10 libc.so offset 0x62d89
+[vigilante] hilo 4533 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240f521
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4553 (binder:4472_2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4611 (binder:4472_4)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4774 (binder:4472_5)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4472 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4483 (binder:4472_1)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4484 (binder:4472_2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4488 (binder:4472_3)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4502 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24ed54e
+  #03 libpes6_gl.so offset 0x24fdc39
+  #04 libpes6_gl.so offset 0x258c23d
+  #05 libpes6_gl.so offset 0x258838a
+  #06 libpes6_gl.so offset 0x258ce45
+  #07 libpes6_gl.so offset 0x2493725
+  #08 libpes6_gl.so offset 0x24908f4
+  #09 libpes6_gl.so offset 0x2d04be7
+  #10 libpes6_gl.so offset 0x51f00b1
+  #11 libpes6_gl.so offset 0x51f0066
+[vigilante] hilo 4508 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4509 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4511 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4520 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2413a77
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4521 (Thread-3)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402654
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4532 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libaudioclient.so _ZN7android11ClientProxy12obtainBufferEPNS_5Proxy6BufferEPK8timespecPS4_+780 (offset 0xb238c)
+  #04 libaudioclient.so _ZN7android10AudioTrack12obtainBufferEPNS0_6BufferEPK8timespecPS3_Pm+682 (offset 0xa26aa)
+  #05 libaudioclient.so _ZN7android10AudioTrack18processAudioBufferEv+3102 (offset 0xa05fe)
+  #06 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+275 (offset 0x9f693)
+  #07 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #08 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #09 libc.so offset 0xcd06b
+  #10 libc.so offset 0x62d89
+[vigilante] hilo 4533 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240f521
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4553 (binder:4472_2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4611 (binder:4472_4)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4774 (binder:4472_5)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4472 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4483 (binder:4472_1)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4484 (binder:4472_2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4488 (binder:4472_3)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4502 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24ed257
+  #03 libpes6_gl.so offset 0x24fdc39
+  #04 libpes6_gl.so offset 0x258c23d
+  #05 libpes6_gl.so offset 0x258838a
+  #06 libpes6_gl.so offset 0x258ce45
+  #07 libpes6_gl.so offset 0x2493725
+  #08 libpes6_gl.so offset 0x24908f4
+  #09 libpes6_gl.so offset 0x2d04be7
+  #10 libpes6_gl.so offset 0x51f00b1
+  #11 libpes6_gl.so offset 0x51f0066
+[vigilante] hilo 4508 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4509 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4511 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4520 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2413a77
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4521 (Thread-3)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402654
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4532 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+566 (offset 0x9f7b6)
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4533 (Thread-2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240f521
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4553 (binder:4472_2)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4611 (binder:4472_4)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4774 (binder:4472_5)
+  #00 libpes6_gl.so offset 0x247b335
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
