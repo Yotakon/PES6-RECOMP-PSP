@@ -1,0 +1,736 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+env: PES6_PS2BODY
+env: PES6_SLOW_LOG
+[lang] English (from the locale en)
+gpu: Android Emulator OpenGL ES Translator (Google SwiftShader) -> automatic resolution up to x2
+ge_gl: fill-rate options 0x7
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[ps2body] cuerpos PS2 enteros: modelo del kit, piezas de PS2, textura del juego
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt)
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1074.vif: 86 trozos, 364 grupos, 3798 vertices, 4492 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1015.vif: 86 trozos, 363 grupos, 3840 vertices, 4632 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1019.vif: 87 trozos, 365 grupos, 3839 vertices, 4629 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1105.vif: 94 trozos, 370 grupos, 3886 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1107.vif: 87 trozos, 363 grupos, 3844 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1000.vif: 86 trozos, 362 grupos, 3797 vertices, 4497 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1115.vif: 93 trozos, 368 grupos, 3880 vertices, 4627 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1083.vif: 86 trozos, 362 grupos, 3802 vertices, 4482 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1067.vif: 87 trozos, 366 grupos, 3820 vertices, 4622 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1131.vif: 88 trozos, 365 grupos, 3849 vertices, 4625 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1008.vif: 84 trozos, 350 grupos, 3808 vertices, 4444 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1013.vif: 86 trozos, 364 grupos, 3828 vertices, 4504 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1090.vif: 86 trozos, 359 grupos, 3797 vertices, 4499 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1036.vif: 86 trozos, 362 grupos, 3825 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1108.vif: 86 trozos, 363 grupos, 3828 vertices, 4624 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1054.vif: 86 trozos, 361 grupos, 3824 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1025.vif: 87 trozos, 362 grupos, 3864 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1123.vif: 88 trozos, 366 grupos, 3840 vertices, 4634 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1044.vif: 89 trozos, 365 grupos, 3852 vertices, 4623 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1081.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1109.vif: 93 trozos, 367 grupos, 3882 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1088.vif: 88 trozos, 366 grupos, 3840 vertices, 4634 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1128.vif: 89 trozos, 366 grupos, 3866 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1060.vif: 86 trozos, 364 grupos, 3795 vertices, 4497 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1101.vif: 86 trozos, 364 grupos, 3794 vertices, 4498 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1064.vif: 88 trozos, 367 grupos, 3838 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1046.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1071.vif: 86 trozos, 363 grupos, 3832 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1084.vif: 85 trozos, 357 grupos, 3802 vertices, 4489 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body0996.vif: 87 trozos, 365 grupos, 3820 vertices, 4529 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1037.vif: 87 trozos, 366 grupos, 3820 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1103.vif: 86 trozos, 362 grupos, 3813 vertices, 4501 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1093.vif: 87 trozos, 363 grupos, 3842 vertices, 4618 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1138.vif: 86 trozos, 352 grupos, 3819 vertices, 4602 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1091.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1137.vif: 88 trozos, 366 grupos, 3841 vertices, 4615 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1028.vif: 86 trozos, 362 grupos, 3832 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1058.vif: 86 trozos, 359 grupos, 3794 vertices, 4490 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1117.vif: 19 trozos, 119 grupos, 1704 vertices, 1749 triangulos, 3 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1053.vif: 86 trozos, 359 grupos, 3834 vertices, 4490 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1136.vif: 90 trozos, 368 grupos, 3853 vertices, 4643 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1104.vif: 93 trozos, 369 grupos, 3886 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1139.vif: 93 trozos, 367 grupos, 3877 vertices, 4629 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1116.vif: 21 trozos, 74 grupos, 1915 vertices, 2163 triangulos, 3 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1038.vif: 88 trozos, 365 grupos, 3835 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1004.vif: 88 trozos, 358 grupos, 3764 vertices, 4477 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1075.vif: 87 trozos, 365 grupos, 3851 vertices, 4633 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1050.vif: 94 trozos, 372 grupos, 3878 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1011.vif: 86 trozos, 361 grupos, 3795 vertices, 4499 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1022.vif: 86 trozos, 363 grupos, 3794 vertices, 4487 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1024.vif: 87 trozos, 366 grupos, 3820 vertices, 4626 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1077.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1112.vif: 88 trozos, 365 grupos, 3842 vertices, 4631 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1014.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1063.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1100.vif: 86 trozos, 362 grupos, 3799 vertices, 4501 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body0997.vif: 87 trozos, 368 grupos, 3820 vertices, 4528 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1097.vif: 82 trozos, 342 grupos, 3757 vertices, 4425 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1012.vif: 94 trozos, 372 grupos, 3879 vertices, 4640 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1113.vif: 89 trozos, 365 grupos, 3852 vertices, 4623 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1032.vif: 86 trozos, 359 grupos, 3794 vertices, 4489 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1034.vif: 86 trozos, 366 grupos, 3781 vertices, 4459 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1110.vif: 86 trozos, 353 grupos, 3797 vertices, 4495 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1121.vif: 89 trozos, 366 grupos, 3860 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1070.vif: 88 trozos, 367 grupos, 3838 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1085.vif: 87 trozos, 367 grupos, 3817 vertices, 4613 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1126.vif: 87 trozos, 366 grupos, 3825 vertices, 4628 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1127.vif: 87 trozos, 366 grupos, 3814 vertices, 4613 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1040.vif: 83 trozos, 343 grupos, 3788 vertices, 4446 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1042.vif: 87 trozos, 366 grupos, 3814 vertices, 4613 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1089.vif: 86 trozos, 363 grupos, 3794 vertices, 4487 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1086.vif: 89 trozos, 365 grupos, 3852 vertices, 4623 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1135.vif: 89 trozos, 367 grupos, 3865 vertices, 4640 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1072.vif: 86 trozos, 363 grupos, 3832 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1141.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1073.vif: 86 trozos, 362 grupos, 3799 vertices, 4494 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1066.vif: 89 trozos, 358 grupos, 3852 vertices, 4620 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1001.vif: 86 trozos, 355 grupos, 3831 vertices, 4638 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1005.vif: 87 trozos, 366 grupos, 3818 vertices, 4513 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1096.vif: 82 trozos, 342 grupos, 3756 vertices, 4423 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1059.vif: 87 trozos, 368 grupos, 3838 vertices, 4634 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1119.vif: 86 trozos, 362 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1007.vif: 86 trozos, 361 grupos, 3812 vertices, 4511 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1095.vif: 87 trozos, 361 grupos, 3842 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1027.vif: 93 trozos, 367 grupos, 3882 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body0999.vif: 87 trozos, 370 grupos, 3820 vertices, 4530 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1021.vif: 88 trozos, 366 grupos, 3833 vertices, 4610 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1111.vif: 94 trozos, 372 grupos, 3879 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1094.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1006.vif: 86 trozos, 362 grupos, 3806 vertices, 4492 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1092.vif: 86 trozos, 361 grupos, 3824 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1010.vif: 86 trozos, 367 grupos, 3704 vertices, 4234 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1026.vif: 86 trozos, 376 grupos, 3839 vertices, 4641 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1055.vif: 86 trozos, 359 grupos, 3794 vertices, 4489 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1099.vif: 82 trozos, 342 grupos, 3757 vertices, 4424 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1129.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1069.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1125.vif: 89 trozos, 366 grupos, 3866 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1041.vif: 94 trozos, 370 grupos, 3883 vertices, 4631 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1080.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1120.vif: 89 trozos, 366 grupos, 3860 vertices, 4640 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1047.vif: 86 trozos, 364 grupos, 3794 vertices, 4498 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1114.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1062.vif: 86 trozos, 363 grupos, 3823 vertices, 4610 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1016.vif: 87 trozos, 360 grupos, 3872 vertices, 4666 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1003.vif: 87 trozos, 362 grupos, 3858 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1009.vif: 86 trozos, 364 grupos, 3793 vertices, 4492 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1051.vif: 86 trozos, 359 grupos, 3797 vertices, 4497 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1049.vif: 86 trozos, 363 grupos, 3823 vertices, 4616 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1056.vif: 86 trozos, 362 grupos, 3797 vertices, 4496 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1061.vif: 86 trozos, 363 grupos, 3826 vertices, 4621 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1132.vif: 86 trozos, 363 grupos, 3832 vertices, 4630 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1033.vif: 86 trozos, 361 grupos, 3797 vertices, 4501 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1057.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1122.vif: 89 trozos, 364 grupos, 3860 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1052.vif: 87 trozos, 363 grupos, 3839 vertices, 4607 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1020.vif: 86 trozos, 362 grupos, 3799 vertices, 4497 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1031.vif: 88 trozos, 366 grupos, 3833 vertices, 4610 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1124.vif: 89 trozos, 366 grupos, 3860 vertices, 4639 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body0998.vif: 87 trozos, 367 grupos, 3820 vertices, 4531 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1098.vif: 82 trozos, 342 grupos, 3756 vertices, 4419 triangulos, 9 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1065.vif: 88 trozos, 369 grupos, 3849 vertices, 4646 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1002.vif: 87 trozos, 360 grupos, 3856 vertices, 4635 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1118.vif: 13 trozos, 139 grupos, 1068 vertices, 1225 triangulos, 3 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1030.vif: 86 trozos, 359 grupos, 3809 vertices, 4504 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1140.vif: 95 trozos, 365 grupos, 3885 vertices, 4616 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1023.vif: 88 trozos, 366 grupos, 3830 vertices, 4610 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1029.vif: 87 trozos, 363 grupos, 3848 vertices, 4627 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1106.vif: 86 trozos, 361 grupos, 3826 vertices, 4620 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1143.vif: 89 trozos, 366 grupos, 3866 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1082.vif: 87 trozos, 368 grupos, 3809 vertices, 4511 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1043.vif: 87 trozos, 363 grupos, 3842 vertices, 4618 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1017.vif: 87 trozos, 362 grupos, 3872 vertices, 4667 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1130.vif: 89 trozos, 365 grupos, 3876 vertices, 4657 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1078.vif: 86 trozos, 361 grupos, 3824 vertices, 4617 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1144.vif: 89 trozos, 366 grupos, 3866 vertices, 4648 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1079.vif: 87 trozos, 363 grupos, 3842 vertices, 4618 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1087.vif: 88 trozos, 366 grupos, 3840 vertices, 4634 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1018.vif: 87 trozos, 361 grupos, 3840 vertices, 4614 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1045.vif: 89 trozos, 367 grupos, 3854 vertices, 4627 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1068.vif: 87 trozos, 366 grupos, 3820 vertices, 4623 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1102.vif: 86 trozos, 362 grupos, 3809 vertices, 4499 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1039.vif: 94 trozos, 374 grupos, 3887 vertices, 4632 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1142.vif: 89 trozos, 367 grupos, 3838 vertices, 4602 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1076.vif: 86 trozos, 362 grupos, 3798 vertices, 4490 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1134.vif: 89 trozos, 364 grupos, 3876 vertices, 4663 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1035.vif: 87 trozos, 366 grupos, 3821 vertices, 4529 triangulos, 10 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1133.vif: 89 trozos, 365 grupos, 3901 vertices, 4675 triangulos, 11 nodos
+[vif] mod: /storage/emulated/0/PES6Recomp/mods/models/body1048.vif: 87 trozos, 362 grupos, 3864 vertices, 4648 triangulos, 11 nodos
+[vif] 149 modelo(s) VIF de PS2 en /storage/emulated/0/PES6Recomp/mods
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/models/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_gl: internal resolution 480x272, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[audio] started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 480x272
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4347 4417)
+[slow] 99.9 ms: game 2.2, waiting for the GE 71.2, present cpu 0.0, present blocked 0.0, other 26.6, GE thread busy 6.3 (scene 0 frame 2)
+[slow] 87.9 ms: game 0.2, waiting for the GE 87.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 0 frame 17)
+[slow] 498.6 ms: game 0.8, waiting for the GE 470.2, present cpu 0.0, present blocked 0.0, other 27.7, GE thread busy 178.3 (scene 1 frame 6)
+[slow] 58.8 ms: game 0.3, waiting for the GE 58.5, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 1 frame 7)
+[slow] 54.5 ms: game 0.2, waiting for the GE 54.3, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 1 frame 10)
+[slow] 55.3 ms: game 0.3, waiting for the GE 54.8, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 0.0 (scene 1 frame 21)
+[slow] 52.0 ms: game 0.3, waiting for the GE 51.7, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 1 frame 23)
+[slow] 59.1 ms: game 0.3, waiting for the GE 58.8, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 0.0 (scene 1 frame 149)
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+[slow] 64.1 ms: game 3.4, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 60.7, GE thread busy 3.0 (scene 2 frame 53)
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+[slow] 172.7 ms: game 0.2, waiting for the GE 172.6, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 2 frame 71)
+[audio] 3 cuts (a channel ran dry)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/8.6 (68); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 45.0 ms: game 0.2, waiting for the GE 10.8, present cpu 0.0, present blocked 0.0, other 34.0, GE thread busy 3.8 (scene 2 frame 156)
+[fps] 58.4  (scene 2 frame 363) worst 46 ms, 0 over 50 ms; GE thread 35%, game waits for it 10.2 ms/frame; rss 323 MB
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.0/4.1 (4); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 157.1 ms: game 0.2, waiting for the GE 156.9, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 2 frame 495)
+[slow] 148.3 ms: game 0.5, waiting for the GE 147.7, present cpu 0.1, present blocked 0.0, other -0.0, GE thread busy 85.8 (scene 2 frame 558)
+[slow] 272.4 ms: game 0.6, waiting for the GE 270.1, present cpu 0.0, present blocked 0.0, other 1.7, GE thread busy 126.7 (scene 3 frame 1)
+[fps] 51.6  (scene 3 frame 89) worst 272 ms, 3 over 50 ms; GE thread 37%, game waits for it 10.7 ms/frame; rss 323 MB
+[audio] 1 cuts (a channel ran dry)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.0/4.4 (4); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 192.1 ms: game 0.5, waiting for the GE 191.6, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 3 frame 336)
+[slow] 147.0 ms: game 0.8, waiting for the GE 137.8, present cpu 0.0, present blocked 0.0, other 8.4, GE thread busy 211.9 (scene 3 frame 337)
+[fps] 52.9  (scene 4 frame 24) worst 192 ms, 2 over 50 ms; GE thread 35%, game waits for it 10.5 ms/frame; rss 334 MB
+[audio] 5 cuts (a channel ran dry)
+[slow] 75.5 ms: game 0.6, waiting for the GE 74.7, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 5.4 (scene 4 frame 25)
+[slow] 190.7 ms: game 3.8, waiting for the GE 164.6, present cpu 0.0, present blocked 0.0, other 22.3, GE thread busy 4.9 (scene 4 frame 38)
+[slow] 149.3 ms: game 2.3, waiting for the GE 125.1, present cpu 0.0, present blocked 0.0, other 21.9, GE thread busy 0.0 (scene 4 frame 39)
+[slow] 153.3 ms: game 0.2, waiting for the GE 153.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 81.2 (scene 4 frame 42)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.2/181.9 (68); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 50.0 ms: game 0.2, waiting for the GE 49.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 127)
+[slow] 48.7 ms: game 1.2, waiting for the GE 28.4, present cpu 0.0, present blocked 0.0, other 19.1, GE thread busy 0.0 (scene 4 frame 128)
+[slow] 50.1 ms: game 0.8, waiting for the GE 17.4, present cpu 0.0, present blocked 0.0, other 31.9, GE thread busy 11.5 (scene 4 frame 172)
+[slow] 48.7 ms: game 1.3, waiting for the GE 17.6, present cpu 0.0, present blocked 0.0, other 29.8, GE thread busy 8.2 (scene 4 frame 185)
+[fps] 46.6  (scene 4 frame 282) worst 190 ms, 4 over 50 ms; GE thread 32%, game waits for it 13.0 ms/frame; rss 332 MB
+[slow] 44.8 ms: game 1.0, waiting for the GE 19.0, present cpu 0.0, present blocked 0.0, other 24.7, GE thread busy 17.0 (scene 4 frame 287)
+[slow] 40.9 ms: game 0.2, waiting for the GE 40.5, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 4 frame 359)
+[fps] 52.2  (scene 4 frame 544) worst 45 ms, 0 over 50 ms; GE thread 32%, game waits for it 10.7 ms/frame; rss 332 MB
+[slow] 48.5 ms: game 3.1, waiting for the GE 23.9, present cpu 0.0, present blocked 0.0, other 21.5, GE thread busy 11.2 (scene 4 frame 632)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.2/19.5 (114); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 46.6  (scene 4 frame 778) worst 48 ms, 0 over 50 ms; GE thread 30%, game waits for it 11.0 ms/frame; rss 333 MB
+[slow] 80.9 ms: game 0.8, waiting for the GE 2.4, present cpu 0.1, present blocked 14.0, other 63.7, GE thread busy 6.2 (scene 4 frame 779)
+[slow] 48.5 ms: game 1.3, waiting for the GE 22.9, present cpu 0.0, present blocked 0.0, other 24.3, GE thread busy 8.4 (scene 4 frame 782)
+[fps] 48.2  (scene 4 frame 1021) worst 81 ms, 1 over 50 ms; GE thread 33%, game waits for it 12.0 ms/frame; rss 333 MB
+[slow] 46.3 ms: game 1.1, waiting for the GE 24.5, present cpu 0.0, present blocked 0.0, other 20.7, GE thread busy 12.6 (scene 4 frame 1044)
+[slow] 63.5 ms: game 0.8, waiting for the GE 30.7, present cpu 0.0, present blocked 0.0, other 32.0, GE thread busy 20.7 (scene 4 frame 1089)
+[slow] 97.8 ms: game 0.4, waiting for the GE 97.4, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 1166)
+[fps] 50.9  (scene 4 frame 1280) worst 97 ms, 2 over 50 ms; GE thread 42%, game waits for it 11.6 ms/frame; rss 333 MB
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.2/16.7 (219); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 66.5 ms: game 0.7, waiting for the GE 4.5, present cpu 0.0, present blocked 0.0, other 61.3, GE thread busy 4.4 (scene 4 frame 1445)
+[slow] 49.9 ms: game 1.3, waiting for the GE 24.6, present cpu 0.0, present blocked 0.0, other 24.1, GE thread busy 18.2 (scene 4 frame 1447)
+[slow] 61.8 ms: game 0.3, waiting for the GE 61.5, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 1492)
+[slow] 41.2 ms: game 1.2, waiting for the GE 1.8, present cpu 0.0, present blocked 0.0, other 38.2, GE thread busy 19.0 (scene 4 frame 1493)
+[fps] 54.4  (scene 4 frame 1557) worst 66 ms, 2 over 50 ms; GE thread 41%, game waits for it 11.6 ms/frame; rss 335 MB
+[slow] 71.2 ms: game 0.7, waiting for the GE 52.0, present cpu 0.0, present blocked 0.0, other 18.4, GE thread busy 0.0 (scene 4 frame 1703)
+[fps] 53.0  (scene 4 frame 1824) worst 71 ms, 1 over 50 ms; GE thread 32%, game waits for it 11.2 ms/frame; rss 335 MB
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.2/10.2 (230); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 56.5  (scene 4 frame 2107) worst 33 ms, 0 over 50 ms; GE thread 37%, game waits for it 9.4 ms/frame; rss 335 MB
+[fps] 59.1  (scene 4 frame 2403) worst 37 ms, 0 over 50 ms; GE thread 42%, game waits for it 8.8 ms/frame; rss 336 MB
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/14.3 (196); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 55.9  (scene 4 frame 2683) worst 33 ms, 0 over 50 ms; GE thread 41%, game waits for it 11.1 ms/frame; rss 336 MB
+[fps] 56.7  (scene 4 frame 2967) worst 33 ms, 0 over 50 ms; GE thread 40%, game waits for it 11.5 ms/frame; rss 336 MB
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.2/10.4 (296); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 58.6  (scene 4 frame 3260) worst 34 ms, 0 over 50 ms; GE thread 47%, game waits for it 9.8 ms/frame; rss 336 MB
+[fps] 59.7  (scene 4 frame 3559) worst 25 ms, 0 over 50 ms; GE thread 44%, game waits for it 9.3 ms/frame; rss 337 MB
+[slow] 111.3 ms: game 1.1, waiting for the GE 89.2, present cpu 0.0, present blocked 0.0, other 21.0, GE thread busy 86.5 (scene 4 frame 3644)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.3/83.5 (230); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 57.2  (scene 4 frame 3849) worst 111 ms, 1 over 50 ms; GE thread 52%, game waits for it 11.4 ms/frame; rss 337 MB
+[weather] winter exhibition: rain, light
+[slow] 44.7 ms: game 35.5, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 9.2, GE thread busy 4.5 (scene 4 frame 4044)
+[slow] 46.3 ms: game 7.3, waiting for the GE 19.9, present cpu 0.0, present blocked 0.0, other 19.0, GE thread busy 16.6 (scene 5 frame 32)
+[fps] 56.4  (scene 5 frame 87) worst 46 ms, 0 over 50 ms; GE thread 50%, game waits for it 9.5 ms/frame; rss 339 MB
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.2/15.7 (298); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 356.9 ms: game 3.6, waiting for the GE 329.4, present cpu 0.0, present blocked 0.0, other 23.8, GE thread busy 343.2 (scene 8 frame 1)
+[slow] 128.5 ms: game 0.7, waiting for the GE 127.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 124.6 (scene 8 frame 3)
+[slow] 43.9 ms: game 1.4, waiting for the GE 18.4, present cpu 0.0, present blocked 0.0, other 24.1, GE thread busy 13.0 (scene 8 frame 18)
+[fps] 43.9  (scene 8 frame 20) worst 357 ms, 2 over 50 ms; GE thread 66%, game waits for it 13.3 ms/frame; rss 346 MB
+[audio] 2 cuts (a channel ran dry)
+[slow] 51.7 ms: game 2.4, waiting for the GE 42.0, present cpu 0.0, present blocked 0.0, other 7.3, GE thread busy 25.0 (scene 8 frame 35)
+[slow] 45.9 ms: game 1.7, waiting for the GE 23.1, present cpu 0.0, present blocked 0.0, other 21.1, GE thread busy 15.1 (scene 8 frame 37)
+[slow] 99.4 ms: game 0.9, waiting for the GE 98.6, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 8 frame 60)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.2/0.1 (115); jugadores y cabezas 1.0/61.1 (659); escenario 1.2/268.3 (798); sin textura 0.0/0.0 (0);
+[fps] 47.8  (scene 8 frame 263) worst 100 ms, 2 over 50 ms; GE thread 51%, game waits for it 12.8 ms/frame; rss 346 MB
+[ps2body] 10 s: 0 nodos PS2; primitivas del juego: 282697 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[ps2body] por cuadro: 0.1 ms reconociendo 914 primitivas, 0.0 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[slow] 169.2 ms: game 0.9, waiting for the GE 156.3, present cpu 0.0, present blocked 0.0, other 11.9, GE thread busy 182.7 (scene 8 frame 314)
+[slow] 181.6 ms: game 0.7, waiting for the GE 181.1, present cpu 0.0, present blocked 0.0, other -0.2, GE thread busy 0.0 (scene 8 frame 373)
+[slow] 147.1 ms: game 1.0, waiting for the GE 144.5, present cpu 0.0, present blocked 0.0, other 1.6, GE thread busy 280.6 (scene 8 frame 374)
+[slow] 46.9 ms: game 0.9, waiting for the GE 33.3, present cpu 0.0, present blocked 0.0, other 12.6, GE thread busy 16.9 (scene 8 frame 422)
+[slow] 61.3 ms: game 1.8, waiting for the GE 51.8, present cpu 0.0, present blocked 0.0, other 7.7, GE thread busy 8.1 (scene 8 frame 428)
+[slow] 56.3 ms: game 2.3, waiting for the GE 42.2, present cpu 0.0, present blocked 0.0, other 11.8, GE thread busy 14.5 (scene 8 frame 429)
+[slow] 60.9 ms: game 2.3, waiting for the GE 50.1, present cpu 0.0, present blocked 0.0, other 8.4, GE thread busy 16.5 (scene 8 frame 430)
+[slow] 60.0 ms: game 13.2, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 46.8, GE thread busy 6.5 (scene 8 frame 431)
+[slow] 346.0 ms: game 3.8, waiting for the GE 327.9, present cpu 0.0, present blocked 0.0, other 14.3, GE thread busy 197.1 (scene 8 frame 432)
+[slow] 43.6 ms: game 2.3, waiting for the GE 39.6, present cpu 0.0, present blocked 0.0, other 1.7, GE thread busy 0.0 (scene 8 frame 434)
+[slow] 49.5 ms: game 2.4, waiting for the GE 44.5, present cpu 0.0, present blocked 0.0, other 2.6, GE thread busy 36.1 (scene 8 frame 435)
+[slow] 45.5 ms: game 2.0, waiting for the GE 39.8, present cpu 0.0, present blocked 0.0, other 3.7, GE thread busy 15.4 (scene 8 frame 436)
+[slow] 50.0 ms: game 2.1, waiting for the GE 40.2, present cpu 0.0, present blocked 0.0, other 7.8, GE thread busy 16.6 (scene 8 frame 437)
+[slow] 46.7 ms: game 1.3, waiting for the GE 36.4, present cpu 0.0, present blocked 0.0, other 8.9, GE thread busy 6.4 (scene 8 frame 439)
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/models/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces
+[ps2body] bloque 09ab0480: modelo 0 (body0996)
+[slow] 75.5 ms: game 15.9, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 59.6, GE thread busy 13.9 (scene 8 frame 440)
+
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4313 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4327 (binder:4313_1)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4329 (binder:4313_2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4332 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4347 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24ee7c3
+  #03 libpes6_gl.so offset 0x24ff159
+  #04 libpes6_gl.so offset 0x258d75d
+  #05 libpes6_gl.so offset 0x25898aa
+  #06 libpes6_gl.so offset 0x258e365
+  #07 libpes6_gl.so offset 0x2494c45
+  #08 libpes6_gl.so offset 0x2491e14
+  #09 libpes6_gl.so offset 0x2d06107
+  #10 libpes6_gl.so offset 0x51f2321
+  #11 libpes6_gl.so offset 0x51f22d6
+[vigilante] hilo 4355 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4356 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4357 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4364 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2414307
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4366 (Thread-3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402ee4
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4413 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+566 (offset 0x9f7b6)
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4417 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240fdb1
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4456 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4481 (binder:4313_4)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4534 (binder:4313_5)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4313 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4327 (binder:4313_1)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4329 (binder:4313_2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4332 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4347 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24eea68
+  #03 libpes6_gl.so offset 0x24ff159
+  #04 libpes6_gl.so offset 0x258d75d
+  #05 libpes6_gl.so offset 0x25898aa
+  #06 libpes6_gl.so offset 0x258e365
+  #07 libpes6_gl.so offset 0x2494c45
+  #08 libpes6_gl.so offset 0x2491e14
+  #09 libpes6_gl.so offset 0x2d06107
+  #10 libpes6_gl.so offset 0x51f2321
+  #11 libpes6_gl.so offset 0x51f22d6
+[vigilante] hilo 4355 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4356 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4357 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4364 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2414307
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4366 (Thread-3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402ee4
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4413 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libaudioclient.so _ZN7android11ClientProxy12obtainBufferEPNS_5Proxy6BufferEPK8timespecPS4_+780 (offset 0xb238c)
+  #04 libaudioclient.so _ZN7android10AudioTrack12obtainBufferEPNS0_6BufferEPK8timespecPS3_Pm+682 (offset 0xa26aa)
+  #05 libaudioclient.so _ZN7android10AudioTrack18processAudioBufferEv+3102 (offset 0xa05fe)
+  #06 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+275 (offset 0x9f693)
+  #07 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #08 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #09 libc.so offset 0xcd06b
+  #10 libc.so offset 0x62d89
+[vigilante] hilo 4417 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240fdb1
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4456 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4481 (binder:4313_4)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4534 (binder:4313_5)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4313 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4327 (binder:4313_1)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4329 (binder:4313_2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4332 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4347 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24eea3a
+  #03 libpes6_gl.so offset 0x24ff159
+  #04 libpes6_gl.so offset 0x258d75d
+  #05 libpes6_gl.so offset 0x25898aa
+  #06 libpes6_gl.so offset 0x258e365
+  #07 libpes6_gl.so offset 0x2494c45
+  #08 libpes6_gl.so offset 0x2491e14
+  #09 libpes6_gl.so offset 0x2d06107
+  #10 libpes6_gl.so offset 0x51f2321
+  #11 libpes6_gl.so offset 0x51f22d6
+[vigilante] hilo 4355 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4356 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4357 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4364 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2414307
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4366 (Thread-3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402ee4
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4413 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libaudioclient.so _ZN7android11ClientProxy12obtainBufferEPNS_5Proxy6BufferEPK8timespecPS4_+780 (offset 0xb238c)
+  #04 libaudioclient.so _ZN7android10AudioTrack12obtainBufferEPNS0_6BufferEPK8timespecPS3_Pm+682 (offset 0xa26aa)
+  #05 libaudioclient.so _ZN7android10AudioTrack18processAudioBufferEv+3102 (offset 0xa05fe)
+  #06 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+275 (offset 0x9f693)
+  #07 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #08 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #09 libc.so offset 0xcd06b
+  #10 libc.so offset 0x62d89
+[vigilante] hilo 4417 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240fdb1
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4456 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4481 (binder:4313_4)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4534 (binder:4313_5)
+  #00 libpes6_gl.so offset 0x247c855
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89

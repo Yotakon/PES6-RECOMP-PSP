@@ -1,0 +1,429 @@
+[ps2body] bloque 09ab0480: modelo 0 (body0996)
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4313 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4327 (binder:4313_1)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4329 (binder:4313_2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4332 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4347 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24ee7c3  =>  psp_read32 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../third_party/psprecomp/include/psprecomp/mem.h:87 psp_body_08813E04 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build
+  #03 libpes6_gl.so offset 0x24ff159  =>  psp_body_08816820 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:60301
+  #04 libpes6_gl.so offset 0x258d75d  =>  psp_body_0882E654 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:144118
+  #05 libpes6_gl.so offset 0x25898aa  =>  psp_body_0882DC24 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:141806
+  #06 libpes6_gl.so offset 0x258e365  =>  psp_body_0882E854 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:144469
+  #07 libpes6_gl.so offset 0x2494c45  =>  psp_body_08804998 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:2150
+  #08 libpes6_gl.so offset 0x2491e14  =>  psp_body_0880406C /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:169
+  #09 libpes6_gl.so offset 0x2d06107  =>  psp_body_08994580 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:1306156
+  #10 libpes6_gl.so offset 0x51f2321  =>  thread_main /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../third_party/psprecomp/src/hle/threadman.c:322
+  #11 libpes6_gl.so offset 0x51f22d6  =>  thread_boot /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../third_party/psprecomp/src/hle/threadman.c:332
+[vigilante] hilo 4355 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4356 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4357 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4364 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2414307  =>  raster_worker /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/ge.c:0
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4366 (Thread-3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402ee4  =>  wifi_thread /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../main.c:3597
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4413 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+566 (offset 0x9f7b6)
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4417 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240fdb1  =>  ge_thread /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/ge.c:0
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4456 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4481 (binder:4313_4)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4534 (binder:4313_5)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4313 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4327 (binder:4313_1)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4329 (binder:4313_2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4332 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4347 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24eea68  =>  psp_write32 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../third_party/psprecomp/include/psprecomp/mem.h:91 psp_body_08813E3C /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/buil
+  #03 libpes6_gl.so offset 0x24ff159  =>  psp_body_08816820 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:60301
+  #04 libpes6_gl.so offset 0x258d75d  =>  psp_body_0882E654 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:144118
+  #05 libpes6_gl.so offset 0x25898aa  =>  psp_body_0882DC24 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:141806
+  #06 libpes6_gl.so offset 0x258e365  =>  psp_body_0882E854 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:144469
+  #07 libpes6_gl.so offset 0x2494c45  =>  psp_body_08804998 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:2150
+  #08 libpes6_gl.so offset 0x2491e14  =>  psp_body_0880406C /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:169
+  #09 libpes6_gl.so offset 0x2d06107  =>  psp_body_08994580 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:1306156
+  #10 libpes6_gl.so offset 0x51f2321  =>  thread_main /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../third_party/psprecomp/src/hle/threadman.c:322
+  #11 libpes6_gl.so offset 0x51f22d6  =>  thread_boot /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../third_party/psprecomp/src/hle/threadman.c:332
+[vigilante] hilo 4355 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4356 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4357 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4364 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2414307  =>  raster_worker /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/ge.c:0
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4366 (Thread-3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402ee4  =>  wifi_thread /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../main.c:3597
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4413 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libaudioclient.so _ZN7android11ClientProxy12obtainBufferEPNS_5Proxy6BufferEPK8timespecPS4_+780 (offset 0xb238c)
+  #04 libaudioclient.so _ZN7android10AudioTrack12obtainBufferEPNS0_6BufferEPK8timespecPS3_Pm+682 (offset 0xa26aa)
+  #05 libaudioclient.so _ZN7android10AudioTrack18processAudioBufferEv+3102 (offset 0xa05fe)
+  #06 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+275 (offset 0x9f693)
+  #07 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #08 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #09 libc.so offset 0xcd06b
+  #10 libc.so offset 0x62d89
+[vigilante] hilo 4417 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240fdb1  =>  ge_thread /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/ge.c:0
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4456 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4481 (binder:4313_4)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4534 (binder:4313_5)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] sin cuadros desde hace 3 s: pila de cada hilo
+[vigilante] hilo 4313 (com.pes6port)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4327 (binder:4313_1)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4329 (binder:4313_2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4332 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4347 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libpes6_gl.so offset 0x24eea3a  =>  psp_body_08813E3C /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:51598
+  #03 libpes6_gl.so offset 0x24ff159  =>  psp_body_08816820 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:60301
+  #04 libpes6_gl.so offset 0x258d75d  =>  psp_body_0882E654 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:144118
+  #05 libpes6_gl.so offset 0x25898aa  =>  psp_body_0882DC24 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:141806
+  #06 libpes6_gl.so offset 0x258e365  =>  psp_body_0882E854 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:144469
+  #07 libpes6_gl.so offset 0x2494c45  =>  psp_body_08804998 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:2150
+  #08 libpes6_gl.so offset 0x2491e14  =>  psp_body_0880406C /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:169
+  #09 libpes6_gl.so offset 0x2d06107  =>  psp_body_08994580 /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../build/gen/pes6_funcs.c:1306156
+  #10 libpes6_gl.so offset 0x51f2321  =>  thread_main /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../third_party/psprecomp/src/hle/threadman.c:322
+  #11 libpes6_gl.so offset 0x51f22d6  =>  thread_boot /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../../third_party/psprecomp/src/hle/threadman.c:332
+[vigilante] hilo 4355 (SurfaceSyncGrou)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4356 (InsetsAnimation)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4357 (InteractionJank)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb94da
+  #03 libutils.so _ZN7android6Looper8pollOnceEiPiS1_PPv+304 (offset 0xfaa0)
+  #04 libandroid_runtime.so offset 0x179ea4
+[vigilante] hilo 4364 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x2414307  =>  raster_worker /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/ge.c:0
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4366 (Thread-3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_timedwait+92 (offset 0xcc42c)
+  #05 libpes6_gl.so offset 0x2402ee4  =>  wifi_thread /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../main.c:3597
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4413 (AudioTrack)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libaudioclient.so _ZN7android11ClientProxy12obtainBufferEPNS_5Proxy6BufferEPK8timespecPS4_+780 (offset 0xb238c)
+  #04 libaudioclient.so _ZN7android10AudioTrack12obtainBufferEPNS0_6BufferEPK8timespecPS3_Pm+682 (offset 0xa26aa)
+  #05 libaudioclient.so _ZN7android10AudioTrack18processAudioBufferEv+3102 (offset 0xa05fe)
+  #06 libaudioclient.so _ZN7android10AudioTrack16AudioTrackThread10threadLoopEv+275 (offset 0x9f693)
+  #07 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #08 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #09 libc.so offset 0xcd06b
+  #10 libc.so offset 0x62d89
+[vigilante] hilo 4417 (Thread-2)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libpes6_gl.so offset 0x240fdb1  =>  ge_thread /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/ge.c:0
+  #06 libc.so offset 0xcd06b
+  #07 libc.so offset 0x62d89
+[vigilante] hilo 4456 (binder:4313_3)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so syscall+24 (offset 0x5db98)
+  #03 libc.so offset 0x624a1
+  #04 libc.so pthread_cond_wait+51 (offset 0xcc3a3)
+  #05 libc++.so _ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE+15 (offset 0x52f7f)
+  #06 libgui.so offset 0x1100ff
+  #07 libgui.so _ZNSt3__114__thread_proxyINS_5tupleIJNS_10unique_ptrINS_15__thread_structENS_14default_deleteIS3_EEEEMN7android11AsyncWorkerEFvvEPS8_EEEEEPvSD_+66 (offset 0xee8f2)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4481 (binder:4313_4)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
+[vigilante] hilo 4534 (binder:4313_5)
+  #00 libpes6_gl.so offset 0x247c855  =>  dump_handler /home/runner/work/PES6-RECOMP-PSP/PES6-RECOMP-PSP/fork/runtime/android/build/../../common/crash.c:87
+  #01 libc.so offset 0x5d9d0
+  #02 libc.so offset 0xb8517
+  #03 libc.so ioctl+217 (offset 0x6b429)
+  #04 libbinder.so _ZN7android14IPCThreadState14joinThreadPoolEb+364 (offset 0x892ec)
+  #05 libbinder.so offset 0x89178
+  #06 libutils.so _ZN7android6Thread11_threadLoopEPv+211 (offset 0x105b3)
+  #07 libandroid_runtime.so _ZN7android14AndroidRuntime15javaThreadShellEPv+147 (offset 0xebe73)
+  #08 libc.so offset 0xcd06b
+  #09 libc.so offset 0x62d89
