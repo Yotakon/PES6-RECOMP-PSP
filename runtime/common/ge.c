@@ -1982,7 +1982,8 @@ static uint32_t g_fixed_hits, g_fixed_new;   /* mallas fijas, para el log de los
 
 /* ---- a mesh from the mods in place of the game's (docs/48, docs/49) ------------------------- */
 static pes6_ge_mesh_fn g_mesh;
-static int g_mesh_skip;                 /* the rest of this model instance is hidden */
+static int g_mesh_skip;                 /* la malla entera ya sustituyo a la cabeza del juego... */
+static uint32_t g_mesh_tex;             /* ...y solo se oculta lo que use su textura de cara */
 static float g_hide2d[2][4];             /* screen rectangles (480x272) whose 2D primitives are not drawn */
 static int g_hide2d_n;
 void pes6_ge_hide_2d(const float (*r)[4], int n) {
@@ -2020,7 +2021,7 @@ static uint32_t g_node;                     /* node of the model being drawn (PE
 static void set_node_job(uint64_t node, uint64_t unused) { (void)unused; g_node = (uint32_t)node; }
 void pes6_ge_set_node(uint32_t node) { pes6_ge_post(set_node_job, node, 0); }
 void pes6_ge_mesh_model_start(void) {
-    g_mesh_skip = 0; g_mesh_skipped = 0;
+    g_mesh_skip = 0; g_mesh_tex = 0; g_mesh_skipped = 0;
     g_nface = 0; g_face_done = 0;
     g_hide_lo = g_hide_hi = 0;
     memset(g_morph_w, 0, sizeof g_morph_w);
@@ -2507,7 +2508,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         }
         if (hide) drawable = 0;
     }
-    if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
+    /* Solo lo que dibuja con la textura de esa cara: el marcador, el cesped y lo demas que venga antes
+     * del siguiente modelo no son suyos (ocultandolo, la pantalla parpadeaba o se quedaba congelada). */
+    if (drawable && g_mesh_skip && c.textured &&
+        ((((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu) == g_mesh_tex) {
         drawable = 0;
         g_mesh_skipped++;
     }
@@ -2588,9 +2592,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (slot < 4 && !(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
             g_face_done |= 1u << slot;
             drawable = 0;
-            /* con pelo propio, lo que quede de esta instancia (el pelo del juego) sobra; solo cuando
-             * ya se sustituyeron las cuatro piezas */
-            if (face->hair && (g_face_done & 0xFu) == 0xFu) g_mesh_skip = 1;
         } else if (face && slot > 0) {  /* malla entera: los ojos y la boca del juego sobran */
             drawable = 0;
         }
@@ -2624,7 +2625,9 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             }
         }
-        if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1; g_mesh_node = g_node; g_mesh_skipped = 0; }
+        if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1;
+            g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
+            g_mesh_node = g_node; g_mesh_skipped = 0; }
 
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {

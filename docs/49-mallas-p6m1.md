@@ -551,3 +551,13 @@ con otra segunda byte hacía `nl != 4` y caía a una sola tira. Ahora buscan `07
 `sum(total_verts) == nv`, como el lector de wepes3d. Además los ajustes de boca ya no exigen
 `nv == 514`: el cierre en reposo usa los mismos vértices de labios cuando existen (`nv > 441`) y
 los gestos de boca (0–6 y 14) van siempre al 50 % (apertura 45 elegida para Falcao).
+
+**Arreglo de pelo propio perdido en `main` (16/12/2026).** La beta con el arreglo
+(`caras-ruta-unica`, run 49462310869) traía `5bc2e58`: con pelo P6M1, tras sustituir las cuatro
+piezas de la cabeza, `g_mesh_skip = 1` ocultaba **todo** el resto del cuadro hasta el siguiente
+`model_render` (césped, marcador…); si Falcao era el último jugador dibujado, la pantalla quedaba
+congelada con el cuadro viejo. El arreglo quitaba ese activado en la ruta por piezas y hacía que
+la ruta de malla entera solo ocultara las primitivas con la misma textura de cara (`g_mesh_tex`).
+También se anuncian las piezas en `model_render_attached` (`face_parts`, como en `0c6dce3`) en
+lugar de `model_morph`, que no siempre se llama. `main` nunca recibió esos commits de la rama;
+repuestos ahora en `runtime/common/ge.c` y `runtime/common/faces.c`.
