@@ -17,7 +17,12 @@ HI = 4             # sobremuestreo al calcular la distancia
 SPREAD = 6         # alcance del campo, en pixeles base
 WEIGHT = 600
 EXTRA = list("–—‘’“”•€")                          # puntuacion
-CHARS = [chr(c) for c in range(32, 127)] + [chr(c) for c in range(0xA0, 0x180)] + EXTRA   # Latin-1 y Latin Extendido-A: tildes, ç, ć, č, ñ...
+# Latin-1 y Latin Extendido-A (tildes, ç, ć, č, ñ...), unas pocas del B (rumano ș ț, pinyin, vietnamita ơ ư),
+# griego y cirilico: los nombres de PES son UTF-16 y llevan de todo.
+LATIN_B = list(range(0x1CD, 0x1DD)) + [0x1A0, 0x1A1, 0x1AF, 0x1B0, 0x218, 0x219, 0x21A, 0x21B]
+CHARS = ([chr(c) for c in range(32, 127)] + [chr(c) for c in range(0xA0, 0x180)] + [chr(c) for c in LATIN_B] +
+         [chr(c) for c in range(0x386, 0x3CF)] + [chr(c) for c in range(0x400, 0x460)] + ["\u0490", "\u0491"] + EXTRA)
+GREEK_SRC = "/usr/share/fonts/truetype/google-fonts/ofl/opensans/OpenSans[wdth,wght].ttf"   # Montserrat no trae griego
 
 font = ImageFont.truetype(SRC, EM * HI)
 font.set_variation_by_axes([WEIGHT])
@@ -25,8 +30,13 @@ asc, desc = font.getmetrics()
 glyphs, data = [], bytearray()
 from fontTools.ttLib import TTFont
 cmap = TTFont(SRC).getBestCmap()
-CHARS = [c for c in CHARS if ord(c) in cmap and c != "\u00ad"]
+gfont = ImageFont.truetype(GREEK_SRC, EM * HI)
+gfont.set_variation_by_axes([WEIGHT, 100])
+gcmap = TTFont(GREEK_SRC).getBestCmap()
+CHARS = sorted({c for c in CHARS if (ord(c) in cmap or ord(c) in gcmap) and c != "\u00ad"}, key=ord)
+mfont = font
 for ch in CHARS:
+    font = mfont if ord(ch) in cmap else gfont
     adv = font.getlength(ch) / HI
     bbox = font.getbbox(ch, anchor="ls")           # relativo al origen en la linea base
     if ch == " " or bbox[2] <= bbox[0]:

@@ -92,11 +92,13 @@ static int collect(void) {
         const uint8_t cv = ((const uint8_t *)p)[0x56];
         m->curve = cv ? (uint8_t)(cv - 1) : 0;
         size_t o = 0;
-        for (int k = 0; k < 19 && p->name[k] && o + 3 < sizeof m->name; k++) {
-            const uint16_t ch = p->name[k];
-            if (ch < 32 || (ch >= 127 && ch < 160) || ch > 0xFF) m->name[o++] = ' ';
+        for (int k = 0; k < 16 && p->name[k] && o + 4 < sizeof m->name; k++) {   /* UTF-16 into UTF-8 */
+            const unsigned ch = p->name[k];
+            if (ch < 32 || (ch >= 127 && ch < 160) || (ch >= 0xD800 && ch < 0xE000)) m->name[o++] = ' ';
             else if (ch < 128) m->name[o++] = (char)ch;
-            else { m->name[o++] = (char)(0xC0 | ch >> 6); m->name[o++] = (char)(0x80 | (ch & 0x3F)); }
+            else if (ch < 0x800) { m->name[o++] = (char)(0xC0 | ch >> 6); m->name[o++] = (char)(0x80 | (ch & 0x3F)); }
+            else { m->name[o++] = (char)(0xE0 | ch >> 12); m->name[o++] = (char)(0x80 | (ch >> 6 & 0x3F));
+                   m->name[o++] = (char)(0x80 | (ch & 0x3F)); }
         }
         const pes6_ml_dev *r = m->mine ? pes6_ml_dev_find(id) : NULL;
         if (r) m->growth = (int16_t)pes6_ml_dev_growth(r);
