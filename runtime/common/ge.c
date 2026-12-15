@@ -2211,7 +2211,9 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             for (int k = 0; k < 3; k++, n++) {
                 uint32_t i = t[k];
                 if (i >= m->nv) i = 0;
+#if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
                 if (fixed_key) fixed_src[n] = i < MAX_VERTS ? i : 0xFFFFFFFFu;
+#endif
                 if (i < MAX_VERTS && stamp[i] == gen) { g_verts[n] = cache[i]; continue; }
                 const float *p = m->v + (size_t)i * 8;
                 if (skinned) {                   /* espacio del modelo: sin giros ni escala de mods */

@@ -57,6 +57,8 @@ static PFN_vkCmdClearDepthStencilImage pf_vkCmdClearDepthStencilImage;
 static PFN_vkCmdCopyBufferToImage pf_vkCmdCopyBufferToImage;
 static PFN_vkCmdCopyImageToBuffer pf_vkCmdCopyImageToBuffer;
 static PFN_vkCmdDraw pf_vkCmdDraw;
+static PFN_vkCmdDrawIndexed pf_vkCmdDrawIndexed;
+static PFN_vkCmdBindIndexBuffer pf_vkCmdBindIndexBuffer;
 static PFN_vkCmdEndRenderPass pf_vkCmdEndRenderPass;
 static PFN_vkCmdPipelineBarrier pf_vkCmdPipelineBarrier;
 static PFN_vkCmdPushConstants pf_vkCmdPushConstants;
@@ -141,6 +143,8 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkCmdCopyBufferToImage pf_vkCmdCopyBufferToImage
 #define vkCmdCopyImageToBuffer pf_vkCmdCopyImageToBuffer
 #define vkCmdDraw pf_vkCmdDraw
+#define vkCmdDrawIndexed pf_vkCmdDrawIndexed
+#define vkCmdBindIndexBuffer pf_vkCmdBindIndexBuffer
 #define vkCmdEndRenderPass pf_vkCmdEndRenderPass
 #define vkCmdPipelineBarrier pf_vkCmdPipelineBarrier
 #define vkCmdPushConstants pf_vkCmdPushConstants
@@ -237,6 +241,8 @@ static void vk_resolve(VkInstance inst) {
     pf_vkCmdCopyBufferToImage = (PFN_vkCmdCopyBufferToImage)pf_gipa(inst, "vkCmdCopyBufferToImage");
     pf_vkCmdCopyImageToBuffer = (PFN_vkCmdCopyImageToBuffer)pf_gipa(inst, "vkCmdCopyImageToBuffer");
     pf_vkCmdDraw = (PFN_vkCmdDraw)pf_gipa(inst, "vkCmdDraw");
+    pf_vkCmdDrawIndexed = (PFN_vkCmdDrawIndexed)pf_gipa(inst, "vkCmdDrawIndexed");
+    pf_vkCmdBindIndexBuffer = (PFN_vkCmdBindIndexBuffer)pf_gipa(inst, "vkCmdBindIndexBuffer");
     pf_vkCmdEndRenderPass = (PFN_vkCmdEndRenderPass)pf_gipa(inst, "vkCmdEndRenderPass");
     pf_vkCmdPipelineBarrier = (PFN_vkCmdPipelineBarrier)pf_gipa(inst, "vkCmdPipelineBarrier");
     pf_vkCmdPushConstants = (PFN_vkCmdPushConstants)pf_gipa(inst, "vkCmdPushConstants");
