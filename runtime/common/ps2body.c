@@ -610,14 +610,11 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
     if (split && r.cat >= 0 && r.cat < 64) {
         const uint64_t psp = psp_cats(r.block, r.node);
-        uint64_t mine = bits & (1ull << r.cat);
-        uint64_t orphan = bits & ~psp;
-        if (psp >> 1 & 1) {
-            if (r.cat == 1) mine |= bits & (1ull << 53);
-            orphan &= ~(1ull << 53);
-        }
-        const uint64_t here = bits & psp;
-        if (orphan && (!here || (here & -here) == (1ull << r.cat))) mine |= orphan;
+        /* accesorios sueltos (muñequeras, polainas, cintas): cada uno con su material; el resto del cuerpo
+         * (hombros, brazos, puño 53...) sale entero con la primera primitiva que llegue */
+        const uint64_t acc = (1ull << 8) | (1ull << 9) | (1ull << 16) | (1ull << 24) | (1ull << 25) |
+                             (1ull << 27) | (1ull << 28) | (1ull << 45) | (1ull << 46) | (1ull << 47) | (1ull << 48);
+        const uint64_t mine = (acc >> r.cat & 1) ? bits & (1ull << r.cat) : bits & ~(acc & psp);
         if (!mine) { *mesh = NULL; return 1; }          /* su pieza PS2 la dibuja otra primitiva */
         bits = mine;
     }
