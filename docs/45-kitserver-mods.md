@@ -359,3 +359,12 @@ vale desde la siguiente vez que carga los menús. Sustituye tanto el de día com
 En la pantalla de uniformes asoma abajo una barra negra entre los dos minikits: se desliza hacia
 arriba para abrirla y hacia abajo para cerrarla (o SELECT, también en un mando). Cada línea de `balls/map.txt` es un balón; "JUEGO" deja el
 original. El balón elegido se guarda en `balls/last.txt`.
+
+## Paletas de dorsales y kits extra (14/12/2026)
+
+- `shirt.num-pal` y `shorts.num-pal.<carpeta>`: la paleta del PNG indicado sustituye índice a índice la de
+  los números (camiseta y pantalón), como en Kitserver 6. Exigen un `numbers` con paleta de 16 colores.
+- Kits extra: carpetas `p...` (jugadores) y `g...` (porteros) además de `pa`, `pb`, `ga`, `gb`. Se eligen en
+  el cajón de la pantalla de uniformes (una fila por equipo que los tenga); cambiar 1.º/2.º uniforme en el
+  juego vuelve al kit normal. `description` es el nombre que muestra la fila.
+- En escritorio, sin cajón: `PES6_KIT_EXTRA="84:px-test;84:g-test"`.

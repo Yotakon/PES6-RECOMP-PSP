@@ -43,6 +43,11 @@ static int unfilter(uint8_t *out, const uint8_t *raw, int stride, int h, int bpp
 }
 
 uint32_t *pes6_png_load(const char *path, int *ow, int *oh) {
+    return pes6_png_load_indexed(path, ow, oh, NULL, NULL);
+}
+
+uint32_t *pes6_png_load_indexed(const char *path, int *ow, int *oh, uint8_t **index, uint32_t palette[256]) {
+    if (index) *index = NULL;
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "[png] cannot open %s\n", path); return NULL; }
     uint8_t sig[8];
@@ -118,6 +123,13 @@ uint32_t *pes6_png_load(const char *path, int *ow, int *oh) {
     free(idat);
     uint32_t *base = px = malloc((size_t)w * h * 4);
     if (!px) { free(rows); return NULL; }
+    uint8_t *ids = NULL;
+    if (ctype == 3 && index && palette && (ids = malloc((size_t)w * h))) {
+        for (int i = 0; i < 256; i++)
+            palette[i] = i < npal ? (uint32_t)pal[i][0] | (uint32_t)pal[i][1] << 8 | (uint32_t)pal[i][2] << 16 |
+                                    (uint32_t)(has_trns ? trns[i] : 255) << 24 : 0;
+        *index = ids;
+    }
     for (int y = 0; y < h; y++) {
         const uint8_t *r = rows + (size_t)y * stride;
         for (int x = 0; x < w; x++, px++) {
@@ -133,6 +145,7 @@ uint32_t *pes6_png_load(const char *path, int *ow, int *oh) {
                     idx = (r[(size_t)x * depth / 8] >> (8 - depth - bit)) & ((1 << depth) - 1);
                 }
                 if (idx >= npal) idx = 0;
+                if (ids) ids[(size_t)y * w + x] = (uint8_t)idx;
                 R = pal[idx][0]; G = pal[idx][1]; B = pal[idx][2];
                 A = (has_trns && idx < 256) ? trns[idx] : 255;
                 break;
