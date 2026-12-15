@@ -18,6 +18,9 @@ on:
       intervalo:
         description: "Segundos entre capturas"
         default: "30"
+      ps2:
+        description: "1 = cuerpos PS2 (PES6_PS2BODY) con los modelos extraidos del 0_text.afs de PS2"
+        default: ""
       kitinfo:
         description: "1 = prueba de KITINFO (model/collar/ubicaciones) en vez de las camaras"
         default: ""
@@ -63,6 +66,17 @@ jobs:
           mkdir -p fork/build fork/data /tmp/iso
           gh release download material-C --pattern ULES00476.iso --dir /tmp/iso -R Yotakon/PES-PSP --clobber
           mv /tmp/iso/ULES00476.iso fork/data/pes6.iso
+
+      - name: Modelos de cuerpo PS2
+        if: inputs.ps2 == '1'
+        env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ps2 fork/data/ps2models
+          gh release download Ps2 --pattern 0_text.afs --dir /tmp/ps2 -R Yotakon/PES-PSP --clobber
+          python3 fork/tools/ps2/pes6_afs.py extract /tmp/ps2/0_text.afs /tmp/ps2/out $(seq 996 1144) >/dev/null
+          for i in $(seq 996 1144); do cp /tmp/ps2/out/$i.bin fork/data/ps2models/body$(printf %04d $i).vif; done
+          ls fork/data/ps2models | wc -l
 
       - name: Emitir C
         working-directory: fork
@@ -149,7 +163,7 @@ jobs:
           working-directory: fork
           script: |
             adb install -r build/android/*.apk
-            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; else bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
+            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; else PS2=${{ inputs.ps2 }} bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
