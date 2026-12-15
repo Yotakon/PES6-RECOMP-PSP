@@ -80,6 +80,7 @@ void pes6_vk_set_cache(const char *path);
 #include "kits.h"
 #include "balls.h"
 #include "playerlist.h"
+#include "crash.h"
 #include "stadiums.h"
 #include "weather.h"
 #include "ball3d.h"
@@ -3706,6 +3707,7 @@ void android_main(struct android_app *app) {
     char path[768];
     snprintf(path, sizeof path, "%s/pes6.log", dir);
     if (freopen(path, "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
+    pes6_crash_init();                           /* una señal fatal deja la pila en pes6.log */
     LOGI("data directory: %s", dir);
     load_env(dir);
     layout_load(dir);
