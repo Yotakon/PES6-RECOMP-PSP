@@ -137,7 +137,8 @@ static const uint32_t *hub_watch(uint64_t name, int w, int h, uint32_t addr, con
         k = nknown++;
         known[k] = name;
         is_hub[k] = v == 0x3CF5C565u || v == 0x9375465Du;
-        if (is_hub[k]) fprintf(stderr, "[ml_drawer] hub icons found\n");
+        fprintf(stderr, "[ml_drawer] 128x128 in the Master League: %016llx alpha %08X%s\n", (unsigned long long)name,
+                v, is_hub[k] ? " = hub icons" : "");
     }
     if (is_hub[k]) {
         g_hub_frame = pes6_scene_frame() | 1u;
