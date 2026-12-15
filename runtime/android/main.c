@@ -1632,7 +1632,7 @@ static void ball_preview_draw(void) {
     const int force = env && *env == '1';
     if (force ? pes6_scene() != PES6_SCENE_MENU : !pes6_menu_strip()) return;
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
-    const float s = 23.0f * u;                       /* half the ball: 46 px at 272 lines */
+    const float s = 11.5f * u;                       /* half the ball: 23 px at 272 lines */
     const float cy = 0.60f * H;
     /* El balon, en 3D y girando en tiempo real: el modelo del mapa con la textura de su PNG. */
     static uint32_t *px;
