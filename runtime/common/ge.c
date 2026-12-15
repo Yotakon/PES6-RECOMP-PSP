@@ -2481,21 +2481,28 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         drawable = 0;
     }
 
-    if (drawable && f.through && f.pos == 2 && !f.idx && !f.wt && __atomic_load_n(&g_hide2d_n, __ATOMIC_ACQUIRE) &&
-        count && count <= 8) {                /* the game's own mini-kit under a mod's (pes6_ge_hide_2d) */
+    if (drawable && __atomic_load_n(&g_hide2d_n, __ATOMIC_ACQUIRE) && !f.idx && !f.wt && count && count <= 64) {
+        /* the game's own mini-kit under a mod's (pes6_ge_hide_2d): small 2D primitives inside the rectangles */
         const uint8_t *vp = (const uint8_t *)psp_mem_ptr(S.vaddr, count * stride);
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (uint32_t i = 0; vp && i < count; i++) {
-            const float x = (float)rds16(vp + i * stride + f.pos_off), y = (float)rds16(vp + i * stride + f.pos_off + 2);
+        for (uint32_t i = 0; vp && f.through && (f.pos == 2 || f.pos == 3) && i < count; i++) {
+            const uint8_t *q = vp + i * stride + f.pos_off;
+            const float x = f.pos == 2 ? (float)rds16(q) : rdf(q), y = f.pos == 2 ? (float)rds16(q + 2) : rdf(q + 4);
             x0 = fminf(x0, x); x1 = fmaxf(x1, x); y0 = fminf(y0, y); y1 = fmaxf(y1, y);
         }
-        for (int r = 0; vp && r < g_hide2d_n; r++)
-            if (x0 >= g_hide2d[r][0] && y0 >= g_hide2d[r][1] && x1 <= g_hide2d[r][2] && y1 <= g_hide2d[r][3]) {
-                drawable = 0;
-                static int logged;
-                if (logged++ < 12) fprintf(stderr, "[minikit] se oculta una primitiva del juego (%g,%g)-(%g,%g)\n", x0, y0, x1, y1);
-                break;
-            }
+        int hide = 0, near = 0;
+        for (int r = 0; vp && r < g_hide2d_n; r++) {
+            if (x0 >= g_hide2d[r][0] && y0 >= g_hide2d[r][1] && x1 <= g_hide2d[r][2] && y1 <= g_hide2d[r][3]) hide = 1;
+            if (x1 >= g_hide2d[r][0] && x0 <= g_hide2d[r][2] && y1 >= g_hide2d[r][1] && y0 <= g_hide2d[r][3]) near = 1;
+        }
+        static int logged, other;
+        if ((hide || near) ? logged < 40 : (!f.through && other < 25)) {
+            if (hide || near) logged++; else other++;
+            fprintf(stderr, "[minikit] primitiva del juego %s: tipo %u, %u vertices, vtype %06x%s, (%g,%g)-(%g,%g)\n",
+                    hide ? "oculta" : near ? "cercana" : "otra", type, count, S.cmd[C_VTYPE] & 0xFFFFFF,
+                    f.through ? " through" : "", x0, y0, x1, y1);
+        }
+        if (hide) drawable = 0;
     }
     if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
         drawable = 0;
