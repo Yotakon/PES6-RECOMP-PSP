@@ -2010,6 +2010,8 @@ static pes6_ge_body_fn g_body;
 void pes6_ge_set_body(pes6_ge_body_fn fn) { g_body = fn; }
 uint32_t pes6_ge_target(void) { return ((S.cmd[C_FBW] & 0xFF0000u) << 8) | S.cmd[C_FBP]; }
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
+static pes6_ge_ball_fn g_ball;
+void pes6_ge_set_ball(pes6_ge_ball_fn fn) { __atomic_store_n(&g_ball, fn, __ATOMIC_RELEASE); }
 pes6_ge_mesh_fn pes6_ge_mesh_current(void) { return g_mesh; }
 uint32_t pes6_ge_node(void) { return g_mesh_node; }
 int pes6_ge_skinned(void) { return g_mesh_skinned; }
@@ -2605,6 +2607,14 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             clock_gettime(CLOCK_MONOTONIC, &t2);
             body_cost((uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)),
                       (uint64_t)((t2.tv_sec - t1.tv_sec) * 1000000000ll + (t2.tv_nsec - t1.tv_nsec)));
+        }
+        if (drawable && c.textured && !f.through && !f.wt && !f.idx && count >= 3 && (S.cmd[C_VTYPE] & 0xFFFFFF) == 0x122) {
+            const pes6_ge_ball_fn bf = __atomic_load_n(&g_ball, __ATOMIC_ACQUIRE);
+            const pes6_ge_mesh *bm = NULL;
+            if (bf && bf(S.vaddr, count, &bm)) {                 /* the mod's PC ball instead of the game's */
+                if (bm) mesh_draw(bm, &c, -1);
+                drawable = 0;
+            }
         }
         if (drawable && g_mesh && !g_mesh_skip && !by_part && !g_face_done) {
             if (!g_mesh_env) mesh_env();

@@ -21,6 +21,8 @@
 #include "balltex.h"
 #include "kserv.h"
 #include "ball3d.h"
+#include "ge.h"
+#include "png.h"
 
 #include <psprecomp/hle.h>
 
@@ -39,8 +41,18 @@
 #define VLBN_TEXTURE(i) (VLBN_MODEL(i) + 0x200u)
 #define MAX_FILE        (0x200u * 2048u)
 
+/* A PC ball model drawn by the GE in place of the game's ball 0 (which stands in for it). Built once per
+ * ball and kept: the GE thread may still be reading it when another ball is chosen. */
+typedef struct {
+    pes6_ge_mesh mesh;
+    float *v;
+    uint32_t *idx, *px;
+    uint32_t nh, hash[512];          /* the strips of the stand-in model, in drawing order */
+} pcmesh;
+
 typedef struct {
     char name[48];
+    pcmesh *pc;
     int  game_model;                 /* >= 0: "@N"; -1: the file in model */
     char model[512];
     char texture[512];
@@ -191,22 +203,68 @@ void pes6_balls_step(int dir) {
     B.sel = (B.sel + 1 + (dir > 0 ? 1 : B.n)) % (B.n + 1) - 1;
 }
 
+static pcmesh *volatile g_pc_active;
+
+/* ge.c asks for each strip of the game's ball model: the first strip of the stand-in draws the PC mesh and the
+ * rest are hidden. */
+static int ball_hook(uint32_t vaddr, uint32_t count, const pes6_ge_mesh **mesh) {
+    pcmesh *pc = __atomic_load_n(&g_pc_active, __ATOMIC_ACQUIRE);
+    if (!pc || count < 3) return 0;
+    const uint8_t *p = (const uint8_t *)psp_mem_ptr(vaddr, 42);
+    if (!p) return 0;
+    uint32_t h = 2166136261u;
+    for (int k = 0; k < 42; k++) h = (h ^ p[k]) * 16777619u;
+    for (uint32_t i = 0; i < pc->nh; i++)
+        if (pc->hash[i] == h) { *mesh = i == 0 ? &pc->mesh : NULL; return 1; }
+    return 0;
+}
+
+/* The mesh of a PC model: from the model's bytes, the stand-in's strips and the PNG. */
+static pcmesh *make_pc(ball *b, const uint8_t *pcmodel, uint32_t pclen, const uint8_t *stand, uint32_t standlen) {
+    if (b->pc) return b->pc;
+    if (!ends_with(b->texture, ".png") && !ends_with(b->texture, ".PNG")) return NULL;
+    pcmesh *m = (pcmesh *)calloc(1, sizeof *m);
+    if (!m) return NULL;
+    float radius = 90.0f;
+    int w = 0, h = 0;
+    m->nh = (uint32_t)pes6_ball3d_prim_hashes(stand, standlen, m->hash, 512, &radius);
+    uint32_t nv = 0, nt = 0;
+    m->px = pes6_png_load(b->texture, &w, &h);
+    if (!m->nh || !m->px || !pes6_ball3d_pc_mesh(pcmodel, pclen, radius, &m->v, &nv, &m->idx, &nt)) {
+        free(m->px); free(m->v); free(m->idx); free(m);
+        return NULL;
+    }
+    m->mesh.v = m->v; m->mesh.nv = nv; m->mesh.idx = m->idx; m->mesh.nt = nt;
+    m->mesh.px = m->px; m->mesh.tw = w; m->mesh.th = h;
+    m->mesh.scale = 1.0f / 32768.0f;
+    b->pc = m;
+    return m;
+}
+
 /* The model and texture of ball i: read, shown in the preview, and put in virtual sectors. */
 static int serve(int i) {
     ball *b = &B.b[i];
     uint8_t *model = NULL, *tex = NULL;
     uint32_t mlen = 0, tlen = 0;
     int64_t off = 0;
-    if (b->game_model >= 0) {
+    int gm = b->game_model;                 /* the game's model served for it, -1: the file */
+    uint8_t *pc = NULL;                     /* a PES 6 PC model (Ballserver): only the preview reads it */
+    uint32_t pclen = 0;
+    if (gm < 0) {
+        long l = 0;
+        model = read_all(b->model, &l);
+        if (model && l <= (long)MAX_FILE && pes6_ball3d_is_pc(model, (uint32_t)l)) {
+            pc = model; pclen = (uint32_t)l; model = NULL;
+            gm = 0;                         /* the game's own ball 0 stands in: it cannot read the PC format */
+            fprintf(stderr, "[balls] \"%s\": PC model, the preview uses it and the game keeps its ball 0 shape\n", b->name);
+        } else if (model && l <= (long)MAX_FILE) mlen = (uint32_t)l;
+    }
+    if (gm >= 0) {
         uint32_t len = 0;
-        if (pes6_afs_entry_extent("0_text", game_model_entry(b->game_model), &off, &len) && len && len <= MAX_FILE) {
+        if (pes6_afs_entry_extent("0_text", game_model_entry(gm), &off, &len) && len && len <= MAX_FILE) {
             model = (uint8_t *)malloc(len);
             if (model && psp_io_disc_read("PSP_GAME/USRDIR/0_text.afs", off, model, len) == 0) mlen = len;
         }
-    } else {
-        long l = 0;
-        model = read_all(b->model, &l);
-        if (model && l <= (long)MAX_FILE) mlen = (uint32_t)l;
     }
     const int png = ends_with(b->texture, ".png") || ends_with(b->texture, ".PNG");
     if (png) {
@@ -217,9 +275,16 @@ static int serve(int i) {
         if (tex) tlen = (uint32_t)l;
     }
     int ok = mlen && tlen && tlen <= MAX_FILE;
-    pes6_ball3d_init(ok && png ? model : NULL, mlen, b->texture);       /* no PNG: no preview */
+    pes6_ball3d_init(ok && png ? (pc ? pc : model) : NULL, pc ? pclen : mlen, b->texture);       /* no PNG: no preview */
+    __atomic_store_n(&g_pc_active, NULL, __ATOMIC_RELEASE);
+    if (ok && pc) {
+        pcmesh *m = make_pc(b, pc, pclen, model, mlen);
+        pes6_ge_set_ball(ball_hook);
+        __atomic_store_n(&g_pc_active, m, __ATOMIC_RELEASE);
+        fprintf(stderr, "[balls] \"%s\": %s\n", b->name, m ? "PC mesh drawn by the GE" : "the PC mesh could not be built");
+    }
     if (ok && !b->model_len) {
-        if (b->game_model >= 0) {
+        if (gm >= 0) {
             const int64_t afs = psp_io_disc_lbn("PSP_GAME/USRDIR/0_text.afs");
             ok = afs >= 0;
             b->model_lbn = (uint32_t)(afs + off / 2048);
@@ -231,6 +296,7 @@ static int serve(int i) {
         if (ok) { b->model_len = mlen; b->tex_len = tlen; }
     }
     free(model);
+    free(pc);
     free(tex);
     return ok;
 }
@@ -243,7 +309,7 @@ void pes6_balls_apply(void) {
         B.sel = B.applied;
         return;
     }
-    if (i < 0) pes6_ball3d_init(NULL, 0, NULL);
+    if (i < 0) { __atomic_store_n(&g_pc_active, NULL, __ATOMIC_RELEASE); pes6_ball3d_init(NULL, 0, NULL); }
     for (int e = 0; e < BALL_ENTRIES; e++) {
         if (e == NOT_A_BALL) continue;
         const int m = is_model_entry(e);

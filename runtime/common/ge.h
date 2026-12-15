@@ -144,6 +144,11 @@ uint32_t pes6_ge_target(void);
 /* The game's own 2D primitives (through mode, up to 8 vertices) that lie wholly inside one of these
  * rectangles (x0, y0, x1, y1 on the 480x272 screen) are not drawn: the mod's mini-kits go over them. */
 void pes6_ge_hide_2d(const float (*r)[4], int n);
+/* A ball of the mods with a PC model (balls.c): asked for each untransformed strip of 0x122 vertices
+ * (the game's ball model) with its address and vertex count; 1 = the primitive is the ball's and is not
+ * drawn, *mesh the mesh to draw in its place (or none). */
+typedef int (*pes6_ge_ball_fn)(uint32_t vaddr, uint32_t count, const pes6_ge_mesh **mesh);
+void pes6_ge_set_ball(pes6_ge_ball_fn fn);
 typedef int (*pes6_ge_body_fn)(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh);
 void pes6_ge_set_body(pes6_ge_body_fn fn);
 #define PES6_ANY_TEX 0xFFFFFFFFu     /* pide la malla del jugador actual, sea cual sea la textura */

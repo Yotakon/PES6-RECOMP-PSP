@@ -21,6 +21,7 @@
 #include <zlib.h>
 
 #define MAX_TRIS 8192
+#define MAX_TRIS_PC 12000
 #define MAX_SIDE 320
 #define MAX_STRIP 4096
 #define MAX_PRIMS 512
@@ -129,8 +130,111 @@ static bv read_vertex(const uint8_t *m, uint32_t at, const vlayout *L) {
     return v;
 }
 
+/* A PES 6 PC ball (Ballserver's .bin, docs/45): "20 05 04 20" header; from +0xA0 the vertices (8 floats:
+ * position, normal, UV), then, at the offset in +0x14, a u16 count and the indices of one triangle
+ * strip (a repeated index restarts it). Scaled to the radius of the game's balls (90). */
+static int parse_pc(const uint8_t *m, uint32_t len) {
+    const uint32_t vat = 0xA0, iat = le32(m + 0x14);
+    if (len < vat + 64 || iat <= vat || iat + 8 > len) return 0;
+    const uint32_t nv = (iat - vat) / 32, ni = (len - iat) / 2;
+    float rmax = 0.0f;
+    for (uint32_t i = 0; i < nv; i++)
+        for (int k = 0; k < 3; k++) {
+            uint32_t u = le32(m + vat + i * 32 + 4 * (uint32_t)k);
+            float f;
+            memcpy(&f, &u, 4);
+            if (fabsf(f) > rmax) rmax = fabsf(f);
+        }
+    if (rmax < 1e-6f) return 0;
+    const float scale = 90.0f / rmax;
+    B.tri = (bv *)malloc((size_t)MAX_TRIS_PC * 3 * sizeof *B.tri);
+    if (!B.tri) return 0;
+    B.ntri = 0;
+    int w[3] = { -1, -1, -1 };
+    uint32_t n = 0;
+    for (uint32_t i = 1; i < ni && i < 0x10000u; i++) {          /* [0] is the count */
+        const uint8_t *q = m + iat + 2 * i;
+        const int ix = q[0] | q[1] << 8;
+        if (ix >= (int)nv) break;
+        w[0] = w[1]; w[1] = w[2]; w[2] = ix;
+        n++;
+        if (n < 3 || w[0] == w[1] || w[1] == w[2] || w[0] == w[2] || B.ntri >= MAX_TRIS_PC) continue;
+        const int tri[3] = { w[n & 1 ? 0 : 1], w[n & 1 ? 1 : 0], w[2] };
+        bv *t = &B.tri[B.ntri * 3];
+        for (int j = 0; j < 3; j++) {
+            float f[8];
+            for (int k = 0; k < 8; k++) {
+                const uint32_t u = le32(m + vat + (uint32_t)tri[j] * 32 + 4 * (uint32_t)k);
+                memcpy(&f[k], &u, 4);
+            }
+            for (int k = 0; k < 3; k++) { t[j].p[k] = f[k] * scale; t[j].n[k] = f[3 + k]; }
+            t[j].t[0] = f[6];
+            t[j].t[1] = f[7];
+        }
+        B.ntri++;
+    }
+    return B.ntri > 0;
+}
+
+/* The PC ball as an indexed mesh for the GE (8 floats a vertex: x y z u v nx ny nz) scaled to `radius`
+ * game units; the caller frees *v and *idx. */
+int pes6_ball3d_pc_mesh(const uint8_t *raw, uint32_t len, float radius, float **v, uint32_t *nv_out,
+                        uint32_t **idx, uint32_t *nt_out) {
+    uint32_t n = 0;
+    uint8_t *m = unwrap_model(raw, len, &n);
+    int ok = 0;
+    if (m && n > 0xA0 + 64 && m[0] == 0x20 && m[1] == 0x05 && m[2] == 0x04 && m[3] == 0x20) {
+        const uint32_t vat = 0xA0, iat = le32(m + 0x14);
+        if (iat > vat && iat + 8 <= n) {
+            const uint32_t nv = (iat - vat) / 32, ni = (n - iat) / 2;
+            float rmax = 0.0f;
+            float *vv = (float *)malloc((size_t)nv * 8 * sizeof(float));
+            uint32_t *ii = (uint32_t *)malloc((size_t)(ni + 1) * 3 * sizeof(uint32_t));
+            if (vv && ii) {
+                for (uint32_t i = 0; i < nv; i++)
+                    for (int k = 0; k < 8; k++) {
+                        const uint32_t u = le32(m + vat + i * 32 + 4 * (uint32_t)k);
+                        memcpy(&vv[i * 8 + (uint32_t)k], &u, 4);
+                        if (k < 3 && fabsf(vv[i * 8 + (uint32_t)k]) > rmax) rmax = fabsf(vv[i * 8 + (uint32_t)k]);
+                    }
+                const float sc = rmax > 1e-6f ? radius / rmax : 1.0f;
+                for (uint32_t i = 0; i < nv; i++) {
+                    float *q = vv + i * 8, o[8] = { q[0] * sc, q[1] * sc, q[2] * sc, q[6], q[7], q[3], q[4], q[5] };
+                    memcpy(q, o, sizeof o);
+                }
+                int w[3] = { -1, -1, -1 };
+                uint32_t cnt = 0, nt = 0;
+                for (uint32_t i = 1; i < ni && i < 0x10000u; i++) {
+                    const int ix = m[iat + 2 * i] | m[iat + 2 * i + 1] << 8;
+                    if (ix >= (int)nv) break;
+                    w[0] = w[1]; w[1] = w[2]; w[2] = ix;
+                    cnt++;
+                    if (cnt < 3 || w[0] == w[1] || w[1] == w[2] || w[0] == w[2]) continue;
+                    ii[nt * 3] = (uint32_t)w[cnt & 1 ? 0 : 1];
+                    ii[nt * 3 + 1] = (uint32_t)w[cnt & 1 ? 1 : 0];
+                    ii[nt * 3 + 2] = (uint32_t)w[2];
+                    nt++;
+                }
+                if (nt) { *v = vv; *nv_out = nv; *idx = ii; *nt_out = nt; ok = 1; }
+            }
+            if (!ok) { free(vv); free(ii); }
+        }
+    }
+    free(m);
+    return ok;
+}
+
+int pes6_ball3d_is_pc(const uint8_t *raw, uint32_t len) {
+    uint32_t n = 0;
+    uint8_t *m = unwrap_model(raw, len, &n);
+    const int pc = m && n > 0xA0 && m[0] == 0x20 && m[1] == 0x05 && m[2] == 0x04 && m[3] == 0x20;
+    free(m);
+    return pc;
+}
+
 /* The model's PRIMs -> B.tri. */
 static int parse_model(const uint8_t *m, uint32_t len) {
+    if (len > 0xA0 && m[0] == 0x20 && m[1] == 0x05 && m[2] == 0x04 && m[3] == 0x20) return parse_pc(m, len);
     if (len < 0xB0 || memcmp(m, "\x03\x00\xff\xff", 4) != 0) {
         fprintf(stderr, "[ball3d] not a ball model (03 00 FF FF)\n");
         return 0;
@@ -191,6 +295,58 @@ static int parse_model(const uint8_t *m, uint32_t len) {
         c += size;
     }
     return B.ntri > 0;
+}
+
+/* The game draws a ball model as strips; one hash per strip of its first three vertices' bytes (what
+ * ge.c sees at VADDR), in drawing order, to recognise it later. Returns how many and the mean radius. */
+int pes6_ball3d_prim_hashes(const uint8_t *raw, uint32_t len, uint32_t *out, int max, float *radius) {
+    uint32_t mlen = 0;
+    uint8_t *m = unwrap_model(raw, len, &mlen);
+    int n = 0;
+    double rsum = 0;
+    int rn = 0;
+    if (m && mlen >= 0xB0 && !memcmp(m, "\x03\x00\xff\xff", 4)) {
+        const uint32_t first = le32(m + 0x24), total = le32(m + 0x2C);
+        uint32_t c = first ? first : 0x80;
+        while (c + 0xB0 < mlen && (total == 0 || c < total)) {
+            const uint32_t size = le32(m + c);
+            if (size == 0 || c + size > mlen + 16) break;
+            const uint32_t start = le32(m + c + 0x30);
+            uint32_t p = c + ((start >= 0x80 && start <= 0xB0 && (start & 3) == 0) ? start : 0xB0);
+            uint32_t org = 0, vaddr = 0, vtype = 0;
+            struct { int type, n; } prims[MAX_PRIMS];
+            int np = 0;
+            while (p + 4 <= mlen) {
+                const uint32_t w = le32(m + p), cmd = w >> 24, a = w & 0xFFFFFFu;
+                if (cmd == 0x14) org = p;
+                else if (cmd == 0x12) vtype = a;
+                else if (cmd == 0x01) vaddr = a;
+                else if (cmd == 0x04 && np < MAX_PRIMS) { prims[np].type = (int)((a >> 16) & 7); prims[np].n = (int)(a & 0xFFFF); np++; }
+                else if (cmd == 0x0B) break;
+                p += 4;
+            }
+            const vlayout L = layout_of(vtype);
+            if (L.vsz <= 0) { c += size; continue; }
+            uint32_t base = org + vaddr;
+            for (int i = 0; i < np; i++) {
+                if (prims[i].n >= 3 && base + 3u * (uint32_t)L.vsz <= mlen && n < max) {
+                    uint32_t h = 2166136261u;
+                    for (int k = 0; k < 3 * L.vsz; k++) h = (h ^ m[base + (uint32_t)k]) * 16777619u;
+                    out[n++] = h;
+                    for (int k = 0; k < 3; k++) {
+                        const bv v = read_vertex(m, base + (uint32_t)(k * L.vsz), &L);
+                        rsum += sqrt((double)v.p[0] * v.p[0] + (double)v.p[1] * v.p[1] + (double)v.p[2] * v.p[2]);
+                        rn++;
+                    }
+                }
+                base += (uint32_t)(prims[i].n > 0 ? prims[i].n : 0) * (uint32_t)L.vsz;
+            }
+            c += size;
+        }
+    }
+    free(m);
+    if (radius) *radius = rn ? (float)(rsum / rn) : 90.0f;
+    return n;
 }
 
 int pes6_ball3d_init(const uint8_t *model, uint32_t len, const char *png) {

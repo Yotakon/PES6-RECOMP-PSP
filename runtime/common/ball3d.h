@@ -9,6 +9,12 @@
 int  pes6_ball3d_init(const uint8_t *model, uint32_t len, const char *png);
 int  pes6_ball3d_ready(void);
 
+/* 1 when the model is a PES 6 PC ball (the game cannot read those). */
+int  pes6_ball3d_is_pc(const uint8_t *raw, uint32_t len);
+int  pes6_ball3d_prim_hashes(const uint8_t *raw, uint32_t len, uint32_t *out, int max, float *radius);
+int  pes6_ball3d_pc_mesh(const uint8_t *raw, uint32_t len, float radius, float **v, uint32_t *nv,
+                         uint32_t **idx, uint32_t *nt);
+
 /* One picture of `size` x `size` texels (0xAABBGGRR; alpha 0 outside the ball) with the ball turned
  * `angle` radians about its own axis. */
 void pes6_ball3d_render(float angle, int size, uint32_t *out);

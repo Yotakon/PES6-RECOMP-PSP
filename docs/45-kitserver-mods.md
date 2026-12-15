@@ -374,3 +374,10 @@ original. El balón elegido se guarda en `balls/last.txt`.
 - `<mods>/playerlist.txt` (raíz de mods, se crea si falta): `ID : nombre` de los 4783 jugadores, como el de Kitserver. Sirve para saber el ID de un jugador.
 - Los `map.txt` de caras, pelo (`.mesh`) y botines aceptan el nombre en vez del ID: `Henry,"henry.png"` (sin acentos ni mayúsculas, nombre exacto como en la lista; el primero con ese nombre gana).
 - Ya no se crean `balls_log.txt` ni `kits_log.txt` (van a `pes6.log`) ni la carpeta `drivers`; los dos registros viejos y `drivers` vacía se borran al abrir.
+
+**Balones con modelo de PC (15/12).** Los `.bin` de Ballserver (PES 6 PC: cabecera `20 05 04 20`, vértices de 8 floats
+desde +0xA0 e índices en tira en el offset de +0x14) no los lee el juego (su modelo es una lista de comandos de GPU de
+3-7 KB). El port los detecta (`ball3d.c`): la previa los dibuja tal cual y en el partido el juego carga el balón 0 como
+sustituto y la GE reemplaza sus tiras por la malla de PC con el PNG a tamaño completo (`pes6_ge_set_ball`, `balls.c`).
+Las tiras se reconocen por el hash de sus tres primeros vértices; la primera dibuja la malla y las demás se ocultan.
+**Falta la prueba en el teléfono** (el emulador de CI no tiene mods).
