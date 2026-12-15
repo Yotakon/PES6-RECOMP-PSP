@@ -1388,7 +1388,7 @@ static int vk_init_frames(void) {
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->fence));
         /* A frame's scratch starts small and grows when a frame needs more: three buffers of the
          * worst case at 48 B a vertex were 94 MB of resident memory for nothing (docs/43). */
-        const VkDeviceSize vstart = (VkDeviceSize)4 << 20;
+        const VkDeviceSize vstart = (VkDeviceSize)16 << 20;   /* un partido con cuerpos PS2 lo pide en el saque: crecerlo ahí costaba 130 ms */
         if (vk_make_buffer(vstart, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->vbuf, &f->vmem, &f->vmap) != 0) return -1;
         f->vsize = vstart;
         VKOK(vkCreateFence(G.dev, &fi, NULL, &f->ufence));
