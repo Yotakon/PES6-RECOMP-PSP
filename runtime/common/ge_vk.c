@@ -1732,7 +1732,7 @@ static inline uint64_t gl_now(void) {
  * a mobile driver (measured on Adreno 610) every write to a vertex buffer in
  * mid-frame costs ~0.7 ms, however it is done (glBufferData, glBufferSubData
  * or an unsynchronized map): ~200 batches made a match frame take 180 ms. */
-typedef struct { gl_state st; uint32_t first, count; int fixed; } gl_cmd;   /* fixed: from g_fix */
+typedef struct { gl_state st; uint32_t first, count; int fixed; uint32_t vbase; } gl_cmd;   /* fixed: indexed, from g_fix (vbase = its first vertex) */
 #define GL_MAX_CMDS 16384
 static gl_cmd *g_cmds;
 static uint32_t g_ncmds, g_nverts;
@@ -1883,7 +1883,7 @@ static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
     rs->tgt = 0; rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE; rs->xoff = ~0u;
 }
 
-static VkBuffer g_fix;                    /* fixed meshes (below, gl_fixed_add) */
+static VkBuffer g_fix, g_fix_idx;         /* fixed meshes and their 16-bit indices (below, gl_fixed_add) */
 
 /* Apply one command's state and draw it from the bound vertex buffer. */
 static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
@@ -2007,9 +2007,11 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     if (cmd->fixed != rs->fixed) {          /* between this frame's vertices and the fixed ones */
         const VkDeviceSize off = cmd->fixed ? 0 : rs->vbase;
         vkCmdBindVertexBuffers(cb, 0, 1, cmd->fixed ? &g_fix : &rs->vbuf, &off);
+        if (cmd->fixed) vkCmdBindIndexBuffer(cb, g_fix_idx, 0, VK_INDEX_TYPE_UINT16);
         rs->fixed = cmd->fixed;
     }
-    vkCmdDraw(cb, cmd->count, 1, cmd->first, 0);
+    if (cmd->fixed) vkCmdDrawIndexed(cb, cmd->count, 1, cmd->first, (int32_t)cmd->vbase, 0);
+    else            vkCmdDraw(cb, cmd->count, 1, cmd->first, 0);
     G.draws++;
 }
 /* A primitive whose every pixel comes out with alpha 255 replaces what's behind it, whatever the
@@ -2219,15 +2221,19 @@ static inline void gl_put_vert(gl_vert *o, const svert *v, int through) {
 }
 
 /* Meshes that never change (the PS2 bodies: model space, the bones travel in the draw's block) live in
- * a buffer of their own: written once, then drawn every frame without the CPU touching a vertex. */
-#define GL_FIXED_VERTS (1u << 20)                /* 48 MB: all the kits of a match and more */
+ * a buffer of their own: written once, then drawn every frame without the CPU touching a vertex.
+ * They are indexed: a body repeats each vertex in about three triangles, so only the distinct ones are
+ * stored (3x less memory) and the triangles are 16-bit indices into them. */
+#define GL_FIXED_VERTS (1u << 19)                /* 24 MB of distinct vertices: all the kits of a match */
+#define GL_FIXED_IDX   (1u << 21)                /* 4 MB of 16-bit indices */
 #define GL_FIXED_SLOTS 4096
-typedef struct { uint64_t key; uint32_t first, count; int opaque; } gl_fixed;
-static VkBuffer g_fix;
-static VkDeviceMemory g_fix_mem;
-static void *g_fix_map;
+typedef struct { uint64_t key; uint32_t first, count, vfirst; int opaque; } gl_fixed;   /* first/count: indices */
+static VkBuffer g_fix, g_fix_idx;
+static VkDeviceMemory g_fix_mem, g_fix_idx_mem;
+static void *g_fix_map, *g_fix_idx_map;
 static gl_fixed g_fixed[GL_FIXED_SLOTS];
-static uint32_t g_fix_used, g_fix_n;
+static uint32_t g_fix_used, g_fix_iused, g_fix_n;
+static uint32_t g_fix_peak_v, g_fix_peak_i, g_fix_resets;     /* for the memory line of the log */
 
 static const gl_fixed *gl_fixed_find(uint64_t key) {
     for (uint32_t i = 0; i < 16; i++) {
@@ -2237,42 +2243,64 @@ static const gl_fixed *gl_fixed_find(uint64_t key) {
     return NULL;
 }
 
-/* Room for one more draw, and for n new vertices: called before the draw's bone block is made,
- * because a flush here forgets the blocks. */
+/* Room for one more draw, and for up to n new vertices (the triangles' corners: the distinct ones are
+ * fewer): called before the draw's bone block is made, because a flush here forgets the blocks. */
 static int gl_fixed_ready(uint32_t n) {
     if (!g_cmds && !(g_cmds = (gl_cmd *)malloc(sizeof(gl_cmd) * GL_MAX_CMDS))) return 0;
     if (!g_fix) {
         if (vk_make_buffer(sizeof(gl_vert) * (VkDeviceSize)GL_FIXED_VERTS, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                            &g_fix, &g_fix_mem, &g_fix_map) != 0) { g_fix = VK_NULL_HANDLE; return 0; }
-        fprintf(stderr, "ge_vk: fixed meshes: %u MB\n", (unsigned)((sizeof(gl_vert) * GL_FIXED_VERTS) >> 20));
+        if (vk_make_buffer(sizeof(uint16_t) * (VkDeviceSize)GL_FIXED_IDX, VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                           &g_fix_idx, &g_fix_idx_mem, &g_fix_idx_map) != 0) {
+            vk_free_buffer(&g_fix, &g_fix_mem);
+            g_fix = g_fix_idx = VK_NULL_HANDLE;
+            return 0;
+        }
+        fprintf(stderr, "ge_vk: fixed meshes: %u MB of vertices, %u MB of indices\n",
+                (unsigned)((sizeof(gl_vert) * GL_FIXED_VERTS) >> 20), (unsigned)((sizeof(uint16_t) * GL_FIXED_IDX) >> 20));
     }
     if (g_ncmds == GL_MAX_CMDS) gl_flush();
-    if (g_fix_used + n > GL_FIXED_VERTS || g_fix_n >= GL_FIXED_SLOTS / 2) {     /* full: start over */
+    if (g_fix_used + n > GL_FIXED_VERTS || g_fix_iused + n > GL_FIXED_IDX || g_fix_n >= GL_FIXED_SLOTS / 2) {     /* full: start over */
         gl_flush();
         vkQueueWaitIdle(G.queue);
         memset(g_fixed, 0, sizeof g_fixed);
-        g_fix_used = g_fix_n = 0;
+        g_fix_used = g_fix_iused = g_fix_n = 0;
+        g_fix_resets++;
     }
-    return n <= GL_FIXED_VERTS;
+    return n <= GL_FIXED_VERTS && n <= GL_FIXED_IDX;
 }
 
-/* Keep g_verts[0..n) (triangles, g_xf_prim set) under `key`; gl_fixed_ready(n) came first. */
-static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n) {
+/* Keep the triangles in g_verts[0..n) (g_xf_prim set) under `key`; gl_fixed_ready(n) came first.
+ * src[k] is the mesh vertex that corner k was made from (0xFFFFFFFF: no sharing): corners from the
+ * same one are the same vertex, so it is stored once. */
+static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *src) {
+    static uint32_t slot_of[65536], stamp_of[65536], gen;
     for (uint32_t i = 0; i < 16; i++) {
         gl_fixed *e = &g_fixed[(key + i) % GL_FIXED_SLOTS];
         if (e->key) continue;
         gl_vert *out = (gl_vert *)g_fix_map + g_fix_used;
+        uint16_t *idx = (uint16_t *)g_fix_idx_map + g_fix_iused;
+        uint32_t nv = 0;
         int opaque = 1;
+        gen++;
         for (uint32_t k = 0; k < n; k++) {
+            const uint32_t s = src[k];
+            if (s < 65536 && stamp_of[s] == gen) { idx[k] = (uint16_t)slot_of[s]; continue; }
+            if (nv >= 65536) return NULL;                   /* does not fit 16 bits: drawn the plain way */
             gl_vert v;
             memset(&v, 0, sizeof v);
             gl_put_vert(&v, &g_verts[k], 0);
             opaque &= (v.col >> 24) == 0xFF;
-            out[k] = v;
+            out[nv] = v;
+            if (s < 65536) { stamp_of[s] = gen; slot_of[s] = nv; }
+            idx[k] = (uint16_t)nv++;
         }
-        *e = (gl_fixed){ key, g_fix_used, n, opaque };
-        g_fix_used += n;
+        *e = (gl_fixed){ key, g_fix_iused, n, g_fix_used, opaque };
+        g_fix_used += nv;
+        g_fix_iused += n;
         g_fix_n++;
+        if (g_fix_used > g_fix_peak_v) g_fix_peak_v = g_fix_used;
+        if (g_fix_iused > g_fix_peak_i) g_fix_peak_i = g_fix_iused;
         return e;
     }
     return NULL;
@@ -2289,6 +2317,7 @@ GE_STAGE static void gl_draw_fixed(const draw_ctx *c, const gl_fixed *e) {
     g_cmds[g_ncmds].first = e->first;
     g_cmds[g_ncmds].count = e->count;
     g_cmds[g_ncmds].fixed = 1;
+    g_cmds[g_ncmds].vbase = e->vfirst;
     g_ncmds++;
     G.prims++;
 }
@@ -2734,10 +2763,10 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
         size_t pc = 0;
         if (G.pcache) vkGetPipelineCacheData(G.dev, G.pcache, &pc, NULL);
         fprintf(stderr, "ge_vk: memory: textures %.0f MB, vertex buffers %.0f MB, xf blocks %.0f MB, "
-                "pipelines %d, pipeline cache %.0f kB\n",
+                "pipelines %d, pipeline cache %.0f kB; fixed meshes: %u of %u vertices, %u of %u indices at most, %u restarts\n",
                 (double)g_tex_bytes / (1024.0 * 1024.0), (double)vb / (1024.0 * 1024.0),
                 (double)g_xf_maxblocks * XF_BLOCK_FLOATS * sizeof(float) / (1024.0 * 1024.0),
-                G.npipes, (double)pc / 1024.0);
+                G.npipes, (double)pc / 1024.0, g_fix_peak_v, GL_FIXED_VERTS, g_fix_peak_i, GL_FIXED_IDX, g_fix_resets);
     }
     if (g_gl_timing > 0 && G.tick % 300 == 0) {
         fprintf(stderr, "[vk] %llu flushes, %llu commands; ms: copy %.0f  record+submit %.0f  GPU wait %.0f\n",

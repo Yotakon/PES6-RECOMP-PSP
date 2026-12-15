@@ -3706,6 +3706,11 @@ void android_main(struct android_app *app) {
     const char *dir = pick_root(app);
     char path[768];
     snprintf(path, sizeof path, "%s/pes6.log", dir);
+    {   /* el log de la sesion anterior se guarda: si el juego se cerro, su pila esta ahi */
+        char prev[800];
+        snprintf(prev, sizeof prev, "%s/pes6_anterior.log", dir);
+        rename(path, prev);
+    }
     if (freopen(path, "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     pes6_crash_init();                           /* una señal fatal deja la pila en pes6.log */
     LOGI("data directory: %s", dir);

@@ -2179,6 +2179,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
     /* Malla fija: los vértices del tramo se preparan una vez y se quedan en la GPU. */
     uint64_t fixed_key = 0;
+    static uint32_t fixed_src[MAX_VERTS];            /* de qué vértice de la malla viene cada esquina */
     if (skinned && m->uid && passes == 1 && g_xf_prim == 2) {
         const uint32_t n3 = (last - first) * 3;
         const uint32_t what[] = { (uint32_t)m->uid, (uint32_t)(m->uid >> 32), tramo, sh.ambient, (uint32_t)sh.lit };
@@ -2210,6 +2211,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             for (int k = 0; k < 3; k++, n++) {
                 uint32_t i = t[k];
                 if (i >= m->nv) i = 0;
+                if (fixed_key) fixed_src[n] = i < MAX_VERTS ? i : 0xFFFFFFFFu;
                 if (i < MAX_VERTS && stamp[i] == gen) { g_verts[n] = cache[i]; continue; }
                 const float *p = m->v + (size_t)i * 8;
                 if (skinned) {                   /* espacio del modelo: sin giros ni escala de mods */
@@ -2247,7 +2249,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         }
 #ifdef PES6_HAVE_GL
 #ifdef PES6_USE_VK
-        const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n) : NULL;
+        const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n, fixed_src) : NULL;
         if (kept) { g_fixed_new++; gl_draw_fixed(c, kept); }
         else
 #endif
