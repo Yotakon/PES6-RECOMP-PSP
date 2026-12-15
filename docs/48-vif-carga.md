@@ -313,8 +313,7 @@ Sustituye al «pieza a pieza»:
 
 - Piezas: `ps2vis.c` transcribe la función de PS2 `0x002D0E20` (nivel 0); coincide con el ejecutable en 6000 objetos de aspecto aleatorios. Se calculan en el gancho `player_parts` (`0x08935CF0`).
 - Modelo: hash de los vértices del cuerpo de PSP que el juego tiene en memoria (`ps2body_ids.h`, `tools/ps2body/ids.py`). En `ram_2.bin` da 71 (Arsenal) y 0 (London FC). Hacen falta los `body0996.vif`…`body1144.vif` en `mods/models/`.
-- Botas: desde el 15/12/2026 se dibujan las del modelo PS2 (`PES6_GAME_BOOTS=1` devuelve las del juego); faltan las categorías 49-52 (tipo de botín, `o[0x3e]`).
-- Manos y guante del portero (15/12/2026): son los deformables del propio juego (entrada 5451, bloques 0-3; mismo modelo que PS2), apagados en la PSP por dos banderas. Ganchos `player_state_near` (0x08840618: enciende +28 y +56 si `entidad[12] | entidad[510]`) y `hand_select` (0x088485D4: oculta 41-50 y, en el portero, el guante estático cat. 1 en el nivel cercano), igual que el parche V4 de pes6-kitserver (`docs/manos.md`). `PES6_GAME_HANDS=1` los apaga. Probado en PC (el guante magenta sale por la malla deformable); sin probar en teléfono.
+- Botas, manos y guante: al principio se dejaban las del juego (flotaban sueltas con cuerpos distintos); desde el 15/12/2026 se dibujan las del modelo PS2 (manos rígidas; `PES6_GAME_HANDS=1` / `PES6_GAME_BOOTS=1` devuelven las del juego).
 - Pendiente: probar en el dispositivo; manos deformables de PS2; animación a 30 claves/s. El PSP no lee `p[0xd]`, `o[515]` ni `o[516]`: esos accesorios dependen de que el juego rellene los bytes.
 
 ### Huesos en la GPU (sin probar en el juego)
