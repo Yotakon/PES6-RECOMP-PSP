@@ -16,12 +16,16 @@ EM = 40            # tamano base del atlas, en pixeles
 HI = 4             # sobremuestreo al calcular la distancia
 SPREAD = 6         # alcance del campo, en pixeles base
 WEIGHT = 600
-CHARS = [chr(c) for c in range(32, 127)] + list("áéíóúüñÁÉÍÓÚÜÑ¿¡°·–—«»€")
+EXTRA = list("–—‘’“”•€")                          # puntuacion
+CHARS = [chr(c) for c in range(32, 127)] + [chr(c) for c in range(0xA0, 0x180)] + EXTRA   # Latin-1 y Latin Extendido-A: tildes, ç, ć, č, ñ...
 
 font = ImageFont.truetype(SRC, EM * HI)
 font.set_variation_by_axes([WEIGHT])
 asc, desc = font.getmetrics()
 glyphs, data = [], bytearray()
+from fontTools.ttLib import TTFont
+cmap = TTFont(SRC).getBestCmap()
+CHARS = [c for c in CHARS if ord(c) in cmap and c != "\u00ad"]
 for ch in CHARS:
     adv = font.getlength(ch) / HI
     bbox = font.getbbox(ch, anchor="ls")           # relativo al origen en la linea base
@@ -50,7 +54,7 @@ with open(OUT, "w") as f:
     for g in glyphs:
         f.write("    { %d, %d, %d, %d, %d, %.3ff, %d },\n" % g)
     f.write("};\n#define UI_GLYPH_COUNT %d\nstatic const unsigned char UI_SDF[] =\n" % len(glyphs))
-    for i in range(0, len(data), 24):
+    for i in range(0, len(data), 32):
         f.write('    "' + "".join("\\%03o" % b for b in data[i:i + 32]) + '"\n')
     f.write(";\n")
 print(len(glyphs), "glifos,", len(data), "bytes")

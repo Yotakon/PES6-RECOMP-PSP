@@ -1129,7 +1129,7 @@ static void drawer_frame(void) {
         (void)android_buttons();                 /* the pad, even if the game is not reading it */
     } else if (g_tap) {
         const int hit = pes6_md_hub() ? pes6_md_handle_hit(g_tap_x, g_tap_y, g_w, g_h) : 0;
-        if (hit) pes6_md_open_game(hit - 1);
+        if (hit) pes6_md_open_game(MD_TAB_RESULTS);
         g_tap = 0;
     }
 }

@@ -122,9 +122,12 @@ static unsigned next_cp(const unsigned char **pp, int upper) {
         else if (c < 0xF0 && (p[1] & 0xC0) == 0x80) { c = ((c & 0x0F) << 12) | ((p[0] & 0x3F) << 6) | (p[1] & 0x3F); p += 2; }
         else { c = '?'; while ((*p & 0xC0) == 0x80) p++; }
     }
-    if (upper && ((c >= 'a' && c <= 'z') || c == 0xE1 || c == 0xE9 || c == 0xED || c == 0xF3 || c == 0xFA ||
-                  c == 0xFC || c == 0xF1))
-        c -= 32;
+    if (upper) {                                  /* a-z, Latin-1 and Latin Extended-A letters */
+        if ((c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7)) c -= 32;
+        else if (c == 0xFF) c = 0x178;
+        else if ((c >= 0x100 && c <= 0x137 && (c & 1)) || (c >= 0x14A && c <= 0x177 && (c & 1)) ||
+                 (c >= 0x139 && c <= 0x148 && !(c & 1)) || (c >= 0x179 && c <= 0x17E && !(c & 1))) c--;
+    }
     *pp = p;
     return c;
 }

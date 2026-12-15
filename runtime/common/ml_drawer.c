@@ -519,28 +519,25 @@ void pes6_md_draw(const ml_dev_ui *ui) {
     }
 }
 
-#define HANDLE_W 130.0f                     /* each of the two */
+#define HANDLE_W 150.0f
 #define HANDLE_H 14.0f
 
+/* The one closed handle at the bottom: "Desarrollo", with the key that opens it. */
 void pes6_md_draw_handle(const ml_dev_ui *ui) {
     const float u = (float)ui->h / 272.0f, y = (float)ui->h - HANDLE_H * u;
-    for (int i = 0; i < 2; i++) {
-        const float x = (float)ui->w * 0.5f + (i ? 3.0f : -3.0f - HANDLE_W) * u;
-        ui->rect(x, y, HANDLE_W * u, HANDLE_H * u, 0, 0, 0, 0.92f);
-        ui->rect(x, y, HANDLE_W * u, u, GOLD_LO.r, GOLD_LO.g, GOLD_LO.b, 1.0f);
-        const canvas c = { ui, x, y, u };
-        const char *s = i ? L("Growth", "Crecimiento") : L("Results", "Resultados");
-        const float kl = i ? ui->text_width("L", 5.0f * u) / u + 10 : 0;          /* the L key and its gap */
-        const float ks = ui->text_width("SELECT", 5.0f * u) / u + 7;
-        float left = (HANDLE_W - kl - ks - 6 - ui->text_width(s, 5.8f * u) / u) * 0.5f;
-        if (i) left += key(&c, left, 5.0f, "L") + 3;
-        left += key(&c, left, 5.0f, "SELECT") + 6;
-        say(&c, left, 4.4f, 5.8f, s, 0, GOLD_TXT);
-    }
+    const float x = ((float)ui->w - HANDLE_W * u) * 0.5f;
+    ui->rect(x, y, HANDLE_W * u, HANDLE_H * u, 0, 0, 0, 0.92f);
+    ui->rect(x, y, HANDLE_W * u, u, GOLD_LO.r, GOLD_LO.g, GOLD_LO.b, 1.0f);
+    const canvas c = { ui, x, y, u };
+    const char *s = L("Development", "Desarrollo");
+    const float ks = ui->text_width("SELECT", 5.0f * u) / u + 7;
+    float left = (HANDLE_W - ks - 6 - ui->text_width(s, 5.8f * u) / u) * 0.5f;
+    left += key(&c, left, 5.0f, "SELECT") + 6;
+    say(&c, left, 4.4f, 5.8f, s, 0, GOLD_TXT);
 }
 
+/* 1 if (x, y) is on the handle. */
 int pes6_md_handle_hit(float x, float y, int w, int h) {
     const float u = (float)h / 272.0f, px = (x - (float)w * 0.5f) / u;
-    if (y < (float)h - (HANDLE_H + 4) * u || px < -3.0f - HANDLE_W || px > 3.0f + HANDLE_W) return 0;
-    return px < 0 ? 1 : 2;
+    return y >= (float)h - (HANDLE_H + 4) * u && px >= -HANDLE_W * 0.5f && px <= HANDLE_W * 0.5f;
 }

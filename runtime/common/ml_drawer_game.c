@@ -148,11 +148,10 @@ static const uint32_t *hub_watch(uint64_t name, int w, int h, uint32_t addr, con
 
 void pes6_md_watch(void) { pes6_ge_add_tex_swap(hub_watch); }   /* adding twice does nothing */
 
-/* Until the icons have been recognised once, the tab shows on any Master League screen: better
- * there than nowhere. */
+/* The handle shows only on the Master League's main menu, while its icons are on screen. */
 int pes6_md_hub(void) {
     if (!psp_mem.ram || pes6_scene() != PES6_SCENE_ML) return 0;
     if (psp_read32(OVL_ML_AT) != PES6_MWO3_MAGIC || psp_read32(OVL_ML_AT + 4) != OVL_ML_ID) return 0;
-    if (!g_hub_seen) return 1;
+    if (!g_hub_seen) return 0;                    /* only where the hub's icons are being drawn */
     return pes6_scene_frame() - g_hub_frame + 1u < 8u;
 }
