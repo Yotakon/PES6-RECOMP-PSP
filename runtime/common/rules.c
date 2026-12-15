@@ -672,6 +672,7 @@ static void sim_restore_30(void) {
  * throw-in parts (they also answer "kick now" once full, which the scaled power no longer is); -1 none. */
 static float g_shot_fill = 1.0f;
 static float g_power_carry[23];
+static int g_ps2pad_log = -1;
 static uint32_t g_r_hist[8];          /* command_r2_window: each pad's R presses, a bit a step */
 static void power_scaled(void (*orig)(void), int charging) {
     const uint32_t ch = psp_cpu.r[4];
@@ -703,9 +704,22 @@ static void throw_in_charge(void) { power_scaled(psp_orig_throw_in_charge, 1); }
 static void command_r2_window(void) {
     const uint32_t ch = psp_cpu.r[4];
     const unsigned pad = psp_read8(ch + 0x47);
+    /* PS2 pad: R2 is a button of its own, so R twice stays R twice (the PS2 has no such conversion). The game counts the
+     * R presses (0x800) of the last 16 steps in 16 words at 0x08A2FCCC + pad * 0x40: with the old ones cleared, the
+     * count of this step never reaches two. */
+    if (pes6_ps2pad_on && pad < 8)
+        for (uint32_t k = 0; k < 16; k++) {
+            const uint32_t a = 0x08A2FCCCu + pad * 0x40u + k * 4u;
+            psp_write32(a, psp_read32(a) & ~0x800u);
+        }
     psp_orig_chara_command_from_pad_r2();
+    if (pad == 0 && g_ps2pad_log > 0) {
+        static uint32_t last_cmd = ~0u;
+        const uint32_t c = (psp_read32(ch + 0xB0) & 0xB00u) << 12 | (psp_read32(ch + 0xB4) & 0xB00u);
+        if (c != last_cmd) { last_cmd = c; fprintf(stderr, "[ps2pad] player command held %03x pressed %03x\n", (unsigned)(c >> 12), (unsigned)(c & 0xFFFu)); }
+    }
     uint32_t *hist = g_r_hist;
-    if (pad > 7) return;
+    if (pad > 7 || pes6_ps2pad_on) return;
     const int r = !psp_read8(PAD_INPUT_OFF) && (psp_read32(USER_PAD_PRESSED + pad * 0x18u) & 0x800);
     hist[pad] = hist[pad] << 1 | (uint32_t)r;
     if (!pes6_match_at_60 || __builtin_popcount(hist[pad]) < 2 || __builtin_popcount(hist[pad] & 0xFFFFu) >= 2) return;
@@ -784,7 +798,6 @@ static void rate_task(void) {
 int pes6_ps2pad_on;
 uint32_t pes6_ps2pad_right = 0x8080u;
 uint32_t pes6_ps2pad_buttons;
-static int g_ps2pad_log = -1;
 
 static void ctrl_read_ps2(void) {
     const uint32_t out = psp_cpu.r[6];
