@@ -2566,7 +2566,7 @@ static aaudio_data_callback_result_t on_audio(AAudioStream *s, void *user, void 
  * here, so on_vblank does it (audio_watch). */
 static void on_audio_error(AAudioStream *s, void *user, aaudio_result_t error) {
     (void)s; (void)user;
-    fprintf(stderr, "[audio] output lost: %s\n", AAudio_convertResultToText(error));
+    fprintf(stderr, "[audio] t=%.2f output lost: %s\n", pes6_audio_clock(), AAudio_convertResultToText(error));
     atomic_store(&g_audio_lost, 1);
 }
 
@@ -2612,8 +2612,8 @@ static void audio_start(void) {
         if (r == AAUDIO_OK) {
             g_audio = stream;
             pes6_audio_set_sink(1);
-            fprintf(stderr, "[audio] started: burst %d, buffer %d (cap %d), xruns %d\n",
-                    burst, AAudioStream_getBufferSizeInFrames(stream), cap,
+            fprintf(stderr, "[audio] t=%.2f started: burst %d, buffer %d (cap %d), xruns %d\n",
+                    pes6_audio_clock(), burst, AAudioStream_getBufferSizeInFrames(stream), cap,
                     AAudioStream_getXRunCount(stream));
         } else {
             AAudioStream_close(stream);
@@ -2637,7 +2637,9 @@ static void audio_watch(void) {
         else {
             const int32_t x = AAudioStream_getXRunCount(g_audio);
             if (xruns_last >= 0 && x > xruns_last)
-                fprintf(stderr, "[audio] xruns +%d (total %d)\n", x - xruns_last, x);
+                fprintf(stderr, "[audio] t=%.2f xruns +%d (total %d) scene %u frame %u\n",
+                    pes6_audio_clock(), x - xruns_last, x,
+                    psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME));
             xruns_last = x;
         }
     }

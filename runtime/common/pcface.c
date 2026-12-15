@@ -107,11 +107,33 @@ static int pc_load(const char *path, pcmodel *m) {
     for (uint32_t i = 0; i < nv; i++) memcpy(m->v + 8 * (size_t)i, p + vb + 16 + (size_t)i * stride, 32);
     for (uint32_t i = 0; i < k; i++) ix[i] = (uint16_t)r16(p + ib + 2 + 2 * (size_t)i);
 
-    /* el numero de indices de cada tira esta en la tabla de dibujo (07 05, n) */
-    uint32_t largo[8], nl = 0, sum = 0;
-    for (size_t o = tabla; o + 4 <= len && o + 1 < vb; o += 2)
-        if (r16(p + o) == 0x0507 && nl < 8) { largo[nl] = r16(p + o + 2); sum += largo[nl++]; }
-    if (!nl || sum != k) { nl = 1; largo[0] = k; }
+    /* Grupos de vertices: 07 <m> + 4 u16 (total_tlist, vert_start, total_verts, total_f). La
+     * segunda byte no siempre es 05 y el bloque puede contener falsos 07 05 en otros datos; se
+     * elige el marcador que cumple sum(total_tlist) == k y sum(total_verts) == nv. Un falso
+     * positivo hacia que nl != 4 y la cara entera se dibujara con el atlas (sin las texturas del
+     * juego para ojos, boca y orejas). */
+    uint32_t largo[8], nl = 0;
+    {
+        size_t hdr_end = r32(p + 4);
+        if (hdr_end > len || hdr_end > vb || tabla >= hdr_end) hdr_end = vb;
+        uint8_t tried[256] = { 0 };
+        for (size_t pos = tabla; pos + 10 <= hdr_end && !nl; pos++) {
+            const uint8_t m = p[pos + 1];
+            if (p[pos] != 0x07 || !m || tried[m]) continue;
+            tried[m] = 1;
+            uint32_t tmp_l[8], n = 0, sum_tl = 0, sum_tv = 0;
+            for (size_t q = tabla; q + 10 <= hdr_end && n < 8; q++) {
+                if (p[q] != 0x07 || p[q + 1] != m) continue;
+                const uint32_t tl = r16(p + q + 2), vsr = r16(p + q + 4), tv = r16(p + q + 6);
+                if (tl && tl <= k && tv && vsr + tv <= nv) {
+                    tmp_l[n++] = tl; sum_tl += tl; sum_tv += tv;
+                    q += 9;
+                }
+            }
+            if (n && sum_tl == k && sum_tv == nv) { memcpy(largo, tmp_l, n * sizeof *largo); nl = n; }
+        }
+    }
+    if (!nl) { nl = 1; largo[0] = k; }
 
     /* 15 gestos detras de los vertices */
     const size_t base = (size_t)vb + 16 + (size_t)nv * stride;
@@ -170,14 +192,17 @@ static int pc_load(const char *path, pcmodel *m) {
     }
     free(tmp);
 
-    if (m->morph && nv == 514) {
-        /* la boca cerrada en reposo, con el gesto de la mandibula */
-        const float *d = m->morph + (size_t)MANDIBULA * nv * 3;
-        const float hueco = m->v[8 * LABIO_ABAJO + 1] - m->v[8 * LABIO_ARRIBA + 1];
-        const float abre = d[3 * LABIO_ABAJO + 1] - d[3 * LABIO_ARRIBA + 1];
-        if (hueco > 0 && abre > 0)
-            for (uint32_t v = 0; v < nv; v++)
-                for (int a = 0; a < 3; a++) m->v[8 * (size_t)v + a] -= d[3 * (size_t)v + a] * (hueco / abre);
+    if (m->morph) {
+        /* La boca cerrada en reposo, con el gesto de la mandibula (514 y 511 vertices: los indices
+         * de los labios son los mismos; el tope 514 anterior saltaba los ajustes en Adebayor). */
+        if (nv > LABIO_ABAJO) {
+            const float *d = m->morph + (size_t)MANDIBULA * nv * 3;
+            const float hueco = m->v[8 * LABIO_ABAJO + 1] - m->v[8 * LABIO_ARRIBA + 1];
+            const float abre = d[3 * LABIO_ABAJO + 1] - d[3 * LABIO_ARRIBA + 1];
+            if (hueco > 0 && hueco < 200.0f && abre > 0)
+                for (uint32_t v = 0; v < nv; v++)
+                    for (int a = 0; a < 3; a++) m->v[8 * (size_t)v + a] -= d[3 * (size_t)v + a] * (hueco / abre);
+        }
         for (int g = 0; g < MORPHS; g++) {
             if (g > 6 && g != 14) continue;
             float *q = m->morph + (size_t)g * nv * 3;

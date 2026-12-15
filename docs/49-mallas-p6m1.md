@@ -541,3 +541,13 @@ enseñar la cara de otro jugador según el orden de dibujado (al girar la cámar
 Ahora cada `face_tex` tiene su buffer pequeño y la caché incluye también el puntero `hd`; las
 mallas P6M1 reinician `hashed/sample/clut_hash` al construir su textura sintética para que su
 identidad sea la del atlas del mod.
+
+**Conversor de caras PC: strips robustos y caras de 511 vértices (15/12/2026).** El log del
+Retroid mostró que `Adebayor.bin` (511 v / 337 tri) se convertía sin las piezas: ojos, boca
+(interior) y orejas salían con el atlas y la zona de barba opaca. `pcface.c`/`pc_face.py` buscaban
+solo marcadores `07 05` en todo el bloque y no validaban el grupo: un falso `07 05` o un marcador
+con otra segunda byte hacía `nl != 4` y caía a una sola tira. Ahora buscan `07 <m>` (cualquier
+`m`) en el encabezado real (`end_of_header`) exigiendo `sum(total_tlist) == k` y
+`sum(total_verts) == nv`, como el lector de wepes3d. Además los ajustes de boca ya no exigen
+`nv == 514`: el cierre en reposo usa los mismos vértices de labios cuando existen (`nv > 441`) y
+los gestos de boca (0–6 y 14) van siempre al 50 % (apertura 45 elegida para Falcao).

@@ -28,13 +28,36 @@ def pc_strips(m, ib, cnt):
     triangulos de mas que cruzan de un ojo a la boca."""
     k = struct.unpack_from("<H", m, ib)[0]
     ix = struct.unpack_from("<%dH" % k, m, ib + 2)
-    tabla, total = struct.unpack_from("<II", m, 0x18)[0], 0
+    tabla, vb = struct.unpack_from("<II", m, 0x18)[0], struct.unpack_from("<I", m, 0x10)[0]
+    hdr_end = struct.unpack_from("<I", m, 4)[0]
+    if hdr_end > len(m) or hdr_end > vb or tabla >= hdr_end:
+        hdr_end = vb
+    # Grupos de vertices: 07 <m> + 4 u16 (total_tlist, vert_start, total_verts, total_f). La
+    # segunda byte no siempre es 05 y el encabezado puede contener falsos 07 05 en otros datos:
+    # se elige el marcador cuyas sumas coinciden con k y cnt.
+    hdr = m[tabla:hdr_end]
     largos = []
-    for o in range(tabla, struct.unpack_from("<I", m, 0x10)[0] - 1, 2):
-        if struct.unpack_from("<H", m, o)[0] == 0x0507:          # orden de dibujo: 07 05, indices
-            largos.append(struct.unpack_from("<H", m, o + 2)[0])
+    cands = sorted({hdr[j + 1] for j in range(len(hdr) - 9) if hdr[j] == 0x07 and hdr[j + 1]})
+    for cand in cands:
+        marker = bytes((0x07, cand))
+        ls = []
+        tvsum = 0
+        pos = 0
+        while True:
+            f = hdr.find(marker, pos)
+            if f < 0 or f + 10 > len(hdr):
+                break
+            tl, vsr, tv, _tf = struct.unpack_from("<4H", hdr, f + 2)
+            if 0 < tl <= k and 0 < tv <= cnt and vsr + tv <= cnt:
+                ls.append(tl)
+                tvsum += tv
+            pos = f + 2
+        if ls and sum(ls) == k and tvsum == cnt:
+            largos = ls
+            break
     if not largos or sum(largos) != k:
         largos = [k]
+    total = 0
     tiras = []
     for n in largos:
         s = ix[total:total + n]
@@ -143,13 +166,13 @@ _LABIO_ARRIBA, _LABIO_ABAJO, _MANDIBULA = 372, 441, 1
 
 
 def cerrar_boca(V, gestos):
-    if len(V) != 514 or _MANDIBULA not in gestos:
+    if len(V) <= _LABIO_ABAJO or _MANDIBULA not in gestos:
         return 0.0
     iv, dv = gestos[_MANDIBULA]
     d = np.zeros((len(V), 3))
     d[list(iv)] = dv
     hueco, abre = V[_LABIO_ABAJO, 1] - V[_LABIO_ARRIBA, 1], d[_LABIO_ABAJO, 1] - d[_LABIO_ARRIBA, 1]
-    if hueco <= 0 or abre <= 0:
+    if hueco <= 0 or hueco >= 200.0 or abre <= 0:
         return 0.0
     V[:, :3] -= d * (hueco / abre)
     return float(hueco / abre)
@@ -160,8 +183,6 @@ _GESTOS_BOCA, _BOCA = (0, 1, 2, 3, 4, 5, 6, 14), 0.5
 
 
 def suavizar_boca(V, gestos):
-    if len(V) != 514:
-        return gestos
     return {g: (iv, [tuple(c * _BOCA for c in x) for x in dv] if g in _GESTOS_BOCA else dv)
             for g, (iv, dv) in gestos.items()}
 

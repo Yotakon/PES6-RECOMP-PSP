@@ -366,3 +366,13 @@ Dos volcados y un analizador:
    `PES6_AUDIO_LOG=1` sigue dando cada segundo pico, colchón mínimo, limitador, over full scale y
    underruns. En el Retroid (1.1.8) el callback de AAudio pedía bloques de 882 muestras; con el
    buffer de salida a 4 bursts y el colchón de 6144 el margen es ~139 ms + 80 ms.
+
+**Medición en Retroid Pocket 5 (15/12, log con `PES6_AUDIO_LOG=1`):** `[audio] started: burst 882,
+buffer 1772 (cap 1772)` (el dispositivo solo admite 2 bursts, 40 ms: pedir 4 se recorta a la
+capacidad). `underruns 0` en todo el partido salvo que a t=445.9 s hubo un **`[slow] 970.8 ms`
+esperando al GE** y después `least queued` cayó de ~5300 frames (120 ms) a **768 frames (17 ms)** y
+se quedó en 20–40 ms, con `[audio] xruns +1`; el contador no lo marcó porque `idle_pulls >= 8`
+suprimía el aviso en sequías largas. Arreglado: la recuperación tras sequía vuelve al colchón
+normal (`PREBUFFER`, no a 23 ms), se cuentan también las sequías con productor parado >8 callbacks
+y el limitador tiene ataque instantáneo (los `over full scale` de 1–8 muestras con picos 105–125 %
+desaparecen). Los `xruns` y `output lost` llevan ahora `t=` y escena/frame.

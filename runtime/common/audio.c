@@ -35,7 +35,6 @@
 #define FORMAT_MONO   0x10u
 #define CATCHUP_USEC  250000u         /* lateness a channel may make up */
 #define PREBUFFER     6144u           /* frames queued before a channel plays (~139 ms) */
-#define RECOVER_NEED  1024u           /* queued frames needed to restart after running dry (~23 ms) */
 #define RELEASE_FADE  512             /* ~12 ms fade when the game releases a channel */
 #define REUSE_FADE    256             /* ~6 ms fade of the old tail when a channel is reserved again */
 
@@ -461,9 +460,11 @@ static inline int16_t out_limit(int v) {
     const float x = (float)v / 32768.0f;
     const float a = x < 0 ? -x : x;
     const float target = a > 0.94f ? 0.94f / a : 1.0f;
-    /* attack ~0,1 ms, release ~80 ms at 44,1 kHz: fast enough for a transient, slow enough to
-     * not pump on the crowd. */
-    g_lim += (target - g_lim) * (target < g_lim ? 0.20f : 0.0003f);
+    /* Instant attack (no sample can pass above 0.94) and ~80 ms release at 44.1 kHz: a fast
+     * transient is turned down at once instead of clipping on the hard guard (the 1-8 samples
+     * "over full scale" seen in the device log). */
+    if (target < g_lim) g_lim = target;
+    else g_lim += (target - g_lim) * 0.0003f;
     if (g_lim > 1.0f) g_lim = 1.0f;
     if (g_lim < 0.94f) g_lim_samples++;
     float y = x * g_lim;
@@ -547,13 +548,18 @@ void pes6_audio_pull(int16_t *out, int frames) {
              * out what is left. */
             c->idle_pulls = wr == c->idle_wr ? c->idle_pulls + 1 : 0;
             c->idle_wr = wr;
-            uint32_t cushion = PREBUFFER;
-            if (pes6_settings_current.latency == LATENCY_LOW) cushion /= 2;
-            else if (pes6_settings_current.latency == LATENCY_HIGH) cushion *= 2;
+            uint32_t base_cushion = PREBUFFER;
+            if (pes6_settings_current.latency == LATENCY_LOW) base_cushion /= 2;
+            else if (pes6_settings_current.latency == LATENCY_HIGH) base_cushion *= 2;
+            uint32_t cushion = base_cushion;
             if (atomic_load(&g_boost_until_us) > host_usec_now()) cushion *= 2;  /* a load is stalling the guest */
             if (!c->primed) {
                 if (n == 0) continue;
-                const uint32_t need = c->played ? RECOVER_NEED : cushion;
+                /* First start (or a new stream after pes6_audio_cut): the full cushion, boosted
+                 * during loads. After running dry while playing, restore the normal cushion instead
+                 * of resuming with a tiny one: a recovery at 17-27 ms left the channel permanently
+                 * one hitch away from another crackle (seen in the Retroid log after a 970 ms stall). */
+                const uint32_t need = c->played ? base_cushion : cushion;
                 if (n < need && c->idle_pulls < 8) continue;
                 c->primed = 1;
                 c->played = 1;
@@ -563,19 +569,17 @@ void pes6_audio_pull(int16_t *out, int frames) {
             uint32_t take = n < (uint32_t)chunk ? n : (uint32_t)chunk;
             int dry = 0;
             if (take < (uint32_t)chunk) {
-                if (c->idle_pulls < 8) {
-                    if (!c->starved) {
-                        c->starved = 1;
-                        atomic_fetch_add(&g_underruns, 1);
-                        if (probe_enabled())
-                            fprintf(stderr, "[audio] t=%.3f underrun ch%d: %u of %d frames queued "
-                                    "(cushion %u, played %d, idle %d, scene %u)\n",
-                                    pes6_audio_clock(), k, take, chunk, cushion, c->played, c->idle_pulls,
-                                    psp_read32(PES6_SCENE_STACK));
-                    }
-                    if (take > 0) dry = 1;
-                    pes6_audio_boost(2);
+                if (!c->starved) {
+                    c->starved = 1;
+                    atomic_fetch_add(&g_underruns, 1);
+                    if (probe_enabled())
+                        fprintf(stderr, "[audio] t=%.3f underrun ch%d: %u of %d frames queued "
+                                "(cushion %u, played %d, idle %d, scene %u)\n",
+                                pes6_audio_clock(), k, take, chunk, base_cushion, c->played, c->idle_pulls,
+                                psp_read32(PES6_SCENE_STACK));
                 }
+                if (take > 0 && c->idle_pulls < 8) dry = 1;
+                pes6_audio_boost(2);
                 c->primed = 0;
             } else {
                 c->starved = 0;
