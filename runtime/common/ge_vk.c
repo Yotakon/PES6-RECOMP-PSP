@@ -1890,6 +1890,7 @@ static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
 }
 
 static VkBuffer g_fix, g_fix_idx;         /* fixed meshes and their 16-bit indices (below, gl_fixed_add) */
+static uint32_t g_fix_used, g_fix_iused, g_fix_n;   /* (defined again below) */
 
 /* Apply one command's state and draw it from the bound vertex buffer. */
 static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
