@@ -2143,7 +2143,21 @@ static void gl_flush(void) {
     vk_up_flush();                   /* the textures this frame needed, one submit, before the draws */
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
     si.commandBufferCount = 1; si.pCommandBuffers = &cb;
-    vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
+    {   /* con cuerpos PS2: una linea por envio, para ver en el log que pasaba justo antes de un cierre */
+        static int trace = -1;
+        static unsigned n_trace;
+        if (trace < 0) trace = getenv("PES6_PS2BODY") != NULL || getenv("PES6_VK_TRACE") != NULL;
+        if (trace && n_trace < 3000 && (g_fix_n || g_nverts > 20000)) {
+            n_trace++;
+            fprintf(stderr, "[vk] envio %u: %u vertices, %u ordenes, %u bloques de huesos, buffer %u/%u KB, fijas %u v %u i, %u mallas\n",
+                    n_trace, (unsigned)g_nverts, (unsigned)g_ncmds, (unsigned)g_xf_nblocks, (unsigned)(f->voff >> 10),
+                    (unsigned)(f->vsize >> 10), g_fix_used, g_fix_iused, g_fix_n);
+        }
+    }
+    {
+        const VkResult sr = vkQueueSubmit(G.queue, 1, &si, VK_NULL_HANDLE);
+        if (sr != VK_SUCCESS) fprintf(stderr, "ge_vk: vkQueueSubmit devolvio %d\n", (int)sr);
+    }
     GL_T(4);                         /* record + submit */
     g_gl_flushes++;
     g_gl_ns[0] += g_ncmds;           /* reused as a command counter */
@@ -2608,12 +2622,16 @@ void pes6_vk_swap(void) {
     si.commandBufferCount = 1; si.pCommandBuffers = &cb;
     si.signalSemaphoreCount = 1; si.pSignalSemaphores = &G.sc_done[idx];
     vkResetFences(G.dev, 1, &f->fence);
-    vkQueueSubmit(G.queue, 1, &si, f->fence);
+    {
+        const VkResult sr = vkQueueSubmit(G.queue, 1, &si, f->fence);
+        if (sr != VK_SUCCESS) fprintf(stderr, "ge_vk: vkQueueSubmit (fin de cuadro) devolvio %d\n", (int)sr);
+    }
     f->ready = 0;
     G.fidx = (G.fidx + 1) % VK_NFRAMES;
     VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
     pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &G.sc_done[idx]; pi.swapchainCount = 1; pi.pSwapchains = &G.sc; pi.pImageIndices = &idx;
     VkResult r = vkQueuePresentKHR(G.queue, &pi);
+    if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) fprintf(stderr, "ge_vk: vkQueuePresentKHR devolvio %d\n", (int)r);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) vk_make_swapchain();      /* SUBOPTIMAL stays: with the surface rotated (transform 0x2) it is returned by every present, and remaking the swapchain each frame cost ~half the speed */
 }
 
