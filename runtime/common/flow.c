@@ -327,7 +327,7 @@ uint32_t pes6_flow_step(uint32_t buttons, uint32_t *analog) {
             seq_begin(S_R_TAP);
         } else {
             seq_begin(ACT[w].seq);
-            if (ACT[w].stick3 && stick3_has_ball()) {   /* the skill's own sequence: force it now */
+            if (ACT[w].stick3 && !pes6_ps2pad_on && stick3_has_ball()) {   /* the skill's own sequence: force it now */
                 const int pad = stick3_pad();
                 if (pad >= 0) { stick3_close(); stick3_open(pad); g_t3_macro = 1; }
             }
@@ -429,7 +429,7 @@ static void stick3_open(int pad) {
  * A skill macro keeps it until its sequence ends even if possession changes mid-move. */
 static void stick3_update(void) {
     const int pad = stick3_scene() && !psp_read8(PES6_PAUSED) ? stick3_pad() : -1;
-    const int want = pad >= 0 && stick3_has_ball();
+    const int want = pad >= 0 && !pes6_ps2pad_on && stick3_has_ball();   /* the PS2 pad has its right stick: no Type 3 */
     const int scale = pes6_match_at_60 ? 2 : 1;
     if (want != g_t3_want) { g_t3_want = want; g_t3_steady = 0; }
     const int need = (want ? 2 : 3) * scale;

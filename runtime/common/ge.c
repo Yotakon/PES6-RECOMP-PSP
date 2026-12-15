@@ -1882,6 +1882,7 @@ static void *ge_thread(void *arg) {
     sigfillset(&all);
     sigdelset(&all, SIGSEGV); sigdelset(&all, SIGBUS); sigdelset(&all, SIGILL);
     sigdelset(&all, SIGFPE); sigdelset(&all, SIGABRT);
+    sigdelset(&all, SIGUSR2);           /* la pila que pide el vigilante (crash.c) */
     pthread_sigmask(SIG_BLOCK, &all, NULL);
     if (T.start) T.start();
     for (;;) {
@@ -1982,6 +1983,13 @@ static uint32_t g_fixed_hits, g_fixed_new;   /* mallas fijas, para el log de los
 /* ---- a mesh from the mods in place of the game's (docs/48, docs/49) ------------------------- */
 static pes6_ge_mesh_fn g_mesh;
 static int g_mesh_skip;                 /* the rest of this model instance is hidden */
+static float g_hide2d[2][4];             /* screen rectangles (480x272) whose 2D primitives are not drawn */
+static int g_hide2d_n;
+void pes6_ge_hide_2d(const float (*r)[4], int n) {
+    if (n > 2) n = 2;
+    for (int i = 0; i < n; i++) memcpy(g_hide2d[i], r[i], sizeof g_hide2d[i]);
+    __atomic_store_n(&g_hide2d_n, n, __ATOMIC_RELEASE);
+}
 static int g_mesh_skinned;              /* la primitiva actual lleva huesos (cuerpo animado) */
 static uint32_t g_mesh_node;            /* ...but only this node (the head): eyes, ears and brows of the
                                          * game keep being drawn (they are animated and textured) */
@@ -2473,6 +2481,29 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         drawable = 0;
     }
 
+    if (drawable && __atomic_load_n(&g_hide2d_n, __ATOMIC_ACQUIRE) && !f.idx && !f.wt && count && count <= 64) {
+        /* the game's own mini-kit under a mod's (pes6_ge_hide_2d): small 2D primitives inside the rectangles */
+        const uint8_t *vp = (const uint8_t *)psp_mem_ptr(S.vaddr, count * stride);
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (uint32_t i = 0; vp && f.through && (f.pos == 2 || f.pos == 3) && i < count; i++) {
+            const uint8_t *q = vp + i * stride + f.pos_off;
+            const float x = f.pos == 2 ? (float)rds16(q) : rdf(q), y = f.pos == 2 ? (float)rds16(q + 2) : rdf(q + 4);
+            x0 = fminf(x0, x); x1 = fmaxf(x1, x); y0 = fminf(y0, y); y1 = fmaxf(y1, y);
+        }
+        int hide = 0, near = 0;
+        for (int r = 0; vp && r < g_hide2d_n; r++) {
+            if (x0 >= g_hide2d[r][0] && y0 >= g_hide2d[r][1] && x1 <= g_hide2d[r][2] && y1 <= g_hide2d[r][3]) hide = 1;
+            if (x1 >= g_hide2d[r][0] && x0 <= g_hide2d[r][2] && y1 >= g_hide2d[r][1] && y0 <= g_hide2d[r][3]) near = 1;
+        }
+        static int logged, other;
+        if ((hide || near) ? logged < 40 : (!f.through && other < 25)) {
+            if (hide || near) logged++; else other++;
+            fprintf(stderr, "[minikit] primitiva del juego %s: tipo %u, %u vertices, vtype %06x%s, (%g,%g)-(%g,%g)\n",
+                    hide ? "oculta" : near ? "cercana" : "otra", type, count, S.cmd[C_VTYPE] & 0xFFFFFF,
+                    f.through ? " through" : "", x0, y0, x1, y1);
+        }
+        if (hide) drawable = 0;
+    }
     if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
         drawable = 0;
         g_mesh_skipped++;
@@ -2807,9 +2838,28 @@ static void call_guest_cb(uint32_t fn, uint32_t a0, uint32_t a1) {
     psp_cpu = saved;
 }
 
+/* The game's FINISH goes through libgu's handler (0x08987460: a0 = id & 0xFFFF, a1 = libgu's context, whose
+ * word +4 is the game's own finish function) to dl_ring_set_done_id (0x08814354), which is a single store:
+ * *(0x089D7760) = id, the last finished frame. The display-list ring (dl_ring_submit) waits on that word
+ * without calling the firmware, and the callback was left for the game's next GE call; a frame the GE thread
+ * is late with (the first one with PS2 bodies) filled the ring and the game thread spun for ever (the freeze
+ * the vigilante showed in psp_body_08813E04, with the GE thread idle). That store is done right here, from
+ * the GE thread. */
+#define LIBGU_FINISH_HANDLER 0x08987460u
+#define DL_RING_SET_DONE_ID  0x08814354u
+#define DL_RING_DONE_WORD    0x089D7760u
+
 static void ge_callback(uint32_t fn, uint32_t a0, uint32_t a1) {
     if (!on_ge_thread()) { call_guest_cb(fn, a0, a1); return; }
     if (!fn) return;
+    if (fn == LIBGU_FINISH_HANDLER) {
+        const uint32_t *cb = (const uint32_t *)psp_mem_ptr(a1 + 4, 4);
+        uint32_t *w = (uint32_t *)psp_mem_ptr(DL_RING_DONE_WORD, 4);
+        if (cb && w && __atomic_load_n(cb, __ATOMIC_ACQUIRE) == DL_RING_SET_DONE_ID) {
+            __atomic_store_n(w, a0 & 0xFFFFu, __ATOMIC_RELEASE);
+            return;
+        }
+    }
     const uint32_t head = atomic_load_explicit(&T.cb_head, memory_order_relaxed);
     if (head - atomic_load_explicit(&T.cb_tail, memory_order_acquire) >= GE_CB_RING) {
         fprintf(stderr, "ge: a callback was dropped\n");

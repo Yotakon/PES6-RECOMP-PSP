@@ -4,6 +4,7 @@
 #include "minikit_data.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct { uint32_t *out; int stride, w, h; float sx, sy; } canvas;
@@ -38,12 +39,18 @@ static uint32_t sample(const pes6_img *t, float u, float v, const uvbox *b) {
     y = y < 0 ? 0 : y > (float)(t->h - 1) ? (float)(t->h - 1) : y;
     const int x0 = (int)x, y0 = (int)y, x1 = x0 + 1 < t->w ? x0 + 1 : x0, y1 = y0 + 1 < t->h ? y0 + 1 : y0;
     const float ax = x - (float)x0, ay = y - (float)y0;
-    uint32_t out = 0xFF000000u;
-    for (int s = 0; s < 24; s += 8) {
-        const float a = (float)((t->px[y0 * t->w + x0] >> s) & 0xFF), b = (float)((t->px[y0 * t->w + x1] >> s) & 0xFF);
-        const float c = (float)((t->px[y1 * t->w + x0] >> s) & 0xFF), d = (float)((t->px[y1 * t->w + x1] >> s) & 0xFF);
-        out |= (uint32_t)((a + (b - a) * ax) * (1 - ay) + (c + (d - c) * ax) * ay + 0.5f) << s;
+    /* The kit's transparent texels (the corner wedges of the shorts) stay transparent: weights by alpha. */
+    const uint32_t q[4] = { t->px[y0 * t->w + x0], t->px[y0 * t->w + x1], t->px[y1 * t->w + x0], t->px[y1 * t->w + x1] };
+    const float w[4] = { (1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay };
+    float aw = 0, cw[3] = { 0, 0, 0 };
+    for (int k = 0; k < 4; k++) {
+        const float al = (float)(q[k] >> 24) * w[k];
+        aw += al;
+        for (int s = 0; s < 3; s++) cw[s] += (float)((q[k] >> (8 * s)) & 0xFF) * al;
     }
+    if (aw < 127.5f) return 0;                       /* transparent: the polygon leaves this pixel alone */
+    uint32_t out = 0xFF000000u;
+    for (int s = 0; s < 3; s++) out |= (uint32_t)(cw[s] / aw + 0.5f) << (8 * s);
     return out;
 }
 
@@ -72,8 +79,9 @@ static void tri(const canvas *cv, const pes6_img *t, float dx, const int16_t *a,
             const float l1 = ((Y[2] - Y[0]) * (px - X[2]) + (X[0] - X[2]) * (py - Y[2])) / den;
             const float l2 = 1.0f - l0 - l1;
             if (l0 < -0.001f || l1 < -0.001f || l2 < -0.001f) continue;
-            cv->out[y * cv->stride + x] = sample(t, l0 * q[0][2] + l1 * q[1][2] + l2 * q[2][2],
-                                                    l0 * q[0][3] + l1 * q[1][3] + l2 * q[2][3], &bx);
+            const uint32_t c = sample(t, l0 * q[0][2] + l1 * q[1][2] + l2 * q[2][2],
+                                         l0 * q[0][3] + l1 * q[1][3] + l2 * q[2][3], &bx);
+            if (c) cv->out[y * cv->stride + x] = c;
         }
 }
 
@@ -98,9 +106,8 @@ static void line(const canvas *cv, float dx, const int16_t (*p)[2], int n) {
     }
 }
 
-void pes6_minikit_draw(uint32_t *out, int stride, int w, int h, int model,
-                       const pes6_img *shirt, const pes6_img *shorts, const pes6_img *socks) {
-    if (!out || !shirt || !shirt->px || w <= 0 || h <= 0) return;
+static void draw_at(uint32_t *out, int stride, int w, int h, int model,
+                    const pes6_img *shirt, const pes6_img *shorts, const pes6_img *socks) {
     for (int y = 0; y < h; y++) memset(out + y * stride, 0, (size_t)w * 4);
     const canvas cv = { out, stride, w, h, (float)w / PES6_MINIKIT_CW, (float)h / PES6_MINIKIT_CH };
     const int t = template_of(model);
@@ -134,4 +141,26 @@ void pes6_minikit_draw(uint32_t *out, int stride, int w, int h, int model,
         for (int i = 1; i + 1 < 7; i++) tri(&cv, so, (float)s, foot[0], foot[i], foot[i + 1]);
         line(&cv, (float)s, (const int16_t (*)[2])edge, 10);
     }
+}
+
+/* Se dibuja al doble de tamaño y se reduce: los bordes diagonales (mangas, contornos) salen suavizados
+ * en vez de dentados. El alfa es recto (color de los píxeles cubiertos, alfa = cobertura). */
+void pes6_minikit_draw(uint32_t *out, int stride, int w, int h, int model,
+                       const pes6_img *shirt, const pes6_img *shorts, const pes6_img *socks) {
+    if (!out || !shirt || !shirt->px || w <= 0 || h <= 0) return;
+    uint32_t *big = (uint32_t *)malloc((size_t)w * h * 4 * 4);
+    if (!big) { draw_at(out, stride, w, h, model, shirt, shorts, socks); return; }
+    draw_at(big, 2 * w, 2 * w, 2 * h, model, shirt, shorts, socks);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            unsigned n = 0, c[3] = { 0, 0, 0 };
+            for (int k = 0; k < 4; k++) {
+                const uint32_t q = big[(2 * y + k / 2) * 2 * w + 2 * x + k % 2];
+                if (!(q >> 24)) continue;
+                n++;
+                for (int s = 0; s < 3; s++) c[s] += (q >> (8 * s)) & 0xFF;
+            }
+            out[y * stride + x] = n ? ((n * 255 / 4) << 24) | ((c[2] / n) << 16) | ((c[1] / n) << 8) | (c[0] / n) : 0;
+        }
+    free(big);
 }

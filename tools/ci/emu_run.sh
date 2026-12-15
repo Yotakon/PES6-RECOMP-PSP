@@ -17,7 +17,7 @@ EXTRA=""
 if [ -n "${CUERPOS_PS2:-}" ]; then
   adb shell mkdir -p $D/mods/models
   adb push data/ps2models/. $D/mods/models/ >/dev/null
-  EXTRA=$'\nPES6_PS2BODY=1\nPES6_SLOW_LOG=1'
+  EXTRA=$'\nPES6_PS2BODY=1\nPES6_SLOW_LOG=1\nPES6_VIGILANTE=1'
 fi
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"

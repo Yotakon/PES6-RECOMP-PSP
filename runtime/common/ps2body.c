@@ -142,14 +142,14 @@ void psp_orig_player_parts(void);
 #define KEEP_GAME ((1ull << 1) | (1ull << 2) | (1ull << 53))
 #define NODE_BOOTS 0x70
 
-typedef struct { uint32_t start, end, block; int node, cat; } range;
+typedef struct { uint32_t start, end, block; int node, cat; uint32_t sig; } range;
 static range g_range[RANGES];        /* ordenados por start, sin solaparse */
 static int g_nrange;
 
 static struct { uint32_t state; uint64_t bits; } g_vis[STATES];
 static struct { uint32_t hash, state; } g_who[RIGS * 2];
 static unsigned g_nvis, g_nwho;
-static struct { uint32_t block; uint64_t cand[3]; int model, vif; } g_block[BLOCKS];
+static struct { uint32_t block; uint64_t cand[3]; int model, vif; uint64_t reset_vb; } g_block[BLOCKS];
 static unsigned g_nblock;
 
 static uint32_t fnv(uint32_t h, const void *data, size_t n) {
@@ -235,13 +235,27 @@ static void push_rig(const float *r) {
     if (g_nrig < RIGS) g_nrig++;
 }
 
+/* Firma de los vértices del trozo (los primeros 512 bytes y su cantidad): si el juego carga otro cuerpo en
+ * la misma memoria con trozos del mismo tamaño (repeticiones, cambios de jugador), el trozo parece el mismo
+ * y se seguiría con el modelo PS2 del cuerpo anterior. */
+static uint32_t chunk_sig(uint32_t chunk, uint32_t size) {
+    const uint32_t off = psp_read32(chunk + 0x08), nv = psp_read32(chunk + 0x10), vtype = psp_read32(chunk + 0x2C);
+    if (!nv || nv > 2000 || off >= size) return 0;
+    const uint32_t stride = 2 * (((vtype >> 14) & 7) + 1) + 14;
+    uint32_t n = nv * stride;
+    if (n > size - off) return 0;
+    if (n > 512) n = 512;
+    const uint8_t *v = psp_mem_ptr(chunk + off, n);
+    return v ? fnv(fnv(2166136261u, &nv, sizeof nv), v, n) : 0;
+}
+
 static void chunk_hook(void) {
     const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5], state = psp_cpu.r[6];
     const uint32_t size = psp_read32(chunk), node = psp_read32(chunk + 0x34);
     const uint32_t nn = psp_read32(block + 0x38), ids = block + psp_read32(block + 0x3C);
     if (size > 0xB0 && size < 0x40000 && node < nn && nn <= 64) {
         const range r = { chunk & 0x0FFFFFFFu, (chunk & 0x0FFFFFFFu) + size, block,
-                          (int)psp_read32(ids + 4 * node), psp_read8(chunk + 0x43) };
+                          (int)psp_read32(ids + 4 * node), psp_read8(chunk + 0x43), chunk_sig(chunk, size) };
         const float *rig = live_rig();
         static uint32_t last_state, last_hash;
         static uint64_t last_vblank;
@@ -258,6 +272,18 @@ static void chunk_hook(void) {
         }
         const int i = range_after(r.start);
         if (i >= g_nrange || memcmp(&g_range[i], &r, sizeof r)) {       /* trozo nuevo en memoria */
+            static unsigned reused;
+            if (i < g_nrange && g_range[i].start == r.start && g_range[i].end == r.end && g_range[i].sig != r.sig)
+            {
+                if (reused++ < 40) fprintf(stderr, "[ps2body] bloque %08x: otro cuerpo en la misma memoria (trozo %08x)\n", block, chunk);
+                /* los candidatos del cuerpo anterior ya no valen; una vez por cuadro (los trozos del nuevo cuerpo llegan juntos) */
+                for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
+                    if (g_block[k].block == block && g_block[k].reset_vb != psp_display_vblanks()) {
+                        g_block[k].reset_vb = psp_display_vblanks();
+                        memset(g_block[k].cand, 0xFF, sizeof g_block[k].cand);
+                        g_block[k].model = g_block[k].vif = -1;
+                    }
+            }
             identify(block, chunk, size);
             int j = i;
             while (j < g_nrange && g_range[j].start < r.end) j++;      /* lo que habia ahi ya no esta */

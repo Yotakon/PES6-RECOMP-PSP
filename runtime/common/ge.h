@@ -140,6 +140,10 @@ void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
  * "hasta el modelo siguiente" de las mallas de mods: ese escondia al resto de jugadores. */
 /* El buffer en el que se está dibujando: alterna entre cuadros (para quien se ejecuta en la GE). */
 uint32_t pes6_ge_target(void);
+
+/* The game's own 2D primitives (through mode, up to 8 vertices) that lie wholly inside one of these
+ * rectangles (x0, y0, x1, y1 on the 480x272 screen) are not drawn: the mod's mini-kits go over them. */
+void pes6_ge_hide_2d(const float (*r)[4], int n);
 typedef int (*pes6_ge_body_fn)(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh);
 void pes6_ge_set_body(pes6_ge_body_fn fn);
 #define PES6_ANY_TEX 0xFFFFFFFFu     /* pide la malla del jugador actual, sea cual sea la textura */
