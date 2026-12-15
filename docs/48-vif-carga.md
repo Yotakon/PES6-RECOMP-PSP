@@ -313,7 +313,7 @@ Sustituye al «pieza a pieza»:
 
 - Piezas: `ps2vis.c` transcribe la función de PS2 `0x002D0E20` (nivel 0); coincide con el ejecutable en 6000 objetos de aspecto aleatorios. Se calculan en el gancho `player_parts` (`0x08935CF0`).
 - Modelo: hash de los vértices del cuerpo de PSP que el juego tiene en memoria (`ps2body_ids.h`, `tools/ps2body/ids.py`). En `ram_2.bin` da 71 (Arsenal) y 0 (London FC). Hacen falta los `body0996.vif`…`body1144.vif` en `mods/models/`.
-- Se quedan del juego: botas, manos y guante.
+- Botas, manos y guante: al principio se dejaban las del juego (flotaban sueltas con cuerpos distintos); desde el 15/12/2026 se dibujan las del modelo PS2 (manos rígidas; `PES6_GAME_HANDS=1` / `PES6_GAME_BOOTS=1` devuelven las del juego).
 - Pendiente: probar en el dispositivo; manos deformables de PS2; animación a 30 claves/s. El PSP no lee `p[0xd]`, `o[515]` ni `o[516]`: esos accesorios dependen de que el juego rellene los bytes.
 
 ### Huesos en la GPU (sin probar en el juego)

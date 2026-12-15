@@ -124,7 +124,8 @@ void psp_orig_player_parts(void);
 #define STATES 512                   /* jugadores x niveles de detalle */
 #define MODELS 149
 #define BLOCKS 64
-/* Se quedan del juego: guante (1) y manos (2), que en PS2 anima game.ovl; y el resto del guante (53). */
+/* Manos (2), guante (1) y el resto del guante (53): ahora también de PS2 (rígidas; los dedos que anima game.ovl
+ * aún no). PES6_GAME_HANDS=1 / PES6_GAME_BOOTS=1 devuelven las del juego. */
 #define KEEP_GAME ((1ull << 1) | (1ull << 2) | (1ull << 53))
 #define NODE_BOOTS 0x70
 
@@ -562,14 +563,16 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     int model = -1;
     uint64_t bits = 0;
     if (!lookup(vaddr, NULL, &r, NULL, NULL)) return 0;
-    if (r.node == NODE_BOOTS || (r.cat < 64 && (KEEP_GAME >> r.cat & 1))) return 0;
+    static int keep_boots = -1, keep_hands = -1;
+    if (keep_boots < 0) { keep_boots = getenv("PES6_GAME_BOOTS") != NULL; keep_hands = getenv("PES6_GAME_HANDS") != NULL; }
+    if ((keep_boots && r.node == NODE_BOOTS) || (keep_hands && r.cat < 64 && (KEEP_GAME >> r.cat & 1))) return 0;
     if (!has_vif(r.block)) { nomodel++; return 0; }
     if (!find_rig(rig, nweights)) { misses++; return 0; }
     if (!lookup(vaddr, rig, &r, &model, &bits)) return 0;
     const pes6_vif_model *m = model >= 0 ? pes6_vif_model_get(model, NULL) : NULL;
     if (!m) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
-    bits &= ~KEEP_GAME;
+    if (keep_hands) bits &= ~KEEP_GAME;
     int any = 0;
     for (int i = 0; i < m->nchunks && !any; i++) any = selected(&m->chunks[i], r.node, bits);
     if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego */
