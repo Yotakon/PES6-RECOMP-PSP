@@ -533,3 +533,11 @@ Ademas, al revisar el sistema de mods se corrigieron tres fallos de fondo:
   jugador al girar la camara no lee del almacenamiento durante el juego.
 
 Sin probar en el telefono todavia.
+
+**Cara HD en la caché del GE (15/12/2026).** `faces_swap` devolvía para todas las caras HD el
+mismo buffer `small[64*128]`; la caché de texturas de `ge_vk.c`/`ge_gl.c` lo identifica por el
+puntero `repl` y el hash de la textura base, así que dos caras HD podían compartir entrada y
+enseñar la cara de otro jugador según el orden de dibujado (al girar la cámara en repetición).
+Ahora cada `face_tex` tiene su buffer pequeño y la caché incluye también el puntero `hd`; las
+mallas P6M1 reinician `hashed/sample/clut_hash` al construir su textura sintética para que su
+identidad sea la del atlas del mod.

@@ -40,7 +40,7 @@
 
 /* A player's face, loaded when first drawn and then kept (the GL backend may still hold the
  * texels by this pointer); px NULL: not loaded yet, w < 0: unreadable. */
-typedef struct { int id; int w, h; uint32_t *px; char *png; } face_tex;
+typedef struct { int id; int w, h; uint32_t *px; char *png; uint32_t *small; int sw, sh; } face_tex;
 
 static struct {
     int inited, on;
@@ -209,14 +209,20 @@ static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr, co
         return w * h <= 32 * 64 ? flat[k] : NULL;
     }
     if (hd) {
-        /* el GE pide ademas los texels al tamano del juego; la grande va aparte (como los uniformes) */
-        static uint32_t small[64 * 128];
+        /* El GE pide ademas los texels al tamano del juego; la grande va aparte (como los uniformes).
+         * El buffer pequeno es de esta cara, no uno compartido: si no, todas las caras HD comparten
+         * puntero en la cache del GE y el jugador cambia de cara segun el orden de dibujado. */
         if (w * h > 64 * 128) return NULL;
+        if (!t->small || t->sw != w || t->sh != h) {
+            uint32_t *nb = realloc(t->small, (size_t)w * (size_t)h * 4);
+            if (!nb) return NULL;
+            t->small = nb; t->sw = w; t->sh = h;
+        }
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
-                small[y * w + x] = t->px[(size_t)(y * t->h / h) * (size_t)t->w + (size_t)(x * t->w / w)];
+                t->small[y * w + x] = t->px[(size_t)(y * t->h / h) * (size_t)t->w + (size_t)(x * t->w / w)];
         pes6_ge_swap_hd(t->px, t->w, t->h);
-        return small;
+        return t->small;
     }
     return t && t->w == w && t->h == h ? t->px : NULL;
 }

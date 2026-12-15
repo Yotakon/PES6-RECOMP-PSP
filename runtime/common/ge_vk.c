@@ -369,6 +369,7 @@ typedef struct {
     uint32_t addr, clut_hash, data_hash;
     int w, h, fmt, bufw, swizzled;
     const uint32_t *repl;
+    const uint32_t *hd;
     uint64_t used_at;
     int slab;                        /* 1 + the texture slab holding the image (0: it has its own memory) */
     VkDeviceSize soff, ssize;
@@ -1788,7 +1789,7 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
     for (int probe = 0; probe < 8; probe++) {
         gl_tex *x = &G.tex[(h + (uint32_t)probe) % GL_TEX_CACHE];
         if (x->img_valid && x->addr == addr && x->clut_hash == ch && x->w == t->w && x->h == t->h &&
-            x->fmt == t->fmt && x->bufw == t->bufw && x->swizzled == t->swizzled && x->repl == t->repl) {
+            x->fmt == t->fmt && x->bufw == t->bufw && x->swizzled == t->swizzled && x->repl == t->repl && x->hd == t->hd) {
             e = x;
             break;
         }
@@ -1837,7 +1838,7 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
     if (up_rc != 0) { free(hdbuf); return 0; }
     e->queued = g_flush_seq;
     e->addr = addr; e->w = t->w; e->h = t->h; e->fmt = t->fmt; e->bufw = t->bufw;
-    e->swizzled = t->swizzled; e->clut_hash = ch; e->data_hash = dh; e->repl = t->repl;
+    e->swizzled = t->swizzled; e->clut_hash = ch; e->data_hash = dh; e->repl = t->repl; e->hd = t->hd;
     e->used_at = G.tick;
     {
         uint32_t all = 0xFF000000u;

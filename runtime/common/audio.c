@@ -14,6 +14,7 @@
  */
 #include "audio.h"
 #include "commentary.h"
+#include "pes6_addrs.h"
 #include "settings.h"
 
 #include <psprecomp/hle.h>
@@ -21,6 +22,7 @@
 #include <psprecomp/cpu.h>
 
 #include <math.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -73,6 +75,20 @@ static atomic_uint g_underruns;
 static atomic_llong g_boost_until_us;   /* host time until the deeper cushion is kept */
 static int g_probe_on = -1;               /* PES6_AUDIO_LOG=1 */
 static int g_resample = -1;               /* PES6_AUDIO_RESAMPLE=1: absorb a clock drift by resampling */
+static int64_t g_clock0_us;
+
+/* ---- final-output recorder (PES6_AUDIO_OUT_DUMP): the exact stereo mix the user hears ----------
+ * A lock-free ring drained by a writer thread, so the audio callback never waits on the disk. The
+ * WAV header is refreshed while recording; the analyzer also reads an unfinished file. */
+#define REC_FRAMES (1u << 19)          /* ~11.9 s of stereo PCM */
+static int16_t g_rec_ring[REC_FRAMES * 2];
+static atomic_uint g_rec_wr, g_rec_rd, g_rec_dropped;
+static atomic_int g_rec_run, g_rec_started, g_rec_done;
+static FILE *g_rec_file;
+static pthread_t g_rec_thread;
+static char g_rec_path[700];
+static int g_rec_env = -1;
+static uint64_t g_rec_bytes;
 
 static int64_t host_usec_now(void) {
     struct timespec ts;
@@ -84,12 +100,128 @@ void pes6_audio_boost(int seconds) {
     if (seconds > 0) atomic_store(&g_boost_until_us, host_usec_now() + (int64_t)seconds * 1000000);
 }
 
+static void cut_tail(channel *c, int fade_frames);
+static int probe_enabled(void);
+
+void pes6_audio_cut(int ch, int fade_frames) {
+    if (ch < 0 || ch >= CHANNELS) return;
+    channel *c = &g_ch[ch];
+    const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
+    if (probe_enabled() && (q || atomic_load(&c->cut_on)))
+        fprintf(stderr, "[audio] t=%.3f cut ch%d: %u frames queued, fade %d, scene %u\n",
+                pes6_audio_clock(), ch, q, fade_frames, psp_read32(PES6_SCENE_STACK));
+    atomic_store_explicit(&c->reset_req, 1, memory_order_release);
+    if (fade_frames > 0) {
+        cut_tail(c, fade_frames);
+    } else {
+        const uint32_t wr = atomic_load(&c->wr), rd = atomic_load(&c->rd);
+        if (wr != rd) {
+            c->cut_end = wr; c->fade_out = 0; c->fade_out_total = 0;
+            atomic_store_explicit(&c->cut_on, 1, memory_order_release);
+        }
+    }
+}
+
+double pes6_audio_clock(void) {
+    if (!g_clock0_us) g_clock0_us = host_usec_now();
+    return (double)(host_usec_now() - g_clock0_us) / 1e6;
+}
+
 static int probe_enabled(void) {
     if (g_probe_on < 0) {
         const char *e = getenv("PES6_AUDIO_LOG");
         g_probe_on = e && *e == '1';
     }
     return g_probe_on;
+}
+
+static void rec_header(FILE *f, uint32_t bytes) {
+    const uint8_t h[44] = {
+        'R','I','F','F', (uint8_t)(bytes + 36), (uint8_t)((bytes + 36) >> 8), (uint8_t)((bytes + 36) >> 16),
+        (uint8_t)((bytes + 36) >> 24), 'W','A','V','E','f','m','t',' ', 16,0,0,0, 1,0, 2,0,
+        0x44,0xAC,0,0, 0x10,0xB1,2,0, 4,0, 16,0, 'd','a','t','a',
+        (uint8_t)bytes, (uint8_t)(bytes >> 8), (uint8_t)(bytes >> 16), (uint8_t)(bytes >> 24) };
+    fseek(f, 0, SEEK_SET);
+    fwrite(h, 1, sizeof h, f);
+}
+
+static void *rec_writer(void *arg) {
+    (void)arg;
+    uint64_t last_hdr = 0;
+    while (!atomic_load(&g_rec_done)) {
+        const uint32_t rd = atomic_load_explicit(&g_rec_rd, memory_order_relaxed);
+        const uint32_t wr = atomic_load_explicit(&g_rec_wr, memory_order_acquire);
+        uint32_t n = wr - rd;
+        if (!n) { struct timespec ts = { 0, 40000000L }; nanosleep(&ts, NULL); continue; }
+        if (n > REC_FRAMES) n = REC_FRAMES;
+        uint32_t done = 0;
+        while (done < n) {
+            const uint32_t at = (rd + done) & (REC_FRAMES - 1);
+            uint32_t run = REC_FRAMES - at;
+            if (run > n - done) run = n - done;
+            const size_t got = fwrite(&g_rec_ring[at * 2], 4, run, g_rec_file);
+            done += (uint32_t)got;
+            if (got < run) break;
+        }
+        g_rec_bytes += (uint64_t)done * 4;
+        atomic_store_explicit(&g_rec_rd, rd + done, memory_order_release);
+        const int64_t now = host_usec_now();
+        if (now - (int64_t)last_hdr >= 500000) {
+            last_hdr = now;
+            rec_header(g_rec_file, (uint32_t)g_rec_bytes);
+            fseek(g_rec_file, 0, SEEK_END);
+            fflush(g_rec_file);
+        }
+    }
+    rec_header(g_rec_file, (uint32_t)g_rec_bytes);
+    fflush(g_rec_file);
+    return NULL;
+}
+
+static void rec_push(const int16_t *out, int frames) {
+    if (g_rec_env < 0) {
+        const char *p = getenv("PES6_AUDIO_OUT_DUMP");
+        g_rec_env = p && *p;
+        if (g_rec_env) snprintf(g_rec_path, sizeof g_rec_path, "%s", p);
+    }
+    if (!g_rec_env) return;
+    if (!atomic_load(&g_rec_started)) {
+        if (atomic_exchange(&g_rec_started, 1)) return;
+        g_rec_file = fopen(g_rec_path, "wb");
+        if (!g_rec_file) { fprintf(stderr, "[audio] t=%.3f out dump %s: no se puede abrir\n", pes6_audio_clock(), g_rec_path); g_rec_env = 0; return; }
+        rec_header(g_rec_file, 0);
+        atomic_store(&g_rec_run, 1);
+        if (pthread_create(&g_rec_thread, NULL, rec_writer, NULL) != 0) {
+            atomic_store(&g_rec_run, 0);
+            fprintf(stderr, "[audio] t=%.3f out dump: sin hilo escritor\n", pes6_audio_clock());
+            fclose(g_rec_file); g_rec_file = NULL; g_rec_env = 0; return;
+        }
+        fprintf(stderr, "[audio] t=%.3f out dump -> %s (WAV 44.1kHz stereo, 16 bits)\n", pes6_audio_clock(), g_rec_path);
+    }
+    uint32_t wr = atomic_load(&g_rec_wr), rd = atomic_load(&g_rec_rd);
+    if (wr - rd + (uint32_t)frames > REC_FRAMES) {
+        atomic_fetch_add(&g_rec_dropped, (uint32_t)frames);
+        return;
+    }
+    for (int i = 0; i < frames; i++) {
+        const uint32_t at = ((wr + (uint32_t)i) & (REC_FRAMES - 1)) * 2;
+        g_rec_ring[at] = out[i * 2];
+        g_rec_ring[at + 1] = out[i * 2 + 1];
+    }
+    atomic_store_explicit(&g_rec_wr, wr + (uint32_t)frames, memory_order_release);
+}
+
+static void rec_finish(void) {
+    if (!g_rec_env || !atomic_load(&g_rec_started)) return;
+    if (atomic_load(&g_rec_run)) {
+        atomic_store(&g_rec_done, 1);
+        pthread_join(g_rec_thread, NULL);
+        atomic_store(&g_rec_run, 0);
+        atomic_store(&g_rec_done, 0);
+    }
+    if (g_rec_file) { fclose(g_rec_file); g_rec_file = NULL; }
+    if (atomic_load(&g_rec_dropped))
+        fprintf(stderr, "[audio] out dump: %u frames perdidos (anillo lleno)\n", atomic_load(&g_rec_dropped));
 }
 
 void pes6_audio_timeline(uint64_t *busy, int set) {
@@ -204,8 +336,9 @@ static void hle_ChReserve(void) {
     if (!atomic_load_explicit(&c->cut_on, memory_order_acquire)) cut_tail(c, REUSE_FADE);
     if (probe_enabled()) {
         const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
-        fprintf(stderr, "[audio] ch%d reserve len=%u fmt=0x%x (queued %u, cut %d)\n",
-                ch, psp_arg(1), psp_arg(2), q, atomic_load(&c->cut_on));
+        fprintf(stderr, "[audio] t=%.3f ch%d reserve len=%u fmt=0x%x (queued %u, cut %d) scene %u\n",
+                pes6_audio_clock(), ch, psp_arg(1), psp_arg(2), q, atomic_load(&c->cut_on),
+                psp_read32(PES6_SCENE_STACK));
     }
     c->reserved = 1;
     c->len = psp_arg(1);
@@ -220,8 +353,8 @@ static void hle_ChRelease(void) {
     if (!c) { psp_ret(ERROR_AUDIO_INVALID_CH); return; }
     const uint32_t q = atomic_load(&c->wr) - atomic_load(&c->rd);
     if (probe_enabled() && q)
-        fprintf(stderr, "[audio] ch%d release with %u frames still queued (%.1f ms): fading out\n",
-                (int)(c - g_ch), q, (double)q * 1000.0 / RATE);
+        fprintf(stderr, "[audio] t=%.3f ch%d release with %u frames still queued (%.1f ms): fading out scene %u\n",
+                pes6_audio_clock(), (int)(c - g_ch), q, (double)q * 1000.0 / RATE, psp_read32(PES6_SCENE_STACK));
     /* The game stops the menu music when the crowd starts: the queue is still playing, so instead of
      * dropping it (a step in the waveform, heard as a crack) it fades out over ~12 ms and stops. */
     cut_tail(c, RELEASE_FADE);
@@ -435,9 +568,10 @@ void pes6_audio_pull(int16_t *out, int frames) {
                         c->starved = 1;
                         atomic_fetch_add(&g_underruns, 1);
                         if (probe_enabled())
-                            fprintf(stderr, "[audio] underrun ch%d: %u of %d frames queued "
-                                    "(cushion %u, played %d, idle %d)\n",
-                                    k, take, chunk, cushion, c->played, c->idle_pulls);
+                            fprintf(stderr, "[audio] t=%.3f underrun ch%d: %u of %d frames queued "
+                                    "(cushion %u, played %d, idle %d, scene %u)\n",
+                                    pes6_audio_clock(), k, take, chunk, cushion, c->played, c->idle_pulls,
+                                    psp_read32(PES6_SCENE_STACK));
                     }
                     if (take > 0) dry = 1;
                     pes6_audio_boost(2);
@@ -512,12 +646,14 @@ void pes6_audio_pull(int16_t *out, int frames) {
             if (a > g_probe_peak) g_probe_peak = a;
             out[i] = out_limit(v);
         }
+        rec_push(out, chunk);
         if (g_probe_on && queued_min < g_probe_minq) g_probe_minq = queued_min;
         if (g_probe_on) {
             g_probe_frames += (uint64_t)chunk;
             if (g_probe_frames >= RATE) {
-                fprintf(stderr, "[audio] peak %llu%% of full scale, least queued %llu frames (%.0f ms), "
+                fprintf(stderr, "[audio] t=%.3f peak %llu%% of full scale, least queued %llu frames (%.0f ms), "
                         "limited %.1f%%, over full scale %llu, underruns %u\n",
+                        pes6_audio_clock(),
                         (unsigned long long)(g_probe_peak * 100 / 32768), (unsigned long long)g_probe_minq,
                         (double)g_probe_minq * 1000.0 / RATE,
                         100.0 * (double)g_lim_samples / (double)g_probe_frames,
@@ -532,6 +668,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
 }
 
 void pes6_audio_report(FILE *out) {
+    rec_finish();
     for (int k = 0; k < CHANNELS; k++) {
         channel *c = &g_ch[k];
         if (c->dump) { wav_header(c->dump, c->dump_bytes); fclose(c->dump); c->dump = NULL; }

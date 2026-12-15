@@ -24,6 +24,7 @@
  * PES6_MOD is set but empty (the original game chosen in the launcher).
  */
 #include "atrac.h"
+#include "audio.h"
 #include "settings.h"
 #include "at3.h"
 #include "pes6_addrs.h"
@@ -282,6 +283,9 @@ static void hle_SetDataAndGetID(void) {
     ALOG("SetData id %d: %u bytes, file %u, %d samples, loop %d..%d", id, size, a->file_size, a->end_sample,
          a->loop_start, a->loop_end);
     g_streams++;
+    /* The At3 Sound Thread owns channel 5: cut/fade the old track's queued tail so it does not
+     * linger while loading or meet the new track at the boundary (docs/11). */
+    pes6_audio_cut(5, 512);
     psp_ret((uint32_t)id);
 }
 
@@ -289,6 +293,7 @@ static void hle_ReleaseAtracID(void) {
     atrac *a = id_arg();
     if (!a) { psp_ret(ERROR_BAD_ATRACID); return; }
     ALOG("Release id %d at sample %d/%d (song %lld)", (int)psp_arg(0), a->cur, a->end_sample, (long long)a->repl_pos);
+    pes6_audio_cut(5, 512);
     pes6_at3_close(a->dec);
     if (a->repl) fclose(a->repl);
     free(a->file);

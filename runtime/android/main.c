@@ -2349,8 +2349,12 @@ static void on_vblank(void) {
         static uint32_t last_scene;
         const uint32_t sc = psp_read32(PES6_SCENE_STACK);
         if (sc != last_scene) {
+            const uint32_t prev = last_scene;
             last_scene = sc;
             if (sc == 5 || sc == 8) pes6_audio_boost(5);
+            /* Leaving a team/loading menu or a match: the old music/ambience tail on the ATRAC
+             * channel must stop at once, not keep playing under the load or into the next track. */
+            if (sc == 5 || sc == 8 || prev == 5 || prev == 8) pes6_audio_cut(5, 512);
         }
     }
     ml_dev_panel_input();                        /* the development page: a button closes it */

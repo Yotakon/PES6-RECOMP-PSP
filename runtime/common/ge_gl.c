@@ -54,6 +54,7 @@ typedef struct {
     uint32_t addr, clut_hash, data_hash;
     int w, h, fmt, bufw, swizzled;
     const uint32_t *repl;            /* the texels drawn instead (mods/, a player's face) */
+    const uint32_t *hd;              /* the larger HD replacement, if any */
     uint64_t used_at;                /* in presented frames (G.tick) */
     int opaque;                      /* every texel's alpha is 255 */
     int levels;                      /* mip levels uploaded */
@@ -363,7 +364,7 @@ GE_STAGE static GLuint gl_texture(const draw_ctx *c) {
     for (int probe = 0; probe < 8; probe++) {
         gl_tex *x = &G.tex[(h + (uint32_t)probe) % GL_TEX_CACHE];
         if (x->id && x->addr == addr && x->clut_hash == ch && x->w == t->w && x->h == t->h &&
-            x->fmt == t->fmt && x->bufw == t->bufw && x->swizzled == t->swizzled && x->repl == t->repl) {
+            x->fmt == t->fmt && x->bufw == t->bufw && x->swizzled == t->swizzled && x->repl == t->repl && x->hd == t->hd) {
             e = x;
             break;
         }
@@ -412,7 +413,7 @@ GE_STAGE static GLuint gl_texture(const draw_ctx *c) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     e->addr = addr; e->w = t->w; e->h = t->h; e->fmt = t->fmt; e->bufw = t->bufw;
-    e->swizzled = t->swizzled; e->clut_hash = ch; e->data_hash = dh; e->repl = t->repl;
+    e->swizzled = t->swizzled; e->clut_hash = ch; e->data_hash = dh; e->repl = t->repl; e->hd = t->hd;
     e->used_at = G.tick;
     {
         uint32_t all = 0xFF000000u;

@@ -329,3 +329,40 @@ Vulkan 1440×816, 60 Hz, latencia normal, `PES6_PS2BODY=1`; `pes6.log`:
   porque el contador anterior no contaba los vaciados completos (`n == 0`), solo `0 < n < chunk`.
   Es coherente con los chasquidos oídos: el arreglo de `audio.c` ya cuenta también `n == 0` y
   registra cada episodio con `PES6_AUDIO_LOG=1`.
+
+## 15/12/2026 — la música no debe quedarse colgada ni encontrarse con la siguiente pista
+
+Síntoma del usuario: al salir del menú (p. ej. tras la pantalla de Kits) o de la alineación, la
+música anterior seguía sonando mientras cargaba y se encontraba con la pista nueva; en el partido
+a veces se oía un crujido.
+
+- **Causa:** la cola del canal de audio (sobre todo con el colchón de 139–278 ms) seguía sonando
+  cuando el juego soltaba el stream ATRAC o cambiaba de pista/escena; a veces el stream nuevo se
+  añadía a la misma cola y el empalme de dos ondas era el golpe audible. No había un corte al
+  cambiar de pista porque el canal 5 no siempre se libera entre streams.
+- **Arreglo:** `pes6_audio_cut(ch, fade)` funde y descarta la cola pendiente del canal. Se llama
+  al liberar o abrir un stream ATRAC (`atrac.c`), que es el dueño del canal 5, y al entrar o salir
+  de las escenas 5 (menú de equipo/alineación) y 8 (partido) en `on_vblank` de Android. El
+  `reset_req` asociado hace que la pista nueva arranque con el colchón completo, no con restos de
+  la anterior.
+
+## Medir crujidos y cortes sin oírlos
+
+Dos volcados y un analizador:
+
+1. `PES6_AUDIO_OUT_DUMP=/sdcard/PES6Recomp/audio/out.wav` (con `PES6_AUDIO_LOG=1`): graba la
+   **mezcla final** que sale por AAudio, ya con limitador, desde un hilo aparte y un anillo sin
+   bloqueos en el callback (WAV estéreo 44.1 kHz 16 bits; la cabecera se refresca cada 0,5 s).
+   `PES6_AUDIO_DUMP=prefijo` sigue volcando cada canal del guest (útil para saber si el crujido
+   viene del canal 5/6, del ATRAC, o solo del host).
+2. `tools/audio_glitch_scan.py out.wav [--log pes6.log]` mide:
+   - pico y RMS en **dBFS**, muestras recortadas (techo de 16 bits/limitador) y rangos;
+   - **saltos muestra a muestra** (`|Δ|` frente al RMS local de la derivada; clics);
+   - **flujo espectral y energía en la banda alta** (≥ 8 kHz por defecto; crujidos de banda ancha);
+   - **huecos** de silencio entre sonido activo;
+   - con `--log`, alinea cada evento con las líneas `[audio] t=...` (`underrun`, `cut`,
+     `reserve`, `release`, `xruns`) a partir de la línea `out dump ->`.
+3. Los logs de audio llevan ahora `t=segundos` relativos al reloj de audio y la escena/frame;
+   `PES6_AUDIO_LOG=1` sigue dando cada segundo pico, colchón mínimo, limitador, over full scale y
+   underruns. En el Retroid (1.1.8) el callback de AAudio pedía bloques de 882 muestras; con el
+   buffer de salida a 4 bursts y el colchón de 6144 el margen es ~139 ms + 80 ms.
