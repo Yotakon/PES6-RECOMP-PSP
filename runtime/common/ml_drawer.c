@@ -530,10 +530,10 @@ void pes6_md_draw_handle(const ml_dev_ui *ui) {
     ui->rect(x, y, HANDLE_W * u, u, GOLD_LO.r, GOLD_LO.g, GOLD_LO.b, 1.0f);
     const canvas c = { ui, x, y, u };
     const char *s = L("Development", "Desarrollo");
-    const float ks = ui->text_width("SELECT", 5.0f * u) / u + 7;
-    float left = (HANDLE_W - ks - 6 - ui->text_width(s, 5.8f * u) / u) * 0.5f;
-    left += key(&c, left, 5.0f, "SELECT") + 6;
-    say(&c, left, 4.4f, 5.8f, s, 0, GOLD_TXT);
+    const float tw = ui->text_width(s, 5.8f * u) / u, tx = (HANDLE_W - tw) * 0.5f;   /* the name is centred */
+    const float kw = ui->text_width("SELECT", 5.0f * u) / u + 7;
+    key(&c, tx - kw - 6, 5.0f, "SELECT");
+    say(&c, tx, 4.4f, 5.8f, s, 0, GOLD_TXT);
 }
 
 /* 1 if (x, y) is on the handle. */
