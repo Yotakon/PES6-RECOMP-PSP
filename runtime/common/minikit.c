@@ -4,6 +4,7 @@
 #include "minikit_data.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct { uint32_t *out; int stride, w, h; float sx, sy; } canvas;
@@ -28,7 +29,12 @@ static int template_of(int model) {
 typedef struct { float u0, u1, v0, v1; } uvbox;
 /* Sampling stays inside the polygon's own part of the kit (u0..u1, v0..v1): the next part of the
  * atlas does not bleed into its edge. */
+static int g_wedge;                                  /* shorts of templates 0-1: skip the kit's black corner wedges */
+static uint32_t sample_at(const pes6_img *t, float u, float v, const uvbox *b);
 static uint32_t sample(const pes6_img *t, float u, float v, const uvbox *b) {
+    return sample_at(t, u, g_wedge && v > 243.0f && ((u > 9.0f && u < 28.0f) || (u > 147.0f && u < 168.0f)) ? 243.0f : v, b);      /* the hem's last row, held */
+}
+static uint32_t sample_at(const pes6_img *t, float u, float v, const uvbox *b) {
     const float fx = (float)t->w / 512.0f, fy = (float)t->h / 256.0f;
     float x = u * fx, y = v * fy;
     const float xl = b->u0 * fx + 0.5f, xh = b->u1 * fx - 0.5f, yl = b->v0 * fy + 0.5f, yh = b->v1 * fy - 0.5f;
@@ -98,9 +104,8 @@ static void line(const canvas *cv, float dx, const int16_t (*p)[2], int n) {
     }
 }
 
-void pes6_minikit_draw(uint32_t *out, int stride, int w, int h, int model,
-                       const pes6_img *shirt, const pes6_img *shorts, const pes6_img *socks) {
-    if (!out || !shirt || !shirt->px || w <= 0 || h <= 0) return;
+static void draw_at(uint32_t *out, int stride, int w, int h, int model,
+                    const pes6_img *shirt, const pes6_img *shorts, const pes6_img *socks) {
     for (int y = 0; y < h; y++) memset(out + y * stride, 0, (size_t)w * 4);
     const canvas cv = { out, stride, w, h, (float)w / PES6_MINIKIT_CW, (float)h / PES6_MINIKIT_CH };
     const int t = template_of(model);
@@ -112,8 +117,14 @@ void pes6_minikit_draw(uint32_t *out, int stride, int w, int h, int model,
     strip(&cv, shirt, 0, MK_SHIRT_L[t], 6);          /* over the start of the sleeves */
     strip(&cv, shirt, 0, MK_SHIRT_R[t], 6);
     line(&cv, 0, MK_O_SHIRT[t], 8);
-    strip(&cv, sh, 0, MK_SHORTS[t], 4);
-    strip(&cv, sh, 0, MK_SHORTS2[t], 4);
+    /* The kits' own bottom rows (v 245-255) hold black corner wedges the hem is not meant to show. */
+    int16_t s1[4][4], s2[4][4];
+    memcpy(s1, MK_SHORTS[t], sizeof s1);
+    memcpy(s2, MK_SHORTS2[t], sizeof s2);
+    g_wedge = t < 2;
+    strip(&cv, sh, 0, (const int16_t (*)[4])s1, 4);
+    strip(&cv, sh, 0, (const int16_t (*)[4])s2, 4);
+    g_wedge = 0;
     line(&cv, 0, MK_O_SHORTS[t], 5);
     line(&cv, 0, MK_O_SHORTS2[t], 5);
     /* Kitserver's template 3 reads the side of the sock here; its front, with the badge, is at v = 202. */
@@ -134,4 +145,26 @@ void pes6_minikit_draw(uint32_t *out, int stride, int w, int h, int model,
         for (int i = 1; i + 1 < 7; i++) tri(&cv, so, (float)s, foot[0], foot[i], foot[i + 1]);
         line(&cv, (float)s, (const int16_t (*)[2])edge, 10);
     }
+}
+
+/* Se dibuja al doble de tamaño y se reduce: los bordes diagonales (mangas, contornos) salen suavizados
+ * en vez de dentados. El alfa es recto (color de los píxeles cubiertos, alfa = cobertura). */
+void pes6_minikit_draw(uint32_t *out, int stride, int w, int h, int model,
+                       const pes6_img *shirt, const pes6_img *shorts, const pes6_img *socks) {
+    if (!out || !shirt || !shirt->px || w <= 0 || h <= 0) return;
+    uint32_t *big = (uint32_t *)malloc((size_t)w * h * 4 * 4);
+    if (!big) { draw_at(out, stride, w, h, model, shirt, shorts, socks); return; }
+    draw_at(big, 2 * w, 2 * w, 2 * h, model, shirt, shorts, socks);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            unsigned n = 0, c[3] = { 0, 0, 0 };
+            for (int k = 0; k < 4; k++) {
+                const uint32_t q = big[(2 * y + k / 2) * 2 * w + 2 * x + k % 2];
+                if (!(q >> 24)) continue;
+                n++;
+                for (int s = 0; s < 3; s++) c[s] += (q >> (8 * s)) & 0xFF;
+            }
+            out[y * stride + x] = n ? ((n * 255 / 4) << 24) | ((c[2] / n) << 16) | ((c[1] / n) << 8) | (c[0] / n) : 0;
+        }
+    free(big);
 }
