@@ -1375,6 +1375,7 @@ static int vk_make_overlay(void) {
 
 /* ---- init ------------------------------------------------------------------------------------- */
 
+static int gl_fixed_ready(uint32_t n);
 static int vk_init_frames(void) {
     VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
     pi.queueFamilyIndex = G.qfam;
@@ -1608,6 +1609,7 @@ int pes6_ge_gl_enable(int scale) {
     G.verts = (gl_vert *)malloc(sizeof(gl_vert) * GL_MAX_VERTS);
     if (!G.verts) return -1;
     if (G.surf && vk_make_swapchain() != 0) return -1;
+    if (getenv("PES6_PS2BODY")) gl_fixed_ready(0);     /* las mallas fijas de los cuerpos PS2: 130 ms si se crean en el saque */
     G.ready = 1;
     G.on = 1;
     return 0;
