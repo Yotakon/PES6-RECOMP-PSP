@@ -30,6 +30,9 @@ for k in $CAMS; do
     sleep "$STEP"; t=$((t+STEP))
     adb exec-out screencap -p > "$o/t$(printf %04d $t).png" || true
   done
+  pid=$(adb shell pidof $PKG | tr -d '\r'); echo "pid=$pid" > "$o/hilos.txt"
+  [ -n "$pid" ] && adb shell debuggerd -b "$pid" >> "$o/hilos.txt" 2>&1 || true
+  adb shell ls /data/tombstones >> "$o/hilos.txt" 2>&1 || true
   adb pull $D/pes6.log "$o/pes6.log" >/dev/null 2>&1 || true
   adb logcat -b all -d -t 1500 > "$o/logcat.txt" 2>&1 || true
 done
