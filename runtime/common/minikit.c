@@ -29,12 +29,7 @@ static int template_of(int model) {
 typedef struct { float u0, u1, v0, v1; } uvbox;
 /* Sampling stays inside the polygon's own part of the kit (u0..u1, v0..v1): the next part of the
  * atlas does not bleed into its edge. */
-static int g_wedge;                                  /* shorts of templates 0-1: skip the kit's black corner wedges */
-static uint32_t sample_at(const pes6_img *t, float u, float v, const uvbox *b);
 static uint32_t sample(const pes6_img *t, float u, float v, const uvbox *b) {
-    return sample_at(t, u, g_wedge && v > 243.0f && ((u > 9.0f && u < 28.0f) || (u > 147.0f && u < 168.0f)) ? 243.0f : v, b);      /* the hem's last row, held */
-}
-static uint32_t sample_at(const pes6_img *t, float u, float v, const uvbox *b) {
     const float fx = (float)t->w / 512.0f, fy = (float)t->h / 256.0f;
     float x = u * fx, y = v * fy;
     const float xl = b->u0 * fx + 0.5f, xh = b->u1 * fx - 0.5f, yl = b->v0 * fy + 0.5f, yh = b->v1 * fy - 0.5f;
@@ -44,12 +39,18 @@ static uint32_t sample_at(const pes6_img *t, float u, float v, const uvbox *b) {
     y = y < 0 ? 0 : y > (float)(t->h - 1) ? (float)(t->h - 1) : y;
     const int x0 = (int)x, y0 = (int)y, x1 = x0 + 1 < t->w ? x0 + 1 : x0, y1 = y0 + 1 < t->h ? y0 + 1 : y0;
     const float ax = x - (float)x0, ay = y - (float)y0;
-    uint32_t out = 0xFF000000u;
-    for (int s = 0; s < 24; s += 8) {
-        const float a = (float)((t->px[y0 * t->w + x0] >> s) & 0xFF), b = (float)((t->px[y0 * t->w + x1] >> s) & 0xFF);
-        const float c = (float)((t->px[y1 * t->w + x0] >> s) & 0xFF), d = (float)((t->px[y1 * t->w + x1] >> s) & 0xFF);
-        out |= (uint32_t)((a + (b - a) * ax) * (1 - ay) + (c + (d - c) * ax) * ay + 0.5f) << s;
+    /* The kit's transparent texels (the corner wedges of the shorts) stay transparent: weights by alpha. */
+    const uint32_t q[4] = { t->px[y0 * t->w + x0], t->px[y0 * t->w + x1], t->px[y1 * t->w + x0], t->px[y1 * t->w + x1] };
+    const float w[4] = { (1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay };
+    float aw = 0, cw[3] = { 0, 0, 0 };
+    for (int k = 0; k < 4; k++) {
+        const float al = (float)(q[k] >> 24) * w[k];
+        aw += al;
+        for (int s = 0; s < 3; s++) cw[s] += (float)((q[k] >> (8 * s)) & 0xFF) * al;
     }
+    if (aw < 127.5f) return 0;                       /* transparent: the polygon leaves this pixel alone */
+    uint32_t out = 0xFF000000u;
+    for (int s = 0; s < 3; s++) out |= (uint32_t)(cw[s] / aw + 0.5f) << (8 * s);
     return out;
 }
 
@@ -78,8 +79,9 @@ static void tri(const canvas *cv, const pes6_img *t, float dx, const int16_t *a,
             const float l1 = ((Y[2] - Y[0]) * (px - X[2]) + (X[0] - X[2]) * (py - Y[2])) / den;
             const float l2 = 1.0f - l0 - l1;
             if (l0 < -0.001f || l1 < -0.001f || l2 < -0.001f) continue;
-            cv->out[y * cv->stride + x] = sample(t, l0 * q[0][2] + l1 * q[1][2] + l2 * q[2][2],
-                                                    l0 * q[0][3] + l1 * q[1][3] + l2 * q[2][3], &bx);
+            const uint32_t c = sample(t, l0 * q[0][2] + l1 * q[1][2] + l2 * q[2][2],
+                                         l0 * q[0][3] + l1 * q[1][3] + l2 * q[2][3], &bx);
+            if (c) cv->out[y * cv->stride + x] = c;
         }
 }
 
@@ -117,14 +119,8 @@ static void draw_at(uint32_t *out, int stride, int w, int h, int model,
     strip(&cv, shirt, 0, MK_SHIRT_L[t], 6);          /* over the start of the sleeves */
     strip(&cv, shirt, 0, MK_SHIRT_R[t], 6);
     line(&cv, 0, MK_O_SHIRT[t], 8);
-    /* The kits' own bottom rows (v 245-255) hold black corner wedges the hem is not meant to show. */
-    int16_t s1[4][4], s2[4][4];
-    memcpy(s1, MK_SHORTS[t], sizeof s1);
-    memcpy(s2, MK_SHORTS2[t], sizeof s2);
-    g_wedge = t < 2;
-    strip(&cv, sh, 0, (const int16_t (*)[4])s1, 4);
-    strip(&cv, sh, 0, (const int16_t (*)[4])s2, 4);
-    g_wedge = 0;
+    strip(&cv, sh, 0, MK_SHORTS[t], 4);
+    strip(&cv, sh, 0, MK_SHORTS2[t], 4);
     line(&cv, 0, MK_O_SHORTS[t], 5);
     line(&cv, 0, MK_O_SHORTS2[t], 5);
     /* Kitserver's template 3 reads the side of the sock here; its front, with the badge, is at v = 202. */
