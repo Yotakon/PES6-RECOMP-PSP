@@ -1091,8 +1091,13 @@ int pes6_kits_minikit(int side, const pes6_img **shirt, const pes6_img **shorts,
     if (team < 0 || team >= TEAMS) return 0;
     const uint32_t choice = pes6_menu_strip_choice() & 3u;        /* 0..3: home/away 1st/2nd */
     const int second = (choice & (side ? 1u : 2u)) != 0;         /* bit 0 away, bit 1 home */
-    const int slot = second ? 3 : 2;                              /* 2 pa (1st), 3 pb (2nd) */
-    if (!kit_load(team, slot)) return 0;
+    int slot = second ? 3 : 2;                                   /* 2 pa (1st), 3 pb (2nd) */
+    if (!kit_load(team, slot)) {
+        /* si la equipación elegida no está en mods/uni, la otra del equipo (antes que el minikit del juego) */
+        const int alt = slot == 3 ? 2 : 3;
+        if (!kit_load(team, alt)) return 0;
+        slot = alt;
+    }
     kit *k = kit_of(team, slot);
     parts_load(k);
     *shirt = &k->tex;
@@ -1104,6 +1109,16 @@ int pes6_kits_minikit(int side, const pes6_img **shirt, const pes6_img **shorts,
     const mteam *t = team_row(team);
     *key = team * 4 + slot + (t ? t->pick[0] * 4096 : 0);
     return 1;
+}
+
+/* El equipo de un lado tiene algún kit en mods/uni (pa/pb/ga/gb con imagen): se oculta el minikit
+ * del sistema aunque el kit elegido no se haya podido cargar. Si no tiene kit, se queda el original. */
+int pes6_kits_has_kit(int side) {
+    mteam *t = side_team(side);
+    if (!t) return 0;
+    for (int slot = 0; slot < 4; slot++)
+        if (kit_load(t->id, slot)) return 1;
+    return 0;
 }
 
 void psp_io_disc_read_notify(int64_t pos, size_t n) {

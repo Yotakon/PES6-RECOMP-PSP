@@ -561,3 +561,9 @@ la ruta de malla entera solo ocultara las primitivas con la misma textura de car
 También se anuncian las piezas en `model_render_attached` (`face_parts`, como en `0c6dce3`) en
 lugar de `model_morph`, que no siempre se llama. `main` nunca recibió esos commits de la rama;
 repuestos ahora en `runtime/common/ge.c` y `runtime/common/faces.c`.
+
+**Mixto cara propia + pelo normal del juego (16/12/2026).** Si un jugador tiene cara `.mesh` pero no
+tiene pelo propio (ni `hair/<id>.mesh` ni `<nombre>_pelo.mesh`), la cara se dibuja con su malla y el
+pelo del juego sigue saliendo: `hide_game_hair` solo oculta el pelo del juego cuando el jugador tiene
+pelo propio *y* su textura existe (`mesh_hair_ready`). Un pelo del mapa sin PNG/PAM ya no deja calvo
+al jugador; se queda el pelo normal.

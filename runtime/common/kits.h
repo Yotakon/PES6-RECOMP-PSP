@@ -19,6 +19,8 @@ int pes6_kits_numbers_ref(uint32_t *index, uint32_t *colour);
  * image. The pointers stay valid; `key` changes with the team or strip shown. */
 int pes6_kits_minikit(int side, const pes6_img **shirt, const pes6_img **shorts, const pes6_img **socks,
                       int *model, int *key);
+/* El equipo de ese lado tiene algún kit en mods/uni (pa/pb/ga/gb): oculta su minikit del juego. */
+int pes6_kits_has_kit(int side);
 
 /* The extra kits of the team on one side of the strip screen (folders p... for players, g... for
  * keepers, besides pa/pb/ga/gb): how many, the label of the chosen one (NULL: the game's kit) and

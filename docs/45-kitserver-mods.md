@@ -384,3 +384,10 @@ Las tiras se reconocen por el hash de sus tres primeros vértices; la primera di
 Los balones también pueden ir como **P6M1** (`"nombre","modelo.mesh","textura.png"`: 32 B por vértice `x y z u v nx ny nz`, como las
 caras; se reescala al radio del balón del juego). La fila «Balones de PC» de Datos (`pcball.c`) convierte los `.bin` de PC
 nombrados en `balls/map.txt` a `balls/mdl/*.mesh` y reescribe el mapa; el `.bin` sigue valiendo sin convertir.
+
+**Minikit del sistema oculto si el equipo tiene kit en `mods/uni` (16/12/2026).** En la pantalla de
+uniformes el minikit propio del juego se oculta siempre que el equipo del lado tenga algún kit en
+`mods/uni` (`pes6_kits_has_kit`: `pa`, `pb`, `ga` o `gb` con imagen), aunque la equipación elegida no
+esté y se use la otra del equipo; si el equipo no tiene kit en `mods/uni`, se queda el minikit del
+juego. En `main.c` los rectángulos de `pes6_ge_hide_2d` se activan también por `pes6_kits_has_kit`,
+no solo cuando se pudo dibujar el minikit del mod.

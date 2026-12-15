@@ -1621,11 +1621,13 @@ static void minikit_draw(void) {
         if (key >= 0) pes6_minikit_draw(px + side * w, 2 * w, w, h, model, shirt, shorts, socks);
         else for (int y = 0; y < h; y++) memset(px + y * 2 * w + side * w, 0, (size_t)w * 4);
     }
-    {   /* the game's own two mini-kits (PSP x 44-88 / 391-435, y 142-225) go under ours: hide them */
+    {   /* the game's own two mini-kits (PSP x 44-88 / 391-435, y 142-225) go under ours: hide them
+         * for good whenever the team has a kit in mods/uni; keep the system one if it has none */
         static const float box[2][4] = { { 36.0f, 136.0f, 96.0f, 232.0f }, { 383.0f, 136.0f, 443.0f, 232.0f } };
         float r[2][4];
         int n = 0;
-        for (int side = 0; side < 2; side++) if (keys[side] >= 0) memcpy(r[n++], box[side], sizeof r[0]);
+        for (int side = 0; side < 2; side++)
+            if (keys[side] >= 0 || pes6_kits_has_kit(side)) memcpy(r[n++], box[side], sizeof r[0]);
         pes6_ge_hide_2d((const float (*)[4])r, n);
     }
     if (keys[0] < 0 && keys[1] < 0) return;

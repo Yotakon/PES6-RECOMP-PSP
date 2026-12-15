@@ -549,6 +549,23 @@ static hair_sig *hair_sig_of(int hid) {
     return s;
 }
 
+/* La textura del pelo propio, si existe (PNG o PAM): un mapa que apunta a un pelo sin textura no
+ * debe dejar calvo al jugador; se sigue dibujando el pelo normal del juego (mixto cara + pelo). */
+static int mesh_hair_ready(const pes6_mesh *h) {
+    if (!h) return 0;
+    char path[600];
+    snprintf(path, sizeof path, "%s", h->path);
+    char *dot = strrchr(path, '.');
+    if (!dot) return 0;
+    static const char *const ext[2] = { ".png", ".pam" };
+    for (int i = 0; i < 2; i++) {
+        snprintf(dot, sizeof path - (size_t)(dot - path), "%s", ext[i]);
+        FILE *f = fopen(path, "rb");
+        if (f) { fclose(f); return 1; }
+    }
+    return 0;
+}
+
 /* Oculta el modelo si es el pelo del juego de quien se dibuja. Solo con un jugador conocido: los
  * modelos sin cara mod (current < 0) no tienen pelo que ocultar y antes recorrian todas las mallas
  * en cada model_render. */
@@ -560,7 +577,7 @@ static void hide_game_hair(uint32_t model, int current) {
     if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return;
     if (current <= 0 || current >= 8192) return;
     const pes6_mesh *m = pes6_mesh_for_player(current);
-    if (!m || m->is_hair || !m->hair) return;
+    if (!m || m->is_hair || !m->hair || !mesh_hair_ready(m->hair)) return;
     const int hid = pes6_kserv_hair(m->id);
     if (hid < 0 || hid >= 4096) return;
     hair_sig *s = hair_sig_of(hid);
