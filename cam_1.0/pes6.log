@@ -1,0 +1,111 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+[lang] English (from the locale en)
+gpu: Android Emulator OpenGL ES Translator (Google SwiftShader) -> automatic resolution up to x2
+ge_gl: fill-rate options 0x7
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt)
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_gl: internal resolution 480x272, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[audio] started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 480x272
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4300 4345)
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+[audio] 3 cuts (a channel ran dry)
+[fps] 50.0  (scene 2 frame 325) worst 164 ms, 4 over 50 ms; GE thread 32%, game waits for it 12.2 ms/frame; rss 163 MB
+[fps] 49.5  (scene 3 frame 46) worst 220 ms, 7 over 50 ms; GE thread 38%, game waits for it 12.4 ms/frame; rss 163 MB
+[fps] 55.7  (scene 3 frame 325) worst 36 ms, 0 over 50 ms; GE thread 34%, game waits for it 9.3 ms/frame; rss 163 MB
+[fps] 49.4  (scene 4 frame 261) worst 196 ms, 5 over 50 ms; GE thread 36%, game waits for it 13.4 ms/frame; rss 176 MB
+[fps] 51.8  (scene 4 frame 526) worst 100 ms, 4 over 50 ms; GE thread 35%, game waits for it 10.7 ms/frame; rss 176 MB
+[fps] 46.6  (scene 4 frame 760) worst 41 ms, 0 over 50 ms; GE thread 31%, game waits for it 11.3 ms/frame; rss 177 MB
+[fps] 41.0  (scene 4 frame 969) worst 88 ms, 2 over 50 ms; GE thread 29%, game waits for it 12.5 ms/frame; rss 177 MB
+[fps] 48.3  (scene 4 frame 1212) worst 55 ms, 1 over 50 ms; GE thread 39%, game waits for it 11.3 ms/frame; rss 178 MB
+[fps] 55.1  (scene 4 frame 1488) worst 33 ms, 0 over 50 ms; GE thread 49%, game waits for it 11.0 ms/frame; rss 179 MB
+[fps] 55.9  (scene 4 frame 1768) worst 38 ms, 0 over 50 ms; GE thread 33%, game waits for it 10.7 ms/frame; rss 179 MB
+[fps] 56.7  (scene 4 frame 2052) worst 33 ms, 0 over 50 ms; GE thread 31%, game waits for it 10.1 ms/frame; rss 179 MB
+[fps] 58.0  (scene 4 frame 2342) worst 33 ms, 0 over 50 ms; GE thread 39%, game waits for it 9.3 ms/frame; rss 179 MB
+[fps] 57.1  (scene 4 frame 2628) worst 49 ms, 0 over 50 ms; GE thread 41%, game waits for it 10.4 ms/frame; rss 175 MB
+[fps] 56.0  (scene 4 frame 2908) worst 34 ms, 0 over 50 ms; GE thread 40%, game waits for it 11.4 ms/frame; rss 175 MB
+[fps] 59.9  (scene 4 frame 3208) worst 18 ms, 0 over 50 ms; GE thread 44%, game waits for it 9.3 ms/frame; rss 175 MB
+[fps] 59.7  (scene 4 frame 3507) worst 27 ms, 0 over 50 ms; GE thread 46%, game waits for it 8.6 ms/frame; rss 176 MB
+[fps] 58.2  (scene 4 frame 3802) worst 115 ms, 1 over 50 ms; GE thread 48%, game waits for it 10.4 ms/frame; rss 176 MB
+[weather] winter exhibition: snow, heavy
+[fps] 57.4  (scene 5 frame 45) worst 44 ms, 0 over 50 ms; GE thread 40%, game waits for it 10.0 ms/frame; rss 177 MB
+[fps] 49.0  (scene 8 frame 4) worst 428 ms, 1 over 50 ms; GE thread 67%, game waits for it 14.3 ms/frame; rss 184 MB
+[fps] 59.1  (scene 8 frame 300) worst 33 ms, 0 over 50 ms; GE thread 59%, game waits for it 11.1 ms/frame; rss 185 MB
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces
+[fps] 35.8  (scene 8 frame 527) worst 255 ms, 9 over 50 ms; GE thread 64%, game waits for it 20.1 ms/frame; rss 196 MB
+[audio] 1 cuts (a channel ran dry)
+[fps] 54.3  (scene 8 frame 799) worst 36 ms, 0 over 50 ms; GE thread 73%, game waits for it 12.9 ms/frame; rss 196 MB
+[hint] the match stayed at 42.5 fps: cores kept busy until it ends
+[fps] 42.5  (scene 8 frame 1012) worst 34 ms, 0 over 50 ms; GE thread 68%, game waits for it 11.1 ms/frame; rss 198 MB
+[fps] 45.0  (scene 8 frame 1237) worst 34 ms, 0 over 50 ms; GE thread 66%, game waits for it 11.7 ms/frame; rss 197 MB
+[fps] 52.3  (scene 8 frame 1499) worst 34 ms, 0 over 50 ms; GE thread 68%, game waits for it 12.1 ms/frame; rss 197 MB
+[fps] 45.2  (scene 8 frame 1726) worst 42 ms, 0 over 50 ms; GE thread 66%, game waits for it 11.5 ms/frame; rss 203 MB
+[fps] 42.0  (scene 8 frame 1936) worst 34 ms, 0 over 50 ms; GE thread 75%, game waits for it 14.4 ms/frame; rss 199 MB
+[fps] 40.8  (scene 8 frame 2142) worst 49 ms, 0 over 50 ms; GE thread 70%, game waits for it 12.5 ms/frame; rss 205 MB
+[fps] 32.7  (scene 8 frame 2308) worst 69 ms, 1 over 50 ms; GE thread 85%, game waits for it 15.6 ms/frame; rss 205 MB
+[audio] 1 cuts (a channel ran dry)
+[fps] 33.7  (scene 8 frame 2477) worst 49 ms, 0 over 50 ms; GE thread 89%, game waits for it 18.5 ms/frame; rss 205 MB
+[fps] 33.4  (scene 8 frame 2647) worst 50 ms, 0 over 50 ms; GE thread 87%, game waits for it 18.7 ms/frame; rss 205 MB
+[fps] 33.1  (scene 8 frame 2816) worst 50 ms, 0 over 50 ms; GE thread 85%, game waits for it 14.8 ms/frame; rss 205 MB
+[fps] 33.6  (scene 8 frame 2985) worst 50 ms, 0 over 50 ms; GE thread 88%, game waits for it 16.7 ms/frame; rss 205 MB
+[fps] 34.0  (scene 8 frame 3155) worst 50 ms, 0 over 50 ms; GE thread 90%, game waits for it 20.5 ms/frame; rss 205 MB
+[fps] 31.1  (scene 8 frame 3321) worst 66 ms, 3 over 50 ms; GE thread 81%, game waits for it 17.6 ms/frame; rss 205 MB
+[fps] 33.7  (scene 8 frame 3491) worst 49 ms, 0 over 50 ms; GE thread 87%, game waits for it 15.5 ms/frame; rss 205 MB
+[fps] 34.0  (scene 8 frame 3662) worst 37 ms, 0 over 50 ms; GE thread 89%, game waits for it 19.5 ms/frame; rss 205 MB
+[fps] 31.0  (scene 8 frame 3825) worst 64 ms, 4 over 50 ms; GE thread 82%, game waits for it 19.5 ms/frame; rss 205 MB
+[fps] 33.4  (scene 8 frame 3994) worst 65 ms, 1 over 50 ms; GE thread 86%, game waits for it 14.7 ms/frame; rss 201 MB
+[fps] 33.2  (scene 8 frame 4162) worst 57 ms, 2 over 50 ms; GE thread 89%, game waits for it 17.6 ms/frame; rss 201 MB
+[fps] 31.7  (scene 8 frame 4326) worst 64 ms, 6 over 50 ms; GE thread 85%, game waits for it 19.8 ms/frame; rss 201 MB
+[fps] 31.1  (scene 8 frame 4485) worst 64 ms, 1 over 50 ms; GE thread 83%, game waits for it 16.8 ms/frame; rss 201 MB
+[fps] 32.4  (scene 8 frame 4648) worst 48 ms, 0 over 50 ms; GE thread 88%, game waits for it 15.0 ms/frame; rss 201 MB
+[fps] 32.7  (scene 8 frame 4812) worst 65 ms, 1 over 50 ms; GE thread 89%, game waits for it 20.5 ms/frame; rss 201 MB
+[fps] 30.7  (scene 8 frame 4974) worst 65 ms, 6 over 50 ms; GE thread 82%, game waits for it 17.8 ms/frame; rss 201 MB
+[fps] 33.3  (scene 8 frame 5143) worst 78 ms, 1 over 50 ms; GE thread 87%, game waits for it 15.7 ms/frame; rss 201 MB
+[fps] 33.6  (scene 8 frame 5312) worst 49 ms, 0 over 50 ms; GE thread 89%, game waits for it 20.1 ms/frame; rss 201 MB
+[fps] 32.1  (scene 8 frame 5478) worst 65 ms, 2 over 50 ms; GE thread 84%, game waits for it 18.3 ms/frame; rss 201 MB
+[fps] 31.3  (scene 8 frame 5641) worst 66 ms, 1 over 50 ms; GE thread 81%, game waits for it 17.8 ms/frame; rss 201 MB
+[fps] 34.1  (scene 8 frame 5813) worst 36 ms, 0 over 50 ms; GE thread 89%, game waits for it 18.2 ms/frame; rss 201 MB
+[fps] 32.8  (scene 8 frame 5980) worst 64 ms, 2 over 50 ms; GE thread 87%, game waits for it 18.9 ms/frame; rss 201 MB
+[fps] 32.0  (scene 8 frame 6147) worst 65 ms, 2 over 50 ms; GE thread 83%, game waits for it 15.2 ms/frame; rss 201 MB
+[fps] 34.0  (scene 8 frame 6317) worst 50 ms, 0 over 50 ms; GE thread 88%, game waits for it 16.3 ms/frame; rss 201 MB
+[fps] 33.0  (scene 8 frame 6485) worst 63 ms, 3 over 50 ms; GE thread 87%, game waits for it 20.0 ms/frame; rss 201 MB
+[fps] 30.2  (scene 8 frame 6650) worst 65 ms, 6 over 50 ms; GE thread 80%, game waits for it 17.9 ms/frame; rss 201 MB
+[fps] 33.2  (scene 8 frame 6817) worst 50 ms, 0 over 50 ms; GE thread 86%, game waits for it 15.2 ms/frame; rss 201 MB
+[fps] 33.6  (scene 8 frame 6985) worst 34 ms, 0 over 50 ms; GE thread 89%, game waits for it 20.0 ms/frame; rss 201 MB
