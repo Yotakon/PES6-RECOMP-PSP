@@ -1981,7 +1981,8 @@ static uint32_t g_fixed_hits, g_fixed_new;   /* mallas fijas, para el log de los
 
 /* ---- a mesh from the mods in place of the game's (docs/48, docs/49) ------------------------- */
 static pes6_ge_mesh_fn g_mesh;
-static int g_mesh_skip;                 /* the rest of this model instance is hidden */
+static int g_mesh_skip;                 /* la malla entera ya sustituyo a la cabeza del juego... */
+static uint32_t g_mesh_tex;             /* ...y solo se oculta lo que use su textura de cara */
 static int g_mesh_skinned;              /* la primitiva actual lleva huesos (cuerpo animado) */
 static uint32_t g_mesh_node;            /* ...but only this node (the head): eyes, ears and brows of the
                                          * game keep being drawn (they are animated and textured) */
@@ -2361,7 +2362,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         drawable = 0;
     }
 
-    if (drawable && g_mesh_skip) {           /* this instance is drawn by a mod mesh: hide it */
+    /* Solo lo que dibuja con la textura de esa cara: el marcador, el cesped y lo demas que venga antes
+     * del siguiente modelo no son suyos (ocultandolo, la pantalla parpadeaba o se quedaba congelada). */
+    if (drawable && g_mesh_skip && c.textured &&
+        ((((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu) == g_mesh_tex) {
         drawable = 0;
         g_mesh_skipped++;
     }
@@ -2443,9 +2447,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (slot < 4 && !(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
             g_face_done |= 1u << slot;
             drawable = 0;
-            /* con pelo propio, lo que quede de esta instancia (el pelo del juego) sobra; solo cuando
-             * ya se sustituyeron las cuatro piezas */
-            if (face->hair && (g_face_done & 0xFu) == 0xFu) g_mesh_skip = 1;
         } else if (face && slot > 0) {  /* malla entera: los ojos y la boca del juego sobran */
             drawable = 0;
         }
@@ -2472,7 +2473,8 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             }
         }
         if (sub && !g_nface) mesh_route("entera (cabeza sin piezas)");
-        if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1; g_mesh_node = g_node; g_mesh_skipped = 0; }
+        if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1;
+            g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu; g_mesh_node = g_node; g_mesh_skipped = 0; }
 
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {

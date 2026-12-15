@@ -538,8 +538,11 @@ Sin probar en el telefono todavia.
 
 - **Las piezas se anuncian en `model_render_attached`**, que es quien dibuja la cabeza (`model_render` dibuja el
   cuerpo). Con `PES6_MESH_LOG=1` cada cambio de ruta sale como `[mesh] … ruta …`.
-- **Probado en escritorio sin ventana (GE por software):** Arsenal, jugador 1475, saque inicial y repetición
-  girando la cámara. 81 capturas idénticas píxel a píxel a las de `ef98e0a`; la ruta no cambia y **el parpadeo no
-  se reproduce** (ni antes ni después). Sin probar: Android, Vulkan y GLES.
+- **Parpadeo y pantalla congelada con cara y pelo del mod (causa):** tras dibujar la malla, `g_mesh_skip`
+  ocultaba **todo** hasta el siguiente `model_render`. Sin otro jugador detrás, faltaban el césped y el marcador y
+  quedaba el cuadro viejo. Ahora la ruta por piezas no lo activa, y la de malla entera solo oculta lo que usa la
+  textura de esa cara (con lo que el pelo del juego se ve si el mod no trae pelo).
+- **Probado en escritorio (GE por software):** simulando que no hay otro modelo después del jugador 1475, antes
+  del cambio la imagen se congela y después coincide con la normal (191 capturas). Sin probar: Vulkan, GLES, Android.
 - **`.bin` de PC sin convertir:** `faces/` y `hair/` los cargan en memoria (`<id>.bin` o línea en `map.txt`).
   `kserv.c` y `faces.c` los saltan. Probado en partido con un `.bin` sintético. Falta un `.bin` de PC real.
