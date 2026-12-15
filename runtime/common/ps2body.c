@@ -642,7 +642,8 @@ static void state_near_hook(void) {
 }
 
 /* Con la mano deformable encendida se ocultan las mallas fijas 41-50 y, en el portero con guantes, el guante
- * estático (categoría 1) en el nivel cercano (entrada 1: máscara 0x20011100). */
+ * estático (categoría 1) en el nivel cercano (entrada 1: máscara 0x20011100) si no hay cuerpo PS2: con él esa
+ * primitiva es la que hace salir el puño del guante (53) en body_chunk_draw y el propio gancho la omite. */
 static void hand_select_hook(void) {
     const uint32_t ent = psp_cpu.r[4];
     psp_orig_hand_select();
@@ -654,7 +655,7 @@ static void hand_select_hook(void) {
         psp_cpu.r[4] = obj; psp_cpu.r[5] = c; psp_cpu.r[6] = 0x20000000u;
         psp_func_08827324();
     }
-    if (psp_read32(ent + 12) == 0) {
+    if (psp_read32(ent + 12) == 0 && !on()) {      /* con cuerpo PS2 el guante estático dispara el puño (cat. 53) y no se dibuja */
         psp_cpu.r[4] = obj; psp_cpu.r[5] = 1; psp_cpu.r[6] = 0x20011100u;
         psp_func_08827324();
     }
