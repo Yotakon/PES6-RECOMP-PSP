@@ -381,3 +381,6 @@ desde +0xA0 e índices en tira en el offset de +0x14) no los lee el juego (su mo
 sustituto y la GE reemplaza sus tiras por la malla de PC con el PNG a tamaño completo (`pes6_ge_set_ball`, `balls.c`).
 Las tiras se reconocen por el hash de sus tres primeros vértices; la primera dibuja la malla y las demás se ocultan.
 **Falta la prueba en el teléfono** (el emulador de CI no tiene mods).
+Los balones también pueden ir como **P6M1** (`"nombre","modelo.mesh","textura.png"`: 32 B por vértice `x y z u v nx ny nz`, como las
+caras; se reescala al radio del balón del juego). La fila «Balones de PC» de Datos (`pcball.c`) convierte los `.bin` de PC
+nombrados en `balls/map.txt` a `balls/mdl/*.mesh` y reescribe el mapa; el `.bin` sigue valiendo sin convertir.
