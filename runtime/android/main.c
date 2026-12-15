@@ -3713,6 +3713,7 @@ void android_main(struct android_app *app) {
     }
     if (freopen(path, "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     pes6_crash_init();                           /* una señal fatal deja la pila en pes6.log */
+    pes6_watchdog_init(&g_frames);               /* y un bloqueo de 3 s, la pila de cada hilo */
     LOGI("data directory: %s", dir);
     load_env(dir);
     layout_load(dir);

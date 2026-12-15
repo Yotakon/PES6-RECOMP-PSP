@@ -9,6 +9,11 @@
 #include <string.h>
 #include <unistd.h>
 #include <unwind.h>
+#include <dirent.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <sys/syscall.h>
+#include <time.h>
 
 struct bt { int n; };
 
@@ -55,4 +60,63 @@ void pes6_crash_init(void) {
     sigemptyset(&sa.sa_mask);
     const int sigs[] = { SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE };
     for (unsigned i = 0; i < sizeof sigs / sizeof *sigs; i++) sigaction(sigs[i], &sa, NULL);
+}
+
+/* Vigilante: si el juego deja de dibujar cuadros durante 3 s (un bloqueo, que no genera ninguna señal),
+ * pide a cada hilo su pila y la escribe en pes6.log. */
+static const volatile uint64_t *g_progress;
+
+static void dump_handler(int sig) {
+    (void)sig;
+    char name[32] = "?";
+    char path[64];
+    snprintf(path, sizeof path, "/proc/self/task/%ld/comm", (long)gettid());
+    FILE *f = fopen(path, "r");
+    if (f) { if (fgets(name, sizeof name, f)) name[strcspn(name, "\n")] = 0; fclose(f); }
+    char head[120];
+    snprintf(head, sizeof head, "[vigilante] hilo %ld (%s)\n", (long)gettid(), name);
+    if (write(2, head, strlen(head)) < 0) {}
+    struct bt b = { 0 };
+    _Unwind_Backtrace(step, &b);
+}
+
+static void *watchdog(void *arg) {
+    (void)arg;
+    uint64_t last = *g_progress;
+    int still = 0, dumps = 0;
+    for (;;) {
+        struct timespec ts = { 1, 0 };
+        nanosleep(&ts, NULL);
+        const uint64_t now = *g_progress;
+        if (now != last) { last = now; still = 0; continue; }
+        if (++still < 3 || dumps >= 3) continue;
+        dumps++;
+        still = 0;
+        const char msg[] = "\n[vigilante] sin cuadros desde hace 3 s: pila de cada hilo\n";
+        if (write(2, msg, sizeof msg - 1) < 0) {}
+        DIR *d = opendir("/proc/self/task");
+        if (!d) continue;
+        struct dirent *e;
+        const long me = (long)gettid();
+        while ((e = readdir(d))) {
+            const long tid = atol(e->d_name);
+            if (tid <= 0 || tid == me) continue;
+            syscall(SYS_tgkill, getpid(), (pid_t)tid, SIGUSR2);
+            struct timespec w = { 0, 150 * 1000 * 1000 };
+            nanosleep(&w, NULL);                      /* que un hilo termine de escribir antes del siguiente */
+        }
+        closedir(d);
+    }
+    return NULL;
+}
+
+void pes6_watchdog_init(const volatile uint64_t *progress) {
+    g_progress = progress;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = dump_handler;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGUSR2, &sa, NULL);
+    pthread_t t;
+    if (pthread_create(&t, NULL, watchdog, NULL) == 0) pthread_detach(t);
 }
