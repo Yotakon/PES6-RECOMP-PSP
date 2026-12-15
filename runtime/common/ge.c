@@ -2280,6 +2280,117 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     if (m->hair && slot <= 0) mesh_draw(m->hair, base, -1);  /* el pelo, despues de la cara */
 }
 
+/* ---- the overlay (weather.c): see pes6_ge_set_overlay ------------------- */
+
+#define OVERLAY_MAX 3072
+static pes6_ge_overlay_fn g_overlay;
+#define OVERLAY_CAMS 8
+static struct {
+    int n, cam;                        /* matrices seen this frame; the one picked */
+    struct { float world[12], view[12]; uint32_t verts; } m[OVERLAY_CAMS];
+    uint32_t cmd[256];
+    float proj[16];
+} g_ov;
+
+void pes6_ge_set_overlay(pes6_ge_overlay_fn fn) { g_overlay = fn; }
+
+/* The camera of the scene being drawn. Animated models come already in view space (identity
+ * matrices: the bones carry the camera), so it is the matrix of the static geometry: the one
+ * that draws the most vertices in the frame (objects with a placement of their own draw few). */
+static void overlay_mark(uint32_t verts) {
+    int i = 0;
+    while (i < g_ov.n && (memcmp(g_ov.m[i].world, S.world, sizeof g_ov.m[i].world) ||
+                          memcmp(g_ov.m[i].view, S.view, sizeof g_ov.m[i].view))) i++;
+    if (i == g_ov.n) {
+        if (i == OVERLAY_CAMS) return;
+        if (!i) { memcpy(g_ov.cmd, S.cmd, sizeof g_ov.cmd); memcpy(g_ov.proj, S.proj, sizeof g_ov.proj); }
+        memcpy(g_ov.m[i].world, S.world, sizeof g_ov.m[i].world);
+        memcpy(g_ov.m[i].view, S.view, sizeof g_ov.m[i].view);
+        g_ov.m[i].verts = 0;
+        g_ov.n++;
+    }
+    g_ov.m[i].verts += verts;
+}
+
+/* view * world (both 4x3, columns first) */
+static void overlay_camera(float out[12]) {
+    int best = 0;
+    for (int i = 1; i < g_ov.n; i++)
+        if (g_ov.m[i].verts > g_ov.m[best].verts) best = i;
+    const float *W = g_ov.m[best].world, *V = g_ov.m[best].view;
+    for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 3; r++)
+            out[c * 3 + r] = V[r] * W[c * 3] + V[r + 3] * W[c * 3 + 1] + V[r + 6] * W[c * 3 + 2] +
+                             (c == 3 ? V[r + 9] : 0.0f);
+}
+
+static void overlay_draw(void) {
+    static pes6_ge_pt pts[OVERLAY_MAX];
+    float camera[12];
+    overlay_camera(camera);
+    g_ov.n = 0;
+    const int count = g_overlay(camera, pts, OVERLAY_MAX);
+    if (count < 3) return;
+
+    static uint32_t cmd[256];
+    float world[12], view[12], proj[16];
+    memcpy(cmd, S.cmd, sizeof cmd);
+    memcpy(world, S.world, sizeof world);
+    memcpy(view, S.view, sizeof view);
+    memcpy(proj, S.proj, sizeof proj);
+
+    memcpy(S.cmd, g_ov.cmd, sizeof g_ov.cmd);
+    memcpy(S.view, camera, sizeof camera);
+    memcpy(S.proj, g_ov.proj, sizeof g_ov.proj);
+    memset(S.world, 0, sizeof S.world);       /* camera is already view * world */
+    S.world[0] = S.world[4] = S.world[8] = 1.0f;
+    S.cmd[C_CULLENABLE] = 0;
+
+    draw_ctx c;
+    if (draw_setup(&c)) {
+        c.textured = 0; c.clear = 0; c.atest = 0; c.fog = 0; c.gouraud = 1; c.nmip = 0;
+        c.ztest = 1; c.zwrite = 0;
+        c.ztest_func = 7;                    /* GEQUAL: the PSP's larger z is the nearer one */
+        c.blend = 1; c.blend_eq = 0; c.blend_a = 2; c.blend_b = 3;
+
+        vshared sh;
+        memset(&sh, 0, sizeof sh);
+        sh.su = sh.sv = 1.0f; sh.tw = sh.th = 1.0f;
+        sh.ambient = 0xFFFFFFFFu;
+        sh.screen = 1;
+#ifdef PES6_HAVE_GL
+        if (G.on) sh.screen = 0;
+        const int xf_saved = g_xf_prim;
+        g_xf_prim = 0;
+#endif
+        if (!sh.screen) vshared_matrix(&sh);
+
+        vformat f;
+        memset(&f, 0, sizeof f);
+        f.size = (int)sizeof(pes6_ge_pt); f.morph = 1;
+        f.pos = 3; f.pos_off = 0;
+        f.col = 7; f.col_off = 12;
+
+        for (int done = 0; done < count; ) {
+            uint32_t n = 0;
+            for (; done < count && n < MAX_VERTS - MAX_VERTS % 3; done++, n++)
+                vertex_transform(&f, (const uint8_t *)&pts[done], &sh, 0, &g_verts[n]);
+#ifdef PES6_HAVE_GL
+            if (G.on) gl_draw(&c, 3, n);
+            else
+#endif
+            raster_parallel(&c, 3, n);
+        }
+#ifdef PES6_HAVE_GL
+        g_xf_prim = xf_saved;
+#endif
+    }
+    memcpy(S.cmd, cmd, sizeof cmd);
+    memcpy(S.world, world, sizeof world);
+    memcpy(S.view, view, sizeof view);
+    memcpy(S.proj, proj, sizeof proj);
+}
+
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
  * long headless runs that only need the match (bot matches for the commentary, docs/39 §6). */
 static int g_nodraw;
@@ -2354,6 +2465,14 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     g_stats.prims++;
     g_stats.prims_by_type[type]++;
     g_stats.vertices += count;
+
+    if (g_overlay) {
+        if (f.through) {
+            if (g_ov.n && !(S.cmd[C_CLEARMODE] & 1) && S.cmd[C_FBP] == g_ov.cmd[C_FBP]) overlay_draw();
+        } else if (!f.wt && S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {   /* static, in perspective */
+            overlay_mark(count);
+        }
+    }
 
     draw_ctx c;
     int drawable = !g_nodraw && count && stride && f.pos && draw_setup(&c);

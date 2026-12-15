@@ -23,6 +23,7 @@
 #define MAX_TRIS 8192
 #define MAX_SIDE 320
 #define MAX_STRIP 4096
+#define MAX_PRIMS 512
 
 typedef struct { float p[3], t[2], n[3]; } bv;
 
@@ -145,14 +146,14 @@ static int parse_model(const uint8_t *m, uint32_t len) {
         const uint32_t start = le32(m + c + 0x30);
         uint32_t p = c + ((start >= 0x80 && start <= 0xB0 && (start & 3) == 0) ? start : 0xB0);
         uint32_t org = 0, vaddr = 0, vtype = 0;
-        struct { int type, n; } prims[64];
+        struct { int type, n; } prims[MAX_PRIMS];
         int np = 0;
         while (p + 4 <= len) {
             const uint32_t w = le32(m + p), cmd = w >> 24, a = w & 0xFFFFFFu;
             if (cmd == 0x14) org = p;
             else if (cmd == 0x12) vtype = a;
             else if (cmd == 0x01) vaddr = a;
-            else if (cmd == 0x04 && np < 64) {
+            else if (cmd == 0x04 && np < MAX_PRIMS) {
                 prims[np].type = (int)((a >> 16) & 7);
                 prims[np].n = (int)(a & 0xFFFF);
                 np++;

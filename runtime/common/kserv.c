@@ -144,14 +144,14 @@ static int toc_install(void) {
 /* Points member `entry` of 0_text.afs, in the game's table in memory, at virtual sector `lbn` (`len`
  * bytes); len 0 puts the game's own back (docs/45, stadiums). Returns 1 on success. */
 int pes6_kserv_toc_point(int entry, uint32_t lbn, uint32_t len) {
-    static struct { int entry; uint32_t start, sectors; } own[64];                                 /* 48 of the balls, 2 of the stadiums */
+    static struct { int entry; uint32_t start, sectors; } own[2304];     /* balls, stadiums and the kits' numbers and fonts (277 x 8) */
     static int n;
     if (entry < 0 || entry >= TOC_REAL || !toc_install()) return 0;
     const uint32_t at = K.vtoc + (uint32_t)entry * 8;
     int i = 0;
     while (i < n && own[i].entry != entry) i++;
     if (i == n) {
-        if (n >= 64) return 0;
+        if (n >= 2304) return 0;
         own[n].entry = entry;
         own[n].start = psp_read32(at);
         own[n++].sectors = psp_read32(at + 4);

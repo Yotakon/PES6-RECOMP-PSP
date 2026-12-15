@@ -80,6 +80,7 @@ void pes6_vk_set_cache(const char *path);
 #include "kits.h"
 #include "balls.h"
 #include "stadiums.h"
+#include "weather.h"
 #include "ball3d.h"
 #include "vifmods.h"
 #include "mesh.h"
@@ -673,36 +674,65 @@ static int pad_key(int32_t code) {
  * handle like Android's gesture line. It is pulled up and down with a finger, or with SELECT. In
  * units of a 272-line screen: 220 wide, 64 tall, 12 of them showing when closed. */
 #define SEL_W    220.0f
-#define SEL_H    64.0f
 #define SEL_PEEK 12.0f
 static struct { int open, row; float t, alpha; } g_sel;
 /* The finger that is on the drawer: it is not the game's. */
 static struct { int32_t id; int tap, done; float y0; } g_grab = { -1, 0, 0, 0 };
 
+/* The rows of the drawer: ball and stadium, and one for each team and kind that has extra kits
+ * (uni/<team>/p..., g...). */
+enum { SEL_BALL, SEL_STADIUM, SEL_HOME, SEL_AWAY, SEL_HOME_GK, SEL_AWAY_GK, SEL_KINDS };
+static int selector_rows(int rows[SEL_KINDS]) {
+    int n = 0;
+    if (!psp_mem.ram || !pes6_menu_strip()) return 0;
+    if (pes6_balls_count() || pes6_stadiums_count()) { rows[n++] = SEL_BALL; rows[n++] = SEL_STADIUM; }
+    for (int k = SEL_HOME; k < SEL_KINDS; k++)
+        if (pes6_kits_extra_count((k - SEL_HOME) & 1, k >= SEL_HOME_GK)) rows[n++] = k;
+    return n;
+}
+
 static int selector_menu(void) {
-    return psp_mem.ram && (pes6_balls_count() || pes6_stadiums_count()) && pes6_menu_strip();
+    int rows[SEL_KINDS];
+    return selector_rows(rows) > 0;
+}
+
+/* Height in lines of a 272-line screen: the handle and 25 for each row. */
+static float selector_height(void) {
+    int rows[SEL_KINDS];
+    const int n = selector_rows(rows);
+    static float last = 64.0f;                       /* kept while it fades out of the screen */
+    if (n) last = 14.0f + 25.0f * (float)n;
+    return last;
 }
 
 static void selector_step(int row, int dir) {
-    if (row == 0) pes6_balls_step(dir);
-    else pes6_stadiums_step(dir);
+    int rows[SEL_KINDS];
+    if (row < 0 || row >= selector_rows(rows)) return;
+    const int k = rows[row];
+    if (k == SEL_BALL) pes6_balls_step(dir);
+    else if (k == SEL_STADIUM) pes6_stadiums_step(dir);
+    else pes6_kits_extra_step((k - SEL_HOME) & 1, k >= SEL_HOME_GK, dir);
     haptic(12);
 }
 
 /* What is under (px, py): 0 nothing of the drawer, 1 its handle, 2 / 3 ball back / on,
- * 4 / 5 stadium back / on, 6 the panel itself. */
+ * two numbers for each following row, SEL_PANEL the panel itself. */
+#define SEL_PANEL 100
 static int selector_hit(float px, float py) {
     if (!selector_menu()) return 0;
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f, x = (px - W * 0.5f) / u;
     if (fabsf(x) > SEL_W * 0.5f) return 0;
     if (!g_sel.open) return py > H - (SEL_PEEK + 1.0f) * u ? 1 : 0;
-    const float y = (py - (H - SEL_H * u)) / u;
+    const float y = (py - (H - selector_height() * u)) / u;
     if (y < 0) return 0;
     if (y < 14.0f) return 1;
-    const int row = y < 38.0f ? 0 : 1;
+    int rows[SEL_KINDS];
+    const int n = selector_rows(rows);
+    int row = (int)((y - 14.0f) / 25.0f);
+    if (row >= n) row = n - 1;
     if (x < -70.0f) return 2 + 2 * row;
     if (x > 70.0f) return 3 + 2 * row;
-    return 6;
+    return SEL_PANEL;
 }
 
 /* Pulled up from the bottom it opens, pushed down it closes; a finger that does neither is a tap. */
@@ -733,7 +763,7 @@ static void selector_touch(int32_t what, int32_t id, float px, float py) {
         const int hit = selector_hit(px, py);
         if (hit != g_grab.tap) return;
         if (hit == 1) { g_sel.open = !g_sel.open; haptic(12); }
-        else if (hit >= 2 && hit <= 5) selector_step((hit - 2) / 2, hit & 1 ? 1 : -1);
+        else if (hit >= 2 && hit < SEL_PANEL) selector_step((hit - 2) / 2, hit & 1 ? 1 : -1);
     }
 }
 
@@ -1046,8 +1076,11 @@ static uint32_t selector_input(uint32_t b) {
     if (!selector_menu()) { g_sel.open = 0; return b; }
     if (pressed & 0x0001u) g_sel.open = !g_sel.open;
     if (!g_sel.open) return b & ~0x0001u;
-    if (pressed & 0x0010u) g_sel.row = 0;
-    if (pressed & 0x0040u) g_sel.row = 1;
+    int rows[SEL_KINDS];
+    const int n = selector_rows(rows);
+    if (pressed & 0x0010u) g_sel.row--;
+    if (pressed & 0x0040u) g_sel.row++;
+    g_sel.row = g_sel.row < 0 ? 0 : g_sel.row >= n ? n - 1 : g_sel.row;
     if (pressed & 0x0080u) selector_step(g_sel.row, -1);
     if (pressed & 0x0020u) selector_step(g_sel.row, 1);
     return b & ~0x00F1u;
@@ -1599,7 +1632,7 @@ static void ball_preview_draw(void) {
     const int force = env && *env == '1';
     if (force ? pes6_scene() != PES6_SCENE_MENU : !pes6_menu_strip()) return;
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f;
-    const float s = 23.0f * u;                       /* half the ball: 46 px at 272 lines */
+    const float s = 11.5f * u;                       /* half the ball: 23 px at 272 lines */
     const float cy = 0.60f * H;
     /* El balon, en 3D y girando en tiempo real: el modelo del mapa con la textura de su PNG. */
     static uint32_t *px;
@@ -1670,7 +1703,7 @@ static void selector_draw(void) {
     if (g_sel.alpha <= 0.0f) { g_sel.t = 0; return; }
     const float W = (float)g_w, H = (float)g_h, u = H / 272.0f, a = g_sel.alpha;
     const float ease = g_sel.t * g_sel.t * (3.0f - 2.0f * g_sel.t);
-    const float top = H - (SEL_PEEK + (SEL_H - SEL_PEEK) * ease) * u, left = W * 0.5f - SEL_W * 0.5f * u;
+    const float top = H - (SEL_PEEK + (selector_height() - SEL_PEEK) * ease) * u, left = W * 0.5f - SEL_W * 0.5f * u;
     if (!OV.prog) ov_init();
     if (!OV.tex) font_init();
     OV.n = 0;
@@ -1686,8 +1719,19 @@ static void selector_draw(void) {
     ov_rect(W * 0.5f - 29.0f * u, top + 4.7f * u, u, 1.6f * u, 0.941f, 0.843f, 0.196f, a);
     ov_rect(W * 0.5f + 28.0f * u, top + 4.7f * u, u, 1.6f * u, 0.941f, 0.843f, 0.196f, a);
     if (g_sel.t > 0.0f) {
-        selector_row(top + 14.0f * u, g_sel.row == 0, L("Ball", "Balón"), pes6_balls_name(), a);
-        selector_row(top + 39.0f * u, g_sel.row == 1, L("Stadium", "Estadio"), pes6_stadiums_name(), a);
+        int rows[SEL_KINDS];
+        const int n = selector_rows(rows);
+        for (int i = 0; i < n; i++) {
+            const int k = rows[i];
+            const char *title = k == SEL_BALL ? L("Ball", "Balón") : k == SEL_STADIUM ? L("Stadium", "Estadio")
+                              : k == SEL_HOME ? L("Home kit", "Uniforme local")
+                              : k == SEL_AWAY ? L("Away kit", "Uniforme visitante")
+                              : k == SEL_HOME_GK ? L("Home keeper", "Portero local")
+                                                 : L("Away keeper", "Portero visitante");
+            const char *name = k == SEL_BALL ? pes6_balls_name() : k == SEL_STADIUM ? pes6_stadiums_name()
+                             : pes6_kits_extra_name((k - SEL_HOME) & 1, k >= SEL_HOME_GK);
+            selector_row(top + (14.0f + 25.0f * (float)i) * u, g_sel.row == i, title, name, a);
+        }
     }
     ov_submit();
     OV.n = 0;
@@ -3762,6 +3806,7 @@ void android_main(struct android_app *app) {
     psp_recomp_register();
     pes6_overlays_init();
     pes6_ge_init();
+    pes6_weather_init();                         /* rain and snow in the match (docs/52) */
     pes6_input_init();
     pes6_input_extra_buttons = android_buttons;
     psp_savedata_chooser = save_menu_run;
@@ -3817,6 +3862,7 @@ void android_main(struct android_app *app) {
             LOGI("widescreen match: %dx%d", g_w, g_h);
         }
     }
+    psp_add_vblank_task(pes6_weather_frame);     /* docs/52 */
     pes6_rb_setup();                            /* PES6_RB: rollback study (docs/27 §12) */
     audio_start();
     psp_threadman_set_realtime(1);

@@ -20,4 +20,11 @@ int pes6_kits_numbers_ref(uint32_t *index, uint32_t *colour);
 int pes6_kits_minikit(int side, const pes6_img **shirt, const pes6_img **shorts, const pes6_img **socks,
                       int *model, int *key);
 
+/* The extra kits of the team on one side of the strip screen (folders p... for players, g... for
+ * keepers, besides pa/pb/ga/gb): how many, the label of the chosen one (NULL: the game's kit) and
+ * one step through them. */
+int pes6_kits_extra_count(int side, int keeper);
+const char *pes6_kits_extra_name(int side, int keeper);
+void pes6_kits_extra_step(int side, int keeper, int dir);
+
 #endif

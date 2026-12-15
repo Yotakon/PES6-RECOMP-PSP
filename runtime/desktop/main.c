@@ -40,6 +40,7 @@
 #include "window.h"
 #include "product.h"
 #include "version.h"
+#include "weather.h"
 #include "afs_mods.h"
 #include "patch.h"
 
@@ -518,6 +519,8 @@ int main(int argc, char **argv) {
     psp_recomp_register();
     pes6_overlays_init();
     pes6_ge_init();
+    pes6_weather_init();                         /* rain and snow in the match (docs/52) */
+    psp_add_vblank_task(pes6_weather_frame);
     pes6_input_init();
     /* The pre-game menu (docs/19) in a window, unless a script drives the run
      * (PES6_INPUT) or PES6_MENU=0. It opens the window with OpenGL to present;

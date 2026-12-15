@@ -162,6 +162,13 @@ void pes6_ge_morph_weight(uint64_t i, uint64_t bits);
 /* No pintar lo que salga de estas direcciones hasta el siguiente modelo: el pelo del juego. */
 void pes6_ge_hide(uint64_t lo, uint64_t hi);
 
+/* World-space triangles of our own (weather.c) drawn over the 3D scene, under the HUD: after the last
+ * skinned primitive of a frame, before its first 2D one, with that primitive's camera, tested against
+ * the depth buffer and blended. view is the GE's 4x3; returns how many of out[max] it filled. */
+typedef struct { float x, y, z; uint32_t rgba; } pes6_ge_pt;
+typedef int (*pes6_ge_overlay_fn)(const float view[12], pes6_ge_pt *out, int max);
+void pes6_ge_set_overlay(pes6_ge_overlay_fn fn);
+
 /* The framebuffer format/stride the game last selected for drawing. */
 int      pes6_ge_fb_format(void);
 uint32_t pes6_ge_fb_stride(void);
