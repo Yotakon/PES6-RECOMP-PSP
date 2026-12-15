@@ -134,6 +134,7 @@ static void *watchdog(void *arg) {
 }
 
 void pes6_watchdog_init(const volatile uint64_t *progress) {
+    if (!getenv("PES6_VIGILANTE")) return;      /* solo para diagnosticar: apagado por defecto */
     g_progress = progress;
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
