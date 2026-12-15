@@ -29,7 +29,6 @@
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
 static unsigned g_nrig, g_next;
-static unsigned g_pushes;            /* rigs nuevos: invalida los fallos recordados */
 
 static int on(void) {
     static int o = -1;
@@ -81,13 +80,8 @@ static int find_rig(float out[RIG_FLOATS], int nweights) {
     const int n = nweights < 8 ? nweights : 8;
     const float *live = pes6_ge_thread_on() ? NULL : live_rig();
     static unsigned last;       /* las primitivas de un jugador van seguidas */
-    static struct { float b[8 * 12]; int n; unsigned pushes; } miss;     /* la última sin pose */
     int found = 0;
     pthread_mutex_lock(&g_mu);
-    if (!live && miss.n == n && miss.pushes == g_pushes && n && !memcmp(miss.b, bones, (size_t)n * 48)) {
-        pthread_mutex_unlock(&g_mu);          /* sus primitivas vecinas traen los mismos huesos: no se recorre todo otra vez */
-        return 0;
-    }
     for (int i = 0; i < n && !found; i++) {
         const float *B = bones + i * 12;
         if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;   /* sin traslación: no identifica */
@@ -101,7 +95,6 @@ static int find_rig(float out[RIG_FLOATS], int nweights) {
             break;
         }
     }
-    if (!found && n && !live) { memcpy(miss.b, bones, (size_t)n * 48); miss.n = n; miss.pushes = g_pushes; }
     pthread_mutex_unlock(&g_mu);
     return found;
 }
@@ -229,7 +222,6 @@ static uint32_t rig_hash(const float *rig) {
 static void push_rig(const float *r) {
     if (g_nrig && !memcmp(g_rig[(g_next + RIGS - 1) % RIGS], r, sizeof g_rig[0])) return;
     memcpy(g_rig[g_next], r, sizeof g_rig[0]);
-    g_pushes++;
     g_next = (g_next + 1) % RIGS;
     if (g_nrig < RIGS) g_nrig++;
 }
