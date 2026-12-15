@@ -14,7 +14,7 @@ on:
         default: "1"
       espera:
         description: "Segundos por factor hasta terminar de capturar"
-        default: "420"
+        default: "150"
       intervalo:
         description: "Segundos entre capturas"
         default: "30"
@@ -56,7 +56,7 @@ jobs:
       - name: Dependencias
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq cmake ninja-build g++ python3 python3-pip zip unzip binutils
+          sudo apt-get install -y -qq cmake ninja-build ccache g++ python3 python3-pip zip unzip binutils
           python3 -m pip install --quiet --break-system-packages pillow
 
       - name: Datos (ISO)
@@ -78,7 +78,20 @@ jobs:
           for i in $(seq 996 1144); do cp /tmp/ps2/out/$i.bin fork/data/ps2models/body$(printf %04d $i).vif; done
           ls fork/data/ps2models | wc -l
 
+      - name: Cache del C emitido y los overlays
+        id: gencache
+        uses: actions/cache@v4
+        with:
+          path: |
+            fork/build/gen
+            fork/build/gen_ovl
+            fork/build/overlays
+            fork/build/EBOOT.elf
+            fork/data/extracted
+          key: gen-${{ hashFiles('fork/tools/analysis/**', 'fork/tools/names/**', 'fork/tools/ovl_recomp.py', 'fork/tools/afs_overlays.py', 'fork/runtime/common/pes6_hooks.h', 'fork/third_party/psprecomp/tools/**') }}
+
       - name: Emitir C
+        if: steps.gencache.outputs.cache-hit != 'true'
         working-directory: fork
         run: |
           set -euo pipefail
@@ -107,6 +120,7 @@ jobs:
           $AR emit build/EBOOT.elf build/gen pes6 2>&1 | tail -5
 
       - name: Overlays
+        if: steps.gencache.outputs.cache-hit != 'true'
         working-directory: fork
         run: |
           set -euo pipefail
@@ -127,6 +141,13 @@ jobs:
         env: { ANDROID_NDK_HOME: "${{ steps.ndk.outputs.ndk-path }}", ABI: x86_64 }
         run: bash tools/android_ffmpeg.sh 2>&1 | tail -5
 
+      - name: ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-emu-${{ github.run_id }}
+          restore-keys: ccache-emu-
+
       - name: APK x86_64
         timeout-minutes: 60
         working-directory: fork
@@ -135,6 +156,11 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ABI: x86_64
           JOBS: "3"
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 1500M
           VULKAN: ${{ inputs.vulkan }}
           PATCHES: ${{ inputs.kitinfo == '1' && 'kitinfo' || '' }}
         run: |
