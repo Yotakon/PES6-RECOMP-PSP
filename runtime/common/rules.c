@@ -282,6 +282,28 @@ static void camera_farther(void) {
  * The goal-kick camera then sees the whole stadium and the GE thread is the wall; the fix has to be
  * the vertex path (hardware transform), not narrowing the view. PES6_CAM_LOW_FOCAL overrides it. */
 static float g_low_focal = 0.7070f;   /* the PS2 view; PES6_CAM_LOW_FOCAL changes it */
+/* The PS2 view (a camera screen taller than 272, widescreen.c): the game places the indicator, the names and
+ * the culling with its own screen projections (0x089D6650 and the view x projection 0x089D6750, whose x/y
+ * columns are f * x + 2048 * w, in pixels of a 272-high screen). The 3D itself divides by the camera's
+ * screen, so those two are 272/H too large: the indicator sat 1.41x farther from the centre than the player.
+ * Scale the f part of both columns (not the 2048 centre) by 272/H, after the game builds them. */
+static void camera_screen_cols(uint32_t m, float k) {
+    for (int c = 0; c < 2; c++) {
+        for (int r = 0; r < 4; r++) {
+            const uint32_t a = m + 16u * (uint32_t)r + 4u * (uint32_t)c;       /* row r, column c */
+            const float w = rd_f(m + 16u * (uint32_t)r + 12u);                  /* the same row's w column */
+            wr_f(a, k * rd_f(a) + (1.0f - k) * 2048.0f * w);
+        }
+    }
+}
+static void camera_ps2_matrices(void) {
+    psp_orig_camera_update_matrices();
+    const uint32_t h = psp_read32(0x089D65A8u);
+    if (h <= 272 || h > 1024) return;
+    const float k = 272.0f / (float)h;
+    camera_screen_cols(0x089D6650u, k);
+    camera_screen_cols(0x089D6750u, k);
+}
 static void camera_focal_wide(void) {
     const uint32_t s = pes6_scene();
     if ((s != PES6_SCENE_MATCH && s != PES6_SCENE_TRAINING && s != PES6_SCENE_WIRELESS) || !pes6_game_ovl_loaded()) {
@@ -564,7 +586,9 @@ static void net_ease_task(void) {
  * the matrix by that factor (2 % margin) widens the test; the matrix is restored bit for bit. */
 static float cull_factor(void) {
     const uint32_t w = psp_read32(PES6_CAMERA_SCREEN_W);
-    return w > 480 && w <= 1024 ? (float)w / 480.0f * 1.02f : 1.0f;
+    const uint32_t h = psp_read32(0x089D65A8u);
+    const float wf = h > 272 && h <= 1024 ? (float)w * 272.0f / (float)h : (float)w;   /* the PS2 view: the frame's width */
+    return wf > 480.0f && wf <= 1024.0f ? wf / 480.0f * 1.02f : 1.0f;
 }
 
 /* PES6_GAME_CULL=0: the tests always answer "visible", as before the VFPU branches were fixed
@@ -787,7 +811,7 @@ void pes6_rules_init(const char *io_root) {
             if (cm[0] >= '1' && cm[0] <= '9' && !cm[1]) m = cm[0] - '0';
         }
         if (m >= 0) pes6_camera_set_mode(m);
-        if (m >= 0) { /* nothing else touches the camera */ }
+        if (m >= 0) psp_hook_camera_update_matrices = camera_ps2_matrices;   /* the game's own screen projection follows the PS2 view */
         else if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
         else {
             pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.3f);
