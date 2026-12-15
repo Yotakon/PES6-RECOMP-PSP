@@ -1882,6 +1882,7 @@ static void *ge_thread(void *arg) {
     sigfillset(&all);
     sigdelset(&all, SIGSEGV); sigdelset(&all, SIGBUS); sigdelset(&all, SIGILL);
     sigdelset(&all, SIGFPE); sigdelset(&all, SIGABRT);
+    sigdelset(&all, SIGUSR2);           /* la pila que pide el vigilante (crash.c) */
     pthread_sigmask(SIG_BLOCK, &all, NULL);
     if (T.start) T.start();
     for (;;) {
