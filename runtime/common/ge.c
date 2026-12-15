@@ -2808,20 +2808,27 @@ static void call_guest_cb(uint32_t fn, uint32_t a0, uint32_t a1) {
     psp_cpu = saved;
 }
 
-/* The game's FINISH callback (dl_ring_set_done_id, 0x08814354) is a single store: *(0x089D7760) = a0, the id
- * of the last finished frame. The display-list ring (dl_ring_submit) waits on that word without calling
- * the firmware, so with the callback left for the game's next GE call a frame the GE thread is late with
- * (the first one with PS2 bodies: 300 ms) filled the ring and the game thread spun for ever (the "freeze"
- * the vigilante showed in psp_body_08813E3C). That store is done right here, from the GE thread. */
-#define DL_RING_SET_DONE_ID 0x08814354u
-#define DL_RING_DONE_WORD   0x089D7760u
+/* The game's FINISH goes through libgu's handler (0x08987460: a0 = id & 0xFFFF, a1 = libgu's context, whose
+ * word +4 is the game's own finish function) to dl_ring_set_done_id (0x08814354), which is a single store:
+ * *(0x089D7760) = id, the last finished frame. The display-list ring (dl_ring_submit) waits on that word
+ * without calling the firmware, and the callback was left for the game's next GE call; a frame the GE thread
+ * is late with (the first one with PS2 bodies) filled the ring and the game thread spun for ever (the freeze
+ * the vigilante showed in psp_body_08813E04, with the GE thread idle). That store is done right here, from
+ * the GE thread. */
+#define LIBGU_FINISH_HANDLER 0x08987460u
+#define DL_RING_SET_DONE_ID  0x08814354u
+#define DL_RING_DONE_WORD    0x089D7760u
 
 static void ge_callback(uint32_t fn, uint32_t a0, uint32_t a1) {
     if (!on_ge_thread()) { call_guest_cb(fn, a0, a1); return; }
     if (!fn) return;
-    if (fn == DL_RING_SET_DONE_ID) {
+    if (fn == LIBGU_FINISH_HANDLER) {
+        const uint32_t *cb = (const uint32_t *)psp_mem_ptr(a1 + 4, 4);
         uint32_t *w = (uint32_t *)psp_mem_ptr(DL_RING_DONE_WORD, 4);
-        if (w) { __atomic_store_n(w, a0, __ATOMIC_RELEASE); return; }
+        if (cb && w && __atomic_load_n(cb, __ATOMIC_ACQUIRE) == DL_RING_SET_DONE_ID) {
+            __atomic_store_n(w, a0 & 0xFFFFu, __ATOMIC_RELEASE);
+            return;
+        }
     }
     const uint32_t head = atomic_load_explicit(&T.cb_head, memory_order_relaxed);
     if (head - atomic_load_explicit(&T.cb_tail, memory_order_acquire) >= GE_CB_RING) {
