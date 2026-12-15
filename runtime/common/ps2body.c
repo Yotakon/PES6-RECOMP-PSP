@@ -314,6 +314,28 @@ static int lookup(uint32_t vaddr, const float *rig, range *out, int *model, uint
     return ok;
 }
 
+
+/* Categorías que el bloque de PSP tiene en un nodo (las que el juego puede pedir dibujar). */
+static uint64_t psp_cats(uint32_t block, int node) {
+    static struct { uint32_t block, nrange; int node; uint64_t cats; } cache[64];
+    static unsigned next;
+    pthread_mutex_lock(&g_mu);
+    for (unsigned i = 0; i < 64; i++)
+        if (cache[i].cats && cache[i].block == block && cache[i].node == node && cache[i].nrange == (uint32_t)g_nrange) {
+            const uint64_t c = cache[i].cats;
+            pthread_mutex_unlock(&g_mu);
+            return c;
+        }
+    uint64_t c = 0;
+    for (int i = 0; i < g_nrange; i++)
+        if (g_range[i].block == block && g_range[i].node == node && g_range[i].cat >= 0 && g_range[i].cat < 64)
+            c |= 1ull << g_range[i].cat;
+    const unsigned k = next++ % 64;
+    cache[k].block = block; cache[k].node = node; cache[k].nrange = (uint32_t)g_nrange; cache[k].cats = c;
+    pthread_mutex_unlock(&g_mu);
+    return c;
+}
+
 static int selected(const pes6_vif_chunk *ch, int node, uint64_t bits) {
     return ch->node_id == node && ch->cat >= 0 && ch->cat < 64 && (bits >> ch->cat & 1);
 }
@@ -581,7 +603,25 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     int any = 0;
     for (int i = 0; i < m->nchunks && !any; i++) any = selected(&m->chunks[i], r.node, bits);
     if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego */
-    const uint32_t key = fnv(rig_hash(rig), &r.node, sizeof r.node);
+    /* Cada primitiva del juego lleva su propio material (el color de muñequeras, polainas, cintas...): se
+     * sustituye solo por las piezas PS2 de su categoría. Las piezas que el bloque de PSP no tiene (el puño
+     * del guante, 53) van con la primitiva de la categoría 1, y el resto con la primera visible. */
+    static int split = -1;
+    if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
+    if (split && r.cat >= 0 && r.cat < 64) {
+        const uint64_t psp = psp_cats(r.block, r.node);
+        uint64_t mine = bits & (1ull << r.cat);
+        uint64_t orphan = bits & ~psp;
+        if (psp >> 1 & 1) {
+            if (r.cat == 1) mine |= bits & (1ull << 53);
+            orphan &= ~(1ull << 53);
+        }
+        const uint64_t here = bits & psp;
+        if (orphan && (!here || (here & -here) == (1ull << r.cat))) mine |= orphan;
+        if (!mine) { *mesh = NULL; return 1; }          /* su pieza PS2 la dibuja otra primitiva */
+        bits = mine;
+    }
+    const uint32_t key = fnv(fnv(rig_hash(rig), &r.node, sizeof r.node), &bits, sizeof bits);
     *mesh = NULL;
     unsigned slot = key & (DRAWN - 1);
     for (int i = 0; i < 16 && drawn[slot].epoch == epoch; i++, slot = (slot + 1) & (DRAWN - 1))
