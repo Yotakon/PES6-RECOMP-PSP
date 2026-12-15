@@ -283,6 +283,7 @@ jobs:
           V=$(tr -d ' \n' < fork/VERSION)
           mkdir -p out
           cp "$(ls fork/build/android/*.apk | head -1)" "out/PES6-Recomp-$V.apk"
+          cp fork/build/android/simbolos-*.gz out/ 2>/dev/null || echo "sin mapa de simbolos"
           echo "name=PES6-Recomp-$V" >> "$GITHUB_OUTPUT"
           ls -l out
 
