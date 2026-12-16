@@ -476,7 +476,7 @@ regresión `--net` con dos instancias no se pasó (se usó `net_bench`).
 
 El log de `PES6_VK_TRACE` (una línea `[vk] envio` por cuadro en el hilo GE) y el de `PES6_SLOW_LOG`
 (`[slow]` por cuadro en el hilo del juego) bloqueaban el cuadro cuando `/storage` iba lento: en el
-log del Retidor Pocket 5 se vio `record+submit` de 6,5–12 s por 300 cuadros, `other` de 30–200 ms y
+log del Retroid Pocket 5 se vio `record+submit` de 6,5–12 s por 300 cuadros, `other` de 30–200 ms y
 `GE thread busy` bajo, con la GPU ociosa (`GPU wait` 3 ms). Al ser stderr *line buffered*, cada
 `fprintf` era un `write` a FUSE; encima `[slow]` se realimentaba al imprimirse en cada cuadro lento.
 
