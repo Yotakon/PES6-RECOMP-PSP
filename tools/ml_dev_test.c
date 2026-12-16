@@ -47,6 +47,11 @@ int main(int argc, char **argv) {
     pes6_ml_dev_rest(q, 1);
     CHECK(q->acc[0] == 4 && q->acc[PES6_ML_KEEPING] == 2);
 
+    /* AF46E0 condition class 0: PSP form bits 1-3 <= 2 (PS2 0x94B400 / 0x277360). */
+    CHECK(pes6_ml_dev_psp_cond_zero(0x00u) == 1);
+    CHECK(pes6_ml_dev_psp_cond_zero(0x06u) == 0);   /* form 3 */
+    CHECK(pes6_ml_dev_psp_cond_zero(0xFCu) == 0);   /* form 6 */
+
     /* Free agent half-season (AF3840): +22 for reborn, penalty when the curve falls. */
     CHECK(pes6_ml_free_half(0, 0, 17, 0) == 73);
     if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }

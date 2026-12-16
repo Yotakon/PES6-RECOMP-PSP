@@ -606,7 +606,10 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   (`byte0`: nibble alto y bits 1–3; `byte1`: forma/condición; `byte2`: 0 al iniciar;
   `byte3`: flags). PS2 guarda ahí índices crudos (`+4/+5/+6`) mientras PSP empaqueta sus
   campos en `byte0..3` (p. ej. `08D9F780`/`08D9F634` escriben `byte0` con un nibble, 3 bits y
-  el bit 0, y `byte1`/`byte2` aparte); no es una copia byte a byte. El port mantiene de momento
-  el filtro aproximado por “no jugó el último partido” hasta convertir esos campos empaquetados
-  PSP a la categoría 0 de PS2. El port ya aplica el otro requisito de `AF46E0`: el byte `+0xE`
-  de la entrada de la plantilla propia debe ser `< 0x23`.
+  el bit 0, y `byte1`/`byte2` aparte); no es una copia byte a byte. Implementado en el port:
+  `0x94B400` devuelve 0 exactamente cuando el índice de forma (byte de carga `+2`) es `<= 2`
+  (las tablas de `0x3AB6D0` son 0 en las posiciones 0–2 de cada grupo y los factores de
+  `0x3AB720` nunca son 0); PSP guarda esa forma en los bits 1–3 del byte 0 de su registro, y el
+  índice del jugador es `entry+6 >> 5` (como `0x08D678B8`/`0x94B600`), con la tabla en
+  `root+0x49CA4+0x252A2`. El filtro `played_last()` se sustituyó por esa condición más
+  `entry+0xE < 0x23`.

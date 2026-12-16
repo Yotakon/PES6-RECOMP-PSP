@@ -97,6 +97,10 @@ void pes6_ml_dev_reborn(pes6_ml_dev *r, int keeper);
 /* Off-season rest/training (PS2 0xAF46E0): +2 hundredths in each developing ability. */
 void pes6_ml_dev_rest(pes6_ml_dev *r, int keeper);
 
+/* PS2 0x94B400 / 0x277360: condition class 0 (no effective form) is form <= 2.
+ * PSP packs form in bits 1-3 of condition record byte 0 (0..7). */
+int  pes6_ml_dev_psp_cond_zero(unsigned byte0);
+
 /* Forget the current career (a new/other Master League save, not a season change). */
 void pes6_ml_dev_reset(void);
 

@@ -371,6 +371,8 @@ void pes6_ml_dev_rest(pes6_ml_dev *r, int keeper) {
 
 void pes6_ml_dev_reset(void) { dev_reset_state(); }
 
+int pes6_ml_dev_psp_cond_zero(unsigned byte0) { return ((byte0 >> 1) & 7u) <= 2u; }
+
 int pes6_ml_other_week(int acc, int curve, int age, int week, int reborn) {
     const int c = curve_full(curve, age);
     if (!c) return acc;
