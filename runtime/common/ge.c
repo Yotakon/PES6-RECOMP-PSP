@@ -2345,10 +2345,12 @@ static void scene_mesh_draw(int best, const float camera[12]) {
     if (!list || count <= 0) { g_scene_world_on = 0; return; }
     memcpy(g_scene_world, g_ov.m[best].world, sizeof g_scene_world);
     g_scene_world_on = 1;
-    static int dbg = -1, told;
+    static int dbg = -1, told, calls;
     if (dbg < 0) dbg = getenv("PES6_P6_DEBUG") != NULL;
-    if (dbg && told < 3) {
+    calls++;
+    if (dbg && (told < 3 || calls % 300 == 0)) {
         told++;
+        fprintf(stderr, "[p6dbg] call=%d ", calls);
         fprintf(stderr, "[p6dbg] ov n=%d best=%d count=%d\n", g_ov.n, best, count);
         for (int i = 0; i < g_ov.n; i++) {
             fprintf(stderr, "[p6dbg] m%d verts=%u world=%.2f,%.2f,%.2f view=%.2f,%.2f,%.2f\n",

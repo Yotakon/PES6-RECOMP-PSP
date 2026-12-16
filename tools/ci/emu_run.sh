@@ -26,8 +26,10 @@ if [ -n "${CUERPOS_PS2:-}" ]; then
   EXTRA=$'\nPES6_PS2BODY=1\nPES6_SLOW_LOG=1\nPES6_VIGILANTE=1'
 fi
 for k in $CAMS; do
-  o=out/cam_$k; mkdir -p "$o"
-  printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_P6_DEBUG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
+  TAG=$k; CAMK=$k; XEXTRA=$EXTRA
+  if [ "$k" = "base" ]; then TAG=base; CAMK=1.3; XEXTRA=$'\nPES6_P6_NATIVE=0'; fi
+  o=out/cam_$TAG; mkdir -p "$o"
+  printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_P6_DEBUG=1%s\n' "$INPUT" "$CAMK" "$XEXTRA" > /tmp/env.txt
   adb push /tmp/env.txt $D/env.txt >/dev/null
   adb shell am force-stop $PKG; adb shell rm -f $D/pes6.log
   adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
