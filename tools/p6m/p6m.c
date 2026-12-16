@@ -34,7 +34,8 @@ static void usage(void) {
         "  p6m info ARCHIVO\n"
         "  p6m convert ENTRADA SALIDA.p6m\n"
         "  p6m render ENTRADA SALIDA.png [--mode solid|tex|wire|normals|skeleton|uv]\n"
-        "      [--view front|side|top|back] [--size WxH] [--yaw G] [--pitch G] [--anim N] [--time S]\n"
+        "      [--view front|side|top|back] [--size WxH] [--yaw G] [--pitch G] [--dist K]\n"
+        "      [--panx A] [--pany B] [--anim N] [--time S]\n"
         "Formatos de entrada: .p6m, .mesh (P6M1+.morf), .obj, .gltf, .glb\n");
 }
 int main(int argc, char **argv) {
@@ -94,6 +95,9 @@ int main(int argc, char **argv) {
                 sscanf(argv[++i], "%dx%d", &w, &h);
             } else if (!strcmp(argv[i], "--yaw") && i + 1 < argc) v.yaw = (float)atof(argv[++i]);
             else if (!strcmp(argv[i], "--pitch") && i + 1 < argc) v.pitch = (float)atof(argv[++i]);
+            else if (!strcmp(argv[i], "--dist") && i + 1 < argc) v.dist = (float)atof(argv[++i]);
+            else if (!strcmp(argv[i], "--panx") && i + 1 < argc) v.panx = (float)atof(argv[++i]);
+            else if (!strcmp(argv[i], "--pany") && i + 1 < argc) v.pany = (float)atof(argv[++i]);
             else if (!strcmp(argv[i], "--anim") && i + 1 < argc) v.anim = atoi(argv[++i]);
             else if (!strcmp(argv[i], "--time") && i + 1 < argc) v.time = (float)atof(argv[++i]);
         }

@@ -2,8 +2,8 @@
 """Exporta un estadio P6M2 (P6PAK) o el VIF original de PS2 a OBJ o GLB/glTF binario para ver su forma.
 
 Uso:
-  p6_export.py pack PACK.p6pak SALIDA.{obj|glb} --stadium N [--slot 8|all] [--no-sky]
-  p6_export.py ps2  FUENTE(AFS/ISO) SALIDA.{obj|glb} --stadium N [--slot 8|all] [--no-sky]
+  p6_export.py pack PACK.p6pak SALIDA.{obj|glb} --stadium N [--slot 8|all] [--no-sky] [--no-textures]
+  p6_export.py ps2  FUENTE(AFS/ISO) SALIDA.{obj|glb} --stadium N [--slot 8|all] [--no-sky] [--no-textures]
 
 El formato de salida se deduce de la extensión (.glb = glTF 2.0 binario, .obj = Wavefront OBJ + MTL + PNG).
 Las coordenadas de P6M2 se exportan tal cual (sin transformar) para comparar la forma con el original.
@@ -209,6 +209,21 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False):
     return scene
 
 
+def prune_scene(scene):
+    """Elimina vertices no referenciados y reindexa (para que visores encuadren por la forma real)."""
+    used = set()
+    for g in scene["groups"]:
+        for f in g["faces"]:
+            used.update(f)
+    if not used:
+        return
+    order = sorted(used)
+    remap = {old: new for new, old in enumerate(order)}
+    scene["verts"] = [scene["verts"][i] for i in order]
+    for g in scene["groups"]:
+        g["faces"] = [tuple(remap[q] for q in f) for f in g["faces"]]
+
+
 def write_glb(path, scene, name="stadium"):
     binbuf = bytearray()
 
@@ -336,6 +351,7 @@ def main():
         s.add_argument("--stadium", type=int, required=True)
         s.add_argument("--slot", default="8", help="8 principal, 0..10, o all")
         s.add_argument("--no-sky", action="store_true", help="omitir modelos con textura de cielo 0x2718")
+        s.add_argument("--no-textures", action="store_true", help="exportar geometria sin texturas ni mapas")
     a = ap.parse_args()
     slots = slot_list(a.slot)
     try:
@@ -345,6 +361,9 @@ def main():
         sys.exit("p6_export: %s" % e)
     if not scene["verts"] or not scene["groups"]:
         sys.exit("p6_export: escena vacia (revisa estadio/slot)")
+    prune_scene(scene)
+    if a.no_textures:
+        scene["textures"] = {}
     if a.output.lower().endswith(".glb"):
         write_glb(a.output, scene, "stadium_%02d" % a.stadium)
     else:
