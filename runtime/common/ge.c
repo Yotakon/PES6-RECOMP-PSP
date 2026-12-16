@@ -2357,6 +2357,10 @@ static void scene_mesh_draw(int best, const float camera[12]) {
         }
         fprintf(stderr, "[p6dbg] cam:");
         for (int i = 0; i < 12; i++) fprintf(stderr, " %.2f", camera[i]);
+        fprintf(stderr, "\n[p6dbg] world:");
+        for (int i = 0; i < 12; i++) fprintf(stderr, " %.3f", g_ov.m[best].world[i]);
+        fprintf(stderr, "\n[p6dbg] view:");
+        for (int i = 0; i < 12; i++) fprintf(stderr, " %.3f", g_ov.m[best].view[i]);
         fprintf(stderr, "\n[p6dbg] proj:");
         for (int i = 0; i < 16; i++) fprintf(stderr, " %.3f", g_ov.proj[i]);
         fprintf(stderr, "\n");
@@ -2538,6 +2542,14 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     g_stats.prims++;
     g_stats.prims_by_type[type]++;
     g_stats.vertices += count;
+    static int dbgpr = -1, dbgpr_n;
+    if (dbgpr < 0) dbgpr = getenv("PES6_P6_DEBUG") != NULL;
+    if (dbgpr && dbgpr_n < 40 && !f.through && S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
+        dbgpr_n++;
+        fprintf(stderr, "[p6dbg] prim %d vt=%06x cnt=%u wt=%d idx=%d pos=%d tc=%d va=%08x w=%.1f,%.1f,%.1f v=%.1f,%.1f,%.1f\n",
+                dbgpr_n, S.cmd[C_VTYPE] & 0xFFFFFF, count, f.wt, f.idx, f.pos, f.tc, S.vaddr,
+                S.world[9], S.world[10], S.world[11], S.view[9], S.view[10], S.view[11]);
+    }
 
     if (g_overlay || g_scene_mesh) {
         if (f.through) {
