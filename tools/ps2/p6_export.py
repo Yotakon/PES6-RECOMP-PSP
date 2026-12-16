@@ -7,7 +7,7 @@ Uso:
 
 El formato de salida se deduce de la extensión (.glb = glTF 2.0 binario, .obj = Wavefront OBJ + MTL + PNG).
 Las coordenadas de P6M2 se exportan tal cual (sin transformar) para comparar la forma con el original.
-Con --slot 8 se exporta el modelo principal; all = todos los slots del estadio presentes.
+Con --slot 8 se exporta el modelo principal; 11 = modelos auxiliares base+9; all = todos los slots.
 """
 import argparse
 import json
@@ -96,7 +96,7 @@ def read_p6pak(path):
 
 def slot_list(slot):
     if isinstance(slot, str) and slot.lower() == "all":
-        return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     return [int(slot)]
 
 
@@ -129,15 +129,16 @@ def scene_add_mesh(scene, mesh, name, tex_map, skip_sky=False):
     scene["parts"].append((name, groups))
 
 
-def load_pack_scene(pack, stadium, slots, skip_sky=False):
+def load_pack_scene(pack, stadium, slots, skip_sky=False, load_textures=True):
     entries = read_p6pak(pack)
     scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
     tex_map = {}
-    for ident, (typ, bl) in entries.items():
-        if typ == TYPE_TEX:
-            img = decode_p6tx(bl)
-            if img:
-                tex_map[ident & 0xFFFFFF] = img
+    if load_textures:
+        for ident, (typ, bl) in entries.items():
+            if typ == TYPE_TEX:
+                img = decode_p6tx(bl)
+                if img:
+                    tex_map[ident & 0xFFFFFF] = img
     for slot in slots:
         ident = (TYPE_MESH << 24) | ((stadium & 0xFF) << 8) | (slot & 0xFF)
         if ident not in entries:
@@ -150,20 +151,27 @@ def load_pack_scene(pack, stadium, slots, skip_sky=False):
     return scene
 
 
-def load_ps2_scene(source, stadium, slots, skip_sky=False):
+def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True):
     src = imp.Ps2Source(source)
     base = imp.PS2_GROUP[stadium * 6]
     scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
     tex_map = {}
+    if load_textures:
+        for shid, shtx in imp.shared_textures(src).items():
+            img = decode_p6tx(shtx)
+            if img:
+                tex_map[shid & 0xFFFFFF] = img
     all_slots = slots if isinstance(slots, list) else slot_list(slots)
-    # raiz principal (slot 8)
-    if 8 in all_slots:
-        raw = src.entry(base + 8)
-        tx = imp.textures_from_package(raw)
-        for ident, txbytes in tx.items():
+    # texturas del paquete principal (tambien las usan publico/vallas/base+9)
+    raw_main = src.entry(base + 8)
+    if load_textures:
+        for ident, txbytes in imp.textures_from_package(raw_main).items():
             img = decode_p6tx(txbytes)
             if img:
                 tex_map[ident & 0xFFFFFF] = img
+    # raiz principal (slot 8)
+    if 8 in all_slots:
+        raw = raw_main
         # usar el mismo decodificador VIF->P6M2 pero conservando modelos como grupos
         models = imp.models_from_package(raw)
         if models:
@@ -176,6 +184,22 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False):
                     continue
                 m = parse_p6m2(p6)
                 scene_add_mesh(scene, m, "main_model%02d" % mi, tex_map, skip_sky)
+    # modelos auxiliares base+9 (slot 11)
+    if 11 in all_slots:
+        raw = src.entry(base + 9)
+        models = imp.models_from_package(raw)
+        if load_textures:
+            tx9 = imp.textures_from_package(raw)
+            for ident, txbytes in tx9.items():
+                img = decode_p6tx(txbytes)
+                if img and (ident & 0xFFFFFF) not in tex_map:
+                    tex_map[ident & 0xFFFFFF] = img
+        for mi, mod in enumerate(models):
+            p6 = imp.mesh_from_models([mod], stadium, 11)
+            if not p6:
+                continue
+            m = parse_p6m2(p6)
+            scene_add_mesh(scene, m, "extra9_model%02d" % mi, tex_map, skip_sky)
     # publico slots 0..7
     for slot in all_slots:
         if not (0 <= slot <= 7):

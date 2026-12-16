@@ -40,12 +40,72 @@ paquetes normales (2829 contando los IDs locales de las K).
 
 ## Pendiente
 
-1. Decidir cómo importar público/vallas sin textura (placeholder documentado o excluirlas
-   de forma explícita) tras confirmar que los 60 IDs no existen en el disco.
-2. Ampliar `p6_import.py`: parseo genérico de paquetes (para `base+9`), inclusión de texturas
-   compartidas referenciadas (entrada 6940 / banco global) y revisar las entradas extra
-   `base+11..`.
-3. Cielo nativo (modelo 0, textura `0x2718`), mezcla alfa/sombras (`0x2724`/`0x273e` ya
+1. Decidir cómo tratar público/vallas sin textura (placeholder documentado o excluirlas
+   explícitamente); los 58 IDs no existen en el disco PS2 (salvo 0x4266/0x4267 dinámicas).
+2. Cielo nativo (modelo 0, textura `0x2718`), mezcla alfa/sombras (`0x2724`/`0x273e` ya
    omitidas) y validación visual de los 36 estadios, no solo Nou Camp.
-4. Validador automático PASS/WARNING/FAIL + prueba en emulador/dispositivo y decisión sobre
-   la migración a P6M único.
+3. Prueba en emulador/dispositivo y decisión sobre la migración a P6M único.
+
+## Búsqueda de texturas ausentes con Ghidra (16/12/2026)
+
+Proyecto Ghidra `build/ghidra_sles_r5900` (`SLES_543.62`, R5900). Funciones relevantes:
+
+- `FUN_001ce780` lee la tabla de grupos `0x398f00` (`u32` con base de entrada en los 16 bits
+  bajos) y la guarda en `iGpffffa5c8`. A partir de ahí:
+  `FUN_001ce770` = base+8 (paquete principal), `FUN_001ce760` = base+10 (vallas),
+  `FUN_001ce700`/`FUN_001ce720` = publico, y **`FUN_001ce690` = base+9** (paquete auxiliar de
+  2 bloques, cargado por `FUN_001a16f0` con callback `0x1a23e0`). Las entradas base+11..14
+  de Nou Camp no las referencia ninguna función de carga del estadio (sobran respecto al
+  formato de 11 entradas por variante); no se importan.
+- **Bancos compartidos cargados al iniciar el estadio:** tablas `0x398e90` (entradas
+  6915..6939), `0x399260` (6913/6914 y otras), y cargas directas de las entradas **6940**
+  (`0x11b1c`, 12 texturas `0x2af8..0x2b03`) y **9465** (`0x124f9`, 7 mascaras 64×48
+  `0x176..0x17c`). `0x2b03` y `0x28a1` son texturas de esos bancos que usan modelos de
+  estadios y faltaban en el importador anterior.
+- **Texturas dinamicas `0x4266`/`0x4267`:** `FUN_001a1b00`/`FUN_001a2070`/`FUN_001a11e0`
+  crean en memoria dos texturas de 64×48 (`FUN_001515e0(0,0x4266,2,0x40,0x30)` y
+  `0x4267`) y `FUN_001a2650` las construye a partir de las mascaras de la entrada 9465.
+  No existen como archivo en el disco; se reportan como WARNING (dinamicas).
+- Se agotaron las fuentes PS2: `0_text.afs` (paquetes normales, K con clave XOR ya
+  descifradas y bancos), `s_text.afs` (1240 imagenes TXS), `over_PS2.afs`, `SLES_543.62`,
+  `psp_0_text.afs` y `ps2work/0_text.afs`; `ps2_0_text.afs` coincide byte a byte (MD5
+  `3b1de31d...`) con `0_TEXT.AFS` de la ISO. Los 60 IDs no existen como textura en disco;
+  los modelos que los referencian se omiten en el runtime como ya hacia el motor al no
+  encontrar textura. Solo `0x2b03`/`0x28a1` estaban en bancos compartidos y ya se incluyen.
+
+## Importador mejorado y pruebas (16/12/2026)
+
+Cambios en `tools/ps2/p6_import.py`:
+
+- Parser generico `entry_tree()`: recorre paquetes `00060000` con **N bloques** (no fijos 5),
+  contenedores anidados y envolturas zlib; soporta el paquete auxiliar base+9 (2 bloques) y
+  el paquete de vallas (varios bloques/copias). `models_from_adboards()` deduplica modelos.
+- `textures_from_package()` recorre todo el arbol; `shared_textures()` lee los bancos
+  compartidos (6913..6940 y 9465). Se importan las texturas locales de base+8 y base+9 y las
+  compartidas referenciadas por los modelos; se informa de las ausentes del disco.
+- Nueva malla **slot 11** para los modelos auxiliares base+9 (Nou Camp: 1 595 tris) y
+  texturas `0x276d..0x276f` + compartida `0x2b03`. `runtime/common/p6mesh.c` carga el slot 11
+  y `tools/ps2/p6_export.py` lo soporta (`--slot 11`/`all`) y carga texturas del paquete
+  principal aunque se exporte un unico slot.
+- Herramienta nueva `tools/ps2/p6_verify.py verify PACK FUENTE --stadium N [--slot all]`:
+  valida CRC P6PAK, compara por slot triangulos y multiconjunto por triangulo de
+  (textura, posicion, normal, UV) y bbox contra el VIF PS2 original, y clasifica texturas
+  faltantes en ERROR (existe en PS2 y falta en el pack) o WARNING (ausente en el disco PS2).
+
+Resultados:
+
+- `p6_import.py stadiums ... --stadium 2`: 52 entradas (40 P6TX + 12 P6M2); principal
+  4 227 tris, slot 11 base+9 1 595 tris, publico 0..7, vallas 9/10; 58 IDs ausentes del
+  disco reportados.
+- `p6_verify.py verify ... --stadium 2 --slot all`: todos los slots **OK** (triangulos,
+  textura, posicion, normal, UV y bbox identicos), 0 CRC malos, **PASS con WARNING** solo
+  por texturas ausentes del disco. Probado tambien `--stadium 5` (Stade Louis II, usa
+  `0x28a1`) y `--stadium 1` (San Siro, usa dinamica `0x4266/0x4267`): mismo resultado.
+- Prueba de regresion: el pack viejo `test.p6pak` falla con `ERROR: texturas existentes en
+  PS2 omitidas del pack: 2b03`; el nuevo lo pasa.
+- Export GLB `--slot all --no-sky`: P6M2 y VIF PS2 dan 48 716 vertices, 24 834 triangulos,
+  33 texturas y el mismo bbox; la geometria/UV/normal por triangulo coincide (la diferencia
+  previa de 1 595 triangulos era el base+9 omitido). `cc -fsyntax-only` de `p6mesh.c`: OK.
+- Pendiente: cielo nativo, alfa/sombras, los 58 IDs ausentes del disco (60 contando
+  `0x4266`/`0x4267` dinamicas), validacion visual/emulador/dispositivo y migracion final a
+  P6M unico.

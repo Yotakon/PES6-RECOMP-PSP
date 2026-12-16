@@ -8,6 +8,9 @@ Uso:
 FUENTE puede ser 0_text.afs de PS2 (AFS\\0) o una ISO de PS2 (busca 0_TEXT.AFS).
 Solo lee la fuente; escribe el pack nativo en SALIDA. El runtime del port solo lee
 P6PAK (nunca AFS/VIF/zlib de PS2).
+Ranuras: 8 principal, 11 modelos auxiliares base+9, 0..7 publico, 9..10 vallas.
+Parsea paquetes PS2 con N bloques (no solo el principal de 5) e incluye las texturas
+de los bancos compartidos (entradas 6913..6940 y 9465) que usan los modelos.
 
 Formato P6PAK v1 (little-endian):
   cabecera 16 B: "P6PK" u32 version=1 u32 n u32 reservado
@@ -173,62 +176,68 @@ def unwrap(raw):
     return d if len(d) == orig else None
 
 
-def package_parts(raw):
-    """Entrada 00060000 de estadio -> [bloque0..3 descomprimidos, bloque4 crudo]."""
-    if len(raw) < 0x60 or raw[:4] != b"\x00\x06\x00\x00":
-        return None
-    used = u32(raw, 4)
-    if used < 0x60 or used > len(raw):
-        used = len(raw)
-    c = raw[0x20:used]
-    offs = list(struct.unpack_from("<5I", c, 8)) + [len(c)]
-    bl = []
-    for i in range(4):
-        b = c[offs[i]:offs[i + 1]]
-        d = unwrap(b)
-        if d is None:
-            return None
-        bl.append(d)
-    bl.append(c[offs[4]:])
-    return bl
+def _walk_ps2(blob, models, textures, depth=0):
+    """Recorre paquetes PS2 (00060000 con N bloques), envolturas zlib y contenedores.
+
+    El paquete principal tiene 5 bloques, pero el paquete auxiliar base+9 (dos bloques:
+    modelos + texturas) y otros paquetes anidados usan el mismo contenedor con otro numero
+    de bloques; aquí se sigue el arbol real en vez de asumir 5.
+    """
+    if not blob or len(blob) < 8 or depth > 12:
+        return
+    if len(blob) >= 0x20 and blob[2] == 1 and blob[3] == 0 and blob[:4] != b"\x00\x06\x00\x00":
+        d = unwrap(blob)
+        if d is not None:
+            _walk_ps2(d, models, textures, depth + 1)
+            return
+    if blob[:4] == b"\x00\x06\x00\x00":
+        sz = u32(blob, 4)
+        if 0x20 <= sz <= len(blob) - 0x20:
+            c = parse_container(blob[0x20:0x20 + sz])
+            if c is not None:
+                for bb in c:
+                    if bb:
+                        _walk_ps2(bb, models, textures, depth + 1)
+                return
+    c = parse_container(blob)
+    if c is not None and any(c):
+        for bb in c:
+            if bb:
+                _walk_ps2(bb, models, textures, depth + 1)
+        return
+    if blob[:4] == b"\x03\x00\xff\xff":
+        models.append(blob)
+    elif blob[:4] == b"\x94\x72\x85\x29":
+        textures.append(blob)
+
+
+def entry_tree(raw):
+    """(modelos, texturas_raw) de una entrada PS2, en orden de aparicion."""
+    models, textures = [], []
+    _walk_ps2(raw, models, textures)
+    return models, textures
 
 
 def models_from_package(raw):
-    """Modelos del bloque 2 de un paquete de estadio (ranuras con 03 00 FF FF)."""
-    bl = package_parts(raw)
-    if not bl:
-        return []
-    slots = parse_container(bl[2])
-    return [m for m in (slots or []) if m and m[:4] == b"\x03\x00\xff\xff"]
+    """Modelos de un paquete de estadio (ranuras con 03 00 FF FF)."""
+    models, _ = entry_tree(raw)
+    return models
 
 
 def models_from_public(raw):
     """Entrada 00060100 de publico -> lista de modelos (contenedor zlib)."""
-    d = unwrap(raw)
-    if not d:
-        return []
-    return [m for m in (parse_container(d) or []) if m and m[:4] == b"\x03\x00\xff\xff"]
+    models, _ = entry_tree(raw)
+    return models
 
 
 def models_from_adboards(raw):
-    """Entrada ko+10 (00060000): contenedor -> bloque zlib -> 3 modelos."""
-    if len(raw) < 0x60 or raw[:4] != b"\x00\x06\x00\x00":
-        return []
-    used = u32(raw, 4)
-    if used > len(raw):
-        used = len(raw)
-    c = raw[0x20:used]
-    try:
-        o0 = u32(c, 8)
-        b = c[o0 + 0x20:]
-        q = u32(b, 8)
-        comp, orig = struct.unpack_from("<II", b, q + 4)
-        r = zlib.decompress(b[q + 0x20:q + 0x20 + comp])
-        if len(r) != orig:
-            return []
-        return [m for m in (parse_container(r) or []) if m and m[:4] == b"\x03\x00\xff\xff"]
-    except Exception:
-        return []
+    """Entrada base+10 (00060000): modelos de vallas; quita copias identicas."""
+    models, _ = entry_tree(raw)
+    out = []
+    for m in models:
+        if m not in out:
+            out.append(m)
+    return out
 
 
 # ---- texturas PS2 -> P6TX ---------------------------------------------------
@@ -264,19 +273,41 @@ def ps2_texture_to_p6tx(t):
 
 
 def textures_from_package(raw):
-    """id PS2 (0x2710...) -> bytes P6TX."""
-    bl = package_parts(raw)
+    """id PS2 (0x2710...) -> bytes P6TX (paquetes, contenedores y envolturas anidadas)."""
+    _, raws = entry_tree(raw)
     out = {}
-    if not bl:
-        return out
-    for bi in (0, 1):
-        for sb in (parse_container(bl[bi]) or []):
-            if not sb or sb[:4] != b"\x94\x72\x85\x29":
-                continue
-            ident = u32(sb, 0x0C)
-            tx = ps2_texture_to_p6tx(sb)
-            if tx is not None:
-                out[ident] = tx
+    for sb in raws:
+        ident = u32(sb, 0x0C)
+        tx = ps2_texture_to_p6tx(sb)
+        if tx is not None:
+            out[ident] = tx
+    return out
+
+
+# Bancos compartidos que el juego carga al iniciar el estadio (SLES_543.62:
+# tablas 0x398e90/0x399260/0x3992b0 y carga directa de 0x1b1c=6940 y 0x24f9=9465).
+SHARED_TEX_ENTRIES = list(range(6913, 6941)) + [9465]
+
+
+def shared_textures(src):
+    """id -> P6TX de los bancos de texturas compartidos de 0_text.afs."""
+    out = {}
+    for ei in SHARED_TEX_ENTRIES:
+        if 0 <= ei < src.n:
+            for tid, tx in textures_from_package(src.entry(ei)).items():
+                out.setdefault(tid, tx)
+    return out
+
+
+def p6m2_texture_ids(mesh):
+    """IDs de textura (sin el bit TYPE_TEX) referenciados por las secciones de un P6M2."""
+    nv, nt, ns = struct.unpack_from("<3I", mesh, 8)
+    at = 32 + nv * 48 + nt * 12
+    out = set()
+    for i in range(ns):
+        sec = struct.unpack_from("<8I", mesh, at + 32 * i)
+        if sec[4]:
+            out.add(sec[2] & 0xFFFFFF)
     return out
 
 
@@ -430,33 +461,62 @@ def build_pack(entries):
 
 def import_stadiums(args):
     src = Ps2Source(args.source)
-    entries = []
-    tex_done = set()
+    st_list = []
     for s in args.stadiums:
         base = PS2_GROUP[s * 6]
         print("estadio %2d %-24s grupo %d" % (s, STAD_NAMES[s], base))
-        # modelo principal (slot 8)
+        # modelo principal (slot 8) y modelos auxiliares base+9 (slot 11)
         raw = src.entry(base + 8)
         texs = textures_from_package(raw)
-        for tid, tx in sorted(texs.items()):
-            if tid not in tex_done:
-                tex_done.add(tid)
-                entries.append(((TYPE_TEX << 24) | tid, TYPE_TEX, tx))
+        meshes = []
         mesh = mesh_from_models(models_from_package(raw), s, 8, skip_sky=True)
         if mesh:
-            entries.append(((TYPE_MESH << 24) | (s << 8) | 8, TYPE_MESH, mesh))
+            meshes.append((8, mesh))
+        raw9 = src.entry(base + 9)
+        tex9 = textures_from_package(raw9)
+        texs.update(tex9)
+        mesh9 = mesh_from_models(models_from_package(raw9), s, 11, skip_sky=False)
+        if mesh9:
+            meshes.append((11, mesh9))
         # publico (slots 0..7) y vallas (slots 9,10)
         for slot in range(8):
             pub = models_from_public(src.entry(base + slot))
             mm = mesh_from_models(pub, s, slot) if pub else None
             if mm:
-                entries.append(((TYPE_MESH << 24) | (s << 8) | slot, TYPE_MESH, mm))
+                meshes.append((slot, mm))
         val = models_from_adboards(src.entry(base + 10))
         for i, m in enumerate(val[:2]):
             mm = mesh_from_models([m], s, 9 + i)
             if mm:
-                entries.append(((TYPE_MESH << 24) | (s << 8) | 9 + i, TYPE_MESH, mm))
+                meshes.append((9 + i, mm))
+        refs = set()
+        for _, mm in meshes:
+            refs |= p6m2_texture_ids(mm)
+        st_list.append((s, texs, meshes, refs))
+    needed = set()
+    for _, texs, _, refs in st_list:
+        needed |= refs - set(texs)
+    shared = shared_textures(src) if needed else {}
     src.close()
+
+    entries = []
+    tex_done = set()
+    for s, texs, meshes, refs in st_list:
+        for tid, tx in sorted(texs.items()):
+            if tid not in tex_done:
+                tex_done.add(tid)
+                entries.append(((TYPE_TEX << 24) | tid, TYPE_TEX, tx))
+        for tid in sorted(refs):
+            if tid not in tex_done and tid in shared:
+                tex_done.add(tid)
+                entries.append(((TYPE_TEX << 24) | tid, TYPE_TEX, shared[tid]))
+        missing = sorted(t for t in refs if t not in tex_done and t not in shared)
+        if missing:
+            print("  texturas referenciadas ausentes en PS2: %d ids (%s)%s" % (
+                len(missing), ", ".join("%04x" % x for x in missing[:8]),
+                " ..." if len(missing) > 8 else ""))
+        for slot, mm in meshes:
+            entries.append(((TYPE_MESH << 24) | (s << 8) | slot, TYPE_MESH, mm))
     pack = build_pack(entries)
     with open(args.output, "wb") as f:
         f.write(pack)
