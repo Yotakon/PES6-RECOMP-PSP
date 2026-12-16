@@ -1237,3 +1237,13 @@ en español y entendible para quien juega.
   (0x2724/0x273e) y poner color blanco a vértices de luz 0.
 - Pendiente: texturas de público/vallas ausentes en el `0_text.afs` de PS2, cielo nativo y
   blending alfa para sombras. Debug temporal retirado.
+
+## Herramientas de modelos P6M: análisis Etapa 1 (16/12)
+
+- Documentado en `docs/59-herramientas-modelos-p6m.md`: arquitectura nativa Android + GE
+  (`ge.c`/`ge_gl.c`/`ge_vk.c`), formatos reales existentes (`P6M1` rígido + `P6MF` morphs;
+  `P6M2`/`P6TX` en `P6PAK`; cuerpos PS2 VIF con rig 19+tabla2; sin formato de clip P6AN ni
+  `P6M3`), límites reales del GE y propuesta por etapas (visor software integrado en
+  `launcher.c`, modelo canónico, importadores glTF/GLB/OBJ, conversión a P6M1/P6M2, validador
+  PASS/WARNING/FAIL, comparador, informe y compatibilidad honesta con PES 6).
+- Sin cambios de código del juego en la Etapa 1; siguiente: Etapa 2 (importación y visor 3D).
