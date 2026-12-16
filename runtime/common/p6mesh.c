@@ -33,15 +33,6 @@ static uint32_t *get_tex(p6mesh_set *s, uint32_t id, int *w, int *h) {
             px = pes6_assets_tex_rgba(&t);
             if (px) { tw = (int)t.w; th = (int)t.h; }
             pes6_assets_tex_free(&t);
-        } else {
-            static uint32_t told[32];
-            static int ntold;
-            int k = 0;
-            while (k < ntold && told[k] != id) k++;
-            if (k == ntold && ntold < 32) {
-                told[ntold++] = id;
-                fprintf(stderr, "[p6mesh] textura %08X no esta en assets (se omite)\n", id);
-            }
         }
     }
     if (!px) return NULL;            /* sin textura: se omite el grupo, no se tapa el estadio */

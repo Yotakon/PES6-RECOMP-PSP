@@ -43,3 +43,30 @@ con la camara del juego; falta probarlo en el dispositivo.
   del estadio PSP.
 - Importar las texturas de publico/vallas que faltan (no estan en los paquetes basicos
   escaneados) y afinar alpha/fog/UV si hace falta.
+
+## Prueba en emulador CI (16/12/2026)
+
+- `emulador.yml` genera `data/stadiums.p6pak` (Nou Camp) desde `Ps2/0_text.afs` y
+  `tools/ci/emu_run.sh` lo sube a `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`
+  con `last.txt = PS2 02 Catalonia Stadium`. El partido arranca en escena 8 con el
+  estadio nativo (`[p6mesh] estadio nativo 2 activo`) y renderiza campo, jugadores y
+  estructura del estadio sin conversión PSP.
+- Correcciones tras las capturas:
+  - **Cielo**: el modelo 0 del paquete PS2 es el cielo (textura `0x2718`); no se puede
+    dibujar como geometría normal pegada al mundo (tapaba la pantalla desde la cámara).
+    `p6_import.py` lo omite en la malla principal y `p6mesh.c` ignora también esa textura
+    en packs antiguos. Queda pendiente dibujar el cielo nativo correctamente.
+  - **Profundidad**: `scene_mesh_draw` usa `GEQUAL` (z mayor = más cerca en PSP) y
+    escritura de profundidad; no se debe copiar el estado del primer primitivo estático
+    (el cielo traía `ZTEST=ALWAYS`).
+  - **Ocultar estadio del juego**: no comparar la matriz `world` exacta (la cámara se mueve
+    cada cuadro); se ocultan los trozos estáticos con `VTYPE 0x19E` cuando el estadio nativo
+    está activo.
+  - **Alpha de P6TX**: `tex_alpha=1` + alpha test para descartar recortes; las texturas
+    de solo máscara/sombra (RGB todo 0, p. ej. `0x2724`/`0x273e`) se omiten porque sin
+    mezcla se veían como manchas negras opacas sobre el césped. Los vértices con luz 0
+    se tratan como blanco (decales).
+- Capturan CI `49741480933`: escena 8 a ~30 fps, campo verde completo, jugadores y HUD
+  correctos; `t150` (pantalla de formación) deja ver el estadio nativo de fondo.
+- Pendiente: texturas de público/vallas que no están en el paquete PS2 (se omiten sus
+  grupos), cielo nativo y mezcla alfa real para sombras.

@@ -1225,3 +1225,15 @@ en español y entendible para quien juega.
 - `savemenu.c` + `main.c` (`save_menu_draw`): menú de carga/guardado con el negro/dorado, letra
   Montserrat, iconos de botones y tamaños del menú previo (`ov_ui_text`), píldora dorada de
   selección del menú principal en la lista y ayudas contextuales al pie del mismo tamaño. Doc `docs/50`.
+
+## Estadio nativo en emulador CI (16/12)
+
+- Probado en `emulador.yml` (run 49741480933): `assets/stadiums.p6pak` de Nou Camp generado en
+  CI, `last.txt` selecciona `PS2 02 Catalonia Stadium`, el GE dibuja campo/jugadores/estadio
+  nativo a ~30 fps en escena 8.
+- Fixes importantes: omitir modelo 0 = cielo (textura 0x2718) en `p6_import.py`/`p6mesh.c`;
+  `scene_mesh_draw` con `GEQUAL` y `tex_alpha=1`; ocultar estadio PSP por `VTYPE 0x19E` (no por
+  matriz world, que cambia cada cuadro con la cámara); omitir texturas de solo máscara negra
+  (0x2724/0x273e) y poner color blanco a vértices de luz 0.
+- Pendiente: texturas de público/vallas ausentes en el `0_text.afs` de PS2, cielo nativo y
+  blending alfa para sombras. Debug temporal retirado.

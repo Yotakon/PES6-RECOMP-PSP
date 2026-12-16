@@ -2291,7 +2291,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #define OVERLAY_MAX 3072
 static pes6_ge_overlay_fn g_overlay;
 static pes6_ge_scene_fn g_scene_mesh;
-static float g_scene_world[12];
 static int g_scene_world_on;
 void pes6_ge_set_scene(pes6_ge_scene_fn fn) { g_scene_mesh = fn; }
 #define OVERLAY_CAMS 8
@@ -2343,31 +2342,8 @@ static void scene_mesh_draw(int best, const float camera[12]) {
     int count = 0;
     const pes6_ge_mesh *list = g_scene_mesh(camera, &count);
     if (!list || count <= 0) { g_scene_world_on = 0; return; }
-    memcpy(g_scene_world, g_ov.m[best].world, sizeof g_scene_world);
+    (void)best;
     g_scene_world_on = 1;
-    static int dbg = -1, told, calls;
-    if (dbg < 0) dbg = getenv("PES6_P6_DEBUG") != NULL;
-    calls++;
-    if (dbg && (told < 3 || calls % 300 == 0)) {
-        told++;
-        fprintf(stderr, "[p6dbg] call=%d ", calls);
-        fprintf(stderr, "[p6dbg] ov n=%d best=%d count=%d\n", g_ov.n, best, count);
-        for (int i = 0; i < g_ov.n; i++) {
-            fprintf(stderr, "[p6dbg] m%d verts=%u world=%.2f,%.2f,%.2f view=%.2f,%.2f,%.2f\n",
-                    i, g_ov.m[i].verts, g_ov.m[i].world[9], g_ov.m[i].world[10], g_ov.m[i].world[11],
-                    g_ov.m[i].view[9], g_ov.m[i].view[10], g_ov.m[i].view[11]);
-        }
-        fprintf(stderr, "[p6dbg] cam:");
-        for (int i = 0; i < 12; i++) fprintf(stderr, " %.2f", camera[i]);
-        fprintf(stderr, "\n[p6dbg] world:");
-        for (int i = 0; i < 12; i++) fprintf(stderr, " %.3f", g_ov.m[best].world[i]);
-        fprintf(stderr, "\n[p6dbg] view:");
-        for (int i = 0; i < 12; i++) fprintf(stderr, " %.3f", g_ov.m[best].view[i]);
-        fprintf(stderr, "\n[p6dbg] proj:");
-        for (int i = 0; i < 16; i++) fprintf(stderr, " %.3f", g_ov.proj[i]);
-        fprintf(stderr, "\n");
-    }
-
     static uint32_t cmd[256];
     float world[12], view[12], proj[16];
     memcpy(cmd, S.cmd, sizeof cmd);
@@ -2392,7 +2368,6 @@ static void scene_mesh_draw(int best, const float camera[12]) {
         c.clear = 0; c.textured = 1; c.tex_alpha = 1; c.atest = 0; c.blend = 0; c.fog = 0; c.gouraud = 1;
         c.nmip = 0; c.min_linear = 0; c.linear = 0;
         c.ztest = 1; c.zwrite = 1; c.ztest_func = 7;   /* GEQUAL: mayor profundidad = mas cerca */
-        if (dbg && told <= 3) fprintf(stderr, "[p6dbg] ztest_func=%d\n", c.ztest_func);
         for (int i = 0; i < count; i++) mesh_draw(&list[i], &c, -1);
     }
     memcpy(S.cmd, cmd, sizeof cmd);
@@ -2545,45 +2520,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     g_stats.prims++;
     g_stats.prims_by_type[type]++;
     g_stats.vertices += count;
-    static int dbgpr = -1, dbg_worlds;
-    if (dbgpr < 0) dbgpr = getenv("PES6_P6_DEBUG") != NULL;
-    if (dbgpr && !f.through && !f.wt && S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
-        static struct { float w[12]; int logs; unsigned verts; } dw[16];
-        int k = 0;
-        while (k < dbg_worlds && memcmp(dw[k].w, S.world, sizeof dw[k].w)) k++;
-        if (k == dbg_worlds && dbg_worlds < 16) {
-            memcpy(dw[k].w, S.world, sizeof dw[k].w);
-            dw[k].logs = 0; dw[k].verts = 0;
-            dbg_worlds++;
-        }
-        if (k < 16) {
-            dw[k].verts += count;
-            if (dw[k].logs < 2) {
-                dw[k].logs++;
-                const uint8_t *vp = (const uint8_t *)psp_mem_ptr(S.vaddr, (uint32_t)f.size);
-                float vx = 0, vy = 0, vz = 0, nx = 0, ny = 0, nz = 0, cw = 0;
-                if (vp && f.pos == 3) {
-                    vx = rdf(vp + f.pos_off); vy = rdf(vp + f.pos_off + 4); vz = rdf(vp + f.pos_off + 8);
-                    const float *W = S.world, *V = S.view, *P = S.proj;
-                    float wx = vx * W[0] + vy * W[3] + vz * W[6] + W[9];
-                    float wy = vx * W[1] + vy * W[4] + vz * W[7] + W[10];
-                    float wz = vx * W[2] + vy * W[5] + vz * W[8] + W[11];
-                    float xv = wx * V[0] + wy * V[3] + wz * V[6] + V[9];
-                    float yv = wx * V[1] + wy * V[4] + wz * V[7] + V[10];
-                    float zv = wx * V[2] + wy * V[5] + wz * V[8] + V[11];
-                    nx = xv * P[0] + yv * P[4] + zv * P[8] + P[12];
-                    ny = xv * P[1] + yv * P[5] + zv * P[9] + P[13];
-                    nz = xv * P[2] + yv * P[6] + zv * P[10] + P[14];
-                    cw = xv * P[3] + yv * P[7] + zv * P[11] + P[15];
-                }
-                fprintf(stderr, "[p6dbg] static k=%d vt=%06x cnt=%u verts=%u w=%.1f,%.1f,%.1f p0=(%.1f,%.1f,%.1f) ndc=(%.2f,%.2f) z=%.1f cw=%.1f skip=%d\n",
-                        k, S.cmd[C_VTYPE] & 0xFFFFFF, count, dw[k].verts,
-                        S.world[9], S.world[10], S.world[11], vx, vy, vz,
-                        cw > 1e-6f ? nx / cw : 999, cw > 1e-6f ? ny / cw : 999, nz, cw,
-                        g_scene_world_on && !memcmp(S.world, g_scene_world, sizeof g_scene_world));
-            }
-        }
-    }
     if (g_overlay || g_scene_mesh) {
         if (f.through) {
             if (g_ov.n && !(S.cmd[C_CLEARMODE] & 1) && S.cmd[C_FBP] == g_ov.cmd[C_FBP]) overlay_draw();
