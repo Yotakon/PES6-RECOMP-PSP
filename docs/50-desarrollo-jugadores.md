@@ -52,8 +52,8 @@ Auditoría contra el código actual (`runtime/common/ml_dev.c`, `ml_dev_game.c`,
 - **Implementado tras la auditoría (16/12/2026):** nota real con respaldo por goles/resultado
   cuando la lectura del juego da 0 (`6.0 + 0.5/gol ± 0.5 por resultado`, acotado 0–10); renacido
   con base nueva de PS2 `0xAF1F50` y limpieza de `acc`/`join` (`pes6_ml_dev_reborn`); `+2` por
-  descanso/entrenamiento `0xAF46E0` una vez por temporada a los de la plantilla propia que no
-  jugaron el último partido (`pes6_ml_dev_rest`); reinicio del estado del port y de `+8` nativo al
+  descanso/entrenamiento `0xAF46E0` portado en `pes6_ml_dev_rest` (sin conectar aún al partido:
+  falta el hook exacto de negociaciones de fin de temporada); reinicio del estado del port y de `+8` nativo al
   detectar un salto de jornada que no es cambio de temporada (carrera nueva/otro guardado).
   Sigue **sin probar en el dispositivo**.
 - **Verificado y no duplicado en el port (16/12/2026):** la condición/forma/tendencia y el
@@ -585,9 +585,9 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   del declive o el declive pasado, aplica `base + suma/100`, tope 99, y `-15` con mínimo 10; deja
   sin tocar las cualidades no desarrolladas, la de portero en jugadores de campo y los ids
   `4597…4773`. El port lo aplica al detectar `+6` bit 6 y edad anterior >17, limpia `acc`/`join` y
-  pone a cero el `+8` nativo. El `+2` de descanso/entrenamiento (`0xAF46E0`) suma 2 centésimas a
-  las 23 cualidades de la plantilla propia que no jugó el último partido, una vez al inicio de
-  temporada.
+  pone a cero el `+8` nativo. El `+2` de descanso/entrenamiento (`0xAF46E0`) está portado en
+  `pes6_ml_dev_rest` pero no conectado al flujo: PS2 lo ejecuta en negociaciones de fin de
+  temporada y no se activa con la aproximación de la semana 1.
 
 ## Mapeo verificado de la condición PS2 (`0x94B400`, 16/12/2026)
 
@@ -611,5 +611,8 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   (las tablas de `0x3AB6D0` son 0 en las posiciones 0–2 de cada grupo y los factores de
   `0x3AB720` nunca son 0); PSP guarda esa forma en los bits 1–3 del byte 0 de su registro, y el
   índice del jugador es `entry+6 >> 5` (como `0x08D678B8`/`0x94B600`), con la tabla en
-  `root+0x49CA4+0x252A2`. El filtro `played_last()` se sustituyó por esa condición más
-  `entry+0xE < 0x23`.
+  `root+0x49CA4+0x252A2`. El filtro aproximado `played_last()` se retiró del flujo; la regla
+  `pes6_ml_dev_rest()` y `pes6_ml_dev_psp_cond_zero()` quedan portadas y probadas en CI, pero
+  **no se disparan en `apply_week`**: PS2 ejecuta `AF46E0` en la fase de negociaciones de fin de
+  temporada (estado `0x29`), no al entrar en la semana 1, y falta localizar/enganchar ese estado
+  exacto en la PSP antes de activarlo.

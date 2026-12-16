@@ -209,27 +209,6 @@ static void restore_all(void) {
     g_applied = 0;
 }
 
-/* Off-season rest/training (PS2 0xAF46E0): +2 hundredths once a season to players of the
- * user's squad whose condition class (0x94B400) is 0 and whose entry byte +0xE is < 0x23.
- * 0x94B400 returns 0 exactly when the condition form index (record payload byte +2) is <= 2;
- * PSP stores that form in bits 1-3 of byte 0 of its table at team + 0x252A2, indexed by the
- * squad entry field +6 >> 5 (0x08D678B8 / 0x94B600). */
-static int rest_entry_ok(uint32_t root, uint32_t id) {
-    const unsigned user = psp_read8(root + ML_USER_TEAM);
-    if (user >= ML_TEAMS) return 0;
-    const uint32_t team = root + ML_SQUADS + user * ML_SQUAD_STRIDE;
-    for (unsigned k = 0; k < 32; k++) {
-        const uint32_t e = team + k * ML_ENTRY;
-        if (psp_read16(e + ML_ENTRY_ID) != id) continue;
-        if (psp_read8(e + 0x0Eu) >= 0x23) return 0;
-        const unsigned idx = psp_read16(e + 6u) >> 5;
-        if (idx >= 1024u) return 0;
-        const uint32_t cond = root + 0x49CA4u + 0x252A2u + (uint32_t)idx * 0x1Au;
-        return pes6_ml_dev_psp_cond_zero(psp_read8(cond));
-    }
-    return 0;
-}
-
 /* Detect a retirement/re-birth done by the game (record +6 bit 6, DB age back to 17) before
  * refresh() copies the new age, and rebuild this player's base with PS2 0xAF1F50. */
 static void sync_player(uint32_t root, pes6_ml_dev *r, pes6_db_player *p, uint32_t id) {
@@ -254,8 +233,9 @@ static void apply_week(uint32_t root, int week) {
         set_squad(root, r, p, id, g_mine[id]);
         if (g_mine[id]) {
             pes6_ml_dev_week(r, (p->position >> 4) == 0, week);
-            if (week == 1 && rest_entry_ok(root, id))
-                pes6_ml_dev_rest(r, (p->position >> 4) == 0);
+            /* AF46E0 training (+2) is intentionally not triggered at week 1: PS2 calls it in
+             * the end-of-season negotiations phase (state 0x29), not at season rollover. The
+             * rule is in ml_dev.c and waits for the exact negotiations hook. */
         } else {
             int acc = other_acc(root, id);
             const int rb = reborn(root, id);
