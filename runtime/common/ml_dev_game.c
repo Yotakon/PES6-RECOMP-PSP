@@ -210,9 +210,22 @@ static void restore_all(void) {
 }
 
 /* A player of the user's squad who did not play the last match rests/trains during the
- * off-season: PS2 0xAF46E0 gives +2 hundredths in every growing ability once a season. */
+ * off-season: PS2 0xAF46E0 gives +2 hundredths in every growing ability once a season.
+ * The entry's +0xE must be < 0x23 too (PS2 checks the same byte through 0x224520). */
 static int played_last(uint32_t id) {
     for (int i = 0; i < g_last_n; i++) if (g_last[i] == id) return 1;
+    return 0;
+}
+
+static int rest_entry_ok(uint32_t root, uint32_t id) {
+    const unsigned user = psp_read8(root + ML_USER_TEAM);
+    if (user >= ML_TEAMS) return 0;
+    const uint32_t team = root + ML_SQUADS + user * ML_SQUAD_STRIDE;
+    for (unsigned k = 0; k < 32; k++) {
+        const uint32_t e = team + k * ML_ENTRY;
+        if (psp_read16(e + ML_ENTRY_ID) == id)
+            return psp_read8(e + 0x0Eu) < 0x23;
+    }
     return 0;
 }
 
@@ -240,7 +253,7 @@ static void apply_week(uint32_t root, int week) {
         set_squad(root, r, p, id, g_mine[id]);
         if (g_mine[id]) {
             pes6_ml_dev_week(r, (p->position >> 4) == 0, week);
-            if (week == 1 && !played_last(id))
+            if (week == 1 && !played_last(id) && rest_entry_ok(root, id))
                 pes6_ml_dev_rest(r, (p->position >> 4) == 0);
         } else {
             int acc = other_acc(root, id);

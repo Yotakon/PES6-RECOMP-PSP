@@ -606,4 +606,5 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   empaqueta sus campos en `byte0..3` (p. ej. `08D9F780`/`08D9F634` escriben `byte0` con un
   nibble, 3 bits y el bit 0, y `byte1`/`byte2` aparte); no es una copia byte a byte. El port
   mantiene de momento el filtro aproximado por “no jugó el último partido” hasta convertir
-  esos campos empaquetados PSP a la categoría 0 de PS2.
+  esos campos empaquetados PSP a la categoría 0 de PS2. El port ya aplica el otro requisito
+  de `AF46E0`: el byte `+0xE` de la entrada de la plantilla propia debe ser `< 0x23`.
