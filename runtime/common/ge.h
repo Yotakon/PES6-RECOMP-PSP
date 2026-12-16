@@ -125,6 +125,7 @@ typedef struct pes6_ge_mesh {
     int alpha;               /* tarjetas con alfa (pelo): alpha test al dibujar */
     int atest_ref;           /* 0 = 0x80 (atlas de mods); otro = umbral de alpha test de la malla */
     int blend;               /* capa semitransparente de estadio: mezcla alfa (0 = opaca/atest) */
+    int line_layer;          /* lineas de campo: atlas de alfa baja, se mezcla y se eleva un poco */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
     const float *morph;      /* 15 * nv * 3 desplazamientos de los gestos, o NULL */
     uint32_t part[3];        /* ojos, cuencas y boca: los ultimos triangulos, en ese orden */

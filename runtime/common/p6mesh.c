@@ -18,19 +18,19 @@ static float lef(const uint8_t *p) { float f; memcpy(&f, p, 4); return f; }
 /* Texturas ausentes en el disco PS2 (docs/62): en vez de omitir la seccion y dejar ver el
  * muro/fachada que hay detras, se sustituyen por texturas reales del mismo estadio. */
 static uint32_t fallback_tex(uint32_t id) {
-    if (id == 0x2752) return 0x2751;                  /* cartel principal */
-    if (id >= 0x2774 && id <= 0x277a) {               /* publico: gradas */
-        if (id <= 0x2775) return 0x2737;
-        return 0x2738;
-    }
-    if (id >= 0x27d8 && id <= 0x27da)                 /* publico y base+9 */
-        return id == 0x27d8 ? 0x2737 : 0x2738;
-    if (id >= 0x283c && id <= 0x286a) {               /* vallas: carteles KONAMI reales */
+    const uint32_t t = id & 0xFFFFFFu;
+    uint32_t fb = 0;
+    if (t == 0x2752) fb = 0x2751;                     /* cartel principal */
+    else if (t >= 0x2774 && t <= 0x277a)              /* publico: gradas */
+        fb = t <= 0x2775 ? 0x2737 : 0x2738;
+    else if (t >= 0x27d8 && t <= 0x27da)              /* publico y base+9 */
+        fb = t == 0x27d8 ? 0x2737 : 0x2738;
+    else if (t >= 0x283c && t <= 0x286a) {            /* vallas: carteles KONAMI reales */
         static const uint32_t ads[] = { 0x2730, 0x2731, 0x2734, 0x2739, 0x273a, 0x2751 };
-        return ads[(id - 0x283c) % (sizeof ads / sizeof ads[0])];
-    }
-    if (id == 0x4266 || id == 0x4267) return 0x2730;  /* dinamicas de otros estadios */
-    return 0;
+        fb = ads[(t - 0x283c) % (sizeof ads / sizeof ads[0])];
+    } else if (t == 0x4266 || t == 0x4267)            /* dinamicas de otros estadios */
+        fb = 0x2730;
+    return fb ? P6PAK_ID_TEX(fb) : 0;
 }
 
 static uint32_t *get_tex(p6mesh_set *s, uint32_t id, int *w, int *h) {
@@ -88,9 +88,10 @@ static int push_ptr(void ***arr, int *n, int *cap, void *p) {
     return 1;
 }
 
-/* Textura de alfa real (decal de cesped, capa de publico semitransparente): se mezcla en vez
- * de recortar con alpha test. Los atlas de recorte (alfa 0/255 o mascaras de baja alfa) no. */
-static int semi_alpha(const uint32_t *px, int w, int h) {
+/* Clasifica el alfa de la textura de una capa de estadio:
+ * - semi: alfa real (decal de cesped/publico) -> mezcla en vez de recortar;
+ * - line: atlas de lineas de campo (pocos texels, alfa baja, resto transparente). */
+static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line) {
     const size_t n = (size_t)w * (size_t)h;
     size_t nz = 0, opaque = 0;
     unsigned max_a = 0;
@@ -101,7 +102,8 @@ static int semi_alpha(const uint32_t *px, int w, int h) {
         if (a >= 250) opaque++;
         if (a > max_a) max_a = a;
     }
-    return nz && max_a > 128 && opaque * 2 < nz;
+    *semi = nz && max_a > 128 && opaque * 2 < nz;
+    *line = nz && max_a <= 80 && nz * 8 < n;
 }
 
 /* Carga una malla P6M2, agrupa sus secciones por textura (menos llamadas al GE)
@@ -186,7 +188,10 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
         m->scale = 1.0f;
         m->game_uv = 0;
         m->atest_ref = 1;                 /* solo descarta alfa 0 (lineas, recortes, publico) */
-        m->blend = semi_alpha(px, tw, th);
+        int semi = 0, line = 0;
+        alpha_kind(px, tw, th, &semi, &line);
+        m->blend = semi || line;
+        m->line_layer = line;
         s->ntris += (int)m->nt;
         added++;
     }
