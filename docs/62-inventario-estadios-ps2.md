@@ -139,3 +139,14 @@ GE no mezcla alfa en las mallas de escena, asi que se dibujaban opacas (blanco o
   rectangulos grises; lineas de campo, cesped, gradas, cubierta, marcador y vallas se ven
   correctamente. El fondo del menu (textura de vista del estadio) tambien sale limpio.
   Capturas en la rama `capturas-emulador-main` / artefacto `capturas-emulador` del run.
+- **Lineas de campo incompletas (16/12/2026, corregido):** el atlas de lineas `0x2711` usa
+  UV hasta 1.38/2.02 y el cesped `0x2710` hasta 8/7.7; al dibujar mallas P6M2 con textura
+  de reemplazo se heredaba el `clamp_u/v` del estado GE, de modo que solo se veian los
+  tramos con UV dentro de 0..1 (circulo central/linea media) y el resto clampaba a un borde
+  transparente. `ge.c` (`mesh_draw`, textura de reemplazo) fija `clamp_u = clamp_v = 0`
+  (repeticion) para UV directas de P6M2: afecta igual en software, GL y Vulkan.
+- **Prueba CI tras el clamp (run `49876935478`):** `[p6mesh] estadio 2: 76 mallas, 1539
+  secciones, 7946 triangulos, 29 texturas`; escena 8 a ~29-42 fps (SwiftShader). Capturas
+  `t0150` y `t0180` muestran el circulo central, linea media, areas de penalti, lineas de
+  banda/fondo y el cesped repetido completos, sin artefactos; el pack nuevo sigue en
+  `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`.
