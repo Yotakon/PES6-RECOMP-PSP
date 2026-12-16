@@ -16,24 +16,6 @@ static uint32_t le32(const uint8_t *p) {
 }
 static float lef(const uint8_t *p) { float f; memcpy(&f, p, 4); return f; }
 
-/* Texturas ausentes en el disco PS2 (docs/62): en vez de omitir la seccion y dejar ver el
- * muro/fachada que hay detras, se sustituyen por texturas reales del mismo estadio. */
-static uint32_t fallback_tex(uint32_t id) {
-    const uint32_t t = id & 0xFFFFFFu;
-    uint32_t fb = 0;
-    if (t == 0x2752) fb = 0x2751;                     /* cartel principal */
-    else if (t >= 0x2774 && t <= 0x277a)              /* publico: gradas */
-        fb = t <= 0x2775 ? 0x2737 : 0x2738;
-    else if (t >= 0x27d8 && t <= 0x27da)              /* publico y base+9 */
-        fb = t == 0x27d8 ? 0x2737 : 0x2738;
-    else if (t >= 0x283c && t <= 0x286a) {            /* vallas: carteles KONAMI reales */
-        static const uint32_t ads[] = { 0x2730, 0x2731, 0x2734, 0x2739, 0x273a, 0x2751 };
-        fb = ads[(t - 0x283c) % (sizeof ads / sizeof ads[0])];
-    } else if (t == 0x4266 || t == 0x4267)            /* dinamicas de otros estadios */
-        fb = 0x2730;
-    return fb ? P6PAK_ID_TEX(fb) : 0;
-}
-
 static uint32_t *get_tex(p6mesh_set *s, uint32_t id, int *w, int *h) {
     for (int i = 0; i < s->ntexs; i++)
         if (s->texs[i].id == id) {
@@ -47,15 +29,11 @@ static uint32_t *get_tex(p6mesh_set *s, uint32_t id, int *w, int *h) {
         px[0] = 0xFFFFFFFFu;
         tw = th = 1;
     } else {
-        uint32_t cand[2] = { id, fallback_tex(id) };
-        for (int k = 0; k < 2 && !px; k++) {
-            if (!cand[k]) continue;
-            pes6_asset_tex t;
-            if (pes6_assets_tex_load(cand[k], &t)) {
-                px = pes6_assets_tex_rgba(&t);
-                if (px) { tw = (int)t.w; th = (int)t.h; }
-                pes6_assets_tex_free(&t);
-            }
+        pes6_asset_tex t;
+        if (pes6_assets_tex_load(id, &t)) {
+            px = pes6_assets_tex_rgba(&t);
+            if (px) { tw = (int)t.w; th = (int)t.h; }
+            pes6_assets_tex_free(&t);
         }
     }
     if (!px) return NULL;            /* sin textura: se omite el grupo, no se tapa el estadio */
@@ -255,9 +233,9 @@ static int black_overlay(uint32_t id) {
 }
 int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium) {
     memset(s, 0, sizeof *s);
-    /* 0..3 son niveles de detalle del publico del lado este y 4..7 los del resto:
-     * se dibuja un solo nivel de cada grupo (el mas completo), no los cuatro solapados. */
-    static const int slots[] = { 8, 11, 3, 7, 9, 10 };
+    /* El público 0..7 no lo dibuja el render PS2 de este estadio (sus texturas no están
+     * en el disco y su geometría no aparece en los draws del GS); las vallas sí (9/10). */
+    static const int slots[] = { 8, 11, 9, 10 };
     int ok = 0;
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
         const uint32_t id = P6PAK_ID_MESH(stadium, slots[i]);
