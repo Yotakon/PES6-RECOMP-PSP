@@ -242,7 +242,9 @@ static int black_overlay(uint32_t id) {
 }
 int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium) {
     memset(s, 0, sizeof *s);
-    static const int slots[] = { 8, 11, 0, 1, 2, 3, 4, 5, 6, 7, 9, 10 };
+    /* 0..3 son niveles de detalle del publico del lado este y 4..7 los del resto:
+     * se dibuja un solo nivel de cada grupo (el mas completo), no los cuatro solapados. */
+    static const int slots[] = { 8, 11, 3, 7, 9, 10 };
     int ok = 0;
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
         const uint32_t id = P6PAK_ID_MESH(stadium, slots[i]);
