@@ -205,3 +205,27 @@ Arreglo:
   blanca de reserva, en vez de enlazar un conjunto ajeno. Se avisa una sola vez por el log.
 
 Con esto desaparecen los `vkAllocateDescriptorSets ... failed` y los artefactos de la Liga Master.
+
+## El pool de descriptores se agotaba igualmente (16/12/2026)
+
+Síntoma del usuario: al entrar y salir de varios modos (previa de balones, partido, menú
+principal, Editar) el texto se volvía rectángulos negros y desaparecían fondos/menús. El
+`pes6.log` lo delataba:
+
+```
+ge_vk: out of descriptor sets (16512), textures will be untextured
+[vkstats] tex +12756/-12756 ...
+[load] 3578 textures 1308 ms
+```
+
+**Causa:** `vk_drop_tex_image` llamaba a `vkFreeDescriptorSets`, pero `G.dpool` se creaba
+**sin** `VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT`. Según Vulkan, sin ese flag
+`vkFreeDescriptorSets` no devuelve los conjuntos al pool (el driver Adreno los ignoraba),
+así que cada textura expulsada de la caché filtraba sus 16 conjuntos. Tras transmitir
+~16 512 texturas (la previa de los 64 balones y el partido ya lo superan), toda textura
+nueva fallaba y el GE dibujaba con la textura blanca de reserva: cada glifo salía como un
+rectángulo negro y los fondos/menús se perdían. El aviso de Vulkan y los `tex +/-` enormes
+se repiten desde ese momento.
+
+**Arreglo:** `dpi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT` al crear el
+pool; ahora los 16 conjuntos vuelven de verdad al pool al liberar la textura.

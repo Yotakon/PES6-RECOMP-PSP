@@ -1202,3 +1202,13 @@ en español y entendible para quien juega.
   `assets/`; ya no lee ISO/AFS de PS2 ni la plantilla 9583. Doc `docs/54` y `docs/58` actualizados.
 - CI: `emulador.yml` genera `data/stadiums.p6pak` (Nou Camp) desde `Ps2/0_text.afs` y
   `tools/ci/emu_run.sh` lo sube a `assets/` con `last.txt` para probar el estadio nativo.
+
+## Arreglo pool de descriptores Vulkan (16/12)
+
+- Síntoma: tras entrar/salir de varios modos (previa de balones, partido, Editar) el texto
+  salía como rectángulos negros y desaparecían menús/fondos.
+- Causa: `G.dpool` en `ge_vk.c` se creaba sin `VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT`;
+  `vkFreeDescriptorSets` no devolvía los 16 sets de cada textura expulsada y al agotarse los
+  16 512 sets (`ge_vk: out of descriptor sets`) todo dibujaba con la textura blanca dummy.
+  Confirmado en `pes6.log`: `[load] 3578 textures`, `tex +12756/-12756` y el aviso de out of sets.
+- Arreglo: `dpi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT`. Doc `docs/43-vulkan.md`.
