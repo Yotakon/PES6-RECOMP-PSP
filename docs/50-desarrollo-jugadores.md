@@ -588,3 +588,22 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   pone a cero el `+8` nativo. El `+2` de descanso/entrenamiento (`0xAF46E0`) suma 2 centésimas a
   las 23 cualidades de la plantilla propia que no jugó el último partido, una vez al inicio de
   temporada.
+
+## Mapeo verificado de la condición PS2 (`0x94B400`, 16/12/2026)
+
+- `func_0x2260A0()` devuelve `root + 0x42A50`; la tabla de condición está en
+  `root + 0x42A50 + 0x19B20` (`1024` registros de `0x1A` B). Cada registro PS2:
+  `+0` id u16, `+2` equipo u8, `+4/+5/+6` bytes de condición. El índice lo busca
+  `0x94B600(id, equipo)` (primero en las 32 entradas de plantilla y si no en la tabla).
+- `0x94B400` lee `+4/+5/+6`: si el byte `+6 == 2` devuelve directamente 0; si no, multiplica
+  `float[+4]` (`0x3AB720`, 31 factores 0,9–1,8) por `ushort[+5*6 + +6]` (`0x3AB6D0`:
+  `0/0/0/2/5/10`, `0/0/0/2/5/10`, `0/0/0/5/15/30`), y devuelve 0 si el producto es 0,
+  1 si `< 0x15` y 2 si `>= 0x15`. `AF46E0` solo da `+2` a los jugadores de la plantilla propia
+  con `0x94B400 == 0` y `entry+0xE < 0x23`.
+- La tabla PSP equivalente está en `root + 0x252A2` (`1024 × 0x1A`), indexada con
+  `0x08D678B8` (equivalente a `0x94B600`) y leída por `08D524C8` (`byte0`: nibble alto y bits
+  1–3; `byte1`: forma/condición). PS2 guarda ahí índices crudos (`+4/+5/+6`) mientras PSP
+  empaqueta sus campos en `byte0..3` (p. ej. `08D9F780`/`08D9F634` escriben `byte0` con un
+  nibble, 3 bits y el bit 0, y `byte1`/`byte2` aparte); no es una copia byte a byte. El port
+  mantiene de momento el filtro aproximado por “no jugó el último partido” hasta convertir
+  esos campos empaquetados PSP a la categoría 0 de PS2.
