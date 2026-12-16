@@ -4,6 +4,8 @@
 Uso:
   gsdump_inspect.py info  DUMP.gs|DUMP.gs.zst
   gsdump_inspect.py draws DUMP.gs|DUMP.gs.zst [--frame N] [--tbp HEX] [--min-verts N]
+  gsdump_inspect.py tex   DUMP.gs|DUMP.gs.zst --tbp HEX --out TEX.png
+                          [--cbp HEX] [--psm 19|20] [--width W] [--height H] [--csm 0|1] [--csa N]
 
 Lee el formato moderno de GS dump (magic 0xFFFFFFFF) con estado congelado, bloque de
 registros privilegiados y paquetes GIF, y decodifica los registros GS de cada raiz de
@@ -24,6 +26,7 @@ import collections
 import struct
 import subprocess
 import sys
+import zlib
 
 ADDR_NAMES = {
     0x00: 'PRIM', 0x01: 'RGBAQ', 0x02: 'ST', 0x03: 'UV', 0x04: 'XYZF2', 0x05: 'XYZ2',
@@ -352,14 +355,127 @@ def fmt_draw(gi, g):
     return line
 
 
+def _unswizzle8(buf, w, h):
+    out = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            block = (y & ~0xF) * w + (x & ~0xF) * 2
+            swap = (((y + 2) >> 2) & 1) * 4
+            posy = ((((y & ~3) >> 1) + (y & 1))) & 0x7
+            col = posy * w * 2 + ((x + swap) & 0x7) * 4
+            byte = ((y >> 1) & 1) + ((x >> 2) & 2)
+            i = block + col + byte
+            out[y * w + x] = buf[i] if i < len(buf) else 0
+    return out
+
+
+def _unswizzle4(buf, w, h):
+    out = bytearray(w * h)
+    pages_h = (w + 127) // 128
+    for y in range(h):
+        for x in range(w):
+            page = (y // 128) * pages_h + (x // 128)
+            lx, ly = x & 0x7F, y & 0x7F
+            block = ((lx & ~0x1F) >> 1) * h + (ly & ~0xF) * 2
+            swap = (((y + 2) >> 2) & 1) * 4
+            posy = ((((y & ~3) >> 1) + (y & 1))) & 0x7
+            col = posy * h * 2 + ((x + swap) & 0x7) * 4
+            byte = (x >> 3) & 3
+            nib = (y >> 1) & 1
+            i = page * (w * h // 2) + block + col + byte
+            v = buf[i] if i < len(buf) else 0
+            out[y * w + x] = (v >> (nib * 4)) & 0xF
+    return out
+
+
+def _csm1(i):
+    return (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1)
+
+
+def _png(path, w, h, rgba):
+    raw = b''.join(b'\x00' + bytes(rgba[y * w * 4:(y + 1) * w * 4]) for y in range(h))
+
+    def chunk(tag, data):
+        c = tag + data
+        return struct.pack('>I', len(data)) + c + struct.pack('>I', zlib.crc32(c) & 0xFFFFFFFF)
+
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n')
+        f.write(chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)))
+        f.write(chunk(b'IDAT', zlib.compress(raw, 6)))
+        f.write(chunk(b'IEND', b''))
+
+
+def vram_snapshot(d, hdr):
+    """VRAM de 4 MB del estado congelado (el prefijo es state_size - 4 MB)."""
+    prefix = hdr['state_size'] - 4 * 1024 * 1024
+    if prefix < 0:
+        sys.exit('gsdump_inspect: estado sin VRAM de 4 MB')
+    s = hdr['state_start'] + prefix
+    if s + 4 * 1024 * 1024 > len(d):
+        sys.exit('gsdump_inspect: VRAM fuera del dump')
+    return d[s:s + 4 * 1024 * 1024]
+
+
+def cmd_tex(d, hdr, frames, a):
+    """Extrae una textura de VRAM; si no se dan parametros, usa el primer draw con ese TBP."""
+    tbp = a.tbp
+    if tbp is None:
+        sys.exit('gsdump_inspect: falta TBP (--tbp HEX)')
+    st = None
+    if frames:
+        groups, _ = parse_gif_frame(frames[0][1])
+        for g in groups:
+            s = decode_state(g['key'])
+            if s['tme'] and s['tbp'] == tbp:
+                st = s
+                break
+    if st is None:
+        st = dict(psm=19, tw=8, th=7, cbp=0, csm=0, csa=0)
+    psm = (a.psm if a.psm is not None else st['psm'])
+    w = a.width if a.width else (1 << st['tw'])
+    h = a.height if a.height else (1 << st['th'])
+    cbp = a.cbp if a.cbp is not None else st['cbp']
+    csm = a.csm if a.csm is not None else st['csm']
+    csa = a.csa if a.csa is not None else st['csa']
+    if psm not in (19, 20):
+        sys.exit('gsdump_inspect: PSM %d no soportado para tex (solo PSMT8=19/PSMT4=20)' % psm)
+    vram = vram_snapshot(d, hdr)
+    raw = vram[tbp * 256:tbp * 256 + (w * h if psm == 19 else w * h // 2)]
+    idx = _unswizzle4(raw, w, h) if psm == 20 else _unswizzle8(raw, w, h)
+    pal = vram[cbp * 256:cbp * 256 + 1024]
+    rgba = bytearray(w * h * 4)
+    for y in range(h):
+        for x in range(w):
+            i = idx[y * w + x]
+            if psm == 20:
+                i = (csa << 4) | (i & 0xF)
+            if csm == 0:
+                i = _csm1(i)
+            i &= 0xFF
+            r, g, b, al = pal[4 * i:4 * i + 4]
+            o = (y * w + x) * 4
+            rgba[o:o + 4] = bytes((r, g, b, 255 if al == 0x80 else 0x00))
+    _png(a.out, w, h, rgba)
+    print('textura tbp=%04x cbp=%04x psm=%d %dx%d csm=%d csa=%d -> %s' % (
+        tbp, cbp, psm, w, h, csm, csa, a.out))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', choices=['info', 'draws'])
+    ap.add_argument('cmd', choices=['info', 'draws', 'tex'])
     ap.add_argument('dump')
     ap.add_argument('--frame', type=int, default=0)
     ap.add_argument('--tbp', type=lambda x: int(x, 0), default=None)
     ap.add_argument('--min-verts', type=int, default=2)
     ap.add_argument('--all', action='store_true')
+    ap.add_argument('--out', help='PNG de salida para tex')
+    ap.add_argument('--psm', type=int, help='PSMT8=19, PSMT4=20 (por defecto del draw)')
+    ap.add_argument('--width', type=int)
+    ap.add_argument('--height', type=int)
+    ap.add_argument('--cbp', type=lambda x: int(x, 0))
+    ap.add_argument('--csm', type=int)
+    ap.add_argument('--csa', type=int)
     a = ap.parse_args()
     d = load_dump(a.dump)
     hdr = read_header(d, a.dump)
@@ -372,6 +488,11 @@ def main():
         for i, (field, trs, cnt) in enumerate(frames):
             print('  frame %d: field=%d transfers=%d bytes=%d vsync=%d regs=%d readfifo=%d' % (
                 i, field, len(trs), sum(len(x) for x in trs), cnt[1], cnt[3], cnt[2]))
+        return 0
+    if a.cmd == 'tex':
+        if not a.out:
+            sys.exit('gsdump_inspect: tex necesita --out')
+        cmd_tex(d, hdr, frames, a)
         return 0
     if a.frame < 0 or a.frame >= len(frames):
         sys.exit('gsdump_inspect: frame %d fuera de rango (0..%d)' % (a.frame, len(frames) - 1))

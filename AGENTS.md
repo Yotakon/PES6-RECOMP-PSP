@@ -1296,3 +1296,14 @@ en español y entendible para quien juega.
   probar en el juego.
 - `p6m_view.c`: corregido el centrado (promedio por eje) y el modo sólido sin textura
   (ahora aplica `base_color` e iluminación).
+
+## GS dump de jugadores PS2 (16/12)
+
+- `tools/ps2/gsdump_inspect.py tex DUMP --tbp HEX --out PNG` extrae texturas de la VRAM
+  del dump (PSMT8/PSMT4, CLUT; VRAM = `state_start + state_size - 4 MB`).
+- Dump de ARMSX2 (SLES-54362): 4 frames 640x480, 236 grupos, 32 239 vértices; jugadores
+  repartidos en grupos por pieza. Texturas identificadas: 0x2740 kit portero 512x256,
+  0x2E60 kit campo rojo-blanco 256x128, 0x2DC0 kit amarillo/azul, 0x39C0 piel con CLUT
+  por jugador, 0x3A60 cabeza/cara/pelo con CLUT por jugador, 0x2020 botas. Detalle en
+  `docs/64-gs-dump-jugadores.md`. El dump no trae modelo en reposo, VIF, huesos ni pesos
+  (solo vértices ya transformados a pantalla + texturas/estado GS).
