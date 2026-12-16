@@ -66,6 +66,13 @@ visor 3D software integrado en el menú Android. Sin tocar la recompilación del
 - `launcher.c`, `p6m*.c` y `png.c` compilan sin errores con `-Wall -Wextra` (solo aviso
   preexistente `flow` en launcher); el APK/emulador se probará en CI en la integración final.
 
+## Correcciones del visor (16/12/2026)
+
+- `p6m_view.c`: el centrado calculaba `cx` sumando también Y/Z y dejaba `cy`/`cz` en 0;
+  ahora cada eje se promedia por separado (el modelo queda centrado en la previa).
+- `p6m_view.c`: en modo sólido los materiales sin textura salían con color plano; ahora
+  aplican `base_color` e iluminación, útil para inspeccionar la forma de modelos sin TEX.
+
 ## Siguiente
 
 - Etapa 3: perfiles de conversión a P6M (escala/ejes/UV por destino cara/pelo/balón/estadio/

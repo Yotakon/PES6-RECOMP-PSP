@@ -179,7 +179,8 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
     float cx=0, cy=0, cz=0, mn[3]={1e30f,1e30f,1e30f}, mx[3]={-1e30f,-1e30f,-1e30f};
     for (uint32_t i = 0; i < m->nv; i++) {
         for (int k = 0; k < 3; k++) {
-            float v = ppos[3*i+k]; cx += v;
+            float v = ppos[3*i+k];
+            if (k == 0) cx += v; else if (k == 1) cy += v; else cz += v;
             if (v < mn[k]) mn[k] = v; if (v > mx[k]) mx[k] = v;
         }
     }
@@ -276,13 +277,16 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                         float nl = sqrtf(nx*nx + ny*ny + nz*nz); if (nl > 1e-9f) { nx /= nl; ny /= nl; nz /= nl; }
                         float l = 0.45f + 0.55f * fmaxf(0.0f, nx * -0.35f + ny * 0.55f + nz * -0.75f);
                         uint32_t vc = rgba((int)(120 * l), (int)(140 * l), (int)(160 * l), 255);
-                        if (textured && mat) {
+                        if (textured && mat && mat->tex >= 0) {
                             float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                             float vv_ = (l0 * a.v / a.z + l1 * b.v / b.z + l2 * c.v / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                             uint32_t tc = texel(m, ti, u, vv_, 0xFFFFFFFFu);
                             px[o] = rgba((int)((tc & 255) * l), (int)(((tc >> 8) & 255) * l), (int)(((tc >> 16) & 255) * l), 255);
-                        } else if (mat && mat->tex < 0) px[o] = rgba(160, 180, 200, 255);
-                        else px[o] = vc;
+                        } else {
+                            float br = mat ? mat->base_color[0] : 1.0f, bg = mat ? mat->base_color[1] : 1.0f;
+                            float bb = mat ? mat->base_color[2] : 1.0f;
+                            px[o] = rgba((int)(160 * l * br), (int)(180 * l * bg), (int)(200 * l * bb), 255);
+                        }
                     }
                 }
             }
