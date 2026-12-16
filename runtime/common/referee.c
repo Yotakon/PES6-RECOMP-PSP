@@ -57,14 +57,23 @@ static inline int idx23(uint8_t v) { return v == 0xff ? 1 : (int)v % 0x17; }
 /* PES 5 foul decision (0x00BDED10). Follows the PES 5 code structure over PES 6's state:
  *   bRam090bac31 = severity/type (PES5 ca8f11), bRam090bac32/33 = player indices
  *   (PES5 ca8f19/ca8f1a), bRam090bac30 = advantage flag, sRam090bac38 = pending timer.
- * Returns 0..6 (1 and 4/5/6 are fouls; 2/3 are rejected claims). */
+ * Returns 0..6 (1 and 4/5/6 are fouls; 2/3 are rejected claims).
+ *
+ * Verified in the PES 6 PSP ISO with the CWCheat code cave (tools/referee_pes5):
+ * for the same injected type-3 ticket and ball state, PES 6 returns 3 (no whistle)
+ * while the PES 5 decision returns 1 (immediate foul). */
 static int pes5_foul_decision(void) {
     const uint32_t ball = R32(PES6_BALL);
-    if (!ball || RS16(0x090BAC38u) == 0) return 0;
+    if (!ball) return 0;
+    if (RS16(0x090BAC38u) == 0) return 0;
 
-    const uint8_t b32 = R8(0x090BAC32u);
-    const int idx32 = idx23(b32);
+    const uint8_t b32 = R8(0x090BAC32u), b33 = R8(0x090BAC33u);
+    const int idx32 = idx23(b32), idx33 = idx23(b33);
     const uint8_t side32 = R8(PES6_PLAYERS + (uint32_t)idx32 * 0x240u + 0x13u);
+    const uint8_t side33 = R8(PES6_PLAYERS + (uint32_t)idx33 * 0x240u + 0x13u);
+    const uint32_t rec33 = PES6_PLAYERS + (uint32_t)idx33 * 0x240u;
+    const int iVar7 = idx33 * 0x240;             /* record offset used by the PSP globals */
+    const uint8_t b31 = R8(0x090BAC31u), b30 = R8(0x090BAC30u);
 
     uint32_t lim = ((uint32_t)R8(0x08A2F3F0u) << 2) / 3u;
     if (lim < R8(0x090BAC3Eu)) W8(0x090BAC3Eu, (uint8_t)lim);
@@ -76,43 +85,29 @@ static int pes5_foul_decision(void) {
         return 0;
     }
 
-    const uint8_t b33 = R8(0x090BAC33u);
-    const int idx33 = idx23(b33);
-    const uint32_t rec33 = PES6_PLAYERS + (uint32_t)idx33 * 0x240u;
-    const int iVar7 = idx33 * 0x240;             /* record offset used by the PSP globals */
-    const uint8_t b31 = R8(0x090BAC31u);
-    const uint8_t b30 = R8(0x090BAC30u);
-    const int idx_mapped = idx23(R8((uint32_t)R8(rec33 + 0x13u) * 2u + 0x08A2F64Fu));
-
+    const int idx_mapped = idx23(R8((uint32_t)side33 * 2u + 0x08A2F64Fu));
     W16(0x090BAC38u, 0);                         /* consume the pending ticket */
     uint32_t u15 = 0, u14 = 0, sum = 0, p = 0x08A2F600u;
     do {
-        u14 = u15;
-        u15 = u14 + 1;
+        u14 = u15; u15 = u14 + 1;
         sum += R32(p + 0x24u);
         p += 4;
-    } while (sum < R32(0x090BAC40u) && u15 < 128);
-    /* PES 5/PES 6 keep the tick count in the ticket list; 128 is only a safety cap. */
+    } while (sum < R32(0x090BAC40u) && u15 < 0x100u);
 
-    /* Type 3 with a booking/severity flag, and type 4: direct foul. */
-    if (b31 == 3) {
-        const uint32_t slot = R8(PES6_PLAYERS + (uint32_t)idx32 * 0x240u + 0x11u);
-        const uint32_t team = R8(PES6_PLAYERS + (uint32_t)idx32 * 0x240u + 0x12u);
-        if (R8(slot * 0x348u + team * 0x6900u + 0x08A3022Du) != 0) {
-            W16(0x090BAC38u, 0);
-            return 1;
-        }
-    }
-    if (b31 == 4) { W16(0x090BAC38u, 0); return 1; }
+    /* PES 5 decision 1: type > 2 calls 00BDCFC0 (card/bookkeeping + c1da40), which
+     * returns 1/2 in a normal match -> immediate foul. PES 6 only special-cases
+     * type 3 with a card flag and type 4. */
+    if (b31 > 2) { W16(0x090BAC38u, 0); return 1; }
 
     const int mode_ok = R8(0x08A2F415u) != 5 || G1(0x08F43520u) != 0;
     const int16_t touch = RS16(ball + 0x84u);
-    const uint8_t last = R8(0x08A2F64Cu);
+    const uint8_t last619 = R8(0x08A2F619u);
+    const uint8_t last64c = R8(0x08A2F64Cu);
 
     /* Decision 2: shot/ball state 4, last toucher is the challenge target, no advantage. */
     if (mode_ok && (touch == 4 || (RS16(ball + 0xA4u) == 4 &&
             (uint32_t)(R32(ball + 0x88u) + R32(ball + 0xB8u)) < (uint32_t)R8(0x08A2F3F0u))) &&
-        b30 != 1 && R8(0x08A2F619u) == b33) {
+        b30 != 1 && last619 == b33) {
         const int r = (int)G(0x08FCE288u, (uint32_t)R8(0x090B9C10u));
         if (G1(0x088FBFD4u) == 0) return 2;
         if ((r < 0 ? -r : r) < 0x31 || ((r > 0) != (R8(rec33 + 0x12u) != 0))) return 2;
@@ -123,119 +118,120 @@ static int pes5_foul_decision(void) {
         const int c3 = touch == 2 || touch == 3 ||
             (touch == 1 && RF(ball + 0x14u) < -256.0f) ||
             (touch == 1 && R32((uint32_t)iVar7 + 0x08A2BEE0u) > 0xA90000u);
-        if (c3 && b30 != 1 && R8(0x08A2F619u) == b33) {
+        if (c3 && b30 != 1 && last619 == b33) {
             const int r = (int)G(0x08FCE288u, (uint32_t)R8(0x090B9C10u));
             if (G1(0x088FBFD4u) == 0) return 3;
             if ((r < 0 ? -r : r) < 0x31 || ((r > 0) != (R8(rec33 + 0x12u) != 0))) return 3;
         }
     }
 
-    /* Did the ball/contact ticket list already mention this player? (PES 5 scan of the list). */
+    /* Did the ball/contact ticket list already mention this player? */
     int seen = 0;
     if ((int)u15 > 1) {
         int k = 1;
-        int tail = 0;
-        if ((int)u14 < 9) tail = k < (int)u15;
-        else {
-            const int iv = 0x08A2F601;
+        if ((int)u14 >= 9) {
+            int iv = 0x08A2F601;
             do {
                 k += 8;
                 seen |= R8((uint32_t)iv + 0x19u) == b33 || R8((uint32_t)iv + 0x1Au) == b33 ||
                         R8((uint32_t)iv + 0x1Bu) == b33 || R8((uint32_t)iv + 0x1Cu) == b33 ||
                         R8((uint32_t)iv + 0x1Du) == b33 || R8((uint32_t)iv + 0x1Eu) == b33 ||
                         R8((uint32_t)iv + 0x1Fu) == b33 || R8((uint32_t)iv + 0x20u) == b33;
+                iv += 8;
             } while (k < (int)u14 - 7);
-            tail = k < (int)u15;
-            if (tail) {
-                int iv = 0x08A2F600 + k;
-                do { k++; seen |= R8((uint32_t)iv + 0x19u) == b33; iv++; } while (k < (int)u15);
-                tail = 0;
-            }
         }
-        if (tail) {
-            int iv = 0x08A2F600 + k;
-            do { k++; seen |= R8((uint32_t)iv + 0x19u) == b33; iv++; } while (k < (int)u15);
+        while (k < (int)u15) {
+            seen |= R8(0x08A2F600u + (uint32_t)k + 0x19u) == b33;
+            k++;
         }
     }
 
     /* Decision 4: header/loose-ball contact with a geometric/orientation test. */
     if (mode_ok) {
         const int th = RS16(ball + 0x84u);
-        int cond = 0;
-        int side = side32;
-        if ((th == 1 || th == 8) && R8(0x08A2F619u) >= 1 && R8(0x08A2F619u) < 0x17) {
-            const uint8_t p619 = R8(0x08A2F619u);
-            const int i619 = idx23(p619);
-            if (R8(rec33 + 0x13u) == R8(PES6_PLAYERS + (uint32_t)i619 * 0x240u + 0x13u))
-                side = R8(rec33 + 0x13u);
-        }
-        if (side == side32) {
-            /* The analogue of PES 5's BDEBE0(team,0,0) / PES 6 08FACE40(team,0,0). */
-            if (G3(0x08FACE40u, (uint32_t)side, 0, 0) != 0 && RS16(0x090BAEB8u) == 0) {
-                const uint8_t p619 = R8(0x08A2F619u);
-                const int i619 = idx23(p619);
-                const uint8_t p49 = R8(PES6_PLAYERS + (uint32_t)i619 * 0x240u + 0x49u);
-                const int i49 = idx23(p49);
-                const int card_ok = b31 < 5 || R8(0x08A2F6FDu + (uint32_t)side32) != 0;
-                int geo_ok = 0;
-                if (!card_ok) {
-                    const int16_t a = RS16(PES6_PLAYERS + (uint32_t)i619 * 0x240u + 0x14u);
-                    const int b = (int)G3(0x08FE6168u, R32(PES6_PLAYERS + (uint32_t)i49 * 0x240u + 0xE0u),
-                                          R32(PES6_PLAYERS + (uint32_t)i49 * 0x240u + 0xE8u), 0);
-                    geo_ok = (a == b && RS16(ball + 0x84u) == 1);
-                } else geo_ok = 1;
-                (void)p619;
-                if (geo_ok && G1(0x08FACA48u) != 0) {
-                    const int r = (int)G(0x08FCE288u, (uint32_t)R8(0x090B9C10u));
-                    if (G1(0x088FBFD4u) == 0) return 4;
-                    if ((r < 0 ? -r : r) < 0x15 /* PES5 threshold for code 4 */ ||
-                        ((r > 0) != (R8(rec33 + 0x12u) != 0))) return 4;
+        int go4 = 0;
+        if ((th == 1 || th == 8) && last619 == b33) {
+            go4 = 1;                             /* PES 5: exact last-toucher equality */
+        } else {
+            if (last619 != 0 && last619 < 0x17) {
+                const int i1 = idx23(last619);
+                if (R8(PES6_PLAYERS + (uint32_t)i1 * 0x240u + 0x13u) == side33 && seen) {
+                    if (b33 != R8(PES6_PLAYERS + (uint32_t)i1 * 0x240u + 0x49u)) go4 = 1;
                 }
+            }
+            if (!go4 && last64c != 0 && last64c < 0x17) {
+                const int i2 = idx23(last64c);
+                if (R8(PES6_PLAYERS + (uint32_t)i2 * 0x240u + 0x13u) == side33 && seen) {
+                    const int j = idx23(last619);
+                    if (b33 != R8(PES6_PLAYERS + (uint32_t)j * 0x240u + 0x49u)) go4 = 1;
+                }
+            }
+            if (!go4 && (th == 0xb || th == 10 || th == 0xe || th == 0xf) && b31 < 3) {
+                if (G(0x08E25098u, rec33) == 0) go4 = 1;
+            }
+        }
+        if (go4 && G3(0x08FACE40u, (uint32_t)side33, 0, 0) != 0 && RS16(0x090BAEB8u) == 0) {
+            int geo_ok = 1;
+            if (b31 > 4 && R8(0x08A2F6FDu + (uint32_t)side32) == 0) {
+                const int i1 = idx23(last619);
+                const int i49 = idx23(R8(PES6_PLAYERS + (uint32_t)i1 * 0x240u + 0x49u));
+                const int16_t a = RS16(PES6_PLAYERS + (uint32_t)i1 * 0x240u + 0x14u);
+                const int b = (int)G3(0x08FE6168u,
+                                      R32(PES6_PLAYERS + (uint32_t)i49 * 0x240u + 0xE0u),
+                                      R32(PES6_PLAYERS + (uint32_t)i49 * 0x240u + 0xE8u), 0);
+                geo_ok = (a == b && RS16(ball + 0x84u) == 1);
+            }
+            if (geo_ok && G1(0x08FACA48u) != 0) {
+                const int r = (int)G(0x08FCE288u, (uint32_t)R8(0x090B9C10u));
+                if (G1(0x088FBFD4u) == 0) return 4;
+                if ((r < 0 ? -r : r) < 0x15 ||
+                    ((r > 0) != (R8(rec33 + 0x12u) != 0))) return 4;
             }
         }
     }
 
-    (void)seen;
     /* Decision 5: ball in the danger/penalty area with a legal challenge window. */
     if (mode_ok) {
         const int th = RS16(ball + 0x84u);
-        int route = 0;
-        int side = side32;
-        if (last == 0 || last > 0x16 || R8(rec33 + 0x13u) == R8(PES6_PLAYERS + (uint32_t)idx23(last) * 0x240u + 0x13u)) {
-            const uint8_t st = R8(rec33 + 0x16u);
-            if (th == 0) route = (st == 0x14);
-            else if (th == 0x0B || th == 5) route = (st == 0x14 || st == 0x0E);
-            else route = (st == 0x0E);
-            if (th == 0) {
-                if (R8(0x08A2F619u) != b33 && R8(0x08A2F61Au) != b33) route = 0;
+        const uint8_t st = R8(rec33 + 0x16u);
+        int go5 = 0;
+        if (last64c != 0 && last64c < 0x17 &&
+            R8(PES6_PLAYERS + (uint32_t)idx23(last64c) * 0x240u + 0x13u) == side33)
+            go5 = 1;
+        if (!go5) {
+            if (th == 0 || th == 0xb || th == 5) {
+                if (st == 0x14) {
+                    if (R8(PES6_PLAYERS + (uint32_t)idx_mapped * 0x240u) == b33) go5 = 1;
+                } else if (last619 == b33 || R8(0x08A2F61Au) == b33) {
+                    go5 = 1;
+                } else if (R8(PES6_PLAYERS + (uint32_t)idx_mapped * 0x240u) == b33) {
+                    go5 = 1;
+                }
+            } else {
+                if (st == 0x0e) {
+                    if (last619 == b33 || R8(0x08A2F61Au) == b33) go5 = 1;
+                    else if (R8(PES6_PLAYERS + (uint32_t)idx_mapped * 0x240u) == b33) go5 = 1;
+                } else if (R8(PES6_PLAYERS + (uint32_t)idx_mapped * 0x240u) == b33) {
+                    go5 = 1;
+                }
             }
-        } else {
-            if (R8(rec33 + 0x13u) != R8(PES6_PLAYERS + (uint32_t)idx23(last) * 0x240u + 0x13u)) {
-                const uint8_t st = R8(rec33 + 0x16u);
-                if (th == 0) route = (st == 0x14);
-                else if (th == 0x0B || th == 5) route = (st == 0x14 || st == 0x0E);
-                else route = (st == 0x0E);
-                if (th == 0 && R8(0x08A2F619u) != b33 && R8(0x08A2F61Au) != b33) route = 0;
-            } else side = R8(rec33 + 0x13u);
         }
-        if (!route) {
-            if (R8(PES6_PLAYERS + (uint32_t)idx_mapped * 0x240u) != b33) side = -1;
-        }
-        if (side >= 0 && G3(0x08FACE40u, (uint32_t)side, 0, 0) != 0) {
+        if (go5 && G3(0x08FACE40u, (uint32_t)side33, 0, 0) != 0) {
             int clean = 1;
             uint32_t n = (uint32_t)R8(0x08A2F3F0u) >> 1;
             const uint32_t rnd = G(0x08916D3Cu, 0xE0u);
-            if ((int)rnd < (int)n) n = rnd;
+            if ((int)rnd < (int)n) n = G(0x08916D3Cu, 0xE0u);
             for (uint32_t k = 0; k < n; k++) {
                 const float ax = fabsf(RF(ball + 0x47Cu + k * 4u));
                 const float az = fabsf(RF(ball + 0xB7Cu + k * 4u));
                 if (ax > 13465.0f || az > 8729.0f) clean = 0;
             }
-            if (clean && RS16(0x090BAEB8u) == 0 && (b31 < 5 || R8(0x08A2F6FDu + (uint32_t)side32) != 0) &&
+            if (clean && RS16(0x090BAEB8u) == 0 &&
+                (b31 < 5 || R8(0x08A2F6FDu + (uint32_t)side32) != 0) &&
                 G1(0x08FAC0C0u) != 0) {
                 const int r = (int)G(0x08FCE288u, (uint32_t)R8(0x090B9C10u));
                 if (G1(0x088FBFD4u) == 0) return 5;
-                if ((r < 0 ? -r : r) < 0x14 /* PES5 threshold: 20, PES6 uses 21 */ ||
+                if ((r < 0 ? -r : r) < 0x15 ||
                     ((r > 0) != (R8(rec33 + 0x12u) != 0))) return 5;
             }
         }
@@ -243,12 +239,9 @@ static int pes5_foul_decision(void) {
 
     /* Decision 6 / fallback: final goal-side check. */
     if (R8(0x08A2F415u) == 5 && G1(0x08F43520u) == 0) return 1;
-    {
-        const int side = R8(rec33 + 0x13u);
-        const int ok = G3(0x08FACE40u, (uint32_t)side, 1, 0);
-        if (ok == 0 || RS16(0x090BAEB8u) != 0 || G1(0x08FABA78u) == 0) return 1;
-        return 6;
-    }
+    if (G3(0x08FACE40u, (uint32_t)side33, 1, 0) == 0 || RS16(0x090BAEB8u) != 0 ||
+        G1(0x08FABA78u) == 0) return 1;
+    return 6;
 }
 
 /* Replacement for foul_check (0x08FAEC18) when the PES 5 referee is selected. */
