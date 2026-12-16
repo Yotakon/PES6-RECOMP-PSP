@@ -123,6 +123,7 @@ typedef struct pes6_ge_mesh {
                               * 1 = los vertices ya estan en el espacio del mundo (cuerpo PS2) */
     int game_uv;             /* las UV son las del juego: pasan por su escala y desplazamiento */
     int alpha;               /* tarjetas con alfa (pelo): alpha test al dibujar */
+    int atest_ref;           /* 0 = 0x80 (atlas de mods); otro = umbral de alpha test de la malla */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
     const float *morph;      /* 15 * nv * 3 desplazamientos de los gestos, o NULL */
     uint32_t part[3];        /* ojos, cuencas y boca: los ultimos triangulos, en ese orden */

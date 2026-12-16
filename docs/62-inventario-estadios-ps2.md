@@ -106,6 +106,27 @@ Resultados:
 - Export GLB `--slot all --no-sky`: P6M2 y VIF PS2 dan 48 716 vertices, 24 834 triangulos,
   33 texturas y el mismo bbox; la geometria/UV/normal por triangulo coincide (la diferencia
   previa de 1 595 triangulos era el base+9 omitido). `cc -fsyntax-only` de `p6mesh.c`: OK.
-- Pendiente: cielo nativo, alfa/sombras, los 58 IDs ausentes del disco (60 contando
-  `0x4266`/`0x4267` dinamicas), validacion visual/emulador/dispositivo y migracion final a
-  P6M unico.
+- Pendiente: cielo nativo, los 58 IDs ausentes del disco (60 contando `0x4266`/`0x4267`
+  dinamicas), validacion visual/emulador/dispositivo y migracion final a P6M unico.
+
+## Artefactos del Nou Camp anterior y correccion (16/12/2026)
+
+Los artefactos de las capturas (manchas blancas/negras y rectangulos opacos sobre el cesped)
+eran capas de sombra/decal del propio modelo PS2: chunks con colores de vertice `V4-8`
+negros con alfa (p. ej. texturas `0x2717`, `0x2724`, `0x2735`, `0x2737`, `0x2742`) o alfa 0,
+ademas de texturas casi transparentes (`0x2736`, alfa 2) y la textura blanca de sombra. El
+GE no mezcla alfa en las mallas de escena, asi que se dibujaban opacas (blanco o negro).
+
+- `p6_import.py`: `decode_stadium_chunk()` lee tambien los colores `V4-8`; si todos son
+  negros (RGB 0) o todas las alfas son 0, marca la seccion P6M2 con `flags = 1` (sombra o
+  decal transparente). La geometria sigue completa para la verificacion contra el VIF.
+- `p6mesh.c`: omite las secciones con `flags & 1`; amplia `black_overlay()` para saltar
+  texturas casi transparentes (alfa maximo <= 8) ademas de las de paleta negra; y fija
+  `atest_ref = 1` en las mallas de estadio para que las lineas de campo (`0x2711`, alfa
+  36..64) y los recortes de publico no se descarten con el umbral 0x80.
+- `ge.h`/`ge.c`: campo `atest_ref` en `pes6_ge_mesh`; `mesh_draw()` usa el umbral propio de
+  la malla si lo trae (0 = 0x80 como antes).
+- Pruebas: pack Nou Camp regenerado con el importador (52 entradas, 40 P6TX + 12 P6M2);
+  `p6_verify.py` sigue dando **PASS con WARNING** (triangulos/UV/normal/textura/bbox
+  identicos; 0 CRC malos); `cc -fsyntax-only` de `p6mesh.c` y `ge.c`: OK. El pack nuevo se
+  dejo en `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak` para la prueba.

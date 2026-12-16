@@ -89,6 +89,8 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
     for (uint32_t k = 0; k < ns; k++) {
         const uint8_t *sec = am.sections + (size_t)k * 32;
         const uint32_t tex_id = le32(sec + 8), first = le32(sec + 12), count = le32(sec + 16);
+        const uint32_t flags = le32(sec + 20);
+        if (flags & 1u) continue;                 /* sombra/decal transparente: sin mezcla alfa */
         if ((uint64_t)first + count > (uint64_t)nt * 3) continue;
         uint32_t ec = count - count % 3;
         if (ec < 3) continue;
@@ -145,6 +147,7 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
         m->px = px; m->tw = tw; m->th = th;
         m->scale = 1.0f;
         m->game_uv = 0;
+        m->atest_ref = 1;                 /* solo descarta alfa 0 (lineas, recortes, publico) */
         s->ntris += (int)m->nt;
         added++;
     }
@@ -172,6 +175,28 @@ static int black_overlay(uint32_t id) {
     for (uint32_t i = 0; i < t.pal_count && i < 256; i++) {
         const uint8_t *q = t.palette + (size_t)i * 4;
         if (q[0] | q[1] | q[2]) { black = 0; break; }
+    }
+    if (!black) {
+        /* Textura practicamente transparente (p. ej. 0x2736, alfa 2): no dibujar nada. */
+        uint32_t max_a = 0;
+        const uint32_t npix = t.w * t.h;
+        if (t.fmt == 8) {
+            for (uint32_t i = 0; i < npix; i++) {
+                uint32_t ci = t.pixels[i];
+                if (ci >= t.pal_count) ci = 0;
+                uint32_t a = t.palette[(size_t)ci * 4 + 3];
+                if (a > max_a) max_a = a;
+            }
+        } else if (t.fmt == 4) {
+            for (uint32_t i = 0; i < npix; i++) {
+                uint8_t b = t.pixels[i >> 1];
+                uint32_t ci = (i & 1) ? (b >> 4) : (b & 15);
+                if (ci >= t.pal_count) ci = 0;
+                uint32_t a = t.palette[(size_t)ci * 4 + 3];
+                if (a > max_a) max_a = a;
+            }
+        }
+        if (max_a <= 8) black = 1;
     }
     pes6_assets_tex_free(&t);
     return black;

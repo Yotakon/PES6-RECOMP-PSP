@@ -6,7 +6,7 @@ con la camara del juego; falta probarlo en el dispositivo.
 ## Qué hace
 
 - `runtime/common/p6mesh.c|h`: carga del banco `assets/*.p6pak` los slots del estadio
-  (8 principal, 0..7 publico, 9..10 vallas), agrupa las secciones `P6M2` por textura
+  (8 principal, 11 auxiliares base+9, 0..7 publico, 9..10 vallas), agrupa las secciones `P6M2` por textura
   `P6TX` (menos llamadas al GE) y crea `pes6_ge_mesh` con vertices de 8 floats, indices
   u32, color por vertice `rgba` de P6M2 (`col`, horneado de PS2) y textura decodificada.
   Si una textura no esta en el pack se omite el grupo (no se tapan zonas con blanco).
@@ -30,10 +30,11 @@ con la camara del juego; falta probarlo en el dispositivo.
 
 ## Probado en host (15/12/2026)
 
-- Pack de Nou Camp (`assets/stadiums.p6pak`, 47 entradas): `pes6_p6mesh_load_stadium(2)`
-  -> 84 mallas (agrupadas por textura), 1 463 secciones, 7 767 triangulos, 32 texturas,
-  84/84 mallas validas; omite las texturas ausentes del pack (14 triangulos del modelo
-  principal; varias de publico y vallas que no estan en el `0_text.afs` de PS2).
+- Pack de Nou Camp actual (52 entradas, 40 P6TX + 12 P6M2, incluye slot 11 base+9 y la
+  textura compartida `0x2b03`): el importador marca con `flags=1` las secciones de
+  sombra/decal transparente y el runtime las omite; `atest_ref=1` conserva lineas de campo
+  y recortes de publico (antes se descartaban por el umbral 0x80). El pack anterior de 47
+  entradas omitia base+9, `0x2b03` y dibujaba sombras opacas como manchas blancas/negras.
 - `ge.c`, `p6mesh.c`, `stadiums.c` compilan sin errores con las cabeceras del proyecto.
 
 ## Pendiente / siguiente

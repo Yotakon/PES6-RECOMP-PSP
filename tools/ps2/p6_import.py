@@ -344,6 +344,7 @@ def decode_stadium_chunk(m, c, s):
             ini = struct.unpack_from("<4H", m, o["data"] + 8)[2]
             break
     pos, nor, uv, idx, luz = {}, {}, {}, [], None
+    colors = []
     for o in ops:
         d, a, n = o["data"], o["addr"], o["n"]
         if o["vn"] == 3 and o["bits"] == 32 and a >= 4 and n >= 1:
@@ -359,9 +360,20 @@ def decode_stadium_chunk(m, c, s):
             for i in range(n):
                 for x in struct.unpack_from("<4H", m, d + 8 * i):
                     idx.append((x & 0x7FFF, x >> 15))
-        elif o["vn"] == 4 and o["bits"] == 8 and n > 0 and luz is None:
-            g = min(255, int(round(2 * sum(m[d + 4 * i] for i in range(n)) / n)))
-            luz = (g, g, g, 255)
+        elif o["vn"] == 4 and o["bits"] == 8 and n > 0:
+            cols = [tuple(m[d + 4 * i:d + 4 * i + 4]) for i in range(n)]
+            colors.extend(cols)
+            if luz is None:
+                g = min(255, int(round(2 * sum(c[0] for c in cols) / len(cols))))
+                luz = (g, g, g, 255)
+    # Sombras/decales del estadio (V4-8 RGBA): color negro con alfa, o alfa 0. Sin mezcla alfa
+    # en el GE se dibujarian como manchas blancas/negras opacas; se marcan para omitirlas.
+    overlay = False
+    if colors:
+        if all((c[0] | c[1] | c[2]) == 0 for c in colors):
+            overlay = True
+        elif all(c[3] == 0 for c in colors):
+            overlay = True
     # triangulos (regla ADC + paridad de tira)
     tris = []
     for j in range(2, len(idx)):
@@ -383,7 +395,7 @@ def decode_stadium_chunk(m, c, s):
         if j & 1:
             b, cc = cc, b
         tris.append((a, b, cc))
-    return pos, nor, uv, tris, luz
+    return pos, nor, uv, tris, luz, overlay
 
 
 def mesh_from_models(models, stadium, slot, skip_sky=False):
@@ -408,7 +420,7 @@ def mesh_from_models(models, stadium, slot, skip_sky=False):
             sz = u32(m, co)
             if not sz or co + sz > len(m):
                 break
-            pos, nor, uv, tris, luz = decode_stadium_chunk(m, co, sz)
+            pos, nor, uv, tris, luz, overlay = decode_stadium_chunk(m, co, sz)
             if tris:
                 tex_idx = u32(m, co + 0x34)
                 tex_id = ids[tex_idx] if tex_idx < len(ids) else 0
@@ -428,7 +440,7 @@ def mesh_from_models(models, stadium, slot, skip_sky=False):
                         indices.append(vert_id((mi, ci, k), rec))
                 sections.append(dict(node=slot, cat=m[co + 0x43], tex_id=(TYPE_TEX << 24) | tex_id,
                                      first=first, count=len(indices) - first,
-                                     flags=0, src34=tex_idx, src40=u32(m, co + 0x40)))
+                                     flags=(1 if overlay else 0), src34=tex_idx, src40=u32(m, co + 0x40)))
             co += sz
             ci += 1
     if not indices:
