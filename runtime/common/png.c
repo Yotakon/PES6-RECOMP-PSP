@@ -46,10 +46,8 @@ uint32_t *pes6_png_load(const char *path, int *ow, int *oh) {
     return pes6_png_load_indexed(path, ow, oh, NULL, NULL);
 }
 
-uint32_t *pes6_png_load_indexed(const char *path, int *ow, int *oh, uint8_t **index, uint32_t palette[256]) {
+static uint32_t *png_load_fp(FILE *f, const char *path, int *ow, int *oh, uint8_t **index, uint32_t palette[256]) {
     if (index) *index = NULL;
-    FILE *f = fopen(path, "rb");
-    if (!f) { fprintf(stderr, "[png] cannot open %s\n", path); return NULL; }
     uint8_t sig[8];
     if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "\x89PNG\r\n\x1a\n", 8)) {
         fprintf(stderr, "[png] %s: not a PNG\n", path);
@@ -100,7 +98,6 @@ uint32_t *pes6_png_load_indexed(const char *path, int *ow, int *oh, uint8_t **in
         }
         free(data);
     }
-    fclose(f);
     int chans = ctype == 0 ? 1 : ctype == 2 ? 3 : ctype == 3 ? 1 : ctype == 4 ? 2 : ctype == 6 ? 4 : 0;
     if (!w || !h || w > 4096 || h > 4096 || !chans || interlace || (depth != 8 && !(ctype == 3 && depth >= 1))) {
         fprintf(stderr, "[png] %s: unsupported (%dx%d depth %d type %d interlace %d)\n", path, w, h, depth, ctype,
@@ -196,6 +193,23 @@ int pes6_img_resize(const pes6_img *src, pes6_img *dst, int dw, int dh) {
 }
 
 /* ---- escritura (volcado de texturas, docs/16 §7) ---- */
+uint32_t *pes6_png_load_indexed(const char *path, int *ow, int *oh, uint8_t **index, uint32_t palette[256]) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { fprintf(stderr, "[png] cannot open %s\n", path); return NULL; }
+    uint32_t *r = png_load_fp(f, path, ow, oh, index, palette);
+    fclose(f);
+    return r;
+}
+
+uint32_t *pes6_png_load_mem(const uint8_t *data, size_t len, int *ow, int *oh) {
+    if (!data || !len) return NULL;
+    FILE *f = fmemopen((void *)data, len, "rb");
+    if (!f) return NULL;
+    uint32_t *r = png_load_fp(f, "mem", ow, oh, NULL, NULL);
+    fclose(f);
+    return r;
+}
+
 static void be32w(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v;
 }

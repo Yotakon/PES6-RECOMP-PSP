@@ -1,0 +1,357 @@
+/* PES6PORT — visor 3D software (z-buffer, texturas, wireframe, normales, esqueleto). */
+#include "p6m_view.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PV_MAXV 2000000u
+typedef struct { float x, y, z, w; float u, v; float nx, ny, nz; uint32_t col; } vtx;
+
+void p6m_view_default(p6m_view *v) {
+    memset(v, 0, sizeof *v);
+    v->yaw = 35.0f; v->pitch = -20.0f; v->dist = 2.8f;
+    v->mode = P6M_VIEW_TEXTURE;
+    v->anim = -1; v->fps = 30.0f;
+}
+void p6m_view_reset(p6m_view *v) { float m = v->mode; int a = v->anim; p6m_view_default(v); v->mode = m; v->anim = a; }
+void p6m_view_preset(p6m_view *v, int p) {
+    v->panx = v->pany = 0;
+    if (p == 0) { v->yaw = 0; v->pitch = 0; }
+    else if (p == 1) { v->yaw = 90; v->pitch = 0; }
+    else if (p == 2) { v->yaw = 0; v->pitch = -89; }
+    else { v->yaw = 180; v->pitch = 0; }
+}
+void p6m_view_advance(p6m_view *v, const p6m_model *m, float dt) {
+    if (!v->playing || !m || v->anim < 0 || (uint32_t)v->anim >= m->nanims) return;
+    float dur = m->anims[v->anim].duration;
+    if (dur <= 0) dur = 1.0f;
+    v->time += dt;
+    if (v->time > dur) v->time = fmodf(v->time, dur);
+}
+
+static uint32_t rgba(int r, int g, int b, int a) {
+    if (r < 0) r = 0; else if (r > 255) r = 255;
+    if (g < 0) g = 0; else if (g > 255) g = 255;
+    if (b < 0) b = 0; else if (b > 255) b = 255;
+    if (a < 0) a = 0; else if (a > 255) a = 255;
+    return (uint32_t)r | (uint32_t)g << 8 | (uint32_t)b << 16 | (uint32_t)a << 24;
+}
+static void mul(float o[16], const float a[16], const float b[16]) {
+    for (int c = 0; c < 4; c++) for (int r = 0; r < 4; r++) {
+        float s = 0; for (int k = 0; k < 4; k++) s += a[k*4+r] * b[c*4+k];
+        o[c*4+r] = s;
+    }
+}
+static void trs(const float t[3], const float q[4], const float s[3], float m[16]) {
+    float x=q[0],y=q[1],z=q[2],w=q[3]; float l=sqrtf(x*x+y*y+z*z+w*w); if(l<1e-12f){x=y=z=0;w=1;l=1;} x/=l;y/=l;z/=l;w/=l;
+    m[0]=(1-2*y*y-2*z*z)*s[0]; m[1]=(2*x*y+2*z*w)*s[0]; m[2]=(2*x*z-2*y*w)*s[0]; m[3]=0;
+    m[4]=(2*x*y-2*z*w)*s[1]; m[5]=(1-2*x*x-2*z*z)*s[1]; m[6]=(2*y*z+2*x*w)*s[1]; m[7]=0;
+    m[8]=(2*x*z+2*y*w)*s[2]; m[9]=(2*y*z-2*x*w)*s[2]; m[10]=(1-2*x*x-2*y*y)*s[2]; m[11]=0;
+    m[12]=t[0]; m[13]=t[1]; m[14]=t[2]; m[15]=1;
+}
+static void xform(const float m[16], float x, float y, float z, float *ox, float *oy, float *oz) {
+    *ox = m[0]*x + m[4]*y + m[8]*z + m[12];
+    *oy = m[1]*x + m[5]*y + m[9]*z + m[13];
+    *oz = m[2]*x + m[6]*y + m[10]*z + m[14];
+}
+static void xform_dir(const float m[16], float x, float y, float z, float *ox, float *oy, float *oz) {
+    *ox = m[0]*x + m[4]*y + m[8]*z;
+    *oy = m[1]*x + m[5]*y + m[9]*z;
+    *oz = m[2]*x + m[6]*y + m[10]*z;
+}
+static void sample_chan(const p6m_chan *c, float t, float out[4]) {
+    if (!c || !c->nkeys) return;
+    if (t <= c->times[0]) { memcpy(out, c->vals, 16); return; }
+    if (t >= c->times[c->nkeys - 1]) { memcpy(out, c->vals + 4 * (c->nkeys - 1), 16); return; }
+    uint32_t hi = 1;
+    while (hi < c->nkeys && c->times[hi] < t) hi++;
+    uint32_t lo = hi - 1;
+    float dt = c->times[hi] - c->times[lo];
+    float a = dt > 1e-9f ? (t - c->times[lo]) / dt : 0;
+    for (int k = 0; k < 4; k++) out[k] = c->vals[4*lo+k] * (1 - a) + c->vals[4*hi+k] * a;
+    if (c->path == 1) { /* normalizar cuaternion */
+        float l = sqrtf(out[0]*out[0]+out[1]*out[1]+out[2]*out[2]+out[3]*out[3]);
+        if (l > 1e-12f) for (int k = 0; k < 4; k++) out[k] /= l;
+    }
+}
+
+/* Aplica animacion/reposo y devuelve posiciones/normales transformadas para el modelo. */
+static int make_pose(const p6m_model *m, const p6m_view *v, float **out_pos, float **out_nrm, float **out_skin) {
+    const uint32_t nv = m->nv;
+    float *pos = malloc((size_t)nv * 3 * sizeof(float));
+    float *nrm = malloc((size_t)nv * 3 * sizeof(float));
+    float *skin = NULL;
+    if (!pos || !nrm) { free(pos); free(nrm); return 0; }
+    int use_skin = m->nbones > 0 && m->joints && m->weights;
+    if (use_skin) {
+        skin = malloc((size_t)m->nbones * 16 * sizeof(float));
+        if (!skin) { free(pos); free(nrm); return 0; }
+        float *loc = malloc((size_t)m->nbones * 16 * sizeof(float));
+        float *glob = malloc((size_t)m->nbones * 16 * sizeof(float));
+        if (!loc || !glob) { free(loc); free(glob); free(pos); free(nrm); free(skin); return 0; }
+        for (uint32_t i = 0; i < m->nbones; i++) {
+            float t[3], q[4], s[3];
+            memcpy(t, m->bones[i].t, 12); memcpy(q, m->bones[i].r, 16); memcpy(s, m->bones[i].s, 12);
+            if (v->anim >= 0 && (uint32_t)v->anim < m->nanims) {
+                const p6m_anim *a = &m->anims[v->anim];
+                for (uint32_t c = 0; c < a->nch; c++) {
+                    const p6m_chan *ch = &a->ch[c];
+                    if (ch->bone != i) continue;
+                    float o[4]; sample_chan(ch, v->time, o);
+                    if (ch->path == 0) { t[0] = o[0]; t[1] = o[1]; t[2] = o[2]; }
+                    else if (ch->path == 1) { q[0] = o[0]; q[1] = o[1]; q[2] = o[2]; q[3] = o[3]; }
+                    else if (ch->path == 2) { s[0] = o[0]; s[1] = o[1]; s[2] = o[2]; }
+                }
+            }
+            trs(t, q, s, loc + 16 * i);
+        }
+        for (uint32_t i = 0; i < m->nbones; i++) {
+            if (m->bones[i].parent == 0xFFFFFFFFu || m->bones[i].parent >= m->nbones) memcpy(glob + 16*i, loc + 16*i, 64);
+            else mul(glob + 16*i, glob + 16*m->bones[i].parent, loc + 16*i);
+        }
+        for (uint32_t i = 0; i < m->nbones; i++) mul(skin + 16*i, glob + 16*i, m->bones[i].inv_bind);
+        free(loc); free(glob);
+    }
+    for (uint32_t i = 0; i < nv; i++) {
+        float x = m->pos[3*i], y = m->pos[3*i+1], z = m->pos[3*i+2];
+        float nx = m->nrm[3*i], ny = m->nrm[3*i+1], nz = m->nrm[3*i+2];
+        if (use_skin) {
+            float sx=0, sy=0, sz=0, snx=0, sny=0, snz=0, sw=0;
+            const uint8_t *js = m->joints + 4ull*i, *ws = m->weights + 4ull*i;
+            for (int k = 0; k < 4; k++) {
+                uint32_t b = js[k]; float w = ws[k] / 128.0f;
+                if (b >= m->nbones || w <= 0) continue;
+                float ox, oy, oz, onx, ony, onz;
+                xform(skin + 16*b, x, y, z, &ox, &oy, &oz);
+                xform_dir(skin + 16*b, nx, ny, nz, &onx, &ony, &onz);
+                sx += ox*w; sy += oy*w; sz += oz*w; snx += onx*w; sny += ony*w; snz += onz*w; sw += w;
+            }
+            if (sw > 1e-6f) { x = sx/sw; y = sy/sw; z = sz/sw; nx = snx/sw; ny = sny/sw; nz = snz/sw; }
+        }
+        pos[3*i] = x; pos[3*i+1] = y; pos[3*i+2] = z;
+        nrm[3*i] = nx; nrm[3*i+1] = ny; nrm[3*i+2] = nz;
+    }
+    *out_pos = pos; *out_nrm = nrm; if (out_skin) *out_skin = skin; else free(skin);
+    return 1;
+}
+
+static void line_px(uint32_t *px, int w, int h, const float *zb, float x0, float y0, float z0,
+                    float x1, float y1, float z1, uint32_t col) {
+    int steps = (int)fmaxf(fabsf(x1 - x0), fabsf(y1 - y0));
+    if (steps < 1) steps = 1;
+    if (steps > 4000) steps = 4000;
+    for (int i = 0; i <= steps; i++) {
+        float t = (float)i / steps;
+        float x = x0 + (x1 - x0)*t, y = y0 + (y1 - y0)*t, z = z0 + (z1 - z0)*t;
+        int ix = (int)(x + 0.5f), iy = (int)(y + 0.5f);
+        if (ix < 0 || iy < 0 || ix >= w || iy >= h) continue;
+        size_t o = (size_t)iy * w + ix;
+        if (z > zb[o] + 0.002f) continue;
+        px[o] = col;
+    }
+}
+
+static uint32_t texel(const p6m_model *m, int ti, float u, float v, uint32_t vcol) {
+    if (ti >= 0 && ti < (int)m->ntex) {
+        const p6m_tex *t = &m->tex[ti];
+        int x = (int)floorf(u * t->w), y = (int)floorf(v * t->h);
+        x %= t->w; if (x < 0) x += t->w;
+        y %= t->h; if (y < 0) y += t->h;
+        const uint8_t *q = t->data + ((size_t)y * t->w + x) * 4;
+        return rgba(q[0] * ((vcol & 255) / 255.0f), q[1] * (((vcol >> 8) & 255) / 255.0f),
+                    q[2] * (((vcol >> 16) & 255) / 255.0f), q[3]);
+    }
+    return vcol;
+}
+
+void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int w, int h) {
+    if (!px || w <= 0 || h <= 0) return;
+    for (int i = 0; i < w * h; i++) {
+        int y = i / w;
+        int k = 34 + (y * 26) / (h ? h : 1);
+        px[i] = rgba(k, k + 3, k + 7, 255);
+    }
+    if (!m || !m->nv) return;
+    float *ppos = NULL, *pnrm = NULL, *skin = NULL;
+    if (!make_pose(m, view, &ppos, &pnrm, &skin)) return;
+    float cx=0, cy=0, cz=0, mn[3]={1e30f,1e30f,1e30f}, mx[3]={-1e30f,-1e30f,-1e30f};
+    for (uint32_t i = 0; i < m->nv; i++) {
+        for (int k = 0; k < 3; k++) {
+            float v = ppos[3*i+k]; cx += v;
+            if (v < mn[k]) mn[k] = v; if (v > mx[k]) mx[k] = v;
+        }
+    }
+    cx /= m->nv; cy /= m->nv; cz /= m->nv;
+    float rad = 0;
+    for (int k = 0; k < 3; k++) rad = fmaxf(rad, mx[k] - mn[k]);
+    if (rad < 1e-5f) rad = 1.0f;
+    float yaw = view->yaw * 3.14159265f / 180.0f, pitch = view->pitch * 3.14159265f / 180.0f;
+    float cyaw = cosf(yaw), syaw = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
+    float dist = fmaxf(view->dist, 0.2f) * rad * 1.6f;
+    float fov = 55.0f * 3.14159265f / 180.0f, fl = 1.0f / tanf(fov * 0.5f);
+    float *zb = malloc((size_t)w * h * sizeof(float));
+    if (!zb) { free(ppos); free(pnrm); free(skin); return; }
+    for (int i = 0; i < w * h; i++) zb[i] = 1e30f;
+    /* transformar a espacio vista: rotar alrededor del centro */
+    vtx *vv = calloc(m->nv, sizeof *vv);
+    if (!vv) { free(zb); free(ppos); free(pnrm); free(skin); return; }
+    float panx = view->panx * rad, pany = view->pany * rad;
+    for (uint32_t i = 0; i < m->nv; i++) {
+        float x = ppos[3*i] - cx, y = ppos[3*i+1] - cy, z = ppos[3*i+2] - cz;
+        float x1 = x * cyaw + z * syaw, z1 = -x * syaw + z * cyaw;
+        float y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+        /* camara en +Z mirando a -Z */
+        float vx = x1 - panx * 1.0f, vy = y1 - pany, vz = -(z2 + dist);
+        float nx = pnrm[3*i], ny = pnrm[3*i+1], nz = pnrm[3*i+2];
+        float nx1 = nx * cyaw + nz * syaw, nz1 = -nx * syaw + nz * cyaw;
+        float ny1 = ny * cp - nz1 * sp, nz2 = ny * sp + nz1 * cp;
+        vv[i].x = vx; vv[i].y = vy; vv[i].z = vz; vv[i].w = 1;
+        vv[i].nx = nx1; vv[i].ny = ny1; vv[i].nz = nz2;
+        vv[i].u = m->uv ? m->uv[2*i] : 0; vv[i].v = m->uv ? m->uv[2*i+1] : 0;
+        vv[i].col = m->rgba ? rgba(m->rgba[4*i], m->rgba[4*i+1], m->rgba[4*i+2], m->rgba[4*i+3]) : 0xFFFFFFFFu;
+    }
+    /* proyeccion a pantalla */
+    for (uint32_t i = 0; i < m->nv; i++) {
+        float d = -vv[i].z;
+        if (d < 1e-4f) d = 1e-4f;
+        float ndc_x = (vv[i].x * fl * (h / (float)w)) / d;
+        float ndc_y = (vv[i].y * fl) / d;
+        vv[i].x = (ndc_x * 0.5f + 0.5f) * w;
+        vv[i].y = (0.5f - ndc_y * 0.5f) * h;
+        vv[i].z = d;
+    }
+    int textured = (view->mode & P6M_VIEW_TEXTURE) != 0;
+    int uvdbg = (view->mode & P6M_VIEW_UV) != 0;
+    int wire = (view->mode & P6M_VIEW_WIRE) != 0;
+    /* rasterizar triangulos */
+    for (uint32_t si = 0; si < m->nsec; si++) {
+        const p6m_section *s = &m->sec[si];
+        const p6m_mat *mat = s->mat < m->nmats ? &m->mats[s->mat] : NULL;
+        int ti = mat ? mat->tex : -1;
+        uint32_t start = s->first_index / 3, end = (s->first_index + s->index_count) / 3;
+        if (end > m->nt) end = m->nt;
+        for (uint32_t t = start; t < end; t++) {
+            uint32_t ia = m->idx[3*t], ib = m->idx[3*t+1], ic = m->idx[3*t+2];
+            if (ia >= m->nv || ib >= m->nv || ic >= m->nv) continue;
+            vtx a = vv[ia], b = vv[ib], c = vv[ic];
+            if (!wire) {
+                float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                if (fabsf(area) < 1e-5f) continue;
+                int minx = (int)fmaxf(0, floorf(fminf(a.x, fminf(b.x, c.x))));
+                int maxx = (int)fminf(w - 1, ceilf(fmaxf(a.x, fmaxf(b.x, c.x))));
+                int miny = (int)fmaxf(0, floorf(fminf(a.y, fminf(b.y, c.y))));
+                int maxy = (int)fminf(h - 1, ceilf(fmaxf(a.y, fmaxf(b.y, c.y))));
+                if (minx > maxx || miny > maxy) continue;
+                if (area < 0) { vtx q = b; b = c; c = q; area = -area; }
+                float inv = 1.0f / area;
+                for (int y = miny; y <= maxy; y++) for (int x = minx; x <= maxx; x++) {
+                    float px_ = x + 0.5f, py_ = y + 0.5f;
+                    float w0 = ((b.x - px_) * (c.y - py_) - (b.y - py_) * (c.x - px_));
+                    float w1 = ((c.x - px_) * (a.y - py_) - (c.y - py_) * (a.x - px_));
+                    float w2 = area - w0 - w1;
+                    /* usar formula barycentrica estandar */
+                    w0 = ((b.x - a.x) * (py_ - a.y) - (b.y - a.y) * (px_ - a.x)) / -area;
+                    (void)w1; (void)w2;
+                    /* calcular con edge functions correctamente */
+                    float e0 = (b.x - a.x) * (py_ - a.y) - (b.y - a.y) * (px_ - a.x);
+                    float e1 = (c.x - b.x) * (py_ - b.y) - (c.y - b.y) * (px_ - b.x);
+                    float e2 = (a.x - c.x) * (py_ - c.y) - (a.y - c.y) * (px_ - c.x);
+                    if ((e0 < 0 && e0 > -1e-4f) || (e1 < 0 && e1 > -1e-4f) || (e2 < 0 && e2 > -1e-4f)) continue;
+                    if (e0 < 0 || e1 < 0 || e2 < 0) continue;
+                    float l0 = e1 * inv, l1 = e2 * inv, l2 = e0 * inv;
+                    /* depth: menor d (distancia) es mas cerca */
+                    float d = 1.0f / fmaxf(1e-5f, l0 / a.z + l1 / b.z + l2 / c.z);
+                    size_t o = (size_t)y * w + x;
+                    if (d >= zb[o]) continue;
+                    zb[o] = d;
+                    if (uvdbg) {
+                        float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
+                        float vv_ = (l0 * a.v / a.z + l1 * b.v / b.z + l2 * c.v / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
+                        int cu = (int)floorf(u * 16), cv = (int)floorf(vv_ * 16);
+                        px[o] = rgba((cu & 1) ? 240 : 40, (cv & 1) ? 240 : 40, 180, 255);
+                    } else {
+                        float nx = (a.nx + b.nx + c.nx) / 3, ny = (a.ny + b.ny + c.ny) / 3, nz = (a.nz + b.nz + c.nz) / 3;
+                        float nl = sqrtf(nx*nx + ny*ny + nz*nz); if (nl > 1e-9f) { nx /= nl; ny /= nl; nz /= nl; }
+                        float l = 0.45f + 0.55f * fmaxf(0.0f, nx * -0.35f + ny * 0.55f + nz * -0.75f);
+                        uint32_t vc = rgba((int)(120 * l), (int)(140 * l), (int)(160 * l), 255);
+                        if (textured && mat) {
+                            float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
+                            float vv_ = (l0 * a.v / a.z + l1 * b.v / b.z + l2 * c.v / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
+                            uint32_t tc = texel(m, ti, u, vv_, 0xFFFFFFFFu);
+                            px[o] = rgba((int)((tc & 255) * l), (int)(((tc >> 8) & 255) * l), (int)(((tc >> 16) & 255) * l), 255);
+                        } else if (mat && mat->tex < 0) px[o] = rgba(160, 180, 200, 255);
+                        else px[o] = vc;
+                    }
+                }
+            }
+            if (wire) {
+                uint32_t wc = rgba(230, 230, 80, 255);
+                line_px(px, w, h, zb, a.x, a.y, a.z, b.x, b.y, b.z, wc);
+                line_px(px, w, h, zb, b.x, b.y, b.z, c.x, c.y, c.z, wc);
+                line_px(px, w, h, zb, c.x, c.y, c.z, a.x, a.y, a.z, wc);
+            }
+        }
+    }
+    if (view->mode & P6M_VIEW_NORMALS) {
+        uint32_t col = rgba(90, 230, 255, 255);
+        for (uint32_t i = 0; i < m->nv && i < 4000; i++) {
+            float nlen = rad * 0.08f + 0.001f;
+            float x1 = vv[i].x + vv[i].nx * nlen * 40.0f;
+            float y1 = vv[i].y - vv[i].ny * nlen * 40.0f;
+            line_px(px, w, h, zb, vv[i].x, vv[i].y, vv[i].z, x1, y1, vv[i].z, col);
+        }
+    }
+    if (view->mode & P6M_VIEW_SKELETON) {
+        if (skin && m->nbones) {
+            /* recalcular posiciones de huesos en view/proyeccion */
+            float *glob = malloc((size_t)m->nbones * 16 * sizeof(float));
+            if (glob) {
+                /* recomponer locales igual que make_pose para anim */
+                float *loc = malloc((size_t)m->nbones * 16 * sizeof(float));
+                if (loc) {
+                    for (uint32_t i = 0; i < m->nbones; i++) {
+                        float t[3], q[4], s[3]; memcpy(t, m->bones[i].t, 12); memcpy(q, m->bones[i].r, 16); memcpy(s, m->bones[i].s, 12);
+                        if (view->anim >= 0 && (uint32_t)view->anim < m->nanims) {
+                            const p6m_anim *an = &m->anims[view->anim];
+                            for (uint32_t c = 0; c < an->nch; c++) {
+                                const p6m_chan *ch = &an->ch[c]; if (ch->bone != i) continue;
+                                float o[4]; sample_chan(ch, view->time, o);
+                                if (ch->path == 0) { t[0]=o[0]; t[1]=o[1]; t[2]=o[2]; }
+                                else if (ch->path == 1) { q[0]=o[0]; q[1]=o[1]; q[2]=o[2]; q[3]=o[3]; }
+                                else if (ch->path == 2) { s[0]=o[0]; s[1]=o[1]; s[2]=o[2]; }
+                            }
+                        }
+                        trs(t, q, s, loc + 16*i);
+                    }
+                    for (uint32_t i = 0; i < m->nbones; i++) {
+                        if (m->bones[i].parent == 0xFFFFFFFFu || m->bones[i].parent >= m->nbones) memcpy(glob + 16*i, loc + 16*i, 64);
+                        else mul(glob + 16*i, glob + 16*m->bones[i].parent, loc + 16*i);
+                    }
+                    for (uint32_t i = 0; i < m->nbones; i++) if (m->bones[i].parent < m->nbones) {
+                        float ax, ay, az, bx, by, bz;
+                        xform(glob + 16*i, 0,0,0, &ax,&ay,&az);
+                        xform(glob + 16*m->bones[i].parent, 0,0,0, &bx,&by,&bz);
+                        float wx = ax - cx, wy = ay - cy, wz = az - cz;
+                        float x1 = wx * cyaw + wz * syaw, z1 = -wx * syaw + wz * cyaw;
+                        float y1 = wy * cp - z1 * sp, z2 = wy * sp + z1 * cp;
+                        float vax = x1, vay = y1, vaz = -(z2 + dist);
+                        float ux = bx - cx, uy = by - cy, uz = bz - cz;
+                        float x2 = ux * cyaw + uz * syaw, z2_ = -ux * syaw + uz * cyaw;
+                        float y2 = uy * cp - z2_ * sp, z3 = uy * sp + z2_ * cp;
+                        float vbx = x2, vby = y2, vbz = -(z3 + dist);
+                        if (vaz < -1e-3f && vbz < -1e-3f) {
+                            float d1 = -vaz, d2 = -vbz;
+                            line_px(px, w, h, zb, ((vax*fl*(h/(float)w))/d1*0.5f+0.5f)*w, (0.5f-(vay*fl)/d1*0.5f)*h, d1,
+                                    ((vbx*fl*(h/(float)w))/d2*0.5f+0.5f)*w, (0.5f-(vby*fl)/d2*0.5f)*h, d2, rgba(80,240,120,255));
+                        }
+                    }
+                    free(loc);
+                }
+                free(glob);
+            }
+        }
+    }
+    free(vv); free(zb); free(ppos); free(pnrm); free(skin);
+}

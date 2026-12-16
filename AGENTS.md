@@ -1255,3 +1255,15 @@ en español y entendible para quien juega.
   P6M v1: contenedor con bloques GEOM/MATL/TEX/MORPH/SKEL/SKIN/ANIM, adaptador directo a
   `pes6_ge_mesh`, perfiles de destino cara/pelo/balón/estadio/cuerpo y migración solo lectora
   de P6M1/P6M2/P6MF. Herramientas/visor/validador/comparador usan P6M como único destino.
+
+## P6M Etapa 2: formato unico, importadores y visor (16/12)
+
+- Implementado `runtime/common/p6m.c|h` (P6M v1 con bloques GEOM/MATL/TEX/MORPH/SKEL/ANIM),
+  `p6m_import.c` (P6M, P6M1+P6MF, OBJ, glTF2/GLB; FBX pendiente), `p6m_view.c|h` (render
+  software orbital con texturas/wire/normales/esqueleto/skin/anim/UV) y CLI `tools/p6m/p6m.c`
+  (`info`, `convert`, `render`). Añadido `pes6_png_load_mem` en `png.c|h`.
+- Página nueva `Datos > Modelos 3D` en `runtime/common/launcher.c` con explorador de
+  `mods/models`, visor, arrastre para rotar, botones Vista/Modo/Panel/Anim/Zoom/Convertir;
+  CMake Android/desktop actualizado. Probado en host OBJ, glTF, GLB con textura y P6M1+P6MF;
+  doc `docs/60-p6m-etapa2.md`. Siguiente: Etapa 3 (perfiles de conversión a P6M, migración
+  P6M2, FBX) y después validador/comparador/informe.

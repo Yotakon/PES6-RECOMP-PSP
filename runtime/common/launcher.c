@@ -15,6 +15,8 @@
 #include "patch.h"
 #include "online.h"
 #include "product.h"
+#include "p6m.h"
+#include "p6m_view.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -516,7 +518,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
-       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -540,6 +542,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->n > 1) kind[n++] = ROW_VERSION;
         if (l->mods) kind[n++] = ROW_PATCHES;
         kind[n++] = ROW_CONV;
+        kind[n++] = ROW_MODELS;
         if (l->android) kind[n++] = ROW_CHANNEL;
         break;
     default: break;
@@ -547,7 +550,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_CONV;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_CONV || kind == ROW_MODELS;
 }
 
 
@@ -571,6 +574,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_PADMAP:  return L("Gamepad buttons", "Mando físico");
     case ROW_PATCHES: return L("Patches", "Parches");
     case ROW_CONV:    return L("Conversion", "Conversión");
+    case ROW_MODELS:  return L("3D models", "Modelos 3D");
     case ROW_ONLINE:  return "Online";
     case ROW_VOL:     return L("Volume", "Volumen");
     case ROW_VOLMUS:  return L("Music", "Música");
@@ -607,6 +611,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         return s->channel == CHANNEL_ASK ? 3 : 2;
     case ROW_PAD:      out[0] = L("No", "No"); out[1] = L("Yes", "Sí"); *current = s->pad ? 0 : 1; return 2;
     case ROW_CONV:     out[0] = L("Open", "Abrir"); *current = 0; return 1;
+    case ROW_MODELS:   out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
@@ -647,6 +652,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
     case ROW_CONV:    return L("Convert PC faces/balls or PS2 stadiums to native assets.", "Convierte caras/balones de PC o estadios PS2 a assets nativos.");
+    case ROW_MODELS:  return L("Visor, conversion y validacion de modelos 3D P6M.", "Visor, conversion y validacion de modelos 3D P6M.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
     case ROW_VOL:     return L("Everything the game plays, up to full scale.", "Todo lo que suena en el juego, hasta el máximo.");
     case ROW_VOLMUS:  return L("The menus' music.", "La música de los menús.");
@@ -2344,6 +2350,7 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 }
 
 static void conv_open(pes6_launcher *l);
+static void models_open(pes6_launcher *l);
 
 static int row_act(pes6_launcher *l, int kind) {
     switch (kind) {
@@ -2353,6 +2360,7 @@ static int row_act(pes6_launcher *l, int kind) {
     case ROW_PADMAP:  l->page = 4; l->msel = 0; l->capture = 0; return -1;
     case ROW_ONLINE:  return online_open(l);
     case ROW_CONV:    conv_open(l); return -1;
+    case ROW_MODELS:  models_open(l); return -1;
     default:          return -1;
     }
 }
@@ -2403,8 +2411,12 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 }
 
 /* A finger just put down: on a volume bar it takes hold of it, so the same stroke drags it. */
+static void models_pointer_down(pes6_launcher *l, float tx, float ty);
+static void models_pointer_drag(pes6_launcher *l, float tx, float ty);
+
 void pes6_launcher_press(pes6_launcher *l, float tx, float ty) {
     l->drag_row = 0;
+    if (l->page == 8) { models_pointer_down(l, tx, ty); return; }
     if (l->notice || l->page || !l->cat) return;
     int kind[ROW_KINDS];
     const int nrows = rows(l, kind);
@@ -2421,6 +2433,7 @@ void pes6_launcher_press(pes6_launcher *l, float tx, float ty) {
 
 /* A finger moving with the screen still down: a volume bar follows it. */
 void pes6_launcher_drag(pes6_launcher *l, float tx, float ty) {
+    if (l->page == 8) { models_pointer_drag(l, tx, ty); return; }
     (void)ty;
     if (!l->drag_row) return;
     const float vx0 = VALUE_R + EX + 12 - VALUE_W, bx = vx0 + 8, bw = (float)VALUE_W - 16;
@@ -2824,6 +2837,253 @@ static float notice_btn_x(const pes6_launcher *l, int i) {
     return N_X + (N_W - n * N_BTN_W - (n - 1) * 12) / 2.0f + i * (N_BTN_W + 12);
 }
 
+
+/* ---- pagina Modelos 3D (Datos > Modelos 3D): P6M unico (docs/59) ---------------------------- */
+#include <time.h>
+static struct {
+    char dir[800], names[64][128], selpath[900];
+    int n, sel, first, panel, playing;
+    p6m_model model;
+    int loaded;
+    p6m_view view;
+    char msg[180];
+    uint32_t *buf;
+    int bw, bh;
+    int drag; float lx, ly;
+} M = { .panel = 0, .view = { .yaw = 35, .pitch = -20, .dist = 2.8f, .mode = P6M_VIEW_TEXTURE, .anim = -1, .fps = 30 } };
+
+static int model_ext_ok(const char *n) {
+    const char *e = strrchr(n, '.');
+    return e && (!strcasecmp(e, ".p6m") || !strcasecmp(e, ".mesh") || !strcasecmp(e, ".obj") ||
+                 !strcasecmp(e, ".gltf") || !strcasecmp(e, ".glb"));
+}
+static int model_cmp(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
+static void models_scan(void) {
+    M.n = 0;
+    DIR *d = opendir(M.dir);
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL && M.n < 64) {
+        if (e->d_name[0] == '.' || !model_ext_ok(e->d_name)) continue;
+        struct stat st; char p[1400]; snprintf(p, sizeof p, "%s/%s", M.dir, e->d_name);
+        if (stat(p, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        snprintf(M.names[M.n++], 128, "%s", e->d_name);
+    }
+    closedir(d);
+    qsort(M.names, (size_t)M.n, 128, model_cmp);
+}
+static void models_load(pes6_launcher *l, int i) {
+    if (i < 0 || i >= M.n) return;
+    M.sel = i;
+    char path[1600]; snprintf(path, sizeof path, "%s/%s", M.dir, M.names[i]);
+    if (M.loaded) { p6m_model_free(&M.model); M.loaded = 0; }
+    char err[200] = "";
+    if (p6m_import_file(path, &M.model, err, sizeof err) != 0) {
+        snprintf(M.msg, sizeof M.msg, "%s", err[0] ? err : "error");
+        return;
+    }
+    M.loaded = 1;
+    p6m_view_default(&M.view);
+    M.view.anim = -1; M.playing = 0;
+    snprintf(M.selpath, sizeof M.selpath, "%s", path);
+    snprintf(M.msg, sizeof M.msg, "%s: %u v, %u tri, %u mat, %u tex, %u huesos, %u anim",
+             M.names[i], M.model.nv, M.model.nt, M.model.nmats, M.model.ntex, M.model.nbones, M.model.nanims);
+    (void)l;
+}
+static void models_open(pes6_launcher *l) {
+    l->page = 8;
+    snprintf(M.dir, sizeof M.dir, "%s/mods/models", l->io_root[0] ? l->io_root : ".");
+    mkdir(M.dir, 0755);
+    models_scan();
+    if (!M.n) snprintf(M.msg, sizeof M.msg, "%s", L("Pon modelos (.p6m/.mesh/.obj/.gltf/.glb) en mods/models",
+                                                   "Pon modelos (.p6m/.mesh/.obj/.gltf/.glb) en mods/models"));
+    M.first = 0;
+}
+static void models_convert(pes6_launcher *l) {
+    (void)l;
+    if (!M.loaded) { snprintf(M.msg, sizeof M.msg, "Sin modelo cargado"); return; }
+    char out[1700]; snprintf(out, sizeof out, "%s", M.selpath);
+    char *dot = strrchr(out, '.');
+    if (dot && !strcasecmp(dot, ".p6m")) { snprintf(M.msg, sizeof M.msg, "Ya es P6M"); return; }
+    if (dot) snprintf(dot, sizeof out - (size_t)(dot - out), ".p6m"); else snprintf(out + strlen(out), sizeof out - strlen(out), ".p6m");
+    char err[160] = "";
+    if (p6m_file_save(out, &M.model, err, sizeof err) != 0) snprintf(M.msg, sizeof M.msg, "%s", err);
+    else { snprintf(M.msg, sizeof M.msg, "Convertido a P6M: %s", strrchr(out, '/') ? strrchr(out, '/') + 1 : out); models_scan(); }
+}
+static void models_pointer_down(pes6_launcher *l, float tx, float ty) {
+    (void)l;
+    const float x = tx * CW - 0.5f * EX, y = ty * CH - EY;
+    M.drag = (x >= 146 && x <= 472 && y >= 44 && y <= 220);
+    M.lx = x; M.ly = y;
+}
+static void models_pointer_drag(pes6_launcher *l, float tx, float ty) {
+    (void)l;
+    if (!M.drag) return;
+    const float x = tx * CW - 0.5f * EX, y = ty * CH - EY;
+    M.view.yaw += (x - M.lx) * 0.7f;
+    M.view.pitch += (y - M.ly) * 0.7f;
+    if (M.view.pitch < -89) M.view.pitch = -89; if (M.view.pitch > 89) M.view.pitch = 89;
+    M.lx = x; M.ly = y;
+}
+static void blit_logical(uint32_t *px, float x0, float y0, int sw, int sh, const uint32_t *src) {
+    const int dx = (int)((x0 + OX) * K), dy = (int)((y0 + OY) * K);
+    for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) {
+        uint32_t c = src[y * sw + x];
+        for (int ky = 0; ky < K; ky++) for (int kx = 0; kx < K; kx++) {
+            int qx = dx + x * K + kx, qy = dy + y * K + ky;
+            if (qx >= 0 && qy >= 0 && qx < BW && qy < BH) px[qy * BW + qx] = c;
+        }
+    }
+}
+static const char *view_mode_name(int m) {
+    return m == P6M_VIEW_SOLID ? "Solido" : m == P6M_VIEW_TEXTURE ? "Textura" : m == P6M_VIEW_WIRE ? "Wireframe" :
+           m == P6M_VIEW_NORMALS ? "Normales" : m == P6M_VIEW_SKELETON ? "Esqueleto" : "UV";
+}
+static void models_draw(const pes6_launcher *l, uint32_t *px) {
+    header(px, L("Modelos 3D P6M", "3D Models P6M"));
+    at(0.5f * EX, EY);
+    /* lista de archivos */
+    rrect(px, 8, 46, 134, 176, 5, 0, RAW(22, 26, 34), 0.92f);
+    if (K) {}
+    for (int i = 0; i < 10 && M.first + i < M.n; i++) {
+        int k = M.first + i;
+        const float y = 52 + i * 16;
+        if (k == M.sel) fill(px, 11, (int)y - 1, 128, 15, RAW(190, 150, 30));
+        char nm[28]; snprintf(nm, sizeof nm, "%-26.26s", M.names[k]);
+        text_draw(px, 14, y, nm, &HELP, k == M.sel ? GOLD_INK : CREAM, k == M.sel ? GOLD_INK : CREAM, 0);
+    }
+    if (!M.n) text_draw(px, 14, 56, L("vacio", "vacio"), &HELP, CREAM, CREAM, 0);
+    /* visor */
+    const int vw = 326, vh = 176;
+    if (!M.buf || M.bw != vw || M.bh != vh) { free(M.buf); M.buf = malloc((size_t)vw * vh * 4); M.bw = vw; M.bh = vh; }
+    if (M.buf) {
+        if (M.loaded) {
+            if (M.playing && M.view.anim >= 0 && (uint32_t)M.view.anim < M.model.nanims) {
+                static int tick; tick++;
+                if (tick % 2 == 0) p6m_view_advance(&M.view, &M.model, 1.0f / 30.0f);
+            }
+            p6m_view_render(&M.model, &M.view, M.buf, vw, vh);
+        } else {
+            for (int i = 0; i < vw * vh; i++) M.buf[i] = 0xFF2A2E36u;
+        }
+        blit_logical(px, 146, 46, vw, vh, M.buf);
+    }
+    /* overlay estado */
+    rrect(px, 150, 50, 318, 16, 3, 0, RAW(0, 0, 0), 0.55f);
+    char info[128];
+    if (M.loaded) snprintf(info, sizeof info, "V %u  T %u  M %u  TEX %u  B %u  A %u", M.model.nv, M.model.nt,
+                           M.model.nmats, M.model.ntex, M.model.nbones, M.model.nanims);
+    else snprintf(info, sizeof info, "%s", L("Sin modelo; toca un archivo", "Sin modelo; toca un archivo"));
+    text_draw(px, 154, 54, info, &HELP, CREAM, CREAM, 0);
+    if (M.panel && M.loaded) {
+        rrect(px, 150, 70, 318, 148, 4, 0, RAW(8, 10, 14), 0.88f);
+        float ty = 74;
+        char line[128];
+        if (M.panel == 1) {
+            snprintf(line, sizeof line, "Materiales (%u):", M.model.nmats); text_draw(px, 156, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
+            for (uint32_t i = 0; i < M.model.nmats && i < 8; i++, ty += 11) {
+                snprintf(line, sizeof line, "%u %s tex=%d a=%d/%d", i, M.model.mats[i].name, M.model.mats[i].tex,
+                         M.model.mats[i].atest, M.model.mats[i].atest_ref);
+                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+            }
+            for (uint32_t i = 0; i < M.model.ntex && ty < 212; i++, ty += 11) {
+                snprintf(line, sizeof line, "TEX %u: %dx%d RGBA", i, M.model.tex[i].w, M.model.tex[i].h);
+                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+            }
+        } else if (M.panel == 2) {
+            snprintf(line, sizeof line, "Huesos (%u)  Morphs (%u):", M.model.nbones, M.model.nmorph);
+            text_draw(px, 156, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
+            for (uint32_t i = 0; i < M.model.nbones && i < 10; i++, ty += 11) {
+                snprintf(line, sizeof line, "%u %s padre=%d", i, M.model.bones[i].name,
+                         M.model.bones[i].parent == 0xFFFFFFFFu ? -1 : (int)M.model.bones[i].parent);
+                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+            }
+            for (uint32_t i = 0; i < M.model.nmorph && ty < 212; i++, ty += 62) {
+                snprintf(line, sizeof line, "MORPH %s: %u verts", M.model.morph[i].name, M.model.morph[i].count);
+                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+                if (M.model.morph[i].count && ty < 212) {
+                    snprintf(line, sizeof line, "  V0=(%.1f,%.1f,%.1f)", M.model.morph[i].dv[0], M.model.morph[i].dv[1], M.model.morph[i].dv[2]);
+                    text_draw(px, 156, ty + 11, line, &HELP, CREAM, CREAM, 0);
+                }
+            }
+        } else {
+            snprintf(line, sizeof line, "Animaciones (%u):", M.model.nanims); text_draw(px, 156, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
+            for (uint32_t i = 0; i < M.model.nanims && i < 8; i++, ty += 12) {
+                snprintf(line, sizeof line, "%u %s dur=%.2f canales=%u", i, M.model.anims[i].name, M.model.anims[i].duration, M.model.anims[i].nch);
+                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+            }
+            snprintf(line, sizeof line, "Vista: %s  Modo: %s", view_mode_name(M.view.mode),
+                     M.view.anim < 0 ? "reposo" : "anim"); text_draw(px, 156, ty + 6, line, &HELP, CREAM, CREAM, 0);
+        }
+    }
+    /* botones inferiores */
+    const char *labs[7] = { L("Vista", "Vista"), L("Modo", "Modo"), L("Panel", "Panel"), L("Anim", "Anim"),
+                            L("Zoom+", "Zoom+"), L("Zoom-", "Zoom-"), L("Convertir", "Convertir") };
+    for (int i = 0; i < 7; i++) {
+        const float bx = 6 + i * 67, by = 230;
+        page_button(px, bx, by, 63, 20, labs[i], 0, 1);
+    }
+    if (M.msg[0]) { char sp[64]; snprintf(sp, sizeof sp, "%-60.60s", M.msg); text_draw(px, 8, 254, sp, &HELP, CREAM, CREAM, 1); }
+    if (K && 0) {}
+    (void)l;
+}
+static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
+    const float lx = x - 0.5f * EX, ly = y - EY;
+    if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
+    if (tap && y < 46 && x < 190) { l->page = 0; return -1; }
+    if (pressed & BTN_UP) {
+        if (M.n) { M.sel = (M.sel + M.n - 1) % M.n; models_load(l, M.sel); if (M.sel < M.first) M.first = M.sel; }
+        return -1;
+    }
+    if (pressed & BTN_DOWN) {
+        if (M.n) { M.sel = (M.sel + 1) % M.n; models_load(l, M.sel); if (M.sel >= M.first + 10) M.first = M.sel - 9; }
+        return -1;
+    }
+    if (pressed & BTN_CROSS) { models_load(l, M.sel); return -1; }
+    if (pressed & BTN_LEFT) { M.view.yaw -= 15; return -1; }
+    if (pressed & BTN_RIGHT) { M.view.yaw += 15; return -1; }
+    if (pressed & BTN_TRIANGLE) { p6m_view_preset(&M.view, 0); return -1; }
+    if (pressed & BTN_SQUARE) {
+        int m = M.view.mode;
+        m = m == P6M_VIEW_TEXTURE ? P6M_VIEW_SOLID : m == P6M_VIEW_SOLID ? P6M_VIEW_WIRE :
+            m == P6M_VIEW_WIRE ? P6M_VIEW_NORMALS : m == P6M_VIEW_NORMALS ? P6M_VIEW_SKELETON :
+            m == P6M_VIEW_SKELETON ? P6M_VIEW_UV : P6M_VIEW_TEXTURE;
+        M.view.mode = m;
+        return -1;
+    }
+    if (tap) {
+        if (lx >= 8 && lx <= 142 && ly >= 48 && ly <= 220) {
+            int row = (int)((ly - 52) / 16) + M.first;
+            if (row >= 0 && row < M.n) { M.sel = row; models_load(l, row); }
+            return -1;
+        }
+        if (ly >= 230 && ly <= 252) {
+            int b = (int)((lx - 6) / 67);
+            if (b >= 0 && b < 7) {
+                switch (b) {
+                case 0: { static int pv; pv = (pv + 1) % 4; p6m_view_preset(&M.view, pv); break; }
+                case 1: {
+                    int m = M.view.mode;
+                    m = m == P6M_VIEW_TEXTURE ? P6M_VIEW_SOLID : m == P6M_VIEW_SOLID ? P6M_VIEW_WIRE :
+                        m == P6M_VIEW_WIRE ? P6M_VIEW_NORMALS : m == P6M_VIEW_NORMALS ? P6M_VIEW_SKELETON :
+                        m == P6M_VIEW_SKELETON ? P6M_VIEW_UV : P6M_VIEW_TEXTURE;
+                    M.view.mode = m; break;
+                }
+                case 2: M.panel = (M.panel + 1) % 4; break;
+                case 3: if (M.loaded && M.model.nanims) { if (M.view.anim < 0) { M.view.anim = 0; M.view.time = 0; M.playing = 1; }
+                            else { M.view.anim++; if ((uint32_t)M.view.anim >= M.model.nanims) { M.view.anim = -1; M.playing = 0; } M.view.time = 0; } }
+                        else { snprintf(M.msg, sizeof M.msg, "Sin animaciones"); } break;
+                case 4: M.view.dist *= 0.82f; if (M.view.dist < 0.3f) M.view.dist = 0.3f; break;
+                case 5: M.view.dist *= 1.22f; if (M.view.dist > 12.0f) M.view.dist = 12.0f; break;
+                case 6: models_convert(l); break;
+                }
+            }
+            return -1;
+        }
+    }
+    return -1;
+}
+
 static void notice_draw(const pes6_launcher *l, uint32_t *px) {
     for (size_t i = 0, n = (size_t)BW * (size_t)BH; i < n; i++)       /* the page, dimmed */
         px[i] = ((px[i] >> 2) & 0x003F3F3Fu) | 0xFF000000u;
@@ -2875,6 +3135,8 @@ static int notice_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
 }
 
 static void page_draw(const pes6_launcher *l, uint32_t *px);
+static void models_draw(const pes6_launcher *l, uint32_t *px);
+static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y);
 
 void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
@@ -2886,6 +3148,7 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
 }
 
 static void page_draw(const pes6_launcher *l, uint32_t *px) {
+    if (l->page == 8) { models_draw(l, px); return; }
     if (l->page == 7) { fb_draw(l, px); return; }
     if (l->page == 6) { conv_draw(l, px); return; }
     if (l->page == 5) { about_draw(l, px); return; }
@@ -2955,6 +3218,7 @@ int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, 
         conv_progress(l);
         if (l->conv_running) return -1;
     }
+    if (l->page == 8) return models_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 7) return fb_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 6) return conv_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 5) return about_update(l, pressed, tap, tx * CW, ty * CH);

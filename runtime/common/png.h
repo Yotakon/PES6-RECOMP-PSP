@@ -7,11 +7,13 @@
 #ifndef PES6_PNG_H
 #define PES6_PNG_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* File -> w*h texels, 0xAABBGGRR (the GE's order: red in the low byte), row 0 first.
  * NULL if it cannot be read or decoded ("why" goes to stderr). */
 uint32_t *pes6_png_load(const char *path, int *w, int *h);
+uint32_t *pes6_png_load_mem(const uint8_t *data, size_t len, int *w, int *h);
 
 /* The same; for a palette PNG, *index is also its w*h palette indices (free() it) and `palette`
  * its 256 colours, else *index is NULL. */
