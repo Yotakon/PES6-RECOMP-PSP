@@ -2085,6 +2085,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->tex.w = m->tw; c->tex.h = m->th; c->tex.bufw = m->tw;
         c->tex.fmt = 7;
         c->tex.swizzled = 0;
+        c->tex.clamp_u = 0; c->tex.clamp_v = 0;   /* UV directas de P6M2: repetir (lineas/césped) */
         c->tex.hashed = 0; c->tex.clut_hash = 0; c->tex.sample = 0; c->tex.name = 0;
         c->nmip = 0; c->mip_linear = 0; c->textured = 1;
     }
