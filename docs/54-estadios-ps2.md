@@ -65,9 +65,26 @@ teléfono: `Pro Evolution Soccer 6 (Spain).iso`, misma release):
 
 ## Pendiente
 
-- Enumera solo los 8 estadios PS2 copiados en el `0_text.afs` de PSP; los otros
-  28 de la ISO PS2 (`0_text.afs` de PS2) necesitan añadir lectura del ISO PS2.
+- (Resuelto) los 36 estadios se leen directamente de la ISO PS2; ver la sección final.
 - Clima noche y variantes de lluvia/nieve en el selector (hay archivos PS2 para
   las 6 variantes de cada estadio).
 - El cuantizador de texturas C no es PIL FASTOCTREE: las texturas comprimen algo
   peor (mismo tamaño descomprimido) y la fidelidad de color es aproximada.
+
+
+## Carga directa desde la ISO PS2 (15/12/2026, noche)
+
+- `stadiums.c` busca una fuente de PS2 al arrancar: `PES6_PS2_ISO` (archivo o carpeta) o, por
+  defecto, `/storage/emulated/0/ROMs/ps2`; localiza `Pro Evolution Soccer 6 ... .iso` y lee
+  `0_TEXT.AFS` de la ISO con `assetconv.c` (`pes6_ps2src_*`), solo en lectura.
+- Si hay fuente PS2, el selector muestra los **36** estadios (`PS2 00 Club House` …
+  `PS2 35 Ayase-Nakano Stadium`); al elegir uno se lee su grupo de la ISO, se convierte en
+  memoria con la plantilla 9583 y se sirve como `9583`. No hace falta convertir ni copiar
+  `stad1_main.bin` a `mods/stadiums/`.
+- La tabla de grupos es `PS2_GROUP[estadio*6]` (día despejado), sacada de `SLES_543.62`
+  `0x398F00 & 0xFFFF` (36 × 6 variantes). Comprobado con la ISO real del teléfono:
+  `PES6_PS2_ISO`/carpeta `/storage/emulated/0/ROMs/ps2` → 35/36 estadios convierten dentro del
+  presupuesto (falla `PS2 27 Nangsoh Stadium` por memoria); Nou Camp (`PS2 02 Catalonia
+  Stadium`) sale idéntico al convertido a mano (SHA-256 `2288e74c...`).
+- Si no hay ISO/AFS de PS2, se mantiene el respaldo de los 8 estadios PS2 que trae el
+  `0_text.afs` de PSP.

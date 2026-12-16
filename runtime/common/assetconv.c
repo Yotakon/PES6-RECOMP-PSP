@@ -169,6 +169,8 @@ typedef struct {
     uint32_t n;
 } afs_src;
 
+struct pes6_ps2src { afs_src s; };
+
 static void afs_close(afs_src *s) {
     if (s->is_iso) iso_close(&s->iso);
     else if (s->f) fclose(s->f);
@@ -283,6 +285,7 @@ struct pes6_conv_job {
     char msg[200];
     /* PS2 */
     afs_src src;
+    struct pes6_ps2src *ps2src;
     uint8_t *tmpl; size_t tmpl_len;
     int maps_copied;
     char **maps; int nmaps;
@@ -413,6 +416,92 @@ static int find_ps2_source(const char *dir, char *out, size_t cap, char *err, si
     return 0;
 }
 
+int pes6_ps2src_find(const char *where, char *path, size_t cap, char *err, size_t errlen) {
+    if (!where || !*where) { snprintf(err, errlen, "ruta de PS2 vacia"); return 0; }
+    struct stat st;
+    if (stat(where, &st) == 0 && S_ISREG(st.st_mode)) {
+        snprintf(path, cap, "%s", where);
+        return ends_with_ci(where, ".iso") ? 2 : 1;
+    }
+    return find_ps2_source(where, path, cap, err, errlen);
+}
+
+pes6_ps2src *pes6_ps2src_open(const char *path, char *err, size_t errlen) {
+    pes6_ps2src *w = (pes6_ps2src *)calloc(1, sizeof *w);
+    if (!w) { snprintf(err, errlen, "sin memoria"); return NULL; }
+    int ok = ends_with_ci(path, ".iso") ? afs_open_iso(&w->s, path, err, errlen)
+                                        : afs_open_file(&w->s, path, err, errlen);
+    if (!ok) { free(w); return NULL; }
+    return w;
+}
+
+int pes6_ps2src_entry(const pes6_ps2src *w, uint32_t idx, uint8_t **out, size_t *outlen) {
+    return w ? afs_entry(&w->s, idx, out, outlen) : 0;
+}
+
+void pes6_ps2src_close(pes6_ps2src *w) {
+    if (!w) return;
+    afs_close(&w->s);
+    free(w);
+}
+
+uint8_t *pes6_ps2stad_from_source(pes6_ps2src *w, uint32_t base, const uint8_t *tmpl, size_t tmpl_len,
+                                  size_t *outlen, char *err, size_t errlen) {
+    *outlen = 0;
+    if (!w || !tmpl) { snprintf(err, errlen, "faltan datos"); return NULL; }
+    afs_src *src = &w->s;
+    uint8_t *model = NULL, *pub[8] = {0}, *val = NULL;
+    size_t model_l = 0, pub_l[8] = {0}, val_l = 0;
+    uint8_t *out = NULL;
+    if (!afs_entry(src, base + 8, &model, &model_l)) { snprintf(err, errlen, "no puedo leer el modelo PS2"); goto done; }
+    for (int i = 0; i < 8; i++) afs_entry(src, base + (uint32_t)i, &pub[i], &pub_l[i]);
+    afs_entry(src, base + 10, &val, &val_l);
+    if (!pes6_ps2stad_is_ps2(model, model_l)) { snprintf(err, errlen, "la entrada no es un estadio PS2"); goto done; }
+    static const int lv[][4] = { {2,2,2,1}, {1,1,1,1}, {0,0,0,0} };
+    for (int li = 0; li < 3 && !out; li++) {
+        const uint8_t *pp[4]; size_t pl[4];
+        if (!pub[lv[li][0]]) continue;
+        pp[0] = pub[lv[li][0]]; pl[0] = pub_l[lv[li][0]];
+        pp[1] = pub[4 + lv[li][1]]; pl[1] = pub_l[4 + lv[li][1]];
+        pp[2] = pub[4 + lv[li][2]]; pl[2] = pub_l[4 + lv[li][2]];
+        pp[3] = pub[4 + lv[li][3]]; pl[3] = pub_l[4 + lv[li][3]];
+        if (!pp[1] || !pp[2] || !pp[3]) continue;
+        for (int withval = 1; withval >= 0 && !out; withval--) {
+            pes6_ps2stad_in in;
+            memset(&in, 0, sizeof in);
+            in.ps2 = model; in.ps2_len = model_l; in.tmpl = tmpl; in.tmpl_len = tmpl_len;
+            for (int q = 0; q < 4; q++) { in.publico[q] = pp[q]; in.publico_len[q] = pl[q]; }
+            if (withval && val) { in.vallas = val; in.vallas_len = val_l; }
+            size_t decomp = 0, ol = 0;
+            uint8_t *o = pes6_ps2stad_convert(&in, &ol, &decomp, err, errlen);
+            if (o) { if (ol <= LIM_FILE_PS2 && decomp <= LIM_MEM_PS2) { out = o; *outlen = ol; } else free(o); }
+        }
+    }
+    if (!out) {
+        for (int withval = 1; withval >= 0 && !out; withval--) {
+            pes6_ps2stad_in in;
+            memset(&in, 0, sizeof in);
+            in.ps2 = model; in.ps2_len = model_l; in.tmpl = tmpl; in.tmpl_len = tmpl_len;
+            if (withval && val) { in.vallas = val; in.vallas_len = val_l; }
+            size_t decomp = 0, ol = 0;
+            uint8_t *o = pes6_ps2stad_convert(&in, &ol, &decomp, err, errlen);
+            if (o) { if (ol <= LIM_FILE_PS2 && decomp <= LIM_MEM_PS2) { out = o; *outlen = ol; } else free(o); }
+        }
+    }
+    if (!out) snprintf(err, errlen, "%s", "no cabe en el presupuesto de memoria del juego");
+done:
+    free(model); for (int i = 0; i < 8; i++) free(pub[i]); free(val);
+    return out;
+}
+
+const char *pes6_ps2stad_name(int stadium) {
+    return stadium >= 0 && stadium < 36 ? STAD_NAMES[stadium] : "";
+}
+
+uint32_t pes6_ps2stad_group(int stadium) {
+    return stadium >= 0 && stadium < 36 ? PS2_GROUP[stadium * 6] : 0;
+}
+
 pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir, char *err, size_t errlen) {
     if (err && errlen) err[0] = 0;
     if (!in_dir || !*in_dir || !out_dir || !*out_dir) {
@@ -435,9 +524,9 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
         char path[1200];
         int kind = find_ps2_source(in_dir, path, sizeof path, err, errlen);
         if (!kind) { free(j); return NULL; }
-        if (kind == 1) { if (!afs_open_file(&j->src, path, err, errlen)) { free(j); return NULL; } }
-        else { if (!afs_open_iso(&j->src, path, err, errlen)) { free(j); return NULL; } }
-        if (!read_template_9583(&j->tmpl, &j->tmpl_len, err, errlen)) { afs_close(&j->src); free(j); return NULL; }
+        j->ps2src = pes6_ps2src_open(path, err, errlen);
+        if (!j->ps2src) { free(j); return NULL; }
+        if (!read_template_9583(&j->tmpl, &j->tmpl_len, err, errlen)) { pes6_ps2src_close(j->ps2src); free(j); return NULL; }
         j->total = 36;
         snprintf(j->msg, sizeof j->msg, "Preparando...");
         return j;
@@ -449,67 +538,23 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
 
 /* Un estadio PS2 (variante dia despejado) -> stad1_main.bin de PSP. */
 static int convert_ps2_stadium(pes6_conv_job *j, int s, char *err, size_t errlen) {
-    /* tabla de grupos de SLES_543.62 (0x398F00, 36 estadios x 6 variantes, valor & 0xFFFF) */
-    uint32_t base = PS2_GROUP[s * 6];
-    uint8_t *model = NULL, *pub[8] = {0}, *val = NULL;
-    size_t model_l = 0, pub_l[8] = {0}, val_l = 0;
-    int ok = 0;
-    if (!afs_entry(&j->src, base + 8, &model, &model_l)) { snprintf(err, errlen, "no puedo leer el modelo PS2"); goto done; }
-    for (int i = 0; i < 8; i++) afs_entry(&j->src, base + (uint32_t)i, &pub[i], &pub_l[i]);
-    afs_entry(&j->src, base + 10, &val, &val_l);
-    if (!pes6_ps2stad_is_ps2(model, model_l)) { snprintf(err, errlen, "la entrada no es un estadio PS2"); goto done; }
-    static const int lv[][4] = { {2,2,2,1}, {1,1,1,1}, {0,0,0,0} };
-    uint8_t *out = NULL; size_t outlen = 0;
-    for (int li = 0; li < 3 && !out; li++) {
-        const uint8_t *pp[4]; size_t pl[4];
-        int e0 = lv[li][0];
-        if (!pub[e0]) continue;
-        pp[0] = pub[e0]; pl[0] = pub_l[e0];
-        /* publico: local esta en base+4+nivel; se leen las 8 entradas y se eligen */
-        pp[1] = pub[4 + lv[li][1]]; pl[1] = pub_l[4 + lv[li][1]];
-        pp[2] = pub[4 + lv[li][2]]; pl[2] = pub_l[4 + lv[li][2]];
-        pp[3] = pub[4 + lv[li][3]]; pl[3] = pub_l[4 + lv[li][3]];
-        if (!pp[1] || !pp[2] || !pp[3]) continue;
-        for (int withval = 1; withval >= 0 && !out; withval--) {
-            pes6_ps2stad_in in;
-            memset(&in, 0, sizeof in);
-            in.ps2 = model; in.ps2_len = model_l; in.tmpl = j->tmpl; in.tmpl_len = j->tmpl_len;
-            for (int q = 0; q < 4; q++) { in.publico[q] = pp[q]; in.publico_len[q] = pl[q]; }
-            if (withval && val) { in.vallas = val; in.vallas_len = val_l; }
-            size_t decomp = 0;
-            uint8_t *o = pes6_ps2stad_convert(&in, &outlen, &decomp, err, errlen);
-            if (o) { if (outlen <= LIM_FILE_PS2 && decomp <= LIM_MEM_PS2) out = o; else free(o); }
-        }
-    }
-    if (!out) {
-        for (int withval = 1; withval >= 0 && !out; withval--) {
-            pes6_ps2stad_in in;
-            memset(&in, 0, sizeof in);
-            in.ps2 = model; in.ps2_len = model_l; in.tmpl = j->tmpl; in.tmpl_len = j->tmpl_len;
-            if (withval && val) { in.vallas = val; in.vallas_len = val_l; }
-            size_t decomp = 0;
-            uint8_t *o = pes6_ps2stad_convert(&in, &outlen, &decomp, err, errlen);
-            if (o) { if (outlen <= LIM_FILE_PS2 && decomp <= LIM_MEM_PS2) out = o; else free(o); }
-        }
-    }
-    if (out) {
-        char dir[1200], path[1400];
-        const char *base = strrchr(j->out, '/');
-        base = base ? base + 1 : j->out;
-        if (!strcasecmp(base, "stadiums")) snprintf(dir, sizeof dir, "%s/PS2 %02d %s/1_day_fine", j->out, s, STAD_NAMES[s]);
-        else snprintf(dir, sizeof dir, "%s/stadiums/PS2 %02d %s/1_day_fine", j->out, s, STAD_NAMES[s]);
-        mkdir_p(dir);
-        snprintf(path, sizeof path, "%s/stad1_main.bin", dir);
-        FILE *f = fopen(path, "wb");
-        int wr = f && fwrite(out, 1, outlen, f) == outlen;
-        if (f && fclose(f) != 0) wr = 0;
-        if (wr) ok = 1;
-        else snprintf(err, errlen, "no puedo escribir %s", path);
-        free(out);
-    }
-done:
-    free(model); for (int i = 0; i < 8; i++) free(pub[i]); free(val);
-    return ok;
+    char dir[1200], path[1400];
+    const char *base = strrchr(j->out, '/');
+    base = base ? base + 1 : j->out;
+    if (!strcasecmp(base, "stadiums")) snprintf(dir, sizeof dir, "%s/PS2 %02d %s/1_day_fine", j->out, s, STAD_NAMES[s]);
+    else snprintf(dir, sizeof dir, "%s/stadiums/PS2 %02d %s/1_day_fine", j->out, s, STAD_NAMES[s]);
+    uint32_t grp = PS2_GROUP[s * 6];
+    size_t outlen = 0;
+    uint8_t *out = pes6_ps2stad_from_source((pes6_ps2src *)j->ps2src, grp, j->tmpl, j->tmpl_len, &outlen, err, errlen);
+    if (!out) return 0;
+    mkdir_p(dir);
+    snprintf(path, sizeof path, "%s/stad1_main.bin", dir);
+    FILE *f = fopen(path, "wb");
+    int wr = f && fwrite(out, 1, outlen, f) == outlen;
+    if (f && fclose(f) != 0) wr = 0;
+    if (!wr) snprintf(err, errlen, "no puedo escribir %s", path);
+    free(out);
+    return wr;
 }
 
 int pes6_conv_step(pes6_conv_job *j) {
@@ -579,6 +624,6 @@ void pes6_conv_free(pes6_conv_job *j) {
     for (int i = 0; i < j->nmaps; i++) free(j->maps[i]);
     free(j->maps);
     free(j->tmpl);
-    afs_close(&j->src);
+    pes6_ps2src_close(j->ps2src);
     free(j);
 }

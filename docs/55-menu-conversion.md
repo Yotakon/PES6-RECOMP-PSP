@@ -31,10 +31,8 @@ previo: **Datos > Conversión** (`runtime/common/launcher.c`, `runtime/common/as
 
 ## Nou Camp (Catalonia Stadium) de prueba
 
-Convertido directamente de la ISO/`0_text.afs` de PS2 (entrada modelo 7609, grupo 7601,
-vallas 7611) y dejado en el banco de assets del teléfono:
-
-`/storage/emulated/0/PES6Recomp/mods/stadiums/PS2 02 Catalonia Stadium/1_day_fine/stad1_main.bin`
-
-303 104 B, 21 ranuras, 0 degenerados/NaN/índices fuera; triángulos, cajas y áreas
-verificados contra la entrada PS2 7609.
+Para la prueba se convirtio desde la ISO/`0_text.afs` de PS2 (entrada modelo 7609,
+grupo 7601, vallas 7611): 303 104 B, 21 ranuras, 0 degenerados/NaN/indices fuera;
+triangulos, cajas y areas verificados contra la entrada PS2 7609. Despues se retiro el
+archivo convertido de `mods/stadiums/`: ahora el port carga `PS2 02 Catalonia Stadium`
+directamente de la ISO PS2 (ver `docs/54`).

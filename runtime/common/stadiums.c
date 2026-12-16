@@ -10,6 +10,7 @@
  * estadios de PS2 que trae el 0_text.afs de PSP en las entradas 9061+11k (día despejado). */
 #include "stadiums.h"
 
+#include "assetconv.h"
 #include "kserv.h"
 #include "ps2stad.h"
 
@@ -36,13 +37,15 @@
 typedef struct {
     char name[96];
     char file[800];
-    int kind;                    /* 0 mod (PSP o PS2 se detecta al servir), 1 estadio PS2 del disco PSP */
+    int kind;                    /* 0 mod, 1 estadio PS2 del disco PSP, 2 estadio PS2 de la ISO/AFS de PS2 */
     int entry, pubbase, valentry;
     uint32_t len;                /* 0: no cargado aun */
 } stad;
 
 static struct {
     char root[600];
+    char ps2_path[900];
+    pes6_ps2src *ps2src;
     stad st[MAX_STADIUMS];
     int n, sel, applied;         /* -1: the game's own */
 } S = { .sel = -1, .applied = -1 };
@@ -91,11 +94,6 @@ static int disc_has_entry(int idx) {
     return h[4] | h[5] | h[6] | h[7];
 }
 
-static const char *const PS2_NAMES[8] = {
-    "PS2 28 Kanji Dome", "PS2 29 Dietro Monte Stadium", "PS2 30 Porto Folio", "PS2 31 Queens land Park",
-    "PS2 32 Haze Hills", "PS2 33 Kusunoki-Mihama Stadium", "PS2 34 Occhio Del Mar", "PS2 35 Ayase-Nakano Stadium"
-};
-
 int pes6_stadiums_init(const char *root) {
     char dir[700], path[800];
     snprintf(S.root, sizeof S.root, "%s", root);
@@ -103,7 +101,7 @@ int pes6_stadiums_init(const char *root) {
     DIR *d = opendir(dir);
     struct dirent *e;
     S.n = 0;
-    while (d && (e = readdir(d)) && S.n < MAX_STADIUMS - 8) {
+    while (d && (e = readdir(d)) && S.n < MAX_STADIUMS - 36) {
         if (e->d_name[0] == '.' || strlen(e->d_name) >= sizeof S.st[0].name) continue;
         snprintf(path, sizeof path, "%s/%s/stad1_main.bin", dir, e->d_name);
         if (size_of(path) <= 0) snprintf(path, sizeof path, "%s/%s/1_day_fine/stad1_main.bin", dir, e->d_name);
@@ -115,17 +113,33 @@ int pes6_stadiums_init(const char *root) {
         q->kind = 0;
     }
     if (d) closedir(d);
-    /* los 8 estadios de PS2 que trae el 0_text.afs de PSP (entradas 9061+11k, copias de las de PS2) */
-    if (disc_has_entry(9061) && disc_has_entry(9583)) {
-        for (int s = 0; s < 8 && S.n < MAX_STADIUMS; s++) {
-            if (!disc_has_entry(9061 + 66 * s)) continue;
-            stad *q = &S.st[S.n++];
-            memset(q, 0, sizeof *q);
-            snprintf(q->name, sizeof q->name, "%s", PS2_NAMES[s]);
-            q->kind = 1;
-            q->entry = 9061 + 66 * s;        /* modelo PS2 de la variante dia despejado */
-            q->pubbase = 9053 + 66 * s;      /* grupo de 11: publico base */
-            q->valentry = 9063 + 66 * s;     /* vallas */
+    /* Estadios de PS2: primero la ISO/0_text.afs de PS2 si esta accesible (36 estadios, lectura
+     * directa en serve()); si no, los 8 que trae el 0_text.afs de PSP (entradas 9061+11k). */
+    {
+        char ppath[900], perr[160] = "";
+        const char *penv = getenv("PES6_PS2_ISO");
+        const char *where = penv && *penv ? penv : "/storage/emulated/0/ROMs/ps2";
+        const int pkind = pes6_ps2src_find(where, ppath, sizeof ppath, perr, sizeof perr);
+        if (pkind) {
+            snprintf(S.ps2_path, sizeof S.ps2_path, "%s", ppath);
+            for (int s = 0; s < 36 && S.n < MAX_STADIUMS; s++) {
+                stad *q = &S.st[S.n++];
+                memset(q, 0, sizeof *q);
+                snprintf(q->name, sizeof q->name, "PS2 %02d %s", s, pes6_ps2stad_name(s));
+                q->kind = 2;
+                q->entry = (int)pes6_ps2stad_group(s);
+            }
+        } else if (disc_has_entry(9061) && disc_has_entry(9583)) {
+            for (int s = 0; s < 8 && S.n < MAX_STADIUMS; s++) {
+                if (!disc_has_entry(9061 + 66 * s)) continue;
+                stad *q = &S.st[S.n++];
+                memset(q, 0, sizeof *q);
+                snprintf(q->name, sizeof q->name, "PS2 %02d %s", 28 + s, pes6_ps2stad_name(28 + s));
+                q->kind = 1;
+                q->entry = 9061 + 66 * s;
+                q->pubbase = 9053 + 66 * s;
+                q->valentry = 9063 + 66 * s;
+            }
         }
     }
     qsort(S.st, (size_t)S.n, sizeof S.st[0], by_name);
@@ -230,6 +244,27 @@ static uint8_t *convert_disc(const stad *q, size_t *outlen) {
     return res;
 }
 
+/* Convierte un estadio PS2 leido directamente de la ISO/0_text.afs de PS2 (kind 2). */
+static uint8_t *convert_ps2iso(const stad *q, size_t *outlen) {
+    size_t tmpl_len = 0;
+    uint8_t *tmpl = tmpl_9583(&tmpl_len);
+    if (!tmpl) return NULL;
+    if (!S.ps2src) {
+        char err[160] = "";
+        S.ps2src = pes6_ps2src_open(S.ps2_path, err, sizeof err);
+        if (!S.ps2src) {
+            fprintf(stderr, "[stadiums] PS2 ISO: %s\n", err[0] ? err : "no se pudo abrir");
+            return NULL;
+        }
+    }
+    char err[200] = "";
+    size_t olen = 0;
+    uint8_t *o = pes6_ps2stad_from_source(S.ps2src, (uint32_t)q->entry, tmpl, tmpl_len, &olen, err, sizeof err);
+    if (!o) { fprintf(stderr, "[stadiums] PS2 %s: %s\n", q->name, err[0] ? err : "no se pudo convertir"); return NULL; }
+    *outlen = olen;
+    return o;
+}
+
 /* Stadium i's file as virtual sectors of its own, loaded the first time; the package of zeros,
  * which the game discards to read the loose 9583, after the last one. */
 static int serve(int i) {
@@ -238,14 +273,15 @@ static int serve(int i) {
     if (q->len) return 1;
     uint8_t *data = NULL, *conv = NULL;
     size_t len = 0, convlen = 0;
-    if (q->kind == 1) {
-        conv = convert_disc(q, &convlen);
+    if (q->kind == 1 || q->kind == 2) {
+        conv = q->kind == 1 ? convert_disc(q, &convlen) : convert_ps2iso(q, &convlen);
         if (!conv || convlen > PACK_BYTES) { free(conv); return 0; }
         data = conv; len = convlen;
         const int ok = psp_io_disc_virtual(VLBN(i), data, (uint32_t)len) == 0;
         free(data);
         if (!ok) return 0;
         q->len = (uint32_t)len;
+        if (q->kind == 2) fprintf(stderr, "[stadiums] PS2 ISO %s: %zu B\n", q->name, len);
         return 1;
     }
     const long flen = size_of(q->file);

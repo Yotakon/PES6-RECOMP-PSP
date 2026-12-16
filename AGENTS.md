@@ -1148,3 +1148,13 @@ en español y entendible para quien juega.
 - Nou Camp (`PS2 02 Catalonia Stadium`, entrada PS2 7609) convertido y dejado en
   `/storage/emulated/0/PES6Recomp/mods/stadiums/PS2 02 Catalonia Stadium/1_day_fine/stad1_main.bin`
   (303 104 B) para la prueba.
+
+## Estadios PS2 directos de la ISO (15/12, noche)
+
+- `stadiums.c` detecta la ISO/`0_text.afs` PS2 (`PES6_PS2_ISO` o `/storage/emulated/0/ROMs/ps2`)
+  y lista los 36 estadios (`PS2 00`…`35`); `serve()` lee el grupo de la ISO y convierte en memoria
+  a `9583` con template del disco PSP (sin archivos convertidos en `mods/stadiums`). Respaldo: los
+  8 del `0_text.afs` de PSP. Nou Camp (grupo 7601/modelo 7609) verificado idéntico al convertido
+  (SHA-256 `2288e74c701987f8181bd3a8930568d2c6f8c661cb2c61ee9e397bcf4ae874af`).
+- La conversion completa de 36 desde ISO tarda unos 33 s en el teléfono; 35/36 caben en memoria
+  (falla `PS2 27 Nangsoh Stadium`). El archivo convertido de prueba se retiró de `mods/stadiums`.
