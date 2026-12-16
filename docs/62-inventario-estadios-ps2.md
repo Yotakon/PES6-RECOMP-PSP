@@ -150,3 +150,37 @@ GE no mezcla alfa en las mallas de escena, asi que se dibujaban opacas (blanco o
   `t0150` y `t0180` muestran el circulo central, linea media, areas de penalti, lineas de
   banda/fondo y el cesped repetido completos, sin artefactos; el pack nuevo sigue en
   `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`.
+
+## GS dump real de PS2 y estado de las lineas (16/12/2026, noche)
+
+- Captura de ARMSX2 (`SLES-54362`, PES6 PAL, estadio Nou Camp de noche): 4 frames de
+  640x480, 236 grupos de vertices por frame. Herramienta nueva
+  `tools/ps2/gsdump_inspect.py` (`info` / `draws`, soporta `.gs` y `.gs.zst`): decodifica
+  cabecera, estado congelado, bloque de registros privados y paquetes GIF; resume
+  PRIM/TEX0/TEX1/CLAMP/TEST/ALPHA/FRAME/ZBUF, color, ST y caja en pantalla por draw.
+- **Lineas `0x2711`** (draw `g021`, TBP `0x2BE0`, CLUT `0x3DF8`, 128x128 PSMT8, 1066
+  vertices): `PRIM=0x7C` (triangle strip, TME/ABE/FGE/IIP), `TEX0` TCC=1 TFX=0 CLD=1,
+  `TEX1` LCM=1 MXL=0 **MMAG=1 MMIN=1 (bilineal)**, `CLAMP` repeat, `TEST` ATE=1
+  ATST=GREATER AREF=0 AFAIL=KEEP ZTE=1 **ZTST=ALWAYS**, `ALPHA=0x44` (source-over
+  `(Cs-Cd)*As/128+Cd`), color de vertice `0x80808070`. Los decales `0x2714` (TBP
+  `0x2C20`, CLUT `0x3DFC`) y `0x2715` (TBP `0x2C60`, CLUT `0x3E00`) tienen el mismo
+  estado: bilineal, ZTST=ALWAYS, ALPHA=0x44 y repeticion. La paleta `0x2711` tiene alfa
+  crudo 18/26/32 (0..128) y el vertice alfa 112/128: por eso en PS2 las lineas son
+  tenues y continuas, no blancas opacas.
+- **Consecuencia en el runtime:** `ge.c`/`p6mesh.c` marcan las capas de suelo
+  (lineas/desgaste, alfa real y `y=0`) como `ground_decal`: se dibujan con mezcla
+  source-over, sin z-test ni escritura de profundidad (ZTST=ALWAYS), y todas las texturas
+  P6M2 usan filtrado bilineal como el GS. Ademas GL y Vulkan pasan a profundidad de 16
+  bits (como software/PS2) para eliminar el z-fighting de capas coplanares.
+- **Texturas ausentes y publico:** el frame real de PS2 (variante noche) dibuja 14
+  texturas de estadio del paquete (0x2710, 0x2711, 0x2714, 0x2715, 0x2718, 0x271b, 0x272f,
+  0x2733, 0x2735, 0x273b, 0x2742, 0x274e, 0x274f, 0x2750); las 58 IDs ausentes del disco
+  (publico 0x2774.., 0x27d8.., vallas 0x283c..) **no se dibujan** en el GS (sus secciones
+  se omiten), y las texturas de `base+0..7` (publico) tampoco aparecen en los draws de
+  estadio de ese frame. Sustituir
+  esas IDs por texturas genericas (0x2737/0x2738/avisos) llenaba las gradas de superficies
+  y geometria que la PS2 no muestra y hacia que el modelo no coincidiera con el estadio
+  real; se retira el fallback y se dibujan solo los slots 8 (principal), 11 (base+9) y
+  9/10 (vallas) con sus texturas existentes. El dump tambien confirma que 0x274f/0x2750
+  (redes/banderines) los dibuja codigo del juego, no los modelos P6M2.
+- Prueba CI del estado corregido: ver `docs/58-escena-nativa.md` / artefacto del run.
