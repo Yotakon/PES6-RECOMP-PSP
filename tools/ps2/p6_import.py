@@ -365,7 +365,8 @@ def decode_stadium_chunk(m, c, s):
             colors.extend(cols)
             if luz is None:
                 g = min(255, int(round(2 * sum(c[0] for c in cols) / len(cols))))
-                luz = (g, g, g, 255)
+                a = min(255, int(round(2 * sum(c[3] for c in cols) / len(cols))))
+                luz = (g, g, g, a)
     # Sombras/decales del estadio (V4-8 RGBA): color negro con alfa, o alfa 0. Sin mezcla alfa
     # en el GE se dibujarian como manchas blancas/negras opacas; se marcan para omitirlas.
     overlay = False

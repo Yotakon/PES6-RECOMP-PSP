@@ -5,7 +5,7 @@
  * change as little as possible. The front half -- gl_draw: vertices, state, command merging, the
  * widescreen stretch, gl_settle_opaque -- is the one of ge_gl.c unchanged. The back half is Vulkan:
  *
- *   targets     a VkImage (RGBA8) + a D32 depth image + a framebuffer per guest framebuffer address; one
+ *   targets     a VkImage (RGBA8) + a D16 depth image + a framebuffer per guest framebuffer address; one
  *               render pass (LOAD/STORE) for all of them; a pass per run of commands on one target
  *   pipelines   made on demand, keyed by blend / depth / mask / shader variant; viewport, scissor and the
  *               blend constant are dynamic. ATEST and FAST_MOD are specialization constants.
@@ -603,7 +603,7 @@ static int vk_ensure(VkBuffer *b, VkDeviceMemory *m, void **map, VkDeviceSize *h
 }
 
 #define COLOR_FMT VK_FORMAT_R8G8B8A8_UNORM
-#define DEPTH_FMT VK_FORMAT_D32_SFLOAT
+#define DEPTH_FMT VK_FORMAT_D16_UNORM
 
 static int gl_make_target(gl_target *t, int w, int h) {
     memset(t, 0, sizeof *t);

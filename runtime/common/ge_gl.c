@@ -186,7 +186,7 @@ static void gl_make_target(GLuint *fbo, GLuint *color, GLuint *depth, int w, int
     if (depth) {
         glGenRenderbuffers(1, depth);
         glBindRenderbuffer(GL_RENDERBUFFER, *depth);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, *depth);
     }
     glClearColor(0, 0, 0, 1);
