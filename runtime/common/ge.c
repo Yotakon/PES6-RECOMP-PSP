@@ -2147,6 +2147,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     f.pos = 3; f.pos_off = 0;
     f.tc = 3;  f.tc_off = 12;
     f.nrm = 3; f.nrm_off = 20;
+    if (m->col) { f.col = 7; f.col_off = 32; f.size = 36; }
     const int skinned = m->wt && m->batch && m->nbatch;
     float bones_saved[8 * 12];
     if (skinned) {
@@ -2248,7 +2249,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 const float y1 = y * cx - z * sx_, z1 = y * sx_ + z * cx;
                 const float x2 = x * cy + z1 * sy_, z2 = -x * sy_ + z1 * cy;
                 const float x3 = x2 * cz - y1 * sz, y3 = x2 * sz + y1 * cz;
-                float buf[8];
+                float buf[9];
                 buf[0] = x3 * mscale + g_mesh_off[0];
                 buf[1] = y3 * mscale + g_mesh_off[1];
                 buf[2] = z2 * mscale + g_mesh_off[2];
@@ -2257,6 +2258,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 buf[3] = game || m->game_uv ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
                 buf[4] = game || m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
                 buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];
+                if (m->col) memcpy((uint8_t *)buf + 32, &m->col[i], 4);
                 vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
                 if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
             }
@@ -2288,6 +2290,10 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 
 #define OVERLAY_MAX 3072
 static pes6_ge_overlay_fn g_overlay;
+static pes6_ge_scene_fn g_scene_mesh;
+static float g_scene_world[12];
+static int g_scene_world_on;
+void pes6_ge_set_scene(pes6_ge_scene_fn fn) { g_scene_mesh = fn; }
 #define OVERLAY_CAMS 8
 static struct {
     int n, cam;                        /* matrices seen this frame; the one picked */
@@ -2317,10 +2323,13 @@ static void overlay_mark(uint32_t verts) {
 }
 
 /* view * world (both 4x3, columns first) */
-static void overlay_camera(float out[12]) {
+static int overlay_best(void) {
     int best = 0;
     for (int i = 1; i < g_ov.n; i++)
         if (g_ov.m[i].verts > g_ov.m[best].verts) best = i;
+    return best;
+}
+static void overlay_camera_idx(int best, float out[12]) {
     const float *W = g_ov.m[best].world, *V = g_ov.m[best].view;
     for (int c = 0; c < 4; c++)
         for (int r = 0; r < 3; r++)
@@ -2328,11 +2337,55 @@ static void overlay_camera(float out[12]) {
                              (c == 3 ? V[r + 9] : 0.0f);
 }
 
+/* Dibuja las mallas P6PAK del estadio nativo con la camara de la escena. */
+static void scene_mesh_draw(int best, const float camera[12]) {
+    if (!g_scene_mesh) return;
+    int count = 0;
+    const pes6_ge_mesh *list = g_scene_mesh(camera, &count);
+    if (!list || count <= 0) { g_scene_world_on = 0; return; }
+    memcpy(g_scene_world, g_ov.m[best].world, sizeof g_scene_world);
+    g_scene_world_on = 1;
+
+    static uint32_t cmd[256];
+    float world[12], view[12], proj[16];
+    memcpy(cmd, S.cmd, sizeof cmd);
+    memcpy(world, S.world, sizeof world);
+    memcpy(view, S.view, sizeof view);
+    memcpy(proj, S.proj, sizeof proj);
+
+    memcpy(S.cmd, g_ov.cmd, sizeof g_ov.cmd);
+    memcpy(S.view, camera, sizeof S.view);
+    memcpy(S.proj, g_ov.proj, sizeof g_ov.proj);
+    memset(S.world, 0, sizeof S.world);
+    S.world[0] = S.world[4] = S.world[8] = 1.0f;
+    S.cmd[C_CULLENABLE] = 0;
+    S.cmd[C_LIGHTING] = 0;                     /* color horneado en P6M2 */
+    S.cmd[C_MATAMBIENT] = 0xFFFFFFu;
+    S.cmd[C_MATALPHA] = 0xFFu;
+    S.cmd[C_TEXSCALEU] = S.cmd[C_TEXSCALEV] = 0x3F8000u;   /* UV de P6M2 directas */
+    S.cmd[C_TEXOFFSETU] = S.cmd[C_TEXOFFSETV] = 0;
+
+    draw_ctx c;
+    if (draw_setup(&c)) {
+        c.clear = 0; c.textured = 1; c.atest = 0; c.blend = 0; c.fog = 0; c.gouraud = 1;
+        c.nmip = 0; c.min_linear = 0; c.linear = 0;
+        c.ztest = 1; c.zwrite = 1; c.ztest_func = 7;   /* GEQUAL: mayor z es mas cerca */
+        for (int i = 0; i < count; i++) mesh_draw(&list[i], &c, -1);
+    }
+    memcpy(S.cmd, cmd, sizeof cmd);
+    memcpy(S.world, world, sizeof world);
+    memcpy(S.view, view, sizeof view);
+    memcpy(S.proj, proj, sizeof proj);
+}
+
 static void overlay_draw(void) {
     static pes6_ge_pt pts[OVERLAY_MAX];
     float camera[12];
-    overlay_camera(camera);
+    const int best = overlay_best();
+    overlay_camera_idx(best, camera);
+    scene_mesh_draw(best, camera);
     g_ov.n = 0;
+    if (!g_overlay) return;
     const int count = g_overlay(camera, pts, OVERLAY_MAX);
     if (count < 3) return;
 
@@ -2344,7 +2397,7 @@ static void overlay_draw(void) {
     memcpy(proj, S.proj, sizeof proj);
 
     memcpy(S.cmd, g_ov.cmd, sizeof g_ov.cmd);
-    memcpy(S.view, camera, sizeof camera);
+    memcpy(S.view, camera, sizeof S.view);
     memcpy(S.proj, g_ov.proj, sizeof g_ov.proj);
     memset(S.world, 0, sizeof S.world);       /* camera is already view * world */
     S.world[0] = S.world[4] = S.world[8] = 1.0f;
@@ -2470,7 +2523,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     g_stats.prims_by_type[type]++;
     g_stats.vertices += count;
 
-    if (g_overlay) {
+    if (g_overlay || g_scene_mesh) {
         if (f.through) {
             if (g_ov.n && !(S.cmd[C_CLEARMODE] & 1) && S.cmd[C_FBP] == g_ov.cmd[C_FBP]) overlay_draw();
         } else if (!f.wt && S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {   /* static, in perspective */
@@ -2628,6 +2681,12 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1;
             g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
             g_mesh_node = g_node; g_mesh_skipped = 0; }
+
+        /* Estadio nativo P6PAK (p6mesh.c): la geometria estatica del juego con la misma
+         * matriz world que el estadio sustituido no se dibuja; ya va en scene_mesh_draw. */
+        if (drawable && !sub && !f.through && !f.wt && !c.clear && g_scene_world_on &&
+            !memcmp(S.world, g_scene_world, sizeof g_scene_world))
+            drawable = 0;
 
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
          * vertices en CPU para descartarlos despues. */

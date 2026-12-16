@@ -116,6 +116,7 @@ typedef struct pes6_ge_mesh {
     const float *v;
     uint32_t nv, nt;
     const uint32_t *idx;     /* 3 indices per triangle */
+    const uint32_t *col;     /* color por vertice (0xAABBGGRR) del atlas, o NULL */
     const uint32_t *px;      /* RGBA texels (0xAABBGGRR) or NULL to keep the game's */
     int tw, th;
     float scale;             /* 0 = la de siempre (1/32768, vertices en unidades crudas del juego);
@@ -135,6 +136,12 @@ typedef struct pes6_ge_mesh {
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
+/* Escena 3D nativa (Fase 2, p6mesh.c): tras dibujar la escena del juego y antes del
+ * HUD, el GE pide las mallas P6PAK del estadio nativo y las dibuja con la camara
+ * del juego (view*world), textura P6TX y profundidad. Las primitivas estaticas del
+ * juego con esa misma matriz world se omiten para no duplicar el estadio. */
+typedef const pes6_ge_mesh *(*pes6_ge_scene_fn)(const float camera[12], int *count);
+void pes6_ge_set_scene(pes6_ge_scene_fn fn);
 /* Cuerpos de jugador (ps2body.c). Se pregunta en cada primitiva texturada con huesos; si devuelve 1
  * la primitiva del juego no se dibuja y en su lugar va *mesh (o nada, si es NULL). No usa el ocultado
  * "hasta el modelo siguiente" de las mallas de mods: ese escondia al resto de jugadores. */

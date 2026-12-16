@@ -28,7 +28,7 @@ import struct
 import sys
 import zlib
 
-MAGIC_PAK = 0x4B415036   # "P6PK"
+MAGIC_PAK = 0x4B503650   # "P6PK" little-endian
 MAGIC_MESH = b"P6M2"
 MAGIC_TEX = b"P6TX"
 TYPE_TEX, TYPE_MESH = 1, 2

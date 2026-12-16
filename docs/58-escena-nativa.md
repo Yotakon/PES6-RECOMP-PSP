@@ -1,0 +1,45 @@
+# 58 — Fase 2: escena nativa P6PAK en la GE (15/12/2026)
+
+Estado: **implementado** el puente `P6PAK -> pes6_ge_mesh` y el dibujado en el GE nativo
+con la camara del juego; falta probarlo en el dispositivo.
+
+## Qué hace
+
+- `runtime/common/p6mesh.c|h`: carga del banco `assets/*.p6pak` los slots del estadio
+  (8 principal, 0..7 publico, 9..10 vallas), agrupa las secciones `P6M2` por textura
+  `P6TX` (menos llamadas al GE) y crea `pes6_ge_mesh` con vertices de 8 floats, indices
+  u32, color por vertice `rgba` de P6M2 (`col`, horneado de PS2) y textura decodificada.
+  Si una textura no esta en el pack se omite el grupo (no se tapan zonas con blanco).
+- `ge.h`/`ge.c`:
+  - `pes6_ge_mesh.col`: color por vertice opcional (`0xAABBGGRR`); `mesh_draw` lo mete
+    como `VCOLOR` (formato 7) y con `C_LIGHTING=0` se usa tal cual.
+  - `pes6_ge_set_scene(fn)`: callback de escena. Al pasar de 3D a 2D (primer primitivo
+    `through`), `scene_mesh_draw()` toma la camara dominante (`view * world`), fija
+    mundo identidad, UV directas de P6M2, textura `P6TX` con alfa test, prueba y escritura
+    de profundidad y dibuja cada malla con `mesh_draw` (sirve para software, GL y Vulkan).
+  - Se latchea la matriz `world` del estadio; en los cuadros siguientes se omite la
+    geometria estatica no skinned del juego que usa esa misma matriz para no duplicar el
+    estadio (`PES6_P6_NATIVE=0` desactiva la ruta nativa en `stadiums.c`).
+- `stadiums.c`: si el estadio PS2 elegido tiene `P6PAK_ID_MESH(ps2idx, 8)` en `assets`,
+  no se convierte ni se sirve como PSP: restaura el `9583` original de la tabla del juego,
+  llama a `pes6_p6mesh_select(ps2idx)` y el GE carga/dibuja el estadio nativo en el primer
+  cuadro de escena 8 (match), 14 (entrenamiento) o 12 (demo). Si no hay pack, sigue el
+  camino anterior de conversion PS2->PSP.
+- `p6pak_read()` usa `pread()` (hilo del GE y del juego pueden leer a la vez sin compartir
+  el puntero del `FILE*`).
+
+## Probado en host (15/12/2026)
+
+- Pack de Nou Camp (`assets/stadiums.p6pak`, 47 entradas): `pes6_p6mesh_load_stadium(2)`
+  -> 84 mallas (agrupadas por textura), 1 463 secciones, 7 767 triangulos, 32 texturas,
+  84/84 mallas validas; omite las texturas ausentes del pack (14 triangulos del modelo
+  principal; varias de publico y vallas que no estan en el `0_text.afs` de PS2).
+- `ge.c`, `p6mesh.c`, `stadiums.c` compilan sin errores con las cabeceras del proyecto.
+
+## Pendiente / siguiente
+
+- Probar en el dispositivo: seleccionar `PS2 02 Catalonia Stadium` con el pack en
+  `assets/` y entrar a un partido; comprobar orientacion/UV/luz y que no queden restos
+  del estadio PSP.
+- Importar las texturas de publico/vallas que faltan (no estan en los paquetes basicos
+  escaneados) y afinar alpha/fog/UV si hace falta.

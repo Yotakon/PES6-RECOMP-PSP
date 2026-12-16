@@ -86,6 +86,7 @@ void pes6_vk_set_cache(const char *path);
 #include "ball3d.h"
 #include "vifmods.h"
 #include "assets.h"
+#include "p6mesh.h"
 #include "mesh.h"
 #include "ge.h"
 #include "mpeg.h"
@@ -3841,6 +3842,7 @@ void android_main(struct android_app *app) {
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
     pes6_kserv_init(mods);
     pes6_assets_init(dir);                       /* banco nativo assets/*.p6pak (docs/57) */
+    pes6_p6mesh_init();                          /* escena nativa P6PAK en el GE (docs/58) */
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
     pes6_ps2body_init();                        /* PS2 bodies with the game's animation (docs/48) */

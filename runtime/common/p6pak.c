@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <zlib.h>
 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -70,7 +71,8 @@ uint8_t *p6pak_read(const p6pak *p, const p6pak_entry *e, size_t *outlen) {
     if (e->flags & 1u) return NULL;                 /* zlib reservado: no usado en v1 */
     uint8_t *d = (uint8_t *)malloc(e->size ? e->size : 1);
     if (!d) return NULL;
-    if (fseek(p->f, (long)e->offset, SEEK_SET) != 0 || fread(d, 1, e->size, p->f) != e->size) { free(d); return NULL; }
+    const ssize_t got = pread(fileno(p->f), d, e->size, (off_t)e->offset);
+    if (got != (ssize_t)e->size) { free(d); return NULL; }
     if (e->crc32 && (uint32_t)crc32(0, d, e->size) != e->crc32) { free(d); return NULL; }
     if (outlen) *outlen = e->size;
     return d;

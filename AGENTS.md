@@ -1178,3 +1178,17 @@ en español y entendible para quien juega.
   textura 0x2710 256x256 decodifica. Dejado en
   `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`. Doc `docs/57-assets-nativos.md`.
 - Siguiente: Fase 2, dibujar P6M2/P6TX en el GE nativo.
+
+## Fase 2 escena nativa P6PAK en la GE (15/12, noche)
+
+- `runtime/common/p6mesh.c|h`: puente `P6PAK -> pes6_ge_mesh`; agrupa secciones P6M2 por
+  textura, decodifica P6TX y omite grupos sin textura. `pes6_ge_mesh.col` para el color
+  horneado de P6M2; `ge.c` añade `pes6_ge_set_scene` y `scene_mesh_draw` (camara dominante
+  view*world, mundo identidad, UV directas, profundidad, texto/GL/Vulkan via mesh_draw).
+- `stadiums.c`: si `assets` tiene `P6PAK_ID_MESH(ps2idx,8)`, el estadio PS2 se dibuja
+  nativo sin conversion PS2->PSP (restaura 9583 original y pide `pes6_p6mesh_select`);
+  `PES6_P6_NATIVE=0` vuelve al camino PSP. Se omite la geometria estatica del juego con
+  la misma matriz world para no duplicar el estadio. `p6pak_read` con `pread` (seguro
+  entre hilos). Doc `docs/58-escena-nativa.md`.
+- Probado en host con Nou Camp: 47 entradas -> 84 mallas, 7767 tris, 32 texturas; falta
+  prueba en dispositivo (seleccionar PS2 02 y entrar a partido) y texturas de publico/vallas.

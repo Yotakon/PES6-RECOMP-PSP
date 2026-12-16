@@ -109,6 +109,7 @@ add_executable(pes6
     ../common/assetconv.c
     ../common/p6pak.c
     ../common/assets.c
+    ../common/p6mesh.c
     ../common/ml_dev.c
     ../common/ml_dev_game.c
     "${GEN_OVL}/overlays_registry.c"

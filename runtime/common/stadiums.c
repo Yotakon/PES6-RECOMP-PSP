@@ -12,6 +12,7 @@
 
 #include "assetconv.h"
 #include "kserv.h"
+#include "p6mesh.h"
 #include "ps2stad.h"
 
 #include <psprecomp/hle.h>
@@ -39,6 +40,7 @@ typedef struct {
     char file[800];
     int kind;                    /* 0 mod, 1 estadio PS2 del disco PSP, 2 estadio PS2 de la ISO/AFS de PS2 */
     int entry, pubbase, valentry;
+    int ps2idx;                  /* indice PS2 (0..35) para el estadio nativo P6PAK, o -1 */
     uint32_t len;                /* 0: no cargado aun */
 } stad;
 
@@ -111,6 +113,7 @@ int pes6_stadiums_init(const char *root) {
         snprintf(q->name, sizeof q->name, "%s", e->d_name);
         snprintf(q->file, sizeof q->file, "%s", path);
         q->kind = 0;
+        q->ps2idx = -1;
     }
     if (d) closedir(d);
     /* Estadios de PS2: primero la ISO/0_text.afs de PS2 si esta accesible (36 estadios, lectura
@@ -127,6 +130,7 @@ int pes6_stadiums_init(const char *root) {
                 memset(q, 0, sizeof *q);
                 snprintf(q->name, sizeof q->name, "PS2 %02d %s", s, pes6_ps2stad_name(s));
                 q->kind = 2;
+                q->ps2idx = s;
                 q->entry = (int)pes6_ps2stad_group(s);
             }
         } else if (disc_has_entry(9061) && disc_has_entry(9583)) {
@@ -136,6 +140,7 @@ int pes6_stadiums_init(const char *root) {
                 memset(q, 0, sizeof *q);
                 snprintf(q->name, sizeof q->name, "PS2 %02d %s", 28 + s, pes6_ps2stad_name(28 + s));
                 q->kind = 1;
+                q->ps2idx = 28 + s;
                 q->entry = 9061 + 66 * s;
                 q->pubbase = 9053 + 66 * s;
                 q->valentry = 9063 + 66 * s;
@@ -323,6 +328,25 @@ void pes6_stadiums_apply(void) {
     const uint32_t now = psp_read32(TABLE_ADDR);
     if (now != ID_9583 && now != ID_9583 - 2u) return;
     const int i = S.sel;
+    /* Fase 2: si el estadio PS2 esta en el banco nativo P6PAK, no se convierte ni se sirve
+     * a la PSP; se restaura el 9583 del juego y el GE dibuja las mallas P6M2/P6TX de assets. */
+    const char *nat = getenv("PES6_P6_NATIVE");
+    if (!(nat && *nat == '0') && i >= 0 && S.st[i].kind && S.st[i].ps2idx >= 0 &&
+        pes6_p6mesh_has_stadium(S.st[i].ps2idx)) {
+        pes6_kserv_toc_point(PACK_ENTRY, 0, 0);
+        pes6_kserv_toc_point(LOOSE_ENTRY, 0, 0);
+        for (uint32_t k = 0; k < 4; k++) psp_write32(TABLE_ADDR + 4 * k, ID_9583 - 2u + k);
+        pes6_p6mesh_select(S.st[i].ps2idx);
+        S.applied = i;
+        char path[700];
+        snprintf(path, sizeof path, "%s/stadiums/last.txt", S.root);
+        FILE *f = fopen(path, "w");
+        if (f) { fprintf(f, "%s\n", pes6_stadiums_name() ? pes6_stadiums_name() : ""); fclose(f); }
+        fprintf(stderr, "[stadiums] %s (nativo P6PAK estadio %d)\n",
+                pes6_stadiums_name() ? pes6_stadiums_name() : "", S.st[i].ps2idx);
+        return;
+    }
+    pes6_p6mesh_select(-1);                  /* la escena vuelve al estadio del juego/PSP */
     if (i >= 0 && (!serve(i) || !zeros())) {
         fprintf(stderr, "[stadiums] cannot use %s\n", i >= 0 ? S.st[i].name : "");
         S.sel = S.applied;
