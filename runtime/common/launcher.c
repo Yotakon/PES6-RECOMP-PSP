@@ -8,9 +8,7 @@
  * with cross. On Android, CONTROLES opens a second page (docs/19 §9): the schemes, a picture of
  * the chosen one, its description and EDITAR. Text comes from a 5x7 bitmap font smoothed when
  * scaled; nothing is taken from the game's data. Its words are in the phone's language (lang.h). */
-#include "pcface.h"
-#include "pcball.h"
-#include "pcface.h"
+#include "assetconv.h"
 #include "launcher.h"
 #include "flow_icons.h"
 #include "lang.h"
@@ -18,11 +16,15 @@
 #include "online.h"
 #include "product.h"
 
+#include <dirent.h>
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
-#include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "settings.h"
 #include "ui_font.h"
@@ -428,6 +430,8 @@ static const int SCHEMES[N_SCHEMES] = { CTRL_CLASSIC, CTRL_DPAD, CTRL_PRO, CTRL_
 #define GOLD_TXT  RAW(240, 215, 50)
 #define CREAM     RAW(250, 240, 190)
 #define HUB_X     28
+#define FB_ROWS   6          /* filas visibles del navegador de carpetas */
+static int g_fb_n;             /* carpetas listadas */
 static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus);
 static void header(uint32_t *px, const char *title);
 static void info_bar(uint32_t *px, const char *text);
@@ -512,7 +516,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
-       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_PCFACE, ROW_PCBALL, ROW_KINDS };
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -535,8 +539,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->iso) kind[n++] = ROW_ISO;
         if (l->n > 1) kind[n++] = ROW_VERSION;
         if (l->mods) kind[n++] = ROW_PATCHES;
-        if (l->mods) kind[n++] = ROW_PCFACE;
-        if (l->mods) kind[n++] = ROW_PCBALL;
+        kind[n++] = ROW_CONV;
         if (l->android) kind[n++] = ROW_CHANNEL;
         break;
     default: break;
@@ -544,7 +547,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_PCFACE || kind == ROW_PCBALL;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_CONV;
 }
 
 
@@ -567,8 +570,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_PAD:     return L("Hide virtual pad", "Ocultar mando virtual");
     case ROW_PADMAP:  return L("Gamepad buttons", "Mando físico");
     case ROW_PATCHES: return L("Patches", "Parches");
-    case ROW_PCFACE:  return L("PC faces", "Caras de PC");
-    case ROW_PCBALL:  return L("PC balls", "Balones de PC");
+    case ROW_CONV:    return L("Conversion", "Conversión");
     case ROW_ONLINE:  return "Online";
     case ROW_VOL:     return L("Volume", "Volumen");
     case ROW_VOLMUS:  return L("Music", "Música");
@@ -604,7 +606,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         *current = s->channel == CHANNEL_ASK ? 2 : s->channel - CHANNEL_STABLE;
         return s->channel == CHANNEL_ASK ? 3 : 2;
     case ROW_PAD:      out[0] = L("No", "No"); out[1] = L("Yes", "Sí"); *current = s->pad ? 0 : 1; return 2;
-    case ROW_PCFACE: case ROW_PCBALL: out[0] = L("Convert", "Convertir"); *current = 0; return 1;
+    case ROW_CONV:     out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
@@ -644,8 +646,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_PAD:     return L("For a controller: no touch buttons and the screen takes no touches.", "Mando físico: quita los botones táctiles y la pantalla deja de tomar toques.");
     case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
-    case ROW_PCFACE:  return L("PES 6 PC .bin faces and hair in mods/faces and mods/hair, to P6M1.", "Caras y pelos .bin de PES 6 PC en mods/faces y mods/hair, a P6M1.");
-    case ROW_PCBALL:  return L("PES 6 PC .bin ball models of mods/balls, to P6M1 (the .bin works too).", "Modelos .bin de balones de PES 6 PC de mods/balls, a P6M1 (el .bin también sirve).");
+    case ROW_CONV:    return L("Convert PC faces/balls or PS2 stadiums to native assets.", "Convierte caras/balones de PC o estadios PS2 a assets nativos.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
     case ROW_VOL:     return L("Everything the game plays, up to full scale.", "Todo lo que suena en el juego, hasta el máximo.");
     case ROW_VOLMUS:  return L("The menus' music.", "La música de los menús.");
@@ -698,6 +699,17 @@ void pes6_launcher_init(pes6_launcher *l, const pes6_version *v, int n, int ver,
     l->android = android;
     l->hub_sel = 0;                               /* the hub, first category in focus */
     l->held = ~0u;                                /* whatever is down now must be let go first */
+}
+
+void pes6_launcher_set_root(pes6_launcher *l, const char *root) {
+    snprintf(l->io_root, sizeof l->io_root, "%s", root && *root ? root : ".");
+    if (!getenv("PES6_IO_ROOT")) setenv("PES6_IO_ROOT", l->io_root, 1);
+    char mods[800];
+    snprintf(mods, sizeof mods, "%s/mods", l->io_root);
+    struct stat st;
+    const int has_mods = stat(mods, &st) == 0 && S_ISDIR(st.st_mode);
+    if (!l->conv_in[0]) snprintf(l->conv_in, sizeof l->conv_in, "%s", has_mods ? mods : l->io_root);
+    if (!l->conv_out[0]) snprintf(l->conv_out, sizeof l->conv_out, "%s", has_mods ? mods : l->io_root);
 }
 
 void pes6_launcher_set_pad(pes6_launcher *l, const char *name) {
@@ -931,6 +943,13 @@ void pes6_launcher_scroll(pes6_launcher *l, float d) {
         while (l->pdrag >= 28 && l->pfirst + 4 < l->n) { l->pfirst++; l->pdrag -= 28; }
         while (l->pdrag <= -28 && l->pfirst > 0) { l->pfirst--; l->pdrag += 28; }
         if (l->pdrag >= 28 || l->pdrag <= -28) l->pdrag = 0;
+        return;
+    }
+    if (l->page == 7) {
+        const int max = g_fb_n > FB_ROWS ? g_fb_n - FB_ROWS : 0;
+        l->fb_first = l->fb_first + (d > 0 ? 1 : -1);
+        if (l->fb_first < 0) l->fb_first = 0;
+        if (l->fb_first > max) l->fb_first = max;
         return;
     }
     l->scroll = clampf(l->scroll + d, 0, scroll_max(l));
@@ -2324,27 +2343,7 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     return -1;
 }
 
-static void convert_faces(pes6_launcher *l) {
-    int failed = 0;
-    const int done = pes6_pcface_convert(l->mods, &failed);
-    char body[200];
-    if (!done && !failed)
-        snprintf(body, sizeof body, "%s", L("No .bin files in mods/faces or mods/hair.", "No hay archivos .bin en mods/faces ni mods/hair."));
-    else
-        snprintf(body, sizeof body, L("Converted: %d\nNot converted: %d", "Convertidos: %d\nSin convertir: %d"), done, failed);
-    pes6_launcher_notice(l, NOTICE_OK, L("PC faces", "Caras de PC"), body);
-}
-
-static void convert_balls(pes6_launcher *l) {
-    int failed = 0;
-    const int done = pes6_pcball_convert(l->mods, &failed);
-    char body[200];
-    if (!done && !failed)
-        snprintf(body, sizeof body, "%s", L("No PC models to convert in mods/balls.", "No hay modelos de PC por convertir en mods/balls."));
-    else
-        snprintf(body, sizeof body, L("Converted: %d\nNot converted: %d", "Convertidos: %d\nSin convertir: %d"), done, failed);
-    pes6_launcher_notice(l, NOTICE_OK, L("PC balls", "Balones de PC"), body);
-}
+static void conv_open(pes6_launcher *l);
 
 static int row_act(pes6_launcher *l, int kind) {
     switch (kind) {
@@ -2353,8 +2352,7 @@ static int row_act(pes6_launcher *l, int kind) {
     case ROW_PATCHES: patches_open(l); return -1;
     case ROW_PADMAP:  l->page = 4; l->msel = 0; l->capture = 0; return -1;
     case ROW_ONLINE:  return online_open(l);
-    case ROW_PCFACE:  convert_faces(l); return -1;
-    case ROW_PCBALL:  convert_balls(l); return -1;
+    case ROW_CONV:    conv_open(l); return -1;
     default:          return -1;
     }
 }
@@ -2506,6 +2504,264 @@ static int padmap_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
     return -1;
 }
 
+
+/* ---- la pagina de Conversion (Datos > Conversion) ------------------------------------------- */
+
+static const char *conv_name(int t) {
+    switch (t) {
+    case PES6_CONV_PCFACE: return L("PC faces and hair", "Caras y pelos PC");
+    case PES6_CONV_PCBALL: return L("PC balls", "Balones PC");
+    case PES6_CONV_PS2STAD:return L("PS2 stadiums", "Estadios PS2");
+    default: return "";
+    }
+}
+
+static void short_path(char *out, size_t cap, const char *path) {
+    const size_t n = strlen(path);
+    if (n < cap) { snprintf(out, cap, "%s", path); return; }
+    if (cap < 5) { snprintf(out, cap, "%s", path); return; }
+    snprintf(out, cap, "...%s", path + n - (cap - 4));
+}
+
+/* ---- selector de carpeta --------------------------------------------------------------- */
+#define FB_MAX 256
+#define FB_Y   70
+#define FB_DY  20
+static char g_fb_names[FB_MAX][128];
+
+static int fb_cmp(const void *a, const void *b) {
+    return strcasecmp((const char *)a, (const char *)b);
+}
+
+static void fb_scan(const char *path) {
+    g_fb_n = 0;
+    DIR *d = opendir(path);
+    if (!d) return;
+    if (strcmp(path, "/") != 0) snprintf(g_fb_names[g_fb_n++], sizeof g_fb_names[0], "..");
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL && g_fb_n < FB_MAX) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char full[1200];
+        snprintf(full, sizeof full, "%s/%s", path, e->d_name);
+        struct stat st;
+        if (stat(full, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        snprintf(g_fb_names[g_fb_n++], sizeof g_fb_names[0], "%s", e->d_name);
+    }
+    closedir(d);
+    if (g_fb_n > 1) qsort(g_fb_names + 1, (size_t)(g_fb_n - 1), sizeof g_fb_names[0], fb_cmp);
+}
+
+static void fb_enter(pes6_launcher *l, const char *name) {
+    char np[700];
+    if (!strcmp(name, "..")) {
+        snprintf(np, sizeof np, "%s", l->fb_path);
+        char *s = strrchr(np, '/');
+        if (s && s != np) *s = 0;
+        else if (s == np) np[1] = 0;
+        else snprintf(np, sizeof np, "/");
+    } else if (!strcmp(l->fb_path, "/")) {
+        snprintf(np, sizeof np, "/%s", name);
+    } else {
+        snprintf(np, sizeof np, "%s/%s", l->fb_path, name);
+    }
+    snprintf(l->fb_path, sizeof l->fb_path, "%s", np);
+    l->fb_sel = 0; l->fb_first = 0;
+    fb_scan(l->fb_path);
+}
+
+static void fb_open(pes6_launcher *l, int which) {
+    l->fb_for = which;
+    snprintf(l->fb_path, sizeof l->fb_path, "%s", which ? l->conv_out : l->conv_in);
+    if (!l->fb_path[0]) snprintf(l->fb_path, sizeof l->fb_path, "%s", l->io_root[0] ? l->io_root : "/");
+    l->fb_sel = 0; l->fb_first = 0;
+    fb_scan(l->fb_path);
+    l->page = 7;
+}
+
+static void fb_use(pes6_launcher *l) {
+    if (l->fb_for) snprintf(l->conv_out, sizeof l->conv_out, "%s", l->fb_path);
+    else snprintf(l->conv_in, sizeof l->conv_in, "%s", l->fb_path);
+    l->page = 6;
+}
+
+static void fb_draw(const pes6_launcher *l, uint32_t *px) {
+    header(px, L("Choose folder", "Elegir carpeta"));
+    at(0.5f * EX, EY);
+    char sp[80];
+    short_path(sp, sizeof sp, l->fb_path);
+    text_draw(px, HUB_X, 54, sp, &HELP, CREAM, CREAM, 0);
+    for (int i = 0; i < FB_ROWS; i++) {
+        const int k = l->fb_first + i;
+        if (k >= g_fb_n) break;
+        const float y = FB_Y + i * FB_DY;
+        const int focus = k == l->fb_sel;
+        gold_bar(px, HUB_X, y, 428 + 2 * EX, FB_DY - 2, focus);
+        const uint32_t ink = focus ? GOLD_INK : GOLD_TXT;
+        text_draw(px, HUB_X + 12, y + (FB_DY - 2 - LABEL.cap) / 2, g_fb_names[k], &LABEL, ink, ink, 0);
+    }
+    page_button(px, HUB_X, 194, 428 + 2 * EX, 22, L("Use this folder", "Usar esta carpeta"), 0, 1);
+    info_bar(px, l->fb_for ? L("Choose the output folder.", "Elige la carpeta de salida.") : L("Choose the input folder.", "Elige la carpeta de entrada."));
+    hints(px, L("\x05\x06 Select", "\x05\x06 Elegir"), L("\x04 Open", "\x04 Abrir"), L("\x03 Back", "\x03 Atras"));
+}
+
+static int fb_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
+    if (pressed & BTN_CIRCLE) { l->page = 6; return -1; }
+    if (tap && y < 52 && x < HUB_X + 170) { l->page = 6; return -1; }
+    const float lx = x - 0.5f * EX, ly = y - EY;
+    const int maxf = g_fb_n > FB_ROWS ? g_fb_n - FB_ROWS : 0;
+    if (pressed & BTN_UP)   l->fb_sel = (l->fb_sel + g_fb_n - 1) % (g_fb_n ? g_fb_n : 1);
+    if (pressed & BTN_DOWN) l->fb_sel = (l->fb_sel + 1) % (g_fb_n ? g_fb_n : 1);
+    if (pressed & BTN_CROSS) {
+        if (g_fb_n) fb_enter(l, g_fb_names[l->fb_sel]);
+        return -1;
+    }
+    if (pressed & BTN_SQUARE) { fb_use(l); return -1; }
+    if (tap) {
+        if (inside(lx, ly, HUB_X, 194, 428 + 2 * EX, 22, 3)) { fb_use(l); return -1; }
+        for (int i = 0; i < FB_ROWS; i++) {
+            const int k = l->fb_first + i;
+            if (k >= g_fb_n) break;
+            if (inside(lx, ly, HUB_X, FB_Y + i * FB_DY, 428 + 2 * EX, FB_DY - 2, 1)) {
+                l->fb_sel = k;
+                fb_enter(l, g_fb_names[k]);
+                return -1;
+            }
+        }
+    }
+    if (l->fb_sel < l->fb_first) l->fb_first = l->fb_sel;
+    if (l->fb_sel >= l->fb_first + FB_ROWS) l->fb_first = l->fb_sel - FB_ROWS + 1;
+    if (l->fb_first < 0) l->fb_first = 0;
+    if (l->fb_first > maxf) l->fb_first = maxf;
+    return -1;
+}
+
+/* ---- conversion ----------------------------------------------------------------------- */
+#define CV_Y0 52
+#define CV_DY 32
+#define CV_H  26
+#define CV_W  (428 + 2 * EX)
+
+static void conv_open(pes6_launcher *l) {
+    l->page = 6;
+    l->conv_sel = 0;
+}
+
+static void conv_start(pes6_launcher *l) {
+    if (l->conv_running) return;
+    if (l->conv_job) { pes6_conv_free(l->conv_job); l->conv_job = NULL; }
+    char err[200] = "";
+    pes6_conv_job *j = pes6_conv_start(l->conv_type, l->conv_in, l->conv_out, err, sizeof err);
+    if (!j) {
+        snprintf(l->conv_msg, sizeof l->conv_msg, "%s", err);
+        l->conv_done = l->conv_total = l->conv_failed = 0;
+        return;
+    }
+    l->conv_job = j;
+    l->conv_running = 1;
+    l->conv_done = l->conv_total = l->conv_failed = 0;
+    const char *msg = NULL;
+    pes6_conv_status(j, &l->conv_done, &l->conv_total, &l->conv_failed, &msg);
+    snprintf(l->conv_msg, sizeof l->conv_msg, "%s", msg && *msg ? msg : L("Starting...", "Iniciando..."));
+}
+
+static void conv_progress(pes6_launcher *l) {
+    if (!l->conv_running || !l->conv_job) return;
+    const int rc = pes6_conv_step(l->conv_job);
+    const char *msg = NULL;
+    pes6_conv_status(l->conv_job, &l->conv_done, &l->conv_total, &l->conv_failed, &msg);
+    if (msg && *msg) snprintf(l->conv_msg, sizeof l->conv_msg, "%s", msg);
+    if (rc != 0) {
+        const int d = l->conv_done, t = l->conv_total, f = l->conv_failed;
+        pes6_conv_free(l->conv_job);
+        l->conv_job = NULL;
+        l->conv_running = 0;
+        if (rc < 0) snprintf(l->conv_msg, sizeof l->conv_msg, "%s", L("Error", "Error"));
+        else if (!t) snprintf(l->conv_msg, sizeof l->conv_msg, "%s", L("No .bin files", "No hay archivos .bin"));
+        else snprintf(l->conv_msg, sizeof l->conv_msg, L("Done: %d processed, %d failed", "Listo: %d procesados, %d fallos"), d, f);
+    }
+}
+
+static void conv_draw(const pes6_launcher *l, uint32_t *px) {
+    header(px, L("Conversion", "Conversion"));
+    at(0.5f * EX, EY);
+    const int rows = 4;
+    const char *labels[4] = { L("Conversion", "Conversion"), L("Input", "Entrada"), L("Output", "Salida"), "" };
+    for (int i = 0; i < rows; i++) {
+        const float y = CV_Y0 + i * CV_DY;
+        const int focus = l->conv_sel == i;
+        if (i == 3) {
+            page_button(px, HUB_X, y, CV_W, CV_H, l->conv_running ? L("Converting...", "Convirtiendo...") : L("Convert", "Convertir"), focus, !l->conv_running);
+            continue;
+        }
+        gold_bar(px, HUB_X, y, CV_W, CV_H, focus);
+        const uint32_t ink = focus ? GOLD_INK : GOLD_TXT;
+        text_draw(px, HUB_X + 14, y + (CV_H - LABEL.cap) / 2, labels[i], &LABEL, ink, ink, 0);
+        char sp[80];
+        if (i == 0) snprintf(sp, sizeof sp, "%s", conv_name(l->conv_type));
+        else short_path(sp, sizeof sp, i == 1 ? l->conv_in : l->conv_out);
+        const float vw = text_width(sp, &VALUE);
+        const float vx0 = HUB_X + CV_W - 14 - 210;
+        text_draw(px, vx0 + (210 - vw) / 2, y + (CV_H - VALUE.cap) / 2, sp, &VALUE, ink, ink, 0);
+        if (i == 0) {
+            chevron(px, vx0 + 4, y + CV_H / 2, 5, 0, ink, 1);
+            chevron(px, HUB_X + CV_W - 14 - 4, y + CV_H / 2, 5, 1, ink, 1);
+        }
+    }
+    if (l->conv_running || l->conv_total > 0) {
+        const int pct = l->conv_total > 0 ? l->conv_done * 100 / l->conv_total : 0;
+        char info[160];
+        snprintf(info, sizeof info, "%s %d/%d (%d%%)  %s %d", L("Progress", "Progreso"), l->conv_done, l->conv_total, pct,
+                 L("failed", "fallos"), l->conv_failed);
+        text_draw(px, HUB_X, 180, info, &HELP, CREAM, CREAM, 0);
+        rrect(px, HUB_X, 192, CV_W, 10, 5, 0, RAW(40, 38, 28), 1);
+        const float f = l->conv_total > 0 ? (float)l->conv_done / (float)l->conv_total : 0;
+        if (f > 0.01f) rrect(px, HUB_X, 192, CV_W * f, 10, 5, 0, GOLD_HI, 1);
+        rrect(px, HUB_X, 192, CV_W, 10, 5, 0.8f, GOLD_LO, 1);
+    }
+    if (l->conv_msg[0]) {
+        char sp[96];
+        short_path(sp, sizeof sp, l->conv_msg);
+        text_draw(px, HUB_X, 205, sp, &HELP, CREAM, CREAM, 0);
+    }
+    const char *help = l->conv_sel == 0 ? L("Choose the conversion type.", "Elige el tipo de conversion.")
+                       : l->conv_sel == 1 ? L("Folder with the files to convert.", "Carpeta con los archivos a convertir.")
+                       : l->conv_sel == 2 ? L("Folder where converted assets are saved.", "Carpeta donde se guardan los assets convertidos.")
+                       : L("Start the conversion.", "Iniciar la conversion.");
+    info_bar(px, help);
+    hints(px, L("\x05\x06 Select", "\x05\x06 Elegir"), L("\x07\x08 Change", "\x07\x08 Cambiar"), L("\x03 Back", "\x03 Atras"));
+}
+
+static int conv_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
+    if (l->conv_running) return -1;                    /* la barra de progreso manda */
+    if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
+    if (tap && y < 52 && x < HUB_X + 170) { l->page = 0; return -1; }
+    const float lx = x - 0.5f * EX, ly = y - EY;
+    if (pressed & BTN_UP)   l->conv_sel = (l->conv_sel + 3) % 4;
+    if (pressed & BTN_DOWN) l->conv_sel = (l->conv_sel + 1) % 4;
+    if (pressed & (BTN_LEFT | BTN_RIGHT)) {
+        if (l->conv_sel == 0) l->conv_type = (l->conv_type + (pressed & BTN_RIGHT ? 1 : 2)) % PES6_CONV_COUNT;
+    }
+    if (pressed & BTN_CROSS) {
+        if (l->conv_sel == 0) l->conv_type = (l->conv_type + 1) % PES6_CONV_COUNT;
+        else if (l->conv_sel == 1) fb_open(l, 0);
+        else if (l->conv_sel == 2) fb_open(l, 1);
+        else conv_start(l);
+        return -1;
+    }
+    if (tap) {
+        for (int i = 0; i < 4; i++) {
+            if (!inside(lx, ly, HUB_X, CV_Y0 + i * CV_DY, CV_W, CV_H, 2)) continue;
+            l->conv_sel = i;
+            if (i == 0) l->conv_type = (l->conv_type + 1) % PES6_CONV_COUNT;
+            else if (i == 1) fb_open(l, 0);
+            else if (i == 2) fb_open(l, 1);
+            else conv_start(l);
+            break;
+        }
+    }
+    return -1;
+}
+
 /* ---- the notice, over whatever page is open -------------------------------------------------- */
 
 #define N_W      360
@@ -2631,6 +2887,8 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
 }
 
 static void page_draw(const pes6_launcher *l, uint32_t *px) {
+    if (l->page == 7) { fb_draw(l, px); return; }
+    if (l->page == 6) { conv_draw(l, px); return; }
     if (l->page == 5) { about_draw(l, px); return; }
     if (l->page == 4) { padmap_draw(l, px); return; }
     if (l->page == 3) { online_draw(l, px); return; }
@@ -2694,6 +2952,12 @@ int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, 
         pressed |= BTN_CIRCLE;                            /* the Back button, as circle */
         tap = 0;
     }
+    if (l->conv_running) {
+        conv_progress(l);
+        if (l->conv_running) return -1;
+    }
+    if (l->page == 7) return fb_update(l, pressed, tap, tx * CW, ty * CH);
+    if (l->page == 6) return conv_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 5) return about_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 4) return padmap_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 3) return online_update(l, pressed, tap, tx * CW, ty * CH);

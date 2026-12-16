@@ -60,6 +60,16 @@ typedef struct {
     int pconfirm;       /* a delete waiting for its second press: 1 + version, -1 the bank; 0 none */
     const char *busy;   /* "Importing 40%" while the host imports, else NULL */
     char pmsg[200];     /* the last import's outcome, or what the page has to say */
+    /* Conversion page (Data > Conversion): tipo, carpetas, trabajo y progreso. */
+    char io_root[700];
+    int conv_type, conv_sel;
+    char conv_in[700], conv_out[700];
+    int conv_running, conv_done, conv_total, conv_failed;
+    char conv_msg[200];
+    struct pes6_conv_job *conv_job;
+    int fb_for;         /* 0 entrada, 1 salida */
+    char fb_path[700];
+    int fb_sel, fb_first;
     /* The Online page (docs/41), page 3: the lobby server's rooms (online.h). */
     int online;         /* the host offers it (pes6_launcher_set_online) */
     int osel;           /* its focus */
@@ -137,6 +147,8 @@ void pes6_launcher_text_done(pes6_launcher *l, int ok, const char *text);
  * the array given to init) and the bank in `audio`. can_import: the host can pick files. */
 void pes6_launcher_set_patches(pes6_launcher *l, const char *mods, const char *audio, pes6_version *vbuf, int cap,
                                int can_import);
+/* Carpeta raiz de la app para el navegador de carpetas de Conversion. */
+void pes6_launcher_set_root(pes6_launcher *l, const char *root);
 /* An import or a pick ended: msg says how (NULL keeps the page's), the list is read again and the
  * version installed (`id`, may be NULL) becomes the chosen one. */
 void pes6_launcher_patches_done(pes6_launcher *l, const char *msg, const char *id);

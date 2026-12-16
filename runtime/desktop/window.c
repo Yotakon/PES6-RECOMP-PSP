@@ -300,6 +300,7 @@ int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6
     pes6_launcher l;
     pes6_launcher_init(&l, versions, *n, sel, settings, getenv("PES6_LAUNCHER_TOUCH") != NULL);   /* the phone's rows (tests) */
     pes6_launcher_set_patches(&l, mods, audio, versions, vcap, 0);   /* no file picker: pes6patch (docs/38) */
+    pes6_launcher_set_root(&l, getenv("PES6_IO_ROOT") && *getenv("PES6_IO_ROOT") ? getenv("PES6_IO_ROOT") : ".");
     pes6_launcher_set_online(&l);                                   /* the lobby (docs/41) */
     char script[256] = "";
     const char *ks = getenv("PES6_LAUNCHER_KEYS"), *cap = getenv("PES6_LAUNCHER_CAPTURE");

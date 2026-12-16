@@ -3194,6 +3194,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         char audio[900];
         snprintf(audio, sizeof audio, "%s/audio", io_root);
         pes6_launcher_set_patches(&l, mods, audio, v, PES6_PATCH_MAX + 1, 1);
+        pes6_launcher_set_root(&l, io_root);
         pes6_launcher_set_online(&l);
 #if defined(__aarch64__)
 #endif
@@ -3232,7 +3233,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
                 pes6_launcher_window_point(0, g_scroll_px, g_w, g_h, &unused, &y1);
                 int cw, ch;
                 pes6_launcher_image_size(1, &cw, &ch);
-                if (l.page == 1 || l.page == 2 || l.page == 5) pes6_launcher_scroll(&l, -(y1 - y0) * (float)ch);
+                if (l.page == 1 || l.page == 2 || l.page == 5 || l.page == 7) pes6_launcher_scroll(&l, -(y1 - y0) * (float)ch);
                 g_scroll_px = 0;
             }
             const uint32_t back = g_back ? 0x2000u : 0;      /* Back as circle: the page's way out */
@@ -3808,10 +3809,11 @@ void android_main(struct android_app *app) {
     extract_mods(app->activity->assetManager, mods);
     snprintf(g_iso_path, sizeof g_iso_path, "%s", iso);
     psp_io_set_root(dir);                       /* the lobby's net_id (online.c) lives there too */
+    setenv("PES6_DISC_ISO", iso, 1);
+    setenv("PES6_IO_ROOT", dir, 1);
     const pes6_version *version = choose_version(dir, mods);
     if (!version) return;
     if (I.on) snprintf(elf, sizeof elf, "%s", I.elf);
-    setenv("PES6_DISC_ISO", iso, 1);
 
     uint32_t module_end = 0;
     FILE *probe = fopen(iso, "rb");

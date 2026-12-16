@@ -125,3 +125,9 @@ int pes6_pcball_convert(const char *mods, int *failed) {
     if (failed) *failed = bad;
     return done;
 }
+
+int pes6_pcball_convert_bin(const char *in_bin, const char *out_mesh) {
+    const int r = convert_one(in_bin, out_mesh);
+    if (r > 0) fprintf(stderr, "[pcball] %s -> %s\n", in_bin, out_mesh);
+    return r;
+}

@@ -382,3 +382,12 @@ int pes6_pcface_convert(const char *mods, int *failed) {
     if (failed) *failed = bad;
     return done;
 }
+
+int pes6_pcface_convert_bin(const char *in_bin, const char *out_stem) {
+    pcmodel m;
+    if (!pc_load(in_bin, &m)) return -1;
+    const int ok = write_png(out_stem, &m) && write_mesh(out_stem, &m);
+    if (ok) fprintf(stderr, "[pcface] %s -> %s.mesh\n", in_bin, out_stem);
+    pc_free(&m);
+    return ok ? 1 : -1;
+}

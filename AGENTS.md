@@ -1135,3 +1135,16 @@ en español y entendible para quien juega.
   idéntica a la conversión Python de referencia. Detalle en `docs/54-estadios-ps2.md`.
 - Pendiente: otros 28 estadios de la ISO PS2 (lectura directa del ISO/0_text.afs de PS2),
   clima noche/lluvia/nieve en el selector y probar en el teléfono.
+
+## Menú Datos > Conversión (15/12, noche)
+
+- `runtime/common/assetconv.c|h`: trabajos por pasos con progreso para caras/pelos PC,
+  balones PC y los 36 estadios PS2 (lee `0_text.afs` o ISO PS2; tabla de grupos de
+  `SLES_543.62` en `0x398F00 & 0xFFFF`; plantilla 9583 de la ISO de PSP vía
+  `PES6_DISC_ISO`). Salida de estadios en `<salida>/stadiums/PS2 NN Nombre/1_day_fine/`.
+- `launcher.c|h`: en Datos, una sola fila **Conversión** (sustituye a Caras de PC y
+  Balones de PC) abre la pantalla con selector de tipo, entrada/salida con navegador de
+  carpetas nativo, botón Convertir y barra de progreso. `docs/55-menu-conversion.md`.
+- Nou Camp (`PS2 02 Catalonia Stadium`, entrada PS2 7609) convertido y dejado en
+  `/storage/emulated/0/PES6Recomp/mods/stadiums/PS2 02 Catalonia Stadium/1_day_fine/stad1_main.bin`
+  (303 104 B) para la prueba.
