@@ -2544,11 +2544,28 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     g_stats.vertices += count;
     static int dbgpr = -1, dbgpr_n;
     if (dbgpr < 0) dbgpr = getenv("PES6_P6_DEBUG") != NULL;
-    if (dbgpr && dbgpr_n < 40 && !f.through && S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
+    if (dbgpr && dbgpr_n < 12 && !f.through && !f.wt && S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
         dbgpr_n++;
-        fprintf(stderr, "[p6dbg] prim %d vt=%06x cnt=%u wt=%d idx=%d pos=%d tc=%d va=%08x w=%.1f,%.1f,%.1f v=%.1f,%.1f,%.1f\n",
-                dbgpr_n, S.cmd[C_VTYPE] & 0xFFFFFF, count, f.wt, f.idx, f.pos, f.tc, S.vaddr,
-                S.world[9], S.world[10], S.world[11], S.view[9], S.view[10], S.view[11]);
+        const uint8_t *vp = (const uint8_t *)psp_mem_ptr(S.vaddr, (uint32_t)f.size);
+        float vx = 0, vy = 0, vz = 0, nx = 0, ny = 0, nz = 0, cw = 0;
+        if (vp && f.pos == 3) {
+            vx = rdf(vp + f.pos_off); vy = rdf(vp + f.pos_off + 4); vz = rdf(vp + f.pos_off + 8);
+            const float *W = S.world, *V = S.view, *P = S.proj;
+            float wx = vx * W[0] + vy * W[3] + vz * W[6] + W[9];
+            float wy = vx * W[1] + vy * W[4] + vz * W[7] + W[10];
+            float wz = vx * W[2] + vy * W[5] + vz * W[8] + W[11];
+            float xv = wx * V[0] + wy * V[3] + wz * V[6] + V[9];
+            float yv = wx * V[1] + wy * V[4] + wz * V[7] + V[10];
+            float zv = wx * V[2] + wy * V[5] + wz * V[8] + V[11];
+            nx = xv * P[0] + yv * P[4] + zv * P[8] + P[12];
+            ny = xv * P[1] + yv * P[5] + zv * P[9] + P[13];
+            nz = xv * P[2] + yv * P[6] + zv * P[10] + P[14];
+            cw = xv * P[3] + yv * P[7] + zv * P[11] + P[15];
+        }
+        fprintf(stderr, "[p6dbg] prim %d vt=%06x cnt=%u va=%08x p0=(%.1f,%.1f,%.1f) ndc=(%.2f,%.2f) z=%.1f cw=%.1f skip=%d\n",
+                dbgpr_n, S.cmd[C_VTYPE] & 0xFFFFFF, count, S.vaddr, vx, vy, vz,
+                cw > 1e-6f ? nx / cw : 999, cw > 1e-6f ? ny / cw : 999, nz, cw,
+                g_scene_world_on && !memcmp(S.world, g_scene_world, sizeof g_scene_world));
     }
 
     if (g_overlay || g_scene_mesh) {
