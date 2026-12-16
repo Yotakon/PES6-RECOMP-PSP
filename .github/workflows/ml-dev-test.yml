@@ -1,0 +1,24 @@
+name: ML Dev Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc zlib1g-dev
+      - name: Syntax check
+        run: |
+          set -e
+          gcc -fsyntax-only -std=c11 -I runtime/common -I third_party/psprecomp/include runtime/common/ml_dev.c
+      - name: Build and run host test
+        run: |
+          set -e
+          gcc -std=c11 -I runtime/common tools/ml_dev_test.c runtime/common/ml_dev.c -lz -o /tmp/ml_dev_test
+          /tmp/ml_dev_test

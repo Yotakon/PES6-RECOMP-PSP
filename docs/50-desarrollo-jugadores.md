@@ -600,11 +600,13 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   `0/0/0/2/5/10`, `0/0/0/2/5/10`, `0/0/0/5/15/30`), y devuelve 0 si el producto es 0,
   1 si `< 0x15` y 2 si `>= 0x15`. `AF46E0` solo da `+2` a los jugadores de la plantilla propia
   con `0x94B400 == 0` y `entry+0xE < 0x23`.
-- La tabla PSP equivalente está en `root + 0x252A2` (`1024 × 0x1A`), indexada con
-  `0x08D678B8` (equivalente a `0x94B600`) y leída por `08D524C8` (`byte0`: nibble alto y bits
-  1–3; `byte1`: forma/condición). PS2 guarda ahí índices crudos (`+4/+5/+6`) mientras PSP
-  empaqueta sus campos en `byte0..3` (p. ej. `08D9F780`/`08D9F634` escriben `byte0` con un
-  nibble, 3 bits y el bit 0, y `byte1`/`byte2` aparte); no es una copia byte a byte. El port
-  mantiene de momento el filtro aproximado por “no jugó el último partido” hasta convertir
-  esos campos empaquetados PSP a la categoría 0 de PS2. El port ya aplica el otro requisito
-  de `AF46E0`: el byte `+0xE` de la entrada de la plantilla propia debe ser `< 0x23`.
+- La tabla PSP equivalente está en `0x08898030() + 0x252A2` (`1024 × 0x1A`), donde
+  `0x08898030()` devuelve `*0x08C16080 + 0x49CA4` (base del equipo/liga del usuario, no el
+  puntero raíz a secas); la indexa `0x08D678B8` (equivalente a `0x94B600`) y la lee `08D524C8`
+  (`byte0`: nibble alto y bits 1–3; `byte1`: forma/condición; `byte2`: 0 al iniciar;
+  `byte3`: flags). PS2 guarda ahí índices crudos (`+4/+5/+6`) mientras PSP empaqueta sus
+  campos en `byte0..3` (p. ej. `08D9F780`/`08D9F634` escriben `byte0` con un nibble, 3 bits y
+  el bit 0, y `byte1`/`byte2` aparte); no es una copia byte a byte. El port mantiene de momento
+  el filtro aproximado por “no jugó el último partido” hasta convertir esos campos empaquetados
+  PSP a la categoría 0 de PS2. El port ya aplica el otro requisito de `AF46E0`: el byte `+0xE`
+  de la entrada de la plantilla propia debe ser `< 0x23`.
