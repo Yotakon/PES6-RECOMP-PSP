@@ -355,7 +355,7 @@ def decode_stadium_chunk(m, c, s):
     return pos, nor, uv, tris, luz
 
 
-def mesh_from_models(models, stadium, slot):
+def mesh_from_models(models, stadium, slot, skip_sky=False):
     """Convierte modelos VIF de estadio a un unico P6M2."""
     verts, vert_map, indices, sections = [], {}, [], []
     def vert_id(key, rec):
@@ -367,7 +367,7 @@ def mesh_from_models(models, stadium, slot):
     for mi, m in enumerate(models):
         if len(m) < 0x40 or m[:4] != b"\x03\x00\xff\xff":
             continue
-        if slot == 8 and mi == 0:
+        if skip_sky and mi == 0:
             continue                        # modelo 0 = cielo (textura 0x2718), se dibuja aparte
         cnt, toff = struct.unpack_from("<II", m, 0x38)
         ids = list(struct.unpack_from("<%dI" % cnt, m, toff)) if 0 < cnt < 256 and toff + 4 * cnt <= len(m) else []
@@ -442,7 +442,7 @@ def import_stadiums(args):
             if tid not in tex_done:
                 tex_done.add(tid)
                 entries.append(((TYPE_TEX << 24) | tid, TYPE_TEX, tx))
-        mesh = mesh_from_models(models_from_package(raw), s, 8)
+        mesh = mesh_from_models(models_from_package(raw), s, 8, skip_sky=True)
         if mesh:
             entries.append(((TYPE_MESH << 24) | (s << 8) | 8, TYPE_MESH, mesh))
         # publico (slots 0..7) y vallas (slots 9,10)

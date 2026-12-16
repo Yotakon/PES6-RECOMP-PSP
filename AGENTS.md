@@ -1267,3 +1267,15 @@ en español y entendible para quien juega.
   CMake Android/desktop actualizado. Probado en host OBJ, glTF, GLB con textura y P6M1+P6MF;
   doc `docs/60-p6m-etapa2.md`. Siguiente: Etapa 3 (perfiles de conversión a P6M, migración
   P6M2, FBX) y después validador/comparador/informe.
+
+## Exportador P6M2/PS2 VIF a OBJ/GLB (16/12)
+
+- Nueva herramienta `tools/ps2/p6_export.py` (`pack` P6PAK/P6M2 y `ps2` AFS/ISO VIF ->
+  `.glb` o `.obj`+`.mtl`+PNG, `--stadium`, `--slot 8|all`, `--no-sky`): exporta geometría sin
+  transformar y texturas P6TX decodificadas; en `ps2` separa grupos `main_modelNN`.
+- Probado Catalonia Stadium (estadio 2): P6M2 y original PS2 dan 4 227 triángulos y el mismo
+  conjunto de triángulos por posiciones (4 217 claves únicas, 0 diferencias) y mismo bbox de
+  geometría usada; el pack antiguo tenía vértices de cielo no referenciados en el buffer.
+  Archivos de inspección en `assets/p6m_debug/` (no versionados). Doc `docs/61-exportar-p6m2-obj-glb.md`.
+- `p6_import.py`: `skip_sky` como parámetro explícito de `mesh_from_models` para no omitir
+  modelos 0 al exportar modelos individuales.
