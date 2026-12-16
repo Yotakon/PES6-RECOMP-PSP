@@ -222,6 +222,36 @@ static void sync_player(uint32_t root, pes6_ml_dev *r, pes6_db_player *p, uint32
     refresh(r, p);
 }
 
+/* End-of-season negotiations hook: PS2 runs AF46E0 training here (state 0x29), giving +2
+ * hundredths to the user's squad players whose condition class (0x94B400) is 0 and whose
+ * entry byte +0xE is < 0x23. */
+static int rest_entry_ok(uint32_t root, uint32_t id) {
+    const unsigned user = psp_read8(root + ML_USER_TEAM);
+    if (user >= ML_TEAMS) return 0;
+    const uint32_t team = root + ML_SQUADS + user * ML_SQUAD_STRIDE;
+    for (unsigned k = 0; k < 32; k++) {
+        const uint32_t e = team + k * ML_ENTRY;
+        if (psp_read16(e + ML_ENTRY_ID) != id) continue;
+        if (psp_read8(e + 0x0Eu) >= 0x23) return 0;
+        const unsigned idx = psp_read16(e + 6u) >> 5;
+        if (idx >= 1024u) return 0;
+        const uint32_t cond = root + 0x49CA4u + 0x252A2u + (uint32_t)idx * 0x1Au;
+        return pes6_ml_dev_psp_cond_zero(psp_read8(cond));
+    }
+    return 0;
+}
+
+static void offseason_training(uint32_t root) {
+    for (uint32_t id = 1; id < ML_IDS; id++) {
+        if (!g_mine[id]) continue;
+        pes6_db_player *p = pes6_db_player_at(id);
+        if (!p || !p->name[0]) continue;
+        pes6_ml_dev *r = record_for(p, id);
+        if (r && rest_entry_ok(root, id))
+            pes6_ml_dev_rest(r, (p->position >> 4) == 0);
+    }
+}
+
 /* One league week for every player of the database. */
 static void apply_week(uint32_t root, int week) {
     for (uint32_t id = 1; id < ML_IDS; id++) {
@@ -233,9 +263,6 @@ static void apply_week(uint32_t root, int week) {
         set_squad(root, r, p, id, g_mine[id]);
         if (g_mine[id]) {
             pes6_ml_dev_week(r, (p->position >> 4) == 0, week);
-            /* AF46E0 training (+2) is intentionally not triggered at week 1: PS2 calls it in
-             * the end-of-season negotiations phase (state 0x29), not at season rollover. The
-             * rule is in ml_dev.c and waits for the exact negotiations hook. */
         } else {
             int acc = other_acc(root, id);
             const int rb = reborn(root, id);
@@ -261,8 +288,10 @@ static void check_week(void) {
     const int week = psp_read8(root + ML_WEEK), last = pes6_ml_dev_last_week();
     if (week < 1 || week > 45 || week == last) return;
     if (!read_squads(root)) return;
-    const int next = week == last + 1 || (last >= 44 && week == 1);
+    const int season_end = last >= 44 && week == 1;
+    const int next = week == last + 1 || season_end;
     if (next) {
+        if (season_end) offseason_training(root);       /* negotiations hook */
         pes6_ml_dev_set_week(week);
         apply_week(root, week);
     } else {

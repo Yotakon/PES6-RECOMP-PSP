@@ -612,7 +612,7 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   `0x3AB720` nunca son 0); PSP guarda esa forma en los bits 1–3 del byte 0 de su registro, y el
   índice del jugador es `entry+6 >> 5` (como `0x08D678B8`/`0x94B600`), con la tabla en
   `root+0x49CA4+0x252A2`. El filtro aproximado `played_last()` se retiró del flujo; la regla
-  `pes6_ml_dev_rest()` y `pes6_ml_dev_psp_cond_zero()` quedan portadas y probadas en CI, pero
-  **no se disparan en `apply_week`**: PS2 ejecuta `AF46E0` en la fase de negociaciones de fin de
-  temporada (estado `0x29`), no al entrar en la semana 1, y falta localizar/enganchar ese estado
-  exacto en la PSP antes de activarlo.
+  `pes6_ml_dev_rest()` y `pes6_ml_dev_psp_cond_zero()` están portadas y probadas en CI. El
+  entrenamiento se ejecuta en el **hook de negociaciones de fin de temporada**
+  (`offseason_training` en `check_week`, cuando se pasa de la semana 44/45 a la 1), antes del
+  `apply_week` de la temporada nueva; ya no se aplica dentro de `apply_week`.
