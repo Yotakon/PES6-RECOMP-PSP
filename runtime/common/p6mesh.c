@@ -90,6 +90,7 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
         o[5] = lef(q + 12); o[6] = lef(q + 16); o[7] = lef(q + 20);
         o[3] = lef(q + 24); o[4] = lef(q + 28);
         memcpy(&col[i], q + 32, 4);          /* RGBA -> 0xAABBGGRR (orden de la GE) */
+        if ((col[i] & 0x00FFFFFFu) == 0) col[i] = 0xFFFFFFFFu;  /* luz 0 = decal sin luz */
     }
     group *gr = NULL; int ngr = 0, capgr = 0;
     int nsec = 0, ntris = 0;

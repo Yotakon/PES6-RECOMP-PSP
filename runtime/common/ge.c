@@ -2389,7 +2389,7 @@ static void scene_mesh_draw(int best, const float camera[12]) {
 
     draw_ctx c;
     if (draw_setup(&c)) {
-        c.clear = 0; c.textured = 1; c.atest = 0; c.blend = 0; c.fog = 0; c.gouraud = 1;
+        c.clear = 0; c.textured = 1; c.tex_alpha = 1; c.atest = 0; c.blend = 0; c.fog = 0; c.gouraud = 1;
         c.nmip = 0; c.min_linear = 0; c.linear = 0;
         c.ztest = 1; c.zwrite = 1; c.ztest_func = 7;   /* GEQUAL: mayor profundidad = mas cerca */
         if (dbg && told <= 3) fprintf(stderr, "[p6dbg] ztest_func=%d\n", c.ztest_func);
