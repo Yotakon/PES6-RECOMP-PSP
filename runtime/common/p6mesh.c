@@ -5,6 +5,7 @@
 #include "pes6_game.h"
 
 #include <stdatomic.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -192,6 +193,13 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
         alpha_kind(px, tw, th, &semi, &line);
         m->blend = semi || line;
         m->line_layer = line;
+        m->bilinear = 1;
+        int ground = 1;
+        for (uint32_t q = 0; q < gr[g].n; q++) {
+            const uint32_t vi = gr[g].idx[q];
+            if (vi < nv && fabsf(v[(size_t)vi * 8 + 1]) > 0.02f) { ground = 0; break; }
+        }
+        m->ground_decal = ground && (semi || line);
         s->ntris += (int)m->nt;
         added++;
     }

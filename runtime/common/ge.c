@@ -2079,9 +2079,9 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->atest = 1; c->atest_func = 7; c->atest_ref = m->atest_ref ? m->atest_ref : 0x80; c->atest_mask = 0xFF;
         c->blend = m->blend ? 1 : 0;    /* capas de estadio con alfa real: mezcla; el resto, opaco */
         if (m->blend) { c->blend_eq = 0; c->blend_a = 2; c->blend_b = 3; c->zwrite = 0; }
-        if (m->line_layer) {
-            c->linear = 1;                 /* PS2: filtrado bilineal en las lineas */
-            c->ztest = 0;                  /* PS2: ZTST=ALWAYS, no compite con el cesped */
+        if (m->bilinear) c->linear = 1;    /* PS2: TEX1 bilineal (mag/min) en las texturas */
+        if (m->ground_decal) {
+            c->ztest = 0;                  /* PS2: TEST.ZTST=ALWAYS para lineas/decales de suelo */
             c->zwrite = 0;
         }
         /* the mesh's own atlas (RGBA texels, not the game's format) */
