@@ -2629,6 +2629,9 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
             g_mesh_node = g_node; g_mesh_skipped = 0; }
 
+        /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
+         * vertices en CPU para descartarlos despues. */
+        if (drawable && !sub) {
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;
@@ -2778,6 +2781,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             else
 #endif
             raster_parallel(&c, type, n);
+        }
         }
     }
 

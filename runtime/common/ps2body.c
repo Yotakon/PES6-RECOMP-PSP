@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,9 +29,14 @@
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
+static uint32_t g_rig_hash[RIGS];
 static unsigned g_nrig, g_next;
 static unsigned g_pushes, g_push_cur, g_push_peak;   /* poses guardadas en el cuadro actual y el maximo visto */
 static uint64_t g_push_vb;            /* rigs nuevos: invalida los fallos recordados */
+/* Versiones de las tablas que lee el hilo del GE (se suben con g_mu tomado): su cache local no
+ * necesita mutex mientras la version no cambie. */
+static _Atomic uint32_t g_ver_range, g_ver_who, g_ver_vis, g_ver_block;
+static uint32_t rig_hash(const float *rig);
 
 static int on(void) {
     static int o = -1;
@@ -43,7 +49,7 @@ static const float *live_rig(void) {
     return t1 ? (const float *)psp_mem_ptr(t1, RIG_FLOATS * 4) : NULL;
 }
 
-static void push_rig(const float *r);
+static uint32_t push_rig(const float *r);
 void pes6_ps2body_capture(void) {
     if (!on()) return;
     const float *r = live_rig();
@@ -76,7 +82,7 @@ static int has_bone(const float *rig, const float *B) {
 /* El rig de quien se está dibujando. Un solo hueso igual, con su traslación, ya dice de quién es: no
  * puede haber dos jugadores con la misma matriz. Antes se buscaba el rig que más huesos compartía, y
  * como los huesos auxiliares no están en ninguno se recorrían los 64 en cada primitiva (13 µs). */
-static int find_rig(float out[RIG_FLOATS], int nweights) {
+static int find_rig(float out[RIG_FLOATS], uint32_t *hash_out, uint32_t *ver_out, int nweights) {
     const float *bones = NULL;
     (void)pes6_ge_bones(&bones);
     const int n = nweights < 8 ? nweights : 8;
@@ -85,6 +91,7 @@ static int find_rig(float out[RIG_FLOATS], int nweights) {
     static struct { float b[8 * 12]; int n; unsigned pushes; } miss;     /* la última sin pose */
     int found = 0;
     pthread_mutex_lock(&g_mu);
+    *ver_out = atomic_load_explicit(&g_ver_who, memory_order_relaxed);
     if (!live && miss.n == n && miss.pushes == g_pushes && n && !memcmp(miss.b, bones, (size_t)n * 48)) {
         pthread_mutex_unlock(&g_mu);          /* sus primitivas vecinas traen los mismos huesos: no se recorre todo otra vez */
         return 0;
@@ -92,11 +99,17 @@ static int find_rig(float out[RIG_FLOATS], int nweights) {
     for (int i = 0; i < n && !found; i++) {
         const float *B = bones + i * 12;
         if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;   /* sin traslación: no identifica */
-        if (live && has_bone(live, B)) { memcpy(out, live, RIG_FLOATS * 4); found = 1; break; }
+        if (live && has_bone(live, B)) {
+            memcpy(out, live, RIG_FLOATS * 4);
+            *hash_out = rig_hash(live);
+            found = 1;
+            break;
+        }
         for (unsigned k = 0; k < g_nrig; k++) {
             const unsigned r = (last + k) % g_nrig;
             if (!has_bone(g_rig[r], B)) continue;
             memcpy(out, g_rig[r], RIG_FLOATS * 4);
+            *hash_out = g_rig_hash[r];
             last = r;
             found = 1;
             break;
@@ -226,13 +239,17 @@ static uint32_t rig_hash(const float *rig) {
     return h;
 }
 
-/* Con g_mu tomado. */
-static void push_rig(const float *r) {
-    if (g_nrig && !memcmp(g_rig[(g_next + RIGS - 1) % RIGS], r, sizeof g_rig[0])) return;
+/* Con g_mu tomado. Devuelve el hash de la pose (ya guardado en el rig o recien calculado). */
+static uint32_t push_rig(const float *r) {
+    if (g_nrig && !memcmp(g_rig[(g_next + RIGS - 1) % RIGS], r, sizeof g_rig[0]))
+        return g_rig_hash[(g_next + RIGS - 1) % RIGS];
+    const uint32_t h = rig_hash(r);
     memcpy(g_rig[g_next], r, sizeof g_rig[0]);
+    g_rig_hash[g_next] = h;
     g_pushes++;
     g_next = (g_next + 1) % RIGS;
     if (g_nrig < RIGS) g_nrig++;
+    return h;
 }
 
 /* Firma de los vértices del trozo (los primeros 512 bytes y su cantidad): si el juego carga otro cuerpo en
@@ -263,12 +280,12 @@ static void chunk_hook(void) {
         if (rig && (state != last_state || psp_display_vblanks() != last_vblank)) {
             last_state = state;
             last_vblank = psp_display_vblanks();
-            last_hash = rig_hash(rig);
             if (last_vblank != g_push_vb) { if (g_push_cur > g_push_peak) g_push_peak = g_push_cur; g_push_cur = 0; g_push_vb = last_vblank; }
             g_push_cur++;
-            push_rig(rig);
+            last_hash = push_rig(rig);
             g_who[g_nwho % (RIGS * 2)].hash = last_hash;
             g_who[g_nwho++ % (RIGS * 2)].state = state;
+            atomic_fetch_add_explicit(&g_ver_who, 1, memory_order_release);
         }
         const int i = range_after(r.start);
         if (i >= g_nrange || memcmp(&g_range[i], &r, sizeof r)) {       /* trozo nuevo en memoria */
@@ -282,9 +299,11 @@ static void chunk_hook(void) {
                         g_block[k].reset_vb = psp_display_vblanks();
                         memset(g_block[k].cand, 0xFF, sizeof g_block[k].cand);
                         g_block[k].model = g_block[k].vif = -1;
+                        atomic_fetch_add_explicit(&g_ver_block, 1, memory_order_release);
                     }
             }
             identify(block, chunk, size);
+            atomic_fetch_add_explicit(&g_ver_block, 1, memory_order_release);
             int j = i;
             while (j < g_nrange && g_range[j].start < r.end) j++;      /* lo que habia ahi ya no esta */
             if (g_nrange - (j - i) + 1 > RANGES) { g_nrange = 0; g_range[g_nrange++] = r; }
@@ -293,6 +312,7 @@ static void chunk_hook(void) {
                 g_nrange += 1 - (j - i);
                 g_range[i] = r;
             }
+            atomic_fetch_add_explicit(&g_ver_range, 1, memory_order_release);
         }
         pthread_mutex_unlock(&g_mu);
     }
@@ -321,44 +341,57 @@ static void parts_hook(void) {
         g_vis[k].state = state;
         g_vis[k].bits = bits;
     }
+    atomic_fetch_add_explicit(&g_ver_vis, 1, memory_order_release);
     pthread_mutex_unlock(&g_mu);
 }
 
-/* El trozo en el que cae la primitiva, el modelo de su bloque y las piezas del jugador de ese rig. */
-static int lookup(uint32_t vaddr, const float *rig, range *out, int *model, uint64_t *bits) {
-    const uint32_t h = rig ? rig_hash(rig) : 0;
-    int ok = 0;
+/* Consultas sueltas bajo g_mu: el hook las cachea en el hilo del GE y solo entra al mutex cuando
+ * cambia la version de la tabla que lee. */
+static int lookup_range(uint32_t vaddr, range *out, uint32_t *ver) {
     pthread_mutex_lock(&g_mu);
     vaddr &= 0x0FFFFFFFu;
     const int i = range_after(vaddr);
-    if (i < g_nrange && g_range[i].start <= vaddr) {
-        *out = g_range[i];
-        ok = 1;
-        if (rig) {
-            *model = -1;
-            *bits = 0;
-            for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
-                if (g_block[k].block == out->block) *model = g_block[k].vif;
-            for (unsigned n = 0; n < RIGS * 2 && n < g_nwho && !*bits; n++) {
-                const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
-                if (g_who[w].hash != h) continue;
-                for (unsigned k = 0; k < g_nvis && k < STATES; k++)
-                    if (g_vis[k].state == g_who[w].state) *bits = g_vis[k].bits;
-            }
-        }
-    }
+    const int ok = i < g_nrange && g_range[i].start <= vaddr;
+    if (ok) *out = g_range[i];
+    *ver = atomic_load_explicit(&g_ver_range, memory_order_relaxed);
     pthread_mutex_unlock(&g_mu);
     return ok;
 }
 
+static int lookup_model(uint32_t block, int *model, uint32_t *ver) {
+    pthread_mutex_lock(&g_mu);
+    *model = -1;
+    for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
+        if (g_block[k].block == block) *model = g_block[k].vif;
+    *ver = atomic_load_explicit(&g_ver_block, memory_order_relaxed);
+    pthread_mutex_unlock(&g_mu);
+    return *model >= 0;
+}
+
+static int lookup_bits(uint32_t h, uint64_t *bits, uint32_t *wver, uint32_t *vver) {
+    pthread_mutex_lock(&g_mu);
+    uint64_t b = 0;
+    for (unsigned n = 0; n < RIGS * 2 && n < g_nwho && !b; n++) {
+        const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
+        if (g_who[w].hash != h) continue;
+        for (unsigned k = 0; k < g_nvis && k < STATES; k++)
+            if (g_vis[k].state == g_who[w].state) b = g_vis[k].bits;
+    }
+    *bits = b;
+    *wver = atomic_load_explicit(&g_ver_who, memory_order_relaxed);
+    *vver = atomic_load_explicit(&g_ver_vis, memory_order_relaxed);
+    pthread_mutex_unlock(&g_mu);
+    return b != 0;
+}
 
 /* Categorías que el bloque de PSP tiene en un nodo (las que el juego puede pedir dibujar). */
 static uint64_t psp_cats(uint32_t block, int node) {
-    static struct { uint32_t block, nrange; int node; uint64_t cats; } cache[64];
+    static struct { uint32_t block, node, ver; uint64_t cats; } cache[64];
     static unsigned next;
     pthread_mutex_lock(&g_mu);
+    const uint32_t ver = atomic_load_explicit(&g_ver_range, memory_order_relaxed);
     for (unsigned i = 0; i < 64; i++)
-        if (cache[i].cats && cache[i].block == block && cache[i].node == node && cache[i].nrange == (uint32_t)g_nrange) {
+        if (cache[i].cats && cache[i].block == block && cache[i].node == (uint32_t)node && cache[i].ver == ver) {
             const uint64_t c = cache[i].cats;
             pthread_mutex_unlock(&g_mu);
             return c;
@@ -368,7 +401,7 @@ static uint64_t psp_cats(uint32_t block, int node) {
         if (g_range[i].block == block && g_range[i].node == node && g_range[i].cat >= 0 && g_range[i].cat < 64)
             c |= 1ull << g_range[i].cat;
     const unsigned k = next++ % 64;
-    cache[k].block = block; cache[k].node = node; cache[k].nrange = (uint32_t)g_nrange; cache[k].cats = c;
+    cache[k].block = block; cache[k].node = (uint32_t)node; cache[k].ver = ver; cache[k].cats = c;
     pthread_mutex_unlock(&g_mu);
     return c;
 }
@@ -592,19 +625,20 @@ static void bone_matrix(float out[12], const pes6_vif_model *m, const float *t1,
 
 /* La primera primitiva de cada nodo de cada jugador en un cuadro se cambia por todas las piezas de
  * PS2 visibles de ese nodo; las demás primitivas del juego de ese nodo se omiten. */
-static int has_vif(uint32_t block) {
-    int ok = 0;
-    pthread_mutex_lock(&g_mu);
-    for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
-        if (g_block[k].block == block) ok = g_block[k].vif >= 0;
-    pthread_mutex_unlock(&g_mu);
-    return ok;
-}
-
 static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh) {
     (void)texaddr;
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS];
+    static uint32_t rig_h, rig_ver;
+    static int rig_ok;
+    static range cr;
+    static uint32_t cr_ver;
+    static int cr_ok;
+    static uint32_t cmodel_block, cmodel_ver;
+    static int cmodel = -1, cmodel_ok;
+    static uint32_t cbits_rh, cbits_wv, cbits_vv;
+    static uint64_t cbits;
+    static int cbits_ok;
     static struct { uint32_t hash, epoch, seq; } drawn[DRAWN];
     static unsigned pieces, nomodel, novis, misses;
     static uint64_t spent;
@@ -632,13 +666,48 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     range r;
     int model = -1;
     uint64_t bits = 0;
-    if (!lookup(vaddr, NULL, &r, NULL, NULL)) return 0;
+    const uint32_t rv = atomic_load_explicit(&g_ver_range, memory_order_acquire);
+    if (!(cr_ok && cr_ver == rv && (vaddr & 0x0FFFFFFFu) >= cr.start && (vaddr & 0x0FFFFFFFu) < cr.end)) {
+        if (!lookup_range(vaddr, &cr, &cr_ver)) { cr_ok = 0; return 0; }
+        cr_ok = 1;
+    }
+    r = cr;
     static int keep_boots = -1, keep_hands = -1;
     if (keep_boots < 0) { keep_boots = getenv("PES6_GAME_BOOTS") != NULL; keep_hands = getenv("PES6_GAME_HANDS") != NULL; }
     if ((keep_boots && r.node == NODE_BOOTS) || (keep_hands && r.cat < 64 && (KEEP_GAME >> r.cat & 1))) return 0;
-    if (!has_vif(r.block)) { nomodel++; return 0; }
-    if (!find_rig(rig, nweights)) { misses++; return 0; }
-    if (!lookup(vaddr, rig, &r, &model, &bits)) return 0;
+    const uint32_t bv = atomic_load_explicit(&g_ver_block, memory_order_acquire);
+    if (!(cmodel_ok && cmodel_block == r.block && cmodel_ver == bv))
+        lookup_model(r.block, &cmodel, &cmodel_ver), cmodel_block = r.block, cmodel_ok = 1;
+    model = cmodel;
+    if (model < 0) { nomodel++; return 0; }
+    const float *bones = NULL;
+    (void)pes6_ge_bones(&bones);
+    const int nb = nweights < 8 ? nweights : 8;
+    const uint32_t wv = atomic_load_explicit(&g_ver_who, memory_order_acquire);
+    const uint32_t vv = atomic_load_explicit(&g_ver_vis, memory_order_acquire);
+    int same = 0;
+    if (pes6_ge_thread_on() && rig_ok && rig_ver == wv) {
+        int seen = 0;
+        same = 1;
+        for (int i = 0; i < nb; i++) {
+            const float *B = bones + i * 12;
+            if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;
+            seen = 1;
+            if (!has_bone(rig, B)) { same = 0; break; }
+        }
+        if (!seen) same = 0;
+    }
+    if (!same) rig_ok = 0;
+    if (!rig_ok) {
+        if (!find_rig(rig, &rig_h, &rig_ver, nweights)) { misses++; return 0; }
+        rig_ok = 1;
+    }
+    if (!(cbits_ok && cbits_rh == rig_h && cbits_wv == wv && cbits_vv == vv)) {
+        lookup_bits(rig_h, &cbits, &cbits_wv, &cbits_vv);
+        cbits_rh = rig_h;
+        cbits_ok = 1;
+    }
+    bits = cbits;
     const pes6_vif_model *m = model >= 0 ? pes6_vif_model_get(model, NULL) : NULL;
     if (!m) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
@@ -652,7 +721,13 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
     if (split && r.cat >= 0 && r.cat < 64) {
-        const uint64_t psp = psp_cats(r.block, r.node);
+        static uint32_t pc_block, pc_node, pc_ver;
+        static uint64_t pc_cats;
+        if (pc_ver != cr_ver || pc_block != r.block || pc_node != (uint32_t)r.node) {
+            pc_cats = psp_cats(r.block, r.node);
+            pc_block = r.block; pc_node = (uint32_t)r.node; pc_ver = cr_ver;
+        }
+        const uint64_t psp = pc_cats;
         /* accesorios sueltos (muñequeras, polainas, cintas): cada uno con su material; el resto del cuerpo
          * (hombros, brazos, puño 53...) sale entero con la primera primitiva que llegue */
         const uint64_t acc = (1ull << 8) | (1ull << 9) | (1ull << 16) | (1ull << 24) | (1ull << 25) |
@@ -661,7 +736,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (!mine) { *mesh = NULL; return 1; }          /* su pieza PS2 la dibuja otra primitiva */
         bits = mine;
     }
-    const uint32_t key = fnv(fnv(rig_hash(rig), &r.node, sizeof r.node), &bits, sizeof bits);
+    const uint32_t key = fnv(fnv(rig_h, &r.node, sizeof r.node), &bits, sizeof bits);
     *mesh = NULL;
     unsigned slot = key & (DRAWN - 1);
     for (int i = 0; i < 16 && drawn[slot].epoch == epoch; i++, slot = (slot + 1) & (DRAWN - 1))

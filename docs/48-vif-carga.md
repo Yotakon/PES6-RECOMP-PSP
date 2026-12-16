@@ -342,3 +342,14 @@ En el 865 los cuerpos costaban 14–28 ms por cuadro. La búsqueda del rig recor
 cada primitiva (13,5 µs en x86, unas 2000 por cuadro). Ahora basta un hueso igual; los bloques sin
 modelo se descartan antes. Saltarse en el hilo del juego los trozos repetidos (1.1.5) hacía parpadear
 los cuerpos (confirmado en el 865: con `PES6_PS2BODY_SKIP=0` no pasaba) y se quitó.
+
+### Optimizacion de CPU con cuerpos PS2 (16/12/2026)
+
+- **ge.c:** cuando una primitiva ya la sustituye una malla (`g_body`, cara/pelo), se salta el bucle que
+  transformaba y skineaba sus vertices en CPU para descartarlos despues. Ahorra el trabajo de todos los
+  trozos PSP reemplazados por piezas PS2.
+- **ps2body.c:** el hook cachea en el hilo del GE el rango (`g_ver_range`), el modelo VIF del bloque
+  (`g_ver_block`), las piezas del rig (`g_ver_who`/`g_ver_vis`) y las categorias `psp_cats` por version;
+  solo entra al mutex al cambiar la tabla. Reutiliza el rig copiado si la version y los huesos de la
+  primitiva siguen siendo los suyos, guarda el hash del rig al hacer `push_rig` (sin recalcularlo por
+  primitiva) y consulta `bits` sin recorrer `g_who`/`g_vis` en cada llamada.
