@@ -2391,7 +2391,9 @@ static void scene_mesh_draw(int best, const float camera[12]) {
     if (draw_setup(&c)) {
         c.clear = 0; c.textured = 1; c.atest = 0; c.blend = 0; c.fog = 0; c.gouraud = 1;
         c.nmip = 0; c.min_linear = 0; c.linear = 0;
-        c.ztest = 1; c.zwrite = 1; c.ztest_func = 7;   /* GEQUAL: mayor z es mas cerca */
+        c.ztest = 1; c.zwrite = 1;                     /* la funcion ZTEST es la del juego */
+        if (!c.ztest_func) c.ztest_func = 5;
+        if (dbg && told <= 3) fprintf(stderr, "[p6dbg] ztest_func=%d\n", c.ztest_func);
         for (int i = 0; i < count; i++) mesh_draw(&list[i], &c, -1);
     }
     memcpy(S.cmd, cmd, sizeof cmd);
@@ -2742,10 +2744,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
             g_mesh_node = g_node; g_mesh_skipped = 0; }
 
-        /* Estadio nativo P6PAK (p6mesh.c): la geometria estatica del juego con la misma
-         * matriz world que el estadio sustituido no se dibuja; ya va en scene_mesh_draw. */
+        /* Estadio nativo P6PAK (p6mesh.c): los trozos estaticos del estadio del juego
+         * (VTYPE 0x19E) no se dibujan; ya va en scene_mesh_draw. */
         if (drawable && !sub && !f.through && !f.wt && !c.clear && g_scene_world_on &&
-            !memcmp(S.world, g_scene_world, sizeof g_scene_world))
+            (S.cmd[C_VTYPE] & 0xFFFFFF) == 0x19E)
             drawable = 0;
 
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus

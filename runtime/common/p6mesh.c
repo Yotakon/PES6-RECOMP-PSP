@@ -131,6 +131,7 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
     int added = 0;
     for (int g = 0; g < ngr; g++) {
         if (!gr[g].idx || !gr[g].n) { free(gr[g].idx); continue; }
+        if (gr[g].tex_id == P6PAK_ID_TEX(0x2718)) { free(gr[g].idx); continue; }  /* cielo */
         int tw = 1, th = 1;
         uint32_t *px = get_tex(s, gr[g].tex_id, &tw, &th);
         if (!px) { free(gr[g].idx); continue; }
