@@ -85,6 +85,7 @@ void pes6_vk_set_cache(const char *path);
 #include "weather.h"
 #include "ball3d.h"
 #include "vifmods.h"
+#include "assets.h"
 #include "mesh.h"
 #include "ge.h"
 #include "mpeg.h"
@@ -3716,7 +3717,7 @@ static const char *pick_root(struct android_app *app) {
     }
     if (!ok) return fallback;
     mkdir(root, 0755);
-    static const char *const sub[] = { "mods", "audio", "cache" };
+    static const char *const sub[] = { "mods", "assets", "audio", "cache" };
     char p[300];
     for (size_t i = 0; i < sizeof sub / sizeof sub[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, sub[i]); mkdir(p, 0755); }
     /* inside mods/: the layout of Kitserver 6 (PC) without its GDB level: uni (kits), faces, hair, boots, balls, afs */
@@ -3839,6 +3840,7 @@ void android_main(struct android_app *app) {
     pes6_tuning_apply_data("EBOOT.elf");
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
     pes6_kserv_init(mods);
+    pes6_assets_init(dir);                       /* banco nativo assets/*.p6pak (docs/57) */
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
     pes6_ps2body_init();                        /* PS2 bodies with the game's animation (docs/48) */

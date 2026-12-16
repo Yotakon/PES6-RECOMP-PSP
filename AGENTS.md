@@ -1168,3 +1168,13 @@ en español y entendible para quien juega.
   texturas, publico, vallas). Probado con Nou Camp (47 entradas, 3 026 900 B, 7925 v / 4258 t).
 - Siguiente: cuerpos con huesos/pesos y animaciones (P6SK/P6AN), integrar el lector en el
   runtime y dibujar P6M2 en el GE nativo.
+
+## Fase 1 assets nativos (15/12, noche)
+
+- `runtime/common/assets.c|h`: banco `assets/*.p6pak` con `pes6_assets_init` (Android y
+  desktop), búsqueda/lectura por id, carga de mallas P6M2 y texturas P6TX + decodificación
+  RGBA `0xAABBGGRR`; CRC verificado en `p6pak.c`. `pick_root` crea `assets/`.
+- Probado: pack Nou Camp (47 entradas), malla principal 7925 v / 4258 t / 183 secciones,
+  textura 0x2710 256x256 decodifica. Dejado en
+  `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`. Doc `docs/57-assets-nativos.md`.
+- Siguiente: Fase 2, dibujar P6M2/P6TX en el GE nativo.
