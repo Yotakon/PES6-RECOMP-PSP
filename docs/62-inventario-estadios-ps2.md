@@ -130,3 +130,12 @@ GE no mezcla alfa en las mallas de escena, asi que se dibujaban opacas (blanco o
   `p6_verify.py` sigue dando **PASS con WARNING** (triangulos/UV/normal/textura/bbox
   identicos; 0 CRC malos); `cc -fsyntax-only` de `p6mesh.c` y `ge.c`: OK. El pack nuevo se
   dejo en `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak` para la prueba.
+- **Prueba en emulador CI (16/12/2026, run `49863508320`, rama main):** `emulador.yml`
+  genero `data/stadiums.p6pak` con el importador nuevo y lo cargo en el APK x86_64 (Vulkan
+  SwiftShader). El log muestra `[assets] 1 pack(s), 52 entradas` y `[p6mesh] estadio 2: 76
+  mallas, 1539 secciones, 7946 triangulos, 29 texturas`; escena 8 a ~29-38 fps (limitada
+  por SwiftShader). Las 16 capturas (`t0015`..`t0240`) muestran menus, saque inicial, juego
+  y vista del estadio desde la linea de meta sin manchas blancas/negras opacas ni
+  rectangulos grises; lineas de campo, cesped, gradas, cubierta, marcador y vallas se ven
+  correctamente. El fondo del menu (textura de vista del estadio) tambien sale limpio.
+  Capturas en la rama `capturas-emulador-main` / artefacto `capturas-emulador` del run.
