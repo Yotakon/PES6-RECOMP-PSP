@@ -13,6 +13,8 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern void psp_orig_foul_check(void);
@@ -512,9 +514,116 @@ static uint32_t pes5_dispatch(uint32_t code) {
     return pes6_whistle_present();
 }
 
+/* Deterministic native self-test for CI (PES6_REF_TEST=1): injects the same type-3 ticket
+ * used by tools/referee_pes5/test_foul.py, checks the PES 6 and PES 5 decisions, forces the
+ * under-7-players path of 00C1DA40, and exercises pes5_bdd160_book() on player 1.  Every
+ * touched byte/global is restored before normal play continues. */
+static void pes5_ref_test_inject(uint32_t ball) {
+    W8(0x090BAC30u, 0);
+    W8(0x090BAC31u, 3);
+    W8(0x090BAC32u, 1);
+    W8(0x090BAC33u, 2);
+    W8(0x08A2F619u, 2);
+    W8(0x08A2F61Au, 0);
+    W16(ball + 0x84u, 2);
+    W8(0x08A3FC53u, 0);                 /* 088FBFD4() == 0 */
+    const uint8_t slot = R8(PES6_PLAYERS + 0x240u + 0x11u);
+    const uint8_t team = R8(PES6_PLAYERS + 0x240u + 0x12u);
+    if (slot < 32 && team < 2) W8(pes5_sheet(team, slot) + 0xD5u, 0);
+    W16(0x090BAC38u, 1);
+}
+
+static void pes5_ref_test_run(void) {
+    const uint32_t ball = R32(PES6_BALL);
+    if (!ball) return;
+    uint8_t snap_state[0x40];
+    for (uint32_t i = 0; i < sizeof snap_state; i++) snap_state[i] = R8(0x090BAC30u + i);
+    const uint8_t s619 = R8(0x08A2F619u), s61a = R8(0x08A2F61Au), s3fc = R8(0x08A3FC53u);
+    const uint16_t stouch = R16(ball + 0x84u), seb8 = R16(0x090BAEB8u);
+    const uint8_t rec_slot = R8(PES6_PLAYERS + 0x240u + 0x11u);
+    const uint8_t rec_team = R8(PES6_PLAYERS + 0x240u + 0x12u);
+    const int rec_valid = rec_slot < 32 && rec_team < 2;
+    const uint32_t rec_sh = rec_valid ? pes5_sheet(rec_team, rec_slot) : 0;
+    const uint8_t orig_d4 = rec_valid ? R8(rec_sh + 0xD4u) : 0;
+    const uint8_t orig_d5 = rec_valid ? R8(rec_sh + 0xD5u) : 0;
+    const uint8_t orig_d6 = rec_valid ? R8(rec_sh + 0xD6u) : 0;
+
+    pes5_ref_test_inject(ball);
+    const int pes6_code = (int)G1(0x08FAD8C0u);
+    pes5_ref_test_inject(ball);
+    const int pes5_code = pes5_foul_decision();
+
+    int pes5_short = -1;
+    const uint32_t lineup = G(0x0892DE48u, (uint32_t)rec_team);
+    if (lineup && rec_team < 2) {
+        uint8_t lin_snap[5];
+        for (int i = 0; i < 5; i++) lin_snap[i] = R8(lineup + 0x8Cu + (uint32_t)i);
+        const uint32_t d4x = pes5_sheet(rec_team, 31) + 0xD4u;
+        const uint8_t d4_snap = R8(d4x);
+        W8(d4x, 0);
+        for (int i = 0; i < 5; i++) W8(lineup + 0x8Cu + (uint32_t)i, 31);
+        pes5_ref_test_inject(ball);
+        pes5_short = pes5_foul_decision();
+        for (int i = 0; i < 5; i++) W8(lineup + 0x8Cu + (uint32_t)i, lin_snap[i]);
+        W8(d4x, d4_snap);
+    }
+
+    int card_ok = 0;
+    uint8_t y_before = 0, y_after = 0;
+    uint8_t g_ff05 = 0, g_ff06 = 0, g_ff07 = 0;
+    if (rec_slot < 32 && rec_team < 2) {
+        const uint32_t sh = pes5_sheet(rec_team, rec_slot);
+        const uint8_t md4 = R8(sh + 0xD4u), my = R8(sh + 0xD5u), mr = R8(sh + 0xD6u);
+        const uint8_t me4 = R8(sh + 0xE4u), me5 = R8(sh + 0xE5u), me6 = R8(sh + 0xE6u);
+        const uint8_t g5dc = R8(0x08A2F5DCu), g05 = R8(0x08A2FF05u);
+        const uint8_t g06 = R8(0x08A2FF06u), g07 = R8(0x08A2FF07u);
+        const uint8_t gflag = R8(0x090B9CE4u);
+        W8(sh + 0xD5u, 0);
+        y_before = R8(sh + 0xD5u);
+        pes5_bdd160_book(PES6_PLAYERS + 0x240u, 3);
+        y_after = R8(sh + 0xD5u);
+        g_ff05 = R8(0x08A2FF05u); g_ff06 = R8(0x08A2FF06u); g_ff07 = R8(0x08A2FF07u);
+        card_ok = y_after == 1 && g_ff05 == 1 && g_ff06 == rec_team && g_ff07 == rec_slot;
+        W8(sh + 0xD4u, md4); W8(sh + 0xD5u, my); W8(sh + 0xD6u, mr);
+        W8(sh + 0xE4u, me4); W8(sh + 0xE5u, me5); W8(sh + 0xE6u, me6);
+        W8(0x08A2F5DCu, g5dc); W8(0x08A2FF05u, g05);
+        W8(0x08A2FF06u, g06); W8(0x08A2FF07u, g07);
+        W8(0x090B9CE4u, gflag);
+    }
+    if (rec_valid) {
+        W8(rec_sh + 0xD4u, orig_d4);
+        W8(rec_sh + 0xD5u, orig_d5);
+        W8(rec_sh + 0xD6u, orig_d6);
+    }
+
+    for (uint32_t i = 0; i < sizeof snap_state; i++) W8(0x090BAC30u + i, snap_state[i]);
+    W8(0x08A2F619u, s619); W8(0x08A2F61Au, s61a); W8(0x08A3FC53u, s3fc);
+    W16(ball + 0x84u, stouch); W16(0x090BAEB8u, seb8);
+    fprintf(stderr, "[refp5test] pes6_code=%d pes5_code=%d pes5_short_code=%d card_ok=%d card_yellow=%u->%u card_globals=%u/%u/%u\n",
+            pes6_code, pes5_code, pes5_short, card_ok, (unsigned)y_before, (unsigned)y_after,
+            (unsigned)g_ff05, (unsigned)g_ff06, (unsigned)g_ff07);
+    fprintf(stderr, "[refp5test] done %s\n",
+            (pes6_code == 3 && pes5_code == 3 && (pes5_short == 1 || pes5_short == 2) && card_ok) ? "PASS" : "FAIL");
+    fflush(stderr);
+}
+
 /* Replacement for foul_check (0x08FAEC18) when the PES 5 referee is selected. */
 void pes6_referee_foul_check(void) {
     if (!g_pes5) { psp_orig_foul_check(); return; }
+
+    /* CI native self-test (env.txt PES6_REF_TEST=1): once, after the match is running. */
+    static int8_t ref_test = -1;
+    if (ref_test < 0) {
+        const char *e = getenv("PES6_REF_TEST");
+        ref_test = (e && *e == '1') ? 1 : 0;
+    }
+    if (ref_test == 1) {
+        static int test_frames;
+        if (++test_frames >= 60 && R32(PES6_BALL) != 0) {
+            pes5_ref_test_run();
+            ref_test = 2;
+        }
+    }
 
     /* PES 5 timers decremented at the top of 0x00BDED10: 0055D4E8 (PES 6 08A2FA94,
      * the same timer read by 08DCF318) and 00CA8F08 (PES 6 unused slot 090BAC18). */
