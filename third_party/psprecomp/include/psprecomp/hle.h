@@ -235,5 +235,9 @@ enum { PSP_SAVEDATA_PICKED, PSP_SAVEDATA_DONE, PSP_SAVEDATA_CANCELLED, PSP_SAVED
 typedef int (*psp_savedata_chooser_fn)(int kind, const char *prefix, const char *file,
                                        const char (*names)[21], int n, char pick[21]);
 extern psp_savedata_chooser_fn psp_savedata_chooser;
+/* Host observer after a successful load, save or delete: kind 0 load, 1 save, 2 delete;
+ * path is the data file (DATA.BIN) and result the firmware result. Optional (NULL: none). */
+typedef void (*psp_savedata_notify_fn)(int kind, const char *path, uint32_t result);
+extern psp_savedata_notify_fn psp_savedata_notify;
 
 #endif /* PSPRECOMP_HLE_H */

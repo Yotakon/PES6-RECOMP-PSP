@@ -2211,7 +2211,7 @@ static void save_menu_draw(void) {
     if (!OV.prog) ov_init();
     if (!OV.tex) font_init();
     OV.n = 0;
-    const ml_dev_ui ui = { ov_rect, ov_text, ov_text_width, g_w, g_h };
+    const ml_dev_ui ui = { ov_rect, ov_ui_text, ui_width, g_w, g_h };
     pes6_savemenu_draw(&g_sm_draw, &ui);
     ov_submit();
     OV.n = 0;

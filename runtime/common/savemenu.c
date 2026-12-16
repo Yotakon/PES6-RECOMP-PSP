@@ -16,16 +16,16 @@
 #define BTN_CROSS  0x4000u
 #define BTN_SQUARE 0x8000u
 
-/* the panel, in units from its top left */
-#define PW 320.0f
-#define PH 222.0f
-#define ROW_Y 30.0f
-#define ROW_H 19.0f
+/* the panel, in units from its top left; same gold/black look as the pre-game menu */
+#define PW 360.0f
+#define PH 226.0f
+#define ROW_Y 28.0f
+#define ROW_H 18.5f
 #define VIS 8
-#define BT_Y 192.0f
+#define BT_Y 196.0f
 #define BT_H 22.0f
-#define BT_W 96.0f
-static const float BT_X[3] = { 8.0f, 112.0f, 216.0f };   /* accept, delete, back */
+#define BT_W 104.0f
+static const float BT_X[3] = { 10.0f, 128.0f, 246.0f };   /* accept, delete, back */
 
 static void path_of(const pes6_savemenu *m, const sm_slot *s, const char *file, char *out, size_t cap) {
     snprintf(out, cap, "%s%s/%s", m->prefix, s->name, file);
@@ -156,19 +156,78 @@ int pes6_savemenu_tap(pes6_savemenu *m, float x, float y, int w, int h) {
     return SM_OPEN;
 }
 
-/* The lettering has A-Z, 0-9 and + only: the rest of a title becomes spaces. */
-static void plain(const char *in, char *out, size_t cap) {
-    size_t o = 0;
-    for (; *in && o + 1 < cap; in++) {
-        const unsigned char c = (unsigned char)*in;
-        const int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+';
-        if (ok || (o && out[o - 1] != ' ')) out[o++] = ok ? (char)c : ' ';
-    }
-    out[o] = 0;
+/* The pre-game menu's palette and lettering: Montserrat (ui_font.h) through ov_ui_text, which
+ * also knows the button icons (codes 1..8: square, triangle, circle, cross, arrows). */
+static const float GOLD_HI[3]  = { 0.980f, 0.902f, 0.157f };
+static const float GOLD_LO[3]  = { 0.745f, 0.588f, 0.078f };
+static const float GOLD_TXT[3] = { 0.941f, 0.843f, 0.196f };
+static const float GOLD_INK[3] = { 0.000f, 0.000f, 0.000f };
+static const float CREAM[3]    = { 0.980f, 0.941f, 0.745f };
+static const float DIM[3]      = { 0.470f, 0.420f, 0.180f };
+
+static void box(const ml_dev_ui *ui, float x, float y, float w, float h, const float *c, float a) {
+    ui->rect(x, y, w, h, c[0], c[1], c[2], a);
+}
+static void frame(const ml_dev_ui *ui, float x, float y, float w, float h, float t, const float *c, float a) {
+    box(ui, x, y, w, t, c, a);
+    box(ui, x, y + h - t, w, t, c, a);
+    box(ui, x, y, t, h, c, a);
+    box(ui, x + w - t, y, t, h, c, a);
 }
 
-static void centred(const ml_dev_ui *ui, float cx, float y, float cap, const char *s, float grey) {
-    ui->text(cx - ui->text_width(s, cap) * 0.5f, y, cap, s, grey, grey, grey, 1.0f);
+/* The main menu's selection pill (gold_bar in launcher.c): gold when focused, black with a
+ * gold edge otherwise. */
+static void pill(const ml_dev_ui *ui, float x, float y, float w, float h, float u, int focus) {
+    if (focus) {
+        box(ui, x - 2 * u, y - 2 * u, w + 4 * u, h + 4 * u, GOLD_HI, 0.28f);      /* soft glow */
+        box(ui, x, y, w, h, GOLD_LO, 1.0f);
+        box(ui, x, y, w, h * 0.58f, GOLD_HI, 1.0f);                               /* lit top half */
+        frame(ui, x, y, w, h, 1.0f * u, (const float[]){ 1.0f, 0.961f, 0.588f }, 0.90f);
+    } else {
+        box(ui, x, y, w, h, (const float[]){ 0.031f, 0.031f, 0.020f }, 0.78f);
+        frame(ui, x, y, w, h, 1.0f * u, GOLD_LO, 0.55f);
+    }
+}
+
+static const float *a_icon(const ml_dev_ui *ui, const char *s, float x, float y, float cap, const float *c, float a) {
+    ui->text(x, y, cap, s, c[0], c[1], c[2], a);
+    return c;
+}
+
+static float text_w(const ml_dev_ui *ui, const char *s, float cap) { return ui->text_width(s, cap); }
+
+static void text_cut(const ml_dev_ui *ui, float x, float y, float cap, const char *s, float maxw, const float *c, float a) {
+    char out[96];
+    snprintf(out, sizeof out, "%s", s ? s : "");
+    for (char *q = out; *q; q++) if ((unsigned char)*q < 32) *q = ' ';
+    size_t o = strlen(out);
+    while (maxw > 0 && o && text_w(ui, out, cap) > maxw) {
+        do out[--o] = 0; while (o && ((unsigned char)out[o] & 0xC0) == 0x80);
+    }
+    if (o) a_icon(ui, out, x, y, cap, c, a);
+}
+
+static void centred(const ml_dev_ui *ui, float cx, float y, float cap, const char *s, const float *c, float a) {
+    if (!s || !*s) return;
+    ui->text(cx - text_w(ui, s, cap) * 0.5f, y, cap, s, c[0], c[1], c[2], a);
+}
+
+static void button(const ml_dev_ui *ui, const float *X, float x0, float y0, float u, int i,
+                   const char *label, int focus, int on) {
+    const float x = x0 + X[i] * u, y = y0 + BT_Y * u, w = BT_W * u, h = BT_H * u;
+    pill(ui, x, y, w, h, u, focus);
+    const float *ink = focus ? GOLD_INK : on ? GOLD_TXT : DIM;
+    const float cap = 10.0f * u;
+    centred(ui, x + w * 0.5f, y + (h - cap) * 0.5f, cap, label, ink, on || focus ? 1.0f : 0.45f);
+}
+
+/* Contextual help along the bottom, at the same size and place as the pre-game menu's hints. */
+static void hints(const ml_dev_ui *ui, float W, float H, float u, const char *a, const char *b) {
+    const float cap = 7.0f * u, gap = 22.0f * u, right = W - 24.0f * u, top = H - 21.0f * u;
+    const float wa = a ? text_w(ui, a, cap) : 0, wb = b ? text_w(ui, b, cap) : 0;
+    float x = right - wa - wb - (a && b ? gap : 0);
+    if (a) { a_icon(ui, a, x, top, cap, GOLD_TXT, 1.0f); x += wa + gap; }
+    if (b) a_icon(ui, b, x, top, cap, GOLD_TXT, 1.0f);
 }
 
 void pes6_savemenu_draw(const pes6_savemenu *m, const ml_dev_ui *ui) {
@@ -176,60 +235,80 @@ void pes6_savemenu_draw(const pes6_savemenu *m, const ml_dev_ui *ui) {
     static const char *const MONTH_EN[12] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
     const float W = (float)ui->w, H = (float)ui->h, u = H / 272.0f;
     const float x = (W - PW * u) * 0.5f, y = (H - PH * u) * 0.5f;
-    ui->rect(0, 0, W, H, 0, 0, 0, 0.55f);                /* the game behind, held and dimmed */
-    ui->rect(x - u, y - u, (PW + 2) * u, (PH + 2) * u, 0.45f, 0.48f, 0.55f, 1.0f);
-    ui->rect(x, y, PW * u, PH * u, 0.09f, 0.10f, 0.13f, 1.0f);
-    centred(ui, W * 0.5f, y + 10 * u, 9.0f * u,
-            m->kind == SM_LOAD ? L("LOAD GAME", "CARGAR PARTIDA") :
-            m->kind == SM_SAVE ? L("SAVE GAME", "GUARDAR PARTIDA") : L("DELETE SAVE", "BORRAR PARTIDA"), 1.0f);
+    const float title_cap = 12.0f * u, label_cap = 10.0f * u, date_cap = 7.0f * u, help_cap = 7.0f * u;
 
-    if (!m->rows) centred(ui, W * 0.5f, y + 96 * u, 7.0f * u, L("NO SAVED GAMES", "NO HAY PARTIDAS"), 0.75f);
+    ui->rect(0, 0, W, H, 0, 0, 0, 0.60f);                /* the game behind, held and dimmed */
+    box(ui, x - u, y - u, (PW + 2) * u, (PH + 2) * u, (const float[]){ 0.42f, 0.35f, 0.07f }, 0.90f);
+    box(ui, x, y, PW * u, PH * u, (const float[]){ 0.035f, 0.032f, 0.020f }, 0.98f);
+    box(ui, x, y, PW * u, 1.2f * u, GOLD_LO, 0.9f);
+
+    const char *title = m->kind == SM_LOAD ? L("LOAD GAME", "CARGAR PARTIDA") :
+                        m->kind == SM_SAVE ? L("SAVE GAME", "GUARDAR PARTIDA") : L("DELETE SAVE", "BORRAR PARTIDA");
+    text_cut(ui, x + 12 * u, y + 6 * u, title_cap, title, (PW - 24) * u, CREAM, 1.0f);
+
+    if (!m->rows) {
+        centred(ui, x + PW * 0.5f * u, y + 108 * u, help_cap,
+                L("NO SAVED GAMES", "NO HAY PARTIDAS"), GOLD_TXT, 0.9f);
+    }
     const int start = first_row(m);
     for (int line = 0; line < VIS && start + line < m->rows; line++) {
         const int i = start + line;
         const sm_slot *s = &m->slot[m->row[i]];
-        const float ry = y + (ROW_Y + line * ROW_H) * u, ty = ry + 5.5f * u;
-        if (i == m->sel) ui->rect(x + 6 * u, ry, (PW - 12) * u, (ROW_H - 2) * u, 0.18f, 0.36f, 0.66f, 1.0f);
-        else             ui->rect(x + 6 * u, ry, (PW - 12) * u, (ROW_H - 2) * u, 0.15f, 0.16f, 0.20f, 1.0f);
+        const float ry = y + (ROW_Y + line * ROW_H) * u;
+        const int lit = i == m->sel;
+        pill(ui, x + 6 * u, ry, (PW - 12) * u, (ROW_H - 1.0f) * u, u, lit);
+        const float *ink = lit ? GOLD_INK : CREAM;
+        const float ty = ry + (ROW_H - 1.0f - label_cap) * 0.5f - 0.2f * u;
         char text[64];
         snprintf(text, sizeof text, "%d", m->row[i] + 1);
-        ui->text(x + 12 * u, ty, 6.4f * u, text, 1, 0.8f, 0.3f, 1.0f);
+        a_icon(ui, text, x + 12 * u, ty, label_cap, lit ? GOLD_INK : GOLD_TXT, 1.0f);
         if (!s->used) {
-            ui->text(x + 28 * u, ty, 6.4f * u, L("NEW SAVE", "NUEVA PARTIDA"), 0.8f, 0.9f, 0.8f, 1.0f);
+            text_cut(ui, x + 36 * u, ty, label_cap, L("NEW SAVE", "NUEVA PARTIDA"), (PW - 48) * u,
+                     lit ? GOLD_INK : GOLD_TXT, 1.0f);
             continue;
         }
-        char title[24];
-        plain(s->title, title, sizeof title);
-        ui->text(x + 28 * u, ty, 6.4f * u, title[0] ? title : L("SAVED GAME", "PARTIDA"), 1, 1, 1, 1.0f);
+        char title_s[48];
+        snprintf(title_s, sizeof title_s, "%s", s->title[0] ? s->title : L("SAVED GAME", "PARTIDA"));
         const time_t when = (time_t)s->when;
         struct tm tm;
-        if (localtime_r(&when, &tm)) {
-            snprintf(text, sizeof text, "%d %s  %02dH%02d", tm.tm_mday,
+        char date[48] = "";
+        if (localtime_r(&when, &tm))
+            snprintf(date, sizeof date, "%d %s %02d:%02d", tm.tm_mday,
                      (pes6_lang == PES6_LANG_ES ? MONTH_ES : MONTH_EN)[tm.tm_mon], tm.tm_hour, tm.tm_min);
-            ui->text(x + (PW - 12) * u - ui->text_width(text, 5.6f * u), ty + 0.4f * u, 5.6f * u, text,
-                     0.72f, 0.75f, 0.82f, 1.0f);
-        }
+        const float dw = date[0] ? text_w(ui, date, date_cap) : 0;
+        text_cut(ui, x + 36 * u, ty, label_cap, title_s, (PW - 48) * u - dw - 10 * u, ink, 1.0f);
+        if (date[0])
+            a_icon(ui, date, x + (PW - 12) * u - dw, ry + (ROW_H - 1.0f - date_cap) * 0.5f + 0.4f * u,
+                   date_cap, lit ? GOLD_INK : GOLD_TXT, lit ? 0.9f : 0.78f);
     }
 
-    const char *label[3] = { NULL, NULL, NULL };
     if (m->confirm) {
-        centred(ui, W * 0.5f, y + 182 * u, 6.0f * u,
-                m->confirm == 1 ? L("OVERWRITE THIS SAVE", "REEMPLAZAR ESTA PARTIDA") :
-                                  L("DELETE THIS SAVE", "BORRAR ESTA PARTIDA"), 1.0f);
-        label[0] = "NO";
-        label[2] = L("YES", "SI");
-    } else {
-        const int used = m->rows && m->slot[m->row[m->sel]].used;
-        if (m->rows && m->kind != SM_DELETE)
-            label[0] = m->kind == SM_LOAD ? L("X LOAD", "X CARGAR") : L("X SAVE", "X GUARDAR");
-        if (used) label[1] = L("DELETE", "BORRAR");
-        label[2] = L("O BACK", "O VOLVER");
+        const char *msg = m->confirm == 1 ? L("OVERWRITE THIS SAVE", "REEMPLAZAR ESTA PARTIDA") :
+                                              L("DELETE THIS SAVE", "BORRAR ESTA PARTIDA");
+        centred(ui, x + PW * 0.5f * u, y + 180 * u, help_cap, msg, CREAM, 1.0f);
+        const char *no = "NO", *yes = L("YES", "SI");
+        button(ui, BT_X, x, y, u, 0, no, m->yes == 0, 1);
+        button(ui, BT_X, x, y, u, 2, yes, m->yes != 0, 1);
+        hints(ui, W, H, u, L("\x07\x08 Change", "\x07\x08 Cambiar"), L("\x04 Confirm", "\x04 Confirmar"));
+        return;
     }
-    for (int b = 0; b < 3; b++) {
-        if (!label[b]) continue;
-        const int lit = m->confirm && (b == 2) == (m->yes != 0);
-        ui->rect(x + BT_X[b] * u, y + BT_Y * u, BT_W * u, BT_H * u,
-                 lit ? 0.18f : 0.22f, lit ? 0.36f : 0.24f, lit ? 0.66f : 0.29f, 1.0f);
-        centred(ui, x + (BT_X[b] + BT_W * 0.5f) * u, y + (BT_Y + 7.5f) * u, 6.6f * u, label[b], 1.0f);
-    }
+
+    const int used = m->rows && m->slot[m->row[m->sel]].used;
+    char accept[48] = "";
+    if (m->rows && m->kind != SM_DELETE)
+        snprintf(accept, sizeof accept, "\x04 %s",
+                 m->kind == SM_LOAD ? L("LOAD", "CARGAR") : L("SAVE", "GUARDAR"));
+    char del[48] = "";
+    if (used) snprintf(del, sizeof del, "\x01 %s", L("DELETE", "BORRAR"));
+    char back[48];
+    snprintf(back, sizeof back, "\x03 %s", L("BACK", "VOLVER"));
+    button(ui, BT_X, x, y, u, 0, accept, accept[0] != 0, accept[0] != 0);
+    button(ui, BT_X, x, y, u, 1, del, 0, del[0] != 0);
+    button(ui, BT_X, x, y, u, 2, back, 0, 1);
+
+    centred(ui, x + PW * 0.5f * u, y + 180 * u, help_cap,
+            m->kind == SM_LOAD ? L("Choose a saved game", "Elige una partida guardada") :
+            m->kind == SM_SAVE ? L("Choose a slot or a new save", "Elige una ranura o una nueva partida") :
+                                 L("Choose a save to delete", "Elige una partida para borrar"), GOLD_TXT, 0.85f);
+    hints(ui, W, H, u, L("\x05\x06 Select", "\x05\x06 Seleccionar"), L("\x04 Confirm", "\x04 Confirmar"));
 }

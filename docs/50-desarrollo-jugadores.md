@@ -38,7 +38,7 @@ anterior de este documento se basaba en ellos.
 - PS2 además reparte parte de la curva durante la temporada en ciertos partidos (`curva/44`, tipos 28 y 32
   de `0x226710`, sin identificar); el port aplica la curva al cambiar de edad.
 - El +10 se asume por jugar el partido (`0xAFDD10` busca al jugador en cuatro listas sin identificar).
-- El progreso no va en la partida guardada: se comparte entre carreras.
+- ~~El progreso no va en la partida guardada~~ (16/12): ahora va en el pie `MLD7` del `DATA.BIN` de cada Liga Máster.
 - Faltan condición y tendencia, rendimiento irregular al empezar una liga y entrenamiento en las
   negociaciones de fin de temporada.
 
@@ -93,8 +93,8 @@ Semana de liga: `*0x08C16080 + 0x1FD83` (la que lee el trabajo semanal `0x08EC68
 
 | Jugador | Cuándo | Regla (PS2) | Dónde se guarda |
 |---|---|---|---|
-| Plantilla propia | cada partido | `0xAF5910` | `ml_dev.bin` |
-| Plantilla propia | cada semana: sube en las que no hay liga (×2 en la 43 y la 1), baja en todas | `0xAF3C70` | `ml_dev.bin` |
+| Plantilla propia | cada partido | `0xAF5910` | pie `MLD7` del DATA.BIN de la Liga Máster |
+| Plantilla propia | cada semana: sube en las que no hay liga (×2 en la 43 y la 1), baja en todas | `0xAF3C70` | pie `MLD7` del DATA.BIN de la Liga Máster |
 | Equipos de la máquina | cada semana, curva/44 | `0xAF3C70` | `+8` del registro de la partida |
 | Sin equipo | semanas 15 y 36 | `0xAF3840` | `+8` |
 
@@ -112,13 +112,29 @@ En el menú principal de la Liga Máster: **SELECT** abre los resultados del úl
 ### Potencial y real
 
 - La curva es el **potencial**. El triángulo cambia a **Real**: puntos ganados sobre los del disco,
-  una muestra por semana jugada (`ml_hist.bin`, 90 semanas).
+  una muestra por semana jugada (90 semanas, en el pie `MLD7` de la partida).
 - Fichar (PS2 `0xAF6B00`): cada cualidad parte de `(actual − disco)·100 + acum % 100`.
 - Vender (PS2 `0xAF6680`): `acum += Σ(actual − al incorporarse)·100 / 22` (23 si es portero); desde
   ahí es uno más de la máquina. La columna «al incorporarse» es la que enseña `0xB51460`.
 - No portado: en `0xAF6B00`, un jugador en declive con la marca `+7` a cero empieza con 40
   centésimas; no se sabe qué es la marca.
 - Sin modelar: lesiones y fatiga (no localizadas en la PSP). Los de la máquina suben jueguen o no.
+
+## Guardado dentro de la partida de Liga Máster y menú de guardado (16/12/2026)
+
+- El desarrollo (acumuladores por cualidad, edad, curva, altas/bajas), la historia semanal y las
+  filas del último partido (nota y puntos ganados) se guardan en un pie `MLD7` comprimido con zlib
+  al final del `DATA.BIN` de la Liga Máster (`SAVEDATA/ULES00476*/DATA.BIN`, 801 792 B de base).
+  Un gancho en `sceUtilitySavedata` (`psp_savedata_notify`) lo lee al cargar, lo reescribe al
+  guardar y borra los antiguos `ml_dev.bin`/`ml_hist.bin` de la raíz tras migrarlos. La curva sigue
+  en `<raíz>/ml_curves.bin`.
+- Al cargar otra partida (o empezar una nueva sin pie) se limpia el estado de la anterior; al entrar
+  en la escena 7 se reaplican las habilidades a la base y se restauran los resultados del último
+  partido para que la pestaña «Resultados» y «Mi curva» lean lo ganado.
+- Menú de carga/guardado (`savemenu.c`): mismo negro/dorado, letra Montserrat, iconos de botones y
+  tamaños del menú previo (`ov_ui_text`), píldora dorada de selección (`gold_bar`) en la lista de
+  partidas y ayudas contextuales al pie del mismo tamaño que las del menú principal
+  (`Seleccionar`, `Confirmar`).
 
 ## La pantalla: "Puntos de experiencia"
 
@@ -194,8 +210,10 @@ No carga el `.ovl`: reproduce la tabla y las fórmulas.
 - `pes6_ml_dev_curve_sum(curve, age)`: la integral de la curva hasta esa edad (el `0xB471E0`), en centésimas.
 - `pes6_ml_dev_growth(r)` = curva(edad) + nivel·100.
 - `pes6_ml_dev_apply(r, stats[26])`: `stat + growth/100`, acotado a 1–99 (el `0xB46FA0`).
-- `load`/`save`: sidecar `<io root>/ml_dev.bin`, `"MLD1"`, `u32 n`, y por jugador
-  `{u32 id, u8 age, u8 curve, u16 exp}` (8 bytes). Sin fichero = tabla vacía, no es error.
+- `load`/`save`: el estado (registros, historia y filas del último partido) va comprimido con zlib
+  en un pie `MLD7` dentro del `DATA.BIN` de la Liga Máster (`0xC3C00` bytes). Los antiguos
+  `<io root>/ml_dev.bin` y `ml_hist.bin` solo se leen una vez para migrarlos al cargar la partida y
+  se borran; ya no se crean.
 
 Verificado: la tabla del `.c` es idéntica a la del overlay (`--check`), y con edad 18 / curva 1 /
 EXP 250 sale crecimiento 768 centésimas → +7 a cada stat (90 → 97), EXP 5000 se acota a 650

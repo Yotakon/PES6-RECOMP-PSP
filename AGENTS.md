@@ -1212,3 +1212,16 @@ en español y entendible para quien juega.
   16 512 sets (`ge_vk: out of descriptor sets`) todo dibujaba con la textura blanca dummy.
   Confirmado en `pes6.log`: `[load] 3578 textures`, `tex +12756/-12756` y el aviso de out of sets.
 - Arreglo: `dpi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT`. Doc `docs/43-vulkan.md`.
+
+## Liga Máster: desarrollo en el DATA.BIN y menú de guardado (16/12)
+
+- `ml_dev.c`: el estado de desarrollo (registros, historia semanal, filas del último partido con
+  nota y puntos) se guarda comprimido con zlib en un pie `MLD7` dentro del `DATA.BIN` de la Liga
+  Máster (`0xC3C00` B de base); ya no se crean `ml_dev.bin` ni `ml_hist.bin`. Los antiguos se leen
+  una vez y se borran al migrar. `ml_curves.bin` sigue en la raíz.
+- `psprecomp` `misc.c`/`hle.h`: gancho `psp_savedata_notify` tras cargar/guardar/borrar savedata.
+  `ml_dev_game.c` lo registra: lee/escribe el pie, limpia estado al cargar otra partida, reaplica
+  habilidades al entrar en la ML y restaura los resultados del último partido (pestaña Resultados).
+- `savemenu.c` + `main.c` (`save_menu_draw`): menú de carga/guardado con el negro/dorado, letra
+  Montserrat, iconos de botones y tamaños del menú previo (`ov_ui_text`), píldora dorada de
+  selección del menú principal en la lista y ayudas contextuales al pie del mismo tamaño. Doc `docs/50`.

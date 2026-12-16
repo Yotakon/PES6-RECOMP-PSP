@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <zlib.h>
 
 /* The first six of the 256 curves (masterleague.ovl; the rest come from the user's disc,
  * ml_curves.bin). Hundredths of a point per age from 17; negative is the decline. */
@@ -165,30 +168,41 @@ int pes6_ml_hist(uint32_t id, const int16_t **out) {
 
 void pes6_ml_hist_clear(void) { memset(g_hist_n, 0, sizeof g_hist_n); }
 
-/* "MLH1", then per player with samples: u16 id, u8 count, count x s16. */
-static void hist_io(const char *io_root, int write) {
+static pes6_ml_dev_row g_last[PES6_ML_LAST_MAX];
+static int g_last_n;
+static char g_io_root[1024], g_save_path[1024];
+static int g_legacy;            /* old <root>/ml_dev.bin + ml_hist.bin loaded, pending migration */
+
+void pes6_ml_last_set(const pes6_ml_dev_row *rows, int n) {
+    if (n < 0) n = 0;
+    if (n > PES6_ML_LAST_MAX) n = PES6_ML_LAST_MAX;
+    if (n && rows) memcpy(g_last, rows, (size_t)n * sizeof g_last[0]);
+    g_last_n = rows ? n : 0;
+}
+
+int pes6_ml_last_get(pes6_ml_dev_row *out, int max) {
+    int n = g_last_n < max ? g_last_n : max;
+    if (n > 0 && out) memcpy(out, g_last, (size_t)n * sizeof g_last[0]);
+    return n;
+}
+
+void pes6_ml_last_clear(void) { g_last_n = 0; }
+
+/* Legacy "MLH1" sidecar (<root>/ml_hist.bin): read once for migration; never written now. */
+static int hist_legacy_read(const char *io_root) {
     char path[1024];
     snprintf(path, sizeof path, "%s/ml_hist.bin", io_root && *io_root ? io_root : ".");
-    FILE *f = fopen(path, write ? "wb" : "rb");
-    if (!f) return;
-    char magic[4] = { 'M', 'L', 'H', '1' };
-    if (write) {
-        fwrite(magic, 1, 4, f);
-        for (unsigned id = 0; id < HIST_IDS; id++) {
-            const uint16_t k = (uint16_t)id;
-            if (!g_hist_n[id]) continue;
-            fwrite(&k, 2, 1, f);
-            fwrite(&g_hist_n[id], 1, 1, f);
-            fwrite(g_hist[id], 2, g_hist_n[id], f);
-        }
-    } else if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "MLH1", 4)) {
-        uint16_t id;
-        uint8_t n;
-        while (fread(&id, 2, 1, f) == 1 && fread(&n, 1, 1, f) == 1 && id < HIST_IDS && n <= PES6_ML_HIST &&
-               fread(g_hist[id], 2, n, f) == n)
-            g_hist_n[id] = n;
-    }
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    char magic[4];
+    if (fread(magic, 1, 4, f) != 4 || memcmp(magic, "MLH1", 4)) { fclose(f); return 0; }
+    uint16_t id;
+    uint8_t n;
+    int got = 0;
+    while (fread(&id, 2, 1, f) == 1 && fread(&n, 1, 1, f) == 1 && id < HIST_IDS && n <= PES6_ML_HIST &&
+           fread(g_hist[id], 2, n, f) == n) { g_hist_n[id] = n; got = 1; }
     fclose(f);
+    return got;
 }
 
 int pes6_ml_dev_exp(const pes6_ml_dev *r, int stat) {
@@ -314,34 +328,304 @@ const int16_t *pes6_ml_dev_curve(int curve) {
     return CURVE[clamp_curve(curve)];
 }
 
-static void path_of(char *path, size_t cap, const char *io_root) {
-    snprintf(path, cap, "%s/ml_dev.bin", io_root && *io_root ? io_root : ".");
-}
-
-#define MLD_REC_SIZE (4 + 4 + PES6_ML_STATS * 4)   /* 112 bytes */
-
-int pes6_ml_dev_load(const char *io_root) {
+static void dev_reset_state(void) {
     free(D.v);
     memset(&D, 0, sizeof D);
     memset(g_index, 0, sizeof g_index);
     g_week = 0;
     pes6_ml_hist_clear();
-    hist_io(io_root, 0);
-    char path[1024];
-    g_full = 0;
-    snprintf(path, sizeof path, "%s/ml_curves.bin", io_root && *io_root ? io_root : ".");
-    FILE *c = fopen(path, "rb");
-    if (c) {
-        static int16_t all[PES6_ML_CURVES][PES6_ML_AGES];     /* little-endian, as the hosts */
-        if (fread(all, 1, sizeof all, c) == sizeof all) {
-            memcpy(CURVE, all, sizeof all);
-            g_full = 1;
-        }
-        fclose(c);
+    g_last_n = 0;
+}
+
+#define MLD_REC_SIZE (4 + 4 + PES6_ML_STATS * 4)   /* 112 bytes */
+#define ML_SAVE_BASE 0xC3C00L                      /* Master League DATA.BIN (801792 bytes) */
+
+static int dev_add_record(const uint8_t *buf) {
+    const uint32_t id = (uint32_t)buf[0] | (uint32_t)buf[1] << 8 |
+                        (uint32_t)buf[2] << 16 | (uint32_t)buf[3] << 24;
+    pes6_ml_dev *r = pes6_ml_dev_add(id, buf[4], buf[5], buf + 8);
+    if (!r) return -1;
+    r->joined = buf[6] != 0;
+    memcpy(r->join, buf + 8 + PES6_ML_STATS * 3, PES6_ML_STATS);
+    for (int k = 0; k < PES6_ML_STATS; k++) {
+        const uint8_t *p = buf + 8 + PES6_ML_STATS + 2 * k;
+        r->acc[k] = (int16_t)clamp_acc((int16_t)(p[0] | p[1] << 8));
     }
-    path_of(path, sizeof path, io_root);
+    return 0;
+}
+
+/* ---- footer inside the Master League DATA.BIN ("MLD7") -------------------- */
+
+typedef struct { uint8_t *p; size_t n, cap; int ok; } wbuf;
+
+static int wb_need(wbuf *b, size_t k) {
+    if (!b->ok) return 0;
+    if (b->n + k <= b->cap) return 1;
+    size_t c = b->cap ? b->cap : 4096;
+    while (c < b->n + k) c *= 2;
+    uint8_t *q = realloc(b->p, c);
+    if (!q) { b->ok = 0; return 0; }
+    b->p = q;
+    b->cap = c;
+    return 1;
+}
+static void wb_bytes(wbuf *b, const void *p, size_t k) {
+    if (!wb_need(b, k)) return;
+    memcpy(b->p + b->n, p, k);
+    b->n += k;
+}
+static void wb_u8(wbuf *b, uint32_t v) { uint8_t x = (uint8_t)v; wb_bytes(b, &x, 1); }
+static void wb_u16(wbuf *b, uint32_t v) { uint8_t x[2] = { (uint8_t)v, (uint8_t)(v >> 8) }; wb_bytes(b, x, 2); }
+static void wb_u32(wbuf *b, uint32_t v) {
+    uint8_t x[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
+    wb_bytes(b, x, 4);
+}
+
+typedef struct { const uint8_t *p; size_t n, off; int ok; } rbuf;
+static uint32_t rb_u8(rbuf *b) {
+    if (b->off + 1 > b->n) { b->ok = 0; return 0; }
+    return b->p[b->off++];
+}
+static uint32_t rb_u16(rbuf *b) {
+    if (b->off + 2 > b->n) { b->ok = 0; return 0; }
+    const uint32_t v = (uint32_t)b->p[b->off] | (uint32_t)b->p[b->off + 1] << 8;
+    b->off += 2;
+    return v;
+}
+static uint32_t rb_u32(rbuf *b) {
+    if (b->off + 4 > b->n) { b->ok = 0; return 0; }
+    const uint32_t v = (uint32_t)b->p[b->off] | (uint32_t)b->p[b->off + 1] << 8 |
+                       (uint32_t)b->p[b->off + 2] << 16 | (uint32_t)b->p[b->off + 3] << 24;
+    b->off += 4;
+    return v;
+}
+static void rb_bytes(rbuf *b, void *out, size_t k) {
+    if (b->off + k > b->n) { b->ok = 0; if (out) memset(out, 0, k); return; }
+    if (out) memcpy(out, b->p + b->off, k);
+    b->off += k;
+}
+
+static uint32_t fnv32(const uint8_t *p, size_t n) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+
+static uint8_t *payload_build(size_t *out_len) {
+    wbuf b = { 0 };
+    b.ok = 1;
+    wb_bytes(&b, "MLP1", 4);
+    wb_u32(&b, (uint32_t)g_week);
+    wb_u32(&b, (uint32_t)D.n);
+    for (int i = 0; i < D.n; i++) {
+        const pes6_ml_dev *r = &D.v[i];
+        wb_u32(&b, r->id);
+        wb_u8(&b, r->age); wb_u8(&b, r->curve); wb_u8(&b, r->joined); wb_u8(&b, 0);
+        wb_bytes(&b, r->base, PES6_ML_STATS);
+        for (int k = 0; k < PES6_ML_STATS; k++) wb_u16(&b, (uint16_t)r->acc[k]);
+        wb_bytes(&b, r->join, PES6_ML_STATS);
+    }
+    uint32_t nh = 0;
+    for (unsigned id = 0; id < HIST_IDS; id++) if (g_hist_n[id]) nh++;
+    wb_u32(&b, nh);
+    for (unsigned id = 0; id < HIST_IDS; id++) {
+        const uint8_t n = g_hist_n[id];
+        if (!n) continue;
+        wb_u16(&b, id);
+        wb_u8(&b, n);
+        for (int k = 0; k < n; k++) wb_u16(&b, (uint16_t)g_hist[id][k]);
+    }
+    wb_u32(&b, (uint32_t)g_last_n);
+    for (int i = 0; i < g_last_n; i++) {
+        const pes6_ml_dev_row *r = &g_last[i];
+        char nm[20];
+        memset(nm, 0, sizeof nm);
+        if (r->name[0]) memcpy(nm, r->name, sizeof nm);
+        wb_u32(&b, r->id);
+        wb_u8(&b, r->age); wb_u8(&b, r->curve); wb_u8(&b, r->pos); wb_u8(&b, r->rating);
+        wb_u16(&b, (uint16_t)r->gain);
+        wb_bytes(&b, r->stats, PES6_ML_STATS);
+        wb_bytes(&b, r->exp, PES6_ML_STATS);
+        wb_bytes(&b, nm, sizeof nm);
+    }
+    if (!b.ok) { free(b.p); return NULL; }
+    *out_len = b.n;
+    return b.p;
+}
+
+static int payload_apply(const uint8_t *data, size_t len) {
+    rbuf b = { data, len, 0, 1 };
+    char magic[4];
+    rb_bytes(&b, magic, 4);
+    if (!b.ok || memcmp(magic, "MLP1", 4)) return -1;
+    dev_reset_state();
+    g_week = (int)rb_u32(&b);
+    const uint32_t nd = rb_u32(&b);
+    if (!b.ok || nd > 200000) goto fail;
+    for (uint32_t i = 0; i < nd; i++) {
+        uint8_t rec[MLD_REC_SIZE];
+        rb_bytes(&b, rec, sizeof rec);
+        if (!b.ok || dev_add_record(rec) != 0) goto fail;
+    }
+    const uint32_t nh = rb_u32(&b);
+    if (!b.ok || nh > HIST_IDS) goto fail;
+    for (uint32_t i = 0; i < nh; i++) {
+        const uint32_t id = rb_u16(&b);
+        const uint32_t n = rb_u8(&b);
+        if (!b.ok || id >= HIST_IDS || n > PES6_ML_HIST) goto fail;
+        for (uint32_t k = 0; k < n; k++) g_hist[id][k] = (int16_t)rb_u16(&b);
+        if (!b.ok) goto fail;
+        g_hist_n[id] = (uint8_t)n;
+    }
+    const uint32_t nl = rb_u32(&b);
+    if (!b.ok || nl > PES6_ML_LAST_MAX) goto fail;
+    for (uint32_t i = 0; i < nl; i++) {
+        pes6_ml_dev_row *r = &g_last[i];
+        memset(r, 0, sizeof *r);
+        r->id = rb_u32(&b);
+        r->age = (uint8_t)rb_u8(&b); r->curve = (uint8_t)rb_u8(&b);
+        r->pos = (uint8_t)rb_u8(&b); r->rating = (uint8_t)rb_u8(&b);
+        r->gain = (int16_t)rb_u16(&b);
+        rb_bytes(&b, r->stats, PES6_ML_STATS);
+        rb_bytes(&b, r->exp, PES6_ML_STATS);
+        rb_bytes(&b, r->name, 20);
+        if (!b.ok) goto fail;
+        r->name[19] = 0;
+    }
+    g_last_n = (int)nl;
+    if (!b.ok) goto fail;
+    return 0;
+fail:
+    dev_reset_state();
+    return -1;
+}
+
+static int footer_write(const char *save_path) {
+    size_t raw_len = 0;
+    uint8_t *raw = payload_build(&raw_len);
+    if (!raw) { fprintf(stderr, "[ml_dev] footer: payload_build failed\n"); return -1; }
+    uLongf comp_len = compressBound((uLong)raw_len);
+    uint8_t *pl = malloc(comp_len ? comp_len : 1);
+    if (!pl || compress2(pl, &comp_len, raw, (uLong)raw_len, 6) != Z_OK) {
+        free(raw); free(pl);
+        fprintf(stderr, "[ml_dev] footer: compression failed\n");
+        return -1;
+    }
+    free(raw);
+    const size_t len = (size_t)comp_len;
+    FILE *f = fopen(save_path, "r+b");
+    if (!f) { fprintf(stderr, "[ml_dev] footer: cannot open %s\n", save_path); free(pl); return -1; }
+    fseek(f, 0, SEEK_END);
+    const long sz = ftell(f);
+    long base = sz;
+    if (sz >= 20) {
+        uint8_t tr[20];
+        if (fseek(f, sz - 20, SEEK_SET) == 0 && fread(tr, 1, 20, f) == 20 && !memcmp(tr + 16, "MLD7", 4)) {
+            const uint32_t b = (uint32_t)tr[4] | (uint32_t)tr[5] << 8 | (uint32_t)tr[6] << 16 | (uint32_t)tr[7] << 24;
+            if (b <= (uint32_t)sz) base = (long)b;
+        }
+    }
+    uint8_t tr[20];
+    const uint32_t l32 = (uint32_t)len, b32 = (uint32_t)base, r32 = (uint32_t)raw_len, h32 = fnv32(pl, len);
+    tr[0] = (uint8_t)l32; tr[1] = (uint8_t)(l32 >> 8); tr[2] = (uint8_t)(l32 >> 16); tr[3] = (uint8_t)(l32 >> 24);
+    tr[4] = (uint8_t)b32; tr[5] = (uint8_t)(b32 >> 8); tr[6] = (uint8_t)(b32 >> 16); tr[7] = (uint8_t)(b32 >> 24);
+    tr[8] = (uint8_t)r32; tr[9] = (uint8_t)(r32 >> 8); tr[10] = (uint8_t)(r32 >> 16); tr[11] = (uint8_t)(r32 >> 24);
+    tr[12] = (uint8_t)h32; tr[13] = (uint8_t)(h32 >> 8); tr[14] = (uint8_t)(h32 >> 16); tr[15] = (uint8_t)(h32 >> 24);
+    memcpy(tr + 16, "MLD7", 4);
+    int ok = fseek(f, base, SEEK_SET) == 0 && fwrite(pl, 1, len, f) == len && fwrite(tr, 1, 20, f) == 20;
+    if (ok) {
+        fflush(f);
+        const int fd = fileno(f);
+        if (fd >= 0 && ftruncate(fd, (off_t)(base + (long)len + 20)) != 0) ok = 0;
+    }
+    fclose(f);
+    if (!ok) fprintf(stderr, "[ml_dev] footer: write failed on %s (base %ld, %zu bytes)\n", save_path, base, len);
+    else if (getenv("PES6_ML_DEV_LOG"))
+        fprintf(stderr, "[ml_dev] save %s: footer %zu bytes (raw %zu, base %ld)\n", save_path, len, raw_len, base);
+    free(pl);
+    return ok ? 0 : -1;
+}
+
+static int footer_read(const char *save_path, int *found) {
+    *found = 0;
+    FILE *f = fopen(save_path, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    const long sz = ftell(f);
+    if (sz < 20) { fclose(f); return 0; }
+    uint8_t tr[20];
+    if (fseek(f, sz - 20, SEEK_SET) != 0 || fread(tr, 1, 20, f) != 20 || memcmp(tr + 16, "MLD7", 4)) {
+        fclose(f);
+        return 0;
+    }
+    const uint32_t len = (uint32_t)tr[0] | (uint32_t)tr[1] << 8 | (uint32_t)tr[2] << 16 | (uint32_t)tr[3] << 24;
+    const uint32_t base = (uint32_t)tr[4] | (uint32_t)tr[5] << 8 | (uint32_t)tr[6] << 16 | (uint32_t)tr[7] << 24;
+    const uint32_t raw_len = (uint32_t)tr[8] | (uint32_t)tr[9] << 8 | (uint32_t)tr[10] << 16 | (uint32_t)tr[11] << 24;
+    const uint32_t sum = (uint32_t)tr[12] | (uint32_t)tr[13] << 8 | (uint32_t)tr[14] << 16 | (uint32_t)tr[15] << 24;
+    if (base > (uint32_t)sz || len > 4u * 1024u * 1024u || raw_len > 16u * 1024u * 1024u ||
+        (uint64_t)base + 20u + (uint64_t)len != (uint64_t)sz) { fclose(f); return 0; }
+    uint8_t *pl = malloc(len ? len : 1), *raw = malloc(raw_len ? raw_len : 1);
+    if (!pl || !raw) { free(pl); free(raw); fclose(f); return -1; }
+    if (fseek(f, (long)base, SEEK_SET) != 0 || fread(pl, 1, len, f) != len) { free(pl); free(raw); fclose(f); return -1; }
+    fclose(f);
+    if (fnv32(pl, len) != sum) { free(pl); free(raw); return -1; }
+    uLongf out_len = (uLongf)raw_len;
+    const int zr = uncompress(raw, &out_len, pl, (uLong)len);
+    free(pl);
+    if (zr != Z_OK || out_len != raw_len) { free(raw); return -1; }
+    const int rc = payload_apply(raw, raw_len);
+    free(raw);
+    if (rc == 0) *found = 1;
+    return rc;
+}
+
+static void legacy_remove(void) {
+    if (!g_io_root[0]) return;
+    char p[1100];
+    snprintf(p, sizeof p, "%s/ml_dev.bin", g_io_root);
+    remove(p);
+    snprintf(p, sizeof p, "%s/ml_hist.bin", g_io_root);
+    remove(p);
+}
+
+void pes6_ml_dev_on_savedata(int kind, const char *path, uint32_t result) {
+    if (!path || !*path) return;
+    if (kind == 0) {                                  /* load */
+        if (result != 0) return;
+        int found = 0;
+        if (footer_read(path, &found) == 0 && found) {
+            snprintf(g_save_path, sizeof g_save_path, "%s", path);
+            g_legacy = 0;
+            legacy_remove();
+            return;
+        }
+        struct stat st;
+        if (stat(path, &st) == 0 && st.st_size == ML_SAVE_BASE) {
+            if (g_legacy) {                           /* migrate old root sidecars into this save */
+                snprintf(g_save_path, sizeof g_save_path, "%s", path);
+                if (footer_write(path) == 0) { legacy_remove(); g_legacy = 0; }
+            } else {                                  /* a different / new career: no bleed */
+                dev_reset_state();
+                snprintf(g_save_path, sizeof g_save_path, "%s", path);
+            }
+        }
+    } else if (kind == 1) {                           /* save just written by the game */
+        if (result != 0) return;
+        struct stat st;
+        if (stat(path, &st) == 0 && st.st_size == ML_SAVE_BASE) {
+            snprintf(g_save_path, sizeof g_save_path, "%s", path);
+            if (footer_write(path) == 0) { legacy_remove(); g_legacy = 0; }
+        }
+    } else if (kind == 2) {                           /* delete */
+        if (!strcmp(path, g_save_path)) g_save_path[0] = 0;
+    }
+}
+
+static int dev_legacy_read(const char *io_root) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/ml_dev.bin", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "rb");
-    if (!f) return 0;                         /* no sidecar: empty, not an error */
+    if (!f) return 0;
     char magic[4];
     uint32_t n = 0;
     if (fread(magic, 1, 4, f) != 4 || memcmp(magic, "MLD6", 4) ||
@@ -352,59 +636,41 @@ int pes6_ml_dev_load(const char *io_root) {
     uint8_t buf[MLD_REC_SIZE];
     for (uint32_t i = 0; i < n; i++) {
         if (fread(buf, 1, sizeof buf, f) != sizeof buf) break;
-        const uint32_t id = (uint32_t)buf[0] | (uint32_t)buf[1] << 8 |
-                            (uint32_t)buf[2] << 16 | (uint32_t)buf[3] << 24;
-        pes6_ml_dev *r = pes6_ml_dev_add(id, buf[4], buf[5], buf + 8);
-        if (!r) continue;
-        r->joined = buf[6] != 0;
-        memcpy(r->join, buf + 8 + PES6_ML_STATS * 3, PES6_ML_STATS);
-        for (int k = 0; k < PES6_ML_STATS; k++) {
-            const uint8_t *p = buf + 8 + PES6_ML_STATS + 2 * k;
-            r->acc[k] = (int16_t)clamp_acc((int16_t)(p[0] | p[1] << 8));
-        }
+        dev_add_record(buf);
     }
     fclose(f);
-    return 0;
+    return 1;
+}
+
+int pes6_ml_dev_load(const char *io_root) {
+    snprintf(g_io_root, sizeof g_io_root, "%s", io_root && *io_root ? io_root : ".");
+    g_save_path[0] = 0;
+    g_legacy = 0;
+    dev_reset_state();
+    char path[1024];
+    g_full = 0;
+    snprintf(path, sizeof path, "%s/ml_curves.bin", g_io_root);
+    FILE *c = fopen(path, "rb");
+    if (c) {
+        static int16_t all[PES6_ML_CURVES][PES6_ML_AGES];     /* little-endian, as the hosts */
+        if (fread(all, 1, sizeof all, c) == sizeof all) {
+            memcpy(CURVE, all, sizeof all);
+            g_full = 1;
+        }
+        fclose(c);
+    }
+    int legacy = 0;
+    if (hist_legacy_read(g_io_root)) legacy = 1;
+    const int dr = dev_legacy_read(g_io_root);
+    if (dr > 0) legacy = 1;
+    g_legacy = legacy;
+    return dr < 0 ? -1 : 0;
 }
 
 int pes6_ml_dev_save(const char *io_root) {
-    hist_io(io_root, 1);
-    char path[1024], tmp[1024];
-    path_of(path, sizeof path, io_root);
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    FILE *f = fopen(tmp, "wb");
-    if (!f) return -1;
-    uint32_t n = (uint32_t)D.n;
-    if (fwrite("MLD6", 1, 4, f) != 4 || fwrite(&n, 4, 1, f) != 1 || fwrite(&g_week, 4, 1, f) != 1) {
-        fclose(f);
-        remove(tmp);
-        return -1;
-    }
-    for (int i = 0; i < D.n; i++) {
-        const pes6_ml_dev *r = &D.v[i];
-        uint8_t buf[MLD_REC_SIZE];
-        buf[0] = (uint8_t)r->id; buf[1] = (uint8_t)(r->id >> 8);
-        buf[2] = (uint8_t)(r->id >> 16); buf[3] = (uint8_t)(r->id >> 24);
-        buf[4] = r->age;
-        buf[5] = r->curve;
-        buf[6] = r->joined;
-        buf[7] = 0;
-        memcpy(buf + 8 + PES6_ML_STATS * 3, r->join, PES6_ML_STATS);
-        memcpy(buf + 8, r->base, PES6_ML_STATS);
-        for (int k = 0; k < PES6_ML_STATS; k++) {
-            buf[8 + PES6_ML_STATS + 2 * k] = (uint8_t)r->acc[k];
-            buf[8 + PES6_ML_STATS + 2 * k + 1] = (uint8_t)((uint16_t)r->acc[k] >> 8);
-        }
-        if (fwrite(buf, 1, sizeof buf, f) != sizeof buf) {
-            fclose(f);
-            remove(tmp);
-            return -1;
-        }
-    }
-    if (fclose(f) != 0) {
-        remove(tmp);
-        return -1;
-    }
-    remove(path);
-    return rename(tmp, path) == 0 ? 0 : -1;
+    (void)io_root;
+    if (!g_save_path[0]) return 0;            /* the game has not loaded/saved the ML file yet */
+    const int rc = footer_write(g_save_path);
+    if (rc == 0) { legacy_remove(); g_legacy = 0; }
+    return rc;
 }

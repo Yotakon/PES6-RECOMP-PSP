@@ -286,6 +286,8 @@ static int      g_sd_status;
 static uint32_t g_sd_param;
 /* PES6PORT: the host's save list; NULL (desktop, tests) keeps the silent completion. */
 psp_savedata_chooser_fn psp_savedata_chooser;
+/* PES6PORT: optional host observer of each load/save/delete (runtime/common/ml_dev_game.c). */
+psp_savedata_notify_fn psp_savedata_notify;
 static char g_sd_pick[21];                          /* the save the player chose, "" the game's */
 
 #define SD_MODE      0x30
@@ -489,6 +491,16 @@ static void hle_SavedataInitStart(void) {
         sd_dir(p, dir, sizeof dir);
         fprintf(stderr, "psprecomp: savedata mode %u (%u bytes) %s -> 0x%08X\n", mode,
                 psp_read32(p + SD_DATASIZE), dir, result);
+    }
+    if (psp_savedata_notify && p) {
+        const int kind = (mode == 0 || mode == 2 || mode == 4 || mode == 15 || mode == 17) ? 0 :
+                         (mode >= 1 && mode <= 5) || mode == 11 || mode == 13 || mode == 14 || mode == 16 ? 1 :
+                         (mode == 6 || mode == 7) ? 2 : -1;
+        if (kind >= 0 && result == 0) {
+            char path[1024];
+            sd_file(p, NULL, path, sizeof path);
+            psp_savedata_notify(kind, path, result);
+        }
     }
     g_sd_pick[0] = 0;
     if (p) psp_write32(p + 0x1C, result);

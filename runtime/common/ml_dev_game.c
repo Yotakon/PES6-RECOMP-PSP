@@ -49,6 +49,7 @@ static uint8_t  g_goals_team[2];            /* the score, as the match went */
 static int      g_goal_was;                 /* goal_flag last frame */
 static unsigned g_frames_hub;
 static int      g_applied;                  /* the database holds the grown stats */
+static int      g_reload;                   /* a Master League save was just loaded */
 
 static uint8_t g_rating[2][ML_IDS];
 static uint8_t g_mine[ML_IDS], g_club[ML_IDS];   /* in the user's squad / in any team */
@@ -361,6 +362,7 @@ static void after_match(void) {
         g_panel = g_rows_n > 0;
         g_panel_frames = 0;
         g_sel = 0;
+        pes6_ml_last_set(g_rows, g_rows_n);
         pes6_ml_dev_save(psp_io_root());
         if (g_log) fprintf(stderr, "[ml_dev] %d players after %u frames\n", g_rows_n, g_frames);
     }
@@ -387,8 +389,15 @@ void pes6_ml_dev_frame(void) {
         g_collecting = 0;
         after_match();
     }
-    /* Entering the Master League after the game reloaded its data: put the growth back. */
-    if (scene == PES6_SCENE_ML && g_scene != PES6_SCENE_ML) refresh_all();
+    /* Entering the Master League after the game reloaded its data: put the growth back and
+     * bring back the last match's rows stored with the career. */
+    if (scene == PES6_SCENE_ML && (g_scene != PES6_SCENE_ML || g_reload)) {
+        refresh_all();
+        g_rows_n = pes6_ml_last_get(g_rows, MAX_PLAYED);
+        g_last_n = g_rows_n;
+        for (int i = 0; i < g_last_n; i++) g_last[i] = g_rows[i].id;
+        g_reload = 0;
+    }
     if (scene == PES6_SCENE_ML && g_frames_hub++ % 30 == 0) check_week();
     else if (scene == PES6_SCENE_MENU && g_applied) restore_all();
     /* The panel goes away on its own so it can never trap the menu. */
@@ -421,11 +430,24 @@ uint32_t pes6_ml_dev_last_id(int index) {
     return index >= 0 && index < g_last_n ? g_last[index] : 0;
 }
 
+static void ml_savedata_notify(int kind, const char *path, uint32_t result) {
+    pes6_ml_dev_on_savedata(kind, path, result);
+    if (kind == 0 && result == 0) {             /* another career (or the same one) was loaded */
+        g_rows_n = pes6_ml_last_get(g_rows, MAX_PLAYED);
+        g_last_n = g_rows_n;
+        for (int i = 0; i < g_last_n; i++) g_last[i] = g_rows[i].id;
+        g_reload = 1;
+    }
+}
+
 void pes6_ml_dev_init(void) {
     read_env();
     if (!g_on) return;
     if (pes6_ml_dev_load(psp_io_root()) != 0)
-        fprintf(stderr, "[ml_dev] cannot read %s/ml_dev.bin: starting empty\n",
-                psp_io_root() ? psp_io_root() : ".");
+        fprintf(stderr, "[ml_dev] cannot read the legacy sidecar: starting empty\n");
+    g_rows_n = pes6_ml_last_get(g_rows, MAX_PLAYED);
+    g_last_n = g_rows_n;
+    for (int i = 0; i < g_last_n; i++) g_last[i] = g_rows[i].id;
+    psp_savedata_notify = ml_savedata_notify;
     psp_add_vblank_task(pes6_ml_dev_frame);
 }

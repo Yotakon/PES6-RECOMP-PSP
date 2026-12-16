@@ -4,9 +4,11 @@
  * earned in hundredths of a point, and on top of it applies the age curve of that player
  * (256 curves, one int16 per age from 17). This module is that store and arithmetic.
  *
- * Sidecar: <io root>/ml_dev.bin
- *   "MLD6" u32 count, u32 week, then per player:
- *   u32 id, u8 age, u8 curve, u8 joined, u8 pad, u8 base[26], s16 acc[26], u8 join[26]
+ * Persistence: the development records, weekly history and last match's rows travel inside
+ * the Master League DATA.BIN (0xC3C00 bytes) as a zlib-compressed footer ("MLD7", trailer at
+ * the end), so every saved career keeps its own growth and curve. The old root sidecars
+ * <io root>/ml_dev.bin ("MLD6") and <io root>/ml_hist.bin ("MLH1") are only read once to
+ * migrate and then removed; they are never written again.
  * Curves (the user's own disc, not in the repo): <io root>/ml_curves.bin, 256 x 30 int16
  *   (tools/ps2_ml_curves.py --export). Without it only the first six are available.
  */
@@ -34,11 +36,32 @@ typedef struct {
     uint8_t  join[PES6_ML_STATS];   /* his abilities the day he joined it */
 } pes6_ml_dev;
 
-/* Load/save the sidecar. An absent file is an empty table, not an error. 0 = ok. */
+/* The players developed by the last match, for the post-match screen and the Results tab. */
+#define PES6_ML_LAST_MAX 64
+typedef struct {
+    uint32_t id;
+    char     name[20];
+    uint8_t  age, curve, pos;                   /* pos: registered position 0..12 */
+    uint8_t  stats[PES6_ML_STATS];              /* his stats now (base + growth) */
+    uint8_t  exp[PES6_ML_STATS];                /* each ability's bar, 0..99 */
+    uint8_t  rating;                            /* the match's score, in tenths: 60 = 6.0 */
+    int16_t  gain;                              /* points won by this match */
+} pes6_ml_dev_row;
+
+/* Load curves and any legacy sidecar (for migration); save into the current Master League
+ * DATA.BIN (footer "MLD7") so every save keeps its own development, curve and results.
+ * An absent file is an empty table, not an error. 0 = ok. */
 int  pes6_ml_dev_load(const char *io_root);
 int  pes6_ml_dev_save(const char *io_root);
+/* HLE savedata observer (kind 0 load, 1 save, 2 delete): reads/attaches the footer in the
+ * Master League DATA.BIN (0xC3C00 bytes) and migrates/removes old root sidecars. */
+void pes6_ml_dev_on_savedata(int kind, const char *path, uint32_t result);
+/* The last match's rows, persisted with the career. */
+void pes6_ml_last_set(const pes6_ml_dev_row *rows, int n);
+int  pes6_ml_last_get(pes6_ml_dev_row *out, int max);
+void pes6_ml_last_clear(void);
 
-/* The last league week that was applied (0 = none), kept in the sidecar. */
+/* The last league week that was applied (0 = none), kept in the ML save footer. */
 int  pes6_ml_dev_last_week(void);
 void pes6_ml_dev_set_week(int week);
 
@@ -89,7 +112,7 @@ void pes6_ml_dev_transfer(pes6_ml_dev *r, int keeper, int in_squad, int *other,
                           const uint8_t live[PES6_ML_STATS]);
 
 /* What really happened to him: points gained over the disc's abilities, one sample per league
- * week played, the last PES6_ML_HIST of them. Kept in <io root>/ml_hist.bin. */
+ * week played, the last PES6_ML_HIST of them. Kept in the Master League DATA.BIN footer. */
 #define PES6_ML_HIST 90         /* two seasons */
 void pes6_ml_hist_push(uint32_t id, int points);
 int  pes6_ml_hist(uint32_t id, const int16_t **out);    /* how many, oldest first */

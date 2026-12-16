@@ -27,16 +27,6 @@ uint32_t pes6_ml_dev_last_id(int index);
  * curve, EXP and the stat points this match added. Returns how many were filled. */
 #include "ml_dev.h"
 
-typedef struct {
-    uint32_t id;
-    char     name[20];
-    uint8_t  age, curve, pos;                   /* pos: the registered position 0..12 */
-    uint8_t  stats[PES6_ML_STATS];              /* his stats now (base + growth) */
-    uint8_t  exp[PES6_ML_STATS];                /* each ability's bar, 0..99 */
-    uint8_t  rating;                            /* the match's score, in tenths: 60 = 6.0 */
-    int16_t  gain;                              /* points won by this match */
-} pes6_ml_dev_row;
-
 int pes6_ml_dev_rows(pes6_ml_dev_row *out, int max);
 
 /* Which player of the list the screen has selected (the game's own screen shows one at a
