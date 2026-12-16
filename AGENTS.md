@@ -1123,3 +1123,15 @@ en español y entendible para quien juega.
 - La **estable** toma el número de la última beta sin `-beta`; si hubo cambios desde ella, suma uno.
 - En la app, Actualizar pregunta Estable o Beta solo la primera vez; luego, en Datos > Canal de actualización.
 - Se lanza con App Release (`tipo` = beta o estable), solo cuando el usuario lo pida.
+
+## Estadios de PS2 nativos (15/12)
+
+- `runtime/common/ps2stad.c|h` lee el paquete de estadio de PS2 (texturas PS2 8/4 bits y
+  modelos VIF de estadio) y lo convierte en memoria a `stad1_main.bin` de PSP usando la
+  plantilla nativa 9583; `stadiums.c` lo usa para mods en formato PS2 y para los 8 estadios
+  PS2 que trae el `0_text.afs` de PSP (`PS2 28 Kanji Dome` … `PS2 35 Ayase-Nakano`).
+- Herramienta: `tools/ps2/ps2stad.c` (compilar con `runtime/common/ps2stad.c -lz -lm`).
+  Verificado con `0_text.afs` PSP/PS2 reales: geometría (triángulos, cajas, área, giro)
+  idéntica a la conversión Python de referencia. Detalle en `docs/54-estadios-ps2.md`.
+- Pendiente: otros 28 estadios de la ISO PS2 (lectura directa del ISO/0_text.afs de PS2),
+  clima noche/lluvia/nieve en el selector y probar en el teléfono.

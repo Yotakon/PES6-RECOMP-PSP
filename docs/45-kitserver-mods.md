@@ -12,7 +12,7 @@ Fuente de la lógica: rama `pes6-kitserver` de `Yotakon/PES-PSP` (`pes6-kitserve
 | `faces/map.txt`, `hair/map.txt` | `<id jugador>,"archivo.bin"` (el pelo, 3.er campo = transparencia) | hecho (`kserv.c`, `faces.c`) |
 | `boots/map.txt` | `<id jugador>,"archivo.png"` (170x256 o múltiplos como en PC, o mapa de PS2 256x256; los `.bin` del plugin no) | hecho (`boots.c`, sin probar en el juego) |
 | `balls/map.txt`, `balls/mdl/` | `"nombre","modelo","textura.bin"`; modelo `@N` (el del juego) o un `.bin` de `mdl/` | **hecho** (`balls.c` + `tools/balls/pes6_balls.py`) |
-| `stadiums/` | carga de estadios (el plugin la tiene a medias: `docs/estadios.md`) | pendiente |
+| `stadiums/` | `stad1_main.bin` de PSP o **PS2** (conversión nativa en el port) y 8 estadios PS2 del disco | hecho (`stadiums.c`, `ps2stad.c`, `docs/54-estadios-ps2.md`; sin probar en el juego) |
 | `skins/` | piel de cuerpo por jugador (tatuajes): `<id jugador>.png`; engancha `model_render` como `faces.c` | pendiente |
 
 ## Minikits de alta resolución
@@ -349,7 +349,10 @@ la textura es el **PNG** de la carpeta, el mismo que se sirve al juego.
 ## Estadios
 
 `mods/stadiums/<nombre>/stad1_main.bin` (o `<nombre>/1_day_fine/stad1_main.bin`): los estadios de
-pes6-kitserver (PES-PSP), tal cual. La elección se guarda en `stadiums/last.txt`.
+pes6-kitserver (PES-PSP) tal cual, o un paquete **PS2** (entrada 6949+11k / `stad1_main.bin` con
+texturas PS2 y modelos VIF) que el port convierte en memoria con `ps2stad.c` (`docs/54`). Además
+aparecen en el selector los 8 estadios PS2 que trae el `0_text.afs` de PSP (28–35). La elección se
+guarda en `stadiums/last.txt`.
 
 El juego lee el estadio al entrar en los menús, así que un cambio hecho en la pantalla de uniformes
 vale desde la siguiente vez que carga los menús. Sustituye tanto el de día como el de noche.
