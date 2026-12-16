@@ -106,6 +106,31 @@ Importando `EBOOT.elf` (`MIPS:LE:32`) con `league_common.ovl` (`0x8D4E800`) y `m
 - El importador de PS2 necesita cambiar `lq`/`sq` (R5900) por `ld`/`sd` antes de decompilar; las
   funciones con `adda.s`/`madd.s` salen cortadas.
 
+## Qué hace la PSP con la edad en la Liga Máster (verificado, 16/12/2026)
+
+Leído en `masterleague.ovl` (`0x08EA38C8`, `0x08EA3410`, `0x08EA53C0`, `0x08EA5558`/`08EA5508`,
+`0x08EAC3B0`, `0x08EAC300`, `0x08EAC040`, `0x08D8A360`, `0x08D8C078`; decompilado con Ghidra y
+contrastado con el C generado):
+
+- El puntero de stats del jugador (`0x088945B4` / `0x08D8C078(id)`) apunta a la base +0x34 del
+  registro de 72 B; la **edad es el byte +61** de ese puntero, que en la base es `DB +0x71`.
+  Está codificada en los bits 1–5: `edad = (byte >> 1) + 15`; el bit 0 y los bits 6–7 se conservan.
+- Al cambiar la temporada, `0x08EA38C8` (dentro del flujo que arranca en `0x08EA53C0`) hace:
+  1. Recorre 110 equipos × 32 puestos de alineación y, en los registros de la ML
+     (`*0x08C16080 + 0x7573C + id*0x20` vía `0x08895FE0`), limpia `+5` (bits 2–7), pone `+7 = 0` y
+     `+0xE = 0xFF` a los jugadores de la alineación.
+  2. Recorre los ids 1…4783 (los `0x11F5…0x12A5` solo si su estado `+6 & 0x3F` no es 0):
+     - Si el estado `+6 & 0x3F == 3` (**retirado**): la edad de la base se reescribe a **17**
+       (`byte = (byte & 0xC1) | 4`), el estado pasa a **4** y se pone el **bit 6 de `+6`** (`| 0x40`,
+       conservando el bit 7 del byte); `+0xC` no se incrementa en esta rama.
+     - Si el estado es cualquier otro distinto de 0: la edad codificada de la base sube **+1**
+       (5 bits, módulo 32) y el byte con signo `+0xC` (años) sube **+1**.
+- Después, `0x08EA3410` rellena las plantillas de la CPU con esos juveniles (estado 4).
+- Implicación para el port: la PSP ya envejece y hace renacer a los jugadores en la base (`DB
+  +0x71`) y en `+0xC`; el port no debe sumar edad por su cuenta, solo leerla (`refresh()` ya lo
+  hace). Sí falta corregir el renacido: el bit 6 de `+6` marca al juvenil vuelto a 17 y el port
+  hoy lo salta / devuelve su `r->base` viejo, en vez de reiniciar su desarrollo y base al renacer.
+
 ## Portado el 14/12/2026 (sustituye al plan y a las notas de arriba sobre el disparo)
 
 Semana de liga: `*0x08C16080 + 0x1FD83` (la que lee el trabajo semanal `0x08EC68E8`).
