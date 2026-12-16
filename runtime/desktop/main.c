@@ -571,6 +571,7 @@ int main(int argc, char **argv) {
         }
         if (menu) pes6_window_apply(&settings);
         pes6_settings_current = settings;
+        pes6_gameplay_apply(settings.game_controls, settings.referee);
         if (menu) pes6_match_rate_60(settings.rate == MATCH_60);
         if (pes6_version_apply(&v[i], psp_io_root(), mods) != 0) {
             fprintf(stderr, "version %s: cannot prepare its save\n", v[i].id);

@@ -19,6 +19,8 @@ enum { GFX_GL = 0, GFX_VK, GFX_COUNT };                           /* graphics en
 enum { MATCH_30 = 0, MATCH_60, MATCH_RATE_COUNT };              /* the match's logic rate (docs/18 §5b) */
 
 enum { CHANNEL_ASK, CHANNEL_STABLE, CHANNEL_BETA };
+enum { GAME_CTRL_PS2 = 0, GAME_CTRL_PSP, GAME_CTRL_COUNT };
+enum { REFEREE_PES6 = 0, REFEREE_PES5, REFEREE_COUNT };
 
 typedef struct {
     int move;           /* touch movement: analog stick or d-pad, MOVE_* (Android) */
@@ -44,6 +46,8 @@ typedef struct {
     int pad;            /* 1: the touch pad (buttons and stick) is drawn and takes touches; 0 for a controller */
     int padmap[8];      /* the gamepad's key (Android keycode) for each PADMAP_*; 0 = the usual one */
     int channel;        /* CHANNEL_*: which releases Actualizar looks at; CHANNEL_ASK until the player says */
+    int game_controls;  /* GAME_CTRL_*: PS2 or PSP control scheme (Gameplay category) */
+    int referee;        /* REFEREE_*: PES 6 or PES 5 foul system (Gameplay category) */
 } pes6_settings;
 enum { PADMAP_CROSS, PADMAP_CIRCLE, PADMAP_SQUARE, PADMAP_TRIANGLE, PADMAP_L, PADMAP_R, PADMAP_START, PADMAP_SELECT, PADMAP_COUNT };
 int      pes6_padmap_key(const pes6_settings *s, int i);              /* the key that is PADMAP i */

@@ -9,7 +9,7 @@
  *
  * One UDP socket per instance carries everything:
  *
- *   "P6N7" type(1) src-mac(6) ...    (at 30 and 60 Hz alike: the rate is negotiated, docs/15 §18)
+ *   "P6N8" type(1) src-mac(6) ...    (this fork only; at 30 and 60 Hz alike: the rate is negotiated, docs/15 §18)
  *     type 1 HELLO   group[8]                      "I exist, in this group"
  *     type 2 PDP     dst-mac(6) stream(4) count(1)
  *                    count x { seq(4) sport(2) dport(2) len(2) sent-ms(4) payload }
@@ -68,6 +68,7 @@
  *                                with wall ms, scene frame, ports and length
  */
 #include "net.h"
+#include "referee.h"
 #include "rules.h"
 #include "pes6_addrs.h"
 #include "pes6_game.h"
@@ -375,8 +376,10 @@ void pes6_net_set_online(int on, const struct sockaddr_in *to, int n) {
 #define CAP_RATE      0x1u           /* negotiates the match rate (docs/15 §18) */
 #define CAP_WANTS_60  0x2u           /* its menu asks for matches at 60 Hz */
 #define CAP_AT_60     0x4u           /* the match it plays now, or its next one, is at 60 Hz */
+#define CAP_REF_PES5  0x8u           /* uses the native PES 5 referee (Gameplay category) */
 static uint32_t caps_now(void) {
-    return CAP_RATE | (pes6_match_wants_60() ? CAP_WANTS_60 : 0) | (pes6_match_at_60 ? CAP_AT_60 : 0);
+    return CAP_RATE | (pes6_match_wants_60() ? CAP_WANTS_60 : 0) | (pes6_match_at_60 ? CAP_AT_60 : 0) |
+           (pes6_referee_is_pes5() ? CAP_REF_PES5 : 0);
 }
 
 /* The opponent: the peer of the last accepted challenge, until the game leaves its WIRELESS scene.
@@ -1465,13 +1468,24 @@ static void rate_watch_task(void) {
     static int said;
     const int in_match = set && atomic_load(&g_state) == 2;
     const int differs = in_match && known && !!(caps & CAP_AT_60) != pes6_match_at_60;
-    if (!differs) { differs_since = 0; if (!in_match) said = 0; return; }
-    const uint64_t now = wall_usec();
-    if (!differs_since) differs_since = now;
-    if (!said && now - differs_since > 3000000u) {
-        said = 1;
-        fprintf(stderr, "[net] WARNING: this console plays the match at %d Hz and the opponent at %d\n",
-                pes6_match_at_60 ? 60 : 30, caps & CAP_AT_60 ? 60 : 30);
+    if (!differs) { differs_since = 0; if (!in_match) said = 0; }
+    else {
+        const uint64_t now = wall_usec();
+        if (!differs_since) differs_since = now;
+        if (!said && now - differs_since > 3000000u) {
+            said = 1;
+            fprintf(stderr, "[net] WARNING: this console plays the match at %d Hz and the opponent at %d\n",
+                    pes6_match_at_60 ? 60 : 30, caps & CAP_AT_60 ? 60 : 30);
+        }
+    }
+    if (known && in_match && !!(caps & CAP_REF_PES5) != !!pes6_referee_is_pes5()) {
+        static int ref_said;
+        if (!ref_said) {
+            ref_said = 1;
+            fprintf(stderr, "[net] WARNING: the opponent uses the %s referee and this console the %s one; "
+                            "WIRELESS needs the same Gameplay rules\n",
+                    caps & CAP_REF_PES5 ? "PES5" : "PES6", pes6_referee_is_pes5() ? "PES5" : "PES6");
+        }
     }
 }
 

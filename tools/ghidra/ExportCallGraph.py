@@ -1,4 +1,5 @@
 # @category PES6
+# -*- coding: utf-8 -*-
 # Dump every function's size, direct callees and referenced strings, for offline
 # analysis (tools/names/module_map.py, docs/20 §5).
 # Usage: -postScript ExportCallGraph.py <out.tsv>

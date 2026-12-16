@@ -1,0 +1,11 @@
+/* PES6PORT — native referee selector (Gameplay): PES 6 original or PES 5 ported foul system. */
+#ifndef PES6_REFEREE_H
+#define PES6_REFEREE_H
+
+/* 0: the game's own foul_check; 1: the PES 5 decision/dispatch ported to C. */
+void pes6_referee_set_mode(int referee_pes5);
+int  pes6_referee_is_pes5(void);
+/* The hooked game.ovl foul_check entry. */
+void pes6_referee_foul_check(void);
+
+#endif

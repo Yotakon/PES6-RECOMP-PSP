@@ -518,8 +518,9 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
-       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS, ROW_KINDS };
-enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS,
+       ROW_GAME_CTRL, ROW_REFEREE, ROW_KINDS };
+enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
 static int rows(const pes6_launcher *l, int *kind) {
@@ -536,6 +537,9 @@ static int rows(const pes6_launcher *l, int *kind) {
     case CAT_AUD:
         kind[n++] = ROW_VOL; kind[n++] = ROW_VOLMUS; kind[n++] = ROW_VOLAMB;
         kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
+        break;
+    case CAT_GAME:
+        kind[n++] = ROW_GAME_CTRL; kind[n++] = ROW_REFEREE;
         break;
     case CAT_SYS:
         if (l->iso) kind[n++] = ROW_ISO;
@@ -583,6 +587,8 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_LATENCY: return L("Latency", "Latencia");
     case ROW_GFX:     return L("Renderer", "Renderizador");
     case ROW_CHANNEL: return L("Update channel", "Canal de actualización");
+    case ROW_GAME_CTRL: return L("Controls", "Controles");
+    case ROW_REFEREE: return L("Referee", "Árbitro");
     default:          return "";
     }
 }
@@ -630,6 +636,10 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_GFX:      out[0] = "OpenGL ES"; out[1] = "Vulkan"; *current = s->gfx; return GFX_COUNT;
     case ROW_RATE:     out[0] = "30 fps"; out[1] = "60 fps"; *current = s->rate; return MATCH_RATE_COUNT;
     case ROW_HAND:     out[0] = L("Right", "Derecha"); out[1] = L("Left", "Izquierda"); *current = s->hand; return 2;
+    case ROW_GAME_CTRL: out[0] = "PS2"; out[1] = "PSP";
+                       *current = s->game_controls == GAME_CTRL_PSP ? 1 : 0; return GAME_CTRL_COUNT;
+    case ROW_REFEREE:  out[0] = "PES6"; out[1] = "PES5";
+                       *current = s->referee == REFEREE_PES5 ? 1 : 0; return REFEREE_COUNT;
     case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816"; out[4] = "4x  1920x1088";
                        *current = s->res; return RES_COUNT;
     default: return 0;
@@ -660,6 +670,8 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_OUTPUT:  return L("Stereo, or the same sound on both speakers.", "Estéreo, o el mismo sonido en los dos parlantes.");
     case ROW_LATENCY: return L("Low answers sooner; raise it if the sound crackles.", "Baja responde antes; súbela si el sonido se entrecorta.");
     case ROW_GFX:     return L("Graphics API used to draw: OpenGL ES or Vulkan. Changing it restarts the app.", "API gráfica con que se dibuja: OpenGL ES o Vulkan. Al cambiarlo la app se reinicia.");
+    case ROW_GAME_CTRL: return L("PS2: right stick, L2/R2 and R1+R2 cancel. PSP: the original PSP combos and R x2.", "PS2: stick derecho, L2/R2 y cancelar con R1+R2. PSP: las combinaciones originales de PSP y R x2.");
+    case ROW_REFEREE: return L("Referee rules: PES6 (original) or PES5 (ported foul system). Wireless needs both players on the same fork and referee.", "Reglas del árbitro: PES6 (original) o PES5 (sistema de faltas portado). En WIRELESS ambos deben usar el mismo fork y árbitro.");
     default:          return "";
     }
 }
@@ -678,6 +690,8 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_RES:      s->res = choice; break;
     case ROW_PAD:      s->pad = choice == 0; break;
     case ROW_CHANNEL:  s->channel = CHANNEL_STABLE + choice; break;
+    case ROW_GAME_CTRL: s->game_controls = choice == 1 ? GAME_CTRL_PSP : GAME_CTRL_PS2; break;
+    case ROW_REFEREE:  s->referee = choice == 1 ? REFEREE_PES5 : REFEREE_PES6; break;
     default: break;
     }
 }
@@ -1931,9 +1945,9 @@ static int online_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
 /* ---- the hub: seven categories, an info bar and the pad's hints ------------------------------------- */
 
 #define HUB_W     206
-#define HUB_Y0    68
-#define HUB_DY    24
-#define HUB_H     22
+#define HUB_Y0    54
+#define HUB_DY    22
+#define HUB_H     20
 #define INFO_Y    218
 #define INFO_H    24
 #define HUB_PLAY_W 150
@@ -1978,6 +1992,7 @@ static const char *cat_name(int c) {
     case CAT_GFX:  return L("Graphics", "Gráficos");
     case CAT_CTL:  return L("Controls", "Controles");
     case CAT_AUD:  return L("Audio", "Audio");
+    case CAT_GAME: return L("Gameplay", "Juego");
     default:       return L("Data", "Datos");
     }
 }
@@ -1986,6 +2001,7 @@ static const char *cat_info(int c) {
     case CAT_GFX:  return L("Resolution, quality, screen fit and match speed (30 or 60 fps).", "Resolución, calidad, ajuste de pantalla y velocidad del partido (30 o 60 fps).");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
     case CAT_AUD:  return L("Volume, stereo or mono, and latency.", "Volumen, estéreo o mono y latencia.");
+    case CAT_GAME: return L("Native match rules: PS2 or PSP controls and the PES6 or PES5 referee.", "Reglas nativas del partido: controles PS2 o PSP y árbitro PES6 o PES5.");
     default:       return L("Game version, ISO, patches and update channel.", "Versión del juego, ISO, parches y canal de actualización.");
     }
 }
@@ -2010,6 +2026,12 @@ static void cat_icon(uint32_t *px, int c, float cx, float cy, uint32_t col) {
         stroke(px, cx - 3, cy - 2.2f, cx + 0.5f, cy - 5.5f, 1.1f, col, 1); stroke(px, cx + 0.5f, cy - 5.5f, cx + 0.5f, cy + 5.5f, 1.1f, col, 1);
         stroke(px, cx + 0.5f, cy + 5.5f, cx - 3, cy + 2.2f, 1.1f, col, 1);
         for (float a = -0.9f; a <= 0.9f; a += 0.15f) disc(px, cx + 1 + 4.5f * cosf(a), cy + 4.5f * sinf(a), 0.6f, 0, col, 1);
+        break;
+    case CAT_GAME:                                             /* a whistle / play triangle */
+        stroke(px, cx - 4.5f, cy - 5, cx + 5, cy, 1.2f, col, 1);
+        stroke(px, cx + 5, cy, cx - 4.5f, cy + 5, 1.2f, col, 1);
+        stroke(px, cx - 4.5f, cy + 5, cx - 4.5f, cy - 5, 1.2f, col, 1);
+        disc(px, cx, cy, 1.4f, 0, col, 1);
         break;
     default:                                                   /* a gear */
         disc(px, cx, cy, 4.2f, 2.5f, col, 1);

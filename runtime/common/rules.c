@@ -7,6 +7,8 @@
 #include "rules.h"
 
 #include "pes6_game.h"
+#include "referee.h"
+#include "settings.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
@@ -701,13 +703,16 @@ static void throw_in_charge(void) { power_scaled(psp_orig_throw_in_charge, 1); }
  * presses are in the 32 but not in the 16. */
 #define USER_PAD_PRESSED 0x090B4050u   /* + pad * 0x18: the buttons pressed this step */
 #define PAD_INPUT_OFF    0x08A2F5E5u   /* != 0: the game ignores the pressed buttons */
+static int g_controls_psp;
+static int ps2pad_effective(void) { return pes6_ps2pad_on && !g_controls_psp; }
+
 static void command_r2_window(void) {
     const uint32_t ch = psp_cpu.r[4];
     const unsigned pad = psp_read8(ch + 0x47);
     /* PS2 pad: R2 is a button of its own, so R twice stays R twice (the PS2 has no such conversion). The game counts the
      * R presses (0x800) of the last 16 steps in 16 words at 0x08A2FCCC + pad * 0x40: with the old ones cleared, the
      * count of this step never reaches two. */
-    if (pes6_ps2pad_on && pad < 8)
+    if (ps2pad_effective() && pad < 8)
         for (uint32_t k = 0; k < 16; k++) {
             const uint32_t a = 0x08A2FCCCu + pad * 0x40u + k * 4u;
             psp_write32(a, psp_read32(a) & ~0x800u);
@@ -719,7 +724,7 @@ static void command_r2_window(void) {
         if (c != last_cmd) { last_cmd = c; fprintf(stderr, "[ps2pad] player command held %03x pressed %03x\n", (unsigned)(c >> 12), (unsigned)(c & 0xFFFu)); }
     }
     uint32_t *hist = g_r_hist;
-    if (pad > 7 || pes6_ps2pad_on) return;
+    if (pad > 7 || ps2pad_effective()) return;
     const int r = !psp_read8(PAD_INPUT_OFF) && (psp_read32(USER_PAD_PRESSED + pad * 0x18u) & 0x800);
     hist[pad] = hist[pad] << 1 | (uint32_t)r;
     if (!pes6_match_at_60 || __builtin_popcount(hist[pad]) < 2 || __builtin_popcount(hist[pad] & 0xFFFFu) >= 2) return;
@@ -801,10 +806,11 @@ uint32_t pes6_ps2pad_buttons;
 
 static void ctrl_read_ps2(void) {
     const uint32_t out = psp_cpu.r[6];
+    const int ps2 = ps2pad_effective();
     /* the game's own L2 / R2 from the stick at full left / right stay off: they come from the real triggers */
-    if (pes6_ps2pad_on) psp_write32(PES6_PAD_TRIGGERS, 0);
+    if (ps2) psp_write32(PES6_PAD_TRIGGERS, 0);
     psp_orig_ctrl_read();
-    if (!pes6_ps2pad_on || !out) return;
+    if (!ps2 || !out) return;
     uint8_t lo = psp_read8(out + 2), hi = psp_read8(out + 3);     /* active low: SELECT L3 R3 START up right down left / L2 R2 L1 R1 tri cir cro squ */
     const uint32_t b = pes6_ps2pad_buttons;
     if (b & PES6_PAD_L3) lo &= (uint8_t)~0x02u;
@@ -819,11 +825,12 @@ static void ctrl_read_ps2(void) {
 
 static void stick_dirs_ps2(void) {
     static const uint32_t row[8] = { 1, 0, 3, 2, 5, 4, 7, 6 };     /* first vector: the left stick (slots 0..3), second: the right (4..7) */
-    if (pes6_ps2pad_on)
+    const int ps2 = ps2pad_effective();
+    if (ps2)
         for (unsigned i = 0; i < 24; i++) psp_write32(PES6_STICK_ROWS + i * 4u, row[i & 7u]);
     /* the button table (PES6_BTN_MAP): slot 8 (0x100, "no actions, only the direction") is fed by SELECT on the PSP and by
      * L2 (word bit 8) on the PS2 (game.ovl 0xC9A3E0 + 8 * 4) */
-    if (pes6_ps2pad_on) psp_write32(PES6_BTN_MAP + 8u * 4u, 8u);
+    if (ps2) psp_write32(PES6_BTN_MAP + 8u * 4u, 8u);
     psp_orig_match_input_stick_dirs();
     if (g_ps2pad_log > 0) {                      /* PES6_PS2PAD_LOG=1: the second vector of pad 0 when it changes */
         static uint32_t last = ~0u;
@@ -860,7 +867,7 @@ static void stick_dirs_ps2(void) {
  * word holds R1 (0x800) and R2 (0x200). Only with the PS2 pad: the touch scheme keeps its own way. */
 static int g_cancel_seen[24];
 static void cancel_site(unsigned n, unsigned reg) {
-    if (!pes6_ps2pad_on) return;
+    if (!ps2pad_effective()) return;
     const uint32_t v = psp_cpu.r[reg];
     if ((v & 0xA00u) != 0xA00u) return;
     psp_cpu.r[reg] = v | 0x3000u;
@@ -871,8 +878,16 @@ static void cancel_site(unsigned n, unsigned reg) {
 CANCEL_SITES
 #undef X
 
+void pes6_gameplay_apply(int controls, int referee) {
+    g_controls_psp = controls == GAME_CTRL_PSP;
+    pes6_referee_set_mode(referee == REFEREE_PES5);
+    fprintf(stderr, "[gameplay] controls %s, referee %s\n",
+            g_controls_psp ? "PSP" : "PS2", referee == REFEREE_PES5 ? "PES5" : "PES6");
+}
+
 void pes6_rules_init(const char *io_root) {
     psp_hook_of_default_build = keep_mod_data;
+    psp_hook_foul_check = pes6_referee_foul_check;
     psp_hook_frustum_cull_box = frustum_cull_box;
     psp_hook_frustum_cull_v56 = frustum_cull_v56;
     psp_hook_frustum_cull_pt = frustum_cull_pt;
