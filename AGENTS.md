@@ -1280,16 +1280,19 @@ en español y entendible para quien juega.
 - `p6_import.py`: `skip_sky` como parámetro explícito de `mesh_from_models` para no omitir
   modelos 0 al exportar modelos individuales.
 
-## LOD de cuerpos PS2: prueba QEM (16/12)
+## LOD de cuerpos PS2: QEM en mundo (16/12)
 
-- Herramienta nueva `tools/ps2/lod_decimate.py`: decima el PS2 bloque 0 por piezas
-  (`nodo, categoría`) con QEM, conserva contorno/piezas/huesos interpolados y saca OBJ
-  en pose de reposo + informe de error; objetivo configurable por triángulos, ratio o
-  `ref-afs/ref-entry/ref-factor` (1,0–1,2× PSP bloque 1).
-- Resultados con objetivo 1,15× PSP: 996 → 1 933 triángulos (48,6 % menos, error medio
-  0,59 % diag, 72/72 piezas); 1187 → 2 037 triángulos (36,0 % menos, error medio 0,54 %,
-  57/57 piezas). Previa en `build/lod_test/preview_body996c.png` y `preview_body1187.png`.
-  Doc `docs/63-lod-ps2.md`. Pendiente: islas UV, exportar a P6M con SKIN/SKEL/VIF y probar
-  en el juego.
+- Herramienta `tools/ps2/lod_decimate.py`: decima el PS2 bloque 0 por piezas
+  (`nodo, categoría`) con QEM en mundo, tiras VIF con ventana deslizante como
+  `ps2body.c`, separación de islas no-manifold, cuádricas por área de cara y
+  contorno, mínimo por pieza y error de superficie por muestreo; saca OBJ en pose
+  de reposo + informe. Objetivo por triángulos, ratio o `ref-afs/ref-entry/
+  ref-factor` (1,0–1,2× PSP bloque 1).
+- Resultados con objetivo 1,20× PSP: 996 → 2 017 triángulos (45,8 % menos, error
+  medio 0,28 % diag, máx 1,87 %, 72/72 piezas); 1187 → 2 125 triángulos (33,7 %
+  menos, error medio 0,25 %, máx 1,36 %, 57/57 piezas). Previa en
+  `build/lod_test/preview_body996.png` y `preview_body1187.png`. Doc
+  `docs/63-lod-ps2.md`. Pendiente: islas UV, exportar a P6M con SKIN/SKEL/VIF y
+  probar en el juego.
 - `p6m_view.c`: corregido el centrado (promedio por eje) y el modo sólido sin textura
   (ahora aplica `base_color` e iluminación).

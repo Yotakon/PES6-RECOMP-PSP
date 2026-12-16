@@ -1,68 +1,75 @@
-# 63 — Reducción de LOD de cuerpos PS2 (prueba con QEM, 16/12/2026)
+# 63 — Reducción de LOD de cuerpos PS2 (QEM en mundo, 16/12/2026)
 
-Objetivo: bajar el coste gráfico de los modelos PS2 (bloque 0 = LOD alto) hasta un
-presupuesto parecido al LOD alto de PSP o un poco mayor (referencia: 1,0–1,2× los
-triángulos del cuerpo PSP bloque 1), conservando forma, silueta, piezas y huesos.
+Objetivo: bajar el coste gráfico del LOD alto PS2 (bloque 0) hasta ~1,0–1,2× los
+triángulos del cuerpo PSP LOD1 (bloque 1) conservando forma, silueta, piezas y skin.
 
 ## Diferencia de detalle PS2 ↔ PSP
 
 - El **PS2 bloque 0** es el LOD alto de PS2; el **PSP bloque 1** es el cuerpo LOD alto
   de PSP (PSP bloque 0 = botín, 2–4 = LOD bajos). Coinciden en papel, no en malla.
 - Cuerpo **PS2 996** (`pes6data/ps2_0_text.afs`, bloque 0): 4 529 triángulos brutos
-  (699 degenerados; **3 830 válidos**), 72 piezas, 87 trozos; frente a **PSP 1129**
-  bloque 1 = **1 681 triángulos** (52 piezas, 64 trozos). El PS2 tiene ~2,7× triángulos.
-- Cuerpo **PS2 1187** (`ps2work/0_text.afs`, bloque 0; la copia `pes6data` de esa
-  entrada trae bloques vacíos): 3 205 triángulos válidos, 57 piezas, 67 trozos; frente
-  a **PSP 1220** bloque 1 = **1 771 triángulos**. El PS2 tiene ~1,8× triángulos.
+  (699 degenerados; 3 833 válidos), 72 piezas, 87 trozos; frente a **PSP 1129**
+  bloque 1 = **1 681 triángulos**. El PS2 tiene ~2,7× triángulos.
+- Cuerpo **PS2 1187** (`ps2work/0_text.afs`, bloque 0; en `pes6data` esa entrada
+  está vacía): 3 205 triángulos válidos, 57 piezas, 67 trozos; frente a **PSP 1220**
+  bloque 1 = **1 771 triángulos** (~1,8×).
 - El **PS2 bloque 1** (LOD bajo) queda cerca del PSP bloque 1 en presupuesto
-  (ej. 996: 1 477 triángulos frente a 1 681), pero ya pierde piezas/detalle; para no
-  perder forma se decima el bloque 0 a un objetivo controlado.
+  (996: 1 477 frente a 1 681), pero ya pierde piezas/detalle; por eso se decima el
+  bloque 0 con objetivo controlado.
 
 ## Herramienta `tools/ps2/lod_decimate.py`
 
-- Lee una entrada de `0_text.afs` PS2 con `pes6_ps2model.py`, resuelve huesos/pesos
-  (tabla 1 + tabla 2) y aplica **QEM** (quadric error metrics) por pieza
-  (`nodo, categoría`), sin unir piezas distintas.
-- Suelda vértices dentro de cada pieza por posición + huesos/pesos; elimina caras
-  duplicadas/degeneradas; conserva contorno con cuádricas de borde y, en aristas de
-  borde, mueve el punto de colapso solo dentro del segmento (evita picos). Comprueba
-  que no se inviertan caras y conserva un mínimo de triángulos por pieza
-  (`--min-piece-ratio`, por defecto 0,25).
-- Interpola UV y pesos de hueso al colapsar (máx. 4 huesos, normalizados) y escribe
-  dos OBJ en **pose de reposo** (para el visor P6M) + informe de conteos y error de
-  superficie (Hausdorff/Chamfer aproximado por muestreo con `scipy`).
-- Opciones: `--target-tris N`, `--ratio R` o `--ref-afs/--ref-entry/--ref-block/
-  --ref-factor` (objetivo = triángulos PSP de referencia × factor).
-- Limitación actual: las UV se interpolan sin separar islas (para la prueba de forma);
-  no escribe aún VIF/P6M con skin/SKEL ni reemplaza el archivo del juego.
+- Lee VIF como `vif.c`/`ps2body.c`: `chunk_groups` obtiene `bone_base`, direcciones
+  de grupo y lista de huesos sin filtrar ceros; resuelve tabla 1 y tabla 2 a huesos
+  globales; toma las **tiras** con la ventana deslizante `(k-2,k-1,k)` (no abanicos),
+  descarta triángulos degenerados como `ps2body.c` y aplica `mundo = Σ w·(pos/16)·M`.
+- Construye la malla en **coordenadas de mundo** (pose de reposo), suelda dentro de
+  cada pieza por posición+huesos/pesos, elimina caras duplicadas y **separa islas
+  manifold** duplicando los vértices necesarios en aristas/vértices no-manifold.
+- **QEM en mundo normalizado** por pieza (`nodo,categoría`): cuádricas de plano con
+  peso por área, cuádricas de borde y colapso de borde restringido al segmento
+  (posponiendo bordes con penalización), control de inversión de caras (`dot > 0.3`),
+  condición de enlace estricta y mínimo de triángulos por pieza (`--min-piece-ratio`,
+  0,35 por defecto). Interpola UV y pesos (máx. 4 huesos, normalizados); el vértice
+  nuevo se coloca en mundo y se reevalúa el error de superficie.
+- Objetivo: `--target-tris`, `--ratio` o `--ref-afs/--ref-entry/--ref-block/
+  --ref-factor` (triángulos PSP × factor).
+- Salidas: `PREFIX_orig.obj`, `PREFIX_lod.obj` (pose de reposo, mundo) y
+  `PREFIX_reporte.txt` (conteos, islas, bbox y error por muestreo de superficie,
+  20 000 puntos, con media/p95/p99/máx).
+- Limitación actual: UV/normales se interpolan por vértice; las islas UV aún no se
+  separan por esquina, y no escribe todavía VIF/P6M con skin/SKEL para el juego.
 
-## Resultados (host, 16/12/2026)
+## Resultados (host, 16/12/2026, objetivo 1,20× PSP LOD1)
 
-Objetivo 1,15× el PSP LOD1 en ambos casos:
-
-- **PS2 996 → 1 933 triángulos** (48,6 % menos; 1 230 vértices; 72/72 piezas):
+- **PS2 996 → 2 017 triángulos** (45,8 % menos; 2 219 vértices; 72/72 piezas):
+  malla mundo original 3 071 v / 3 721 tri (213 vértices separados por no-manifold);
   bbox original x −379,2..379,2 / y −127,8..771,3 / z −82,3..57,6;
-  bbox LOD x −376,2..375,5 / y −115,5..759,3 / z −77,1..57,6.
-  Error de superficie (mundo, diagonal 1 184,5): media 7,04 (0,59 %), p95 14,9
-  (1,26 %), máx 44,7 (3,78 %); 4,0 s.
-- **PS2 1187 → 2 037 triángulos** (36,0 % menos; 1 260 vértices; 57/57 piezas):
+  bbox LOD x −377,8..377,8 / y −127,8..771,5 / z −81,4..57,6.
+  Error (diagonal 1 184,5): media 3,34 (0,28 %), p95 6,77 (0,57 %), p99 9,28
+  (0,78 %), máx 22,1 (1,87 %); 3,2 s.
+- **PS2 1187 → 2 125 triángulos** (33,7 % menos; 1 811 vértices; 57/57 piezas):
+  malla mundo original 2 351 v / 3 205 tri (44 vértices separados);
   bbox original x −379,2..379,1 / y −127,8..762,4 / z −82,3..60,1;
-  bbox LOD x −375,1..377,7 / y −127,8..762,4 / z −82,3..60,1.
-  Error: media 6,37 (0,54 %), p95 12,6 (1,07 %), máx 27,7 (2,35 %); 3,1 s.
-- Previsualizaciones generadas en `build/lod_test/preview_body996c.png` y
-  `build/lod_test/preview_body1187.png` (sólido + wireframe, original vs reducido).
+  bbox LOD x −377,8..377,8 / y −127,8..762,4 / z −81,4..60,1.
+  Error: media 2,98 (0,25 %), p95 6,05 (0,51 %), p99 7,86 (0,67 %), máx 16,0
+  (1,36 %); 2,5 s.
+- Previsualizaciones: `build/lod_test/preview_body996.png` y
+  `build/lod_test/preview_body1187.png` (original vs LOD, sólido + wireframe).
 
-## Visor P6M: correcciones usadas para la previa
+## Correcciones previas que afectaban a la precisión
 
-- `p6m_view.c`: el centrado sumaba las tres coordenadas en `cx` y dejaba `cy`/`cz` a 0
-  (el modelo salía desplazado); ahora promedia cada eje.
-- `p6m_view.c`: en modo sólido, un material sin textura usaba color plano sin luz; ahora
-  usa `base_color` y la iluminación normal (necesario para ver la forma en la previa).
+- Las rachas VIF son **tiras**; la primera versión las triangulaba como abanico
+  (`(run[0],run[i+1],run[i+2])`), lo que cruzaba triángulos, creaba no-manifold y
+  estropeaba la silueta. Corregido a ventana deslizante como `ps2body.c`.
+- El primer QEM trabajaba en espacio raw y soldaba sin separar islas; ahora trabaja
+  en mundo, separa islas y usa cuádricas por área/contorno.
+- `p6m_view.c`: centrado por eje (antes sumaba X/Y/Z en `cx`) y sombreado sólido para
+  materiales sin textura (`base_color` + luz).
 
 ## Siguiente
 
 1. Conservar islas UV por esquina (aristas de costura) y validar con textura.
-2. Exportar el resultado a P6M con `SKEL/SKIN`/pesos (o reencodificar VIF) y probar en
-   el juego; para caras/pelos P6M1+P6MF, conservar los 15 morphs y `PART`.
-3. Probar más cuerpos, medir presupuesto real en Android y ajustar el objetivo
-   (1,0–1,2× PSP) y `--min-piece-ratio`.
+2. Emitir el resultado a P6M con `SKEL/SKIN`/pesos (o reencodificar VIF) y probar en el
+   juego; para caras/pelos P6M1+P6MF conservar morphs y `PART`.
+3. Probar más cuerpos y medir el presupuesto real en Android.
