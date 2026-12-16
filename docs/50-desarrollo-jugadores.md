@@ -53,11 +53,17 @@ Auditoría contra el código actual (`runtime/common/ml_dev.c`, `ml_dev_game.c`,
   jugaron el último partido (`pes6_ml_dev_rest`); reinicio del estado del port y de `+8` nativo al
   detectar un salto de jornada que no es cambio de temporada (carrera nueva/otro guardado).
   Sigue **sin probar en el dispositivo**.
-- **No implementado:** condición/forma/tendencia, tabla de nivel/sueldo/valor de
-  `masterleague.ovl` (`0x08F095A0`, leída por `FUN_08eac820`), y escalado de EXP por dificultad de
-  la ML. El paso de media temporada PS2 (estados `0x0F`/`0x24`) no está localizado; el port usa el
-  calendario semanal aproximado. Sigue pendiente confirmar en la PSP que `+8` está libre y que su
-  calendario coincide.
+- **Verificado y no duplicado en el port (16/12/2026):** la condición/forma/tendencia y el
+  nivel/sueldo/valor ya son sistemas nativos de la PSP: `league_common.ovl` lee la tabla de 26 B
+  por jugador en `root+0x252A2` (`0x08D524C8` → ficha `+0x40/+0x41/+0x42`) y la actualiza en sus
+  funciones de jornada, mientras `masterleague.ovl` `0x08EAC820` calcula nivel/sueldo/valor desde
+  las habilidades de la base (`0x08D8C078`) y la tabla `0x08F095A0`; como el port escribe las
+  habilidades crecidas en esa misma base, la PSP las ve sin sidecar extra. Tampoco hay escalado
+  por dificultad en las funciones PS2 verificadas (`0xAF5910`, `0xAF3C70`, `0xAF3840`,
+  `0xAF46E0`): no se implementa una regla que no existe. La media temporada PS2 son las semanas
+  **15 y 36** (`B20A30` lee `0x229DF0()+3`; `0xAF3840`), ya aplicadas en `apply_week`; se corrigió
+  el `+22` del renacido para excluir los estados 1 y 5 como en PS2. Sigue pendiente confirmar en
+  dispositivo que `+8` está libre y que el calendario de la PSP coincide.
 
 ## Sin verificar o pendiente
 

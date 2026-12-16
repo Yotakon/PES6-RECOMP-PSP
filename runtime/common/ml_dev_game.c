@@ -242,13 +242,17 @@ static void apply_week(uint32_t root, int week) {
             pes6_ml_dev_week(r, (p->position >> 4) == 0, week);
             if (week == 1 && !played_last(id))
                 pes6_ml_dev_rest(r, (p->position >> 4) == 0);
-        } else if (!reborn(root, id)) {
-            int acc = other_acc(root, id);
-            if (g_club[id]) acc = pes6_ml_other_week(acc, r->curve, r->age, week, 0);
-            else if (week == 15 || week == 36) acc = pes6_ml_free_half(acc, r->curve, r->age, 0);
-            psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, (uint16_t)acc);
         } else {
-            psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, 0);
+            int acc = other_acc(root, id);
+            const int rb = reborn(root, id);
+            if (g_club[id]) {
+                if (!rb) acc = pes6_ml_other_week(acc, r->curve, r->age, week, 0);
+            } else if (week == 15 || week == 36) {
+                /* PS2 0xAF3840: the +22 for a reborn player is skipped only in states 1/5. */
+                const int st = psp_read8(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 6) & 0x3f;
+                acc = pes6_ml_free_half(acc, r->curve, r->age, rb && st != 1 && st != 5);
+            }
+            psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, (uint16_t)acc);
         }
         write_stats(root, r, p);
         pes6_ml_hist_push(id, points_now(root, r, p));
