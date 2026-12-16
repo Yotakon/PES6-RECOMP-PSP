@@ -1247,3 +1247,11 @@ en español y entendible para quien juega.
   `launcher.c`, modelo canónico, importadores glTF/GLB/OBJ, conversión a P6M1/P6M2, validador
   PASS/WARNING/FAIL, comparador, informe y compatibilidad honesta con PES 6).
 - Sin cambios de código del juego en la Etapa 1; siguiente: Etapa 2 (importación y visor 3D).
+
+## Decisión formato único P6M (16/12)
+
+- El usuario fijó un único formato de modelo **P6M** (sin P6M1/P6M2 como formatos paralelos) y
+  morphs dentro de P6M. Actualizado `docs/59-herramientas-modelos-p6m.md` §7 con propuesta
+  P6M v1: contenedor con bloques GEOM/MATL/TEX/MORPH/SKEL/SKIN/ANIM, adaptador directo a
+  `pes6_ge_mesh`, perfiles de destino cara/pelo/balón/estadio/cuerpo y migración solo lectora
+  de P6M1/P6M2/P6MF. Herramientas/visor/validador/comparador usan P6M como único destino.

@@ -208,3 +208,68 @@ de diseñar o medir antes de implementarlo.
   `WARNING`/`FAIL` en el apartado de compatibilidad con PES 6 aunque se vea en el visor.
 - Cualquier limitación (texturas descartadas, huesos no mapeados, materiales PBR reducidos,
   formatos no soportados aún) debe quedar listada en el informe.
+
+## 7. Decisión de diseño (16/12/2026): un único formato de modelo, P6M
+
+Corrección a la propuesta inicial: **no habrá dos formatos de modelo**. El formato de destino de
+las herramientas, del visor, del validador, del comparador y de la integración futura será un
+único **P6M** versionado. Los morphs van dentro de ese mismo formato P6M, no en un archivo
+aparte. P6M1/P6M2/P6MF son los formatos heredados del runtime actual y solo se mantendrán como
+lectores de migración/importación mientras se sustituyen por P6M.
+
+### P6M v1 (propuesta concreta, basada en las estructuras reales del motor)
+
+- Contenedor little-endian con cabecera `"P6M "` (`u32 version=1`, flags, recuentos) e índice de
+  bloques versionados con offset, tamaño y CRC32 (mismo patrón que P6PAK). Los bloques son
+  opcionales según el modelo:
+  - **GEOM**: una o más secciones/primitivas; cada una conserva los campos reales que usa el
+    motor (`node`, `cat`, `material`, `flags`, `src34`, `src40`), lista de vértices con el layout
+    canónico ya usado por P6M2 (`pos3 f32`, `normal3 f32`, `uv2 f32`, `rgba4 u8`,
+    `joints4 u8`, `weights4 u8`) e índices u32. Permite modelos estáticos y multi-sección sin
+    perder la información de ranura/categoría del estadio o del cuerpo.
+  - **MATL**: materiales reducidos a lo que el GE real consume: textura (índice interno), función
+    de textura, alpha test/blend, color de vértice, doble cara/cull, escala/offset UV; sin PBR.
+  - **TEX**: texturas embebidas en el propio P6M (payload P6TX real: paleta RGBA + índices 4/8
+    bits, o PNG si el perfil lo exige); el modelo resuelve sus texturas sin depender de un
+    segundo formato de modelo. Los PNG/PAM externos de caras/balances podrán importarse a TEX
+    embebido al migrar.
+  - **MORPH**: morphs dentro de P6M; N canales, pesos/nombres y desplazamientos dispersos o
+    densos por vértice. Compatible con los 15 gestos faciales que ya usa `P6MF`/`faces.c` y
+    extensible a morph targets de glTF.
+  - **SKEL** y **SKIN**: esqueleto (huesos con nombre, padre, matriz de reposo y, si aplica,
+    correspondencia con tabla 1/tabla 2 del rig PES 6) y pesos/influencias por vértice (hasta
+    4 en el dato; el adaptador los reparte en lotes de 8 huesos para `pes6_ge_mesh`, como
+    `ps2body.c`). Si un modelo no trae esqueleto, estos bloques simplemente no existen.
+  - **ANIM**: clips con duración, fps, nombres y canales por hueso (traslación/rotación/escala o
+    matrices) clave-valor; el visor puede reproducirlos y el validador medirá huesos
+    correspondidos, duración, keyframes y deformaciones. La integración en el juego solo se
+    declarará compatible cuando exista el mapeo real al rig y la prueba en motor; hasta entonces
+    el bloque ANIM se valida como herramienta/visor, no como compatibilidad PES 6.
+- El adaptador runtime P6M → `pes6_ge_mesh` es directo: GEOM/MATL/TEX alimentan `v`, `idx`,
+  `col`, `px/tw/th`, `scale`, `game_uv`, `alpha`; MORPH alimenta `morph`/`part`; SKEL/SKIN
+  generan `wt` + `batch` de hasta 8 huesos; ANIM se aplica solo cuando se integre el rig real.
+- **Perfiles de conversión**: el mismo P6M se escribe con un perfil de destino que fija
+  unidades, ejes, orientación, límites de textura y ranura/hook (cara, pelo, balón, estadio,
+  cuerpo). El validador decide PASS/WARNING/FAIL contra ese perfil; visualizar en el visor no
+  equivale a compatibilidad con el juego.
+- **Herramientas**: todas trabajan sobre `p6doc` y leen/escriben **solo P6M** como formato de
+  modelo propio. La importación externa (GLB/glTF/OBJ/FBX) crea `p6doc` y la conversión escribe
+  P6M; la exportación/visulización/validación/comparación consume P6M. Los lectores heredados
+  P6M1/P6M2/P6MF se usan únicamente para migrar los assets actuales a P6M y para la etapa de
+  compatibilidad mientras el runtime siga cargándolos.
+
+### Ajuste de etapas con formato único P6M
+
+- Etapa 2: `p6doc` + lector P6M (y migración de P6M1/P6M2/P6MF existentes) + visor 3D +
+  importadores externos; el visor muestra P6M y, para previsualizar, convierte en memoria a
+  `p6doc` sin crear un segundo formato de archivo.
+- Etapa 3: conversión GLB/glTF/OBJ/FBX → **P6M** (único archivo, con texturas, materiales,
+  morphs y, si procede, esqueleto/animación dentro del mismo P6M).
+- Etapa 4: validador de P6M (geometría, materiales/TEX, morphs, esqueleto, skin, animaciones)
+  con perfiles de destino y estados PASS/WARNING/FAIL.
+- Etapa 5: comparador de dos P6M (original convertido a P6M/canonical vs P6M final).
+- Etapa 6: pruebas de esqueleto y animaciones dentro de P6M; visor/validador primero, juego
+  solo tras mapear el rig real.
+- Etapa 7: integrar el lector P6M en el runtime Android y sustituir progresivamente los
+  lectores heredados P6M1/P6M2/P6MF del juego; hasta entonces no se eliminan para no romper
+  los assets ya integrados.
