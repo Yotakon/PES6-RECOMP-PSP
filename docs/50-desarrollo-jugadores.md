@@ -30,17 +30,36 @@ anterior de este documento se basaba en ellos.
   `*0x08C16080 + 0x49CA5`, plantillas en `+0x4B760` (id en +0; accesor `0x08896B90`).
 - Al salir al menú principal se devuelven los valores originales.
 
+## Verificación de lo que falta (16/12/2026)
+
+Auditoría contra el código actual (`runtime/common/ml_dev.c`, `ml_dev_game.c`, `ml_drawer*.c`,
+`docs/50`):
+
+- **Implementado y comprobado en código:** partido y semana de la plantilla propia (`pes6_ml_dev_match`
+  y `pes6_ml_dev_week`), subida semanal de equipos de la CPU en `apply_week` con el acumulador `+8`
+  de `ML_PLAYERS`, semanas 15/36 de agentes libres (`pes6_ml_free_half`), fichar/vender
+  (`pes6_ml_dev_transfer`; el vendido conserva lo ganado y pasa a la CPU), curva de edad con declive
+  a cuarto, tope 99 y cuarto por encima de 95, reparto por posición, historial semanal, curva
+  potencial/real, y guardado en el pie `MLD7` del `DATA.BIN` de la Liga Máster (con las filas del
+  último partido).
+- **Parcial:** la nota real del partido se lee de `*0x089C1804 + lado*0x280 + puesto*0x14 + 0x5F`
+  (`sample_ratings`), pero **no tiene el respaldo por goles/resultado** que citaba la nota vieja: si
+  la lectura da 0, ese partido no da bonus de nota. Sigue **sin probar en el dispositivo**.
+- **No implementado:** base nueva de los retirados que vuelven a los 17 (`0xAF1F50`; `target_of`
+  devuelve `r->base` y no limpia `r->acc` al renacer), `+2` por descanso/entrenamiento (`0xAF46E0`),
+  condición/forma/tendencia, reinicio explícito de `+8` y `+0xC` de toda la liga en carrera nueva
+  (`0xAFA20C`; hoy solo se limpia el estado del port al cargar una partida sin pie), tabla de
+  nivel/sueldo/valor de `masterleague.ovl` (`0x08F095A0`, leída por `FUN_08eac820`), y escalado de
+  EXP por dificultad de la ML. El paso de media temporada PS2 (estados `0x0F`/`0x24`) no está
+  localizado; el port usa el calendario semanal aproximado. Sigue pendiente confirmar en la PSP que
+  `+8` está libre y que su calendario coincide.
+
 ## Sin verificar o pendiente
 
 - **Sin probar en partido.** El índice de equipo del bloque de liga no está confirmado: si la plantilla
   no coincide, nadie mejora y el registro lo dice.
-- La nota es la del port (goles y resultado), no la del juego.
-- PS2 además reparte parte de la curva durante la temporada en ciertos partidos (`curva/44`, tipos 28 y 32
-  de `0x226710`, sin identificar); el port aplica la curva al cambiar de edad.
 - El +10 se asume por jugar el partido (`0xAFDD10` busca al jugador en cuatro listas sin identificar).
 - ~~El progreso no va en la partida guardada~~ (16/12): ahora va en el pie `MLD7` del `DATA.BIN` de cada Liga Máster.
-- Faltan condición y tendencia, rendimiento irregular al empezar una liga y entrenamiento en las
-  negociaciones de fin de temporada.
 
 ## Inventario de lo que falta y cómo hacerlo nativo (14/12/2026)
 
