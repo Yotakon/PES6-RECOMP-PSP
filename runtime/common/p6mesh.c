@@ -133,6 +133,7 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
     for (int g = 0; g < ngr; g++) {
         if (!gr[g].idx || !gr[g].n) { free(gr[g].idx); continue; }
         if (gr[g].tex_id == P6PAK_ID_TEX(0x2718)) { free(gr[g].idx); continue; }  /* cielo */
+        if (black_overlay(gr[g].tex_id)) { free(gr[g].idx); continue; }           /* mascara/sombra */
         int tw = 1, th = 1;
         uint32_t *px = get_tex(s, gr[g].tex_id, &tw, &th);
         if (!px) { free(gr[g].idx); continue; }
@@ -169,6 +170,20 @@ fail:
     return 0;
 }
 
+
+/* Textura de solo alfa (RGB todo 0): mascara/sombra pensada para mezcla; sin blend se
+ * veria negra opaca, asi que se omite en el estadio nativo. */
+static int black_overlay(uint32_t id) {
+    pes6_asset_tex t;
+    if (!id || !pes6_assets_tex_load(id, &t)) return 0;
+    int black = 1;
+    for (uint32_t i = 0; i < t.pal_count && i < 256; i++) {
+        const uint8_t *q = t.palette + (size_t)i * 4;
+        if (q[0] | q[1] | q[2]) { black = 0; break; }
+    }
+    pes6_assets_tex_free(&t);
+    return black;
+}
 int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium) {
     memset(s, 0, sizeof *s);
     static const int slots[] = { 8, 0, 1, 2, 3, 4, 5, 6, 7, 9, 10 };
