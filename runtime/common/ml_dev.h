@@ -88,6 +88,17 @@ void pes6_ml_dev_match(pes6_ml_dev *r, int keeper, int rating, int won);
 /* One league week of a player of the user's squad (0xAF3C70): a 44th of his curve. */
 void pes6_ml_dev_week(pes6_ml_dev *r, int keeper, int week);
 
+/* A retired player back at 17 (PS2 0xAF1F50): his new base at 17 is derived from the old
+ * base, curve and age he had; the accumulator starts again at zero. */
+int  pes6_ml_dev_reborn_stat(const pes6_ml_dev *r, int stat, int keeper);
+void pes6_ml_dev_reborn(pes6_ml_dev *r, int keeper);
+
+/* Off-season rest/training (PS2 0xAF46E0): +2 hundredths in each developing ability. */
+void pes6_ml_dev_rest(pes6_ml_dev *r, int keeper);
+
+/* Forget the current career (a new/other Master League save, not a season change). */
+void pes6_ml_dev_reset(void);
+
 /* One week of a player of a computer team (0xAF3C70), one accumulator for all abilities. */
 int pes6_ml_other_week(int acc, int curve, int age, int week, int reborn);
 

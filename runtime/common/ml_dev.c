@@ -40,6 +40,7 @@ const pes6_ml_dev *pes6_ml_dev_get(int index) {
 #define INDEXED 8192
 static int g_index[INDEXED];    /* id -> position + 1 */
 static int g_week;
+static void dev_reset_state(void);
 
 int  pes6_ml_dev_last_week(void) { return g_week; }
 void pes6_ml_dev_set_week(int week) { g_week = week; }
@@ -288,6 +289,74 @@ void pes6_ml_dev_week(pes6_ml_dev *r, int keeper, int week) {
         r->acc[i] = (int16_t)clamp_acc(acc);
     }
 }
+
+/* PS2 0xAF2250: index (age - 17) where the curve first enters a negative segment. */
+static int curve_decline_index(int curve) {
+    const int16_t *c = CURVE[clamp_curve(curve)];
+    int in_decline = 0, idx = 0;
+    for (int i = 0; i < PES6_ML_AGES; i++) {
+        if (c[i] < 0 && !in_decline) { in_decline = 1; idx = i; }
+        if (c[i] > 0 && in_decline) in_decline = 0;
+    }
+    return idx;
+}
+
+/* PS2 0xAF1F50: base value of one ability for a player reborn at 17. */
+int pes6_ml_dev_reborn_stat(const pes6_ml_dev *r, int stat, int keeper) {
+    if (!r || stat < 0 || stat >= PES6_ML_STATS) return 0;
+    const int orig = r->base[stat];
+    if (!pes6_ml_dev_develops(stat)) return orig;
+    if (stat == PES6_ML_KEEPING && !keeper) return orig;
+    if (r->id >= 4597u && r->id <= 4773u) return orig;   /* PS2 forces 17: unchanged */
+    const int age = r->age;
+    if (age < 18 || orig < 16) return orig;
+    const int delta = (age - PES6_ML_CURVE_AGE) - curve_decline_index(r->curve);
+    if (delta == 0) {
+        int v = orig - 15;
+        return v < 10 ? 10 : v;
+    }
+    int sum = 0;
+    if (delta > 0) {
+        for (int j = delta; j > 0; j--) {
+            int v = pes6_ml_dev_curve_at(r->curve, age - j, stat);
+            if (v < 1) v = -v;
+            sum += v;
+        }
+    } else {
+        int a = age;
+        for (int k = 0; k < -delta; k++) {
+            sum += pes6_ml_dev_curve_at(r->curve, a, stat);
+            a++;
+        }
+    }
+    int v = orig;
+    if (sum != 0) v += sum / 100;        /* signed C division, as the MIPS code */
+    if (v > 99) v = 99;
+    if (v < 16) return orig;
+    v = (v - 15) & 0xff;
+    return v < 10 ? 10 : v;
+}
+
+void pes6_ml_dev_reborn(pes6_ml_dev *r, int keeper) {
+    if (!r) return;
+    uint8_t nb[PES6_ML_STATS];
+    for (int i = 0; i < PES6_ML_STATS; i++)
+        nb[i] = (uint8_t)pes6_ml_dev_reborn_stat(r, i, keeper);
+    memcpy(r->base, nb, sizeof nb);
+    memset(r->acc, 0, sizeof r->acc);
+    if (r->joined) memcpy(r->join, nb, sizeof r->join);
+    r->age = PES6_ML_CURVE_AGE;
+}
+
+void pes6_ml_dev_rest(pes6_ml_dev *r, int keeper) {
+    if (!r) return;
+    for (int i = 0; i < PES6_ML_STATS; i++) {
+        if (!pes6_ml_dev_develops(i) || (i == PES6_ML_KEEPING && !keeper)) continue;
+        r->acc[i] = (int16_t)clamp_acc((int)r->acc[i] + 2);
+    }
+}
+
+void pes6_ml_dev_reset(void) { dev_reset_state(); }
 
 int pes6_ml_other_week(int acc, int curve, int age, int week, int reborn) {
     const int c = curve_full(curve, age);

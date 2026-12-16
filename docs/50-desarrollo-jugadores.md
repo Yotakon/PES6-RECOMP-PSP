@@ -1,7 +1,11 @@
 # 50 — Desarrollo de jugadores (Master League): reglas de PES 6 PS2 en el port
 
 La PSP no tiene desarrollo de jugadores. El de PES 6 PS2 está en su `masterleague.ovl`
-(`OVER.AFS`, base `0xAE1800`; releases de PES-PSP). `fantasista.ovl`, `fantasista2.ovl` y
+(`OVER.AFS`, base `0xAE1800`; releases de PES-PSP) y tiene **dos modos**: el flag de desarrollo
+(bit 5 de `*[gp-0x7BC4] + 0x4774`, leído por `0x226E70`, escrito por `0x226EF0`, ajuste `+0x1BA`
+del bloque de ML cargado por `FUN_00AF07E0` y opción de `select1.ovl` `0x8CE960/0x8CE970`) a 0
+deja el juego sin desarrollo —equivalente a PES 6 PSP, que no tiene ese flag— y a 1 activa
+`0xAF5910`, `0xAF3C70` y `0xAF3840`. `fantasista.ovl`, `fantasista2.ovl` y
 `fantasista_common.ovl` son de **PES 2011** («Ser una leyenda»): PES 6 no los tiene. La versión
 anterior de este documento se basaba en ellos.
 
@@ -42,17 +46,18 @@ Auditoría contra el código actual (`runtime/common/ml_dev.c`, `ml_dev_game.c`,
   a cuarto, tope 99 y cuarto por encima de 95, reparto por posición, historial semanal, curva
   potencial/real, y guardado en el pie `MLD7` del `DATA.BIN` de la Liga Máster (con las filas del
   último partido).
-- **Parcial:** la nota real del partido se lee de `*0x089C1804 + lado*0x280 + puesto*0x14 + 0x5F`
-  (`sample_ratings`), pero **no tiene el respaldo por goles/resultado** que citaba la nota vieja: si
-  la lectura da 0, ese partido no da bonus de nota. Sigue **sin probar en el dispositivo**.
-- **No implementado:** base nueva de los retirados que vuelven a los 17 (`0xAF1F50`; `target_of`
-  devuelve `r->base` y no limpia `r->acc` al renacer), `+2` por descanso/entrenamiento (`0xAF46E0`),
-  condición/forma/tendencia, reinicio explícito de `+8` y `+0xC` de toda la liga en carrera nueva
-  (`0xAFA20C`; hoy solo se limpia el estado del port al cargar una partida sin pie), tabla de
-  nivel/sueldo/valor de `masterleague.ovl` (`0x08F095A0`, leída por `FUN_08eac820`), y escalado de
-  EXP por dificultad de la ML. El paso de media temporada PS2 (estados `0x0F`/`0x24`) no está
-  localizado; el port usa el calendario semanal aproximado. Sigue pendiente confirmar en la PSP que
-  `+8` está libre y que su calendario coincide.
+- **Implementado tras la auditoría (16/12/2026):** nota real con respaldo por goles/resultado
+  cuando la lectura del juego da 0 (`6.0 + 0.5/gol ± 0.5 por resultado`, acotado 0–10); renacido
+  con base nueva de PS2 `0xAF1F50` y limpieza de `acc`/`join` (`pes6_ml_dev_reborn`); `+2` por
+  descanso/entrenamiento `0xAF46E0` una vez por temporada a los de la plantilla propia que no
+  jugaron el último partido (`pes6_ml_dev_rest`); reinicio del estado del port y de `+8` nativo al
+  detectar un salto de jornada que no es cambio de temporada (carrera nueva/otro guardado).
+  Sigue **sin probar en el dispositivo**.
+- **No implementado:** condición/forma/tendencia, tabla de nivel/sueldo/valor de
+  `masterleague.ovl` (`0x08F095A0`, leída por `FUN_08eac820`), y escalado de EXP por dificultad de
+  la ML. El paso de media temporada PS2 (estados `0x0F`/`0x24`) no está localizado; el port usa el
+  calendario semanal aproximado. Sigue pendiente confirmar en la PSP que `+8` está libre y que su
+  calendario coincide.
 
 ## Sin verificar o pendiente
 
@@ -73,7 +78,7 @@ ejecutable o de `league_common`; sin el `SLES`/`SLUS` de PES 6 PS2 lo que hacen 
 | Valor efectivo del resto | `0xAF4C90` | base + `+8`/100; si la curva baja, resta además tres cuartos por cada año acumulado (`+0xC`) | falta |
 | Escribir las habilidades | `0xAF54A0` | copia el valor efectivo al registro del jugador | equivale a escribir la base del port |
 | Cambio de temporada | `0xAF9860` | edad +1, años `+0xC` +1; el estado 3 vuelve con 17 años (retirado que renace, inferido) | falta |
-| Carrera nueva | `0xAFA20C` | pone a cero `+8` y `+0xC` de todos | falta (hoy se comparte entre carreras) |
+| Carrera nueva / reset de registros | `0xAFA210` (`0xAFA20C` es `nop`) | inicializa todos los registros ML (ids 1…4783 y 28672…28703): `+0=0xFFFFFFFF`, bits de `+4/+5`, `+6` (bits 6–7; estados especiales de 4597…4773 y 4774…4783 con edad 17), `+7=0`, `+8` u16`=0`, `+0xC=0`, `+0xE=0xFF`, línea en `+0xA` y tabla auxiliar de `0x228A80` | hecho en el port: reset de estado al detectar salto no estacional; única llamada PS2 `FUN_00AFC590` (`0xAFC6A8`), entrada `league_common` `0x967438` |
 | Condición, forma al empezar la liga, entrenamiento, sueldos y valor | sin localizar | | falta investigar |
 
 ### Plan nativo
@@ -144,9 +149,10 @@ Semana de liga: `*0x08C16080 + 0x1FD83` (la que lee el trabajo semanal `0x08EC68
 
 Corrige lo dicho antes: los de equipos de la máquina **sí** cambian cada semana.
 
-Falta: base de los retirados que vuelven (`0xAF1F50`; se dejan como los tiene el juego), `+2` por
-descanso/entrenamiento (`0xAF46E0`), condición, nota real del juego (`0x08EA1BB8`), sueldos.
-Sin probar en partido; que `+8` esté libre y que la PSP use el mismo calendario no está confirmado.
+Falta: condición/forma/tendencia, tabla de nivel/sueldo/valor (`0x08F095A0`), EXP por dificultad,
+y confirmar en dispositivo el renacido `0xAF1F50`, el `+2` de descanso/entrenamiento `0xAF46E0`
+y la nota de respaldo por goles/resultado. Sin probar en partido; que `+8` esté libre y que la PSP
+use el mismo calendario no está confirmado.
 
 ### Accesos
 
@@ -544,3 +550,32 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   128x128, paleta de 256): huella FNV-1a de su alfa > 64, fila a fila, 0x148BF539 (o 0xD7F5EEC5 si
   llega boca abajo), calculada del ISO de PSP. Sin verla, la barra «Desarrollo» no sale; el log anota
   cada 128x128 de la Liga Máster con su huella.
+
+
+## Verificación PS2 (16/12/2026): reset inicial y dos modos
+
+- **Reset de registros (`0xAFA210`, no `0xAFA20C` que es relleno):** recorre ids `1…4783` y
+  `28672…28703`; inicializa cada registro ML (`+0=0xFFFFFFFF`, bits de `+4/+5`, bits 6–7 de `+6`,
+  `+7=0`, `+8` u16`=0`, `+0xC=0`, `+0xE=0xFF`, línea/posición en `+0xA`), asigna el campo de la
+  tabla auxiliar de `func_0x228A80` (`+0x1163E + id*0x1C`) para ids `<4597` y deja a los ids
+  `4774…4783` con estado 4, bit 6 y edad 17 llamando a `0xAF54A0`. Su único llamador es
+  `FUN_00AFC590` (`0xAFC6A8`), al que llama `league_common.ovl` (`0x967438`) al inicializar el modo
+  Liga Máster. No es el cambio de temporada (`0xAF9860`) ni borra una carrera ya jugada: inicializa
+  los registros al crear/preparar la ML.
+- **Modo con/sin desarrollo:** el flag es el bit 5 de `*(*[gp-0x7BC4] + 0x4774)` (`0x226E70`
+  getter, `0x226EF0` setter); se carga desde `+0x1BA` del bloque de ajustes de ML en
+  `FUN_00AF07E0` y se elige en `select1.ovl` (`0x8CE880`, casos de opciones). Con bit 5 a 0,
+  `0xAF3840`, `0xAF3C70` y `0xAF6250` salen antes de desarrollar (y `0xAF6250` no llama a
+  `0xAF5910`), de modo que `+8`/`+0xC` quedan solo inicializados; con bit 5 a 1 se activa el
+  desarrollo. PES 6 PSP no tiene este flag ni motor de desarrollo (solo conserva `0x08EA4160` de
+  inicialización y `0x08EA38C8` de edad/retiro); PES 2008 PSP sí trae `masterleague.ovl` con
+  desarrollo y sirve de referencia Allegrex, pero no se puede cargar tal cual en PES 6 PSP.
+- **Renacido (`0xAF1F50`):** para cada una de las 23 cualidades devuelve la base nueva a los 17 a
+  partir de la base original, la edad vieja (la del registro de base, no la ya puesta a 17) y la
+  curva: busca el primer tramo negativo (`0xAF2250`), suma la curva desde la edad hasta el inicio
+  del declive o el declive pasado, aplica `base + suma/100`, tope 99, y `-15` con mínimo 10; deja
+  sin tocar las cualidades no desarrolladas, la de portero en jugadores de campo y los ids
+  `4597…4773`. El port lo aplica al detectar `+6` bit 6 y edad anterior >17, limpia `acc`/`join` y
+  pone a cero el `+8` nativo. El `+2` de descanso/entrenamiento (`0xAF46E0`) suma 2 centésimas a
+  las 23 cualidades de la plantilla propia que no jugó el último partido, una vez al inicio de
+  temporada.

@@ -50,8 +50,10 @@ static int      g_goal_was;                 /* goal_flag last frame */
 static unsigned g_frames_hub;
 static int      g_applied;                  /* the database holds the grown stats */
 static int      g_reload;                   /* a Master League save was just loaded */
+static int      g_left_career;              /* we went back to the main menu since the last ML */
 
 static uint8_t g_rating[2][ML_IDS];
+static uint8_t g_goals[ML_IDS];                  /* goals scored by each player in this match */
 static uint8_t g_mine[ML_IDS], g_club[ML_IDS];   /* in the user's squad / in any team */
 
 static void read_env(void) {
@@ -118,8 +120,16 @@ static int reborn(uint32_t root, uint32_t id) {
     return (psp_read8(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 6) & 0x40) != 0;
 }
 
-/* His abilities now, by where he is. A retiree back at 17 is left as the game has him
- * (PS2 reworks his base, 0xAF1F50: not ported). */
+/* The game's own accumulator +8 of every player (and of the legends): zero on a new career. */
+static void clear_native_acc(uint32_t root) {
+    for (uint32_t id = 1; id < ML_IDS; id++)
+        psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, 0);
+    for (uint32_t id = 0x7000u; id < 0x7020u; id++)
+        psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, 0);
+}
+
+/* His abilities now, by where he is. A retiree back at 17 already had his base rebuilt by
+ * sync_player() (PS2 0xAF1F50) and his accumulator cleared. */
 static void target_of(uint32_t root, const pes6_ml_dev *r, const pes6_db_player *p,
                       uint8_t out[PES6_ML_STATS]) {
     if (r->id >= ML_IDS || g_mine[r->id]) { pes6_ml_dev_target(r, out); return; }
@@ -171,6 +181,8 @@ static void refresh(pes6_ml_dev *r, pes6_db_player *p) {
     r->curve = (uint8_t)curve_for(p);
 }
 
+static void sync_player(uint32_t root, pes6_ml_dev *r, pes6_db_player *p, uint32_t id);
+
 static void refresh_all(void) {
     const uint32_t root = psp_read32(ML_ROOT_PTR);
     if (!root || !read_squads(root)) return;
@@ -179,7 +191,7 @@ static void refresh_all(void) {
         pes6_db_player *p = id < MAX_DB_ID ? pes6_db_player_at(id) : NULL;
         if (!p) continue;
         pes6_ml_dev *r = pes6_ml_dev_find(id);
-        refresh(r, p);
+        sync_player(root, r, p, id);
         set_squad(root, r, p, id, id < ML_IDS && g_mine[id]);
         write_stats(root, r, p);
     }
@@ -197,6 +209,26 @@ static void restore_all(void) {
     g_applied = 0;
 }
 
+/* A player of the user's squad who did not play the last match rests/trains during the
+ * off-season: PS2 0xAF46E0 gives +2 hundredths in every growing ability once a season. */
+static int played_last(uint32_t id) {
+    for (int i = 0; i < g_last_n; i++) if (g_last[i] == id) return 1;
+    return 0;
+}
+
+/* Detect a retirement/re-birth done by the game (record +6 bit 6, DB age back to 17) before
+ * refresh() copies the new age, and rebuild this player's base with PS2 0xAF1F50. */
+static void sync_player(uint32_t root, pes6_ml_dev *r, pes6_db_player *p, uint32_t id) {
+    const int keeper = (p->position >> 4) == 0;
+    if (r->id < ML_IDS && reborn(root, id) && r->age > PES6_ML_CURVE_AGE) {
+        const uint8_t old_age = r->age;
+        pes6_ml_dev_reborn(r, keeper);
+        psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, 0);
+        if (g_log) fprintf(stderr, "[ml_dev] reborn %u age %u -> 17\n", id, (unsigned)old_age);
+    }
+    refresh(r, p);
+}
+
 /* One league week for every player of the database. */
 static void apply_week(uint32_t root, int week) {
     for (uint32_t id = 1; id < ML_IDS; id++) {
@@ -204,15 +236,19 @@ static void apply_week(uint32_t root, int week) {
         if (!p || !p->name[0]) continue;
         pes6_ml_dev *r = record_for(p, id);
         if (!r) continue;
-        refresh(r, p);
+        sync_player(root, r, p, id);
         set_squad(root, r, p, id, g_mine[id]);
         if (g_mine[id]) {
             pes6_ml_dev_week(r, (p->position >> 4) == 0, week);
+            if (week == 1 && !played_last(id))
+                pes6_ml_dev_rest(r, (p->position >> 4) == 0);
         } else if (!reborn(root, id)) {
             int acc = other_acc(root, id);
             if (g_club[id]) acc = pes6_ml_other_week(acc, r->curve, r->age, week, 0);
             else if (week == 15 || week == 36) acc = pes6_ml_free_half(acc, r->curve, r->age, 0);
             psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, (uint16_t)acc);
+        } else {
+            psp_write16(root + ML_PLAYERS + id * ML_PLAYER_SIZE + 8, 0);
         }
         write_stats(root, r, p);
         pes6_ml_hist_push(id, points_now(root, r, p));
@@ -228,11 +264,20 @@ static void check_week(void) {
     if (week < 1 || week > 45 || week == last) return;
     if (!read_squads(root)) return;
     const int next = week == last + 1 || (last >= 44 && week == 1);
-    pes6_ml_dev_set_week(week);
-    if (next) apply_week(root, week);
-    else { pes6_ml_hist_clear(); refresh_all(); }      /* a jump: another saved career */
+    if (next) {
+        pes6_ml_dev_set_week(week);
+        apply_week(root, week);
+    } else {
+        /* A jump that is not a season change is another/new career (or the first look at
+         * a save without footer): forget the old accumulators and the native +8 as well. */
+        pes6_ml_dev_reset();
+        pes6_ml_dev_set_week(week);
+        clear_native_acc(root);
+        g_rows_n = g_last_n = 0;
+        refresh_all();
+    }
     pes6_ml_dev_save(psp_io_root());
-    if (g_log) fprintf(stderr, "[ml_dev] week %d%s\n", week, next ? " applied" : " noted");
+    if (g_log) fprintf(stderr, "[ml_dev] week %d%s\n", week, next ? " applied" : " reset");
 }
 
 /* Which of the two sides is the user's: the one most of whose players are in the squad of
@@ -263,6 +308,12 @@ static void sample_goal(void) {
     if (flag && !g_goal_was) {
         const int team = pes6_goal_team() & 1;
         if (g_goals_team[team] < 250) g_goals_team[team]++;
+        const int who = pes6_last_touch();
+        if (who > 0 && who < PES6_CHARAS) {
+            const pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(who));
+            const uint32_t id = s ? s->db_id : 0;
+            if (id && id < ML_IDS && g_goals[id] < 250) g_goals[id]++;
+        }
     }
     g_goal_was = flag;
 }
@@ -323,11 +374,19 @@ static void after_match(void) {
         if (!r) continue;
         /* The game's own rating. Unseen = 0: the match counts, with no rating bonus. */
         const int us = g_team[i] & 1, them = us ^ 1;
-        const int rating = id < ML_IDS ? g_rating[us][id] : 0;
+        int rating = id < ML_IDS ? g_rating[us][id] : 0;
+        if (!rating) {
+            int r10 = 60 + 5 * (id < ML_IDS ? g_goals[id] : 0);
+            if (g_goals_team[us] > g_goals_team[them]) r10 += 5;
+            else if (g_goals_team[us] < g_goals_team[them]) r10 -= 5;
+            if (r10 < 0) r10 = 0;
+            if (r10 > 100) r10 = 100;
+            rating = r10;
+        }
         const int before = pes6_ml_dev_growth(r);
         const uint32_t root = psp_read32(ML_ROOT_PTR);
         if (id < ML_IDS) g_mine[id] = 1;
-        refresh(r, p);
+        sync_player(root, r, p, id);
         set_squad(root, r, p, id, 1);      /* before adding: joining resets the accumulators */
         pes6_ml_dev_match(r, (p->position >> 4) == 0, rating, g_goals_team[us] > g_goals_team[them]);
         write_stats(root, r, p);
@@ -373,13 +432,17 @@ void pes6_ml_dev_frame(void) {
     if (!g_on) return;
     const uint32_t scene = pes6_scene();
     if (scene == PES6_SCENE_ML) g_in_ml = 1;
-    else if (scene == PES6_SCENE_MENU) g_in_ml = g_collecting = 0;    /* left the career */
+    else if (scene == PES6_SCENE_MENU) {
+        g_in_ml = g_collecting = 0;                                    /* left the career */
+        g_left_career = 1;
+    }
     if (scene == PES6_SCENE_MATCH && g_in_ml) {
         if (!g_collecting) {
             g_collecting = 1; g_frames = 0; g_nplayed = 0;
             g_goals_team[0] = g_goals_team[1] = 0;
             g_goal_was = 0;
             memset(g_rating, 0, sizeof g_rating);
+            memset(g_goals, 0, sizeof g_goals);
         }
         g_frames++;
         sample_played();
@@ -392,6 +455,16 @@ void pes6_ml_dev_frame(void) {
     /* Entering the Master League after the game reloaded its data: put the growth back and
      * bring back the last match's rows stored with the career. */
     if (scene == PES6_SCENE_ML && (g_scene != PES6_SCENE_ML || g_reload)) {
+        const uint32_t root = psp_read32(ML_ROOT_PTR);
+        if (!g_reload && g_left_career) {
+            /* Back from the main menu without loading a save: a new career (or one without
+             * footer). Do it before refresh_all() writes anything from the old records. */
+            pes6_ml_dev_reset();
+            if (root) clear_native_acc(root);
+            g_rows_n = g_last_n = 0;
+            pes6_ml_dev_set_week(0);
+        }
+        g_left_career = 0;
         refresh_all();
         g_rows_n = pes6_ml_last_get(g_rows, MAX_PLAYED);
         g_last_n = g_rows_n;
