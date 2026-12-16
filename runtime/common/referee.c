@@ -54,36 +54,139 @@ static inline int idx23(uint8_t v) { return v == 0xff ? 1 : (int)v % 0x17; }
 #define PES6_PLAYERS    0x08A2BDD0u
 #define PES6_STATE      0x090BABE0u
 
-/* PES 5 card bookkeeping (0x00BDCFC0 / 0x00C1DA40) over PES 6's per-player fields,
- * located from 0x08FAB160: slot*0x348 + team*0x6900 + 0x08A3022D (yellow) / +1 (red).
- * 0x00C1DA40 aborts the match when one team reaches 7 sent-off players. */
-static uint8_t g_p5_card_reset[2][32];
+/* PES 5 card bookkeeping (0x00BDFF20/0x00BDD160) and availability check (0x00C1D730/
+ * 0x00C1DA40) over PES 6's real match-sheet fields.  PES 5/PES 6 mapping confirmed from
+ * the decompiled game.ovl code:
+ *   sheet +0x42 (on field)          -> PES 6 +0xD4
+ *   +0xCD yellow / +0xCE red        -> PES 6 +0xD5 / +0xD6
+ *   +0xE8 condition (00278380)      -> PES 6 +0xF0 (088E12B0(ptr,1), cf. 09036148)
+ *   +0x105 / +0x107 flags           -> PES 6 +0xF8 / +0xF9 (cf. 00C073D0 vs 09035FA8)
+ *   +0x14 / +0xCF flags             -> PES 6 +0x14 / +0xD7 (cf. 09038210/09033B88)
+ *   lineup block 0x55CC40 + team*0xDE -> 0892DE48(team) + team*0xF0, slots at +0x8C
+ *   subs count/start 0x55D14A/14C   -> 0x08A2F6F6/6F8[team]; entries 0x08A2F2B0 +
+ *                                      team*0x8B + n*8 (+0x52/+0x53 players)
+ *   max subs 0x55CE13               -> 0x08A2F3DB; total lineup 00298170 -> 088FC130
+ *   is_net_match 002CD500           -> 0893E9B0 */
+#define PES6_SHEETS 0x08A30158u
 
-static void pes5_card_book(uint32_t rec, uint8_t type) {
-    if (type != 3 && type != 4) return;
-    const uint8_t slot = R8(rec + 0x11u), team = R8(rec + 0x12u);
-    if (slot >= 32 || team >= 2) return;
-    const uint32_t base = (uint32_t)slot * 0x348u + (uint32_t)team * 0x6900u + 0x08A3022Du;
-    if (type == 4) {
-        W8(base + 1u, (uint8_t)(R8(base + 1u) + 1u));
-        g_p5_card_reset[team][slot] = 0;
-    } else {
-        const uint8_t y = (uint8_t)(R8(base) + 1u);
-        W8(base, y);
-        if (y > 1) g_p5_card_reset[team][slot] = 0;
+static inline uint32_t pes5_sheet(uint8_t team, uint8_t slot) {
+    return PES6_SHEETS + (uint32_t)team * 0x6900u + (uint32_t)slot * 0x348u;
+}
+
+static int pes5_c1d730(int team) {
+    const uint32_t lineup = G(0x0892DE48u, (uint32_t)team);
+    if (!lineup) return 0;
+    const uint32_t sheet_base = PES6_SHEETS + (uint32_t)team * 0x6900u;
+    int pi[11];
+    int iVar11 = 0;
+    for (int i = 0; i < 11; i++) {
+        const uint8_t slot = R8(lineup + 0x8Cu + (uint32_t)i);
+        pi[i] = 0;
+        const uint32_t sh = sheet_base + (uint32_t)slot * 0x348u;
+        if (R8(sh + 0xD4u) == 0 && R8(sh + 0xD6u) == 0 && R8(sh + 0xD5u) < 2) {
+            const uint32_t cond = guest_call(0x088E12B0u, sh + 0xF0u, 1, 0, 0);
+            if (cond == 1 || cond == 0) {
+                if (R8(sh + 0xF8u) != 0) pi[i] = 1;
+            } else if (cond == 2) {
+                pi[i] = 1;
+            }
+        }
+        if (R8(sh + 0xD4u) == 0) {
+            if (pi[i] != 0) {
+                const uint32_t cnt = R8((uint32_t)team + 0x08A2F6F6u);
+                if (cnt != 0) {
+                    uint32_t e = 0x08A2F2B0u + (uint32_t)team * 0x8Bu +
+                                 (uint32_t)R8((uint32_t)team + 0x08A2F6F8u) * 8u;
+                    for (uint32_t j = 0; j < cnt; j++, e += 8u) {
+                        if (slot == R8(e + 0x52u) || slot == R8(e + 0x53u)) {
+                            iVar11++;
+                            break;
+                        }
+                    }
+                }
+            }
+        } else {
+            iVar11++;
+        }
     }
+    if (iVar11 >= 7) return 0;
+    if (G1(0x0893E9B0u) != 0) return 1;          /* is_net_match() != 0 */
+    int unavailable = 0;
+    for (int i = 0; i < 11; i++) if (pi[i] != 0) unavailable++;
+    if (unavailable == 0) return 1;
+    int count = 0;
+    const int rem = (int)R8(0x08A2F3DBu) - (int)R8((uint32_t)team + 0x08A2F6F8u);
+    const int total = (int)(G1(0x088FC130u) & 0xFFu);
+    if (total > 11) {
+        for (int i = 11; i < total; i++) {
+            const uint8_t slot = R8(lineup + 0x8Cu + (uint32_t)i);
+            const uint32_t sh = sheet_base + (uint32_t)slot * 0x348u;
+            if (R8(sh + 0xD4u) != 0 && R8(sh + 0x14u) == 0 && R8(sh + 0xD7u) == 0)
+                count++;
+        }
+    }
+    if (rem <= count) count = rem;
+    return count < 1 ? 1 : 2;
 }
 
 static int pes5_c1da40(void) {
-    for (int team = 0; team < 2; team++) {
-        int sent_off = 0;
-        for (int slot = 0; slot < 32; slot++) {
-            const uint32_t base = (uint32_t)slot * 0x348u + (uint32_t)team * 0x6900u + 0x08A3022Eu;
-            if (R8(base) != 0) sent_off++;
-        }
-        if (sent_off >= 7) return 0;
+    const int a = pes5_c1d730(0);
+    const int b = pes5_c1d730(1);
+    if (a == 1 || b == 1) return 1;
+    if (a == 2 || b == 2) return 2;
+    return 0;
+}
+
+/* 0x00BDCFC0 probe used by 0x00BDED10: temporarily apply the card, run 00C1DA40, restore. */
+static int pes5_card_probe(uint32_t rec, uint8_t type) {
+    if (type != 3 && type != 4) return pes5_c1da40();
+    const uint8_t slot = R8(rec + 0x11u), team = R8(rec + 0x12u);
+    if (slot >= 32 || team >= 2) return pes5_c1da40();
+    const uint32_t sh = pes5_sheet(team, slot);
+    const uint8_t saved_active = R8(sh + 0xD4u);
+    const uint8_t saved_y = R8(sh + 0xD5u), saved_r = R8(sh + 0xD6u);
+    if (type == 4) {
+        W8(sh + 0xD6u, (uint8_t)(saved_r + 1u));
+        W8(sh + 0xD4u, 0);
+    } else {
+        const uint8_t y = (uint8_t)(saved_y + 1u);
+        W8(sh + 0xD5u, y);
+        if (y > 1) W8(sh + 0xD4u, 0);
     }
-    return 1;
+    const int res = pes5_c1da40();
+    W8(sh + 0xD4u, saved_active);
+    W8(sh + 0xD5u, saved_y);
+    W8(sh + 0xD6u, saved_r);
+    return res;
+}
+
+/* 0x00BDD160 booking: PES 6 card callbacks (09003040/06340/06780) use 08FAB6E8 +
+ * 08FAB4F8, copy sheet+0xE6 to +0xE4, run 088DDD10 and the 08DB50B8/08FE5C18/
+ * 08DB52A0/088E20FC presentation check, and publish FF05/06/07.  HUD request
+ * 0x00B4F8B0(0) has the same bit layout as 08F3FEE8(0).  The PES 5 phase_set(1,6)
+ * and network card callbacks are covered by PES 6's stoppage_start (08DFDEA0(1,10)
+ * and 08FAB160 snapshot) inside pes6_whistle_present(). */
+static void pes5_bdd160_book(uint32_t rec, uint8_t type) {
+    guest_call(0x08F3FEE8u, 0, 0, 0, 0);
+    const uint8_t slot = R8(rec + 0x11u), team = R8(rec + 0x12u);
+    if (slot < 32 && team < 2) {
+        const uint32_t sh = pes5_sheet(team, slot);
+        W16(sh + 0xE4u, R16(sh + 0xE6u));
+        if (type == 3 || type == 4) {
+            guest_call(0x08FAB6E8u, rec, type, 0, 0);
+            guest_call(0x08FAB4F8u, rec, 0, 0, 0);
+            guest_call(0x088DDD10u, 0, 0, 0, 0);
+            if (guest_call(0x08DB50B8u, rec, 0, 0, 0) != 0 &&
+                guest_call(0x08FE5C18u, rec, 0, 0, 0) == 0) {
+                const uint32_t v = guest_call(0x08DB52A0u, rec, 0, 0, 0);
+                guest_call(0x088E20FCu, v, 0, 0, 0);
+            }
+            W8(0x08A2FF05u, 1);
+            W8(0x08A2FF06u, team);
+            W8(0x08A2FF07u, slot);
+        }
+    }
+    W8(0x08A2F5DCu, 1);
 }
 
 /* PES 5 foul decision (0x00BDED10). Follows the PES 5 code structure over PES 6's state:
@@ -126,12 +229,10 @@ static int pes5_foul_decision(void) {
         p += 4;
     } while (sum < R32(0x090BAC40u) && u15 < 0x100u);
 
-    /* PES 5 decision 1: type > 2 calls 00BDCFC0 (card/bookkeeping + c1da40), which
-     * returns 1/2 in a normal match -> immediate foul. PES 6 only special-cases
-     * type 3 with a card flag and type 4. */
+    /* PES 5 decision 1: type > 2 calls 00BDCFC0 (temporary card + 00C1DA40 probe);
+     * only a 1/2 result (team short of players / abandonment condition) returns 1. */
     if (b31 > 2) {
-        pes5_card_book(PES6_PLAYERS + (uint32_t)idx32 * 0x240u, b31);
-        const int c1 = pes5_c1da40();
+        const int c1 = pes5_card_probe(PES6_PLAYERS + (uint32_t)idx32 * 0x240u, b31);
         if (c1 == 1 || c1 == 2) { W16(0x090BAC38u, 0); return 1; }
     }
 
@@ -312,7 +413,8 @@ static uint32_t pes5_dispatch(uint32_t code) {
         psp_write32(PES6_STATE + 0x34u, 0);
     }
     if (code == 1) {
-        pes5_card_book(PES6_PLAYERS + (uint32_t)idx23(R8(0x090BAC32u)) * 0x240u, R8(0x090BAC31u));
+        pes5_bdd160_book(PES6_PLAYERS + (uint32_t)idx23(R8(0x090BAC32u)) * 0x240u,
+                         R8(0x090BAC31u));
         return pes6_whistle_present();
     }
     if (code == 4 || code == 5 || code == 6)
@@ -324,8 +426,12 @@ static uint32_t pes5_dispatch(uint32_t code) {
     psp_write32(PES6_STATE + 0x34u, frame);
     const uint32_t ml = R8(0x08A2F3F0u);
     const uint32_t mode = R8(0x08A2F415u);
-    if (frame == ml / 6u && (mode != 5 || G1(0x08F43E60u) != 0 || G1(0x08F43CD0u) != 0))
+    if (frame == ml / 6u && (mode != 5 || G1(0x08F43E60u) != 0 || G1(0x08F43CD0u) != 0)) {
         W8(0x090BAC18u, (uint8_t)ml);
+        /* PES 5 00B4F7D0(0) + 00B4F7A0() -> PES 6 HUD request API (08F3FE80 / 08F3FEE8). */
+        guest_call(0x08F3FE80u, 0, 0, 0, 0);
+        guest_call(0x08F3FEE8u, 0, 0, 0, 0);
+    }
 
     const uint32_t ball = R32(PES6_BALL);
     const uint8_t holder = R8(0x08A2F619u);
@@ -347,6 +453,7 @@ static uint32_t pes5_dispatch(uint32_t code) {
     }
     const int bVar3 = (phase == 7 || phase == 8);
     if (bVar4 || bVar3) {
+        guest_call(0x08F3FE80u, 7, 0, 0, 0);   /* 00B4F7D0(7) */
         W8(PES6_STATE + 0x22u, 0);
         W8(PES6_STATE, 0);
         return 0;
@@ -398,8 +505,10 @@ static uint32_t pes5_dispatch(uint32_t code) {
     W16(0x090BAC38u, 0);
     W16(0x090BAEB8u, 0);
     W8(PES6_STATE, 0);
+    guest_call(0x08F3FE80u, 7, 0, 0, 0);       /* 00B4F7D0(7) */
     guest_call(0x08FAB7D8u, 1u, PES6_STATE, 0, 0);
-    pes5_card_book(PES6_PLAYERS + (uint32_t)idx23(R8(0x090BAC32u)) * 0x240u, R8(0x090BAC31u));
+    pes5_bdd160_book(PES6_PLAYERS + (uint32_t)idx23(R8(0x090BAC32u)) * 0x240u,
+                     R8(0x090BAC31u));
     return pes6_whistle_present();
 }
 

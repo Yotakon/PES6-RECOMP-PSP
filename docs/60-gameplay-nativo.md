@@ -28,9 +28,12 @@ cambio introducido era una diferencia falsa y el resto no cambiaba nada.
 
 Diferencias reales PES 5 → PES 6 encontradas en la decisión:
 
-- **Decisión 1 (tipo > 2)**: PES 5 llama a `FUN_00bdcfc0` (contadores de tarjetas + `FUN_00c1da40`);
-  en un partido normal devuelve 1/2 y la decisión devuelve **1 (falta inmediata)** para tipo 3 y 4.
-  PES 6 solo devuelve 1 para tipo 4, y para tipo 3 únicamente si el flag
+- **Decisión 1 (tipo > 2)**: PES 5 llama a `FUN_00bdcfc0`, que aplica temporalmente la tarjeta
+  (y el flag de campo a 0 en roja/segunda amarilla), llama a `FUN_00c1da40`, y restaura los
+  campos. `FUN_00c1da40` devuelve 1/2 solo si el equipo queda por debajo de 7 jugadores
+  disponibles (abandono); **en un partido normal devuelve 0** y la decisión sigue a las ramas
+  2–6. La nota anterior que daba 1/2 en partido normal era incorrecta (venía de una
+  aproximación del cheat). PES 6 devuelve 1 para tipo 4, y para tipo 3 únicamente si el flag
   `slot*0x348 + team*0x6900 + 0x08A3022D` no es cero.
 - **Decisión 4 (ruta)**: con balón en estado 1/8 PES 5 exige `último toque == objetivo` exacto;
   PES 6 entra si son **del mismo equipo** (`side(last)==side(target)`). Después están los dos
@@ -52,20 +55,38 @@ Diferencias reales PES 5 → PES 6 encontradas en la decisión:
     códigos 1/4/5/6, flags de cambio `+0x14..+0x18`, cancelación/ventaja, comprobaciones de
     posesión/último toque/estado del balón y fase (`08DCF318`), y silbato final con la secuencia
     PES 6 (`08FAB7D8`, `09009118/090091B8` = `stoppage_start(4, …)`, callback `08C45FF0`).
-    Se omiten solo efectos de presentación/red PES 5 sin equivalente directo (`00B4F7D0/7A0`,
-    `00C1A2E0`, avisos de comentarista); el silbato/reanudación usa las funciones PES 6.
-  - Tarjetas `00BDCFC0` → `pes5_card_book()`: incrementa amarilla/roja en los campos PES 6
-    `slot*0x348 + team*0x6900 + 0x08A3022D/2E` (los que lee `08FAB160`); `00C1DA40` se aproxima
-    contando expulsados por equipo (si llegan a 7 devuelve 0, abandono; si no 1, falta). Se aplica
-    igual que en PES 5 tanto en la decisión (tipo >2) como en el despacho (`00BDD160`).
+    Las peticiones HUD PES 5 `00B4F7D0(n)` / `00B4F7A0()` / `00B4F8B0(n)` se traducen a la API
+    de peticiones HUD PES 6: `08F3FE80(n)` (valor + petición con valor), `08F3FEE8(n)` y
+    `08F3FEE8(0)` (flags internas equivalentes, `090B9CE4/CE8` ↔ `00C9D680/684`).
+  - Tarjetas:
+    - `00BDCFC0` → `pes5_card_probe()`: guarda `+0xD4/+0xD5/+0xD6`, aplica la tarjeta temporal
+      (roja o segunda amarilla pone `+0xD4=0`), ejecuta `00C1DA40` y restaura todo.
+    - `00C1D730`/`00C1DA40` → `pes5_c1d730()`/`pes5_c1da40()` con los campos reales PES 6:
+      roster `0892DE48(team)+0x8C` (23 jugadores), condición `088E12B0(sheet+0xF0,1)`, flags
+      `+0x14/+0xD4/+0xD5/+0xD6/+0xD7/+0xF8/+0xF9`, cambios en `0x08A2F6F6/6F8` y registros
+      `0x08A2F2B0 + team*0x8B + n*8 (+0x52/+0x53)`, máximo `0x08A2F3DB`, total `088FC130`,
+      `is_net_match` `0893E9B0`. Se consultan los dos campos de jugador `+0x52/+0x53` de cada
+      cambio (PES 5 solo lee `+0x52` en su registro de 0x14 bytes).
+    - `00BDD160` → `pes5_bdd160_book()`: `08F3FEE8(0)`, copia `u16 sheet+0xE6 → +0xE4`
+      (`+0xDE → +0xDC` PES 5), y para tipo 3/4 ejecuta la secuencia de los manejadores PES 6 de
+      tarjeta (`09003040/06340/06780`): `08FAB6E8`, `08FAB4F8`, `088DDD10(0,0)`, el bloque
+      `08DB50B8 → 08FE5C18 → 08DB52A0 → 088E20FC`, y fija `08A2F5DC=1`,
+      `08A2FF05=1`, `08A2FF06=team`, `08A2FF07=slot`.
+    - La cola de tarjetas PES 5 `00C1A2E0/00C19B20/00C19B80` y los callbacks de red
+      `007EC9C0/007EEEC0/007F6EC0/007F5820` no se replican por separado: sus efectos PES 6
+      equivalentes ya quedan cubiertos por los manejadores de tarjeta directos y por el aviso de
+      red `08FAB160` / `08C45FF0` que dispara `pes6_whistle_present()`. La fase PES 5
+      `00A0EBB0(1,6)` también queda cubierta por `stoppage_start` PES 6 (`090091B8` →
+      `08DFDEA0(1,10)`), que es el estado de parada real de PES 6.
 
 ### Cheat PPSSPP y prueba
 
 `tools/referee_pes5/ULES00476_pes5.ini` (generado por `build_cheat.py` desde `pes5ref.c`) monta una
 cueva MIPS compilada con psp-gcc en `0x09E01000` (datos/contadores en `0x09E00000`) y parchea
-`0x08FAEC18` con `j 0x09E01018`. En `0x09E00000` se elige el modo: `0` = decisión original PES 6
-(`0x08FAD8C0`), `1` = decisión PES 5 portada. Contadores en `0x09E00004` (llamadas), `+0x08`
-(último código) y `+0x0C..+0x24` (cuentas de códigos 0..6).
+`0x08FAEC18` con un salto a la cueva. En `0x09E00000` se elige el modo: `0` = decisión original
+PES 6 (`0x08FAD8C0`), `1` = decisión PES 5 portada. Contadores en `0x09E00004` (llamadas), `+0x08`
+(último código) y `+0x0C..+0x24` (cuentas de códigos 0..6). La cueva incluye ahora el port exacto
+de `00C1D730`/`00C1DA40` y la sonda de tarjeta `00BDCFC0`.
 
 Para que PPSSPPHeadless cargue el cheat y el partido:
 
@@ -76,8 +97,12 @@ Para que PPSSPPHeadless cargue el cheat y el partido:
   la escena 8 (partido en juego) con `game.state.save`; con `--state` se carga directo.
 - Prueba reproducible con `tools/referee_pes5/test_foul.py --port PUERTO --mode 0|1`:
   inyecta un ticket tipo 3 con balón en estado 2 (flag de tarjeta a 0, `088FBFD4()=0` para que
-  PES 6 sea determinista). Resultado medido en `ULES00476.iso`/PPSSPPHeadless b912959:
-  - `--mode 0 --expect 3`: **código 3** (rechazada, sin silbato), cuentas `[21,0,0,1,0,0,0]`.
-  - `--mode 1 --expect 1`: **código 1** (falta inmediata), cuentas `[12,1,0,0,0,0,0]`.
+  PES 6 sea determinista). Resultado medido en `ULES00476.iso`/PPSSPPHeadless b912959 con la
+  cueva que incluye el port exacto de `00C1D730`/`00C1DA40`:
+  - `--mode 0 --expect 3`: **código 3** (decisión PES 6 original).
+  - `--mode 1 --expect 3`: **código 3** (en partido normal `00C1DA40` devuelve 0 y la decisión
+    PES 5 sigue hasta la rama 3; confirma que la nota antigua de “1/2 normal” era falsa).
+  - `--mode 1 --expect 1 --short-team`: **código 1** (con 5 titulares sin plaza activa
+    `00C1D730/00C1DA40` devuelve 1/2 y la decisión PES 5 devuelve 1 inmediato).
   El hook se ejecuta en cada cuadro del partido (contador de llamadas subiendo) y el modo PES 5
   corre sin caídas.

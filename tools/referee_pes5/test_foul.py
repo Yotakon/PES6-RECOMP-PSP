@@ -3,12 +3,16 @@
 
 Conecta al depurador WebSocket de un PPSSPPHeadless que ya tenga aplicado
 tools/referee_pes5/ULES00476_pes5.ini y este en un partido (escena 8). Inyecta un ticket
-de falta tipo 3 con estado de balon 2 (el PES6 lo rechaza con codigo 3; el PES5 devuelve 1
-inmediato), lee los contadores de la cueva (0x09E00000) y restaura el estado tocado.
+de falta tipo 3 con estado de balon 2 (PES6 lo rechaza con codigo 3). En modo PES5 normal la
+sonda 00C1DA40 devuelve 0 y la decision sigue hasta la rama 3 (codigo 3); con --short-team
+deja 5 titulares sin plaza activa para que 00C1D730/00C1DA40 devuelva 1/2 (equipo por debajo
+de 7 disponibles) y la decision PES5 devuelva 1 inmediato. Lee los contadores de la cueva
+(0x09E00000) y restaura todo el estado tocado.
 
 Uso:
     python3 tools/referee_pes5/test_foul.py --port 28170 --mode 0 --expect 3
-    python3 tools/referee_pes5/test_foul.py --port 28171 --mode 1 --expect 1
+    python3 tools/referee_pes5/test_foul.py --port 28171 --mode 1 --expect 3
+    python3 tools/referee_pes5/test_foul.py --port 28172 --mode 1 --expect 1 --short-team
 """
 import argparse
 import base64
@@ -22,7 +26,6 @@ import ppsspp_drive as drive  # noqa: E402
 
 DATA = 0x09E00000
 HOOK = 0x08FAEC18
-HOOK_J = 0x0A780406
 BALL_PTR = 0x089C43F4
 
 
@@ -31,7 +34,9 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--port', type=int, required=True, help='puerto --debugger-run de PPSSPPHeadless')
     ap.add_argument('--mode', type=int, choices=(0, 1), required=True, help='0=PES6 original, 1=PES5')
-    ap.add_argument('--expect', type=int, choices=range(7), help='codigo esperado (3 PES6, 1 PES5)')
+    ap.add_argument('--expect', type=int, choices=range(7), help='codigo esperado (3 PES6, 1 PES5 con 5 titulares fuera)')
+    ap.add_argument('--short-team', action='store_true',
+                    help='deja 5 titulares sin plaza activa para forzar 00C1DA40=1/2')
     ap.add_argument('--wait', type=float, default=8.0, help='segundos maximos esperando al hook')
     a = ap.parse_args()
     c = None
@@ -61,11 +66,13 @@ def main():
     while time.time() - t0 < a.wait:
         h = rd(HOOK, 4)
         d0 = dat()
-        if h and struct.unpack('<I', h)[0] == HOOK_J and d0 and d0[1] > 2:
+        hw = struct.unpack('<I', h)[0] if h else 0
+        jt = ((HOOK + 4) & 0xF0000000) | ((hw & 0x03FFFFFF) << 2)
+        if h and (hw >> 26) == 2 and 0x09E00000 <= jt < 0x09E04000 and d0 and d0[1] > 2:
             break
         time.sleep(0.2)
     else:
-        sys.exit('el hook del cheat no esta activo (0x08FAEC18 != 0x%08X) o no corre el partido' % HOOK_J)
+        sys.exit('el hook del cheat no esta activo (0x08FAEC18 no salta a la cueva) o no corre el partido')
 
     wr(DATA, struct.pack('<I', a.mode))
     time.sleep(0.25)
@@ -84,6 +91,16 @@ def main():
     team = rd(prec + 0x12, 1)[0]
     cardflag = slot * 0x348 + team * 0x6900 + 0x08A3022D
     orig[cardflag] = rd(cardflag, 1)
+    if a.short_team:
+        # Dejar 5 titulares sin plaza activa (slots de lineup a 31 y +0xD4=0 en ficha 31)
+        # para que 00C1DA40 devuelva 1/2 en modo PES5. Dos escrituras para minimizar la
+        # carrera con los cuadros del juego.
+        lineup = 0x08A80DF4 + team * 0xF0
+        orig[lineup + 0x8C] = rd(lineup + 0x8C, 5)
+        d4x = 0x08A30158 + team * 0x6900 + 31 * 0x348 + 0xD4
+        orig[d4x] = rd(d4x, 1)
+        wr(d4x, b'\x00')
+        wr(lineup + 0x8C, bytes([31] * 5))
     # Ticket tipo 3, toque de balon 2, ultimo toque = objetivo, sin ventaja.
     wr(0x090BAC30, b'\x00')
     wr(0x090BAC31, b'\x03')
@@ -109,8 +126,9 @@ def main():
         except Exception:
             pass
     time.sleep(0.2)
-    print('mode=%d calls=%d..%d last_code=%d counts0..6=%s' %
-          (a.mode, before[1], after[1] if after else -1, last_code, list(counts)))
+    print('mode=%d data0=%d/%d calls=%d..%d last_code=%d counts0..6=%s' %
+          (a.mode, before[0], after[0] if after else -1, before[1], after[1] if after else -1,
+           last_code, list(counts)))
     if last_code is None:
         sys.exit('sin lectura de contadores')
     if a.expect is not None and last_code != a.expect:

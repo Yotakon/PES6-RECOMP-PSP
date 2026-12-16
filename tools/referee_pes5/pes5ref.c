@@ -57,6 +57,98 @@ static inline int float_lt_neg256(u32 a) {
 #define F_E5C0   0x08FAE5C0u
 #define F_CF88   0x08FACF88u
 #define F_D8C0   0x08FAD8C0u
+#define F_DE48   0x0892DE48u  /* team lineup ptr = 0x08A80DF4 + team*0xF0 */
+#define F_12B0   0x088E12B0u  /* condition status (sheet+0xF0, 1) */
+#define F_C130   0x088FC130u  /* lineup/player count */
+#define F_E9B0   0x0893E9B0u  /* is_net_match */
+
+#define SHEETS 0x08A30158u
+
+/* PES5 00C1D730 / 00C1DA40 over the PES6 PSP roster/sheets. */
+static int pes5_c1d730(int team) {
+    const u32 lineup = C1(F_DE48, (u32)team);
+    if (!lineup) return 0;
+    const u32 sheet_base = SHEETS + (u32)team * 0x6900u;
+    int pi[11];
+    int iVar11 = 0;
+    for (int i = 0; i < 11; i++) {
+        const u8 slot = R8(lineup + 0x8Cu + (u32)i);
+        pi[i] = 0;
+        const u32 sh = sheet_base + (u32)slot * 0x348u;
+        if (R8(sh + 0xD4u) == 0 && R8(sh + 0xD6u) == 0 && R8(sh + 0xD5u) < 2) {
+            const u32 cond = C2(F_12B0, sh + 0xF0u, 1);
+            if (cond == 1 || cond == 0) {
+                if (R8(sh + 0xF8u) != 0) pi[i] = 1;
+            } else if (cond == 2) {
+                pi[i] = 1;
+            }
+        }
+        if (R8(sh + 0xD4u) == 0) {
+            if (pi[i] != 0) {
+                const u32 cnt = R8((u32)team + 0x08A2F6F6u);
+                if (cnt != 0) {
+                    u32 e = 0x08A2F2B0u + (u32)team * 0x8Bu +
+                            (u32)R8((u32)team + 0x08A2F6F8u) * 8u;
+                    for (u32 j = 0; j < cnt; j++, e += 8u) {
+                        if (slot == R8(e + 0x52u) || slot == R8(e + 0x53u)) {
+                            iVar11++;
+                            break;
+                        }
+                    }
+                }
+            }
+        } else {
+            iVar11++;
+        }
+    }
+    if (iVar11 >= 7) return 0;
+    if (C0(F_E9B0) != 0) return 1;
+    int unavailable = 0;
+    for (int i = 0; i < 11; i++) if (pi[i] != 0) unavailable++;
+    if (unavailable == 0) return 1;
+    int count = 0;
+    const int rem = (int)R8(0x08A2F3DBu) - (int)R8((u32)team + 0x08A2F6F8u);
+    const int total = (int)(C0(F_C130) & 0xFFu);
+    if (total > 11) {
+        for (int i = 11; i < total; i++) {
+            const u8 slot = R8(lineup + 0x8Cu + (u32)i);
+            const u32 sh = sheet_base + (u32)slot * 0x348u;
+            if (R8(sh + 0xD4u) != 0 && R8(sh + 0x14u) == 0 && R8(sh + 0xD7u) == 0)
+                count++;
+        }
+    }
+    if (rem <= count) count = rem;
+    return count < 1 ? 1 : 2;
+}
+
+static int pes5_c1da40(void) {
+    const int a = pes5_c1d730(0);
+    const int b = pes5_c1d730(1);
+    if (a == 1 || b == 1) return 1;
+    if (a == 2 || b == 2) return 2;
+    return 0;
+}
+
+static int pes5_card_probe(u32 rec, u8 type) {
+    if (type != 3 && type != 4) return pes5_c1da40();
+    const u8 slot = R8(rec + 0x11u), team = R8(rec + 0x12u);
+    if (slot >= 32 || team >= 2) return pes5_c1da40();
+    const u32 sh = SHEETS + (u32)team * 0x6900u + (u32)slot * 0x348u;
+    const u8 sa = R8(sh + 0xD4u), sy = R8(sh + 0xD5u), sr = R8(sh + 0xD6u);
+    if (type == 4) {
+        W8(sh + 0xD6u, (u8)(sr + 1u));
+        W8(sh + 0xD4u, 0);
+    } else {
+        const u8 y = (u8)(sy + 1u);
+        W8(sh + 0xD5u, y);
+        if (y > 1) W8(sh + 0xD4u, 0);
+    }
+    const int res = pes5_c1da40();
+    W8(sh + 0xD4u, sa);
+    W8(sh + 0xD5u, sy);
+    W8(sh + 0xD6u, sr);
+    return res;
+}
 
 static u32 pes5_decision(void) {
     const u32 ball = R32(BALL);
@@ -91,9 +183,11 @@ static u32 pes5_decision(void) {
         p += 4;
     } while (sum < R32(0x090BAC40u) && u15 < 0x100u);
 
-    /* PES5: type > 2 -> card helper (00BDCFC0) -> if c1da40 returns 1 or 2, foul (1).
-     * In a normal match c1da40 returns 1/2; we mirror the PES5 result of returning 1. */
-    if (b31 > 2) { W16(0x090BAC38u, 0); return 1; }
+    /* PES5: type > 2 -> 00BDCFC0 temp-card probe + 00C1DA40; 1/2 -> immediate foul. */
+    if (b31 > 2) {
+        const int c1 = pes5_card_probe(PLAYERS + (u32)idx32 * 0x240u, b31);
+        if (c1 == 1 || c1 == 2) { W16(0x090BAC38u, 0); return 1; }
+    }
 
     const int mode_ok = R8(0x08A2F415u) != 5 || C0(F_43520) != 0;
     const s16 touch = RS16(ball + 0x84u);
