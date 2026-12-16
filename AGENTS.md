@@ -1158,3 +1158,13 @@ en español y entendible para quien juega.
   (SHA-256 `2288e74c701987f8181bd3a8930568d2c6f8c661cb2c61ee9e397bcf4ae874af`).
 - La conversion completa de 36 desde ISO tarda unos 33 s en el teléfono; 35/36 caben en memoria
   (falla `PS2 27 Nangsoh Stadium`). El archivo convertido de prueba se retiró de `mods/stadiums`.
+
+## Fase 0 assets nativos P6PAK (15/12, noche)
+
+- Nuevo formato nativo `P6PAK` (`runtime/common/p6pak.c|h`, `docs/56-formato-p6pak.md`):
+  indice propio + P6M2 (malla con secciones/materiales) + P6TX (textura indexada); lectura
+  con CRC y validacion; el runtime no lee AFS/VIF de PS2.
+- Importador `tools/ps2/p6_import.py` (AFS/ISO PS2 -> P6PAK): estadios completos (modelo,
+  texturas, publico, vallas). Probado con Nou Camp (47 entradas, 3 026 900 B, 7925 v / 4258 t).
+- Siguiente: cuerpos con huesos/pesos y animaciones (P6SK/P6AN), integrar el lector en el
+  runtime y dibujar P6M2 en el GE nativo.
