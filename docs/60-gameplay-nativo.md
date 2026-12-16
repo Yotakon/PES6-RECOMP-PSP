@@ -42,9 +42,22 @@ Diferencias reales PES 5 → PES 6 encontradas en la decisión:
   (PES 6 `08FABA78`); si falla, devuelve 1.
 - Los helpers PES 5 `00BDDE50`, `00BDE760`, `00BDD7C0`, `00BDEBE0` tienen equivalentes directos en
   PES 6 (`08FAC0C0`, `08FACA48`, `08FABA78`, `08FACE40`); no hace falta reescribirlos.
-- No portados aún (pendiente): los dos temporizadores de PES 5 (`0055D4E8`, `00CA8F08`), el
-  despacho `00BDFF20` (mensajes/tarjetas) y los efectos de `00BDCFC0`/`00C1DA40` sobre los
-  contadores de tarjetas; el cheat y el nativo ejecutan el maintain de `foul_check` de PES 6.
+- **Portado también el resto (16/12/2026, tarde):**
+  - Temporizadores de `00BDED10`: `0055D4E8` → `08A2FA94` (el temporizador que lee `08DCF318`) y
+    `00CA8F08` → `090BAC18` (hueco no usado por el código PES 6); se decrementan al entrar en
+    `pes6_referee_foul_check` y el despacho fija `090BAC18 = clock_unit` al cumplirse
+    `frame == clock_unit/6` con la condición PES 5 (`modo != 5 || 08F43E60 || 08F43CD0`).
+  - Despacho `00BDFF20` → `pes5_dispatch()` en `referee.c`, sobre el bloque de estado PES 6
+    `0x090BABE0` (mismos campos que `00BDD530`/`00BDD420` = `08FAB8E0`/`08FAB7D8`): gestión de
+    códigos 1/4/5/6, flags de cambio `+0x14..+0x18`, cancelación/ventaja, comprobaciones de
+    posesión/último toque/estado del balón y fase (`08DCF318`), y silbato final con la secuencia
+    PES 6 (`08FAB7D8`, `09009118/090091B8` = `stoppage_start(4, …)`, callback `08C45FF0`).
+    Se omiten solo efectos de presentación/red PES 5 sin equivalente directo (`00B4F7D0/7A0`,
+    `00C1A2E0`, avisos de comentarista); el silbato/reanudación usa las funciones PES 6.
+  - Tarjetas `00BDCFC0` → `pes5_card_book()`: incrementa amarilla/roja en los campos PES 6
+    `slot*0x348 + team*0x6900 + 0x08A3022D/2E` (los que lee `08FAB160`); `00C1DA40` se aproxima
+    contando expulsados por equipo (si llegan a 7 devuelve 0, abandono; si no 1, falta). Se aplica
+    igual que en PES 5 tanto en la decisión (tipo >2) como en el despacho (`00BDD160`).
 
 ### Cheat PPSSPP y prueba
 
