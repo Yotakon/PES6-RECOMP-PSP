@@ -15,6 +15,7 @@ Uso:
 Salidas:
   PREFIX_orig.obj, PREFIX_lod.obj  (pose de reposo, mundo, para p6m convert/render)
   PREFIX_reporte.txt                (conteos, piezas, error de superficie)
+  --vif-out FILE                    (bloque VIF reducido cargable por runtime/common/vif.c)
 
 Dependencias: numpy, scipy (solo para el informe de distancias).
 Limitacion actual: UV/normales se interpolan por vertice al colapsar; las islas UV
@@ -633,6 +634,191 @@ def surface_error(pos_orig, tris_orig, pos_lod, tris_lod, n_samples=20000):
     }
 
 
+def quant_weights(wd, bones):
+    """Pesos normalizados de un vertice -> enteros de 12 bits que suman 4095."""
+    vals = np.array([max(0.0, float(wd.get(b, 0.0))) for b in bones], dtype=np.float64)
+    if len(vals) == 1:
+        return [4095]
+    tot = vals.sum()
+    if tot <= 0:
+        vals = np.ones(len(bones))
+        tot = len(vals)
+    raw = vals / tot * 4095.0
+    ints = np.floor(raw).astype(np.int64)
+    rem = int(4095 - ints.sum())
+    frac = raw - ints
+    for k in np.argsort(-frac)[:max(0, rem)]:
+        ints[k] += 1
+    return [int(x) for x in ints]
+
+
+def world_to_raw(world_pos, wd, mats):
+    """Invierte el skinning de reposo: mundo -> posicion raw VIF (unidades int16)."""
+    M = np.zeros((4, 4), dtype=np.float64)
+    for b, w in wd.items():
+        M += float(w) * mats[b]
+    inv = np.linalg.inv(M)
+    q = np.r_[world_pos, 1.0] @ inv
+    return q[:3] * 16.0, M
+
+
+def encode_vif_block(block, mesh, world, uv, weights, tris, fpieces, mats):
+    """Reescribe un bloque VIF PS2 valido para runtime/common/vif.c con la malla reducida."""
+    chunk0 = struct.unpack_from("<I", block, 0x24)[0]
+    prefix = bytearray(block[:chunk0])
+    node_ids = pp.node_ids(block)
+    node_index = {nid: i for i, nid in enumerate(node_ids)}
+    t2_count = struct.unpack_from("<I", block, 0x14)[0]
+    bone_base = 1                      # slot = (addr-bone_base)/4
+    inv_piece = {v: k for k, v in mesh.piece_id.items()}
+
+    nv = len(world)
+    wnorm = compute_normals(world, tris)
+    raw_pos = np.zeros((nv, 3), dtype=np.float64)
+    raw_nrm = np.zeros((nv, 3), dtype=np.float64)
+    for i in range(nv):
+        rp, M = world_to_raw(world[i], weights[i], mats)
+        raw_pos[i] = rp
+        A = M[:3, :3]
+        nr = wnorm[i] @ A.T
+        ln = np.linalg.norm(nr)
+        raw_nrm[i] = nr / ln if ln > 1e-12 else np.array([0.0, 1.0, 0.0])
+    qpos = np.clip(np.round(raw_pos), -32768, 32767).astype(np.int64)
+    qnrm = np.clip(np.round(raw_nrm * 32767.0), -32767, 32767).astype(np.int64)
+    quv = np.clip(np.round(uv), -32768, 32767).astype(np.int64)
+
+    tri_by_piece = defaultdict(list)
+    for tri, fp in zip(tris, fpieces):
+        tri_by_piece[fp].append(tri)
+
+    def make_chunk(tris_c, node_idx, cat):
+        used = sorted({v for t in tris_c for v in t})
+        groups = defaultdict(list)
+        for v in used:
+            key = tuple(sorted(weights[v].keys()))
+            if len(key) > 4:
+                key = tuple(sorted(weights[v], key=lambda b: -weights[v][b])[:4])
+            groups[key].append(v)
+        groups = sorted(groups.items())
+        used_bones = sorted({b for key, _vids in groups for b in key})
+        t1 = [b for b in used_bones if b < 19]
+        t2 = [b - 19 for b in used_bones if b >= 19]
+        if len(t1) + len(t2) > 16:
+            raise RuntimeError("trozo VIF con demasiados huesos (%d)" % (len(t1) + len(t2)))
+        n1 = len(t1)
+        n2 = len(t2)
+        bone_list = t1 + t2
+        slot_of = {b: k for k, b in enumerate(t1)}
+        slot_of.update({19 + j: n1 + k for k, j in enumerate(t2)})
+        addr = 16
+        glist = []
+        vaddr = {}
+        for key, vids in groups:
+            start = addr
+            for v in vids:
+                vaddr[v] = addr
+                addr += 4
+            glist.append((key, start, addr, vids))
+        nv_c = len(used)
+        i0 = 16 + 4 * nv_c
+        nidx = 3 * len(tris_c)
+        padded = ((nidx + 3) // 4) * 4
+        rows = padded // 4
+        if i0 + rows > 1024 or rows > 255:
+            raise RuntimeError("trozo VIF demasiado grande: %d v, %d tri" % (nv_c, len(tris_c)))
+        stream = bytearray()
+
+        def emit_unpack(addr_, vn, vals, nrows=1, usn=0):
+            word = (0x60 | ((vn - 1) << 2) | 1) << 24
+            word |= ((nrows & 0xFF) << 16)
+            word |= (addr_ & 0x3FF) | ((usn & 1) << 14)
+            stream.extend(struct.pack("<I", word))
+            payload = b"".join(struct.pack("<H", int(x) & 0xFFFF) for x in vals)
+            payload += b"\0" * (((len(payload) + 3) & ~3) - len(payload))
+            stream.extend(payload)
+
+        # cabecera raiz (indice_start = i0, bone_base)
+        emit_unpack(0, 4, [0, 0, 16, bone_base, 0, 0, i0, 0], nrows=2, usn=1)
+        for key, start, end, vids in glist:
+            row1 = [0, 0, 0, 0]
+            for k, b in enumerate(key):
+                row1[k] = bone_base + 4 * slot_of[b]
+            emit_unpack(0, 4, [0, 0, start, end] + row1, nrows=2, usn=1)
+            nweights = 0 if len(key) == 1 else 2 * (len(key) - 1)
+            emit_unpack(0, 2, [len(vids), nweights], nrows=1, usn=1)
+        for key, start, end, vids in glist:
+            for v in vids:
+                a = vaddr[v]
+                emit_unpack(a, 3, qpos[v], usn=0)
+                emit_unpack(a + 1, 3, qnrm[v], usn=0)
+                wv = quant_weights(weights[v], key)
+                wv = wv + [0] * (4 - len(wv))
+                emit_unpack(a + 2, 4, wv, usn=1)
+                emit_unpack(a + 3, 4, [quv[v][0], quv[v][1], 0, 0], usn=0)
+        idx = []
+        for a, b, c in tris_c:
+            idx.extend([vaddr[a] | 0x8000, vaddr[b] | 0x8000, vaddr[c]])
+        pad_idx = vaddr[used[0]] | 0x8000
+        while len(idx) % 4:
+            idx.append(pad_idx)
+        at = i0
+        for start in range(0, len(idx), 64 * 4):
+            nr = min(64, (len(idx) - start) // 4)
+            emit_unpack(at, 4, idx[start:start + nr * 4], nrows=nr, usn=1)
+            at += nr
+        hdr = bytearray(0xB0)
+        size = 0xB0 + len(stream)
+        pad = (-size) & 15
+        if pad:
+            stream.extend(b"\0" * pad)
+            size += pad
+        struct.pack_into("<I", hdr, 0x00, size)
+        struct.pack_into("<I", hdr, 0x10, len(idx))
+        struct.pack_into("<I", hdr, 0x1C, n1)
+        struct.pack_into("<I", hdr, 0x24, n2)
+        struct.pack_into("<I", hdr, 0x34, node_idx)
+        hdr[0x43] = cat & 0xFF
+        if 0x90 + 2 * (n1 + n2) > 0xB0:
+            raise RuntimeError("bone_list no cabe en cabecera de trozo")
+        struct.pack_into("<%dH" % (n1 + n2), hdr, 0x90, *bone_list)
+        return bytes(hdr) + bytes(stream)
+
+    chunks = []
+    for pno, tris_p in sorted(tri_by_piece.items()):
+        node_id, cat = inv_piece[pno]
+        node_idx = node_index.get(node_id, 0)
+        cur = []
+        cur_v = set()
+        cur_b = set()
+        for tri in tris_p:
+            new_v = cur_v | set(tri)
+            new_b = cur_b | {b for v in tri for b in weights[v].keys()}
+            nt = len(cur) + 1
+            nv_t = len(new_v)
+            if cur and (16 + 4 * nv_t + ((3 * nt + 3) // 4) > 1020 or
+                        nv_t > 190 or nt > 245 or len(new_b) > 16):
+                chunks.append(make_chunk(cur, node_idx, cat))
+                cur = []
+                cur_v = set()
+                cur_b = set()
+                new_v = set(tri)
+                new_b = {b for v in tri for b in weights[v].keys()}
+            cur.append(tri)
+            cur_v = new_v
+            cur_b = new_b
+        if cur:
+            chunks.append(make_chunk(cur, node_idx, cat))
+
+    out = bytearray(prefix)
+    for ch in chunks:
+        out.extend(ch)
+    struct.pack_into("<I", out, 0x20, len(chunks))
+    struct.pack_into("<I", out, 0x24, chunk0)
+    struct.pack_into("<I", out, 0x2C, len(out))
+    return bytes(out), {"chunks": len(chunks), "bytes": len(out),
+                        "max_raw_pos_err": float(np.max(np.abs(raw_pos - qpos))) if nv else 0.0}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--afs", required=True, help="0_text.afs de PS2")
@@ -644,10 +830,11 @@ def main():
     ap.add_argument("--ref-entry", type=int, help="entrada PSP de referencia")
     ap.add_argument("--ref-block", type=int, default=1, help="bloque PSP (1 = cuerpo LOD alto)")
     ap.add_argument("--ref-factor", type=float, default=1.0,
-                    help="multiplicador sobre los triangulos PSP de referencia (p. ej. 1.15)")
+                    help="multiplicador sobre los triangulos PSP de referencia (p. ej. 1.2)")
     ap.add_argument("--min-piece-ratio", type=float, default=0.35,
                     help="minimo de triangulos conservados por pieza (fraccion, 0.35)")
     ap.add_argument("--out-prefix", required=True, help="prefijo de los OBJ y el informe")
+    ap.add_argument("--vif-out", help="escribe tambien un bloque .vif reducido para vif.c")
     a = ap.parse_args()
 
     t0 = time.time()
@@ -697,6 +884,11 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(a.out_prefix)), exist_ok=True)
     write_obj(a.out_prefix + "_orig.obj", orig_world, orig_uv, orig_tris)
     write_obj(a.out_prefix + "_lod.obj", world, uv, tris)
+    vif_info = None
+    if a.vif_out:
+        vif_block, vif_info = encode_vif_block(block, mesh, world, uv, weights, tris, fpieces, mats)
+        with open(a.vif_out, "wb") as vo:
+            vo.write(vif_block)
 
     pp0 = defaultdict(int)
     for p in orig_fpieces:
@@ -726,6 +918,9 @@ def main():
                "max %.3f (%.2f%%) diag %.1f" % (
                    err["mean"], err["mean_pct"], err["p95"], err["p95_pct"],
                    err["p99"], err["p99_pct"], err["max"], err["max_pct"], err["diag"]))
+    if vif_info:
+        rep.append("VIF: %s (%d trozos, %d bytes, error redondeo raw pos %.3f)" % (
+            a.vif_out, vif_info["chunks"], vif_info["bytes"], vif_info["max_raw_pos_err"]))
     rep.append("pasos QEM: %d; rechazos: %s; tiempo %.1fs" % (
         getattr(mesh, "steps", 0), getattr(mesh, "rej", {}), time.time() - t0))
     txt = "\n".join(rep) + "\n"

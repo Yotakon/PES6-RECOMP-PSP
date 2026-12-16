@@ -34,11 +34,17 @@ triángulos del cuerpo PSP LOD1 (bloque 1) conservando forma, silueta, piezas y 
   nuevo se coloca en mundo y se reevalúa el error de superficie.
 - Objetivo: `--target-tris`, `--ratio` o `--ref-afs/--ref-entry/--ref-block/
   --ref-factor` (triángulos PSP × factor).
-- Salidas: `PREFIX_orig.obj`, `PREFIX_lod.obj` (pose de reposo, mundo) y
-  `PREFIX_reporte.txt` (conteos, islas, bbox y error por muestreo de superficie,
-  20 000 puntos, con media/p95/p99/máx).
+- Salidas: `PREFIX_orig.obj`, `PREFIX_lod.obj` (pose de reposo, mundo),
+  `PREFIX_reporte.txt` y, con `--vif-out FILE`, un **bloque VIF PS2 reducido**
+  cargable por `runtime/common/vif.c`.
+- **VIF de salida:** conserva cabecera del bloque original (nodos, tabla 1, tabla 2),
+  escribe trozos por pieza (`nodo,categoría`) con `bone_list` compacta (≤16 huesos),
+  un grupo por conjunto de huesos (≤4), vértices con pos/normal/pesos 12 bits (suma
+  4095)/UV, índices por triángulos con paridad ADC y `i0` de índices; invierte el
+  skinning de reposo para recalcular la posición raw (error de redondeo máx. 0,5
+  unidades int16). Límite de VU1 (1024 quadwords) respetado partiendo trozos.
 - Limitación actual: UV/normales se interpolan por vértice; las islas UV aún no se
-  separan por esquina, y no escribe todavía VIF/P6M con skin/SKEL para el juego.
+  separan por esquina.
 
 ## Resultados (host, 16/12/2026, objetivo 1,20× PSP LOD1)
 
@@ -67,9 +73,19 @@ triángulos del cuerpo PSP LOD1 (bloque 1) conservando forma, silueta, piezas y 
 - `p6m_view.c`: centrado por eje (antes sumaba X/Y/Z en `cx`) y sombreado sólido para
   materiales sin textura (`base_color` + luz).
 
+## Prueba de ida y vuelta VIF (16/12/2026)
+
+- `lod_decimate.py --vif-out body0996.vif` (objetivo 1,20× PSP): 2 017 triángulos,
+  74 trozos, 364 grupos, 2 229 vértices, 148 080 B; `test_vif` (vif.c) lo carga y
+  `decode_piece_vertices` recupera 72 piezas / 2 017 triángulos con el bbox del LOD.
+- `body1187.vif`: 2 125 triángulos, 59 trozos, 306 grupos, 1 826 vértices, 124 784 B;
+  carga y decodificación idénticas al LOD.
+- El nombre debe ser `bodyNNNN.vif` en `<mods>/<id>/models/` para que `vifmods.c` lo
+  asocie al modelo del kit; `ps2body.c` ya resuelve huesos/pesos desde `vif.h`.
+
 ## Siguiente
 
 1. Conservar islas UV por esquina (aristas de costura) y validar con textura.
-2. Emitir el resultado a P6M con `SKEL/SKIN`/pesos (o reencodificar VIF) y probar en el
-   juego; para caras/pelos P6M1+P6MF conservar morphs y `PART`.
+2. Probar `body0996.vif` / `body1187.vif` en el juego real (mods/models) y validar
+   silueta/skinning en partido; para caras/pelos P6M1+P6MF conservar morphs y `PART`.
 3. Probar más cuerpos y medir el presupuesto real en Android.

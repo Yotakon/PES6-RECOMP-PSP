@@ -1292,8 +1292,11 @@ en español y entendible para quien juega.
   medio 0,28 % diag, máx 1,87 %, 72/72 piezas); 1187 → 2 125 triángulos (33,7 %
   menos, error medio 0,25 %, máx 1,36 %, 57/57 piezas). Previa en
   `build/lod_test/preview_body996.png` y `preview_body1187.png`. Doc
-  `docs/63-lod-ps2.md`. Pendiente: islas UV, exportar a P6M con SKIN/SKEL/VIF y
-  probar en el juego.
+  `docs/63-lod-ps2.md`. Pendiente: islas UV y probar en el juego.
+- `--vif-out FILE` escribe un bloque VIF PS2 reducido cargable por `vif.c`/`ps2body.c`
+  (cabecera original, trozos por pieza, bone_list compacta, pesos 12 bits, índices
+  ADC; cuerpo 996: 74 trozos/148 080 B, 1187: 59 trozos/124 784 B). Probado ida y
+  vuelta con `test_vif` y decodificador Python; falta probar en el juego real.
 - `p6m_view.c`: corregido el centrado (promedio por eje) y el modo sólido sin textura
   (ahora aplica `base_color` e iluminación).
 
