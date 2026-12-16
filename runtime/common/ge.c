@@ -2079,7 +2079,11 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->atest = 1; c->atest_func = 7; c->atest_ref = m->atest_ref ? m->atest_ref : 0x80; c->atest_mask = 0xFF;
         c->blend = m->blend ? 1 : 0;    /* capas de estadio con alfa real: mezcla; el resto, opaco */
         if (m->blend) { c->blend_eq = 0; c->blend_a = 2; c->blend_b = 3; c->zwrite = 0; }
-        if (m->line_layer) c->linear = 1;  /* bordes suaves del atlas de lineas */
+        if (m->line_layer) {
+            c->linear = 1;                 /* PS2: filtrado bilineal en las lineas */
+            c->ztest = 0;                  /* PS2: ZTST=ALWAYS, no compite con el cesped */
+            c->zwrite = 0;
+        }
         /* the mesh's own atlas (RGBA texels, not the game's format) */
         c->tex.repl = m->px;
         c->tex.hd = NULL;
@@ -2248,7 +2252,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                     const float *d = m->morph + ((size_t)t * m->nv + i) * 3;
                     for (int a = 0; a < 3; a++) q[a] += g_morph_w[t] * d[a];
                 }
-                if (m->line_layer) q[1] -= 0.08f;   /* evita z-fighting con el cesped coplanar */
                 const float x = g_mesh_swap ? q[2] : q[0], y = q[1], z = g_mesh_swap ? q[0] : q[2];
                 const float y1 = y * cx - z * sx_, z1 = y * sx_ + z * cx;
                 const float x2 = x * cy + z1 * sy_, z2 = -x * sy_ + z1 * cy;
