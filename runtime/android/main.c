@@ -2374,8 +2374,10 @@ static void on_vblank(void) {
         pes6_audio_set_sink(0);
         if (g_audio) AAudioStream_requestPause(g_audio);
         fprintf(stderr, "[android] paused\n");
+        fflush(stderr);
         while (g_paused || g_surf == EGL_NO_SURFACE) pump_events(250);
         fprintf(stderr, "[android] resumed\n");
+        fflush(stderr);
         if (g_audio && AAudioStream_requestStart(g_audio) != AAUDIO_OK) atomic_store(&g_audio_lost, 1);
         pes6_audio_set_sink(1);
         psp_threadman_set_realtime(1);
@@ -2391,6 +2393,7 @@ static void on_vblank(void) {
     static int32_t shown_id = -1;
     static int slow_log = -1;
     if (slow_log < 0) slow_log = getenv("PES6_SLOW_LOG") != NULL;
+    static unsigned slow_shown, slow_dropped;
     static uint64_t show_wall, show_cpu;         /* PES6_SLOW_LOG: spent presenting, since the last game frame */
     const int touched = g_touch_buttons != shown_touch || g_stick_x != shown_sx || g_stick_y != shown_sy ||
                         g_stick_id != shown_id;
@@ -2422,11 +2425,17 @@ static void on_vblank(void) {
             const double ge_wait = (double)(waited - waited0) / 1e6;
             static int slow_ms = -1;
             if (slow_ms < 0) { const char *v = getenv("PES6_SLOW_MS"); slow_ms = v && *v ? atoi(v) : 40; }
-            if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u)
-                fprintf(stderr, "[slow] %.1f ms: game %.1f, waiting for the GE %.1f, present cpu %.1f, present blocked %.1f, other %.1f, GE thread busy %.1f (scene %u frame %u)\n",
-                        all_wall / 1e6, (double)(all_cpu - show_cpu) / 1e6, ge_wait, show_cpu / 1e6, (double)(show_wall - show_cpu) / 1e6,
-                        ((double)all_wall - (double)all_cpu - ((double)show_wall - (double)show_cpu)) / 1e6 - ge_wait,
-                        (double)(ge_cpu - ge_cpu0) / 1e6, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME));
+            if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u) {
+                /* Como maximo 12 lineas por ventana de 5 s: un log por cuadro en almacenamiento lento
+                 * realimentaba los tirones (cada write del hilo del juego o del GE bloqueaba el cuadro). */
+                if (slow_shown < 12) {
+                    slow_shown++;
+                    fprintf(stderr, "[slow] %.1f ms: game %.1f, waiting for the GE %.1f, present cpu %.1f, present blocked %.1f, other %.1f, GE thread busy %.1f (scene %u frame %u)\n",
+                            all_wall / 1e6, (double)(all_cpu - show_cpu) / 1e6, ge_wait, show_cpu / 1e6, (double)(show_wall - show_cpu) / 1e6,
+                            ((double)all_wall - (double)all_cpu - ((double)show_wall - (double)show_cpu)) / 1e6 - ge_wait,
+                            (double)(ge_cpu - ge_cpu0) / 1e6, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME));
+                } else slow_dropped++;
+            }
             /* A frame this late held the guest: keep a deeper audio cushion for a while, so the ring
              * does not run dry while it catches up (the crackle without a visible drop). */
             if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u) pes6_audio_boost(2);
@@ -2503,10 +2512,13 @@ static void on_vblank(void) {
         const unsigned dry = pes6_audio_underruns();
         if (dry != dry0) fprintf(stderr, "[audio] %u cuts (a channel ran dry)\n", dry - dry0);
         dry0 = dry;
+        if (slow_dropped) { fprintf(stderr, "[slow] %u more omitted\n", slow_dropped); slow_dropped = 0; }
+        slow_shown = 0;
         ge_cpu0 = ge_cpu; ge_wait0 = ge_wait;
         g_worst_ms = g_hitches = 0;
         last = now;
         last_flips = flips;
+        fflush(stderr);                       /* una escritura cada 5 s, no una por linea/cuadro */
     }
 }
 
@@ -3744,7 +3756,8 @@ void android_main(struct android_app *app) {
         snprintf(prev, sizeof prev, "%s/pes6_anterior.log", dir);
         rename(path, prev);
     }
-    if (freopen(path, "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
+    static char logbuf[1 << 16];
+    if (freopen(path, "w", stderr)) setvbuf(stderr, logbuf, _IOFBF, sizeof logbuf);
     pes6_crash_init();                           /* una señal fatal deja la pila en pes6.log */
     pes6_watchdog_init(&g_frames);               /* y un bloqueo de 3 s, la pila de cada hilo */
     LOGI("data directory: %s", dir);
