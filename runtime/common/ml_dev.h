@@ -80,10 +80,11 @@ int pes6_ml_dev_develops(int stat);
  * abilities lose a quarter of a decline. */
 int pes6_ml_dev_curve_at(int curve, int age, int stat);
 
-/* One match of a player of the user's squad (0xAF5910): 10 hundredths per ability, one more
- * for being among his three best, one for a win and 1..3 for a rating of 60/65/70, a
- * quarter of that bonus above 94. rating 0 = no rating, no bonus. */
-void pes6_ml_dev_match(pes6_ml_dev *r, int keeper, int rating, int won);
+/* One match of a player of the user's squad (0xAF5910): on PS2 states 0x1C/0x20 also adds a
+ * 44th of the positive curve (doubled in week 1), then 10 hundredths per ability, one more for
+ * being among his three best, one for a win and 1..3 for a rating of 60/65/70, a quarter above
+ * 94. rating 0 = no rating, no bonus. */
+void pes6_ml_dev_match(pes6_ml_dev *r, int keeper, int rating, int won, int week);
 
 /* One league week of a player of the user's squad (0xAF3C70): a 44th of his curve. */
 void pes6_ml_dev_week(pes6_ml_dev *r, int keeper, int week);

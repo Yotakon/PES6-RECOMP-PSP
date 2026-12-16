@@ -21,6 +21,9 @@ anterior de este documento se basaba en ellos.
 - Plantilla propia: hasta 37 registros de 50 B (`id`, marca, 23 × `s16` en centésimas).
 - Se desarrollan 23 cualidades: todas menos agilidad, agresividad y mentalidad. Portero solo en porteros.
 - Por partido: +10 fijo; +1 si está entre sus 3 mejores, +1 si gana, +1/+2/+3 con nota 60/65/70.
+  Además, en los estados de partido `0x1C`/`0x20` (`0x226710`, leído por `AF5910`) suma la curva
+  positiva/44 (×0,25 si la cualidad ya está en 95+), y la duplica si la semana es la 1
+  (`0x229DF0()+3`); el trabajo semanal no vuelve a sumarla en semanas con partido de liga.
 - Curva del jugador: byte `+0x22` de su registro de 72 B, que es `+0x56` de la base de la PSP (sus
   valores van de 1 a 255).
 - Declive: las cualidades técnicas pierden un cuarto de la curva; las físicas, todo.

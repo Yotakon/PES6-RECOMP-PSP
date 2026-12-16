@@ -392,7 +392,9 @@ static void after_match(void) {
         if (id < ML_IDS) g_mine[id] = 1;
         sync_player(root, r, p, id);
         set_squad(root, r, p, id, 1);      /* before adding: joining resets the accumulators */
-        pes6_ml_dev_match(r, (p->position >> 4) == 0, rating, g_goals_team[us] > g_goals_team[them]);
+        pes6_ml_dev_match(r, (p->position >> 4) == 0, rating,
+                          g_goals_team[us] > g_goals_team[them],
+                          root ? psp_read8(root + ML_WEEK) : 0);
         write_stats(root, r, p);
         if (g_last_n < MAX_PLAYED) g_last[g_last_n++] = id;
         if (g_rows_n < MAX_PLAYED) {

@@ -235,7 +235,7 @@ void pes6_ml_other_target(const pes6_ml_dev *r, int acc, int years, int week, in
     }
 }
 
-void pes6_ml_dev_match(pes6_ml_dev *r, int keeper, int rating, int won) {
+void pes6_ml_dev_match(pes6_ml_dev *r, int keeper, int rating, int won, int week) {
     if (!r) return;
     uint8_t now[PES6_ML_STATS];
     pes6_ml_dev_target(r, now);
@@ -256,9 +256,22 @@ void pes6_ml_dev_match(pes6_ml_dev *r, int keeper, int rating, int won) {
     for (int i = 0; i < PES6_ML_STATS; i++) {
         if (!pes6_ml_dev_develops(i) || (i == PES6_ML_KEEPING && !keeper)) continue;
         if (now[i] >= 99) continue;
+        int acc = r->acc[i];
+        /* AF5910: on states 0x1C/0x20 (official ML matches) adds the curve growth of a
+         * week too, then the match bonus. Week 1 counts the curve twice on PS2 as well. */
+        const int c = pes6_ml_dev_curve_at(r->curve, r->age, i);
+        if (c > 0) {
+            const double f = now[i] >= 95 ? 0.25 : 1.0;
+            double raw = (c / 44.0) * f;
+            const int s18 = r->base[i] * 100 + ((acc % 100 + 100) % 100) + (int)raw;
+            if (s18 >= 9901) raw -= (s18 - 9900);
+            const int gain = (int)(raw + 0.5);
+            acc += gain;
+            if (week == 1) acc += gain;
+        }
         int bonus = rating ? best[i] + (won != 0) + score : 0;
         if (now[i] >= 95) bonus /= 4;
-        r->acc[i] = (int16_t)clamp_acc(r->acc[i] + 10 + bonus);
+        r->acc[i] = (int16_t)clamp_acc(acc + 10 + bonus);
     }
 }
 
