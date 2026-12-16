@@ -90,7 +90,6 @@ add_executable(pes6
     ../common/kserv.c
     ../common/balls.c
     ../common/stadiums.c
-    ../common/ps2stad.c
     ../common/weather.c
     ../common/balltex.c
     ../common/ball3d.c

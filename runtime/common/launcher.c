@@ -2511,7 +2511,6 @@ static const char *conv_name(int t) {
     switch (t) {
     case PES6_CONV_PCFACE: return L("PC faces and hair", "Caras y pelos PC");
     case PES6_CONV_PCBALL: return L("PC balls", "Balones PC");
-    case PES6_CONV_PS2STAD:return L("PS2 stadiums", "Estadios PS2");
     default: return "";
     }
 }

@@ -20,11 +20,11 @@ con la camara del juego; falta probarlo en el dispositivo.
   - Se latchea la matriz `world` del estadio; en los cuadros siguientes se omite la
     geometria estatica no skinned del juego que usa esa misma matriz para no duplicar el
     estadio (`PES6_P6_NATIVE=0` desactiva la ruta nativa en `stadiums.c`).
-- `stadiums.c`: si el estadio PS2 elegido tiene `P6PAK_ID_MESH(ps2idx, 8)` en `assets`,
-  no se convierte ni se sirve como PSP: restaura el `9583` original de la tabla del juego,
-  llama a `pes6_p6mesh_select(ps2idx)` y el GE carga/dibuja el estadio nativo en el primer
-  cuadro de escena 8 (match), 14 (entrenamiento) o 12 (demo). Si no hay pack, sigue el
-  camino anterior de conversion PS2->PSP.
+- `stadiums.c`: el selector lista los estadios nativos presentes en `assets` (los que tienen
+  `P6PAK_ID_MESH(ps2idx, 8)`) y los mods PSP de `mods/stadiums`. Al elegir un estadio nativo
+  restaura el `9583` original de la tabla del juego, llama a `pes6_p6mesh_select(ps2idx)` y el
+  GE carga/dibuja el estadio en el primer cuadro de escena 8 (match), 14 (entrenamiento) o
+  12 (demo). Ya no se convierte ningun estadio PS2 a PSP en el runtime.
 - `p6pak_read()` usa `pread()` (hilo del GE y del juego pueden leer a la vez sin compartir
   el puntero del `FILE*`).
 

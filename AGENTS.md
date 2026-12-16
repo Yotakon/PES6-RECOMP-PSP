@@ -1192,3 +1192,13 @@ en español y entendible para quien juega.
   entre hilos). Doc `docs/58-escena-nativa.md`.
 - Probado en host con Nou Camp: 47 entradas -> 84 mallas, 7767 tris, 32 texturas; falta
   prueba en dispositivo (seleccionar PS2 02 y entrar a partido) y texturas de publico/vallas.
+
+## Eliminada la conversion de estadios a PSP (15/12, noche)
+
+- Borrados `runtime/common/ps2stad.c|h` y `tools/ps2/ps2stad.c`; fuera de CMake Android/desktop.
+- `assetconv.c|h` y el menu `Datos > Conversion` ya solo convierten caras/pelos y balones de PC;
+  eliminado `PES6_CONV_PS2STAD` y todo el lector ISO/AFS de PS2 del runtime.
+- `stadiums.c` simplificado: mods PSP de `mods/stadiums` y estadios nativos P6PAK presentes en
+  `assets/`; ya no lee ISO/AFS de PS2 ni la plantilla 9583. Doc `docs/54` y `docs/58` actualizados.
+- CI: `emulador.yml` genera `data/stadiums.p6pak` (Nou Camp) desde `Ps2/0_text.afs` y
+  `tools/ci/emu_run.sh` lo sube a `assets/` con `last.txt` para probar el estadio nativo.

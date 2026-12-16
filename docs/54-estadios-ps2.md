@@ -88,3 +88,14 @@ teléfono: `Pro Evolution Soccer 6 (Spain).iso`, misma release):
   Stadium`) sale idéntico al convertido a mano (SHA-256 `2288e74c...`).
 - Si no hay ISO/AFS de PS2, se mantiene el respaldo de los 8 estadios PS2 que trae el
   `0_text.afs` de PSP.
+
+
+## Nota (15/12/2026, noche): eliminada la conversion a PSP
+
+- El runtime ya no convierte estadios PS2 a `stad1_main.bin` de PSP: se eliminaron
+  `runtime/common/ps2stad.c|h`, `tools/ps2/ps2stad.c`, la opcion `Estadios PS2` del menu
+  `Datos > Conversion` y el lector ISO/AFS de PS2 de `assetconv.c`.
+- Los estadios se importan offline con `tools/ps2/p6_import.py` a packs `P6PAK` en `assets/`
+  y el GE los dibuja de forma nativa (`p6mesh.c`, `docs/58-escena-nativa.md`). El selector
+  muestra solo los estadios nativos presentes en `assets` (mas los mods PSP de `mods/stadiums`).
+- `stadiums.c` ya no lee `PES6_PS2_ISO` ni la ISO de PS2 en tiempo de ejecucion.
