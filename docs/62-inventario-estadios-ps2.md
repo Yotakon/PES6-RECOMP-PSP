@@ -184,3 +184,10 @@ GE no mezcla alfa en las mallas de escena, asi que se dibujaban opacas (blanco o
   9/10 (vallas) con sus texturas existentes. El dump tambien confirma que 0x274f/0x2750
   (redes/banderines) los dibuja codigo del juego, no los modelos P6M2.
 - Prueba CI del estado corregido: ver `docs/58-escena-nativa.md` / artefacto del run.
+- **Prueba CI del estado corregido (run `49908553396`, main):** `[p6mesh] estadio 2: 31
+  mallas, 348 secciones, 4960 triangulos, 28 texturas`; escena 8 a ~25-36 fps en
+  SwiftShader. `t0150` (fondo de formacion) muestra gradas limpias con asientos azules y
+  vallas KONAMI, sin las superficies ruidosas que metia el fallback; `t0180` muestra el
+  circulo central y la linea media continuos y tenues, sin tramos cortados. El pack de
+  `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak` no cambia (52 entradas, SHA-256
+  `3c1e71e6...`).
