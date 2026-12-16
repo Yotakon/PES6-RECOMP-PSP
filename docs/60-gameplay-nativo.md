@@ -106,3 +106,24 @@ Para que PPSSPPHeadless cargue el cheat y el partido:
     `00C1D730/00C1DA40` devuelve 1/2 y la decisión PES 5 devuelve 1 inmediato).
   El hook se ejecuta en cada cuadro del partido (contador de llamadas subiendo) y el modo PES 5
   corre sin caídas.
+
+### Verificación nativa en emulador CI (16/12/2026, noche)
+
+Se añadió una autoprueba nativa activada solo con `PES6_REF_TEST=1` (en `runtime/common/referee.c`)
+y una modalidad `refp5=1` en `.github/workflows/emulador.yml` / `tools/ci/emu_run.sh` que sube
+`settings.txt` con `referee=1`, arranca un partido en el emulador Android x86_64 y exige
+`[refp5test] done PASS` en `pes6.log`. La autoprueba inyecta el mismo ticket tipo 3 que el cheat,
+comprueba la decisión PES 6 original, la decisión PES 5 normal, el caso de menos de 7 jugadores
+(`00C1DA40=1`) y reserva una tarjeta con `pes5_bdd160_book()`; restaura todo antes de continuar.
+
+Ejecución CI `49883359514` (`Emulador`, `refp5=1`, 11m39s): **success**. Líneas medidas en el
+emulador:
+
+```
+[gameplay] controls PS2, referee PES5
+[refp5test] pes6_code=3 pes5_code=3 pes5_short_code=1 card_ok=1 card_yellow=0->1 card_globals=1/0/0
+[refp5test] done PASS
+```
+
+Esto valida en el APK nativo (x86_64) la decisión PES 5, el caso de abandono por `00C1DA40` y la
+reserva de tarjeta con `08FAB6E8`/`08FAB4F8` sin caídas; no solo el cheat de PPSSPP.
