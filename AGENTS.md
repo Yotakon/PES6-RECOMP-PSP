@@ -1303,6 +1303,18 @@ en español y entendible para quien juega.
 - `p6m_view.c`: corregido el centrado (promedio por eje) y el modo sólido sin textura
   (ahora aplica `base_color` e iluminación).
 
+## VIF → P6M1, Etapa 1 (16/12)
+
+- Herramienta nueva `tools/ps2/vif_to_p6m1.py`: `hexdump` (offset + 16 B/fila + ASCII)
+  y `analyze` (parser VIF1 con STCYCL/OFFSET/BASE/ITOP/STMOD/MSCAL/MSCNT/STMASK/
+  STROW/STCOL/MPG/UNPACK, resumen por trozo, OBJ opcional con filtro `--obj-cats`).
+  No escribe P6M1 aún (Etapa 3): P6M1 según `docs/49` + `mesh.h|c` es cabecera 16 B
+  `"P6M1", v1, nv, nt` + vértices 32 B (x,y,z,u,v,nx,ny,nz) + triángulos 12 B u32,
+  rígido, sin jerarquía/huesos/material/textura; textura PNG/PAM externa y P6MF
+  morf aparte. Ambigüedades/cola/endianness/escala marcadas `TODO: VERIFICAR`.
+- Probado con `body0996_orig.vif` (1 585 v / 1 689 tri filtrados, bbox correcto) y con
+  `body0996.vif` reducido; doc `docs/65-vif-a-p6m1-etapa1.md`.
+
 ## GS dump de jugadores PS2 (16/12)
 
 - `tools/ps2/gsdump_inspect.py tex DUMP --tbp HEX --out PNG` extrae texturas de la VRAM
