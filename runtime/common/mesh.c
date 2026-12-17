@@ -2,6 +2,7 @@
 #include "mesh.h"
 
 #include "p6m.h"
+#include "p6m_import.h"
 #include "png.h"
 #include "playerlist.h"
 
@@ -17,65 +18,6 @@ typedef struct {
 } mesh_list;
 
 static mesh_list L;
-
-static unsigned char *read_all(const char *path, size_t *size) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
-    long n = ftell(f);
-    if (n < 16) { fclose(f); return NULL; }
-    rewind(f);
-    unsigned char *p = malloc((size_t)n);
-    if (!p || fread(p, 1, (size_t)n, f) != (size_t)n) { free(p); fclose(f); return NULL; }
-    fclose(f);
-    *size = (size_t)n;
-    return p;
-}
-
-/* <nombre>.morf junto al .mesh: "P6MF" u32 version=1, nverts, ngestos=15; por gesto u32 n y n veces
- * (u32 vertice, f32 dx, dy, dz) en las unidades de la malla. Detras, u32 n (lista antigua, n indices)
- * y "PART" con los triangulos de ojos, cuencas y boca. */
-static void load_morph(pes6_mesh *m) {
-    char path[600];
-    snprintf(path, sizeof path, "%s", m->path);
-    char *dot = strrchr(path, '.');
-    if (!dot) return;
-    snprintf(dot, sizeof path - (size_t)(dot - path), ".morf");
-    size_t size = 0;
-    unsigned char *d = read_all(path, &size);
-    if (!d) return;
-    uint32_t h[3] = { 0, 0, 0 };
-    if (size >= 16) memcpy(h, d + 4, 12);
-    float *out = NULL;
-    if (size >= 16 && !memcmp(d, "P6MF", 4) && h[0] == 1 && h[1] == m->nv && h[2] == PES6_MORPHS)
-        out = calloc((size_t)PES6_MORPHS * m->nv * 3, sizeof *out);
-    size_t at = 16;
-    for (int t = 0; out && t < PES6_MORPHS; t++) {
-        uint32_t n = 0;
-        if (at + 4 <= size) memcpy(&n, d + at, 4);
-        else { free(out); out = NULL; break; }
-        at += 4;
-        if (n > (size - at) / 16) { free(out); out = NULL; break; }
-        for (uint32_t i = 0; i < n; i++, at += 16) {
-            uint32_t v;
-            memcpy(&v, d + at, 4);
-            if (v < m->nv) memcpy(out + ((size_t)t * m->nv + v) * 3, d + at + 4, 12);
-        }
-    }
-    if (out && at + 4 <= size) {          /* lista antigua (se salta) y piezas */
-        uint32_t n = 0, part[3];
-        memcpy(&n, d + at, 4);
-        at += 4;
-        if (n <= (size - at) / 4 && size - at - (size_t)n * 4 >= 16 && !memcmp(d + at + (size_t)n * 4, "PART", 4)) {
-            memcpy(part, d + at + (size_t)n * 4 + 4, 12);
-            if (part[0] <= m->nt && part[1] <= m->nt - part[0] && part[2] <= m->nt - part[0] - part[1])
-                memcpy(m->part, part, 12);
-        }
-    }
-    free(d);
-    m->morph = out;
-    fprintf(stderr, out ? "[mesh] %s: gestos\n" : "[mesh] %s: .morf no valido\n", path);
-}
 
 static uint32_t *texture_cap(uint32_t *px, int tw, int th, int *w, int *h) {
     if (!px || tw <= 512 && th <= 512) { *w = tw; *h = th; return px; }
@@ -150,43 +92,17 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
 int pes6_mesh_load(const char *path, pes6_mesh *m) {
     memset(m, 0, sizeof *m);
     m->id = -1;
-    size_t size = 0;
-    unsigned char *d = read_all(path, &size);
-    if (!d) return -1;
-    int is_p6m = size >= 4 && !memcmp(d, "P6M ", 4);
-    if (is_p6m) {
-        p6m_model pm;
-        char err[128] = "";
-        int ok = 0;
-        if (p6m_model_load(d, size, &pm, err, sizeof err) == 0) {
-            if (fill_from_p6m(&pm, m) == 0) ok = 1;
-            else pes6_mesh_free(m);
-            p6m_model_free(&pm);
-        } else {
-            fprintf(stderr, "[mesh] %s: P6M invalido (%s)\n", path, err);
-        }
-        free(d);
-        if (!ok) return -1;
-    } else {
-        if (memcmp(d, "P6M1", 4) != 0) { free(d); return -1; }
-        uint32_t ver, nv, nt;
-        memcpy(&ver, d + 4, 4);
-        memcpy(&nv, d + 8, 4);
-        memcpy(&nt, d + 12, 4);
-        if (ver != 1 || nv == 0 || nt == 0 || 16 + (size_t)nv * 32 + (size_t)nt * 12 > size) {
-            free(d);
-            return -1;
-        }
-        m->v = malloc((size_t)nv * 8 * sizeof(float));
-        m->idx = malloc((size_t)nt * 3 * sizeof(uint32_t));
-        if (!m->v || !m->idx) { free(d); pes6_mesh_free(m); return -1; }
-        memcpy(m->v, d + 16, (size_t)nv * 32);
-        memcpy(m->idx, d + 16 + (size_t)nv * 32, (size_t)nt * 12);
-        m->nv = nv;
-        m->nt = nt;
-        free(d);
-        load_morph(m);
+    /* Un solo camino modular: p6m_import_file lee P6M nativo y migra P6M1
+     * (.mesh) + .morf (P6MF) sin un segundo lector P6M1 en mesh.c. */
+    p6m_model pm;
+    char err[128] = "";
+    if (p6m_import_file(path, &pm, err, sizeof err) != 0) {
+        if (err[0]) fprintf(stderr, "[mesh] %s: %s\n", path, err);
+        return -1;
     }
+    const int ok = fill_from_p6m(&pm, m) == 0;
+    p6m_model_free(&pm);
+    if (!ok) { pes6_mesh_free(m); return -1; }
     snprintf(m->path, sizeof m->path, "%s", path);
     {   /* <id>.p6m/.mesh -> id */
         const char *base = strrchr(path, '/');

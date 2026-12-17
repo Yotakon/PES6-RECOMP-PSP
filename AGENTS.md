@@ -1549,3 +1549,11 @@ en español y entendible para quien juega.
   de sombra/decal con mezcla alfa y deja de blanquear colores negros/descartar mascaras negras
   (0x2724/0x2717): estadio 2 = 38 mallas, 215 secciones, 5233 tris, 35 texturas; `p6m validate` y
   `p6_verify` PASS (WARN 0x2752). Doc `docs/69`.
+
+- **P6M Paso 2 — VIF completo por secciones PS2 y `mesh.c` con lector unico (17/12):**
+  `tools/ps2/vif_to_p6m.py` guarda `(node_id,cat)` por triángulo y emite una sección por
+  nodo/categoría PS2 (body0996 72 secciones, orig --cats 22; validate full PASS, render
+  idéntico al aplanado; `--no-rig` multi-sección usa FULL). `runtime/common/mesh.c` elimina
+  el parser P6M1 directo (`read_all`/`load_morph`) y carga con `p6m_import_file` (P6M o
+  P6M1 .mesh + .morf migrado); harness host `.mesh+.morf` vs `.p6m`: nv/nt/vértices/índices/
+  15 gestos/part idénticos, compila -Wall -Wextra. Doc `docs/71`.

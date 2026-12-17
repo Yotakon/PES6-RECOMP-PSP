@@ -541,6 +541,7 @@ def reconstruct_mesh(data, model, cat_filter=None):
     uvs_out = []
     skins_out = []
     faces_out = []
+    face_keys = []
     skin_default = norm_skin_weights([(0, 1.0)])
     global_base = 0
     bbox = [[float("inf")] * 3, [float("-inf")] * 3]
@@ -727,6 +728,8 @@ def reconstruct_mesh(data, model, cat_filter=None):
                 faces_out.append((global_base + seen_addr[ia],
                                   global_base + seen_addr[ib],
                                   global_base + seen_addr[ic]))
+                node = ch["node_id"] if ch["node_id"] >= 0 else ch["node_idx"]
+                face_keys.append((int(node), int(ch["cat"])))
                 run_tris += 1
         for vi, (p, nrm, uv) in enumerate(local_attrs):
             verts_out.append(p)
@@ -761,8 +764,9 @@ def reconstruct_mesh(data, model, cat_filter=None):
              "degenerate": degenerate, "normal_zero": normal_zero,
              "raw_normal_zero": raw_normal_zero, "fallback_weights": fallback_weights,
              "parity_runs": parity_runs, "skipped": dict(skipped)}
+    assert len(face_keys) == len(faces_out), "claves de seccion desalineadas"
     return {"verts": verts_out, "normals": normals_out, "uvs": uvs_out,
-            "skins": skins_out, "faces": faces_out, "stats": stats}
+            "skins": skins_out, "faces": faces_out, "face_keys": face_keys, "stats": stats}
 
 
 def print_mesh_stats(mesh):
@@ -851,14 +855,26 @@ def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True):
             vertices.append((p, n, uv))
     assert max_nlen_err < 1e-3, "P6M: normal no unitaria (err %.3g)" % max_nlen_err
     indices = []
-    for a, b, c in faces:
-        assert 0 <= a < nv and 0 <= b < nv and 0 <= c < nv, "P6M: indice fuera de rango"
-        assert a != b and b != c and a != c, "P6M: indice repetido"
-        indices.extend((a, b, c))
-    profile = P6M.PROFILE_FULL if bones else P6M.PROFILE_SIMPLE
-    m = dict(vertices=vertices, indices=indices,
-             sections=[P6M.section_default(node=8, cat=0, mat=0, first_index=0,
-                                           index_count=len(indices))],
+    sections = []
+    groups = {}
+    order = []
+    fkeys = mesh.get("face_keys") or [(8, 0)] * len(faces)
+    for f, key in zip(faces, fkeys):
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(f)
+    for node, cat in order:
+        first = len(indices)
+        for a, b, c in groups[(node, cat)]:
+            assert 0 <= a < nv and 0 <= b < nv and 0 <= c < nv, "P6M: indice fuera de rango"
+            assert a != b and b != c and a != c, "P6M: indice repetido"
+            indices.extend((a, b, c))
+        sections.append(P6M.section_default(node=node, cat=cat, mat=0, first_index=first,
+                                             index_count=len(indices) - first))
+    full = bool(bones or len(sections) > 1)
+    profile = P6M.PROFILE_FULL if full else P6M.PROFILE_SIMPLE
+    m = dict(vertices=vertices, indices=indices, sections=sections,
              materials=[P6M.mat_default()], textures=[], bones=bones,
              profile=profile, source=os.path.basename(outp))
     os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
@@ -877,8 +893,8 @@ def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True):
     for k in range(3):
         assert abs(fmin[k] - s["bbox"][0][k]) < 1e-2, "P6M: bbox min[%d] no coincide" % k
         assert abs(fmax[k] - s["bbox"][1][k]) < 1e-2, "P6M: bbox max[%d] no coincide" % k
-    print("P6M: %s (%d B, %d vertices, %d triangulos, perfil %s)" % (
-        outp, len(blob), nv, nt, "full" if bones else "simple"))
+    print("P6M: %s (%d B, %d vertices, %d triangulos, %d secciones, perfil %s)" % (
+        outp, len(blob), nv, nt, len(sections), "full" if full else "simple"))
     print("  indices=%d..%d max|len(nrm)-1|(f32)=%.2e" % (
         min(min(f) for f in faces), max(max(f) for f in faces), max_nlen_err))
     if bones:

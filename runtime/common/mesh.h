@@ -1,4 +1,4 @@
-/* PES6PORT — mallas del mod en contenedor propio P6M1 (caras/pelo de 2021).
+/* PES6PORT — mallas del mod en P6M nativo (caras/pelo); P6M1 .mesh se migra con p6m_import.
  *
  * Formato (ver docs/49-cara-2021-pes6.md):
  *   "P6M1" u32 version=1 u32 nverts u32 ntris

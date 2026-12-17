@@ -46,3 +46,17 @@ de compilar el lector P6PAK muerto (el importador de migración sigue en `p6m_im
 - ~~glTF/GLB: importar `skins`/`invBind`, morph targets y animaciones a `SKEL`/`MORPH`/`ANIM`~~ — hecho en `docs/72` (limitaciones alli).
 - Prueba A/B real en emulador/teléfono del estadio P6M con `[p6m]` y regenerar pack/estadio
   PSP con el fix de alfa `V4-8`.
+
+## Importación completa: secciones PS2 y lector único en `mesh.c` (17/12)
+
+- `vif_to_p6m.py` conserva ahora la estructura de trozos PS2: cada triángulo recuerda
+  `(node_id, cat)` de su trozo y el P6M se escribe con una sección por nodo/categoría
+  (índices agrupados, `node`/`cat` de PS2), en vez de aplanar todo en una sección `node=8`.
+  `body0996.vif` -> **72 secciones**; `body0996_orig.vif --cats ...` -> **22 secciones**;
+  ambos `validate --profile full` PASS y render idéntico píxel a píxel al P6M aplanado.
+  `--no-rig` con >1 sección usa perfil `FULL` (regla del validador).
+- `runtime/common/mesh.c` ya no tiene lector P6M1 propio (`read_all`/`load_morph`
+  eliminados): `pes6_mesh_load` llama a `p6m_import_file` (P6M nativo o P6M1 `.mesh` +
+  `.morf` P6MF como migración) y rellena `pes6_mesh` desde `p6m_model`. Prueba host:
+  `.mesh`+`.morf` migrado a `.p6m` y viceversa cargan igual (nv/nt, vértices, índices,
+  15 gestos, `part`); `mesh.c` compila con `-Wall -Wextra`.
