@@ -4,7 +4,8 @@
  * escribir P6M (docs/P6M_FORMAT.md). Versiones de PES y modelos propios:
  *   p6m   formato unico P6M (lector canonico)
  *   p6m1  P6M1 .mesh (+ .morf P6MF opcional), migracion caras/pelo/balones
- *   p6m2  P6M2 de P6PAK (estadios PS2 ya empaquetados)
+ *   p6m2  P6M2 suelto o de P6PAK (migracion; p6pak embebe sus P6TX)
+ *   p6pak P6PAK con una malla P6M2 y sus texturas P6TX (migracion)
  *   obj   Wavefront OBJ + MTL/PNG opcional
  *   gltf  glTF 2.0 (.gltf/.glb)
  *   fbx   reservado (pendiente; error claro)
@@ -22,6 +23,7 @@ typedef enum {
     P6M_FMT_P6M,
     P6M_FMT_P6M1,
     P6M_FMT_P6M2,
+    P6M_FMT_P6PAK,
     P6M_FMT_OBJ,
     P6M_FMT_GLTF,
     P6M_FMT_GLB,
@@ -44,5 +46,9 @@ p6m_format p6m_format_by_name(const char *name);
 /* Importa forzando formato (P6M_FMT_AUTO = detectar) al modelo canonico. */
 int p6m_import_file_as(const char *format, const char *path, p6m_model *m,
                        char *err, size_t errlen);
+/* Igual, pero para P6PAK permite elegir la entrada de malla por id. has_entry=0 usa la
+ * unica malla del pack (error claro si hay varias o ninguna). */
+int p6m_import_file_entry(const char *format, const char *path, uint32_t entry_id, int has_entry,
+                          p6m_model *m, char *err, size_t errlen);
 
 #endif

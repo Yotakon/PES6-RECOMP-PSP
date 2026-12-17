@@ -82,13 +82,13 @@ jobs:
           for i in $(seq 996 1144); do cp /tmp/ps2/out/$i.bin fork/data/ps2models/body$(printf %04d $i).vif; done
           ls fork/data/ps2models | wc -l
 
-      - name: Pack P6PAK de estadio PS2
+      - name: Modelos P6M de estadio PS2
         env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
         run: |
           set -euo pipefail
           mkdir -p /tmp/ps2 fork/data
           gh release download Ps2 --pattern 0_text.afs --dir /tmp/ps2 -R Yotakon/PES-PSP --clobber
-          python3 fork/tools/ps2/p6_import.py stadiums /tmp/ps2/0_text.afs fork/data/stadiums.p6pak --stadium 2 --psp-template fork/data/pes6.iso
+          python3 fork/tools/ps2/p6_import.py stadiums /tmp/ps2/0_text.afs fork/data/stadiums_p6m --stadium 2 --psp-template fork/data/pes6.iso
 
       - name: Cache del C emitido y los overlays
         id: gencache

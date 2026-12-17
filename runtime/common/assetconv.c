@@ -92,7 +92,7 @@ static int scan_tree(const char *root, const char *rel, int depth, char ***bins,
     return 1;
 }
 
-/* Copia un map.txt cambiando .bin por .mesh cuando el .mesh ya existe en la salida. */
+/* Copia un map.txt cambiando .bin por .p6m cuando el .p6m ya existe en la salida. */
 static void copy_map_file(const char *in_file, const char *out_file) {
     FILE *in = fopen(in_file, "rb");
     if (!in) return;
@@ -118,12 +118,12 @@ static void copy_map_file(const char *in_file, const char *out_file) {
                 char name[512], full[1200];
                 snprintf(name, sizeof name, "%.*s", (int)(dot - start), start);
                 for (char *c = name; *c; c++) if (*c == '\\') *c = '/';
-                if (outdir[0]) snprintf(full, sizeof full, "%s/%s.mesh", outdir, name);
-                else snprintf(full, sizeof full, "%s.mesh", name);
+                if (outdir[0]) snprintf(full, sizeof full, "%s/%s.p6m", outdir, name);
+                else snprintf(full, sizeof full, "%s.p6m", name);
                 FILE *t = fopen(full, "rb");
                 if (t) {
                     fclose(t);
-                    fprintf(out, "%.*s.mesh%s", (int)(dot - line), line, dot + 4);
+                    fprintf(out, "%.*s.p6m%s", (int)(dot - line), line, dot + 4);
                     continue;
                 }
             }
@@ -176,7 +176,7 @@ int pes6_conv_step(pes6_conv_job *j) {
             const char *nm = strrchr(inpath, '/');
             snprintf(j->msg, sizeof j->msg, "%s: %s", nm ? nm + 1 : inpath, r > 0 ? "ok" : "no convertido");
         } else {
-            snprintf(outbase + bl - 4, 8, ".mesh");
+            snprintf(outbase + bl - 4, 8, ".p6m");
             mkdir_parent(outbase);
             int r = pes6_pcball_convert_bin(inpath, outbase);
             if (r > 0) j->done++; else if (r < 0) j->failed++; else j->skipped++;

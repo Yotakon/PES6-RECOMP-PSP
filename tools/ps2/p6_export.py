@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Exporta un estadio P6M2 (P6PAK) o el VIF original de PS2 a OBJ o GLB/glTF binario para ver su forma.
+"""Exporta un modelo P6M (o un estadio PS2 convertido al vuelo a P6M) a OBJ o GLB/glTF.
 
 Uso:
-  p6_export.py pack PACK.p6pak SALIDA.{obj|glb} --stadium N [--slot 8|all|8,11,9,10] [--y-up] [--no-sky] [--no-textures]
-  p6_export.py ps2  FUENTE(AFS/ISO) SALIDA.{obj|glb} --stadium N [--slot 8|all|8,11,9,10] [--y-up] [--no-sky] [--no-textures]
+  p6_export.py p6m MODELO.p6m SALIDA.{obj|glb} [--y-up] [--no-textures] [--runtime]
+  p6_export.py ps2 FUENTE(AFS/ISO) SALIDA.{obj|glb} --stadium N [--slot 8|all|8,11,9,10]
+               [--y-up] [--no-textures] [--no-sky] [--runtime]
 
-El formato de salida se deduce de la extensión (.glb = glTF 2.0 binario, .obj = Wavefront OBJ + MTL + PNG).
-Las coordenadas de P6M2 se exportan tal cual (sin transformar) por defecto para comparar con el original;
-con --y-up se invierte Y (posicion y normal) y el orden de las caras para verlo derecho en visores glTF/P6M.
-Con --slot 8 se exporta el modelo principal; 11 = modelos auxiliares base+9; all = todos los slots;
-tambien acepta una lista separada por comas (p. ej. 8,11,9,10).
+El formato de salida se deduce de la extension (.glb = glTF 2.0 binario, .obj = OBJ + MTL + PNG).
+Los datos P6M se exportan tal cual (sin transformar) por defecto; --y-up invierte Y y el orden
+de caras para visores glTF/P6M. El comando `ps2` reconstruye primero los modelos P6M en memoria
+con p6_import (mismo camino que la conversion a .p6m).
 """
 import argparse
 import json
@@ -18,11 +18,10 @@ import struct
 import sys
 import zlib
 
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
+import p6m_lib as L  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import p6_import as imp  # noqa: E402
-
-MAGIC_PAK_BYTES = b"P6PK"
-TYPE_TEX, TYPE_MESH = 1, 2
 
 
 def png_bytes(rgba, w, h):
@@ -34,66 +33,8 @@ def png_bytes(rgba, w, h):
 
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
             chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
-
-
-def decode_p6tx(bl):
-    if len(bl) < 32 or bl[:4] != b"P6TX":
-        return None
-    ver, w, h, fmt, flags, npal, res = struct.unpack_from("<7I", bl, 4)
-    if not w or not h or w > 4096 or h > 4096 or fmt not in (4, 8):
-        return None
-    pal = bl[32:32 + npal * 4]
-    px = bl[32 + npal * 4:]
-    out = bytearray(w * h * 4)
-    for i in range(w * h):
-        if fmt == 4:
-            b = px[i >> 1]
-            ci = (b >> 4) if (i & 1) else (b & 15)
-        else:
-            ci = px[i] if i < len(px) else 0
-        if ci >= npal:
-            ci = 0
-        out[4 * i:4 * i + 4] = pal[4 * ci:4 * ci + 4]
-    return w, h, bytes(out)
-
-
-def parse_p6m2(bl):
-    """-> dict(verts=[(x,y,z,nx,ny,nz,u,v)], tris=[(a,b,c)], secs=[dict]); raises."""
-    if len(bl) < 32 or bl[:4] != b"P6M2":
-        raise ValueError("no es P6M2")
-    ver, nv, nt, ns, flags, nbones, res = struct.unpack_from("<7I", bl, 4)
-    need = 32 + nv * 48 + nt * 12 + ns * 32
-    if need > len(bl):
-        raise ValueError("P6M2 corto")
-    at = 32
-    verts = []
-    for _ in range(nv):
-        x, y, z, nx, ny, nz, u, v = struct.unpack_from("<8f", bl, at)
-        verts.append((x, y, z, nx, ny, nz, u, v))
-        at += 48
-    idx = struct.unpack_from("<%dI" % (nt * 3), bl, at)
-    at += nt * 12
-    secs = []
-    for _ in range(ns):
-        node, cat, tex, first, count, fl, s34, s40 = struct.unpack_from("<8I", bl, at)
-        secs.append(dict(node=node, cat=cat, tex=tex, first=first, count=count, flags=fl, src34=s34, src40=s40))
-        at += 32
-    return dict(verts=verts, tris=[(idx[3 * i], idx[3 * i + 1], idx[3 * i + 2]) for i in range(nt)], secs=secs)
-
-
-def read_p6pak(path):
-    d = open(path, "rb").read()
-    if len(d) < 16 or d[:4] != MAGIC_PAK_BYTES:
-        raise ValueError("no es P6PAK")
-    ver, n, _ = struct.unpack_from("<3I", d, 4)
-    entries = {}
-    for i in range(n):
-        ident, typ, flags, off, size, crc, v, res = struct.unpack_from("<8I", d, 16 + 32 * i)
-        entries[ident] = (typ, d[off:off + size])
-    return entries
 
 
 def slot_list(slot):
@@ -113,140 +54,109 @@ def flip_scene_y(scene):
         g["faces"] = [(a, c, b) for a, b, c in g["faces"]]
 
 
-def scene_add_mesh(scene, mesh, name, tex_map, skip_sky=False, runtime=False):
-    """Añade un P6M2 parseado a la escena y agrupa sus triángulos por textura."""
+def material_tex_id(mat):
+    """Recupera el id PS2 de textura del nombre convencional `tex_<id>` (MATL no guarda ID)."""
+    if not mat:
+        return 0
+    name = mat.get("name", "")
+    if name.startswith("tex_"):
+        try:
+            return int(name[4:], 16)
+        except ValueError:
+            pass
+    return int(mat.get("tex_id", 0))
+
+
+def scene_from_model(scene, model, name, skip_sky=False, load_textures=True, runtime=False):
+    """Anade un modelo P6M (dict de p6m_lib) a la escena de exportacion."""
     base = len(scene["verts"])
-    scene["verts"].extend(mesh["verts"])
+    for v in model["vertices"]:
+        p, n, uv = v[0], v[1], v[2]
+        scene["verts"].append((p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1]))
+    mats, texs = model["materials"], model["textures"]
+    indices = model["indices"]
     groups = {}
-    for s in mesh["secs"]:
-        tex = s["tex"]
-        tid = tex & 0xFFFFFF
+    for sec in model["sections"]:
+        mi = sec["mat"]
+        mat = mats[mi] if mi < len(mats) else None
+        tid = material_tex_id(mat) & 0x00FFFFFF
         if skip_sky and tid == 0x2718:
             continue
-        if runtime and (s["flags"] & 1):
+        if runtime and (sec["flags"] & 1):
             continue
-        if runtime and tid not in tex_map:
+        if runtime and (mat is None or mat["tex"] < 0 or mat["tex"] >= len(texs)):
             continue
-        first, count = s["first"], s["count"]
-        if first >= len(mesh["tris"]) * 3:
-            continue
-        ng = max(0, count // 3)
-        g = groups.setdefault(tid, {"name": "%s_%04x" % (name, tid), "tex": tid, "faces": []})
-        for k in range(ng):
+        key = mi
+        if key not in groups:
+            groups[key] = {"name": "%s_%s" % (name, mat["name"] if mat else key), "tex": key, "faces": []}
+        g = groups[key]
+        first, count = sec["first_index"], sec["index_count"]
+        for k in range(count // 3):
             off = first + 3 * k
-            if off + 3 > len(mesh["tris"]) * 3:
+            if off + 3 > len(indices):
                 break
-            t = mesh["tris"][off // 3]
-            g["faces"].append(tuple(base + q for q in t))
+            g["faces"].append(tuple(base + indices[off + q] for q in range(3)))
+    groups = {k: g for k, g in groups.items() if g["faces"]}
     if groups:
         scene["groups"].extend(groups.values())
-        for tid, g in groups.items():
-            if tid not in scene["textures"] and tid in tex_map:
-                scene["textures"][tid] = tex_map[tid]
-    scene["parts"].append((name, groups))
+        if load_textures:
+            for mi, mat in enumerate(mats):
+                ti = mat["tex"]
+                if mi in groups and 0 <= ti < len(texs):
+                    t = texs[ti]
+                    scene["textures"][mi] = (t["w"], t["h"], t["rgba"])
+        scene["parts"].append((name, groups))
 
 
-def load_pack_scene(pack, stadium, slots, skip_sky=False, load_textures=True, runtime=False):
-    entries = read_p6pak(pack)
+def load_p6m_scene(path, skip_sky=False, load_textures=True, runtime=False):
+    model = L.read_p6m_file(path)
     scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
-    tex_map = {}
-    if load_textures:
-        for ident, (typ, bl) in entries.items():
-            if typ == TYPE_TEX:
-                img = decode_p6tx(bl)
-                if img:
-                    tex_map[ident & 0xFFFFFF] = img
-    for slot in slots:
-        ident = (TYPE_MESH << 24) | ((stadium & 0xFF) << 8) | (slot & 0xFF)
-        if ident not in entries:
-            continue
-        typ, bl = entries[ident]
-        if typ != TYPE_MESH:
-            continue
-        m = parse_p6m2(bl)
-        scene_add_mesh(scene, m, "slot%02d" % slot, tex_map, skip_sky, runtime)
+    scene_from_model(scene, model, os.path.basename(path), skip_sky, load_textures, runtime)
     return scene
 
 
 def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True, runtime=False):
     src = imp.Ps2Source(source)
     base = imp.PS2_GROUP[stadium * 6]
-    scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
-    tex_map = {}
-    if load_textures:
-        for shid, shtx in imp.shared_textures(src).items():
-            img = decode_p6tx(shtx)
-            if img:
-                tex_map[shid & 0xFFFFFF] = img
-    all_slots = slots if isinstance(slots, list) else slot_list(slots)
-    # texturas del paquete principal (tambien las usan publico/vallas/base+9)
+    want = set(slots)
     raw_main = src.entry(base + 8)
-    if load_textures:
-        for ident, txbytes in imp.textures_from_package(raw_main).items():
-            img = decode_p6tx(txbytes)
-            if img:
-                tex_map[ident & 0xFFFFFF] = img
-    # raiz principal (slot 8)
-    if 8 in all_slots:
-        raw = raw_main
-        # usar el mismo decodificador VIF->P6M2 pero conservando modelos como grupos
-        models = imp.models_from_package(raw)
-        if models:
-            # separar por modelo original: reconstruimos un P6M2 por modelo
-            for mi, mod in enumerate(models):
-                if skip_sky and mi == 0:
-                    continue
-                p6 = imp.mesh_from_models([mod], stadium, 8)
-                if not p6:
-                    continue
-                m = parse_p6m2(p6)
-                scene_add_mesh(scene, m, "main_model%02d" % mi, tex_map, skip_sky, runtime)
-    # modelos auxiliares base+9 (slot 11)
-    if 11 in all_slots:
-        raw = src.entry(base + 9)
-        models = imp.models_from_package(raw)
-        if load_textures:
-            tx9 = imp.textures_from_package(raw)
-            for ident, txbytes in tx9.items():
-                img = decode_p6tx(txbytes)
-                if img and (ident & 0xFFFFFF) not in tex_map:
-                    tex_map[ident & 0xFFFFFF] = img
-        for mi, mod in enumerate(models):
-            p6 = imp.mesh_from_models([mod], stadium, 11)
-            if not p6:
+    texs = imp.textures_from_package(raw_main)
+    raw9 = src.entry(base + 9)
+    texs.update(imp.textures_from_package(raw9))
+    geoms = []
+    if 8 in want:
+        g = imp.geom_from_models(imp.models_from_package(raw_main), 8, skip_sky=skip_sky)
+        if g:
+            geoms.append((8, g))
+    if 11 in want:
+        g = imp.geom_from_models(imp.models_from_package(raw9), 11, skip_sky=skip_sky)
+        if g:
+            geoms.append((11, g))
+    for slot in range(8):
+        if slot not in want:
+            continue
+        pub = imp.models_from_public(src.entry(base + slot))
+        g = imp.geom_from_models(pub, slot, skip_sky=skip_sky) if pub else None
+        if g:
+            geoms.append((slot, g))
+    if 9 in want or 10 in want:
+        val = imp.models_from_adboards(src.entry(base + 10))
+        for i, mod in enumerate(val[:2]):
+            slot = 9 + i
+            if slot not in want:
                 continue
-            m = parse_p6m2(p6)
-            scene_add_mesh(scene, m, "extra9_model%02d" % mi, tex_map, skip_sky)
-    # publico slots 0..7
-    for slot in all_slots:
-        if not (0 <= slot <= 7):
-            continue
-        raw = src.entry(base + slot)
-        if not raw:
-            continue
-        models = imp.models_from_public(raw)
-        if not models:
-            continue
-        p6 = imp.mesh_from_models(models, stadium, slot)
-        if not p6:
-            continue
-        m = parse_p6m2(p6)
-        scene_add_mesh(scene, m, "pub%02d" % slot, tex_map, skip_sky, runtime)
-    # vallas: entrada base+10 -> modelos 0,1 a slots 9,10
-    if 9 in all_slots or 10 in all_slots:
-        raw = src.entry(base + 10)
-        if raw:
-            models = imp.models_from_adboards(raw)
-            for i, mod in enumerate(models[:2]):
-                slot = 9 + i
-                if slot not in all_slots:
-                    continue
-                # vallas: usar todas las texturas del paquete principal si faltan
-                p6 = imp.mesh_from_models([mod], stadium, slot)
-                if p6:
-                    m = parse_p6m2(p6)
-                    scene_add_mesh(scene, m, "val%02d" % slot, tex_map, skip_sky, runtime)
+            g = imp.geom_from_models([mod], slot, skip_sky=skip_sky)
+            if g:
+                geoms.append((slot, g))
+    refs = {sec["tex_id"] & 0x00FFFFFF for _, g in geoms for sec in g["sections"]}
+    if refs - set(texs):
+        texs.update(imp.shared_textures(src))
     src.close()
+    scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
+    for slot, geom in geoms:
+        model = imp.model_from_geom(geom, slot, {t: texs[t] for t in refs if t in texs},
+                                    source="%s stadium=%02d slot=%02d" % (source, stadium, slot))
+        scene_from_model(scene, model, "slot%02d" % slot, skip_sky, load_textures, runtime)
     return scene
 
 
@@ -281,7 +191,6 @@ def write_glb(path, scene, name="stadium"):
 
     views = []
     accessors = []
-    # interleave no: POSITION/NORMAL/TEXCOORD separados
     n = len(scene["verts"])
     if not n or not scene["groups"]:
         raise ValueError("escena vacia")
@@ -293,7 +202,6 @@ def write_glb(path, scene, name="stadium"):
         "max": [max(v[0] for v in scene["verts"]), max(v[1] for v in scene["verts"]), max(v[2] for v in scene["verts"])]})
     nrm_acc = len(accessors); accessors.append({"bufferView": add_view(nrm, 34962), "componentType": 5126, "count": n, "type": "VEC3"})
     uv_acc = len(accessors); accessors.append({"bufferView": add_view(uv, 34962), "componentType": 5126, "count": n, "type": "VEC2"})
-    # texturas: PNG embebido
     images = []; textures = []; materials = []
     tex_acc = {}
     for tid, img in scene["textures"].items():
@@ -304,8 +212,10 @@ def write_glb(path, scene, name="stadium"):
         textures.append({"source": len(images) - 1, "name": "tex_%04x" % tid})
         tex_acc[tid] = len(textures) - 1
     mat_acc = {}
+
     def get_mat(tid):
-        if tid in mat_acc: return mat_acc[tid]
+        if tid in mat_acc:
+            return mat_acc[tid]
         t = tex_acc.get(tid)
         mat = {"name": "mat_%04x" % tid, "doubleSided": True,
                "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.8, 0.8, 1.0]}}
@@ -314,9 +224,11 @@ def write_glb(path, scene, name="stadium"):
             mat["alphaMode"] = "MASK"; mat["alphaCutoff"] = 0.05
         mat_acc[tid] = len(materials); materials.append(mat)
         return mat_acc[tid]
+
     prims = []
     for g in scene["groups"]:
-        if not g["faces"]: continue
+        if not g["faces"]:
+            continue
         faces = g["faces"]
         data = b"".join(struct.pack("<3I", *f) for f in faces)
         bv = add_view(data, 34963)
@@ -331,7 +243,8 @@ def write_glb(path, scene, name="stadium"):
         "bufferViews": views, "accessors": accessors,
         "buffers": [{"byteLength": len(binbuf)}],
     }
-    if images: gltf["images"] = images; gltf["textures"] = textures; gltf["materials"] = materials
+    if images:
+        gltf["images"] = images; gltf["textures"] = textures; gltf["materials"] = materials
     js = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
     js += b" " * ((4 - len(js) % 4) % 4)
     binbuf += b"\0" * ((4 - len(binbuf) % 4) % 4)
@@ -348,7 +261,8 @@ def write_obj(path, scene, name="stadium"):
     used_mats = []
     seen = set()
     for g in scene["groups"]:
-        if not g["faces"]: continue
+        if not g["faces"]:
+            continue
         if g["tex"] not in seen:
             seen.add(g["tex"]); used_mats.append(g["tex"])
     mat_names = {}
@@ -374,7 +288,8 @@ def write_obj(path, scene, name="stadium"):
             f.write("vn %.6f %.6f %.6f\n" % v[3:6])
         cur = None
         for g in scene["groups"]:
-            if not g["faces"]: continue
+            if not g["faces"]:
+                continue
             mn = mat_names.get(g["tex"], "default")
             if mn != cur:
                 f.write("g %s\nusemtl %s\n" % (g["name"], mn)); cur = mn
@@ -385,34 +300,46 @@ def write_obj(path, scene, name="stadium"):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
-    for nm in ("pack", "ps2"):
-        s = sp.add_parser(nm)
-        s.add_argument("source")
-        s.add_argument("output")
-        s.add_argument("--stadium", type=int, required=True)
-        s.add_argument("--slot", default="8", help="8 principal, 0..10, o all")
-        s.add_argument("--no-sky", action="store_true", help="omitir modelos con textura de cielo 0x2718")
-        s.add_argument("--no-textures", action="store_true", help="exportar geometria sin texturas ni mapas")
-        s.add_argument("--y-up", action="store_true", help="invertir Y (posicion/normal/caras) para el visor P6M/glTF")
-        s.add_argument("--runtime", action="store_true", help="solo lo que dibuja el runtime (omite flags&1 y texturas ausentes)")
+    s = sp.add_parser("p6m")
+    s.add_argument("source")
+    s.add_argument("output")
+    s.add_argument("--no-sky", action="store_true")
+    s.add_argument("--no-textures", action="store_true")
+    s.add_argument("--y-up", action="store_true")
+    s.add_argument("--runtime", action="store_true")
+    s.set_defaults(fn=None)
+    s = sp.add_parser("ps2")
+    s.add_argument("source")
+    s.add_argument("output")
+    s.add_argument("--stadium", type=int, required=True)
+    s.add_argument("--slot", default="8", help="8 principal, 0..10, o all")
+    s.add_argument("--no-sky", action="store_true")
+    s.add_argument("--no-textures", action="store_true")
+    s.add_argument("--y-up", action="store_true")
+    s.add_argument("--runtime", action="store_true")
+    s.set_defaults(fn=None)
     a = ap.parse_args()
-    slots = slot_list(a.slot)
     try:
-        scene = (load_pack_scene(a.source, a.stadium, slots, a.no_sky, runtime=a.runtime) if a.cmd == "pack"
-                 else load_ps2_scene(a.source, a.stadium, slots, a.no_sky, runtime=a.runtime))
+        if a.cmd == "p6m":
+            scene = load_p6m_scene(a.source, a.no_sky, runtime=a.runtime)
+            name = "model"
+        else:
+            slots = slot_list(a.slot)
+            scene = load_ps2_scene(a.source, a.stadium, slots, a.no_sky, runtime=a.runtime)
+            name = "stadium_%02d" % a.stadium
     except Exception as e:
         sys.exit("p6_export: %s" % e)
     if not scene["verts"] or not scene["groups"]:
-        sys.exit("p6_export: escena vacia (revisa estadio/slot)")
+        sys.exit("p6_export: escena vacia")
     prune_scene(scene)
     if a.y_up:
         flip_scene_y(scene)
     if a.no_textures:
         scene["textures"] = {}
     if a.output.lower().endswith(".glb"):
-        write_glb(a.output, scene, "stadium_%02d" % a.stadium)
+        write_glb(a.output, scene, name)
     else:
-        write_obj(a.output, scene, "stadium_%02d" % a.stadium)
+        write_obj(a.output, scene, name)
     xs = [v[0] for v in scene["verts"]]; ys = [v[1] for v in scene["verts"]]; zs = [v[2] for v in scene["verts"]]
     nt = sum(len(g["faces"]) for g in scene["groups"])
     print("escrito %s: %d vertices, %d triangulos, %d grupos, %d texturas; bbox x %.1f..%.1f y %.1f..%.1f z %.1f..%.1f" %

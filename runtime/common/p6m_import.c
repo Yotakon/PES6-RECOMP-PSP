@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <zlib.h>
 
 static uint8_t *read_file(const char *path, size_t *len) {
     FILE *f = fopen(path, "rb");
@@ -691,8 +692,126 @@ static int parse_gltf(const uint8_t *data, size_t len, const char *path, p6m_mod
     return 0;
 }
 
-/* ---- P6M2 (P6PAK, migracion) ------------------------------------------------ */
-static int import_p6m2(const uint8_t *d, size_t len, p6m_model *m, char *err, size_t errlen) {
+/* ---- P6M2 / P6PAK+P6TX (migracion) ------------------------------------------ */
+/* P6M2 antiguo usa (255,0,0,0) para rigido en el hueso 0; P6M canonico usa pesos
+ * 0 (rigido) o 0..128 sumando 128. Se normaliza al importar. */
+static void norm_p6m2_weights(p6m_model *m) {
+    int all_rigid = 1, any = 0;
+    for (uint32_t i = 0; i < m->nv; i++) {
+        const uint8_t *w = m->weights + 4ull * i;
+        if (w[0] | w[1] | w[2] | w[3]) {
+            any = 1;
+            if (!(w[0] == 255 && w[1] == 0 && w[2] == 0 && w[3] == 0)) all_rigid = 0;
+        }
+    }
+    if (!any) return;
+    if (all_rigid) {
+        memset(m->weights, 0, (size_t)m->nv * 4);
+        memset(m->joints, 0, (size_t)m->nv * 4);
+        return;
+    }
+    for (uint32_t i = 0; i < m->nv; i++) {
+        uint8_t *w = m->weights + 4ull * i;
+        uint32_t sum = (uint32_t)w[0] + w[1] + w[2] + w[3];
+        if (!sum) continue;
+        if (sum == 128) continue;
+        int last = 3;
+        while (last > 0 && !w[last]) last--;
+        uint32_t acc = 0;
+        for (int k = 0; k <= last; k++) {
+            if (k == last) { w[k] = (uint8_t)(128 - acc); break; }
+            uint32_t nw = ((uint32_t)w[k] * 128u + sum / 2u) / sum;
+            if (nw > 128 - acc) nw = 128 - acc;
+            w[k] = (uint8_t)nw;
+            acc += nw;
+        }
+    }
+}
+
+typedef struct {
+    uint32_t id, type, flags, offset, size, crc, ver, res;
+} pak_ent;
+
+static int pak_read_header(const uint8_t *pk, size_t n, uint32_t *count, char *err, size_t errlen) {
+    if (n < 16 || memcmp(pk, "P6PK", 4)) { snprintf(err, errlen, "P6PAK: firma"); return -1; }
+    if (le32(pk + 4) != 1) { snprintf(err, errlen, "P6PAK: version %u", le32(pk + 4)); return -1; }
+    uint32_t c = le32(pk + 8);
+    if (!c || c > (1u << 20) || 16ull + 32ull * c > n) {
+        snprintf(err, errlen, "P6PAK: indice invalido"); return -1;
+    }
+    *count = c;
+    return 0;
+}
+
+static int pak_entry(const uint8_t *pk, size_t n, uint32_t idx, pak_ent *e, char *err, size_t errlen) {
+    uint32_t c = 0;
+    if (pak_read_header(pk, n, &c, err, errlen) != 0) return -1;
+    if (idx >= c) { snprintf(err, errlen, "P6PAK: entrada %u fuera", idx); return -1; }
+    const uint8_t *q = pk + 16 + 32ull * idx;
+    e->id = le32(q); e->type = le32(q + 4); e->flags = le32(q + 8); e->offset = le32(q + 12);
+    e->size = le32(q + 16); e->crc = le32(q + 20); e->ver = le32(q + 24); e->res = le32(q + 28);
+    if ((uint64_t)e->offset + e->size > n) { snprintf(err, errlen, "P6PAK: entrada %u fuera del archivo", idx); return -1; }
+    return 0;
+}
+
+static int pak_entry_data(const uint8_t *pk, size_t n, const pak_ent *e,
+                          const uint8_t **data, size_t *len, char *err, size_t errlen) {
+    if (e->flags & 1u) { snprintf(err, errlen, "P6PAK: entrada %08x zlib no soportada", e->id); return -1; }
+    if (e->crc && (uint32_t)crc32(0, pk + e->offset, (uInt)e->size) != e->crc) {
+        snprintf(err, errlen, "P6PAK: CRC malo en entrada %08x", e->id); return -1;
+    }
+    (void)n;
+    *data = pk + e->offset; *len = e->size;
+    return 0;
+}
+
+/* P6TX -> RGBA8 (R,G,B,A). 1 = encontrada y decodificada, 0 = ausente, -1 = corrupta. */
+static int pak_tex_lookup(const uint8_t *pk, size_t pkn, uint32_t tex_id,
+                          int *w_out, int *h_out, uint8_t **rgba_out,
+                          char *err, size_t errlen) {
+    uint32_t count = 0;
+    if (pak_read_header(pk, pkn, &count, err, errlen) != 0) return -1;
+    uint32_t want = (1u << 24) | (tex_id & 0x00FFFFFFu);
+    int found = -1;
+    for (uint32_t pass = 0; pass < 2 && found < 0; pass++)
+        for (uint32_t i = 0; i < count; i++) {
+            pak_ent e;
+            if (pak_entry(pk, pkn, i, &e, err, errlen) != 0) return -1;
+            if (e.type != 1) continue;
+            int hit = pass == 0 ? (e.id == tex_id || e.id == want)
+                                : ((e.id & 0x00FFFFFFu) == (tex_id & 0x00FFFFFFu));
+            if (hit) { found = (int)i; break; }
+        }
+    if (found < 0) return 0;
+    pak_ent e;
+    if (pak_entry(pk, pkn, (uint32_t)found, &e, err, errlen) != 0) return -1;
+    const uint8_t *d = NULL; size_t n = 0;
+    if (pak_entry_data(pk, pkn, &e, &d, &n, err, errlen) != 0) return -1;
+    if (n < 32 || memcmp(d, "P6TX", 4)) { snprintf(err, errlen, "P6TX %08x: firma", e.id); return -1; }
+    uint32_t ver = le32(d + 4), w = le32(d + 8), h = le32(d + 12), fmt = le32(d + 16);
+    uint32_t npal = le32(d + 24);
+    if (ver != 1 || !w || !h || w > 4096 || h > 4096 || (fmt != 4 && fmt != 8) || npal < 1 || npal > 256) {
+        snprintf(err, errlen, "P6TX %08x: cabecera invalida", e.id); return -1;
+    }
+    size_t palbytes = (size_t)npal * 4;
+    size_t pxbytes = fmt == 4 ? (size_t)w * h / 2 : (size_t)w * h;
+    if (32 + palbytes + pxbytes > n) { snprintf(err, errlen, "P6TX %08x: datos cortos", e.id); return -1; }
+    const uint8_t *pal = d + 32, *px = pal + palbytes;
+    uint8_t *out = malloc((size_t)w * h * 4);
+    if (!out) { snprintf(err, errlen, "sin memoria"); return -1; }
+    for (size_t i = 0; i < (size_t)w * h; i++) {
+        uint32_t ci;
+        if (fmt == 4) { uint8_t b = px[i >> 1]; ci = (i & 1) ? (b >> 4) : (b & 15); }
+        else ci = px[i];
+        if (ci >= npal) ci = 0;
+        memcpy(out + i * 4, pal + (size_t)ci * 4, 4);
+    }
+    *w_out = (int)w; *h_out = (int)h; *rgba_out = out;
+    return 1;
+}
+
+static int import_p6m2_ex(const uint8_t *d, size_t len, const uint8_t *pak, size_t pakn,
+                          p6m_model *m, char *err, size_t errlen) {
     if (len < 32 || memcmp(d, "P6M2", 4)) { snprintf(err, errlen, "P6M2: firma"); return -1; }
     uint32_t ver = le32(d + 4), nv = le32(d + 8), nt = le32(d + 12), ns = le32(d + 16);
     if (ver != 1) { snprintf(err, errlen, "P6M2: version %u", ver); return -1; }
@@ -702,6 +821,7 @@ static int import_p6m2(const uint8_t *d, size_t len, p6m_model *m, char *err, si
     }
     p6m_model_init(m);
     m->nv = nv; m->nt = nt; m->nsec = ns;
+    m->flags = le32(d + 20);
     m->pos = malloc((size_t)nv * 12); m->nrm = malloc((size_t)nv * 12);
     m->uv = malloc((size_t)nv * 8); m->rgba = malloc((size_t)nv * 4);
     m->joints = calloc((size_t)nv, 4); m->weights = calloc((size_t)nv, 4);
@@ -720,12 +840,12 @@ static int import_p6m2(const uint8_t *d, size_t len, p6m_model *m, char *err, si
         memcpy(m->joints + 4ull * i, q + 36, 4);
         memcpy(m->weights + 4ull * i, q + 40, 4);
     }
+    norm_p6m2_weights(m);
     for (uint32_t i = 0; i < nt * 3; i++, at += 4) {
         m->idx[i] = le32(d + at);
         if (m->idx[i] >= nv) { snprintf(err, errlen, "P6M2: indice fuera"); p6m_model_free(m); return -1; }
     }
-    /* Materiales: uno por tex_id unico de P6M2; la textura P6TX se resuelve al
-     * integrar el pack P6PAK (aqui queda su id PS2 en el nombre). */
+    /* Materiales: uno por tex_id unico; con P6PAK se embebe su P6TX como RGBA8. */
     for (uint32_t i = 0; i < ns; i++, at += 32) {
         const uint8_t *q = d + at;
         p6m_section *s = &m->sec[i];
@@ -744,6 +864,18 @@ static int import_p6m2(const uint8_t *d, size_t len, p6m_model *m, char *err, si
             p6m_mat mm; p6m_mat_default(&mm);
             snprintf(mm.name, sizeof mm.name, "tex_%x", tex_id);
             mm.tex = -1;
+            if (pak) {
+                int tw = 0, th = 0; uint8_t *rgba = NULL;
+                char terr[128] = "";
+                int tr = pak_tex_lookup(pak, pakn, tex_id, &tw, &th, &rgba, terr, sizeof terr);
+                if (tr < 0) { snprintf(err, errlen, "%s", terr); p6m_model_free(m); return -1; }
+                if (tr > 0) {
+                    int ti = p6m_add_tex_rgba(m, rgba, tw, th);
+                    free(rgba);
+                    if (ti < 0) { snprintf(err, errlen, "P6M2: sin memoria (textura)"); p6m_model_free(m); return -1; }
+                    mm.tex = ti;
+                }
+            }
             int idx = p6m_add_mat(m, &mm);
             if (idx < 0) { snprintf(err, errlen, "P6M2: sin memoria"); p6m_model_free(m); return -1; }
             mat = (uint32_t)idx;
@@ -761,11 +893,57 @@ static int import_p6m2(const uint8_t *d, size_t len, p6m_model *m, char *err, si
     return 0;
 }
 
+static int import_p6m2(const uint8_t *d, size_t len, p6m_model *m, char *err, size_t errlen) {
+    return import_p6m2_ex(d, len, NULL, 0, m, err, errlen);
+}
+
+static int import_p6pak(const uint8_t *d, size_t len, uint32_t entry_id, int has_entry,
+                        p6m_model *m, char *err, size_t errlen) {
+    uint32_t count = 0;
+    if (pak_read_header(d, len, &count, err, errlen) != 0) return -1;
+    int chosen = -1;
+    uint32_t n_mesh = 0, first_mesh_id = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        pak_ent e;
+        if (pak_entry(d, len, i, &e, err, errlen) != 0) return -1;
+        if (has_entry) {
+            if (e.id == entry_id) { chosen = (int)i; break; }
+        } else if (e.type == 2) {
+            if (!n_mesh) first_mesh_id = e.id;
+            n_mesh++;
+            chosen = (int)i;
+        }
+    }
+    if (has_entry && chosen < 0) {
+        snprintf(err, errlen, "P6PAK: no existe la entrada %08x", entry_id); return -1;
+    }
+    if (!has_entry) {
+        if (!n_mesh) { snprintf(err, errlen, "P6PAK: sin entradas P6M2 (tipo 2)"); return -1; }
+        if (n_mesh > 1) {
+            snprintf(err, errlen, "P6PAK: %u mallas; elige --entry ID (p. ej. 0x%08x)", n_mesh, first_mesh_id);
+            return -1;
+        }
+    }
+    pak_ent e;
+    if (pak_entry(d, len, (uint32_t)chosen, &e, err, errlen) != 0) return -1;
+    const uint8_t *data = NULL; size_t n = 0;
+    if (pak_entry_data(d, len, &e, &data, &n, err, errlen) != 0) return -1;
+    if (e.type != 2 && e.type != 0) {
+        snprintf(err, errlen, "P6PAK: entrada %08x tipo %u no es malla P6M2", e.id, e.type); return -1;
+    }
+    if (n >= 4 && !memcmp(data, "P6M ", 4)) return p6m_model_load(data, n, m, err, errlen);
+    if (e.type == 2 || (n >= 4 && !memcmp(data, "P6M2", 4)))
+        return import_p6m2_ex(data, n, d, len, m, err, errlen);
+    snprintf(err, errlen, "P6PAK: entrada %08x no es P6M2", e.id);
+    return -1;
+}
+
 /* ---- registro / despacho modular -------------------------------------------- */
 static const p6m_importer_desc importers[] = {
     { P6M_FMT_P6M,  "p6m"  },
     { P6M_FMT_P6M1, "p6m1" },
     { P6M_FMT_P6M2, "p6m2" },
+    { P6M_FMT_P6PAK,"p6pak"},
     { P6M_FMT_OBJ,  "obj"  },
     { P6M_FMT_GLTF, "gltf" },
     { P6M_FMT_GLB,  "glb"  },
@@ -796,16 +974,18 @@ p6m_format p6m_format_detect(const char *path, const uint8_t *d, size_t n) {
         if (!strcasecmp(ext, ".p6m")) return P6M_FMT_P6M;
         if (!strcasecmp(ext, ".mesh")) return P6M_FMT_P6M1;
         if (!strcasecmp(ext, ".p6m2")) return P6M_FMT_P6M2;
+        if (!strcasecmp(ext, ".p6pak") || !strcasecmp(ext, ".p6pk")) return P6M_FMT_P6PAK;
         if (!strcasecmp(ext, ".obj")) return P6M_FMT_OBJ;
         if (!strcasecmp(ext, ".gltf")) return P6M_FMT_GLTF;
         if (!strcasecmp(ext, ".glb")) return P6M_FMT_GLB;
         if (!strcasecmp(ext, ".fbx")) return P6M_FMT_FBX;
     }
-    if (n >= 12 && d && !memcmp(d, "P6PK", 4)) return P6M_FMT_AUTO;
+    if (n >= 12 && d && !memcmp(d, "P6PK", 4)) return P6M_FMT_P6PAK;
     return P6M_FMT_AUTO;
 }
 
 static int import_dispatch(p6m_format fmt, const char *path, const uint8_t *d, size_t n,
+                           uint32_t entry_id, int has_entry,
                            p6m_model *m, char *err, size_t errlen) {
     switch (fmt) {
     case P6M_FMT_P6M: return p6m_model_load(d, n, m, err, errlen);
@@ -815,6 +995,7 @@ static int import_dispatch(p6m_format fmt, const char *path, const uint8_t *d, s
         return r;
     }
     case P6M_FMT_P6M2: return import_p6m2(d, n, m, err, errlen);
+    case P6M_FMT_P6PAK: return import_p6pak(d, n, entry_id, has_entry, m, err, errlen);
     case P6M_FMT_OBJ: return parse_obj(path, m, err, errlen);
     case P6M_FMT_GLTF:
     case P6M_FMT_GLB: return parse_gltf(d, n, path, m, err, errlen);
@@ -827,19 +1008,24 @@ static int import_dispatch(p6m_format fmt, const char *path, const uint8_t *d, s
     }
 }
 
-int p6m_import_file_as(const char *format, const char *path, p6m_model *m,
-                       char *err, size_t errlen) {
+int p6m_import_file_entry(const char *format, const char *path, uint32_t entry_id, int has_entry,
+                          p6m_model *m, char *err, size_t errlen) {
     size_t n = 0; uint8_t *d = read_file(path, &n);
     if (!d) { if (err) snprintf(err, errlen, "no puedo abrir %s", path); return -1; }
     p6m_format fmt = p6m_format_by_name(format);
     if (fmt == P6M_FMT_AUTO) fmt = p6m_format_detect(path, d, n);
-    int r = import_dispatch(fmt, path, d, n, m, err, errlen);
+    int r = import_dispatch(fmt, path, d, n, entry_id, has_entry, m, err, errlen);
     free(d);
     if (r == 0) {
         if (!m->source[0]) snprintf(m->source, sizeof m->source, "%s", path);
         if (!m->profile) m->profile = p6m_model_infer_profile(m);
     }
     return r;
+}
+
+int p6m_import_file_as(const char *format, const char *path, p6m_model *m,
+                       char *err, size_t errlen) {
+    return p6m_import_file_entry(format, path, 0, 0, m, err, errlen);
 }
 
 int p6m_import_file(const char *path, p6m_model *m, char *err, size_t errlen) {

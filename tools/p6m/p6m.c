@@ -55,24 +55,38 @@ static int load_any(const char *path, p6m_model *m, char *err, size_t errlen) {
     }
     return p6m_import_file(path, m, err, errlen);
 }
+
+static uint32_t g_entry_id;
+static int g_has_entry;
+static int load_any_entry(const char *path, p6m_model *m, char *err, size_t errlen) {
+    if (g_has_entry)
+        return p6m_import_file_entry("auto", path, g_entry_id, 1, m, err, errlen);
+    return load_any(path, m, err, errlen);
+}
 static void usage(void) {
     fprintf(stderr,
         "p6m — modelo unico P6M (PES 6 Recomp)\\n"
-        "  p6m info ARCHIVO\\n"
-        "  p6m convert ENTRADA SALIDA.p6m [--profile simple|full] [--format FMT]\\n"
-        "  p6m validate ARCHIVO [--profile simple|full] [--obj SALIDA.obj]\\n"
+        "  p6m info ARCHIVO [--entry ID]\\n"
+        "  p6m convert ENTRADA SALIDA.p6m [--profile simple|full] [--format FMT] [--entry ID]\\n"
+        "  p6m validate ARCHIVO [--profile simple|full] [--obj SALIDA.obj] [--entry ID]\\n"
         "  p6m hexdump ARCHIVO [--out tmp/p6m_hexdump.txt] [--max BYTES]\\n"
         "  p6m obj ARCHIVO SALIDA.obj\\n"
         "  p6m render ENTRADA SALIDA.png [--mode solid|tex|wire|normals|skeleton|uv]\\n"
         "      [--view front|side|top|back] [--size WxH] [--yaw G] [--pitch G] [--dist K]\\n"
         "      [--panx A] [--pany B] [--anim N] [--time S]\\n"
-        "Formatos (--format): auto, p6m, p6m1, p6m2, obj, gltf, glb, fbx\\n");
+        "Formatos (--format): auto, p6m, p6m1, p6m2, p6pak, obj, gltf, glb, fbx\\n"
+        "  --entry ID: entrada de malla de un P6PAK (hex o decimal; solo migracion)\\n");
 }
 int main(int argc, char **argv) {
     if (argc < 3) { usage(); return 1; }
     const char *cmd = argv[1];
     if (!strcmp(cmd, "--help") || !strcmp(cmd, "-h")) { usage(); return 0; }
     char err[256] = "";
+    for (int i = 2; i + 1 < argc; i++)
+        if (!strcmp(argv[i], "--entry")) {
+            g_entry_id = (uint32_t)strtoull(argv[i + 1], NULL, 0);
+            g_has_entry = 1;
+        }
     if (!strcmp(cmd, "convert")) {
         if (argc < 4) { usage(); return 1; }
         const char *fmt = "auto";
@@ -82,7 +96,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(argv[i], "--format") && i + 1 < argc) fmt = argv[++i];
         }
         p6m_model m;
-        if (p6m_import_file_as(fmt, argv[2], &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
+        if (p6m_import_file_entry(fmt, argv[2], g_entry_id, g_has_entry, &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
         if (prof) m.profile = prof;
         if (!m.profile) m.profile = p6m_model_infer_profile(&m);
         p6m_report rep;
@@ -105,7 +119,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "info")) {
         p6m_model m;
         const char *path = argv[2];
-        if (load_any(path, &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
+        if (load_any_entry(path, &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
         float mn[3], mx[3]; bounds(&m, mn, mx);
         printf("archivo: %s\n", path);
         printf("vertices: %u\ntriangulos: %u\nsecciones: %u\nmateriales: %u\ntexturas: %u\nmorphs: %u\nhuesos: %u\nanimaciones: %u\n",
@@ -127,7 +141,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(argv[i], "--obj") && i + 1 < argc) objout = argv[++i];
         }
         p6m_model m;
-        if (load_any(path, &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
+        if (load_any_entry(path, &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
         p6m_report r;
         p6m_validate_model(&m, prof, &r);
         printf("archivo: %s\n", path);
@@ -175,7 +189,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "obj")) {
         if (argc < 4) { usage(); return 1; }
         p6m_model m;
-        if (load_any(argv[2], &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
+        if (load_any_entry(argv[2], &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
         if (p6m_export_obj(&m, argv[3], err, sizeof err) != 0) {
             fprintf(stderr, "p6m: %s\n", err); p6m_model_free(&m); return 1;
         }
@@ -186,7 +200,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "render")) {
         if (argc < 4) { usage(); return 1; }
         p6m_model m;
-        if (p6m_import_file(argv[2], &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
+        if (load_any_entry(argv[2], &m, err, sizeof err) != 0) { fprintf(stderr, "p6m: %s\n", err); return 1; }
         p6m_view v; p6m_view_default(&v);
         int w = 480, h = 272;
         for (int i = 4; i < argc; i++) {

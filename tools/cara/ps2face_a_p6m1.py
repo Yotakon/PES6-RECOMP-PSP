@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""Cara (o pelo) de PES 2010 PS2 -> P6M1 + PNG para el port.
+"""Cara (o pelo) de PES 2010 PS2 -> modelo P6M para el port.
 
-  ps2face_a_p6m1.py 0_TEXT.AFS ENTRADA SALIDA.mesh [--bloque 0] [--psp-textura]
+  ps2face_a_p6m1.py 0_TEXT.AFS ENTRADA SALIDA.p6m [--bloque 0] [--png PREVIA.png]
 
 - La entrada de PES 2010 PS2 es: u32 tamano, 20 bytes a cero y un flujo **zlib**; dentro, un contenedor
   de bloques (u32 n + offsets): bloque 0 = modelo de la cabeza (trozos VIF, el LOD alto), y una imagen
   `94 72 85 29` (paleta RGBA de 256 y pixeles PSMT8) que puede ir en el mismo bloque o en otro.
 - El modelo se lee con `tools/ps2/pes6_ps2model.py` (mismo formato que los cuerpos de PES 6 PS2) y se
-  escribe P6M1 (vertices de 32 B) para el gancho de mallas del port (docs/49).
-- La textura se decodifica con `pes6_kbin.image_rgba` (PSMT8 + paleta) y se guarda como PNG.
+  escribe P6M (GEOM+MATL+TEX embebida+META); ya no se escriben P6M1 ni PNG por defecto.
+- La textura se decodifica con `pes6_kbin.image_rgba` (PSMT8 + paleta) y se embebe como TEX;
+  `--png` permite guardar ademas una previa PNG.
 - El AFS puede ser un fichero suelto o el propio ISO: `--iso` lee el AFS del LBA que se indique.
 
 Ejemplo (Ronaldinho de PES 2010 PS2, cara 1701 y pelo 4593):
-  ps2face_a_p6m1.py "PES 2010 ....iso" 1701 ronaldinho.mesh --iso-lba 9192
-  ps2face_a_p6m1.py "PES 2010 ....iso" 4593 ronaldinho_pelo.mesh --iso-lba 9192
+  ps2face_a_p6m1.py "PES 2010 ....iso" 1701 ronaldinho.p6m --iso-lba 9192
+  ps2face_a_p6m1.py "PES 2010 ....iso" 4593 ronaldinho_pelo.p6m --iso-lba 9192
 """
 import argparse
+import os
 import struct
 import sys
 import zlib
@@ -23,6 +25,8 @@ import zlib
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
+import p6m_lib as P6M  # noqa: E402
 sys.path.insert(0, __file__.rsplit("/", 3)[0] + "/tools/ps2")
 sys.path.insert(0, "/data/data/com.termux/files/home/PES-PSP/pes2011-ramdump/tools/kits/pes6")
 import pes6_ps2model as P  # noqa: E402
@@ -98,11 +102,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("afs", help="0_TEXT.AFS suelto o la ISO")
     ap.add_argument("entrada", type=int, help="-1 si el primer argumento es un .bin ya extraido")
-    ap.add_argument("salida")
+    ap.add_argument("salida", help="salida .p6m")
     ap.add_argument("--iso-lba", type=int, help="LBA del 0_TEXT.AFS dentro de la ISO (PES 2010 PS2: 9192)")
     ap.add_argument("--bloque", type=int, default=0, help="bloque del modelo (0 = LOD alto)")
     ap.add_argument("--imagen", type=int, help="bloque de la textura (por defecto, se busca la firma)")
-    ap.add_argument("--png", help="PNG de salida (por defecto <salida>.png)")
+    ap.add_argument("--png", help="PNG opcional de previa (la textura siempre se embebe en el P6M)")
     ap.add_argument("--sin-trozo", action="append", default=[],
                     help="direccion (hex) de un trozo VIF que no se incluye, p.ej. 0x4b10")
     ap.add_argument("--rim", action="store_true",
@@ -158,34 +162,38 @@ def main():
     ln = np.linalg.norm(N, axis=1)
     ln[ln == 0] = 1
     N /= ln[:, None]
-    with open(a.salida, "wb") as o:
-        o.write(b"P6M1" + struct.pack("<III", 1, len(P3), len(F)))
-        for i in range(len(P3)):
-            o.write(struct.pack("<8f", *P3[i], *T[i], *N[i]))
-        for t in F:
-            o.write(struct.pack("<3I", *t))
-    print("%s: %d vertices, %d triangulos, y %.0f..%.0f" % (a.salida, len(P3), len(F), P3[:, 1].min(), P3[:, 1].max()))
-
-    png = a.png or a.salida.rsplit(".", 1)[0] + ".png"
+    texs = []
+    mat = P6M.mat_default("default", tex=-1)
     ib = a.imagen if a.imagen is not None else next((i for i, b in enumerate(bl) if b.find(b"\x94\x72\x85\x29") == 0), None)
-    if ib is None:
+    if ib is not None:
+        if K is None:
+            sys.exit("hace falta pes6_kbin.py (decodificador de texturas)")
+        w, h, rgba = K.image_rgba(bl[ib])
+        # el alfa se deja como viene (la paleta de PS2 trae 0x80 y 0 en el fondo); el corte lo hace
+        # el alpha test del dibujo (GEQUAL 0x80)
+        if a.alfa_binario:
+            a2 = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).copy()
+            a2[..., 3] = np.where(a2[..., 3] > 0, 255, 0).astype(np.uint8)
+            rgba = a2.tobytes()
+        img = Image.frombytes("RGBA", (w, h), rgba)
+        while max(img.size) < 256:
+            img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
+        mat["tex"] = 0
+        texs.append(dict(w=img.width, h=img.height, rgba=img.tobytes()))
+        if a.png:
+            img.save(a.png)
+            print("%s: %dx%d" % (a.png, img.width, img.height))
+    else:
         print("sin textura")
-        return
-    if K is None:
-        sys.exit("hace falta pes6_kbin.py (decodificador de texturas)")
-    im = bl[ib]
-    w, h, rgba = K.image_rgba(im)
-    # el alfa se deja como viene (la paleta de PS2 trae 0x80 y 0 en el fondo); el corte lo hace
-    # el alpha test del dibujo (GEQUAL 0x80), no el PNG
-    if a.alfa_binario:
-        a2 = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).copy()
-        a2[..., 3] = np.where(a2[..., 3] > 0, 255, 0).astype(np.uint8)
-        rgba = a2.tobytes()
-    img = Image.frombytes("RGBA", (w, h), rgba)
-    while max(img.size) < 256:
-        img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
-    img.save(png)
-    print("%s: %dx%d" % (png, img.width, img.height))
+    verts = [(tuple(P3[i]), tuple(N[i]), tuple(T[i])) for i in range(len(P3))]
+    idx = [int(x) for t in F for x in t]
+    model = dict(vertices=verts, indices=idx,
+                 sections=[P6M.section_default(node=8, mat=0, first_index=0, index_count=len(idx))],
+                 materials=[mat], textures=texs,
+                 profile=P6M.PROFILE_SIMPLE, source="ps2face:%s" % a.afs)
+    blob = P6M.write_p6m(a.salida, model)
+    print("%s: %d vertices, %d triangulos, y %.0f..%.0f, %d B" % (
+        a.salida, len(P3), len(F), P3[:, 1].min(), P3[:, 1].max(), len(blob)))
 
 
 if __name__ == "__main__":

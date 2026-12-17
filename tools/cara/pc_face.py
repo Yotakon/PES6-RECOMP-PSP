@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Cara de PES 6 PC (.bin de Kitserver) -> malla P6M1 + atlas PNG para el port.
+"""Cara de PES 6 PC (.bin de Kitserver) -> modelo P6M con atlas y morphs embebidos.
 
 El .bin de PC ya esta en el espacio de la cara del juego (x adelante, y abajo, z lateral) y en
 unidades de 1/16 de las int16 del GE, asi que solo hay que multiplicar por 16 y sacar la textura
-(paleta de 256 + indices) a PNG.
+(paleta de 256 + indices). Salida: un unico .p6m (GEOM + MATL + TEX + MORPH con los 15 gestos y
+part[3]); ya no se escriben P6M1/P6MF.
 
-  pc_face.py CARA.bin SALIDA.mesh [--atlas SALIDA.png]
-
-Si la cara trae gestos escribe tambien SALIDA.morf; va junto al .mesh y con el mismo nombre.
+  pc_face.py CARA.bin SALIDA.p6m [--atlas PREVIA.png]
 La geometria, los gestos y las texturas son los de PC (la malla de mas detalle); 
 ojos, cuencas y boca se pintan con las texturas del juego (la logica del conversor de Xbox: cada pieza
 conserva sus UV de plantilla). Con --ojos-propios la malla va entera, con los ojos de la foto.
@@ -17,9 +16,13 @@ El pelo de PC (hair/*.bin) se lee igual; ver tools/pes6_looks.py (pc_model).
 import argparse
 import os
 import struct
+import sys
 import zlib
 
 import numpy as np
+
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
+import p6m_lib as P6M  # noqa: E402
 
 
 def pc_strips(m, ib, cnt):
@@ -233,8 +236,8 @@ def pc_morphs(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cara")
-    ap.add_argument("salida")
-    ap.add_argument("--atlas", help="PNG de salida del atlas")
+    ap.add_argument("salida", help="salida .p6m")
+    ap.add_argument("--atlas", help="PNG opcional de previa del atlas (tambien queda embebido)")
     ap.add_argument("--unit", type=float, default=16.0, help="unidades de PC por unidad int16 (16 medido)")
     ap.add_argument("--ojos-propios", action="store_true", help="sin las texturas del juego: ojos pintados de la foto")
     ap.add_argument("--escala", type=int, default=4, help="ampliacion del atlas (tope 512)")
@@ -245,34 +248,38 @@ def main():
     P = V[:, :3] * a.unit
     N = V[:, 3:6] / np.maximum(np.linalg.norm(V[:, 3:6], axis=1), 1e-9)[:, None]
     UV = V[:, 6:8].copy()
-    with open(a.salida, "wb") as o:
-        o.write(b"P6M1" + struct.pack("<III", 1, len(P), len(T)))
-        for i in range(len(P)):
-            o.write(struct.pack("<8f", *P[i], *UV[i], *N[i]))
-        for t in T:
-            o.write(struct.pack("<3I", *t))
-    print("%s: %d vertices, %d triangulos" % (a.salida, len(P), len(T)))
-    morphs = suavizar_boca(V, pc_morphs(a.cara))
-    if morphs:
-        morf = os.path.splitext(a.salida)[0] + ".morf"
-        with open(morf, "wb") as o:
-            o.write(b"P6MF" + struct.pack("<III", 1, len(P), 15))
-            for g in range(15):
-                iv, dv = morphs.get(g, ((), ()))
-                o.write(struct.pack("<I", len(iv)))
-                for v, delta in zip(iv, dv):
-                    o.write(struct.pack("<I3f", v, *(c * a.unit for c in delta)))
-            if not a.ojos_propios:
-                o.write(struct.pack("<I", 0) + b"PART" + struct.pack("<3I", *n_piezas))
-        print("%s: %d gestos; triangulos de ojos, cuencas y boca: %d, %d, %d" % ((morf, len(morphs)) + n_piezas))
-    if a.atlas:
+    verts = [(tuple(P[i]), tuple(N[i]), tuple(UV[i])) for i in range(len(P))]
+    idx = [int(x) for t in T for x in t]
+    textures = []
+    mat = P6M.mat_default("default", tex=-1)
+    if tex is not None:
         from PIL import Image
-        im = Image.fromarray(tex if tex is not None else np.zeros((1, 1, 4), np.uint8))
+        im = Image.fromarray(tex)
         k = min(a.escala, 512 // max(im.size))
         if k > 1:                       # el .bin no trae mas detalle: esto solo suaviza
             im = im.resize((im.width * k, im.height * k), Image.LANCZOS)
-        im.save(a.atlas, "PNG")
-        print("%s: %dx%d" % (a.atlas, im.width, im.height))
+        mat["tex"] = 0
+        textures.append(dict(w=im.width, h=im.height, rgba=im.tobytes()))
+        if a.atlas:
+            im.save(a.atlas, "PNG")
+            print("%s: %dx%d" % (a.atlas, im.width, im.height))
+    morphs = suavizar_boca(V, pc_morphs(a.cara))
+    chans, part = [], [0, 0, 0]
+    if morphs:
+        for g in range(15):
+            iv, dv = morphs.get(g, ((), ()))
+            chans.append(dict(name="gesture_%d" % g, count=len(iv), flags=P6M.MORPH_POS,
+                              weight=0.0, vidx=[int(v) for v in iv],
+                              dv=[c * a.unit for delta in dv for c in delta]))
+        if not a.ojos_propios:
+            part = [int(x) for x in n_piezas]
+    model = dict(vertices=verts, indices=idx,
+                 sections=[P6M.section_default(node=8, mat=0, first_index=0, index_count=len(idx))],
+                 materials=[mat], textures=textures, morphs=chans, part=part,
+                 profile=P6M.PROFILE_SIMPLE, source="pc_face:%s" % a.cara)
+    blob = P6M.write_p6m(a.salida, model)
+    print("%s: %d vertices, %d triangulos, %d gestos, %d textura(s), %d B" % (
+        a.salida, len(P), len(T), len(chans), len(textures), len(blob)))
 
 
 if __name__ == "__main__":

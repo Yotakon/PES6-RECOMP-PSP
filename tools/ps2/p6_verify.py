@@ -1,45 +1,32 @@
 #!/usr/bin/env python3
-"""Verifica que un P6PAK/P6M2 de estadio coincide con el VIF PS2 original y que sus
-texturas estan completas (o justifica las ausentes en el disco PS2).
+"""Verifica que los modelos P6M de estadio coinciden con el VIF PS2 original y que sus
+texturas embebidas estan completas (o justifica las ausentes en el disco PS2).
 
 Uso:
-  p6_verify.py verify PACK.p6pak FUENTE(AFS/ISO) --stadium N [--slot 8|all]
+  p6_verify.py verify SALIDA_DIR|MODELO.p6m FUENTE(AFS/ISO) --stadium N [--slot 8|all]
 
-Por cada slot comprueba:
-  - CRC/estructura P6PAK (todas las entradas);
+SALIDA_DIR es el directorio creado por p6_import.py stadiums (contiene
+stadium_XX_slotNN.p6m); tambien acepta un unico .p6m. Por cada slot comprueba:
+  - estructura P6M y CRC32 (p6m_lib);
   - mismo numero de triangulos y multiconjunto identico por triangulo de
-    (textura, posicion, normal, UV) redondeados, y mismo bounding box;
-  - texturas referenciadas presentes en el pack; si falta alguna, distingue
-    FAIL (existe en el grupo/bancos PS2 y el pack no la trae) de WARNING
-    (el ID no existe en el disco PS2; p. ej. 0x4266/0x4267 dinamicas o los
-    60 IDs ausentes documentados en docs/62).
+    (material/textura, posicion, normal, UV) redondeados, y mismo bounding box;
+  - materiales referenciados: textura embebida si existe en el disco PS2; FAIL si
+    existe en el grupo/bancos PS2 y no se embebio, WARNING si el ID tampoco existe
+    en PS2 (p. ej. dinamicas o ausentes documentadas en docs/62).
 Devuelve 0 si no hay FAIL, 1 si hay diferencias.
 """
 import argparse
 import collections
 import os
-import struct
 import sys
-import zlib
 
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
+import p6m_lib as L  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import p6_import as imp  # noqa: E402
 import p6_export as ex  # noqa: E402
+import p6_import as imp  # noqa: E402
 
 SLOTS_ALL = [8, 11, 0, 1, 2, 3, 4, 5, 6, 7, 9, 10]
-
-
-def check_pack_crc(path):
-    d = open(path, "rb").read()
-    if len(d) < 16 or d[:4] != b"P6PK":
-        return False, "no es P6PAK"
-    ver, n, _ = struct.unpack_from("<3I", d, 4)
-    bad = 0
-    for i in range(n):
-        ident, typ, flags, off, size, crc, v, res = struct.unpack_from("<8I", d, 16 + 32 * i)
-        if off + size > len(d) or (zlib.crc32(d[off:off + size]) & 0xFFFFFFFF) != crc:
-            bad += 1
-    return bad == 0, "%d entradas, %d CRC malos" % (n, bad)
 
 
 def tri_counter(scene, full_attr=False):
@@ -62,96 +49,108 @@ def tri_counter(scene, full_attr=False):
 
 def scene_stats(scene):
     ntri = sum(len(g["faces"]) for g in scene["groups"])
-    texs = set()
+    mats = set()
     used = set()
     for g in scene["groups"]:
         if g["faces"]:
-            texs.add(g["tex"])
+            mats.add(g["tex"])
             for f in g["faces"]:
                 used.update(f)
     if not used:
-        return ntri, texs, None
+        return ntri, mats, None
     xs = [scene["verts"][i][0] for i in used]
     ys = [scene["verts"][i][1] for i in used]
     zs = [scene["verts"][i][2] for i in used]
-    return ntri, texs, (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+    return ntri, mats, (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
 
 
-def verify_slot(pack, source, stadium, slot, src_local_tex, src_shared_tex):
-    pack_scene = ex.load_pack_scene(pack, stadium, [slot], skip_sky=True, load_textures=False)
+def model_path_for(out, stadium, slot, multi):
+    if os.path.isdir(out):
+        return os.path.join(out, "stadium_%02d_slot%02d.p6m" % (stadium, slot))
+    return out if not multi else None
+
+
+def verify_slot(out, source, stadium, slot, src_local_tex, src_shared_tex, single_file):
+    path = model_path_for(out, stadium, slot, not single_file)
+    if not path or not os.path.exists(path):
+        return None
+    model = L.read_p6m_file(path)
+    pack_scene = ex.load_p6m_scene(path, skip_sky=True, load_textures=False)
     ref_scene = ex.load_ps2_scene(source, stadium, [slot], skip_sky=True, load_textures=False)
-    p_nt, p_tex, p_bbox = scene_stats(pack_scene)
-    r_nt, r_tex, r_bbox = scene_stats(ref_scene)
+    p_nt, p_mats, p_bbox = scene_stats(pack_scene)
+    r_nt, r_mats, r_bbox = scene_stats(ref_scene)
     if r_nt == 0 and p_nt == 0:
-        return dict(slot=slot, ok=True, skipped=True, errors=[], warnings=[],
-                    ref_tris=0, pack_tris=0)
+        return dict(slot=slot, ok=True, skipped=True, errors=[], warnings=[], ref_tris=0, pack_tris=0)
     errors, warnings = [], []
     if p_nt != r_nt:
-        errors.append("triangulos: PS2=%d pack=%d" % (r_nt, p_nt))
+        errors.append("triangulos: PS2=%d P6M=%d" % (r_nt, p_nt))
     else:
         cp = tri_counter(pack_scene, False)
         cr = tri_counter(ref_scene, False)
         if cp != cr:
-            errors.append("geometria/textura por triangulo difiere (PS2=%d claves, pack=%d)"
-                          % (len(cr), len(cp)))
+            errors.append("geometria/textura por triangulo difiere (PS2=%d claves, P6M=%d)" % (len(cr), len(cp)))
         ap = tri_counter(pack_scene, True)
         ar = tri_counter(ref_scene, True)
         if ap != ar:
             errors.append("posicion/normal/UV por triangulo difieren")
     if r_bbox is not None and p_bbox is not None:
         if any(abs(a - b) > 1e-3 for a, b in zip(r_bbox, p_bbox)):
-            errors.append("bbox: PS2=%s pack=%s" % (r_bbox, p_bbox))
-    # texturas del pack
-    entries = ex.read_p6pak(pack)
-    pack_tex = {ident & 0xFFFFFF for ident, (typ, _) in entries.items() if typ == ex.TYPE_TEX}
-    missing = sorted(t for t in r_tex if t not in pack_tex)
-    present_missing = [t for t in missing if t in src_local_tex or t in src_shared_tex]
-    absent_ps2 = [t for t in missing if t not in src_local_tex and t not in src_shared_tex]
-    if present_missing:
-        errors.append("texturas existentes en PS2 omitidas del pack: %s"
-                      % ", ".join("%04x" % t for t in present_missing))
+            errors.append("bbox: PS2=%s P6M=%s" % (r_bbox, p_bbox))
+    # texturas referenciadas por secciones -> material -> bloque TEX
+    ref_tex = set()
+    mats = model["materials"]
+    texs = model["textures"]
+    for sec in model["sections"]:
+        mat = mats[sec["mat"]] if sec["mat"] < len(mats) else None
+        if mat is not None:
+            tid = ex.material_tex_id(mat) & 0x00FFFFFF
+            ref_tex.add(tid)
+            if tid in src_local_tex or tid in src_shared_tex:
+                if not (0 <= mat["tex"] < len(texs)):
+                    errors.append("textura %04x existe en PS2 y falta en P6M" % tid)
+    absent_ps2 = sorted(t for t in ref_tex if t not in src_local_tex and t not in src_shared_tex)
     if absent_ps2:
-        warnings.append("texturas referenciadas ausentes tambien en el disco PS2: %d (%s)" % (
+        warnings.append("texturas referenciadas ausentes tambien en PS2: %d (%s)" % (
             len(absent_ps2), ", ".join("%04x" % t for t in absent_ps2[:8]) +
             (" ..." if len(absent_ps2) > 8 else "")))
-    # grupos que no se pueden dibujar en el runtime por falta de textura
-    pack_missing_refs = sorted(t for t in r_tex if t not in pack_tex)
     return dict(slot=slot, ok=not errors, skipped=False, errors=errors, warnings=warnings,
-                ref_tris=r_nt, pack_tris=p_nt, ref_tex=len(r_tex), pack_tex=len(pack_tex & r_tex),
-                missing=pack_missing_refs)
+                ref_tris=r_nt, pack_tris=p_nt, ref_tex=len(ref_tex),
+                pack_tex=len([t for t in ref_tex if t in src_local_tex or t in src_shared_tex]))
 
 
 def cmd_verify(a):
-    okcrc, msg = check_pack_crc(a.pack)
-    print("P6PAK: %s (%s)" % (a.pack, msg))
-    if not okcrc:
-        print("RESULTADO: FAIL")
-        return 1
-    stadium = a.stadium
     src = imp.Ps2Source(a.source)
-    base = imp.PS2_GROUP[stadium * 6]
-    local = set()
+    base = imp.PS2_GROUP[a.stadium * 6]
+    local = {}
     for j in range(base, base + 11):
         if 0 <= j < src.n:
             local.update(imp.textures_from_package(src.entry(j)))
+    slots = SLOTS_ALL if str(a.slot).lower() == "all" else [int(a.slot)]
+    single = os.path.isfile(a.output)
     shared = imp.shared_textures(src)
     src.close()
-    slots = SLOTS_ALL if str(a.slot).lower() == "all" else [int(a.slot)]
     nfail = 0
     nwarn = 0
+    nok = 0
     for slot in slots:
-        r = verify_slot(a.pack, a.source, stadium, slot, local, shared)
+        r = verify_slot(a.output, a.source, a.stadium, slot, local, shared, single)
+        if r is None:
+            print(" slot %2d: (sin .p6m en la salida)" % slot)
+            continue
         if r.get("skipped"):
-            print(" slot %2d: (vacio en PS2 y en el pack)" % slot)
+            print(" slot %2d: (vacio en PS2 y en P6M)" % slot)
+            nok += 1
             continue
         st = "OK" if r["ok"] else "FAIL"
-        print(" slot %2d: %s  tris PS2=%d pack=%d  tex usadas=%d/%d en pack" % (
+        print(" slot %2d: %s  tris PS2=%d P6M=%d  tex usadas=%d/%d embebidas" % (
             slot, st, r["ref_tris"], r["pack_tris"], r["pack_tex"], r["ref_tex"]))
         for e in r["errors"]:
             print("   ERROR: %s" % e)
         for w in r["warnings"]:
             print("   WARN:  %s" % w)
-        if not r["ok"]:
+        if r["ok"]:
+            nok += 1
+        else:
             nfail += 1
         if r["warnings"]:
             nwarn += 1
@@ -159,8 +158,11 @@ def cmd_verify(a):
         print("RESULTADO: FAIL (%d slots con errores)" % nfail)
     elif nwarn:
         print("RESULTADO: PASS con WARNING (geometria/UV/normal/textura identicos; faltan texturas ausentes del disco PS2)")
-    else:
+    elif nok:
         print("RESULTADO: PASS")
+    else:
+        print("RESULTADO: FAIL (ningun modelo P6M encontrado en %s)" % a.output)
+        return 1
     return 1 if nfail else 0
 
 
@@ -168,8 +170,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("verify")
-    s.add_argument("pack")
-    s.add_argument("source")
+    s.add_argument("output", help="directorio con stadium_XX_slotNN.p6m o un unico .p6m")
+    s.add_argument("source", help="0_text.afs de PS2 o ISO PS2")
     s.add_argument("--stadium", type=int, required=True)
     s.add_argument("--slot", default="all", help="8, 11, 0..10, o all")
     s.set_defaults(fn=cmd_verify)

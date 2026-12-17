@@ -1419,3 +1419,36 @@ en español y entendible para quien juega.
   signo de normal, winding, V de UV por destino), correspondencia SKEL/SKIN con el rig PES 6
   (`RIG_STRUCT 0x089AFF10`), `ANIM` en motor, TEX indexado 4/8 nativo, enlace de texturas
   P6TX al importar P6M2/P6PAK, morph targets de glTF y compilacion Android con los cambios.
+
+## P6M Paso 1: solo P6M en nucleo y conversores (16/12)
+
+- **Regla:** desde el Paso 1 solo se escribe **P6M** (`.p6m`). P6M1/P6MF/P6M2/P6PAK/P6TX
+  quedan solo como **lectores de migracion**; sus escritores retirados. Doc `docs/68-p6m-
+  paso1-unificacion.md`; spec `docs/P6M_FORMAT.md`.
+- **Nucleo C:** `runtime/common/p6m_import.c|h` anade importador `p6pak` (P6M2 + sus P6TX
+  fmt 4/8 embebidas como `TEX` RGBA8 y `MATL.tex` enlazado), `p6m_import_file_entry(...)`,
+  `--entry ID` en el CLI `tools/p6m/p6m.c` (`p6m convert PACK.p6pak OUT.p6m --entry ID`) y
+  normalizacion de pesos P6M2 (255 rigido -> 0; activos suman 128).
+- **Python:** `tools/p6m/p6m_lib.py` lee/escribe P6M v1 completo (GEOM/MATL/TEX/MORPH/MOR2/
+  SKEL/ANIM/META, CRC32, relectura); lo usan todos los conversores.
+- **Conversores a `.p6m`:** `tools/ps2/p6_import.py stadiums FUENTE DIR` escribe
+  `stadium_XX_slotNN.p6m` con texturas embebidas y `--psp-template` aparte
+  `stadium_XX_stad1_main.bin` (ya no P6PAK/P6M2/P6TX); `tools/ps2/p6tool.py p6m` (antes
+  p6m2); `tools/ps2/vif_to_p6m.py` (antes `vif_to_p6m1.py`, `--p6m`); `p6_export.py` lee
+  P6M (`p6m`/`ps2` → OBJ/GLB); `p6_verify.py` compara P6M vs PS2. En la app,
+  `runtime/common/pcface.c` emite `.p6m` con atlas embebido + 15 morphs, `pcball.c` emite
+  `.p6m` con TEX opcional del PNG del mapa y `assetconv.c` reescribe `map.txt` a `.p6m`.
+  Tambien emiten P6M los scripts de `tools/cara/` (`pc_face.py`, `fmdl_face.py`,
+  `fmdl_pelo.py`, `ps2face_a_p6m1.py`, `psp_a_2021.py`; este ultimo lee P6M y P6M1 legado).
+- **Pruebas reales:** `p6_import.py` Nou Camp slot 8 → 7 844 v / 4 227 tri / 181 sec /
+  31 mat / 30 tex, 2 241 120 B, `p6m validate` PASS y `p6_verify` PASS con WARN (falta ID
+  PS2 2752); slot 11 3 350 v / 1 595 tri / 2 tex. `p6m convert` pack real (`--entry
+  0x02000208`) PASS; `p6tool.py p6m` entrada 7609 real PASS; `vif_to_p6m` body0996.vif
+  PASS; `pcface.c` `pc_face.bin` → 15 morphs/1 tex PASS; `pcball.c` fixture sintetico PASS.
+  `sh tools/p6m/p6m_test.sh DIR` PASS (anade P6PAK sintetico fmt4/fmt8 y P6M con SKEL/ANIM/
+  MORPH/TEX).
+- **Pendiente Paso 2:** runtime Android aun lee P6M1/P6M2/P6PAK/P6TX/PNG externos
+  (`mesh.c`, `ball3d.c`, `assets.c`, `p6mesh.c`, `faces.c`, `balls.c`); adaptar P6M →
+  `pes6_ge_mesh`/GE (materiales, alfa, luz horneada, skin, morphs), conectar el directorio
+  P6M de assets/emulador y retirar lectores heredados; glTF skin/morph targets pendientes
+  y rig PS2 `TODO: VERIFICAR`.

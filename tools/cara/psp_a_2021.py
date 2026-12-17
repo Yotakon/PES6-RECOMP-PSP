@@ -1,26 +1,37 @@
 #!/usr/bin/env python3
 """Deforma una cara rigida de PES 6 PSP sobre una cabeza de PES 2021 sin mover los huecos de los ojos.
 
-  psp_a_2021.py PSP_FACE.mesh CABEZA_2021.mesh SALIDA.mesh [--iter N] [--mezcla F] [--rigido]
+  psp_a_2021.py PSP_FACE.p6m CABEZA_2021.p6m SALIDA.p6m [--iter N] [--mezcla F] [--rigido]
 
-- Los dos son P6M1. La cabeza 2021 es la que manda: cada vertice del PSP se lleva al vertice mas
-  cercano de la 2021, promediado con sus vecinos (varias pasadas) para que la piel no se arrugue.
+- Lee P6M (y, por migracion, P6M1 .mesh) y escribe P6M v1; ya no escribe P6M1.
+- La cabeza 2021 es la que manda: cada vertice del PSP se lleva al vertice mas cercano de la 2021,
+  promediado con sus vecinos (varias pasadas) para que la piel no se arrugue.
 - Los triangulos del PSP no cambian, asi que los **huecos de los ojos siguen donde estaban**.
 - La UV de cada vertice pasa a ser la del vertice 2021 mas cercano: la malla muestrea el atlas de
-  la cara 2021 (la textura va aparte, <salida>.png).
+  la cara 2021.
 - `--rigido` solo ajusta escala/posicion por cajas (sin shrink-wrap), para comparar.
 """
 import argparse
+import os
 import struct
 import sys
 
 import numpy as np
 
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
+import p6m_lib as P6M  # noqa: E402
+
 
 def carga(path):
     d = open(path, "rb").read()
+    if d[:4] == b"P6M ":
+        m = P6M.read_p6m(d)
+        v = np.array([list(x[0]) + list(x[2]) + list(x[1]) for x in m["vertices"]], dtype=np.float32)
+        nt = len(m["indices"]) // 3
+        f = np.array(m["indices"], dtype=np.uint32).reshape(nt, 3)
+        return v, f
     if d[:4] != b"P6M1":
-        sys.exit("%s: no es P6M1" % path)
+        sys.exit("%s: no es P6M ni P6M1 legado" % path)
     _v, nv, nt = struct.unpack_from("<III", d, 4)
     v = np.frombuffer(d, dtype="<f4", count=nv * 8, offset=16).reshape(nv, 8)
     f = np.frombuffer(d, dtype="<u4", count=nt * 3, offset=16 + nv * 32).reshape(nt, 3)
@@ -82,13 +93,15 @@ def main():
     ln[ln == 0] = 1
     N /= ln[:, None]
 
-    with open(a.salida, "wb") as o:
-        o.write(b"P6M1" + struct.pack("<III", 1, len(P), len(FA)))
-        for i in range(len(P)):
-            o.write(struct.pack("<8f", *P[i], *uv[i], *N[i]))
-        for t in FA:
-            o.write(struct.pack("<3I", *t))
-    print("%s: %d vertices, %d triangulos (huecos de PSP conservados)" % (a.salida, len(P), len(FA)))
+    verts = [(tuple(P[i]), tuple(N[i]), tuple(uv[i])) for i in range(len(P))]
+    idx = [int(x) for t in FA for x in t]
+    model = dict(vertices=verts, indices=idx,
+                 sections=[P6M.section_default(node=8, mat=0, first_index=0, index_count=len(idx))],
+                 materials=[P6M.mat_default()], textures=[],
+                 profile=P6M.PROFILE_SIMPLE, source="psp_a_2021")
+    blob = P6M.write_p6m(a.salida, model)
+    print("%s: %d vertices, %d triangulos, %d B (huecos de PSP conservados)" % (
+        a.salida, len(P), len(FA), len(blob)))
 
 
 if __name__ == "__main__":

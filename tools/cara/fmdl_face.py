@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cara de PES 2021 (FMDL) -> malla P6M1 para el port, sin pecho ni cuello.
+"""Cara de PES 2021 (FMDL) -> modelo P6M para el port, sin pecho ni cuello.
 
 Junta las piezas de la cara que van rigidas al hueso de la cabeza y descarta la malla 0
 (pecho/cuello), salvo su pieza de fondo de cuenca, que es la que tapa el recorte del pomulo.
@@ -15,15 +15,19 @@ Piezas (face_high.fmdl, medidas con el mod de Valderrama):
   6 fondo/oclusion de la cuenca
 oral.fmdl: dientes y boca interior.
 
-Salida P6M1 (docs/49): "P6M1", u32 version, u32 nverts, u32 ntris; vertice de 32 B
-(x,y,z,u,v,nx,ny,nz) y triangulo de 12 B. Unidades de la cara (int16 del GE).
+Salida P6M v1 (docs/P6M_FORMAT.md): GEOM+MATL(+TEX embebida si se pasa --atlas)+META.
+Unidades de la cara (int16 del GE). Ya no se escribe P6M1.
 """
 import argparse
 import math
+import os
 import struct
 import sys
 
 import numpy as np
+
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
+import p6m_lib as P6M  # noqa: E402
 
 ESCALA = 7032.7
 CENTRO = (-349.9, -12315.3, -31.6)
@@ -330,7 +334,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fmdl", help="face_high.fmdl")
     ap.add_argument("oral", nargs="?", help="oral.fmdl (dientes); '-' para no incluirlo")
-    ap.add_argument("salida", help="salida .mesh (P6M1)")
+    ap.add_argument("salida", help="salida .p6m (P6M v1)")
     ap.add_argument("--corte-y", type=float, default=None,
                     help="plano del corte (unidades de la cara; por defecto no se corta)")
     ap.add_argument("--piezas", help="lista de piezas del FMDL a juntar (por defecto 2; p.ej. 2,1)")
@@ -343,7 +347,7 @@ def main():
                     help="recortar solo el ojo de un lado (+1/-1); 0 = los dos")
     ap.add_argument("--pomulo", action="store_true",
                     help="el fondo de cuenca de la malla 0 se pone en los DOS ojos (espejado)")
-    ap.add_argument("--atlas", help="PNG del atlas (se copia a <salida>.png, 512 de lado como mucho)")
+    ap.add_argument("--atlas", help="PNG del atlas (se embebe como TEX en el P6M, 512 de lado como mucho)")
     ap.add_argument("--ojos", help="entrada de cara de PES 6 PSP (0_text.afs) de donde salen los 16 vertices de ojos")
     ap.add_argument("--flip-y", action="store_true", help="invierte Y (el modelo del juego va con Y hacia abajo)")
     ap.add_argument("--ref", help="cara de PES 6 PC (.bin) de referencia: escala por su altura y alinea menton/nariz")
@@ -686,14 +690,8 @@ def main():
         ar = np.array([R[:, 0].max(), R[:, 1].max(), 0.5 * (R[:, 2].min() + R[:, 2].max())])
         V = (V - ao) * s + ar
         print("referencia %s: escala %.4f, nariz %.0f menton %.0f" % (a.ref, s, ar[0], ar[1]))
-    with open(a.salida, "wb") as o:
-        o.write(b"P6M1" + struct.pack("<III", 1, len(V), len(F)))
-        for i in range(len(V)):
-            o.write(struct.pack("<8f", *V[i], *VU[i], *N[i]))
-        for t in F:
-            o.write(struct.pack("<3I", *t))
-    print("%s: %d vertices, %d triangulos; corte %s, anillo %d" % (
-        a.salida, len(V), len(F), "no" if a.corte_y is None else "y=%.0f" % a.corte_y, len(ring)))
+    textures = []
+    mat = P6M.mat_default("default", tex=-1)
     if a.atlas:
         from PIL import Image
         face = Image.open(a.atlas).convert("RGBA")
@@ -704,9 +702,19 @@ def main():
             im.paste(Image.open(a.ojos_tex).convert("RGBA").resize((128, 128), Image.LANCZOS), (384, 384))
         else:
             im = face if max(face.size) <= 512 else face.resize((512, 512), Image.LANCZOS)
-        png = a.salida.rsplit(".", 1)[0] + ".png"
-        im.save(png, "PNG")
-        print("%s: %dx%d" % (png, im.width, im.height))
+        mat["tex"] = 0
+        textures.append(dict(w=im.width, h=im.height, rgba=im.tobytes()))
+        print("atlas embebido: %dx%d" % (im.width, im.height))
+    verts = [(tuple(V[i]), tuple(N[i]), tuple(VU[i])) for i in range(len(V))]
+    idx = [int(x) for t in F for x in t]
+    model = dict(vertices=verts, indices=idx,
+                 sections=[P6M.section_default(node=8, mat=0, first_index=0, index_count=len(idx))],
+                 materials=[mat], textures=textures,
+                 profile=P6M.PROFILE_SIMPLE, source="fmdl_face:%s" % a.fmdl)
+    blob = P6M.write_p6m(a.salida, model)
+    print("%s: %d vertices, %d triangulos, %d B; corte %s, anillo %d" % (
+        a.salida, len(V), len(F), len(blob),
+        "no" if a.corte_y is None else "y=%.0f" % a.corte_y, len(ring)))
 
 
 if __name__ == "__main__":

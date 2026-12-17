@@ -1,45 +1,29 @@
 #!/usr/bin/env python3
-"""Importa modelos/texturas de estadios de PES 6 PS2 al formato nativo P6PAK (docs/56).
+"""Importa modelos de estadios de PES 6 PS2 directamente a P6M (con texturas embebidas).
 
 Uso:
-  p6_import.py stadiums FUENTE SALIDA.p6pak [--stadium N ...] [--all]
+  p6_import.py stadiums FUENTE SALIDA [--stadium N ...] [--all] [--slots 8,11,...]
                  [--psp-template ULES00476.iso|0_text.afs-PSP]
-  p6_import.py inspect PACK.p6pak
+  p6_import.py inspect ARCHIVO.p6m | ARCHIVO.p6pak_legado
 
-Con --psp-template ademas convierte cada estadio PS2 a una entrada de estadio de PSP
-(stad1_main.bin, tipo 6 del P6PAK) para que el juego la cargue directamente (docs/65).
-FUENTE tiene que ser el 0_text.afs de PS2 cuando se usa --psp-template.
+SALIDA es un directorio donde se escriben `stadium_XX_slotNN.p6m`, o un unico .p6m si
+solo se genera un modelo. Cada P6M embebe las texturas PS2 referenciadas (RGBA8 en TEX)
+y conserva secciones/luz horneada/ranuras. Ya no se escriben P6PAK, P6M2 ni P6TX: esos
+formatos solo se leen para migrar packs antiguos (`p6m convert PACK.p6pak OUT.p6m --entry ID`).
 
-FUENTE puede ser 0_text.afs de PS2 (AFS\\0) o una ISO de PS2 (busca 0_TEXT.AFS).
-Solo lee la fuente; escribe el pack nativo en SALIDA. El runtime del port solo lee
-P6PAK (nunca AFS/VIF/zlib de PS2).
-Ranuras: 8 principal, 11 modelos auxiliares base+9, 0..7 publico, 9..10 vallas.
-Parsea paquetes PS2 con N bloques (no solo el principal de 5) e incluye las texturas
-de los bancos compartidos (entradas 6913..6940 y 9465) que usan los modelos.
-
-Formato P6PAK v1 (little-endian):
-  cabecera 16 B: "P6PK" u32 version=1 u32 n u32 reservado
-  indice n*32 B: id, type, flags, offset, size, crc32, version, reservado
-  datos alineados a 16 B. Tipos: 1 textura P6TX, 2 malla P6M2.
-
-P6M2: "P6M2" u32 ver=1 u32 nverts u32 ntris u32 nsec u32 flags u32 nbones u32 res
-  vertices nverts*48 B: pos3f, normal3f, uv2f, rgba4B, joints4B, weights4B, pad4B
-  indices ntris*3 u32
-  secciones nsec*32 B: node, cat, tex_id, first_index, index_count, flags, src34, src40
-
-P6TX: "P6TX" u32 ver=1 u32 w u32 h u32 fmt(4|8) u32 flags u32 npal u32 res
-  paleta npal*4 B RGBA + indices lineales (fmt4: nibble bajo primero).
+Con --psp-template ademas genera `stadium_XX_stad1_main.bin` (estadio PSP directo) aparte.
+FUENTE puede ser 0_text.afs de PS2 (AFS\\0) o una ISO de PS2.
+Ranuras: 8 principal, 11 auxiliares base+9, 0..7 publico, 9..10 vallas.
 """
 import argparse
 import os
 import struct
 import sys
-import tempfile
 import zlib
 
-MAGIC_PAK = 0x4B503650   # "P6PK" little-endian
-MAGIC_MESH = b"P6M2"
-MAGIC_TEX = b"P6TX"
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
+import p6m_lib as L  # noqa: E402
+
 TYPE_TEX, TYPE_MESH, TYPE_STAD = 1, 2, 6
 SECTOR = 2048
 
@@ -246,15 +230,15 @@ def models_from_adboards(raw):
     return out
 
 
-# ---- texturas PS2 -> P6TX ---------------------------------------------------
-def ps2_texture_to_p6tx(t):
+# ---- texturas PS2 -> RGBA8 (se embeben en bloques TEX de P6M) ----------------
+def ps2_texture_to_rgba(t):
+    """Textura PS2 4/8 bits (cabecera 94 72 85 29) -> (w, h, bytes RGBA8 lineal)."""
     if len(t) < 0x40 or t[:4] != b"\x94\x72\x85\x29":
         return None
     wh = u32(t, 0x14)
     w, h = wh & 0xFFFF, wh >> 16
     if not w or not h or w > 1024 or h > 1024:
         return None
-    ident = u32(t, 0x0C)
     sz = u32(t, 8)
     if sz == 0x480 + w * h and len(t) >= sz:
         pal = bytearray()
@@ -265,26 +249,32 @@ def ps2_texture_to_p6tx(t):
                 r, gg, b, a = raw[(g + j) * 4:(g + j) * 4 + 4]
                 pal += bytes((r, gg, b, min(255, a * 2)))
         px = t[0x480:0x480 + w * h]
-        hdr = MAGIC_TEX + struct.pack("<7I", 1, w, h, 8, 0, 256, 0)
-        return hdr + bytes(pal) + px
+        out = bytearray(w * h * 4)
+        for i, ci in enumerate(px):
+            out[4 * i:4 * i + 4] = pal[4 * ci:4 * ci + 4]
+        return w, h, bytes(out)
     if sz == 0x80 + w * h // 2 and len(t) >= sz:
         pal = bytearray()
         for i in range(16):
             r, gg, b, a = t[0x40 + 4 * i:0x44 + 4 * i]
             pal += bytes((r, gg, b, min(255, a * 2)))
         px = t[0x80:0x80 + w * h // 2]
-        hdr = MAGIC_TEX + struct.pack("<7I", 1, w, h, 4, 0, 16, 0)
-        return hdr + bytes(pal) + px
+        out = bytearray(w * h * 4)
+        for i in range(w * h):
+            b = px[i >> 1]
+            ci = (b >> 4) if (i & 1) else (b & 15)
+            out[4 * i:4 * i + 4] = pal[4 * ci:4 * ci + 4]
+        return w, h, bytes(out)
     return None
 
 
 def textures_from_package(raw):
-    """id PS2 (0x2710...) -> bytes P6TX (paquetes, contenedores y envolturas anidadas)."""
+    """id PS2 (0x2710...) -> (w, h, rgba8) (paquetes, contenedores y envolturas anidadas)."""
     _, raws = entry_tree(raw)
     out = {}
     for sb in raws:
         ident = u32(sb, 0x0C)
-        tx = ps2_texture_to_p6tx(sb)
+        tx = ps2_texture_to_rgba(sb)
         if tx is not None:
             out[ident] = tx
     return out
@@ -296,7 +286,7 @@ SHARED_TEX_ENTRIES = list(range(6913, 6941)) + [9465]
 
 
 def shared_textures(src):
-    """id -> P6TX de los bancos de texturas compartidos de 0_text.afs."""
+    """id -> (w, h, rgba8) de los bancos de texturas compartidos de 0_text.afs."""
     out = {}
     for ei in SHARED_TEX_ENTRIES:
         if 0 <= ei < src.n:
@@ -305,19 +295,7 @@ def shared_textures(src):
     return out
 
 
-def p6m2_texture_ids(mesh):
-    """IDs de textura (sin el bit TYPE_TEX) referenciados por las secciones de un P6M2."""
-    nv, nt, ns = struct.unpack_from("<3I", mesh, 8)
-    at = 32 + nv * 48 + nt * 12
-    out = set()
-    for i in range(ns):
-        sec = struct.unpack_from("<8I", mesh, at + 32 * i)
-        if sec[4]:
-            out.add(sec[2] & 0xFFFFFF)
-    return out
-
-
-# ---- VIF de estadio -> malla P6M2 -------------------------------------------------
+# ---- VIF de estadio -> modelo P6M -------------------------------------------------
 def vif_ops(m, start, end):
     out, p, cl, wl = [], start, 1, 1
     while p + 4 <= end:
@@ -405,8 +383,12 @@ def decode_stadium_chunk(m, c, s):
     return pos, nor, uv, tris, luz, overlay
 
 
-def mesh_from_models(models, stadium, slot, skip_sky=False):
-    """Convierte modelos VIF de estadio a un unico P6M2."""
+def geom_from_models(models, slot, skip_sky=False):
+    """Reconstruye la geometria VIF de un estadio como datos canonicos P6M.
+
+    Devuelve dict(vertices, indices, sections) con secciones que aun llevan `tex_id`
+    (id PS2 completo (1<<24)|id); model_from_geom() las convierte a materiales/texturas.
+    """
     verts, vert_map, indices, sections = [], {}, [], []
     def vert_id(key, rec):
         if key in vert_map:
@@ -437,139 +419,162 @@ def mesh_from_models(models, stadium, slot, skip_sky=False):
                         p = pos[k]
                         nrm = nor.get(k + 1, (0, 0, 0))
                         u_, v_ = uv[k + 3]
-                        rec = struct.pack(
-                            "<8f4B4B4B4B",
-                            p[0] / 16.0, p[1] / 16.0, p[2] / 16.0,
-                            nrm[0] / 4096.0, -nrm[1] / 4096.0, nrm[2] / 4096.0,
-                            (u_ & 0xFFFF) / 4096.0, (v_ & 0xFFFF) / 4096.0,
-                            *(luz or (255, 255, 255, 255)),
-                            0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0)
+                        rec = (
+                            (p[0] / 16.0, p[1] / 16.0, p[2] / 16.0),
+                            (nrm[0] / 4096.0, -nrm[1] / 4096.0, nrm[2] / 4096.0),
+                            ((u_ & 0xFFFF) / 4096.0, (v_ & 0xFFFF) / 4096.0),
+                            tuple(luz or (255, 255, 255, 255)),
+                        )
                         indices.append(vert_id((mi, ci, k), rec))
                 sections.append(dict(node=slot, cat=m[co + 0x43], tex_id=(TYPE_TEX << 24) | tex_id,
-                                     first=first, count=len(indices) - first,
+                                     first_index=first, index_count=len(indices) - first,
                                      flags=(1 if overlay else 0), src34=tex_idx, src40=u32(m, co + 0x40)))
             co += sz
             ci += 1
     if not indices:
         return None
-    hdr = MAGIC_MESH + struct.pack("<7I", 1, len(verts), len(indices) // 3, len(sections), 0, 0, 0)
-    out = bytearray(hdr)
-    out += b"".join(verts)
-    out += struct.pack("<%dI" % len(indices), *indices)
-    for sec in sections:
-        out += struct.pack("<8I", sec["node"], sec["cat"], sec["tex_id"], sec["first"], sec["count"],
-                           sec["flags"], sec["src34"], sec["src40"])
-    return bytes(out)
+    return dict(vertices=verts, indices=indices, sections=sections)
 
 
-def build_pack(entries):
-    """entries: lista (id, type, data). Devuelve bytes P6PAK."""
-    n = len(entries)
-    pos = 16 + 32 * n
-    toc = bytearray()
-    blobs = bytearray()
-    for ident, typ, data in entries:
-        pad = (-(pos + len(blobs))) % 16
-        blobs += b"\0" * pad
-        off = pos + len(blobs)
-        crc = zlib.crc32(data) & 0xFFFFFFFF
-        toc += struct.pack("<8I", ident, typ, 0, off, len(data), crc, 1, 0)
-        blobs += data
-    return struct.pack("<4s3I", b"P6PK", 1, n, 0) + bytes(toc) + bytes(blobs)
+def model_from_geom(geom, slot, texs, source=""):
+    """Geometria de estadio + texturas PS2 -> modelo canonico P6M (dict de p6m_lib)."""
+    mats, mat_by_tid, textures, sections = [], {}, [], []
+    for s in geom["sections"]:
+        tid_full = s["tex_id"]
+        tid = tid_full & 0x00FFFFFF
+        if tid_full not in mat_by_tid:
+            mat = L.mat_default("tex_%x" % tid_full, tex=-1)
+            mat["tex_id"] = tid
+            tx = texs.get(tid)
+            if tx is not None:
+                w, h, rgba = tx
+                mat["tex"] = len(textures)
+                textures.append(dict(w=w, h=h, rgba=rgba, tex_id=tid))
+            mat_by_tid[tid_full] = len(mats)
+            mats.append(mat)
+        sections.append(L.section_default(
+            node=s["node"], cat=s["cat"], mat=mat_by_tid[tid_full],
+            first_index=s["first_index"], index_count=s["index_count"],
+            flags=s["flags"], src34=s["src34"], src40=s["src40"]))
+    if not mats:
+        mats = [L.mat_default()]
+    profile = L.PROFILE_FULL if len(sections) > 1 else L.PROFILE_SIMPLE
+    return dict(vertices=geom["vertices"], indices=geom["indices"], sections=sections,
+                materials=mats, textures=textures, profile=profile, source=source)
 
 
 def import_stadiums(args):
     src = Ps2Source(args.source)
+    want_slots = set(args.slots) if args.slots else None
     st_list = []
     for s in args.stadiums:
         base = PS2_GROUP[s * 6]
         print("estadio %2d %-24s grupo %d" % (s, STAD_NAMES[s], base))
-        # modelo principal (slot 8) y modelos auxiliares base+9 (slot 11)
         raw = src.entry(base + 8)
         texs = textures_from_package(raw)
-        meshes = []
-        mesh = mesh_from_models(models_from_package(raw), s, 8, skip_sky=True)
-        if mesh:
-            meshes.append((8, mesh))
+        geoms = []
+        if not want_slots or 8 in want_slots:
+            geom = geom_from_models(models_from_package(raw), 8, skip_sky=True)
+            if geom:
+                geoms.append((8, geom))
         raw9 = src.entry(base + 9)
-        tex9 = textures_from_package(raw9)
-        texs.update(tex9)
-        mesh9 = mesh_from_models(models_from_package(raw9), s, 11, skip_sky=False)
-        if mesh9:
-            meshes.append((11, mesh9))
-        # publico (slots 0..7) y vallas (slots 9,10)
+        texs.update(textures_from_package(raw9))
+        if not want_slots or 11 in want_slots:
+            geom9 = geom_from_models(models_from_package(raw9), 11, skip_sky=False)
+            if geom9:
+                geoms.append((11, geom9))
         for slot in range(8):
+            if want_slots and slot not in want_slots:
+                continue
             pub = models_from_public(src.entry(base + slot))
-            mm = mesh_from_models(pub, s, slot) if pub else None
+            mm = geom_from_models(pub, slot) if pub else None
             if mm:
-                meshes.append((slot, mm))
-        val = models_from_adboards(src.entry(base + 10))
-        for i, m in enumerate(val[:2]):
-            mm = mesh_from_models([m], s, 9 + i)
-            if mm:
-                meshes.append((9 + i, mm))
+                geoms.append((slot, mm))
+        if not want_slots or 9 in want_slots or 10 in want_slots:
+            val = models_from_adboards(src.entry(base + 10))
+            for i, m in enumerate(val[:2]):
+                slot = 9 + i
+                if want_slots and slot not in want_slots:
+                    continue
+                mm = geom_from_models([m], slot)
+                if mm:
+                    geoms.append((slot, mm))
         refs = set()
-        for _, mm in meshes:
-            refs |= p6m2_texture_ids(mm)
-        st_list.append((s, texs, meshes, refs))
+        for _, geom in geoms:
+            for sec in geom["sections"]:
+                refs.add(sec["tex_id"] & 0x00FFFFFF)
+        st_list.append((s, texs, geoms, refs))
     needed = set()
     for _, texs, _, refs in st_list:
         needed |= refs - set(texs)
     shared = shared_textures(src) if needed else {}
     src.close()
 
-    entries = []
-    tex_done = set()
-    for s, texs, meshes, refs in st_list:
-        for tid, tx in sorted(texs.items()):
-            if tid not in tex_done:
-                tex_done.add(tid)
-                entries.append(((TYPE_TEX << 24) | tid, TYPE_TEX, tx))
-        for tid in sorted(refs):
-            if tid not in tex_done and tid in shared:
-                tex_done.add(tid)
-                entries.append(((TYPE_TEX << 24) | tid, TYPE_TEX, shared[tid]))
-        missing = sorted(t for t in refs if t not in tex_done and t not in shared)
+    models = []
+    for s, texs, geoms, refs in st_list:
+        all_texs = dict(shared)
+        all_texs.update(texs)
+        missing = sorted(t for t in refs if t not in all_texs)
         if missing:
-            print("  texturas referenciadas ausentes en PS2: %d ids (%s)%s" % (
-                len(missing), ", ".join("%04x" % x for x in missing[:8]),
+            print("  estadio %d: texturas referenciadas ausentes en PS2: %d ids (%s)%s" % (
+                s, len(missing), ", ".join("%04x" % x for x in missing[:8]),
                 " ..." if len(missing) > 8 else ""))
-        for slot, mm in meshes:
-            entries.append(((TYPE_MESH << 24) | (s << 8) | slot, TYPE_MESH, mm))
-        if args.psp_template:
-            import psp_stadium
-            with tempfile.TemporaryDirectory(prefix="p6_import_") as td:
-                out = os.path.join(td, "stad1_main.bin")
-                try:
-                    psp_stadium.build_psp_stadium(args.source, args.psp_template,
-                                                  PS2_GROUP[s * 6] + 8, out, verbose=False)
-                except Exception as e:
-                    sys.exit("p6_import: estadio %d: %s" % (s, e))
-                data = open(out, "rb").read()
-            entries.append(((TYPE_STAD << 24) | (s << 8), TYPE_STAD, data))
-            print("  estadio PSP directo: %d bytes" % len(data))
-    pack = build_pack(entries)
-    with open(args.output, "wb") as f:
-        f.write(pack)
-    print("escrito %s: %d entradas, %d bytes" % (args.output, len(entries), len(pack)))
+        model_texs = {t: all_texs[t] for t in refs if t in all_texs}
+        for slot, geom in geoms:
+            source = "%s stadium=%02d slot=%02d" % (args.source, s, slot)
+            model = model_from_geom(geom, slot, model_texs, source=source)
+            models.append((s, slot, model))
+    out_is_file = args.output.lower().endswith(".p6m")
+    if out_is_file and len(models) != 1:
+        sys.exit("p6_import: %s es un .p6m pero se generaron %d modelos; usa un directorio"
+                 % (args.output, len(models)))
+    if not out_is_file:
+        os.makedirs(args.output, exist_ok=True)
+    for s, slot, model in models:
+        out = args.output if out_is_file else os.path.join(args.output, "stadium_%02d_slot%02d.p6m" % (s, slot))
+        blob = L.write_p6m(out, model)
+        print("escrito %s: %d bytes, %d v, %d tri, %d secciones, %d texturas" % (
+            out, len(blob), len(model["vertices"]), len(model["indices"]) // 3,
+            len(model["sections"]), len(model["textures"])))
+    if args.psp_template:
+        import psp_stadium
+        outdir = os.path.dirname(args.output) if out_is_file else args.output
+        if outdir:
+            os.makedirs(outdir, exist_ok=True)
+        for s, _, _ in st_list:
+            out = os.path.join(outdir, "stadium_%02d_stad1_main.bin" % s)
+            try:
+                psp_stadium.build_psp_stadium(args.source, args.psp_template,
+                                              PS2_GROUP[s * 6] + 8, out, verbose=False)
+            except Exception as e:
+                sys.exit("p6_import: estadio %d: %s" % (s, e))
+            print("  estadio PSP directo: %s (%d bytes)" % (out, os.path.getsize(out)))
 
 
 def inspect(path):
     d = open(path, "rb").read()
+    if d[:4] == b"P6M ":
+        m = L.read_p6m(d)
+        print("P6M: %s (%d bytes, %d vertices, %d triangulos, %d secciones, %d materiales, %d texturas)" % (
+            path, len(d), len(m["vertices"]), len(m["indices"]) // 3, len(m["sections"]),
+            len(m["materials"]), len(m["textures"])))
+        for i, t in enumerate(m["materials"]):
+            print("  material %d: %s tex=%d blend=%d" % (i, t["name"], t["tex"], t["blend"]))
+        return
     if len(d) < 16 or d[:4] != b"P6PK":
-        sys.exit("no es P6PAK")
+        sys.exit("no es P6M ni P6PAK")
     ver, n, _ = struct.unpack_from("<3I", d, 4)
-    print("P6PAK v%d, %d entradas, %d bytes" % (ver, n, len(d)))
+    print("P6PAK legado v%d, %d entradas, %d bytes (solo lectura)" % (ver, n, len(d)))
     counts = {}
     for i in range(n):
         ident, typ, flags, off, size, crc, v, res = struct.unpack_from("<8I", d, 16 + 32 * i)
         bl = d[off:off + size]
         ok = (zlib.crc32(bl) & 0xFFFFFFFF) == crc
         info = ""
-        if typ == TYPE_MESH and bl[:4] == MAGIC_MESH:
+        if typ == TYPE_MESH and bl[:4] == b"P6M2":
             nv, nt, ns = struct.unpack_from("<3I", bl, 8)
             info = "P6M2 nv=%d nt=%d ns=%d" % (nv, nt, ns)
-        elif typ == TYPE_TEX and bl[:4] == MAGIC_TEX:
+        elif typ == TYPE_TEX and bl[:4] == b"P6TX":
             w, h, fmt, fl, pal = struct.unpack_from("<5I", bl, 8)
             info = "P6TX %dx%d fmt=%d pal=%d" % (w, h, fmt, pal)
         elif typ == TYPE_STAD:
@@ -582,17 +587,21 @@ def inspect(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
-    s = sp.add_parser("stadiums")
-    s.add_argument("source")
-    s.add_argument("output")
+    s = sp.add_parser("stadiums", help="convierte estadios PS2 a modelos .p6m con texturas embebidas")
+    s.add_argument("source", help="0_text.afs de PS2 o ISO PS2")
+    s.add_argument("output", help="directorio de salida, o un unico .p6m si solo hay un modelo")
     s.add_argument("--stadium", type=int, action="append", default=[])
     s.add_argument("--all", action="store_true")
-    s.add_argument("--psp-template", help="0_text.afs de PSP o ISO de PSP para convertir el estadio a carga directa")
+    s.add_argument("--slots", help="lista de ranuras separadas por comas (por defecto todas)")
+    s.add_argument("--psp-template", help="0_text.afs de PSP o ISO de PSP para generar stad1_main.bin")
     s.set_defaults(fn=import_stadiums)
-    s = sp.add_parser("inspect"); s.add_argument("pack"); s.set_defaults(fn=lambda a: inspect(a.pack))
+    s = sp.add_parser("inspect", help="resume un .p6m o un P6PAK legado (solo lectura)")
+    s.add_argument("pack")
+    s.set_defaults(fn=lambda a: inspect(a.pack))
     a = ap.parse_args()
     if a.cmd == "stadiums":
         a.stadiums = a.stadium or list(range(36))
+        a.slots = [int(x) for x in a.slots.replace(" ", "").split(",") if x] if a.slots else []
     a.fn(a)
 
 

@@ -1,9 +1,11 @@
-/* PES6PORT — conversor de caras y pelos de PES 6 PC a P6M1 (la misma logica que tools/cara/pc_face.py).
+/* PES6PORT — conversor de caras y pelos de PES 6 PC a P6M (la misma logica que tools/cara/pc_face.py).
  *
  * El .bin: 32 bytes y zlib; dentro, partes. La 0 es la malla de mas detalle (vertices de 32 bytes:
  * posicion, normal, UV; indices en tiras) con los 15 gestos detras de los vertices; la imagen lleva
- * la firma 94 72 85 29. Unidades: las de la PSP entre 16. */
+ * la firma 94 72 85 29. Unidades: las de la PSP entre 16. Salida: un unico .p6m con GEOM, MATL,
+ * TEX embebida (atlas 512) y MORPH (15 gestos + part[3]); ya no se escriben P6M1/P6MF/PNG. */
 #include "pcface.h"
+#include "p6m.h"
 #include "png.h"
 
 #include <dirent.h>
@@ -217,54 +219,14 @@ end:
     return ok;
 }
 
-static int w32(FILE *f, uint32_t v) { return fwrite(&v, 4, 1, f) == 1; }
-
-static int write_mesh(const char *stem, const pcmodel *m) {
-    char path[960];
-    snprintf(path, sizeof path, "%s.mesh", stem);
-    FILE *f = fopen(path, "wb");
-    if (!f) return 0;
-    fwrite("P6M1", 1, 4, f); w32(f, 1); w32(f, m->nv); w32(f, m->nt);
-    for (uint32_t i = 0; i < m->nv; i++) {
-        const float *s = m->v + 8 * (size_t)i;
-        float n = sqrtf(s[3] * s[3] + s[4] * s[4] + s[5] * s[5]);
-        if (n < 1e-9f) n = 1e-9f;
-        const float o[8] = { s[0] * UNIT, s[1] * UNIT, s[2] * UNIT, s[6], s[7], s[3] / n, s[4] / n, s[5] / n };
-        fwrite(o, 4, 8, f);
-    }
-    fwrite(m->idx, 12, m->nt, f);
-    if (ferror(f) | fclose(f)) return 0;
-
-    snprintf(path, sizeof path, "%s.morf", stem);
-    if (!m->morph) { remove(path); return 1; }
-    f = fopen(path, "wb");
-    if (!f) return 0;
-    fwrite("P6MF", 1, 4, f); w32(f, 1); w32(f, m->nv); w32(f, MORPHS);
-    for (int g = 0; g < MORPHS; g++) {
-        const float *q = m->morph + (size_t)g * m->nv * 3;
-        uint32_t n = 0;
-        for (uint32_t v = 0; v < m->nv; v++) n += q[3 * v] != 0 || q[3 * v + 1] != 0 || q[3 * v + 2] != 0;
-        w32(f, n);
-        for (uint32_t v = 0; v < m->nv; v++) {
-            if (q[3 * v] == 0 && q[3 * v + 1] == 0 && q[3 * v + 2] == 0) continue;
-            const float d[3] = { q[3 * v] * UNIT, q[3 * v + 1] * UNIT, q[3 * v + 2] * UNIT };
-            w32(f, v); fwrite(d, 4, 3, f);
-        }
-    }
-    if (m->part[0] + m->part[1] + m->part[2]) {
-        w32(f, 0); fwrite("PART", 1, 4, f); fwrite(m->part, 4, 3, f);
-    }
-    return !(ferror(f) | fclose(f));
-}
-
 /* el atlas ampliado (hasta 512), con filtro bilineal: el .bin no trae mas detalle */
-static int write_png(const char *stem, const pcmodel *m) {
+static uint32_t *make_atlas(const pcmodel *m, int *w_out, int *h_out) {
     int k = 512 / (m->tw > m->th ? m->tw : m->th);
     if (k > 4) k = 4;
     if (k < 1) k = 1;
     const int w = m->tw * k, h = m->th * k;
     uint32_t *px = malloc((size_t)w * h * 4);
-    if (!px) return 0;
+    if (!px) return NULL;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             float sx = (x + 0.5f) / k - 0.5f, sy = (y + 0.5f) / k - 0.5f;
@@ -281,14 +243,84 @@ static int write_png(const char *stem, const pcmodel *m) {
             }
             px[y * w + x] = out;
         }
-    char path[960];
-    snprintf(path, sizeof path, "%s.png", stem);
-    const int rc = pes6_png_save(path, px, w, h);
-    free(px);
+    *w_out = w; *h_out = h;
+    return px;
+}
+
+static int write_p6m(const char *stem, const pcmodel *m) {
+    p6m_model M;
+    p6m_model_init(&M);
+    M.nv = m->nv; M.nt = m->nt; M.nsec = 1;
+    M.pos = malloc((size_t)m->nv * 3 * sizeof(float));
+    M.nrm = malloc((size_t)m->nv * 3 * sizeof(float));
+    M.uv = malloc((size_t)m->nv * 2 * sizeof(float));
+    M.rgba = malloc((size_t)m->nv * 4);
+    M.joints = calloc((size_t)m->nv, 4);
+    M.weights = calloc((size_t)m->nv, 4);
+    M.idx = malloc((size_t)m->nt * 3 * sizeof(uint32_t));
+    M.sec = calloc(1, sizeof(p6m_section));
+    M.mats = calloc(1, sizeof(p6m_mat));
+    if (!M.pos || !M.nrm || !M.uv || !M.rgba || !M.joints || !M.weights || !M.idx || !M.sec || !M.mats) {
+        p6m_model_free(&M); return 0;
+    }
+    for (uint32_t i = 0; i < m->nv; i++) {
+        const float *s = m->v + 8 * (size_t)i;
+        float n = sqrtf(s[3] * s[3] + s[4] * s[4] + s[5] * s[5]);
+        if (n < 1e-9f) n = 1e-9f;
+        M.pos[3*i] = s[0] * UNIT; M.pos[3*i+1] = s[1] * UNIT; M.pos[3*i+2] = s[2] * UNIT;
+        M.uv[2*i] = s[6]; M.uv[2*i+1] = s[7];
+        M.nrm[3*i] = s[3] / n; M.nrm[3*i+1] = s[4] / n; M.nrm[3*i+2] = s[5] / n;
+        M.rgba[4*i] = M.rgba[4*i+1] = M.rgba[4*i+2] = M.rgba[4*i+3] = 255;
+    }
+    memcpy(M.idx, m->idx, (size_t)m->nt * 3 * sizeof(uint32_t));
+    M.sec[0].node = 8; M.sec[0].mat = 0; M.sec[0].index_count = m->nt * 3;
+    p6m_mat_default(&M.mats[0]);
+    strcpy(M.mats[0].name, "default");
+    M.mats[0].tex = -1;
+    M.nmats = 1;
+    int aw = 0, ah = 0;
+    uint32_t *atlas = make_atlas(m, &aw, &ah);
+    if (atlas) {
+        if (p6m_add_tex_rgba(&M, (const uint8_t *)atlas, aw, ah) >= 0) M.mats[0].tex = 0;
+        free(atlas);
+    }
+    if (m->morph) {
+        M.part[0] = m->part[0]; M.part[1] = m->part[1]; M.part[2] = m->part[2];
+        M.morph = calloc(MORPHS, sizeof(p6m_morph_chan));
+        if (M.morph) {
+            for (int g = 0; g < MORPHS; g++) {
+                const float *q = m->morph + (size_t)g * m->nv * 3;
+                p6m_morph_chan *c = &M.morph[g];
+                uint32_t cnt = 0;
+                for (uint32_t v = 0; v < m->nv; v++)
+                    cnt += q[3*v] != 0 || q[3*v+1] != 0 || q[3*v+2] != 0;
+                snprintf(c->name, sizeof c->name, "gesture_%d", g);
+                c->count = cnt; c->flags = P6M_MORPH_POS; c->weight = 0.0f;
+                c->vidx = malloc((size_t)cnt * sizeof(uint32_t));
+                c->dv = malloc((size_t)cnt * 3 * sizeof(float));
+                if (cnt && (!c->vidx || !c->dv)) { p6m_model_free(&M); return 0; }
+                uint32_t k = 0;
+                for (uint32_t v = 0; v < m->nv && k < cnt; v++) {
+                    if (q[3*v] == 0 && q[3*v+1] == 0 && q[3*v+2] == 0) continue;
+                    c->vidx[k] = v;
+                    c->dv[3*k] = q[3*v] * UNIT; c->dv[3*k+1] = q[3*v+1] * UNIT; c->dv[3*k+2] = q[3*v+2] * UNIT;
+                    k++;
+                }
+                M.nmorph = (uint32_t)g + 1;
+            }
+        }
+    }
+    M.profile = P6M_PROFILE_SIMPLE;
+    snprintf(M.source, sizeof M.source, "pcface:%s", stem);
+    char path[960], err[160] = "";
+    snprintf(path, sizeof path, "%s.p6m", stem);
+    int rc = p6m_file_save(path, &M, err, sizeof err);
+    if (rc != 0) fprintf(stderr, "[pcface] %s: %s\n", path, err);
+    p6m_model_free(&M);
     return rc == 0;
 }
 
-/* map.txt: "x.bin" -> "x.mesh" para los convertidos */
+/* map.txt: "x.bin" -> "x.p6m" para los convertidos */
 static void fix_map(const char *dir) {
     char path[700], tmp[720];
     snprintf(path, sizeof path, "%s/map.txt", dir);
@@ -311,11 +343,11 @@ static void fix_map(const char *dir) {
                 char name[512], full[1300];
                 snprintf(name, sizeof name, "%.*s", (int)(dot - start), start);
                 for (char *c = name; *c; c++) if (*c == '\\') *c = '/';
-                snprintf(full, sizeof full, "%s/%s.mesh", dir, name);
+                snprintf(full, sizeof full, "%s/%s.p6m", dir, name);
                 FILE *t = fopen(full, "rb");
                 if (t) {
                     fclose(t);
-                    fprintf(out, "%.*s.mesh%s", (int)(dot - line), line, dot + 4);
+                    fprintf(out, "%.*s.p6m%s", (int)(dot - line), line, dot + 4);
                     changed = 1;
                     continue;
                 }
@@ -345,7 +377,7 @@ static int convert_dir(const char *dir, int depth, int *failed) {
         pcmodel m;
         if (!pc_load(path, &m)) { (*failed)++; fprintf(stderr, "[pcface] %s: no es un .bin de PC\n", path); continue; }
         path[strlen(path) - 4] = 0;
-        if (write_png(path, &m) && write_mesh(path, &m)) {
+        if (write_p6m(path, &m)) {
             done++;
             fprintf(stderr, "[pcface] %s: %u vertices, %u triangulos%s\n", path, m.nv, m.nt, m.morph ? ", con gestos" : "");
         } else {
@@ -386,8 +418,8 @@ int pes6_pcface_convert(const char *mods, int *failed) {
 int pes6_pcface_convert_bin(const char *in_bin, const char *out_stem) {
     pcmodel m;
     if (!pc_load(in_bin, &m)) return -1;
-    const int ok = write_png(out_stem, &m) && write_mesh(out_stem, &m);
-    if (ok) fprintf(stderr, "[pcface] %s -> %s.mesh\n", in_bin, out_stem);
+    const int ok = write_p6m(out_stem, &m);
+    if (ok) fprintf(stderr, "[pcface] %s -> %s.p6m\n", in_bin, out_stem);
     pc_free(&m);
     return ok ? 1 : -1;
 }

@@ -1,7 +1,7 @@
 /* PES6PORT -- conversion de assets nativos (menu Datos > Conversion).
  *
  * Un trabajo que avanza por pasos (uno por cuadro del menu) para dibujar una barra
- * de progreso: caras/pelos .bin de PC a P6M1 y balones .bin de PC a P6M1. */
+ * de progreso: caras/pelos .bin de PC y balones .bin de PC a P6M (formato unico). */
 #ifndef PES6_ASSETCONV_H
 #define PES6_ASSETCONV_H
 

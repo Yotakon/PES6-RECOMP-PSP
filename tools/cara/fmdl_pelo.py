@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
-"""Pelo de PES 2021 (hair_high.fmdl) -> malla P6M1 para el port.
+"""Pelo de PES 2021 (hair_high.fmdl) -> modelo P6M para el port.
 
 Junta las cuatro mallas del FMDL del pelo (materiales 0-3, un solo atlas difuso) y escribe
-P6M1 con sus UV. El atlas va aparte (hair_parts_bsm_alp.ftex -> PNG, ver ftex_png.py).
+P6M con sus UV; si se pasa --atlas (hair_parts_bsm_alp.ftex -> PNG, ver ftex_png.py) lo embebe
+como TEX. Ya no se escribe P6M1 ni un PNG aparte.
 
-  fmdl_pelo.py HAIR_HIGH.fmdl SALIDA.mesh [--atlas ATLAS.png]
+  fmdl_pelo.py HAIR_HIGH.fmdl SALIDA.p6m [--atlas ATLAS.png]
 
 El pelo se dibuja con la matriz del hueso de la cabeza, como la cara (docs/49). Los mechones
 son tarjetas planas: el GE tiene que hacer alpha test con el alfa del atlas.
 """
 import argparse
+import os
 import struct
+import sys
 
 import numpy as np
+
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
+import p6m_lib as P6M  # noqa: E402
 
 ESCALA = 7032.7
 CENTRO = (-349.9, -12315.3, -31.6)
@@ -66,8 +72,8 @@ def transforma(P):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fmdl")
-    ap.add_argument("salida")
-    ap.add_argument("--atlas")
+    ap.add_argument("salida", help="salida .p6m")
+    ap.add_argument("--atlas", help="PNG del atlas a embeber como TEX")
     ap.add_argument("--alinea", help="face_high.fmdl: usa su menton/coronilla para el mismo "
                                      "espacio que la cara (menton +222, coronilla -1320)")
     a = ap.parse_args()
@@ -96,21 +102,24 @@ def main():
     ln = np.linalg.norm(N, axis=1)
     ln[ln == 0] = 1
     N /= ln[:, None]
-    with open(a.salida, "wb") as o:
-        o.write(b"P6M1" + struct.pack("<III", 1, len(P), len(F)))
-        for i in range(len(P)):
-            o.write(struct.pack("<8f", *P[i], *UV[i], *N[i]))
-        for t in F:
-            o.write(struct.pack("<3I", *t))
-    print("%s: %d vertices, %d triangulos" % (a.salida, len(P), len(F)))
+    textures = []
+    mat = P6M.mat_default("default", tex=-1)
     if a.atlas:
         from PIL import Image
         im = Image.open(a.atlas).convert("RGBA")
         if max(im.size) > 512:
             im = im.resize((512, 512), Image.LANCZOS)
-        png = a.salida.rsplit(".", 1)[0] + ".png"
-        im.save(png, "PNG")
-        print("%s: %dx%d" % (png, im.width, im.height))
+        mat["tex"] = 0
+        textures.append(dict(w=im.width, h=im.height, rgba=im.tobytes()))
+        print("atlas embebido: %dx%d" % (im.width, im.height))
+    verts = [(tuple(P[i]), tuple(N[i]), tuple(UV[i])) for i in range(len(P))]
+    idx = [int(x) for t in F for x in t]
+    model = dict(vertices=verts, indices=idx,
+                 sections=[P6M.section_default(node=8, mat=0, first_index=0, index_count=len(idx))],
+                 materials=[mat], textures=textures,
+                 profile=P6M.PROFILE_SIMPLE, source="fmdl_pelo:%s" % a.fmdl)
+    blob = P6M.write_p6m(a.salida, model)
+    print("%s: %d vertices, %d triangulos, %d B" % (a.salida, len(P), len(F), len(blob)))
 
 
 if __name__ == "__main__":

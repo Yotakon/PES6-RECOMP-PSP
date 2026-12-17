@@ -1,9 +1,12 @@
 # P6M — formato único de modelo (especificación consolidada)
 
 Estado: **implementado** en `runtime/common/p6m.h|c`, `runtime/common/p6m_import.h|c`,
-`tools/p6m/p6m.c`, `tools/p6m/p6m_validate.h|c` y probado con P6M1 real y P6M2 sintético
-(`tools/p6m/p6m_test.sh`). Esta spec sustituye la separación histórica P6M1/P6M2/P6MF:
-son formatos heredados que solo se importan (migración) al modelo canónico P6M.
+`tools/p6m/p6m.c`, `tools/p6m/p6m_lib.py`, `tools/p6m/p6m_validate.h|c` y probado con
+P6M1 real, P6M2/P6PAK+P6TX reales y P6M sintéticos (`tools/p6m/p6m_test.sh`). Esta spec
+sustituye la separación histórica P6M1/P6M2/P6MF: son formatos heredados que solo se
+importan (migración) al modelo canónico P6M. Desde el Paso 1 (docs/68) los conversores
+(`p6_import.py`, `p6tool.py`, `vif_to_p6m.py`, `p6_export.py`, `pcface.c`, `pcball.c`)
+escriben directamente `.p6m`; P6PAK/P6TX/P6M2/P6M1/P6MF ya no se generan.
 
 Todo lo que no se haya comprobado contra binarios/consumidores reales del juego figura como
 `TODO: VERIFICAR`. No se inventan offsets ni campos de estructuras del juego: los layouts de
@@ -282,7 +285,8 @@ Registro público: `p6m_importers()`, `p6m_format_detect()`, `p6m_format_by_name
 |---|---|---|
 | `p6m` | `"P6M "` / `.p6m` | lector directo del contenedor |
 | `p6m1` | `"P6M1"` / `.mesh` | malla rígida 32 B/vértice, 1 sección; `.morf` adyacente P6MF → `MORPH` (`gesture_N`) |
-| `p6m2` | `"P6M2"` / `.p6m2` | vértices 48 B canónicos, secciones node/cat/tex_id → materiales `tex_<id>` (la textura P6TX queda a resolver al integrar P6PAK) |
+| `p6m2` | `"P6M2"` / `.p6m2` | vértices 48 B canónicos (pesos normalizados a 0/128), secciones node/cat/tex_id → materiales `tex_<id>`; sin P6TX queda `tex=-1` |
+| `p6pak` | `"P6PK"` / `.p6pak` | elige una malla P6M2 (`--entry ID`, o la única del pack), decodifica sus P6TX referenciadas (fmt 4/8) y las embebe como bloques `TEX` RGBA8 enlazados a `MATL.tex` |
 | `obj` | `.obj` | v/vt/vn, `usemtl`/`map_Kd` con PNG; agrupa secciones por material |
 | `gltf`/`glb` | `"glTF"` / `.gltf/.glb` | nodos/matrices, primitivas, materiales base + PNG; sin esqueleto/animación aún (Etapa 6) |
 | `fbx` | `.fbx` | reservado: error claro (convertir a glTF/GLB/OBJ) |
@@ -306,8 +310,11 @@ material (`node=8, cat=0`). `p6m_import_file_as` fija `source` y perfil inferido
   `tmp/p6m_hexdump.txt` (no imprime el volcado en consola).
 - `p6m obj ARCHIVO SALIDA.obj` / `validate --obj`: exportación de prueba `v/vt/vn` y
   `f a/a/a b/b/b c/c/c` para inspección visual.
-- `p6m convert ENTRADA SALIDA.p6m [--profile simple|full] [--format FMT]`: importa →
-  valida → si no hay FAIL escribe P6M con el escritor único.
+- `p6m_lib.py` es el lector/escritor P6M en Python (bloques, alineación 16 B, CRC32,
+  relectura antes de escribir); lo usan todos los conversores Python para emitir `.p6m`.
+- `p6m convert ENTRADA SALIDA.p6m [--profile simple|full] [--format FMT] [--entry ID]`:
+  importa → valida → si no hay FAIL escribe P6M con el escritor único. `--entry ID`
+  selecciona la malla de un P6PAK legado (`p6m convert PACK.p6pak OUT.p6m --entry 0x02000208`).
 - `p6m info ARCHIVO` y `p6m render ...` siguen disponibles (visor software).
 - Compilación host (también en `tools/p6m/p6m_test.sh`):
   ```
@@ -328,13 +335,15 @@ material (`node=8, cat=0`). `p6m_import_file_as` fija `source` y perfil inferido
   destino (cara, pelo, balón, estadio, cuerpo), con binarios reales del juego.
 - `ANIM`: no hay lector/integración en el juego; validar clips solo como herramienta hasta
   mapear al rig real.
-- `TEX` indexado (fmt 4/8): el lector lo acepta y decodifica; confirmar con texturas P6TX
-  reales si conviene escribirlo nativo y con qué `npal`/orden de paleta.
-- `P6M2`/P6PAK: confirmar que `p6m2` importado con texturas P6TX reales enlaza `MATL.tex` a
-  bloque `TEX` (hoy el importador P6M2 deja `tex=-1` y nombre `tex_<id>`).
+- `TEX` indexado (fmt 4/8): el lector lo acepta y decodifica; el importador P6PAK ya
+  decodifica P6TX fmt 4/8 a RGBA8 embebido (fmt 0). Confirmar si un productor nativo
+  conviene que escriba fmt 4/8 indexado para ahorrar espacio.
+- `P6M2` suelto (sin P6PAK) sigue dejando `tex=-1`; al importar un P6PAK real `MATL.tex`
+  ya apunta al bloque `TEX` embebido (probado con el pack de Nou Camp, 30 texturas).
 - `glTF/GLB` esqueleto y animaciones (Etapa 6) — pendiente; morph targets/blendshapes de
-  glTF (incluido `extras`/pesos por nodo) aún no se importan a `MORPH` (solo cubierto P6MF;
-  falta probar `MOR2` con normales/UVs de un glTF real y con archivos `.morf` reales).
+  glTF (incluido `extras`/pesos por nodo) aún no se importan a `MORPH` (solo cubierto P6MF
+  y P6M nativo con `MOR2`, incluido normales/UVs). El contenedor P6M, `p6m_lib.py` y el
+  validador ya soportan `SKEL`/`ANIM`/pesos/morphs; falta el mapeo real del rig PS2 y glTF.
 - `p6m_import_file` con `.p6m` corrupto/truncado y CRCs: probar casos límite con archivos
   reales generados por el runtime Android.
 - Integración Android/CMake: `p6m.c/h` y `p6m_import.h` compilan en host; falta probar APK

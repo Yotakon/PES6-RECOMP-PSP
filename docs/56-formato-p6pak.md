@@ -1,5 +1,11 @@
 # 56 — Formato nativo de assets P6PAK (Fase 0, 15/12/2026)
 
+> **Estado (Paso 1, docs/68):** P6PAK, P6M2 y P6TX quedan como formatos **legados de solo
+> lectura** para migrar assets. El formato canonico activo es P6M (`docs/P6M_FORMAT.md`);
+> los conversores ya escriben `.p6m` con texturas embebidas y `p6m convert PACK.p6pak
+> OUT.p6m --entry ID` migra una malla de un pack antiguo. La especificacion de abajo se
+> conserva para interpretar packs existentes y los lectores del runtime hasta el Paso 2.
+
 Objetivo: que el runtime del port lea **solo** un formato propio desde `assets/` (índice
 propio, paquetes binarios), sin AFS/VIF/zlib de PS2 en el bucle de juego. La lectura de
 ISO/`0_text.afs` de PS2 queda solo en la herramienta de importación.
