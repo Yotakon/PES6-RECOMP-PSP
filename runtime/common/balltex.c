@@ -203,18 +203,13 @@ static void resize_bilinear(const uint32_t *src, int w, int h, uint32_t *dst) {
     }
 }
 
-int pes6_balltex_from_png(const char *path, uint8_t **out, uint32_t *len) {
-    int w = 0, h = 0;
-    uint32_t *px = pes6_png_load(path, &w, &h);
-    if (!px) return 0;
-    uint32_t *src = px, *scaled = NULL;
+int pes6_balltex_from_px(const uint32_t *px, int w, int h, uint8_t **out, uint32_t *len) {
+    if (!px || w <= 0 || h <= 0) return 0;
+    uint32_t *scaled = NULL;
+    const uint32_t *src = px;
     if (w != SIDE || h != SIDE) {
         scaled = (uint32_t *)malloc((size_t)SIDE * SIDE * sizeof *scaled);
-        if (!scaled) {
-            free(px);
-            fprintf(stderr, "[balltex] %s: no memory to resize %dx%d\n", path, w, h);
-            return 0;
-        }
+        if (!scaled) return 0;
         resize_bilinear(px, w, h, scaled);
         src = scaled;
     }
@@ -225,7 +220,15 @@ int pes6_balltex_from_png(const char *path, uint8_t **out, uint32_t *len) {
         ok = pes6_balltex_wrap(tex, out, len);
         free(tex);
     }
-    free(px);
     free(scaled);
+    return ok;
+}
+
+int pes6_balltex_from_png(const char *path, uint8_t **out, uint32_t *len) {
+    int w = 0, h = 0;
+    uint32_t *px = pes6_png_load(path, &w, &h);
+    if (!px) return 0;
+    const int ok = pes6_balltex_from_px(px, w, h, out, len);
+    free(px);
     return ok;
 }

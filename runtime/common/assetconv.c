@@ -47,6 +47,7 @@ static int ends_with_ci(const char *s, const char *suf) {
 /* ---- trabajo de conversion -------------------------------------------------- */
 struct pes6_conv_job {
     int type;
+    int map_mode;                    /* balones: items son map.txt de balls */
     char in[700], out[700];
     char **items; int nitems, cur;
     int done, failed, skipped, total;
@@ -150,6 +151,36 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
     if (type == PES6_CONV_PCFACE || type == PES6_CONV_PCBALL) {
         if (!mkdir_p(out_dir)) { snprintf(err, errlen, "no puedo crear la carpeta de salida"); free(j); return NULL; }
         scan_tree(in_dir, "", 0, &j->items, &j->nitems, &j->maps, &j->nmaps);
+        if (type == PES6_CONV_PCBALL) {
+            /* Si hay map.txt de balones, el conversion lee el mapa: un .p6m por balon con su
+             * nombre del selector y su textura, aunque compartan modelo. */
+            int nbm = 0;
+            for (int i = 0; i < j->nmaps; i++) {
+                char mp[1600];
+                snprintf(mp, sizeof mp, "%s/%s", in_dir, j->maps[i]);
+                if (pes6_pcball_is_map(mp)) {
+                    int cnt = pes6_pcball_count_map(mp);
+                    if (cnt > 0) { nbm++; j->total += cnt; }
+                }
+            }
+            if (nbm > 0) {
+                for (int i = 0; i < j->nitems; i++) free(j->items[i]);
+                free(j->items);
+                j->items = calloc((size_t)nbm, sizeof *j->items);
+                int k = 0;
+                for (int i = 0; i < j->nmaps; i++) {
+                    char mp[1600];
+                    snprintf(mp, sizeof mp, "%s/%s", in_dir, j->maps[i]);
+                    if (pes6_pcball_is_map(mp) && pes6_pcball_count_map(mp) > 0)
+                        j->items[k++] = strdup(j->maps[i]);
+                }
+                j->nitems = k; j->cur = 0; j->map_mode = 1;
+                for (int i = 0; i < j->nmaps; i++) free(j->maps[i]);
+                free(j->maps); j->maps = NULL; j->nmaps = 0;
+                snprintf(j->msg, sizeof j->msg, "%s", "Listo");
+                return j;
+            }
+        }
         j->total = j->nitems;
         snprintf(j->msg, sizeof j->msg, "%s", j->nitems ? "Listo" : "No hay archivos .bin");
         return j;
@@ -161,6 +192,18 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
 
 int pes6_conv_step(pes6_conv_job *j) {
     if (!j) return -1;
+    if (j->map_mode) {
+        if (j->cur >= j->nitems) return 1;
+        const char *rel = j->items[j->cur++];
+        int d = 0, f = 0;
+        char last[160] = "";
+        int r = pes6_pcball_convert_map_file(j->in, rel, j->out, &d, &f, last, sizeof last);
+        j->done += d; j->failed += f;
+        if (r != 0) snprintf(j->msg, sizeof j->msg, "%s", "No puedo leer el mapa de balones");
+        else if (last[0]) snprintf(j->msg, sizeof j->msg, "%s", last);
+        if (j->cur >= j->nitems) return 1;
+        return 0;
+    }
     if (j->cur < j->nitems) {
         const char *rel = j->items[j->cur++];
         char inpath[1200], outbase[1200];
@@ -200,7 +243,7 @@ int pes6_conv_step(pes6_conv_job *j) {
 }
 
 void pes6_conv_status(const pes6_conv_job *j, int *done, int *total, int *failed, const char **msg) {
-    if (done) *done = j ? j->cur : 0;
+    if (done) *done = j ? (j->map_mode ? j->done : j->cur) : 0;
     if (total) *total = j ? j->total : 0;
     if (failed) *failed = j ? j->failed : 0;
     if (msg) *msg = j ? j->msg : "";

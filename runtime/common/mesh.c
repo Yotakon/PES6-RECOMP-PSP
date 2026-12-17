@@ -1,6 +1,7 @@
-/* PES6PORT — carga de mallas P6M1 (ver mesh.h). */
+/* PES6PORT — carga de caras/pelo P6M nativo (y P6M1 legado; ver mesh.h). */
 #include "mesh.h"
 
+#include "p6m.h"
 #include "png.h"
 #include "playerlist.h"
 
@@ -76,40 +77,127 @@ static void load_morph(pes6_mesh *m) {
     fprintf(stderr, out ? "[mesh] %s: gestos\n" : "[mesh] %s: .morf no valido\n", path);
 }
 
+static uint32_t *texture_cap(uint32_t *px, int tw, int th, int *w, int *h) {
+    if (!px || tw <= 512 && th <= 512) { *w = tw; *h = th; return px; }
+    const int nw = tw > th ? 512 : (int)((long)tw * 512 / th);
+    const int nh = th >= tw ? 512 : (int)((long)th * 512 / tw);
+    uint32_t *sm = malloc((size_t)nw * nh * 4);
+    if (!sm) { free(px); *w = *h = 0; return NULL; }
+    for (int y = 0; y < nh; y++)
+        for (int x = 0; x < nw; x++)
+            sm[y * nw + x] = px[(size_t)((long)y * th / nh) * tw + (long)x * tw / nw];
+    free(px);
+    *w = nw; *h = nh;
+    return sm;
+}
+
+/* P6M nativo: GEOM -> v[8] (x,y,z,u,v,nx,ny,nz), TEX del material -> tex_px, MORPH -> 15 gestos. */
+static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
+    if (!pm->nv || !pm->nt || !pm->idx || !pm->pos || !pm->nrm || !pm->uv) return -1;
+    m->v = malloc((size_t)pm->nv * 8 * sizeof(float));
+    m->idx = malloc((size_t)pm->nt * 3 * sizeof(uint32_t));
+    if (!m->v || !m->idx) return -1;
+    for (uint32_t i = 0; i < pm->nv; i++) {
+        float *o = m->v + (size_t)i * 8;
+        o[0] = pm->pos[3*i]; o[1] = pm->pos[3*i+1]; o[2] = pm->pos[3*i+2];
+        o[3] = pm->uv[2*i]; o[4] = pm->uv[2*i+1];
+        o[5] = pm->nrm[3*i]; o[6] = pm->nrm[3*i+1]; o[7] = pm->nrm[3*i+2];
+    }
+    memcpy(m->idx, pm->idx, (size_t)pm->nt * 3 * sizeof(uint32_t));
+    m->nv = pm->nv; m->nt = pm->nt;
+    int ti = -1;
+    for (uint32_t s = 0; s < pm->nsec && ti < 0; s++) {
+        const uint32_t mi = pm->sec[s].mat;
+        if (mi < pm->nmats && pm->mats[mi].tex >= 0) ti = pm->mats[mi].tex;
+    }
+    for (uint32_t i = 0; i < pm->nmats && ti < 0; i++)
+        if (pm->mats[i].tex >= 0) ti = pm->mats[i].tex;
+    if (ti >= 0 && (uint32_t)ti < pm->ntex && pm->tex[ti].data && pm->tex[ti].w > 0 && pm->tex[ti].h > 0) {
+        const p6m_tex *t = &pm->tex[ti];
+        int tw = t->w, th = t->h;
+        uint32_t *px = malloc((size_t)tw * th * sizeof *px);
+        if (px) {
+            const uint8_t *q = t->data;
+            for (int i = 0; i < tw * th; i++) {
+                const uint8_t *c = q + (size_t)i * 4;     /* P6M TEX RGBA8 lineal */
+                px[i] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24;
+            }
+            m->tex_px = texture_cap(px, tw, th, &m->tex_w, &m->tex_h);
+        }
+    }
+    if (pm->nmorph && pm->morph) {
+        m->morph = calloc((size_t)PES6_MORPHS * m->nv * 3, sizeof(float));
+        if (m->morph) {
+            for (uint32_t i = 0; i < pm->nmorph && i < 64; i++) {
+                const p6m_morph_chan *c = &pm->morph[i];
+                int g = (int)i;
+                if (!strncmp(c->name, "gesture_", 8)) g = atoi(c->name + 8);
+                if (g < 0 || g >= PES6_MORPHS || !c->dv || !c->vidx) continue;
+                for (uint32_t k = 0; k < c->count; k++) {
+                    const uint32_t v = c->vidx[k];
+                    if (v >= m->nv) continue;
+                    memcpy(m->morph + ((size_t)g * m->nv + v) * 3, c->dv + (size_t)k * 3, 12);
+                }
+            }
+        }
+    }
+    if (pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
+        m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
+    }
+    return 0;
+}
+
 int pes6_mesh_load(const char *path, pes6_mesh *m) {
     memset(m, 0, sizeof *m);
     m->id = -1;
     size_t size = 0;
     unsigned char *d = read_all(path, &size);
     if (!d) return -1;
-    if (memcmp(d, "P6M1", 4) != 0) { free(d); return -1; }
-    uint32_t ver, nv, nt;
-    memcpy(&ver, d + 4, 4);
-    memcpy(&nv, d + 8, 4);
-    memcpy(&nt, d + 12, 4);
-    if (ver != 1 || nv == 0 || nt == 0 || 16 + (size_t)nv * 32 + (size_t)nt * 12 > size) {
+    int is_p6m = size >= 4 && !memcmp(d, "P6M ", 4);
+    if (is_p6m) {
+        p6m_model pm;
+        char err[128] = "";
+        int ok = 0;
+        if (p6m_model_load(d, size, &pm, err, sizeof err) == 0) {
+            if (fill_from_p6m(&pm, m) == 0) ok = 1;
+            else pes6_mesh_free(m);
+            p6m_model_free(&pm);
+        } else {
+            fprintf(stderr, "[mesh] %s: P6M invalido (%s)\n", path, err);
+        }
         free(d);
-        return -1;
+        if (!ok) return -1;
+    } else {
+        if (memcmp(d, "P6M1", 4) != 0) { free(d); return -1; }
+        uint32_t ver, nv, nt;
+        memcpy(&ver, d + 4, 4);
+        memcpy(&nv, d + 8, 4);
+        memcpy(&nt, d + 12, 4);
+        if (ver != 1 || nv == 0 || nt == 0 || 16 + (size_t)nv * 32 + (size_t)nt * 12 > size) {
+            free(d);
+            return -1;
+        }
+        m->v = malloc((size_t)nv * 8 * sizeof(float));
+        m->idx = malloc((size_t)nt * 3 * sizeof(uint32_t));
+        if (!m->v || !m->idx) { free(d); pes6_mesh_free(m); return -1; }
+        memcpy(m->v, d + 16, (size_t)nv * 32);
+        memcpy(m->idx, d + 16 + (size_t)nv * 32, (size_t)nt * 12);
+        m->nv = nv;
+        m->nt = nt;
+        free(d);
+        load_morph(m);
     }
-    m->v = malloc((size_t)nv * 8 * sizeof(float));
-    m->idx = malloc((size_t)nt * 3 * sizeof(uint32_t));
-    if (!m->v || !m->idx) { free(d); pes6_mesh_free(m); return -1; }
-    memcpy(m->v, d + 16, (size_t)nv * 32);
-    memcpy(m->idx, d + 16 + (size_t)nv * 32, (size_t)nt * 12);
-    m->nv = nv;
-    m->nt = nt;
     snprintf(m->path, sizeof m->path, "%s", path);
-    {   /* <id>.mesh -> id */
+    {   /* <id>.p6m/.mesh -> id */
         const char *base = strrchr(path, '/');
         base = base ? base + 1 : path;
         char *end = NULL;
         long id = strtol(base, &end, 10);
         if (end && *end == '.' ) m->id = (int)id;
         const size_t bl = strlen(base);
-        if (bl > 10 && !strcasecmp(base + bl - 10, "_pelo.mesh")) m->alpha = 1;
+        if (bl > 10 && (!strcasecmp(base + bl - 10, "_pelo.p6m") || !strcasecmp(base + bl - 10, "_pelo.mesh")))
+            m->alpha = 1;
     }
-    load_morph(m);
-    free(d);
     return 0;
 }
 
@@ -118,6 +206,7 @@ void pes6_mesh_free(pes6_mesh *m) {
     free(m->v);
     free(m->idx);
     free(m->morph);
+    free(m->tex_px);
     memset(m, 0, sizeof *m);
 }
 
@@ -131,7 +220,7 @@ static void add(const char *path) {
     }
     pes6_mesh m;
     if (pes6_mesh_load(path, &m) != 0) {
-        fprintf(stderr, "[mesh] %s: no es P6M1 valido\n", path);
+        fprintf(stderr, "[mesh] %s: no es P6M/P6M1 valido\n", path);
         return;
     }
     L.m[L.n++] = m;
@@ -181,7 +270,8 @@ static void scan_map_file(const char *dir, const char *file) {
         if (!k) continue;
         for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
         const size_t ln = strlen(name);
-        if (ln < 5 || strcasecmp(name + ln - 5, ".mesh")) continue;   /* not ours: kserv's entry */
+        if (ln < 5 || (strcasecmp(name + ln - 5, ".p6m") && strcasecmp(name + ln - 5, ".mesh")))
+            continue;   /* not ours: kserv's entry */
         char full[900];
         if (name[0] == '/') snprintf(full, sizeof full, "%s", name);
         else snprintf(full, sizeof full, "%s/%s", dir, name);
@@ -204,7 +294,7 @@ static void scan_dir(const char *dir, int hair) {
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         size_t n = strlen(e->d_name);
-        if (n > 5 && !strcasecmp(e->d_name + n - 5, ".mesh")) {
+        if (n > 5 && (!strcasecmp(e->d_name + n - 5, ".p6m") || !strcasecmp(e->d_name + n - 5, ".mesh"))) {
             char path[700];
             snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
             add(path);
@@ -241,12 +331,13 @@ int pes6_mesh_scan(const char *mods) {
         }
         closedir(top);
     }
-    /* <nombre>_pelo.mesh se dibuja con <nombre>.mesh (docs/49) */
+    /* <nombre>_pelo.p6m/.mesh se dibuja con <nombre>.p6m/.mesh */
     for (int i = 0; i < L.n; i++) {
         const size_t pl = strlen(L.m[i].path);
-        if (pl <= 10 || strcasecmp(L.m[i].path + pl - 10, "_pelo.mesh")) continue;
+        if (pl <= 10 || (strcasecmp(L.m[i].path + pl - 10, "_pelo.p6m") &&
+                          strcasecmp(L.m[i].path + pl - 10, "_pelo.mesh"))) continue;
         char base[600];
-        snprintf(base, sizeof base, "%.*s.mesh", (int)(pl - 10), L.m[i].path);
+        snprintf(base, sizeof base, "%.*s%s", (int)(pl - 10), L.m[i].path, L.m[i].path + pl - 5);
         for (int j = 0; j < L.n; j++)
             if (!strcmp(L.m[j].path, base)) {
                 L.m[j].hair = &L.m[i];
@@ -255,7 +346,7 @@ int pes6_mesh_scan(const char *mods) {
                 break;
             }
     }
-    /* hair/<id>.mesh o hair/map.txt: el pelo de ese jugador (manda sobre _pelo) */
+    /* hair/<id>.p6m o hair/map.txt: el pelo de ese jugador (manda sobre _pelo) */
     for (int i = 0; i < L.n; i++) {
         if (!L.m[i].is_hair || L.m[i].id < 0) continue;
         for (int j = 0; j < L.n; j++)
@@ -265,7 +356,7 @@ int pes6_mesh_scan(const char *mods) {
                 fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
             }
     }
-    if (L.n) fprintf(stderr, "[mesh] %d malla(s) P6M1\n", L.n);
+    if (L.n) fprintf(stderr, "[mesh] %d malla(s) de cara/pelo\n", L.n);
     return L.n;
 }
 
@@ -303,6 +394,7 @@ static int g_nmtex, g_cmtex;
 
 const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
     if (!m || !w || !h) return NULL;
+    if (m->tex_px) { *w = m->tex_w; *h = m->tex_h; return m->tex_px; }
     for (int i = 0; i < g_nmtex; i++)
         if (g_mtex[i].m == m) { *w = g_mtex[i].w; *h = g_mtex[i].h; return g_mtex[i].px; }
     static int log = -1;
@@ -323,20 +415,8 @@ const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
     if (!px) {
         if (log) fprintf(stderr, "[mesh] %s: sin textura\n", path);
         tw = th = 0;
-    } else if (tw > 512 || th > 512) {          /* the GPU path uploads up to 512x512 */
-        const int nw = tw > th ? 512 : (int)((long)tw * 512 / th);
-        const int nh = th >= tw ? 512 : (int)((long)th * 512 / tw);
-        uint32_t *sm = malloc((size_t)nw * nh * 4);
-        if (sm) {
-            for (int y = 0; y < nh; y++)
-                for (int x = 0; x < nw; x++)
-                    sm[y * nw + x] = px[(size_t)((long)y * th / nh) * tw + (long)x * tw / nw];
-            free(px);
-            px = sm;
-            if (log) fprintf(stderr, "[mesh] %s: textura %dx%d -> %dx%d\n", m->path, tw, th, nw, nh);
-            tw = nw;
-            th = nh;
-        }
+    } else {
+        px = texture_cap(px, tw, th, &tw, &th);
     }
     if (g_nmtex == g_cmtex) {
         const int cap = g_cmtex ? g_cmtex * 2 : 8;

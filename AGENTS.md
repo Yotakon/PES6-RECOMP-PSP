@@ -1452,3 +1452,27 @@ en español y entendible para quien juega.
   `pes6_ge_mesh`/GE (materiales, alfa, luz horneada, skin, morphs), conectar el directorio
   P6M de assets/emulador y retirar lectores heredados; glTF skin/morph targets pendientes
   y rig PS2 `TODO: VERIFICAR`.
+
+## P6M Paso 2: runtime nativo de caras/balones y conversion de balones por mapa (16/12)
+
+- **Caras/pelos P6M:** `runtime/common/mesh.c` carga `.p6m` con `p6m_model_load` (vertices
+  x,y,z,u,v,nx,ny,nz, indices, MORPH `gesture_*`, `part`, TEX embebida -> `tex_px` 0xAABBGGRR
+  con tope 512) y mantiene P6M1+PNG/PAM como migracion. `mesh.c`/`faces.c` escanean `.p6m` y
+  `.mesh`, `map.txt` admite `.p6m`, pelo `<nombre>_pelo.p6m` / `hair/<id>.p6m`, y
+  `mesh_hair_ready` acepta textura embebida. Doc `docs/69-p6m-paso2-runtime.md`.
+- **Balones P6M:** `runtime/common/balls.c` acepta modelo `.p6m` en `balls/map.txt` (stand-in
+  balon 0 del juego + hook GE), con **excepcion solo-balones**: si el mapa nombra un PNG
+  externo legible, sustituye a la textura embebida (mas resolucion o cambiar textura sin
+  cambiar modelo); si no, usa la embebida y sintetiza con `pes6_balltex_from_px()` la textura
+  del AFS del juego. `ball3d.c` dibuja la previa P6M con textura externa o embebida.
+- **Conversion por mapa:** Datos > Conversion > Balones PC (`assetconv.c`+`pcball.c`) lee
+  `balls/map.txt` si existe, y por cada linea `"nombre","modelo","textura"` genera
+  `<salida>/<balls>/mdl/<nombre del selector>.p6m` con su textura embebida. Si varios balones
+  comparten modelo, el original (`.bin` o `.p6m`) no se borra: se crea otro P6M con la misma
+  geometria y su textura; si el modelo ya es `.p6m`, se copia con la textura nueva. El
+  `map.txt` de salida apunta a `mdl/<nombre>.p6m` y deja `@N` igual. Probado en host: 3
+  balones (2 comparten `.bin` con PNG distintos, 1 `.p6m` + PNG) -> 3/3 P6M validos, mapa
+  reescrito y originales intactos.
+- **Pendiente:** adaptar `p6mesh.c`/`assets.c`/GE al banco de estadios P6M y skinning/SKEL/
+  ANIM de cuerpos; regenerar pack/estadio PSP con `estadio_gpu.py` corregido (alfa V4-8); los
+  lectores P6PAK/P6TX/P6M2/P6M1 siguen como legado de migracion.

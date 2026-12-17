@@ -21,6 +21,7 @@
 #include "balltex.h"
 #include "kserv.h"
 #include "ball3d.h"
+#include "p6m.h"
 #include "ge.h"
 #include "png.h"
 
@@ -113,6 +114,15 @@ static int exists(const char *path) {
     return stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
 }
 
+static int is_p6m_file(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    char h[4] = "";
+    const int ok = fread(h, 1, 4, f) == 4 && !memcmp(h, "P6M ", 4);
+    fclose(f);
+    return ok;
+}
+
 /* A path from the map: separators as on the disc, and a PNG/BMP texture is the .bin it was built
  * into (tools/balls/pes6_balls.py build), because the game reads its own texture format. */
 static int resolve(const char *root, const char *sub, const char *file, char *out, size_t cap) {
@@ -173,11 +183,15 @@ void pes6_balls_init(const char *root) {
             continue;
         }
         if (!resolve(root, "", fd[2], b->texture, sizeof b->texture)) {
-            fprintf(stderr, "[balls] texture not found: %s/balls/%s\n", root, fd[2]);
-            char why[600];
-            snprintf(why, sizeof why, "texture not found: balls/%s", fd[2]);
-            pes6_balls_debug(why);
-            continue;
+            if (exists(b->model) && is_p6m_file(b->model)) {
+                b->texture[0] = 0;             /* P6M autosuficiente; PNG externo es opcional */
+            } else {
+                fprintf(stderr, "[balls] texture not found: %s/balls/%s\n", root, fd[2]);
+                char why[600];
+                snprintf(why, sizeof why, "texture not found: balls/%s", fd[2]);
+                pes6_balls_debug(why);
+                continue;
+            }
         }
         snprintf(b->name, sizeof b->name, "%s", fd[0]);
         B.n++;
@@ -241,6 +255,86 @@ static pcmesh *make_pc(ball *b, const uint8_t *pcmodel, uint32_t pclen, const ui
     return m;
 }
 
+/* Texels embebidos en un P6M (RGBA8 lineal -> 0xAABBGGRR), o NULL. */
+static uint32_t *p6m_tex_bytes(const uint8_t *data, uint32_t len, int *w, int *h) {
+    p6m_model M;
+    char err[128] = "";
+    if (p6m_model_load(data, len, &M, err, sizeof err) != 0) return NULL;
+    int ti = -1;
+    for (uint32_t i = 0; i < M.nmats && ti < 0; i++)
+        if (M.mats[i].tex >= 0) ti = M.mats[i].tex;
+    if (ti < 0) for (uint32_t i = 0; i < M.ntex && ti < 0; i++) ti = (int)i;
+    uint32_t *px = NULL;
+    if (ti >= 0 && (uint32_t)ti < M.ntex && M.tex[ti].data && M.tex[ti].w > 0 && M.tex[ti].h > 0) {
+        const p6m_tex *t = &M.tex[ti];
+        px = malloc((size_t)t->w * t->h * sizeof *px);
+        if (px) {
+            for (int i = 0; i < t->w * t->h; i++) {
+                const uint8_t *c = t->data + (size_t)i * 4;
+                px[i] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24;
+            }
+            *w = t->w; *h = t->h;
+        }
+    }
+    p6m_model_free(&M);
+    return px;
+}
+
+static uint32_t *tex_cap_ball(uint32_t *px, int tw, int th, int *w, int *h) {
+    if (!px || (tw <= 512 && th <= 512)) { *w = tw; *h = th; return px; }
+    const int nw = tw > th ? 512 : (int)((long)tw * 512 / th);
+    const int nh = th >= tw ? 512 : (int)((long)th * 512 / tw);
+    uint32_t *sm = malloc((size_t)nw * nh * sizeof *sm);
+    if (!sm) { free(px); return NULL; }
+    for (int y = 0; y < nh; y++)
+        for (int x = 0; x < nw; x++)
+            sm[y * nw + x] = px[(size_t)((long)y * th / nh) * tw + (long)x * tw / nw];
+    free(px);
+    *w = nw; *h = nh;
+    return sm;
+}
+
+/* Balon P6M: la geometria del P6M y su textura; la puerta abierta de balones permite que un
+ * PNG externo del mapa sustituya a la textura embebida (mayor resolucion o cambiar solo textura). */
+static pcmesh *make_p6m_mesh(ball *b, const uint8_t *data, uint32_t len,
+                             const uint8_t *stand, uint32_t standlen) {
+    if (b->pc) return b->pc;
+    p6m_model M;
+    char err[128] = "";
+    if (p6m_model_load(data, len, &M, err, sizeof err) != 0) return NULL;
+    pcmesh *m = (pcmesh *)calloc(1, sizeof *m);
+    if (!m) { p6m_model_free(&M); return NULL; }
+    float radius = 90.0f;
+    m->nh = (uint32_t)pes6_ball3d_prim_hashes(stand, standlen, m->hash, 512, &radius);
+    int tw = 0, th = 0;
+    const int ext_png = ends_with(b->texture, ".png") || ends_with(b->texture, ".PNG");
+    if (ext_png) m->px = pes6_png_load(b->texture, &tw, &th);
+    if (m->px) m->px = tex_cap_ball(m->px, tw, th, &tw, &th);
+    if (!m->px) {
+        m->px = p6m_tex_bytes(data, len, &tw, &th);
+        if (m->px) m->px = tex_cap_ball(m->px, tw, th, &tw, &th);
+    }
+    const uint32_t nv = M.nv, nt = M.nt;
+    m->v = nv ? malloc((size_t)nv * 8 * sizeof(float)) : NULL;
+    m->idx = nt ? malloc((size_t)nt * 3 * sizeof(uint32_t)) : NULL;
+    if (!m->nh || !m->px || !m->v || !m->idx || !M.pos || !M.uv || !M.nrm) {
+        free(m->px); free(m->v); free(m->idx); free(m); p6m_model_free(&M); return NULL;
+    }
+    for (uint32_t i = 0; i < nv; i++) {
+        float *o = m->v + (size_t)i * 8;
+        o[0] = M.pos[3*i]; o[1] = M.pos[3*i+1]; o[2] = M.pos[3*i+2];
+        o[3] = M.uv[2*i]; o[4] = M.uv[2*i+1];
+        o[5] = M.nrm[3*i]; o[6] = M.nrm[3*i+1]; o[7] = M.nrm[3*i+2];
+    }
+    memcpy(m->idx, M.idx, (size_t)nt * 3 * sizeof(uint32_t));
+    p6m_model_free(&M);
+    m->mesh.v = m->v; m->mesh.nv = nv; m->mesh.idx = m->idx; m->mesh.nt = nt;
+    m->mesh.px = m->px; m->mesh.tw = tw; m->mesh.th = th;
+    m->mesh.scale = 1.0f / 32768.0f;
+    b->pc = m;
+    return m;
+}
+
 /* The model and texture of ball i: read, shown in the preview, and put in virtual sectors. */
 static int serve(int i) {
     ball *b = &B.b[i];
@@ -248,12 +342,17 @@ static int serve(int i) {
     uint32_t mlen = 0, tlen = 0;
     int64_t off = 0;
     int gm = b->game_model;                 /* the game's model served for it, -1: the file */
-    uint8_t *pc = NULL;                     /* a PES 6 PC model (Ballserver): only the preview reads it */
+    uint8_t *pc = NULL;                     /* modelo PC o P6M: la previa/GE lo dibuja en su lugar */
     uint32_t pclen = 0;
+    int is_p6m = 0;
     if (gm < 0) {
         long l = 0;
         model = read_all(b->model, &l);
-        if (model && l <= (long)MAX_FILE && pes6_ball3d_is_pc(model, (uint32_t)l)) {
+        if (model && l > 0 && l >= 4 && !memcmp(model, "P6M ", 4)) {
+            pc = model; pclen = (uint32_t)l; model = NULL; is_p6m = 1;
+            gm = 0;                         /* el motor del juego usa su balon 0; la GE dibuja el P6M */
+            fprintf(stderr, "[balls] \"%s\": modelo P6M, la GE lo dibuja en lugar del balon 0\n", b->name);
+        } else if (model && l <= (long)MAX_FILE && pes6_ball3d_is_pc(model, (uint32_t)l)) {
             pc = model; pclen = (uint32_t)l; model = NULL;
             gm = 0;                         /* the game's own ball 0 stands in: it cannot read the PC format */
             fprintf(stderr, "[balls] \"%s\": PC model, the preview uses it and the game keeps its ball 0 shape\n", b->name);
@@ -266,22 +365,33 @@ static int serve(int i) {
             if (model && psp_io_disc_read("PSP_GAME/USRDIR/0_text.afs", off, model, len) == 0) mlen = len;
         }
     }
-    const int png = ends_with(b->texture, ".png") || ends_with(b->texture, ".PNG");
+    const int png = b->texture[0] && (ends_with(b->texture, ".png") || ends_with(b->texture, ".PNG"));
     if (png) {
         if (!pes6_balltex_from_png(b->texture, &tex, &tlen)) tlen = 0;
-    } else {
+    } else if (b->texture[0]) {
         long l = 0;
         tex = read_all(b->texture, &l);
         if (tex) tlen = (uint32_t)l;
     }
+    if (is_p6m && !tlen) {               /* P6M autosuficiente: textura embebida para el AFS del juego */
+        int w = 0, h = 0;
+        uint32_t *px = p6m_tex_bytes(pc, pclen, &w, &h);
+        if (px) {
+            if (!pes6_balltex_from_px(px, w, h, &tex, &tlen)) tlen = 0;
+            free(px);
+        }
+    }
     int ok = mlen && tlen && tlen <= MAX_FILE;
-    pes6_ball3d_init(ok && png ? (pc ? pc : model) : NULL, pc ? pclen : mlen, b->texture);       /* no PNG: no preview */
+    pes6_ball3d_init(ok && (png || is_p6m || b->texture[0]) ? (pc ? pc : model) : NULL,
+                     pc ? pclen : mlen, b->texture[0] ? b->texture : NULL);
     __atomic_store_n(&g_pc_active, NULL, __ATOMIC_RELEASE);
     if (ok && pc) {
-        pcmesh *m = make_pc(b, pc, pclen, model, mlen);
+        pcmesh *m = is_p6m ? make_p6m_mesh(b, pc, pclen, model, mlen)
+                           : make_pc(b, pc, pclen, model, mlen);
         pes6_ge_set_ball(ball_hook);
         __atomic_store_n(&g_pc_active, m, __ATOMIC_RELEASE);
-        fprintf(stderr, "[balls] \"%s\": %s\n", b->name, m ? "PC mesh drawn by the GE" : "the PC mesh could not be built");
+        fprintf(stderr, "[balls] \"%s\": %s\n", b->name,
+                m ? (is_p6m ? "P6M mesh drawn by the GE" : "PC mesh drawn by the GE") : "the mesh could not be built");
     }
     if (ok && !b->model_len) {
         if (gm >= 0) {

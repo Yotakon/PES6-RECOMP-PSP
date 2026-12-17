@@ -12,6 +12,7 @@
  */
 #include "ball3d.h"
 
+#include "p6m.h"
 #include "png.h"
 
 #include <math.h>
@@ -299,8 +300,61 @@ static int parse_p6m1(const uint8_t *m, uint32_t len) {
     return B.ntri > 0;
 }
 
+/* P6M de balon (pcball/convertidor y futuros modelos nativos). */
+static int parse_p6m(const uint8_t *m, uint32_t len) {
+    p6m_model pm;
+    char err[128] = "";
+    if (p6m_model_load(m, len, &pm, err, sizeof err) != 0) return 0;
+    if (!pm.nv || !pm.nt || !pm.idx || !pm.pos || !pm.nrm || !pm.uv) { p6m_model_free(&pm); return 0; }
+    const uint32_t keep = pm.nt < MAX_TRIS ? pm.nt : MAX_TRIS;
+    B.tri = (bv *)malloc((size_t)keep * 3 * sizeof *B.tri);
+    if (!B.tri) { p6m_model_free(&pm); return 0; }
+    B.ntri = 0;
+    for (uint32_t t = 0; t < keep; t++) {
+        bv *o = &B.tri[B.ntri * 3];
+        int bad = 0;
+        for (int k = 0; k < 3; k++) {
+            const uint32_t i = pm.idx[3 * t + (uint32_t)k];
+            if (i >= pm.nv) { bad = 1; break; }
+            for (int a = 0; a < 3; a++) {
+                o[k].p[a] = pm.pos[3 * i + a];
+                o[k].n[a] = pm.nrm[3 * i + a];
+            }
+            o[k].t[0] = pm.uv[2 * i]; o[k].t[1] = pm.uv[2 * i + 1];
+        }
+        if (!bad) B.ntri++;
+    }
+    p6m_model_free(&pm);
+    return B.ntri > 0;
+}
+
+/* Textura embebida P6M -> texels 0xAABBGGRR (para la previa si no hay PNG externo). */
+static uint32_t *p6m_embedded_tex(const uint8_t *m, uint32_t len, int *w, int *h) {
+    p6m_model pm;
+    char err[128] = "";
+    if (p6m_model_load(m, len, &pm, err, sizeof err) != 0) return NULL;
+    int ti = -1;
+    for (uint32_t i = 0; i < pm.nmats && ti < 0; i++) if (pm.mats[i].tex >= 0) ti = pm.mats[i].tex;
+    if (ti < 0) for (uint32_t i = 0; i < pm.ntex && ti < 0; i++) ti = (int)i;
+    uint32_t *px = NULL;
+    if (ti >= 0 && (uint32_t)ti < pm.ntex && pm.tex[ti].data && pm.tex[ti].w > 0 && pm.tex[ti].h > 0) {
+        const p6m_tex *t = &pm.tex[ti];
+        px = malloc((size_t)t->w * t->h * sizeof *px);
+        if (px) {
+            for (int i = 0; i < t->w * t->h; i++) {
+                const uint8_t *c = t->data + (size_t)i * 4;
+                px[i] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24;
+            }
+            *w = t->w; *h = t->h;
+        }
+    }
+    p6m_model_free(&pm);
+    return px;
+}
+
 /* The model's PRIMs -> B.tri. */
 static int parse_model(const uint8_t *m, uint32_t len) {
+    if (len >= 4 && !memcmp(m, "P6M ", 4)) return parse_p6m(m, len);
     if (is_p6m1(m, len)) return parse_p6m1(m, len);
     if (len > 0xA0 && m[0] == 0x20 && m[1] == 0x05 && m[2] == 0x04 && m[3] == 0x20) return parse_pc(m, len);
     if (len < 0xB0 || memcmp(m, "\x03\x00\xff\xff", 4) != 0) {
@@ -424,15 +478,17 @@ int pes6_ball3d_init(const uint8_t *model, uint32_t len, const char *png) {
     B.ntri = 0;
     free(B.tex);
     B.tex = NULL;
-    if (!model || !len || !png) return 0;
+    if (!model || !len) return 0;
     uint32_t mlen = 0;
     uint8_t *m = unwrap_model(model, len, &mlen);
     if (!m) return 0;
+    const int is_p6m = mlen >= 4 && !memcmp(m, "P6M ", 4);
     const int ok = parse_model(m, mlen);
-    free(m);
-    if (!ok) return 0;
+    if (!ok) { free(m); return 0; }
     int w = 0, h = 0;
-    uint32_t *px = pes6_png_load(png, &w, &h);
+    uint32_t *px = (png && *png) ? pes6_png_load(png, &w, &h) : NULL;
+    if (!px && is_p6m) px = p6m_embedded_tex(m, mlen, &w, &h);
+    free(m);
     if (!px) {
         free(B.tri);
         B.tri = NULL;

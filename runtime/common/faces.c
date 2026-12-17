@@ -553,6 +553,7 @@ static hair_sig *hair_sig_of(int hid) {
  * debe dejar calvo al jugador; se sigue dibujando el pelo normal del juego (mixto cara + pelo). */
 static int mesh_hair_ready(const pes6_mesh *h) {
     if (!h) return 0;
+    if (h->tex_px) return 1;                    /* P6M: textura embebida */
     char path[600];
     snprintf(path, sizeof path, "%s", h->path);
     char *dot = strrchr(path, '.');
