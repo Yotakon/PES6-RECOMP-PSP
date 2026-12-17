@@ -864,7 +864,12 @@ static void pes5_ref_test_run(void) {
                 R32(0x090B9CE8u) != 7u || (R8(0x090B9CE4u) & 3u) != 3u) disp_cancel_real = 0;
         }
         pes5_ref_test_log("stage=real_cancel_done");
+        /* Real dispatch core/HUD/booking, but only the presentation helpers are
+         * overridden to avoid calling stoppage_start a second time in the same frame. */
         ref_mock_reset();
+        ref_mock_add(0x09009118u, 0, 0, 0);
+        ref_mock_add(0x090091B8u, 0, 0, 0);
+        ref_mock_add(0x0893E9B0u, 0, 0, 0);
         pes5_ref_test_clear_state(ball, 0);
         const uint32_t ret = pes5_dispatch(4u);
         if (ret != 1 || R8(PES6_STATE) != 0 || R8(PES6_STATE + 0x20u) != 1 ||
@@ -873,6 +878,9 @@ static void pes5_ref_test_run(void) {
         pes5_ref_test_log("stage=real_wh4_done");
 
         ref_mock_reset();
+        ref_mock_add(0x09009118u, 0, 0, 0);
+        ref_mock_add(0x090091B8u, 0, 0, 0);
+        ref_mock_add(0x0893E9B0u, 0, 0, 0);
         pes5_ref_test_clear_state(ball, 0);
         const uint32_t c6r1 = pes5_dispatch(6u);
         const int c6_active = R8(PES6_STATE) == 1;
