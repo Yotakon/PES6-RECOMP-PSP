@@ -1649,3 +1649,12 @@ en español y entendible para quien juega.
   cats 1/53) si se dibuja ese nodo; se ocultan las mallas fijas de mano de la PSP (primitivas
   node 0x65 cats 41-50 -> `*mesh=NULL`). Desaparece `KEEP_GAME`/máscara. Sintaxis OK; pendiente
   confirmar en partido/CI. Doc `docs/77` y nota en `docs/48` actualizados.
+- **Sombras dinámicas PS2 en runtime (17/12):** nuevo `runtime/common/shadows.c|h` (CMake
+  desktop/Android, `pes6_shadows_init()` en ambos hosts) replica el pase `g033` de `docs/66`:
+  4 proyecciones por jugador (plantilla 18 v/24 tri, 3 anillos, altura 650 u, orientada por
+  `facing`) y 4 discos de balón (r=30 u); alfa PS2 10/5/0 por altura × factor por profundidad
+  (`4400/depth`, 0.75..2.3) ×255/128; `PES6_SHADOWS=0` apaga, `PES6_SHADOW_LOG=1` registra.
+  `ge.c` extrae `overlay_pts_draw()` y añade `pes6_ge_set_shadow()`: se dibuja tras la escena
+  P6M y antes del clima con z-test GEQUAL sin escribir Z y blend source-over (negro =
+  multiplicativo); `OVERLAY_MAX=8192`. Host: 6456 v/2152 tri, alfa y bbox correctos; sintaxis
+  OK. Pendiente confirmar visualmente en partido/CI. Doc `docs/78-sombras-ps2-runtime.md`.

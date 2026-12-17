@@ -2391,8 +2391,9 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 
 /* ---- the overlay (weather.c): see pes6_ge_set_overlay ------------------- */
 
-#define OVERLAY_MAX 3072
+#define OVERLAY_MAX 8192
 static pes6_ge_overlay_fn g_overlay;
+static pes6_ge_overlay_fn g_shadow;
 static pes6_ge_scene_fn g_scene_mesh;
 static int g_scene_world_on;
 void pes6_ge_set_scene(pes6_ge_scene_fn fn) { g_scene_mesh = fn; }
@@ -2411,8 +2412,10 @@ static struct {
     uint32_t cmd[256];
     float proj[16];
 } g_fb;
+static int g_scene_drawn;            /* escena P6M dibujada en el cuadro actual */
 
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn) { g_overlay = fn; }
+void pes6_ge_set_shadow(pes6_ge_overlay_fn fn) { g_shadow = fn; }
 
 /* The camera of the scene being drawn. Animated models come already in view space (identity
  * matrices: the bones carry the camera), so it is the matrix of the static geometry: the one
@@ -2526,39 +2529,11 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
     memcpy(S.proj, proj, sizeof proj);
 }
 
-static void overlay_draw(void) {
-    static pes6_ge_pt pts[OVERLAY_MAX];
-    float camera[12];
-    int best = 0;
-    /* La vista de la camara del juego (0x089D66D0) es la camara real de la escena. Con el estadio
-     * PSP vacio (9583 minimo) no hay primitivas estaticas del estadio que la den: las que quedan
-     * (balon, sombras, marcadores) tienen matrices locales y V*W no sirve; con el 9583 original
-     * coincidia con esta. Solo se usa V*W como respaldo si la vista no esta disponible. */
-    if (!camera_ram_view(camera)) {
-        if (!g_ov.n) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 1; return; }
-        best = overlay_best();
-        overlay_camera_idx(best, camera);
-    }
-    const uint32_t *src_cmd;
-    const float *src_proj;
-    if (g_fb.valid) {
-        src_cmd = g_fb.cmd;
-        src_proj = g_fb.proj;
-    } else if (g_ov.n) {
-        src_cmd = g_ov.cmd;
-        src_proj = g_ov.proj;
-    } else {
-        g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 1;
-        return;
-    }
-    scene_mesh_draw(src_cmd, src_proj, best, camera);
-    g_ov.n = 0;
-    g_fb.valid = 0;
-    g_fb.drawn = 1;
-    if (!g_overlay) return;
-    const int count = g_overlay(camera, pts, OVERLAY_MAX);
+/* Draws world-space triangles from a stage callback (shadows, weather) with the scene's
+ * camera, depth-tested against the 3D scene, without writing depth, and alpha-blended. */
+static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, const float camera[12],
+                             const pes6_ge_pt *pts, int count) {
     if (count < 3) return;
-
     static uint32_t cmd[256];
     float world[12], view[12], proj[16];
     memcpy(cmd, S.cmd, sizeof cmd);
@@ -2616,6 +2591,47 @@ static void overlay_draw(void) {
     memcpy(S.world, world, sizeof world);
     memcpy(S.view, view, sizeof view);
     memcpy(S.proj, proj, sizeof proj);
+}
+
+static void overlay_draw(void) {
+    static pes6_ge_pt pts[OVERLAY_MAX];
+    float camera[12];
+    int best = 0;
+    /* La vista de la camara del juego (0x089D66D0) es la camara real de la escena. Con el estadio
+     * PSP vacio (9583 minimo) no hay primitivas estaticas del estadio que la den: las que quedan
+     * (balon, sombras, marcadores) tienen matrices locales y V*W no sirve; con el 9583 original
+     * coincidia con esta. Solo se usa V*W como respaldo si la vista no esta disponible. */
+    if (!camera_ram_view(camera)) {
+        if (!g_ov.n) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 1; return; }
+        best = overlay_best();
+        overlay_camera_idx(best, camera);
+    }
+    const uint32_t *src_cmd;
+    const float *src_proj;
+    if (g_fb.valid) {
+        src_cmd = g_fb.cmd;
+        src_proj = g_fb.proj;
+    } else if (g_ov.n) {
+        src_cmd = g_ov.cmd;
+        src_proj = g_ov.proj;
+    } else {
+        g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 1;
+        return;
+    }
+    (void)best;
+    /* La escena P6M se dibuja al empezar el 3D (draw_prim), antes de los modelos del juego
+     * (jugadores, redes, banderines, vallas): aqui solo van sombras dinamicas y clima. */
+    g_ov.n = 0;
+    g_fb.valid = 0;
+    g_fb.drawn = 1;
+    g_scene_drawn = 0;
+    if (g_shadow) {
+        const int count = g_shadow(camera, pts, OVERLAY_MAX);
+        overlay_pts_draw(src_cmd, src_proj, camera, pts, count);
+    }
+    if (!g_overlay) return;
+    const int count = g_overlay(camera, pts, OVERLAY_MAX);
+    overlay_pts_draw(src_cmd, src_proj, camera, pts, count);
 }
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
@@ -2692,10 +2708,28 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     g_stats.prims++;
     g_stats.prims_by_type[type]++;
     g_stats.vertices += count;
-    if (g_overlay || g_scene_mesh) {
+    /* El estadio nativo P6M se dibuja al empezar el 3D del cuadro, antes de los modelos del
+     * juego: asi las redes, banderines y vallas del juego (transparentes o no) quedan encima
+     * del cesped P6M en vez de que el cesped las tape al pintarse al final. */
+    if (g_scene_mesh && !g_scene_drawn && !f.through && count &&
+        S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
+        float cam[12];
+        if (camera_ram_view(cam)) {
+            scene_mesh_draw(S.cmd, S.proj, -1, cam);
+        } else if (!f.wt) {
+            const float *W = S.world, *V = S.view;
+            for (int c = 0; c < 4; c++)
+                for (int r = 0; r < 3; r++)
+                    cam[c * 3 + r] = V[r] * W[c * 3] + V[r + 3] * W[c * 3 + 1] +
+                                     V[r + 6] * W[c * 3 + 2] + (c == 3 ? V[r + 9] : 0.0f);
+            scene_mesh_draw(S.cmd, S.proj, -1, cam);
+        }
+        g_scene_drawn = 1;
+    }
+    if (g_overlay || g_scene_mesh || g_shadow) {
         if (S.cmd[C_CLEARMODE] & 1) {
             /* el borrado de cuadro empieza una ventana nueva */
-            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0;
+            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; g_scene_drawn = 0;
         } else if (f.through) {
             const int ready = (g_ov.n || (g_fb.valid && !g_fb.drawn));
             const uint32_t *cmp = g_fb.valid ? g_fb.cmd : (g_ov.n ? g_ov.cmd : NULL);

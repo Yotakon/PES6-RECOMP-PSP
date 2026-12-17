@@ -192,6 +192,9 @@ void pes6_ge_hide(uint64_t lo, uint64_t hi);
 typedef struct { float x, y, z; uint32_t rgba; } pes6_ge_pt;
 typedef int (*pes6_ge_overlay_fn)(const float view[12], pes6_ge_pt *out, int max);
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn);
+/* Dynamic shadows of PES 6 PS2 (shadows.c): drawn after the scene and before the weather
+ * overlay, with the same depth test against the pitch but without writing depth. */
+void pes6_ge_set_shadow(pes6_ge_overlay_fn fn);
 
 /* The framebuffer format/stride the game last selected for drawing. */
 int      pes6_ge_fb_format(void);

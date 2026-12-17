@@ -49,7 +49,7 @@ add_library(pes6_core OBJECT
     "${COMMON}/mpeg.c" "${COMMON}/atrac.c" "${COMMON}/h264.c"
     "${COMMON}/version.c" "${COMMON}/afs_mods.c" "${COMMON}/patch.c" "${COMMON}/pcof.c" "${COMMON}/launcher.c" "${COMMON}/pcface.c" "${COMMON}/pcball.c" "${COMMON}/assetconv.c" "${COMMON}/assets.c" "${COMMON}/p6mesh.c" "${COMMON}/p6m_view.c" "${COMMON}/p6m_import.c" "${COMMON}/p6mbody.c" "${COMMON}/p6m.c"
     "${COMMON}/at3.c" "${COMMON}/audio.c" "${COMMON}/commentary.c" "${COMMON}/widescreen.c" "${COMMON}/net.c" "${COMMON}/online.c" "${COMMON}/osk.c" "${COMMON}/settings.c" "${COMMON}/lang.c"
-    "${COMMON}/tuning.c" "${COMMON}/rules.c" "${COMMON}/referee.c" "${COMMON}/flow.c" "${COMMON}/faces.c" "${COMMON}/kits.c" "${COMMON}/png.c" "${COMMON}/kserv.c" "${COMMON}/iso_eboot.c" "${COMMON}/balls.c" "${COMMON}/stadiums.c" "${COMMON}/weather.c" "${COMMON}/balltex.c" "${COMMON}/ball3d.c" "${COMMON}/minikit.c" "${COMMON}/boots.c" "${COMMON}/playerlist.c" "${COMMON}/crash.c"
+    "${COMMON}/tuning.c" "${COMMON}/rules.c" "${COMMON}/referee.c" "${COMMON}/flow.c" "${COMMON}/faces.c" "${COMMON}/kits.c" "${COMMON}/png.c" "${COMMON}/kserv.c" "${COMMON}/iso_eboot.c" "${COMMON}/balls.c" "${COMMON}/stadiums.c" "${COMMON}/weather.c" "${COMMON}/shadows.c" "${COMMON}/balltex.c" "${COMMON}/ball3d.c" "${COMMON}/minikit.c" "${COMMON}/boots.c" "${COMMON}/playerlist.c" "${COMMON}/crash.c"
     "${COMMON}/ml_dev.c" "${COMMON}/ml_dev_game.c" "ml_dev_screen.c" "${COMMON}/savemenu.c" "${COMMON}/ml_drawer.c" "${COMMON}/ml_drawer_game.c"
     # the EBOOT of the player's ISO decrypted on the phone (docs/35): pspdecrypt, GPL-3
     "${PES6_ROOT}/third_party/pspdecrypt/PrxDecrypter.cpp" "${PES6_ROOT}/third_party/pspdecrypt/pspdecrypt_shim.cpp"
