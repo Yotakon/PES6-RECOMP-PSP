@@ -281,7 +281,16 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                             float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                             float vv_ = (l0 * a.v / a.z + l1 * b.v / b.z + l2 * c.v / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                             uint32_t tc = texel(m, ti, u, vv_, 0xFFFFFFFFu);
-                            px[o] = rgba((int)((tc & 255) * l), (int)(((tc >> 8) & 255) * l), (int)(((tc >> 16) & 255) * l), 255);
+                            int ta = (int)((tc >> 24) & 255);
+                            if (ta <= 8) continue;          /* recorte alfa: fondo transparente */
+                            int r = (int)((tc & 255) * l), g = (int)(((tc >> 8) & 255) * l), bcol = (int)(((tc >> 16) & 255) * l);
+                            if (ta < 255) {                 /* mezcla alfa simple para decales */
+                                uint32_t dst = px[o];
+                                r = (r * ta + (int)(dst & 255) * (255 - ta)) / 255;
+                                g = (g * ta + (int)((dst >> 8) & 255) * (255 - ta)) / 255;
+                                bcol = (bcol * ta + (int)((dst >> 16) & 255) * (255 - ta)) / 255;
+                            }
+                            px[o] = rgba(r, g, bcol, 255);
                         } else {
                             float br = mat ? mat->base_color[0] : 1.0f, bg = mat ? mat->base_color[1] : 1.0f;
                             float bb = mat ? mat->base_color[2] : 1.0f;

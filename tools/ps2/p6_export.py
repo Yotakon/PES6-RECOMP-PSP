@@ -2,12 +2,14 @@
 """Exporta un estadio P6M2 (P6PAK) o el VIF original de PS2 a OBJ o GLB/glTF binario para ver su forma.
 
 Uso:
-  p6_export.py pack PACK.p6pak SALIDA.{obj|glb} --stadium N [--slot 8|all] [--no-sky] [--no-textures]
-  p6_export.py ps2  FUENTE(AFS/ISO) SALIDA.{obj|glb} --stadium N [--slot 8|all] [--no-sky] [--no-textures]
+  p6_export.py pack PACK.p6pak SALIDA.{obj|glb} --stadium N [--slot 8|all|8,11,9,10] [--y-up] [--no-sky] [--no-textures]
+  p6_export.py ps2  FUENTE(AFS/ISO) SALIDA.{obj|glb} --stadium N [--slot 8|all|8,11,9,10] [--y-up] [--no-sky] [--no-textures]
 
 El formato de salida se deduce de la extensión (.glb = glTF 2.0 binario, .obj = Wavefront OBJ + MTL + PNG).
-Las coordenadas de P6M2 se exportan tal cual (sin transformar) para comparar la forma con el original.
-Con --slot 8 se exporta el modelo principal; 11 = modelos auxiliares base+9; all = todos los slots.
+Las coordenadas de P6M2 se exportan tal cual (sin transformar) por defecto para comparar con el original;
+con --y-up se invierte Y (posicion y normal) y el orden de las caras para verlo derecho en visores glTF/P6M.
+Con --slot 8 se exporta el modelo principal; 11 = modelos auxiliares base+9; all = todos los slots;
+tambien acepta una lista separada por comas (p. ej. 8,11,9,10).
 """
 import argparse
 import json
@@ -95,12 +97,23 @@ def read_p6pak(path):
 
 
 def slot_list(slot):
-    if isinstance(slot, str) and slot.lower() == "all":
-        return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    if isinstance(slot, list):
+        return slot
+    if isinstance(slot, str):
+        if slot.lower() == "all":
+            return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        return [int(x) for x in slot.replace(" ", "").split(",") if x]
     return [int(slot)]
 
 
-def scene_add_mesh(scene, mesh, name, tex_map, skip_sky=False):
+def flip_scene_y(scene):
+    """Pasa de coordenadas de juego (Y negativa hacia arriba) a Y arriba de glTF/P6M."""
+    scene["verts"] = [(v[0], -v[1], v[2], v[3], -v[4], v[5], v[6], v[7]) for v in scene["verts"]]
+    for g in scene["groups"]:
+        g["faces"] = [(a, c, b) for a, b, c in g["faces"]]
+
+
+def scene_add_mesh(scene, mesh, name, tex_map, skip_sky=False, runtime=False):
     """Añade un P6M2 parseado a la escena y agrupa sus triángulos por textura."""
     base = len(scene["verts"])
     scene["verts"].extend(mesh["verts"])
@@ -109,6 +122,10 @@ def scene_add_mesh(scene, mesh, name, tex_map, skip_sky=False):
         tex = s["tex"]
         tid = tex & 0xFFFFFF
         if skip_sky and tid == 0x2718:
+            continue
+        if runtime and (s["flags"] & 1):
+            continue
+        if runtime and tid not in tex_map:
             continue
         first, count = s["first"], s["count"]
         if first >= len(mesh["tris"]) * 3:
@@ -129,7 +146,7 @@ def scene_add_mesh(scene, mesh, name, tex_map, skip_sky=False):
     scene["parts"].append((name, groups))
 
 
-def load_pack_scene(pack, stadium, slots, skip_sky=False, load_textures=True):
+def load_pack_scene(pack, stadium, slots, skip_sky=False, load_textures=True, runtime=False):
     entries = read_p6pak(pack)
     scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
     tex_map = {}
@@ -147,11 +164,11 @@ def load_pack_scene(pack, stadium, slots, skip_sky=False, load_textures=True):
         if typ != TYPE_MESH:
             continue
         m = parse_p6m2(bl)
-        scene_add_mesh(scene, m, "slot%02d" % slot, tex_map, skip_sky)
+        scene_add_mesh(scene, m, "slot%02d" % slot, tex_map, skip_sky, runtime)
     return scene
 
 
-def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True):
+def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True, runtime=False):
     src = imp.Ps2Source(source)
     base = imp.PS2_GROUP[stadium * 6]
     scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
@@ -183,7 +200,7 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True):
                 if not p6:
                     continue
                 m = parse_p6m2(p6)
-                scene_add_mesh(scene, m, "main_model%02d" % mi, tex_map, skip_sky)
+                scene_add_mesh(scene, m, "main_model%02d" % mi, tex_map, skip_sky, runtime)
     # modelos auxiliares base+9 (slot 11)
     if 11 in all_slots:
         raw = src.entry(base + 9)
@@ -214,7 +231,7 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True):
         if not p6:
             continue
         m = parse_p6m2(p6)
-        scene_add_mesh(scene, m, "pub%02d" % slot, tex_map, skip_sky)
+        scene_add_mesh(scene, m, "pub%02d" % slot, tex_map, skip_sky, runtime)
     # vallas: entrada base+10 -> modelos 0,1 a slots 9,10
     if 9 in all_slots or 10 in all_slots:
         raw = src.entry(base + 10)
@@ -228,7 +245,7 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True):
                 p6 = imp.mesh_from_models([mod], stadium, slot)
                 if p6:
                     m = parse_p6m2(p6)
-                    scene_add_mesh(scene, m, "val%02d" % slot, tex_map, skip_sky)
+                    scene_add_mesh(scene, m, "val%02d" % slot, tex_map, skip_sky, runtime)
     src.close()
     return scene
 
@@ -376,16 +393,20 @@ def main():
         s.add_argument("--slot", default="8", help="8 principal, 0..10, o all")
         s.add_argument("--no-sky", action="store_true", help="omitir modelos con textura de cielo 0x2718")
         s.add_argument("--no-textures", action="store_true", help="exportar geometria sin texturas ni mapas")
+        s.add_argument("--y-up", action="store_true", help="invertir Y (posicion/normal/caras) para el visor P6M/glTF")
+        s.add_argument("--runtime", action="store_true", help="solo lo que dibuja el runtime (omite flags&1 y texturas ausentes)")
     a = ap.parse_args()
     slots = slot_list(a.slot)
     try:
-        scene = (load_pack_scene(a.source, a.stadium, slots, a.no_sky) if a.cmd == "pack"
-                 else load_ps2_scene(a.source, a.stadium, slots, a.no_sky))
+        scene = (load_pack_scene(a.source, a.stadium, slots, a.no_sky, runtime=a.runtime) if a.cmd == "pack"
+                 else load_ps2_scene(a.source, a.stadium, slots, a.no_sky, runtime=a.runtime))
     except Exception as e:
         sys.exit("p6_export: %s" % e)
     if not scene["verts"] or not scene["groups"]:
         sys.exit("p6_export: escena vacia (revisa estadio/slot)")
     prune_scene(scene)
+    if a.y_up:
+        flip_scene_y(scene)
     if a.no_textures:
         scene["textures"] = {}
     if a.output.lower().endswith(".glb"):
