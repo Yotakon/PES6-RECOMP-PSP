@@ -1355,3 +1355,13 @@ en español y entendible para quien juega.
   (`(6<<24)|(estadio<<8)|0`). `stadiums.c` la sirve como 9583 suelta con la 55 a ceros;
   `ge.c` ya no oculta primitivas `VTYPE 0x19E`; sin overlay P6M en la GE. Doc
   `docs/65-carga-directa-estadio-psp.md`.
+
+## Prueba CI de carga directa del estadio (17/12)
+
+- Run `49950515024` en `main` (`bd1def8`): `emulador.yml` genero el pack de 53 entradas
+  (40 P6TX, 12 P6M2, 1 P6PAK_STAD 282624 B) con `--psp-template fork/data/pes6.iso`.
+  Log: `[assets] 1 pack(s), 53 entradas`, `[stadiums] PS2 02 Catalonia Stadium`, sin
+  `[p6mesh]` ni errores; escena 8 ~22-35 fps (SwiftShader). Capturas `t0180`..`t0360`
+  muestran el estadio convertido cargado directamente (gradas con publico, cubierta,
+  vallas, cielo). Pack de `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`
+  actualizado a 53 entradas. Doc `docs/65-carga-directa-estadio-psp.md`.

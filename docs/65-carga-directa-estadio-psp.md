@@ -60,7 +60,14 @@ el P6PAK como entrada de tipo `6` (`P6PAK_STAD`) con id
 - `runtime/common/ge.c`: eliminado el ocultado de primitivas `VTYPE 0x19E`; el estadio base
   ya no se oculta porque el que carga el motor es el convertido.
 
-## Pendiente
+## Prueba CI del estadio directo (17/12/2026, run 49950515024)
 
-- Captura CI del partido con el estadio convertido (gradas rojas/azules del modelo) y
-  liberar beta. El pack desplegado debe regenerarse con `--psp-template` (53 entradas).
+- `emulador.yml` en `main` (commit `bd1def8`) genero el P6PAK de Nou Camp con
+  `p6_import.py stadiums ... --psp-template fork/data/pes6.iso`: **53 entradas** (40 P6TX,
+  12 P6M2, 1 P6PAK_STAD de 282 624 B).
+- `pes6.log`: `[assets] 1 pack(s), 53 entradas`, `[stadiums] PS2 02 Catalonia Stadium`;
+  **sin** lineas `[p6mesh]` (no hay overlay P6M ni ocultado de primitivas) y sin errores.
+  Escena 8 a ~22-35 fps en SwiftShader; partido y menus completos sin cierres.
+- Capturas `t0180`-`t0360`: el partido carga el estadio convertido directamente (gradas con
+  publico, cubierta, vallas, cielo y cesped del modelo PS2), no el estadio base de PSP.
+  El pack de `assets/` ya tiene 53 entradas; queda pendiente solo liberar la beta.
