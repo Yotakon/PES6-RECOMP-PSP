@@ -62,14 +62,16 @@ Diferencias reales PES 5 → PES 6 encontradas en la decisión:
     - `00BDCFC0` → `pes5_card_probe()`: guarda `+0xD4/+0xD5/+0xD6`, aplica la tarjeta temporal
       (roja o segunda amarilla pone `+0xD4=0`), ejecuta `00C1DA40` y restaura todo.
     - `00C1D730`/`00C1DA40` → `pes5_c1d730()`/`pes5_c1da40()` con los campos reales PES 6:
-      roster `0892DE48(team)+0x8C` (23 jugadores), condición `088E12B0(sheet+0xF0,1)`, flags
+      roster `0892DE48(team)+0x8C` (23 jugadores), condición `088E12B0(sheet+0xF0,0)`, flags
       `+0x14/+0xD4/+0xD5/+0xD6/+0xD7/+0xF8/+0xF9`, cambios en `0x08A2F6F6/6F8` y registros
-      `0x08A2F2B0 + team*0x8B + n*8 (+0x52/+0x53)`, máximo `0x08A2F3DB`, total `088FC130`,
-      `is_net_match` `0893E9B0`. Se consultan los dos campos de jugador `+0x52/+0x53` de cada
-      cambio (PES 5 solo lee `+0x52` en su registro de 0x14 bytes).
+      `0x08A2F2B0 + team*0x8B + n*8` (campo `+0x53` = jugador que salió, igual que en PES 6
+      `09036148`, que en PES 5 está en `+0x52`), máximo `0x08A2F3DB`, total `088FC130`,
+      `is_net_match` `0893E9B0`.
     - `00BDD160` → `pes5_bdd160_book()`: `08F3FEE8(0)`, copia `u16 sheet+0xE6 → +0xE4`
-      (`+0xDE → +0xDC` PES 5), y para tipo 3/4 ejecuta la secuencia de los manejadores PES 6 de
-      tarjeta (`09003040/06340/06780`): `08FAB6E8`, `08FAB4F8`, `088DDD10(0,0)`, el bloque
+      (`+0xDE → +0xDC` PES 5), llama siempre `00273A60(0,0)` → `088DDD10(0,0)` (la selección/
+      ajuste de condición de plantilla; PES 6 también la llama en sus manejadores de tarjeta), y
+      para tipo 3/4 ejecuta la secuencia de los manejadores PES 6 de tarjeta
+      (`09003040/06340/06780`): `08FAB6E8`, `08FAB4F8`, el bloque
       `08DB50B8 → 08FE5C18 → 08DB52A0 → 088E20FC`, y fija `08A2F5DC=1`,
       `08A2FF05=1`, `08A2FF06=team`, `08A2FF07=slot`.
     - La cola de tarjetas PES 5 `00C1A2E0/00C19B20/00C19B80` y los callbacks de red
@@ -78,6 +80,29 @@ Diferencias reales PES 5 → PES 6 encontradas en la decisión:
       red `08FAB160` / `08C45FF0` que dispara `pes6_whistle_present()`. La fase PES 5
       `00A0EBB0(1,6)` también queda cubierta por `stoppage_start` PES 6 (`090091B8` →
       `08DFDEA0(1,10)`), que es el estado de parada real de PES 6.
+
+### Verificación con el ELF principal PES 5 (SLES_535.44, 17/12/2026)
+
+Con `SLES_535.44` importado en Ghidra (`build/ghidra_pes5_elf`, R5900) se decompilaron los
+helpers que faltaban, eliminando las dudas anteriores:
+
+- `00278380(int *p)` lee enteros `p[0], p[1], p[2]` (ficha `+0xE8`, `+0xEC`, `+0xF0`), multiplica
+  las mismas tablas (`0x37E4F0`/`0x37E540`), y devuelve 0/1/2 con umbral `0x15`; **no resta el
+  campo siguiente**. `00278240(int *p, int modo)` es el que resta `*(byte *)(p+3)` si `modo != 0`.
+  Por eso la llamada PES 5 `00278380(sheet+0xE8)` corresponde a `088E12B0(sheet+0xF0, 0)`
+  (argumento **0**), no a `1`.
+- `00298170()` es un getter directo de `uRam0056D863` (conteo de plantilla), equivalente a
+  `088FC130()` → `DAT_08A3FB03`.
+- `002CD500()` es un getter directo de `uGpFFFFA858` (`is_net_match`), equivalente a
+  `0893E9B0()` → `_DAT_08A81678`.
+- `00273A60(0,0)` es la selección/ajuste de condición de plantilla (recorre 2 equipos × 11
+  titulares, usa las mismas tablas de condición, `is_net_match`, aleatorio `00C0DE70`, y toca
+  `sheet+0x110`/`func_00273780`); su equivalente PES 6 es `088DDD10(0,0)` (misma estructura con
+  `sheet+0xFA`/`FUN_088DDA80` y `08FCE288`). Se llama en `00BDD160` para cualquier tipo de falta,
+  no solo cuando hay tarjeta.
+- El registro de cambios PES 5 busca el titular sustituido en `+0x52`; en PES 6 el campo
+  equivalente (el que busca `09036148`) es `+0x53`. El `OVER.AFS` adjunto tiene `game.ovl`
+  `load=0x008E9800`, `size=3860992`, idéntico en tamaño al proyecto `pes5_game.ovl`.
 
 ### Cheat PPSSPP y prueba
 
@@ -112,21 +137,26 @@ Para que PPSSPPHeadless cargue el cheat y el partido:
 Se añadió una autoprueba nativa activada solo con `PES6_REF_TEST=1` (en `runtime/common/referee.c`)
 y una modalidad `refp5=1` en `.github/workflows/emulador.yml` / `tools/ci/emu_run.sh` que sube
 `settings.txt` con `referee=1`, arranca un partido en el emulador Android x86_64 y exige
-`[refp5test] done PASS` en `pes6.log`. La autoprueba inyecta el mismo ticket tipo 3 que el cheat,
-comprueba la decisión PES 6 original, la decisión PES 5 normal, el caso de menos de 7 jugadores
-(`00C1DA40=1`) y reserva una tarjeta con `pes5_bdd160_book()`; restaura todo antes de continuar.
+`[refp5test] done PASS` en `pes6.log`. La autoprueba inyecta tickets tipo 3 y tipo 4, comprueba
+la decisión PES 6 y PES 5 en partido normal, la diferencia real de roja/segunda amarilla
+(`pes6_red=1`/`pes5_red=3`, `pes6_2y=1`/`pes5_2y=3`), la restauración de la sonda `00BDCFC0`,
+el caso de menos de 7 jugadores (`00C1DA40=1`), reserva de amarilla y roja con
+`pes5_bdd160_book()` (`08FAB6E8`/`08FAB4F8`) y ejecuta `pes5_dispatch(1)` completo con HUD/silbato;
+restaura todo antes de continuar.
 
-Ejecución CI `49883359514` (`Emulador`, `refp5=1`, 11m39s): **success**. Líneas medidas en el
-emulador:
+Ejecución CI `50112496507` (`Emulador`, `refp5=1`, 12m17s, commit `d9361ba`): **success**.
+Líneas medidas en el emulador:
 
 ```
 [gameplay] controls PS2, referee PES5
-[refp5test] pes6_code=3 pes5_code=3 pes5_short_code=1 card_ok=1 card_yellow=0->1 card_globals=1/0/0
+[refp5test] pes6_code=3 pes5_code=3 pes6_red=1 pes5_red=3 pes6_2y=1 pes5_2y=3 pes5_short_code=1 probe_restore=1 card_ok=1 red_ok=1 card_yellow=0->1 card_red=0->1 card_active=0 card_globals=1/0/0
+[refp5test] dispatch_code1=1
 [refp5test] done PASS
 ```
 
-Esto valida en el APK nativo (x86_64) la decisión PES 5, el caso de abandono por `00C1DA40` y la
-reserva de tarjeta con `08FAB6E8`/`08FAB4F8` sin caídas; no solo el cheat de PPSSPP.
+Esto valida en el APK nativo (x86_64) la decisión PES 5, la roja/segunda amarilla, el abandono
+por `00C1DA40`, la reserva de tarjetas con `08FAB6E8`/`08FAB4F8` y el despacho completo de
+código 1 (`08F3FE80`, `08FAB7D8`, `090091B8`/stoppage) sin caídas.
 
 ## Revisión de combinaciones PS2 → PSP (17/12/2026)
 
