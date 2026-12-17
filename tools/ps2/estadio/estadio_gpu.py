@@ -140,13 +140,20 @@ LUZ = os.environ.get('PES6_LUZ', '') == '1'   # color por trozo = media de la ta
 
 
 def color_luz(m, c, s):
-    """Gris del trozo a partir de su tabla V4-8 (luz horneada de PS2). None si no hay tabla."""
+    """Color del trozo a partir de su tabla V4-8 (luz horneada de PS2; RR GG BB AA). None si no hay tabla.
+
+    La PS2 usa alfa 0x80 = opaco y la PSP 0xFF = opaco (las texturas se convierten
+    con min(255, a*2)), asi que el color de vertice tambien va x2 en cada canal.
+    Conservar el alfa es imprescindible para las capas de sombra/decal (V4-8 negro
+    con alfa 0..64): fijar A=0xFF las volvia triangulos negros opacos en el campo.
+    """
     t = [o for o in ev.walk(m, c + 0xB0, c + s) if o[2] == 8 and o[1] == 4 and o[3] > 0]
     if not t:
         return None
     d, n = t[0][5], t[0][3]
-    g = min(255, int(round(2 * sum(d[4 * i] for i in range(n)) / n)))
-    return 0xFF000000 | g * 0x010101
+    means = [sum(d[4 * i + k] for i in range(n)) / float(n) for k in range(4)]
+    r, g, b, a = (min(255, int(round(2 * x))) for x in means)
+    return (a << 24) | (b << 16) | (g << 8) | r
 
 
 GIRO_PARIDAD = __import__('os').environ.get('PES6_GIRO', 'paridad') == 'paridad'   # PES6_GIRO=normal vuelve a la regla anterior
