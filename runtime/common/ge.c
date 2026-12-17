@@ -2403,6 +2403,14 @@ static struct {
     uint32_t cmd[256];
     float proj[16];
 } g_ov;
+/* Estado 3D minimo de la ventana actual (primer/cada primitivo en perspectiva, aunque sea con
+ * huesos): con el estadio PSP vacio (9583 minimo) pueden no existir primitivos estaticos que
+ * alimenten g_ov, y la escena P6M se dibuja igualmente con la vista de la camara del juego. */
+static struct {
+    int valid, drawn;
+    uint32_t cmd[256];
+    float proj[16];
+} g_fb;
 
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn) { g_overlay = fn; }
 
@@ -2439,8 +2447,28 @@ static void overlay_camera_idx(int best, float out[12]) {
                              (c == 3 ? V[r + 9] : 0.0f);
 }
 
+/* Vista de la camara del juego (0x089D66D0, float[16]) al formato 4x3 de la GE: los mismos 12
+ * valores que empaqueta sceGuSetMatrix(GU_VIEW) al pasar una matriz de 4x4. */
+static int camera_ram_view(float out[12]) {
+    enum { CAM_VIEW_ADDR = 0x089D66D0 };
+    static const int pick[12] = { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14 };
+    float m[16];
+    for (int i = 0; i < 16; i++) {
+        const uint32_t w = psp_read32((uint32_t)CAM_VIEW_ADDR + 4u * (uint32_t)i);
+        memcpy(&m[i], &w, 4);
+    }
+    float sum = 0.0f;
+    for (int i = 0; i < 12; i++) {
+        const float v = m[pick[i]];
+        if (!isfinite(v) || fabsf(v) > 1e6f) return 0;
+        out[i] = v;
+        sum += fabsf(v);
+    }
+    return sum > 0.5f;
+}
+
 /* Dibuja las mallas P6PAK del estadio nativo con la camara de la escena. */
-static void scene_mesh_draw(int best, const float camera[12]) {
+static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int best, const float camera[12]) {
     if (!g_scene_mesh) return;
     int count = 0;
     const pes6_ge_mesh *list = g_scene_mesh(camera, &count);
@@ -2454,9 +2482,9 @@ static void scene_mesh_draw(int best, const float camera[12]) {
     memcpy(view, S.view, sizeof view);
     memcpy(proj, S.proj, sizeof proj);
 
-    memcpy(S.cmd, g_ov.cmd, sizeof g_ov.cmd);
+    memcpy(S.cmd, src_cmd, 256 * sizeof(uint32_t));
     memcpy(S.view, camera, sizeof S.view);
-    memcpy(S.proj, g_ov.proj, sizeof g_ov.proj);
+    memcpy(S.proj, src_proj, sizeof g_ov.proj);
     memset(S.world, 0, sizeof S.world);
     S.world[0] = S.world[4] = S.world[8] = 1.0f;
     S.cmd[C_CULLENABLE] = 0;
@@ -2498,13 +2526,36 @@ static void scene_mesh_draw(int best, const float camera[12]) {
     memcpy(S.proj, proj, sizeof proj);
 }
 
-static void overlay_draw(void) {
+static void overlay_draw(int use_ov) {
     static pes6_ge_pt pts[OVERLAY_MAX];
     float camera[12];
-    const int best = overlay_best();
-    overlay_camera_idx(best, camera);
-    scene_mesh_draw(best, camera);
+    int best = 0;
+    const uint32_t *src_cmd;
+    const float *src_proj;
+    if (use_ov) {
+        best = overlay_best();
+        overlay_camera_idx(best, camera);
+        src_cmd = g_ov.cmd;
+        src_proj = g_ov.proj;
+    } else {
+        if (!g_fb.valid || !camera_ram_view(camera)) {
+            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0;
+            return;
+        }
+        src_cmd = g_fb.cmd;
+        src_proj = g_fb.proj;
+    }
+    static int dbg;
+    if (dbg < 6) {
+        dbg++;
+        fprintf(stderr, "[p6m] overlay %s: vtype %06x fbp %08x proj11 %.3f\n",
+                use_ov ? "g_ov" : "respaldo camara RAM", S.cmd[C_VTYPE] & 0xFFFFFFu,
+                S.cmd[C_FBP], S.proj[11]);
+    }
+    scene_mesh_draw(src_cmd, src_proj, best, camera);
     g_ov.n = 0;
+    g_fb.valid = 0;
+    g_fb.drawn = 1;
     if (!g_overlay) return;
     const int count = g_overlay(camera, pts, OVERLAY_MAX);
     if (count < 3) return;
@@ -2516,9 +2567,9 @@ static void overlay_draw(void) {
     memcpy(view, S.view, sizeof view);
     memcpy(proj, S.proj, sizeof proj);
 
-    memcpy(S.cmd, g_ov.cmd, sizeof g_ov.cmd);
+    memcpy(S.cmd, src_cmd, 256 * sizeof(uint32_t));
     memcpy(S.view, camera, sizeof S.view);
-    memcpy(S.proj, g_ov.proj, sizeof g_ov.proj);
+    memcpy(S.proj, src_proj, sizeof g_ov.proj);
     memset(S.world, 0, sizeof S.world);       /* camera is already view * world */
     S.world[0] = S.world[4] = S.world[8] = 1.0f;
     S.cmd[C_CULLENABLE] = 0;
@@ -2643,10 +2694,23 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     g_stats.prims_by_type[type]++;
     g_stats.vertices += count;
     if (g_overlay || g_scene_mesh) {
-        if (f.through) {
-            if (g_ov.n && !(S.cmd[C_CLEARMODE] & 1) && S.cmd[C_FBP] == g_ov.cmd[C_FBP]) overlay_draw();
-        } else if (!f.wt && S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {   /* static, in perspective */
-            overlay_mark(count);
+        if (S.cmd[C_CLEARMODE] & 1) {
+            /* el borrado de cuadro empieza una ventana nueva */
+            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0;
+        } else if (f.through) {
+            if (!(S.cmd[C_CLEARMODE] & 1)) {
+                if (g_ov.n) {
+                    if (S.cmd[C_FBP] == g_ov.cmd[C_FBP]) overlay_draw(1);
+                } else if (g_fb.valid && !g_fb.drawn && S.cmd[C_FBP] == g_fb.cmd[C_FBP]) {
+                    overlay_draw(0);
+                }
+            }
+        } else if (S.proj[11] != 0.0f) {         /* 3D en perspectiva (estatico o con huesos) */
+            if (g_fb.drawn) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; }
+            memcpy(g_fb.cmd, S.cmd, sizeof g_fb.cmd);
+            memcpy(g_fb.proj, S.proj, sizeof g_fb.proj);
+            g_fb.valid = 1;
+            if (!f.wt) overlay_mark(count);      /* geometria estatica: camara = view * world */
         }
     }
 
