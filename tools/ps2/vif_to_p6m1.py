@@ -6,19 +6,26 @@ ETAPA 1:
   - parser de comandos VIF/DMA (STCYCL, OFFSET, BASE, ITOP, STMOD, MSCAL/MSCNT,
     UNPACK, STMASK, STROW/STCOL, MPG, ...)
   - resumen legible por trozo y por comando
-ETAPA 2 (en este script):
+ETAPA 2:
   - reconstruccion de la geometria por trozo: grupos, memoria VU1 con STCYCL,
     vertices (pos/normal/UV), tiras ADC con paridad global -> triangulos,
     degenerados omitidos, skinning de reposo con tabla 1/tabla 2
   - validaciones de indices/atributos/recuento de triangulos y bbox raw/mundo
   - exportacion opcional a OBJ con normales y UV (previa; requiere bloque PES)
-No escribe P6M1 todavia (Etapa 3); el resumen de P6M1 y los TODO: VERIFICAR
-estan en el encabezado y en los comentarios de cada etapa.
+ETAPA 3:
+  - escritor binario P6M1 (cabecera 16 B, vertices 32 B, triangulos 12 B LE),
+    solo con los campos documentados (sin inventar extensiones), con asserts de
+    indices, conteo, bbox, finitez y verificacion de lectura del archivo escrito
+  - exportacion opcional a OBJ desde la misma reconstruccion (comprobacion visual)
+  - sigue marcado TODO: VERIFICAR el perfil de ejes/escala/winding/normal/UV(V)
+    de un cuerpo VIF al cargarlo en el GE; P6M1 es rigido (sin huesos/animacion)
 
 Uso:
   vif_to_p6m1.py hexdump ARCHIVO.vif [--out SALIDA.hex] [--start HEX] [--length N]
   vif_to_p6m1.py analyze ARCHIVO.vif [--hexdump-out SALIDA.hex]
-                          [--max-commands N] [--obj SALIDA.obj] [--obj-cats 0,1,3]
+                          [--max-commands N] [--obj SALIDA.obj]
+                          [--p6m1 SALIDA.mesh] [--cats 0,1,3]
+                          (--obj-cats es alias de --cats)
 
 Formato P6M1 (docs/49-mallas-p6m1.md + runtime/common/mesh.h|c):
   "P6M1" | u32 version=1 | u32 nverts | u32 ntris          (16 B, little-endian)
@@ -40,6 +47,7 @@ Notas de alcance:
     docs/48: mundo = sum w * (pos/16,1) * M; solo comprobacion visual).
 """
 import argparse
+import math
 import os
 import struct
 import sys
@@ -374,17 +382,18 @@ def summarize_ops(all_ops, data, max_show):
         print("  %08x  %s%s" % (op.offset, op.name, extra))
 
 
-def export_obj_from_chunks(data, model, outp, cat_filter=None):
-    """Etapa 2: reconstruye grupos, vertice (pos/normal/UV), tiras ADC -> triangulos
-    y exporta OBJ con normales/UV para validar la forma. No escribe P6M1 (Etapa 3)."""
+def reconstruct_mesh(data, model, cat_filter=None):
+    """Etapas 2-3: reconstruye grupos, vertice (pos/normal/UV PS2 crudas), tiras ADC
+    con winding de tira -> triangulos 0-based, degenerados omitidos y skinning de
+    reposo. Devuelve dict con verts/normals/uvs/faces y stats validadas."""
     mats = parse_rest_matrices(data)
     if mats is None:
-        print("AVISO: bloque sin matrices de reposo completas; OBJ en posiciones crudas (TODO: VERIFICAR)")
+        print("AVISO: bloque sin matrices de reposo completas; posiciones crudas (TODO: VERIFICAR)")
     verts_out = []
     normals_out = []
     uvs_out = []
     faces_out = []
-    global_base = 1
+    global_base = 0
     bbox = [[float("inf")] * 3, [float("-inf")] * 3]
     bbox_raw = [[float("inf")] * 3, [float("-inf")] * 3]
     normal_zero = 0
@@ -479,7 +488,8 @@ def export_obj_from_chunks(data, model, outp, cat_filter=None):
                      s16(vu[a + 1][2]) / 32767.0)
             if (raw_n[0] * raw_n[0] + raw_n[1] * raw_n[1] + raw_n[2] * raw_n[2]) < 1e-12:
                 raw_normal_zero += 1
-            raw_uv = (s16(vu[a + 3][0]) / 4096.0, 1.0 - s16(vu[a + 3][1]) / 4096.0)
+            # UV PS2 crudas (4096 = 1.0, con wrap); el OBJ invierte V al escribir
+            raw_uv = (s16(vu[a + 3][0]) / 4096.0, s16(vu[a + 3][1]) / 4096.0)
             for k in range(2):
                 if raw_uv[k] < uv_min[k]:
                     uv_min[k] = raw_uv[k]
@@ -550,6 +560,10 @@ def export_obj_from_chunks(data, model, outp, cat_filter=None):
             raw_tris += max(0, len(seq) - 2)
             for k in range(2, len(seq)):
                 ia, ib, ic = seq[k - 2][0], seq[k - 1][0], seq[k][0]
+                # La tira alterna el orden de los triangulos impares; al pasar a
+                # lista de triangulos se conserva el winding (como ps2face_a_p6m1).
+                if k & 1:
+                    ia, ib = ib, ia
                 if ia == ib or ib == ic or ia == ic:
                     degenerate += 1
                     continue
@@ -576,50 +590,160 @@ def export_obj_from_chunks(data, model, outp, cat_filter=None):
     # Validaciones obligatorias de la Etapa 2
     nv = len(verts_out)
     for a, b, c in faces_out:
-        assert 0 < a <= nv and 0 < b <= nv and 0 < c <= nv, "indice OBJ fuera de rango"
-    assert nv == len(normals_out) == len(uvs_out), "atributos OBJ desalineados"
+        assert 0 <= a < nv and 0 <= b < nv and 0 <= c < nv, "indice fuera de rango"
+        assert a != b and b != c and a != c, "triangulo con indice repetido"
+    assert nv == len(normals_out) == len(uvs_out), "atributos desalineados"
     structural = {k: v for k, v in skipped.items()
                   if k in ("sin_cabecera_grupo", "grupos_inconsistentes", "sin_indices",
                            "vertice_fuera_grupo", "indice_sin_vertice")}
     if structural:
-        raise ValueError("estructura VIF inconsistente en el OBJ: " +
+        raise ValueError("estructura VIF inconsistente: " +
                          ", ".join("%s=%d" % kv for kv in sorted(structural.items())))
     missing = raw_tris - len(faces_out) - degenerate
     assert missing == 0, "recuento de triangulos no cuadra (faltan %d)" % missing
+    stats = {"nv": nv, "nt": len(faces_out), "raw_tris": raw_tris,
+             "bbox": bbox, "bbox_raw": bbox_raw, "uv_min": uv_min, "uv_max": uv_max,
+             "degenerate": degenerate, "normal_zero": normal_zero,
+             "raw_normal_zero": raw_normal_zero, "fallback_weights": fallback_weights,
+             "parity_runs": parity_runs, "skipped": dict(skipped)}
+    return {"verts": verts_out, "normals": normals_out, "uvs": uvs_out,
+            "faces": faces_out, "stats": stats}
+
+
+def print_mesh_stats(mesh):
+    s = mesh["stats"]
+    print("  vertices=%d triangulos=%d/%d (tiras ADC=%d, degenerados omitidos=%d, "
+          "normales crudas cero=%d, normales tras skin cero=%d, pesos fallback=%d)" % (
+              s["nv"], s["nt"], s["raw_tris"], s["parity_runs"], s["degenerate"],
+              s["raw_normal_zero"], s["normal_zero"], s["fallback_weights"]))
+    b = s["bbox"]
+    print("  bbox mundo min=(%.3f, %.3f, %.3f) max=(%.3f, %.3f, %.3f)" % (
+        b[0][0], b[0][1], b[0][2], b[1][0], b[1][1], b[1][2]))
+    if s["bbox_raw"][0][0] != float("inf"):
+        br = s["bbox_raw"]
+        print("  bbox raw int16 min=(%.0f, %.0f, %.0f) max=(%.0f, %.0f, %.0f)" % (
+            br[0][0], br[0][1], br[0][2], br[1][0], br[1][1], br[1][2]))
+    if s["uv_min"][0] != float("inf"):
+        print("  UV PS2 crudas u=%.4f..%.4f v=%.4f..%.4f (4096=1.0, wrap si sale de 0..1)" % (
+            s["uv_min"][0], s["uv_max"][0], s["uv_min"][1], s["uv_max"][1]))
+    if s["skipped"]:
+        print("  avisos: " + ", ".join("%s=%d" % kv for kv in sorted(s["skipped"].items())))
+
+
+def export_obj_from_chunks(data, model, outp, cat_filter=None):
+    """Etapa 2: exporta OBJ de previa (pose de reposo; normales/UV; sin textura)."""
+    mesh = reconstruct_mesh(data, model, cat_filter)
+    verts, normals, uvs, faces = mesh["verts"], mesh["normals"], mesh["uvs"], mesh["faces"]
     os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
     with open(outp, "w") as o:
         o.write("# VIF -> OBJ Etapa 2 (pose de reposo; normales/UV; sin textura)\n")
-        for x, y, z in verts_out:
+        for x, y, z in verts:
             o.write("v %.6f %.6f %.6f\n" % (x, y, z))
-        for u, v in uvs_out:
-            o.write("vt %.6f %.6f\n" % (u, v))
-        for x, y, z in normals_out:
+        for u, v in uvs:
+            o.write("vt %.6f %.6f\n" % (u, 1.0 - v))
+        for x, y, z in normals:
             o.write("vn %.6f %.6f %.6f\n" % (x, y, z))
-        for a, b, c in faces_out:
+        for a, b, c in faces:
+            ia, ib, ic = a + 1, b + 1, c + 1
             o.write("f %d/%d/%d %d/%d/%d %d/%d/%d\n" % (
-                a, a, a, b, b, b, c, c, c))
+                ia, ia, ia, ib, ib, ib, ic, ic, ic))
     print("OBJ: %s" % outp)
-    print("  vertices=%d triangulos=%d/%d (tiras ADC=%d, degenerados omitidos=%d, "
-          "normales crudas cero=%d, normales tras skin cero=%d, pesos fallback=%d)" % (
-              nv, len(faces_out), raw_tris, parity_runs, degenerate, raw_normal_zero,
-              normal_zero, fallback_weights))
-    print("  bbox mundo min=(%.3f, %.3f, %.3f) max=(%.3f, %.3f, %.3f)" % (
-        bbox[0][0], bbox[0][1], bbox[0][2], bbox[1][0], bbox[1][1], bbox[1][2]))
-    if bbox_raw[0][0] != float("inf"):
-        print("  bbox raw int16 min=(%.0f, %.0f, %.0f) max=(%.0f, %.0f, %.0f)" % (
-            bbox_raw[0][0], bbox_raw[0][1], bbox_raw[0][2],
-            bbox_raw[1][0], bbox_raw[1][1], bbox_raw[1][2]))
-    if uv_min[0] != float("inf"):
-        print("  UV rango u=%.4f..%.4f v=%.4f..%.4f (wrap de textura si sale de 0..1)" % (
-            uv_min[0], uv_max[0], uv_min[1], uv_max[1]))
+    print_mesh_stats(mesh)
     print("  TODO: VERIFICAR ejes/escala/winding/UV(V) del P6M1 destino y perfil de conversion")
-    if skipped:
-        print("  avisos: " + ", ".join("%s=%d" % kv for kv in sorted(skipped.items())))
-    return {"nv": nv, "nt": len(faces_out), "raw_tris": raw_tris,
-            "bbox": bbox, "bbox_raw": bbox_raw, "uv_min": uv_min, "uv_max": uv_max,
-            "degenerate": degenerate, "normal_zero": normal_zero,
-            "raw_normal_zero": raw_normal_zero, "fallback_weights": fallback_weights,
-            "skipped": dict(skipped)}
+    return mesh["stats"]
+
+
+def read_p6m1(path):
+    """Lector P6M1 independiente y estricto para verificar lo escrito.
+
+    TODO: VERIFICAR si la especificacion externa permite bytes de cola: este
+    verificador exige tamano exacto (16 + 32*nv + 12*nt), aunque mesh.c los ignora.
+    """
+    raw = open(path, "rb").read()
+    if len(raw) < 16:
+        raise ValueError("P6M1 %s: cabecera truncada (%d B)" % (path, len(raw)))
+    magic, ver, nv, nt = struct.unpack_from("<4sIII", raw, 0)
+    if magic != b"P6M1":
+        raise ValueError("P6M1 %s: magic %r (esperado b'P6M1')" % (path, magic))
+    if ver != 1:
+        raise ValueError("P6M1 %s: version %d (esperado 1)" % (path, ver))
+    need = 16 + 32 * nv + 12 * nt
+    if len(raw) != need:
+        raise ValueError("P6M1 %s: tamano %d != %d (16+32*%d+12*%d)" % (
+            path, len(raw), need, nv, nt))
+    verts = [struct.unpack_from("<8f", raw, 16 + 32 * i) for i in range(nv)]
+    tris = [struct.unpack_from("<3I", raw, 16 + 32 * nv + 12 * i) for i in range(nt)]
+    for i, v in enumerate(verts):
+        if not all(math.isfinite(x) for x in v):
+            raise ValueError("P6M1 %s: vertice %d no finito" % (path, i))
+    for i, t in enumerate(tris):
+        if t[0] >= nv or t[1] >= nv or t[2] >= nv:
+            raise ValueError("P6M1 %s: triangulo %d con indice >= %d" % (path, i, nv))
+    return {"raw": raw, "version": ver, "nv": nv, "nt": nt, "verts": verts, "tris": tris}
+
+
+def write_p6m1_from_chunks(data, model, outp, cat_filter=None):
+    """Etapa 3: escribe P6M1 binario con los campos documentados y verifica el archivo.
+
+    Layout (docs/49-mallas-p6m1.md + mesh.h|c; little-endian):
+      "P6M1" | u32 version=1 | u32 nverts | u32 ntris             (16 B)
+      nverts x 32 B: f32 x,y,z, u,v, nx,ny,nz
+      ntris  x 12 B: u32 a,b,c (indices 0-based)
+    TODO: VERIFICAR contra el GE el perfil de ejes/escala/winding/normal/UV(V)
+    de un cuerpo VIF en P6M1; el archivo no lleva campos extra ni metadatos.
+    """
+    mesh = reconstruct_mesh(data, model, cat_filter)
+    verts, normals, uvs, faces = mesh["verts"], mesh["normals"], mesh["uvs"], mesh["faces"]
+    s = mesh["stats"]
+    nv, nt = len(verts), len(faces)
+    if nv == 0 or nt == 0:
+        raise ValueError("P6M1 no escrito: malla vacia (nv=%d nt=%d; revisa --cats)" % (nv, nt))
+    assert nv <= 0xFFFFFFFF and nt <= 0xFFFFFFFF, "P6M1: conteos no caben en u32"
+    assert len(normals) == nv and len(uvs) == nv, "P6M1: atributos desalineados"
+    assert 16 + 32 * nv + 12 * nt <= 0xFFFFFFFF, "P6M1: tamano excede u32/off_t"
+    max_nlen_err = 0.0
+    for i in range(nv):
+        p, uv, n = verts[i], uvs[i], normals[i]
+        assert all(math.isfinite(x) for x in p + uv + n), "P6M1: valor no finito en vertice %d" % i
+        ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+        max_nlen_err = max(max_nlen_err, abs(ln - 1.0))
+    assert max_nlen_err < 1e-3, "P6M1: normal no unitaria (err %.3g)" % max_nlen_err
+    for a, b, c in faces:
+        assert 0 <= a < nv and 0 <= b < nv and 0 <= c < nv, "P6M1: indice fuera de rango"
+        assert a != b and b != c and a != c, "P6M1: indice repetido"
+    blob = bytearray(b"P6M1" + struct.pack("<III", 1, nv, nt))
+    for i in range(nv):
+        p, uv, n = verts[i], uvs[i], normals[i]
+        blob.extend(struct.pack("<8f", p[0], p[1], p[2], uv[0], uv[1], n[0], n[1], n[2]))
+    for a, b, c in faces:
+        blob.extend(struct.pack("<3I", a, b, c))
+    assert len(blob) == 16 + 32 * nv + 12 * nt, "P6M1: tamano interno incorrecto"
+    os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
+    with open(outp, "wb") as o:
+        o.write(blob)
+    chk = read_p6m1(outp)
+    assert chk["raw"] == bytes(blob), "P6M1: el archivo releido no coincide con lo escrito"
+    assert chk["nv"] == nv and chk["nt"] == nt, "P6M1: conteos releidos distintos"
+    # bbox y normales del archivo (f32) contra la reconstruccion, tolerancia de redondeo
+    fmin = [float("inf")] * 3
+    fmax = [float("-inf")] * 3
+    file_nlen_err = 0.0
+    for v in chk["verts"]:
+        for k in range(3):
+            fmin[k] = min(fmin[k], v[k])
+            fmax[k] = max(fmax[k], v[k])
+        ln = math.sqrt(v[5] * v[5] + v[6] * v[6] + v[7] * v[7])
+        file_nlen_err = max(file_nlen_err, abs(ln - 1.0))
+    for k in range(3):
+        assert abs(fmin[k] - s["bbox"][0][k]) < 1e-2, "P6M1: bbox min[%d] no coincide" % k
+        assert abs(fmax[k] - s["bbox"][1][k]) < 1e-2, "P6M1: bbox max[%d] no coincide" % k
+    assert file_nlen_err < 1e-4, "P6M1: normal f32 no unitaria (err %.3g)" % file_nlen_err
+    print("P6M1: %s (%d B = 16 + %d*32 + %d*12)" % (outp, len(blob), nv, nt))
+    print("  version=1 nverts=%d ntris=%d indices=%d..%d max|len(nrm)-1|(f32)=%.2e" % (
+        nv, nt, min(min(f) for f in faces), max(max(f) for f in faces), file_nlen_err))
+    print_mesh_stats(mesh)
+    print("  TODO: VERIFICAR ejes/escala/winding/normal/UV(V) del P6M1 al cargar en el GE")
+    return mesh["stats"]
 
 
 def cmd_hexdump(a):
@@ -672,16 +796,21 @@ def cmd_analyze(a):
                 for e in ch["errors"][:2]:
                     print("  trozo %d: %s" % (ci, e))
     summarize_ops(all_ops, data, a.max_commands)
+    cats = None
+    if a.cats:
+        cats = {int(x, 0) for x in a.cats.split(",") if x.strip()}
     if a.obj:
         if model is None:
             print("OBJ no exportado: hace falta un bloque de modelo PES 6 con grupos/indices (Etapa 2)")
         else:
-            cats = None
-            if a.obj_cats:
-                cats = {int(x, 0) for x in a.obj_cats.split(",") if x.strip()}
             export_obj_from_chunks(data, model, a.obj, cats)
-    # TODO: Etapa 2: validar winding/escala/ejes contra el GE antes del P6M1 final;
-    # TODO: Etapa 3: escritor P6M1 (cabecera 16 B + vertices 32 B + triangulos 12 B).
+    if a.p6m1:
+        if model is None:
+            raise SystemExit("P6M1 no escrito: hace falta un bloque de modelo PES 6 "
+                             "con grupos/indices (Etapa 3)")
+        write_p6m1_from_chunks(data, model, a.p6m1, cats)
+    # TODO: VERIFICAR contra el GE el perfil de ejes/escala/winding/normal/UV(V)
+    # antes de dar por buena una malla P6M1 de cuerpo VIF.
 
 
 def main():
@@ -693,12 +822,15 @@ def main():
     p.add_argument("--start", help="offset inicial (hex o decimal)")
     p.add_argument("--length", help="bytes a volcar")
     p.set_defaults(fn=cmd_hexdump)
-    p = sub.add_parser("analyze", help="parser VIF + resumen (+ hex dump y OBJ opcionales)")
+    p = sub.add_parser("analyze", help="parser VIF + resumen (+ hex dump, OBJ y P6M1 opcionales)")
     p.add_argument("file")
     p.add_argument("--hexdump-out", help="guarda hex dump completo en este archivo")
     p.add_argument("--max-commands", type=int, default=30, help="comandos a mostrar (30)")
     p.add_argument("--obj", help="exporta OBJ de previa si es bloque de modelo PES")
-    p.add_argument("--obj-cats", help="filtra OBJ por categorias VIF, p. ej. 0,1,3,49")
+    p.add_argument("--p6m1", metavar="SALIDA.mesh",
+                   help="escribe malla binaria P6M1 (Etapa 3) si es bloque de modelo PES")
+    p.add_argument("--cats", "--obj-cats", dest="cats",
+                   help="filtra --obj/--p6m1 por categorias VIF, p. ej. 0,1,3,49")
     p.set_defaults(fn=cmd_analyze)
     a = ap.parse_args()
     a.fn(a)

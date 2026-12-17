@@ -1325,8 +1325,26 @@ en español y entendible para quien juega.
   se reporta como NOP: `body0996_orig.vif` da 87 trozos, 4 373 comandos, 0 desconocidos,
   3 820 v / 3 833 tri (4 529 crudos - 696 degenerados; filtrado visible 1 585 v / 1 689 tri);
   `body0996.vif` reducido 2 229 v / 2 017 tri. Doc `docs/66-vif-a-p6m1-etapa2.md`.
-- Sigue pendiente Etapa 3 (escritor P6M1) y `TODO: VERIFICAR` en el GE: escala/ejes,
-  signo de normal, winding y V de UV; P6M1 es rígido (pierde huesos/animación/material).
+- Etapa 3 completada abajo; quedan `TODO: VERIFICAR` en el GE (escala/ejes, signo de
+  normal, winding y V de UV); P6M1 es rígido (pierde huesos/animación/material).
+
+## VIF → P6M1, Etapa 3 (16/12)
+
+- `tools/ps2/vif_to_p6m1.py analyze --p6m1 SALIDA.mesh [--cats ...]` escribe P6M1 binario
+  solo con campos documentados: cabecera 16 B `"P6M1" v1 nverts ntris`, `nverts*32 B`
+  (`x,y,z,u,v,nx,ny,nz` f32 LE), `ntris*12 B` (`a,b,c` u32 LE), sin cola; `--cats` es el
+  filtro común (`--obj-cats` alias). Pose de reposo con skinning, UV PS2 crudas sin
+  invertir, winding de tira conservado (triángulos impares intercambiados), degenerados
+  omitidos; asserts de conteos/tamaño/índices/finitez, normales unitarias y lectura
+  estricta byte a byte tras escribir.
+- Probado con `body0996_orig.vif`: filtrado visible **1 585 v / 1 689 tri / 71 004 B**
+  (`16+1585*32+1689*12`), índices 0..1584, normal f32 err 3.87e-8; completo 3 820 v /
+  3 833 tri / 168 252 B; reducido 2 229 v / 2 017 tri / 95 548 B. Los tres cargan con
+  `runtime/common/mesh.c` (`pes6_mesh_load`, `bad_idx=0`) y con lector Python estricto;
+  `preview_malla.py` dibuja el `.mesh`. Doc `docs/67-vif-a-p6m1-etapa3.md`.
+- `TODO: VERIFICAR` en el GE: ejes/escala (P6M1 sin transformación), signo de normal
+  (`ps2body.c` niega la PS2), winding/culling y V de UV. P6M1 rígido: pierde huesos,
+  jerarquía, animación y materiales; textura externa PNG/PAM.
 
 ## GS dump de jugadores PS2 (16/12)
 
