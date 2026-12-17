@@ -145,20 +145,24 @@ amarilla y roja con `pes5_bdd160_book()`, y ejecuta `pes5_dispatch`: código 1 r
 temprana 4/5/6, HUD de cuadro `08F3FE80(0)`/`08F3FEE8(0)`, silbato de 4/5 y ruta de dos cuadros
 de código 6. Restaura estado, fichas y overrides antes de continuar.
 
-Ejecución CI `50128627742` (`Emulador`, `refp5=1`, 12m34s, commit `1619d33`): **success**.
-Líneas medidas en el emulador:
+Ejecuciones CI (`Emulador`, `refp5=1`): `50128627742` (commit `1619d33`) con los casos
+deterministas con overrides de test, y `50143588768` (commit `ecf594a`, 11m29s) con la
+integración real sin overrides salvo la presentación final del silbato. Salida del run final:
 
 ```
 [gameplay] controls PS2, referee PES5
 [refp5test] pes6_code=3 pes5_code=3 pes6_red=1 pes5_red=3 pes6_2y=1 pes5_2y=3 pes5_short_code=1 probe_restore=1 card_ok=1 red_ok=1 card_yellow=0->1 card_red=0->1 card_active=0 card_globals=1/0/0
 [refp5test] pes5_d4=4 pes5_d5=5 pes5_d6=6 dispatch_code1=1 disp_cancel=1 disp_wh4=1 disp_wh5=1 disp6=1
+[refp5test] real d4=4 d5=5 d6=1 cancel=1 wh4=1 code6=1
 [refp5test] done PASS
 ```
 
-Esto valida en el APK nativo (x86_64) las decisiones PES 5 (incluidas ramas 4/5/6 con tickets
-deterministas), roja/segunda amarilla, abandono por `00C1DA40`, reserva de tarjetas con
-`08FAB6E8`/`08FAB4F8` y el despacho 1/4/5/6 con HUD, silbato y seguimiento de estado de dos
-cuadros sin caídas.
+`real d4=4 d5=5 d6=1` se obtiene sin overrides: fuerza los helpers PES 6 reales con estado
+controlado (`08FACE40` vía `08A2F658/660` y `ball+0x10`, `08FACA48`/`08FAC0C0` vía último toque
+`08A2F64C`, y `08FABA78` falso con `ball+0x84=4`, que devuelve el fallback 1), y el despacho real
+4/5/6 ejecuta `08FAB8E0`, HUD `08F3FE80/08F3FEE8`, `08FAB7D8`, reserva y seguimiento de dos
+cuadros de código 6; solo `09009118/090091B8/0893E9B0` se sustituyen en esa fase para no llamar
+a `stoppage_start` repetidamente en el mismo cuadro (el código 1 ya ejecuta el stoppage real).
 
 ## Revisión de combinaciones PS2 → PSP (17/12/2026)
 
