@@ -613,10 +613,10 @@ static void bone_matrix(float out[12], const pes6_vif_model *m, const float *t1,
         const int j = id - 19;
         const int parent = m->t2_local && m->t2_pair ? m->t2_pair[j * 2 + 1] : -1;
         if (parent >= 0 && parent < 19) {
-            /* La traslación local del fichero va en unidades del esqueleto de reposo (/2048). */
+            /* La traslación local ya va en unidades del modelo: local_j * T1[padre]
+             * reproduce una matriz de la tabla 1 (no se divide entre 2048). */
             float local[16];
             memcpy(local, m->t2_local + j * 16, sizeof local);
-            for (int k = 12; k < 15; k++) local[k] /= 2048.0f;
             mul44(mat, local, t1 + parent * 16);
         }
     }

@@ -58,8 +58,9 @@ def rest_matrices(block):
     out = [t1[i].copy() for i in range(19)]
     for j, (_frame, parent) in enumerate(pairs):
         m = loc[j].copy()
-        # ps2body.c: la traslacion local va en unidades del esqueleto de reposo /2048
-        m[3, :3] /= 2048.0
+        # La traslacion local ya esta en unidades del modelo: local_j @ T1[padre]
+        # coincide exactamente con una matriz de la tabla 1 (error < 5e-4). No se
+        # divide /2048; hacerlo deformaba hombros, pantaloneta y botas.
         out.append(m @ t1[parent] if 0 <= parent < 19 else np.eye(4))
     return out
 

@@ -1619,3 +1619,12 @@ en español y entendible para quien juega.
   fuera de rango, bbox, int16 y diffs; requiere `--p6m`). Probado real body0996_orig
   (3820 v/3833 tri/1059 tiras/2961 cortes), body1187 y `--cats`: caras coinciden,
   max|dpos|=3.05e-05, NaN=0, desbordes=0, validate full PASS. Doc `docs/75`.
+- **Cuerpo VIF PS2: tabla 2 sin `/2048` (17/12):** la traslación local de tabla 2 de
+  `body0996`/`body1187` ya va en unidades del modelo: `local_j * T1[padre]` coincide con una
+  matriz de tabla 1 (err máx 4,74e-4); dividir `/2048` (como estaba en `vif_to_p6m.py`,
+  `lod_decimate.py` y `runtime/common/ps2body.c`) deformaba hombros, pantaloneta y botas
+  (tacos a y -128, bbox 900 u). Quitado en los tres; ahora LOD 0 bloque 0 de body0996:
+  bbox y -18,0..673,8, 3 820 v/3 833 tri (visible filtrado 1 585 v/1 689 tri), validate full
+  PASS, render con SKEL en reposo == `--no-rig` (el visor no era el fallo). Previa 800x800
+  en `tmp/modelo_previa_0996.png` y `/storage/emulated/0/Download/modelo_previa_0996.png`.
+  Doc `docs/76-vif-tabla2-sin-2048.md`; nota corregida en `docs/48`.

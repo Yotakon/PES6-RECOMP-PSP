@@ -287,8 +287,12 @@ def mat_from_bytes(data, off):
 def parse_rest_matrices(data):
     """Tabla 1 (+0x80) y tabla 2 compuesta (local * T1[padre]); ver docs/48.
 
-    TODO: VERIFICAR en Etapa 2 si la escala /2048 de la traslacion local de
-    tabla 2 y el layout de matrices es exactamente el de la doc P6M1 objetivo.
+    Las traslaciones locales de la tabla 2 ya estan en unidades del modelo (no se
+    dividen entre 2048): comprobado en body0996/body1187, local_j * T1[padre]
+    reproduce exactamente una matriz de la tabla 1 (error < 5e-4), mientras que
+    dividir /2048 la desplaza hasta 2,0 unidades y deforma hombros, pantaloneta
+    y botas (esquinas de hasta ~160 unidades). El campo `frame` solo nombra el
+    sistema local; la composicion usa `parent` (segundo s16).
     """
     if len(data) < 0x80 + 19 * 64:
         return None
@@ -299,8 +303,6 @@ def parse_rest_matrices(data):
         for j in range(cnt):
             frame, parent = struct.unpack_from("<2h", data, poff + 4 * j)
             loc = mat_from_bytes(data, loff + 64 * j)
-            for k in (12, 13, 14):
-                loc[k] /= 2048.0
             mats.append(mat_mul(loc, t1[parent]) if 0 <= parent < 19 else [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
     else:
         mats.extend([[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] for _ in range(64)])
@@ -420,9 +422,8 @@ def build_ps2_skeleton(data):
     parents += [p if 0 <= p < cnt1 else 0xFFFFFFFF for p in par2]
     rest = [list(struct.unpack_from("<16f", data, t1_off + 64 * i)) for i in range(cnt1)]
     for j in range(t2cnt):
+        # traslacion local en unidades del modelo (sin /2048; ver parse_rest_matrices)
         loc = list(struct.unpack_from("<16f", data, loff + 64 * j))
-        for k in (12, 13, 14):
-            loc[k] /= 2048.0
         p = par2[j]
         base = rest[p] if 0 <= p < cnt1 else [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
         rest.append(_cm_mul(base, loc))
