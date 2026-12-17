@@ -1297,6 +1297,9 @@ en español y entendible para quien juega.
   (cabecera original, trozos por pieza, bone_list compacta, pesos 12 bits, índices
   ADC; cuerpo 996: 74 trozos/148 080 B, 1187: 59 trozos/124 784 B). Probado ida y
   vuelta con `test_vif` y decodificador Python; falta probar en el juego real.
+- `--preview-cats` filtra la previa/error por categorías visibles (`ps2vis`): el VIF
+  trae variantes excluyentes (pantaloneta, piernas, 4 botines 49-52) y mostrarlas
+  todas deforma la silueta. El VIF exportado conserva todas las variantes.
 - `p6m_view.c`: corregido el centrado (promedio por eje) y el modo sólido sin textura
   (ahora aplica `base_color` e iluminación).
 

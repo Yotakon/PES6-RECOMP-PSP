@@ -662,6 +662,19 @@ def world_to_raw(world_pos, wd, mats):
     return q[:3] * 16.0, M
 
 
+def filter_view(pos, uv, tris, fpieces, inv_piece, cats):
+    """Deja solo las piezas cuya categoria esta en `cats` (para previa de un aspecto)."""
+    keep = [i for i, fp in enumerate(fpieces) if inv_piece[fp][1] in cats]
+    tr = [tris[i] for i in keep]
+    fp = [fpieces[i] for i in keep]
+    used = sorted({v for t in tr for v in t})
+    remap = {v: i for i, v in enumerate(used)}
+    pos2 = pos[used] if used else np.zeros((0, 3), dtype=np.float64)
+    uv2 = uv[used] if used else np.zeros((0, 2), dtype=np.float64)
+    tr2 = [(remap[a], remap[b], remap[c]) for a, b, c in tr]
+    return pos2, uv2, tr2, fp
+
+
 def encode_vif_block(block, mesh, world, uv, weights, tris, fpieces, mats):
     """Reescribe un bloque VIF PS2 valido para runtime/common/vif.c con la malla reducida."""
     chunk0 = struct.unpack_from("<I", block, 0x24)[0]
@@ -835,6 +848,8 @@ def main():
                     help="minimo de triangulos conservados por pieza (fraccion, 0.35)")
     ap.add_argument("--out-prefix", required=True, help="prefijo de los OBJ y el informe")
     ap.add_argument("--vif-out", help="escribe tambien un bloque .vif reducido para vif.c")
+    ap.add_argument("--preview-cats",
+                    help="categorias visibles para la previa/error (p. ej. 0,1,2,3,5,12,17,19,21,31,34,35,40,49,53)")
     a = ap.parse_args()
 
     t0 = time.time()
@@ -877,13 +892,24 @@ def main():
     mesh.simplify(target, a.min_piece_ratio)
     world, uv, weights, tris, fpieces = mesh.final_arrays()
 
-    err = surface_error(orig_world, orig_tris, world, tris)
-    bbox0 = (orig_world.min(0), orig_world.max(0))
-    bbox1 = (world.min(0), world.max(0)) if len(world) else bbox0
+    inv_piece = {v: k for k, v in mesh.piece_id.items()}
+    preview_cats = None
+    if a.preview_cats:
+        preview_cats = {int(x, 0) for x in a.preview_cats.split(",") if x.strip()}
+    if preview_cats is not None:
+        o_world, o_uv, o_tris, _ = filter_view(orig_world, orig_uv, orig_tris, orig_fpieces, inv_piece, preview_cats)
+        p_world, p_uv, p_tris, _ = filter_view(world, uv, tris, fpieces, inv_piece, preview_cats)
+    else:
+        o_world, o_uv, o_tris = orig_world, orig_uv, orig_tris
+        p_world, p_uv, p_tris = world, uv, tris
+
+    err = surface_error(o_world, o_tris, p_world, p_tris)
+    bbox0 = (o_world.min(0), o_world.max(0))
+    bbox1 = (p_world.min(0), p_world.max(0)) if len(p_world) else bbox0
 
     os.makedirs(os.path.dirname(os.path.abspath(a.out_prefix)), exist_ok=True)
-    write_obj(a.out_prefix + "_orig.obj", orig_world, orig_uv, orig_tris)
-    write_obj(a.out_prefix + "_lod.obj", world, uv, tris)
+    write_obj(a.out_prefix + "_orig.obj", o_world, o_uv, o_tris)
+    write_obj(a.out_prefix + "_lod.obj", p_world, p_uv, p_tris)
     vif_info = None
     if a.vif_out:
         vif_block, vif_info = encode_vif_block(block, mesh, world, uv, weights, tris, fpieces, mats)
@@ -918,6 +944,9 @@ def main():
                "max %.3f (%.2f%%) diag %.1f" % (
                    err["mean"], err["mean_pct"], err["p95"], err["p95_pct"],
                    err["p99"], err["p99_pct"], err["max"], err["max_pct"], err["diag"]))
+    if preview_cats is not None:
+        rep.append("previa (categorias %s): original %d tri -> LOD %d tri" % (
+            a.preview_cats, len(o_tris), len(p_tris)))
     if vif_info:
         rep.append("VIF: %s (%d trozos, %d bytes, error redondeo raw pos %.3f)" % (
             a.vif_out, vif_info["chunks"], vif_info["bytes"], vif_info["max_raw_pos_err"]))

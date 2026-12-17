@@ -63,6 +63,19 @@ triángulos del cuerpo PSP LOD1 (bloque 1) conservando forma, silueta, piezas y 
 - Previsualizaciones: `build/lod_test/preview_body996.png` y
   `build/lod_test/preview_body1187.png` (original vs LOD, sólido + wireframe).
 
+## Variantes excluyentes y forma visible (16/12/2026)
+
+- El VIF de cuerpo PS2 trae **todas las variantes** del modelo (mangas, pantaloneta,
+  calcetines/piernas y 4 tipos de botín/tacos). Una previa que dibuje todas las piezas
+  a la vez deforma visualmente pantaloneta, tacos y piernas por solapamiento.
+- La forma correcta de un jugador se obtiene filtrando las categorías visibles que
+  elige `pes6_ps2vis`/`ps2body.c`. `lod_decimate.py --preview-cats 0,1,2,3,5,12,17,
+  19,21,31,34,35,40,49,53` limita la previa y el error a ese aspecto (sin cambiar el
+  VIF reducido, que conserva todas las variantes para cualquier jugador).
+- Con ese filtro, el original PS2 exportado a OBJ sale limpio en pantaloneta, piernas
+  y botas; el LOD sigue necesitando simplificación por pieza con cota de error (el
+  QEM global actual sobre-reduce cabeza/hombros y variantes pequeñas).
+
 ## Correcciones previas que afectaban a la precisión
 
 - Las rachas VIF son **tiras**; la primera versión las triangulaba como abanico
