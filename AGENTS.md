@@ -1581,3 +1581,14 @@ en español y entendible para quien juega.
   prueba GLB con sparse count=1, JOINTS_1 con 0.5+0.5 (64/64), CUBICSPLINE -> 31 claves/1 s
   y render animado: PASS. `ball3d.c` compila -Wall -Wextra. Docs `docs/71` y `docs/72`
   actualizados.
+
+- **P6M Paso 2 — adaptador runtime p6mbody + fix CUBICSPLINE (17/12):** nuevo
+  `runtime/common/p6mbody.c|h` (en CMake Android/desktop) carga P6M/P6M1 con
+  `p6m_import_file`, construye `pes6_ge_mesh` por `node/cat` con lotes de <=8 huesos y
+  pesos u8/128, y evalúa pose con el SKEL/ANIM del propio P6M (`glob*inv_bind`, sin rig
+  PSP; jerarquía por padres en cualquier orden, fallback peso hueso 0). Host: body0996
+  orig = 4 243 v/3 833 tri/15 lotes, pesos 128, rest_err 4,66e-10; glb sintético 2
+  huesos/anim mueve root a (0,0,2) en t=1. Corregido bug de stride en CUBICSPLINE de
+  `p6m_import.c` (buffer resampleado stride 4 vs vc=3; test comprueba valor final 2).
+  Doc `docs/73-p6mbody-runtime.md`. Pendiente: enganchar a ps2body cuando se carguen
+  animaciones PS2.

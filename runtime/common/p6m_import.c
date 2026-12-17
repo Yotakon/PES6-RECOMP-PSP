@@ -821,6 +821,7 @@ static int gltf_build_anims(const gctx *g, p6m_model *m, const int *node2bone, c
             const int cubic = itp && !strcmp(itp, "CUBICSPLINE");
             if (itp && strcmp(itp, "LINEAR") && strcmp(itp, "STEP") && !cubic) continue;
             float *times = NULL, *vals = NULL; uint32_t nk = 0, nv = 0; int tc = 0, vc = 0;
+            int vstride = 0;
             if (g_accessor(g, jint(jget(sj, "input"), -1), &times, &nk, &tc) != 0 || tc != 1 || !nk) {
                 free(times); free(vals); continue;
             }
@@ -873,8 +874,9 @@ static int gltf_build_anims(const gctx *g, p6m_model *m, const int *node2bone, c
                     }
                 }
                 free(times); free(vals);
-                times = nt; vals = nvls; nk = at;
+                times = nt; vals = nvls; nk = at; vstride = 4;
             }
+            if (!vstride) vstride = vc;
             p6m_chan *q = &out[no++];
             q->bone = (uint32_t)bone; q->path = (uint32_t)pth; q->nkeys = nk;
             q->times = times;
@@ -882,7 +884,7 @@ static int gltf_build_anims(const gctx *g, p6m_model *m, const int *node2bone, c
             if (!q->vals) { free(times); free(vals); no--; continue; }
             for (uint32_t k = 0; k < nk; k++) {
                 for (int c = 0; c < 4; c++)
-                    q->vals[4 * k + (uint32_t)c] = c < vc ? vals[(size_t)vc * k + (uint32_t)c] : (pth == 1 ? 0.0f : 1.0f);
+                    q->vals[4 * k + (uint32_t)c] = c < vc ? vals[(size_t)vstride * k + (uint32_t)c] : (pth == 1 ? 0.0f : 1.0f);
             }
             duration = fmaxf(duration, times[nk - 1]);
             free(vals);

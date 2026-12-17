@@ -170,6 +170,7 @@ assert len(m["bones"]) == 2 and m["bones"][1]["parent"] == 0
 ch = m["anims"][0]["channels"][0]
 assert ch["bone"] == 0 and ch["path"] == 0 and ch["nkeys"] >= 30  # CUBICSPLINE -> 30 Hz
 assert abs(m["anims"][0]["duration"] - 1.0) < 1e-5
+assert abs(ch["vals"][-2] - 2.0) < 1e-3 and abs(ch["vals"][0]) < 1e-6
 assert abs(m["morphs"][0]["weight"] - 0.25) < 1e-6 and m["morphs"][0]["count"] == 1
 for _p, _n, _uv, _rgba, j, w in m["vertices"]:
     assert sum(w) == 128
