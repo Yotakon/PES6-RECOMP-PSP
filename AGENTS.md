@@ -1628,3 +1628,9 @@ en español y entendible para quien juega.
   PASS, render con SKEL en reposo == `--no-rig` (el visor no era el fallo). Previa 800x800
   en `tmp/modelo_previa_0996.png` y `/storage/emulated/0/Download/modelo_previa_0996.png`.
   Doc `docs/76-vif-tabla2-sin-2048.md`; nota corregida en `docs/48`.
+- **Camara P6M con 9583 minimo (17/12):** sin el estadio PSP, `g_ov` se llenaba con las
+  matrices locales de balon/sombras (`n=8`) y el estadio salia con camara equivocada (campo
+  plano con costura). `ge.c` usa ahora `camera_view` `0x089D66D0` (12 valores al formato 4x3
+  de `sceGuSetMatrix(GU_VIEW)`) y `cmd`/`proj` del ultimo primitivo 3D (`g_fb`), dejando
+  `g_ov`/`V*W` de respaldo. CI 50125395560 verde: cesped, bandas de siega, lineas 0x2711,
+  sombra 0x2717 y gradas visibles en `t0160`/`t0180`/`t0200`; doc `docs/69`.

@@ -194,3 +194,24 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   ~18% de oscurecimiento), ordenado antes de sombra/lineas (`line_layer=-1`,
   `ground_decal=1`). La sombra del techo 0x2717 y las lineas 0x2711 se dibujan encima como
   antes. Doc `docs/62` confirma que 0x2717 es la mascara alfa de sombra del techo.
+
+## Camara real del juego para la escena P6M con 9583 minimo (17/12)
+
+- **Sintoma:** con el 9583 minimo el cesped P6M se cargaba (`37 mallas, 35 texturas`) pero
+  en partido se veia el campo base liso/oliva con una costura, sin lineas ni sombra.
+- **Causa:** con el 9583 original las primitivas estaticas del estadio PSP dominaban `g_ov` y
+  su `V*W` coincidia con la camara; sin esos modelos `g_ov` se llenaba (n=8) con las matrices
+  locales de balon/sombras/marcadores (`VTYPE 0x122`, `0x183`) y `scene_mesh_draw` dibujaba
+  el estadio con una camara totalmente distinta a la del juego. La vista real esta en
+  `0x089D66D0` (`camera_view`, float[16]): en las primeras tomas coincidia exacto con el
+  `V*W` de `g_ov`; en partido diferian (p. ej. `cam(-41,-28,2661)` vs `ram(934,-171,3155)`).
+- **Arreglo (`ge.c`):** `camera_ram_view()` lee `0x089D66D0` y empaqueta los 12 valores que
+  pasa `sceGuSetMatrix(GU_VIEW)` (indices `0,1,2,4,5,6,8,9,10,12,13,14`) al formato 4x3 de
+  la GE; `overlay_draw` usa esa camara (y `cmd`/`proj` del ultimo primitivo 3D en perspectiva,
+  `g_fb`, actualizado aunque tenga huesos) y deja `g_ov`/`V*W` como respaldo si la vista no es
+  valida. Se reinicia `g_ov`/`g_fb` en cada borrado o cambio de cuadro.
+- **Verificado en CI (run 50125395560, verde):** `[p6mesh] estadio 2: 37 mallas, 214
+  secciones, 5119 triangulos, 35 texturas`; capturas `t0160`/`t0180`/`t0200`: cesped P6M con
+  textura, bandas de siega, lineas `0x2711`, sombra del techo `0x2717` y gradas. El overlay
+  de siega esta como malla 31 del set (38 mallas, `256x8`, `blend=1`, `ground_decal=1`,
+  `line_layer=-1`, alfa 46 en bandas impares).
