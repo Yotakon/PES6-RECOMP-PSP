@@ -10,11 +10,14 @@ Uso:
   p6tool.py extract PACK OUTDIR [--entries 0,2,5] [--dump-bytes N]
   p6tool.py hexdump PACK OFFSET LENGTH [--out FILE]
   p6tool.py vif ARCHIVO [--model N] [--hexdump FILE] [--verbose]
+  p6tool.py geom ARCHIVO [--model N] [--obj FILE] [--y-up] [--verbose]
 
 Etapa 1 lee la cabecera y el indice P6PAK (campos documentados) y extrae los datos tal
 cual. Etapa 2 parsea los bloques VIF PS2 de un estadio (paquete de 5 bloques de docs/54,
 contenedor de modelos o un bloque de modelo 03 00 FF FF) y resume modelos, trozos,
-submeshes y comandos VIF, con hex dump formateado opcional.
+submeshes y comandos VIF, con hex dump formateado opcional. Etapa 3 reconstruye la
+geometria (posiciones /16, normales /4096, UV u16 /4096, indices ADC y paridad de tira),
+conserva partes por modelo/trozo, valida conteos/bbox/indices y exporta OBJ opcional.
 
 Nota de alcance: un P6PAK (docs/56) guarda P6M2/P6TX, no VIF PS2. El VIF del estadio hay
 que darselo a la etapa 2 desde el paquete PS2 (p. ej. entrada base+8 de 0_text.afs) o un
@@ -561,6 +564,367 @@ def summarize_chunk(m, off, size, verbose=False):
     return ch
 
 
+
+# ============================================================================
+# Etapa 3: reconstruccion de geometria desde VIF PS2 de estadio
+# Escala/ejes/UV segun docs/54-estadios-ps2.md, docs/56-formato-p6pak.md y
+# docs/59-herramientas-modelos-p6m.md:
+#   posicion V3-32: entero con signo / 16.0 (unidades del juego; Y negativa hacia arriba)
+#   normal   V3-16: entero con signo / 4096.0 (se invierte Y como el importador actual;
+#                   TODO: VERIFICAR signo Y, docs/56 solo dice /4096)
+#   UV       V2-16: u16 / 4096.0 (4096 = 1.0; p6_import no resta 0x8000;
+#                   TODO: VERIFICAR la nota "0x8000 + u/v" de docs/54)
+#   luz      V4-8 : media de la tabla x2 por trozo (R y alfa); si todos los RGB son 0 o
+#                   todas las alfas 0 => flags=1 overlay/sombra (docs/62)
+#   indices  V4-16 unsigned: cada u16 es direccion de vertice; bit 15 = ADC (1 = no
+#                   dibuja el triangulo que acaba en ese vertice; la tira sigue; docs/48/54)
+#   winding: paridad global de la tira (j impar invierte b,c; docs/54/docs/48). En campo
+#                   (ranuras 1,4,5,6) docs/54 menciona "giro del suelo"; TODO: VERIFICAR si
+#                   hace falta reorientar en P6M2/GE; aqui se conserva la paridad de PS2.
+#   +0x34: indice en la lista de ids de textura del modelo (docs/61); +0x38/+0x3C:
+#                   numero/offset de esa lista; +0x43: categoria (docs/48).
+# ============================================================================
+
+class Vertex:
+    __slots__ = ("pos", "normal", "uv", "rgba", "src")
+
+    def __init__(self, pos, normal, uv, rgba, src):
+        self.pos = pos
+        self.normal = normal
+        self.uv = uv
+        self.rgba = rgba
+        self.src = src                 # (modelo, trozo, direccion VU1)
+
+
+class Part:
+    __slots__ = ("model_index", "model_slot", "chunk_index", "chunk_off", "chunk_size",
+                 "cat", "tex_index", "tex_id", "flags", "src34", "src40", "indices",
+                 "triangles", "raw_idx_count", "raw_pos_count", "skipped_adc",
+                 "skipped_degenerate", "skipped_missing", "overlay",
+                 "first_index", "index_count")
+
+    def __init__(self):
+        self.indices = []
+        self.triangles = []
+        self.skipped_adc = self.skipped_degenerate = self.skipped_missing = 0
+        self.raw_idx_count = self.raw_pos_count = 0
+        self.overlay = False
+        self.first_index = self.index_count = 0
+
+
+def _read_unpack_signed(m, op, fmt_char, ncomp):
+    step = ncomp * struct.calcsize("<" + fmt_char)
+    return [struct.unpack_from("<%d%s" % (ncomp, fmt_char), m, op.data_off + i * step)
+            for i in range(op.n)]
+
+
+def _raw_chunk_geometry(m, off, size):
+    """Extrae mapas crudos de un trozo de estadio: pos/normal/uv por direccion VU1,
+    indices (direccion, adc), colores V4-8 y contadores de error."""
+    ops, errs, unk = parse_vif_ops(m, off + 0xB0, off + size)
+    pos, nor, uv, colors = {}, {}, {}, []
+    idx = []
+    errors = list(errs) + ["comando VIF desconocido 0x%02X en 0x%X" % (c, o) for o, _, c in unk]
+    i0 = 100                         # fallback de p6_import.py; normalmente lo da la cabecera
+    for op in ops:
+        if (op.name == "UNPACK" and op.vn == 4 and op.bits == 16 and op.n == 2 and
+                op.addr == 0 and op.cl == 1 and op.wl == 1 and op.data_off is not None):
+            if op.data_off + 16 <= off + size:
+                row1 = struct.unpack_from("<4H", m, op.data_off + 8)
+                if 0 < row1[2] < 0x400:
+                    i0 = row1[2]
+            break
+    for op in ops:
+        if op.name != "UNPACK" or op.data_off is None or op.bits is None:
+            continue
+        if op.vn == 3 and op.bits == 32 and op.addr >= 4:              # V3-32 posicion
+            for i in range(op.n):
+                if op.data_off + 12 * i + 12 > off + size:
+                    errors.append("V3-32 de 0x%X truncado" % op.offset); break
+                pos[op.addr + 4 * i] = struct.unpack_from("<3i", m, op.data_off + 12 * i)
+        elif op.vn == 3 and op.bits == 16 and op.addr >= 4:           # V3-16 normal
+            for i in range(op.n):
+                if op.data_off + 6 * i + 6 > off + size:
+                    errors.append("V3-16 de 0x%X truncado" % op.offset); break
+                nor[op.addr + 4 * i] = struct.unpack_from("<3h", m, op.data_off + 6 * i)
+        elif op.vn == 2 and op.bits == 16 and op.addr >= 4:           # V2-16 UV
+            for i in range(op.n):
+                if op.data_off + 4 * i + 4 > off + size:
+                    errors.append("V2-16 de 0x%X truncado" % op.offset); break
+                uv[op.addr + 4 * i] = struct.unpack_from("<2H", m, op.data_off + 4 * i)
+        elif op.vn == 4 and op.bits == 8 and op.n > 0:                # V4-8 luz
+            for i in range(op.n):
+                if op.data_off + 4 * i + 4 > off + size:
+                    errors.append("V4-8 de 0x%X truncado" % op.offset); break
+                colors.append(tuple(m[op.data_off + 4 * i:op.data_off + 4 * i + 4]))
+        if (op.vn == 4 and op.bits == 16 and op.usn == 1 and op.addr != 0 and op.addr >= i0):
+            for i in range(op.n):
+                if op.data_off + 8 * i + 8 > off + size:
+                    errors.append("V4-16 indices de 0x%X truncado" % op.offset); break
+                for x in struct.unpack_from("<4H", m, op.data_off + 8 * i):
+                    idx.append((x & 0x7FFF, (x >> 15) & 1))
+    return pos, nor, uv, idx, colors, errors
+
+
+def _triangulate_stadium(pos, uv, idx):
+    """Triangle strip PS2 -> lista de triangulos (paridad j y ADC, docs/48/54), filtrando
+    degenerados/vertices sin posicion o UV como el importador. Devuelve (tris, stats)."""
+    tris = []
+    st = dict(adc=0, deg=0, missing=0)
+    n = len(idx)
+    for j in range(2, n):
+        if idx[j][1]:
+            st["adc"] += 1
+            continue
+        a, b, c = idx[j - 2][0], idx[j - 1][0], idx[j][0]
+        if a == b or b == c or a == c:
+            st["deg"] += 1
+            continue
+        if any(k not in pos or (k + 3) not in uv for k in (a, b, c)):
+            st["missing"] += 1
+            continue
+        A, B, C = pos[a], pos[b], pos[c]
+        if A == B or B == C or A == C:
+            st["deg"] += 1
+            continue
+        u = (B[0] - A[0], B[1] - A[1], B[2] - A[2])
+        v = (C[0] - A[0], C[1] - A[1], C[2] - A[2])
+        cr = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        if cr == (0, 0, 0):
+            st["deg"] += 1
+            continue
+        if j & 1:
+            b, c = c, b
+        tris.append((a, b, c))
+    return tris, st
+
+
+def reconstruct_stadium(data, model_filter=None):
+    """Reconstruye geometria de todos los modelos seleccionados de un VIF PS2 de estadio.
+    Devuelve dict con vertices, parts, models, triangles (globales), sections y stats."""
+    models = extract_ps2_models(data)
+    if model_filter is not None:
+        if model_filter < 0 or model_filter >= len(models):
+            raise P6PakError("--model %d fuera de rango (0..%d)" % (model_filter, len(models) - 1))
+        models = [models[model_filter]]
+    geom = dict(path="", vertices=[], parts=[], triangles=[], models=[], sections=[],
+                stats=dict(chunks=0, submeshes=0, empty_chunks=0, vertices=0, triangles=0,
+                           adc=0, degenerate=0, missing=0, errors=0, overlay_parts=0),
+                bbox=None)
+    vmap = {}
+    all_ids = []
+    for mi, (slot, m, origin) in enumerate(models):
+        minf = dict(slot=slot, origin=origin, size=len(m), chunks=0, parts=0,
+                    vertices=0, triangles=0, bbox=None, errors=0)
+        chunks = model_chunks(m)
+        cnt, toff = struct.unpack_from("<II", m, 0x38) if len(m) >= 0x40 else (0, 0)
+        ids = (list(struct.unpack_from("<%dI" % cnt, m, toff))
+               if 0 < cnt < 256 and toff + 4 * cnt <= len(m) else [])
+        for ci, (off, size) in enumerate(chunks):
+            minf["chunks"] += 1
+            geom["stats"]["chunks"] += 1
+            if size < 0xB0:
+                geom["stats"]["errors"] += 1; minf["errors"] += 1
+                continue
+            pos, nor, uv, idx, colors, errs = _raw_chunk_geometry(m, off, size)
+            geom["stats"]["errors"] += len(errs); minf["errors"] += len(errs)
+            tris, tst = _triangulate_stadium(pos, uv, idx)
+            geom["stats"]["adc"] += tst["adc"]
+            geom["stats"]["degenerate"] += tst["deg"]
+            geom["stats"]["missing"] += tst["missing"]
+            # luz media x2 (R y alfa) y overlay/flag de sombra (docs/62)
+            luz = None
+            overlay = False
+            if colors:
+                g = min(255, int(round(2 * sum(c[0] for c in colors) / len(colors))))
+                a = min(255, int(round(2 * sum(c[3] for c in colors) / len(colors))))
+                luz = (g, g, g, a)
+                overlay = (all((c[0] | c[1] | c[2]) == 0 for c in colors) or
+                           all(c[3] == 0 for c in colors))
+            if not tris:
+                geom["stats"]["empty_chunks"] += 1
+                continue
+            tex_idx = struct.unpack_from("<I", m, off + 0x34)[0]
+            tex_id = ids[tex_idx] if tex_idx < len(ids) else 0
+            cat = m[off + 0x43]
+            part = Part()
+            part.model_index = mi
+            part.model_slot = slot
+            part.chunk_index = ci
+            part.chunk_off = off
+            part.chunk_size = size
+            part.cat = cat
+            part.tex_index = tex_idx
+            part.tex_id = tex_id
+            part.src34 = tex_idx
+            part.src40 = struct.unpack_from("<I", m, off + 0x40)[0] if off + 0x44 <= len(m) else 0
+            part.overlay = overlay
+            part.flags = 1 if overlay else 0
+            part.raw_idx_count = len(idx)
+            part.raw_pos_count = len(pos)
+            part.skipped_adc = tst["adc"]
+            part.skipped_degenerate = tst["deg"]
+            part.skipped_missing = tst["missing"]
+            part_first = len(all_ids)
+            rgba = luz or (255, 255, 255, 255)
+            for a, b, c in tris:
+                gtri = []
+                for k in (a, b, c):
+                    key = (mi, ci, k)
+                    vi = vmap.get(key)
+                    if vi is None:
+                        p = pos[k]
+                        nrm = nor.get(k + 1, (0, 0, 0))
+                        u_, v_ = uv[k + 3]
+                        vert = Vertex(
+                            (p[0] / 16.0, p[1] / 16.0, p[2] / 16.0),
+                            (nrm[0] / 4096.0, -nrm[1] / 4096.0, nrm[2] / 4096.0),
+                            ((u_ & 0xFFFF) / 4096.0, (v_ & 0xFFFF) / 4096.0),
+                            rgba, key)
+                        vi = len(geom["vertices"])
+                        geom["vertices"].append(vert)
+                        vmap[key] = vi
+                        minf["vertices"] += 1
+                    gtri.append(vi)
+                    part.indices.append(vi)
+                    all_ids.append(vi)
+                part.triangles.append(tuple(gtri))
+                geom["triangles"].append(tuple(gtri))
+                minf["triangles"] += 1
+            part.first_index = part_first
+            part.index_count = len(part.indices)
+            geom["parts"].append(part)
+            minf["parts"] += 1
+            geom["stats"]["submeshes"] += 1
+            if overlay:
+                geom["stats"]["overlay_parts"] += 1
+            geom["sections"].append(dict(
+                model_index=mi, model_slot=slot, chunk_index=ci, cat=cat,
+                tex_index=tex_idx, tex_id=tex_id, first_index=part_first,
+                index_count=part.index_count, flags=part.flags,
+                src34=part.src34, src40=part.src40))
+        geom["models"].append(minf)
+    geom["indices"] = all_ids
+    geom["stats"]["vertices"] = len(geom["vertices"])
+    geom["stats"]["triangles"] = len(geom["triangles"])
+    geom["bbox"] = bbox_of_vertices(geom["vertices"])
+    validate_geometry(geom)
+    return geom
+
+
+def bbox_of_vertices(verts):
+    if not verts:
+        return None
+    xs = [v.pos[0] for v in verts]
+    ys = [v.pos[1] for v in verts]
+    zs = [v.pos[2] for v in verts]
+    return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+
+
+def validate_geometry(geom):
+    """Valida indices en rango (assert), finitud, conteos y bbox; rellena stats."""
+    import math
+    nv = len(geom["vertices"])
+    ntri = 0
+    used = set()
+    for p in geom["parts"]:
+        # coherencia parte <-> indices globales
+        assert 0 <= p.first_index <= len(geom["indices"])
+        assert p.first_index + p.index_count <= len(geom["indices"])
+        assert len(p.indices) == p.index_count
+        assert len(p.triangles) * 3 == p.index_count
+        assert geom["indices"][p.first_index:p.first_index + p.index_count] == p.indices
+        for t in p.triangles:
+            assert len(t) == 3
+            for idx in t:
+                assert isinstance(idx, int) and 0 <= idx < nv, \
+                    "indice %r fuera de rango (0..%d)" % (idx, nv - 1)
+                used.add(idx)
+            ntri += 1
+    assert ntri == len(geom["triangles"]) == geom["stats"]["triangles"]
+    for i, v in enumerate(geom["vertices"]):
+        if not all(math.isfinite(x) for x in v.pos + v.normal + v.uv):
+            geom["stats"]["errors"] += 1
+            raise AssertionError("vertice %d con NaN/Inf" % i)
+    geom["stats"]["used_vertices"] = len(used)
+    geom["stats"]["triangles"] = ntri
+    geom["bbox"] = bbox_of_vertices([geom["vertices"][i] for i in sorted(used)])
+    for mi, inf in enumerate(geom["models"]):
+        vs = [geom["vertices"][i] for p in geom["parts"] if p.model_index == mi for i in set(p.indices)]
+        inf["bbox"] = bbox_of_vertices(vs)
+    return geom
+
+
+def write_obj_geometry(geom, path, y_up=False):
+    """Exporta la geometria reconstruida a OBJ (partes como o/g, 1-based)."""
+    def conv_pos(p):
+        return (p[0], -p[1], p[2]) if y_up else p
+    def conv_nor(n):
+        return (n[0], -n[1], n[2]) if y_up else n
+    lines = []
+    lines.append("# p6tool geom: %d vertices, %d triangulos, %d partes%s" % (
+        len(geom["vertices"]), len(geom["triangles"]), len(geom["parts"]),
+        " (Y invertida para visor)" if y_up else " (coordenadas juego Y negativa arriba)"))
+    for v in geom["vertices"]:
+        p, n, t = conv_pos(v.pos), conv_nor(v.normal), v.uv
+        lines.append("v %.6f %.6f %.6f" % p)
+        lines.append("vt %.6f %.6f" % t)
+        lines.append("vn %.6f %.6f %.6f" % n)
+    for p in geom["parts"]:
+        lines.append("o model%02d_chunk%03d_tex%04X" % (p.model_slot, p.chunk_index, p.tex_id))
+        lines.append("g model%02d_chunk%03d_cat%02X_tex%04X" %
+                     (p.model_slot, p.chunk_index, p.cat, p.tex_id))
+        for t in p.triangles:
+            a, b, c = (t[0] + 1, t[1] + 1, t[2] + 1)
+            if y_up:
+                b, c = c, b
+            lines.append("f %d/%d/%d %d/%d/%d %d/%d/%d" %
+                         (a, a, a, b, b, b, c, c, c))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return len(lines)
+
+
+def cmd_geom(a):
+    try:
+        data = open(a.vif, "rb").read()
+        geom = reconstruct_stadium(data, a.model)
+    except Exception as e:
+        sys.exit("p6tool geom: %s" % e)
+    st = geom["stats"]
+    for mi, inf in enumerate(geom["models"]):
+        bb = inf["bbox"]
+        print("modelo %d: ranura=%s origen=%s tamano=%d trozos=%d submeshes=%d "
+              "vertices=%d triangulos=%d bbox=%s errores=%d" %
+              (mi, inf["slot"], inf["origin"], inf["size"], inf["chunks"], inf["parts"],
+               inf["vertices"], inf["triangles"],
+               ("(%.2f..%.2f, %.2f..%.2f, %.2f..%.2f)" % bb) if bb else "-",
+               inf["errors"]))
+    if a.verbose:
+        for p in geom["parts"]:
+            print("  parte modelo=%d ranura=%s trozo=%d off=0x%X size=%d cat=0x%02X "
+                  "tex=0x%04X idx34=%d flags=%d indices=%d triangulos=%d "
+                  "adc_skip=%d deg_skip=%d miss_skip=%d" %
+                  (p.model_index, p.model_slot, p.chunk_index, p.chunk_off, p.chunk_size,
+                   p.cat, p.tex_id, p.tex_index, p.flags, p.index_count,
+                   len(p.triangles), p.skipped_adc, p.skipped_degenerate, p.skipped_missing))
+    bb = geom["bbox"]
+    print("TOTAL: modelos=%d partes=%d vertices=%d (usados=%d) triangulos=%d "
+          "bbox=(%.3f..%.3f, %.3f..%.3f, %.3f..%.3f)" %
+          (len(geom["models"]), len(geom["parts"]), st["vertices"], st["used_vertices"],
+           st["triangles"], bb[0], bb[1], bb[2], bb[3], bb[4], bb[5]) if bb else
+          "TOTAL: modelos=%d partes=0 vertices=0 triangulos=0" % len(geom["models"]))
+    print("validacion: OK (indices en rango, sin NaN/Inf); "
+          "chunks=%d submeshes=%d vacios=%d adc_skip=%d degenerados=%d faltan_datos=%d "
+          "overlay=%d errores_vif=%d" %
+          (st["chunks"], st["submeshes"], st["empty_chunks"], st["adc"],
+           st["degenerate"], st["missing"], st["overlay_parts"], st["errors"]))
+    if a.obj:
+        n = write_obj_geometry(geom, a.obj, y_up=a.y_up)
+        print("OBJ: %s (%d lineas, %d triangulos)" % (a.obj, n, st["triangles"]))
+    return 0
+
+
 def cmd_vif(a):
     try:
         data = open(a.vif, "rb").read()
@@ -657,6 +1021,13 @@ def main():
     s.add_argument("--verbose", action="store_true", help="lista los comandos VIF de cada trozo")
     s.add_argument("--max-ops", type=int, default=40, help="maximo de comandos por trozo con --verbose")
     s.set_defaults(fn=cmd_vif)
+    s = sp.add_parser("geom", help="etapa 3: reconstruye geometria VIF PS2, valida y exporta OBJ")
+    s.add_argument("vif", help="bloque de modelo 03 00 FF FF, paquete PS2 00 06 00 00 o bloque 2")
+    s.add_argument("--model", type=int, default=None, help="indice de modelo dentro del archivo")
+    s.add_argument("--obj", metavar="FILE", help="exporta OBJ de comprobacion")
+    s.add_argument("--y-up", action="store_true", help="invierte Y (pos/normal/caras) para visores OBJ")
+    s.add_argument("--verbose", action="store_true", help="resume cada parte/submesh")
+    s.set_defaults(fn=cmd_geom)
     a = ap.parse_args()
     sys.exit(a.fn(a))
 
