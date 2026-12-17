@@ -1519,3 +1519,14 @@ en español y entendible para quien juega.
   31 mallas, 200 secciones, 4959 triangulos, 31 texturas` (4960 -> 4959), escena 8 a 39-57 fps
   (SwiftShader); captura `t0120` del saque inicial sin el trozo gris del centro. El run
   49989011700 fue verde pero la app quedo en segundo plano (captura no valida). Doc `docs/69`.
+
+- **P6M Paso 2 — SKEL/pesos de cuerpos VIF + retirada P6PAK runtime (17/12):**
+  `tools/ps2/vif_to_p6m.py analyze --p6m` emite por defecto P6M FULL con `SKEL` (tabla 1
+  19 huesos + tabla 2 N, TRS local verificado contra reposo, `inv_bind`=inversa del reposo) y
+  pesos por vertice top-4 normalizados a 128; `--no-rig` conserva el P6M simple horneado.
+  Eliminados `runtime/common/p6pak.c|h` y de CMake (el lector P6PAK/P6M2/P6TX de migracion
+  sigue en `p6m_import.c`). Pruebas reales: `body0996.vif` = 2 229 v/2 017 tri/46 huesos
+  PASS full (4 influencias, error FK 3,6e-7), `body0996_orig.vif --cats ...` = 1 585 v/
+  1 689 tri/46 huesos PASS; render con SKEL en reposo vs `--no-rig` idéntico píxel a píxel;
+  `--mode skeleton` OK. Doc `docs/71-p6m-paso2-skel-cuerpos.md`. Pre-release lanzada:
+  `v1.1.38-beta` (workflow App Release run 50061044085, APK + símbolos).

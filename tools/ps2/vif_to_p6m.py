@@ -17,8 +17,11 @@ ETAPA 3:
     GEOM con vertices de 48 B, indices u32, seccion node/cat/mat y META; valida
     indices, conteo, bbox/finitez y relectura antes de escribir
   - exportacion opcional a OBJ desde la misma reconstruccion (comprobacion visual)
-  - la pose de reposo con skinning se hornea en la geometria (todavia sin SKEL/ANIM;
-    TODO: VERIFICAR ejes/escala/winding/normal/UV(V) al cargar en el GE)
+  - por defecto escribe SKEL (tabla 1: 19 huesos + tabla 2: locales) y pesos por vertice
+    (4 influencias, suma 128) ademas de la geometria en la pose de reposo del rig PS2;
+    `--no-rig` hornea la pose de reposo en un P6M simple sin huesos/pesos (migracion).
+    TODO: VERIFICAR ejes/escala/winding/normal/UV(V) al cargar en el GE y el mapeo del
+    esqueleto PS2 al rig vivo del juego
 
 Uso:
   vif_to_p6m.py hexdump ARCHIVO.vif [--out SALIDA.hex] [--start HEX] [--length N]
@@ -293,6 +296,152 @@ def xform_point(M, p):
             x * M[2] + y * M[6] + z * M[10] + M[14])
 
 
+# ---- esqueleto PS2 (tabla 1 + tabla 2) -> bloques SKEL/SKIN de P6M ----
+# Matrices 4x4 column-major (mismo convenio que docs/P6M_FORMAT.md y p6m_view.c):
+# x' = M[0]*x + M[4]*y + M[8]*z + M[12]. Las matrices de reposo del VIF ya usan
+# esa disposicion numerica al aplicarse con xform_point().
+def _cm_mul(A, B):
+    return [sum(A[k * 4 + r] * B[c * 4 + k] for k in range(4))
+            for c in range(4) for r in range(4)]
+
+
+def _mat4_inv(M):
+    a, b, c, e, f, g, h, i, j = (M[0], M[4], M[8], M[1], M[5], M[9],
+                                  M[2], M[6], M[10])
+    det = a * (f * j - g * i) - b * (e * j - g * h) + c * (e * i - f * h)
+    if abs(det) < 1e-18:
+        return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    inv = [(f * j - g * i) / det, (c * i - b * j) / det, (b * g - c * f) / det,
+           (g * h - e * j) / det, (a * j - c * h) / det, (c * e - a * g) / det,
+           (e * i - f * h) / det, (b * h - a * i) / det, (a * f - b * e) / det]
+    t = [M[12], M[13], M[14]]
+    it = [-(inv[0] * t[0] + inv[1] * t[1] + inv[2] * t[2]),
+          -(inv[3] * t[0] + inv[4] * t[1] + inv[5] * t[2]),
+          -(inv[6] * t[0] + inv[7] * t[1] + inv[8] * t[2])]
+    return [inv[0], inv[3], inv[6], 0, inv[1], inv[4], inv[7], 0,
+            inv[2], inv[5], inv[8], 0, it[0], it[1], it[2], 1]
+
+
+def _decomp_trs(M):
+    c0 = (M[0], M[1], M[2])
+    c1 = (M[4], M[5], M[6])
+    c2 = (M[8], M[9], M[10])
+    sx = math.sqrt(sum(v * v for v in c0)) or 1.0
+    sy = math.sqrt(sum(v * v for v in c1)) or 1.0
+    sz = math.sqrt(sum(v * v for v in c2)) or 1.0
+    r00, r10, r20 = c0[0] / sx, c0[1] / sx, c0[2] / sx
+    r01, r11, r21 = c1[0] / sy, c1[1] / sy, c1[2] / sy
+    r02, r12, r22 = c2[0] / sz, c2[1] / sz, c2[2] / sz
+    tr = r00 + r11 + r22
+    if tr > 0:
+        S = math.sqrt(tr + 1.0) * 2
+        qw, qx, qy, qz = 0.25 * S, (r21 - r12) / S, (r02 - r20) / S, (r10 - r01) / S
+    elif r00 > r11 and r00 > r22:
+        S = math.sqrt(1.0 + r00 - r11 - r22) * 2
+        qw, qx, qy, qz = (r21 - r12) / S, 0.25 * S, (r01 + r10) / S, (r02 + r20) / S
+    elif r11 > r22:
+        S = math.sqrt(1.0 + r11 - r00 - r22) * 2
+        qw, qx, qy, qz = (r02 - r20) / S, (r01 + r10) / S, 0.25 * S, (r12 + r21) / S
+    else:
+        S = math.sqrt(1.0 + r22 - r00 - r11) * 2
+        qw, qx, qy, qz = (r10 - r01) / S, (r02 + r20) / S, (r12 + r21) / S, 0.25 * S
+    l = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+    if l < 1e-12:
+        qx, qy, qz, qw = 0.0, 0.0, 0.0, 1.0
+    else:
+        qx, qy, qz, qw = qx / l, qy / l, qz / l, qw / l
+    return (M[12], M[13], M[14]), (qx, qy, qz, qw), (sx, sy, sz)
+
+
+def _trs_mat(t, q, s):
+    x, y, z, w = q
+    l = math.sqrt(x * x + y * y + z * z + w * w)
+    if l < 1e-12:
+        x = y = z = 0.0
+        w = 1.0
+    else:
+        x, y, z, w = x / l, y / l, z / l, w / l
+    m = [0.0] * 16
+    m[0] = (1 - 2 * y * y - 2 * z * z) * s[0]
+    m[1] = (2 * x * y + 2 * z * w) * s[0]
+    m[2] = (2 * x * z - 2 * y * w) * s[0]
+    m[4] = (2 * x * y - 2 * z * w) * s[1]
+    m[5] = (1 - 2 * x * x - 2 * z * z) * s[1]
+    m[6] = (2 * y * z + 2 * x * w) * s[1]
+    m[8] = (2 * x * z + 2 * y * w) * s[2]
+    m[9] = (2 * y * z - 2 * x * w) * s[2]
+    m[10] = (1 - 2 * x * x - 2 * y * y) * s[2]
+    m[12], m[13], m[14], m[15] = t[0], t[1], t[2], 1.0
+    return m
+
+
+def build_ps2_skeleton(data):
+    """Construye SKEL P6M a partir del rig de reposo del VIF PS2.
+
+    Huesos 0..18 = tabla 1 (+0x80, padres en +0x10); 19+j = tabla 2 local j
+    (+0x1C, padre de +0x18) compuesta sobre su padre. La geometria de
+    reconstruct_mesh() ya esta en el mundo de reposo, asi que inv_bind =
+    inversa de la matriz de reposo: en reposo skin = identidad. Devuelve
+    (bones, max_err_fk); max_err mide que TRS locales reproducen las matrices
+    de reposo del fichero."""
+    if len(data) < 0x80 + 19 * 64:
+        return [], 0.0
+    t1_off, cnt1, p1off = le32(data, 0x08), le32(data, 0x0c), le32(data, 0x10)
+    t2cnt, poff, loff = le32(data, 0x14), le32(data, 0x18), le32(data, 0x1c)
+    if cnt1 != 19 or t2cnt > 64:
+        return [], 0.0
+    if (t1_off + 64 * cnt1 > len(data) or p1off + 2 * cnt1 > len(data) or
+            (t2cnt and (poff + 4 * t2cnt > len(data) or loff + 64 * t2cnt > len(data)))):
+        return [], 0.0
+    par1 = [struct.unpack_from("<h", data, p1off + 2 * i)[0] for i in range(cnt1)]
+    par2 = []
+    for j in range(t2cnt):
+        _frame, parent = struct.unpack_from("<2h", data, poff + 4 * j)
+        par2.append(parent)
+    parents = [p if 0 <= p < cnt1 else 0xFFFFFFFF for p in par1]
+    parents += [p if 0 <= p < cnt1 else 0xFFFFFFFF for p in par2]
+    rest = [list(struct.unpack_from("<16f", data, t1_off + 64 * i)) for i in range(cnt1)]
+    for j in range(t2cnt):
+        loc = list(struct.unpack_from("<16f", data, loff + 64 * j))
+        for k in (12, 13, 14):
+            loc[k] /= 2048.0
+        p = par2[j]
+        base = rest[p] if 0 <= p < cnt1 else [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        rest.append(_cm_mul(base, loc))
+    bones, glob = [], []
+    maxerr = 0.0
+    for i, W in enumerate(rest):
+        p = parents[i]
+        L = _cm_mul(_mat4_inv(rest[p]), W) if p != 0xFFFFFFFF else W[:]
+        t, q, s = _decomp_trs(L)
+        lm = _trs_mat(t, q, s)
+        g = _cm_mul(glob[p], lm) if p != 0xFFFFFFFF else lm
+        glob.append(g)
+        maxerr = max(maxerr, max(abs(a - b) for a, b in zip(g, W)))
+        bones.append(dict(parent=p, name=("t1_%02d" % i) if i < cnt1 else ("t2_%02d" % (i - cnt1)),
+                          t=t, r=q, s=s, inv_bind=_mat4_inv(W)))
+    return bones, maxerr
+
+
+def norm_skin_weights(ws):
+    """Hasta 4 influencias (bone, peso) -> lista (bone, u8 0..128) que suma 128."""
+    merged = {}
+    for b, w in ws:
+        if w > 0:
+            merged[int(b)] = merged.get(int(b), 0.0) + float(w)
+    items = sorted(merged.items(), key=lambda kv: (-kv[1], kv[0]))[:4]
+    tot = sum(w for _b, w in items)
+    if tot <= 0:
+        return [(0, 128)]
+    out = [[b, int(round(w / tot * 128.0))] for b, w in items]
+    diff = 128 - sum(q for _b, q in out)
+    big = max(range(len(out)), key=lambda k: out[k][1])
+    out[big][1] += diff
+    if out[big][1] < 0:
+        out[big][1] = 0
+    return [(b, q) for b, q in out if q > 0]
+
+
 def mat3_from_m4(M):
     return [M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10]]
 
@@ -390,7 +539,9 @@ def reconstruct_mesh(data, model, cat_filter=None):
     verts_out = []
     normals_out = []
     uvs_out = []
+    skins_out = []
     faces_out = []
+    skin_default = norm_skin_weights([(0, 1.0)])
     global_base = 0
     bbox = [[float("inf")] * 3, [float("-inf")] * 3]
     bbox_raw = [[float("inf")] * 3, [float("-inf")] * 3]
@@ -470,9 +621,11 @@ def reconstruct_mesh(data, model, cat_filter=None):
                 addr_order.append(a)
         # resolver cada vertice: pos/normal/UV crudos y mundo de reposo (skin)
         local_attrs = []
+        local_skins = []
         for a in addr_order:
             if a + 3 >= 1024:
                 local_attrs.append(((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0)))
+                local_skins.append(skin_default)
                 continue
             g = next((g for g in groups if g["start"] <= a < g["end"]), None)
             raw_p = (s16(vu[a][0]), s16(vu[a][1]), s16(vu[a][2]))
@@ -495,6 +648,7 @@ def reconstruct_mesh(data, model, cat_filter=None):
                     uv_max[k] = raw_uv[k]
             if g is None:
                 local_attrs.append((pos, raw_n, raw_uv))
+                local_skins.append(skin_default)
                 skipped["vertice_fuera_grupo"] += 1
                 continue
             nb = (g["nweights"] // 2 + 1) if g["nweights"] else 1
@@ -539,8 +693,10 @@ def reconstruct_mesh(data, model, cat_filter=None):
                     wn = (0.0, 0.0, 1.0)
                     normal_zero += 1
                 local_attrs.append((tuple(wpos), wn, raw_uv))
+                local_skins.append(norm_skin_weights(ws))
             else:
                 local_attrs.append((pos, raw_n, raw_uv))
+                local_skins.append(skin_default)
         # tiras ADC: misma regla que triangle_runs / vif.c (paridad global)
         start_idx = 2
         run_tris = 0
@@ -572,10 +728,11 @@ def reconstruct_mesh(data, model, cat_filter=None):
                                   global_base + seen_addr[ib],
                                   global_base + seen_addr[ic]))
                 run_tris += 1
-        for p, nrm, uv in local_attrs:
+        for vi, (p, nrm, uv) in enumerate(local_attrs):
             verts_out.append(p)
             normals_out.append(nrm)
             uvs_out.append(uv)
+            skins_out.append(local_skins[vi])
             for k in range(3):
                 if p[k] < bbox[0][k]:
                     bbox[0][k] = p[k]
@@ -590,7 +747,7 @@ def reconstruct_mesh(data, model, cat_filter=None):
     for a, b, c in faces_out:
         assert 0 <= a < nv and 0 <= b < nv and 0 <= c < nv, "indice fuera de rango"
         assert a != b and b != c and a != c, "triangulo con indice repetido"
-    assert nv == len(normals_out) == len(uvs_out), "atributos desalineados"
+    assert nv == len(normals_out) == len(uvs_out) == len(skins_out), "atributos desalineados"
     structural = {k: v for k, v in skipped.items()
                   if k in ("sin_cabecera_grupo", "grupos_inconsistentes", "sin_indices",
                            "vertice_fuera_grupo", "indice_sin_vertice")}
@@ -605,7 +762,7 @@ def reconstruct_mesh(data, model, cat_filter=None):
              "raw_normal_zero": raw_normal_zero, "fallback_weights": fallback_weights,
              "parity_runs": parity_runs, "skipped": dict(skipped)}
     return {"verts": verts_out, "normals": normals_out, "uvs": uvs_out,
-            "faces": faces_out, "stats": stats}
+            "skins": skins_out, "faces": faces_out, "stats": stats}
 
 
 def print_mesh_stats(mesh):
@@ -651,13 +808,16 @@ def export_obj_from_chunks(data, model, outp, cat_filter=None):
     return mesh["stats"]
 
 
-def write_p6m_from_chunks(data, model, outp, cat_filter=None):
+def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True):
     """Etapa 3: escribe un modelo P6M v1 y verifica el archivo con p6m_lib.
 
     Layout: contenedor P6M v1 (docs/P6M_FORMAT.md) con GEOM (vertices 48 B, indices
     u32 y seccion node/cat/mat), MATL por defecto (sin textura externa: el VIF de
-    cuerpo no trae pixeles) y META con source. La textura/rig se asignan al modelo
-    en el pipeline P6M; aqui la pose de reposo queda horneada y sin huesos.
+    cuerpo no trae pixeles) y META con source. Con `use_rig` (defecto) anade SKEL
+    (tabla 1 + tabla 2 del rig PS2) y los pesos por vertice (4 influencias, suma
+    128); la geometria queda en la pose de reposo y inv_bind = inversa de la matriz
+    de reposo, asi que en reposo skin=identidad. `--no-rig` omite huesos/pesos.
+    El VIF no trae clips de animacion: no se inventa ANIM.
     """
     mesh = reconstruct_mesh(data, model, cat_filter)
     verts, normals, uvs, faces = mesh["verts"], mesh["normals"], mesh["uvs"], mesh["faces"]
@@ -666,29 +826,46 @@ def write_p6m_from_chunks(data, model, outp, cat_filter=None):
     if nv == 0 or nt == 0:
         raise ValueError("P6M no escrito: malla vacia (nv=%d nt=%d; revisa --cats)" % (nv, nt))
     assert len(normals) == nv and len(uvs) == nv, "P6M: atributos desalineados"
+    bones, max_fk_err = (build_ps2_skeleton(data) if use_rig else ([], 0.0))
+    if use_rig and not bones:
+        print("AVISO: VIF sin tabla 1/tabla 2 valida; se escribe P6M simple sin SKEL")
+    if bones:
+        assert max_fk_err < 1e-2, "SKEL: TRS local no reproduce el reposo (err %.3g)" % max_fk_err
     max_nlen_err = 0.0
     vertices = []
+    used_infl = 0
     for i in range(nv):
         p, uv, n = verts[i], uvs[i], normals[i]
         assert all(math.isfinite(x) for x in p + uv + n), "P6M: valor no finito en vertice %d" % i
         ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
         max_nlen_err = max(max_nlen_err, abs(ln - 1.0))
-        vertices.append((p, n, uv))
+        if bones:
+            js, ws = [0, 0, 0, 0], [0, 0, 0, 0]
+            for k, (b, q) in enumerate(mesh["skins"][i][:4]):
+                assert 0 <= b < len(bones), "SKIN: hueso %d fuera (nbones=%d)" % (b, len(bones))
+                js[k], ws[k] = int(b), int(q)
+                used_infl = max(used_infl, k + 1)
+            assert sum(ws) == 128, "SKIN: pesos no suman 128"
+            vertices.append((p, n, uv, (255, 255, 255, 255), tuple(js), tuple(ws)))
+        else:
+            vertices.append((p, n, uv))
     assert max_nlen_err < 1e-3, "P6M: normal no unitaria (err %.3g)" % max_nlen_err
     indices = []
     for a, b, c in faces:
         assert 0 <= a < nv and 0 <= b < nv and 0 <= c < nv, "P6M: indice fuera de rango"
         assert a != b and b != c and a != c, "P6M: indice repetido"
         indices.extend((a, b, c))
+    profile = P6M.PROFILE_FULL if bones else P6M.PROFILE_SIMPLE
     m = dict(vertices=vertices, indices=indices,
              sections=[P6M.section_default(node=8, cat=0, mat=0, first_index=0,
                                            index_count=len(indices))],
-             materials=[P6M.mat_default()], textures=[],
-             profile=P6M.PROFILE_SIMPLE, source=os.path.basename(outp))
+             materials=[P6M.mat_default()], textures=[], bones=bones,
+             profile=profile, source=os.path.basename(outp))
     os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
     blob = P6M.write_p6m(outp, m)
     chk = P6M.read_p6m(blob)
     assert len(chk["vertices"]) == nv and len(chk["indices"]) == len(indices), "P6M: relectura inconsistente"
+    assert len(chk["bones"]) == len(bones), "P6M: SKEL no se relee igual"
     assert len(blob) == len(open(outp, "rb").read()), "P6M: bytes escritos distintos"
     # bbox de la relectura contra la reconstruccion
     fmin = [float("inf")] * 3
@@ -700,12 +877,20 @@ def write_p6m_from_chunks(data, model, outp, cat_filter=None):
     for k in range(3):
         assert abs(fmin[k] - s["bbox"][0][k]) < 1e-2, "P6M: bbox min[%d] no coincide" % k
         assert abs(fmax[k] - s["bbox"][1][k]) < 1e-2, "P6M: bbox max[%d] no coincide" % k
-    print("P6M: %s (%d B, %d vertices, %d triangulos, perfil simple)" % (outp, len(blob), nv, nt))
+    print("P6M: %s (%d B, %d vertices, %d triangulos, perfil %s)" % (
+        outp, len(blob), nv, nt, "full" if bones else "simple"))
     print("  indices=%d..%d max|len(nrm)-1|(f32)=%.2e" % (
         min(min(f) for f in faces), max(max(f) for f in faces), max_nlen_err))
+    if bones:
+        print("  SKEL: %d huesos (t1 19 + t2 %d), hasta %d influencias/vertice, "
+              "inv_bind=inversa del reposo, error TRS FK=%.2e" % (
+                  len(bones), len(bones) - 19, used_infl, max_fk_err))
     print_mesh_stats(mesh)
     print("  TODO: VERIFICAR ejes/escala/winding/normal/UV(V) del P6M al cargar en el GE")
-    print("  TODO: VERIFICAR SKEL/pesos/ANIM al mapear el rig PS2 al P6M (aqui pose de reposo horneada)")
+    if bones:
+        print("  TODO: VERIFICAR mapeo SKEL(t1/t2) al rig vivo del juego (0x089AFF10) y ANIM")
+    else:
+        print("  TODO: VERIFICAR SKEL/pesos/ANIM al mapear el rig PS2 al P6M (pose horneada)")
     return mesh["stats"]
 
 
@@ -771,7 +956,7 @@ def cmd_analyze(a):
         if model is None:
             raise SystemExit("P6M no escrito: hace falta un bloque de modelo PES 6 "
                              "con grupos/indices (Etapa 3)")
-        write_p6m_from_chunks(data, model, a.p6m, cats)
+        write_p6m_from_chunks(data, model, a.p6m, cats, use_rig=not a.no_rig)
     # TODO: VERIFICAR contra el GE el perfil de ejes/escala/winding/normal/UV(V)
     # antes de dar por buena una malla P6M de cuerpo VIF.
 
@@ -794,6 +979,8 @@ def main():
                    help="escribe modelo P6M v1 (Etapa 3) si es bloque de modelo PES")
     p.add_argument("--cats", "--obj-cats", dest="cats",
                    help="filtra --obj/--p6m por categorias VIF, p. ej. 0,1,3,49")
+    p.add_argument("--no-rig", action="store_true",
+                   help="P6M simple con la pose de reposo horneada (sin SKEL/pesos)")
     p.set_defaults(fn=cmd_analyze)
     a = ap.parse_args()
     a.fn(a)

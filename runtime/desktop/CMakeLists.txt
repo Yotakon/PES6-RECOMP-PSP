@@ -107,7 +107,6 @@ add_executable(pes6
     ../common/pcface.c
     ../common/pcball.c
     ../common/assetconv.c
-    ../common/p6pak.c
     ../common/assets.c
     ../common/p6mesh.c
     ../common/p6m_view.c
