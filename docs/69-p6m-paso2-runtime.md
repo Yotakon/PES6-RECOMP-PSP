@@ -94,3 +94,20 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   (nativo P6M estadio 2)`, `[p6mesh] estadio 2: 31 mallas, 348 secciones, 4960 triangulos,
   31 texturas`, `[p6mesh] estadio nativo 2 activo`; escena 8 a 28,7 fps (SwiftShader), sin
   errores de P6M. Capturas `t0030..t0150.png` (partido en `t0150`).
+
+## Limpieza de triangulo suelto en el centro del campo (17/12)
+
+- **Artefacto visto en CI:** pequena pieza gris/clara sobre el cesped junto al circulo
+  central en `t0150` del run 49979507592.
+- **Causa:** triangulo aislado de 1 tri (tira ADC independiente `(10,6,14)`) en el modelo
+  PS2 del Nou Camp `model 13 / chunk 10`, textura `0x2733`, con vertices P6M
+  `(28.6,-46.5,-0.4) (10.1,-46.5,-28.2) (40.1,-24.4,-28.2)`; su UV cae en una zona blanca
+  semitransparente de la textura. No era un fallo del adaptador P6M ni del parser VIF.
+- **Arreglo:** `tools/ps2/p6_import.py` (`drop_isolated_triangles`) omite por defecto los
+  triangulos de componente unica (sin vertices compartidos con otro triangulo del chunk)
+  que estan lejos del resto de su chunk (>16000 unidades crudas) y dentro del centro del
+  campo (<8192 unidades del origen); `--keep-isolated` los conserva. Log:
+  `slot 08: omitidos 1 triangulo(s) suelto(s) aislados`.
+- **Resultado:** `stadium_02_slot08.p6m` pasa de 7 844 v / 4 227 tri a 7 841 v / 4 226 tri;
+  `p6m validate` PASS (0 degenerados, bbox identico), `p6_verify.py` PASS con WARNING de
+  siempre (falta 0x2752); 0 triangulos elevados dentro del campo.

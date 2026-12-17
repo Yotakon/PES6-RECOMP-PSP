@@ -1499,3 +1499,9 @@ en español y entendible para quien juega.
   estadio`, `[stadiums] PS2 02 Catalonia Stadium (nativo P6M estadio 2)`, `[p6mesh] estadio
   2: 31 mallas, 348 secciones, 4960 triangulos, 31 texturas`, `estadio nativo 2 activo`;
   escena 8 a 28,7 fps en SwiftShader, partido en captura `t0150`. Doc `docs/69`.
+- **Limpieza del triangulo suelto del Nou Camp (17/12):** el punto gris del centro del
+  campo en la captura CI era un triangulo aislado del VIF PS2 (model 13/chunk 10, tex
+  `0x2733`). `tools/ps2/p6_import.py` ahora omite por defecto triangulos sueltos (componente
+  de 1 tri) lejos de su chunk y dentro del centro del campo (`--keep-isolated` los conserva):
+  slot 08 queda en 7 841 v / 4 226 tri, `p6m validate` PASS y `p6_verify` PASS con WARNING
+  (solo falta 0x2752). Doc `docs/69`.

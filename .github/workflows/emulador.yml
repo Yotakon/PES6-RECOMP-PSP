@@ -204,7 +204,7 @@ jobs:
           working-directory: fork
           script: |
             adb install -r build/android/*.apk
-            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; elif [ "${{ inputs.refp5 }}" = "1" ]; then REF_PES5=1 bash tools/ci/emu_run.sh "1.0" ${{ inputs.espera }} ${{ inputs.intervalo }}; else CUERPOS_PS2=${{ inputs.ps2 }} bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
+            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; elif [ "${{ inputs.refp5 }}" = "1" ]; then REF_PES5=1 bash tools/ci/emu_run.sh "1.0" ${{ inputs.espera }} ${{ inputs.intervalo }}; else CUERPOS_PS2=${{ inputs.ps2 }} EXTRA_INPUT='${{ inputs.extra_input }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
 
       - uses: actions/upload-artifact@v4
         if: always()

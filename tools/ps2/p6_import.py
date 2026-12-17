@@ -383,13 +383,88 @@ def decode_stadium_chunk(m, c, s):
     return pos, nor, uv, tris, luz, overlay
 
 
-def geom_from_models(models, slot, skip_sky=False):
+# Un triangulo de un unico triangulo (componente de 1 tri por vertices compartidos) cuya
+# distancia minima a cualquier otro triangulo del chunk supera este umbral (unidades PS2
+# crudas, /16 = P6M; 16000 = ~1000 P6M ~ 20 m) y que cae dentro del centro del campo
+# (todas sus coordenadas a menos de CENTER_DROP_RADIUS del origen) es un resto suelto del
+# modelo (p. ej. el triangulo del centro del campo del Nou Camp en model 13/chunk 10,
+# textura 0x2733). Se omite para no dibujarlo como mancha sobre el cesped.
+ISOLATED_DROP_DIST = 16000.0
+CENTER_DROP_RADIUS = 8192.0
+
+
+def drop_isolated_triangles(tris, pos, max_dist=ISOLATED_DROP_DIST,
+                            center_radius=CENTER_DROP_RADIUS):
+    """Quita triangulos sueltos (componente de 1 tri) lejos de su chunk y en el centro."""
+    if len(tris) < 2:
+        return tris
+    parent = list(range(len(tris)))
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+    by_vert = {}
+    for i, t in enumerate(tris):
+        for v in t:
+            if v in by_vert:
+                union(i, by_vert[v])
+            else:
+                by_vert[v] = i
+    comp_size = {}
+    for i in range(len(tris)):
+        r = find(i)
+        comp_size[r] = comp_size.get(r, 0) + 1
+    keep = []
+    lim2 = max_dist * max_dist
+    crad2 = center_radius * center_radius
+    for i, t in enumerate(tris):
+        if comp_size[find(i)] != 1 or any(v not in pos for v in t):
+            keep.append(t)
+            continue
+        in_center = all(pa[0] * pa[0] + pa[1] * pa[1] + pa[2] * pa[2] <= crad2
+                        for pa in (pos[v] for v in t))
+        if not in_center:
+            keep.append(t)
+            continue
+        near = False
+        for j, o in enumerate(tris):
+            if i == j:
+                continue
+            for va in t:
+                pa = pos.get(va)
+                if pa is None:
+                    continue
+                for vb in o:
+                    pb = pos.get(vb)
+                    if pb is None:
+                        continue
+                    dx, dy, dz = pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]
+                    if dx * dx + dy * dy + dz * dz <= lim2:
+                        near = True
+                        break
+                if near:
+                    break
+            if near:
+                break
+        if near:
+            keep.append(t)
+    return keep
+
+
+def geom_from_models(models, slot, skip_sky=False, drop_isolated=True):
     """Reconstruye la geometria VIF de un estadio como datos canonicos P6M.
 
     Devuelve dict(vertices, indices, sections) con secciones que aun llevan `tex_id`
     (id PS2 completo (1<<24)|id); model_from_geom() las convierte a materiales/texturas.
+    Con drop_isolated=True (por defecto) omite triangulos sueltos lejos del resto de su chunk.
     """
     verts, vert_map, indices, sections = [], {}, [], []
+    omitted = [0]
     def vert_id(key, rec):
         if key in vert_map:
             return vert_map[key]
@@ -411,6 +486,11 @@ def geom_from_models(models, slot, skip_sky=False):
                 break
             pos, nor, uv, tris, luz, overlay = decode_stadium_chunk(m, co, sz)
             if tris:
+                if drop_isolated:
+                    n0 = len(tris)
+                    tris = drop_isolated_triangles(tris, pos)
+                    if len(tris) != n0:
+                        omitted[0] += n0 - len(tris)
                 tex_idx = u32(m, co + 0x34)
                 tex_id = ids[tex_idx] if tex_idx < len(ids) else 0
                 first = len(indices)
@@ -433,6 +513,8 @@ def geom_from_models(models, slot, skip_sky=False):
             ci += 1
     if not indices:
         return None
+    if omitted[0]:
+        print("  slot %02d: omitidos %d triangulo(s) suelto(s) aislados" % (slot, omitted[0]))
     return dict(vertices=verts, indices=indices, sections=sections)
 
 
@@ -466,6 +548,7 @@ def model_from_geom(geom, slot, texs, source=""):
 def import_stadiums(args):
     src = Ps2Source(args.source)
     want_slots = set(args.slots) if args.slots else None
+    drop_iso = not getattr(args, "keep_isolated", False)
     st_list = []
     for s in args.stadiums:
         base = PS2_GROUP[s * 6]
@@ -474,20 +557,20 @@ def import_stadiums(args):
         texs = textures_from_package(raw)
         geoms = []
         if not want_slots or 8 in want_slots:
-            geom = geom_from_models(models_from_package(raw), 8, skip_sky=True)
+            geom = geom_from_models(models_from_package(raw), 8, skip_sky=True, drop_isolated=drop_iso)
             if geom:
                 geoms.append((8, geom))
         raw9 = src.entry(base + 9)
         texs.update(textures_from_package(raw9))
         if not want_slots or 11 in want_slots:
-            geom9 = geom_from_models(models_from_package(raw9), 11, skip_sky=False)
+            geom9 = geom_from_models(models_from_package(raw9), 11, skip_sky=False, drop_isolated=drop_iso)
             if geom9:
                 geoms.append((11, geom9))
         for slot in range(8):
             if want_slots and slot not in want_slots:
                 continue
             pub = models_from_public(src.entry(base + slot))
-            mm = geom_from_models(pub, slot) if pub else None
+            mm = geom_from_models(pub, slot, drop_isolated=drop_iso) if pub else None
             if mm:
                 geoms.append((slot, mm))
         if not want_slots or 9 in want_slots or 10 in want_slots:
@@ -496,7 +579,7 @@ def import_stadiums(args):
                 slot = 9 + i
                 if want_slots and slot not in want_slots:
                     continue
-                mm = geom_from_models([m], slot)
+                mm = geom_from_models([m], slot, drop_isolated=drop_iso)
                 if mm:
                     geoms.append((slot, mm))
         refs = set()
@@ -594,6 +677,8 @@ def main():
     s.add_argument("--all", action="store_true")
     s.add_argument("--slots", help="lista de ranuras separadas por comas (por defecto todas)")
     s.add_argument("--psp-template", help="0_text.afs de PSP o ISO de PSP para generar stad1_main.bin")
+    s.add_argument("--keep-isolated", action="store_true",
+                   help="conservar triangulos sueltos aislados de un chunk (por defecto se omiten)")
     s.set_defaults(fn=import_stadiums)
     s = sp.add_parser("inspect", help="resume un .p6m o un P6PAK legado (solo lectura)")
     s.add_argument("pack")
