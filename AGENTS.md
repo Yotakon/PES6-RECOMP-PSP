@@ -1494,3 +1494,4 @@ en español y entendible para quien juega.
 - Pendiente: prueba real en emulador/telefono del estadio P6M (y claros/axiales), copiar el
   estadio real a `assets/stadiums/` del telefono, y mapeo `SKEL`/pesos/`ANIM` de cuerpos P6M
   al rig PS2 (`TODO: VERIFICAR`).
+- **Prueba real del estadio P6M (ISO PS2 ES):** `p6_import.py stadiums ... --stadium 2` -> 12 `.p6m` (slot 8 7 844 v / 4 227 tri / 181 sec / 31 mat / 30 tex; 6.9 MB); `p6m validate slot08` PASS (0 degenerados); harness host `assets.c`+`p6mesh.c` con `PES6_ASSETS`: indexa 12 mallas y carga estadio 2 = 31 mallas / 348 secciones / 4 960 triangulos / 31 texturas. Falta solo la prueba en emulador/telefono.

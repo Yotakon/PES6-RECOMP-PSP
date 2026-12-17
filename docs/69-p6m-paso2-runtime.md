@@ -83,6 +83,7 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - **Prueba host:** harness con `assets.c`+`p6mesh.c`+`p6m.c` sobre
   `tmp/assets/stadiums/stadium_02_slot08.p6m` sintetico (2 secciones, rojo + cielo 2718):
   escaneo 1 malla, carga 1 grupo, 1 triangulo, textura `FF0000FF`, cielo omitido.
+- **Prueba real (ISO PS2 ES):** `p6_import.py stadiums "/storage/emulated/0/ROMs/ps2/Pro Evolution Soccer 6 (Spain).iso" DIR --stadium 2` genero 12 `.p6m` (slot 8: 7 844 v / 4 227 tri / 181 secciones / 31 mat / 30 tex, 2 241 120 B; slots 0..11, 6.9 MB totales). `p6m validate stadium_02_slot08.p6m`: PASS, bbox -6081.25..6081.25 / -3020.75..7.31 / -4398.62..5434.37, 0 degenerados. Harness host con `assets.c`+`p6mesh.c`+`p6m.c` y `PES6_ASSETS=DIR`: 12 mallas P6M indexadas; estadio 2 carga 31 mallas, 348 secciones, 4 960 triangulos y 31 texturas.
 - **Pendiente:** probar el estadio P6M nativo en emulador/telefono (claros/axiales y
   omision de `VTYPE 0x19E`), regenerar/copiar estadios P6M reales a `assets/stadiums/` en el
   telefono, y el mapeo `SKEL`/pesos/`ANIM` de cuerpos P6M al rig PS2 (`TODO: VERIFICAR`).
