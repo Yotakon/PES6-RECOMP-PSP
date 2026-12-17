@@ -1634,3 +1634,11 @@ en español y entendible para quien juega.
   de `sceGuSetMatrix(GU_VIEW)`) y `cmd`/`proj` del ultimo primitivo 3D (`g_fb`), dejando
   `g_ov`/`V*W` de respaldo. CI 50125395560 verde: cesped, bandas de siega, lineas 0x2711,
   sombra 0x2717 y gradas visibles en `t0160`/`t0180`/`t0200`; doc `docs/69`.
+- **Runtime ps2body: restaurar `/2048` en tabla 2 y ocultar manos rigidas (17/12):** en
+  `runtime/common/ps2body.c` el rig vivo `0x089AFF10` tiene la lineal de T1 ~2048x respecto a
+  la traslacion (vertice `/32768`); `local_j(tr/2048) * T1_vivo[padre] = T1_vivo[frame]`, asi
+  que el `/2048` SI va en runtime (solo sobraba en el conversor/preview con T1 raw y `pos/16`).
+  Tambien se corrigen las manos: por defecto `hands_on()` activa las deformables del juego
+  (5451) y `hook()` oculta las piezas rigidas cats 1/2/53 (`*mesh=NULL`, `bits &= ~KEEP_GAME`);
+  con `PES6_GAME_HANDS=1` se dejan las del juego. Doc `docs/77`, notas corregidas en
+  `docs/76` y `docs/48`. Pendiente confirmar en partido/CI.

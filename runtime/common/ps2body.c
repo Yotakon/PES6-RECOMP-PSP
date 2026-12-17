@@ -44,6 +44,15 @@ static int on(void) {
     return o;
 }
 
+/* Manos deformables del juego (entrada 5451): por defecto se encienden (como en PS2) y se
+ * ocultan las mallas rigidas del cuerpo (PS2 y PSP). PES6_GAME_HANDS=1 las apaga y deja
+ * las manos del juego (fijas). */
+static int hands_on(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("PES6_GAME_HANDS") == NULL;
+    return on;
+}
+
 static const float *live_rig(void) {
     const uint32_t t1 = psp_read32(RIG_STRUCT);
     return t1 ? (const float *)psp_mem_ptr(t1, RIG_FLOATS * 4) : NULL;
@@ -613,10 +622,14 @@ static void bone_matrix(float out[12], const pes6_vif_model *m, const float *t1,
         const int j = id - 19;
         const int parent = m->t2_local && m->t2_pair ? m->t2_pair[j * 2 + 1] : -1;
         if (parent >= 0 && parent < 19) {
-            /* La traslación local ya va en unidades del modelo: local_j * T1[padre]
-             * reproduce una matriz de la tabla 1 (no se divide entre 2048). */
+            /* En el rig vivo del juego (0x089AFF10) la parte lineal de T1 va escalada ~2048
+             * respecto a la traslacion (lineal ~263, traslacion ~14.6 = 113.4*0.129), igual
+             * que los vertices raw/32768; por eso la traslacion local de tabla 2 se divide
+             * entre 2048: local_j * T1[padre] reproduce entonces T1[frame]. El conversor
+             * de preview usa T1 raw (escala 1) y pos/16, y alli NO se divide. */
             float local[16];
             memcpy(local, m->t2_local + j * 16, sizeof local);
+            for (int k = 12; k < 15; k++) local[k] /= 2048.0f;
             mul44(mat, local, t1 + parent * 16);
         }
     }
@@ -672,9 +685,18 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         cr_ok = 1;
     }
     r = cr;
-    static int keep_boots = -1, keep_hands = -1;
-    if (keep_boots < 0) { keep_boots = getenv("PES6_GAME_BOOTS") != NULL; keep_hands = getenv("PES6_GAME_HANDS") != NULL; }
-    if ((keep_boots && r.node == NODE_BOOTS) || (keep_hands && r.cat < 64 && (KEEP_GAME >> r.cat & 1))) return 0;
+    static int keep_boots = -1;
+    if (keep_boots < 0) keep_boots = getenv("PES6_GAME_BOOTS") != NULL;
+    if (keep_boots && r.node == NODE_BOOTS) return 0;
+    if (r.cat < 64 && (KEEP_GAME >> r.cat & 1)) {
+        /* Piezas rigidas de manos/guante (cats 1, 2, 53). Con las manos deformables del juego
+         * encendidas (defecto) se omiten aqui y se quitan tambien de bits mas abajo: antes se
+         * dibujaban las deformables encima de estas rigidas. Con PES6_GAME_HANDS=1 se dejan
+         * pasar para que las dibuje el juego. */
+        if (!hands_on()) return 0;
+        *mesh = NULL;
+        return 1;
+    }
     const uint32_t bv = atomic_load_explicit(&g_ver_block, memory_order_acquire);
     if (!(cmodel_ok && cmodel_block == r.block && cmodel_ver == bv))
         lookup_model(r.block, &cmodel, &cmodel_ver), cmodel_block = r.block, cmodel_ok = 1;
@@ -711,7 +733,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     const pes6_vif_model *m = model >= 0 ? pes6_vif_model_get(model, NULL) : NULL;
     if (!m) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
-    if (keep_hands) bits &= ~KEEP_GAME;
+    bits &= ~KEEP_GAME;                  /* las manos las pone el modelo del juego (deformables o fijas) */
     int any = 0;
     for (int i = 0; i < m->nchunks && !any; i++) any = selected(&m->chunks[i], r.node, bits);
     if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego */
@@ -779,12 +801,6 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
 /* Manos deformables (docs/48): PS2 enciende las dos banderas de dibujo de las manos en el estado cercano
  * (+28 y +56 de la lista de registros del objeto); la PSP las deja a 0 y usa mallas fijas. Igual que el
  * parche V4 de pes6-kitserver: jugador de campo o portero con guantes (entidad[12] | entidad[510]). */
-static int hands_on(void) {
-    static int on = -1;
-    if (on < 0) on = getenv("PES6_GAME_HANDS") == NULL;
-    return on;
-}
-
 static void state_near_hook(void) {
     const uint32_t ent = psp_cpu.r[4];
     psp_orig_player_state_near();

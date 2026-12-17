@@ -22,9 +22,15 @@ por 2048. Comprobación directa sobre los datos reales:
   error FK 3,94e-5). `--debug-obj` y validaciones ADC/int16/layout siguen pasando.
 - `tools/ps2/lod_decimate.py`: `rest_matrices()` con la misma corrección (bbox real de piezas
   996: x −379,156..379,153, y −17,976..673,763, z −82,264..57,563; 3 833 tri).
-- `runtime/common/ps2body.c`: `bone_matrix()` ya no divide `/2048` la traslación local de
-  tabla 2 al componer `local_j × rig[padre]` (mismo fallo afectaba al cuerpo PS2 en partido).
-- `docs/48-vif-carga.md`: anotada la corrección sobre la nota antigua de `/2048`.
+- **Runtime `runtime/common/ps2body.c`: ojo, aquí SÍ se divide `/2048`.** El rig vivo del juego
+  (`0x089AFF10`) tiene la parte lineal de T1 escalada ~2048× respecto a la traslación (lineal
+  ~263, traslación ~0,129× la raw) y los vértices raw van `/32768`; `local_j(tr/2048) ×
+  T1_vivo[padre]` reproduce `T1_vivo[frame]`. Quitar el `/2048` en runtime multiplicaba la
+  traslación por ~263 (~40 000 u) y rompía la tabla 2 en partido; restaurado en el commit
+  siguiente (ver `docs/77-runtime-ps2body-tabla2-manos.md`). El `/2048` solo sobraba en el
+  conversor/preview, que usan T1 raw (escala 1) y `pos/16`.
+- `docs/48-vif-carga.md`: precisada la diferencia preview (T1 raw, sin `/2048`) vs runtime
+  (T1 vivo escalado ~2048×, con `/2048`).
 
 ## Pruebas y previa LOD 0
 

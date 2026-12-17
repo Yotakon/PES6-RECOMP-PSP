@@ -278,9 +278,12 @@ desaparecer a distancia (LODs vacíos).
 ### Primera prueba en partido (13/12/2026)
 
 - Triángulos gigantes: la traslación local de la tabla 2 se sumaba sin escalar (ranura 3 a 29 957 unidades
-  de su padre; correcto, 14,6). Se divide entre 2048. **CORREGIDO (17/12/2026): ver `docs/76-vif-tabla2-sin-2048.md`;
-  en `body0996`/`body1187` de PES 6 PS2 la tabla 2 ya está en unidades del modelo (`local_j × T1[padre]`
-  reproduce exactamente una matriz de la tabla 1; dividir `/2048` deformaba hombros, pantaloneta y botas).**
+  de su padre; correcto, 14,6). Se divide entre 2048. **ACLARADO (17/12/2026, `docs/76` y `docs/77`):** la tabla 2 del VIF ya está en unidades del modelo
+  (`local_j × T1_raw[padre]` = `T1_raw[frame]`, error máx 4,7e-4): en el **conversor/preview** (T1 raw,
+  `pos/16`) NO se divide `/2048`; dividirlo deformaba hombros, pantaloneta y botas. En el **runtime**
+  `ps2body.c` el rig vivo `0x089AFF10` tiene la parte lineal de T1 escalada ~2048× respecto a la
+  traslación (vértices `/32768`), así que allí el `/2048` de la traslación local SÍ es necesario para
+  que `local_j × T1_vivo[padre] = T1_vivo[frame]`; se restauró en `docs/77`.
 - Escala de juego medida con `PES6_PS2POSE`: filas de la matriz ≈ 263; hueso 6→11 = 14,6 (reposo 113,4,
   ×0,129 = 263×16/32768). El divisor `/32768` de los vértices es correcto.
 
