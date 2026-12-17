@@ -1546,9 +1546,9 @@ en español y entendible para quien juega.
 - **Cesped P6M real con luz/sombra y capas de sombra (17/12):** `p6_import.py` corregido: `STMASK`
   son 8 B (no 20) y se lee `UNPACK V1-16` que da a cada vertice su direccion en la tabla `V4-8`
   (color por vertice x2, no media gris por trozo). `p6mesh.c` vuelve a dibujar las capas `flags=1`
-  de sombra/decal con mezcla alfa y deja de blanquear colores negros/descartar mascaras negras
-  (0x2724/0x2717): estadio 2 = 38 mallas, 215 secciones, 5233 tris, 35 texturas; `p6m validate` y
-  `p6_verify` PASS (WARN 0x2752). Doc `docs/69`.
+  de sombra/decal con mezcla alfa (0x2717 y otras) y deja de blanquear colores negros; la mascara
+  negra 0x2724 se sigue omitiendo (daba rejilla oscura sobre el cesped). Estadio 2 = 38 mallas,
+  215 secciones, 5233 tris, 35 texturas; `p6m validate` y `p6_verify` PASS (WARN 0x2752). Doc `docs/69`.
 
 - **P6M Paso 2 — VIF completo por secciones PS2 y `mesh.c` con lector unico (17/12):**
   `tools/ps2/vif_to_p6m.py` guarda `(node_id,cat)` por triángulo y emite una sección por

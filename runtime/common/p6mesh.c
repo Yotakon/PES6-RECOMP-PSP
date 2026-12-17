@@ -46,6 +46,18 @@ static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line) {
     *line = nz && max_a <= 80 && nz * 8 < n;
 }
 
+/* Textura de solo alfa (RGB todo 0): mascara/sombra tipo 0x2724 cuyo patron no es la sombra
+ * horneada del estadio (se dibujaria como rejilla oscura sobre el cesped); se omite. */
+static int rx_texture_black(const p6m_tex *t) {
+    if (!t || !t->data || t->w <= 0 || t->h <= 0) return 1;
+    const size_t n = (size_t)t->w * (size_t)t->h;
+    for (size_t i = 0; i < n; i++) {
+        const uint8_t *q = t->data + i * 4;
+        if (q[0] | q[1] | q[2]) return 0;
+    }
+    return 1;
+}
+
 /* Textura practicamente transparente (alfa maximo <= 8): no se veria; se omite. */
 static int rx_texture_alpha_only(const p6m_tex *t) {
     if (!t || !t->data || t->w <= 0 || t->h <= 0) return 1;
@@ -86,7 +98,7 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k) {
     t->ok = 0;
     if (k >= M->ntex) return 0;
     const p6m_tex *tx = &M->tex[k];
-    if (rx_texture_alpha_only(tx)) return 0;
+    if (rx_texture_black(tx) || rx_texture_alpha_only(tx)) return 0;
     int w = 1, h = 1;
     uint32_t *px = rx_texture_px(tx, &w, &h);
     if (!px) return 0;
