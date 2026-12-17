@@ -84,6 +84,60 @@ static uint8_t *make_empty_sub(uint32_t n, size_t *out_len) {
     return p;
 }
 
+/* Contenedor de texturas/modelos del bloque (n ranuras) conservando solo las ranuras indicadas
+ * del original: se descomprime el bloque, se copian sus trozos y se rearma el contenedor con el
+ * mismo numero de ranuras (las demas siguen vacias). Para el 9583 minimo hace falta conservar
+ * las texturas que dibuja el codigo del juego con sus propios modelos: 0x274f (red de porteria,
+ * ranura 43 del bloque 1) y 0x2750 (banderin de corner, ranura 44). */
+static uint8_t *make_keep_sub(uint32_t nslots, const uint8_t *zblock, size_t zlen,
+                              const uint32_t *keep, int nkeep, size_t *out_len) {
+    if (!zblock || zlen < 0x20) return NULL;
+    const uint32_t comp = le32(zblock + 4), dec = le32(zblock + 8);
+    if (!dec || dec > 4u * 1024u * 1024u || comp > zlen - 0x20) return NULL;
+    uint8_t *raw = (uint8_t *)malloc(dec);
+    if (!raw) return NULL;
+    uLongf dlen = (uLongf)dec;
+    if (uncompress(raw, &dlen, zblock + 0x20, comp) != Z_OK || dlen < 8 + 4u * nslots) {
+        free(raw);
+        return NULL;
+    }
+    const uint32_t n = le32(raw);
+    if (n != nslots) { free(raw); return NULL; }
+    size_t need = 8 + 4u * (size_t)n;
+    need = (need + 15u) & ~(size_t)15u;
+    uint32_t keep_off[8], keep_len[8];
+    if (nkeep > 8) nkeep = 8;
+    for (int k = 0; k < nkeep; k++) {
+        const uint32_t i = keep[k];
+        keep_off[k] = keep_len[k] = 0;
+        if (i >= n) continue;
+        const uint32_t o = le32(raw + 8 + 4u * i);
+        if (!o || o < 8 + 4u * n || o >= dlen) continue;
+        uint32_t end = (uint32_t)dlen;
+        for (uint32_t j = 0; j < n; j++) {
+            const uint32_t q = le32(raw + 8 + 4u * j);
+            if (q > o && q < end) end = q;
+        }
+        keep_off[k] = o;
+        keep_len[k] = end - o;
+        need += ((size_t)keep_len[k] + 15u) & ~(size_t)15u;
+    }
+    uint8_t *out = (uint8_t *)calloc(1, need);
+    if (!out) { free(raw); return NULL; }
+    put32(out, n);
+    put32(out + 4, 8);
+    size_t cur = (8 + 4u * (size_t)n + 15u) & ~(size_t)15u;
+    for (int k = 0; k < nkeep; k++) {
+        if (!keep_len[k]) continue;
+        put32(out + 8 + 4u * keep[k], (uint32_t)cur);
+        memcpy(out + cur, raw + keep_off[k], keep_len[k]);
+        cur += ((size_t)keep_len[k] + 15u) & ~(size_t)15u;
+    }
+    free(raw);
+    *out_len = cur;
+    return out;
+}
+
 /* Bloque comprimido como los del estadio: cabecera de 0x20 (00 06 01 00, comprimido, descomprimido) + zlib, a 16. */
 static uint8_t *make_zblock(const uint8_t *src, size_t srclen, size_t *out_len) {
     uLongf clen = compressBound((uLong)srclen);
@@ -125,8 +179,13 @@ static int serve_minimal(void) {
     const size_t len4 = (size_t)(used - 0x20 - boff[4]);
     size_t s0 = 0, s1 = 0, s2 = 0, l0 = 0, l1 = 0, l2 = 0;
     sub0 = make_empty_sub(12, &s0);   /* bloque 0: 12 ranuras de texturas */
-    sub1 = make_empty_sub(59, &s1);   /* bloque 1: 59 ranuras de texturas */
     sub2 = make_empty_sub(27, &s2);   /* bloque 2: 27 ranuras de modelos */
+    /* bloque 1: se conservan las texturas de red de porteria (0x274f, ranura 43) y
+     * banderin de corner (0x2750, ranura 44), que usan modelos del propio juego. */
+    static const uint32_t keep1[] = { 43, 44 };
+    if (boff[1] && boff[2] && boff[1] < boff[2] && boff[2] <= used - 0x20)
+        sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 2, &s1);
+    if (!sub1) sub1 = make_empty_sub(59, &s1);
     if (!sub0 || !sub1 || !sub2) goto done;
     b0 = make_zblock(sub0, s0, &l0);
     b1 = make_zblock(sub1, s1, &l1);
@@ -152,7 +211,7 @@ static int serve_minimal(void) {
     }
     if (psp_io_disc_virtual(VLBN(MIN_ENTRY_SLOT), e, (uint32_t)flen) == 0) {
         minimal_len = (uint32_t)flen;
-        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (bloques 0-2 vacios, clima/camara conservados)\n",
+        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (modelos y texturas PSP vacios; red 0x274f, banderin 0x2750, clima/camara conservados)\n",
                 (unsigned)flen);
         ok = 1;
     }
