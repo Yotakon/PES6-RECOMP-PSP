@@ -619,6 +619,11 @@ static void pes5_ref_test_dispatch_mocks(void) {
     ref_mock_add(0x088DDD10u, 0, 0, 0);
 }
 
+static void pes5_ref_test_log(const char *tag) {
+    fprintf(stderr, "[refp5test] %s\n", tag);
+    fflush(stderr);
+}
+
 static void pes5_ref_test_run(void) {
     const uint32_t ball = R32(PES6_BALL);
     if (!ball) return;
@@ -818,6 +823,7 @@ static void pes5_ref_test_run(void) {
      * ball.x, real 08FACA48/08FAC0C0 via last64c same side, and 08FABA78 false via
      * touch=4.  These run on the actual PES 6 helper routines. */
     int pes5_d4_real = -1, pes5_d5_real = -1, pes5_d6_real = -1;
+    pes5_ref_test_log("stage=real_start");
     {
         const uint8_t side33 = R8(PES6_PLAYERS + (uint32_t)idx23(2) * 0x240u + 0x13u);
         const float bx = side33 == 0 ? 10000.0f : -10000.0f;
@@ -830,12 +836,14 @@ static void pes5_ref_test_run(void) {
         W16(ball + 0x84u, 8); W16(ball + 0xA4u, 0);
         W8(0x08A2F619u, 2); W8(0x08A2F64Cu, 2);
         pes5_d4_real = pes5_foul_decision();
+        pes5_ref_test_log("stage=real_d4_done");
 
         W8(0x08A2F3F0u, 0);                           /* trajectory n=0 */
         pes5_ref_test_inject(ball, 0, 0);
         W16(ball + 0x84u, 0); W16(ball + 0xA4u, 0);
         W8(0x08A2F619u, 0); W8(0x08A2F64Cu, 2);
         pes5_d5_real = pes5_foul_decision();
+        pes5_ref_test_log("stage=real_d5_done");
 
         W8(0x08A2F3F0u, 6);
         psp_write32(0x08A2F658u, FB(bx));              /* bVar4 false, bVar1 true */
@@ -843,6 +851,7 @@ static void pes5_ref_test_run(void) {
         W16(ball + 0x84u, 4); W16(ball + 0xA4u, 0);   /* 08FABA78=false */
         W8(0x08A2F619u, 0); W8(0x08A2F64Cu, 0);
         pes5_d6_real = pes5_foul_decision();
+        pes5_ref_test_log("stage=real_d6_done");
     }
     int disp_cancel_real = 1, disp_wh4_real = 1, disp_code6_real = 1;
     {
@@ -854,12 +863,14 @@ static void pes5_ref_test_run(void) {
             if (ret != 0 || R8(PES6_STATE) != 0 || R8(PES6_STATE + 0x22u) != 0 ||
                 R32(0x090B9CE8u) != 7u || (R8(0x090B9CE4u) & 3u) != 3u) disp_cancel_real = 0;
         }
+        pes5_ref_test_log("stage=real_cancel_done");
         ref_mock_reset();
         pes5_ref_test_clear_state(ball, 0);
         const uint32_t ret = pes5_dispatch(4u);
         if (ret != 1 || R8(PES6_STATE) != 0 || R8(PES6_STATE + 0x20u) != 1 ||
             R8(0x090BAC18u) != 6u || R32(0x090B9CE8u) != 7u ||
             (R8(0x090B9CE4u) & 3u) != 1u) disp_wh4_real = 0;
+        pes5_ref_test_log("stage=real_wh4_done");
 
         ref_mock_reset();
         pes5_ref_test_clear_state(ball, 0);
@@ -869,8 +880,10 @@ static void pes5_ref_test_run(void) {
         const uint32_t c6r2 = pes5_dispatch(0u);
         if (c6r1 != 0 || !c6_active || c6r2 != 1 || R8(PES6_STATE) != 0 ||
             R8(PES6_STATE + 0x20u) != 1 || R32(0x090B9CE8u) != 7u) disp_code6_real = 0;
+        pes5_ref_test_log("stage=real_code6_done");
     }
     ref_mock_reset();
+    pes5_ref_test_log("stage=all_done");
 
     if (rec_valid) {
         W8(rec_sh + 0xD4u, orig_d4); W8(rec_sh + 0xD5u, orig_d5); W8(rec_sh + 0xD6u, orig_d6);
