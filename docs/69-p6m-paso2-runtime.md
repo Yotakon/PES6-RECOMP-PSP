@@ -162,3 +162,20 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `/storage/emulated/0/PES6Recomp/assets/stadiums/` (`stadium_02_slot08.p6m` SHA-256
   `07a73781e48e3593f67aac9c28f703614fa8ade811e490b6f962a619c50218f4`); probar con APK que
   incluya este `ge.c`.
+
+## 9583 minimo para estadios nativos P6M (17/12)
+
+- **Objetivo:** que el juego no cargue el estadio PSP por defecto (texturas + 17 modelos,
+  ~710 KB descomprimidos en los bloques 0/1/2) cuando hay un estadio nativo P6M activo.
+- **Formato 9583 (PSP):** cabecera 0x20 + contenedor `{5, 8, offs[5]}`; bloques 0..3
+  comprimidos con zlib (`00 06 01 00` + comprimido/descomprimido) y bloque 4 crudo.
+  Bloques 0/1 = texturas (12/59 ranuras), bloque 2 = 27 modelos; bloques 3/4 = datos de
+  clima/luz/camara/colision. El loader `0x08838BE8` descomprime los 5 bloques; los
+  consumidores `0x0881FBC8` (texturas) y `0x0882E1A4` (modelos) saltan las ranuras NULL.
+- **`stadiums.c`:** en el primer estadio nativo genera `9583` minimo leyendo el 9583 original
+  del disco (`psp_io_disc_read` de `0_text.afs`, entrada 9583): bloques 0/1/2 con el mismo
+  numero de ranuras pero todas vacias (zlib minimo), bloques 3/4 copiados tal cual. Lo sirve
+  en la ranura virtual 81, sirve la 55 a ceros y apunta la tabla `0x089B1754` a 9583.
+  Log esperado: `[stadiums] 9583 minimo listo: 8192 bytes` y `[stadiums] ... (nativo P6M
+  estadio 2, 9583 minimo)`. Si falla, usa el 9583 original y `ge.c` oculta sus primitivas
+  como respaldo.

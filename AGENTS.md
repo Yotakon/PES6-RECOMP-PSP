@@ -1565,3 +1565,9 @@ en español y entendible para quien juega.
   `(VTYPE & 0x1FF) == 0x19E` y sin exigir `!f.wt`: cubre 0x19E/0x459E/0xC59E/0x1059E/
   0x1C59E/0x1459E/0x859E del estadio PSP, que se estaban dibujando sobre el P6M (flicker);
   jugadores/balon usan 0x122. `p6mesh` admite escena WIRELESS (15). Doc `docs/69`.
+- **9583 minimo para P6M (17/12):** `stadiums.c` genera un 9583 con bloques 0/1/2 (texturas
+  y 27 modelos PSP) vacios manteniendo ranuras y copiando bloques 3/4 (clima/camara) del
+  9583 original via `psp_io_disc_read`; lo sirve como 9583 suelto con la 55 a ceros, evitando
+  cargar/descomprimir ~710 KB y las texturas/modelos del estadio PSP. `ge.c` conserva el
+  ocultado de VTYPE 0x19E solo como respaldo si falla el minimo. Log `[stadiums] 9583 minimo
+  listo`. Doc `docs/69`.

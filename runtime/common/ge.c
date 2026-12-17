@@ -2749,9 +2749,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         g_mesh_skinned = f.wt != 0 && f.nweights > 0;   /* primitiva con huesos: cuerpo de jugador */
         const pes6_ge_mesh *sub = NULL;
         if ((S.vaddr & 0x0FFFFFFFu) >= g_hide_lo && (S.vaddr & 0x0FFFFFFFu) < g_hide_hi) drawable = 0;
-        /* Estadio nativo P6M (p6mesh.c): todas las variantes de VERTEXTYPE del estadio de la PSP
-         * (0x19E, 0x459E, 0xC59E, 0x1059E, 0x1C59E, 0x1459E, 0x859E) comparten los bits bajos 0x19E
-         * (los cuerpos/jugadores/balon son 0x122). Se ocultan para no superponer ambos estadios. */
+        /* Respaldo del estadio nativo P6M (p6mesh.c): stadiums.c sirve un 9583 minimo sin modelos
+         * ni texturas, pero si no se puede preparar se carga el original; todas sus variantes de
+         * VERTEXTYPE (0x19E, 0x459E, 0xC59E, 0x1059E, 0x1C59E, 0x1459E, 0x859E) comparten los bits
+         * bajos 0x19E (cuerpos/jugadores/balon usan 0x122) y se ocultan para no superponerlos. */
         if (drawable && !f.through && !c.clear && g_scene_world_on &&
             (S.cmd[C_VTYPE] & 0x1FF) == 0x19E)
             drawable = 0;

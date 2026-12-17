@@ -1,16 +1,18 @@
 /* PES6PORT -- estadios de los mods (PSP) y estadios nativos P6M (docs/58, docs/P6M_FORMAT.md).
  *
  * Los estadios PS2 convertidos offline a `stadium_XX_slotNN.p6m` se indexan en assets.c
- * (<raiz>/assets/stadiums o PES6_ASSETS). Al elegirlos, se restaura el estadio 9583 del
- * juego y el GE dibuja las mallas P6M (p6mesh.c) con la camara de la escena, ocultando las
- * primitivas estaticas VTYPE 0x19E. Los mods PSP stad1_main.bin siguen sirviendose como
- * 9583 suelto (paquete 55 a ceros).
+ * (<raiz>/assets/stadiums o PES6_ASSETS). Al elegirlos, el juego recibe un 9583 minimo
+ * (bloques 0/1/2 vacios: no carga texturas ni modelos del estadio de la PSP) y el GE dibuja
+ * las mallas P6M (p6mesh.c) con la camara de la escena. Si no se puede preparar el minimo,
+ * se restaura el 9583 original y se ocultan sus primitivas VTYPE 0x19E. Los mods PSP
+ * stad1_main.bin siguen sirviendose como 9583 suelto (paquete 55 a ceros).
  *
  * The match's stadium comes out of entry 55 of 0_text.afs, a package of 835 584 bytes holding
  * 9581-9584 among others, and the EBOOT's table at 0x089B1754 says which of those each match
  * takes. As pes6-kitserver does (PES-PSP): the package is served as zeros, so the game reads the
  * loose entry, the chosen mod is served as 9583 and the table points all four at it. Para un
- * estadio nativo P6PAK se restaura el 9583 original del juego y el GE sustituye la escena.
+ * estadio nativo P6PAK se sirve un 9583 minimo (sin mallas ni texturas de la PSP, con los
+ * bloques de clima/camara del original) y el GE sustituye la escena.
  */
 #include "stadiums.h"
 
@@ -25,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zlib.h>
 
 #define PACK_ENTRY 55
 #define LOOSE_ENTRY 9583
@@ -33,6 +36,8 @@
 #define TABLE_ADDR 0x089B1754u
 #define ID_9583    0x0001256Fu
 #define MAX_STADIUMS 80
+#define AFS_PATH "PSP_GAME/USRDIR/0_text.afs"
+#define MIN_ENTRY_SLOT (MAX_STADIUMS + 1)
 
 static const char *const STAD_NAMES[36] = {
     "Club House", "San Siro", "Catalonia Stadium", "Highbury", "Orange Arena", "Stade Louis II",
@@ -57,6 +62,104 @@ static struct {
     stad st[MAX_STADIUMS];
     int n, sel, applied;         /* -1: the game's own */
 } S = { .sel = -1, .applied = -1 };
+
+static uint32_t minimal_len;     /* 9583 minimo servido en MIN_ENTRY_SLOT (0: no preparado) */
+
+static uint32_t le32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+
+/* Contenedor {n, 8, offsets[n]} vacio (todas las ranuras a 0), alineado a 16. */
+static uint8_t *make_empty_sub(uint32_t n, size_t *out_len) {
+    size_t len = 8 + 4 * (size_t)n;
+    len = (len + 15u) & ~(size_t)15u;
+    uint8_t *p = (uint8_t *)calloc(1, len);
+    if (!p) return NULL;
+    put32(p, n);
+    put32(p + 4, 8);
+    *out_len = len;
+    return p;
+}
+
+/* Bloque comprimido como los del estadio: cabecera de 0x20 (00 06 01 00, comprimido, descomprimido) + zlib, a 16. */
+static uint8_t *make_zblock(const uint8_t *src, size_t srclen, size_t *out_len) {
+    uLongf clen = compressBound((uLong)srclen);
+    uint8_t *b = (uint8_t *)calloc(1, 0x20 + (size_t)clen + 16);
+    if (!b) return NULL;
+    b[1] = 6;
+    b[2] = 1;
+    if (compress2(b + 0x20, &clen, src, (uLong)srclen, 9) != Z_OK) { free(b); return NULL; }
+    put32(b + 4, (uint32_t)clen);
+    put32(b + 8, (uint32_t)srclen);
+    *out_len = (0x20 + (size_t)clen + 15u) & ~(size_t)15u;
+    return b;
+}
+
+/* Prepara un 9583 minimo para los estadios nativos P6M: los bloques 0/1/2 (texturas y modelos de la
+ * PSP, ~710 KB descomprimidos) van con el mismo numero de ranuras pero todas vacias, de modo que el
+ * juego no carga ni dibuja el estadio por defecto; se conservan los bloques 3 y 4 (parametros de
+ * clima/luz/camara) copiados del 9583 original del disco. Se sirve como 9583 suelto con la 55 a ceros. */
+static int serve_minimal(void) {
+    if (minimal_len) return 1;
+    uint8_t toc[8];
+    if (psp_io_disc_read(AFS_PATH, 8ll * LOOSE_ENTRY, toc, 8) != 0) return 0;
+    const uint32_t sec = le32(toc), cnt = le32(toc + 4);
+    if (!sec || !cnt || cnt > 512) return 0;
+    const size_t olen = (size_t)cnt * 2048u;
+    uint8_t *orig = (uint8_t *)malloc(olen);
+    if (!orig) return 0;
+    if (psp_io_disc_read(AFS_PATH, (int64_t)sec * 2048, orig, (uint32_t)olen) != 0) { free(orig); return 0; }
+    uint8_t *sub0 = NULL, *sub1 = NULL, *sub2 = NULL;
+    uint8_t *b0 = NULL, *b1 = NULL, *b2 = NULL, *e = NULL;
+    int ok = 0;
+    const uint32_t used = le32(orig + 4);
+    const uint8_t *c = orig + 0x20;
+    if (used < 0x40 || used > olen || le32(c) != 5) goto done;
+    uint32_t boff[5];
+    for (int k = 0; k < 5; k++) boff[k] = le32(c + 8 + 4 * k);
+    if (!boff[3] || !boff[4] || boff[3] >= boff[4] || boff[4] >= used - 0x20) goto done;
+    const size_t len3 = (size_t)(boff[4] - boff[3]);
+    const size_t len4 = (size_t)(used - 0x20 - boff[4]);
+    size_t s0 = 0, s1 = 0, s2 = 0, l0 = 0, l1 = 0, l2 = 0;
+    sub0 = make_empty_sub(12, &s0);   /* bloque 0: 12 ranuras de texturas */
+    sub1 = make_empty_sub(59, &s1);   /* bloque 1: 59 ranuras de texturas */
+    sub2 = make_empty_sub(27, &s2);   /* bloque 2: 27 ranuras de modelos */
+    if (!sub0 || !sub1 || !sub2) goto done;
+    b0 = make_zblock(sub0, s0, &l0);
+    b1 = make_zblock(sub1, s1, &l1);
+    b2 = make_zblock(sub2, s2, &l2);
+    if (!b0 || !b1 || !b2) goto done;
+    const uint8_t *srcs[5] = { b0, b1, b2, orig + 0x20 + boff[3], orig + 0x20 + boff[4] };
+    const size_t lens[5] = { l0, l1, l2, len3, len4 };
+    size_t raw = 0x20 + 0x20;
+    for (int k = 0; k < 5; k++) raw += lens[k];
+    const size_t flen = (raw + 2047u) & ~(size_t)2047u;
+    e = (uint8_t *)calloc(1, flen);
+    if (!e) goto done;
+    e[1] = 6;
+    put32(e + 4, (uint32_t)raw);
+    uint8_t *nc = e + 0x20;
+    put32(nc, 5);
+    put32(nc + 4, 8);
+    size_t off = 0x20;
+    for (int k = 0; k < 5; k++) {
+        put32(nc + 8 + 4 * k, (uint32_t)off);
+        memcpy(nc + off, srcs[k], lens[k]);
+        off += lens[k];
+    }
+    if (psp_io_disc_virtual(VLBN(MIN_ENTRY_SLOT), e, (uint32_t)flen) == 0) {
+        minimal_len = (uint32_t)flen;
+        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (bloques 0-2 vacios, clima/camara conservados)\n",
+                (unsigned)flen);
+        ok = 1;
+    }
+done:
+    free(e); free(b0); free(b1); free(b2); free(sub0); free(sub1); free(sub2); free(orig);
+    return ok;
+}
 
 static long size_of(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -158,18 +261,28 @@ void pes6_stadiums_apply(void) {
     if (now != ID_9583 && now != ID_9583 - 2u) return;
     const int i = S.sel;
     if (i >= 0 && S.st[i].kind == 3) {
-        /* Estadio nativo P6M: se restaura el 9583 del juego y el GE dibuja las mallas P6M. */
-        pes6_kserv_toc_point(PACK_ENTRY, 0, 0);
-        pes6_kserv_toc_point(LOOSE_ENTRY, 0, 0);
-        for (uint32_t k = 0; k < 4; k++) psp_write32(TABLE_ADDR + 4 * k, ID_9583 - 2u + k);
+        /* Estadio nativo P6M: el juego carga un 9583 minimo (sin texturas ni modelos de la PSP)
+         * y el GE dibuja las mallas P6M. Si no se puede preparar, se usa el 9583 original y
+         * ge.c oculta sus primitivas como respaldo. */
+        const int minimal = serve_minimal() && zeros();
+        if (minimal) {
+            pes6_kserv_toc_point(PACK_ENTRY, VLBN(MAX_STADIUMS), PACK_BYTES);
+            pes6_kserv_toc_point(LOOSE_ENTRY, VLBN(MIN_ENTRY_SLOT), minimal_len);
+            for (uint32_t k = 0; k < 4; k++) psp_write32(TABLE_ADDR + 4 * k, ID_9583);
+        } else {
+            pes6_kserv_toc_point(PACK_ENTRY, 0, 0);
+            pes6_kserv_toc_point(LOOSE_ENTRY, 0, 0);
+            for (uint32_t k = 0; k < 4; k++) psp_write32(TABLE_ADDR + 4 * k, ID_9583 - 2u + k);
+        }
         pes6_p6mesh_select(S.st[i].ps2idx);
         S.applied = i;
         char path[700];
         snprintf(path, sizeof path, "%s/stadiums/last.txt", S.root);
         FILE *f = fopen(path, "w");
         if (f) { fprintf(f, "%s\n", pes6_stadiums_name() ? pes6_stadiums_name() : ""); fclose(f); }
-        fprintf(stderr, "[stadiums] %s (nativo P6M estadio %d)\n",
-                pes6_stadiums_name() ? pes6_stadiums_name() : "", S.st[i].ps2idx);
+        fprintf(stderr, "[stadiums] %s (nativo P6M estadio %d%s)\n",
+                pes6_stadiums_name() ? pes6_stadiums_name() : "", S.st[i].ps2idx,
+                minimal ? ", 9583 minimo" : ", 9583 original");
         return;
     }
     pes6_p6mesh_select(-1);                  /* la escena vuelve al estadio del juego/PSP */
