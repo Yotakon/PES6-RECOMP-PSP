@@ -2411,16 +2411,6 @@ static struct {
     uint32_t cmd[256];
     float proj[16];
 } g_fb;
-static struct {
-    uint64_t frames, ov, fb, scene_ok, scene_fail, setup_fail;
-    uint32_t n, wt, v, types[12];
-    int nt;
-} g_dbg;
-static void dbg_note_type(uint32_t vt) {
-    const uint32_t k = vt & 0x1FFu;
-    for (int i = 0; i < g_dbg.nt; i++) if (g_dbg.types[i] == k) return;
-    if (g_dbg.nt < 12) g_dbg.types[g_dbg.nt++] = k;
-}
 
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn) { g_overlay = fn; }
 
@@ -2482,10 +2472,9 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
     if (!g_scene_mesh) return;
     int count = 0;
     const pes6_ge_mesh *list = g_scene_mesh(camera, &count);
-    if (!list || count <= 0) { g_scene_world_on = 0; g_dbg.scene_fail++; return; }
+    if (!list || count <= 0) { g_scene_world_on = 0; return; }
     (void)best;
     g_scene_world_on = 1;
-    g_dbg.scene_ok++;
     static uint32_t cmd[256];
     float world[12], view[12], proj[16];
     memcpy(cmd, S.cmd, sizeof cmd);
@@ -2530,8 +2519,6 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
         g_p6m.scenes++;
         g_p6m.meshes += (uint64_t)count;
         g_p6m.cpu_ns += (uint64_t)((ct1.tv_sec - ct0.tv_sec) * 1000000000ll + (ct1.tv_nsec - ct0.tv_nsec));
-    } else {
-        g_dbg.setup_fail++;
     }
     memcpy(S.cmd, cmd, sizeof cmd);
     memcpy(S.world, world, sizeof world);
@@ -2539,45 +2526,35 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
     memcpy(S.proj, proj, sizeof proj);
 }
 
-static void overlay_draw(int use_ov) {
+static void overlay_draw(void) {
     static pes6_ge_pt pts[OVERLAY_MAX];
     float camera[12];
     int best = 0;
-    const uint32_t *src_cmd;
-    const float *src_proj;
-    if (use_ov) {
+    /* La vista de la camara del juego (0x089D66D0) es la camara real de la escena. Con el estadio
+     * PSP vacio (9583 minimo) no hay primitivas estaticas del estadio que la den: las que quedan
+     * (balon, sombras, marcadores) tienen matrices locales y V*W no sirve; con el 9583 original
+     * coincidia con esta. Solo se usa V*W como respaldo si la vista no esta disponible. */
+    if (!camera_ram_view(camera)) {
+        if (!g_ov.n) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 1; return; }
         best = overlay_best();
         overlay_camera_idx(best, camera);
+    }
+    const uint32_t *src_cmd;
+    const float *src_proj;
+    if (g_fb.valid) {
+        src_cmd = g_fb.cmd;
+        src_proj = g_fb.proj;
+    } else if (g_ov.n) {
         src_cmd = g_ov.cmd;
         src_proj = g_ov.proj;
     } else {
-        if (!g_fb.valid || !camera_ram_view(camera)) {
-            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0;
-            return;
-        }
-        src_cmd = g_fb.cmd;
-        src_proj = g_fb.proj;
-    }
-    g_dbg.frames++;
-    if (use_ov) g_dbg.ov++; else g_dbg.fb++;
-    float ram[12]; const int have_ram = camera_ram_view(ram);
-    if (g_dbg.frames <= 10 || (g_dbg.frames % 300) == 0) {
-        char ty[128]; int tp = 0;
-        for (int i = 0; i < g_dbg.nt && tp < (int)sizeof ty - 8; i++)
-            tp += snprintf(ty + tp, sizeof ty - (size_t)tp, "%s%03x", i ? "," : "", g_dbg.types[i]);
-        fprintf(stderr, "[p6m] ov#%llu %s fbp %08x ovn %d 3D %u(%u wt,%u v) tipos %s cam(%.0f,%.0f,%.0f) ram(%.0f,%.0f,%.0f) ok/fail %llu/%llu err%llu\n",
-                (unsigned long long)g_dbg.frames, use_ov ? "g_ov" : "RAM",
-                S.cmd[C_FBP], g_ov.n, g_dbg.n, g_dbg.wt, g_dbg.v, ty[0] ? ty : "-",
-                camera[9], camera[10], camera[11],
-                have_ram ? ram[9] : 0.0f, have_ram ? ram[10] : 0.0f, have_ram ? ram[11] : 0.0f,
-                (unsigned long long)g_dbg.scene_ok, (unsigned long long)g_dbg.scene_fail,
-                (unsigned long long)g_dbg.setup_fail);
+        g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 1;
+        return;
     }
     scene_mesh_draw(src_cmd, src_proj, best, camera);
     g_ov.n = 0;
     g_fb.valid = 0;
     g_fb.drawn = 1;
-    g_dbg.n = g_dbg.wt = g_dbg.v = 0; g_dbg.nt = 0;
     if (!g_overlay) return;
     const int count = g_overlay(camera, pts, OVERLAY_MAX);
     if (count < 3) return;
@@ -2720,20 +2697,15 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             /* el borrado de cuadro empieza una ventana nueva */
             g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0;
         } else if (f.through) {
-            if (!(S.cmd[C_CLEARMODE] & 1)) {
-                if (g_ov.n) {
-                    if (S.cmd[C_FBP] == g_ov.cmd[C_FBP]) overlay_draw(1);
-                } else if (g_fb.valid && !g_fb.drawn && S.cmd[C_FBP] == g_fb.cmd[C_FBP]) {
-                    overlay_draw(0);
-                }
-            }
+            const int ready = (g_ov.n || (g_fb.valid && !g_fb.drawn));
+            const uint32_t *cmp = g_fb.valid ? g_fb.cmd : (g_ov.n ? g_ov.cmd : NULL);
+            if (ready && cmp && S.cmd[C_FBP] == cmp[C_FBP]) overlay_draw();
         } else if (S.proj[11] != 0.0f) {         /* 3D en perspectiva (estatico o con huesos) */
             if (g_fb.drawn) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; }
             memcpy(g_fb.cmd, S.cmd, sizeof g_fb.cmd);
             memcpy(g_fb.proj, S.proj, sizeof g_fb.proj);
             g_fb.valid = 1;
-            g_dbg.n++; g_dbg.v += count;
-            if (f.wt) g_dbg.wt++; else { dbg_note_type(S.cmd[C_VTYPE]); overlay_mark(count); }
+            if (!f.wt) overlay_mark(count);      /* geometria estatica: respaldo de camara V*W */
         }
     }
 
