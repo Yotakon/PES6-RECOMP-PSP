@@ -182,11 +182,11 @@ static int serve_minimal(void) {
      * modelos propios (malla de red 0x274e/0x274f, banderin 0x2750, y las ranuras 24/25 con su
      * textura 0x2716); el resto de bloques 0/1/2 sigue vacio con las mismas ranuras. */
     static const uint32_t keep0[] = { 6 };          /* 0x2716 */
-    static const uint32_t keep1[] = { 42, 43, 44 }; /* 0x274e red, 0x274f red, 0x2750 banderin */
+    static const uint32_t keep1[] = { 42, 43, 44, 58 }; /* 0x274e red, 0x274f red, 0x2750 banderin, 0x27d8 publico */
     static const uint32_t keep2[] = { 24, 25 };     /* modelos pequenos (redes/banderines) */
     if (boff[0] < boff[1] && boff[1] < boff[2] && boff[2] < boff[3]) {
         sub0 = make_keep_sub(12, orig + 0x20 + boff[0], (size_t)(boff[1] - boff[0]), keep0, 1, &s0);
-        sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 3, &s1);
+        sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 4, &s1);
         sub2 = make_keep_sub(27, orig + 0x20 + boff[2], (size_t)(boff[3] - boff[2]), keep2, 2, &s2);
     }
     if (!sub0) sub0 = make_empty_sub(12, &s0);

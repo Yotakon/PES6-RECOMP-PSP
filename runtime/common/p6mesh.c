@@ -246,6 +246,53 @@ static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx,
     return 1;
 }
 
+/* Texturas sinteticas para materiales cuya textura falta en el disco de PS2:
+ * - vallas publicitarias 0x283c..0x286a (47 paneles alrededor del campo);
+ * - publico 0x27d8/0x27d9 (mascara de ruido oscuro detras de las vallas).
+ * Se generan solo si el material no trae TEX en el P6M. */
+static int synth_texture(p6m_model *M, uint32_t tid) {
+    tid &= 0x00FFFFFFu;
+    if (tid >= 0x283c && tid <= 0x286a) {
+        enum { W = 128, H = 32 };
+        uint8_t *px = (uint8_t *)malloc((size_t)W * H * 4);
+        if (!px) return 0;
+        const uint32_t hs = tid * 2654435761u;
+        const uint8_t c1 = (uint8_t)(60 + (hs >> 8) % 170);
+        const uint8_t c2 = (uint8_t)(40 + (hs >> 16) % 160);
+        const uint8_t c3 = (uint8_t)(40 + (hs >> 24) % 160);
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                uint8_t *q = px + ((size_t)y * W + x) * 4;
+                int border = x < 2 || x >= W - 2 || y < 2 || y >= H - 2;
+                int band = ((x + (int)(hs % 23) + (y * 2) / 3) % 44) < 22;
+                uint8_t r = 236, g = 238, b = 242;
+                if (border) { r = g = b = 24; }
+                else if (band && x > 10 && x < W - 10) { r = c1; g = c2; b = c3; }
+                else if ((x / 6) % 3 == 0 && y > 7 && y < H - 7) { r = g = b = 45; }
+                q[0] = r; q[1] = g; q[2] = b; q[3] = 255;
+            }
+        const int idx = p6m_add_tex_rgba(M, px, W, H);
+        free(px);
+        return idx >= 0;
+    }
+    if (tid == 0x27d8u || tid == 0x27d9u) {
+        enum { W = 128, H = 128 };
+        uint8_t *px = (uint8_t *)malloc((size_t)W * H * 4);
+        if (!px) return 0;
+        uint32_t s = tid == 0x27d8u ? 0x13579BDFu : 0x2468ACE1u;
+        for (size_t i = 0; i < (size_t)W * H; i++) {
+            s = s * 1664525u + 1013904223u;
+            const uint8_t a = (uint8_t)((s >> 24) & 0x5F);
+            uint8_t *q = px + i * 4;
+            q[0] = 8; q[1] = 10; q[2] = 18; q[3] = a;
+        }
+        const int idx = p6m_add_tex_rgba(M, px, W, H);
+        free(px);
+        return idx >= 0;
+    }
+    return 0;
+}
+
 /* Carga una malla P6M de estadio, agrupa secciones por textura+estado y crea una
  * pes6_ge_mesh por grupo. Devuelve cuantas mallas anyadio. */
 static int add_mesh(p6mesh_set *s, const char *path, int slot) {
@@ -258,6 +305,32 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
     if (!M.nv || !M.nt || !M.idx || !M.pos || !M.nrm || !M.uv || !M.sec || !M.nsec) {
         p6m_model_free(&M);
         return 0;
+    }
+    /* Rellena texturas ausentes de vallas/publico con texturas sinteticas compartidas
+     * (8 variantes de valla y 2 de publico; 128x32 / 128x128 RGBA). */
+    int valla_tex[8], crowd_tex[2];
+    for (int k = 0; k < 8; k++) valla_tex[k] = -1;
+    crowd_tex[0] = crowd_tex[1] = -1;
+    for (uint32_t mi = 0; mi < M.nmats; mi++) {
+        p6m_mat *mt = &M.mats[mi];
+        if (mt->tex >= 0 && (uint32_t)mt->tex < M.ntex) continue;
+        const uint32_t tid = mat_tex_id(mt) & 0x00FFFFFFu;
+        if (tid >= 0x283c && tid <= 0x286a) {
+            const int k = (int)(tid & 7u);
+            if (valla_tex[k] < 0) {
+                if (!synth_texture(&M, tid)) continue;
+                valla_tex[k] = (int)M.ntex - 1;
+            }
+            mt->tex = valla_tex[k];
+        } else if (tid == 0x27d8u || tid == 0x27d9u) {
+            const int k = tid == 0x27d8u ? 0 : 1;
+            if (crowd_tex[k] < 0) {
+                if (!synth_texture(&M, tid)) continue;
+                crowd_tex[k] = (int)M.ntex - 1;
+            }
+            mt->tex = crowd_tex[k];
+            mt->blend = 1;
+        }
     }
     const uint32_t nv = M.nv, nt = M.nt, ns = M.nsec;
     float *v = (float *)malloc((size_t)nv * 8 * sizeof(float));
