@@ -1383,3 +1383,39 @@ en español y entendible para quien juega.
   muestran el estadio convertido cargado directamente (gradas con publico, cubierta,
   vallas, cielo). Pack de `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`
   actualizado a 53 entradas. Doc `docs/65-carga-directa-estadio-psp.md`.
+
+## Formato unico P6M: spec consolidada, validador y morphs (16/12)
+
+- **Spec unica:** `docs/P6M_FORMAT.md` define P6M v1 con perfiles `SIMPLE` (pieza rigida
+  ligera: GEOM de 1 seccion + MATL/TEX/MORPH/META opcionales, sin SKEL/pesos/ANIM) y `FULL`
+  (multiples secciones/trozos `node/cat`, materiales, texturas, morphs, esqueleto, skin y
+  animaciones). Cabecera `"P6M "` con `flags` derivados (`RIGID/SKINNED/MULTI_PART/TEXTURED/
+  MORPH/ANIM/OPTIMIZED`), indice de bloques 32 B alineado a 16 B con CRC32 y bloque opcional
+  `META` (`"MET1"`, perfil, `opt_flags`, `source[128]`). Todos los layouts reales coinciden
+  con `runtime/common/p6m.c|h`; los pendientes con binarios reales van como `TODO: VERIFICAR`.
+- **Estructura canonica y escritor unico:** `p6m_model` en `runtime/common/p6m.h|c` (pos/nrm/
+  uv/rgba/joints/weights/idx/secciones, materiales, texturas, morphs, huesos, anims, flags,
+  perfil y metadatos de origen/optimizacion). Anadido `p6m_model_infer_profile/flags`, bloque
+  `META` y arreglo del hueco de indice del escritor (antes `4+ntex`, ahora `7+ntex`).
+- **Morphs/blendshapes (`MOR2`):** bloque `MORPH` extendido (lector acepta `MOR1` legado):
+  cada canal lleva `name[32]`, `count`, `flags` (`POS/NRM/UV`), `weight` inicial 0..1 y
+  deltas dispersos de posicion + normales/UVs opcionales respecto a la malla base `GEOM`.
+  Importador P6M1+P6MF los migra como `gesture_N` (peso 0). Validador comprueba flags, peso
+  0..1, `count<=nv`, `vidx<nv` sin duplicados, arrays y finitud de deltas.
+- **Importadores modulares:** `runtime/common/p6m_import.h|c` expone `p6m_importers()`,
+  `p6m_format_detect`, `p6m_format_by_name`, `p6m_import_file_as` y `p6m_import_file`;
+  formatos `p6m`, `p6m1`(+P6MF), `p6m2` (P6PAK, nuevo), `obj`, `gltf/glb`; `fbx` reservado.
+  Todos traducen a `p6m_model` antes del escritor unico.
+- **Herramientas (`tools/p6m/`):** CLI `p6m` con `validate` (conteos, bbox min/max/tam,
+  rango de indices, degenerados, pesos/huesos, secciones, materiales, morphs, esqueleto,
+  anims, flags y perfil PASS/WARN/FAIL; `--obj`), `hexdump` (offset+16 bytes+ASCII a archivo,
+  por defecto `tmp/p6m_hexdump.txt`), `obj`, `convert` (valida antes de escribir; `--profile`,
+  `--format`), `info` y `render`. Prueba reproducible: `sh tools/p6m/p6m_test.sh` (P6M1 real
+  `build/ronaldinho/ronaldinho.mesh`, P6M2 sintetico, P6M1+P6MF -> MOR2; PASS).
+- **Compilar CLI:** `cc -std=c11 -O2 -Iruntime/common -o tmp/p6m tools/p6m/p6m.c
+  tools/p6m/p6m_validate.c runtime/common/p6m.c runtime/common/p6m_import.c
+  runtime/common/p6m_view.c runtime/common/png.c -lm -lz`.
+- **Falta verificar con archivos reales:** adaptador P6M -> `pes6_ge_mesh` (ejes/escala,
+  signo de normal, winding, V de UV por destino), correspondencia SKEL/SKIN con el rig PES 6
+  (`RIG_STRUCT 0x089AFF10`), `ANIM` en motor, TEX indexado 4/8 nativo, enlace de texturas
+  P6TX al importar P6M2/P6PAK, morph targets de glTF y compilacion Android con los cambios.

@@ -34,13 +34,41 @@ void p6m_mat_default(p6m_mat *m) {
 
 void p6m_model_init(p6m_model *m) { if (m) memset(m, 0, sizeof *m); }
 
+static int model_has_skin(const p6m_model *m) {
+    if (!m->weights) return 0;
+    for (uint32_t i = 0; i < m->nv * 4; i++) if (m->weights[i]) return 1;
+    return 0;
+}
+
+uint32_t p6m_model_infer_flags(const p6m_model *m) {
+    if (!m) return 0;
+    uint32_t f = 0;
+    int skin = model_has_skin(m) || m->nbones > 0;
+    if (skin) f |= P6M_HDR_SKINNED; else f |= P6M_HDR_RIGID;
+    if (m->nsec > 1) f |= P6M_HDR_MULTI_PART;
+    if (m->nmats || m->ntex) f |= P6M_HDR_TEXTURED;
+    if (m->nmorph) f |= P6M_HDR_MORPH;
+    if (m->nanims) f |= P6M_HDR_ANIM;
+    if (m->opt_flags) f |= P6M_HDR_OPTIMIZED;
+    return f;
+}
+
+uint32_t p6m_model_infer_profile(const p6m_model *m) {
+    if (!m) return P6M_PROFILE_SIMPLE;
+    int full = m->nbones > 0 || model_has_skin(m) || m->nanims > 0 || m->nsec > 1;
+    return full ? P6M_PROFILE_FULL : P6M_PROFILE_SIMPLE;
+}
+
 void p6m_model_free(p6m_model *m) {
     if (!m) return;
     free(m->pos); free(m->nrm); free(m->uv); free(m->rgba); free(m->joints); free(m->weights);
     free(m->idx); free(m->sec); free(m->mats);
     for (uint32_t i = 0; i < m->ntex; i++) free(m->tex[i].data);
     free(m->tex);
-    for (uint32_t i = 0; i < m->nmorph; i++) { free(m->morph[i].vidx); free(m->morph[i].dv); }
+    for (uint32_t i = 0; i < m->nmorph; i++) {
+        free(m->morph[i].vidx); free(m->morph[i].dv);
+        free(m->morph[i].dnv); free(m->morph[i].duv);
+    }
     free(m->morph);
     free(m->bones);
     for (uint32_t i = 0; i < m->nanims; i++) {
@@ -122,13 +150,22 @@ static int put_tex(buf *out, const p6m_tex *t) {
 
 static int put_morph(buf *out, const p6m_model *m) {
     buf b = {0};
-    int ok = bput(&b, "MOR1", 4) && bu32(&b, m->nv) && bu32(&b, m->nmorph) &&
+    int ok = bput(&b, "MOR2", 4) && bu32(&b, m->nv) && bu32(&b, m->nmorph) &&
              bu32(&b, m->part[0]) && bu32(&b, m->part[1]) && bu32(&b, m->part[2]) && bu32(&b, 0);
     for (uint32_t i = 0; ok && i < m->nmorph; i++) {
         const p6m_morph_chan *c = &m->morph[i];
-        ok = bput(&b, c->name, 32) && bu32(&b, c->count) && bu32(&b, 0);
-        for (uint32_t k = 0; ok && k < c->count; k++)
-            ok = bu32(&b, c->vidx[k]) && bf32(&b, c->dv[3*k]) && bf32(&b, c->dv[3*k+1]) && bf32(&b, c->dv[3*k+2]);
+        uint32_t fl = c->flags & (P6M_MORPH_POS | P6M_MORPH_NRM | P6M_MORPH_UV);
+        fl |= P6M_MORPH_POS; /* posicion siempre se escribe */
+        ok = bput(&b, c->name, 32) && bu32(&b, c->count) && bu32(&b, fl);
+        if (ok) ok = bf32(&b, c->weight);
+        for (uint32_t k = 0; ok && k < c->count; k++) {
+            ok = bu32(&b, c->vidx[k]);
+            for (int v = 0; ok && v < 3; v++) ok = bf32(&b, c->dv ? c->dv[3*k+v] : 0.0f);
+            if (ok && (fl & P6M_MORPH_NRM))
+                for (int v = 0; ok && v < 3; v++) ok = bf32(&b, c->dnv ? c->dnv[3*k+v] : 0.0f);
+            if (ok && (fl & P6M_MORPH_UV))
+                for (int v = 0; ok && v < 2; v++) ok = bf32(&b, c->duv ? c->duv[2*k+v] : 0.0f);
+        }
     }
     if (ok) ok = bput(out, b.d, b.n);
     free(b.d); return ok;
@@ -166,6 +203,17 @@ static int put_anim(buf *out, const p6m_model *m) {
     free(b.d); return ok;
 }
 
+static int put_meta(buf *out, const p6m_model *m) {
+    buf b = {0};
+    uint32_t prof = m->profile ? m->profile : p6m_model_infer_profile(m);
+    uint8_t src[128] = {0};
+    memcpy(src, m->source, sizeof src < sizeof m->source ? sizeof src : sizeof m->source);
+    int ok = bput(&b, "MET1", 4) && bu32(&b, prof) && bu32(&b, m->opt_flags) &&
+             bput(&b, src, 128) && bu32(&b, 0);
+    if (ok) ok = bput(out, b.d, b.n);
+    free(b.d); return ok;
+}
+
 typedef struct { uint32_t type, id, flags, offset, size, crc, ver, res; } ent;
 
 int p6m_model_save(const p6m_model *m, uint8_t **out, size_t *outlen, char *err, size_t errlen) {
@@ -177,7 +225,7 @@ int p6m_model_save(const p6m_model *m, uint8_t **out, size_t *outlen, char *err,
     if (!e) { if (err) snprintf(err, errlen, "sin memoria"); return -1; }
     uint32_t ne = 0;
     buf body = {0};
-    size_t hdr_space = 16 + 32 * (size_t)(4 + m->ntex);
+    size_t hdr_space = 16 + 32 * (size_t)(7 + m->ntex);
     uint8_t *zero = calloc(1, hdr_space);
     if (!zero || !bput(&body, zero, hdr_space)) { free(zero); free(e); free(body.d); if (err) snprintf(err, errlen, "sin memoria"); return -1; }
     free(zero);
@@ -203,11 +251,12 @@ int p6m_model_save(const p6m_model *m, uint8_t **out, size_t *outlen, char *err,
     if (m->nmorph) ADD_BLK(P6M_BLK_MORPH, 0, put_morph);
     if (m->nbones) ADD_BLK(P6M_BLK_SKEL, 0, put_skel);
     if (m->nanims) ADD_BLK(P6M_BLK_ANIM, 0, put_anim);
+    if (m->profile || m->opt_flags || m->source[0]) ADD_BLK(P6M_BLK_META, 0, put_meta);
 #undef ADD_BLK
     uint8_t *d = body.d;
     memcpy(d, P6M_MAGIC, 4);
     d[4] = (uint8_t)P6M_VERSION; d[5] = d[6] = d[7] = 0;
-    uint32_t n = ne, fl = 0;
+    uint32_t n = ne, fl = p6m_model_infer_flags(m);
     memcpy(d + 8, &n, 4); memcpy(d + 12, &fl, 4);
     for (uint32_t i = 0; i < ne; i++) {
         ent *q = &e[i]; uint8_t *p = d + 16 + 32 * (size_t)i;
@@ -320,7 +369,8 @@ static int get_tex(const uint8_t *d, size_t n, p6m_model *m, char *err, size_t e
 }
 
 static int get_morph(const uint8_t *d, size_t n, p6m_model *m, char *err, size_t errlen) {
-    if (n < 28 || memcmp(d, "MOR1", 4)) { snprintf(err, errlen, "MORPH: firma"); return -1; }
+    int mor2 = (n >= 4 && !memcmp(d, "MOR2", 4));
+    if (n < 28 || !(mor2 || !memcmp(d, "MOR1", 4))) { snprintf(err, errlen, "MORPH: firma"); return -1; }
     uint32_t nv = r32(d + 4), nc = r32(d + 8);
     if (nv != m->nv || nc > 256) { snprintf(err, errlen, "MORPH: cuenta"); return -1; }
     m->part[0] = r32(d + 12); m->part[1] = r32(d + 16); m->part[2] = r32(d + 20);
@@ -328,20 +378,48 @@ static int get_morph(const uint8_t *d, size_t n, p6m_model *m, char *err, size_t
     if (nc && !m->morph) { snprintf(err, errlen, "MORPH: sin memoria"); return -1; }
     size_t at = 28;
     for (uint32_t i = 0; i < nc; i++) {
-        if (at + 40 > n) { snprintf(err, errlen, "MORPH: corto"); return -1; }
+        size_t hdr = mor2 ? 44 : 40;
+        if (at + hdr > n) { snprintf(err, errlen, "MORPH: corto"); return -1; }
         p6m_morph_chan *c = &m->morph[i];
-        memcpy(c->name, d + at, 32); c->name[31] = 0; c->count = r32(d + at + 32);
-        at += 40;
-        if (c->count > nv || at + (uint64_t)c->count * 16 > n) { snprintf(err, errlen, "MORPH: datos"); return -1; }
+        m->nmorph = i + 1;
+        memcpy(c->name, d + at, 32); c->name[31] = 0;
+        c->count = r32(d + at + 32);
+        if (mor2) {
+            c->flags = r32(d + at + 36);
+            c->weight = rf32(d + at + 40);
+        } else {
+            c->flags = P6M_MORPH_POS;
+            c->weight = 0.0f;
+        }
+        at += hdr;
+        if (c->flags & ~(uint32_t)(P6M_MORPH_POS | P6M_MORPH_NRM | P6M_MORPH_UV)) {
+            snprintf(err, errlen, "MORPH: flags 0x%x", c->flags); return -1;
+        }
+        size_t rec = 16 + ((c->flags & P6M_MORPH_NRM) ? 12 : 0) + ((c->flags & P6M_MORPH_UV) ? 8 : 0);
+        if (c->count > nv || at + (uint64_t)c->count * rec > n) { snprintf(err, errlen, "MORPH: datos"); return -1; }
         c->vidx = malloc((size_t)c->count * sizeof(uint32_t));
         c->dv = malloc((size_t)c->count * 3 * sizeof(float));
-        if (c->count && (!c->vidx || !c->dv)) { snprintf(err, errlen, "MORPH: sin memoria"); return -1; }
-        for (uint32_t k = 0; k < c->count; k++, at += 16) {
-            c->vidx[k] = r32(d + at);
-            if (c->vidx[k] >= nv) { snprintf(err, errlen, "MORPH: indice"); return -1; }
-            c->dv[3*k] = rf32(d + at + 4); c->dv[3*k+1] = rf32(d + at + 8); c->dv[3*k+2] = rf32(d + at + 12);
+        if (c->flags & P6M_MORPH_NRM) c->dnv = malloc((size_t)c->count * 3 * sizeof(float));
+        if (c->flags & P6M_MORPH_UV) c->duv = malloc((size_t)c->count * 2 * sizeof(float));
+        if (c->count && (!c->vidx || !c->dv ||
+            ((c->flags & P6M_MORPH_NRM) && !c->dnv) || ((c->flags & P6M_MORPH_UV) && !c->duv))) {
+            snprintf(err, errlen, "MORPH: sin memoria"); return -1;
         }
-        m->nmorph++;
+        for (uint32_t k = 0; k < c->count; k++, at += rec) {
+            const uint8_t *q = d + at;
+            c->vidx[k] = r32(q);
+            if (c->vidx[k] >= nv) { snprintf(err, errlen, "MORPH: indice"); return -1; }
+            for (int v = 0; v < 3; v++) c->dv[3*k+v] = rf32(q + 4 + 4*v);
+            q += 16;
+            if (c->flags & P6M_MORPH_NRM) {
+                for (int v = 0; v < 3; v++) c->dnv[3*k+v] = rf32(q + 4*v);
+                q += 12;
+            }
+            if (c->flags & P6M_MORPH_UV) {
+                for (int v = 0; v < 2; v++) c->duv[2*k+v] = rf32(q + 4*v);
+            }
+        }
+        if (!(c->flags & P6M_MORPH_POS)) c->flags |= P6M_MORPH_POS;
     }
     return 0;
 }
@@ -362,6 +440,15 @@ static int get_skel(const uint8_t *d, size_t n, p6m_model *m, char *err, size_t 
         for (int k = 0; k < 16; k++) b->inv_bind[k] = rf32(q + 80 + 4*k);
         if (b->parent != 0xFFFFFFFFu && b->parent >= nb) { snprintf(err, errlen, "SKEL: padre fuera"); return -1; }
     }
+    return 0;
+}
+
+static int get_meta(const uint8_t *d, size_t n, p6m_model *m, char *err, size_t errlen) {
+    if (n < 144 || memcmp(d, "MET1", 4)) { snprintf(err, errlen, "META: firma/tamano"); return -1; }
+    m->profile = r32(d + 4);
+    m->opt_flags = r32(d + 8);
+    memcpy(m->source, d + 12, 128);
+    m->source[127] = 0;
     return 0;
 }
 
@@ -406,6 +493,7 @@ int p6m_model_load(const uint8_t *data, size_t len, p6m_model *m, char *err, siz
     if (!data || len < 16 || memcmp(data, P6M_MAGIC, 4) || r32(data + 4) != P6M_VERSION) {
         if (err) snprintf(err, errlen, "P6M: cabecera invalida"); return -1;
     }
+    m->hdr_flags = r32(data + 12);
     uint32_t nb = r32(data + 8);
     if (nb > 1024 || 16 + (uint64_t)nb * 32 > len) { if (err) snprintf(err, errlen, "P6M: indice invalido"); return -1; }
     for (uint32_t i = 0; i < nb; i++) {
@@ -420,6 +508,7 @@ int p6m_model_load(const uint8_t *data, size_t len, p6m_model *m, char *err, siz
         else if (type == P6M_BLK_MORPH) r = get_morph(data + off, sz, m, err, errlen);
         else if (type == P6M_BLK_SKEL) r = get_skel(data + off, sz, m, err, errlen);
         else if (type == P6M_BLK_ANIM) r = get_anim(data + off, sz, m, err, errlen);
+        else if (type == P6M_BLK_META) r = get_meta(data + off, sz, m, err, errlen);
         if (r != 0) { p6m_model_free(m); return -1; }
     }
     if (m->nsec && !m->nmats) { p6m_mat def; p6m_mat_default(&def); strcpy(def.name, "default"); m->mats = malloc(sizeof def); if (m->mats) { m->mats[0] = def; m->nmats = 1; } }
@@ -443,7 +532,7 @@ int p6m_file_load(const char *path, p6m_model *m, char *err, size_t errlen) {
     if (!d) { if (err) snprintf(err, errlen, "no puedo abrir %s", path); return -1; }
     int r = p6m_model_load(d, n, m, err, errlen);
     free(d);
-    if (r == 0) snprintf(m->source, sizeof m->source, "%s", path);
+    if (r == 0 && !m->source[0]) snprintf(m->source, sizeof m->source, "%s", path);
     return r;
 }
 

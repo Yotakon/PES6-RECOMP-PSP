@@ -15,7 +15,32 @@
 #define P6M_VERSION 1u
 
 enum { P6M_BLK_GEOM = 1, P6M_BLK_MATL = 2, P6M_BLK_TEX = 3, P6M_BLK_MORPH = 4,
-       P6M_BLK_SKEL = 5, P6M_BLK_ANIM = 6 };
+       P6M_BLK_SKEL = 5, P6M_BLK_ANIM = 6, P6M_BLK_META = 7 };
+
+/* Perfiles: SIMPLE = pieza rigida ligera (GEOM, MATA/MATL/TEX/MORPH opcionales,
+ * 1 seccion, sin huesos/pesos/anim); FULL = modelo completo (multiples secciones,
+ * node/cat, materiales, texturas, morphs, esqueleto, skin y animaciones). */
+enum { P6M_PROFILE_AUTO = 0, P6M_PROFILE_SIMPLE = 1, P6M_PROFILE_FULL = 2 };
+
+/* Flags de cabecera (offset 12 del contenedor): resumen derivado de los bloques. */
+enum { P6M_HDR_RIGID      = 1u << 0,
+       P6M_HDR_SKINNED    = 1u << 1,
+       P6M_HDR_MULTI_PART = 1u << 2,
+       P6M_HDR_TEXTURED   = 1u << 3,
+       P6M_HDR_MORPH      = 1u << 4,
+       P6M_HDR_ANIM       = 1u << 5,
+       P6M_HDR_OPTIMIZED  = 1u << 6 };
+
+/* Metadatos de optimizacion (bloque META); informativos, no alteran el binario. */
+enum { P6M_OPT_DEDUP_VERTS = 1u << 0,
+       P6M_OPT_SORT_BY_MAT  = 1u << 1,
+       P6M_OPT_LOD_DECIMATED = 1u << 2 };
+
+/* Canales opcionales de un morph/blendshape (MOR2). Posicion siempre presente;
+ * normales y UVs opcionales por canal. */
+enum { P6M_MORPH_POS = 1u << 0,
+       P6M_MORPH_NRM = 1u << 1,
+       P6M_MORPH_UV  = 1u << 2 };
 
 typedef struct {
     uint32_t node, cat, mat, first_index, index_count, flags, src34, src40;
@@ -39,10 +64,14 @@ typedef struct {
 } p6m_tex;
 
 typedef struct {
-    char name[32];
-    uint32_t count;
-    uint32_t *vidx;
-    float *dv;                      /* count * 3 */
+    char name[32];                  /* nombre/ID del morph target */
+    uint32_t count;                 /* entradas dispersas (<= nv) */
+    uint32_t flags;                 /* P6M_MORPH_*: canales con delta */
+    float weight;                   /* peso inicial 0..1 */
+    uint32_t *vidx;                 /* count indices a la malla base */
+    float *dv;                      /* count * 3 delta de posicion */
+    float *dnv;                     /* count * 3 delta de normal (si NRM) o NULL */
+    float *duv;                     /* count * 2 delta de UV (si UV) o NULL */
 } p6m_morph_chan;
 
 typedef struct {
@@ -91,11 +120,17 @@ typedef struct {
     uint32_t nanims;
     p6m_anim *anims;
 
+    uint32_t hdr_flags;             /* flags leidos de la cabecera (0 si no habia) */
+    uint32_t profile;               /* P6M_PROFILE_* (AUTO = inferir) */
+    uint32_t opt_flags;             /* P6M_OPT_* informativos (bloque META) */
     char source[128];               /* ruta o nombre original, informativo */
 } p6m_model;
 
 void p6m_model_init(p6m_model *m);
 void p6m_model_free(p6m_model *m);
+/* Perfil y flags derivados del contenido actual del modelo canonico. */
+uint32_t p6m_model_infer_profile(const p6m_model *m);
+uint32_t p6m_model_infer_flags(const p6m_model *m);
 
 /* Lee/escribe el contenedor P6M v1. 0 = bien, -1 = error con motivo en err. */
 int p6m_model_load(const uint8_t *data, size_t len, p6m_model *m, char *err, size_t errlen);

@@ -23,6 +23,7 @@ mods/
 
 # === Build artifacts ===
 build/
+tmp/
 out/
 *.o
 *.a

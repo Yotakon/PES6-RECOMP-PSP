@@ -1,5 +1,6 @@
-/* PES6PORT — importadores a p6m_model: P6M, P6M1/P6MF (migracion), OBJ, glTF/GLB. */
+/* PES6PORT — importadores a p6m_model: P6M, P6M1/P6MF, P6M2, OBJ, glTF/GLB. */
 #include "p6m.h"
+#include "p6m_import.h"
 
 #include "png.h"
 
@@ -162,6 +163,8 @@ static void import_morph_file(const char *path, p6m_model *m) {
                 p6m_morph_chan *c = &m->morph[m->nmorph];
                 snprintf(c->name, sizeof c->name, "gesture_%u", t);
                 c->count = cnt;
+                c->flags = P6M_MORPH_POS;
+                c->weight = 0.0f;
                 c->vidx = malloc((size_t)cnt * 4); c->dv = malloc((size_t)cnt * 12);
                 if (cnt && (!c->vidx || !c->dv)) { free(d); return; }
                 for (uint32_t k = 0; k < cnt; k++, at += 16) {
@@ -688,27 +691,157 @@ static int parse_gltf(const uint8_t *data, size_t len, const char *path, p6m_mod
     return 0;
 }
 
-/* ---- despacho ---------------------------------------------------------------- */
-int p6m_import_file(const char *path, p6m_model *m, char *err, size_t errlen) {
+/* ---- P6M2 (P6PAK, migracion) ------------------------------------------------ */
+static int import_p6m2(const uint8_t *d, size_t len, p6m_model *m, char *err, size_t errlen) {
+    if (len < 32 || memcmp(d, "P6M2", 4)) { snprintf(err, errlen, "P6M2: firma"); return -1; }
+    uint32_t ver = le32(d + 4), nv = le32(d + 8), nt = le32(d + 12), ns = le32(d + 16);
+    if (ver != 1) { snprintf(err, errlen, "P6M2: version %u", ver); return -1; }
+    uint64_t need = 32ull + (uint64_t)nv * 48 + (uint64_t)nt * 12 + (uint64_t)ns * 32;
+    if (nv > 2000000 || nt > 4000000 || ns > 1000000 || need > len) {
+        snprintf(err, errlen, "P6M2: tamano"); return -1;
+    }
+    p6m_model_init(m);
+    m->nv = nv; m->nt = nt; m->nsec = ns;
+    m->pos = malloc((size_t)nv * 12); m->nrm = malloc((size_t)nv * 12);
+    m->uv = malloc((size_t)nv * 8); m->rgba = malloc((size_t)nv * 4);
+    m->joints = calloc((size_t)nv, 4); m->weights = calloc((size_t)nv, 4);
+    m->idx = malloc((size_t)nt * 12); m->sec = calloc(ns ? ns : 1, sizeof(p6m_section));
+    if ((nv && (!m->pos || !m->nrm || !m->uv || !m->rgba || !m->joints || !m->weights)) ||
+        (nt && !m->idx) || !m->sec) {
+        p6m_model_free(m); snprintf(err, errlen, "sin memoria"); return -1;
+    }
+    size_t at = 32;
+    for (uint32_t i = 0; i < nv; i++, at += 48) {
+        const uint8_t *q = d + at;
+        for (int k = 0; k < 3; k++) { float f; memcpy(&f, q + 4 * k, 4); m->pos[3*i + k] = f; }
+        for (int k = 0; k < 3; k++) { float f; memcpy(&f, q + 12 + 4 * k, 4); m->nrm[3*i + k] = f; }
+        for (int k = 0; k < 2; k++) { float f; memcpy(&f, q + 24 + 4 * k, 4); m->uv[2*i + k] = f; }
+        memcpy(m->rgba + 4ull * i, q + 32, 4);
+        memcpy(m->joints + 4ull * i, q + 36, 4);
+        memcpy(m->weights + 4ull * i, q + 40, 4);
+    }
+    for (uint32_t i = 0; i < nt * 3; i++, at += 4) {
+        m->idx[i] = le32(d + at);
+        if (m->idx[i] >= nv) { snprintf(err, errlen, "P6M2: indice fuera"); p6m_model_free(m); return -1; }
+    }
+    /* Materiales: uno por tex_id unico de P6M2; la textura P6TX se resuelve al
+     * integrar el pack P6PAK (aqui queda su id PS2 en el nombre). */
+    for (uint32_t i = 0; i < ns; i++, at += 32) {
+        const uint8_t *q = d + at;
+        p6m_section *s = &m->sec[i];
+        s->node = le32(q); s->cat = le32(q + 4);
+        uint32_t tex_id = le32(q + 8);
+        s->first_index = le32(q + 12); s->index_count = le32(q + 16);
+        s->flags = le32(q + 20); s->src34 = le32(q + 24); s->src40 = le32(q + 28);
+        uint32_t mat = 0;
+        int found = 0;
+        for (uint32_t k = 0; k < m->nmats; k++) {
+            uint32_t tid = 0;
+            sscanf(m->mats[k].name, "tex_%x", &tid);
+            if (tid == tex_id) { mat = k; found = 1; break; }
+        }
+        if (!found) {
+            p6m_mat mm; p6m_mat_default(&mm);
+            snprintf(mm.name, sizeof mm.name, "tex_%x", tex_id);
+            mm.tex = -1;
+            int idx = p6m_add_mat(m, &mm);
+            if (idx < 0) { snprintf(err, errlen, "P6M2: sin memoria"); p6m_model_free(m); return -1; }
+            mat = (uint32_t)idx;
+        }
+        s->mat = mat;
+        if (s->first_index + s->index_count > nt * 3) {
+            snprintf(err, errlen, "P6M2: seccion fuera de indices"); p6m_model_free(m); return -1;
+        }
+    }
+    if (!m->nmats) {
+        p6m_mat def; p6m_mat_default(&def); strcpy(def.name, "default");
+        p6m_add_mat(m, &def);
+    }
+    m->profile = (ns > 1 || le32(d + 24) > 0) ? P6M_PROFILE_FULL : P6M_PROFILE_SIMPLE;
+    return 0;
+}
+
+/* ---- registro / despacho modular -------------------------------------------- */
+static const p6m_importer_desc importers[] = {
+    { P6M_FMT_P6M,  "p6m"  },
+    { P6M_FMT_P6M1, "p6m1" },
+    { P6M_FMT_P6M2, "p6m2" },
+    { P6M_FMT_OBJ,  "obj"  },
+    { P6M_FMT_GLTF, "gltf" },
+    { P6M_FMT_GLB,  "glb"  },
+    { P6M_FMT_FBX,  "fbx"  },
+    { P6M_FMT_AUTO, NULL   }
+};
+const p6m_importer_desc *p6m_importers(void) { return importers; }
+const char *p6m_format_name(p6m_format fmt) {
+    for (const p6m_importer_desc *i = importers; i->name; i++) if (i->fmt == fmt) return i->name;
+    return "auto";
+}
+p6m_format p6m_format_by_name(const char *name) {
+    if (!name || !strcmp(name, "auto")) return P6M_FMT_AUTO;
+    for (const p6m_importer_desc *i = importers; i->name; i++)
+        if (!strcasecmp(i->name, name)) return i->fmt;
+    return P6M_FMT_AUTO;
+}
+p6m_format p6m_format_detect(const char *path, const uint8_t *d, size_t n) {
+    if (n >= 4 && d) {
+        if (!memcmp(d, "P6M ", 4)) return P6M_FMT_P6M;
+        if (!memcmp(d, "P6M1", 4)) return P6M_FMT_P6M1;
+        if (!memcmp(d, "P6M2", 4)) return P6M_FMT_P6M2;
+        if (!memcmp(d, "glTF", 4)) return P6M_FMT_GLTF;
+    }
+    if (n >= 4 && d && !memcmp(d, "P6M1", 4)) return P6M_FMT_P6M1;
+    const char *ext = path ? strrchr(path, '.') : NULL;
+    if (ext) {
+        if (!strcasecmp(ext, ".p6m")) return P6M_FMT_P6M;
+        if (!strcasecmp(ext, ".mesh")) return P6M_FMT_P6M1;
+        if (!strcasecmp(ext, ".p6m2")) return P6M_FMT_P6M2;
+        if (!strcasecmp(ext, ".obj")) return P6M_FMT_OBJ;
+        if (!strcasecmp(ext, ".gltf")) return P6M_FMT_GLTF;
+        if (!strcasecmp(ext, ".glb")) return P6M_FMT_GLB;
+        if (!strcasecmp(ext, ".fbx")) return P6M_FMT_FBX;
+    }
+    if (n >= 12 && d && !memcmp(d, "P6PK", 4)) return P6M_FMT_AUTO;
+    return P6M_FMT_AUTO;
+}
+
+static int import_dispatch(p6m_format fmt, const char *path, const uint8_t *d, size_t n,
+                           p6m_model *m, char *err, size_t errlen) {
+    switch (fmt) {
+    case P6M_FMT_P6M: return p6m_model_load(d, n, m, err, errlen);
+    case P6M_FMT_P6M1: {
+        int r = import_p6m1(d, n, m, err, errlen);
+        if (r == 0) import_morph_file(path, m);
+        return r;
+    }
+    case P6M_FMT_P6M2: return import_p6m2(d, n, m, err, errlen);
+    case P6M_FMT_OBJ: return parse_obj(path, m, err, errlen);
+    case P6M_FMT_GLTF:
+    case P6M_FMT_GLB: return parse_gltf(d, n, path, m, err, errlen);
+    case P6M_FMT_FBX:
+        snprintf(err, errlen, "FBX: pendiente (convierte a glTF/GLB u OBJ)");
+        return -1;
+    default:
+        snprintf(err, errlen, "formato no soportado");
+        return -1;
+    }
+}
+
+int p6m_import_file_as(const char *format, const char *path, p6m_model *m,
+                       char *err, size_t errlen) {
     size_t n = 0; uint8_t *d = read_file(path, &n);
     if (!d) { if (err) snprintf(err, errlen, "no puedo abrir %s", path); return -1; }
-    int r = -1;
-    if (n >= 4 && !memcmp(d, "P6M ", 4)) {
-        r = p6m_model_load(d, n, m, err, errlen);
-    } else if (n >= 4 && !memcmp(d, "P6M1", 4)) {
-        r = import_p6m1(d, n, m, err, errlen);
-        if (r == 0) import_morph_file(path, m);
-    } else if (n >= 4 && !memcmp(d, "glTF", 4)) {
-        r = parse_gltf(d, n, path, m, err, errlen);
-    } else {
-        const char *ext = strrchr(path, '.');
-        if (ext && !strcasecmp(ext, ".gltf")) r = parse_gltf(d, n, path, m, err, errlen);
-        else if (ext && !strcasecmp(ext, ".obj")) r = parse_obj(path, m, err, errlen);
-        else if (ext && !strcasecmp(ext, ".fbx")) { snprintf(err, errlen, "FBX: pendiente (convierte a glTF/GLB u OBJ)"); r = -1; }
-        else if (ext && (!strcasecmp(ext, ".glb") || !strcasecmp(ext, ".p6m"))) { snprintf(err, errlen, "formato no reconocido"); r = -1; }
-        else { snprintf(err, errlen, "formato no soportado"); r = -1; }
-    }
+    p6m_format fmt = p6m_format_by_name(format);
+    if (fmt == P6M_FMT_AUTO) fmt = p6m_format_detect(path, d, n);
+    int r = import_dispatch(fmt, path, d, n, m, err, errlen);
     free(d);
-    if (r == 0) snprintf(m->source, sizeof m->source, "%s", path);
+    if (r == 0) {
+        if (!m->source[0]) snprintf(m->source, sizeof m->source, "%s", path);
+        if (!m->profile) m->profile = p6m_model_infer_profile(m);
+    }
     return r;
+}
+
+int p6m_import_file(const char *path, p6m_model *m, char *err, size_t errlen) {
+    return p6m_import_file_as("auto", path, m, err, errlen);
 }
