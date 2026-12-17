@@ -264,7 +264,8 @@ Perfil inferido: `FULL` si hay huesos, pesos activos, animaciones o `nsec > 1`; 
    pos/nrm/uv del layout).
 3. **Agrupación**: secciones por material/textura para minimizar cambios de estado en el GE;
    conservar `node/cat` del origen (trozos/variantes excluyentes de cuerpo o ranuras de
-   estadio).
+   estadio). En runtime (`p6mesh.c`/Vulkan, `docs/70`) los lotes estáticos se agrupan por
+   textura+estado, se ordenan por estado y se guardan una vez en buffers fijos indexados.
 4. **Indexado/duplicados**: deduplicar vértices idénticos (`P6M_OPT_DEDUP_VERTS`) manteniendo
    índices `< nv`; opcionalmente decimar con QEM y registrar `P6M_OPT_LOD_DECIMATED`.
 5. **Límites reales del runtime**: `pes6_ge_mesh` admite 1 textura por primitiva, pesos u8

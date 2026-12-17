@@ -1,8 +1,9 @@
 /* PES6PORT -- puente P6M -> mallas del GE para estadios nativos (docs/58, docs/P6M_FORMAT.md).
  *
  * Carga `stadium_XX_slotNN.p6m` del indice assets.c y los convierte a pes6_ge_mesh
- * (GEOM+MATL+TEX embebidos), listos para el rasterizador nativo (ge.c). Se selecciona
- * un estadio por indice PS2; el GE lo dibuja en la escena 3D con la camara del juego.
+ * (GEOM+MATL+TEX embebidos), agrupados por textura+estado de dibujo y con uid estable para
+ * que el GE los guarde una vez en buffers fijos (Vulkan). Se selecciona un estadio por
+ * indice PS2; el GE lo dibuja en la escena 3D con la camara del juego.
  */
 #ifndef PES6_P6MESH_H
 #define PES6_P6MESH_H

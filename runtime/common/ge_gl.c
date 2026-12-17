@@ -924,6 +924,8 @@ static int gl_capture_full(const char *path, uint32_t addr) {
     return 0;
 }
 
+static void gl_p6m_extra(FILE *f, uint64_t frames) { (void)f; (void)frames; }
+
 static void gl_report(FILE *f) {
     if (G.on)
     {

@@ -1505,3 +1505,13 @@ en español y entendible para quien juega.
   de 1 tri) lejos de su chunk y dentro del centro del campo (`--keep-isolated` los conserva):
   slot 08 queda en 7 841 v / 4 226 tri, `p6m validate` PASS y `p6_verify` PASS con WARNING
   (solo falta 0x2752). Doc `docs/69`.
+
+- **P6M lotes fijos en Vulkan (17/12):** `p6mesh.c` agrupa secciones por textura+estado (no solo
+  material), comparte texturas/hash una vez por archivo y ordena lotes por estado; cada lote
+  lleva `uid` unico. `ge.c`/`ge_vk.c` reutilizan la ruta de mallas fijas en modo 1 (matriz de
+  camara en el bloque, `vkCmdDrawIndexed` indexado, sin transformar/subir vertices por cuadro);
+  atlas P6M usa `tex_hash` sin rehash. Flags `PES6_P6M_BATCH=0` y `PES6_P6M_FIXED=0`; log cada
+  5 s `[p6m] ms/cuadro CPU escena, fijas GPU reutilizadas/nuevas, fallback CPU (flag/xf/buffer/
+  otros) y binds VK`. Doc `docs/70-p6m-lotes-fijos-vulkan.md`. Host: sintaxis `ge.c` OK
+  (VK/GL/software), harness ASAN estadio 2 = 31 mallas/200 secciones usadas/4 960 tri/31 tex.
+  Pendiente: prueba A/B real en emulador/telefono con `[p6m]`.

@@ -1,7 +1,10 @@
 /* PES6PORT -- puente P6M -> pes6_ge_mesh para estadios nativos (docs/58, docs/P6M_FORMAT.md).
  *
  * Carga `stadium_XX_slotNN.p6m` desde el indice assets.c (GEOM+MATL+TEX+MORPH en un unico
- * contenedor P6M), agrupa secciones por material y crea una pes6_ge_mesh por grupo. */
+ * contenedor P6M). Agrupa secciones por textura + estado de dibujo (no por material: dos
+ * materiales con la misma textura comparten un lote), reutiliza la textura decodificada entre
+ * lotes y ordena los lotes por estado para reducir binds/cambios de estado en la GE. Cada lote
+ * lleva un uid estable para que Vulkan lo guarde una vez en sus buffers fijos. */
 #include "p6mesh.h"
 
 #include "assets.h"
@@ -48,13 +51,10 @@ static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line) {
 static int rx_texture_black(const p6m_tex *t) {
     if (!t || !t->data || t->w <= 0 || t->h <= 0) return 1;
     const size_t n = (size_t)t->w * (size_t)t->h;
-    uint32_t max_a = 0;
     for (size_t i = 0; i < n; i++) {
         const uint8_t *q = t->data + i * 4;
         if (q[0] | q[1] | q[2]) return 0;
-        if (q[3] > max_a) max_a = q[3];
     }
-    (void)max_a;
     return 1;
 }
 
@@ -81,8 +81,43 @@ static uint32_t *rx_texture_px(const p6m_tex *t, int *w, int *h) {
     return px;
 }
 
+/* Textura YA decodificada una vez por archivo/indice de TEX, y compartida por todos los lotes
+ * que la usan. El hash se calcula una sola vez al cargar: la GE lo usa como identidad de
+ * contenido y evita rehacer tex_hash(48 muestras) en cada lote y cada cuadro. */
 typedef struct {
-    uint32_t mat;
+    int loaded, ok, added, w, h, semi, line;
+    uint32_t *px;
+    uint32_t hash;
+} tex_info;
+
+static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k) {
+    tex_info *t = &ti[k];
+    if (t->loaded) return t->ok;
+    t->loaded = 1;
+    t->ok = 0;
+    if (k >= M->ntex) return 0;
+    const p6m_tex *tx = &M->tex[k];
+    if (rx_texture_black(tx) || rx_texture_alpha_only(tx)) return 0;
+    int w = 1, h = 1;
+    uint32_t *px = rx_texture_px(tx, &w, &h);
+    if (!px) return 0;
+    alpha_kind(px, w, h, &t->semi, &t->line);
+    uint64_t hs = 1469598103934665603ull;
+    const uint8_t *b = (const uint8_t *)px;
+    const size_t nb = (size_t)w * (size_t)h * 4;
+    for (size_t i = 0; i < nb; i++) { hs ^= b[i]; hs *= 1099511628211ull; }
+    t->hash = (uint32_t)(hs ^ (hs >> 32));
+    if (!t->hash) t->hash = 1;
+    t->px = px;
+    t->w = w; t->h = h;
+    t->ok = 1;
+    return 1;
+}
+
+typedef struct {
+    uint32_t ti;        /* indice de TEX en el modelo */
+    uint32_t tid;       /* nombre tex_XXXX del material (informativo) */
+    int blend;          /* mat.blend */
     uint32_t *idx;
     uint32_t n, cap;
 } group;
@@ -93,8 +128,29 @@ static uint32_t mat_tex_id(const p6m_mat *mt) {
     return 0;
 }
 
-/* Carga una malla P6M de estadio, agrupa secciones por material y crea una
- * pes6_ge_mesh por grupo con textura. Devuelve cuantas mallas anyadio. */
+/* Orden de dibujo: opacas, luego mezcla, luego decales de suelo; dentro de cada grupo, el mismo
+ * estado de pipeline (mezcla/bilinear/alfa) y la misma textura quedan contiguos. */
+static int mesh_draw_order(const pes6_ge_mesh *m) {
+    return m->ground_decal ? 2 : (m->blend ? 1 : 0);
+}
+
+static int mesh_cmp(const void *a, const void *b) {
+    const pes6_ge_mesh *x = (const pes6_ge_mesh *)a, *y = (const pes6_ge_mesh *)b;
+    int k;
+    if ((k = mesh_draw_order(x) - mesh_draw_order(y)) != 0) return k;
+    if ((k = x->blend - y->blend) != 0) return k;
+    if ((k = x->ground_decal - y->ground_decal) != 0) return k;
+    if ((k = x->line_layer - y->line_layer) != 0) return k;
+    if ((k = x->atest_ref - y->atest_ref) != 0) return k;
+    if ((k = x->bilinear - y->bilinear) != 0) return k;
+    if ((k = x->tw - y->tw) != 0) return k;
+    if ((k = x->th - y->th) != 0) return k;
+    const uintptr_t px = (uintptr_t)x->px, py = (uintptr_t)y->px;
+    return px < py ? -1 : px > py ? 1 : 0;
+}
+
+/* Carga una malla P6M de estadio, agrupa secciones por textura+estado y crea una
+ * pes6_ge_mesh por grupo. Devuelve cuantas mallas anyadio. */
 static int add_mesh(p6mesh_set *s, const char *path, int slot) {
     p6m_model M;
     char err[128] = "";
@@ -120,16 +176,48 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
         if ((col[i] & 0x00FFFFFFu) == 0) col[i] = 0xFFFFFFFFu;  /* luz 0 = decal sin luz */
     }
     group *gr = NULL; int ngr = 0, capgr = 0;
+    uint8_t *mat_state = NULL;            /* 0 desconocido, 1 omitido, 2 valido */
+    uint32_t *mat_ti = NULL, *mat_tid = NULL;
+    uint8_t *mat_blend = NULL;
+    tex_info *ti_inf = NULL;
+    if (M.nmats) {
+        mat_state = (uint8_t *)calloc(M.nmats, 1);
+        mat_ti = (uint32_t *)calloc(M.nmats, sizeof *mat_ti);
+        mat_tid = (uint32_t *)calloc(M.nmats, sizeof *mat_tid);
+        mat_blend = (uint8_t *)calloc(M.nmats, 1);
+    }
+    if (M.ntex) ti_inf = (tex_info *)calloc(M.ntex, sizeof *ti_inf);
+    if ((M.nmats && (!mat_state || !mat_ti || !mat_tid || !mat_blend)) || (M.ntex && !ti_inf)) {
+        free(v); free(col); free(gr); free(mat_state); free(mat_ti); free(mat_tid); free(mat_blend); free(ti_inf);
+        p6m_model_free(&M);
+        return 0;
+    }
     int nsec = 0;
     for (uint32_t k = 0; k < ns; k++) {
         const p6m_section *sec = &M.sec[k];
         if (sec->flags & 1u) continue;             /* sombra/decal transparente: sin mezcla alfa */
-        if (sec->mat >= M.nmats) continue;
+        if (sec->mat >= M.nmats || !M.mats) continue;
         if ((uint64_t)sec->first_index + sec->index_count > (uint64_t)nt * 3) continue;
         uint32_t ec = sec->index_count - sec->index_count % 3;
         if (ec < 3) continue;
+        if (!mat_state[sec->mat]) {
+            mat_state[sec->mat] = 1;               /* omitido hasta comprobar textura */
+            const p6m_mat *mt = &M.mats[sec->mat];
+            const uint32_t tid = mat_tex_id(mt);
+            if ((tid & 0x00FFFFFFu) == 0x2718u) continue;   /* cielo */
+            const int ti = mt->tex;
+            if (ti < 0 || (uint32_t)ti >= M.ntex || !ti_inf) continue;
+            if (!tex_info_get(&M, ti_inf, (uint32_t)ti)) continue;
+            mat_ti[sec->mat] = (uint32_t)ti;
+            mat_tid[sec->mat] = tid;
+            mat_blend[sec->mat] = mt->blend ? 1 : 0;
+            mat_state[sec->mat] = 2;
+        }
+        if (mat_state[sec->mat] != 2) continue;
+        const uint32_t ti = mat_ti[sec->mat];
+        const int blend = mat_blend[sec->mat];
         int g = 0;
-        while (g < ngr && gr[g].mat != sec->mat) g++;
+        while (g < ngr && (gr[g].ti != ti || gr[g].blend != blend)) g++;
         if (g == ngr) {
             if (ngr == capgr) {
                 int c = capgr ? capgr * 2 : 16;
@@ -137,7 +225,8 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
                 if (!q) break;
                 gr = q; capgr = c;
             }
-            gr[ngr].mat = sec->mat; gr[ngr].idx = NULL; gr[ngr].n = gr[ngr].cap = 0;
+            memset(&gr[ngr], 0, sizeof gr[ngr]);
+            gr[ngr].ti = ti; gr[ngr].tid = mat_tid[sec->mat]; gr[ngr].blend = blend;
             ngr++;
         }
         group *q = &gr[g];
@@ -152,69 +241,87 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
         q->n += ec;
         nsec++;
     }
-    if (!ngr) { free(v); free(col); free(gr); p6m_model_free(&M); return 0; }
-    if (!push_ptr((void ***)&s->vv, &s->nvv, &s->capv, v)) { free(v); free(col); free(gr); p6m_model_free(&M); return 0; }
-    if (!push_ptr((void ***)&s->colv, &s->ncol, &s->capcol, col)) { free(col); free(gr); p6m_model_free(&M); return 0; }
-    int added = 0;
-    for (int g = 0; g < ngr; g++) {
-        if (!gr[g].idx || !gr[g].n) { free(gr[g].idx); continue; }
-        const p6m_mat *mt = &M.mats[gr[g].mat];
-        const uint32_t tid = mat_tex_id(mt);
-        if ((tid & 0x00FFFFFFu) == 0x2718u) { free(gr[g].idx); continue; }   /* cielo */
-        int ti = mt->tex;
-        if (ti < 0 || (uint32_t)ti >= M.ntex) { free(gr[g].idx); continue; }
-        const p6m_tex *tx = &M.tex[ti];
-        if (rx_texture_black(tx) || rx_texture_alpha_only(tx)) { free(gr[g].idx); continue; }
-        int tw = 1, th = 1;
-        uint32_t *px = rx_texture_px(tx, &tw, &th);
-        if (!px) { free(gr[g].idx); continue; }
-        if (s->n == s->cap) {
-            int c = s->cap ? s->cap * 2 : 16;
-            pes6_ge_mesh *nm = (pes6_ge_mesh *)realloc(s->m, (size_t)c * sizeof *nm);
-            if (!nm) { free(gr[g].idx); free(px); continue; }
-            s->m = nm; s->cap = c;
-        }
-        if (!push_ptr((void ***)&s->idxv, &s->nidx, &s->capidx, gr[g].idx)) {
-            free(gr[g].idx); free(px); continue;
-        }
-        struct p6mesh_tex *nts = (struct p6mesh_tex *)realloc(s->texs, (size_t)(s->ntexs + 1) * sizeof *nts);
-        if (nts) {
-            s->texs = nts;
-            s->texs[s->ntexs].id = tid ? tid : (uint32_t)ti;
-            s->texs[s->ntexs].px = px;
-            s->texs[s->ntexs].w = tw;
-            s->texs[s->ntexs].h = th;
-            s->ntexs++;
-        }
-        pes6_ge_mesh *m = &s->m[s->n++];
-        memset(m, 0, sizeof *m);
-        m->v = v; m->col = col; m->nv = nv;
-        m->idx = gr[g].idx; m->nt = gr[g].n / 3;
-        m->px = px; m->tw = tw; m->th = th;
-        m->scale = 1.0f;
-        m->game_uv = 0;
-        m->atest_ref = 1;                 /* solo descarta alfa 0 (lineas, recortes, publico) */
-        int semi = 0, line = 0;
-        alpha_kind(px, tw, th, &semi, &line);
-        m->blend = mt->blend ? 1 : (semi || line);
-        m->line_layer = line;
-        m->bilinear = 1;
-        int ground = 1;
-        for (uint32_t q = 0; q < gr[g].n; q++) {
-            const uint32_t vi = gr[g].idx[q];
-            if (vi < nv && fabsf(v[(size_t)vi * 8 + 1]) > 0.02f) { ground = 0; break; }
-        }
-        m->ground_decal = ground && (semi || line);
-        s->ntris += (int)m->nt;
-        added++;
-    }
     s->nsections += nsec;
-    free(gr);
-    p6m_model_free(&M);
-    if (!added) {
-        s->nvv--; s->ncol--;
-        free(v); free(col);
+
+    int valid_gr = 0;
+    for (int g = 0; g < ngr; g++) if (gr[g].idx && gr[g].n >= 3) valid_gr++;
+    int added = 0;
+    int pushed_v = 0, pushed_col = 0;
+    if (valid_gr) {
+        if (!push_ptr((void ***)&s->vv, &s->nvv, &s->capv, v)) goto done;
+        pushed_v = 1;
+        if (!push_ptr((void ***)&s->colv, &s->ncol, &s->capcol, col)) {
+            s->nvv--; pushed_v = 0;
+            goto done;
+        }
+        pushed_col = 1;
+        for (int g = 0; g < ngr; g++) {
+            if (!gr[g].idx || gr[g].n < 3) { free(gr[g].idx); gr[g].idx = NULL; continue; }
+            tex_info *ti = &ti_inf[gr[g].ti];
+            if (!ti->ok || !ti->px) { free(gr[g].idx); gr[g].idx = NULL; continue; }
+            if (s->n == s->cap) {
+                int c = s->cap ? s->cap * 2 : 16;
+                pes6_ge_mesh *nm = (pes6_ge_mesh *)realloc(s->m, (size_t)c * sizeof *nm);
+                if (!nm) { free(gr[g].idx); gr[g].idx = NULL; continue; }
+                s->m = nm; s->cap = c;
+            }
+            struct p6mesh_tex *nts = s->texs;
+            if (!ti->added) {
+                nts = (struct p6mesh_tex *)realloc(s->texs, (size_t)(s->ntexs + 1) * sizeof *nts);
+                if (!nts) { free(gr[g].idx); gr[g].idx = NULL; continue; }
+                s->texs = nts;
+            }
+            if (!push_ptr((void ***)&s->idxv, &s->nidx, &s->capidx, gr[g].idx)) {
+                free(gr[g].idx); gr[g].idx = NULL; continue;
+            }
+            if (!ti->added) {
+                s->texs[s->ntexs].id = gr[g].tid ? gr[g].tid : gr[g].ti;
+                s->texs[s->ntexs].px = ti->px;
+                s->texs[s->ntexs].w = ti->w;
+                s->texs[s->ntexs].h = ti->h;
+                s->ntexs++;
+                ti->added = 1;
+            }
+            pes6_ge_mesh *m = &s->m[s->n++];
+            memset(m, 0, sizeof *m);
+            m->v = v; m->col = col; m->nv = nv;
+            m->idx = gr[g].idx; m->nt = gr[g].n / 3;
+            gr[g].idx = NULL;                      /* ya lo libera pes6_p6mesh_free via s->idxv */
+            m->px = ti->px; m->tw = ti->w; m->th = ti->h;
+            m->tex_hash = ti->hash;
+            m->scale = 1.0f;
+            m->game_uv = 0;
+            m->atest_ref = 1;                 /* solo descarta alfa 0 (lineas, recortes, publico) */
+            m->blend = gr[g].blend || ti->semi || ti->line;
+            m->line_layer = ti->line;
+            m->bilinear = 1;
+            int ground = 1;
+            for (uint32_t q = 0; q < gr[g].n; q++) {
+                const uint32_t vi = m->idx[q];
+                if (vi >= nv || fabsf(v[(size_t)vi * 8 + 1]) > 0.02f) { ground = 0; break; }
+            }
+            m->ground_decal = ground && (ti->semi || ti->line);
+            static _Atomic uint64_t uid_seq = 1;
+            uint64_t u = atomic_fetch_add_explicit(&uid_seq, 1, memory_order_relaxed);
+            m->uid = (1ull << 63) | u;         /* rigido P6M: identidad unica por carga para los buffers fijos */
+            s->ntris += (int)m->nt;
+            added++;
+        }
+        if (!added) {
+            if (pushed_col) s->ncol--;
+            if (pushed_v) s->nvv--;
+        }
     }
+done:
+    if (!added) { free(v); free(col); }
+    if (ti_inf) {
+        for (uint32_t k = 0; k < M.ntex; k++)
+            if (ti_inf[k].px && !ti_inf[k].added) free(ti_inf[k].px);
+    }
+    for (int g = 0; g < ngr; g++) free(gr[g].idx);
+    free(gr);
+    free(mat_state); free(mat_ti); free(mat_tid); free(mat_blend); free(ti_inf);
+    p6m_model_free(&M);
     (void)slot;
     return added;
 }
@@ -228,6 +335,7 @@ int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium) {
         const pes6_p6m_asset *a = pes6_assets_find(stadium, slots[i]);
         if (a) ok += add_mesh(s, a->path, slots[i]);
     }
+    if (ok && s->n > 1) qsort(s->m, (size_t)s->n, sizeof *s->m, mesh_cmp);
     if (ok) fprintf(stderr, "[p6mesh] estadio %d: %d mallas, %d secciones, %d triangulos, %d texturas\n",
                     stadium, ok, s->nsections, s->ntris, s->ntexs);
     if (!ok) pes6_p6mesh_free(s);

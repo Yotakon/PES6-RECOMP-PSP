@@ -315,6 +315,9 @@ static int g_glx = GLX_CLEAR | GLX_OPAQUE | GLX_FAST_MOD;
 /* Vertex ring: a mid-frame wrap waits the GPU (a hitch); growing it does not. Counted for the log. */
 static unsigned g_vwrap, g_vgrow;
 void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow) { if (wrap) *wrap = g_vwrap; if (grow) *grow = g_vgrow; }
+/* Contadores de la ruta P6M (lotes fijos) para el log [p6m] del partido. */
+static uint64_t g_vk_p6m_cmds, g_vk_p6m_draws, g_vk_p6m_pipe, g_vk_p6m_set, g_vk_p6m_pc, g_vk_p6m_vbuf;
+static uint64_t g_vk_p6m_vp, g_vk_p6m_sc, g_vk_p6m_bc;
 
 #define GL_MAX_TARGETS  8
 #define GL_TEX_CACHE    1024
@@ -1744,7 +1747,7 @@ static inline uint64_t gl_now(void) {
  * a mobile driver (measured on Adreno 610) every write to a vertex buffer in
  * mid-frame costs ~0.7 ms, however it is done (glBufferData, glBufferSubData
  * or an unsynchronized map): ~200 batches made a match frame take 180 ms. */
-typedef struct { gl_state st; uint32_t first, count; int fixed; uint32_t vbase; } gl_cmd;   /* fixed: indexed, from g_fix (vbase = its first vertex) */
+typedef struct { gl_state st; uint32_t first, count; int fixed; uint32_t vbase; uint8_t p6m; } gl_cmd;   /* fixed: indexed, from g_fix (vbase = its first vertex) */
 #define GL_MAX_CMDS 16384
 static gl_cmd *g_cmds;
 static uint32_t g_ncmds, g_nverts;
@@ -1934,6 +1937,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
         rs->tgt = st->fbo;
         VkDeviceSize off = rs->vbase;
+        if (cmd->p6m) g_vk_p6m_vbuf++;
         vkCmdBindVertexBuffers(cb, 0, 1, &rs->vbuf, &off);
         began = 1;
         G.target_switches++;
@@ -1952,6 +1956,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         G.draws++;
         return;
     }
+    if (cmd->p6m) g_vk_p6m_cmds++;
     const int fast = (g_glx & GLX_FAST_MOD) && !st->clear && st->tex && st->tex_func == 0 && st->tex_alpha && !st->flat;
     vk_key k;
     memset(&k, 0, sizeof k);
@@ -1990,9 +1995,9 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     }
     VkPipeline p = vk_pipeline(&k);
     if (!p) return;
-    if (p != rs->pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); rs->pipe = p; }
+    if (p != rs->pipe) { if (cmd->p6m) g_vk_p6m_pipe++; vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); rs->pipe = p; }
     VkViewport vp = { 0, 0, (float)(st->wide * s), (float)(272 * s), 0.0f, 1.0f };
-    if (!rs->have_vp || memcmp(&rs->vp, &vp, sizeof vp)) { vkCmdSetViewport(cb, 0, 1, &vp); rs->vp = vp; rs->have_vp = 1; }
+    if (!rs->have_vp || memcmp(&rs->vp, &vp, sizeof vp)) { if (cmd->p6m) g_vk_p6m_vp++; vkCmdSetViewport(cb, 0, 1, &vp); rs->vp = vp; rs->have_vp = 1; }
     VkRect2D sc;
     if (pad && st->sx0 <= 0 && st->sx1 >= 479) {     /* the whole screen: the whole wide frame */
         sc.offset.x = 0; sc.extent.width = (uint32_t)(st->wide * s);
@@ -2000,8 +2005,8 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         sc.offset.x = (st->sx0 + pad) * s; sc.extent.width = (uint32_t)((st->sx1 - st->sx0 + 1) * s);
     }
     sc.offset.y = st->sy0 * s; sc.extent.height = (uint32_t)((st->sy1 - st->sy0 + 1) * s);
-    if (!rs->have_sc || memcmp(&rs->sc, &sc, sizeof sc)) { vkCmdSetScissor(cb, 0, 1, &sc); rs->sc = sc; rs->have_sc = 1; }
-    if (!rs->have_bc || memcmp(rs->bc, blendc, sizeof blendc)) { vkCmdSetBlendConstants(cb, blendc); memcpy(rs->bc, blendc, sizeof blendc); rs->have_bc = 1; }
+    if (!rs->have_sc || memcmp(&rs->sc, &sc, sizeof sc)) { if (cmd->p6m) g_vk_p6m_sc++; vkCmdSetScissor(cb, 0, 1, &sc); rs->sc = sc; rs->have_sc = 1; }
+    if (!rs->have_bc || memcmp(rs->bc, blendc, sizeof blendc)) { if (cmd->p6m) g_vk_p6m_bc++; vkCmdSetBlendConstants(cb, blendc); memcpy(rs->bc, blendc, sizeof blendc); rs->have_bc = 1; }
     const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
     VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? 8 : 0)];
     /* Without a block the draw reads the zeroed first one: mode 0, the CPU did everything. */
@@ -2009,20 +2014,24 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         ? (uint32_t)(rs->xbase + (VkDeviceSize)st->bone * VK_XF_BLOCK)
         : 0;                                     /* the zero block */
     if (ds != rs->set || xoff != rs->xoff) {
+        if (cmd->p6m) g_vk_p6m_set++;
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 1, &xoff);
         rs->set = ds; rs->xoff = xoff;
     }
     if (!rs->have_pc || memcmp(&rs->pc, &pc, sizeof pc)) {
+        if (cmd->p6m) g_vk_p6m_pc++;
         vkCmdPushConstants(cb, G.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes, &pc);
         rs->pc = pc; rs->have_pc = 1;
     }
     if (began) rs->fixed = 0;
     if (cmd->fixed != rs->fixed) {          /* between this frame's vertices and the fixed ones */
+        if (cmd->p6m) g_vk_p6m_vbuf++;
         const VkDeviceSize off = cmd->fixed ? 0 : rs->vbase;
         vkCmdBindVertexBuffers(cb, 0, 1, cmd->fixed ? &g_fix : &rs->vbuf, &off);
         if (cmd->fixed) vkCmdBindIndexBuffer(cb, g_fix_idx, 0, VK_INDEX_TYPE_UINT16);
         rs->fixed = cmd->fixed;
     }
+    if (cmd->p6m) g_vk_p6m_draws++;
     if (cmd->fixed) vkCmdDrawIndexed(cb, cmd->count, 1, cmd->first, (int32_t)cmd->vbase, 0);
     else            vkCmdDraw(cb, cmd->count, 1, cmd->first, 0);
     G.draws++;
@@ -2345,6 +2354,7 @@ GE_STAGE static void gl_draw_fixed(const draw_ctx *c, const gl_fixed *e) {
     g_cmds[g_ncmds].count = e->count;
     g_cmds[g_ncmds].fixed = 1;
     g_cmds[g_ncmds].vbase = e->vfirst;
+    g_cmds[g_ncmds].p6m = (uint8_t)(g_p6m_scene_active != 0);
     g_ncmds++;
     G.prims++;
 }
@@ -2409,13 +2419,16 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
     if (count) {
         gl_settle_opaque(&st, out, count);
         /* Same state as the previous command: it simply grows. */
-        if (g_ncmds && !g_cmds[g_ncmds - 1].fixed && memcmp(&st, &g_cmds[g_ncmds - 1].st, sizeof st) == 0) {
+        const uint8_t p6m_tag = (uint8_t)(g_p6m_scene_active != 0);
+        if (g_ncmds && !g_cmds[g_ncmds - 1].fixed && g_cmds[g_ncmds - 1].p6m == p6m_tag &&
+            memcmp(&st, &g_cmds[g_ncmds - 1].st, sizeof st) == 0) {
             g_cmds[g_ncmds - 1].count += count;
         } else {
             g_cmds[g_ncmds].st = st;
             g_cmds[g_ncmds].first = g_nverts;
             g_cmds[g_ncmds].count = count;
             g_cmds[g_ncmds].fixed = 0;
+            g_cmds[g_ncmds].p6m = p6m_tag;
             g_ncmds++;
         }
         g_nverts += count;
@@ -2881,6 +2894,18 @@ static int gl_capture_full(const char *path, uint32_t addr) {
         for (int x = 0; x < w; x++) fwrite(buf + ((size_t)y * w + x) * 4, 1, 3, f);
     fclose(f);
     return 0;
+}
+
+static void gl_p6m_extra(FILE *f, uint64_t frames) {
+    if (!frames) frames = 1;
+    const double d = (double)frames;
+    fprintf(f, "; VK: %.1f draws P6M, %.1f cmds, %.1f binds pipeline, %.1f set, %.1f push, %.1f vbuf, "
+               "%.1f vp/sc/bc",
+            (double)g_vk_p6m_draws / d, (double)g_vk_p6m_cmds / d, (double)g_vk_p6m_pipe / d,
+            (double)g_vk_p6m_set / d, (double)g_vk_p6m_pc / d, (double)g_vk_p6m_vbuf / d,
+            (double)(g_vk_p6m_vp + g_vk_p6m_sc + g_vk_p6m_bc) / d);
+    g_vk_p6m_cmds = g_vk_p6m_draws = g_vk_p6m_pipe = g_vk_p6m_set = g_vk_p6m_pc = g_vk_p6m_vbuf = 0;
+    g_vk_p6m_vp = g_vk_p6m_sc = g_vk_p6m_bc = 0;
 }
 
 static void gl_report(FILE *f) {

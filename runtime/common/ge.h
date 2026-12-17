@@ -30,6 +30,8 @@ typedef struct {
 
 const pes6_ge_stats *pes6_ge_get_stats(void);
 void pes6_ge_report(FILE *out);
+/* P6M: resumen periodico (ms CPU de la escena, mallas/tris, buffers fijos GPU y fallbacks CPU). */
+void pes6_ge_p6m_report(FILE *out);
 
 /* Convert a guest framebuffer (address, stride in pixels, GE pixel format
  * 0=565 1=5551 2=4444 3=8888) to 480x272 RGB and write it as a binary PPM.
@@ -138,6 +140,7 @@ typedef struct pes6_ge_mesh {
     const pes6_ge_batch *batch;
     uint32_t nbatch;
     uint64_t uid;            /* si no es 0, v/idx/wt no cambian nunca bajo ese número */
+    uint32_t tex_hash;       /* identidad de contenido de px si es estable (P6M): evita rehash por cuadro */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);

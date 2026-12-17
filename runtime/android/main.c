@@ -2502,6 +2502,7 @@ static void on_vblank(void) {
                 w0 = w; g0 = g;
             }
         }
+        pes6_ge_p6m_report(stderr);
         if (g_hitches && last.tv_sec)
             fprintf(stderr, "[load] %llu textures %.0f ms, %llu shaders %.0f ms\n",
                     (unsigned long long)(load[0] - load0[0]), (double)(load[1] - load0[1]) / 1000.0,

@@ -1970,6 +1970,15 @@ void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns) {
     *wait_ns = atomic_load_explicit(&T.wait_ns, memory_order_relaxed);
 }
 
+/* P6M: estadisticas por ventana de log para la ruta de lotes fijos en GPU (Vulkan). */
+static int g_p6m_scene_active;
+static struct {
+    uint64_t scenes, meshes, tris;
+    uint64_t fixed_hits, fixed_new;
+    uint64_t fallback_flag, fallback_xf, fallback_mem, fallback_other;
+    uint64_t cpu_ns;
+} g_p6m;
+
 #ifdef PES6_HAVE_GL
 #ifdef PES6_USE_VK
 #include "ge_vk.c"          /* the same, on Vulkan (docs/43-vulkan.md) */
@@ -2061,6 +2070,54 @@ static void mesh_env(void) {
     if (e && *e) sscanf(e, "%f,%f,%f", &g_mesh_rot[0], &g_mesh_rot[1], &g_mesh_rot[2]);
 }
 
+/* P6M en Vulkan: lotes estaticos guardados una vez en los buffers fijos (gl_fixed_*), con la
+ * camara en el bloque de transformacion (modo 1). PES6_P6M_BATCH=0 desactiva la ruta y deja el
+ * camino anterior (transformar en CPU y subir vertices cada cuadro) para medir A/B.
+ * PES6_P6M_FIXED=0 desactiva solo los buffers fijos (deja agrupados los lotes de p6mesh). */
+static int g_p6m_batch_env = -1, g_p6m_fixed_env = -1, g_p6m_opt_logged;
+
+static int p6m_batch_on(void) {
+    if (g_p6m_batch_env < 0) {
+        const char *e = getenv("PES6_P6M_BATCH");
+        g_p6m_batch_env = !(e && *e == '0');
+    }
+    return g_p6m_batch_env;
+}
+
+static int p6m_fixed_on(void) {
+    if (g_p6m_fixed_env < 0) {
+        const char *e = getenv("PES6_P6M_FIXED");
+        g_p6m_fixed_env = (e && *e) ? (atoi(e) != 0) : p6m_batch_on();
+    }
+    return p6m_batch_on() && g_p6m_fixed_env;
+}
+
+static void p6m_opt_log(void) {
+    if (g_p6m_opt_logged) return;
+    g_p6m_opt_logged = 1;
+    fprintf(stderr, "[p6m] ruta GPU fija %s (PES6_P6M_BATCH=%d, PES6_P6M_FIXED=%d)\n",
+            p6m_fixed_on() ? "activa" : "desactivada", p6m_batch_on(), p6m_fixed_on());
+}
+
+void pes6_ge_p6m_report(FILE *out) {
+    if (!out) return;
+    ge_drain();
+    if (!g_p6m.scenes) return;
+    const double frames = (double)g_p6m.scenes;
+    fprintf(out, "[p6m] %.2f ms/cuadro CPU escena (%.1f mallas, %.0f tris); fijas GPU %llu reutilizadas, "
+                 "%llu nuevas; fallback CPU: flag %llu, xf %llu, buffer %llu, otros %llu",
+            (double)g_p6m.cpu_ns / 1e6 / frames, (double)g_p6m.meshes / frames,
+            (double)g_p6m.tris / frames, (unsigned long long)g_p6m.fixed_hits,
+            (unsigned long long)g_p6m.fixed_new, (unsigned long long)g_p6m.fallback_flag,
+            (unsigned long long)g_p6m.fallback_xf, (unsigned long long)g_p6m.fallback_mem,
+            (unsigned long long)g_p6m.fallback_other);
+#ifdef PES6_HAVE_GL
+    gl_p6m_extra(out, g_p6m.scenes);
+#endif
+    fputc('\n', out);
+    memset(&g_p6m, 0, sizeof g_p6m);
+}
+
 /* slot < 0: la malla entera. slot 0: cabeza (y pelo); 1-3: ojos, cuencas o boca, con la textura y
  * las UV del juego. */
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int slot) {
@@ -2092,7 +2149,9 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->tex.fmt = 7;
         c->tex.swizzled = 0;
         c->tex.clamp_u = 0; c->tex.clamp_v = 0;   /* UV directas de P6M2: repetir (lineas/césped) */
-        c->tex.hashed = 0; c->tex.clut_hash = 0; c->tex.sample = 0; c->tex.name = 0;
+        c->tex.clut_hash = 0; c->tex.name = 0;
+        if (m->tex_hash) { c->tex.hashed = 1; c->tex.sample = m->tex_hash; }  /* atlas inmutable de P6M */
+        else { c->tex.hashed = 0; c->tex.sample = 0; }
         c->nmip = 0; c->mip_linear = 0; c->textured = 1;
     }
     /* La forma original de la malla: si el juego estira la cabeza (ancho y alto de Editar), los tres
@@ -2116,6 +2175,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         }
     }
     vshared sh;
+    memset(&sh, 0, sizeof sh);              /* estado limpio: el bloque fijo se deduplica por memcmp */
     sh.su = f24(S.cmd[C_TEXSCALEU]); sh.ou = f24(S.cmd[C_TEXOFFSETU]);
     sh.sv = f24(S.cmd[C_TEXSCALEV]); sh.ov = f24(S.cmd[C_TEXOFFSETV]);
     sh.tw = (float)c->tex.w; sh.th = (float)c->tex.h;
@@ -2197,12 +2257,29 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     }
     uint32_t done = first;
 #if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
-    /* Malla fija: los vértices del tramo se preparan una vez y se quedan en la GPU. */
+    /* Malla fija: los vértices del tramo se preparan una vez y se quedan en la GPU.
+     * Cuerpos PS2: modo 2 (huesos). P6M estatico (m->uid rigido): modo 1 (solo la matriz de
+     * camara en el bloque), sin transformar vertices ni subirlos cada cuadro. */
     uint64_t fixed_key = 0;
     static uint32_t fixed_src[MAX_VERTS];            /* de qué vértice de la malla viene cada esquina */
-    if (skinned && m->uid && passes == 1 && g_xf_prim == 2) {
+    int fixed_mode = skinned ? 2 : 0;
+    int fixed_try = fixed_mode && m->uid && passes == 1 && g_xf_prim == 2;
+    if (!skinned && m->uid && passes == 1) {
+        p6m_opt_log();
+        fixed_try = 1;
+        if (!p6m_fixed_on()) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_flag++; }
+        else if (!G.on || xf_wanted() < 1) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_xf++; }
+        else if (sh.lit || c->fog || m->morph || m->wt || m->scale != 1.0f || m->game_uv) {
+            fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_other++;
+        } else {
+            fixed_mode = 1;
+            pvw_matrix(g_xf_m);                 /* la camara de la escena va en el bloque (modo 1) */
+        }
+    }
+    if (fixed_try) {
         const uint32_t n3 = (last - first) * 3;
-        const uint32_t what[] = { (uint32_t)m->uid, (uint32_t)(m->uid >> 32), tramo, sh.ambient, (uint32_t)sh.lit };
+        const uint32_t what[] = { (uint32_t)m->uid, (uint32_t)(m->uid >> 32), tramo, sh.ambient,
+                                  (uint32_t)sh.lit | ((uint32_t)fixed_mode << 8) };
         const float how[] = { sh.su, sh.sv, sh.ou, sh.ov, sh.tw, sh.th };
         uint64_t key = 1469598103934665603ull;
         for (size_t q = 0; q < sizeof what / 4; q++) key = (key ^ what[q]) * 1099511628211ull;
@@ -2212,15 +2289,27 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             key = (key ^ bits_of) * 1099511628211ull;
         }
         const gl_fixed *e = gl_fixed_find(key);
-        if (n3 <= MAX_VERTS && gl_fixed_ready(e ? 0 : n3)) {
-            /* un vaciado al hacer sitio olvida el bloque de huesos: se vuelve a hacer */
-            const int bi = xf_block_new(&sh, 0, 2);
+        const int ready = n3 <= MAX_VERTS && gl_fixed_ready(e ? 0 : n3);
+        if (ready) {
+            /* un vaciado al hacer sitio olvida el bloque: se vuelve a hacer */
+            const int bi = xf_block_new(&sh, 0, fixed_mode);
             e = gl_fixed_find(key);
             if (bi >= 0) {
+                g_xf_prim = fixed_mode;
                 g_xf_bone = bi;
-                if (e) { g_fixed_hits++; gl_draw_fixed(c, e); continue; }
+                if (e) {
+                    g_fixed_hits++;
+                    if (g_p6m_scene_active && fixed_mode == 1) g_p6m.fixed_hits++;
+                    gl_draw_fixed(c, e);
+                    continue;
+                }
                 fixed_key = key;
+            } else {
+                g_xf_prim = 0;
+                if (g_p6m_scene_active && fixed_mode == 1) g_p6m.fallback_mem++;
             }
+        } else {
+            if (g_p6m_scene_active && fixed_mode == 1) g_p6m.fallback_mem++;
         }
     }
 #endif
@@ -2270,16 +2359,23 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
             }
         }
-#ifdef PES6_HAVE_GL
-#ifdef PES6_USE_VK
+#if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
         const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n, fixed_src) : NULL;
-        if (kept) { g_fixed_new++; gl_draw_fixed(c, kept); }
-        else
-#endif
+        if (kept) {
+            g_fixed_new++;
+            if (!skinned && g_p6m_scene_active && fixed_key) g_p6m.fixed_new++;
+            gl_draw_fixed(c, kept);
+        } else {
+            if (!skinned && g_p6m_scene_active && fixed_key) g_p6m.fallback_mem++;
+            if (G.on) gl_draw(c, 3, n);
+            else raster_parallel(c, 3, n);
+        }
+#elif defined(PES6_HAVE_GL)
         if (G.on) gl_draw(c, 3, n);
-        else
-#endif
+        else raster_parallel(c, 3, n);
+#else
         raster_parallel(c, 3, n);
+#endif
     }
     }                                               /* tramos */
     }
@@ -2375,7 +2471,18 @@ static void scene_mesh_draw(int best, const float camera[12]) {
         c.clear = 0; c.textured = 1; c.tex_alpha = 1; c.atest = 0; c.blend = 0; c.fog = 0; c.gouraud = 1;
         c.nmip = 0; c.min_linear = 0; c.linear = 0;
         c.ztest = 1; c.zwrite = 1; c.ztest_func = 7;   /* GEQUAL: mayor profundidad = mas cerca */
-        for (int i = 0; i < count; i++) mesh_draw(&list[i], &c, -1);
+        struct timespec ct0, ct1;
+        clock_gettime(CLOCK_MONOTONIC, &ct0);
+        g_p6m_scene_active = 1;
+        for (int i = 0; i < count; i++) {
+            mesh_draw(&list[i], &c, -1);
+            g_p6m.tris += list[i].nt;
+        }
+        g_p6m_scene_active = 0;
+        clock_gettime(CLOCK_MONOTONIC, &ct1);
+        g_p6m.scenes++;
+        g_p6m.meshes += (uint64_t)count;
+        g_p6m.cpu_ns += (uint64_t)((ct1.tv_sec - ct0.tv_sec) * 1000000000ll + (ct1.tv_nsec - ct0.tv_nsec));
     }
     memcpy(S.cmd, cmd, sizeof cmd);
     memcpy(S.world, world, sizeof world);
