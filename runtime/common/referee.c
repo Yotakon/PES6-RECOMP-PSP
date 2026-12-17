@@ -606,7 +606,7 @@ static void pes5_ref_test_run(void) {
     uint8_t y_before = 0, y_after = 0, r_before = 0, r_after = 0, a_after = 1;
     uint8_t g_ff05 = 0, g_ff06 = 0, g_ff07 = 0;
     if (rec_valid) {
-        const uint8_t sh = rec_sh;
+        const uint32_t sh = rec_sh;
         W8(sh + 0xD5u, 0);
         y_before = R8(sh + 0xD5u);
         pes5_bdd160_book(PES6_PLAYERS + 0x240u, 3);
