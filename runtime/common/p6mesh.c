@@ -91,7 +91,7 @@ typedef struct {
     uint32_t hash;
 } tex_info;
 
-static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k) {
+static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t tid) {
     tex_info *t = &ti[k];
     if (t->loaded) return t->ok;
     t->loaded = 1;
@@ -102,6 +102,20 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k) {
     int w = 1, h = 1;
     uint32_t *px = rx_texture_px(tx, &w, &h);
     if (!px) return 0;
+    /* Cesped PS2 (0x2710): tinte verde del modelo dia despejado (referencia GS: 106/124/77
+     * media iluminada). El textura base es algo mas amarilla (115/127/83); se compensa el
+     * tinte y las bandas de siega se aplican como overlay sintetico en add_grass_stripes(). */
+    if ((tid & 0x00FFFFFFu) == 0x2710u) {
+        const int n = w * h;
+        for (int i = 0; i < n; i++) {
+            const uint32_t v = px[i];
+            int r = (int)(v & 0xFFu) * 258 / 256;
+            int g = (int)((v >> 8) & 0xFFu) * 276 / 256;
+            int b = (int)((v >> 16) & 0xFFu) * 261 / 256;
+            if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+            px[i] = (v & 0xFF000000u) | (uint32_t)r | (uint32_t)g << 8 | (uint32_t)b << 16;
+        }
+    }
     alpha_kind(px, w, h, &t->semi, &t->line);
     uint64_t hs = 1469598103934665603ull;
     const uint8_t *b = (const uint8_t *)px;
@@ -149,6 +163,87 @@ static int mesh_cmp(const void *a, const void *b) {
     if ((k = x->th - y->th) != 0) return k;
     const uintptr_t px = (uintptr_t)x->px, py = (uintptr_t)y->px;
     return px < py ? -1 : px > py ? 1 : 0;
+}
+
+/* Bandas de siega del cesped (claro/oscuras, como la referencia dia despejado): overlay
+ * transparente sobre la misma malla del cesped (0x2710) con una textura 256x8 que solo
+ * oscurece (negro con alfa) las bandas impares; la U se recalcula desde la X del mundo
+ * para que las bandas recorran el ancho del campo. Se ordena antes que sombra y lineas. */
+static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx, uint32_t nv, uint32_t nt) {
+    enum { SW = 256, SH = 8, NSTRIPE = 20 };
+    float xmin = 1e30f, xmax = -1e30f;
+    for (uint32_t q = 0; q < nt * 3; q++) {
+        const uint32_t vi = idx[q];
+        if (vi >= nv) return 0;
+        const float x = v[(size_t)vi * 8];
+        if (x < xmin) xmin = x;
+        if (x > xmax) xmax = x;
+    }
+    if (!(xmax > xmin + 1e-3f)) return 0;
+    float *v2 = (float *)malloc((size_t)nv * 8 * sizeof(float));
+    uint32_t *col2 = (uint32_t *)malloc((size_t)nv * sizeof(uint32_t));
+    uint32_t *idx2 = (uint32_t *)malloc((size_t)nt * 3 * sizeof(uint32_t));
+    uint32_t *px = (uint32_t *)malloc((size_t)SW * SH * sizeof(uint32_t));
+    if (!v2 || !col2 || !idx2 || !px) { free(v2); free(col2); free(idx2); free(px); return 0; }
+    memcpy(v2, v, (size_t)nv * 8 * sizeof(float));
+    for (uint32_t i = 0; i < nv; i++) {
+        const float norm = (v[(size_t)i * 8] - xmin) / (xmax - xmin);
+        v2[(size_t)i * 8 + 3] = norm;
+        v2[(size_t)i * 8 + 4] = 0.5f;
+        col2[i] = 0xFFFFFFFFu;
+    }
+    memcpy(idx2, idx, (size_t)nt * 3 * sizeof(uint32_t));
+    for (int y = 0; y < SH; y++)
+        for (int x = 0; x < SW; x++) {
+            const int k = (x * NSTRIPE) / SW;
+            const unsigned a = (k & 1) ? 46u : 0u;      /* ~18% de oscurecimiento en bandas impares */
+            px[y * SW + x] = a << 24;
+        }
+    uint64_t hs = 1469598103934665603ull;
+    const uint8_t *pb = (const uint8_t *)px;
+    for (size_t i = 0; i < (size_t)SW * SH * 4; i++) { hs ^= pb[i]; hs *= 1099511628211ull; }
+    uint32_t hash = (uint32_t)(hs ^ (hs >> 32));
+    if (!hash) hash = 1;
+    if (s->n == s->cap) {
+        int c = s->cap ? s->cap * 2 : 16;
+        pes6_ge_mesh *nm = (pes6_ge_mesh *)realloc(s->m, (size_t)c * sizeof *nm);
+        if (!nm) { free(v2); free(col2); free(idx2); free(px); return 0; }
+        s->m = nm; s->cap = c;
+    }
+    struct p6mesh_tex *nts = (struct p6mesh_tex *)realloc(s->texs, (size_t)(s->ntexs + 1) * sizeof *nts);
+    if (!nts) { free(v2); free(col2); free(idx2); free(px); return 0; }
+    s->texs = nts;
+    if (!push_ptr((void ***)&s->vv, &s->nvv, &s->capv, v2)) {
+        free(v2); free(col2); free(idx2); free(px); return 0;
+    }
+    if (!push_ptr((void ***)&s->colv, &s->ncol, &s->capcol, col2)) {
+        s->nvv--; free(v2); free(col2); free(idx2); free(px); return 0;
+    }
+    if (!push_ptr((void ***)&s->idxv, &s->nidx, &s->capidx, idx2)) {
+        s->nvv--; s->ncol--; free(v2); free(col2); free(idx2); free(px); return 0;
+    }
+    s->texs[s->ntexs].id = 0xFFFF2710u;
+    s->texs[s->ntexs].px = px;
+    s->texs[s->ntexs].w = SW;
+    s->texs[s->ntexs].h = SH;
+    s->ntexs++;
+    pes6_ge_mesh *m = &s->m[s->n++];
+    memset(m, 0, sizeof *m);
+    m->v = v2; m->col = col2; m->nv = nv;
+    m->idx = idx2; m->nt = nt;
+    m->px = px; m->tw = SW; m->th = SH;
+    m->tex_hash = hash;
+    m->scale = 1.0f;
+    m->game_uv = 0;
+    m->atest_ref = 1;
+    m->blend = 1;
+    m->bilinear = 1;
+    m->line_layer = -1;
+    m->ground_decal = 1;
+    static _Atomic uint64_t stripe_uid = 1;
+    uint64_t u = atomic_fetch_add_explicit(&stripe_uid, 1, memory_order_relaxed);
+    m->uid = (1ull << 63) | (u << 32) | 0x53545250u;
+    return 1;
 }
 
 /* Carga una malla P6M de estadio, agrupa secciones por textura+estado y crea una
@@ -207,7 +302,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             if ((tid & 0x00FFFFFFu) == 0x2718u) continue;   /* cielo */
             const int ti = mt->tex;
             if (ti < 0 || (uint32_t)ti >= M.ntex || !ti_inf) continue;
-            if (!tex_info_get(&M, ti_inf, (uint32_t)ti)) continue;
+            if (!tex_info_get(&M, ti_inf, (uint32_t)ti, tid)) continue;
             mat_ti[sec->mat] = (uint32_t)ti;
             mat_tid[sec->mat] = tid;
             mat_blend[sec->mat] = mt->blend ? 1 : 0;
@@ -318,6 +413,9 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             m->uid = (1ull << 63) | u;         /* rigido P6M: identidad unica por carga para los buffers fijos */
             s->ntris += (int)m->nt;
             added++;
+            /* Cesped: overlay de bandas de siega claro/oscuras (solo la malla base, no decales) */
+            if ((gr[g].tid & 0x00FFFFFFu) == 0x2710u && !gr[g].overlay && !m->blend && m->nt >= 3)
+                add_grass_stripes(s, v, m->idx, nv, m->nt);
         }
         if (!added) {
             if (pushed_col) s->ncol--;

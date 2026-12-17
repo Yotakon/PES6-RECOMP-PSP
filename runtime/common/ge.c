@@ -2465,10 +2465,18 @@ static void scene_mesh_draw(int best, const float camera[12]) {
     S.cmd[C_MATALPHA] = 0xFFu;
     S.cmd[C_TEXSCALEU] = S.cmd[C_TEXSCALEV] = 0x3F8000u;   /* UV de P6M2 directas */
     S.cmd[C_TEXOFFSETU] = S.cmd[C_TEXOFFSETV] = 0;
+    /* No heredar el TEXFUNC del primer primitivo capturado en g_ov.cmd: con el estadio PSP
+     * vacio (9583 minimo) puede ser de otra capa (p. ej. blend con env) y deja el cesped
+     * plano/amarillento y las lineas y sombras transparentes. P6M usa modulate + alfa textura. */
+    S.cmd[C_TEXFUNC] = 0x100u;
+    S.cmd[C_DITHERENABLE] = 0;
+    S.cmd[C_MASKRGB] = 0;
+    S.cmd[C_MASKALPHA] = 0;
 
     draw_ctx c;
     if (draw_setup(&c)) {
-        c.clear = 0; c.textured = 1; c.tex_alpha = 1; c.atest = 0; c.blend = 0; c.fog = 0; c.gouraud = 1;
+        c.clear = 0; c.textured = 1; c.tex_alpha = 1; c.tex_func = 0; c.env = 0; c.atest = 0;
+        c.blend = 0; c.fog = 0; c.gouraud = 1; c.dither = 0; c.write_mask = 0;
         c.nmip = 0; c.min_linear = 0; c.linear = 0;
         c.ztest = 1; c.zwrite = 1; c.ztest_func = 7;   /* GEQUAL: mayor profundidad = mas cerca */
         struct timespec ct0, ct1;

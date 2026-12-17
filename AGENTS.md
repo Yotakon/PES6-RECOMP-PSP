@@ -1592,3 +1592,9 @@ en español y entendible para quien juega.
   `p6m_import.c` (buffer resampleado stride 4 vs vc=3; test comprueba valor final 2).
   Doc `docs/73-p6mbody-runtime.md`. Pendiente: enganchar a ps2body cuando se carguen
   animaciones PS2.
+- **TEXFUNC capturado y siega (17/12):** tras el 9583 minimo, `scene_mesh_draw` heredaba
+  `C_TEXFUNC` del primer primitivo de `g_ov.cmd` y el cesped salia plano/amarillento sin
+  lineas; ahora fija `C_TEXFUNC=0x100` (modulate+alfa), sin dither/mascaras. `p6mesh.c`
+  tinta la textura 0x2710 al verde de referencia y anyade un overlay sintetico de 20 bandas
+  de siega (alfa 46 en impares, UV por X del campo) antes de sombra 0x2717 y lineas 0x2711.
+  Doc `docs/69`.

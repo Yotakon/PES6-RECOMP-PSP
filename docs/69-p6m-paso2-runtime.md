@@ -179,3 +179,18 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   Log esperado: `[stadiums] 9583 minimo listo: 8192 bytes` y `[stadiums] ... (nativo P6M
   estadio 2, 9583 minimo)`. Si falla, usa el 9583 original y `ge.c` oculta sus primitivas
   como respaldo.
+
+## Arreglo del TEXFUNC capturado y bandas de siega (17/12)
+
+- **Regresion tras el 9583 minimo:** al no dibujarse el estadio PSP, `g_ov.cmd` (capturado en
+  el primer primitivo estatico) traia otro `C_TEXFUNC`; `scene_mesh_draw` no lo reseteaba y
+  el cesped salia plano/amarillento y las lineas/sombras transparentes (capturas CI del run
+  50079371487). `ge.c` fija ahora `C_TEXFUNC=0x100` (modulate + alfa textura),
+  `C_DITHERENABLE=0` y mascaras 0, y deja `c.tex_func=0`.
+- **Bandas de siega y tono del cesped (`p6mesh.c`):** la textura 0x2710 se tinta al verde de
+  la referencia dia despejado (R*258/256, G*276/256, B*261/256; media iluminada ~106/124/77);
+  sobre la malla del cesped se anyade un overlay sintetico con la misma geometria, UV en U
+  segun la X del campo y textura 256x8 con 20 bandas alternas (negro alfa 46 en las impares,
+  ~18% de oscurecimiento), ordenado antes de sombra/lineas (`line_layer=-1`,
+  `ground_decal=1`). La sombra del techo 0x2717 y las lineas 0x2711 se dibujan encima como
+  antes. Doc `docs/62` confirma que 0x2717 es la mascara alfa de sombra del techo.
