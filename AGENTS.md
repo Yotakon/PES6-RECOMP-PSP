@@ -1658,3 +1658,12 @@ en español y entendible para quien juega.
   P6M y antes del clima con z-test GEQUAL sin escribir Z y blend source-over (negro =
   multiplicativo); `OVERLAY_MAX=8192`. Host: 6456 v/2152 tri, alfa y bbox correctos; sintaxis
   OK. Pendiente confirmar visualmente en partido/CI. Doc `docs/78-sombras-ps2-runtime.md`.
+- **P6M manos deformables/guante de portero (17/12):** herramienta nueva
+  `tools/ps2/pes6_hand_preview.py` lee la entrada PSP 5451 (4 bloques: 0/1 manos, 2/3
+  guante; 1 hueso, vtype 0x1122, 9 morphs; indices por tiras PRIM tipo 4) y monta las
+  deformables sobre un cuerpo P6M LOD 0 PS2 (`tmp/lod0_vis.p6m`) en `t1_17`/`t1_18`
+  quitando las rigidas cats 1/2/42/53. Jugador = 1 931 v/1 600 tri, portero = 1 784 v/
+  1 518 tri, validate full PASS; previas 800x800 copiadas a
+  `/storage/emulated/0/Download/preview_jugador_mano_deformable.png` y
+  `preview_portero_guante_deformable.png`. Doc `docs/78`; pendiente integrar seleccion
+  por defecto y morphs en runtime P6M.
