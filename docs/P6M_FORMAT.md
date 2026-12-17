@@ -341,10 +341,10 @@ material (`node=8, cat=0`). `p6m_import_file_as` fija `source` y perfil inferido
   conviene que escriba fmt 4/8 indexado para ahorrar espacio.
 - `P6M2` suelto (sin P6PAK) sigue dejando `tex=-1`; al importar un P6PAK real `MATL.tex`
   ya apunta al bloque `TEX` embebido (probado con el pack de Nou Camp, 30 texturas).
-- `glTF/GLB` implementado en `docs/72` (skins/JOINTS_0/WEIGHTS_0, morph targets
-  POSITION/NORMAL, animaciones LINEAR/STEP). Queda `TODO`: JOINTS_1/WEIGHTS_1 (>4
-  influencias), accessors `sparse`, interpolación `CUBICSPLINE`, `TANGENT`/morphs de UV y
-  mapeo del esqueleto glTF al rig real PS2; probar con un glTF skinned real en dispositivo.
+- `glTF/GLB` implementado en `docs/72` (skins/JOINTS_0/1/WEIGHTS_0/1, sparse, morph targets
+  POSITION/NORMAL, animaciones LINEAR/STEP/CUBICSPLINE a 30 Hz). Queda `TODO`: `TANGENT`/
+  morphs de UV, mapeo del esqueleto glTF al rig real PS2 y probar con un glTF skinned real en
+  dispositivo.
 - `p6m_import_file` con `.p6m` corrupto/truncado y CRCs: probar casos límite con archivos
   reales generados por el runtime Android.
 - Integración Android/CMake: `p6m.c/h` y `p6m_import.h` compilan en host; falta probar APK

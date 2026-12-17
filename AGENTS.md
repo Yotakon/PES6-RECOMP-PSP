@@ -1571,3 +1571,13 @@ en español y entendible para quien juega.
   cargar/descomprimir ~710 KB y las texturas/modelos del estadio PSP. `ge.c` conserva el
   ocultado de VTYPE 0x19E solo como respaldo si falla el minimo. Log `[stadiums] 9583 minimo
   listo`. Doc `docs/69`.
+
+- **P6M Paso 2 — glTF completo y runtime sin lectores P6M1 directos (17/12):**
+  `p6m_import.c` admite accessors `sparse`, `JOINTS_1`/`WEIGHTS_1` (fusion, top-4, u8/128) y
+  animaciones `CUBICSPLINE` resampleadas por Hermite a 30 Hz conservando duracion; nuevo
+  `p6m_import_mem()` para importar desde memoria P6M/P6M1. `ball3d.c` elimina
+  `parse_p6m1`/`is_p6m1` y usa `p6m_import_mem` para vista previa/PC mesh/`is_pc`; todos
+  los lectores de modelos runtime pasan por `p6m_import`. `tools/p6m/p6m_test.sh` ahora
+  prueba GLB con sparse count=1, JOINTS_1 con 0.5+0.5 (64/64), CUBICSPLINE -> 31 claves/1 s
+  y render animado: PASS. `ball3d.c` compila -Wall -Wextra. Docs `docs/71` y `docs/72`
+  actualizados.

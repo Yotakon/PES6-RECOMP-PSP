@@ -60,3 +60,9 @@ de compilar el lector P6PAK muerto (el importador de migración sigue en `p6m_im
   `.morf` P6MF como migración) y rellena `pes6_mesh` desde `p6m_model`. Prueba host:
   `.mesh`+`.morf` migrado a `.p6m` y viceversa cargan igual (nv/nt, vértices, índices,
   15 gestos, `part`); `mesh.c` compila con `-Wall -Wextra`.
+
+- **Ultimo lector P6M1 directo de `ball3d.c` retirado (17/12):** `parse_p6m1`/`is_p6m1`
+  eliminados; la vista previa y `pes6_ball3d_pc_mesh`/`is_pc` de bolas usan
+  `p6m_import_mem(data,len,NULL,...)` (nuevo API de memoria en `p6m_import.h|c`, detecta P6M
+  nativo o P6M1 por firma) y construyen la malla desde `p6m_model`. `ball3d.c` compila con
+  `-Wall -Wextra`. Todos los lectores de modelos del runtime pasan por `p6m_import`.

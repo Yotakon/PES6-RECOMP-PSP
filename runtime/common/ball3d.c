@@ -13,6 +13,7 @@
 #include "ball3d.h"
 
 #include "p6m.h"
+#include "p6m_import.h"
 #include "png.h"
 
 #include <math.h>
@@ -40,8 +41,6 @@ static struct {
 static uint32_t le32(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
-
-static int is_p6m1(const uint8_t *m, uint32_t len);
 
 /* Entry container ("00 00 01 00" | compressed | original | zeros + zlib) -> model bytes. */
 static uint8_t *unwrap_model(const uint8_t *raw, uint32_t len, uint32_t *out_len) {
@@ -186,23 +185,33 @@ int pes6_ball3d_pc_mesh(const uint8_t *raw, uint32_t len, float radius, float **
     uint32_t n = 0;
     uint8_t *m = unwrap_model(raw, len, &n);
     int ok = 0;
-    if (m && is_p6m1(m, n)) {
-        const uint32_t nv = le32(m + 8), nt = le32(m + 12);
-        float *vv = (float *)malloc((size_t)nv * 8 * sizeof(float));
-        uint32_t *ii = (uint32_t *)malloc((size_t)nt * 3 * sizeof(uint32_t));
-        float rmax = 0.0f;
-        if (vv && ii) {
-            memcpy(vv, m + 16, (size_t)nv * 32);
-            memcpy(ii, m + 16 + 32 * (size_t)nv, (size_t)nt * 12);
-            for (uint32_t i = 0; i < nv; i++)
-                for (int k = 0; k < 3; k++) if (fabsf(vv[i * 8 + (uint32_t)k]) > rmax) rmax = fabsf(vv[i * 8 + (uint32_t)k]);
-            const float sc = rmax > 1e-6f ? radius / rmax : 1.0f;
-            for (uint32_t i = 0; i < nv; i++) for (int k = 0; k < 3; k++) vv[i * 8 + (uint32_t)k] *= sc;
-            for (uint32_t i = 0; i < nt * 3; i++) if (ii[i] >= nv) ii[i] = 0;
-            *v = vv; *nv_out = nv; *idx = ii; *nt_out = nt;
-            ok = 1;
+    if (m && n >= 4 && (!memcmp(m, "P6M ", 4) || !memcmp(m, "P6M1", 4))) {
+        p6m_model pm; char err[64] = "";
+        if (p6m_import_mem(m, n, NULL, &pm, err, sizeof err) == 0) {
+            if (pm.nv && pm.nt && pm.pos && pm.idx) {
+                const uint32_t nv = pm.nv, nt = pm.nt;
+                float *vv = (float *)malloc((size_t)nv * 8 * sizeof(float));
+                uint32_t *ii = (uint32_t *)malloc((size_t)nt * 3 * sizeof(uint32_t));
+                float rmax = 0.0f;
+                if (vv && ii) {
+                    for (uint32_t i = 0; i < nv; i++) {
+                        float *q = vv + (size_t)i * 8;
+                        q[0] = pm.pos[3*i]; q[1] = pm.pos[3*i+1]; q[2] = pm.pos[3*i+2];
+                        q[3] = pm.uv ? pm.uv[2*i] : 0; q[4] = pm.uv ? pm.uv[2*i+1] : 0;
+                        q[5] = pm.nrm ? pm.nrm[3*i] : 0; q[6] = pm.nrm ? pm.nrm[3*i+1] : 0; q[7] = pm.nrm ? pm.nrm[3*i+2] : 1;
+                        for (int k = 0; k < 3; k++) if (fabsf(q[k]) > rmax) rmax = fabsf(q[k]);
+                    }
+                    memcpy(ii, pm.idx, (size_t)nt * 3 * sizeof(uint32_t));
+                    const float sc = rmax > 1e-6f ? radius / rmax : 1.0f;
+                    for (uint32_t i = 0; i < nv; i++) for (int k = 0; k < 3; k++) vv[i * 8 + (uint32_t)k] *= sc;
+                    for (uint32_t i = 0; i < nt * 3; i++) if (ii[i] >= nv) ii[i] = 0;
+                    *v = vv; *nv_out = nv; *idx = ii; *nt_out = nt;
+                    ok = 1;
+                }
+                if (!ok) { free(vv); free(ii); }
+            }
+            p6m_model_free(&pm);
         }
-        if (!ok) { free(vv); free(ii); }
         free(m);
         return ok;
     }
@@ -250,61 +259,21 @@ int pes6_ball3d_pc_mesh(const uint8_t *raw, uint32_t len, float radius, float **
 int pes6_ball3d_is_pc(const uint8_t *raw, uint32_t len) {
     uint32_t n = 0;
     uint8_t *m = unwrap_model(raw, len, &n);
-    const int pc = m && ((n > 0xA0 && m[0] == 0x20 && m[1] == 0x05 && m[2] == 0x04 && m[3] == 0x20) || is_p6m1(m, n));
+    int pc = 0;
+    if (m && n > 0xA0 && m[0] == 0x20 && m[1] == 0x05 && m[2] == 0x04 && m[3] == 0x20) pc = 1;
+    else if (m && n >= 4 && !memcmp(m, "P6M1", 4)) {
+        p6m_model pm; char err[64] = "";
+        if (p6m_import_mem(m, n, NULL, &pm, err, sizeof err) == 0) { pc = 1; p6m_model_free(&pm); }
+    }
     free(m);
     return pc;
 }
 
-static int is_p6m1(const uint8_t *m, uint32_t len) {
-    if (len < 16 || memcmp(m, "P6M1", 4) != 0) return 0;
-    const uint32_t nv = le32(m + 8), nt = le32(m + 12);
-    return nv > 0 && nt > 0 && nv < 200000 && nt < 400000 && 16ull + 32ull * nv + 12ull * nt <= len;
-}
-
-/* A P6M1 mesh (mods, docs/49): "P6M1" version nv nt, then nv x (x y z u v nx ny nz) and nt x (a b c). */
-static int parse_p6m1(const uint8_t *m, uint32_t len) {
-    (void)len;
-    const uint32_t nv = le32(m + 8), nt = le32(m + 12);
-    const uint8_t *vp = m + 16, *ip = vp + 32 * (size_t)nv;
-    float rmax = 0.0f;
-    for (uint32_t i = 0; i < nv; i++)
-        for (int k = 0; k < 3; k++) {
-            uint32_t u = le32(vp + i * 32 + 4 * (uint32_t)k);
-            float f;
-            memcpy(&f, &u, 4);
-            if (fabsf(f) > rmax) rmax = fabsf(f);
-        }
-    if (rmax < 1e-6f) return 0;
-    const float scale = 90.0f / rmax;
-    const uint32_t keep = nt < MAX_TRIS_PC ? nt : MAX_TRIS_PC;
-    B.tri = (bv *)malloc((size_t)keep * 3 * sizeof *B.tri);
-    if (!B.tri) return 0;
-    B.ntri = 0;
-    for (uint32_t t = 0; t < keep; t++) {
-        bv *o = &B.tri[B.ntri * 3];
-        int bad = 0;
-        for (int j = 0; j < 3; j++) {
-            const uint32_t ix = le32(ip + 12 * (size_t)t + 4 * (size_t)j);
-            if (ix >= nv) { bad = 1; break; }
-            float f[8];
-            for (int k = 0; k < 8; k++) {
-                const uint32_t u = le32(vp + ix * 32 + 4 * (uint32_t)k);
-                memcpy(&f[k], &u, 4);
-            }
-            for (int k = 0; k < 3; k++) { o[j].p[k] = f[k] * scale; o[j].n[k] = f[5 + k]; }
-            o[j].t[0] = f[3];
-            o[j].t[1] = f[4];
-        }
-        if (!bad) B.ntri++;
-    }
-    return B.ntri > 0;
-}
-
-/* P6M de balon (pcball/convertidor y futuros modelos nativos). */
+/* P6M de balon (y migracion P6M1 via p6m_import_mem). */
 static int parse_p6m(const uint8_t *m, uint32_t len) {
     p6m_model pm;
     char err[128] = "";
-    if (p6m_model_load(m, len, &pm, err, sizeof err) != 0) return 0;
+    if (p6m_import_mem(m, len, NULL, &pm, err, sizeof err) != 0) return 0;
     if (!pm.nv || !pm.nt || !pm.idx || !pm.pos || !pm.nrm || !pm.uv) { p6m_model_free(&pm); return 0; }
     const uint32_t keep = pm.nt < MAX_TRIS ? pm.nt : MAX_TRIS;
     B.tri = (bv *)malloc((size_t)keep * 3 * sizeof *B.tri);
@@ -354,8 +323,7 @@ static uint32_t *p6m_embedded_tex(const uint8_t *m, uint32_t len, int *w, int *h
 
 /* The model's PRIMs -> B.tri. */
 static int parse_model(const uint8_t *m, uint32_t len) {
-    if (len >= 4 && !memcmp(m, "P6M ", 4)) return parse_p6m(m, len);
-    if (is_p6m1(m, len)) return parse_p6m1(m, len);
+    if (len >= 4 && (!memcmp(m, "P6M ", 4) || !memcmp(m, "P6M1", 4))) return parse_p6m(m, len);
     if (len > 0xA0 && m[0] == 0x20 && m[1] == 0x05 && m[2] == 0x04 && m[3] == 0x20) return parse_pc(m, len);
     if (len < 0xB0 || memcmp(m, "\x03\x00\xff\xff", 4) != 0) {
         fprintf(stderr, "[ball3d] not a ball model (03 00 FF FF)\n");

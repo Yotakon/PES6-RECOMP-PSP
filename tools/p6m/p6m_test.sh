@@ -123,22 +123,34 @@ def add(data, comp, count, typ, target=None, mm=None):
 a_pos = add(struct.pack('<9f', 0,0,0, 1,0,0, 0,1,0), 5126, 3, 'VEC3', 34962, {'min':[0,0,0], 'max':[1,1,0]})
 a_nrm = add(struct.pack('<9f', 0,0,1, 0,0,1, 0,0,1), 5126, 3, 'VEC3', 34962)
 a_j = add(struct.pack('<12H', *([0,0,0,0]*3)), 5123, 3, 'VEC4', 34962)
-a_w = add(struct.pack('<12f', *([1,0,0,0]*3)), 5126, 3, 'VEC4', 34962)
+a_w = add(struct.pack('<12f', 0.5,0,0,0, 1,0,0,0, 1,0,0,0), 5126, 3, 'VEC4', 34962)
+a_j1 = add(struct.pack('<12H', *([1,0,0,0]*3)), 5123, 3, 'VEC4', 34962)
+a_w1 = add(struct.pack('<12f', 0.5,0,0,0, 0,0,0,0, 0,0,0,0), 5126, 3, 'VEC4', 34962)
 a_idx = add(struct.pack('<3H', 0,1,2), 5123, 3, 'SCALAR', 34963)
-a_m = add(struct.pack('<9f', 0,0,0, 0,0,0, 0,0,1), 5126, 3, 'VEC3', 34962, {'min':[0,0,0], 'max':[0,0,1]})
+# morph target sparse: base cero (sin bufferView) + count=1 en vertice 2, delta (0,0,1)
+bv_sp_i = add(struct.pack('<H', 2), 5123, 1, 'SCALAR')
+bvi = len(views) - 1
+bv_sp_v = add(struct.pack('<3f', 0,0,1), 5126, 1, 'VEC3')
+bvv = len(views) - 1
+acc.append({'componentType': 5126, 'count': 3, 'type': 'VEC3',
+            'sparse': {'count': 1, 'indices': {'bufferView': bvi, 'componentType': 5123},
+                       'values': {'bufferView': bvv}}})
+a_m = len(acc) - 1
 a_ibm = add(struct.pack('<32f', *([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]*2)), 5126, 2, 'MAT4')
 a_in = add(struct.pack('<2f', 0.0, 1.0), 5126, 2, 'SCALAR', None, {'min':[0.0], 'max':[1.0]})
-a_out = add(struct.pack('<6f', 0,0,0, 0,0,2), 5126, 2, 'VEC3')
+# CUBICSPLINE: 3 valores por clave (in-tan, valor, out-tan)
+a_out = add(struct.pack('<18f', 0,0,0, 0,0,0, 0,0,0,  0,0,0, 0,0,2, 0,0,0), 5126, 6, 'VEC3')
 while len(buf) % 4: buf.append(0)
 g = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0,2]}],
      'nodes': [{'name':'root','children':[1]}, {'name':'child','translation':[1,0,0]},
                {'name':'mesh','mesh':0,'skin':0,'translation':[10,0,0]}],
      'meshes': [{'name':'tri','weights':[0.25],'primitives':[{'attributes':{
-         'POSITION':a_pos,'NORMAL':a_nrm,'JOINTS_0':a_j,'WEIGHTS_0':a_w}, 'indices':a_idx,
+         'POSITION':a_pos,'NORMAL':a_nrm,'JOINTS_0':a_j,'WEIGHTS_0':a_w,
+         'JOINTS_1':a_j1,'WEIGHTS_1':a_w1}, 'indices':a_idx,
          'mode':4,'targets':[{'POSITION':a_m}]}]}],
      'skins': [{'name':'rig','joints':[0,1],'inverseBindMatrices':a_ibm}],
      'animations': [{'name':'move','channels':[{'target':{'node':0,'path':'translation'},'sampler':0}],
-                     'samplers':[{'input':a_in,'output':a_out,'interpolation':'LINEAR'}]}],
+                     'samplers':[{'input':a_in,'output':a_out,'interpolation':'CUBICSPLINE'}]}],
      'buffers': [{'byteLength': len(buf)}], 'bufferViews': views, 'accessors': acc}
 js = json.dumps(g).encode(); js += b' ' * ((-len(js)) % 4)
 open(sys.argv[1], 'wb').write(struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(js) + 8 + len(buf)) +
@@ -155,10 +167,14 @@ sys.path.insert(0, "tools/p6m")
 import p6m_lib as L
 m = L.read_p6m_file(sys.argv[1])
 assert len(m["bones"]) == 2 and m["bones"][1]["parent"] == 0
-assert m["anims"][0]["channels"][0]["bone"] == 0 and m["anims"][0]["channels"][0]["path"] == 0
-assert abs(m["morphs"][0]["weight"] - 0.25) < 1e-6
+ch = m["anims"][0]["channels"][0]
+assert ch["bone"] == 0 and ch["path"] == 0 and ch["nkeys"] >= 30  # CUBICSPLINE -> 30 Hz
+assert abs(m["anims"][0]["duration"] - 1.0) < 1e-5
+assert abs(m["morphs"][0]["weight"] - 0.25) < 1e-6 and m["morphs"][0]["count"] == 1
 for _p, _n, _uv, _rgba, j, w in m["vertices"]:
     assert sum(w) == 128
+j0, w0 = m["vertices"][0][4], m["vertices"][0][5]
+assert any(b == 1 and q == 64 for b, q in zip(j0, w0))   # JOINTS_1/WEIGHTS_1 combinados
 xs = [v[0][0] for v in m["vertices"]]
 assert max(xs) <= 1.0 + 1e-4   # la traslacion del nodo skinned se ignora (glTF)
 EOF

@@ -438,43 +438,78 @@ static const char *jstr(const jval *v) { return v && v->type == 3 ? v->str : NUL
 typedef struct { const uint8_t *d; size_t n; } gbuf;
 typedef struct { jval *root; gbuf *buf; int nbuf; char dir[800]; } gctx;
 
+static double gltf_comp_val(const uint8_t *e, int comp, int norm) {
+    if (comp == 5126) { float x; memcpy(&x, e, 4); return x; }
+    if (comp == 5125) { uint32_t x; memcpy(&x, e, 4); return x; }
+    if (comp == 5123) { uint16_t x = le16(e); return norm ? x / 65535.0 : x; }
+    if (comp == 5122) { int16_t x; memcpy(&x, e, 2); return norm ? (x < 0 ? x / 32768.0 : x / 32767.0) : x; }
+    if (comp == 5121) { return norm ? e[0] / 255.0 : e[0]; }
+    if (comp == 5120) { return norm ? (signed char)e[0] / 127.0 : (signed char)e[0]; }
+    return 0.0;
+}
+
+/* Accessor glTF denso o sparse (base bufferView opcional + indices/values sparse). */
 static int g_accessor(const gctx *g, int acc, float **out, uint32_t *count, int *ncomp) {
     jval *ac = jidx(jget(g->root, "accessors"), acc);
     if (!ac) return -1;
-    int bv_i = jint(jget(ac, "bufferView"), -1), comp = jint(jget(ac, "componentType"), 0);
-    int cnt = jint(jget(ac, "count"), 0);
+    const int bv_i = jint(jget(ac, "bufferView"), -1), comp = jint(jget(ac, "componentType"), 0);
+    const int cnt = jint(jget(ac, "count"), 0);
     const char *tp = jstr(jget(ac, "type"));
-    int nc = tp && !strcmp(tp, "SCALAR") ? 1 : tp && !strcmp(tp, "VEC2") ? 2 : tp && !strcmp(tp, "VEC3") ? 3 :
-             tp && !strcmp(tp, "VEC4") ? 4 : tp && !strcmp(tp, "MAT4") ? 16 : 0;
-    if (bv_i < 0 || cnt <= 0 || cnt > 4000000 || !nc) return -1;
-    jval *bv = jidx(jget(g->root, "bufferViews"), bv_i);
-    int bi = jint(jget(bv, "buffer"), -1), boff = jint(jget(bv, "byteOffset"), 0);
-    int blen = jint(jget(bv, "byteLength"), 0), stride = jint(jget(bv, "byteStride"), 0);
-    int aoff = jint(jget(ac, "byteOffset"), 0);
-    int norm = jint(jget(ac, "normalized"), 0);
-    int csz = comp == 5120 || comp == 5121 ? 1 : comp == 5122 || comp == 5123 ? 2 : 4;
-    if (!stride) stride = csz * nc;
-    if (bi < 0 || bi >= g->nbuf) return -1;
-    const uint8_t *base = g->buf[bi].d;
-    size_t bl = g->buf[bi].n;
-    if (boff < 0 || blen < 0 || boff + (size_t)blen > bl) return -1;
-    if (stride < csz * nc) return -1;
-    uint64_t need = (uint64_t)aoff + (uint64_t)(cnt - 1) * stride + (uint64_t)csz * nc;
-    if (need > (uint64_t)blen) return -1;
-    float *f = malloc((size_t)cnt * nc * sizeof(float));
+    const int nc = tp && !strcmp(tp, "SCALAR") ? 1 : tp && !strcmp(tp, "VEC2") ? 2 : tp && !strcmp(tp, "VEC3") ? 3 :
+                   tp && !strcmp(tp, "VEC4") ? 4 : tp && !strcmp(tp, "MAT4") ? 16 : 0;
+    if (cnt <= 0 || cnt > 4000000 || !nc) return -1;
+    const int csz = comp == 5120 || comp == 5121 ? 1 : comp == 5122 || comp == 5123 ? 2 : 4;
+    if (comp != 5120 && comp != 5121 && comp != 5122 && comp != 5123 && comp != 5125 && comp != 5126) return -1;
+    const int norm = jint(jget(ac, "normalized"), 0);
+    float *f = calloc((size_t)cnt * (size_t)nc, sizeof(float));
     if (!f) return -1;
-    for (int i = 0; i < cnt; i++) {
-        const uint8_t *q = base + boff + (size_t)aoff + (size_t)i * stride;
-        for (int k = 0; k < nc; k++) {
-            const uint8_t *e = q + k * csz;
-            double v = 0;
-            if (comp == 5126) { float x; memcpy(&x, e, 4); v = x; }
-            else if (comp == 5125) { uint32_t x; memcpy(&x, e, 4); v = x; }
-            else if (comp == 5123) { uint16_t x = le16(e); v = norm ? x / 65535.0 : x; }
-            else if (comp == 5122) { int16_t x; memcpy(&x, e, 2); v = norm ? (x < 0 ? x / 32768.0 : x / 32767.0) : x; }
-            else if (comp == 5121) { v = norm ? e[0] / 255.0 : e[0]; }
-            else if (comp == 5120) { v = norm ? (signed char)e[0] / 127.0 : (signed char)e[0]; }
-            f[(size_t)i * nc + k] = (float)v;
+    jval *bvs = jget(g->root, "bufferViews");
+    if (bv_i >= 0) {
+        jval *bv = jidx(bvs, bv_i);
+        const int bi = jint(jget(bv, "buffer"), -1), boff = jint(jget(bv, "byteOffset"), 0);
+        const int blen = jint(jget(bv, "byteLength"), 0), stride = jint(jget(bv, "byteStride"), 0);
+        const int aoff = jint(jget(ac, "byteOffset"), 0);
+        int st = stride ? stride : csz * nc;
+        if (bi < 0 || bi >= g->nbuf || boff < 0 || blen < 0 || boff + (size_t)blen > g->buf[bi].n) { free(f); return -1; }
+        if (st < csz * nc) { free(f); return -1; }
+        const uint64_t need = (uint64_t)aoff + (uint64_t)(cnt - 1) * (uint64_t)st + (uint64_t)csz * nc;
+        if (aoff < 0 || need > (uint64_t)blen) { free(f); return -1; }
+        const uint8_t *base = g->buf[bi].d + boff;
+        for (int i = 0; i < cnt; i++) {
+            const uint8_t *q = base + (size_t)aoff + (size_t)i * (size_t)st;
+            for (int k = 0; k < nc; k++) f[(size_t)i * (size_t)nc + (size_t)k] = (float)gltf_comp_val(q + k * csz, comp, norm);
+        }
+    }
+    jval *sp = jget(ac, "sparse");
+    if (sp) {
+        const int scnt = jint(jget(sp, "count"), 0);
+        jval *sidx = jget(sp, "indices"), *sv = jget(sp, "values");
+        const int sbi = jint(jget(sidx, "bufferView"), -1), sbo = jint(jget(sidx, "byteOffset"), 0);
+        const int scomp = jint(jget(sidx, "componentType"), 0);
+        const int vbi = jint(jget(sv, "bufferView"), -1), vbo = jint(jget(sv, "byteOffset"), 0);
+        const int ssz = scomp == 5121 ? 1 : scomp == 5123 ? 2 : scomp == 5125 ? 4 : 0;
+        if (scnt < 0 || scnt > cnt || sbi < 0 || vbi < 0 || !ssz) { free(f); return -1; }
+        jval *sbv = jidx(bvs, sbi), *vbv = jidx(bvs, vbi);
+        const int sbu = jint(jget(sbv, "buffer"), -1), sbo2 = jint(jget(sbv, "byteOffset"), 0), sbl = jint(jget(sbv, "byteLength"), 0);
+        const int vbu = jint(jget(vbv, "buffer"), -1), vbo2 = jint(jget(vbv, "byteOffset"), 0), vbl = jint(jget(vbv, "byteLength"), 0);
+        const uint64_t sneed = (uint64_t)sbo + (uint64_t)scnt * (uint64_t)ssz;
+        const uint64_t vneed = (uint64_t)vbo + (uint64_t)scnt * (uint64_t)csz * (uint64_t)nc;
+        if (sbu < 0 || sbu >= g->nbuf || vbu < 0 || vbu >= g->nbuf || sbo < 0 || vbo < 0 ||
+            sbo2 < 0 || vbo2 < 0 || sbl < 0 || vbl < 0 || (size_t)sbo2 + (size_t)sbl > g->buf[sbu].n ||
+            (size_t)vbo2 + (size_t)vbl > g->buf[vbu].n || sneed > (uint64_t)sbl || vneed > (uint64_t)vbl) {
+            free(f); return -1;
+        }
+        const uint8_t *si = g->buf[sbu].d + sbo2 + sbo;
+        const uint8_t *vv = g->buf[vbu].d + vbo2 + vbo;
+        for (int i = 0; i < scnt; i++) {
+            uint32_t ix = 0;
+            if (scomp == 5121) ix = si[(size_t)i];
+            else if (scomp == 5123) { uint16_t x = le16(si + 2 * (size_t)i); ix = x; }
+            else { memcpy(&ix, si + 4 * (size_t)i, 4); }
+            if (ix >= (uint32_t)cnt) continue;
+            const uint8_t *q = vv + (size_t)i * (size_t)csz * (size_t)nc;
+            for (int k = 0; k < nc; k++)
+                f[(size_t)ix * (size_t)nc + (size_t)k] = (float)gltf_comp_val(q + k * csz, comp, norm);
         }
     }
     *out = f; *count = (uint32_t)cnt; *ncomp = nc;
@@ -680,28 +715,44 @@ static int gltf_build_skins(const gctx *g, p6m_model *m, gskin **out_skins, int 
     return 0;
 }
 
-static void gltf_skin_vert(build *b, uint32_t v, const float *weights, const float *joints, uint32_t vi,
+static void gltf_skin_vert(build *b, uint32_t v, const float *w0, const float *j0,
+                           const float *w1, const float *j1, uint32_t vi,
                            const int *jmap, int nj, int nbones) {
-    float acc[4] = {0, 0, 0, 0};
-    int ids[4] = { -1, -1, -1, -1 };
-    for (int k = 0; k < 4; k++) {
-        const float w = weights[4 * (size_t)vi + (uint32_t)k];
-        if (!(w > 0.0f)) continue;
-        const int j = (int)(joints[4 * (size_t)vi + (uint32_t)k] + 0.5f);
-        if (j < 0 || j >= nj || !jmap) continue;
-        const int bone = jmap[j];
-        if (bone < 0 || bone >= nbones) continue;
-        int slot = -1;
-        for (int q = 0; q < 4; q++) if (ids[q] == bone) { slot = q; break; }
-        if (slot < 0) for (int q = 0; q < 4; q++) if (ids[q] < 0) { slot = q; break; }
-        if (slot < 0) continue;
-        ids[slot] = bone; acc[slot] += w;
+    const float *ws[2] = { w0, w1 };
+    const float *js[2] = { j0, j1 };
+    int ids[8];
+    float acc[8];
+    int n = 0;
+    for (int set = 0; set < 2; set++) {
+        if (!ws[set] || !js[set]) continue;
+        for (int k = 0; k < 4; k++) {
+            const float w = ws[set][4 * (size_t)vi + (uint32_t)k];
+            if (!(w > 0.0f)) continue;
+            const int j = (int)(js[set][4 * (size_t)vi + (uint32_t)k] + 0.5f);
+            if (j < 0 || j >= nj || !jmap) continue;
+            const int bone = jmap[j];
+            if (bone < 0 || bone >= nbones) continue;
+            int slot = -1;
+            for (int q = 0; q < n; q++) if (ids[q] == bone) { slot = q; break; }
+            if (slot < 0) { if (n >= 8) continue; slot = n++; ids[slot] = bone; acc[slot] = 0.0f; }
+            acc[slot] += w;
+        }
     }
-    float sum = acc[0] + acc[1] + acc[2] + acc[3];
+    if (!n) return;
+    /* top-4 por peso y normalizado a 128 */
+    for (int i = 1; i < n; i++) {
+        const int ti = ids[i]; const float ta = acc[i];
+        int j = i - 1;
+        while (j >= 0 && acc[j] < ta) { ids[j + 1] = ids[j]; acc[j + 1] = acc[j]; j--; }
+        ids[j + 1] = ti; acc[j + 1] = ta;
+    }
+    if (n > 4) n = 4;
+    float sum = 0.0f;
+    for (int k = 0; k < n; k++) sum += acc[k];
     if (!(sum > 0.0f)) return;
     int q[4] = {0,0,0,0}, tot = 0, big = 0;
     for (int k = 0; k < 4; k++) {
-        q[k] = (int)(acc[k] / sum * 128.0f + 0.5f);
+        q[k] = k < n ? (int)(acc[k] / sum * 128.0f + 0.5f) : 0;
         if (q[k] < 0) q[k] = 0;
         tot += q[k];
         if (q[k] > q[big]) big = k;
@@ -709,7 +760,7 @@ static void gltf_skin_vert(build *b, uint32_t v, const float *weights, const flo
     q[big] += 128 - tot;
     if (q[big] < 0) q[big] = 0;
     for (int k = 0; k < 4; k++) {
-        b->joints[4 * (size_t)v + (uint32_t)k] = (uint8_t)(ids[k] >= 0 ? ids[k] : 0);
+        b->joints[4 * (size_t)v + (uint32_t)k] = (uint8_t)(k < n ? ids[k] : 0);
         b->weights[4 * (size_t)v + (uint32_t)k] = (uint8_t)(q[k] & 255);
     }
 }
@@ -730,6 +781,16 @@ static int morph_acc_add(morph_acc *a, uint32_t v, const float dp[3], const floa
     memcpy(a->dv + 3 * (size_t)k, dp, 12);
     if (has_n && dn) memcpy(a->dnv + 3 * (size_t)k, dn, 12);
     return 1;
+}
+
+static void gltf_cubic_eval(const float *vals, int vc, uint32_t nk, uint32_t seg, float f, float out[4]) {
+    (void)f;
+    if (seg + 1 >= nk) {
+        for (int c = 0; c < 4; c++) out[c] = c < vc ? vals[(size_t)vc * (3 * seg + 1) + (uint32_t)c] : 0.0f;
+        return;
+    }
+    for (int c = 0; c < 4; c++)
+        out[c] = c < vc ? vals[(size_t)vc * (3 * seg + 1) + (uint32_t)c] : 0.0f;
 }
 
 static int gltf_build_anims(const gctx *g, p6m_model *m, const int *node2bone, char *err, size_t errlen) {
@@ -757,13 +818,62 @@ static int gltf_build_anims(const gctx *g, p6m_model *m, const int *node2bone, c
             jval *sj = jidx(sams, si);
             if (!sj) continue;
             const char *itp = jstr(jget(sj, "interpolation"));
-            if (itp && strcmp(itp, "LINEAR") && strcmp(itp, "STEP")) continue;   /* CUBICSPLINE no soportado */
+            const int cubic = itp && !strcmp(itp, "CUBICSPLINE");
+            if (itp && strcmp(itp, "LINEAR") && strcmp(itp, "STEP") && !cubic) continue;
             float *times = NULL, *vals = NULL; uint32_t nk = 0, nv = 0; int tc = 0, vc = 0;
             if (g_accessor(g, jint(jget(sj, "input"), -1), &times, &nk, &tc) != 0 || tc != 1 || !nk) {
                 free(times); free(vals); continue;
             }
-            if (g_accessor(g, jint(jget(sj, "output"), -1), &vals, &nv, &vc) != 0 || nv != nk || vc < 3 || vc > 4) {
+            if (g_accessor(g, jint(jget(sj, "output"), -1), &vals, &nv, &vc) != 0 ||
+                vc < 3 || vc > 4 || (cubic ? nv != nk * 3 : nv != nk)) {
                 free(times); free(vals); continue;
+            }
+            if (cubic) {
+                /* glTF CUBICSPLINE (in-tan, valor, out-tan por clave) -> claves lineales
+                 * densas a 30 Hz; conserva la duracion completa, sin recortar el clip. */
+                uint64_t total = 1;
+                for (uint32_t k = 0; k + 1 < nk; k++) {
+                    float dt = times[k + 1] - times[k];
+                    uint32_t steps = dt > 0.0f ? (uint32_t)ceilf(dt * 30.0f) : 1;
+                    if (steps < 1) steps = 1;
+                    total += steps;
+                }
+                if (total > 1000000) { free(times); free(vals); continue; }
+                float *nt = malloc((size_t)total * sizeof(float));
+                float *nvls = malloc((size_t)total * 4 * sizeof(float));
+                if (!nt || !nvls) { free(nt); free(nvls); free(times); free(vals); continue; }
+                uint32_t at = 0;
+                float o[4];
+                gltf_cubic_eval(vals, vc, nk, 0, 0.0f, o);
+                nt[at] = times[0];
+                for (int c = 0; c < 4; c++) nvls[4 * at + c] = c < vc ? o[c] : (pth == 1 ? 0.0f : 1.0f);
+                at++;
+                for (uint32_t k = 0; k + 1 < nk; k++) {
+                    const float dt = times[k + 1] - times[k];
+                    uint32_t steps = dt > 0.0f ? (uint32_t)ceilf(dt * 30.0f) : 1;
+                    if (steps < 1) steps = 1;
+                    for (uint32_t j = 1; j <= steps && at < total; j++, at++) {
+                        const float f = (float)j / (float)steps;
+                        nt[at] = times[k] + dt * f;
+                        /* tangentes glTF ya vienen escaladas por dt de la clave (spec) */
+                        const float s = f, s2 = s * s, s3 = s2 * s;
+                        const float h00 = 2*s3 - 3*s2 + 1, h10 = s3 - 2*s2 + s, h01 = -2*s3 + 3*s2, h11 = s3 - s2;
+                        for (int c = 0; c < 4; c++) {
+                            const float val = c < vc ? (h00 * vals[(size_t)vc * (3 * k + 1) + (uint32_t)c] +
+                                                         h10 * vals[(size_t)vc * (3 * k + 2) + (uint32_t)c] +
+                                                         h01 * vals[(size_t)vc * (3 * (k + 1) + 1) + (uint32_t)c] +
+                                                         h11 * vals[(size_t)vc * (3 * (k + 1) + 0) + (uint32_t)c]) : 0.0f;
+                            nvls[4 * at + c] = c < vc ? val : (pth == 1 ? 0.0f : 1.0f);
+                        }
+                        if (pth == 1) {
+                            float *q4 = &nvls[4 * at];
+                            const float l = sqrtf(q4[0]*q4[0] + q4[1]*q4[1] + q4[2]*q4[2] + q4[3]*q4[3]);
+                            if (l > 1e-12f) for (int c = 0; c < 4; c++) q4[c] /= l;
+                        }
+                    }
+                }
+                free(times); free(vals);
+                times = nt; vals = nvls; nk = at;
             }
             p6m_chan *q = &out[no++];
             q->bone = (uint32_t)bone; q->path = (uint32_t)pth; q->nkeys = nk;
@@ -800,12 +910,16 @@ static void geom_add_prim(build *b, p6m_model *m, gctx *g, jval *prim, float wor
     int pos_acc = jint(jget(attrs, "POSITION"), -1);
     if (pos_acc < 0) return;
     float *pos = NULL, *nrm = NULL, *uv = NULL, *joints = NULL, *weights = NULL;
-    uint32_t np = 0, nn = 0, nu = 0, nj = 0, nw = 0; int cp = 0, cn = 0, cu = 0, cj = 0, cw = 0;
+    float *joints1 = NULL, *weights1 = NULL;
+    uint32_t np = 0, nn = 0, nu = 0, nj = 0, nw = 0, nj1 = 0, nw1 = 0;
+    int cp = 0, cn = 0, cu = 0, cj = 0, cw = 0, cj1 = 0, cw1 = 0;
     if (g_accessor(g, pos_acc, &pos, &np, &cp) || cp != 3) { free(pos); return; }
     g_accessor(g, jint(jget(attrs, "NORMAL"), -1), &nrm, &nn, &cn);
     g_accessor(g, jint(jget(attrs, "TEXCOORD_0"), -1), &uv, &nu, &cu);
     g_accessor(g, jint(jget(attrs, "JOINTS_0"), -1), &joints, &nj, &cj);
     g_accessor(g, jint(jget(attrs, "WEIGHTS_0"), -1), &weights, &nw, &cw);
+    g_accessor(g, jint(jget(attrs, "JOINTS_1"), -1), &joints1, &nj1, &cj1);
+    g_accessor(g, jint(jget(attrs, "WEIGHTS_1"), -1), &weights1, &nw1, &cw1);
     float *idx = NULL; uint32_t ni = 0; int ci = 0;
     int ia = jint(jget(prim, "indices"), -1);
     if (ia >= 0) g_accessor(g, ia, &idx, &ni, &ci); else { idx = malloc((size_t)np * 4 * sizeof(float)); for (uint32_t i = 0; i < np; i++) idx[i] = (float)i; ni = np; }
@@ -859,10 +973,14 @@ static void geom_add_prim(build *b, p6m_model *m, gctx *g, jval *prim, float wor
             if (!nrm) for (int c = 1; c < 3; c++) { nv[c][0]=nv[0][0]; nv[c][1]=nv[0][1]; nv[c][2]=nv[0][2]; }
             const uint32_t base_vert = b->nv;
             if (!build_tri(b, pp, nv, tt, mat_i ? (uint32_t)mat_i : 0)) break;
-            if (skinned && joints && weights && nj == np && nw == np && cj >= 4 && cw >= 4) {
+            const int ok0 = joints && weights && nj == np && nw == np && cj >= 4 && cw >= 4;
+            const int ok1 = joints1 && weights1 && nj1 == np && nw1 == np && cj1 >= 4 && cw1 >= 4;
+            if (skinned && (ok0 || ok1)) {
                 for (int c = 0; c < 3; c++)
-                    gltf_skin_vert(b, base_vert + (uint32_t)c, weights, joints, (uint32_t)ii[c],
-                                   joint_map, njoints, nbones);
+                    gltf_skin_vert(b, base_vert + (uint32_t)c,
+                                   ok0 ? weights : NULL, ok0 ? joints : NULL,
+                                   ok1 ? weights1 : NULL, ok1 ? joints1 : NULL,
+                                   (uint32_t)ii[c], joint_map, njoints, nbones);
             }
             for (int ti = 0; ti < ntarg; ti++) {
                 if (!tpos[ti]) continue;
@@ -902,7 +1020,8 @@ static void geom_add_prim(build *b, p6m_model *m, gctx *g, jval *prim, float wor
         if (tnrm) free(tnrm[ti]);
     }
     free(tpos); free(tnrm); free(tpos_n); free(tnrm_n); free(tpos_c); free(tnrm_c); free(tacc);
-    free(pos); free(nrm); free(uv); free(joints); free(weights); free(idx);
+    free(pos); free(nrm); free(uv); free(joints); free(weights);
+    free(joints1); free(weights1); free(idx);
 }
 
 /* Importador glTF/GLB: malla estatica con transformaciones de nodos, materiales y texturas;
@@ -1348,7 +1467,7 @@ static int import_dispatch(p6m_format fmt, const char *path, const uint8_t *d, s
     case P6M_FMT_P6M: return p6m_model_load(d, n, m, err, errlen);
     case P6M_FMT_P6M1: {
         int r = import_p6m1(d, n, m, err, errlen);
-        if (r == 0) import_morph_file(path, m);
+        if (r == 0 && path && *path) import_morph_file(path, m);
         return r;
     }
     case P6M_FMT_P6M2: return import_p6m2(d, n, m, err, errlen);
@@ -1387,4 +1506,17 @@ int p6m_import_file_as(const char *format, const char *path, p6m_model *m,
 
 int p6m_import_file(const char *path, p6m_model *m, char *err, size_t errlen) {
     return p6m_import_file_as("auto", path, m, err, errlen);
+}
+
+int p6m_import_mem(const uint8_t *data, size_t len, const char *hint_path, p6m_model *m,
+                   char *err, size_t errlen) {
+    if (!data || !len) { if (err) snprintf(err, errlen, "datos vacios"); return -1; }
+    p6m_format fmt = p6m_format_detect(hint_path, data, len);
+    if (fmt == P6M_FMT_AUTO) { if (err) snprintf(err, errlen, "formato no reconocido"); return -1; }
+    int r = import_dispatch(fmt, hint_path, data, len, 0, 0, m, err, errlen);
+    if (r == 0) {
+        if (!m->source[0] && hint_path) snprintf(m->source, sizeof m->source, "%s", hint_path);
+        if (!m->profile) m->profile = p6m_model_infer_profile(m);
+    }
+    return r;
 }

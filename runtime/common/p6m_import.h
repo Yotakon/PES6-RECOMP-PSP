@@ -50,5 +50,8 @@ int p6m_import_file_as(const char *format, const char *path, p6m_model *m,
  * unica malla del pack (error claro si hay varias o ninguna). */
 int p6m_import_file_entry(const char *format, const char *path, uint32_t entry_id, int has_entry,
                           p6m_model *m, char *err, size_t errlen);
+/* Igual desde memoria (P6M nativo o P6M1 por firma; hint_path puede ser NULL). */
+int p6m_import_mem(const uint8_t *data, size_t len, const char *hint_path, p6m_model *m,
+                   char *err, size_t errlen);
 
 #endif
