@@ -10,7 +10,8 @@ Uso:
   p6tool.py extract PACK OUTDIR [--entries 0,2,5] [--dump-bytes N]
   p6tool.py hexdump PACK OFFSET LENGTH [--out FILE]
   p6tool.py vif ARCHIVO [--model N] [--hexdump FILE] [--verbose]
-  p6tool.py geom ARCHIVO [--model N] [--obj FILE] [--y-up] [--verbose]
+  p6tool.py geom ARCHIVO [--model N] [--skip-sky] [--obj FILE] [--y-up] [--verbose]
+  p6tool.py p6m2 ARCHIVO SALIDA.p6m2 [--model N] [--skip-sky] [--slot N]
 
 Etapa 1 lee la cabecera y el indice P6PAK (campos documentados) y extrae los datos tal
 cual. Etapa 2 parsea los bloques VIF PS2 de un estadio (paquete de 5 bloques de docs/54,
@@ -18,6 +19,8 @@ contenedor de modelos o un bloque de modelo 03 00 FF FF) y resume modelos, trozo
 submeshes y comandos VIF, con hex dump formateado opcional. Etapa 3 reconstruye la
 geometria (posiciones /16, normales /4096, UV u16 /4096, indices ADC y paridad de tira),
 conserva partes por modelo/trozo, valida conteos/bbox/indices y exporta OBJ opcional.
+Etapa 4 escribe el binario P6M2 v1 (docs/56-formato-p6pak.md) a partir de esa geometria:
+cabecera de 32 B, vertices de 48 B, indices u32 y secciones de 32 B.
 
 Nota de alcance: un P6PAK (docs/56) guarda P6M2/P6TX, no VIF PS2. El VIF del estadio hay
 que darselo a la etapa 2 desde el paquete PS2 (p. ej. entrada base+8 de 0_text.afs) o un
@@ -699,10 +702,13 @@ def _triangulate_stadium(pos, uv, idx):
     return tris, st
 
 
-def reconstruct_stadium(data, model_filter=None):
+def reconstruct_stadium(data, model_filter=None, skip_sky=False):
     """Reconstruye geometria de todos los modelos seleccionados de un VIF PS2 de estadio.
-    Devuelve dict con vertices, parts, models, triangles (globales), sections y stats."""
+    Devuelve dict con vertices, parts, models, triangles (globales), sections y stats.
+    skip_sky omite el primer modelo si su ranura es 0 (modelo de cielo, docs/58/62)."""
     models = extract_ps2_models(data)
+    if skip_sky and models and models[0][0] == 0:
+        models = models[1:]
     if model_filter is not None:
         if model_filter < 0 or model_filter >= len(models):
             raise P6PakError("--model %d fuera de rango (0..%d)" % (model_filter, len(models) - 1))
@@ -888,7 +894,7 @@ def write_obj_geometry(geom, path, y_up=False):
 def cmd_geom(a):
     try:
         data = open(a.vif, "rb").read()
-        geom = reconstruct_stadium(data, a.model)
+        geom = reconstruct_stadium(data, a.model, skip_sky=a.skip_sky)
     except Exception as e:
         sys.exit("p6tool geom: %s" % e)
     st = geom["stats"]
@@ -993,6 +999,109 @@ def cmd_vif(a):
     return 0
 
 
+
+# ============================================================================
+# Etapa 4: escritor binario P6M2 v1 (docs/56-formato-p6pak.md)
+#   Cabecera 32 B: "P6M2" u32 version=1 u32 nverts u32 ntris u32 nsec
+#                  u32 flags u32 nbones u32 reservado
+#   Vertices nverts*48 B: pos3f normal3f uv2f rgba4B joints4B weights4B pad4B
+#     (joints=(0,0,0,0), weights=(255,0,0,0) rigido en 0, pad=0; como p6_import.py)
+#   Indices ntris*3*u32
+#   Secciones nsec*32 B (8*u32): node, cat, tex_id, first_index, index_count,
+#     flags, src34, src40
+#   tex_id usa la convencion de IDs de docs/56: (1<<24) | id_textura_ps2 (tipo 1=P6TX).
+#   node = ranura de estadio indicada por --slot (por defecto 8, modelo principal),
+#     igual que p6_import.mesh_from_models; el contenedor conserva su ranura en Stage3.
+# ============================================================================
+
+def build_p6m2(geom, slot=8):
+    """Serializa la geometria de Stage3 a bytes P6M2 v1 y valida el resultado."""
+    verts = geom["vertices"]
+    indices = geom["indices"]
+    nv = len(verts)
+    nt = len(geom["triangles"])
+    parts = geom["parts"]
+    ns = len(parts)
+    if len(indices) != nt * 3:
+        raise P6PakError("indices=%d != 3*triangulos=%d" % (len(indices), nt * 3))
+    if nv > 0xFFFFFFFF or nt > 0xFFFFFFFF or ns > 0xFFFFFFFF:
+        raise P6PakError("conteos P6M2 fuera de u32")
+    out = bytearray(b"P6M2" + struct.pack("<7I", 1, nv, nt, ns, 0, 0, 0))
+    # vertices: 48 B cada uno
+    for v in verts:
+        p, n, t = v.pos, v.normal, v.uv
+        r, g, b, a = v.rgba
+        # <8f = 32 B + 4*4 B = 48 B (rgba, joints, weights, pad)
+        out += struct.pack("<8f4B4B4B4B",
+                           p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1],
+                           r & 255, g & 255, b & 255, a & 255,
+                           0, 0, 0, 0,          # joints: rigido
+                           255, 0, 0, 0,        # weights: rigido en 0
+                           0, 0, 0, 0)          # pad
+    # indices u32
+    for i, vi in enumerate(indices):
+        assert 0 <= vi < nv, "indice %d (pos %d) fuera de rango 0..%d" % (vi, i, nv - 1)
+    out += struct.pack("<%dI" % len(indices), *indices)
+    # secciones 32 B
+    for k, part in enumerate(parts):
+        ti = part.first_index
+        ic = part.index_count
+        if ti + ic > len(indices) or ic % 3 != 0:
+            raise P6PakError("seccion %d con first=%d count=%d invalidos" % (k, ti, ic))
+        tex_id = (1 << 24) | (part.tex_id & 0x00FFFFFF)
+        out += struct.pack("<8I", slot & 0xFFFFFFFF, part.cat & 0xFFFFFFFF, tex_id,
+                           ti & 0xFFFFFFFF, ic & 0xFFFFFFFF, part.flags & 0xFFFFFFFF,
+                           part.src34 & 0xFFFFFFFF, part.src40 & 0xFFFFFFFF)
+    # relectura/validacion del binario producido
+    validate_p6m2_bytes(bytes(out))
+    return bytes(out)
+
+
+def validate_p6m2_bytes(blob):
+    """Comprueba cabecera, tamanos, indices en rango y secciones del P6M2 producido."""
+    if len(blob) < 32 or blob[:4] != b"P6M2":
+        raise P6PakError("P6M2 sin cabecera/magic")
+    ver, nv, nt, ns, flags, nbones, res = struct.unpack_from("<7I", blob, 4)
+    if ver != 1:
+        raise P6PakError("P6M2 version=%d != 1" % ver)
+    need = 32 + nv * 48 + nt * 12 + ns * 32
+    if len(blob) != need:
+        raise P6PakError("P6M2 tamano %d != esperado %d" % (len(blob), need))
+    off_idx = 32 + nv * 48
+    ind = struct.unpack_from("<%dI" % (nt * 3), blob, off_idx) if nt else ()
+    for k, vi in enumerate(ind):
+        assert 0 <= vi < nv, "P6M2 indice %d fuera de rango 0..%d" % (vi, nv - 1)
+    off_sec = off_idx + nt * 12
+    for i in range(ns):
+        node, cat, tex, first, count, fl, s34, s40 = struct.unpack_from("<8I", blob, off_sec + 32 * i)
+        assert first + count <= nt * 3, "seccion %d fuera de indices" % i
+        assert count % 3 == 0, "seccion %d count no multiplo de 3" % i
+    return dict(version=ver, nverts=nv, ntris=nt, nsec=ns, flags=flags, nbones=nbones,
+                reserved=res, bytes=len(blob))
+
+
+def cmd_p6m2(a):
+    try:
+        data = open(a.vif, "rb").read()
+        geom = reconstruct_stadium(data, a.model, skip_sky=a.skip_sky)
+        blob = build_p6m2(geom, slot=a.slot)
+        info = validate_p6m2_bytes(blob)
+    except Exception as e:
+        sys.exit("p6tool p6m2: %s" % e)
+    with open(a.output, "wb") as f:
+        f.write(blob)
+    print("P6M2 escrito %s: %d bytes, version=%d nverts=%d ntris=%d nsec=%d "
+          "flags=%d nbones=%d reservado=0x%X" %
+          (a.output, info["bytes"], info["version"], info["nverts"], info["ntris"],
+           info["nsec"], info["flags"], info["nbones"], info["reserved"]))
+    bb = geom["bbox"]
+    if bb:
+        print("bbox=(%.3f..%.3f, %.3f..%.3f, %.3f..%.3f) partes=%d (ranura P6M2=%d)" %
+              (bb[0], bb[1], bb[2], bb[3], bb[4], bb[5], len(geom["parts"]), a.slot))
+    print("validacion P6M2: OK (cabecera, tamano, indices en rango y secciones)")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -1024,10 +1133,18 @@ def main():
     s = sp.add_parser("geom", help="etapa 3: reconstruye geometria VIF PS2, valida y exporta OBJ")
     s.add_argument("vif", help="bloque de modelo 03 00 FF FF, paquete PS2 00 06 00 00 o bloque 2")
     s.add_argument("--model", type=int, default=None, help="indice de modelo dentro del archivo")
+    s.add_argument("--skip-sky", action="store_true", help="omite el modelo 0 de cielo si ranura=0")
     s.add_argument("--obj", metavar="FILE", help="exporta OBJ de comprobacion")
     s.add_argument("--y-up", action="store_true", help="invierte Y (pos/normal/caras) para visores OBJ")
     s.add_argument("--verbose", action="store_true", help="resume cada parte/submesh")
     s.set_defaults(fn=cmd_geom)
+    s = sp.add_parser("p6m2", help="etapa 4: escribe el binario P6M2 v1 (docs/56)")
+    s.add_argument("vif", help="bloque de modelo 03 00 FF FF, paquete PS2 00 06 00 00 o bloque 2")
+    s.add_argument("output", help="salida .p6m2 (binario P6M2 v1)")
+    s.add_argument("--model", type=int, default=None, help="indice de modelo dentro del archivo")
+    s.add_argument("--skip-sky", action="store_true", help="omite el modelo 0 de cielo si ranura=0")
+    s.add_argument("--slot", type=int, default=8, help="campo node de las secciones (ranura de estadio; por defecto 8)")
+    s.set_defaults(fn=cmd_p6m2)
     a = ap.parse_args()
     sys.exit(a.fn(a))
 
