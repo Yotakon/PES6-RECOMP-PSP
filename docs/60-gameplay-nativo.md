@@ -137,26 +137,28 @@ Para que PPSSPPHeadless cargue el cheat y el partido:
 Se añadió una autoprueba nativa activada solo con `PES6_REF_TEST=1` (en `runtime/common/referee.c`)
 y una modalidad `refp5=1` en `.github/workflows/emulador.yml` / `tools/ci/emu_run.sh` que sube
 `settings.txt` con `referee=1`, arranca un partido en el emulador Android x86_64 y exige
-`[refp5test] done PASS` en `pes6.log`. La autoprueba inyecta tickets tipo 3 y tipo 4, comprueba
-la decisión PES 6 y PES 5 en partido normal, la diferencia real de roja/segunda amarilla
-(`pes6_red=1`/`pes5_red=3`, `pes6_2y=1`/`pes5_2y=3`), la restauración de la sonda `00BDCFC0`,
-el caso de menos de 7 jugadores (`00C1DA40=1`), reserva de amarilla y roja con
-`pes5_bdd160_book()` (`08FAB6E8`/`08FAB4F8`) y ejecuta `pes5_dispatch(1)` completo con HUD/silbato;
-restaura todo antes de continuar.
+`[refp5test] done PASS` en `pes6.log`. La autoprueba inyecta tickets tipo 3 y tipo 4; usa
+overrides locales de `guest_call` **solo durante la prueba** para controlar los helpers de las
+ramas 4–6; comprueba la decisión PES 6 y PES 5 normal, roja/segunda amarilla, decisiones 4/5/6,
+restauración de la sonda `00BDCFC0`, el caso de menos de 7 jugadores (`00C1DA40`), reserva de
+amarilla y roja con `pes5_bdd160_book()`, y ejecuta `pes5_dispatch`: código 1 real, cancelación
+temprana 4/5/6, HUD de cuadro `08F3FE80(0)`/`08F3FEE8(0)`, silbato de 4/5 y ruta de dos cuadros
+de código 6. Restaura estado, fichas y overrides antes de continuar.
 
-Ejecución CI `50112496507` (`Emulador`, `refp5=1`, 12m17s, commit `d9361ba`): **success**.
+Ejecución CI `50128627742` (`Emulador`, `refp5=1`, 12m34s, commit `1619d33`): **success**.
 Líneas medidas en el emulador:
 
 ```
 [gameplay] controls PS2, referee PES5
 [refp5test] pes6_code=3 pes5_code=3 pes6_red=1 pes5_red=3 pes6_2y=1 pes5_2y=3 pes5_short_code=1 probe_restore=1 card_ok=1 red_ok=1 card_yellow=0->1 card_red=0->1 card_active=0 card_globals=1/0/0
-[refp5test] dispatch_code1=1
+[refp5test] pes5_d4=4 pes5_d5=5 pes5_d6=6 dispatch_code1=1 disp_cancel=1 disp_wh4=1 disp_wh5=1 disp6=1
 [refp5test] done PASS
 ```
 
-Esto valida en el APK nativo (x86_64) la decisión PES 5, la roja/segunda amarilla, el abandono
-por `00C1DA40`, la reserva de tarjetas con `08FAB6E8`/`08FAB4F8` y el despacho completo de
-código 1 (`08F3FE80`, `08FAB7D8`, `090091B8`/stoppage) sin caídas.
+Esto valida en el APK nativo (x86_64) las decisiones PES 5 (incluidas ramas 4/5/6 con tickets
+deterministas), roja/segunda amarilla, abandono por `00C1DA40`, reserva de tarjetas con
+`08FAB6E8`/`08FAB4F8` y el despacho 1/4/5/6 con HUD, silbato y seguimiento de estado de dos
+cuadros sin caídas.
 
 ## Revisión de combinaciones PS2 → PSP (17/12/2026)
 
