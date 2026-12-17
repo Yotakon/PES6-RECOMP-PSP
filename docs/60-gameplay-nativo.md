@@ -127,3 +127,20 @@ emulador:
 
 Esto valida en el APK nativo (x86_64) la decisión PES 5, el caso de abandono por `00C1DA40` y la
 reserva de tarjeta con `08FAB6E8`/`08FAB4F8` sin caídas; no solo el cheat de PPSSPP.
+
+## Revisión de combinaciones PS2 → PSP (17/12/2026)
+
+Estado del modo **Controles = PS2** (`rules.c`):
+
+| Combinación PS2 (mando real) | Traducción PSP que espera `game.ovl` | Estado |
+|---|---|---|
+| R1 + R2 | ○ + △ (super cancel) | **Hecho**: `cancel_site` en los 24 sitios `andi 0x3000` |
+| Stick derecho | pase manual / gestos (Type 2/3) | **Hecho**: `stick_dirs_ps2` (filas 1/0/3/2/5/4/7/6); falta probar en partido con mando real |
+| R2 mantenido / R2 | control lento / parar balón | **Hecho**: R2 real inyectado en `ctrl_read_ps2`; en PS2 se anula R×2→R2 (`command_r2_window`) |
+| L2 | SELECT (semi-auto) | **Hecho**: `PES6_BTN_MAP[8] = 8` (L2 alimenta el bit 0x100) |
+| L2 + R1 | SELECT + R = Attack-strong | **Hecho** por el mapeo L2→SELECT y R1→R |
+| **L2 + R2** | SELECT + L = Defence-strong | **Falta**: hoy llega SELECT + R2 (`0x100|0x200`), no SELECT + L (`0x100|0x400`) |
+| **L2 + △/○/×/□** (4 estrategias manuales) | SELECT + cruceta (↑/→/↓/←) | **Falta**: los botones de cara llegan como acciones (0x1000..0x8000) y no como dirección; hay que fijar el orden PS2→PSP (probarlo contra `game.ovl` PS2/PSP antes) |
+
+Pendiente también: confirmar que las estrategias manuales y la defensa fuerte no se solapan con
+otras órdenes cuando L2 está mantenido, y probar las combinaciones con mando PS2/PS3 real.
