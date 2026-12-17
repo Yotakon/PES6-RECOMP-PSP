@@ -30,6 +30,9 @@ on:
       variantes:
         description: "Variantes de la prueba de KITINFO"
         default: "control modelo ubic-a ubic-b"
+      extra_input:
+        description: "Eventos PES6_INPUT extra tras el guion (p. ej. ,8@760:square:30)"
+        default: ""
 
 permissions:
   contents: write
