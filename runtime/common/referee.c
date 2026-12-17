@@ -785,7 +785,7 @@ static void pes5_ref_test_run(void) {
         const int ok = ret == 1 && R8(PES6_STATE) == 0 && R8(PES6_STATE + 0x20u) == 1 &&
                        ref_mock_a0_hits(0x08F3FE80u, 0) == 1 &&
                        ref_mock_a0_hits(0x08F3FE80u, 7) == 1 &&
-                       ref_mock_a0_hits(0x08F3FEE8u, 0) == 1 &&
+                       ref_mock_a0_hits(0x08F3FEE8u, 0) == 2 && /* clock request + card booking */
                        ref_mock_hits(0x08FAB7D8u, 0, 0) == 1 &&
                        ref_mock_hits(0x09009118u, 0, 0) == 1 &&
                        ref_mock_hits(0x090091B8u, 0, 0) == 1 &&
