@@ -310,7 +310,9 @@ def vif_ops(m, start, end):
             out.append(dict(addr=imm & 0x3FF, vn=vn, bits=bits, n=n, usn=(imm >> 14) & 1,
                             data=p + 4, cl=cl, wl=wl))
             p += 4 + sz
-        elif cmd in (0x20, 0x30, 0x31):
+        elif cmd == 0x20:                  # STMASK: cmd + 32-bit mask (2 words)
+            p += 8
+        elif cmd in (0x30, 0x31):           # STROW/STCOL: cmd + 4 words
             p += 20
         elif cmd in (0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
                      0x10, 0x11, 0x13, 0x14, 0x15, 0x17):
@@ -329,28 +331,45 @@ def decode_stadium_chunk(m, c, s):
             break
     pos, nor, uv, idx, luz = {}, {}, {}, [], None
     colors = []
+    vorder, vptrs, ctab = [], [], {}
     for o in ops:
         d, a, n = o["data"], o["addr"], o["n"]
         if o["vn"] == 3 and o["bits"] == 32 and a >= 4 and n >= 1:
             for i in range(n):
-                pos[a + 4 * i] = struct.unpack_from("<3i", m, d + 12 * i)
+                k = a + 4 * i
+                pos[k] = struct.unpack_from("<3i", m, d + 12 * i)
+                vorder.append(k)
         elif o["vn"] == 3 and o["bits"] == 16 and a >= 4 and n >= 1:
             for i in range(n):
                 nor[a + 4 * i] = struct.unpack_from("<3h", m, d + 6 * i)
         elif o["vn"] == 2 and o["bits"] == 16 and a >= 4 and n >= 1:
             for i in range(n):
                 uv[a + 4 * i] = struct.unpack_from("<2H", m, d + 4 * i)
+        elif o["vn"] == 1 and o["bits"] == 16 and n >= 1:
+            # V1-16: direccion en la tabla V4-8 del color de cada vertice (mismo orden que V3-32)
+            for i in range(n):
+                vptrs.append(struct.unpack_from("<H", m, d + 2 * i)[0])
         elif o["vn"] == 4 and o["bits"] == 16 and o["usn"] == 1 and a != 0 and a >= ini:
             for i in range(n):
                 for x in struct.unpack_from("<4H", m, d + 8 * i):
                     idx.append((x & 0x7FFF, x >> 15))
         elif o["vn"] == 4 and o["bits"] == 8 and n > 0:
+            # Tabla V4-8 de colores: cada entrada ocupa una direccion VU (a + i)
             cols = [tuple(m[d + 4 * i:d + 4 * i + 4]) for i in range(n)]
             colors.extend(cols)
-            if luz is None:
-                g = min(255, int(round(2 * sum(c[0] for c in cols) / len(cols))))
-                a = min(255, int(round(2 * sum(c[3] for c in cols) / len(cols))))
-                luz = (g, g, g, a)
+            for i, col in enumerate(cols):
+                ctab[a + i] = col
+    vcol = {}
+    if len(vorder) == len(vptrs):
+        for k, p in zip(vorder, vptrs):
+            c = ctab.get(p)
+            if c is not None:
+                vcol[k] = (min(255, c[0] * 2), min(255, c[1] * 2), min(255, c[2] * 2),
+                           min(255, c[3] * 2))
+    used_cols = list(vcol.values()) or colors
+    if used_cols:
+        luz = tuple(min(255, int(round(sum(c[j] for c in used_cols) / len(used_cols))))
+                    for j in range(4))
     # Sombras/decales del estadio (V4-8 RGBA): color negro con alfa, o alfa 0. Sin mezcla alfa
     # en el GE se dibujarian como manchas blancas/negras opacas; se marcan para omitirlas.
     overlay = False
@@ -380,7 +399,7 @@ def decode_stadium_chunk(m, c, s):
         if j & 1:
             b, cc = cc, b
         tris.append((a, b, cc))
-    return pos, nor, uv, tris, luz, overlay
+    return pos, nor, uv, tris, luz, overlay, vcol
 
 
 # Un triangulo de un unico triangulo (componente de 1 tri por vertices compartidos) cuya
@@ -484,7 +503,7 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True):
             sz = u32(m, co)
             if not sz or co + sz > len(m):
                 break
-            pos, nor, uv, tris, luz, overlay = decode_stadium_chunk(m, co, sz)
+            pos, nor, uv, tris, luz, overlay, vcol = decode_stadium_chunk(m, co, sz)
             if tris:
                 if drop_isolated:
                     n0 = len(tris)
@@ -503,7 +522,7 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True):
                             (p[0] / 16.0, p[1] / 16.0, p[2] / 16.0),
                             (nrm[0] / 4096.0, -nrm[1] / 4096.0, nrm[2] / 4096.0),
                             ((u_ & 0xFFFF) / 4096.0, (v_ & 0xFFFF) / 4096.0),
-                            tuple(luz or (255, 255, 255, 255)),
+                            vcol.get(k) or tuple(luz or (255, 255, 255, 255)),
                         )
                         indices.append(vert_id((mi, ci, k), rec))
                 sections.append(dict(node=slot, cat=m[co + 0x43], tex_id=(TYPE_TEX << 24) | tex_id,

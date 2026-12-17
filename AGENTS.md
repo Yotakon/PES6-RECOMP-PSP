@@ -1543,3 +1543,9 @@ en español y entendible para quien juega.
   GLB estatico de 12 681 v/4 227 tri PASS. Limites TODO: JOINTS_1+, sparse, CUBICSPLINE,
   TANGENT/morphs UV, mapeo glTF->rig PS2 y prueba skinned real en dispositivo. Doc
   `docs/72-p6m-gltf-skin-morph-anim.md`; `docs/P6M_FORMAT.md` actualizado.
+- **Cesped P6M real con luz/sombra y capas de sombra (17/12):** `p6_import.py` corregido: `STMASK`
+  son 8 B (no 20) y se lee `UNPACK V1-16` que da a cada vertice su direccion en la tabla `V4-8`
+  (color por vertice x2, no media gris por trozo). `p6mesh.c` vuelve a dibujar las capas `flags=1`
+  de sombra/decal con mezcla alfa y deja de blanquear colores negros/descartar mascaras negras
+  (0x2724/0x2717): estadio 2 = 38 mallas, 215 secciones, 5233 tris, 35 texturas; `p6m validate` y
+  `p6_verify` PASS (WARN 0x2752). Doc `docs/69`.

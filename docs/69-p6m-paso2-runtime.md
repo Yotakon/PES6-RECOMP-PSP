@@ -118,3 +118,22 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `t0120.png` (saque inicial 00:00) limpia: ya no aparece el trozo gris junto al circulo
   central. (El run previo 49989011700 termino verde pero la app quedo pausada en segundo
   plano; captura no valida.)
+
+## Cesped con luz/sombra y capas de sombra PS2 (17/12)
+
+- **Causa del cesped plano:** el parser VIF de estadios (`tools/ps2/p6_import.py`) saltaba mal la orden
+  `STMASK` (0x20): la trataba como `STROW`/`STCOL` (20 B en vez de 8 B), se desalineaba y no leia la
+  orden `UNPACK V1-16` que asigna a cada vertice su entrada de la tabla de colores `V4-8` (indice de
+  direccion VU en la tabla). Ademas `decode_stadium_chunk` promediaba toda la tabla `V4-8` en un solo
+  color gris por trozo, perdiendo la iluminacion horneada por vertice.
+- **Arreglo en `p6_import.py`:** `STMASK` consume 8 B; se leen `UNPACK V1-16` (punteros por vertice a
+  la tabla `V4-8`) y se reconstruye el `rgba` por vertice (canales x2, como el resto de PS2->P6M). El
+  cesped recupera los degradados/bandas de siega y las sombras horneadas de PS2; el resto de trozos
+  tambien.
+- **Capas de sombra/decales (`flags=1`, V4-8 negro con alfa):** ya no se omiten en `p6mesh.c`; se
+  dibujan con mezcla alfa source-over y sin escritura de Z (`blend`/`ground_decal` tambien si algun
+  vertice tiene alfa<255); se elimina el `rx_texture_black` que descartaba mascaras negras y el
+  blanqueo de colores de vertice negros. Asi entran la textura de sombra 0x2724, la mascara 0x2717 y
+  el resto de sombras/decales del estadio (38 mallas, 5233 tris, 35 texturas en el slot 8+11+9+10).
+- **Verificado en host:** `stadium_02_slot08.p6m` 7 841 v / 4 226 tri (PASS, `p6_verify` PASS con
+  WARNING de 0x2752); cesped con 12/4/14/18 colores por trozo (rango 0..255) en vez de 1 gris.

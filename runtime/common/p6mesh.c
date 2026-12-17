@@ -46,18 +46,7 @@ static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line) {
     *line = nz && max_a <= 80 && nz * 8 < n;
 }
 
-/* Textura de solo alfa (RGB todo 0) o practicamente transparente (alfa <= 8):
- * mascara/sombra pensada para mezcla; sin blend se veria negra opaca, asi que se omite. */
-static int rx_texture_black(const p6m_tex *t) {
-    if (!t || !t->data || t->w <= 0 || t->h <= 0) return 1;
-    const size_t n = (size_t)t->w * (size_t)t->h;
-    for (size_t i = 0; i < n; i++) {
-        const uint8_t *q = t->data + i * 4;
-        if (q[0] | q[1] | q[2]) return 0;
-    }
-    return 1;
-}
-
+/* Textura practicamente transparente (alfa maximo <= 8): no se veria; se omite. */
 static int rx_texture_alpha_only(const p6m_tex *t) {
     if (!t || !t->data || t->w <= 0 || t->h <= 0) return 1;
     const size_t n = (size_t)t->w * (size_t)t->h;
@@ -97,7 +86,7 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k) {
     t->ok = 0;
     if (k >= M->ntex) return 0;
     const p6m_tex *tx = &M->tex[k];
-    if (rx_texture_black(tx) || rx_texture_alpha_only(tx)) return 0;
+    if (rx_texture_alpha_only(tx)) return 0;
     int w = 1, h = 1;
     uint32_t *px = rx_texture_px(tx, &w, &h);
     if (!px) return 0;
@@ -118,6 +107,7 @@ typedef struct {
     uint32_t ti;        /* indice de TEX en el modelo */
     uint32_t tid;       /* nombre tex_XXXX del material (informativo) */
     int blend;          /* mat.blend */
+    int overlay;        /* sombra/decal con color de vertice negro y alfa */
     uint32_t *idx;
     uint32_t n, cap;
 } group;
@@ -173,7 +163,6 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
         o[5] = M.nrm[3*i]; o[6] = M.nrm[3*i+1]; o[7] = M.nrm[3*i+2];
         const uint8_t *c = M.rgba ? M.rgba + 4ull * i : NULL;
         col[i] = c ? ((uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24) : 0xFFFFFFFFu;
-        if ((col[i] & 0x00FFFFFFu) == 0) col[i] = 0xFFFFFFFFu;  /* luz 0 = decal sin luz */
     }
     group *gr = NULL; int ngr = 0, capgr = 0;
     uint8_t *mat_state = NULL;            /* 0 desconocido, 1 omitido, 2 valido */
@@ -195,7 +184,6 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
     int nsec = 0;
     for (uint32_t k = 0; k < ns; k++) {
         const p6m_section *sec = &M.sec[k];
-        if (sec->flags & 1u) continue;             /* sombra/decal transparente: sin mezcla alfa */
         if (sec->mat >= M.nmats || !M.mats) continue;
         if ((uint64_t)sec->first_index + sec->index_count > (uint64_t)nt * 3) continue;
         uint32_t ec = sec->index_count - sec->index_count % 3;
@@ -216,8 +204,9 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
         if (mat_state[sec->mat] != 2) continue;
         const uint32_t ti = mat_ti[sec->mat];
         const int blend = mat_blend[sec->mat];
+        const int ovl = (sec->flags & 1u) ? 1 : 0;
         int g = 0;
-        while (g < ngr && (gr[g].ti != ti || gr[g].blend != blend)) g++;
+        while (g < ngr && (gr[g].ti != ti || gr[g].blend != blend || gr[g].overlay != ovl)) g++;
         if (g == ngr) {
             if (ngr == capgr) {
                 int c = capgr ? capgr * 2 : 16;
@@ -227,6 +216,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             }
             memset(&gr[ngr], 0, sizeof gr[ngr]);
             gr[ngr].ti = ti; gr[ngr].tid = mat_tid[sec->mat]; gr[ngr].blend = blend;
+            gr[ngr].overlay = ovl;
             ngr++;
         }
         group *q = &gr[g];
@@ -259,6 +249,15 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             if (!gr[g].idx || gr[g].n < 3) { free(gr[g].idx); gr[g].idx = NULL; continue; }
             tex_info *ti = &ti_inf[gr[g].ti];
             if (!ti->ok || !ti->px) { free(gr[g].idx); gr[g].idx = NULL; continue; }
+            int any_alpha = 0, any_vis = 0;
+            for (uint32_t q = 0; q < gr[g].n; q++) {
+                const uint32_t vi = gr[g].idx[q];
+                if (vi >= nv) continue;
+                const uint32_t a = col[vi] >> 24;
+                if (a) any_vis = 1;
+                if (a < 255) any_alpha = 1;
+            }
+            if (!any_vis) { free(gr[g].idx); gr[g].idx = NULL; continue; }
             if (s->n == s->cap) {
                 int c = s->cap ? s->cap * 2 : 16;
                 pes6_ge_mesh *nm = (pes6_ge_mesh *)realloc(s->m, (size_t)c * sizeof *nm);
@@ -292,7 +291,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             m->scale = 1.0f;
             m->game_uv = 0;
             m->atest_ref = 1;                 /* solo descarta alfa 0 (lineas, recortes, publico) */
-            m->blend = gr[g].blend || ti->semi || ti->line;
+            m->blend = gr[g].blend || ti->semi || ti->line || gr[g].overlay || any_alpha;
             m->line_layer = ti->line;
             m->bilinear = 1;
             int ground = 1;
@@ -300,7 +299,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
                 const uint32_t vi = m->idx[q];
                 if (vi >= nv || fabsf(v[(size_t)vi * 8 + 1]) > 0.02f) { ground = 0; break; }
             }
-            m->ground_decal = ground && (ti->semi || ti->line);
+            m->ground_decal = ground && (ti->semi || ti->line || gr[g].overlay || any_alpha);
             static _Atomic uint64_t uid_seq = 1;
             uint64_t u = atomic_fetch_add_explicit(&uid_seq, 1, memory_order_relaxed);
             m->uid = (1ull << 63) | u;         /* rigido P6M: identidad unica por carga para los buffers fijos */
