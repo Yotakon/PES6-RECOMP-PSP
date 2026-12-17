@@ -28,7 +28,24 @@ Uso:
   vif_to_p6m.py analyze ARCHIVO.vif [--hexdump-out SALIDA.hex]
                           [--max-commands N] [--obj SALIDA.obj]
                           [--p6m SALIDA.p6m] [--cats 0,1,3]
+                          [--debug-obj [PREFIJO]]
                           (--obj-cats es alias de --cats)
+
+Validaciones estrictas (Etapa 2/3):
+  - ADC en VIF: cada indice (V3/V4-16, bit 15 = ADC) corta la tira; las rachas
+    ADC=0 se triangulan con ventana deslizante y paridad global (misma regla que
+    pes6_ps2model.triangle_runs / runtime/common/vif.c). Un ADC=1 nunca queda
+    dentro de una tira (solo puede ser vertice de arranque), evitando caras
+    estiradas entre partes desconectadas. Se cuentan cortes/tiras y se valida.
+  - BBox original (raw int16 y mundo) y escala exacta a int16 con round():
+    se comprueba que ninguna componente desborda [-32768, 32767]. P6M guarda
+    posiciones f32 (sin truncar); la conversion int16 es de referencia/validacion.
+  - Layout P6M con struct little-endian (<): cabecera 16 B, indice 32 B, bloques
+    a 16 B, GEO1 con vertices de stride 48 B (multiplo de 16 B), indices u32,
+    secciones 32 B, CRC32 y relectura exacta.
+  - --debug-obj [PREFIJO]: exporta PREFIJO_vif.obj (malla cruda del VIF en pose
+    de reposo) y PREFIJO_p6m.obj (malla releida del .p6m final) e imprime NaN,
+    infinitos, indices fuera de rango, bbox, escala int16 y diferencias cruzadas.
 
 Formato de salida P6M v1 (docs/P6M_FORMAT.md): contenedor "P6M " con bloques
 GEOM/MATL/TEX/MORPH/SKEL/ANIM/META (aqui GEOM + MATL por defecto + META).
@@ -49,6 +66,7 @@ import math
 import os
 import struct
 import sys
+import zlib
 from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
@@ -529,6 +547,212 @@ def summarize_ops(all_ops, data, max_show):
         print("  %08x  %s%s" % (op.offset, op.name, extra))
 
 
+def unpack_format_name(op):
+    return "V%d-%d" % (op.vn, op.bits)
+
+
+def decode_index_entries(data, ops, i0):
+    """Lee la lista de indices del trozo respetando el bit ADC.
+
+    Los indices se desempaquetan como UNPACK little-endian sin signo a partir de
+    la direccion VU1 `i0`: V3-16 / V4-16 (base real de los cuerpos PES 6) o V3-32.
+    En cada indice el bit 15 es ADC (1 = corta la tira; no dibuja el triangulo
+    que acaba en ese indice) y los bits 0..14 son la direccion VU1. Se rechaza
+    cualquier otro UNPACK en la zona de indices para no ignorar datos en silencio
+    (un desplazamiento de i0 o un formato distinto produciria caras estiradas).
+    """
+    entries = []
+    formats = Counter()
+    for op in ops:
+        if op.name != "UNPACK" or op.addr < i0:
+            continue
+        if op.bits not in (16, 32) or op.vn not in (3, 4) or op.cl != 1 or op.wl != 1 or not op.usn:
+            raise ValueError(
+                "trozo: UNPACK %s n=%d addr=0x%X en zona de indices 0x%X no soportado "
+                "(se esperaba V3/V4-16/32 sin signo cl=wl=1)" % (
+                    unpack_format_name(op), op.n, op.addr, i0))
+        for row in unpack_values(data, op):
+            for x in row:
+                entries.append((x & 0x7FFF, (x >> 15) & 1))
+        formats[(op.vn, op.bits)] += 1
+    return entries, formats
+
+
+def triangle_runs_from_entries(entries):
+    """Rachas de triangulos GS a partir de [(addr, adc), ...] (misma regla que
+    pes6_ps2model.triangle_runs y runtime/common/vif.c).
+
+    - ADC=1 no dibuja el triangulo que acaba en ese indice y actua de corte.
+    - Cada racha de ADC=0 empieza dos indices antes (vertices de arranque).
+    - Si el arranque cae en indice impar se repite el primero para conservar la
+      paridad global de la tira y el winding.
+    Validacion estricta: la racha ADC=0 no contiene cortes; un ADC=1 solo puede
+    aparecer en los dos indices previos de arranque (i0r-2/i0r-1), nunca dentro
+    de la racha que dibuja triangulos (asi no se cruza un corte ADC=1).
+    """
+    runs = []
+    stats = {"runs": 0, "adc_cuts": 0, "adc_parity_fixed": 0}
+    n = len(entries)
+    stats["adc_cuts"] = sum(1 for _a, adc in entries if adc)
+    start_idx = 2
+    while start_idx < n:
+        if entries[start_idx][1]:
+            start_idx += 1
+            continue
+        i0r = start_idx
+        while start_idx < n and not entries[start_idx][1]:
+            start_idx += 1
+        # la racha ADC=0 empieza en i0r; sus dos predecesores (i0r-2, i0r-1)
+        # son los vertices de arranque y pueden venir de un corte ADC=1.
+        assert i0r >= 2 and all(not entries[j][1] for j in range(i0r, start_idx))
+        seq = entries[i0r - 2:start_idx]
+        if i0r % 2:
+            seq = [seq[0]] + seq
+            stats["adc_parity_fixed"] += 1
+        # tras la duplicacion de paridad, el unico ADC=1 posible es el segundo
+        # vertice de arranque (posicion 2) cuando i0r es impar; nunca hay un
+        # corte ADC=1 en posiciones posteriores (seq[3:]).
+        assert not any(adc for _a, adc in seq[3:]), "ADC: una tira cruza un corte ADC=1"
+        runs.append(seq)
+        stats["runs"] += 1
+    assert stats["runs"] == len(runs)
+    return runs, stats
+
+
+def int16_scale_info(verts, bbox, bbox_raw):
+    """BBox original + escala exacta a signed int16 usando round() (no int()).
+
+    Calcula un centro y una escala simetrica exacta a partir del bbox mundo
+    (32767 / semiextension maxima), convierte cada componente con round() y
+    comprueba que ninguna sale de [-32768, 32767]. No trunca: P6M almacena f32;
+    esta pasada es la validacion de precision/desbordamiento int16.
+    """
+    center = [0.5 * (bbox[0][k] + bbox[1][k]) for k in range(3)]
+    half = max(0.5 * (bbox[1][k] - bbox[0][k]) for k in range(3))
+    scale = (32767.0 / half) if half > 1e-12 else 1.0
+    qmin, qmax = 32767, -32768
+    max_err = 0.0
+    overflow = 0
+    for p in verts:
+        for k in range(3):
+            q = round((p[k] - center[k]) * scale)
+            if q < -32768 or q > 32767:
+                overflow += 1
+            if q < qmin:
+                qmin = q
+            if q > qmax:
+                qmax = q
+            err = abs((q / scale + center[k]) - p[k])
+            if err > max_err:
+                max_err = err
+    raw_overflow = 0
+    if bbox_raw[0][0] != float("inf"):
+        for k in range(3):
+            if bbox_raw[0][k] < -32768 or bbox_raw[1][k] > 32767:
+                raw_overflow += 1
+    if overflow or raw_overflow:
+        raise ValueError("int16: desborde (mundo=%d, raw=%d) con escala exacta %.9g" % (
+            overflow, raw_overflow, scale))
+    return {"center": center, "scale": scale, "min": qmin, "max": qmax,
+            "max_err": max_err, "overflow": overflow, "raw_overflow": raw_overflow}
+
+
+def validate_p6m_layout(blob):
+    """Valida el layout binario P6M v1 con struct little-endian (`<`).
+
+    Comprueba cabecera de 16 B, indice de bloques de 32 B, payloads alineados a
+    16 B, CRC32, y el bloque GEO1: cabecera 20 B, `nv` vertices de stride 48 B
+    (multiplo de 16 B, base alineada a 4 B), indices u32 (base alineada a 4 B),
+    `ns` secciones de 32 B y tamano exacto. Devuelve un dict con el resumen.
+    """
+    if len(blob) < 16 or blob[:4] != b"P6M ":
+        raise ValueError("layout P6M: cabecera/magic invalido")
+    ver, nblocks, flags = struct.unpack_from("<3I", blob, 4)
+    if ver != 1 or nblocks < 1 or nblocks > 1024:
+        raise ValueError("layout P6M: version=%d nblocks=%d invalido" % (ver, nblocks))
+    hdr_toc = 16 + 32 * nblocks
+    if hdr_toc > len(blob) or hdr_toc % 16:
+        raise ValueError("layout P6M: indice de bloques fuera de rango o desalineado")
+    vstride = struct.calcsize("<8f4B4B4B4x")
+    if vstride != 48 or vstride % 16:
+        raise ValueError("layout P6M: stride de vertice %d != 48 alineado a 16" % vstride)
+    geom = None
+    spans = []
+    for i in range(nblocks):
+        typ, bid, bfl, off, size, crc, bver, res = struct.unpack_from("<8I", blob, 16 + 32 * i)
+        if typ < 1 or typ > 7:
+            raise ValueError("layout P6M: bloque %d tipo %d desconocido" % (i, typ))
+        if bver != 1 or res != 0:
+            raise ValueError("layout P6M: bloque %d version/reservado invalido" % i)
+        if off % 16:
+            raise ValueError("layout P6M: bloque %d offset 0x%X no alineado a 16 B" % (i, off))
+        if off < hdr_toc or size < 4 or off + size > len(blob):
+            raise ValueError("layout P6M: bloque %d rango invalido (off=0x%X size=%d)" % (i, off, size))
+        if (zlib.crc32(blob[off:off + size]) & 0xFFFFFFFF) != crc:
+            raise ValueError("layout P6M: CRC32 invalido en bloque %d (tipo %d)" % (i, typ))
+        spans.append((off, off + size))
+        if typ == 1:
+            if blob[off:off + 4] != b"GEO1" or size < 20:
+                raise ValueError("layout P6M: GEOM sin firma GEO1 o truncado")
+            nv, nt, ns, gfl = struct.unpack_from("<4I", blob, off + 4)
+            vert_off = off + 20
+            idx_off = vert_off + nv * vstride
+            sec_off = idx_off + nt * 12
+            need = sec_off + ns * 32 - off
+            if need != size:
+                raise ValueError("layout P6M: GEOM tamano %d != esperado %d (nv=%d nt=%d ns=%d)" % (
+                    size, need, nv, nt, ns))
+            if idx_off % 4 or (vert_off - off) % 4:
+                raise ValueError("layout P6M: indices/vertices no alineados a 4 B")
+            if sec_off % 4:
+                raise ValueError("layout P6M: secciones no alineadas a 4 B")
+            # recorrido con stride exacto 48 B: valida conteo y finitud
+            nan = inf = 0
+            for k in range(nv):
+                vals = struct.unpack_from("<8f4B4B4B4x", blob, vert_off + k * vstride)
+                for x in vals[:8]:
+                    if math.isnan(x):
+                        nan += 1
+                    elif math.isinf(x):
+                        inf += 1
+            indices = (struct.unpack_from("<%dI" % (nt * 3), blob, idx_off)
+                       if nt else ())
+            if any(v >= nv for v in indices):
+                raise ValueError("layout P6M: indice fuera de rango en GEOM")
+            for s in range(ns):
+                node, cat, mat, first, count, sfl, s34, s40 = struct.unpack_from(
+                    "<8I", blob, sec_off + 32 * s)
+                if first + count > nt * 3:
+                    raise ValueError("layout P6M: seccion %d fuera de indices" % s)
+            geom = {"nv": nv, "nt": nt, "ns": ns, "vertex_stride": vstride,
+                    "vert_off": vert_off, "idx_off": idx_off, "sec_off": sec_off,
+                    "nan": nan, "inf": inf, "indices": indices}
+    if geom is None:
+        raise ValueError("layout P6M: falta bloque GEOM")
+    spans.sort()
+    for (a0, a1), (b0, b1) in zip(spans, spans[1:]):
+        if b0 < a1:
+            raise ValueError("layout P6M: bloques solapados")
+    return {"version": ver, "nblocks": nblocks, "flags": flags, "geom": geom}
+
+
+def write_obj_file(path, verts, normals, uvs, faces, title):
+    """Escribe OBJ (v/vt/vn y f indexados 1-based) con cabecera descriptiva."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as o:
+        o.write("# %s\n" % title)
+        for x, y, z in verts:
+            o.write("v %.6f %.6f %.6f\n" % (x, y, z))
+        for u, v in uvs:
+            o.write("vt %.6f %.6f\n" % (u, 1.0 - v))
+        for x, y, z in normals:
+            o.write("vn %.6f %.6f %.6f\n" % (x, y, z))
+        for a, b, c in faces:
+            ia, ib, ic = a + 1, b + 1, c + 1
+            o.write("f %d/%d/%d %d/%d/%d %d/%d/%d\n" % (
+                ia, ia, ia, ib, ib, ib, ic, ic, ic))
+
+
 def reconstruct_mesh(data, model, cat_filter=None):
     """Etapas 2-3: reconstruye grupos, vertice (pos/normal/UV PS2 crudas), tiras ADC
     con winding de tira -> triangulos 0-based, degenerados omitidos y skinning de
@@ -552,6 +776,8 @@ def reconstruct_mesh(data, model, cat_filter=None):
     uv_max = [float("-inf"), float("-inf")]
     nverts_raw = ntris_total = 0
     parity_runs = 0
+    adc_cuts = 0
+    adc_parity_fixed = 0
     raw_tris = 0
     fallback_weights = 0
     raw_normal_zero = 0
@@ -584,18 +810,22 @@ def reconstruct_mesh(data, model, cat_filter=None):
             skipped["grupos_inconsistentes"] += 1
             continue
         bone_base = ctrl[0][0][3]
-        # memoria VU1 y indices
+        # memoria VU1 e indices (desempaquetado < little-endian; V3-16/V4-16/V3-32
+        # y formatos de atributos soportados; los indices llevan ADC en el bit 15)
         vu = [[0, 0, 0, 0] for _ in range(1024)]
         wc = [0] * 1024
-        idx_entries = []
         for op in ops:
-            if op.name == "UNPACK":
-                apply_unpack_to_vu(data, op, vu, wc)
-        for op in ops:
-            if op.name == "UNPACK" and op.addr >= i0 and op.vn == 4 and op.bits == 16 and op.cl == 1 and op.wl == 1 and op.usn:
-                for row in unpack_values(data, op):
-                    for x in row:
-                        idx_entries.append((x & 0x7FFF, (x >> 15) & 1))
+            if op.name != "UNPACK":
+                continue
+            if op.bits == 5:
+                raise ValueError("trozo 0x%X: UNPACK %s no soportado" % (
+                    ch["offset"], unpack_format_name(op)))
+            if op.addr < i0 and op.bits not in (16, 32):
+                raise ValueError("trozo 0x%X: UNPACK de atributos %s no soportado "
+                                 "(se esperaba V2/V3/V4-16 o V1/V3-32)" % (
+                                     ch["offset"], unpack_format_name(op)))
+            apply_unpack_to_vu(data, op, vu, wc)
+        idx_entries, idx_formats = decode_index_entries(data, ops, i0)
         if not idx_entries:
             skipped["sin_indices"] += 1
             continue
@@ -698,20 +928,14 @@ def reconstruct_mesh(data, model, cat_filter=None):
             else:
                 local_attrs.append((pos, raw_n, raw_uv))
                 local_skins.append(skin_default)
-        # tiras ADC: misma regla que triangle_runs / vif.c (paridad global)
-        start_idx = 2
+        # tiras ADC: misma regla que triangle_runs / vif.c (paridad global).
+        # Cada racha es una tira independiente; un corte ADC=1 nunca se cruza.
+        runs, adc_stats = triangle_runs_from_entries(idx_entries)
+        parity_runs += adc_stats["runs"]
+        adc_cuts += adc_stats["adc_cuts"]
+        adc_parity_fixed += adc_stats["adc_parity_fixed"]
         run_tris = 0
-        while start_idx < len(idx_entries):
-            if idx_entries[start_idx][1]:
-                start_idx += 1
-                continue
-            i0r = start_idx
-            while start_idx < len(idx_entries) and not idx_entries[start_idx][1]:
-                start_idx += 1
-            seq = idx_entries[i0r - 2:start_idx]
-            if i0r % 2:
-                seq = [seq[0]] + seq
-            parity_runs += 1
+        for seq in runs:
             raw_tris += max(0, len(seq) - 2)
             for k in range(2, len(seq)):
                 ia, ib, ic = seq[k - 2][0], seq[k - 1][0], seq[k][0]
@@ -763,7 +987,9 @@ def reconstruct_mesh(data, model, cat_filter=None):
              "bbox": bbox, "bbox_raw": bbox_raw, "uv_min": uv_min, "uv_max": uv_max,
              "degenerate": degenerate, "normal_zero": normal_zero,
              "raw_normal_zero": raw_normal_zero, "fallback_weights": fallback_weights,
-             "parity_runs": parity_runs, "skipped": dict(skipped)}
+             "parity_runs": parity_runs, "adc_cuts": adc_cuts,
+             "adc_parity_fixed": adc_parity_fixed, "skipped": dict(skipped)}
+    stats["int16"] = int16_scale_info(verts_out, bbox, bbox_raw)
     assert len(face_keys) == len(faces_out), "claves de seccion desalineadas"
     return {"verts": verts_out, "normals": normals_out, "uvs": uvs_out,
             "skins": skins_out, "faces": faces_out, "face_keys": face_keys, "stats": stats}
@@ -771,10 +997,12 @@ def reconstruct_mesh(data, model, cat_filter=None):
 
 def print_mesh_stats(mesh):
     s = mesh["stats"]
-    print("  vertices=%d triangulos=%d/%d (tiras ADC=%d, degenerados omitidos=%d, "
-          "normales crudas cero=%d, normales tras skin cero=%d, pesos fallback=%d)" % (
-              s["nv"], s["nt"], s["raw_tris"], s["parity_runs"], s["degenerate"],
-              s["raw_normal_zero"], s["normal_zero"], s["fallback_weights"]))
+    print("  vertices=%d triangulos=%d/%d (tiras ADC=%d, cortes ADC=%d, paridad ADC=%d, "
+          "degenerados omitidos=%d, normales crudas cero=%d, normales tras skin cero=%d, "
+          "pesos fallback=%d)" % (
+              s["nv"], s["nt"], s["raw_tris"], s["parity_runs"], s["adc_cuts"],
+              s["adc_parity_fixed"], s["degenerate"], s["raw_normal_zero"],
+              s["normal_zero"], s["fallback_weights"]))
     b = s["bbox"]
     print("  bbox mundo min=(%.3f, %.3f, %.3f) max=(%.3f, %.3f, %.3f)" % (
         b[0][0], b[0][1], b[0][2], b[1][0], b[1][1], b[1][2]))
@@ -782,6 +1010,12 @@ def print_mesh_stats(mesh):
         br = s["bbox_raw"]
         print("  bbox raw int16 min=(%.0f, %.0f, %.0f) max=(%.0f, %.0f, %.0f)" % (
             br[0][0], br[0][1], br[0][2], br[1][0], br[1][1], br[1][2]))
+    sc = s.get("int16")
+    if sc:
+        print("  int16: escala exacta=%.9g centro=(%.3f, %.3f, %.3f) round() rango=[%d..%d] "
+              "desbordes=%d err_max=%.3g (P6M guarda f32 sin truncar)" % (
+                  sc["scale"], sc["center"][0], sc["center"][1], sc["center"][2],
+                  sc["min"], sc["max"], sc["overflow"] + sc["raw_overflow"], sc["max_err"]))
     if s["uv_min"][0] != float("inf"):
         print("  UV PS2 crudas u=%.4f..%.4f v=%.4f..%.4f (4096=1.0, wrap si sale de 0..1)" % (
             s["uv_min"][0], s["uv_max"][0], s["uv_min"][1], s["uv_max"][1]))
@@ -792,27 +1026,94 @@ def print_mesh_stats(mesh):
 def export_obj_from_chunks(data, model, outp, cat_filter=None):
     """Etapa 2: exporta OBJ de previa (pose de reposo; normales/UV; sin textura)."""
     mesh = reconstruct_mesh(data, model, cat_filter)
-    verts, normals, uvs, faces = mesh["verts"], mesh["normals"], mesh["uvs"], mesh["faces"]
-    os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
-    with open(outp, "w") as o:
-        o.write("# VIF -> OBJ Etapa 2 (pose de reposo; normales/UV; sin textura)\n")
-        for x, y, z in verts:
-            o.write("v %.6f %.6f %.6f\n" % (x, y, z))
-        for u, v in uvs:
-            o.write("vt %.6f %.6f\n" % (u, 1.0 - v))
-        for x, y, z in normals:
-            o.write("vn %.6f %.6f %.6f\n" % (x, y, z))
-        for a, b, c in faces:
-            ia, ib, ic = a + 1, b + 1, c + 1
-            o.write("f %d/%d/%d %d/%d/%d %d/%d/%d\n" % (
-                ia, ia, ia, ib, ib, ib, ic, ic, ic))
+    write_obj_file(outp, mesh["verts"], mesh["normals"], mesh["uvs"], mesh["faces"],
+                   "VIF -> OBJ Etapa 2 (pose de reposo; normales/UV; sin textura)")
     print("OBJ: %s" % outp)
     print_mesh_stats(mesh)
     print("  TODO: VERIFICAR ejes/escala/winding/UV(V) del P6M destino y perfil de conversion")
     return mesh["stats"]
 
 
-def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True):
+def debug_obj_compare(p6m_path, mesh, prefix):
+    """Validacion cruzada opcional (`--debug-obj`): exporta PREFIJO_vif.obj (malla
+    cruda leida del VIF) y PREFIJO_p6m.obj (releida del .p6m final), imprime
+    NaN/inf/fuera de rango, bbox, escala int16 y diferencias VIF<->P6M. Lanza
+    ValueError si hay valores no finitos, indices fuera de rango, desbordes int16
+    o discrepancias de malla."""
+    blob = open(p6m_path, "rb").read()
+    layout = validate_p6m_layout(blob)
+    chk = P6M.read_p6m(blob)
+    p6m_verts = [tuple(v[0]) for v in chk["vertices"]]
+    p6m_normals = [tuple(v[1]) for v in chk["vertices"]]
+    p6m_uvs = [tuple(v[2]) for v in chk["vertices"]]
+    p6m_indices = chk["indices"]
+    p6m_faces = [tuple(p6m_indices[k:k + 3]) for k in range(0, len(p6m_indices), 3)]
+    vif_verts, vif_normals = mesh["verts"], mesh["normals"]
+    vif_uvs, vif_faces = mesh["uvs"], mesh["faces"]
+    vif_path, p6m_path_obj = prefix + "_vif.obj", prefix + "_p6m.obj"
+    write_obj_file(vif_path, vif_verts, vif_normals, vif_uvs, vif_faces,
+                   "VIF crudo reconstruido (Etapa 2, pose de reposo; %s)" % os.path.basename(p6m_path))
+    write_obj_file(p6m_path_obj, p6m_verts, p6m_normals, p6m_uvs, p6m_faces,
+                   "P6M releido (%s; pose de reposo)" % os.path.basename(p6m_path))
+
+    def scan(verts, normals, uvs, faces):
+        nan = inf = 0
+        for arr in (verts, normals, uvs):
+            for v in arr:
+                for x in v:
+                    if math.isnan(x):
+                        nan += 1
+                    elif math.isinf(x):
+                        inf += 1
+        nv = len(verts)
+        bad_idx = sum(1 for f in faces
+                      if len(f) != 3 or any(not (0 <= i < nv) for i in f))
+        return nan, inf, bad_idx
+
+    n_vif = scan(vif_verts, vif_normals, vif_uvs, vif_faces)
+    n_p6m = scan(p6m_verts, p6m_normals, p6m_uvs, p6m_faces)
+    sc = mesh["stats"]["int16"]
+    br = mesh["stats"]["bbox_raw"]
+    print("debug-obj: %s (%d v, %d tri) y %s (%d v, %d tri)" % (
+        vif_path, len(vif_verts), len(vif_faces),
+        p6m_path_obj, len(p6m_verts), len(p6m_faces)))
+    print("  finitud/rango: VIF NaN=%d inf=%d indices_fuera=%d | P6M NaN=%d inf=%d indices_fuera=%d" % (
+        n_vif[0], n_vif[1], n_vif[2], n_p6m[0], n_p6m[1], n_p6m[2]))
+    print("  int16: bbox orig raw min=(%.0f, %.0f, %.0f) max=(%.0f, %.0f, %.0f) "
+          "escala exacta=%.9g round() rango=[%d..%d] err_max=%.3g desbordes=%d" % (
+              br[0][0], br[0][1], br[0][2], br[1][0], br[1][1], br[1][2],
+              sc["scale"], sc["min"], sc["max"], sc["max_err"],
+              sc["overflow"] + sc["raw_overflow"]))
+    same_counts = (len(vif_verts) == len(p6m_verts) and
+                   len(vif_faces) == len(p6m_faces))
+    same_faces = same_counts and Counter(vif_faces) == Counter(p6m_faces)
+    max_dp = max_dn = max_duv = float("inf")
+    if same_counts:
+        max_dp = max((max(abs(a - b) for a, b in zip(va, vb))
+                      for va, vb in zip(vif_verts, p6m_verts)), default=0.0)
+        max_dn = max((max(abs(a - b) for a, b in zip(na, nb))
+                      for na, nb in zip(vif_normals, p6m_normals)), default=0.0)
+        max_duv = max((max(abs(a - b) for a, b in zip(ua, ub))
+                       for ua, ub in zip(vif_uvs, p6m_uvs)), default=0.0)
+    print("  cruce: caras_coinciden=%s max|dpos|=%.3g max|dnrm|=%.3g max|duv|=%.3g" % (
+        "si" if same_faces else "NO", max_dp, max_dn, max_duv))
+    g = layout["geom"]
+    print("  layout: OK (LE <, hdr=16 B, toc=%dx32 B, bloques 16 B, vertice stride=%d B, "
+          "indices u32, secciones 32 B, CRC32)" % (layout["nblocks"], g["vertex_stride"]))
+    if any(x for x in n_vif + n_p6m):
+        raise ValueError("debug-obj: NaN/inf/indices fuera de rango")
+    if sc["overflow"] or sc["raw_overflow"]:
+        raise ValueError("debug-obj: int16 fuera de rango")
+    if not same_counts or not same_faces:
+        raise ValueError("debug-obj: la malla P6M no coincide con la del VIF")
+    if max_dp > 1e-2 or max_dn > 1e-2 or max_duv > 1e-2:
+        raise ValueError("debug-obj: diferencias VIF/P6M demasiado grandes")
+    return {"vif_obj": vif_path, "p6m_obj": p6m_path_obj,
+            "max_pos": max_dp, "max_nrm": max_dn, "max_uv": max_duv,
+            "layout": layout}
+
+
+def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True, mesh=None):
     """Etapa 3: escribe un modelo P6M v1 y verifica el archivo con p6m_lib.
 
     Layout: contenedor P6M v1 (docs/P6M_FORMAT.md) con GEOM (vertices 48 B, indices
@@ -822,8 +1123,10 @@ def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True):
     128); la geometria queda en la pose de reposo y inv_bind = inversa de la matriz
     de reposo, asi que en reposo skin=identidad. `--no-rig` omite huesos/pesos.
     El VIF no trae clips de animacion: no se inventa ANIM.
+    `mesh` permite reutilizar la reconstruccion ya hecha (p. ej. --debug-obj).
     """
-    mesh = reconstruct_mesh(data, model, cat_filter)
+    if mesh is None:
+        mesh = reconstruct_mesh(data, model, cat_filter)
     verts, normals, uvs, faces = mesh["verts"], mesh["normals"], mesh["uvs"], mesh["faces"]
     s = mesh["stats"]
     nv, nt = len(verts), len(faces)
@@ -879,6 +1182,11 @@ def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True):
              profile=profile, source=os.path.basename(outp))
     os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
     blob = P6M.write_p6m(outp, m)
+    layout = validate_p6m_layout(blob)
+    g = layout["geom"]
+    assert (g["nv"], g["nt"], g["ns"]) == (nv, nt, len(sections)), "P6M: conteos de GEOM no coinciden"
+    assert g["nan"] == 0 and g["inf"] == 0, "P6M: GEOM con NaN/inf"
+    assert g["vertex_stride"] == 48 and g["vertex_stride"] % 16 == 0, "P6M: stride de vertice invalido"
     chk = P6M.read_p6m(blob)
     assert len(chk["vertices"]) == nv and len(chk["indices"]) == len(indices), "P6M: relectura inconsistente"
     assert len(chk["bones"]) == len(bones), "P6M: SKEL no se relee igual"
@@ -897,6 +1205,9 @@ def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True):
         outp, len(blob), nv, nt, len(sections), "full" if full else "simple"))
     print("  indices=%d..%d max|len(nrm)-1|(f32)=%.2e" % (
         min(min(f) for f in faces), max(max(f) for f in faces), max_nlen_err))
+    print("  layout: P6M LE (<) OK: hdr=16 B, toc=%dx32 B, bloques 16 B, vertice stride=%d B "
+          "(3x16 B), indices u32, secciones 32 B, CRC32" % (
+              layout["nblocks"], g["vertex_stride"]))
     if bones:
         print("  SKEL: %d huesos (t1 19 + t2 %d), hasta %d influencias/vertice, "
               "inv_bind=inversa del reposo, error TRS FK=%.2e" % (
@@ -963,6 +1274,13 @@ def cmd_analyze(a):
     cats = None
     if a.cats:
         cats = {int(x, 0) for x in a.cats.split(",") if x.strip()}
+    mesh = None
+    if a.debug_obj is not None:
+        if not a.p6m:
+            raise SystemExit("--debug-obj requiere --p6m SALIDA.p6m para releer la malla final")
+        if model is None:
+            raise SystemExit("--debug-obj requiere un bloque de modelo PES 6 con grupos/indices")
+        mesh = reconstruct_mesh(data, model, cats)
     if a.obj:
         if model is None:
             print("OBJ no exportado: hace falta un bloque de modelo PES 6 con grupos/indices (Etapa 2)")
@@ -972,7 +1290,12 @@ def cmd_analyze(a):
         if model is None:
             raise SystemExit("P6M no escrito: hace falta un bloque de modelo PES 6 "
                              "con grupos/indices (Etapa 3)")
-        write_p6m_from_chunks(data, model, a.p6m, cats, use_rig=not a.no_rig)
+        write_p6m_from_chunks(data, model, a.p6m, cats, use_rig=not a.no_rig, mesh=mesh)
+    if a.debug_obj is not None:
+        prefix = a.debug_obj
+        if not prefix:
+            prefix = a.p6m[:-4] if a.p6m.lower().endswith(".p6m") else a.p6m
+        debug_obj_compare(a.p6m, mesh, prefix)
     # TODO: VERIFICAR contra el GE el perfil de ejes/escala/winding/normal/UV(V)
     # antes de dar por buena una malla P6M de cuerpo VIF.
 
@@ -997,6 +1320,11 @@ def main():
                    help="filtra --obj/--p6m por categorias VIF, p. ej. 0,1,3,49")
     p.add_argument("--no-rig", action="store_true",
                    help="P6M simple con la pose de reposo horneada (sin SKEL/pesos)")
+    p.add_argument("--debug-obj", nargs="?", const="", metavar="PREFIJO",
+                   help="validacion cruzada: exporta PREFIJO_vif.obj (VIF crudo) y "
+                        "PREFIJO_p6m.obj (releido del P6M) e imprime NaN/inf/fuera de "
+                        "rango, bbox, escala int16 y diferencias (requiere --p6m; sin "
+                        "PREFIJO usa el nombre de --p6m)")
     p.set_defaults(fn=cmd_analyze)
     a = ap.parse_args()
     a.fn(a)

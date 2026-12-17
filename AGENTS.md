@@ -1610,3 +1610,12 @@ en español y entendible para quien juega.
   animado OK. `pes4` tipo1 se rechaza con error claro. Doc
   `docs/74-pes6-anim-ps2-p6m.md`. Pendiente: mapear entrada/hoja a accion del juego y
   enganchar al partido; confirmar pivote/escala en dispositivo.
+- **VIF PS2 -> P6M validaciones estrictas (17/12):** `tools/ps2/vif_to_p6m.py` valida
+  ADC al desempaquetar indices (`V3/V4-16`, bit 15, cortes/paridad; rechaza UNPACK raros
+  en zona de indices y formatos V*-5/no soportados), bbox raw/mundo y escala exacta int16
+  con `round()` sin desbordes, layout P6M con `struct` `<` (hdr 16 B, TOC 32 B, bloques
+  16 B, GEO1 stride 48 B, indices u32, secciones 32 B, CRC32) y anade `--debug-obj
+  [PREFIJO]` (exporta `PREFIJO_vif.obj` y `PREFIJO_p6m.obj`, informa NaN/inf/indices
+  fuera de rango, bbox, int16 y diffs; requiere `--p6m`). Probado real body0996_orig
+  (3820 v/3833 tri/1059 tiras/2961 cortes), body1187 y `--cats`: caras coinciden,
+  max|dpos|=3.05e-05, NaN=0, desbordes=0, validate full PASS. Doc `docs/75`.
