@@ -145,3 +145,20 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   secciones, 5119 triangulos, 34 texturas` (sin 0x2724); capturas `t0140`/`t0160`/`t0180`:
   cesped con bandas de siega suaves y sin la rejilla oscura; el brillo del campo queda en el
   rango de la referencia PS2 (aprox. 95..137 vs 100..136).
+
+## Ocultar todas las variantes del estadio PSP (17/12)
+
+- **Sintoma:** el estadio de la PSP seguia dibujandose encima del P6M; las texturas
+  parpadeaban por z-fighting entre ambos modelos.
+- **Causa:** el ocultado comparaba `VTYPE == 0x19E`, pero los trozos del estadio de la PSP
+  usan varias VERTEXTYPE con los mismos bits bajos: `0x19E` (228 trozos), `0x459E` (32),
+  `0xC59E` (14), `0x1059E` (6), `0x1C59E` (5), `0x1459E` (3), `0x859E` (2) (entradas
+  9581-9584). Las variantes con pesos (`f.wt`) tambien se colaban por el filtro `!f.wt`.
+- **Arreglo (`ge.c`):** se ocultan todas las primitivas con `(VTYPE & 0x1FF) == 0x19E`
+  cuando la escena P6M esta activa, sin excluir `f.wt`; cuerpos/jugadores/balon usan
+  `0x122` (bits bajos distintos) y no se tocan. `p6mesh.c` admite tambien escena 15
+  (WIRELESS).
+- **Copia local de assets:** 12 `.p6m` actualizados en
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/` (`stadium_02_slot08.p6m` SHA-256
+  `07a73781e48e3593f67aac9c28f703614fa8ade811e490b6f962a619c50218f4`); probar con APK que
+  incluya este `ge.c`.

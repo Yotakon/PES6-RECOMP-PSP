@@ -394,7 +394,8 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     }
     if (!g_set.n) return NULL;
     const uint32_t sc = pes6_scene();
-    if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_TRAINING && sc != PES6_SCENE_DEMO) return NULL;
+    if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_TRAINING && sc != PES6_SCENE_DEMO &&
+        sc != PES6_SCENE_WIRELESS) return NULL;
     if (count) *count = g_set.n;
     return g_set.m;
 }

@@ -1561,3 +1561,7 @@ en español y entendible para quien juega.
 - **CI del cesped con color por vertice (run 50069382856, verde):** `[p6mesh] estadio 2: 37
   mallas, 214 secciones, 5119 triangulos, 34 texturas`; capturas `t0140/t0160/t0180` sin la
   rejilla de 0x2724 y con bandas de siega suaves (brillo 95..137, referencia PS2 100..136).
+- **Ocultar estadio PSP completo (17/12):** el ocultado de `ge.c` pasa de `VTYPE==0x19E` a
+  `(VTYPE & 0x1FF) == 0x19E` y sin exigir `!f.wt`: cubre 0x19E/0x459E/0xC59E/0x1059E/
+  0x1C59E/0x1459E/0x859E del estadio PSP, que se estaban dibujando sobre el P6M (flicker);
+  jugadores/balon usan 0x122. `p6mesh` admite escena WIRELESS (15). Doc `docs/69`.

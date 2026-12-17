@@ -2749,6 +2749,12 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         g_mesh_skinned = f.wt != 0 && f.nweights > 0;   /* primitiva con huesos: cuerpo de jugador */
         const pes6_ge_mesh *sub = NULL;
         if ((S.vaddr & 0x0FFFFFFFu) >= g_hide_lo && (S.vaddr & 0x0FFFFFFFu) < g_hide_hi) drawable = 0;
+        /* Estadio nativo P6M (p6mesh.c): todas las variantes de VERTEXTYPE del estadio de la PSP
+         * (0x19E, 0x459E, 0xC59E, 0x1059E, 0x1C59E, 0x1459E, 0x859E) comparten los bits bajos 0x19E
+         * (los cuerpos/jugadores/balon son 0x122). Se ocultan para no superponer ambos estadios. */
+        if (drawable && !f.through && !c.clear && g_scene_world_on &&
+            (S.cmd[C_VTYPE] & 0x1FF) == 0x19E)
+            drawable = 0;
         const int slot = g_mesh && g_nface && c.textured ? face_slot(S.vaddr) : -1;
         const pes6_ge_mesh *face = slot >= 0 ? g_mesh(PES6_ANY_TEX, 0, 0) : NULL;
         const int by_part = face && face->part[0] + face->part[1] + face->part[2] > 0;
@@ -2792,12 +2798,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1;
             g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
             g_mesh_node = g_node; g_mesh_skipped = 0; }
-
-        /* Estadio nativo P6M (p6mesh.c): los trozos estaticos del estadio del juego
-         * (VTYPE 0x19E) no se dibujan; ya va en scene_mesh_draw. */
-        if (drawable && !sub && !f.through && !f.wt && !c.clear && g_scene_world_on &&
-            (S.cmd[C_VTYPE] & 0xFFFFFF) == 0x19E)
-            drawable = 0;
 
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
          * vertices en CPU para descartarlos despues. */
