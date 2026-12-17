@@ -1,10 +1,10 @@
-/* PES6PORT -- estadios de los mods (PSP) y estadios nativos P6PAK (docs/58).
+/* PES6PORT -- estadios de los mods (PSP) y estadios nativos P6M (docs/58, docs/P6M_FORMAT.md).
  *
- * El estadio de PS2 se convierte offline a una entrada de estadio de PSP (stad1_main.bin)
- * con tools/ps2/psp_stadium.py y se guarda en el P6PAK de assets/ (tipo P6PAK_STAD). El
- * runtime la sirve como la entrada 9583 suelta del juego (con el paquete 55 a ceros), igual
- * que los mods/stadiums/<nombre>/stad1_main.bin: el motor del juego carga y dibuja el
- * estadio directamente, sin superponer mallas P6M ni ocultar primitivas del estadio base.
+ * Los estadios PS2 convertidos offline a `stadium_XX_slotNN.p6m` se indexan en assets.c
+ * (<raiz>/assets/stadiums o PES6_ASSETS). Al elegirlos, se restaura el estadio 9583 del
+ * juego y el GE dibuja las mallas P6M (p6mesh.c) con la camara de la escena, ocultando las
+ * primitivas estaticas VTYPE 0x19E. Los mods PSP stad1_main.bin siguen sirviendose como
+ * 9583 suelto (paquete 55 a ceros).
  *
  * The match's stadium comes out of entry 55 of 0_text.afs, a package of 835 584 bytes holding
  * 9581-9584 among others, and the EBOOT's table at 0x089B1754 says which of those each match
@@ -47,8 +47,8 @@ static const char *const STAD_NAMES[36] = {
 typedef struct {
     char name[96];
     char file[800];
-    int kind;                    /* 0 mod PSP, 3 estadio nativo P6PAK */
-    int ps2idx;                  /* indice PS2 (0..35) de la malla P6PAK */
+    int kind;                    /* 0 mod PSP, 3 estadio nativo P6M */
+    int ps2idx;                  /* indice PS2 (0..35) de las mallas P6M */
     uint32_t len;                /* 0: no cargado aun */
 } stad;
 
@@ -93,9 +93,9 @@ int pes6_stadiums_init(const char *root) {
         q->ps2idx = -1;
     }
     if (d) closedir(d);
-    /* Estadios nativos del banco P6PAK de assets: solo los que traen stad1_main.bin directo. */
+    /* Estadios nativos P6M de <assets>/stadiums: los que traen la malla principal (slot 8). */
     for (int s = 0; s < 36 && S.n < MAX_STADIUMS; s++) {
-        if (!pes6_assets_find(P6PAK_ID_STAD(s, 0), P6PAK_STAD)) continue;
+        if (!pes6_p6mesh_has_stadium(s)) continue;
         stad *q = &S.st[S.n++];
         memset(q, 0, sizeof *q);
         snprintf(q->name, sizeof q->name, "PS2 %02d %s", s, STAD_NAMES[s]);
@@ -135,24 +135,15 @@ static int serve(int i) {
     if (i < 0 || i >= S.n) return 0;
     stad *q = &S.st[i];
     if (q->len) return 1;
-    uint8_t *data = NULL;
-    size_t flen = 0;
-    if (q->kind == 3) {
-        /* Estadio PS2 convertido a stad1_main.bin de PSP dentro del P6PAK. */
-        data = pes6_assets_read(P6PAK_ID_STAD(q->ps2idx, 0), P6PAK_STAD, &flen);
-        if (!data || !flen || flen > PACK_BYTES) { free(data); return 0; }
-    } else if (q->kind == 0) {
-        const long sl = size_of(q->file);
-        if (sl <= 0 || sl > (long)PACK_BYTES) return 0;
-        flen = (size_t)sl;
-        data = (uint8_t *)malloc(flen);
-        FILE *f = fopen(q->file, "rb");
-        const int rd = data && f && fread(data, 1, flen, f) == flen;
-        if (f) fclose(f);
-        if (!rd) { free(data); return 0; }
-    } else {
-        return 0;
-    }
+    if (q->kind != 0) return 0;
+    const long sl = size_of(q->file);
+    if (sl <= 0 || sl > (long)PACK_BYTES) return 0;
+    const size_t flen = (size_t)sl;
+    uint8_t *data = (uint8_t *)malloc(flen);
+    FILE *f = fopen(q->file, "rb");
+    const int rd = data && f && fread(data, 1, flen, f) == flen;
+    if (f) fclose(f);
+    if (!rd) { free(data); return 0; }
     const int ok = psp_io_disc_virtual(VLBN(i), data, (uint32_t)flen) == 0;
     free(data);
     if (!ok) return 0;
@@ -166,7 +157,22 @@ void pes6_stadiums_apply(void) {
     const uint32_t now = psp_read32(TABLE_ADDR);
     if (now != ID_9583 && now != ID_9583 - 2u) return;
     const int i = S.sel;
-    pes6_p6mesh_select(-1);                  /* sin mallas P6M superpuestas: carga directa */
+    if (i >= 0 && S.st[i].kind == 3) {
+        /* Estadio nativo P6M: se restaura el 9583 del juego y el GE dibuja las mallas P6M. */
+        pes6_kserv_toc_point(PACK_ENTRY, 0, 0);
+        pes6_kserv_toc_point(LOOSE_ENTRY, 0, 0);
+        for (uint32_t k = 0; k < 4; k++) psp_write32(TABLE_ADDR + 4 * k, ID_9583 - 2u + k);
+        pes6_p6mesh_select(S.st[i].ps2idx);
+        S.applied = i;
+        char path[700];
+        snprintf(path, sizeof path, "%s/stadiums/last.txt", S.root);
+        FILE *f = fopen(path, "w");
+        if (f) { fprintf(f, "%s\n", pes6_stadiums_name() ? pes6_stadiums_name() : ""); fclose(f); }
+        fprintf(stderr, "[stadiums] %s (nativo P6M estadio %d)\n",
+                pes6_stadiums_name() ? pes6_stadiums_name() : "", S.st[i].ps2idx);
+        return;
+    }
+    pes6_p6mesh_select(-1);                  /* la escena vuelve al estadio del juego/PSP */
     if (i >= 0 && (!serve(i) || !zeros())) {
         fprintf(stderr, "[stadiums] cannot use %s\n", i >= 0 ? S.st[i].name : "");
         S.sel = S.applied;

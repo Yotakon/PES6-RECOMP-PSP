@@ -512,8 +512,8 @@ int main(int argc, char **argv) {
     pes6_tuning_apply_data("EBOOT.elf");
     pes6_rules_init(psp_io_root());             /* rules in C over the game's (docs/25 §3) */
     pes6_kserv_init(getenv("PES6_MODS") && *getenv("PES6_MODS") ? getenv("PES6_MODS") : "mods");
-    pes6_assets_init(psp_io_root());
-    pes6_p6mesh_init();
+    pes6_assets_init(psp_io_root());            /* assets/stadiums o PES6_ASSETS (P6M) */
+    pes6_p6mesh_init();                          /* escena nativa P6M en el GE */
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
     /* we10psp is 20 MB in memory: its BSS reaches 0x09C0C000 and contains the

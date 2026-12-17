@@ -57,3 +57,32 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - **Pendiente de esta fase:** adaptar `p6mesh.c`/`assets.c`/GE al banco de estadios P6M y
   skinning/SKEL/ANIM de cuerpos; regenerar el pack/estadio PSP con el fix de alfa `V4-8`;
   `P6PAK/P6TX/P6M2/P6M1` siguen como lectores legados hasta terminar la migración.
+
+## Estadios P6M nativos y CI (continuación Paso 2)
+
+- **Indice de assets (`runtime/common/assets.c|h`):** reescrito para escanear
+  `<raiz>/assets/stadiums` (y `<raiz>/assets`) o `PES6_ASSETS` (carpeta o `.p6m` suelto)
+  buscando `stadium_XX_slotNN.p6m`; API `pes6_assets_find(stadium,slot)`,
+  `pes6_assets_has_stadium`, `pes6_assets_count/at`. Se retiro del runtime la lectura de
+  P6PAK/P6M2/P6TX (`p6pak.c` queda solo como codigo de migracion/CLI).
+- **Puente P6M -> GE (`p6mesh.c`):** carga cada `.p6m` de estadio con `p6m_file_load`
+  (GEOM+MATL+TEX embebidos), agrupa secciones por material, omite overlays (`section.flags`)
+  y texturas de cielo (`2718`) / mascaras negras o alfa<=8, convierte RGBA8 -> texels
+  `0xAABBGGRR`, usa color/luz horneada `rgba` del vertice, TEX embebida como `pes6_ge_mesh.px`,
+  conserva heuristicas de alfa (atest/blend/line/ground_decal/bilinear) y aplica `mat.blend`.
+  `ge.c` vuelve a ocultar las primitivas estaticas del estadio del juego (`VTYPE 0x19E`)
+  cuando la malla P6M de escena esta activa.
+- **Selector (`stadiums.c`):** los estadios `PS2 NN` se listan si existe `slot 8` P6M; al
+  seleccionarlos restaura el 9583 del juego, llama a `pes6_p6mesh_select(ps2idx)` y guarda
+  `last.txt`. Los mods PSP `stad1_main.bin` siguen por su camino (9583 suelto + paquete 55 a
+  ceros).
+- **CI/emulador:** `emulador.yml` genera `fork/data/stadiums_p6m` con
+  `p6_import.py stadiums ... --stadium 2` (sin `--psp-template`); `tools/ci/emu_run.sh` lo
+  sube a `<raiz>/assets/stadiums/` junto a `mods/stadiums/last.txt`. Android crea
+  `assets/stadiums` al arrancar (`pick_root`).
+- **Prueba host:** harness con `assets.c`+`p6mesh.c`+`p6m.c` sobre
+  `tmp/assets/stadiums/stadium_02_slot08.p6m` sintetico (2 secciones, rojo + cielo 2718):
+  escaneo 1 malla, carga 1 grupo, 1 triangulo, textura `FF0000FF`, cielo omitido.
+- **Pendiente:** probar el estadio P6M nativo en emulador/telefono (claros/axiales y
+  omision de `VTYPE 0x19E`), regenerar/copiar estadios P6M reales a `assets/stadiums/` en el
+  telefono, y el mapeo `SKEL`/pesos/`ANIM` de cuerpos P6M al rig PS2 (`TODO: VERIFICAR`).

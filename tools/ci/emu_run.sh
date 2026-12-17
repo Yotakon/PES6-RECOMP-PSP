@@ -13,9 +13,10 @@ adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
 adb shell mkdir -p $D
 adb push data/pes6.iso $D/pes6.iso >/dev/null
 adb push build/EBOOT.elf $D/EBOOT.elf >/dev/null       # el juego recompilado (sin el APK "bundle")
-if [ -f data/stadiums.p6pak ]; then
-  adb shell mkdir -p $D/assets $D/mods/stadiums
-  adb push data/stadiums.p6pak $D/assets/stadiums.p6pak >/dev/null
+if [ -d data/stadiums_p6m ] && ls data/stadiums_p6m/*.p6m >/dev/null 2>&1; then
+  adb shell rm -rf $D/assets/stadiums $D/assets/stadiums.p6pak >/dev/null 2>&1 || true
+  adb shell mkdir -p $D/assets/stadiums $D/mods/stadiums
+  adb push data/stadiums_p6m/. $D/assets/stadiums/ >/dev/null
   printf 'PS2 02 Catalonia Stadium\n' > /tmp/last.txt
   adb push /tmp/last.txt $D/mods/stadiums/last.txt >/dev/null
 fi

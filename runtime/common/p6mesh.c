@@ -1,7 +1,11 @@
-/* PES6PORT -- puente P6PAK -> pes6_ge_mesh (ver p6mesh.h y docs/58). */
+/* PES6PORT -- puente P6M -> pes6_ge_mesh para estadios nativos (docs/58, docs/P6M_FORMAT.md).
+ *
+ * Carga `stadium_XX_slotNN.p6m` desde el indice assets.c (GEOM+MATL+TEX+MORPH en un unico
+ * contenedor P6M), agrupa secciones por material y crea una pes6_ge_mesh por grupo. */
 #include "p6mesh.h"
 
 #include "assets.h"
+#include "p6m.h"
 #include "pes6_game.h"
 
 #include <stdatomic.h>
@@ -9,52 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static int black_overlay(uint32_t id);
-static uint32_t le32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-static float lef(const uint8_t *p) { float f; memcpy(&f, p, 4); return f; }
-
-static uint32_t *get_tex(p6mesh_set *s, uint32_t id, int *w, int *h) {
-    for (int i = 0; i < s->ntexs; i++)
-        if (s->texs[i].id == id) {
-            *w = s->texs[i].w; *h = s->texs[i].h;
-            return s->texs[i].px;
-        }
-    uint32_t *px = NULL; int tw = 1, th = 1;
-    if (!id) {
-        px = (uint32_t *)malloc(4);
-        if (!px) return NULL;
-        px[0] = 0xFFFFFFFFu;
-        tw = th = 1;
-    } else {
-        pes6_asset_tex t;
-        if (pes6_assets_tex_load(id, &t)) {
-            px = pes6_assets_tex_rgba(&t);
-            if (px) { tw = (int)t.w; th = (int)t.h; }
-            pes6_assets_tex_free(&t);
-        }
-    }
-    if (!px) return NULL;            /* sin textura: se omite el grupo, no se tapa el estadio */
-    (void)0;
-    struct p6mesh_tex *nt = (struct p6mesh_tex *)realloc(s->texs, (size_t)(s->ntexs + 1) * sizeof *nt);
-    if (!nt) { free(px); return NULL; }
-    s->texs = nt;
-    s->texs[s->ntexs].id = id;
-    s->texs[s->ntexs].px = px;
-    s->texs[s->ntexs].w = tw;
-    s->texs[s->ntexs].h = th;
-    s->ntexs++;
-    *w = tw; *h = th;
-    return px;
-}
-
-typedef struct {
-    uint32_t tex_id;
-    uint32_t *idx;
-    uint32_t n, cap;
-} group;
 
 static int push_ptr(void ***arr, int *n, int *cap, void *p) {
     if (*n == *cap) {
@@ -85,36 +43,93 @@ static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line) {
     *line = nz && max_a <= 80 && nz * 8 < n;
 }
 
-/* Carga una malla P6M2, agrupa sus secciones por textura (menos llamadas al GE)
- * y crea una pes6_ge_mesh por textura. Devuelve cuantas mallas anyadio. */
-static int add_mesh(p6mesh_set *s, uint32_t id) {
-    pes6_asset_mesh am;
-    if (!pes6_assets_mesh_load(id, &am)) return 0;
-    const uint32_t nv = am.nverts, nt = am.ntris, ns = am.nsec;
+/* Textura de solo alfa (RGB todo 0) o practicamente transparente (alfa <= 8):
+ * mascara/sombra pensada para mezcla; sin blend se veria negra opaca, asi que se omite. */
+static int rx_texture_black(const p6m_tex *t) {
+    if (!t || !t->data || t->w <= 0 || t->h <= 0) return 1;
+    const size_t n = (size_t)t->w * (size_t)t->h;
+    uint32_t max_a = 0;
+    for (size_t i = 0; i < n; i++) {
+        const uint8_t *q = t->data + i * 4;
+        if (q[0] | q[1] | q[2]) return 0;
+        if (q[3] > max_a) max_a = q[3];
+    }
+    (void)max_a;
+    return 1;
+}
+
+static int rx_texture_alpha_only(const p6m_tex *t) {
+    if (!t || !t->data || t->w <= 0 || t->h <= 0) return 1;
+    const size_t n = (size_t)t->w * (size_t)t->h;
+    uint32_t max_a = 0;
+    for (size_t i = 0; i < n; i++) {
+        const uint8_t *q = t->data + i * 4;
+        if (q[3] > max_a) max_a = q[3];
+    }
+    return max_a <= 8;
+}
+
+static uint32_t *rx_texture_px(const p6m_tex *t, int *w, int *h) {
+    *w = t->w; *h = t->h;
+    uint32_t *px = (uint32_t *)malloc((size_t)t->w * (size_t)t->h * sizeof *px);
+    if (!px) return NULL;
+    const size_t n = (size_t)t->w * (size_t)t->h;
+    for (size_t i = 0; i < n; i++) {
+        const uint8_t *q = t->data + i * 4;   /* P6M TEX RGBA8 lineal (R,G,B,A) */
+        px[i] = (uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24;
+    }
+    return px;
+}
+
+typedef struct {
+    uint32_t mat;
+    uint32_t *idx;
+    uint32_t n, cap;
+} group;
+
+static uint32_t mat_tex_id(const p6m_mat *mt) {
+    uint32_t id = 0;
+    if (mt && sscanf(mt->name, "tex_%x", &id) == 1) return id;
+    return 0;
+}
+
+/* Carga una malla P6M de estadio, agrupa secciones por material y crea una
+ * pes6_ge_mesh por grupo con textura. Devuelve cuantas mallas anyadio. */
+static int add_mesh(p6mesh_set *s, const char *path, int slot) {
+    p6m_model M;
+    char err[128] = "";
+    if (p6m_file_load(path, &M, err, sizeof err) != 0) {
+        fprintf(stderr, "[p6mesh] %s: %s\n", path, err);
+        return 0;
+    }
+    if (!M.nv || !M.nt || !M.idx || !M.pos || !M.nrm || !M.uv || !M.sec || !M.nsec) {
+        p6m_model_free(&M);
+        return 0;
+    }
+    const uint32_t nv = M.nv, nt = M.nt, ns = M.nsec;
     float *v = (float *)malloc((size_t)nv * 8 * sizeof(float));
     uint32_t *col = (uint32_t *)malloc((size_t)nv * sizeof(uint32_t));
-    if (!v || !col) { free(v); free(col); pes6_assets_mesh_free(&am); return 0; }
+    if (!v || !col) { free(v); free(col); p6m_model_free(&M); return 0; }
     for (uint32_t i = 0; i < nv; i++) {
-        const uint8_t *q = am.verts + (size_t)i * 48;
         float *o = v + (size_t)i * 8;
-        o[0] = lef(q + 0); o[1] = lef(q + 4); o[2] = lef(q + 8);
-        o[5] = lef(q + 12); o[6] = lef(q + 16); o[7] = lef(q + 20);
-        o[3] = lef(q + 24); o[4] = lef(q + 28);
-        memcpy(&col[i], q + 32, 4);          /* RGBA -> 0xAABBGGRR (orden de la GE) */
+        o[0] = M.pos[3*i]; o[1] = M.pos[3*i+1]; o[2] = M.pos[3*i+2];
+        o[3] = M.uv[2*i]; o[4] = M.uv[2*i+1];
+        o[5] = M.nrm[3*i]; o[6] = M.nrm[3*i+1]; o[7] = M.nrm[3*i+2];
+        const uint8_t *c = M.rgba ? M.rgba + 4ull * i : NULL;
+        col[i] = c ? ((uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24) : 0xFFFFFFFFu;
         if ((col[i] & 0x00FFFFFFu) == 0) col[i] = 0xFFFFFFFFu;  /* luz 0 = decal sin luz */
     }
     group *gr = NULL; int ngr = 0, capgr = 0;
-    int nsec = 0, ntris = 0;
+    int nsec = 0;
     for (uint32_t k = 0; k < ns; k++) {
-        const uint8_t *sec = am.sections + (size_t)k * 32;
-        const uint32_t tex_id = le32(sec + 8), first = le32(sec + 12), count = le32(sec + 16);
-        const uint32_t flags = le32(sec + 20);
-        if (flags & 1u) continue;                 /* sombra/decal transparente: sin mezcla alfa */
-        if ((uint64_t)first + count > (uint64_t)nt * 3) continue;
-        uint32_t ec = count - count % 3;
+        const p6m_section *sec = &M.sec[k];
+        if (sec->flags & 1u) continue;             /* sombra/decal transparente: sin mezcla alfa */
+        if (sec->mat >= M.nmats) continue;
+        if ((uint64_t)sec->first_index + sec->index_count > (uint64_t)nt * 3) continue;
+        uint32_t ec = sec->index_count - sec->index_count % 3;
         if (ec < 3) continue;
         int g = 0;
-        while (g < ngr && gr[g].tex_id != tex_id) g++;
+        while (g < ngr && gr[g].mat != sec->mat) g++;
         if (g == ngr) {
             if (ngr == capgr) {
                 int c = capgr ? capgr * 2 : 16;
@@ -122,7 +137,7 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
                 if (!q) break;
                 gr = q; capgr = c;
             }
-            gr[ngr].tex_id = tex_id; gr[ngr].idx = NULL; gr[ngr].n = gr[ngr].cap = 0;
+            gr[ngr].mat = sec->mat; gr[ngr].idx = NULL; gr[ngr].n = gr[ngr].cap = 0;
             ngr++;
         }
         group *q = &gr[g];
@@ -133,31 +148,43 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
             if (!ni) break;
             q->idx = ni; q->cap = c;
         }
-        memcpy(q->idx + q->n, am.indices + first, (size_t)ec * sizeof *q->idx);
+        memcpy(q->idx + q->n, M.idx + sec->first_index, (size_t)ec * sizeof *q->idx);
         q->n += ec;
         nsec++;
-        ntris += (int)(ec / 3);
     }
-    pes6_assets_mesh_free(&am);
-    if (!ngr) { free(v); free(col); free(gr); return 0; }
-    if (!push_ptr((void ***)&s->vv, &s->nvv, &s->capv, v)) { free(v); goto fail; }
-    if (!push_ptr((void ***)&s->colv, &s->ncol, &s->capcol, col)) { free(col); goto fail; }
+    if (!ngr) { free(v); free(col); free(gr); p6m_model_free(&M); return 0; }
+    if (!push_ptr((void ***)&s->vv, &s->nvv, &s->capv, v)) { free(v); free(col); free(gr); p6m_model_free(&M); return 0; }
+    if (!push_ptr((void ***)&s->colv, &s->ncol, &s->capcol, col)) { free(col); free(gr); p6m_model_free(&M); return 0; }
     int added = 0;
     for (int g = 0; g < ngr; g++) {
         if (!gr[g].idx || !gr[g].n) { free(gr[g].idx); continue; }
-        if (gr[g].tex_id == P6PAK_ID_TEX(0x2718)) { free(gr[g].idx); continue; }  /* cielo */
-        if (black_overlay(gr[g].tex_id)) { free(gr[g].idx); continue; }           /* mascara/sombra */
+        const p6m_mat *mt = &M.mats[gr[g].mat];
+        const uint32_t tid = mat_tex_id(mt);
+        if ((tid & 0x00FFFFFFu) == 0x2718u) { free(gr[g].idx); continue; }   /* cielo */
+        int ti = mt->tex;
+        if (ti < 0 || (uint32_t)ti >= M.ntex) { free(gr[g].idx); continue; }
+        const p6m_tex *tx = &M.tex[ti];
+        if (rx_texture_black(tx) || rx_texture_alpha_only(tx)) { free(gr[g].idx); continue; }
         int tw = 1, th = 1;
-        uint32_t *px = get_tex(s, gr[g].tex_id, &tw, &th);
+        uint32_t *px = rx_texture_px(tx, &tw, &th);
         if (!px) { free(gr[g].idx); continue; }
         if (s->n == s->cap) {
             int c = s->cap ? s->cap * 2 : 16;
             pes6_ge_mesh *nm = (pes6_ge_mesh *)realloc(s->m, (size_t)c * sizeof *nm);
-            if (!nm) { free(gr[g].idx); continue; }
+            if (!nm) { free(gr[g].idx); free(px); continue; }
             s->m = nm; s->cap = c;
         }
         if (!push_ptr((void ***)&s->idxv, &s->nidx, &s->capidx, gr[g].idx)) {
-            free(gr[g].idx); continue;
+            free(gr[g].idx); free(px); continue;
+        }
+        struct p6mesh_tex *nts = (struct p6mesh_tex *)realloc(s->texs, (size_t)(s->ntexs + 1) * sizeof *nts);
+        if (nts) {
+            s->texs = nts;
+            s->texs[s->ntexs].id = tid ? tid : (uint32_t)ti;
+            s->texs[s->ntexs].px = px;
+            s->texs[s->ntexs].w = tw;
+            s->texs[s->ntexs].h = th;
+            s->ntexs++;
         }
         pes6_ge_mesh *m = &s->m[s->n++];
         memset(m, 0, sizeof *m);
@@ -169,7 +196,7 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
         m->atest_ref = 1;                 /* solo descarta alfa 0 (lineas, recortes, publico) */
         int semi = 0, line = 0;
         alpha_kind(px, tw, th, &semi, &line);
-        m->blend = semi || line;
+        m->blend = mt->blend ? 1 : (semi || line);
         m->line_layer = line;
         m->bilinear = 1;
         int ground = 1;
@@ -182,64 +209,24 @@ static int add_mesh(p6mesh_set *s, uint32_t id) {
         added++;
     }
     s->nsections += nsec;
-    (void)ntris;
     free(gr);
+    p6m_model_free(&M);
     if (!added) {
         s->nvv--; s->ncol--;
         free(v); free(col);
     }
+    (void)slot;
     return added;
-fail:
-    for (int g = 0; g < ngr; g++) free(gr[g].idx);
-    free(gr);
-    return 0;
 }
 
-
-/* Textura de solo alfa (RGB todo 0): mascara/sombra pensada para mezcla; sin blend se
- * veria negra opaca, asi que se omite en el estadio nativo. */
-static int black_overlay(uint32_t id) {
-    pes6_asset_tex t;
-    if (!id || !pes6_assets_tex_load(id, &t)) return 0;
-    int black = 1;
-    for (uint32_t i = 0; i < t.pal_count && i < 256; i++) {
-        const uint8_t *q = t.palette + (size_t)i * 4;
-        if (q[0] | q[1] | q[2]) { black = 0; break; }
-    }
-    if (!black) {
-        /* Textura practicamente transparente (p. ej. 0x2736, alfa 2): no dibujar nada. */
-        uint32_t max_a = 0;
-        const uint32_t npix = t.w * t.h;
-        if (t.fmt == 8) {
-            for (uint32_t i = 0; i < npix; i++) {
-                uint32_t ci = t.pixels[i];
-                if (ci >= t.pal_count) ci = 0;
-                uint32_t a = t.palette[(size_t)ci * 4 + 3];
-                if (a > max_a) max_a = a;
-            }
-        } else if (t.fmt == 4) {
-            for (uint32_t i = 0; i < npix; i++) {
-                uint8_t b = t.pixels[i >> 1];
-                uint32_t ci = (i & 1) ? (b >> 4) : (b & 15);
-                if (ci >= t.pal_count) ci = 0;
-                uint32_t a = t.palette[(size_t)ci * 4 + 3];
-                if (a > max_a) max_a = a;
-            }
-        }
-        if (max_a <= 8) black = 1;
-    }
-    pes6_assets_tex_free(&t);
-    return black;
-}
 int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium) {
     memset(s, 0, sizeof *s);
-    /* El público 0..7 no lo dibuja el render PS2 de este estadio (sus texturas no están
-     * en el disco y su geometría no aparece en los draws del GS); las vallas sí (9/10). */
+    /* Teselas del estadio en el render PS2: principal (8) y vallas (11/9/10). */
     static const int slots[] = { 8, 11, 9, 10 };
     int ok = 0;
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
-        const uint32_t id = P6PAK_ID_MESH(stadium, slots[i]);
-        if (pes6_assets_find(id, P6PAK_MESH)) ok += add_mesh(s, id);
+        const pes6_p6m_asset *a = pes6_assets_find(stadium, slots[i]);
+        if (a) ok += add_mesh(s, a->path, slots[i]);
     }
     if (ok) fprintf(stderr, "[p6mesh] estadio %d: %d mallas, %d secciones, %d triangulos, %d texturas\n",
                     stadium, ok, s->nsections, s->ntris, s->ntexs);
@@ -263,7 +250,7 @@ void pes6_p6mesh_free(p6mesh_set *s) {
 
 int pes6_p6mesh_has_stadium(int stadium) {
     if (stadium < 0) return 0;
-    return pes6_assets_find(P6PAK_ID_MESH(stadium, 8), P6PAK_MESH) != NULL;
+    return pes6_assets_has_stadium(stadium);
 }
 
 /* ---- callback de escena para ge.c ----------------------------------------- */

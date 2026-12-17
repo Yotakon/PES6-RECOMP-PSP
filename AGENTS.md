@@ -1476,3 +1476,21 @@ en español y entendible para quien juega.
 - **Pendiente:** adaptar `p6mesh.c`/`assets.c`/GE al banco de estadios P6M y skinning/SKEL/
   ANIM de cuerpos; regenerar pack/estadio PSP con `estadio_gpu.py` corregido (alfa V4-8); los
   lectores P6PAK/P6TX/P6M2/P6M1 siguen como legado de migracion.
+
+## P6M Paso 2: estadios P6M nativos en runtime y CI (16/12)
+
+- `runtime/common/assets.c|h` ahora indexa `stadium_XX_slotNN.p6m` de
+  `<raiz>/assets/stadiums`, `<raiz>/assets` o `PES6_ASSETS` (carpeta o archivo); ya no lee
+  P6PAK/P6M2/P6TX en runtime.
+- `runtime/common/p6mesh.c` carga cada estadio con `p6m_file_load` (GEOM+MATL+TEX embebidos),
+  agrupa por material, omite overlays/cielo `2718`/mascaras negras, convierte RGBA8 a
+  `0xAABBGGRR`, usa `rgba` horneado y heuristica de alfa/blend; `ge.c` vuelve a ocultar las
+  primitivas estaticas `VTYPE 0x19E` cuando la escena P6M esta activa. `stadiums.c` lista los
+  `PS2 NN` con slot 8 y al elegirlos restaura el 9583 del juego + `pes6_p6mesh_select`.
+- CI: `emulador.yml` genera `fork/data/stadiums_p6m` (`p6_import.py stadiums ... --stadium 2`,
+  sin `--psp-template`) y `tools/ci/emu_run.sh` lo sube a `<raiz>/assets/stadiums/`; Android
+  crea `assets/stadiums` en `pick_root`. Probado en host con harness sintetico (2 secciones,
+  cielo omitido, textura embebida OK). Doc `docs/69-p6m-paso2-runtime.md`.
+- Pendiente: prueba real en emulador/telefono del estadio P6M (y claros/axiales), copiar el
+  estadio real a `assets/stadiums/` del telefono, y mapeo `SKEL`/pesos/`ANIM` de cuerpos P6M
+  al rig PS2 (`TODO: VERIFICAR`).
