@@ -169,6 +169,11 @@ def emit(o):
         env["ALLEGREX_NAMES"] = names
     else:
         env.pop("ALLEGREX_NAMES", None)
+    mscale = os.path.join(ROOT, "tools/names", "pred_scale_" + o["name"].replace(".ovl", ".txt"))
+    if os.path.exists(mscale):  # fixed prediction indices doubled at 60 Hz (tools/names/pred_scale_game.txt)
+        env["ALLEGREX_MEM_SCALE"] = mscale
+    else:
+        env.pop("ALLEGREX_MEM_SCALE", None)
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)
     funcs = next((l.split()[1] for l in r.stdout.splitlines() if l.startswith("functions:")), "?")
     if r.returncode == 0:

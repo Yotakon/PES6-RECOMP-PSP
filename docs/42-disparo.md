@@ -112,14 +112,19 @@ duraban menos.
 elevación −2 627 / −2 600. La diferencia de §3 era otra jugada: a 30 Hz se tiraba parado (animación
 0x106) y a 60 en carrera (0x0EB).
 
-**Lo que queda: la predicción del balón con índice fijo.** La jugada cambia porque el receptor del
+**Predicción del balón con índice fijo (arreglado el 17/12).** La jugada cambiaba porque el receptor del
 saque de centro toca el balón 0,233 s después del pase a 60 Hz, frente a 0,167 a 30 Hz, con el pase
 casi igual. La predicción del balón (`pred_x/y/z[i]`, un paso cada una) se consulta casi siempre con
-un índice de la tabla escalada (`DAT_08a2fee4`, `_fedc`, `_feec`…). Unos 27 accesos usan un índice
-fijo (`[1]`, `[6]`, `[8]`, `[10]`, `[0x10]`, `[0x20]`), entre ellos en `chara_act_1B`, `chara_act_08`,
-`FUN_08e29850`, `FUN_08e2db00`, `FUN_08e3b6c0`, `FUN_08e41a90`, `FUN_08f115a0` y `FUN_08f321b0`.
-A 60 Hz miran la mitad de tiempo hacia delante. Arreglarlo es cambiar el inmediato de cada carga
-(`ALLEGREX_TUNABLES` o un parche del emisor): sin hacer.
+un índice de la tabla escalada (`DAT_08a2fee4`, `_fedc`, `_feec`…), que ya se duplica sola a 60 Hz.
+Barriendo `game.ovl` con Ghidra/C emitido aparecen **140 cargas `lwc1` con desplazamiento fijo**
+(`tools/names/pred_scale_game.txt`): 110 de índice `[1]`, 23 de índices `[2]`, `[6]`, `[8]`, `[10]`,
+`[0x10]` o `[0x20]`, y 7 negativas (`[-1]`/`[-2]` sobre una base ya indexada por la tabla escalada).
+Entre ellas están `chara_act_1B`, `chara_act_08`, `FUN_08e29850`, `FUN_08e2db00`, `FUN_08e3b6c0`,
+`FUN_08e41a90`, `FUN_08f115a0` y `FUN_08f321b0`.
+El emisor (`ALLEGREX_MEM_SCALE`, `tools/ovl_recomp.py`) emite en cada una
+`+ imm + (pes6_match_at_60 ? 4·índice : 0)`: a 30 Hz el código es idéntico y a 60 Hz el índice fijo se
+duplica para mirar el mismo tiempo real. `tools/names/verify_pred_scale.py` comprueba las 140
+instrucciones contra `game.ovl` y el C emitido (PASS). No toca la lógica ni los índices dinámicos.
 
 **Falsos positivos de la búsqueda de temporizadores:** `+0x112` y `+0x10D` son medidas de
 `chara_target_metrics` (distancia y ángulo), no esperas. `+0x4E` se carga desde la tabla escalada o

@@ -357,6 +357,39 @@ static const tunable_t *tunable_at(uint32_t addr) {
     return NULL;
 }
 
+/* PES6PORT: memory-displacement scaling. ALLEGREX_MEM_SCALE=<file> lists "<hex address> <signed
+ * bytes>": the lwc1/swc1 displacement there gains <bytes> when the host variable
+ * pes6_match_at_60 is non-zero. Used by game.ovl for the fixed-index reads of the ball prediction
+ * arrays (index i must be 2*i at 60 Hz; tools/names/pred_scale_game.txt). */
+typedef struct { uint32_t addr; int add; } mscale_t;
+static mscale_t *g_ms;
+static size_t g_nms;
+static int g_ms_loaded;
+
+static const mscale_t *mscale_at(uint32_t addr) {
+    if (!g_ms_loaded) {
+        g_ms_loaded = 1;
+        const char *path = getenv("ALLEGREX_MEM_SCALE");
+        FILE *mf = path && *path ? fopen(path, "r") : NULL;
+        char line[256];
+        while (mf && fgets(line, sizeof line, mf)) {
+            unsigned a;
+            int d;
+            if (line[0] == '#' || sscanf(line, "%x %d", &a, &d) != 2) continue;
+            mscale_t *grown = (mscale_t *)realloc(g_ms, (g_nms + 1) * sizeof *g_ms);
+            if (!grown) break;
+            g_ms = grown;
+            g_ms[g_nms].addr = a;
+            g_ms[g_nms].add = d;
+            g_nms++;
+        }
+        if (mf) fclose(mf);
+    }
+    for (size_t i = 0; i < g_nms; i++)
+        if (g_ms[i].addr == addr) return &g_ms[i];
+    return NULL;
+}
+
 /* PES6PORT: replaceable functions. ALLEGREX_HOOKS=<file> lists "<hex address> <name>" of
  * function entries the host may replace at run time (see the function wrapper below). */
 typedef struct { uint32_t addr; char name[64]; int site; } hook_t;
@@ -541,6 +574,11 @@ static void emit_simple(ectx *c, const a_insn *in, const char *ind) {
         if (site) fprintf(f, "%sextern void (*psp_site_%s)(void); if (psp_site_%s) psp_site_%s();\n", ind, site, site, site);
     }
     if (emit_tunable(c, in, ind)) return;
+    const mscale_t *mscale = mscale_at(in->addr);
+    if (mscale && in->op != A_LWC1 && in->op != A_SWC1) {
+        fprintf(stderr, "ALLEGREX_MEM_SCALE: 0x%08X is not an lwc1/swc1\n", in->addr);
+        exit(1);
+    }
 
     /* Writes to $zero are discarded by the hardware. Emitting them would
      * clobber a register the rest of the code assumes is always zero. */
@@ -746,9 +784,19 @@ static void emit_simple(ectx *c, const a_insn *in, const char *ind) {
         if (DEST_ZERO(in->rt)) break;
         fprintf(f, "%s%s = psp_cpu.fcr31;\n", ind, rt); return;
     case A_LWC1:
-        fprintf(f, "%spsp_cpu.f[%u] = psp_read_f32(%s + %d);\n", ind, in->ft, rs, in->imm); return;
+        if (mscale)
+            fprintf(f, "%spsp_cpu.f[%u] = psp_read_f32(%s + %d + (pes6_match_at_60 ? %d : 0));\n",
+                    ind, in->ft, rs, in->imm, mscale->add);
+        else
+            fprintf(f, "%spsp_cpu.f[%u] = psp_read_f32(%s + %d);\n", ind, in->ft, rs, in->imm);
+        return;
     case A_SWC1:
-        fprintf(f, "%spsp_write_f32(%s + %d, psp_cpu.f[%u]);\n", ind, rs, in->imm, in->ft); return;
+        if (mscale)
+            fprintf(f, "%spsp_write_f32(%s + %d + (pes6_match_at_60 ? %d : 0), psp_cpu.f[%u]);\n",
+                    ind, rs, in->imm, mscale->add, in->ft);
+        else
+            fprintf(f, "%spsp_write_f32(%s + %d, psp_cpu.f[%u]);\n", ind, rs, in->imm, in->ft);
+        return;
     case A_ADD_S:
         fprintf(f, "%spsp_cpu.f[%u] = psp_cpu.f[%u] + psp_cpu.f[%u];\n", ind, in->fd, in->fs, in->ft); return;
     case A_SUB_S:
@@ -1440,6 +1488,7 @@ static void emit_header(FILE *f, const a_analysis *an, const emit_opts *o) {
         "#include <psprecomp/recomp_rt.h>\n"
         "#include <psprecomp/dispatch.h>\n"
         "#include <psprecomp/vfpu.h>\n"
+        "extern int pes6_match_at_60;\n"
         "\n"
         "#ifdef __cplusplus\nextern \"C\" {\n#endif\n"
         "\n"
