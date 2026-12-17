@@ -174,18 +174,24 @@ static int serve_minimal(void) {
     if (used < 0x40 || used > olen || le32(c) != 5) goto done;
     uint32_t boff[5];
     for (int k = 0; k < 5; k++) boff[k] = le32(c + 8 + 4 * k);
-    if (!boff[3] || !boff[4] || boff[3] >= boff[4] || boff[4] >= used - 0x20) goto done;
+    if (boff[0] < 0x20 || !boff[3] || !boff[4] || boff[3] >= boff[4] || boff[4] >= used - 0x20) goto done;
     const size_t len3 = (size_t)(boff[4] - boff[3]);
     const size_t len4 = (size_t)(used - 0x20 - boff[4]);
     size_t s0 = 0, s1 = 0, s2 = 0, l0 = 0, l1 = 0, l2 = 0;
-    sub0 = make_empty_sub(12, &s0);   /* bloque 0: 12 ranuras de texturas */
-    sub2 = make_empty_sub(27, &s2);   /* bloque 2: 27 ranuras de modelos */
-    /* bloque 1: se conservan las texturas de red de porteria (0x274f, ranura 43) y
-     * banderin de corner (0x2750, ranura 44), que usan modelos del propio juego. */
-    static const uint32_t keep1[] = { 43, 44 };
-    if (boff[1] && boff[2] && boff[1] < boff[2] && boff[2] <= used - 0x20)
-        sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 2, &s1);
+    /* Del 9583 original solo se conservan las texturas/modelos que usa el codigo del juego con
+     * modelos propios (malla de red 0x274e/0x274f, banderin 0x2750, y las ranuras 24/25 con su
+     * textura 0x2716); el resto de bloques 0/1/2 sigue vacio con las mismas ranuras. */
+    static const uint32_t keep0[] = { 6 };          /* 0x2716 */
+    static const uint32_t keep1[] = { 42, 43, 44 }; /* 0x274e red, 0x274f red, 0x2750 banderin */
+    static const uint32_t keep2[] = { 24, 25 };     /* modelos pequenos (redes/banderines) */
+    if (boff[0] < boff[1] && boff[1] < boff[2] && boff[2] < boff[3]) {
+        sub0 = make_keep_sub(12, orig + 0x20 + boff[0], (size_t)(boff[1] - boff[0]), keep0, 1, &s0);
+        sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 3, &s1);
+        sub2 = make_keep_sub(27, orig + 0x20 + boff[2], (size_t)(boff[3] - boff[2]), keep2, 2, &s2);
+    }
+    if (!sub0) sub0 = make_empty_sub(12, &s0);
     if (!sub1) sub1 = make_empty_sub(59, &s1);
+    if (!sub2) sub2 = make_empty_sub(27, &s2);
     if (!sub0 || !sub1 || !sub2) goto done;
     b0 = make_zblock(sub0, s0, &l0);
     b1 = make_zblock(sub1, s1, &l1);
@@ -211,7 +217,7 @@ static int serve_minimal(void) {
     }
     if (psp_io_disc_virtual(VLBN(MIN_ENTRY_SLOT), e, (uint32_t)flen) == 0) {
         minimal_len = (uint32_t)flen;
-        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (modelos y texturas PSP vacios; red 0x274f, banderin 0x2750, clima/camara conservados)\n",
+        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (resto de texturas/modelos PSP vacios; red 0x274e/0x274f, banderin 0x2750, clima/camara conservados)\n",
                 (unsigned)flen);
         ok = 1;
     }
