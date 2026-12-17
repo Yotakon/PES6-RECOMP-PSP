@@ -90,7 +90,7 @@ static int pes5_c1d730(int team) {
                     u32 e = 0x08A2F2B0u + (u32)team * 0x8Bu +
                             (u32)R8((u32)team + 0x08A2F6F8u) * 8u;
                     for (u32 j = 0; j < cnt; j++, e += 8u) {
-                        if (slot == R8(e + 0x52u) || slot == R8(e + 0x53u)) {
+                        if (slot == R8(e + 0x53u)) {
                             iVar11++;
                             break;
                         }
