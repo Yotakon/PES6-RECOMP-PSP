@@ -289,7 +289,7 @@ Registro público: `p6m_importers()`, `p6m_format_detect()`, `p6m_format_by_name
 | `p6m2` | `"P6M2"` / `.p6m2` | vértices 48 B canónicos (pesos normalizados a 0/128), secciones node/cat/tex_id → materiales `tex_<id>`; sin P6TX queda `tex=-1` |
 | `p6pak` | `"P6PK"` / `.p6pak` | elige una malla P6M2 (`--entry ID`, o la única del pack), decodifica sus P6TX referenciadas (fmt 4/8) y las embebe como bloques `TEX` RGBA8 enlazados a `MATL.tex` |
 | `obj` | `.obj` | v/vt/vn, `usemtl`/`map_Kd` con PNG; agrupa secciones por material |
-| `gltf`/`glb` | `"glTF"` / `.gltf/.glb` | nodos/matrices, primitivas, materiales base + PNG; sin esqueleto/animación aún (Etapa 6) |
+| `gltf`/`glb` | `"glTF"` / `.gltf/.glb` | nodos/matrices, primitivas, materiales base + PNG; `skins`/`joints`/`weights` (JOINTS_0/WEIGHTS_0) → `SKEL` + skin u8/128; morph `targets` POSITION/NORMAL + `weights` → `MORPH`; `animations` translation/rotation/scale LINEAR/STEP → `ANIM` (`docs/72`) |
 | `fbx` | `.fbx` | reservado: error claro (convertir a glTF/GLB/OBJ) |
 
 Todos terminan en `p6m_model`; `build_finish()` agrupa las primitivas en secciones por
@@ -341,10 +341,10 @@ material (`node=8, cat=0`). `p6m_import_file_as` fija `source` y perfil inferido
   conviene que escriba fmt 4/8 indexado para ahorrar espacio.
 - `P6M2` suelto (sin P6PAK) sigue dejando `tex=-1`; al importar un P6PAK real `MATL.tex`
   ya apunta al bloque `TEX` embebido (probado con el pack de Nou Camp, 30 texturas).
-- `glTF/GLB` esqueleto y animaciones (Etapa 6) — pendiente; morph targets/blendshapes de
-  glTF (incluido `extras`/pesos por nodo) aún no se importan a `MORPH` (solo cubierto P6MF
-  y P6M nativo con `MOR2`, incluido normales/UVs). El contenedor P6M, `p6m_lib.py` y el
-  validador ya soportan `SKEL`/`ANIM`/pesos/morphs; falta el mapeo real del rig PS2 y glTF.
+- `glTF/GLB` implementado en `docs/72` (skins/JOINTS_0/WEIGHTS_0, morph targets
+  POSITION/NORMAL, animaciones LINEAR/STEP). Queda `TODO`: JOINTS_1/WEIGHTS_1 (>4
+  influencias), accessors `sparse`, interpolación `CUBICSPLINE`, `TANGENT`/morphs de UV y
+  mapeo del esqueleto glTF al rig real PS2; probar con un glTF skinned real en dispositivo.
 - `p6m_import_file` con `.p6m` corrupto/truncado y CRCs: probar casos límite con archivos
   reales generados por el runtime Android.
 - Integración Android/CMake: `p6m.c/h` y `p6m_import.h` compilan en host; falta probar APK

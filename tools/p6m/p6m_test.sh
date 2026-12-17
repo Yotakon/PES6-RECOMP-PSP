@@ -107,4 +107,60 @@ EOF
 "$WORK/p6m" convert "$WORK/m.mesh" "$WORK/m.p6m" --profile simple
 "$WORK/p6m" validate "$WORK/m.p6m" --profile simple
 "$WORK/p6m" info "$WORK/m.p6m" | grep -q "morphs: 1"
+# glTF binario sintetico: skin (2 huesos + invBind), JOINTS_0/WEIGHTS_0, animacion y morph target
+python3 - "$WORK/skin.glb" <<'EOF'
+import struct, json, sys
+buf = bytearray(); views = []; acc = []
+def add(data, comp, count, typ, target=None, mm=None):
+    while len(buf) % 4: buf.append(0)
+    off = len(buf); buf.extend(data)
+    v = {'buffer': 0, 'byteOffset': off, 'byteLength': len(data)}
+    if target: v['target'] = target
+    views.append(v)
+    a = {'bufferView': len(views) - 1, 'componentType': comp, 'count': count, 'type': typ}
+    if mm: a.update(mm)
+    acc.append(a); return len(acc) - 1
+a_pos = add(struct.pack('<9f', 0,0,0, 1,0,0, 0,1,0), 5126, 3, 'VEC3', 34962, {'min':[0,0,0], 'max':[1,1,0]})
+a_nrm = add(struct.pack('<9f', 0,0,1, 0,0,1, 0,0,1), 5126, 3, 'VEC3', 34962)
+a_j = add(struct.pack('<12H', *([0,0,0,0]*3)), 5123, 3, 'VEC4', 34962)
+a_w = add(struct.pack('<12f', *([1,0,0,0]*3)), 5126, 3, 'VEC4', 34962)
+a_idx = add(struct.pack('<3H', 0,1,2), 5123, 3, 'SCALAR', 34963)
+a_m = add(struct.pack('<9f', 0,0,0, 0,0,0, 0,0,1), 5126, 3, 'VEC3', 34962, {'min':[0,0,0], 'max':[0,0,1]})
+a_ibm = add(struct.pack('<32f', *([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]*2)), 5126, 2, 'MAT4')
+a_in = add(struct.pack('<2f', 0.0, 1.0), 5126, 2, 'SCALAR', None, {'min':[0.0], 'max':[1.0]})
+a_out = add(struct.pack('<6f', 0,0,0, 0,0,2), 5126, 2, 'VEC3')
+while len(buf) % 4: buf.append(0)
+g = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0,2]}],
+     'nodes': [{'name':'root','children':[1]}, {'name':'child','translation':[1,0,0]},
+               {'name':'mesh','mesh':0,'skin':0,'translation':[10,0,0]}],
+     'meshes': [{'name':'tri','weights':[0.25],'primitives':[{'attributes':{
+         'POSITION':a_pos,'NORMAL':a_nrm,'JOINTS_0':a_j,'WEIGHTS_0':a_w}, 'indices':a_idx,
+         'mode':4,'targets':[{'POSITION':a_m}]}]}],
+     'skins': [{'name':'rig','joints':[0,1],'inverseBindMatrices':a_ibm}],
+     'animations': [{'name':'move','channels':[{'target':{'node':0,'path':'translation'},'sampler':0}],
+                     'samplers':[{'input':a_in,'output':a_out,'interpolation':'LINEAR'}]}],
+     'buffers': [{'byteLength': len(buf)}], 'bufferViews': views, 'accessors': acc}
+js = json.dumps(g).encode(); js += b' ' * ((-len(js)) % 4)
+open(sys.argv[1], 'wb').write(struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(js) + 8 + len(buf)) +
+    struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(buf), 0x004E4942) + bytes(buf))
+EOF
+"$WORK/p6m" convert "$WORK/skin.glb" "$WORK/skin.p6m" --profile full
+"$WORK/p6m" validate "$WORK/skin.p6m" --profile full
+"$WORK/p6m" info "$WORK/skin.p6m" | grep -q "huesos: 2"
+"$WORK/p6m" info "$WORK/skin.p6m" | grep -q "animaciones: 1"
+"$WORK/p6m" info "$WORK/skin.p6m" | grep -q "morphs: 1"
+python3 - "$WORK/skin.p6m" <<'EOF'
+import sys
+sys.path.insert(0, "tools/p6m")
+import p6m_lib as L
+m = L.read_p6m_file(sys.argv[1])
+assert len(m["bones"]) == 2 and m["bones"][1]["parent"] == 0
+assert m["anims"][0]["channels"][0]["bone"] == 0 and m["anims"][0]["channels"][0]["path"] == 0
+assert abs(m["morphs"][0]["weight"] - 0.25) < 1e-6
+for _p, _n, _uv, _rgba, j, w in m["vertices"]:
+    assert sum(w) == 128
+xs = [v[0][0] for v in m["vertices"]]
+assert max(xs) <= 1.0 + 1e-4   # la traslacion del nodo skinned se ignora (glTF)
+EOF
+"$WORK/p6m" render "$WORK/skin.p6m" "$WORK/skin.png" --mode solid --size 64x64 --anim 0 --time 0.5 >/dev/null
 echo "p6m_test: PASS"

@@ -43,6 +43,6 @@ de compilar el lector P6PAK muerto (el importador de migración sigue en `p6m_im
 - Mapeo del `SKEL` `t1_NN`/`t2_NN` al rig vivo `RIG_STRUCT 0x089AFF10` y al skinning GPU de
   cuerpos P6M en el runtime (escala/ejes `TODO: VERIFICAR` con el juego) + lector `ANIM` si
   se quieren clips P6M en partido.
-- glTF/GLB: importar `skins`/`invBind`, morph targets y animaciones a `SKEL`/`MORPH`/`ANIM`.
+- ~~glTF/GLB: importar `skins`/`invBind`, morph targets y animaciones a `SKEL`/`MORPH`/`ANIM`~~ — hecho en `docs/72` (limitaciones alli).
 - Prueba A/B real en emulador/teléfono del estadio P6M con `[p6m]` y regenerar pack/estadio
   PSP con el fix de alfa `V4-8`.

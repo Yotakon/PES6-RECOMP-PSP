@@ -1530,3 +1530,16 @@ en español y entendible para quien juega.
   1 689 tri/46 huesos PASS; render con SKEL en reposo vs `--no-rig` idéntico píxel a píxel;
   `--mode skeleton` OK. Doc `docs/71-p6m-paso2-skel-cuerpos.md`. Pre-release lanzada:
   `v1.1.38-beta` (workflow App Release run 50061044085, APK + símbolos).
+
+- **P6M Paso 2 — glTF/GLB con skin/morphs/anim (17/12):** `runtime/common/p6m_import.c`
+  importa `skins` (joints+inverseBindMatrices -> `SKEL`, orden topologico, TRS local),
+  `JOINTS_0`/`WEIGHTS_0` por primitiva (remapeo a hueso global, fusion y u8 suma 128,
+  transformación de nodo ignorada en skinned segun glTF), `targets` POSITION/NORMAL densos
+  -> `MORPH` disperso con peso de `node.weights`/`mesh.weights`, y `animations`
+  translation/rotation/scale LINEAR/STEP -> `ANIM`. `build` conserva joints/weights y
+  `build_finish` conserva huesos/anims/morphs. `tools/p6m/p6m_test.sh` incluye GLB
+  sintetico con 2 huesos, skin, morph, anim y nodo trasladado (bbox sin traslacion) ->
+  convierte/valida PASS (huesos 2, anim 1, morph 1, pesos suma 128) y renderiza animado;
+  GLB estatico de 12 681 v/4 227 tri PASS. Limites TODO: JOINTS_1+, sparse, CUBICSPLINE,
+  TANGENT/morphs UV, mapeo glTF->rig PS2 y prueba skinned real en dispositivo. Doc
+  `docs/72-p6m-gltf-skin-morph-anim.md`; `docs/P6M_FORMAT.md` actualizado.

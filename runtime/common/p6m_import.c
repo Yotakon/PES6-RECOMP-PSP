@@ -34,6 +34,7 @@ static void dir_of(const char *path, char *dir, size_t cap) {
 /* ---- constructor de geometria sin indices (cada esquina es un vertice) ---- */
 typedef struct {
     float *pos, *nrm, *uv;
+    uint8_t *joints, *weights;
     uint32_t *tri_mat;
     uint32_t nv, nt, capv, capt;
     char err[160];
@@ -45,8 +46,14 @@ static int build_grow(build *b) {
         float *p = realloc(b->pos, (size_t)c * 3 * sizeof(float));
         float *n = realloc(b->nrm, (size_t)c * 3 * sizeof(float));
         float *t = realloc(b->uv, (size_t)c * 2 * sizeof(float));
-        if (!p || !n || !t) { snprintf(b->err, sizeof b->err, "sin memoria"); return 0; }
-        b->pos = p; b->nrm = n; b->uv = t; b->capv = c;
+        uint8_t *j = realloc(b->joints, (size_t)c * 4);
+        uint8_t *w = realloc(b->weights, (size_t)c * 4);
+        if (!p || !n || !t || !j || !w) {
+            if (p) b->pos = p; if (n) b->nrm = n; if (t) b->uv = t;
+            if (j) b->joints = j; if (w) b->weights = w;
+            snprintf(b->err, sizeof b->err, "sin memoria"); return 0;
+        }
+        b->pos = p; b->nrm = n; b->uv = t; b->joints = j; b->weights = w; b->capv = c;
     }
     if (b->nt + 1 > b->capt) {
         uint32_t c = b->capt ? b->capt * 2 : 1024;
@@ -63,11 +70,16 @@ static int build_tri(build *b, const float p[3][3], const float n[3][3], const f
         memcpy(b->pos + 3 * v, p[k], 12);
         memcpy(b->nrm + 3 * v, n[k], 12);
         b->uv[2 * v] = t[k][0]; b->uv[2 * v + 1] = t[k][1];
+        memset(b->joints + 4 * v, 0, 4);
+        memset(b->weights + 4 * v, 0, 4);
     }
     b->tri_mat[b->nt++] = mat;
     return 1;
 }
-static void build_free(build *b) { free(b->pos); free(b->nrm); free(b->uv); free(b->tri_mat); memset(b, 0, sizeof *b); }
+static void build_free(build *b) {
+    free(b->pos); free(b->nrm); free(b->uv); free(b->joints); free(b->weights); free(b->tri_mat);
+    memset(b, 0, sizeof *b);
+}
 
 static void compute_normal(const float p[3][3], float *n) {
     float ux = p[1][0]-p[0][0], uy = p[1][1]-p[0][1], uz = p[1][2]-p[0][2];
@@ -81,18 +93,26 @@ static void compute_normal(const float p[3][3], float *n) {
 static void build_finish(build *b, p6m_model *m) {
     p6m_mat *mats_keep = m->mats; uint32_t nmats_keep = m->nmats;
     p6m_tex *tex_keep = m->tex; uint32_t ntex_keep = m->ntex;
+    p6m_bone *bones_keep = m->bones; uint32_t nbones_keep = m->nbones;
+    p6m_anim *anims_keep = m->anims; uint32_t nanims_keep = m->nanims;
+    p6m_morph_chan *morph_keep = m->morph; uint32_t nmorph_keep = m->nmorph;
+    uint32_t part_keep[3]; memcpy(part_keep, m->part, sizeof part_keep);
     char src[128]; memcpy(src, m->source, sizeof src);
     p6m_model_init(m);
     m->mats = mats_keep; m->nmats = nmats_keep; m->tex = tex_keep; m->ntex = ntex_keep;
+    m->bones = bones_keep; m->nbones = nbones_keep;
+    m->anims = anims_keep; m->nanims = nanims_keep;
+    m->morph = morph_keep; m->nmorph = nmorph_keep;
+    memcpy(m->part, part_keep, sizeof part_keep);
     memcpy(m->source, src, sizeof src);
     uint32_t nmats = nmats_keep, ntex = ntex_keep;
     uint32_t nv = b->nv, nt = b->nt;
     m->nv = nv; m->nt = nt;
     m->pos = b->pos; m->nrm = b->nrm; m->uv = b->uv;
+    m->joints = b->joints; m->weights = b->weights;
     b->pos = b->nrm = b->uv = NULL;
+    b->joints = b->weights = NULL;
     m->rgba = malloc((size_t)nv * 4);
-    m->joints = calloc((size_t)nv, 4);
-    m->weights = calloc((size_t)nv, 4);
     m->idx = malloc((size_t)nt * 3 * sizeof(uint32_t));
     if (!m->rgba || !m->joints || !m->weights || !m->idx) { build_free(b); p6m_model_free(m); return; }
     for (uint32_t i = 0; i < nv; i++) { m->rgba[4*i] = m->rgba[4*i+1] = m->rgba[4*i+2] = 255; m->rgba[4*i+3] = 255; }
@@ -501,9 +521,281 @@ static void node_world(const gctx *g, int node_i, float out[16], int depth) {
     if (parent < 0) memcpy(out, loc, 64);
     else { float pw[16]; node_world(g, parent, pw, depth + 1); mat_mul(out, pw, loc); }
 }
+/* ---- glTF: matrices column-major, esqueleto, skinned verts, morphs y anims ---- */
+static int mat4_inv_col(const float M[16], float out[16]) {
+    const float a = M[0], b = M[4], c = M[8], e = M[1], f = M[5], g = M[9],
+                h = M[2], i = M[6], j = M[10];
+    const float det = a * (f * j - g * i) - b * (e * j - g * h) + c * (e * i - f * h);
+    if (fabsf(det) < 1e-18f) { mat_ident(out); return 0; }
+    const float inv[9] = {
+        (f * j - g * i) / det, (c * i - b * j) / det, (b * g - c * f) / det,
+        (g * h - e * j) / det, (a * j - c * h) / det, (c * e - a * g) / det,
+        (e * i - f * h) / det, (b * h - a * i) / det, (a * f - b * e) / det };
+    const float tx = M[12], ty = M[13], tz = M[14];
+    const float it[3] = { -(inv[0] * tx + inv[1] * ty + inv[2] * tz),
+                          -(inv[3] * tx + inv[4] * ty + inv[5] * tz),
+                          -(inv[6] * tx + inv[7] * ty + inv[8] * tz) };
+    out[0] = inv[0]; out[1] = inv[3]; out[2] = inv[6]; out[3] = 0;
+    out[4] = inv[1]; out[5] = inv[4]; out[6] = inv[7]; out[7] = 0;
+    out[8] = inv[2]; out[9] = inv[5]; out[10] = inv[8]; out[11] = 0;
+    out[12] = it[0]; out[13] = it[1]; out[14] = it[2]; out[15] = 1;
+    return 1;
+}
+
+static void mat4_decomp_col(const float M[16], float t[3], float q[4], float s[3]) {
+    float c0[3] = { M[0], M[1], M[2] }, c1[3] = { M[4], M[5], M[6] }, c2[3] = { M[8], M[9], M[10] };
+    float sx = sqrtf(c0[0]*c0[0] + c0[1]*c0[1] + c0[2]*c0[2]);
+    float sy = sqrtf(c1[0]*c1[0] + c1[1]*c1[1] + c1[2]*c1[2]);
+    float sz = sqrtf(c2[0]*c2[0] + c2[1]*c2[1] + c2[2]*c2[2]);
+    if (sx < 1e-12f) sx = 1; if (sy < 1e-12f) sy = 1; if (sz < 1e-12f) sz = 1;
+    const float r00 = c0[0]/sx, r10 = c0[1]/sx, r20 = c0[2]/sx;
+    const float r01 = c1[0]/sy, r11 = c1[1]/sy, r21 = c1[2]/sy;
+    const float r02 = c2[0]/sz, r12 = c2[1]/sz, r22 = c2[2]/sz;
+    const float tr = r00 + r11 + r22;
+    float x, y, z, w;
+    if (tr > 0) {
+        const float S = sqrtf(tr + 1.0f) * 2;
+        w = 0.25f * S; x = (r21 - r12) / S; y = (r02 - r20) / S; z = (r10 - r01) / S;
+    } else if (r00 > r11 && r00 > r22) {
+        const float S = sqrtf(1.0f + r00 - r11 - r22) * 2;
+        w = (r21 - r12) / S; x = 0.25f * S; y = (r01 + r10) / S; z = (r02 + r20) / S;
+    } else if (r11 > r22) {
+        const float S = sqrtf(1.0f + r11 - r00 - r22) * 2;
+        w = (r02 - r20) / S; x = (r01 + r10) / S; y = 0.25f * S; z = (r12 + r21) / S;
+    } else {
+        const float S = sqrtf(1.0f + r22 - r00 - r11) * 2;
+        w = (r10 - r01) / S; x = (r02 + r20) / S; y = (r12 + r21) / S; z = 0.25f * S;
+    }
+    const float l = sqrtf(x*x + y*y + z*z + w*w);
+    if (l < 1e-12f) { x = y = z = 0; w = 1; } else { x /= l; y /= l; z /= l; w /= l; }
+    t[0] = M[12]; t[1] = M[13]; t[2] = M[14];
+    q[0] = x; q[1] = y; q[2] = z; q[3] = w;
+    s[0] = sx; s[1] = sy; s[2] = sz;
+}
+
+typedef struct { int njoints, offset; int *map; } gskin;   /* map[j] = indice global de hueso */
+
+static int gltf_build_skins(const gctx *g, p6m_model *m, gskin **out_skins, int *out_n,
+                            int **out_node2bone, char *err, size_t errlen) {
+    jval *skins = jget(g->root, "skins");
+    jval *nodes = jget(g->root, "nodes");
+    const int ns = skins && skins->type == 4 ? skins->n : 0;
+    const int nnodes = nodes && nodes->type == 4 ? nodes->n : 0;
+    *out_skins = NULL; *out_n = 0; *out_node2bone = NULL;
+    if (ns <= 0 || nnodes <= 0) return 0;
+    if (ns > 32 || nnodes > 8192) { snprintf(err, errlen, "glTF: demasiados skins/nodos"); return -1; }
+    gskin *gs = calloc((size_t)ns, sizeof *gs);
+    int *node2bone = malloc((size_t)nnodes * sizeof *node2bone);
+    int *parent = malloc((size_t)nnodes * sizeof *parent);
+    float *rg = malloc((size_t)nnodes * 16 * sizeof(float));
+    if (!gs || !node2bone || !parent || !rg) { free(gs); free(node2bone); free(parent); free(rg); snprintf(err, errlen, "sin memoria"); return -1; }
+    for (int i = 0; i < nnodes; i++) { node2bone[i] = -1; parent[i] = -1; node_world(g, i, rg + 16 * i, 0); }
+    for (int i = 0; i < nnodes; i++) {
+        jval *ch = jget(jidx(nodes, i), "children");
+        if (ch && ch->type == 4) for (int k = 0; k < ch->n; k++) {
+            const int ci = jint(jidx(ch, k), -1);
+            if (ci >= 0 && ci < nnodes) parent[ci] = i;
+        }
+    }
+    for (int si = 0; si < ns; si++) {
+        jval *sk = jidx(skins, si);
+        jval *ja = jget(sk, "joints");
+        const int nj = ja && ja->type == 4 ? ja->n : 0;
+        gs[si].njoints = 0; gs[si].offset = 0; gs[si].map = NULL;
+        if (nj <= 0 || nj > 4096 || m->nbones + (uint32_t)nj > 4096) continue;
+        int *jm = malloc((size_t)nj * sizeof *jm);
+        int *isj = malloc((size_t)nnodes * sizeof *isj);
+        int *par = malloc((size_t)nj * sizeof *par);
+        int *order = malloc((size_t)nj * sizeof *order);
+        char *placed = calloc((size_t)nj, 1);
+        if (!jm || !isj || !par || !order || !placed) {
+            free(jm); free(isj); free(par); free(order); free(placed);
+            snprintf(err, errlen, "sin memoria"); continue;
+        }
+        for (int i = 0; i < nnodes; i++) isj[i] = -1;
+        for (int j = 0; j < nj; j++) {
+            jm[j] = jint(jidx(ja, j), -1);
+            if (jm[j] < 0 || jm[j] >= nnodes) jm[j] = -1;
+            else isj[jm[j]] = j;
+        }
+        for (int j = 0; j < nj; j++) {
+            int p = jm[j] >= 0 ? parent[jm[j]] : -1;
+            while (p >= 0 && isj[p] < 0) p = parent[p];
+            par[j] = p >= 0 ? isj[p] : -1;
+        }
+        int npos = 0;
+        while (npos < nj) {
+            int progress = 0;
+            for (int j = 0; j < nj && npos < nj; j++) {
+                if (placed[j]) continue;
+                if (par[j] < 0 || placed[par[j]]) { order[npos++] = j; placed[j] = 1; progress = 1; }
+            }
+            if (!progress) break;                    /* ciclo: se corta */
+        }
+        for (int j = 0; j < nj && npos < nj; j++) if (!placed[j]) { order[npos++] = j; placed[j] = 1; }
+        float *ib = NULL; uint32_t ibc = 0; int ibn = 0;
+        const int iba = jint(jget(sk, "inverseBindMatrices"), -1);
+        if (iba >= 0) g_accessor(g, iba, &ib, &ibc, &ibn);
+        if (ibn != 16) { free(ib); ib = NULL; ibc = 0; }
+        int *map = calloc((size_t)nj, sizeof *map);
+        if (!map) { free(jm); free(isj); free(par); free(order); free(placed); free(ib); snprintf(err, errlen, "sin memoria"); continue; }
+        const int off = (int)m->nbones;
+        for (int pos = 0; pos < npos; pos++) map[order[pos]] = off + pos;
+        p6m_bone *nb = realloc(m->bones, (size_t)(m->nbones + (uint32_t)npos) * sizeof *nb);
+        if (!nb) {
+            free(jm); free(isj); free(par); free(order); free(placed); free(ib); free(map);
+            snprintf(err, errlen, "sin memoria"); continue;
+        }
+        m->bones = nb;
+        for (int pos = 0; pos < npos; pos++) {
+            const int oi = order[pos];
+            const int node = jm[oi];
+            p6m_bone *bn = &m->bones[m->nbones + (uint32_t)pos];
+            memset(bn, 0, sizeof *bn);
+            bn->parent = par[oi] >= 0 ? (uint32_t)map[par[oi]] : 0xFFFFFFFFu;
+            const char *nm = node >= 0 ? jstr(jget(jidx(nodes, node), "name")) : NULL;
+            snprintf(bn->name, sizeof bn->name, "%s", nm && *nm ? nm : "joint");
+            float local[16];
+            if (node >= 0 && par[oi] >= 0 && jm[par[oi]] >= 0) {
+                float ip[16]; mat4_inv_col(rg + 16 * jm[par[oi]], ip);
+                mat_mul(local, ip, rg + 16 * node);
+            } else if (node >= 0) memcpy(local, rg + 16 * node, 64);
+            else mat_ident(local);
+            mat4_decomp_col(local, bn->t, bn->r, bn->s);
+            if (ib && (uint32_t)oi < ibc) memcpy(bn->inv_bind, ib + 16 * oi, 64);
+            else {
+                float id[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+                memcpy(bn->inv_bind, id, 64);
+            }
+            if (node >= 0) node2bone[node] = off + pos;
+        }
+        m->nbones += (uint32_t)npos;
+        gs[si].njoints = npos;
+        gs[si].offset = off;
+        gs[si].map = map;
+        free(jm); free(isj); free(par); free(order); free(placed); free(ib);
+    }
+    free(parent); free(rg);
+    *out_skins = gs; *out_n = ns; *out_node2bone = node2bone;
+    return 0;
+}
+
+static void gltf_skin_vert(build *b, uint32_t v, const float *weights, const float *joints, uint32_t vi,
+                           const int *jmap, int nj, int nbones) {
+    float acc[4] = {0, 0, 0, 0};
+    int ids[4] = { -1, -1, -1, -1 };
+    for (int k = 0; k < 4; k++) {
+        const float w = weights[4 * (size_t)vi + (uint32_t)k];
+        if (!(w > 0.0f)) continue;
+        const int j = (int)(joints[4 * (size_t)vi + (uint32_t)k] + 0.5f);
+        if (j < 0 || j >= nj || !jmap) continue;
+        const int bone = jmap[j];
+        if (bone < 0 || bone >= nbones) continue;
+        int slot = -1;
+        for (int q = 0; q < 4; q++) if (ids[q] == bone) { slot = q; break; }
+        if (slot < 0) for (int q = 0; q < 4; q++) if (ids[q] < 0) { slot = q; break; }
+        if (slot < 0) continue;
+        ids[slot] = bone; acc[slot] += w;
+    }
+    float sum = acc[0] + acc[1] + acc[2] + acc[3];
+    if (!(sum > 0.0f)) return;
+    int q[4] = {0,0,0,0}, tot = 0, big = 0;
+    for (int k = 0; k < 4; k++) {
+        q[k] = (int)(acc[k] / sum * 128.0f + 0.5f);
+        if (q[k] < 0) q[k] = 0;
+        tot += q[k];
+        if (q[k] > q[big]) big = k;
+    }
+    q[big] += 128 - tot;
+    if (q[big] < 0) q[big] = 0;
+    for (int k = 0; k < 4; k++) {
+        b->joints[4 * (size_t)v + (uint32_t)k] = (uint8_t)(ids[k] >= 0 ? ids[k] : 0);
+        b->weights[4 * (size_t)v + (uint32_t)k] = (uint8_t)(q[k] & 255);
+    }
+}
+
+typedef struct { uint32_t n, cap; uint32_t *vidx; float *dv, *dnv; int has_nrm; } morph_acc;
+
+static int morph_acc_add(morph_acc *a, uint32_t v, const float dp[3], const float dn[3], int has_n) {
+    if (a->n == a->cap) {
+        uint32_t c = a->cap ? a->cap * 2 : 64;
+        uint32_t *vi = realloc(a->vidx, (size_t)c * sizeof *vi);
+        float *dv = realloc(a->dv, (size_t)c * 3 * sizeof *dv);
+        float *dnv = has_n ? realloc(a->dnv, (size_t)c * 3 * sizeof *dnv) : a->dnv;
+        if (!vi || !dv || (has_n && !dnv)) { if (vi) a->vidx = vi; if (dv) a->dv = dv; if (has_n && dnv) a->dnv = dnv; return 0; }
+        a->vidx = vi; a->dv = dv; a->dnv = dnv; a->cap = c;
+    }
+    const uint32_t k = a->n++;
+    a->vidx[k] = v;
+    memcpy(a->dv + 3 * (size_t)k, dp, 12);
+    if (has_n && dn) memcpy(a->dnv + 3 * (size_t)k, dn, 12);
+    return 1;
+}
+
+static int gltf_build_anims(const gctx *g, p6m_model *m, const int *node2bone, char *err, size_t errlen) {
+    jval *anims = jget(g->root, "animations");
+    if (!anims || anims->type != 4) return 0;
+    if (anims->n > 1024) { snprintf(err, errlen, "glTF: demasiadas animaciones"); return -1; }
+    for (int ai = 0; ai < anims->n; ai++) {
+        jval *aj = jidx(anims, ai);
+        jval *chs = jget(aj, "channels"), *sams = jget(aj, "samplers");
+        const int nch = chs && chs->type == 4 ? chs->n : 0;
+        if (nch <= 0 || !sams || sams->type != 4) continue;
+        p6m_chan *out = calloc((size_t)nch, sizeof *out);
+        if (!out) { snprintf(err, errlen, "sin memoria"); return -1; }
+        int no = 0;
+        float duration = 0.0f;
+        for (int ci = 0; ci < nch; ci++) {
+            jval *cj = jidx(chs, ci), *tj = jget(cj, "target");
+            const int node = jint(jget(tj, "node"), -1);
+            const int bone = (node >= 0 && node2bone) ? node2bone[node] : -1;
+            const char *path = jstr(jget(tj, "path"));
+            int pth = path && !strcmp(path, "translation") ? 0 : path && !strcmp(path, "rotation") ? 1 :
+                      path && !strcmp(path, "scale") ? 2 : -1;
+            if (bone < 0 || pth < 0) continue;
+            const int si = jint(jget(cj, "sampler"), -1);
+            jval *sj = jidx(sams, si);
+            if (!sj) continue;
+            const char *itp = jstr(jget(sj, "interpolation"));
+            if (itp && strcmp(itp, "LINEAR") && strcmp(itp, "STEP")) continue;   /* CUBICSPLINE no soportado */
+            float *times = NULL, *vals = NULL; uint32_t nk = 0, nv = 0; int tc = 0, vc = 0;
+            if (g_accessor(g, jint(jget(sj, "input"), -1), &times, &nk, &tc) != 0 || tc != 1 || !nk) {
+                free(times); free(vals); continue;
+            }
+            if (g_accessor(g, jint(jget(sj, "output"), -1), &vals, &nv, &vc) != 0 || nv != nk || vc < 3 || vc > 4) {
+                free(times); free(vals); continue;
+            }
+            p6m_chan *q = &out[no++];
+            q->bone = (uint32_t)bone; q->path = (uint32_t)pth; q->nkeys = nk;
+            q->times = times;
+            q->vals = calloc((size_t)nk * 4, sizeof(float));
+            if (!q->vals) { free(times); free(vals); no--; continue; }
+            for (uint32_t k = 0; k < nk; k++) {
+                for (int c = 0; c < 4; c++)
+                    q->vals[4 * k + (uint32_t)c] = c < vc ? vals[(size_t)vc * k + (uint32_t)c] : (pth == 1 ? 0.0f : 1.0f);
+            }
+            duration = fmaxf(duration, times[nk - 1]);
+            free(vals);
+        }
+        if (!no) { free(out); continue; }
+        p6m_anim *na = realloc(m->anims, (size_t)(m->nanims + 1) * sizeof *na);
+        if (!na) {
+            for (int k = 0; k < no; k++) { free(out[k].times); free(out[k].vals); }
+            free(out); snprintf(err, errlen, "sin memoria"); return -1;
+        }
+        m->anims = na;
+        p6m_anim *an = &m->anims[m->nanims++];
+        memset(an, 0, sizeof *an);
+        const char *nm = jstr(jget(aj, "name"));
+        snprintf(an->name, sizeof an->name, "%s", nm && *nm ? nm : "anim");
+        an->duration = duration; an->fps = 30.0f; an->nch = (uint32_t)no; an->ch = out;
+    }
+    return 0;
+}
+
 static void geom_add_prim(build *b, p6m_model *m, gctx *g, jval *prim, float world[16], int skinned,
-                          const int *joint_map, int nbones, int mat_i) {
-    (void)m;
+                          const int *joint_map, int njoints, int nbones, int mat_i,
+                          jval *target_weights) {
     jval *attrs = jget(prim, "attributes");
     int pos_acc = jint(jget(attrs, "POSITION"), -1);
     if (pos_acc < 0) return;
@@ -517,7 +809,28 @@ static void geom_add_prim(build *b, p6m_model *m, gctx *g, jval *prim, float wor
     float *idx = NULL; uint32_t ni = 0; int ci = 0;
     int ia = jint(jget(prim, "indices"), -1);
     if (ia >= 0) g_accessor(g, ia, &idx, &ni, &ci); else { idx = malloc((size_t)np * 4 * sizeof(float)); for (uint32_t i = 0; i < np; i++) idx[i] = (float)i; ni = np; }
-    int mode = jint(jget(prim, "mode"), 4);
+    /* morph targets densos de glTF -> entradas dispersas P6M MORPH */
+    jval *targets = jget(prim, "targets");
+    int ntarg = targets && targets->type == 4 ? targets->n : 0;
+    if (ntarg > 256) ntarg = 256;
+    float **tpos = ntarg ? calloc((size_t)ntarg, sizeof *tpos) : NULL;
+    float **tnrm = ntarg ? calloc((size_t)ntarg, sizeof *tnrm) : NULL;
+    uint32_t *tpos_n = ntarg ? calloc((size_t)ntarg, sizeof *tpos_n) : NULL;
+    uint32_t *tnrm_n = ntarg ? calloc((size_t)ntarg, sizeof *tnrm_n) : NULL;
+    int *tpos_c = ntarg ? calloc((size_t)ntarg, sizeof *tpos_c) : NULL;
+    int *tnrm_c = ntarg ? calloc((size_t)ntarg, sizeof *tnrm_c) : NULL;
+    morph_acc *tacc = ntarg ? calloc((size_t)ntarg, sizeof *tacc) : NULL;
+    for (int t = 0; t < ntarg; t++) {
+        jval *tg = jidx(targets, t);
+        int pa = jint(jget(tg, "POSITION"), -1);
+        if (pa >= 0 && g_accessor(g, pa, &tpos[t], &tpos_n[t], &tpos_c[t]) == 0 &&
+            tpos_c[t] == 3 && tpos_n[t] == np) {
+            int na = jint(jget(tg, "NORMAL"), -1);
+            if (na >= 0 && g_accessor(g, na, &tnrm[t], &tnrm_n[t], &tnrm_c[t]) == 0 &&
+                tnrm_c[t] == 3 && tnrm_n[t] == np) tacc[t].has_nrm = 1;
+        } else { free(tpos[t]); tpos[t] = NULL; free(tnrm[t]); tnrm[t] = NULL; }
+    }
+    const int mode = jint(jget(prim, "mode"), 4);
     if (mode == 4 && idx) {
         for (uint32_t t = 0; t + 2 < ni; t += 3) {
             int ii[3] = { (int)idx[t], (int)idx[t+1], (int)idx[t+2] };
@@ -528,9 +841,7 @@ static void geom_add_prim(build *b, p6m_model *m, gctx *g, jval *prim, float wor
                 float p[3] = { pos[3*(size_t)i], pos[3*(size_t)i+1], pos[3*(size_t)i+2] };
                 float n[3] = { 0, 0, 1 };
                 if (nrm && (uint32_t)i < nn && cn >= 3) { n[0] = nrm[3*(size_t)i]; n[1] = nrm[3*(size_t)i+1]; n[2] = nrm[3*(size_t)i+2]; }
-                if (skinned) {
-                    /* ya en espacio modelo del skin; se aplicara en el visor/runtime */
-                } else if (world) {
+                if (!skinned && world) {
                     float x = p[0], y = p[1], z = p[2];
                     p[0] = world[0]*x + world[4]*y + world[8]*z + world[12];
                     p[1] = world[1]*x + world[5]*y + world[9]*z + world[13];
@@ -540,27 +851,58 @@ static void geom_add_prim(build *b, p6m_model *m, gctx *g, jval *prim, float wor
                     float nz = world[2]*n[0] + world[6]*n[1] + world[10]*n[2];
                     float l = sqrtf(nx*nx+ny*ny+nz*nz); if (l > 1e-12f) { n[0]=nx/l; n[1]=ny/l; n[2]=nz/l; }
                 }
-                if (nrm && (uint32_t)i < nn && cn >= 3) { /* ya transformada o cruda */ }
                 for (int a = 0; a < 3; a++) { pp[c][a] = p[a]; nv[c][a] = n[a]; }
                 if (uv && (uint32_t)i < nu && cu >= 2) { tt[c][0] = uv[2*(size_t)i]; tt[c][1] = uv[2*(size_t)i+1]; }
                 else { tt[c][0] = tt[c][1] = 0; }
             }
             if (!nrm) compute_normal(pp, nv[0]);
             if (!nrm) for (int c = 1; c < 3; c++) { nv[c][0]=nv[0][0]; nv[c][1]=nv[0][1]; nv[c][2]=nv[0][2]; }
-            uint32_t base_vert = b->nv;
-            if (!build_tri(b, pp, nv, tt, mat_i ? (uint32_t)mat_i : 0)) { free(pos); free(nrm); free(uv); free(joints); free(weights); free(idx); return; }
-            if (skinned && joints && weights && joints && nj == np && nw == np) {
+            const uint32_t base_vert = b->nv;
+            if (!build_tri(b, pp, nv, tt, mat_i ? (uint32_t)mat_i : 0)) break;
+            if (skinned && joints && weights && nj == np && nw == np && cj >= 4 && cw >= 4) {
+                for (int c = 0; c < 3; c++)
+                    gltf_skin_vert(b, base_vert + (uint32_t)c, weights, joints, (uint32_t)ii[c],
+                                   joint_map, njoints, nbones);
+            }
+            for (int ti = 0; ti < ntarg; ti++) {
+                if (!tpos[ti]) continue;
                 for (int c = 0; c < 3; c++) {
-                    uint32_t i = (uint32_t)ii[c];
-                    (void)i;
-                    uint32_t v = base_vert + (uint32_t)c;
-                    (void)v;
+                    const uint32_t i = (uint32_t)ii[c];
+                    const float *dp = tpos[ti] + 3 * (size_t)i;
+                    const float *dn = tnrm[ti] ? tnrm[ti] + 3 * (size_t)i : NULL;
+                    const int nz = fabsf(dp[0]) > 1e-12f || fabsf(dp[1]) > 1e-12f || fabsf(dp[2]) > 1e-12f ||
+                                   (dn && (fabsf(dn[0]) > 1e-12f || fabsf(dn[1]) > 1e-12f || fabsf(dn[2]) > 1e-12f));
+                    if (nz) morph_acc_add(&tacc[ti], base_vert + (uint32_t)c, dp, dn, tacc[ti].has_nrm);
                 }
             }
         }
     }
+    for (int ti = 0; ti < ntarg; ti++) {
+        if (tacc && tacc[ti].n) {
+            p6m_morph_chan *q = realloc(m->morph, (size_t)(m->nmorph + 1) * sizeof *q);
+            if (q) {
+                m->morph = q;
+                p6m_morph_chan *c = &m->morph[m->nmorph];
+                memset(c, 0, sizeof *c);
+                snprintf(c->name, sizeof c->name, "target_%u", m->nmorph);
+                c->count = tacc[ti].n;
+                c->flags = P6M_MORPH_POS | (tacc[ti].has_nrm ? P6M_MORPH_NRM : 0);
+                float w = 0.0f;
+                if (target_weights && target_weights->type == 4 && ti < target_weights->n)
+                    w = (float)jnum(jidx(target_weights, ti), 0);
+                if (w < 0.0f) w = 0.0f; else if (w > 1.0f) w = 1.0f;
+                c->weight = w;
+                c->vidx = tacc[ti].vidx; c->dv = tacc[ti].dv; c->dnv = tacc[ti].dnv;
+                tacc[ti].vidx = NULL; tacc[ti].dv = NULL; tacc[ti].dnv = NULL;
+                m->nmorph++;
+            }
+        }
+        if (tacc) { free(tacc[ti].vidx); free(tacc[ti].dv); free(tacc[ti].dnv); }
+        if (tpos) free(tpos[ti]);
+        if (tnrm) free(tnrm[ti]);
+    }
+    free(tpos); free(tnrm); free(tpos_n); free(tnrm_n); free(tpos_c); free(tnrm_c); free(tacc);
     free(pos); free(nrm); free(uv); free(joints); free(weights); free(idx);
-    (void)joint_map; (void)nbones;
 }
 
 /* Importador glTF/GLB: malla estatica con transformaciones de nodos, materiales y texturas;
@@ -641,7 +983,12 @@ static int parse_gltf(const uint8_t *data, size_t len, const char *path, p6m_mod
         p6m_add_mat(m, &mat);
     }
     if (!m->nmats) { p6m_mat def; p6m_mat_default(&def); strcpy(def.name, "default"); p6m_add_mat(m, &def); }
-    /* nodos de escena -> geometria (estatica; transformada por world) */
+    gskin *skins = NULL; int nskins = 0; int *node2bone = NULL;
+    if (gltf_build_skins(&g, m, &skins, &nskins, &node2bone, err, errlen) != 0) {
+        for (int i = 0; i < g.nbuf; i++) if (g.buf[i].d && !(i == 0 && g.buf[i].d == bin)) free((void *)g.buf[i].d);
+        free(g.buf); jfree(root); p6m_model_free(m); return -1;
+    }
+    /* nodos de escena -> geometria (estatica; transformada por world; skinned sin world) */
     build b = {0};
     jval *nodes = jget(root, "nodes");
     jval *scenes = jget(root, "scenes");
@@ -669,11 +1016,17 @@ static int parse_gltf(const uint8_t *data, size_t len, const char *path, p6m_mod
         if (mi >= 0) {
             jval *mesh = jidx(jget(root, "meshes"), mi);
             jval *prims = jget(mesh, "primitives");
+            const int si = jint(jget(node, "skin"), -1);
+            const int skinned = si >= 0 && si < nskins && skins[si].njoints > 0;
+            const int *jm = skinned ? skins[si].map : NULL;
+            const int nj = skinned ? skins[si].njoints : 0;
+            jval *tw = jget(node, "weights");
+            if (!tw || tw->type != 4) tw = jget(mesh, "weights");
             for (int p = 0; prims && p < prims->n; p++) {
                 jval *pr = jidx(prims, p);
                 int mat_i = jint(jget(pr, "material"), 0);
                 if (mat_i < 0 || mat_i >= (int)m->nmats) mat_i = 0;
-                geom_add_prim(&b, m, &g, pr, cur.world, 0, NULL, 0, mat_i);
+                geom_add_prim(&b, m, &g, pr, cur.world, skinned, jm, nj, (int)m->nbones, mat_i, tw);
             }
         }
         jval *ch = jget(node, "children");
@@ -685,8 +1038,12 @@ static int parse_gltf(const uint8_t *data, size_t len, const char *path, p6m_mod
         }
     }
     free(st);
+    const int ar = gltf_build_anims(&g, m, node2bone, err, errlen);
+    for (int i = 0; i < nskins; i++) free(skins ? skins[i].map : NULL);
+    free(skins); free(node2bone);
     for (int i = 0; i < g.nbuf; i++) if (g.buf[i].d && !(i == 0 && g.buf[i].d == bin)) free((void *)g.buf[i].d);
     free(g.buf); jfree(root); (void)filebuf;
+    if (ar != 0) { build_free(&b); p6m_model_free(m); return -1; }
     if (!b.nt) { build_free(&b); p6m_model_free(m); snprintf(err, errlen, "glTF: sin geometria soportada"); return -1; }
     build_finish(&b, m);
     return 0;
