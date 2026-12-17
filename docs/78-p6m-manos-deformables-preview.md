@@ -47,3 +47,15 @@ python3 tools/ps2/pes6_hand_preview.py --body tmp/lod0_vis.p6m \
 - Pendiente: integrar en `p6mbody.c`/runtime P6M la seleccion por defecto de manos deformables
   (y guante si es portero) y los 9 morphs (animacion de dedos); de momento la previa usa la
   malla base en reposo, sin pesos de morph.
+
+## Textura de guante y puño (17/12)
+
+- `pes6_hand_preview.py` acepta `--texture PNG` y `--mode tex`: la seccion de guante/mano usa
+  material propio (mat 1, TEX 0) con las UV originales de la entrada 5451; el cuerpo sigue sin
+  textura. Los bloques 2/3 y su **puño** (parte del propio guante 5451, UV y 0.125..0.984,
+  v 0.016..0.984) usan la textura de guante; no se reinyecta el cat 53 rigido del cuerpo.
+- Prueba con textura 64x128 de guante: se ve blanca la palma y el dorso con la pieza
+  dorada/negra en la muñeca (lado del puño), lo que confirma que la UV encaja sin voltear.
+  La textura se aplica a la seccion 5451; `p6m validate --profile full` PASS.
+- Previas: `/storage/emulated/0/Download/preview_portero_guante_textura.png` (4 paneles:
+  frente/espalda de cada guante) y `preview_portero_guante_textura_cuerpo.png` (cuerpo entero).

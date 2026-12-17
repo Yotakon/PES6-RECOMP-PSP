@@ -3,7 +3,8 @@
 
 Uso:
   pes6_hand_preview.py --body BODY.p6m --afs 0_text.afs [--entry 5451] --out-prefix PREFIJO
-                       [--p6m-render RUTA_P6M] [--size 800x800] [--dist 1.0]
+                       [--texture TEXTURA.png] [--p6m-render RUTA_P6M] [--size 800x800]
+                       [--dist 1.0] [--mode solid|tex|wire|normals|uv]
 
 Salidas:
   PREFIJO_player.p6m  cuerpo LOD 0 sin manos rigidas + manos deformables (bloques 0 y 1)
@@ -169,7 +170,7 @@ def _append_hands(verts, idx, hands, hand_indices, rest, base_idx):
         verts[i] = (p, (nx / ln, ny / ln, nz / ln), uv, rgba, j, w)
 
 
-def build_preview(body, hands, hand_indices, out_p6m, tag):
+def build_preview(body, hands, hand_indices, out_p6m, tag, texture=None):
     bones = body["bones"]
     if len(bones) < 19:
         raise ValueError("body P6M sin SKEL PS2 tabla 1 (huesos=%d)" % len(bones))
@@ -178,6 +179,9 @@ def build_preview(body, hands, hand_indices, out_p6m, tag):
     rest = {17: _mat4_inv(bones[17]["inv_bind"]), 18: _mat4_inv(bones[18]["inv_bind"])}
     verts = list(body["vertices"])
     idx, secs = [], []
+    gloves = hand_indices[0] >= 2
+    # Se quitan del cuerpo las mallas rigidas de mano/guante (cats 1, 2, 42, 53): el puño del
+    # guante deformable ya forma parte de los bloques 2/3 (misma malla 5451).
     for s in body["sections"]:
         if s["cat"] in RIGID_HAND_CATS:
             continue
@@ -188,13 +192,22 @@ def build_preview(body, hands, hand_indices, out_p6m, tag):
     base_idx = len(verts)
     _append_hands(verts, idx, hands, hand_indices, rest, base_idx)
     hand_faces = len(idx) // 3 - body_faces
+    mats = list(body["materials"])
+    texs = []
+    hand_mat = 0
+    if texture is not None:
+        hand_mat = len(mats)
+        mats = [P6M.mat_default("body", tex=-1)] + [P6M.mat_default("hand", tex=0)]
+        for sec in secs:
+            sec["mat"] = 0
+        texs = [dict(w=texture[0], h=texture[1], rgba=texture[2])]
     if hand_faces > 0:
-        secs.append(dict(**P6M.section_default(node=0x7B, mat=0,
+        secs.append(dict(**P6M.section_default(node=0x7B, mat=hand_mat,
                                                cat=2 if hand_indices[0] == 0 else 3,
                                                first_index=body_faces * 3,
                                                index_count=hand_faces * 3)))
     m = dict(vertices=verts, indices=idx, sections=secs,
-             materials=body["materials"], textures=[], bones=bones,
+             materials=mats, textures=texs, bones=bones,
              profile=P6M.PROFILE_FULL, source="pes6_hand_preview:%s" % tag)
     P6M.write_p6m(out_p6m, m)
     pts = [verts[i][0] for i in range(base_idx, len(verts))]
@@ -213,22 +226,31 @@ def main():
                     help="0_text.afs de PES 6 PSP (entrada 5451)")
     ap.add_argument("--entry", type=int, default=5451, help="entrada de la mano deformable (5451)")
     ap.add_argument("--out-prefix", required=True, help="prefijo de salida .p6m/.png")
+    ap.add_argument("--texture", help="PNG de textura para la seccion de mano/guante (material 1)")
     ap.add_argument("--p6m-render", help="binario p6m para renderizar tambien los PNG")
     ap.add_argument("--size", default="800x800", help="tamano del PNG (800x800)")
     ap.add_argument("--dist", default="1.0", help="distancia de camara del visor (1.0)")
+    ap.add_argument("--mode", default="solid", choices=("solid", "tex", "wire", "normals", "uv"),
+                    help="modo de p6m render (solid; usar tex con --texture)")
     a = ap.parse_args()
     body = P6M.read_p6m(open(a.body, "rb").read())
     hands = load_hand_blocks(a.afs, a.entry)
+    texture = None
+    if a.texture:
+        from PIL import Image
+        im = Image.open(a.texture).convert("RGBA")
+        texture = (im.width, im.height, im.tobytes())
+        print("textura mano: %s %dx%d RGBA" % (a.texture, im.width, im.height))
     outs = []
     for tag, hids in (("player", [0, 1]), ("gk", [2, 3])):
         out = "%s_%s.p6m" % (a.out_prefix, tag)
         os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-        build_preview(body, hands, hids, out, tag)
+        build_preview(body, hands, hids, out, tag, texture)
         outs.append((out, tag))
     if a.p6m_render:
         for out, tag in outs:
             png = out[:-4] + ".png"
-            cmd = [a.p6m_render, "render", out, png, "--mode", "solid", "--view", "front",
+            cmd = [a.p6m_render, "render", out, png, "--mode", a.mode, "--view", "front",
                    "--size", a.size, "--dist", a.dist]
             subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
             print("PNG: %s" % png)
