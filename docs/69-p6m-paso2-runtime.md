@@ -215,3 +215,27 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   textura, bandas de siega, lineas `0x2711`, sombra del techo `0x2717` y gradas. El overlay
   de siega esta como malla 31 del set (38 mallas, `256x8`, `blend=1`, `ground_decal=1`,
   `line_layer=-1`, alfa 46 en bandas impares).
+
+## Redes, vallas, publico y muros: cierre del estadio P6M (17/12)
+
+- **Redes visibles:** el 9583 minimo conserva ademas `0x2716` (bloque 0 ranura 6), los modelos
+  de red 24/25 (bloque 2) y `0x274e`/`0x274f` (bloque 1 ranuras 42/43); `0x2750` es el
+  banderin de corner (comprobado con la textura PSP) y `0x27d8` el publico. Las redes del
+  juego se dibujaban antes de `overlay_draw` y el cesped P6M (transparente la red, con
+  escritura de profundidad el cesped) las tapaba: `ge.c` dibuja ahora la escena P6M al
+  empezar el 3D (`draw_prim`, primer primitivo en perspectiva del cuadro) y deja solo sombras
+  dinamicas y clima en `overlay_draw`. Capturas `t0180`/`t0200` del run 50139130659 muestran
+  la red en la porteria.
+- **Vallas y hueco detras:** `p6mesh.c` sintetiza texturas para los materiales de valla
+  `0x283c..0x286a` (8 variantes compartidas) y para el publico `0x27d8/0x27d9` (ruido oscuro
+  con alfa, `blend`); se cargan tambien los muros/estructuras de los paquetes de publico
+  (slots 0 y 4, 1..3 y 5..7 repiten estructura y su publico no tiene textura). El hueco
+  blanco de la grada baja desaparece y las vallas se ven en el borde del campo
+  (`t0260` del run 50145536300, CI verde: `61 mallas, 399 secciones, 7056 triangulos,
+  58 texturas`).
+- **Orientacion/camara:** no hay espejo: P6M usa x largo / z ancho a 1/5 del mundo del juego
+  (campo lineas x±2693, z±1746 vs 13465/8729), `camera_view` `0x089D66D0` coincide con el
+  mundo; con jugador 1 local a la izquierda la sombra `0x2717` cae a la derecha como en la
+  referencia PS2 de dia (`t0180` run 50145536300). La vista amplia de saque de puerta
+  (`t0260`) es la camara detras de la porteria contraria, por eso el detalle superior del
+  estadio se ve al lado opuesto; no es un giro del modelo.

@@ -1667,3 +1667,11 @@ en español y entendible para quien juega.
   `/storage/emulated/0/Download/preview_jugador_mano_deformable.png` y
   `preview_portero_guante_deformable.png`. Doc `docs/78`; pendiente integrar seleccion
   por defecto y morphs en runtime P6M.
+- **Redes/vallas/hueco P6M (17/12):** `ge.c` dibuja la escena P6M al inicio del 3D (las
+  redes transparentes del juego ya no quedan tapadas por el cesped) y deja sombras
+  dinamicas/clima en `overlay_draw`; el 9583 minimo conserva `0x2716`, modelos 24/25,
+  `0x274e`/`0x274f`, `0x2750` y `0x27d8`; `p6mesh.c` sintetiza vallas `0x283c..0x286a` y
+  publico `0x27d8/0x27d9` y carga muros de slots 0 y 4 (hueco de grada tapado). CI
+  50145536300 verde: `61 mallas, 399 secciones, 7056 triangulos, 58 texturas`; orientacion
+  normal correcta (sombra `0x2717` a la derecha con jugador 1 local a la izquierda); la vista
+  amplia de saque es la camara de la porteria contraria, no un espejo. Doc `docs/69`.
