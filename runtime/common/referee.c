@@ -95,6 +95,7 @@ static inline uint16_t R16(uint32_t a) { return psp_read16(a); }
 static inline int16_t  RS16(uint32_t a){ return (int16_t)psp_read16(a); }
 static inline uint32_t R32(uint32_t a) { return psp_read32(a); }
 static inline float RF(uint32_t a) { uint32_t w = psp_read32(a); float f; memcpy(&f, &w, 4); return f; }
+static inline uint32_t FB(float f) { uint32_t w; memcpy(&w, &f, 4); return w; }
 static inline void W8(uint32_t a, uint8_t v)  { psp_write8(a, v); }
 static inline void W16(uint32_t a, uint16_t v){ psp_write16(a, v); }
 
@@ -598,6 +599,7 @@ static void pes5_ref_test_clear_state(uint32_t ball, uint16_t pend) {
     W8(0x08A2F619u, 2);                 /* holder */
     W8(0x08A2F64Cu, 0);                 /* last toucher */
     W8(0x08A2F3F0u, 6);                 /* clock unit: frame 1 == ml/6 */
+    W8(0x08A2F415u, 0);                 /* mode 0: mode_ok true without helper */
     W16(ball + 0x84u, 1);               /* special_ball -> whistle */
     W16(ball + 0xA4u, 0);
 }
@@ -624,7 +626,9 @@ static void pes5_ref_test_run(void) {
     for (uint32_t i = 0; i < sizeof snap_state; i++) snap_state[i] = R8(0x090BAC30u + i);
     for (uint32_t i = 0; i < sizeof snap_engine; i++) snap_engine[i] = R8(0x090BABE0u + i);
     const uint8_t s619 = R8(0x08A2F619u), s61a = R8(0x08A2F61Au), s64c = R8(0x08A2F64Cu);
-    const uint8_t s3fc = R8(0x08A3FC53u), s_ml = R8(0x08A2F3F0u);
+    const uint8_t s3fc = R8(0x08A3FC53u), s_ml = R8(0x08A2F3F0u), s_mode = R8(0x08A2F415u);
+    const uint32_t s_f658 = R32(0x08A2F658u), s_f65c = R32(0x08A2F65Cu), s_f660 = R32(0x08A2F660u);
+    const uint32_t s_bx = R32(ball + 0x10u), s_b9ce8 = R32(0x090B9CE8u);
     const uint16_t stouch = R16(ball + 0x84u), stouch_a4 = R16(ball + 0xA4u), seb8 = R16(0x090BAEB8u);
     const uint8_t rec_slot = R8(PES6_PLAYERS + 0x240u + 0x11u);
     const uint8_t rec_team = R8(PES6_PLAYERS + 0x240u + 0x12u);
@@ -810,14 +814,75 @@ static void pes5_ref_test_run(void) {
                ref_mock_hits(0x08FAB7D8u, 0, 0) == 1;
     ref_mock_reset();
 
+    /* Real integration (no guest-call overrides): force real 08FACE40 via f658/f660/
+     * ball.x, real 08FACA48/08FAC0C0 via last64c same side, and 08FABA78 false via
+     * touch=4.  These run on the actual PES 6 helper routines. */
+    int pes5_d4_real = -1, pes5_d5_real = -1, pes5_d6_real = -1;
+    {
+        const uint8_t side33 = R8(PES6_PLAYERS + (uint32_t)idx23(2) * 0x240u + 0x13u);
+        const float bx = side33 == 0 ? 10000.0f : -10000.0f;
+        W8(0x08A2F415u, 0);
+        W16(0x090BAEB8u, 0);
+        psp_write32(0x08A2F660u, FB(0.0f));
+        psp_write32(0x08A2F658u, FB(0.0f));          /* bVar4 true */
+        psp_write32(ball + 0x10u, FB(bx));             /* bVar1 true */
+        pes5_ref_test_inject(ball, 0, 0);
+        W16(ball + 0x84u, 8); W16(ball + 0xA4u, 0);
+        W8(0x08A2F619u, 2); W8(0x08A2F64Cu, 2);
+        pes5_d4_real = pes5_foul_decision();
+
+        W8(0x08A2F3F0u, 0);                           /* trajectory n=0 */
+        pes5_ref_test_inject(ball, 0, 0);
+        W16(ball + 0x84u, 0); W16(ball + 0xA4u, 0);
+        W8(0x08A2F619u, 0); W8(0x08A2F64Cu, 2);
+        pes5_d5_real = pes5_foul_decision();
+
+        W8(0x08A2F3F0u, 6);
+        psp_write32(0x08A2F658u, FB(bx));              /* bVar4 false, bVar1 true */
+        pes5_ref_test_inject(ball, 0, 0);
+        W16(ball + 0x84u, 4); W16(ball + 0xA4u, 0);   /* 08FABA78=false */
+        W8(0x08A2F619u, 0); W8(0x08A2F64Cu, 0);
+        pes5_d6_real = pes5_foul_decision();
+    }
+    int disp_cancel_real = 1, disp_wh4_real = 1, disp_code6_real = 1;
+    {
+        const uint32_t codes[3] = { 4u, 5u, 6u };
+        for (int ci = 0; ci < 3; ci++) {
+            ref_mock_reset();
+            pes5_ref_test_clear_state(ball, 1);
+            const uint32_t ret = pes5_dispatch(codes[ci]);
+            if (ret != 0 || R8(PES6_STATE) != 0 || R8(PES6_STATE + 0x22u) != 0 ||
+                R32(0x090B9CE8u) != 7u || (R8(0x090B9CE4u) & 3u) != 3u) disp_cancel_real = 0;
+        }
+        ref_mock_reset();
+        pes5_ref_test_clear_state(ball, 0);
+        const uint32_t ret = pes5_dispatch(4u);
+        if (ret != 1 || R8(PES6_STATE) != 0 || R8(PES6_STATE + 0x20u) != 1 ||
+            R8(0x090BAC18u) != 6u || R32(0x090B9CE8u) != 7u ||
+            (R8(0x090B9CE4u) & 3u) != 1u) disp_wh4_real = 0;
+
+        ref_mock_reset();
+        pes5_ref_test_clear_state(ball, 0);
+        const uint32_t c6r1 = pes5_dispatch(6u);
+        const int c6_active = R8(PES6_STATE) == 1;
+        W16(ball + 0x84u, 6);
+        const uint32_t c6r2 = pes5_dispatch(0u);
+        if (c6r1 != 0 || !c6_active || c6r2 != 1 || R8(PES6_STATE) != 0 ||
+            R8(PES6_STATE + 0x20u) != 1 || R32(0x090B9CE8u) != 7u) disp_code6_real = 0;
+    }
+    ref_mock_reset();
+
     if (rec_valid) {
         W8(rec_sh + 0xD4u, orig_d4); W8(rec_sh + 0xD5u, orig_d5); W8(rec_sh + 0xD6u, orig_d6);
         W8(rec_sh + 0xE4u, orig_e4); W8(rec_sh + 0xE5u, orig_e5); W8(rec_sh + 0xE6u, orig_e6);
     }
     W8(0x08A2F5DCu, orig_5dc); W8(0x08A2FF05u, orig_ff05);
     W8(0x08A2FF06u, orig_ff06); W8(0x08A2FF07u, orig_ff07);
-    W8(0x090B9CE4u, orig_gflag);
+    W8(0x090B9CE4u, orig_gflag); psp_write32(0x090B9CE8u, s_b9ce8);
     W8(0x08A2F3F0u, s_ml); W8(0x08A2F64Cu, s64c);
+    W8(0x08A2F415u, s_mode);
+    psp_write32(0x08A2F658u, s_f658); psp_write32(0x08A2F65Cu, s_f65c);
+    psp_write32(0x08A2F660u, s_f660); psp_write32(ball + 0x10u, s_bx);
     for (uint32_t i = 0; i < sizeof snap_state; i++) W8(0x090BAC30u + i, snap_state[i]);
     for (uint32_t i = 0; i < sizeof snap_engine; i++) W8(0x090BABE0u + i, snap_engine[i]);
     W8(0x08A2F619u, s619); W8(0x08A2F61Au, s61a); W8(0x08A3FC53u, s3fc);
@@ -829,9 +894,13 @@ static void pes5_ref_test_run(void) {
             (unsigned)a_after, (unsigned)g_ff05, (unsigned)g_ff06, (unsigned)g_ff07);
     fprintf(stderr, "[refp5test] pes5_d4=%d pes5_d5=%d pes5_d6=%d dispatch_code1=%d disp_cancel=%d disp_wh4=%d disp_wh5=%d disp6=%d\n",
             pes5_d4, pes5_d5, pes5_d6, dispatch_code1, disp_cancel_ok, disp_wh4_ok, disp_wh5_ok, disp6_ok);
+    fprintf(stderr, "[refp5test] real d4=%d d5=%d d6=%d cancel=%d wh4=%d code6=%d\n",
+            pes5_d4_real, pes5_d5_real, pes5_d6_real, disp_cancel_real, disp_wh4_real, disp_code6_real);
     fprintf(stderr, "[refp5test] done %s\n",
             (pes6_code == 3 && pes5_code == 3 && pes6_red == 1 && pes5_red == 3 &&
              pes6_2y == 1 && pes5_2y == 3 && pes5_d4 == 4 && pes5_d5 == 5 && pes5_d6 == 6 &&
+             pes5_d4_real == 4 && pes5_d5_real == 5 && pes5_d6_real == 1 &&
+             disp_cancel_real && disp_wh4_real && disp_code6_real &&
              (pes5_short == 1 || pes5_short == 2) && probe_restore && cardflag_restore_ok &&
              card_ok && red_ok && dispatch_code1 == 1 && disp_cancel_ok && disp_wh4_ok &&
              disp_wh5_ok && disp6_ok) ? "PASS" : "FAIL");
