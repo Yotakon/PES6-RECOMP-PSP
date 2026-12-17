@@ -1598,3 +1598,15 @@ en español y entendible para quien juega.
   tinta la textura 0x2710 al verde de referencia y anyade un overlay sintetico de 20 bandas
   de siega (alfa 46 en impares, UV por X del campo) antes de sombra 0x2717 y lineas 0x2711.
   Doc `docs/69`.
+
+- **PES6 PS2 animaciones -> P6M ANIM completas (17/12):** nueva herramienta
+  `tools/ps2/pes6_anim_to_p6m.py` (`scan` / `add`) lee hojas PES6 tipo2 (`0x20011119`,
+  fotograma 164 B = cuat roiz 4i16 + pos raiz 3f + 18 cuats 4i16, cola N pares) de
+  `0_text.afs` y las añade al `ANIM` de un cuerpo P6M con 20 canales (raiz T y huesos 0..18
+  R), TODOS los N fotogramas a 30 Hz y duracion max_time sin reducir. Raiz convierte Y
+  (`pos y -> -y`; cuaternion `-x,y,-z,w`); hijos locales directos contra SKEL.
+  Probado real `ps2_0_text.afs` entrada66: 364 fotogramas/12.10 s, `body0996_orig_full.p6m`
+  -> 376 KB, validate full PASS, p6mbody mueve huesos t=0 vs t=6 (`diff=23.1`), render
+  animado OK. `pes4` tipo1 se rechaza con error claro. Doc
+  `docs/74-pes6-anim-ps2-p6m.md`. Pendiente: mapear entrada/hoja a accion del juego y
+  enganchar al partido; confirmar pivote/escala en dispositivo.
