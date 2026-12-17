@@ -6,7 +6,12 @@ ETAPA 1:
   - parser de comandos VIF/DMA (STCYCL, OFFSET, BASE, ITOP, STMOD, MSCAL/MSCNT,
     UNPACK, STMASK, STROW/STCOL, MPG, ...)
   - resumen legible por trozo y por comando
-  - exportacion opcional a OBJ (previa de forma; requiere bloque de modelo PES)
+ETAPA 2 (en este script):
+  - reconstruccion de la geometria por trozo: grupos, memoria VU1 con STCYCL,
+    vertices (pos/normal/UV), tiras ADC con paridad global -> triangulos,
+    degenerados omitidos, skinning de reposo con tabla 1/tabla 2
+  - validaciones de indices/atributos/recuento de triangulos y bbox raw/mundo
+  - exportacion opcional a OBJ con normales y UV (previa; requiere bloque PES)
 No escribe P6M1 todavia (Etapa 3); el resumen de P6M1 y los TODO: VERIFICAR
 estan en el encabezado y en los comentarios de cada etapa.
 
@@ -124,9 +129,13 @@ def parse_vif_ops(data, start, end):
         cmd = (word >> 24) & 0x7F
         num = (word >> 16) & 0xFF
         imm = word & 0xFFFF
-        if word == 0:
+        if cmd == 0:
+            # NOP: vif.c y el VIF de PS2 ignoran num/imm (en los cuerpos aparece
+            # p. ej. 0x00000061); solo se reporta como NOP, no como desconocido.
             op = VifOp(off, word, 0, "NOP", imm, num)
             op.cl, op.wl = cl, wl
+            if word:
+                op.note = "word=0x%08x (NOP con bits bajos)" % word
             ops.append(op)
             continue
         if cmd == 0x01:
@@ -278,6 +287,31 @@ def xform_point(M, p):
             x * M[2] + y * M[6] + z * M[10] + M[14])
 
 
+def mat3_from_m4(M):
+    return [M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10]]
+
+
+def inv3_transpose(A):
+    """Devuelve inv(A)^T para A 3x3 fila-mayor; identidad si es singular."""
+    a, b, c, d, e, f, g, h, i = A
+    det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+    if abs(det) < 1e-15:
+        return [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    inv = [
+        (e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det,
+        (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det,
+        (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det,
+    ]
+    return [inv[0], inv[3], inv[6], inv[1], inv[4], inv[7], inv[2], inv[5], inv[8]]
+
+
+def vec_mat3_row(v, M):
+    x, y, z = v
+    return (x * M[0] + y * M[3] + z * M[6],
+            x * M[1] + y * M[4] + z * M[7],
+            x * M[2] + y * M[5] + z * M[8])
+
+
 def parse_pes_block(data):
     """Detecta y parte un bloque PES 6 (`03 00 FF FF`) en trozos con cadena VIF."""
     chunks = []
@@ -341,23 +375,32 @@ def summarize_ops(all_ops, data, max_show):
 
 
 def export_obj_from_chunks(data, model, outp, cat_filter=None):
-    """Exportacion OBJ de previa (Etapa 1/2 incipiente): reconstruye grupos, tiras
-    con ADC y vertices en pose de reposo. No escribe P6M1."""
+    """Etapa 2: reconstruye grupos, vertice (pos/normal/UV), tiras ADC -> triangulos
+    y exporta OBJ con normales/UV para validar la forma. No escribe P6M1 (Etapa 3)."""
     mats = parse_rest_matrices(data)
     if mats is None:
         print("AVISO: bloque sin matrices de reposo completas; OBJ en posiciones crudas (TODO: VERIFICAR)")
     verts_out = []
+    normals_out = []
+    uvs_out = []
     faces_out = []
     global_base = 1
     bbox = [[float("inf")] * 3, [float("-inf")] * 3]
+    bbox_raw = [[float("inf")] * 3, [float("-inf")] * 3]
+    normal_zero = 0
+    degenerate = 0
+    uv_min = [float("inf"), float("inf")]
+    uv_max = [float("-inf"), float("-inf")]
     nverts_raw = ntris_total = 0
     parity_runs = 0
+    raw_tris = 0
+    fallback_weights = 0
+    raw_normal_zero = 0
     skipped = Counter()
     for ci, ch in enumerate(model["chunks"]):
         if cat_filter is not None and ch["cat"] not in cat_filter:
             continue
         ops = ch["ops"]
-        data0 = ch["offset"] + 0xB0
         first_ctl = None
         for op in ops:
             if (op.name == "UNPACK" and op.vn == 4 and op.bits == 16 and op.n == 2
@@ -418,16 +461,32 @@ def export_obj_from_chunks(data, model, outp, cat_filter=None):
             if a not in seen_addr:
                 seen_addr[a] = len(addr_order)
                 addr_order.append(a)
-        # resolver vertice -> mundo de reposo
-        local_world = []
+        # resolver cada vertice: pos/normal/UV crudos y mundo de reposo (skin)
+        local_attrs = []
         for a in addr_order:
             if a + 3 >= 1024:
-                local_world.append((0.0, 0.0, 0.0))
+                local_attrs.append(((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0)))
                 continue
             g = next((g for g in groups if g["start"] <= a < g["end"]), None)
-            pos = (s16(vu[a][0]) / 16.0, s16(vu[a][1]) / 16.0, s16(vu[a][2]) / 16.0)
+            raw_p = (s16(vu[a][0]), s16(vu[a][1]), s16(vu[a][2]))
+            for k in range(3):
+                if raw_p[k] < bbox_raw[0][k]:
+                    bbox_raw[0][k] = raw_p[k]
+                if raw_p[k] > bbox_raw[1][k]:
+                    bbox_raw[1][k] = raw_p[k]
+            pos = (raw_p[0] / 16.0, raw_p[1] / 16.0, raw_p[2] / 16.0)
+            raw_n = (s16(vu[a + 1][0]) / 32767.0, s16(vu[a + 1][1]) / 32767.0,
+                     s16(vu[a + 1][2]) / 32767.0)
+            if (raw_n[0] * raw_n[0] + raw_n[1] * raw_n[1] + raw_n[2] * raw_n[2]) < 1e-12:
+                raw_normal_zero += 1
+            raw_uv = (s16(vu[a + 3][0]) / 4096.0, 1.0 - s16(vu[a + 3][1]) / 4096.0)
+            for k in range(2):
+                if raw_uv[k] < uv_min[k]:
+                    uv_min[k] = raw_uv[k]
+                if raw_uv[k] > uv_max[k]:
+                    uv_max[k] = raw_uv[k]
             if g is None:
-                local_world.append(pos)
+                local_attrs.append((pos, raw_n, raw_uv))
                 skipped["vertice_fuera_grupo"] += 1
                 continue
             nb = (g["nweights"] // 2 + 1) if g["nweights"] else 1
@@ -450,18 +509,30 @@ def export_obj_from_chunks(data, model, outp, cat_filter=None):
                     ws.append((bone, wt))
             if not ws:
                 ws = [(0, 1.0)]
+                fallback_weights += 1
             tot = sum(w for _b, w in ws)
             if mats:
                 wpos = [0.0, 0.0, 0.0]
+                Mblend = [0.0] * 16
                 for bone, wt in ws:
-                    q = xform_point(mats[bone], pos)
                     f = wt / tot
+                    q = xform_point(mats[bone], pos)
                     wpos[0] += q[0] * f
                     wpos[1] += q[1] * f
                     wpos[2] += q[2] * f
-                local_world.append(tuple(wpos))
+                    for mi in range(16):
+                        Mblend[mi] += mats[bone][mi] * f
+                invT = inv3_transpose(mat3_from_m4(Mblend))
+                wn = vec_mat3_row(raw_n, invT)
+                ln = (wn[0] * wn[0] + wn[1] * wn[1] + wn[2] * wn[2]) ** 0.5
+                if ln > 1e-12:
+                    wn = (wn[0] / ln, wn[1] / ln, wn[2] / ln)
+                else:
+                    wn = (0.0, 0.0, 1.0)
+                    normal_zero += 1
+                local_attrs.append((tuple(wpos), wn, raw_uv))
             else:
-                local_world.append(pos)
+                local_attrs.append((pos, raw_n, raw_uv))
         # tiras ADC: misma regla que triangle_runs / vif.c (paridad global)
         start_idx = 2
         run_tris = 0
@@ -476,9 +547,11 @@ def export_obj_from_chunks(data, model, outp, cat_filter=None):
             if i0r % 2:
                 seq = [seq[0]] + seq
             parity_runs += 1
+            raw_tris += max(0, len(seq) - 2)
             for k in range(2, len(seq)):
                 ia, ib, ic = seq[k - 2][0], seq[k - 1][0], seq[k][0]
                 if ia == ib or ib == ic or ia == ic:
+                    degenerate += 1
                     continue
                 if ia not in seen_addr or ib not in seen_addr or ic not in seen_addr:
                     skipped["indice_sin_vertice"] += 1
@@ -487,35 +560,66 @@ def export_obj_from_chunks(data, model, outp, cat_filter=None):
                                   global_base + seen_addr[ib],
                                   global_base + seen_addr[ic]))
                 run_tris += 1
-        for p in local_world:
+        for p, nrm, uv in local_attrs:
             verts_out.append(p)
+            normals_out.append(nrm)
+            uvs_out.append(uv)
             for k in range(3):
                 if p[k] < bbox[0][k]:
                     bbox[0][k] = p[k]
                 if p[k] > bbox[1][k]:
                     bbox[1][k] = p[k]
-        global_base += len(local_world)
-        nverts_raw += len(local_world)
+        global_base += len(local_attrs)
+        nverts_raw += len(local_attrs)
         ntris_total += run_tris
 
-    # Validaciones obligatorias de la Etapa 1/2
+    # Validaciones obligatorias de la Etapa 2
     nv = len(verts_out)
     for a, b, c in faces_out:
         assert 0 < a <= nv and 0 < b <= nv and 0 < c <= nv, "indice OBJ fuera de rango"
+    assert nv == len(normals_out) == len(uvs_out), "atributos OBJ desalineados"
+    structural = {k: v for k, v in skipped.items()
+                  if k in ("sin_cabecera_grupo", "grupos_inconsistentes", "sin_indices",
+                           "vertice_fuera_grupo", "indice_sin_vertice")}
+    if structural:
+        raise ValueError("estructura VIF inconsistente en el OBJ: " +
+                         ", ".join("%s=%d" % kv for kv in sorted(structural.items())))
+    missing = raw_tris - len(faces_out) - degenerate
+    assert missing == 0, "recuento de triangulos no cuadra (faltan %d)" % missing
     os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
     with open(outp, "w") as o:
-        o.write("# VIF -> OBJ previa Etapa 1 (pose de reposo; sin textura)\n")
+        o.write("# VIF -> OBJ Etapa 2 (pose de reposo; normales/UV; sin textura)\n")
         for x, y, z in verts_out:
             o.write("v %.6f %.6f %.6f\n" % (x, y, z))
+        for u, v in uvs_out:
+            o.write("vt %.6f %.6f\n" % (u, v))
+        for x, y, z in normals_out:
+            o.write("vn %.6f %.6f %.6f\n" % (x, y, z))
         for a, b, c in faces_out:
-            o.write("f %d %d %d\n" % (a, b, c))
+            o.write("f %d/%d/%d %d/%d/%d %d/%d/%d\n" % (
+                a, a, a, b, b, b, c, c, c))
     print("OBJ: %s" % outp)
-    print("  vertices=%d triangulos=%d (tiras ADC procesadas=%d)" % (nv, len(faces_out), parity_runs))
-    print("  bbox min=(%.3f, %.3f, %.3f) max=(%.3f, %.3f, %.3f)" % (
+    print("  vertices=%d triangulos=%d/%d (tiras ADC=%d, degenerados omitidos=%d, "
+          "normales crudas cero=%d, normales tras skin cero=%d, pesos fallback=%d)" % (
+              nv, len(faces_out), raw_tris, parity_runs, degenerate, raw_normal_zero,
+              normal_zero, fallback_weights))
+    print("  bbox mundo min=(%.3f, %.3f, %.3f) max=(%.3f, %.3f, %.3f)" % (
         bbox[0][0], bbox[0][1], bbox[0][2], bbox[1][0], bbox[1][1], bbox[1][2]))
+    if bbox_raw[0][0] != float("inf"):
+        print("  bbox raw int16 min=(%.0f, %.0f, %.0f) max=(%.0f, %.0f, %.0f)" % (
+            bbox_raw[0][0], bbox_raw[0][1], bbox_raw[0][2],
+            bbox_raw[1][0], bbox_raw[1][1], bbox_raw[1][2]))
+    if uv_min[0] != float("inf"):
+        print("  UV rango u=%.4f..%.4f v=%.4f..%.4f (wrap de textura si sale de 0..1)" % (
+            uv_min[0], uv_max[0], uv_min[1], uv_max[1]))
+    print("  TODO: VERIFICAR ejes/escala/winding/UV(V) del P6M1 destino y perfil de conversion")
     if skipped:
         print("  avisos: " + ", ".join("%s=%d" % kv for kv in sorted(skipped.items())))
-    return {"nv": nv, "nt": len(faces_out), "bbox": bbox, "skipped": dict(skipped)}
+    return {"nv": nv, "nt": len(faces_out), "raw_tris": raw_tris,
+            "bbox": bbox, "bbox_raw": bbox_raw, "uv_min": uv_min, "uv_max": uv_max,
+            "degenerate": degenerate, "normal_zero": normal_zero,
+            "raw_normal_zero": raw_normal_zero, "fallback_weights": fallback_weights,
+            "skipped": dict(skipped)}
 
 
 def cmd_hexdump(a):
@@ -576,7 +680,7 @@ def cmd_analyze(a):
             if a.obj_cats:
                 cats = {int(x, 0) for x in a.obj_cats.split(",") if x.strip()}
             export_obj_from_chunks(data, model, a.obj, cats)
-    # TODO: Etapa 2: validacion completa de degenerados/winding/escala y skinning;
+    # TODO: Etapa 2: validar winding/escala/ejes contra el GE antes del P6M1 final;
     # TODO: Etapa 3: escritor P6M1 (cabecera 16 B + vertices 32 B + triangulos 12 B).
 
 

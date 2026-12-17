@@ -1315,6 +1315,19 @@ en español y entendible para quien juega.
 - Probado con `body0996_orig.vif` (1 585 v / 1 689 tri filtrados, bbox correcto) y con
   `body0996.vif` reducido; doc `docs/65-vif-a-p6m1-etapa1.md`.
 
+## VIF → P6M1, Etapa 2 (16/12)
+
+- `tools/ps2/vif_to_p6m1.py analyze --obj` ya reconstruye geometría completa: grupos,
+  VU1/STCYCL, vértices pos/normal/UV, pesos y skinning de reposo tabla 1/2, tiras ADC con
+  paridad global, degenerados omitidos; OBJ con `v/vt/vn/f` y filtro `--obj-cats`.
+- Validaciones: índices en rango, `v==vt==vn`, estructura VIF inconsistente lanza error y
+  `triangulos crudos == exportados + degenerados`. NOP con `cmd=0` (p. ej. `0x00000061`)
+  se reporta como NOP: `body0996_orig.vif` da 87 trozos, 4 373 comandos, 0 desconocidos,
+  3 820 v / 3 833 tri (4 529 crudos - 696 degenerados; filtrado visible 1 585 v / 1 689 tri);
+  `body0996.vif` reducido 2 229 v / 2 017 tri. Doc `docs/66-vif-a-p6m1-etapa2.md`.
+- Sigue pendiente Etapa 3 (escritor P6M1) y `TODO: VERIFICAR` en el GE: escala/ejes,
+  signo de normal, winding y V de UV; P6M1 es rígido (pierde huesos/animación/material).
+
 ## GS dump de jugadores PS2 (16/12)
 
 - `tools/ps2/gsdump_inspect.py tex DUMP --tbp HEX --out PNG` extrae texturas de la VRAM
