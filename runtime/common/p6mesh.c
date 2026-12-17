@@ -511,8 +511,10 @@ done:
 
 int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium) {
     memset(s, 0, sizeof *s);
-    /* Teselas del estadio en el render PS2: principal (8) y vallas (11/9/10). */
-    static const int slots[] = { 8, 11, 9, 10 };
+    /* Teselas del estadio: principal (8), auxiliar (11), vallas (9/10) y los muros/estructuras
+     * de los paquetes de publico (0 y 4; 1..3 y 5..7 repiten su estructura y su publico usa
+     * texturas ausentes). */
+    static const int slots[] = { 8, 11, 9, 10, 0, 4 };
     int ok = 0;
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
         const pes6_p6m_asset *a = pes6_assets_find(stadium, slots[i]);
