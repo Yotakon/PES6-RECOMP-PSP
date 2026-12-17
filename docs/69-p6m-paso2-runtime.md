@@ -111,3 +111,10 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - **Resultado:** `stadium_02_slot08.p6m` pasa de 7 844 v / 4 227 tri a 7 841 v / 4 226 tri;
   `p6m validate` PASS (0 degenerados, bbox identico), `p6_verify.py` PASS con WARNING de
   siempre (falta 0x2752); 0 triangulos elevados dentro del campo.
+
+- **Prueba CI tras la limpieza (run 49990922110, verde):** `pes6.log`: `[p6mesh] estadio 2:
+  31 mallas, 200 secciones, 4959 triangulos, 31 texturas` (antes 4960; 1 triangulo suelto
+  omitido), `estadio nativo 2 activo`, escena 8 entre 39 y 57 fps en SwiftShader. Captura
+  `t0120.png` (saque inicial 00:00) limpia: ya no aparece el trozo gris junto al circulo
+  central. (El run previo 49989011700 termino verde pero la app quedo pausada en segundo
+  plano; captura no valida.)

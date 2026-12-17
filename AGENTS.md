@@ -1515,3 +1515,7 @@ en español y entendible para quien juega.
   otros) y binds VK`. Doc `docs/70-p6m-lotes-fijos-vulkan.md`. Host: sintaxis `ge.c` OK
   (VK/GL/software), harness ASAN estadio 2 = 31 mallas/200 secciones usadas/4 960 tri/31 tex.
   Pendiente: prueba A/B real en emulador/telefono con `[p6m]`.
+- **CI limpia tras quitar el triangulo suelto (run 49990922110, verde):** `[p6mesh] estadio 2:
+  31 mallas, 200 secciones, 4959 triangulos, 31 texturas` (4960 -> 4959), escena 8 a 39-57 fps
+  (SwiftShader); captura `t0120` del saque inicial sin el trozo gris del centro. El run
+  49989011700 fue verde pero la app quedo en segundo plano (captura no valida). Doc `docs/69`.
