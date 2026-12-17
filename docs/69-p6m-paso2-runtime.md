@@ -87,3 +87,10 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - **Pendiente:** probar el estadio P6M nativo en emulador/telefono (claros/axiales y
   omision de `VTYPE 0x19E`), regenerar/copiar estadios P6M reales a `assets/stadiums/` en el
   telefono, y el mapeo `SKEL`/pesos/`ANIM` de cuerpos P6M al rig PS2 (`TODO: VERIFICAR`).
+
+- **Prueba CI (run 49979507592):** `Emulador` en `main` (x86_64, Vulkan, camara 1.0,
+  150 s) termino en verde. `pes6.log`: `[assets] 12 malla(s) P6M de estadio en
+  /storage/emulated/0/PES6Recomp/assets/stadiums`, `[stadiums] PS2 02 Catalonia Stadium
+  (nativo P6M estadio 2)`, `[p6mesh] estadio 2: 31 mallas, 348 secciones, 4960 triangulos,
+  31 texturas`, `[p6mesh] estadio nativo 2 activo`; escena 8 a 28,7 fps (SwiftShader), sin
+  errores de P6M. Capturas `t0030..t0150.png` (partido en `t0150`).
