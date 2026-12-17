@@ -165,12 +165,15 @@ Estado del modo **Controles = PS2** (`rules.c`):
 | Combinación PS2 (mando real) | Traducción PSP que espera `game.ovl` | Estado |
 |---|---|---|
 | R1 + R2 | ○ + △ (super cancel) | **Hecho**: `cancel_site` en los 24 sitios `andi 0x3000` |
-| Stick derecho | pase manual / gestos (Type 2/3) | **Hecho**: `stick_dirs_ps2` (filas 1/0/3/2/5/4/7/6); falta probar en partido con mando real |
+| Stick derecho | pase manual / gestos | **Hecho**: `stick_dirs_ps2` (filas 1/0/3/2/5/4/7/6); gestos = stick derecho solo (Type 1 por defecto); pase manual = stick derecho + clic **R3** (como PES6 PS2) |
+| L3 / R3 | clic de sticks | **Hecho en Android**: `AKEYCODE_BUTTON_THUMBL/R` (106/107) → `PES6_PAD_L3/R3`; antes R3 no se entregaba y el pase manual PS2 no salía |
 | R2 mantenido / R2 | control lento / parar balón | **Hecho**: R2 real inyectado en `ctrl_read_ps2`; en PS2 se anula R×2→R2 (`command_r2_window`) |
-| L2 | SELECT (semi-auto) | **Hecho**: `PES6_BTN_MAP[8] = 8` (L2 alimenta el bit 0x100) |
-| L2 + R1 | SELECT + R = Attack-strong | **Hecho** por el mapeo L2→SELECT y R1→R |
-| **L2 + R2** | SELECT + L = Defence-strong | **Falta**: hoy llega SELECT + R2 (`0x100|0x200`), no SELECT + L (`0x100|0x400`) |
-| **L2 + △/○/×/□** (4 estrategias manuales) | SELECT + cruceta (↑/→/↓/←) | **Falta**: los botones de cara llegan como acciones (0x1000..0x8000) y no como dirección; hay que fijar el orden PS2→PSP (probarlo contra `game.ovl` PS2/PSP antes) |
+| L2 | SELECT (semi-auto y bloqueo de acciones) | **Hecho**: `PES6_BTN_MAP[8] = 8` (L2 alimenta el bit 0x100) |
+| L2 + R1 | SELECT + R = Attack-strong | **Hecho**: `ps2_translate_pad_block` fuerza la copia de R (bit 24) con L2+encima |
+| **L2 + R2** | SELECT + L = Defence-strong | **Hecho**: `ps2_translate_pad_block` anula el bit de R2 y pone la copia de L (bit 25) al pulsar R2 con L2 |
+| **L2 + △/○/×/□** (4 estrategias manuales) | SELECT + cruceta (↑/→/↓/←) | **Hecho**: `ps2_translate_pad_block` traduce △→↑, ○→→, ×→↓, □→← (bits 20..23) y limpia las acciones de cara mientras L2 está mantenido |
 
-Pendiente también: confirmar que las estrategias manuales y la defensa fuerte no se solapan con
-otras órdenes cuando L2 está mantenido, y probar las combinaciones con mando PS2/PS3 real.
+Sin traducción adicional: `L1×2` (step over), `R2` mantenido/`R2×2`/`R2×3` (control lento,
+step over/elastico), `R2+dirección` (sidestep/dragback), `R1` (dash/super sprint), `R1+R2`
+(cancel) y los gestos de stick derecho (ruleta/levantar balón) llegan con los mismos bits de
+mando que en PSP. Falta probarlo todo con mando PS2/PS3 real.

@@ -23,8 +23,10 @@ unsigned pes6_padmap_psp(const pes6_settings *s, int key) {
     /* The dedicated triggers (Android AKEYCODE_BUTTON_L2/R2, a PlayStation's L2/R2 or an
      * Xbox's LT/RT) are not R/L: they are the game's real L2/R2, which input.c makes from the
      * stick (PES6_PAD_TRIGGERS). Mapping them to R/L made R2 sprint instead of low-speed
-     * dribbling. An explicit padmap for the key still wins. */
-    if (!b) b = key == 104 ? PES6_PAD_L2 : key == 105 ? PES6_PAD_R2 : 0;
+     * dribbling. An explicit padmap for the key still wins. The stick clicks are AKEYCODE_BUTTON_THUMBL/R
+     * (106/107): they go to the PS2 pad record as L3/R3 (R3 clicks the right stick for manual pass). */
+    if (!b) b = key == 104 ? PES6_PAD_L2 : key == 105 ? PES6_PAD_R2 :
+                key == 106 ? PES6_PAD_L3 : key == 107 ? PES6_PAD_R3 : 0;
     return b;
 }
 

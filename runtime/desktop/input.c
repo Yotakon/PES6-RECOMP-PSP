@@ -100,7 +100,7 @@ static uint32_t button_mask(const char *name, size_t n) {
         { "select", 0x0001 }, { "start", 0x0008 }, { "up", 0x0010 }, { "right", 0x0020 },
         { "down", 0x0040 }, { "left", 0x0080 }, { "l", 0x0100 }, { "r", 0x0200 },
         { "triangle", 0x1000 }, { "circle", 0x2000 }, { "cross", 0x4000 }, { "square", 0x8000 },
-        { "l2", PES6_PAD_L2 }, { "r2", PES6_PAD_R2 },
+        { "l2", PES6_PAD_L2 }, { "r2", PES6_PAD_R2 }, { "l3", PES6_PAD_L3 }, { "r3", PES6_PAD_R3 },
     };
     for (size_t i = 0; i < sizeof B / sizeof B[0]; i++)
         if (strlen(B[i].name) == n && !strncmp(B[i].name, name, n)) return B[i].mask;

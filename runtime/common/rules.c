@@ -823,6 +823,45 @@ static void ctrl_read_ps2(void) {
     psp_write8(out + 5, (uint8_t)(pes6_ps2pad_right >> 8 & 0xFFu));
 }
 
+/* PS2 triggers and face buttons have no direct PSP equivalent in three combinations (docs/36 §8):
+ *   L2+R1 / L2+R2  -> SELECT+R / SELECT+L  (team attack / defence level; copies of R / L in slots 24 / 25)
+ *   L2 + face      -> SELECT + d-pad ↑ / → / ↓ / ←  (the four manual team strategies, slots 20..23)
+ * R1 already maps to the copy of R (PES6_BTN_MAP[24] = 11); the others are translated here from the physical pad
+ * record, after match_pads_update has built the command words. With L2 held the face actions are cleared, as PSP
+ * SELECT does; L2+R2 also drops the R2 action so it is only SELECT+L. */
+static void ps2_translate_pad_block(void) {
+    if (!ps2pad_effective()) return;
+    for (unsigned pad = 0; pad < 8; pad++) {
+        const uint32_t blk = 0x090B4050u + pad * 0x18u;
+        const uint32_t rec = PES6_PAD_RECORDS + pad * PES6_PAD_RECORD_STRIDE;
+        const uint32_t rp = psp_read32(rec + PES6_PAD_RECORD_PRESSED) & 0xFFFFu;
+        const uint32_t rh = psp_read32(rec + PES6_PAD_RECORD_HELD) & 0xFFFFu;
+        uint32_t pressed = psp_read32(blk + 0u), held = psp_read32(blk + 8u);
+        if (rh & (1u << 8)) {                     /* L2 = PSP SELECT (command bit 8, 0x100) */
+            held |= 0x100u;
+            if (rp & (1u << 8)) pressed |= 0x100u;
+            pressed &= ~0x000FF000u;              /* no face action while SELECT/L2 is held */
+            held &= ~0x000FF000u;
+            if (rp & (1u << 12)) pressed |= 1u << 23;   /* △ -> ↑ */
+            if (rp & (1u << 13)) pressed |= 1u << 20;   /* ○ -> → */
+            if (rp & (1u << 14)) pressed |= 1u << 21;   /* × -> ↓ */
+            if (rp & (1u << 15)) pressed |= 1u << 22;   /* □ -> ← */
+            if (rh & (1u << 9)) {                 /* L2+R2 -> SELECT+L (defence-strong) */
+                held &= ~(1u << 9);
+                pressed &= ~(1u << 9);
+                held |= 1u << 25;
+                if (rp & (1u << 9)) pressed |= 1u << 25;
+            }
+            if (rh & (1u << 11)) {                /* L2+R1 -> SELECT+R (attack-strong) */
+                held |= 1u << 24;
+                if (rp & (1u << 11)) pressed |= 1u << 24;
+            }
+        }
+        psp_write32(blk + 0u, pressed);
+        psp_write32(blk + 8u, held);
+    }
+}
+
 static void stick_dirs_ps2(void) {
     static const uint32_t row[8] = { 1, 0, 3, 2, 5, 4, 7, 6 };     /* first vector: the left stick (slots 0..3), second: the right (4..7) */
     const int ps2 = ps2pad_effective();
@@ -832,6 +871,7 @@ static void stick_dirs_ps2(void) {
      * L2 (word bit 8) on the PS2 (game.ovl 0xC9A3E0 + 8 * 4) */
     if (ps2) psp_write32(PES6_BTN_MAP + 8u * 4u, 8u);
     psp_orig_match_input_stick_dirs();
+    ps2_translate_pad_block();
     if (g_ps2pad_log > 0) {                      /* PES6_PS2PAD_LOG=1: the second vector of pad 0 when it changes */
         static uint32_t last = ~0u;
         const uint32_t v = psp_read32(0x090B4110u), m = psp_read32(0x090B4130u);

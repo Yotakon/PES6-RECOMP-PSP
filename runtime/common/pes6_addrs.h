@@ -113,6 +113,10 @@ enum {
 #define PES6_BTN_MAP           0x09098F98u   /* game.ovl: 28 words, the slot of the command word <- the bit of the pad word */
 #define PES6_STICK_ROWS        0x09098F28u   /* game.ovl: 3 types x 8 slots; where each analog stick Type reads its two vectors from (docs/54) */
 #define PES6_PLAYER_STICK_TYPE 0x08A2F195u   /* u8[0x24 stride] analog stick Type - 1 of each pad (Button Configuration) */
+#define PES6_PAD_RECORDS       0x089EC278u   /* EBOOT: 8 pad records (0x58 B); raw button masks use the report bits (docs/36) */
+#define PES6_PAD_RECORD_STRIDE 0x58u
+#define PES6_PAD_RECORD_PRESSED 0x14u        /* u32 active-high buttons newly pressed this frame */
+#define PES6_PAD_RECORD_HELD   0x1Cu         /* u32 active-high buttons held */
 #define PES6_BALL_OWNER        0x08A2F618u   /* u8 player index of the holder, 0 = loose */
 #define PES6_TEAM_DEFENDS      0x08A2F667u   /* u8[2] 1 if the team defends */
 #define PES6_PAUSED            0x08A2F5C1u   /* u8 1 while the pause menu is open (match_pause_poll; measured) */

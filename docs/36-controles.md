@@ -300,3 +300,32 @@ la etiqueta del momento, leyendo quién tiene el balón.
 3. ¿Marseille Roulette (FT-11)? Pide Type 3, que quita el movimiento con stick; la alternativa es
    un macro.
 4. ¿Clásico, Pro y Pro atajos siguen, o este esquema los reemplaza?
+
+## 8. Modo Controles = PS2: traducción de combinaciones (17/12/2026)
+
+`runtime/common/rules.c` (`ps2_translate_pad_block`, tras `match_input_stick_dirs`) traduce las
+combinaciones PS2 que el `game.ovl` de PSP no interpreta por sí solo:
+
+- **L2 = SELECT**: `PES6_BTN_MAP[8] = 8`; con L2 mantenido se limpian las acciones de cara
+  (bits 12..19) y se fuerza el bit 0x100, como SELECT en PSP.
+- **Ataque/defensa fuerte**: `L2+R1` → `SELECT+R` (copia de R, bit 24); `L2+R2` → `SELECT+L`
+  (se quita el bit de R2 y se pone la copia de L, bit 25, en el flanco de pulsación). El nivel
+  de equipo lo lee `game.ovl` en `08DA34C8`/`08DA35D8` con `08DBC3F0` (held `0x100` + pressed
+  bit 24/25).
+- **Estrategias manuales**: `L2+△/○/×/□` → `SELECT + ↑/→/↓/←`; se marcan los bits de dirección
+  copia 20..23 (△=bit 23, ○=bit 20, ×=bit 21, □=bit 22), que es lo que comprueba `08DA3210`.
+
+**Stick derecho y pase manual**: se restaura la tabla `PES6_STICK_ROWS` (primer vector = stick
+izquierdo, segundo = derecho) y `ctrl_read_ps2` inyecta el stick derecho real en el informe PS2.
+Los gestos (ruleta, levantar balón) usan el segundo vector con el *analog stick* Type 1 normal.
+El pase manual de PES6 PS2 es **stick derecho + clic R3** (`08E5DDC0`: el bit 2 de la palabra de
+órdenes, `0x4`, activa el segundo vector con `config+4 = 0`; con Type 2, `config+4 = 1`, pasa
+solo con el stick). En Android faltaba mapear `AKEYCODE_BUTTON_THUMBL/R` (106/107) a
+`PES6_PAD_L3/R3`, así que el clic R3 no llegaba; ahora `settings.c` los entrega y `ctrl_read_ps2`
+los pone en el informe. En escritorio ya estaba en `window.c` (`RIGHTSTICK`/`LEFTSTICK`) y
+`PES6_INPUT` acepta `l3`/`r3`.
+
+**Regates/combinaciones revisados**: `L1×2` (step over), `R2` mantenido/`R2×2`/`R2×3` (control
+lento, step over/elastico), `R2+dirección` (sidestep/dragback) y `R1+R2` (cancel, ya en 24
+sitios `cancel_00..23`) usan los mismos bits de órdenes que PSP al inyectarse R1/R2 reales;
+`R1` alimenta dash/super sprint. Pendiente: prueba con mando PS2/PS3 real en partido.
