@@ -309,7 +309,8 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             int ground = 1;
             for (uint32_t q = 0; q < gr[g].n; q++) {
                 const uint32_t vi = m->idx[q];
-                if (vi >= nv || fabsf(v[(size_t)vi * 8 + 1]) > 0.02f) { ground = 0; break; }
+                /* capas de suelo/decal de PS2: pueden llevar pequenos offsets (p. ej. -0.625 en 0x2717) */
+                if (vi >= nv || fabsf(v[(size_t)vi * 8 + 1]) > 2.0f) { ground = 0; break; }
             }
             m->ground_decal = ground && (ti->semi || ti->line || gr[g].overlay || any_alpha);
             static _Atomic uint64_t uid_seq = 1;

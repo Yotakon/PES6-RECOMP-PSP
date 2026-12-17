@@ -137,6 +137,9 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   omitiendo con `rx_texture_black` porque no es la sombra horneada del estadio.
 - **Verificado en host:** `stadium_02_slot08.p6m` 7 841 v / 4 226 tri (PASS, `p6_verify` PASS con
   WARNING de 0x2752); cesped con 12/4/14/18 colores por trozo (rango 0..255) en vez de 1 gris.
+- **Sombra 0x2717:** sus triangulos tienen y=0/-0.625; el umbral de suelo de `p6mesh.c` pasa de 0.02
+  a 2.0 unidades para que el grupo se dibuje como `ground_decal` (ZTST=ALWAYS, sin z-test) con
+  mezcla alfa, igual que en PS2, y se vea la sombra horneada grande del estadio.
 
 - **CI tras el arreglo (run 50069382856, verde):** `[p6mesh] estadio 2: 37 mallas, 214
   secciones, 5119 triangulos, 34 texturas` (sin 0x2724); capturas `t0140`/`t0160`/`t0180`:
