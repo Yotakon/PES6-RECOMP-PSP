@@ -17,31 +17,35 @@ Dos correcciones en `runtime/common/ps2body.c` tras la previa P6M y la prueba en
 - `docs/48-vif-carga.md`: nota antigua precisada para distinguir preview (sin `/2048`) y
   runtime (con `/2048`).
 
-## 2. Manos deformables sobre las rígidas
+## 2. Manos: todo del modelo PS2 (LOD 0), sin deformables de la PSP
 
-- Síntoma: con `PES6_PS2BODY=1`, por defecto `hands_on()` enciende las manos deformables del
-  juego (entrada 5451, ganchos `player_state_near`/`hand_select`) y además el hook dibujaba las
-  piezas rígidas del cuerpo (categorías `KEEP_GAME`: 1 guante, 2 mano, 53 resto del guante) o
-  dejaba pasar la primitiva rígida del juego de esas categorías: se veían las deformables encima
-  de las rígidas.
+- Decisión final: se usa **todo del modelo PS2** (incluidas sus manos y guante); no se usan las manos
+  deformables de la PSP (entrada 5451). Antes se encendían las deformables (`state_near_hook`/
+  `hand_select_hook`) mientras el modelo PS2 seguía dibujando/heredando piezas de mano rígidas,
+  y se veían las deformables encima de las rígidas.
 - Arreglo en `ps2body.c`:
-  - `hands_on()` movido arriba (true por defecto; `PES6_GAME_HANDS=1` lo apaga).
-  - En `hook()`: si la pieza de cuerpo es de categoría 1/2/53, con manos deformables encendidas
-    se oculta la primitiva rígida (`*mesh = NULL; return 1;`) y además se limpian SIEMPRE esos
-    bits de `bits` (`bits &= ~KEEP_GAME`). Con `PES6_GAME_HANDS=1` se devuelve 0 para que las
-    dibuje el juego y se mantiene `hand_select` original (manos fijas del juego).
-  - `hand_select_hook` sigue ocultando las mallas fijas 41-50 cuando las deformables están
-    activas; `state_near_hook` sigue encendiendo las banderas +28/+56 para jugador de campo o
-    portero con guantes (`entidad[12] | entidad[510]`).
-- Compilación Android/desktop: el hook y el estado de `hands_on()` quedan sin duplicados
-  (`cc -fsyntax-only` con `third_party/psprecomp/include`).
-- Pendiente: confirmar en partido/emulador con `PES6_PS2BODY=1` que solo se ve la mano
-  deformable (dedos/morph) y el guante deformable del portero, sin piezas rígidas superpuestas.
+  - Eliminados `hands_on()`, `state_near_hook()` y `hand_select_hook()`, y sus ganchos en
+    `pes6_ps2body_init()`: las banderas de las manos deformables de la PSP se quedan a 0 (las
+    pone a 0 la función original), así que la PSP no dibuja la entrada 5451.
+  - `parts_hook()` añade a `bits` las categorías de **manos propias** del modelo PS2:
+    `BARE_HAND_CATS = (1<<2)|(1<<42)` (mano derecha/izquierda, nodo 0x65) en los 149 cuerpos
+    `body0996..1144`; al vuelo, si el modelo PS2 tiene el nodo `0x7b` (guante), se añaden
+    `GLOVE_CATS = (1<<1)|(1<<53)` (guante + puño).
+  - En `hook()` se ocultan las **mallas fijas de mano de la PSP**: las primitivas del juego con
+    `node == 0x65 && cat in 41..50` devuelven `*mesh = NULL` (no se dibujan); las piezas de mano
+    y guante del modelo PS2 salen de la geometría VIF LOD 0 como el resto del cuerpo.
+  - Se elimina el antiguo bloque `KEEP_GAME`/`bits &= ~KEEP_GAME`: ya no se excluye ninguna
+    pieza de mano del modelo. `PES6_GAME_BOOTS=1` sigue disponible para botas del juego.
+- Compilación sintáctica OK (`cc -fsyntax-only` con `third_party/psprecomp/include`).
+- Pendiente: confirmar en partido/emulador con `PES6_PS2BODY=1` que se ven solo las manos y
+  guantes del modelo PS2 (sin deformables PSP ni mallas fijas superpuestas).
 
 ## Pruebas
 
 - `python3 -m py_compile tools/ps2/vif_to_p6m.py tools/ps2/lod_decimate.py` OK.
 - `cc -fsyntax-only -std=c11 -Ithird_party/psprecomp/include -Ithird_party/psprecomp -Iruntime/common
   runtime/common/ps2body.c` OK (solo warning previo de comentario en `vifmods.h`).
+- Los 149 cuerpos `body0996..1144` del AFS PS2 tienen las mismas categorías de mano en el modelo:
+  nodo `0x65` cats 2 y 42, y nodo `0x7b` cats 1 y 53 (146 con el set completo).
 - Preview LOD 0 existente (`tmp/modelo_previa_0996.png`) no cambia: su conversor sigue usando
   T1 raw sin `/2048`.

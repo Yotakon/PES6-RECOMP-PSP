@@ -1642,3 +1642,10 @@ en español y entendible para quien juega.
   (5451) y `hook()` oculta las piezas rigidas cats 1/2/53 (`*mesh=NULL`, `bits &= ~KEEP_GAME`);
   con `PES6_GAME_HANDS=1` se dejan las del juego. Doc `docs/77`, notas corregidas en
   `docs/76` y `docs/48`. Pendiente confirmar en partido/CI.
+- **Runtime ps2body: manos propias del modelo PS2, sin deformables PSP (17/12):** se eliminan
+  `hands_on`/`state_near_hook`/`hand_select_hook` (la entrada 5451 de la PSP queda apagada por
+  sus banderas originales). `parts_hook` añade a `bits` las manos del modelo (nodo 0x65 cats
+  2/42; presentes en los 149 cuerpos 996-1144) y en `hook` se añaden guante+puño (nodo 0x7b
+  cats 1/53) si se dibuja ese nodo; se ocultan las mallas fijas de mano de la PSP (primitivas
+  node 0x65 cats 41-50 -> `*mesh=NULL`). Desaparece `KEEP_GAME`/máscara. Sintaxis OK; pendiente
+  confirmar en partido/CI. Doc `docs/77` y nota en `docs/48` actualizados.

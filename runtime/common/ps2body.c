@@ -44,15 +44,6 @@ static int on(void) {
     return o;
 }
 
-/* Manos deformables del juego (entrada 5451): por defecto se encienden (como en PS2) y se
- * ocultan las mallas rigidas del cuerpo (PS2 y PSP). PES6_GAME_HANDS=1 las apaga y deja
- * las manos del juego (fijas). */
-static int hands_on(void) {
-    static int on = -1;
-    if (on < 0) on = getenv("PES6_GAME_HANDS") == NULL;
-    return on;
-}
-
 static const float *live_rig(void) {
     const uint32_t t1 = psp_read32(RIG_STRUCT);
     return t1 ? (const float *)psp_mem_ptr(t1, RIG_FLOATS * 4) : NULL;
@@ -147,11 +138,6 @@ static void mul44(float out[16], const float *a, const float *b) {
  *   - qué textura: la que el juego tiene puesta al dibujar ese nodo. */
 extern void (*psp_hook_body_chunk_draw)(void);
 extern void (*psp_hook_player_parts)(void);
-extern void (*psp_hook_player_state_near)(void);
-extern void (*psp_hook_hand_select)(void);
-void psp_orig_player_state_near(void);
-void psp_orig_hand_select(void);
-void psp_func_08827324(void);                  /* (objeto, categoría, máscara): oculta/enseña una categoría */
 void psp_orig_body_chunk_draw(void);
 void psp_orig_player_parts(void);
 
@@ -159,10 +145,13 @@ void psp_orig_player_parts(void);
 #define STATES 512                   /* jugadores x niveles de detalle */
 #define MODELS 149
 #define BLOCKS 64
-/* Manos (2), guante (1) y el resto del guante (53): ahora también de PS2 (rígidas; los dedos que anima game.ovl
- * aún no). PES6_GAME_HANDS=1 / PES6_GAME_BOOTS=1 devuelven las del juego. */
-#define KEEP_GAME ((1ull << 1) | (1ull << 2) | (1ull << 53))
 #define NODE_BOOTS 0x70
+/* Manos y guantes propios del modelo PS2 (LOD 0): cats 2/42 = manos, 1/53 = guante + puno. No se
+ * usan las manos deformables de la PSP (entrada 5451): sus banderas se quedan a 0 y las mallas fijas
+ * de la PSP (nodo 0x65 cats 41-50) se ocultan en hook(). */
+#define BARE_HAND_CATS ((1ull << 2) | (1ull << 42))     /* mano der./izq. (nodo 0x65) */
+#define GLOVE_CATS     ((1ull << 1) | (1ull << 53))     /* guante + puno (nodo 0x7b) */
+#define GAME_FIXED_HAND(c) ((c) >= 41 && (c) <= 50)
 
 typedef struct { uint32_t start, end, block; int node, cat; uint32_t sig; } range;
 static range g_range[RANGES];        /* ordenados por start, sin solaparse */
@@ -340,7 +329,7 @@ static void parts_hook(void) {
     const int n = (int8_t)psp_read8(set + 4);
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
-    const uint64_t bits = pes6_ps2vis(o, p);
+    const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS;   /* + manos propias del modelo */
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
@@ -688,12 +677,8 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     static int keep_boots = -1;
     if (keep_boots < 0) keep_boots = getenv("PES6_GAME_BOOTS") != NULL;
     if (keep_boots && r.node == NODE_BOOTS) return 0;
-    if (r.cat < 64 && (KEEP_GAME >> r.cat & 1)) {
-        /* Piezas rigidas de manos/guante (cats 1, 2, 53). Con las manos deformables del juego
-         * encendidas (defecto) se omiten aqui y se quitan tambien de bits mas abajo: antes se
-         * dibujaban las deformables encima de estas rigidas. Con PES6_GAME_HANDS=1 se dejan
-         * pasar para que las dibuje el juego. */
-        if (!hands_on()) return 0;
+    if (r.node == 0x65 && GAME_FIXED_HAND(r.cat)) {
+        /* Mallas fijas de mano de la PSP (nodo 0x65, cats 41-50): las manos las dibuja el modelo PS2. */
         *mesh = NULL;
         return 1;
     }
@@ -733,7 +718,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     const pes6_vif_model *m = model >= 0 ? pes6_vif_model_get(model, NULL) : NULL;
     if (!m) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
-    bits &= ~KEEP_GAME;                  /* las manos las pone el modelo del juego (deformables o fijas) */
+    if (r.node == 0x7b) bits |= GLOVE_CATS;      /* guante + puno propios del modelo PS2 */
     int any = 0;
     for (int i = 0; i < m->nchunks && !any; i++) any = selected(&m->chunks[i], r.node, bits);
     if (!any) return 0;                  /* nodo que PS2 no tiene: se queda el del juego */
@@ -798,47 +783,10 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     return 1;
 }
 
-/* Manos deformables (docs/48): PS2 enciende las dos banderas de dibujo de las manos en el estado cercano
- * (+28 y +56 de la lista de registros del objeto); la PSP las deja a 0 y usa mallas fijas. Igual que el
- * parche V4 de pes6-kitserver: jugador de campo o portero con guantes (entidad[12] | entidad[510]). */
-static void state_near_hook(void) {
-    const uint32_t ent = psp_cpu.r[4];
-    psp_orig_player_state_near();
-    if (!hands_on()) return;
-    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
-    if (!regs) return;
-    const uint32_t on = (psp_read32(ent + 12) | psp_read8(ent + 510)) != 0;
-    psp_write32(regs + 28, on);
-    psp_write32(regs + 56, on);
-}
-
-/* Con la mano deformable encendida se ocultan las mallas fijas 41-50 y, en el portero con guantes, el guante
- * estático (categoría 1) en el nivel cercano (entrada 1: máscara 0x20011100) si no hay cuerpo PS2: con él esa
- * primitiva es la que hace salir el puño del guante (53) en body_chunk_draw y el propio gancho la omite. */
-static void hand_select_hook(void) {
-    const uint32_t ent = psp_cpu.r[4];
-    psp_orig_hand_select();
-    if (!hands_on()) return;
-    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
-    if (!regs || !psp_read32(regs + 28)) return;
-    const uint32_t save[4] = { psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6], psp_cpu.r[31] };
-    for (uint32_t c = 41; c < 51; c++) {
-        psp_cpu.r[4] = obj; psp_cpu.r[5] = c; psp_cpu.r[6] = 0x20000000u;
-        psp_func_08827324();
-    }
-    if (psp_read32(ent + 12) == 0 && !on()) {      /* con cuerpo PS2 el guante estático dispara el puño (cat. 53) y no se dibuja */
-        psp_cpu.r[4] = obj; psp_cpu.r[5] = 1; psp_cpu.r[6] = 0x20011100u;
-        psp_func_08827324();
-    }
-    psp_cpu.r[4] = save[0]; psp_cpu.r[5] = save[1]; psp_cpu.r[6] = save[2]; psp_cpu.r[31] = save[3];
-}
-
 void pes6_ps2body_init(void) {
     if (!on()) return;
     pes6_ge_set_body(hook);
     psp_hook_body_chunk_draw = chunk_hook;
     psp_hook_player_parts = parts_hook;
-    psp_hook_player_state_near = state_near_hook;
-    psp_hook_hand_select = hand_select_hook;
-    fprintf(stderr, "[ps2body] cuerpos PS2 enteros: modelo del kit, piezas de PS2, textura del juego\n");
+    fprintf(stderr, "[ps2body] cuerpos PS2 enteros: modelo del kit, piezas de PS2 (manos/guante propios), textura del juego\n");
 }
