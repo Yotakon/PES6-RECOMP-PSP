@@ -76,7 +76,7 @@ static int pes5_c1d730(int team) {
         pi[i] = 0;
         const u32 sh = sheet_base + (u32)slot * 0x348u;
         if (R8(sh + 0xD4u) == 0 && R8(sh + 0xD6u) == 0 && R8(sh + 0xD5u) < 2) {
-            const u32 cond = C2(F_12B0, sh + 0xF0u, 1);
+            const u32 cond = C2(F_12B0, sh + 0xF0u, 0);
             if (cond == 1 || cond == 0) {
                 if (R8(sh + 0xF8u) != 0) pi[i] = 1;
             } else if (cond == 2) {

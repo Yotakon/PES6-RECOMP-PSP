@@ -61,9 +61,10 @@ static inline int idx23(uint8_t v) { return v == 0xff ? 1 : (int)v % 0x17; }
  * the decompiled game.ovl code:
  *   sheet +0x42 (on field)          -> PES 6 +0xD4
  *   +0xCD yellow / +0xCE red        -> PES 6 +0xD5 / +0xD6
- *   +0xE8 condition (00278380)      -> PES 6 +0xF0 (088E12B0(ptr,1), cf. 09036148)
+ *   +0xE8 int condition (00278380)  -> PES 6 +0xF0 byte condition (088E12B0(ptr,0))
  *   +0x105 / +0x107 flags           -> PES 6 +0xF8 / +0xF9 (cf. 00C073D0 vs 09035FA8)
  *   +0x14 / +0xCF flags             -> PES 6 +0x14 / +0xD7 (cf. 09038210/09033B88)
+ *   PES 5 00273A60(0,0) lineup/condition fix-up -> PES 6 088DDD10(0,0)
  *   lineup block 0x55CC40 + team*0xDE -> 0892DE48(team) + team*0xF0, slots at +0x8C
  *   subs count/start 0x55D14A/14C   -> 0x08A2F6F6/6F8[team]; entries 0x08A2F2B0 +
  *                                      team*0x8B + n*8 (+0x52/+0x53 players)
@@ -86,7 +87,7 @@ static int pes5_c1d730(int team) {
         pi[i] = 0;
         const uint32_t sh = sheet_base + (uint32_t)slot * 0x348u;
         if (R8(sh + 0xD4u) == 0 && R8(sh + 0xD6u) == 0 && R8(sh + 0xD5u) < 2) {
-            const uint32_t cond = guest_call(0x088E12B0u, sh + 0xF0u, 1, 0, 0);
+            const uint32_t cond = guest_call(0x088E12B0u, sh + 0xF0u, 0, 0, 0);
             if (cond == 1 || cond == 0) {
                 if (R8(sh + 0xF8u) != 0) pi[i] = 1;
             } else if (cond == 2) {
@@ -177,7 +178,6 @@ static void pes5_bdd160_book(uint32_t rec, uint8_t type) {
         if (type == 3 || type == 4) {
             guest_call(0x08FAB6E8u, rec, type, 0, 0);
             guest_call(0x08FAB4F8u, rec, 0, 0, 0);
-            guest_call(0x088DDD10u, 0, 0, 0, 0);
             if (guest_call(0x08DB50B8u, rec, 0, 0, 0) != 0 &&
                 guest_call(0x08FE5C18u, rec, 0, 0, 0) == 0) {
                 const uint32_t v = guest_call(0x08DB52A0u, rec, 0, 0, 0);
@@ -188,6 +188,8 @@ static void pes5_bdd160_book(uint32_t rec, uint8_t type) {
             W8(0x08A2FF07u, slot);
         }
     }
+    /* PES 5 00BDD160 calls 00273A60(0,0) unconditionally (PES 6 088DDD10(0,0)). */
+    guest_call(0x088DDD10u, 0, 0, 0, 0);
     W8(0x08A2F5DCu, 1);
 }
 
