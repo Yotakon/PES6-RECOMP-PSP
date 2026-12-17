@@ -1557,3 +1557,6 @@ en español y entendible para quien juega.
   el parser P6M1 directo (`read_all`/`load_morph`) y carga con `p6m_import_file` (P6M o
   P6M1 .mesh + .morf migrado); harness host `.mesh+.morf` vs `.p6m`: nv/nt/vértices/índices/
   15 gestos/part idénticos, compila -Wall -Wextra. Doc `docs/71`.
+- **CI del cesped con color por vertice (run 50069382856, verde):** `[p6mesh] estadio 2: 37
+  mallas, 214 secciones, 5119 triangulos, 34 texturas`; capturas `t0140/t0160/t0180` sin la
+  rejilla de 0x2724 y con bandas de siega suaves (brillo 95..137, referencia PS2 100..136).

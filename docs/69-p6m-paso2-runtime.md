@@ -137,3 +137,8 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   omitiendo con `rx_texture_black` porque no es la sombra horneada del estadio.
 - **Verificado en host:** `stadium_02_slot08.p6m` 7 841 v / 4 226 tri (PASS, `p6_verify` PASS con
   WARNING de 0x2752); cesped con 12/4/14/18 colores por trozo (rango 0..255) en vez de 1 gris.
+
+- **CI tras el arreglo (run 50069382856, verde):** `[p6mesh] estadio 2: 37 mallas, 214
+  secciones, 5119 triangulos, 34 texturas` (sin 0x2724); capturas `t0140`/`t0160`/`t0180`:
+  cesped con bandas de siega suaves y sin la rejilla oscura; el brillo del campo queda en el
+  rango de la referencia PS2 (aprox. 95..137 vs 100..136).
