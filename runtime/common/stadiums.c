@@ -1,8 +1,10 @@
 /* PES6PORT -- estadios de los mods (PSP) y estadios nativos P6PAK (docs/58).
  *
- * El estadio de PS2 se importa offline a P6PAK (tools/ps2/p6_import.py) y el GE lo dibuja
- * directamente desde los packs P6PAK de assets/: aqui ya no se convierte ningun estadio a PSP.
- * Se conservan los mods/stadiums/<nombre>/stad1_main.bin que ya esten en formato PSP.
+ * El estadio de PS2 se convierte offline a una entrada de estadio de PSP (stad1_main.bin)
+ * con tools/ps2/psp_stadium.py y se guarda en el P6PAK de assets/ (tipo P6PAK_STAD). El
+ * runtime la sirve como la entrada 9583 suelta del juego (con el paquete 55 a ceros), igual
+ * que los mods/stadiums/<nombre>/stad1_main.bin: el motor del juego carga y dibuja el
+ * estadio directamente, sin superponer mallas P6M ni ocultar primitivas del estadio base.
  *
  * The match's stadium comes out of entry 55 of 0_text.afs, a package of 835 584 bytes holding
  * 9581-9584 among others, and the EBOOT's table at 0x089B1754 says which of those each match
@@ -12,6 +14,7 @@
  */
 #include "stadiums.h"
 
+#include "assets.h"
 #include "kserv.h"
 #include "p6mesh.h"
 
@@ -90,9 +93,9 @@ int pes6_stadiums_init(const char *root) {
         q->ps2idx = -1;
     }
     if (d) closedir(d);
-    /* Estadios nativos del banco P6PAK de assets: solo los que traen malla principal. */
+    /* Estadios nativos del banco P6PAK de assets: solo los que traen stad1_main.bin directo. */
     for (int s = 0; s < 36 && S.n < MAX_STADIUMS; s++) {
-        if (!pes6_p6mesh_has_stadium(s)) continue;
+        if (!pes6_assets_find(P6PAK_ID_STAD(s, 0), P6PAK_STAD)) continue;
         stad *q = &S.st[S.n++];
         memset(q, 0, sizeof *q);
         snprintf(q->name, sizeof q->name, "PS2 %02d %s", s, STAD_NAMES[s]);
@@ -132,14 +135,24 @@ static int serve(int i) {
     if (i < 0 || i >= S.n) return 0;
     stad *q = &S.st[i];
     if (q->len) return 1;
-    if (q->kind != 0) return 0;
-    const long flen = size_of(q->file);
-    if (flen <= 0 || flen > (long)PACK_BYTES) return 0;
-    uint8_t *data = (uint8_t *)malloc((size_t)flen);
-    FILE *f = fopen(q->file, "rb");
-    const int rd = data && f && fread(data, 1, (size_t)flen, f) == (size_t)flen;
-    if (f) fclose(f);
-    if (!rd) { free(data); return 0; }
+    uint8_t *data = NULL;
+    size_t flen = 0;
+    if (q->kind == 3) {
+        /* Estadio PS2 convertido a stad1_main.bin de PSP dentro del P6PAK. */
+        data = pes6_assets_read(P6PAK_ID_STAD(q->ps2idx, 0), P6PAK_STAD, &flen);
+        if (!data || !flen || flen > PACK_BYTES) { free(data); return 0; }
+    } else if (q->kind == 0) {
+        const long sl = size_of(q->file);
+        if (sl <= 0 || sl > (long)PACK_BYTES) return 0;
+        flen = (size_t)sl;
+        data = (uint8_t *)malloc(flen);
+        FILE *f = fopen(q->file, "rb");
+        const int rd = data && f && fread(data, 1, flen, f) == flen;
+        if (f) fclose(f);
+        if (!rd) { free(data); return 0; }
+    } else {
+        return 0;
+    }
     const int ok = psp_io_disc_virtual(VLBN(i), data, (uint32_t)flen) == 0;
     free(data);
     if (!ok) return 0;
@@ -153,24 +166,7 @@ void pes6_stadiums_apply(void) {
     const uint32_t now = psp_read32(TABLE_ADDR);
     if (now != ID_9583 && now != ID_9583 - 2u) return;
     const int i = S.sel;
-    const char *nat = getenv("PES6_P6_NATIVE");
-    if (!(nat && *nat == '0') && i >= 0 && S.st[i].kind == 3) {
-        /* Estadio nativo P6PAK: sin conversion ni paquete PSP; se restaura el 9583 del juego
-         * y el GE dibuja las mallas P6M2/P6TX del banco assets. */
-        pes6_kserv_toc_point(PACK_ENTRY, 0, 0);
-        pes6_kserv_toc_point(LOOSE_ENTRY, 0, 0);
-        for (uint32_t k = 0; k < 4; k++) psp_write32(TABLE_ADDR + 4 * k, ID_9583 - 2u + k);
-        pes6_p6mesh_select(S.st[i].ps2idx);
-        S.applied = i;
-        char path[700];
-        snprintf(path, sizeof path, "%s/stadiums/last.txt", S.root);
-        FILE *f = fopen(path, "w");
-        if (f) { fprintf(f, "%s\n", pes6_stadiums_name() ? pes6_stadiums_name() : ""); fclose(f); }
-        fprintf(stderr, "[stadiums] %s (nativo P6PAK estadio %d)\n",
-                pes6_stadiums_name() ? pes6_stadiums_name() : "", S.st[i].ps2idx);
-        return;
-    }
-    pes6_p6mesh_select(-1);                  /* la escena vuelve al estadio del juego/PSP */
+    pes6_p6mesh_select(-1);                  /* sin mallas P6M superpuestas: carga directa */
     if (i >= 0 && (!serve(i) || !zeros())) {
         fprintf(stderr, "[stadiums] cannot use %s\n", i >= 0 ? S.st[i].name : "");
         S.sel = S.applied;

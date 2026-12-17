@@ -1313,3 +1313,20 @@ en español y entendible para quien juega.
   por jugador, 0x3A60 cabeza/cara/pelo con CLUT por jugador, 0x2020 botas. Detalle en
   `docs/64-gs-dump-jugadores.md`. El dump no trae modelo en reposo, VIF, huesos ni pesos
   (solo vértices ya transformados a pantalla + texturas/estado GS).
+
+## Carga directa del estadio PSP (16/12)
+
+- Investigación en `Yotakon/PES-PSP` rama `pes6-kitserver` (`docs/estadios.md`): el juego
+  PS6 PSP carga el estadio desde la entrada 55 (`0_text.afs`, paquete con 9581-9584, 9024,
+  9025, 9051) o, si la 55 es ceros, desde la 9583 suelta; tabla `0x089B1754`, selector
+  `0x08854404`/getter `0x088543DC`, loaders `0x08838354`/`0x08838668`/`0x0883878C` ->
+  `0x0882A970` callback `0x08838BB4`.
+- Nuevo `tools/ps2/estadio/` (copia adaptada de pes6-kitserver: VIF PS2->GPU PSP, texturas
+  4 bits, público 14-17, vallas 21/7, clima PS2, luz horneada) y `tools/ps2/psp_stadium.py`
+  (`build --ps2-afs ... --psp-template ISO|0_text.afs-PSP --ko 7609 --output ...`; plantilla
+  mínima con 9581/9583; presupuesto 1 235 000 B descomp. / 300 000 B archivo). Nou Camp:
+  público 2,1,1,1, vallas, 282 624 B, 1 110 512 B descomp.
+- `p6_import.py stadiums --psp-template` añade al P6PAK la entrada tipo 6 `P6PAK_STAD`
+  (`(6<<24)|(estadio<<8)|0`). `stadiums.c` la sirve como 9583 suelta con la 55 a ceros;
+  `ge.c` ya no oculta primitivas `VTYPE 0x19E`; sin overlay P6M en la GE. Doc
+  `docs/65-carga-directa-estadio-psp.md`.

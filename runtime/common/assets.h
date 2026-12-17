@@ -11,6 +11,8 @@
 
 #define P6PAK_ID_MESH(stadium, slot) ((P6PAK_MESH << 24) | (((uint32_t)(stadium) & 0xFFu) << 8) | ((uint32_t)(slot) & 0xFFu))
 #define P6PAK_ID_TEX(ps2_tex_id)     ((P6PAK_TEX << 24) | ((uint32_t)(ps2_tex_id) & 0x00FFFFFFu))
+/* Estadio PSP directo (stad1_main.bin) de un estadio PS2: variante 0 = dia despejado. */
+#define P6PAK_ID_STAD(stadium, variant) ((P6PAK_STAD << 24) | (((uint32_t)(stadium) & 0xFFu) << 8) | ((uint32_t)(variant) & 0xFFu))
 
 /* Abre los packs de <root>/assets (o del archivo/carpeta PES6_ASSETS). Devuelve cuantos packs. */
 int pes6_assets_init(const char *root);

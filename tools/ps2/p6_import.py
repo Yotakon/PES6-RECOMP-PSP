@@ -3,7 +3,12 @@
 
 Uso:
   p6_import.py stadiums FUENTE SALIDA.p6pak [--stadium N ...] [--all]
+                 [--psp-template ULES00476.iso|0_text.afs-PSP]
   p6_import.py inspect PACK.p6pak
+
+Con --psp-template ademas convierte cada estadio PS2 a una entrada de estadio de PSP
+(stad1_main.bin, tipo 6 del P6PAK) para que el juego la cargue directamente (docs/65).
+FUENTE tiene que ser el 0_text.afs de PS2 cuando se usa --psp-template.
 
 FUENTE puede ser 0_text.afs de PS2 (AFS\\0) o una ISO de PS2 (busca 0_TEXT.AFS).
 Solo lee la fuente; escribe el pack nativo en SALIDA. El runtime del port solo lee
@@ -29,12 +34,13 @@ import argparse
 import os
 import struct
 import sys
+import tempfile
 import zlib
 
 MAGIC_PAK = 0x4B503650   # "P6PK" little-endian
 MAGIC_MESH = b"P6M2"
 MAGIC_TEX = b"P6TX"
-TYPE_TEX, TYPE_MESH = 1, 2
+TYPE_TEX, TYPE_MESH, TYPE_STAD = 1, 2, 6
 SECTOR = 2048
 
 STAD_NAMES = [
@@ -530,6 +536,18 @@ def import_stadiums(args):
                 " ..." if len(missing) > 8 else ""))
         for slot, mm in meshes:
             entries.append(((TYPE_MESH << 24) | (s << 8) | slot, TYPE_MESH, mm))
+        if args.psp_template:
+            import psp_stadium
+            with tempfile.TemporaryDirectory(prefix="p6_import_") as td:
+                out = os.path.join(td, "stad1_main.bin")
+                try:
+                    psp_stadium.build_psp_stadium(args.source, args.psp_template,
+                                                  PS2_GROUP[s * 6] + 8, out, verbose=False)
+                except Exception as e:
+                    sys.exit("p6_import: estadio %d: %s" % (s, e))
+                data = open(out, "rb").read()
+            entries.append(((TYPE_STAD << 24) | (s << 8), TYPE_STAD, data))
+            print("  estadio PSP directo: %d bytes" % len(data))
     pack = build_pack(entries)
     with open(args.output, "wb") as f:
         f.write(pack)
@@ -554,6 +572,8 @@ def inspect(path):
         elif typ == TYPE_TEX and bl[:4] == MAGIC_TEX:
             w, h, fmt, fl, pal = struct.unpack_from("<5I", bl, 8)
             info = "P6TX %dx%d fmt=%d pal=%d" % (w, h, fmt, pal)
+        elif typ == TYPE_STAD:
+            info = "STAD PSP directo (%d bytes)" % len(bl)
         counts[typ] = counts.get(typ, 0) + 1
         print("  id=%08X type=%d size=%6d crc=%s %s" % (ident, typ, size, "ok" if ok else "MAL", info))
     print("resumen:", counts)
@@ -567,6 +587,7 @@ def main():
     s.add_argument("output")
     s.add_argument("--stadium", type=int, action="append", default=[])
     s.add_argument("--all", action="store_true")
+    s.add_argument("--psp-template", help="0_text.afs de PSP o ISO de PSP para convertir el estadio a carga directa")
     s.set_defaults(fn=import_stadiums)
     s = sp.add_parser("inspect"); s.add_argument("pack"); s.set_defaults(fn=lambda a: inspect(a.pack))
     a = ap.parse_args()

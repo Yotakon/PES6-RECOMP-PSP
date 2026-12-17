@@ -88,7 +88,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/ps2 fork/data
           gh release download Ps2 --pattern 0_text.afs --dir /tmp/ps2 -R Yotakon/PES-PSP --clobber
-          python3 fork/tools/ps2/p6_import.py stadiums /tmp/ps2/0_text.afs fork/data/stadiums.p6pak --stadium 2
+          python3 fork/tools/ps2/p6_import.py stadiums /tmp/ps2/0_text.afs fork/data/stadiums.p6pak --stadium 2 --psp-template fork/data/pes6.iso
 
       - name: Cache del C emitido y los overlays
         id: gencache

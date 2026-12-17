@@ -11,7 +11,7 @@
 #define P6PAK_MAGIC   0x4B503650u     /* "P6PK" en little-endian: 50 36 50 4B */
 #define P6PAK_VERSION 1u
 
-enum { P6PAK_TEX = 1, P6PAK_MESH = 2, P6PAK_ANIM = 3, P6PAK_SKEL = 4, P6PAK_CREST = 5 };
+enum { P6PAK_TEX = 1, P6PAK_MESH = 2, P6PAK_ANIM = 3, P6PAK_SKEL = 4, P6PAK_CREST = 5, P6PAK_STAD = 6 };
 
 /* Entrada del indice (32 B en el fichero). offset/size apuntan a los datos
  * dentro del mismo pack; flags bit 0 = datos zlib (reservado para el futuro). */
