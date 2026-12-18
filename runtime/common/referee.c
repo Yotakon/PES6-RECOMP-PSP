@@ -64,6 +64,16 @@ static uint32_t guest_call(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2, u
 
 /* Two float arguments in $f12/$f13 plus one integer argument in $a0 (08DCFBA8). */
 static uint32_t guest_call_f2(uint32_t fn, uint32_t a0, float f12, float f13) {
+    if (!fn) return 0;
+    if (g_ref_mock_n) {
+        for (int i = 0; i < g_ref_mock_n; i++) {
+            struct ref_mock *m = &g_ref_mocks[i];
+            if (m->fn == fn && (!m->a0_check || m->a0 == a0)) {
+                m->hits++;
+                return m->ret;
+            }
+        }
+    }
     psp_cpu_state saved = psp_cpu;
     psp_cpu.r[4] = a0; psp_cpu.r[5] = psp_cpu.r[6] = psp_cpu.r[7] = 0;
     psp_cpu.f[12] = f12; psp_cpu.f[13] = f13;
@@ -696,6 +706,15 @@ void pes6_referee_contact_resolver(void) {
     const int flag4 = (int32_t)psp_cpu.r[7];
     const uint32_t ball = R32(PES6_BALL);
 
+    /* PES 6 output struct (11 words) vs 00BE2460 (10 words):
+     *   PES 5 [0,1] -> PES 6 [0,1] (type/force; read by both wrappers)
+     *   PES 5 [2]   -> PES 6 [3] (base of substruct passed to 00274D90/088DE8D8)
+     *   PES 5 [3]   -> PES 6 [4] (substruct +4: base value A)
+     *   PES 5 [4..6] -> PES 6 [5..7]
+     *   PES 5 [7]   -> PES 6 [8] (substruct +0x14: base value B)
+     *   PES 5 [8..9] -> PES 6 [9..10]
+     *   PES 6 [2] is the new param_6 flag passed to 08FAEC80; 00BE08A0 has no such argument,
+     *   so PES 5 mode passes 0 (documented integration choice, not padding). */
     uint32_t o_type = 0, o_force = 0, o_baseA = 1, o_flag = 0, o_dir = 0;
     uint32_t o_baseB = 1, o_flag2 = 0, o_dir2 = 0;
     #define C_OUT() do { \
@@ -1236,7 +1255,7 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
  * stats 0 -> 4*(-1)*0.3+4 = 2.8 -> force 2.  param5=0x50 must be ignored (PES 6 adds a
  * modifier; PES 5 00BE2460 has no param_5).  Also checks the PES 6 reaction field (+5). */
 static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *out_flag,
-                           int *out_dir, int *out_reaction) {
+                           int *out_dir, int *out_reaction, int *out_dist_force, int *out_dist_base) {
     const uint32_t p1 = PES6_PLAYERS + 0x240u;
     const uint32_t p2 = PES6_PLAYERS + 0x480u;
     const uint32_t ball = R32(PES6_BALL);
@@ -1295,11 +1314,10 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     ref_mock_add(0x08DCF800u, 0, 0, 0x50u);
     ref_mock_add(0x08FB0040u, 0, 0, 1);
     ref_mock_add(0x08FBC2F0u, 0, 0, stats);
+    ref_mock_add(0x08DCFBA8u, 0, 0, 0);
 
     g_pes5 = 1;
     guest_call6(0x08FB0B70u, out, p1, p2, 0u, 0x50u, 0u);
-    g_pes5 = saved_g;
-    ref_mock_reset();
 
     const uint32_t w0 = R32(out + 0x00u), w1 = R32(out + 0x04u), w2 = R32(out + 0x08u);
     const uint32_t w3 = R32(out + 0x0Cu), w4 = R32(out + 0x10u), w5 = R32(out + 0x14u);
@@ -1308,6 +1326,23 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     *out_type = (int)w0; *out_force = (int)w1; *out_base = (int)w4;
     *out_flag = (int)w5; *out_dir = (int)w6;
     *out_reaction = (R8(react_a) == 0xAAu && R8(react_b) == 0xAAu) ? 1 : 0;
+
+    /* Distance scenario: p1 at x=50000 (dx^2=2.5e9 > INT32_MAX), p2 at x=300.
+     * The 64-bit PES 5 mult/maddu/lq/slt comparison keeps d2 <= d1 (b12 branch),
+     * base 8 and force 5; a 32-bit sum would overflow negative and take the else branch
+     * (base 0 / force 0). */
+    W8(p1 + 0x16u, 0); W16(motion + 0x30u, 0x305u); W32(motion + 0x38u, FB(10.0f));
+    W32(p1 + 0xE0u, FB(50000.0f)); W32(p1 + 0xE4u, 0); W32(p1 + 0xE8u, 0);
+    W8(p2 + 0x16u, 0);
+    W32(p2 + 0xE0u, FB(300.0f)); W32(p2 + 0xE4u, 0); W32(p2 + 0xE8u, 0);
+    W32(ball + 0x10u, 0); W32(ball + 0x18u, 0);
+    W8(0x08A2F619u, 0); W8(0x08A2F64Cu, 2);
+    for (uint32_t i = 0; i < 0x30u; i++) W8(out + i, 0);
+    guest_call6(0x08FB0B70u, out, p1, p2, 0u, 0x50u, 0u);
+    g_pes5 = saved_g;
+    ref_mock_reset();
+    *out_dist_force = (int)R32(out + 0x04u);
+    *out_dist_base = (int)R32(out + 0x10u);
 
     W8(p1, p1_0); W8(p1 + 0x11u, p1_11); W8(p1 + 0x12u, p1_12); W8(p1 + 0x13u, p1_13);
     W8(p1 + 0x16u, p1_16); W16(p1 + 0x26u, p1_26); W16(p1 + 0x28u, p1_28);
@@ -1607,8 +1642,10 @@ static void pes5_ref_test_run(void) {
                            contact_meter_ok && contact_timer_ok && contact_guard_ok;
     ref_mock_reset();
     int force_type = -1, force_val = -1, force_base = -1, force_flag = -1, force_dir = -1, force_react = 0;
+    int dist_force = -1, dist_base = -1;
     const int force_ok = pes5_force_test(&force_type, &force_val, &force_base, &force_flag,
-                                         &force_dir, &force_react);
+                                         &force_dir, &force_react, &dist_force, &dist_base) &&
+                         dist_force == 5 && dist_base == 8;
     pes5_ref_test_log("stage=contact_done");
     pes5_ref_test_log("stage=all_done");
 
@@ -1639,8 +1676,9 @@ static void pes5_ref_test_run(void) {
     fprintf(stderr, "[refp5test] contact p41_p6=%d p41_p5=%d p118_p6=%d p118_p5=%d meter=%d timer=%d guard=%d ok=%d\n",
             contact_p6_41, contact_p5_41, contact_p6_118, contact_p5_118,
             contact_meter_ok, contact_timer_ok, contact_guard_ok, contact_ok);
-    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react_kept=%d ok=%d\n",
-            force_type, force_val, force_base, force_flag, force_dir, force_react, force_ok);
+    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react_kept=%d dist_val=%d dist_base=%d ok=%d\n",
+            force_type, force_val, force_base, force_flag, force_dir, force_react,
+            dist_force, dist_base, force_ok);
     fprintf(stderr, "[refp5test] done %s\n",
             (pes6_code == 3 && pes5_code == 3 && pes6_red == 1 && pes5_red == 3 &&
              pes6_2y == 1 && pes5_2y == 3 && pes5_d4 == 4 && pes5_d5 == 5 && pes5_d6 == 6 &&

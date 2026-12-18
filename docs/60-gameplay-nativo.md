@@ -330,3 +330,23 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   - `contact_dist2` y `param_5`/timer: pruebas adicionales y partido real.
 - Verificación Fase 0 (`Emulador`, `refp5=1`, run `50250929140`, commit `420dfc2`): **PASS**:
   `[refp5test] contact ... ok=1`, `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 ok=1` y `[refp5test] done PASS`.
+
+### Fase 1 — Distancia exacta y struct de salida (18/12/2026)
+
+- **Distancia**: el desensamblado de `00BE2460` (`0xBE3E58..0xBE3EA4`) confirma
+  comparaciones de 64 bits: `mult` + `maddu`, `sq 0xB0(sp)`/`sq 0xA0(sp)` y `lq` + `slt`
+  (`0xBE3F20..0xBE3F2C`), además de `mult1/maddu1` para la segunda distancia.
+  `contact_dist2()` usa ahora `int64_t` (`dx²+dz²`) y las comparaciones del resolvedor son
+  de 64 bits; la prueba nativa `[refp5test] force` añade un caso con `dx=50000`
+  (`2.5e9 > INT32_MAX`) que da rama `bVar12` (`base=8`, `force=5`), mientras que un cálculo
+  32-bit desbordaría y daría `force=0`.
+- **Struct de salida** verificado contra `00BE4400` (desensamblado en
+  `build/pes5_analysis/contact/pes5_00be4400_disasm.txt`) y `00274D90`:
+  `00BE4400` pasa `a2=sp+0x88` = `&out[2]` a `00274D90`, que lee `lhu +0x4` y `lhu +0x14`
+  (`out[3]` y `out[7]`); el wrapper PES 6 `08FB2EC8` pasa `&out[3]` a `088DE8D8`, que lee
+  `+0x4` y `+0x14` (`out[4]` y `out[8]`). Por eso `PES5 [0,1]→PES6 [0,1]`,
+  `PES5 [2]→PES6 [3]`, `PES5 [3]→PES6 [4]`, `PES5 [4..6]→PES6 [5..7]`,
+  `PES5 [7]→PES6 [8]`, `PES5 [8..9]→PES6 [9..10]`.
+- **`out[2]` PES 6 no es relleno**: `08FB2EC8` lo carga y lo pasa como 6.º argumento
+  (`param_6`) a `08FAEC80`; `00BE2460`/`00BE08A0` PES 5 no tienen ese argumento, así que en
+  modo PES 5 se fija a `0` como decisión de integración documentada (no se deduce de PES 5).
