@@ -274,8 +274,9 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   PES 5 sobre los campos y helpers PES 6: `1.75` en la rama direccional, ramas `2.1/1.5`,
   factor `1.5` de `bVar3`, `3.0` de acción `0x8A`, sin el modificador `param_5` de PES 6 ni
   la penalización `*0.5` de acción `0x1B`; conserva las acciones/estados PES 5
-  (`0x43/0x0F/0x0C/0x44/0x37/0x0D/0x8A`, acciones `0x305/0x306`, etc.) y la escritura de
-  reacción `+5` por jugador (`08E1CD8` en PES 6) en las mismas ramas (`2/1/0`).
+  (`0x43/0x0F/0x0C/0x44/0x37/0x0D/0x8A`, acciones `0x305/0x306`, etc.). La escritura de
+  reacción `+5` que se había añadido por analogía con PES 6 se retiró en la Fase 0 (no está
+  en `00BE2460`; su equivalente PES 5 está pendiente de localizar).
 - Helpers PES 6 mapeados: `00C2B8E0→08FE6078`, `009C5F00→08DCF7C8`, `009C5F40→08DCF800`,
   `009C6240→08DCFB20/08DCFBA8`, `00BE19B0→08FAFD08`, `00BE1D10→08FB0040`,
   `00BF1B00→08FBC2F0`, `00C0DE70→08FCE288`, `00C2B990→08FE6168`; los campos PES 5 se
@@ -289,11 +290,41 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
 - Autoprueba nativa nueva (`[refp5test] force`): con helpers PES 6 simulados por mocks y
   jugador 1 en estado controlado entra en la rama `bVar7`: base `8.4→8`, `bVar2` reduce a 4,
   stats 0 → fuerza `2.8→2`; comprueba `param_5=0x50` ignorado (PES 6 lo usaría), dirección
-  `0x50`, `out[8]=8`, `out[10]=0xD0` y reacción `+5` = 2 en ambos. También prueba el ajuste
-  del temporizador normal `100→100-((T/2)-(T/4))`.
-- Verificación CI (`Emulador`, `refp5=1`, run `50243525078`, commit `823e14b`): **PASS**:
-  `[refp5test] contact p41_p6=1 p41_p5=2 p118_p6=3 p118_p5=4 meter=1 timer=1 guard=1 ok=1`,
-  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react=1 ok=1` y
-  `[refp5test] done PASS`. Falta la prueba en partido real con mando; las acciones PES 5
+  `0x50`, `out[8]=8`, `out[10]=0xD0` y que la reacción `+5` queda intacta (`react_kept=1`,
+  sin escritura inventada). También prueba el ajuste del temporizador normal
+  `100→100-((T/2)-(T/4))`.
+- Verificación CI (`Emulador`, `refp5=1`, run `50243525078`, commit `823e14b`, antes de la
+  Fase 0): **PASS** con `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react=1 ok=1`
+  y `[refp5test] done PASS`. Falta la prueba en partido real con mando; las acciones PES 5
   (`0x43/…/0x8A`, `0x305/0x306`) se aplican literalmente sobre el estado PES 6 y pueden
   requerir ajuste si alguna animación PES 6 usa IDs nuevos (`0x1B/0x91/0x8F`).
+
+### Fase 0 — Congelar supuestos e inventario (18/12/2026)
+
+- **Retirado por no tener evidencia PES 5**: la escritura de reacción `+5` (`08E1CD8` PES 6)
+  que se había añadido en el resolver. `00BE2460` no la escribe; la prueba ahora deja
+  centinelas `0xAA` y verifica que no se tocan (`react_kept=1`). El bloque PES 5 por jugador
+  `0x55DE5D + slot*0x344 + team*0x6880` tiene estado cerca de `0x55DE80` (`00B76AD0`), pero
+  el escritor/equivalente de reacción PES 5 queda por localizar (Fase 3).
+- **Distancia**: la simplificación 32-bit `dx²+dz²` se sustituyó por `int64_t` literal según
+  el desensamblado de `00BE2460` (`0xBE3E78..0xBE3EA4`: `mult`, `maddu`, `sq 0xB0`, `lq`,
+  `slt`); queda pendiente la prueba de frontera y el mapeo fino de comparaciones (Fase 1).
+- **Evidencia Ghidra confirmada**: constantes de umbral y fuerza (`0.3`, `1.75`, `2.1/1.5`,
+  `3.0`, `45*0.3+0x5A`), condiciones de `00BE2460` y pares de helpers
+  (`009C5F00↔08DCF7C8`, `009C5F40↔08DCF800`, `009C5F00↔08DCF7C8`,
+  `009C6240↔08DCFB20/08DCFBA8`, `00C2B8E0↔08FE6078`, `00BE19B0↔08FAFD08`,
+  `00BE1D10↔08FB0040`, `00BF1B00↔08FBC2F0`, `00C0DE70↔08FCE288`,
+  `00C2B990↔08FE6168`).
+- **Mapeos estructurales (evidencia PES 6 `08FB0B70`, no tabla oficial aún)**: campos
+  `+0x120/+0x124/+0x128→+0xE0/+0xE4/+0xE8`, `+0x41→+0x13`, `+0x42→+0x16`,
+  `+0x52/+0x54/+0x56/+0x160→+0x26/+0x28/+0x2A/+0x120`, `+0x48→+0x1C`, `+0x100→+0xA4`,
+  `+0x104→+0xA8`, `+0x150→+0x110`; globals `55D063→08A2F619`, `55D064→08A2F61A`,
+  `55D098→08A2F64C`, `55D074→08A2F628`, `55DB08→08A2FED8`, `55CE4C→08A2F415`,
+  `55CE24→08A2F3F0`; arrays de stats `00C88378..A0→0909D040..068`. Struct de salida
+  10→11 palabras: pendiente de revisar `out[2]` y el sub-struct `out[3..10]` (Fase 1).
+- **Pendiente explícito**:
+  - `param_4` (flag 0/1 de `00BE4400`/`00BE4310`): los wrappers PES 6 `08FB2EC8` y
+    `08FB2DD8` (este último llama a `08FB0B70` y no se había inventariado) pasan `0`; hay que
+    reconstruir la transición a acción `0x14` desde los llamadores PES 6 (Fase 2).
+  - Tabla de IDs de animación/acción PES 5→PES 6 (Fase 4).
+  - `contact_dist2` y `param_5`/timer: pruebas adicionales y partido real.

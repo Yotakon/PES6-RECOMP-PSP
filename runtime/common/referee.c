@@ -679,15 +679,12 @@ static uint16_t contact_angle_pp(uint32_t p1, uint32_t p2) {
 static uint16_t contact_angle_pb(uint32_t p, uint32_t ball) {
     return (uint16_t)guest_call_f2(0x08DCFBA8u, p, RF(ball + 0x10u), RF(ball + 0x18u));
 }
-static int32_t contact_dist2(uint32_t p, uint32_t ball) {
+/* PES 5 00BE2460 0xBE3E78..0xBE3EA4 uses R5900 64-bit mult/maddu + sq/lq/slt:
+ * distances are 64-bit (not the 32-bit FUN_08DCFAD8 of PES 6). */
+static int64_t contact_dist2(uint32_t p, uint32_t ball) {
     const int32_t dx = (int32_t)(RF(p + 0xE0u) - RF(ball + 0x10u));
     const int32_t dz = (int32_t)(RF(p + 0xE8u) - RF(ball + 0x18u));
-    return dx * dx + dz * dz;
-}
-/* PES 6 08E1CD8 returns 0x08A30250 + team*0x6900 + slot*0x348; +5 is the contact reaction. */
-static void contact_reaction(uint32_t p, uint8_t v) {
-    const uint32_t slot = R8(p + 0x11u), team = R8(p + 0x12u);
-    W8(0x08A30250u + team * 0x6900u + slot * 0x348u + 5u, v);
+    return (int64_t)dx * (int64_t)dx + (int64_t)dz * (int64_t)dz;
 }
 
 void pes6_referee_contact_resolver(void) {
@@ -812,15 +809,15 @@ void pes6_referee_contact_resolver(void) {
     }
     if (b9) {
         b13 = 1;
-        const int32_t d1 = contact_dist2(p1, ball);
-        const int32_t d2 = contact_dist2(p2, ball);
+        const int64_t d1 = contact_dist2(p1, ball);
+        const int64_t d2 = contact_dist2(p2, ball);
         const uint16_t u22 = contact_angle_pb(p1, ball);
         const uint16_t u23 = contact_angle_pb(p2, ball);
         const uint16_t u20 = contact_adiff(R16(p1 + 0x26u), R16(p2 + 0x26u));
-        if (0x2fffu < u20 || (uint32_t)d2 <= (uint32_t)d1 ||
+        if (0x2fffu < u20 || d2 <= d1 ||
             0x2fffu < contact_adiff(R16(p1 + 0x26u), u22) ||
             0x2fffu < contact_adiff(R16(p2 + 0x26u), u23) ||
-            (last64c != id2 && (uint32_t)d1 > 0x18fffu)) {
+            (last64c != id2 && d1 > 0x18fff)) {
             if (guest_call(0x08FB0040u, p1, p2, 1, 0) != 0) b12 = 1;
         }
     }
@@ -847,10 +844,10 @@ void pes6_referee_contact_resolver(void) {
             if (u26 == 0xff) u26 = 1; else u26 = (uint8_t)(u26 % 0x17u);
             if (R8(p2 + 0x13u) == R8(0x08A2BDE3u + (uint32_t)u26 * 0x240u) &&
                 R16(ball + 0x84u) != 0x0b && R8(p1 + 0x16u) == 1) {
-                const int32_t d2 = contact_dist2(p2, ball);
+                const int64_t d2 = contact_dist2(p2, ball);
                 const int32_t dx = (int32_t)(RF(p2 + 0xE0u) - RF(p1 + 0xE0u));
                 const int32_t dz = (int32_t)(RF(p2 + 0xE8u) - RF(p1 + 0xE8u));
-                const int32_t d21 = dx * dx + dz * dz;
+                const int64_t d21 = (int64_t)dx * (int64_t)dx + (int64_t)dz * (int64_t)dz;
                 if (!b12 && !b7 && b13 && d21 < d2 && u24 > 5 &&
                     contact_adiff(ang12, R16(p1 + 0x26u)) < 0x4000u &&
                     R32(p2 + 0x110u) > 0x24000u && (int32_t)R32(p2 + 0x1Cu) > 0x1000 &&
@@ -859,7 +856,6 @@ void pes6_referee_contact_resolver(void) {
                     const int rr = (int)guest_call(0x08FCE288u, 99, 0, 0, 0);
                     if (rr < (int)R8(sp + 8u)) {
                         o_force = 1; o_baseA = 2; o_baseB = 2; o_type = 3;
-                        contact_reaction(p2, 0); contact_reaction(p1, 0);
                         C_OUT();
                     }
                 }
@@ -891,7 +887,6 @@ void pes6_referee_contact_resolver(void) {
         float fv = (float)v * (((float)sum / 2.0f) / 49.5f - 1.0f) * 0.3f + (float)v;
         if (fv < 1.0f) fv = 0.0f;
         o_force = (uint16_t)(int)fv;
-        contact_reaction(p2, 2); contact_reaction(p1, 2);
     } else if (b12) {
         if (flag4 != 0 && !b14) f35 = 1.0f;
         const float basef = ((float)(int)(10 - (int)u24) / 10.0f) * 33.333332f * f35;
@@ -903,7 +898,6 @@ void pes6_referee_contact_resolver(void) {
         float fv = (float)base * (((float)sum / 3.0f) / 49.5f - 1.0f) * 0.3f + (float)base;
         if (fv < 1.0f) fv = 0.0f;
         o_force = (uint16_t)(int)fv;
-        contact_reaction(p2, 1); contact_reaction(p1, 1);
     } else if (!b11) {
         if (flag4 == 0 || !b14) f35 = 1.0f;
         const int iv = (u24 < 6) ? (int)(7 - u24) : 2;
@@ -918,7 +912,6 @@ void pes6_referee_contact_resolver(void) {
         float fv = (float)base * (((float)sum / 5.0f) / 49.5f - 1.0f) * 0.3f + (float)base;
         if (fv < 1.0f) fv = 0.0f;
         o_force = (uint16_t)(int)fv;
-        contact_reaction(p2, 0); contact_reaction(p1, 0);
     }
 
     if ((int32_t)R32(p1 + 0x1Cu) < 0xa00 && b13 && !b12) {
@@ -1314,7 +1307,7 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     const uint32_t w9 = R32(out + 0x24u), w10 = R32(out + 0x28u);
     *out_type = (int)w0; *out_force = (int)w1; *out_base = (int)w4;
     *out_flag = (int)w5; *out_dir = (int)w6;
-    *out_reaction = (R8(react_a) == 2 && R8(react_b) == 2) ? 1 : 0;
+    *out_reaction = (R8(react_a) == 0xAAu && R8(react_b) == 0xAAu) ? 1 : 0;
 
     W8(p1, p1_0); W8(p1 + 0x11u, p1_11); W8(p1 + 0x12u, p1_12); W8(p1 + 0x13u, p1_13);
     W8(p1 + 0x16u, p1_16); W16(p1 + 0x26u, p1_26); W16(p1 + 0x28u, p1_28);
@@ -1646,7 +1639,7 @@ static void pes5_ref_test_run(void) {
     fprintf(stderr, "[refp5test] contact p41_p6=%d p41_p5=%d p118_p6=%d p118_p5=%d meter=%d timer=%d guard=%d ok=%d\n",
             contact_p6_41, contact_p5_41, contact_p6_118, contact_p5_118,
             contact_meter_ok, contact_timer_ok, contact_guard_ok, contact_ok);
-    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react=%d ok=%d\n",
+    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react_kept=%d ok=%d\n",
             force_type, force_val, force_base, force_flag, force_dir, force_react, force_ok);
     fprintf(stderr, "[refp5test] done %s\n",
             (pes6_code == 3 && pes5_code == 3 && pes6_red == 1 && pes5_red == 3 &&
