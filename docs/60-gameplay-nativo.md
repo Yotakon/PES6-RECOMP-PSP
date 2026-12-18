@@ -350,3 +350,6 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
 - **`out[2]` PES 6 no es relleno**: `08FB2EC8` lo carga y lo pasa como 6.º argumento
   (`param_6`) a `08FAEC80`; `00BE2460`/`00BE08A0` PES 5 no tienen ese argumento, así que en
   modo PES 5 se fija a `0` como decisión de integración documentada (no se deduce de PES 5).
+- Verificación Fase 1 (`Emulador`, `refp5=1`, run `50254610863`, commit `6a1f705`): **PASS**:
+  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 dist_val=5 dist_base=8 ok=1`
+  y `[refp5test] done PASS`.
