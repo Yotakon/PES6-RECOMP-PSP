@@ -2154,7 +2154,14 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->tex.clut_hash = 0; c->tex.name = 0;
         if (m->tex_hash) { c->tex.hashed = 1; c->tex.sample = m->tex_hash; }  /* atlas inmutable de P6M */
         else { c->tex.hashed = 0; c->tex.sample = 0; }
-        c->nmip = 0; c->mip_linear = 0; c->textured = 1;
+        c->mip_linear = 0; c->textured = 1;
+#ifdef PES6_HAVE_GL
+        /* P6M estatico en GPU: cadena de mips generada al subir la textura (sin ella el patron de
+         * sillas/rejas parpadea y hace moire al alejarse). En software se queda sin mips. */
+        c->nmip = (G.on && m->uid) ? 16 : 0;
+#else
+        c->nmip = 0;
+#endif
     }
     /* La forma original de la malla: si el juego estira la cabeza (ancho y alto de Editar), los tres
      * ejes se igualan a su media geometrica; el giro, la posicion y el tamano medio son los suyos. */
@@ -2180,6 +2187,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     memset(&sh, 0, sizeof sh);              /* estado limpio: el bloque fijo se deduplica por memcmp */
     sh.su = f24(S.cmd[C_TEXSCALEU]); sh.ou = f24(S.cmd[C_TEXOFFSETU]);
     sh.sv = f24(S.cmd[C_TEXSCALEV]); sh.ov = f24(S.cmd[C_TEXOFFSETV]);
+    if (!game && m->ad_anim) { sh.su = 1.0f; sh.ou = 0.0f; sh.sv = 0.25f; sh.ov = m->ad_ov; }
     sh.tw = (float)c->tex.w; sh.th = (float)c->tex.h;
     sh.ambient = (S.cmd[C_MATAMBIENT] & 0xFFFFFFu) | ((S.cmd[C_MATALPHA] & 0xFFu) << 24);
     sh.screen = 1;
@@ -2266,7 +2274,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     static uint32_t fixed_src[MAX_VERTS];            /* de qué vértice de la malla viene cada esquina */
     int fixed_mode = skinned ? 2 : 0;
     int fixed_try = fixed_mode && m->uid && passes == 1 && g_xf_prim == 2;
-    if (!skinned && m->uid && passes == 1) {
+    if (!skinned && m->uid && passes == 1 && !m->ad_anim) {
         p6m_opt_log();
         fixed_try = 1;
         if (!p6m_fixed_on()) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_flag++; }
@@ -2356,6 +2364,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 buf[3] = game || m->game_uv ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
                 buf[4] = game || m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
                 buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];
+                if (!game && m->ad_anim) { buf[3] = p[3]; buf[4] = p[4]; }
                 if (m->col) memcpy((uint8_t *)buf + 32, &m->col[i], 4);
                 vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
                 if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }

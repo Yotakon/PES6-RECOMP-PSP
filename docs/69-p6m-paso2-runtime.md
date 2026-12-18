@@ -477,3 +477,23 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   2x2, 95 colores, alfa 204): malla **cuadrada** blanca/gris semitransparente
   (`stadiums_net.h`, 0x1440 bytes = cabecera 0x40 + paleta 0x400 + indices swizzle 0x1000).
   `stadiums.c` copia el bloque en la ranura 43 del bloque 1 del 9583 minimo.
+
+## Vallas animadas, mipmaps P6M y sillas (18/12)
+
+- **Vallas del fondo animadas:** en el bloque mapa del banco PS2 (`adboard_pack`), las
+  entradas con `flag != 0` (22 paneles en Nou Camp: 11 + 11) usan la textura completa
+  256x128 y una ventana V de 0.25 que avanza una fila con `fRam005200e4` (`FUN_001897f0`:
+  +0.005 por cuadro durante 50 cuadros cada 1080, `SLES_543.62`; ~21.6 s por paso a 50 Hz).
+  `p6_import.py` (`adboard_pack_info`) escribe esos materiales con `uv_scale=(1,0.25)` y
+  `uv_offset=(0,row*0.25)` y la TEX completa; los `flag=0` siguen con recorte estatico
+  256x32. `p6mesh.c` agrupa los animados por (textura, fase) (`ad_anim`, `ad_phase`,
+  `ad_ov`), actualiza `ad_ov` por reloj en `scene_cb`; `ge.c` `mesh_draw` aplica
+  `sv=0.25, ov=ad_ov` y los saca de la ruta de buffers fijos GPU (solo ~56 tri).
+- **Mipmaps P6M en GPU:** `mesh_draw` pide `nmip=16` para mallas P6M con `uid` en GL/Vulkan;
+  `gl_texture` (`ge_vk.c`/`ge_gl.c`) genera la cadena completa con `pes6_ge_mip_chain` para
+  texturas de reemplazo (`t->repl`) y el sampler queda trilineal. Sin mipmaps, el patron
+  de sillas `0x2732` hacia moire diagonal ("estirado") y las rejas/alpha palpitan en negro
+  al alejarse la camara (extremo de la cancha). El rasterizador software no cambia.
+- **Prueba importador Nou Camp:** `p6_verify` slot 9/10 **PASS**; slot 9 = 8 texturas
+  (3 base + 256x128 animada + 4 filas 256x32), 22 materiales animados fase 0.0; harness host
+  `tmp/test_anim`: 60 mallas, 401 secciones, 7087 tri, 1 malla animada de 56 tri.

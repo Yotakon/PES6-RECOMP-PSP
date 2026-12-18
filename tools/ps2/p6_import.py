@@ -372,6 +372,51 @@ def adboard_textures(src, stadium):
     return out
 
 
+def adboard_pack_info(src, stadium):
+    """id -> (flag, row, (w, h, rgba8) textura fuente completa) del banco de vallas del estadio.
+
+    El bloque mapa trae 4 B por panel: indice de textura, fila inicial, flag, 0xFF. Con flag!=0
+    el juego desplaza la ventana vertical 0.25 (una fila) con el tiempo (FUN_001896d0/189900):
+    esos paneles usan la textura completa 256x128 y fase row*0.25; los de flag=0 son estaticos."""
+    idx = adboard_pack_index(stadium)
+    out = {}
+    if idx < 0 or idx >= len(ADBOARD_PACK):
+        return out
+    ei = ADBOARD_PACK[idx]
+    if ei < 0 or ei >= src.n:
+        return out
+    raw = src.entry(ei)
+    if len(raw) < 0x28 or raw[:4] != b"\x00\x06\x00\x00":
+        return out
+    sz = u32(raw, 4)
+    c = parse_container(raw[0x20:0x20 + sz])
+    if not c or len(c) < 2 or not c[0] or not c[1]:
+        return out
+    b0 = unwrap(c[0])
+    b1 = unwrap(c[1])
+    if not b0 or not b1:
+        return out
+    cont = parse_container(b0)
+    if not cont:
+        return out
+    texs = []
+    for sb in cont:
+        if sb and sb[:4] == b"\x94\x72\x85\x29":
+            texs.append(ps2_texture_to_rgba(sb))
+        else:
+            texs.append(None)
+    if len(b1) < 4:
+        return out
+    cnt = b1[1]
+    if cnt <= 0 or len(b1) < 4 + 4 * cnt:
+        return out
+    for k in range(cnt):
+        ti, row, flag = b1[4 + 4 * k], b1[5 + 4 * k], b1[6 + 4 * k]
+        if 0 <= ti < len(texs) and texs[ti]:
+            out[0x283c + k] = (flag, row & 3, texs[ti])
+    return out
+
+
 def shared_textures(src, stadium=None):
     """id -> (w, h, rgba8) de los bancos compartidos de 0_text.afs; si se da `stadium`
     incluye ademas los anuncios promocionales de las vallas de ese estadio."""
@@ -627,8 +672,12 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True):
     return dict(vertices=verts, indices=indices, sections=sections)
 
 
-def model_from_geom(geom, slot, texs, source=""):
-    """Geometria de estadio + texturas PS2 -> modelo canonico P6M (dict de p6m_lib)."""
+def model_from_geom(geom, slot, texs, source="", anim_phases=None):
+    """Geometria de estadio + texturas PS2 -> modelo canonico P6M (dict de p6m_lib).
+
+    anim_phases: {tid: row*0.25} de vallas animadas (flag!=0): el material lleva la textura
+    completa 256x128 con uv_scale=(1, 0.25) y uv_offset=(0, fase) para que el runtime
+    desplace la ventana V de una fila (0.25) con el tiempo."""
     mats, mat_by_tid, textures, sections = [], {}, [], []
     tex_by_content = {}
     for s in geom["sections"]:
@@ -637,6 +686,10 @@ def model_from_geom(geom, slot, texs, source=""):
         if tid_full not in mat_by_tid:
             mat = L.mat_default("tex_%x" % tid_full, tex=-1)
             mat["tex_id"] = tid
+            phase = anim_phases.get(tid) if anim_phases else None
+            if phase is not None:
+                mat["uv_scale"] = (1.0, 0.25)
+                mat["uv_offset"] = (0.0, float(phase))
             tx = texs.get(tid)
             if tx is not None:
                 w, h, rgba = tx
@@ -677,6 +730,7 @@ def import_stadiums(args):
             sys.exit("p6_import: variante %d fuera de rango (0..%d)" % (v, len(VARIANT_NAMES) - 1))
     st_list = []
     adboard_cache = {}
+    adboard_anim_cache = {}
     for v in variants:
         for s in args.stadiums:
             base = PS2_GROUP[s * 6 + v]
@@ -686,6 +740,11 @@ def import_stadiums(args):
             texs = textures_from_package(raw)
             if s not in adboard_cache:
                 adboard_cache[s] = adboard_textures(src, s)
+                anim = {}
+                for tid, (flag, row, full) in adboard_pack_info(src, s).items():
+                    if flag:
+                        anim[tid] = (row * 0.25, full)
+                adboard_anim_cache[s] = anim
             texs.update(adboard_cache[s])
             geoms = []
             if not want_slots or 8 in want_slots:
@@ -720,15 +779,15 @@ def import_stadiums(args):
             for _, geom in geoms:
                 for sec in geom["sections"]:
                     refs.add(sec["tex_id"] & 0x00FFFFFF)
-            st_list.append((s, v, texs, geoms, refs))
+            st_list.append((s, v, texs, geoms, refs, dict(adboard_anim_cache[s])))
     needed = set()
-    for _, _, texs, _, refs in st_list:
+    for _, _, texs, _, refs, _ in st_list:
         needed |= refs - set(texs)
     shared = shared_textures(src) if needed else {}
     src.close()
 
     models = []
-    for s, v, texs, geoms, refs in st_list:
+    for s, v, texs, geoms, refs, anim_map in st_list:
         all_texs = dict(shared)
         all_texs.update(texs)
         missing = sorted(t for t in refs if t not in all_texs)
@@ -737,9 +796,14 @@ def import_stadiums(args):
                 s, v, len(missing), ", ".join("%04x" % x for x in missing[:8]),
                 " ..." if len(missing) > 8 else ""))
         model_texs = {t: all_texs[t] for t in refs if t in all_texs}
+        anim_phases = {t: phase for t, (phase, full) in anim_map.items() if t in refs}
+        for t, (phase, full) in anim_map.items():
+            if t in refs:
+                model_texs[t] = full
         for slot, geom in geoms:
             source = "%s stadium=%02d variant=%d slot=%02d" % (args.source, s, v, slot)
-            model = model_from_geom(geom, slot, model_texs, source=source)
+            model = model_from_geom(geom, slot, model_texs, source=source,
+                                    anim_phases=anim_phases if slot in (9, 10) else None)
             models.append((s, v, slot, model))
     out_is_file = args.output.lower().endswith(".p6m")
     if out_is_file and len(models) != 1:

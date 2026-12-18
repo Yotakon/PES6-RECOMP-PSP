@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static int push_ptr(void ***arr, int *n, int *cap, void *p) {
     if (*n == *cap) {
@@ -135,6 +136,8 @@ typedef struct {
     uint32_t tid;       /* nombre tex_XXXX del material (informativo) */
     int blend;          /* mat.blend */
     int overlay;        /* sombra/decal con color de vertice negro y alfa */
+    int anim;           /* valla PS2 animada (uv_scale.y == 0.25, textura 256x128) */
+    float phase;        /* fila inicial (uv_offset.y) */
     uint32_t *idx;
     uint32_t n, cap;
 } group;
@@ -320,17 +323,21 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
     group *gr = NULL; int ngr = 0, capgr = 0;
     uint8_t *mat_state = NULL;            /* 0 desconocido, 1 omitido, 2 valido */
     uint32_t *mat_ti = NULL, *mat_tid = NULL;
-    uint8_t *mat_blend = NULL;
+    uint8_t *mat_blend = NULL, *mat_anim = NULL;
+    float *mat_phase = NULL;
     tex_info *ti_inf = NULL;
     if (M.nmats) {
         mat_state = (uint8_t *)calloc(M.nmats, 1);
         mat_ti = (uint32_t *)calloc(M.nmats, sizeof *mat_ti);
         mat_tid = (uint32_t *)calloc(M.nmats, sizeof *mat_tid);
         mat_blend = (uint8_t *)calloc(M.nmats, 1);
+        mat_anim = (uint8_t *)calloc(M.nmats, 1);
+        mat_phase = (float *)calloc(M.nmats, sizeof *mat_phase);
     }
     if (M.ntex) ti_inf = (tex_info *)calloc(M.ntex, sizeof *ti_inf);
-    if ((M.nmats && (!mat_state || !mat_ti || !mat_tid || !mat_blend)) || (M.ntex && !ti_inf)) {
-        free(v); free(col); free(gr); free(mat_state); free(mat_ti); free(mat_tid); free(mat_blend); free(ti_inf);
+    if ((M.nmats && (!mat_state || !mat_ti || !mat_tid || !mat_blend || !mat_anim || !mat_phase)) || (M.ntex && !ti_inf)) {
+        free(v); free(col); free(gr); free(mat_state); free(mat_ti); free(mat_tid); free(mat_blend);
+        free(mat_anim); free(mat_phase); free(ti_inf);
         p6m_model_free(&M);
         return 0;
     }
@@ -351,14 +358,20 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             mat_ti[sec->mat] = (uint32_t)ti;
             mat_tid[sec->mat] = tid;
             mat_blend[sec->mat] = mt->blend ? 1 : 0;
+            mat_anim[sec->mat] = (fabsf(mt->uv_scale[1] - 0.25f) < 1e-4f &&
+                                   M.tex[ti].h == 128) ? 1 : 0;
+            mat_phase[sec->mat] = mt->uv_offset[1];
             mat_state[sec->mat] = 2;
         }
         if (mat_state[sec->mat] != 2) continue;
         const uint32_t ti = mat_ti[sec->mat];
         const int blend = mat_blend[sec->mat];
         const int ovl = (sec->flags & 1u) ? 1 : 0;
+        const int anim = mat_anim[sec->mat];
+        const float phase = anim ? mat_phase[sec->mat] : 0.0f;
         int g = 0;
-        while (g < ngr && (gr[g].ti != ti || gr[g].blend != blend || gr[g].overlay != ovl)) g++;
+        while (g < ngr && (gr[g].ti != ti || gr[g].blend != blend || gr[g].overlay != ovl ||
+                           gr[g].anim != anim || fabsf(gr[g].phase - phase) > 1e-4f)) g++;
         if (g == ngr) {
             if (ngr == capgr) {
                 int c = capgr ? capgr * 2 : 16;
@@ -368,7 +381,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             }
             memset(&gr[ngr], 0, sizeof gr[ngr]);
             gr[ngr].ti = ti; gr[ngr].tid = mat_tid[sec->mat]; gr[ngr].blend = blend;
-            gr[ngr].overlay = ovl;
+            gr[ngr].overlay = ovl; gr[ngr].anim = anim; gr[ngr].phase = phase;
             ngr++;
         }
         group *q = &gr[g];
@@ -446,6 +459,9 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             m->blend = gr[g].blend || ti->semi || ti->line || gr[g].overlay || any_alpha;
             m->line_layer = ti->line;
             m->bilinear = 1;
+            m->ad_anim = gr[g].anim;
+            m->ad_phase = gr[g].phase;
+            m->ad_ov = gr[g].phase;
             m->sky = ((gr[g].tid & 0x00FFFFFFu) == 0x2718u) ? 1 : 0;
             int ground = 1;
             for (uint32_t q = 0; q < gr[g].n; q++) {
@@ -476,7 +492,8 @@ done:
     }
     for (int g = 0; g < ngr; g++) free(gr[g].idx);
     free(gr);
-    free(mat_state); free(mat_ti); free(mat_tid); free(mat_blend); free(ti_inf);
+    free(mat_state); free(mat_ti); free(mat_tid); free(mat_blend); free(mat_anim); free(mat_phase);
+    free(ti_inf);
     p6m_model_free(&M);
     (void)slot;
     return added;
@@ -538,6 +555,7 @@ int pes6_p6mesh_has_stadium(int stadium) {
 
 static _Atomic int g_pending = -1, g_current = -2;
 static p6mesh_set g_set;
+static double g_anim_t0;
 
 static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     (void)camera;
@@ -551,6 +569,7 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     const int key = pend < 0 ? -1 : pend * 8 + variant;
     if (key != atomic_load_explicit(&g_current, memory_order_relaxed)) {
         if (g_set.n) pes6_p6mesh_free(&g_set);
+        g_anim_t0 = 0.0;
         atomic_store_explicit(&g_current, key, memory_order_relaxed);
         if (pend >= 0) {
             if (pes6_p6mesh_load_variant(&g_set, pend, variant))
@@ -563,6 +582,22 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     const uint32_t sc = pes6_scene();
     if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_TRAINING && sc != PES6_SCENE_DEMO &&
         sc != PES6_SCENE_WIRELESS) return NULL;
+    /* Vallas promocionales animadas (flag!=0): como el PS2, cada ~21.6 s (1080 cuadros a 50 Hz)
+     * la ventana V de 0.25 avanza una fila durante ~1 s (50 cuadros) y cambia de anuncio. */
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    const double now = (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+    if (g_anim_t0 <= 0.0) g_anim_t0 = now;
+    double el = now - g_anim_t0;
+    if (el < 0.0) el = 0.0;
+    const double period = 21.6, trans = 1.0;
+    const double cyc = floor(el / period);
+    const double ph = el - cyc * period;
+    const double step = ph < trans ? ph / trans : 1.0;
+    const double off = (cyc + step) * 0.25;
+    const float anim = (float)(off - floor(off));
+    for (int i = 0; i < g_set.n; i++)
+        if (g_set.m[i].ad_anim) g_set.m[i].ad_ov = g_set.m[i].ad_phase + anim;
     if (count) *count = g_set.n;
     return g_set.m;
 }

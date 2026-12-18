@@ -1782,6 +1782,14 @@ en español y entendible para quien juega.
   redes: eran partes del estadio PSP visibles al llevar la camara al extremo. `serve_minimal`
   deja bloques 0 y 2 vacios y solo conserva el bloque 1 (0x274e, 0x274f red blanca,
   0x2750, 0x27d8). Doc `docs/69`.
+- **Vallas animadas y mipmaps P6M (18/12):** los paneles `flag!=0` del banco de vallas PS2
+  (22 en Nou Camp) usan la TEX completa 256x128 con `uv_scale=(1,0.25)` y
+  `uv_offset=(0,fase)`: `p6mesh.c` anima la ventana V una fila cada ~21.6 s (1 s de
+  transicion, como `FUN_001897f0`) y `ge.c` los saca de buffers fijos (`ad_anim`/`ad_ov`).
+  `mesh_draw` activa cadena de mips en GPU para mallas P6M (`nmip=16` sobre `t->repl` con
+  `pes6_ge_mip_chain`), eliminando el moire de las sillas `0x2732` y el parpadeo negro de
+  rejas al extremo de la cancha. `p6_verify` Nou Camp slot9/10 PASS; harness host 60 mallas/
+  7087 tri/1 malla animada 56 tri. Doc `docs/69`.
 - **Red PS2 real (18/12):** la red PSP `0x274f` es hexagonal azul/blanca; no se ve asi en el
   estadio PS2. `runtime/common/stadiums_net.h` incrusta la conversion a PSP 8 bits 64x64 de la
   `0x274f` real de PS2 (malla cuadrada blanca/gris, alfa 204, 95 colores) y `stadiums.c`

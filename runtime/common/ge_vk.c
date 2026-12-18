@@ -1784,11 +1784,16 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
     tex_hash((texture *)t);
     const uint32_t ch = t->clut_hash;
     if (t->w > 512 || t->h > 512) return 0;
-    /* Vulkan wants each level half the one above: stop at the first that is not. */
+    /* Vulkan wants each level half the one above: stop at the first that is not. Las texturas
+     * de reemplazo P6M con c->nmip>0 generan su propia cadena (hasta 1x1). */
     int levels = 1;
-    while (levels <= c->nmip && c->mip[levels - 1].w == (t->w >> levels ? t->w >> levels : 1) &&
-           c->mip[levels - 1].h == (t->h >> levels ? t->h >> levels : 1))
-        levels++;
+    if (t->repl && c->nmip > 0) {
+        while (levels < 16 && ((t->w >> levels) > 0 || (t->h >> levels) > 0)) levels++;
+    } else {
+        while (levels <= c->nmip && c->mip[levels - 1].w == (t->w >> levels ? t->w >> levels : 1) &&
+               c->mip[levels - 1].h == (t->h >> levels ? t->h >> levels : 1))
+            levels++;
+    }
 
     /* Open addressing on (address, palette, shape and replacement pointer). Las texturas P6M
      * comparten direccion/tamano/formato y solo cambian por `repl`; sin el puntero en el hash
@@ -1827,6 +1832,10 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
             if (hdbuf) { up = hdbuf; levels = mm.n; own_chain = 1; }
             else levels = 1;                         /* no chain: level 0 only, never mismatched mips */
         }
+    } else if (t->repl && levels > 1) {
+        hdbuf = pes6_ge_mip_chain(t->repl, t->w, t->h, levels, &mm);
+        if (hdbuf) { up = hdbuf; uw = mm.w[0]; uh = mm.h[0]; levels = mm.n; own_chain = 1; }
+        else levels = 1;
     } else {
         for (int y = 0; y < t->h; y++)
             for (int x = 0; x < t->w; x++) pixels[y * t->w + x] = tex_fetch(t, x, y);
