@@ -291,5 +291,9 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   stats 0 → fuerza `2.8→2`; comprueba `param_5=0x50` ignorado (PES 6 lo usaría), dirección
   `0x50`, `out[8]=8`, `out[10]=0xD0` y reacción `+5` = 2 en ambos. También prueba el ajuste
   del temporizador normal `100→100-((T/2)-(T/4))`.
-- CI `Emulador` (`refp5=1`, run pendiente de esta fase) debe mostrar
-  `[refp5test] force ... ok=1` y `[refp5test] done PASS`; se actualizará aquí con el run final.
+- Verificación CI (`Emulador`, `refp5=1`, run `50243525078`, commit `823e14b`): **PASS**:
+  `[refp5test] contact p41_p6=1 p41_p5=2 p118_p6=3 p118_p5=4 meter=1 timer=1 guard=1 ok=1`,
+  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react=1 ok=1` y
+  `[refp5test] done PASS`. Falta la prueba en partido real con mando; las acciones PES 5
+  (`0x43/…/0x8A`, `0x305/0x306`) se aplican literalmente sobre el estado PES 6 y pueden
+  requerir ajuste si alguna animación PES 6 usa IDs nuevos (`0x1B/0x91/0x8F`).
