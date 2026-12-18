@@ -42,3 +42,29 @@ debajo del jugador.
 - Pendiente: verificación visual en partido (CI/emulador o teléfono) de la estrella bajo los
   jugadores, sombra del balón y que el z-test contra el cesped oculte lo tapado por jugadores;
   si la textura simple de la PSP molesta, se puede ocultar más adelante.
+
+## Corrección de escala y coordenadas (17/12, tras probar v1.1.39-beta)
+
+- **Síntoma en dispositivo:** las sombras se movían sin lógica por toda la pantalla como manchas
+  grandes; no salían bajo los jugadores. La causa era de unidades, no de la proyección: el render
+  nativo P6M/GE trabaja en unidades de mundo (1 u ≈ 2 cm) con el campo en x ±2 693 y z ±1 746
+  (`tex_1002711` de `stadium_02_slot08.p6m`), mientras que `chara->pos` y `ball->pos` están en
+  unidades de lógica (campo x ±13 465; `2693.0625 / 13465.3125 = 0.2` exacto). Además la altura
+  real del jugador en el mundo es ~86 u (`docs/76`: bbox PS2 673 u × 0,128 = 86 u), no 650 u.
+- **Arreglo (`runtime/common/shadows.c`):** `LOGIC_TO_WORLD=0.2` para posición de jugadores y
+  balón; plantilla `SHADOW_H=86` u; ancho de anillos 4/5,5/3 u (silueta estrecha ~0.16 H);
+  balón `BALL_R=6.4` u (32 u lógica), altura de reposo 32 u lógica; brazos de los 4 focos
+  ~0,85..1,0 H (`LIGHT_DIR` en los 4 cuadrantes), factor de distancia `3300/depth` (0,8..2,3).
+  Con la cámara real las sombras quedan bajo los pies y a la escala del cuerpo (~179 px de alto
+  de jugador en el GS de 640×480 frente a brazos de ~150 px del `g033`).
+- **Ghidra (proyectos `build/ghidra_sles_r5900` y `build/ghidra_ps2_game`):** en `SLES_543.62`
+  las pasadas de capas `0x002d8bd0/0x2d8c60/0x2d8cf0/0x2d8d80` (registradas por `0x2d8f60/8fb0`)
+  usan `FUN_001ceb90` (estado base), `FUN_001cebf0` (ZTEST=ALWAYS), `FUN_001cebd0(2)` y
+  `FUN_001d3260` sobre listas de comandos ya construidas; los generadores de geometría de
+  partículas/sombras de escena (`0x18a4a0`, `0x18aec0`, `0x18db60`, etc.) escriben esas listas.
+  En `game.ovl` las llamadas a la API de dibujo (`0x1d3340`/`0x1d34d0`/`0x1d2a30`) son de
+  previsualización/menús; el pase de sombras de partido se apoya en la lista de comandos/VU1 y
+  las luces del estadio, no en una tabla de 4 direcciones accesible al runtime PSP.
+- **Prueba host:** `shadows.c` sintaxis `-Wall -Wextra` limpia; harness: 6456 vértices, 2152
+  triángulos, jugador de prueba en `(-2000,2000)` lógica → sombra world x `-478,4..-328,4`,
+  z `328,3..421,1` (alrededor de `(-400,400)`, brazos ~50 u).

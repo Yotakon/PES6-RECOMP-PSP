@@ -26,27 +26,32 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SHADOW_H        650.0f   /* altura del maniqui PS2 en unidades del juego */
-#define BALL_R          30.0f
+/* El runtime nativo trabaja en las unidades del mundo P6M/GE (1 u = 2 cm: pitch x +-2693,
+ * z +-1746, jugador ~86 u), mientras que chara->pos y ball->pos estan en unidades de logica
+ * (campo x +-13465 -> 2693 = x0.2; docs/21, docs/66, docs/78). */
+#define LOGIC_TO_WORLD  0.2f
+#define SHADOW_H        86.0f    /* altura del maniqui PS2 en unidades de mundo (~1.72 m) */
+#define BALL_R          6.4f     /* radio del balon: 32 u de logica -> 6.4 de mundo */
 #define GROUND_LIFT     (-1.5f)  /* ligeramente sobre el cesped (y negativa = arriba) */
-#define BALL_GROUND_Y   28.0f    /* radio del balon en reposo: pos.y ~ -28 */
+#define BALL_GROUND_Y   32.0f    /* pos.y de logica en reposo: -32 */
 
-/* 4 focos de estadio (desplazamiento horizontal por unidad de altura, en unidades de mundo).
- * Direcciones repartidas en los 4 cuadrantes, dos hacia +x y dos hacia -x, como las 4 copias
- * medidas en el GS de PS2 (docs/66); a altura completa dan brazos de ~130..230 u. */
+/* 4 focos de estadio (desplazamiento horizontal por unidad de altura del maniqui). En el GS
+ * de PS2 (docs/66) cada brazo mide ~0.6..1.1 veces la altura del jugador; direcciones
+ * repartidas en los 4 cuadrantes, dos hacia +x y dos hacia -x. */
 static const float LIGHT_DIR[4][2] = {
-    {  0.34f,  0.10f },
-    {  0.18f, -0.14f },
-    { -0.32f,  0.08f },
-    { -0.16f, -0.12f },
+    {  0.82f,  0.22f },
+    {  0.55f, -0.78f },
+    { -0.90f,  0.16f },
+    { -0.48f, -0.82f },
 };
 
-/* Anillos del maniqui (3 x 6 = 18 vertices): pies, torso/hombros y cabeza. El alfa es el alfa
- * PS2 base (0..128) por altura: 10 abajo, ~5 a media altura, 0 arriba. */
+/* Anillos del maniqui (3 x 6 = 18 vertices): pies, torso/hombros y cabeza. Silueta estrecha
+ * (ancho total ~0.16 de la altura) para que las 4 copias se lean como brazos y no como una
+ * mancha. El alfa es el alfa PS2 base (0..128) por altura: 10 abajo, ~5 a media altura, 0 arriba. */
 enum { RINGS = 3, SIDES = 6 };
 static const float RING_H[RINGS] = { 0.00f, 0.52f, 0.98f };
-static const float RING_W[RINGS] = { 62.0f, 104.0f, 42.0f };   /* semiancho local x (hombros) */
-static const float RING_D[RINGS] = { 34.0f, 50.0f, 34.0f };    /* semiprofundidad local z */
+static const float RING_W[RINGS] = { 4.0f, 5.5f, 3.0f };   /* semiancho local x (hombros) */
+static const float RING_D[RINGS] = { 2.5f, 3.5f, 2.5f };   /* semiprofundidad local z */
 static const float RING_A[RINGS] = { 10.0f, 5.0f, 0.0f };
 static float g_ring[RINGS][SIDES][2];                          /* elipse escalada por anillo */
 static int g_ready;
@@ -79,17 +84,18 @@ static void add_tri(pes6_ge_pt *out, int *n, int max, const float p[3][3], const
 
 static float camera_factor(const float view[12], float x, float y, float z) {
     const float depth = x * view[2] + y * view[5] + z * view[8] + view[11];
-    if (!(depth > 50.0f)) return 0.0f;          /* detras de la camara o sin vista valida */
-    float f = 4400.0f / depth;                  /* lejano (~4400) 1.0, cercano (~2000) 2.2 */
-    if (f < 0.75f) f = 0.75f;
+    if (!(depth > 20.0f)) return 0.0f;          /* detras de la camara o sin vista valida */
+    float f = 3300.0f / depth;                  /* lejano (~3300) 1.0, cercano (~1500) 2.2 */
+    if (f < 0.80f) f = 0.80f;
     if (f > 2.3f) f = 2.3f;
     return f;
 }
 
 static void player_shadow(pes6_ge_pt *out, int *n, int max, const pes6_chara *c, const float view[12]) {
-    const float px = c->pos.x, py = c->pos.y, pz = c->pos.z;
-    if (!isfinite(px) || !isfinite(py) || !isfinite(pz)) return;
-    if (fabsf(px) > 16000.0f || fabsf(pz) > 10000.0f || py > 100.0f || py < -1200.0f) return;
+    const float lx0 = c->pos.x, ly0 = c->pos.y, lz0 = c->pos.z;
+    if (!isfinite(lx0) || !isfinite(ly0) || !isfinite(lz0)) return;
+    if (fabsf(lx0) > 16000.0f || fabsf(lz0) > 10000.0f || ly0 > 100.0f || ly0 < -1200.0f) return;
+    const float px = lx0 * LOGIC_TO_WORLD, py = ly0 * LOGIC_TO_WORLD, pz = lz0 * LOGIC_TO_WORLD;
     const float factor = camera_factor(view, px, py, pz);
     if (factor <= 0.0f) return;
 
@@ -149,14 +155,16 @@ static void player_shadow(pes6_ge_pt *out, int *n, int max, const pes6_chara *c,
 /* Sombra del balon: disco de 10 lados en el suelo, 4 copias desplazadas por la altura del centro
  * sobre el radio (en reposo las 4 coinciden, como en PS2; en el aire se separan). */
 static void ball_shadow(pes6_ge_pt *out, int *n, int max, const pes6_ball *b, const float view[12]) {
-    const float bx = b->pos.x, by = b->pos.y, bz = b->pos.z;
-    if (!isfinite(bx) || !isfinite(by) || !isfinite(bz)) return;
-    if (fabsf(bx) > 16000.0f || fabsf(bz) > 10000.0f || by > 100.0f || by < -1500.0f) return;
+    const float lbx = b->pos.x, lby = b->pos.y, lbz = b->pos.z;
+    if (!isfinite(lbx) || !isfinite(lby) || !isfinite(lbz)) return;
+    if (fabsf(lbx) > 16000.0f || fabsf(lbz) > 10000.0f || lby > 100.0f || lby < -1500.0f) return;
+    const float bx = lbx * LOGIC_TO_WORLD, by = lby * LOGIC_TO_WORLD, bz = lbz * LOGIC_TO_WORLD;
     const float factor = camera_factor(view, bx, by, bz);
     if (factor <= 0.0f) return;
-    float above = -by - BALL_GROUND_Y;
+    /* altura del centro sobre el radio (en logica, como pos.y) -> unidades de mundo */
+    float above = (-lby - BALL_GROUND_Y) * LOGIC_TO_WORLD;
     if (above < 0.0f) above = 0.0f;
-    float fade = 1.0f / (1.0f + above / 900.0f);         /* suave si esta muy alto */
+    float fade = 1.0f / (1.0f + above / 180.0f);         /* suave si esta muy alto */
     const uint32_t cc = shadow_col(9.5f, factor * fade);
     if (!(cc >> 24)) return;
 

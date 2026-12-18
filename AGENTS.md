@@ -1675,3 +1675,11 @@ en español y entendible para quien juega.
   50145536300 verde: `61 mallas, 399 secciones, 7056 triangulos, 58 texturas`; orientacion
   normal correcta (sombra `0x2717` a la derecha con jugador 1 local a la izquierda); la vista
   amplia de saque es la camara de la porteria contraria, no un espejo. Doc `docs/69`.
+- **Sombras PS2 runtime: escala corregida (17/12):** la beta v1.1.39-beta mostró manchas que se
+  movían por toda la pantalla porque `shadows.c` usaba `chara->pos`/`ball->pos` en unidades de
+  lógica (campo x ±13465) como si fueran mundo P6M/GE (campo x ±2693, factor exacto 0.2) y una
+  plantilla de 650 u cuando el jugador mundo mide ~86 u. Corregido: `LOGIC_TO_WORLD=0.2`,
+  `SHADOW_H=86`, anillos estrechos 4/5,5/3 u, `BALL_R=6.4`, `LIGHT_DIR` ~0,85..1,0 H en 4
+  cuadrantes y factor `3300/depth`; harness world bbox del jugador en (-400,400) = x ±50,
+  z ±45. Documento `docs/78` actualizado con el análisis Ghidra (`0x2d8bd0..d80` capas con
+  ZTEST ALWAYS + `FUN_001d3260`; `game.ovl` 0x1d3340/1d34d0/1d2a30 en menús/previa).
