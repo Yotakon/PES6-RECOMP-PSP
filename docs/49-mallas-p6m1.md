@@ -698,3 +698,32 @@ Dos causas del pelo pobre/apagado en las previas (aspecto de mechones sueltos y 
   `valderrama_down8_vs_down12.png` actualizada.
 - La raya rosa/amarilla del cuello sigue siendo del mod original (franja de color del atlas del
   pelo, malla 0; aparece igual en la captura del autor `2022-05-29_19-15-066.png`).
+
+## Importacion por defecto PES 2021 -> P6M (18/12/2026)
+
+Desde ahora, la importacion por defecto (de momento) de un modelo de cara PES 2021 a P6M es
+el importador completo `tools/cara/pes2021_a_p6m.py` (llama a `ftex_png.py` y
+`fmdl_cabeza.py` con los valores por defecto ya fijados):
+
+```bash
+python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m
+python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p6m
+# opcional: --down 12, --pelo-atest N, --sin-corte, --corte-y Y, --sin-pelo, --offset ...
+```
+
+- Busca recursivamente `face_high.fmdl`, `hair_high.fmdl`, `face_bsm_alp.ftex` y
+  `hair_parts_bsm_alp.ftex` (si hay 2019 y 2021 elige `/2021/`; admite `--face`, `--hair`,
+  `--piel-ftex`, `--pelo-ftex`, `--piel-png`, `--pelo-png`), decodifica los FTEX (DXT5 y BC7)
+  en temporal y genera el P6M.
+- **Defaults de la importacion**: todo PES 2021 tal cual (pieza 2 + pieza 0 completa, ovalo
+  de la cuenca incluido; 4 mallas de pelo; sin ojos sinteticos); piel a 512, pelo a 1024 con
+  material alpha-test GEQUAL 64 (`--pelo-atest`, `blend=0`); corte al cuello replicando el
+  borde de Nico Paz (curva exacta, sin tapa); ajuste canonico 1/16 + escala Y PSP sobre
+  `t1_16` con `ox=0.7`, `oz=1.0`, `--down 8` (o `--down 12`); fusion opcional con el cuerpo
+  (`--cuerpo`, hueso `t1_16`).
+- Prueba real con el mod de Valderrama (`build/valderrama2021/valderema by ALIREZA`, elige
+  2021): `tmp/auto_cabeza.p6m` 9 155 v / 12 249 tri y `tmp/auto_cuerpo.p6m` (con
+  `tmp/shirt_tucked.p6m`) 10 740 v / 13 938 tri, ambos FULL PASS (1 aviso de degenerados del
+  pelo), identicos a la salida manual; pelo 1024, P6M fusionado 5,93 MB.
+- `fmdl_face.py`, `fmdl_pelo.py` y `fmdl_cabeza.py` siguen disponibles para piezas sueltas
+  y pruebas; sus cabeceras remiten a este importador por defecto.

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Cara de PES 2021 (FMDL) -> modelo P6M para el port, sin pecho ni cuello.
 
+Para la importacion por defecto de un modelo PES 2021 completo (cara+cuello+pelo, corte de
+Nico Paz, pelo a 1024 y alpha-test) usar fmdl_cabeza.py o pes2021_a_p6m.py; este script
+queda para piezas sueltas y pruebas (p.ej. solo cara, sin recorte o sin pelo).
+
 Junta las piezas de la cara que van rigidas al hueso de la cabeza y descarta la malla 0
 (pecho/cuello), salvo su pieza de fondo de cuenca, que es la que tapa el recorte del pomulo.
 Corta por un plano bajo el menton con interpolacion de UV, relaja el anillo del corte y lo

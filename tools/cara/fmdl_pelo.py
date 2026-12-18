@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Pelo de PES 2021 (hair_high.fmdl) -> modelo P6M para el port.
 
+Para la importacion por defecto de un modelo PES 2021 completo usar fmdl_cabeza.py o
+pes2021_a_p6m.py (pelo 1024, alpha-test GEQUAL 64, junto a cara+cuello); este script queda
+para pruebas del pelo suelto.
+
 Junta las cuatro mallas del FMDL del pelo (materiales 0-3, un solo atlas difuso) y escribe
 P6M con sus UV; si se pasa --atlas (hair_parts_bsm_alp.ftex -> PNG, ver ftex_png.py) lo embebe
 como TEX. Ya no se escribe P6M1 ni un PNG aparte.

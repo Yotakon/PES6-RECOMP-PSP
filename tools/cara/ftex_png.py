@@ -16,6 +16,7 @@ Uso tipico con un mod de cara PES 2021:
   ftex_png.py .../face_bsm_alp.ftex cara.png
   ftex_png.py .../eye_sclera_bsm.ftex ojos.png        # BC7: antes salia ruido
   ftex_png.py .../hair_parts_bsm_alp.ftex pelo.png
+  # pes2021_a_p6m.py ya lo llama automaticamente para importar un mod PES 2021 -> P6M
 
 Necesita numpy solo para el flujo DXT5; Pillow para decodificar ambos formatos.
 """
