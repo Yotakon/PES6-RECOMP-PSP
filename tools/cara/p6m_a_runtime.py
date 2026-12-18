@@ -109,17 +109,40 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y):
         mat["tex"] = 0
     else:
         mat["tex"] = -1
+    # morphs: los canales gesture_* del P6M de entrada se filtran a los vertices de esta
+    # cara/pelo y sus deltas pasan de espacio del cuerpo al de la cara del juego.
+    morphs_out = []
+    if nombre == "cara" and m.get("morphs"):
+        for c in m["morphs"]:
+            vi = c.get("vidx", []) or []
+            dv = np.asarray(c.get("dv", []), float).reshape(-1, 3)
+            if len(vi) == 0 or len(vi) != len(dv):
+                continue
+            nvi, ndv = [], []
+            for k, v in enumerate(vi):
+                nv = used.get(int(v))
+                if nv is None:
+                    continue
+                db = dv[k]
+                # x_rt=-Bz*16, y_rt=(bind_y-By)*16, z_rt=Bx*16
+                nvi.append(nv)
+                ndv.extend((-db[2] * 16.0, -db[1] * 16.0, db[0] * 16.0))
+            if nvi:
+                morphs_out.append(dict(name=str(c.get("name", "gesture_%d" % len(morphs_out))),
+                                       count=len(nvi), flags=P6M.MORPH_POS, weight=0.0,
+                                       vidx=nvi, dv=[float(x) for x in ndv]))
     verts = [(tuple(P[k]), tuple(N[k]), tuple(uv_in[k]), (255, 255, 255, 255),
               (0, 0, 0, 0), (0, 0, 0, 0)) for k in range(len(P))]
     model = dict(vertices=verts, indices=[int(x) for x in I.ravel()],
                  sections=[P6M.section_default(node=node, cat=0, mat=0,
                                                first_index=0, index_count=int(I.size))],
-                 materials=mats_out, textures=tex_out, bones=[], anims=[], morphs=[],
+                 materials=mats_out, textures=tex_out, bones=[], anims=[], morphs=morphs_out,
                  profile=P6M.PROFILE_SIMPLE, source="%s:%s" % (source, nombre))
     blob = P6M.write_p6m(salida, model)
-    print("%s: %d vertices, %d triangulos, 1 material (%s), %d textura(s) %s, %d B" % (
+    print("%s: %d vertices, %d triangulos, 1 material (%s), %d textura(s) %s, %d morph(s), %d B" % (
         salida, len(P), len(I), mat["name"], len(tex_out),
-        ("%dx%d" % (tex_out[0]["w"], tex_out[0]["h"])) if tex_out else "(sin textura)", len(blob)))
+        ("%dx%d" % (tex_out[0]["w"], tex_out[0]["h"])) if tex_out else "(sin textura)",
+        len(morphs_out), len(blob)))
     print("  bbox cara-juego: x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % (
         P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max(), P[:, 2].min(), P[:, 2].max()))
     return model

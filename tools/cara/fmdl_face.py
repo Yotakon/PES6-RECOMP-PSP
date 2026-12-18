@@ -108,6 +108,85 @@ def materiales(path):
     return nombres
 
 
+def rig(path):
+    """Esqueleto y pesos de skinning del FMDL (PES 2021).
+
+    Devuelve (bones, weights):
+      bones: lista de dict(name, parent, pivot) con pivot global (x,y,z) en coordenadas
+             crudas del FMDL (las mismas de fmdl()[k][0]);
+      weights: lista por malla (mismo orden que fmdl()) de arrays (nv, nbones) float32,
+               pesos normalizados a 1 (suma de los 4 slots uint8/255 de boneMapping).
+    Los indices de hueso por vertice son indices globales del bloque de huesos (via
+    boneGroups); no se pierde ningun slot valido > 0."""
+    d = open(path, "rb").read()
+    desc = struct.unpack_from("<Q", d, 8)[0]
+    n0, n1, o0, _l0, o1 = struct.unpack_from("<IIIII", d, 32)
+    S, B1 = {}, {}
+    for i in range(n0):
+        t, c, o = struct.unpack_from("<HHI", d, desc + 8 * i)
+        S[t] = (c, o0 + o)
+    for i in range(n1):
+        t, o, l = struct.unpack_from("<III", d, desc + 8 * n0 + 12 * i)
+        B1[t] = (o1 + o, l)
+    strings = []
+    if 12 in S:
+        for i in range(S[12][0]):
+            bid, length, off = struct.unpack_from("<HHI", d, S[12][1] + 8 * i)
+            bo, _bl = B1[bid]
+            strings.append(d[bo + off: bo + off + length].decode("utf-8", "replace"))
+    bones = []
+    if 0 in S:
+        for i in range(S[0][0]):
+            base = S[0][1] + 48 * i
+            name_id, parent_id = struct.unpack_from("<Hh", d, base)
+            px, py, pz = struct.unpack_from("<3f", d, base + 32)   # globalPosition xyz
+            nm = strings[name_id] if name_id < len(strings) else "bone_%d" % i
+            par = bones[parent_id]["name"] if 0 <= parent_id < len(bones) else None
+            bones.append(dict(name=nm, parent=par, pivot=np.array([px, py, pz], np.float32)))
+    nb = len(bones)
+    groups = []
+    if 5 in S:
+        for i in range(S[5][0]):
+            base = S[5][1] + 68 * i
+            cnt = struct.unpack_from("<H", d, base + 2)[0]
+            cnt = min(cnt, 32)
+            groups.append(list(struct.unpack_from("<%dH" % cnt, d, base + 4)) if cnt else [])
+    buf = B1[2][0] if 2 in B1 else 0
+    bo = [struct.unpack_from("<III", d, S[14][1] + 16 * i) for i in range(S[14][0])] if 14 in S else []
+    weights = []
+    for k in range(S[3][0]):
+        p = S[3][1] + 48 * k
+        nv = struct.unpack_from("<H", d, p + 10)[0]
+        bg_id = struct.unpack_from("<H", d, p + 6)[0]
+        bg = groups[bg_id] if bg_id < len(groups) else []
+        nm, nvf, _, _, fm, fv = struct.unpack_from("<4B2H", d, S[9][1] + 8 * k)
+        ws = ind = None
+        for j in range(nm):
+            bi, cnt, stride, typ, off = struct.unpack_from("<4BI", d, S[10][1] + 8 * (fm + j))
+            for q in range(cnt):
+                use, dt, vo = struct.unpack_from("<BBH", d, S[11][1] + 4 * fv)
+                fv += 1
+                base = buf + bo[bi][2] + off + vo
+                if use == 1:
+                    ws = np.frombuffer(d, "<u1", 4 * nv, base).reshape(nv, 4) if stride == 4 else \
+                         np.array([np.frombuffer(d, "<u1", 4, base + stride * v) for v in range(nv)], np.uint8)
+                elif use == 7:
+                    ind = np.frombuffer(d, "<u1", 4 * nv, base).reshape(nv, 4) if stride == 4 else \
+                          np.array([np.frombuffer(d, "<u1", 4, base + stride * v) for v in range(nv)], np.uint8)
+        W = np.zeros((nv, nb), np.float32)
+        if ws is not None and ind is not None and bg:
+            for v in range(nv):
+                for s in range(4):
+                    w = ws[v, s]
+                    if not w:
+                        continue
+                    bi = int(ind[v, s])
+                    if bi < len(bg) and bg[bi] < nb:
+                        W[v, bg[bi]] += w / 255.0
+        weights.append(W)
+    return bones, weights
+
+
 def transforma(P):
     """FMDL (x lateral, y arriba, z delante) -> cara del juego (x delante, y arriba, z lateral)."""
     return np.c_[P[:, 2], P[:, 1], P[:, 0]] * ESCALA + np.array(CENTRO, float)

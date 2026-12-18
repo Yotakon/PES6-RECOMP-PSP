@@ -896,3 +896,34 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   extrae solo posiciones/UV de la pose de reposo y descarta huesos, pesos y rig. No se
   inventan morphs: para que la cara se deforme habria que exportar el rig del FMDL
   (huesos+pesos) o un rig equivalente derivado de el.
+
+## Morphs de los 15 gestos desde el rig del FMDL (18/12/2026)
+
+- **Rig del FMDL parseado en repo:** `tools/cara/fmdl_face.py` `rig(path)` lee huesos (nombre,
+  padre, pivot global del bloque 0), boneGroups (bloque 5) y los pesos de skinning
+  `boneWeights`/`boneIndices` de cada malla (suman 1; comprobado identico a FmdlFile en las 7
+  mallas de `face_high.fmdl`, 38 huesos). El importador ya no descarta el rig: lo usa para
+  hornear los gestos.
+- **`tools/cara/morph_rig.py` + `gestos_pes6.json`:** cada uno de los 15 gestos del juego
+  (`gesture_0..14`) se convierte en traslaciones de los huesos de control del FMDL (boca:
+  `skf_jaw`, `skf_lip_{t,b}_{l,c,r}`, `skf_lip_s_{l,r}`, `skf_lip_volume`, `skf_doublechin`,
+  `skf_cheek_s_*`, `skf_nasolabialfold_t_*`; ojos/parpados: `skf_eyelid_{t,b}_{l,r}`,
+  `skf_orbicularisoculi_b_*`, `skf_cheek_*`; cejas: `skf_brow_{i,o}_{l,r}`, `skf_glabella`;
+  nariz: `skf_nose*`). Los deltas por vertice se obtienen por LBS con los pesos del propio
+  FMDL (solo cabeza y el parche de ojo de 58 v; cuello/pecho y cuero cabelludo no se mueven).
+  La direccion/amplitud de cada gesto se mide en una cara de referencia PES 6 PC (mismos 15
+  indices que PSP/PS2/PC) por regiones de la cara y se normaliza por la altura; la tabla se
+  regenera con `morph_rig.py tabla CARA_PC.bin SALIDA.json` y se consulta con `ver`.
+- **`fmdl_cabeza.py` / `p6m_a_runtime.py`:** por defecto `fmdl_cabeza.py` hornea los 15
+  canales `MORPH` (flag POS, `gesture_N`) en la seccion de piel y `p6m_a_runtime.py` los
+  filtra a los vertices de la cara y convierte sus deltas al espacio de cara del juego
+  (`x_rt=-Bz*16`, `y_rt=-By*16`, `z_rt=Bx*16`); el pelo sale sin morphs. `--sin-morphs` lo
+  apaga. El ojo de 2021 es un parche de piel de 58 v pesado a parpados/orbicularis (no un
+  globo aparte): G8 (parpadeo/mirada del original) mueve la zona de parpados con esos huesos.
+- **Modelos y prueba host:** `tmp/val_cabeza.p6m` 6 316 v / 8 876 tri, 15 morphs, PASS full;
+  `assets/faces/1475.p6m` 2 366 v / 4 420 tri, 15 morphs (`gesture_0` max delta 132.94 u),
+  PASS simple; `assets/hair/1475.p6m` 3 672 v / 4 182 tri sin morphs. Cargador host
+  (`mesh.c`, `test_mesh_morph`): cara `morph=yes`, pelo `morph=no`. El runtime ya aplicaba
+  `m->morph` con los pesos de `model_morph` (la APK 1.1.44 no necesita recompilarse; basta
+  el asset nuevo). Previa de los 12 estados en
+  `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.

@@ -22,6 +22,10 @@ deformar la cara:
       * mallas 2/3 (fox_goggle_frame_mat): anillo/choker del cuello (plantilla de gafas
         reutilizada por el mod); se eliminan, no se importan.
     Se descartan tambien los triangulos de area nula de plantilla (tarjetas muertas).
+    Con el rig del FMDL (huesos de control facial + pesos de todos los vertices) se hornean
+    los 15 gestos del juego (gesture_0..14, MORPH del P6M) como traslaciones de los huesos
+    de boca/parpados/cejas con la amplitud de los gestos originales de PES 6 (morph_rig.py,
+    gestos_pes6.json); el juego los aplica con sus pesos (model_morph). --sin-morphs lo apaga.
 Las texturas se embeben tal cual (piel hasta 1024 para el detalle fino del ojo pintado,
 pelo hasta 1024 para que el recorte alfa de los mechones sea preciso); no hay ojos
 inventados.
@@ -62,6 +66,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fmdl_face as F  # noqa: E402
+import morph_rig as MR  # noqa: E402
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
 import p6m_lib as P6M  # noqa: E402
 
@@ -419,6 +424,9 @@ def main():
     ap.add_argument("--sin-oclusion", action="store_true", help="no incluir la pieza 6 (oclusion)")
     ap.add_argument("--sin-pelo", action="store_true", help="no incluir las mallas del pelo")
     ap.add_argument("--sin-cuello", action="store_true", help="no incluir la pieza 0 (solo la pieza 2)")
+    ap.add_argument("--sin-morphs", action="store_true",
+                    help="no hornear los 15 gestos del juego (boca/ojos/cejas) desde el rig del FMDL")
+    ap.add_argument("--morph-tabla", help="JSON de gestos PES 6 a usar (por defecto gestos_pes6.json)")
     ap.add_argument("--pelo-atest", type=int, default=64,
                     help="umbral de alfa (0..255, GEQUAL) del material del pelo para el recorte "
                          "alpha-test (por defecto 64; mas alto corta mas mechones)")
@@ -443,6 +451,9 @@ def main():
     a = ap.parse_args()
 
     M = F.fmdl(a.cara)
+    rig_bones, rig_weights = ([], [])
+    if not a.sin_morphs:
+        rig_bones, rig_weights = F.rig(a.cara)
     P2 = F.transforma(M[2][0])
     U2 = np.asarray(M[2][1], float)
     I2 = np.asarray(M[2][2], np.uint32)
@@ -450,6 +461,9 @@ def main():
     s_alinea = (222.0 + 1320.0) / (crown - chin) if crown > chin else 1.0
     sy = s_alinea / 16.0                      # menton/ coronilla PSP: 1542 unidades
     piezas = [["cara", P2, U2, I2, "piel"]]
+    pesos_pza = {}
+    if not a.sin_morphs and rig_weights:
+        pesos_pza["cara"] = (rig_weights[2], None)          # todos los vertices activos
 
     if not a.sin_cuello:
         P0 = F.transforma(M[0][0])
@@ -458,6 +472,13 @@ def main():
         comps = F.componentes(P0, T0)
         print("pieza 0: %d componentes (cuello/pecho + ovalo del ojo), %d tri" % (len(comps), len(T0)))
         piezas.append(["pieza0", P0, U0, T0, "piel"])
+        if not a.sin_morphs and rig_weights:
+            # pieza 0 = cuello/pecho (no se mueve con gestos) + parche de ojo (58 v, huesos
+            # de parpado/orbicularis): solo se anima el componente pequeno.
+            mk = np.zeros(len(P0), bool)
+            if comps:
+                mk[np.array(min(comps, key=len), int)] = True
+            pesos_pza["pieza0"] = (rig_weights[0], mk)
 
     if not a.sin_detalles:
         # eyeline (piezas 1 y 3): linea humeda de los parpados; su material original usa un
@@ -544,6 +565,7 @@ def main():
         corte_curva = lambda P: P[:, 1] - y_corte_nico(P[:, 2])
 
     todas = []
+    W_morph = {}
     for nombre, P, U, I, tipo in piezas:
         if len(I) == 0:
             continue
@@ -570,7 +592,12 @@ def main():
             Q, U, J, fuera = recorta(Q, U, J, yc=a.corte_y)
             if fuera:
                 print("%s: %d triangulos bajo y=%.1f fuera" % (nombre, fuera, a.corte_y))
+        usados = np.unique(np.asarray(J, np.uint32).ravel()) if len(J) else np.zeros(0, np.int64)
         Q, U, J = compacta(Q, U, J)
+        if nombre in pesos_pza:
+            Wp, mkp = pesos_pza[nombre]
+            actp = np.ones(len(Wp), bool) if mkp is None else mkp
+            W_morph[nombre] = (Wp[usados], actp[usados])
         todas.append([nombre, Q, U, J, tipo])
 
     # solo en el modo legado --corte-nico: borde del corte alineado con el aro del cuerpo
@@ -665,6 +692,53 @@ def main():
             return None
         return np.vstack(Vs), np.vstack(Us), np.vstack(Is), np.vstack(Ns)
 
+    def canales_morph():
+        """15 gestos P6M (gesture_0..14) de la seccion de piel, en espacio del cuerpo."""
+        if a.sin_morphs or not rig_bones or not W_morph:
+            return [], 0
+        Qc = next((p[1] for p in todas if p[0] == "cara"), None)
+        if Qc is None or len(Qc) == 0:
+            return [], 0
+        altura = float(Qc[:, 1].max() - Qc[:, 1].min()) * 16.0
+        if altura <= 0:
+            return [], 0
+        tabla = MR.carga_tabla(a.morph_tabla) if a.morph_tabla else MR.carga_tabla()
+        T = MR.translaciones(altura, tabla)
+        bnames = [b["name"] for b in rig_bones]
+        nb = len(bnames)
+        Tmat = np.zeros((nb, 15, 3), float)
+        for bone, vec in T.items():
+            if bone in bnames:
+                Tmat[bnames.index(bone)] = vec
+        Ws, acts = [], []
+        for nombre, Q, U, J, tipo in todas:
+            if tipo != "piel":
+                continue
+            if nombre in W_morph:
+                Wp, actp = W_morph[nombre]
+                Ws.append(Wp); acts.append(actp)
+            else:
+                Ws.append(np.zeros((len(Q), nb), np.float32)); acts.append(np.zeros(len(Q), bool))
+        if not Ws:
+            return [], 0
+        Wt = np.vstack(Ws); act = np.concatenate(acts)
+        Drt = (Wt * act[:, None]) @ Tmat.reshape(nb, -1)
+        Drt = Drt.reshape(len(Wt), 15, 3)
+        # espacio de cara (x delante, y abajo, z lateral) -> cuerpo:
+        # x_rt=-Bz*16, y_rt=(bind_y-By)*16, z_rt=Bx*16
+        Dbody = np.stack([Drt[:, :, 2] / 16.0, -Drt[:, :, 1] / 16.0, -Drt[:, :, 0] / 16.0], axis=2)
+        chans = []
+        for g in range(15):
+            D = Dbody[:, g, :]
+            nz = np.where(np.abs(D).sum(1) > 1e-5)[0]
+            if len(nz) == 0:
+                continue
+            chans.append(dict(name="gesture_%d" % g, count=int(len(nz)),
+                              flags=P6M.MORPH_POS, weight=0.0,
+                              vidx=[int(v) for v in nz],
+                              dv=[float(c) for v in nz for c in D[v]]))
+        return chans, len(Wt)
+
     nmat0 = len(body.get("materials", [])) if body is not None else 0
     nodos = {"piel": 0x9001, "pelo": 0x9002, "pestanas": 0x9003, "eyeline": 0x9004,
              "oclusion": 0x9005}
@@ -675,6 +749,12 @@ def main():
         b = bloque(tipo)
         if b is not None:
             bloques.append((b, nmat0 + mat_local[tipo], node))
+
+    chans_morph, nv_piel = canales_morph()
+    base_piel = (len(body["vertices"]) if body is not None else 0) if "piel" in mat_local else -1
+    if base_piel >= 0 and chans_morph:
+        for c in chans_morph:
+            c["vidx"] = [int(v) + base_piel for v in c["vidx"]]
 
     if body is not None:
         model = body
@@ -722,7 +802,12 @@ def main():
                      profile=P6M.PROFILE_FULL if len(sections) > 1 else P6M.PROFILE_SIMPLE,
                      source=os.path.basename(a.salida))
 
+    if chans_morph:
+        model["morphs"] = list(model.get("morphs", [])) + chans_morph
     blob = P6M.write_p6m(a.salida, model)
+    if chans_morph:
+        print("morphs: %d gestos (boca/ojos/cejas) desde el rig del FMDL, %d v de piel" % (
+            len(chans_morph), nv_piel))
     print("%s: %d vertices, %d triangulos, %d secciones, %d material(es), %d textura(s), %d B" % (
         a.salida, len(model["vertices"]), len(model["indices"]) // 3, len(model["sections"]),
         len(model["materials"]), len(model["textures"]), len(blob)))

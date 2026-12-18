@@ -559,3 +559,16 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   con GEQUAL 64), se dibuja en **un solo pase** y se respeta ese umbral. El doble pase
   (`0xE0` y `0x04`+blend) solo se aplica al pelo heredado con `atest_ref == 0` (P6M1/mods),
   que era para quien se escribio y sobreescribia el 64 del pelo P6M.
+
+### Gestos del juego en la cara PES 2021: 15 morphs desde el rig (18/12/2026)
+
+- `mesh.c` ya cargaba `m->morph` desde `P6M MORPH` y `faces.c` pasaba `g.morph = m->morph`;
+  el `ge.c` (un solo pase con `atest_ref` propio para el pelo) aplica los 15 pesos de
+  `model_morph` a las mallas de cara con morphs. No hay cambio de runtime pendiente.
+- `assets/faces/1475.p6m` se regenero con los 15 gestos (`gesture_0..14`, ancho 15, max
+  delta 132.94 u en G0 boca) horneados por `fmdl_cabeza.py` + `p6m_a_runtime.py` desde los
+  huesos/pesos del FMDL (`morph_rig.py`, `gestos_pes6.json`). La boca (G0-7,14), ojos/
+  parpados (G8 cara de parpados y G9-13 orbicularis/brow) y cejas (G9-13) se mueven con los
+  pesos que envia el juego; la cabeza ya sigue la matriz del nodo del juego al dibujarse en
+  su primitiva. Cargado en host: cara `morph=yes max=132.94`, pelo `morph=NO`.
+- Previa con los gestos: `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.
