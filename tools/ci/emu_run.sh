@@ -4,6 +4,8 @@
 # Uso: emu_run.sh "<factores>" <segundos de espera> <intervalo de captura>
 set -u
 CAMS=${1:-1.3}; WAIT=${2:-420}; STEP=${3:-30}
+# Fase 5: tras el self-test el partido real necesita frames de juego para que aparezca el contacto.
+if [ "${REF_PES5:-}" = "1" ] && [ "$WAIT" -lt 840 ]; then WAIT=840; fi
 PKG=com.pes6port; D=/storage/emulated/0/PES6Recomp   # la raiz de la app con permiso de almacenamiento (pick_root)
 cd "$(dirname "$0")/../.."
 sed '$d' tools/club_match.sh > /tmp/cm.sh
