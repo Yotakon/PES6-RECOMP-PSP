@@ -152,6 +152,27 @@ static uint8_t *make_zblock(const uint8_t *src, size_t srclen, size_t *out_len) 
     return b;
 }
 
+/* La red de porteria de la PSP (textura 0x274f, ranura 43 del bloque 1) trae filas azules y
+ * blancas (hexagonal); el estadio PS2 usa red blanca/gris. Se pasa la paleta RGBA a blanco
+ * uniforme conservando el alfa: la textura es de 8 bits (cabecera PSP 0x40 + paleta 256*4). */
+static void whiten_net_texture(uint8_t *sub, size_t sub_len, uint32_t slot) {
+    if (!sub || sub_len < 8 + 4 * ((size_t)slot + 1)) return;
+    const uint32_t n = le32(sub);
+    if (slot >= n) return;
+    const uint32_t off = le32(sub + 8 + 4 * slot);
+    if (!off || (size_t)off + 0x440u > sub_len) return;
+    uint8_t *t = sub + off;
+    if (le32(t) != 0x29857294u) return;
+    const uint32_t wh = le32(t + 0x14), w = wh & 0xFFFFu, h = wh >> 16;
+    if (!w || !h || le32(t + 8) != 0x440u + w * h) return;
+    uint8_t *pal = t + 0x40;
+    for (int i = 0; i < 256; i++) {
+        uint8_t *q = pal + i * 4;
+        if (q[3]) { q[0] = q[1] = q[2] = 220; }
+        else { q[0] = q[1] = q[2] = 0; }
+    }
+}
+
 /* Prepara un 9583 minimo para los estadios nativos P6M: los bloques 0/1/2 (texturas y modelos de la
  * PSP, ~710 KB descomprimidos) van con el mismo numero de ranuras pero todas vacias, de modo que el
  * juego no carga ni dibuja el estadio por defecto; se conservan los bloques 3 y 4 (parametros de
@@ -187,6 +208,7 @@ static int serve_minimal(void) {
     if (boff[0] < boff[1] && boff[1] < boff[2] && boff[2] < boff[3]) {
         sub0 = make_keep_sub(12, orig + 0x20 + boff[0], (size_t)(boff[1] - boff[0]), keep0, 1, &s0);
         sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 4, &s1);
+        if (sub1) whiten_net_texture(sub1, s1, 43);
         sub2 = make_keep_sub(27, orig + 0x20 + boff[2], (size_t)(boff[3] - boff[2]), keep2, 2, &s2);
     }
     if (!sub0) sub0 = make_empty_sub(12, &s0);

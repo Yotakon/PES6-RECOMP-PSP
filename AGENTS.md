@@ -1772,6 +1772,9 @@ en español y entendible para quien juega.
   escena); `xf_block_new` modo 1 solo compara 236..252 floats. `emulador.yml` admite input
   `graficos` (`gl|vk`). CI `50252232015` (GL, `e5aab3e`, lluvia): 66 mallas/7256 tri, escena
   8 a 29-30 fps y capturas `t0160`/`t0180` correctas sin frames oscuros. Doc `docs/69`.
+- **Red de porteria blanca (18/12):** el 9583 minimo conservaba la textura PSP `0x274f`
+  (ranura 43 bloque 1) azul/blanca; `stadiums.c` `whiten_net_texture()` pone su paleta RGBA
+  a blanco uniforme `(220,220,220)` conservando alfa (ala 0 a negro). Doc `docs/69`.
 - **Vallas PS2 con anuncios promocionales reales (18/12):** las vallas base+10 referencian
   los ids `0x283c..0x286a`, que el juego crea desde el banco `0x398e90` (tabla de 25
   entradas; `FUN_002d2f90` por estadio; defecto indice 0x11 -> entrada 6924): bloque 0 =

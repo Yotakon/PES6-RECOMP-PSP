@@ -385,3 +385,13 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   promocionales y el harness host carga estadio 2 v0 = 59 mallas / 356 secciones / 7087
   tri con los anuncios reales. Los 36 P6M nuevos se copiaron a
   `/storage/emulated/0/PES6Recomp/assets/stadiums/` (slot09 SHA-256 empieza `1bc047cd`).
+
+## Red de porteria blanca/gris (18/12)
+
+- **Sintoma:** la red del estadio salia blanco/azul (patron hexagonal azul de la textura PSP
+  `0x274f`, ranura 43 del bloque 1 del 9583 minimo). El estadio PS2 usa red blanca/gris.
+- **Arreglo (`stadiums.c`):** `whiten_net_texture()` sobre el bloque 1 construido por
+  `make_keep_sub()`: localiza la ranura 43, comprueba cabecera PSP (`0x29857294`, 8 bits) y
+  pone la paleta RGBA a blanco uniforme `(220,220,220)` conservando el alfa (entradas con
+  alfa 0 a negro). El resto de texturas conservadas (0x2716 modelos 24/25, 0x274e, 0x2750,
+  0x27d8) no cambian.
