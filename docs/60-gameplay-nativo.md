@@ -328,3 +328,5 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
     reconstruir la transición a acción `0x14` desde los llamadores PES 6 (Fase 2).
   - Tabla de IDs de animación/acción PES 5→PES 6 (Fase 4).
   - `contact_dist2` y `param_5`/timer: pruebas adicionales y partido real.
+- Verificación Fase 0 (`Emulador`, `refp5=1`, run `50250929140`, commit `420dfc2`): **PASS**:
+  `[refp5test] contact ... ok=1`, `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 ok=1` y `[refp5test] done PASS`.
