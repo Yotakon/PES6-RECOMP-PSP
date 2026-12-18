@@ -483,24 +483,30 @@ tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
   `0x8A`, además de `0x10`/`0x14`/`0x01`/`0x04`. El dispatcher PES 6 `08EEA348` usa los
   mismos valores numéricos (`C`/`0x0F`, `D`/`\r`, `\f`, `0x10`, `0x14`, `0x1B`…). El
   barrido Ghidra de comparaciones de `+0x42` (PES 5) y `+0x16` (PES 6) muestra que PES 5
-  usa `0x37` en varios handlers, pero en PES 6 no hay ningún caso `0x37` ni en el
-  dispatcher `08EEA348` ni en comparaciones directas de `+0x16` (`action_cmp.tsv`):
-  `0x37` no tiene equivalente en el namespace PES 6.
+  usa `0x37` en varios handlers. En `game.ovl` PES 6, el barrido de funciones con acceso
+  a `+0x16` y escalar `0x37` (`action37_funcs.tsv`, 36 funciones) y el volcado de
+  contexto de las 36 apariciones (`action37_context.txt`, Ghidra `DumpList.py`) muestra
+  que `0x37` se usa como argumento de helpers/motion (`li a1,0x37` antes de `0x08DA1550`),
+  comparación de motion en `08D4EA40` o valor de `+0x18`, nunca como estado/acción `+0x16`;
+  el dispatcher `08EEA348` no tiene caso `0x37`. No hay evidencia de renumeración PES 5→PES 6.
 - **Animación/motion (`anim+0x30`)**: el par de funciones Ghidra PES 5 `008E9A30` y PES 6
   `08D4EA40` tiene el mismo `switch` en el mismo orden y con la misma agrupación de casos:
   `0x306/0x233/0x18F/0x203/0x308/0x30A/0x1C1`, `0x30B/0x309/0x305`, `0x307`,
   `0x2D5/0x2D6/0x2D7/0x2DD/0x2DE`, `0x2DA/0x2D9`, `0x2DC/0x2DB`, `0x2D8`; solo PES 5
-  tiene el caso extra `0x2DF` (PES 6 no lo tiene en `imm_motion2.tsv`). Los dos
-  resolvedores comparten también `0x2D5/0x2D6/0x2D9/0x2DA/0x2DD/0x2DE` y
-  `0x397/0x398/0x185/0x39D`. Por tanto los motion IDs son un espacio numérico común
-  (no hay renumeración): la diferencia entre las listas de ambos resolvedores es lógica
-  de juego, no traducción de IDs. `0x2DF` no tiene equivalente PES 6.
+  tiene el caso extra `0x2DF` (PES 6: 0 coincidencias de `0x2DF` en `FindImmRefs` sobre
+  `game.ovl`, `imm_motion2.tsv`). Los dos resolvedores comparten también
+  `0x2D5/0x2D6/0x2D9/0x2DA/0x2DD/0x2DE` y `0x397/0x398/0x185/0x39D`. Por tanto los
+  motion IDs son un espacio numérico común (no hay renumeración): la diferencia entre
+  las listas de ambos resolvedores es lógica de juego, no traducción de IDs.
 - **Implementación**: en `runtime/common/referee.c`, `contact_action_p6()` y
-  `contact_motion_p6()` documentan la tabla PES 5→PES 6 (identidad para los IDs
-  verificados; `-1` para los ausentes `0x37`/`0x2DF`, que nunca coinciden con el
-  estado), y los predicados `contact_act_is()`/`contact_mot_is()` se usan en todas las
-  comparaciones del resolvedor. La autoprueba `[refp5test] force` añade `p4map=1`
-  (comprueba las identidades, los dos ausentes y los predicados).
-- Verificación CI (`Emulador`, `refp5=1`, run `50298530459`, commit `1ef718b`): **PASS**:
-  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 p4map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`
-  y `[refp5test] done PASS`.
+  `contact_motion_p6()` documentan la tabla PES 5→PES 6: identidad explícita para todos
+  los IDs usados por el resolvedor PES 5 (incluidos `0x37` y `0x2DF`, sin inventar
+  reenvío; sus condiciones quedan inertes si el estado PES 6 no los usa) y `-1` por
+  defecto para cualquier ID no verificado. Los predicados `contact_act_is()`/
+  `contact_mot_is()` se usan en todas las comparaciones del resolvedor. La autoprueba
+  `[refp5test] force` añade `p4map=1` (identidades, `0x37`/`0x2DF`, default `-1` y
+  predicados). Herramientas Ghidra nuevas: `FindImmRefs.py`, `FindFieldConst.py`,
+  `FindActionCompare.py`, `FindFieldScalarFuncs.py`, `DumpList.py`.
+- Verificación CI (`Emulador`, `refp5=1`, run `50298530459`, commit `1ef718b`): **PASS**
+  de la primera versión de Fase 4 (`p4map=1`); la versión sin `default` permisivo se
+  verifica en el CI del commit de esta actualización.

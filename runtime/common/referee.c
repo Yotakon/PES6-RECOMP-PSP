@@ -728,37 +728,40 @@ static int64_t contact_dist2(uint32_t p, uint32_t ball) {
 }
 
 /* Fase 4: tabla PES 5 -> PES 6 de IDs de accion (+0x42/+0x16) y animacion/motion
- * (+0x30).  Evidencia Ghidra (18/12/2026): los IDs de accion compartidos por los
- * resolvedores 00BE2460/08FB0B70 (0x43/0x0F/0x0C/0x44/0x0D/0x8A y 0x10/0x14)
- * tienen el mismo valor en el dispatcher de acciones PES 6 08EEA348; 0x37 no
- * aparece ni en ese dispatcher ni en comparaciones directas de +0x16 en PES 6
- * (sin equivalente).  Los IDs de motion son el mismo espacio numerico: el par
- * Ghidra 008E9A30 (PES 5) / 08D4EA40 (PES 6) tiene el mismo switch, orden y
- * agrupacion para 0x305..0x30B, 0x2D5..0x2DE, 0x2D8 y 0x2DC/2DB, salvo el caso
- * 0x2DF que solo existe en PES 5; 0x2D5/2D6/2D9/2DA/2DD/2DE y
- * 0x397/398/185/39D aparecen iguales en ambos resolvedores.  Se mapea a -1
- * solo lo que no existe en el namespace PES 6 (nunca coincide con un byte/short). */
+ * (+0x30), verificada con Ghidra sobre game.ovl (18/12/2026).
+ * - Accion: los resolvedores 00BE2460/08FB0B70 comparten los literales
+ *   0x43/0x0F/0x0C/0x44/0x0D/0x8A y 0x10/0x14/0x04/0x01; el dispatcher PES 6
+ *   08EEA348 usa los mismos IDs numericos.  El barrido Ghidra de 36 funciones
+ *   con acceso a +0x16 y escalar 0x37 muestra que 0x37 se usa como argumento de
+ *   helpers/motion o en +0x18, nunca como estado de accion PES 6 (no hay
+ *   handler 0x37 en 08EEA348); no hay evidencia de renumeracion, por lo que se
+ *   conserva la identidad numerica y la condicion PES 5 queda inerte en PES 6.
+ * - Motion: el par Ghidra 008E9A30 (PES 5) / 08D4EA40 (PES 6) tiene el mismo
+ *   switch, orden y agrupacion para 0x305..0x30B, 0x2D5..0x2DE, 0x2D8 y
+ *   0x2DC/0x2DB; 0x2D5/2D6/2D9/2DA/2DD/2DE y 0x397/398/185/39D aparecen iguales
+ *   en ambos resolvedores.  El caso 0x2DF solo existe en el switch PES 5 y no
+ *   tiene ninguna referencia escalar en game.ovl PES 6; igual que 0x37 se
+ *   conserva identidad numerica sin inventar reenvio (condicion inerte).
+ * - default -1: cualquier ID no verificado no coincide con ningun estado. */
 static int contact_action_p6(uint8_t p5_action) {
     switch (p5_action) {
-        case 0x37: return -1;              /* sin estado en el dispatcher PES 6 */
-        case 0x00: case 0x01: case 0x04: case 0x0C: case 0x0D: case 0x0F:
-        case 0x10: case 0x14: case 0x43: case 0x44: case 0x8A:
+        case 0x01: case 0x04: case 0x0C: case 0x0D: case 0x0F:
+        case 0x10: case 0x14: case 0x37: case 0x43: case 0x44: case 0x8A:
             return (int)p5_action;         /* identidad verificada */
         default:
-            return (int)p5_action;
+            return -1;                     /* no verificado */
     }
 }
 
 static int contact_motion_p6(uint16_t p5_motion) {
     switch (p5_motion) {
-        case 0x2DF: return -1;             /* caso ausente en el switch PES 6 */
         case 0x002C: case 0x0179: case 0x0185: case 0x0186: case 0x0188:
         case 0x0230: case 0x02D5: case 0x02D6: case 0x02D8: case 0x02D9:
-        case 0x02DA: case 0x02DD: case 0x02DE: case 0x0305: case 0x0306:
-        case 0x0397: case 0x0398: case 0x039D:
+        case 0x02DA: case 0x02DD: case 0x02DE: case 0x02DF: case 0x0305:
+        case 0x0306: case 0x0397: case 0x0398: case 0x039D:
             return (int)p5_motion;         /* identidad verificada */
         default:
-            return (int)p5_motion;
+            return -1;                     /* no verificado */
     }
 }
 
@@ -1440,12 +1443,15 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
                    contact_action_p6(0x0Cu) == 0x0C && contact_action_p6(0x44u) == 0x44 &&
                    contact_action_p6(0x0Du) == 0x0D && contact_action_p6(0x8Au) == 0x8A &&
                    contact_action_p6(0x10u) == 0x10 && contact_action_p6(0x14u) == 0x14 &&
-                   contact_action_p6(0x37u) == -1 &&
-                   contact_act_is(0x43u, 0x43u) && contact_act_is(0x37u, 0x37u) == 0 &&
+                   contact_action_p6(0x37u) == 0x37 && contact_action_p6(0x99u) == -1 &&
+                   contact_act_is(0x43u, 0x43u) && contact_act_is(0x37u, 0x37u) &&
+                   contact_act_is(0x43u, 0x99u) == 0 &&
                    contact_motion_p6(0x305u) == 0x305 && contact_motion_p6(0x306u) == 0x306 &&
                    contact_motion_p6(0x2D8u) == 0x2D8 && contact_motion_p6(0x2DEu) == 0x2DE &&
-                   contact_motion_p6(0x397u) == 0x397 && contact_motion_p6(0x2DFu) == -1 &&
-                   contact_mot_is(0x306, 0x306u) && contact_mot_is(0x2DF, 0x2DFu) == 0) ? 1 : 0;
+                   contact_motion_p6(0x397u) == 0x397 && contact_motion_p6(0x2DFu) == 0x2DF &&
+                   contact_motion_p6(0x1234u) == -1 &&
+                   contact_mot_is(0x306, 0x306u) && contact_mot_is(0x2DF, 0x2DFu) &&
+                   contact_mot_is(0x306, 0x1234u) == 0) ? 1 : 0;
 
     /* Distance scenario: p1 at x=50000 (dx^2=2.5e9 > INT32_MAX), p2 at x=300.
      * The 64-bit PES 5 mult/maddu/lq/slt comparison keeps d2 <= d1 (b12 branch),
