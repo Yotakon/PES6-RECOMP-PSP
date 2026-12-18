@@ -602,9 +602,10 @@ nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama)
     Con `--cuerpo` el origen del hueso (`bind[3]` de `t1_16`, p.ej. 670,576) se lee de su SKEL;
     sin el se usan los del cuerpo 0996. Para Valderrama: `ox = 0.7` (centra el cuello en x=0),
     `oz = 1.0` (lleva el borde delantero del corte a los puntos del aro del cuello bajo la
-    barbilla, z=-25,716 / y=656,913) y `oy` automatico = 731,259 = `-menton*sy + bind_y -
-    222/16 - 8`: `DY_DEF = -8.0` baja la cara para que la distancia entre menton y cuello sea
-    apenas una linea delgada (segun eleccion del usuario, «down 8»).
+    barbilla, z=-25,716 / y=656,913). La bajada menton-cuello se elige con `--down N`
+    (por defecto **8**; el usuario puede escoger **8 o 12**): `oy = -menton*sy + bind_y -
+    222/16 - down`, con 8 -> `oy=731,259` (menton-cuello como una linea delgada) y 12 ->
+    `oy=727,259`. `--offset x,y,z` sigue permitiendo fijar todo a mano.
   - **Corte al cuello con la curva de Nico Paz**: el bucle inferior de la cara de Nico Paz PC
     en el espacio canonico coincide **vertice a vertice** con el aro superior del cuello del
     cuerpo (`x ±25,75; y 673,76 en z 20,72..29,47; y 671,83 en z 4,22; y 665 en z -9,65`)
@@ -630,7 +631,7 @@ nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama)
   2 secciones, 2 materiales, 2 texturas, `p6m validate --profile full` **PASS** (1 aviso:
   2 110 triángulos degenerados heredados de las tarjetas del pelo). Caja de la piel tras el
   corte `tmp/val_cabeza.p6m`: **9 155 v / 12 249 tri**, PASS (1 aviso: 2 113 degenerados
-  heredados del pelo).
+  heredados del pelo). Con `--down 12` la fusionada da 10 731 v / 13 922 tri, FULL PASS.
 - Fusionada con `tmp/shirt_tucked.p6m` -> `tmp/val_cuerpo.p6m`: **10 740 v / 13 938 tri**,
   24 secciones, 3 materiales, 2 texturas, FULL **PASS** (1 aviso: 2 119 degenerados), bbox
   x ±379,2, y -16,7..785,0, z -82,3..74,9. Vistas frente, 3/4, lateral y espalda sin hueco:
@@ -659,4 +660,5 @@ python3 tools/cara/fmdl_cabeza.py "$F/face_high.fmdl" "$F/hair_high.fmdl" \
 
 Previas en `/storage/emulated/0/Download/`: `valderrama_cabeza_completa.png` (frente, 3/4,
 lateral y espalda sin recortar), `valderrama_guia_recorte.png` (curva de corte y aro del cuello
-sobre la vista lateral) y `valderrama_union_cuello.png` (union final sobre el cuerpo PS2 0996: frente, 3/4, lateral y espalda).
+sobre la vista lateral) y `valderrama_union_cuello.png` (union final por defecto --down 8: frente, 3/4, lateral y espalda)
+y `valderrama_down8_vs_down12.png` (comparativa frente/lateral con `--down 8` y `--down 12`).

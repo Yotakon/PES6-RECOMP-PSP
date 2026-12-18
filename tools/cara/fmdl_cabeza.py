@@ -14,7 +14,7 @@ La cara 2021 (FMDL transformada: x delante, y arriba, z lateral) pasa al espacio
 cara PSP/PES 6 (x delante, y abajo con menton +222 y coronilla -1320 -> escala Y
 1542/(coronilla-menton)) y de ahi al cuerpo con la misma correspondencia que la cara de
 Nico Paz PC sobre el hueso de la cabeza t1_16:
-  y_cuerpo = (y - menton)*(1542/(coronilla-menton))/16 + (bind_y(t1_16) - 222/16) - 8
+  y_cuerpo = (y - menton)*(1542/(coronilla-menton))/16 + (bind_y(t1_16) - 222/16) - down
   x_cuerpo =  z/16 + ox
   z_cuerpo = -x/16 + oz
 El corte por defecto (--corte-nico) sigue la curva del borde inferior de la cara de Nico
@@ -60,9 +60,10 @@ CORTE_Y = (664.976, 671.857, 673.776, 673.776)
 # Se cambia con --offset.
 OX_DEF = 0.7
 OZ_DEF = 1.0
-# Baja adicional de la cara para acercar el menton al cuello/cuello del cuerpo (el alineado
-# PSP puro deja demasiada distancia menton-cuello en este mod).
-DY_DEF = -8.0
+# Bajada de la cara para acercar el menton al cuello/cuello del cuerpo (el alineado PSP puro
+# deja demasiada distancia menton-cuello en este mod). Se elige con --down (por defecto 8;
+# p.ej. 8 o 12).
+DOWN_DEF = 8.0
 # t1_16 en reposo del cuerpo 0996 (si se genera sin --cuerpo).
 BX_DEF, BY_DEF, BZ_DEF = -0.002, 670.576, 0.721
 
@@ -165,6 +166,9 @@ def main():
     ap.add_argument("--pelo-png", help="PNG del pelo (hair_parts_bsm_alp.ftex -> ftex_png.py)")
     ap.add_argument("--sin-pelo", action="store_true", help="no incluir las mallas del pelo")
     ap.add_argument("--sin-cuello", action="store_true", help="no incluir la pieza 0 (solo la pieza 2)")
+    ap.add_argument("--down", type=float, default=None,
+                    help="bajada de la cara en unidades del cuerpo para acercar el menton al "
+                         "cuello (por defecto %.1f; p.ej. 8 o 12)" % DOWN_DEF)
     ap.add_argument("--corte-y", type=float, default=None,
                     help="corte horizontal y >= Y en coordenadas del cuerpo (sustituye a la curva de Nico)")
     ap.add_argument("--sin-corte", action="store_true", help="no recortar (cabeza completa con busto)")
@@ -217,8 +221,9 @@ def main():
         bx, bz, by = BX_DEF, BZ_DEF, BY_DEF
         tex_base = 0
     # y_cuerpo = y_up*sy + oy con la correspondencia de la cara PSP (menton +222) y la
-    # bajada DY_DEF para acortar la distancia entre menton y cuello.
-    oy = -chin * sy + by - 222.0 / 16.0 + DY_DEF
+    # bajada --down para acortar la distancia entre menton y cuello.
+    down = DOWN_DEF if a.down is None else float(a.down)
+    oy = -chin * sy + by - 222.0 / 16.0 - down
     if a.offset:
         ox, oy, oz = (float(x) for x in a.offset.split(","))
     else:
@@ -340,8 +345,8 @@ def main():
     print("%s: %d vertices, %d triangulos, %d secciones, %d material(es), %d textura(s), %d B" % (
         a.salida, len(model["vertices"]), len(model["indices"]) // 3, len(model["sections"]),
         len(model["materials"]), len(model["textures"]), len(blob)))
-    print("  ajuste: sy %.6f (alinea PSP %.4f)  offset (%.3f, %.3f, %.3f)  corte: %s  hueso: %s" % (
-        sy, s_alinea, ox, oy, oz,
+    print("  ajuste: sy %.6f (alinea PSP %.4f)  down %.1f  offset (%.3f, %.3f, %.3f)  corte: %s  hueso: %s" % (
+        sy, s_alinea, down, ox, oy, oz,
         "no" if a.sin_corte else ("y=%.1f" % a.corte_y if a.corte_y is not None else "curva Nico"),
         a.hueso if body is not None else "-"))
 
