@@ -927,3 +927,16 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `m->morph` con los pesos de `model_morph` (la APK 1.1.44 no necesita recompilarse; basta
   el asset nuevo). Previa de los 12 estados en
   `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.
+
+### Boca interior (oral.fmdl) del mod de Valderrama (18/12/2026)
+
+- `face_fpk/oral.fmdl` (325 v / 530 tri, 1 malla, material `fox_oral_teeth_mat`, bbox raw
+  x -0.038..0.046, y 1.626..1.672, z 0.109..0.174) son los dientes/boca interior. Rig:
+  140 v a `sk_head` (dientes superiores), 185 v a `skf_jaw` (inferiores/lengua) y 5+5 a
+  `skf_lip_s_l/r`; encaja con los huesos que ya mueven los gestos.
+- **El mod no trae la textura `oral_bsm.tga` ni su `.ftex`** (no esta en `face.fpk` ni en
+  `sourceimages` de 2021/2019). El importador actual (`fmdl_cabeza.py`) solo lee
+  `face_high.fmdl` y `hair_high.fmdl`, no `oral.fmdl`; la boca abierta de las previas es
+  la zona de boca/labios pintada en `face_bsm_alp` de la piel, no la malla oral real.
+  Para anadir los dientes harian falta textura oral y soporte de segundo material/textura
+  en el P6M de cara / runtime.
