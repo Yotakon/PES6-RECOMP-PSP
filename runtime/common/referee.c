@@ -729,24 +729,31 @@ static int64_t contact_dist2(uint32_t p, uint32_t ball) {
 
 /* Fase 4: tabla PES 5 -> PES 6 de IDs de accion (+0x42/+0x16) y animacion/motion
  * (+0x30), verificada con Ghidra sobre game.ovl (18/12/2026).
- * - Accion: los resolvedores 00BE2460/08FB0B70 comparten los literales
- *   0x43/0x0F/0x0C/0x44/0x0D/0x8A y 0x10/0x14/0x04/0x01; el dispatcher PES 6
- *   08EEA348 usa los mismos IDs numericos.  El barrido Ghidra de 36 funciones
- *   con acceso a +0x16 y escalar 0x37 muestra que 0x37 se usa como argumento de
- *   helpers/motion o en +0x18, nunca como estado de accion PES 6 (no hay
- *   handler 0x37 en 08EEA348); no hay evidencia de renumeracion, por lo que se
- *   conserva la identidad numerica y la condicion PES 5 queda inerte en PES 6.
- * - Motion: el par Ghidra 008E9A30 (PES 5) / 08D4EA40 (PES 6) tiene el mismo
- *   switch, orden y agrupacion para 0x305..0x30B, 0x2D5..0x2DE, 0x2D8 y
- *   0x2DC/0x2DB; 0x2D5/2D6/2D9/2DA/2DD/2DE y 0x397/398/185/39D aparecen iguales
- *   en ambos resolvedores.  El caso 0x2DF solo existe en el switch PES 5 y no
- *   tiene ninguna referencia escalar en game.ovl PES 6; igual que 0x37 se
- *   conserva identidad numerica sin inventar reenvio (condicion inerte).
+ * - Accion: los resolvedores 00BE2460/08FB0B70 y los dispatchers 00AF8B40/
+ *   08EEA348 comparten 0x43/0x0F/0x0C/0x44/0x0D/0x8A, 0x10/0x14/0x04/0x01 y
+ *   los mismos handlers.  Prueba semantica de 0x37: 00AF8B40 despacha
+ *   '7' (0x37), 'D' (0x44) y '\r' (0x0D) al mismo handler 00B0D370; dentro de
+ *   el, 0x37 y 0x44 siguen la misma rama y solo 0x0D tiene el caso especial
+ *   (pcVar18[0x42] == '\r'), luego 0x37 == 0x44 en PES 5.  En PES 6 no existe la
+ *   accion 0x37 (08EEA348 no la despacha; ninguna escritura/comparacion de
+ *   +0x16; solo aparece como valor de +0x1DD o argumento de helper) y 0x44/0x0D
+ *   van a 08F01618 (tackle, que no lee el byte de accion).  Se adapta 0x37 a
+ *   0x44 (tackle vivo en PES 6) en vez de dejar una condicion muerta.
+ * - Motion: el switch 008E9A30 (PES 5) / 08D4EA40 (PES 6) coincide en IDs y
+ *   agrupaciones para 0x305..0x30B, 0x2D5..0x2DE, 0x2D8/0x2DC/0x2DB y
+ *   0x2C/0x179/0x186/0x230; 0x188 sigue en PES 6 (08FBF3E8/08FC3FC0 caso 0xa6:
+ *   0x188<->0x59B).  En cambio 0x2DF tiene 0 referencias escalares en game.ovl
+ *   PES 6 (FindImmRefs), falta en 08D4EA40, en el handler 08F01618 y en el
+ *   grupo analogo del resolvedor 08FB0B70 (PES 5 00BE2460 incluye 0x2DF en
+ *   {0x2D6,0x2D5,0x2DF,0x2DE,0x2DD,0x2DA,0x2D9}); no hay equivalente y se
+ *   devuelve -1 (condicion PES 5 inerte, sin inventar reenvio).
  * - default -1: cualquier ID no verificado no coincide con ningun estado. */
 static int contact_action_p6(uint8_t p5_action) {
     switch (p5_action) {
+        case 0x37:
+            return 0x44;                   /* 0x37 PES 5 == tackle 0x44 PES 6 */
         case 0x01: case 0x04: case 0x0C: case 0x0D: case 0x0F:
-        case 0x10: case 0x14: case 0x37: case 0x43: case 0x44: case 0x8A:
+        case 0x10: case 0x14: case 0x43: case 0x44: case 0x8A:
             return (int)p5_action;         /* identidad verificada */
         default:
             return -1;                     /* no verificado */
@@ -757,9 +764,11 @@ static int contact_motion_p6(uint16_t p5_motion) {
     switch (p5_motion) {
         case 0x002C: case 0x0179: case 0x0185: case 0x0186: case 0x0188:
         case 0x0230: case 0x02D5: case 0x02D6: case 0x02D8: case 0x02D9:
-        case 0x02DA: case 0x02DD: case 0x02DE: case 0x02DF: case 0x0305:
+        case 0x02DA: case 0x02DD: case 0x02DE: case 0x0305:
         case 0x0306: case 0x0397: case 0x0398: case 0x039D:
             return (int)p5_motion;         /* identidad verificada */
+        case 0x02DF:
+            return -1;                     /* solo PES 5; sin equivalente PES 6 */
         default:
             return -1;                     /* no verificado */
     }
@@ -1440,24 +1449,36 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
                      R8(react_c) == 0xAAu && R8(react_d) == 0xAAu) ? 1 : 0;
     *out_p3_map = p3_map;
     int p4_map_calc =
-        (contact_action_p6(0x43u) == 0x43 && contact_action_p6(0x0Fu) == 0x0F &&
-         contact_action_p6(0x0Cu) == 0x0C && contact_action_p6(0x44u) == 0x44 &&
-         contact_action_p6(0x0Du) == 0x0D && contact_action_p6(0x8Au) == 0x8A &&
-         contact_action_p6(0x10u) == 0x10 && contact_action_p6(0x14u) == 0x14 &&
-         contact_action_p6(0x37u) == 0x37 && contact_action_p6(0x99u) == -1 &&
-         contact_act_is(0x43u, 0x43u) && contact_act_is(0x37u, 0x37u) &&
-         contact_act_is(0x43u, 0x99u) == 0 &&
-         contact_motion_p6(0x305u) == 0x305 && contact_motion_p6(0x306u) == 0x306 &&
-         contact_motion_p6(0x2D8u) == 0x2D8 && contact_motion_p6(0x2DEu) == 0x2DE &&
-         contact_motion_p6(0x397u) == 0x397 && contact_motion_p6(0x2DFu) == 0x2DF &&
-         contact_motion_p6(0x1234u) == -1 &&
-         contact_mot_is(0x306, 0x306u) && contact_mot_is(0x2DF, 0x2DFu) &&
-         contact_mot_is(0x306, 0x1234u) == 0) ? 1 : 0;
+        (contact_action_p6(0x99u) == -1 && contact_motion_p6(0x1234u) == -1 &&
+         contact_action_p6(0x37u) == 0x44 && contact_action_p6(0x44u) == 0x44 &&
+         contact_act_is(0x44u, 0x37u) && contact_act_is(0x37u, 0x37u) == 0 &&
+         contact_motion_p6(0x2DFu) == -1 && contact_mot_is(0x2DF, 0x2DFu) == 0 &&
+         contact_act_is(0x43u, 0x99u) == 0 && contact_mot_is(0x306, 0x1234u) == 0) ? 1 : 0;
+    {
+        static const uint8_t p4_actions[] = {
+            0x01, 0x04, 0x0C, 0x0D, 0x0F, 0x10, 0x14, 0x43, 0x44, 0x8A
+        };
+        static const uint16_t p4_motions[] = {
+            0x002C, 0x0179, 0x0185, 0x0186, 0x0188, 0x0230, 0x02D5, 0x02D6,
+            0x02D8, 0x02D9, 0x02DA, 0x02DD, 0x02DE, 0x0305, 0x0306,
+            0x0397, 0x0398, 0x039D
+        };
+        for (uint32_t i = 0; i < sizeof(p4_actions) / sizeof(p4_actions[0]); i++) {
+            const uint8_t a = p4_actions[i];
+            if (contact_action_p6(a) != (int)a || !contact_act_is(a, a) ||
+                contact_act_is((uint8_t)(a ^ 0x55u), a)) p4_map_calc = 0;
+        }
+        for (uint32_t i = 0; i < sizeof(p4_motions) / sizeof(p4_motions[0]); i++) {
+            const uint16_t m = p4_motions[i];
+            if (contact_motion_p6(m) != (int)m || !contact_mot_is((int16_t)m, m) ||
+                contact_mot_is((int16_t)(m ^ 0x55u), m)) p4_map_calc = 0;
+        }
+    }
 
-    /* Fase 4: resolver con accion PES 5 0x37 y motion 0x2D8.  El branch
-     * 0x44/0x37/0x0D comprueba 0x2D8 con frame<=32 -> b6=1 -> mismo camino b7
-     * que el caso principal (force 2, base 8). */
-    W8(p1 + 0x16u, 0x37u); W16(motion + 0x30u, 0x2D8u); W32(motion + 0x38u, FB(0.0f));
+    /* Fase 4: resolver con accion PES 6 0x44 (mapeo del 0x37 PES 5) y motion
+     * 0x2D8.  El branch 0x44/0x37/0x0D comprueba 0x2D8 con frame<=32 -> b6=1 ->
+     * mismo camino b7 que el caso principal (force 2, base 8). */
+    W8(p1 + 0x16u, 0x44u); W16(motion + 0x30u, 0x2D8u); W32(motion + 0x38u, FB(0.0f));
     W32(p1 + 0xE0u, 0); W32(p1 + 0xE4u, 0); W32(p1 + 0xE8u, 0);
     W8(p2 + 0x16u, 0);
     W32(p2 + 0xE0u, FB(300.0f)); W32(p2 + 0xE4u, 0); W32(p2 + 0xE8u, 0);
