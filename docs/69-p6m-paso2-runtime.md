@@ -239,3 +239,19 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   referencia PS2 de dia (`t0180` run 50145536300). La vista amplia de saque de puerta
   (`t0260`) es la camara detras de la porteria contraria, por eso el detalle superior del
   estadio se ve al lado opuesto; no es un giro del modelo.
+
+## Correccion de orientacion: giro de 180 grados del estadio P6M (17/12)
+
+- **Sintoma:** al comparar con la referencia PS2 de dia, la cubierta superior del
+  estadio salia en el lado contrario (izquierda en vez de derecha) y la sombra `0x2717`
+  tambien quedaba en el lado opuesto; el modelo P6M de PS2 estaba girado 180 grados
+  respecto al mundo/camara de la PSP (el campo y las lineas son simetricos y no lo
+  delataban).
+- **Arreglo (`ge.c`):** `scene_mesh_draw` aplica a la escena P6M la rotacion de 180
+  sobre Y como matriz de mundo (`S.world`: x->-x, y->y, z->-z) antes de dibujar; el
+  campo, lineas, redes, vallas y sombra siguen alineados con jugadores/balon.
+- **Verificado en CI (run 50201920584, verde):** captura `t0260` (camara amplia de
+  saque) muestra la cubierta oscura en la parte superior derecha como la referencia
+  PS2 y la sombra `0x2717` en el lado derecho (`p10` de verde del cesped baja a 69);
+  `t0160`/`t0180` mantienen cesped, lineas, redes y vallas. Log `[p6mesh] estadio 2:
+  61 mallas, 399 secciones, 7056 triangulos, 58 texturas`.

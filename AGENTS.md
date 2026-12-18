@@ -1683,3 +1683,8 @@ en español y entendible para quien juega.
   cuadrantes y factor `3300/depth`; harness world bbox del jugador en (-400,400) = x ±50,
   z ±45. Documento `docs/78` actualizado con el análisis Ghidra (`0x2d8bd0..d80` capas con
   ZTEST ALWAYS + `FUN_001d3260`; `game.ovl` 0x1d3340/1d34d0/1d2a30 en menús/previa).
+- **Orientacion P6M corregida (17/12):** el modelo de estadio de PS2 estaba girado
+  180 respecto al mundo PSP; `scene_mesh_draw` aplica rotacion 180 sobre Y
+  (`S.world`: x->-x, z->-z). CI 50201920584 verde: cubierta en la derecha como la
+  referencia PS2, sombra `0x2717` a la derecha, cesped/lineas/redes/vallas OK
+  (`61 mallas, 399 secciones, 7056 triangulos, 58 texturas`). Doc `docs/69`.
