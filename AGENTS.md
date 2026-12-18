@@ -1727,3 +1727,13 @@ en español y entendible para quien juega.
   a PNG editable y crea `mod.json` si el mod es nuevo. Prueba `tools/logos_test.sh` con ISO real:
   PASS (bancos reconstruidos válidos, overrides exactos, intacto diff máx 5, importador acepta
   logos/ y rechaza 115.bmp/999.png). Doc `docs/80`; pendiente verlo en Select Team/marcador.
+- **Variantes P6M lluvia/nieve y cielo nativo (18/12):** `p6_import.py --variant V`
+  (0 dia despejado, 1 lluvia, 2 nieve; sufijo `_vV` salvo v0), `p6_verify`/`p6_export`
+  aceptan `--variant`; se conserva el modelo 0 de cielo (`0x2718`) en slot 8 y
+  `p6mesh.c`/`ge.c` lo dibujan primero con `sky=1` sin z-test ni z-write (fondo) para que
+  no tape la estructura. `weather.c` expone `pes6_weather_kind()` y `p6mesh.c` carga la
+  variante 1/2 segun lluvia/nieve con respaldo a v0; `emulador.yml` genera v0/v1/v2 y
+  admite input `clima`. `p6_verify` PASS en v0/v1/v2 (WARN solo texturas ausentes PS2).
+  CI verde: lluvia `50227851939` (`v1 66 mallas/7256 tri`), nieve `50227859255`
+  (`v2 70 mallas/7398 tri`), largo `50229552109` (`t0260`/`t0280` cielo gris nuboso
+  correcto en plano amplio). Doc `docs/69`.

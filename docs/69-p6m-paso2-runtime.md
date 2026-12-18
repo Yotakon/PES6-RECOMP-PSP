@@ -261,3 +261,42 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   base y verse encima en todo el perimetro; CI 50207249497 (verde) muestra las vallas
   publicitarias tambien en el fondo (`t0260`/`t0280`) con `61 mallas, 399 secciones,
   7056 triangulos, 58 texturas`.
+
+## Variantes de dia lluvia y nieve con cielo nativo P6M (18/12)
+
+- **Variantes PS2:** cada estadio tiene 6 grupos en `SLES_543.62` (`PS2_GROUP[s*6+v]`):
+  0 dia despejado, 1 dia lluvia, 2 dia nieve, 3 noche despejado, 4 noche lluvia,
+  5 noche nieve. `tools/ps2/p6_import.py` acepta `--variant V` repetible y escribe
+  `stadium_XX_slotNN.p6m` para la 0 y `stadium_XX_vV_slotNN.p6m` para las demas;
+  `p6_verify.py` y `p6_export.py` aceptan `--variant`. Comprobadas Nou Camp 0, 1 y 2
+  contra el VIF PS2: `p6_verify` PASS con WARNING (solo faltan texturas ausentes en el
+  disco PS2: `0x2752` y publico/vallas `0x27d8/0x283c..`); slot 8: v0 4257 tri/31 tex,
+  v1 4414 tri/33 tex, v2 4432 tri/36 tex.
+- **Cielo nativo (`0x2718`):** antes se omitia el modelo 0 del paquete PS2 y se veia el
+  cielo claro de la PSP. `p6_import.py` conserva ahora ese modelo en la malla principal
+  (slot 8) con su textura de cielo de la variante: dia despejado azul claro
+  (`~195/195/214`) y lluvia/nieve gris nuboso (`~145/150/147`). `p6mesh.c` carga el
+  material `0x2718` con `pes6_ge_mesh.sky=1` y lo ordena primero; `ge.c` lo dibuja como
+  fondo antes del resto de la escena, sin z-test ni escritura de profundidad, para que
+  gradas, techo, jugadores, redes y vallas lo tapen en vez de quedar ocultos por la caja
+  de cielo.
+- **Seleccion por clima:** `weather.c` expone `pes6_weather_kind()` (0 despejado,
+  1 lluvia, 2 nieve, 3 cubierto). `assets.c` indexa `variant` en
+  `pes6_assets_find_variant(stadium,variant,slot)` y `p6mesh.c` recarga la escena con la
+  variante 1 (lluvia) o 2 (nieve) del clima del partido; si el archivo de esa variante
+  no existe, cada slot cae a la variante 0. En partido de dia lluvia/nieve se ven asi
+  el cielo gris, los modelos de lluvia/nieve de PS2 (slot 8) y las texturas del campo
+  correspondientes, manteniendo la orientacion de 180 grados y las vallas sinteticas.
+- **CI (verde):**
+  - run `50227851939` (`PES6_WEATHER=rain`): log `[weather] ... rain, heavy`,
+    `[p6mesh] estadio 2 v1: 66 mallas, 406 secciones, 7256 triangulos, 63 texturas`,
+    `estadio nativo 2 activo (variante 1)`; capturas `t0140..t0180` con lluvia.
+  - run `50227859255` (`PES6_WEATHER=snow`): log `[weather] ... snow, heavy`,
+    `[p6mesh] estadio 2 v2: 70 mallas, 413 secciones, 7398 triangulos, 67 texturas`,
+    `estadio nativo 2 activo (variante 2)`; capturas `t0120..t0180` con el manto de
+    nieve `0x2713`/`0x2712`, lineas y copos.
+  - run `50229552109` (280 s, `PES6_WEATHER=rain`, commit `52fe64b`): capturas
+    `t0260`/`t0280` (camara amplia 07:24) muestran el cielo nuboso gris del cielo PS2
+    `0x2718` sobre la cubierta y el marcador, con la cubierta a la derecha como la
+    referencia PS2 y cesped/vallas/redes correctos. `emulador.yml` genera las variantes
+    0, 1 y 2 y admite el input `clima` para forzar `PES6_WEATHER` en CI.
