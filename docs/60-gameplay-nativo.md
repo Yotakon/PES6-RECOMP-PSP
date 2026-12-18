@@ -431,3 +431,44 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   `p3map` (no incluía `slot*4 + team*0x80` al cambiar los pasos `0x344→0x348` y
   `0x6880→0x6900`); corregido en `0448d3e`. El intento intermedio `50271809633` no llegó a
   ejecutar la autoprueba (se quedó en el diálogo de guardado del emulador).
+
+### Verificación Fase 0–2 con Ghidra (18/12/2026)
+
+Ejecutado con `vendor/ghidra/support/analyzeHeadless -noanalysis` sobre los proyectos ya
+importados (`build/ghidra_pes5`/`pes5_game.ovl`, `build/ghidra_pes6psp`/`game.ovl`,
+`build/ghidra_proj`/`EBOOT.elf`, `build/ghidra_pes5_elf`/`SLES_535.44`) con
+`DecompileMany.py`, `DumpFunc.py`, `DumpRange.py` y `CallSites.py`; salidas frescas en
+`build/pes5_analysis/contact/ghidra_verify/`. `CallSites.py` calcula la dirección de retorno
+tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
+
+- **Fase 0**: el decompilado Ghidra de `00BE2460` solo escribe `param_1[0..9]` (10 palabras)
+  y la pila; no hay escritura al bloque por jugador ni al campo de reacción. El desensamblado
+  Ghidra de `00BE3E40..00BE3EC0` y `00BE3F10..00BE3F40` confirma la distancia de 64 bits:
+  `mult`/`maddu` + `mult1`/`maddu1`, `sq 0xb0(sp)`/`sq 0xa0(sp)` y `lq`/`slt` en
+  `0xBE3F20..0xBE3F2C`.
+- **Fase 1**: Ghidra confirma que `00BE4400` copia las 10 palabras a `sp+0x80` y pasa
+  `&out[2]` (`sp+0x88`) a `00274D90`, que lee `lhu 0x4(a2)` y `lhu 0x14(a2)` (`out[3]` y
+  `out[7]`). En PES 6, `08FB2EC8` pasa `&out[3]` (`sp+0x38`) a `088DE8D8`, que lee
+  `lhu 0x4(a2)`/`lhu 0x14(a2)` (`out[4]` y `out[8]`); el mapa `[0,1]→[0,1]`, `[2]→[3]`,
+  `[3]→[4]`, `[4..6]→[5..7]`, `[7]→[8]`, `[8..9]→[9..10]` queda confirmado. El call site
+  `08FB30D0` de `08FAEC80` carga `a2=out[0]` (`0x64(sp)`), `a3=out[1]` sign-extendido,
+  `t0=temporizador` y `t1=out[2]` (`0x6c(sp)`), por lo que `out[2]` es `param_6` y el `0`
+  de modo PES 5 sigue siendo la decisión de integración documentada. Temporizador:
+  `00BE4400` hace `T/4+rng(T/4)` y `08FB2EC8` `T/2+rng(T/4)`, con la misma rama especial
+  `T/10+rng(T/6)`.
+- **Fase 2**: Ghidra lista 9 call sites de `08FB2EC8` con retornos `08DD67F0`, `08DDFA10`,
+  `08DDFA40`, `08EEB628`, `08F17CA8`, `08F18270`, `08F3C870`, `0900A9B4` y `0900AA9C`.
+  Solo `0900A750` y `0900A9D8` tienen la guarda `acción != anterior && acción == 0x14`
+  (`0900A9A0`/`0900AA88`); los demás no la tienen (`08F3C678` retorna si la acción es
+  `0x14`, `08F17138` pone `0x10`, `08DDF958` `0x11/0x12`, `08EEB358` `0x10`,
+  `08DD6768` no comprueba acción). `08FB2DD8` tiene un único call site: `08E28BF0` en
+  `08E293C4`, retorno `08E293CC`. En PES 5, `00A41C20` pone `li a3,1` en `00A42240` y llama
+  a `00BE4310` en `00A422A8`; el desensamblado de `00BE4310` confirma que reenvía
+  `a1/a2/a3` intactos a `00BE2460` en `00BE4330` (el decompilador de Ghidra omite los args
+  extra en esa llamada, pero el desensamblado los muestra). `00B46D60`/`00B45DE0` llaman a
+  `00BE4400` con `1` solo al pasar a acción `0x14`; `00B238E0` con `0`; `00B4A2F0` pone
+  `a3=1` en el delay slot (`00B4A368`) y `00B49790` `a3=0` (`00B49954`). Los wrappers PES 6
+  `08FB2EC8`/`08FB2DD8` fijan `a3=0` (`08FB2F04`/`08FB2E14`) antes de `08FB0B70`, lo que
+  justifica la reconstrucción por hooks.
+- **Herramientas nuevas**: `tools/ghidra/DumpRange.py` (desensambla/saca un rango) y
+  `tools/ghidra/CallSites.py` (call sites con retorno tras delay slot y contexto).
