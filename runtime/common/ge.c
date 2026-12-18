@@ -2237,7 +2237,10 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
     /* El pelo, como lo mezcla el juego, en dos pasadas: la parte solida escribe la profundidad y
      * despues los bordes se mezclan sin escribirla (escribiendola se veia el cesped a traves). */
-    const int passes = !game && m->px && m->alpha ? 2 : 1;
+    /* P6M pelo con alpha-test propio (m->atest_ref, p.ej. 64): un solo pase que respeta
+     * el umbral del material, como el visor. El doble pase 0xE0/0x04 era para P6M1
+     * heredado (atest_ref 0) y sobreescribia el umbral del pelo. */
+    const int passes = !game && m->px && m->alpha && !m->atest_ref ? 2 : 1;
     for (int pass = 0; pass < passes; pass++) {
     if (passes == 2) {
         c->atest_ref = pass ? 0x04 : 0xE0;

@@ -861,3 +861,20 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   Comparativas en Download: `valderrama_comparativa_pecho_pes6_pes2021.png` (PES 6 sin textura
   con cara+pelo PES 6 frente a PES 2021) y `valderrama_comparativa_pes6_reemplazo.png` (PES 6
   con la pieza cuello/pecho PES 2021 sustituyendo a la suya, nuca cubierta).
+
+## Pieza de ojo propia de PES 2021: ya viene en la pieza 0, sin deformar (18/12/2026)
+
+- **La pieza 0 de `face_high.fmdl` (malla 0, material `fox_skin_mat`) ya trae dos
+  componentes**: cuello/pecho (179 v, 278 tri) y el **óvalo de ojo propio** (58 v, 92 tri,
+  centrado en la cuenca derecha en `732.8, -357.4, 188.2`). El importador ya la cargaba
+  entera (`pieza0`, material `piel`, UVs originales), asi que el ojo propio del modelo ya
+  esta en `assets/faces/1475.p6m` con la textura de piel de PES 2021 (`face_bsm_alp`), que
+  pinta el ojo en la región UV `0.553..0.662 x 0.372..0.413`.
+- **`eye_sclera_bsm.ftex` no la referencia ningun material del FMDL** (solo existe como
+  `sourceimages` del mod). No se remapea, no se normalizan UVs, no se espeja ni se
+  empaqueta en atlas: cargar la pieza 0 tal cual es lo que hace el modelo.
+- **Descartado y revertido**: separar la pieza 58 v como material `ojo`, normalizar sus
+  UVs a 0..1, mapearla a `eye_sclera_bsm`, espejarla al otro ojo y empaquetar piel 768 +
+  ojo 256 en un atlas 1024. Eran invenciones/heurísticas; el modelo ya trae su pieza
+  colocada y mapeada. `p6m_a_runtime.py` vuelve a exportar solo los materiales `piel`/
+  `cara` (que incluyen la pieza 0 completa) y `pelo` con un unico atlas 1024.

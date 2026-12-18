@@ -547,3 +547,15 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   pieza 0 completa cara+cuello+pecho y cuero cabelludo) y `assets/hair/1475.p6m` (3 672 v /
   4 182 tri, `atest_ref=64`), enlazados por id 1475. Verificado en host con
   `pes6_mesh_scan_native`+`pes6_mesh_scan`: face atest_ref=128, hair atest_ref=64, blend=0.
+
+### Ojo PES 2021 fiel a la pieza 0 y pelo P6M a un solo pase (18/12/2026)
+
+- **Ojo propio**: la pieza 0 de `face_high.fmdl` ya se carga completa en el modelo de cara
+  (2366 v / 4420 tri en runtime, incluye el ovalo de ojo de 58 v / 92 tri con sus UVs
+  originales en `face_bsm_alp`). No se anaden ojos sinteticos, no se usa
+  `eye_sclera_bsm.ftex` (ningun material del FMDL la referencia), no se remapean UVs ni se
+  espeja/empaqueta nada; se revirtio la separacion heuristica de la pieza `ojo`.
+- **`ge.c` `mesh_draw`**: si la malla P6M tiene `m->atest_ref` propio distinto de 0 (pelo
+  con GEQUAL 64), se dibuja en **un solo pase** y se respeta ese umbral. El doble pase
+  (`0xE0` y `0x04`+blend) solo se aplica al pelo heredado con `atest_ref == 0` (P6M1/mods),
+  que era para quien se escribio y sobreescribia el 64 del pelo P6M.
