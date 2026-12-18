@@ -387,7 +387,9 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   `0x8FB1F1C/0x8FB1F30`, `0x8FB2838/0x8FB2848` y `0x8FB2CF4/0x8FB2D04`; valor `2` en
   `0x8FB22B0/0x8FB22C4`; valor `1` en `0x8FB251C/0x8FB2530`.
 - **Correspondencia de struct PES 5↔PES 6**: los campos equivalentes confirman el delta
-  `+0x084D23D0` entre ambos bloques por jugador: tarjeta `0x55DE5D ↔ 0x8A3022D` (PES 5
+  base `+0x084D23D0` entre ambos bloques por jugador (para slot/equipo 0; con los pasos
+  `0x348` vs `0x344` y `0x6900` vs `0x6880`, la dirección PES 6 es
+  `PES5 + 0x084D23D0 + slot*4 + team*0x80`): tarjeta `0x55DE5D ↔ 0x8A3022D` (PES 5
   `00BDCFC0`/`00BDD160`, PES 6 `08FADAD4`), medidor de caída `0x55DE6C ↔ 0x8A3023C`
   (`00BE08A0` lee en `00BE0DE0`; `08FAEC80` lee en `08FAF1F8`), acumulador
   `0x55DE6E ↔ 0x8A3023E` (`00BE08A0` escribe en `00BE10E4`; `08FAEC80` escribe en
@@ -418,7 +420,8 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   `--help`) para inventariar accesos MIPS directos a un rango; probada sobre
   `pes5_game.ovl` (233 accesos en el bloque, 0 en `0x55DE85`, 1 escritura en `0x55DE6E`)
   y `SLES_535.44`. La autoprueba nativa `[refp5test] force` añade `p3map=1` (verifica el
-  delta `0x084D23D0` de los 5 pares de campos en slots 0..3 y equipos 0/1) y amplía
+  delta `0x084D23D0 + slot*4 + team*0x80` de los 5 pares de campos en slots 0..3 y
+  equipos 0/1) y amplía
   `react_kept=1` a 4 centinelas `0xAA` en los campos `+5` (equipos 0 y 1); `force_ok` exige
   `p3map=1` y `react_kept=1`.
 - Verificación CI pendiente en esta sesión (`Emulador`, `refp5=1`).

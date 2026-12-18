@@ -1311,9 +1311,12 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     int p3_map = 1;
     for (uint32_t i = 0; i < sizeof(map_slots) / sizeof(map_slots[0]); i++) {
         for (uint32_t j = 0; j < sizeof(p5_fields) / sizeof(p5_fields[0]); j++) {
-            const uint32_t p5 = p5_fields[j] + map_slots[i] * 0x344u + map_teams[i] * 0x6880u;
-            const uint32_t p6 = p6_fields[j] + map_slots[i] * 0x348u + map_teams[i] * 0x6900u;
-            if ((uint32_t)(p5 + 0x084D23D0u) != p6) p3_map = 0;
+            const uint32_t slot = map_slots[i], team = map_teams[i];
+            const uint32_t p5 = p5_fields[j] + slot * 0x344u + team * 0x6880u;
+            const uint32_t p6 = p6_fields[j] + slot * 0x348u + team * 0x6900u;
+            /* El delta base es 0x084D23D0; los pasos cambian 0x344->0x348 (+4 por
+             * slot) y 0x6880->0x6900 (+0x80 por equipo). */
+            if ((uint32_t)(p5 + 0x084D23D0u + slot * 4u + team * 0x80u) != p6) p3_map = 0;
         }
     }
     uint8_t snap_scr[0x100];
