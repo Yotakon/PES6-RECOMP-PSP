@@ -1692,3 +1692,12 @@ en español y entendible para quien juega.
   quedaban coplanares bajo el material base `0x271b` (128x128) y se tapaban; ahora la
   textura sintetica es 256x32 y se ordena despues, visible en todo el perimetro y al fondo
   (CI 50207249497 verde, `t0260`/`t0280`). Doc `docs/69`.
+- **Sombras PS2 runtime: matriz de nodo y orden correcto (18/12):** `shadows.c` usa la matriz del
+  nodo (`node+0x50`, traslación 12..14 y ejes xz) por jugador: medido mundo=(+2641.8,0,0) para
+  lógica=(-13209,0,0), o sea **x mundo=-0.2·x lógica, z mundo=+0.2·z lógica**; el balón usa las
+  escalas efectivas aprendidas. `ge.c` dibuja `g_shadow` dentro de `draw_prim` tras
+  `scene_mesh_draw` y antes de jugadores/redes, con `ztest=0` (`ZTST=ALWAYS` como `g033`),
+  `zwrite=0` y blend; `g_shadow_drawn` se reinicia en el clear. Verificado CI run 50210011245:
+  capturas `t0200/t0220` con sombras bajo jugadores/balón sin manchas erráticas; log `[shadows]`
+  cada 10 s. Ghidra: `0x2d8bd0..d80` capas con `FUN_001cebf0`+`FUN_001d3260`; `game.ovl`
+  `0x1d3340/1d34d0/1d2a30` son menús/previa; la plantilla de 18 v/4 copias no es CPU de ELF.

@@ -68,3 +68,30 @@ debajo del jugador.
 - **Prueba host:** `shadows.c` sintaxis `-Wall -Wextra` limpia; harness: 6456 vértices, 2152
   triángulos, jugador de prueba en `(-2000,2000)` lógica → sombra world x `-478,4..-328,4`,
   z `328,3..421,1` (alrededor de `(-400,400)`, brazos ~50 u).
+
+## Matriz de nodo, orden PS2 y verificación en partido (18/12)
+
+- **Matriz real de render:** `shadows.c` toma la traslación y los ejes xz de la matriz del nodo
+  (`node + PES6_NODE_MATRIX`, 4x4 columna-mayor: traslación en 12..14) de cada personaje, en vez
+  de asumir el signo de `chara->pos`. Medido en emulador: `logica=(-13209,0,0)` →
+  `mundo=(+2641.8,0,0)`; es decir **x mundo = −0.2·x lógica** y **z mundo = +0.2·z lógica**
+  (el eje x está espejado respecto a la lógica). El balón usa esas escalas efectivas aprendidas
+  de los nodos; `y` lógica sigue ×0.2 y el reposo `pos.y=-28/-32`.
+- **Orden de dibujo:** el GE ahora llama al callback de sombras en `draw_prim`, justo después de
+  `scene_mesh_draw` (primer 3D en perspectiva del cuadro) y **antes de jugadores/redes/vallas**,
+  con `ztest=0` (`ZTST=ALWAYS`, como la pasada `g033` de PS2), `zwrite=0` y blend source-over.
+  Así las sombras quedan sobre el césped y los jugadores las tapan por orden de dibujo; el
+  overlay de clima sigue al final. `g_shadow_drawn` se reinicia en el clear de cuadro.
+- **Ghidra (`SLES_543.62`, `game.ovl`):** revisadas las pasadas de listas `0x002d8bd0/0x2d8c60/
+  0x2d8cf0/0x2d8d80` (registradas en `0x2d8f60/8fb0`): usan `FUN_001ceb90`, `FUN_001cebf0`
+  (ZTEST=ALWAYS), `FUN_001cebd0(2)` y `FUN_001d3260` sobre listas ya construidas; los
+  generadores de partículas/efectos (`0x18a4a0`, `0x18aec0`, `0x18c530`, `0x1917c0`, `0x2b7f40`,
+  etc.) no generan la plantilla de 18 vértices/4 copias. En `game.ovl` las llamadas a
+  `0x1d3340/0x1d34d0/0x1d2a30` son de menús/previsualización. El pase de sombras de partido se
+  apoya en la lista de comandos/VU1 y las luces del estadio; el blob de 416 B no guarda las 4
+  direcciones como registros.
+- **Verificación CI/emulador (run 50210011245, verde):** `pes6.log`: `[shadows] 22 jugadores,
+  6456 vertices; ... mundo=(2641.8,0.0,0.0) escala=(-0.200,0.200)`; capturas `t0200/t0220`:
+  sombras visibles bajo los jugadores (mancha/brazos en el césped, balón en el centro), sin
+  manchas moviéndose por la pantalla. Log `[shadows]` cada 10 s con jugadores/vértices, nodo,
+  lógica→mundo y escalas para diagnóstico.
