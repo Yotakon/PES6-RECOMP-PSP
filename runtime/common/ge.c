@@ -2393,6 +2393,43 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 
 /* ---- the overlay (weather.c): see pes6_ge_set_overlay ------------------- */
 
+/* La vista principal de la camara, capturada en el hilo del juego cuando camera_apply llama a
+ * camera_set_view (retorno 0x08839240). La copia de 0x089D66D0 no se puede leer desde el hilo GE:
+ * el juego la cambia en los pases de capas 2D/renders temporales y la escena P6M salia con otra
+ * camara (detras del estadio). */
+extern void (*psp_hook_camera_set_view)(void);
+void psp_orig_camera_set_view(void);
+static float g_main_view[16];
+static int g_main_view_ok;
+static void camera_set_view_hook(void) {
+    if (psp_cpu.r[31] == 0x08839240u) {
+        const uint32_t a0 = psp_cpu.r[4];
+        if (a0 >= 0x08000000u && a0 < 0x0A000000u) {
+            float m[16];
+            int ok = 1;
+            for (int i = 0; i < 16; i++) {
+                const uint32_t w = psp_read32(a0 + 4u * (uint32_t)i);
+                memcpy(&m[i], &w, 4);
+                if (!isfinite(m[i]) || fabsf(m[i]) > 1e6f) ok = 0;
+            }
+            if (ok) { memcpy(g_main_view, m, sizeof m); g_main_view_ok = 1; }
+        }
+    }
+    psp_orig_camera_set_view();
+}
+static int main_camera_view(float out[12]) {
+    if (!g_main_view_ok) return 0;
+    static const int pick[12] = { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14 };
+    float sum = 0.0f;
+    for (int i = 0; i < 12; i++) {
+        const float v = g_main_view[pick[i]];
+        if (!isfinite(v) || fabsf(v) > 1e6f) return 0;
+        out[i] = v;
+        sum += fabsf(v);
+    }
+    return sum > 0.5f;
+}
+
 #define OVERLAY_MAX 8192
 static pes6_ge_overlay_fn g_overlay;
 static pes6_ge_overlay_fn g_shadow;
@@ -2413,7 +2450,6 @@ static struct {
     int valid, drawn;
     uint32_t cmd[256];
     float proj[16];
-    float view[12];              /* vista de la GE en el primitivo 3D de este cuadro (sin carrera de RAM) */
 } g_fb;
 static int g_scene_drawn;            /* escena P6M dibujada en el cuadro actual */
 
@@ -2604,15 +2640,12 @@ static int g_shadow_drawn;           /* sombras PS2 dibujadas en el cuadro actua
 static void overlay_draw(void) {
     float camera[12];
     int best = 0;
-    /* La vista sale de la lista GE del cuadro (g_fb.view, capturada en el primitivo 3D), no de
-     * 0x089D66D0 leida desde otro hilo: el juego la reescribe en varios pases y la carrera hacia
-     * que la escena P6M se dibujara con otra camara. V*W de g_ov queda como respaldo. */
-    if (!view_ok(g_fb.valid ? g_fb.view : NULL)) {
+    /* La vista principal se captura en el hilo del juego al aplicar la camara, no se lee
+     * 0x089D66D0 desde el hilo GE. V*W de g_ov queda como respaldo. */
+    if (!main_camera_view(camera)) {
         if (!g_ov.n) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 1; return; }
         best = overlay_best();
         overlay_camera_idx(best, camera);
-    } else {
-        memcpy(camera, g_fb.view, sizeof g_fb.view);
     }
     const uint32_t *src_cmd;
     const float *src_proj;
@@ -2718,8 +2751,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         (!g_scene_drawn || (g_shadow && !g_shadow_drawn)) &&
         S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
         float cam[12];
-        memcpy(cam, S.view, sizeof cam);
-        int have_cam = view_ok(cam);
+        int have_cam = main_camera_view(cam);
         if (!have_cam && !f.wt) {
             const float *W = S.world, *V = S.view;
             for (int c = 0; c < 4; c++)
@@ -2751,7 +2783,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (g_fb.drawn) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; }
             memcpy(g_fb.cmd, S.cmd, sizeof g_fb.cmd);
             memcpy(g_fb.proj, S.proj, sizeof g_fb.proj);
-            memcpy(g_fb.view, S.view, sizeof g_fb.view);
             g_fb.valid = 1;
             if (!f.wt) overlay_mark(count);      /* geometria estatica: respaldo de camara V*W */
         }
@@ -3431,6 +3462,7 @@ void pes6_ge_init(void) {
     psp_hle_register(0xA4FC06A4, "sceGe_user", "sceGeSetCallback",         hle_SetCallback);
     psp_hle_register(0x05DB22CE, "sceGe_user", "sceGeUnsetCallback",       hle_UnsetCallback);
     psp_hle_register(0xDC93CFEF, "sceGe_user", "sceGeGetCmd",              hle_GetCmd);
+    psp_hook_camera_set_view = camera_set_view_hook;
 }
 
 const pes6_ge_stats *pes6_ge_get_stats(void) { return &g_stats; }
