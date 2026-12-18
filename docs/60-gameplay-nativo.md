@@ -374,3 +374,6 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
 - Prueba nativa: además de los casos `param_4=0`, el caso con `param_4=1` y estado PES 5
   `p2[0x16]=0x14` da `f35=1.0` → `base=16`, `force=5`; comprueba también la tabla de
   direcciones de retorno (`ra_ok=1`). Pendiente CI de esta fase.
+- Verificación Fase 2 (`Emulador`, `refp5=1`, run `50261860758`, commit `a194807`): **PASS**:
+  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`
+  y `[refp5test] done PASS`.
