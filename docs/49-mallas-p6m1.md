@@ -965,3 +965,9 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   de ficheros de referencia (misma estructura 2018-2021): Rigged Wiki PES 2018/File List y
   PES2019 File List; lista de CPK de PES 2021 en pexusmods.net/cpklist; extraccion con
   CRI Packed File Maker / CpkFileBuilder y conversion FTEX<->DDS con Ftex Converter.
+- **Datapacks (`download/dt80_XXXE_x64.cpk`):** no traen las texturas comunes de boca/ojos.
+  Las listas de la comunidad los describen como caras y minicarass adicionales (cada cara con
+  su `face.fpk` y `sourceimages`: `face_*`, `hair_parts_*`, a veces `eye_sclera_bsm.ftex` y
+  `eye_occlusion_alp.ftex`) mas base de datos; `oral_bsm` y los modelos/texturas comunes de
+  ojo (`common_package.fpk`, `common/sourceimages/#windx11`) siguen en `Data/dt00_x64.cpk`
+  del juego base (y los genericos de cara/pelo en `Data/dt32_g4.cpk`).
