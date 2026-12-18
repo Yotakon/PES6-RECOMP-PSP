@@ -940,3 +940,9 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   la zona de boca/labios pintada en `face_bsm_alp` de la piel, no la malla oral real.
   Para anadir los dientes harian falta textura oral y soporte de segundo material/textura
   en el P6M de cara / runtime.
+
+- **Otro mod PES 2021 (Maradona, `Maradona Face Pes 2021.rar`):** tampoco trae textura oral.
+  `sourceimages/#windx11` solo tiene `face_bsm_alp/nrm/srm/trm`, `hair_parts_*`,
+  `eye_occlusion_alp` y `arm_bsm.ftex`; su `face.fpk` solo contiene `face_diff.bin`,
+  `face_high.fmdl` y `hair_high.fmdl` (ni siquiera incluye `oral.fmdl`). La textura oral
+  no la distribuyen los mods de cara; debe venir de datos comunes del juego.
