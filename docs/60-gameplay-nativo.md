@@ -501,4 +501,6 @@ tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
   estado), y los predicados `contact_act_is()`/`contact_mot_is()` se usan en todas las
   comparaciones del resolvedor. La autoprueba `[refp5test] force` añade `p4map=1`
   (comprueba las identidades, los dos ausentes y los predicados).
-- Verificación CI de Fase 4: pendiente de ejecutar tras el commit.
+- Verificación CI (`Emulador`, `refp5=1`, run `50298530459`, commit `1ef718b`): **PASS**:
+  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 p4map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`
+  y `[refp5test] done PASS`.
