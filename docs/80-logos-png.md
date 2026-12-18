@@ -1,4 +1,4 @@
-# 80 — Logos propios por PNG (escudos y banderas editables)
+# 80 — Logos propios: `assets/logos.p6pak` (P6PAK) y PNG por mod
 
 El juego dibuja banderas y escudos desde los bancos `.flg` de `0_text.afs`:
 
@@ -7,83 +7,92 @@ El juego dibuja banderas y escudos desde los bancos `.flg` de `0_text.afs`:
 | 2350 | 64×64 | 115 banderas (`0..114`) + 169 escudos (`115..285`, faltan 283 y 284) + 12 «otros» |
 | 2347 | 32×32 | 115 banderas + 171 escudos (`115..285`) + 12 «otros» |
 
-Hasta ahora para cambiarlos había que generar un `.flg` binario con `tools/pech_crests.py` y
-sustituir el miembro entero (`mods/<id>/afs/0_text.afs/2350.bin`). Ahora el runtime lee PNGs
-directamente.
+Cada banco es 8bpp indexado con **una paleta compartida entre banderas y escudos**: 256
+entradas, índice 0 transparente → **255 colores opacos útiles** (cada banco tiene su propia
+paleta). El `.flg` admite alfa por entrada de paleta; este pipeline usa transparencia binaria
+(alfa < 128 → índice 0, el resto opaco con alfa 0x80).
 
-## Formato editable
+## Contenedor propio: `assets/logos.p6pak`
 
+`<raiz>/assets/logos.p6pak` (Android `/storage/emulated/0/PES6Recomp/assets/logos.p6pak`,
+fallback `Android/data/com.pes6port/files/assets/`; escritorio
+`$PES6_IO_ROOT/assets/logos.p6pak`, por defecto `build/assets/logos.p6pak`). Es un
+**P6PAK v1** (`docs/56-formato-p6pak.md`): cabecera `"P6PK"` (version=1, n, reservado) e
+índice de `n × 32 B` con CRC32. Lleva **dos entradas `type=5 CREST`** cuyo payload es el
+`.flg` completo tal cual:
+
+| id | Banco |
+|---|---|
+| 2350 | `.flg` 64×64 (banderas + escudos + otros) |
+| 2347 | `.flg` 32×32 (banderas + escudos + otros) |
+
+El runtime (`runtime/common/logos.c`) valida cabecera/CRC y aplica ambos bancos con
+`pes6_afs_slot_data`; sin PNGs de por medio en el bucle de juego. `PES6_LOGOS=0` lo apaga;
+`PES6_LOGOS=<ruta>` fuerza un `.p6pak` o una carpeta de PNGs concreta.
+
+### Cambiar los logos fácilmente
+
+```bash
+# Crear el contenedor base desde tu ISO (bancos .flg originales, byte a byte)
+python3 tools/logos_pack.py from-iso <ISO> assets/logos.p6pak
+
+# Sacar los 286 logos a PNG editables (64×64; 283/284 salen 32×32)
+python3 tools/logos_pack.py unpack assets/logos.p6pak logos_png
+
+# Editar con cualquier editor los PNG que quieras (p. ej. logos_png/115.png)
+
+# Rehacer el contenedor: los PNG presentes sustituyen, el resto conserva la base
+python3 tools/logos_pack.py pack logos_png assets/logos.p6pak --base <ISO>
+
+# Inspeccionar entradas y tamaños
+python3 tools/logos_pack.py info assets/logos.p6pak
 ```
-mods/<id>/logos/<id>.png       (parche activo)
-mods/logos/<id>.png            (Original, sin parche activo)
-```
 
-- `<id>` es el id de la tabla del juego: **0–114** banderas, **115–285** escudos
-  (`115 + id de entrada del grupo 1`). Cualquier PNG RGBA/RGB/paleta/gris de 8 bits, sin
-  entrelazar (el decodificador del port, `png.c`). Tamaño 8..1024; lo natural es 64×64
-  (también 32/128/256/512 se reducen bien). El PNG de 32×32 del banco 2347 se deriva del mismo
-  archivo (o se usa tal cual si mides 32×32).
-- **Transparencia:** alfa < 128 → índice 0 transparente; alfa ≥ 128 → opaco.
-- **Paleta compartida:** la PSP dibuja banderas y escudos con una sola paleta de 256 colores
-  (índice 0 transparente + 255 colores opacos). El runtime junta todas las imágenes finales de
-  ambos grupos (las del banco base y los PNG que sustituyen) y las cuantiza juntas por
-  histograma RGB de 5 bits + *median cut* (`logos.c`). Las entradas no sustituidas se conservan
-  con una diferencia mínima (probado con el banco real: diff máx. 5/255).
-- El grupo «otros» (12 logos de competición) no se toca.
-- Los PNG **pisan** al banco base. El banco base es el del parche si existe
-  `mods/<id>/afs/0_text.afs/{2347,2350}.bin` (p. ej. el de PECH), y si no, el del disco.
-- `PES6_LOGOS=0` desactiva la carga (control).
+- `pack` acepta PNG RGBA/RGB/paleta/gris de 8 bits (sin entrelazar) de cualquier tamaño;
+  lo recomendable es 64×64 (los 32×32 se derivan al vuelo; 283/284 solo existen en 32×32).
+  `--base` puede ser el `.p6pak` anterior (por defecto si existe el de salida) o la ISO.
+- Cada banco se cuantiza junto (banderas + escudos) a la paleta compartida de ≤255 colores
+  por corte de mediana sobre histograma RGB de 5 bits; el grupo «otros» (12 logos, paleta
+  propia) se conserva intacto de la base. Lo generado no se commitea (datos del juego).
+- El contenedor pesa ~296 KB (frente a ~4,7 MB de RGBA sin cuantizar).
 
-Ejemplo: cambiar solo el escudo del club con id 115 y una bandera:
+## PNG por parche (override opcional)
 
-```
-mods/mis-logos/logos/115.png   (64×64)
-mods/mis-logos/logos/0.png     (64×64)
-```
+`mods/<id>/logos/<id>.png` (o `mods/logos/<id>.png` para el Original; id 0–114 banderas,
+115–285 escudos) sigue funcionando como capa encima del contenedor/banco base del parche o
+del disco: el runtime reconstruye los bancos en memoria y pisa los ids presentes.
+`tools/logos_extract.py <ISO> <mod_dir> [--ids ...]` exporta PNGs a un parche y crea un
+`mod.json` mínimo (`"replaces": ["logos"]`). Para editar los logos del contenedor global es
+mejor `logos_pack.py`; el extractor por mod sirve para parches que quieran sus propios logos.
 
-## "Mis logos" desde el juego original
+## Runtime y parches
 
-`tools/logos_extract.py <ISO> <mod dir> [--ids 0,115,120]` exporta los escudos/banderas de la
-ISO a `<mod dir>/logos/<id>.png` (64×64, y 32×32 para 283/284 que faltan en el banco de 64) y
-crea un `mod.json` mínimo (`"replaces": ["logos"]`) si el directorio es nuevo. Después se
-editan los PNG con cualquier editor y se elige el parche en la pantalla Parches (o se deja en
-`mods/logos/` para el Original).
-
-## Runtime
-
-- **`runtime/common/logos.c|h`**: `pes6_logos_init(mods_dir, id)`, llamado desde
-  `pes6_version_apply` después de `pes6_afs_mods_load`. Lee los PNG de la carpeta `logos/`,
-  parsea los `.flg` base (cabecera 0x20, tres grupos, zlib por entrada, paleta PS2 con grupos de
-  8 intercambiados), reindexa todos los colores a la paleta nueva, recomprime cada entrada y
-  reconstruye el banco. Sin PNGs válidos no hace nada.
-- **`runtime/common/afs_mods.c|h`**: `pes6_afs_slot_data(archive, slot, data, len)` sirve los
-  bytes en memoria: encima del miembro si caben, o los mueve a un *extent* virtual y reescribe
-  su entrada ITOC si el banco creció (mismo mecanismo que los mods de `.afs`).
-- CMake escritorio y Android incluyen `logos.c`; `tools/android_build.sh` incluye `logos/` en
-  los parches preinstalados.
-
-## Parches (`docs/38`)
-
-- `mod.json`: `"replaces": ["logos"]` (bit `PATCH_LOGOS`).
-- Validación (`patch.c`): solo archivos `<0..285>.png`, PNG con IHDR de 8..1024 px.
-- ZIP a lo bruto: cualquier miembro bajo un segmento `logos/` (`logos/115.png` o dentro de la
-  carpeta raíz del zip) se importa a `logos/`.
-- Parches antiguos con solo `version.txt`: detectan `logos/` automáticamente.
+- **`runtime/common/logos.c|h`**: `pes6_logos_init(mods_dir, id, root)`, llamada en
+  `pes6_version_apply` tras `pes6_afs_mods_load`. Lee el contenedor y/o los PNG; si solo hay
+  contenedor aplica sus `.flg` exactos (comprobando CRC), si hay PNG reconstruye con la
+  paleta compartida (`bank_rebuild`: 5-bit histogram + median cut + zlib). El banco base es
+  el contenedor, si no `mods/<id>/afs/0_text.afs/<slot>.bin`, si no el del disco.
+- **`runtime/common/afs_mods.c|h`**: `pes6_afs_slot_data(archive, slot, data, len)` sirve
+  los bytes en memoria (encima del miembro o en extent virtual reescribiendo el ITOC).
+- **Validación de parches** (`patch.c|h`, `docs/38`): `PATCH_LOGOS`/`"replaces":["logos"]`,
+  solo `<0..285>.png` PNG 8..1024 px; zip a lo bruto con carpeta `logos/`; `android_build.sh`
+  copia `logos/`.
+- CMake escritorio/Android incluyen `logos.c`.
 
 ## Pruebas
 
-`tools/logos_test.sh` (con `ISO=<ruta>`; por defecto `data/pes6.iso`):
+`tools/logos_test.sh` (con `ISO=<ruta>`; por defecto `data/pes6.iso`): PASS.
 
-- Extrae los bancos reales 2347/2350 de la ISO y compila `tools/logos_host.c` +
-  `logos.c` + `png.c`.
-- Crea un mod de prueba con 4 PNG (bandera 0, escudos 115/120 a 64/128 y escudo 283 solo en
-  32×32), ejecuta el harness y valida los bancos reconstruidos con `pes6_flg.py`:
-  reconstrucción byte a byte, tamaño descomprimido, colores de los overrides y conservación de
-  una entrada intacta (diff máx. 5).
-- Prueba `tools/logos_extract.py --ids ...` (tamaños y `mod.json`).
-- Compila `pes6patch` y verifica importación aceptada de `logos/` (con `mod.json` y zip a lo
-  bruto) y rechazo de `115.bmp` / `999.png`.
+- Extrae los bancos reales 2347/2350 de la ISO y compila `tools/logos_host.c` + `logos.c` +
+  `png.c` con stubs de disco.
+- Mod PNG: 4 overrides (bandera 0, escudos 115/120 a 64/128, escudo 283 solo 32×32); valida
+  bancos reconstruidos con `pes6_flg.py` (reconstrucción byte a byte, tamaños, overrides
+  exactos, entrada intacta diff máx. 5).
+- Contenedor: `from-iso` produce bancos idénticos a la ISO (`cmp`); `unpack`/`pack` con los
+  PNG de prueba; el harness aplica el P6PAK solo y los overrides salen exactos; un CRC
+  alterado se rechaza (`bad CRC`).
+- `tools/logos_extract.py --ids ...` (tamaños y `mod.json`).
+- `pes6patch` acepta `logos/` con `mod.json` y zip a lo bruto y rechaza `115.bmp`/`999.png`.
 
-Resultado: **PASS**.
-
-Pendiente: prueba visual en el juego/dispositivo (Select Team, Strip Selection y marcador).
+Pendiente: prueba visual en el juego/dispositivo (Select Team, Strip Selection y marcador) y
+la pantalla «Editar logos.p6pak» en PES Logo Maker.

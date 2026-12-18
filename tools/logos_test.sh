@@ -1,7 +1,7 @@
 #!/bin/bash
-# Test for editable logos (docs/80): extracts the real PSP banks from the ISO, builds a mod with
-# PNG overrides, runs runtime/common/logos.c on a host harness, checks the rebuilt .flg banks and
-# the patch importer validation. Needs data/pes6.iso (or ISO=<path>). Writes only build/logotest/.
+# Test for editable logos (docs/80): real PSP banks from the ISO, PNG mod overlays, the
+# assets/logos.p6pak P6PAK container (from-iso/unpack/pack, CRC rejection) and the patch
+# importer validation. Needs data/pes6.iso (or ISO=<path>). Writes only build/logotest/.
 #
 #   tools/logos_test.sh
 set -eu
@@ -10,10 +10,10 @@ ISO="${ISO:-$ROOT/data/pes6.iso}"
 T="$ROOT/build/logotest"
 [ -f "$ISO" ] || { echo "missing ISO: $ISO" >&2; exit 1; }
 rm -rf "$T"
-mkdir -p "$T/mods/prueba/logos" "$T/out"
+mkdir -p "$T/mods/prueba/logos" "$T/mods/nada" "$T/out" "$T/out_c" "$T/out_bad" "$T/root/assets" "$T/root_bad/assets"
 
 python3 - "$ROOT" "$ISO" "$T" <<'PY'
-import os, struct, sys, zlib
+import os, struct, sys
 root, iso, t = sys.argv[1:]
 sys.path.insert(0, os.path.join(root, "tools"))
 import pech_crests, pes6_flg
@@ -60,10 +60,41 @@ PY
 clang -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" -I"$ROOT/third_party/psprecomp/include" \
     "$ROOT/tools/logos_host.c" "$ROOT/runtime/common/logos.c" "$ROOT/runtime/common/png.c" \
     -lz -o "$T/logos_host"
-"$T/logos_host" "$T" "$T/mods" prueba "$T/out" | tee "$T/host.log"
+
+# 1) mod PNG overrides, no container
+"$T/logos_host" "$T" "$T/mods" prueba "$T/out" "$T/root" | tee "$T/host.log"
 grep -q "banks applied: 2" "$T/host.log"
 
-# The importer must accept logos/ (in a mod.json zip and in a raw zip) and refuse bad files.
+# 2) container from the ISO: exact banks, then repack with the same PNG overrides
+python3 "$ROOT/tools/logos_pack.py" from-iso "$ISO" "$T/root/assets/logos.p6pak" > "$T/fromiso.log"
+"$T/logos_host" "$T" "$T/mods" nada "$T/out_c" "$T/root" | tee "$T/host_c.log"
+grep -q "banks applied: 2" "$T/host_c.log"
+cmp "$T/bank2347.flg" "$T/out_c/out2347.flg"
+cmp "$T/bank2350.flg" "$T/out_c/out2350.flg"
+python3 "$ROOT/tools/logos_pack.py" unpack "$T/root/assets/logos.p6pak" "$T/unpacked" --ids 0,115,120,283,284 > "$T/unpack.log"
+python3 "$ROOT/tools/logos_pack.py" pack "$T/mods/prueba/logos" "$T/root/assets/logos.p6pak" --base "$ISO" > "$T/pack.log"
+python3 "$ROOT/tools/logos_pack.py" info "$T/root/assets/logos.p6pak" > "$T/info.log"
+grep -q "CREST 2347" "$T/info.log"
+grep -q "CREST 2350" "$T/info.log"
+"$T/logos_host" "$T" "$T/mods" nada "$T/out_c" "$T/root" | tee "$T/host_c2.log"
+grep -q "banks applied: 2" "$T/host_c2.log"
+python3 - "$T" <<'PY'
+import sys, struct
+t = sys.argv[1]
+# bad CRC must be refused by the runtime container reader
+d = bytearray(open(f"{t}/root/assets/logos.p6pak", "rb").read())
+# flip a payload byte of the last entry (after the 16+2*32 byte index)
+d[-1] ^= 0xFF
+open(f"{t}/root_bad/assets/logos.p6pak", "wb").write(d)
+PY
+set +e
+"$T/logos_host" "$T" "$T/mods" nada "$T/out_bad" "$T/root_bad" > "$T/bad.log" 2>&1
+rc=$?
+set -e
+[ "$rc" -ne 0 ] || exit 1
+grep -qi "bad CRC" "$T/bad.log"
+
+# 3) importer validation for logos/ (mod.json zip, raw zip, bad files)
 clang -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" \
     "$ROOT/runtime/desktop/patch_tool.c" "$ROOT/runtime/common/patch.c" \
     "$ROOT/runtime/common/pcof.c" "$ROOT/runtime/common/lang.c" -lz -lm -o "$T/pes6patch"
@@ -134,7 +165,6 @@ def check_override(bank, gi, eid, rgb, transparent_corner=True):
 
 def max_diff(a, b):
     aa, bb = a.tobytes(), b.tobytes()
-    # ignore alpha anti-alias differences on edges only by comparing opaque pixels
     worst = 0
     for i in range(0, len(aa), 4):
         if aa[i + 3] < 128 or bb[i + 3] < 128:
@@ -145,21 +175,22 @@ def max_diff(a, b):
 
 b32_old = load_bank(os.path.join(t, "bank2347.flg"))
 b64_old = load_bank(os.path.join(t, "bank2350.flg"))
-b32 = load_bank(os.path.join(t, "out", "out2347.flg"))
-b64 = load_bank(os.path.join(t, "out", "out2350.flg"))
-assert (b32.w, b64.w) == (32, 64)
-check_override(b64, 0, 0, (255, 0, 170))
-check_override(b64, 1, 0, (0, 220, 255), transparent_corner=False)
-check_override(b64, 1, 5, (0, 190, 60), transparent_corner=False)
-check_override(b32, 0, 0, (255, 0, 170))
-check_override(b32, 1, 0, (0, 220, 255), transparent_corner=False)
-check_override(b32, 1, 5, (0, 190, 60), transparent_corner=False)
-check_override(b32, 1, 168, (230, 210, 0), transparent_corner=False)
-assert 168 not in {e[0] for e in b64.groups[1]["ents"]}
-d = max_diff(image(b64_old, 1, 1), image(b64, 1, 1))
-assert d <= 40, f"untouched crest 116 drifted too much: max diff {d}"
-d = max_diff(image(b32_old, 1, 1), image(b32, 1, 1))
-assert d <= 40, f"untouched 32x32 crest 116 drifted too much: max diff {d}"
-print(f"logos OK: 2347/2350 valid, overrides exact, untouched max diff {d}")
+for label, outdir in (("mod PNG", "out"), ("P6PAK", "out_c")):
+    b32 = load_bank(os.path.join(t, outdir, "out2347.flg"))
+    b64 = load_bank(os.path.join(t, outdir, "out2350.flg"))
+    assert (b32.w, b64.w) == (32, 64)
+    check_override(b64, 0, 0, (255, 0, 170))
+    check_override(b64, 1, 0, (0, 220, 255), transparent_corner=False)
+    check_override(b64, 1, 5, (0, 190, 60), transparent_corner=False)
+    check_override(b32, 0, 0, (255, 0, 170))
+    check_override(b32, 1, 0, (0, 220, 255), transparent_corner=False)
+    check_override(b32, 1, 5, (0, 190, 60), transparent_corner=False)
+    check_override(b32, 1, 168, (230, 210, 0), transparent_corner=False)
+    assert 168 not in {e[0] for e in b64.groups[1]["ents"]}
+    d = max_diff(image(b64_old, 1, 1), image(b64, 1, 1))
+    assert d <= 40, f"{label}: untouched crest 116 drifted too much: max diff {d}"
+    d = max_diff(image(b32_old, 1, 1), image(b32, 1, 1))
+    assert d <= 40, f"{label}: untouched 32x32 crest 116 drifted too much: max diff {d}"
+print(f"logos OK: PNG mods and P6PAK banks valid, overrides exact, untouched max diff {d}")
 PY
 echo "PASS"

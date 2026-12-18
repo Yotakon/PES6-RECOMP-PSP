@@ -1713,20 +1713,24 @@ en español y entendible para quien juega.
   `p6mbody_mesh_live` PASS (52/40 vs 50/39), previa
   `/storage/emulated/0/Download/preview_camisa_recogida_vs_suelta.png`. Suciedad: PES 6 PSP/PS2
   no la trae (quitada ya en WE10/PES6 PS2). Doc `docs/79`; falta prueba en partido real.
-- **Logos propios por PNG (escudos/banderas editables, 17/12):** nuevo `runtime/common/logos.c|h`
-  (`pes6_logos_init`, llamado en `version.c` tras `pes6_afs_mods_load`): lee
-  `mods/<id>/logos/<id>.png` (o `mods/logos` para el Original; id 0..114 banderas, 115..285
-  escudos), decodifica con `png.c`, cuantiza banderas+escudos juntos a la paleta compartida de
-  255 colores (median cut 5 bits), recompone los `.flg` de `0_text.afs` 2347 (32×32) y 2350
-  (64×64) en memoria y los aplica con `pes6_afs_slot_data` (nuevo en `afs_mods.c`: encima del
-  miembro o extent virtual reescribiendo ITOC). Banco base = `afs/0_text.afs/<slot>.bin` del
-  parche si existe, si no el del disco; el grupo «otros» no se toca; `PES6_LOGOS=0` desactiva.
-  Parches: `PATCH_LOGOS`/`"replaces":["logos"]` en `patch.c|h`, validación `<id>.png` PNG
-  8..1024, zip a lo bruto con carpeta `logos/`; `tools/android_build.sh` copia `logos/`.
-  Herramienta nueva `tools/logos_extract.py <ISO> <mod> [--ids ...]` exporta los logos actuales
-  a PNG editable y crea `mod.json` si el mod es nuevo. Prueba `tools/logos_test.sh` con ISO real:
-  PASS (bancos reconstruidos válidos, overrides exactos, intacto diff máx 5, importador acepta
-  logos/ y rechaza 115.bmp/999.png). Doc `docs/80`; pendiente verlo en Select Team/marcador.
+- **Logos propios: contenedor `assets/logos.p6pak` + PNG por mod (18/12):** nuevo
+  `runtime/common/logos.c|h` (`pes6_logos_init(mods,id,root)` en `version.c` tras
+  `pes6_afs_mods_load`). Formato P6PAK v1 (`docs/56`) en `<raiz>/assets/logos.p6pak` con dos
+  entradas `type=5 CREST`: id 2350 = `.flg` 64×64 y id 2347 = `.flg` 32×32 completos
+  (banderas 0–114 + escudos 115–285; grupo «otros» intacto); CRC32 validado y aplicado tal
+  cual con `pes6_afs_slot_data` (nuevo en `afs_mods.c`: miembro o extent virtual + ITOC).
+  `PES6_LOGOS=0` apaga; `PES6_LOGOS=<ruta>` fuerza `.p6pak` o carpeta de PNGs. Además se
+  mantiene `mods/<id>/logos/<id>.png` (o `mods/logos`): decodifica con `png.c`, cuantiza
+  banderas+escudos juntos a la paleta compartida de ≤255 colores (median cut 5 bits, alfa
+  binaria <128), recompone bancos en memoria sobre base contenedor/
+  `afs/0_text.afs/<slot>.bin`/disco. Parches: `PATCH_LOGOS`/`"replaces":["logos"]` en
+  `patch.c|h`, validación `<id>.png` PNG 8..1024, zip a lo bruto con `logos/`;
+  `tools/android_build.sh` copia `logos/`. Herramientas nuevas: `tools/logos_pack.py`
+  (`from-iso`, `unpack`, `pack --base`, `info`; PNGs editables ↔ `.p6pak`, ~296 KB) y
+  `tools/logos_extract.py <ISO> <mod> [--ids ...]`. Prueba `tools/logos_test.sh` con ISO
+  real: PASS (from-iso idéntico a la ISO por `cmp`, unpack/pack, overrides exactos, intacto
+  diff máx 5, CRC malo rechazado, importador acepta/rechaza). Doc `docs/80`; pendiente verlo
+  en Select Team/marcador y pantalla «Editar logos.p6pak» en PES Logo Maker.
 - **Variantes P6M lluvia/nieve y cielo nativo (18/12):** `p6_import.py --variant V`
   (0 dia despejado, 1 lluvia, 2 nieve; sufijo `_vV` salvo v0), `p6_verify`/`p6_export`
   aceptan `--variant`; se conserva el modelo 0 de cielo (`0x2718`) en slot 8 y

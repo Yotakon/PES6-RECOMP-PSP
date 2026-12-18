@@ -1,10 +1,11 @@
 /* Host harness for runtime/common/logos.c (docs/80, tools/logos_test.sh):
  * replaces the disc/HLE calls so the rebuilt banks can be checked without the game.
  *
- *   logos_host <base banks dir> <mods dir> <mod id> <output dir>
+ *   logos_host <base banks dir> <mods dir> <mod id> <output dir> <root>
  *
  * <base banks dir>/bank2347.flg and bank2350.flg stand in for the ISO's 0_text.afs banks;
- * the laid banks are written to <output dir>/out2347.flg and out2350.flg. */
+ * <root>/assets/logos.p6pak is the P6PAK container when present; the laid banks are
+ * written to <output dir>/out2347.flg and out2350.flg. */
 #include "logos.h"
 
 #include <psprecomp/hle.h>
@@ -48,13 +49,13 @@ int pes6_afs_slot_data(const char *archive, uint32_t slot, const void *data, uin
 }
 
 int main(int argc, char **argv) {
-    if (argc != 5) {
-        fprintf(stderr, "usage: %s <base banks dir> <mods dir> <mod id> <output dir>\n", argv[0]);
+    if (argc != 6) {
+        fprintf(stderr, "usage: %s <base banks dir> <mods dir> <mod id> <output dir> <root>\n", argv[0]);
         return 2;
     }
     g_base = argv[1];
     g_out = argv[4];
-    const int n = pes6_logos_init(argv[2], argv[3]);
+    const int n = pes6_logos_init(argv[2], argv[3], argv[5]);
     printf("banks applied: %d\n", n);
     return n == 2 ? 0 : 1;
 }

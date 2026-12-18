@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <zlib.h>
 
 #define BASE      0x20
@@ -22,6 +23,8 @@
 #define SLOT_32   2347
 #define SLOT_64   2350
 #define BANK_MAX  (4u << 20)
+#define P6PK_MAX  (16u << 20)
+#define P6PK_CREST 5u
 #define QBITS     5
 #define QSIZE     (1u << (3 * QBITS))
 
@@ -489,12 +492,59 @@ static uint8_t *read_file_all(const char *path, uint32_t *len) {
     if (!f) return NULL;
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
     const long n = ftell(f);
-    if (n < 0x50 || n > BANK_MAX || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+    if (n < 0x50 || n > (long)P6PK_MAX || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
     uint8_t *d = malloc((size_t)n);
     if (!d || fread(d, 1, (size_t)n, f) != (size_t)n) { free(d); d = NULL; }
     fclose(f);
     if (d) *len = (uint32_t)n;
     return d;
+}
+
+/* A bank from the own P6PAK v1 container (docs/56, docs/80): entries type=5 CREST,
+ * id 2350/2347, payload = the complete .flg bank; CRC32 checked. NULL if missing/bad. */
+static uint8_t *container_bank(const char *path, int slot, uint32_t *len) {
+    uint32_t flen = 0;
+    uint8_t *f = read_file_all(path, &flen);
+    if (!f) return NULL;
+    uint8_t *out = NULL;
+    if (flen < 16 || memcmp(f, "P6PK", 4) || rd32(f + 4) != 1) {
+        fprintf(stderr, "[logos] %s: not a P6PAK v1 container\n", path);
+        free(f);
+        return NULL;
+    }
+    const uint32_t n = rd32(f + 8);
+    const uint64_t idx_end = 16ull + (uint64_t)n * 32ull;
+    if (n > 64 || idx_end > flen) {
+        fprintf(stderr, "[logos] %s: bad P6PAK index\n", path);
+        free(f);
+        return NULL;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        const uint8_t *e = f + 16 + 32 * i;
+        const uint32_t id = rd32(e), type = rd32(e + 4), flags = rd32(e + 8);
+        const uint32_t off = rd32(e + 12), size = rd32(e + 16), crc = rd32(e + 20);
+        const uint32_t ver = rd32(e + 24);
+        (void)flags;
+        if (id != (uint32_t)slot || type != P6PK_CREST) continue;
+        if (ver != 1 || off < idx_end || (uint64_t)off + size > flen) {
+            fprintf(stderr, "[logos] %s: CREST %d out of range\n", path, slot);
+            free(f);
+            return NULL;
+        }
+        uLong c = crc32(0L, Z_NULL, 0);
+        c = crc32(c, f + off, (uInt)size);
+        if ((uint32_t)c != crc) {
+            fprintf(stderr, "[logos] %s: CREST %d bad CRC\n", path, slot);
+            free(f);
+            return NULL;
+        }
+        out = malloc(size);
+        if (out) memcpy(out, f + off, size);
+        if (out) *len = size;
+        break;
+    }
+    free(f);
+    return out;
 }
 
 static uint8_t *load_base_bank(const char *mods, const char *id, int slot, uint32_t *len) {
@@ -517,40 +567,79 @@ static uint8_t *load_base_bank(const char *mods, const char *id, int slot, uint3
     return d;
 }
 
-int pes6_logos_init(const char *mods, const char *id) {
-    const char *off = getenv("PES6_LOGOS");
-    if (off && *off == '0') return 0;
+int pes6_logos_init(const char *mods, const char *id, const char *root) {
+    const char *env = getenv("PES6_LOGOS");
+    if (env && *env == '0') return 0;
     if (!mods || !*mods) mods = "mods";
-    char dir[1200];
+    if (!root || !*root) root = ".";
+    char dir[1200], container[1200] = "";
     if (id && *id) snprintf(dir, sizeof dir, "%s/%s/logos", mods, id);
     else snprintf(dir, sizeof dir, "%s/logos", mods);
+    if (env && *env) {
+        struct stat st;
+        if (stat(env, &st) == 0 && S_ISDIR(st.st_mode)) snprintf(dir, sizeof dir, "%s", env);
+        else snprintf(container, sizeof container, "%s", env);
+    }
+    if (!container[0]) snprintf(container, sizeof container, "%s/assets/logos.p6pak", root);
+    struct stat csb;
+    const int have_container = container[0] && stat(container, &csb) == 0 && S_ISREG(csb.st_mode);
     LogoPng *pngs = NULL;
     const int npngs = load_pngs(dir, &pngs);
-    if (npngs <= 0) { free(pngs); return 0; }
+    if (npngs <= 0) { free(pngs); pngs = NULL; }
+    if (npngs <= 0 && !have_container) return 0;
     static const int slots[2] = { SLOT_32, SLOT_64 };
     int applied = 0;
     for (int s = 0; s < 2; s++) {
-        uint32_t blen = 0;
-        uint8_t *base = load_base_bank(mods, id, slots[s], &blen);
+        const int slot = slots[s];
+        const int want_w = slot == SLOT_32 ? 32 : 64;
+        uint32_t clen = 0;
+        uint8_t *cont = have_container ? container_bank(container, slot, &clen) : NULL;
+        if (!cont && npngs <= 0) continue;
+        uint8_t *base = cont;
+        uint32_t blen = clen;
+        if (!base) base = load_base_bank(mods, id, slot, &blen);
         if (!base) {
-            fprintf(stderr, "[logos] %s: bank %d not found on the disc\n", dir, slots[s]);
+            if (npngs > 0) fprintf(stderr, "[logos] %s: bank %d not found on the disc\n", dir, slot);
+            continue;
+        }
+        Bank check;
+        if (!bank_parse(base, blen, &check)) {
+            fprintf(stderr, "[logos] %s: bank %d is not a PSP .flg bank\n", cont ? container : dir, slot);
+            bank_free(&check);
+            free(base);
+            continue;
+        }
+        const int bw = check.w, bh = check.h;
+        bank_free(&check);
+        if (bw != want_w || bh != want_w) {
+            fprintf(stderr, "[logos] %s: bank %d is %dx%d, expected %dx%d\n",
+                    cont ? container : dir, slot, bw, bh, want_w, want_w);
+            free(base);
+            continue;
+        }
+        if (npngs <= 0) {                              /* container bank as-is: exact, CRC checked */
+            if (pes6_afs_slot_data("0_text.afs", (uint32_t)slot, base, blen)) applied++;
+            else fprintf(stderr, "[logos] %s: bank %d could not be laid over the disc\n", container, slot);
+            free(base);
             continue;
         }
         uint8_t *built = NULL;
         uint32_t outlen = 0;
         if (bank_rebuild(base, blen, pngs, npngs, &built, &outlen)) {
-            if (pes6_afs_slot_data("0_text.afs", (uint32_t)slots[s], built, outlen))
-                applied++;
-            else
-                fprintf(stderr, "[logos] %s: bank %d could not be laid over the disc\n", dir, slots[s]);
+            if (pes6_afs_slot_data("0_text.afs", (uint32_t)slot, built, outlen)) applied++;
+            else fprintf(stderr, "[logos] %s: bank %d could not be laid over the disc\n", dir, slot);
             free(built);
         } else {
-            fprintf(stderr, "[logos] %s: bank %d is not a PSP .flg bank\n", dir, slots[s]);
+            fprintf(stderr, "[logos] %s: bank %d could not be rebuilt\n", dir, slot);
         }
         free(base);
     }
-    for (int i = 0; i < npngs; i++) free(pngs[i].px);
-    free(pngs);
-    if (applied) fprintf(stderr, "[logos] %s: %d PNG(s), %d bank(s) rebuilt\n", dir, npngs, applied);
+    if (pngs) {
+        for (int i = 0; i < npngs; i++) free(pngs[i].px);
+        free(pngs);
+    }
+    if (applied)
+        fprintf(stderr, "[logos] %d PNG(s), container %s: %d bank(s) applied\n",
+                npngs, have_container ? container : "(none)", applied);
     return applied;
 }

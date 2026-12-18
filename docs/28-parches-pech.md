@@ -101,7 +101,8 @@ que empieza en esa ranura de 32 KB.
   `0_text.afs` de PECH: el de 64×64 se copia y el de 32×32 se reescala.
 - **Edición propia:** además de los `.bin` de `afs/`, el runtime acepta `mods/<id>/logos/<id>.png`
   (docs/80): `tools/logos_extract.py <ISO> <mod>` exporta los escudos/banderas actuales a PNG y
-  los PNG pisan al banco de `afs/` sin regenerar `.flg`.
+  los PNG pisan al banco de `afs/` sin regenerar `.flg`. El contenedor global editable es
+  `<raiz>/assets/logos.p6pak` (P6PAK con los `.flg` 2350/2347; `tools/logos_pack.py`).
 - **Verificado:**
   - Select Team, con los 16 escudos de la Primera;
   - Strip Selection;

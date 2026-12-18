@@ -106,7 +106,7 @@ Contenido, comprobado al importar (lo mismo que hace el juego al cargar, para fa
   `afs_mods.c` lo vuelve a comprobar al cargar.
 - **`textures/`:** nombres `<16 hex>.pam`, PAM RGBA (`P7`, `TUPLTYPE RGB_ALPHA`), lados de 8 a 1024.
 - **`faces/`:** `<entero>.pam` más `index.txt`.
-- **`logos/`:** solo `<0..285>.png`, PNG de 8 bits con IHDR de 8 a 1024 px por lado; 0–114 banderas, 115–285 escudos (docs/80).
+- **`logos/`:** solo `<0..285>.png`, PNG de 8 bits con IHDR de 8 a 1024 px por lado; 0–114 banderas, 115–285 escudos; pisan al contenedor global `<raiz>/assets/logos.p6pak` (docs/80).
 - **`uni/`:** `uni/map.txt` obligatorio (`<id de equipo>,"<carpeta>"`) y, debajo, solo PNG y texto (`config.txt`,
   `shirt.png`/`all.png`, números, fuente, partes, máscara, overlay; docs/45).
 - **`commentary/`:** un `.afs` de PS2 (`AFS\0`) y su `.txt` con el mismo nombre; `names.afs` opcional.

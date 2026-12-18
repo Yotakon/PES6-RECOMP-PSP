@@ -177,7 +177,7 @@ int pes6_version_apply(const pes6_version *v, const char *io_root, const char *m
      * pisaba el miembro del slot 1144 y el juego se cerraba. Los de cada parche van por slot. */
     if (!original) pes6_afs_mods_load(mods_dir, v->id);
     /* editable logos by PNG (docs/80): after the afs banks so the PNGs win over afs/0_text.afs/{2347,2350}.bin */
-    pes6_logos_init(mods_dir, original ? "" : v->id);
+    pes6_logos_init(mods_dir, original ? "" : v->id, io_root);
 
     char path[1024];
     snprintf(path, sizeof path, "%s/version_last.txt", io_root);
