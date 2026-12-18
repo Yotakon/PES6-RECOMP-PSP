@@ -498,35 +498,53 @@ tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
   `0x2D5/0x2D6/0x2D9/0x2DA/0x2DD/0x2DE` y `0x397/0x398/0x185/0x39D`. Por tanto los
   motion IDs son un espacio numérico común (no hay renumeración): la diferencia entre
   las listas de ambos resolvedores es lógica de juego, no traducción de IDs.
-- **Prueba semántica PES 5/PES 6 (Ghidra)**: los decompilados PES 5 `00A417D0`,
-  `00B00DE0` y `00B55410` confirman que `0x37` es una acción de la misma familia que
-  `0x44`/`0x0D` (en `00B00DE0`: `cVar3 == '7' || cVar3 == 'D' || cVar3 == '\r'`;
-  `00A417D0`: `0x11/0x10/0x37/0x44/0x0D`; `00B55410`: `0x84/0x89/0x91/0x10/0x44/0x37/0x14/0x0D`
-  con el mismo tratamiento). La prueba decisiva está en los dispatchers de acción:
-  PES 5 `00AF8B40` encamina `'7'` (`0x37`), `'D'` (`0x44`) y `'\r'` (`0x0D`) al mismo
-  handler `00B0D370`; dentro de `00B0D370` solo se distingue `0x0D`
-  (`pcVar18[0x42] == '\r'`), de modo que `0x37` y `0x44` recorren exactamente la misma
-  rama en PES 5. En PES 6 `08EEA348` encamina `'D'`/`'\r'` a `08F01618` (tackle, que no
-  lee el byte de acción) y no tiene caso `0x37`. Por eso `0x37` se **adapta a `0x44`**
-  (acción de tackle viva en PES 6), en lugar de quedar como condición muerta.
-  Para motions, PES 5 `00BE2460` incluye `0x2DF` en el grupo
-  `{0x2D6,0x2D5,0x2DF,0x2DE,0x2DD,0x2DA,0x2D9}` y en el handler de tackle `00B0D370`
-  tiene un caso propio (timer `0x3E`); el resolvedor PES 6 `08FB0B70` tiene el mismo
-  grupo **sin `0x2DF`**, el dispatcher `08D4EA40` no tiene ese caso, `08F01618` tampoco
-  y `FindImmRefs` da 0 referencias escalares a `0x2DF` en `game.ovl` PES 6. No hay
-  equivalente PES 6 (no se inventa reenvío): `0x2DF` se marca como **no mapeado (`-1`)**,
-  con lo que su condición en el resolvedor portado queda inerte. En cambio `0x188`
-  sigue existiendo en PES 6 (`08F44CE0` y tabla `08FBF3E8`/`08FC3FC0` caso `0xA6`:
-  `0x188 <-> 0x59B`), así que conserva identidad numérica.
+- **Emparejamiento semántico de acciones (Ghidra)**: todos los handlers de los IDs
+  usados por el resolvedor PES 5 quedan emparejados con su homólogo PES 6 del dispatcher
+  (`00AF8B40` ↔ `08EEA348`) y por cuerpo común:
+  | ID PES 5 | Handler PES 5 | Handler PES 6 | Evidencia de par |
+  |---|---|---|---|
+  | `0x01` | `00AEE4B0` | `08EE3868` | `user_move`: subestado inicial `0x30`, salidas `0x18`/`G`, umbrales `13465/963/256/951`, mismo flujo de movimiento/balón. |
+  | `0x04` | `00AFEB20` | `08EF1850` | disparo: mismos subestados `0x27/0x25/0x24/0x23`, comparación `x2-2`, máscaras `0x8000/0x800`, parámetros `0x800/0x400/0xA00/0xD0/0xB0`, motion `0x307/0x305`, acciones `1/0x18`. |
+  | `0x0C` | `00B17330` | `08F0D9A8` | recepción/control: mismos casos `0xD0/0xCF/0xCE/0xCD/0xCC`, `8.0`, `32768/27306.668`, motion `0x3A0`, salidas `1/7/0x1B/0`. |
+  | `0x0D`, `0x44` | `00B0D370` | `08F01618` | tackle: subestados `5/0x13/0x12`, motions `0x2DE/0x2DD`, acciones `0/1/0x11`; `08F01618` no lee el byte de acción. |
+  | `0x0F`, `0x43` | `00A66AC0` | `08E511A8` | ir al balón: misma puerta inicial (`0x240000`, `<0x21`, `+0x9000`), selección de balón/oponente, salidas `1/0x1B`; PES 6 añade umbrales `0x1100/0x2000`. |
+  | `0x10` | `00B4C8C0` | `08F3DCA8` | mismos cuerpos para subestados `0x50/0x40/0x71/0x70/0x62/0x61/0x60`, umbrales `0x29/13465/0x1E`, acciones `1/0x18/0xFD`. |
+  | `0x14` | `00B49330`→`00B486D0` | `0900BFF8`→`0900B8C8` | wrapper de dos llamadas; mismo núcleo con subestados `0x40/0x31/0x38/0x21/0x30..0x3B`, acciones `1/0x18/7` (PES 6 añade `0x39/0x3A`). |
+  | `0x8A` | `009E19F0`→`009E9D30` | `08DE95F0`→`08DEF058` | el dispatcher por defecto de ambos trata explícitamente `0x8A`; handlers con mismos subestados `0xFE/0xFF`, velocidad `x0x5F`/`x0x5D`/100, desplazamiento `-0x1C7`, motion `0x2A6` y salida `0x9E`. |
+  - **`0x37` → `0x44`**: PES 5 `00AF8B40` encamina `'7'` (`0x37`), `'D'` (`0x44`) y
+    `'\r'` (`0x0D`) al mismo handler `00B0D370`; dentro de `00B0D370` solo se distingue
+    `0x0D` (`pcVar18[0x42] == '\r'`), de modo que `0x37` y `0x44` recorren exactamente la
+    misma rama en PES 5. En PES 6 `08EEA348` encamina `'D'`/`'\r'` a `08F01618` (tackle,
+    que no lee el byte de acción) y no tiene caso `0x37`; las 36 funciones PES 6 con
+    escalar `0x37` lo usan como argumento/valor de `+0x1DD`/motion, nunca como acción
+    `+0x16` (`action37_funcs.tsv`, `action37_context.txt`). Se adapta `0x37` a `0x44`
+    (tackle vivo en PES 6), sin inventar otro ID.
+- **Emparejamiento semántico de motions (Ghidra)**: el campo crudo `anim+0x30` de PES 5
+  `008E9A30`/`008F0EB0`/`00BE2460`/`00B0D370` y PES 6
+  `08D4EA40`/`08FB0B70`/`08F01618` da:
+  | Motion | Resultado | Evidencia |
+  |---|---|---|
+  | `0x02C`, `0x230` | identidad | mismo grupo crudo `{0x22F,0x2D1,0x2C,0x230,0x39B}` en el switch `008E9A30`/`08D4EA40` (PES 6 añade `0x50`) y misma rama. |
+  | `0x179` | identidad | caso crudo en ambos switches (`008EA3A0`/`08D4F554`); cambia la clasificación de juego (PES 5 acción 10, PES 6 acción 8), no el ID. |
+  | `0x185` | identidad | caso crudo en ambos switches (`008EA380` acción 4 / `08D4…` acción 10) y ambos resolvedores lo incluyen en `{0x397,0x398,0x185,0x39D}`. |
+  | `0x186` | identidad | caso crudo en ambos switches (`008EA364` acción 4 / `08D4EB34` otra rama `+0x20`), mismo ID. |
+  | `0x188` | **sin equivalente → `-1`** | solo referencias crudas PES 5 (`008E9A30` `008EA394`, `008F0EB0` `008F1650`, `00BE2460` `00BE2F80`). En PES 6 las 9 apariciones de `0x188` en `game.ovl` no tocan `anim+0x30` (`08FBF3E8`/`08FC3FC0` lo usan como código canónico de `0x59B`; `08F44CE0` como argumento de helper; el resto son offsets de pila); `EBOOT.elf` tiene 14 apariciones y ninguna es motion crudo. El grupo análogo de `08FB0B70` omite `0x188`. Condición PES 5 inerte, sin inventar reenvío. |
+  | `0x2D5`, `0x2D6`, `0x2D8`, `0x2D9`, `0x2DA`, `0x2DD`, `0x2DE` | identidad | mismas agrupaciones/orden y cuerpos en `008E9A30`/`08D4EA40` (`0x2D8`: `byte < frame` → llamada `6`; `0x2DA/0x2D9` → `0x10`; `0x2DC/0x2DB`; `0x2DE/0x2DD/0x2D5/0x2D7/0x2D6` → `6`); resolvedores comparten `{0x2D6,0x2D5,0x2D9,0x2DA,0x2DD,0x2DE}`. |
+  | `0x2DF` | **sin equivalente → `-1`** | 0 referencias escalares en `game.ovl` y en `EBOOT.elf` (`FindImmRefs`); falta en `08D4EA40`, `08F01618` y en el grupo de `08FB0B70` (PES 5 `00BE2460` lo incluye en `{0x2D6,0x2D5,0x2DF,0x2DE,0x2DD,0x2DA,0x2D9}`, PES 6 omite solo `0x2DF`). Condición PES 5 inerte. |
+  | `0x305`, `0x306` | identidad | mismos grupos/orden y cuerpos en el switch (`0x306` con `0x233/0x18F/0x203/0x308/0x30A/0x1C1`; `0x305` con `0x309/0x30B`); el resolvedor PES 5 usa `0x305/0x306`, el PES 6 comparte `0x306` y ambos switches contienen `0x305/0x306`. |
+  | `0x397`, `0x398`, `0x39D` | identidad | mismos casos crudos y cuerpos (`0x39D` → llamada `0x60`; `0x398/0x397` → `0x10`) en el switch; resolvedores comparten `{0x397,0x398,0x185,0x39D}`. |
+  - **Conclusión de motions**: los IDs crudos usados por el resolvedor PES 5 son un
+    espacio numérico común (identidad) salvo `0x2DF` y `0x188`, que no tienen caso crudo
+    PES 6 ni reemplazo en el grupo análogo; se marcan `-1` para no inventar reenvíos.
 - **Implementación**: en `runtime/common/referee.c`, `contact_action_p6()` y
-  `contact_motion_p6()` documentan la tabla PES 5→PES 6: `0x37→0x44`, identidad
-  explícita para los demás IDs verificados, `-1` para `0x2DF` (sin equivalente PES 6) y
-  `-1` por defecto para cualquier ID no verificado. Los predicados `contact_act_is()`/
+  `contact_motion_p6()` documentan la tabla PES 5→PES 6: `0x37→0x44`, identidad para los
+  IDs verificados, `-1` para `0x2DF` y `0x188` (sin crudo equivalente PES 6) y `-1` por
+  defecto para cualquier ID no verificado. Los predicados `contact_act_is()`/
   `contact_mot_is()` se usan en todas las comparaciones del resolvedor. La autoprueba
-  `[refp5test] force` añade `p4map=1` (identidades, `0x37→0x44`, `0x2DF→-1`, default
-  `-1`, predicados) y un caso de resolvedor con acción PES 6 `0x44` + motion `0x2D8`
-  (frame 0) que debe dar `force=2`, `base=8`. Herramientas Ghidra nuevas:
-  `FindImmRefs.py`, `FindFieldConst.py`, `FindActionCompare.py`,
+  `[refp5test] force` añade `p4map=1` (identidades, `0x37→0x44`, `0x2DF→-1`,
+  `0x188→-1`, default `-1`, predicados) y un caso de resolvedor con acción PES 6 `0x44`
+  + motion `0x2D8` (frame 0) que debe dar `force=2`, `base=8`. Herramientas Ghidra
+  nuevas: `FindImmRefs.py`, `FindFieldConst.py`, `FindActionCompare.py`,
   `FindFieldScalarFuncs.py`, `FindFieldMulti.py`, `DumpList.py`.
 - Verificación CI (`Emulador`, `refp5=1`, run `50323291054`, commit `ffc5691`): **PASS**:
   `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 p4map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`

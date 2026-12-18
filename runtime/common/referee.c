@@ -739,14 +739,20 @@ static int64_t contact_dist2(uint32_t p, uint32_t ball) {
  *   +0x16; solo aparece como valor de +0x1DD o argumento de helper) y 0x44/0x0D
  *   van a 08F01618 (tackle, que no lee el byte de accion).  Se adapta 0x37 a
  *   0x44 (tackle vivo en PES 6) en vez de dejar una condicion muerta.
- * - Motion: el switch 008E9A30 (PES 5) / 08D4EA40 (PES 6) coincide en IDs y
- *   agrupaciones para 0x305..0x30B, 0x2D5..0x2DE, 0x2D8/0x2DC/0x2DB y
- *   0x2C/0x179/0x186/0x230; 0x188 sigue en PES 6 (08FBF3E8/08FC3FC0 caso 0xa6:
- *   0x188<->0x59B).  En cambio 0x2DF tiene 0 referencias escalares en game.ovl
- *   PES 6 (FindImmRefs), falta en 08D4EA40, en el handler 08F01618 y en el
- *   grupo analogo del resolvedor 08FB0B70 (PES 5 00BE2460 incluye 0x2DF en
- *   {0x2D6,0x2D5,0x2DF,0x2DE,0x2DD,0x2DA,0x2D9}); no hay equivalente y se
- *   devuelve -1 (condicion PES 5 inerte, sin inventar reenvio).
+ * - Motion: el switch de anim+0x30 008E9A30 (PES 5) / 08D4EA40 (PES 6)
+ *   comparte los casos crudos 0x2C/0x230, 0x2D5..0x2DE, 0x305..0x30B,
+ *   0x397/0x398/0x39D, etc.; los resolvedores comparten 0x2D5/2D6/2D9/2DA/
+ *   2DD/2DE y 0x185/0x397/0x398/0x39D.  0x179/0x185/0x186/0x230/0x2C
+ *   existen como crudos en ambos switches aunque PES 6 cambie su agrupacion.
+ *   0x2DF tiene 0 referencias escalares en game.ovl PES 6 (FindImmRefs), falta
+ *   en 08D4EA40, en el handler 08F01618 y en el grupo analogo del resolvedor
+ *   08FB0B70 (PES 5 00BE2460 incluye 0x2DF en {0x2D6,0x2D5,0x2DF,0x2DE,
+ *   0x2DD,0x2DA,0x2D9}; PES 6 omite solo 0x2DF); no hay equivalente -> -1.
+ *   0x188 solo tiene referencias crudas en PES 5 (008E9A30/008F0EB0/00BE2460):
+ *   en PES 6 las 9 apariciones de 0x188 no tocan anim+0x30 (08FBF3E8 y
+ *   08FC3FC0 lo usan como codigo canonico de 0x59B y 08F44CE0 como argumento
+ *   de helper) y el grupo analogo de 08FB0B70 lo omite -> -1.  Las condiciones
+ *   PES 5 sobre 0x2DF/0x188 quedan inertes, sin inventar reenvio.
  * - default -1: cualquier ID no verificado no coincide con ningun estado. */
 static int contact_action_p6(uint8_t p5_action) {
     switch (p5_action) {
@@ -762,13 +768,13 @@ static int contact_action_p6(uint8_t p5_action) {
 
 static int contact_motion_p6(uint16_t p5_motion) {
     switch (p5_motion) {
-        case 0x002C: case 0x0179: case 0x0185: case 0x0186: case 0x0188:
+        case 0x002C: case 0x0179: case 0x0185: case 0x0186:
         case 0x0230: case 0x02D5: case 0x02D6: case 0x02D8: case 0x02D9:
         case 0x02DA: case 0x02DD: case 0x02DE: case 0x0305:
         case 0x0306: case 0x0397: case 0x0398: case 0x039D:
-            return (int)p5_motion;         /* identidad verificada */
-        case 0x02DF:
-            return -1;                     /* solo PES 5; sin equivalente PES 6 */
+            return (int)p5_motion;         /* identidad verificada (crudo en ambos) */
+        case 0x0188: case 0x02DF:
+            return -1;                     /* solo PES 5; sin crudo equivalente PES 6 */
         default:
             return -1;                     /* no verificado */
     }
@@ -1453,13 +1459,14 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
          contact_action_p6(0x37u) == 0x44 && contact_action_p6(0x44u) == 0x44 &&
          contact_act_is(0x44u, 0x37u) && contact_act_is(0x37u, 0x37u) == 0 &&
          contact_motion_p6(0x2DFu) == -1 && contact_mot_is(0x2DF, 0x2DFu) == 0 &&
+         contact_motion_p6(0x188u) == -1 && contact_mot_is(0x188, 0x188u) == 0 &&
          contact_act_is(0x43u, 0x99u) == 0 && contact_mot_is(0x306, 0x1234u) == 0) ? 1 : 0;
     {
         static const uint8_t p4_actions[] = {
             0x01, 0x04, 0x0C, 0x0D, 0x0F, 0x10, 0x14, 0x43, 0x44, 0x8A
         };
         static const uint16_t p4_motions[] = {
-            0x002C, 0x0179, 0x0185, 0x0186, 0x0188, 0x0230, 0x02D5, 0x02D6,
+            0x002C, 0x0179, 0x0185, 0x0186, 0x0230, 0x02D5, 0x02D6,
             0x02D8, 0x02D9, 0x02DA, 0x02DD, 0x02DE, 0x0305, 0x0306,
             0x0397, 0x0398, 0x039D
         };
