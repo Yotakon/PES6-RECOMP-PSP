@@ -946,3 +946,22 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `eye_occlusion_alp` y `arm_bsm.ftex`; su `face.fpk` solo contiene `face_diff.bin`,
   `face_high.fmdl` y `hair_high.fmdl` (ni siquiera incluye `oral.fmdl`). La textura oral
   no la distribuyen los mods de cara; debe venir de datos comunes del juego.
+
+### Donde estan las texturas comunes de boca y ojos en PES 2021 (18/12/2026)
+
+- **Boca/dientes (comun, no en los mods):** `Data/dt00_x64.cpk` ->
+  `Asset/model/character/common/sourceimages/#windx11/oral_bsm.ftex` (y `oral_nrm.ftex`,
+  `oral_srm.ftex`, `oral_trm.ftex`). Por eso los mods de cara (Valderrama, Maradona) solo
+  traen `face_*`, `hair_parts_*`, `eye_*` y no `oral_bsm`.
+- **Ojos movibles / boca comunes:** en el mismo `dt00_x64.cpk`,
+  `Asset/model/character/#Win/common_package.fpk` contiene los modelos comunes
+  `eye.fmdl`, `eye_new.fmdl`, `mouth.fmdl`, `facial.fmdl` y `face.skl`; en
+  `Asset/model/character/common/sourceimages/#windx11/` estan las texturas comunes de ojo
+  (`cm_eyes0_def_bsm`, `cm_eye1_lens_*`, `eye_catch_*`, `eye_color_sub_00..10_*`, etc.).
+  `face_diff.bin` de cada cara guarda la posicion de `eyeL`/`mouth`.
+- **Por cara:** `dt36_g4.cpk` (jugadores reales) trae en cada `sourceimages/#windx11/`
+  `eye_sclera_bsm.ftex`, `eye_occlusion_alp.ftex`, `face_*` y `hair_parts_*`; `dt32_g4.cpk`
+  tiene los modelos/texturas comunes de cara y pelo (incluidos peinados de Editar). Listas
+  de ficheros de referencia (misma estructura 2018-2021): Rigged Wiki PES 2018/File List y
+  PES2019 File List; lista de CPK de PES 2021 en pexusmods.net/cpklist; extraccion con
+  CRI Packed File Maker / CpkFileBuilder y conversion FTEX<->DDS con Ftex Converter.
