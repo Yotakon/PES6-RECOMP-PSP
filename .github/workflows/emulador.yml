@@ -36,6 +36,9 @@ on:
       clima:
         description: "PES6_WEATHER para forzar el clima del partido (rain, snow, overcast; vacio = aleatorio)"
         default: ""
+      graficos:
+        description: "Motor grafico del emulador: gl | vk (vacio = el de por defecto)"
+        default: ""
       logos_b64:
         description: "PNG64 base64,PNG32 base64 para probar assets/logos.p6pak (vacio = sin logos)"
         default: ""
@@ -238,7 +241,7 @@ jobs:
           working-directory: fork
           script: |
             adb install -r build/android/*.apk
-            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; elif [ "${{ inputs.refp5 }}" = "1" ]; then REF_PES5=1 bash tools/ci/emu_run.sh "1.0" ${{ inputs.espera }} ${{ inputs.intervalo }}; else CUERPOS_PS2=${{ inputs.ps2 }} EXTRA_INPUT='${{ inputs.extra_input }}' CLIMA='${{ inputs.clima }}' HOME_SLOT='${{ inputs.home_slot }}' AWAY_SLOT='${{ inputs.away_slot }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
+            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; elif [ "${{ inputs.refp5 }}" = "1" ]; then REF_PES5=1 bash tools/ci/emu_run.sh "1.0" ${{ inputs.espera }} ${{ inputs.intervalo }}; else CUERPOS_PS2=${{ inputs.ps2 }} EXTRA_INPUT='${{ inputs.extra_input }}' CLIMA='${{ inputs.clima }}' GFX='${{ inputs.graficos }}' HOME_SLOT='${{ inputs.home_slot }}' AWAY_SLOT='${{ inputs.away_slot }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
 
       - uses: actions/upload-artifact@v4
         if: always()

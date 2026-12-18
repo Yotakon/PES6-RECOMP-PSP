@@ -35,6 +35,10 @@ fi
 if [ -n "${CLIMA:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_WEATHER='"$CLIMA"
 fi
+if [ -n "${GFX:-}" ]; then
+  printf 'gfx=%s\n' "$GFX" > /tmp/settings_gfx.txt
+  adb push /tmp/settings_gfx.txt $D/settings.txt >/dev/null
+fi
 if [ "${REF_PES5:-}" = "1" ]; then
   printf 'layout=2\nreferee=1\n' > /tmp/settings.txt
   adb push /tmp/settings.txt $D/settings.txt >/dev/null
