@@ -253,3 +253,11 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   PS2 y la sombra `0x2717` en el lado derecho (`p10` de verde del cesped baja a 69);
   `t0160`/`t0180` mantienen cesped, lineas, redes y vallas. Log `[p6mesh] estadio 2:
   61 mallas, 399 secciones, 7056 triangulos, 58 texturas`.
+
+- **Vallas del fondo tapadas por la textura base (17/12):** las vallas sinteticas
+  `0x283c..0x286a` estaban en el mismo plano que la malla base de vallas del slot 9
+  (material `0x271b`, 128x128); `mesh_cmp` ordena por tamano y la base se dibujaba despues,
+  tapandolas. La textura sintetica de valla pasa a 256x32 para ordenarse despues de la
+  base y verse encima en todo el perimetro; CI 50207249497 (verde) muestra las vallas
+  publicitarias tambien en el fondo (`t0260`/`t0280`) con `61 mallas, 399 secciones,
+  7056 triangulos, 58 texturas`.

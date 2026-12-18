@@ -1688,3 +1688,7 @@ en español y entendible para quien juega.
   (`S.world`: x->-x, z->-z). CI 50201920584 verde: cubierta en la derecha como la
   referencia PS2, sombra `0x2717` a la derecha, cesped/lineas/redes/vallas OK
   (`61 mallas, 399 secciones, 7056 triangulos, 58 texturas`). Doc `docs/69`.
+- **Vallas P6M encima de la base (17/12):** las vallas sinteticas `0x283c..0x286a`
+  quedaban coplanares bajo el material base `0x271b` (128x128) y se tapaban; ahora la
+  textura sintetica es 256x32 y se ordena despues, visible en todo el perimetro y al fondo
+  (CI 50207249497 verde, `t0260`/`t0280`). Doc `docs/69`.
