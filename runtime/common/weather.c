@@ -92,6 +92,7 @@ void pes6_weather_frame(void) {
 }
 
 int pes6_weather_kind(void) { return g_now & 0xFF; }
+int pes6_weather_night(void) { return psp_read8(0x089F5F76u) != 0; }
 
 /* ---- drawing (the GE's thread) ------------------------------------------- */
 

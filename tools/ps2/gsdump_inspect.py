@@ -157,7 +157,7 @@ def parse_gif_frame(payloads):
             curv['b'], curv['a'] = (val >> 16) & 0xff, (val >> 24) & 0xff
         elif name == 'UV':
             curv['u'], curv['v'] = val & 0x3fff, (val >> 16) & 0x3fff
-        elif name == 'STQ':
+        elif name in ('STQ', 'ST'):
             curv['s'], curv['t'] = struct.unpack('<2f', struct.pack('<Q', val)[:8])
         elif name == 'PRIM':
             regs['PRIM'] = val & 0x7ff
@@ -369,22 +369,70 @@ def _unswizzle8(buf, w, h):
     return out
 
 
+# Tablas del layout PSMT4 de la GS (manual GS / Silent Hill Museum gs/lib.ts).
+# Ojo: el layout PSMT4 de la VRAM NO es el de Swizzle4to32 (ESE era el error anterior).
+_PSMCT32_BLOCK = (0, 1, 4, 5, 16, 17, 20, 21, 2, 3, 6, 7, 18, 19, 22, 23,
+                  8, 9, 12, 13, 24, 25, 28, 29, 10, 11, 14, 15, 26, 27, 30, 31)
+_PSMCT32_COLUMN = (0, 1, 4, 5, 8, 9, 12, 13, 2, 3, 6, 7, 10, 11, 14, 15)
+_PSMT4_BLOCK = (0, 2, 8, 10, 1, 3, 9, 11, 4, 6, 12, 14, 5, 7, 13, 15,
+                16, 18, 24, 26, 17, 19, 25, 27, 20, 22, 28, 30, 21, 23, 29, 31)
+_PSMT4_COLUMN_0 = ([0, 1, 4, 5, 8, 9, 12, 13] * 4 + [2, 3, 6, 7, 10, 11, 14, 15] * 4 +
+                    [8, 9, 12, 13, 0, 1, 4, 5] * 4 + [10, 11, 14, 15, 2, 3, 6, 7] * 4)
+_PSMT4_COLUMN_1 = ([8, 9, 12, 13, 0, 1, 4, 5] * 4 + [10, 11, 14, 15, 2, 3, 6, 7] * 4 +
+                    [0, 1, 4, 5, 8, 9, 12, 13] * 4 + [2, 3, 6, 7, 10, 11, 14, 15] * 4)
+_PSMT4_COLUMN = (_PSMT4_COLUMN_0, _PSMT4_COLUMN_1)
+_PSMT4_BYTE = tuple(v for r in (0, 2, 4, 6, 0, 2, 4, 6, 1, 3, 5, 7, 1, 3, 5, 7)
+                     for v in (r,) * 8)
+
+
+def _psmct32_offset(x, y, dbw=1, base=0):
+    """Byte offset of a PSMCT32 pixel in a CLUT/page (base in 64-word blocks)."""
+    page = (x >> 6) + (y >> 5) * dbw
+    px, py = x & 0x3F, y & 0x1F
+    block_x, block_y = px >> 3, py >> 3
+    block = _PSMCT32_BLOCK[block_x + (block_y << 3)]
+    bx, by = px - (block_x << 3), py - (block_y << 3)
+    column = by >> 1
+    cy = by - (column << 1)
+    cw = _PSMCT32_COLUMN[bx + (cy << 3)]
+    return (((page << 11) + ((base + block) << 6) + (column << 4) + cw) << 2)
+
+
+def _clut_rgba(vram, cbp, idx, bpp):
+    """Color (R,G,B,A) of a CLUT index in the GS's native interleaved layout."""
+    if bpp == 4:
+        x, y = idx & 7, (idx >> 3) & 1
+    else:
+        y = (idx & 0xE0) >> 4
+        x = idx & 0x07
+        if idx & 0x08:
+            y += 1
+        if idx & 0x10:
+            x += 8
+    off = cbp * 256 + _psmct32_offset(x, y, 1, 0)
+    return vram[off:off + 4]
+
+
 def _unswizzle4(buf, w, h):
+    """PSMT4 VRAM -> one nibble index (0..15) per pixel, in linear order."""
     out = bytearray(w * h)
-    pages_h = (w + 127) // 128
+    dbw = max(1, w >> 7)
     for y in range(h):
+        py = y & 0x7F
+        page_y, block_y = y >> 7, py >> 4
         for x in range(w):
-            page = (y // 128) * pages_h + (x // 128)
-            lx, ly = x & 0x7F, y & 0x7F
-            block = ((lx & ~0x1F) >> 1) * h + (ly & ~0xF) * 2
-            swap = (((y + 2) >> 2) & 1) * 4
-            posy = ((((y & ~3) >> 1) + (y & 1))) & 0x7
-            col = posy * h * 2 + ((x + swap) & 0x7) * 4
-            byte = (x >> 3) & 3
-            nib = (y >> 1) & 1
-            i = page * (w * h // 2) + block + col + byte
+            page = (x >> 7) + page_y * dbw
+            px = x & 0x7F
+            block_x = px >> 5
+            block = _PSMT4_BLOCK[block_x + (block_y << 2)]
+            bx, by = px - (block_x << 5), py - (block_y << 4)
+            column = by >> 2
+            cy = by - (column << 2)
+            cw = _PSMT4_COLUMN[column & 1][bx + (cy << 5)]
+            cb = _PSMT4_BYTE[bx + (cy << 5)]
+            i = (((page << 11) + (block << 6) + (column << 4) + cw) << 2) + (cb >> 1)
             v = buf[i] if i < len(buf) else 0
-            out[y * w + x] = (v >> (nib * 4)) & 0xF
+            out[y * w + x] = (v >> 4) & 0xF if (cb & 1) else v & 0xF
     return out
 
 
@@ -451,19 +499,13 @@ def cmd_tex(d, hdr, frames, a):
     vram = vram_snapshot(d, hdr)
     raw = vram[tbp * 256:tbp * 256 + (w * h if psm == 19 else w * h // 2)]
     idx = _unswizzle4(raw, w, h) if psm == 20 else _unswizzle8(raw, w, h)
-    pal = vram[cbp * 256:cbp * 256 + 1024]
     rgba = bytearray(w * h * 4)
     for y in range(h):
         for x in range(w):
             i = idx[y * w + x]
-            if psm == 20:
-                i = (csa << 4) | (i & 0xF)
-            if csm == 0:
-                i = _csm1(i)
-            i &= 0xFF
-            r, g, b, al = pal[4 * i:4 * i + 4]
+            r, g, b, al = _clut_rgba(vram, cbp, i, 4 if psm == 20 else 8)
             o = (y * w + x) * 4
-            rgba[o:o + 4] = bytes((r, g, b, 255 if al == 0x80 else 0x00))
+            rgba[o:o + 4] = bytes((r, g, b, min(255, al * 2)))
     _png(a.out, w, h, rgba)
     print('textura tbp=%04x cbp=%04x psm=%d %dx%d csm=%d csa=%d -> %s' % (
         tbp, cbp, psm, w, h, csm, csa, a.out))

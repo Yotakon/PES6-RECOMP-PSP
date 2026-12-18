@@ -350,3 +350,63 @@ vértices/28 triángulos o las 4 proyecciones vivían en el estadio:
 Conclusión: la plantilla de 18 v/28 t no está almacenada en el paquete del estadio
 de Nou Camp; debe seguir en código/datos del motor (`SLES`/`game.ovl`) o generarse
 en tiempo de ejecución.
+
+## Tres formas de sombra y máscara alfa 0x0081 (18/12/2026)
+
+Revisión de `S_TEXT.AFS` y `0_TEXT.AFS` tras confirmar el usuario que hay tres
+formas (`sombra`, `sombra de estrella`, `sombra de punto`) y que la de punto está
+en lluvia:
+
+- **`S_TEXT.AFS` no contiene la máscara de sombra.** Sus 421 entradas son 392
+  packs TXS (1240 widgets; 1235 imágenes decodificadas con `pes2_tex.py`) y 29
+  entradas `00060100` que son **tablas de textos**, no imágenes ni mallas
+  (`Campeón`, `Esperar`, `Cargando`, `RC`, `LM`, `AO`, `PIER`, `Juan Carlos
+  Rivero`, `Iñaki Cano`). Las únicas máscaras de solo alfa son emblemas/logos UI
+  y los patrones de camiseta `uni_gk_shirts_00..07` / `uni_pl_shirts_00..07`
+  (entradas 15, 125 y 126, 256x256, blanco con alfa disperso).
+- **`0_TEXT.AFS`:** barrido de 14414 registros de textura (776 IDs únicos en
+  paquetes normales); las máscaras de solo alfa incluyen el techo de estadio
+  `0x2717` (128x128 8bpp, RGB 0, alfa 0..128), `0x2724`, `0x273e`, `0x2744/45`,
+  `0x2748..4b`, `0x2af8..fe`. La máscara de las sombras de punto es
+  **`0x0081`** (entrada **5451**, 128x128 4bpp, 16 colores RGB negro con alfa
+  0..100): un atlas con las **tres formas**:
+  - `sombra` (esquina sup. izq., píxeles 1..42,1..42): silueta alargada en
+    diagonal;
+  - `sombra de punto` (esquina sup. der., 70..121,6..57): mancha redonda suave;
+  - `sombra de estrella` (mitad inferior, 17..110,65..126): X de 4 brazos.
+  `0x26f2` (32x32 radial blanco de la entrada 5445) no es la máscara del pase de
+  partida. El atlas se decodifica con el layout PSMT4 real de la GS y la CLUT
+  intercalada PSMCT32; con el layout `Swizzle4to32` antiguo salía ruido de bandas.
+- **Dump de día (`tmp/gs_day`, frame 0, `g035`):** una sola silueta por objeto
+  (sin 4 copias): jugador 262 triángulos/144 posiciones únicas (alfa 1..22,
+  caja -136.6..129.5, 362.1..460.2 px, z 7323..12690) y balón 156 triángulos/80
+  posiciones (alfa 21, caja 206.1..220.5, 332.6..336.8). Estado `PRIM=0x6C`
+  (`ptype=4, IIP=1, TME=0, FGE=1, ABE=1`), `TEST ZTE=1 ZTST=ALWAYS ATE=0`,
+  `ALPHA=0x44` (negro multiplicativo), `FOG F=249`, sin textura.
+- **Dump de noche (`build/gs_dump_20261216`, `g033`):** estrella confirmada, 4
+  copias de la plantilla 18 v/28 t por jugador (112 triángulos en Lehmann) y 4
+  copias de la malla del balón (624 triángulos), mismo estado sin textura.
+- **Dump de lluvia (`tmp/gs_lluvia_verano`, `g037`):** el pase de punto es un
+  grupo **texturado** (`PRIM=0x74`: `ptype=4, IIP=0, TME=1, FGE=1, ABE=1`,
+  `ALPHA=0x44`, `ZTST=ALWAYS`, `ZTE=1`) con `TBP=0x3a40`, `PSM=PSMT4 128x128`,
+  `CBP=0x3f70`, `CSM=0`, `CSA=0`. Decodificado con la VRAM del estado, la
+  textura es exactamente `0x0081` (los mismos 16 niveles de alfa que la paleta del
+  archivo); sus 3 quads visibles están bajo Lehmann (alfa 62), el balón (alfa
+  55) y un jugador lejano (alfa 9), con color de vértice `(128,128,128)` y
+  varios quads degenerados en el mismo punto. No hay grupo sin textura tipo
+  `g033`/`g035` en lluvia: lluvia/nublado usa punto.
+- **Quads de contacto en día/noche:** el mismo estado y textura de `g037`
+  aparece en día `g036` (1 quad, alfa 34, caja 1.2..222.5, 343.6..406.9) y noche
+  `g034` (2 quads, alfa 24 en Lehmann y 11 en el jugador central, cajas
+  -3.9..176.4,393.6..447.6 y 264.4..325.9,307.1..312.9). Son blobs de contacto
+  con alfa reducido cuando además hay silueta/estrella.
+- **Herramientas:** `tools/ps2/gsdump_inspect.py` corregido: `_unswizzle4` usa
+  el layout PSMT4 real, `cmd_tex` lee la CLUT intercalada PSMCT32 con
+  `_clut_rgba` y el parser actualiza `curv{'s','t'}` también para `ST` (no solo
+  `STQ`). Nueva `tools/ps2/pes6_shadow_masks.py`: lista la entrada, extrae
+  `0x0081` de `ps2_0_text.afs` y escribe `shadow_atlas.png`, `sombra.png`,
+  `sombra_punto.png` y `sombra_estrella.png` (probada con el AFS real:
+  128x128, alfa 0..200). El modo de sombra del partido se elige por clima
+  (`pes6_weather_kind()` 1/2/3 → punto) y noche (`pes6_weather_night()` lee
+  `0x089F5F76`, tercer byte que `scene3d_set_flags` copia de la config): día
+  despejado → silueta, noche despejada → estrella.

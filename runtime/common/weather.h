@@ -13,5 +13,7 @@ void pes6_weather_init(void);
 void pes6_weather_frame(void);
 /* Clima actual del partido: 0 despejado, 1 lluvia, 2 nieve, 3 cubierto. */
 int pes6_weather_kind(void);
+/* 1 si el partido es de noche (tercer byte que guarda scene3d_set_flags en 0x089F5F76). */
+int pes6_weather_night(void);
 
 #endif

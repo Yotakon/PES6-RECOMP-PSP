@@ -1835,3 +1835,19 @@ en español y entendible para quien juega.
   cuádruplos de lluvia/nieve. El blob de 416 B tiene 3 luces únicas de día y 6 de noche,
   pero no reproduce la relación afín de las 4 copias de `g033` (error ~0,36). La plantilla
   sigue en `.text`/datos de SLES/game.ovl o se genera. Doc `docs/66`.
+- **Sombras PS2: tres formas y atlas 0x0081 (18/12):** `S_TEXT.AFS` no tiene máscara
+  de sombra (392 TXS/1240 widgets + 29 entradas `00060100` de tablas de texto); la
+  máscara está en `0_TEXT.AFS`, textura **`0x0081`** (entrada 5451, 128x128 4bpp, RGB
+  0/alfa 0..100), atlas con `sombra` diagonal (1..42,1..42), `sombra de punto` redonda
+  (70..121,6..57) y `sombra de estrella` X (17..110,65..126). `0x26f2` no es la de
+  partida y `0x2717` es la sombra del techo del estadio. Dumps: día `g035` = silueta
+  única 262 tri/144 pos (jugador) + 156/80 (balón), `TME=0`, alfa 1..22; noche `g033`
+  = estrella 4x18v/28t; lluvia `g037` = 3 quads texturados bajo Lehmann (alfa 62),
+  balón (55) y jugador lejano (9) con `TBP=0x3a40` = `0x0081` (PRIM=0x74, TME=1, IIP=0,
+  ZTST=ALWAYS); día/noche tienen quads de contacto `g036` (1, alfa34) y `g034` (2,
+  24/11). `gsdump_inspect.py` corregido (`_unswizzle4` PSMT4 real, CLUT PSMCT32
+  intercalada y ST); nueva `tools/ps2/pes6_shadow_masks.py` extrae el atlas.
+  `shadows.c` ahora elige `sun` (día, 1 silueta diagonal + blob contacto), `star`
+  (noche, 4 copias + contacto) o `point` (lluvia/nieve/cubierto, blobs radiales;
+  `PES6_SHADOW_MODE` fuerza), con `pes6_weather_night()` nuevo en `weather.c`.
+  Doc `docs/66` y `docs/78`.
