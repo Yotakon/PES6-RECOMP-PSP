@@ -42,7 +42,7 @@ fi
 if [ "${REF_PES5:-}" = "1" ]; then
   printf 'layout=2\nreferee=1\n' > /tmp/settings.txt
   adb push /tmp/settings.txt $D/settings.txt >/dev/null
-  EXTRA="${EXTRA}"$'\nPES6_REF_TEST=1'
+  EXTRA="${EXTRA}"$'\nPES6_REF_TEST=1\nPES6_REF_MATCH_LOG=1'
 fi
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
@@ -61,7 +61,8 @@ for k in $CAMS; do
   adb pull $D/pes6.log "$o/pes6.log" >/dev/null 2>&1 || true
   adb logcat -b all -d -t 1500 > "$o/logcat.txt" 2>&1 || true
   if [ "${REF_PES5:-}" = "1" ]; then
-    grep -E '\[gameplay\]|\[refp5test\]' "$o/pes6.log" || true
-    grep -q '\[refp5test\] done PASS' "$o/pes6.log" || { echo "::error::prueba nativa arbitro PES5 sin PASS"; exit 1; }
+    grep -E '\[gameplay\]|\[refp5test\]|\[refp5match\]' "$o/pes6.log" || true
+    grep -q '\[refp5test\] done PASS' "$o/pes6.log" || { echo "::error=prueba nativa arbitro PES5 sin PASS"; exit 1; }
+    grep -Eq '\[refp5match\].*resolver=[1-9]' "$o/pes6.log" || { echo "::error=partido real sin telemetria de contacto PES5"; exit 1; }
   fi
 done
