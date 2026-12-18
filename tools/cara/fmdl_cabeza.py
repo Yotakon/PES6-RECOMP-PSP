@@ -7,7 +7,8 @@ deformar la cara:
   - pieza 0 completa: cuello/pecho (179 v) + ovalo de la cuenca del ojo (58 v; es el que
     tapa el hueco del ojo con la propia textura de PES 2021)
   - hair_high.fmdl: las 4 mallas del pelo con su atlas (tapan la trasera de la cabeza)
-Las texturas se embeben tal cual (piel y pelo a 512 como mucho); no hay ojos inventados.
+Las texturas se embeben tal cual (piel a 512 como mucho, pelo hasta 1024 para que el
+recorte alfa de los mechones sea preciso); no hay ojos inventados.
 
 Espacio del cuerpo PS2: el cuerpo mira hacia -Z y su +X es la izquierda del jugador.
 La cara 2021 (FMDL transformada: x delante, y arriba, z lateral) pasa al espacio de la
@@ -166,6 +167,9 @@ def main():
     ap.add_argument("--pelo-png", help="PNG del pelo (hair_parts_bsm_alp.ftex -> ftex_png.py)")
     ap.add_argument("--sin-pelo", action="store_true", help="no incluir las mallas del pelo")
     ap.add_argument("--sin-cuello", action="store_true", help="no incluir la pieza 0 (solo la pieza 2)")
+    ap.add_argument("--pelo-atest", type=int, default=64,
+                    help="umbral de alfa (0..255, GEQUAL) del material del pelo para el recorte "
+                         "alpha-test (por defecto 64; mas alto corta mas mechones)")
     ap.add_argument("--down", type=float, default=None,
                     help="bajada de la cara en unidades del cuerpo para acercar el menton al "
                          "cuello (por defecto %.1f; p.ej. 8 o 12)" % DOWN_DEF)
@@ -273,11 +277,18 @@ def main():
     if hay_pelo:
         if a.pelo_png:
             pelo = Image.open(a.pelo_png).convert("RGBA")
-            if max(pelo.size) > 512:
-                pelo = pelo.resize((512, 512), Image.LANCZOS)
+            if max(pelo.size) > 1024:
+                pelo = pelo.resize((1024, 1024), Image.LANCZOS)
             textures.append(dict(w=pelo.width, h=pelo.height, rgba=pelo.tobytes()))
-            print("atlas pelo: %dx%d" % (pelo.width, pelo.height))
-            mats.append(P6M.mat_default("pelo", tex=tex_base + 1))
+            ref = max(0, min(255, int(a.pelo_atest)))
+            mp = P6M.mat_default("pelo", tex=tex_base + 1)
+            mp["atest"] = 1
+            mp["atest_func"] = 7           # GEQUAL
+            mp["atest_ref"] = ref
+            mp["atest_mask"] = 0xFF
+            mp["blend"] = 0
+            mats.append(mp)
+            print("atlas pelo: %dx%d  alpha-test GEQUAL %d" % (pelo.width, pelo.height, ref))
         else:
             print("aviso: sin --pelo-png el pelo sale sin textura", file=sys.stderr)
             mats.append(P6M.mat_default("pelo", tex=-1))

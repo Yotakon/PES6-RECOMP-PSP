@@ -662,3 +662,39 @@ Previas en `/storage/emulated/0/Download/`: `valderrama_cabeza_completa.png` (fr
 lateral y espalda sin recortar), `valderrama_guia_recorte.png` (curva de corte y aro del cuello
 sobre la vista lateral) y `valderrama_union_cuello.png` (union final por defecto --down 8: frente, 3/4, lateral y espalda)
 y `valderrama_down8_vs_down12.png` (comparativa frente/lateral con `--down 8` y `--down 12`).
+
+## Pelo preciso: atlas 1024, alpha-test del material y visor (18/12/2026)
+
+Dos causas del pelo pobre/apagado en las previas (aspecto de mechones sueltos y huecos):
+
+- **Visor (`runtime/common/p6m_view.c`)**: el rasterizador escribia `zb[o] = d` **antes** de
+  muestrear la textura; al descartar un texel transparente (`ta <= 8`) con `continue` ya habia
+  tapado la profundidad, asi que las tarjetas transparentes de delante ocultaban todo el pelo de
+  detras. Ademas ignoraba el `atest` del material (cortaba con umbral 8 y mezclaba siempre el
+  alfa). Ahora:
+  - antes de tocar el z-buffer se evalua el `alpha test` del material (`atest`, `atest_func`
+    GE: 0 nunca, 1 siempre, 2 ==, 3 !=, 4 <, 5 <=, 6 >, 7 >=; `atest_ref`/`atest_mask`); un
+    texel descartado **no** escribe zb;
+  - material opaco con alpha-test (recorte de mechones): escribe zb y color opaco;
+  - material con `blend`: mezcla alfa sobre el fondo sin escribir zb (como el GE en mallas
+    extranjeras); material sin textura: color `base_color`.
+  Compilado `tmp/p6m` y probado con `ron.p6m`, `stad.p6m`, `val_cabeza.p6m`; el pelo pasa de
+  mechones dispersos a volumen rizado compacto como en la captura del mod.
+- **Atlas del pelo y material (`tools/cara/fmdl_cabeza.py`)**:
+  - el atlas `hair_parts_bsm_alp` se incrusta hasta **1024** (antes se reducia a 512 y los bordes
+    alfa se emborronaban, dejando pelos finos semitransparentes); la piel sigue a 512. El P6M
+    aumenta ~3 MB de textura (fusionado 5,93 MB).
+  - `--pelo-atest N` (por defecto **64**, GEQUAL): probabilidades probadas 32/64/128 con atlas
+    1024; 32 deja mas pelusa, 64 da rizos densos como la referencia, 128 algo mas recortado.
+    El material `pelo` se escribe con `atest=1, atest_func=7 (GEQUAL), atest_ref=64, blend=0`.
+    `mat_default` ya tenia `atest_ref=0x80` pero el visor lo ignoraba; el PDF/GE del runtime ya
+    usaba el `atest` del material.
+- Validacion: los conteos no cambian (cabeza recortada 9 155 v / 12 249 tri; `--down 8`
+  fusionada 10 740 v / 13 938 tri; `--down 12` 10 731 v / 13 922 tri; completa 9 247 v /
+  12 472 tri; FULL PASS con los mismos avisos de degenerados heredados de las tarjetas).
+- Previas en `/storage/emulated/0/Download/`: `valderrama_pelo_preciso.png` (nueva: cabeza
+  recortada frente/3-4/lateral/espalda con el pelo a 1024/atest 64), `valderrama_union_cuello.png`
+  y `valderrama_cabeza_completa.png` regeneradas con el pelo preciso, y
+  `valderrama_down8_vs_down12.png` actualizada.
+- La raya rosa/amarilla del cuello sigue siendo del mod original (franja de color del atlas del
+  pelo, malla 0; aparece igual en la captura del autor `2022-05-29_19-15-066.png`).

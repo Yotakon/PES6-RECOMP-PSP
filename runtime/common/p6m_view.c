@@ -266,8 +266,8 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                     float d = 1.0f / fmaxf(1e-5f, l0 / a.z + l1 / b.z + l2 / c.z);
                     size_t o = (size_t)y * w + x;
                     if (d >= zb[o]) continue;
-                    zb[o] = d;
                     if (uvdbg) {
+                        zb[o] = d;
                         float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                         float vv_ = (l0 * a.v / a.z + l1 * b.v / b.z + l2 * c.v / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                         int cu = (int)floorf(u * 16), cv = (int)floorf(vv_ * 16);
@@ -276,22 +276,43 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                         float nx = (a.nx + b.nx + c.nx) / 3, ny = (a.ny + b.ny + c.ny) / 3, nz = (a.nz + b.nz + c.nz) / 3;
                         float nl = sqrtf(nx*nx + ny*ny + nz*nz); if (nl > 1e-9f) { nx /= nl; ny /= nl; nz /= nl; }
                         float l = 0.45f + 0.55f * fmaxf(0.0f, nx * -0.35f + ny * 0.55f + nz * -0.75f);
-                        uint32_t vc = rgba((int)(120 * l), (int)(140 * l), (int)(160 * l), 255);
                         if (textured && mat && mat->tex >= 0) {
                             float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                             float vv_ = (l0 * a.v / a.z + l1 * b.v / b.z + l2 * c.v / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                             uint32_t tc = texel(m, ti, u, vv_, 0xFFFFFFFFu);
                             int ta = (int)((tc >> 24) & 255);
-                            if (ta <= 8) continue;          /* recorte alfa: fondo transparente */
+                            /* alpha test del material (GE: 0 nunca,1 siempre,2 ==,3 !=,4 <,5 <=,6 >,7 >=)
+                             * se comprueba ANTES de escribir zb: un texel transparente no tapa lo de atras */
+                            int cut = 0;
+                            if (mat->atest) {
+                                int mm = mat->atest_mask ? mat->atest_mask : 255;
+                                int aa = ta & mm, rr = mat->atest_ref & mm;
+                                switch (mat->atest_func) {
+                                    case 0: cut = 1; break;
+                                    case 1: cut = 0; break;
+                                    case 2: cut = aa != rr; break;
+                                    case 3: cut = aa == rr; break;
+                                    case 4: cut = aa >= rr; break;
+                                    case 5: cut = aa > rr; break;
+                                    case 6: cut = aa <= rr; break;
+                                    case 7: cut = aa < rr; break;
+                                    default: cut = aa < rr; break;
+                                }
+                            } else if (ta <= 8) cut = 1;
+                            if (cut) continue;
                             int r = (int)((tc & 255) * l), g = (int)(((tc >> 8) & 255) * l), bcol = (int)(((tc >> 16) & 255) * l);
-                            if (ta < 255) {                 /* mezcla alfa simple para decales */
+                            if (mat->blend && ta < 255) {   /* material con mezcla: alfa sobre el fondo, sin escribir zb */
                                 uint32_t dst = px[o];
                                 r = (r * ta + (int)(dst & 255) * (255 - ta)) / 255;
                                 g = (g * ta + (int)((dst >> 8) & 255) * (255 - ta)) / 255;
                                 bcol = (bcol * ta + (int)((dst >> 16) & 255) * (255 - ta)) / 255;
+                                px[o] = rgba(r, g, bcol, 255);
+                            } else {
+                                zb[o] = d;
+                                px[o] = rgba(r, g, bcol, 255);
                             }
-                            px[o] = rgba(r, g, bcol, 255);
                         } else {
+                            zb[o] = d;
                             float br = mat ? mat->base_color[0] : 1.0f, bg = mat ? mat->base_color[1] : 1.0f;
                             float bb = mat ? mat->base_color[2] : 1.0f;
                             px[o] = rgba((int)(160 * l * br), (int)(180 * l * bg), (int)(200 * l * bb), 255);
