@@ -509,7 +509,7 @@ tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
   debe dar `force=2`, `base=8`. Herramientas Ghidra nuevas: `FindImmRefs.py`,
   `FindFieldConst.py`, `FindActionCompare.py`, `FindFieldScalarFuncs.py`,
   `FindFieldMulti.py`, `DumpList.py`.
-- Verificación CI (`Emulador`, `refp5=1`, run `50308523856`, commit `f9c3d67`): **PASS**:
+- Verificación CI (`Emulador`, `refp5=1`, run `50313057518`, commit `728ccf0`): **PASS**:
   `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 p4map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`
-  y `[refp5test] done PASS`. La primera versión de Fase 4 ya había pasado en
-  `50298530459` (`1ef718b`).
+  y `[refp5test] done PASS`. Versiones previas de Fase 4: `50308523856` (`f9c3d67`) y
+  `50298530459` (`1ef718b`), también PASS.
