@@ -16,7 +16,9 @@ migrar packs antiguos (`p6m convert PACK.p6pak OUT.p6m --entry ID`).
 
 Con --psp-template ademas genera `stadium_XX_stad1_main.bin` (estadio PSP directo) aparte.
 FUENTE puede ser 0_text.afs de PS2 (AFS\\0) o una ISO de PS2.
-Ranuras: 8 principal, 11 auxiliares base+9, 0..7 publico, 9..10 vallas.
+Ranuras: 8 principal (base+8), 11 auxiliares (base+9), 0..7 publico, 9..10 vallas
+(base+10, paquete separado del modelo del estadio; las vallas 0x283c..0x286a sin textura
+en PS2 quedan con tex=-1 y el runtime las omite, no se sintetizan).
 """
 import argparse
 import os

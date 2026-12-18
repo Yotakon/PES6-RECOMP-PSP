@@ -346,3 +346,16 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `t0480` (07:24, plano amplio con cielo gris de lluvia, cubierta, gradas, videomarcador,
   vallas y banquillo). En SwiftShader Vulkan el FPS es 14-25 (GPU software, no CPU: el
   CPU de escena es 0.04 ms); en dispositivo el motor por defecto es Vulkan.
+
+## Vallas: no se sintetizan dentro del estadio (18/12)
+
+- **Correccion:** en PS2 las vallas no estan en el modelo del estadio (`base+8`), sino en
+  el paquete separado `base+10` (`FUN_001ce760`), exportado a los slots 9/10; sus 47
+  materiales `0x283c..0x286a` no tienen textura en el disco PS2 y el GS original no los
+  dibuja. `p6mesh.c` ya no inventa texturas sinteticas 256x32 para `0x283c..0x286a`: los
+  materiales sin TEX quedan con `tex=-1` y sus secciones se omiten; se conservan las vallas
+  reales de los slots 9/10 con sus texturas existentes (`0x271b`, `0x272f`, `0x274e`,
+  `0x2717`). La textura sintetica de publico `0x27d8/0x27d9` se mantiene.
+- **Prueba host (`tmp/test_vallas.c`, `PES6_ASSETS=tmp/p6m_v`):** estadio 2 variante 0 pasa
+  de 62 mallas / 7087 tri / 59 tex a **54 mallas / 6981 tri / 51 tex**; 0 mallas con la
+  textura sintetica de valla 256x32. `cc -fsyntax-only` de `p6mesh.c` OK.

@@ -22,8 +22,9 @@ typedef struct {
     int ntris, nsections;
 } p6mesh_set;
 
-/* Carga las mallas del estadio `stadium` (slots 8 principal, 0..7 publico,
- * 9..10 vallas) del banco assets y las convierte a pes6_ge_mesh. 1 si hay alguna. */
+/* Carga las mallas del estadio `stadium` (slot 8 principal, 11 auxiliar, 0..7 publico,
+ * 9..10 vallas del paquete PS2 base+10, separado del modelo base+8) del banco assets y
+ * las convierte a pes6_ge_mesh. Las vallas sin textura en PS2 no se inventan. 1 si hay alguna. */
 int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium);
 /* Carga una variante PS2 concreta (0 dia despejado, 1 dia lluvia, 2 dia nieve...); si no
  * existe cae a la 0. */
