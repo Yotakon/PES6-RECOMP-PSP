@@ -11,5 +11,8 @@ void pes6_referee_foul_check(void);
 void pes6_referee_contact_ticket(void);
 /* The hooked game.ovl contact force resolver entry (0x08FB0B70). */
 void pes6_referee_contact_resolver(void);
+/* The hooked game.ovl wrapper entries (08FB2EC8 / 08FB2DD8): reconstruct PES 5 param_4. */
+void pes6_referee_contact_wrapper(void);
+void pes6_referee_contact_wrapper_2dd8(void);
 
 #endif

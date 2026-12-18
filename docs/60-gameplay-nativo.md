@@ -353,3 +353,24 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
 - Verificación Fase 1 (`Emulador`, `refp5=1`, run `50254610863`, commit `6a1f705`): **PASS**:
   `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 dist_val=5 dist_base=8 ok=1`
   y `[refp5test] done PASS`.
+
+### Fase 2 — Reconstrucción de `param_4` (18/12/2026)
+
+- `param_4` no es una suposición: se reconstruye desde los sitios de llamada PES 6.
+  - `08FB2EC8` (`00BE4400`) solo recibe el flag `1` de PES 5 en la transición de acción a
+    `0x14` (`00B46D60`, `00B45DE0`: `cVar1 != cVar2 && cVar2 == 0x14`). En PES 6 esa
+    comparación existe únicamente en `0900A750` y `0900A9D8` antes de llamar a `08FB2EC8`;
+    sus direcciones de retorno son `0x0900A9B4` y `0x0900AA9C`. Los demás sitios
+    (`08DD67F0`, `08DDFA10`, `08DDFA40`, `08EEB628`, `08F17CA8`, `08F18270`, `08F3C870`)
+    no tienen esa transición y pasan `0`.
+  - `08FB2DD8` (`00BE4310`) tiene un único llamador PES 6: `08E28BF0`, que es el equivalente
+    de `00A41C20` (misma estructura y tamaño ~2 KB). `00A41C20` pone `a3=1` en `0x00A42240`
+    antes de llamar a `00BE4310` en `0x00A422A8` (retorno PES 6 `0x08E293CC`); por tanto el
+    hook de `08FB2DD8` pasa `1` en ese sitio.
+- Implementado con hooks `contact_wrapper` (`08FB2EC8`) y `contact_wrapper_2dd8`
+  (`08FB2DD8`) en `pes6_hooks.h`/`rules.c`/`referee.c`: fijan `g_contact_flag4` según `$ra`,
+  ejecutan el wrapper original intacto y restauran el flag. El resolvedor `08FB0B70` consume
+  `g_contact_flag4` en lugar del `a3=0` fijo de PES 6.
+- Prueba nativa: además de los casos `param_4=0`, el caso con `param_4=1` y estado PES 5
+  `p2[0x16]=0x14` da `f35=1.0` → `base=16`, `force=5`; comprueba también la tabla de
+  direcciones de retorno (`ra_ok=1`). Pendiente CI de esta fase.

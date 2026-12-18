@@ -20,6 +20,8 @@
 extern void psp_orig_foul_check(void);
 extern void psp_orig_contact_ticket(void);
 extern void psp_orig_contact_resolver(void);
+extern void psp_orig_contact_wrapper(void);
+extern void psp_orig_contact_wrapper_2dd8(void);
 
 static int g_pes5;
 
@@ -676,6 +678,34 @@ static int pes6_contact_dir(float x, float z) {
 }
 
 /* ---- PES 5 00BE2460 -> PES 6 08FB0B70 (Phase 2: contact force resolver) ---- */
+/* PES 5 param_4 reconstructed from PES 6 wrapper call sites:
+ * - 08FB2EC8 (00BE4400): PES5 callers pass 1 only on the action transition to 0x14
+ *   (00B46D60, 00B45DE0). In PES 6 that condition is present only in 0900A750 and
+ *   0900A9D8 before calling 08FB2EC8; return addresses 0900A9B4 and 0900AA9C.
+ * - 08FB2DD8 (00BE4310): its only PES 6 caller is 08E28BF0 (counterpart of 00A41C20,
+ *   same size/structure), whose PES 5 call to 00BE4310 sets a3=1 (00A42240);
+ *   return address 08E293CC. */
+static int g_contact_flag4;
+static int contact_flag4_ec8(uint32_t ra) {
+    return (ra == 0x0900A9B4u || ra == 0x0900AA9Cu) ? 1 : 0;
+}
+static int contact_flag4_2dd8(uint32_t ra) {
+    return (ra == 0x08E293CCu) ? 1 : 0;
+}
+void pes6_referee_contact_wrapper(void) {
+    if (!g_pes5) { psp_orig_contact_wrapper(); return; }
+    const int old = g_contact_flag4;
+    g_contact_flag4 = contact_flag4_ec8(psp_cpu.r[31]);
+    psp_orig_contact_wrapper();
+    g_contact_flag4 = old;
+}
+void pes6_referee_contact_wrapper_2dd8(void) {
+    if (!g_pes5) { psp_orig_contact_wrapper_2dd8(); return; }
+    const int old = g_contact_flag4;
+    g_contact_flag4 = contact_flag4_2dd8(psp_cpu.r[31]);
+    psp_orig_contact_wrapper_2dd8();
+    g_contact_flag4 = old;
+}
 static uint16_t contact_adiff(uint16_t a, uint16_t b) {
     return (uint16_t)guest_call(0x08DCF7C8u, (uint32_t)(int32_t)(int16_t)a,
                                (uint32_t)(int32_t)(int16_t)b, 0, 0);
@@ -703,7 +733,7 @@ void pes6_referee_contact_resolver(void) {
     const uint32_t out = psp_cpu.r[4];
     const uint32_t p1 = psp_cpu.r[5];
     const uint32_t p2 = psp_cpu.r[6];
-    const int flag4 = (int32_t)psp_cpu.r[7];
+    const int flag4 = g_contact_flag4;
     const uint32_t ball = R32(PES6_BALL);
 
     /* PES 6 output struct (11 words) vs 00BE2460 (10 words):
@@ -1255,7 +1285,8 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
  * stats 0 -> 4*(-1)*0.3+4 = 2.8 -> force 2.  param5=0x50 must be ignored (PES 6 adds a
  * modifier; PES 5 00BE2460 has no param_5).  Also checks the PES 6 reaction field (+5). */
 static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *out_flag,
-                           int *out_dir, int *out_reaction, int *out_dist_force, int *out_dist_base) {
+                           int *out_dir, int *out_reaction, int *out_dist_force, int *out_dist_base,
+                           int *out_flag_force, int *out_flag_base, int *out_ra_ok) {
     const uint32_t p1 = PES6_PLAYERS + 0x240u;
     const uint32_t p2 = PES6_PLAYERS + 0x480u;
     const uint32_t ball = R32(PES6_BALL);
@@ -1343,6 +1374,25 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     ref_mock_reset();
     *out_dist_force = (int)R32(out + 0x04u);
     *out_dist_base = (int)R32(out + 0x10u);
+
+    /* param_4=1 scenario (wrapper transition to action 0x14): p2 state 0x14 makes b14=0,
+     * so f35 becomes 1.0 -> base 16, bVar2 halves to 8, stats 0 -> force 5. */
+    W8(p1 + 0x16u, 0x43u); W16(motion + 0x30u, 0x306u); W32(motion + 0x38u, FB(10.0f));
+    W32(p1 + 0xE0u, 0); W32(p1 + 0xE4u, 0); W32(p1 + 0xE8u, 0);
+    W8(p2 + 0x16u, 0x14u);
+    W32(p2 + 0xE0u, FB(300.0f)); W32(p2 + 0xE4u, 0); W32(p2 + 0xE8u, 0);
+    W32(ball + 0x10u, 0); W32(ball + 0x18u, 0);
+    W8(0x08A2F619u, 0); W8(0x08A2F64Cu, 0);
+    for (uint32_t i = 0; i < 0x30u; i++) W8(out + i, 0);
+    g_contact_flag4 = 1;
+    guest_call6(0x08FB0B70u, out, p1, p2, 0u, 0x50u, 0u);
+    g_contact_flag4 = 0;
+    g_pes5 = saved_g;
+    *out_flag_force = (int)R32(out + 0x04u);
+    *out_flag_base = (int)R32(out + 0x10u);
+    *out_ra_ok = (contact_flag4_ec8(0x0900A9B4u) == 1 && contact_flag4_ec8(0x0900AA9Cu) == 1 &&
+                  contact_flag4_ec8(0x08DDFA10u) == 0 && contact_flag4_ec8(0x08F17CA8u) == 0 &&
+                  contact_flag4_2dd8(0x08E293CCu) == 1 && contact_flag4_2dd8(0x08DD67F0u) == 0);
 
     W8(p1, p1_0); W8(p1 + 0x11u, p1_11); W8(p1 + 0x12u, p1_12); W8(p1 + 0x13u, p1_13);
     W8(p1 + 0x16u, p1_16); W16(p1 + 0x26u, p1_26); W16(p1 + 0x28u, p1_28);
@@ -1642,10 +1692,12 @@ static void pes5_ref_test_run(void) {
                            contact_meter_ok && contact_timer_ok && contact_guard_ok;
     ref_mock_reset();
     int force_type = -1, force_val = -1, force_base = -1, force_flag = -1, force_dir = -1, force_react = 0;
-    int dist_force = -1, dist_base = -1;
+    int dist_force = -1, dist_base = -1, flag_force = -1, flag_base = -1, ra_ok = 0;
     const int force_ok = pes5_force_test(&force_type, &force_val, &force_base, &force_flag,
-                                         &force_dir, &force_react, &dist_force, &dist_base) &&
-                         dist_force == 5 && dist_base == 8;
+                                         &force_dir, &force_react, &dist_force, &dist_base,
+                                         &flag_force, &flag_base, &ra_ok) &&
+                         dist_force == 5 && dist_base == 8 &&
+                         flag_force == 5 && flag_base == 16 && ra_ok;
     pes5_ref_test_log("stage=contact_done");
     pes5_ref_test_log("stage=all_done");
 
@@ -1676,9 +1728,9 @@ static void pes5_ref_test_run(void) {
     fprintf(stderr, "[refp5test] contact p41_p6=%d p41_p5=%d p118_p6=%d p118_p5=%d meter=%d timer=%d guard=%d ok=%d\n",
             contact_p6_41, contact_p5_41, contact_p6_118, contact_p5_118,
             contact_meter_ok, contact_timer_ok, contact_guard_ok, contact_ok);
-    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react_kept=%d dist_val=%d dist_base=%d ok=%d\n",
+    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react_kept=%d dist_val=%d dist_base=%d flag_val=%d flag_base=%d ra_ok=%d ok=%d\n",
             force_type, force_val, force_base, force_flag, force_dir, force_react,
-            dist_force, dist_base, force_ok);
+            dist_force, dist_base, flag_force, flag_base, ra_ok, force_ok);
     fprintf(stderr, "[refp5test] done %s\n",
             (pes6_code == 3 && pes5_code == 3 && pes6_red == 1 && pes5_red == 3 &&
              pes6_2y == 1 && pes5_2y == 3 && pes5_d4 == 4 && pes5_d5 == 5 && pes5_d6 == 6 &&

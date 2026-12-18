@@ -19,6 +19,8 @@ PES6_HOOK(offside_check, "game.ovl", 0x08FD4E08u, "referee: offside; returns != 
 PES6_HOOK(foul_check, "game.ovl", 0x08FAEC18u, "referee: fouls; returns != 0 when it whistled")
 PES6_HOOK(contact_ticket, "game.ovl", 0x08FAEC80u, "contact: fall ticket (PES 5 thresholds in PES5 mode)")
 PES6_HOOK(contact_resolver, "game.ovl", 0x08FB0B70u, "contact: force resolver (PES 5 formulas in PES5 mode)")
+PES6_HOOK(contact_wrapper, "game.ovl", 0x08FB2EC8u, "contact: resolver wrapper 08FB2EC8 (PES 5 param_4 from call site)")
+PES6_HOOK(contact_wrapper_2dd8, "game.ovl", 0x08FB2DD8u, "contact: resolver wrapper 08FB2DD8 (PES 5 param_4=1 from 00A41C20/08E28BF0)")
 
 /* the shot's power (rec+0x4D, 0x80 full) grows by a fixed amount each step square is held: 0x20 while
  * the shot is queued, 0x10 while the kick winds up. Per step, so at 60 Hz twice as fast (rules.c) */

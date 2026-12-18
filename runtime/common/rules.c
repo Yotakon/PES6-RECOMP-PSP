@@ -930,6 +930,8 @@ void pes6_rules_init(const char *io_root) {
     psp_hook_foul_check = pes6_referee_foul_check;
     psp_hook_contact_ticket = pes6_referee_contact_ticket;
     psp_hook_contact_resolver = pes6_referee_contact_resolver;
+    psp_hook_contact_wrapper = pes6_referee_contact_wrapper;
+    psp_hook_contact_wrapper_2dd8 = pes6_referee_contact_wrapper_2dd8;
     psp_hook_frustum_cull_box = frustum_cull_box;
     psp_hook_frustum_cull_v56 = frustum_cull_v56;
     psp_hook_frustum_cull_pt = frustum_cull_pt;
