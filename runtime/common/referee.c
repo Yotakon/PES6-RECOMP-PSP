@@ -1439,19 +1439,34 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     *out_reaction = (R8(react_a) == 0xAAu && R8(react_b) == 0xAAu &&
                      R8(react_c) == 0xAAu && R8(react_d) == 0xAAu) ? 1 : 0;
     *out_p3_map = p3_map;
-    *out_p4_map = (contact_action_p6(0x43u) == 0x43 && contact_action_p6(0x0Fu) == 0x0F &&
-                   contact_action_p6(0x0Cu) == 0x0C && contact_action_p6(0x44u) == 0x44 &&
-                   contact_action_p6(0x0Du) == 0x0D && contact_action_p6(0x8Au) == 0x8A &&
-                   contact_action_p6(0x10u) == 0x10 && contact_action_p6(0x14u) == 0x14 &&
-                   contact_action_p6(0x37u) == 0x37 && contact_action_p6(0x99u) == -1 &&
-                   contact_act_is(0x43u, 0x43u) && contact_act_is(0x37u, 0x37u) &&
-                   contact_act_is(0x43u, 0x99u) == 0 &&
-                   contact_motion_p6(0x305u) == 0x305 && contact_motion_p6(0x306u) == 0x306 &&
-                   contact_motion_p6(0x2D8u) == 0x2D8 && contact_motion_p6(0x2DEu) == 0x2DE &&
-                   contact_motion_p6(0x397u) == 0x397 && contact_motion_p6(0x2DFu) == 0x2DF &&
-                   contact_motion_p6(0x1234u) == -1 &&
-                   contact_mot_is(0x306, 0x306u) && contact_mot_is(0x2DF, 0x2DFu) &&
-                   contact_mot_is(0x306, 0x1234u) == 0) ? 1 : 0;
+    int p4_map_calc =
+        (contact_action_p6(0x43u) == 0x43 && contact_action_p6(0x0Fu) == 0x0F &&
+         contact_action_p6(0x0Cu) == 0x0C && contact_action_p6(0x44u) == 0x44 &&
+         contact_action_p6(0x0Du) == 0x0D && contact_action_p6(0x8Au) == 0x8A &&
+         contact_action_p6(0x10u) == 0x10 && contact_action_p6(0x14u) == 0x14 &&
+         contact_action_p6(0x37u) == 0x37 && contact_action_p6(0x99u) == -1 &&
+         contact_act_is(0x43u, 0x43u) && contact_act_is(0x37u, 0x37u) &&
+         contact_act_is(0x43u, 0x99u) == 0 &&
+         contact_motion_p6(0x305u) == 0x305 && contact_motion_p6(0x306u) == 0x306 &&
+         contact_motion_p6(0x2D8u) == 0x2D8 && contact_motion_p6(0x2DEu) == 0x2DE &&
+         contact_motion_p6(0x397u) == 0x397 && contact_motion_p6(0x2DFu) == 0x2DF &&
+         contact_motion_p6(0x1234u) == -1 &&
+         contact_mot_is(0x306, 0x306u) && contact_mot_is(0x2DF, 0x2DFu) &&
+         contact_mot_is(0x306, 0x1234u) == 0) ? 1 : 0;
+
+    /* Fase 4: resolver con accion PES 5 0x37 y motion 0x2D8.  El branch
+     * 0x44/0x37/0x0D comprueba 0x2D8 con frame<=32 -> b6=1 -> mismo camino b7
+     * que el caso principal (force 2, base 8). */
+    W8(p1 + 0x16u, 0x37u); W16(motion + 0x30u, 0x2D8u); W32(motion + 0x38u, FB(0.0f));
+    W32(p1 + 0xE0u, 0); W32(p1 + 0xE4u, 0); W32(p1 + 0xE8u, 0);
+    W8(p2 + 0x16u, 0);
+    W32(p2 + 0xE0u, FB(300.0f)); W32(p2 + 0xE4u, 0); W32(p2 + 0xE8u, 0);
+    W32(ball + 0x10u, 0); W32(ball + 0x18u, 0);
+    W8(0x08A2F619u, 0); W8(0x08A2F64Cu, 0);
+    for (uint32_t i = 0; i < 0x30u; i++) W8(out + i, 0);
+    guest_call6(0x08FB0B70u, out, p1, p2, 0u, 0x50u, 0u);
+    const int p4_res_ok = ((int)R32(out + 0x04u) == 2 && (int)R32(out + 0x10u) == 8);
+    *out_p4_map = p4_map_calc && p4_res_ok;
 
     /* Distance scenario: p1 at x=50000 (dx^2=2.5e9 > INT32_MAX), p2 at x=300.
      * The 64-bit PES 5 mult/maddu/lq/slt comparison keeps d2 <= d1 (b12 branch),
