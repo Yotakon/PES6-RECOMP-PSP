@@ -413,3 +413,23 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - **Correccion:** `whiten_net_texture()` sigue sobre el bloque 1; la textura `0x2716` y los
   modelos 24/25 ya no se conservan (bloques 0 y 2 vacios), asi que `0x274f` es la unica
   textura de red que queda en el 9583 minimo.
+
+## Correccion: extension ".p6m" en mesh.c (18/12/2026)
+
+- **Sintoma**: al poner `faces/valderrama.p6m` y `hair/valderrama_pelo.p6m` en
+  `/storage/emulated/0/PES6Recomp/mods/` con el mapa `1475,"valderrama.p6m"`, el juego no los
+  cargaba: el `pes6.log` solo listaba `falcao.mesh` y nunca intentaba abrir los `.p6m`.
+- **Causa**: `runtime/common/mesh.c` comparaba sufijos con `strlen - 5` contra `".p6m"`, pero
+  `".p6m"` mide 4 caracteres (`".mesh"` mide 5). En `scan_dir` (`valderrama.p6m` -> sufijo
+  `a.p6m`), en `scan_map_file` (`1475,"valderrama.p6m"`), en la deteccion de `<id>.p6m` y en
+  el enlace `<nombre>_pelo.p6m` nunca casaba `.p6m`; los unicos ficheros que funcionaban eran
+  los `.mesh` legados.
+- **Arreglo**: helpers `termina_con(s, ext)` y `ext_malla(s)` (`.p6m` o `.mesh`) usados en
+  `pes6_mesh_load`, `scan_map_file`, `scan_dir` y el enlace `<nombre>_pelo`: el sufijo `_pelo`
+  se quita al stem conservando la extension real (4 o 5 letras).
+- **Verificado en host con los ficheros reales del dispositivo** (`pes6_mesh_scan` sobre
+  `/storage/emulated/0/PES6Recomp/mods`): carga `faces/valderrama.p6m` 2 285 v / 4 160 tri
+  (textura embebida 1024->512), `hair/valderrama_pelo.p6m` 3 672 v / 4 182 tri (alpha=1),
+  asigna id 1475 por `map.txt` a ambos, enlaza `hair/valderrama_pelo.p6m ->
+  faces/valderrama.p6m` y `pes6_mesh_for_player(1475)` devuelve cara y pelo. Hace falta una
+  APK nueva con `mesh.c` corregido para probar en el dispositivo.

@@ -89,6 +89,19 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
     return 0;
 }
 
+/* Compara el final del nombre con una extension (".p6m" mide 4, ".mesh" mide 5). */
+static int termina_con(const char *s, const char *ext) {
+    const size_t n = strlen(s), e = strlen(ext);
+    return n >= e && !strcasecmp(s + n - e, ext);
+}
+
+/* Extension de malla cara/pelo soportada (".p6m" o ".mesh"), o NULL. */
+static const char *ext_malla(const char *s) {
+    if (termina_con(s, ".p6m")) return ".p6m";
+    if (termina_con(s, ".mesh")) return ".mesh";
+    return NULL;
+}
+
 int pes6_mesh_load(const char *path, pes6_mesh *m) {
     memset(m, 0, sizeof *m);
     m->id = -1;
@@ -110,8 +123,7 @@ int pes6_mesh_load(const char *path, pes6_mesh *m) {
         char *end = NULL;
         long id = strtol(base, &end, 10);
         if (end && *end == '.' ) m->id = (int)id;
-        const size_t bl = strlen(base);
-        if (bl > 10 && (!strcasecmp(base + bl - 10, "_pelo.p6m") || !strcasecmp(base + bl - 10, "_pelo.mesh")))
+        if (termina_con(base, "_pelo.p6m") || termina_con(base, "_pelo.mesh"))
             m->alpha = 1;
     }
     return 0;
@@ -144,8 +156,8 @@ static void add(const char *path) {
 }
 
 /* faces/map.txt: <id jugador>,"<archivo>" (el mismo de Kitserver; toda la info va ahi).
- * De aqui solo se toman las lineas que apuntan a un .mesh (P6M1); las .bin de caras y
- * pelos del juego se dejan para kserv, que a su vez ignora las .mesh. El nombre
+ * De aqui solo se toman las lineas que apuntan a un .p6m o .mesh; las .bin de caras y
+ * pelos del juego se dejan para kserv, que a su vez ignora estos. El nombre <id>.p6m o
  * <id>.mesh vale si no hay mapa. */
 static void set_id(const char *path, int id) {
     for (int i = 0; i < L.n; i++)
@@ -185,8 +197,7 @@ static void scan_map_file(const char *dir, const char *file) {
         while (k && (name[k - 1] == ' ' || name[k - 1] == '\t')) name[--k] = 0;
         if (!k) continue;
         for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
-        const size_t ln = strlen(name);
-        if (ln < 5 || (strcasecmp(name + ln - 5, ".p6m") && strcasecmp(name + ln - 5, ".mesh")))
+        if (!ext_malla(name))
             continue;   /* not ours: kserv's entry */
         char full[900];
         if (name[0] == '/') snprintf(full, sizeof full, "%s", name);
@@ -209,8 +220,7 @@ static void scan_dir(const char *dir, int hair) {
     }
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
-        size_t n = strlen(e->d_name);
-        if (n > 5 && (!strcasecmp(e->d_name + n - 5, ".p6m") || !strcasecmp(e->d_name + n - 5, ".mesh"))) {
+        if (ext_malla(e->d_name)) {
             char path[700];
             snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
             add(path);
@@ -249,11 +259,12 @@ int pes6_mesh_scan(const char *mods) {
     }
     /* <nombre>_pelo.p6m/.mesh se dibuja con <nombre>.p6m/.mesh */
     for (int i = 0; i < L.n; i++) {
-        const size_t pl = strlen(L.m[i].path);
-        if (pl <= 10 || (strcasecmp(L.m[i].path + pl - 10, "_pelo.p6m") &&
-                          strcasecmp(L.m[i].path + pl - 10, "_pelo.mesh"))) continue;
+        const char *ext = ext_malla(L.m[i].path);
+        if (!ext) continue;
+        const size_t pl = strlen(L.m[i].path), el = strlen(ext);
+        if (pl <= el + 5 || strncasecmp(L.m[i].path + pl - el - 5, "_pelo", 5)) continue;
         char base[600];
-        snprintf(base, sizeof base, "%.*s%s", (int)(pl - 10), L.m[i].path, L.m[i].path + pl - 5);
+        snprintf(base, sizeof base, "%.*s%s", (int)(pl - el - 5), L.m[i].path, ext);
         for (int j = 0; j < L.n; j++)
             if (!strcmp(L.m[j].path, base)) {
                 L.m[j].hair = &L.m[i];

@@ -800,8 +800,10 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   El runtime (APK con lector P6M) enlaza cara y pelo del mismo jugador por el mapa; el pelo
   propio oculta el pelo del juego.
 
-- **No cargaba en la primera prueba (18/12/2026)**: el `pes6.log` mostraba solo el escaneo de
-  `falcao.mesh` y ninguna linea de `valderrama.p6m` ni de `valderrama_pelo.p6m`; la app ya
-  estaba abierta (terminaba en `[android] paused`) y no reescanea `mods/` hasta un arranque
-  en frio, ademas de que las lineas por nombre pueden no resolver en playerlists viejos. Se
-  dejaron ambos mapas con ID numerico `1475`; hay que cerrar la app por completo y reabrirla.
+- **No cargaba en la primera prueba (18/12/2026)**: el `pes6.log` solo listaba `falcao.mesh` y
+  nunca abria los `.p6m`. Causa real: `runtime/common/mesh.c` comparaba sufijos con `n - 5`
+  contra `".p6m"` (4 caracteres), asi que ignoraba todo `.p6m` en `scan_dir`, `map.txt`, la
+  deteccion `<id>.p6m` y el enlace `_pelo.p6m`. Corregido con `ext_malla`/`termina_con` y
+  verificado en host con los ficheros reales: cara 2 285 v / 4 160 tri y pelo 3 672 v /
+  4 182 tri cargan con id 1475 y quedan enlazados. Los mapas usan ID numerico `1475`. Hace
+  falta APK nueva con `mesh.c` corregido.
