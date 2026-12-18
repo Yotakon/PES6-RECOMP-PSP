@@ -2536,7 +2536,7 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
 /* Draws world-space triangles from a stage callback (shadows, weather) with the scene's
  * camera, depth-tested against the 3D scene, without writing depth, and alpha-blended. */
 static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, const float camera[12],
-                             const pes6_ge_pt *pts, int count) {
+                             const pes6_ge_pt *pts, int count, int use_ztest) {
     if (count < 3) return;
     static uint32_t cmd[256];
     float world[12], view[12], proj[16];
@@ -2555,7 +2555,7 @@ static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, con
     draw_ctx c;
     if (draw_setup(&c)) {
         c.textured = 0; c.clear = 0; c.atest = 0; c.fog = 0; c.gouraud = 1; c.nmip = 0;
-        c.ztest = 1; c.zwrite = 0;
+        c.ztest = use_ztest; c.zwrite = 0;
         c.ztest_func = 7;                    /* GEQUAL: the PSP's larger z is the nearer one */
         c.blend = 1; c.blend_eq = 0; c.blend_a = 2; c.blend_b = 3;
 
@@ -2597,8 +2597,10 @@ static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, con
     memcpy(S.proj, proj, sizeof proj);
 }
 
+static pes6_ge_pt g_pts[OVERLAY_MAX];
+static int g_shadow_drawn;           /* sombras PS2 dibujadas en el cuadro actual (antes de jugadores) */
+
 static void overlay_draw(void) {
-    static pes6_ge_pt pts[OVERLAY_MAX];
     float camera[12];
     int best = 0;
     /* La vista de la camara del juego (0x089D66D0) es la camara real de la escena. Con el estadio
@@ -2628,14 +2630,9 @@ static void overlay_draw(void) {
     g_ov.n = 0;
     g_fb.valid = 0;
     g_fb.drawn = 1;
-    g_scene_drawn = 0;
-    if (g_shadow) {
-        const int count = g_shadow(camera, pts, OVERLAY_MAX);
-        overlay_pts_draw(src_cmd, src_proj, camera, pts, count);
-    }
     if (!g_overlay) return;
-    const int count = g_overlay(camera, pts, OVERLAY_MAX);
-    overlay_pts_draw(src_cmd, src_proj, camera, pts, count);
+    const int count = g_overlay(camera, g_pts, OVERLAY_MAX);
+    overlay_pts_draw(src_cmd, src_proj, camera, g_pts, count, 1);
 }
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
@@ -2715,25 +2712,34 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     /* El estadio nativo P6M se dibuja al empezar el 3D del cuadro, antes de los modelos del
      * juego: asi las redes, banderines y vallas del juego (transparentes o no) quedan encima
      * del cesped P6M en vez de que el cesped las tape al pintarse al final. */
-    if (g_scene_mesh && !g_scene_drawn && !f.through && count &&
+    if ((g_scene_mesh || g_shadow) && !f.through && count &&
+        (!g_scene_drawn || (g_shadow && !g_shadow_drawn)) &&
         S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
         float cam[12];
-        if (camera_ram_view(cam)) {
-            scene_mesh_draw(S.cmd, S.proj, -1, cam);
-        } else if (!f.wt) {
+        int have_cam = camera_ram_view(cam);
+        if (!have_cam && !f.wt) {
             const float *W = S.world, *V = S.view;
             for (int c = 0; c < 4; c++)
                 for (int r = 0; r < 3; r++)
                     cam[c * 3 + r] = V[r] * W[c * 3] + V[r + 3] * W[c * 3 + 1] +
                                      V[r + 6] * W[c * 3 + 2] + (c == 3 ? V[r + 9] : 0.0f);
-            scene_mesh_draw(S.cmd, S.proj, -1, cam);
+            have_cam = 1;
         }
-        g_scene_drawn = 1;
+        if (have_cam && g_scene_mesh && !g_scene_drawn) {
+            scene_mesh_draw(S.cmd, S.proj, -1, cam);
+            g_scene_drawn = 1;
+        }
+        /* Sombras PS2: sobre el cesped/escena, antes de los jugadores (ZTST=ALWAYS como g033). */
+        if (have_cam && g_shadow && !g_shadow_drawn) {
+            const int n = g_shadow(cam, g_pts, OVERLAY_MAX);
+            overlay_pts_draw(S.cmd, S.proj, cam, g_pts, n, 0);
+            g_shadow_drawn = 1;
+        }
     }
     if (g_overlay || g_scene_mesh || g_shadow) {
         if (S.cmd[C_CLEARMODE] & 1) {
             /* el borrado de cuadro empieza una ventana nueva */
-            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; g_scene_drawn = 0;
+            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; g_scene_drawn = 0; g_shadow_drawn = 0;
         } else if (f.through) {
             const int ready = (g_ov.n || (g_fb.valid && !g_fb.drawn));
             const uint32_t *cmp = g_fb.valid ? g_fb.cmd : (g_ov.n ? g_ov.cmd : NULL);
