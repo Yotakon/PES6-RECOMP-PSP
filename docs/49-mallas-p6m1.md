@@ -778,3 +778,23 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   borde de corte de la piel cae sobre `ARO_NICO` en todo el frente (`tmp/val_cabeza.p6m` y
   `tmp/val_cuerpo.p6m` siguen 6 235 v / 8 616 tri y 7 820 v / 10 305 tri, FULL PASS 0
   avisos). Previa `valderrama_cuello_alineado.png` en Download (primer plano del cuello).
+
+## Prueba en runtime en Adebayor (`map.txt`) (18/12/2026)
+
+- **Herramienta `tools/cara/p6m_a_runtime.py`**: pasa la cabeza P6M en espacio del cuerpo
+  (`tmp/val_cabeza.p6m`) a los dos P6M de un solo material que consume el runtime:
+  - `CARA.p6m`: secciones de piel (material `cara`) con la textura de piel embebida;
+  - `PELO.p6m`: secciones de pelo (material `pelo`) con el atlas del pelo embebido.
+  Las posiciones se convierten al espacio de la cara P6M1 del juego (x delante, y abajo,
+  z lateral, unidades int16): `x = -Bz*16`, `y = (bind_y - By)*16`, `z = Bx*16`, con
+  `bind_y = 670,576` (`--bind-y`); normales recalculadas en ese espacio. Omite con aviso las
+  piezas auxiliares de un solo material del ojo (pestañas, eyeline, oclusion: el runtime
+  dibuja una textura por malla de cara/pelo). Prueba real: cara 2 285 v / 4 160 tri /
+  1024x1024, pelo 3 672 v / 4 182 tri / 1024x1024; `p6m validate --profile simple` PASS en
+  ambos. Bbox en espacio de cara: cara x -813..869, y -1536..219, z -686..686 (el menton cae
+  en y≈219, igual que la cara P6M1 de PC de referencia); pelo x -1192..822, y -1830..587.
+- **Instalado para probar en Adebayor** en `/storage/emulated/0/PES6Recomp/mods/`:
+  `faces/valderrama.p6m`, `hair/valderrama_pelo.p6m`; `faces/map.txt`:
+  `Adebayor,"valderrama.p6m"` y `hair/map.txt`: `Adebayor,"valderrama_pelo.p6m"`.
+  El runtime (APK con lector P6M) enlaza cara y pelo del mismo jugador por el mapa; el pelo
+  propio oculta el pelo del juego.
