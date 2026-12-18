@@ -9,8 +9,11 @@ deformar la cara:
     ovalo de la cuenca del ojo (58 v; es el que tapa el hueco del ojo con la propia
     textura de PES 2021). Cara y cuello/pecho van unificados con su forma original: por
     defecto NO se recorta el cuello ni se deforma al aro del cuerpo; el cuello de PES 2021
-    se superpone al del cuerpo (el pecho queda dentro de la camiseta) y se ajusta solo con
-    la transformacion global (`--offset`, `--escala-xz`, `--down`), sin pliegues forzados.
+    se superpone al del cuerpo: la pieza 0 (cuello y pecho, incluido el pecho que va debajo
+    de la camisa) sustituye a la pieza de cuello/pecho del cuerpo PS2 (nodo 0x65 cat 0) en
+    la fusion `--cuerpo`, y su parte bajo la camiseta se encoge suavemente hacia el eje para
+    no rozar la camisa; se ajusta con la transformacion global (`--offset`, `--escala-xz`,
+    `--down`), sin pliegues forzados.
     El recorte por la curva de Nico (`--corte-nico`) y el ajuste radial al aro quedan como
     opcion legada.
   - hair_high.fmdl, clasificado por el nombre de su material de instancia:
@@ -102,6 +105,22 @@ def y_corte_nico(z):
     y = np.interp(z, CORTE_Z, CORTE_Y)
     y = np.where(z < CORTE_Z[0], CORTE_Y[0] + pend0 * (z - CORTE_Z[0]), y)
     return y
+
+
+def ajusta_pecho_bajo_camisa(Q, y0=652.0, alto=90.0, encoge=0.16):
+    """Encoge suavemente la parte del pecho de la pieza 0 que queda debajo de la camiseta.
+
+    Solo afecta a y < y0 (cuello/nape visible no se toca): por debajo del cuello la piel
+    de PES 2021 se mete un poco hacia el eje del cuerpo para que quede dentro de la
+    camisa/cuello del cuerpo PS2 sin rozar ni asomar, manteniendo la forma del cuello y
+    la nuca. El peso crece suave desde y0 hasta y0-alto."""
+    Q = np.asarray(Q, float).copy()
+    t = np.clip((y0 - Q[:, 1]) / max(1e-6, alto), 0.0, 1.0)
+    w = t * t * (3.0 - 2.0 * t) * encoge
+    cx, cz = 0.0, 2.0
+    Q[:, 0] = cx + (Q[:, 0] - cx) * (1.0 - w)
+    Q[:, 2] = cz + (Q[:, 2] - cz) * (1.0 - w)
+    return Q
 
 
 def compacta(P, U, I):
@@ -534,6 +553,9 @@ def main():
             t0 = Q[J]
             area = np.linalg.norm(np.cross(t0[:, 1] - t0[:, 0], t0[:, 2] - t0[:, 0]), axis=1)
             J = J[area > 1e-8]
+        if nombre == "pieza0":
+            if not a.corte_nico and a.corte_y is None:
+                Q = ajusta_pecho_bajo_camisa(Q)
         if tipo == "pestanas" and a.pestanas_dx:
             Q[:, 2] -= a.pestanas_dx / 16.0
         if tipo == "oclusion":            # UVs originales -1..0 -> 0..1
@@ -655,6 +677,14 @@ def main():
 
     if body is not None:
         model = body
+        if not a.sin_cuello:
+            # cara PES 2021: la pieza 0 (cuello/pecho, incluido el pecho bajo la camiseta) sustituye
+            # a la pieza equivalente del cuerpo PS2 (nodo 0x65 cat 0: cuello/pecho)
+            secs_antes = len(model.get("sections", []))
+            model["sections"] = [s for s in model.get("sections", [])
+                                 if not (int(s.get("node", -1)) == 0x65 and int(s.get("cat", 0)) == 0)]
+            if len(model["sections"]) != secs_antes:
+                print("cuerpo: pieza de cuello/pecho PS2 (0x65 cat 0) sustituida por la de PES 2021")
         idx = [int(x) for x in model["indices"]]
         for (Q, U, Ib, Nb), mat, node in bloques:
             base = len(model["vertices"])

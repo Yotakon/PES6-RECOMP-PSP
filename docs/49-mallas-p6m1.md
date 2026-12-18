@@ -843,3 +843,21 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `assets/hair/1475.p6m` 3 672 v / 4 182 tri con `atest_ref=64`, enlazados por id 1475.
   Previas en Download: `valderrama_union_cuello.png` y
   `valderrama_comparativa_cuello_pecho.png`.
+
+## Reemplazo de cuello/pecho PS2 por la pieza PES 2021 y ajuste bajo la camisa (18/12/2026)
+
+- **Cara PES 2021 / solo PES 2021**: al fusionar con `--cuerpo`, la pieza 0 de PES 2021 (cuello +
+  pecho, incluido el pecho que va debajo de la camisa) sustituye a la pieza equivalente del
+  cuerpo PS2 (seccion nodo `0x65` cat `0`: cuello/pecho), porque la nuca quedaba mal cubierta
+  con la pieza del cuerpo. El resto de caras (PES 6/PC) no usan este cambio.
+- **Ajuste para no rozar la camisa**: `ajusta_pecho_bajo_camisa()` encoge suavemente la parte
+  de la pieza 0 con y < 652 (hasta 16 % hacia el eje x=0,z=2 con rampa smoothstep de 90 u)
+  mientras la zona visible del cuello/nuca queda intacta; asi el pecho de PES 2021 queda dentro
+  de la camisa/cuello del cuerpo sin asomar.
+- **Pruebas**: `tmp/val_cabeza.p6m` 6 316 v / 8 876 tri PASS 0 avisos; `--cuerpo
+  tmp/shirt_tucked.p6m` quita la seccion 0x65 cat 0 ("cuerpo: pieza de cuello/pecho PS2 (0x65
+  cat 0) sustituida por la de PES 2021") y valida PASS; runtime `assets/faces/1475.p6m`
+  2 366 v / 4 420 tri actualizado y `assets/hair/1475.p6m` 3 672 v / 4 182 tri (`atest_ref=64`).
+  Comparativas en Download: `valderrama_comparativa_pecho_pes6_pes2021.png` (PES 6 sin textura
+  con cara+pelo PES 6 frente a PES 2021) y `valderrama_comparativa_pes6_reemplazo.png` (PES 6
+  con la pieza cuello/pecho PES 2021 sustituyendo a la suya, nuca cubierta).
