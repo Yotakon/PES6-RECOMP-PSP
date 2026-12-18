@@ -19,6 +19,7 @@
 #include "assets.h"
 #include "kserv.h"
 #include "p6mesh.h"
+#include "stadiums_net.h"
 
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
@@ -152,10 +153,11 @@ static uint8_t *make_zblock(const uint8_t *src, size_t srclen, size_t *out_len) 
     return b;
 }
 
-/* La red de porteria de la PSP (textura 0x274f, ranura 43 del bloque 1) trae filas azules y
- * blancas (hexagonal); el estadio PS2 usa red blanca/gris. Se pasa la paleta RGBA a blanco
- * uniforme conservando el alfa: la textura es de 8 bits (cabecera PSP 0x40 + paleta 256*4). */
-static void whiten_net_texture(uint8_t *sub, size_t sub_len, uint32_t slot) {
+/* La red de porteria de la PSP (textura 0x274f, ranura 43 del bloque 1) es hexagonal y
+ * azul/blanca; el estadio PS2 usa una malla cuadrada blanca/gris semitransparente. Se
+ * sustituye la textura por la conversion a PSP 8 bits (64x64) de la textura PS2 0x274f real
+ * (stadiums_net.h): misma cabecera de 0x40, paleta 0x400 e indices swizzle 0x1000. */
+static void set_ps2_net_texture(uint8_t *sub, size_t sub_len, uint32_t slot) {
     if (!sub || sub_len < 8 + 4 * ((size_t)slot + 1)) return;
     const uint32_t n = le32(sub);
     if (slot >= n) return;
@@ -165,12 +167,8 @@ static void whiten_net_texture(uint8_t *sub, size_t sub_len, uint32_t slot) {
     if (le32(t) != 0x29857294u) return;
     const uint32_t wh = le32(t + 0x14), w = wh & 0xFFFFu, h = wh >> 16;
     if (!w || !h || le32(t + 8) != 0x440u + w * h) return;
-    uint8_t *pal = t + 0x40;
-    for (int i = 0; i < 256; i++) {
-        uint8_t *q = pal + i * 4;
-        if (q[3]) { q[0] = q[1] = q[2] = 220; }
-        else { q[0] = q[1] = q[2] = 0; }
-    }
+    if ((size_t)off + sizeof PES6_PS2_NET_TEX <= sub_len)
+        memcpy(t, PES6_PS2_NET_TEX, sizeof PES6_PS2_NET_TEX);
 }
 
 /* Prepara un 9583 minimo para los estadios nativos P6M: los bloques 0/1/2 (texturas y modelos de la
@@ -207,7 +205,7 @@ static int serve_minimal(void) {
     static const uint32_t keep1[] = { 42, 43, 44, 58 }; /* 0x274e, 0x274f red, 0x2750 banderin, 0x27d8 publico */
     if (boff[0] < boff[1] && boff[1] < boff[2] && boff[2] < boff[3]) {
         sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 4, &s1);
-        if (sub1) whiten_net_texture(sub1, s1, 43);
+        if (sub1) set_ps2_net_texture(sub1, s1, 43);
     }
     if (!sub0) sub0 = make_empty_sub(12, &s0);
     if (!sub1) sub1 = make_empty_sub(59, &s1);

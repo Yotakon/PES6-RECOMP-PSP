@@ -1782,6 +1782,10 @@ en español y entendible para quien juega.
   redes: eran partes del estadio PSP visibles al llevar la camara al extremo. `serve_minimal`
   deja bloques 0 y 2 vacios y solo conserva el bloque 1 (0x274e, 0x274f red blanca,
   0x2750, 0x27d8). Doc `docs/69`.
+- **Red PS2 real (18/12):** la red PSP `0x274f` es hexagonal azul/blanca; no se ve asi en el
+  estadio PS2. `runtime/common/stadiums_net.h` incrusta la conversion a PSP 8 bits 64x64 de la
+  `0x274f` real de PS2 (malla cuadrada blanca/gris, alfa 204, 95 colores) y `stadiums.c`
+  sustituye la ranura 43 del bloque 1 del 9583 minimo (`set_ps2_net_texture`). Doc `docs/69`.
 - **Red de porteria blanca (18/12):** el 9583 minimo conservaba la textura PSP `0x274f`
   (ranura 43 bloque 1) azul/blanca; `stadiums.c` `whiten_net_texture()` pone su paleta RGBA
   a blanco uniforme `(220,220,220)` conservando alfa (ala 0 a negro). Doc `docs/69`.

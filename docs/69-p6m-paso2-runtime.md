@@ -470,3 +470,10 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `t0300` y `t0360` muestran la red del arco **blanca/gris** (sin azul), los paneles
   promocionales de valla en la banda (ROK/...) y ningun panel gris PSP en el extremo;
   `t0480` (plano amplio, cielo nuboso) mantiene gradas, cubierta, videomarcador y cesped.
+
+- **Red PS2 real (18/12):** la red PSP recoloreada seguia siendo hexagonal; el usuario indica
+  que no se ve asi. Se sustituye la textura `0x274f` por la conversion a PSP 8 bits 64x64 de
+  la textura PS2 real `0x274f` (128x128 -> 64x64 conservando pixel de mayor alfa por bloque
+  2x2, 95 colores, alfa 204): malla **cuadrada** blanca/gris semitransparente
+  (`stadiums_net.h`, 0x1440 bytes = cabecera 0x40 + paleta 0x400 + indices swizzle 0x1000).
+  `stadiums.c` copia el bloque en la ranura 43 del bloque 1 del 9583 minimo.
