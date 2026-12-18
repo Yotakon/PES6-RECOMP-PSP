@@ -879,6 +879,7 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
     /* Guard path: active match flag makes the hook return 0 without writing a ticket. */
     for (uint32_t i = 0; i < sizeof snap_g; i++) W8(0x090BAC20u + i, 0);
     W8(0x08A2FEFDu, 1);
+    W8(card_a, 0); W16(meter_a, 0); W16(meter_w, 0);
     g_pes5 = 1;
     const uint32_t rg = guest_call6(0x08FAEC80u, p1, p2, 1u, 118u, 100u, 0u);
     g_pes5 = saved_g;
