@@ -199,17 +199,15 @@ static int serve_minimal(void) {
     const size_t len3 = (size_t)(boff[4] - boff[3]);
     const size_t len4 = (size_t)(used - 0x20 - boff[4]);
     size_t s0 = 0, s1 = 0, s2 = 0, l0 = 0, l1 = 0, l2 = 0;
-    /* Del 9583 original solo se conservan las texturas/modelos que usa el codigo del juego con
-     * modelos propios (malla de red 0x274e/0x274f, banderin 0x2750, y las ranuras 24/25 con su
-     * textura 0x2716); el resto de bloques 0/1/2 sigue vacio con las mismas ranuras. */
-    static const uint32_t keep0[] = { 6 };          /* 0x2716 */
-    static const uint32_t keep1[] = { 42, 43, 44, 58 }; /* 0x274e red, 0x274f red, 0x2750 banderin, 0x27d8 publico */
-    static const uint32_t keep2[] = { 24, 25 };     /* modelos pequenos (redes/banderines) */
+    /* Del 9583 original solo se conservan las texturas que usa el codigo del juego con sus
+     * propios modelos: 0x274e/0x274f (red de porteria), 0x2750 (banderin) y 0x27d8 (publico).
+     * Los modelos 24/25 del bloque 2 (paneles grises de esquina con textura 0x2716) son del
+     * estadio por defecto de la PSP y se veian como un trozo de estadio al llevar la camara
+     * al extremo de la cancha: se quitan junto con 0x2716; los bloques 0 y 2 van vacios. */
+    static const uint32_t keep1[] = { 42, 43, 44, 58 }; /* 0x274e, 0x274f red, 0x2750 banderin, 0x27d8 publico */
     if (boff[0] < boff[1] && boff[1] < boff[2] && boff[2] < boff[3]) {
-        sub0 = make_keep_sub(12, orig + 0x20 + boff[0], (size_t)(boff[1] - boff[0]), keep0, 1, &s0);
         sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 4, &s1);
         if (sub1) whiten_net_texture(sub1, s1, 43);
-        sub2 = make_keep_sub(27, orig + 0x20 + boff[2], (size_t)(boff[3] - boff[2]), keep2, 2, &s2);
     }
     if (!sub0) sub0 = make_empty_sub(12, &s0);
     if (!sub1) sub1 = make_empty_sub(59, &s1);
@@ -239,7 +237,7 @@ static int serve_minimal(void) {
     }
     if (psp_io_disc_virtual(VLBN(MIN_ENTRY_SLOT), e, (uint32_t)flen) == 0) {
         minimal_len = (uint32_t)flen;
-        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (resto de texturas/modelos PSP vacios; red 0x274e/0x274f, banderin 0x2750, clima/camara conservados)\n",
+        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (bloques 0 y 2 vacios; red 0x274e/0x274f, banderin 0x2750 y clima/camara conservados)\n",
                 (unsigned)flen);
         ok = 1;
     }

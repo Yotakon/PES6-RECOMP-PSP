@@ -409,3 +409,7 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - **Arreglo (`stadiums.c` `serve_minimal`):** bloques 0 y 2 vacios (`make_empty_sub`); se
   eliminan los modelos 24/25 y `0x2716`. Se conserva solo el bloque 1 con 42..44 y 58
   (`0x274e`, `0x274f` red pasada a blanco uniforme 220, `0x2750` banderin, `0x27d8`).
+
+- **Correccion:** `whiten_net_texture()` sigue sobre el bloque 1; la textura `0x2716` y los
+  modelos 24/25 ya no se conservan (bloques 0 y 2 vacios), asi que `0x274f` es la unica
+  textura de red que queda en el 9583 minimo.
