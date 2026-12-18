@@ -320,3 +320,33 @@ Alternativa si el renderer PSP no mezclara alfa en alguna capa: pasar a
 `estadio_armar.py --omitir` las texturas de máscara puras (`0x2717`, `0x2724`,
 `0x2735`, `0x2742`) en `psp_stadium.py`, pero la corrección de alfa es preferible
 porque conserva las sombras/líneas del estadio.
+
+## Comprobación en el paquete del estadio (18/12/2026)
+
+Se revisó Nou Camp (`PS2 02 Catalonia Stadium`) para ver si la plantilla de 18
+vértices/28 triángulos o las 4 proyecciones vivían en el estadio:
+
+- **Paquete principal** (`base+8`: 7609 día despejado / 7646 noche despejada, y
+  las 6 variantes 7601..7670): públicos `base+0..7`, modelos del bloque 2 (15
+  ranuras), paquete auxiliar `base+9`, vallas `base+10` y extras 7612..7615.
+  Ningún chunk contiene 18 posiciones únicas/28 triángulos con la topología del GS
+  (46 aristas, 8 de borde). Los bancos compartidos 6913..6940 y 9465 solo tienen
+  texturas.
+- **Bloque 3 (datos crudos, 5 sub-bloques):** `c0` (13008 B) y `c1` (2000 B) son
+  datos de partículas de lluvia/nieve (`FUN_001884a0(0/2)` → `FUN_00187bb0`
+  reorienta cuádruplos); `c2` (7216 B) y `c3` (27200 B) son tablas de cielo/
+  efectos (`FUN_001870f0`/`FUN_001894a0`); `c4` (416 B) es el blob de clima/luces
+  (`FUN_00188a60`). **Bloque 4:** dos sub-bloques de secuencias/cámara de
+  introducción (`FUN_0019f4d0`/`FUN_0019f650`). El barrido de listas de índices
+  VIF de 36/84 entradas y de tablas 18×3 da 0 coincidencias con la plantilla; los
+  dos cortes int16 con conteos 10/5/3 en `c0` son coincidencias dentro de los
+  cuádruplos de partículas.
+- **Luces:** el blob de 416 B lleva dos grupos de 3 registros de luz (día: 3
+  direcciones únicas; noche: 6). Proyectar esos vectores no reproduce la relación
+  afín entre las 4 copias de `g033` (error relativo mínimo ~0,36 frente a ~0,0 de
+  un ajuste exacto), así que las 4 proyecciones de la sombra no salen directamente
+  de esos registros.
+
+Conclusión: la plantilla de 18 v/28 t no está almacenada en el paquete del estadio
+de Nou Camp; debe seguir en código/datos del motor (`SLES`/`game.ovl`) o generarse
+en tiempo de ejecución.

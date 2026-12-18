@@ -1824,3 +1824,11 @@ en español y entendible para quien juega.
   (`0x271b`, `0x272f`, `0x274e`, `0x2717`) y la textura sintetica de publico 0x27d8/0x27d9.
   Harness host estadio 2 v0: 62 -> 54 mallas, 7087 -> 6981 tri, 59 -> 51 tex, 0 vallas
   sinteticas. Doc `docs/69`.
+- **Sombras PS2: descartado el paquete del estadio (18/12):** revisado Nou Camp
+  (6 variantes 7601..7670; modelos públicos/principal/base+9/vallas/extras, bloque 3 de
+  partículas/cielo/luces y bloque 4 de cámaras; bancos 6913..6940/9465): ningún chunk o
+  tabla cruda contiene la plantilla de 18 v/28 t (46 aristas/8 de borde) ni listas VIF de
+  36/84 índices; los únicos cortes int16 10/5/3 en `b3/c0` son coincidencia dentro de los
+  cuádruplos de lluvia/nieve. El blob de 416 B tiene 3 luces únicas de día y 6 de noche,
+  pero no reproduce la relación afín de las 4 copias de `g033` (error ~0,36). La plantilla
+  sigue en `.text`/datos de SLES/game.ovl o se genera. Doc `docs/66`.
