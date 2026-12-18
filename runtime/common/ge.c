@@ -2489,7 +2489,11 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
     memcpy(S.view, camera, sizeof S.view);
     memcpy(S.proj, src_proj, sizeof g_ov.proj);
     memset(S.world, 0, sizeof S.world);
-    S.world[0] = S.world[4] = S.world[8] = 1.0f;
+    /* El P6M PS2 esta girado 180 grados respecto al mundo de la PSP (el techo y el
+     * marcador salian en el lado contrario): rotacion de 180 sobre Y (x->-x, z->-z). */
+    S.world[0] = -1.0f;
+    S.world[4] = 1.0f;
+    S.world[8] = -1.0f;
     S.cmd[C_CULLENABLE] = 0;
     S.cmd[C_LIGHTING] = 0;                     /* color horneado en P6M2 */
     S.cmd[C_MATAMBIENT] = 0xFFFFFFu;
