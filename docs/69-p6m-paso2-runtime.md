@@ -597,3 +597,14 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - Assets instalados: `assets/eyes/1475.p6m` (386 v / 736 tri, 1 textura 256x256, material
   ojos) junto a `faces/1475.p6m`, `mouth/1475.p6m`, `hair/1475.p6m`. Host: `eyes` enlazado,
   `morph=NO`; previa con ojos+ dientes en `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.
+
+### Ajuste de ojos con face_diff y boca en unidades PES 6 (18/12/2026)
+
+- `assets/eyes/1475.p6m` se regenero con la transformacion de `face_diff.bin` de Valderrama
+  (escala 1.08 + offsets eyeL/eyeR; centro L (0.0313,1.7038,0.1491), R
+  (-0.0297,1.7044,0.1480) en crudo). La plantilla adjunta con ojos en y=-18.30 queda
+  detectada como oculta y no anade globos.
+- `assets/faces/1475.p6m` (15 morphs, max 117.71 u) y `assets/mouth/1475.p6m` (9 morphs,
+  max 65.54 u) usan los gestos PES 6 en unidades absolutas (x16 PC = int16 cara PES 6) en vez
+  de reescalados por altura; los dientes siguen a `skf_jaw`/`sk_head` segun sus pesos.
+  Sin cambios de runtime: la APK `db84f62` carga estos assets tal cual.

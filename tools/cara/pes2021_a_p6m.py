@@ -28,8 +28,9 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
   - material del pelo con alpha-test GEQUAL 64 (--pelo-atest N para cambiarlo);
   - oral.fmdl (dientes/boca interior) con oral_bsm.ftex (DXT1) si existen (--oral-ftex/--oral-png,
     --sin-oral para quitarlo); se exporta a parte con p6m_a_runtime.py --boca;
-  - ojos comunes eye_new.fmdl/eye.fmdl con eye_sclera_bsm.ftex (--ojos-fmdl/--ojos-ftex/--ojos-png,
-    --sin-ojos); se exportan con p6m_a_runtime.py --ojos.
+  - ojos comunes eye_new.fmdl/eye.fmdl con eye_sclera_bsm.ftex colocados con face_diff.bin
+    (eyes_size + eyeL/eyeR; --ojos-fmdl/--ojos-ftex/--ojos-png/--face-diff, --sin-ojos); se
+    exportan con p6m_a_runtime.py --ojos.
 
 Las opciones de abajo se pasan tal cual a fmdl_cabeza.py. Si solo se quiere un trozo
 (p.ej. cabeza sin pelo o sin recortar), para eso siguen estando fmdl_face.py /
@@ -94,6 +95,7 @@ def main():
     ap.add_argument("--oclusion-ftex", help="eye_occlusion_alp.ftex explicito")
     ap.add_argument("--oclusion-png", help="PNG de oclusion del ojo ya decodificado")
     ap.add_argument("--ojos-fmdl", help="eye_new.fmdl / eye.fmdl comun (globos oculares)")
+    ap.add_argument("--face-diff", help="face_diff.bin explicito (por defecto se busca en el mod)")
     ap.add_argument("--ojos-ftex", help="eye_sclera_bsm.ftex explicito")
     ap.add_argument("--ojos-png", help="PNG de ojos ya decodificado")
     ap.add_argument("--sin-ojos", action="store_true", help="no incluir globos oculares")
@@ -133,6 +135,7 @@ def main():
         print("aviso: no hay hair_high.fmdl; se importa sin pelo", file=sys.stderr)
     oral = None if a.sin_oral else (a.oral_fmdl or busca(a.mod, "oral.fmdl"))
     ojos = None if a.sin_ojos else (a.ojos_fmdl or busca(a.mod, "eye_new.fmdl"))
+    fdiff = None if a.sin_ojos else (a.face_diff or busca(a.mod, "face_diff.bin"))
     print("face: %s" % face)
     if hair:
         print("hair: %s" % hair)
@@ -140,6 +143,8 @@ def main():
         print("oral: %s" % oral)
     if ojos:
         print("ojos: %s" % ojos)
+    if ojos and fdiff:
+        print("face_diff: %s" % fdiff)
 
     with tempfile.TemporaryDirectory(prefix="pes2021_p6m_") as tmp:
         piel_png = a.piel_png
@@ -186,6 +191,8 @@ def main():
             argv += ["--oral", oral, "--oral-png", oral_png]
         if ojos and ojos_png:
             argv += ["--ojos-fmdl", ojos, "--ojos-png", ojos_png]
+            if fdiff:
+                argv += ["--face-diff", fdiff]
         if pelo_png:
             argv += ["--pelo-png", pelo_png]
         if ocl_png:

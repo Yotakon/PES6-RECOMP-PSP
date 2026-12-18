@@ -1039,3 +1039,34 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `/storage/emulated/0/PES6Recomp/assets/eyes/1475.p6m`; host (`test_mesh_morph`) enlaza
   `face`, `hair`, `mouth` y `eyes` (386 v / 736 tri). Previa actualizada:
   `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`. Hace falta APK nueva.
+
+## Ojos colocados con face_diff.bin y gestos en unidades PES 6 (18/12/2026)
+
+- **face_diff.bin (FACE v5, 960 B):** `tools/cara/face_diff.py` (cabecera/`--help`) lee
+  `eyes_size` en 0x08, `eyeR` en 0x150, `eyeL` en 0x160 y la boca por defecto en 0x3c. Los
+  origenes por defecto de los globos en crudo (x lateral, y arriba, z delante) son los del
+  addon PES_Face_Hair_Modifier: L `(0.02807705, 1.69668636, 0.1412101)` y R
+  `(-0.02754705, 1.69682636, 0.1410031)` (coinciden con los centros de `eye_new.fmdl`).
+  Transformacion por lado: `raw = origen + (P-origen)*eyes_size + (-pos[2], +pos[0], -pos[1])`.
+  Comprobado con `face_diff.bin` de Valderrama (2021/2019): `eyes_size=1.08`, eyeL
+  `(0.0071,-0.0079,-0.0032)` -> centro `(0.0313,1.7038,0.1491)`, eyeR
+  `(0.0076,-0.0070,0.0022)` -> `(-0.0297,1.7044,0.1480)`; los ojos quedan delante/arriba y
+  mas grandes, dentro de las cuencas (previa `valderrama_gestos_pes2021.png`).
+- **Ojo del archivo adjunto:** el `face_diff.bin` subido (hash `41ff4d76...`) es una plantilla
+  de ojos/mouth ocultos: `eyes_size=1.3`, eyeR/L con x=-19.9957/-19.9953 (centro y=-18.30,
+  enterrado) y boca y=-20.0014. `face_diff.py info` lo marca `[OCULTO]`, y `fmdl_cabeza.py`
+  con ese archivo no anade globos (no se inventa posicion). Para el modelo de Valderrama se
+  usa el face_diff de su propia carpeta (ojos visibles).
+- **Pipeline:** `pes2021_a_p6m.py` busca `face_diff.bin` (`--face-diff` explicito) y lo pasa a
+  `fmdl_cabeza.py --face-diff`; los ojos comunes (`eye_new.fmdl` 386 v / 736 tri) se colocan
+  con `face_diff.py aplica_ojos()` usando los huesos `skf_eye_l/r` de sus pesos (sin suponer
+  lado por coordenada); si no hay face_diff no se colocan. `assets/eyes/1475.p6m` nuevo:
+  bbox x 609.0..770.0, y -728.9..-535.6, z -354.3..324.6.
+- **Movimiento de boca en unidades del juego:** `morph_rig.py` ya no normaliza por altura de
+  la cara (ratio 1542/1365 = 1.13 heuristico) y guarda los deltas absolutos de PES 6 PC x16 =
+  unidades int16 de cara PES 6 (las mismas en PSP/PS2/PC). `gestos_pes6.json` regenerado:
+  `gesture_0` max 117.71 u (antes 132.94); boca runtime max 65.54 u (antes 74.03). Los dientes
+  inferiores/lengua siguen a `skf_jaw` con los pesos de `mouth.fmdl`, los superiores a
+  `sk_head` (fijo), y la piel de la boca usa los mismos huesos (movimiento coherente).
+- **Estado:** solo cambian assets (no runtime): `assets/faces/1475.p6m` max 117.71, `mouth`
+  65.54, `eyes` colocados con face_diff, `hair` igual. La APK `db84f62` ya los carga.

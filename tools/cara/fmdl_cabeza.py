@@ -22,8 +22,9 @@ deformar la cara:
       * mallas 2/3 (fox_goggle_frame_mat): anillo/choker del cuello (plantilla de gafas
         reutilizada por el mod); se eliminan, no se importan.
     Se descartan tambien los triangulos de area nula de plantilla (tarjetas muertas).
-    --ojos-fmdl eye_new.fmdl --ojos-png eye_sclera.png anade los globos oculares comunes
-    tal cual (misma transformacion que la cara, mismas UVs, sin deformar).
+    --ojos-fmdl eye_new.fmdl --ojos-png eye_sclera.png --face-diff face_diff.bin anade los
+    globos oculares comunes colocados con los datos de face_diff.bin (escala eyes_size y
+    offsets eyeL/eyeR; mismas UVs, sin deformar; si face_diff los entierra no se anaden).
     --oral oral.fmdl --oral-png oral_bsm.png anade los dientes/boca interior con su textura
     y sus pesos (dientes superiores sk_head, inferiores skf_jaw); sus vertices reciben
     tambien los 15 gestos para que se muevan con la mandibula.
@@ -72,6 +73,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fmdl_face as F  # noqa: E402
 import morph_rig as MR  # noqa: E402
+import face_diff as FD  # noqa: E402
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
 import p6m_lib as P6M  # noqa: E402
 
@@ -434,6 +436,7 @@ def main():
     ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl aunque exista")
     ap.add_argument("--ojos-fmdl", help="eye_new.fmdl / eye.fmdl comun (globos oculares PES 2021)")
     ap.add_argument("--ojos-png", help="PNG de eye_sclera_bsm.ftex para --ojos-fmdl")
+    ap.add_argument("--face-diff", help="face_diff.bin de la cara: escala y posicion de los ojos")
     ap.add_argument("--sin-ojos", action="store_true", help="no incluir globos oculares")
     ap.add_argument("--sin-morphs", action="store_true",
                     help="no hornear los 15 gestos del juego (boca/ojos/cejas) desde el rig del FMDL")
@@ -507,12 +510,25 @@ def main():
         print("oral: oral.fmdl (%d v, %d tri) dientes/boca interior" % (len(Po), len(Io)))
 
     if a.ojos_fmdl and a.ojos_png and not a.sin_ojos:
-        E = F.fmdl(a.ojos_fmdl)
-        Pe = F.transforma(E[0][0]); Ue = np.asarray(E[0][1], float)
-        Ie = np.asarray(E[0][2], np.uint32)
-        piezas.append(["ojos", Pe, Ue, Ie, "ojos"])
-        print("ojos: %s (%d v, %d tri) globos oculares comunes" % (
-            os.path.basename(a.ojos_fmdl), len(Pe), len(Ie)))
+        if not a.face_diff:
+            print("aviso: ojos sin --face-diff; no se colocan (sin heuristica)", file=sys.stderr)
+        else:
+            E = F.fmdl(a.ojos_fmdl)
+            Praw = np.asarray(E[0][0], float)
+            Ue = np.asarray(E[0][1], float)
+            Ie = np.asarray(E[0][2], np.uint32)
+            rb, rw = F.rig(a.ojos_fmdl)
+            fd = FD.lee(a.face_diff)
+            Poj, vis, info = FD.aplica_ojos(Praw, [b["name"] for b in rb], rw[0], fd)
+            if not vis:
+                print("ojos: %s oculta los globos (centro y=%.2f); no se anaden" % (
+                    os.path.basename(a.face_diff), info["L"]["center"][1]))
+            else:
+                Pe = F.transforma(Poj)
+                piezas.append(["ojos", Pe, Ue, Ie, "ojos"])
+                print("ojos: %s (%d v, %d tri) colocados con face_diff (escala %.3f, L %s R %s)" % (
+                    os.path.basename(a.ojos_fmdl), len(Pe), len(Ie), info["scale"],
+                    np.round(info["L"]["center"], 4), np.round(info["R"]["center"], 4)))
 
     if not a.sin_detalles:
         # eyeline (piezas 1 y 3): linea humeda de los parpados; su material original usa un

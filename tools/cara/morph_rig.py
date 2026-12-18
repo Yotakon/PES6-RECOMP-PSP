@@ -14,9 +14,10 @@ fmdl_cabeza.py hornea los deltas por vertice resultantes en el P6M de la cara:
 
 La direccion y amplitud de cada zona se toman de los 15 gestos originales de PES 6
 (mismos indices que PSP/PS2/PC), medidos como desplazamiento medio por region sobre una
-cara de referencia de PES 6 PC y normalizados por la altura de la cara.  La tabla
-`gestos_pes6.json` (junto a este script) guarda esos vectores; `morph_rig.py tabla`
-la regenera desde un .bin de cara de PES 6 PC.  No se transfiere geometria ni se
+cara de referencia de PES 6 PC en las unidades originales del juego (x16 de PC = unidades
+int16 de cara PES 6, las mismas en todas las caras; sin reescalar por altura).  La tabla
+`gestos_pes6.json` (junto a este script) guarda esos vectores absolutos; `morph_rig.py
+tabla` la regenera desde un .bin de cara de PES 6 PC.  No se transfiere geometria ni se
 inventan formas: se aplican los pesos del rig del modelo a las amplitudes del gesto.
 
 Uso:
@@ -99,8 +100,7 @@ def mide_tabla(ref_bin):
     """Mide los 15 gestos sobre una cara de referencia de PES 6 PC (.bin).
 
     Devuelve {region: [[dx,dy,dz] * 15]} con deltas en unidades int16 de cara PES 6
-    normalizados por la altura de la cara (fraccion de altura; ejes x delante, y abajo,
-    z lateral)."""
+    (las originales del juego: dv del .bin PC x16; ejes x delante, y abajo, z lateral)."""
     import pc_face as PC  # mismo directorio
     d = open(ref_bin, "rb").read()
     z = zlib.decompress(d[32:32 + struct.unpack_from("<I", d, 4)[0]])
@@ -116,7 +116,6 @@ def mide_tabla(ref_bin):
     # piel sin globos de ojo ni dientes (solo cabeza y parpados)
     skin = np.array(sorted((sets[2] | sets[3]) - sets[0] - sets[1]))
     Ps = P[skin]
-    H = float(Ps[:, 1].max() - Ps[:, 1].min())
     gestos = PC.pc_morphs(ref_bin)
     Dall = np.zeros((15, cnt, 3), float)
     for g, (iv, dv) in gestos.items():
@@ -130,8 +129,8 @@ def mide_tabla(ref_bin):
             raise SystemExit("region sin vertices en %s: %s" % (ref_bin, region))
         filas = []
         for g in range(15):
-            v = Dall[g, skin][mk].mean(0) / H
-            filas.append([round(float(v[0]), 6), round(float(v[1]), 6), round(float(v[2]), 6)])
+            v = Dall[g, skin][mk].mean(0)
+            filas.append([round(float(v[0]), 4), round(float(v[1]), 4), round(float(v[2]), 4)])
         tabla[region] = filas
     return tabla
 
@@ -141,13 +140,13 @@ def carga_tabla(path=None):
         return json.load(f)
 
 
-def translaciones(altura_cara, tabla=None):
-    """{hueso: array (15,3)} en unidades de la cara: tabla[zona] * altura_cara."""
+def translaciones(altura_cara=None, tabla=None):
+    """{hueso: array (15,3)} en unidades int16 de cara PES 6 (las de la tabla)."""
     tabla = tabla if tabla is not None else carga_tabla()
     T = {}
     for bone, region in BONE_REGION.items():
         if region in tabla:
-            T[bone] = np.array(tabla[region], np.float64) * float(altura_cara)
+            T[bone] = np.array(tabla[region], np.float64)
     return T
 
 
@@ -167,7 +166,7 @@ def main():
         for g in range(15):
             mx = max(max(abs(c) for c in tab[r][g]) for r in tab)
             reg = max(tab, key=lambda r: max(abs(c) for c in tab[r][g]))
-            print("  gesture_%-2d max=%.4f*altura (%s)" % (g, mx, reg))
+            print("  gesture_%-2d max=%.2f u (%s)" % (g, mx, reg))
     else:
         tab = mide_tabla(a.ref)
         with open(a.salida, "w", encoding="utf-8") as f:
