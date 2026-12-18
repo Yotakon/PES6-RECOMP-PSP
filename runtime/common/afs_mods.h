@@ -24,6 +24,12 @@ int pes6_afs_entry_file(const char *archive, int entry, const char *path);
  * game's own model of ball N, for every ball slot. Return 1 on success. */
 int pes6_afs_entry_point(const char *archive, int entry, int from);
 
+/* Bytes in memory for the member of <archive>.afs that starts at 32 KB slot `slot`
+ * (e.g. 0_text.afs 2347/2350, the crest/flag banks; docs/80): laid in the image when
+ * they fit in the member, else moved to a virtual extent and its ITOC entry rewritten.
+ * Return 1 on success. */
+int pes6_afs_slot_data(const char *archive, uint32_t slot, const void *data, uint32_t len);
+
 /* Bytes in memory served for several members at once (the balls map's texture or model, shared by
  * the 24 slots): in the image when they fit in every one of them, else a single virtual extent.
  * Returns how many members are served (0 on failure). */

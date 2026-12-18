@@ -102,6 +102,7 @@ add_executable(pes6
     ../common/lang.c
     ../common/version.c
     ../common/afs_mods.c
+    ../common/logos.c
     ../common/patch.c
     ../common/pcof.c
     ../common/launcher.c

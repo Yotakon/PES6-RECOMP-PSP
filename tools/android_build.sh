@@ -170,7 +170,7 @@ if [ "$MODS" = 1 ]; then
     # source images). The player can delete them.
     for id in $PATCHES $PRODUCT; do
         [ -f "$ROOT/mods/$id/mod.json" ] || [ -f "$ROOT/mods/$id/version.txt" ] || { echo "no patch mods/$id"; exit 1; }
-        (cd "$ROOT/mods" && find "$id/mod.json" "$id/version.txt" "$id/textures" "$id/afs" "$id/faces" "$id/commentary" "$id/save" "$id/uni" -type f ! -name '*.orig' ! -name '*.base' 2>/dev/null || true) >> "$LIST"   # a missing mod.json or version.txt is fine
+        (cd "$ROOT/mods" && find "$id/mod.json" "$id/version.txt" "$id/textures" "$id/afs" "$id/faces" "$id/commentary" "$id/save" "$id/uni" "$id/logos" -type f ! -name '*.orig' ! -name '*.base' 2>/dev/null || true) >> "$LIST"   # a missing mod.json or version.txt is fine
     done
     sort -u -o "$LIST" "$LIST"
     # Textures for every version (mods/common/textures: the menu background, tools/menu_background.py).

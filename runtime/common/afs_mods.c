@@ -257,6 +257,35 @@ int pes6_afs_entries_data(const char *archive, const int *entries, int n, const 
     return ok;
 }
 
+int pes6_afs_slot_data(const char *archive, uint32_t slot, const void *data, uint32_t len) {
+    FILE *iso;
+    int64_t afs_off, afs_size;
+    if (!len || !archive_open(archive, &iso, &afs_off, &afs_size)) return 0;
+    const uint32_t start = slot * (AFS_SLOT / AFS_SECTOR);
+    uint8_t dir[AFS_SLOT];
+    uint32_t first = UINT32_MAX;
+    int ok = 0;
+    for (int64_t at = 0; at < (int64_t)first * AFS_SECTOR; at += AFS_SLOT) {
+        if (fseek(iso, (long)(afs_off + at), SEEK_SET) != 0 || fread(dir, 1, sizeof dir, iso) != sizeof dir) break;
+        for (size_t i = 0; i + 8 <= sizeof dir; i += 8) {
+            const uint32_t s = dir[i] | dir[i + 1] << 8 | dir[i + 2] << 16 | (uint32_t)dir[i + 3] << 24;
+            const uint32_t n = dir[i + 4] | dir[i + 5] << 8 | dir[i + 6] << 16 | (uint32_t)dir[i + 7] << 24;
+            if (s == start && n) {
+                const int64_t room = (int64_t)n * AFS_SECTOR;
+                if ((int64_t)slot * AFS_SLOT + room <= afs_size && (int64_t)len <= room)
+                    ok = psp_io_disc_patch(afs_off + (int64_t)slot * AFS_SLOT, data, len) == 0;
+                else
+                    ok = relocate_block(afs_off + at + (int64_t)i, data, (long)len);
+                fclose(iso);
+                return ok;
+            }
+            if (n && s < first) first = s;
+        }
+    }
+    fclose(iso);
+    return 0;
+}
+
 int pes6_afs_entry_file(const char *archive, int entry, const char *path) {
     FILE *iso;
     int64_t afs_off, afs_size;

@@ -3,6 +3,7 @@
 #include "patch.h"
 
 #include "lang.h"
+#include "logos.h"
 #include "pcof.h"
 
 #include <ctype.h>
@@ -211,6 +212,7 @@ static int valid_id(const char *id) {
 static const struct { const char *name; unsigned bit; } REPLACES[] = {
     { "save", PATCH_SAVE }, { "afs", PATCH_AFS }, { "textures", PATCH_TEXTURES },
     { "faces", PATCH_FACES }, { "commentary", PATCH_COMMENTARY }, { "uni", PATCH_UNI },
+    { "logos", PATCH_LOGOS },
 };
 #define NREPLACES (int)(sizeof REPLACES / sizeof REPLACES[0])
 
@@ -1036,6 +1038,18 @@ static int check_pam(const char *path) {
     return n > 3 && !memcmp(h, "P7\n", 3) && strstr(h, "ENDHDR");
 }
 
+/* logos/<id>.png (docs/80): an 8-bit PNG whose IHDR is 8..1024 px on each side. */
+static int check_logo_png(const char *path) {
+    FILE *f = fopen(path, "rb");
+    uint8_t h[24];
+    const size_t n = f ? fread(h, 1, sizeof h, f) : 0;
+    if (f) fclose(f);
+    if (n < 24 || memcmp(h, "\x89PNG\r\n\x1a\n", 8) || memcmp(h + 12, "IHDR", 4)) return 0;
+    const uint32_t w = (uint32_t)h[16] << 24 | (uint32_t)h[17] << 16 | (uint32_t)h[18] << 8 | h[19];
+    const uint32_t ht = (uint32_t)h[20] << 24 | (uint32_t)h[21] << 16 | (uint32_t)h[22] << 8 | h[23];
+    return w >= 8 && ht >= 8 && w <= 1024 && ht <= 1024;
+}
+
 static int check_save(pes6_patch_job *job, const char *dir) {
     DIR *d = opendir(dir);
     int folders = 0, ok = 1;
@@ -1126,6 +1140,10 @@ static int check_flat(pes6_patch_job *job, const char *dir, const char *what) {
         } else if (!strcmp(what, "faces")) {
             strtol(n, &end, 10);
             ok = is_file(p) && (!strcmp(n, "index.txt") || (end != n && !strcmp(end, ".pam") && check_pam(p)));
+        } else if (!strcmp(what, "logos")) {       /* <id>.png: 0..114 flags, 115..285 crests (docs/80) */
+            const long id = strtol(n, &end, 10);
+            ok = is_file(p) && end != n && !strcmp(end, ".png") && id >= 0 && id <= PES6_LOGOS_MAX_ID &&
+                 check_logo_png(p);
         } else {                                   /* commentary */
             ok = is_file(p) && (ends_with(n, ".afs") || ends_with(n, ".txt"));
             if (ok && ends_with(n, ".afs")) {
@@ -1198,8 +1216,8 @@ static int check_tree(pes6_patch_job *job, const char *root, const pes6_patch *p
         const unsigned bit = replaces_bit(e->d_name);
         if (!bit || !(p->replaces & bit)) {
             say(job, bit ? L("%s/ is there but not in \"replaces\".", "%s/ esta pero no figura en \"replaces\".")
-                         : L("%s/: unknown folder (save, afs, textures, faces, commentary, uni).",
-                             "%s/: carpeta desconocida (save, afs, textures, faces, commentary, uni)."), e->d_name);
+                         : L("%s/: unknown folder (save, afs, textures, faces, commentary, uni, logos).",
+                             "%s/: carpeta desconocida (save, afs, textures, faces, commentary, uni, logos)."), e->d_name);
             ok = 0;
             break;
         }
@@ -1451,26 +1469,30 @@ static int import_zip_json(pes6_patch_job *job, zipf *z, int at, const char *mod
     return ok ? 0 : -1;
 }
 
-/* The tail after the first "uni/" segment of a zip member: Kitserver 6 keeps its kits there
- * (uni/, GDB/uni/, kitserver/GDB/uni/), and that is the folder a patch keeps (docs/45).
+/* The tail after the first "uni/" or "logos/" segment of a zip member (docs/45, docs/80).
  * NULL when the member is not under one. */
-static const char *uni_tail(const char *name) {
+static const char *segment_tail(const char *name, const char *seg) {
+    const size_t want = strlen(seg);
     for (const char *p = name; *p;) {
         const char *s = strchr(p, '/');
         const size_t n = s ? (size_t)(s - p) : strlen(p);
-        if (n == 3 && !strncasecmp(p, "uni", 3)) return s ? s + 1 : p + n;
+        if (n == want && !strncasecmp(p, seg, want)) return s ? s + 1 : p + n;
         if (!s) break;
         p = s + 1;
     }
     return NULL;
 }
 
+static const char *uni_tail(const char *name) { return segment_tail(name, "uni"); }
+static const char *logos_tail(const char *name) { return segment_tail(name, "logos"); }
+
 /* What a member of a raw zip is (docs/38 §4). */
-enum { RAW_IGNORE, RAW_AFS, RAW_SAVE, RAW_PCOF, RAW_UNI, RAW_KITSERVER, RAW_DKZ, RAW_UNKNOWN };
+enum { RAW_IGNORE, RAW_AFS, RAW_SAVE, RAW_PCOF, RAW_UNI, RAW_LOGOS, RAW_KITSERVER, RAW_DKZ, RAW_UNKNOWN };
 
 static int raw_kind(const char *name) {
     const char *b = base_name(name);
     if (uni_tail(name)) return RAW_UNI;
+    if (logos_tail(name)) return RAW_LOGOS;
     if (!strncasecmp(name, "GDB/", 4) || strstr(name, "/GDB/") || strcasestr(name, "kitserver"))
         return RAW_KITSERVER;
     if (ends_with(b, ".dkz")) return RAW_DKZ;
@@ -1566,6 +1588,12 @@ static int import_zip_raw(pes6_patch_job *job, zipf *z, const char *zip_name, co
             snprintf(path, sizeof path, "%s/uni/%s", stage, rel);
             if (zip_extract(job, z, e, path) != 0) { ok = 0; break; }
             p.replaces |= PATCH_UNI;
+        } else if (kind == RAW_LOGOS) {             /* logos/<id>.png, wherever the zip has the logos folder */
+            const char *rel = logos_tail(e->name);
+            if (!rel || !*rel || !safe_path(rel)) { say(job, L("%s: unsafe path.", "%s: ruta no segura."), e->name); ok = 0; break; }
+            snprintf(path, sizeof path, "%s/logos/%s", stage, rel);
+            if (zip_extract(job, z, e, path) != 0) { ok = 0; break; }
+            p.replaces |= PATCH_LOGOS;
         } else if (kind == RAW_SAVE) {
             const char *folder = strcasestr(e->name, PES6_PATCH_BASE);
             snprintf(path, sizeof path, "%s/save/%s", stage, folder);
@@ -1577,6 +1605,10 @@ static int import_zip_raw(pes6_patch_job *job, zipf *z, const char *zip_name, co
     if (ok && (p.replaces & PATCH_UNI)) {
         snprintf(path, sizeof path, "%s/uni", stage);
         ok = check_uni(job, path) == 0;
+    }
+    if (ok && (p.replaces & PATCH_LOGOS)) {
+        snprintf(path, sizeof path, "%s/logos", stage);
+        ok = check_flat(job, path, "logos") == 0;
     }
     if (ok && (p.replaces & PATCH_SAVE)) {             /* the save's extra files a PSP folder has: dropped */
         snprintf(path, sizeof path, "%s/save", stage);

@@ -49,6 +49,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
   textures/<16 hex>.pam     texturas del GE reemplazadas por hash (ge.c §3b)
   faces/<id jugador>.pam    caras por jugador + faces/index.txt (faces.c)
   uni/map.txt + <carpeta>/  equipaciones al estilo Kitserver 6 (kits.c, docs/45)
+  logos/<id>.png            banderas (0..114) y escudos (115..285) por PNG (logos.c, docs/80)
   commentary/<banco>.afs    su comentarista (+ <banco>.txt, el catálogo; names.afs opcional)
 ```
 
@@ -70,7 +71,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
   "version": "1.0.2",
   "description": "Plantillas de la Primera A y B al 1 de febrero de 2027, escudos y caras.",
   "base": "ULES00476",
-  "replaces": ["save", "afs", "textures", "faces", "uni", "commentary"],
+  "replaces": ["save", "afs", "textures", "faces", "uni", "logos", "commentary"],
   "commentary": "own"
 }
 ```
@@ -86,7 +87,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
 | `version` | no | ≤ 24 bytes, texto libre (`1.0.2`, `2027-02`). |
 | `description` | no | ≤ 400 bytes. |
 | `base` | sí | el juego que modifica: hoy solo `ULES00476` (PES6 PSP Europa, el de `docs/35`). |
-| `replaces` | sí | lista sin repetidos de `save`, `afs`, `textures`, `faces`, `uni`, `commentary`. **Cada carpeta presente debe estar declarada y cada una declarada debe existir;** si no, rechazado. |
+| `replaces` | sí | lista sin repetidos de `save`, `afs`, `textures`, `faces`, `uni`, `logos`, `commentary`. **Cada carpeta presente debe estar declarada y cada una declarada debe existir;** si no, rechazado. |
 | `commentary` | no | `own` (su `commentary/`; por defecto si lo declara en `replaces`), `base` (el banco del usuario, §5, sabiendo el problema 5), `none` (por defecto si no). |
 
 Los campos desconocidos se ignoran, para que un parche hecho para una app más nueva siga funcionando si no
@@ -105,6 +106,7 @@ Contenido, comprobado al importar (lo mismo que hace el juego al cargar, para fa
   `afs_mods.c` lo vuelve a comprobar al cargar.
 - **`textures/`:** nombres `<16 hex>.pam`, PAM RGBA (`P7`, `TUPLTYPE RGB_ALPHA`), lados de 8 a 1024.
 - **`faces/`:** `<entero>.pam` más `index.txt`.
+- **`logos/`:** solo `<0..285>.png`, PNG de 8 bits con IHDR de 8 a 1024 px por lado; 0–114 banderas, 115–285 escudos (docs/80).
 - **`uni/`:** `uni/map.txt` obligatorio (`<id de equipo>,"<carpeta>"`) y, debajo, solo PNG y texto (`config.txt`,
   `shirt.png`/`all.png`, números, fuente, partes, máscara, overlay; docs/45).
 - **`commentary/`:** un `.afs` de PS2 (`AFS\0`) y su `.txt` con el mismo nombre; `names.afs` opcional.
@@ -145,6 +147,7 @@ miembro.
 | carpeta `ULES00476*/` con `DATA.BIN` y `PARAM.BIN` | `save/<carpeta>/` (reglas de §2.2) |
 | `KONAMI-WIN32PES6OPT` (option file de PC, en cualquier carpeta) | se convierte a `save/ULES004760013000/` (§8). Un zip con más de una base de datos (dos option files, o uno y un guardado de PSP) se rechaza |
 | miembros bajo `uni/` (o `GDB/uni/`, o `kitserver/GDB/uni/`) | `uni/<lo que haya tras uni/>`: las equipaciones (§2, docs/45) |
+| miembros bajo `logos/` (en cualquier carpeta del zip) | `logos/<lo que haya tras logos/>`: banderas/escudos PNG (§2, docs/80) |
 | otras carpetas del GDB (`GDB/faces`, `GDB/hair`, `GDB/boots`…) o `*.dkz` | rechazado todo el zip: son archivos de PC |
 | `*.dkz` | rechazado: textura de PES PC, no de la PSP |
 | `*.txt`, `*.md`, `*.nfo`, `*.png`, `*.jpg`, `*.url` sueltos | ignorados |
