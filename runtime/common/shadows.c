@@ -91,17 +91,51 @@ static float camera_factor(const float view[12], float x, float y, float z) {
     return f;
 }
 
-static void player_shadow(pes6_ge_pt *out, int *n, int max, const pes6_chara *c, const float view[12]) {
+/* Escala efectiva logica -> mundo para el balon, aprendida de la matriz de render de los
+ * jugadores (el nodo guarda la traslacion ya en el espacio del mundo de la camara). */
+static float g_scale_x = LOGIC_TO_WORLD, g_scale_z = LOGIC_TO_WORLD;
+
+static void player_shadow(pes6_ge_pt *out, int *n, int max, int idx, const pes6_chara *c,
+                          const float view[12], int *used_node, float node_w[3], float logic_out[3]) {
     const float lx0 = c->pos.x, ly0 = c->pos.y, lz0 = c->pos.z;
     if (!isfinite(lx0) || !isfinite(ly0) || !isfinite(lz0)) return;
     if (fabsf(lx0) > 16000.0f || fabsf(lz0) > 10000.0f || ly0 > 100.0f || ly0 < -1200.0f) return;
-    const float px = lx0 * LOGIC_TO_WORLD, py = ly0 * LOGIC_TO_WORLD, pz = lz0 * LOGIC_TO_WORLD;
+
+    /* La matriz del nodo de render (node+0x50, 4x4 columna-mayor: columnas x/y/z y traslacion
+     * en 12..14) esta en el mismo mundo que la camara; se usa directamente para no depender
+     * de la escala/signo de las coordenadas de logica. */
+    float px = lx0 * g_scale_x, py = ly0 * LOGIC_TO_WORLD, pz = lz0 * g_scale_z;
+    float ax = 1.0f, az = 0.0f;                 /* eje local x del cuerpo en el plano xz */
+    int from_node = 0;
+    const uint32_t node = pes6_chara_render_node(idx);
+    const float *m = node ? (const float *)psp_mem_ptr(node + PES6_NODE_MATRIX, 0x40) : NULL;
+    if (m && isfinite(m[12]) && isfinite(m[13]) && isfinite(m[14])) {
+        px = m[12]; py = m[13]; pz = m[14];
+        /* columnas x/z del nodo proyectadas al plano del cesped */
+        float cx = m[0], cz = m[2], dx = m[8], dz = m[10];
+        float lx = sqrtf(cx * cx + cz * cz), lz = sqrtf(dx * dx + dz * dz);
+        if (lx > 1e-4f) { ax = cx / lx; az = cz / lz; }   /* local z = (-az, ax) */
+        (void)lz;
+        from_node = 1;
+        if (fabsf(lx0) > 300.0f) {
+            const float sx = px / lx0;
+            if (isfinite(sx) && fabsf(sx) > 0.08f && fabsf(sx) < 0.5f) g_scale_x = sx;
+        }
+        if (fabsf(lz0) > 300.0f) {
+            const float sz = pz / lz0;
+            if (isfinite(sz) && fabsf(sz) > 0.08f && fabsf(sz) < 0.5f) g_scale_z = sz;
+        }
+    }
+    if (used_node && !*used_node) { *used_node = from_node; node_w[0] = px; node_w[1] = py; node_w[2] = pz;
+                                    logic_out[0] = lx0; logic_out[1] = ly0; logic_out[2] = lz0; }
     const float factor = camera_factor(view, px, py, pz);
     if (factor <= 0.0f) return;
 
-    /* orientacion del cuerpo (facing 16 bits = vuelta completa) */
-    const float ang = (float)c->facing * (6.28318530718f / 65536.0f);
-    const float ca = cosf(ang), sa = sinf(ang);
+    /* local x = (ax, az); local z = (-az, ax). Si no hay nodo, usar facing. */
+    if (!from_node) {
+        const float ang = (float)c->facing * (6.28318530718f / 65536.0f);
+        ax = cosf(ang); az = sinf(ang);
+    }
 
     /* posicion de cada vertice del maniqui en el suelo y su altura sobre el cesped */
     float base[RINGS][SIDES][3];                /* x, z, altura sobre el suelo */
@@ -111,8 +145,8 @@ static void player_shadow(pes6_ge_pt *out, int *n, int max, const pes6_chara *c,
         if (above < 0.0f) above = 0.0f;
         for (int k = 0; k < SIDES; k++) {
             const float lx = g_ring[r][k][0], lz = g_ring[r][k][1];
-            base[r][k][0] = px + lx * ca - lz * sa;
-            base[r][k][1] = pz + lx * sa + lz * ca;
+            base[r][k][0] = px + lx * ax - lz * az;
+            base[r][k][1] = pz + lx * az + lz * ax;
             base[r][k][2] = above;
         }
     }
@@ -158,7 +192,7 @@ static void ball_shadow(pes6_ge_pt *out, int *n, int max, const pes6_ball *b, co
     const float lbx = b->pos.x, lby = b->pos.y, lbz = b->pos.z;
     if (!isfinite(lbx) || !isfinite(lby) || !isfinite(lbz)) return;
     if (fabsf(lbx) > 16000.0f || fabsf(lbz) > 10000.0f || lby > 100.0f || lby < -1500.0f) return;
-    const float bx = lbx * LOGIC_TO_WORLD, by = lby * LOGIC_TO_WORLD, bz = lbz * LOGIC_TO_WORLD;
+    const float bx = lbx * g_scale_x, by = lby * LOGIC_TO_WORLD, bz = lbz * g_scale_z;
     const float factor = camera_factor(view, bx, by, bz);
     if (factor <= 0.0f) return;
     /* altura del centro sobre el radio (en logica, como pos.y) -> unidades de mundo */
@@ -202,26 +236,25 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
         g_ready = 1;
     }
 
-    int n = 0, players = 0;
+    int n = 0, players = 0, used_node = 0;
+    float node_w[3] = {0, 0, 0}, logic_out[3] = {0, 0, 0};
     for (int i = 1; i < PES6_CHARAS; i++) {
         const pes6_chara *c = pes6_chara_at(i);
         if (!c || !c->anim || !psp_read32(c->anim)) continue;
         const int before = n;
-        player_shadow(out, &n, max, c, view);
+        player_shadow(out, &n, max, i, c, view, &used_node, node_w, logic_out);
         if (n > before) players++;
     }
     const pes6_ball *b = pes6_ball_obj();
     if (b) ball_shadow(out, &n, max, b, view);
 
-    static int log = -1;
-    if (log < 0) { const char *e = getenv("PES6_SHADOW_LOG"); log = e && *e && *e != '0'; }
-    if (log) {
-        static uint64_t last;
-        const uint64_t vb = psp_display_vblanks();
-        if (vb - last >= 600) {
-            last = vb;
-            fprintf(stderr, "[shadows] %d jugadores con sombra, %d vertices\n", players, n);
-        }
+    static uint64_t last_log;
+    const uint64_t vb = psp_display_vblanks();
+    if (vb - last_log >= 600) {
+        last_log = vb;
+        fprintf(stderr, "[shadows] %d jugadores, %d vertices; nodo=%d logica=(%.0f,%.0f,%.0f) mundo=(%.1f,%.1f,%.1f) escala=(%.3f,%.3f) balon=(%.0f,%.0f,%.0f)\n",
+                players, n, used_node, logic_out[0], logic_out[1], logic_out[2], node_w[0], node_w[1], node_w[2],
+                g_scale_x, g_scale_z, b ? b->pos.x : 0.0f, b ? b->pos.y : 0.0f, b ? b->pos.z : 0.0f);
     }
     return n;
 }
