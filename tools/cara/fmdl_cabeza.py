@@ -20,7 +20,9 @@ Nico Paz PC sobre el hueso de la cabeza t1_16:
 El corte por defecto (--corte-nico) sigue la curva del borde inferior de la cara de Nico
 Paz, que es el aro del cuello del cuerpo (x +-25,75; y 665..673,76 segun z) prolongado
 hacia delante bajo la barbilla hasta y=657: se conserva y >= y_corte(z), de modo que la
-cara queda intacta y solo se recorta el cuello/pecho por debajo de esa forma. El pelo no
+cara queda intacta y solo se recorta el cuello/pecho por debajo de esa forma. El borde
+del corte se cierra con una tapa de piel sobre la superficie de corte que cubre tambien
+el aro del cuello del cuerpo (NICO_RIM), para que la union no quede abierta. El pelo no
 se recorta salvo --corte-pelo.
 
   fmdl_cabeza.py FACE_HIGH.fmdl HAIR_HIGH.fmdl SALIDA.p6m \\
@@ -51,11 +53,18 @@ import p6m_lib as P6M  # noqa: E402
 # tramo hasta la barbilla (z=-25,8 -> y=657) y mas alla; detras es plano a 673,76.
 CORTE_Z = (-9.65, 4.22, 20.72, 29.47)
 CORTE_Y = (665.0, 671.83, 673.76, 673.76)
+# Bucle completo del aro superior del cuello (cuerpo 0996, borde de la cara de Nico Paz):
+# los 8 vertices del aro + los dos delante bajo la barbilla.
+NICO_RIM = np.array([
+    [-20.0, 665.0, -9.65], [-7.2, 657.0, -25.8], [7.2, 657.0, -25.8], [20.0, 665.0, -9.65],
+    [25.75, 671.83, 4.22], [19.56, 673.76, 20.72], [9.5, 673.76, 29.47],
+    [-9.5, 673.76, 29.47], [-19.56, 673.76, 20.72], [-25.75, 671.83, 4.22],
+])
 
-# Ajuste horizontal por defecto del mod de Valderrama (el origen del FMDL esta en la nuca
-# y el eje del cuello cae sobre el aro del cuerpo). Se puede cambiar con --offset.
+# Ajuste horizontal por defecto del mod de Valderrama: centra en x el borde del cuello y
+# lleva su centro en z al del aro del cuello del cuerpo (z ~ 9,9). Se cambia con --offset.
 OX_DEF = 0.7
-OZ_DEF = 11.5
+OZ_DEF = 24.0
 # t1_16 en reposo del cuerpo 0996 (si se genera sin --cuerpo).
 BX_DEF, BY_DEF, BZ_DEF = -0.002, 670.576, 0.721
 
@@ -172,6 +181,8 @@ def main():
     P2 = F.transforma(M[2][0])
     U2 = np.asarray(M[2][1], float)
     I2 = np.asarray(M[2][2], np.uint32)
+    # UV de piel sana bajo la barbilla (para la tapa del cuello)
+    uv_cap = np.asarray(U2[int(np.argmin(P2[:, 1] + 0.05 * np.abs(P2[:, 2])))], float).copy()
     chin, crown = float(P2[:, 1].min()), float(P2[:, 1].max())
     s_alinea = (222.0 + 1320.0) / (crown - chin) if crown > chin else 1.0
     sy = s_alinea / 16.0                      # menton/ coronilla PSP: 1542 unidades
@@ -247,6 +258,75 @@ def main():
         print("orientacion: invierto el winding de la cabeza")
         for p in todas:
             p[3] = invierte(p[3])
+
+    # ---- tapa del cuello: cierra la abertura del corte ----
+    # El borde recortado de la piel queda abierto; se cose con una tapa de piel sobre la
+    # superficie de corte que cubre a la vez el borde de la cara y el aro del cuello del
+    # cuerpo (NICO_RIM), para que la union no se vea hueca.
+    if not a.sin_corte:
+        def f_corte(Q):
+            return Q[:, 1] - (a.corte_y if a.corte_y is not None else y_corte_nico(Q[:, 2]))
+        bpts, buvs = [], []
+        for nombre, Q, U, J, tipo in todas:
+            if tipo != "piel":
+                continue
+            e = np.sort(np.concatenate([J[:, [0, 1]], J[:, [1, 2]], J[:, [2, 0]]]), axis=1)
+            uq, cnt = np.unique(e, axis=0, return_counts=True)
+            bd = uq[cnt == 1]
+            if not len(bd):
+                continue
+            d = np.abs(f_corte(Q))
+            near = d < 0.08
+            on = bd[near[bd[:, 0]] & near[bd[:, 1]]]
+            if len(on):
+                vs = np.unique(on)
+                bpts.append(Q[vs])
+                buvs.append(U[vs])
+        if bpts:
+            bp = np.vstack(bpts)
+            bu = np.vstack(buvs)
+            pts2 = bp[:, [0, 2]].copy()
+            if a.corte_y is None:
+                pts2 = np.vstack([pts2, NICO_RIM[:, [0, 2]]])
+            # envolvente convexa (x,z) -> triangulacion en abanico
+            pts_s = sorted(map(tuple, np.round(pts2, 4)))
+            def cr(o, a, b):
+                return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+            lo = []
+            for p_ in pts_s:
+                while len(lo) >= 2 and cr(lo[-2], lo[-1], p_) <= 0:
+                    lo.pop()
+                lo.append(p_)
+            up = []
+            for p_ in reversed(pts_s):
+                while len(up) >= 2 and cr(up[-2], up[-1], p_) <= 0:
+                    up.pop()
+                up.append(p_)
+            hull = np.array(lo[:-1] + up[:-1], float)
+            if len(hull) >= 3:
+                cen2 = hull.mean(0)
+                ycap = (lambda z: a.corte_y) if a.corte_y is not None else y_corte_nico
+                # UV de piel bajo la barbilla (evita texturas oscuras del borde recortado)
+                uv0 = uv_cap.copy()
+                cp = [np.array([cen2[0], float(ycap(cen2[1])) + 0.06, cen2[1]])]
+                cu = [uv0]
+                for x_, z_ in hull:
+                    cp.append(np.array([x_, float(ycap(z_)) + 0.06, z_]))
+                    cu.append(uv0)
+                ci = []
+                nh = len(hull)
+                for k in range(nh):
+                    ci.append((0, 1 + k, 1 + (k + 1) % nh))
+                cp = np.array(cp, float)
+                cu = np.array(cu, float)
+                ci = np.array(ci, np.uint32)
+                # normal hacia arriba: el visor pinta la cara vista desde abajo con la luz
+                # de arriba, asi la tapa se ve del tono de la piel y no como un hueco oscuro
+                n0 = np.cross(cp[ci[0, 1]] - cp[ci[0, 0]], cp[ci[0, 2]] - cp[ci[0, 0]])
+                if n0[1] < 0:
+                    ci = ci[:, [0, 2, 1]]
+                todas.append(["tapa_cuello", cp, cu, ci, "piel"])
+                print("tapa de cuello: %d v / %d tri (cierra el corte)" % (len(cp), len(ci)))
 
     # atlas: texturas PES 2021 tal cual (piel a 512, UVs sin tocar)
     from PIL import Image
