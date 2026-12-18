@@ -567,3 +567,89 @@ tiene pelo propio (ni `hair/<id>.mesh` ni `<nombre>_pelo.mesh`), la cara se dibu
 pelo del juego sigue saliendo: `hide_game_hair` solo oculta el pelo del juego cuando el jugador tiene
 pelo propio *y* su textura existe (`mesh_hair_ready`). Un pelo del mapa sin PNG/PAM ya no deja calvo
 al jugador; se queda el pelo normal.
+
+## Cara 2021 completa (cara + cuello + pelo) y encaje en cuerpo PS2 (18/12/2026)
+
+Herramientas nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama):
+
+- **`ftex_png.py F.ftex S.png [--mip N]`** — FTEX -> PNG. Cabecera: `u32[0x08] = (ancho<<16)|formato`,
+  `u32[0x0C]&0xFFFF = alto`. Formato **4 = DXT5/BC3** (bloques zlib de 16 384 B, tile 128×128, mip
+  base al final) y formato **11 = BC7U** (un flujo zlib por mip, crudo; se envuelve en DDS DX10 con
+  `DXGI_FORMAT_BC7_UNORM=98` y lo lee Pillow >= 11). `eye_sclera_bsm.ftex` es **BC7 256×256**
+  (y `eye_occlusion` BC7 128×64): decodificarla como DXT5 daba el mosaico de colores de los ojos
+  («textura mal implementada»); con BC7 coincide píxel a píxel con la decodificación buena
+  (`eyes_raw.png` de la prueba anterior). Piel y pelo son DXT5 1024×1024.
+- **`fmdl_cabeza.py FACE_HIGH.fmdl HAIR_HIGH.fmdl SALIDA.p6m --piel P --ojos O --pelo-png H
+  [--corte-y Y] [--corte-pelo] [--cuerpo CUERPO.p6m] [--offset x,y,z] [--sin-pelo] [--sin-ojos]`**
+  — junta la cabeza completa de PES 2021:
+  - **pieza 2** (cara/cabeza) + **componente mayor de la pieza 0** (cuello+pecho, 179 v/278 tri; la
+    otra componente es el óvalo de la cuenca de 58 v). La pieza 0 sola no es cuello: incluye el
+    busto hasta el pecho; antes se descartaba entera y la cabeza quedaba abierta por abajo.
+  - **ojos**: discos de 16 segmentos en las cuencas (`discos_ojos` de `fmdl_face.py`) con la esclera
+    BC7 en la esquina 0.75..1 del atlas 512 (piel 384×384 + ojos 128×128).
+  - **pelo**: las 4 mallas de `hair_high.fmdl` con su atlas 512 (alfa), porque **la pieza 2 no trae
+    la trasera del cráneo**: es una máscara abierta por detrás y arriba, y en PES 2021 la tapa el
+    pelo (la malla 0 es la base/casco; las otras son tarjetas y rizos). Sin pelo la cabeza se ve
+    hueca desde atrás.
+  - **Espacio del cuerpo PS2**: el cuerpo mira hacia **-Z** (las punteras de las botas van a z
+    negativa; en el visor `--view front`/yaw 0 la cámara está en -Z y ve esa cara) y su +X es la
+    izquierda del jugador. La cara transformada de FMDL tiene +x delante, +y arriba, +z a la
+    izquierda; el cambio es un giro propio (det +1, no se invierte el winding):
+    `x_b = z*1/16`, `y_b = y*1/16 + oy`, `z_b = -x*1/16 + oz`.
+    `oy = bind_y(t1_16) + 82,8125 - coronilla/16` (coronilla de Nico Paz PC, 1325/16 = 82,81, sobre
+    el origen de la cara; en el cuerpo 0996 `bind_y(t1_16)=670,576`, coronilla de Valderrama
+    216/16=13,5 -> **oy = 739,894**). `oz = 10,5` para que el eje del cuello caiga sobre el cuello
+    del cuerpo (centro z ~+10). Con `--cuerpo` el `oy` se saca del SKEL del propio cuerpo.
+    Las normales se recalculan de los triángulos y las caras deben mirar hacia fuera.
+  - **`--corte-y`**: plano horizontal en coordenadas del cuerpo (`y >= Y`), con interpolación de
+    posición y UV; por defecto corta piel/cuello/ojos y **no** el pelo (`--corte-pelo` lo corta).
+  - **`--cuerpo`**: fusiona con un P6M FULL (p. ej. `tmp/shirt_tucked.p6m` o `tmp/lod0_both.p6m`)
+    conservando SKEL/ANIM; las vértices de cabeza y pelo se ponderan 128 al hueso `t1_16` (joint 16),
+    se añaden 2 materiales (cara, pelo) y 2 texturas embebidas, y secciones con nodos sintéticos
+    `0x9001`/`0x9002` (así `p6mbody` no las pinta por accidente con la textura del cuerpo: falta
+    llevar las texturas P6M al `pes6_ge_mesh` de runtime).
+
+**Medidas del mod de Valderrama (en unidades del cuerpo con el ajuste anterior, `tmp/val_cabeza.p6m`):**
+
+- Cabeza completa sin recortar: 9 223 v / 12 412 tri / 2 secciones / 2 materiales / 2 texturas,
+  `p6m validate --profile full` **PASS** (1 aviso: 2 112 triángulos degenerados heredados de las
+  tarjetas del pelo). Caja: x -80,7..79,5, y 580,4..792,3, z -54,9..84,4.
+- Puntos clave en y: coronilla 792,3; anillo superior del cuello del cuerpo 665..674 (centro
+  ~671, radio x ±26, z -10..+30); **fondo de la pieza 2 (cara) 659,3**; el cuello se ensancha a
+  hombros sobre 650; base del cuello/collar del cuerpo 626; pecho de la pieza 0 hasta 580,4.
+- **Corte recomendado: y = 658** (justo bajo el fondo de la pieza 2 y en el anillo del cuello):
+  quita 154 de los 278 triángulos de la pieza 0 (todo el busto) y deja el cuello superior relleno
+  entre la mandíbula y el cuerpo; la sección que queda (x ±27, z ~ -15..37) coincide con el anillo
+  del cuello del cuerpo (x ±26, z -10..30). Cabeza recortada: `tmp/val_cabeza_c658.p6m` PASS.
+  Fusionada con `tmp/shirt_tucked.p6m`: 10 808 v / 14 101 tri / 24 secciones / 3 materiales /
+  2 texturas, FULL **PASS** (1 aviso, 2 110 degenerados del pelo), bbox y -16,7..792,3.
+- La **raya rosa/amarilla del cuello** que se ve en las vistas es del mod original: está en
+  `hair_parts_bsm_alp` (malla 0 del pelo, UVs en la franja de color) y también sale en la captura
+  del autor `2022-05-29_19-15-066.png` del zip; no es un fallo de decodificación. Los ojos, en
+  cambio, solo salen bien con la esclera BC7.
+- La **cabeza gris de Nico Paz boca abajo** en el visor era porque el espacio de las caras PC
+  (`.bin`) tiene Y hacia abajo (`fmdl_face.py` sin `--alinea-psp` da Y arriba para FMDL; el
+  `--view front` del visor no espeja Y). En el encaje al cuerpo se pasa a Y arriba con el giro
+  anterior.
+
+Comandos de referencia (texturas y salidas en `build/`/`tmp/`, no versionadas):
+
+```bash
+D="build/valderrama2021/valderema by ALIREZA/2021/valderemabyALIREZA/sourceimages/#windx11"
+F="build/valderrama2021/valderema by ALIREZA/2021/126299/#Win/face_fpk"
+python3 tools/cara/ftex_png.py "$D/face_bsm_alp.ftex"        build/cara2021/tex_piel.png
+python3 tools/cara/ftex_png.py "$D/eye_sclera_bsm.ftex"      build/cara2021/tex_ojos.png
+python3 tools/cara/ftex_png.py "$D/hair_parts_bsm_alp.ftex"  build/cara2021/tex_pelo.png
+python3 tools/cara/fmdl_cabeza.py "$F/face_high.fmdl" "$F/hair_high.fmdl" \
+    tmp/val_cabeza.p6m --piel build/cara2021/tex_piel.png \
+    --ojos build/cara2021/tex_ojos.png --pelo-png build/cara2021/tex_pelo.png
+python3 tools/cara/fmdl_cabeza.py "$F/face_high.fmdl" "$F/hair_high.fmdl" \
+    tmp/vc_c658.p6m --piel build/cara2021/tex_piel.png \
+    --ojos build/cara2021/tex_ojos.png --pelo-png build/cara2021/tex_pelo.png \
+    --corte-y 658 --cuerpo tmp/shirt_tucked.p6m
+```
+
+Previas para revisar (copiadas a `/storage/emulated/0/Download/`):
+`valderrama_cabeza_completa.png` (frente, 3/4, lateral y espalda sin recortar),
+`valderrama_guia_recorte.png` (lateral con líneas y=674/659/658/650/626),
+`valderrama_corte658_cuerpo.png` (corte y=658 sobre el cuerpo PS2 0996).

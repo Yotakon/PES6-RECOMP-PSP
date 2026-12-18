@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""FTEX de PES 2021 -> PNG (texturas de cara, pelo y ojos de mods FMDL).
+
+El FTEX es un contenedor con cabecera de 0x40 B. En ella, u32 en 0x08 = (ancho<<16)|formato
+y u32 en 0x0C (16 bits bajos) = alto. Formatos medidos en el mod de Valderrama:
+  - formato 4  (DXT5/BC3): pixeles en bloques zlib de 16 384 B; cada bloque es un tile
+    128x128 en DXT5. El numero de bloques es la cadena de mips (64+16+4+1 para 1024x1024,
+    16+4+1 para 512x512...). El mip base son los ultimos bloques del fichero.
+  - formato 11 (BC7U): un flujo zlib por mip con los datos BC7 crudos (ancho*alto B en el
+    mip base). Se envuelven en un DDS con cabecera DX10 (DXGI_FORMAT_BC7_UNORM) y lo
+    decodifica Pillow (>= 11). Decodificar los ojos como DXT5/BC1 daba ruido.
+
+  ftex_png.py ENTRADA.ftex SALIDA.png [--mip N]
+
+Uso tipico con un mod de cara PES 2021:
+  ftex_png.py .../face_bsm_alp.ftex cara.png
+  ftex_png.py .../eye_sclera_bsm.ftex ojos.png        # BC7: antes salia ruido
+  ftex_png.py .../hair_parts_bsm_alp.ftex pelo.png
+
+Necesita numpy solo para el flujo DXT5; Pillow para decodificar ambos formatos.
+"""
+import argparse
+import io
+import struct
+import sys
+import zlib
+
+from PIL import Image
+
+
+def cabecera(d):
+    """(ancho, alto, formato) de la cabecera FTEX."""
+    if len(d) < 0x40 or d[:4] != b"FTEX":
+        sys.exit("no es FTEX")
+    w_fmt = struct.unpack_from("<I", d, 0x08)[0]
+    h = struct.unpack_from("<I", d, 0x0C)[0] & 0xFFFF
+    return w_fmt >> 16, h, w_fmt & 0xFFFF
+
+
+def flujos_zlib(d):
+    """Flujos zlib completos del fichero: lista de (bytes crudos, datos)."""
+    out = []
+    i = 0x40
+    while i < len(d) - 1:
+        if d[i] == 0x78 and d[i + 1] in (0x9C, 0xDA, 0x01):
+            try:
+                z = zlib.decompressobj()
+                b = z.decompress(d[i:])
+                if z.eof:
+                    out.append((len(b), b, i))
+                    i = len(d) - len(z.unused_data)
+                    continue
+            except zlib.error:
+                pass
+        i += 1
+    return out
+
+
+def bloques_dxt5(d):
+    """Bloques zlib de 16 384 B (tile 128x128 en DXT5) en orden de fichero."""
+    return [b for n, b, _ in flujos_zlib(d) if n == 16384]
+
+
+def dds_dxt5(w, h, datos):
+    """Contenedor DDS DXT5 minimo para que Pillow decodifique el tile."""
+    hdr = (b"DDS " + struct.pack("<I", 124) + struct.pack("<I", 0x81007) +
+           struct.pack("<II", h, w) + struct.pack("<I", 0) + struct.pack("<I", 0) +
+           struct.pack("<I", 1) + b"\0" * 44)
+    pf = struct.pack("<I", 32) + struct.pack("<I", 4) + b"DXT5" + b"\0" * 20
+    caps = struct.pack("<I", 0x1000) + b"\0" * 16
+    return hdr + pf + caps + datos
+
+
+def dds_bc7(w, h, datos):
+    """Contenedor DDS con cabecera DX10 (DXGI_FORMAT_BC7_UNORM = 98), un mip."""
+    hdr = (b"DDS " + struct.pack("<I", 124) + struct.pack("<I", 0x1007) +
+           struct.pack("<II", h, w) + struct.pack("<I", 0) + struct.pack("<I", 0) +
+           struct.pack("<I", 1) + b"\0" * 44)
+    pf = struct.pack("<I", 32) + struct.pack("<I", 4) + b"DX10" + b"\0" * 20
+    caps = struct.pack("<I", 0x1000) + b"\0" * 16
+    dx10 = struct.pack("<IIIII", 98, 3, 0, 1, 0)
+    return hdr + pf + caps + dx10 + datos
+
+
+def tamano_base(n):
+    """Bloques del mip base a partir del total (base + base/4 + ...)."""
+    for base in (1, 4, 16, 64, 256, 1024):
+        total = base + base // 4 + base // 16 + base // 64
+        if total == n:
+            return base
+    return None
+
+
+def decodifica_dxt5(d, mip):
+    bs = bloques_dxt5(d)
+    base = tamano_base(len(bs))
+    if not base:
+        sys.exit("bloques DXT5 inesperados: %d" % len(bs))
+    mips = [base]
+    while mips[-1] > 1:
+        mips.append(mips[-1] // 4)
+    if mip >= len(mips):
+        sys.exit("mip %d; en DXT5 hay %d" % (mip, len(mips)))
+    inicio = len(bs) - sum(mips[:mip + 1])
+    n = mips[mip]
+    lado_tiles = int(round(n ** 0.5))
+    datos = bs[inicio:inicio + n]
+    if len(datos) != n:
+        sys.exit("faltan bloques del mip %d" % mip)
+    lado = lado_tiles * 128
+    try:
+        im = Image.open(io.BytesIO(dds_dxt5(lado, lado, b"".join(datos))))
+        im.load()
+    except Exception as e:
+        sys.exit("no se pudo decodificar DXT5: %s" % e)
+    return im.convert("RGBA"), "%dx%d (DXT5, mip %d, %d bloques)" % (lado, lado, mip, n)
+
+
+def decodifica_bc7(d, w, h, mip):
+    mw, mh = max(1, w >> mip), max(1, h >> mip)
+    if mw < 4 or mh < 4 or mw % 4 or mh % 4:
+        sys.exit("mip %d de %dx%d no es multiplo de 4 para BC7" % (mip, w, h))
+    esperado = mw * mh                      # BC7 = 8 bpp = 1 byte por pixel
+    flujos = flujos_zlib(d)
+    datos = [b for n, b, _ in flujos if n == esperado]
+    if not datos:
+        sys.exit("no encuentro el flujo BC7 del mip %d (%d B; hay %s)" % (
+            mip, esperado, sorted((n for n, _, _ in flujos), reverse=True)))
+    try:
+        im = Image.open(io.BytesIO(dds_bc7(mw, mh, datos[0])))
+        im.load()
+    except Exception as e:
+        sys.exit("no se pudo decodificar BC7 (¿Pillow viejo?): %s" % e)
+    return im.convert("RGBA"), "%dx%d (BC7/DX10, mip %d)" % (mw, mh, mip)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("ftex", help="textura FTEX de PES 2021 (face_bsm_alp, eye_sclera_bsm, hair_parts_bsm_alp...)")
+    ap.add_argument("png", help="PNG RGBA de salida")
+    ap.add_argument("--mip", type=int, default=0, help="0 = base (por defecto), 1 = mitad, ...")
+    a = ap.parse_args()
+    d = open(a.ftex, "rb").read()
+    w, h, fmt = cabecera(d)
+    if fmt == 4:
+        im, info = decodifica_dxt5(d, a.mip)
+    elif fmt == 11:
+        im, info = decodifica_bc7(d, w, h, a.mip)
+    else:
+        sys.exit("formato FTEX %d no soportado (conocidos: 4 DXT5, 11 BC7U)" % fmt)
+    im.save(a.png)
+    print("%s -> %s: %s" % (a.ftex, a.png, info))
+
+
+if __name__ == "__main__":
+    main()
