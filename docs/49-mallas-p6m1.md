@@ -878,3 +878,21 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   ojo 256 en un atlas 1024. Eran invenciones/heurísticas; el modelo ya trae su pieza
   colocada y mapeada. `p6m_a_runtime.py` vuelve a exportar solo los materiales `piel`/
   `cara` (que incluyen la pieza 0 completa) y `pelo` con un unico atlas 1024.
+
+## Datos de animación en el FMDL de PES 2021 (18/12/2026)
+
+- **FMDL (`face_high.fmdl`, `hair_high.fmdl`, `oral.fmdl`)**: no tiene morphs ni clips de
+  animación (bloques 0..20, única extensión `vertex-loop-preservation`), pero **sí trae el
+  rig facial con skinning**: 38 huesos en `face_high.fmdl` (`sk_chest`, `sk_neck`, `sk_head`,
+  `dsk_*` y `skf_jaw`, `skf_eyelid_*`, `skf_brow_*`, `skf_nose*`, `skf_cheek*`,
+  `skf_orbicularisoculi_*`, `skf_nasolabialfold_*`, `skf_lip_*`, `skf_doublechin`),
+  39 en `hair_high.fmdl` (incluye `dsk_hair`) y 6 en `oral.fmdl`; **todos los vértices**
+  de todas las mallas tienen pesos (`boneMapping`). El juego lee esos huesos+pesos y los
+  posa en runtime.
+- **Cara PES 6 PSP original**: 15 morphs (`+0x4C`, aplicados por `0x088151A8`, pesos en
+  `instancia+0x18`) y piezas/ranuras (cabeza, ojos, cuencas/orejas, boca); tambien es dato
+  del modelo que el juego lee. Los morphs de PS2/PC son los mismos 15.
+- **Nuestro P6M de Valderrama**: `morphs: 0`, `huesos: 0`, `animaciones: 0`; el importador
+  extrae solo posiciones/UV de la pose de reposo y descarta huesos, pesos y rig. No se
+  inventan morphs: para que la cara se deforme habria que exportar el rig del FMDL
+  (huesos+pesos) o un rig equivalente derivado de el.
