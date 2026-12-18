@@ -359,3 +359,29 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - **Prueba host (`tmp/test_vallas.c`, `PES6_ASSETS=tmp/p6m_v`):** estadio 2 variante 0 pasa
   de 62 mallas / 7087 tri / 59 tex a **54 mallas / 6981 tri / 51 tex**; 0 mallas con la
   textura sintetica de valla 256x32. `cc -fsyntax-only` de `p6mesh.c` OK.
+
+## Vallas PS2: texturas promocionales reales (18/12)
+
+- **Correccion de la seccion anterior:** las vallas si tienen anuncios promocionales; no
+  estan en el modelo base+8 sino en el banco de vallas de `0_text.afs`. La tabla
+  `0x398e90` (25 entradas, `valor & 0xFFFF`) y `FUN_002d2f90` eligen el banco por estadio
+  (por defecto indice `0x11` -> tabla[17] = entrada **6924** para Catalonia/Camp Nou;
+  `0x01`->5, `0x06`/`0x0c`->7, `0x0b`->6, `0x0d`->8, `0x11`->0x17).
+- **Formato del banco:** bloque 0 zlib -> contenedor de texturas 256x128 (`0x28a0..`,
+  4 filas de 32 px con los anuncios: ROK/EOS 350D Canon, pesclub.es, KONAMI, ...); bloque 1
+  zlib -> `byte0=0, byte1=47`, y 47 entradas de 4 B `(indice_textura, fila 0..3, flag,
+  0xFF)`. `FUN_001896d0`/`FUN_00189900` de `SLES_543.62` crean las 47 texturas
+  `0x283c..0x286a` que referencia el modelo base+10 (slots 9/10) como la fila `fila` de la
+  textura `0x28a0+indice` (256x32); no son 47 IDs sueltos del disco.
+- **Importador (`p6_import.py`):** nuevas `ADBOARD_PACK`, `adboard_pack_index(stadium)` y
+  `adboard_textures(src, stadium)` que devuelven `0x283c..` -> (256,32,RGBA). `stadiums`
+  las anade al mapa de texturas del estadio; `p6_verify.py`/`p6_export.py` usan
+  `shared_textures(src, stadium=...)`. `model_from_geom` deduplica TEX identicas por
+  contenido (md5+bytes), asi los 47 paneles comparten 4-8 texturas.
+- **Prueba Nou Camp (`tmp/p6m_vallas`, v0/v1/v2):** slot 9 = 1011 v / 517 tri / 61
+  secciones / 8 texturas (50/50 referencias embebidas), slot 10 = 122 v / 71 tri / 2 tex
+  (2/2); `p6_verify ... --slot all` **PASS con WARNING** (solo faltan 0x2752/0x27d8/
+  0x2774.. de publico, ya ausentes en el disco PS2). `p6_import.py` valida texturas
+  promocionales y el harness host carga estadio 2 v0 = 59 mallas / 356 secciones / 7087
+  tri con los anuncios reales. Los 36 P6M nuevos se copiaron a
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/` (slot09 SHA-256 empieza `1bc047cd`).

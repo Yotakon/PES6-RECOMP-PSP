@@ -1772,6 +1772,16 @@ en español y entendible para quien juega.
   escena); `xf_block_new` modo 1 solo compara 236..252 floats. `emulador.yml` admite input
   `graficos` (`gl|vk`). CI `50252232015` (GL, `e5aab3e`, lluvia): 66 mallas/7256 tri, escena
   8 a 29-30 fps y capturas `t0160`/`t0180` correctas sin frames oscuros. Doc `docs/69`.
+- **Vallas PS2 con anuncios promocionales reales (18/12):** las vallas base+10 referencian
+  los ids `0x283c..0x286a`, que el juego crea desde el banco `0x398e90` (tabla de 25
+  entradas; `FUN_002d2f90` por estadio; defecto indice 0x11 -> entrada 6924): bloque 0 =
+  texturas 256x128 `0x28a0..` (4 filas de anuncios) y bloque 1 = 47 entradas de 4 B
+  `(textura, fila, flag, 0xFF)` -> recorte 256x32 por material. `tools/ps2/p6_import.py`
+  (`adboard_pack_index`/`adboard_textures`, dedup de TEX por md5+bytes) ya los embebe en
+  slots 9/10; `p6_verify.py`/`p6_export.py` los incluyen. Nou Camp v0/v1/v2 regenerados:
+  slot9 50/50 tex (`p6_verify` PASS con WARNING solo por publico 0x2752/0x27d8/0x2774..),
+  host 59 mallas/401 secciones/7087 tri; 36 P6M copiados a
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/`. Doc `docs/69`.
 - **Vallas fuera del modelo del estadio (18/12):** en PS2 las vallas viven en el paquete
   separado `base+10` (slots 9/10); sus 47 materiales `0x283c..0x286a` no tienen textura en
   el disco PS2 y el GS no los dibuja. `p6mesh.c` elimina las texturas sinteticas 256x32 de
