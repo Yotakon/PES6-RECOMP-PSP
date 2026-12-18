@@ -16,8 +16,14 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     sinteticos ni deformar la cara; piel a 512, pelo a 1024;
   - corte al cuello replicando el borde inferior de la cara de Nico Paz (bucle de 10
     vertices = aro del cuello del cuerpo), sin tapa ni estirados;
-  - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, ox=0.7, oz=1.0 y
-    --down 8 por defecto (--down 12 tambien disponible);
+  - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, con bajada --down 8 por
+    defecto (--down 12 tambien disponible) y escala horizontal 0.94 (ox=1.0, oz=5.0) para
+    que el grosor del cuello coincida con el corte;
+  - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (su textura
+    eye_occlusion_alp.ftex se busca y decodifica automaticamente; las pestañas usan un
+    atlas procedural si no hay --pestanas-png); piel a 1024 y pelo a 1024; las mallas del
+    pelo se clasifican por material (cuero cabelludo con la piel, pelo rizado con alpha-test
+    64 y las mallas 2/3 del anillo/choker amarillo-rosa se eliminan);
   - material del pelo con alpha-test GEQUAL 64 (--pelo-atest N para cambiarlo).
 
 Las opciones de abajo se pasan tal cual a fmdl_cabeza.py. Si solo se quiere un trozo
@@ -78,10 +84,21 @@ def main():
     ap.add_argument("--pelo-ftex", help="hair_parts_bsm_alp.ftex explicito")
     ap.add_argument("--piel-png", help="PNG de piel ya decodificado (evita buscar el ftex)")
     ap.add_argument("--pelo-png", help="PNG de pelo ya decodificado")
+    ap.add_argument("--oclusion-ftex", help="eye_occlusion_alp.ftex explicito")
+    ap.add_argument("--oclusion-png", help="PNG de oclusion del ojo ya decodificado")
     # opciones que se pasan a fmdl_cabeza.py
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza")
     ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 8; p.ej. 12)")
+    ap.add_argument("--escala-xz", type=float, help="escala horizontal para el grosor del cuello (0.94)")
     ap.add_argument("--pelo-atest", type=int, help="alpha-test GEQUAL del pelo (por defecto 64)")
+    ap.add_argument("--pestanas-png", help="PNG de pestañas (si no, atlas procedural)")
+    ap.add_argument("--pestanas-atest", type=int, help="alpha-test GEQUAL de pestañas (32)")
+    ap.add_argument("--pestanas-dx", type=float, help="adelanto de las pestañas (12)")
+    ap.add_argument("--oclusion-alfa", type=float, help="factor alfa de la oclusion (0.35)")
+    ap.add_argument("--sin-detalles", action="store_true", help="sin eyeline/pestañas/oclusion")
+    ap.add_argument("--sin-pestanas", action="store_true")
+    ap.add_argument("--sin-eyeline", action="store_true")
+    ap.add_argument("--sin-oclusion", action="store_true")
     ap.add_argument("--corte-y", type=float, help="corte horizontal y>=Y en vez de la curva de Nico")
     ap.add_argument("--sin-corte", action="store_true", help="cabeza completa sin recortar")
     ap.add_argument("--corte-pelo", action="store_true", help="recortar tambien el pelo")
@@ -118,16 +135,30 @@ def main():
                 raise SystemExit("no encuentro hair_parts_bsm_alp.ftex o --pelo-png")
             pelo_png = os.path.join(tmp, "pelo.png")
             decodifica(ftex, pelo_png)
+        ocl_png = a.oclusion_png
+        if not a.sin_detalles and not a.sin_oclusion and not ocl_png:
+            ftex = a.oclusion_ftex or busca(a.mod, "eye_occlusion_alp.ftex")
+            if ftex:
+                ocl_png = os.path.join(tmp, "oclusion.png")
+                decodifica(ftex, ocl_png)
 
         argv = ["fmdl_cabeza.py", face, hair or "-", a.salida, "--piel", piel_png]
         if pelo_png:
             argv += ["--pelo-png", pelo_png]
+        if ocl_png:
+            argv += ["--oclusion", ocl_png]
         for opt, val in (("--cuerpo", a.cuerpo), ("--down", a.down),
+                         ("--escala-xz", a.escala_xz),
                          ("--pelo-atest", a.pelo_atest), ("--corte-y", a.corte_y),
+                         ("--pestanas-png", a.pestanas_png),
+                         ("--pestanas-atest", a.pestanas_atest),
+                         ("--pestanas-dx", a.pestanas_dx),
+                         ("--oclusion-alfa", a.oclusion_alfa),
                          ("--offset", a.offset), ("--hueso", a.hueso)):
             if val is not None:
                 argv += [opt, str(val)]
-        for flag in ("--sin-corte", "--corte-pelo", "--sin-pelo", "--sin-cuello"):
+        for flag in ("--sin-corte", "--corte-pelo", "--sin-pelo", "--sin-cuello",
+                     "--sin-detalles", "--sin-pestanas", "--sin-eyeline", "--sin-oclusion"):
             if getattr(a, flag[2:].replace("-", "_")):
                 argv.append(flag)
         sys.argv = argv

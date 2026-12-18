@@ -79,6 +79,35 @@ def fmdl(path):
     return out
 
 
+def materiales(path):
+    """Nombres de las instancias de material del FMDL, en el mismo orden que el indice
+    `material` que devuelve fmdl(). Sirve para clasificar las mallas de hair_high.fmdl
+    (cuero cabelludo/pelo/anillo del cuello) sin depender del orden de las mallas."""
+    d = open(path, "rb").read()
+    desc = struct.unpack_from("<Q", d, 8)[0]
+    n0, n1, o0, _l0, o1 = struct.unpack_from("<IIIII", d, 32)
+    S = {}
+    for i in range(n0):
+        t, c, o = struct.unpack_from("<HHI", d, desc + 8 * i)
+        S[t] = (c, o0 + o)
+    B1 = {}
+    for i in range(n1):
+        t, o, l = struct.unpack_from("<III", d, desc + 8 * n0 + 12 * i)
+        B1[t] = (o1 + o, l)
+    strings = []
+    if 12 in S:
+        for i in range(S[12][0]):
+            bid, length, off = struct.unpack_from("<HHI", d, S[12][1] + 8 * i)
+            bo, _bl = B1[bid]
+            strings.append(d[bo + off: bo + off + length].decode("utf-8", "replace"))
+    nombres = []
+    if 4 in S:
+        for i in range(S[4][0]):
+            name_id = struct.unpack_from("<H", d, S[4][1] + 16 * i)[0]
+            nombres.append(strings[name_id] if name_id < len(strings) else "")
+    return nombres
+
+
 def transforma(P):
     """FMDL (x lateral, y arriba, z delante) -> cara del juego (x delante, y arriba, z lateral)."""
     return np.c_[P[:, 2], P[:, 1], P[:, 0]] * ESCALA + np.array(CENTRO, float)

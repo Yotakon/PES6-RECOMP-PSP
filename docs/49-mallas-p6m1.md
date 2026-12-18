@@ -597,11 +597,12 @@ nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama)
     PSP/PES 6 (y hacia abajo: menton +222/coronilla -1320 -> `s = 1542/(coronilla-menton)`,
     `sy = s/16`) y de ahi al cuerpo con la **correspondencia canonica** verificada con Nico Paz
     PC sobre el hueso `t1_16`:
-    `x_b = z/16 + ox`, `y_b = (y - menton)*sy + (bind_y(t1_16) - 222/16)`,
-    `z_b = -x/16 + oz`.
+    `x_b = (z/16)*sxz + ox`, `y_b = (y - menton)*sy + (bind_y(t1_16) - 222/16) - down`,
+    `z_b = -(x/16)*sxz + oz`, con `sxz = 0.94` (`--escala-xz`) para que el grosor del cuello
+    coincida con el aro del corte de Nico Paz (x ±25,76).
     Con `--cuerpo` el origen del hueso (`bind[3]` de `t1_16`, p.ej. 670,576) se lee de su SKEL;
-    sin el se usan los del cuerpo 0996. Para Valderrama: `ox = 0.7` (centra el cuello en x=0),
-    `oz = 1.0` (lleva el borde delantero del corte a los puntos del aro del cuello bajo la
+    sin el se usan los del cuerpo 0996. Para Valderrama: `ox = 1.0`, `oz = 5.0` (centran el
+    cuello y llevan el borde delantero del corte a los puntos del aro del cuello bajo la
     barbilla, z=-25,716 / y=656,913). La bajada menton-cuello se elige con `--down N`
     (por defecto **8**; el usuario puede escoger **8 o 12**): `oy = -menton*sy + bind_y -
     222/16 - down`, con 8 -> `oy=731,259` (menton-cuello como una linea delgada) y 12 ->
@@ -615,31 +616,35 @@ nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama)
     -25,716 -> 656,913 y mas alla) y conserva `y >= y_corte(z)` con interpolacion de posicion
     y UV: solo cae el cuello/busto, la cara queda intacta y el pelo no se recorta salvo
     `--corte-pelo`. No hay tapa ni se estira nada: el corte replica el borde de Nico Paz y
-    con `ox=0.7, oz=1.0` el borde delantero del cuello de la cara coincide con el aro del
-    cuello del cuerpo (puntos ±7,19/657,01/-25,72), de modo que en el frente el cuello de
-    la cara y el del cuerpo se juntan sin hueco. `--corte-y` hace un corte horizontal y
+    con `ox=1.0, oz=5.0, sxz=0.94` el borde delantero del cuello de la cara coincide con el
+    aro del cuello del cuerpo sin hueco. `--corte-y` hace un corte horizontal y
     `--sin-corte` deja la cabeza con busto.
+  - **Mallas de `hair_high.fmdl` clasificadas por su material de instancia**
+    (`fmdl_face.materiales`): malla 0 `fox_skin_mat` = cuero cabelludo, usa la textura de
+    la cara (material de piel); malla 1 `fox_hair_mat` = pelo rizado con el atlas del pelo
+    y alpha-test GEQUAL 64; mallas 2/3 `fox_goggle_frame_mat` = anillo/choker amarillo-rosa
+    del cuello (plantilla de gafas reutilizada), que **se eliminan y no se importan**. Se
+    descartan tambien los triangulos de area nula de la plantilla (tarjetas/mechones muertos
+    del FMDL: ~2 087 tri del pelo y los restos colapsados de las gafas).
   - **`--cuerpo`**: fusiona con un P6M FULL (`tmp/shirt_tucked.p6m`, `tmp/lod0_both.p6m`...)
     conservando SKEL/ANIM; cabeza y pelo se ponderan 128 al hueso `t1_16`, se añaden
-    materiales (cara, pelo) y texturas embebidas y secciones con nodos sinteticos
-    `0x9001`/`0x9002` (pendiente llevar las texturas P6M al `pes6_ge_mesh` de runtime para que
-    el cuerpo+cabeza se dibuje junto en `p6mbody`).
+    materiales (cara, pelo, pestañas, eyeline, oclusion) y texturas embebidas y secciones
+    con nodos sinteticos `0x9001` piel, `0x9002` pelo, `0x9003` pestañas, `0x9004` eyeline,
+    `0x9005` oclusion (pendiente llevar las texturas P6M al `pes6_ge_mesh` de runtime para
+    que el cuerpo+cabeza se dibuje junto en `p6mbody`).
 
 **Medidas y validacion (mod de Valderrama, cuerpo 0996):**
 
-- Cabeza completa sin recortar `tmp/val_cabeza_completa.p6m`: **9 247 v / 12 472 tri**,
-  2 secciones, 2 materiales, 2 texturas, `p6m validate --profile full` **PASS** (1 aviso:
-  2 110 triángulos degenerados heredados de las tarjetas del pelo). Caja de la piel tras el
-  corte `tmp/val_cabeza.p6m`: **9 155 v / 12 249 tri**, PASS (1 aviso: 2 113 degenerados
-  heredados del pelo). Con `--down 12` la fusionada da 10 731 v / 13 922 tri, FULL PASS.
-- Fusionada con `tmp/shirt_tucked.p6m` -> `tmp/val_cuerpo.p6m`: **10 740 v / 13 938 tri**,
-  24 secciones, 3 materiales, 2 texturas, FULL **PASS** (1 aviso: 2 119 degenerados), bbox
-  x ±379,2, y -16,7..785,0, z -82,3..74,9. Vistas frente, 3/4, lateral y espalda sin hueco:
-  por delante el borde del cuello de la cara cae sobre el aro del cuello del cuerpo
-  (z=-25,7, y=657) y el cuello del cuerpo queda dentro; la raya rosa/amarilla es del pelo
-  del mod original.
-- La **raya rosa/amarilla del cuello** es del mod original (franja de color del atlas del pelo,
-  malla 0; también sale en la captura del autor `2022-05-29_19-15-066.png`).
+- Default actual `--down 8`, con detalles del ojo y sin la cadena amarilla/rosa: cabeza
+  sola `tmp/val_cabeza.p6m` **6 235 v / 8 616 tri**, 5 secciones, 5 materiales, 4 texturas,
+  `p6m validate --profile full` **PASS** (0 fallos, 0 avisos). Fusionada con
+  `tmp/shirt_tucked.p6m` -> `tmp/val_cuerpo.p6m`: **7 820 v / 10 305 tri**, 27 secciones,
+  6 materiales, 4 texturas, FULL **PASS** (0 fallos, 0 avisos), bbox x ±379,2, y -16,7..785,0,
+  z -82,3..74,5. Vistas frente, 3/4, lateral y espalda revisadas: el cuello de la cara cae
+  sobre el aro del cuello del cuerpo sin hueco.
+- La **cadena amarilla/rosa** del cuello ya no aparece: es la plantilla `fox_goggle_frame_mat`
+  de las mallas 2/3 de `hair_high.fmdl`, eliminada de la importacion a peticion del usuario
+  (18/12/2026). En la captura del autor `2022-05-29_19-15-066.png` se ve ese accesorio.
 - La cabeza gris de Nico Paz boca abajo en el visor era porque las caras PC (`.bin`) tienen Y
   hacia abajo; el ajuste canonico de arriba pasa a Y arriba y frente hacia -Z.
 
@@ -658,10 +663,11 @@ python3 tools/cara/fmdl_cabeza.py "$F/face_high.fmdl" "$F/hair_high.fmdl" \
     --pelo-png build/cara2021/tex_pelo.png --cuerpo tmp/shirt_tucked.p6m
 ```
 
-Previas en `/storage/emulated/0/Download/`: `valderrama_cabeza_completa.png` (frente, 3/4,
-lateral y espalda sin recortar), `valderrama_guia_recorte.png` (curva de corte y aro del cuello
-sobre la vista lateral) y `valderrama_union_cuello.png` (union final por defecto --down 8: frente, 3/4, lateral y espalda)
-y `valderrama_down8_vs_down12.png` (comparativa frente/lateral con `--down 8` y `--down 12`).
+Previas en `/storage/emulated/0/Download/`: `valderrama_union_cuello.png` (union final
+por defecto `--down 8`, sin cadena: frente, 3/4, lateral y espalda), `valderrama_pelo_preciso.png`
+(cabeza sola), `valderrama_cuello_sin_cadena.png` (primer plano del cuello),
+`valderrama_cabeza_completa.png`, `valderrama_guia_recorte.png` y
+`valderrama_down8_vs_down12.png`.
 
 ## Pelo preciso: atlas 1024, alpha-test del material y visor (18/12/2026)
 
@@ -682,22 +688,22 @@ Dos causas del pelo pobre/apagado en las previas (aspecto de mechones sueltos y 
   mechones dispersos a volumen rizado compacto como en la captura del mod.
 - **Atlas del pelo y material (`tools/cara/fmdl_cabeza.py`)**:
   - el atlas `hair_parts_bsm_alp` se incrusta hasta **1024** (antes se reducia a 512 y los bordes
-    alfa se emborronaban, dejando pelos finos semitransparentes); la piel sigue a 512. El P6M
-    aumenta ~3 MB de textura (fusionado 5,93 MB).
+    alfa se emborronaban, dejando pelos finos semitransparentes); la piel tambien a 1024
+    (`face_bsm_alp`, para el detalle fino del ojo pintado). El P6M con detalles ronda 10 MB.
   - `--pelo-atest N` (por defecto **64**, GEQUAL): probabilidades probadas 32/64/128 con atlas
     1024; 32 deja mas pelusa, 64 da rizos densos como la referencia, 128 algo mas recortado.
     El material `pelo` se escribe con `atest=1, atest_func=7 (GEQUAL), atest_ref=64, blend=0`.
     `mat_default` ya tenia `atest_ref=0x80` pero el visor lo ignoraba; el PDF/GE del runtime ya
     usaba el `atest` del material.
-- Validacion: los conteos no cambian (cabeza recortada 9 155 v / 12 249 tri; `--down 8`
-  fusionada 10 740 v / 13 938 tri; `--down 12` 10 731 v / 13 922 tri; completa 9 247 v /
-  12 472 tri; FULL PASS con los mismos avisos de degenerados heredados de las tarjetas).
-- Previas en `/storage/emulated/0/Download/`: `valderrama_pelo_preciso.png` (nueva: cabeza
-  recortada frente/3-4/lateral/espalda con el pelo a 1024/atest 64), `valderrama_union_cuello.png`
-  y `valderrama_cabeza_completa.png` regeneradas con el pelo preciso, y
-  `valderrama_down8_vs_down12.png` actualizada.
-- La raya rosa/amarilla del cuello sigue siendo del mod original (franja de color del atlas del
-  pelo, malla 0; aparece igual en la captura del autor `2022-05-29_19-15-066.png`).
+- Validacion actual (sin cadena y sin degenerados de plantilla): cabeza sola 6 235 v /
+  8 616 tri y fusionada 7 820 v / 10 305 tri (`--down 8`), ambos FULL PASS (0 avisos). El
+  pelo es la malla 1 completa (4 365 tri validos; los 2 087 tri de area nula del FMDL eran
+  plantilla).
+- Previas en `/storage/emulated/0/Download/`: `valderrama_pelo_preciso.png`,
+  `valderrama_union_cuello.png` y `valderrama_cuello_sin_cadena.png` regeneradas con el pelo
+  a 1024/atest 64, `--down 8` y sin la cadena amarilla/rosa.
+- La cadena amarilla/rosa del cuello es el anillo/choker de las mallas 2/3 (`fox_goggle_frame_mat`),
+  eliminada de la importacion (ver seccion siguiente).
 
 ## Importacion por defecto PES 2021 -> P6M (18/12/2026)
 
@@ -716,14 +722,59 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `--piel-ftex`, `--pelo-ftex`, `--piel-png`, `--pelo-png`), decodifica los FTEX (DXT5 y BC7)
   en temporal y genera el P6M.
 - **Defaults de la importacion**: todo PES 2021 tal cual (pieza 2 + pieza 0 completa, ovalo
-  de la cuenca incluido; 4 mallas de pelo; sin ojos sinteticos); piel a 512, pelo a 1024 con
-  material alpha-test GEQUAL 64 (`--pelo-atest`, `blend=0`); corte al cuello replicando el
-  borde de Nico Paz (curva exacta, sin tapa); ajuste canonico 1/16 + escala Y PSP sobre
-  `t1_16` con `ox=0.7`, `oz=1.0`, `--down 8` (o `--down 12`); fusion opcional con el cuerpo
-  (`--cuerpo`, hueso `t1_16`).
+  de la cuenca incluido; mallas del pelo clasificadas por material: cuero cabelludo con la
+  piel de la cara, pelo rizado con alpha-test, y las mallas 2/3 del anillo/choker
+  amarillo-rosa eliminadas; detalles del ojo eyeline 1/3, pestañas 5, oclusion 6 con
+  `eye_occlusion_alp.ftex`; sin ojos sinteticos); piel a 1024 y pelo a 1024 con material
+  alpha-test GEQUAL 64 (`--pelo-atest`, `blend=0`); corte al cuello replicando el borde de
+  Nico Paz (curva exacta, sin tapa); ajuste canonico 1/16 + escala Y PSP sobre `t1_16` con
+  `ox=1.0`, `oz=5.0`, `sxz=0.94`, `--down 8` por defecto (`--down 12` opcional); fusion
+  opcional con el cuerpo (`--cuerpo`, hueso `t1_16`).
 - Prueba real con el mod de Valderrama (`build/valderrama2021/valderema by ALIREZA`, elige
-  2021): `tmp/auto_cabeza.p6m` 9 155 v / 12 249 tri y `tmp/auto_cuerpo.p6m` (con
-  `tmp/shirt_tucked.p6m`) 10 740 v / 13 938 tri, ambos FULL PASS (1 aviso de degenerados del
-  pelo), identicos a la salida manual; pelo 1024, P6M fusionado 5,93 MB.
+  2021): `tmp/val_cabeza.p6m` 6 235 v / 8 616 tri y `tmp/val_cuerpo.p6m` (con
+  `tmp/shirt_tucked.p6m`) 7 820 v / 10 305 tri, ambos FULL PASS (0 avisos), identicos a la
+  salida manual; P6M fusionado ~10 MB.
 - `fmdl_face.py`, `fmdl_pelo.py` y `fmdl_cabeza.py` siguen disponibles para piezas sueltas
   y pruebas; sus cabeceras remiten a este importador por defecto.
+
+## Cadena amarilla/rosa eliminada y que falta del pelo (18/12/2026)
+
+- **Que era la cadena amarilla/rosa**: las mallas 2/3 de `hair_high.fmdl` usan el material
+  `fox_goggle_frame_mat` (plantilla de gafas reutilizada por el mod) y forman el anillo/choker
+  del cuello (6 tramos de 9x9 vertices mas 3 componentes colapsados). Se clasifican por el
+  nombre de su material de instancia (`fmdl_face.materiales`) y **se eliminan de la
+  importacion**: no se anaden al P6M, ni vertice, ni material, ni seccion.
+- **Que falta del pelo**: nada de geometria valida; el FMDL solo tiene una malla de pelo real
+  (malla 1 `fox_hair_mat`, 4 365 tri validos; se descartan 2 087 tri colapsados de plantilla)
+  y una malla de cuero cabelludo (malla 0 `fox_skin_mat`), que ahora se pinta con la textura
+  de la cara (`face_bsm_alp`) en vez del atlas del pelo. No se portan del shader de PES 2021
+  la translucidez/anisotropia/cubemap del pelo ni su fisica; el alpha-test GEQUAL 64 del
+  material `pelo` cubre el recorte de mechones.
+- **`--down` por defecto 8**: el usuario pidio subir la cara a 8 (antes 12). Ajuste horizontal
+  valido con 8: `ox=1.0, oz=5.0, sxz=0.94`. Verificado con el importador por defecto:
+  `tmp/val_cabeza.p6m` 6 235 v / 8 616 tri PASS 0 avisos y `tmp/val_cuerpo.p6m` 7 820 v /
+  10 305 tri PASS 0 avisos; previas regeneradas y copiadas a Download.
+
+## Alineacion del cuello al aro del cuerpo (18/12/2026)
+
+- **Problema**: con `--down 8` el corte de la piel de la cara cae en la curva `y_corte(z)`,
+  pero esa curva no coincide con el aro real del cuello del cuerpo (bucle de 10 vertices de
+  Nico Paz): el frente del cuello de PES 2021 es mas redondeado/retrasado que el aro del
+  cuerpo (plano y mas ancho al frente), dejando una rendija/escalon en la union del cuello
+  por toda la parte frontal (en el close-up se veia una linea azulada entre la piel y el
+  cuello del cuerpo).
+- **Arreglo (`alinea_cuello_al_aro` en `fmdl_cabeza.py`)**: en el corte por curva de Nico,
+  se leen las aristas de contorno de la piel que caen sobre la curva de corte (cara, pieza 0
+  y cuero cabelludo) y se construye una LUT circular de su radio/altura; se hace lo mismo con
+  el poligono del aro del cuerpo `ARO_NICO` (los 10 vertices exactos). Cada vertice de piel
+  en coordenadas cilindricas alrededor del eje del cuello se desplaza radial y verticalmente
+  hacia el aro con peso 1 en el borde del corte y que se desvanece suavemente hasta 0 a
+  `CUELLO_MEZCLA = 12` unidades por encima (`s = y - y_corte(z)`). El borde del corte queda
+  exactamente sobre el aro en 3D en todo el frente y lados (mismo x, y, z), sin escalon ni
+  hueco, y la cara no se toca. `--sin-ajuste-cuello` lo desactiva; con `--sin-corte` o
+  `--corte-y` no se aplica.
+- **Medido (Valderrama, `--down 8`)**: 210 vertices de piel ajustados, desplazamiento maximo
+  4,59 u, 1372/1440 angulos con borde de corte (huecos solo en la trasera bajo el pelo). El
+  borde de corte de la piel cae sobre `ARO_NICO` en todo el frente (`tmp/val_cabeza.p6m` y
+  `tmp/val_cuerpo.p6m` siguen 6 235 v / 8 616 tri y 7 820 v / 10 305 tri, FULL PASS 0
+  avisos). Previa `valderrama_cuello_alineado.png` en Download (primer plano del cuello).

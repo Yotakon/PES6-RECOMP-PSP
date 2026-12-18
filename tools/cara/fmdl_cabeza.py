@@ -7,9 +7,19 @@ deformar la cara:
   - pieza 2 de face_high.fmdl: cara/cabeza (textura de piel, UVs originales)
   - pieza 0 completa: cuello/pecho (179 v) + ovalo de la cuenca del ojo (58 v; es el que
     tapa el hueco del ojo con la propia textura de PES 2021)
-  - hair_high.fmdl: las 4 mallas del pelo con su atlas (tapan la trasera de la cabeza)
-Las texturas se embeben tal cual (piel a 512 como mucho, pelo hasta 1024 para que el
-recorte alfa de los mechones sea preciso); no hay ojos inventados.
+  - el borde del corte de la piel (cara/pieza 0/cuero cabelludo) se alinea en 3D con el
+    aro del cuello del cuerpo (bucle de Nico Paz) con un ajuste suave que se desvanece
+    hacia arriba, de modo que todo el frente del cuello de la cara coincide con el del
+    cuerpo y no queda ni hueco ni escalon en la union (--sin-ajuste-cuello lo desactiva)
+  - hair_high.fmdl, clasificado por el nombre de su material de instancia:
+      * malla 0 (fox_skin_mat): cuero cabelludo con la textura de piel de la cara;
+      * malla 1 (fox_hair_mat): pelo rizado con el atlas del pelo y alpha-test GEQUAL 64;
+      * mallas 2/3 (fox_goggle_frame_mat): anillo/choker del cuello (plantilla de gafas
+        reutilizada por el mod); se eliminan, no se importan.
+    Se descartan tambien los triangulos de area nula de plantilla (tarjetas muertas).
+Las texturas se embeben tal cual (piel hasta 1024 para el detalle fino del ojo pintado,
+pelo hasta 1024 para que el recorte alfa de los mechones sea preciso); no hay ojos
+inventados.
 
 Espacio del cuerpo PS2: el cuerpo mira hacia -Z y su +X es la izquierda del jugador.
 La cara 2021 (FMDL transformada: x delante, y arriba, z lateral) pasa al espacio de la
@@ -17,8 +27,8 @@ cara PSP/PES 6 (x delante, y abajo con menton +222 y coronilla -1320 -> escala Y
 1542/(coronilla-menton)) y de ahi al cuerpo con la misma correspondencia que la cara de
 Nico Paz PC sobre el hueso de la cabeza t1_16:
   y_cuerpo = (y - menton)*(1542/(coronilla-menton))/16 + (bind_y(t1_16) - 222/16) - down
-  x_cuerpo =  z/16 + ox
-  z_cuerpo = -x/16 + oz
+  x_cuerpo =  (z/16)*sxz + ox
+  z_cuerpo = -(x/16)*sxz + oz    (sxz=0.94: grosor del cuello = aro del corte de Nico)
 El corte por defecto (--corte-nico) sigue la curva del borde inferior de la cara de Nico
 Paz, que es el aro del cuello del cuerpo (x +-25,75; y 665..673,76 segun z) prolongado
 hacia delante bajo la barbilla hasta y=657: se conserva y >= y_corte(z), de modo que la
@@ -29,7 +39,7 @@ recorta salvo --corte-pelo.
   fmdl_cabeza.py FACE_HIGH.fmdl HAIR_HIGH.fmdl SALIDA.p6m \\
       --piel cara.png --pelo-png pelo.png \\
       [--cuerpo CUERPO.p6m] [--corte-y Y | --sin-corte] [--corte-pelo] \\
-      [--offset x,y,z]
+      [--down 8|12] [--pelo-atest 64] [--offset x,y,z]
 
   fmdl_cabeza.py ... --cuerpo tmp/shirt_tucked.p6m   # fusiona con cuerpo (SKEL/ANIM)
       y pondera la cabeza y el pelo al hueso t1_16 (128); anade materiales/texturas.
@@ -40,6 +50,7 @@ Texturas desde el .ftex del mod (ver tools/cara/ftex_png.py):
 """
 import argparse
 import os
+import random
 import sys
 
 import numpy as np
@@ -56,16 +67,29 @@ import p6m_lib as P6M  # noqa: E402
 CORTE_Z = (-9.679, 4.240, 20.721, 29.521)
 CORTE_Y = (664.976, 671.857, 673.776, 673.776)
 
-# Ajuste horizontal por defecto del mod de Valderrama: centra en x el borde del cuello y
-# lleva el borde delantero del corte al aro del cuello del cuerpo (puntos bajo la barbilla,
-# z=-25,716 / y=656,913); asi el cuello de la cara coincide con el del cuerpo por delante.
-# Se cambia con --offset.
-OX_DEF = 0.7
-OZ_DEF = 1.0
+# Ajuste horizontal por defecto del mod de Valderrama: centra en x el borde del cuello,
+# lleva el borde delantero del corte al aro del cuello del cuerpo y reduce la escala
+# horizontal a 0.94 para que el grosor del cuello quede igual que el corte (aro de Nico
+# Paz: x +-25,76). Vale para --down 8 (por defecto) y --down 12.
+OX_DEF = 1.0
+OZ_DEF = 5.0
+SXZ_DEF = 0.94
 # Bajada de la cara para acercar el menton al cuello/cuello del cuerpo (el alineado PSP puro
 # deja demasiada distancia menton-cuello en este mod). Se elige con --down (por defecto 8;
-# p.ej. 8 o 12).
+# el usuario puede escoger 8 o 12).
 DOWN_DEF = 8.0
+# Aro superior del cuello del cuerpo PS2/PES 6 (bucle de 10 vertices de Nico Paz, en el
+# espacio del cuerpo): borde de la abertura donde encaja la cabeza. El corte de la piel
+# de la cara se alinea con este aro para cerrar el cuello por todo el frente.
+ARO_NICO = np.array([
+    [-7.2, 656.913, -25.716], [7.2, 656.913, -25.716],
+    [20.0, 664.976, -9.679], [25.762, 671.857, 4.24],
+    [19.569, 673.776, 20.721], [9.531, 673.776, 29.521],
+    [-9.531, 673.776, 29.521], [-19.569, 673.776, 20.721],
+    [-25.762, 671.857, 4.24], [-20.0, 664.976, -9.679],
+], float)
+# Altura (unidades del cuerpo) sobre el corte en la que el ajuste al aro deja de actuar.
+CUELLO_MEZCLA = 12.0
 # t1_16 en reposo del cuerpo 0996 (si se genera sin --cuerpo).
 BX_DEF, BY_DEF, BZ_DEF = -0.002, 670.576, 0.721
 
@@ -159,6 +183,196 @@ def recorta(P, U, I, corte=None, yc=None, ruta=''):
     return compacta(P2, U2, I2) + (quitados,)
 
 
+
+def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
+    """Alinea el borde del corte de la piel con el aro del cuello del cuerpo (ARO_NICO).
+
+    El recorte deja la piel de la cara/pieza 0/cuero cabelludo sobre la curva y_corte(z);
+    esa curva no coincide con el aro real del cuello (sobre todo en el frente, donde el aro
+    del cuerpo es mas ancho/plano y el cuello de PES 2021 mas redondeado): queda un escalon
+    y una rendija entre el cuello de la cara y el del cuerpo. Aqui se deforma solo la parte
+    baja del cuello: se proyecta cada vertice de la piel en coordenadas cilindricas
+    (theta, radio, y) alrededor del eje del cuello y se lleva radial y verticalmente hacia
+    el aro del cuerpo, con peso 1 en el borde del corte (s=0) que se desvanece suavemente
+    hasta 0 a `mezcla` unidades por encima (s = y - y_corte(z)). El borde del corte queda
+    exactamente sobre el aro (mismo x, y, z) en todo el frente y lados; la cara no se toca.
+    Devuelve estadisticas (n_vertices, desplazamiento maximo)."""
+    cyc = lambda z: y_corte_nico(z)
+    # eje del cuello: centro del aro en x-z
+    cx = float(ARO_NICO[:, 0].mean())
+    cz = float(0.5 * (ARO_NICO[:, 2].min() + ARO_NICO[:, 2].max()))
+    # funcion radio/altura del aro para cada angulo (poligono cerrado en x-z)
+    def haz(seg, theta):
+        d = np.array([np.sin(theta), np.cos(theta)])
+        best = None
+        for p1, p2 in seg:
+            e = np.array([p2[0] - p1[0], p2[2] - p1[2]]) if p1.shape[0] == 3 else None
+            # seg guarda puntos 3D (x,y,z)
+            a = np.array([p1[0] - cx, p1[2] - cz])
+            ex = np.array([p2[0] - p1[0], p2[2] - p1[2]])
+            den = d[0] * ex[1] - d[1] * ex[0]
+            if abs(den) < 1e-12:
+                continue
+            tt = (a[0] * ex[1] - a[1] * ex[0]) / den
+            ss = (a[0] * d[1] - a[1] * d[0]) / den
+            if tt > 0.0 and -1e-6 <= ss <= 1.0 + 1e-6:
+                yy = p1[1] + ss * (p2[1] - p1[1])
+                if best is None or tt < best[0]:
+                    best = (tt, yy)
+        return best
+    aro_seg = [(ARO_NICO[i], ARO_NICO[(i + 1) % len(ARO_NICO)]) for i in range(len(ARO_NICO))]
+    # segmentos del borde del corte de la piel (aristas de contorno sobre la curva de corte)
+    corte_seg = []
+    for nombre, Q, U, J, tipo in todas:
+        if tipo != "piel":
+            continue
+        e = np.sort(np.concatenate([J[:, [0, 1]], J[:, [1, 2]], J[:, [2, 0]]]), axis=1)
+        uq, cnt = np.unique(e, axis=0, return_counts=True)
+        bd = uq[cnt == 1]
+        f = Q[:, 1] - cyc(Q[:, 2])
+        on = np.abs(f) < 0.05
+        for a, b in bd:
+            if on[a] and on[b]:
+                corte_seg.append((Q[a], Q[b]))
+    if not corte_seg:
+        print("ajuste del cuello: sin borde de corte en la piel, no se ajusta")
+        return 0, 0.0
+    # LUT circular de radio/altura actuales del corte y del aro
+    NB = 1440
+    tabla = np.zeros((NB, 2))          # [r_actual, y_actual]
+    tabla_t = np.zeros((NB, 2))        # [r_aro, y_aro]
+    valid = np.zeros(NB, bool)
+    for i in range(NB):
+        th = -np.pi + (i + 0.5) * 2.0 * np.pi / NB
+        h = haz(aro_seg, th)
+        tabla_t[i] = (h[0], h[1]) if h else (np.nan, np.nan)
+        hits = []
+        for p1, p2 in corte_seg:
+            d = np.array([np.sin(th), np.cos(th)])
+            a = np.array([p1[0] - cx, p1[2] - cz])
+            ex = np.array([p2[0] - p1[0], p2[2] - p1[2]])
+            den = d[0] * ex[1] - d[1] * ex[0]
+            if abs(den) < 1e-12:
+                continue
+            tt = (a[0] * ex[1] - a[1] * ex[0]) / den
+            ss = (a[0] * d[1] - a[1] * d[0]) / den
+            if tt > 0.0 and -1e-6 <= ss <= 1.0 + 1e-6:
+                hits.append((tt, p1[1] + ss * (p2[1] - p1[1])))
+        if hits:
+            hs = np.array(hits)
+            # si dos piezas se solapan en el angulo, promedio (quedan a <1 u)
+            tabla[i] = (hs[:, 0].mean(), hs[:, 1].mean())
+            valid[i] = True
+    # rellenar angulos sin segmento (huecos entre piezas) por interpolacion circular
+    idx = np.arange(NB)
+    if valid.any():
+        vi = idx[valid]
+        for col in range(2):
+            tabla[:, col] = np.interp(idx, np.append(vi, vi[0] + NB),
+                                      np.append(tabla[vi, col], tabla[vi[0], col]))
+    else:
+        print("ajuste del cuello: no se pudo leer el borde del corte, no se ajusta")
+        return 0, 0.0
+    if np.isnan(tabla_t[:, 0]).any():
+        print("ajuste del cuello: el aro no cubre todo el angulo, no se ajusta")
+        return 0, 0.0
+    dr_tab = tabla_t[:, 0] - tabla[:, 0]
+    dy_tab = tabla_t[:, 1] - tabla[:, 1]
+    nb_mod = 0
+    dmax = 0.0
+    for p in todas:
+        if p[4] != "piel":
+            continue
+        Q = np.asarray(p[1], float)
+        if len(Q) == 0:
+            continue
+        s = Q[:, 1] - cyc(Q[:, 2])
+        th = np.arctan2(Q[:, 0] - cx, Q[:, 2] - cz)
+        u = ((th + np.pi) / (2.0 * np.pi) * NB - 0.5) % NB
+        i0 = np.floor(u).astype(int) % NB
+        i1 = (i0 + 1) % NB
+        fr = u - np.floor(u)
+        dr = dr_tab[i0] * (1.0 - fr) + dr_tab[i1] * fr
+        dy = dy_tab[i0] * (1.0 - fr) + dy_tab[i1] * fr
+        t = np.clip(s / max(1e-6, mezcla), 0.0, 1.0)
+        w = t * t * (3.0 - 2.0 * t)          # 0 en el borde del corte, 1 arriba
+        k = 1.0 - w
+        afecta = (k > 1e-6) & (s > -0.05)
+        if not afecta.any():
+            continue
+        r = np.hypot(Q[:, 0] - cx, Q[:, 2] - cz)
+        r_new = r + k * dr
+        y_new = Q[:, 1] + k * dy
+        Qn = Q.copy()
+        Qn[:, 0] = cx + r_new * np.sin(th)
+        Qn[:, 1] = y_new
+        Qn[:, 2] = cz + r_new * np.cos(th)
+        dmax = max(dmax, float(np.linalg.norm(Qn - Q, axis=1).max()))
+        p[1] = Qn
+        nb_mod += int(afecta.sum())
+    print("ajuste del cuello: %d vertices de piel llevados al aro del cuerpo (mezcla %.1f u, "
+          "desplazamiento max %.2f u; %d/%d angulos con borde de corte)" % (
+              nb_mod, mezcla, dmax, int(valid.sum()), NB))
+    return nb_mod, dmax
+
+
+def crea_atlas_pestanas(tam=512):
+    """Atlas RGBA de pestañas (512) para la malla 5 de face_high.fmdl.
+
+    La textura original face_eyelash_alp.tga no viene en el mod; el layout de UVs de la
+    pieza 5 es: mitad superior (v 0..0.5) = pestañas superiores (raiz en v=0.5, puntas
+    hacia v=0) y mitad inferior (v 0.5..1) = pestañas inferiores (raiz en v~0.6, puntas
+    hacia v=1), con u recorriendo el borde del ojo. Se dibujan trazos oscuros con
+    curvas y grosor decreciente sobre fondo transparente (determinista, semilla fija).
+    """
+    from PIL import Image, ImageDraw
+    rng = random.Random(20211218)
+    S = tam * 2
+    mask = Image.new("L", (S, S), 0)
+    dr = ImageDraw.Draw(mask)
+
+    def lash(x, yroot, ytip, curl, w0):
+        steps = 10
+        prev = None
+        for k in range(steps + 1):
+            t = k / steps
+            px = x + curl * (t * t)
+            py = yroot + (ytip - yroot) * t
+            w = max(1, int(round(w0 * (1.0 - 0.80 * t))))
+            if prev is not None:
+                dr.line([prev, (px, py)], fill=235, width=w)
+            prev = (px, py)
+
+    # superiores: v 0..0.5 (raiz y=0.5*S, puntas hacia arriba)
+    n = 78
+    for i in range(n):
+        u = (i + rng.uniform(0.15, 0.85)) / n
+        x = S * (0.012 + 0.976 * u)
+        root_y = S * (0.492 + rng.uniform(-0.018, 0.010))
+        length = S * (0.20 + 0.26 * rng.random() ** 1.4)
+        tip_y = max(S * 0.02, root_y - length)
+        curl = (u - 0.5) * S * 0.06 + rng.uniform(-0.02, 0.02) * S
+        w0 = S * (0.006 + 0.004 * rng.random())
+        lash(x, root_y, tip_y, curl, w0)
+    dr.rectangle([0, int(S * 0.496), S, int(S * 0.503)], fill=235)
+    # inferiores: v 0.6..1 (raiz y=0.6*S, puntas hacia abajo)
+    n2 = 46
+    for i in range(n2):
+        u = (i + rng.uniform(0.2, 0.8)) / n2
+        x = S * (0.02 + 0.96 * u)
+        root_y = S * (0.605 + rng.uniform(-0.006, 0.010))
+        length = S * (0.10 + 0.20 * rng.random() ** 1.5)
+        tip_y = min(S * 0.985, root_y + length)
+        curl = (u - 0.5) * S * 0.035 + rng.uniform(-0.015, 0.015) * S
+        w0 = S * (0.004 + 0.003 * rng.random())
+        lash(x, root_y, tip_y, curl, w0)
+    dr.rectangle([0, int(S * 0.598), S, int(S * 0.604)], fill=210)
+    mask = mask.resize((tam, tam), Image.LANCZOS)
+    im = Image.new("RGBA", (tam, tam), (26, 18, 12, 255))
+    im.putalpha(mask)
+    return im
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cara", help="face_high.fmdl")
@@ -166,6 +380,22 @@ def main():
     ap.add_argument("salida", help="salida .p6m")
     ap.add_argument("--piel", required=True, help="PNG de la piel (face_bsm_alp.ftex -> ftex_png.py)")
     ap.add_argument("--pelo-png", help="PNG del pelo (hair_parts_bsm_alp.ftex -> ftex_png.py)")
+    ap.add_argument("--oclusion", help="PNG de eye_occlusion_alp.ftex (BC7) para la malla de "
+                                        "oclusion del ojo (pieza 6)")
+    ap.add_argument("--pestanas-png", help="PNG de pestañas (por defecto se genera el atlas "
+                                           "procedimental de 512 al no venir face_eyelash_alp.tga)")
+    ap.add_argument("--pestanas-atest", type=int, default=32,
+                    help="umbral alfa GEQUAL del material de pestañas (por defecto 32)")
+    ap.add_argument("--sin-detalles", action="store_true",
+                    help="no incluir eyeline, pestañas ni oclusion (piezas 1/3/5/6)")
+    ap.add_argument("--pestanas-dx", type=float, default=12.0,
+                    help="adelanto de las pestañas hacia fuera en unidades int16 de la cara "
+                         "(por defecto 12; evita que la piel las tape en la pose de reposo)")
+    ap.add_argument("--oclusion-alfa", type=float, default=0.35,
+                    help="factor de alfa de la textura de oclusion del ojo (0..1; por defecto 0.35)")
+    ap.add_argument("--sin-pestanas", action="store_true", help="no incluir la pieza 5 (pestañas)")
+    ap.add_argument("--sin-eyeline", action="store_true", help="no incluir las piezas 1/3 (eyeline)")
+    ap.add_argument("--sin-oclusion", action="store_true", help="no incluir la pieza 6 (oclusion)")
     ap.add_argument("--sin-pelo", action="store_true", help="no incluir las mallas del pelo")
     ap.add_argument("--sin-cuello", action="store_true", help="no incluir la pieza 0 (solo la pieza 2)")
     ap.add_argument("--pelo-atest", type=int, default=64,
@@ -176,10 +406,15 @@ def main():
                          "cuello (por defecto %.1f; p.ej. 8 o 12)" % DOWN_DEF)
     ap.add_argument("--corte-y", type=float, default=None,
                     help="corte horizontal y >= Y en coordenadas del cuerpo (sustituye a la curva de Nico)")
+    ap.add_argument("--sin-ajuste-cuello", action="store_true",
+                    help="no alinear el borde del corte de la piel con el aro del cuello del cuerpo")
     ap.add_argument("--sin-corte", action="store_true", help="no recortar (cabeza completa con busto)")
     ap.add_argument("--corte-pelo", action="store_true", help="aplicar el corte tambien al pelo")
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza (opcional)")
     ap.add_argument("--hueso", default="t1_16", help="hueso de la cabeza en el SKEL del cuerpo (t1_16)")
+    ap.add_argument("--escala-xz", type=float, default=SXZ_DEF,
+                    help="escala horizontal (x,z) de la cara/pelo para que el grosor del cuello "
+                         "coincida con el corte (por defecto %.2f)" % SXZ_DEF)
     ap.add_argument("--offset", default=None,
                     help="x,y,z en espacio del cuerpo (por defecto: %.2f, auto, %.2f)" % (OX_DEF, OZ_DEF))
     a = ap.parse_args()
@@ -201,14 +436,55 @@ def main():
         print("pieza 0: %d componentes (cuello/pecho + ovalo del ojo), %d tri" % (len(comps), len(T0)))
         piezas.append(["pieza0", P0, U0, T0, "piel"])
 
+    if not a.sin_detalles:
+        # eyeline (piezas 1 y 3): linea humeda de los parpados; su material original usa un
+        # cubemap head_wet_cbm que no viene en el mod -> color oscuro delgado.
+        for mi in ((1, 3) if not a.sin_eyeline else ()):
+            if M[mi][0] is not None:
+                piezas.append(["eyeline%d" % mi, F.transforma(M[mi][0]),
+                               np.asarray(M[mi][1], float), np.asarray(M[mi][2], np.uint32),
+                               "eyeline"])
+        # pestañas (pieza 5), superiores e inferiores de cada ojo
+        if M[5][0] is not None and not a.sin_pestanas:
+            piezas.append(["pestanas", F.transforma(M[5][0]),
+                           np.asarray(M[5][1], float), np.asarray(M[5][2], np.uint32),
+                           "pestanas"])
+        # oclusion del ojo (pieza 6, dos tarjetas): solo con textura eye_occlusion_alp
+        if M[6][0] is not None and a.oclusion and not a.sin_oclusion:
+            piezas.append(["oclusion", F.transforma(M[6][0]),
+                           np.asarray(M[6][1], float), np.asarray(M[6][2], np.uint32),
+                           "oclusion"])
+        elif M[6][0] is not None and not a.sin_oclusion:
+            print("aviso: sin --oclusion no se incluye la pieza 6 (oclusion del ojo)", file=sys.stderr)
+        print("detalles de ojos: eyeline 1/3, pestañas 5%s" % (", oclusion 6" if a.oclusion else ""))
+
     if a.pelo and a.pelo != "-" and not a.sin_pelo:
         H = F.fmdl(a.pelo)
+        try:
+            nombres_h = F.materiales(a.pelo)
+        except Exception:
+            nombres_h = []
+        n_cul = 0
         for k, (P, U, I, mat) in enumerate(H):
             if P is None:
                 continue
-            piezas.append(["pelo%d" % k, F.transforma(P), np.asarray(U, float),
-                           np.asarray(I, np.uint32), "pelo"])
-        print("pelo: %d mallas" % sum(1 for p in piezas if p[4] == "pelo"))
+            nm = nombres_h[mat].lower() if 0 <= mat < len(nombres_h) else ""
+            if "skin" in nm:
+                tipo = "piel"          # cuero cabelludo: textura de piel de la cara
+            elif "hair" in nm:
+                tipo = "pelo"          # pelo rizado: atlas del pelo con alpha-test
+            else:
+                tipo = ("piel" if k == 0 else "pelo" if k == 1 else "collar")
+            if "goggle" in nm or "frame" in nm or "boots" in nm:
+                tipo = "collar"
+            if tipo == "collar":
+                n_cul += 1             # anillo/choker del cuello: se elimina, no se importa
+                continue
+            piezas.append(["hair%d" % k, F.transforma(P), np.asarray(U, float),
+                           np.asarray(I, np.uint32), tipo])
+        print("pelo: %d malla(s) de pelo, %d de cuero cabelludo (piel); %d malla(s) de anillo del cuello eliminadas" % (
+            sum(1 for p in piezas if p[4] == "pelo"),
+            sum(1 for p in piezas if p[4] == "piel" and p[0].startswith("hair")), n_cul))
 
     body = P6M.read_p6m_file(a.cuerpo) if a.cuerpo else None
     bone_idx = None
@@ -234,8 +510,11 @@ def main():
     else:
         ox, oz = OX_DEF, OZ_DEF
 
+    sxz = float(a.escala_xz)
+
     def a_cuerpo(P):
-        return np.c_[P[:, 2] / 16.0 + ox, P[:, 1] * sy + oy, -P[:, 0] / 16.0 + oz]
+        return np.c_[P[:, 2] / 16.0 * sxz + ox, P[:, 1] * sy + oy,
+                      -P[:, 0] / 16.0 * sxz + oz]
 
     corte_curva = None
     if not a.sin_corte and a.corte_y is None:
@@ -247,16 +526,30 @@ def main():
             continue
         Q = a_cuerpo(P)
         J = np.asarray(I, np.uint32).reshape(-1, 3)
-        if not a.sin_corte and a.corte_y is None and (tipo != "pelo" or a.corte_pelo):
+        if tipo == "pelo" and len(J):
+            # fuera triangulos de area nula (tarjetas de plantilla sin usar en el FMDL)
+            t0 = Q[J]
+            area = np.linalg.norm(np.cross(t0[:, 1] - t0[:, 0], t0[:, 2] - t0[:, 0]), axis=1)
+            J = J[area > 1e-8]
+        if tipo == "pestanas" and a.pestanas_dx:
+            Q[:, 2] -= a.pestanas_dx / 16.0
+        if tipo == "oclusion":            # UVs originales -1..0 -> 0..1
+            U = np.asarray(U, float) + np.array([1.0, 0.0])
+        recortable = (tipo == "piel") or (tipo == "pelo" and a.corte_pelo)
+        if not a.sin_corte and a.corte_y is None and recortable:
             Q, U, J, fuera = recorta(Q, U, J, corte=corte_curva)
             if fuera:
                 print("%s: %d triangulos fuera (corte de Nico)" % (nombre, fuera))
-        elif a.corte_y is not None and (tipo != "pelo" or a.corte_pelo):
+        elif a.corte_y is not None and recortable:
             Q, U, J, fuera = recorta(Q, U, J, yc=a.corte_y)
             if fuera:
                 print("%s: %d triangulos bajo y=%.1f fuera" % (nombre, fuera, a.corte_y))
         Q, U, J = compacta(Q, U, J)
         todas.append([nombre, Q, U, J, tipo])
+
+    # borde del corte de la piel alineado con el aro del cuello del cuerpo (todo el frente)
+    if (not a.sin_corte and a.corte_y is None and not a.sin_ajuste_cuello):
+        alinea_cuello_al_aro(todas)
 
     # las caras de piel deben mirar hacia fuera del centro de la cabeza
     centro = 0.5 * (P2.min(0) + P2.max(0))
@@ -266,14 +559,25 @@ def main():
         for p in todas:
             p[3] = invierte(p[3])
 
-    # atlas: texturas PES 2021 tal cual (piel a 512, UVs sin tocar)
+    # atlas/materiales: piel hasta 1024 (detalles finos del ojo pintado), pelo 1024 con
+    # alpha-test, pestañas, eyeline y oclusion del ojo (datos PES 2021; texturas de las
+    # piezas auxiliares: pestañas procedural si falta face_eyelash_alp.tga, eye_occlusion
+    # del mod via --oclusion, eyeline con color oscuro porque su cubemap no viene).
     from PIL import Image
     piel = Image.open(a.piel).convert("RGBA")
-    if max(piel.size) > 512:
-        piel = piel.resize((512, 512), Image.LANCZOS)
-    textures = [dict(w=piel.width, h=piel.height, rgba=piel.tobytes())]
+    if max(piel.size) > 1024:
+        piel = piel.resize((1024, 1024), Image.LANCZOS)
+    textures, mats, mat_local = [], [], {}
+
+    def add_mat(nombre, tex, **kw):
+        mat_local[nombre] = len(mats)
+        mats.append(P6M.mat_default(nombre, tex=tex, **kw))
+
+    textures.append(dict(w=piel.width, h=piel.height, rgba=piel.tobytes()))
+    add_mat("cara", tex_base + 0)
+    mat_local["piel"] = mat_local.pop("cara")
     print("atlas piel: %dx%d" % (piel.width, piel.height))
-    mats = [P6M.mat_default("cara", tex=tex_base)]
+
     hay_pelo = any(p[4] == "pelo" for p in todas)
     if hay_pelo:
         if a.pelo_png:
@@ -282,23 +586,49 @@ def main():
                 pelo = pelo.resize((1024, 1024), Image.LANCZOS)
             textures.append(dict(w=pelo.width, h=pelo.height, rgba=pelo.tobytes()))
             ref = max(0, min(255, int(a.pelo_atest)))
-            mp = P6M.mat_default("pelo", tex=tex_base + 1)
-            mp["atest"] = 1
-            mp["atest_func"] = 7           # GEQUAL
-            mp["atest_ref"] = ref
-            mp["atest_mask"] = 0xFF
-            mp["blend"] = 0
-            mats.append(mp)
+            add_mat("pelo", tex_base + len(textures) - 1,
+                    atest=1, atest_func=7, atest_ref=ref, atest_mask=0xFF, blend=0)
             print("atlas pelo: %dx%d  alpha-test GEQUAL %d" % (pelo.width, pelo.height, ref))
         else:
             print("aviso: sin --pelo-png el pelo sale sin textura", file=sys.stderr)
-            mats.append(P6M.mat_default("pelo", tex=-1))
+            add_mat("pelo", -1)
 
-    def bloque(tipos):
+    if any(p[4] == "pestanas" for p in todas):
+        if a.pestanas_png:
+            pest = Image.open(a.pestanas_png).convert("RGBA")
+            if max(pest.size) > 1024:
+                pest = pest.resize((1024, 1024), Image.LANCZOS)
+        else:
+            pest = crea_atlas_pestanas(512)
+        textures.append(dict(w=pest.width, h=pest.height, rgba=pest.tobytes()))
+        ref = max(0, min(255, int(a.pestanas_atest)))
+        add_mat("pestanas", tex_base + len(textures) - 1,
+                atest=1, atest_func=7, atest_ref=ref, atest_mask=0xFF, blend=0)
+        print("pestañas: atlas %dx%d (procedimental: %s)  alpha-test GEQUAL %d" % (
+            pest.width, pest.height, "no" if a.pestanas_png else "si", ref))
+
+    if any(p[4] == "eyeline" for p in todas):
+        add_mat("eyeline", -1, base_color=(0.07, 0.045, 0.035, 1.0))
+        print("eyeline: piezas 1/3 con color oscuro (sin cubemap head_wet_cbm en el mod)")
+
+    if any(p[4] == "oclusion" for p in todas):
+        ocl = Image.open(a.oclusion).convert("RGBA")
+        if a.oclusion_alfa != 1.0:
+            import numpy as _np
+            arr = _np.array(ocl, dtype=_np.float32)
+            arr[..., 3] = _np.clip(arr[..., 3] * max(0.0, a.oclusion_alfa), 0, 255)
+            ocl = Image.fromarray(arr.astype(_np.uint8), "RGBA")
+        textures.append(dict(w=ocl.width, h=ocl.height, rgba=ocl.tobytes()))
+        add_mat("oclusion", tex_base + len(textures) - 1,
+                atest=1, atest_func=7, atest_ref=1, atest_mask=0xFF,
+                blend=1, blend_a=2, blend_b=3, blend_eq=0)
+        print("oclusion del ojo: %dx%d (blend alfa sobre el ojo)" % (ocl.width, ocl.height))
+
+    def bloque(tipo):
         Vs, Us, Is, Ns = [], [], [], []
         off = 0
-        for nombre, Q, U, J, tipo in todas:
-            if (tipo == "pelo") != (tipos == "pelo"):
+        for nombre, Q, U, J, t in todas:
+            if t != tipo:
                 continue
             Vs.append(Q)
             Us.append(U)
@@ -309,11 +639,16 @@ def main():
             return None
         return np.vstack(Vs), np.vstack(Us), np.vstack(Is), np.vstack(Ns)
 
-    bpiel = bloque("piel")
-    bpelo = bloque("pelo")
     nmat0 = len(body.get("materials", [])) if body is not None else 0
-    bloques = [(b, mat + nmat0, node) for b, mat, node in
-               ((bpiel, 0, 0x9001), (bpelo, 1, 0x9002)) if b is not None]
+    nodos = {"piel": 0x9001, "pelo": 0x9002, "pestanas": 0x9003, "eyeline": 0x9004,
+             "oclusion": 0x9005}
+    bloques = []
+    for tipo, node in nodos.items():
+        if tipo not in mat_local:
+            continue
+        b = bloque(tipo)
+        if b is not None:
+            bloques.append((b, nmat0 + mat_local[tipo], node))
 
     if body is not None:
         model = body
@@ -357,8 +692,8 @@ def main():
     print("%s: %d vertices, %d triangulos, %d secciones, %d material(es), %d textura(s), %d B" % (
         a.salida, len(model["vertices"]), len(model["indices"]) // 3, len(model["sections"]),
         len(model["materials"]), len(model["textures"]), len(blob)))
-    print("  ajuste: sy %.6f (alinea PSP %.4f)  down %.1f  offset (%.3f, %.3f, %.3f)  corte: %s  hueso: %s" % (
-        sy, s_alinea, down, ox, oy, oz,
+    print("  ajuste: sy %.6f (alinea PSP %.4f)  down %.1f  sxz %.3f  offset (%.3f, %.3f, %.3f)  corte: %s  hueso: %s" % (
+        sy, s_alinea, down, sxz, ox, oy, oz,
         "no" if a.sin_corte else ("y=%.1f" % a.corte_y if a.corte_y is not None else "curva Nico"),
         a.hueso if body is not None else "-"))
 
