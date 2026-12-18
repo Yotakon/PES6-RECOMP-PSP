@@ -183,3 +183,66 @@ Sin traducción adicional: `L1×2` (step over), `R2` mantenido/`R2×2`/`R2×3` (
 step over/elastico), `R2+dirección` (sidestep/dragback), `R1` (dash/super sprint), `R1+R2`
 (cancel) y los gestos de stick derecho (ruleta/levantar balón) llegan con los mismos bits de
 mando que en PSP. Falta probarlo todo con mando PS2/PS3 real.
+
+## Contactos y caídas PES5 vs PES6 (18/12/2026)
+
+Investigación con Ghidra sobre `build/ghidra_pes5` (`pes5_game.ovl`, base `0x008E9800`) y
+`build/ghidra_pes6psp` (`game.ovl`, base `0x08D4E880`), salidas en
+`build/pes5_analysis/contact/`. El port nativo del árbitro **no toca** esta parte: solo sustituye
+la decisión `00BDED10`/`00BDFF20` después de que PES 6 genere el ticket de contacto. Por tanto,
+las caídas y la facilidad de contacto en partido real siguen siendo las de PES 6.
+
+Correspondencia de funciones (misma responsabilidad por estructura y llamadas):
+
+| PES 5 PS2 | PES 6 PSP | Papel |
+|---|---|---|
+| `00BE08A0` (2316 B) | `08FAEC80` (2228 B) | Calcula el ticket: fuerza → acumulador de caída → tipo 1..4 (`00CA8F11` / `090BAC31`) |
+| `00BE11B0` (380 B) | `08FAF538` (368 B) | Wrapper de contacto/empuje; pasa temporizador a `00BE08A0`/`08FAEC80` |
+| `00BE1360` (1612 B) | `08FAF6A8` (1628 B) | Contacto con estados de acción `0x0E/0x0F/0x11/0x12` |
+| `00BE2460` (7768 B) | `08FB0B70` | Resolver de contacto/entrada: calcula fuerza desde animación/acción y estadísticas |
+| `00BE4400` (584 B) | `08FB2EC8` (556 B) | Wrapper del resolver de tackle; llama a `00BE08A0`/`08FAEC80` |
+| `009A1630` | `08DACDA0` | Comprueba dirección de velocidad (±x) |
+| `00C0DE70` | `08FCE288` | RNG determinista (`rand % n`) |
+| `00BF1B00` | `08FBC2F0` | Tabla de estadísticas de jugador (`+0x68*n`, base `00CA919E` / `090BAC96`) |
+| `00C2B990` | `08FE6168` | Signo de dirección por coordenadas |
+| `00C2BA00` | `08FE61D0` | Búsqueda de dirección en la lista de entradas |
+| `00B22A00` | `08F15FD8` | Normaliza ID de animación (`<12 ? 1 : 12`) |
+| `00B53590` | `08F438D0` | Estado especial de partido (`modo==5`) |
+| `00BE19B0` | `08FAFD08` | Predicado de bloqueo de contacto |
+| `00BE1D10` | `08FB0040` | Predicado geométrico de contacto |
+
+Campos equivalentes: coordenadas de jugador PES 5 `+0x120/+0x124/+0x128` → PES 6
+`+0xE0/+0xE4/+0xE8`; acumulador de caída PES 5 `+0x55DE6C/+0x55DE6E` → PES 6
+`+0x8A3023C/+0x8A3023E`; el contador de tarjetas/estado se copia igual con los índices
+equipo/jugador (`0x344`/`0x6880` en PES 5, `0x348`/`0x6900` en PES 6).
+
+Diferencias encontradas que explican que PES 5 caiga antes con el mismo contacto:
+
+- **Umbrales del ticket (`00BE08A0` vs `08FAEC80`)**: PES 5 escala las estadísticas con
+  `0.3`; PES 6 con `0.5`. Con `f(stat) = (49.5 - stat) / 49.5`, PES 5 usa
+  `0x23 + int(f(0xE)*17.5*0.3)`, `0x32 + int(f(0xF)*25*0.3)`,
+  `100 + int(f(0x10)*50*0.3)` y para el nivel 4
+  `int(f(0x11)*45*0.3)+0x5A`; PES 6 usa `0.5` en los cuatro (y `f(0x11)*50*0.5+100`).
+  Los mínimos de fuerza para los niveles 2/3 también usan `0.3` en PES 5 frente a `0.5` en
+  PES 6. Resultado: con la misma fuerza y estadísticas, PES 5 cruza antes los niveles 2/3/4
+  del acumulador `+0x55DE6C/+0x8A3023C`.
+- **Fuerza del resolver (`00BE2460` vs `08FB0B70`)**: en la rama de impacto direccional PES 5
+  multiplica la fuerza por `1.75`; PES 6 por `1.55` (y añade una rama `1.8`/`1.5` distinta).
+  PES 5 no tiene el modificador extra de PES 6 sobre `param_5` (byte de equipo `+0xC`):
+  `f += f * ((param_5 - 0x28)/20.0) * 0.1`; ni la penalización `*0.5` para acción `0x1B`.
+  Las listas de acciones/animaciones también cambian: PES 5 reconoce `0x43/0x0F/0x0C/0x44/
+  0x37/0x0D/0x8A` y acciones `0x305/0x306`; PES 6 reconoce `0x1B/0x43/0x0F/0x0C/0x44/0x0D/
+  0x91/0x8F/0x8A` y `0x306/0x307/0x308/0x309`, con puertas extra (`FUN_08FB0040`, estado `0xE`)
+  y, si la fuerza es 0 con acciones `0x308/0x309`, la fuerza pasa a 1.
+- **Temporizador de la ventana**: los wrappers PES 5 (`00BE11B0/00BE1360/00BE4400`) pasan
+  `T/4 + rng(T/4)` (o `T/6 + rng(T/10)` en la rama especial); PES 6
+  (`08FAF538/08FAF6A8/08FB2EC8`) pasa `T/2 + rng(T/4)` (misma rama especial). PES 6 mantiene
+  la ventana de decisión aproximadamente el doble de tiempo.
+- **Guardas de estado**: PES 5 exige `00CA8F14==0x7FFF` y `00CA9548==0x7FFF` (más
+  `FUN_00A0EAF0(1)==1` en el resolver); PES 6 usa `08A2FEFD==0`, `090BAC38==0` y
+  `090BAEB8==0`. El port actual de árbitro no modifica ninguna de estas funciones ni campos.
+
+Conclusión: la diferencia de caídas es real y está en el código de contacto de ambos juegos
+(umbrales y fuerza), no solo en la decisión de falta. Para acercar la sensación PES 5 habría que
+portar/ajustar `08FAEC80` y `08FB2EC8` o sus umbrales y acciones PES 5, pero eso cambia también
+la generación de tickets que ve el árbitro y requiere prueba en partido real.
