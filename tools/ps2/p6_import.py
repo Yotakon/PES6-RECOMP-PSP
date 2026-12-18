@@ -2,14 +2,17 @@
 """Importa modelos de estadios de PES 6 PS2 directamente a P6M (con texturas embebidas).
 
 Uso:
-  p6_import.py stadiums FUENTE SALIDA [--stadium N ...] [--all] [--slots 8,11,...]
-                 [--psp-template ULES00476.iso|0_text.afs-PSP]
+  p6_import.py stadiums FUENTE SALIDA [--stadium N ...] [--variant V ...] [--all]
+                 [--slots 8,11,...] [--psp-template ULES00476.iso|0_text.afs-PSP]
   p6_import.py inspect ARCHIVO.p6m | ARCHIVO.p6pak_legado
 
-SALIDA es un directorio donde se escriben `stadium_XX_slotNN.p6m`, o un unico .p6m si
-solo se genera un modelo. Cada P6M embebe las texturas PS2 referenciadas (RGBA8 en TEX)
-y conserva secciones/luz horneada/ranuras. Ya no se escriben P6PAK, P6M2 ni P6TX: esos
-formatos solo se leen para migrar packs antiguos (`p6m convert PACK.p6pak OUT.p6m --entry ID`).
+SALIDA es un directorio donde se escriben `stadium_XX_slotNN.p6m` (variante 0, dia
+despejado) o `stadium_XX_vV_slotNN.p6m` (variantes 1..5), o un unico .p6m si solo se
+genera un modelo. Variantes PS2: 0 dia despejado, 1 dia lluvia, 2 dia nieve, 3 noche
+despejado, 4 noche lluvia, 5 noche nieve. Cada P6M embebe las texturas PS2 referenciadas
+(RGBA8 en TEX), conserva secciones/luz horneada/ranuras e incluye el modelo 0 de cielo
+(textura 0x2718). Ya no se escriben P6PAK, P6M2 ni P6TX: esos formatos solo se leen para
+migrar packs antiguos (`p6m convert PACK.p6pak OUT.p6m --entry ID`).
 
 Con --psp-template ademas genera `stadium_XX_stad1_main.bin` (estadio PSP directo) aparte.
 FUENTE puede ser 0_text.afs de PS2 (AFS\\0) o una ISO de PS2.
@@ -36,7 +39,8 @@ STAD_NAMES = [
     "Estadio Palo", "Nangsoh Stadium", "Kanji Dome", "Dietro Monte Stadium", "Porto Folio",
     "Queens land Park", "Haze Hills", "Kusunoki-Mihama Stadium", "Occhio Del Mar", "Ayase-Nakano Stadium",
 ]
-# tabla de SLES_543.62 0x398F00 & 0xFFFF: 36 estadios x 6 variantes (0 = dia despejado)
+# tabla de SLES_543.62 0x398F00 & 0xFFFF: 36 estadios x 6 variantes
+VARIANT_NAMES = ["day_fine", "day_rain", "day_snow", "night_fine", "night_rain", "night_snow"]
 PS2_GROUP = [
     7469, 7480, 7491, 7502, 7513, 7524, 7535, 7546, 7557, 7568, 7579, 7590,
     7601, 7616, 7627, 7638, 7649, 7660, 7671, 7682, 7693, 7704, 7715, 7726,
@@ -564,76 +568,91 @@ def model_from_geom(geom, slot, texs, source=""):
                 materials=mats, textures=textures, profile=profile, source=source)
 
 
+def stadium_filename(stadium, variant, slot):
+    """Nombre de archivo P6M de un estadio: variante 0 sin sufijo, 1..5 con `_vV`."""
+    if variant:
+        return "stadium_%02d_v%d_slot%02d.p6m" % (stadium, variant, slot)
+    return "stadium_%02d_slot%02d.p6m" % (stadium, slot)
+
+
 def import_stadiums(args):
     src = Ps2Source(args.source)
     want_slots = set(args.slots) if args.slots else None
     drop_iso = not getattr(args, "keep_isolated", False)
+    variants = getattr(args, "variants", None) or [0]
+    for v in variants:
+        if v < 0 or v >= len(VARIANT_NAMES):
+            sys.exit("p6_import: variante %d fuera de rango (0..%d)" % (v, len(VARIANT_NAMES) - 1))
     st_list = []
-    for s in args.stadiums:
-        base = PS2_GROUP[s * 6]
-        print("estadio %2d %-24s grupo %d" % (s, STAD_NAMES[s], base))
-        raw = src.entry(base + 8)
-        texs = textures_from_package(raw)
-        geoms = []
-        if not want_slots or 8 in want_slots:
-            geom = geom_from_models(models_from_package(raw), 8, skip_sky=True, drop_isolated=drop_iso)
-            if geom:
-                geoms.append((8, geom))
-        raw9 = src.entry(base + 9)
-        texs.update(textures_from_package(raw9))
-        if not want_slots or 11 in want_slots:
-            geom9 = geom_from_models(models_from_package(raw9), 11, skip_sky=False, drop_isolated=drop_iso)
-            if geom9:
-                geoms.append((11, geom9))
-        for slot in range(8):
-            if want_slots and slot not in want_slots:
-                continue
-            pub = models_from_public(src.entry(base + slot))
-            mm = geom_from_models(pub, slot, drop_isolated=drop_iso) if pub else None
-            if mm:
-                geoms.append((slot, mm))
-        if not want_slots or 9 in want_slots or 10 in want_slots:
-            val = models_from_adboards(src.entry(base + 10))
-            for i, m in enumerate(val[:2]):
-                slot = 9 + i
+    for v in variants:
+        for s in args.stadiums:
+            base = PS2_GROUP[s * 6 + v]
+            print("estadio %2d %-24s variante %d %-10s grupo %d" % (
+                s, STAD_NAMES[s], v, VARIANT_NAMES[v], base))
+            raw = src.entry(base + 8)
+            texs = textures_from_package(raw)
+            geoms = []
+            if not want_slots or 8 in want_slots:
+                # El modelo 0 es el cielo (textura 0x2718) y se conserva en la malla principal:
+                # el runtime lo dibuja primero como fondo de la escena (sin profundidad).
+                geom = geom_from_models(models_from_package(raw), 8, skip_sky=False, drop_isolated=drop_iso)
+                if geom:
+                    geoms.append((8, geom))
+            raw9 = src.entry(base + 9)
+            texs.update(textures_from_package(raw9))
+            if not want_slots or 11 in want_slots:
+                geom9 = geom_from_models(models_from_package(raw9), 11, skip_sky=False, drop_isolated=drop_iso)
+                if geom9:
+                    geoms.append((11, geom9))
+            for slot in range(8):
                 if want_slots and slot not in want_slots:
                     continue
-                mm = geom_from_models([m], slot, drop_isolated=drop_iso)
+                pub = models_from_public(src.entry(base + slot))
+                mm = geom_from_models(pub, slot, drop_isolated=drop_iso) if pub else None
                 if mm:
                     geoms.append((slot, mm))
-        refs = set()
-        for _, geom in geoms:
-            for sec in geom["sections"]:
-                refs.add(sec["tex_id"] & 0x00FFFFFF)
-        st_list.append((s, texs, geoms, refs))
+            if not want_slots or 9 in want_slots or 10 in want_slots:
+                val = models_from_adboards(src.entry(base + 10))
+                for i, m in enumerate(val[:2]):
+                    slot = 9 + i
+                    if want_slots and slot not in want_slots:
+                        continue
+                    mm = geom_from_models([m], slot, drop_isolated=drop_iso)
+                    if mm:
+                        geoms.append((slot, mm))
+            refs = set()
+            for _, geom in geoms:
+                for sec in geom["sections"]:
+                    refs.add(sec["tex_id"] & 0x00FFFFFF)
+            st_list.append((s, v, texs, geoms, refs))
     needed = set()
-    for _, texs, _, refs in st_list:
+    for _, _, texs, _, refs in st_list:
         needed |= refs - set(texs)
     shared = shared_textures(src) if needed else {}
     src.close()
 
     models = []
-    for s, texs, geoms, refs in st_list:
+    for s, v, texs, geoms, refs in st_list:
         all_texs = dict(shared)
         all_texs.update(texs)
         missing = sorted(t for t in refs if t not in all_texs)
         if missing:
-            print("  estadio %d: texturas referenciadas ausentes en PS2: %d ids (%s)%s" % (
-                s, len(missing), ", ".join("%04x" % x for x in missing[:8]),
+            print("  estadio %d v%d: texturas referenciadas ausentes en PS2: %d ids (%s)%s" % (
+                s, v, len(missing), ", ".join("%04x" % x for x in missing[:8]),
                 " ..." if len(missing) > 8 else ""))
         model_texs = {t: all_texs[t] for t in refs if t in all_texs}
         for slot, geom in geoms:
-            source = "%s stadium=%02d slot=%02d" % (args.source, s, slot)
+            source = "%s stadium=%02d variant=%d slot=%02d" % (args.source, s, v, slot)
             model = model_from_geom(geom, slot, model_texs, source=source)
-            models.append((s, slot, model))
+            models.append((s, v, slot, model))
     out_is_file = args.output.lower().endswith(".p6m")
     if out_is_file and len(models) != 1:
         sys.exit("p6_import: %s es un .p6m pero se generaron %d modelos; usa un directorio"
                  % (args.output, len(models)))
     if not out_is_file:
         os.makedirs(args.output, exist_ok=True)
-    for s, slot, model in models:
-        out = args.output if out_is_file else os.path.join(args.output, "stadium_%02d_slot%02d.p6m" % (s, slot))
+    for s, v, slot, model in models:
+        out = args.output if out_is_file else os.path.join(args.output, stadium_filename(s, v, slot))
         blob = L.write_p6m(out, model)
         print("escrito %s: %d bytes, %d v, %d tri, %d secciones, %d texturas" % (
             out, len(blob), len(model["vertices"]), len(model["indices"]) // 3,
@@ -643,7 +662,9 @@ def import_stadiums(args):
         outdir = os.path.dirname(args.output) if out_is_file else args.output
         if outdir:
             os.makedirs(outdir, exist_ok=True)
-        for s, _, _ in st_list:
+        for s, v, _, _, _ in st_list:
+            if v:
+                continue
             out = os.path.join(outdir, "stadium_%02d_stad1_main.bin" % s)
             try:
                 psp_stadium.build_psp_stadium(args.source, args.psp_template,
@@ -693,6 +714,9 @@ def main():
     s.add_argument("source", help="0_text.afs de PS2 o ISO PS2")
     s.add_argument("output", help="directorio de salida, o un unico .p6m si solo hay un modelo")
     s.add_argument("--stadium", type=int, action="append", default=[])
+    s.add_argument("--variant", dest="variants", type=int, action="append", default=[],
+                   help="variante PS2 a importar (0 dia despejado, 1 dia lluvia, 2 dia nieve, "
+                        "3 noche despejado, 4 noche lluvia, 5 noche nieve); repetible; por defecto 0")
     s.add_argument("--all", action="store_true")
     s.add_argument("--slots", help="lista de ranuras separadas por comas (por defecto todas)")
     s.add_argument("--psp-template", help="0_text.afs de PSP o ISO de PSP para generar stad1_main.bin")

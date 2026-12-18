@@ -10,7 +10,7 @@
 #include <stdint.h>
 
 typedef struct {
-    int stadium, slot;
+    int stadium, variant, slot;   /* variante PS2 0 dia despejado, 1 dia lluvia, 2 dia nieve, 3..5 noche */
     char file[256];
     char path[1024];
 } pes6_p6m_asset;
@@ -21,6 +21,8 @@ void pes6_assets_shutdown(void);
 int pes6_assets_count(void);
 const pes6_p6m_asset *pes6_assets_at(int index);
 const pes6_p6m_asset *pes6_assets_find(int stadium, int slot);
+/* Busca un slot concreto de una variante PS2 (0 = dia despejado, 1 = lluvia, 2 = nieve...). */
+const pes6_p6m_asset *pes6_assets_find_variant(int stadium, int variant, int slot);
 int pes6_assets_has_stadium(int stadium);
 const char *pes6_assets_dir(void);
 

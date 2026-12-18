@@ -3,8 +3,8 @@
 
 Uso:
   p6_export.py p6m MODELO.p6m SALIDA.{obj|glb} [--y-up] [--no-textures] [--runtime]
-  p6_export.py ps2 FUENTE(AFS/ISO) SALIDA.{obj|glb} --stadium N [--slot 8|all|8,11,9,10]
-               [--y-up] [--no-textures] [--no-sky] [--runtime]
+  p6_export.py ps2 FUENTE(AFS/ISO) SALIDA.{obj|glb} --stadium N [--variant V]
+               [--slot 8|all|8,11,9,10] [--y-up] [--no-textures] [--no-sky] [--runtime]
 
 El formato de salida se deduce de la extension (.glb = glTF 2.0 binario, .obj = OBJ + MTL + PNG).
 Los datos P6M se exportan tal cual (sin transformar) por defecto; --y-up invierte Y y el orden
@@ -115,9 +115,10 @@ def load_p6m_scene(path, skip_sky=False, load_textures=True, runtime=False):
     return scene
 
 
-def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True, runtime=False):
+def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True, runtime=False,
+                   variant=0):
     src = imp.Ps2Source(source)
-    base = imp.PS2_GROUP[stadium * 6]
+    base = imp.PS2_GROUP[stadium * 6 + variant]
     want = set(slots)
     raw_main = src.entry(base + 8)
     texs = imp.textures_from_package(raw_main)
@@ -312,6 +313,8 @@ def main():
     s.add_argument("source")
     s.add_argument("output")
     s.add_argument("--stadium", type=int, required=True)
+    s.add_argument("--variant", type=int, default=0,
+                   help="variante PS2 (0 dia despejado, 1 dia lluvia, 2 dia nieve, 3..5 noche)")
     s.add_argument("--slot", default="8", help="8 principal, 0..10, o all")
     s.add_argument("--no-sky", action="store_true")
     s.add_argument("--no-textures", action="store_true")
@@ -325,7 +328,8 @@ def main():
             name = "model"
         else:
             slots = slot_list(a.slot)
-            scene = load_ps2_scene(a.source, a.stadium, slots, a.no_sky, runtime=a.runtime)
+            scene = load_ps2_scene(a.source, a.stadium, slots, a.no_sky, runtime=a.runtime,
+                                   variant=a.variant)
             name = "stadium_%02d" % a.stadium
     except Exception as e:
         sys.exit("p6_export: %s" % e)

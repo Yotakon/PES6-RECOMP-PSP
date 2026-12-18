@@ -26,6 +26,9 @@ if [ -n "${CUERPOS_PS2:-}" ]; then
   adb push data/ps2models/. $D/mods/models/ >/dev/null
   EXTRA=$'\nPES6_PS2BODY=1\nPES6_SLOW_LOG=1\nPES6_VIGILANTE=1'
 fi
+if [ -n "${CLIMA:-}" ]; then
+  EXTRA="${EXTRA}"$'\nPES6_WEATHER='"$CLIMA"
+fi
 if [ "${REF_PES5:-}" = "1" ]; then
   printf 'layout=2\nreferee=1\n' > /tmp/settings.txt
   adb push /tmp/settings.txt $D/settings.txt >/dev/null

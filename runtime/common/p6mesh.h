@@ -25,6 +25,9 @@ typedef struct {
 /* Carga las mallas del estadio `stadium` (slots 8 principal, 0..7 publico,
  * 9..10 vallas) del banco assets y las convierte a pes6_ge_mesh. 1 si hay alguna. */
 int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium);
+/* Carga una variante PS2 concreta (0 dia despejado, 1 dia lluvia, 2 dia nieve...); si no
+ * existe cae a la 0. */
+int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant);
 void pes6_p6mesh_free(p6mesh_set *s);
 
 /* Registra el callback de escena en la GE y prepara el estado. */

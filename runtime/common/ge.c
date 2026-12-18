@@ -2518,6 +2518,11 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
         clock_gettime(CLOCK_MONOTONIC, &ct0);
         g_p6m_scene_active = 1;
         for (int i = 0; i < count; i++) {
+            /* El cielo P6M (textura 0x2718) es una sala alrededor del campo en el modelo
+             * PS2: se dibuja primero como fondo, sin escribir ni probar profundidad, para
+             * que gradas/jugadores/redes lo tapen y no oculte la estructura exterior. */
+            if (list[i].sky) { c.ztest = 0; c.zwrite = 0; }
+            else { c.ztest = 1; c.zwrite = 1; c.ztest_func = 7; }
             mesh_draw(&list[i], &c, -1);
             g_p6m.tris += list[i].nt;
         }

@@ -3,10 +3,12 @@
 texturas embebidas estan completas (o justifica las ausentes en el disco PS2).
 
 Uso:
-  p6_verify.py verify SALIDA_DIR|MODELO.p6m FUENTE(AFS/ISO) --stadium N [--slot 8|all]
+  p6_verify.py verify SALIDA_DIR|MODELO.p6m FUENTE(AFS/ISO) --stadium N [--variant V] [--slot 8|all]
 
 SALIDA_DIR es el directorio creado por p6_import.py stadiums (contiene
-stadium_XX_slotNN.p6m); tambien acepta un unico .p6m. Por cada slot comprueba:
+stadium_XX_slotNN.p6m o stadium_XX_vV_slotNN.p6m); tambien acepta un unico .p6m.
+--variant elige la variante PS2 (0 dia despejado, 1 dia lluvia, 2 dia nieve, 3..5 noche).
+Por cada slot comprueba:
   - estructura P6M y CRC32 (p6m_lib);
   - mismo numero de triangulos y multiconjunto identico por triangulo de
     (material/textura, posicion, normal, UV) redondeados, y mismo bounding box;
@@ -64,19 +66,21 @@ def scene_stats(scene):
     return ntri, mats, (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
 
 
-def model_path_for(out, stadium, slot, multi):
+def model_path_for(out, stadium, variant, slot, multi):
     if os.path.isdir(out):
-        return os.path.join(out, "stadium_%02d_slot%02d.p6m" % (stadium, slot))
+        return os.path.join(out, imp.stadium_filename(stadium, variant, slot))
     return out if not multi else None
 
 
-def verify_slot(out, source, stadium, slot, src_local_tex, src_shared_tex, single_file):
-    path = model_path_for(out, stadium, slot, not single_file)
+def verify_slot(out, source, stadium, slot, src_local_tex, src_shared_tex, single_file, variant=0):
+    path = model_path_for(out, stadium, variant, slot, not single_file)
     if not path or not os.path.exists(path):
         return None
     model = L.read_p6m_file(path)
-    pack_scene = ex.load_p6m_scene(path, skip_sky=True, load_textures=False)
-    ref_scene = ex.load_ps2_scene(source, stadium, [slot], skip_sky=True, load_textures=False)
+    # El modelo 0 de cielo (0x2718) va incluido en la malla principal desde las variantes 0/1/2.
+    pack_scene = ex.load_p6m_scene(path, skip_sky=False, load_textures=False)
+    ref_scene = ex.load_ps2_scene(source, stadium, [slot], skip_sky=False,
+                                  load_textures=False, variant=variant)
     p_nt, p_mats, p_bbox = scene_stats(pack_scene)
     r_nt, r_mats, r_bbox = scene_stats(ref_scene)
     if r_nt == 0 and p_nt == 0:
@@ -120,7 +124,10 @@ def verify_slot(out, source, stadium, slot, src_local_tex, src_shared_tex, singl
 
 def cmd_verify(a):
     src = imp.Ps2Source(a.source)
-    base = imp.PS2_GROUP[a.stadium * 6]
+    variant = getattr(a, "variant", 0)
+    if variant < 0 or variant >= len(imp.VARIANT_NAMES):
+        sys.exit("p6_verify: variante %d fuera de rango (0..%d)" % (variant, len(imp.VARIANT_NAMES) - 1))
+    base = imp.PS2_GROUP[a.stadium * 6 + variant]
     local = {}
     for j in range(base, base + 11):
         if 0 <= j < src.n:
@@ -133,7 +140,7 @@ def cmd_verify(a):
     nwarn = 0
     nok = 0
     for slot in slots:
-        r = verify_slot(a.output, a.source, a.stadium, slot, local, shared, single)
+        r = verify_slot(a.output, a.source, a.stadium, slot, local, shared, single, variant)
         if r is None:
             print(" slot %2d: (sin .p6m en la salida)" % slot)
             continue
@@ -173,6 +180,8 @@ def main():
     s.add_argument("output", help="directorio con stadium_XX_slotNN.p6m o un unico .p6m")
     s.add_argument("source", help="0_text.afs de PS2 o ISO PS2")
     s.add_argument("--stadium", type=int, required=True)
+    s.add_argument("--variant", type=int, default=0,
+                   help="variante PS2 (0 dia despejado, 1 dia lluvia, 2 dia nieve, 3..5 noche)")
     s.add_argument("--slot", default="all", help="8, 11, 0..10, o all")
     s.set_defaults(fn=cmd_verify)
     a = ap.parse_args()

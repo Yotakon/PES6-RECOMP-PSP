@@ -10,5 +10,7 @@
 void pes6_weather_init(void);
 /* Once per vblank, with the game running. */
 void pes6_weather_frame(void);
+/* Clima actual del partido: 0 despejado, 1 lluvia, 2 nieve, 3 cubierto. */
+int pes6_weather_kind(void);
 
 #endif

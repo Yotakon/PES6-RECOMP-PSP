@@ -86,6 +86,8 @@ void pes6_weather_frame(void) {
     g_now = kind | heavy << 8;
 }
 
+int pes6_weather_kind(void) { return g_now & 0xFF; }
+
 /* ---- drawing (the GE's thread) ------------------------------------------- */
 
 #define DROPS       72       /* 0x184A60: the rain at full */

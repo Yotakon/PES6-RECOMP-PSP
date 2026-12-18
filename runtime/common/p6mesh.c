@@ -10,6 +10,7 @@
 #include "assets.h"
 #include "p6m.h"
 #include "pes6_game.h"
+#include "weather.h"
 
 #include <stdatomic.h>
 #include <math.h>
@@ -153,6 +154,7 @@ static int mesh_draw_order(const pes6_ge_mesh *m) {
 static int mesh_cmp(const void *a, const void *b) {
     const pes6_ge_mesh *x = (const pes6_ge_mesh *)a, *y = (const pes6_ge_mesh *)b;
     int k;
+    if (x->sky != y->sky) return y->sky - x->sky;   /* el cielo (0x2718), primero */
     if ((k = mesh_draw_order(x) - mesh_draw_order(y)) != 0) return k;
     if ((k = x->blend - y->blend) != 0) return k;
     if ((k = x->ground_decal - y->ground_decal) != 0) return k;
@@ -374,7 +376,6 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             mat_state[sec->mat] = 1;               /* omitido hasta comprobar textura */
             const p6m_mat *mt = &M.mats[sec->mat];
             const uint32_t tid = mat_tex_id(mt);
-            if ((tid & 0x00FFFFFFu) == 0x2718u) continue;   /* cielo */
             const int ti = mt->tex;
             if (ti < 0 || (uint32_t)ti >= M.ntex || !ti_inf) continue;
             if (!tex_info_get(&M, ti_inf, (uint32_t)ti, tid)) continue;
@@ -476,6 +477,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             m->blend = gr[g].blend || ti->semi || ti->line || gr[g].overlay || any_alpha;
             m->line_layer = ti->line;
             m->bilinear = 1;
+            m->sky = ((gr[g].tid & 0x00FFFFFFu) == 0x2718u) ? 1 : 0;
             int ground = 1;
             for (uint32_t q = 0; q < gr[g].n; q++) {
                 const uint32_t vi = m->idx[q];
@@ -511,22 +513,37 @@ done:
     return added;
 }
 
-int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium) {
+int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
     memset(s, 0, sizeof *s);
+    if (variant < 0 || variant > 7) variant = 0;
+    int eff = variant;
+    /* Si la variante pedida no existe para el estadio, se usa la 0 (dia despejado). */
+    if (eff && !pes6_assets_find_variant(stadium, eff, 8)) eff = 0;
     /* Teselas del estadio: principal (8), auxiliar (11), vallas (9/10) y los muros/estructuras
      * de los paquetes de publico (0 y 4; 1..3 y 5..7 repiten su estructura y su publico usa
-     * texturas ausentes). */
+     * texturas ausentes). Cada slot de la variante cae a la 0 si falta. */
     static const int slots[] = { 8, 11, 9, 10, 0, 4 };
     int ok = 0;
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
-        const pes6_p6m_asset *a = pes6_assets_find(stadium, slots[i]);
+        const pes6_p6m_asset *a = pes6_assets_find_variant(stadium, eff, slots[i]);
+        if (!a && eff) a = pes6_assets_find_variant(stadium, 0, slots[i]);
         if (a) ok += add_mesh(s, a->path, slots[i]);
     }
     if (ok && s->n > 1) qsort(s->m, (size_t)s->n, sizeof *s->m, mesh_cmp);
-    if (ok) fprintf(stderr, "[p6mesh] estadio %d: %d mallas, %d secciones, %d triangulos, %d texturas\n",
+    if (ok) {
+        if (eff > 0)
+            fprintf(stderr, "[p6mesh] estadio %d v%d: %d mallas, %d secciones, %d triangulos, %d texturas\n",
+                    stadium, eff, ok, s->nsections, s->ntris, s->ntexs);
+        else
+            fprintf(stderr, "[p6mesh] estadio %d: %d mallas, %d secciones, %d triangulos, %d texturas\n",
                     stadium, ok, s->nsections, s->ntris, s->ntexs);
+    }
     if (!ok) pes6_p6mesh_free(s);
     return ok > 0;
+}
+
+int pes6_p6mesh_load_stadium(p6mesh_set *s, int stadium) {
+    return pes6_p6mesh_load_variant(s, stadium, 0);
 }
 
 void pes6_p6mesh_free(p6mesh_set *s) {
@@ -557,12 +574,18 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     (void)camera;
     if (count) *count = 0;
     const int pend = atomic_load_explicit(&g_pending, memory_order_acquire);
-    if (pend != atomic_load_explicit(&g_current, memory_order_relaxed)) {
+    /* Variante PS2 del estadio segun el clima: 0 dia despejado, 1 dia lluvia, 2 dia nieve. */
+    int variant = 0;
+    const int wk = pes6_weather_kind();
+    if (wk == 1) variant = 1;
+    else if (wk == 2) variant = 2;
+    const int key = pend < 0 ? -1 : pend * 8 + variant;
+    if (key != atomic_load_explicit(&g_current, memory_order_relaxed)) {
         if (g_set.n) pes6_p6mesh_free(&g_set);
-        atomic_store_explicit(&g_current, pend, memory_order_relaxed);
+        atomic_store_explicit(&g_current, key, memory_order_relaxed);
         if (pend >= 0) {
-            if (pes6_p6mesh_load_stadium(&g_set, pend))
-                fprintf(stderr, "[p6mesh] estadio nativo %d activo\n", pend);
+            if (pes6_p6mesh_load_variant(&g_set, pend, variant))
+                fprintf(stderr, "[p6mesh] estadio nativo %d activo (variante %d)\n", pend, variant);
             else
                 fprintf(stderr, "[p6mesh] estadio %d no disponible en assets\n", pend);
         }
