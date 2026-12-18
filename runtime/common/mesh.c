@@ -19,15 +19,48 @@ typedef struct {
 
 static mesh_list L;
 
+/* Reduce a 512 como mucho conservando cobertura alfa: el RGB es la media ponderada por alfa
+ * del bloque (sin arrastrar el blanco de los texeles transparentes) y el alfa es el maximo
+ * del bloque, para que las hebras finas del pelo sobrevivan al recorte alpha-test (el
+ * muestreo nearest las hacia desaparecer y el pelo salia semitransparente). */
 static uint32_t *texture_cap(uint32_t *px, int tw, int th, int *w, int *h) {
-    if (!px || tw <= 512 && th <= 512) { *w = tw; *h = th; return px; }
+    if (!px || (tw <= 512 && th <= 512)) { *w = tw; *h = th; return px; }
     const int nw = tw > th ? 512 : (int)((long)tw * 512 / th);
     const int nh = th >= tw ? 512 : (int)((long)th * 512 / tw);
     uint32_t *sm = malloc((size_t)nw * nh * 4);
     if (!sm) { free(px); *w = *h = 0; return NULL; }
-    for (int y = 0; y < nh; y++)
-        for (int x = 0; x < nw; x++)
-            sm[y * nw + x] = px[(size_t)((long)y * th / nh) * tw + (long)x * tw / nw];
+    for (int y = 0; y < nh; y++) {
+        const int y0 = (int)((long)y * th / nh);
+        int y1 = (int)((long)(y + 1) * th / nh);
+        if (y1 <= y0) y1 = y0 + 1;
+        if (y1 > th) y1 = th;
+        for (int x = 0; x < nw; x++) {
+            const int x0 = (int)((long)x * tw / nw);
+            int x1 = (int)((long)(x + 1) * tw / nw);
+            if (x1 <= x0) x1 = x0 + 1;
+            if (x1 > tw) x1 = tw;
+            uint64_t sr = 0, sg = 0, sb = 0, sw = 0;
+            unsigned ma = 0, first = 0;
+            for (int yy = y0; yy < y1; yy++)
+                for (int xx = x0; xx < x1; xx++) {
+                    const uint32_t v = px[(size_t)yy * (size_t)tw + (size_t)xx];
+                    const unsigned a = v >> 24;
+                    if (!first) first = v;
+                    if (a > ma) ma = a;
+                    if (a) {
+                        sr += (uint64_t)(v & 0xFFu) * a;
+                        sg += (uint64_t)((v >> 8) & 0xFFu) * a;
+                        sb += (uint64_t)((v >> 16) & 0xFFu) * a;
+                        sw += a;
+                    }
+                }
+            if (!sw) { sm[(size_t)y * nw + x] = first; continue; }
+            const unsigned r = (unsigned)((sr + sw / 2) / sw);
+            const unsigned g = (unsigned)((sg + sw / 2) / sw);
+            const unsigned b = (unsigned)((sb + sw / 2) / sw);
+            sm[(size_t)y * nw + x] = r | g << 8 | b << 16 | (uint32_t)ma << 24;
+        }
+    }
     free(px);
     *w = nw; *h = nh;
     return sm;
@@ -48,12 +81,17 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
     memcpy(m->idx, pm->idx, (size_t)pm->nt * 3 * sizeof(uint32_t));
     m->nv = pm->nv; m->nt = pm->nt;
     int ti = -1;
+    uint32_t mat_tex = 0xFFFFFFFFu;
     for (uint32_t s = 0; s < pm->nsec && ti < 0; s++) {
         const uint32_t mi = pm->sec[s].mat;
-        if (mi < pm->nmats && pm->mats[mi].tex >= 0) ti = pm->mats[mi].tex;
+        if (mi < pm->nmats && pm->mats[mi].tex >= 0) { ti = pm->mats[mi].tex; mat_tex = mi; }
     }
     for (uint32_t i = 0; i < pm->nmats && ti < 0; i++)
-        if (pm->mats[i].tex >= 0) ti = pm->mats[i].tex;
+        if (pm->mats[i].tex >= 0) { ti = pm->mats[i].tex; mat_tex = i; }
+    if (mat_tex < pm->nmats) {
+        m->atest_ref = (int)pm->mats[mat_tex].atest_ref;
+        m->blend = (int)pm->mats[mat_tex].blend;
+    }
     if (ti >= 0 && (uint32_t)ti < pm->ntex && pm->tex[ti].data && pm->tex[ti].w > 0 && pm->tex[ti].h > 0) {
         const p6m_tex *t = &pm->tex[ti];
         int tw = t->w, th = t->h;

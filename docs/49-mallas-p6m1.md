@@ -814,3 +814,32 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   enlaza el pelo por el mismo id y los carga antes que los mods heredados. Prueba de Adebayor:
   `assets/faces/1475.p6m`, `assets/hair/1475.p6m` (lineas 1475 borradas de los `map.txt` de mods).
   El balon sigue el mismo patron en `assets/balls/<nombre>.p6m` (`runtime/common/balls.c`).
+
+## Ajuste natural cara+cuello unificados, pelo en runtime y extraccion de pieza (18/12/2026)
+
+- **Defaults nuevos de `fmdl_cabeza.py` / `pes2021_a_p6m.py`**: `--down 16` (antes 8),
+  `--escala-xz 1.10` (antes 0.94), `ox=1.0`, `oz=5.0`. **Por defecto ya no se recorta el
+  cuello ni se deforma por vertices**: se usan la pieza 2 (cara) + pieza 0 completa
+  (cuello/pecho, 179 v, con el pecho que queda dentro de la camiseta) + cuero cabelludo
+  (malla 0 de `hair_high.fmdl`, textura de piel) + pelo con su forma original. El cuello de
+  PES 2021 tapa al del cuerpo PS2 al superponerse (comprobado con la pieza de cuello/pecho
+  del cuerpo en verde: con `sxz=1.10` desaparece por todo el frente; el resto queda bajo el
+  pelo/camisa). `--corte-nico` y `alinea_cuello_al_aro` quedan como modo legado opcional.
+- **Extraccion de la pieza analogada de nuestro cuerpo**: `tools/cara/pieza_cuerpo.py
+  CUERPO.p6m SALIDA.p6m --node 0x65 --cat 0 [--textura PNG --uv-normaliza]` extrae la pieza
+  de cuello/pecho del cuerpo PS2 (`tmp/shirt_tucked.p6m`: 45 v / 54 tri, bbox x ±40,4,
+  y 626,4..673,8, z -25,7..35,9) a un P6M simple texturizado; prueba real PASS y previa
+  `valderrama_comparativa_cuello_pecho.png` con PES 2021 (cara+cuello unidos) al lado.
+- **Pelo en runtime (`mesh.h|c`, `faces.c`)**: `pes6_mesh` guarda `atest_ref` y `blend` del
+  material P6M (antes se perdian y el pelo usaba 0x80=128 en vez del GEQUAL 64 de su
+  material, recortando mas de la mitad de los mechones). La reduccion 1024->512 de
+  `texture_cap` ahora es media de RGB ponderada por alfa + **alfa maximo** del bloque, en
+  vez de muestreo *nearest* que hacia desaparecer las hebras finas; el pelo usa
+  `atest_ref=64` y el cuero cabelludo sigue en la piel de la cara para tapar el cuello
+  trasero. Con `--down 16` y `sxz=1.10` el cuello de PES 2021 cubre el del cuerpo y no
+  quedan parches oscuros del cuello del jugador original.
+- **Modelos finales**: `tmp/val_cabeza.p6m` 6 316 v / 8 876 tri PASS 0 avisos; runtime
+  `assets/faces/1475.p6m` 2 366 v / 4 420 tri (piel a 1024->512 en runtime) y
+  `assets/hair/1475.p6m` 3 672 v / 4 182 tri con `atest_ref=64`, enlazados por id 1475.
+  Previas en Download: `valderrama_union_cuello.png` y
+  `valderrama_comparativa_cuello_pecho.png`.

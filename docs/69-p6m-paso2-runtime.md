@@ -532,3 +532,18 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   dia lluvia `(-10,-10,0)`, noche `(+5,+20,0)` en R,G,B (constante en los 16 colores). La
   modulacion GS es textura x color de vertice / 128 (la textura `0x2710` es 4-bit con alfa
   1.0); los colores de vertice de `V4-8` ya van horneados en el P6M.
+
+### Pelo: atest del material P6M y reduccion de textura que conserva alfa (18/12/2026)
+
+- `pes6_mesh` (`mesh.h`) incorpora `atest_ref` y `blend`; `fill_from_p6m` los lee del material
+  P6M cuyo `TEX` se usa (nuevo o via seccion) y `faces_mesh` los pasa a `pes6_ge_mesh` para
+  cara y pelo. Asi el pelo usa GEQUAL 64 (su material P6M) en lugar del umbral por defecto
+  0x80 que descartaba la mayoria de mechones.
+- `texture_cap` (1024->512) hace media de RGB ponderada por alfa y toma el **alfa maximo**
+  del bloque: conserva las hebras finas del pelo al pasar a 512; antes el muestreo nearest
+  dejaba el pelo semitransparente y apagado. El cuero cabelludo (malla 0 `fox_skin_mat`)
+  permanece en la piel de la cara para cubrir el cuello trasero.
+- Cara/pelo nativos actualizados en `assets/faces/1475.p6m` (2 366 v / 4 420 tri, incluye
+  pieza 0 completa cara+cuello+pecho y cuero cabelludo) y `assets/hair/1475.p6m` (3 672 v /
+  4 182 tri, `atest_ref=64`), enlazados por id 1475. Verificado en host con
+  `pes6_mesh_scan_native`+`pes6_mesh_scan`: face atest_ref=128, hair atest_ref=64, blend=0.

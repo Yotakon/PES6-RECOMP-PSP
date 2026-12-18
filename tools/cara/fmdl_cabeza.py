@@ -5,12 +5,14 @@ Importador por defecto PES 2021 -> P6M (para una carpeta de mod entera usar pes2
 Se usan los datos de PES 2021 tal cual vienen en el mod, sin anadir ojos sinteticos ni
 deformar la cara:
   - pieza 2 de face_high.fmdl: cara/cabeza (textura de piel, UVs originales)
-  - pieza 0 completa: cuello/pecho (179 v) + ovalo de la cuenca del ojo (58 v; es el que
-    tapa el hueco del ojo con la propia textura de PES 2021)
-  - el borde del corte de la piel (cara/pieza 0/cuero cabelludo) se alinea en 3D con el
-    aro del cuello del cuerpo (bucle de Nico Paz) con un ajuste suave que se desvanece
-    hacia arriba, de modo que todo el frente del cuello de la cara coincide con el del
-    cuerpo y no queda ni hueco ni escalon en la union (--sin-ajuste-cuello lo desactiva)
+  - pieza 0 completa: cuello/pecho (179 v, con el pecho que queda bajo la camiseta) +
+    ovalo de la cuenca del ojo (58 v; es el que tapa el hueco del ojo con la propia
+    textura de PES 2021). Cara y cuello/pecho van unificados con su forma original: por
+    defecto NO se recorta el cuello ni se deforma al aro del cuerpo; el cuello de PES 2021
+    se superpone al del cuerpo (el pecho queda dentro de la camiseta) y se ajusta solo con
+    la transformacion global (`--offset`, `--escala-xz`, `--down`), sin pliegues forzados.
+    El recorte por la curva de Nico (`--corte-nico`) y el ajuste radial al aro quedan como
+    opcion legada.
   - hair_high.fmdl, clasificado por el nombre de su material de instancia:
       * malla 0 (fox_skin_mat): cuero cabelludo con la textura de piel de la cara;
       * malla 1 (fox_hair_mat): pelo rizado con el atlas del pelo y alpha-test GEQUAL 64;
@@ -28,18 +30,18 @@ cara PSP/PES 6 (x delante, y abajo con menton +222 y coronilla -1320 -> escala Y
 Nico Paz PC sobre el hueso de la cabeza t1_16:
   y_cuerpo = (y - menton)*(1542/(coronilla-menton))/16 + (bind_y(t1_16) - 222/16) - down
   x_cuerpo =  (z/16)*sxz + ox
-  z_cuerpo = -(x/16)*sxz + oz    (sxz=0.94: grosor del cuello = aro del corte de Nico)
-El corte por defecto (--corte-nico) sigue la curva del borde inferior de la cara de Nico
-Paz, que es el aro del cuello del cuerpo (x +-25,75; y 665..673,76 segun z) prolongado
-hacia delante bajo la barbilla hasta y=657: se conserva y >= y_corte(z), de modo que la
-cara queda intacta y solo se recorta el cuello/pecho por debajo de esa forma. El corte replica el borde inferior de la cara de Nico Paz (el bucle de 10 vertices que
-coincide con el aro del cuello del cuerpo); no se estira ni se tapa nada. El pelo no se
-recorta salvo --corte-pelo.
+  z_cuerpo = -(x/16)*sxz + oz    (sxz=1.10: forma original del cuello/pecho, superpuesto al cuerpo)
+Por defecto la piel es la pieza 2 (cara) + pieza 0 completa (cuello y pecho) + cuero
+cabelludo, todas con su forma original; el cuello tapa al del cuerpo PS2 al superponerse y
+el pecho queda dentro de la camiseta. No hay recorte ni deformacion radial por defecto.
+`--corte-nico` (legado) recorta por la curva de Nico Paz y alinea el borde al aro del
+cuerpo; `--sin-ajuste-cuello` desactiva ese ajuste radial. El pelo no se recorta salvo
+--corte-pelo.
 
   fmdl_cabeza.py FACE_HIGH.fmdl HAIR_HIGH.fmdl SALIDA.p6m \\
       --piel cara.png --pelo-png pelo.png \\
-      [--cuerpo CUERPO.p6m] [--corte-y Y | --sin-corte] [--corte-pelo] \\
-      [--down 8|12] [--pelo-atest 64] [--offset x,y,z]
+      [--cuerpo CUERPO.p6m] [--corte-nico | --corte-y Y] [--corte-pelo] \\
+      [--down 16|8|12] [--pelo-atest 64] [--offset x,y,z]
 
   fmdl_cabeza.py ... --cuerpo tmp/shirt_tucked.p6m   # fusiona con cuerpo (SKEL/ANIM)
       y pondera la cabeza y el pelo al hueso t1_16 (128); anade materiales/texturas.
@@ -67,17 +69,16 @@ import p6m_lib as P6M  # noqa: E402
 CORTE_Z = (-9.679, 4.240, 20.721, 29.521)
 CORTE_Y = (664.976, 671.857, 673.776, 673.776)
 
-# Ajuste horizontal por defecto del mod de Valderrama: centra en x el borde del cuello,
-# lleva el borde delantero del corte al aro del cuello del cuerpo y reduce la escala
-# horizontal a 0.94 para que el grosor del cuello quede igual que el corte (aro de Nico
-# Paz: x +-25,76). Vale para --down 8 (por defecto) y --down 12.
+# Ajuste horizontal por defecto del mod de Valderrama: centra en x el cuello y lleva el
+# frente al cuerpo. Escala horizontal 1.10: conserva la forma original del cuello/pecho de
+# PES 2021 y lo superpone al cuello del cuerpo tapandolo entero por el frente (sin
+# encogerlo, recortarlo ni deformarlo por vertices).
 OX_DEF = 1.0
 OZ_DEF = 5.0
-SXZ_DEF = 0.94
-# Bajada de la cara para acercar el menton al cuello/cuello del cuerpo (el alineado PSP puro
-# deja demasiada distancia menton-cuello en este mod). Se elige con --down (por defecto 8;
-# el usuario puede escoger 8 o 12).
-DOWN_DEF = 8.0
+SXZ_DEF = 1.10
+# Bajada de la cara para acercar el menton al cuello/cuello del cuerpo. Se elige con
+# --down (por defecto 16; el usuario puede escoger 8, 12 o 16).
+DOWN_DEF = 16.0
 # Aro superior del cuello del cuerpo PS2/PES 6 (bucle de 10 vertices de Nico Paz, en el
 # espacio del cuerpo): borde de la abertura donde encaja la cabeza. El corte de la piel
 # de la cara se alinea con este aro para cerrar el cuello por todo el frente.
@@ -403,12 +404,14 @@ def main():
                          "alpha-test (por defecto 64; mas alto corta mas mechones)")
     ap.add_argument("--down", type=float, default=None,
                     help="bajada de la cara en unidades del cuerpo para acercar el menton al "
-                         "cuello (por defecto %.1f; p.ej. 8 o 12)" % DOWN_DEF)
+                         "cuello (por defecto %.1f; p.ej. 8, 12 o 16)" % DOWN_DEF)
+    ap.add_argument("--corte-nico", action="store_true",
+                    help="legado: recortar la piel por la curva de Nico y alinear el borde al aro del cuerpo")
     ap.add_argument("--corte-y", type=float, default=None,
-                    help="corte horizontal y >= Y en coordenadas del cuerpo (sustituye a la curva de Nico)")
+                    help="corte horizontal y >= Y en coordenadas del cuerpo (modo legado)")
     ap.add_argument("--sin-ajuste-cuello", action="store_true",
-                    help="no alinear el borde del corte de la piel con el aro del cuello del cuerpo")
-    ap.add_argument("--sin-corte", action="store_true", help="no recortar (cabeza completa con busto)")
+                    help="con --corte-nico: no alinear el borde del corte con el aro del cuerpo")
+    ap.add_argument("--sin-corte", action="store_true", help="compatibilidad: el modo normal ya no recorta")
     ap.add_argument("--corte-pelo", action="store_true", help="aplicar el corte tambien al pelo")
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza (opcional)")
     ap.add_argument("--hueso", default="t1_16", help="hueso de la cabeza en el SKEL del cuerpo (t1_16)")
@@ -517,7 +520,7 @@ def main():
                       -P[:, 0] / 16.0 * sxz + oz]
 
     corte_curva = None
-    if not a.sin_corte and a.corte_y is None:
+    if a.corte_nico and a.corte_y is None:
         corte_curva = lambda P: P[:, 1] - y_corte_nico(P[:, 2])
 
     todas = []
@@ -536,7 +539,7 @@ def main():
         if tipo == "oclusion":            # UVs originales -1..0 -> 0..1
             U = np.asarray(U, float) + np.array([1.0, 0.0])
         recortable = (tipo == "piel") or (tipo == "pelo" and a.corte_pelo)
-        if not a.sin_corte and a.corte_y is None and recortable:
+        if a.corte_nico and a.corte_y is None and recortable:
             Q, U, J, fuera = recorta(Q, U, J, corte=corte_curva)
             if fuera:
                 print("%s: %d triangulos fuera (corte de Nico)" % (nombre, fuera))
@@ -547,8 +550,8 @@ def main():
         Q, U, J = compacta(Q, U, J)
         todas.append([nombre, Q, U, J, tipo])
 
-    # borde del corte de la piel alineado con el aro del cuello del cuerpo (todo el frente)
-    if (not a.sin_corte and a.corte_y is None and not a.sin_ajuste_cuello):
+    # solo en el modo legado --corte-nico: borde del corte alineado con el aro del cuerpo
+    if a.corte_nico and a.corte_y is None and not a.sin_ajuste_cuello:
         alinea_cuello_al_aro(todas)
 
     # las caras de piel deben mirar hacia fuera del centro de la cabeza
@@ -694,7 +697,7 @@ def main():
         len(model["materials"]), len(model["textures"]), len(blob)))
     print("  ajuste: sy %.6f (alinea PSP %.4f)  down %.1f  sxz %.3f  offset (%.3f, %.3f, %.3f)  corte: %s  hueso: %s" % (
         sy, s_alinea, down, sxz, ox, oy, oz,
-        "no" if a.sin_corte else ("y=%.1f" % a.corte_y if a.corte_y is not None else "curva Nico"),
+        ("y=%.1f" % a.corte_y) if a.corte_y is not None else ("curva Nico" if a.corte_nico else "no (pieza completa)"),
         a.hueso if body is not None else "-"))
 
 

@@ -707,7 +707,9 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
     g.px = px; g.tw = tw; g.th = th;
-    g.alpha = m->alpha; g.hair = NULL; g.morph = m->morph; memcpy(g.part, m->part, sizeof g.part);
+    g.alpha = m->alpha; g.atest_ref = m->atest_ref; g.blend = m->blend;
+    g.line_layer = g.ground_decal = g.bilinear = g.sky = g.ad_anim = 0;
+    g.hair = NULL; g.morph = m->morph; memcpy(g.part, m->part, sizeof g.part);
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
     if (m->hair && pelo) {                /* el pelo del mismo jugador, con su atlas */
@@ -715,7 +717,9 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
         const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
         if (!hpx) return &g;
         gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
-        gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh; gh.alpha = 1; gh.hair = NULL;
+        gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh;
+        gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
+        gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0; gh.hair = NULL;
         g.hair = &gh;
     }
     return &g;
