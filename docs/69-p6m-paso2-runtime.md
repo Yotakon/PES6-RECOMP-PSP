@@ -586,3 +586,14 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `assets/hair/1475.p6m` (3672 v / 4182 tri), `assets/mouth/1475.p6m` (325 v / 530 tri /
   9 morphs, textura 512x512). Host `test_mesh_morph`: cara max 132.94, boca max 74.03,
   `mouth` enlazado. Pendiente: APK con el runtime nuevo y prueba en juego.
+
+### Ojos comunes: assets/eyes/<id>.p6m (18/12/2026)
+
+- `mesh.c` escanea `<root>/assets/eyes/<id>.p6m` (kind 3 -> `is_eyes`) y lo enlaza a la cara
+  del mismo id con `same_root("/faces/","/eyes/")`; `pes6_mesh_for_player`, pelo y boca
+  excluyen `is_eyes`. `faces.c` encadena un cuarto `pes6_ge_mesh gy` detras de boca/pelo con
+  su textura (`eye_sclera_bsm`, 256x256) y sus morphs (0 en eye_new). `ge.c` ya dibuja la
+  cadena recursivamente con la misma matriz y pesos de gestos.
+- Assets instalados: `assets/eyes/1475.p6m` (386 v / 736 tri, 1 textura 256x256, material
+  ojos) junto a `faces/1475.p6m`, `mouth/1475.p6m`, `hair/1475.p6m`. Host: `eyes` enlazado,
+  `morph=NO`; previa con ojos+ dientes en `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.

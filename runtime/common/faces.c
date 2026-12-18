@@ -702,7 +702,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     static int log = -1;
     if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
     if (log) fprintf(stderr, "[mesh] dibuja jugador %d (%u v, %u tris) escena %u\n", F.current, m->nv, m->nt, sc);
-    static pes6_ge_mesh g, gh, gm;
+    static pes6_ge_mesh g, gh, gm, gy;
     int tw = 0, th = 0;
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
@@ -710,6 +710,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     g.alpha = m->alpha; g.atest_ref = m->atest_ref; g.blend = m->blend;
     g.line_layer = g.ground_decal = g.bilinear = g.sky = g.ad_anim = 0;
     g.hair = NULL; g.morph = m->morph; memcpy(g.part, m->part, sizeof g.part);
+    const pes6_ge_mesh **tail = &g.hair;
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
     if (m->hair && pelo) {                /* el pelo del mismo jugador, con su atlas */
@@ -720,10 +721,10 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh;
             gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
             gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0; gh.hair = NULL;
-            g.hair = &gh;
+            *tail = &gh; tail = &gh.hair;
         }
     }
-    if (m->mouth) {                       /* dientes/boca interior: va en la cadena de g.hair */
+    if (m->mouth) {                       /* dientes/boca interior, con su textura y morphs */
         int mw2 = 0, mh2 = 0;
         const uint32_t *mpx = pes6_mesh_texture(m->mouth, &mw2, &mh2);
         if (mpx) {
@@ -734,9 +735,24 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             gm.alpha = m->mouth->alpha; gm.atest_ref = m->mouth->atest_ref;
             gm.blend = m->mouth->blend;
             gm.hair = NULL;
-            if (g.hair == &gh) gh.hair = &gm; else g.hair = &gm;
+            *tail = &gm; tail = &gm.hair;
         }
     }
+    if (m->eyes) {                        /* globos oculares comunes, con eye_sclera */
+        int ew = 0, eh = 0;
+        const uint32_t *epx = pes6_mesh_texture(m->eyes, &ew, &eh);
+        if (epx) {
+            memset(&gy, 0, sizeof gy);
+            gy.v = m->eyes->v; gy.nv = m->eyes->nv;
+            gy.idx = m->eyes->idx; gy.nt = m->eyes->nt;
+            gy.morph = m->eyes->morph; gy.px = epx; gy.tw = ew; gy.th = eh;
+            gy.alpha = m->eyes->alpha; gy.atest_ref = m->eyes->atest_ref;
+            gy.blend = m->eyes->blend;
+            gy.hair = NULL;
+            *tail = &gy;
+        }
+    }
+    (void)tail;
     return &g;
 }
 

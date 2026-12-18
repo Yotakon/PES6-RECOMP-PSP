@@ -22,6 +22,8 @@ deformar la cara:
       * mallas 2/3 (fox_goggle_frame_mat): anillo/choker del cuello (plantilla de gafas
         reutilizada por el mod); se eliminan, no se importan.
     Se descartan tambien los triangulos de area nula de plantilla (tarjetas muertas).
+    --ojos-fmdl eye_new.fmdl --ojos-png eye_sclera.png anade los globos oculares comunes
+    tal cual (misma transformacion que la cara, mismas UVs, sin deformar).
     --oral oral.fmdl --oral-png oral_bsm.png anade los dientes/boca interior con su textura
     y sus pesos (dientes superiores sk_head, inferiores skf_jaw); sus vertices reciben
     tambien los 15 gestos para que se muevan con la mandibula.
@@ -430,6 +432,9 @@ def main():
     ap.add_argument("--oral", help="oral.fmdl (dientes/boca interior PES 2021)")
     ap.add_argument("--oral-png", help="PNG de oral_bsm.ftex (512x512 DXT1) para --oral")
     ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl aunque exista")
+    ap.add_argument("--ojos-fmdl", help="eye_new.fmdl / eye.fmdl comun (globos oculares PES 2021)")
+    ap.add_argument("--ojos-png", help="PNG de eye_sclera_bsm.ftex para --ojos-fmdl")
+    ap.add_argument("--sin-ojos", action="store_true", help="no incluir globos oculares")
     ap.add_argument("--sin-morphs", action="store_true",
                     help="no hornear los 15 gestos del juego (boca/ojos/cejas) desde el rig del FMDL")
     ap.add_argument("--morph-tabla", help="JSON de gestos PES 6 a usar (por defecto gestos_pes6.json)")
@@ -500,6 +505,14 @@ def main():
                     Wo[:, bnames0.index(b["name"])] = rob_w[0][:, j]
             pesos_pza["oral"] = (Wo, None)
         print("oral: oral.fmdl (%d v, %d tri) dientes/boca interior" % (len(Po), len(Io)))
+
+    if a.ojos_fmdl and a.ojos_png and not a.sin_ojos:
+        E = F.fmdl(a.ojos_fmdl)
+        Pe = F.transforma(E[0][0]); Ue = np.asarray(E[0][1], float)
+        Ie = np.asarray(E[0][2], np.uint32)
+        piezas.append(["ojos", Pe, Ue, Ie, "ojos"])
+        print("ojos: %s (%d v, %d tri) globos oculares comunes" % (
+            os.path.basename(a.ojos_fmdl), len(Pe), len(Ie)))
 
     if not a.sin_detalles:
         # eyeline (piezas 1 y 3): linea humeda de los parpados; su material original usa un
@@ -660,6 +673,14 @@ def main():
         add_mat("oral", tex_base + len(textures) - 1, atest=0, blend=0)
         print("oral: textura %dx%d (dientes/boca interior)" % (oralim.width, oralim.height))
 
+    if any(p[4] == "ojos" for p in todas):
+        ojim = Image.open(a.ojos_png).convert("RGBA")
+        if max(ojim.size) > 1024:
+            ojim = ojim.resize((1024, 1024), Image.LANCZOS)
+        textures.append(dict(w=ojim.width, h=ojim.height, rgba=ojim.tobytes()))
+        add_mat("ojos", tex_base + len(textures) - 1, atest=0, blend=0)
+        print("ojos: textura %dx%d (eye_sclera)" % (ojim.width, ojim.height))
+
     hay_pelo = any(p[4] == "pelo" for p in todas)
     if hay_pelo:
         if a.pelo_png:
@@ -772,8 +793,8 @@ def main():
         return chans, len(Wt)
 
     nmat0 = len(body.get("materials", [])) if body is not None else 0
-    nodos = {"piel": 0x9001, "oral": 0x9006, "pelo": 0x9002, "pestanas": 0x9003,
-             "eyeline": 0x9004, "oclusion": 0x9005}
+    nodos = {"piel": 0x9001, "oral": 0x9006, "ojos": 0x9007, "pelo": 0x9002,
+             "pestanas": 0x9003, "eyeline": 0x9004, "oclusion": 0x9005}
     bloques = []
     for tipo, node in nodos.items():
         if tipo not in mat_local:

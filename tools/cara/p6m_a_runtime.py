@@ -26,7 +26,7 @@ un solo material: se omiten (aviso).
 Uso tipico:
   python3 tools/cara/pes2021_a_p6m.py MOD tmp/val_cabeza.p6m
   python3 tools/cara/p6m_a_runtime.py tmp/val_cabeza.p6m tmp/valderrama.p6m tmp/valderrama_pelo.p6m
-  # con --boca: tmp/valderrama_boca.p6m (dientes/boca interior si la entrada trae oral)
+  # con --boca y --ojos: tmp/valderrama_boca.p6m (dientes) y tmp/valderrama_ojos.p6m
   cp tmp/valderrama.p6m     /storage/emulated/0/PES6Recomp/mods/faces/valderrama.p6m
   cp tmp/valderrama_pelo.p6m /storage/emulated/0/PES6Recomp/mods/hair/valderrama.p6m
   # faces/map.txt: Adebayor,"valderrama.p6m"
@@ -79,6 +79,9 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y):
             sel.append(s)
         elif nombre in ("boca", "oral") and (mn in ("oral", "boca", "teeth") or
                                               "oral" in mn or "teeth" in mn):
+            sel.append(s)
+        elif nombre == "ojos" and (mn in ("ojos", "eyes", "eye") or
+                                    ("eye" in mn and "eyeline" not in mn and "eyelash" not in mn)):
             sel.append(s)
         elif nombre == "pelo" and (mn in ("pelo", "hair") or "hair" in mn):
             sel.append(s)
@@ -161,13 +164,17 @@ def main():
     ap.add_argument("--bind-y", type=float, default=BIND_Y_DEF,
                     help="traslacion Y del hueso de la cabeza t1_16 en el cuerpo (por defecto %.3f)" % BIND_Y_DEF)
     ap.add_argument("--boca", help="salida P6M de dientes/boca interior (si hay material oral)")
+    ap.add_argument("--ojos", help="salida P6M de globos oculares (si hay material ojos/eye)")
     ap.add_argument("--sin-pelo", action="store_true", help="no escribir el P6M de pelo")
     a = ap.parse_args()
     m = P6M.read_p6m_file(a.entrada)
     otros = []
     for x in m.get("materials", []):
         nm = str(x.get("name", "")).lower()
-        if nm not in ("cara", "piel", "pelo", "oral", "boca", "teeth") and "skin" not in nm and "hair" not in nm and "oral" not in nm and "teeth" not in nm:
+        apoyado = (nm in ("cara", "piel", "pelo", "oral", "boca", "teeth", "ojos", "eyes", "eye")
+                   or "skin" in nm or "hair" in nm or "oral" in nm or "teeth" in nm
+                   or ("eye" in nm and nm not in ("eyeline",)))
+        if not apoyado:
             otros.append(str(x.get("name", "")))
     if otros:
         print("aviso: se omiten las piezas de un solo material no soportadas por el runtime: %s" %
@@ -181,6 +188,11 @@ def main():
     elif any(str(x.get("name", "")).lower() in ("oral", "boca", "teeth") for x in m.get("materials", [])):
         print("aviso: la entrada trae material oral; pasa --boca SALIDA.p6m para escribir los dientes",
               file=sys.stderr)
+    if a.ojos:
+        if exporta_p6m(m, "ojos", a.ojos, 0x9007, src, a.bind_y) is None:
+            sys.exit("no encuentro secciones de ojos (material ojos/eye) en %s" % a.entrada)
+    elif any(str(x.get("name", "")).lower() in ("ojos", "eyes", "eye") for x in m.get("materials", [])):
+        print("aviso: la entrada trae material ojos; pasa --ojos SALIDA.p6m", file=sys.stderr)
     if not a.sin_pelo and exporta_p6m(m, "pelo", a.pelo, 0x9002, src, a.bind_y) is None:
         print("aviso: no hay secciones de pelo en %s" % a.entrada, file=sys.stderr)
 

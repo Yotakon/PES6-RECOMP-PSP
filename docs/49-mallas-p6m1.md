@@ -1016,3 +1016,26 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   nuestro P6M recibe los 15 pesos de `model_morph` para boca/parpados/cejas. Para ojos
   movibles reales habria que importar `eye_new.fmdl` con `skf_eye_l/r` y las texturas
   comunes `cm_eyes0_def_bsm`/`eye_color_sub_*` de dt00.
+
+## Ojos comunes movibles (eye_new.fmdl) con eye_sclera del mod (18/12/2026)
+
+- **Origen:** `dt00_x64.cpk` -> `common_package.fpk` -> `eye_new.fmdl` (extraido con
+  `tools/pes2021_fpk.py`, probado tambien con face.fpk de Valderrama/Maradona). Es 1 malla de
+  386 v / 736 tri, material `eye_mat`, huesos `skf_eye_l`/`skf_eye_r` (peso 1.0 cada ojo), con
+  sus posiciones en el mismo espacio crudo PES2021 que `face_high.fmdl`; no se deforma ni se
+  re-mapean UVs: se transforma igual que la cara. Textura: la del mod,
+  `sourceimages/#windx11/eye_sclera_bsm.ftex` (BC7 256x256; mismo layout que
+  `cm_eyes0_def_bsm.ftex` comune de dt00).
+- **Importacion:** `pes2021_a_p6m.py --ojos-fmdl eye_new.fmdl` (busca
+  `eye_sclera_bsm.ftex` o `--ojos-ftex/--ojos-png`, `--sin-ojos`); `fmdl_cabeza.py
+  --ojos-fmdl --ojos-png` anade la pieza `ojos` (material `ojos`, textura 256x256, nodo
+  0x9007). `tmp/val_cabeza.p6m`: 7 027 v / 10 142 tri, 7 materiales, 6 texturas, 15 morphs
+  PASS full. `p6m_a_runtime.py --ojos` saca `tmp/valderrama_runtime_ojos.p6m`: 386 v / 736
+  tri, 1 textura 256x256, 0 morphs (los 15 gestos de PES 6 no mueven el globo ocular; los
+  parpados si cierran/tapan con G8 y gestos 9-13).
+- **Runtime:** `mesh.h|c` anaden `is_eyes`/`eyes` y escanean/enlazan `assets/eyes/<id>.p6m`
+  con la cara; `faces.c` encadena cara -> pelo -> boca -> ojos (`g.hair` recursivo de ge.c)
+  con la textura propia de cada uno. Instalado en
+  `/storage/emulated/0/PES6Recomp/assets/eyes/1475.p6m`; host (`test_mesh_morph`) enlaza
+  `face`, `hair`, `mouth` y `eyes` (386 v / 736 tri). Previa actualizada:
+  `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`. Hace falta APK nueva.

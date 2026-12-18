@@ -27,7 +27,9 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     64 y las mallas 2/3 del anillo/choker amarillo-rosa se eliminan);
   - material del pelo con alpha-test GEQUAL 64 (--pelo-atest N para cambiarlo);
   - oral.fmdl (dientes/boca interior) con oral_bsm.ftex (DXT1) si existen (--oral-ftex/--oral-png,
-    --sin-oral para quitarlo); se exporta a parte con p6m_a_runtime.py --boca.
+    --sin-oral para quitarlo); se exporta a parte con p6m_a_runtime.py --boca;
+  - ojos comunes eye_new.fmdl/eye.fmdl con eye_sclera_bsm.ftex (--ojos-fmdl/--ojos-ftex/--ojos-png,
+    --sin-ojos); se exportan con p6m_a_runtime.py --ojos.
 
 Las opciones de abajo se pasan tal cual a fmdl_cabeza.py. Si solo se quiere un trozo
 (p.ej. cabeza sin pelo o sin recortar), para eso siguen estando fmdl_face.py /
@@ -91,6 +93,10 @@ def main():
     ap.add_argument("--pelo-png", help="PNG de pelo ya decodificado")
     ap.add_argument("--oclusion-ftex", help="eye_occlusion_alp.ftex explicito")
     ap.add_argument("--oclusion-png", help="PNG de oclusion del ojo ya decodificado")
+    ap.add_argument("--ojos-fmdl", help="eye_new.fmdl / eye.fmdl comun (globos oculares)")
+    ap.add_argument("--ojos-ftex", help="eye_sclera_bsm.ftex explicito")
+    ap.add_argument("--ojos-png", help="PNG de ojos ya decodificado")
+    ap.add_argument("--sin-ojos", action="store_true", help="no incluir globos oculares")
     ap.add_argument("--oral-fmdl", help="oral.fmdl explicito (dientes/boca interior)")
     ap.add_argument("--oral-ftex", help="oral_bsm.ftex explicito")
     ap.add_argument("--oral-png", help="PNG de dientes ya decodificado")
@@ -126,11 +132,14 @@ def main():
     if not hair and not a.sin_pelo:
         print("aviso: no hay hair_high.fmdl; se importa sin pelo", file=sys.stderr)
     oral = None if a.sin_oral else (a.oral_fmdl or busca(a.mod, "oral.fmdl"))
+    ojos = None if a.sin_ojos else (a.ojos_fmdl or busca(a.mod, "eye_new.fmdl"))
     print("face: %s" % face)
     if hair:
         print("hair: %s" % hair)
     if oral:
         print("oral: %s" % oral)
+    if ojos:
+        print("ojos: %s" % ojos)
 
     with tempfile.TemporaryDirectory(prefix="pes2021_p6m_") as tmp:
         piel_png = a.piel_png
@@ -163,9 +172,20 @@ def main():
             else:
                 print("aviso: oral.fmdl sin oral_bsm.ftex; no se anaden dientes (usa --oral-ftex/--oral-png)",
                       file=sys.stderr)
+        ojos_png = a.ojos_png
+        if ojos and not ojos_png:
+            ftex = a.ojos_ftex or busca(a.mod, "eye_sclera_bsm.ftex")
+            if ftex:
+                ojos_png = os.path.join(tmp, "ojos.png")
+                decodifica(ftex, ojos_png)
+            else:
+                print("aviso: sin eye_sclera_bsm.ftex para los ojos (usa --ojos-ftex/--ojos-png)",
+                      file=sys.stderr)
         argv = ["fmdl_cabeza.py", face, hair or "-", a.salida, "--piel", piel_png]
         if oral and oral_png:
             argv += ["--oral", oral, "--oral-png", oral_png]
+        if ojos and ojos_png:
+            argv += ["--ojos-fmdl", ojos, "--ojos-png", ojos_png]
         if pelo_png:
             argv += ["--pelo-png", pelo_png]
         if ocl_png:
