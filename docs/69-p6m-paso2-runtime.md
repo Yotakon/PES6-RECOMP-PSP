@@ -395,3 +395,17 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   pone la paleta RGBA a blanco uniforme `(220,220,220)` conservando el alfa (entradas con
   alfa 0 a negro). El resto de texturas conservadas (0x2716 modelos 24/25, 0x274e, 0x2750,
   0x27d8) no cambian.
+
+## Camara en el extremo de la cancha: modelos 24/25 de la PSP (18/12)
+
+- **Sintoma:** en el video `screen-20261218-041008.mp4`, al llevar la camara al extremo/corner
+  de la cancha aparece un panel/estructura gris del estadio por defecto de la PSP, ademas
+  de la valla de fondo negra (sin texturas promocionales) y la red azul/blanca.
+- **Causa:** el 9583 minimo conservaba los modelos 24/25 del bloque 2 y la textura `0x2716`
+  (bloque 0 slot 6) creyendolos redes/banderines. Son dos paneles grises (8 vertices cada
+  uno, VERTEXTYPE 0x19E, UV 0.75..1.0 x 0.0..0.25 de `0x2716`) en las esquinas
+  (`x=-3143.9,z=-1433..-2150` y `x=2359..3174,z=2118.4`) del estadio PSP; la red y el
+  banderin los dibuja el codigo del juego con `0x274f`/`0x2750`.
+- **Arreglo (`stadiums.c` `serve_minimal`):** bloques 0 y 2 vacios (`make_empty_sub`); se
+  eliminan los modelos 24/25 y `0x2716`. Se conserva solo el bloque 1 con 42..44 y 58
+  (`0x274e`, `0x274f` red pasada a blanco uniforme 220, `0x2750` banderin, `0x27d8`).
