@@ -977,3 +977,28 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   conversion mencionan `oral_win32.model`/`mouthHi.mtl`); no hay un `oral_bsm.ftex` comun
   como en 2018-2021. Sirven como textura DDS de boca/ojos de PES 2016, pero no son
   directamente compatibles con el FMDL/UVs de `oral.fmdl` de PES 2021.
+
+## Dientes/boca interior (oral.fmdl) con textura de dt00 (18/12/2026)
+
+- **dt00_x64.cpk del usuario:** nuevo `tools/pes2021_cpk.py` (cabecera/`--help`; UTF cifrada
+  XOR de cpktools) lista y extrae el CPK real: 556 ficheros, `oral_bsm.ftex` en
+  `off=0x1956800` (77 648 B) mas `oral_nrm/srm/trm.ftex`; probado tambien con
+  `common_package.fpk` y las texturas comunes de ojo (`cm_eyes0_def_bsm`, `eye_color_sub_*`).
+- **FTEX formato 2 = DXT1/BC1:** `tools/cara/ftex_png.py` ya lo decodifica (cadena de mips de
+  menor a mayor; mip base = ultimos w*h/2 bytes, p. ej. `oral_bsm.ftex` 512x512 -> PNG de
+  dientes/lengua correcto). Antes solo soportaba formato 4 (DXT5) y 11 (BC7).
+- **Importacion:** `pes2021_a_p6m.py` busca `oral.fmdl` y `oral_bsm.ftex` (o `--oral-fmdl`,
+  `--oral-ftex`, `--oral-png`, `--sin-oral`); `fmdl_cabeza.py --oral --oral-png` anade la
+  malla oral (325 v / 530 tri, material `oral`, textura 512x512, nodo 0x9006) con sus pesos
+  (`sk_head` dientes superiores, `skf_jaw` inferiores/lengua) y sus morphs (9 gestos con
+  huesos activos, p. ej. max 74.03 u en boca). `val_cabeza.p6m`: 6 641 v / 9 406 tri /
+  6 materiales / 5 texturas / 15 morphs PASS full. Previa actualizada:
+  `/storage/emulated/0/Download/valderrama_gestos_pes2021.png` (G0/G1/G2/G4/G14 abren la
+  boca con dientes reales, G8 cierra ojos).
+- **Runtime:** `p6m_a_runtime.py --boca SALIDA` extrae los dientes a P6M simple (325 v /
+  530 tri, 1 textura 512x512, 9 morphs PASS); se instala en
+  `/storage/emulated/0/PES6Recomp/assets/mouth/1475.p6m`. `runtime/common/mesh.h|c` anade
+  `pes6_mesh.mouth` y escanea/enlaza `assets/mouth/<id>.p6m` con la cara del mismo id;
+  `faces.c` lo encadena tras pelo/cara (`gh.hair`/`g.hair`) con su textura y morphs (prueba
+  host: cara `morph=yes max=132.94`, boca `morph=yes max=74.03`, enlazada). Hace falta APK
+  nueva por el cambio de runtime.

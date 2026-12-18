@@ -702,7 +702,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     static int log = -1;
     if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
     if (log) fprintf(stderr, "[mesh] dibuja jugador %d (%u v, %u tris) escena %u\n", F.current, m->nv, m->nt, sc);
-    static pes6_ge_mesh g, gh;
+    static pes6_ge_mesh g, gh, gm;
     int tw = 0, th = 0;
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
@@ -715,12 +715,27 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     if (m->hair && pelo) {                /* el pelo del mismo jugador, con su atlas */
         int hw = 0, hh = 0;
         const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
-        if (!hpx) return &g;
-        gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
-        gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh;
-        gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
-        gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0; gh.hair = NULL;
-        g.hair = &gh;
+        if (hpx) {
+            gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
+            gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh;
+            gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
+            gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0; gh.hair = NULL;
+            g.hair = &gh;
+        }
+    }
+    if (m->mouth) {                       /* dientes/boca interior: va en la cadena de g.hair */
+        int mw2 = 0, mh2 = 0;
+        const uint32_t *mpx = pes6_mesh_texture(m->mouth, &mw2, &mh2);
+        if (mpx) {
+            memset(&gm, 0, sizeof gm);
+            gm.v = m->mouth->v; gm.nv = m->mouth->nv;
+            gm.idx = m->mouth->idx; gm.nt = m->mouth->nt;
+            gm.morph = m->mouth->morph; gm.px = mpx; gm.tw = mw2; gm.th = mh2;
+            gm.alpha = m->mouth->alpha; gm.atest_ref = m->mouth->atest_ref;
+            gm.blend = m->mouth->blend;
+            gm.hair = NULL;
+            if (g.hair == &gh) gh.hair = &gm; else g.hair = &gm;
+        }
     }
     return &g;
 }

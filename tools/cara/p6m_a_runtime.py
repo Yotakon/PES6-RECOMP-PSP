@@ -26,6 +26,7 @@ un solo material: se omiten (aviso).
 Uso tipico:
   python3 tools/cara/pes2021_a_p6m.py MOD tmp/val_cabeza.p6m
   python3 tools/cara/p6m_a_runtime.py tmp/val_cabeza.p6m tmp/valderrama.p6m tmp/valderrama_pelo.p6m
+  # con --boca: tmp/valderrama_boca.p6m (dientes/boca interior si la entrada trae oral)
   cp tmp/valderrama.p6m     /storage/emulated/0/PES6Recomp/mods/faces/valderrama.p6m
   cp tmp/valderrama_pelo.p6m /storage/emulated/0/PES6Recomp/mods/hair/valderrama.p6m
   # faces/map.txt: Adebayor,"valderrama.p6m"
@@ -76,6 +77,9 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y):
         mn = str(mats[mi].get("name", "")).lower()
         if nombre == "cara" and (mn in ("cara", "piel") or "skin" in mn):
             sel.append(s)
+        elif nombre in ("boca", "oral") and (mn in ("oral", "boca", "teeth") or
+                                              "oral" in mn or "teeth" in mn):
+            sel.append(s)
         elif nombre == "pelo" and (mn in ("pelo", "hair") or "hair" in mn):
             sel.append(s)
     if not sel:
@@ -112,7 +116,7 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y):
     # morphs: los canales gesture_* del P6M de entrada se filtran a los vertices de esta
     # cara/pelo y sus deltas pasan de espacio del cuerpo al de la cara del juego.
     morphs_out = []
-    if nombre == "cara" and m.get("morphs"):
+    if m.get("morphs"):
         for c in m["morphs"]:
             vi = c.get("vidx", []) or []
             dv = np.asarray(c.get("dv", []), float).reshape(-1, 3)
@@ -156,13 +160,14 @@ def main():
     ap.add_argument("pelo", help="salida P6M de pelo para hair/")
     ap.add_argument("--bind-y", type=float, default=BIND_Y_DEF,
                     help="traslacion Y del hueso de la cabeza t1_16 en el cuerpo (por defecto %.3f)" % BIND_Y_DEF)
+    ap.add_argument("--boca", help="salida P6M de dientes/boca interior (si hay material oral)")
     ap.add_argument("--sin-pelo", action="store_true", help="no escribir el P6M de pelo")
     a = ap.parse_args()
     m = P6M.read_p6m_file(a.entrada)
     otros = []
     for x in m.get("materials", []):
         nm = str(x.get("name", "")).lower()
-        if nm not in ("cara", "piel", "pelo") and "skin" not in nm and "hair" not in nm:
+        if nm not in ("cara", "piel", "pelo", "oral", "boca", "teeth") and "skin" not in nm and "hair" not in nm and "oral" not in nm and "teeth" not in nm:
             otros.append(str(x.get("name", "")))
     if otros:
         print("aviso: se omiten las piezas de un solo material no soportadas por el runtime: %s" %
@@ -170,6 +175,12 @@ def main():
     src = str(m.get("source", os.path.basename(a.entrada)))
     if exporta_p6m(m, "cara", a.cara, 0x9001, src, a.bind_y) is None:
         sys.exit("no encuentro secciones de piel (material cara/piel) en %s" % a.entrada)
+    if a.boca:
+        if exporta_p6m(m, "boca", a.boca, 0x9006, src, a.bind_y) is None:
+            sys.exit("no encuentro secciones de boca/oral (material oral) en %s" % a.entrada)
+    elif any(str(x.get("name", "")).lower() in ("oral", "boca", "teeth") for x in m.get("materials", [])):
+        print("aviso: la entrada trae material oral; pasa --boca SALIDA.p6m para escribir los dientes",
+              file=sys.stderr)
     if not a.sin_pelo and exporta_p6m(m, "pelo", a.pelo, 0x9002, src, a.bind_y) is None:
         print("aviso: no hay secciones de pelo en %s" % a.entrada, file=sys.stderr)
 

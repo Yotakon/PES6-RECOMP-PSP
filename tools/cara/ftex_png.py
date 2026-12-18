@@ -3,6 +3,9 @@
 
 El FTEX es un contenedor con cabecera de 0x40 B. En ella, u32 en 0x08 = (ancho<<16)|formato
 y u32 en 0x0C (16 bits bajos) = alto. Formatos medidos en el mod de Valderrama:
+  - formato 2  (DXT1/BC1): flujos zlib de la cadena de mips en orden de menor a mayor
+    (p. ej. oral_bsm.ftex 512x512: 512+2048+8192+32768+131072 B); el mip base son los
+    ultimos w*h/2 bytes.
   - formato 4  (DXT5/BC3): pixeles en bloques zlib de 16 384 B; cada bloque es un tile
     128x128 en DXT5. El numero de bloques es la cadena de mips (64+16+4+1 para 1024x1024,
     16+4+1 para 512x512...). El mip base son los ultimos bloques del fichero.
@@ -62,6 +65,16 @@ def bloques_dxt5(d):
     return [b for n, b, _ in flujos_zlib(d) if n == 16384]
 
 
+def dds_dxt1(w, h, datos):
+    """Contenedor DDS DXT1 minimo para que Pillow decodifique el mip."""
+    hdr = (b"DDS " + struct.pack("<I", 124) + struct.pack("<I", 0x81007) +
+           struct.pack("<II", h, w) + struct.pack("<I", 0) + struct.pack("<I", 0) +
+           struct.pack("<I", 1) + b"\0" * 44)
+    pf = struct.pack("<I", 32) + struct.pack("<I", 4) + b"DXT1" + b"\0" * 20
+    caps = struct.pack("<I", 0x1000) + b"\0" * 16
+    return hdr + pf + caps + datos
+
+
 def dds_dxt5(w, h, datos):
     """Contenedor DDS DXT5 minimo para que Pillow decodifique el tile."""
     hdr = (b"DDS " + struct.pack("<I", 124) + struct.pack("<I", 0x81007) +
@@ -90,6 +103,49 @@ def tamano_base(n):
         if total == n:
             return base
     return None
+
+
+def decodifica_dxt1(d, w, h, mip):
+    """Mip `mip` de un FTEX DXT1 (formato 2): la cadena viene de menor a mayor."""
+    if mip < 0:
+        sys.exit("mip negativo")
+    mw, mh = w, h
+    sizes = []
+    while mw >= 4 and mh >= 4:
+        sizes.append((mw // 4) * (mh // 4) * 8)
+        if mw == 4 or mh == 4:
+            break
+        mw = max(4, mw // 2); mh = max(4, mh // 2)
+    # los FTEX de PES 2021 comunes paran en mips de 32x32 (oral_bsm 512: 5 mips)
+    raw = b"".join(b for _n, b, _p in flujos_zlib(d))
+    base = (w // 4) * (h // 4) * 8
+    if len(raw) < base or (len(raw) - base) % 1:
+        sys.exit("DXT1 inesperado: %d B para %dx%d" % (len(raw), w, h))
+    # la cadena almacenada es el final de la lista de mips (hasta 32x32)
+    mw, mh = w >> mip, h >> mip
+    if mw < 4 or mh < 4 or mw % 4 or mh % 4:
+        sys.exit("mip %d de %dx%d no es multiplo de 4 para DXT1" % (mip, w, h))
+    # tamano de cada mip desde el base hasta 32x32
+    cadena = []
+    cw, ch = w, h
+    while cw >= 32 and ch >= 32:
+        cadena.append((cw // 4) * (ch // 4) * 8)
+        cw //= 2; ch //= 2
+    total = sum(cadena)
+    if len(raw) >= total and sum(cadena[:mip + 1]) <= len(raw):
+        start = len(raw) - sum(cadena[:mip + 1])
+        end = len(raw) - (sum(cadena[:mip]) if mip > 0 else 0)
+        datos = raw[start:end]
+    else:
+        if mip > 0:
+            sys.exit("no encuentro el mip %d DXT1 (%d B, cadena %s)" % (mip, len(raw), cadena))
+        datos = raw[-base:]
+    try:
+        im = Image.open(io.BytesIO(dds_dxt1(mw, mh, datos)))
+        im.load()
+    except Exception as e:
+        sys.exit("no se pudo decodificar DXT1: %s" % e)
+    return im.convert("RGBA"), "%dx%d (DXT1, mip %d)" % (mw, mh, mip)
 
 
 def decodifica_dxt5(d, mip):
@@ -143,12 +199,14 @@ def main():
     a = ap.parse_args()
     d = open(a.ftex, "rb").read()
     w, h, fmt = cabecera(d)
-    if fmt == 4:
+    if fmt == 2:
+        im, info = decodifica_dxt1(d, w, h, a.mip)
+    elif fmt == 4:
         im, info = decodifica_dxt5(d, a.mip)
     elif fmt == 11:
         im, info = decodifica_bc7(d, w, h, a.mip)
     else:
-        sys.exit("formato FTEX %d no soportado (conocidos: 4 DXT5, 11 BC7U)" % fmt)
+        sys.exit("formato FTEX %d no soportado (conocidos: 2 DXT1, 4 DXT5, 11 BC7U)" % fmt)
     im.save(a.png)
     print("%s -> %s: %s" % (a.ftex, a.png, info))
 

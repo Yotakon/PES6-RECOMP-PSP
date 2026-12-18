@@ -278,7 +278,7 @@ static int same_root(const char *a, const char *af, const char *b, const char *b
 /* Assets nativos de caras/pelo: <root>/assets/faces/<id>.p6m y <root>/assets/hair/<id>.p6m.
  * Mismo patron que los estadios nativos de assets/stadiums: el runtime los indexa por el id del
  * nombre, sin carpeta mods/ ni map.txt externo. Se cargan antes que los mods heredados. */
-static int scan_native_dir(const char *dir, int hair) {
+static int scan_native_dir(const char *dir, int kind) {
     DIR *d = opendir(dir);
     if (!d) return 0;
     const int first = L.n;
@@ -300,7 +300,10 @@ static int scan_native_dir(const char *dir, int hair) {
         add(path);
     }
     closedir(d);
-    for (int i = first; hair && i < L.n; i++) L.m[i].is_hair = L.m[i].alpha = 1;
+    for (int i = first; i < L.n; i++) {
+        if (kind == 1) L.m[i].is_hair = L.m[i].alpha = 1;
+        else if (kind == 2) L.m[i].is_mouth = 1;
+    }
     return L.n - first;
 }
 
@@ -311,8 +314,21 @@ int pes6_mesh_scan_native(const char *root) {
     const int nf = scan_native_dir(dir, 0);
     snprintf(dir, sizeof dir, "%s/assets/hair", root);
     const int nh = scan_native_dir(dir, 1);
-    if (nf || nh) fprintf(stderr, "[mesh] assets nativos: %d cara(s) y %d pelo(s) en %s/assets\n", nf, nh, root);
-    return nf + nh;
+    snprintf(dir, sizeof dir, "%s/assets/mouth", root);
+    const int nm = scan_native_dir(dir, 2);
+    for (int i = 0; i < L.n; i++) {
+        if (!L.m[i].is_mouth || L.m[i].id < 0) continue;
+        for (int j = 0; j < L.n; j++)
+            if (!L.m[j].is_hair && !L.m[j].is_mouth && L.m[j].id == L.m[i].id
+                && same_root(L.m[j].path, "/faces/", L.m[i].path, "/mouth/")) {
+                L.m[j].mouth = &L.m[i];
+                fprintf(stderr, "[mesh] boca %s -> %s\n", L.m[i].path, L.m[j].path);
+            }
+    }
+    if (nf || nh || nm)
+        fprintf(stderr, "[mesh] assets nativos: %d cara(s), %d pelo(s) y %d boca(s) en %s/assets\n",
+                nf, nh, nm, root);
+    return nf + nh + nm;
 }
 
 int pes6_mesh_scan(const char *mods) {
@@ -355,7 +371,7 @@ int pes6_mesh_scan(const char *mods) {
     for (int i = 0; i < L.n; i++) {
         if (!L.m[i].is_hair || L.m[i].id < 0) continue;
         for (int j = 0; j < L.n; j++)
-            if (!L.m[j].is_hair && L.m[j].id == L.m[i].id
+            if (!L.m[j].is_hair && !L.m[j].is_mouth && L.m[j].id == L.m[i].id
                 && same_root(L.m[j].path, "/faces/", L.m[i].path, "/hair/")) {
                 L.m[j].hair = &L.m[i];
                 fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
@@ -441,6 +457,6 @@ const pes6_mesh *pes6_mesh_get(int i) { return i >= 0 && i < L.n ? &L.m[i] : NUL
 
 const pes6_mesh *pes6_mesh_for_player(int id) {
     for (int i = 0; i < L.n; i++)
-        if (!L.m[i].is_hair && L.m[i].id == id) return &L.m[i];
+        if (!L.m[i].is_hair && !L.m[i].is_mouth && L.m[i].id == id) return &L.m[i];
     return NULL;
 }

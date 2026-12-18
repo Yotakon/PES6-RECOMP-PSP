@@ -23,6 +23,7 @@ typedef struct pes6_mesh {
                           * pieza se pinta con la textura que el juego pone a la suya */
     int id;              /* id de jugador si el nombre es <id>.mesh, si no -1 */
     int is_hair;         /* viene de hair/: no es la cabeza de nadie */
+    int is_mouth;        /* viene de mouth/: dientes/boca interior de una cara */
     int alpha;           /* pelo: tarjetas con alfa (alpha test al dibujar) */
     int atest_ref;       /* umbral GEQUAL del material P6M (0 = usar 0x80 por defecto) */
     int blend;           /* material P6M con mezcla alfa (0 = opaco/atest) */
@@ -30,6 +31,7 @@ typedef struct pes6_mesh {
     int tex_w, tex_h;
     float *morph;        /* PES6_MORPHS * nv * 3 desplazamientos (P6M o P6MF), o NULL */
     const struct pes6_mesh *hair;   /* hair/ o <nombre>_pelo.mesh, dibujada en el mismo sitio */
+    const struct pes6_mesh *mouth;  /* mouth/<id>.p6m: dientes/boca interior de esta cara */
     char path[512];
 } pes6_mesh;
 

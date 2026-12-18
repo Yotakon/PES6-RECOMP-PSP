@@ -22,6 +22,9 @@ deformar la cara:
       * mallas 2/3 (fox_goggle_frame_mat): anillo/choker del cuello (plantilla de gafas
         reutilizada por el mod); se eliminan, no se importan.
     Se descartan tambien los triangulos de area nula de plantilla (tarjetas muertas).
+    --oral oral.fmdl --oral-png oral_bsm.png anade los dientes/boca interior con su textura
+    y sus pesos (dientes superiores sk_head, inferiores skf_jaw); sus vertices reciben
+    tambien los 15 gestos para que se muevan con la mandibula.
     Con el rig del FMDL (huesos de control facial + pesos de todos los vertices) se hornean
     los 15 gestos del juego (gesture_0..14, MORPH del P6M) como traslaciones de los huesos
     de boca/parpados/cejas con la amplitud de los gestos originales de PES 6 (morph_rig.py,
@@ -424,6 +427,9 @@ def main():
     ap.add_argument("--sin-oclusion", action="store_true", help="no incluir la pieza 6 (oclusion)")
     ap.add_argument("--sin-pelo", action="store_true", help="no incluir las mallas del pelo")
     ap.add_argument("--sin-cuello", action="store_true", help="no incluir la pieza 0 (solo la pieza 2)")
+    ap.add_argument("--oral", help="oral.fmdl (dientes/boca interior PES 2021)")
+    ap.add_argument("--oral-png", help="PNG de oral_bsm.ftex (512x512 DXT1) para --oral")
+    ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl aunque exista")
     ap.add_argument("--sin-morphs", action="store_true",
                     help="no hornear los 15 gestos del juego (boca/ojos/cejas) desde el rig del FMDL")
     ap.add_argument("--morph-tabla", help="JSON de gestos PES 6 a usar (por defecto gestos_pes6.json)")
@@ -479,6 +485,21 @@ def main():
             if comps:
                 mk[np.array(min(comps, key=len), int)] = True
             pesos_pza["pieza0"] = (rig_weights[0], mk)
+
+    if a.oral and a.oral != "-" and a.oral_png and not a.sin_oral:
+        O = F.fmdl(a.oral)
+        Po = F.transforma(O[0][0]); Uo = np.asarray(O[0][1], float)
+        Io = np.asarray(O[0][2], np.uint32)
+        piezas.append(["oral", Po, Uo, Io, "oral"])
+        if not a.sin_morphs:
+            rob_b, rob_w = F.rig(a.oral)
+            bnames0 = [b["name"] for b in rig_bones]
+            Wo = np.zeros((len(Po), len(bnames0)), np.float32)
+            for j, b in enumerate(rob_b):
+                if b["name"] in bnames0 and j < rob_w[0].shape[1]:
+                    Wo[:, bnames0.index(b["name"])] = rob_w[0][:, j]
+            pesos_pza["oral"] = (Wo, None)
+        print("oral: oral.fmdl (%d v, %d tri) dientes/boca interior" % (len(Po), len(Io)))
 
     if not a.sin_detalles:
         # eyeline (piezas 1 y 3): linea humeda de los parpados; su material original usa un
@@ -631,6 +652,14 @@ def main():
     mat_local["piel"] = mat_local.pop("cara")
     print("atlas piel: %dx%d" % (piel.width, piel.height))
 
+    if any(p[4] == "oral" for p in todas):
+        oralim = Image.open(a.oral_png).convert("RGBA")
+        if max(oralim.size) > 1024:
+            oralim = oralim.resize((1024, 1024), Image.LANCZOS)
+        textures.append(dict(w=oralim.width, h=oralim.height, rgba=oralim.tobytes()))
+        add_mat("oral", tex_base + len(textures) - 1, atest=0, blend=0)
+        print("oral: textura %dx%d (dientes/boca interior)" % (oralim.width, oralim.height))
+
     hay_pelo = any(p[4] == "pelo" for p in todas)
     if hay_pelo:
         if a.pelo_png:
@@ -711,14 +740,17 @@ def main():
             if bone in bnames:
                 Tmat[bnames.index(bone)] = vec
         Ws, acts = [], []
-        for nombre, Q, U, J, tipo in todas:
-            if tipo != "piel":
+        for tipo_b in ("piel", "oral"):
+            if tipo_b not in mat_local:
                 continue
-            if nombre in W_morph:
-                Wp, actp = W_morph[nombre]
-                Ws.append(Wp); acts.append(actp)
-            else:
-                Ws.append(np.zeros((len(Q), nb), np.float32)); acts.append(np.zeros(len(Q), bool))
+            for nombre, Q, U, J, tipo in todas:
+                if tipo != tipo_b:
+                    continue
+                if nombre in W_morph:
+                    Wp, actp = W_morph[nombre]
+                    Ws.append(Wp); acts.append(actp)
+                else:
+                    Ws.append(np.zeros((len(Q), nb), np.float32)); acts.append(np.zeros(len(Q), bool))
         if not Ws:
             return [], 0
         Wt = np.vstack(Ws); act = np.concatenate(acts)
@@ -740,8 +772,8 @@ def main():
         return chans, len(Wt)
 
     nmat0 = len(body.get("materials", [])) if body is not None else 0
-    nodos = {"piel": 0x9001, "pelo": 0x9002, "pestanas": 0x9003, "eyeline": 0x9004,
-             "oclusion": 0x9005}
+    nodos = {"piel": 0x9001, "oral": 0x9006, "pelo": 0x9002, "pestanas": 0x9003,
+             "eyeline": 0x9004, "oclusion": 0x9005}
     bloques = []
     for tipo, node in nodos.items():
         if tipo not in mat_local:

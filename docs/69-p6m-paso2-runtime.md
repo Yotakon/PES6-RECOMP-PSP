@@ -572,3 +572,17 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   pesos que envia el juego; la cabeza ya sigue la matriz del nodo del juego al dibujarse en
   su primitiva. Cargado en host: cara `morph=yes max=132.94`, pelo `morph=NO`.
 - Previa con los gestos: `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.
+
+### Boca/dientes nativos: assets/mouth/<id>.p6m (18/12/2026)
+
+- `mesh.c` (`pes6_mesh_scan_native`) escanea tambien `<root>/assets/mouth/<id>.p6m`, marca
+  `is_mouth` y lo enlaza como `face->mouth` por id (misma raiz faces/mouth). `mesh.h` anade
+  `is_mouth`/`mouth`; `pes6_mesh_for_player` y el enlace de pelo excluyen `is_mouth`.
+- `faces.c` monta un tercer `pes6_ge_mesh gm` con la textura/morphs de la boca y lo cuelga
+  de la cadena `g.hair` (`gh.hair=&gm` si hay pelo; `g.hair=&gm` si no), que `ge.c` ya
+  dibuja recursivamente tras la cara con la misma matriz y los mismos pesos de gestos. La
+  boca es opaca, con su textura `oral_bsm.ftex` 512x512 en `TEX` del P6M.
+- Assets instalados: `assets/faces/1475.p6m` (2366 v / 4420 tri / 15 morphs),
+  `assets/hair/1475.p6m` (3672 v / 4182 tri), `assets/mouth/1475.p6m` (325 v / 530 tri /
+  9 morphs, textura 512x512). Host `test_mesh_morph`: cara max 132.94, boca max 74.03,
+  `mouth` enlazado. Pendiente: APK con el runtime nuevo y prueba en juego.
