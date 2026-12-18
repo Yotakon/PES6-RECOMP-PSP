@@ -1736,10 +1736,15 @@ en español y entendible para quien juega.
   pares aproximados y 0 bytes de paleta tocados, 285 logos restantes idénticos stream+RGBA;
   contenedor generado en `/storage/emulated/0/PES6Recomp/assets/logos.p6pak` (296 128 B) y
   aplicado por el harness. `tools/logos_test.sh` ISO real: PASS (from-iso exacto, set/pack
-  deterministas, round-trip, alfa suave, CRC malo rechazado, importador). `docs/80`. Editor en
-  PES Logo Maker (`PES-LOGO-MAKER`, pestaña Logos P6PAK): mismo algoritmo en Kotlin
-  (`LogosP6Pak.kt`, salida byte a byte igual a `logos_pack.py set`), alfa suave y PNG 32×32
-  opcional; falta compilar/probar APK en dispositivo.
+  deterministas, round-trip, alfa suave, CRC malo rechazado, importador). `docs/80`. **Probado
+  en el juego (emulador Android, run 50244353863):** workflow `emulador.yml` con `logos_b64`
+  (Chelsea 64/32), `logo_id=120`, `home_slot=5`; `pes6.log`: `[logos] 0 PNG(s), container
+  /storage/emulated/0/PES6Recomp/assets/logos.p6pak: 2 bank(s) applied`; capturas
+  `capturas-emulador-main/cam_1.0`: `t0075.png` Select Team HOME London FC con el escudo nuevo
+  en cabecera y rejilla, `t0120.png` marcador 0-0 con el escudo nuevo. Editor en PES Logo
+  Maker (`PES-LOGO-MAKER`, pestaña Logos P6PAK): mismo algoritmo en Kotlin (`LogosP6Pak.kt`,
+  salida byte a byte igual a `logos_pack.py set`), alfa suave y PNG 32×32 opcional; falta
+  compilar/probar APK en dispositivo.
 - **Variantes P6M lluvia/nieve y cielo nativo (18/12):** `p6_import.py --variant V`
   (0 dia despejado, 1 lluvia, 2 nieve; sufijo `_vV` salvo v0), `p6_verify`/`p6_export`
   aceptan `--variant`; se conserva el modelo 0 de cielo (`0x2718`) en slot 8 y

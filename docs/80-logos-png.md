@@ -111,8 +111,13 @@ mejor `logos_pack.py`; el extractor por mod sirve para parches que quieran sus p
   igual a la fuente (105 entradas nuevas en huecos libres, dif 0), el 32×32 aproxima sus 14
   pares RGBA a la paleta llena sin cambiar la paleta (0 bytes de paleta tocados), y los 285
   logos restantes de ambos bancos conservan stream zlib y RGBA idénticos. Generado
-  `/storage/emulated/0/PES6Recomp/assets/logos.p6pak` (296 128 B) y aplicado por el harness
-  del runtime (`2 bank(s) applied`).
+  `/storage/emulated/0/PES6Recomp/assets/logos.p6pak` (296 128 B).
+- **Verificado en el juego real (emulador Android, run 50244353863):** `emulador.yml` con
+  `logos_b64` (los dos PNG de Chelsea), `logo_id=120`, `home_slot=5`; el log de la app trae
+  `[logos] 0 PNG(s), container /storage/emulated/0/PES6Recomp/assets/logos.p6pak: 2 bank(s)
+  applied`. Capturas en `capturas-emulador-main` (`cam_1.0/t0075.png`: Select Team con HOME
+  **London FC** y el escudo nuevo en la rejilla y en la cabecera; `t0120.png`: marcador del
+  partido con el escudo nuevo junto al 0-0). El escudo de 32×32 es el que se ve en el marcador.
 
 Editor: PES Logo Maker (repo `PES-LOGO-MAKER`, pestaña **Logos P6PAK**) usa el mismo algoritmo
 determinista en Kotlin (`LogosP6Pak.kt`): conserva streams/paleta de los demás, mantiene el alfa
