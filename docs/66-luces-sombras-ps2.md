@@ -377,6 +377,11 @@ en lluvia:
   `0x26f2` (32x32 radial blanco de la entrada 5445) no es la máscara del pase de
   partida. El atlas se decodifica con el layout PSMT4 real de la GS y la CLUT
   intercalada PSMCT32; con el layout `Swizzle4to32` antiguo salía ruido de bandas.
+  **También existe el mismo recurso en `psp_0_text.afs`** (id `0x81`, entrada
+  5584, misma cabecera 128x128 4bpp, paleta de alfa PSP 0..200 y texeles en
+  layout PSP; es un asset compartido PS2/PSP). La copia extraída y verificada
+  aquí es la **PS2** (`ps2_0_text.afs`, entrada 5451) y coincide con la VRAM del
+  GS dump PS2 en `g037`.
 - **Dump de día (`tmp/gs_day`, frame 0, `g035`):** una sola silueta por objeto
   (sin 4 copias): jugador 262 triángulos/144 posiciones únicas (alfa 1..22,
   caja -136.6..129.5, 362.1..460.2 px, z 7323..12690) y balón 156 triángulos/80

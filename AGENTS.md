@@ -1850,4 +1850,6 @@ en español y entendible para quien juega.
   `shadows.c` ahora elige `sun` (día, 1 silueta diagonal + blob contacto), `star`
   (noche, 4 copias + contacto) o `point` (lluvia/nieve/cubierto, blobs radiales;
   `PES6_SHADOW_MODE` fuerza), con `pes6_weather_night()` nuevo en `weather.c`.
-  Doc `docs/66` y `docs/78`.
+  El mismo id `0x81` existe también en `psp_0_text.afs` (entrada 5584, alfa PSP
+  0..200, layout PSP): asset compartido; la copia verificada contra el GS dump es
+  la de `ps2_0_text.afs` (entrada 5451). Doc `docs/66` y `docs/78`.
