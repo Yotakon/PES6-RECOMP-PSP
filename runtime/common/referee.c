@@ -1285,7 +1285,8 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
  * stats 0 -> 4*(-1)*0.3+4 = 2.8 -> force 2.  param5=0x50 must be ignored (PES 6 adds a
  * modifier; PES 5 00BE2460 has no param_5).  Also checks the PES 6 reaction field (+5). */
 static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *out_flag,
-                           int *out_dir, int *out_reaction, int *out_dist_force, int *out_dist_base,
+                           int *out_dir, int *out_reaction, int *out_p3_map,
+                           int *out_dist_force, int *out_dist_base,
                            int *out_flag_force, int *out_flag_base, int *out_ra_ok) {
     const uint32_t p1 = PES6_PLAYERS + 0x240u;
     const uint32_t p2 = PES6_PLAYERS + 0x480u;
@@ -1296,6 +1297,25 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     const uint32_t stats = scratch + 0x80u;
     const uint32_t react_a = 0x08A30255u + 0x348u;       /* slot 1 team 0 */
     const uint32_t react_b = 0x08A30255u + 2u * 0x348u;  /* slot 2 team 0 */
+    const uint32_t react_c = 0x08A30255u + 0x6900u;      /* slot 0 team 1 */
+    const uint32_t react_d = 0x08A30255u + 3u * 0x348u + 0x6900u; /* slot 3 team 1 */
+    /* Fase 3: PES 5 no tiene campo de reaccion por jugador.  El campo PES 6
+     * 0x8A30255 (+5 sobre 08E1CD8=0x8A30250) mapea por estructura al candidato
+     * PES 5 0x55DE85, pero 00BE2460 no lo escribe y nadie lo referencia en
+     * game.ovl/SLES_535.44.  El delta de struct se comprueba aqui con los
+     * campos equivalentes documentados (tarjeta, medidor, acumulador, base). */
+    static const uint32_t p5_fields[] = {0x55DE5Du, 0x55DE6Cu, 0x55DE6Eu, 0x55DE80u, 0x55DE85u};
+    static const uint32_t p6_fields[] = {0x8A3022Du, 0x8A3023Cu, 0x8A3023Eu, 0x8A30250u, 0x8A30255u};
+    static const uint32_t map_slots[] = {0u, 1u, 2u, 3u};
+    static const uint32_t map_teams[] = {0u, 0u, 1u, 1u};
+    int p3_map = 1;
+    for (uint32_t i = 0; i < sizeof(map_slots) / sizeof(map_slots[0]); i++) {
+        for (uint32_t j = 0; j < sizeof(p5_fields) / sizeof(p5_fields[0]); j++) {
+            const uint32_t p5 = p5_fields[j] + map_slots[i] * 0x344u + map_teams[i] * 0x6880u;
+            const uint32_t p6 = p6_fields[j] + map_slots[i] * 0x348u + map_teams[i] * 0x6900u;
+            if ((uint32_t)(p5 + 0x084D23D0u) != p6) p3_map = 0;
+        }
+    }
     uint8_t snap_scr[0x100];
     for (uint32_t i = 0; i < sizeof snap_scr; i++) snap_scr[i] = R8(scratch + i);
 
@@ -1317,6 +1337,7 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     const uint32_t s_fed8 = R32(0x08A2FED8u), s_f628 = R32(0x08A2F628u);
     const uint32_t s_f690 = R32(0x08A2F690u);
     const uint8_t s_f6fd = R8(0x08A2F6FDu), s_ra = R8(react_a), s_rb = R8(react_b);
+    const uint8_t s_rc = R8(react_c), s_rd = R8(react_d);
     const int saved_g = g_pes5;
 
     for (uint32_t i = 0; i < sizeof snap_scr; i++) W8(scratch + i, 0);
@@ -1336,7 +1357,7 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     W16(0x090BAC38u, 0); W16(0x090BAEB8u, 0);
     W32(0x08A2FED8u, FB(0.0f)); W32(0x08A2F628u, 0);
     W32(0x08A2F690u, FB(0.0f)); W8(0x08A2F6FDu, 0);
-    W8(react_a, 0xAAu); W8(react_b, 0xAAu);
+    W8(react_a, 0xAAu); W8(react_b, 0xAAu); W8(react_c, 0xAAu); W8(react_d, 0xAAu);
 
     ref_mock_reset();
     ref_mock_add(0x08FAFD08u, 0, 0, 0);
@@ -1356,7 +1377,9 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     const uint32_t w9 = R32(out + 0x24u), w10 = R32(out + 0x28u);
     *out_type = (int)w0; *out_force = (int)w1; *out_base = (int)w4;
     *out_flag = (int)w5; *out_dir = (int)w6;
-    *out_reaction = (R8(react_a) == 0xAAu && R8(react_b) == 0xAAu) ? 1 : 0;
+    *out_reaction = (R8(react_a) == 0xAAu && R8(react_b) == 0xAAu &&
+                     R8(react_c) == 0xAAu && R8(react_d) == 0xAAu) ? 1 : 0;
+    *out_p3_map = p3_map;
 
     /* Distance scenario: p1 at x=50000 (dx^2=2.5e9 > INT32_MAX), p2 at x=300.
      * The 64-bit PES 5 mult/maddu/lq/slt comparison keeps d2 <= d1 (b12 branch),
@@ -1407,12 +1430,12 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     W16(0x090BAC38u, s_bac38); W16(0x090BAEB8u, s_eb8);
     W32(0x08A2FED8u, s_fed8); W32(0x08A2F628u, s_f628);
     W32(0x08A2F690u, s_f690); W8(0x08A2F6FDu, s_f6fd);
-    W8(react_a, s_ra); W8(react_b, s_rb);
+    W8(react_a, s_ra); W8(react_b, s_rb); W8(react_c, s_rc); W8(react_d, s_rd);
     for (uint32_t i = 0; i < sizeof snap_scr; i++) W8(scratch + i, snap_scr[i]);
 
     return (w1 == 2 && w4 == 8 && w5 == 1 && w6 == 0x50 && w8 == 8 &&
             w10 == 0xd0u && w0 == 0 && w2 == 0 && w3 == 0 && w7 == 0 && w9 == 0 &&
-            *out_reaction);
+            *out_reaction && p3_map);
 }
 
 static void pes5_ref_test_run(void) {
@@ -1691,12 +1714,13 @@ static void pes5_ref_test_run(void) {
                            contact_meter_ok && contact_timer_ok && contact_guard_ok;
     ref_mock_reset();
     int force_type = -1, force_val = -1, force_base = -1, force_flag = -1, force_dir = -1, force_react = 0;
+    int p3_map = 0;
     int dist_force = -1, dist_base = -1, flag_force = -1, flag_base = -1, ra_ok = 0;
     const int force_ok = pes5_force_test(&force_type, &force_val, &force_base, &force_flag,
-                                         &force_dir, &force_react, &dist_force, &dist_base,
+                                         &force_dir, &force_react, &p3_map, &dist_force, &dist_base,
                                          &flag_force, &flag_base, &ra_ok) &&
                          dist_force == 5 && dist_base == 8 &&
-                         flag_force == 5 && flag_base == 16 && ra_ok;
+                         flag_force == 5 && flag_base == 16 && ra_ok && p3_map;
     pes5_ref_test_log("stage=contact_done");
     pes5_ref_test_log("stage=all_done");
 
@@ -1727,9 +1751,9 @@ static void pes5_ref_test_run(void) {
     fprintf(stderr, "[refp5test] contact p41_p6=%d p41_p5=%d p118_p6=%d p118_p5=%d meter=%d timer=%d guard=%d ok=%d\n",
             contact_p6_41, contact_p5_41, contact_p6_118, contact_p5_118,
             contact_meter_ok, contact_timer_ok, contact_guard_ok, contact_ok);
-    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react_kept=%d dist_val=%d dist_base=%d flag_val=%d flag_base=%d ra_ok=%d ok=%d\n",
+    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react_kept=%d p3map=%d dist_val=%d dist_base=%d flag_val=%d flag_base=%d ra_ok=%d ok=%d\n",
             force_type, force_val, force_base, force_flag, force_dir, force_react,
-            dist_force, dist_base, flag_force, flag_base, ra_ok, force_ok);
+            p3_map, dist_force, dist_base, flag_force, flag_base, ra_ok, force_ok);
     fprintf(stderr, "[refp5test] done %s\n",
             (pes6_code == 3 && pes5_code == 3 && pes6_red == 1 && pes5_red == 3 &&
              pes6_2y == 1 && pes5_2y == 3 && pes5_d4 == 4 && pes5_d5 == 5 && pes5_d6 == 6 &&

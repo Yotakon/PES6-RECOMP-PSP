@@ -276,7 +276,7 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   la penalización `*0.5` de acción `0x1B`; conserva las acciones/estados PES 5
   (`0x43/0x0F/0x0C/0x44/0x37/0x0D/0x8A`, acciones `0x305/0x306`, etc.). La escritura de
   reacción `+5` que se había añadido por analogía con PES 6 se retiró en la Fase 0 (no está
-  en `00BE2460`; su equivalente PES 5 está pendiente de localizar).
+  en `00BE2460`; la Fase 3 confirma que PES 5 no tiene equivalente, ver abajo).
 - Helpers PES 6 mapeados: `00C2B8E0→08FE6078`, `009C5F00→08DCF7C8`, `009C5F40→08DCF800`,
   `009C6240→08DCFB20/08DCFBA8`, `00BE19B0→08FAFD08`, `00BE1D10→08FB0040`,
   `00BF1B00→08FBC2F0`, `00C0DE70→08FCE288`, `00C2B990→08FE6168`; los campos PES 5 se
@@ -304,8 +304,8 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
 - **Retirado por no tener evidencia PES 5**: la escritura de reacción `+5` (`08E1CD8` PES 6)
   que se había añadido en el resolver. `00BE2460` no la escribe; la prueba ahora deja
   centinelas `0xAA` y verifica que no se tocan (`react_kept=1`). El bloque PES 5 por jugador
-  `0x55DE5D + slot*0x344 + team*0x6880` tiene estado cerca de `0x55DE80` (`00B76AD0`), pero
-  el escritor/equivalente de reacción PES 5 queda por localizar (Fase 3).
+  `0x55DE5D + slot*0x344 + team*0x6880` tiene estado en `0x55DE80` (`00B76AD0`); la Fase 3
+  confirma que el campo de reacción PES 6 no tiene equivalente PES 5.
 - **Distancia**: la simplificación 32-bit `dx²+dz²` se sustituyó por `int64_t` literal según
   el desensamblado de `00BE2460` (`0xBE3E78..0xBE3EA4`: `mult`, `maddu`, `sq 0xB0`, `lq`,
   `slt`); queda pendiente la prueba de frontera y el mapeo fino de comparaciones (Fase 1).
@@ -377,3 +377,48 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
 - Verificación Fase 2 (`Emulador`, `refp5=1`, run `50261860758`, commit `a194807`): **PASS**:
   `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`
   y `[refp5test] done PASS`.
+
+### Fase 3 — Campo de reacción PES 5: no existe (18/12/2026)
+
+- **Campo PES 6**: el getter `08E1CD8(player)` devuelve
+  `0x8A30158 + team*0x6900 + slot*0x348 + 0xF8 = 0x8A30250 + ...`; el campo de reacción es
+  `+5 = 0x8A30255 + slot*0x348 + team*0x6900` (`0x8A3022D + 0x28`). `08FB0B70` lo escribe en
+  ambos jugadores con `sb` a `5($v0)` tras llamar a `08E1CD8`: valor `0` en
+  `0x8FB1F1C/0x8FB1F30`, `0x8FB2838/0x8FB2848` y `0x8FB2CF4/0x8FB2D04`; valor `2` en
+  `0x8FB22B0/0x8FB22C4`; valor `1` en `0x8FB251C/0x8FB2530`.
+- **Correspondencia de struct PES 5↔PES 6**: los campos equivalentes confirman el delta
+  `+0x084D23D0` entre ambos bloques por jugador: tarjeta `0x55DE5D ↔ 0x8A3022D` (PES 5
+  `00BDCFC0`/`00BDD160`, PES 6 `08FADAD4`), medidor de caída `0x55DE6C ↔ 0x8A3023C`
+  (`00BE08A0` lee en `00BE0DE0`; `08FAEC80` lee en `08FAF1F8`), acumulador
+  `0x55DE6E ↔ 0x8A3023E` (`00BE08A0` escribe en `00BE10E4`; `08FAEC80` escribe en
+  `08FAF4BC`) y base `0x55DE80 ↔ 0x8A30250`. Por tanto el candidato PES 5 homólogo de
+  `+0x8A30255` sería `0x55DE85 + slot*0x344 + team*0x6880` (`base 0x55DE5D + 0x28`), con el
+  mismo `+0x28` dentro del bloque.
+- **Evidencia de ausencia en PES 5**: barrido de todos los accesos directos al bloque por
+  jugador `0x55DD65..0x55DF00` en `build/pes5_analysis/pes5_game.ovl` (base `0x008E9800`) y
+  `SLES_535.44` (`.text` en offset `0x800` / base `0x00100000`) con
+  `tools/analysis/scan_mips_addr.py --start 0x55dd65 --end 0x55df00`: hay referencias a
+  `0x55DE80` (7 lecturas en OVL), `0x55DE6C/0x55DE6E`, `0x55DE84`, etc., pero **0
+  referencias a `0x55DE85`** en ambos binarios. El homólogo del resolvedor,
+  `00BE2460`/`00BE4400`/`00BE4310`, no escribe ningún campo por jugador: todas sus
+  escrituras van a pila o al struct de salida de 10 palabras (`pes5_00be2460_disasm.txt`);
+  `00BE19B0`/`00BE1D10` solo leen. Las únicas escrituras al bloque en el flujo de contacto
+  son las de `00BE08A0` al acumulador `0x55DE6E` (y la tarjeta/medidor desde las funciones
+  de tarjetas).
+- **La gravedad PES 5 no es este campo**: `00BE08A0` guarda el nivel de contacto `1..4` en
+  el global `0x00CA8F11` (`sb` en `0x00BE10B4`, `lui 0xCB; sb -0x70EF`), leído por
+  `00BDD160`/`00BDED10`/`00BDFF20`. PES 6 conserva ese mismo global en `0x090BAC31`
+  (`08FAEC80` lo escribe en `08FAF478`; el hook `contact_ticket` ya lo escribe con los
+  umbrales PES 5), separado del campo por jugador `+0x8A30255`.
+- **Conclusión**: PES 5 no tiene campo de reacción por jugador equivalente a
+  `08E1CD8+5`; el estado de contacto PES 5 es el global `0x00CA8F11` + acumulador
+  `0x55DE6E`. En modo PES 5 no se reintroduce ninguna escritura a `+5`; se mantiene intacto
+  el comportamiento PES 6 cuando `g_pes5==0`.
+- **Herramienta y autoprueba**: nueva `tools/analysis/scan_mips_addr.py` (cabecera y
+  `--help`) para inventariar accesos MIPS directos a un rango; probada sobre
+  `pes5_game.ovl` (233 accesos en el bloque, 0 en `0x55DE85`, 1 escritura en `0x55DE6E`)
+  y `SLES_535.44`. La autoprueba nativa `[refp5test] force` añade `p3map=1` (verifica el
+  delta `0x084D23D0` de los 5 pares de campos en slots 0..3 y equipos 0/1) y amplía
+  `react_kept=1` a 4 centinelas `0xAA` en los campos `+5` (equipos 0 y 1); `force_ok` exige
+  `p3map=1` y `react_kept=1`.
+- Verificación CI pendiente en esta sesión (`Emulador`, `refp5=1`).
