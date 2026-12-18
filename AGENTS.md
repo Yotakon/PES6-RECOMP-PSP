@@ -1725,14 +1725,21 @@ en español y entendible para quien juega.
   binaria <128), recompone bancos en memoria sobre base contenedor/
   `afs/0_text.afs/<slot>.bin`/disco. Parches: `PATCH_LOGOS`/`"replaces":["logos"]` en
   `patch.c|h`, validación `<id>.png` PNG 8..1024, zip a lo bruto con `logos/`;
-  `tools/android_build.sh` copia `logos/`. Herramientas nuevas: `tools/logos_pack.py`
-  (`from-iso`, `unpack`, `pack --base`, `info`; PNGs editables ↔ `.p6pak`, ~296 KB) y
-  `tools/logos_extract.py <ISO> <mod> [--ids ...]`. Prueba `tools/logos_test.sh` con ISO
-  real: PASS (from-iso idéntico a la ISO por `cmp`, unpack/pack, overrides exactos, intacto
-  diff máx 5, CRC malo rechazado, importador acepta/rechaza). Doc `docs/80`; pendiente verlo
-  en Select Team/marcador. Editor en PES Logo Maker (`PES-LOGO-MAKER`, pestaña Logos P6PAK,
-  commit `875e2da`): core Kotlin probado con el P6PAK real (lee, sustituye 115, guarda y el
-  runtime lo aplica); falta compilar/probar el APK en dispositivo.
+  `tools/android_build.sh` copia `logos/`. Herramientas: `tools/logos_pack.py` (`from-iso`,
+  `unpack`, `set`, `pack --base`, `info`) y `tools/logos_extract.py`. **Edición determinista
+  sin re-cuantizar el banco (18/12):** `set`/`pack`/editor conservan streams zlib y entradas
+  de paleta usadas por logos ajenos byte a byte; insertan el logo nuevo con coincidencias
+  exactas RGBA y huecos libres, conservando alfa por entrada (`.flg` byte 0..128 → alfa
+  2*a; sin umbral), y si la paleta está llena (32×32 usa las 255) solo mapean los píxeles del
+  logo sustituido a la entrada RGBA más cercana. Probado London FC (escudo id 120) con
+  `/storage/emulated/0/Chelsea_FC_{64,32}.png`: 64×64 exacto píxel a píxel, 32×32 con 14
+  pares aproximados y 0 bytes de paleta tocados, 285 logos restantes idénticos stream+RGBA;
+  contenedor generado en `/storage/emulated/0/PES6Recomp/assets/logos.p6pak` (296 128 B) y
+  aplicado por el harness. `tools/logos_test.sh` ISO real: PASS (from-iso exacto, set/pack
+  deterministas, round-trip, alfa suave, CRC malo rechazado, importador). `docs/80`. Editor en
+  PES Logo Maker (`PES-LOGO-MAKER`, pestaña Logos P6PAK): mismo algoritmo en Kotlin
+  (`LogosP6Pak.kt`, salida byte a byte igual a `logos_pack.py set`), alfa suave y PNG 32×32
+  opcional; falta compilar/probar APK en dispositivo.
 - **Variantes P6M lluvia/nieve y cielo nativo (18/12):** `p6_import.py --variant V`
   (0 dia despejado, 1 lluvia, 2 nieve; sufijo `_vV` salvo v0), `p6_verify`/`p6_export`
   aceptan `--variant`; se conserva el modelo 0 de cielo (`0x2718`) en slot 8 y

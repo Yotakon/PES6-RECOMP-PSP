@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""P6PAK container for flags/crests: pack/unpack editable PNGs and inspect (docs/80).
+"""P6PAK container for flags/crests: deterministic per-logo edit, unpack, inspect (docs/80).
 
     python3 tools/logos_pack.py from-iso <ISO> <assets/logos.p6pak>
     python3 tools/logos_pack.py unpack <logos.p6pak> <png_dir> [--ids 0,115]
+    python3 tools/logos_pack.py set <logos.p6pak> <id> <logo64.png> [logo32.png] [--out <out.p6pak>]
     python3 tools/logos_pack.py pack <png_dir> <logos.p6pak> [--base <p6pak|ISO>]
     python3 tools/logos_pack.py info <logos.p6pak>
 
@@ -12,15 +13,26 @@ id 2347 = the 32x32 .flg bank; payload is the .flg file as the game uses it,
 with CRC32 in the index.  The runtime (runtime/common/logos.c) lays both over
 0_text.afs directly, no PNG needed in the game loop.
 
-`unpack` writes RGBA PNGs named <id>.png (0..114 flags, 115..285 crests; 64x64,
-or 32x32 for crests 283/284 that only exist in the 32x32 bank).  Edit them with
-any editor and run `pack`; with --base (or if the output container already
-exists) only the PNGs present replace their logos, the rest keep the base.
-Each bank is quantised to the single shared 255-colour palette (+ transparent
-index 0) that the PSP uses; alpha < 128 is transparent.
+Deterministic edit (no global re-quantisation):
+  - The zlib streams of every logo not being replaced are kept byte a byte.
+  - Palette entries used by those untouched logos stay frozen byte a byte (RGB
+    and alpha; .flg stores alpha as 0..0x80, effective alpha = min(255, 2*a)).
+  - The new logo is inserted with exact RGB+alpha matches against frozen entries,
+    then into palette slots unused by any untouched logo; only those free slots
+    are written.  If the shared palette is full (e.g. the 32x32 bank uses all
+    255 slots), only the target logo's pixels are mapped deterministically to
+    the nearest existing RGBA entry; no other logo or palette byte changes.
+  - Alpha is preserved (soft edges from PES Logo Maker), never thresholded.
+
+`unpack` writes RGBA PNGs: <id>.png (64x64, or 32x32 for crests 283/284 that
+only exist in the 32x32 bank) and <id>_32.png for every logo in the 32x32 bank.
+Edit them and run `pack`; untouched PNGs are skipped and only changed logos are
+replaced deterministically.  `set` replaces one logo with explicit 64 and 32
+PNGs (if logo32 is omitted, it is derived from logo64).
 """
 import argparse
 import os
+import re
 import struct
 import sys
 import zlib
@@ -35,8 +47,6 @@ BASE = 0x20
 SLOTS = (2347, 2350)
 CREST_TYPE = 5
 MAX_ID = 285
-QBITS = 5
-QSIZE = 1 << (3 * QBITS)
 
 
 def rd_banks_iso(iso):
@@ -107,33 +117,184 @@ def _parse_ids(text):
     return {int(x) for x in text.split(",") if x.strip()}
 
 
-def _bank_images(bank):
-    """[(logo id, RGBA Image)] for the flag (group 0) and crest (group 1) groups."""
+def _swizzle(i):
+    return (i & ~0x18) | ((i & 8) << 1) | ((i & 16) >> 1)
+
+
+def _pal_rgba(raw, idx):
+    """Logical RGBA of palette entry `idx` (effective alpha = min(255, 2*raw_a))."""
+    o = 4 * _swizzle(idx)
+    return (raw[o], raw[o + 1], raw[o + 2], min(255, raw[o + 3] * 2))
+
+
+def _pal_set_raw(raw, idx, r, g, b, raw_a):
+    o = 4 * _swizzle(idx)
+    raw[o:o + 4] = bytes((r, g, b, raw_a & 0xFF))
+
+
+def _logo_id(gi, eid):
+    return eid if gi == 0 else 115 + eid
+
+
+def _logo_entries(bank, logo_id):
     out = []
-    for gi, offset in ((0, 0), (1, 115)):
-        pal = bank.palette(gi)
-        for eid, stream in bank.groups[gi]["ents"]:
-            idx = zlib.decompress(stream)
-            px = [pal[i] if i else (0, 0, 0, 0) for i in idx]
-            im = Image.new("RGBA", (bank.w, bank.h))
-            im.putdata(px)
-            out.append((eid + offset, im))
+    for gi in (0, 1):
+        for ei, e in enumerate(bank.groups[gi]["ents"]):
+            if _logo_id(gi, e[0]) == logo_id:
+                out.append((gi, ei))
     return out
+
+
+def _entry_image(bank, gi, stream):
+    idx = zlib.decompress(stream)
+    pal = bank.palette(gi)
+    im = Image.new("RGBA", (bank.w, bank.h))
+    im.putdata([pal[i] if i else (0, 0, 0, 0) for i in idx])
+    return im
+
+
+def _bank_images_map(bank):
+    out = {}
+    for gi in (0, 1):
+        for e in bank.groups[gi]["ents"]:
+            out[_logo_id(gi, e[0])] = _entry_image(bank, gi, e[1])
+    return out
+
+
+def _fit_png(img, w, h):
+    img = img.convert("RGBA")
+    if img.size != (w, h):
+        img = img.resize((w, h), Image.Resampling.LANCZOS)
+    return img
+
+
+def _replace_in_bank(bank_bytes, logo_id, image):
+    """Deterministic replacement of one logo in a .flg bank. Returns (new_bytes, stats)."""
+    bank = pes6_flg.Bank(bank_bytes)
+    w, h = bank.w, bank.h
+    image = _fit_png(image, w, h)
+    targets = _logo_entries(bank, logo_id)
+    if not targets:
+        raise ValueError(f"logo {logo_id} not in the {w}x{h} bank")
+    target_set = set(targets)
+    raw_pal = bytearray(bank.groups[0]["pal"])
+    if len(raw_pal) < 1024 or bytes(bank.groups[0]["pal"]) != bytes(bank.groups[1]["pal"]):
+        raise ValueError("unexpected .flg palette layout (groups 0/1 do not share a 1024-byte palette)")
+
+    used_other = [False] * 256
+    for gi in (0, 1):
+        for ei, e in enumerate(bank.groups[gi]["ents"]):
+            if (gi, ei) in target_set:
+                continue
+            for idx in zlib.decompress(e[1]):
+                if idx:
+                    used_other[idx] = True
+
+    frozen_exact = {}
+    for idx in range(1, 256):
+        if used_other[idx]:
+            frozen_exact.setdefault(_pal_rgba(raw_pal, idx), idx)
+
+    pixels = list(image.get_flattened_data()) if hasattr(image, "get_flattened_data") else list(image.getdata())
+    keys = set()
+    for r, g, b, a in pixels:
+        if a == 0:
+            continue
+        raw_a = min(128, max(1, (a + 1) // 2))
+        eff_a = min(255, raw_a * 2)
+        keys.add((r, g, b, eff_a))
+    keys = sorted(keys)
+
+    mapping = {}
+    stats = {"reused": 0, "added": 0, "approximated": 0}
+    free_idx = [i for i in range(1, 256) if not used_other[i]]
+    free_pos = 0
+    allocated = set()
+    missing = []
+    for key in keys:
+        if key in frozen_exact:
+            mapping[key] = frozen_exact[key]
+            stats["reused"] += 1
+        elif free_pos < len(free_idx):
+            idx = free_idx[free_pos]
+            free_pos += 1
+            r, g, b, eff_a = key
+            raw_a = min(128, (eff_a + 1) // 2)
+            if eff_a == 255:
+                raw_a = 128
+            _pal_set_raw(raw_pal, idx, r, g, b, raw_a)
+            mapping[key] = idx
+            allocated.add(idx)
+            stats["added"] += 1
+        else:
+            missing.append(key)
+    if missing:
+        available = sorted(set(i for i in range(1, 256) if used_other[i]) | allocated)
+        pal_now = {i: _pal_rgba(raw_pal, i) for i in available}
+        for key in missing:
+            kr, kg, kb, ka = key
+            best_idx, best_d = None, None
+            for idx in available:
+                pr, pg, pb, pa = pal_now[idx]
+                d = (kr - pr) ** 2 + (kg - pg) ** 2 + (kb - pb) ** 2 + (ka - pa) ** 2
+                if best_d is None or d < best_d:
+                    best_d, best_idx = d, idx
+            mapping[key] = best_idx
+            stats["approximated"] += 1
+
+    out_idx = bytearray(len(pixels))
+    for n, (r, g, b, a) in enumerate(pixels):
+        if a == 0:
+            out_idx[n] = 0
+        else:
+            raw_a = min(128, max(1, (a + 1) // 2))
+            key = (r, g, b, min(255, raw_a * 2))
+            out_idx[n] = mapping[key]
+    z = zlib.compress(bytes(out_idx), 9)
+    for gi, ei in targets:
+        bank.groups[gi]["ents"][ei][1] = z
+    bank.groups[0]["pal"] = bytes(raw_pal)
+    bank.groups[1]["pal"] = bytes(raw_pal)
+    return bank.build(), stats
+
+
+def _bank_has_logo(bank_bytes, logo_id):
+    return bool(_logo_entries(pes6_flg.Bank(bank_bytes), logo_id))
+
+
+def set_logo(banks, logo_id, img64=None, img32=None):
+    """Deterministically replace logo_id in the banks given (2347 and/or 2350). Returns stats."""
+    stats = {}
+    if img64 is not None and 2350 in banks and _bank_has_logo(banks[2350], logo_id):
+        banks[2350], stats[2350] = _replace_in_bank(banks[2350], logo_id, img64)
+    if img32 is not None and 2347 in banks and _bank_has_logo(banks[2347], logo_id):
+        banks[2347], stats[2347] = _replace_in_bank(banks[2347], logo_id, img32)
+    if not stats:
+        raise ValueError(f"logo {logo_id} not present in the container's banks")
+    return stats
 
 
 def cmd_unpack(args):
     banks = p6pak_read(args.p6pak)
     want = _parse_ids(args.ids)
-    imgs = {}
-    # 32 first, then 64 overwrites the common ids (64x64 is the preferred resolution)
-    for slot in sorted(banks):
-        for logo_id, im in _bank_images(pes6_flg.Bank(banks[slot])):
-            if want is None or logo_id in want:
-                imgs[logo_id] = im
+    imgs64 = _bank_images_map(pes6_flg.Bank(banks[2350])) if 2350 in banks else {}
+    imgs32 = _bank_images_map(pes6_flg.Bank(banks[2347])) if 2347 in banks else {}
+    ids = sorted((set(imgs64) | set(imgs32)))
     os.makedirs(args.png_dir, exist_ok=True)
-    for logo_id, im in sorted(imgs.items()):
-        im.save(os.path.join(args.png_dir, f"{logo_id}.png"))
-    print(f"logos_pack: {len(imgs)} PNG(s) in {args.png_dir}")
+    n_main = n_32 = 0
+    for logo_id in ids:
+        if want is not None and logo_id not in want:
+            continue
+        if logo_id in imgs64:
+            imgs64[logo_id].save(os.path.join(args.png_dir, f"{logo_id}.png"))
+            n_main += 1
+        else:
+            imgs32[logo_id].save(os.path.join(args.png_dir, f"{logo_id}.png"))
+            n_main += 1
+        if logo_id in imgs32:
+            imgs32[logo_id].save(os.path.join(args.png_dir, f"{logo_id}_32.png"))
+            n_32 += 1
+    print(f"logos_pack: {n_main} PNG(s) (+ {n_32} _32.png) in {args.png_dir}")
 
 
 def _load_base(path):
@@ -142,134 +303,20 @@ def _load_base(path):
     return p6pak_read(path) if magic == b"P6PK" else rd_banks_iso(path)
 
 
-def _entry_rgba(bank, gi, stream, w, h, palette=None):
-    idx = zlib.decompress(stream)
-    pal = palette or bank.palette(gi)
-    out = bytearray(w * h * 4)
-    for n, c in enumerate(idx):
-        if c:
-            r, g, b, a = pal[c]
-            if a >= 128:
-                o = 4 * n
-                out[o] = r
-                out[o + 1] = g
-                out[o + 2] = b
-                out[o + 3] = 255
-    return bytes(out)
-
-
-def _fit_rgba(img, w, h):
-    if img.size != (w, h):
-        img = img.resize((w, h), Image.Resampling.LANCZOS)
+def _rgba_bytes(img):
     return img.convert("RGBA").tobytes()
 
 
-def _quantise(images):
-    """Shared palette (<=255 opaque colours, 5-bit bins median cut) + bin -> index map."""
-    bins = {}
-    for data in images:
-        for i in range(0, len(data), 4):
-            if data[i + 3] < 128:
-                continue
-            r, g, b = data[i], data[i + 1], data[i + 2]
-            k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
-            q = bins.get(k)
-            if q is None:
-                bins[k] = [1, r, g, b]
-            else:
-                q[0] += 1
-                q[1] += r
-                q[2] += g
-                q[3] += b
-    if not bins:
-        return [], {}
-    occ = list(bins.keys())
-    mean = {k: (v[1] // v[0], v[2] // v[0], v[3] // v[0]) for k, v in bins.items()}
-    boxes = [[0, len(occ)]]
-    dead = set()
-    while len(boxes) < 255:
-        pick, ch, best = -1, 0, 0
-        for bi, (lo, hi) in enumerate(boxes):
-            if bi in dead or hi - lo < 2:
-                continue
-            lo_c = [255, 255, 255]
-            hi_c = [0, 0, 0]
-            for n in range(lo, hi):
-                m = mean[occ[n]]
-                for c in range(3):
-                    if m[c] < lo_c[c]:
-                        lo_c[c] = m[c]
-                    if m[c] > hi_c[c]:
-                        hi_c[c] = m[c]
-            for c in range(3):
-                span = hi_c[c] - lo_c[c]
-                if span > best:
-                    best, pick, ch = span, bi, c
-        if pick < 0:
-            break
-        if best <= 0:
-            dead.add(pick)
-            continue
-        lo, hi = boxes[pick]
-        occ[lo:hi] = sorted(occ[lo:hi], key=lambda k: mean[k][ch])
-        total = sum(bins[occ[n]][0] for n in range(lo, hi))
-        acc, cut = 0, lo + 1
-        for n in range(lo, hi - 1):
-            acc += bins[occ[n]][0]
-            cut = n + 1
-            if acc * 2 >= total:
-                break
-        cut = min(max(cut, lo + 1), hi - 1)
-        boxes[pick] = [lo, cut]
-        boxes.append([cut, hi])
-    pal = []
-    bin_map = {}
-    for bi, (lo, hi) in enumerate(boxes):
-        n = r = g = b = 0
-        for pos in range(lo, hi):
-            k = occ[pos]
-            v = bins[k]
-            n += v[0]
-            r += v[1]
-            g += v[2]
-            b += v[3]
-            bin_map[k] = bi + 1
-        nn = n or 1
-        pal.append(((r + nn // 2) // nn, (g + nn // 2) // nn, (b + nn // 2) // nn))
-    return pal, bin_map
-
-
-def _map_image(data, bin_map):
-    out = bytearray(len(data) // 4)
-    oi = 0
-    for i in range(0, len(data), 4):
-        if data[i + 3] >= 128:
-            k = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3)
-            out[oi] = bin_map.get(k, 0)
-        oi += 1
-    return bytes(out)
-
-
-def _palette_raw(pal):
-    raw = bytearray(1024)
-    for i, (r, g, b) in enumerate(pal, 1):
-        j = (i & ~0x18) | ((i & 8) << 1) | ((i & 16) >> 1)
-        raw[4 * j:4 * j + 4] = bytes((r, g, b, 0x80))
-    return bytes(raw)
-
-
 def cmd_pack(args):
-    pngs = {}
+    mains, p32 = {}, {}
     for name in sorted(os.listdir(args.png_dir)):
-        if not name.lower().endswith(".png"):
+        m = re.fullmatch(r"(\d+)(_32)?\.png", name)
+        if not m:
             continue
-        stem = name[:-4]
-        if not stem.isdigit():
-            continue
-        logo_id = int(stem)
+        logo_id = int(m.group(1))
         if 0 <= logo_id <= MAX_ID:
             with Image.open(os.path.join(args.png_dir, name)) as im:
-                pngs[logo_id] = im.convert("RGBA")
+                (p32 if m.group(2) else mains)[logo_id] = im.convert("RGBA")
     base_path = args.base
     if not base_path:
         if os.path.exists(args.out):
@@ -279,28 +326,63 @@ def cmd_pack(args):
         else:
             sys.exit("logos_pack: no base; pass --base <logos.p6pak|ISO> or create the output first (from-iso)")
     banks = _load_base(base_path)
-    for slot in SLOTS:
-        bank = pes6_flg.Bank(banks[slot])
-        entries = []
-        for gi in (0, 1):
-            for ei, e in enumerate(bank.groups[gi]["ents"]):
-                logo_id = e[0] if gi == 0 else 115 + e[0]
-                if logo_id in pngs:
-                    data = _fit_rgba(pngs[logo_id], bank.w, bank.h)
-                else:
-                    data = _entry_rgba(bank, gi, e[1], bank.w, bank.h)
-                entries.append((gi, ei, data))
-                e[1] = b""                      # free old stream as we go
-        pal, bin_map = _quantise([d for _, _, d in entries])
-        for gi, ei, data in entries:
-            bank.groups[gi]["ents"][ei][1] = zlib.compress(_map_image(data, bin_map), 9)
-        pal_raw = _palette_raw(pal)
-        bank.groups[0]["pal"] = pal_raw
-        bank.groups[1]["pal"] = pal_raw
-        banks[slot] = bank.build()
+    imgs64 = _bank_images_map(pes6_flg.Bank(banks[2350])) if 2350 in banks else {}
+    imgs32 = _bank_images_map(pes6_flg.Bank(banks[2347])) if 2347 in banks else {}
+    total = {"reused": 0, "added": 0, "approximated": 0}
+    changed = []
+    for logo_id in sorted(set(mains) | set(p32)):
+        new64 = new32 = None
+        if logo_id in mains:
+            img = _fit_png(mains[logo_id], 64, 64)
+            if logo_id in imgs64:
+                if _rgba_bytes(img) != _rgba_bytes(imgs64[logo_id]):
+                    new64 = img
+            elif logo_id in imgs32:
+                img32 = _fit_png(mains[logo_id], 32, 32)
+                if _rgba_bytes(img32) != _rgba_bytes(imgs32[logo_id]):
+                    new32 = img32
+        if logo_id in p32 and logo_id in imgs32:
+            img = _fit_png(p32[logo_id], 32, 32)
+            if _rgba_bytes(img) != _rgba_bytes(imgs32[logo_id]):
+                new32 = img
+        elif new64 is not None and logo_id in imgs32:
+            img = _fit_png(new64, 32, 32)
+            if _rgba_bytes(img) != _rgba_bytes(imgs32[logo_id]):
+                new32 = img
+        if new64 is None and new32 is None:
+            continue
+        if new64 is not None and 2350 in banks and _bank_has_logo(banks[2350], logo_id):
+            banks[2350], st = _replace_in_bank(banks[2350], logo_id, new64)
+            for k in total:
+                total[k] += st[k]
+            imgs64[logo_id] = new64
+        if new32 is not None and 2347 in banks and _bank_has_logo(banks[2347], logo_id):
+            banks[2347], st = _replace_in_bank(banks[2347], logo_id, new32)
+            for k in total:
+                total[k] += st[k]
+            imgs32[logo_id] = new32
+        changed.append(logo_id)
     p6pak_write(args.out, banks)
-    print(f"logos_pack: {len(pngs)} PNG(s), container {args.out} "
+    print(f"logos_pack: {len(changed)} logo(s) changed {changed}, palette reused={total['reused']} "
+          f"added={total['added']} approximated={total['approximated']} · {args.out} "
           f"({os.path.getsize(args.out)} B)")
+
+
+def cmd_set(args):
+    banks = p6pak_read(args.p6pak)
+    with Image.open(args.png64) as im:
+        img64 = im.convert("RGBA")
+    if args.png32:
+        with Image.open(args.png32) as im:
+            img32 = im.convert("RGBA")
+    else:
+        img32 = _fit_png(img64, 32, 32)
+    stats = set_logo(banks, args.id, img64, img32)
+    out = args.out or args.p6pak
+    p6pak_write(out, banks)
+    desc = ", ".join(f"{slot}: reused={st['reused']} added={st['added']} approximated={st['approximated']}"
+                     for slot, st in sorted(stats.items()))
+    print(f"logos_pack: logo {args.id} set · {desc} · {out} ({os.path.getsize(out)} B)")
 
 
 def cmd_from_iso(args):
@@ -324,16 +406,22 @@ def main():
     p.add_argument("iso")
     p.add_argument("out")
     p.set_defaults(func=cmd_from_iso)
-    p = sub.add_parser("unpack", help="write editable PNGs from a logos P6PAK")
+    p = sub.add_parser("unpack", help="write editable RGBA PNGs (<id>.png and <id>_32.png)")
     p.add_argument("p6pak")
     p.add_argument("png_dir")
     p.add_argument("--ids", help="comma-separated logo ids to export")
     p.set_defaults(func=cmd_unpack)
-    p = sub.add_parser("pack", help="build a logos P6PAK from editable PNGs")
+    p = sub.add_parser("set", help="deterministically replace one logo with 64/32 PNGs")
+    p.add_argument("p6pak")
+    p.add_argument("id", type=int)
+    p.add_argument("png64")
+    p.add_argument("png32", nargs="?")
+    p.add_argument("--out", help="output P6PAK (default: overwrite <p6pak>)")
+    p.set_defaults(func=cmd_set)
+    p = sub.add_parser("pack", help="replace only the changed PNGs in <png_dir> (no global quantisation)")
     p.add_argument("png_dir")
     p.add_argument("out")
-    p.add_argument("--base", help="base P6PAK or ISO for logos not present as PNG "
-                                 "(default: existing <out>, else data/pes6.iso)")
+    p.add_argument("--base", help="base P6PAK or ISO (default: existing <out>, else data/pes6.iso)")
     p.set_defaults(func=cmd_pack)
     p = sub.add_parser("info", help="show the container's CREST entries")
     p.add_argument("p6pak")

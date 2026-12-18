@@ -8,9 +8,11 @@ El juego dibuja banderas y escudos desde los bancos `.flg` de `0_text.afs`:
 | 2347 | 32×32 | 115 banderas + 171 escudos (`115..285`) + 12 «otros» |
 
 Cada banco es 8bpp indexado con **una paleta compartida entre banderas y escudos**: 256
-entradas, índice 0 transparente → **255 colores opacos útiles** (cada banco tiene su propia
-paleta). El `.flg` admite alfa por entrada de paleta; este pipeline usa transparencia binaria
-(alfa < 128 → índice 0, el resto opaco con alfa 0x80).
+entradas, índice 0 transparente → **255 entradas RGBA útiles** (cada banco tiene su propia
+paleta). El `.flg` admite **alfa por entrada de paleta** (byte 0..0x80; alfa efectivo =
+`min(255, 2*byte)`), que se conserva: los logos de PES Logo Maker con bordes suavizados por
+pasos de alfa se insertan con su alfa real, sin umbral ni recoloreo global. El banco de 32×32
+usa las 255 entradas en el juego original; el de 64×64 usa 126 y deja 129 libres.
 
 ## Contenedor propio: `assets/logos.p6pak`
 
@@ -30,31 +32,39 @@ El runtime (`runtime/common/logos.c`) valida cabecera/CRC y aplica ambos bancos 
 `pes6_afs_slot_data`; sin PNGs de por medio en el bucle de juego. `PES6_LOGOS=0` lo apaga;
 `PES6_LOGOS=<ruta>` fuerza un `.p6pak` o una carpeta de PNGs concreta.
 
-### Cambiar los logos fácilmente
+### Cambiar los logos fácilmente (sin tocar los demás)
 
 ```bash
 # Crear el contenedor base desde tu ISO (bancos .flg originales, byte a byte)
 python3 tools/logos_pack.py from-iso <ISO> assets/logos.p6pak
 
-# Sacar los 286 logos a PNG editables (64×64; 283/284 salen 32×32)
+# Sacar los logos a PNG editables: <id>.png (64×64; 283/284 32×32) y <id>_32.png (banco 32×32)
 python3 tools/logos_pack.py unpack assets/logos.p6pak logos_png
 
-# Editar con cualquier editor los PNG que quieras (p. ej. logos_png/115.png)
-
-# Rehacer el contenedor: los PNG presentes sustituyen, el resto conserva la base
+# Editar con cualquier editor los PNG que quieras y rehacer el contenedor:
+# solo se sustituyen los PNG que cambiaron; los no tocados se omiten
 python3 tools/logos_pack.py pack logos_png assets/logos.p6pak --base <ISO>
+
+# O sustituir un logo directamente con sus dos PNG (64 y 32, salida del editor):
+python3 tools/logos_pack.py set assets/logos.p6pak 120 Chelsea_FC_64.png Chelsea_FC_32.png --out assets/logos.p6pak
 
 # Inspeccionar entradas y tamaños
 python3 tools/logos_pack.py info assets/logos.p6pak
 ```
 
+- **Sustitución determinista, sin re-cuantizar el banco:** los streams zlib de todos los logos
+  no sustituidos se copian byte a byte y las entradas de paleta que usan quedan congeladas
+  (RGB y alfa). El logo nuevo usa primero coincidencias exactas RGBA y luego solo huecos de
+  paleta libres (en 64×64 hay 129). Si la paleta compartida está llena (32×32 usa las 255),
+  únicamente los píxeles del logo sustituido se asignan a la entrada RGBA más cercana; ningún
+  otro logo ni byte de su paleta cambia. Esto evita los colores raros/bordes verdes típicos de
+  reescribir la paleta con GGS.
 - `pack` acepta PNG RGBA/RGB/paleta/gris de 8 bits (sin entrelazar) de cualquier tamaño;
-  lo recomendable es 64×64 (los 32×32 se derivan al vuelo; 283/284 solo existen en 32×32).
-  `--base` puede ser el `.p6pak` anterior (por defecto si existe el de salida) o la ISO.
-- Cada banco se cuantiza junto (banderas + escudos) a la paleta compartida de ≤255 colores
-  por corte de mediana sobre histograma RGB de 5 bits; el grupo «otros» (12 logos, paleta
-  propia) se conserva intacto de la base. Lo generado no se commitea (datos del juego).
-- El contenedor pesa ~296 KB (frente a ~4,7 MB de RGBA sin cuantizar).
+  64×64 es lo recomendable. Si se edita `<id>.png` sin `<id>_32.png`, el banco de 32×32
+  conserva su imagen salvo que el PNG 32 se edite o se añada; al no existir `<id>_32.png` en
+  la carpeta, se deriva del 64. El grupo «otros» (12 logos, paleta propia) no se toca.
+- El alfa por entrada se guarda con la precisión del `.flg` (byte 0..128 → alfa efectivo
+  par 0..254 o 255). Lo generado no se commitea (datos del juego). Contenedor ~296 KB.
 
 ## PNG por parche (override opcional)
 
@@ -69,9 +79,11 @@ mejor `logos_pack.py`; el extractor por mod sirve para parches que quieran sus p
 
 - **`runtime/common/logos.c|h`**: `pes6_logos_init(mods_dir, id, root)`, llamada en
   `pes6_version_apply` tras `pes6_afs_mods_load`. Lee el contenedor y/o los PNG; si solo hay
-  contenedor aplica sus `.flg` exactos (comprobando CRC), si hay PNG reconstruye con la
-  paleta compartida (`bank_rebuild`: 5-bit histogram + median cut + zlib). El banco base es
-  el contenedor, si no `mods/<id>/afs/0_text.afs/<slot>.bin`, si no el del disco.
+  contenedor aplica sus `.flg` exactos (comprobando CRC), sin re-cuantizar ni tocar la paleta
+  (así se conserva el alfa suave y los logos ajenos tal cual). Si hay PNG por mod, reconstruye
+  con la paleta compartida (`bank_rebuild`: histograma 5 bits + median cut + zlib, transparencia
+  binaria). El banco base es el contenedor, si no `mods/<id>/afs/0_text.afs/<slot>.bin`, si no
+  el del disco.
 - **`runtime/common/afs_mods.c|h`**: `pes6_afs_slot_data(archive, slot, data, len)` sirve
   los bytes en memoria (encima del miembro o en extent virtual reescribiendo el ITOC).
 - **Validación de parches** (`patch.c|h`, `docs/38`): `PATCH_LOGOS`/`"replaces":["logos"]`,
@@ -88,16 +100,22 @@ mejor `logos_pack.py`; el extractor por mod sirve para parches que quieran sus p
 - Mod PNG: 4 overrides (bandera 0, escudos 115/120 a 64/128, escudo 283 solo 32×32); valida
   bancos reconstruidos con `pes6_flg.py` (reconstrucción byte a byte, tamaños, overrides
   exactos, entrada intacta diff máx. 5).
-- Contenedor: `from-iso` produce bancos idénticos a la ISO (`cmp`); `unpack`/`pack` con los
-  PNG de prueba; el harness aplica el P6PAK solo y los overrides salen exactos; un CRC
-  alterado se rechaza (`bad CRC`).
+- Contenedor: `from-iso` produce bancos idénticos a la ISO (`cmp`); `set` de un logo con PNG
+  de alfa suave conserva los 285 logos restantes idénticos (streams/RGBA/paleta congelada) y
+  el alfa; `pack` de todos los PNG sin cambios reproduce los bancos exactos; editar solo
+  `116.png` cambia solo el 116 y conserva su alfa; un CRC alterado se rechaza (`bad CRC`).
 - `tools/logos_extract.py --ids ...` (tamaños y `mod.json`).
 - `pes6patch` acepta `logos/` con `mod.json` y zip a lo bruto y rechaza `115.bmp`/`999.png`.
+- Edición determinista real probada con **London FC (club 5, escudo id 120)** y
+  `/storage/emulated/0/Chelsea_FC_64.png` + `Chelsea_FC_32.png`: el 64×64 queda píxel a píxel
+  igual a la fuente (105 entradas nuevas en huecos libres, dif 0), el 32×32 aproxima sus 14
+  pares RGBA a la paleta llena sin cambiar la paleta (0 bytes de paleta tocados), y los 285
+  logos restantes de ambos bancos conservan stream zlib y RGBA idénticos. Generado
+  `/storage/emulated/0/PES6Recomp/assets/logos.p6pak` (296 128 B) y aplicado por el harness
+  del runtime (`2 bank(s) applied`).
 
-Editor: PES Logo Maker (repo `PES-LOGO-MAKER`, pestaña **Logos P6PAK**, commit `875e2da`)
-abre `logos.p6pak`, muestra la rejilla de banderas/escudos, sustituye un logo con `LogoRenderer`
-(64×64, transparencia binaria) y guarda el P6PAK con CRC; su core Kotlin se probó con el P6PAK
-real de la ISO (lectura, sustitución del escudo 115, escritura y validación con el runtime).
-
-Pendiente: prueba visual en el juego/dispositivo (Select Team, Strip Selection y marcador) y
-compilar/probar el APK de PES Logo Maker en dispositivo.
+Editor: PES Logo Maker (repo `PES-LOGO-MAKER`, pestaña **Logos P6PAK**) usa el mismo algoritmo
+determinista en Kotlin (`LogosP6Pak.kt`): conserva streams/paleta de los demás, mantiene el alfa
+suave de `LogoRenderer(..., softAlpha=true)`, admite imagen 32×32 opcional y su salida para
+London FC es **byte a byte idéntica** a la de `tools/logos_pack.py set`. Falta compilar/probar
+el APK en dispositivo.

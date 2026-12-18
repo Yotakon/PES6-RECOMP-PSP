@@ -1,7 +1,8 @@
 #!/bin/bash
-# Test for editable logos (docs/80): real PSP banks from the ISO, PNG mod overlays, the
-# assets/logos.p6pak P6PAK container (from-iso/unpack/pack, CRC rejection) and the patch
-# importer validation. Needs data/pes6.iso (or ISO=<path>). Writes only build/logotest/.
+# Test for editable logos (docs/80): real PSP banks from the ISO, deterministic per-logo
+# replacement preserving untouched logos and soft alpha, P6PAK container (from-iso/unpack/
+# pack/set, CRC rejection), PNG mod overlays and the patch importer validation.
+# Needs data/pes6.iso (or ISO=<path>). Writes only build/logotest/.
 #
 #   tools/logos_test.sh
 set -eu
@@ -43,6 +44,21 @@ solid("0.png", 64, 64, (255, 0, 170), inset=8)       # flag 0: magenta circle
 solid("115.png", 64, 64, (0, 220, 255))              # crest 115: cyan full square
 solid("120.png", 128, 128, (0, 190, 60), inset=16)   # crest 120: green circle, resized
 solid("283.png", 32, 32, (230, 210, 0))              # crest 283: only in the 32 bank
+
+# Soft-alpha fixtures for deterministic set (like PES Logo Maker output).
+def soft(path, w, h):
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((4, 4, w - 5, h - 5), fill=(18, 40, 150, 255))
+    d.ellipse((w // 4, h // 4, w - 1 - w // 4, h - 1 - h // 4), fill=(250, 250, 246, 255))
+    d.ellipse((w // 2 - 2, h // 2 - 2, w // 2 + 2, h // 2 + 2), fill=(255, 205, 0, 127))
+    for x in range(2):
+        for y in range(2):
+            d.point((3 + x, 3 + y), fill=(232, 161, 0, 85))
+    im.save(path)
+
+soft(os.path.join(t, "src120_64.png"), 64, 64)
+soft(os.path.join(t, "src120_32.png"), 32, 32)
 PY
 
 # The reverse helper: export editable PNGs from the ISO's own banks.
@@ -61,29 +77,54 @@ clang -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" -I"$ROOT/third_party/ps
     "$ROOT/tools/logos_host.c" "$ROOT/runtime/common/logos.c" "$ROOT/runtime/common/png.c" \
     -lz -o "$T/logos_host"
 
-# 1) mod PNG overrides, no container
+# 1) mod PNG overrides, no container (runtime rebuilds with its shared quantiser)
 "$T/logos_host" "$T" "$T/mods" prueba "$T/out" "$T/root" | tee "$T/host.log"
 grep -q "banks applied: 2" "$T/host.log"
 
-# 2) container from the ISO: exact banks, then repack with the same PNG overrides
+# 2) container: exact from ISO, deterministic set with soft alpha, unpack/pack round-trip
 python3 "$ROOT/tools/logos_pack.py" from-iso "$ISO" "$T/root/assets/logos.p6pak" > "$T/fromiso.log"
 "$T/logos_host" "$T" "$T/mods" nada "$T/out_c" "$T/root" | tee "$T/host_c.log"
 grep -q "banks applied: 2" "$T/host_c.log"
 cmp "$T/bank2347.flg" "$T/out_c/out2347.flg"
 cmp "$T/bank2350.flg" "$T/out_c/out2350.flg"
-python3 "$ROOT/tools/logos_pack.py" unpack "$T/root/assets/logos.p6pak" "$T/unpacked" --ids 0,115,120,283,284 > "$T/unpack.log"
-python3 "$ROOT/tools/logos_pack.py" pack "$T/mods/prueba/logos" "$T/root/assets/logos.p6pak" --base "$ISO" > "$T/pack.log"
+python3 "$ROOT/tools/logos_pack.py" set "$T/root/assets/logos.p6pak" 120 \
+    "$T/src120_64.png" "$T/src120_32.png" --out "$T/root/assets/logos.p6pak" > "$T/set.log"
+cat "$T/set.log"
+python3 "$ROOT/tools/logos_pack.py" unpack "$T/root/assets/logos.p6pak" "$T/unpacked" --ids 116,120 > "$T/unpack.log"
+python3 - "$T" <<'PY'
+import os, sys
+from PIL import Image
+t = sys.argv[1]
+d = os.path.join(t, "unpacked")
+for n in ("116.png", "116_32.png", "120.png", "120_32.png"):
+    assert os.path.exists(os.path.join(d, n)), n
+assert Image.open(os.path.join(d, "120.png")).getpixel((32, 32))[3] == 128
+PY
+# edit 116 (64x64 only) and pack over the ISO base without touching anything else
+mkdir -p "$T/edit116"
+python3 - "$T" <<'PY'
+import sys
+from PIL import Image, ImageDraw
+t = sys.argv[1]
+im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+d = ImageDraw.Draw(im)
+d.rectangle((12, 12, 51, 51), fill=(240, 20, 20, 200))
+im.save(f"{t}/edit116/116.png")
+PY
+python3 "$ROOT/tools/logos_pack.py" pack "$T/edit116" "$T/edited.p6pak" --base "$ISO" > "$T/pack.log"
+cat "$T/pack.log"
+python3 "$ROOT/tools/logos_pack.py" unpack "$T/root/assets/logos.p6pak" "$T/allpng" > "$T/unpack_all.log"
+python3 "$ROOT/tools/logos_pack.py" pack "$T/allpng" "$T/roundtrip.p6pak" --base "$T/root/assets/logos.p6pak" > "$T/pack_all.log"
 python3 "$ROOT/tools/logos_pack.py" info "$T/root/assets/logos.p6pak" > "$T/info.log"
 grep -q "CREST 2347" "$T/info.log"
 grep -q "CREST 2350" "$T/info.log"
 "$T/logos_host" "$T" "$T/mods" nada "$T/out_c" "$T/root" | tee "$T/host_c2.log"
 grep -q "banks applied: 2" "$T/host_c2.log"
 python3 - "$T" <<'PY'
-import sys, struct
+import sys
 t = sys.argv[1]
 # bad CRC must be refused by the runtime container reader
 d = bytearray(open(f"{t}/root/assets/logos.p6pak", "rb").read())
-# flip a payload byte of the last entry (after the 16+2*32 byte index)
 d[-1] ^= 0xFF
 open(f"{t}/root_bad/assets/logos.p6pak", "wb").write(d)
 PY
@@ -132,7 +173,7 @@ python3 - "$ROOT" "$T" <<'PY'
 import os, sys, zlib
 root, t = sys.argv[1:]
 sys.path.insert(0, os.path.join(root, "tools"))
-import pes6_flg
+import logos_pack, pes6_flg
 from PIL import Image
 
 def load_bank(path):
@@ -163,34 +204,67 @@ def check_override(bank, gi, eid, rgb, transparent_corner=True):
         c = im.getpixel((0, 0))
         assert c[3] == 0, f"bank {bank.w} g{gi} id{eid}: corner not transparent: {c}"
 
-def max_diff(a, b):
-    aa, bb = a.tobytes(), b.tobytes()
-    worst = 0
-    for i in range(0, len(aa), 4):
-        if aa[i + 3] < 128 or bb[i + 3] < 128:
-            continue
-        for k in range(3):
-            worst = max(worst, abs(aa[i + k] - bb[i + k]))
-    return worst
+# 1) mod PNG runtime output
+b32 = load_bank(os.path.join(t, "out", "out2347.flg"))
+b64 = load_bank(os.path.join(t, "out", "out2350.flg"))
+assert (b32.w, b64.w) == (32, 64)
+check_override(b64, 0, 0, (255, 0, 170))
+check_override(b64, 1, 0, (0, 220, 255), transparent_corner=False)
+check_override(b64, 1, 5, (0, 190, 60), transparent_corner=False)
+check_override(b32, 0, 0, (255, 0, 170))
+check_override(b32, 1, 0, (0, 220, 255), transparent_corner=False)
+assert 168 not in {e[0] for e in b64.groups[1]["ents"]}
+PY
+# 2) deterministic container edit: other logos/palette entries byte-identical, alpha preserved.
+python3 - "$ROOT" "$ISO" "$T" <<'PY'
+import os, sys, zlib
+root, iso, t = sys.argv[1], sys.argv[2], sys.argv[3]
+sys.path.insert(0, os.path.join(root, "tools"))
+import logos_pack, pes6_flg
+from PIL import Image
 
-b32_old = load_bank(os.path.join(t, "bank2347.flg"))
-b64_old = load_bank(os.path.join(t, "bank2350.flg"))
-for label, outdir in (("mod PNG", "out"), ("P6PAK", "out_c")):
-    b32 = load_bank(os.path.join(t, outdir, "out2347.flg"))
-    b64 = load_bank(os.path.join(t, outdir, "out2350.flg"))
-    assert (b32.w, b64.w) == (32, 64)
-    check_override(b64, 0, 0, (255, 0, 170))
-    check_override(b64, 1, 0, (0, 220, 255), transparent_corner=False)
-    check_override(b64, 1, 5, (0, 190, 60), transparent_corner=False)
-    check_override(b32, 0, 0, (255, 0, 170))
-    check_override(b32, 1, 0, (0, 220, 255), transparent_corner=False)
-    check_override(b32, 1, 5, (0, 190, 60), transparent_corner=False)
-    check_override(b32, 1, 168, (230, 210, 0), transparent_corner=False)
-    assert 168 not in {e[0] for e in b64.groups[1]["ents"]}
-    d = max_diff(image(b64_old, 1, 1), image(b64, 1, 1))
-    assert d <= 40, f"{label}: untouched crest 116 drifted too much: max diff {d}"
-    d = max_diff(image(b32_old, 1, 1), image(b32, 1, 1))
-    assert d <= 40, f"{label}: untouched 32x32 crest 116 drifted too much: max diff {d}"
-print(f"logos OK: PNG mods and P6PAK banks valid, overrides exact, untouched max diff {d}")
+def map_rgba(bank):
+    return logos_pack._bank_images_map(bank)
+
+orig = logos_pack.rd_banks_iso(iso)
+after = logos_pack.p6pak_read(os.path.join(t, "root", "assets", "logos.p6pak"))
+edit = logos_pack.p6pak_read(os.path.join(t, "edited.p6pak"))
+rt = logos_pack.p6pak_read(os.path.join(t, "roundtrip.p6pak"))
+
+for slot in (2347, 2350):
+    bo = pes6_flg.Bank(orig[slot]); ba = pes6_flg.Bank(after[slot])
+    mo, ma = map_rgba(bo), map_rgba(ba)
+    changed = [lid for lid in mo if lid != 120 and mo[lid].convert("RGBA").tobytes() != ma[lid].convert("RGBA").tobytes()]
+    assert not changed, (slot, changed)
+    if slot == 2347:
+        assert ba.groups[0]["pal"] == bo.groups[0]["pal"] and ba.groups[1]["pal"] == bo.groups[1]["pal"]
+        assert ma[120].convert("RGBA").tobytes() != mo[120].convert("RGBA").tobytes()
+    else:
+        for gi in (0, 1):
+            for ea, eb in zip(bo.groups[gi]["ents"], ba.groups[gi]["ents"]):
+                lid = ea[0] if gi == 0 else 115 + ea[0]
+                if lid != 120:
+                    assert ea[1] == eb[1], f"stream changed for {lid}"
+
+# soft alpha in the 64 bank kept (gold 255,205,0 alpha 127 -> 128 effective)
+gold = None
+for p in map_rgba(pes6_flg.Bank(after[2350]))[120].convert("RGBA").getdata():
+    if p[0] == 255 and p[1] == 205 and p[2] == 0 and p[3] > 0:
+        gold = p
+        break
+assert gold == (255, 205, 0, 128), gold
+
+# round-trip of unchanged unpacked PNGs preserves the container's banks exactly
+for slot in (2347, 2350):
+    assert logos_pack.p6pak_read(os.path.join(t, "roundtrip.p6pak"))[slot] == after[slot], slot
+
+# pack edited 116 (64 bank only, soft alpha 200->200 effective)
+m_before = map_rgba(pes6_flg.Bank(orig[2350]))
+m_edit = map_rgba(pes6_flg.Bank(edit[2350]))
+diff = [lid for lid in m_before if m_before[lid].convert("RGBA").tobytes() != m_edit[lid].convert("RGBA").tobytes()]
+assert diff == [116], diff
+mid = m_edit[116].convert("RGBA").getpixel((32, 32))
+assert mid == (240, 20, 20, 200), mid
+print("logos OK: deterministic edits keep untouched logos identical, alpha preserved, pack/set valid")
 PY
 echo "PASS"
