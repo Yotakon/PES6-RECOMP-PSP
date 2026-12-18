@@ -266,3 +266,6 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
 - La Fase 2 (`08FB0B70` / `00BE2460`, fuerza del contacto) queda pendiente: este hook solo
   cambia la severidad con la que un mismo contacto genera el ticket; no altera aún la fuerza
   base ni las animaciones.
+- Verificación CI (`Emulador`, `refp5=1`, run `50235649055`, commit `9fb67ab`): **PASS**:
+  `[refp5test] contact p41_p6=1 p41_p5=2 p118_p6=3 p118_p5=4 meter=1 timer=1 guard=1 ok=1`
+  y `[refp5test] done PASS` (el resto de la autoprueba de árbitro sigue en PASS).
