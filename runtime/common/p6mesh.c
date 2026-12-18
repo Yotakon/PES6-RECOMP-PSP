@@ -111,9 +111,9 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
         const int n = w * h;
         for (int i = 0; i < n; i++) {
             const uint32_t v = px[i];
-            int r = (int)(v & 0xFFu) * 238 / 256;
-            int g = (int)((v >> 8) & 0xFFu) * 254 / 256;
-            int b = (int)((v >> 16) & 0xFFu) * 240 / 256;
+            int r = (int)(v & 0xFFu) * 236 / 256;
+            int g = (int)((v >> 8) & 0xFFu) * 258 / 256;
+            int b = (int)((v >> 16) & 0xFFu) * 245 / 256;
             if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
             px[i] = (v & 0xFF000000u) | (uint32_t)r | (uint32_t)g << 8 | (uint32_t)b << 16;
         }
@@ -315,7 +315,7 @@ static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx,
     for (int y = 0; y < SH; y++)
         for (int x = 0; x < SW; x++) {
             const int k = (x * NSTRIPE) / SW;
-            const unsigned a = (k & 1) ? 16u : 0u;      /* ~6% de oscurecimiento en bandas impares (PS2 mas suave) */
+            const unsigned a = (k & 1) ? 8u : 0u;       /* ~3% de oscurecimiento en bandas impares (color GS dump PS2) */
             px[y * SW + x] = a << 24;
         }
     uint64_t hs = 1469598103934665603ull;

@@ -1782,6 +1782,10 @@ en español y entendible para quien juega.
   redes: eran partes del estadio PSP visibles al llevar la camara al extremo. `serve_minimal`
   deja bloques 0 y 2 vacios y solo conserva el bloque 1 (0x274e, 0x274f red blanca,
   0x2750, 0x27d8). Doc `docs/69`.
+- **Color del cesped desde GS dump (18/12):** el dump day (`tmp/gs_day/...080319.png`)
+  da cesped sin sombra mediana 103/122/75 (media 102.6/121.4/75.7) casi sin bandas; tinte
+  `0x2710` = 236/258/245 y mascara de siega alfa 8 (~3 %), claro ~104/124/77 y oscuro
+  ~101/120/75. Doc `docs/69`.
 - **Pantallas animadas, cesped mas suave y mips de red (18/12):** `0x2752` (pantallas
   `x=+-5785.6`) se conserva con TEX provisional 256x144 y `p6mesh.c` (`ad_screen`) dibuja
   un marcador animado (KONAMI, equipos, goles, reloj, GOAL!) 4 veces/s. Cesped: bandas

@@ -516,3 +516,9 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `stadiums_net.h` ahora incrusta 0x1a40 B completos (cabecera+paleta+swizzle 0x1000 +
   mips 32..1 en 0x5f0 filtrados en RGBA premultiplicado), para que de lejos se vea la
   misma red cuadrada blanca.
+
+- **Color del cesped desde el GS dump day (18/12):** el dump `tmp/gs_day/...080319.png` de
+  Nou Camp dia despejado da en el cesped sin sombra mediana ~103/122/75 (media 102.6/121.4/75.7; p10-p90 ~93..113 / 112..131 / 67..85),
+  practicamente sin bandas marcadas. Se fija el tinte de `0x2710` en 236/258/245 (claro ~= color
+  GS) y la mascara de siega en alfa 8 (~3 %): media ~103/122/76. El cesped de noche del dump `20261216` es mas
+  oscuro (~79..82/93..101/56..57) por la luz horneada del modelo.
