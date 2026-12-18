@@ -25,38 +25,40 @@ extern void psp_orig_contact_wrapper_2dd8(void);
 
 static int g_pes5;
 
-/* Fase 5: telemetria opcional de partido real (PES6_REF_MATCH_LOG=1). */
+/* Fase 5: telemetria opcional de partido real (PES6_REF_MATCH_LOG=1).  Solo
+ * cuenta llamadas reales a los hooks PES 5; no altera ninguna decision. */
+struct ref_match_stats {
+    uint32_t frames;
+    uint32_t ticket, resolver, wrap, wrap2;
+    uint32_t codes[7];
+    uint32_t bad_code;
+};
+static struct ref_match_stats g_ref_match;
 static int g_ref_match_log = -1;
-static uint32_t g_ref_match_frames;
-static uint32_t g_ref_match_ticket, g_ref_match_resolver;
-static uint32_t g_ref_match_wrap, g_ref_match_wrap2;
-static uint32_t g_ref_match_codes[7];
-static void ref_match_reset(void) {
-    g_ref_match_frames = 0;
-    g_ref_match_ticket = g_ref_match_resolver = 0;
-    g_ref_match_wrap = g_ref_match_wrap2 = 0;
-    for (int i = 0; i < 7; i++) g_ref_match_codes[i] = 0;
-}
-static void ref_match_tick(uint32_t code) {
+static int ref_match_log_on(void) {
     if (g_ref_match_log < 0) {
         const char *e = getenv("PES6_REF_MATCH_LOG");
         g_ref_match_log = (e && *e == '1') ? 1 : 0;
     }
-    if (!g_ref_match_log) return;
-    if (code < 7u) g_ref_match_codes[code]++;
-    g_ref_match_frames++;
-    switch (g_ref_match_frames) {
-        case 30u: case 60u: case 120u: case 300u: case 600u: case 1200u:
-        case 1800u: case 3600u: case 7200u: case 14400u:
-            fprintf(stderr, "[refp5match] frames=%u ticket=%u resolver=%u wrap=%u wrap2=%u codes=%u/%u/%u/%u/%u/%u/%u\n",
-                    g_ref_match_frames, g_ref_match_ticket, g_ref_match_resolver,
-                    g_ref_match_wrap, g_ref_match_wrap2,
-                    g_ref_match_codes[0], g_ref_match_codes[1], g_ref_match_codes[2],
-                    g_ref_match_codes[3], g_ref_match_codes[4], g_ref_match_codes[5],
-                    g_ref_match_codes[6]);
-            break;
-        default:
-            break;
+    return g_ref_match_log;
+}
+static void ref_match_reset(void) {
+    memset(&g_ref_match, 0, sizeof(g_ref_match));
+}
+static void ref_match_tick(uint32_t code) {
+    if (!ref_match_log_on()) return;
+    if (code < 7u) g_ref_match.codes[code]++;
+    else g_ref_match.bad_code++;
+    g_ref_match.frames++;
+    if (g_ref_match.frames == 30u || g_ref_match.frames == 120u ||
+        (g_ref_match.frames >= 300u && (g_ref_match.frames % 300u) == 0u)) {
+        fprintf(stderr, "[refp5match] frames=%u ticket=%u resolver=%u wrap=%u wrap2=%u bad=%u codes=%u/%u/%u/%u/%u/%u/%u\n",
+                g_ref_match.frames, g_ref_match.ticket, g_ref_match.resolver,
+                g_ref_match.wrap, g_ref_match.wrap2, g_ref_match.bad_code,
+                g_ref_match.codes[0], g_ref_match.codes[1], g_ref_match.codes[2],
+                g_ref_match.codes[3], g_ref_match.codes[4], g_ref_match.codes[5],
+                g_ref_match.codes[6]);
+        fflush(stderr);
     }
 }
 
@@ -729,7 +731,7 @@ static int contact_flag4_2dd8(uint32_t ra) {
 }
 void pes6_referee_contact_wrapper(void) {
     if (!g_pes5) { psp_orig_contact_wrapper(); return; }
-    g_ref_match_wrap++;
+    if (ref_match_log_on()) g_ref_match.wrap++;
     const int old = g_contact_flag4;
     g_contact_flag4 = contact_flag4_ec8(psp_cpu.r[31]);
     psp_orig_contact_wrapper();
@@ -737,7 +739,7 @@ void pes6_referee_contact_wrapper(void) {
 }
 void pes6_referee_contact_wrapper_2dd8(void) {
     if (!g_pes5) { psp_orig_contact_wrapper_2dd8(); return; }
-    g_ref_match_wrap2++;
+    if (ref_match_log_on()) g_ref_match.wrap2++;
     const int old = g_contact_flag4;
     g_contact_flag4 = contact_flag4_2dd8(psp_cpu.r[31]);
     psp_orig_contact_wrapper_2dd8();
@@ -829,7 +831,7 @@ static int contact_mot_is(int16_t motion, uint16_t p5_id) {
 
 void pes6_referee_contact_resolver(void) {
     if (!g_pes5) { psp_orig_contact_resolver(); return; }
-    g_ref_match_resolver++;
+    if (ref_match_log_on()) g_ref_match.resolver++;
 
     const uint32_t out = psp_cpu.r[4];
     const uint32_t p1 = psp_cpu.r[5];
@@ -1102,7 +1104,7 @@ void pes6_referee_contact_resolver(void) {
 
 void pes6_referee_contact_ticket(void) {
     if (!g_pes5) { psp_orig_contact_ticket(); return; }
-    g_ref_match_ticket++;
+    if (ref_match_log_on()) g_ref_match.ticket++;
 
     const uint32_t p1 = psp_cpu.r[4];
     const uint32_t p2 = psp_cpu.r[5];
