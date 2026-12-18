@@ -4,8 +4,6 @@
 # Uso: emu_run.sh "<factores>" <segundos de espera> <intervalo de captura>
 set -u
 CAMS=${1:-1.3}; WAIT=${2:-420}; STEP=${3:-30}
-# Fase 5: tras el self-test el partido real necesita frames de juego para que aparezca el contacto.
-if [ "${REF_PES5:-}" = "1" ] && [ "$WAIT" -lt 840 ]; then WAIT=840; fi
 PKG=com.pes6port; D=/storage/emulated/0/PES6Recomp   # la raiz de la app con permiso de almacenamiento (pick_root)
 cd "$(dirname "$0")/../.."
 sed '$d' tools/club_match.sh > /tmp/cm.sh
@@ -44,7 +42,36 @@ fi
 if [ "${REF_PES5:-}" = "1" ]; then
   printf 'layout=2\nreferee=1\n' > /tmp/settings.txt
   adb push /tmp/settings.txt $D/settings.txt >/dev/null
-  EXTRA="${EXTRA}"$'\nPES6_REF_TEST=1\nPES6_REF_MATCH_LOG=1'
+fi
+if [ "${REF_PES5:-}" = "1" ]; then
+  o=out/cam_1.0; mkdir -p "$o"
+  # 1) autoprueba nativa en partido (PES6_REF_TEST=1): una vez y PASS.
+  printf 'PES6_INPUT=%s\nPES6_CAMERA=1.0\nPES6_FPS_LOG=1\nPES6_REF_TEST=1\n' "$INPUT" > /tmp/env.txt
+  adb push /tmp/env.txt $D/env.txt >/dev/null
+  adb shell am force-stop $PKG; adb shell rm -f $D/pes6.log
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep "$WAIT"
+  adb pull $D/pes6.log "$o/pes6_selftest.log" >/dev/null 2>&1 || true
+  grep -E '\[gameplay\]|\[refp5test\]' "$o/pes6_selftest.log" || true
+  grep -q '\[refp5test\] done PASS' "$o/pes6_selftest.log" || { echo "::error=prueba nativa arbitro PES5 sin PASS"; exit 1; }
+  # 2) partido real sin autoprueba: telemetria [refp5match] de contacto/decisiones.
+  printf 'PES6_INPUT=%s\nPES6_CAMERA=1.0\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1\n' "$INPUT" > /tmp/env.txt
+  adb push /tmp/env.txt $D/env.txt >/dev/null
+  adb shell am force-stop $PKG; adb shell rm -f $D/pes6.log
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  t=0
+  while [ $t -lt "$WAIT" ]; do
+    sleep "$STEP"; t=$((t+STEP))
+    adb exec-out screencap -p > "$o/t$(printf %04d $t).png" || true
+  done
+  pid=$(adb shell pidof $PKG | tr -d '\r'); echo "pid=$pid" > "$o/hilos.txt"
+  [ -n "$pid" ] && adb shell debuggerd -b "$pid" >> "$o/hilos.txt" 2>&1 || true
+  adb shell ls /data/tombstones >> "$o/hilos.txt" 2>&1 || true
+  adb pull $D/pes6.log "$o/pes6.log" >/dev/null 2>&1 || true
+  adb logcat -b all -d -t 1500 > "$o/logcat.txt" 2>&1 || true
+  grep -E '\[gameplay\]|\[refp5match\]' "$o/pes6.log" || true
+  grep -Eq '\[refp5match\].*resolver=[1-9]' "$o/pes6.log" || { echo "::error=partido real sin telemetria de contacto PES5"; exit 1; }
+  exit 0
 fi
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
@@ -62,9 +89,4 @@ for k in $CAMS; do
   adb shell ls /data/tombstones >> "$o/hilos.txt" 2>&1 || true
   adb pull $D/pes6.log "$o/pes6.log" >/dev/null 2>&1 || true
   adb logcat -b all -d -t 1500 > "$o/logcat.txt" 2>&1 || true
-  if [ "${REF_PES5:-}" = "1" ]; then
-    grep -E '\[gameplay\]|\[refp5test\]|\[refp5match\]' "$o/pes6.log" || true
-    grep -q '\[refp5test\] done PASS' "$o/pes6.log" || { echo "::error=prueba nativa arbitro PES5 sin PASS"; exit 1; }
-    grep -Eq '\[refp5match\].*resolver=[1-9]' "$o/pes6.log" || { echo "::error=partido real sin telemetria de contacto PES5"; exit 1; }
-  fi
 done
