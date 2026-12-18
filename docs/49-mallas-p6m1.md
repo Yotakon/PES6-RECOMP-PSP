@@ -795,6 +795,13 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   en y≈219, igual que la cara P6M1 de PC de referencia); pelo x -1192..822, y -1830..587.
 - **Instalado para probar en Adebayor** en `/storage/emulated/0/PES6Recomp/mods/`:
   `faces/valderrama.p6m`, `hair/valderrama_pelo.p6m`; `faces/map.txt`:
-  `Adebayor,"valderrama.p6m"` y `hair/map.txt`: `Adebayor,"valderrama_pelo.p6m"`.
+  `1475,"valderrama.p6m"` y `hair/map.txt`: `1475,"valderrama_pelo.p6m"` (ID numerico 1475 =
+  Adebayor, para no depender del nombre en el playerlist compilado de la APK).
   El runtime (APK con lector P6M) enlaza cara y pelo del mismo jugador por el mapa; el pelo
   propio oculta el pelo del juego.
+
+- **No cargaba en la primera prueba (18/12/2026)**: el `pes6.log` mostraba solo el escaneo de
+  `falcao.mesh` y ninguna linea de `valderrama.p6m` ni de `valderrama_pelo.p6m`; la app ya
+  estaba abierta (terminaba en `[android] paused`) y no reescanea `mods/` hasta un arranque
+  en frio, ademas de que las lineas por nombre pueden no resolver en playerlists viejos. Se
+  dejaron ambos mapas con ID numerico `1475`; hay que cerrar la app por completo y reabrirla.
