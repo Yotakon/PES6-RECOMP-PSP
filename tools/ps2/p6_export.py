@@ -151,7 +151,7 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True, r
                 geoms.append((slot, g))
     refs = {sec["tex_id"] & 0x00FFFFFF for _, g in geoms for sec in g["sections"]}
     if refs - set(texs):
-        texs.update(imp.shared_textures(src))
+        texs.update(imp.shared_textures(src, stadium=stadium))
     src.close()
     scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
     for slot, geom in geoms:

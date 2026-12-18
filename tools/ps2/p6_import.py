@@ -21,6 +21,7 @@ Ranuras: 8 principal (base+8), 11 auxiliares (base+9), 0..7 publico, 9..10 valla
 en PS2 quedan con tex=-1 y el runtime las omite, no se sintetizan).
 """
 import argparse
+import hashlib
 import os
 import struct
 import sys
@@ -290,14 +291,97 @@ def textures_from_package(raw):
 # tablas 0x398e90/0x399260/0x3992b0 y carga directa de 0x1b1c=6940 y 0x24f9=9465).
 SHARED_TEX_ENTRIES = list(range(6913, 6941)) + [9465]
 
+# Tabla 0x398e90 (MIPS SLES_543.62, valores & 0xFFFF): indice de conjunto de vallas
+# publicitarias (0..24) -> entrada de 0_text.afs. Cada entrada trae un bloque de texturas
+# 256x128 (ids 0x28a0.., 4 filas de anuncios) y un bloque mapa de 47 paneles (b0=indice de
+# textura, b1=fila 0..3, b2=flag). FUN_002d2f90 elige el indice segun el estadio; el caso
+# por defecto (incluido Catalonia/Camp Nou, estadio 2) devuelve 0x11 -> tabla[17] = 6924.
+ADBOARD_PACK = [
+    6919, 6916, 6915, 6917, 6918, 6930, 6931, 6932, 6933, 6928,
+    6937, 6938, 6939, 6925, 6921, 6922, 6923, 6924, 6929, 6920,
+    6935, 6927, 6936, 6934, 6926,
+]
 
-def shared_textures(src):
-    """id -> (w, h, rgba8) de los bancos de texturas compartidos de 0_text.afs."""
+
+def adboard_pack_index(stadium):
+    """Indice 0..24 de vallas publicitarias (FUN_002d2f90 de SLES_543.62)."""
+    if stadium == 0x11:
+        return 0x17
+    if stadium in (0x06, 0x0c):
+        return 7
+    if stadium == 0x0d:
+        return 8
+    if stadium == 0x0b:
+        return 6
+    if stadium == 0x01:
+        return 5
+    return 0x11
+
+
+def adboard_textures(src, stadium):
+    """id 0x283c..0x286a -> (256, 32, rgba8) de los anuncios promocionales PS2.
+
+    Las vallas no estan en el modelo del estadio base+8: el modelo base+10 (slots 9/10)
+    referencia 47 ids 0x283c.. que el juego crea a partir del banco de vallas (entrada
+    ADBOARD_PACK[adboard_pack_index(estadio)]): cada panel toma una fila (0..3) de una
+    textura 256x128 (0x28a0+indice) segun el bloque mapa (byte 1 = numero, luego 4 B por
+    panel: indice, fila, flag, 0xFF)."""
+    idx = adboard_pack_index(stadium)
+    if idx < 0 or idx >= len(ADBOARD_PACK):
+        return {}
+    ei = ADBOARD_PACK[idx]
+    if ei < 0 or ei >= src.n:
+        return {}
+    raw = src.entry(ei)
+    if len(raw) < 0x28 or raw[:4] != b"\x00\x06\x00\x00":
+        return {}
+    sz = u32(raw, 4)
+    c = parse_container(raw[0x20:0x20 + sz])
+    if not c or len(c) < 2 or not c[0] or not c[1]:
+        return {}
+    b0 = unwrap(c[0])
+    b1 = unwrap(c[1])
+    if not b0 or not b1:
+        return {}
+    cont = parse_container(b0)
+    if not cont:
+        return {}
+    texs = []
+    for sb in cont:
+        if sb and sb[:4] == b"\x94\x72\x85\x29":
+            texs.append(ps2_texture_to_rgba(sb))
+        else:
+            texs.append(None)
+    if len(b1) < 4:
+        return {}
+    cnt = b1[1]
+    if cnt <= 0 or len(b1) < 4 + 4 * cnt:
+        return {}
+    out = {}
+    for k in range(cnt):
+        ti, row = b1[4 + 4 * k], b1[5 + 4 * k]
+        tx = texs[ti] if 0 <= ti < len(texs) else None
+        if not tx:
+            continue
+        w, h, rgba = tx
+        rh = h // 4
+        if rh <= 0 or w * rh * 4 > len(rgba):
+            continue
+        row &= 3
+        out[0x283c + k] = (w, rh, rgba[row * rh * w * 4:(row + 1) * rh * w * 4])
+    return out
+
+
+def shared_textures(src, stadium=None):
+    """id -> (w, h, rgba8) de los bancos compartidos de 0_text.afs; si se da `stadium`
+    incluye ademas los anuncios promocionales de las vallas de ese estadio."""
     out = {}
     for ei in SHARED_TEX_ENTRIES:
         if 0 <= ei < src.n:
             for tid, tx in textures_from_package(src.entry(ei)).items():
                 out.setdefault(tid, tx)
+    if stadium is not None:
+        out.update(adboard_textures(src, stadium))
     return out
 
 
@@ -546,6 +630,7 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True):
 def model_from_geom(geom, slot, texs, source=""):
     """Geometria de estadio + texturas PS2 -> modelo canonico P6M (dict de p6m_lib)."""
     mats, mat_by_tid, textures, sections = [], {}, [], []
+    tex_by_content = {}
     for s in geom["sections"]:
         tid_full = s["tex_id"]
         tid = tid_full & 0x00FFFFFF
@@ -555,8 +640,13 @@ def model_from_geom(geom, slot, texs, source=""):
             tx = texs.get(tid)
             if tx is not None:
                 w, h, rgba = tx
-                mat["tex"] = len(textures)
-                textures.append(dict(w=w, h=h, rgba=rgba, tex_id=tid))
+                key = (w, h, hashlib.md5(rgba).digest())
+                ti = tex_by_content.get(key)
+                if ti is None or textures[ti]["rgba"] != rgba:
+                    ti = len(textures)
+                    textures.append(dict(w=w, h=h, rgba=rgba, tex_id=tid))
+                    tex_by_content[key] = ti
+                mat["tex"] = ti
             mat_by_tid[tid_full] = len(mats)
             mats.append(mat)
         sections.append(L.section_default(
@@ -586,6 +676,7 @@ def import_stadiums(args):
         if v < 0 or v >= len(VARIANT_NAMES):
             sys.exit("p6_import: variante %d fuera de rango (0..%d)" % (v, len(VARIANT_NAMES) - 1))
     st_list = []
+    adboard_cache = {}
     for v in variants:
         for s in args.stadiums:
             base = PS2_GROUP[s * 6 + v]
@@ -593,6 +684,9 @@ def import_stadiums(args):
                 s, STAD_NAMES[s], v, VARIANT_NAMES[v], base))
             raw = src.entry(base + 8)
             texs = textures_from_package(raw)
+            if s not in adboard_cache:
+                adboard_cache[s] = adboard_textures(src, s)
+            texs.update(adboard_cache[s])
             geoms = []
             if not want_slots or 8 in want_slots:
                 # El modelo 0 es el cielo (textura 0x2718) y se conserva en la malla principal:

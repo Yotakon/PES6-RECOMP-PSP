@@ -134,7 +134,7 @@ def cmd_verify(a):
             local.update(imp.textures_from_package(src.entry(j)))
     slots = SLOTS_ALL if str(a.slot).lower() == "all" else [int(a.slot)]
     single = os.path.isfile(a.output)
-    shared = imp.shared_textures(src)
+    shared = imp.shared_textures(src, stadium=a.stadium)
     src.close()
     nfail = 0
     nwarn = 0
