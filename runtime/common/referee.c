@@ -18,6 +18,7 @@
 #include <string.h>
 
 extern void psp_orig_foul_check(void);
+extern void psp_orig_contact_ticket(void);
 
 static int g_pes5;
 
@@ -60,6 +61,20 @@ static uint32_t guest_call(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2, u
 #define G1(fn)           guest_call((fn), 0, 0, 0, 0)
 #define G3(fn, a0, a1, a2) guest_call((fn), (a0), (a1), (a2), 0)
 
+/* Six GPR arguments: PSP o32 passes args 5 and 6 in $t0/$t1 (a4/a5). */
+static uint32_t guest_call6(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2,
+                            uint32_t a3, uint32_t a4, uint32_t a5) {
+    psp_cpu_state saved = psp_cpu;
+    psp_cpu.r[4] = a0; psp_cpu.r[5] = a1; psp_cpu.r[6] = a2; psp_cpu.r[7] = a3;
+    psp_cpu.r[8] = a4; psp_cpu.r[9] = a5;
+    psp_cpu.r[29] = (saved.r[29] - 0x200u) & ~15u;
+    psp_cpu.r[31] = 0;
+    psp_dispatch(fn);
+    const uint32_t ret = psp_cpu.r[2];
+    psp_cpu = saved;
+    return ret;
+}
+
 static void ref_mock_reset(void) { g_ref_mock_n = 0; }
 static void ref_mock_add2(uint32_t fn, int a0_check, uint32_t a0, int a1_check,
                           uint32_t a1, uint32_t ret) {
@@ -98,6 +113,7 @@ static inline float RF(uint32_t a) { uint32_t w = psp_read32(a); float f; memcpy
 static inline uint32_t FB(float f) { uint32_t w; memcpy(&w, &f, 4); return w; }
 static inline void W8(uint32_t a, uint8_t v)  { psp_write8(a, v); }
 static inline void W16(uint32_t a, uint16_t v){ psp_write16(a, v); }
+static inline void W32(uint32_t a, uint32_t v){ psp_write32(a, v); }
 
 static inline int idx23(uint8_t v) { return v == 0xff ? 1 : (int)v % 0x17; }
 
@@ -619,9 +635,271 @@ static void pes5_ref_test_dispatch_mocks(void) {
     ref_mock_add(0x088DDD10u, 0, 0, 0);
 }
 
+/* PES 5 00BE08A0 -> PES 6 08FAEC80 (Phase 1: fall-ticket thresholds).
+ *
+ * Replaces the PES 6 ticket generator only in PES5 mode, keeping the PES 6 state block,
+ * guards and helpers but using the PES 5 accumulation thresholds from Ghidra:
+ *   f(stat) = (49.5 - stat) / 49.5
+ *   PES 5: 0x23+int(f(E)*17.5*0.3), 0x32+int(f(F)*25*0.3),
+ *          100+int(f(10)*50*0.3), 100+int(f(11)*50*0.3),
+ *          level-4 gate int(f(11)*45*0.3)+0x5A
+ *   PES 6 (original): the same formulas with 0.5 and gate int(f(11)*50*0.5)+100.
+ * PES 5 00BE08A0 uses 00C0DE70/00BF1B00/00C2B990/009B1A50; here the PES 6 equivalents
+ * 08FCE288/08FBC2F0/08FE6168/08DBD0F8 are used.  The helper 08FE6168 is pure float math. */
+static int pes6_contact_dir(float x, float z) {
+    if (fabsf(z) < 5160.0f && 9241.0f < fabsf(x)) return x > 0.0f ? 1 : -1;
+    return 0;
+}
+
+void pes6_referee_contact_ticket(void) {
+    if (!g_pes5) { psp_orig_contact_ticket(); return; }
+
+    const uint32_t p1 = psp_cpu.r[4];
+    const uint32_t p2 = psp_cpu.r[5];
+    const int32_t side = (int32_t)psp_cpu.r[6];
+    int16_t force = (int16_t)psp_cpu.r[7];
+    const int16_t timer = (int16_t)psp_cpu.r[8];
+    const int32_t flag6 = (int32_t)psp_cpu.r[9];
+    const uint8_t old44 = R8(0x090BAC44u);
+    W8(0x090BAC44u, 0);
+
+    if (force < 1) { psp_cpu.r[2] = 0; return; }
+    if (R8(0x08A2FEFDu) != 0 || R16(0x090BAC38u) != 0 || R16(0x090BAEB8u) != 0) {
+        psp_cpu.r[2] = 0;
+        return;
+    }
+
+    float cx = 0.0f, cy = 0.0f, cz = 0.0f;
+    if (side == 1) {
+        cx = RF(p1 + 0xE0u); cy = RF(p1 + 0xE4u); cz = RF(p1 + 0xE8u);
+    } else if (side == 0 || side == 2 || side == 3) {
+        cx = RF(p2 + 0xE0u); cy = RF(p2 + 0xE4u); cz = RF(p2 + 0xE8u);
+    }
+    const uint8_t id1 = R8(p1);
+    const uint8_t id2 = R8(p2);
+
+    const int rnd = (int)guest_call(0x08FCE288u,
+                                    (uint32_t)(int32_t)(int8_t)R8(0x090B9C10u), 0, 0, 0);
+    if (rnd != 0) {
+        const int sgn = R8(p1 + 0x12u) == 0 ? 1 : -1;
+        const int q = (int16_t)((rnd * sgn) / 9);
+        const int adj = (int)((float)q * 2.5f);
+        force = (int16_t)(force - adj);
+        if (force < 0) force = 0;
+    }
+    if (force < 0x14) {
+        const int16_t face = RS16(p1 + 0x14u);
+        const int dir = pes6_contact_dir(cx, cz);
+        if (-(int)face == dir) {
+            const uint32_t sptr = guest_call(0x08FBC2F0u, 0, 0, 0, 0);
+            const int rr = (int)guest_call(0x08FCE288u, 99u, 0, 0, 0);
+            if ((int)R8(sptr + 0x12u) < rr || force < 9) force = (int16_t)(force - 10);
+            if (force < 0) force = 0;
+        }
+    }
+    if (R8(0x08A2F415u) == 5) {
+        if (guest_call(0x08F438D0u, 0, 0, 0, 0) == 0) { psp_cpu.r[2] = 0; return; }
+        force = 1;
+    }
+    if (force < 1) { psp_cpu.r[2] = 0; return; }
+
+    if (flag6 == 0 || side != 0) {
+        if (side == 0) {
+            W8(0x090BAC20u, 0);
+            W8(0x090BAC28u, 1);
+        } else {
+            W8(0x090BAC20u, 0);
+            W8(0x090BAC28u, 0);
+            W16(0x090BAC38u, (uint16_t)timer);
+        }
+    } else {
+        W8(0x090BAC20u, 1);
+        W8(0x090BAC28u, 0);
+    }
+    W32(0x090BAC24u, 0);
+    W32(0x090BAC2Cu, 0);
+
+    if (old44 == 0) {
+        W8(0x090BAC35u, 0);
+        const uint32_t idx = id2 == 0xff ? 1u : (uint32_t)id2 % 0x17u;
+        const uint32_t team_ptr = R32(0x08A2BDD4u + idx * 0x240u);
+        const uint32_t team_info = R32(team_ptr + 4u);
+        W8(0x090BAC36u, R8(team_info + 0xCu));
+    }
+    W8(0x090BAC30u, (uint8_t)side);
+    W8(0x090BAC34u, 0);
+    for (uint32_t i = 0; i < 8u; i++) {
+        if (id2 == R8(0x08A2FFE4u + i * 0x28u + 0x10u)) {
+            W8(0x090BAC34u, (uint8_t)(R8(0x08A2FFE4u + i * 0x28u) + 1u));
+            break;
+        }
+    }
+    W32(0x08A2F658u, FB(cx));
+    W32(0x08A2F65Cu, FB(cy));
+    W32(0x08A2F660u, FB(cz));
+    W8(0x090BAC32u, id1);
+    W8(0x090BAC33u, id2);
+
+    const uint32_t stab = guest_call(0x08FBC2F0u, 0, 0, 0, 0);
+    const float f_e = (49.5f - (float)R8(stab + 0x0Eu)) / 49.5f;
+    const int16_t t1 = (int16_t)((int)(f_e * 17.5f * 0.3f) + 0x23);
+    const float f_f = (49.5f - (float)R8(stab + 0x0Fu)) / 49.5f;
+    const int16_t b2 = (int16_t)((int)(f_f * 25.0f * 0.3f));
+    const int16_t t2 = (int16_t)(b2 + 0x32);
+    const float f_10 = (49.5f - (float)R8(stab + 0x10u)) / 49.5f;
+    const int16_t b3 = (int16_t)((int)(f_10 * 50.0f * 0.3f));
+    const int16_t t3 = (int16_t)(b3 + 100);
+    const float f_11 = (49.5f - (float)R8(stab + 0x11u)) / 49.5f;
+    const int16_t b4 = (int16_t)((int)(f_11 * 50.0f * 0.3f));
+    const int16_t t4 = (int16_t)(b4 + 100);
+
+    const uint32_t pm = (uint32_t)R8(p1 + 0x11u) * 0x348u +
+                        (uint32_t)R8(p1 + 0x12u) * 0x6900u;
+    const int16_t meter = RS16(0x08A3023Cu + pm);
+    int16_t acc = (int16_t)((int)force + (int)meter);
+    uint8_t sev = 1;
+
+    const uint8_t mode2 = R8(0x08A2F5D9u);
+    int do_level2 = (mode2 == 0);
+    if (mode2 == 1) {
+        const int r2 = (int)guest_call(0x08DBD0F8u, 0, 0, 0, 0);
+        do_level2 = (uint32_t)(r2 * 0x0F) < R32(0x08A2F60Cu);
+    }
+    if (do_level2 && meter < t1 && t1 <= acc && acc < t2 &&
+        (int16_t)((int)(f_e * 5.0f * 0.3f) + 10) < force) {
+        sev = 2;
+    }
+
+    const uint8_t card = R8(0x08A3022Du + pm);
+    if (card == 0) {
+        if (meter < t2 && t2 <= acc && acc < t4) {
+            if ((int16_t)((int)(f_f * 20.0f * 0.3f) + 0x28) < force) sev = 3;
+            else acc = (int16_t)(b2 + 0x31);
+        }
+    } else if (meter < t3 && t3 <= acc) {
+        if ((int16_t)((int)(f_10 * 20.0f * 0.3f) + 0x28) < force) sev = 3;
+        else acc = (int16_t)(b3 + 99);
+    }
+    if (meter < t4 && t4 <= acc) {
+        if ((int16_t)((int)(f_11 * 45.0f * 0.3f) + 0x5A) < force) sev = 4;
+        else {
+            if (card == 0) sev = 3;
+            acc = (int16_t)(b4 + 99);
+        }
+    }
+    if (R8(0x08A2F415u) == 5) sev = 1;
+    if (sev == 0 || sev > 4) sev = 1;
+    W8(0x090BAC31u, sev);
+    W16(0x08A3023Eu + pm, (uint16_t)acc);
+    W32(0x090BAC40u, 0);
+    W8(0x090BAC3Eu, (uint8_t)(((uint32_t)R8(0x08A2F3F0u) << 2) / 3u));
+    psp_cpu.r[2] = 1;
+}
+
 static void pes5_ref_test_log(const char *tag) {
     fprintf(stderr, "[refp5test] %s\n", tag);
     fflush(stderr);
+}
+
+/* Apples-to-apples test of the Phase 1 body hook: same controlled PES 6 state and force,
+ * PES 6 original vs PES 5 ported thresholds.  Uses player record 1 with stats 0 and the
+ * real PES 6 helpers (seed 0 makes 08FCE288 return 0 without touching the RNG state we keep). */
+static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, int *out_p5_118,
+                              int *out_meter_ok, int *out_timer_ok, int *out_guard_ok) {
+    const uint32_t p1 = PES6_PLAYERS + 0x240u;
+    const uint32_t p2 = PES6_PLAYERS + 0x480u;
+    const uint32_t pm = 0x348u;                 /* slot 1, team 0 */
+    const uint32_t meter_a = 0x08A3023Cu + pm;
+    const uint32_t meter_w = 0x08A3023Eu + pm;
+    const uint32_t card_a = 0x08A3022Du + pm;
+    uint8_t snap_g[0x50];
+    for (uint32_t i = 0; i < sizeof snap_g; i++) snap_g[i] = R8(0x090BAC20u + i);
+    const uint32_t s_f658 = R32(0x08A2F658u), s_f65c = R32(0x08A2F65Cu), s_f660 = R32(0x08A2F660u);
+    const uint8_t s_seed = R8(0x090B9C10u), s_mode = R8(0x08A2F415u);
+    const uint8_t s_fefd = R8(0x08A2FEFDu), s_f5d9 = R8(0x08A2F5D9u);
+    const uint32_t s_rand = R32(0x090BAE60u);
+    const uint32_t stab = (uint32_t)guest_call(0x08FBC2F0u, 0, 0, 0, 0);
+    uint8_t snap_stab[8];
+    for (uint32_t i = 0; i < sizeof snap_stab; i++) snap_stab[i] = R8(stab + 0xEu + i);
+    uint8_t snap_pm[0x16];
+    for (uint32_t i = 0; i < sizeof snap_pm; i++) snap_pm[i] = R8(0x08A3022Cu + pm + i);
+    /* Player fields used by the ticket: id byte, slot/team bytes, facing short, x/y/z. */
+    const uint8_t p1_0 = R8(p1), p1_11 = R8(p1 + 0x11u), p1_12 = R8(p1 + 0x12u);
+    const uint16_t p1_14 = R16(p1 + 0x14u);
+    const uint32_t p1_e0 = R32(p1 + 0xE0u), p1_e4 = R32(p1 + 0xE4u), p1_e8 = R32(p1 + 0xE8u);
+    const uint8_t p2_0 = R8(p2), p2_11 = R8(p2 + 0x11u), p2_12 = R8(p2 + 0x12u);
+    const uint16_t p2_14 = R16(p2 + 0x14u);
+    const uint32_t p2_e0 = R32(p2 + 0xE0u), p2_e4 = R32(p2 + 0xE4u), p2_e8 = R32(p2 + 0xE8u);
+
+    const int saved_g = g_pes5;
+
+    /* Controlled player/table values. */
+    W8(p1, 1); W8(p1 + 0x11u, 1); W8(p1 + 0x12u, 0); W16(p1 + 0x14u, 0);
+    W32(p1 + 0xE0u, 0); W32(p1 + 0xE4u, 0); W32(p1 + 0xE8u, 0);
+    W8(p2, 2); W8(p2 + 0x11u, 2); W8(p2 + 0x12u, 0); W16(p2 + 0x14u, 0);
+    W32(p2 + 0xE0u, 0); W32(p2 + 0xE4u, 0); W32(p2 + 0xE8u, 0);
+    for (uint32_t i = 0; i < 5u; i++) W8(stab + 0xEu + i, 0);   /* stats E..12 = 0 */
+    W8(0x090B9C10u, 0);
+
+    /* Run one ticket with the PES 6 original (g_pes5=0) or the PES 5 hook (g_pes5=1). */
+    #define CONTACT_RUN(pes5, force, sev, meter, timer_ret, ret) do { \
+        for (uint32_t _i = 0; _i < sizeof snap_g; _i++) W8(0x090BAC20u + _i, 0); \
+        W8(0x090BAC44u, 1); \
+        W8(0x08A2FEFDu, 0); W16(0x090BAC38u, 0); W16(0x090BAEB8u, 0); \
+        W8(0x08A2F5D9u, 0); W8(0x08A2F415u, 0); \
+        W8(card_a, 0); W16(meter_a, 0); W16(meter_w, 0); \
+        g_pes5 = (pes5); \
+        (ret) = guest_call6(0x08FAEC80u, p1, p2, 1u, (uint32_t)(uint16_t)(force), 100u, 0u); \
+        (sev) = R8(0x090BAC31u); \
+        (meter) = R16(meter_w); \
+        (timer_ret) = R16(0x090BAC38u); \
+        g_pes5 = saved_g; \
+    } while (0)
+
+    int r6 = 0, r5 = 0;
+    uint8_t sev6 = 0, sev5 = 0;
+    uint16_t m6 = 0, m5 = 0, t6 = 0, t5 = 0;
+    CONTACT_RUN(0, 41, sev6, m6, t6, r6);
+    *out_p6_41 = sev6;
+    CONTACT_RUN(1, 41, sev5, m5, t5, r5);
+    *out_p5_41 = sev5;
+
+    uint8_t sev6b = 0, sev5b = 0;
+    uint16_t m6b = 0, m5b = 0, t6b = 0, t5b = 0;
+    int r6b = 0, r5b = 0;
+    CONTACT_RUN(0, 118, sev6b, m6b, t6b, r6b);
+    *out_p6_118 = sev6b;
+    CONTACT_RUN(1, 118, sev5b, m5b, t5b, r5b);
+    *out_p5_118 = sev5b;
+
+    *out_meter_ok = (r6 == 1 && r5 == 1 && r6b == 1 && r5b == 1 &&
+                     m6 == 41 && m5 == 41 && m6b == 118 && m5b == 118);
+    *out_timer_ok = (t6 == 100 && t5 == 100 && t6b == 100 && t5b == 100);
+
+    /* Guard path: active match flag makes the hook return 0 without writing a ticket. */
+    for (uint32_t i = 0; i < sizeof snap_g; i++) W8(0x090BAC20u + i, 0);
+    W8(0x08A2FEFDu, 1);
+    g_pes5 = 1;
+    const uint32_t rg = guest_call6(0x08FAEC80u, p1, p2, 1u, 118u, 100u, 0u);
+    g_pes5 = saved_g;
+    *out_guard_ok = (rg == 0 && R8(0x090BAC31u) == 0 && R16(meter_w) == 0);
+
+    #undef CONTACT_RUN
+
+    /* Restore everything touched. */
+    W8(p1, p1_0); W8(p1 + 0x11u, p1_11); W8(p1 + 0x12u, p1_12); W16(p1 + 0x14u, p1_14);
+    W32(p1 + 0xE0u, p1_e0); W32(p1 + 0xE4u, p1_e4); W32(p1 + 0xE8u, p1_e8);
+    W8(p2, p2_0); W8(p2 + 0x11u, p2_11); W8(p2 + 0x12u, p2_12); W16(p2 + 0x14u, p2_14);
+    W32(p2 + 0xE0u, p2_e0); W32(p2 + 0xE4u, p2_e4); W32(p2 + 0xE8u, p2_e8);
+    for (uint32_t i = 0; i < sizeof snap_stab; i++) W8(stab + 0xEu + i, snap_stab[i]);
+    for (uint32_t i = 0; i < sizeof snap_pm; i++) W8(0x08A3022Cu + pm + i, snap_pm[i]);
+    psp_write32(0x08A2F658u, s_f658); psp_write32(0x08A2F65Cu, s_f65c);
+    psp_write32(0x08A2F660u, s_f660);
+    W8(0x090B9C10u, s_seed); W8(0x08A2F415u, s_mode);
+    W8(0x08A2FEFDu, s_fefd); W8(0x08A2F5D9u, s_f5d9);
+    psp_write32(0x090BAE60u, s_rand);
+    for (uint32_t i = 0; i < sizeof snap_g; i++) W8(0x090BAC20u + i, snap_g[i]);
+    ref_mock_reset();
 }
 
 static void pes5_ref_test_run(void) {
@@ -891,6 +1169,14 @@ static void pes5_ref_test_run(void) {
         pes5_ref_test_log("stage=real_code6_done");
     }
     ref_mock_reset();
+    int contact_p6_41 = -1, contact_p5_41 = -1, contact_p6_118 = -1, contact_p5_118 = -1;
+    int contact_meter_ok = 0, contact_timer_ok = 0, contact_guard_ok = 0;
+    pes5_contact_test(&contact_p6_41, &contact_p5_41, &contact_p6_118, &contact_p5_118,
+                      &contact_meter_ok, &contact_timer_ok, &contact_guard_ok);
+    const int contact_ok = contact_p6_41 == 1 && contact_p5_41 == 2 &&
+                           contact_p6_118 == 3 && contact_p5_118 == 4 &&
+                           contact_meter_ok && contact_timer_ok && contact_guard_ok;
+    pes5_ref_test_log("stage=contact_done");
     pes5_ref_test_log("stage=all_done");
 
     if (rec_valid) {
@@ -917,6 +1203,9 @@ static void pes5_ref_test_run(void) {
             pes5_d4, pes5_d5, pes5_d6, dispatch_code1, disp_cancel_ok, disp_wh4_ok, disp_wh5_ok, disp6_ok);
     fprintf(stderr, "[refp5test] real d4=%d d5=%d d6=%d cancel=%d wh4=%d code6=%d\n",
             pes5_d4_real, pes5_d5_real, pes5_d6_real, disp_cancel_real, disp_wh4_real, disp_code6_real);
+    fprintf(stderr, "[refp5test] contact p41_p6=%d p41_p5=%d p118_p6=%d p118_p5=%d meter=%d timer=%d guard=%d ok=%d\n",
+            contact_p6_41, contact_p5_41, contact_p6_118, contact_p5_118,
+            contact_meter_ok, contact_timer_ok, contact_guard_ok, contact_ok);
     fprintf(stderr, "[refp5test] done %s\n",
             (pes6_code == 3 && pes5_code == 3 && pes6_red == 1 && pes5_red == 3 &&
              pes6_2y == 1 && pes5_2y == 3 && pes5_d4 == 4 && pes5_d5 == 5 && pes5_d6 == 6 &&
@@ -924,7 +1213,7 @@ static void pes5_ref_test_run(void) {
              disp_cancel_real && disp_wh4_real && disp_code6_real &&
              (pes5_short == 1 || pes5_short == 2) && probe_restore && cardflag_restore_ok &&
              card_ok && red_ok && dispatch_code1 == 1 && disp_cancel_ok && disp_wh4_ok &&
-             disp_wh5_ok && disp6_ok) ? "PASS" : "FAIL");
+             disp_wh5_ok && disp6_ok && contact_ok) ? "PASS" : "FAIL");
     fflush(stderr);
 }
 

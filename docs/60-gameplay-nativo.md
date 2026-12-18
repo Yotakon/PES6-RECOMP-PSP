@@ -246,3 +246,23 @@ Conclusión: la diferencia de caídas es real y está en el código de contacto 
 (umbrales y fuerza), no solo en la decisión de falta. Para acercar la sensación PES 5 habría que
 portar/ajustar `08FAEC80` y `08FB2EC8` o sus umbrales y acciones PES 5, pero eso cambia también
 la generación de tickets que ve el árbitro y requiere prueba en partido real.
+
+### Fase 1 implementada (18/12/2026): umbrales de caída PES 5 en `08FAEC80`
+
+- Hook nativo `contact_ticket` (`08FAEC80` en `game.ovl`) declarado en `runtime/common/pes6_hooks.h`
+  y activado en `rules.c`. En modo PES 6 llama a `psp_orig_contact_ticket`; con `referee=1`
+  ejecuta el port C de `00BE08A0` sobre el estado PES 6 (`090BAC20..44`, `08A2F658..660`,
+  acumulador `+0x8A3023C/+0x8A3023E`, tarjeta `+0x8A3022D`), con las guardas y helpers PES 6.
+- El cálculo del ticket usa los umbrales PES 5: `f(stat)=(49.5-stat)/49.5` y escala `0.3`
+  en los cuatro niveles (`0x23+int(f(E)*17.5*0.3)`, `0x32+int(f(F)*25*0.3)`,
+  `100+int(f(10)*50*0.3)`, `100+int(f(11)*50*0.3)`) y el nivel 4
+  `int(f(11)*45*0.3)+0x5A`; los mínimos de fuerza usan `0.3`. El retorno es `1` cuando se
+  acepta el ticket, como en PES 6.
+- Autoprueba nativa dentro de `PES6_REF_TEST=1`: con jugador 1, stats 0 y semilla 0 compara
+  PES 6 original y PES 5 portado sobre el mismo estado: fuerza 41 → severidad `1` vs `2`;
+  fuerza 118 → `3` vs `4`; comprueba acumulador, temporizador `090BAC38=100`, retorno y la
+  guarda `08A2FEFD`. Se registra como `[refp5test] contact ...` y forma parte de
+  `[refp5test] done PASS` (`tools/ci/emu_run.sh`, workflow `refp5=1`).
+- La Fase 2 (`08FB0B70` / `00BE2460`, fuerza del contacto) queda pendiente: este hook solo
+  cambia la severidad con la que un mismo contacto genera el ticket; no altera aún la fuerza
+  base ni las animaciones.

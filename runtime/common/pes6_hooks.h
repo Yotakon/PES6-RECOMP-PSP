@@ -17,6 +17,7 @@
  * (stoppage_start, docs/21 §0b). */
 PES6_HOOK(offside_check, "game.ovl", 0x08FD4E08u, "referee: offside; returns != 0 when it whistled")
 PES6_HOOK(foul_check, "game.ovl", 0x08FAEC18u, "referee: fouls; returns != 0 when it whistled")
+PES6_HOOK(contact_ticket, "game.ovl", 0x08FAEC80u, "contact: fall ticket (PES 5 thresholds in PES5 mode)")
 
 /* the shot's power (rec+0x4D, 0x80 full) grows by a fixed amount each step square is held: 0x20 while
  * the shot is queued, 0x10 while the kick winds up. Per step, so at 60 Hz twice as fast (rules.c) */

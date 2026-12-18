@@ -7,5 +7,7 @@ void pes6_referee_set_mode(int referee_pes5);
 int  pes6_referee_is_pes5(void);
 /* The hooked game.ovl foul_check entry. */
 void pes6_referee_foul_check(void);
+/* The hooked game.ovl contact ticket entry (0x08FAEC80): PES 5 thresholds in PES5 mode. */
+void pes6_referee_contact_ticket(void);
 
 #endif
