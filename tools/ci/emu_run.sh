@@ -13,6 +13,12 @@ adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
 adb shell mkdir -p $D
 adb push data/pes6.iso $D/pes6.iso >/dev/null
 adb push build/EBOOT.elf $D/EBOOT.elf >/dev/null       # el juego recompilado (sin el APK "bundle")
+if [ -f data/logos.p6pak ]; then
+  adb shell mkdir -p $D/assets >/dev/null 2>&1 || true
+  adb push data/logos.p6pak $D/assets/logos.p6pak >/dev/null
+else
+  adb shell rm -f $D/assets/logos.p6pak >/dev/null 2>&1 || true
+fi
 if [ -d data/stadiums_p6m ] && ls data/stadiums_p6m/*.p6m >/dev/null 2>&1; then
   adb shell rm -rf $D/assets/stadiums $D/assets/stadiums.p6pak >/dev/null 2>&1 || true
   adb shell mkdir -p $D/assets/stadiums $D/mods/stadiums
