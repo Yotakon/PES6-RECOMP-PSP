@@ -155,8 +155,9 @@ static uint8_t *make_zblock(const uint8_t *src, size_t srclen, size_t *out_len) 
 
 /* La red de porteria de la PSP (textura 0x274f, ranura 43 del bloque 1) es hexagonal y
  * azul/blanca; el estadio PS2 usa una malla cuadrada blanca/gris semitransparente. Se
- * sustituye la textura por la conversion a PSP 8 bits (64x64) de la textura PS2 0x274f real
- * (stadiums_net.h): misma cabecera de 0x40, paleta 0x400 e indices swizzle 0x1000. */
+ * sustituye la textura completa (0x1a40 B: cabecera 0x40 + paleta 0x400 + indices swizzle
+ * 0x1000 + cadena de mips 0x5f0) por la conversion a PSP 8 bits de la textura PS2 0x274f
+ * real (stadiums_net.h); incluye mips para que vista de lejos sea la misma red. */
 static void set_ps2_net_texture(uint8_t *sub, size_t sub_len, uint32_t slot) {
     if (!sub || sub_len < 8 + 4 * ((size_t)slot + 1)) return;
     const uint32_t n = le32(sub);

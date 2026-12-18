@@ -1782,6 +1782,12 @@ en español y entendible para quien juega.
   redes: eran partes del estadio PSP visibles al llevar la camara al extremo. `serve_minimal`
   deja bloques 0 y 2 vacios y solo conserva el bloque 1 (0x274e, 0x274f red blanca,
   0x2750, 0x27d8). Doc `docs/69`.
+- **Pantallas animadas, cesped mas suave y mips de red (18/12):** `0x2752` (pantallas
+  `x=+-5785.6`) se conserva con TEX provisional 256x144 y `p6mesh.c` (`ad_screen`) dibuja
+  un marcador animado (KONAMI, equipos, goles, reloj, GOAL!) 4 veces/s. Cesped: bandas
+  oscuras alfa 16 (antes 46) y tinte `0x2710` 238/254/240 (~0.92). `stadiums_net.h` incluye
+  los mips 32..1 (0x1a40 B, RGBA premultiplicado) para que la red PS2 se vea igual de lejos.
+  Doc `docs/69`.
 - **Vallas animadas y mipmaps P6M (18/12):** los paneles `flag!=0` del banco de vallas PS2
   (22 en Nou Camp) usan la TEX completa 256x128 con `uv_scale=(1,0.25)` y
   `uv_offset=(0,fase)`: `p6mesh.c` anima la ventana V una fila cada ~21.6 s (1 s de

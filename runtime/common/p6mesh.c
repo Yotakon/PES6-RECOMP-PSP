@@ -111,9 +111,9 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
         const int n = w * h;
         for (int i = 0; i < n; i++) {
             const uint32_t v = px[i];
-            int r = (int)(v & 0xFFu) * 258 / 256;
-            int g = (int)((v >> 8) & 0xFFu) * 276 / 256;
-            int b = (int)((v >> 16) & 0xFFu) * 261 / 256;
+            int r = (int)(v & 0xFFu) * 238 / 256;
+            int g = (int)((v >> 8) & 0xFFu) * 254 / 256;
+            int b = (int)((v >> 16) & 0xFFu) * 240 / 256;
             if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
             px[i] = (v & 0xFF000000u) | (uint32_t)r | (uint32_t)g << 8 | (uint32_t)b << 16;
         }
@@ -129,6 +129,120 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
     t->w = w; t->h = h;
     t->ok = 1;
     return 1;
+}
+
+/* ---- pantalla gigante dinamica PS2 (material 0x2752): marcador dibujado en RGBA 0xAABBGGRR ---- */
+static const uint8_t k_font[][5] = {
+    /* A-Z, 0-9, space, '-', ':', '!' */
+    {0x0E,0x11,0x11,0x1F,0x11},{0x1E,0x11,0x11,0x1E,0x10},{0x0E,0x11,0x10,0x11,0x0E},{0x1E,0x11,0x11,0x1E,0x10},
+    {0x1F,0x10,0x1E,0x10,0x1F},{0x1F,0x10,0x1E,0x10,0x10},{0x0E,0x11,0x17,0x11,0x0E},{0x11,0x11,0x1F,0x11,0x11},
+    {0x1F,0x04,0x04,0x04,0x1F},{0x07,0x02,0x02,0x12,0x0C},{0x11,0x12,0x1C,0x12,0x11},{0x10,0x10,0x10,0x10,0x1F},
+    {0x11,0x1B,0x15,0x11,0x11},{0x11,0x19,0x15,0x13,0x11},{0x0E,0x11,0x11,0x11,0x0E},{0x1E,0x11,0x1E,0x10,0x10},
+    {0x0E,0x11,0x11,0x15,0x0E},{0x1E,0x11,0x1E,0x12,0x11},{0x0F,0x10,0x0E,0x01,0x1E},{0x1F,0x04,0x04,0x04,0x04},
+    {0x11,0x11,0x11,0x11,0x0E},{0x11,0x11,0x11,0x0A,0x04},{0x11,0x11,0x15,0x1B,0x11},{0x11,0x0A,0x04,0x0A,0x11},
+    {0x11,0x0A,0x04,0x04,0x04},{0x1F,0x01,0x0E,0x10,0x1F},
+    {0x0E,0x11,0x13,0x15,0x0E},{0x04,0x0C,0x04,0x04,0x0E},{0x0E,0x11,0x02,0x04,0x1F},{0x1E,0x01,0x0E,0x01,0x1E},
+    {0x02,0x06,0x0A,0x1F,0x02},{0x1F,0x10,0x1E,0x01,0x1E},{0x06,0x08,0x1E,0x11,0x0E},{0x1F,0x01,0x02,0x04,0x08},
+    {0x0E,0x11,0x0E,0x11,0x0E},{0x0E,0x11,0x0F,0x02,0x0C},
+    {0,0,0,0,0},{0x08,0x08,0x08,0,0x08},{0,0x04,0,0x04,0},{0x04,0x04,0x1F,0x04,0x04}
+};
+static int k_font_idx(char c) {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= '0' && c <= '9') return 26 + c - '0';
+    if (c == ' ') return 36;
+    if (c == '-') return 37;
+    if (c == ':') return 38;
+    if (c == '!') return 39;
+    return 36;
+}
+static uint32_t scr_px(int r, int g, int b) {
+    return (uint32_t)(r < 0 ? 0 : r > 255 ? 255 : r) | (uint32_t)(g < 0 ? 0 : g > 255 ? 255 : g) << 8 |
+           (uint32_t)(b < 0 ? 0 : b > 255 ? 255 : b) << 16 | 0xFF000000u;
+}
+static void scr_rect(uint32_t *p, int w, int h, int x0, int y0, int x1, int y1, uint32_t col) {
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > w) x1 = w; if (y1 > h) y1 = h;
+    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) p[y * w + x] = col;
+}
+static void scr_text(uint32_t *p, int w, int h, int x, int y, const char *s, int sc, uint32_t col) {
+    for (; *s; s++) {
+        const int fi = k_font_idx(*s);
+        for (int cx = 0; cx < 5; cx++) {
+            const uint8_t bits = k_font[fi][cx];
+            for (int cy = 0; cy < 7; cy++) if (bits & (1u << cy)) {
+                for (int dy = 0; dy < sc; dy++) for (int dx = 0; dx < sc; dx++) {
+                    const int px = x + cx * sc + dx;
+                    const int yy = y + cy * sc + dy;
+                    if (px >= 0 && px < w && yy >= 0 && yy < h) p[yy * w + px] = col;
+                }
+            }
+        }
+        x += 6 * sc;
+    }
+}
+static int scr_text_w(const char *s, int sc) { int n = 0; for (; *s; s++) n++; return n * 6 * sc; }
+static void scr_team_name(int side, char *out, int cap) {
+    out[0] = 0;
+    int k = 0;
+    if (side == 0 || side == 1) {
+        const uint32_t team = pes6_match_team(side);
+        const uint32_t at = team < 296 ? psp_read32(0x089AA89Cu + team * 16u) : 0;
+        if (at) {
+            for (; k + 1 < cap; k++) {
+                const uint8_t c = psp_read8(at + (uint32_t)k);
+                if (!c) break;
+                out[k] = (char)((c >= 'a' && c <= 'z') ? c - 32 : c);
+            }
+        }
+    }
+    if (!k) {
+        const char *d = side == 1 ? "AWAY" : "HOME";
+        for (; d[k] && k + 1 < cap; k++) out[k] = d[k];
+    }
+    out[k] = 0;
+}
+static int g_scr_prev[2] = { -1, -1 };
+static double g_scr_flash_until;
+static void render_screen_texture(uint32_t *p, int w, int h, int secs, int g0, int g1, double now, int force) {
+    static int last_secs = -1, last_goals[2] = { -1, -1 };
+    static int last_flash;
+    const int flashing = now < g_scr_flash_until;
+    if (!force && secs == last_secs && g0 == last_goals[0] && g1 == last_goals[1] && flashing == last_flash) return;
+    last_secs = secs; last_goals[0] = g0; last_goals[1] = g1; last_flash = flashing;
+    const uint32_t bg = scr_px(8, 14, 28), panel = scr_px(0, 92, 48), panel2 = scr_px(0, 62, 34);
+    const uint32_t white = scr_px(245, 245, 245), yellow = scr_px(250, 230, 80), red = scr_px(220, 30, 35);
+    scr_rect(p, w, h, 0, 0, w, h, bg);
+    const int pw = 64;
+    scr_rect(p, w, h, 0, 6, pw, h - 6, panel);
+    scr_rect(p, w, h, w - pw, 6, w, h - 6, panel);
+    scr_rect(p, w, h, 0, 6, pw, 26, panel2); scr_rect(p, w, h, 0, h - 26, pw, h - 6, panel2);
+    scr_rect(p, w, h, w - pw, 6, w, 26, panel2); scr_rect(p, w, h, w - pw, h - 26, w, h - 6, panel2);
+    scr_rect(p, w, h, 0, 6, w, 9, white); scr_rect(p, w, h, 0, h - 9, w, h - 6, white);
+    scr_rect(p, w, h, pw, 6, pw + 2, h - 6, white); scr_rect(p, w, h, w - pw - 2, 6, w - pw, h - 6, white);
+    const char *kn = "KONAMI";
+    const int kw = scr_text_w(kn, 2);
+    scr_text(p, w, h, (pw - kw) / 2 + 1, 20, kn, 2, white);
+    scr_text(p, w, h, w - pw + (pw - kw) / 2 + 1, 20, kn, 2, white);
+    scr_text(p, w, h, (pw - kw) / 2 + 1, 100, kn, 2, white);
+    scr_text(p, w, h, w - pw + (pw - kw) / 2 + 1, 100, kn, 2, white);
+    if (flashing) {
+        const int gw = scr_text_w("GOAL!", 3);
+        scr_text(p, w, h, (w - gw) / 2, 48, "GOAL!", 3, ((int)(now * 8.0) & 1) ? yellow : white);
+    } else {
+        char th[17], ta[17], sc[16], tm[16];
+        scr_team_name(0, th, sizeof th); scr_team_name(1, ta, sizeof ta);
+        snprintf(sc, sizeof sc, "%d-%d", g0, g1);
+        snprintf(tm, sizeof tm, "%02d:%02d", (secs / 60) % 100, secs % 60);
+        if (strlen(th) > 12) th[12] = 0;
+        if (strlen(ta) > 12) ta[12] = 0;
+        const int cw = w - 2 * pw;
+        scr_text(p, w, h, pw + (cw - scr_text_w(th, 1)) / 2, 14, th, 1, white);
+        scr_text(p, w, h, pw + (cw - scr_text_w(sc, 3)) / 2, 34, sc, 3, white);
+        scr_text(p, w, h, pw + (cw - scr_text_w(ta, 1)) / 2, 68, ta, 1, white);
+        scr_text(p, w, h, pw + (cw - scr_text_w(tm, 2)) / 2, 96, tm, 2, ((int)(now * 2.0) & 1) ? yellow : white);
+        /* barra de actividad en movimiento */
+        const int barw = 30, bx = pw + 8 + (int)((now * 30.0)) % (cw - 8 - barw + 1);
+        scr_rect(p, w, h, bx, 122, bx + barw, 126, red);
+    }
 }
 
 typedef struct {
@@ -201,7 +315,7 @@ static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx,
     for (int y = 0; y < SH; y++)
         for (int x = 0; x < SW; x++) {
             const int k = (x * NSTRIPE) / SW;
-            const unsigned a = (k & 1) ? 46u : 0u;      /* ~18% de oscurecimiento en bandas impares */
+            const unsigned a = (k & 1) ? 16u : 0u;      /* ~6% de oscurecimiento en bandas impares (PS2 mas suave) */
             px[y * SW + x] = a << 24;
         }
     uint64_t hs = 1469598103934665603ull;
@@ -462,6 +576,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot) {
             m->ad_anim = gr[g].anim;
             m->ad_phase = gr[g].phase;
             m->ad_ov = gr[g].phase;
+            m->ad_screen = ((gr[g].tid & 0x00FFFFFFu) == 0x2752u) ? 1 : 0;
             m->sky = ((gr[g].tid & 0x00FFFFFFu) == 0x2718u) ? 1 : 0;
             int ground = 1;
             for (uint32_t q = 0; q < gr[g].n; q++) {
@@ -598,6 +713,26 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     const float anim = (float)(off - floor(off));
     for (int i = 0; i < g_set.n; i++)
         if (g_set.m[i].ad_anim) g_set.m[i].ad_ov = g_set.m[i].ad_phase + anim;
+    int have_screen = 0;
+    for (int i = 0; i < g_set.n; i++) if (g_set.m[i].ad_screen) have_screen = 1;
+    if (have_screen) {
+        int g0 = pes6_team_goals(0), g1 = pes6_team_goals(1);
+        if (g0 < 0) g0 = 0; if (g1 < 0) g1 = 0;
+        if (g_scr_prev[0] >= 0 && (g0 != g_scr_prev[0] || g1 != g_scr_prev[1])) g_scr_flash_until = now + 2.5;
+        g_scr_prev[0] = g0; g_scr_prev[1] = g1;
+        const int secs = (int)el;
+        const int tick = (int)(now * 4.0);
+        for (int i = 0; i < g_set.n; i++) if (g_set.m[i].ad_screen && g_set.m[i].px) {
+            uint32_t *sp = (uint32_t *)(uintptr_t)g_set.m[i].px;
+            static int last_tick = -1, last_g[2] = { -1, -1 }, last_fl;
+            const int fl = now < g_scr_flash_until;
+            if (tick == last_tick && g0 == last_g[0] && g1 == last_g[1] && fl == last_fl) continue;
+            last_tick = tick; last_g[0] = g0; last_g[1] = g1; last_fl = fl;
+            render_screen_texture(sp, g_set.m[i].tw, g_set.m[i].th, secs, g0, g1, now, 1);
+            static uint32_t hgen = 1;
+            g_set.m[i].tex_hash = (hgen += 2);
+        }
+    }
     if (count) *count = g_set.n;
     return g_set.m;
 }

@@ -746,6 +746,9 @@ def import_stadiums(args):
                         anim[tid] = (row * 0.25, full)
                 adboard_anim_cache[s] = anim
             texs.update(adboard_cache[s])
+            # Pantalla gigante dinamica PS2 (material 0x2752): textura provisional 256x144
+            # que el runtime (p6mesh.c) rellena con el marcador; en PS2 no existe en disco.
+            texs.setdefault(0x2752, (256, 144, bytes((8, 16, 32, 255)) * (256 * 144)))
             geoms = []
             if not want_slots or 8 in want_slots:
                 # El modelo 0 es el cielo (textura 0x2718) y se conserva en la malla principal:

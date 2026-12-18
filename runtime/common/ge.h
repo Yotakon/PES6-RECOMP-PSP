@@ -145,6 +145,7 @@ typedef struct pes6_ge_mesh {
     int ad_anim;             /* valla PS2 animada: ventana V de 0.25 sobre textura 256x128 */
     float ad_phase;          /* fila inicial (0, 0.25, 0.5, 0.75) */
     float ad_ov;             /* desplazamiento V actual (fase + tiempo), actualizado por p6mesh */
+    int ad_screen;           /* pantalla gigante PS2 (material 0x2752): textura rellena en runtime */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);

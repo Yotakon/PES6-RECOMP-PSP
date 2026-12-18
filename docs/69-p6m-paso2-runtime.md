@@ -497,3 +497,22 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - **Prueba importador Nou Camp:** `p6_verify` slot 9/10 **PASS**; slot 9 = 8 texturas
   (3 base + 256x128 animada + 4 filas 256x32), 22 materiales animados fase 0.0; harness host
   `tmp/test_anim`: 60 mallas, 401 secciones, 7087 tri, 1 malla animada de 56 tri.
+
+## Pantallas gigantes, cesped PS2 y mips de la red (18/12)
+
+- **Pantallas del estadio (`0x2752`):** la textura PS2 `0x2751` es un atlas 256x256 de 4
+  imagenes (Recepción, KONAMI, tablas, GOAL) y el material `0x2752` (dos pantallas
+  `x=+-5785.6`, `y=-1992.8..-1701.5`) no tiene TEX en el disco PS2 porque el juego la
+  genera en runtime. `p6_import.py` deja una TEX provisional 256x144 opaca para conservar
+  la geometria; `p6mesh.c` (`ad_screen`) redibuja el buffer 4 veces/s con un marcador
+  animado (paneles verdes KONAMI, nombres de equipo de la tabla `0x089AA89C`, marcador de
+  `pes6_team_goals`, reloj real y barra en movimiento; destello `GOAL!` al cambiar el
+  marcador) y cambia `tex_hash` para re-subir la textura P6M.
+- **Cesped mas suave (color PS2):** `add_grass_stripes` baja el alfa de las bandas
+  oscuras de 46 a 16 (~6 %) y el tinte de `0x2710` pasa de 258/276/261 a 238/254/240
+  (~0.92 del fondo claro) para que linea oscura y clara no salgan tan intensas.
+- **Red a distancia:** la ranura 43 de la textura `0x274f` de PSP tiene cadena de mips en
+  los 0x600 B finales; al sustituirla por la red PS2 habia que regenerar tambien los mips.
+  `stadiums_net.h` ahora incrusta 0x1a40 B completos (cabecera+paleta+swizzle 0x1000 +
+  mips 32..1 en 0x5f0 filtrados en RGBA premultiplicado), para que de lejos se vea la
+  misma red cuadrada blanca.
