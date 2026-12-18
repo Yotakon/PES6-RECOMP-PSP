@@ -462,3 +462,11 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `assets/hair/1475.p6m` 3672 v / 4182 tri con id 1475; pelo enlazado
   `assets/hair/1475.p6m -> assets/faces/1475.p6m`; `pes6_mesh_for_player(1475)` devuelve ambos.
   `cc -fsyntax-only` OK en `mesh.c`, `faces.c`, `balls.c`, `desktop/main.c`.
+
+- **CI Vulkan final (run `50270184624`, commit `71bb6dc`, lluvia, `graficos=vk`):** `[stadiums]
+  9583 minimo listo: 28672 bytes (bloques 0 y 2 vacios...)`; `[p6mesh] estadio 2 v1: 63
+  mallas, 406 secciones, 7256 triangulos, 60 texturas`; `[p6m] 0.02-0.04 ms/cuadro CPU
+  escena (64 mallas, 7762 tris)`, 9600 mallas fijas reutilizadas, 0 fallback. Capturas:
+  `t0300` y `t0360` muestran la red del arco **blanca/gris** (sin azul), los paneles
+  promocionales de valla en la banda (ROK/...) y ningun panel gris PSP en el extremo;
+  `t0480` (plano amplio, cielo nuboso) mantiene gradas, cubierta, videomarcador y cesped.

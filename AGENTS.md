@@ -1772,6 +1772,11 @@ en español y entendible para quien juega.
   escena); `xf_block_new` modo 1 solo compara 236..252 floats. `emulador.yml` admite input
   `graficos` (`gl|vk`). CI `50252232015` (GL, `e5aab3e`, lluvia): 66 mallas/7256 tri, escena
   8 a 29-30 fps y capturas `t0160`/`t0180` correctas sin frames oscuros. Doc `docs/69`.
+- **CI final vallas/red/paneles PSP (run `50270184624`, `71bb6dc`, Vulkan lluvia):**
+  `9583 minimo 28672 B (bloques 0 y 2 vacios)`, `estadio 2 v1: 63 mallas/406 secciones/
+  7256 tri/60 texturas`, `[p6m] 0.02-0.04 ms/cuadro CPU escena (64 mallas, 7762 tris)`.
+  Capturas `t0300`/`t0360`: red blanca, vallas con anuncios reales, sin panel gris PSP en
+  el extremo; `t0480` amplia correcta. Doc `docs/69`.
 - **Camara al extremo de la cancha (18/12):** los modelos 24/25 del bloque 2 del 9583
   minimo (paneles grises de esquina con textura PSP `0x2716`, UV 0.75..1 x 0..0.25) no eran
   redes: eran partes del estadio PSP visibles al llevar la camara al extremo. `serve_minimal`
