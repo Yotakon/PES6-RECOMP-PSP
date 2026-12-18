@@ -1730,7 +1730,9 @@ en español y entendible para quien juega.
   `tools/logos_extract.py <ISO> <mod> [--ids ...]`. Prueba `tools/logos_test.sh` con ISO
   real: PASS (from-iso idéntico a la ISO por `cmp`, unpack/pack, overrides exactos, intacto
   diff máx 5, CRC malo rechazado, importador acepta/rechaza). Doc `docs/80`; pendiente verlo
-  en Select Team/marcador y pantalla «Editar logos.p6pak» en PES Logo Maker.
+  en Select Team/marcador. Editor en PES Logo Maker (`PES-LOGO-MAKER`, pestaña Logos P6PAK,
+  commit `875e2da`): core Kotlin probado con el P6PAK real (lee, sustituye 115, guarda y el
+  runtime lo aplica); falta compilar/probar el APK en dispositivo.
 - **Variantes P6M lluvia/nieve y cielo nativo (18/12):** `p6_import.py --variant V`
   (0 dia despejado, 1 lluvia, 2 nieve; sufijo `_vV` salvo v0), `p6_verify`/`p6_export`
   aceptan `--variant`; se conserva el modelo 0 de cielo (`0x2718`) en slot 8 y

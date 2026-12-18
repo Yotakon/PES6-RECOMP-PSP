@@ -94,5 +94,10 @@ mejor `logos_pack.py`; el extractor por mod sirve para parches que quieran sus p
 - `tools/logos_extract.py --ids ...` (tamaños y `mod.json`).
 - `pes6patch` acepta `logos/` con `mod.json` y zip a lo bruto y rechaza `115.bmp`/`999.png`.
 
+Editor: PES Logo Maker (repo `PES-LOGO-MAKER`, pestaña **Logos P6PAK**, commit `875e2da`)
+abre `logos.p6pak`, muestra la rejilla de banderas/escudos, sustituye un logo con `LogoRenderer`
+(64×64, transparencia binaria) y guarda el P6PAK con CRC; su core Kotlin se probó con el P6PAK
+real de la ISO (lectura, sustitución del escudo 115, escritura y validación con el runtime).
+
 Pendiente: prueba visual en el juego/dispositivo (Select Team, Strip Selection y marcador) y
-la pantalla «Editar logos.p6pak» en PES Logo Maker.
+compilar/probar el APK de PES Logo Maker en dispositivo.
