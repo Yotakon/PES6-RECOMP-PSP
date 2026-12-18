@@ -381,7 +381,12 @@ en lluvia:
   5584, misma cabecera 128x128 4bpp, paleta de alfa PSP 0..200 y texeles en
   layout PSP; es un asset compartido PS2/PSP). La copia extraída y verificada
   aquí es la **PS2** (`ps2_0_text.afs`, entrada 5451) y coincide con la VRAM del
-  GS dump PS2 en `g037`.
+  GS dump PS2 en `g037`. **Mismo atlas, uso distinto:** la PSP lo usa como la
+  textura simple de sombra bajo el jugador; la PS2 solo lo usa en los quads
+  texturados de punto/contacto (`g036`/`g034`/`g037`, `TME=1`, `ZTST=ALWAYS`,
+  alfa bajo), mientras las sombras principales de día/noche son geometría sin
+  textura (`g035` silueta 262 tri/144 posiciones; `g033` estrella 4×18v/28t).
+  Por eso el runtime PS2 no debe usar el atlas como sombra única.
 - **Dump de día (`tmp/gs_day`, frame 0, `g035`):** una sola silueta por objeto
   (sin 4 copias): jugador 262 triángulos/144 posiciones únicas (alfa 1..22,
   caja -136.6..129.5, 362.1..460.2 px, z 7323..12690) y balón 156 triángulos/80
