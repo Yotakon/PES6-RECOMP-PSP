@@ -263,9 +263,33 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   fuerza 118 → `3` vs `4`; comprueba acumulador, temporizador `090BAC38=100`, retorno y la
   guarda `08A2FEFD`. Se registra como `[refp5test] contact ...` y forma parte de
   `[refp5test] done PASS` (`tools/ci/emu_run.sh`, workflow `refp5=1`).
-- La Fase 2 (`08FB0B70` / `00BE2460`, fuerza del contacto) queda pendiente: este hook solo
-  cambia la severidad con la que un mismo contacto genera el ticket; no altera aún la fuerza
-  base ni las animaciones.
 - Verificación CI (`Emulador`, `refp5=1`, run `50235649055`, commit `9fb67ab`): **PASS**:
   `[refp5test] contact p41_p6=1 p41_p5=2 p118_p6=3 p118_p5=4 meter=1 timer=1 guard=1 ok=1`
   y `[refp5test] done PASS` (el resto de la autoprueba de árbitro sigue en PASS).
+
+### Fase 2 implementada (18/12/2026): fuerza del contacto PES 5 en `08FB0B70` y temporizador
+
+- Hook nativo `contact_resolver` (`08FB0B70` en `game.ovl`, `00BE2460` PES 5) en
+  `runtime/common/pes6_hooks.h` / `rules.c`. Con `referee=1` ejecuta el port C de la lógica
+  PES 5 sobre los campos y helpers PES 6: `1.75` en la rama direccional, ramas `2.1/1.5`,
+  factor `1.5` de `bVar3`, `3.0` de acción `0x8A`, sin el modificador `param_5` de PES 6 ni
+  la penalización `*0.5` de acción `0x1B`; conserva las acciones/estados PES 5
+  (`0x43/0x0F/0x0C/0x44/0x37/0x0D/0x8A`, acciones `0x305/0x306`, etc.) y la escritura de
+  reacción `+5` por jugador (`08E1CD8` en PES 6) en las mismas ramas (`2/1/0`).
+- Helpers PES 6 mapeados: `00C2B8E0→08FE6078`, `009C5F00→08DCF7C8`, `009C5F40→08DCF800`,
+  `009C6240→08DCFB20/08DCFBA8`, `00BE19B0→08FAFD08`, `00BE1D10→08FB0040`,
+  `00BF1B00→08FBC2F0`, `00C0DE70→08FCE288`, `00C2B990→08FE6168`; los campos PES 5 se
+  traducen a los PES 6 (`+0x120/+0x124/+0x128→+0xE0/+0xE4/+0xE8`, `+0x41→+0x13`,
+  `+0x42→+0x16`, `+0x52/+0x54/+0x56/+0x160→+0x26/+0x28/+0x2A/+0x120`, etc.). La salida de
+  10 palabras de `00BE2460` se coloca en el struct PES 6 de 11 palabras (`out[2]` nuevo = 0,
+  `out[3..10]` = `00BE2460` `out[2..9]`).
+- Temporizador: el hook `08FAEC80` traduce el `T/2+rng(T/4)` PES 6 al `T/4+rng(T/4)` PES 5
+  en la rama normal (resta `(T/2)-(T/4)`); la rama especial (`|x|>9241`, `|z|<5160`) ya es
+  idéntica en ambos (`T/10+rng(T/6)` o `1`) y no se toca.
+- Autoprueba nativa nueva (`[refp5test] force`): con helpers PES 6 simulados por mocks y
+  jugador 1 en estado controlado entra en la rama `bVar7`: base `8.4→8`, `bVar2` reduce a 4,
+  stats 0 → fuerza `2.8→2`; comprueba `param_5=0x50` ignorado (PES 6 lo usaría), dirección
+  `0x50`, `out[8]=8`, `out[10]=0xD0` y reacción `+5` = 2 en ambos. También prueba el ajuste
+  del temporizador normal `100→100-((T/2)-(T/4))`.
+- CI `Emulador` (`refp5=1`, run pendiente de esta fase) debe mostrar
+  `[refp5test] force ... ok=1` y `[refp5test] done PASS`; se actualizará aquí con el run final.

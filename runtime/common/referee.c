@@ -19,6 +19,7 @@
 
 extern void psp_orig_foul_check(void);
 extern void psp_orig_contact_ticket(void);
+extern void psp_orig_contact_resolver(void);
 
 static int g_pes5;
 
@@ -60,6 +61,19 @@ static uint32_t guest_call(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2, u
 #define G(fn, a0)        guest_call((fn), (a0), 0, 0, 0)
 #define G1(fn)           guest_call((fn), 0, 0, 0, 0)
 #define G3(fn, a0, a1, a2) guest_call((fn), (a0), (a1), (a2), 0)
+
+/* Two float arguments in $f12/$f13 plus one integer argument in $a0 (08DCFBA8). */
+static uint32_t guest_call_f2(uint32_t fn, uint32_t a0, float f12, float f13) {
+    psp_cpu_state saved = psp_cpu;
+    psp_cpu.r[4] = a0; psp_cpu.r[5] = psp_cpu.r[6] = psp_cpu.r[7] = 0;
+    psp_cpu.f[12] = f12; psp_cpu.f[13] = f13;
+    psp_cpu.r[29] = (saved.r[29] - 0x200u) & ~15u;
+    psp_cpu.r[31] = 0;
+    psp_dispatch(fn);
+    const uint32_t ret = psp_cpu.r[2];
+    psp_cpu = saved;
+    return ret;
+}
 
 /* Six GPR arguments: PSP o32 passes args 5 and 6 in $t0/$t1 (a4/a5). */
 static uint32_t guest_call6(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2,
@@ -651,6 +665,290 @@ static int pes6_contact_dir(float x, float z) {
     return 0;
 }
 
+/* ---- PES 5 00BE2460 -> PES 6 08FB0B70 (Phase 2: contact force resolver) ---- */
+static uint16_t contact_adiff(uint16_t a, uint16_t b) {
+    return (uint16_t)guest_call(0x08DCF7C8u, (uint32_t)(int32_t)(int16_t)a,
+                               (uint32_t)(int32_t)(int16_t)b, 0, 0);
+}
+static uint16_t contact_aadd(int16_t a, uint16_t b) {
+    return (uint16_t)guest_call(0x08DCF800u, (uint32_t)(int32_t)a, (uint32_t)b, 0, 0);
+}
+static uint16_t contact_angle_pp(uint32_t p1, uint32_t p2) {
+    return (uint16_t)guest_call(0x08DCFB20u, p1, p2, 0, 0);
+}
+static uint16_t contact_angle_pb(uint32_t p, uint32_t ball) {
+    return (uint16_t)guest_call_f2(0x08DCFBA8u, p, RF(ball + 0x10u), RF(ball + 0x18u));
+}
+static int32_t contact_dist2(uint32_t p, uint32_t ball) {
+    const int32_t dx = (int32_t)(RF(p + 0xE0u) - RF(ball + 0x10u));
+    const int32_t dz = (int32_t)(RF(p + 0xE8u) - RF(ball + 0x18u));
+    return dx * dx + dz * dz;
+}
+/* PES 6 08E1CD8 returns 0x08A30250 + team*0x6900 + slot*0x348; +5 is the contact reaction. */
+static void contact_reaction(uint32_t p, uint8_t v) {
+    const uint32_t slot = R8(p + 0x11u), team = R8(p + 0x12u);
+    W8(0x08A30250u + team * 0x6900u + slot * 0x348u + 5u, v);
+}
+
+void pes6_referee_contact_resolver(void) {
+    if (!g_pes5) { psp_orig_contact_resolver(); return; }
+
+    const uint32_t out = psp_cpu.r[4];
+    const uint32_t p1 = psp_cpu.r[5];
+    const uint32_t p2 = psp_cpu.r[6];
+    const int flag4 = (int32_t)psp_cpu.r[7];
+    const uint32_t ball = R32(PES6_BALL);
+
+    uint32_t o_type = 0, o_force = 0, o_baseA = 1, o_flag = 0, o_dir = 0;
+    uint32_t o_baseB = 1, o_flag2 = 0, o_dir2 = 0;
+    #define C_OUT() do { \
+        W32(out + 0x00u, o_type); W32(out + 0x04u, o_force); W32(out + 0x08u, 0u); \
+        W32(out + 0x0Cu, 0u); W32(out + 0x10u, o_baseA); W32(out + 0x14u, o_flag); \
+        W32(out + 0x18u, o_dir); W32(out + 0x1Cu, 0u); W32(out + 0x20u, o_baseB); \
+        W32(out + 0x24u, o_flag2); W32(out + 0x28u, o_dir2); \
+        psp_cpu.r[2] = 0; return; } while (0)
+
+    if (R8(0x08A2FEFDu) != 0 || R16(0x090BAC38u) != 0 || R16(0x090BAEB8u) != 0) {
+        o_baseA = o_baseB = 0; C_OUT();
+    }
+    if ((int16_t)R16(ball + 0x84u) == 4) C_OUT();
+    if (R8(p1 + 0x13u) == R8(p2 + 0x13u)) { o_baseA = o_baseB = 0; C_OUT(); }
+    if (R8(p1) == 0 || R8(p2) == 0) { o_baseA = o_baseB = 0; C_OUT(); }
+    const int mode = R8(0x08A2F415u);
+    if (mode == 5 && guest_call(0x08F438D0u, 0, 0, 0, 0) == 0) {
+        o_baseA = o_baseB = 0; C_OUT();
+    }
+
+    const uint8_t id1 = R8(p1), id2 = R8(p2);
+    const uint8_t last64c = R8(0x08A2F64Cu);
+    const uint8_t holder = R8(0x08A2F619u);
+    const uint16_t bstate = R16(ball + 0x84u);
+    const uint32_t T = R8(0x08A2F3F0u);
+
+    if (id1 == last64c) C_OUT();
+    if (id1 == holder && RF(0x08A2FED8u) < (float)(T >> 1) &&
+        (bstate == 1 || bstate == 2 || bstate == 3 || bstate == 4 || bstate == 8 || bstate == 5))
+        C_OUT();
+    if (id1 == R8(ball + 0x97u) && id1 == R8(0x08A2F61Au) && R32(0x08A2F628u) < T / 6u) {
+        const uint8_t b1 = R8(ball + 0x8Du);
+        int ok = 0;
+        if (b1 == 10 || b1 == 0x0b) ok = 1;
+        else if ((uint8_t)(b1 - 0x0Eu) <= 1u) ok = 1;
+        if (ok && R16(ball + 0x84u) == 0x0b) C_OUT();
+    }
+    if ((R8(p1 + 0x16u) == 0x10u || R8(p1 + 0x16u) == 0x14u) && last64c != id2) C_OUT();
+    if (guest_call(0x08FAFD08u, p1, p2, 0, 0) != 0) { o_baseA = o_baseB = 0; C_OUT(); }
+    if (id2 == holder && bstate == 2) { o_baseA = o_baseB = 0; C_OUT(); }
+    const uint32_t m1 = R32(p1 + 4u), m2 = R32(p2 + 4u);
+    {
+        const int16_t a2 = (int16_t)R16(m2 + 0x30u);
+        if (R8(p2 + 0x16u) == 0x10u && (a2 == 0x2c || a2 == 0x179 || a2 == 0x230 || a2 == 0x186))
+            C_OUT();
+    }
+
+    const int b8 = (mode == 8 || mode == 5);
+    const uint16_t ang12 = contact_angle_pp(p1, p2);
+    const int16_t s19 = (int16_t)contact_aadd((int16_t)R16(p2 + 0x26u), ang12);
+    o_dir = (uint32_t)(uint8_t)s19;
+    o_dir2 = (uint32_t)(uint8_t)((int)s19 - 0x80);
+    const uint32_t u24 = ((uint32_t)(uint16_t)(s19 + 8)) >> 4;
+
+    const int sg2 = R8(p2 + 0x13u) != 0 ? -1 : 1;
+    int b4 = RF(0x08A2F690u + (uint32_t)R8(p1 + 0x13u) * 4u) * (float)sg2 - 256.0f <
+             RF(p2 + 0xE0u) * (float)sg2;
+    if (b4) b4 = contact_adiff(R16(p2 + 0x26u), R16(p2 + 0x120u)) < 0x2000u;
+    if (b4) b4 = contact_adiff(R16(p2 + 0x26u), R16(p1 + 0x26u)) < 0x2000u;
+    if (b4 && 5160.0f <= fabsf(RF(p2 + 0xE8u))) b4 = 0;
+    int b10 = 0;
+    int b3 = b4;
+    if (!b4) b3 = R8((uint32_t)R8(p1 + 0x13u) + 0x08A2F6FDu) != 0;
+    if (b3) {
+        int t = contact_adiff(R16(p2 + 0x26u), R16(p2 + 0x2Au)) < 0x2000u;
+        if (!t) t = contact_adiff(R16(p2 + 0x26u), R16(p2 + 0x120u)) < 0x4000u;
+        if (t) b10 = 1;
+    }
+    int b3b = 0;
+    if (guest_call(0x08FE6078u, p1, 0, 0, 0) != 0 && RF(p1 + 0xE8u) < 5160.0f) b3b = 1;
+
+    int b6 = 0, b9 = 0, b13 = 0, b16 = 0;
+    const uint8_t ast = R8(p1 + 0x16u);
+    if (ast == 0x43 || ast == 0x0f || ast == 0x0c) {
+        const int16_t a = (int16_t)R16(m1 + 0x30u);
+        const float fr = RF(m1 + 0x38u);
+        if (a == 0x306 && fr > 7.0f && fr < 21.0f) b6 = 1;
+        if (!b6) b9 = 1;
+    } else if (ast != 0x44 && ast != 0x37 && ast != 0x0d) {
+        if (ast != 0x8a) {
+            const int16_t a = (int16_t)R16(m1 + 0x30u);
+            const float fr = RF(m1 + 0x38u);
+            if (a == 0x306) { if (fr > 7.0f && fr < 37.0f) b6 = 1; }
+            else if (a == 0x305) { if (fr > 5.0f && fr < 24.0f) b9 = 1; }
+            else b13 = 1;
+        } else {
+            uint8_t u26 = holder;
+            if (id2 != u26) {
+                if (id2 != R8(0x08A2F64Fu + (uint32_t)R8(p2 + 0x13u) * 2u)) {
+                    o_baseA = o_baseB = 0; C_OUT();
+                }
+                if (u26 == 0xff) u26 = 1; else u26 = (uint8_t)(u26 % 0x17u);
+                if (R8(p2 + 0x13u) != R8(0x08A2BDE3u + (uint32_t)u26 * 0x240u) || bstate != 1) {
+                    o_baseA = o_baseB = 0; C_OUT();
+                }
+            }
+            b16 = 1;
+        }
+    } else {
+        const int16_t a = (int16_t)R16(m1 + 0x30u);
+        const float fr = RF(m1 + 0x38u);
+        int b5 = 0;
+        if (a == 0x2d8) { if (fr > 32.0f) b5 = 1; }
+        else if (a == 0x2de) { if (fr > 36.0f) b5 = 1; }
+        if (!b5) b6 = 1;
+    }
+
+    int b7 = 0, b2 = 0, b12 = 0, b14 = 0, b15 = 0, b11 = 0;
+    if (b6 && guest_call(0x08FB0040u, p1, p2, 0, 0) != 0) {
+        b7 = 1; o_flag = 1; b2 = (R32(p1 + 0xA4u) == 0);
+    }
+    if (b9) {
+        b13 = 1;
+        const int32_t d1 = contact_dist2(p1, ball);
+        const int32_t d2 = contact_dist2(p2, ball);
+        const uint16_t u22 = contact_angle_pb(p1, ball);
+        const uint16_t u23 = contact_angle_pb(p2, ball);
+        const uint16_t u20 = contact_adiff(R16(p1 + 0x26u), R16(p2 + 0x26u));
+        if (0x2fffu < u20 || (uint32_t)d2 <= (uint32_t)d1 ||
+            0x2fffu < contact_adiff(R16(p1 + 0x26u), u22) ||
+            0x2fffu < contact_adiff(R16(p2 + 0x26u), u23) ||
+            (last64c != id2 && (uint32_t)d1 > 0x18fffu)) {
+            if (guest_call(0x08FB0040u, p1, p2, 1, 0) != 0) b12 = 1;
+        }
+    }
+
+    const uint8_t st2 = R8(p2 + 0x16u);
+    if (st2 == 4) { if (!b10) b14 = 1; }
+    else if (st2 == 0x10) b14 = 1;
+    else if (st2 != 0x14) b14 = 1;
+    {
+        const int16_t a1 = (int16_t)R16(m1 + 0x30u);
+        if (a1 == 0x2d6 || a1 == 0x2d5 || a1 == 0x2df || a1 == 0x2de ||
+            a1 == 0x2dd || a1 == 0x2da || a1 == 0x2d9) b15 = 1;
+    }
+    if (st2 == 0x10) {
+        const int16_t a2 = (int16_t)R16(m2 + 0x30u);
+        if (a2 == 0x188 || a2 == 0x397 || a2 == 0x398 || a2 == 0x185 || a2 == 0x39d) b11 = 1;
+    }
+
+    if (!b11) {
+        const int sgn1 = R8(p1 + 0x13u) != 0 ? -1 : 1;
+        const int diry = pes6_contact_dir(RF(p2 + 0xE0u), RF(p2 + 0xE4u));
+        if (-sgn1 != diry && id2 != last64c) {
+            uint8_t u26 = holder;
+            if (u26 == 0xff) u26 = 1; else u26 = (uint8_t)(u26 % 0x17u);
+            if (R8(p2 + 0x13u) == R8(0x08A2BDE3u + (uint32_t)u26 * 0x240u) &&
+                R16(ball + 0x84u) != 0x0b && R8(p1 + 0x16u) == 1) {
+                const int32_t d2 = contact_dist2(p2, ball);
+                const int32_t dx = (int32_t)(RF(p2 + 0xE0u) - RF(p1 + 0xE0u));
+                const int32_t dz = (int32_t)(RF(p2 + 0xE8u) - RF(p1 + 0xE8u));
+                const int32_t d21 = dx * dx + dz * dz;
+                if (!b12 && !b7 && b13 && d21 < d2 && u24 > 5 &&
+                    contact_adiff(ang12, R16(p1 + 0x26u)) < 0x4000u &&
+                    R32(p2 + 0x110u) > 0x24000u && (int32_t)R32(p2 + 0x1Cu) > 0x1000 &&
+                    (int32_t)R32(p1 + 0x1Cu) < 0x1001) {
+                    const uint32_t sp = guest_call(0x08FBC2F0u, 0, 0, 0, 0);
+                    const int rr = (int)guest_call(0x08FCE288u, 99, 0, 0, 0);
+                    if (rr < (int)R8(sp + 8u)) {
+                        o_force = 1; o_baseA = 2; o_baseB = 2; o_type = 3;
+                        contact_reaction(p2, 0); contact_reaction(p1, 0);
+                        C_OUT();
+                    }
+                }
+            }
+        }
+    }
+
+    const int sgn1 = R8(p1 + 0x13u) != 0 ? -1 : 1;
+    const int dirz = pes6_contact_dir(RF(p2 + 0xE0u), RF(p2 + 0xE8u));
+    float f35 = (-sgn1 == dirz) ? 0.2f : 0.5f;
+
+    if (b7) {
+        if (flag4 != 0 && !b14) f35 = 1.0f;
+        float f36;
+        if (b15) f36 = (u24 < 7) ? 1.5f : 2.0f;
+        else f36 = 1.0f;
+        const int32_t speed = (int32_t)R32(p1 + 0x1Cu);
+        const float f37 = (speed < 4608) ? 0.8f : 1.0f;
+        const uint32_t a8 = R32(p1 + 0xA8u);
+        const float f34 = (a8 == (uint32_t)id2) ? 1.0f : 0.7f;
+        const float basef = f34 * f37 * ((10.0f - (float)u24 * 0.8f) / 10.0f) *
+                            50.0f * f36 * f35;
+        const uint16_t base = (uint16_t)(int)basef;
+        o_baseA = base; o_baseB = base;
+        uint32_t v = base;
+        if (b2) v >>= 1;
+        const uint32_t sp = guest_call(0x08FBC2F0u, 0, 0, 0, 0);
+        const int sum = R8(sp + R32(0x0909D040u)) + R8(sp + R32(0x0909D044u));
+        float fv = (float)v * (((float)sum / 2.0f) / 49.5f - 1.0f) * 0.3f + (float)v;
+        if (fv < 1.0f) fv = 0.0f;
+        o_force = (uint16_t)(int)fv;
+        contact_reaction(p2, 2); contact_reaction(p1, 2);
+    } else if (b12) {
+        if (flag4 != 0 && !b14) f35 = 1.0f;
+        const float basef = ((float)(int)(10 - (int)u24) / 10.0f) * 33.333332f * f35;
+        const uint16_t base = (uint16_t)(int)basef;
+        o_baseA = base; o_baseB = base;
+        const uint32_t sp = guest_call(0x08FBC2F0u, 0, 0, 0, 0);
+        const int sum = R8(sp + R32(0x0909D048u)) + R8(sp + R32(0x0909D04Cu)) +
+                        R8(sp + R32(0x0909D050u));
+        float fv = (float)base * (((float)sum / 3.0f) / 49.5f - 1.0f) * 0.3f + (float)base;
+        if (fv < 1.0f) fv = 0.0f;
+        o_force = (uint16_t)(int)fv;
+        contact_reaction(p2, 1); contact_reaction(p1, 1);
+    } else if (!b11) {
+        if (flag4 == 0 || !b14) f35 = 1.0f;
+        const int iv = (u24 < 6) ? (int)(7 - u24) : 2;
+        const float f36 = (b13 && (int32_t)R32(p1 + 0x1Cu) > 0x1200) ? 1.0f : 0.0f;
+        float f37 = b13 ? 1.0f : 5.0f;
+        f37 = f37 * f36 * ((float)iv / 10.0f) * 7.5f * f35;
+        const uint16_t base = (uint16_t)(int)f37;
+        o_baseA = base; o_baseB = base;
+        const uint32_t sp = guest_call(0x08FBC2F0u, 0, 0, 0, 0);
+        int sum = 0;
+        for (uint32_t i = 0; i < 5u; i++) sum += R8(sp + R32(0x0909D058u + i * 4u));
+        float fv = (float)base * (((float)sum / 5.0f) / 49.5f - 1.0f) * 0.3f + (float)base;
+        if (fv < 1.0f) fv = 0.0f;
+        o_force = (uint16_t)(int)fv;
+        contact_reaction(p2, 0); contact_reaction(p1, 0);
+    }
+
+    if ((int32_t)R32(p1 + 0x1Cu) < 0xa00 && b13 && !b12) {
+        o_force = 0; o_baseA = 1; o_baseB = 1;
+    }
+    if (!b7 && !b12 && u24 > 6 &&
+        contact_adiff(R16(p1 + 0x26u), R16(p2 + 0x26u)) < 0x2aaau &&
+        contact_adiff(R16(p1 + 0x28u), R16(p2 + 0x28u)) < 0x2aaau &&
+        ((int32_t)R32(p2 + 0x1Cu) - (int32_t)R32(p1 + 0x1Cu)) < 0x500) {
+        o_force = 0; o_baseA = 1; o_baseB = 1;
+    }
+    if (o_force == 0) {
+        if (b7) { o_force = 1; o_baseA = 2; o_baseB = 2; }
+    } else {
+        if (b10) {
+            const uint16_t f0 = (uint16_t)(int)((float)o_force * 1.75f);
+            o_force = f0;
+            if (b4 && u24 < 2 && b7) o_force = (uint16_t)(int)((float)f0 * 2.1f);
+            else if (b4 && u24 < 4 && flag4 != 0 && !b14)
+                o_force = (uint16_t)(int)((float)f0 * 1.5f);
+        }
+        if (b3b) o_force = (uint16_t)(int)((float)o_force * 1.5f);
+        if (b16) o_force = (uint16_t)(int)((float)o_force * 3.0f);
+        if (b8 && o_force != 0) o_force = 1;
+    }
+    if (id1 == holder && RF(0x08A2FED8u) <= 0.0f && R8(p2 + 0x16u) != 0x14) o_force = 0;
+    C_OUT();
+    #undef C_OUT
+}
+
 void pes6_referee_contact_ticket(void) {
     if (!g_pes5) { psp_orig_contact_ticket(); return; }
 
@@ -658,7 +956,7 @@ void pes6_referee_contact_ticket(void) {
     const uint32_t p2 = psp_cpu.r[5];
     const int32_t side = (int32_t)psp_cpu.r[6];
     int16_t force = (int16_t)psp_cpu.r[7];
-    const int16_t timer = (int16_t)psp_cpu.r[8];
+    int16_t timer = (int16_t)psp_cpu.r[8];
     const int32_t flag6 = (int32_t)psp_cpu.r[9];
     const uint8_t old44 = R8(0x090BAC44u);
     W8(0x090BAC44u, 0);
@@ -667,6 +965,24 @@ void pes6_referee_contact_ticket(void) {
     if (R8(0x08A2FEFDu) != 0 || R16(0x090BAC38u) != 0 || R16(0x090BAEB8u) != 0) {
         psp_cpu.r[2] = 0;
         return;
+    }
+    /* PES 5 wrappers use T/4+rng(T/4) in the normal branch; PES 6 uses T/2+rng(T/4).
+     * Their special branch (ball deep in x, near z=0) is identical (T/6+rng(T/6) or 1),
+     * so only the normal branch needs the base difference (T/2 - T/4). */
+    {
+        const uint32_t ball_t = R32(PES6_BALL);
+        int bx = (int)RF(ball_t + 0x10u);
+        if (bx < 0) bx = -bx;
+        int special = 0;
+        if (9241.0f < (float)bx) {
+            int bz = (int)RF(ball_t + 0x18u);
+            if (bz < 0) bz = -bz;
+            if ((float)bz < 5160.0f) special = 1;
+        }
+        if (!special) {
+            const uint32_t T = R8(0x08A2F3F0u);
+            timer = (int16_t)(timer - (int16_t)((T >> 1) - (T >> 2)));
+        }
     }
 
     float cx = 0.0f, cy = 0.0f, cz = 0.0f;
@@ -808,6 +1124,8 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
                               int *out_meter_ok, int *out_timer_ok, int *out_guard_ok) {
     const uint32_t p1 = PES6_PLAYERS + 0x240u;
     const uint32_t p2 = PES6_PLAYERS + 0x480u;
+    const uint32_t ball = R32(PES6_BALL);
+    const uint32_t s_bx = R32(ball + 0x10u), s_bz = R32(ball + 0x18u);
     const uint32_t pm = 0x348u;                 /* slot 1, team 0 */
     const uint32_t meter_a = 0x08A3023Cu + pm;
     const uint32_t meter_w = 0x08A3023Eu + pm;
@@ -840,6 +1158,8 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
     W32(p2 + 0xE0u, 0); W32(p2 + 0xE4u, 0); W32(p2 + 0xE8u, 0);
     for (uint32_t i = 0; i < 5u; i++) W8(stab + 0xEu + i, 0);   /* stats E..12 = 0 */
     W8(0x090B9C10u, 0);
+    /* Deep in x / near z=0: wrapper takes its special branch (same timer in PES 5 and 6). */
+    W32(ball + 0x10u, FB(10000.0f)); W32(ball + 0x18u, FB(0.0f));
 
     /* Run one ticket with the PES 6 original (g_pes5=0) or the PES 5 hook (g_pes5=1). */
     #define CONTACT_RUN(pes5, force, sev, meter, timer_ret, ret) do { \
@@ -885,6 +1205,20 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
     g_pes5 = saved_g;
     *out_guard_ok = (rg == 0 && R8(0x090BAC31u) == 0 && R16(meter_w) == 0);
 
+    /* Normal wrapper branch: PES 6 passes T/2+rng, PES 5 passes T/4+rng; the hook
+     * subtracts (T/2 - T/4) from the PES 6 timer without consuming extra RNG. */
+    for (uint32_t i = 0; i < sizeof snap_g; i++) W8(0x090BAC20u + i, 0);
+    W8(0x090BAC44u, 1); W8(0x08A2FEFDu, 0); W16(0x090BAC38u, 0); W16(0x090BAEB8u, 0);
+    W8(0x08A2F5D9u, 0); W8(0x08A2F415u, 0);
+    W8(card_a, 0); W16(meter_a, 0); W16(meter_w, 0);
+    W32(ball + 0x10u, 0); W32(ball + 0x18u, 0);
+    g_pes5 = 1;
+    const uint32_t rt = guest_call6(0x08FAEC80u, p1, p2, 1u, 41u, 100u, 0u);
+    g_pes5 = saved_g;
+    const uint32_t T = R8(0x08A2F3F0u);
+    const int exp_timer = 100 - (int)((T >> 1) - (T >> 2));
+    *out_timer_ok = *out_timer_ok && rt == 1 && R16(0x090BAC38u) == (uint16_t)exp_timer;
+
     #undef CONTACT_RUN
 
     /* Restore everything touched. */
@@ -894,6 +1228,7 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
     W32(p2 + 0xE0u, p2_e0); W32(p2 + 0xE4u, p2_e4); W32(p2 + 0xE8u, p2_e8);
     for (uint32_t i = 0; i < sizeof snap_stab; i++) W8(stab + 0xEu + i, snap_stab[i]);
     for (uint32_t i = 0; i < sizeof snap_pm; i++) W8(0x08A3022Cu + pm + i, snap_pm[i]);
+    psp_write32(ball + 0x10u, s_bx); psp_write32(ball + 0x18u, s_bz);
     psp_write32(0x08A2F658u, s_f658); psp_write32(0x08A2F65Cu, s_f65c);
     psp_write32(0x08A2F660u, s_f660);
     W8(0x090B9C10u, s_seed); W8(0x08A2F415u, s_mode);
@@ -901,6 +1236,106 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
     psp_write32(0x090BAE60u, s_rand);
     for (uint32_t i = 0; i < sizeof snap_g; i++) W8(0x090BAC20u + i, snap_g[i]);
     ref_mock_reset();
+}
+
+/* Phase 2 test: controlled PES 5 force resolver with mocked PES 6 helpers.  Reaches the
+ * bVar7 branch: base = 0.7*0.8*((10-5*0.8)/10)*50*1*0.5 = 8.4 -> 8; bVar2 halves 8->4;
+ * stats 0 -> 4*(-1)*0.3+4 = 2.8 -> force 2.  param5=0x50 must be ignored (PES 6 adds a
+ * modifier; PES 5 00BE2460 has no param_5).  Also checks the PES 6 reaction field (+5). */
+static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *out_flag,
+                           int *out_dir, int *out_reaction) {
+    const uint32_t p1 = PES6_PLAYERS + 0x240u;
+    const uint32_t p2 = PES6_PLAYERS + 0x480u;
+    const uint32_t ball = R32(PES6_BALL);
+    const uint32_t scratch = 0x00013E80u;       /* scratchpad tail, 0x100 bytes */
+    const uint32_t out = scratch;
+    const uint32_t motion = scratch + 0x40u;
+    const uint32_t stats = scratch + 0x80u;
+    const uint32_t react_a = 0x08A30255u + 0x348u;       /* slot 1 team 0 */
+    const uint32_t react_b = 0x08A30255u + 2u * 0x348u;  /* slot 2 team 0 */
+    uint8_t snap_scr[0x100];
+    for (uint32_t i = 0; i < sizeof snap_scr; i++) snap_scr[i] = R8(scratch + i);
+
+    const uint8_t p1_0 = R8(p1), p1_11 = R8(p1 + 0x11u), p1_12 = R8(p1 + 0x12u), p1_13 = R8(p1 + 0x13u);
+    const uint8_t p1_16 = R8(p1 + 0x16u);
+    const uint16_t p1_26 = R16(p1 + 0x26u), p1_28 = R16(p1 + 0x28u);
+    const uint32_t p1_4 = R32(p1 + 4u), p1_1c = R32(p1 + 0x1Cu), p1_a4 = R32(p1 + 0xA4u), p1_a8 = R32(p1 + 0xA8u);
+    const uint32_t p1_e0 = R32(p1 + 0xE0u), p1_e4 = R32(p1 + 0xE4u), p1_e8 = R32(p1 + 0xE8u);
+    const uint8_t p2_0 = R8(p2), p2_11 = R8(p2 + 0x11u), p2_12 = R8(p2 + 0x12u), p2_13 = R8(p2 + 0x13u);
+    const uint8_t p2_16 = R8(p2 + 0x16u);
+    const uint16_t p2_26 = R16(p2 + 0x26u);
+    const uint32_t p2_e0 = R32(p2 + 0xE0u), p2_e4 = R32(p2 + 0xE4u), p2_e8 = R32(p2 + 0xE8u);
+    const uint16_t b84 = R16(ball + 0x84u);
+    const uint8_t b97 = R8(ball + 0x97u), b8d = R8(ball + 0x8Du);
+    const uint32_t bx = R32(ball + 0x10u), bz = R32(ball + 0x18u);
+    const uint8_t s_fefd = R8(0x08A2FEFDu), s_mode = R8(0x08A2F415u);
+    const uint8_t s_619 = R8(0x08A2F619u), s_61a = R8(0x08A2F61Au), s_64c = R8(0x08A2F64Cu);
+    const uint16_t s_bac38 = R16(0x090BAC38u), s_eb8 = R16(0x090BAEB8u);
+    const uint32_t s_fed8 = R32(0x08A2FED8u), s_f628 = R32(0x08A2F628u);
+    const uint32_t s_f690 = R32(0x08A2F690u);
+    const uint8_t s_f6fd = R8(0x08A2F6FDu), s_ra = R8(react_a), s_rb = R8(react_b);
+    const int saved_g = g_pes5;
+
+    for (uint32_t i = 0; i < sizeof snap_scr; i++) W8(scratch + i, 0);
+    /* Controlled players/ball/globals. */
+    W8(p1, 1); W8(p1 + 0x11u, 1); W8(p1 + 0x12u, 0); W8(p1 + 0x13u, 0); W8(p1 + 0x16u, 0x43u);
+    W16(p1 + 0x26u, 0); W16(p1 + 0x28u, 0);
+    W32(p1 + 4u, motion); W32(p1 + 0x1Cu, 0); W32(p1 + 0xA4u, 0); W32(p1 + 0xA8u, 0);
+    W32(p1 + 0xE0u, 0); W32(p1 + 0xE4u, 0); W32(p1 + 0xE8u, 0);
+    W16(motion + 0x30u, 0x306u); W32(motion + 0x38u, FB(10.0f));
+    W8(p2, 2); W8(p2 + 0x11u, 2); W8(p2 + 0x12u, 0); W8(p2 + 0x13u, 1); W8(p2 + 0x16u, 0);
+    W16(p2 + 0x26u, 0);
+    W32(p2 + 0xE0u, FB(300.0f)); W32(p2 + 0xE4u, FB(0.0f)); W32(p2 + 0xE8u, FB(0.0f));
+    W16(ball + 0x84u, 0); W8(ball + 0x97u, 0); W8(ball + 0x8Du, 0);
+    W32(ball + 0x10u, 0); W32(ball + 0x18u, 0);
+    W8(0x08A2FEFDu, 0); W8(0x08A2F415u, 0);
+    W8(0x08A2F619u, 0); W8(0x08A2F61Au, 0); W8(0x08A2F64Cu, 0);
+    W16(0x090BAC38u, 0); W16(0x090BAEB8u, 0);
+    W32(0x08A2FED8u, FB(0.0f)); W32(0x08A2F628u, 0);
+    W32(0x08A2F690u, FB(0.0f)); W8(0x08A2F6FDu, 0);
+    W8(react_a, 0xAAu); W8(react_b, 0xAAu);
+
+    ref_mock_reset();
+    ref_mock_add(0x08FAFD08u, 0, 0, 0);
+    ref_mock_add(0x08FE6078u, 0, 0, 0);
+    ref_mock_add(0x08DCFB20u, 0, 0, 0);
+    ref_mock_add(0x08DCF800u, 0, 0, 0x50u);
+    ref_mock_add(0x08FB0040u, 0, 0, 1);
+    ref_mock_add(0x08FBC2F0u, 0, 0, stats);
+
+    g_pes5 = 1;
+    guest_call6(0x08FB0B70u, out, p1, p2, 0u, 0x50u, 0u);
+    g_pes5 = saved_g;
+    ref_mock_reset();
+
+    const uint32_t w0 = R32(out + 0x00u), w1 = R32(out + 0x04u), w2 = R32(out + 0x08u);
+    const uint32_t w3 = R32(out + 0x0Cu), w4 = R32(out + 0x10u), w5 = R32(out + 0x14u);
+    const uint32_t w6 = R32(out + 0x18u), w7 = R32(out + 0x1Cu), w8 = R32(out + 0x20u);
+    const uint32_t w9 = R32(out + 0x24u), w10 = R32(out + 0x28u);
+    *out_type = (int)w0; *out_force = (int)w1; *out_base = (int)w4;
+    *out_flag = (int)w5; *out_dir = (int)w6;
+    *out_reaction = (R8(react_a) == 2 && R8(react_b) == 2) ? 1 : 0;
+
+    W8(p1, p1_0); W8(p1 + 0x11u, p1_11); W8(p1 + 0x12u, p1_12); W8(p1 + 0x13u, p1_13);
+    W8(p1 + 0x16u, p1_16); W16(p1 + 0x26u, p1_26); W16(p1 + 0x28u, p1_28);
+    W32(p1 + 4u, p1_4); W32(p1 + 0x1Cu, p1_1c); W32(p1 + 0xA4u, p1_a4); W32(p1 + 0xA8u, p1_a8);
+    W32(p1 + 0xE0u, p1_e0); W32(p1 + 0xE4u, p1_e4); W32(p1 + 0xE8u, p1_e8);
+    W8(p2, p2_0); W8(p2 + 0x11u, p2_11); W8(p2 + 0x12u, p2_12); W8(p2 + 0x13u, p2_13);
+    W8(p2 + 0x16u, p2_16); W16(p2 + 0x26u, p2_26);
+    W32(p2 + 0xE0u, p2_e0); W32(p2 + 0xE4u, p2_e4); W32(p2 + 0xE8u, p2_e8);
+    W16(ball + 0x84u, b84); W8(ball + 0x97u, b97); W8(ball + 0x8Du, b8d);
+    W32(ball + 0x10u, bx); W32(ball + 0x18u, bz);
+    W8(0x08A2FEFDu, s_fefd); W8(0x08A2F415u, s_mode);
+    W8(0x08A2F619u, s_619); W8(0x08A2F61Au, s_61a); W8(0x08A2F64Cu, s_64c);
+    W16(0x090BAC38u, s_bac38); W16(0x090BAEB8u, s_eb8);
+    W32(0x08A2FED8u, s_fed8); W32(0x08A2F628u, s_f628);
+    W32(0x08A2F690u, s_f690); W8(0x08A2F6FDu, s_f6fd);
+    W8(react_a, s_ra); W8(react_b, s_rb);
+    for (uint32_t i = 0; i < sizeof snap_scr; i++) W8(scratch + i, snap_scr[i]);
+
+    return (w1 == 2 && w4 == 8 && w5 == 1 && w6 == 0x50 && w8 == 8 &&
+            w10 == 0xd0u && w0 == 0 && w2 == 0 && w3 == 0 && w7 == 0 && w9 == 0 &&
+            *out_reaction);
 }
 
 static void pes5_ref_test_run(void) {
@@ -1177,6 +1612,10 @@ static void pes5_ref_test_run(void) {
     const int contact_ok = contact_p6_41 == 1 && contact_p5_41 == 2 &&
                            contact_p6_118 == 3 && contact_p5_118 == 4 &&
                            contact_meter_ok && contact_timer_ok && contact_guard_ok;
+    ref_mock_reset();
+    int force_type = -1, force_val = -1, force_base = -1, force_flag = -1, force_dir = -1, force_react = 0;
+    const int force_ok = pes5_force_test(&force_type, &force_val, &force_base, &force_flag,
+                                         &force_dir, &force_react);
     pes5_ref_test_log("stage=contact_done");
     pes5_ref_test_log("stage=all_done");
 
@@ -1207,6 +1646,8 @@ static void pes5_ref_test_run(void) {
     fprintf(stderr, "[refp5test] contact p41_p6=%d p41_p5=%d p118_p6=%d p118_p5=%d meter=%d timer=%d guard=%d ok=%d\n",
             contact_p6_41, contact_p5_41, contact_p6_118, contact_p5_118,
             contact_meter_ok, contact_timer_ok, contact_guard_ok, contact_ok);
+    fprintf(stderr, "[refp5test] force type=%d val=%d base=%d flag=%d dir=%d react=%d ok=%d\n",
+            force_type, force_val, force_base, force_flag, force_dir, force_react, force_ok);
     fprintf(stderr, "[refp5test] done %s\n",
             (pes6_code == 3 && pes5_code == 3 && pes6_red == 1 && pes5_red == 3 &&
              pes6_2y == 1 && pes5_2y == 3 && pes5_d4 == 4 && pes5_d5 == 5 && pes5_d6 == 6 &&
@@ -1214,7 +1655,7 @@ static void pes5_ref_test_run(void) {
              disp_cancel_real && disp_wh4_real && disp_code6_real &&
              (pes5_short == 1 || pes5_short == 2) && probe_restore && cardflag_restore_ok &&
              card_ok && red_ok && dispatch_code1 == 1 && disp_cancel_ok && disp_wh4_ok &&
-             disp_wh5_ok && disp6_ok && contact_ok) ? "PASS" : "FAIL");
+             disp_wh5_ok && disp6_ok && contact_ok && force_ok) ? "PASS" : "FAIL");
     fflush(stderr);
 }
 
