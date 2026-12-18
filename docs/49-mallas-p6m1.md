@@ -1002,3 +1002,17 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `faces.c` lo encadena tras pelo/cara (`gh.hair`/`g.hair`) con su textura y morphs (prueba
   host: cara `morph=yes max=132.94`, boca `morph=yes max=74.03`, enlazada). Hace falta APK
   nueva por el cambio de runtime.
+
+### Que trae dt00 sobre el rostro: rig comun y ojos movibles, sin clips (18/12/2026)
+
+- `common_package.fpk` (dt00) contiene: `face.skl` (49 huesos: sk_chest/neck/head,
+  dsk_ear/hair/collar, skf_jaw, skf_brow_*, skf_eyelid_*, skf_eye_l/r, skf_nose*,
+  skf_cheek*, skf_orbicularisoculi_*, skf_nasolabialfold_*, skf_lip_*, skf_doublechin);
+  `facial.fmdl` (cara generica, 33 huesos, 4 mallas); `eye.fmdl` y `eye_new.fmdl`
+  (386 v / 736 tri, 2 huesos `skf_eye_l`/`skf_eye_r`, ojos movibles comunes);
+  `mouth.fmdl` (325 v / 530 tri, 6 huesos, misma malla que oral.fmdl del mod).
+- No hay clips de animacion facial: ni los mods ni dt00 traen pistas de rostro; el rig
+  (face.skl + huesos skf_* del FMDL con pesos) lo conduce el juego en runtime. Por eso
+  nuestro P6M recibe los 15 pesos de `model_morph` para boca/parpados/cejas. Para ojos
+  movibles reales habria que importar `eye_new.fmdl` con `skf_eye_l/r` y las texturas
+  comunes `cm_eyes0_def_bsm`/`eye_color_sub_*` de dt00.
