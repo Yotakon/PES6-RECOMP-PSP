@@ -1790,8 +1790,12 @@ GE_STAGE static int gl_texture(const draw_ctx *c) {
            c->mip[levels - 1].h == (t->h >> levels ? t->h >> levels : 1))
         levels++;
 
-    /* Open addressing on (address, palette, shape). */
+    /* Open addressing on (address, palette, shape and replacement pointer). Las texturas P6M
+     * comparten direccion/tamano/formato y solo cambian por `repl`; sin el puntero en el hash
+     * las 34 de 128x128 caian en el mismo cubo y con 8 sondas se pisaban cada cuadro. */
+    const uintptr_t rp = (uintptr_t)t->repl;
     uint32_t h = (addr * 2654435761u) ^ (ch * 40503u) ^ (uint32_t)(t->w << 4 | t->h << 16 | t->fmt);
+    h ^= ((uint32_t)rp ^ (uint32_t)(rp >> 32)) * 2246822519u;
     h ^= h >> 15;
     gl_tex *e = NULL, *victim = NULL;
     for (int probe = 0; probe < 8; probe++) {

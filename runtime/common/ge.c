@@ -1514,7 +1514,9 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
      * the match sends thousands with the same matrices. */
     if (g_xf_last1 >= 0 && g_xf_last1_mode == mode) {
         const float *p = g_xf_blocks + (size_t)g_xf_last1 * XF_BLOCK_FLOATS;
-        const int from = mode < 2 ? 128 : 0;            /* the bones of the unskinned are stale */
+        /* Mode 1 only writes 236..252 (model->clip and mode): world/lights/bones are not used by
+         * the shader there and the rest of a fresh block is uninitialised. Mode 2 writes 0..252. */
+        const int from = mode < 2 ? 236 : 0;
         if (memcmp(p + from, b + from, (size_t)(253 - from) * sizeof(float)) == 0) return g_xf_last1;
     }
     g_xf_last1 = g_xf_nblocks;
@@ -2411,6 +2413,7 @@ static struct {
     int valid, drawn;
     uint32_t cmd[256];
     float proj[16];
+    float view[12];              /* vista de la GE en el primitivo 3D de este cuadro (sin carrera de RAM) */
 } g_fb;
 static int g_scene_drawn;            /* escena P6M dibujada en el cuadro actual */
 
@@ -2450,22 +2453,15 @@ static void overlay_camera_idx(int best, float out[12]) {
                              (c == 3 ? V[r + 9] : 0.0f);
 }
 
-/* Vista de la camara del juego (0x089D66D0, float[16]) al formato 4x3 de la GE: los mismos 12
- * valores que empaqueta sceGuSetMatrix(GU_VIEW) al pasar una matriz de 4x4. */
-static int camera_ram_view(float out[12]) {
-    enum { CAM_VIEW_ADDR = 0x089D66D0 };
-    static const int pick[12] = { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14 };
-    float m[16];
-    for (int i = 0; i < 16; i++) {
-        const uint32_t w = psp_read32((uint32_t)CAM_VIEW_ADDR + 4u * (uint32_t)i);
-        memcpy(&m[i], &w, 4);
-    }
+/* La vista que trae la propia lista de la GE (C_VIEWD) es la del cuadro que se esta dibujando:
+ * leer 0x089D66D0 desde el hilo GE se adelantaba al hilo del juego, que lo reescribe en otros
+ * pases de la lista, y el estadio P6M salia detras del estadio o cambiaba de sitio. */
+static int view_ok(const float m[12]) {
+    if (!m) return 0;
     float sum = 0.0f;
     for (int i = 0; i < 12; i++) {
-        const float v = m[pick[i]];
-        if (!isfinite(v) || fabsf(v) > 1e6f) return 0;
-        out[i] = v;
-        sum += fabsf(v);
+        if (!isfinite(m[i]) || fabsf(m[i]) > 1e6f) return 0;
+        sum += fabsf(m[i]);
     }
     return sum > 0.5f;
 }
@@ -2608,14 +2604,15 @@ static int g_shadow_drawn;           /* sombras PS2 dibujadas en el cuadro actua
 static void overlay_draw(void) {
     float camera[12];
     int best = 0;
-    /* La vista de la camara del juego (0x089D66D0) es la camara real de la escena. Con el estadio
-     * PSP vacio (9583 minimo) no hay primitivas estaticas del estadio que la den: las que quedan
-     * (balon, sombras, marcadores) tienen matrices locales y V*W no sirve; con el 9583 original
-     * coincidia con esta. Solo se usa V*W como respaldo si la vista no esta disponible. */
-    if (!camera_ram_view(camera)) {
+    /* La vista sale de la lista GE del cuadro (g_fb.view, capturada en el primitivo 3D), no de
+     * 0x089D66D0 leida desde otro hilo: el juego la reescribe en varios pases y la carrera hacia
+     * que la escena P6M se dibujara con otra camara. V*W de g_ov queda como respaldo. */
+    if (!view_ok(g_fb.valid ? g_fb.view : NULL)) {
         if (!g_ov.n) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 1; return; }
         best = overlay_best();
         overlay_camera_idx(best, camera);
+    } else {
+        memcpy(camera, g_fb.view, sizeof g_fb.view);
     }
     const uint32_t *src_cmd;
     const float *src_proj;
@@ -2721,14 +2718,15 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         (!g_scene_drawn || (g_shadow && !g_shadow_drawn)) &&
         S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
         float cam[12];
-        int have_cam = camera_ram_view(cam);
+        memcpy(cam, S.view, sizeof cam);
+        int have_cam = view_ok(cam);
         if (!have_cam && !f.wt) {
             const float *W = S.world, *V = S.view;
             for (int c = 0; c < 4; c++)
                 for (int r = 0; r < 3; r++)
                     cam[c * 3 + r] = V[r] * W[c * 3] + V[r + 3] * W[c * 3 + 1] +
                                      V[r + 6] * W[c * 3 + 2] + (c == 3 ? V[r + 9] : 0.0f);
-            have_cam = 1;
+            have_cam = view_ok(cam);
         }
         if (have_cam && g_scene_mesh && !g_scene_drawn) {
             scene_mesh_draw(S.cmd, S.proj, -1, cam);
@@ -2753,6 +2751,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (g_fb.drawn) { g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; }
             memcpy(g_fb.cmd, S.cmd, sizeof g_fb.cmd);
             memcpy(g_fb.proj, S.proj, sizeof g_fb.proj);
+            memcpy(g_fb.view, S.view, sizeof g_fb.view);
             g_fb.valid = 1;
             if (!f.wt) overlay_mark(count);      /* geometria estatica: respaldo de camara V*W */
         }
