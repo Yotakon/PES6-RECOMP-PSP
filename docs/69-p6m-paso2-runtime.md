@@ -336,3 +336,13 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   y capturas `t0160`/`t0180` con jugador, cesped, area, vallas y porteria correctos (sin
   frames oscuros). Run `50254311097` (Vulkan) con 180 s solo llego a menus (SwiftShader
   ~25 fps en menu); relanzado con 480 s para medir `[p6m]` tras el fix de cache.
+
+- **CI Vulkan `50256172045` (commit `0833e0e`, `graficos=vk`, `vulkan=1`, lluvia, 480 s):**
+  `[p6m] ruta GPU fija activa`, `[p6m] 0.04-0.08 ms/cuadro CPU escena (67 mallas,
+  7762 tris); fijas GPU 10117 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0,
+  otros 0; VK: 67 draws P6M, 67 cmds, 17 binds pipeline, 64 set, 23 push, 1 vbuf, 3 vp/sc/bc`
+  (antes del fix de cache: 16.59 ms/cuadro CPU escena y ~40 binds de pipeline). Capturas:
+  `t0300`/`t0360` (03:25/06:27, juego en curso con cesped, lineas, jugadores y sombras) y
+  `t0480` (07:24, plano amplio con cielo gris de lluvia, cubierta, gradas, videomarcador,
+  vallas y banquillo). En SwiftShader Vulkan el FPS es 14-25 (GPU software, no CPU: el
+  CPU de escena es 0.04 ms); en dispositivo el motor por defecto es Vulkan.
