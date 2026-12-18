@@ -601,20 +601,20 @@ nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama)
     `z_b = -x/16 + oz`.
     Con `--cuerpo` el origen del hueso (`bind[3]` de `t1_16`, p.ej. 670,576) se lee de su SKEL;
     sin el se usan los del cuerpo 0996. Para Valderrama: `ox = 0.7` (centra el cuello en x=0),
-    `oz = 24.0` (centra el borde recortado del cuello sobre el aro del cuerpo) y `oy` automatico = 739,259.
+    `oz = 1.0` (lleva el borde delantero del corte a los puntos del aro del cuello bajo la barbilla, z=-25,716 / y=656,913) y `oy` automatico = 739,259.
   - **Corte al cuello con la curva de Nico Paz**: el bucle inferior de la cara de Nico Paz PC
     en el espacio canonico coincide **vertice a vertice** con el aro superior del cuello del
     cuerpo (`x ±25,75; y 673,76 en z 20,72..29,47; y 671,83 en z 4,22; y 665 en z -9,65`)
     mas dos puntos delante bajo la barbilla (`±7,2, 657, -25,8`). El corte por defecto usa esa
-    misma curva `y_corte(z)` (tramos lineales; delante prolonga la pendiente 0,492 hasta la
-    barbilla y mas alla; detras plano a 673,76) y conserva `y >= y_corte(z)` con interpolacion
-    de posicion y UV: solo cae el cuello/busto (8 tri de la pieza 2 + 238 de la pieza 0), la
-    cara queda intacta y el pelo no se recorta salvo `--corte-pelo`. El borde del corte se
-    cierra con una **tapa de piel** (abanico convexo de 15 v/14 tri sobre la misma superficie
-    de corte, UV de piel bajo la barbilla) que cubre a la vez el borde recortado y el aro
-    completo del cuello (`NICO_RIM`, los 8 vertices del aro + los 2 bajo la barbilla): sin
-    ella el cuello queda abierto/hueco al mirar desde abajo. `--corte-y` hace un corte
-    horizontal (tambien con tapa) y `--sin-corte` deja la cabeza con busto.
+    misma curva `y_corte(z)` (puntos exactos: z -9,679 -> y 664,976; 4,240 -> 671,857;
+    20,721 -> 673,776; 29,521 -> 673,776; delante prolonga la pendiente hasta la barbilla
+    -25,716 -> 656,913 y mas alla) y conserva `y >= y_corte(z)` con interpolacion de posicion
+    y UV: solo cae el cuello/busto, la cara queda intacta y el pelo no se recorta salvo
+    `--corte-pelo`. No hay tapa ni se estira nada: el corte replica el borde de Nico Paz y
+    con `ox=0.7, oz=1.0` el borde delantero del cuello de la cara coincide con el aro del
+    cuello del cuerpo (puntos ±7,19/657,01/-25,72), de modo que en el frente el cuello de
+    la cara y el del cuerpo se juntan sin hueco. `--corte-y` hace un corte horizontal y
+    `--sin-corte` deja la cabeza con busto.
   - **`--cuerpo`**: fusiona con un P6M FULL (`tmp/shirt_tucked.p6m`, `tmp/lod0_both.p6m`...)
     conservando SKEL/ANIM; cabeza y pelo se ponderan 128 al hueso `t1_16`, se añaden
     materiales (cara, pelo) y texturas embebidas y secciones con nodos sinteticos
@@ -626,13 +626,14 @@ nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama)
 - Cabeza completa sin recortar `tmp/val_cabeza_completa.p6m`: **9 247 v / 12 472 tri**,
   2 secciones, 2 materiales, 2 texturas, `p6m validate --profile full` **PASS** (1 aviso:
   2 110 triángulos degenerados heredados de las tarjetas del pelo). Caja de la piel tras el
-  corte `tmp/val_cabeza.p6m`: **9 167 v / 12 258 tri**, PASS con tapa de cuello (8 tri de la
-  pieza 2 + 238 de la pieza 0 fuera; 15 v/14 tri de tapa).
-- Fusionada con `tmp/shirt_tucked.p6m` -> `tmp/val_cuerpo.p6m`: **10 752 v / 13 947 tri**,
-  24 secciones, 3 materiales, 2 texturas, FULL **PASS** (1 aviso: 2 116 degenerados), bbox
-  y -16,7..793,0. La zona de union (frente, 3/4, lateral y espalda) queda sin huecos: el
-  borde de la cara baja hasta el aro del cuello (barbilla ~657, nuca 673,76), la tapa cierra
-  el corte y el cuello del cuerpo entra dentro; desde abajo ya no se ve hueco.
+  corte `tmp/val_cabeza.p6m`: **9 177 v / 12 284 tri**, PASS (1 aviso: 2 113 degenerados
+  heredados del pelo).
+- Fusionada con `tmp/shirt_tucked.p6m` -> `tmp/val_cuerpo.p6m`: **10 762 v / 13 973 tri**,
+  24 secciones, 3 materiales, 2 texturas, FULL **PASS** (1 aviso: 2 119 degenerados), bbox
+  x ±379,2, y -16,7..793,0, z -82,3..74,9. Vistas frente, 3/4, lateral y espalda sin hueco:
+  por delante el borde del cuello de la cara cae sobre el aro del cuello del cuerpo
+  (z=-25,7, y=657) y el cuello del cuerpo queda dentro; la raya rosa/amarilla es del pelo
+  del mod original.
 - La **raya rosa/amarilla del cuello** es del mod original (franja de color del atlas del pelo,
   malla 0; también sale en la captura del autor `2022-05-29_19-15-066.png`).
 - La cabeza gris de Nico Paz boca abajo en el visor era porque las caras PC (`.bin`) tienen Y
@@ -655,4 +656,4 @@ python3 tools/cara/fmdl_cabeza.py "$F/face_high.fmdl" "$F/hair_high.fmdl" \
 
 Previas en `/storage/emulated/0/Download/`: `valderrama_cabeza_completa.png` (frente, 3/4,
 lateral y espalda sin recortar), `valderrama_guia_recorte.png` (curva de corte y aro del cuello
-sobre la vista lateral) y `valderrama_union_cuello.png` (union final sobre el cuerpo PS2 0996, con la tapa vista desde abajo).
+sobre la vista lateral) y `valderrama_union_cuello.png` (union final sobre el cuerpo PS2 0996: frente, 3/4, lateral y espalda).
