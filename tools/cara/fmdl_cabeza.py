@@ -14,7 +14,7 @@ La cara 2021 (FMDL transformada: x delante, y arriba, z lateral) pasa al espacio
 cara PSP/PES 6 (x delante, y abajo con menton +222 y coronilla -1320 -> escala Y
 1542/(coronilla-menton)) y de ahi al cuerpo con la misma correspondencia que la cara de
 Nico Paz PC sobre el hueso de la cabeza t1_16:
-  y_cuerpo = (y - menton)*(1542/(coronilla-menton))/16 + (bind_y(t1_16) - 222/16)
+  y_cuerpo = (y - menton)*(1542/(coronilla-menton))/16 + (bind_y(t1_16) - 222/16) - 8
   x_cuerpo =  z/16 + ox
   z_cuerpo = -x/16 + oz
 El corte por defecto (--corte-nico) sigue la curva del borde inferior de la cara de Nico
@@ -60,6 +60,9 @@ CORTE_Y = (664.976, 671.857, 673.776, 673.776)
 # Se cambia con --offset.
 OX_DEF = 0.7
 OZ_DEF = 1.0
+# Baja adicional de la cara para acercar el menton al cuello/cuello del cuerpo (el alineado
+# PSP puro deja demasiada distancia menton-cuello en este mod).
+DY_DEF = -8.0
 # t1_16 en reposo del cuerpo 0996 (si se genera sin --cuerpo).
 BX_DEF, BY_DEF, BZ_DEF = -0.002, 670.576, 0.721
 
@@ -213,8 +216,9 @@ def main():
     else:
         bx, bz, by = BX_DEF, BZ_DEF, BY_DEF
         tex_base = 0
-    # y_cuerpo = y_up*sy + oy con la misma correspondencia que la cara PSP (menton +222)
-    oy = -chin * sy + by - 222.0 / 16.0
+    # y_cuerpo = y_up*sy + oy con la correspondencia de la cara PSP (menton +222) y la
+    # bajada DY_DEF para acortar la distancia entre menton y cuello.
+    oy = -chin * sy + by - 222.0 / 16.0 + DY_DEF
     if a.offset:
         ox, oy, oz = (float(x) for x in a.offset.split(","))
     else:

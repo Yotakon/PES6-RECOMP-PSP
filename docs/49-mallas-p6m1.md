@@ -601,7 +601,10 @@ nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama)
     `z_b = -x/16 + oz`.
     Con `--cuerpo` el origen del hueso (`bind[3]` de `t1_16`, p.ej. 670,576) se lee de su SKEL;
     sin el se usan los del cuerpo 0996. Para Valderrama: `ox = 0.7` (centra el cuello en x=0),
-    `oz = 1.0` (lleva el borde delantero del corte a los puntos del aro del cuello bajo la barbilla, z=-25,716 / y=656,913) y `oy` automatico = 739,259.
+    `oz = 1.0` (lleva el borde delantero del corte a los puntos del aro del cuello bajo la
+    barbilla, z=-25,716 / y=656,913) y `oy` automatico = 731,259 = `-menton*sy + bind_y -
+    222/16 - 8`: `DY_DEF = -8.0` baja la cara para que la distancia entre menton y cuello sea
+    apenas una linea delgada (segun eleccion del usuario, «down 8»).
   - **Corte al cuello con la curva de Nico Paz**: el bucle inferior de la cara de Nico Paz PC
     en el espacio canonico coincide **vertice a vertice** con el aro superior del cuello del
     cuerpo (`x ±25,75; y 673,76 en z 20,72..29,47; y 671,83 en z 4,22; y 665 en z -9,65`)
@@ -626,11 +629,11 @@ nuevas en `tools/cara/` (cabecera y `--help`, probadas con el mod de Valderrama)
 - Cabeza completa sin recortar `tmp/val_cabeza_completa.p6m`: **9 247 v / 12 472 tri**,
   2 secciones, 2 materiales, 2 texturas, `p6m validate --profile full` **PASS** (1 aviso:
   2 110 triángulos degenerados heredados de las tarjetas del pelo). Caja de la piel tras el
-  corte `tmp/val_cabeza.p6m`: **9 177 v / 12 284 tri**, PASS (1 aviso: 2 113 degenerados
+  corte `tmp/val_cabeza.p6m`: **9 155 v / 12 249 tri**, PASS (1 aviso: 2 113 degenerados
   heredados del pelo).
-- Fusionada con `tmp/shirt_tucked.p6m` -> `tmp/val_cuerpo.p6m`: **10 762 v / 13 973 tri**,
+- Fusionada con `tmp/shirt_tucked.p6m` -> `tmp/val_cuerpo.p6m`: **10 740 v / 13 938 tri**,
   24 secciones, 3 materiales, 2 texturas, FULL **PASS** (1 aviso: 2 119 degenerados), bbox
-  x ±379,2, y -16,7..793,0, z -82,3..74,9. Vistas frente, 3/4, lateral y espalda sin hueco:
+  x ±379,2, y -16,7..785,0, z -82,3..74,9. Vistas frente, 3/4, lateral y espalda sin hueco:
   por delante el borde del cuello de la cara cae sobre el aro del cuello del cuerpo
   (z=-25,7, y=657) y el cuello del cuerpo queda dentro; la raya rosa/amarilla es del pelo
   del mod original.
