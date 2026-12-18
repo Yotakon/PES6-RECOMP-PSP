@@ -253,7 +253,9 @@ static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx,
 static int synth_texture(p6m_model *M, uint32_t tid) {
     tid &= 0x00FFFFFFu;
     if (tid >= 0x283c && tid <= 0x286a) {
-        enum { W = 128, H = 32 };
+        /* 256x32: la textura base 0x271b del estadio es 128x128 y se dibuja en el mismo
+         * plano; mesh_cmp ordena por ancho y asi estas vallas van despues y se ven encima. */
+        enum { W = 256, H = 32 };
         uint8_t *px = (uint8_t *)malloc((size_t)W * H * 4);
         if (!px) return 0;
         const uint32_t hs = tid * 2654435761u;
