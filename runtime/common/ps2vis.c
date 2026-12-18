@@ -66,3 +66,12 @@ uint64_t pes6_ps2vis(const uint8_t *o, const uint8_t *p) {
     if (p[0xD] & 2) SHOW(0x2C);
     return v;
 }
+
+uint64_t pes6_ps2vis_live(uint64_t bits, const uint8_t *state_vis) {
+    if (!state_vis) return bits;
+    static const uint8_t cats[] = { 0x0B, 0x0F, 0x13, 0x14, 0x1A, 0x1D };
+    uint64_t out = bits & ~PES6_PS2VIS_SHIRT_MASK;
+    for (unsigned i = 0; i < sizeof cats / sizeof cats[0]; i++)
+        if (state_vis[cats[i]]) out |= 1ull << cats[i];
+    return out;
+}

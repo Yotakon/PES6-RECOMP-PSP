@@ -1701,3 +1701,15 @@ en español y entendible para quien juega.
   capturas `t0200/t0220` con sombras bajo jugadores/balón sin manchas erráticas; log `[shadows]`
   cada 10 s. Ghidra: `0x2d8bd0..d80` capas con `FUN_001cebf0`+`FUN_001d3260`; `game.ovl`
   `0x1d3340/1d34d0/1d2a30` son menús/previa; la plantilla de 18 v/4 copias no es CPU de ELF.
+- **Camisa Auto y suciedad PES 6 (17/12):** `FUN_088490C8(chara_obj, param_2)` cambia las
+  categorías de camisa llamando a `08827324` sobre `state[cat]` (`0x13/0x14`, `0x0F/0x1D`,
+  0x0B/0x1A) cuando el contador float `0x090D92B0 + equipo*0x90 + idx*8` (calculado en
+  `0905EB20`/`0905EF68` y reseteado en `0905F01C/F048`) llega a >=3; NO toca `chara_obj+0x201`
+  (solo valor inicial desde `ficha+0x1D bit7`). Implementado: `pes6_ps2vis_live()` en
+  `ps2vis.c|h`, lectura en vivo del estado en `ps2body.c` (`hook`/`lookup_bits`) y
+  `pes6_p6mbody_mesh_live()` en `p6mbody.c|h`; `vif_to_p6m.py --p6m` añade siempre ambas
+  variantes de camisa aunque se use `--cats`. `tmp/lod0_both.p6m` (3 820 v/3 833 tri, 72 sec,
+  validate PASS), `tmp/lod0_vis_both.p6m` (1 678 v/1 797 tri, 27 sec, PASS), harness
+  `p6mbody_mesh_live` PASS (52/40 vs 50/39), previa
+  `/storage/emulated/0/Download/preview_camisa_recogida_vs_suelta.png`. Suciedad: PES 6 PSP/PS2
+  no la trae (quitada ya en WE10/PES6 PS2). Doc `docs/79`; falta prueba en partido real.

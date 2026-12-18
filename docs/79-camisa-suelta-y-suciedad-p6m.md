@@ -43,3 +43,54 @@ Comprobación con Ghidra y datos reales antes de tocar el pipeline P6M.
   3 jugadores con bit 7 a 1.
 - Comprobación de cadenas/recursos de suciedad en EBOOT/ELF PS2: 0 coincidencias (solo
   «Manchester United»).
+
+## 3. Código exacto del estado Auto en el partido (confirmado)
+
+- `game.ovl` funciones `0905EB20` (acumulador por equipo/slot/evento), `0905EF68` (lee el
+  contador `float` en `0x090D92B0 + equipo*0x90 + idx*8`) y `0905EEB8` (segundo contador
+  `0x090D92B4`, usado para el nodo 0x41a). `0901FC80` mapea `(equipo, slot)` a `idx` con la
+  tabla `0x090C86B0`; los contadores se ponen a cero con `memset(288 B)` en `0905F01C` /
+  `0905F04C` (cambio de periodo/descanso).
+- El que aplica el cambio es `FUN_088490C8(chara_obj, param_2)` llamado para cada jugador desde
+  los bucles de `08D5E98C`, `08F939D4` y `08F963DC`. Si `chara_obj+0x201 != 0` (camisa siempre
+  suelta) no hace nada. Si es 0 (tucked o Auto):
+  - `param_2 < 3` (contador truncado): `08827324(set, 0x13, 0x20001111)` y
+    `08827324(set, 0x14, 0x20000000)` → recogida; además si `p[8]==2` deja 0xF visible y
+    0x1D oculta, y si `p[0xC]==2` deja 0xB visible y 0x1A oculta.
+  - `param_2 >= 3`: invierte el par → **camisa suelta** (0x14/0x1D/0x1A visibles y
+    0x13/0xF/0xB ocultas).
+- **No toca `chara_obj+0x201`**: solo cambia los bytes `state[cat]` del estado de visibilidad
+  del nodo (`set+0x14` → `pair[i]+4` es el array de bytes por categoría que escribe
+  `08815F6C`). Por eso `o[0x201]` sigue siendo el valor inicial (0/1) y el runtime antiguo
+  basado en `pes6_ps2vis(o,p)` no veía el cambio.
+
+## 4. Implementación
+
+- `runtime/common/ps2vis.c|h`: `pes6_ps2vis_live(bits, state_vis)` sustituye solo las
+  categorías de camisa (`0x0B, 0x0F, 0x13, 0x14, 0x1A, 0x1D`) por los bytes reales
+  `state_vis[cat]`.
+- `runtime/common/ps2body.c`: `lookup_bits()` devuelve también el puntero `state` del estado
+  de visibilidad; `hook()` lee `psp_mem_ptr(state, 30)` en vivo en cada primitiva y aplica
+  `pes6_ps2vis_live()` (así el VIF sigue el estado Auto sin depender del valor inicial).
+- `runtime/common/p6mbody.c|h`: nueva `pes6_p6mbody_mesh_live(b, node, cat_bits, state_vis,
+  anim, time)` que aplica `pes6_ps2vis_live()` antes de construir/cachear la variante P6M.
+- `tools/ps2/vif_to_p6m.py`: al escribir `--p6m` con `--cats`, siempre añade las categorías
+  de las dos variantes de camisa (`0xB, 0xF, 0x13, 0x14, 0x1A, 0x1D`) e imprime aviso; sin
+  `--cats` ya salen todas las secciones.
+
+## 5. Pruebas
+
+- `vif_to_p6m.py analyze build/lod_test/body0996_orig.vif --p6m tmp/lod0_both.p6m` (sin
+  `--cats`): **3 820 v / 3 833 tri, 72 secciones**, secciones de camisa 0x68:19/20,
+  0x79:15/29 y 0x7c:11/26; `p6m validate --profile full`: **PASS**.
+- `--cats 0,1,2,3,5,12,17,19,21,31,34,35,40,49,53` -> añade 0xB,0xF,0x14,0x1A,0x1D:
+  **1 678 v / 1 797 tri, 27 secciones**, ambas variantes presentes; `validate full` PASS.
+- Previas 1200x1200 (solo cambia cat 19/20): `tmp/shirt_tucked.p6m` (1 585 v/1 689 tri) y
+  `tmp/shirt_untucked.p6m` (1 584 v/1 687 tri), `p6m validate --profile full` PASS cada uno;
+  comparación visual en `/storage/emulated/0/Download/preview_camisa_recogida_vs_suelta.png`
+  (la camisa suelta tapa el borde superior de la pantaloneta).
+- Harness host con `pes6_p6mbody_load`/`pes6_p6mbody_mesh_live` sobre `tmp/lod0_both.p6m`:
+  con `state_vis[19]=1,state_vis[20]=0` da 52 tri/40 v (`uid=1`); con `state_vis[19]=0,
+  state_vis[20]=1` da 50 tri/39 v (`uid=2`) → PASS.
+- `cc -fsyntax-only` OK en `ps2body.c`, `p6mbody.c`, `ps2vis.c` (solo warning previo de
+  `vifmods.h`). Prueba en partido real/emulador pendiente de confirmar con el dispositivo.

@@ -1275,6 +1275,15 @@ def cmd_analyze(a):
     cats = None
     if a.cats:
         cats = {int(x, 0) for x in a.cats.split(",") if x.strip()}
+    if a.p6m and cats is not None:
+        # El cuerpo P6M conserva siempre ambas variantes de camisa: el juego las alterna en
+        # partido (FUN_088490C8, estado Auto) aunque una no se vea en la pose de reposo.
+        shirt_vars = {0x0B, 0x0F, 0x13, 0x14, 0x1A, 0x1D}
+        add = sorted(shirt_vars - cats)
+        if add:
+            cats |= shirt_vars
+            print("P6M: se anaden siempre ambas variantes de camisa (cats %s)" %
+                  ",".join("0x%X" % c for c in add))
     mesh = None
     if a.debug_obj is not None:
         if not a.p6m:

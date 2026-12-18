@@ -366,16 +366,19 @@ static int lookup_model(uint32_t block, int *model, uint32_t *ver) {
     return *model >= 0;
 }
 
-static int lookup_bits(uint32_t h, uint64_t *bits, uint32_t *wver, uint32_t *vver) {
+static int lookup_bits(uint32_t h, uint64_t *bits, uint32_t *state_out,
+                       uint32_t *wver, uint32_t *vver) {
     pthread_mutex_lock(&g_mu);
     uint64_t b = 0;
+    uint32_t st = 0;
     for (unsigned n = 0; n < RIGS * 2 && n < g_nwho && !b; n++) {
         const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
         if (g_who[w].hash != h) continue;
         for (unsigned k = 0; k < g_nvis && k < STATES; k++)
-            if (g_vis[k].state == g_who[w].state) b = g_vis[k].bits;
+            if (g_vis[k].state == g_who[w].state) { b = g_vis[k].bits; st = g_who[w].state; }
     }
     *bits = b;
+    *state_out = st;
     *wver = atomic_load_explicit(&g_ver_who, memory_order_relaxed);
     *vver = atomic_load_explicit(&g_ver_vis, memory_order_relaxed);
     pthread_mutex_unlock(&g_mu);
@@ -638,7 +641,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     static int cr_ok;
     static uint32_t cmodel_block, cmodel_ver;
     static int cmodel = -1, cmodel_ok;
-    static uint32_t cbits_rh, cbits_wv, cbits_vv;
+    static uint32_t cbits_rh, cbits_wv, cbits_vv, cbits_state;
     static uint64_t cbits;
     static int cbits_ok;
     static struct { uint32_t hash, epoch, seq; } drawn[DRAWN];
@@ -710,11 +713,17 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         rig_ok = 1;
     }
     if (!(cbits_ok && cbits_rh == rig_h && cbits_wv == wv && cbits_vv == vv)) {
-        lookup_bits(rig_h, &cbits, &cbits_wv, &cbits_vv);
+        lookup_bits(rig_h, &cbits, &cbits_state, &cbits_wv, &cbits_vv);
         cbits_rh = rig_h;
         cbits_ok = 1;
     }
     bits = cbits;
+    /* El estado Auto de camisa (game.ovl 088490C8) cambia los bytes de visibilidad state[cat]
+     * sin volver a llamar a player_parts; se leen en vivo para 19/20, 15/29 y 11/26. */
+    if (cbits_state) {
+        const uint8_t *vis = (const uint8_t *)psp_mem_ptr(cbits_state, 30);
+        if (vis) bits = pes6_ps2vis_live(bits, vis);
+    }
     const pes6_vif_model *m = model >= 0 ? pes6_vif_model_get(model, NULL) : NULL;
     if (!m) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }

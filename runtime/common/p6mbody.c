@@ -1,6 +1,7 @@
 #include "p6mbody.h"
 
 #include "p6m_import.h"
+#include "ps2vis.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -398,5 +399,10 @@ const pes6_ge_mesh *pes6_p6mbody_mesh(pes6_p6mbody *b, int node, uint64_t cat_bi
     var->mesh.wt = var->wt; var->mesh.batch = var->gb; var->mesh.nbatch = var->ntr;
     var->mesh.uid = var->uid;
     return &var->mesh;
+}
+
+const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t cat_bits,
+                                           const uint8_t *state_vis, int anim, float time) {
+    return pes6_p6mbody_mesh(b, node, pes6_ps2vis_live(cat_bits, state_vis), anim, time);
 }
 

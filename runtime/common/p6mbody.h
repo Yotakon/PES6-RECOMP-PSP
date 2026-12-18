@@ -32,4 +32,10 @@ float pes6_p6mbody_anim_duration(const pes6_p6mbody *b, int anim);
 const pes6_ge_mesh *pes6_p6mbody_mesh(pes6_p6mbody *b, int node, uint64_t cat_bits,
                                       int anim, float time);
 
+/* Igual que pes6_p6mbody_mesh, pero sustituye la visibilidad de las categorias de camisa
+ * (19/20, 15/29, 11/26) por la del estado real de la PSP `state_vis` (array de >=30 bytes por
+ * categoria, el mismo que modifica 088490C8/FUN_08827324). `state_vis` NULL deja `cat_bits`. */
+const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t cat_bits,
+                                           const uint8_t *state_vis, int anim, float time);
+
 #endif
