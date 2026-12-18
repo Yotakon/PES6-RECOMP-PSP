@@ -971,3 +971,9 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `eye_occlusion_alp.ftex`) mas base de datos; `oral_bsm` y los modelos/texturas comunes de
   ojo (`common_package.fpk`, `common/sourceimages/#windx11`) siguen en `Data/dt00_x64.cpk`
   del juego base (y los genericos de cara/pelo en `Data/dt32_g4.cpk`).
+- **PES 2016:** usa el formato antiguo (`.model/.xml/.mtl/.dds`, sin FMDL/FTEX). Las carpetas
+  de cara de PES 2015/2016 llevan `eye.dds` (+normal/specular), `mouth.dds`
+  (+normal/specular) y el modelo `oral_win32.model` para boca/dientes (herramientas de
+  conversion mencionan `oral_win32.model`/`mouthHi.mtl`); no hay un `oral_bsm.ftex` comun
+  como en 2018-2021. Sirven como textura DDS de boca/ojos de PES 2016, pero no son
+  directamente compatibles con el FMDL/UVs de `oral.fmdl` de PES 2021.
