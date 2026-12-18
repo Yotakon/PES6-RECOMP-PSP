@@ -45,22 +45,27 @@ static int forced(int *kind, int *heavy) {
     return 1;
 }
 
-static void roll(void) {
+static void roll(int winter) {
     if (!forced(&R.kind, &R.heavy)) {
-        R.kind = rand() % 100 < OVERCAST_PERCENT ? OVERCAST : rand() & 1 ? SNOW : RAIN;
+        const int r = rand() % 100;
+        if (r < OVERCAST_PERCENT) R.kind = OVERCAST;
+        else if (winter) R.kind = rand() & 1 ? SNOW : RAIN;
+        else R.kind = rand() & 1 ? RAIN : CLEAR;   /* en verano tambien llueve (no nieva) */
         R.heavy = rand() & 1;
     }
     R.rolled = 1;
-    fprintf(stderr, "[weather] winter exhibition: %s%s\n",
-            R.kind == RAIN ? "rain" : R.kind == SNOW ? "snow" : "overcast",
-            R.kind == OVERCAST ? "" : R.heavy ? ", heavy" : ", light");
+    fprintf(stderr, "[weather] %s exhibition: %s%s\n", winter ? "winter" : "summer",
+            R.kind == RAIN ? "rain" : R.kind == SNOW ? "snow" : R.kind == OVERCAST ? "overcast" : "clear",
+            R.kind == OVERCAST || R.kind == CLEAR ? "" : R.heavy ? ", heavy" : ", light");
 }
 
 /* The setter the match's loading calls with the configured weather. The menus and the loading keep
- * resetting that configuration, so the roll goes in here. */
+ * resetting that configuration, so the roll goes in here. En invierno nunca queda despejado; en
+ * verano puede salir despejado, lluvia o cubierto (el PES 6 de PS2 tiene lluvia de verano). */
 static void set_flags(void) {
-    if (psp_read8(CFG_MODE) == 0 && (psp_read8(CFG_SEASON) || getenv("PES6_WEATHER"))) {
-        if (!R.rolled) roll();
+    const int winter = psp_read8(CFG_SEASON) != 0;
+    if (psp_read8(CFG_MODE) == 0) {
+        if (!R.rolled) roll(winter);
         const uint8_t w = R.kind == RAIN ? 1 : R.kind == SNOW ? 2 : 0;
         psp_cpu.r[5] = w;
         psp_write8(CFG_WEATHER, w);

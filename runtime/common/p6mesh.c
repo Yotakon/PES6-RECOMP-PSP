@@ -577,8 +577,8 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     /* Variante PS2 del estadio segun el clima: 0 dia despejado, 1 dia lluvia, 2 dia nieve. */
     int variant = 0;
     const int wk = pes6_weather_kind();
-    if (wk == 1) variant = 1;
-    else if (wk == 2) variant = 2;
+    if (wk == 1 || wk == 3) variant = 1;        /* lluvia o cubierto: cielo nuboso del dia lluvia */
+    else if (wk == 2) variant = 2;              /* nieve */
     const int key = pend < 0 ? -1 : pend * 8 + variant;
     if (key != atomic_load_explicit(&g_current, memory_order_relaxed)) {
         if (g_set.n) pes6_p6mesh_free(&g_set);

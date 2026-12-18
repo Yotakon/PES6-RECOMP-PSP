@@ -300,3 +300,9 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
     `0x2718` sobre la cubierta y el marcador, con la cubierta a la derecha como la
     referencia PS2 y cesped/vallas/redes correctos. `emulador.yml` genera las variantes
     0, 1 y 2 y admite el input `clima` para forzar `PES6_WEATHER` en CI.
+
+- **Lluvia de verano (18/12):** el volcado GS de PS2 `lluvia dia verano.gs.zst` tiene
+  el mismo cielo nuboso y variante `day_rain` (v1) que el dia lluvioso de invierno; no
+  hay variante de estadio por estacion. `weather.c` tira clima tambien en verano
+  (despejado/lluvia/cubierto, sin nieve) y `p6mesh.c` elige `v1` con lluvia o cubierto
+  (`pes6_weather_kind()` 1 o 3) y `v2` con nieve. Doc `docs/52`.

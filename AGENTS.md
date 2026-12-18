@@ -1741,3 +1741,10 @@ en español y entendible para quien juega.
   CI verde: lluvia `50227851939` (`v1 66 mallas/7256 tri`), nieve `50227859255`
   (`v2 70 mallas/7398 tri`), largo `50229552109` (`t0260`/`t0280` cielo gris nuboso
   correcto en plano amplio). Doc `docs/69`.
+- **Lluvia de verano (18/12):** el volcado GS de PS2 `lluvia dia verano.gs.zst` confirma
+  lluvia diurna en verano con la misma variante PS2 `day_rain` (v1) y cielo nuboso. En
+  amistoso `weather.c` tira clima en ambas estaciones: invierno nunca despejado (15 %
+  cubierto, resto lluvia/nieve), verano 15 % cubierto y resto despejado/lluvia sin
+  nieve; `P6M` usa v1 con lluvia o cubierto (kind 1/3) y v2 con nieve. Harness host
+  1000 tiradas: verano clear419/rain422/snow0/overcast159; invierno clear0/rain419/
+  snow422/overcast159. Docs `docs/52`, `docs/69`.

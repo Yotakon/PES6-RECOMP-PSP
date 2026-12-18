@@ -18,3 +18,20 @@ dibuja nada: aquí se dibuja lo de PS2 (SLES-54362: lluvia 0x184A60..0x185050, n
   y con el balón (llamada a 0x186470 en 0x99F8BC y 0x99FDD0, dibujo 0x18DB60). Tampoco estadio mojado
   o nevado ni vaho.
 - **Pruebas**: `PES6_WEATHER=rain|rain_light|snow|snow_light|overcast` fuerza el invierno y el clima.
+
+## Lluvia de verano (18/12)
+
+- **Nuevo dato de PES 6 PS2:** el volcado GS `lluvia día verano.gs.zst` (ARMSX2,
+  `SLES-54362`) confirma que en verano tambien hay partidos de dia con lluvia: cielo
+  cubierto/gris, cesped normal y vallas/estructura del estadio igual que la variante
+  PS2 1 (`day_rain`, la misma que se usa en invierno; no hay paquetes de estadio
+  separados por estacion).
+- **Runtime (`weather.c`):** en amistoso se tira el clima en ambas estaciones (la carga
+  del partido sigue poniendo la configuracion a 0). Invierno: nunca despejado, 15 %
+  cubierto y resto lluvia/nieve. Verano: 15 % cubierto, resto mitad despejado y mitad
+  lluvia (sin nieve; `PES6_WEATHER=rain` sigue forzando lluvia para pruebas).
+- **Estadio P6M:** `p6mesh.c` elige la variante 1 (`day_rain`, cielo nuboso `0x2718`)
+  con lluvia o cubierto y la 2 (`day_snow`) con nieve, en cualquier estacion.
+- **Prueba host:** harness con `weather.c` y 1000 tiradas por estacion: verano
+  clear=419 / rain=422 / snow=0 / overcast=159; invierno clear=0 / rain=419 /
+  snow=422 / overcast=159, con `CFG_WEATHER` coherente (0/1/2).
