@@ -44,7 +44,7 @@ cuerpo; `--sin-ajuste-cuello` desactiva ese ajuste radial. El pelo no se recorta
   fmdl_cabeza.py FACE_HIGH.fmdl HAIR_HIGH.fmdl SALIDA.p6m \\
       --piel cara.png --pelo-png pelo.png \\
       [--cuerpo CUERPO.p6m] [--corte-nico | --corte-y Y] [--corte-pelo] \\
-      [--down 16|8|12] [--pelo-atest 64] [--offset x,y,z]
+      [--down 8|12|16] [--pelo-atest 64] [--offset x,y,z]
 
   fmdl_cabeza.py ... --cuerpo tmp/shirt_tucked.p6m   # fusiona con cuerpo (SKEL/ANIM)
       y pondera la cabeza y el pelo al hueso t1_16 (128); anade materiales/texturas.
@@ -80,8 +80,9 @@ OX_DEF = 1.0
 OZ_DEF = 5.0
 SXZ_DEF = 1.10
 # Bajada de la cara para acercar el menton al cuello/cuello del cuerpo. Se elige con
-# --down (por defecto 16; el usuario puede escoger 8, 12 o 16).
-DOWN_DEF = 16.0
+# --down (por defecto 8: cuello un poco mas largo y el pelo no toca tanto la camisa;
+# el usuario puede escoger 8, 12 o 16).
+DOWN_DEF = 8.0
 # Aro superior del cuello del cuerpo PS2/PES 6 (bucle de 10 vertices de Nico Paz, en el
 # espacio del cuerpo): borde de la abertura donde encaja la cabeza. El corte de la piel
 # de la cara se alinea con este aro para cerrar el cuello por todo el frente.

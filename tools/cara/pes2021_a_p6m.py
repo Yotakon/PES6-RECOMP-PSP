@@ -4,7 +4,7 @@
 Uso normal, con la carpeta de un mod PES 2021 descomprimido (contiene face_high.fmdl,
 hair_high.fmdl y los .ftex de sourceimages, p.ej. el zip de Valderrama):
 
-  pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m [--cuerpo CUERPO.p6m] [--down 16|8|12]
+  pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m [--cuerpo CUERPO.p6m] [--down 8|12|16]
 
 Busca recursivamente face_high.fmdl, hair_high.fmdl, face_bsm_alp.ftex y
 hair_parts_bsm_alp.ftex (si hay copias 2019 y 2021 elige las de /2021/; si sigue habiendo
@@ -16,8 +16,8 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     sinteticos ni deformar la cara; piel a 512, pelo a 1024;
   - corte al cuello replicando el borde inferior de la cara de Nico Paz (bucle de 10
     vertices = aro del cuello del cuerpo), sin tapa ni estirados;
-  - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, con bajada --down 16 por
-    defecto (--down 8/12 disponibles) y escala horizontal 1.10 (ox=1.0, oz=5.0): cara y
+  - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, con bajada --down 8 por
+    defecto (--down 12/16 disponibles) y escala horizontal 1.10 (ox=1.0, oz=5.0): cara y
     cuello/pecho de PES 2021 van unificados con su forma original, sin recorte ni warp, y
     se superponen al cuello del cuerpo PS2 (el pecho queda dentro de la camiseta);
   - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (su textura
@@ -89,7 +89,7 @@ def main():
     ap.add_argument("--oclusion-png", help="PNG de oclusion del ojo ya decodificado")
     # opciones que se pasan a fmdl_cabeza.py
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza")
-    ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 16; p.ej. 8 o 12)")
+    ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 8; p.ej. 12 o 16)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (1.10)")
     ap.add_argument("--pelo-atest", type=int, help="alpha-test GEQUAL del pelo (por defecto 64)")
     ap.add_argument("--pestanas-png", help="PNG de pestañas (si no, atlas procedural)")
