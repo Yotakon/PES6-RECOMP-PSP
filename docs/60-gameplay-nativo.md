@@ -424,4 +424,10 @@ la generación de tickets que ve el árbitro y requiere prueba en partido real.
   equipos 0/1) y amplía
   `react_kept=1` a 4 centinelas `0xAA` en los campos `+5` (equipos 0 y 1); `force_ok` exige
   `p3map=1` y `react_kept=1`.
-- Verificación CI pendiente en esta sesión (`Emulador`, `refp5=1`).
+- Verificación CI (`Emulador`, `refp5=1`, run `50277624401`, main `f0a7c32` con
+  `0448d3e`): **PASS**; log:
+  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`
+  y `[refp5test] done PASS`. El primer intento (`50269195750`) falló solo por la fórmula
+  `p3map` (no incluía `slot*4 + team*0x80` al cambiar los pasos `0x344→0x348` y
+  `0x6880→0x6900`); corregido en `0448d3e`. El intento intermedio `50271809633` no llegó a
+  ejecutar la autoprueba (se quedó en el diálogo de guardado del emulador).
