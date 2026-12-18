@@ -1763,3 +1763,12 @@ en español y entendible para quien juega.
   nieve; `P6M` usa v1 con lluvia o cubierto (kind 1/3) y v2 con nieve. Harness host
   1000 tiradas: verano clear419/rain422/snow0/overcast159; invierno clear0/rain419/
   snow422/overcast159. Docs `docs/52`, `docs/69`.
+- **Camara P6M, cache de texturas GPU y CI Vulkan (18/12):** la vista P6M se captura en
+  el hilo del juego con el hook `camera_set_view` (`0x0880C988`) solo cuando `camera_apply`
+  (`RA=0x08839240`) la aplica (`ge.c` `main_camera_view`), porque `S.view` es identidad y
+  leer `0x089D66D0` desde el hilo GE competia con pases temporales (frames oscuros/detras
+  del estadio). El cache de texturas Vulkan/GL incluye el puntero `repl` en hash/comparacion
+  (34 texturas 128x128 y 15 de 64x64 colisionaban y se resubian cada cuadro: 16 ms CPU
+  escena); `xf_block_new` modo 1 solo compara 236..252 floats. `emulador.yml` admite input
+  `graficos` (`gl|vk`). CI `50252232015` (GL, `e5aab3e`, lluvia): 66 mallas/7256 tri, escena
+  8 a 29-30 fps y capturas `t0160`/`t0180` correctas sin frames oscuros. Doc `docs/69`.

@@ -306,3 +306,33 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   hay variante de estadio por estacion. `weather.c` tira clima tambien en verano
   (despejado/lluvia/cubierto, sin nieve) y `p6mesh.c` elige `v1` con lluvia o cubierto
   (`pes6_weather_kind()` 1 o 3) y `v2` con nieve. Doc `docs/52`.
+
+## Camara P6M, cache de texturas y CI Vulkan (18/12)
+
+- **Video del usuario (`screen-20261218-015409.mp4`):** frames oscuros con el estadio P6M
+  visto desde otra camara (detras del estadio) y ~30 fps; log `[p6m] 16.59 ms/cuadro CPU
+  escena`, `63 draws P6M, 62 set, 57 vbuf, 44 push, 40 binds pipeline`.
+- **Causa camara:** `render_frame_begin` (`0x088165CC`) envia proyeccion + vista identidad
+  (`0x089AFD20`), asi que `S.view` no contiene la vista real; `camera_ram_view()` leia
+  `0x089D66D0` (`camera_view`) desde el hilo GE mientras el hilo del juego lo reescribe en
+  pases temporales (camara detras del estadio / frames oscuros). Cambiar a `S.view` provoco
+  la regresion de CI `50249363876` (nubes + gradas).
+- **Arreglo camara (`ge.c`, `pes6_hooks.h`):** nuevo hook `camera_set_view` (`0x0880C988`).
+  Cuando `camera_apply` (`RA=0x08839240`) llama a `camera_set_view(a0)`, se copia la matriz
+  float[16] a `g_main_view` en el hilo del juego; `main_camera_view()` empaqueta los 12
+  indices de `scapeGuSetMatrix(GU_VIEW)` (`0,1,2,4,5,6,8,9,10,12,13,14`) al formato 4x3 de la
+  GE. Escena P6M, sombras dinamicas y overlay usan esa vista (respaldo `g_ov`/`V*W`);
+  `g_fb.view` se elimino.
+- **Causa rendimiento:** el cache de texturas GPU (`gl_texture` en `ge_vk.c` y `ge_gl.c`)
+  indexaba por direccion+paleta+tamano+formato pero no por `repl` (puntero a los texels de
+  la malla): las 34 texturas P6M de 128x128 y 15 de 64x64 colisionaban en la misma cubeta y
+  se expulsaban/re-subian cada cuadro (16 ms de CPU). Ahora el hash y la comparacion incluyen
+  `repl`; `xf_block_new` en modo 1 solo compara 236..252 floats para compartir el bloque de
+  camara entre mallas P6M.
+- **CI:** `emulador.yml` admite input `graficos` (`gl|vk`; `tools/ci/emu_run.sh` escribe
+  `gfx=...` en `settings.txt`) y el motor Vulkan se prueba con `vulkan=1`. Run
+  `50252232015` (`PES6_WEATHER=rain`, GL, commit `e5aab3e`): `[p6mesh] estadio 2 v1: 66
+  mallas, 406 secciones, 7256 triangulos, 63 texturas`; escena 8 a 29-30 fps en SwiftShader
+  y capturas `t0160`/`t0180` con jugador, cesped, area, vallas y porteria correctos (sin
+  frames oscuros). Run `50254311097` (Vulkan) con 180 s solo llego a menus (SwiftShader
+  ~25 fps en menu); relanzado con 480 s para medir `[p6m]` tras el fix de cache.
