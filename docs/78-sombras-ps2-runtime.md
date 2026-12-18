@@ -95,31 +95,3 @@ debajo del jugador.
   sombras visibles bajo los jugadores (mancha/brazos en el césped, balón en el centro), sin
   manchas moviéndose por la pantalla. Log `[shadows]` cada 10 s con jugadores/vértices, nodo,
   lógica→mundo y escalas para diagnóstico.
-
-## Tres modos de sombra según clima/noche (18/12)
-
-Se amplió `shadows.c` para cubrir las tres formas confirmadas en los GS dumps y en el
-atlas `0x0081` de `0_TEXT.AFS` (docs/66):
-
-- **Selección:** `pes6_weather_kind()` 1/2/3 (lluvia/nieve/cubierto) → `point`; si está
-  despejado, `pes6_weather_night()` (lee `0x089F5F76`, puesto por `scene3d_set_flags`) →
-  `star` (noche) o `sun` (día). `PES6_SHADOW_MODE=sun|star|point` fuerza un modo para
-  pruebas; `PES6_SHADOWS=0` sigue apagando todo. El log `[shadows]` indica `modo=`.
-- **`sun` (día, silueta diagonal):** una sola copia de la plantilla por jugador con `SUN_DIR`
-  `{1.15,-0.95}` (silueta larga en diagonal, como `g035`, 262 tri/144 posiciones) y un solo
-  disco de balón; además un blob de contacto suave (alfa 0.55 del máximo) como los quads
-  `g036`.
-- **`star` (noche):** se conservan las 4 copias de la plantilla y 4 discos de balón de
-  `g033`, más el blob de contacto de los quads `g034` (alfa 0.40).
-- **`point` (lluvia/nublado):** solo blobs radiales suaves (disco de 8 lados, 2 anillos, 24
-  triángulos/72 vértices, centro alfa 62·factor², anillo interior 0.55, borde 0) bajo
-  jugadores y balón, como los 3 quads de `g037` con la máscara de punto de `0x0081`; el
-  balón solo lleva blob en este modo (en día/noche lleva su silueta/estrella). Es una
-  **aproximación sin textura** (el callback `overlay_pts_draw` de `ge.c` no muestrea
-  textura); la máscara real ya se extrae con `pes6_shadow_masks.py` para un pase texturado
-  futuro.
-- **Vértices:** 72 por blob; estrella 22 jugadores × (288+72) + balón 120 = 8040 vértices,
-  dentro de `OVERLAY_MAX=8192`. `cc -std=c11 -Wall -Wextra` compila `shadows.c` y `weather.c`
-  (solo queda el aviso preexistente `wrap` de weather.c). Pendiente: prueba visual en
-  emulador/teléfono; en la próxima beta comprobar `modo=silueta` en despejado, `estrella` de
-  noche y `punto` con lluvia.

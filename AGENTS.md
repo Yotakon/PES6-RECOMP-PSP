@@ -1844,12 +1844,16 @@ en español y entendible para quien juega.
   única 262 tri/144 pos (jugador) + 156/80 (balón), `TME=0`, alfa 1..22; noche `g033`
   = estrella 4x18v/28t; lluvia `g037` = 3 quads texturados bajo Lehmann (alfa 62),
   balón (55) y jugador lejano (9) con `TBP=0x3a40` = `0x0081` (PRIM=0x74, TME=1, IIP=0,
-  ZTST=ALWAYS); día/noche tienen quads de contacto `g036` (1, alfa34) y `g034` (2,
-  24/11). `gsdump_inspect.py` corregido (`_unswizzle4` PSMT4 real, CLUT PSMCT32
-  intercalada y ST); nueva `tools/ps2/pes6_shadow_masks.py` extrae el atlas.
-  `shadows.c` ahora elige `sun` (día, 1 silueta diagonal + blob contacto), `star`
-  (noche, 4 copias + contacto) o `point` (lluvia/nieve/cubierto, blobs radiales;
-  `PES6_SHADOW_MODE` fuerza), con `pes6_weather_night()` nuevo en `weather.c`.
+  ZTST=ALWAYS); día/noche tienen quads texturados `g036` (1, alfa34) y `g034` (2,
+  24/11). UV exactas (`S/Q,T/Q`, Q en `RGBAQ`): `g036` día = `sombra`
+  (u0..0.5,v0..0.5); `g034` noche = `sombra de estrella` (u0.15..0.85,v0.5..1);
+  `g037` lluvia = `sombra de punto` (u0.5..1,v0..0.5). Las pasadas geométricas
+  `g035`/`g033` coexisten con los quads; relación exacta pendiente en el motor.
+  `gsdump_inspect.py` corregido (`_unswizzle4` PSMT4 real, CLUT PSMCT32
+  intercalada, ST y división S/Q); nueva `tools/ps2/pes6_shadow_masks.py` extrae
+  el atlas. Se retiraron los modos aproximados `sun/star/point` con discos
+  radiales/direcciones inventadas de `shadows.c`: no usar aproximaciones; falta
+  el pase texturado exacto y los datos exactos de las pasadas geométricas.
   El mismo id `0x81` existe también en `psp_0_text.afs` (entrada 5584, alfa PSP
   0..200, layout PSP): asset compartido; la copia verificada contra el GS dump es
-  la de `ps2_0_text.afs` (entrada 5451). Doc `docs/66` y `docs/78`.
+  la de `ps2_0_text.afs` (entrada 5451). Doc `docs/66`.

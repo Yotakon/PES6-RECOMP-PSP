@@ -405,18 +405,26 @@ en lluvia:
   55) y un jugador lejano (alfa 9), con color de vértice `(128,128,128)` y
   varios quads degenerados en el mismo punto. No hay grupo sin textura tipo
   `g033`/`g035` en lluvia: lluvia/nublado usa punto.
-- **Quads de contacto en día/noche:** el mismo estado y textura de `g037`
-  aparece en día `g036` (1 quad, alfa 34, caja 1.2..222.5, 343.6..406.9) y noche
-  `g034` (2 quads, alfa 24 en Lehmann y 11 en el jugador central, cajas
-  -3.9..176.4,393.6..447.6 y 264.4..325.9,307.1..312.9). Son blobs de contacto
-  con alfa reducido cuando además hay silueta/estrella.
+- **Quads texturados en día/noche (UV exactas, 18/12):** el mismo estado y
+  textura de `g037` aparece en día `g036` (1 quad, alfa 34, caja
+  1.2..222.5,343.6..406.9) y noche `g034` (2 quads, alfa 24/11, cajas
+  -3.9..176.4,393.6..447.6 y 264.4..325.9,307.1..312.9). La UV real de la GS es
+  `S/Q,T/Q` (la Q va en la parte alta de `RGBAQ`; el parser ya la divide):
+  - `g036` (día): `u=0..0.5, v=0..0.5` → **máscara `sombra`** del atlas.
+  - `g034` (noche): `u=0.15..0.85, v=0.5..1` → **máscara `sombra de estrella`**.
+  - `g037` (lluvia): `u=0.5..1, v=0..0.5` → **máscara `sombra de punto`**.
+  No son "blobs de contacto" genéricos: el día y la noche usan máscaras
+  distintas del atlas; las pasadas geométricas sin textura `g035`/`g033`
+  también están presentes en sus dumps, y su relación exacta con estas
+  máscaras (quién las usa y cuándo) queda pendiente de revertir en el motor.
 - **Herramientas:** `tools/ps2/gsdump_inspect.py` corregido: `_unswizzle4` usa
   el layout PSMT4 real, `cmd_tex` lee la CLUT intercalada PSMCT32 con
-  `_clut_rgba` y el parser actualiza `curv{'s','t'}` también para `ST` (no solo
-  `STQ`). Nueva `tools/ps2/pes6_shadow_masks.py`: lista la entrada, extrae
-  `0x0081` de `ps2_0_text.afs` y escribe `shadow_atlas.png`, `sombra.png`,
+  `_clut_rgba`, el parser actualiza `ST` y divide `S/Q,T/Q` con la Q de `RGBAQ`.
+  Nueva `tools/ps2/pes6_shadow_masks.py`: lista la entrada, extrae `0x0081` de
+  `ps2_0_text.afs` y escribe `shadow_atlas.png`, `sombra.png`,
   `sombra_punto.png` y `sombra_estrella.png` (probada con el AFS real:
-  128x128, alfa 0..200). El modo de sombra del partido se elige por clima
-  (`pes6_weather_kind()` 1/2/3 → punto) y noche (`pes6_weather_night()` lee
-  `0x089F5F76`, tercer byte que `scene3d_set_flags` copia de la config): día
-  despejado → silueta, noche despejada → estrella.
+  128x128, alfa 0..200). **El runtime no debe aproximar estas sombras:** los
+  modos `sun`/`star`/`point` con discos radiales/direcciones inventadas que se
+  probaron en `shadows.c` se retiraron; falta implementar el pase texturado
+  exacto con `0x0081` y extraer del motor los datos exactos de las pasadas
+  geométricas.

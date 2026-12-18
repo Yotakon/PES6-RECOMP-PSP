@@ -146,7 +146,7 @@ def parse_gif_frame(payloads):
     """Parsea paquetes GIF de un frame; devuelve grupos de vertices y estado final."""
     data = b''.join(payloads)
     regs = collections.defaultdict(int)
-    curv = {'r': 0, 'g': 0, 'b': 0, 'a': 128, 'u': 0, 'v': 0, 's': 0.0, 't': 0.0}
+    curv = {'r': 0, 'g': 0, 'b': 0, 'a': 128, 'u': 0, 'v': 0, 's': 0.0, 't': 0.0, 'q': 1.0}
     groups, curg = [], None
     o, n = 0, len(data)
 
@@ -155,6 +155,9 @@ def parse_gif_frame(payloads):
         if name == 'RGBAQ':
             curv['r'], curv['g'] = val & 0xff, (val >> 8) & 0xff
             curv['b'], curv['a'] = (val >> 16) & 0xff, (val >> 24) & 0xff
+            qb = (val >> 32) & 0xffffffff
+            if qb:
+                curv['q'] = struct.unpack('<f', struct.pack('<I', qb))[0]
         elif name == 'UV':
             curv['u'], curv['v'] = val & 0x3fff, (val >> 16) & 0x3fff
         elif name in ('STQ', 'ST'):
@@ -181,8 +184,17 @@ def parse_gif_frame(payloads):
             curg = dict(key=k, count=0, adc=0, verts=[])
         curg['count'] += 1
         curg['adc'] += 1 if adc else 0
+        # GS: la UV real es S/Q,T/Q (la Q va en el registro RGBAQ; p.ej. PES 6
+        # envia S,T multiplicados por Q en las sombras texturadas).
+        q = curv.get('q', 1.0)
+        s_eff, t_eff = curv['s'], curv['t']
+        if q and abs(q) > 1e-20:
+            s_eff /= q
+            t_eff /= q
+        elif not (s_eff or t_eff):
+            s_eff, t_eff = 0.0, 0.0
         curg['verts'].append((x, y, z, curv['r'], curv['g'], curv['b'], curv['a'],
-                              curv['u'], curv['v'], curv['s'], curv['t'], adc))
+                              curv['u'], curv['v'], s_eff, t_eff, adc))
 
     while o + 16 <= n:
         tag, r64 = struct.unpack_from('<QQ', data, o)
