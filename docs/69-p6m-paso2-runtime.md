@@ -233,12 +233,10 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   blanco de la grada baja desaparece y las vallas se ven en el borde del campo
   (`t0260` del run 50145536300, CI verde: `61 mallas, 399 secciones, 7056 triangulos,
   58 texturas`).
-- **Orientacion/camara:** no hay espejo: P6M usa x largo / z ancho a 1/5 del mundo del juego
-  (campo lineas x±2693, z±1746 vs 13465/8729), `camera_view` `0x089D66D0` coincide con el
-  mundo; con jugador 1 local a la izquierda la sombra `0x2717` cae a la derecha como en la
-  referencia PS2 de dia (`t0180` run 50145536300). La vista amplia de saque de puerta
-  (`t0260`) es la camara detras de la porteria contraria, por eso el detalle superior del
-  estadio se ve al lado opuesto; no es un giro del modelo.
+- **Orientacion/camara (corregido despues, ver seccion siguiente):** se creyo que la
+  diferencia de lado del detalle superior era solo la camara de saque; al comparar con la
+  referencia PS2 se confirmo que el modelo P6M estaba girado 180 grados respecto al mundo
+  de la PSP y `scene_mesh_draw` aplica ahora esa rotacion.
 
 ## Correccion de orientacion: giro de 180 grados del estadio P6M (17/12)
 
