@@ -1772,3 +1772,10 @@ en español y entendible para quien juega.
   escena); `xf_block_new` modo 1 solo compara 236..252 floats. `emulador.yml` admite input
   `graficos` (`gl|vk`). CI `50252232015` (GL, `e5aab3e`, lluvia): 66 mallas/7256 tri, escena
   8 a 29-30 fps y capturas `t0160`/`t0180` correctas sin frames oscuros. Doc `docs/69`.
+- **Vallas fuera del modelo del estadio (18/12):** en PS2 las vallas viven en el paquete
+  separado `base+10` (slots 9/10); sus 47 materiales `0x283c..0x286a` no tienen textura en
+  el disco PS2 y el GS no los dibuja. `p6mesh.c` elimina las texturas sinteticas 256x32 de
+  vallas y omite esas secciones (`tex=-1`), conservando las vallas reales de slots 9/10
+  (`0x271b`, `0x272f`, `0x274e`, `0x2717`) y la textura sintetica de publico 0x27d8/0x27d9.
+  Harness host estadio 2 v0: 62 -> 54 mallas, 7087 -> 6981 tri, 59 -> 51 tex, 0 vallas
+  sinteticas. Doc `docs/69`.
