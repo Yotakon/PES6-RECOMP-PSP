@@ -237,6 +237,46 @@ static int same_root(const char *a, const char *af, const char *b, const char *b
     return x && y && x - a == y - b && !strncmp(a, b, (size_t)(x - a));
 }
 
+/* Assets nativos de caras/pelo: <root>/assets/faces/<id>.p6m y <root>/assets/hair/<id>.p6m.
+ * Mismo patron que los estadios nativos de assets/stadiums: el runtime los indexa por el id del
+ * nombre, sin carpeta mods/ ni map.txt externo. Se cargan antes que los mods heredados. */
+static int scan_native_dir(const char *dir, int hair) {
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    const int first = L.n;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (!ext_malla(e->d_name)) continue;
+        char stem[256];
+        snprintf(stem, sizeof stem, "%s", e->d_name);
+        char *dot = strrchr(stem, '.');
+        if (dot) *dot = 0;
+        char *end = NULL;
+        const long id = strtol(stem, &end, 10);
+        if (!end || *end || id < 0 || id > 65535) {
+            fprintf(stderr, "[mesh] nativo %s/%s: el nombre debe ser <id>.p6m\n", dir, e->d_name);
+            continue;
+        }
+        char path[700];
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        add(path);
+    }
+    closedir(d);
+    for (int i = first; hair && i < L.n; i++) L.m[i].is_hair = L.m[i].alpha = 1;
+    return L.n - first;
+}
+
+int pes6_mesh_scan_native(const char *root) {
+    if (!root || !*root) return 0;
+    char dir[700];
+    snprintf(dir, sizeof dir, "%s/assets/faces", root);
+    const int nf = scan_native_dir(dir, 0);
+    snprintf(dir, sizeof dir, "%s/assets/hair", root);
+    const int nh = scan_native_dir(dir, 1);
+    if (nf || nh) fprintf(stderr, "[mesh] assets nativos: %d cara(s) y %d pelo(s) en %s/assets\n", nf, nh, root);
+    return nf + nh;
+}
+
 int pes6_mesh_scan(const char *mods) {
     if (!mods || !*mods) return 0;
     char dir[600];

@@ -27,6 +27,7 @@
 
 #include <psprecomp/hle.h>
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -140,6 +141,56 @@ static int resolve(const char *root, const char *sub, const char *file, char *ou
     return 0;
 }
 
+static int cmp_nombre(const void *a, const void *b) {
+    return strcmp((const char *)a, (const char *)b);
+}
+
+/* Assets nativos de balon: <raiz>/assets/balls/<nombre>.p6m, al mismo nivel que
+ * assets/stadiums y assets/faces. Se anaden a la lista del selector delante de los mods
+ * heredados de balls/map.txt; no necesitan map.txt ni carpeta mods/. */
+static void scan_native(const char *root) {
+    char shared[700];
+    snprintf(shared, sizeof shared, "%s", root);
+    size_t n = strlen(shared);
+    while (n > 1 && shared[n - 1] == '/') shared[--n] = 0;
+    if (n > 5 && !strcmp(shared + n - 5, "/mods")) shared[n - 5] = 0;
+    else if (!strcmp(shared, "mods")) snprintf(shared, sizeof shared, ".");
+    char dir[760];
+    snprintf(dir, sizeof dir, "%s/assets/balls", shared);
+    DIR *d = opendir(dir);
+    if (!d) return;
+    char names[MAX_BALLS][64];
+    int nn = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL && nn < MAX_BALLS) {
+        const size_t l = strlen(e->d_name);
+        if (l <= 4 || l >= sizeof names[0] || strcasecmp(e->d_name + l - 4, ".p6m")) continue;
+        snprintf(names[nn++], sizeof names[0], "%s", e->d_name);
+    }
+    closedir(d);
+    qsort(names, (size_t)nn, sizeof names[0], cmp_nombre);
+    int added = 0;
+    for (int k = 0; k < nn && B.n < MAX_BALLS; k++) {
+        char path[900];
+        snprintf(path, sizeof path, "%s/%s", dir, names[k]);
+        if (!exists(path) || !is_p6m_file(path)) {
+            fprintf(stderr, "[balls] nativo %s: no es un P6M valido\n", path);
+            continue;
+        }
+        ball *b = &B.b[B.n];
+        memset(b, 0, sizeof *b);
+        b->game_model = -1;
+        snprintf(b->name, sizeof b->name, "%s", names[k]);
+        char *dot = strrchr(b->name, '.');
+        if (dot) *dot = 0;
+        snprintf(b->model, sizeof b->model, "%s", path);
+        b->texture[0] = 0;                 /* P6M autosuficiente */
+        B.n++;
+        added++;
+    }
+    if (added) fprintf(stderr, "[balls] %d ball(s) nativos en %s\n", added, dir);
+}
+
 int pes6_balls_count(void) { return B.n; }
 const char *pes6_balls_name(void) { return B.sel >= 0 && B.sel < B.n ? B.b[B.sel].name : NULL; }
 
@@ -155,12 +206,13 @@ void pes6_balls_init(const char *root) {
         const char *off = getenv("PES6_BALLS");
         if (off && *off == '0') { pes6_balls_debug("PES6_BALLS=0: balls off"); return; }
     }
+    scan_native(root);
     char path[700];
     snprintf(path, sizeof path, "%s/balls/map.txt", root);
     FILE *f = fopen(path, "r");
-    if (!f) { pes6_balls_debug("no balls/map.txt"); return; }
+    if (!f) pes6_balls_debug("no balls/map.txt");
     char line[1024];
-    while (B.n < MAX_BALLS && fgets(line, sizeof line, f)) {
+    while (f && B.n < MAX_BALLS && fgets(line, sizeof line, f)) {
         char *fd[3];
         char *text = strncmp(line, "\xEF\xBB\xBF", 3) ? line : line + 3;   /* UTF-8 BOM (Notepad) */
         if (quoted(text, fd, 3) < 3 || !fd[0][0]) continue;
@@ -196,7 +248,7 @@ void pes6_balls_init(const char *root) {
         snprintf(b->name, sizeof b->name, "%s", fd[0]);
         B.n++;
     }
-    fclose(f);
+    if (f) { fclose(f); fprintf(stderr, "[balls] %d ball(s) in the map\n", B.n); }
     if (!B.n) return;
     B.sel = 0;
     snprintf(path, sizeof path, "%s/balls/last.txt", root);
@@ -209,7 +261,6 @@ void pes6_balls_init(const char *root) {
         for (int i = 0; i < B.n; i++)
             if (!strcmp(B.b[i].name, last)) B.sel = i;
     }
-    fprintf(stderr, "[balls] %d ball(s) in the map\n", B.n);
 }
 
 void pes6_balls_step(int dir) {

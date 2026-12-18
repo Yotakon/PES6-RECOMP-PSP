@@ -807,3 +807,10 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   verificado en host con los ficheros reales: cara 2 285 v / 4 160 tri y pelo 3 672 v /
   4 182 tri cargan con id 1475 y quedan enlazados. Los mapas usan ID numerico `1475`. Hace
   falta APK nueva con `mesh.c` corregido.
+
+- **Carga nativa en `assets/` (18/12/2026)**: las caras/pelos ya no se cargan como mod desde
+  `mods/faces/map.txt`: el runtime escanea `<raiz>/assets/faces/<id>.p6m` y
+  `<raiz>/assets/hair/<id>.p6m` con `pes6_mesh_scan_native()` (patron de `assets/stadiums/`),
+  enlaza el pelo por el mismo id y los carga antes que los mods heredados. Prueba de Adebayor:
+  `assets/faces/1475.p6m`, `assets/hair/1475.p6m` (lineas 1475 borradas de los `map.txt` de mods).
+  El balon sigue el mismo patron en `assets/balls/<nombre>.p6m` (`runtime/common/balls.c`).

@@ -2,8 +2,9 @@
 #define PES6_BALLS_H
 
 #include <stdint.h>
-/* Kitserver 6's ballserver map (docs/45): balls/map.txt, "name","model","texture". The first line is
- * served for every ball of the game. `root` is the mods folder (the one holding balls/). */
+/* Balones: assets nativos <raiz>/assets/balls/<nombre>.p6m (sin map.txt) y, como respaldo, el mapa
+ * de Kitserver 6 de mods/balls/map.txt ("name","model","texture"). El elegido se sirve para todos
+ * los balones del juego. `root` es la carpeta mods (la que contiene balls/). */
 void pes6_balls_init(const char *root);
 
 /* The ball of the map: its name (for the label of the strip screen), NULL without a map. */

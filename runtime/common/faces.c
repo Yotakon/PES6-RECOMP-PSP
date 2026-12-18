@@ -121,7 +121,14 @@ static void faces_load(void) {
     /* the version's faces/ or, with the Original (no version), the mods root (faces/map.txt) */
     if (only && *only) snprintf(F.dir, sizeof F.dir, "%s/%s/faces", mods && *mods ? mods : "mods", only);
     else snprintf(F.dir, sizeof F.dir, "%s/faces", mods && *mods ? mods : "mods");
-    if (pes6_mesh_count() == 0 && mods && *mods) pes6_mesh_scan(mods);   /* shared storage may come later */
+    if (pes6_mesh_count() == 0 && mods && *mods) {                        /* shared storage may come later */
+        char root[600];
+        snprintf(root, sizeof root, "%s", mods);
+        const size_t rl = strlen(root);
+        if (rl > 5 && !strcmp(root + rl - 5, "/mods")) root[rl - 5] = 0;
+        pes6_mesh_scan_native(root);
+        pes6_mesh_scan(mods);
+    }
     char path[700], line[64];
     snprintf(path, sizeof path, "%s/index.txt", F.dir);      /* the database ids with a face */
     FILE *f = fopen(path, "r");

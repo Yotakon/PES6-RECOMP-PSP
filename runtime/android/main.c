@@ -3903,7 +3903,8 @@ void android_main(struct android_app *app) {
     pes6_kits_init(mods, version && version->id ? version->id : "");   /* <mods>/<id>/uni: kits by PNG (docs/45) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
     pes6_vif_scan(mods);                        /* <mods>/<id>/models/*.vif: PS2 bodies (docs/48) */
-    pes6_mesh_scan(mods);                       /* faces/*.mesh under the mods: P6M1 meshes (docs/49) */
+    pes6_mesh_scan_native(dir);                 /* assets/faces/<id>.p6m y assets/hair/<id>.p6m (nativo, docs/69) */
+    pes6_mesh_scan(mods);                       /* mods heredados: faces/*.p6m|mesh y map.txt */
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution (settings.h) */
         scale = pes6_settings_scale(cs, g_h);

@@ -38,6 +38,8 @@ void pes6_mesh_free(pes6_mesh *m);
 /* Recorre las carpetas faces y hair de los mods (ficheros .p6m y .mesh) y devuelve cuantos cargo
  * y las deja en memoria (el dibujo se engancha después). */
 int pes6_mesh_scan(const char *mods);
+/* Carga los assets nativos <root>/assets/faces/<id>.p6m y <root>/assets/hair/<id>.p6m. */
+int pes6_mesh_scan_native(const char *root);
 int pes6_mesh_count(void);
 const pes6_mesh *pes6_mesh_get(int i);
 /* La malla de un jugador (id de la ficha, de <id>.mesh o de map.txt), o NULL. */

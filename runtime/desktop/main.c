@@ -28,6 +28,7 @@
 #include "../common/kserv.h"
 #include "../common/kits.h"
 #include "../common/balls.h"
+#include "../common/mesh.h"
 #include "ge.h"
 #include "mpeg.h"
 #include "atrac.h"
@@ -514,6 +515,7 @@ int main(int argc, char **argv) {
     pes6_rules_init(psp_io_root());             /* rules in C over the game's (docs/25 §3) */
     pes6_kserv_init(getenv("PES6_MODS") && *getenv("PES6_MODS") ? getenv("PES6_MODS") : "mods");
     pes6_assets_init(psp_io_root());            /* assets/stadiums o PES6_ASSETS (P6M) */
+    pes6_mesh_scan_native(psp_io_root());       /* assets/faces/<id>.p6m y assets/hair/<id>.p6m (nativo) */
     pes6_p6mesh_init();                          /* escena nativa P6M en el GE */
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */

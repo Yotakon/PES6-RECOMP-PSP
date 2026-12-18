@@ -433,3 +433,32 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   asigna id 1475 por `map.txt` a ambos, enlaza `hair/valderrama_pelo.p6m ->
   faces/valderrama.p6m` y `pes6_mesh_for_player(1475)` devuelve cara y pelo. Hace falta una
   APK nueva con `mesh.c` corregido para probar en el dispositivo.
+
+## Carga nativa de caras, pelo y balon (18/12/2026)
+
+- **Mismo patron que los estadios nativos (`assets/stadiums/`)**: caras, pelo y balones se cargan
+  desde la carpeta nativa `<raiz>/assets/`, sin `mods/` ni `map.txt` externo:
+  - `<raiz>/assets/faces/<id>.p6m` (`id` de jugador, p. ej. `1475.p6m`);
+  - `<raiz>/assets/hair/<id>.p6m` (mismo `id` que la cara; se enlaza solo por id);
+  - `<raiz>/assets/balls/<nombre>.p6m` (entra en la lista del selector de balon delante de los
+    mods heredados; el P6M es autosuficiente, sin textura externa).
+- **`runtime/common/mesh.c`**: nueva `pes6_mesh_scan_native(root)` que escanea
+  `assets/faces` y `assets/hair` (solo nombres `<id>.p6m`/`.mesh` con id numerico; el pelo se
+  marca `is_hair/alpha=1`). `pes6_mesh_for_player(id)` devuelve la cara nativa y enlaza su pelo
+  por id; las entradas nativas van antes que los mods heredados (`mods/faces/*` +
+  `map.txt`). `faces.c` y los `main.c` de Android/escritorio llaman a la carga nativa
+  (`pes6_mesh_scan_native(root)`); en Android se llama con `dir` (raiz compartida) antes de
+  `pes6_mesh_scan(mods)`.
+- **`runtime/common/balls.c`**: `scan_native()` lee `<raiz>/assets/balls/*.p6m` (orden alfabetico,
+  nombre = stem del fichero), los anade como balones nativos (`game_model=-1`,
+  `texture=""`, P6M autosuficiente) antes de leer el `mods/balls/map.txt` heredado. Si no hay
+  mapa pero hay balones nativos, el inicializador sigue funcionando; el `serve()`/hook GE/
+  selector existentes dibujan el P6M sin cambios.
+- **Instalado para la prueba de Adebayor** en `/storage/emulated/0/PES6Recomp/assets/`:
+  `faces/1475.p6m` (2 285 v / 4 160 tri) y `hair/1475.p6m` (3 672 v / 4 182 tri); se quitaron las
+  lineas 1475 de `mods/faces/map.txt` y `mods/hair/map.txt` y los ficheros de `mods/`.
+- **Verificado en host** (`pes6_mesh_scan_native` + `pes6_mesh_scan` sobre la raiz real):
+  `[mesh] assets nativos: 1 cara(s) y 1 pelo(s)`; `assets/faces/1475.p6m` 2285 v / 4160 tri y
+  `assets/hair/1475.p6m` 3672 v / 4182 tri con id 1475; pelo enlazado
+  `assets/hair/1475.p6m -> assets/faces/1475.p6m`; `pes6_mesh_for_player(1475)` devuelve ambos.
+  `cc -fsyntax-only` OK en `mesh.c`, `faces.c`, `balls.c`, `desktop/main.c`.
