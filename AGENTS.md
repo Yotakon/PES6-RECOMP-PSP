@@ -1783,9 +1783,12 @@ en español y entendible para quien juega.
   deja bloques 0 y 2 vacios y solo conserva el bloque 1 (0x274e, 0x274f red blanca,
   0x2750, 0x27d8). Doc `docs/69`.
 - **Color del cesped desde GS dump (18/12):** el dump day (`tmp/gs_day/...080319.png`)
-  da cesped sin sombra mediana 103/122/75 (media 102.6/121.4/75.7) casi sin bandas; tinte
-  `0x2710` = 236/258/245 y mascara de siega alfa 8 (~3 %), claro ~104/124/77 y oscuro
-  ~101/120/75. Doc `docs/69`.
+  da cesped soleado ~108/128/78 y zonas oscuras/sombra ~103/122/75; tinte `0x2710` =
+  236/258/245 (base clara) y mascara de siega alfa **12** (~4.7 %), banda oscura ~102/122/76.
+  Interpretacion GS: VRAM v9 en `state_start+425` (no `state_size-4MB`, que desplaza 84 B) y
+  la paleta de `0x2710` en VRAM = paleta ISO + ajuste aditivo por variante: day `(-5,+5,0)`,
+  rain `(-10,-10,0)`, night `(+5,+20,0)`; el P6M ya lleva los colores de vertice `V4-8`
+  horneados. Doc `docs/69`.
 - **Pantallas animadas, cesped mas suave y mips de red (18/12):** `0x2752` (pantallas
   `x=+-5785.6`) se conserva con TEX provisional 256x144 y `p6mesh.c` (`ad_screen`) dibuja
   un marcador animado (KONAMI, equipos, goles, reloj, GOAL!) 4 veces/s. Cesped: bandas

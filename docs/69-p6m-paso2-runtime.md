@@ -518,7 +518,17 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   misma red cuadrada blanca.
 
 - **Color del cesped desde el GS dump day (18/12):** el dump `tmp/gs_day/...080319.png` de
-  Nou Camp dia despejado da en el cesped sin sombra mediana ~103/122/75 (media 102.6/121.4/75.7; p10-p90 ~93..113 / 112..131 / 67..85),
-  practicamente sin bandas marcadas. Se fija el tinte de `0x2710` en 236/258/245 (claro ~= color
-  GS) y la mascara de siega en alfa 8 (~3 %): media ~103/122/76. El cesped de noche del dump `20261216` es mas
-  oscuro (~79..82/93..101/56..57) por la luz horneada del modelo.
+  Nou Camp dia despejado da en el cesped **soleado** ~108/128/78 y en las zonas oscuras/sombra
+  ~103/122/75 (mediana global 103/122/75, casi sin bandas marcadas). Se fija el tinte de
+  `0x2710` en 236/258/245 (base clara ~108/128/78) y la mascara de siega en alfa 12 (~4.7 %):
+  banda oscura ~102/122/76, practicamente el tono oscuro del GS. El cesped de noche del dump
+  `20261216` es mas oscuro (~79..82/93..101/56..57) por la luz horneada del modelo.
+- **Como interpreta el GS la textura del cesped (18/12):** el dump v9 guarda la VRAM de 4 MB
+  en `state_start + 425` (cabecera de 425 B; `state_size - 4 MB = 509` incluye 84 B de cola,
+  por lo que la lectura anterior con `state_size - 4MB` estaba desplazada 84 B y daba paletas
+  marrones falsas). La paleta de `0x2710` en VRAM (CBP `0x3df4`, 16 colores, orden CSM1/CT32)
+  no es la del ISO: la PS2 le aplica un ajuste aditivo por variante antes de modularla con
+  el color de vertice. Comparada con la paleta base del paquete: dia despejado `(-5,+5,0)`,
+  dia lluvia `(-10,-10,0)`, noche `(+5,+20,0)` en R,G,B (constante en los 16 colores). La
+  modulacion GS es textura x color de vertice / 128 (la textura `0x2710` es 4-bit con alfa
+  1.0); los colores de vertice de `V4-8` ya van horneados en el P6M.

@@ -407,9 +407,17 @@ def _png(path, w, h, rgba):
 
 
 def vram_snapshot(d, hdr):
-    """VRAM de 4 MB del estado congelado (el prefijo es state_size - 4 MB)."""
-    prefix = hdr['state_size'] - 4 * 1024 * 1024
-    if prefix < 0:
+    """VRAM de 4 MB del estado congelado.
+
+    En estado v9 la VRAM empieza en state_start + 425 (cabecera de 425 B); los
+    state_size - 4 MB restantes incluyen 84 B de cola, por lo que usar solo
+    state_size - 4 MB como prefijo desplazaba la lectura 84 B. Para versiones
+    anteriores se conserva el calculo por el final del bloque."""
+    if hdr.get('state_version') == 9:
+        prefix = 425
+    else:
+        prefix = hdr['state_size'] - 4 * 1024 * 1024
+    if prefix < 0 or prefix + 4 * 1024 * 1024 > hdr['state_size']:
         sys.exit('gsdump_inspect: estado sin VRAM de 4 MB')
     s = hdr['state_start'] + prefix
     if s + 4 * 1024 * 1024 > len(d):

@@ -6,8 +6,9 @@ Turnip, PES 6 PAL `SLES-54362`, partido con Lehmann en portería).
 ## Qué contiene
 
 - 4 frames de 640x480; 236 grupos de vértices y 32 239 vértices en el frame 0.
-- Estado congelado con **4 MB de VRAM** en `state_start + (state_size - 4 MB)` =
-  offset `0x1FD` de este dump; ahí están las texturas, paletas y framebuffer.
+- Estado congelado con **4 MB de VRAM** en `state_start + 425` (offset `0x1A9` del
+  dump; cabecera v9 de 425 B; `state_size - 4 MB = 509` incluye 84 B de cola). Ahí están
+  las texturas, paletas y framebuffer. `vram_snapshot` ya usa 425 en estado v9.
 - Los jugadores se dibujan en varios grupos por piezas/materiales. Grupos identificados
   por posición en pantalla y estado:
   - **0x2740** 512x256 PSMT8, CLUT `0x3E14`: kit del portero (`g103`, `g107`; el grupo

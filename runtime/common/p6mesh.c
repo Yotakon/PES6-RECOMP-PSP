@@ -315,7 +315,7 @@ static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx,
     for (int y = 0; y < SH; y++)
         for (int x = 0; x < SW; x++) {
             const int k = (x * NSTRIPE) / SW;
-            const unsigned a = (k & 1) ? 8u : 0u;       /* ~3% de oscurecimiento en bandas impares (color GS dump PS2) */
+            const unsigned a = (k & 1) ? 12u : 0u;      /* ~4.7% de oscurecimiento en bandas impares (GS dump PS2 day: claro ~108/128/78, oscuro ~103/122/75) */
             px[y * SW + x] = a << 24;
         }
     uint64_t hs = 1469598103934665603ull;
