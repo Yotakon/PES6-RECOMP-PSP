@@ -1743,8 +1743,8 @@ en español y entendible para quien juega.
   `capturas-emulador-main/cam_1.0`: `t0075.png` Select Team HOME London FC con el escudo nuevo
   en cabecera y rejilla, `t0120.png` marcador 0-0 con el escudo nuevo. Editor en PES Logo
   Maker (`PES-LOGO-MAKER`, pestaña Logos P6PAK): mismo algoritmo en Kotlin (`LogosP6Pak.kt`,
-  salida byte a byte igual a `logos_pack.py set`), alfa suave y PNG 32×32 opcional; falta
-  compilar/probar APK en dispositivo.
+  salida byte a byte igual a `logos_pack.py set`), alfa suave y PNG 32×32 opcional; APK
+  1.5.3 publicado con Actions (run 50250847190, 4m1s): release `pes-logo-maker-v1.5.3`.
 - **Variantes P6M lluvia/nieve y cielo nativo (18/12):** `p6_import.py --variant V`
   (0 dia despejado, 1 lluvia, 2 nieve; sufijo `_vV` salvo v0), `p6_verify`/`p6_export`
   aceptan `--variant`; se conserva el modelo 0 de cielo (`0x2718`) en slot 8 y

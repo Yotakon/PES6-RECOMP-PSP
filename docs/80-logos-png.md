@@ -122,5 +122,6 @@ mejor `logos_pack.py`; el extractor por mod sirve para parches que quieran sus p
 Editor: PES Logo Maker (repo `PES-LOGO-MAKER`, pestaña **Logos P6PAK**) usa el mismo algoritmo
 determinista en Kotlin (`LogosP6Pak.kt`): conserva streams/paleta de los demás, mantiene el alfa
 suave de `LogoRenderer(..., softAlpha=true)`, admite imagen 32×32 opcional y su salida para
-London FC es **byte a byte idéntica** a la de `tools/logos_pack.py set`. Falta compilar/probar
-el APK en dispositivo.
+London FC es **byte a byte idéntica** a la de `tools/logos_pack.py set`. APK 1.5.3 compilado y
+firmado por Actions (`apk.yml`, run 50250847190, 4m1s; release `pes-logo-maker-v1.5.3`):
+https://github.com/Yotakon/PES-LOGO-MAKER/releases/tag/pes-logo-maker-v1.5.3.
