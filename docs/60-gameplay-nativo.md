@@ -507,6 +507,7 @@ tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
   `[refp5test] force` añade `p4map=1` (identidades, `0x37`/`0x2DF`, default `-1` y
   predicados). Herramientas Ghidra nuevas: `FindImmRefs.py`, `FindFieldConst.py`,
   `FindActionCompare.py`, `FindFieldScalarFuncs.py`, `DumpList.py`.
-- Verificación CI (`Emulador`, `refp5=1`, run `50298530459`, commit `1ef718b`): **PASS**
-  de la primera versión de Fase 4 (`p4map=1`); la versión sin `default` permisivo se
-  verifica en el CI del commit de esta actualización.
+- Verificación CI (`Emulador`, `refp5=1`, run `50308523856`, commit `f9c3d67`): **PASS**:
+  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 p4map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`
+  y `[refp5test] done PASS`. La primera versión de Fase 4 ya había pasado en
+  `50298530459` (`1ef718b`).
