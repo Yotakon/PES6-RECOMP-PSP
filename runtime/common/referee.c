@@ -1370,8 +1370,6 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     W8(0x08A2F619u, 0); W8(0x08A2F64Cu, 2);
     for (uint32_t i = 0; i < 0x30u; i++) W8(out + i, 0);
     guest_call6(0x08FB0B70u, out, p1, p2, 0u, 0x50u, 0u);
-    g_pes5 = saved_g;
-    ref_mock_reset();
     *out_dist_force = (int)R32(out + 0x04u);
     *out_dist_base = (int)R32(out + 0x10u);
 
@@ -1388,6 +1386,7 @@ static int pes5_force_test(int *out_type, int *out_force, int *out_base, int *ou
     guest_call6(0x08FB0B70u, out, p1, p2, 0u, 0x50u, 0u);
     g_contact_flag4 = 0;
     g_pes5 = saved_g;
+    ref_mock_reset();
     *out_flag_force = (int)R32(out + 0x04u);
     *out_flag_base = (int)R32(out + 0x10u);
     *out_ra_ok = (contact_flag4_ec8(0x0900A9B4u) == 1 && contact_flag4_ec8(0x0900AA9Cu) == 1 &&
