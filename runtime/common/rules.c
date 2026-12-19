@@ -840,8 +840,10 @@ static void ps2_translate_pad_block(void) {
         if (rh & (1u << 8)) {                     /* L2 = PSP SELECT (command bit 8, 0x100) */
             held |= 0x100u;
             if (rp & (1u << 8)) pressed |= 0x100u;
-            pressed &= ~0x000FF000u;              /* no face action while SELECT/L2 is held */
-            held &= ~0x000FF000u;
+            /* Strict PS2: no face actions and no SELECT+d-pad strategies while L2 is held; the d-pad movement
+             * bits 4..7 stay, only the direction copies 20..23 are dropped. L2+face is translated below. */
+            pressed &= ~(0x000FF000u | (0xFu << 20));
+            held &= ~(0x000FF000u | (0xFu << 20));
             if (rp & (1u << 12)) pressed |= 1u << 23;   /* △ -> ↑ */
             if (rp & (1u << 13)) pressed |= 1u << 20;   /* ○ -> → */
             if (rp & (1u << 14)) pressed |= 1u << 21;   /* × -> ↓ */

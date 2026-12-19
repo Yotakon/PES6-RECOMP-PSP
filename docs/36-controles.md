@@ -307,7 +307,8 @@ la etiqueta del momento, leyendo quién tiene el balón.
 combinaciones PS2 que el `game.ovl` de PSP no interpreta por sí solo:
 
 - **L2 = SELECT**: `PES6_BTN_MAP[8] = 8`; con L2 mantenido se limpian las acciones de cara
-  (bits 12..19) y se fuerza el bit 0x100, como SELECT en PSP.
+  (bits 12..19) y las copias de dirección 20..23 (para que `L2+cruceta` no active estrategias
+  como en PSP; la cruceta sigue moviendo por los bits 4..7) y se fuerza el bit 0x100.
 - **Ataque/defensa fuerte**: `L2+R1` → `SELECT+R` (copia de R, bit 24); `L2+R2` → `SELECT+L`
   (se quita el bit de R2 y se pone la copia de L, bit 25, en el flanco de pulsación). El nivel
   de equipo lo lee `game.ovl` en `08DA34C8`/`08DA35D8` con `08DBC3F0` (held `0x100` + pressed

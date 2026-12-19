@@ -177,7 +177,7 @@ Estado del modo **Controles = PS2** (`rules.c`):
 | L2 | SELECT (semi-auto y bloqueo de acciones) | **Hecho**: `PES6_BTN_MAP[8] = 8` (L2 alimenta el bit 0x100) |
 | L2 + R1 | SELECT + R = Attack-strong | **Hecho**: `ps2_translate_pad_block` fuerza la copia de R (bit 24) con L2+encima |
 | **L2 + R2** | SELECT + L = Defence-strong | **Hecho**: `ps2_translate_pad_block` anula el bit de R2 y pone la copia de L (bit 25) al pulsar R2 con L2 |
-| **L2 + △/○/×/□** (4 estrategias manuales) | SELECT + cruceta (↑/→/↓/←) | **Hecho**: `ps2_translate_pad_block` traduce △→↑, ○→→, ×→↓, □→← (bits 20..23) y limpia las acciones de cara mientras L2 está mantenido |
+| **L2 + △/○/×/□** (4 estrategias manuales) | SELECT + cruceta (↑/→/↓/←) | **Hecho**: `ps2_translate_pad_block` traduce △→↑, ○→→, ×→↓, □→← (bits 20..23), limpia las acciones de cara y **también los bits de estrategia de la cruceta** mientras L2 está mantenido (comportamiento PS2 estricto: `L2+cruceta` no activa estrategias, la cruceta sigue moviendo) |
 
 Sin traducción adicional: `L1×2` (step over), `R2` mantenido/`R2×2`/`R2×3` (control lento,
 step over/elastico), `R2+dirección` (sidestep/dragback), `R1` (dash/super sprint), `R1+R2`
