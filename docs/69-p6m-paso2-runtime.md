@@ -632,3 +632,23 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   run 50432463300, verde) y quedo en
   `/storage/emulated/0/Download/PES6-fix-p6m/PES6-Recomp-1.1.44-beta/PES6-Recomp-1.1.44-beta.apk`
   (SHA-256 `657bf4d7d152e61a8cc0cde80707e0ebb49faec7e333fed2fc17b71328c74ef9`).
+
+### Color del iris con eye_color_sub de dt00 (18/12/2026)
+
+- `eye_sclera_bsm.ftex` del mod trae esclera + iris **neutro** (gris/oliva) + pupila; el color
+  real del iris en PES 2021 es la segunda textura del material `pes3DDF_Eye` de
+  `eye_new.fmdl`, `Base_Tex2_SRGB = eye_color_sub_XX.ftex` de dt00 (00 darkbrown, 01 brown,
+  ... 10 violet; enum Iris color de la ficha PES 2021 0..10, defecto 1). El FMDL comun trae
+  por defecto `eye_color_sub_00_darkbrown` (negro/marron muy oscuro).
+- El runtime P6M dibuja un solo TEX por globo, asi que se compone en `fmdl_cabeza.py`
+  (`coloriza_ojos`): sobre `eye_sclera_bsm` se sustituye el disco central del iris
+  (r 0..0.53 del semiancho, fundido 0.45..0.53) por `eye_color_sub` (mismas UV/centro,
+  pupila negra coincidente; el resto de esclera/venas queda intacto). Opciones nuevas:
+  `fmdl_cabeza.py --ojos-color PNG`, `pes2021_a_p6m.py --ojos-color-ftex/--ojos-color-png`.
+  Generado con `eye_color_sub_00_darkbrown.ftex` extraido de dt00 (27 552 B, DXT1 256x256):
+  `assets/eyes/1475.p6m` actualizado (386 v/736 tri, 0 morphs, 256x256, PASS simple) y
+  copiado a `/storage/emulated/0/PES6Recomp/assets/eyes/1475.p6m`; no cambia el runtime (la
+  APK del run 50432463300 ya carga el TEX nuevo).
+- Previa actualizada en `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`:
+  reposo / G0 boca / G8 parpados; iris negro/marron oscuro (`00_darkbrown`). Si se quiere
+  marron mas claro, se regenera pasando `eye_color_sub_01_brown.ftex`.

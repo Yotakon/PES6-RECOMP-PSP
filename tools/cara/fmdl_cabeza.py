@@ -25,6 +25,8 @@ deformar la cara:
     --ojos-fmdl eye_new.fmdl --ojos-png eye_sclera.png --face-diff face_diff.bin anade los
     globos oculares comunes colocados con los datos de face_diff.bin (escala eyes_size y
     offsets eyeL/eyeR; mismas UVs, sin deformar; si face_diff los entierra no se anaden).
+    --ojos-color color.png (eye_color_sub_XX de dt00) colorea el iris sobre eye_sclera
+    (p. ej. eye_color_sub_00_darkbrown: negro/marron muy oscuro; 01_brown: marron).
     --oral oral.fmdl --oral-png oral_bsm.png anade los dientes/boca interior con su textura
     y sus pesos (dientes superiores sk_head, inferiores skf_jaw); sus vertices reciben
     tambien los 15 gestos para que se muevan con la mandibula.
@@ -352,6 +354,30 @@ def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
     return nb_mod, dmax
 
 
+def coloriza_ojos(base, color):
+    """Aplica eye_color_sub_XX (dt00) sobre la esclera/iris neutro del mod.
+
+    El runtime P6M dibuja los globos con una sola textura, pero PES 2021 combina
+    eye_sclera_bsm (esclera + iris neutro + pupila) con eye_color_sub_XX (color del iris).
+    Ambas comparten UV y centro: se sustituye el disco del iris (radio 0..0.53 del
+    semiancho, con fundido 0.45..0.53 sobre la esclera) por el color real de dt00; el
+    resto de la textura (esclera, venas y pupila) queda tal cual.
+    """
+    from PIL import Image
+    import numpy as np
+    if base.size != color.size:
+        color = color.resize(base.size, Image.LANCZOS)
+    a = np.array(base.convert("RGBA"), np.float32)
+    b = np.array(color.convert("RGBA"), np.float32)
+    h, w = a.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot((xx - (w - 1) * 0.5) / (w * 0.5),
+                 (yy - (h - 1) * 0.5) / (h * 0.5))
+    al = np.clip((0.53 - r) / 0.08, 0.0, 1.0)[..., None]
+    a[..., :3] = a[..., :3] * (1.0 - al) + b[..., :3] * al
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cara", help="face_high.fmdl")
@@ -384,6 +410,8 @@ def main():
     ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl aunque exista")
     ap.add_argument("--ojos-fmdl", help="eye_new.fmdl / eye.fmdl comun (globos oculares PES 2021)")
     ap.add_argument("--ojos-png", help="PNG de eye_sclera_bsm.ftex para --ojos-fmdl")
+    ap.add_argument("--ojos-color", help="PNG de eye_color_sub_XX.ftex (dt00) para dar color real "
+                                         "al iris; se compone con eye_sclera en el disco del iris")
     ap.add_argument("--face-diff", help="face_diff.bin de la cara: escala y posicion de los ojos")
     ap.add_argument("--sin-ojos", action="store_true", help="no incluir globos oculares")
     ap.add_argument("--sin-morphs", action="store_true",
@@ -647,11 +675,16 @@ def main():
 
     if any(p[4] == "ojos" for p in todas):
         ojim = Image.open(a.ojos_png).convert("RGBA")
+        if a.ojos_color:
+            ocol = Image.open(a.ojos_color).convert("RGBA")
+            ojim = coloriza_ojos(ojim, ocol)
+            print("ojos: iris coloreado con %s" % os.path.basename(a.ojos_color))
         if max(ojim.size) > 1024:
             ojim = ojim.resize((1024, 1024), Image.LANCZOS)
         textures.append(dict(w=ojim.width, h=ojim.height, rgba=ojim.tobytes()))
         add_mat("ojos", tex_base + len(textures) - 1, atest=0, blend=0)
-        print("ojos: textura %dx%d (eye_sclera)" % (ojim.width, ojim.height))
+        print("ojos: textura %dx%d (eye_sclera%s)" % (
+            ojim.width, ojim.height, "+color_sub" if a.ojos_color else ""))
 
     hay_pelo = any(p[4] == "pelo" for p in todas)
     if hay_pelo:

@@ -30,7 +30,8 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
   - oral.fmdl (dientes/boca interior) con oral_bsm.ftex (DXT1) si existen (--oral-ftex/--oral-png,
     --sin-oral para quitarlo); se exporta a parte con p6m_a_runtime.py --boca;
   - ojos comunes eye_new.fmdl/eye.fmdl con eye_sclera_bsm.ftex colocados con face_diff.bin
-    (eyes_size + eyeL/eyeR; --ojos-fmdl/--ojos-ftex/--ojos-png/--face-diff, --sin-ojos); se
+    (eyes_size + eyeL/eyeR; --ojos-fmdl/--ojos-ftex/--ojos-png/--face-diff, --sin-ojos) y
+    color de iris eye_color_sub_XX.ftex de dt00 (--ojos-color-ftex/--ojos-color-png); se
     exportan con p6m_a_runtime.py --ojos.
 
 Las opciones de abajo se pasan tal cual a fmdl_cabeza.py. Si solo se quiere un trozo
@@ -99,6 +100,8 @@ def main():
     ap.add_argument("--face-diff", help="face_diff.bin explicito (por defecto se busca en el mod)")
     ap.add_argument("--ojos-ftex", help="eye_sclera_bsm.ftex explicito")
     ap.add_argument("--ojos-png", help="PNG de ojos ya decodificado")
+    ap.add_argument("--ojos-color-ftex", help="eye_color_sub_XX.ftex de dt00 (color de iris)")
+    ap.add_argument("--ojos-color-png", help="PNG de eye_color_sub_XX ya decodificado")
     ap.add_argument("--sin-ojos", action="store_true", help="no incluir globos oculares")
     ap.add_argument("--oral-fmdl", help="oral.fmdl explicito (dientes/boca interior)")
     ap.add_argument("--oral-ftex", help="oral_bsm.ftex explicito")
@@ -191,6 +194,10 @@ def main():
             else:
                 print("aviso: oral.fmdl sin oral_bsm.ftex; no se anaden dientes (usa --oral-ftex/--oral-png)",
                       file=sys.stderr)
+        ojos_color_png = a.ojos_color_png
+        if ojos and not ojos_color_png and a.ojos_color_ftex:
+            ojos_color_png = os.path.join(tmp, "ojos_color.png")
+            decodifica(a.ojos_color_ftex, ojos_color_png)
         ojos_png = a.ojos_png
         if ojos and not ojos_png:
             ftex = a.ojos_ftex or busca(a.mod, "eye_sclera_bsm.ftex")
@@ -207,6 +214,8 @@ def main():
             argv += ["--ojos-fmdl", ojos, "--ojos-png", ojos_png]
             if fdiff:
                 argv += ["--face-diff", fdiff]
+            if ojos_color_png:
+                argv += ["--ojos-color", ojos_color_png]
         if pelo_png:
             argv += ["--pelo-png", pelo_png]
         if ocl_png:
