@@ -117,6 +117,7 @@ void pes6_weather_frame(void) {
 
 int pes6_weather_kind(void) { return atomic_load_explicit(&g_now, memory_order_relaxed) & 0xFF; }
 int pes6_weather_winter(void) { return psp_read8(CFG_SEASON) != 0; }
+int pes6_weather_night(void) { return psp_read8(0x089F5F76u) != 0; }
 
 /* ---- drawing (the GE's thread) ------------------------------------------- */
 

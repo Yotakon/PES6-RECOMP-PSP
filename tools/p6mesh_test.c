@@ -52,6 +52,7 @@ static pes6_ge_scene_fn g_scene_fn;
 void pes6_ge_set_scene(pes6_ge_scene_fn fn) { g_scene_fn = fn; }
 int pes6_weather_kind(void) { return 0; }
 int pes6_weather_winter(void) { return 0; }
+int pes6_weather_night(void) { return psp_read8(0x089F5F76u) != 0; }
 
 #include "../runtime/common/p6mesh.c"
 
@@ -86,13 +87,14 @@ static int count_slot(const pes6_ge_mesh *m, int n, int slot, int cat, int *hidd
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--help")) {
-        puts("Uso: p6mesh_test DIR_STADIUMS|STADIUMS.p6pak [ESTADIO] [--help]\nPrueba p6mesh.c (docs/69): carga P6M/P6PAK y visibilidad de ranuras/subnodos del estadio (2=Nou Camp).");
+        puts("Uso: p6mesh_test DIR_STADIUMS|STADIUMS.p6pak [ESTADIO] [--help]\nPrueba p6mesh.c (docs/69): carga P6M/P6PAK y visibilidad de ranuras/subnodos del estadio (2=Nou Camp).\nPES6_TEST_NIGHT=1 activa el byte de noche 0x089F5F76 para probar la variante 3..5.");
         return 0;
     }
     if (argc < 2) { fprintf(stderr, "falta DIR_STADIUMS o STADIUMS.p6pak (usa --help)\n"); return 2; }
     const int stadium = argc > 2 ? (int)strtol(argv[2], NULL, 0) : 2;
     setenv("PES6_ASSETS", argv[1], 1);
     memset(g_ram, 0, sizeof g_ram);
+    if (getenv("PES6_TEST_NIGHT") && *getenv("PES6_TEST_NIGHT")) psp_write8(0x089F5F76u, 1);
     psp_write32(PES6_SCENE_STACK, PES6_SCENE_MATCH);
     table_reset();
     pes6_assets_init("");
@@ -219,6 +221,28 @@ int main(int argc, char **argv) {
     CHECK(fcat0 > 0 && hcat0 == 0, "slot 1 subnodo 0 (base) sigue visible");
     CHECK(count_slot(m, n, 4, 0, NULL) > 0, "cesped sigue visible");
 
+    /* Precarga en segundo plano al elegir estadio en el menu: las 3 variantes quedan listas
+     * y scene_cb toma la pedida sin cargar en el primer cuadro del partido. */
+    pes6_p6mesh_free(&g_set);
+    atomic_store(&g_pending, -1);
+    atomic_store(&g_current, -2);
+    psp_write32(PES6_SCENE_STACK, PES6_SCENE_MENU);
+    pes6_p6mesh_select(stadium);
+    int npre = 0;
+    for (int k = 0; k < 600; k++) {
+        npre = 0;
+        pthread_mutex_lock(&g_pre_mu);
+        for (int v = 0; v < 3; v++) if (g_pre_valid[v]) npre++;
+        pthread_mutex_unlock(&g_pre_mu);
+        if (npre == 3) break;
+        struct timespec ts = { 0, 5000000 };
+        nanosleep(&ts, NULL);
+    }
+    CHECK(npre == 3, "precarga en menu las 3 variantes de clima");
+    psp_write32(PES6_SCENE_STACK, PES6_SCENE_MATCH);
+    table_reset();
+    m = g_scene_fn(cam, &n);
+    CHECK(m && n > 0, "entra al partido con el estadio precargado");
     pes6_p6mesh_free(&g_set);
     pes6_assets_shutdown();
     if (fails) { printf("RESULTADO: FAIL (%d)\n", fails); return 1; }

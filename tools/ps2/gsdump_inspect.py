@@ -367,16 +367,43 @@ def fmt_draw(gi, g):
     return line
 
 
+# Tablas del layout PSMT8 de la GS (manual GS 6.0 / lib.ts de Silent Hill Museum).
+# La pagina PSMT8 es de 128x64 pixeles (8 KB = 32 bloques de 256 B); cada bloque
+# es de 16x16 bytes y dentro hay 4 columnas de 4 filas con el byte intercalado.
+_PSMT8_BLOCK = (0, 1, 4, 5, 16, 17, 20, 21,
+                2, 3, 6, 7, 18, 19, 22, 23,
+                8, 9, 12, 13, 24, 25, 28, 29,
+                10, 11, 14, 15, 26, 27, 30, 31)
+_PSMT8_COLUMN_0 = ([0, 1, 4, 5, 8, 9, 12, 13] * 2 +
+                    [2, 3, 6, 7, 10, 11, 14, 15] * 2 +
+                    [8, 9, 12, 13, 0, 1, 4, 5] * 2 +
+                    [10, 11, 14, 15, 2, 3, 6, 7] * 2)
+_PSMT8_COLUMN_1 = ([8, 9, 12, 13, 0, 1, 4, 5] * 2 +
+                    [10, 11, 14, 15, 2, 3, 6, 7] * 2 +
+                    [0, 1, 4, 5, 8, 9, 12, 13] * 2 +
+                    [2, 3, 6, 7, 10, 11, 14, 15] * 2)
+_PSMT8_COLUMN = (_PSMT8_COLUMN_0, _PSMT8_COLUMN_1)
+_PSMT8_BYTE = ([0] * 8 + [2] * 8) * 2 + ([1] * 8 + [3] * 8) * 2
+
+
 def _unswizzle8(buf, w, h):
+    """PSMT8 VRAM -> un indice (0..255) por pixel en orden lineal."""
     out = bytearray(w * h)
+    dbw = max(1, w >> 7)
     for y in range(h):
+        page_y, py = y >> 6, y & 0x3F
         for x in range(w):
-            block = (y & ~0xF) * w + (x & ~0xF) * 2
-            swap = (((y + 2) >> 2) & 1) * 4
-            posy = ((((y & ~3) >> 1) + (y & 1))) & 0x7
-            col = posy * w * 2 + ((x + swap) & 0x7) * 4
-            byte = ((y >> 1) & 1) + ((x >> 2) & 2)
-            i = block + col + byte
+            page = (x >> 7) + page_y * dbw
+            px = x & 0x7F
+            block_x, block_y = px >> 4, py >> 4
+            block = _PSMT8_BLOCK[block_x + (block_y << 3)]
+            bx, by = px - (block_x << 4), py - (block_y << 4)
+            column = by >> 2
+            cy = by - (column << 2)
+            ci = bx + (cy << 4)
+            cw = _PSMT8_COLUMN[column & 1][ci]
+            cb = _PSMT8_BYTE[ci]
+            i = (((page << 11) + (block << 6) + (column << 4) + cw) << 2) + cb
             out[y * w + x] = buf[i] if i < len(buf) else 0
     return out
 

@@ -159,12 +159,14 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True, r
     refs = {sec["tex_id"] & 0x00FFFFFF for _, g in geoms for sec in g["sections"]}
     if refs - set(texs):
         texs.update(imp.shared_textures(src, stadium=stadium))
-    src.close()
+    resolve_public = imp.public_textures(src, {}, {})
     scene = {"verts": [], "groups": [], "textures": {}, "parts": []}
     for slot, geom in geoms:
         model = imp.model_from_geom(geom, slot, {t: texs[t] for t in refs if t in texs},
-                                    source="%s stadium=%02d slot=%02d" % (source, stadium, slot))
+                                    source="%s stadium=%02d slot=%02d" % (source, stadium, slot),
+                                    tex_resolver=resolve_public)
         scene_from_model(scene, model, "slot%02d" % slot, skip_sky, load_textures, runtime)
+    src.close()
     return scene
 
 

@@ -415,6 +415,42 @@ def ps2_texture_to_rgba(t):
     return None
 
 
+def _ps2_palette_rgba(t):
+    """Paleta PS2 de 256 RGBA8 (en +0x80, con el intercambio de bloques 8..15/16..23)."""
+    raw = t[0x80:0x480]
+    pal = bytearray(1024)
+    for g in range(0, 256, 32):
+        for i in range(32):
+            j = i + 8 if 8 <= i < 16 else i - 8 if 16 <= i < 24 else i
+            r, gg, b, a = raw[(g + j) * 4:(g + j) * 4 + 4]
+            pal[(g + i) * 4:(g + i) * 4 + 4] = bytes((r, gg, b, min(255, a * 2)))
+    return bytes(pal)
+
+
+def ps2_palette_only_rgba(t):
+    """Textura PS2 solo-paleta (cabecera 0x80 + paleta 0x400, sin pixeles) -> 1024 B RGBA."""
+    if len(t) < 0x480 or t[:4] != b"\x94\x72\x85\x29" or u32(t, 8) != 0x480:
+        return None
+    return _ps2_palette_rgba(t)
+
+
+def ps2_pixels_with_palette(t, pal_rgba):
+    """Textura PS2 de 8 bits solo-pixeles (0x80 + w*h, sin paleta) con paleta externa -> RGBA."""
+    if len(t) < 0x18 or t[:4] != b"\x94\x72\x85\x29" or pal_rgba is None:
+        return None
+    w, h = struct.unpack_from("<HH", t, 0x14)
+    if not w or not h or w > 1024 or h > 1024:
+        return None
+    sz = u32(t, 8)
+    if sz != 0x80 + w * h or len(t) < sz:
+        return None
+    px = t[0x80:sz]
+    out = bytearray(w * h * 4)
+    for i, ci in enumerate(px):
+        out[4 * i:4 * i + 4] = pal_rgba[4 * ci:4 * ci + 4]
+    return w, h, bytes(out)
+
+
 def textures_from_package(raw):
     """id PS2 (0x2710...) -> (w, h, rgba8) (paquetes, contenedores y envolturas anidadas)."""
     _, raws = entry_tree(raw)
@@ -425,6 +461,84 @@ def textures_from_package(raw):
         if tx is not None:
             out[ident] = tx
     return out
+
+
+# Banques de publico del PS2: la entrada 6913 (o 6914 en clima frio) trae el patron de
+# pixeles 0x2905/0x2930/0x2931 y las paletas sueltas 0x2928..0x292f (0x480 B, sin pixeles);
+# el juego las combina segun la ranura por FUN_0018a210 de SLES_543.62:
+#   0x2774+i (slots 15/17/16) -> 0x2905 + paleta 0x2928/0x292c/0x292e+i
+#   0x2776+i (slot 14)        -> 0x2905 + paleta 0x292a+i
+#   0x2779+i (slots 15/17/16/14) -> 0x2930+i + paleta 0x2929/0x292d/0x292f/0x292b
+#   0x2778   (slots 14..17)   -> 0x2904 completa (paleta propia)
+# FUN_0018a380 deja el patron inicial 0x2905 (indices de equipo a 0 en 0x520118..1b).
+PUBLIC_BANK_ENTRY = 6913
+PUBLIC_BANNER_ENTRY, PUBLIC_BANNER_TEX = 9464, 0x16E
+
+
+def public_texture_mapping(node, tid):
+    """(modo, A, B) del override PS2 exacto para textura publica `tid` en ranura `node`."""
+    if node not in (14, 15, 16, 17):
+        return None
+    if tid == 0x2778:
+        return ("full", 0x2904, 0x2904)
+    if tid in (0x2774, 0x2775) and node in (15, 16, 17):
+        i = tid - 0x2774
+        return ("ab", 0x2905, {15: 0x2928, 16: 0x292E, 17: 0x292C}[node] + i)
+    if tid in (0x2776, 0x2777) and node == 14:
+        return ("ab", 0x2905, 0x292A + (tid - 0x2776))
+    if tid in (0x2779, 0x277A):
+        return ("ab", 0x2930 + (tid - 0x2779),
+                {15: 0x2929, 17: 0x292D, 16: 0x292F, 14: 0x292B}[node])
+    return None
+
+
+def _raw_texture_map(src, cache, entry_id):
+    if entry_id not in cache:
+        _, raws = entry_tree(src.entry(entry_id))
+        cache[entry_id] = {u32(sb, 0x0C): sb for sb in raws}
+    return cache[entry_id]
+
+
+def public_textures(src, raw_cache, tx_cache):
+    """Resolvedor exacto de texturas publicas ausentes en el paquete local.
+
+    Devuelve fun(id, ranura) -> (tex|None, clave_variante). 0x2774..0x277a se componen del
+    banco compartido 6913 (patron + paleta por ranura); 0x27d8/0x27d9/0x27da usan la textura
+    horneada original de la PSP (9583 bloque 1 ranura 58, RGB identico a PS2 9464/0x16e),
+    porque en PS2 son dinamicas por equipo y no existen como archivo fijo en el estadio.
+    """
+    def resolve(tid, node):
+        if tid in (0x27D8, 0x27D9, 0x27DA):
+            key = ("banner", tid)
+            if key not in tx_cache:
+                _, raws = entry_tree(src.entry(PUBLIC_BANNER_ENTRY))
+                tx = None
+                for sb in raws:
+                    if u32(sb, 0x0C) == PUBLIC_BANNER_TEX:
+                        tx = ps2_texture_to_rgba(sb)
+                        break
+                tx_cache[key] = (tx, None)
+            return tx_cache[key]
+        m = public_texture_mapping(node, tid)
+        if m is None:
+            return (None, None)
+        key = (node, tid)
+        if key in tx_cache:
+            return tx_cache[key]
+        raws = _raw_texture_map(src, raw_cache, PUBLIC_BANK_ENTRY)
+        tx = None
+        if m[0] == "full":
+            raw = raws.get(m[1])
+            if raw is not None:
+                tx = ps2_texture_to_rgba(raw)
+        else:
+            pa, pb = raws.get(m[1]), raws.get(m[2])
+            if pa is not None and pb is not None:
+                tx = ps2_pixels_with_palette(pa, ps2_palette_only_rgba(pb))
+        tx_cache[key] = (tx, (node if tx is not None else None))
+        return tx_cache[key]
+
+    return resolve
 
 
 # Bancos compartidos que el juego carga al iniciar el estadio (SLES_543.62:
@@ -825,46 +939,51 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True,
     return dict(vertices=verts, indices=indices, sections=sections)
 
 
-def model_from_geom(geom, slot, texs, source="", anim_phases=None):
+def model_from_geom(geom, slot, texs, source="", anim_phases=None, tex_resolver=None):
     """Geometria de estadio + texturas PS2 -> modelo canonico P6M (dict de p6m_lib).
 
     anim_phases: {tid: row*0.25} de vallas animadas (flag!=0): el material lleva la textura
     completa 256x128 con uv_scale=(1, 0.25) y uv_offset=(0, fase) para que el runtime
-    desplace la ventana V de una fila (0.25) con el tiempo."""
-    mats, mat_by_tid, textures, sections = [], {}, [], []
+    desplace la ventana V de una fila (0.25) con el tiempo.
+    tex_resolver(id, ranura) -> (tex|None, clave): resuelve texturas ausentes del paquete
+    local (publico por ranura, etc.); la clave separa materiales con la misma id PS2 pero
+    distinta textura resuelta (misma ranura del P6M puede tener varias paletas)."""
+    mats, mat_by_key, textures, sections = [], {}, [], []
     tex_by_content = {}
     for s in geom["sections"]:
         tid_full = s["tex_id"]
         tid = tid_full & 0x00FFFFFF
-        if tid_full not in mat_by_tid:
+        tx = texs.get(tid)
+        tag = None
+        if tx is None and tex_resolver is not None:
+            tx, tag = tex_resolver(tid, s["node"])
+        key = (tid_full, tag)
+        if key not in mat_by_key:
             mat = L.mat_default("tex_%x" % tid_full, tex=-1)
             mat["tex_id"] = tid
             phase = anim_phases.get(tid) if anim_phases else None
             if phase is not None:
                 mat["uv_scale"] = (1.0, 0.25)
                 mat["uv_offset"] = (0.0, float(phase))
-            tx = texs.get(tid)
             if tx is not None:
                 w, h, rgba = tx
-                key = (w, h, hashlib.md5(rgba).digest())
-                ti = tex_by_content.get(key)
+                ckey = (w, h, hashlib.md5(rgba).digest())
+                ti = tex_by_content.get(ckey)
                 if ti is None or textures[ti]["rgba"] != rgba:
                     ti = len(textures)
                     textures.append(dict(w=w, h=h, rgba=rgba, tex_id=tid))
-                    tex_by_content[key] = ti
+                    tex_by_content[ckey] = ti
                 mat["tex"] = ti
-            mat_by_tid[tid_full] = len(mats)
+            mat_by_key[key] = len(mats)
             mats.append(mat)
         sections.append(L.section_default(
-            node=s["node"], cat=s["cat"], mat=mat_by_tid[tid_full],
-            first_index=s["first_index"], index_count=s["index_count"],
-            flags=s["flags"], src34=s["src34"], src40=s["src40"]))
+            node=s["node"], cat=s["cat"], mat=mat_by_key[key], first_index=s["first_index"],
+            index_count=s["index_count"], flags=s["flags"], src34=s["src34"], src40=s["src40"]))
     if not mats:
         mats = [L.mat_default()]
     profile = L.PROFILE_FULL if len(sections) > 1 else L.PROFILE_SIMPLE
     return dict(vertices=geom["vertices"], indices=geom["indices"], sections=sections,
                 materials=mats, textures=textures, profile=profile, source=source)
-
 
 def stadium_filename(stadium, variant, slot):
     """Nombre de archivo P6M de un estadio: variante 0 sin sufijo, 1..5 con `_vV`."""
@@ -884,6 +1003,9 @@ def import_stadiums(args):
     st_list = []
     adboard_cache = {}
     adboard_anim_cache = {}
+    raw_tex_cache = {}
+    public_tx_cache = {}
+    resolve_public = public_textures(src, raw_tex_cache, public_tx_cache)
     for v in variants:
         for s in args.stadiums:
             base = PS2_GROUP[s * 6 + v]
@@ -955,13 +1077,21 @@ def import_stadiums(args):
     for _, _, texs, _, refs, _ in st_list:
         needed |= refs - set(texs)
     shared = shared_textures(src) if needed else {}
-    src.close()
 
     models = []
     for s, v, texs, geoms, refs, anim_map in st_list:
         all_texs = dict(shared)
         all_texs.update(texs)
-        missing = sorted(t for t in refs if t not in all_texs)
+        missing = set()
+        for _slot, geom in geoms:
+            for sec in geom["sections"]:
+                tid = sec["tex_id"] & 0x00FFFFFF
+                if tid in all_texs:
+                    continue
+                tx, _tag = resolve_public(tid, sec["node"])
+                if tx is None:
+                    missing.add(tid)
+        missing = sorted(missing)
         if missing:
             print("  estadio %d v%d: texturas referenciadas ausentes en PS2: %d ids (%s)%s" % (
                 s, v, len(missing), ", ".join("%04x" % x for x in missing[:8]),
@@ -974,8 +1104,10 @@ def import_stadiums(args):
         for slot, geom in geoms:
             source = "%s stadium=%02d variant=%d slot=%02d" % (args.source, s, v, slot)
             model = model_from_geom(geom, slot, model_texs, source=source,
-                                    anim_phases=anim_phases if slot in (9, 10) else None)
+                                    anim_phases=anim_phases if slot in (9, 10) else None,
+                                    tex_resolver=resolve_public)
             models.append((s, v, slot, model))
+    src.close()
     out_low = args.output.lower()
     out_is_file = out_low.endswith(".p6m")
     out_is_p6pak = out_low.endswith(".p6pak")

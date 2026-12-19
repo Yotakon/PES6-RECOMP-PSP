@@ -127,6 +127,7 @@ typedef struct pes6_ge_mesh {
     int alpha;               /* tarjetas con alfa (pelo): alpha test al dibujar */
     int atest_ref;           /* 0 = 0x80 (atlas de mods); otro = umbral de alpha test de la malla */
     int blend;               /* capa semitransparente de estadio: mezcla alfa (0 = opaca/atest) */
+    int blend_zwrite;        /* con blend, seguir escribiendo Z (GS ZBUF.ZMSK=0; 0 = no escribir) */
     int unlit;               /* textura tal cual (pelo): sin luces ni multiplicar por el color ambiente */
     int line_layer;          /* lineas de campo: atlas de alfa baja */
     int ground_decal;        /* capa de suelo (lineas/desgaste/nieve): PS2 usa ZTST=ALWAYS, sin z-test */

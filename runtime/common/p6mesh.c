@@ -15,6 +15,7 @@
 #include <psprecomp/cpu.h>
 #include <zlib.h>
 
+#include <pthread.h>
 #include <stdatomic.h>
 #include <math.h>
 #include <stdio.h>
@@ -60,15 +61,21 @@ static int push_ptr(void ***arr, int *n, int *cap, void *p) {
 
 /* Clasifica el alfa de la textura de una capa de estadio:
  * - semi: alfa real (decal de cesped/publico) -> mezcla en vez de recortar;
- * - line: atlas de lineas de campo (pocos texels, alfa baja, resto transparente). */
-static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line, int *alpha_any) {
+ * - line: atlas de lineas de campo (pocos texels, alfa baja, resto transparente);
+ * - partial: hay algun texel con alfa 1..254. El GS de PS2 dibuja los materiales del
+ *   estadio con ABE=1 (source-over) y ATST GREATER ref 0: los texels 0 se descartan y los
+ *   parciales se mezclan. Sin esto, las cristaleras/franjas de 0x272b/0x272f/0x2731 (alfa
+ *   38/52) y el desgaste 0x2714/0x2715 salian opacos (banda verde y rayas marrones). */
+static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line, int *alpha_any,
+                       int *partial) {
     const size_t n = (size_t)w * (size_t)h;
     size_t nz = 0, opaque = 0;
     unsigned max_a = 0;
-    int non_opaque = 0;
+    int non_opaque = 0, part = 0;
     for (size_t i = 0; i < n; i++) {
         const unsigned a = px[i] >> 24;
         if (a < 255) non_opaque = 1;
+        if (a > 0 && a < 255) part = 1;
         if (!a) continue;
         nz++;
         if (a >= 250) opaque++;
@@ -77,6 +84,7 @@ static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line, i
     *semi = nz && max_a > 128 && opaque * 2 < nz;
     *line = nz && max_a <= 80 && nz * 8 < n;
     *alpha_any = non_opaque;
+    *partial = part;
 }
 
 /* Textura de solo alfa (RGB todo 0): mascara/sombra tipo 0x2724 cuyo patron no es la sombra
@@ -119,12 +127,13 @@ static uint32_t *rx_texture_px(const p6m_tex *t, int *w, int *h) {
  * que la usan. El hash se calcula una sola vez al cargar: la GE lo usa como identidad de
  * contenido y evita rehacer tex_hash(48 muestras) en cada lote y cada cuadro. */
 typedef struct {
-    int loaded, ok, added, w, h, semi, line, alpha_any;
+    int loaded, ok, added, w, h, semi, line, alpha_any, partial;
     uint32_t *px;
     uint32_t hash;
 } tex_info;
 
 static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t tid, int weather, int winter) {
+    (void)weather; (void)winter; (void)tid;
     tex_info *t = &ti[k];
     if (t->loaded) return t->ok;
     t->loaded = 1;
@@ -135,30 +144,12 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
     int w = 1, h = 1;
     uint32_t *px = rx_texture_px(tx, &w, &h);
     if (!px) return 0;
-    /* Cesped PS2 (0x2710): la paleta base de la textura (118/140/86...) recibe el ajuste
-     * aditivo que el juego PS2 deja en la CLUT (GS dumps SLES-543.62). Lluvia: (-10,-10,0)
-     * en verano y en invierno (misma paleta, sin depender de la estacion). Despejado:
-     * verano (-5,+5,0) verde; invierno (+10,-5,+10) apagado (la paleta del dump de nieve
-     * es la de invierno, no exclusiva de nieve). Nieve usa la de invierno. Las bandas de
-     * siega siguen como overlay en add_grass_stripes(). */
-    if ((tid & 0x00FFFFFFu) == 0x2710u) {
-        int d[3];
-        if (weather == 1) { d[0] = -10; d[1] = -10; d[2] = 0; }       /* lluvia: cualquier estacion */
-        else if (winter || weather == 2) { d[0] = 10; d[1] = -5; d[2] = 10; }
-        else { d[0] = -5; d[1] = 5; d[2] = 0; }
-        const int n = w * h;
-        for (int i = 0; i < n; i++) {
-            const uint32_t v = px[i];
-            int r = (int)(v & 0xFFu) + d[0];
-            int g = (int)((v >> 8) & 0xFFu) + d[1];
-            int b = (int)((v >> 16) & 0xFFu) + d[2];
-            if (r < 0) r = 0; else if (r > 255) r = 255;
-            if (g < 0) g = 0; else if (g > 255) g = 255;
-            if (b < 0) b = 0; else if (b > 255) b = 255;
-            px[i] = (v & 0xFF000000u) | (uint32_t)r | (uint32_t)g << 8 | (uint32_t)b << 16;
-        }
-    }
-    alpha_kind(px, w, h, &t->semi, &t->line, &t->alpha_any);
+    /* La textura se usa tal cual el paquete PS2 (paleta base y V4-8 ya en el P6M). El
+     * ajuste aditivo de CLUT de 0x2710 que se aplicaba aqui era el de Nou Camp y no se
+     * cumple en otros estadios: el GS de Kanji (noche despejado, entrada PS2 6982) usa la
+     * paleta base exacta (181,187,174...). Aplicarlo a todos dejaba el cesped beige en
+     * invierno/despejado; no se aproxima por estadio. */
+    alpha_kind(px, w, h, &t->semi, &t->line, &t->alpha_any, &t->partial);
     uint64_t hs = 1469598103934665603ull;
     const uint8_t *b = (const uint8_t *)px;
     const size_t nb = (size_t)w * (size_t)h * 4;
@@ -328,113 +319,85 @@ static int mesh_cmp(const void *a, const void *b) {
     return px < py ? -1 : px > py ? 1 : 0;
 }
 
-/* Bandas de siega del cesped (claro/oscuras, como la referencia dia despejado): overlay
- * transparente sobre la misma malla del cesped (0x2710) con una textura 256x8 que solo
- * oscurece (negro con alfa) las bandas impares; la U se recalcula desde la X del mundo
- * para que las bandas recorran el ancho del campo. Se ordena antes que sombra y lineas. */
-static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx, uint32_t nv, uint32_t nt,
-                             uint8_t vis_slot, uint8_t vis_cat) {
-    enum { SW = 256, SH = 8, NSTRIPE = 20 };
-    float xmin = 1e30f, xmax = -1e30f;
-    for (uint32_t q = 0; q < nt * 3; q++) {
-        const uint32_t vi = idx[q];
-        if (vi >= nv) return 0;
-        const float x = v[(size_t)vi * 8];
-        if (x < xmin) xmin = x;
-        if (x > xmax) xmax = x;
-    }
-    if (!(xmax > xmin + 1e-3f)) return 0;
-    float *v2 = (float *)malloc((size_t)nv * 8 * sizeof(float));
-    uint32_t *col2 = (uint32_t *)malloc((size_t)nv * sizeof(uint32_t));
-    uint32_t *idx2 = (uint32_t *)malloc((size_t)nt * 3 * sizeof(uint32_t));
-    uint32_t *px = (uint32_t *)malloc((size_t)SW * SH * sizeof(uint32_t));
-    if (!v2 || !col2 || !idx2 || !px) { free(v2); free(col2); free(idx2); free(px); return 0; }
-    memcpy(v2, v, (size_t)nv * 8 * sizeof(float));
-    for (uint32_t i = 0; i < nv; i++) {
-        const float norm = (v[(size_t)i * 8] - xmin) / (xmax - xmin);
-        v2[(size_t)i * 8 + 3] = norm;
-        v2[(size_t)i * 8 + 4] = 0.5f;
-        col2[i] = 0xFFFFFFFFu;
-    }
-    memcpy(idx2, idx, (size_t)nt * 3 * sizeof(uint32_t));
-    for (int y = 0; y < SH; y++)
-        for (int x = 0; x < SW; x++) {
-            const int k = (x * NSTRIPE) / SW;
-            const unsigned a = (k & 1) ? 12u : 0u;      /* ~4.7% de oscurecimiento en bandas impares (GS dump PS2 day: claro ~108/128/78, oscuro ~103/122/75) */
-            px[y * SW + x] = a << 24;
-        }
-    uint64_t hs = 1469598103934665603ull;
-    const uint8_t *pb = (const uint8_t *)px;
-    for (size_t i = 0; i < (size_t)SW * SH * 4; i++) { hs ^= pb[i]; hs *= 1099511628211ull; }
-    uint32_t hash = (uint32_t)(hs ^ (hs >> 32));
-    if (!hash) hash = 1;
-    if (s->n == s->cap) {
-        int c = s->cap ? s->cap * 2 : 16;
-        pes6_ge_mesh *nm = (pes6_ge_mesh *)realloc(s->m, (size_t)c * sizeof *nm);
-        if (!nm) { free(v2); free(col2); free(idx2); free(px); return 0; }
-        s->m = nm; s->cap = c;
-    }
-    struct p6mesh_tex *nts = (struct p6mesh_tex *)realloc(s->texs, (size_t)(s->ntexs + 1) * sizeof *nts);
-    if (!nts) { free(v2); free(col2); free(idx2); free(px); return 0; }
-    s->texs = nts;
-    if (!push_ptr((void ***)&s->vv, &s->nvv, &s->capv, v2)) {
-        free(v2); free(col2); free(idx2); free(px); return 0;
-    }
-    if (!push_ptr((void ***)&s->colv, &s->ncol, &s->capcol, col2)) {
-        s->nvv--; free(v2); free(col2); free(idx2); free(px); return 0;
-    }
-    if (!push_ptr((void ***)&s->idxv, &s->nidx, &s->capidx, idx2)) {
-        s->nvv--; s->ncol--; free(v2); free(col2); free(idx2); free(px); return 0;
-    }
-    s->texs[s->ntexs].id = 0xFFFF2710u;
-    s->texs[s->ntexs].px = px;
-    s->texs[s->ntexs].w = SW;
-    s->texs[s->ntexs].h = SH;
-    s->ntexs++;
-    pes6_ge_mesh *m = &s->m[s->n++];
-    memset(m, 0, sizeof *m);
-    m->v = v2; m->col = col2; m->nv = nv;
-    m->idx = idx2; m->nt = nt;
-    m->px = px; m->tw = SW; m->th = SH;
-    m->tex_hash = hash;
-    m->scale = 1.0f;
-    m->game_uv = 0;
-    m->atest_ref = 1;
-    m->blend = 1;
-    m->bilinear = 1;
-    m->line_layer = -1;
-    m->ground_decal = 1;
-    m->vis_slot = vis_slot;
-    m->vis_cat = vis_cat;
-    m->hidden = 0;
-    static _Atomic uint64_t stripe_uid = 1;
-    uint64_t u = atomic_fetch_add_explicit(&stripe_uid, 1, memory_order_relaxed);
-    m->uid = (1ull << 63) | (u << 32) | 0x53545250u;
-    return 1;
+/* Las texturas 0x27d8/0x27d9/0x27da (pancartas de publico) y las publicas 0x2774..0x277a
+ * ya se resuelven y embeben en el P6M desde el banco compartido PS2/PSP original; aqui no
+ * se sintetiza ninguna textura: un material sin TEX se omite en add_mesh. */
+
+/* Recorta el cesped (0x2710) en Z a [-2066, 2090] para que no se solape con las gradas
+ * azules 0x2732 del paquete principal: el modelo PS2 extiende el cesped bajo el graderio
+ * (sobre todo en la banda z<0) y con el z-buffer de 16 bits de la GE las dos superficies
+ * z-fightean como lineas azules en el suelo. El borde queda 1 u antes del graderio; todo
+ * el campo, vallas (|z|=1892) y zona de banda siguen dentro. UV/normal/color se interpolan. */
+#define GRASS_ZMIN (-2066.0f)
+#define GRASS_ZMAX ( 2090.0f)
+
+typedef struct { float a[8]; uint32_t c; } grass_v;
+
+static grass_v grass_lerp(const grass_v *p, const grass_v *q, float t) {
+    grass_v o;
+    for (int k = 0; k < 8; k++) o.a[k] = p->a[k] + (q->a[k] - p->a[k]) * t;
+    const float cr = (float)((p->c >> 0) & 255) + ((float)((q->c >> 0) & 255) - (float)((p->c >> 0) & 255)) * t;
+    const float cg = (float)((p->c >> 8) & 255) + ((float)((q->c >> 8) & 255) - (float)((p->c >> 8) & 255)) * t;
+    const float cb = (float)((p->c >> 16) & 255) + ((float)((q->c >> 16) & 255) - (float)((p->c >> 16) & 255)) * t;
+    const float ca = (float)((p->c >> 24) & 255) + ((float)((q->c >> 24) & 255) - (float)((p->c >> 24) & 255)) * t;
+    o.c = (uint32_t)(cr + 0.5f) | (uint32_t)(cg + 0.5f) << 8 | (uint32_t)(cb + 0.5f) << 16 | (uint32_t)(ca + 0.5f) << 24;
+    return o;
 }
 
-/* Textura sintetica de publico 0x27d8/0x27d9: el publico si forma parte del estadio
- * (las texturas dinamicas del PS2 no existen como archivo en 0_text.afs). Las tiras de
- * grada 0x2b03 no se dibujan (ver add_mesh); las vallas 0x283c..0x286a sin TEX tampoco:
- * en PS2 viven en el paquete base+10 (slots 9/10) y sus texturas se generan del banco. */
-static int synth_texture(p6m_model *M, uint32_t tid) {
-    tid &= 0x00FFFFFFu;
-    if (tid == 0x27d8u || tid == 0x27d9u) {
-        enum { W = 128, H = 128 };
-        uint8_t *px = (uint8_t *)malloc((size_t)W * H * 4);
-        if (!px) return 0;
-        uint32_t s = tid == 0x27d8u ? 0x13579BDFu : 0x2468ACE1u;
-        for (size_t i = 0; i < (size_t)W * H; i++) {
-            s = s * 1664525u + 1013904223u;
-            const uint8_t a = (uint8_t)((s >> 24) & 0x5F);
-            uint8_t *q = px + i * 4;
-            q[0] = 8; q[1] = 10; q[2] = 18; q[3] = a;
-        }
-        const int idx = p6m_add_tex_rgba(M, px, W, H);
-        free(px);
-        return idx >= 0;
+static int grass_clip_plane(const grass_v *in, int n, grass_v *out, float lim, int keep_ge) {
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        const grass_v *a = &in[i], *b = &in[(i + 1) % n];
+        const float da = keep_ge ? (a->a[2] - lim) : (lim - a->a[2]);
+        const float db = keep_ge ? (b->a[2] - lim) : (lim - b->a[2]);
+        const int ia = da >= 0.0f, ib = db >= 0.0f;
+        if (ia && ib) out[m++] = *b;
+        else if (ia && !ib) out[m++] = grass_lerp(a, b, da / (da - db));
+        else if (!ia && ib) { out[m++] = grass_lerp(a, b, da / (da - db)); out[m++] = *b; }
+        if (m >= 7) break;
     }
-    return 0;
+    return m;
+}
+
+static int clip_grass_z(const float *v, const uint32_t *col, const uint32_t *idx, uint32_t nv, uint32_t n,
+                        float **ovp, uint32_t **ocp, uint32_t **oip, uint32_t *onvp, uint32_t *ontp) {
+    if (n < 3 || (n % 3)) return 0;
+    const uint32_t maxt = n / 3;
+    const size_t capv = (size_t)maxt * 5 + 1;
+    float *ov = (float *)malloc(capv * 8 * sizeof(float));
+    uint32_t *oc = (uint32_t *)malloc(capv * sizeof(uint32_t));
+    uint32_t *oi = (uint32_t *)malloc((size_t)maxt * 12 * sizeof(uint32_t));
+    if (!ov || !oc || !oi) { free(ov); free(oc); free(oi); return 0; }
+    size_t nvout = 0, niout = 0;
+    for (uint32_t t = 0; t < maxt; t++) {
+        grass_v in[3], tmp[8], cur[8];
+        int ok = 1;
+        for (int k = 0; k < 3; k++) {
+            const uint32_t vi = idx[(size_t)t * 3 + k];
+            if (vi >= nv) { ok = 0; break; }
+            memcpy(in[k].a, v + (size_t)vi * 8, 8 * sizeof(float));
+            in[k].c = col[vi];
+        }
+        if (!ok) continue;
+        int m = grass_clip_plane(in, 3, tmp, GRASS_ZMIN, 1);
+        if (m < 3) continue;
+        m = grass_clip_plane(tmp, m, cur, GRASS_ZMAX, 0);
+        if (m < 3) continue;
+        const uint32_t base = (uint32_t)nvout;
+        for (int k = 0; k < m; k++) {
+            memcpy(ov + nvout * 8, cur[k].a, 8 * sizeof(float));
+            oc[nvout++] = cur[k].c;
+        }
+        for (int k = 1; k + 1 < m; k++) {
+            oi[niout++] = base;
+            oi[niout++] = base + (uint32_t)k;
+            oi[niout++] = base + (uint32_t)k + 1;
+        }
+    }
+    if (!nvout || !niout) { free(ov); free(oc); free(oi); return 0; }
+    *ovp = ov; *ocp = oc; *oip = oi;
+    *onvp = (uint32_t)nvout; *ontp = (uint32_t)(niout / 3);
+    return 1;
 }
 
 /* Carga una malla P6M de estadio (archivo suelto o entrada P6PAK v1 con CRC), agrupa
@@ -475,27 +438,9 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
         p6m_model_free(&M);
         return 0;
     }
-    /* El publico 0x27d8/0x27d9 (paquete auxiliar base+9 y modelos de publico) usa
-     * texturas dinamicas PS2 ausentes en disco: se rellena con la sintetica compartida y
-     * blend. Las bandas de grada 0x2b03 (tiras solidas gris/azul) no son parte del estadio
-     * y se omiten mas abajo. Las vallas 0x283c..0x286a sin TEX quedan con tex=-1 y sus
-     * secciones se omiten: no se inventan anuncios dentro del modelo del estadio. */
-    int crowd_tex[2];
-    crowd_tex[0] = crowd_tex[1] = -1;
-    for (uint32_t mi = 0; mi < M.nmats; mi++) {
-        p6m_mat *mt = &M.mats[mi];
-        if (mt->tex >= 0 && (uint32_t)mt->tex < M.ntex) continue;
-        const uint32_t tid = mat_tex_id(mt) & 0x00FFFFFFu;
-        if (tid == 0x27d8u || tid == 0x27d9u) {
-            const int k = tid == 0x27d8u ? 0 : 1;
-            if (crowd_tex[k] < 0) {
-                if (!synth_texture(&M, tid)) continue;
-                crowd_tex[k] = (int)M.ntex - 1;
-            }
-            mt->tex = crowd_tex[k];
-            mt->blend = 1;
-        }
-    }
+    /* El publico 0x27d8/0x27d9/0x27da ya lleva su TEX original embebida en el P6M (la PSP
+     * hornea 0x27d8 = PS2 9464/0x16e); las bandas de grada 0x2b03 se omiten mas abajo y
+     * las vallas 0x283c..0x286a viven en base+10 (slots 9/10), ya con su TEX. */
     const uint32_t nv = M.nv, nt = M.nt, ns = M.nsec;
     float *v = (float *)malloc((size_t)nv * 8 * sizeof(float));
     uint32_t *col = (uint32_t *)malloc((size_t)nv * sizeof(uint32_t));
@@ -663,6 +608,16 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             m->scale = 1.0f;
             m->game_uv = 0;
             const uint32_t tid_m = gr[g].tid & 0x00FFFFFFu;
+            if (slot == 8 && tid_m == 0x2710u) {
+                float *cv = NULL; uint32_t *cc = NULL, *ci = NULL, cnv = 0, cnt = 0;
+                if (clip_grass_z(v, col, m->idx, nv, gr[g].n, &cv, &cc, &ci, &cnv, &cnt)) {
+                    if (push_ptr((void ***)&s->vv, &s->nvv, &s->capv, cv) &&
+                        push_ptr((void ***)&s->colv, &s->ncol, &s->capcol, cc) &&
+                        push_ptr((void ***)&s->idxv, &s->nidx, &s->capidx, ci)) {
+                        m->v = cv; m->col = cc; m->nv = cnv; m->idx = ci; m->nt = cnt;
+                    } else { free(cv); free(cc); free(ci); }
+                }
+            }
             const int field = (slot == 8);   /* paquete principal: capas del campo */
             const int snow = tid_m == 0x2712u || tid_m == 0x2713u || tid_m == 0x273cu || tid_m == 0x273du;
             int ground = gr[g].flat;
@@ -674,11 +629,12 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
                 }
             }
             m->atest_ref = 1;                 /* solo descarta alfa 0 (lineas, recortes, publico) */
-            /* El GS de PS2 dibuja las capas del campo (cesped, lineas, desgaste, nieve) en
-             * orden de trozo, con ZTST=ALWAYS y ABE=1 (src-over); las capas de nieve
-             * 0x2712/0x273c/0x273d mezclan con el cesped y 0x2713 lo cubre opaca. La base
-             * 0x2710 va opaca y con z-test/write normal. */
-            m->blend = gr[g].blend || ti->semi || ti->line || gr[g].overlay || any_alpha ||
+            /* El GS de PS2 dibuja TODOS los materiales del estadio con ABE=1 (src-over) y
+             * ATST GREATER ref 0 (descarta alfa 0): cualquier texel con alfa parcial (1..254)
+             * se mezcla. Las capas del campo (cesped, lineas, desgaste, nieve) van en orden
+             * de trozo con ZTST=ALWAYS y ABE=1; la base 0x2710 es opaca. */
+            const int vis_slot_m = gr[g].slot;
+            m->blend = gr[g].blend || ti->semi || ti->partial || ti->line || gr[g].overlay || any_alpha ||
                        (snow && ground && ti->alpha_any);
             m->line_layer = ti->line;
             m->bilinear = 1;
@@ -686,12 +642,29 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             m->ad_phase = gr[g].phase;
             m->ad_ov = gr[g].phase;
             m->ad_screen = (tid_m == 0x2752u) ? 1 : 0;
-            m->sky = (tid_m == 0x2718u) ? 1 : 0;
+            /* Estados GS de las ranuras fijas del estadio PS2 (dumps SLES-543.62):
+             * - ranura 0 (0x2718): cielo, primero y sin profundidad.
+             * - ranura 1: modelo de fondo/cubierta, GS ATST=NEVER+AFail FB_ONLY y
+             *   ZTST=ALWAYS sin escribir Z: se dibuja tras el cielo, sin prueba ni escritura
+             *   de profundidad; si se dibuja normal tapa focos/interiores que la PS2 pinta
+             *   encima.
+             * - ranura 22: focos/halo (texturas 0x274d/0x2736), GS ATST=NEVER/AFail RGB_ONLY,
+             *   ZTST=ALWAYS, sin niebla (FGE=0): se dibuja al final, sin profundidad. Si se
+             *   respeta el z-buffer solo asoman puntos y el halo azul donde no tapa el techo. */
+            if (tid_m == 0x2718u) m->sky = 2;
+            else if (vis_slot_m == 1) m->sky = 1;
+            if (vis_slot_m == 22) m->blend = 1;
             if (snow)
                 m->ground_decal = ground;
+            else if (vis_slot_m == 22)
+                m->ground_decal = 1;
             else
-                m->ground_decal = ground && (ti->semi || ti->line || gr[g].overlay || any_alpha);
-            m->layer = !m->ground_decal ? 0 : (field ? (g + 1) : 1000);
+                m->ground_decal = ground && (ti->semi || ti->partial || ti->line || gr[g].overlay ||
+                                             any_alpha || (slot == 8 && tid_m == 0x274eu));
+            m->layer = !m->ground_decal ? 0 : (vis_slot_m == 22 ? 2000 : (field ? (g + 1) : 1000));
+            /* El GS escribe Z (ZBUF.ZMSK=0) tambien en los materiales con ABE=1; solo el
+             * fondo (ranura 1), el cielo, los decales y el halo de la ranura 22 lo omiten. */
+            m->blend_zwrite = !(m->sky || m->ground_decal);
             m->vis_slot = gr[g].slot;
             m->vis_cat = gr[g].cat;
             m->hidden = 0;
@@ -700,9 +673,6 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             m->uid = (1ull << 63) | u;         /* rigido P6M: identidad unica por carga para los buffers fijos */
             s->ntris += (int)m->nt;
             added++;
-            /* Cesped: overlay de bandas de siega claro/oscuras (solo la malla base, no decales) */
-            if ((gr[g].tid & 0x00FFFFFFu) == 0x2710u && !gr[g].overlay && !m->blend && m->nt >= 3)
-                add_grass_stripes(s, v, m->idx, nv, m->nt, gr[g].slot, gr[g].cat);
         }
         if (!added) {
             if (pushed_col) s->ncol--;
@@ -724,20 +694,40 @@ done:
     return added;
 }
 
+/* Nivel de publico PS2 0..3 (0 casi vacio, 3 lleno). Los P6M guardan las 4 gradas en los
+ * slots 0..3 (lado este, nodo PSP 14) y 4..7 (oeste/sur/norte, nodos 15..17). Por defecto se
+ * carga el nivel 3 (lleno, como la PSP); PES6_STADIUM_CROWD=0..3 elige otro. */
+static int stadium_crowd_level(void) {
+    const char *e = getenv("PES6_STADIUM_CROWD");
+    if (!e || !*e) return 3;
+    char *end = NULL;
+    const long v = strtol(e, &end, 0);
+    if (end && *end == 0 && v >= 0 && v <= 3) return (int)v;
+    fprintf(stderr, "[p6mesh] PES6_STADIUM_CROWD invalido (%s); uso nivel 3 (lleno)\n", e);
+    return 3;
+}
+
+static int stadium_key(int stadium, int variant, int winter, int crowd) {
+    if (stadium < 0) return -1;
+    return stadium * 64 + (variant & 7) + (winter ? 8 : 0) + ((crowd & 3) << 4);
+}
+
 int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
     memset(s, 0, sizeof *s);
     if (variant < 0 || variant > 7) variant = 0;
     const int weather = (variant == 1 || variant == 4) ? 1 : (variant == 2 || variant == 5) ? 2 : 0;
     const int winter = pes6_weather_winter();
+    const int crowd = stadium_crowd_level();
     int eff = variant;
     /* Si la variante pedida no existe para el estadio, se usa la 0 (dia despejado). */
     if (eff && !pes6_assets_find_variant(stadium, eff, 8)) eff = 0;
-    /* Teselas del estadio: principal (8), auxiliar base+9 con publico (11), vallas (9/10)
-     * y muros/estructuras de los paquetes de publico (0 y 4; 1..3 y 5..7 repiten su
-     * estructura y su publico usa texturas ausentes). El publico 0x27d8/0x27d9 del slot 11
-     * si se carga; las tiras de grada 0x2b03 de ese paquete se omiten en add_mesh. Cada slot
-     * de la variante cae a la 0 si falta. */
-    static const int slots[] = { 8, 11, 9, 10, 0, 4 };
+    /* Teselas del estadio: principal (8), auxiliar base+9 (11), vallas (9/10) y publico del
+     * nivel escogido: slot crowd (lado este, nodo 14) y slot 4+crowd (oeste/sur/norte,
+     * nodos 15..17). Cada una incluye su estructura + publico; las tiras 0x2b03 se omiten en
+     * add_mesh. Cada slot de la variante cae a la 0 si falta. */
+    const int slots[] = { 8, 11, 9, 10, crowd, 4 + crowd };
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
     int ok = 0;
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
         const pes6_p6m_asset *a = pes6_assets_find_variant(stadium, eff, slots[i]);
@@ -746,12 +736,14 @@ int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
     }
     if (ok && s->n > 1) qsort(s->m, (size_t)s->n, sizeof *s->m, mesh_cmp);
     if (ok) {
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        const double ms = (double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-6;
         if (eff > 0)
-            fprintf(stderr, "[p6mesh] estadio %d v%d: %d mallas, %d secciones, %d triangulos, %d texturas\n",
-                    stadium, eff, ok, s->nsections, s->ntris, s->ntexs);
+            fprintf(stderr, "[p6mesh] estadio %d v%d: %d mallas, %d secciones, %d triangulos, %d texturas (%.1f ms)\n",
+                    stadium, eff, ok, s->nsections, s->ntris, s->ntexs, ms);
         else
-            fprintf(stderr, "[p6mesh] estadio %d: %d mallas, %d secciones, %d triangulos, %d texturas\n",
-                    stadium, ok, s->nsections, s->ntris, s->ntexs);
+            fprintf(stderr, "[p6mesh] estadio %d: %d mallas, %d secciones, %d triangulos, %d texturas (%.1f ms)\n",
+                    stadium, ok, s->nsections, s->ntris, s->ntexs, ms);
     }
     if (!ok) pes6_p6mesh_free(s);
     return ok > 0;
@@ -780,6 +772,107 @@ int pes6_p6mesh_has_stadium(int stadium) {
     return pes6_assets_has_stadium(stadium);
 }
 
+/* ---- precarga en segundo plano al elegir estadio en el menu --------------------
+ * El P6M se lee/decodifica fuera del hilo de dibujo para que la entrada al partido no
+ * espere por el; las 3 variantes de clima del dia/noche actual se dejan listas y
+ * scene_cb toma la que pida el juego. Si aun no esta lista, cae a la carga sincrona. */
+static pthread_mutex_t g_pre_mu = PTHREAD_MUTEX_INITIALIZER;
+static p6mesh_set g_pre[3];
+static int g_pre_valid[3];
+static int g_pre_key[3];
+static _Atomic int g_pre_job = 0;
+
+typedef struct { int job, stadium, winter, crowd, night; } preload_job;
+
+static void pre_drop_all(void) {
+    p6mesh_set old[3];
+    int had[3] = { 0, 0, 0 };
+    pthread_mutex_lock(&g_pre_mu);
+    for (int v = 0; v < 3; v++) {
+        if (g_pre_valid[v]) {
+            old[v] = g_pre[v];
+            memset(&g_pre[v], 0, sizeof g_pre[v]);
+            g_pre_valid[v] = 0;
+            g_pre_key[v] = 0;
+            had[v] = 1;
+        }
+    }
+    pthread_mutex_unlock(&g_pre_mu);
+    for (int v = 0; v < 3; v++) if (had[v]) pes6_p6mesh_free(&old[v]);
+}
+
+static int pre_take(int key, p6mesh_set *out) {
+    int got = 0;
+    pthread_mutex_lock(&g_pre_mu);
+    for (int v = 0; v < 3; v++) {
+        if (g_pre_valid[v] && g_pre_key[v] == key) {
+            *out = g_pre[v];
+            memset(&g_pre[v], 0, sizeof g_pre[v]);
+            g_pre_valid[v] = 0;
+            g_pre_key[v] = 0;
+            got = 1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_pre_mu);
+    return got;
+}
+
+static void *preload_thread(void *arg) {
+    preload_job *j = (preload_job *)arg;
+    const int job = j->job;
+    for (int weather = 0; weather < 3; weather++) {
+        if (atomic_load_explicit(&g_pre_job, memory_order_acquire) != job) break;
+        const int variant = weather + (j->night ? 3 : 0);
+        p6mesh_set *s = (p6mesh_set *)calloc(1, sizeof *s);
+        if (!s) break;
+        const int ok = pes6_p6mesh_load_variant(s, j->stadium, variant);
+        if (atomic_load_explicit(&g_pre_job, memory_order_acquire) != job || !ok) {
+            if (ok) pes6_p6mesh_free(s);
+            free(s);
+            if (!ok) continue;
+            break;
+        }
+        p6mesh_set old;
+        int had = 0;
+        pthread_mutex_lock(&g_pre_mu);
+        if (atomic_load_explicit(&g_pre_job, memory_order_acquire) == job) {
+            if (g_pre_valid[weather]) {
+                old = g_pre[weather];
+                memset(&g_pre[weather], 0, sizeof old);
+                had = 1;
+            }
+            g_pre[weather] = *s;
+            g_pre_valid[weather] = 1;
+            g_pre_key[weather] = stadium_key(j->stadium, variant, j->winter, j->crowd);
+        }
+        pthread_mutex_unlock(&g_pre_mu);
+        free(s);
+        if (had) pes6_p6mesh_free(&old);
+    }
+    free(j);
+    return NULL;
+}
+
+void pes6_p6mesh_preload(int stadium) {
+    const int job = atomic_fetch_add_explicit(&g_pre_job, 1, memory_order_acq_rel) + 1;
+    pre_drop_all();
+    if (stadium < 0) return;
+    const uint32_t sc = pes6_scene();
+    if (sc == PES6_SCENE_MATCH || sc == PES6_SCENE_TRAINING ||
+        sc == PES6_SCENE_DEMO || sc == PES6_SCENE_WIRELESS) return;
+    preload_job *j = (preload_job *)malloc(sizeof *j);
+    if (!j) return;
+    j->job = job;
+    j->stadium = stadium;
+    j->winter = pes6_weather_winter();
+    j->crowd = stadium_crowd_level();
+    j->night = pes6_weather_night();
+    pthread_t th;
+    if (pthread_create(&th, NULL, preload_thread, j) == 0) pthread_detach(th);
+    else free(j);
+}
+
 /* ---- callback de escena para ge.c ----------------------------------------- */
 
 static _Atomic int g_pending = -1, g_current = -2;
@@ -790,23 +883,41 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     (void)camera;
     if (count) *count = 0;
     const int pend = atomic_load_explicit(&g_pending, memory_order_acquire);
-    /* Variante PS2 del estadio segun el clima: 0 dia despejado, 1 dia lluvia, 2 dia nieve. */
-    int variant = 0;
+    /* Variante PS2 del estadio: 0 dia despejado, 1 dia lluvia, 2 dia nieve, 3 noche
+     * despejado, 4 noche lluvia, 5 noche nieve. El juego PSP elige el estadio con
+     * tabla[2*clima + noche] en 0x088543E8; noche = byte 0x089F5F76. */
     const int wk = pes6_weather_kind();
-    if (wk == 1) variant = 1;                  /* lluvia: variante PS2 day_rain */
-    else if (wk == 2) variant = 2;              /* nieve: variante PS2 day_snow */
-    /* La paleta del cesped depende de la estacion: incluirla en la clave para recargar
-     * al cambiar verano/invierno aunque el clima y el estadio no cambien. */
-    const int key = pend < 0 ? -1 : pend * 16 + variant + (pes6_weather_winter() ? 8 : 0);
+    int variant = (wk >= 0 && wk <= 2) ? wk : 0;
+    if (pes6_weather_night()) variant += 3;
+    /* La paleta del cesped depende de la estacion y el publico del nivel: incluirlas en la
+     * clave para recargar al cambiar aunque el clima y el estadio no cambien. */
+    const int crowd = stadium_crowd_level();
+    const int key = stadium_key(pend, variant, pes6_weather_winter(), crowd);
     if (key != atomic_load_explicit(&g_current, memory_order_relaxed)) {
-        if (g_set.n) pes6_p6mesh_free(&g_set);
-        g_anim_t0 = 0.0;
-        atomic_store_explicit(&g_current, key, memory_order_relaxed);
+        int ready = 0;
         if (pend >= 0) {
-            if (pes6_p6mesh_load_variant(&g_set, pend, variant))
-                fprintf(stderr, "[p6mesh] estadio nativo %d activo (variante %d)\n", pend, variant);
-            else
-                fprintf(stderr, "[p6mesh] estadio %d no disponible en assets\n", pend);
+            p6mesh_set pre;
+            if (pre_take(key, &pre)) {
+                if (g_set.n) pes6_p6mesh_free(&g_set);
+                g_set = pre;
+                g_anim_t0 = 0.0;
+                atomic_store_explicit(&g_current, key, memory_order_relaxed);
+                ready = 1;
+                fprintf(stderr, "[p6mesh] estadio nativo %d activo (variante %d, publico %d) [precargado]\n",
+                        pend, variant, crowd);
+            }
+        }
+        if (!ready) {
+            if (g_set.n) pes6_p6mesh_free(&g_set);
+            g_anim_t0 = 0.0;
+            atomic_store_explicit(&g_current, key, memory_order_relaxed);
+            if (pend >= 0) {
+                if (pes6_p6mesh_load_variant(&g_set, pend, variant))
+                    fprintf(stderr, "[p6mesh] estadio nativo %d activo (variante %d, publico %d)\n",
+                            pend, variant, crowd);
+                else
+                    fprintf(stderr, "[p6mesh] estadio %d no disponible en assets\n", pend);
+            }
         }
     }
     if (!g_set.n) return NULL;
@@ -900,4 +1011,5 @@ void pes6_p6mesh_init(void) {
 
 void pes6_p6mesh_select(int stadium) {
     atomic_store_explicit(&g_pending, stadium, memory_order_release);
+    pes6_p6mesh_preload(stadium);
 }

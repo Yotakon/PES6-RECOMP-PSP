@@ -1138,3 +1138,63 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   la transformacion es identidad y el resto de piezas no cambia. Compilados
   `faces.c.o` y `ge.c.o` con `ninja` sin errores. Pendiente de APK nueva por CI y prueba de
   Valderrama/Falcao en partido.
+
+
+### Kanji Dome / precisión P6M con el GS real (19/12/2026)
+
+- **`gsdump_inspect.py`:** corregido `_unswizzle8` al layout PSMT8 real de la GS (página
+  128x64, tablas bloque/columna/byte); antes aplicaba el layout de fichero y las texturas
+  PSMT8 de los dumps salían desplazadas. Validado contra `0x2711` del dump (0 bytes de
+  diferencia) y con las transferencias GIF (cada `IMAGE` de textura va seguida de su
+  `CLUT`; los payloads de píxeles/paleta son lineales y coinciden byte a byte con el
+  paquete PS2). El único CLUT que el juego modifica al subir en Kanji noche es `0x2724`
+  (alfa bajo 9..19; el runtime lo sigue omitiendo por máscara negra).
+- **Estados GS reales de los materiales del estadio:** todas las texturas usan
+  `ABE=1`, `ALPHA=0x44` (source-over), `ATST=GREATER ref 0` (descarta alfa 0), `TCC=1`,
+  `TFX=0`, `ZBUF.ZMSK=0` (escriben Z). Por tanto cualquier texel con alfa parcial 1..254
+  se mezcla; `p6mesh.c` calcula `partial` por textura y marca `m->blend`. Antes
+  `0x272b/0x272f/0x2731` (alfa 38/52) y `0x2714/0x2715` (desgaste) se dibujaban opacos:
+  salían la banda verde/teal del techo y rayas marrones en el campo. `ground_decal` usa
+  `partial` para las capas planas del campo; `ge.c` conserva la escritura Z en blends
+  normales con `pes6_ge_mesh.blend_zwrite` (solo cielo/fondo/decales/halo la omiten).
+- **Estados por ranura fija (dumps SLES-543.62):**
+  - ranura 0 (`0x2718`, cielo): se dibuja primero sin prueba ni escritura de Z (`sky=2`);
+  - ranura 1 (fondo/cubierta; modelo 0 de Kanji): GS `ATST=NEVER + AFail FB_ONLY`,
+    `ZTST=ALWAYS` sin escribir Z; se dibuja tras el cielo sin profundidad (`sky=1`; antes
+    escribía Z y tapaba focos/interiores);
+  - ranura 22 (focos/halo `0x274d`/`0x2736`, sólo estadios cubiertos: Kanji, Delle Alpi,
+    Occhio Del Mar): GS `ATST=NEVER + AFail RGB_ONLY`, `ZTST=ALWAYS`, `FGE=0`; se dibuja
+    al final, sin z-test ni z-write (`ground_decal=1, layer=2000`). Antes respetaba el
+    z-buffer y sólo asomaban puntos y el halo azul; ahora salen los halos/focos de noche
+    como en PS2.
+- **Variantes de noche (3..5):** el juego PSP elige estadio/entrada con
+  `0x088543E8`: `tabla[2*clima + noche]` en `0x089B1754` (`9581..9584`); el byte de noche
+  es **`0x089F5F76`** (comprobado en el C generado del ELF). Nuevo `pes6_weather_night()`;
+  `p6mesh.c` elige variante `clima + 3*noche` (0/1/2 día, 3/4/5 noche) y la precarga en
+  segundo plano carga las 3 de clima del día/noche actual (clave con variante+noche,
+  público y estación). Kanji v3 noche tiene 6608 tri en slot 8 (frente a 6992 de día),
+  el modelo de focos `0x274d` baja de 558 a 174 tri y `0x2731` es otra textura; el vídeo
+  del teléfono cargaba la variante 0 en un partido de noche.
+- **Césped:** retirados el ajuste aditivo hardcodeado de la CLUT de `0x2710` y el overlay
+  sintético de bandas de siega. El offset `(-5,+5,0)` etc. era el de Nou Camp y no es
+  global: el GS de Kanji noche (entrada PS2 6982) tiene la paleta base exacta del paquete
+  (`181,187,174...`); el P6M usa la textura y los colores V4-8 originales. El recorte Z del
+  césped `[-2066,2090]` y `0x274e` como `ground_decal` se conservan para evitar las líneas
+  azules de las gradas `0x2732` en las esquinas.
+- **Texturas públicas y público:** `p6_import.py` resuelve ya `0x2774..0x277a` con el
+  banco PS2 `6913` (patrón + paleta por ranura según `FUN_0018a210`) y
+  `0x27d8/0x27d9/0x27da` con la textura horneada PSP/PS2 `9464` (`0x16e`), agrupando
+  materiales por `(tex_id, nodo)`; `p6_export.py` y `p6_verify.py` usan el mismo
+  resolvedor. `p6_verify.py` deja de marcar FAIL por variantes por nodo y warning por ids
+  públicos resueltos: Kanji v0/v3/v5 **PASS con WARNING** solo por `0x2752` (pantalla
+  dinámica). El nivel de público por defecto es 3 (lleno, slots `crowd` y `4+crowd`);
+  `PES6_STADIUM_CROWD=0..3` elige otro. La precarga deja las 3 variantes listas en hilo
+  aparte (~15 ms de carga P6M en host; `[precargado]` al entrar).
+- **Assets/pruebas:** `tmp/kanji_final` 72 `.p6m` (v0..v5, 52 MB) verificados y copiados a
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/`; `stadiums.p6pak` regenerado con
+  Nou Camp v0..v5 (72 entradas, 57 261 008 B, SHA-256 `be24c485...`) en
+  `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`. `p6mesh_test` PASS con Kanji
+  día/noche (`145 mallas/717 sec/14467 tri/59 tex` día y `145/713/14083/59` noche) y Nou
+  Camp pack día/noche; `PES6_TEST_NIGHT=1` activa el byte `0x089F5F76` para probar 3..5.
+  Pendiente: niebla PS2 por vértice en P6M y la CLUT dinámica de `0x2724` (se omite); el
+  APK del teléfono necesita nueva compilación para usar noche/blend/precarga.

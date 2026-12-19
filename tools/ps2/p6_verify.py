@@ -72,7 +72,8 @@ def model_path_for(out, stadium, variant, slot, multi):
     return out if not multi else None
 
 
-def verify_slot(out, source, stadium, slot, src_local_tex, src_shared_tex, single_file, variant=0):
+def verify_slot(out, source, stadium, slot, src_local_tex, src_shared_tex, single_file, variant=0,
+                resolve_public=None):
     path = model_path_for(out, stadium, variant, slot, not single_file)
     if not path or not os.path.exists(path):
         return None
@@ -102,24 +103,40 @@ def verify_slot(out, source, stadium, slot, src_local_tex, src_shared_tex, singl
             errors.append("bbox: PS2=%s P6M=%s" % (r_bbox, p_bbox))
     # texturas referenciadas por secciones -> material -> bloque TEX
     ref_tex = set()
+    embedded_tex = set()
+    absent = set()
     mats = model["materials"]
     texs = model["textures"]
     for sec in model["sections"]:
         mat = mats[sec["mat"]] if sec["mat"] < len(mats) else None
-        if mat is not None:
-            tid = ex.material_tex_id(mat) & 0x00FFFFFF
-            ref_tex.add(tid)
-            if tid in src_local_tex or tid in src_shared_tex:
-                if not (0 <= mat["tex"] < len(texs)):
-                    errors.append("textura %04x existe en PS2 y falta en P6M" % tid)
-    absent_ps2 = sorted(t for t in ref_tex if t not in src_local_tex and t not in src_shared_tex)
+        if mat is None:
+            continue
+        tid = ex.material_tex_id(mat) & 0x00FFFFFF
+        ref_tex.add(tid)
+        has_tex = 0 <= mat["tex"] < len(texs)
+        in_ps2 = tid in src_local_tex or tid in src_shared_tex
+        resolved = None
+        if not in_ps2 and resolve_public is not None:
+            resolved, _tag = resolve_public(tid, sec.get("node", 0))
+        if in_ps2 or resolved is not None:
+            if has_tex:
+                embedded_tex.add(tid)
+            else:
+                errors.append("textura %04x existe en PS2 y falta en P6M" % tid)
+        elif not has_tex:
+            absent.add(tid)
+        # 0x2752 (pantalla dinamica) lleva TEX provisional en el P6M; no es un fallo.
+    # Los ids dinamicos con TEX provisional (0x2752) siguen avisando como antes.
+    dynamic = {t for t in ref_tex if t not in src_local_tex and t not in src_shared_tex and
+               t not in embedded_tex and (resolve_public is None or resolve_public(t, 0)[0] is None)}
+    absent_ps2 = sorted(dynamic | absent)
     if absent_ps2:
         warnings.append("texturas referenciadas ausentes tambien en PS2: %d (%s)" % (
             len(absent_ps2), ", ".join("%04x" % t for t in absent_ps2[:8]) +
             (" ..." if len(absent_ps2) > 8 else "")))
     return dict(slot=slot, ok=not errors, skipped=False, errors=errors, warnings=warnings,
                 ref_tris=r_nt, pack_tris=p_nt, ref_tex=len(ref_tex),
-                pack_tex=len([t for t in ref_tex if t in src_local_tex or t in src_shared_tex]))
+                pack_tex=len(embedded_tex))
 
 
 def cmd_verify(a):
@@ -135,12 +152,14 @@ def cmd_verify(a):
     slots = SLOTS_ALL if str(a.slot).lower() == "all" else [int(a.slot)]
     single = os.path.isfile(a.output)
     shared = imp.shared_textures(src, stadium=a.stadium)
-    src.close()
+    resolve_public = imp.public_textures(src, {}, {})
+    # src sigue abierto: resolve_public lee los bancos compartidos al resolver ids publicos.
     nfail = 0
     nwarn = 0
     nok = 0
     for slot in slots:
-        r = verify_slot(a.output, a.source, a.stadium, slot, local, shared, single, variant)
+        r = verify_slot(a.output, a.source, a.stadium, slot, local, shared, single, variant,
+                        resolve_public=resolve_public)
         if r is None:
             print(" slot %2d: (sin .p6m en la salida)" % slot)
             continue
@@ -161,6 +180,7 @@ def cmd_verify(a):
             nfail += 1
         if r["warnings"]:
             nwarn += 1
+    src.close()
     if nfail:
         print("RESULTADO: FAIL (%d slots con errores)" % nfail)
     elif nwarn:

@@ -35,13 +35,12 @@ salpicaduras 0x18E140/0x18DB60).
   <0.3; rebote con inversión vertical). La coordenada del balón/jugador se lleva al mundo P6M con
   `x=-0.2*x_logica`, `z=+0.2*z_logica` (0.2 en radios/alturas).
 - **Color de cancha por estación y lluvia (PS2)**: la textura de césped `0x2710` de todos los P6M trae
-  la paleta base del paquete PS2; los GS dumps de SLES_543.62 dan el ajuste aditivo exacto en la CLUT:
-  **despejado de verano** `(-5,+5,0)` (verde) y **despejado de invierno** `(+10,-5,+10)` (apagado; es
-  la paleta del dump de nieve, pero corresponde a la estación, también en invierno despejado). La
-  **lluvia** usa `(-10,-10,0)` tanto en verano como en invierno, sin depender de la estación; nieve usa
-  la paleta de invierno. `p6mesh.c` aplica estos deltas al cargar cada textura y la clave de caché
-  incluye estación+variante para recargar al cambiar de estación; los tonos apagados salen de datos,
-  no de un multiply. La red/banderín siguen los factores ya documentados en docs/69.
+  la paleta base del paquete PS2. Los dumps de Nou Camp daban `(-5,+5,0)` de día, `(-10,-10,0)` de
+  lluvia y `(+10,-5,+10)` de nieve/invierno, pero **son ajustes del CLUT de Nou Camp, no globales**:
+  el GS real de Kanji Dome noche (entrada PS2 6982) tiene la paleta base exacta sin delta. Por eso el
+  19/12/2026 se retiraron los deltas hardcodeados y el overlay sintético de siega de `p6mesh.c`; el
+  cesped usa la textura y los colores V4-8 originales del P6M. Las variantes de noche 3..5 se eligen
+  con `0x089F5F76` (`pes6_weather_night`). La red/banderín siguen los factores ya documentados en docs/69.
 - **No es PS2 / pendiente**: el copo se dibuja como hexágono suave sin la textura PS2 0x2B01; el
   disparador de pies está adaptado al estado de animación/velocidad del jugador (el balón usa la escala
   exacta de 0x99FE10); no hay salpicaduras de gotas (PS2 no las hace nacer de las gotas), ni vaho, ni

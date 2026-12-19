@@ -2022,3 +2022,29 @@ en español y entendible para quien juega.
   `tools/p6mbody_test.c` 149/149 PASS con stub de `pes6_kits_bound_model`. CI Emulador
   genera `data/kits.p6pak` y `emu_run.sh` lo sube a `assets/kits.p6pak`. Doc
   `docs/82-kits-ps2-p6pak.md`; docs/45, 56, 81 actualizados. Pendiente: corrida CI/telefono.
+
+- **Kanji Dome: variantes noche, alfa/blend GS y texturas públicas (19/12/2026):**
+  GS de Kanji noche (entrada PS2 6982 = v3 `night_fine`): se extrajo de las transferencias
+  GIF que el juego sube cada textura+CLUT; todas las texturas de estadio van con `ABE=1`,
+  `ALPHA=0x44` source-over, `ATST=GREATER ref 0`, `TCC=1`, `TFX=0`, `ZMSK=0`. Texturas con
+  alfa parcial (`0x272b/0x272f/0x2731` 38/52, `0x2714/0x2715`) salían opacas -> banda
+  verde/teal y rayas marrones; `p6mesh.c` marca `partial` y mezcla (`ge.c/h`:
+  `blend_zwrite` conserva Z en blends normales). Estados GS por ranura fija: ranura 1 es
+  fondo/cubierta (`ATST=NEVER/AFail FB_ONLY`, `ZTST=ALWAYS` sin Z: `sky=1`, se dibuja tras
+  el cielo `sky=2`); ranura 22 son focos/halo `0x274d/0x2736` (`ATST=NEVER/AFail RGB_ONLY`,
+  `ZTST=ALWAYS`, `FGE=0`: `ground_decal=1, layer=2000`, último sin profundidad; antes sólo
+  asomaban puntos/halo azul). `gsdump_inspect.py` `_unswizzle8` corregido al layout PSMT8
+  real de la GS (ventana 128x64; 0 diffs con `0x2711`). Variantes noche 3..5: el juego PSP
+  elige `tabla[2*clima+noche]` (`0x088543E8`, tabla `0x089B1754`); noche = byte
+  `0x089F5F76` (nuevo `pes6_weather_night()`); `p6mesh.c` usa variante `clima+3*noche` y
+  precarga las 3 del día/noche actual. Retirados el ajuste aditivo hardcodeado de CLUT
+  `0x2710` (era de Nou Camp; Kanji noche tiene la paleta base exacta) y el overlay
+  sintético de siega; queda textura+V4-8 reales (y recorte Z del césped / `0x274e` decal).
+  `p6_import.py` resuelve públicas `0x2774..0x277a` (banco 6913 por nodo) y
+  `0x27d8..0x27da` (banner 9464/0x16e) con materiales por `(tex_id,node)`; `p6_export` y
+  `p6_verify` usan el mismo resolvedor (`p6_verify` Kanji v0/v3/v5 PASS, WARN sólo 0x2752).
+  Público por defecto nivel 3 (`PES6_STADIUM_CROWD=0..3`). Assets: Kanji 72 `.p6m` v0..v5
+  y `stadiums.p6pak` Nou Camp 72 entradas (57 261 008 B, SHA-256 `be24c485...`) copiados a
+  `/storage/emulated/0/PES6Recomp/assets/`. `p6mesh_test` PASS día/noche Kanji y Nou Camp
+  (`PES6_TEST_NIGHT=1`). Doc `docs/69` y corrección en `docs/52`. Pendiente: niebla PS2
+  por vértice, CLUT dinámica de `0x2724` (se omite) y APK nueva para probar en teléfono.
