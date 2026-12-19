@@ -1900,7 +1900,10 @@ en español y entendible para quien juega.
   runtime 1:1 (`weather.c`, `weather_ps2_data.h`, `ge.c` overlay texturado): emisor
   `0x2b82b0/0x2b8430/0x2b86f0`, draw `0x2b7f40`, captura de huesos 12/13/16 en
   `model_render` (`faces.c`), textura/CLUT, 5 quads y alfas 19/16/11/6/1; `weather_test`
-  PASS. Doc `docs/52`.
+  PASS. Corregido después (19/12) con `anim+0x2c` en el disparador de pies, nieve en coordenadas
+  lógicas PS2 con origen/paralaje exactos y quads texturados `0x2B01` (UV `0x397110`, tamaños
+  12/14/16/18, RNG PS2); CI `Emulador` lluvia/nieve verde (runs `50481143968`/`50481153839`).
+  Doc `docs/52`.
 - **Sombras reales del jugador (19/12):** `shadows.c` ya no usa el maniquí de 18v: `ge.c` captura
   los triángulos skineados reales que dibuja el GE (`pes6_ge_set_caster`/`want`/`tri`) solo de
   los `N` jugadores más cercanos (4 por defecto, por nodo `pes6_ge_node`), y

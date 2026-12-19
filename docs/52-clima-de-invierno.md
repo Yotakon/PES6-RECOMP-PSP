@@ -257,3 +257,28 @@ salpicaduras 0x18E140/0x18DB60).
   con las cuatro de nieve en `ground_decal=1/blend=1` (salvo `0x2713` opaca) tal
   como en el GS dump. Sin cambios de paleta: el tinte `(+10,-5,+10)` de `0x2710` ya
   coincidía con la CLUT del dump.
+
+## Corrección de nieve 1:1 y activación de salpicaduras (19/12)
+
+- **Disparadores de pies (`0x99F490`):** el ASM de `game.ovl` PAL carga `lbu 0x2c(anim)` (el decompilado
+  mostraba `+0xb` por aritmética de puntero `int*`); con `anim+0x2c != 0` los pies vuelven a entrar en
+  el camino PS2. Verificado en CI `Emulador` de lluvia (run `50481143968`): los contadores internos
+  mostraron disparos de pies y balón y slots vivos dibujados durante el partido (p. ej. 377 vistos /
+  188 paridad / 103 con desplazamiento / 35 `bVar4` / 2 disparos en una ventana de 120 cuadros, y
+  ventanas con hasta 26 saltos; balón con impactos `0x99FC30`). El log temporal de diagnóstico se
+  retiró después.
+- **Nieve en coordenadas lógicas PS2:** `0x183F10`/`0x1845E0` trabajan en unidades lógicas
+  (caja 1600×900×1600, velocidades 2.5..8, viento empujado lejos de 0 con `wx_randf(3)`), y el
+  render PS2 `0x184200`/`0x1D3FF0` aplica el modo 2 (`x=-0.2x, y=0.2y, z=0.2z`). `snow_origin` usa
+  el ojo/adelante de cámara convertidos a lógicas (`-5*c.pos.x`, `5*c.pos.y/z`; `-fwd.x`) antes de
+  `ojo + 2200*adelante - (800,300,800)` y el tope `y<=-900`; el desplazamiento de paralaje
+  `(origen_viejo-origen_nuevo)*(0.3,0.6,0.3)` se hace en lógicas. Esto reproduce el movimiento
+  inverso al mover la cámara del video PS2 de referencia.
+- **Dibujo exacto de nieve:** cada copo es un quad texturado `0x2B01` con UV de `DAT_00397110`
+  (`u=0.9375..1`, `v=0..0.0625`; el índice impar voltea U), tamaño `(i&3)*2+12` lógico
+  (×0.2 en vista), color crudo `200` → GS `100` → `0xC8`, y `0x1843C0`/`0x1845E0` usan el RNG PS2
+  en el mismo orden (`y,x,z` al crear; `x,z` al reactivar). `weather_data.py` embebe la tira
+  superior `128x8` (`WX_TEX_2B01_TOP8_IDX`).
+- **Pruebas:** `tools/weather_test.c` valida caja lógica, textura/UV/color de los 42 quads de nieve,
+  y sigue PASS. CI `Emulador` de nieve (run `50481153839`) y lluvia (`50481143968`) en verde;
+  capturas de nieve muestran los copos texturados y el estadio nevado.

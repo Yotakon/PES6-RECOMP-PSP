@@ -153,9 +153,25 @@ static void test_snow(void) {
     camera cam; memset(&cam, 0, sizeof cam);
     cam.fwd[2] = 1.0f;
     W.seed = 0x2545F491u;
+    W.prng = 0x2545F491u;
     reset(&cam, 0, 0);
     for (int i = 0; i < FLAKES; i++) CHECK(W.delay[i] == 0, "copo activo desde el primer cuadro");
     CHECK(W.active == FLAKES, "42 activos al entrar");
+    for (int i = 0; i < FLAKES; i++) {
+        CHECK(W.flake[i][0] >= 0.0f && W.flake[i][0] < 1600.0f &&
+              W.flake[i][1] >= 0.0f && W.flake[i][1] < 900.0f &&
+              W.flake[i][2] >= 0.0f && W.flake[i][2] < 1600.0f, "copos en caja logica 1600x900");
+    }
+    cap_reset();
+    const float sview[12] = { 1,0,0, 0,1,0, 0,0,1, 0,0,0 };
+    snow_draw(sview);
+    CHECK(g_tex_w == 128 && g_tex_h == 8, "textura de nieve 0x2B01 tira superior 128x8");
+    CHECK(g_tex_px && g_wx_tex_top[0] == WX_TEX_2B01_PAL[WX_TEX_2B01_TOP8_IDX[0] & 15], "texels superiores 0x2B01");
+    CHECK(g_tex_n == FLAKES * 6, "42 copos = 42 quads texturados");
+    CHECK(NEAR(g_cap[0].u, 0.9375f, 1e-5) && NEAR(g_cap[0].v, 0.0f, 1e-5) &&
+          NEAR(g_cap[1].u, 1.0f, 1e-5) && NEAR(g_cap[2].v, 1.0f, 1e-5),
+          "UV 0x397110 de nieve (0.9375..1, 0..0.0625)");
+    CHECK(g_cap[0].rgba == 0xC8C8C8C8u, "color de nieve 200 -> GS 100 -> 0xC8");
     snow_step(&cam, FLAKES);
     CHECK(W.active == FLAKES, "42 activos tras un paso");
     reset(&cam, 1, 0);

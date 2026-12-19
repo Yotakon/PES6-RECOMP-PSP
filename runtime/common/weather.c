@@ -327,9 +327,6 @@ static void streak(mesh *m, const camera *c, const float *a, const float *b, flo
 }
 
 /* ---- salpicaduras (0x18E140 / 0x18DB60) ----------------------------------- */
-static struct { unsigned calls, spawns, ball_try, ball_hit, foot_seen, foot_par, foot_dist,
-                  foot_bvar, foot_prog, foot_rng, foot_special, draw_slots; } DBG;
-
 
 #define SPLASH_N 12
 typedef struct { float x, z, life, dx, dz, h[6]; } splash_slot;
@@ -395,7 +392,6 @@ static void splash_spawn(float scale, const float center[3], const float dir[3])
     int w = -1;
     for (int i = 0; i < SPLASH_N; i++) if (S[i].life <= 0.0f) { w = i; break; }
     if (w < 0) return;
-    DBG.spawns++;
     S[w].x = center[0];
     S[w].z = center[2];
     S[w].life = 1.0f;
@@ -610,18 +606,12 @@ static void splash_triggers(int steps) {
         return;
     }
     const uint32_t parity = P.parity & 1u;
-    DBG.calls++;
 
     /* 0x99FAF0: 0x2871c0(&cur live) y 0x592380 (previo) -> 0x99fc30(prev, cur). */
     float cur_ball[3];
     const int have_ball = wx_ball_pos(cur_ball);
     if (have_ball) {
-        if (P.ball_valid) {
-            const unsigned b0 = DBG.spawns;
-            DBG.ball_try++;
-            splash_ball(P.ball_prev, cur_ball);
-            if (DBG.spawns > b0) DBG.ball_hit++;
-        }
+        if (P.ball_valid) splash_ball(P.ball_prev, cur_ball);
         memcpy(P.ball_prev, cur_ball, sizeof P.ball_prev);
         P.ball_valid = 1;
     } else {
@@ -638,15 +628,12 @@ static void splash_triggers(int steps) {
         if (psp_read8(obj + 3) == 1) continue;
         const float cur[3] = { c->pos.x, c->pos.y, c->pos.z };
         if (!(cur[1] >= 0.0f)) continue;
-        DBG.foot_seen++;
         if ((parity) != ((uint32_t)i & 1u)) continue;
-        DBG.foot_par++;
         if (!P.pa_valid[i]) continue;
         const float prev[3] = { P.pa_prev[i][0], P.pa_prev[i][1], P.pa_prev[i][2] };
         const int dix = (int)(cur[0] - prev[0]);
         const int diz = (int)(cur[2] - prev[2]);
         if ((uint32_t)(dix * dix + diz * diz) == 0) continue;
-        DBG.foot_dist++;
         const uint32_t pb = psp_read32(anim + 4);
         if (!pb) continue;
         int bVar4 = 0;
@@ -663,15 +650,12 @@ static void splash_triggers(int steps) {
             }
         }
         if (bVar4) {
-            DBG.foot_bvar++;
             const int prog = (int)wx_anim_progress(anim, pb);
             int allowed = 1;
             if (prog < 0x2648 && 200 < prog)
                 allowed = (prog > 0x12bf && prog < 0x1451);
             if (!allowed) continue;
-            DBG.foot_prog++;
             if (wx_rand_int(100u) < 0x42u) {
-                DBG.foot_rng++;
                 const uint32_t a = (uint32_t)c->facing - 0x8000u;
                 const float center[3] = {
                     cur[0] + (float)wx_trig990(a, 32), 0.0f,
@@ -687,7 +671,6 @@ static void splash_triggers(int steps) {
                 const unsigned cat = (unsigned)psp_read8(pb + 0xd) >> 1;
                 if (cat == 3 || cat == 4) {
                     if (wx_anim_207d80(anim, pb2 << 1)) {
-                        DBG.foot_special++;
                         const int bi = psp_read8(anim + 0x2d) == 0 ? 0 : 1;
                         wx_pose cap; wx_pose_read(i, &cap);
                         if (cap.mask & (bi ? 4u : 2u)) {
@@ -699,7 +682,6 @@ static void splash_triggers(int steps) {
                     }
                 } else if (cat == 10 || cat == 5) {
                     if (wx_anim_207d80(anim, pb2 << 1)) {
-                        DBG.foot_special++;
                         const float center[3] = { cur[0], 0.0f, cur[2] };
                         const float dir[3] = { prev[0] - cur[0], prev[1] - cur[1], prev[2] - cur[2] };
                         float unit[3]; wx_norm3(unit, dir);
@@ -866,7 +848,6 @@ static void splash_draw(void) {
     wx_buf_begin(g_wx_tex2b, WX_TEX2B_W, WX_TEX2B_H);
     for (int i = 0; i < SPLASH_N; i++) {
         if (!(S[i].life > 0.0f)) continue;
-        DBG.draw_slots++;
         const float life = S[i].life;
         const float grow = (1.4f - life * life) * 1.7f;
         const int fVar7 = (int)(life * 230.0f);
@@ -1043,17 +1024,6 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
     if (kind == RAIN) splash_draw();
     if (kind == SNOW) snow_draw(view);
     if (match && winter) vaho_draw(view);
-    static int dbg_log = -1;
-    if (dbg_log < 0) dbg_log = getenv("PES6_WEATHER") != NULL;
-    static uint32_t dbg_vb;
-    if (dbg_log && kind == RAIN && vblank - dbg_vb >= 120) {
-        dbg_vb = vblank;
-        fprintf(stderr, "[weather] rain dbg calls=%u spawns=%u ball=%u/%u foot seen/par/dist/bvar/prog/rng=%u/%u/%u/%u/%u/%u spec=%u draw=%u live=%u\n",
-                DBG.calls, DBG.spawns, DBG.ball_hit, DBG.ball_try, DBG.foot_seen, DBG.foot_par,
-                DBG.foot_dist, DBG.foot_bvar, DBG.foot_prog, DBG.foot_rng, DBG.foot_special,
-                DBG.draw_slots, (unsigned)(DBG.spawns ? 1 : 0));
-        memset(&DBG, 0, sizeof DBG);
-    }
     return m.n;
 }
 
