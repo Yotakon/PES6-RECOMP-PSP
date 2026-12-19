@@ -809,3 +809,27 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   (todas PASS simple); las normales miran hacia fuera (cara dot medio +225.9, 85 % +; ojos
   +75.7; boca +22.2; eyeline +38.5). Solo cambian assets: la APK 1.1.45-beta instalada ya
   los usa; no hace falta recompilar.
+
+### Un archivo de cara con todas las piezas: `assets/faces/<id>.p6m` P6M FULL (19/12/2026)
+
+- **Formato:** `p6m_a_runtime.py --pack CARA.p6m` (admite `cara`/`pelo` opcionales y
+  `--pack` sin salidas separadas) fusiona las piezas en un P6M FULL de una cara: una
+  sección por pieza, material con el nombre de la pieza, textura embebida y parámetros
+  de alfa/blend propios, y los 15 gestos `gesture_*` con índices globales. Prueba real
+  Valderrama: 6520 v / 9242 tri / 6 secciones / 6 materiales / 6 texturas / 15 morphs,
+  `p6m validate --profile full` PASS.
+- **Cargador (`runtime/common/mesh.c`):** en `assets/faces`, un P6M con varios materiales
+  de pieza (`cara`, `pelo`, `boca`, `ojos`, `eyeline`, `pestanas`, `oclusion`) se carga
+  con `add_face_pack`/`fill_pieza_pack`: cada pieza se compacta, se le asignan sus
+  banderas (`is_hair`/`is_mouth`/`is_eyes`/`is_eyeline`/`is_eyelash`/`is_eyeoccl`), su
+  `atest_ref`/`blend`, su textura embebida y sus morphs filtrados a sus vértices; luego se
+  enlaza en los punteros de la cara base. Las carpetas `hair/mouth/eyes/...` se siguen
+  aceptando para caras antiguas; si la cara base ya trae pieza del pack no se sobrescribe.
+  Log: `[mesh] <ruta>: pack de cara id <id> (<nv> v/<nt> t; piezas encadenadas)`.
+- **Host y assets:** `tmp/testroot_pack` con solo `assets/faces/1475.p6m` (pack): cara
+  1899/3566 morph max 117.71 atest 128, pelo 3672/4182 atest 64, boca 325/530 max 65.54,
+  ojos 386/736, eyeline 104/124 max 37.84, pestañas 134/104 atest 32 max 37.84, oclusión
+  NULL; `pes6_mesh_for_player(1475)` enlaza las 6 piezas al mismo archivo. El pack final
+  (10 883 680 B) sustituye a los 6 archivos sueltos en
+  `/storage/emulated/0/PES6Recomp/assets/faces/1475.p6m` y se borran los de las carpetas
+  de piezas. El cambio de `mesh.c` exige APK nueva.

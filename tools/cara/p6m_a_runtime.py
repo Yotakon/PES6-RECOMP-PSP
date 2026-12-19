@@ -36,6 +36,11 @@ Uso tipico:
       --boca tmp/boca.p6m --ojos tmp/ojos.p6m --eyeline tmp/eyeline.p6m \
       --pestanas tmp/pestanas.p6m --oclusion tmp/oclusion.p6m
   # cada salida va a <raiz>/assets/<faces|hair|mouth|eyes|eyeline|eyelash|eyeocclusion>/<id>.p6m
+
+  # Un solo archivo por cara con todas las piezas (P6M FULL multi-material):
+  python3 tools/cara/p6m_a_runtime.py tmp/val_cabeza.p6m --pack tmp/1475.p6m
+  # va a <raiz>/assets/faces/<id>.p6m; el runtime separa las piezas por nombre de material
+  # (cara, pelo, boca, ojos, eyeline, pestanas, oclusion) y las enlaza como antes.
 """
 import argparse
 import os
@@ -68,8 +73,9 @@ def convierte_cara_a_espacio_juego(B, bind_y):
     return np.c_[x, y, z]
 
 
-def exporta_p6m(m, nombre, salida, node, source, bind_y):
-    """Extrae las secciones de un material del P6M de entrada y escribe un P6M simple."""
+def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=False):
+    """Extrae las secciones de un material del P6M de entrada y escribe un P6M simple.
+    Si salida es None solo devuelve el modelo (para empaquetarlo)."""
     mats = m.get("materials", [])
     secs = m.get("sections", [])
     nv_in = len(m["vertices"])
@@ -162,13 +168,76 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y):
                                                first_index=0, index_count=int(I.size))],
                  materials=mats_out, textures=tex_out, bones=[], anims=[], morphs=morphs_out,
                  profile=P6M.PROFILE_SIMPLE, source="%s:%s" % (source, nombre))
+    if salida:
+        blob = P6M.write_p6m(salida, model)
+        print("%s: %d vertices, %d triangulos, 1 material (%s), %d textura(s) %s, %d morph(s), %d B" % (
+            salida, len(P), len(I), mat["name"], len(tex_out),
+            ("%dx%d" % (tex_out[0]["w"], tex_out[0]["h"])) if tex_out else "(sin textura)",
+            len(morphs_out), len(blob)))
+        print("  bbox cara-juego: x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % (
+            P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max(), P[:, 2].min(), P[:, 2].max()))
+    elif not callar_si_no_salida:
+        print("  pieza %s: %d vertices, %d triangulos, %d morph(s)" % (
+            nombre, len(P), len(I), len(morphs_out)))
+    return model
+
+
+def empaqueta_cara(piezas, salida, source):
+    """Une los P6M simples de las piezas de una cara en un unico P6M FULL multi-material.
+
+    Cada pieza conserva su seccion (node/cat), material (nombre y textura embebida) y
+    parametros (atest/blend); los morphs gesture_* se fusionan con los indices de vertice
+    desplazados. El runtime reconoce las piezas por el nombre del material.
+    """
+    verts, idxs, secs, mats, texs = [], [], [], [], []
+    morfs, orden_m, resumen = {}, [], []
+    for nombre, mp in piezas:
+        bv, bi = len(verts), len(idxs)
+        verts.extend(mp.get("vertices", []))
+        idxs.extend(int(x) + bv for x in mp.get("indices", []))
+        mp_mats = mp.get("materials", [])
+        mat = dict(mp_mats[0]) if mp_mats else P6M.mat_default(nombre)
+        mat["name"] = str(mat.get("name", nombre))
+        tmap = {}
+        for j, t in enumerate(mp.get("textures", [])):
+            tmap[j] = len(texs)
+            texs.append(dict(w=int(t["w"]), h=int(t["h"]), rgba=bytes(t["rgba"])))
+        ti = int(mat.get("tex", -1))
+        mat["tex"] = tmap.get(ti, -1)
+        mi = len(mats)
+        mats.append(mat)
+        for s in mp.get("sections", []):
+            s2 = dict(s)
+            s2["first_index"] = bi + int(s.get("first_index", 0))
+            s2["mat"] = mi
+            secs.append(s2)
+        for c in mp.get("morphs", []):
+            cn = str(c.get("name", ""))
+            dst = morfs.get(cn)
+            if dst is None:
+                dst = dict(name=cn, count=0, flags=int(c.get("flags", P6M.MORPH_POS)),
+                           weight=0.0, vidx=[], dv=[])
+                morfs[cn] = dst
+                orden_m.append(cn)
+            n = int(c.get("count", 0))
+            vi = c.get("vidx", []) or []
+            dv = c.get("dv", []) or []
+            if len(vi) < n or len(dv) < 3 * n:
+                continue
+            dst["vidx"].extend(bv + int(v) for v in vi[:n])
+            dst["dv"].extend(float(dv[3 * k + a]) for k in range(n) for a in range(3))
+            dst["count"] += n
+        resumen.append((nombre, len(mp.get("vertices", [])), len(mp.get("indices", [])) // 3,
+                        mat.get("name", nombre)))
+    model = dict(vertices=verts, indices=idxs, sections=secs, materials=mats, textures=texs,
+                 bones=[], anims=[], morphs=[morfs[n] for n in orden_m], part=[0, 0, 0],
+                 profile=P6M.PROFILE_FULL, source="%s:pack" % source)
     blob = P6M.write_p6m(salida, model)
-    print("%s: %d vertices, %d triangulos, 1 material (%s), %d textura(s) %s, %d morph(s), %d B" % (
-        salida, len(P), len(I), mat["name"], len(tex_out),
-        ("%dx%d" % (tex_out[0]["w"], tex_out[0]["h"])) if tex_out else "(sin textura)",
-        len(morphs_out), len(blob)))
-    print("  bbox cara-juego: x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % (
-        P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max(), P[:, 2].min(), P[:, 2].max()))
+    print("%s: pack de cara, %d vertices, %d triangulos, %d piezas (%s), %d material(es), "
+          "%d textura(s), %d morph(s), %d B" % (
+              salida, len(verts), len(idxs) // 3, len(piezas),
+              ", ".join("%s %dv/%dt" % (nm, nv, nt) for nm, nv, nt, _ in resumen),
+              len(mats), len(texs), len(orden_m), len(blob)))
     return model
 
 
@@ -176,8 +245,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("entrada", help="P6M de cabeza en espacio del cuerpo (fmdl_cabeza/pes2021_a_p6m)")
-    ap.add_argument("cara", help="salida P6M de cara (piel) para faces/")
-    ap.add_argument("pelo", help="salida P6M de pelo para hair/")
+    ap.add_argument("cara", nargs="?", help="salida P6M de cara (piel) para faces/ (opcional con --pack)")
+    ap.add_argument("pelo", nargs="?", help="salida P6M de pelo para hair/ (opcional con --pack)")
+    ap.add_argument("--pack", help="salida P6M FULL unico con todas las piezas de la cara (cara, "
+                                  "pelo, boca, ojos, eyeline, pestanas, oclusion) para faces/")
     ap.add_argument("--bind-y", type=float, default=BIND_Y_DEF,
                     help="traslacion Y del hueso de la cabeza t1_16 en el cuerpo (por defecto %.3f)" % BIND_Y_DEF)
     ap.add_argument("--boca", help="salida P6M de dientes/boca interior (si hay material oral)")
@@ -187,6 +258,8 @@ def main():
     ap.add_argument("--oclusion", help="salida P6M de oclusion del ojo (material oclusion)")
     ap.add_argument("--sin-pelo", action="store_true", help="no escribir el P6M de pelo")
     a = ap.parse_args()
+    if not a.pack and not a.cara and not a.pelo:
+        ap.error("indica al menos una salida (cara/pelo) o --pack SALIDA.p6m")
     m = P6M.read_p6m_file(a.entrada)
     otros = []
     for x in m.get("materials", []):
@@ -203,29 +276,34 @@ def main():
         print("aviso: se omiten las piezas de un solo material no soportadas por el runtime: %s" %
               ", ".join(otros), file=sys.stderr)
     src = str(m.get("source", os.path.basename(a.entrada)))
-    if exporta_p6m(m, "cara", a.cara, 0x9001, src, a.bind_y) is None:
-        sys.exit("no encuentro secciones de piel (material cara/piel) en %s" % a.entrada)
-    if a.boca:
-        if exporta_p6m(m, "boca", a.boca, 0x9006, src, a.bind_y) is None:
-            sys.exit("no encuentro secciones de boca/oral (material oral) en %s" % a.entrada)
-    elif any(str(x.get("name", "")).lower() in ("oral", "boca", "teeth") for x in m.get("materials", [])):
-        print("aviso: la entrada trae material oral; pasa --boca SALIDA.p6m para escribir los dientes",
-              file=sys.stderr)
-    if a.ojos:
-        if exporta_p6m(m, "ojos", a.ojos, 0x9007, src, a.bind_y) is None:
-            sys.exit("no encuentro secciones de ojos (material ojos/eye) en %s" % a.entrada)
-    elif any(str(x.get("name", "")).lower() in ("ojos", "eyes", "eye") for x in m.get("materials", [])):
-        print("aviso: la entrada trae material ojos; pasa --ojos SALIDA.p6m", file=sys.stderr)
-    for opt, clave, nodo, etq in (("eyeline", "eyeline", 0x9004, "eyeline"),
-                                   ("pestanas", "pestanas", 0x9003, "pestañas"),
-                                   ("oclusion", "oclusion", 0x9005, "oclusion")):
-        salida = getattr(a, opt)
-        if salida:
-            if exporta_p6m(m, clave, salida, nodo, src, a.bind_y) is None:
-                sys.exit("no encuentro secciones de %s (material %s) en %s" % (
-                    etq, clave, a.entrada))
-    if not a.sin_pelo and exporta_p6m(m, "pelo", a.pelo, 0x9002, src, a.bind_y) is None:
-        print("aviso: no hay secciones de pelo en %s" % a.entrada, file=sys.stderr)
+    piezas = []
+
+    def pieza(clave, salida, nodo, etq, exigir_si_salida=True, omitir=False):
+        if omitir or (not salida and not a.pack):
+            return
+        res = exporta_p6m(m, clave, salida, nodo, src, a.bind_y,
+                          callar_si_no_salida=(not salida))
+        if res is None:
+            if salida and exigir_si_salida:
+                sys.exit("no encuentro secciones de %s (material %s) en %s" % (etq, clave, a.entrada))
+            if salida and not exigir_si_salida:
+                print("aviso: no hay secciones de %s en %s" % (etq, a.entrada), file=sys.stderr)
+            return
+        if a.pack:
+            piezas.append((clave, res))
+
+    pieza("cara", a.cara, 0x9001, "piel/cara")
+    if not a.sin_pelo:
+        pieza("pelo", a.pelo, 0x9002, "pelo", exigir_si_salida=False)
+    pieza("boca", a.boca, 0x9006, "boca/oral")
+    pieza("ojos", a.ojos, 0x9007, "ojos")
+    pieza("eyeline", a.eyeline, 0x9004, "eyeline")
+    pieza("pestanas", a.pestanas, 0x9003, "pestañas")
+    pieza("oclusion", a.oclusion, 0x9005, "oclusion")
+    if a.pack:
+        if not piezas or all(nm != "cara" for nm, _ in piezas):
+            sys.exit("no encuentro secciones de piel (material cara/piel) para el pack")
+        empaqueta_cara(piezas, a.pack, src)
 
 
 if __name__ == "__main__":

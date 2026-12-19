@@ -66,6 +66,22 @@ static uint32_t *texture_cap(uint32_t *px, int tw, int th, int *w, int *h) {
     return sm;
 }
 
+static void carga_textura_p6m(const p6m_model *pm, int ti, pes6_mesh *m) {
+    if (ti >= 0 && (uint32_t)ti < pm->ntex && pm->tex[ti].data && pm->tex[ti].w > 0 && pm->tex[ti].h > 0) {
+        const p6m_tex *t = &pm->tex[ti];
+        int tw = t->w, th = t->h;
+        uint32_t *px = malloc((size_t)tw * th * sizeof *px);
+        if (px) {
+            const uint8_t *q = t->data;
+            for (int i = 0; i < tw * th; i++) {
+                const uint8_t *c = q + (size_t)i * 4;     /* P6M TEX RGBA8 lineal */
+                px[i] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24;
+            }
+            m->tex_px = texture_cap(px, tw, th, &m->tex_w, &m->tex_h);
+        }
+    }
+}
+
 /* P6M nativo: GEOM -> v[8] (x,y,z,u,v,nx,ny,nz), TEX del material -> tex_px, MORPH -> 15 gestos. */
 static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
     if (!pm->nv || !pm->nt || !pm->idx || !pm->pos || !pm->nrm || !pm->uv) return -1;
@@ -176,21 +192,177 @@ void pes6_mesh_free(pes6_mesh *m) {
     memset(m, 0, sizeof *m);
 }
 
-static void add(const char *path) {
+static int lista_agrega(pes6_mesh m) {
     if (L.n == L.cap) {
         int cap = L.cap ? L.cap * 2 : 8;
         pes6_mesh *p = realloc(L.m, (size_t)cap * sizeof *p);
-        if (!p) return;
+        if (!p) return -1;
         L.m = p;
         L.cap = cap;
     }
+    L.m[L.n++] = m;
+    return 0;
+}
+
+static void add(const char *path) {
     pes6_mesh m;
     if (pes6_mesh_load(path, &m) != 0) {
         fprintf(stderr, "[mesh] %s: no es P6M/P6M1 valido\n", path);
         return;
     }
-    L.m[L.n++] = m;
+    if (lista_agrega(m) != 0) { pes6_mesh_free(&m); return; }
     fprintf(stderr, "[mesh] %s: %u vertices, %u triangulos, id %d\n", path, m.nv, m.nt, m.id);
+}
+
+/* ---- P6M de cara empaquetado en un unico archivo (multi-material) ------------------------- */
+enum { PK_CARA = 0, PK_PELO, PK_BOCA, PK_OJOS, PK_EYELINE, PK_PESTANAS, PK_OCLUSION, PK_N };
+
+static int pieza_de_material(const char *name) {
+    if (!strcasecmp(name, "cara") || !strcasecmp(name, "piel")) return PK_CARA;
+    if (!strcasecmp(name, "pelo") || !strcasecmp(name, "hair")) return PK_PELO;
+    if (!strcasecmp(name, "boca") || !strcasecmp(name, "oral")) return PK_BOCA;
+    if (!strcasecmp(name, "ojos") || !strcasecmp(name, "eyes") || !strcasecmp(name, "eye")) return PK_OJOS;
+    if (!strcasecmp(name, "eyeline") || !strcasecmp(name, "eyeline_sg")) return PK_EYELINE;
+    if (!strcasecmp(name, "pestanas") || !strcasecmp(name, "eyelash") || !strcasecmp(name, "eyelashes"))
+        return PK_PESTANAS;
+    if (!strcasecmp(name, "oclusion") || !strcasecmp(name, "occlusion") ||
+        !strcasecmp(name, "eyeocclusion")) return PK_OCLUSION;
+    return -1;
+}
+
+static int es_pack_cara(const p6m_model *pm) {
+    if (pm->nmats < 2) return 0;
+    int seen[PK_N] = { 0 }, kinds = 0;
+    for (uint32_t i = 0; i < pm->nmats; i++) {
+        const int k = pieza_de_material(pm->mats[i].name);
+        if (k >= 0 && !seen[k]) { seen[k] = 1; kinds++; }
+    }
+    return kinds >= 2 && seen[PK_CARA];
+}
+
+static int id_de_path(const char *path) {
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char *end = NULL;
+    const long id = strtol(base, &end, 10);
+    return end && *end == '.' ? (int)id : -1;
+}
+
+/* Extrae una pieza (por nombre de material) del P6M empaquetado, compactando sus vertices y
+ * filtrando los morphs gesture_* a esa pieza. */
+static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
+                           const char *path, int id) {
+    if (!pm->nv || !pm->nt || !pm->idx || !pm->pos || !pm->nrm || !pm->uv) return -1;
+    uint32_t *vmap = malloc((size_t)pm->nv * sizeof *vmap);
+    if (!vmap) return -1;
+    for (uint32_t i = 0; i < pm->nv; i++) vmap[i] = 0xFFFFFFFFu;
+    uint32_t nv = 0, nidx = 0, mat_sel = 0xFFFFFFFFu;
+    for (uint32_t s = 0; s < pm->nsec; s++) {
+        const uint32_t mi = pm->sec[s].mat;
+        if (mi >= pm->nmats || pieza_de_material(pm->mats[mi].name) != kind) continue;
+        if (mat_sel == 0xFFFFFFFFu) mat_sel = mi;
+        uint32_t a = pm->sec[s].first_index, n = pm->sec[s].index_count;
+        if (a > pm->nt * 3u) continue;
+        if (a + n > pm->nt * 3u) n = pm->nt * 3u - a;
+        for (uint32_t k = 0; k < n; k++) {
+            const uint32_t v = pm->idx[a + k];
+            if (v >= pm->nv) { free(vmap); return -1; }
+            if (vmap[v] == 0xFFFFFFFFu) vmap[v] = nv++;
+        }
+        nidx += n;
+    }
+    if (!nv || !nidx || mat_sel == 0xFFFFFFFFu) { free(vmap); return -1; }
+    m->v = malloc((size_t)nv * 8 * sizeof(float));
+    m->idx = malloc((size_t)nidx * sizeof(uint32_t));
+    if (!m->v || !m->idx) { free(vmap); free(m->v); free(m->idx); m->v = NULL; m->idx = NULL; return -1; }
+    for (uint32_t i = 0; i < pm->nv; i++) if (vmap[i] != 0xFFFFFFFFu) {
+        float *o = m->v + (size_t)vmap[i] * 8;
+        o[0] = pm->pos[3*i]; o[1] = pm->pos[3*i+1]; o[2] = pm->pos[3*i+2];
+        o[3] = pm->uv[2*i]; o[4] = pm->uv[2*i+1];
+        o[5] = pm->nrm[3*i]; o[6] = pm->nrm[3*i+1]; o[7] = pm->nrm[3*i+2];
+    }
+    uint32_t out = 0;
+    for (uint32_t s = 0; s < pm->nsec; s++) {
+        const uint32_t mi = pm->sec[s].mat;
+        if (mi >= pm->nmats || pieza_de_material(pm->mats[mi].name) != kind) continue;
+        uint32_t a = pm->sec[s].first_index, n = pm->sec[s].index_count;
+        if (a > pm->nt * 3u) continue;
+        if (a + n > pm->nt * 3u) n = pm->nt * 3u - a;
+        for (uint32_t k = 0; k < n; k++) m->idx[out++] = vmap[pm->idx[a + k]];
+    }
+    m->nv = nv; m->nt = nidx / 3u;
+    m->atest_ref = (int)pm->mats[mat_sel].atest_ref;
+    m->blend = (int)pm->mats[mat_sel].blend;
+    carga_textura_p6m(pm, pm->mats[mat_sel].tex, m);
+    if (pm->nmorph && pm->morph) {
+        m->morph = calloc((size_t)PES6_MORPHS * nv * 3, sizeof(float));
+        if (m->morph) {
+            for (uint32_t i = 0; i < pm->nmorph && i < 64; i++) {
+                const p6m_morph_chan *c = &pm->morph[i];
+                int g = (int)i;
+                if (!strncmp(c->name, "gesture_", 8)) g = atoi(c->name + 8);
+                if (g < 0 || g >= PES6_MORPHS || !c->dv || !c->vidx) continue;
+                for (uint32_t k = 0; k < c->count; k++) {
+                    const uint32_t v = c->vidx[k];
+                    if (v >= pm->nv || vmap[v] == 0xFFFFFFFFu) continue;
+                    memcpy(m->morph + ((size_t)g * nv + vmap[v]) * 3, c->dv + (size_t)k * 3, 12);
+                }
+            }
+        }
+    }
+    m->id = id;
+    snprintf(m->path, sizeof m->path, "%s", path);
+    free(vmap);
+    return 0;
+}
+
+/* Carga un P6M de cara con varias piezas (materiales cara/pelo/boca/ojos/eyeline/pestanas/oclusion)
+ * como una cara base con sus piezas enlazadas, igual que el reparto en carpetas separadas. */
+static int add_face_pack(const char *path) {
+    p6m_model pm;
+    char err[128] = "";
+    if (p6m_import_file(path, &pm, err, sizeof err) != 0) return 0;
+    if (!es_pack_cara(&pm)) { p6m_model_free(&pm); return 0; }
+    const int id = id_de_path(path);
+    pes6_mesh base;
+    memset(&base, 0, sizeof base);
+    base.id = -1;
+    if (fill_pieza_pack(&pm, PK_CARA, &base, path, id) != 0) {
+        p6m_model_free(&pm);
+        return 0;
+    }
+    pes6_mesh *sub[PK_N] = { 0 };
+    for (int k = 1; k < PK_N; k++) {
+        int has = 0;
+        for (uint32_t s = 0; s < pm.nsec && !has; s++) {
+            const uint32_t mi = pm.sec[s].mat;
+            if (mi < pm.nmats && pieza_de_material(pm.mats[mi].name) == k) has = 1;
+        }
+        if (!has) continue;
+        pes6_mesh *p = calloc(1, sizeof *p);
+        if (!p || fill_pieza_pack(&pm, k, p, path, id) != 0) { free(p); continue; }
+        if (k == PK_PELO) { p->is_hair = 1; p->alpha = 1; }
+        else if (k == PK_BOCA) p->is_mouth = 1;
+        else if (k == PK_OJOS) p->is_eyes = 1;
+        else if (k == PK_EYELINE) p->is_eyeline = 1;
+        else if (k == PK_PESTANAS) p->is_eyelash = 1;
+        else if (k == PK_OCLUSION) p->is_eyeoccl = 1;
+        sub[k] = p;
+    }
+    base.hair = sub[PK_PELO];
+    base.mouth = sub[PK_BOCA];
+    base.eyes = sub[PK_OJOS];
+    base.eyeline = sub[PK_EYELINE];
+    base.eyelash = sub[PK_PESTANAS];
+    base.eyeoccl = sub[PK_OCLUSION];
+    p6m_model_free(&pm);
+    if (lista_agrega(base) != 0) {
+        for (int k = 1; k < PK_N; k++) if (sub[k]) { pes6_mesh_free(sub[k]); free(sub[k]); }
+        return 0;
+    }
+    fprintf(stderr, "[mesh] %s: pack de cara id %d (%u v/%u t; piezas encadenadas)\n",
+            path, id, base.nv, base.nt);
+    return 1;
 }
 
 /* faces/map.txt: <id jugador>,"<archivo>" (el mismo de Kitserver; toda la info va ahi).
@@ -297,6 +469,7 @@ static int scan_native_dir(const char *dir, int kind) {
         }
         char path[700];
         snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (kind == 0 && add_face_pack(path)) continue;
         add(path);
     }
     closedir(d);
@@ -337,7 +510,7 @@ int pes6_mesh_scan_native(const char *root) {
     for (int i = 0; i < L.n; i++) {
         if (L.m[i].is_mouth && L.m[i].id >= 0) {
             for (int j = 0; j < L.n; j++)
-                if (es_cara_base(&L.m[j]) && L.m[j].id == L.m[i].id
+                if (es_cara_base(&L.m[j]) && !L.m[j].mouth && L.m[j].id == L.m[i].id
                     && same_root(L.m[j].path, "/faces/", L.m[i].path, "/mouth/")) {
                     L.m[j].mouth = &L.m[i];
                     fprintf(stderr, "[mesh] boca %s -> %s\n", L.m[i].path, L.m[j].path);
@@ -345,7 +518,7 @@ int pes6_mesh_scan_native(const char *root) {
         }
         if (L.m[i].is_eyes && L.m[i].id >= 0) {
             for (int j = 0; j < L.n; j++)
-                if (es_cara_base(&L.m[j]) && L.m[j].id == L.m[i].id
+                if (es_cara_base(&L.m[j]) && !L.m[j].eyes && L.m[j].id == L.m[i].id
                     && same_root(L.m[j].path, "/faces/", L.m[i].path, "/eyes/")) {
                     L.m[j].eyes = &L.m[i];
                     fprintf(stderr, "[mesh] ojos %s -> %s\n", L.m[i].path, L.m[j].path);
@@ -353,7 +526,7 @@ int pes6_mesh_scan_native(const char *root) {
         }
         if (L.m[i].is_eyeline && L.m[i].id >= 0) {
             for (int j = 0; j < L.n; j++)
-                if (es_cara_base(&L.m[j]) && L.m[j].id == L.m[i].id
+                if (es_cara_base(&L.m[j]) && !L.m[j].eyeline && L.m[j].id == L.m[i].id
                     && same_root(L.m[j].path, "/faces/", L.m[i].path, "/eyeline/")) {
                     L.m[j].eyeline = &L.m[i];
                     fprintf(stderr, "[mesh] eyeline %s -> %s\n", L.m[i].path, L.m[j].path);
@@ -361,7 +534,7 @@ int pes6_mesh_scan_native(const char *root) {
         }
         if (L.m[i].is_eyelash && L.m[i].id >= 0) {
             for (int j = 0; j < L.n; j++)
-                if (es_cara_base(&L.m[j]) && L.m[j].id == L.m[i].id
+                if (es_cara_base(&L.m[j]) && !L.m[j].eyelash && L.m[j].id == L.m[i].id
                     && same_root(L.m[j].path, "/faces/", L.m[i].path, "/eyelash/")) {
                     L.m[j].eyelash = &L.m[i];
                     fprintf(stderr, "[mesh] pestañas %s -> %s\n", L.m[i].path, L.m[j].path);
@@ -369,7 +542,7 @@ int pes6_mesh_scan_native(const char *root) {
         }
         if (L.m[i].is_eyeoccl && L.m[i].id >= 0) {
             for (int j = 0; j < L.n; j++)
-                if (es_cara_base(&L.m[j]) && L.m[j].id == L.m[i].id
+                if (es_cara_base(&L.m[j]) && !L.m[j].eyeoccl && L.m[j].id == L.m[i].id
                     && same_root(L.m[j].path, "/faces/", L.m[i].path, "/eyeocclusion/")) {
                     L.m[j].eyeoccl = &L.m[i];
                     fprintf(stderr, "[mesh] oclusion %s -> %s\n", L.m[i].path, L.m[j].path);
@@ -412,7 +585,7 @@ int pes6_mesh_scan(const char *mods) {
         char base[600];
         snprintf(base, sizeof base, "%.*s%s", (int)(pl - el - 5), L.m[i].path, ext);
         for (int j = 0; j < L.n; j++)
-            if (!strcmp(L.m[j].path, base)) {
+            if (!strcmp(L.m[j].path, base) && !L.m[j].hair) {
                 L.m[j].hair = &L.m[i];
                 L.m[i].id = -1;                  /* el pelo no se busca por jugador */
                 fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
@@ -423,7 +596,7 @@ int pes6_mesh_scan(const char *mods) {
     for (int i = 0; i < L.n; i++) {
         if (!L.m[i].is_hair || L.m[i].id < 0) continue;
         for (int j = 0; j < L.n; j++)
-            if (es_cara_base(&L.m[j]) && L.m[j].id == L.m[i].id
+            if (es_cara_base(&L.m[j]) && !L.m[j].hair && L.m[j].id == L.m[i].id
                 && same_root(L.m[j].path, "/faces/", L.m[i].path, "/hair/")) {
                 L.m[j].hair = &L.m[i];
                 fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);

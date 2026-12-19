@@ -1210,3 +1210,24 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   la malla/UV/textura: solo se reescriben los P6M de `assets/` (cara, pelo, boca, ojos,
   eyeline, pestañas), todos PASS simple. La APK 1.1.45-beta del run 50442817587 ya los carga;
   no hace falta APK nueva.
+
+## Un solo P6M por cara con todas las piezas (19/12/2026)
+
+- **Empaquetado:** `p6m_a_runtime.py --pack SALIDA.p6m` une cara, pelo, boca, ojos, eyeline,
+  pestañas y (si existe) oclusión en un único **P6M FULL** con 6 secciones/materiales
+  (`cara` 0x9001, `pelo` 0x9002, `boca` 0x9006, `ojos` 0x9007, `eyeline` 0x9004,
+  `pestanas` 0x9003, `oclusion` 0x9005), 6 texturas embebidas y 15 canales `gesture_*`
+  fusionados con los índices de vértice desplazados. Cada material conserva su
+  `atest/atest_func/atest_ref/atest_mask/blend`. Para Valderrama:
+  `tmp/valderrama_face_pack.p6m` 6520 v / 9242 tri, 6 mat, 6 tex, 15 morphs, PASS full;
+  pasa a ser el único archivo `assets/faces/1475.p6m` (se borran los 6 P6M de
+  `hair/mouth/eyes/eyeline/eyelash`).
+- **Runtime:** `mesh.c` reconoce un P6M de cara multi-material (`es_pack_cara`) en
+  `assets/faces/<id>.p6m`; `fill_pieza_pack` extrae/compacta cada pieza por nombre de
+  material, filtra sus morphs `gesture_*` y conserva su textura y flags, y `add_face_pack`
+  enlaza las piezas en la cadena `hair/mouth/eyes/eyeline/eyelash/eyeoccl` de la cara base.
+  El reparto antiguo por carpetas sigue funcionando; si hay pack, sus punteros no se
+  sobrescriben (guardas `!mouth/eyes/...`). Prueba host con solo el pack en
+  `assets/faces/1475.p6m`: 1 malla base con cara 1899/3566 (morph max 117.71), pelo
+  3672/4182 (atest 64), boca 325/530 (65.54), ojos 386/736, eyeline 104/124 (37.84),
+  pestañas 134/104 (atest 32, 37.84) y oclusión NULL. Cambio de runtime: requiere APK nueva.
