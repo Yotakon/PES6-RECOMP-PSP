@@ -19,8 +19,9 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     piel alineado al aro del cuerpo PS2; `--sin-corte` deja la pieza 0 completa (modo
     unificado antiguo);
   - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, con bajada --down 8 por
-    defecto (--down 12/16 disponibles) y escala horizontal 0.94 (ox=1.0, oz=5.0) para el
-    corte al cuello;
+    defecto (--down 12/16 disponibles) y escala horizontal 0.94 (ox=1.0, oz=1.0: cara
+    adelantada para que el corte al cuello quede al mismo nivel que el aro del cuerpo sin
+    estirarlo);
   - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (textura
     eye_occlusion_alp.ftex del mod y face_eyelash_alp.ftex de dt00, DXT5 512x256, via
     --pestanas-ftex/--pestanas-png; sin atlas procedural ni desplazamiento de pestañas);
@@ -125,6 +126,10 @@ def main():
     ap.add_argument("--corte-y", type=float, help="corte horizontal y>=Y en vez de la curva de Nico")
     ap.add_argument("--sin-corte", action="store_true",
                     help="no recortar: pieza 0 completa (cuello/pecho PES 2021, modo unificado antiguo)")
+    ap.add_argument("--sin-ajuste-cuello", action="store_true",
+                    help="compatibilidad: el ajuste al aro ya no se aplica por defecto")
+    ap.add_argument("--ajuste-cuello", action="store_true",
+                    help="legado: estirar el borde del corte hasta el aro (no recomendado)")
     ap.add_argument("--corte-nico", action="store_true",
                     help="compatibilidad: el corte por curva de Nico ya es el modo por defecto")
     ap.add_argument("--corte-pelo", action="store_true", help="recortar tambien el pelo")
@@ -235,8 +240,9 @@ def main():
                          ("--offset", a.offset), ("--hueso", a.hueso)):
             if val is not None:
                 argv += [opt, str(val)]
-        for flag in ("--sin-corte", "--corte-nico", "--corte-pelo", "--sin-pelo", "--sin-cuello",
-                     "--sin-detalles", "--sin-pestanas", "--sin-eyeline", "--sin-oclusion"):
+        for flag in ("--sin-corte", "--corte-nico", "--sin-ajuste-cuello", "--ajuste-cuello",
+                     "--corte-pelo", "--sin-pelo", "--sin-cuello", "--sin-detalles",
+                     "--sin-pestanas", "--sin-eyeline", "--sin-oclusion"):
             if getattr(a, flag[2:].replace("-", "_")):
                 argv.append(flag)
         sys.argv = argv

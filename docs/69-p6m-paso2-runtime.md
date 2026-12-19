@@ -680,3 +680,19 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   (cara nueva 4 542 880 B, coords con sxz 0.94) y previa
   `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`. Sin cambios de runtime: la
   APK del run 50432463300 carga los assets nuevos tal cual.
+
+### Cuello frontal sin estirar: cara adelantada, sin ajuste radial (18/12/2026)
+
+- El ajuste `alinea_cuello_al_aro` estiraba los vertices del borde frontal (hasta 4.59 u:
+  z -4, y -2) para llevarlos al aro, alargando el cuello delante. Se desactiva por defecto:
+  la cara se adelanta con `OZ_DEF=1.0` (antes 5.0), manteniendo `SXZ_DEF=0.94`, `OX=1.0`,
+  `DOWN=8`; el corte natural por curva de Nico queda al mismo nivel que el aro del cuerpo
+  PS2 sin deformar la malla. Comparado con el cuerpo (`shirt_tucked.p6m`, frente/3/4/lateral):
+  el borde frontal de la piel y el cuello del cuerpo coinciden sin hueco de camiseta y sin
+  estiramiento; `--ajuste-cuello` recupera el ajuste radial legado y `--sin-ajuste-cuello`
+  se acepta por compatibilidad.
+- `val_cabeza.p6m`: 6950 v / 9890 tri, 7 mat / 7 tex / 15 morphs, PASS full; runtime
+  `cara` 2289 v / 4168 tri / 15 morphs (max 117.71), PASS simple; resto de piezas sin
+  cambios (todas PASS). Assets copiados a `/storage/emulated/0/PES6Recomp/assets/...` y previa
+  con cuerpo en `/storage/emulated/0/Download/valderrama_previa.png` (frente, 3/4 y lateral
+  con pelo y detalle de cuello sin pelo). Sin cambios de runtime/APK.

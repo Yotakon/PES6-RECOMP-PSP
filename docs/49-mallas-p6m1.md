@@ -1131,3 +1131,16 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   cortar con morphs. Medido: cara 8 tri / pieza0 242 / hair0 42 fuera; ajuste de cuello 210
   vertices, max 4.59 u, 1372/1440 angulos; `val_cabeza.p6m` 6946 v / 9882 tri / 7 mat /
   7 tex / 15 morphs PASS; runtime `cara` 2285 v / 4160 tri PASS, resto de assets PASS.
+
+## Ajuste final del cuello: sin estirar y con la cara adelantada (18/12/2026)
+
+- `alinea_cuello_al_aro` deformaba el borde frontal hasta 4.59 u hacia delante/abajo y
+  estiraba el cuello frontal. Ahora no se aplica por defecto: `OZ_DEF=1.0` (la cara va
+  adelantada respecto a 5.0), `OX=1.0`, `SXZ=0.94`, `DOWN=8`; el corte natural por Nico
+  queda al mismo nivel que el aro del cuello PS2, comprobado frente a
+  `tmp/shirt_tucked.p6m` en frente/3/4/lateral. `--ajuste-cuello` reactiva el estirado
+  radial legado; `--sin-ajuste-cuello` queda como alias de compatibilidad.
+- Regenerado con todos los detalles (`val_cabeza.p6m` 6950 v / 9890 tri / 15 morphs PASS;
+  runtime `cara` 2289 v / 4168 tri PASS; boca, ojos, pelo, eyeline, pestañas y oclusion PASS).
+  Assets instalados en `PES6Recomp/assets/` y previa con cuerpo en
+  `/storage/emulated/0/Download/valderrama_previa.png`.
