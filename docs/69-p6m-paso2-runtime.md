@@ -795,3 +795,17 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `sk_head`, inferiores/lengua a `skf_jaw`). Para ver en partido si el juego envia pesos no
   nulos en una escena concreta, `PES6_FACE_LOG=1` en `env.txt` registra `[faces] gestos`
   cada 64 llamadas (sin log no escribe en almacenamiento).
+
+### Normales hacia fuera en las piezas runtime (19/12/2026)
+
+- La conversion cuerpo->cara de `p6m_a_runtime.py` (`x=-Bz*16, y=-By*16, z=Bx*16`) es una
+  reflexion (det -1): al mantener el winding del FMDL las normales calculadas por
+  `normales(P,I)` apuntaban hacia dentro. En partido eso dejaba la cara solo con luz
+  ambiente (~0.55 del color de textura, cara ~(91,65,49) frente a textura ~(170,131,99)) y
+  parecia una sombra; el pelo no se notaba porque ya es `unlit`.
+- `p6m_a_runtime.py` invierte ahora el winding de cada triangulo en la conversion
+  (`I = I[:, [0,2,1]]`) antes de calcular normales. Piezas runtime regeneradas e instaladas
+  en `/storage/emulated/0/PES6Recomp/assets/{faces,hair,mouth,eyes,eyeline,eyelash}/1475.p6m`
+  (todas PASS simple); las normales miran hacia fuera (cara dot medio +225.9, 85 % +; ojos
+  +75.7; boca +22.2; eyeline +38.5). Solo cambian assets: la APK 1.1.45-beta instalada ya
+  los usa; no hace falta recompilar.

@@ -116,6 +116,10 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y):
             tris.append((used[idx_in[a + k]], used[idx_in[a + k + 1]], used[idx_in[a + k + 2]]))
     P = convierte_cara_a_espacio_juego(np.array(pos, float), bind_y)
     I = np.array(tris, np.uint32).reshape(-1, 3)
+    # La transformacion cuerpo->cara (x=-Bz, y=-By, z=Bx) es una reflexion (det -1):
+    # hay que invertir el orden de los vertices de cada triangulo para que las normales
+    # calculadas por producto vectorial apunten hacia fuera y reciban la luz del juego.
+    I = I[:, [0, 2, 1]].copy()
     N = normales(P, I)
     mi = int(sel[0].get("mat", 0))
     mat = dict(mats[mi]) if mi < len(mats) else P6M.mat_default(nombre)

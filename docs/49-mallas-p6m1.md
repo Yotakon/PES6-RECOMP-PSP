@@ -1193,3 +1193,20 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   ver los pesos que envia el juego en cada escena.
 - **APK:** el pelo sin iluminar cambia `runtime/common/ge.c`/`ge.h`/`faces.c`: hace falta
   APK nueva; la APK del run `50432463300` ya carga los assets sin oclusion.
+
+## Normales de las piezas runtime: reflexion de ejes (19/12/2026)
+
+- **Cara apagada en partido:** la textura de piel tiene RGB medio ~(170,131,99), pero en la
+  captura del juego la cara salia ~(91,65,49) (como una sombra uniforme) mientras el pelo
+  sin iluminar ya se veia bien. La causa no era quitar luz: `convierte_cara_a_espacio_juego`
+  (`x=-Bz*16, y=(bind_y-By)*16, z=Bx*16`) tiene determinante **-1** (reflexion), y
+  `p6m_a_runtime.py` conservaba el orden de los triangulos del FMDL; el producto vectorial
+  daba todas las normales hacia dentro (media Nx -0.41 en la cara, dot hacia fuera -225.9),
+  asi que el GE solo sumaba el ambiente (~0.55) y el termino direccional quedaba a cero.
+- **Arreglo:** `p6m_a_runtime.py` invierte el orden de los vertices de cada triangulo
+  (`I = I[:, [0,2,1]]`) justo tras la conversion/antes de `normales(P,I)`, para todas las
+  piezas runtime. Normales regeneradas hacia fuera (cara +0.41 Nx, dot +225.9, 85 % de
+  vertices positivos; boca +22.2, ojos +75.7, eyeline +38.5). Sin cambios de runtime ni de
+  la malla/UV/textura: solo se reescriben los P6M de `assets/` (cara, pelo, boca, ojos,
+  eyeline, pestañas), todos PASS simple. La APK 1.1.45-beta del run 50442817587 ya los carga;
+  no hace falta APK nueva.
