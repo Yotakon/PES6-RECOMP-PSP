@@ -67,6 +67,14 @@ static void ref_match_tick(uint32_t code) {
 void pes6_referee_set_mode(int referee_pes5) { g_pes5 = referee_pes5 != 0; }
 int  pes6_referee_is_pes5(void) { return g_pes5; }
 
+/* El arbitraje PES 5 solo se aplica durante un partido (escena 8 o 15).  Si el
+ * juego llama a una funcion enganchada en logo/menu/carga, se ejecuta la
+ * original PES 6: no se aplica logica de partido a un estado que no es partido. */
+static int pes5_match_context(void) {
+    const uint32_t sc = pes6_scene();
+    return sc == PES6_SCENE_MATCH || sc == PES6_SCENE_WIRELESS;
+}
+
 /* Test-only guest-call overrides (active only while PES6_REF_TEST=1 runs its checks). */
 #define REF_MOCK_MAX 16
 struct ref_mock {
@@ -732,7 +740,7 @@ static int contact_flag4_2dd8(uint32_t ra) {
     return (ra == 0x08E293CCu) ? 1 : 0;
 }
 void pes6_referee_contact_wrapper(void) {
-    if (!g_pes5) { psp_orig_contact_wrapper(); return; }
+    if (!g_pes5 || !pes5_match_context()) { psp_orig_contact_wrapper(); return; }
     if (ref_match_log_on()) g_ref_match.wrap++;
     const int old = g_contact_flag4;
     g_contact_flag4 = contact_flag4_ec8(psp_cpu.r[31]);
@@ -740,7 +748,7 @@ void pes6_referee_contact_wrapper(void) {
     g_contact_flag4 = old;
 }
 void pes6_referee_contact_wrapper_2dd8(void) {
-    if (!g_pes5) { psp_orig_contact_wrapper_2dd8(); return; }
+    if (!g_pes5 || !pes5_match_context()) { psp_orig_contact_wrapper_2dd8(); return; }
     if (ref_match_log_on()) g_ref_match.wrap2++;
     const int old = g_contact_flag4;
     g_contact_flag4 = contact_flag4_2dd8(psp_cpu.r[31]);
@@ -832,7 +840,7 @@ static int contact_mot_is(int16_t motion, uint16_t p5_id) {
 }
 
 void pes6_referee_contact_resolver(void) {
-    if (!g_pes5) { psp_orig_contact_resolver(); return; }
+    if (!g_pes5 || !pes5_match_context()) { psp_orig_contact_resolver(); return; }
     if (ref_match_log_on()) g_ref_match.resolver++;
 
     const uint32_t out = psp_cpu.r[4];
@@ -1109,7 +1117,7 @@ void pes6_referee_contact_resolver(void) {
 }
 
 void pes6_referee_contact_ticket(void) {
-    if (!g_pes5) { psp_orig_contact_ticket(); return; }
+    if (!g_pes5 || !pes5_match_context()) { psp_orig_contact_ticket(); return; }
     if (ref_match_log_on()) g_ref_match.ticket++;
 
     const uint32_t p1 = psp_cpu.r[4];
@@ -1931,6 +1939,7 @@ static void pes5_ref_test_run(void) {
 /* Replacement for foul_check (0x08FAEC18) when the PES 5 referee is selected. */
 void pes6_referee_foul_check(void) {
     if (!g_pes5) { psp_orig_foul_check(); return; }
+    if (!pes5_match_context()) { psp_orig_foul_check(); return; }
 
     /* CI native self-test (env.txt PES6_REF_TEST=1): once, after the match is running. */
     static int8_t ref_test = -1;
