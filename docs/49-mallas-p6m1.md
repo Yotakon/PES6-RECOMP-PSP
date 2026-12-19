@@ -1400,3 +1400,24 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   full 0 avisos. Previas actualizadas en `Download/valderrama_previa.png`,
   `Download/falcao_previa.png` y `Download/valderrama_perfil_sin_pelo.png` (sin pelo, con
   el labio oculto y sin cambio visible). Sin cambios de runtime: no hace falta APK nueva.
+
+## PES 6 PC en una sola pieza (cara + pelo) y carpeta `assets/heads` (19/12/2026)
+
+- **Herramienta:** `tools/cara/pc_face.py CARA.bin SALIDA.p6m [--pelo PELO.bin]` lee el pelo de
+  PES 6 PC con el mismo contenedor que la cara y, si se pasa `--pelo`, escribe un unico **P6M
+  FULL** con materiales `cara` (seccion `0x9001`) y `pelo` (seccion `0x9002`), cada uno con su
+  textura embebida; `--pelo-atest` por defecto 128 (el mismo del conversor C). Destino:
+  `assets/heads/<id>.p6m`. Sin `--pelo` se escribe solo la cara.
+- **Soldadura:** dentro de cada malla se sueldan los vertices duplicados con la misma posicion y
+  UV exactas, conservando el orden de triangulos y `part[3]`; los 15 gestos se remapean al vertice
+  soldado. Cara de Adebayor: 514 -> 244 vertices, 336 triangulos, 0 degenerados; pelo: 246/290.
+  Prueba real: `tmp/head_adebayor.p6m` 490 v / 626 tri / 2 secciones / 2 materiales / 2 texturas /
+  15 morphs (`part[3]=(12,52,8)`), `p6m validate --profile full` PASS 0 avisos.
+- **Cualquier origen:** PES 2021 ya suelda cara + cuero cabelludo en la seccion `cara`
+  (`p6m_a_runtime.py`) y empaqueta pelo/boca/ojos/detalles en el mismo P6M FULL; PES 6 PC sigue la
+  misma regla de una sola pieza por cabeza. La salida estandar de `pes2021_a_cara.py` y de
+  `pc_face.py` pasa a ser `assets/heads/<id>.p6m`.
+- **Carpeta nativa:** el runtime escanea solo `<raiz>/assets/heads/<id>.p6m` (ya no
+  `assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}`). Los mods Kitserver heredados
+  (`mods/faces`, `mods/hair` con `map.txt`) se siguen aceptando. Los assets instalados hay que
+  moverlos de `assets/faces/` a `assets/heads/`.

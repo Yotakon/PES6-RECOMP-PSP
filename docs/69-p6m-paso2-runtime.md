@@ -1198,3 +1198,21 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   Camp pack día/noche; `PES6_TEST_NIGHT=1` activa el byte `0x089F5F76` para probar 3..5.
   Pendiente: niebla PS2 por vértice en P6M y la CLUT dinámica de `0x2724` (se omite); el
   APK del teléfono necesita nueva compilación para usar noche/blend/precarga.
+
+### PES 6 PC: cara + pelo en un P6M y carga nativa desde `assets/heads` (19/12/2026)
+
+- **`tools/cara/pc_face.py --pelo`:** genera un solo P6M FULL de cabeza con `cara` + `pelo`
+  (soldando duplicados por posicion+UV dentro de cada malla) para `assets/heads/<id>.p6m`; ver
+  `docs/49`. PES 2021 conserva el mismo esquema de un P6M por cabeza (cara + cuero cabelludo
+  soldados en `cara` y resto de piezas como secciones/materiales del pack).
+- **`runtime/common/mesh.c`:** `fill_pieza_pack` copia `pm->part[3]` a la pieza `PK_CARA` (los
+  ojos/cuencas/boca de PES 6 PC necesitan esos rangos de triangulos para usar las texturas del
+  juego). `pes6_mesh_scan_native(root)` escanea unicamente `<root>/assets/heads/<id>.p6m`; un P6M
+  multi-material se reparte en `add_face_pack` y uno de un solo material se carga como cara base.
+  Log: `[mesh] assets nativos: N cabeza(s) en <root>/assets/heads`.
+- **Prueba host:** `assets/heads/1475.p6m` con el pack PES 6 PC real (cara 244/336 morph max
+  87.09, pelo 246/290 atest 128) y con el pack PES 2021 de Valderrama (cara 2182/4241 morph max
+  117.71, pelo 3672/4182 atest 64, boca 325/530 max 65.54, ojos 386/736, eyeline 104/124 max
+  37.84, pestañas 134/104 atest 32): enlazados por id y `pes6_mesh_for_player()` devuelve la
+  cabeza completa. Requiere APK nueva para usar `assets/heads`; mover los archivos existentes de
+  `assets/faces/` a `assets/heads/` (los de `assets/hair/`, `mouth/`, etc. ya van dentro del pack).

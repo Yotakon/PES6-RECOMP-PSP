@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Cabeza completa de PES 2021 (cara + cuello + pelo) -> P6M, con union al cuello del cuerpo.
 Importador por defecto PES 2021 -> P6M (para una carpeta de mod entera usar pes2021_a_p6m.py).
+La salida estandar es un unico P6M FULL en assets/heads/<id>.p6m (p6m_a_runtime.py --pack);
+las piezas de piel (cara y cuero cabelludo) se sueldan en una sola malla.
 
 Se usan los datos de PES 2021 tal cual vienen en el mod, sin anadir ojos sinteticos ni
 deformar la cara:

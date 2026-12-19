@@ -2048,3 +2048,15 @@ en español y entendible para quien juega.
   `/storage/emulated/0/PES6Recomp/assets/`. `p6mesh_test` PASS día/noche Kanji y Nou Camp
   (`PES6_TEST_NIGHT=1`). Doc `docs/69` y corrección en `docs/52`. Pendiente: niebla PS2
   por vértice, CLUT dinámica de `0x2724` (se omite) y APK nueva para probar en teléfono.
+
+- **Cabezas P6M: PES 6 PC cara+pelo en un P6M y `assets/heads` (19/12/2026):**
+  `tools/cara/pc_face.py CARA.bin SALIDA.p6m [--pelo PELO.bin]` lee ambos `.bin` y escribe un
+  P6M FULL con materiales `cara` (0x9001) y `pelo` (0x9002), texturas embebidas, 15 morphs y
+  `part[3]`; suelda duplicados exactos pos+UV dentro de cada malla (Adebayor 514->244 v / 336
+  tri, pelo 246/290; `p6m validate --profile full` PASS). PES 2021 ya suelda cara+cuero
+  cabelludo en `cara` y empaqueta todo en un P6M; ambos destinos pasan a
+  `assets/heads/<id>.p6m`. `runtime/common/mesh.c`: `fill_pieza_pack` conserva `part[3]` en
+  `PK_CARA` y `pes6_mesh_scan_native()` escanea solo `<root>/assets/heads` (ya no
+  `assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}`); mods Kitserver `mods/faces`
+  y `mods/hair` siguen. Prueba host con pack PES 6 PC y Valderrama PASS. Requiere APK nueva y
+  mover los assets instalados de `assets/faces/` a `assets/heads/`. Docs 49 y 69.

@@ -146,7 +146,7 @@ static int cmp_nombre(const void *a, const void *b) {
 }
 
 /* Assets nativos de balon: <raiz>/assets/balls/<nombre>.p6m, al mismo nivel que
- * assets/stadiums y assets/faces. Se anaden a la lista del selector delante de los mods
+ * assets/stadiums y assets/heads. Se anaden a la lista del selector delante de los mods
  * heredados de balls/map.txt; no necesitan map.txt ni carpeta mods/. */
 static void scan_native(const char *root) {
     char shared[700];

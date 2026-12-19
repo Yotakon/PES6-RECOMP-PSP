@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Conversor estandar de caras PES 2019/2020/2021 -> un unico P6M por cara.
+"""Conversor estandar de caras PES 2019/2020/2021 -> un unico P6M de cabeza (assets/heads).
 
 Uso normal:
-  pes2021_a_cara.py MOD --id 1475 --salida assets/faces/1475.p6m
+  pes2021_a_cara.py MOD --id 1475 --salida assets/heads/1475.p6m
 
 Hace el flujo completo con los datos reales del mod y de dt00_x64.cpk:
   1. Busca face_high.fmdl, hair_high.fmdl, oral.fmdl, face_diff.bin, eye_sclera_bsm.ftex
@@ -17,7 +17,8 @@ Hace el flujo completo con los datos reales del mod y de dt00_x64.cpk:
      'dt00' (cm_eyes0_def_bsm.ftex) o 'sin'. El color de iris (00..10) se elige siempre:
      --ojos-color o por consola; nunca se adivina.
   4. Ejecuta pes2021_a_p6m.py + fmdl_cabeza.py + p6m_a_runtime.py --pack y escribe un P6M
-     FULL validado con todas las piezas (cara, pelo, boca, ojos, eyeline, pestañas).
+     FULL validado con todas las piezas (cara+cuero cabelludo soldados, pelo, boca, ojos,
+     eyeline, pestañas) en assets/heads/<id>.p6m.
 
 La configuracion se guarda en $XDG_CONFIG_HOME/pes6-recomp/caras_pes2021.json o
 ~/.config/pes6-recomp/caras_pes2021.json (PES6_CARA_CONFIG=ruta la cambia). La cache de
@@ -430,8 +431,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mod", help="carpeta del mod de cara PES 2019/2020/2021 descomprimido")
-    ap.add_argument("--id", type=int, required=True, help="id del jugador (nombre de assets/faces/<id>.p6m)")
-    ap.add_argument("--salida", required=True, help="P6M FULL de salida (p.ej. assets/faces/1475.p6m)")
+    ap.add_argument("--id", type=int, required=True, help="id del jugador (nombre de assets/heads/<id>.p6m)")
+    ap.add_argument("--salida", required=True, help="P6M FULL de salida (p.ej. assets/heads/1475.p6m)")
     ap.add_argument("--dt00", help="dt00_x64.cpk de PES 2021 (se pide y se guarda si falta)")
     ap.add_argument("--cambiar-dt00", action="store_true", help="ignora el dt00 guardado y lo pide")
     ap.add_argument("--ojos-color", help="color de iris 00..10 o nombre (p.ej. 01_brown); si falta se pregunta")

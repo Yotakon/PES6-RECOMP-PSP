@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Cara de PES 6 PC (.bin de Kitserver) -> modelo P6M con atlas y morphs embebidos.
+"""Cara (y pelo) de PES 6 PC (.bin de Kitserver) -> un unico P6M de cabeza.
 
 El .bin de PC ya esta en el espacio de la cara del juego (x adelante, y abajo, z lateral) y en
 unidades de 1/16 de las int16 del GE, asi que solo hay que multiplicar por 16 y sacar la textura
-(paleta de 256 + indices). Salida: un unico .p6m (GEOM + MATL + TEX + MORPH con los 15 gestos y
-part[3]); ya no se escriben P6M1/P6MF.
+(paleta de 256 + indices). Cara y pelo se leen con el mismo contenedor y se sueldan en un unico
+P6M FULL (materiales `cara` y `pelo`, secciones 0x9001/0x9002, texturas embebidas, 15 gestos y
+part[3] de la cara); destino `assets/heads/<id>.p6m`. El pelo es opcional; si no se pasa --pelo,
+se escribe solo la cara. Ya no se escriben P6M1/P6MF.
 
-  pc_face.py CARA.bin SALIDA.p6m [--atlas PREVIA.png]
-La geometria, los gestos y las texturas son los de PC (la malla de mas detalle); 
-ojos, cuencas y boca se pintan con las texturas del juego (la logica del conversor de Xbox: cada pieza
-conserva sus UV de plantilla). Con --ojos-propios la malla va entera, con los ojos de la foto.
+  pc_face.py CARA.bin SALIDA.p6m [--pelo PELO.bin] [--atlas PREVIA.png]
 
-El pelo de PC (hair/*.bin) se lee igual; ver tools/pes6_looks.py (pc_model).
+La geometria, los gestos y las texturas son los de PC (la malla de mas detalle);
+ojos, cuencas y boca se pintan con las texturas del juego (la logica del conversor de Xbox: cada
+pieza conserva sus UV de plantilla). Con --ojos-propios la malla va entera, con los ojos de la foto.
+Los vertices duplicados con la misma posicion y UV de cada malla se sueldan (sin mover triangulos
+ni cambiar part[3]). Ver tools/pes6_looks.py (pc_model) para el lector de previa del pelo.
 """
 import argparse
 import os
@@ -233,37 +236,118 @@ def pc_morphs(path):
     return out
 
 
+def suelda(V, T, morphs=None):
+    """Suelda vertices duplicados con la misma posicion y UV exactas dentro de una malla.
+
+    Conserva el orden de los triangulos (part[3] no cambia) y los morfos se remapean al
+    vertice soldado; los desplazamientos de copias coincidentes son iguales en las caras PC.
+    Devuelve (V2, T2, mapa_viejo_a_nuevo, morphs2, n_soldados)."""
+    canon, orden = {}, []
+    mapa = np.zeros(len(V), np.int64)
+    for i in range(len(V)):
+        key = (float(V[i, 0]), float(V[i, 1]), float(V[i, 2]),
+               float(V[i, 6]), float(V[i, 7]))
+        j = canon.get(key)
+        if j is None:
+            j = len(orden)
+            canon[key] = j
+            orden.append(i)
+        mapa[i] = j
+    T2 = []
+    for t in T:
+        a, b, c = (int(mapa[int(x)]) for x in t)
+        if a == b or b == c or a == c:
+            continue                    # no ocurre en las caras PC reales; si ocurre, se avisa
+        T2.append((a, b, c))
+    if len(T2) != len(T):
+        raise SystemExit("soldadura: %d triangulos degenerados (part[3] cambiaria)" %
+                         (len(T) - len(T2)))
+    V2 = V[orden].copy()
+    M2 = None
+    if morphs:
+        M2 = {}
+        for g, (iv, dv) in morphs.items():
+            acc = {}
+            for k, v in enumerate(iv):
+                j = int(mapa[int(v)])
+                d = np.asarray(dv[k], float)
+                if j not in acc or np.linalg.norm(d) > np.linalg.norm(acc[j]):
+                    acc[j] = d
+            ids = sorted(acc)
+            M2[g] = (ids, [tuple(acc[j]) for j in ids])
+    return V2, np.asarray(T2, np.uint32), mapa, M2, len(V) - len(V2)
+
+
+def atlas_tex(tex, escala, atlas=None):
+    """Textura del .bin ampliada (tope 512) como bloque TEX P6M."""
+    if tex is None:
+        return None
+    from PIL import Image
+    im = Image.fromarray(tex)
+    k = min(escala, 512 // max(im.size))
+    if k > 1:                       # el .bin no trae mas detalle: esto solo suaviza
+        im = im.resize((im.width * k, im.height * k), Image.LANCZOS)
+    if atlas:
+        im.save(atlas, "PNG")
+        print("%s: %dx%d" % (atlas, im.width, im.height))
+    return dict(w=im.width, h=im.height, rgba=im.tobytes())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cara")
-    ap.add_argument("salida", help="salida .p6m")
-    ap.add_argument("--atlas", help="PNG opcional de previa del atlas (tambien queda embebido)")
+    ap.add_argument("cara", help="cara PES 6 PC (.bin de Kitserver)")
+    ap.add_argument("salida", help="salida .p6m (assets/heads/<id>.p6m)")
+    ap.add_argument("--pelo", help="pelo PES 6 PC (.bin de Kitserver); se suelda en el mismo P6M")
+    ap.add_argument("--atlas", help="PNG opcional de previa del atlas de la cara")
+    ap.add_argument("--atlas-pelo", help="PNG opcional de previa del atlas del pelo")
     ap.add_argument("--unit", type=float, default=16.0, help="unidades de PC por unidad int16 (16 medido)")
     ap.add_argument("--ojos-propios", action="store_true", help="sin las texturas del juego: ojos pintados de la foto")
     ap.add_argument("--escala", type=int, default=4, help="ampliacion del atlas (tope 512)")
+    ap.add_argument("--pelo-atest", type=int, default=128, help="alpha-test GEQUAL del pelo (128 como pcface.c)")
     ap.add_argument("--borde", action="store_true", help="ajusta el contorno a la union con la cabeza")
     ap.add_argument("--boca-pc", action="store_true", help="deja los labios separados como en el .bin")
     a = ap.parse_args()
     V, T, tex, n_piezas = pc_face(a.cara, a.ojos_propios, a.borde, not a.boca_pc)
+    morphs = suavizar_boca(V, pc_morphs(a.cara))
+    V, T, _mapa, morphs, soldados = suelda(V, T, morphs)
     P = V[:, :3] * a.unit
     N = V[:, 3:6] / np.maximum(np.linalg.norm(V[:, 3:6], axis=1), 1e-9)[:, None]
     UV = V[:, 6:8].copy()
     verts = [(tuple(P[i]), tuple(N[i]), tuple(UV[i])) for i in range(len(P))]
     idx = [int(x) for t in T for x in t]
-    textures = []
-    mat = P6M.mat_default("default", tex=-1)
-    if tex is not None:
-        from PIL import Image
-        im = Image.fromarray(tex)
-        k = min(a.escala, 512 // max(im.size))
-        if k > 1:                       # el .bin no trae mas detalle: esto solo suaviza
-            im = im.resize((im.width * k, im.height * k), Image.LANCZOS)
+    textures, mats, sections = [], [], []
+    mat = P6M.mat_default("cara", tex=-1)
+    tface = atlas_tex(tex, a.escala, a.atlas)
+    if tface is not None:
         mat["tex"] = 0
-        textures.append(dict(w=im.width, h=im.height, rgba=im.tobytes()))
-        if a.atlas:
-            im.save(a.atlas, "PNG")
-            print("%s: %dx%d" % (a.atlas, im.width, im.height))
-    morphs = suavizar_boca(V, pc_morphs(a.cara))
+        textures.append(tface)
+    mats.append(mat)
+    sections.append(P6M.section_default(node=0x9001, mat=0, first_index=0, index_count=len(idx)))
+    nh, th, th_chans = 0, 0, 0
+    if a.pelo:
+        H, TH, texh, _np = pc_face(a.pelo, False, False, False)
+        H, TH, _mh, _no, soldados_h = suelda(H, TH, None)
+        PH = H[:, :3] * a.unit
+        NH = H[:, 3:6] / np.maximum(np.linalg.norm(H[:, 3:6], axis=1), 1e-9)[:, None]
+        UVH = H[:, 6:8].copy()
+        off = len(verts)
+        verts.extend((tuple(PH[i]), tuple(NH[i]), tuple(UVH[i])) for i in range(len(PH)))
+        idx_h = [int(x) + off for t in TH for x in t]
+        mh = P6M.mat_default("pelo", tex=-1, atest=1, atest_func=7,
+                            atest_ref=max(0, min(255, int(a.pelo_atest))),
+                            atest_mask=0xFF, blend=0)
+        the = atlas_tex(texh, a.escala, a.atlas_pelo)
+        if the is not None:
+            mh["tex"] = len(textures)
+            textures.append(the)
+        mi = len(mats)
+        mats.append(mh)
+        sections.append(P6M.section_default(node=0x9002, mat=mi, first_index=len(idx),
+                                            index_count=len(idx_h)))
+        idx.extend(idx_h)
+        nh, th = len(PH), len(TH)
+        th_chans = 0
+        print("pelo: %d vertices (%d soldados), %d triangulos" % (nh, soldados_h, th))
     chans, part = [], [0, 0, 0]
     if morphs:
         for g in range(15):
@@ -273,13 +357,14 @@ def main():
                               dv=[c * a.unit for delta in dv for c in delta]))
         if not a.ojos_propios:
             part = [int(x) for x in n_piezas]
-    model = dict(vertices=verts, indices=idx,
-                 sections=[P6M.section_default(node=8, mat=0, first_index=0, index_count=len(idx))],
-                 materials=[mat], textures=textures, morphs=chans, part=part,
-                 profile=P6M.PROFILE_SIMPLE, source="pc_face:%s" % a.cara)
+    model = dict(vertices=verts, indices=idx, sections=sections,
+                 materials=mats, textures=textures, morphs=chans, part=part,
+                 profile=P6M.PROFILE_FULL if a.pelo else P6M.PROFILE_SIMPLE,
+                 source="pc_face:%s%s" % (a.cara, ("+%s" % a.pelo) if a.pelo else ""))
     blob = P6M.write_p6m(a.salida, model)
-    print("%s: %d vertices, %d triangulos, %d gestos, %d textura(s), %d B" % (
-        a.salida, len(P), len(T), len(chans), len(textures), len(blob)))
+    print("%s: %d vertices (%d soldados), %d triangulos, %d gestos, %d material(es), "
+          "%d textura(s), %d B" % (a.salida, len(verts), soldados, len(idx) // 3, len(chans),
+                                   len(mats), len(textures), len(blob)))
 
 
 if __name__ == "__main__":

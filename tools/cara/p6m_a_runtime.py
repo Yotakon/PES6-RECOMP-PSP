@@ -4,15 +4,12 @@
 Convierte la salida de fmdl_cabeza.py / pes2021_a_p6m.py (coordenadas del cuerpo, con todas
 las secciones/materiales juntos) en los P6M de un material que carga el runtime por separado:
 
-  - CARA.p6m: solo las secciones de piel (material "cara"), con su textura embebida
-    (una malla de un solo material, que es lo que consume mesh.c/faces.c por jugador);
-  - PELO.p6m: solo las secciones de pelo (material "pelo"), con su atlas embebido y su
-    alpha-test; va en assets/hair/<id>.p6m y el runtime lo dibuja con la cara del mismo id;
-  - --boca: dientes/boca interior (oral.fmdl) -> assets/mouth/<id>.p6m;
-  - --ojos: globos oculares (eye_new/eye.fmdl) -> assets/eyes/<id>.p6m;
-  - --eyeline, --pestanas y --oclusion: piezas del ojo del FMDL -> assets/eyeline/<id>.p6m,
-    assets/eyelash/<id>.p6m y assets/eyeocclusion/<id>.p6m, encadenadas tras los globos
-    con sus morphs de parpado y su material/textura propios.
+  - --pack CABEZA.p6m: un unico P6M FULL con todas las piezas (cara, pelo, boca, ojos,
+    eyeline, pestanas, oclusion), que va en assets/heads/<id>.p6m; es la ruta estandar.
+    Las piezas de piel (cara + cuero cabelludo/restos del cuello) se sueldan en una sola
+    malla dentro de la seccion cara para cualquier modelo de origen.
+  - CARA.p6m / PELO.p6m / --boca / --ojos / --eyeline / --pestanas / --oclusion: salidas
+    sueltas heredadas para pruebas; cada una se puede empaquetar luego con --pack.
 
 Las posiciones pasan del espacio del cuerpo al espacio de la cara P6M1 del juego
 (x delante, y abajo, z lateral, unidades int16 del GE):
@@ -39,7 +36,7 @@ Uso tipico:
 
   # Un solo archivo por cara con todas las piezas (P6M FULL multi-material):
   python3 tools/cara/p6m_a_runtime.py tmp/val_cabeza.p6m --pack tmp/1475.p6m
-  # va a <raiz>/assets/faces/<id>.p6m; el runtime separa las piezas por nombre de material
+  # va a <raiz>/assets/heads/<id>.p6m; el runtime separa las piezas por nombre de material
   # (cara, pelo, boca, ojos, eyeline, pestanas, oclusion) y las enlaza como antes.
 """
 import argparse
@@ -335,8 +332,8 @@ def main():
     ap.add_argument("entrada", help="P6M de cabeza en espacio del cuerpo (fmdl_cabeza/pes2021_a_p6m)")
     ap.add_argument("cara", nargs="?", help="salida P6M de cara (piel) para faces/ (opcional con --pack)")
     ap.add_argument("pelo", nargs="?", help="salida P6M de pelo para hair/ (opcional con --pack)")
-    ap.add_argument("--pack", help="salida P6M FULL unico con todas las piezas de la cara (cara, "
-                                  "pelo, boca, ojos, eyeline, pestanas, oclusion) para faces/")
+    ap.add_argument("--pack", help="salida P6M FULL unico con todas las piezas de la cabeza (cara, "
+                                  "pelo, boca, ojos, eyeline, pestanas, oclusion) para assets/heads/")
     ap.add_argument("--bind-y", type=float, default=BIND_Y_DEF,
                     help="traslacion Y del hueso de la cabeza t1_16 en el cuerpo (por defecto %.3f)" % BIND_Y_DEF)
     ap.add_argument("--boca", help="salida P6M de dientes/boca interior (si hay material oral)")

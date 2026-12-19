@@ -3899,7 +3899,7 @@ void android_main(struct android_app *app) {
     pes6_balls_init(mods);                       /* <mods>/balls/map.txt: ball by PNG (docs/45) */
     pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* assets/kits.p6pak + mods/<id>/uni (docs/82) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
-    pes6_mesh_scan_native(dir);                 /* assets/faces/<id>.p6m y assets/hair/<id>.p6m (nativo, docs/69) */
+    pes6_mesh_scan_native(dir);                 /* assets/heads/<id>.p6m (nativo, docs/69) */
     pes6_mesh_scan(mods);                       /* mods heredados: faces/*.p6m|mesh y map.txt */
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution (settings.h) */

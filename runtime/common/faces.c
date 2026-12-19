@@ -152,7 +152,8 @@ static void faces_load(void) {
     snprintf(root, sizeof root, "%.*s", (int)(strlen(F.dir) - strlen("/faces")), F.dir);
     F.nboots = pes6_boots_init(root);
     F.on = F.nfaces > 0 || pes6_mesh_count() > 0 || F.nboots > 0;
-    fprintf(stderr, "[faces] %d face(s), %d malla(s) from %s\n", F.nfaces, pes6_mesh_count(), F.dir);
+    fprintf(stderr, "[faces] %d face(s), %d malla(s) from %s (nativas en assets/heads)\n",
+            F.nfaces, pes6_mesh_count(), F.dir);
 }
 
 static face_tex *face_of(int id) {
