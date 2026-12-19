@@ -730,3 +730,30 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `/storage/emulated/0/Download/valderrama_previa.png` (frente, tres cuartos, lateral y
   espalda) con la cara atras y la union al cuello uniforme. La APK del run 50432463300 ya
   carga estos assets.
+
+
+## Red, banderin y nieve segun el GS dump/savestates PS2 (18/12)
+
+- **Texturas usadas por el juego PS2:** el dump GS y los savestates PS2 confirman que las
+  mallas dinamicas usan `0x274f` (red; 8 bits 128x128, malla cuadrada) y `0x274e`
+  (segunda textura de la pasada de red; 8 bits 128x128); el banderin usa `0x2750`
+  (4 bits 32x32) y las pantallas `0x2751`. La red de la PSP original (ranura 42/43 del
+  bloque 1 del 9583) tenia otra textura/paleta: al sustituir solo `0x274f` la red salia
+  con dos colores (la otra capa seguia con la textura PSP).
+- **Como aplica el juego PS2 las paletas:** al dibujar la red (funcion `FUN_0018d640` de
+  `SLES_543.62`) el juego sube las paletas de `0x274f`/`0x274e` con factores fijos por
+  clima, identicos en los recursos `0x2a94`/`0x2a95` de los savestates (`eeMemory.bin`)
+  y en el GS dump: dia despejado `(250,240,240)/256`, lluvia `(200,200,200)/256`, noche
+  `(180,180,170)/256` y nieve `(40,120,60)/256` (canal * factor >> 8, alfa sin tocar).
+  El banderin `0x2750` no se tinta por clima: sus colores de origen ya son rojo/azul.
+- **Runtime (`stadiums.c`):** `PES6_PS2_NET_TEX` (0x274f 64x64 8 bits con mips 32..4,
+  paleta exacta del PS2), `PES6_PS2_NET2_TEX` (0x274e 128x128 8 bits) y
+  `PES6_PS2_FLAG_TEX` (0x2750 32x32 4 bits) se generan con `tools/ps2/stadium_psp_tex.py`
+  (`runtime/common/stadiums_ps2tex.h`). `make_keep_sub` rearma el bloque 1 del 9583
+  minimo sustituyendo las ranuras 42/43/44 (42 pasa a 8 bits 0x4440 B) y
+  `serve_minimal` aplica a la paleta el tinte del clima; `weather.c` avisa con
+  `pes6_stadiums_set_weather(kind)` desde `scene3d_set_flags` (antes de que el juego
+  abra el 9583) y se rehace el contenido virtual con el mismo tamano. En nieve la red
+  queda verde, en lluvia gris oscura, en dia claro blanco/gris calido, y el banderin
+  rojo/azul en todos. `stadiums_net.h` anterior (paleta cuantizada a 25 grises) queda
+  sustituido por la generacion exacta desde el ISO.

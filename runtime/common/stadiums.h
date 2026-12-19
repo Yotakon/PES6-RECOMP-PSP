@@ -13,5 +13,7 @@ void pes6_stadiums_step(int dir);
 /* With the game running: puts the choice in place if it changed. The game reads the stadium on
  * entering its menus, so a change made there counts from the next time. */
 void pes6_stadiums_apply(void);
+/* Clima del partido (0 despejado, 1 lluvia, 2 nieve) para las paletas PS2 de red/banderin. */
+void pes6_stadiums_set_weather(int kind);
 
 #endif

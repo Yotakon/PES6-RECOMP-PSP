@@ -19,7 +19,7 @@
 #include "assets.h"
 #include "kserv.h"
 #include "p6mesh.h"
-#include "stadiums_net.h"
+#include "stadiums_ps2tex.h"
 
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
@@ -62,9 +62,11 @@ static struct {
     char root[600];
     stad st[MAX_STADIUMS];
     int n, sel, applied;         /* -1: the game's own */
+    int weather;                 /* clima del partido para las texturas dinamicas (0/1/2) */
 } S = { .sel = -1, .applied = -1 };
 
 static uint32_t minimal_len;     /* 9583 minimo servido en MIN_ENTRY_SLOT (0: no preparado) */
+static int minimal_kind = -1;    /* clima con el que se construyo (0 claro, 1 lluvia, 2 nieve) */
 
 static uint32_t le32(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -86,12 +88,17 @@ static uint8_t *make_empty_sub(uint32_t n, size_t *out_len) {
 }
 
 /* Contenedor de texturas/modelos del bloque (n ranuras) conservando solo las ranuras indicadas
- * del original: se descomprime el bloque, se copian sus trozos y se rearma el contenedor con el
- * mismo numero de ranuras (las demas siguen vacias). Para el 9583 minimo hace falta conservar
- * las texturas que dibuja el codigo del juego con sus propios modelos: 0x274f (red de porteria,
- * ranura 43 del bloque 1) y 0x2750 (banderin de corner, ranura 44). */
+ * del original y sustituyendo las que se indiquen en rep[] (red 0x274e/0x274f y banderin 0x2750).
+ * Se rearma el contenedor con el mismo numero de ranuras; las demas siguen vacias. */
+typedef struct {
+    uint32_t slot;
+    const uint8_t *data;
+    size_t len;
+} keep_tex;
+
 static uint8_t *make_keep_sub(uint32_t nslots, const uint8_t *zblock, size_t zlen,
-                              const uint32_t *keep, int nkeep, size_t *out_len) {
+                              const uint32_t *keep, int nkeep,
+                              const keep_tex *rep, int nrep, size_t *out_len) {
     if (!zblock || zlen < 0x20) return NULL;
     const uint32_t comp = le32(zblock + 4), dec = le32(zblock + 8);
     if (!dec || dec > 4u * 1024u * 1024u || comp > zlen - 0x20) return NULL;
@@ -104,14 +111,19 @@ static uint8_t *make_keep_sub(uint32_t nslots, const uint8_t *zblock, size_t zle
     }
     const uint32_t n = le32(raw);
     if (n != nslots) { free(raw); return NULL; }
-    size_t need = 8 + 4u * (size_t)n;
-    need = (need + 15u) & ~(size_t)15u;
-    uint32_t keep_off[8], keep_len[8];
     if (nkeep > 8) nkeep = 8;
+    const uint8_t *src[8] = { 0 };
+    size_t len[8] = { 0 };
     for (int k = 0; k < nkeep; k++) {
         const uint32_t i = keep[k];
-        keep_off[k] = keep_len[k] = 0;
-        if (i >= n) continue;
+        for (int r = 0; r < nrep; r++) {
+            if (rep[r].slot == i && rep[r].data && rep[r].len) {
+                src[k] = rep[r].data;
+                len[k] = rep[r].len;
+                break;
+            }
+        }
+        if (src[k] || i >= n) continue;
         const uint32_t o = le32(raw + 8 + 4u * i);
         if (!o || o < 8 + 4u * n || o >= dlen) continue;
         uint32_t end = (uint32_t)dlen;
@@ -119,20 +131,22 @@ static uint8_t *make_keep_sub(uint32_t nslots, const uint8_t *zblock, size_t zle
             const uint32_t q = le32(raw + 8 + 4u * j);
             if (q > o && q < end) end = q;
         }
-        keep_off[k] = o;
-        keep_len[k] = end - o;
-        need += ((size_t)keep_len[k] + 15u) & ~(size_t)15u;
+        src[k] = raw + o;
+        len[k] = end - o;
     }
+    size_t need = 8 + 4u * (size_t)n;
+    need = (need + 15u) & ~(size_t)15u;
+    for (int k = 0; k < nkeep; k++) need += (len[k] + 15u) & ~(size_t)15u;
     uint8_t *out = (uint8_t *)calloc(1, need);
     if (!out) { free(raw); return NULL; }
     put32(out, n);
     put32(out + 4, 8);
     size_t cur = (8 + 4u * (size_t)n + 15u) & ~(size_t)15u;
     for (int k = 0; k < nkeep; k++) {
-        if (!keep_len[k]) continue;
+        if (!len[k] || !src[k]) continue;
         put32(out + 8 + 4u * keep[k], (uint32_t)cur);
-        memcpy(out + cur, raw + keep_off[k], keep_len[k]);
-        cur += ((size_t)keep_len[k] + 15u) & ~(size_t)15u;
+        memcpy(out + cur, src[k], len[k]);
+        cur += (len[k] + 15u) & ~(size_t)15u;
     }
     free(raw);
     *out_len = cur;
@@ -153,23 +167,23 @@ static uint8_t *make_zblock(const uint8_t *src, size_t srclen, size_t *out_len) 
     return b;
 }
 
-/* La red de porteria de la PSP (textura 0x274f, ranura 43 del bloque 1) es hexagonal y
- * azul/blanca; el estadio PS2 usa una malla cuadrada blanca/gris semitransparente. Se
- * sustituye la textura completa (0x1a40 B: cabecera 0x40 + paleta 0x400 + indices swizzle
- * 0x1000 + cadena de mips 0x5f0) por la conversion a PSP 8 bits de la textura PS2 0x274f
- * real (stadiums_net.h); incluye mips para que vista de lejos sea la misma red. */
-static void set_ps2_net_texture(uint8_t *sub, size_t sub_len, uint32_t slot) {
-    if (!sub || sub_len < 8 + 4 * ((size_t)slot + 1)) return;
-    const uint32_t n = le32(sub);
-    if (slot >= n) return;
-    const uint32_t off = le32(sub + 8 + 4 * slot);
-    if (!off || (size_t)off + 0x440u > sub_len) return;
-    uint8_t *t = sub + off;
-    if (le32(t) != 0x29857294u) return;
-    const uint32_t wh = le32(t + 0x14), w = wh & 0xFFFFu, h = wh >> 16;
-    if (!w || !h || le32(t + 8) != 0x440u + w * h) return;
-    if ((size_t)off + sizeof PES6_PS2_NET_TEX <= sub_len)
-        memcpy(t, PES6_PS2_NET_TEX, sizeof PES6_PS2_NET_TEX);
+/* Copia una textura PSP y aplica el tinte fijo de clima del juego PS2 a su paleta RGB:
+ * claro (250,240,240)/256, lluvia (200,200,200)/256, nieve (40,120,60)/256; el alfa no cambia.
+ * Son los factores exactos que el juego PS2 aplica a las paletas 0x2a94/0x2a95 (red 0x274f y
+ * 0x274e): (canal * k) >> 8 con truncamiento, sin aproximaciones. */
+static uint8_t *make_tinted_tex(const uint8_t *base, size_t len, size_t ncolors,
+                                unsigned kr, unsigned kg, unsigned kb) {
+    uint8_t *t = (uint8_t *)malloc(len);
+    if (!t) return NULL;
+    memcpy(t, base, len);
+    if (0x40u + 4u * ncolors > len) { free(t); return NULL; }
+    for (size_t i = 0; i < ncolors; i++) {
+        uint8_t *p = t + 0x40 + 4u * i;
+        p[0] = (uint8_t)(((unsigned)p[0] * kr) >> 8);
+        p[1] = (uint8_t)(((unsigned)p[1] * kg) >> 8);
+        p[2] = (uint8_t)(((unsigned)p[2] * kb) >> 8);
+    }
+    return t;
 }
 
 /* Prepara un 9583 minimo para los estadios nativos P6M: los bloques 0/1/2 (texturas y modelos de la
@@ -177,18 +191,32 @@ static void set_ps2_net_texture(uint8_t *sub, size_t sub_len, uint32_t slot) {
  * juego no carga ni dibuja el estadio por defecto; se conservan los bloques 3 y 4 (parametros de
  * clima/luz/camara) copiados del 9583 original del disco. Se sirve como 9583 suelto con la 55 a ceros. */
 static int serve_minimal(void) {
-    if (minimal_len) return 1;
+    if (minimal_len && minimal_kind == S.weather) return 1;
+    static const unsigned kk[3][3] = {
+        { 250, 240, 240 },              /* dia despejado */
+        { 200, 200, 200 },              /* lluvia / cubierto */
+        { 40, 120, 60 },                /* nieve (red verde, como PS2) */
+    };
+    const unsigned kr = kk[S.weather < 0 || S.weather > 2 ? 0 : S.weather][0];
+    const unsigned kg = kk[S.weather < 0 || S.weather > 2 ? 0 : S.weather][1];
+    const unsigned kb = kk[S.weather < 0 || S.weather > 2 ? 0 : S.weather][2];
     uint8_t toc[8];
-    if (psp_io_disc_read(AFS_PATH, 8ll * LOOSE_ENTRY, toc, 8) != 0) return 0;
-    const uint32_t sec = le32(toc), cnt = le32(toc + 4);
-    if (!sec || !cnt || cnt > 512) return 0;
-    const size_t olen = (size_t)cnt * 2048u;
-    uint8_t *orig = (uint8_t *)malloc(olen);
-    if (!orig) return 0;
-    if (psp_io_disc_read(AFS_PATH, (int64_t)sec * 2048, orig, (uint32_t)olen) != 0) { free(orig); return 0; }
-    uint8_t *sub0 = NULL, *sub1 = NULL, *sub2 = NULL;
+    uint8_t *orig = NULL, *sub0 = NULL, *sub1 = NULL, *sub2 = NULL;
     uint8_t *b0 = NULL, *b1 = NULL, *b2 = NULL, *e = NULL;
+    uint8_t *tex_net = NULL, *tex_net2 = NULL, *tex_flag = NULL;
     int ok = 0;
+    if (psp_io_disc_read(AFS_PATH, 8ll * LOOSE_ENTRY, toc, 8) != 0) goto done;
+    const uint32_t sec = le32(toc), cnt = le32(toc + 4);
+    if (!sec || !cnt || cnt > 512) goto done;
+    const size_t olen = (size_t)cnt * 2048u;
+    orig = (uint8_t *)malloc(olen);
+    if (!orig) goto done;
+    if (psp_io_disc_read(AFS_PATH, (int64_t)sec * 2048, orig, (uint32_t)olen) != 0) goto done;
+    tex_net = make_tinted_tex(PES6_PS2_NET_TEX, sizeof PES6_PS2_NET_TEX, 256, kr, kg, kb);
+    tex_net2 = make_tinted_tex(PES6_PS2_NET2_TEX, sizeof PES6_PS2_NET2_TEX, 256, kr, kg, kb);
+    tex_flag = (uint8_t *)malloc(sizeof PES6_PS2_FLAG_TEX);
+    if (tex_flag) memcpy(tex_flag, PES6_PS2_FLAG_TEX, sizeof PES6_PS2_FLAG_TEX);
+    if (!tex_net || !tex_net2 || !tex_flag) goto done;
     const uint32_t used = le32(orig + 4);
     const uint8_t *c = orig + 0x20;
     if (used < 0x40 || used > olen || le32(c) != 5) goto done;
@@ -204,9 +232,14 @@ static int serve_minimal(void) {
      * estadio por defecto de la PSP y se veian como un trozo de estadio al llevar la camara
      * al extremo de la cancha: se quitan junto con 0x2716; los bloques 0 y 2 van vacios. */
     static const uint32_t keep1[] = { 42, 43, 44, 58 }; /* 0x274e, 0x274f red, 0x2750 banderin, 0x27d8 publico */
+    const keep_tex rep1[] = {
+        { 42, tex_net2, sizeof PES6_PS2_NET2_TEX },
+        { 43, tex_net,  sizeof PES6_PS2_NET_TEX },
+        { 44, tex_flag, sizeof PES6_PS2_FLAG_TEX },
+    };
     if (boff[0] < boff[1] && boff[1] < boff[2] && boff[2] < boff[3]) {
-        sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]), keep1, 4, &s1);
-        if (sub1) set_ps2_net_texture(sub1, s1, 43);
+        sub1 = make_keep_sub(59, orig + 0x20 + boff[1], (size_t)(boff[2] - boff[1]),
+                             keep1, 4, rep1, 3, &s1);
     }
     if (!sub0) sub0 = make_empty_sub(12, &s0);
     if (!sub1) sub1 = make_empty_sub(59, &s1);
@@ -236,12 +269,14 @@ static int serve_minimal(void) {
     }
     if (psp_io_disc_virtual(VLBN(MIN_ENTRY_SLOT), e, (uint32_t)flen) == 0) {
         minimal_len = (uint32_t)flen;
-        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (bloques 0 y 2 vacios; red 0x274e/0x274f, banderin 0x2750 y clima/camara conservados)\n",
-                (unsigned)flen);
+        minimal_kind = S.weather;
+        fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (clima %d: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)\n",
+                (unsigned)flen, S.weather);
         ok = 1;
     }
 done:
     free(e); free(b0); free(b1); free(b2); free(sub0); free(sub1); free(sub2); free(orig);
+    free(tex_net); free(tex_net2); free(tex_flag);
     return ok;
 }
 
@@ -336,6 +371,22 @@ static int serve(int i) {
     if (!ok) return 0;
     q->len = (uint32_t)flen;
     return 1;
+}
+
+/* El clima del partido se decide en la carga (weather.c, hook scene3d_set_flags), despues de
+ * preparar el 9583 minimo en el menu. Se rehace el contenido virtual con la paleta PS2 del clima
+ * antes de que el juego abra la entrada (mismo tamano de archivo; solo cambia la paleta). */
+void pes6_stadiums_set_weather(int kind) {
+    if (kind < 0 || kind > 2) kind = 0;
+    if (S.weather == kind) return;
+    S.weather = kind;
+    if (!minimal_len) return;
+    if (S.applied >= 0 && S.applied < S.n && S.st[S.applied].kind == 3) {
+        if (!serve_minimal())
+            fprintf(stderr, "[stadiums] no se pudo actualizar el 9583 minimo para clima %d\n", kind);
+        else if (!pes6_kserv_toc_point(LOOSE_ENTRY, VLBN(MIN_ENTRY_SLOT), minimal_len))
+            fprintf(stderr, "[stadiums] no se pudo apuntar el 9583 minimo actualizado\n");
+    }
 }
 
 void pes6_stadiums_apply(void) {

@@ -6,6 +6,7 @@
 #include "weather.h"
 
 #include "ge.h"
+#include "stadiums.h"
 #include "pes6_game.h"
 /* rules.c holds the pointer of every hook (pes6_hooks.h) */
 extern void (*psp_hook_scene3d_set_flags)(void);
@@ -73,6 +74,8 @@ static void set_flags(void) {
         R.rolled = 0;
     }
     psp_orig_scene3d_set_flags();
+    const uint8_t cw = psp_read8(CFG_WEATHER);
+    pes6_stadiums_set_weather(cw == 1 ? 1 : cw == 2 ? 2 : 0);
 }
 
 void pes6_weather_frame(void) {

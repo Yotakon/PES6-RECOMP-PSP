@@ -1782,6 +1782,14 @@ en español y entendible para quien juega.
   redes: eran partes del estadio PSP visibles al llevar la camara al extremo. `serve_minimal`
   deja bloques 0 y 2 vacios y solo conserva el bloque 1 (0x274e, 0x274f red blanca,
   0x2750, 0x27d8). Doc `docs/69`.
+- **Red/banderin/nieve segun GS dump y savestates PS2 (18/12):** las mallas dinamicas
+  usan `0x274f` y `0x274e` (red, 2 capas) y `0x2750` (banderin rojo/azul de origen); las
+  paletas de red/segunda capa se multiplican por clima con factores fijos exactos
+  `(canal*k)>>8`: dia `(250,240,240)`, lluvia `(200,200,200)`, noche `(180,180,170)`,
+  nieve `(40,120,60)`. `stadiums.c` rearma el 9583 minimo con las tres texturas PS2
+  exactas generadas por `tools/ps2/stadium_psp_tex.py` (`stadiums_ps2tex.h`; ranura 42
+  pasa a 8 bits) y `weather.c` llama a `pes6_stadiums_set_weather` en `scene3d_set_flags`;
+  la red queda de un color (no dos) y verde en nieve. Doc `docs/69`.
 - **Color del cesped desde GS dump (18/12):** el dump day (`tmp/gs_day/...080319.png`)
   da cesped soleado ~108/128/78 y zonas oscuras/sombra ~103/122/75; tinte `0x2710` =
   236/258/245 (base clara) y mascara de siega alfa **12** (~4.7 %), banda oscura ~102/122/76.
