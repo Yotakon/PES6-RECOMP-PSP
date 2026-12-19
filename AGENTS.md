@@ -1968,3 +1968,26 @@ en español y entendible para quien juega.
   `tools/p6mesh_test.c` admite estadio opcional y PASS con Kanji loose y P6PAK (121 mallas/
   418 secciones/8245 tri/53 tex). 36 `.p6m` copiados a
   `/storage/emulated/0/PES6Recomp/assets/stadiums/` (72 con Nou Camp). Doc `docs/69`.
+- **Cuerpos P6M nativos (19/12/2026):** el runtime ya no lee `.vif` ni modelos PC/P6M1/P6M2
+  para cuerpos. `runtime/common/p6mbody.c|h` es el único modulo: escanea
+  `<raiz>/assets/bodies/body0996..1144.p6m`, carga bajo demanda con `p6m_file_load()` y
+  sustituye el cuerpo PSP en el GE usando la pose del rig vivo `0x089AFF10`. Eliminados
+  `ps2body.c|h`, `vifmods.c|h`, `vif.c|h` (movido el lector VIF a `tools/vif/vif.c|h`),
+  `ps2body_ids.h` (ahora `body_ids.h`), `PES6_PS2BODY` y sus dependencias de CMake/kits/CI.
+  - Pose exacta: huesos P6M `t1_00..t1_18` desde T1 viva; `t2_NN` con local del `SKEL`
+    (traslacion `/2048`) compuesta sobre su padre; skin `S = (M_vivo * S_in) * invBind`,
+    `S_in=diag(1/2048,1/2048,1/2048,1)` (en reposo da la escala global del juego, `cI`).
+    Normales P6M negadas al GE, UV crudas `/4096`, `game_uv=1`, lotes <=8 huesos, `uid`
+    estable y buffers fijos GPU; variantes `(modelo,node,cat_bits)` cacheadas. Sin `ANIM`
+    embebido en partido; los `ANIM` P6M siguen disponibles para el visor.
+  - Herramientas: `tools/ps2/bodies_p6m.py AFS SALIDA_DIR` convierte las 149 entradas PS2
+    (bloque 0 LOD 0) a P6M FULL con SKEL/pesos/secciones y valida layout/CRC/relectura
+    (`--help`); `tools/p6mbody_test.c` prueba host con rig sintetico de reposo y pose rígida
+    global. CI Emulador genera los 149 cuerpos y `emu_run.sh` los sube a `assets/bodies/`.
+  - Prueba real con `0_text.afs` PS2: **149/149** cuerpos `body0996..1144.p6m` generados
+    y `p6m validate --profile full` PASS (3 con WARN de triangulos degenerados del VIF:
+    1047/1101/1117); `p6mbody_test` **149/149 PASS**, error max ~8e-6. Los modelos
+    especiales 1116/1117/1118 (24/29/38 huesos) tienen t1 17/18 con matriz cero sin pesos:
+    el conversor usa identidad para ese hueso y rechaza pesos a huesos degenerados.
+    Falta corrida Emulador/dispositivo con todos los cuerpos. Doc
+    `docs/81-p6mbody-nativo.md`.

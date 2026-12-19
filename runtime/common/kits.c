@@ -28,7 +28,6 @@
  * palette with the game's own: a mod's shorts palette (shorts.num-pal) colours them instead. */
 #include "kits.h"
 #include "kserv.h"
-#include "vifmods.h"
 
 #include "ge.h"
 #include "pes6_game.h"
@@ -379,24 +378,6 @@ static int kit_cfg_load(int team, int slot) {
     snprintf(path, sizeof path, "%s/%s/%s/config.txt", K.dir, folder, k->name);
     cfg_read(&k->cfg, path, k->name);
     cfg_env(&k->cfg, k->name);
-    /* PES6_PS2BODY=1: qué modelo PS2 pide este kit (el `model` de Kitserver) y si está cargado.
-     * Prueba de la carga "según lo que pida el juego", sin depender de que haya kit (docs/48). */
-    if (getenv("PES6_PS2BODY")) {
-        int ids[2] = { 996 + k->cfg.model, k->cfg.model };
-        const char *found = "ausente";
-        char want[32];
-        for (int c = 0; c < 2 && found[0] == 'a'; c++) {
-            if (ids[c] < 0) continue;
-            snprintf(want, sizeof want, "body%04d.vif", ids[c]);
-            for (int i = 0; i < pes6_vif_model_count(); i++) {
-                const char *name = NULL;
-                pes6_vif_model_get(i, &name);
-                if (name && !strcasecmp(name, want)) { found = "cargado"; break; }
-            }
-        }
-        fprintf(stderr, "[ps2body] equipo %d %s: model %d -> body%04d.vif %s\n",
-                team, SLOTS[slot], k->cfg.model, 996 + k->cfg.model, found);
-    }
     return 1;
 }
 

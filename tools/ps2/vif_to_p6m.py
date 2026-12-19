@@ -34,7 +34,7 @@ Uso:
 Validaciones estrictas (Etapa 2/3):
   - ADC en VIF: cada indice (V3/V4-16, bit 15 = ADC) corta la tira; las rachas
     ADC=0 se triangulan con ventana deslizante y paridad global (misma regla que
-    pes6_ps2model.triangle_runs / runtime/common/vif.c). Un ADC=1 nunca queda
+    pes6_ps2model.triangle_runs / tools/vif/vif.c). Un ADC=1 nunca queda
     dentro de una tira (solo puede ser vertice de arranque), evitando caras
     estiradas entre partes desconectadas. Se cuentan cortes/tiras y se valida.
   - BBox original (raw int16 y mundo) y escala exacta a int16 con round():
@@ -395,6 +395,20 @@ def _trs_mat(t, q, s):
     return m
 
 
+_IDENT4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def _rest_usable(M):
+    """Matriz de reposo representable por TRS (lineal 3x3 no singular)."""
+    if M is None or len(M) < 16 or not all(math.isfinite(x) for x in M):
+        return False
+    a, b, c = M[0], M[4], M[8]
+    d, e, f = M[1], M[5], M[9]
+    g, h, i = M[2], M[6], M[10]
+    det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+    return abs(det) > 1e-12
+
+
 def build_ps2_skeleton(data):
     """Construye SKEL P6M a partir del rig de reposo del VIF PS2.
 
@@ -403,7 +417,13 @@ def build_ps2_skeleton(data):
     reconstruct_mesh() ya esta en el mundo de reposo, asi que inv_bind =
     inversa de la matriz de reposo: en reposo skin = identidad. Devuelve
     (bones, max_err_fk); max_err mide que TRS locales reproducen las matrices
-    de reposo del fichero."""
+    de reposo del fichero.
+
+    Algunos modelos (p. ej. entradas PS2 1117/1118) traen huesos t1 17/18
+    con matriz cero porque no tienen esa pieza; no son representables por TRS
+    y ademas no tienen pesos. Se sustituyen por identidad (hueso inactivo) y
+    write_p6m_from_chunks() rechaza que cualquier vertice pese a un hueso
+    degenerado."""
     if len(data) < 0x80 + 19 * 64:
         return [], 0.0
     t1_off, cnt1, p1off = le32(data, 0x08), le32(data, 0x0c), le32(data, 0x10)
@@ -420,13 +440,17 @@ def build_ps2_skeleton(data):
         par2.append(parent)
     parents = [p if 0 <= p < cnt1 else 0xFFFFFFFF for p in par1]
     parents += [p if 0 <= p < cnt1 else 0xFFFFFFFF for p in par2]
-    rest = [list(struct.unpack_from("<16f", data, t1_off + 64 * i)) for i in range(cnt1)]
+    rest = []
+    for i in range(cnt1):
+        W = list(struct.unpack_from("<16f", data, t1_off + 64 * i))
+        rest.append(W if _rest_usable(W) else _IDENT4[:])
     for j in range(t2cnt):
         # traslacion local en unidades del modelo (sin /2048; ver parse_rest_matrices)
         loc = list(struct.unpack_from("<16f", data, loff + 64 * j))
         p = par2[j]
-        base = rest[p] if 0 <= p < cnt1 else [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
-        rest.append(_cm_mul(base, loc))
+        base = rest[p] if 0 <= p < cnt1 else _IDENT4[:]
+        W = _cm_mul(base, loc)
+        rest.append(W if _rest_usable(W) else _IDENT4[:])
     bones, glob = [], []
     maxerr = 0.0
     for i, W in enumerate(rest):
@@ -581,7 +605,7 @@ def decode_index_entries(data, ops, i0):
 
 def triangle_runs_from_entries(entries):
     """Rachas de triangulos GS a partir de [(addr, adc), ...] (misma regla que
-    pes6_ps2model.triangle_runs y runtime/common/vif.c).
+    pes6_ps2model.triangle_runs y tools/vif/vif.c).
 
     - ADC=1 no dibuja el triangulo que acaba en ese indice y actua de corte.
     - Cada racha de ADC=0 empieza dos indices antes (vertices de arranque).
@@ -1139,6 +1163,12 @@ def write_p6m_from_chunks(data, model, outp, cat_filter=None, use_rig=True, mesh
         print("AVISO: VIF sin tabla 1/tabla 2 valida; se escribe P6M simple sin SKEL")
     if bones:
         assert max_fk_err < 1e-2, "SKEL: TRS local no reproduce el reposo (err %.3g)" % max_fk_err
+        rest_raw = parse_rest_matrices(data)
+        if rest_raw:
+            for vi, sk in enumerate(mesh["skins"]):
+                for b, q in sk:
+                    if q > 0 and (b >= len(rest_raw) or not _rest_usable(rest_raw[b])):
+                        raise ValueError("P6M: vertice %d pesa al hueso %d con matriz de reposo degenerada" % (vi, b))
     max_nlen_err = 0.0
     vertices = []
     used_infl = 0

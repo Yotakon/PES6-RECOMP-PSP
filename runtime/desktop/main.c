@@ -18,6 +18,7 @@
 
 #include "assets.h"
 #include "p6mesh.h"
+#include "p6mbody.h"
 #include "rbprobe.h"
 #include "lang.h"
 #include "overlays.h"
@@ -517,6 +518,7 @@ int main(int argc, char **argv) {
     pes6_assets_init(psp_io_root());            /* assets/stadiums o PES6_ASSETS (P6M) */
     pes6_mesh_scan_native(psp_io_root());       /* assets/faces/<id>.p6m y assets/hair/<id>.p6m (nativo) */
     pes6_p6mesh_init();                          /* escena nativa P6M en el GE */
+    pes6_p6mbody_init(psp_io_root());             /* cuerpos P6M nativos en assets/bodies */
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
     /* we10psp is 20 MB in memory: its BSS reaches 0x09C0C000 and contains the

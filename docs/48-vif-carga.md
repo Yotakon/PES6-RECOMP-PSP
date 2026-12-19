@@ -1,5 +1,8 @@
 # 48 — Modelos VIF de PS2 leídos al cargar (port)
 
+> **Sustituido (19/12/2026):** el runtime ya no lee `.vif`; los cuerpos son P6M nativos en
+> `assets/bodies` con la pose del rig vivo. Ver `docs/81-p6mbody-nativo.md`.
+
 > **Portado a `main` el 11/12/2026** desde la rama `vif-carga`: `runtime/common/vif.c`, `vifmods.c`,
 > `mesh.c|h`, `tools/ps2/`, `tools/vif/`. El lector C coincide con el de Python sobre el AFS de PS2 real
 > (`ps2_0_text.afs`, entrada 996): **87 trozos, 365 grupos, 3820 vértices, 1059 rachas, 4529 triángulos**.

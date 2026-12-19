@@ -1,23 +1,29 @@
-/* PES6PORT -- adaptador runtime P6M -> pes6_ge_mesh para cuerpos con esqueleto (Paso 2).
+/* PES6PORT -- cuerpos nativos P6M del partido (ver docs/81).
  *
- * Carga un cuerpo .p6m (P6M FULL con SKEL/pesos; tambien migra P6M1 via p6m_import)
- * y construye mallas listas para el GE: vertices/normales/UV de GEOM, pesos top-4 en
- * lotes de como maximo 8 huesos (formato pes6_ge_mesh: wt + batch[].bone) y pose
- * calculada con el SKEL/ANIM del propio P6M. No usa el rig vivo de PSP: el esqueleto
- * de reposo, pesos y bind son los del modelo (PS2 al importar de PS2).
+ * Un cuerpo es un P6M FULL en <raiz>/assets/bodies/bodyNNNN.p6m (NNNN = 0996..1144).
+ * La geometria, secciones node/cat, SKEL e invBind salen del P6M; la pose se toma del
+ * rig vivo del juego (0x089AFF10, tabla 1) y los huesos de tabla 2 se componen con los
+ * locales del SKEL. No se leen .vif, .bin de PC, P6M1 ni P6M2 en runtime.
  */
 #ifndef PES6_P6MBODY_H
 #define PES6_P6MBODY_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include "ge.h"
 
 typedef struct pes6_p6mbody pes6_p6mbody;
 
-/* Carga un P6M/P6M1 (via p6m_import_file). 0 = bien, -1 = error (motivo en err). */
+/* Inicializa el modulo con la raiz de datos (<raiz>/assets/bodies). Si hay cuerpos P6M
+ * instala los ganchos de identificacion/partes/dibujo; sin assets el juego sigue con sus
+ * cuerpos PSP. */
+void pes6_p6mbody_init(const char *root);
+/* Tras cada model_render: guarda la pose del jugador que se esta dibujando. */
+void pes6_p6mbody_capture(void);
+
+/* Carga directa de un cuerpo P6M nativo (pruebas/host). Solo acepta el contenedor "P6M ". */
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen);
 void pes6_p6mbody_free(pes6_p6mbody *b);
-
 int pes6_p6mbody_bones(const pes6_p6mbody *b);
 int pes6_p6mbody_anims(const pes6_p6mbody *b);
 const char *pes6_p6mbody_bone_name(const pes6_p6mbody *b, int i);
@@ -26,16 +32,18 @@ float pes6_p6mbody_anim_duration(const pes6_p6mbody *b, int anim);
 
 /* Malla GE de las secciones del nodo `node` (o todas si node < 0) y categorias `cat_bits`
  * (cat >= 64 solo con cat_bits = ~0ull). Se cachea por (node, cat_bits). `anim` < 0 = reposo;
- * si >= 0 se evalua ese clip del P6M a `time` segundos con interpolacion lineal. El puntero
- * devuelto y sus batch[].bone se actualizan en cada llamada (no liberar). NULL si no hay
- * geometria visible. */
+ * si >= 0 se evalua ese clip del P6M a `time` segundos (API de visor/pruebas). */
 const pes6_ge_mesh *pes6_p6mbody_mesh(pes6_p6mbody *b, int node, uint64_t cat_bits,
                                       int anim, float time);
 
-/* Igual que pes6_p6mbody_mesh, pero sustituye la visibilidad de las categorias de camisa
- * (19/20, 15/29, 11/26) por la del estado real de la PSP `state_vis` (array de >=30 bytes por
- * categoria, el mismo que modifica 088490C8/FUN_08827324). `state_vis` NULL deja `cat_bits`. */
+/* Igual que pes6_p6mbody_mesh con visibilidad de camisa viva de la PSP. */
 const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t cat_bits,
                                            const uint8_t *state_vis, int anim, float time);
+
+/* Malla para el partido: aplica (si no es NULL) la visibilidad de camisa viva y compone la
+ * pose con las 19 matrices T1 del rig vivo. La transformacion exacta a coordenadas P6M es
+ * S = (M_vivo * S_in) * invBind, con S_in = diag(1/2048,1/2048,1/2048,1). */
+const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t cat_bits,
+                                          const uint8_t *state_vis, const float *t1, uint32_t rig_hash);
 
 #endif

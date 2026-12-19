@@ -1,10 +1,10 @@
-/* vifdump: vuelca un modelo VIF de PS2 usando el MISMO lector que el port (runtime/common/vif.c)
+/* vifdump: vuelca un modelo VIF de PS2 usando el MISMO lector que el port (tools/vif/vif.c)
  * para compararlo con el lector Python (kitserver11/tools/pes6_port/pes6_ps2model.py) sin el telefono.
  *
  * Uso: vifdump <fichero.vif|.bin> [trozo] [nverts]
  *   imprime por trozo: nodo, n1/n2, grupos, y los nverts primeros vertices con su direccion VU.
  *
- * Compilar: clang -O1 -Iruntime/common -o vifdump tools/vif/vifdump.c runtime/common/vif.c -lz
+ * Compilar: clang -O1 -Itools/vif -o vifdump tools/vif/vifdump.c tools/vif/vif.c -lz
  */
 #include <stdio.h>
 #include <stdlib.h>

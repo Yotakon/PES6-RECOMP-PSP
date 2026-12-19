@@ -1624,7 +1624,7 @@ int pes6_ge_gl_enable(int scale) {
     G.verts = (gl_vert *)malloc(sizeof(gl_vert) * GL_MAX_VERTS);
     if (!G.verts) return -1;
     if (G.surf && vk_make_swapchain() != 0) return -1;
-    if (getenv("PES6_PS2BODY")) gl_fixed_ready(0);     /* las mallas fijas de los cuerpos PS2: 130 ms si se crean en el saque */
+    gl_fixed_ready(0);     /* las mallas fijas de los cuerpos P6M: 130 ms si se crean en el saque */
     G.ready = 1;
     G.on = 1;
     return 0;
@@ -2175,7 +2175,7 @@ static void gl_flush(void) {
     {   /* con cuerpos PS2: una linea por envio, para ver en el log que pasaba justo antes de un cierre */
         static int trace = -1;
         static unsigned n_trace;
-        if (trace < 0) trace = getenv("PES6_PS2BODY") != NULL || getenv("PES6_VK_TRACE") != NULL;
+        if (trace < 0) trace = getenv("PES6_VK_TRACE") != NULL;
         if (trace && n_trace < 3000 && (g_fix_n || g_nverts > 20000)) {
             n_trace++;
             fprintf(stderr, "[vk] envio %u: %u vertices, %u ordenes, %u bloques de huesos, buffer %u/%u KB, fijas %u v %u i, %u mallas\n",

@@ -160,7 +160,7 @@ void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
  * juego con esa misma matriz world se omiten para no duplicar el estadio. */
 typedef const pes6_ge_mesh *(*pes6_ge_scene_fn)(const float camera[12], int *count);
 void pes6_ge_set_scene(pes6_ge_scene_fn fn);
-/* Cuerpos de jugador (ps2body.c). Se pregunta en cada primitiva texturada con huesos; si devuelve 1
+/* Cuerpos de jugador (p6mbody.c). Se pregunta en cada primitiva texturada con huesos; si devuelve 1
  * la primitiva del juego no se dibuja y en su lugar va *mesh (o nada, si es NULL). No usa el ocultado
  * "hasta el modelo siguiente" de las mallas de mods: ese escondia al resto de jugadores. */
 /* El buffer en el que se está dibujando: alterna entre cuadros (para quien se ejecuta en la GE). */

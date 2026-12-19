@@ -18,7 +18,7 @@
 #include "boots.h"
 #include "kserv.h"
 #include "ge.h"
-#include "ps2body.h"
+#include "p6mbody.h"
 #include "mesh.h"
 #include "png.h"
 #include "pes6_game.h"
@@ -689,7 +689,7 @@ static void faces_model_render(void) {
     if (F.on) hide_game_hair(psp_cpu.r[4], current);
     g_morph_player = current;
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
-    pes6_ps2body_capture();
+    pes6_p6mbody_capture();
 }
 
 /* The GE asks per primitive: the face texels of the player being drawn become his .mesh (a P6M1

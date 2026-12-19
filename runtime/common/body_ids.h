@@ -1,4 +1,4 @@
-/* Generado por tools/ps2body/ids.py: no editar. {hash de los vértices, modelos que los tienen} */
+/* Generado por tools/body/ids.py: no editar. {hash de los vértices, modelos que los tienen} */
 {0x0000E63Fu,{0x20000040100800Full,0x400001ull,0x0ull}},
 {0x000B6DDCu,{0xFFFFFFFFFFFFFFFFull,0xEFFFFFFFFFFFFFFFull,0x1FFFFFull}},
 {0x000BAA95u,{0x8000ull,0x0ull,0x0ull}},

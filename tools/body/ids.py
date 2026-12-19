@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Genera runtime/common/ps2body_ids.h: qué cuerpos (modelo N, entrada 1129+N del 0_text.afs de PSP)
+"""Genera runtime/common/body_ids.h: qué cuerpos (modelo N, entrada 1129+N del 0_text.afs de PSP)
 contienen cada bloque de vértices con huesos. El port reconoce así el modelo que el juego carga.
-Uso: ids.py 0_text.afs-de-PSP > runtime/common/ps2body_ids.h"""
+Uso: ids.py 0_text.afs-de-PSP > runtime/common/body_ids.h"""
 import struct
 import sys
 import zlib
@@ -55,7 +55,7 @@ def main(path):
             data = zlib.decompressobj().decompress(f.read(size)[0x20:])
             for block in vertex_blocks(data):
                 table[fnv(block)] = table.get(fnv(block), 0) | 1 << model
-    print("/* Generado por tools/ps2body/ids.py: no editar. {hash de los vértices, modelos que los tienen} */")
+    print("/* Generado por tools/body/ids.py: no editar. {hash de los vértices, modelos que los tienen} */")
     for h in sorted(table):
         m = table[h]
         print("{0x%08Xu,{0x%Xull,0x%Xull,0x%Xull}}," % (h, m & (2**64 - 1), m >> 64 & (2**64 - 1), m >> 128))

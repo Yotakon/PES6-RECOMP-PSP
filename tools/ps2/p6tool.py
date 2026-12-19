@@ -270,7 +270,7 @@ def cmd_hexdump(a):
 #
 # TODO: VERIFICAR (no detallado en docs/48):
 #   - layout de bits de la palabra VIF (cmd/num/imm, VN/bits) y longitudes de STMASK/STROW/
-#     STCOL/MPG: se usa el lector ya validado de runtime/common/vif.c y p6_import.py;
+#     STCOL/MPG: se usa el lector ya validado de tools/vif/vif.c y p6_import.py;
 #   - si el campo de tamano del trozo es siempre u32 en +0x00 (docs/formato-pes6-psp.md lo
 #     dice para PSP y "misma cabecera" para PS2; docs/48 no lo explicita);
 #   - nombres/semantica de comandos VIF distintos de STCYCL/UNPACK y V4-5 (bits=5);
@@ -308,7 +308,7 @@ class VifOp:
 def parse_vif_ops(data, start, end):
     """Recorre la cadena VIF1 de [start, end). Devuelve (ops, errores, desconocidos).
 
-    Longitudes (ver TODO de arriba; alineadas con runtime/common/vif.c y p6_import.py):
+    Longitudes (ver TODO de arriba; alineadas con tools/vif/vif.c y p6_import.py):
       UNPACK >=0x60: elem = VN*bits/8 (V*5 = 2 B), payload = (elem*n + 3) & ~3
       STMASK/STROW/STCOL 0x20/0x30/0x31: 16 B de payload (total 20 B)
       MPG 0x4A: (num o 256)*8 B

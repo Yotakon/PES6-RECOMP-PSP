@@ -32,12 +32,12 @@ elif [ -d data/stadiums_p6m ] && ls data/stadiums_p6m/*.p6m >/dev/null 2>&1; the
   printf 'PS2 02 Catalonia Stadium\n' > /tmp/last.txt
   adb push /tmp/last.txt $D/mods/stadiums/last.txt >/dev/null
 fi
-EXTRA=""
-if [ -n "${CUERPOS_PS2:-}" ]; then
-  adb shell mkdir -p $D/mods/models
-  adb push data/ps2models/. $D/mods/models/ >/dev/null
-  EXTRA=$'\nPES6_PS2BODY=1\nPES6_SLOW_LOG=1\nPES6_VIGILANTE=1'
+if [ -d data/bodies ] && ls data/bodies/*.p6m >/dev/null 2>&1; then
+  adb shell rm -rf $D/assets/bodies >/dev/null 2>&1 || true
+  adb shell mkdir -p $D/assets/bodies >/dev/null 2>&1 || true
+  adb push data/bodies/. $D/assets/bodies/ >/dev/null
 fi
+EXTRA=""
 if [ -n "${CLIMA:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_WEATHER='"$CLIMA"
 fi

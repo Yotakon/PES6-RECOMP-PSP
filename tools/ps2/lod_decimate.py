@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reduce el LOD alto (PS2 bloque 0) de un cuerpo PS2 conservando forma, piezas y skin.
 
-Lee una entrada de 0_text.afs de PS2 con el mismo criterio que runtime/common/vif.c
+Lee una entrada de 0_text.afs de PS2 con el mismo criterio que tools/vif/vif.c
 y tools/ps2/pes6_ps2model.py: bloques VIF1, grupos con huesos/pesos, tiras con ADC.
 Construye la malla en pose de reposo (mundo = suma w * (pos/16) * M_hueso), separa
 los componentes no-manifold en islas manejables y aplica QEM en coordenadas de mundo,
@@ -15,7 +15,7 @@ Uso:
 Salidas:
   PREFIX_orig.obj, PREFIX_lod.obj  (pose de reposo, mundo, para p6m convert/render)
   PREFIX_reporte.txt                (conteos, piezas, error de superficie)
-  --vif-out FILE                    (bloque VIF reducido cargable por runtime/common/vif.c)
+  --vif-out FILE                    (bloque VIF reducido cargable por tools/vif/vif.c)
 
 Dependencias: numpy, scipy (solo para el informe de distancias).
 Limitacion actual: UV/normales se interpolan por vertice al colapsar; las islas UV
@@ -677,7 +677,7 @@ def filter_view(pos, uv, tris, fpieces, inv_piece, cats):
 
 
 def encode_vif_block(block, mesh, world, uv, weights, tris, fpieces, mats):
-    """Reescribe un bloque VIF PS2 valido para runtime/common/vif.c con la malla reducida."""
+    """Reescribe un bloque VIF PS2 valido para tools/vif/vif.c con la malla reducida."""
     chunk0 = struct.unpack_from("<I", block, 0x24)[0]
     prefix = bytearray(block[:chunk0])
     node_ids = pp.node_ids(block)

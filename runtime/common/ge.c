@@ -2210,7 +2210,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     if (!sh.screen) vshared_matrix(&sh);
 #ifdef PES6_HAVE_GL
     /* A rigid mesh (P6M1 has no weights) must not take the GPU's bone path: it would blend it with
-     * zero weights and collapse it to a point. A skinned one (PS2 bodies) picks that path again per
+     * zero weights and collapse it to a point. A skinned one (P6M bodies) picks that path again per
      * batch below. Either way the caller's hardware path is left as it was. */
     const int xf_saved = g_xf_prim, xf_bone_saved = g_xf_bone;
     g_xf_prim = 0;
@@ -2786,7 +2786,7 @@ static void overlay_draw(void) {
  * long headless runs that only need the match (bot matches for the commentary, docs/39 §6). */
 static int g_nodraw;
 
-/* Lo que cuestan los cuerpos PS2 en este hilo, cada 10 s y por cuadro: reconocerlos y dibujarlos. */
+/* Lo que cuestan los cuerpos P6M en este hilo, cada 10 s y por cuadro: reconocerlos y dibujarlos. */
 static void body_cost(uint64_t find_ns, uint64_t draw_ns) {
     static uint64_t find, draw, since, frames, prims, last_vblank;
     const uint64_t vb = psp_display_vblanks();
@@ -2794,7 +2794,7 @@ static void body_cost(uint64_t find_ns, uint64_t draw_ns) {
     if (pes6_ge_target() != since) { since = pes6_ge_target(); frames++; }
     if (vb - last_vblank < 600) return;
     if (frames)
-        fprintf(stderr, "[ps2body] por cuadro: %.1f ms reconociendo %u primitivas, %.1f ms dibujando; "
+        fprintf(stderr, "[p6mbody] por cuadro: %.1f ms reconociendo %u primitivas, %.1f ms dibujando; "
                 "mallas en la GPU %u reutilizadas, %u nuevas\n",
                 (double)find / 1e6 / (double)frames, (unsigned)(prims / frames), (double)draw / 1e6 / (double)frames,
                 (unsigned)(g_fixed_hits / frames), (unsigned)(g_fixed_new / frames));

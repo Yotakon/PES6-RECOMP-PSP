@@ -1,7 +1,7 @@
 /* Prueba del lector VIF del port: lee un bloque de modelo de PS2 ya extraido y
  * saca las mismas cuentas que tools/pes6_ps2model.py (modelos_ps2_vif.md).
  *
- *   clang -O2 -Wall -Wextra -o test_vif test_vif.c ../../runtime/common/vif.c
+ *   clang -O2 -Wall -Wextra -o test_vif test_vif.c vif.c
  *   ./test_vif bloque.bin [salida.obj]
  *
  * Referencia (PS2 0_text, modelo 71, bloque 0 = LOD alto):
@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../runtime/common/vif.h"
+#include "vif.h"
 
 static unsigned char *read_file(const char *path, size_t *size) {
     FILE *f = fopen(path, "rb");

@@ -75,7 +75,7 @@ void pes6_vk_set_cache(const char *path);
 #include "savemenu.h"
 #include "ml_drawer.h"
 #include "ui_layout.h"
-#include "ps2body.h"
+#include "p6mbody.h"
 #include "kserv.h"
 #include "kits.h"
 #include "balls.h"
@@ -85,7 +85,6 @@ void pes6_vk_set_cache(const char *path);
 #include "weather.h"
 #include "shadows.h"
 #include "ball3d.h"
-#include "vifmods.h"
 #include "assets.h"
 #include "p6mesh.h"
 #include "mesh.h"
@@ -3861,7 +3860,7 @@ void android_main(struct android_app *app) {
     pes6_p6mesh_init();                          /* escena nativa P6M en el GE (docs/58, docs/69) */
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
-    pes6_ps2body_init();                        /* PS2 bodies with the game's animation (docs/48) */
+    pes6_p6mbody_init(dir);                      /* cuerpos P6M nativos en assets/bodies (docs/81) */
     psp_sysmem_set_range((module_end + 0xFFu) & ~0xFFu, 0);
     psp_cpu_reset();
     psp_recomp_register();
@@ -3902,7 +3901,6 @@ void android_main(struct android_app *app) {
     pes6_balls_init(mods);                       /* <mods>/balls/map.txt: ball by PNG (docs/45) */
     pes6_kits_init(mods, version && version->id ? version->id : "");   /* <mods>/<id>/uni: kits by PNG (docs/45) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
-    pes6_vif_scan(mods);                        /* <mods>/<id>/models/*.vif: PS2 bodies (docs/48) */
     pes6_mesh_scan_native(dir);                 /* assets/faces/<id>.p6m y assets/hair/<id>.p6m (nativo, docs/69) */
     pes6_mesh_scan(mods);                       /* mods heredados: faces/*.p6m|mesh y map.txt */
     {

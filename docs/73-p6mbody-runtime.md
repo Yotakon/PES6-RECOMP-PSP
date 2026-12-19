@@ -1,5 +1,9 @@
 # 73 — P6M Paso 2: adaptador runtime de cuerpos P6M con su SKEL PS2 (`p6mbody.c|h`)
 
+> **Actualizado (19/12/2026):** `p6mbody.c|h` es ya el único runtime de cuerpos y usa el rig
+> vivo del juego, no `ANIM` embebido; ver `docs/81-p6mbody-nativo.md`. Este documento queda
+> como historial del adaptador inicial.
+
 Base en runtime para consumir cuerpos `.p6m` con su propio esqueleto, sin usar el rig
 vivo de PSP. Queda listo para el enganche al partido cuando se carguen las animaciones
 PS2; de momento se prueba en host y expone pose de reposo/`ANIM` del propio P6M.
