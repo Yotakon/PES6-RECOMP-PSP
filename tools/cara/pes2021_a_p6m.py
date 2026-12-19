@@ -11,15 +11,16 @@ hair_parts_bsm_alp.ftex (si hay copias 2019 y 2021 elige las de /2021/; si sigue
 varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
 `ftex_png.py` (DXT5 y BC7) y llama a `fmdl_cabeza.py` con la configuracion por defecto:
 
-  - todo PES 2021 tal cual: pieza 2 + pieza 0 completa (cuello/pecho + ovalo de la cuenca
-    del ojo que cierra el hueco con la textura de piel) + las 4 mallas de pelo; sin ojos
-    sinteticos ni deformar la cara; piel a 512, pelo a 1024;
-  - corte al cuello replicando el borde inferior de la cara de Nico Paz (bucle de 10
-    vertices = aro del cuello del cuerpo), sin tapa ni estirados;
+  - todo PES 2021 tal cual: pieza 2 + pieza 0 (ovalo de la cuenca del ojo que cierra el
+    hueco con la textura de piel; cuello/pecho recortado) + las 4 mallas de pelo; sin ojos
+    sinteticos ni deformar la cara; piel a 1024, pelo a 1024;
+  - corte al cuello por defecto replicando el borde inferior de la cara de Nico Paz (bucle
+    de 10 vertices = aro del cuello del cuerpo), sin tapa ni estirados, con el borde de la
+    piel alineado al aro del cuerpo PS2; `--sin-corte` deja la pieza 0 completa (modo
+    unificado antiguo);
   - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, con bajada --down 8 por
-    defecto (--down 12/16 disponibles) y escala horizontal 1.10 (ox=1.0, oz=5.0): cara y
-    cuello/pecho de PES 2021 van unificados con su forma original, sin recorte ni warp, y
-    se superponen al cuello del cuerpo PS2 (el pecho queda dentro de la camiseta);
+    defecto (--down 12/16 disponibles) y escala horizontal 0.94 (ox=1.0, oz=5.0) para el
+    corte al cuello;
   - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (textura
     eye_occlusion_alp.ftex del mod y face_eyelash_alp.ftex de dt00, DXT5 512x256, via
     --pestanas-ftex/--pestanas-png; sin atlas procedural ni desplazamiento de pestañas);
@@ -110,7 +111,7 @@ def main():
     # opciones que se pasan a fmdl_cabeza.py
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza")
     ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 8; p.ej. 12 o 16)")
-    ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (1.10)")
+    ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (0.94)")
     ap.add_argument("--pelo-atest", type=int, help="alpha-test GEQUAL del pelo (por defecto 64)")
     ap.add_argument("--pestanas-ftex", help="face_eyelash_alp.ftex de dt00 (DXT5 512x256)")
     ap.add_argument("--pestanas-png", help="PNG de pestañas ya decodificado (face_eyelash_alp)")
@@ -122,7 +123,10 @@ def main():
     ap.add_argument("--sin-eyeline", action="store_true")
     ap.add_argument("--sin-oclusion", action="store_true")
     ap.add_argument("--corte-y", type=float, help="corte horizontal y>=Y en vez de la curva de Nico")
-    ap.add_argument("--sin-corte", action="store_true", help="cabeza completa sin recortar")
+    ap.add_argument("--sin-corte", action="store_true",
+                    help="no recortar: pieza 0 completa (cuello/pecho PES 2021, modo unificado antiguo)")
+    ap.add_argument("--corte-nico", action="store_true",
+                    help="compatibilidad: el corte por curva de Nico ya es el modo por defecto")
     ap.add_argument("--corte-pelo", action="store_true", help="recortar tambien el pelo")
     ap.add_argument("--sin-pelo", action="store_true", help="no incluir el pelo")
     ap.add_argument("--sin-cuello", action="store_true", help="no incluir la pieza 0")
@@ -231,7 +235,7 @@ def main():
                          ("--offset", a.offset), ("--hueso", a.hueso)):
             if val is not None:
                 argv += [opt, str(val)]
-        for flag in ("--sin-corte", "--corte-pelo", "--sin-pelo", "--sin-cuello",
+        for flag in ("--sin-corte", "--corte-nico", "--corte-pelo", "--sin-pelo", "--sin-cuello",
                      "--sin-detalles", "--sin-pestanas", "--sin-eyeline", "--sin-oclusion"):
             if getattr(a, flag[2:].replace("-", "_")):
                 argv.append(flag)

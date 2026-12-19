@@ -654,3 +654,29 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   run 50432463300 ya carga el TEX nuevo).
 - Previa actualizada en `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`:
   reposo / G0 boca / G8 parpados; iris marron (`01_brown`) sin oscurecer la textura.
+
+### Vuelta al recorte de cuello por curva de Nico (18/12/2026)
+
+- El cuello/pecho de PES 2021 no se puede implementar sobre el cuerpo PS2; se restaura como
+  modo por defecto el recorte que ya funcionaba: `fmdl_cabeza.py` recorta la piel (pieza 2,
+  pieza 0 y cuero cabelludo `hair0`) por la curva de Nico (`y_corte_nico(z)`), conserva el
+  ovalo de la cuenca, elimina cuello/pecho de PES 2021 y alinea el borde del corte con el aro
+  del cuerpo PS2 (`alinea_cuello_al_aro`). `--sin-corte` deja el modo unificado antiguo
+  (pieza 0 completa y sustitucion de la seccion 0x65 cat 0 del cuerpo); `--corte-nico` se
+  acepta por compatibilidad. Defaults de ese modo: `SXZ_DEF=0.94`, `OX/OZ=1.0/5.0`,
+  `DOWN=8` (igual que la version previa al cuello unificado).
+- Corregido el corte con morphs: al recortar se crean vertices de interseccion nuevos; ahora
+  `recorta`/`compacta` interpolan y compactan tambien la matriz de pesos `W`, de modo que
+  los morphs de piel y cuero cabelludo son validos tras el corte (antes `Wp[usados]` fallaba
+  con indice 1788 fuera de rango). Resultado con ojos
+  (`eye_sclera` + `eye_color_sub_01_brown`), boca, eyeline, pestañas y oclusion:
+  `val_cabeza.p6m` 6946 v / 9882 tri, 7 materiales, 7 texturas, 15 morphs, PASS simple;
+  `cara` runtime 2285 v / 4160 tri / 15 morphs (max 117.71), `pelo` 3672/4182, `boca`
+  325/530 (9 morphs, 65.54), `ojos` 386/736 (0), `eyeline` 104/124 (6), `pestanas`
+  134/104 (10), `oclusion` 40/46 (6), todos PASS simple; host `test_mesh_details` enlaza
+  las 7 piezas y `player 1475` correcto.
+- Assets actualizados en
+  `/storage/emulated/0/PES6Recomp/assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}/1475.p6m`
+  (cara nueva 4 542 880 B, coords con sxz 0.94) y previa
+  `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`. Sin cambios de runtime: la
+  APK del run 50432463300 carga los assets nuevos tal cual.

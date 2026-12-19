@@ -1117,3 +1117,17 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   en `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.
 - Paleta PES 2021: 00 darkbrown ... 01 brown ... 10 violet; el enum Iris color de la ficha
   (offset 0x40:0, 0..10) tiene defecto 1 (brown). No hace falta recompilar APK.
+
+## Recorte de cuello restaurado por defecto (18/12/2026)
+
+- El cuello/pecho de PES 2021 no se implementa sobre el cuerpo PS2: `fmdl_cabeza.py` y
+  `pes2021_a_p6m.py` vuelven a recortar por defecto la piel (pieza 2 + pieza 0 + `hair0`)
+  por la curva de Nico (`y_corte_nico`) y alinear el borde al aro del cuerpo con
+  `alinea_cuello_al_aro`, conservando el ovalo de ojo y descartando cuello/pecho de 2021;
+  `--sin-corte` queda para el modo unificado antiguo y `--corte-nico` por compatibilidad.
+  Defaults restaurados: `SXZ_DEF=0.94`, offset `1.0,731.259,5.0`, `--down 8`, `--escalado-xz`.
+- `recorta`/`compacta` ahora interpolan y compactan tambien los pesos `W` (los vertices de
+  corte nuevos heredan pesos interpolados), corrigiendo el `IndexError` de `W_morph` al
+  cortar con morphs. Medido: cara 8 tri / pieza0 242 / hair0 42 fuera; ajuste de cuello 210
+  vertices, max 4.59 u, 1372/1440 angulos; `val_cabeza.p6m` 6946 v / 9882 tri / 7 mat /
+  7 tex / 15 morphs PASS; runtime `cara` 2285 v / 4160 tri PASS, resto de assets PASS.
