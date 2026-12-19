@@ -26,7 +26,8 @@ dt00 va en $XDG_CACHE_HOME/pes6-recomp/pes2021_comun/ (~/.cache si no hay XDG). 
 de preguntar (para automatizacion).
 
 Argumentos utiles: --dt00 RUTA, --ojos-color 00..10, --face-diff RUTA, --ojos-sclera RUTA,
---sin-ojos, --sin-pelo, --sin-oral, --sin-detalles, --down N, --escala-xz X.
+--sin-ojos, --sin-pelo, --sin-oral, --sin-detalles, --down N, --escala-xz X, --pitch G
+(8 grados por defecto; --pitch 0 si el mod ya mira al frente; se recuerda por cara).
 """
 import argparse
 import glob
@@ -444,7 +445,7 @@ def main():
     ap.add_argument("--sin-detalles", action="store_true", help="sin eyeline/pestañas/oclusion")
     ap.add_argument("--down", type=float, help="bajada de la cara al cuello (16 por defecto)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal (0.94 por defecto)")
-    ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro)")
+    ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro); se recuerda por cara")
     ap.add_argument("--sin-prompt", action="store_true",
                     help="no preguntar por consola: falla si falta un archivo o dato")
     a = ap.parse_args()
@@ -453,6 +454,19 @@ def main():
         raise SystemExit("no es una carpeta de mod: %s" % a.mod)
     mod_abs = os.path.abspath(a.mod)
     cfg = carga_config()
+
+    # Giro de cabeceo: 8 grados por defecto (Falcao 2012); se puede fijar por cara con
+    # --pitch (p. ej. --pitch 0 si el mod ya viene al frente, como Valderrama) y queda
+    # recordado en la configuracion para las siguientes conversiones del mismo id/mod.
+    pitch = None
+    cara_cfg = cfg["caras"].get(str(a.id), {})
+    if a.pitch is not None:
+        pitch = float(a.pitch)
+        cfg["caras"].setdefault(str(a.id), {})["pitch"] = pitch
+        cfg["caras"][str(a.id)]["mod"] = mod_abs
+        guarda_config(cfg)
+    elif not a.cambiar_archivos and cara_cfg.get("mod") == mod_abs and "pitch" in cara_cfg:
+        pitch = float(cara_cfg["pitch"])
 
     # Validacion del tipo de cara: PES 2019/2020/2021 = FMDL/FTEX + face_diff FACE v5.
     faces = busca_coincidencias(mod_abs, "face_high.fmdl")
@@ -531,8 +545,8 @@ def main():
             cmd += ["--down", str(a.down)]
         if a.escala_xz is not None:
             cmd += ["--escala-xz", str(a.escala_xz)]
-        if a.pitch is not None:
-            cmd += ["--pitch", str(a.pitch)]
+        if pitch is not None:
+            cmd += ["--pitch", str(pitch)]
         sal = ejecuta(cmd, "pes2021_a_p6m.py")
         pack = os.path.join(tmp, "cara.p6m")
         sal2 = ejecuta([sys.executable, os.path.join(AQUI, "p6m_a_runtime.py"), cabeza,
@@ -552,6 +566,8 @@ def main():
                 os.path.basename(ojos_sclera), color[0], face_diff))
         else:
             print("  ojos omitidos")
+        if pitch is not None:
+            print("  pitch: %.1f grados" % pitch)
         print("  config: %s ; dt00 cache: %s" % (config_path(), cdir))
     return 0
 

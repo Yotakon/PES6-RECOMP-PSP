@@ -866,7 +866,35 @@ def main():
             off += len(Q)
         if not Vs:
             return None
-        return np.vstack(Vs), np.vstack(Us), np.vstack(Is), np.vstack(Ns)
+        V, U, I, N = np.vstack(Vs), np.vstack(Us), np.vstack(Is), np.vstack(Ns)
+        if tipo == "piel" and len(Vs) > 1:
+            # Las piezas de piel (cara y cuero cabelludo) comparten vertices en las costuras
+            # (misma posicion y UV) pero sus normales se calculan por pieza: promediar las
+            # copias entre piezas distintas evita lineas de luz/sombra en la union. No se
+            # promedian pliegues opuestos (p. ej. copias del parpado dentro de la cara).
+            clave = {}
+            base = 0
+            for k, Q in enumerate(Vs):
+                for i in range(len(Q)):
+                    key = (round(float(V[base + i, 0]), 3), round(float(V[base + i, 1]), 3),
+                           round(float(V[base + i, 2]), 3), round(float(U[base + i, 0]), 4),
+                           round(float(U[base + i, 1]), 4))
+                    clave.setdefault(key, []).append((k, base + i))
+                base += len(Q)
+            for items in clave.values():
+                if len(items) < 2 or len({pk for pk, _ in items}) < 2:
+                    continue
+                ns = N[[vi for _, vi in items]]
+                if float((ns @ ns.T).min()) < 0.25:
+                    continue
+                m = ns.mean(0)
+                ln = float(np.linalg.norm(m))
+                if ln < 1e-8:
+                    continue
+                m = m / ln
+                for _, vi in items:
+                    N[vi] = m
+        return V, U, I, N
 
     def canales_morph(piece_base):
         """15 gestos P6M (gesture_0..14) por vertice, en espacio del cuerpo y con indices

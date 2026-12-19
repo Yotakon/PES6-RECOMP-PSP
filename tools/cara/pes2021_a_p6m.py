@@ -117,6 +117,7 @@ def main():
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza")
     ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 16; p.ej. 8 o 12)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (0.94)")
+    ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro)")
     ap.add_argument("--pelo-atest", type=int, help="alpha-test GEQUAL del pelo (por defecto 64)")
     ap.add_argument("--pestanas-ftex", help="face_eyelash_alp.ftex de dt00 (DXT5 512x256)")
     ap.add_argument("--pestanas-png", help="PNG de pestañas ya decodificado (face_eyelash_alp)")
@@ -237,7 +238,7 @@ def main():
         if pest_png:
             argv += ["--pestanas-png", pest_png]
         for opt, val in (("--cuerpo", a.cuerpo), ("--down", a.down),
-                         ("--escala-xz", a.escala_xz),
+                         ("--escala-xz", a.escala_xz), ("--pitch", a.pitch),
                          ("--pelo-atest", a.pelo_atest), ("--corte-y", a.corte_y),
                          ("--pestanas-atest", a.pestanas_atest),
                          ("--pestanas-dx", a.pestanas_dx),

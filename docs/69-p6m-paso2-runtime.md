@@ -924,3 +924,18 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   6 materiales, 6 texturas, 15 morphs, PASS full. Previas en
   `Download/valderrama_previa.png` y `Download/falcao_previa.png`. Sin cambios de runtime:
   no hace falta APK nueva.
+
+### Ajuste por cara de pitch y costuras de piel (19/12/2026)
+
+- El giro `--pitch 8` aplicado a todas las caras hacia mirar hacia arriba a Valderrama (su
+  modelo ya estaba al frente con pitch 0) y se veia como regresion; Falcao con 8 queda bien.
+  `pes2021_a_cara.py` guarda/recuerda el pitch por id/mod (`--pitch 0` en 1475) y
+  `pes2021_a_p6m.py` lo pasa a `fmdl_cabeza.py` (el forwarding faltaba).
+- `p6m_a_runtime.py` unifica las normales de los vertices duplicados en las costuras de la
+  seccion de piel (misma posicion+UV entre cara y cuero cabelludo, sin promediar pliegues
+  opuestos): esto quita las pequenas lineas de luz/sombra de la union en Falcao (dot minimo
+  de copias 0,389 -> 1,0; Valderrama 0,643 -> 1,0). Sin cambios de runtime de juego.
+- Assets instalados: `/storage/emulated/0/PES6Recomp/assets/faces/1475.p6m` 6863 v / 9744 tri
+  (10906176 B, PASS full) y `3915.p6m` 6391 v / 10201 tri (11678688 B, PASS full). Previas
+  actualizadas en `Download/valderrama_previa.png` y `Download/falcao_previa.png`. No hace
+  falta APK nueva.

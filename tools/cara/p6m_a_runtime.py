@@ -64,6 +64,33 @@ def normales(P, I):
     return N / ln[:, None]
 
 
+def promedia_normales_union(P, U, N, dot_min=0.25):
+    """Normales uniformes en las costuras de las piezas de piel (cara + cuero cabelludo).
+
+    Las piezas comparten vertices duplicados con la misma posicion y UV pero se exportan en
+    una sola seccion de piel; promediar sus normales evita lineas de luz/sombra en la union.
+    No se tocan pliegues con caras opuestas (p. ej. copias del parpado dentro de la cara):
+    si alguna pareja de copias tiene dot < dot_min se deja el grupo tal cual."""
+    N = np.array(N, float, copy=True)
+    clave = {}
+    for i in range(len(P)):
+        key = (round(float(P[i, 0]), 3), round(float(P[i, 1]), 3), round(float(P[i, 2]), 3),
+               round(float(U[i, 0]), 4), round(float(U[i, 1]), 4))
+        clave.setdefault(key, []).append(i)
+    for ids in clave.values():
+        if len(ids) < 2:
+            continue
+        ns = N[ids]
+        if float((ns @ ns.T).min()) < dot_min:
+            continue
+        m = ns.mean(0)
+        ln = float(np.linalg.norm(m))
+        if ln < 1e-8:
+            continue
+        N[ids] = m / ln
+    return N
+
+
 def convierte_cara_a_espacio_juego(B, bind_y):
     """B (N,3) espacio del cuerpo -> (N,3) espacio de cara P6M1 del juego (int16)."""
     B = np.asarray(B, float)
@@ -127,6 +154,8 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
     # calculadas por producto vectorial apunten hacia fuera y reciban la luz del juego.
     I = I[:, [0, 2, 1]].copy()
     N = normales(P, I)
+    if nombre == "cara":
+        N = promedia_normales_union(P, np.asarray(uv_in, float), N)
     mi = int(sel[0].get("mat", 0))
     mat = dict(mats[mi]) if mi < len(mats) else P6M.mat_default(nombre)
     mat["name"] = nombre

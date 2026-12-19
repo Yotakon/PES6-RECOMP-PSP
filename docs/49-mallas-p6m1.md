@@ -1333,3 +1333,24 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   full. Previa de Valderrama en `/storage/emulated/0/Download/valderrama_previa.png` y de
   Falcao en `/storage/emulated/0/Download/falcao_previa.png` (frente, tres cuartos, lateral
   y espalda, sin huecos en la nuca). Solo assets: la APK 1.1.46-beta instalada los carga.
+
+### Valderrama a pitch 0 y normales uniformes en costuras de piel (19/12/2026)
+
+- **Regresion de Valderrama:** el giro global `--pitch 8` (medido en Falcao) inclinaba hacia
+  arriba la cara de Valderrama, que ya estaba bien al frente sin giro; Falcao lo necesita.
+  `pes2021_a_cara.py` recuerda ahora el `pitch` por cara en su configuracion (`--pitch 0`
+  guardado para 1475; 3915 sigue con el 8 por defecto) y `pes2021_a_p6m.py` reenvia `--pitch`
+  a `fmdl_cabeza.py` (antes la opcion no llegaba y fallaba).
+- **Costuras de piel (Falcao/Valderrama):** la cara y el cuero cabelludo comparten vertices
+  duplicados con la misma posicion y UV, pero las normales se calculaban por pieza; en las
+  costuras visibles del cuello/lado de Falcao la normal de copias entre piezas tenia dot
+  minimo 0,389 y se veian lineas de luz. `p6m_a_runtime.py` promedia ahora las normales de
+  copias coincidentes dentro de la seccion de piel (sin tocar pliegues de caras opuestas,
+  dot < 0,25): dot minimo 1,0 en Falcao y Valderrama.
+- **Assets regenerados e instalados con `pes2021_a_cara.py`:** `1475.p6m` (Valderrama, pitch 0)
+  6863 v / 9744 tri / 6 mat / 6 tex / 15 morphs, 10906176 B, PASS full, SHA-256
+  `2d1fbf95f6a2b67492508658ff4286684118229391b5b8750cdff3824ced42c9`; `3915.p6m` (Falcao,
+  pitch 8) 6391 v / 10201 tri, 11678688 B, PASS full, SHA-256
+  `aac39ed6fafb622d575c1a7ba89b79bb39336f52771475a45cb53ad17a16189c`. Previas actualizadas
+  en `Download/valderrama_previa.png` y `Download/falcao_previa.png`. Solo assets: no hace
+  falta APK nueva.
