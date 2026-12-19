@@ -1857,3 +1857,16 @@ en español y entendible para quien juega.
   El mismo id `0x81` existe también en `psp_0_text.afs` (entrada 5584, alfa PSP
   0..200, layout PSP): asset compartido; la copia verificada contra el GS dump es
   la de `ps2_0_text.afs` (entrada 5451). Doc `docs/66`.
+- **Nieve, savestate/dump y vaho (18/12):** añadidos `Nieve.p2s`, `Nieve.gs.zip`
+  y savestates de dia/noche/lluvia (extraidos en `tmp/opencode/ps2states/...` y
+  `gs_nieve`, no al repo). En el GS dump de nieve (repeticion con Henry) el vaho
+  es el grupo `g081`: 5 quads (20 verts, `UV 0..1`) con `PRIM=0x7D` (fan, IIP/TME/
+  FGE/ABE=1), `ALPHA=0x44`, `ZTST=GEQUAL`, `TBP=0x2a80`/`CBP=0x3cec`/PSMT4 32x32,
+  color `(128,128,128)`, alfas 19/16/11/6/1 y centros (134.7,227.8)..(71.6,238.8).
+  Los texels son la textura **`0x26f2`** de `0_text.afs` entrada 5445 (blob
+  radial blanco 32x32; cabecera en `Nieve` eeMemory `0x01d12540`); la CLUT del draw
+  usa la paleta compartida de `0x2742` (`0x3cec`, grises/marrones 0..54 alfa 0x80).
+  Extraible con `gsdump_inspect.py tex ... --tbp 0x2a80 --cbp 0x3cec --psm 20
+  --width 32 --height 32`; preview en `tmp/opencode/snow_breath_tex.png`. Falta
+  localizar el emisor exacto de los 5 quads en `SLES`/overlays; no se aproximó en
+  runtime. Doc `docs/52`.

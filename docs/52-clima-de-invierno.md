@@ -35,3 +35,35 @@ dibuja nada: aquí se dibuja lo de PS2 (SLES-54362: lluvia 0x184A60..0x185050, n
 - **Prueba host:** harness con `weather.c` y 1000 tiradas por estacion: verano
   clear=419 / rain=422 / snow=0 / overcast=159; invierno clear=0 / rain=419 /
   snow=422 / overcast=159, con `CFG_WEATHER` coherente (0/1/2).
+
+## Nieve, savestate/GS dump y vaho de la boca (18/12)
+
+- **Datos nuevos:** `Nieve.p2s` (ARMSX2: entreno en pausa, Rosický, estadio nevado),
+  `Nieve.gs.zip` (`20261218193201`, 4 frames, 105 grupos/13 022 vértices, repetición
+  con Henry de cerca) y los savestates `despejado_dia.p2s`,
+  `Noche_despejado.p2s` y `lluvia.p2s` para cruzar con los GS dumps. Extraídos en
+  `/data/data/com.termux/files/usr/tmp/opencode/ps2states/{nieve,despejado_dia,Noche_despejado,lluvia}`
+  y `.../gs_nieve`; `Screenshot.png` de `nieve` muestra el campo nevado en el entreno.
+- **Vaho (GS dump de nieve, frame 0):** el grupo **`g081`** es el humo de la boca:
+  `PRIM=0x7D` (`ptype=5` fan, `IIP=1, TME=1, FGE=1, ABE=1`), `ALPHA=0x44`
+  (source-over), `ZTE=1 ZTST=GEQUAL` (2), `TBP=0x2a80`, `PSM=PSMT4 32x32`,
+  `CBP=0x3cec`, `CSM=0 CSA=0`; 20 vértices = **5 quads** de 4 vértices con
+  `UV 0..1`, color `(128,128,128)` y alfas **19, 16, 11, 6, 1** (cada quad con
+  UV 0,0/1,0/1,1/0,1). Centros en pantalla (640x480): (134.7,227.8), (118.2,242.0),
+  (100.5,240.5), (89.0,245.4), (71.6,238.8); tamaños crecientes al alejarse hacia la
+  izquierda desde la boca. Los 4 frames tienen los mismos vértices (repetición).
+- **Textura extraída:** el patrón de texels decodificado de `TBP=0x2a80` coincide
+  con **`0x26f2`** de `0_text.afs` (entrada **5445**, 32x32 PSMT4, 4 bits, 16
+  niveles de blanco/alfa): es el **blob radial suave**; `Nieve.p2s/eeMemory.bin`
+  tiene su cabecera en `0x01d12540` (texels en `0x01d125c0`), prueba de que es el
+  recurso cargado. La CLUT del draw en `CBP=0x3cec` apunta a la primer bloque de
+  la paleta de `0x2742` (cabecera en `eeMemory 0x00db0b40`, paleta `0x00db0bc0`:
+  grises/marrones 0..54 con alfa 0x80), por eso el vaho sale gris oscuro y
+  translúcido sólo por el alfa de vértice 1..19. Se extrae con
+  `gsdump_inspect.py tex Nieve.gs.zst --tbp 0x2a80 --cbp 0x3cec --psm 20 --width 32 --height 32 --out snow_breath_tex.png`
+  (previsualización en `/data/data/com.termux/files/usr/tmp/opencode/snow_breath_tex.png`).
+- **Pendiente exacto:** localizar en `SLES_543.62`/overlays la función que emite
+  esos 5 quads (`g081`) en clima de nieve y sus parámetros de posición/velocidad;
+  la nieve de partículas ya está en `weather.c` según las funciones
+  `0x183F10/0x1845E0/0x184200` documentadas arriba. No se añadió dibujo de vaho al
+  runtime todavía (sin aproximaciones).
