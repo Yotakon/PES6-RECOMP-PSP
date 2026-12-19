@@ -645,10 +645,12 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   (r 0..0.53 del semiancho, fundido 0.45..0.53) por `eye_color_sub` (mismas UV/centro,
   pupila negra coincidente; el resto de esclera/venas queda intacto). Opciones nuevas:
   `fmdl_cabeza.py --ojos-color PNG`, `pes2021_a_p6m.py --ojos-color-ftex/--ojos-color-png`.
-  Generado con `eye_color_sub_00_darkbrown.ftex` extraido de dt00 (27 552 B, DXT1 256x256):
-  `assets/eyes/1475.p6m` actualizado (386 v/736 tri, 0 morphs, 256x256, PASS simple) y
-  copiado a `/storage/emulated/0/PES6Recomp/assets/eyes/1475.p6m`; no cambia el runtime (la
-  APK del run 50432463300 ya carga el TEX nuevo).
+  Primero se probo `00_darkbrown` y el usuario pidio el marron sin oscurecerlo mas: se
+  regenero con `eye_color_sub_01_brown.ftex` extraido de dt00 (28 688 B, DXT1 256x256) y se
+  mantiene el color exacto de `color_sub` (la imagen final coincide con el compuesto de
+  referencia, diferencia media 0.1/255). `assets/eyes/1475.p6m` actualizado (386 v/736 tri,
+  0 morphs, 256x256, PASS simple) y copiado a
+  `/storage/emulated/0/PES6Recomp/assets/eyes/1475.p6m`; no cambia el runtime (la APK del
+  run 50432463300 ya carga el TEX nuevo).
 - Previa actualizada en `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`:
-  reposo / G0 boca / G8 parpados; iris negro/marron oscuro (`00_darkbrown`). Si se quiere
-  marron mas claro, se regenera pasando `eye_color_sub_01_brown.ftex`.
+  reposo / G0 boca / G8 parpados; iris marron (`01_brown`) sin oscurecer la textura.

@@ -1111,9 +1111,9 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `coloriza_ojos()` en `fmdl_cabeza.py --ojos-color`: se sustituye el disco del iris
   (r 0..0.53 del semiancho, fundido 0.45..0.53, mismo centro/UV) por el color de dt00,
   dejando esclera/venas y pupila del mod. `pes2021_a_p6m.py` acepta
-  `--ojos-color-ftex/--ojos-color-png`. Resultado: `assets/eyes/1475.p6m` 256x256 con iris
-  negro/marron oscuro (00_darkbrown), 386 v/736 tri, 0 morphs, PASS simple; misma previa en
-  `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.
-- Paleta PES 2021: 00 darkbrown (defecto del FMDL comun) ... 01 brown ... 10 violet; el
-  enum Iris color de la ficha (offset 0x40:0, 0..10) tiene defecto 1 (brown). Para marron
-  mas claro usar `eye_color_sub_01_brown.ftex`; no hace falta recompilar APK.
+  `--ojos-color-ftex/--ojos-color-png`. Resultado final con `eye_color_sub_01_brown.ftex`
+  (28 688 B, DXT1 256x256, elegido por el usuario frente a 00_darkbrown): `assets/eyes/1475.p6m`
+  256x256 con iris marron sin oscurecer, 386 v/736 tri, 0 morphs, PASS simple; misma previa
+  en `/storage/emulated/0/Download/valderrama_gestos_pes2021.png`.
+- Paleta PES 2021: 00 darkbrown ... 01 brown ... 10 violet; el enum Iris color de la ficha
+  (offset 0x40:0, 0..10) tiene defecto 1 (brown). No hace falta recompilar APK.
