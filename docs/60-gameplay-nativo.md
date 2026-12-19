@@ -585,6 +585,14 @@ tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
   (`force=0/type=0` indica salida nula del resolvedor en la ventana capturada, sin códigos
   inválidos). La autoprueba registró además
   `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 p4map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`.
+- **Aislamiento por escena (19/12/2026)**: si el juego llama a una función enganchada
+  PES 5 fuera de un partido (logo/menú/carga), `pes6_referee_*` ejecuta la función
+  original PES 6 (`psp_orig_*`) en vez de aplicar lógica de partido a estado inválido.
+  La guarda `pes5_match_context()` solo admite escena `8` (partido) o `15` (WIRELESS);
+  dentro del partido el comportamiento PES 5 no cambia. Verificación `refp5=1`, run
+  `50443897154` (commit `9c44402`): **PASS** con `[refp5test] done PASS`,
+  `[refp5test] force ... p4map=1 ... ok=1` y
+  `[refp5match] frames=900 ticket=1 resolver=1 wrap=1 wrap2=0 bad=0 force=0 type=0 codes=900/0/0/0/0/0/0`.
 
 #### Fidelidad sin animaciones (`0x188`, `0x2DF`) — análisis Ghidra
 
