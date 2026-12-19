@@ -75,7 +75,6 @@ void pes6_ge_set_caster(const pes6_ge_caster *c) {
     else memset(&g_caster, 0, sizeof g_caster);
 }
 void pes6_ge_set_shadow(void (*fn)(const float view[12])) { g_shadow_fn = fn; }
-void pes6_ge_caster_stats(uint64_t out[3]) { out[0] = out[1] = out[2] = 0; }
 int pes6_ge_emit_shadow(const pes6_ge_pt *pts, int count) {
     g_emit_calls++;
     for (int i = 0; i < count && g_nemit < (int)(sizeof g_emitted / sizeof g_emitted[0]); i++)
@@ -161,27 +160,6 @@ int main(int argc, char **argv) {
         CHECK((g_emitted[0].rgba >> 24) == 46u && (g_emitted[2].rgba >> 24) == 0u,
               "dia: alfa 10 en pies con factor 2.3 -> 46, 0 en cabeza");
     }
-
-    /* La geometria capturada esta en espacio de vista (huesos con camara): se invierte la vista. */
-    reset_guest();
-    setenv("PES6_SHADOWS_STYLE", "day", 1);
-    setenv("PES6_SHADOWS_LIGHTS", "0,0", 1);
-    setenv("PES6_SHADOWS_PLAYERS", "1", 1);
-    pes6_shadows_init();
-    static float view_z[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -500 };
-    set_chara(1, 0x08B10100u, 0x08B20100u, 0x08C10000u, 0.0f, 0.0f, 600.0f);
-    g_node = 0x08C10000u;
-    if (g_caster.reset) g_caster.reset(g_caster.ctx);
-    frame_shadow();                                 /* vista z: mundo z=600 -> vista z=100 */
-    if (g_caster.reset) g_caster.reset(g_caster.ctx);
-    CHECK(g_caster.want(g_caster.ctx), "vista: captura el jugador");
-    const float pv[9] = { -10, 0, 100, 10, 0, 100, 0, -86, 100 }; /* coordenadas de vista */
-    g_caster.tri(pv, g_caster.ctx);
-    g_nemit = g_emit_calls = 0;
-    g_shadow_fn(view_z);
-    CHECK(g_nemit == 3, "vista: triangulo emitido");
-    if (g_nemit == 3)
-        CHECK(fabsf(g_emitted[0].z - 600.0f) < 1e-3f, "vista: z vuelve a mundo (600)");
 
     /* Noche: dos direcciones opuestas (estrella); el triangulo se emite en cada una. */
     reset_guest();

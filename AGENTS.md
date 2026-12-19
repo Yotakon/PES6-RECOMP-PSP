@@ -1940,11 +1940,6 @@ en español y entendible para quien juega.
   nevado eran de un build anterior a `de54cf3`; las capas 0x2712/0x2713/0x273c/0x273d ya van
   como ground_decal sin z-test y en orden PS2 (0x2713 opaca al final), sin z-fight con el
   cesped.
-- **Sombras reales: fix de espacio de vista (19/12):** no se veían porque el GE del juego manda
-  `S.view` identidad y los huesos ya están en espacio de cámara (`overlay_mark`: las matrices de
-  hueso llevan la cámara), así que lo capturado por `caster_raw/caster_mesh` es vista, no mundo.
-  `shadows.c` ahora invierte `main_camera_view` (`view_to_world`) antes de proyectar al césped;
-  `tools/shadows_test.c` añade caso con vista trasladada y pasa PASS. Doc `docs/78`.
 - **Visibilidad del estadio P6M como el juego PSP (19/12):** `p6mesh.c` engancha
   `0882E000` (`stadium_slot_subvis`) y `0882E1A4` (`stadium_slots_reset`) para copiar los
   flags de subnodo/categoria (inicialmente 1; E1A4 reinicia) y lee cada cuadro el byte +81
@@ -1983,8 +1978,3 @@ en español y entendible para quien juega.
   `tools/p6mesh_test.c` admite estadio opcional y PASS con Kanji loose y P6PAK (121 mallas/
   418 secciones/8245 tri/53 tex). 36 `.p6m` copiados a
   `/storage/emulated/0/PES6Recomp/assets/stadiums/` (72 con Nou Camp). Doc `docs/69`.
-- **Sombras reales: captura vacia diagnosticada en CI (19/12):** el artefacto del Emulador
-  `50486721496` mostró `[shadows] ... jugadores=4/4 tris_malla=0 tris_sombra=10`: `ge.c`
-  `pes6_ge_node()` devolvía `g_mesh_node` (solo se pone al sustituir una malla de mod), no el
-  `g_node` del modelo en curso, así que `caster_want` no reconocía a ningún jugador y no capturaba
-  nada. Corregido: `pes6_ge_node()` devuelve ahora `g_node`. Doc `docs/78`.
