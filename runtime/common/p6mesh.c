@@ -105,17 +105,16 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
     uint32_t *px = rx_texture_px(tx, &w, &h);
     if (!px) return 0;
     /* Cesped PS2 (0x2710): la paleta base de la textura (118/140/86...) recibe el ajuste
-     * aditivo que el juego PS2 deja en la CLUT (GS dumps SLES-543.62). La paleta de
-     * estacion manda: verano (-5,+5,0) verde; invierno (+10,-5,+10) apagado (la misma que
-     * sale en el dump de nieve, pero es la de invierno: tambien en despejado). La lluvia
-     * suma su delta PS2 (-5,-15,0) respecto al dia de verano -> (-10,-10,0) (verano) o
-     * (+5,-20,+10) en invierno. Nieve usa la paleta de invierno. Las bandas de siega
-     * siguen como overlay en add_grass_stripes(). */
+     * aditivo que el juego PS2 deja en la CLUT (GS dumps SLES-543.62). Lluvia: (-10,-10,0)
+     * en verano y en invierno (misma paleta, sin depender de la estacion). Despejado:
+     * verano (-5,+5,0) verde; invierno (+10,-5,+10) apagado (la paleta del dump de nieve
+     * es la de invierno, no exclusiva de nieve). Nieve usa la de invierno. Las bandas de
+     * siega siguen como overlay en add_grass_stripes(). */
     if ((tid & 0x00FFFFFFu) == 0x2710u) {
         int d[3];
-        if (winter || weather == 2) { d[0] = 10; d[1] = -5; d[2] = 10; }
+        if (weather == 1) { d[0] = -10; d[1] = -10; d[2] = 0; }       /* lluvia: cualquier estacion */
+        else if (winter || weather == 2) { d[0] = 10; d[1] = -5; d[2] = 10; }
         else { d[0] = -5; d[1] = 5; d[2] = 0; }
-        if (weather == 1) { d[0] -= 5; d[1] -= 15; }
         const int n = w * h;
         for (int i = 0; i < n; i++) {
             const uint32_t v = px[i];

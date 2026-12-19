@@ -36,13 +36,12 @@ salpicaduras 0x18E140/0x18DB60).
   `x=-0.2*x_logica`, `z=+0.2*z_logica` (0.2 en radios/alturas).
 - **Color de cancha por estación y lluvia (PS2)**: la textura de césped `0x2710` de todos los P6M trae
   la paleta base del paquete PS2; los GS dumps de SLES_543.62 dan el ajuste aditivo exacto en la CLUT:
-  **verano** `(-5,+5,0)` (verde; el mismo día despejado y lluvia de verano antes de la lluvia) y
-  **invierno** `(+10,-5,+10)` (apagado; es la paleta del dump de nieve, pero corresponde a la estación,
-  también en invierno despejado). La **lluvia** suma su delta PS2 `(-5,-15,0)`: verano `(-10,-10,0)` y
-  invierno `(+5,-20,+10)`. Nieve usa la paleta de invierno. `p6mesh.c` aplica estos deltas al cargar
-  cada textura y la clave de caché incluye estación+variante para recargar al cambiar de estación; los
-  tonos apagados salen de datos, no de un multiply. La red/banderín siguen los factores ya documentados
-  en docs/69.
+  **despejado de verano** `(-5,+5,0)` (verde) y **despejado de invierno** `(+10,-5,+10)` (apagado; es
+  la paleta del dump de nieve, pero corresponde a la estación, también en invierno despejado). La
+  **lluvia** usa `(-10,-10,0)` tanto en verano como en invierno, sin depender de la estación; nieve usa
+  la paleta de invierno. `p6mesh.c` aplica estos deltas al cargar cada textura y la clave de caché
+  incluye estación+variante para recargar al cambiar de estación; los tonos apagados salen de datos,
+  no de un multiply. La red/banderín siguen los factores ya documentados en docs/69.
 - **No es PS2 / pendiente**: el copo se dibuja como hexágono suave sin la textura PS2 0x2B01; el
   disparador de pies está adaptado al estado de animación/velocidad del jugador (el balón usa la escala
   exacta de 0x99FE10); no hay salpicaduras de gotas (PS2 no las hace nacer de las gotas), ni vaho, ni
