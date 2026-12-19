@@ -1983,3 +1983,8 @@ en español y entendible para quien juega.
   `tools/p6mesh_test.c` admite estadio opcional y PASS con Kanji loose y P6PAK (121 mallas/
   418 secciones/8245 tri/53 tex). 36 `.p6m` copiados a
   `/storage/emulated/0/PES6Recomp/assets/stadiums/` (72 con Nou Camp). Doc `docs/69`.
+- **Sombras reales: captura vacia diagnosticada en CI (19/12):** el artefacto del Emulador
+  `50486721496` mostró `[shadows] ... jugadores=4/4 tris_malla=0 tris_sombra=10`: `ge.c`
+  `pes6_ge_node()` devolvía `g_mesh_node` (solo se pone al sustituir una malla de mod), no el
+  `g_node` del modelo en curso, así que `caster_want` no reconocía a ningún jugador y no capturaba
+  nada. Corregido: `pes6_ge_node()` devuelve ahora `g_node`. Doc `docs/78`.
