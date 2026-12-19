@@ -33,12 +33,14 @@ static int push_ptr(void ***arr, int *n, int *cap, void *p) {
 /* Clasifica el alfa de la textura de una capa de estadio:
  * - semi: alfa real (decal de cesped/publico) -> mezcla en vez de recortar;
  * - line: atlas de lineas de campo (pocos texels, alfa baja, resto transparente). */
-static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line) {
+static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line, int *alpha_any) {
     const size_t n = (size_t)w * (size_t)h;
     size_t nz = 0, opaque = 0;
     unsigned max_a = 0;
+    int non_opaque = 0;
     for (size_t i = 0; i < n; i++) {
         const unsigned a = px[i] >> 24;
+        if (a < 255) non_opaque = 1;
         if (!a) continue;
         nz++;
         if (a >= 250) opaque++;
@@ -46,6 +48,7 @@ static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line) {
     }
     *semi = nz && max_a > 128 && opaque * 2 < nz;
     *line = nz && max_a <= 80 && nz * 8 < n;
+    *alpha_any = non_opaque;
 }
 
 /* Textura de solo alfa (RGB todo 0): mascara/sombra tipo 0x2724 cuyo patron no es la sombra
@@ -88,7 +91,7 @@ static uint32_t *rx_texture_px(const p6m_tex *t, int *w, int *h) {
  * que la usan. El hash se calcula una sola vez al cargar: la GE lo usa como identidad de
  * contenido y evita rehacer tex_hash(48 muestras) en cada lote y cada cuadro. */
 typedef struct {
-    int loaded, ok, added, w, h, semi, line;
+    int loaded, ok, added, w, h, semi, line, alpha_any;
     uint32_t *px;
     uint32_t hash;
 } tex_info;
@@ -127,7 +130,7 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
             px[i] = (v & 0xFF000000u) | (uint32_t)r | (uint32_t)g << 8 | (uint32_t)b << 16;
         }
     }
-    alpha_kind(px, w, h, &t->semi, &t->line);
+    alpha_kind(px, w, h, &t->semi, &t->line, &t->alpha_any);
     uint64_t hs = 1469598103934665603ull;
     const uint8_t *b = (const uint8_t *)px;
     const size_t nb = (size_t)w * (size_t)h * 4;
@@ -259,6 +262,7 @@ typedef struct {
     uint32_t tid;       /* nombre tex_XXXX del material (informativo) */
     int blend;          /* mat.blend */
     int overlay;        /* sombra/decal con color de vertice negro y alfa */
+    int flat;           /* todos los vertices del trozo en el plano del campo (|y| <= 2) */
     int anim;           /* valla PS2 animada (uv_scale.y == 0.25, textura 256x128) */
     float phase;        /* fila inicial (uv_offset.y) */
     uint32_t *idx;
@@ -282,6 +286,7 @@ static int mesh_cmp(const void *a, const void *b) {
     int k;
     if (x->sky != y->sky) return y->sky - x->sky;   /* el cielo (0x2718), primero */
     if ((k = mesh_draw_order(x) - mesh_draw_order(y)) != 0) return k;
+    if ((k = x->layer - y->layer) != 0) return k;  /* capas de suelo en orden de trozo PS2 */
     if ((k = x->blend - y->blend) != 0) return k;
     if ((k = x->ground_decal - y->ground_decal) != 0) return k;
     if ((k = x->line_layer - y->line_layer) != 0) return k;
@@ -492,8 +497,19 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int 
         const int ovl = (sec->flags & 1u) ? 1 : 0;
         const int anim = mat_anim[sec->mat];
         const float phase = anim ? mat_phase[sec->mat] : 0.0f;
+        const uint32_t mtid = mat_tex_id(&M.mats[sec->mat]) & 0x00FFFFFFu;
+        const int snow_mat = mtid == 0x2712u || mtid == 0x2713u || mtid == 0x273cu || mtid == 0x273du;
+        int flat = 0;
+        if (snow_mat) {
+            flat = 1;
+            for (uint32_t q = 0; q < ec; q++) {
+                const uint32_t vi = M.idx[sec->first_index + q];
+                if (vi >= nv || fabsf(M.pos[3ull * vi + 1]) > 2.0f) { flat = 0; break; }
+            }
+        }
         int g = 0;
         while (g < ngr && (gr[g].ti != ti || gr[g].blend != blend || gr[g].overlay != ovl ||
+                           gr[g].flat != flat ||
                            gr[g].anim != anim || fabsf(gr[g].phase - phase) > 1e-4f)) g++;
         if (g == ngr) {
             if (ngr == capgr) {
@@ -504,7 +520,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int 
             }
             memset(&gr[ngr], 0, sizeof gr[ngr]);
             gr[ngr].ti = ti; gr[ngr].tid = mat_tid[sec->mat]; gr[ngr].blend = blend;
-            gr[ngr].overlay = ovl; gr[ngr].anim = anim; gr[ngr].phase = phase;
+            gr[ngr].overlay = ovl; gr[ngr].flat = flat; gr[ngr].anim = anim; gr[ngr].phase = phase;
             ngr++;
         }
         group *q = &gr[g];
@@ -578,22 +594,36 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int 
             m->tex_hash = ti->hash;
             m->scale = 1.0f;
             m->game_uv = 0;
+            const uint32_t tid_m = gr[g].tid & 0x00FFFFFFu;
+            const int field = (slot == 8);   /* paquete principal: capas del campo */
+            const int snow = tid_m == 0x2712u || tid_m == 0x2713u || tid_m == 0x273cu || tid_m == 0x273du;
+            int ground = gr[g].flat;
+            if (!snow) {
+                ground = 1;
+                for (uint32_t q = 0; q < gr[g].n; q++) {
+                    const uint32_t vi = m->idx[q];
+                    if (vi >= nv || fabsf(v[(size_t)vi * 8 + 1]) > 2.0f) { ground = 0; break; }
+                }
+            }
             m->atest_ref = 1;                 /* solo descarta alfa 0 (lineas, recortes, publico) */
-            m->blend = gr[g].blend || ti->semi || ti->line || gr[g].overlay || any_alpha;
+            /* El GS de PS2 dibuja las capas del campo (cesped, lineas, desgaste, nieve) en
+             * orden de trozo, con ZTST=ALWAYS y ABE=1 (src-over); las capas de nieve
+             * 0x2712/0x273c/0x273d mezclan con el cesped y 0x2713 lo cubre opaca. La base
+             * 0x2710 va opaca y con z-test/write normal. */
+            m->blend = gr[g].blend || ti->semi || ti->line || gr[g].overlay || any_alpha ||
+                       (snow && ground && ti->alpha_any);
             m->line_layer = ti->line;
             m->bilinear = 1;
             m->ad_anim = gr[g].anim;
             m->ad_phase = gr[g].phase;
             m->ad_ov = gr[g].phase;
-            m->ad_screen = ((gr[g].tid & 0x00FFFFFFu) == 0x2752u) ? 1 : 0;
-            m->sky = ((gr[g].tid & 0x00FFFFFFu) == 0x2718u) ? 1 : 0;
-            int ground = 1;
-            for (uint32_t q = 0; q < gr[g].n; q++) {
-                const uint32_t vi = m->idx[q];
-                /* capas de suelo/decal de PS2: pueden llevar pequenos offsets (p. ej. -0.625 en 0x2717) */
-                if (vi >= nv || fabsf(v[(size_t)vi * 8 + 1]) > 2.0f) { ground = 0; break; }
-            }
-            m->ground_decal = ground && (ti->semi || ti->line || gr[g].overlay || any_alpha);
+            m->ad_screen = (tid_m == 0x2752u) ? 1 : 0;
+            m->sky = (tid_m == 0x2718u) ? 1 : 0;
+            if (snow)
+                m->ground_decal = ground;
+            else
+                m->ground_decal = ground && (ti->semi || ti->line || gr[g].overlay || any_alpha);
+            m->layer = !m->ground_decal ? 0 : (field ? (g + 1) : 1000);
             static _Atomic uint64_t uid_seq = 1;
             uint64_t u = atomic_fetch_add_explicit(&uid_seq, 1, memory_order_relaxed);
             m->uid = (1ull << 63) | u;         /* rigido P6M: identidad unica por carga para los buffers fijos */

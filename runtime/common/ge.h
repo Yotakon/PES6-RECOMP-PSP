@@ -129,7 +129,7 @@ typedef struct pes6_ge_mesh {
     int blend;               /* capa semitransparente de estadio: mezcla alfa (0 = opaca/atest) */
     int unlit;               /* textura tal cual (pelo): sin luces ni multiplicar por el color ambiente */
     int line_layer;          /* lineas de campo: atlas de alfa baja */
-    int ground_decal;        /* capa de suelo (lineas/desgaste): PS2 usa ZTST=ALWAYS, sin z-test */
+    int ground_decal;        /* capa de suelo (lineas/desgaste/nieve): PS2 usa ZTST=ALWAYS, sin z-test */
     int bilinear;            /* textura P6M2: filtrado bilineal como el GS de PS2 */
     int sky;                 /* malla de cielo P6M (0x2718): se dibuja primera, sin z-test ni z-write */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
@@ -147,6 +147,7 @@ typedef struct pes6_ge_mesh {
     float ad_phase;          /* fila inicial (0, 0.25, 0.5, 0.75) */
     float ad_ov;             /* desplazamiento V actual (fase + tiempo), actualizado por p6mesh */
     int ad_screen;           /* pantalla gigante PS2 (material 0x2752): textura rellena en runtime */
+    int layer;               /* orden de las capas de suelo P6M (0 = bandas de siega; >0 trozo PS2) */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);

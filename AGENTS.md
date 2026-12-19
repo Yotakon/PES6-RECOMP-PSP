@@ -1903,3 +1903,17 @@ en español y entendible para quien juega.
   `PES6_SHADOWS_PLAYERS=N`; `PES6_SHADOWS=0` apaga. Nueva `tools/shadows_test.c` (PASS).
   Pendiente: dirección/focos exactos del motor PS2 (las por defecto son las de docs/78) y
   detección de noche en el port; verificación visual en partido. Doc `docs/78`.
+- **Texturas de nieve en el campo (19/12, GS dump `Nieve.gs.zip`):** el campo de PS2
+  (`SLES-54362`) usa la base `0x2710` (CLUT invierno +10/-5/+10 ya aplicada) y encima,
+  en orden de trozo y con `ABE=1 src-over`, `ATST GREATER 0`, `ZTST ALWAYS`, cuatro capas
+  de nieve del paquete v2 (`day_snow`, grupo 7627): `0x273d` (polvo fino, 52 tri),
+  `0x2712` (polvo blanco alfa 0..98, 24 tri, chunks 14+19), `0x2713` (cubierta gris/blanca
+  opaca, alfa 255, 64 tri, chunks 15+16) y `0x273c` (franja exterior blanco-azulada alfa
+  2..254, 94 tri de campo + 8 de cubierta a y=-102). El port las ocultaba/mezclaba mal:
+  `p6mesh.c` no las marcaba `blend/ground_decal`, las ordenaba antes del césped (128x128 vs
+  256x256) y `0x273c` se agrupaba con el trozo de cubierta. Arreglado en
+  `runtime/common/p6mesh.c` + `ge.h` (`pes6_ge_mesh.layer`): separación plano/cubierta para
+  las 4 capas, `ground_decal` sin z-test/z-write, `blend` por `alpha_any` de textura
+  (0x2713 queda opaca) y orden de capas de suelo del slot 8 por orden de trozo P6M (bandas
+  de siega `layer=0`, resto de slots `layer=1000`). Host real v2: 68 mallas/413 secciones/
+  7398 tri; capas de nieve en orden 0x273d→0x2712→0x2713→0x273c. Doc `docs/52`.

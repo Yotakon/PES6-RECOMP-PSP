@@ -202,3 +202,58 @@ salpicaduras 0x18E140/0x18DB60).
 - **Pendiente:** posiciones de replay de `0x99F490`/`0x99FAF0`; verificación visual en
   partido/emulador; salpicaduras/huella de gotas no existen en PS2; estadio mojado/nevado
   fuera de las variantes P6M.
+
+## Texturas de nieve en el campo desde el GS dump (19/12)
+
+- **Evidencia (`Nieve.gs.zip`, frame 0, 105 grupos):** el GS de PS2 (`SLES-54362`)
+  dibuja el campo con la textura base **`0x2710`** (grupo `g012`, `TBP=0x2b20`,
+  PSMT4 256x256, `CBP=0x3df4`; sus texels coinciden exactamente con `0x2710` de
+  `0_text.afs` y su CLUT en VRAM es la del paquete + `(+10,-5,+10)`, la misma del
+  invierno/nieve). Sobre ella, y **después** de las líneas `0x2711` (`g013`),
+  desgaste `0x2714` (`g014`/`g016`) y parche `0x2715` (`g015`), dibuja cuatro capas
+  de nieve del modelo de campo del paquete PS2 `base+8` variante 2 (`day_snow`,
+  grupo 7627):
+  - **`0x273d` (`g017`, 52 tri, chunk 13):** textura 4-bit 128x128 de polvo blanco
+    con alfa disperso (alfa 2..132); color de vértice GS `0x707478` con alfas
+    `0x00/0x40/0x80` (P6M `0xE0E8F0` × alfa). MANCHA fina de nieve sobre el césped.
+  - **`0x2712` (`g018`, 24 tri, chunks 14+19):** textura 4-bit 128x128 blanca con
+    alfa 0..98 (P6M; raw 0..49), color de vértice GS `0x70747880` (P6M
+    `0xE0E8F0FF`). Parches de nieve polvo repartidos por el campo.
+  - **`0x2713` (`g019`, 64 tri, chunks 15+16):** textura 4-bit 128x128 gris/blanca
+    con manchas de tierra (RGB medio 241, alfa **255**); color de vértice GS
+    `0x58..0x70` × alfa `0x80` (P6M ×2). Cubre el césped de forma **opaca** en el
+    borde/interior del campo.
+  - **`0x273c` (`g020`, 94 tri de campo, chunks 17/18/25):** textura 4-bit 128x128
+    blanco-azulada con alfa 2..254 (media 163), color de vértice gris; cubre la
+    franja exterior del campo. El paquete trae además 8 tri de `0x273c` en el
+    modelo 13 a `y=-102.4` (cubierta/grada), que van aparte.
+  (Los grupos `g017`/`g020` tienen el TBP `0x20e0`/`0x2100` pisado en la VRAM final
+  por una textura 8-bit posterior en el mismo TBP; se identifican por sus colores de
+  vértice, conteo de triángulos y el material `0x273d`/`0x273c` del paquete v2.)
+- **Estado GS de las capas de campo:** `g012`..`g020` usan `PRIM=0x7c` (triángulos),
+  `IIP=1`, `TME=1`, `ABE=1`, `ALPHA=0x44` (source-over
+  `(Cs-Cd)*As/128+Cd`), `TEST`: `ATE=1, ATST=GREATER, AREF=0` (descarta alfa 0),
+  `ZTE=1, ZTST=ALWAYS` y `ZMSK=0`; `TEX1` lineal (mag/min), wrap repetir, `tcc=1`.
+  La nieve de cubierta `0x273b`/`0x274d` del paquete v2 está en el modelo de gradas
+  (`y -1123..-2573`), no en el plano del campo.
+- **Fallo en el port:** `p6mesh.c` solo marcaba `blend`/`ground_decal` con umbrales
+  `semi` (`max_a > 128 && opaque*2 < nz`), alfa de vértice o `line/overlay`:
+  `0x2712` (alfa máx 98) y `0x2713` (alfa 255) quedaban opacas y no-decal, y
+  `mesh_cmp` las ordenaba por `tw` (128x128 antes que el césped 256x256), por lo que
+  el césped las tapaba al dibujarse después con `GEQUAL` en `y=0`; `0x273c` se
+  agrupaba con su trozo de cubierta (`y=-102`) y dejaba de ser capa de suelo.
+- **Arreglo (`p6mesh.c`/`ge.h`):** para `0x2712/0x2713/0x273c/0x273d` se separa el
+  trozo plano (`|y|<=2`) del de cubierta, se marcan como `ground_decal` (sin z-test ni
+  z-write, como `ZTST=ALWAYS` de PS2), se activa `blend` si la textura tiene algún
+  texel con alfa <255 (`alpha_any`; `0x2713` queda opaca como en PS2) y se ordenan
+  las capas de suelo del slot 8 por orden de grupo/trozo P6M (`pes6_ge_mesh.layer`,
+  con las bandas de siega sintéticas en `layer=0`). El mismo orden deja líneas antes
+  que desgaste/nieve, como el GS. Las capas de otros slots conservan su orden previo
+  (`layer=1000`).
+- **Verificación host (P6M v2 real de Nou Camp):** `[p6mesh] estadio 2 v2: 68 mallas,
+  413 secciones, 7398 triángulos, 64 texturas`; el orden de capas de campo resultante
+  es bandas de siega → `0x2717` → `0x2711` (272 tri) → `0x2714` (20) → `0x2715` (28)
+  → `0x273d` (52) → `0x2712` (24) → `0x2713` (64, blend=0) → `0x273c` (94, blend=1),
+  con las cuatro de nieve en `ground_decal=1/blend=1` (salvo `0x2713` opaca) tal
+  como en el GS dump. Sin cambios de paleta: el tinte `(+10,-5,+10)` de `0x2710` ya
+  coincidía con la CLUT del dump.
