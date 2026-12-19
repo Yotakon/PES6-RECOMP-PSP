@@ -61,6 +61,11 @@ static struct {
 
 static int face_cmp(const void *a, const void *b) { return ((const face_tex *)a)->id - ((const face_tex *)b)->id; }
 
+/* Escenas donde se dibujan las caras propias: partido, entrenamiento y WIRELESS. */
+static int escena_cara(uint32_t sc) {
+    return sc == PES6_SCENE_MATCH || sc == PES6_SCENE_TRAINING || sc == PES6_SCENE_WIRELESS;
+}
+
 /* RGBA PAM (P7, DEPTH 4, MAXVAL 255) -> 0xAABBGGRR texels. */
 static uint32_t *read_pam(const char *path, int *w, int *h) {
     FILE *f = fopen(path, "rb");
@@ -186,10 +191,7 @@ static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr, co
     if (F.current < 0 || (addr & 0x0FFFFFFFu) != F.texels) return NULL;
     /* Only in the match: the line-up and the menus draw the players with other matrices and the
      * mesh (a foreign display list) came out wrong there (the app closed at the line-up). */
-    {
-        const uint32_t sc = pes6_scene();
-        if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return NULL;
-    }
+    if (!escena_cara(pes6_scene())) return NULL;
     /* Close to the camera (goal celebrations, replays, cut-scenes) the game animates the face:
      * the jaw opens onto a band of the face texture made for it (open mouth, teeth) and the brows
      * move. A PC face has its own anatomy there (beard, higher brows) and comes out stretched, so
@@ -582,8 +584,7 @@ static void hide_game_hair(uint32_t model, int current) {
     static uint8_t told[8192 / 8];
     const char *pelo = getenv("PES6_PELO");
     if (pelo && *pelo == '0') return;
-    const uint32_t sc = pes6_scene();          /* solo donde se dibuja la nuestra (faces_mesh) */
-    if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return;
+    if (!escena_cara(pes6_scene())) return;    /* solo donde se dibuja la nuestra (faces_mesh) */
     if (current <= 0 || current >= 8192) return;
     const pes6_mesh *m = pes6_mesh_for_player(current);
     if (!m || m->is_hair || !m->hair || !mesh_hair_ready(m->hair)) return;
@@ -651,7 +652,7 @@ static void faces_model_render(void) {
     if (!F.inited) faces_load();
     {
         const uint32_t sc0 = pes6_scene();
-        const int match = sc0 == PES6_SCENE_MATCH || sc0 == PES6_SCENE_WIRELESS;
+        const int match = escena_cara(sc0);
         static int was_match;
         if (match != was_match) {
             if (match) pes6_ge_call(preload_match);
@@ -698,7 +699,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     (void)w; (void)h;
     if (F.current < 0 || (texaddr != PES6_ANY_TEX && (texaddr & 0x0FFFFFFFu) != F.texels)) return NULL;
     const uint32_t sc = pes6_scene();
-    if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_WIRELESS) return NULL;
+    if (!escena_cara(sc)) return NULL;
     const pes6_mesh *m = pes6_mesh_for_player(F.current);
     if (!m) return NULL;
     static int log = -1;

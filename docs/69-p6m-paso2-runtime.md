@@ -877,3 +877,12 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   embeberla; `assets/faces/3915.p6m` reinstalado (mismos 4960 v / 7710 tri). La previa
   correcta en espacio del cuerpo esta en `/storage/emulated/0/Download/falcao_previa.png`.
   Valderrama ya tenia alfa 255 en la piel, no cambia.
+
+### Caras/pelo/ojos propios en Entrenamiento (19/12/2026)
+
+- `runtime/common/faces.c` restringia las caras propias a partido/WIRELESS
+  (`PES6_SCENE_MATCH`/`PES6_SCENE_WIRELESS`) en `faces_swap`, `hide_game_hair`, la precarga
+  y `faces_mesh`; la escena 14 de Entrenamiento quedaba fuera. Se anade `escena_cara(sc)`
+  con `PES6_SCENE_TRAINING` y se usa en esos cuatro sitios, de modo que el asset
+  `assets/faces/<id>.p6m` (p.ej. 3915 de Rajika Rudea) se carga igual en entrenamiento.
+  Requiere APK nueva.

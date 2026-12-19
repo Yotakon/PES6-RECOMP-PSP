@@ -1290,3 +1290,11 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   a espacio del cuerpo y con `--view back` la previa correcta queda en
   `/storage/emulated/0/Download/falcao_previa.png` (frente, tres cuartos, lateral, espalda;
   cara visible, ojos marrones, pelo). `assets/faces/3915.p6m` regenerado e instalado.
+
+### Caras propias tambien en Entrenamiento (19/12/2026)
+
+- `faces.c` solo sustituia caras/pelo/ojos en `PES6_SCENE_MATCH` (8) y `PES6_SCENE_WIRELESS`
+  (15); en Entrenamiento (escena 14) `faces_swap`, `hide_game_hair`, `faces_mesh` y la
+  precarga salian sin hacer nada y se veia la cara por defecto. Nuevo `escena_cara(sc)`
+  acepta tambien `PES6_SCENE_TRAINING` en los cuatro puntos (incluida la precarga al entrar).
+  Cambio de runtime: requiere APK nueva.
