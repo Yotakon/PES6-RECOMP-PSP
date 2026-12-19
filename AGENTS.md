@@ -1761,7 +1761,8 @@ en español y entendible para quien juega.
   `day_rain` (v1) y cielo nuboso. En amistoso `weather.c` ya no inventa "cubierto" ni
   velo: verano despejado/lluvia, invierno despejado/lluvia/nieve (uniforme), sin tocar
   `CFG_SEASON`; `P6M` usa v1 con lluvia (kind 1) y v2 con nieve (kind 2). El cesped
-  `0x2710` usa los deltas exactos de CLUT PS2 (-5/+5/0, -10/-10/0, +10/-5/+10), la nieve
+  `0x2710` usa la paleta de estación (verano -5/+5/0, invierno +10/-5/+10) más el delta de
+  lluvia (-5/-15/0), no la de nieve; la nieve
   arranca con los copos ya activos (0x1843C0) y el modo de lluvia es rand(3)!=0; salpicaduras
   0x18E140/0x18DB60 activas en lluvia (12 ranuras, vida 0.0614). `tools/weather_test.c`
   PASS. Falta el copo con textura PS2 0x2B01 y vaho. Docs `docs/52`, `docs/69`.

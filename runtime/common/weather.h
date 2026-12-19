@@ -13,5 +13,7 @@ void pes6_weather_init(void);
 void pes6_weather_frame(void);
 /* Clima actual del partido: 0 despejado, 1 lluvia, 2 nieve. */
 int pes6_weather_kind(void);
+/* Estacion del partido: 0 verano, 1 invierno (CFG_SEASON != 0). */
+int pes6_weather_winter(void);
 
 #endif

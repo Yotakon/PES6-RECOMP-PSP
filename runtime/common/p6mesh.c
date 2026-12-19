@@ -93,7 +93,7 @@ typedef struct {
     uint32_t hash;
 } tex_info;
 
-static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t tid, int weather) {
+static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t tid, int weather, int winter) {
     tex_info *t = &ti[k];
     if (t->loaded) return t->ok;
     t->loaded = 1;
@@ -105,13 +105,17 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
     uint32_t *px = rx_texture_px(tx, &w, &h);
     if (!px) return 0;
     /* Cesped PS2 (0x2710): la paleta base de la textura (118/140/86...) recibe el ajuste
-     * aditivo fijo por clima que el juego PS2 deja en la CLUT (GS dumps SLES-543.62):
-     * dia despejado (-5,+5,0), dia lluvia (-10,-10,0), dia nieve (+10,-5,+10). Son los
-     * tonos apagados de lluvia/nieve, exactos y no un multiply aproximado. Las bandas de
-     * siega siguen como overlay en add_grass_stripes(). */
+     * aditivo que el juego PS2 deja en la CLUT (GS dumps SLES-543.62). La paleta de
+     * estacion manda: verano (-5,+5,0) verde; invierno (+10,-5,+10) apagado (la misma que
+     * sale en el dump de nieve, pero es la de invierno: tambien en despejado). La lluvia
+     * suma su delta PS2 (-5,-15,0) respecto al dia de verano -> (-10,-10,0) (verano) o
+     * (+5,-20,+10) en invierno. Nieve usa la paleta de invierno. Las bandas de siega
+     * siguen como overlay en add_grass_stripes(). */
     if ((tid & 0x00FFFFFFu) == 0x2710u) {
-        static const int k_grass[3][3] = { { -5, 5, 0 }, { -10, -10, 0 }, { 10, -5, 10 } };
-        const int *d = k_grass[weather < 0 || weather > 2 ? 0 : weather];
+        int d[3];
+        if (winter || weather == 2) { d[0] = 10; d[1] = -5; d[2] = 10; }
+        else { d[0] = -5; d[1] = 5; d[2] = 0; }
+        if (weather == 1) { d[0] -= 5; d[1] -= 15; }
         const int n = w * h;
         for (int i = 0; i < n; i++) {
             const uint32_t v = px[i];
@@ -398,7 +402,7 @@ static int synth_texture(p6m_model *M, uint32_t tid) {
 
 /* Carga una malla P6M de estadio, agrupa secciones por textura+estado y crea una
  * pes6_ge_mesh por grupo. Devuelve cuantas mallas anyadio. */
-static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather) {
+static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int winter) {
     p6m_model M;
     char err[128] = "";
     if (p6m_file_load(path, &M, err, sizeof err) != 0) {
@@ -474,7 +478,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather) {
             const uint32_t tid = mat_tex_id(mt);
             const int ti = mt->tex;
             if (ti < 0 || (uint32_t)ti >= M.ntex || !ti_inf) continue;
-            if (!tex_info_get(&M, ti_inf, (uint32_t)ti, tid, weather)) continue;
+            if (!tex_info_get(&M, ti_inf, (uint32_t)ti, tid, weather, winter)) continue;
             mat_ti[sec->mat] = (uint32_t)ti;
             mat_tid[sec->mat] = tid;
             mat_blend[sec->mat] = mt->blend ? 1 : 0;
@@ -624,6 +628,7 @@ int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
     memset(s, 0, sizeof *s);
     if (variant < 0 || variant > 7) variant = 0;
     const int weather = (variant == 1 || variant == 4) ? 1 : (variant == 2 || variant == 5) ? 2 : 0;
+    const int winter = pes6_weather_winter();
     int eff = variant;
     /* Si la variante pedida no existe para el estadio, se usa la 0 (dia despejado). */
     if (eff && !pes6_assets_find_variant(stadium, eff, 8)) eff = 0;
@@ -635,7 +640,7 @@ int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
         const pes6_p6m_asset *a = pes6_assets_find_variant(stadium, eff, slots[i]);
         if (!a && eff) a = pes6_assets_find_variant(stadium, 0, slots[i]);
-        if (a) ok += add_mesh(s, a->path, slots[i], weather);
+        if (a) ok += add_mesh(s, a->path, slots[i], weather, winter);
     }
     if (ok && s->n > 1) qsort(s->m, (size_t)s->n, sizeof *s->m, mesh_cmp);
     if (ok) {
@@ -688,7 +693,9 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     const int wk = pes6_weather_kind();
     if (wk == 1) variant = 1;                  /* lluvia: variante PS2 day_rain */
     else if (wk == 2) variant = 2;              /* nieve: variante PS2 day_snow */
-    const int key = pend < 0 ? -1 : pend * 8 + variant;
+    /* La paleta del cesped depende de la estacion: incluirla en la clave para recargar
+     * al cambiar verano/invierno aunque el clima y el estadio no cambien. */
+    const int key = pend < 0 ? -1 : pend * 16 + variant + (pes6_weather_winter() ? 8 : 0);
     if (key != atomic_load_explicit(&g_current, memory_order_relaxed)) {
         if (g_set.n) pes6_p6mesh_free(&g_set);
         g_anim_t0 = 0.0;
