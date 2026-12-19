@@ -1354,3 +1354,25 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `aac39ed6fafb622d575c1a7ba89b79bb39336f52771475a45cb53ad17a16189c`. Previas actualizadas
   en `Download/valderrama_previa.png` y `Download/falcao_previa.png`. Solo assets: no hace
   falta APK nueva.
+
+### Ajuste automatico del cuello y costuras de piel soldadas (19/12/2026)
+
+- **Valderrama/Falcao:** el ajuste global `down/escala/offset` se busca ahora de forma
+  automatica por cara (determinista, limites +-1 u / +-0.04 de escala / +-0.4 ox / +-1.5 oz)
+  para que el contorno natural del corte (curva de Nico) coincida con el aro del cuerpo
+  antes de la mezcla local; el pitch no se toca (sigue siendo orientacion por cara). Se
+  anaden `--sin-auto-ajuste` en `fmdl_cabeza.py`/`pes2021_a_p6m.py`/`pes2021_a_cara.py`.
+  Resultados: Valderrama rms 1.75->0.95 u (max 2.89->2.40), desplazamiento `alinea`
+  2.89->2.44 u; Falcao rms 2.10->0.82 u (max 3.52->1.83), desplazamiento 3.52->2.24 u;
+  1440/1440 angulos con borde de corte en ambos.
+- **Costuras de piel:** `p6m_a_runtime.py` suelda los vertices duplicados (misma posicion y
+  UV exactas) de cara + cuero cabelludo + restos del cuello en una sola malla, fusionando
+  morphs por vertice; Valderrama pasa de varias piezas a 1 componente (2103 v / 4060 tri) y
+  Falcao a 1 componente (2126 v / 4073 tri). Se descartan los triangulos colapsados sobre
+  el aro (area nula) y el borde del corte se fija con exactitud al poligono del aro;
+  `verificacion cuello: hueco_max 0.0000 u -> PASS` en ambos y `p6m validate --profile full`
+  PASS sin avisos.
+- **Assets regenerados e instalados con `pes2021_a_cara.py`:** `1475.p6m` (pitch 0)
+  6724 v / 9736 tri / 6 mat / 6 tex / 15 morphs, 10893936 B; `3915.p6m` (pitch 8) 6256 v /
+  10195 tri, 11665424 B. Previas actualizadas en `Download/valderrama_previa.png` y
+  `Download/falcao_previa.png`. Solo assets/herramientas: no hace falta APK nueva.

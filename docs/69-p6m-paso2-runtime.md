@@ -970,3 +970,20 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `0x2712/0x2713/0x273c/0x273d` van como `ground_decal` sin z-test y en orden de trozo PS2,
   con `0x2713` opaca despues de las de mezcla; ya no escriben profundidad antes del cesped
   ni z-fightean con el.
+
+### Ajuste automatico del aro del cuello y soldadura de piel (19/12/2026)
+
+- `fmdl_cabeza.py` incorpora un ajuste global automatico (`auto_ajuste_cuello`) que, para
+  cualquier cara, elige `down`, `escala-xz`, `ox` y `oz` dentro de un entorno acotado de los
+  valores canonicos minimizando el error RMS del contorno de corte natural frente al aro
+  del cuerpo antes de la mezcla local; `--sin-auto-ajuste` recupera el ajuste manual. El
+  pitch queda fuera (orientacion por cara). Verificacion anadida: borde exacto al poligono
+  del aro (`hueco_max 0.0000 u`, 1440/1440 angulos) y desplazamiento maximo de la mezcla.
+- `p6m_a_runtime.py` suelda los vertices duplicados de la piel (cara/cuero/restos) en una
+  sola malla continua conservando y fusionando los morphs, elimina triangulos colapsados
+  de area nula y deja PASS full sin avisos. `pes2021_a_cara.py` muestra las lineas de
+  `auto-ajuste`, `ajuste del cuello`, `verificacion` y `costuras de piel`.
+- Assets instalados: `/storage/emulated/0/PES6Recomp/assets/faces/1475.p6m` 6724 v / 9736
+  tri (10893936 B, pitch 0) y `3915.p6m` 6256 v / 10195 tri (11665424 B, pitch 8), 6
+  materiales / 6 texturas / 15 morphs, PASS full. Previas actualizadas en
+  `Download/valderrama_previa.png` y `Download/falcao_previa.png`; sin cambios de runtime.

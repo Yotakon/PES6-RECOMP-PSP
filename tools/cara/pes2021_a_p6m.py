@@ -116,7 +116,9 @@ def main():
     # opciones que se pasan a fmdl_cabeza.py
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza")
     ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 16; p.ej. 8 o 12)")
-    ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (0.94)")
+    ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (auto; 0.94 canonica)")
+    ap.add_argument("--sin-auto-ajuste", action="store_true",
+                    help="no ajustar automaticamente down/escala/offset al aro del cuello")
     ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro)")
     ap.add_argument("--pelo-atest", type=int, help="alpha-test GEQUAL del pelo (por defecto 64)")
     ap.add_argument("--pestanas-ftex", help="face_eyelash_alp.ftex de dt00 (DXT5 512x256)")
@@ -247,8 +249,8 @@ def main():
             if val is not None:
                 argv += [opt, str(val)]
         for flag in ("--sin-corte", "--corte-nico", "--sin-ajuste-cuello", "--ajuste-cuello",
-                     "--corte-pelo", "--sin-pelo", "--sin-cuello", "--sin-detalles",
-                     "--sin-pestanas", "--sin-eyeline", "--sin-oclusion"):
+                     "--sin-auto-ajuste", "--corte-pelo", "--sin-pelo", "--sin-cuello",
+                     "--sin-detalles", "--sin-pestanas", "--sin-eyeline", "--sin-oclusion"):
             if getattr(a, flag[2:].replace("-", "_")):
                 argv.append(flag)
         sys.argv = argv

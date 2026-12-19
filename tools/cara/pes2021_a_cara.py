@@ -446,6 +446,8 @@ def main():
     ap.add_argument("--down", type=float, help="bajada de la cara al cuello (16 por defecto)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal (0.94 por defecto)")
     ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro); se recuerda por cara")
+    ap.add_argument("--sin-auto-ajuste", action="store_true",
+                    help="no ajustar automaticamente down/escala/offset al aro del cuello")
     ap.add_argument("--sin-prompt", action="store_true",
                     help="no preguntar por consola: falla si falta un archivo o dato")
     a = ap.parse_args()
@@ -547,10 +549,16 @@ def main():
             cmd += ["--escala-xz", str(a.escala_xz)]
         if pitch is not None:
             cmd += ["--pitch", str(pitch)]
+        if a.sin_auto_ajuste:
+            cmd.append("--sin-auto-ajuste")
         sal = ejecuta(cmd, "pes2021_a_p6m.py")
         pack = os.path.join(tmp, "cara.p6m")
         sal2 = ejecuta([sys.executable, os.path.join(AQUI, "p6m_a_runtime.py"), cabeza,
                         "--pack", pack], "p6m_a_runtime.py --pack")
+        for linea in (sal + "\n" + sal2).splitlines():
+            if any(k in linea for k in ("auto-ajuste", "ajuste del cuello", "verificacion",
+                                        "costuras de piel")):
+                print("  " + linea.strip())
         m = P6M.read_p6m_file(pack)
         if not any(str(x.get("name", "")) == "cara" for x in m.get("materials", [])):
             raise SystemExit("el pack generado no contiene la pieza cara")

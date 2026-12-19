@@ -147,6 +147,52 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
         # reindexado por triangulo al vuelo
         for k in range(0, n, 3):
             tris.append((used[idx_in[a + k]], used[idx_in[a + k + 1]], used[idx_in[a + k + 2]]))
+    # Las piezas de piel (cara, cuero cabelludo, restos del cuello) comparten vertices
+    # duplicados con la misma posicion y UV en sus costuras. Soldarlos en una sola malla
+    # continua evita cortes, grietas y saltos de normal en la union; los morphs se fusionan
+    # por vertice conservando el desplazamiento de la copia que se mueve.
+    weld_dup = 0
+    if nombre == "cara":
+        canon, new_pos, new_uv = {}, [], []
+        loc_new = np.zeros(len(pos), np.int32)
+        for li in range(len(pos)):
+            # coincidencia exacta (los vertices duplicados vienen de las mismas
+            # coordenadas/UV float32); no redondear para no soldar vertices vecinos
+            # distintos y crear triangulos de area nula.
+            key = (float(pos[li][0]), float(pos[li][1]), float(pos[li][2]),
+                   float(uv_in[li][0]), float(uv_in[li][1]))
+            j = canon.get(key)
+            if j is None:
+                j = len(new_pos)
+                canon[key] = j
+                new_pos.append(pos[li])
+                new_uv.append(uv_in[li])
+            loc_new[li] = j
+        pa = np.asarray(new_pos, float)
+        tris2 = []
+        for ta, tb, tc in tris:
+            na, nb, nc = int(loc_new[ta]), int(loc_new[tb]), int(loc_new[tc])
+            if na == nb or nb == nc or na == nc:
+                continue                    # triangulo degenerado al soldar
+            ar = float(np.linalg.norm(np.cross(pa[nb] - pa[na], pa[nc] - pa[na])))
+            if ar <= 1e-12:
+                continue                    # triangulo colapsado sobre el aro (area nula)
+            tris2.append((na, nb, nc))
+        weld_dup = len(pos) - len(new_pos)
+        # compactar vertices que hayan quedado sin triangulos tras soldar/descartar
+        keep = sorted({i for ta, tb, tc in tris2 for i in (ta, tb, tc)})
+        remap2 = {old: k for k, old in enumerate(keep)}
+        pos_c = [new_pos[i] for i in keep]
+        uv_c = [new_uv[i] for i in keep]
+        tris_c = [(remap2[ta], remap2[tb], remap2[tc]) for ta, tb, tc in tris2]
+        if weld_dup:
+            for old, loc in list(used.items()):
+                nl = remap2.get(int(loc_new[loc]))
+                if nl is None:
+                    del used[old]           # solo estaba en un triangulo colapsado
+                else:
+                    used[old] = nl
+        pos, uv_in, tris = pos_c, uv_c, tris_c
     P = convierte_cara_a_espacio_juego(np.array(pos, float), bind_y)
     I = np.array(tris, np.uint32).reshape(-1, 3)
     # La transformacion cuerpo->cara (x=-Bz, y=-By, z=Bx) es una reflexion (det -1):
@@ -177,15 +223,25 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
             dv = np.asarray(c.get("dv", []), float).reshape(-1, 3)
             if len(vi) == 0 or len(vi) != len(dv):
                 continue
-            nvi, ndv = [], []
+            acc, orden = {}, []
             for k, v in enumerate(vi):
                 nv = used.get(int(v))
                 if nv is None:
                     continue
                 db = dv[k]
                 # x_rt=-Bz*16, y_rt=(bind_y-By)*16, z_rt=Bx*16
+                d3 = np.array((-db[2] * 16.0, -db[1] * 16.0, db[0] * 16.0), float)
+                if nv not in acc:
+                    acc[nv] = d3
+                    orden.append(nv)
+                elif float(np.linalg.norm(d3)) > float(np.linalg.norm(acc[nv])):
+                    acc[nv] = d3       # copia soldada: conserva el delta que se mueve
+            nvi, ndv = [], []
+            for nv in orden:
+                if float(np.linalg.norm(acc[nv])) <= 1e-9:
+                    continue
                 nvi.append(nv)
-                ndv.extend((-db[2] * 16.0, -db[1] * 16.0, db[0] * 16.0))
+                ndv.extend(float(x) for x in acc[nv])
             if nvi:
                 morphs_out.append(dict(name=str(c.get("name", "gesture_%d" % len(morphs_out))),
                                        count=len(nvi), flags=P6M.MORPH_POS, weight=0.0,
@@ -197,6 +253,9 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
                                                first_index=0, index_count=int(I.size))],
                  materials=mats_out, textures=tex_out, bones=[], anims=[], morphs=morphs_out,
                  profile=P6M.PROFILE_SIMPLE, source="%s:%s" % (source, nombre))
+    if weld_dup:
+        print("  costuras de piel: %d vertices duplicados soldados (%d triangulos)" % (
+            weld_dup, len(I)))
     if salida:
         blob = P6M.write_p6m(salida, model)
         print("%s: %d vertices, %d triangulos, 1 material (%s), %d textura(s) %s, %d morph(s), %d B" % (

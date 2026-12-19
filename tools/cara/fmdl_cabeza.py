@@ -133,6 +133,126 @@ def y_corte_nico(z):
     return y
 
 
+# Limites del ajuste automatico global del cuello (uniformes para cualquier cara):
+# mantiene la cara en el sitio canonico y solo corrige lo justo para que el contorno
+# natural del corte coincida con el aro del cuerpo antes de la mezcla local.
+AUTO_DOWN_LIM = (15.0, 17.0)
+AUTO_SXZ_LIM = (0.90, 0.98)
+AUTO_OX_LIM = (0.6, 1.4)
+AUTO_OZ_LIM = (3.5, 6.5)
+_TABLA_ARO = None
+
+
+def tabla_aro(nb=720):
+    """LUT circular (r, y) del aro del cuello del cuerpo en funcion del angulo."""
+    global _TABLA_ARO
+    if _TABLA_ARO is not None and _TABLA_ARO[0] == nb:
+        return _TABLA_ARO[1:]
+    cx = float(ARO_NICO[:, 0].mean())
+    cz = float(0.5 * (ARO_NICO[:, 2].min() + ARO_NICO[:, 2].max()))
+    th = -np.pi + (np.arange(nb) + 0.5) * 2.0 * np.pi / nb
+    rt = np.full(nb, np.nan)
+    yt = np.full(nb, np.nan)
+    for i, t in enumerate(th):
+        d = np.array([np.sin(t), np.cos(t)])
+        best = None
+        for k in range(len(ARO_NICO)):
+            p1 = ARO_NICO[k]
+            p2 = ARO_NICO[(k + 1) % len(ARO_NICO)]
+            a = np.array([p1[0] - cx, p1[2] - cz])
+            ex = np.array([p2[0] - p1[0], p2[2] - p1[2]])
+            den = d[0] * ex[1] - d[1] * ex[0]
+            if abs(den) < 1e-12:
+                continue
+            tt = (a[0] * ex[1] - a[1] * ex[0]) / den
+            ss = (a[0] * d[1] - a[1] * d[0]) / den
+            if tt > 0.0 and -1e-6 <= ss <= 1.0 + 1e-6:
+                yy = p1[1] + ss * (p2[1] - p1[1])
+                if best is None or tt < best[0]:
+                    best = (tt, yy)
+        if best is not None:
+            rt[i], yt[i] = best
+    _TABLA_ARO = (nb, cx, cz, th, rt, yt)
+    return cx, cz, th, rt, yt
+
+
+def _error_contorno_aro(Q0, I, pitch, down, sxz, ox, oz, piv, tabla):
+    """RMS/max de la distancia entre el contorno del corte y el aro del cuerpo (sin deformar)."""
+    cx, cz, _th, rt_lut, yt_lut = tabla
+    Q = np.array(Q0, float, copy=True)
+    Q[:, 0] = Q0[:, 0] * sxz + ox
+    Q[:, 1] = Q0[:, 1] - down
+    Q[:, 2] = Q0[:, 2] * sxz + oz
+    if abs(pitch) > 1e-9:
+        cp, sp = float(np.cos(np.radians(pitch))), float(np.sin(np.radians(pitch)))
+        R = Q - piv
+        Q = np.array(Q, float, copy=True)
+        Q[:, 1] = R[:, 1] * cp - R[:, 2] * sp + piv[1]
+        Q[:, 2] = R[:, 1] * sp + R[:, 2] * cp + piv[2]
+    T = Q[I]
+    f = T[:, :, 1] - y_corte_nico(T[:, :, 2])
+    pts = []
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        fa, fb = f[:, a], f[:, b]
+        mask = fa * fb < 0.0
+        if not mask.any():
+            continue
+        t = (fa[mask] / (fa[mask] - fb[mask]))[:, None]
+        pts.append(T[mask, a] * (1.0 - t) + T[mask, b] * t)
+    if not pts:
+        return 999.0, 999.0, 0
+    bp = np.vstack(pts)
+    th = np.arctan2(bp[:, 0] - cx, bp[:, 2] - cz)
+    r = np.hypot(bp[:, 0] - cx, bp[:, 2] - cz)
+    nb = len(rt_lut)
+    u = ((th + np.pi) / (2.0 * np.pi) * nb - 0.5) % nb
+    i0 = np.floor(u).astype(int) % nb
+    i1 = (i0 + 1) % nb
+    fr = u - np.floor(u)
+    rt = rt_lut[i0] * (1.0 - fr) + rt_lut[i1] * fr
+    yt = yt_lut[i0] * (1.0 - fr) + yt_lut[i1] * fr
+    d = np.hypot(rt - r, yt - bp[:, 1])
+    if not np.isfinite(d).all():
+        return 999.0, 999.0, 0
+    return float(np.sqrt((d ** 2).mean())), float(d.max()), int(len(d))
+
+
+def auto_ajuste_cuello(P2, I, chin, crown, sy, bx, by, bz, pitch, down0, sxz0, ox0, oz0):
+    """Ajuste global automatico (down, sxz, ox, oz) para cualquier cara.
+
+    Busca en un entorno acotado de los valores canonicos la transformacion uniforme que
+    hace que el corte natural de la piel (curva de Nico) coincida lo mejor posible con el
+    aro del cuello del cuerpo antes de la mezcla local; asi la deformacion residual es
+    minima y no aparecen salientes ni pliegues. El pitch no se toca (es orientacion).
+    Devuelve (down, sxz, ox, oz, rms_antes, max_antes, rms_despues, max_despues)."""
+    Q0 = np.c_[(P2[:, 2] / 16.0), P2[:, 1] * sy - chin * sy + by - 222.0 / 16.0,
+               -P2[:, 0] / 16.0]
+    piv = np.array([bx, by, bz], float)
+    tabla = tabla_aro()
+    lo = np.array([max(AUTO_DOWN_LIM[0], down0 - 1.0), max(AUTO_SXZ_LIM[0], sxz0 - 0.04),
+                   max(AUTO_OX_LIM[0], ox0 - 0.4), max(AUTO_OZ_LIM[0], oz0 - 1.5)], float)
+    hi = np.array([min(AUTO_DOWN_LIM[1], down0 + 1.0), min(AUTO_SXZ_LIM[1], sxz0 + 0.04),
+                   min(AUTO_OX_LIM[1], ox0 + 0.4), min(AUTO_OZ_LIM[1], oz0 + 1.5)], float)
+    def err(q):
+        return _error_contorno_aro(Q0, I, pitch, float(q[0]), float(q[1]), float(q[2]),
+                                   float(q[3]), piv, tabla)
+    e0 = err(np.array([down0, sxz0, ox0, oz0], float))
+    best_q = np.array([down0, sxz0, ox0, oz0], float)
+    best_e = e0
+    rng = np.random.default_rng(20261219)
+    for i in range(900):
+        if i < 300:
+            q = lo + rng.random(4) * (hi - lo)
+        else:
+            escala = 0.45 if i < 650 else 0.18
+            q = np.clip(best_q + rng.normal(0.0, escala * (hi - lo) * 0.5), lo, hi)
+        e = err(q)
+        if e[0] < best_e[0] - 1e-9:
+            best_q, best_e = q, e
+    return (float(best_q[0]), float(best_q[1]), float(best_q[2]), float(best_q[3]),
+            e0[0], e0[1], best_e[0], best_e[1])
+
+
 def ajusta_pecho_bajo_camisa(Q, y0=652.0, alto=90.0, encoge=0.16):
     """Encoge suavemente la parte del pecho de la pieza 0 que queda debajo de la camiseta.
 
@@ -288,7 +408,9 @@ def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
         uq, cnt = np.unique(e, axis=0, return_counts=True)
         bd = uq[cnt == 1]
         f = Q[:, 1] - cyc(Q[:, 2])
-        on = np.abs(f) < 0.05
+        # los vertices de interseccion de recorta pueden quedar a ~0.25 u de la curva
+        # (la curva es lineal a trozos en z, la arista no); incluir todo el borde del corte
+        on = np.abs(f) < 0.45
         for a, b in bd:
             if on[a] and on[b]:
                 corte_seg.append((Q[a], Q[b]))
@@ -336,6 +458,22 @@ def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
         return 0, 0.0
     dr_tab = tabla_t[:, 0] - tabla[:, 0]
     dy_tab = tabla_t[:, 1] - tabla[:, 1]
+    # vertices del contorno del corte (borde real de la malla en la zona baja de la piel):
+    # se fijan exactamente al poligono del aro; el resto de la piel se mezcla suavemente.
+    bordes = {}
+    for p in todas:
+        if p[4] != "piel":
+            continue
+        Q = np.asarray(p[1], float)
+        J = np.asarray(p[3], np.uint32).reshape(-1, 3)
+        mask = np.zeros(len(Q), bool)
+        if len(Q) and len(J):
+            e = np.sort(np.concatenate([J[:, [0, 1]], J[:, [1, 2]], J[:, [2, 0]]]), axis=1)
+            uq, cnt = np.unique(e, axis=0, return_counts=True)
+            bvs = np.unique(uq[cnt == 1].ravel())
+            mask[bvs] = True
+            mask &= (Q[:, 1] - cyc(Q[:, 2])) <= 0.5
+        bordes[id(p)] = mask
     nb_mod = 0
     dmax = 0.0
     for p in todas:
@@ -356,7 +494,8 @@ def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
         w = t * t * (3.0 - 2.0 * t)          # 0 en el borde del corte, 1 arriba
         k = 1.0 - w
         afecta = (k > 1e-6) & (s > -0.05)
-        if not afecta.any():
+        bdmask = bordes[id(p)]
+        if not afecta.any() and not bdmask.any():
             continue
         r = np.hypot(Q[:, 0] - cx, Q[:, 2] - cz)
         r_new = r + k * dr
@@ -365,12 +504,38 @@ def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
         Qn[:, 0] = cx + r_new * np.sin(th)
         Qn[:, 1] = y_new
         Qn[:, 2] = cz + r_new * np.cos(th)
+        for bi in np.where(bdmask)[0]:
+            ti = float(th[bi])
+            hh = haz(aro_seg, ti)
+            if hh is not None:
+                Qn[bi, 0] = cx + hh[0] * np.sin(ti)
+                Qn[bi, 1] = hh[1]
+                Qn[bi, 2] = cz + hh[0] * np.cos(ti)
         dmax = max(dmax, float(np.linalg.norm(Qn - Q, axis=1).max()))
         p[1] = Qn
         nb_mod += int(afecta.sum())
+    # verificacion geometrica: hueco real de los vertices del borde respecto al aro
+    hueco = 0.0; n_borde = 0
+    for p in todas:
+        if p[4] != "piel":
+            continue
+        Q = np.asarray(p[1], float)
+        if len(Q) == 0:
+            continue
+        for q in Q[bordes[id(p)]]:
+            ti = float(np.arctan2(q[0] - cx, q[2] - cz))
+            hh = haz(aro_seg, ti)
+            if hh is None:
+                continue
+            n_borde += 1
+            hueco = max(hueco, float(np.hypot(np.hypot(q[0] - cx, q[2] - cz) - hh[0],
+                                              q[1] - hh[1])))
+    estado = "PASS" if hueco <= 0.05 else "REVISAR"
     print("ajuste del cuello: %d vertices de piel llevados al aro del cuerpo (mezcla %.1f u, "
           "desplazamiento max %.2f u; %d/%d angulos con borde de corte)" % (
               nb_mod, mezcla, dmax, int(valid.sum()), NB))
+    print("verificacion cuello: borde %d v, hueco_max %.4f u, desplazamiento_max %.2f u -> %s" % (
+        n_borde, hueco, dmax, estado))
     return nb_mod, dmax
 
 
@@ -456,9 +621,11 @@ def main():
     ap.add_argument("--corte-pelo", action="store_true", help="aplicar el corte tambien al pelo")
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza (opcional)")
     ap.add_argument("--hueso", default="t1_16", help="hueso de la cabeza en el SKEL del cuerpo (t1_16)")
-    ap.add_argument("--escala-xz", type=float, default=SXZ_DEF,
-                    help="escala horizontal (x,z) de la cara/pelo para que el grosor del cuello "
-                         "coincida con el corte (por defecto %.2f)" % SXZ_DEF)
+    ap.add_argument("--escala-xz", type=float, default=None,
+                    help="escala horizontal (x,z) de la cara/pelo; si no se pasa, se ajusta "
+                         "automaticamente (por defecto %.2f)" % SXZ_DEF)
+    ap.add_argument("--sin-auto-ajuste", action="store_true",
+                    help="no buscar el ajuste global automatico al aro; usa solo down/escala/offset")
     ap.add_argument("--pitch", type=float, default=None,
                     help="giro rigido de cabeceo en grados para dejar la cara al frente en "
                          "reposo (por defecto %.1f; 0 = sin giro)" % PITCH_DEF)
@@ -664,20 +831,25 @@ def main():
         tex_base = 0
     # y_cuerpo = y_up*sy + oy con la correspondencia de la cara PSP (menton +222) y la
     # bajada --down para acortar la distancia entre menton y cuello.
+    pitch = PITCH_DEF if a.pitch is None else float(a.pitch)
     down = DOWN_DEF if a.down is None else float(a.down)
+    sxz = SXZ_DEF if a.escala_xz is None else float(a.escala_xz)
+    ox, oz = OX_DEF, OZ_DEF
+    if (not a.sin_auto_ajuste and not a.offset and a.down is None and
+            a.escala_xz is None and a.corte_y is None and not a.sin_corte):
+        down, sxz, ox, oz, rms0, max0, rms1, max1 = auto_ajuste_cuello(
+            P2, np.asarray(cab["I"], np.uint32).reshape(-1, 3), chin, crown, sy,
+            bx, by, bz, pitch, down, sxz, ox, oz)
+        print("auto-ajuste cuello: down %.2f sxz %.3f ox %.3f oz %.3f  error_aro rms %.2f->%.2f u "
+              "(max %.2f->%.2f u)" % (down, sxz, ox, oz, rms0, rms1, max0, max1))
     oy = -chin * sy + by - 222.0 / 16.0 - down
     if a.offset:
         ox, oy, oz = (float(x) for x in a.offset.split(","))
-    else:
-        ox, oz = OX_DEF, OZ_DEF
-
-    sxz = float(a.escala_xz)
 
     def a_cuerpo(P):
         return np.c_[P[:, 2] / 16.0 * sxz + ox, P[:, 1] * sy + oy,
                       -P[:, 0] / 16.0 * sxz + oz]
 
-    pitch = PITCH_DEF if a.pitch is None else float(a.pitch)
     pivote = np.array([bx, by, bz], float)
     cp, sp = float(np.cos(np.radians(pitch))), float(np.sin(np.radians(pitch)))
 
