@@ -107,3 +107,31 @@ dibuja nada: aquí se dibuja lo de PS2 (SLES-54362: lluvia 0x184A60..0x185050, n
   `floor(alpha)/2` (rango 0..128). Falta sólo localizar en Ghidra la función que
   inicializa/actualiza `ptr+0` (inicio/ciclo), los 5 vectores y ángulos, y la
   posición de la boca (`p[0x10..0x12]`); el dibujo ya es exacto.
+- **Emisor/actualizador exacto (Ghidra, 18/12):**
+  - **`FUN_002b82b0`** recorre las 23 charas (`0x58e5b0`, stride `0x240`), exige
+    `piVar1=*(chara+4)`, `*(piVar1+0xb)!=0`, `iVar2=*piVar1`,
+    `*(byte*)(iVar2+1)==2` y `*(int*)(*(int*)(iVar2+0x10)+0x18)!=0`. Si
+    `*(chara+0x230)==0`, crea el estado con **`FUN_002b86f0`** salvo que se
+    cumpla alguna de las condiciones de exclusión (flags `iVar2+3`,
+    `iVar2+0x1ba`, tabla `DAT_003e74cc`+id*4+0x178c con `2 < (byte[+0xd]>>1) < 0x18`,
+    o `FUN_00140ff0(*(iVar3+8))` con `f[0]<0.15 && f[2]<0.55 && f[3]<0.59`);
+    después llama a **`FUN_002b8430`**.
+  - **`FUN_002b86f0`** reserva `0xc0` B; con la matriz de cabeza de
+    `FUN_00103bb8`/`FUN_00141000` calcula la posición de la boca con la constante
+    `_DAT_003ac120 = (50.0, -10.0, 0.0, 1.0)` (se guarda al final en
+    `p+0x40`/floats `0x10..0x13`) y la dirección base con
+    `_DAT_003ac150 = (5.0, 0.0, 0.0, 0.0)`. Copia la dirección a los 5 vectores
+    (`floats 0x14..0x27`); para `i=0..4` los escala por `(5-i)/5`, suma a cada
+    x/y/z un uniforme `[0, 0.1)` (`FUN_00151cf0(0.1)`), y guarda en
+    `floats[0x28+i]` un ángulo uniforme `[0, 2π)` (`FUN_00151cf0(0x40c90fdb)`).
+    Fija `p[0] = tiempo global (0x3e9d40)` y `p[1] = 100.0` (0x42c80000).
+  - **`FUN_002b8430`** (cada frame): `age = 0x3e9d40 - p[0]`; si `age<0` o
+    `age>160` libera `p` y pone `chara+0x230=0`. Con `age<20` recalcula la
+    posición de boca desde el hueso de cabeza (constante `50,-10,0,1`) en
+    `floats[0x10..0x13]` y la copia a `floats[0xc..0xf]`. Con `age>=20`: si
+    `age < p[1]` captura una nueva posición en `floats[8..0xb]` y fija
+    `p[1]=age`; interpola/extrapola `floats[0x10]` entre `floats[0xc]`,
+    `floats[0x8]` y `floats[0x4]` con
+    `pow(0.95, age-20+1)` y `(0.95 - pow)/0.050000012 / p[1]`; después suma
+    `_DAT_003ac130 = (0.1, 0.0, 0.0, 0.0) * age`. `FUN_00151cf0(max)` es un
+    uniforme `[0,max)` con LCG (`DAT_00376a98`).
