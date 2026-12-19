@@ -77,6 +77,9 @@ static pinfo g_pn[PES6_CHARAS];
 static pes6_ge_pt g_emit[EMIT_CHUNK];
 static int g_emit_n;
 static int g_emit_tris;
+static uint64_t g_dbg_want, g_dbg_pid, g_dbg_mask, g_dbg_tri;
+static uint32_t g_dbg_node;
+static int g_dbg_lastpid;
 
 /* ---- configuracion ------------------------------------------------------- */
 
@@ -145,11 +148,13 @@ static void caster_reset(void *ctx) {
 
 static int caster_want(void *ctx) {
     (void)ctx;
+    g_dbg_want++;
     if (!enabled()) return 0;
     const uint32_t sc = pes6_scene();
     if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_TRAINING && sc != PES6_SCENE_WIRELESS) return 0;
     if (!pes6_game_ovl_loaded()) return 0;
     const uint32_t node = pes6_ge_node();
+    g_dbg_node = node;
     if (node != g_node_cache) {
         g_node_cache = node;
         g_pid_cache = -1;
@@ -159,8 +164,11 @@ static int caster_want(void *ctx) {
         }
     }
     const int pid = g_pid_cache;
+    g_dbg_lastpid = pid;
     if (pid <= 0 || pid >= PES6_CHARAS) return 0;
+    g_dbg_pid++;
     if (!(g_sel_mask & (1u << pid))) return 0;
+    g_dbg_mask++;
     g_cur_pid = pid;
     return 1;
 }
@@ -169,6 +177,7 @@ static void caster_tri(const float p[9], void *ctx) {
     (void)ctx;
     const int pid = g_cur_pid;
     if (pid <= 0 || pid >= PES6_CHARAS) return;
+    g_dbg_tri++;
     if (g_cap_n >= g_cap_cap) {
         if (g_cap_cap >= CAST_MAX_TRIS) { g_cap_drop++; return; }
         int nc = g_cap_cap ? g_cap_cap * 2 : 4096;
@@ -367,9 +376,16 @@ static void draw(const float view[12]) {
         static const char *const SN[3] = { "dia", "noche", "punto" };
         int sel = 0;
         for (int i = 1; i < PES6_CHARAS; i++) if (g_sel_mask & (1u << i)) sel++;
-        fprintf(stderr, "[shadows] estilo=%s dirs=%d jugadores=%d/%d tris_malla=%d tris_sombra=%d%s\n",
+        uint64_t cs[3] = {0,0,0};
+        pes6_ge_caster_stats(cs);
+        fprintf(stderr, "[shadows] estilo=%s dirs=%d jugadores=%d/%d tris_malla=%d tris_sombra=%d%s"
+                " dbg wt=%llu raw=%llu mesh=%llu want=%llu pid=%llu mask=%llu tri=%llu node=%08X pid_last=%d sel=%06X\n",
                 SN[style], nproj, sel, g_players, g_cap_n, g_emit_tris,
-                g_cap_drop ? " (limite de captura)" : "");
+                g_cap_drop ? " (limite de captura)" : "",
+                (unsigned long long)cs[0], (unsigned long long)cs[1], (unsigned long long)cs[2],
+                (unsigned long long)g_dbg_want, (unsigned long long)g_dbg_pid,
+                (unsigned long long)g_dbg_mask, (unsigned long long)g_dbg_tri,
+                g_dbg_node, g_dbg_lastpid, g_sel_mask);
         g_cap_drop = 0;
     }
 }

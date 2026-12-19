@@ -75,6 +75,7 @@ void pes6_ge_set_caster(const pes6_ge_caster *c) {
     else memset(&g_caster, 0, sizeof g_caster);
 }
 void pes6_ge_set_shadow(void (*fn)(const float view[12])) { g_shadow_fn = fn; }
+void pes6_ge_caster_stats(uint64_t out[3]) { out[0] = out[1] = out[2] = 0; }
 int pes6_ge_emit_shadow(const pes6_ge_pt *pts, int count) {
     g_emit_calls++;
     for (int i = 0; i < count && g_nemit < (int)(sizeof g_emitted / sizeof g_emitted[0]); i++)

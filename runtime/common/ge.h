@@ -224,6 +224,8 @@ typedef struct {
     void *ctx;
 } pes6_ge_caster;
 void pes6_ge_set_caster(const pes6_ge_caster *caster);
+/* Diagnostico: primitivas skineadas vistas, por la via raw y por mesh_draw. */
+void pes6_ge_caster_stats(uint64_t out[3]);
 
 /* The framebuffer format/stride the game last selected for drawing. */
 int      pes6_ge_fb_format(void);

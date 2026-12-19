@@ -1311,6 +1311,10 @@ static inline int   rdu16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); retu
 
 /* ---- captura de geometria skineada en espacio de mundo (shadows.c) ---- */
 static pes6_ge_caster g_caster;
+static uint64_t g_caster_wt, g_caster_raw, g_caster_mesh;
+void pes6_ge_caster_stats(uint64_t out[3]) {
+    out[0] = g_caster_wt; out[1] = g_caster_raw; out[2] = g_caster_mesh;
+}
 void pes6_ge_set_caster(const pes6_ge_caster *c) {
     if (c) g_caster = *c;
     else memset(&g_caster, 0, sizeof g_caster);
@@ -2351,7 +2355,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 
     const uint32_t cull = S.cmd[C_CULLENABLE];
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
-    if (skinned) caster_mesh(m);
+    if (skinned) { g_caster_mesh++; caster_mesh(m); }
     /* El pelo, como lo mezcla el juego, en dos pasadas: la parte solida escribe la profundidad y
      * despues los bordes se mezclan sin escribirla (escribiendola se veia el cesped a traves). */
     /* P6M pelo con alpha-test propio (m->atest_ref, p.ej. 64): un solo pase que respeta
@@ -2989,6 +2993,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 
     g_stats.prims++;
     g_stats.prims_by_type[type]++;
+    if (f.wt && !f.through && !(S.cmd[C_CLEARMODE] & 1)) g_caster_wt++;
     g_stats.vertices += count;
     /* El estadio nativo P6M se dibuja al empezar el 3D del cuadro, antes de los modelos del
      * juego: asi las redes, banderines y vallas del juego (transparentes o no) quedan encima
@@ -3189,7 +3194,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
          * vertices en CPU para descartarlos despues. */
         if (drawable && !sub) {
-        if (f.wt) caster_raw(&f, type, count, ip);
+        if (f.wt) { g_caster_raw++; caster_raw(&f, type, count, ip); }
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;
