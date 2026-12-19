@@ -627,5 +627,8 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   37.84, TEX 512x256, atest_ref 32), oclusion 40/46 (6 gestos, max 37.84, TEX 128x64,
   blend=1). `p6m validate --profile simple` PASS en todos.
 - Instalados en `/storage/emulated/0/PES6Recomp/assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}/1475.p6m`.
-  La APK `db84f62` solo conoce faces/hair/mouth/eyes: hace falta APK nueva para cargar las
-  tres piezas nuevas (compilada por CI en rama fija, `publicar=0`).
+  La APK `db84f62` solo conoce faces/hair/mouth/eyes; la APK nueva que carga las tres piezas
+  se compilo por CI en la rama `build-eyedet-cd5ab2d` (`app-release.yml`, `publicar=0`,
+  run 50432463300, verde) y quedo en
+  `/storage/emulated/0/Download/PES6-fix-p6m/PES6-Recomp-1.1.44-beta/PES6-Recomp-1.1.44-beta.apk`
+  (SHA-256 `657bf4d7d152e61a8cc0cde80707e0ebb49faec7e333fed2fc17b71328c74ef9`).
