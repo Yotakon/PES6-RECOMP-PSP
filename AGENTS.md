@@ -1945,3 +1945,17 @@ en español y entendible para quien juega.
   hueso llevan la cámara), así que lo capturado por `caster_raw/caster_mesh` es vista, no mundo.
   `shadows.c` ahora invierte `main_camera_view` (`view_to_world`) antes de proyectar al césped;
   `tools/shadows_test.c` añade caso con vista trasladada y pasa PASS. Doc `docs/78`.
+- **Visibilidad del estadio P6M como el juego PSP (19/12):** `p6mesh.c` engancha
+  `0882E000` (`stadium_slot_subvis`) y `0882E1A4` (`stadium_slots_reset`) para copiar los
+  flags de subnodo/categoria (inicialmente 1; E1A4 reinicia) y lee cada cuadro el byte +81
+  vivo de la tabla de 27 ranuras en `*(0x089F5F6C)`; `scene_mesh_draw` salta las mallas con
+  `hidden`. Asi el P6M aplica exactamente las mismas ocultaciones que la logica PSP original
+  (sin condiciones replicadas). `tools/ps2/p6_import.py` guarda ahora en cada seccion P6M
+  `node`=ranura PSP 0..26 (base+8 conserva la ranura del bloque 2; publico base+0..7 ->
+  14..17; base+9 por lado -> 14..17; vallas base+10 0/1 -> 21/7) y `cat`=categoria +0x43;
+  `p6_export.py` usa el mismo mapeo. Prueba host nueva `tools/p6mesh_test.c` (PASS con Nou
+  Camp real, 129 mallas/385 secciones/6532 tri/55 tex; `PES6_STADIUM_VIS=1` log opcional);
+  `p6_verify` v0/v1/v2 PASS con warning solo por texturas ausentes. 36 P6M regenerados en
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/`; falta APK nueva para probar en el
+  dispositivo. Detalle en `docs/69-p6m-paso2-runtime.md`, "Visibilidad exacta del estadio PSP
+  en P6M".

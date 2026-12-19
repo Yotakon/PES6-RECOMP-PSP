@@ -126,18 +126,24 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True, r
     texs.update(imp.textures_from_package(raw9))
     geoms = []
     if 8 in want:
-        g = imp.geom_from_models(imp.models_from_package(raw_main), 8, skip_sky=skip_sky)
+        m8 = imp.models_from_package(raw_main)
+        s8 = imp.package_occupied_slots(raw_main)
+        if len(s8) != len(m8):
+            s8 = list(range(len(m8)))
+        g = imp.geom_from_models(m8, 8, skip_sky=skip_sky, model_slots=s8)
         if g:
             geoms.append((8, g))
     if 11 in want:
-        g = imp.geom_from_models(imp.models_from_package(raw9), 11, skip_sky=skip_sky)
+        g = imp.geom_from_models(imp.models_from_package(raw9), 11, skip_sky=skip_sky,
+                                 slot_for_chunk=imp.public_slot_for_bbox)
         if g:
             geoms.append((11, g))
     for slot in range(8):
         if slot not in want:
             continue
         pub = imp.models_from_public(src.entry(base + slot))
-        g = imp.geom_from_models(pub, slot, skip_sky=skip_sky) if pub else None
+        g = imp.geom_from_models(pub, slot, skip_sky=skip_sky,
+                                 model_slots=imp.public_model_slots(slot, len(pub))) if pub else None
         if g:
             geoms.append((slot, g))
     if 9 in want or 10 in want:
@@ -146,7 +152,8 @@ def load_ps2_scene(source, stadium, slots, skip_sky=False, load_textures=True, r
             slot = 9 + i
             if slot not in want:
                 continue
-            g = imp.geom_from_models([mod], slot, skip_sky=skip_sky)
+            g = imp.geom_from_models([mod], slot, skip_sky=skip_sky,
+                                     model_slots=[21 if slot == 9 else 7])
             if g:
                 geoms.append((slot, g))
     refs = {sec["tex_id"] & 0x00FFFFFF for _, g in geoms for sec in g["sections"]}

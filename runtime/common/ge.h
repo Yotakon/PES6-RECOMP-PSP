@@ -148,6 +148,9 @@ typedef struct pes6_ge_mesh {
     float ad_ov;             /* desplazamiento V actual (fase + tiempo), actualizado por p6mesh */
     int ad_screen;           /* pantalla gigante PS2 (material 0x2752): textura rellena en runtime */
     int layer;               /* orden de las capas de suelo P6M (0 = bandas de siega; >0 trozo PS2) */
+    int vis_slot;            /* estadio P6M: ranura PSP (0..26) cuya visibilidad sigue la malla */
+    int vis_cat;             /* estadio P6M: categoria/subnodo del trozo (+0x43) */
+    int hidden;              /* la visibilidad viva del juego oculta esta malla este cuadro */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);

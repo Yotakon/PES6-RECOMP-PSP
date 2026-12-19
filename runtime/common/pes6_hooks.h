@@ -39,6 +39,13 @@ PES6_HOOK(shot_kick, "game.ovl", 0x08EED288u, "shot: the kick (ball speed and li
  * time at 60 Hz) or a fixed speed from 33 places (twice as fast at 60 Hz; rules.c) */
 PES6_HOOK(screen_fade, "EBOOT.elf", 0x08820788u, "screen: fade in or out by a speed a step")
 
+/* stadium visibility table (27 slots x 96 B, pointer at 0x089F5F6C): E000(slot, sub, value)
+ * writes the category/subnode flag through 08815F6C when the model is loaded; in the minimal
+ * 9583 the model pointer is null and the write is skipped, so p6mesh.c mirrors the calls for
+ * the P6M stadium. E1A4 resets the table and the per-category flags to visible. */
+PES6_HOOK(stadium_slot_subvis, "EBOOT.elf", 0x0882E000u, "stadium: slot subnode/category visibility (E000)")
+PES6_HOOK(stadium_slots_reset, "EBOOT.elf", 0x0882E1A4u, "stadium: 27-slot table init/reset (E1A4)")
+
 /* renderer: draws one model instance (model, ?, 4x4 matrix) in a display list of its own,
  * run there and then; faces.c knows from it which player is being drawn */
 PES6_HOOK(model_render, "EBOOT.elf", 0x08816418u, "renderer: one model instance")

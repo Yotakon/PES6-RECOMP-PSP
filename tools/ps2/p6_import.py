@@ -16,9 +16,13 @@ migrar packs antiguos (`p6m convert PACK.p6pak OUT.p6m --entry ID`).
 
 Con --psp-template ademas genera `stadium_XX_stad1_main.bin` (estadio PSP directo) aparte.
 FUENTE puede ser 0_text.afs de PS2 (AFS\\0) o una ISO de PS2.
-Ranuras: 8 principal (base+8), 11 auxiliares (base+9), 0..7 publico, 9..10 vallas
+Ranuras de archivo: 8 principal (base+8), 11 auxiliares (base+9), 0..7 publico, 9..10 vallas
 (base+10, paquete separado del modelo del estadio; las vallas 0x283c..0x286a sin textura
 en PS2 quedan con tex=-1 y el runtime las omite, no se sintetizan).
+En cada seccion P6M, node = ranura PSP 0..26 del modelo/trozo (base+8 conserva la ranura
+del bloque 2; publico base+0..7 va a 14..17; base+9 va a 14..17 segun su lado; vallas base+10
+modelo 0/1 -> 21/7) y cat = categoria +0x43 del trozo (subnodo de visibilidad PSP). El
+runtime aplica la visibilidad exacta de la tabla de 27 ranuras del juego (docs/69).
 """
 import argparse
 import hashlib
@@ -235,6 +239,68 @@ def models_from_adboards(raw):
         if m not in out:
             out.append(m)
     return out
+
+
+def package_occupied_slots(raw):
+    """Ranuras no vacias del bloque 2 de un paquete PS2 de estadio (base+8), en orden.
+
+    El paquete principal es un contenedor de 5 bloques; el bloque 2 es {n, 8, offsets[n]}
+    (zlib) con una ranura por modelo del estadio. p6_import pierde el indice al aplanar los
+    modelos en `models_from_package`, asi que se recupera aqui para conservar en cada
+    seccion P6M su ranura PSP destino (docs/69, visibility de estadio).
+    """
+    try:
+        used = u32(raw, 4)
+        c = raw[0x20:]
+        if len(c) < 0x20 or u32(c, 0) != 5:
+            return []
+        offs = list(struct.unpack_from("<5I", c, 8))
+        fin = used - 0x20 if used else len(c)
+        if not (0x20 <= offs[2] < offs[3] <= fin <= len(c)):
+            return []
+        b = c[offs[2]:offs[3]]
+        comp, orig = struct.unpack_from("<II", b, 4)
+        dec = zlib.decompress(b[0x20:0x20 + comp])
+        if orig and len(dec) != orig:
+            return []
+        n = u32(dec, 0)
+        if n <= 0 or n > 256 or 8 + 4 * n > len(dec):
+            return []
+        so = struct.unpack_from("<%dI" % n, dec, 8)
+        nz = sorted(set(o for o in so if o))
+        return [i for i, o in enumerate(so) if o and
+                min([q for q in nz if q > o] + [len(dec)]) > o]
+    except Exception:
+        return []
+
+
+def public_model_slots(package_slot, nmodels):
+    """Ranuras PSP 14..17 de los modelos de publico PS2 (base+0..7).
+
+    `estadio_armar.py --publico`: base+0..3 (modelo 0) = grada este -> PSP 14;
+    base+4..7 (modelos 0/1/2) = oeste/sur/norte -> PSP 15/16/17 (mismo orden que los
+    modelos de la entrada PS2). Ranuras 14..17 son las gradas superiores de la PSP y su
+    visibilidad la copia el juego desde 8..11 (FUN_0882e040).
+    """
+    if package_slot < 4:
+        return [14] * nmodels
+    sides = [15, 16, 17]
+    return [sides[i] if i < len(sides) else sides[-1] for i in range(nmodels)]
+
+
+def public_slot_for_bbox(xs, zs):
+    """Ranura PSP 14..17 de un trozo de publico por su lado (convencion de estadio_armar):
+    este x>0 -> 14, oeste x<0 -> 15, sur z>0 -> 16, norte z<0 -> 17.
+
+    Se usa para el paquete auxiliar PS2 base+9 (publico de gradas superiores; sus modelos
+    no vienen separados por lado como base+0..7): cada trozo va a la ranura del lado donde
+    esta su caja. El eje dominante del centro de la caja decide el lado en esquinas.
+    """
+    cx = (min(xs) + max(xs)) * 0.5
+    cz = (min(zs) + max(zs)) * 0.5
+    if abs(cx) >= abs(cz):
+        return 14 if cx >= 0 else 15
+    return 16 if cz >= 0 else 17
 
 
 # ---- texturas PS2 -> RGBA8 (se embeben en bloques TEX de P6M) ----------------
@@ -610,12 +676,17 @@ def drop_isolated_triangles(tris, pos, max_dist=ISOLATED_DROP_DIST,
     return keep
 
 
-def geom_from_models(models, slot, skip_sky=False, drop_isolated=True):
+def geom_from_models(models, slot, skip_sky=False, drop_isolated=True,
+                     model_slots=None, slot_for_chunk=None):
     """Reconstruye la geometria VIF de un estadio como datos canonicos P6M.
 
     Devuelve dict(vertices, indices, sections) con secciones que aun llevan `tex_id`
     (id PS2 completo (1<<24)|id); model_from_geom() las convierte a materiales/texturas.
     Con drop_isolated=True (por defecto) omite triangulos sueltos lejos del resto de su chunk.
+    `model_slots` da la ranura PSP destino de cada modelo (por indice en `models`; por
+    defecto `slot`), y `slot_for_chunk(tris, pos)` puede fijarla por trozo (base+9). Esa
+    ranura va en `section.node`; `section.cat` es la categoria/subnodo del trozo (+0x43),
+    que es justo lo que el juego PSP usa como indice de visibilidad (08816dc8 -> 08815f7c).
     """
     verts, vert_map, indices, sections = [], {}, [], []
     omitted = [0]
@@ -647,6 +718,14 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True):
                         omitted[0] += n0 - len(tris)
                 tex_idx = u32(m, co + 0x34)
                 tex_id = ids[tex_idx] if tex_idx < len(ids) else 0
+                node = slot
+                if model_slots is not None and mi < len(model_slots):
+                    node = model_slots[mi]
+                if slot_for_chunk is not None:
+                    xs = [pos[k][0] for t in tris for k in t if k in pos]
+                    zs = [pos[k][2] for t in tris for k in t if k in pos]
+                    if xs and zs:
+                        node = slot_for_chunk(xs, zs)
                 first = len(indices)
                 for a, b, cc in tris:
                     for k in (a, b, cc):
@@ -660,7 +739,7 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True):
                             vcol.get(k) or tuple(luz or (255, 255, 255, 255)),
                         )
                         indices.append(vert_id((mi, ci, k), rec))
-                sections.append(dict(node=slot, cat=m[co + 0x43], tex_id=(TYPE_TEX << 24) | tex_id,
+                sections.append(dict(node=node, cat=m[co + 0x43], tex_id=(TYPE_TEX << 24) | tex_id,
                                      first_index=first, index_count=len(indices) - first,
                                      flags=(1 if overlay else 0), src34=tex_idx, src40=u32(m, co + 0x40)))
             co += sz
@@ -753,20 +832,32 @@ def import_stadiums(args):
             if not want_slots or 8 in want_slots:
                 # El modelo 0 es el cielo (textura 0x2718) y se conserva en la malla principal:
                 # el runtime lo dibuja primero como fondo de la escena (sin profundidad).
-                geom = geom_from_models(models_from_package(raw), 8, skip_sky=False, drop_isolated=drop_iso)
+                # Cada modelo PS2 conserva su ranura del bloque 2 como ranura PSP destino
+                # (estadio_armar copia los modelos de base+8 a la misma ranura).
+                m8 = models_from_package(raw)
+                s8 = package_occupied_slots(raw)
+                if len(s8) != len(m8):
+                    s8 = list(range(len(m8)))
+                geom = geom_from_models(m8, 8, skip_sky=False, drop_isolated=drop_iso,
+                                        model_slots=s8)
                 if geom:
                     geoms.append((8, geom))
             raw9 = src.entry(base + 9)
             texs.update(textures_from_package(raw9))
             if not want_slots or 11 in want_slots:
-                geom9 = geom_from_models(models_from_package(raw9), 11, skip_sky=False, drop_isolated=drop_iso)
+                # base+9 = publico de gradas superiores: cada trozo va a la ranura de su
+                # lado (14..17) para seguir la visibilidad de las gradas de la PSP.
+                geom9 = geom_from_models(models_from_package(raw9), 11, skip_sky=False,
+                                         drop_isolated=drop_iso, slot_for_chunk=public_slot_for_bbox)
                 if geom9:
                     geoms.append((11, geom9))
             for slot in range(8):
                 if want_slots and slot not in want_slots:
                     continue
                 pub = models_from_public(src.entry(base + slot))
-                mm = geom_from_models(pub, slot, drop_isolated=drop_iso) if pub else None
+                ps = public_model_slots(slot, len(pub))
+                mm = geom_from_models(pub, slot, drop_isolated=drop_iso,
+                                      model_slots=ps) if pub else None
                 if mm:
                     geoms.append((slot, mm))
             if not want_slots or 9 in want_slots or 10 in want_slots:
@@ -775,7 +866,10 @@ def import_stadiums(args):
                     slot = 9 + i
                     if want_slots and slot not in want_slots:
                         continue
-                    mm = geom_from_models([m], slot, drop_isolated=drop_iso)
+                    # base+10: primer modelo = vallas -> PSP 21; segundo = carteles -> PSP 7
+                    # (estadio_armar --vallas).
+                    mm = geom_from_models([m], slot, drop_isolated=drop_iso,
+                                          model_slots=[21 if slot == 9 else 7])
                     if mm:
                         geoms.append((slot, mm))
             refs = set()

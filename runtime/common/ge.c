@@ -2702,7 +2702,9 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
         struct timespec ct0, ct1;
         clock_gettime(CLOCK_MONOTONIC, &ct0);
         g_p6m_scene_active = 1;
+        uint64_t drawn = 0;
         for (int i = 0; i < count; i++) {
+            if (list[i].hidden) continue;   /* ranura/subnodo oculto por la logica PSP del estadio */
             /* El cielo P6M (textura 0x2718) es una sala alrededor del campo en el modelo
              * PS2: se dibuja primero como fondo, sin escribir ni probar profundidad, para
              * que gradas/jugadores/redes lo tapen y no oculte la estructura exterior. */
@@ -2710,11 +2712,12 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
             else { c.ztest = 1; c.zwrite = 1; c.ztest_func = 7; }
             mesh_draw(&list[i], &c, -1);
             g_p6m.tris += list[i].nt;
+            drawn++;
         }
         g_p6m_scene_active = 0;
         clock_gettime(CLOCK_MONOTONIC, &ct1);
         g_p6m.scenes++;
-        g_p6m.meshes += (uint64_t)count;
+        g_p6m.meshes += drawn;
         g_p6m.cpu_ns += (uint64_t)((ct1.tv_sec - ct0.tv_sec) * 1000000000ll + (ct1.tv_nsec - ct0.tv_nsec));
     }
     memcpy(S.cmd, cmd, sizeof cmd);

@@ -987,3 +987,52 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   tri (10893936 B, pitch 0) y `3915.p6m` 6256 v / 10195 tri (11665424 B, pitch 8), 6
   materiales / 6 texturas / 15 morphs, PASS full. Previas actualizadas en
   `Download/valderrama_previa.png` y `Download/falcao_previa.png`; sin cambios de runtime.
+
+## Visibilidad exacta del estadio PSP en P6M (19/12/2026)
+
+- **Síntoma pendiente:** al llevar la cámara a la banda, el estadio P6M del Nou Camp se
+  dibujaba entero; en el juego original la lógica de cámara del estadio normal oculta
+  gradas/estructura/detalles/vallas cercanas para no tapar la vista. No se inventan umbrales:
+  se replica el estado real de la tabla de 27 ranuras del juego.
+- **Mecanismo original (EBOOT):** `FUN_0888a7ac` ejecuta la visibilidad por cuadro sobre la
+  tabla de 27 entradas de 96 B en `*(0x089F5F6C)`. Byte `+81` = ranura visible
+  (`0882E0B0(idx,val)`, `0882E078(idx,count,val)`, copia `0882E040(dst,src)` de las gradas
+  8..11 a 14..17); `0882E000(slot,sub,val)` escribe el flag de subnodo/categoría en el array
+  de estado mediante `08815F6C(state,sub,val)`. El renderer (`0882DC24`) salta la ranura si
+  `0882E634` da 0 (`modelo != NULL && +81 != 0`) y cada trozo si `08815F7C(state, chunk+0x43)`
+  da 0: **el índice de subnodo es la categoría +0x43**. `0882E1A4` inicializa la tabla
+  (`+81=1`, flags de categoría a 1 en `08814D84`).
+- **Por qué no bastaba el 9583 mínimo:** con los modelos PSP a cero, `0882E0B0/E078/E040`
+  sí escriben `+81` en la tabla viva, pero `0882E000` ve `entry->modelo == 0` y se salta la
+  escritura de subnodos. Además el importador P6M anterior perdía la ranura del bloque 2 y
+  ponía `node = ranura de archivo` (8/11/0/4/9/10) en todas las secciones.
+- **Conversor (`tools/ps2/p6_import.py`):** ahora cada sección lleva `node` = ranura PSP
+  0..26 y `cat` = categoría +0x43. `package_occupied_slots(raw)` recupera la ranura del
+  bloque 2 de base+8 (0,1,4,5,6,8..13,23,24,26 en Nou Camp; misma ranura que usa
+  `estadio_armar.py`); `public_model_slots` mapea base+0..3 (modelo 0) -> 14 y base+4..7
+  (modelos 0/1/2) -> 15/16/17; `public_slot_for_bbox` asigna los trozos de base+9 (público
+  de gradas superiores, casi todo oeste en Nou Camp) a 14..17 por el lado de su caja
+  (este x>0=14, oeste x<0=15, sur z>0=16, norte z<0=17); base+10 modelo 0/1 -> 21
+  (vallas)/7 (carteles). `p6_export.py` usa el mismo mapeo. En Nou Camp: slot08 nodos
+  `[0,1,4,5,6,8,9,10,11,12,13,23,24,26]`, slot00 -> 14, slot04 -> `[15,16,17]`,
+  slot09 -> 21, slot10 -> 7, slot11 -> `[15,16]`.
+- **Runtime (`runtime/common/p6mesh.c`, `ge.c/h`, `pes6_hooks.h`):** nuevos hooks
+  `stadium_slot_subvis` (`0882E000`) y `stadium_slots_reset` (`0882E1A4`). El hook de E000
+  copia `(slot, sub, val)` a `g_stad_subvis[27][96]` y llama al original; E1A4 reinicia los
+  flags a 1 y llama al original. Cada cuadro `scene_cb` lee el byte `+81` vivo de la tabla
+  del juego (puntero `*(0x089F5F6C)`) y aplica ranura && subnodo a cada malla P6M; las
+  secciones se agrupan también por `(node,cat)` y `pes6_ge_mesh` lleva `vis_slot/vis_cat/
+  hidden`. `scene_mesh_draw` salta las mallas `hidden`. No se reproduce ninguna condición de
+  cámara en C: la fuente es la propia tabla/llamadas del juego. `PES6_STADIUM_VIS=1` registra
+  el máscara de ranuras visible y mallas ocultas cuando cambia.
+- **Prueba host (`tools/p6mesh_test.c`):** con los P6M reales de Nou Camp (`tmp/assets_vis`,
+  36 ficheros v0/v1/v2), 129 mallas / 385 secciones / 6 532 triángulos / 55 texturas. Verifica
+  tabla inicial sin ocultas, ranura 13 oculta solo slot 13, E000 oculta slot 1 sub4 y slot 6
+  sub1 sin tocar sub0, E1A4 reinicia subnodos, slots 0 (cielo) y 12 (pantalla) siguen la
+  tabla, y un estado de cámara junto a banda (slots 8..11,23..26 ocultos + subnodos 1..4/7/21)
+  deja cesped visible y oculta gradas/estructura/detalles (54/130 mallas ocultas). **PASS**.
+  `p6_verify.py` v0/v1/v2 Nou Camp: PASS con WARNING solo por texturas dinámicas PS2 ausentes
+  (`0x2752/0x27d8/0x27d9/0x2774..`), geometria/UV/normal/textura idénticas; `cc -fsyntax-only`
+  de `p6mesh.c` y `ge.c` OK. Los 36 P6M nuevos están copiados a
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/`; para el dispositivo hace falta APK
+  nueva que incluya los hooks y el runtime.

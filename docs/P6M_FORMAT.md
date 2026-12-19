@@ -119,8 +119,8 @@ Secciones `nsec × 32 B` (`8 × u32`):
 
 | Campo | Descripción |
 |---|---|
-| `node` | ranura/nodo de origen (estadios: ranura PS2; caras/balones: 8 convencional) |
-| `cat` | categoría/trozo PS2 (p. ej. variantes de cuerpo); 0 si no aplica |
+| `node` | ranura/nodo de origen (estadios PS2->P6M: ranura PSP 0..26 destino: `p6_import.py` conserva la ranura del bloque 2 de base+8, publico base+0..7 -> 14..17, base+9 -> 14..17 por lado, vallas base+10 -> 21/7; caras/balones: 8 convencional) |
+| `cat` | categoría/trozo PS2 (p. ej. variantes de cuerpo; en estadios es el subnodo de visibilidad +0x43 que el juego PSP consulta en 08816dc8 -> 08815f7c); 0 si no aplica |
 | `mat` | índice en el bloque `MATL` |
 | `first_index` | primer índice (u32) en la lista de índices |
 | `index_count` | nº de índices (múltiplo de 3) |

@@ -12,12 +12,39 @@
 #include "pes6_game.h"
 #include "weather.h"
 
+#include <psprecomp/cpu.h>
+
 #include <stdatomic.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+/* Visibilidad del estadio: el juego PSP la decide cada cuadro sobre su tabla de 27 ranuras
+ * (puntero en 0x089F5F6C, 96 B por ranura): byte +81 = ranura visible (E0B0/E078/E040) y
+ * un byte por subnodo/categoria (+0x43 del trozo) escrito por 0882E000 -> 08815F6C, que en
+ * el 9583 minimo (sin modelos PSP) se salta por tener el puntero de modelo a 0. Se engancha
+ * 0882E000 para copiar esas escrituras a nuestra tabla (inicialmente todo 1, como 08814D84)
+ * y se lee el byte +81 vivo de la tabla del juego; asi el P6M aplica exactamente las mismas
+ * ocultaciones que aplicaria a un estadio PSP convertido, sin condiciones reimplementadas. */
+extern void (*psp_hook_stadium_slot_subvis)(void);
+extern void (*psp_hook_stadium_slots_reset)(void);
+void psp_orig_stadium_slot_subvis(void);
+void psp_orig_stadium_slots_reset(void);
+#define STAD_SLOTS 27
+#define STAD_SUBS 96
+static uint8_t g_stad_subvis[STAD_SLOTS][STAD_SUBS];
+static void stad_subvis_reset(void) { memset(g_stad_subvis, 1, sizeof g_stad_subvis); }
+static void stad_slot_subvis_hook(void) {
+    const uint32_t slot = psp_cpu.r[4], sub = psp_cpu.r[5], val = psp_cpu.r[6];
+    if (slot < STAD_SLOTS && sub < STAD_SUBS) g_stad_subvis[slot][sub] = (uint8_t)val;
+    psp_orig_stadium_slot_subvis();
+}
+static void stad_slots_reset_hook(void) {
+    stad_subvis_reset();
+    psp_orig_stadium_slots_reset();
+}
 
 static int push_ptr(void ***arr, int *n, int *cap, void *p) {
     if (*n == *cap) {
@@ -265,6 +292,8 @@ typedef struct {
     int flat;           /* todos los vertices del trozo en el plano del campo (|y| <= 2) */
     int anim;           /* valla PS2 animada (uv_scale.y == 0.25, textura 256x128) */
     float phase;        /* fila inicial (uv_offset.y) */
+    uint8_t slot;       /* ranura PSP (section.node; 0..26) para la visibilidad */
+    uint8_t cat;        /* subnodo/categoria del trozo (section.cat, +0x43) */
     uint32_t *idx;
     uint32_t n, cap;
 } group;
@@ -302,7 +331,8 @@ static int mesh_cmp(const void *a, const void *b) {
  * transparente sobre la misma malla del cesped (0x2710) con una textura 256x8 que solo
  * oscurece (negro con alfa) las bandas impares; la U se recalcula desde la X del mundo
  * para que las bandas recorran el ancho del campo. Se ordena antes que sombra y lineas. */
-static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx, uint32_t nv, uint32_t nt) {
+static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx, uint32_t nv, uint32_t nt,
+                             uint8_t vis_slot, uint8_t vis_cat) {
     enum { SW = 256, SH = 8, NSTRIPE = 20 };
     float xmin = 1e30f, xmax = -1e30f;
     for (uint32_t q = 0; q < nt * 3; q++) {
@@ -373,6 +403,9 @@ static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx,
     m->bilinear = 1;
     m->line_layer = -1;
     m->ground_decal = 1;
+    m->vis_slot = vis_slot;
+    m->vis_cat = vis_cat;
+    m->hidden = 0;
     static _Atomic uint64_t stripe_uid = 1;
     uint64_t u = atomic_fetch_add_explicit(&stripe_uid, 1, memory_order_relaxed);
     m->uid = (1ull << 63) | (u << 32) | 0x53545250u;
@@ -513,9 +546,12 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int 
             }
         }
         int g = 0;
+        const uint8_t vis_slot = (uint8_t)(sec->node < STAD_SLOTS ? sec->node : 0);
+        const uint8_t vis_cat = (uint8_t)(sec->cat < STAD_SUBS ? sec->cat : 0);
         while (g < ngr && (gr[g].ti != ti || gr[g].blend != blend || gr[g].overlay != ovl ||
                            gr[g].flat != flat ||
-                           gr[g].anim != anim || fabsf(gr[g].phase - phase) > 1e-4f)) g++;
+                           gr[g].anim != anim || fabsf(gr[g].phase - phase) > 1e-4f ||
+                           gr[g].slot != vis_slot || gr[g].cat != vis_cat)) g++;
         if (g == ngr) {
             if (ngr == capgr) {
                 int c = capgr ? capgr * 2 : 16;
@@ -526,6 +562,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int 
             memset(&gr[ngr], 0, sizeof gr[ngr]);
             gr[ngr].ti = ti; gr[ngr].tid = mat_tid[sec->mat]; gr[ngr].blend = blend;
             gr[ngr].overlay = ovl; gr[ngr].flat = flat; gr[ngr].anim = anim; gr[ngr].phase = phase;
+            gr[ngr].slot = vis_slot; gr[ngr].cat = vis_cat;
             ngr++;
         }
         group *q = &gr[g];
@@ -629,6 +666,9 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int 
             else
                 m->ground_decal = ground && (ti->semi || ti->line || gr[g].overlay || any_alpha);
             m->layer = !m->ground_decal ? 0 : (field ? (g + 1) : 1000);
+            m->vis_slot = gr[g].slot;
+            m->vis_cat = gr[g].cat;
+            m->hidden = 0;
             static _Atomic uint64_t uid_seq = 1;
             uint64_t u = atomic_fetch_add_explicit(&uid_seq, 1, memory_order_relaxed);
             m->uid = (1ull << 63) | u;         /* rigido P6M: identidad unica por carga para los buffers fijos */
@@ -636,7 +676,7 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int 
             added++;
             /* Cesped: overlay de bandas de siega claro/oscuras (solo la malla base, no decales) */
             if ((gr[g].tid & 0x00FFFFFFu) == 0x2710u && !gr[g].overlay && !m->blend && m->nt >= 3)
-                add_grass_stripes(s, v, m->idx, nv, m->nt);
+                add_grass_stripes(s, v, m->idx, nv, m->nt, gr[g].slot, gr[g].cat);
         }
         if (!added) {
             if (pushed_col) s->ncol--;
@@ -747,6 +787,35 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     const uint32_t sc = pes6_scene();
     if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_TRAINING && sc != PES6_SCENE_DEMO &&
         sc != PES6_SCENE_WIRELESS) return NULL;
+    /* Visibilidad exacta del estadio PSP: ranura visible (+81 de la tabla viva) y subnodo
+     * (categoria del trozo; flags capturados de 0882E000). */
+    {
+        const uint32_t tbl = psp_read32(0x089F5F6Cu);
+        const int tbl_ok = tbl >= 0x08000000u && tbl < 0x0A000000u;
+        uint8_t slot_vis[STAD_SLOTS];
+        for (int s = 0; s < STAD_SLOTS; s++)
+            slot_vis[s] = (!tbl_ok || psp_read8(tbl + (uint32_t)s * 96u + 81u)) ? 1 : 0;
+        int nhidden = 0;
+        for (int i = 0; i < g_set.n; i++) {
+            pes6_ge_mesh *m = &g_set.m[i];
+            const int sl = m->vis_slot, ct = m->vis_cat;
+            const int show = (sl < 0 || sl >= STAD_SLOTS) ? 1 :
+                             (slot_vis[sl] && ct >= 0 && ct < STAD_SUBS && g_stad_subvis[sl][ct]);
+            m->hidden = !show;
+            if (!show) nhidden++;
+        }
+        static int last_slot_mask = -2, last_hidden = -1;
+        if (getenv("PES6_STADIUM_VIS")) {
+            int mask = 0;
+            for (int s = 0; s < STAD_SLOTS; s++) if (slot_vis[s]) mask |= 1 << s;
+            if (mask != last_slot_mask || nhidden != last_hidden) {
+                last_slot_mask = mask; last_hidden = nhidden;
+                fprintf(stderr, "[p6mesh] visibilidad estadio: slots visibles %07X, mallas ocultas %d/%d\n",
+                        (unsigned)mask, nhidden, g_set.n);
+            }
+        }
+        (void)last_hidden;
+    }
     /* Vallas promocionales animadas (flag!=0): PS2 SLES_543.62 FUN_001897f0. Cada 18 s
      * (1080 cuadros a 60 Hz; 900 a 50 Hz) la ventana V de 0.25 avanza una fila durante 50
      * cuadros (~0.833 s a 60 Hz, +0.005 por cuadro) y desliza el anuncio siguiente desde
@@ -797,6 +866,9 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
 void pes6_p6mesh_init(void) {
     atomic_store(&g_pending, -1);
     atomic_store(&g_current, -2);
+    stad_subvis_reset();
+    psp_hook_stadium_slot_subvis = stad_slot_subvis_hook;
+    psp_hook_stadium_slots_reset = stad_slots_reset_hook;
     pes6_ge_set_scene(scene_cb);
 }
 
