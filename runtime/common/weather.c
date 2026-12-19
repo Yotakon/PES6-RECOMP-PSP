@@ -234,7 +234,7 @@ static void snow_origin(const camera *c, float o[3]) {
 }
 
 /* 0x1845e0: snow update exactly as the PS2, including the Z wrap to 0 past 1600 and the
- * initial random delay (0x184570). */
+ * 16-flake light cap. Al entrar al partido los copos ya estan activos (0x1843C0). */
 static void snow_step(const camera *c, int most) {
     float o[3], shift[3];
     snow_origin(c, o);
@@ -285,11 +285,14 @@ static void reset(const camera *c, int light, int force) {
             W.drop[i][j] = m[j] - RAIN_HALF[FAR_BOX][j] + rnd(2.0f * RAIN_HALF[FAR_BOX][j]) - RAIN_HALF[FAR_BOX][j];
         rain_tail(i);
     }
-    for (int i = 0; i < FLAKES; i++) {           /* 0x183F10/0x1843C0 and 0x184570 delays */
+    for (int i = 0; i < FLAKES; i++) {           /* 0x183F10/0x1843C0: todos los copos activos al entrar */
         W.flake[i][0] = rnd(1600.0f); W.flake[i][1] = rnd(900.0f); W.flake[i][2] = rnd(1600.0f);
-        W.delay[i] = 1 + (int)rnd(60.0f);
+        W.delay[i] = 0;
     }
-    W.active = 0;
+    if (light) {                                 /* nieve leve (0x184530): 16 activos; el resto espera su turno */
+        for (int i = LIGHT_FLAKES; i < FLAKES; i++) W.delay[i] = 1 + (int)rnd(60.0f);
+    }
+    W.active = light ? LIGHT_FLAKES : FLAKES;
     for (int i = 0; i < 4; i++) {
         W.wind[i][0] = wind();
         W.wind[i][1] = 2.5f + (float)i;

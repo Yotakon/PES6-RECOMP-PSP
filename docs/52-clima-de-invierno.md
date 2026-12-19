@@ -18,9 +18,11 @@ salpicaduras 0x18E140/0x18DB60).
   `[A - 2*mitad, A]` (0x184A60, fórmula original, no un error); modo variable/constante `rand(3) != 0`
   (2/3 variable, 1/3 constante 72) y rampa de 0x185670 (una gota más/menos cada 61 pasos, objetivo cada
   3600*(2..3) pasos). `PES6_WEATHER=rain` deja el modo constante para CI; `rain_light` fuerza el variable.
-- **Nieve (1:1 PS2)**: 42 copos (16 con `snow_light`/0x184530), caja 1600x900x1600, retardo inicial
-  `rand(60)+1` (0x184570), 4 vientos con y = 2.5/3.5/4.5/5.5 y x,z con el empuje lejos de 0 de 0x183F10,
-  caída y wrap de 0x1845E0 (x resta 1600 si >1600, z vuelve a 0 si >1600), parallax por cámara
+- **Nieve (1:1 PS2)**: 42 copos (16 con `snow_light`/0x184530), caja 1600x900x1600; al entrar al
+  partido los 42 ya están activos desde el primer cuadro (0x1843C0; el retardo `rand(60)+1` de
+  0x184570 es solo para reactivar/entrar por el otro camino), 4 vientos con y = 2.5/3.5/4.5/5.5 y
+  x,z con el empuje lejos de 0 de 0x183F10, caída y wrap de 0x1845E0 (x resta 1600 si >1600, z
+  vuelve a 0 si >1600), parallax por cámara
   `(offset_viejo - offset_nuevo) x (0.3, 0.6, 0.3)` con `offset = cam + 2200*adelante`, offsets -800/-300/-800
   y tope y=-900 (0x1845E0).
 - **Salpicaduras (1:1 PS2)**: 12 ranuras; `0x18E140` crea la primera libre con vida 1, centro (x,0,z),

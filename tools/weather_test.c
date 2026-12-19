@@ -7,7 +7,7 @@
  *   tmp/weather_test --help     muestra esta ayuda
  *
  * Comprueba la politica de estaciones (verano despejado/lluvia, invierno despejado/lluvia/nieve,
- * CFG_SEASON intacto), PES6_WEATHER, la nieve PS2 (retardo inicial, 16/42 copos activos,
+ * CFG_SEASON intacto), PES6_WEATHER, la nieve PS2 (42/16 copos activos desde el primer cuadro,
  * paralaje de camara y wrap), la lluvia PS2 (caja inicial y modo constante/variable) y las
  * salpicaduras (12 ranuras, vida 0.0614, tabla hexagonal). */
 #include <stdint.h>
@@ -85,20 +85,19 @@ static void test_snow(void) {
     cam.fwd[2] = 1.0f;
     W.seed = 0x2545F491u;
     reset(&cam, 0, 0);
-    int max_d = 0, min_d = 999;
-    for (int i = 0; i < FLAKES; i++) {
-        if (W.delay[i] < min_d) min_d = W.delay[i];
-        if (W.delay[i] > max_d) max_d = W.delay[i];
-    }
-    CHECK(min_d >= 1 && max_d <= 60, "retardo inicial rand(60)+1");
-    CHECK(W.active == 0, "activo inicial 0");
-    /* Forzar todos los copos listos para probar el tope de activos de 16. */
-    for (int i = 0; i < FLAKES; i++) W.delay[i] = 60;
-    for (int f = 0; f < 80; f++) {
+    for (int i = 0; i < FLAKES; i++) CHECK(W.delay[i] == 0, "copo activo desde el primer cuadro");
+    CHECK(W.active == FLAKES, "42 activos al entrar");
+    snow_step(&cam, FLAKES);
+    CHECK(W.active == FLAKES, "42 activos tras un paso");
+    /* Nieve leve: 16 activos y el resto en espera. */
+    reset(&cam, 1, 0);
+    int d0 = 0;
+    for (int i = 0; i < FLAKES; i++) if (W.delay[i] == 0) d0++;
+    CHECK(d0 == LIGHT_FLAKES, "nieve leve arranca con 16 activos");
+    for (int f = 0; f < 10; f++) {
         snow_step(&cam, LIGHT_FLAKES);
         CHECK(W.active <= LIGHT_FLAKES, "nieve leve <=16 activos");
     }
-    CHECK(W.active == LIGHT_FLAKES, "nieve leve llega a 16");
 
     /* Paralaje: camara desplazada +x => copos se mueven -x por 0.3*(delta). */
     camera a, b; memset(&a, 0, sizeof a); a.fwd[2] = 1.0f;
