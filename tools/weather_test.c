@@ -176,7 +176,7 @@ static void test_snow(void) {
     }
     snow_origin(&a, W.origin);
     snow_step(&b, FLAKES);
-    CHECK(fabsf(W.flake[0][0] - 770.0f) < 1e-3f, "paralaje X opuesto a la camara (0.3)");
+    CHECK(fabsf(W.flake[0][0] - 950.0f) < 1e-3f, "paralaje X opuesto a la camara (0.3, x espejado)");
     CHECK(fabsf(W.flake[0][1] - 100.0f) < 1e-3f && fabsf(W.flake[0][2] - 800.0f) < 1e-3f,
           "paralaje solo en X al mover en X");
     reset(&cam, 0, 0);
@@ -281,7 +281,7 @@ static void test_splashes(void) {
     const uint32_t anim = 0x09000000u, obj = 0x09000100u, pb = 0x09000200u, node = 0x09000300u;
     wr32(cb + 4, anim);
     wr32(anim, obj); wr32(anim + 4, pb);
-    wr8(anim + 0xb, 1); wr8(anim + 0x2d, 0);
+    wr8(anim + 0x2c, 1); wr8(anim + 0x2d, 0);
     wrf(anim + 0x28, 1.0f); wrf(anim + 0x38, 0.0f); wr16(anim + 0x30, 692);
     wr8(obj + 1, 2); wr8(obj + 3, 0); wr32(obj + 0x10, node);
     wr32(node + 0x18, 0x09000c00u); wr32(0x09000c08u, 0);
@@ -310,7 +310,7 @@ static void test_vaho(void) {
     const uint32_t inst = 0x09000500u, mats = 0x09000600u;
     wr32(cb + 4, anim);
     wr32(anim, obj); wr32(anim + 4, pb);
-    wr8(anim + 0xb, 1); wr8(anim + 0x2d, 0);
+    wr8(anim + 0x2c, 1); wr8(anim + 0x2d, 0);
     wrf(anim + 0x28, 1.0f); wrf(anim + 0x38, 0.0f); wr16(anim + 0x30, 692);
     wr8(obj + 1, 2); wr8(obj + 3, 0); wr32(obj + 0x10, node);
     wr32(node + 0x18, 0x09000c00u); wr32(0x09000c08u, 0);

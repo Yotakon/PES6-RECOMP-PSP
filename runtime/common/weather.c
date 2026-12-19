@@ -141,6 +141,8 @@ static float rnd(float n) {
     W.seed ^= W.seed << 13; W.seed ^= W.seed >> 17; W.seed ^= W.seed << 5;
     return (float)(W.seed >> 8) * (1.0f / 16777216.0f) * n;
 }
+static float wx_randf(float max);
+static uint32_t wx_rand_int(uint32_t max);
 
 typedef struct { float pos[3], right[3], up[3], fwd[3]; } camera;
 
@@ -214,19 +216,24 @@ static void rain_ramp(void) {
     W.count += W.target < W.count ? -1 : 1;
 }
 
+/* 0x1845E0: ojo + 2200*adelante - (800,300,800) en coordenadas LOGICAS PS2.
+ * camera_from() devuelve el ojo/adelante del mundo PSP (-0.2*x, 0.2*y, 0.2*z):
+ * se invierte esa transformacion (x espejada) antes de aplicar la formula PS2. */
 static void snow_origin(const camera *c, float o[3]) {
-    o[0] = c->pos[0] + c->fwd[0] * 2200.0f - 800.0f;
-    o[1] = c->pos[1] + c->fwd[1] * 2200.0f - 300.0f;
-    o[2] = c->pos[2] + c->fwd[2] * 2200.0f - 800.0f;
+    const float ex = -5.0f * c->pos[0], ey = 5.0f * c->pos[1], ez = 5.0f * c->pos[2];
+    const float fx = -c->fwd[0], fy = c->fwd[1], fz = c->fwd[2];
+    o[0] = ex + fx * 2200.0f - 800.0f;
+    o[1] = ey + fy * 2200.0f - 300.0f;
+    o[2] = ez + fz * 2200.0f - 800.0f;
     if (o[1] > -900.0f) o[1] = -900.0f;
 }
 
-/* 0x1845e0: snow update exactly as the PS2, including the Z wrap to 0 past 1600 and the
- * 16-flake light cap. Al entrar al partido los copos ya estan activos (0x1843C0). */
+/* 0x1845e0: actualizacion exacta de la nieve, en coordenadas logicas PS2. Mantiene
+ * el wrap de Z a 0 pasado 1600 y el tope de 16 copos de nieve leve. */
 static void snow_step(const camera *c, int most) {
     float o[3], shift[3];
     snow_origin(c, o);
-    for (int j = 0; j < 3; j++) {                /* parallax as the camera moves */
+    for (int j = 0; j < 3; j++) {                /* paralaje al mover la camara */
         shift[j] = (W.origin[j] - o[j]) * (j == 1 ? 0.6f : 0.3f);
         W.origin[j] = o[j];
     }
@@ -235,7 +242,7 @@ static void snow_step(const camera *c, int most) {
         if (W.delay[i]) continue;
         float *p = W.flake[i];
         for (int j = 0; j < 3; j++) p[j] += W.wind[i & 3][j] + shift[j];
-        if (p[1] > 900.0f) { W.delay[i] = 1 + (int)rnd(60.0f); continue; }
+        if (p[1] > 900.0f) { W.delay[i] = 1 + (int)wx_rand_int(60.0f); continue; }
         if (p[1] < 0.0f) p[1] += 900.0f;
         if (p[0] < 0.0f) p[0] += 1600.0f; else if (p[0] > 1600.0f) p[0] -= 1600.0f;
         if (p[2] < 0.0f) p[2] += 1600.0f; else if (p[2] > 1600.0f) p[2] = 0.0f;
@@ -246,16 +253,16 @@ static void snow_step(const camera *c, int most) {
         W.delay[i]--;
         if (!W.delay[i]) {
             W.flake[i][1] = 0.0f;
-            W.flake[i][0] = rnd(1600.0f);
-            W.flake[i][2] = rnd(1600.0f);
+            W.flake[i][0] = wx_randf(1.0f) * 1600.0f;
+            W.flake[i][2] = wx_randf(1.0f) * 1600.0f;
             W.active++;
         }
     }
 }
 
-/* a wind across: -1.5..1.5, pushed away from 0 */
+/* 0x183F10: viento -1.5..1.5 con el RNG de PS2, empujado lejos de 0. */
 static float wind(void) {
-    float v = rnd(3.0f) - 1.5f;
+    float v = wx_randf(3.0f) - 1.5f;
     if (v >= 0.0f && v < 1.0f) v += 1.0f;
     else if (v > -1.0f && v < 0.0f) v -= 1.0f;
     return v;
@@ -273,19 +280,21 @@ static void reset(const camera *c, int light, int force) {
             W.drop[i][j] = m[j] - RAIN_HALF[FAR_BOX][j] + rnd(2.0f * RAIN_HALF[FAR_BOX][j]) - RAIN_HALF[FAR_BOX][j];
         rain_tail(i);
     }
-    for (int i = 0; i < FLAKES; i++) {           /* 0x183F10/0x1843C0: todos los copos activos al entrar */
-        W.flake[i][0] = rnd(1600.0f); W.flake[i][1] = rnd(900.0f); W.flake[i][2] = rnd(1600.0f);
-        W.delay[i] = 0;
-    }
-    if (light) {                                 /* nieve leve (0x184530): 16 activos; el resto espera su turno */
-        for (int i = LIGHT_FLAKES; i < FLAKES; i++) W.delay[i] = 1 + (int)rnd(60.0f);
-    }
-    W.active = light ? LIGHT_FLAKES : FLAKES;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {                /* 0x183F10: vientos antes de los copos */
         W.wind[i][0] = wind();
         W.wind[i][1] = 2.5f + (float)i;
         W.wind[i][2] = wind();
     }
+    for (int i = 0; i < FLAKES; i++) {           /* 0x183F10/0x1843C0: todos los copos activos al entrar */
+        W.flake[i][1] = wx_randf(1.0f) * 900.0f;
+        W.flake[i][0] = wx_randf(1.0f) * 1600.0f;
+        W.flake[i][2] = wx_randf(1.0f) * 1600.0f;
+        W.delay[i] = 0;
+    }
+    if (light) {                                 /* nieve leve (0x184530): 16 activos; el resto espera su turno */
+        for (int i = LIGHT_FLAKES; i < FLAKES; i++) W.delay[i] = 1 + (int)wx_rand_int(60.0f);
+    }
+    W.active = light ? LIGHT_FLAKES : FLAKES;
     snow_origin(c, W.origin);
 }
 
@@ -317,18 +326,11 @@ static void streak(mesh *m, const camera *c, const float *a, const float *b, flo
     tri(m, q[1], ca, q[3], cb, q[2], cb);
 }
 
-/* A soft round flake of radius r. */
-static void puff(mesh *m, const camera *c, const float *at, float r, uint32_t centre, uint32_t edge) {
-    static const float HEX[7][2] = { { 1, 0 }, { .5f, .866f }, { -.5f, .866f }, { -1, 0 },
-                                     { -.5f, -.866f }, { .5f, -.866f }, { 1, 0 } };
-    float ring[7][3];
-    for (int k = 0; k < 7; k++)
-        for (int j = 0; j < 3; j++)
-            ring[k][j] = at[j] + r * (HEX[k][0] * c->right[j] + HEX[k][1] * c->up[j]);
-    for (int k = 0; k < 6; k++) tri(m, at, centre, ring[k], edge, ring[k + 1], edge);
-}
-
 /* ---- salpicaduras (0x18E140 / 0x18DB60) ----------------------------------- */
+static struct { unsigned calls, spawns, ball_try, ball_hit, foot_seen, foot_par, foot_dist,
+                  foot_bvar, foot_prog, foot_rng, foot_special, draw_slots; } DBG;
+
+
 #define SPLASH_N 12
 typedef struct { float x, z, life, dx, dz, h[6]; } splash_slot;
 static splash_slot S[SPLASH_N];
@@ -393,6 +395,7 @@ static void splash_spawn(float scale, const float center[3], const float dir[3])
     int w = -1;
     for (int i = 0; i < SPLASH_N; i++) if (S[i].life <= 0.0f) { w = i; break; }
     if (w < 0) return;
+    DBG.spawns++;
     S[w].x = center[0];
     S[w].z = center[2];
     S[w].life = 1.0f;
@@ -607,12 +610,18 @@ static void splash_triggers(int steps) {
         return;
     }
     const uint32_t parity = P.parity & 1u;
+    DBG.calls++;
 
     /* 0x99FAF0: 0x2871c0(&cur live) y 0x592380 (previo) -> 0x99fc30(prev, cur). */
     float cur_ball[3];
     const int have_ball = wx_ball_pos(cur_ball);
     if (have_ball) {
-        if (P.ball_valid) splash_ball(P.ball_prev, cur_ball);
+        if (P.ball_valid) {
+            const unsigned b0 = DBG.spawns;
+            DBG.ball_try++;
+            splash_ball(P.ball_prev, cur_ball);
+            if (DBG.spawns > b0) DBG.ball_hit++;
+        }
         memcpy(P.ball_prev, cur_ball, sizeof P.ball_prev);
         P.ball_valid = 1;
     } else {
@@ -625,16 +634,19 @@ static void splash_triggers(int steps) {
         const uint32_t anim = c->anim;
         const uint32_t obj = psp_read32(anim);
         if (!obj) continue;
-        if (psp_read8(anim + 0xb) == 0) continue;
+        if (psp_read8(anim + 0x2c) == 0) continue;
         if (psp_read8(obj + 3) == 1) continue;
         const float cur[3] = { c->pos.x, c->pos.y, c->pos.z };
         if (!(cur[1] >= 0.0f)) continue;
+        DBG.foot_seen++;
         if ((parity) != ((uint32_t)i & 1u)) continue;
+        DBG.foot_par++;
         if (!P.pa_valid[i]) continue;
         const float prev[3] = { P.pa_prev[i][0], P.pa_prev[i][1], P.pa_prev[i][2] };
         const int dix = (int)(cur[0] - prev[0]);
         const int diz = (int)(cur[2] - prev[2]);
         if ((uint32_t)(dix * dix + diz * diz) == 0) continue;
+        DBG.foot_dist++;
         const uint32_t pb = psp_read32(anim + 4);
         if (!pb) continue;
         int bVar4 = 0;
@@ -651,12 +663,15 @@ static void splash_triggers(int steps) {
             }
         }
         if (bVar4) {
+            DBG.foot_bvar++;
             const int prog = (int)wx_anim_progress(anim, pb);
             int allowed = 1;
             if (prog < 0x2648 && 200 < prog)
                 allowed = (prog > 0x12bf && prog < 0x1451);
             if (!allowed) continue;
+            DBG.foot_prog++;
             if (wx_rand_int(100u) < 0x42u) {
+                DBG.foot_rng++;
                 const uint32_t a = (uint32_t)c->facing - 0x8000u;
                 const float center[3] = {
                     cur[0] + (float)wx_trig990(a, 32), 0.0f,
@@ -672,6 +687,7 @@ static void splash_triggers(int steps) {
                 const unsigned cat = (unsigned)psp_read8(pb + 0xd) >> 1;
                 if (cat == 3 || cat == 4) {
                     if (wx_anim_207d80(anim, pb2 << 1)) {
+                        DBG.foot_special++;
                         const int bi = psp_read8(anim + 0x2d) == 0 ? 0 : 1;
                         wx_pose cap; wx_pose_read(i, &cap);
                         if (cap.mask & (bi ? 4u : 2u)) {
@@ -683,6 +699,7 @@ static void splash_triggers(int steps) {
                     }
                 } else if (cat == 10 || cat == 5) {
                     if (wx_anim_207d80(anim, pb2 << 1)) {
+                        DBG.foot_special++;
                         const float center[3] = { cur[0], 0.0f, cur[2] };
                         const float dir[3] = { prev[0] - cur[0], prev[1] - cur[1], prev[2] - cur[2] };
                         float unit[3]; wx_norm3(unit, dir);
@@ -740,7 +757,7 @@ static void wx_vaho_update(float now) {
         const uint32_t anim = c->anim;
         const uint32_t obj = psp_read32(anim);
         if (!obj) continue;
-        if (psp_read8(anim + 0xb) == 0) continue;
+        if (psp_read8(anim + 0x2c) == 0) continue;
         if (psp_read8(obj + 1) != 2) continue;
         const uint32_t node = psp_read32(obj + 0x10);
         if (!node || psp_read32(node + 0x18) == 0) continue;
@@ -792,9 +809,12 @@ static void wx_vaho_update(float now) {
 #define WX_TEX26_H 32
 #define WX_TEX2B_W 64
 #define WX_TEX2B_H 32
+#define WX_TEX2BT_W 128
+#define WX_TEX2BT_H 8
 #define WX_BATCH 144
 static uint32_t g_wx_tex26[WX_TEX26_W * WX_TEX26_H];
 static uint32_t g_wx_tex2b[WX_TEX2B_W * WX_TEX2B_H];
+static uint32_t g_wx_tex_top[WX_TEX2BT_W * WX_TEX2BT_H];
 static int g_wx_tex_ok;
 static pes6_ge_tpt g_wx_buf[WX_BATCH];
 static int g_wx_n;
@@ -812,6 +832,8 @@ static void wx_tex_init(void) {
         g_wx_tex26[i] = WX_TEX_26F2_PAL[wx_texel4(WX_TEX_26F2_IDX, i)];
     for (uint32_t i = 0; i < WX_TEX2B_W * WX_TEX2B_H; i++)
         g_wx_tex2b[i] = WX_TEX_2B01_PAL[wx_texel4(WX_TEX_2B01_IDX, i)];
+    for (uint32_t i = 0; i < WX_TEX2BT_W * WX_TEX2BT_H; i++)
+        g_wx_tex_top[i] = WX_TEX_2B01_PAL[wx_texel4(WX_TEX_2B01_TOP8_IDX, i)];
 }
 static void wx_buf_begin(const uint32_t *px, int w, int h) {
     g_wx_px = px; g_wx_w = w; g_wx_h = h; g_wx_n = 0;
@@ -844,6 +866,7 @@ static void splash_draw(void) {
     wx_buf_begin(g_wx_tex2b, WX_TEX2B_W, WX_TEX2B_H);
     for (int i = 0; i < SPLASH_N; i++) {
         if (!(S[i].life > 0.0f)) continue;
+        DBG.draw_slots++;
         const float life = S[i].life;
         const float grow = (1.4f - life * life) * 1.7f;
         const int fVar7 = (int)(life * 230.0f);
@@ -886,7 +909,7 @@ static void vaho_draw(const float view[12]) {
         const uint32_t anim = c->anim;
         const uint32_t obj = psp_read32(anim);
         if (!obj) continue;
-        if (psp_read8(anim + 0xb) == 0) continue;
+        if (psp_read8(anim + 0x2c) == 0) continue;
         if (psp_read8(obj + 1) != 2) continue;
         if (psp_read8(obj + 3) != 0) continue;
         const float age = W.clock - V[i].start;
@@ -929,6 +952,44 @@ static void vaho_draw(const float view[12]) {
             wx_buf_tri(&q[0], &q[1], &q[2]);
             wx_buf_tri(&q[0], &q[2], &q[3]);
         }
+    }
+    wx_buf_flush();
+}
+
+/* 0x184200 / 0x1D3FF0: copos como quads texturados 0x2B01 (UV 0x397110: 0.9375..1,
+ * 0..0.0625; el indice impar voltea U), tamano (i&3)*2+12 en unidades logicas (x0.2 en
+ * vista) y color 200 -> GS 100 -> 0xC8 normalizado. */
+static void snow_draw(const float view[12]) {
+    wx_tex_init();
+    wx_buf_begin(g_wx_tex_top, WX_TEX2BT_W, WX_TEX2BT_H);
+    const float rx[3] = { view[0], view[3], view[6] };
+    const float ry[3] = { view[1], view[4], view[7] };
+    static const float UV[2][8] = {
+        { 0.9375f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0625f, 0.9375f, 0.0625f },
+        { 1.0f, 0.0f, 0.9375f, 0.0f, 0.9375f, 0.0625f, 1.0f, 0.0625f },
+    };
+    const uint32_t col = 0xC8C8C8C8u;
+    for (int i = 0; i < FLAKES; i++) {
+        if (W.delay[i]) continue;
+        const float lx = W.flake[i][0] + W.origin[0];
+        const float ly = W.flake[i][1] + W.origin[1];
+        const float lz = W.flake[i][2] + W.origin[2];
+        const float cx = -PS2_TO_WORLD * lx, cy = PS2_TO_WORLD * ly, cz = PS2_TO_WORLD * lz;
+        const float half = 0.1f * (float)(12 + 2 * (i & 3));   /* 0.2 * (size/2) */
+        static const float cxv[4] = { -1, 1, 1, -1 };
+        static const float cyv[4] = { -1, -1, 1, 1 };
+        const float *uv = UV[i & 1];
+        pes6_ge_tpt q[4];
+        for (int j = 0; j < 4; j++) {
+            const float ox = cxv[j] * half, oy = cyv[j] * half;
+            for (int d = 0; d < 3; d++)
+                (&q[j].x)[d] = (d == 0 ? cx : d == 1 ? cy : cz) + ox * rx[d] + oy * ry[d];
+            q[j].u = uv[j * 2];
+            q[j].v = uv[j * 2 + 1] * 16.0f;                    /* tira superior de 8 filas */
+            q[j].rgba = col;
+        }
+        wx_buf_tri(&q[0], &q[1], &q[2]);
+        wx_buf_tri(&q[0], &q[2], &q[3]);
     }
     wx_buf_flush();
 }
@@ -978,16 +1039,21 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
             if (depth < 100.0f) continue;
             streak(&m, &c, p, W.tail[i], depth * (0.5f / 1430.0f), 0x60DBDBDBu, 0x60DBDBDBu);
         }
-    } else if (kind == SNOW) {
-        for (int i = 0; i < FLAKES; i++) {
-            if (W.delay[i]) continue;
-            const float at[3] = { W.flake[i][0] + W.origin[0], W.flake[i][1] + W.origin[1],
-                                  W.flake[i][2] + W.origin[2] };
-            puff(&m, &c, at, (float)(12 + 2 * (i & 3)) * 0.5f, 0xC8C8C8C8u, 0x00C8C8C8u);
-        }
     }
     if (kind == RAIN) splash_draw();
+    if (kind == SNOW) snow_draw(view);
     if (match && winter) vaho_draw(view);
+    static int dbg_log = -1;
+    if (dbg_log < 0) dbg_log = getenv("PES6_WEATHER") != NULL;
+    static uint32_t dbg_vb;
+    if (dbg_log && kind == RAIN && vblank - dbg_vb >= 120) {
+        dbg_vb = vblank;
+        fprintf(stderr, "[weather] rain dbg calls=%u spawns=%u ball=%u/%u foot seen/par/dist/bvar/prog/rng=%u/%u/%u/%u/%u/%u spec=%u draw=%u live=%u\n",
+                DBG.calls, DBG.spawns, DBG.ball_hit, DBG.ball_try, DBG.foot_seen, DBG.foot_par,
+                DBG.foot_dist, DBG.foot_bvar, DBG.foot_prog, DBG.foot_rng, DBG.foot_special,
+                DBG.draw_slots, (unsigned)(DBG.spawns ? 1 : 0));
+        memset(&DBG, 0, sizeof DBG);
+    }
     return m.n;
 }
 

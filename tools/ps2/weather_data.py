@@ -6,7 +6,8 @@ Uso:
       [--afs 0_text.afs] [--gs Nieve.gs.zst|Nieve.gs] [--ovl game.ovl] [--state eeMemory.bin]
 
 Salidas: texels de 0x26f2 (32x32) y 0x2b01 (64x32, esquina superior izquierda), sus paletas
-(la de 0x26f2 es la CLUT 0x3cec del GS dump; la de 0x2b01, la del recurso), la tabla de seno
+(la de 0x26f2 es la CLUT 0x3cec del GS dump; la de 0x2b01, la del recurso), la esquina superior 128x8
+para la nieve (UV 0.9375..1, 0..0.0625), la tabla de seno
 de game.ovl 0xcb16c0 y la tabla de duraciones de animacion de SLES (base+0x2fd8).
 """
 import argparse, os, struct, sys
@@ -68,6 +69,7 @@ def main():
     idx26 = texels4(t26, 32, 32)
     full2b = texels4(t2b, 128, 128)
     idx2b = [full2b[y * 128 + x] for y in range(32) for x in range(64)]
+    top8 = [full2b[y * 128 + x] for y in range(8) for x in range(128)]
 
     # CLUT de 0x26f2 en el draw de vaho (GS dump de nieve, CBP 0x3cec).
     d = gs.load_dump(a.gs); hdr = gs.read_header(d, a.gs)
@@ -76,6 +78,7 @@ def main():
     for i in range(16):
         r, g, b, al = gs._clut_rgba(vram, 0x3cec, i, 4)
         pal26.append((r, g, b, min(255, al * 2)))
+    # 0x2b01, tira superior 128x8 (esquinas de nieve: u 0.9375..1, v 0..0.0625).
     # paleta propia de 0x2b01 (4 bits, 16 entradas en 0x40..0x80; alfa 7 bits -> *2).
     pal2b = []
     for i in range(16):
@@ -112,6 +115,8 @@ def main():
         f.write('    ' + ', '.join('0x%08xu' % (r | g << 8 | b << 16 | al << 24) for r, g, b, al in pal26) + ',\n};\n\n')
         f.write('/* Textura 0x2b01, esquina 64x32 que usan las salpicaduras (UV 0..0.5,0..0.25). */\n')
         f.write(arr('WX_TEX_2B01_IDX', 'uint8_t', pack4(idx2b), 24, '0x%02x') + '\n')
+        f.write('/* Textura 0x2b01, tira superior 128x8 que usa la nieve (UV 0.9375..1, 0..0.0625). */\n')
+        f.write(arr('WX_TEX_2B01_TOP8_IDX', 'uint8_t', pack4(top8), 24, '0x%02x') + '\n')
         f.write('static const uint32_t WX_TEX_2B01_PAL[16] = {\n')
         f.write('    ' + ', '.join('0x%08xu' % (r | g << 8 | b << 16 | al << 24) for r, g, b, al in pal2b) + ',\n};\n\n')
         f.write('/* game.ovl 0xcb16c0: tabla de -4096*sin(2*pi*i/512). */\n')
