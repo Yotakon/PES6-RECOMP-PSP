@@ -1,0 +1,168 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+env: PES6_STADIUM_VIS
+[lang] English (from the locale en)
+gpu: Android Emulator OpenGL ES Translator (Google SwiftShader) -> automatic resolution up to x2
+ge_gl: fill-rate options 0x7
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[camera] match camera at 1.30 of the game's distance
+[gameplay] controls PS2, referee PES6
+[assets] P6PAK /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak: 36 malla(s) P6M de estadio
+[assets] 36 malla(s) P6M de estadio en /storage/emulated/0/PES6Recomp/assets/stadiums (con P6PAK)
+[p6mbody] 149 cuerpo(s) P6M nativo(s) en /storage/emulated/0/PES6Recomp/assets/bodies; pose del rig vivo
+[shadows] sombras PS2: 4 proyecciones por jugador/balon (PES6_SHADOWS=0 apaga)
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt)
+[stadiums] 1 in /storage/emulated/0/PES6Recomp/mods/stadiums
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_gl: internal resolution 480x272, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[audio] t=0.00 started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 480x272
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4495 4521)
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+[audio] 1 cuts (a channel ran dry)
+[fps] 55.5  (scene 2 frame 358) worst 166 ms, 2 over 50 ms; GE thread 39%, game waits for it 11.1 ms/frame; rss 164 MB
+[audio] 1 cuts (a channel ran dry)
+[stadiums] 9583 minimo listo: 36864 bytes (clima 0: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+AllocPartition -> uid 0x10009 at 0x09F94000 size 106496 (ends 0x09FAE000)
+[kserv] 0_text.afs table replaced (pointer 1, absolute sectors)
+[stadiums] PS2 02 Catalonia Stadium (nativo P6M estadio 2, 9583 minimo)
+[fps] 53.2  (scene 3 frame 92) worst 283 ms, 3 over 50 ms; GE thread 37%, game waits for it 11.2 ms/frame; rss 166 MB
+[audio] 1 cuts (a channel ran dry)
+[fps] 55.6  (scene 4 frame 41) worst 193 ms, 2 over 50 ms; GE thread 35%, game waits for it 10.9 ms/frame; rss 176 MB
+[audio] 1 cuts (a channel ran dry)
+[fps] 50.7  (scene 4 frame 314) worst 143 ms, 5 over 50 ms; GE thread 39%, game waits for it 12.0 ms/frame; rss 179 MB
+[audio] 1 cuts (a channel ran dry)
+[fps] 51.9  (scene 4 frame 577) worst 65 ms, 2 over 50 ms; GE thread 29%, game waits for it 11.0 ms/frame; rss 179 MB
+[fps] 49.8  (scene 4 frame 826) worst 44 ms, 0 over 50 ms; GE thread 37%, game waits for it 12.0 ms/frame; rss 179 MB
+[fps] 52.5  (scene 4 frame 1089) worst 49 ms, 0 over 50 ms; GE thread 47%, game waits for it 11.8 ms/frame; rss 179 MB
+[fps] 53.7  (scene 4 frame 1358) worst 35 ms, 0 over 50 ms; GE thread 45%, game waits for it 11.3 ms/frame; rss 179 MB
+[fps] 49.8  (scene 4 frame 1609) worst 52 ms, 1 over 50 ms; GE thread 31%, game waits for it 11.3 ms/frame; rss 180 MB
+[fps] 59.3  (scene 4 frame 1906) worst 35 ms, 0 over 50 ms; GE thread 38%, game waits for it 9.3 ms/frame; rss 180 MB
+[fps] 57.9  (scene 4 frame 2197) worst 40 ms, 0 over 50 ms; GE thread 40%, game waits for it 9.0 ms/frame; rss 180 MB
+[fps] 56.5  (scene 4 frame 2480) worst 33 ms, 0 over 50 ms; GE thread 39%, game waits for it 10.6 ms/frame; rss 180 MB
+[fps] 57.1  (scene 4 frame 2766) worst 33 ms, 0 over 50 ms; GE thread 39%, game waits for it 11.2 ms/frame; rss 175 MB
+[fps] 59.8  (scene 4 frame 3065) worst 33 ms, 0 over 50 ms; GE thread 50%, game waits for it 10.4 ms/frame; rss 176 MB
+[fps] 50.6  (scene 4 frame 3359) worst 828 ms, 1 over 50 ms; GE thread 56%, game waits for it 12.3 ms/frame; rss 178 MB
+[audio] 2 cuts (a channel ran dry)
+[fps] 57.2  (scene 4 frame 3649) worst 111 ms, 1 over 50 ms; GE thread 51%, game waits for it 10.6 ms/frame; rss 178 MB
+[fps] 59.1  (scene 4 frame 3945) worst 49 ms, 0 over 50 ms; GE thread 48%, game waits for it 9.4 ms/frame; rss 178 MB
+[weather] winter exhibition: rain
+[stadiums] 9583 minimo listo: 36864 bytes (clima 1: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+[fps] 44.7  (scene 5 frame 165) worst 852 ms, 2 over 50 ms; GE thread 61%, game waits for it 13.8 ms/frame; rss 180 MB
+[audio] 1 cuts (a channel ran dry)
+[fps] 50.2  (scene 8 frame 127) worst 150 ms, 3 over 50 ms; GE thread 55%, game waits for it 10.6 ms/frame; rss 185 MB
+[audio] 1 cuts (a channel ran dry)
+[p6mesh] estadio 2 v1: 134 mallas, 390 secciones, 6701 triangulos, 59 texturas
+[p6mesh] estadio nativo 2 activo (variante 1)
+[p6mesh] visibilidad estadio: slots visibles 3E1F7FF, mallas ocultas 24/135
+[shadows] 22 jugadores, 6456 vertices; nodo=1 logica=(0,0,0) mundo=(0.0,0.0,0.0) escala=(0.200,0.200) balon=(0,0,0)
+[stadiums] swap red PS2 0x274f clima 1 (base cc67635f -> cc8b8b8b)
+[stadiums] swap red PS2 0x274e clima 1 (base 00000000 -> 00000000)
+[fps] 45.9  (scene 8 frame 415) worst 823 ms, 3 over 50 ms; GE thread 53%, game waits for it 14.0 ms/frame; rss 196 MB
+[audio] 3 cuts (a channel ran dry)
+[p6mesh] visibilidad estadio: slots visibles 7FFFFFF, mallas ocultas 9/135
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces
+[p6mbody] bloque 09ab0480: modelo 0 (body0996.p6m)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mesh] visibilidad estadio: slots visibles 23D04F2, mallas ocultas 96/135
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[shadows] 22 jugadores, 6456 vertices; nodo=1 logica=(-13209,0,0) mundo=(2641.8,0.0,0.0) escala=(-0.200,0.200) balon=(0,-28,0)
+[hint] the match stayed at 35.8 fps: cores kept busy until it ends
+[fps] 35.8  (scene 8 frame 624) worst 250 ms, 8 over 50 ms; GE thread 76%, game waits for it 15.8 ms/frame; rss 212 MB
+[audio] 3 cuts (a channel ran dry)
+[p6mbody] poses guardadas por cuadro: hasta 67 (caben 256)
+[p6mbody] 10 s: 15196 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 18 ms en huesos
+[p6mbody] por cuadro: 0.3 ms reconociendo 693 primitivas, 2.2 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[shadows] 22 jugadores, 6456 vertices; nodo=1 logica=(-12334,0,-34) mundo=(2466.8,0.0,-6.7) escala=(-0.200,0.200) balon=(42,-28,-205)
+[fps] 39.6  (scene 8 frame 823) worst 43 ms, 0 over 50 ms; GE thread 74%, game waits for it 12.9 ms/frame; rss 215 MB
+[p6mbody] poses guardadas por cuadro: hasta 40 (caben 256)
+[p6mbody] 10 s: 18104 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 15 ms en huesos
+[p6mbody] por cuadro: 0.3 ms reconociendo 826 primitivas, 2.7 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 37.1  (scene 8 frame 1010) worst 46 ms, 0 over 50 ms; GE thread 83%, game waits for it 12.8 ms/frame; rss 217 MB
+[shadows] 22 jugadores, 6456 vertices; nodo=1 logica=(-12580,0,-500) mundo=(2516.0,0.0,-100.1) escala=(-0.200,0.200) balon=(-6207,-28,-2219)
+[p6mesh] visibilidad estadio: slots visibles 33D86F2, mallas ocultas 83/135
+[fps] 39.5  (scene 8 frame 1208) worst 36 ms, 0 over 50 ms; GE thread 81%, game waits for it 12.7 ms/frame; rss 217 MB
+[fps] 39.5  (scene 8 frame 1407) worst 38 ms, 0 over 50 ms; GE thread 82%, game waits for it 14.3 ms/frame; rss 217 MB
+[p6mbody] poses guardadas por cuadro: hasta 43 (caben 256)
+[p6mbody] 10 s: 42809 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 23 ms en huesos
+[p6mbody] por cuadro: 0.3 ms reconociendo 923 primitivas, 2.8 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 52.2  (scene 8 frame 1668) worst 33 ms, 0 over 50 ms; GE thread 71%, game waits for it 11.2 ms/frame; rss 214 MB
+[shadows] 22 jugadores, 6456 vertices; nodo=1 logica=(-11550,0,-562) mundo=(2310.0,0.0,-112.3) escala=(-0.200,0.200) balon=(-11192,-282,-424)
+[p6mesh] visibilidad estadio: slots visibles 13C82F2, mallas ocultas 105/135
+[p6mesh] visibilidad estadio: slots visibles 03C00F2, mallas ocultas 118/135
+[fps] 47.5  (scene 8 frame 1906) worst 33 ms, 0 over 50 ms; GE thread 70%, game waits for it 11.3 ms/frame; rss 227 MB
