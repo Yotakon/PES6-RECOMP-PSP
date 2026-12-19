@@ -238,30 +238,62 @@ static int build_swap_textures(void) {
 
 /* Hook de textura del GE: las mallas dinamicas de red de PS2 se cargan del 9583 con la
  * textura base; aqui se sustituyen por los texeles lineales de la paleta del clima actual
- * (claro/lluvia/nieve), sin depender de cuando el juego lea el 9583. El nombre FNV identifica
- * exactamente las dos texturas (0x274f 64x64 y 0x274e 128x128) en cualquiera de sus climas. */
+ * (claro/lluvia/nieve), sin depender de cuando el juego lea el 9583. Se reconocen comparando
+ * los texeles base que daria el GE (cache por nombre FNV) con los texeles PS2 generados. */
+typedef struct { uint64_t name; signed char which; signed char found; } swap_cache;
+#define SWAP_CACHE 1024
+static swap_cache swap_cache_tbl[SWAP_CACHE];
+static int swap_diag;
+
 static const uint32_t *stadiums_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
     (void)addr;
-    (void)base;
-    int which = -1, base_kind = -1;
-    if (w == 64 && h == 64) {
-        for (int i = 0; i < 3; i++)
-            if (name == PES6_PS2_NET_NAMES[i]) { which = 0; base_kind = i; break; }
-    } else if (w == 128 && h == 128) {
-        for (int i = 0; i < 3; i++)
-            if (name == PES6_PS2_NET2_NAMES[i]) { which = 1; base_kind = i; break; }
+    if (!(w == 64 && h == 64) && !(w == 128 && h == 128)) return NULL;
+    if (!swap_net[0] || !swap_net2[0]) return NULL;
+    const uint32_t idx0 = (uint32_t)((name ^ (name >> 33)) * 2654435761ull) & (SWAP_CACHE - 1);
+    swap_cache *ce = NULL, *slot = NULL;
+    for (int i = 0; i < 16; i++) {
+        swap_cache *e = &swap_cache_tbl[(idx0 + (uint32_t)i) & (SWAP_CACHE - 1)];
+        if (e->found) {
+            if (e->name == name) { ce = e; break; }
+        } else if (!slot) slot = e;
     }
-    if (which < 0 || !swap_net[0] || !swap_net2[0]) return NULL;
+    if (!ce) {
+        if (!slot) return NULL;
+        int which = -1, base_kind = -1;
+        const uint32_t *b = base ? base() : NULL;
+        if (b) {
+            if (w == 64 && h == 64) {
+                for (int i = 0; i < 3; i++)
+                    if (!memcmp(b, swap_net[i], 64 * 64 * sizeof(uint32_t))) { which = 0; base_kind = i; break; }
+            } else {
+                for (int i = 0; i < 3; i++)
+                    if (!memcmp(b, swap_net2[i], 128 * 128 * sizeof(uint32_t))) { which = 1; base_kind = i; break; }
+            }
+        }
+        slot->name = name;
+        slot->which = (signed char)which;
+        slot->found = 1;
+        ce = slot;
+        if (which >= 0) {
+            static int said[3][2];
+            int kind = S.weather;
+            if (kind < 0 || kind > 2) kind = 0;
+            if (!said[kind][which]) {
+                said[kind][which] = 1;
+                fprintf(stderr, "[stadiums] swap red PS2 %s clima %d (base %d)\n",
+                        which ? "0x274e" : "0x274f", kind, base_kind);
+            }
+        } else if (swap_diag < 24) {
+            swap_diag++;
+            fprintf(stderr, "[stadiums] tex %dx%d sin coincidencia name=%016llx fmt=%d b0=%08x esp=%08x\n",
+                    w, h, (unsigned long long)name, pes6_ge_tex_format(),
+                    b ? b[0] : 0u, (w == 64 ? swap_net[0] : swap_net2[0])[0]);
+        }
+    }
+    if (ce->which < 0) return NULL;
     int kind = S.weather;
     if (kind < 0 || kind > 2) kind = 0;
-    (void)base_kind;
-    static int said[3][2];
-    if (!said[kind][which]) {
-        said[kind][which] = 1;
-        fprintf(stderr, "[stadiums] swap red PS2 %s clima %d (base %d)\n",
-                which ? "0x274e" : "0x274f", kind, base_kind);
-    }
-    return which ? swap_net2[kind] : swap_net[kind];
+    return ce->which ? swap_net2[kind] : swap_net[kind];
 }
 
 /* Prepara un 9583 minimo para los estadios nativos P6M: los bloques 0/1/2 (texturas y modelos de la
