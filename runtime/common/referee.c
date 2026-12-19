@@ -30,6 +30,7 @@ static int g_pes5;
 struct ref_match_stats {
     uint32_t frames;
     uint32_t ticket, resolver, wrap, wrap2;
+    uint32_t res_force, res_type;
     uint32_t codes[7];
     uint32_t bad_code;
 };
@@ -52,9 +53,10 @@ static void ref_match_tick(uint32_t code) {
     g_ref_match.frames++;
     if (g_ref_match.frames == 30u || g_ref_match.frames == 120u ||
         (g_ref_match.frames >= 300u && (g_ref_match.frames % 300u) == 0u)) {
-        fprintf(stderr, "[refp5match] frames=%u ticket=%u resolver=%u wrap=%u wrap2=%u bad=%u codes=%u/%u/%u/%u/%u/%u/%u\n",
+        fprintf(stderr, "[refp5match] frames=%u ticket=%u resolver=%u wrap=%u wrap2=%u bad=%u force=%u type=%u codes=%u/%u/%u/%u/%u/%u/%u\n",
                 g_ref_match.frames, g_ref_match.ticket, g_ref_match.resolver,
                 g_ref_match.wrap, g_ref_match.wrap2, g_ref_match.bad_code,
+                g_ref_match.res_force, g_ref_match.res_type,
                 g_ref_match.codes[0], g_ref_match.codes[1], g_ref_match.codes[2],
                 g_ref_match.codes[3], g_ref_match.codes[4], g_ref_match.codes[5],
                 g_ref_match.codes[6]);
@@ -851,6 +853,10 @@ void pes6_referee_contact_resolver(void) {
     uint32_t o_type = 0, o_force = 0, o_baseA = 1, o_flag = 0, o_dir = 0;
     uint32_t o_baseB = 1, o_flag2 = 0, o_dir2 = 0;
     #define C_OUT() do { \
+        if (ref_match_log_on()) { \
+            if (o_force) g_ref_match.res_force++; \
+            if (o_type) g_ref_match.res_type++; \
+        } \
         W32(out + 0x00u, o_type); W32(out + 0x04u, o_force); W32(out + 0x08u, 0u); \
         W32(out + 0x0Cu, 0u); W32(out + 0x10u, o_baseA); W32(out + 0x14u, o_flag); \
         W32(out + 0x18u, o_dir); W32(out + 0x1Cu, 0u); W32(out + 0x20u, o_baseB); \

@@ -116,6 +116,7 @@ if [ "${REF_PES5:-}" = "1" ]; then
   adb pull $D/pes6.log "$o/pes6.log" >/dev/null 2>&1 || true
   adb logcat -b all -d -t 1500 > "$o/logcat.txt" 2>&1 || true
   grep -E '\[gameplay\]|\[refp5match\]' "$o/pes6.log" || true
+  grep '\[refp5match\]' "$o/pes6.log" > "$o/match_summary.txt" 2>/dev/null || true
   [ "$st" -eq 0 ] || { echo "::error=partido real sin telemetria de contacto PES5 en timeout"; exit 1; }
   grep -q '\[gameplay\].*referee PES5' "$o/pes6.log" || { echo "::error=partido real sin referee PES5"; exit 1; }
   grep -Eq '\[refp5match\].*resolver=[1-9].*bad=0' "$o/pes6.log" || { echo "::error=partido real sin telemetria valida PES5"; exit 1; }
