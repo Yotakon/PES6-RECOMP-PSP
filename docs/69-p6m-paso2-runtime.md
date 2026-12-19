@@ -757,3 +757,12 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   queda verde, en lluvia gris oscura, en dia claro blanco/gris calido, y el banderin
   rojo/azul en todos. `stadiums_net.h` anterior (paleta cuantizada a 25 grises) queda
   sustituido por la generacion exacta desde el ISO.
+
+- **Ajuste comprobado en CI (`50438855995`, nieve):** `weather.c` decide nieve y reconstruye el
+  9583 minimo con clima 2 (`[stadiums] ... clima 2`), pero el juego ya habia leido el 9583 antes
+  de `scene3d_set_flags` (la red seguia con la paleta clara). Para no depender del orden se
+  registra `stadiums_swap` en el GE (`pes6_ge_add_tex_swap`): reconoce por nombre FNV
+  (`PES6_PS2_NET_NAMES`/`NET2_NAMES`, texeles 0xAABBGGRR) las dos texturas de red PS2 en
+  cualquiera de sus climas y devuelve los texeles lineales de la paleta del clima actual
+  (`S.weather`), con los mismos factores exactos. Asi la red sale verde en nieve aunque el
+  9583 se preparara antes de conocer el clima; el banderin ya es rojo/azul en la textura base.

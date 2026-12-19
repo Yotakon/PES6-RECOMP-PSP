@@ -17,6 +17,7 @@
 #include "stadiums.h"
 
 #include "assets.h"
+#include "ge.h"
 #include "kserv.h"
 #include "p6mesh.h"
 #include "stadiums_ps2tex.h"
@@ -67,6 +68,7 @@ static struct {
 
 static uint32_t minimal_len;     /* 9583 minimo servido en MIN_ENTRY_SLOT (0: no preparado) */
 static int minimal_kind = -1;    /* clima con el que se construyo (0 claro, 1 lluvia, 2 nieve) */
+static uint32_t *swap_net[3], *swap_net2[3];   /* texeles 0xAABBGGRR por clima (red 0x274f/0x274e) */
 
 static uint32_t le32(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -186,20 +188,91 @@ static uint8_t *make_tinted_tex(const uint8_t *base, size_t len, size_t ncolors,
     return t;
 }
 
+/* Factores fijos por clima de las paletas PS2 0x2a94/0x2a95 (red 0x274f/0x274e):
+ * (canal * k) >> 8, como en los savestates/GS dump del juego. */
+static const unsigned k_tint[3][3] = {
+    { 250, 240, 240 },              /* dia despejado */
+    { 200, 200, 200 },              /* lluvia / cubierto */
+    { 40, 120, 60 },                /* nieve (red verde, como PS2) */
+};
+
+/* Decodifica una textura PSP 8 bits (paleta 0x40 + indices swizzle 16x8 en 0x440) a texeles
+ * lineales 0xAABBGGRR con la paleta tintada del clima; es lo que muestrea el GE para la red
+ * (mismos texeles que usa el hash FNV de nombre PES6_PS2_NET_NAMES/NET2_NAMES). */
+static void swap_decode_psp8(const uint8_t *t, int w, int h, const unsigned k[3], uint32_t *out) {
+    uint32_t pal[256];
+    for (int i = 0; i < 256; i++) {
+        const uint8_t *p = t + 0x40 + 4 * i;
+        pal[i] = (uint32_t)(((unsigned)p[0] * k[0]) >> 8) |
+                 (uint32_t)(((unsigned)p[1] * k[1]) >> 8) << 8 |
+                 (uint32_t)(((unsigned)p[2] * k[2]) >> 8) << 16 |
+                 (uint32_t)p[3] << 24;
+    }
+    const uint8_t *d = t + 0x440;
+    size_t o = 0;
+    for (int by = 0; by < h; by += 8)
+        for (int bx = 0; bx < w; bx += 16)
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 16; x++)
+                    out[(size_t)(by + y) * w + bx + x] = pal[d[o++]];
+}
+
+static int build_swap_textures(void) {
+    static int built;
+    if (built) return 1;
+    int ok = 1;
+    for (int k = 0; k < 3 && ok; k++) {
+        swap_net[k] = (uint32_t *)malloc(64 * 64 * sizeof(uint32_t));
+        swap_net2[k] = (uint32_t *)malloc(128 * 128 * sizeof(uint32_t));
+        if (!swap_net[k] || !swap_net2[k]) { ok = 0; break; }
+        swap_decode_psp8(PES6_PS2_NET_TEX, 64, 64, k_tint[k], swap_net[k]);
+        swap_decode_psp8(PES6_PS2_NET2_TEX, 128, 128, k_tint[k], swap_net2[k]);
+    }
+    if (!ok) {
+        for (int k = 0; k < 3; k++) { free(swap_net[k]); free(swap_net2[k]); swap_net[k] = swap_net2[k] = NULL; }
+        return 0;
+    }
+    built = 1;
+    return 1;
+}
+
+/* Hook de textura del GE: las mallas dinamicas de red de PS2 se cargan del 9583 con la
+ * textura base; aqui se sustituyen por los texeles lineales de la paleta del clima actual
+ * (claro/lluvia/nieve), sin depender de cuando el juego lea el 9583. El nombre FNV identifica
+ * exactamente las dos texturas (0x274f 64x64 y 0x274e 128x128) en cualquiera de sus climas. */
+static const uint32_t *stadiums_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
+    (void)addr;
+    (void)base;
+    int which = -1, base_kind = -1;
+    if (w == 64 && h == 64) {
+        for (int i = 0; i < 3; i++)
+            if (name == PES6_PS2_NET_NAMES[i]) { which = 0; base_kind = i; break; }
+    } else if (w == 128 && h == 128) {
+        for (int i = 0; i < 3; i++)
+            if (name == PES6_PS2_NET2_NAMES[i]) { which = 1; base_kind = i; break; }
+    }
+    if (which < 0 || !swap_net[0] || !swap_net2[0]) return NULL;
+    int kind = S.weather;
+    if (kind < 0 || kind > 2) kind = 0;
+    (void)base_kind;
+    static int said[3][2];
+    if (!said[kind][which]) {
+        said[kind][which] = 1;
+        fprintf(stderr, "[stadiums] swap red PS2 %s clima %d (base %d)\n",
+                which ? "0x274e" : "0x274f", kind, base_kind);
+    }
+    return which ? swap_net2[kind] : swap_net[kind];
+}
+
 /* Prepara un 9583 minimo para los estadios nativos P6M: los bloques 0/1/2 (texturas y modelos de la
  * PSP, ~710 KB descomprimidos) van con el mismo numero de ranuras pero todas vacias, de modo que el
  * juego no carga ni dibuja el estadio por defecto; se conservan los bloques 3 y 4 (parametros de
  * clima/luz/camara) copiados del 9583 original del disco. Se sirve como 9583 suelto con la 55 a ceros. */
 static int serve_minimal(void) {
     if (minimal_len && minimal_kind == S.weather) return 1;
-    static const unsigned kk[3][3] = {
-        { 250, 240, 240 },              /* dia despejado */
-        { 200, 200, 200 },              /* lluvia / cubierto */
-        { 40, 120, 60 },                /* nieve (red verde, como PS2) */
-    };
-    const unsigned kr = kk[S.weather < 0 || S.weather > 2 ? 0 : S.weather][0];
-    const unsigned kg = kk[S.weather < 0 || S.weather > 2 ? 0 : S.weather][1];
-    const unsigned kb = kk[S.weather < 0 || S.weather > 2 ? 0 : S.weather][2];
+    const unsigned kr = k_tint[S.weather < 0 || S.weather > 2 ? 0 : S.weather][0];
+    const unsigned kg = k_tint[S.weather < 0 || S.weather > 2 ? 0 : S.weather][1];
+    const unsigned kb = k_tint[S.weather < 0 || S.weather > 2 ? 0 : S.weather][2];
     uint8_t toc[8];
     uint8_t *orig = NULL, *sub0 = NULL, *sub1 = NULL, *sub2 = NULL;
     uint8_t *b0 = NULL, *b1 = NULL, *b2 = NULL, *e = NULL;
@@ -297,6 +370,7 @@ const char *pes6_stadiums_name(void) { return S.sel >= 0 ? S.st[S.sel].name : NU
 
 int pes6_stadiums_init(const char *root) {
     char dir[700], path[800];
+    if (build_swap_textures()) pes6_ge_add_tex_swap(stadiums_swap);
     snprintf(S.root, sizeof S.root, "%s", root);
     snprintf(dir, sizeof dir, "%s/stadiums", root);
     DIR *d = opendir(dir);

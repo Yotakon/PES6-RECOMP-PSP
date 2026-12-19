@@ -152,6 +152,38 @@ def ps2_net_a_psp(t):
         raise ValueError("tamano PSP red inesperado %d" % len(out))
     return out, 64, 64
 
+WEATHER_TINTS = ((250, 240, 240), (200, 200, 200), (40, 120, 60))  # clear, rain, snow
+
+
+def _fmix64_name(px, w, h):
+    """Nombre FNV-1a de ge.c (texrepl_apply): texeles 0xAABBGGRR y (w<<16|h)."""
+    x = 1469598103934665603
+    for c in px:
+        for k in range(4):
+            x = ((x ^ ((c >> (8 * k)) & 0xFF)) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    x = ((x ^ (((w << 16) | h) & 0xFFFFFFFF)) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return x
+
+
+def _psp8_pixels_weather(tex, w, h, kr, kg, kb):
+    """Decodifica una textura PSP 8 bits (swizzle 16x8) con la paleta tintada del clima."""
+    pal = tex[0x40:0x440]
+    cols = []
+    for i in range(256):
+        r, g, b, a = pal[4 * i:4 * i + 4]
+        cols.append((((r * kr) >> 8)) | (((g * kg) >> 8) << 8) |
+                    (((b * kb) >> 8) << 16) | (a << 24))
+    data = tex[0x440:0x440 + w * h]
+    px = [0] * (w * h)
+    o = 0
+    for by in range(0, h, 8):
+        for bx in range(0, w, 16):
+            for y in range(8):
+                for k in range(16):
+                    px[(by + y) * w + bx + k] = cols[data[o]]
+                    o += 1
+    return px
+
 def c_array(name, data):
     lines = ["static const unsigned char %s[0x%x] = {" % (name, len(data))]
     for i in range(0, len(data), 16):
@@ -186,7 +218,13 @@ def main():
 """ % a.entry
     header += c_array("PES6_PS2_NET_TEX", net) + "\n\n"
     header += c_array("PES6_PS2_NET2_TEX", net2) + "\n\n"
-    header += c_array("PES6_PS2_FLAG_TEX", flag) + "\n"
+    header += c_array("PES6_PS2_FLAG_TEX", flag) + "\n\n"
+    def names(tex, w, h):
+        return [_fmix64_name(_psp8_pixels_weather(tex, w, h, *k), w, h) for k in WEATHER_TINTS]
+    nn = names(net, 64, 64)
+    n2 = names(net2, 128, 128)
+    header += "static const unsigned long long PES6_PS2_NET_NAMES[3] = { %s };\n" % ", ".join("0x%016xull" % x for x in nn)
+    header += "static const unsigned long long PES6_PS2_NET2_NAMES[3] = { %s };\n" % ", ".join("0x%016xull" % x for x in n2)
     with open(a.out, "w") as f:
         f.write(header)
     print("stadium_psp_tex: 0x%04x %dx%d -> %d B; 0x%04x %dx%d -> %d B; 0x%04x %dx%d -> %d B; %s" % (
