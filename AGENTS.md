@@ -1937,3 +1937,8 @@ en español y entendible para quien juega.
   nevado eran de un build anterior a `de54cf3`; las capas 0x2712/0x2713/0x273c/0x273d ya van
   como ground_decal sin z-test y en orden PS2 (0x2713 opaca al final), sin z-fight con el
   cesped.
+- **Sombras reales: fix de espacio de vista (19/12):** no se veían porque el GE del juego manda
+  `S.view` identidad y los huesos ya están en espacio de cámara (`overlay_mark`: las matrices de
+  hueso llevan la cámara), así que lo capturado por `caster_raw/caster_mesh` es vista, no mundo.
+  `shadows.c` ahora invierte `main_camera_view` (`view_to_world`) antes de proyectar al césped;
+  `tools/shadows_test.c` añade caso con vista trasladada y pasa PASS. Doc `docs/78`.

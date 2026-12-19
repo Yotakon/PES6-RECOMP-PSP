@@ -220,10 +220,25 @@ static void project_vertex(const float src[3], float dx, float dz, float factor,
     *col = shadow_col(a > 0.0f ? a : 0.0f, factor);
 }
 
-static void emit_mesh_tri(const ctri *t, float dx, float dz, float factor) {
+/* El GE del juego envia vista identidad y las matrices de hueso ya en espacio de camara
+ * (ge.c lo documenta en overlay_mark: "the bones carry the camera"). La geometria capturada
+ * esta, por tanto, en espacio de vista; se devuelve a mundo invirtiendo la vista principal
+ * (rotacion traspuesta y traslacion) antes de proyectarla sobre el cesped. */
+static void view_to_world(const float view[12], const float in[3], float out[3]) {
+    const float dx = in[0] - view[9], dy = in[1] - view[10], dz = in[2] - view[11];
+    out[0] = dx * view[0] + dy * view[1] + dz * view[2];
+    out[1] = dx * view[3] + dy * view[4] + dz * view[5];
+    out[2] = dx * view[6] + dy * view[7] + dz * view[8];
+}
+
+static void emit_mesh_tri(const ctri *t, const float view[12], float dx, float dz, float factor) {
     float p[3][3];
     uint32_t col[3];
-    for (int k = 0; k < 3; k++) project_vertex(&t->p[k * 3], dx, dz, factor, p[k], &col[k]);
+    for (int k = 0; k < 3; k++) {
+        float w[3];
+        view_to_world(view, &t->p[k * 3], w);
+        project_vertex(w, dx, dz, factor, p[k], &col[k]);
+    }
     if (!((col[0] | col[1] | col[2]) >> 24)) return;
     push_tri(p, col);
 }
@@ -334,10 +349,10 @@ static void draw(const float view[12]) {
         if (!pn->ok) continue;
         const float factor = pn->factor;
         if (style == STYLE_POINT) {
-            emit_mesh_tri(t, 0.0f, 0.0f, factor);
+            emit_mesh_tri(t, view, 0.0f, 0.0f, factor);
         } else {
             for (int d = 0; d < nproj; d++)
-                emit_mesh_tri(t, dirs[d][0], dirs[d][1], factor);
+                emit_mesh_tri(t, view, dirs[d][0], dirs[d][1], factor);
         }
     }
     ball_shadow(view, style, nproj, dirs);

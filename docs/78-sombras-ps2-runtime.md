@@ -138,3 +138,15 @@ lluvia/nieve).
   de pies/cabeza y disco de balón. Compilación y ejecución: **PASS** (`cc -std=c11 -O2
   -Iruntime/common -Ithird_party/psprecomp/include tools/shadows_test.c -lm -o tmp/shadows_test`).
   `ge.c`/`shadows.c` pasan `clang -fsyntax-only`; falta la comprobación visual en partido/CI.
+
+### Corrección de espacio de vista (19/12/2026)
+
+Las sombras no se veían en el partido porque la geometría capturada de las primitivas skineadas
+está en **espacio de vista**, no en mundo: el juego envía `S.view` identidad y las matrices de hueso
+ya llevan la cámara (`ge.c` lo documenta en `overlay_mark`), por lo que `S.world * skinned` es el
+resultado de vista que se proyecta directamente. `shadows.c` proyectaba esas coordenadas como si
+fueran mundo (se transformaban dos veces con la cámara) y quedaban fuera de pantalla. Ahora
+`view_to_world(view, in, out)` invierte la vista principal (`main_camera_view`, rotación traspuesta
+y traslación) antes de calcular la altura y proyectar sobre el césped; la prueba host incluye un
+caso con vista trasladada (`mundo z=600`, vista `z=100`) y pasa **PASS**. Sigue pendiente la
+comprobación visual en partido.
