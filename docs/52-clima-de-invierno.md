@@ -67,3 +67,12 @@ dibuja nada: aquí se dibuja lo de PS2 (SLES-54362: lluvia 0x184A60..0x185050, n
   la nieve de partículas ya está en `weather.c` según las funciones
   `0x183F10/0x1845E0/0x184200` documentadas arriba. No se añadió dibujo de vaho al
   runtime todavía (sin aproximaciones).
+- **RAM de `Nieve.p2s`:** el savestate trae `eeMemory.bin` (32 MB), `iopMemory.bin`
+  (2 MB), `Scratchpad.bin`, `vu0/vu1Memory.bin`, microprogramas y `GS.bin` (4 MB).
+  En `eeMemory` la tabla de recursos tiene la entrada de `0x26f2` en `0x00503948`
+  (id `0x26f2` -> cabecera de imagen `0x01d12540`; entrada vecina `0x1f40` ->
+  `0x01d120a0`), y la imagen/paleta están cargadas en `0x01d12540`/`0x01d12580`.
+  No hay punteros a estructuras de partículas de vaho vivas porque el savestate es
+  el entreno en pausa, no el frame de la repetición con Henry; la RAM sirve para la
+  tabla de recursos, pero el emisor de los 5 quads sigue pendiente de localizar en
+  código (`SLES`/overlays) o con un savestate del mismo frame del dump.
