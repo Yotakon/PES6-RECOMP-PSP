@@ -1925,3 +1925,14 @@ en español y entendible para quien juega.
   (0x2713 queda opaca) y orden de capas de suelo del slot 8 por orden de trozo P6M (bandas
   de siega `layer=0`, resto de slots `layer=1000`). Host real v2: 68 mallas/413 secciones/
   7398 tri; capas de nieve en orden 0x273d→0x2712→0x2713→0x273c. Doc `docs/52`.
+
+- **Tiras azul-gris del modelo (19/12):** eran geometria del paquete auxiliar PS2 `base+9`
+  (slot 11): 549 triangulos `tex_1002b03` con UV en las filas gris/azul de la textura 16x16
+  compartida (tiras sobre las gradas), mas publico `0x27d8/0x27d9` que `p6mesh.c` sintetizaba
+  como ruido. Los GS de PS2 (dia/noche/lluvia/nieve) no dibujan esos modelos auxiliares en el
+  partido; no son parte del estadio. `p6mesh.c` ya no carga el slot 11 (`{8,9,10,0,4}`) y
+  elimina `synth_texture()`/el publico sintetico; host Nou Camp: 57 mallas / 292 secciones /
+  5616 tri / 54 tex (antes 60/402/7091), vallas animadas intactas (56 tri). Doc `docs/69`.
+  Las lineas blancas del campo nevado eran de un build anterior a `de54cf3`; las capas
+  0x2712/0x2713/0x273c/0x273d ya van como ground_decal sin z-test y en orden PS2 (0x2713
+  opaca al final), sin z-fight con el cesped.

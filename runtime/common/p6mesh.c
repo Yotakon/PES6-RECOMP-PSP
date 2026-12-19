@@ -379,31 +379,6 @@ static int add_grass_stripes(p6mesh_set *s, const float *v, const uint32_t *idx,
     return 1;
 }
 
-/* Textura sintetica de publico 0x27d8/0x27d9 (mascara de ruido oscuro detras de las
- * vallas). Las vallas NO se sintetizan: en PS2 estan fuera del modelo del estadio, en
- * el paquete base+10 (slots 9/10), y sus 47 materiales 0x283c..0x286a no tienen textura
- * en el disco PS2 ni se dibujan en el GS; se omiten como hace el motor original.
- * Se genera solo si el material no trae TEX en el P6M. */
-static int synth_texture(p6m_model *M, uint32_t tid) {
-    tid &= 0x00FFFFFFu;
-    if (tid == 0x27d8u || tid == 0x27d9u) {
-        enum { W = 128, H = 128 };
-        uint8_t *px = (uint8_t *)malloc((size_t)W * H * 4);
-        if (!px) return 0;
-        uint32_t s = tid == 0x27d8u ? 0x13579BDFu : 0x2468ACE1u;
-        for (size_t i = 0; i < (size_t)W * H; i++) {
-            s = s * 1664525u + 1013904223u;
-            const uint8_t a = (uint8_t)((s >> 24) & 0x5F);
-            uint8_t *q = px + i * 4;
-            q[0] = 8; q[1] = 10; q[2] = 18; q[3] = a;
-        }
-        const int idx = p6m_add_tex_rgba(M, px, W, H);
-        free(px);
-        return idx >= 0;
-    }
-    return 0;
-}
-
 /* Carga una malla P6M de estadio, agrupa secciones por textura+estado y crea una
  * pes6_ge_mesh por grupo. Devuelve cuantas mallas anyadio. */
 static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int winter) {
@@ -417,25 +392,8 @@ static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int 
         p6m_model_free(&M);
         return 0;
     }
-    /* Rellena la textura ausente de publico con la sintetica compartida (2 variantes
-     * 128x128 RGBA). Las vallas 0x283c..0x286a sin TEX quedan con tex=-1 y sus secciones
-     * se omiten: no se inventan anuncios dentro del modelo del estadio. */
-    int crowd_tex[2];
-    crowd_tex[0] = crowd_tex[1] = -1;
-    for (uint32_t mi = 0; mi < M.nmats; mi++) {
-        p6m_mat *mt = &M.mats[mi];
-        if (mt->tex >= 0 && (uint32_t)mt->tex < M.ntex) continue;
-        const uint32_t tid = mat_tex_id(mt) & 0x00FFFFFFu;
-        if (tid == 0x27d8u || tid == 0x27d9u) {
-            const int k = tid == 0x27d8u ? 0 : 1;
-            if (crowd_tex[k] < 0) {
-                if (!synth_texture(&M, tid)) continue;
-                crowd_tex[k] = (int)M.ntex - 1;
-            }
-            mt->tex = crowd_tex[k];
-            mt->blend = 1;
-        }
-    }
+    /* Las vallas 0x283c..0x286a sin TEX quedan con tex=-1 y sus secciones se omiten:
+     * no se inventan anuncios dentro del modelo del estadio. */
     const uint32_t nv = M.nv, nt = M.nt, ns = M.nsec;
     float *v = (float *)malloc((size_t)nv * 8 * sizeof(float));
     uint32_t *col = (uint32_t *)malloc((size_t)nv * sizeof(uint32_t));
@@ -661,10 +619,14 @@ int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
     int eff = variant;
     /* Si la variante pedida no existe para el estadio, se usa la 0 (dia despejado). */
     if (eff && !pes6_assets_find_variant(stadium, eff, 8)) eff = 0;
-    /* Teselas del estadio: principal (8), auxiliar (11), vallas (9/10) y los muros/estructuras
-     * de los paquetes de publico (0 y 4; 1..3 y 5..7 repiten su estructura y su publico usa
-     * texturas ausentes). Cada slot de la variante cae a la 0 si falta. */
-    static const int slots[] = { 8, 11, 9, 10, 0, 4 };
+    /* Teselas del estadio: principal (8), vallas (9/10) y los muros/estructuras de los
+     * paquetes de publico (0 y 4; 1..3 y 5..7 repiten su estructura y su publico usa
+     * texturas ausentes). Se excluye el paquete auxiliar base+9 (slot 11): sus dos modelos
+     * son publico/bandas de grada (texturas dinamicas 0x27d8/0x27d9 y tiras solidas gris/azul
+     * de 0x2b03 en UV 0.062/0.188) que el GS de PS2 no dibuja en partido (ni en los GS de
+     * dia/noche/lluvia/nieve), y aqui salian como tiras azul-gris sobre las gradas. Cada slot
+     * de la variante cae a la 0 si falta. */
+    static const int slots[] = { 8, 9, 10, 0, 4 };
     int ok = 0;
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
         const pes6_p6m_asset *a = pes6_assets_find_variant(stadium, eff, slots[i]);
