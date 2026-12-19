@@ -4,15 +4,15 @@
  *   cc -std=c11 -O2 -Iruntime/common -Ithird_party/psprecomp/include \
  *      tools/p6mesh_test.c runtime/common/p6m.c runtime/common/assets.c \
  *      -lz -lm -o tmp/p6mesh_test
- *   tmp/p6mesh_test DIR_STADIUMS       ejecuta las pruebas con los .p6m reales del directorio
- *   tmp/p6mesh_test STADIUMS.p6pak     ... o con el contenedor P6PAK v1 del Nou Camp
- *   tmp/p6mesh_test --help             muestra esta ayuda
+ *   tmp/p6mesh_test DIR_STADIUMS [N]    ejecuta las pruebas con los .p6m reales del directorio
+ *   tmp/p6mesh_test STADIUMS.p6pak [N]  ... o con un contenedor P6PAK v1 (N = estadio PS2, 2 por defecto)
+ *   tmp/p6mesh_test --help              muestra esta ayuda
  *
- * Comprueba sobre el Nou Camp real que cada malla P6M conserva su ranura PSP y su
- * subnodo/categoria, que la visibilidad de ranura (+81 de la tabla viva 0x089F5F6C) y los
- * flags de subnodo capturados de 0882E000 ocultan exactamente esas mallas, que E1A4
- * reinicia los subnodos a visibles y que el cielo (ranura 0) y el marcador (12) siguen
- * esas mismas reglas. Usa un guest de 32 MB simulado y stubs minimos de assets/ge/weather. */
+ * Con el Nou Camp (estadio 2, por defecto) comprueba ademas ranuras y subnodos concretos
+ * (cielo 0, cesped 4, pantalla 12, vallas 21, carteles 7, publico 14..17, E000/E1A4 y un
+ * estado de camara junto a banda). Con cualquier otro estadio comprueba la carga P6M/P6PAK
+ * y que ocultar por ranura o por subnodo capturado de 0882E000 oculte exactamente esas mallas.
+ * Usa un guest de 32 MB simulado y stubs minimos de assets/ge/weather. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,10 +86,11 @@ static int count_slot(const pes6_ge_mesh *m, int n, int slot, int cat, int *hidd
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--help")) {
-        puts("Uso: p6mesh_test DIR_STADIUMS|STADIUMS.p6pak [--help]\nPrueba p6mesh.c (docs/69): carga P6M/P6PAK y visibilidad de ranuras/subnodos del estadio.");
+        puts("Uso: p6mesh_test DIR_STADIUMS|STADIUMS.p6pak [ESTADIO] [--help]\nPrueba p6mesh.c (docs/69): carga P6M/P6PAK y visibilidad de ranuras/subnodos del estadio (2=Nou Camp).");
         return 0;
     }
     if (argc < 2) { fprintf(stderr, "falta DIR_STADIUMS o STADIUMS.p6pak (usa --help)\n"); return 2; }
+    const int stadium = argc > 2 ? (int)strtol(argv[2], NULL, 0) : 2;
     setenv("PES6_ASSETS", argv[1], 1);
     memset(g_ram, 0, sizeof g_ram);
     psp_write32(PES6_SCENE_STACK, PES6_SCENE_MATCH);
@@ -98,7 +99,7 @@ int main(int argc, char **argv) {
     pes6_p6mesh_init();
     CHECK(g_scene_fn != NULL, "scene callback registrado");
     CHECK(psp_hook_stadium_slot_subvis != NULL && psp_hook_stadium_slots_reset != NULL, "hooks de visibilidad instalados");
-    pes6_p6mesh_select(2);
+    pes6_p6mesh_select(stadium);
 
     const float cam[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
     int n = 0;
@@ -108,6 +109,33 @@ int main(int argc, char **argv) {
     int nh = 0;
     for (int i = 0; i < n; i++) if (m[i].hidden) nh++;
     CHECK(nh == 0, "todo visible con la tabla inicial");
+    if (stadium != 2) {
+        /* Estadio cualquiera: probar la primera ranura/subnodo presente de forma generica. */
+        int si = -1, cs = -1, cc = -1;
+        for (int i = 0; i < n; i++)
+            if (m[i].vis_slot >= 0 && m[i].vis_slot < STAD_SLOTS && m[i].vis_cat >= 0 && m[i].vis_cat < STAD_SUBS) {
+                si = m[i].vis_slot; cs = m[i].vis_slot; cc = m[i].vis_cat; break;
+            }
+        CHECK(si >= 0, "hay mallas con ranura/subnodo PSP validos");
+        if (si >= 0) {
+            int fs = count_slot(m, n, cs, -1, NULL);
+            psp_write8(TBASE + (uint32_t)cs * 96u + 81u, 0);
+            m = g_scene_fn(cam, &n);
+            int hs = 0; int fs2 = count_slot(m, n, cs, -1, &hs);
+            CHECK(fs > 0 && fs2 == fs && hs == fs, "tabla viva oculta toda la ranura");
+            psp_write8(TBASE + (uint32_t)cs * 96u + 81u, 1);
+            call_reset();
+            call_subvis((uint32_t)cs, (uint32_t)cc, 0);
+            m = g_scene_fn(cam, &n);
+            int hc = 0; int fc = count_slot(m, n, cs, cc, &hc);
+            CHECK(fc > 0 && hc == fc, "E000 oculta el subnodo/categoria");
+        }
+        pes6_p6mesh_free(&g_set);
+        pes6_assets_shutdown();
+        if (fails) { printf("RESULTADO: FAIL (%d)\n", fails); return 1; }
+        puts("RESULTADO: PASS");
+        return 0;
+    }
     CHECK(count_slot(m, n, 0, 0, NULL) > 0, "slot 0 (cielo) presente");
     CHECK(count_slot(m, n, 4, 0, NULL) > 0, "slot 4 (cesped) presente");
     CHECK(count_slot(m, n, 12, -1, NULL) > 0, "slot 12 (pantalla) presente");

@@ -1086,3 +1086,27 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `b17a2b7e...`) y `3915.p6m` 6345 v / 10419 tri (11672528 B, SHA-256 `34d7dc23...`),
   6 materiales / 6 texturas / 15 morphs, PASS full 0 avisos. Previas y perfil sin pelo
   actualizados en Download. Solo assets/herramientas: sin cambios de runtime.
+
+
+### Convertidor P6M/P6PAK probado con Kanji Dome (estadio 28, 19/12/2026)
+
+- **Conversión:** `p6_import.py stadiums ... tmp/kanji_p6m --stadium 28 --variant 0 --variant 1
+  --variant 2` generó 36 `.p6m` (12 ranuras × 3 variantes; v0 44 659 v / 23 090 tri, v1/v2
+  44 257 v / 22 706 tri) y `tmp/kanji.p6pak` (36 entradas `type=2 MESH`, 22 743 792 B,
+  ids `02001Cxx/02011Cxx/02021Cxx`). **Caso borde del mapeo:** el paquete principal de
+  Kanji no tiene ranura 0 (cielo): ocupa `[1,4,5,6,8,9,10,11,12,13,22,23,24,25,26]`
+  (15 modelos, con ranura 22 y sin 0); `package_occupied_slots` los alineó todos y cada
+  sección quedó con su ranura PSP (`slot08`, `slot11`→15, público `00..07`→14..17,
+  vallas `09..10`→21/7).
+- **Validación:** `p6_verify.py` v0/v1/v2 `--slot all`: **12/12 ranuras OK** por variante
+  (misma geometría/UV/normal/textura que el VIF PS2; solo WARNING de texturas dinámicas
+  ausentes `0x2774/75/78/7a/27d8/27d9`). Los 36 payloads del P6PAK son idénticos byte a
+  byte a los `.p6m` sueltos y CRC OK (`p6_import.py inspect`: 36 entradas). Export GLB:
+  29 491 v / 15 493 tri / 80 grupos / 35 texturas.
+- **Runtime host:** `tools/p6mesh_test.c` admite ahora un estadio opcional (`... DIR|PAK
+  [ESTADIO]`, por defecto 2=Nou Camp) y pruebas genéricas de ranura/subnodo para otros;
+  con Kanji 28 PASS tanto con `tmp/kanji_p6m` como con `tmp/kanji.p6pak`: **121 mallas /
+  418 secciones / 8 245 triángulos / 53 texturas** (`[assets] P6PAK ... 36 malla(s)`).
+  Los 36 `.p6m` de Kanji quedaron copiados en
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/` (72 ficheros con Nou Camp) para
+  probar en el dispositivo.

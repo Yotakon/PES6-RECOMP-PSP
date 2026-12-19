@@ -1976,3 +1976,10 @@ en español y entendible para quien juega.
   38.2 vs 38.2, espera 12.66 vs 14.12 ms/cuadro, GE 70.0% vs 74.9%, RSS 214 vs 208 MB: sin
   pérdida medible. Artefactos descargados en `tmp/ci_new`/`tmp/ci_prev`; `stadiums.p6pak`
   copiado a `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`.
+- **Kanji Dome (estadio 28) probado con el convertidor (19/12):** `p6_import.py` v0/v1/v2
+  36 `.p6m` + `tmp/kanji.p6pak` (36 entradas, 22 743 792 B; caso borde sin ranura 0 cielo,
+  slots `[1,4,5,6,8,9,10,11,12,13,22,23,24,25,26]`). `p6_verify` 12/12 slots OK en v0/v1/v2
+  (solo warnings de texturas dinámicas ausentes); P6PAK byte a byte igual a los `.p6m`;
+  `tools/p6mesh_test.c` admite estadio opcional y PASS con Kanji loose y P6PAK (121 mallas/
+  418 secciones/8245 tri/53 tex). 36 `.p6m` copiados a
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/` (72 con Nou Camp). Doc `docs/69`.
