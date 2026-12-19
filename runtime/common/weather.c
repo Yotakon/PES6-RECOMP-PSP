@@ -65,17 +65,23 @@ static void roll(int winter) {
  * verano puede salir despejado, lluvia o cubierto (el PES 6 de PS2 tiene lluvia de verano). */
 static void set_flags(void) {
     const int winter = psp_read8(CFG_SEASON) != 0;
-    if (psp_read8(CFG_MODE) == 0) {
+    const int exhibition = psp_read8(CFG_MODE) == 0;
+    int stadium_weather = 0;
+    if (exhibition) {
         if (!R.rolled) roll(winter);
         const uint8_t w = R.kind == RAIN ? 1 : R.kind == SNOW ? 2 : 0;
         psp_cpu.r[5] = w;
         psp_write8(CFG_WEATHER, w);
+        stadium_weather = w;
     } else {
         R.rolled = 0;
     }
     psp_orig_scene3d_set_flags();
-    const uint8_t cw = psp_read8(CFG_WEATHER);
-    pes6_stadiums_set_weather(cw == 1 ? 1 : cw == 2 ? 2 : 0);
+    if (!exhibition) {
+        const uint8_t cw = psp_read8(CFG_WEATHER);
+        stadium_weather = cw == 1 ? 1 : cw == 2 ? 2 : 0;
+    }
+    pes6_stadiums_set_weather(stadium_weather);
 }
 
 void pes6_weather_frame(void) {
