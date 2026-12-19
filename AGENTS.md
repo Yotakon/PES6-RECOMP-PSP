@@ -1967,3 +1967,12 @@ en español y entendible para quien juega.
   PASS con carpeta y con `tmp/stadium_02.p6pak`. Workflow Emulador y `emu_run.sh` generan y
   suben `data/stadiums.p6pak`; entrada `visibilidad=1` añade `PES6_STADIUM_VIS=1`. Doc
   `docs/56`, `docs/69`.
+- **CI emulador P6PAK/visibilidad OK (19/12):** corrida `50486721496` (commit `4c1576e`,
+  `clima=snow`, `camaras=1.3`, `espera=240`, `visibilidad=1`, éxito 13m31s) cargó
+  `assets/stadiums.p6pak` (36 entradas, 24 635 008 B, un push) y logueó `[assets] P6PAK
+  ... 36 malla(s)`; estadio v2 `140 mallas, 397 secciones, 6843 tris, 63 texturas` y 20
+  cambios de visibilidad (`mallas ocultas` 9..120 de 141). Rendimiento escena 8 frente a
+  corrida previa `50481153839` (mismo clima/cámara): fps medio 39.19 vs 38.84, mediana
+  38.2 vs 38.2, espera 12.66 vs 14.12 ms/cuadro, GE 70.0% vs 74.9%, RSS 214 vs 208 MB: sin
+  pérdida medible. Artefactos descargados en `tmp/ci_new`/`tmp/ci_prev`; `stadiums.p6pak`
+  copiado a `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`.

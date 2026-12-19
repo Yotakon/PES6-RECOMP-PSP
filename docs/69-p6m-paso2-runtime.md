@@ -1056,8 +1056,23 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   385 secciones / 6 532 triángulos / 55 texturas) y registra `[assets] P6PAK ...`.
 - **CI Emulador:** `.github/workflows/emulador.yml` genera `data/stadiums.p6pak` y
   `tools/ci/emu_run.sh` lo sube a `assets/stadiums.p6pak` (con `STADIUM_VIS=1` opcional
-  añade `PES6_STADIUM_VIS=1` para registrar ocultaciones). Prueba/comparación pendiente de
-  la corrida CI tras subir este commit.
+  añade `PES6_STADIUM_VIS=1` para registrar ocultaciones).
+- **Resultado CI Emulador (`50486721496`, commit `4c1576e`, éxito 13m31s):** entradas
+  `camaras=1.3`, `vulkan=1`, `espera=240`, `intervalo=30`, `clima=snow`, `visibilidad=1`.
+  El APK cargó **un único `stadiums.p6pak`** (24 635 008 B, push 0.14 s) y el log muestra
+  `[assets] P6PAK /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak: 36 malla(s) P6M
+  de estadio` y `[assets] 36 malla(s) P6M de estadio ... (con P6PAK)`. Estadio en partido:
+  `[p6mesh] estadio 2 v2: 140 mallas, 397 secciones, 6843 triangulos, 63 texturas` (antes
+  67 mallas al no separar por ranura/subnodo; mismos trozos/triángulos/texturas). La
+  visibilidad se movió 20 veces durante la captura: p. ej. ranuras visibles `3E1F7FF`
+  (25/141 mallas ocultas), `23D04F2` (98/141), `03C00F2` (120/141), `6FF7DF3` (61/141).
+- **Comparación de rendimiento (mismo clima nieve y cámara 1.3):** corrida previa
+  `50481153839` (`2c6711a`, 27 muestras en escena 8, fps medio 38.84 / mediana 38.2,
+  espera media 14.12 ms/cuadro, GE 74.9%, RSS 208 MB) frente a la nueva (25 muestras,
+  fps medio 39.19 / mediana 38.2, espera 12.66 ms/cuadro, GE 70.0%, RSS 214 MB): sin
+  pérdida medible por el contenedor ni por la visibilidad (diferencia dentro del ruido del
+  emulador; mediana idéntica). Capturas nuevas en el artefacto de la corrida; las viejas
+  (`tmp/ci_prev`) y nuevas (`tmp/ci_new`) tienen los 8 frames `t0030..t0240` de 640x320.
 
 ### Cuello: minimax sobre toda la piel y labio interno oculto (19/12/2026)
 
