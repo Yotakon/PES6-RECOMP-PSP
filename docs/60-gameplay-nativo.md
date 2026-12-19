@@ -550,3 +550,75 @@ tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
   `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 p4map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`
   y `[refp5test] done PASS`. Versiones previas de Fase 4: `50313057518` (`728ccf0`),
   `50308523856` (`f9c3d67`) y `50298530459` (`1ef718b`), también PASS.
+
+### Fase 5 — Validación en partido real y fidelidad sin animaciones (18/12/2026)
+
+#### Telemetría nativa y validación CI
+
+- **Telemetría**: `runtime/common/referee.c` define `struct ref_match_stats` con
+  `frames`, `ticket`, `resolver`, `wrap`, `wrap2`, `res_force`, `res_type`, `codes[7]` y
+  `bad_code`, activada solo con `PES6_REF_MATCH_LOG=1` en modo PES 5. Los hooks de
+  contacto y wrappers solo incrementan cuando la telemetría está activa; `C_OUT()` cuenta
+  salidas con `o_force`/`o_type` no nulos y `ref_match_tick()` clasifica el código de
+  `pes5_foul_decision` (`<7` en `codes`, si no en `bad_code`), emite
+  `[refp5match]` a los frames 30/120 y cada 300 con `fflush(stderr)`. No modifica
+  decisiones ni el camino PES 6 y se reinicia tras la autoprueba.
+- **`tools/ci/emu_run.sh` (`refp5=1`)**: hace dos lanzamientos separados en el emulador
+  Android y sondea el log por evento con timeout `2*WAIT` (no `sleep` ciego):
+  1. `PES6_REF_TEST=1`: espera `[refp5test] done (PASS|FAIL)` con PID vivo; guarda
+     `out/cam_1.0/pes6_selftest.log` y exige `done PASS`.
+  2. Partido real limpio con `PES6_REF_MATCH_LOG=1` (sin self-test): espera una línea
+     `[refp5match]` con `frames>=300`, `resolver>=1` y `bad=0`, comprobando PID vivo;
+     guarda `pes6.log`, `match_summary.txt`, capturas y `logcat.txt`, y exige
+     `[gameplay] ... referee PES5`. El self-test se lanza aparte porque deja la
+     simulación del partido detenida (sigue renderizando el mismo cuadro) tras ejecutarse.
+- **Verificación CI previa (`refp5=1`, run `50392218266`, commit `4ffee63`)**: **PASS**
+  con `[refp5test] done PASS` y
+  `[refp5match] frames=900 ticket=1 resolver=1 wrap=1 wrap2=0 bad=0 codes=900/0/0/0/0/0/0`
+  tras `frames=30/120/300/600` con contadores a 0. El partido real ejecutó ticket,
+  resolvedor y wrapper PES 5; los 900 frames de decisión fueron código 0 (sin falta en la
+  ventana capturada), sin códigos inválidos.
+- **Verificación CI actual (`refp5=1`, run `50431484678`, commit `ea19b35`)**: incluye
+  `force`/`type` en `[refp5match]` y `match_summary.txt`; resultado: **PASS** con
+  `[refp5test] done PASS`, `[gameplay] controls PS2, referee PES5` en ambos lanzamientos y
+  `[refp5match] frames=900 ticket=1 resolver=1 wrap=1 wrap2=0 bad=0 force=0 type=0 codes=900/0/0/0/0/0/0`
+  (`force=0/type=0` indica salida nula del resolvedor en la ventana capturada, sin códigos
+  inválidos). La autoprueba registró además
+  `[refp5test] force type=0 val=2 base=8 flag=1 dir=80 react_kept=1 p3map=1 p4map=1 dist_val=5 dist_base=8 flag_val=5 flag_base=16 ra_ok=1 ok=1`.
+
+#### Fidelidad sin animaciones (`0x188`, `0x2DF`) — análisis Ghidra
+
+- **`0x2DF` en resolvedor**: PES 5 `00BE2460` marca `bVar15=true` si el motion propio está
+  en `{0x2D6,0x2D5,0x2DF,0x2DE,0x2DD,0x2DA,0x2D9}` y usa `bVar15` para el factor
+  `1.5/2.0` (`fVar36`) de la fuerza. PES 6 `08FB0B70` tiene el grupo análogo
+  `{0x2DE,0x2DD,0x2D6,0x2D5,0x2DA,0x2D9}` (`bVar12`, mismo factor `1.5/2.0`) sin `0x2DF`.
+  `0x2DF` no tiene ninguna referencia cruda en `anim+0x30` en `game.ovl` ni `EBOOT.elf`
+  PES 6 (0 coincidencias escalares en `FindImmRefs`), así que no hay motion PES 6 que
+  pueda activar la rama PES 5; remapear otro ID sería inventar una equivalencia.
+- **`0x2DF` en handler de tackle**: PES 5 `00B0D370` tiene el caso `sVar6 == 0x2DF`
+  (timer `0x3E`, umbral `2*u16 < frame` → `FUN_008E9A30` si se supera; si no,
+  `FUN_009C6110` con `sVar6*0xC+0x800`). PES 6 `08F01618` solo tiene `0x2DE` y `0x2DD`
+  (timer `0x3C`) y carece de `0x2DF`; no existe estado PES 6 equivalente.
+- **`0x188` en resolvedor**: PES 5 `00BE2460`, con acción `0x10` del oponente, marca
+  `bVar11=true` si su motion está en `{0x188,0x397,0x398,0x185,0x39D}` (gate que evita
+  la rama especial y entra en la rama de fuerza correspondiente). PES 6 `08FB0B70` tiene
+  el grupo análogo `{0x397,0x398,0x185,0x39D}` (`bVar14=true`, línea `08FB0B70` sin
+  `0x188`).
+- **`0x188` en helper**: PES 5 `008F0EB0` trata el motion crudo `0x188` llamando a
+  `FUN_008E9A30`; en PES 6 las 9 apariciones de `0x188` en `game.ovl` no tocan
+  `anim+0x30` (`08FBF3E8`/`08FC3FC0` lo usan como código canónico de `0x59B` y
+  `08F44CE0` como argumento de helper; `EBOOT.elf`: 14 apariciones, ninguna motion crudo).
+  No hay estado crudo PES 6 equivalente que justifique un reenvío.
+- **Cobertura aplicada**: al no existir estado crudo PES 6 equivalente, las condiciones
+  PES 5 de `0x188`/`0x2DF` quedan inertes de forma deliberada; no se inventa una
+  animación ni un ID sustituto. La autoprueba `[refp5test] force` con `p4map=1` verifica
+  que `contact_motion_p6(0x188)==-1`, `contact_motion_p6(0x2DF)==-1`,
+  `contact_mot_is(0x188,0x188)==0` y `contact_mot_is(0x2DF,0x2DF)==0`, mientras el caso
+  de resolvedor con acción PES 6 `0x44` + motion `0x2D8` sigue dando `force=2`, `base=8`.
+  PES 6 reproduce sus animaciones nativas y el modo PES 5 aplica sus reglas de
+  contacto/derribo sobre los estados que PES 6 sí emite.
+- **Límite de validación**: la telemetría CI acredita ejecución real del hook y de la
+  toma de decisión en partido, no que en la ventana capturada ocurra una falta
+  (`codes` fue todo 0 en los 900 frames); las ramas ligadas a `0x188`/`0x2DF` quedan
+  cubiertas como inertes por evidencia binaria y prueba nativa, sin sustituir
+  animaciones.
