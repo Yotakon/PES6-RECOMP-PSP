@@ -1319,3 +1319,17 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   (10886880 B, 6537 v/9270 ti) con el conversor estandar; previa actualizada en
   `/storage/emulated/0/Download/falcao_previa.png`.
 - **APK:** `gh.unlit=0` cambia `runtime/common/faces.c`: hace falta APK nueva.
+
+### Cuero cabelludo (fox_skin_mat) incluido en Valderrama y Falcao (19/12/2026)
+
+- `fmdl_cabeza.py` incluye ya `fox_skin_mat` de `hair_high.fmdl` (341 v / 572 tri): va como
+  pieza de **piel** (`cuero`, material `cara`, textura `face_bsm_alp`, rigida con la cabeza,
+  sin alpha-test de pelo) con la misma transformacion y pitch de 8° que la cara; cierra la
+  parte superior/trasera del craneo que la mascara `face_high.fmdl` no trae. Se siguen
+  omitiendo los marcos/choker `fox_goggle_frame_mat`.
+- Regenerados con el conversor estandar `pes2021_a_cara.py` (ojos `01_brown`):
+  `assets/faces/1475.p6m` 6879 v / 9760 tri, 6 mat / 6 tex / 15 morphs, 10909184 B PASS full;
+  `assets/faces/3915.p6m` 6391 v / 10201 tri, 6 mat / 6 tex / 15 morphs, 11678688 B PASS
+  full. Previa de Valderrama en `/storage/emulated/0/Download/valderrama_previa.png` y de
+  Falcao en `/storage/emulated/0/Download/falcao_previa.png` (frente, tres cuartos, lateral
+  y espalda, sin huecos en la nuca). Solo assets: la APK 1.1.46-beta instalada los carga.

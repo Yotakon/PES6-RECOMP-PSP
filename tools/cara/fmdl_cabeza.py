@@ -19,8 +19,9 @@ deformar la cara:
     fox_eyelash_mat (pestañas) y fox_eyeOcclusion_mat (oclusion, opcional). Materiales
     auxiliares como collar_ao se omiten sin confundirlos con piezas de la cara.
   - hair_high.fmdl, tambien por material: fox_hair_mat -> pelo con el atlas y alpha-test
-    GEQUAL 64; fox_skin_mat (cuero cabelludo), fox_head_shell_mat (shell de cabeza),
-    fox_goggle_frame_mat (anillo/choker del cuello) y materiales desconocidos se omiten.
+    GEQUAL 64; fox_head_shell_mat -> casquete interior de pelo; fox_skin_mat -> cuero
+    cabelludo como pieza de piel con face_bsm_alp (rigido con la cabeza, sin alpha-test de
+    pelo); fox_goggle_frame_mat (anillo/choker del cuello) y desconocidos se omiten.
     Se descartan tambien los triangulos de area nula de plantilla (tarjetas muertas).
     --ojos-fmdl eye_new.fmdl --ojos-png eye_sclera.png --face-diff face_diff.bin anade los
     globos oculares comunes colocados con los datos de face_diff.bin (escala eyes_size y
@@ -625,8 +626,10 @@ def main():
                 continue
             nm = nombres_h[mat].lower() if 0 <= mat < len(nombres_h) else ""
             if "hair" in nm or "head_shell" in nm:
-                tipo = "pelo"          # pelo y su shell interior: atlas del pelo con alpha-test
-            elif ("skin" in nm or "scalp" in nm or "shell" in nm or "head" in nm or
+                tipo = "pelo"          # pelo y su casquete interior: atlas del pelo con alpha-test
+            elif "skin" in nm or "scalp" in nm:
+                tipo = "piel"          # cuero cabelludo (fox_skin_mat): casquete con textura de piel
+            elif ("shell" in nm or "head" in nm or
                   "goggle" in nm or "frame" in nm or "boots" in nm or "collar" in nm):
                 tipo = "collar"
             elif not nm or not hay_nombre_pelo:
@@ -635,12 +638,14 @@ def main():
                 print("aviso: material de pelo desconocido omitido: %s" % nm, file=sys.stderr)
                 tipo = "collar"
             if tipo == "collar":
-                n_cul += 1             # cuero cabelludo/shell/anillo/choker: no se importa
+                n_cul += 1             # shell/anillo/choker: no se importa
                 continue
-            piezas.append(["hair%d" % k, F.transforma(P), np.asarray(U, float),
+            nombre_p = "cuero" if tipo == "piel" else "hair%d" % k
+            piezas.append([nombre_p, F.transforma(P), np.asarray(U, float),
                            np.asarray(I, np.uint32), tipo])
-        print("pelo: %d malla(s) de pelo; %d malla(s) (cuero cabelludo/shell/choker) omitidas" % (
-            sum(1 for p in piezas if p[4] == "pelo"), n_cul))
+        print("pelo: %d malla(s) de pelo, %d de cuero cabelludo; %d auxiliar(es) omitida(s)" % (
+            sum(1 for p in piezas if p[4] == "pelo"),
+            sum(1 for p in piezas if p[4] == "piel" and p[0] == "cuero"), n_cul))
 
     body = P6M.read_p6m_file(a.cuerpo) if a.cuerpo else None
     bone_idx = None

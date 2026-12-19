@@ -900,3 +900,15 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 - Assets regenerados e instalados: `/storage/emulated/0/PES6Recomp/assets/faces/3915.p6m`
   (6045 v / 9693 tri / 6 mat / 6 tex / 15 morphs PASS full) y `1475.p6m` (6537 v / 9270 tri
   PASS full). Previa de Falcao en `/storage/emulated/0/Download/falcao_previa.png`.
+
+### Cuero cabelludo incluido en las caras convertidas (19/12/2026)
+
+- `fmdl_cabeza.py` deja de omitir `fox_skin_mat` de `hair_high.fmdl`: se anade como pieza
+  `cuero` de tipo piel (material `cara`, atlas `face_bsm_alp`, sin alpha-test de pelo, sin
+  morphs propios) con el mismo giro `--pitch 8` y corte que la cara. Falcao conserva ademas
+  `fox_head_shell_mat` como casquete de pelo; ambos cierran la trasera del craneo.
+- Assets regenerados con `pes2021_a_cara.py` e instalados: `assets/faces/1475.p6m`
+  6879 v / 9760 tri (10909184 B) y `assets/faces/3915.p6m` 6391 v / 10201 tri (11678688 B),
+  6 materiales, 6 texturas, 15 morphs, PASS full. Previas en
+  `Download/valderrama_previa.png` y `Download/falcao_previa.png`. Sin cambios de runtime:
+  no hace falta APK nueva.
