@@ -1278,3 +1278,15 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   frame/boots/collar` o materiales desconocidos. Valderrama sigue dando exactamente el
   mismo pack (vertices/indices/secciones/texturas/morphs identicos byte a byte) y Falcao
   ahora da pestañas 160/104 en la zona de los ojos (bbox y 549..681, z -330..307).
+
+### Alfa de piel en Falcao 2012 y previa correcta (19/12/2026)
+
+- El `face_bsm_alp.ftex` de Falcao 2012 trae **alfa 0 en la piel** y 255 solo en el pelo
+  pintado del atlas (el material `fox_skin_mat` no recorta con ese alfa). Al hornear la
+  textura con `atest_ref=128` la cara entera se descartaba y solo se veian ojos, boca,
+  pestañas y pelo. `fmdl_cabeza.py` fuerza ahora alfa 255 en la textura de piel
+  (`piel.putalpha(255)`) sin tocar RGB; la previa directa del P6M en espacio de cara se
+  veia de cabeza/recortada porque el visor espera espacio del cuerpo: convirtiendo el pack
+  a espacio del cuerpo y con `--view back` la previa correcta queda en
+  `/storage/emulated/0/Download/falcao_previa.png` (frente, tres cuartos, lateral, espalda;
+  cara visible, ojos marrones, pelo). `assets/faces/3915.p6m` regenerado e instalado.

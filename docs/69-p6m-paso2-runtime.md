@@ -868,3 +868,12 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   Valderrama regenerado con el mismo codigo da su pack identico byte a byte en
   vertices/indices/secciones/texturas/morphs. Solo cambia la herramienta: la APK
   `1.1.46-beta` ya lo carga.
+
+### Alfa de piel de `face_bsm_alp` y previa de Falcao (19/12/2026)
+
+- Algunos mods PES 2019-2021 (Falcao 2012) guardan la piel con alfa 0 en
+  `face_bsm_alp.ftex` y 255 solo en el pelo pintado; el alpha-test del visor/runtime borraba
+  toda la cara. `fmdl_cabeza.py` pone alfa 255 a la textura de piel (RGB intacto) antes de
+  embeberla; `assets/faces/3915.p6m` reinstalado (mismos 4960 v / 7710 tri). La previa
+  correcta en espacio del cuerpo esta en `/storage/emulated/0/Download/falcao_previa.png`.
+  Valderrama ya tenia alfa 255 en la piel, no cambia.

@@ -737,6 +737,11 @@ def main():
     piel = Image.open(a.piel).convert("RGBA")
     if max(piel.size) > 1024:
         piel = piel.resize((1024, 1024), Image.LANCZOS)
+    # La malla de piel (fox_skin_mat) es opaca: algunos mods PES 2019-2021 (p.ej. Falcao
+    # 2012) traen alfa 0 en la piel y 255 solo en el pelo pintado dentro de
+    # face_bsm_alp; el material no usa ese canal para recortar. Forzar alfa 255 evita que
+    # el alpha-test del runtime/visor borre toda la cara.
+    piel.putalpha(255)
     textures, mats, mat_local = [], [], {}
 
     def add_mat(nombre, tex, **kw):
