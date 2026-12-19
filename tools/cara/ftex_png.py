@@ -13,7 +13,10 @@ y u32 en 0x0C (16 bits bajos) = alto. Formatos medidos en el mod de Valderrama:
     face_eyelash_alp 512x256 (8 tiles, ultimos 8 bloques).
   - formato 11 (BC7U): un flujo zlib por mip con los datos BC7 crudos (ancho*alto B en el
     mip base). Se envuelven en un DDS con cabecera DX10 (DXGI_FORMAT_BC7_UNORM) y lo
-    decodifica Pillow (>= 11). Decodificar los ojos como DXT5/BC1 daba ruido.
+    decodifica Pillow (>= 11). Decodificar los ojos como DXT5/BC1 daba ruido. Los FTEX
+    de PES 2020/2019 trocean la cadena de mips en flujos zlib de 1 KiB..64 KiB (p. ej.
+    face_bsm_alp 1024: 1024,4096,16384 y 21x65536, de menor a mayor); se concatenan y
+    se toma el tramo BC7 del mip pedido.
 
   ftex_png.py ENTRADA.ftex SALIDA.png [--mip N]
 
@@ -196,11 +199,29 @@ def decodifica_bc7(d, w, h, mip):
     esperado = mw * mh                      # BC7 = 8 bpp = 1 byte por pixel
     flujos = flujos_zlib(d)
     datos = [b for n, b, _ in flujos if n == esperado]
-    if not datos:
-        sys.exit("no encuentro el flujo BC7 del mip %d (%d B; hay %s)" % (
-            mip, esperado, sorted((n for n, _, _ in flujos), reverse=True)))
+    if datos:
+        bloque = datos[0]
+    else:
+        # PES 2019/2020: cadena completa (de menor a mayor, hasta 32x32) troceada en
+        # flujos zlib independientes; el mip base son los ultimos w*h bytes.
+        raw = b"".join(b for _n, b, _p in flujos)
+        cadena = []
+        cw, ch = w, h
+        while cw >= 32 and ch >= 32:
+            cadena.append(cw * ch)          # BC7 = 1 byte/pixel
+            cw //= 2; ch //= 2
+        total = sum(cadena)
+        if len(raw) < total or len(raw) - total > max(256, total // 1000):
+            sys.exit("no encuentro el flujo BC7 del mip %d (%d B; hay %s)" % (
+                mip, esperado, sorted((n for n, _, _ in flujos), reverse=True)))
+        raw = raw[-total:]
+        fin = sum(cadena[:mip + 1])         # cadena de menor a mayor
+        inicio = fin - cadena[mip]
+        if mip >= len(cadena):
+            sys.exit("mip %d fuera de la cadena BC7 %dx%d (%s)" % (mip, w, h, cadena))
+        bloque = raw[inicio:fin]
     try:
-        im = Image.open(io.BytesIO(dds_bc7(mw, mh, datos[0])))
+        im = Image.open(io.BytesIO(dds_bc7(mw, mh, bloque)))
         im.load()
     except Exception as e:
         sys.exit("no se pudo decodificar BC7 (¿Pillow viejo?): %s" % e)

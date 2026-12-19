@@ -1441,3 +1441,24 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `pelo flags=0`, PASS). Previa de 1475 (fondo/piel) pasa de media RGB ~142/104/81 a ~157/115/90
   al quitar la luz del visor. Carga host: `cara_unlit=1 pelo_unlit=0`. Requiere APK nueva (campo
   `unlit` leido de `MATL.flags`) y sustituir los `assets/heads/*.p6m` por los regenerados.
+
+## Maradona joven de PES 2020 Data Pack 5.00 (19/12/2026)
+
+- **Origen:** `PES-2020-Data-Pack-5.00_-_www.dekazeta.net.7z` -> `dt80_500E_x64.cpk`
+  (PES 2020, 860 ficheros) -> `Asset/model/character/face/real/134860/` (ID de la
+  Iconic Moment de Maradona 1983; pesdb: `134860` = D. MARADONA). Contiene `#Win/face.fpk`
+  (330 336 B: `face_diff.bin`, `face_high.fmdl`, `hair_high.fmdl`) y 9 FTEX en
+  `sourceimages/#windx11/` (`face_bsm_alp/nrm/srm/trm`, `hair_parts_*`,
+  `eye_occlusion_alp`); sin `oral.fmdl` ni `eye_sclera_bsm.ftex`.
+- **FTEX PES 2020 (formato 11 BC7):** `ftex_png.py` ahora acepta la cadena troceada en
+  flujos zlib independientes (p. ej. `face_bsm_alp` 1024x1024: 21x65536 + 16384 + 4096 +
+  1024, de menor a mayor; el mip base son los ultimos 1 048 576 B), ademas del flujo unico
+  de PES 2021. Decodificados los 55 rostros del CPK sin errores.
+- **Extraccion y P6M:** FPK extraido con `pes2021_fpk.py`; conversion con
+  `pes2021_a_cara.py tmp/pes2020_dp5/maradona_mod --id 134860 --salida
+  tmp/pes2020_dp5/maradona_mod/134860.p6m --ojos-sclera <cache>/cm_eyes0_def_bsm.ftex
+  --ojos-color 00_darkbrown --sin-prompt` (dt00 ya configurado; iris oscuro explicito,
+  pitch 8 por defecto). Resultado: 6 382 v / 9 534 tri / 6 materiales (cara, pelo, boca,
+  ojos, eyeline, pestanas) / 6 texturas / 15 morphs / 11 663 936 B, SHA-256
+  `aa55d497...`, `p6m validate --profile full` PASS (0 avisos). Archivos de trabajo en
+  `tmp/pes2020_dp5/`; no instalado en `assets/heads` (falta asignar ID de jugador PES 6).
