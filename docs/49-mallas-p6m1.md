@@ -1144,3 +1144,15 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   runtime `cara` 2289 v / 4168 tri PASS; boca, ojos, pelo, eyeline, pestañas y oclusion PASS).
   Assets instalados en `PES6Recomp/assets/` y previa con cuerpo en
   `/storage/emulated/0/Download/valderrama_previa.png`.
+
+## Trasera sin cuero cabelludo anadido y cuello a down 16 (18/12/2026)
+
+- Eliminada de la piel de la cara la malla 0 de `hair_high.fmdl` (`fox_skin_mat`, cuero
+  cabelludo auxiliar de 341 v) que se habia anadido para tapar la nuca; deformaba la forma
+  trasera del modelo y no es parte de la cara. Se omite siempre en `fmdl_cabeza.py`; el
+  pelo rizado (`fox_hair_mat`) sigue en `assets/hair/<id>.p6m`.
+- `DOWN_DEF=16.0` por defecto (recorta el cuello visible; `--down 8/12` opcionales), con
+  `OX=1.0, OZ=1.0, SXZ=0.94` y corte por curva de Nico sin ajuste radial.
+  `val_cabeza.p6m`: 6571 v / 9308 tri / 15 morphs PASS; runtime `cara`: 1910 v / 3586 tri
+  PASS, resto de assets PASS. Previa actualizada con frente, tres cuartos, lateral y
+  espalda en `/storage/emulated/0/Download/valderrama_previa.png`.

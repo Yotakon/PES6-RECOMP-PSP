@@ -14,7 +14,8 @@ deformar la cara:
     horizontal; `--sin-corte` deja la pieza 0 completa (modo unificado antiguo, con la
     pieza de cuello/pecho del cuerpo PS2 sustituida y su parte bajo la camisa encogida).
   - hair_high.fmdl, clasificado por el nombre de su material de instancia:
-      * malla 0 (fox_skin_mat): cuero cabelludo con la textura de piel de la cara;
+      * malla 0 (fox_skin_mat): cuero cabelludo auxiliar del pelo; se omite (no forma parte
+        de la cara y deformaba la trasera del cuello de la cara);
       * malla 1 (fox_hair_mat): pelo rizado con el atlas del pelo y alpha-test GEQUAL 64;
       * mallas 2/3 (fox_goggle_frame_mat): anillo/choker del cuello (plantilla de gafas
         reutilizada por el mod); se eliminan, no se importan.
@@ -48,8 +49,9 @@ Nico Paz PC sobre el hueso de la cabeza t1_16:
   x_cuerpo =  (z/16)*sxz + ox
   z_cuerpo = -(x/16)*sxz + oz    (sxz=0.94 por defecto: grosor del cuello = aro de Nico)
 Por defecto la piel es la pieza 2 (cara) + pieza 0 recortada por la curva de Nico (deja el
-ovalo de la cuenca) + cuero cabelludo recortado; el borde del corte queda al mismo nivel
-que el aro del cuello del cuerpo PS2 sin estirarlo (la cara va adelantada, oz=1.0).
+ovalo de la cuenca); el cuero cabelludo de hair_high.fmdl no se importa. El borde del corte
+queda al mismo nivel que el aro del cuello del cuerpo PS2 sin estirarlo (la cara va
+adelantada, oz=1.0; --down 16 por defecto).
 `--corte-nico` se acepta por compatibilidad (ya es el defecto); `--sin-corte` deja la
 pieza 0 completa (modo unificado antiguo); `--corte-y Y` corta en horizontal;
 `--ajuste-cuello` activa el estirado radial legado al aro. El pelo no se recorta salvo
@@ -58,7 +60,7 @@ pieza 0 completa (modo unificado antiguo); `--corte-y Y` corta en horizontal;
   fmdl_cabeza.py FACE_HIGH.fmdl HAIR_HIGH.fmdl SALIDA.p6m \\
       --piel cara.png --pelo-png pelo.png \\
       [--cuerpo CUERPO.p6m] [--corte-nico | --corte-y Y] [--corte-pelo] \\
-      [--down 8|12|16] [--pelo-atest 64] [--offset x,y,z]
+      [--down 8|12|16] [--pelo-atest 64] [--offset x,y,z]  (down 16 por defecto)
 
   fmdl_cabeza.py ... --cuerpo tmp/shirt_tucked.p6m   # fusiona con cuerpo (SKEL/ANIM)
       y pondera la cabeza y el pelo al hueso t1_16 (128); anade materiales/texturas.
@@ -95,10 +97,9 @@ CORTE_Y = (664.976, 671.857, 673.776, 673.776)
 OX_DEF = 1.0
 OZ_DEF = 1.0
 SXZ_DEF = 0.94
-# Bajada de la cara para acercar el menton al cuello/cuello del cuerpo. Se elige con
-# --down (por defecto 8: cuello un poco mas largo y el pelo no toca tanto la camisa;
-# el usuario puede escoger 8, 12 o 16).
-DOWN_DEF = 8.0
+# Bajada de la cara para acortar el cuello visible (menton-cuello). Por defecto 16
+# (el usuario pidio recortar el cuello hasta 16; 8/12 quedan disponibles con --down).
+DOWN_DEF = 16.0
 # Aro superior del cuello del cuerpo PS2/PES 6 (bucle de 10 vertices de Nico Paz, en el
 # espacio del cuerpo): borde de la abertura donde encaja la cabeza. El corte de la piel
 # de la cara se alinea con este aro para cerrar el cuello por todo el frente.
@@ -432,8 +433,8 @@ def main():
                     help="umbral de alfa (0..255, GEQUAL) del material del pelo para el recorte "
                          "alpha-test (por defecto 64; mas alto corta mas mechones)")
     ap.add_argument("--down", type=float, default=None,
-                    help="bajada de la cara en unidades del cuerpo para acercar el menton al "
-                         "cuello (por defecto %.1f; p.ej. 8, 12 o 16)" % DOWN_DEF)
+                    help="bajada de la cara en unidades del cuerpo para acortar el cuello visible "
+                         "(por defecto %.1f; p.ej. 8, 12 o 16)" % DOWN_DEF)
     ap.add_argument("--corte-nico", action="store_true",
                     help="compatibilidad: recortar por la curva de Nico (ya es el modo por defecto)")
     ap.add_argument("--corte-y", type=float, default=None,
@@ -563,7 +564,8 @@ def main():
                 continue
             nm = nombres_h[mat].lower() if 0 <= mat < len(nombres_h) else ""
             if "skin" in nm:
-                tipo = "piel"          # cuero cabelludo: textura de piel de la cara
+                n_cul += 1             # cuero cabelludo auxiliar de hair_high: se omite
+                continue
             elif "hair" in nm:
                 tipo = "pelo"          # pelo rizado: atlas del pelo con alpha-test
             else:
@@ -575,9 +577,8 @@ def main():
                 continue
             piezas.append(["hair%d" % k, F.transforma(P), np.asarray(U, float),
                            np.asarray(I, np.uint32), tipo])
-        print("pelo: %d malla(s) de pelo, %d de cuero cabelludo (piel); %d malla(s) de anillo del cuello eliminadas" % (
-            sum(1 for p in piezas if p[4] == "pelo"),
-            sum(1 for p in piezas if p[4] == "piel" and p[0].startswith("hair")), n_cul))
+        print("pelo: %d malla(s) de pelo; %d malla(s) (cuero cabelludo/choker) omitidas" % (
+            sum(1 for p in piezas if p[4] == "pelo"), n_cul))
 
     body = P6M.read_p6m_file(a.cuerpo) if a.cuerpo else None
     bone_idx = None

@@ -696,3 +696,21 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   cambios (todas PASS). Assets copiados a `/storage/emulated/0/PES6Recomp/assets/...` y previa
   con cuerpo en `/storage/emulated/0/Download/valderrama_previa.png` (frente, 3/4 y lateral
   con pelo y detalle de cuello sin pelo). Sin cambios de runtime/APK.
+
+### Pelo sin cuero cabelludo auxiliar y cuello recortado a --down 16 (18/12/2026)
+
+- **Trasera del modelo:** se elimina de la cara la malla 0 de `hair_high.fmdl`
+  (`fox_skin_mat`, cuero cabelludo auxiliar, 341 v) que se habia anadido a la piel de la
+  cara para tapar la nuca y deformaba la forma trasera del cuello (z hasta +46,8, x +-42,9).
+  `fmdl_cabeza.py` ahora omite esa malla (junto con las 2 del choker) y solo importa el pelo
+  rizado `fox_hair_mat`; la piel de la cara es solo pieza 2 + pieza 0 recortada (ovalo de
+  cuenca). La vista trasera con pelo queda limpia, sin la protuberancia de piel.
+- **Recorte del cuello:** `DOWN_DEF=16.0` por defecto (antes 8; `--down 8/12` siguen
+  disponibles), con `OX=1.0`, `OZ=1.0`, `SXZ=0.94` y corte por curva de Nico sin ajuste
+  radial (sin estirar el cuello frontal). `val_cabeza.p6m`: 6571 v / 9308 tri, 7 mat /
+  7 tex / 15 morphs; runtime `cara`: 1910 v / 3586 tri / 15 morphs (bbox y -1064..247),
+  PASS simple; boca, ojos, pelo, eyeline, pestañas y oclusion PASS simple.
+- Assets actualizados en `/storage/emulated/0/PES6Recomp/assets/.../1475.p6m` y previa con
+  cuerpo en `/storage/emulated/0/Download/valderrama_previa.png` (frente, tres cuartos,
+  lateral y espalda con pelo, con la trasera ya sin la pieza anadida). La APK del run
+  50432463300 ya carga estos assets; no hace falta recompilar.

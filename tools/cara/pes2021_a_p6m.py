@@ -18,16 +18,16 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     de 10 vertices = aro del cuello del cuerpo), sin tapa ni estirados, con el borde de la
     piel alineado al aro del cuerpo PS2; `--sin-corte` deja la pieza 0 completa (modo
     unificado antiguo);
-  - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, con bajada --down 8 por
-    defecto (--down 12/16 disponibles) y escala horizontal 0.94 (ox=1.0, oz=1.0: cara
-    adelantada para que el corte al cuello quede al mismo nivel que el aro del cuerpo sin
-    estirarlo);
+  - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, con bajada --down 16 por
+    defecto (--down 8/12 disponibles; recorta el cuello visible) y escala horizontal 0.94
+    (ox=1.0, oz=1.0: cara adelantada para que el corte al cuello quede al mismo nivel que
+    el aro del cuerpo sin estirarlo);
   - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (textura
     eye_occlusion_alp.ftex del mod y face_eyelash_alp.ftex de dt00, DXT5 512x256, via
     --pestanas-ftex/--pestanas-png; sin atlas procedural ni desplazamiento de pestañas);
-    piel a 1024 y pelo a 1024; las mallas del pelo se clasifican por material (cuero
-    cabelludo con la piel, pelo rizado con alpha-test 64 y las mallas 2/3 del anillo/choker
-    amarillo-rosa se eliminan);
+    piel a 1024 y pelo a 1024; las mallas del pelo se clasifican por material (el cuero
+    cabelludo auxiliar de hair_high se omite, el pelo rizado con alpha-test 64 se conserva
+    y las mallas 2/3 del anillo/choker amarillo-rosa se eliminan);
   - material del pelo con alpha-test GEQUAL 64 (--pelo-atest N para cambiarlo);
   - oral.fmdl (dientes/boca interior) con oral_bsm.ftex (DXT1) si existen (--oral-ftex/--oral-png,
     --sin-oral para quitarlo); se exporta a parte con p6m_a_runtime.py --boca;
@@ -111,7 +111,7 @@ def main():
     ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl")
     # opciones que se pasan a fmdl_cabeza.py
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza")
-    ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 8; p.ej. 12 o 16)")
+    ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 16; p.ej. 8 o 12)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (0.94)")
     ap.add_argument("--pelo-atest", type=int, help="alpha-test GEQUAL del pelo (por defecto 64)")
     ap.add_argument("--pestanas-ftex", help="face_eyelash_alp.ftex de dt00 (DXT5 512x256)")
