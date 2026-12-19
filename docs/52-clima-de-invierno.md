@@ -84,3 +84,26 @@ dibuja nada: aquí se dibuja lo de PS2 (SLES-54362: lluvia 0x184A60..0x185050, n
   crecientes) son etapas consecutivas del mismo penacho, no capas estaticas. Con
   este savestate y el GS dump se pueden extraer los structs activos/emisor exactos
   para implementar el vaho sin aproximaciones.
+- **Lógica exacta en Ghidra (`SLES_543.62`, 18/12):** el draw es **`FUN_002b7f40`**;
+  recorre las 0x17 charas (`base 0x58e5b0`, stride `0x240`), toma
+  `p = *(chara+0x230)` y exige `p!=0`, flags `*(*(chara+4)+0xb)!=0`,
+  `*(*(int**)(chara+4)+1)==2` y `*(*(int**)(chara+4)+3)==0`. Fija estado
+  `FUN_001cecc0(0xa0e8)`, `FUN_001ceb90()`, `FUN_001cec60(DAT_003ac140=0x44)`,
+  `FUN_001cec30()`, `FUN_001ceab0()`, `FUN_001cea60(0x26f2)` y color global
+  `0x3e75e8` (`ff ff ff AA`; el byte +3 en `0x3e75eb` es el alfa). Para cada
+  chara con `age = fRam003e9d40 - p[0]` y cada `i=0..4`:
+  `t = age - 5*i`; alfa = `floor(2*t)` si `t<20`, si no `floor(80-2*t)` (activo
+  sólo con resultado >=0, es decir `0<=t<=40`); semitamaño =
+  `min(10.0, 0.5*(5+t))`; `travel = (1 - 0.995^(age+1))/0.005`; posición =
+  `p[0x10..0x12] + p[0x50+i*0x10] * travel`; ángulo =
+  `age * ROT[i] + p[0xA0+i*0x10/4]`, con `ROT` en `0x3ac1b0` =
+  `{-0.02, 0.02, 0.01, -0.03, 0.02}`; llama a `FUN_001d3650(0x3ac180)` (quad
+  billboard texturado de `0x26f2`, semitamaño/rotación/posición y color/alfa).
+  `FUN_0011d670` es `powf` (`FUN_00119b38`: log/exp). Comprobado con el savestate
+  `vaho.p2s`: chara 11 (Henry) → `p=0x01ea67a0`, `p[0]=552.0`, tiempo global
+  `576.0` (`age=24`), base `(-1850.80,-78.98,-679.50)`, 5 vectores de velocidad
+  en `p+0x50` y 5 ángulos iniciales en `p+0xA0`. En el GS dump `g081` (age=21,
+  `t=21,16,11,6,1`) los alfas GS 19/16/11/6/1 coinciden exactamente con
+  `floor(alpha)/2` (rango 0..128). Falta sólo localizar en Ghidra la función que
+  inicializa/actualiza `ptr+0` (inicio/ciclo), los 5 vectores y ángulos, y la
+  posición de la boca (`p[0x10..0x12]`); el dibujo ya es exacto.
