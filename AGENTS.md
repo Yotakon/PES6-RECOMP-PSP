@@ -1995,3 +1995,9 @@ en español y entendible para quien juega.
     el conversor usa identidad para ese hueso y rechaza pesos a huesos degenerados.
     Falta corrida Emulador/dispositivo con todos los cuerpos. Doc
     `docs/81-p6mbody-nativo.md`.
+
+- **Sombras runtime retiradas (19/12/2026):** eliminada la implementación a medias de sombras
+  en tiempo real (`runtime/common/shadows.c|h`, `PES6_SHADOWS`, `pes6_shadows_init`,
+  `pes6_ge_set_shadow` y el callback `g_shadow` en `ge.c/h`/`main.c`/CMake). El port conserva
+  solo la textura de sombra por defecto del juego PSP; `docs/78` y `docs/66` quedan como
+  historial de la investigación PS2.

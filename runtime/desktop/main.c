@@ -45,7 +45,6 @@
 #include "product.h"
 #include "version.h"
 #include "weather.h"
-#include "shadows.h"
 #include "afs_mods.h"
 #include "patch.h"
 
@@ -529,7 +528,6 @@ int main(int argc, char **argv) {
     pes6_overlays_init();
     pes6_ge_init();
     pes6_weather_init();                         /* rain and snow in the match (docs/52) */
-    pes6_shadows_init();                         /* dynamic PS2 shadows of players and ball (docs/78) */
     psp_add_vblank_task(pes6_weather_frame);
     pes6_input_init();
     /* The pre-game menu (docs/19) in a window, unless a script drives the run

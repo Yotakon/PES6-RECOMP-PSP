@@ -83,7 +83,6 @@ void pes6_vk_set_cache(const char *path);
 #include "crash.h"
 #include "stadiums.h"
 #include "weather.h"
-#include "shadows.h"
 #include "ball3d.h"
 #include "assets.h"
 #include "p6mesh.h"
@@ -3867,7 +3866,6 @@ void android_main(struct android_app *app) {
     pes6_overlays_init();
     pes6_ge_init();
     pes6_weather_init();                         /* rain and snow in the match (docs/52) */
-    pes6_shadows_init();                         /* dynamic PS2 shadows of players and ball (docs/78) */
     pes6_input_init();
     pes6_input_extra_buttons = android_buttons;
     psp_savedata_chooser = save_menu_run;

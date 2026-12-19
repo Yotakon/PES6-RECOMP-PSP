@@ -2465,7 +2465,6 @@ static int main_camera_view(float out[12]) {
 
 #define OVERLAY_MAX 8192
 static pes6_ge_overlay_fn g_overlay;
-static pes6_ge_overlay_fn g_shadow;
 static pes6_ge_scene_fn g_scene_mesh;
 static int g_scene_world_on;
 void pes6_ge_set_scene(pes6_ge_scene_fn fn) { g_scene_mesh = fn; }
@@ -2499,7 +2498,6 @@ static struct {
 static int g_scene_drawn;            /* escena P6M dibujada en el cuadro actual */
 
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn) { g_overlay = fn; }
-void pes6_ge_set_shadow(pes6_ge_overlay_fn fn) { g_shadow = fn; }
 
 /* The camera of the scene being drawn. Animated models come already in view space (identity
  * matrices: the bones carry the camera), so it is the matrix of the static geometry: the one
@@ -2618,7 +2616,7 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
     memcpy(S.proj, proj, sizeof proj);
 }
 
-/* Draws world-space triangles from a stage callback (shadows, weather) with the scene's
+/* Draws world-space triangles from a stage callback (weather) with the scene's
  * camera, depth-tested against the 3D scene, without writing depth, and alpha-blended. */
 static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, const float camera[12],
                              const pes6_ge_pt *pts, int count, int use_ztest) {
@@ -2760,7 +2758,6 @@ static void overlay_tex_pts_draw(const uint32_t *src_cmd, const float *src_proj,
 }
 
 static pes6_ge_pt g_pts[OVERLAY_MAX];
-static int g_shadow_drawn;           /* sombras PS2 dibujadas en el cuadro actual (antes de jugadores) */
 
 static void overlay_draw(void) {
     float camera[12];
@@ -2877,8 +2874,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     /* El estadio nativo P6M se dibuja al empezar el 3D del cuadro, antes de los modelos del
      * juego: asi las redes, banderines y vallas del juego (transparentes o no) quedan encima
      * del cesped P6M en vez de que el cesped las tape al pintarse al final. */
-    if ((g_scene_mesh || g_shadow) && !f.through && count &&
-        (!g_scene_drawn || (g_shadow && !g_shadow_drawn)) &&
+    if (g_scene_mesh && !f.through && count && !g_scene_drawn &&
         S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
         float cam[12];
         int have_cam = main_camera_view(cam);
@@ -2894,17 +2890,11 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             scene_mesh_draw(S.cmd, S.proj, -1, cam);
             g_scene_drawn = 1;
         }
-        /* Sombras PS2: sobre el cesped/escena, antes de los jugadores (ZTST=ALWAYS como g033). */
-        if (have_cam && g_shadow && !g_shadow_drawn) {
-            const int n = g_shadow(cam, g_pts, OVERLAY_MAX);
-            overlay_pts_draw(S.cmd, S.proj, cam, g_pts, n, 0);
-            g_shadow_drawn = 1;
-        }
     }
-    if (g_overlay || g_scene_mesh || g_shadow) {
+    if (g_overlay || g_scene_mesh) {
         if (S.cmd[C_CLEARMODE] & 1) {
             /* el borrado de cuadro empieza una ventana nueva */
-            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; g_scene_drawn = 0; g_shadow_drawn = 0;
+            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; g_scene_drawn = 0;
         } else if (f.through) {
             const int ready = (g_ov.n || (g_fb.valid && !g_fb.drawn));
             const uint32_t *cmp = g_fb.valid ? g_fb.cmd : (g_ov.n ? g_ov.cmd : NULL);

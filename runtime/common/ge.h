@@ -214,9 +214,6 @@ void pes6_ge_set_overlay(pes6_ge_overlay_fn fn);
  * callback runs: the batch is drawn at once, so the caller may reuse its vertex array. */
 typedef struct { float x, y, z, u, v; uint32_t rgba; } pes6_ge_tpt;
 void pes6_ge_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count);
-/* Dynamic shadows of PES 6 PS2 (shadows.c): drawn after the scene and before the weather
- * overlay, with the same depth test against the pitch but without writing depth. */
-void pes6_ge_set_shadow(pes6_ge_overlay_fn fn);
 
 /* The framebuffer format/stride the game last selected for drawing. */
 int      pes6_ge_fb_format(void);

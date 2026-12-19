@@ -1,5 +1,11 @@
 # 78 — Sombras dinámicas de PES 6 PS2 en el runtime (17/12/2026)
 
+> **Retirada (19/12/2026):** se elimina la implementación runtime de sombras en tiempo real
+> (`runtime/common/shadows.c|h`, `pes6_shadows_init`, `pes6_ge_set_shadow` y sus ganchos en
+> `ge.c/h`, `main.c` y CMake). El port conserva únicamente la textura de sombra por defecto
+> que ya dibuja el juego PSP. Este documento y `docs/66` quedan como historial de la
+> investigación.
+
 Implementación de las sombras de jugadores y balón descritas en `docs/66` (`g033` del GS dump de
 Nou Camp) en el port nativo PSP. El juego PSP no hacía este pase: dibujaba una textura simple
 debajo del jugador.
