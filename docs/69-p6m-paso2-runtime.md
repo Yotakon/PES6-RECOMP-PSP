@@ -941,31 +941,32 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   falta APK nueva.
 
 
-## Tiras azul-gris sobre las gradas: paquete auxiliar base+9 fuera del runtime (19/12)
 
-- **Sintoma:** en la repeticion/partido aparecian tiras solidas azul-gris cruzando las gradas
-  (no son textura del estadio principal ni vallas). Se identifico el material `tex_1002b03`
-  del paquete auxiliar PS2 `base+9` (slot 11): 549 triangulos de tiras finas sobre las gradas
-  cuyo UV solo muestrea las filas gris `(102,102,102)` y azul `(86,126,167)` de la textura
-  compartida 16x16 `0x2b03` (UV `v=0.062`/`0.188`). El mismo paquete trae 770+156 triangulos
-  de publico `0x27d8`/`0x27d9`, texturas dinamicas que `p6mesh.c` estaba sintetizando como
-  ruido azul oscuro.
+## Tiras azul-gris sobre las gradas: solo se omite el material 0x2b03; el publico se conserva (19/12)
+
+- **Sintoma:** en la repeticion/partido aparecian tiras solidas azul-gris cruzando las gradas.
+  No son parte del estadio: son 549 triangulos finos del paquete auxiliar PS2 `base+9`
+  (slot 11), material `tex_1002b03`, con UV en las filas gris `(102,102,102)` y azul
+  `(86,126,167)` de la textura compartida 16x16 `0x2b03` (`v=0.062`/`0.188`), mas 10
+  triangulos del mismo material en el modelo principal. El **publico si forma parte** del
+  estadio: los modelos auxiliares `base+9` (slot 11) con `0x27d8`/`0x27d9` (770+156
+  triangulos de gradas, texturas dinamicas PS2 ausentes en disco) se siguen cargando y
+  sintetizando como ruido con blend.
 - **Evidencia PS2:** los GS dumps de `SLES-54362` (dia, noche, lluvia y nieve) no dibujan
-  ningun grupo con esas UV constantes ni con textura 16x16; los modelos de `base+9`
-  (`FUN_001ce690`/`0x1a23e0`) son un paquete auxiliar de publico/bandas que no se renderiza
-  en el partido. El estadio PS2 de Nou Camp que si se dibuja es el principal `base+8` con sus
-  gradas vacias; las tiras no forman parte del modelo del estadio.
-- **Arreglo (`runtime/common/p6mesh.c`):** `pes6_p6mesh_load_variant` carga solo
-  `{8, 9, 10, 0, 4}` y deja fuera el slot 11 (`base+9`). Se elimina tambien
-  `synth_texture()` y la sustitucion de `0x27d8`/`0x27d9` por ruido sintetico; los materiales
-  sin TEX (vallas `0x283c..0x286a`) siguen omitiendose. Los P6M slot11 pueden seguir en el
-  directorio/exportador como inventario PS2, pero el runtime no los carga.
-- **Prueba host (P6M Nou Camp real):** antes 60 mallas / 402 secciones / 7091 tri con las 3
-  mallas del slot11 (0x2b03 + publico sintetico), ahora **57 mallas / 292 secciones / 5616
-  triangulos / 54 texturas**, 0 mallas de `tex_1002b03`/`0x27d8`/`0x27d9` de slot11; la malla
-  animada de vallas (slot 9, 56 tri) y su ciclo 18 s siguen intactos.
+  ningun grupo con esas UV constantes ni con textura 16x16; el material `0x2b03` de
+  `base+9`/principal es un juego de tiras solidas de grada que no se renderiza en partido.
+- **Arreglo (`runtime/common/p6mesh.c`):** se restaura la carga del slot 11 en
+  `{8, 11, 9, 10, 0, 4}` y `synth_texture()`/la sustitucion de publico `0x27d8`/`0x27d9`
+  (como antes), y en `add_mesh` se omiten **solo** las secciones cuyo material sea
+  `tex_1002b03` (en cualquier slot). Las vallas `0x283c..0x286a` sin TEX siguen omitiendose;
+  el publico y las vallas animadas del slot 9 no cambian.
+- **Prueba host (P6M Nou Camp real):** antes 60 mallas / 402 secciones / 7091 tri; ahora
+  **58 mallas / 385 secciones / 6532 triangulos / 55 texturas** (se van 2 mallas, 17
+  secciones y 559 tri de `0x2b03`: 549 de slot 11 + 10 de slot 08). El publico sintetico
+  (0x27d8/0x27d9) sigue presente y la malla animada de vallas (56 tri) con su ciclo 18 s
+  queda intacta.
 - **Nota sobre las lineas blancas de la nieve:** la captura que las mostraba era de un build
-  anterior al arreglo de capas de nieve `de54cf3` (CI/telefono con codigo previo). En el
-  runtime actual las capas `0x2712/0x2713/0x273c/0x273d` van como `ground_decal` sin z-test
-  y en orden de trozo PS2, con `0x2713` opaca despues de las de mezcla; ya no escriben
-  profundidad antes del cesped ni z-fightean con el.
+  anterior al arreglo de capas de nieve `de54cf3`. En el runtime actual las capas
+  `0x2712/0x2713/0x273c/0x273d` van como `ground_decal` sin z-test y en orden de trozo PS2,
+  con `0x2713` opaca despues de las de mezcla; ya no escriben profundidad antes del cesped
+  ni z-fightean con el.
