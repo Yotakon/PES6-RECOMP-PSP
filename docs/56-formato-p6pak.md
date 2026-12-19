@@ -1,10 +1,17 @@
 # 56 — Formato nativo de assets P6PAK (Fase 0, 15/12/2026)
 
-> **Estado (Paso 1, docs/68):** P6PAK, P6M2 y P6TX quedan como formatos **legados de solo
-> lectura** para migrar assets. El formato canonico activo es P6M (`docs/P6M_FORMAT.md`);
-> los conversores ya escriben `.p6m` con texturas embebidas y `p6m convert PACK.p6pak
-> OUT.p6m --entry ID` migra una malla de un pack antiguo. La especificacion de abajo se
-> conserva para interpretar packs existentes y los lectores del runtime hasta el Paso 2.
+> **Actualización 19/12/2026:** P6PAK v1 (`"P6PK"`) sigue siendo el contenedor activo para
+> logos (`assets/logos.p6pak`, docs/80) y ahora también para estadios P6M
+> (`assets/stadiums.p6pak`). Las entradas de estadio son `type=2 MESH` con payload P6M
+> completo (`"P6M "`), id `(2<<24)|(variant<<16)|(stadium<<8)|slot`, CRC32 y alineación 16 B;
+> `p6_import.py stadiums ... SALIDA.p6pak` lo genera y `assets.c`/`p6mesh.c` lo cargan por
+> offset/CRC sin copiar el contenedor entero. P6M2/P6TX de los packs antiguos siguen siendo
+> solo lectura/migración.
+>
+> **Estado histórico (Paso 1, docs/68):** P6PAK, P6M2 y P6TX quedan como formatos **legados
+> de solo lectura** para migrar assets. El formato canonico de malla sigue siendo P6M
+> (`docs/P6M_FORMAT.md`); los conversores escriben `.p6m` o el contenedor `.p6pak` con
+> payload P6M.
 
 Objetivo: que el runtime del port lea **solo** un formato propio desde `assets/` (índice
 propio, paquetes binarios), sin AFS/VIF/zlib de PS2 en el bucle de juego. La lectura de

@@ -13,6 +13,7 @@
 #include "weather.h"
 
 #include <psprecomp/cpu.h>
+#include <zlib.h>
 
 #include <stdatomic.h>
 #include <math.h>
@@ -436,15 +437,40 @@ static int synth_texture(p6m_model *M, uint32_t tid) {
     return 0;
 }
 
-/* Carga una malla P6M de estadio, agrupa secciones por textura+estado y crea una
- * pes6_ge_mesh por grupo. Devuelve cuantas mallas anyadio. */
-static int add_mesh(p6mesh_set *s, const char *path, int slot, int weather, int winter) {
+/* Carga una malla P6M de estadio (archivo suelto o entrada P6PAK v1 con CRC), agrupa
+ * secciones por textura+estado y crea una pes6_ge_mesh por grupo. Devuelve cuantas mallas
+ * anyadio. */
+static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weather, int winter) {
     p6m_model M;
     char err[128] = "";
-    if (p6m_file_load(path, &M, err, sizeof err) != 0) {
-        fprintf(stderr, "[p6mesh] %s: %s\n", path, err);
-        return 0;
+    int r;
+    if (a->entry_size) {
+        uint8_t *buf = NULL;
+        FILE *f = fopen(a->path, "rb");
+        if (f) {
+            if (fseek(f, (long)a->entry_off, SEEK_SET) == 0) {
+                buf = (uint8_t *)malloc(a->entry_size);
+                if (buf && fread(buf, 1, a->entry_size, f) != a->entry_size) { free(buf); buf = NULL; }
+            }
+            fclose(f);
+        }
+        if (!buf) {
+            fprintf(stderr, "[p6mesh] %s: no puedo leer %s entrada P6PAK\n", a->path, a->file);
+            return 0;
+        }
+        if (a->entry_crc && (uint32_t)crc32(0L, buf, (uInt)a->entry_size) != a->entry_crc) {
+            fprintf(stderr, "[p6mesh] %s: %s CRC P6PAK malo\n", a->path, a->file);
+            free(buf);
+            return 0;
+        }
+        r = p6m_model_load(buf, a->entry_size, &M, err, sizeof err);
+        free(buf);
+        if (r != 0) fprintf(stderr, "[p6mesh] %s: %s\n", a->file, err);
+    } else {
+        r = p6m_file_load(a->path, &M, err, sizeof err);
+        if (r != 0) fprintf(stderr, "[p6mesh] %s: %s\n", a->path, err);
     }
+    if (r != 0) return 0;
     if (!M.nv || !M.nt || !M.idx || !M.pos || !M.nrm || !M.uv || !M.sec || !M.nsec) {
         p6m_model_free(&M);
         return 0;
@@ -716,7 +742,7 @@ int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
         const pes6_p6m_asset *a = pes6_assets_find_variant(stadium, eff, slots[i]);
         if (!a && eff) a = pes6_assets_find_variant(stadium, 0, slots[i]);
-        if (a) ok += add_mesh(s, a->path, slots[i], weather, winter);
+        if (a) ok += add_mesh(s, a, slots[i], weather, winter);
     }
     if (ok && s->n > 1) qsort(s->m, (size_t)s->n, sizeof *s->m, mesh_cmp);
     if (ok) {

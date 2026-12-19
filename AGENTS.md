@@ -1959,3 +1959,11 @@ en español y entendible para quien juega.
   `/storage/emulated/0/PES6Recomp/assets/stadiums/`; falta APK nueva para probar en el
   dispositivo. Detalle en `docs/69-p6m-paso2-runtime.md`, "Visibilidad exacta del estadio PSP
   en P6M".
+- **Estadio en P6PAK v1 (19/12):** `p6_import.py stadiums ... SALIDA.p6pak` empaqueta
+  entradas `type=2 MESH` con payload P6M (`id=(2<<24)|(variant<<16)|(stadium<<8)|slot`,
+  CRC32, alineación 16 B); `p6_import.py inspect` lo resume. `assets.c` indexa
+  `assets/stadiums.p6pak` (prioridad sobre `.p6m` sueltos) guardando offset/tamaño/CRC y
+  `p6mesh.c` carga la entrada en memoria con `p6m_model_load()` y CRC. `tools/p6mesh_test.c`
+  PASS con carpeta y con `tmp/stadium_02.p6pak`. Workflow Emulador y `emu_run.sh` generan y
+  suben `data/stadiums.p6pak`; entrada `visibilidad=1` añade `PES6_STADIUM_VIS=1`. Doc
+  `docs/56`, `docs/69`.

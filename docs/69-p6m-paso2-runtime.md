@@ -1036,3 +1036,25 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   de `p6mesh.c` y `ge.c` OK. Los 36 P6M nuevos están copiados a
   `/storage/emulated/0/PES6Recomp/assets/stadiums/`; para el dispositivo hace falta APK
   nueva que incluya los hooks y el runtime.
+
+
+## Estadio P6M empaquetado en P6PAK (contenedor v1) y prueba CI (19/12/2026)
+
+- **Contenedor:** `tools/ps2/p6_import.py stadiums FUENTE SALIDA.p6pak ...` escribe un
+  P6PAK v1 (`"P6PK"`, cabecera 16 B, `n×32 B` con CRC32 y payloads alineados a 16 B) con
+  entradas `type=2 MESH`: id `(2<<24)|(variant<<16)|(stadium<<8)|slot` (variante 0
+  conserva la convención antigua), payload P6M completo. `inspect` valida CRC y resume
+  estadio/variante/ranura y contadores P6M. Empaquetado Nou Camp v0/v1/v2: 36 entradas,
+  24 635 008 B, reescritura determinista y payloads idénticos byte a byte a los `.p6m`
+  sueltos.
+- **Runtime:** `runtime/common/assets.c|h` indexa `assets/stadiums.p6pak` (o
+  `PES6_ASSETS=...p6pak`) leyendo solo cabecera+índice, con prioridad sobre los `.p6m`
+  sueltos de `assets/stadiums`; cada `pes6_p6m_asset` guarda offset/tamaño/CRC del
+  contenedor. `p6mesh.c` lee la entrada por offset, verifica CRC32 y llama a
+  `p6m_model_load()` en memoria; los `.p6m` sueltos siguen funcionando. Host
+  `tools/p6mesh_test.c` PASS con directorio y con `tmp/stadium_02.p6pak` (129 mallas /
+  385 secciones / 6 532 triángulos / 55 texturas) y registra `[assets] P6PAK ...`.
+- **CI Emulador:** `.github/workflows/emulador.yml` genera `data/stadiums.p6pak` y
+  `tools/ci/emu_run.sh` lo sube a `assets/stadiums.p6pak` (con `STADIUM_VIS=1` opcional
+  añade `PES6_STADIUM_VIS=1` para registrar ocultaciones). Prueba/comparación pendiente de
+  la corrida CI tras subir este commit.

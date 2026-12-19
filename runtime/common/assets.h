@@ -1,8 +1,9 @@
 /* PES6PORT -- indice de assets P6M del runtime (docs/P6M_FORMAT.md).
  *
  * Escanea <raiz>/assets/stadiums (o PES6_ASSETS: carpeta o .p6m) buscando
- * `stadium_XX_slotNN.p6m` generados por tools/ps2/p6_import.py. El runtime lee
- * P6M nativo; P6PAK/P6M2/P6TX solo quedan como importadores de migracion. */
+ * `stadium_XX_slotNN.p6m` generados por tools/ps2/p6_import.py, o su contenedor P6PAK
+ * v1 `stadiums.p6pak` (entradas type=2 MESH con payload P6M). El runtime lee P6M nativo;
+ * P6PAK/P6M2/P6TX antiguos con P6M2/P6TX solo quedan como importadores de migracion. */
 #ifndef PES6_ASSETS_H
 #define PES6_ASSETS_H
 
@@ -11,11 +12,17 @@
 
 typedef struct {
     int stadium, variant, slot;   /* variante PS2 0 dia despejado, 1 dia lluvia, 2 dia nieve, 3..5 noche */
-    char file[256];
-    char path[1024];
+    char file[256];               /* nombre logico (stadium_XX[_vV]_slotNN.p6m) */
+    char path[1024];              /* archivo .p6m suelto o contenedor P6PAK */
+    uint32_t entry_off;           /* >0: entrada dentro de un P6PAK v1 en `path` */
+    uint32_t entry_size;
+    uint32_t entry_crc;
 } pes6_p6m_asset;
 
-/* Escanea el directorio de assets P6M. Devuelve cuantas mallas de estadio encontro. */
+/* Escanea <raiz>/assets/stadiums.p6pak y/o los .p6m de <raiz>/assets/stadiums (o
+ * PES6_ASSETS: carpeta, .p6m suelto o .p6pak). El P6PAK v1 tiene prioridad sobre los
+ * .p6m sueltos.
+ * Devuelve cuantas mallas de estadio encontro. */
 int pes6_assets_init(const char *root);
 void pes6_assets_shutdown(void);
 int pes6_assets_count(void);

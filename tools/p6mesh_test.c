@@ -5,6 +5,7 @@
  *      tools/p6mesh_test.c runtime/common/p6m.c runtime/common/assets.c \
  *      -lz -lm -o tmp/p6mesh_test
  *   tmp/p6mesh_test DIR_STADIUMS       ejecuta las pruebas con los .p6m reales del directorio
+ *   tmp/p6mesh_test STADIUMS.p6pak     ... o con el contenedor P6PAK v1 del Nou Camp
  *   tmp/p6mesh_test --help             muestra esta ayuda
  *
  * Comprueba sobre el Nou Camp real que cada malla P6M conserva su ranura PSP y su
@@ -85,10 +86,10 @@ static int count_slot(const pes6_ge_mesh *m, int n, int slot, int cat, int *hidd
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--help")) {
-        puts("Uso: p6mesh_test DIR_STADIUMS [--help]\nPrueba p6mesh.c (docs/69): visibilidad de ranuras/subnodos del estadio P6M.");
+        puts("Uso: p6mesh_test DIR_STADIUMS|STADIUMS.p6pak [--help]\nPrueba p6mesh.c (docs/69): carga P6M/P6PAK y visibilidad de ranuras/subnodos del estadio.");
         return 0;
     }
-    if (argc < 2) { fprintf(stderr, "falta DIR_STADIUMS (usa --help)\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "falta DIR_STADIUMS o STADIUMS.p6pak (usa --help)\n"); return 2; }
     setenv("PES6_ASSETS", argv[1], 1);
     memset(g_ram, 0, sizeof g_ram);
     psp_write32(PES6_SCENE_STACK, PES6_SCENE_MATCH);

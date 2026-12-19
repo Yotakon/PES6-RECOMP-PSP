@@ -4,15 +4,16 @@
 Uso:
   p6_import.py stadiums FUENTE SALIDA [--stadium N ...] [--variant V ...] [--all]
                  [--slots 8,11,...] [--psp-template ULES00476.iso|0_text.afs-PSP]
-  p6_import.py inspect ARCHIVO.p6m | ARCHIVO.p6pak_legado
+  p6_import.py inspect ARCHIVO.p6m | ARCHIVO.p6pak
 
 SALIDA es un directorio donde se escriben `stadium_XX_slotNN.p6m` (variante 0, dia
-despejado) o `stadium_XX_vV_slotNN.p6m` (variantes 1..5), o un unico .p6m si solo se
-genera un modelo. Variantes PS2: 0 dia despejado, 1 dia lluvia, 2 dia nieve, 3 noche
-despejado, 4 noche lluvia, 5 noche nieve. Cada P6M embebe las texturas PS2 referenciadas
-(RGBA8 en TEX), conserva secciones/luz horneada/ranuras e incluye el modelo 0 de cielo
-(textura 0x2718). Ya no se escriben P6PAK, P6M2 ni P6TX: esos formatos solo se leen para
-migrar packs antiguos (`p6m convert PACK.p6pak OUT.p6m --entry ID`).
+despejado) o `stadium_XX_vV_slotNN.p6m` (variantes 1..5), un unico .p6m si solo se genera
+un modelo, o un unico .p6pak si acaba en `.p6pak` (contenedor P6PAK v1 `"P6PK"` con
+entradas type=2 MESH: id `(2<<24)|(variant<<16)|(stadium<<8)|slot`, payload P6M completo,
+CRC32 y alineacion 16 B; lo carga el runtime desde `assets/stadiums.p6pak`).
+Variantes PS2: 0 dia despejado, 1 dia lluvia, 2 dia nieve, 3 noche despejado, 4 noche
+lluvia, 5 noche nieve. Cada P6M embebe las texturas PS2 referenciadas (RGBA8 en TEX),
+conserva secciones/luz horneada/ranuras e incluye el modelo 0 de cielo (textura 0x2718).
 
 Con --psp-template ademas genera `stadium_XX_stad1_main.bin` (estadio PSP directo) aparte.
 FUENTE puede ser 0_text.afs de PS2 (AFS\\0) o una ISO de PS2.
@@ -36,6 +37,79 @@ import p6m_lib as L  # noqa: E402
 
 TYPE_TEX, TYPE_MESH, TYPE_STAD = 1, 2, 6
 SECTOR = 2048
+
+
+# ---- contenedor P6PAK v1 ("P6PK", docs/56 y docs/80) --------------------------
+def p6pak_mesh_id(stadium, variant, slot):
+    """Id P6PAK de una malla P6M de estadio: type=2 MESH, variante/estadio/ranura.
+
+    La variante 0 conserva la convencion antigua `(2<<24)|(stadium<<8)|slot`.
+    """
+    if not (0 <= stadium <= 255 and 0 <= variant <= 255 and 0 <= slot <= 255):
+        raise ValueError("id P6PAK fuera de rango: stadium=%r variant=%r slot=%r" %
+                         (stadium, variant, slot))
+    return (TYPE_MESH << 24) | ((variant & 0xFF) << 16) | ((stadium & 0xFF) << 8) | (slot & 0xFF)
+
+
+def write_p6pak(path, entries):
+    """Escribe un P6PAK v1 determinista: `entries` = [(id, type, payload_bytes), ...].
+
+    Cabecera 16 B (`"P6PK"`, version=1, n, reservado), indice n*32 B con CRC32 y payload
+    alineado a 16 B, igual que `tools/logos_pack.py` / `runtime/common/logos.c`.
+    """
+    rows = []
+    seen = set()
+    for eid, typ, payload in entries:
+        if eid in seen:
+            raise ValueError("P6PAK: id duplicado %08X" % eid)
+        seen.add(eid)
+        rows.append((int(eid), int(typ), bytes(payload)))
+    rows.sort(key=lambda r: r[0])
+    base_off = 16 + 32 * len(rows)
+    body = bytearray()
+    pos = base_off
+    items = []
+    for eid, typ, payload in rows:
+        pad = (-pos) & 15
+        if pad:
+            body += b"\0" * pad
+            pos += pad
+        off = pos
+        body += payload
+        pos += len(payload)
+        items.append((eid, typ, 0, off, len(payload), zlib.crc32(payload) & 0xFFFFFFFF, 1, 0))
+    out = bytearray(struct.pack("<4sIII", b"P6PK", 1, len(items), 0))
+    for item in items:
+        out += struct.pack("<8I", *item)
+    out += body
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(out)
+    return len(out)
+
+
+def read_p6pak(path):
+    """Lee y valida un P6PAK v1: lista de dicts {id,type,flags,offset,size,crc,payload}."""
+    d = open(path, "rb").read()
+    if len(d) < 16 or d[:4] != b"P6PK":
+        raise ValueError("%s: no es un P6PAK v1" % path)
+    ver, n, _res = struct.unpack_from("<III", d, 4)
+    if ver != 1 or n > 4096 or 16 + 32 * n > len(d):
+        raise ValueError("%s: cabecera/indice P6PAK invalidos" % path)
+    idx_end = 16 + 32 * n
+    out = []
+    for i in range(n):
+        eid, typ, flags, off, size, crc, ev, _res = struct.unpack_from("<8I", d, 16 + 32 * i)
+        if ev != 1 or off < idx_end or off + size > len(d):
+            raise ValueError("%s: entrada %08X fuera de rango" % (path, eid))
+        payload = d[off:off + size]
+        if zlib.crc32(payload) & 0xFFFFFFFF != crc:
+            raise ValueError("%s: entrada %08X CRC malo" % (path, eid))
+        out.append(dict(id=eid, type=typ, flags=flags, offset=off, size=size, crc=crc,
+                        payload=payload))
+    return out
 
 STAD_NAMES = [
     "Club House", "San Siro", "Catalonia Stadium", "Highbury", "Orange Arena", "Stade Louis II",
@@ -902,21 +976,35 @@ def import_stadiums(args):
             model = model_from_geom(geom, slot, model_texs, source=source,
                                     anim_phases=anim_phases if slot in (9, 10) else None)
             models.append((s, v, slot, model))
-    out_is_file = args.output.lower().endswith(".p6m")
+    out_low = args.output.lower()
+    out_is_file = out_low.endswith(".p6m")
+    out_is_p6pak = out_low.endswith(".p6pak")
     if out_is_file and len(models) != 1:
-        sys.exit("p6_import: %s es un .p6m pero se generaron %d modelos; usa un directorio"
+        sys.exit("p6_import: %s es un .p6m pero se generaron %d modelos; usa un directorio o .p6pak"
                  % (args.output, len(models)))
-    if not out_is_file:
-        os.makedirs(args.output, exist_ok=True)
-    for s, v, slot, model in models:
-        out = args.output if out_is_file else os.path.join(args.output, stadium_filename(s, v, slot))
-        blob = L.write_p6m(out, model)
-        print("escrito %s: %d bytes, %d v, %d tri, %d secciones, %d texturas" % (
-            out, len(blob), len(model["vertices"]), len(model["indices"]) // 3,
-            len(model["sections"]), len(model["textures"])))
+    if out_is_p6pak:
+        entries = []
+        for s, v, slot, model in models:
+            blob = L.pack_p6m(model)
+            L.read_p6m(blob)                  # relectura propia antes de empaquetar
+            entries.append((p6pak_mesh_id(s, v, slot), TYPE_MESH, blob))
+            print("P6PAK id=%08X estadio=%d v%d slot=%02d: %d bytes, %d v, %d tri, %d secciones, %d texturas" % (
+                p6pak_mesh_id(s, v, slot), s, v, slot, len(blob), len(model["vertices"]),
+                len(model["indices"]) // 3, len(model["sections"]), len(model["textures"])))
+        total = write_p6pak(args.output, entries)
+        print("escrito %s: %d bytes, %d entradas P6PAK" % (args.output, total, len(entries)))
+    else:
+        if not out_is_file:
+            os.makedirs(args.output, exist_ok=True)
+        for s, v, slot, model in models:
+            out = args.output if out_is_file else os.path.join(args.output, stadium_filename(s, v, slot))
+            blob = L.write_p6m(out, model)
+            print("escrito %s: %d bytes, %d v, %d tri, %d secciones, %d texturas" % (
+                out, len(blob), len(model["vertices"]), len(model["indices"]) // 3,
+                len(model["sections"]), len(model["textures"])))
     if args.psp_template:
         import psp_stadium
-        outdir = os.path.dirname(args.output) if out_is_file else args.output
+        outdir = os.path.dirname(args.output) if (out_is_file or out_is_p6pak) else args.output
         if outdir:
             os.makedirs(outdir, exist_ok=True)
         for s, v, _, _, _ in st_list:
@@ -943,15 +1031,23 @@ def inspect(path):
         return
     if len(d) < 16 or d[:4] != b"P6PK":
         sys.exit("no es P6M ni P6PAK")
+    try:
+        rows = read_p6pak(path)
+    except ValueError as e:
+        sys.exit(str(e))
     ver, n, _ = struct.unpack_from("<3I", d, 4)
-    print("P6PAK legado v%d, %d entradas, %d bytes (solo lectura)" % (ver, n, len(d)))
+    print("P6PAK v%d: %s (%d entradas, %d bytes)" % (ver, path, n, len(d)))
     counts = {}
-    for i in range(n):
-        ident, typ, flags, off, size, crc, v, res = struct.unpack_from("<8I", d, 16 + 32 * i)
-        bl = d[off:off + size]
-        ok = (zlib.crc32(bl) & 0xFFFFFFFF) == crc
+    for row in rows:
+        ident, typ, size, bl = row["id"], row["type"], row["size"], row["payload"]
         info = ""
-        if typ == TYPE_MESH and bl[:4] == b"P6M2":
+        if typ == TYPE_MESH and bl[:4] == b"P6M ":
+            m = L.read_p6m(bl)
+            st, var, sl = (ident >> 8) & 0xFF, (ident >> 16) & 0xFF, ident & 0xFF
+            info = "P6M estadio=%d v%d slot=%02d nv=%d nt=%d ns=%d nmats=%d ntex=%d" % (
+                st, var, sl, len(m["vertices"]), len(m["indices"]) // 3,
+                len(m["sections"]), len(m["materials"]), len(m["textures"]))
+        elif typ == TYPE_MESH and bl[:4] == b"P6M2":
             nv, nt, ns = struct.unpack_from("<3I", bl, 8)
             info = "P6M2 nv=%d nt=%d ns=%d" % (nv, nt, ns)
         elif typ == TYPE_TEX and bl[:4] == b"P6TX":
@@ -960,16 +1056,16 @@ def inspect(path):
         elif typ == TYPE_STAD:
             info = "STAD PSP directo (%d bytes)" % len(bl)
         counts[typ] = counts.get(typ, 0) + 1
-        print("  id=%08X type=%d size=%6d crc=%s %s" % (ident, typ, size, "ok" if ok else "MAL", info))
+        print("  id=%08X type=%d size=%6d crc=ok %s" % (ident, typ, size, info))
     print("resumen:", counts)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
-    s = sp.add_parser("stadiums", help="convierte estadios PS2 a modelos .p6m con texturas embebidas")
+    s = sp.add_parser("stadiums", help="convierte estadios PS2 a modelos .p6m/.p6pak con texturas embebidas")
     s.add_argument("source", help="0_text.afs de PS2 o ISO PS2")
-    s.add_argument("output", help="directorio de salida, o un unico .p6m si solo hay un modelo")
+    s.add_argument("output", help="directorio de salida, un unico .p6m, o un .p6pak (contenedor P6PAK v1)")
     s.add_argument("--stadium", type=int, action="append", default=[])
     s.add_argument("--variant", dest="variants", type=int, action="append", default=[],
                    help="variante PS2 a importar (0 dia despejado, 1 dia lluvia, 2 dia nieve, "
@@ -980,7 +1076,7 @@ def main():
     s.add_argument("--keep-isolated", action="store_true",
                    help="conservar triangulos sueltos aislados de un chunk (por defecto se omiten)")
     s.set_defaults(fn=import_stadiums)
-    s = sp.add_parser("inspect", help="resume un .p6m o un P6PAK legado (solo lectura)")
+    s = sp.add_parser("inspect", help="resume un .p6m o un P6PAK (contenedor v1)")
     s.add_argument("pack")
     s.set_defaults(fn=lambda a: inspect(a.pack))
     a = ap.parse_args()

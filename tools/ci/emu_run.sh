@@ -19,7 +19,13 @@ if [ -f data/logos.p6pak ]; then
 else
   adb shell rm -f $D/assets/logos.p6pak >/dev/null 2>&1 || true
 fi
-if [ -d data/stadiums_p6m ] && ls data/stadiums_p6m/*.p6m >/dev/null 2>&1; then
+if [ -f data/stadiums.p6pak ]; then
+  adb shell rm -rf $D/assets/stadiums $D/assets/stadiums.p6pak >/dev/null 2>&1 || true
+  adb shell mkdir -p $D/assets $D/mods/stadiums
+  adb push data/stadiums.p6pak $D/assets/stadiums.p6pak >/dev/null
+  printf 'PS2 02 Catalonia Stadium\n' > /tmp/last.txt
+  adb push /tmp/last.txt $D/mods/stadiums/last.txt >/dev/null
+elif [ -d data/stadiums_p6m ] && ls data/stadiums_p6m/*.p6m >/dev/null 2>&1; then
   adb shell rm -rf $D/assets/stadiums $D/assets/stadiums.p6pak >/dev/null 2>&1 || true
   adb shell mkdir -p $D/assets/stadiums $D/mods/stadiums
   adb push data/stadiums_p6m/. $D/assets/stadiums/ >/dev/null
@@ -38,6 +44,9 @@ fi
 if [ -n "${GFX:-}" ]; then
   printf 'gfx=%s\n' "$GFX" > /tmp/settings_gfx.txt
   adb push /tmp/settings_gfx.txt $D/settings.txt >/dev/null
+fi
+if [ -n "${STADIUM_VIS:-}" ]; then
+  EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'
 fi
 if [ "${REF_PES5:-}" = "1" ]; then
   printf 'layout=2\nreferee=1\n' > /tmp/settings.txt

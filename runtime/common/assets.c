@@ -1,4 +1,9 @@
-/* PES6PORT -- indice de assets P6M del runtime (ver assets.h). */
+/* PES6PORT -- indice de assets P6M del runtime (ver assets.h).
+ *
+ * Lee <raiz>/assets/stadiums.p6pak (contenedor P6PAK v1, docs/56 y docs/80) y/o los
+ * `.p6m` sueltos de <raiz>/assets/stadiums. El contenedor tiene prioridad: una entrada
+ * P6PAK type=2 MESH con payload P6M se carga por offset/CRC sin copiar el contenedor a
+ * RAM; los .p6m sueltos siguen sirviendo para desarrollo y compatibilidad. */
 #include "assets.h"
 
 #include <dirent.h>
@@ -9,12 +14,19 @@
 #include <sys/stat.h>
 
 #define MAX_ASSETS 512
+#define P6PAK_MESH 2u
+#define P6PAK_MAX_INDEX 4096u
 
 static struct {
     pes6_p6m_asset e[MAX_ASSETS];
     int n;
     char dir[1024];
+    int from_p6pak;
 } A;
+
+static uint32_t rd32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
 
 static int cmp_asset(const void *a, const void *b) {
     const pes6_p6m_asset *x = (const pes6_p6m_asset *)a, *y = (const pes6_p6m_asset *)b;
@@ -23,11 +35,22 @@ static int cmp_asset(const void *a, const void *b) {
     return x->slot - y->slot;
 }
 
+static int have_slot(int st, int var, int slot) {
+    for (int i = 0; i < A.n; i++)
+        if (A.e[i].stadium == st && A.e[i].variant == var && A.e[i].slot == slot) return 1;
+    return 0;
+}
+
 static int parse_name(const char *name, int *st, int *var, int *slot) {
     *var = 0;
     if (sscanf(name, "stadium_%d_slot%d.p6m", st, slot) == 2) return 1;
     if (sscanf(name, "stadium_%d_v%d_slot%d.p6m", st, var, slot) == 3) return 1;
     return 0;
+}
+
+static void set_logical_name(char *out, size_t n, int st, int var, int slot) {
+    if (var) snprintf(out, n, "stadium_%02d_v%d_slot%02d.p6m", st, var, slot);
+    else snprintf(out, n, "stadium_%02d_slot%02d.p6m", st, slot);
 }
 
 static void scan_dir(const char *dir) {
@@ -38,15 +61,73 @@ static void scan_dir(const char *dir) {
         int st, var, slot;
         if (!parse_name(e->d_name, &st, &var, &slot)) continue;
         if (st < 0 || st > 255 || var < 0 || var > 7 || slot < 0 || slot > 255) continue;
-        pes6_p6m_asset *q = &A.e[A.n];
-        snprintf(q->file, sizeof q->file, "%s", e->d_name);
-        snprintf(q->path, sizeof q->path, "%s/%s", dir, e->d_name);
+        if (have_slot(st, var, slot)) continue;        /* ya viene del P6PAK */
+        char path[1200];
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
         struct stat sb;
-        if (stat(q->path, &sb) != 0 || !S_ISREG(sb.st_mode)) continue;
+        if (stat(path, &sb) != 0 || !S_ISREG(sb.st_mode)) continue;
+        pes6_p6m_asset *q = &A.e[A.n++];
+        memset(q, 0, sizeof *q);
+        snprintf(q->file, sizeof q->file, "%s", e->d_name);
+        snprintf(q->path, sizeof q->path, "%s", path);
         q->stadium = st; q->variant = var; q->slot = slot;
-        A.n++;
     }
     closedir(d);
+}
+
+/* Indexa las entradas type=2 MESH con payload P6M de un contenedor P6PAK v1. Solo lee
+ * cabecera+indice (32 B/entrada) y valida rangos/version; el CRC del payload se comprueba
+ * al cargar cada malla en p6mesh.c. Devuelve entradas anadidas o -1 si no es P6PAK v1. */
+static int scan_p6pak(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return -1; }
+    const long flen = ftell(f);
+    if (flen < 16 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return -1; }
+    uint8_t h[16];
+    if (fread(h, 1, 16, f) != 16 || memcmp(h, "P6PK", 4) || rd32(h + 4) != 1) { fclose(f); return -1; }
+    const uint32_t n = rd32(h + 8);
+    const uint64_t idx_end = 16ull + (uint64_t)n * 32ull;
+    if (n > P6PAK_MAX_INDEX || idx_end > (uint64_t)flen) { fclose(f); return -1; }
+    uint8_t *idx = (uint8_t *)malloc((size_t)n * 32u);
+    if (!idx) { fclose(f); return -1; }
+    if (n && fread(idx, 1, (size_t)n * 32u, f) != (size_t)n * 32u) { free(idx); fclose(f); return -1; }
+    int added = 0;
+    for (uint32_t i = 0; i < n && A.n < MAX_ASSETS; i++) {
+        const uint8_t *e = idx + 32u * i;
+        const uint32_t id = rd32(e), type = rd32(e + 4);
+        const uint32_t off = rd32(e + 12), size = rd32(e + 16), crc = rd32(e + 20);
+        const uint32_t ver = rd32(e + 24);
+        if (type != P6PAK_MESH || id >> 24 != P6PAK_MESH) continue;
+        const int variant = (int)((id >> 16) & 0xFFu);
+        const int stadium = (int)((id >> 8) & 0xFFu);
+        const int slot = (int)(id & 0xFFu);
+        if (variant > 7 || stadium > 255 || slot > 255) continue;
+        if (ver != 1 || off < idx_end || (uint64_t)off + size > (uint64_t)flen || size < 4) continue;
+        if (have_slot(stadium, variant, slot)) continue;
+        uint8_t magic[4];
+        if (fseek(f, (long)off, SEEK_SET) != 0 || fread(magic, 1, 4, f) != 4 || memcmp(magic, "P6M ", 4))
+            continue;
+        pes6_p6m_asset *q = &A.e[A.n++];
+        memset(q, 0, sizeof *q);
+        q->stadium = stadium; q->variant = variant; q->slot = slot;
+        set_logical_name(q->file, sizeof q->file, stadium, variant, slot);
+        snprintf(q->path, sizeof q->path, "%s", path);
+        q->entry_off = off; q->entry_size = size; q->entry_crc = crc;
+        added++;
+    }
+    free(idx);
+    fclose(f);
+    if (added > 0) {
+        A.from_p6pak = 1;
+        fprintf(stderr, "[assets] P6PAK %s: %d malla(s) P6M de estadio\n", path, added);
+    }
+    return added;
+}
+
+static int ends_with_p6pak(const char *s) {
+    const size_t n = strlen(s);
+    return n >= 6 && strcasecmp(s + n - 6, ".p6pak") == 0;
 }
 
 int pes6_assets_init(const char *root) {
@@ -57,31 +138,51 @@ int pes6_assets_init(const char *root) {
     else snprintf(base, sizeof base, "%s/assets/stadiums", root && *root ? root : ".");
     struct stat sb;
     if (stat(base, &sb) == 0 && S_ISREG(sb.st_mode)) {
-        /* PES6_ASSETS puede ser un .p6m suelto: se indexa como el que diga su nombre. */
-        const char *nm = strrchr(base, '/');
-        nm = nm ? nm + 1 : base;
-        int st, var, slot;
-        if (parse_name(nm, &st, &var, &slot) && A.n < MAX_ASSETS) {
-            pes6_p6m_asset *q = &A.e[A.n++];
-            q->stadium = st; q->variant = var; q->slot = slot;
-            snprintf(q->file, sizeof q->file, "%s", nm);
-            snprintf(q->path, sizeof q->path, "%s", base);
+        if (ends_with_p6pak(base)) {
+            scan_p6pak(base);
             snprintf(A.dir, sizeof A.dir, "%s", base);
             const char *sl = strrchr(A.dir, '/');
             if (sl) A.dir[sl - A.dir] = 0; else A.dir[0] = 0;
+        } else {
+            /* PES6_ASSETS puede ser un .p6m suelto: se indexa como el que diga su nombre. */
+            const char *nm = strrchr(base, '/');
+            nm = nm ? nm + 1 : base;
+            int st, var, slot;
+            if (parse_name(nm, &st, &var, &slot) && A.n < MAX_ASSETS) {
+                pes6_p6m_asset *q = &A.e[A.n++];
+                memset(q, 0, sizeof *q);
+                q->stadium = st; q->variant = var; q->slot = slot;
+                snprintf(q->file, sizeof q->file, "%s", nm);
+                snprintf(q->path, sizeof q->path, "%s", base);
+                snprintf(A.dir, sizeof A.dir, "%s", base);
+                const char *sl = strrchr(A.dir, '/');
+                if (sl) A.dir[sl - A.dir] = 0; else A.dir[0] = 0;
+            }
         }
     } else {
         snprintf(A.dir, sizeof A.dir, "%s", base);
-        scan_dir(base);
-        /* Tambien acepta los .p6m sueltos directamente en <raiz>/assets. */
-        if (!(env && *env)) {
+        if (env && *env) {
+            /* Un directorio explicito tambien puede traer stadiums.p6pak dentro. */
+            char pp[1300];
+            snprintf(pp, sizeof pp, "%s/stadiums.p6pak", base);
+            struct stat psb;
+            if (stat(pp, &psb) == 0 && S_ISREG(psb.st_mode)) scan_p6pak(pp);
+            scan_dir(base);
+        } else {
+            char pp[1300];
+            snprintf(pp, sizeof pp, "%s/assets/stadiums.p6pak", root && *root ? root : ".");
+            struct stat psb;
+            if (stat(pp, &psb) == 0 && S_ISREG(psb.st_mode)) scan_p6pak(pp);
+            scan_dir(base);
+            /* Tambien acepta los .p6m sueltos directamente en <raiz>/assets. */
             char alt[1100];
             snprintf(alt, sizeof alt, "%s/assets", root && *root ? root : ".");
             if (strcmp(alt, base) != 0) scan_dir(alt);
         }
     }
     qsort(A.e, (size_t)A.n, sizeof A.e[0], cmp_asset);
-    if (A.n) fprintf(stderr, "[assets] %d malla(s) P6M de estadio en %s\n", A.n, base);
+    if (A.n) fprintf(stderr, "[assets] %d malla(s) P6M de estadio en %s%s\n", A.n, base,
+                     A.from_p6pak ? " (con P6PAK)" : "");
     return A.n;
 }
 
