@@ -1255,3 +1255,26 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   ruta y la guarda; mod sin `eye_sclera_bsm.ftex` -> pide `dt00`/archivo y usa
   `cm_eyes0_def_bsm.ftex`; `--sin-prompt` sin dt00 -> error claro; carpeta sin
   `face_high.fmdl` -> rechazada como cara PES 2019/2020/2021. Sin cambios de runtime/APK.
+
+## Conversor estandar aplicado a Falcao 2012 y piezas por material (19/12/2026)
+
+- **Prueba real con `Falcao_2012_for_PES_2021_PC.zip`:** el zip trae la cara dentro de
+  `ID PLAYER/#Win/face.fpk` (`face_high.fmdl`, `hair_high.fmdl`, `face_diff.bin`) y las
+  texturas en `falca/sourceimages/#windx11/`; no trae `eye_sclera_bsm.ftex` ni `oral.fmdl`.
+  Con `pes2021_a_cara.py tmp/falcao2021 --id 3915 --ojos-color 1` se extrajo el FPK, se
+  eligio `dt00` para `eye_sclera_bsm.ftex` (`cm_eyes0_def_bsm.ftex` + `eye_color_sub_01_brown`)
+  y la boca comun `mouth.fmdl`, y salio un solo P6M FULL 4960 v / 7710 tri, 6 materiales
+  (cara 1912/3544, pelo 2077/2672, boca 325/530, ojos 386/736, eyeline 100/124,
+  pestañas 160/104), 6 texturas, 15 morphs, PASS full. Instalado en
+  `/storage/emulated/0/PES6Recomp/assets/faces/3915.p6m` (id de Rajika Rudea/Falcao en
+  `mods/playerlist.txt`).
+- **Fallo de indices fijos corregido en `fmdl_cabeza.py`:** el mod de Falcao tiene las
+  mallas de `face_high.fmdl` en otro orden (4 = `fox_eyelash_mat`, 5 = `collar_ao`, 6 =
+  oclusion) y `hair_high.fmdl` trae `fox_head_shell_mat` (malla 2). Con los indices fijos
+  antiguos la malla 5 (`collar_ao`, 184 v) se exportaba como pestañas. Ahora todas las
+  piezas se clasifican por nombre de material: piel (fox_skin_mat; la de mas triangulos es
+  la cabeza, la otra cuello/pieza 0), `eyeline` (todas sus mallas), `eyelash` (pestañas),
+  `occlusion`; y en pelo se conserva `hair` y se omiten `skin/scalp/shell/head/goggle/
+  frame/boots/collar` o materiales desconocidos. Valderrama sigue dando exactamente el
+  mismo pack (vertices/indices/secciones/texturas/morphs identicos byte a byte) y Falcao
+  ahora da pestañas 160/104 en la zona de los ojos (bbox y 549..681, z -330..307).

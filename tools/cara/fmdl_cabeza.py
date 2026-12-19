@@ -13,12 +13,14 @@ deformar la cara:
     cuello del cuerpo PS2. El ovalo de la cuenca se conserva. `--corte-y Y` corta en
     horizontal; `--sin-corte` deja la pieza 0 completa (modo unificado antiguo, con la
     pieza de cuello/pecho del cuerpo PS2 sustituida y su parte bajo la camisa encogida).
-  - hair_high.fmdl, clasificado por el nombre de su material de instancia:
-      * malla 0 (fox_skin_mat): cuero cabelludo auxiliar del pelo; se omite (no forma parte
-        de la cara y deformaba la trasera del cuello de la cara);
-      * malla 1 (fox_hair_mat): pelo rizado con el atlas del pelo y alpha-test GEQUAL 64;
-      * mallas 2/3 (fox_goggle_frame_mat): anillo/choker del cuello (plantilla de gafas
-        reutilizada por el mod); se eliminan, no se importan.
+  - mallas de face_high.fmdl clasificadas por el NOMBRE de su material (no por indices
+    fijos, que cambian entre mods PES 2019/2020/2021): piel (fox_skin_mat; la malla de mas
+    triangulos es la cabeza y la otra el cuello/pieza 0), eyeline_SG (todas sus mallas),
+    fox_eyelash_mat (pestañas) y fox_eyeOcclusion_mat (oclusion, opcional). Materiales
+    auxiliares como collar_ao se omiten sin confundirlos con piezas de la cara.
+  - hair_high.fmdl, tambien por material: fox_hair_mat -> pelo con el atlas y alpha-test
+    GEQUAL 64; fox_skin_mat (cuero cabelludo), fox_head_shell_mat (shell de cabeza),
+    fox_goggle_frame_mat (anillo/choker del cuello) y materiales desconocidos se omiten.
     Se descartan tambien los triangulos de area nula de plantilla (tarjetas muertas).
     --ojos-fmdl eye_new.fmdl --ojos-png eye_sclera.png --face-diff face_diff.bin anade los
     globos oculares comunes colocados con los datos de face_diff.bin (escala eyes_size y
@@ -456,24 +458,60 @@ def main():
     a = ap.parse_args()
 
     M = F.fmdl(a.cara)
+    try:
+        nombres_f = F.materiales(a.cara)
+    except Exception:
+        nombres_f = []
     rig_bones, rig_weights = ([], [])
     if not a.sin_morphs:
         rig_bones, rig_weights = F.rig(a.cara)
-    P2 = F.transforma(M[2][0])
-    U2 = np.asarray(M[2][1], float)
-    I2 = np.asarray(M[2][2], np.uint32)
+    # Clasificacion de las mallas de face_high.fmdl por NOMBRE de material (PES 2019-2021):
+    # el orden de mallas cambia entre mods (p.ej. Valderrama: 0 cuello, 2 cabeza, 1/3
+    # eyeline, 4 collar_ao, 5 pestañas, 6 oclusion; Falcao: 4 pestañas, 5 collar_ao).
+    # No se usan indices fijos salvo el respaldo antiguo si el FMDL no expone nombres.
+    mallas = []
+    for k, (P, U, I, mat) in enumerate(M):
+        nm = nombres_f[mat].lower() if 0 <= mat < len(nombres_f) else ""
+        mallas.append(dict(k=k, P=P, U=U, I=I, mat=mat, nm=nm))
+    if nombres_f:
+        pieles = [x for x in mallas if x["P"] is not None and
+                  ("skin" in x["nm"] or "piel" in x["nm"])]
+        pieles.sort(key=lambda x: len(x["I"]), reverse=True)
+        if not pieles:
+            raise SystemExit("no encuentro malla de piel (fox_skin_mat) en %s" % a.cara)
+        cab = pieles[0]                       # cabeza: la malla de piel con mas triangulos
+        cuello = pieles[1] if len(pieles) > 1 else None
+        eyelines = [x for x in mallas if x["P"] is not None and "eyeline" in x["nm"]]
+        pestanas = [x for x in mallas if x["P"] is not None and
+                    ("eyelash" in x["nm"] or "pestana" in x["nm"])]
+        oclusiones = [x for x in mallas if x["P"] is not None and
+                      ("occlusion" in x["nm"] or "oclusion" in x["nm"] or "eyeoccl" in x["nm"])]
+        ignoradas = [x["nm"] for x in mallas if x["P"] is not None and x not in pieles
+                     and x not in eyelines and x not in pestanas and x not in oclusiones]
+        if ignoradas:
+            print("face: se omiten mallas auxiliares: %s" % ", ".join(sorted(set(ignoradas))))
+    else:
+        # Respaldo antiguo por orden de mallas (sin tabla de nombres en el FMDL).
+        cab = mallas[2] if len(mallas) > 2 else mallas[0]
+        cuello = mallas[0] if len(mallas) > 0 else None
+        eyelines = [mallas[i] for i in (1, 3) if i < len(mallas) and mallas[i]["P"] is not None]
+        pestanas = [mallas[5]] if len(mallas) > 5 and mallas[5]["P"] is not None else []
+        oclusiones = [mallas[6]] if len(mallas) > 6 and mallas[6]["P"] is not None else []
+    P2 = F.transforma(cab["P"])
+    U2 = np.asarray(cab["U"], float)
+    I2 = np.asarray(cab["I"], np.uint32)
     chin, crown = float(P2[:, 1].min()), float(P2[:, 1].max())
     s_alinea = (222.0 + 1320.0) / (crown - chin) if crown > chin else 1.0
     sy = s_alinea / 16.0                      # menton/ coronilla PSP: 1542 unidades
     piezas = [["cara", P2, U2, I2, "piel"]]
     pesos_pza = {}
     if not a.sin_morphs and rig_weights:
-        pesos_pza["cara"] = (rig_weights[2], None)          # todos los vertices activos
+        pesos_pza["cara"] = (rig_weights[cab["k"]], None)   # todos los vertices activos
 
-    if not a.sin_cuello:
-        P0 = F.transforma(M[0][0])
-        U0 = np.asarray(M[0][1], float)
-        T0 = np.asarray(M[0][2], np.uint32)
+    if not a.sin_cuello and cuello is not None:
+        P0 = F.transforma(cuello["P"])
+        U0 = np.asarray(cuello["U"], float)
+        T0 = np.asarray(cuello["I"], np.uint32)
         comps = F.componentes(P0, T0)
         print("pieza 0: %d componentes (cuello/pecho + ovalo del ojo), %d tri" % (len(comps), len(T0)))
         piezas.append(["pieza0", P0, U0, T0, "piel"])
@@ -483,7 +521,7 @@ def main():
             mk = np.zeros(len(P0), bool)
             if comps:
                 mk[np.array(min(comps, key=len), int)] = True
-            pesos_pza["pieza0"] = (rig_weights[0], mk)
+            pesos_pza["pieza0"] = (rig_weights[cuello["k"]], mk)
 
     if a.oral and a.oral != "-" and a.oral_png and not a.sin_oral:
         O = F.fmdl(a.oral)
@@ -522,34 +560,45 @@ def main():
                     np.round(info["L"]["center"], 4), np.round(info["R"]["center"], 4)))
 
     if not a.sin_detalles:
-        # eyeline (piezas 1 y 3): linea humeda de los parpados; su material original usa un
-        # cubemap head_wet_cbm que no viene en el mod -> color oscuro delgado.
-        for mi in ((1, 3) if not a.sin_eyeline else ()):
-            if M[mi][0] is not None:
-                piezas.append(["eyeline%d" % mi, F.transforma(M[mi][0]),
-                               np.asarray(M[mi][1], float), np.asarray(M[mi][2], np.uint32),
-                               "eyeline"])
-        # pestañas (pieza 5), superiores e inferiores de cada ojo: usan la textura real
-        # face_eyelash_alp.ftex de dt00 (no se inventa un atlas procedural)
-        if M[5][0] is not None and not a.sin_pestanas:
+        nombres_pest, nombres_eyeline, nombres_ocl = [], [], []
+        # eyeline: linea humeda de los parpados; su material original usa un cubemap
+        # head_wet_cbm que no viene en el mod -> color oscuro delgado. Se incluyen todas
+        # las mallas con material eyeline (normalmente dos, una por ojo).
+        if not a.sin_eyeline:
+            for x in eyelines:
+                nm_p = "eyeline%d" % x["k"]
+                piezas.append([nm_p, F.transforma(x["P"]), np.asarray(x["U"], float),
+                               np.asarray(x["I"], np.uint32), "eyeline"])
+                nombres_eyeline.append(nm_p)
+        # pestañas: usan la textura real face_eyelash_alp.ftex de dt00 (sin atlas procedural)
+        if pestanas and not a.sin_pestanas:
             if not a.pestanas_png:
                 sys.exit("faltan pestañas del modelo: pasa --pestanas-png con "
                          "face_eyelash_alp.ftex de dt00 decodificado (no se usa atlas procedural)")
-            piezas.append(["pestanas", F.transforma(M[5][0]),
-                           np.asarray(M[5][1], float), np.asarray(M[5][2], np.uint32),
-                           "pestanas"])
-        # oclusion del ojo (pieza 6, dos tarjetas): solo con textura eye_occlusion_alp
-        if M[6][0] is not None and a.oclusion and not a.sin_oclusion:
-            piezas.append(["oclusion", F.transforma(M[6][0]),
-                           np.asarray(M[6][1], float), np.asarray(M[6][2], np.uint32),
-                           "oclusion"])
-        elif M[6][0] is not None and not a.sin_oclusion:
-            print("aviso: sin --oclusion no se incluye la pieza 6 (oclusion del ojo)", file=sys.stderr)
-        print("detalles de ojos: eyeline 1/3, pestañas 5%s" % (", oclusion 6" if a.oclusion else ""))
+            for j, x in enumerate(pestanas):
+                nm_p = "pestanas" if len(pestanas) == 1 else "pestanas%d" % j
+                piezas.append([nm_p, F.transforma(x["P"]), np.asarray(x["U"], float),
+                               np.asarray(x["I"], np.uint32), "pestanas"])
+                nombres_pest.append(nm_p)
+        # oclusion del ojo (dos tarjetas): solo con textura eye_occlusion_alp
+        if oclusiones and a.oclusion and not a.sin_oclusion:
+            for j, x in enumerate(oclusiones):
+                nm_p = "oclusion" if len(oclusiones) == 1 else "oclusion%d" % j
+                piezas.append([nm_p, F.transforma(x["P"]), np.asarray(x["U"], float),
+                               np.asarray(x["I"], np.uint32), "oclusion"])
+                nombres_ocl.append(nm_p)
+        elif oclusiones and not a.sin_oclusion:
+            print("aviso: sin --oclusion no se incluye la oclusion del ojo", file=sys.stderr)
+        print("detalles de ojos: eyeline %s, pestañas %s%s" % (
+            ",".join(str(x["k"]) for x in eyelines) or "-",
+            ",".join(str(x["k"]) for x in pestanas) or "-",
+            ", oclusion %s" % ",".join(str(x["k"]) for x in oclusiones) if a.oclusion else ""))
         if not a.sin_morphs and rig_weights:
-            for nm_p, mi_p in (("eyeline1", 1), ("eyeline3", 3), ("pestanas", 5), ("oclusion", 6)):
+            for nm_p, kk in ([(n, eyelines[j]["k"]) for j, n in enumerate(nombres_eyeline)] +
+                             [(n, pestanas[j]["k"]) for j, n in enumerate(nombres_pest)] +
+                             [(n, oclusiones[j]["k"]) for j, n in enumerate(nombres_ocl)]):
                 if any(p[0] == nm_p for p in piezas):
-                    pesos_pza[nm_p] = (rig_weights[mi_p], None)
+                    pesos_pza[nm_p] = (rig_weights[kk], None)
 
     if a.pelo and a.pelo != "-" and not a.sin_pelo:
         H = F.fmdl(a.pelo)
@@ -558,25 +607,31 @@ def main():
         except Exception:
             nombres_h = []
         n_cul = 0
+        # Solo el material de pelo (fox_hair_mat) se dibuja; el cuero cabelludo/shell,
+        # el anillo o choker (goggle/frame/boots/collar/head_shell) y el scalp se omiten.
+        nombres_validos = [nombres_h[mat].lower() for P, _U, _I, mat in H
+                           if P is not None and 0 <= mat < len(nombres_h)]
+        hay_nombre_pelo = any("hair" in n for n in nombres_validos)
         for k, (P, U, I, mat) in enumerate(H):
             if P is None:
                 continue
             nm = nombres_h[mat].lower() if 0 <= mat < len(nombres_h) else ""
-            if "skin" in nm:
-                n_cul += 1             # cuero cabelludo auxiliar de hair_high: se omite
-                continue
-            elif "hair" in nm:
-                tipo = "pelo"          # pelo rizado: atlas del pelo con alpha-test
-            else:
+            if "hair" in nm:
+                tipo = "pelo"          # pelo: atlas del pelo con alpha-test
+            elif ("skin" in nm or "scalp" in nm or "shell" in nm or "head" in nm or
+                  "goggle" in nm or "frame" in nm or "boots" in nm or "collar" in nm):
+                tipo = "collar"
+            elif not nm or not hay_nombre_pelo:
                 tipo = ("piel" if k == 0 else "pelo" if k == 1 else "collar")
-            if "goggle" in nm or "frame" in nm or "boots" in nm:
+            else:
+                print("aviso: material de pelo desconocido omitido: %s" % nm, file=sys.stderr)
                 tipo = "collar"
             if tipo == "collar":
-                n_cul += 1             # anillo/choker del cuello: se elimina, no se importa
+                n_cul += 1             # cuero cabelludo/shell/anillo/choker: no se importa
                 continue
             piezas.append(["hair%d" % k, F.transforma(P), np.asarray(U, float),
                            np.asarray(I, np.uint32), tipo])
-        print("pelo: %d malla(s) de pelo; %d malla(s) (cuero cabelludo/choker) omitidas" % (
+        print("pelo: %d malla(s) de pelo; %d malla(s) (cuero cabelludo/shell/choker) omitidas" % (
             sum(1 for p in piezas if p[4] == "pelo"), n_cul))
 
     body = P6M.read_p6m_file(a.cuerpo) if a.cuerpo else None

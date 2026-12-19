@@ -851,3 +851,20 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   15 morphs, 10 883 680 B; probados los avisos/prompts de dt00, face_diff y eye_sclera, el
   rechazo de carpetas que no son cara PES 2019-2021 y `--sin-prompt`. Solo herramienta:
   no requiere APK nueva.
+
+### Piezas de cara por nombre de material; prueba con Falcao 2012 (19/12/2026)
+
+- `fmdl_cabeza.py` deja de usar indices fijos de malla en `face_high.fmdl`: clasifica piel
+  (`fox_skin_mat`; mayor malla = cabeza, otra = cuello), eyeline, pestañas y oclusion por
+  material, y omite auxiliares (`collar_ao`). En `hair_high.fmdl` conserva `hair` y omite
+  `skin/scalp/shell/head/goggle/frame/boots/collar` y desconocidos. Hacia falta porque
+  Falcao trae 4 = `fox_eyelash_mat`, 5 = `collar_ao` (antes se colaba como pestañas) y
+  `fox_head_shell_mat` en el pelo.
+- `Falcao_2012_for_PES_2021_PC.zip` convertido con el conversor estandar:
+  `pes2021_a_cara.py tmp/falcao2021 --id 3915 --ojos-color 1` (sin `eye_sclera_bsm` ni
+  `oral.fmdl` en el zip: se eligio `dt00` -> `cm_eyes0_def_bsm.ftex` + color `01_brown` y
+  boca comun `mouth.fmdl`). Resultado: 4960 v / 7710 tri / 6 materiales / 6 texturas /
+  15 morphs PASS full; instalado en `/storage/emulated/0/PES6Recomp/assets/faces/3915.p6m`.
+  Valderrama regenerado con el mismo codigo da su pack identico byte a byte en
+  vertices/indices/secciones/texturas/morphs. Solo cambia la herramienta: la APK
+  `1.1.46-beta` ya lo carga.
