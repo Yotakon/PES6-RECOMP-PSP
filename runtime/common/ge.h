@@ -198,6 +198,11 @@ void pes6_ge_hide(uint64_t lo, uint64_t hi);
 typedef struct { float x, y, z; uint32_t rgba; } pes6_ge_pt;
 typedef int (*pes6_ge_overlay_fn)(const float view[12], pes6_ge_pt *out, int max);
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn);
+/* Textured triangles from the overlay callback (weather.c: splashes and breath), one RGBA
+ * texture per call, in the same world/camera space as pes6_ge_pt. Only valid while the overlay
+ * callback runs: the batch is drawn at once, so the caller may reuse its vertex array. */
+typedef struct { float x, y, z, u, v; uint32_t rgba; } pes6_ge_tpt;
+void pes6_ge_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count);
 /* Dynamic shadows (shadows.c): called once per 3D frame after the scene and players have been
  * drawn, before the weather overlay. It may call pes6_ge_emit_shadow() as many times as needed
  * (chunks of world-space triangles, depth-tested against the scene, no depth write). */

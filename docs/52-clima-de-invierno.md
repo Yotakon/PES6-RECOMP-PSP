@@ -149,3 +149,56 @@ salpicaduras 0x18E140/0x18DB60).
     `pow(0.95, age-20+1)` y `(0.95 - pow)/0.050000012 / p[1]`; después suma
     `_DAT_003ac130 = (0.1, 0.0, 0.0, 0.0) * age`. `FUN_00151cf0(max)` es un
     uniforme `[0,max)` con LCG (`DAT_00376a98`).
+
+## Implementación PS2 exacta de salpicaduras y vaho (19/12)
+
+- **Datos embebidos:** `tools/ps2/weather_data.py` genera `runtime/common/weather_ps2_data.h`
+  con los texels PSMT4 de `0x26f2` (32×32, entrada 5445) y su CLUT `0x3cec` del GS de nieve,
+  los texels 64×32 superiores de `0x2b01` (entrada 6940) y su paleta, la tabla de seno
+  `game.ovl 0xcb16c0`, las duraciones de animación `*(0x3e74cc)+0x2fd8` (1555) y el mapa de
+  motions excluidos para el vaho (`0x2b82b0`). En PSP las paletas/alfa de vértice se
+  normalizan de GS (0..128) a 0..255.
+- **Overlay texturado (`ge.c`/`ge.h`, `pes6_ge_overlay_tex`):** triángulos con textura RGBA
+  y UV propios durante el callback de clima, con el mismo world/cámara, `ztest GEQUAL`,
+  `zwrite=0`, blend source-over y muestreo bilineal; el rasterizador software, GL y Vulkan
+  lo consumen con el pipeline existente. El callback reutiliza un buffer de lotes.
+- **Salpicaduras 1:1:** 12 ranuras `0x18E140` (centro `(x,0,z)`, vida 1, dirección
+  normalizada, 6 alturas `clamp(1+dy+dx*hx+dz*hz,0,2)*escala*50`); vida `0.062`
+  (`0x18E080`, `FUN_001cdaa0==0`). `0x18DB60` genera la **tira PRIM 0x73 de 14 vértices**
+  (anillo exterior + interior al 23 %, copia del primer par al final) con UV estáticos
+  `u=((i>>1)&1)*0.5`, `v=(i&1)*0.25`, textura `0x2b01`, color GS RGB `0x78` y alfa
+  `((int)(vida*230)&0xff)` atenuado por `h<100`, dibujada como 12 triángulos.
+  Coordenadas lógicas PS2 -> mundo PSP `(-0.2x, 0.2y, 0.2z)`.
+- **Disparadores 1:1 (`0x99F490`, `0x99FAF0`, `0x99FC30`):** balón con previo guardado
+  (`0x592380`) y actual `0x2871c0` (`cur.y>=-28`, `(int)dx²+(int)dz²!=0`, `cur.y>prev.y`,
+  `dy2=2Δy`, escala `floor(sqrt(Δx²+dy2²+Δz²))/floor(sqrt(2700))`, tope 1.8, curva
+  `0.9*s-(12-dy2)/15`, umbral 0.3, normalización 3D). Pies con paridad global
+  (`uRam00591dc4&1 == i&1`), desplazamiento horizontal entero, flags `anim+0xB`/`obj+3`,
+  `pb=*(anim+4)`, `pb[0]&1` o categoría 0..2 con `frame` en
+  `[2*pb[1],2*pb[2]]` y `0x9b30b0(facing,heading)<9`; progreso `0x207920` (ventana
+  `4800..5200` dentro de `200..9800`), RNG `0x151ea0(100)<0x42`, centro desplazado por
+  `0xbbb990/bbb9c0(facing-0x8000,32)` y dirección `prev-cur` con escala
+  `floor(sqrt(|prev-cur|²))/22` (0.2..1.5). Ramas especiales `anim+0x2d`/`pb[2]` con
+  `0x207d80` y huesos 12/13 (categorías 3/4, 5/10). Posiciones previas por personaje y
+  del balón se guardan al final de cada llamada. En vivo `pes6_chara.pos/facing/heading`
+  coinciden con `0x270530/0x270500/0x2704D0`; falta portar las posiciones de replay de
+  `game.ovl` (`0x9B3FE0/0x9B3FA0/0x9B3FC0`).
+- **Vaho 1:1:** `faces.c` llama a `pes6_weather_model_render(node, inst, mtx)` en cada
+  `model_render` y captura desde `instance+0x1c` las matrices 4x4 de huesos 12/13/16;
+  combina `node*bone16` con `(50,-10,0,1)` para la boca y `node*bone12/13` para los pies
+  (sección crítica seqlock atómica). `0x2b86f0/0x2b8430` recrean el estado por personaje:
+  constantes PS2, 5 vectores `(5-i)/5*M*(5,0,0,0)+uniforme(0.1)`, ángulos `[0,2π)`,
+  `age=time-start`, liberar fuera de `[0,160]`, recomputar boca con `age<20`, capturar
+  `tcap`/interpolar con `pow(0.95, age-20+1)` y sumar `(0.1,0,0,0)*age`. Exclusiones
+  `obj+3`, `obj+0x1ba`, motions del mapa embebido y umbral de proporciones. `0x2b7f40`
+  dibuja 5 billboards por personaje con `textura 0x26f2`/CLUT `0x3cec`, `pow(0.995, age+1)`,
+  `travel=(1-pow)/0.004999995`, alfa `2t`/`80-2t`, tamaño `min(10,0.5*(5+t))`,
+  `ROT={-0.02,0.02,0.01,-0.03,0.02}` y color GS `(128,128,128)` + alfa de vértice. Se
+  activa en invierno (`CFG_SEASON`, temperatura PS2 <=5) en partido.
+- **Pruebas:** `tools/weather_test.c` ampliado con RAM de invitado simulada y captura del
+  overlay texturado: valida tira/UV/colores de salpicadura, balón `0x99FC30`, disparador de
+  pies `0x99F490`, captura de huesos y los 5 puffs/alfas de vaho; `PASS`. También se
+  comprobó `-fsyntax-only` de `ge.c` y `faces.c` con `PES6_HAVE_GL`.
+- **Pendiente:** posiciones de replay de `0x99F490`/`0x99FAF0`; verificación visual en
+  partido/emulador; salpicaduras/huella de gotas no existen en PS2; estadio mojado/nevado
+  fuera de las variantes P6M.

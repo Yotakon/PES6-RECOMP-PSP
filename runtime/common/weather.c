@@ -4,6 +4,7 @@
  * 0x185050, snow at 0x183F10 / 0x1845E0 / 0x184200. Units are the game's, y grows downwards and the
  * pitch is at y = 0. */
 #include "weather.h"
+#include "weather_ps2_data.h"
 
 #include "ge.h"
 #include "stadiums.h"
@@ -126,29 +127,15 @@ int pes6_weather_winter(void) { return psp_read8(CFG_SEASON) != 0; }
 static struct {
     int kind, light;
     uint32_t vblank;
+    float clock;                                 /* fRam003e9d40: frames of match time */
     float drop[DROPS][3], tail[DROPS][3];
     int varying, target, count, ramp, timer;     /* the rain's intensity (0x185670) */
     float flake[FLAKES][3];
     int delay[FLAKES], active;                   /* PS2 0x1845E0: delays and active count */
     float wind[4][3], origin[3];
-    float prev_ball_dy;
-    int ball_have, splash_cool;
-    float pframe[PES6_CHARAS];
-    int pside[PES6_CHARAS], pvalid[PES6_CHARAS];
-    unsigned seed;
-} W = { .seed = 0x2545F491u };
-
-/* Salpicaduras PS2: 12 ranuras (0x18E140 crea, 0x18DB60 dibuja); 6 vertices hexagonales
- * (tabla 0x3975D0 de SLES_543.62). La vida baja 0.0614 por cuadro. */
-#define SPLASH_N 12
-static struct {
-    float x, z, vx, vy, vz, scale, life, h[6];
-} S[SPLASH_N];
-static const float SPLASH_H[6][2] = {
-    { 0.0f, 1.0f }, { -0.866f, 0.5f }, { -0.866f, -0.5f },
-    { 0.0f, -1.0f }, { 0.866f, -0.5f }, { 0.866f, 0.5f },
-};
-#define PS2_TO_WORLD 0.2f   /* logica PS2 -> mundo P6M (docs/78) */
+    unsigned seed;                               /* xorshift of the rain/snow port */
+    uint32_t prng;                               /* LCG de PS2 (FUN_00151cf0/00151ea0) */
+} W = { .seed = 0x2545F491u, .prng = 0x2545F491u };
 
 static float rnd(float n) {
     W.seed ^= W.seed << 13; W.seed ^= W.seed >> 17; W.seed ^= W.seed << 5;
@@ -342,168 +329,644 @@ static void puff(mesh *m, const camera *c, const float *at, float r, uint32_t ce
 }
 
 /* ---- salpicaduras (0x18E140 / 0x18DB60) ----------------------------------- */
-static void splash_spawn(float scale, float x, float z, float dx, float dy, float dz) {
-    const float len = sqrtf(dx * dx + dy * dy + dz * dz);
-    if (!(len > 1e-5f)) return;
-    int w = -1;
-    for (int i = 0; i < SPLASH_N; i++) if (S[i].life <= 0.0f) { w = i; break; }
-    if (w < 0) return;                           /* PS2 no recicla ranuras vivas */
-    dx /= len; dy /= len; dz /= len;
-    S[w].x = x; S[w].z = z; S[w].vx = dx; S[w].vy = dy; S[w].vz = dz;
-    S[w].scale = scale; S[w].life = 1.0f;
-    for (int i = 0; i < 6; i++) {
-        float f = 1.0f + dy + dx * SPLASH_H[i][0] + dz * SPLASH_H[i][1];
-        if (f < 0.0f) f = 0.0f; else if (f > 2.0f) f = 2.0f;
-        S[w].h[i] = f * scale * 50.0f;           /* unidades PS2 (se pasan a mundo al dibujar) */
-    }
+#define SPLASH_N 12
+typedef struct { float x, z, life, dx, dz, h[6]; } splash_slot;
+static splash_slot S[SPLASH_N];
+static const float SPLASH_H[6][2] = {
+    { 0.0f, 1.0f }, { -0.866f, 0.5f }, { -0.866f, -0.5f },
+    { 0.0f, -1.0f }, { 0.866f, -0.5f }, { 0.866f, 0.5f },
+};
+#define PS2_TO_WORLD 0.2f   /* logica PS2 -> mundo P6M (docs/78) */
+
+static uint32_t wx_rand_next(void) {
+    uint32_t s = W.prng;
+    s ^= s << 17;
+    s ^= s >> 15;
+    W.prng = s;
+    return s;
+}
+/* FUN_00151cf0: uniforme [0,max) en float (xorshift + 2^-32). */
+static float wx_randf(float max) {
+    if (max == 0.0f) return 0.0f;
+    const uint32_t s = wx_rand_next();
+    const float f = (float)s * 2.3283064e-10f;
+    const float v = max * f;
+    return v <= max ? v : max;
+}
+/* FUN_00151ea0: entero [0,max) con la misma secuencia. */
+static uint32_t wx_rand_int(uint32_t max) {
+    if (!max) return 0;
+    const uint32_t s = wx_rand_next();
+    const float f = (float)s * 2.3283064365e-10f;
+    int r = (int)((float)max * f);
+    if (r < 0) r = 0;
+    uint32_t u = (uint32_t)r;
+    if (u >= max) u = max - 1;
+    return u;
 }
 
-static void splash_update(int steps) {
-    if (steps <= 0) return;
-    for (int i = 0; i < SPLASH_N; i++) if (S[i].life > 0.0f) {
-        S[i].life -= 0.0614f * (float)steps;
-        if (S[i].life < 0.0f) S[i].life = 0.0f;
-    }
-    if (W.splash_cool > 0) W.splash_cool -= steps;
-    if (W.splash_cool < 0) W.splash_cool = 0;
-}
-
-/* Disparadores adaptados de game.ovl (0x99F8FC pies, 0x99FE10 balon). El balon usa la
- * escala exacta de 0x99FE10; los pies disparan al cerrar el ciclo de carrera con el pie
- * apoyado y la velocidad de la ficha, con el mismo 0x186470 -> 0x18E140. */
-static void splash_triggers(int steps) {
-    const uint32_t scene = pes6_scene();
-    if (scene != PES6_SCENE_MATCH || !pes6_game_ovl_loaded() || psp_read8(PES6_PAUSED)) {
-        W.ball_have = 0;
-        for (int i = 0; i < PES6_CHARAS; i++) W.pvalid[i] = 0;
+static void wx_norm3(float out[3], const float in[3]) {
+    if (in[0] == 0.0f && in[1] == 0.0f && in[2] == 0.0f) {
+        out[0] = out[1] = out[2] = 0.0f;
         return;
     }
-    const float kstep = 1.0f / (pes6_step_30() > 0.01f ? pes6_step_30() : 1.0f);
-
-    /* Balon: solo con el centro pegado al cesped. La escala y la direccion son las de
-     * 0x99FE10 (desplazamiento por paso de 30 Hz normalizado a [0.3,1.8]). */
-    const pes6_ball *b = pes6_ball_obj();
-    if (b) {
-        const float cx = b->pos.x, cy = b->pos.y, cz = b->pos.z;
-        const float px = b->prev_pos.x, py = b->prev_pos.y, pz = b->prev_pos.z;
-        if (isfinite(cx) && isfinite(cy) && isfinite(cz) && isfinite(px) && isfinite(py) && isfinite(pz) &&
-            fabsf(cx) < 16000.0f && fabsf(cz) < 10000.0f && cy > -1600.0f && cy < 200.0f) {
-            const float dx = (cx - px) * kstep, dy = (cy - py) * kstep, dz = (cz - pz) * kstep;
-            const float dy2 = 2.0f * dy;
-            float sc = sqrtf(dx * dx + dy2 * dy2 + dz * dz) / 51.0f;
-            if (sc >= 1.8f || dy2 >= 36.0f) sc = 1.8f;
-            if (dy2 < 12.0f) sc = 0.9f * sc - (12.0f - dy2) / 15.0f;
-            const int bounce = W.ball_have && W.prev_ball_dy > 1.0f && dy < -1.0f && cy > -70.0f;
-            if (bounce) {
-                if (sc < 0.3f) sc = 0.3f; else if (sc > 1.5f) sc = 1.5f;
-                if (W.splash_cool <= 0) {
-                    splash_spawn(sc, -PS2_TO_WORLD * cx, PS2_TO_WORLD * cz, -dx, -dy, dz);
-                    W.splash_cool = 3;
-                }
-            } else if (W.splash_cool <= 0 && cy > -44.0f && cy < 80.0f &&
-                       (dx * dx + dz * dz) > 0.0f && sc >= 0.3f) {
-                splash_spawn(sc, -PS2_TO_WORLD * cx, PS2_TO_WORLD * cz, -dx, -dy, dz);
-                W.splash_cool = 3;
-            }
-            W.prev_ball_dy = dy;
-            W.ball_have = 1;
-        } else {
-            W.ball_have = 0;
-        }
-    } else {
-        W.ball_have = 0;
-    }
-
-    /* Pies: al completar el ciclo de animacion (frame vuelve al inicio) con el jugador
-     * en el cesped y corriendo; alterna pie izquierdo/derecho. */
-    for (int i = 1; i < PES6_CHARAS; i++) {
-        const pes6_chara *c = pes6_chara_at(i);
-        if (!c || !c->anim || !psp_read32(c->anim) || c->pos.y > 60.0f || c->pos.y < -100.0f) {
-            W.pvalid[i] = 0;
-            continue;
-        }
-        const pes6_chara_anim *an = PES6_VIEW(pes6_chara_anim, c->anim);
-        if (!an) { W.pvalid[i] = 0; continue; }
-        const float sp = sqrtf(c->vel.x * c->vel.x + c->vel.z * c->vel.z) * kstep;
-        const float fr = an->frame;
-        if (!isfinite(fr) || !isfinite(sp)) { W.pvalid[i] = 0; continue; }
-        if (W.pvalid[i] && sp > 8.0f && fr + 5.0f < W.pframe[i]) {
-            const uint32_t node = pes6_chara_render_node(i);
-            const float *m = node ? (const float *)psp_mem_ptr(node + PES6_NODE_MATRIX, 0x40) : NULL;
-            float x, z;
-            if (m && isfinite(m[12]) && isfinite(m[14])) { x = m[12]; z = m[14]; }
-            else { x = -PS2_TO_WORLD * c->pos.x; z = PS2_TO_WORLD * c->pos.z; }
-            const float ang = (float)c->heading * (6.28318530718f / 65536.0f);
-            const float side = W.pside[i] ? 2.4f : -2.4f;
-            W.pside[i] ^= 1;
-            float sc = 0.25f + sp / 72.0f;
-            if (sc < 0.2f) sc = 0.2f; else if (sc > 1.5f) sc = 1.5f;
-            const float vx = -c->vel.x, vz = c->vel.z;
-            splash_spawn(sc, x - sinf(ang) * side, z + cosf(ang) * side, vx, 0.0f, vz);
-        }
-        W.pframe[i] = fr;
-        W.pvalid[i] = 1;
-    }
-    (void)steps;
+    const float l2 = in[2] * in[2] + in[0] * in[0] + in[1] * in[1];
+    const float len = sqrtf(l2);
+    if (len == 0.0f) { out[0] = out[1] = out[2] = 0.0f; return; }
+    const float inv = 1.0f / len;
+    out[0] = in[0] * inv; out[1] = in[1] * inv; out[2] = in[2] * inv;
 }
 
-static void splash_draw(mesh *m) {
+/* Escala de 0x99F490: floor(|d|) / floor(sqrt(512)), tope 1.5 y minimo 0.2. */
+static float wx_dir_scale(const float d[3]) {
+    const int len = (int)sqrtf(d[2] * d[2] + d[0] * d[0] + d[1] * d[1]);
+    const int den = (int)sqrtf(512.0f);
+    const float ratio = (float)len / (float)den;
+    float s = ratio < 1.5f ? ratio : 1.5f;
+    if (!(0.2f < s)) s = 0.2f;
+    return s;
+}
+
+/* 0x18E140: crea la primera ranura libre. Centro y direccion ya normalizada, en
+ * coordenadas logicas PS2 (x, y=0, z). */
+static void splash_spawn(float scale, const float center[3], const float dir[3]) {
+    int w = -1;
+    for (int i = 0; i < SPLASH_N; i++) if (S[i].life <= 0.0f) { w = i; break; }
+    if (w < 0) return;
+    S[w].x = center[0];
+    S[w].z = center[2];
+    S[w].life = 1.0f;
+    S[w].dx = dir[0];
+    S[w].dz = dir[2];
+    for (int i = 0; i < 6; i++) {
+        float f = 1.0f + dir[1] + dir[0] * SPLASH_H[i][0] + dir[2] * SPLASH_H[i][1];
+        if (f < 0.0f) f = 0.0f; else if (f > 2.0f) f = 2.0f;
+        S[w].h[i] = f * scale * 50.0f;
+    }
+}
+
+/* 0x18E080: la vida baja 0.062 por paso (FUN_001cdaa0==0). */
+static void splash_update(int steps) {
+    if (steps <= 0) return;
+    for (int s = 0; s < steps; s++)
+        for (int i = 0; i < SPLASH_N; i++) S[i].life -= 0.062f;
+}
+
+/* 0x99FC30: salpicadura del balon. prev/cur en coordenadas logicas PS2. */
+static void splash_ball(const float prev[3], const float cur_in[3]) {
+    float cur[3] = { cur_in[0], cur_in[1], cur_in[2] };
+    if (cur[1] < -28.0f) return;
+    const float dx = cur[0] - prev[0], dz = cur[2] - prev[2];
+    const int idx = (int)dx, idz = (int)dz;
+    if (idx * idx + idz * idz == 0) return;
+    if (!(cur[1] - prev[1] > 0.0f)) return;
+    const float dy2 = 2.0f * (cur[1] - prev[1]);
+    const int den = (int)sqrtf(2700.0f);
+    const int num = (int)sqrtf(dz * dz + dx * dx + dy2 * dy2);
+    float sc = (float)num / (float)den;
+    if (sc >= 1.8f || dy2 >= 36.0f) sc = 1.8f;
+    if (dy2 < 12.0f) sc = (sc * 90.0f) / 100.0f - (12.0f - dy2) / 15.0f;
+    if (sc < 0.3f) return;
+    const float d[3] = { dx, dy2, dz };
+    float unit[3];
+    wx_norm3(unit, d);
+    const float center[3] = { cur[0], 0.0f, cur[2] };
+    splash_spawn(sc, center, unit);
+}
+
+/* Tabla de seno de game.ovl 0xcb16c0 (FUN_00bbb990/bbb9c0). */
+static int wx_trig990(uint32_t a, int n) {
+    const uint32_t idx = ((((a & 0xffffu) - 0x4000u) & 0xffffu) >> 7);
+    return (n * (int)WX_TRIG[idx & 511u]) >> 12;
+}
+static int wx_trig9c0(uint32_t a, int n) {
+    const uint32_t idx = ((a & 0xffffu) >> 7);
+    return (n * (int)WX_TRIG[idx & 511u]) >> 12;
+}
+/* 0x9b30b0: diferencia angular absoluta en unidades de 1/128 de vuelta. */
+static uint32_t wx_angle_diff(uint16_t a, uint16_t b) {
+    uint32_t d = (((uint32_t)b & 0xffffu) - ((uint32_t)a & 0xffffu) + 0x10000u) & 0xffffu;
+    if (d < 0x8001u) return d >> 8;
+    int32_t e = -(int32_t)d + 0x10000;
+    if (e < 0) e = -(int32_t)d + 0x100ff;
+    return ((uint32_t)e >> 8) & 0xffffu;
+}
+
+static float wx_rdf(uint32_t addr) {
+    float v = 0.0f;
+    const void *p = psp_mem_ptr(addr, 4);
+    if (p) memcpy(&v, p, 4);
+    return v;
+}
+
+/* 0x207920: progreso 0..10000 dentro del tramo pb[1]..pb[2] del motion. */
+static uint16_t wx_anim_progress(uint32_t anim, uint32_t pb) {
+    const uint16_t motion = psp_read16(anim + 0x30);
+    const int frame = (int)wx_rdf(anim + 0x38);
+    const int start = (int)psp_read8(pb + 1) << 1;
+    if (frame > start) {
+        const int pb2 = psp_read8(pb + 2);
+        int fallback_end = (motion < 1555u) ? (int)WX_MOTION_FRAMES[motion] : 0;
+        const int end = pb2 ? (pb2 << 1) : fallback_end;
+        if (end == 0 || frame < end) {
+            const int dur = pb2 ? (pb2 - (int)psp_read8(pb + 1)) * 2
+                                : fallback_end - start;
+            if (dur != 0) return (uint16_t)(((frame - start) * 10000) / dur);
+            return 0;
+        }
+        return 10000;
+    }
+    return 0;
+}
+
+/* 0x207d80: comprueba que el frame actual esta en la ventana de 2*pb[2]. */
+static int wx_anim_207d80(uint32_t anim, int param) {
+    if (psp_read16(anim + 0x30) == 0) return 0;
+    const uint8_t c4c = psp_read8(anim + 0x4c), c4d = psp_read8(anim + 0x4d), c51 = psp_read8(anim + 0x51);
+    if (!((c4c == 0 || c4d != 0) && (c51 == 0 || c4d != 0))) return 0;
+    const float half = wx_rdf(anim + 0x28) * 0.5f;
+    const float diff = wx_rdf(anim + 0x38) - (float)param;
+    return !(half <= diff || diff < -half);
+}
+
+/* Estado previo de 0x99F490: posiciones por personaje (0x59238c) y del balon (0x592380). */
+static struct {
+    int started;
+    uint32_t parity;                             /* uRam00591dc4 & 1 */
+    float pa_prev[PES6_CHARAS][3];
+    int pa_valid[PES6_CHARAS];
+    float ball_prev[3];
+    int ball_valid;
+} P;
+
+static int wx_chara_pos(int i, float out[3]) {
+    const pes6_chara *c = pes6_chara_at(i);
+    if (!c || !isfinite(c->pos.x) || !isfinite(c->pos.y) || !isfinite(c->pos.z)) return 0;
+    out[0] = c->pos.x; out[1] = c->pos.y; out[2] = c->pos.z;
+    return 1;
+}
+static int wx_ball_pos(float out[3]) {
+    const pes6_ball *b = pes6_ball_obj();
+    if (!b || !isfinite(b->pos.x) || !isfinite(b->pos.y) || !isfinite(b->pos.z)) return 0;
+    out[0] = b->pos.x; out[1] = b->pos.y; out[2] = b->pos.z;
+    return 1;
+}
+
+/* ---- captura de la pose del modelo (model_render, hilo del juego) --------- */
+typedef struct {
+    unsigned mask;                               /* 1 = matriz boca (bone 16), 2 = pie 12, 4 = pie 13 */
+    float M[16];                                 /* node * bone16, columnas */
+    float mouth[4];                              /* M * (50,-10,0,1) */
+    float foot[2][3];                            /* huesos 12/13 en mundo PSP */
+} wx_pose;
+static wx_pose VC[PES6_CHARAS];
+static _Atomic uint32_t g_cap_seq[PES6_CHARAS];
+
+static void mat4_mul_col(float out[16], const float A[16], const float B[16]) {
+    for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++) {
+            float sum = 0.0f;
+            for (int k = 0; k < 4; k++) sum += A[k * 4 + r] * B[c * 4 + k];
+            out[c * 4 + r] = sum;
+        }
+}
+static void mat4_vec4(float out[4], const float M[16], const float v[4]) {
+    for (int r = 0; r < 4; r++) {
+        float sum = 0.0f;
+        for (int c = 0; c < 4; c++) sum += M[c * 4 + r] * v[c];
+        out[r] = sum;
+    }
+}
+static void wx_pose_store(int i, const float node[16], const float *b12, const float *b13, const float *b16) {
+    float M[16]; memset(M, 0, sizeof M);
+    wx_pose np; memset(&np, 0, sizeof np);
+    if (b16) {
+        float v[4] = { 50.0f, -10.0f, 0.0f, 1.0f };
+        mat4_mul_col(M, node, b16);
+        mat4_vec4(np.mouth, M, v);
+        memcpy(np.M, M, sizeof M);
+        np.mask |= 1u;
+    }
+    if (b12 || b13) {
+        float T[16];
+        if (b12) { mat4_mul_col(T, node, b12); memcpy(np.foot[0], &T[12], 3 * sizeof(float)); np.mask |= 2u; }
+        if (b13) { mat4_mul_col(T, node, b13); memcpy(np.foot[1], &T[12], 3 * sizeof(float)); np.mask |= 4u; }
+    }
+    if (!np.mask) return;
+    uint32_t s = atomic_load_explicit(&g_cap_seq[i], memory_order_relaxed);
+    atomic_store_explicit(&g_cap_seq[i], s + 1u, memory_order_release);
+    VC[i] = np;
+    atomic_store_explicit(&g_cap_seq[i], s + 2u, memory_order_release);
+}
+static void wx_pose_read(int i, wx_pose *out) {
+    for (int tries = 0; tries < 4; tries++) {
+        const uint32_t s = atomic_load_explicit(&g_cap_seq[i], memory_order_acquire);
+        if (s & 1u) continue;
+        *out = VC[i];
+        atomic_thread_fence(memory_order_acquire);
+        if (atomic_load_explicit(&g_cap_seq[i], memory_order_acquire) == s) return;
+    }
+    *out = VC[i];
+}
+
+/* model_render(model, instance, node+0x50): guarda la pose de huesos 12/13/16 del
+ * personaje dueno del nodo. La instancia lleva en +0x1c el array de huesos 4x4. */
+void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix) {
+    if (!instance || !matrix) return;
+    if (pes6_scene() != PES6_SCENE_MATCH) return;
+    int idx = -1;
+    for (int i = 0; i < PES6_CHARAS; i++)
+        if (pes6_chara_render_node(i) == node) { idx = i; break; }
+    if (idx < 0) return;
+    const float *nm = (const float *)psp_mem_ptr(matrix, 64);
+    if (!nm) return;
+    const uint32_t mats = psp_read32(instance + 0x1c);
+    if (!mats) return;
+    const float *b12 = (const float *)psp_mem_ptr(mats + 12u * 64u, 64);
+    const float *b13 = (const float *)psp_mem_ptr(mats + 13u * 64u, 64);
+    const float *b16 = (const float *)psp_mem_ptr(mats + 16u * 64u, 64);
+    wx_pose_store(idx, nm, b12, b13, b16);
+}
+
+/* 0x99F490: disparadores de pies y balon en vivo. */
+static void splash_triggers(int steps) {
+    (void)steps;
+    const uint32_t scene = pes6_scene();
+    if (scene != PES6_SCENE_MATCH || !pes6_game_ovl_loaded() || psp_read8(PES6_PAUSED)) {
+        P.started = 0;
+        P.ball_valid = 0;
+        for (int i = 0; i < PES6_CHARAS; i++) P.pa_valid[i] = 0;
+        return;
+    }
+    if (!P.started) {
+        for (int i = 0; i < PES6_CHARAS; i++)
+            P.pa_valid[i] = wx_chara_pos(i, P.pa_prev[i]);
+        P.ball_valid = wx_ball_pos(P.ball_prev);
+        P.started = 1;
+        P.parity ^= 1u;
+        return;
+    }
+    const uint32_t parity = P.parity & 1u;
+
+    /* 0x99FAF0: 0x2871c0(&cur live) y 0x592380 (previo) -> 0x99fc30(prev, cur). */
+    float cur_ball[3];
+    const int have_ball = wx_ball_pos(cur_ball);
+    if (have_ball) {
+        if (P.ball_valid) splash_ball(P.ball_prev, cur_ball);
+        memcpy(P.ball_prev, cur_ball, sizeof P.ball_prev);
+        P.ball_valid = 1;
+    } else {
+        P.ball_valid = 0;
+    }
+
+    for (int i = 0; i < PES6_CHARAS; i++) {
+        const pes6_chara *c = pes6_chara_at(i);
+        if (!c || !c->anim) continue;
+        const uint32_t anim = c->anim;
+        const uint32_t obj = psp_read32(anim);
+        if (!obj) continue;
+        if (psp_read8(anim + 0xb) == 0) continue;
+        if (psp_read8(obj + 3) == 1) continue;
+        const float cur[3] = { c->pos.x, c->pos.y, c->pos.z };
+        if (!(cur[1] >= 0.0f)) continue;
+        if ((parity) != ((uint32_t)i & 1u)) continue;
+        if (!P.pa_valid[i]) continue;
+        const float prev[3] = { P.pa_prev[i][0], P.pa_prev[i][1], P.pa_prev[i][2] };
+        const int dix = (int)(cur[0] - prev[0]);
+        const int diz = (int)(cur[2] - prev[2]);
+        if ((uint32_t)(dix * dix + diz * diz) == 0) continue;
+        const uint32_t pb = psp_read32(anim + 4);
+        if (!pb) continue;
+        int bVar4 = 0;
+        if (psp_read8(pb) & 1u) {
+            bVar4 = 1;
+        } else {
+            const unsigned cat = (unsigned)psp_read8(pb + 0xd) >> 1;
+            if (cat <= 2) {
+                const float frame = wx_rdf(anim + 0x38);
+                const int pb1 = (int)psp_read8(pb + 1), pb2 = (int)psp_read8(pb + 2);
+                if (frame >= (float)(pb1 << 1) && frame <= (float)(pb2 << 1) &&
+                    wx_angle_diff(c->facing, c->heading) < 9u)
+                    bVar4 = 1;
+            }
+        }
+        if (bVar4) {
+            const int prog = (int)wx_anim_progress(anim, pb);
+            int allowed = 1;
+            if (prog < 0x2648 && 200 < prog)
+                allowed = (prog > 0x12bf && prog < 0x1451);
+            if (!allowed) continue;
+            if (wx_rand_int(100u) < 0x42u) {
+                const uint32_t a = (uint32_t)c->facing - 0x8000u;
+                const float center[3] = {
+                    cur[0] + (float)wx_trig990(a, 32), 0.0f,
+                    cur[2] + (float)wx_trig9c0(a, 32)
+                };
+                const float dir[3] = { prev[0] - cur[0], prev[1] - cur[1], prev[2] - cur[2] };
+                float unit[3]; wx_norm3(unit, dir);
+                splash_spawn(wx_dir_scale(dir), center, unit);
+            }
+        } else {
+            const int pb2 = (int)psp_read8(pb + 2);
+            if (pb2) {
+                const unsigned cat = (unsigned)psp_read8(pb + 0xd) >> 1;
+                if (cat == 3 || cat == 4) {
+                    if (wx_anim_207d80(anim, pb2 << 1)) {
+                        const int bi = psp_read8(anim + 0x2d) == 0 ? 0 : 1;
+                        wx_pose cap; wx_pose_read(i, &cap);
+                        if (cap.mask & (bi ? 4u : 2u)) {
+                            const float center[3] = { -5.0f * cap.foot[bi][0], 0.0f, 5.0f * cap.foot[bi][2] };
+                            const float dir[3] = { 0.0f, 16.0f, 0.0f };
+                            float unit[3]; wx_norm3(unit, dir);
+                            splash_spawn(wx_dir_scale(dir), center, unit);
+                        }
+                    }
+                } else if (cat == 10 || cat == 5) {
+                    if (wx_anim_207d80(anim, pb2 << 1)) {
+                        const float center[3] = { cur[0], 0.0f, cur[2] };
+                        const float dir[3] = { prev[0] - cur[0], prev[1] - cur[1], prev[2] - cur[2] };
+                        float unit[3]; wx_norm3(unit, dir);
+                        splash_spawn(wx_dir_scale(dir), center, unit);
+                    }
+                }
+            }
+        }
+    }
+
+    /* final de 0x99F490: guarda las posiciones actuales para el cuadro siguiente. */
+    for (int i = 0; i < PES6_CHARAS; i++)
+        P.pa_valid[i] = wx_chara_pos(i, P.pa_prev[i]);
+    if (have_ball) { memcpy(P.ball_prev, cur_ball, sizeof P.ball_prev); P.ball_valid = 1; }
+    P.parity ^= 1u;
+}
+
+/* ---- vaho (0x2b82b0 / 0x2b8430 / 0x2b86f0 / 0x2b7f40) ------------------- */
+static struct {
+    int active;
+    float start;                                 /* p[0] */
+    float tcap;                                  /* p[1] */
+    float initial[4];                            /* p[4]  (byte 0x10) */
+    float capture[4];                            /* p[8]  (byte 0x20) */
+    float last[4];                               /* p[0xc] (byte 0x30) */
+    float cur[4];                                /* p[0x10] (byte 0x40) */
+    float vel[5][4];                             /* p[0x14 + 4i] (byte 0x50) */
+    float ang[5];                                /* p[0x28 + i] (byte 0xA0) */
+} V[PES6_CHARAS];
+static const float VAHO_ROT[5] = { -0.02f, 0.02f, 0.01f, -0.03f, 0.02f };
+
+static int wx_vaho_excluded(uint32_t anim, uint32_t obj, uint32_t node, uint16_t motion) {
+    (void)anim;
+    if (psp_read8(obj + 3) != 0) return 1;
+    if (psp_read8(obj + 0x1ba) != 0) return 1;
+    if (motion >= 1555u) return 1;
+    if ((WX_MOTION_NO_BREATH[motion >> 3] >> (motion & 7)) & 1u) return 1;
+    const uint32_t a = psp_read32(node + 0x18);
+    if (a) {
+        const uint32_t b = psp_read32(a + 8);
+        if (b) {
+            const uint32_t cp = psp_read32(b + 0x18);
+            const float *f = cp ? (const float *)psp_mem_ptr(cp, 16) : NULL;
+            if (f && f[0] < 0.15f && f[2] < 0.55f && f[3] < 0.59f) return 1;
+        }
+    }
+    return 0;
+}
+
+/* 0x2b82b0 + 0x2b8430: crea/actualiza el estado de vaho de cada personaje. */
+static void wx_vaho_update(float now) {
+    for (int i = 0; i < PES6_CHARAS; i++) {
+        const pes6_chara *c = pes6_chara_at(i);
+        if (!c || !c->anim) continue;
+        const uint32_t anim = c->anim;
+        const uint32_t obj = psp_read32(anim);
+        if (!obj) continue;
+        if (psp_read8(anim + 0xb) == 0) continue;
+        if (psp_read8(obj + 1) != 2) continue;
+        const uint32_t node = psp_read32(obj + 0x10);
+        if (!node || psp_read32(node + 0x18) == 0) continue;
+        wx_pose cap; wx_pose_read(i, &cap);
+        if (V[i].active) {
+            const float age = now - V[i].start;
+            if (age < 0.0f || age > 160.0f) { V[i].active = 0; continue; }
+            if (age < 20.0f) {
+                if (cap.mask & 1u) {
+                    for (int k = 0; k < 4; k++) V[i].cur[k] = V[i].last[k] = cap.mouth[k];
+                }
+            } else {
+                if (age < V[i].tcap) {
+                    if (cap.mask & 1u) {
+                        for (int k = 0; k < 4; k++) V[i].capture[k] = cap.mouth[k];
+                        V[i].tcap = age;
+                    }
+                }
+                const float pw = powf(0.95f, (age - 20.0f) + 1.0f);
+                const float kf = ((0.95f - pw) / 0.050000012f) / V[i].tcap;
+                for (int k = 0; k < 4; k++)
+                    V[i].cur[k] = V[i].last[k] + (V[i].capture[k] - V[i].initial[k]) * kf;
+            }
+            V[i].cur[0] += 0.1f * age;
+        } else {
+            if (wx_vaho_excluded(anim, obj, node, psp_read16(anim + 0x30))) continue;
+            if (!(cap.mask & 1u)) continue;
+            V[i].start = now;
+            V[i].tcap = 100.0f;
+            for (int k = 0; k < 4; k++)
+                V[i].initial[k] = V[i].capture[k] = V[i].last[k] = V[i].cur[k] = cap.mouth[k];
+            const float v5[4] = { 5.0f, 0.0f, 0.0f, 0.0f };
+            float base[4];
+            mat4_vec4(base, cap.M, v5);
+            for (int k = 0; k < 5; k++) {
+                const float f = (float)(5 - k) / 5.0f;
+                for (int j = 0; j < 3; j++)
+                    V[i].vel[k][j] = base[j] * f + wx_randf(0.1f);
+                V[i].vel[k][3] = base[3] * f;
+                V[i].ang[k] = wx_randf(6.28318548f);
+            }
+            V[i].active = 1;
+        }
+    }
+}
+
+/* ---- dibujo texturado (salpicaduras y vaho) ------------------------------ */
+#define WX_TEX26_W 32
+#define WX_TEX26_H 32
+#define WX_TEX2B_W 64
+#define WX_TEX2B_H 32
+#define WX_BATCH 144
+static uint32_t g_wx_tex26[WX_TEX26_W * WX_TEX26_H];
+static uint32_t g_wx_tex2b[WX_TEX2B_W * WX_TEX2B_H];
+static int g_wx_tex_ok;
+static pes6_ge_tpt g_wx_buf[WX_BATCH];
+static int g_wx_n;
+static const uint32_t *g_wx_px;
+static int g_wx_w, g_wx_h;
+
+static uint8_t wx_texel4(const uint8_t *idx, uint32_t i) {
+    const uint8_t b = idx[i >> 1];
+    return (uint8_t)((i & 1u) ? (b >> 4) : (b & 15u));
+}
+static void wx_tex_init(void) {
+    if (g_wx_tex_ok) return;
+    g_wx_tex_ok = 1;
+    for (uint32_t i = 0; i < WX_TEX26_W * WX_TEX26_H; i++)
+        g_wx_tex26[i] = WX_TEX_26F2_PAL[wx_texel4(WX_TEX_26F2_IDX, i)];
+    for (uint32_t i = 0; i < WX_TEX2B_W * WX_TEX2B_H; i++)
+        g_wx_tex2b[i] = WX_TEX_2B01_PAL[wx_texel4(WX_TEX_2B01_IDX, i)];
+}
+static void wx_buf_begin(const uint32_t *px, int w, int h) {
+    g_wx_px = px; g_wx_w = w; g_wx_h = h; g_wx_n = 0;
+}
+static void wx_buf_flush(void) {
+    if (g_wx_n >= 3) pes6_ge_overlay_tex(g_wx_px, g_wx_w, g_wx_h, g_wx_buf, g_wx_n);
+    g_wx_n = 0;
+}
+static void wx_buf_tri(const pes6_ge_tpt *a, const pes6_ge_tpt *b, const pes6_ge_tpt *c) {
+    if (g_wx_n + 3 > WX_BATCH) wx_buf_flush();
+    g_wx_buf[g_wx_n++] = *a;
+    g_wx_buf[g_wx_n++] = *b;
+    g_wx_buf[g_wx_n++] = *c;
+}
+
+/* Color de vertice PS2 (componentes GS 0..128 y alfa de byte crudo) a 0xAABBGGRR del
+ * overlay PSP: el GS escala por 128, el rasterizador FPGA/PSP por 255. */
+static uint32_t wx_ps2_color(unsigned gs_rgb, unsigned alpha_byte) {
+    const unsigned c = gs_rgb > 128u ? 128u : gs_rgb;
+    const unsigned psp_c = c >= 128u ? 255u : c * 2u;
+    const unsigned gs_a = (alpha_byte == 0xffu) ? 0x80u : (alpha_byte >> 1);
+    const unsigned psp_a = gs_a >= 128u ? 255u : gs_a * 2u;
+    return (psp_a << 24) | (psp_c << 16) | (psp_c << 8) | psp_c;
+}
+
+/* 0x18DB60 / 0x1D01C0: tira de 14 vertices (anillo exterior + interior, copia del
+ * primer par al final), textura 0x2B01, UV estaticos y colores por altura. */
+static void splash_draw(void) {
+    wx_tex_init();
+    wx_buf_begin(g_wx_tex2b, WX_TEX2B_W, WX_TEX2B_H);
     for (int i = 0; i < SPLASH_N; i++) {
+        if (!(S[i].life > 0.0f)) continue;
         const float life = S[i].life;
-        if (life <= 0.0f) continue;
         const float grow = (1.4f - life * life) * 1.7f;
-        float ring[6][3];
-        uint32_t col[6];
-        const unsigned base_a = (unsigned)(life * 230.0f);
+        const int fVar7 = (int)(life * 230.0f);
+        pes6_ge_tpt v[14];
+        memset(v, 0, sizeof v);
         for (int k = 0; k < 6; k++) {
             const float h = S[i].h[k];
-            ring[k][0] = S[i].x + grow * (S[i].vx + SPLASH_H[k][0]) * 100.0f * PS2_TO_WORLD;
-            ring[k][1] = -h * life * PS2_TO_WORLD;
-            ring[k][2] = S[i].z + grow * (S[i].vz + SPLASH_H[k][1]) * 100.0f * PS2_TO_WORLD;
-            unsigned a = h < 100.0f ? (unsigned)((float)base_a * h / 100.0f) : base_a;
-            if (a > 255u) a = 255u;
-            col[k] = (a << 24) | 0x00F0F0F0u;
+            const float ox = grow * (S[i].dx + SPLASH_H[k][0]) * 100.0f + S[i].x;
+            const float oz = grow * (S[i].dz + SPLASH_H[k][1]) * 100.0f + S[i].z;
+            const float oy = -h * life;
+            const float raw = (float)(fVar7 & 0xff) * h;
+            const int ai = h < 100.0f ? (int)(raw / 100.0f) : fVar7;
+            const uint8_t ab = (uint8_t)(ai & 0xff);
+            const uint32_t col = wx_ps2_color(0x78u, ab);
+            const float ix = grow * 0.23f * SPLASH_H[k][0] * 100.0f + S[i].x;
+            const float iz = grow * 0.23f * SPLASH_H[k][1] * 100.0f + S[i].z;
+            const int vi_o = k * 2, vi_i = k * 2 + 1;
+            v[vi_o].x = -PS2_TO_WORLD * ox; v[vi_o].y = PS2_TO_WORLD * oy; v[vi_o].z = PS2_TO_WORLD * oz;
+            v[vi_o].u = (float)((vi_o >> 1) & 1); v[vi_o].v = (float)(vi_o & 1); v[vi_o].rgba = col;
+            v[vi_i].x = -PS2_TO_WORLD * ix; v[vi_i].y = 0.0f; v[vi_i].z = PS2_TO_WORLD * iz;
+            v[vi_i].u = (float)((vi_i >> 1) & 1); v[vi_i].v = (float)(vi_i & 1); v[vi_i].rgba = col;
         }
-        const float ctr[3] = { S[i].x, 0.0f, S[i].z };
-        unsigned ca = base_a > 255u ? 255u : base_a;
-        const uint32_t cc = (ca << 24) | 0x00F0F0F0u;
-        for (int k = 0; k < 6; k++) tri(m, ctr, cc, ring[k], col[k], ring[(k + 1) % 6], col[(k + 1) % 6]);
+        v[12] = v[0]; v[13] = v[1];
+        for (int t = 0; t < 12; t++) wx_buf_tri(&v[t], &v[t + 1], &v[t + 2]);
     }
+    wx_buf_flush();
+}
+
+/* 0x2B7F40 / 0x1D3650: 5 quads billboard por personaje, textura 0x26F2 en la CLUT
+ * 0x3CEC del GS de nieve, tamano/angulo/alfa de la edad y ROT de 0x3AC1B0. */
+static void vaho_draw(const float view[12]) {
+    wx_tex_init();
+    wx_buf_begin(g_wx_tex26, WX_TEX26_W, WX_TEX26_H);
+    const float rx[3] = { view[0], view[3], view[6] };
+    const float ry[3] = { view[1], view[4], view[7] };   /* eje Y de vista (hacia abajo) */
+    for (int i = 0; i < PES6_CHARAS; i++) {
+        if (!V[i].active) continue;
+        const pes6_chara *c = pes6_chara_at(i);
+        if (!c || !c->anim) continue;
+        const uint32_t anim = c->anim;
+        const uint32_t obj = psp_read32(anim);
+        if (!obj) continue;
+        if (psp_read8(anim + 0xb) == 0) continue;
+        if (psp_read8(obj + 1) != 2) continue;
+        if (psp_read8(obj + 3) != 0) continue;
+        const float age = W.clock - V[i].start;
+        const float pw = powf(0.995f, age + 1.0f);
+        const float travel = (1.0f - pw) / 0.004999995f;
+        for (int k = 0; k < 5; k++) {
+            const float t = age - 5.0f * (float)k;
+            const float af = (t < 20.0f) ? (2.0f * t) : (80.0f - 2.0f * t);
+            if (af < 0.0f) continue;
+            const float size = (0.5f * (5.0f + t) <= 10.0f) ? 0.5f * (5.0f + t) : 10.0f;
+            if (size < 0.0f) continue;
+            const uint8_t ab = (uint8_t)((int)af & 0xff);
+            const uint32_t col = wx_ps2_color(0x80u, ab);
+            const float pos[3] = {
+                V[i].cur[0] + V[i].vel[k][0] * travel,
+                V[i].cur[1] + V[i].vel[k][1] * travel,
+                V[i].cur[2] + V[i].vel[k][2] * travel
+            };
+            const float ang = age * VAHO_ROT[k] + V[i].ang[k];
+            /* normalizacion a [-0.5,0.5] vueltas de FUN_001d3650 */
+            const float turns = ang * 0.15915494f;
+            float frac = turns - (float)(int)turns;
+            if (frac > 0.5f) frac -= 1.0f;
+            const float a = frac * 2.0f * 3.1415927f;
+            const float ca = cosf(a), sa = sinf(a);
+            const float hw = size * 0.5f, hh = size * 0.5f;
+            static const float cx[4] = { -1, 1, 1, -1 };
+            static const float cy[4] = { -1, -1, 1, 1 };
+            static const float uu[4] = { 0, 1, 1, 0 };
+            static const float vv[4] = { 0, 0, 1, 1 };
+            pes6_ge_tpt q[4];
+            for (int j = 0; j < 4; j++) {
+                const float lx = cx[j] * hw, ly = cy[j] * hh;
+                const float qx = ca * lx - sa * ly;
+                const float qy = sa * lx + ca * ly;
+                for (int d = 0; d < 3; d++)
+                    (&q[j].x)[d] = pos[d] + qx * rx[d] + qy * ry[d];
+                q[j].u = uu[j]; q[j].v = vv[j]; q[j].rgba = col;
+            }
+            wx_buf_tri(&q[0], &q[1], &q[2]);
+            wx_buf_tri(&q[0], &q[2], &q[3]);
+        }
+    }
+    wx_buf_flush();
 }
 
 static int draw(const float view[12], pes6_ge_pt *out, int max) {
     const int now = atomic_load_explicit(&g_now, memory_order_relaxed);
     const int kind = now & 0xFF, light = (now >> 8) & 1, force = (now >> 9) & 1;
-    if (kind == CLEAR) {
-        W.kind = CLEAR;
-        memset(S, 0, sizeof S);
-        W.ball_have = 0;
-        W.splash_cool = 0;
-        return 0;
-    }
     camera c;
     camera_from(view, &c);
     const uint32_t vblank = psp_display_vblanks();
+    if (!W.vblank) W.vblank = vblank;
     if (kind != W.kind || light != W.light) {
+        if (kind != CLEAR) reset(&c, light, force);
         W.kind = kind; W.light = light; W.vblank = vblank;
-        reset(&c, light, force);
     }
     uint32_t steps = vblank - W.vblank;          /* PS2 moves them 60 times a second */
     if (steps > 4) steps = 4;
     W.vblank = vblank;
     if (psp_read8(PES6_PAUSED)) steps = 0;
+    W.clock += (float)steps;
 
-    for (uint32_t s = 0; s < steps; s++) {
-        if (kind == RAIN) { rain_ramp(); rain_step(&c); }
-        else if (kind == SNOW) snow_step(&c, light ? LIGHT_FLAKES : FLAKES);
-    }
     if (kind == RAIN) {
+        for (uint32_t s = 0; s < steps; s++) { rain_ramp(); rain_step(&c); }
         splash_update((int)steps);
         splash_triggers((int)steps);
+    } else if (kind == SNOW) {
+        for (uint32_t s = 0; s < steps; s++) snow_step(&c, light ? LIGHT_FLAKES : FLAKES);
+        memset(S, 0, sizeof S);
     } else {
         memset(S, 0, sizeof S);
-        W.ball_have = 0;
-        W.splash_cool = 0;
+    }
+
+    const int match = pes6_scene() == PES6_SCENE_MATCH && pes6_game_ovl_loaded();
+    const int winter = pes6_weather_winter();
+    if (!match || !winter) {
+        for (int i = 0; i < PES6_CHARAS; i++) V[i].active = 0;
+    } else {
+        wx_vaho_update(W.clock);
     }
 
     mesh m = { out, 0, max };
@@ -515,7 +978,6 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
             if (depth < 100.0f) continue;
             streak(&m, &c, p, W.tail[i], depth * (0.5f / 1430.0f), 0x60DBDBDBu, 0x60DBDBDBu);
         }
-        splash_draw(&m);
     } else if (kind == SNOW) {
         for (int i = 0; i < FLAKES; i++) {
             if (W.delay[i]) continue;
@@ -524,10 +986,13 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
             puff(&m, &c, at, (float)(12 + 2 * (i & 3)) * 0.5f, 0xC8C8C8C8u, 0x00C8C8C8u);
         }
     }
+    if (kind == RAIN) splash_draw();
+    if (match && winter) vaho_draw(view);
     return m.n;
 }
 
 void pes6_weather_init(void) {
+    wx_tex_init();
     pes6_ge_set_overlay(draw);
     psp_hook_scene3d_set_flags = set_flags;
 }

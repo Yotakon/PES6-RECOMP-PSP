@@ -7,6 +7,8 @@
 #ifndef PES6_WEATHER_H
 #define PES6_WEATHER_H
 
+#include <stdint.h>
+
 /* Registers the drawing with the GE. Call once, after pes6_ge_init(). */
 void pes6_weather_init(void);
 /* Once per vblank, with the game running. */
@@ -15,5 +17,8 @@ void pes6_weather_frame(void);
 int pes6_weather_kind(void);
 /* Estacion del partido: 0 verano, 1 invierno (CFG_SEASON != 0). */
 int pes6_weather_winter(void);
+/* model_render(model, instance, node+0x50): captura la boca (hueso 16) y los pies
+ * (huesos 12/13) del personaje dueno del nodo para el vaho y las salpicaduras. */
+void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix);
 
 #endif

@@ -1763,9 +1763,12 @@ en español y entendible para quien juega.
   `CFG_SEASON`; `P6M` usa v1 con lluvia (kind 1) y v2 con nieve (kind 2). El cesped
   `0x2710` usa la paleta de estación en despejado (verano -5/+5/0, invierno +10/-5/+10) y
   la de lluvia (-10/-10/0) en ambas estaciones; la nieve
-  arranca con los copos ya activos (0x1843C0) y el modo de lluvia es rand(3)!=0; salpicaduras
-  0x18E140/0x18DB60 activas en lluvia (12 ranuras, vida 0.0614). `tools/weather_test.c`
-  PASS. Falta el copo con textura PS2 0x2B01 y vaho. Docs `docs/52`, `docs/69`.
+  arranca con los copos ya activos (0x1843C0) y el modo de lluvia es rand(3)!=0. Las
+  salpicaduras y el vaho ya son 1:1 PS2 (19/12): tira de 14 vertices/12 triangulos y
+  disparadores 0x99F490/0x99FAF0/0x99FC30 con textura 0x2B01; vaho 0x2b82b0/0x2b8430/
+  0x2b7f40 con captura de huesos 12/13/16 en `model_render`, textura 0x26F2/CLUT 0x3cec,
+  5 quads, RNG PS2 y exclusiones de motions. `tools/weather_test.c` PASS; falta replay y
+  verificación visual. Docs `docs/52`, `docs/69`.
 - **Camara P6M, cache de texturas GPU y CI Vulkan (18/12):** la vista P6M se captura en
   el hilo del juego con el hook `camera_set_view` (`0x0880C988`) solo cuando `camera_apply`
   (`RA=0x08839240`) la aplica (`ge.c` `main_camera_view`), porque `S.view` es identidad y
@@ -1885,9 +1888,11 @@ en español y entendible para quien juega.
   radial blanco 32x32; cabecera en `Nieve` eeMemory `0x01d12540`); la CLUT del draw
   usa la paleta compartida de `0x2742` (`0x3cec`, grises/marrones 0..54 alfa 0x80).
   Extraible con `gsdump_inspect.py tex ... --tbp 0x2a80 --cbp 0x3cec --psm 20
-  --width 32 --height 32`; preview en `tmp/opencode/snow_breath_tex.png`. Falta
-  localizar el emisor exacto de los 5 quads en `SLES`/overlays; no se aproximó en
-  runtime. Doc `docs/52`.
+  --width 32 --height 32`; preview en `tmp/opencode/snow_breath_tex.png`. Implementado en
+  runtime 1:1 (`weather.c`, `weather_ps2_data.h`, `ge.c` overlay texturado): emisor
+  `0x2b82b0/0x2b8430/0x2b86f0`, draw `0x2b7f40`, captura de huesos 12/13/16 en
+  `model_render` (`faces.c`), textura/CLUT, 5 quads y alfas 19/16/11/6/1; `weather_test`
+  PASS. Doc `docs/52`.
 - **Sombras reales del jugador (19/12):** `shadows.c` ya no usa el maniquí de 18v: `ge.c` captura
   los triángulos skineados reales que dibuja el GE (`pes6_ge_set_caster`/`want`/`tri`) solo de
   los `N` jugadores más cercanos (4 por defecto, por nodo `pes6_ge_node`), y

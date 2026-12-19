@@ -22,6 +22,7 @@
 #include "mesh.h"
 #include "png.h"
 #include "pes6_game.h"
+#include "weather.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
@@ -658,6 +659,7 @@ static void faces_model_render(void) {
         }
     }
     if (getenv("PES6_SKEL_LOG")) skel_probe(psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6]);
+    pes6_weather_model_render(psp_cpu.r[6] - PES6_NODE_MATRIX, psp_cpu.r[5], psp_cpu.r[6]);
     int current = -1, boot = -1;
     uint32_t texels = 0;
     if (F.look_dump) look_dump(psp_cpu.r[6] - PES6_NODE_MATRIX);

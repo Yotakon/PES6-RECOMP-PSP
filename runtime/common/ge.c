@@ -2565,6 +2565,18 @@ static pes6_ge_shadow_fn g_shadow;
 static pes6_ge_scene_fn g_scene_mesh;
 static int g_scene_world_on;
 void pes6_ge_set_scene(pes6_ge_scene_fn fn) { g_scene_mesh = fn; }
+/* Textured overlay batches are drawn on the spot while the overlay callback runs: the
+ * callback owns the vertex array and may reuse it for the next batch. */
+static void overlay_tex_pts_draw(const uint32_t *src_cmd, const float *src_proj, const float camera[12],
+                                 const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count);
+static int g_ov_call;
+static const uint32_t *g_ov_call_cmd;
+static const float *g_ov_call_proj;
+static float g_ov_call_cam[12];
+void pes6_ge_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count) {
+    if (!g_ov_call || !px || !pts || count < 3 || w <= 0 || h <= 0) return;
+    overlay_tex_pts_draw(g_ov_call_cmd, g_ov_call_proj, g_ov_call_cam, px, w, h, pts, count);
+}
 #define OVERLAY_CAMS 8
 static struct {
     int n, cam;                        /* matrices seen this frame; the one picked */
@@ -2775,6 +2787,83 @@ static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, con
     memcpy(S.proj, proj, sizeof proj);
 }
 
+/* Textured triangles from the overlay callback: same world/camera/depth/blend as
+ * overlay_pts_draw, with the caller's RGBA texture (PSMT4/8 already decoded to 0xAABBGGRR). */
+static void overlay_tex_pts_draw(const uint32_t *src_cmd, const float *src_proj, const float camera[12],
+                                 const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count) {
+    if (!px || !pts || count < 3) return;
+    static uint32_t cmd[256];
+    float world[12], view[12], proj[16];
+    memcpy(cmd, S.cmd, sizeof cmd);
+    memcpy(world, S.world, sizeof world);
+    memcpy(view, S.view, sizeof view);
+    memcpy(proj, S.proj, sizeof proj);
+
+    memcpy(S.cmd, src_cmd, 256 * sizeof(uint32_t));
+    memcpy(S.view, camera, sizeof S.view);
+    memcpy(S.proj, src_proj, sizeof g_ov.proj);
+    memset(S.world, 0, sizeof S.world);
+    S.world[0] = S.world[4] = S.world[8] = 1.0f;
+    S.cmd[C_CULLENABLE] = 0;
+
+    draw_ctx c;
+    if (draw_setup(&c)) {
+        c.clear = 0; c.textured = 1; c.tex_func = 0; c.tex_alpha = 1; c.env = 0;
+        c.atest = 0; c.fog = 0; c.gouraud = 1; c.dither = 0; c.nmip = 0;
+        c.linear = 1; c.min_linear = 1;
+        c.ztest = 1; c.zwrite = 0; c.ztest_func = 7;
+        c.blend = 1; c.blend_eq = 0; c.blend_a = 2; c.blend_b = 3;
+        c.write_mask = 0;
+        texture *t = &c.tex;
+        memset(t, 0, sizeof *t);
+        t->data = (const uint8_t *)px;
+        t->repl = px;
+        t->hd = NULL;
+        t->w = w; t->h = h; t->bufw = w; t->fmt = 7; t->swizzled = 0;
+        t->clamp_u = 1; t->clamp_v = 1;
+        t->hashed = 1;
+        t->sample = (uint32_t)(uintptr_t)px ^ (uint32_t)(w << 16 | h);
+        t->clut_hash = 0; t->name = 0; t->addr = 0;
+
+        vshared sh;
+        memset(&sh, 0, sizeof sh);
+        sh.su = sh.sv = 1.0f; sh.ou = sh.ov = 0.0f;
+        sh.tw = (float)w; sh.th = (float)h;
+        sh.ambient = 0xFFFFFFFFu;
+        sh.screen = 1;
+#ifdef PES6_HAVE_GL
+        if (G.on) sh.screen = 0;
+        const int xf_saved = g_xf_prim;
+        g_xf_prim = 0;
+#endif
+        if (!sh.screen) vshared_matrix(&sh);
+
+        vformat f;
+        memset(&f, 0, sizeof f);
+        f.size = (int)sizeof(pes6_ge_tpt); f.morph = 1;
+        f.pos = 3; f.pos_off = 0;
+        f.tc = 3; f.tc_off = 12;
+        f.col = 7; f.col_off = 20;
+        for (int done = 0; done < count; ) {
+            uint32_t n = 0;
+            for (; done < count && n < MAX_VERTS - MAX_VERTS % 3; done++, n++)
+                vertex_transform(&f, (const uint8_t *)&pts[done], &sh, 1, &g_verts[n]);
+#ifdef PES6_HAVE_GL
+            if (G.on) gl_draw(&c, 3, n);
+            else
+#endif
+            raster_parallel(&c, 3, n);
+        }
+#ifdef PES6_HAVE_GL
+        g_xf_prim = xf_saved;
+#endif
+    }
+    memcpy(S.cmd, cmd, sizeof cmd);
+    memcpy(S.world, world, sizeof world);
+    memcpy(S.view, view, sizeof view);
+    memcpy(S.proj, proj, sizeof proj);
+}
+
 static pes6_ge_pt g_pts[OVERLAY_MAX];
 
 static void overlay_draw(void) {
@@ -2815,7 +2904,12 @@ static void overlay_draw(void) {
         g_shadow_active = 0;
     }
     if (!g_overlay) return;
+    g_ov_call_cmd = src_cmd;
+    g_ov_call_proj = src_proj;
+    memcpy(g_ov_call_cam, camera, sizeof g_ov_call_cam);
+    g_ov_call = 1;
     const int count = g_overlay(camera, g_pts, OVERLAY_MAX);
+    g_ov_call = 0;
     overlay_pts_draw(src_cmd, src_proj, camera, g_pts, count, 1);
 }
 
