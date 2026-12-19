@@ -140,6 +140,10 @@ AUTO_DOWN_LIM = (15.0, 17.0)
 AUTO_SXZ_LIM = (0.90, 0.98)
 AUTO_OX_LIM = (0.6, 1.4)
 AUTO_OZ_LIM = (3.5, 6.5)
+# Labio interno de cuello (invisible): cubre cualquier grieta subpixel entre el borde de
+# la piel y el aro del cuerpo; queda dentro del cuello PS2, sin cambiar la silueta.
+SOLAPA_INW = 2.5      # unidades del cuerpo hacia dentro desde el aro
+SOLAPA_DOWN = 3.5     # unidades del cuerpo hacia abajo
 _TABLA_ARO = None
 
 
@@ -217,16 +221,26 @@ def _error_contorno_aro(Q0, I, pitch, down, sxz, ox, oz, piv, tabla):
     return float(np.sqrt((d ** 2).mean())), float(d.max()), int(len(d))
 
 
-def auto_ajuste_cuello(P2, I, chin, crown, sy, bx, by, bz, pitch, down0, sxz0, ox0, oz0):
+def auto_ajuste_cuello(piezas_piel, chin, sy, bx, by, bz, pitch, down0, sxz0, ox0, oz0):
     """Ajuste global automatico (down, sxz, ox, oz) para cualquier cara.
 
-    Busca en un entorno acotado de los valores canonicos la transformacion uniforme que
-    hace que el corte natural de la piel (curva de Nico) coincida lo mejor posible con el
-    aro del cuello del cuerpo antes de la mezcla local; asi la deformacion residual es
-    minima y no aparecen salientes ni pliegues. El pitch no se toca (es orientacion).
-    Devuelve (down, sxz, ox, oz, rms_antes, max_antes, rms_despues, max_despues)."""
-    Q0 = np.c_[(P2[:, 2] / 16.0), P2[:, 1] * sy - chin * sy + by - 222.0 / 16.0,
-               -P2[:, 0] / 16.0]
+    piezas_piel: lista de (P_face, I) de TODAS las piezas de piel (cara y cuero cabelludo);
+    se evalua el contorno de corte completo (360 grados) contra el aro del cuerpo. Busca en
+    un entorno acotado de los valores canonicos la transformacion uniforme que minimiza el
+    peor error y la media; asi la deformacion residual es minima y uniforme. El pitch no se
+    toca (es orientacion). Devuelve (down, sxz, ox, oz, rms_antes, max_antes, rms_despues,
+    max_despues)."""
+    Qs, Is, off = [], [], 0
+    for P2, Ib in piezas_piel:
+        Ib = np.asarray(Ib, np.int64).reshape(-1, 3)
+        if len(Ib) == 0:
+            continue
+        Qs.append(np.c_[(P2[:, 2] / 16.0), P2[:, 1] * sy - chin * sy + by - 222.0 / 16.0,
+                        -P2[:, 0] / 16.0])
+        Is.append(Ib + off)
+        off += len(P2)
+    Q0 = np.vstack(Qs)
+    I = np.vstack(Is)
     piv = np.array([bx, by, bz], float)
     tabla = tabla_aro()
     lo = np.array([max(AUTO_DOWN_LIM[0], down0 - 1.0), max(AUTO_SXZ_LIM[0], sxz0 - 0.04),
@@ -240,14 +254,15 @@ def auto_ajuste_cuello(P2, I, chin, crown, sy, bx, by, bz, pitch, down0, sxz0, o
     best_q = np.array([down0, sxz0, ox0, oz0], float)
     best_e = e0
     rng = np.random.default_rng(20261219)
-    for i in range(900):
-        if i < 300:
+    for i in range(1200):
+        if i < 350:
             q = lo + rng.random(4) * (hi - lo)
         else:
-            escala = 0.45 if i < 650 else 0.18
+            escala = 0.45 if i < 800 else 0.18
             q = np.clip(best_q + rng.normal(0.0, escala * (hi - lo) * 0.5), lo, hi)
         e = err(q)
-        if e[0] < best_e[0] - 1e-9:
+        # minimax suave: baja el peor error del contorno sin sacrificar la media
+        if (e[1] + 0.5 * e[0]) < (best_e[1] + 0.5 * best_e[0]) - 1e-9:
             best_q, best_e = q, e
     return (float(best_q[0]), float(best_q[1]), float(best_q[2]), float(best_q[3]),
             e0[0], e0[1], best_e[0], best_e[1])
@@ -626,6 +641,8 @@ def main():
                          "automaticamente (por defecto %.2f)" % SXZ_DEF)
     ap.add_argument("--sin-auto-ajuste", action="store_true",
                     help="no buscar el ajuste global automatico al aro; usa solo down/escala/offset")
+    ap.add_argument("--sin-solapa-cuello", action="store_true",
+                    help="no anadir el labio interno oculto que cubre grietas subpixel del cuello")
     ap.add_argument("--pitch", type=float, default=None,
                     help="giro rigido de cabeceo en grados para dejar la cara al frente en "
                          "reposo (por defecto %.1f; 0 = sin giro)" % PITCH_DEF)
@@ -837,9 +854,10 @@ def main():
     ox, oz = OX_DEF, OZ_DEF
     if (not a.sin_auto_ajuste and not a.offset and a.down is None and
             a.escala_xz is None and a.corte_y is None and not a.sin_corte):
+        piel_todo = [(Pq, Iq) for _nm, Pq, _Uq, Iq, tp in piezas
+                     if tp == "piel" and Pq is not None and len(Iq)]
         down, sxz, ox, oz, rms0, max0, rms1, max1 = auto_ajuste_cuello(
-            P2, np.asarray(cab["I"], np.uint32).reshape(-1, 3), chin, crown, sy,
-            bx, by, bz, pitch, down, sxz, ox, oz)
+            piel_todo, chin, sy, bx, by, bz, pitch, down, sxz, ox, oz)
         print("auto-ajuste cuello: down %.2f sxz %.3f ox %.3f oz %.3f  error_aro rms %.2f->%.2f u "
               "(max %.2f->%.2f u)" % (down, sxz, ox, oz, rms0, rms1, max0, max1))
     oy = -chin * sy + by - 222.0 / 16.0 - down
@@ -928,6 +946,72 @@ def main():
         print("orientacion: invierto el winding de la cabeza")
         for p in todas:
             p[3] = invierte(p[3])
+
+    # Labio interno oculto del cuello: prolonga el borde del corte hacia dentro y hacia
+    # abajo, por detras de la piel del cuello PS2. En reposo no se ve ni altera la
+    # silueta; si queda una grieta subpixel o la animacion abre una linea fina, detras
+    # aparece piel en vez de fondo/hueco. Se suelda por arriba con el borde de la piel.
+    if (corte_curva is not None and not a.sin_corte and not a.sin_solapa_cuello):
+        cx_s = float(ARO_NICO[:, 0].mean())
+        cz_s = float(0.5 * (ARO_NICO[:, 2].min() + ARO_NICO[:, 2].max()))
+        sol_top, sol_bot = {}, {}
+        sol_v, sol_u, sol_j = [], [], []
+        def _sol_top(qp, qu):
+            key = (float(qp[0]), float(qp[1]), float(qp[2]), float(qu[0]), float(qu[1]))
+            j = sol_top.get(key)
+            if j is None:
+                j = len(sol_v)
+                sol_top[key] = j
+                sol_v.append(np.asarray(qp, float).copy())
+                sol_u.append(np.asarray(qu, float).copy())
+            return key, j
+        def _sol_bot(key, qp, qu):
+            j = sol_bot.get(key)
+            if j is None:
+                rx = float(qp[0] - cx_s); rz = float(qp[2] - cz_s)
+                rr = float(np.hypot(rx, rz))
+                bx = float(qp[0]) - (rx / rr * SOLAPA_INW if rr > 1e-6 else 0.0)
+                bz = float(qp[2]) - (rz / rr * SOLAPA_INW if rr > 1e-6 else 0.0)
+                j = len(sol_v)
+                sol_bot[key] = j
+                sol_v.append(np.array([bx, float(qp[1]) - SOLAPA_DOWN, bz], float))
+                sol_u.append(np.asarray(qu, float).copy())
+            return j
+        n_sol_bordes = 0
+        for nombre, Qs, Us, Js, tipo in todas:
+            if tipo != "piel" or len(Qs) == 0 or len(Js) == 0:
+                continue
+            Qs = np.asarray(Qs, float); Us = np.asarray(Us, float)
+            Js = np.asarray(Js, np.int64).reshape(-1, 3)
+            if len(Js) == 0:
+                continue
+            ee = np.sort(np.concatenate([Js[:, [0, 1]], Js[:, [1, 2]], Js[:, [2, 0]]]), axis=1)
+            uqe, cnte = np.unique(ee, axis=0, return_counts=True)
+            bde = uqe[cnte == 1]
+            se = Qs[:, 1] - y_corte_nico(Qs[:, 2])
+            for ia, ib in bde:
+                if abs(se[ia]) > 0.5 or abs(se[ib]) > 0.5:
+                    continue
+                ka, ta = _sol_top(Qs[ia], Us[ia])
+                kb, tb = _sol_top(Qs[ib], Us[ib])
+                ba = _sol_bot(ka, Qs[ia], Us[ia])
+                bb = _sol_bot(kb, Qs[ib], Us[ib])
+                if ta == tb or ba == bb:
+                    continue
+                p0, p1, p2 = sol_v[ta], sol_v[tb], sol_v[bb]
+                nn = np.cross(p1 - p0, p2 - p0)
+                mid = (p0 + p1 + p2) / 3.0
+                if float(nn[0] * (mid[0] - cx_s) + nn[2] * (mid[2] - cz_s)) >= 0.0:
+                    sol_j.extend([(ta, tb, bb), (ta, bb, ba)])
+                else:
+                    sol_j.extend([(ta, bb, tb), (ta, ba, bb)])
+                n_sol_bordes += 1
+        if sol_j:
+            todas.append(["solapa", np.array(sol_v, float), np.array(sol_u, float),
+                          np.array(sol_j, np.uint32), "piel"])
+            print("solapa cuello interna: %d aristas del corte, %d v, %d tri "
+                  "(invisible dentro del cuello, %.1f u abajo / %.1f u adentro)" % (
+                      n_sol_bordes, len(sol_v), len(sol_j), SOLAPA_DOWN, SOLAPA_INW))
 
     # atlas/materiales: piel hasta 1024 (detalles finos del ojo pintado), pelo 1024 con
     # alpha-test, pestañas, eyeline y oclusion del ojo (datos PES 2021; texturas de las

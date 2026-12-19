@@ -1058,3 +1058,16 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   `tools/ci/emu_run.sh` lo sube a `assets/stadiums.p6pak` (con `STADIUM_VIS=1` opcional
   añade `PES6_STADIUM_VIS=1` para registrar ocultaciones). Prueba/comparación pendiente de
   la corrida CI tras subir este commit.
+
+### Cuello: minimax sobre toda la piel y labio interno oculto (19/12/2026)
+
+- `auto_ajuste_cuello` incluye ahora todas las piezas de piel (cara + cuero, 360 grados) y
+  optimiza `max + 0.5*rms` del contorno contra el aro; Valderrama rms 1.07 u / max 1.87 y
+  desplazamiento 1.93 u; Falcao rms 1.06 u / max 1.81 y desplazamiento 1.86 u.
+- Se anade una pieza `solapa` de piel oculta dentro del cuello PS2 (3.5 u abajo, 2.5 u
+  adentro, misma textura/UV soldada al borde): no modifica la silueta, y cubre cualquier
+  linea subpixel si aparece. Se puede desactivar con `--sin-solapa-cuello`.
+- Assets instalados y revisados: `1475.p6m` 6803 v / 9917 tri (10900000 B, SHA-256
+  `b17a2b7e...`) y `3915.p6m` 6345 v / 10419 tri (11672528 B, SHA-256 `34d7dc23...`),
+  6 materiales / 6 texturas / 15 morphs, PASS full 0 avisos. Previas y perfil sin pelo
+  actualizados en Download. Solo assets/herramientas: sin cambios de runtime.

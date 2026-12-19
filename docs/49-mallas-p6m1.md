@@ -1376,3 +1376,27 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   6724 v / 9736 tri / 6 mat / 6 tex / 15 morphs, 10893936 B; `3915.p6m` (pitch 8) 6256 v /
   10195 tri, 11665424 B. Previas actualizadas en `Download/valderrama_previa.png` y
   `Download/falcao_previa.png`. Solo assets/herramientas: no hace falta APK nueva.
+
+### Ajuste minimax, labio interno de cuello y revision de Falcao (19/12/2026)
+
+- **Problema visible en Valderrama:** el borde de piel y el aro del cuerpo se unian borde
+  contra borde; con el cuello oscuro del cuerpo PS2 (Adebayor) y precision de rasterizado
+  quedaba una linea/hueco subpixel bajo la barbilla. No se anade ninguna solapa visible.
+- **Autoajuste:** `auto_ajuste_cuello` evalua ahora TODAS las piezas de piel (cara + cuero
+  cabelludo, 360 grados) y minimiza `max + 0.5*rms` dentro de los mismos limites. Valderrama
+  `down 15.77 sxz 0.919 ox 0.773 oz 6.500`: rms 1.65->1.07 u, max 2.89->1.87 u,
+  desplazamiento `alinea` 2.89->1.93 u; Falcao `down 15.00 sxz 0.929 ox 1.400 oz 5.685`:
+  rms 1.80->1.06 u, max 3.52->1.81 u, desplazamiento 3.52->1.86 u. `hueco_max 0.0000 u`
+  (1440/1440 angulos) y PASS full en ambos.
+- **Labio interno oculto:** `fmdl_cabeza.py` anade una pieza `solapa` de piel (misma textura
+  y UV del borde) que baja 3.5 u y entra 2.5 u dentro del cuello PS2; sus vertices
+  superiores se sueldan al borde de la piel. No cambia la silueta ni se ve en reposo; si
+  surge una grieta subpixel por precision/animacion, detras aparece piel en vez de hueco.
+  Valderrama 160 v / 174 tri, Falcao 186 v / 214 tri. Opcion `--sin-solapa-cuello`.
+- **Falcao revisado:** sin linea visible y con el mismo labio interno preventivo; el
+  autoajuste minimax tambien bajo su error (max 1.81 u, desplazamiento 1.86 u). Assets
+  instalados: `1475.p6m` 6803 v / 9917 tri, 10900000 B, SHA-256 `b17a2b7e...`; `3915.p6m`
+  6345 v / 10419 tri, 11672528 B, SHA-256 `34d7dc23...`, 6 mat / 6 tex / 15 morphs, PASS
+  full 0 avisos. Previas actualizadas en `Download/valderrama_previa.png`,
+  `Download/falcao_previa.png` y `Download/valderrama_perfil_sin_pelo.png` (sin pelo, con
+  el labio oculto y sin cambio visible). Sin cambios de runtime: no hace falta APK nueva.

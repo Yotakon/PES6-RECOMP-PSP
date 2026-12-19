@@ -119,6 +119,8 @@ def main():
     ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (auto; 0.94 canonica)")
     ap.add_argument("--sin-auto-ajuste", action="store_true",
                     help="no ajustar automaticamente down/escala/offset al aro del cuello")
+    ap.add_argument("--sin-solapa-cuello", action="store_true",
+                    help="no anadir el labio interno oculto del cuello")
     ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro)")
     ap.add_argument("--pelo-atest", type=int, help="alpha-test GEQUAL del pelo (por defecto 64)")
     ap.add_argument("--pestanas-ftex", help="face_eyelash_alp.ftex de dt00 (DXT5 512x256)")
@@ -249,7 +251,7 @@ def main():
             if val is not None:
                 argv += [opt, str(val)]
         for flag in ("--sin-corte", "--corte-nico", "--sin-ajuste-cuello", "--ajuste-cuello",
-                     "--sin-auto-ajuste", "--corte-pelo", "--sin-pelo", "--sin-cuello",
+                     "--sin-auto-ajuste", "--sin-solapa-cuello", "--corte-pelo", "--sin-pelo", "--sin-cuello",
                      "--sin-detalles", "--sin-pestanas", "--sin-eyeline", "--sin-oclusion"):
             if getattr(a, flag[2:].replace("-", "_")):
                 argv.append(flag)
