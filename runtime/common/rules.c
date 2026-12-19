@@ -832,6 +832,9 @@ static void ctrl_read_ps2(void) {
 static void ps2_translate_pad_block(void) {
     if (!ps2pad_effective()) return;
     for (unsigned pad = 0; pad < 8; pad++) {
+        /* PS2 has no PSP "analog stick Type": ignore Type 2's manual-pass-without-R3 flag (right stick gestures
+         * and R3 manual pass only). The displayed type (+5) is left alone. */
+        psp_write8(PES6_PLAYER_TYPE2_FLAG + pad * 0x24u, 0);
         const uint32_t blk = 0x090B4050u + pad * 0x18u;
         const uint32_t rec = PES6_PAD_RECORDS + pad * PES6_PAD_RECORD_STRIDE;
         const uint32_t rp = psp_read32(rec + PES6_PAD_RECORD_PRESSED) & 0xFFFFu;
@@ -841,9 +844,10 @@ static void ps2_translate_pad_block(void) {
             held |= 0x100u;
             if (rp & (1u << 8)) pressed |= 0x100u;
             /* Strict PS2: no face actions and no SELECT+d-pad strategies while L2 is held; the d-pad movement
-             * bits 4..7 stay, only the direction copies 20..23 are dropped. L2+face is translated below. */
-            pressed &= ~(0x000FF000u | (0xFu << 20));
-            held &= ~(0x000FF000u | (0xFu << 20));
+             * bits 4..7 stay, only the direction copies 20..23 are dropped. L2+face is translated below.
+             * The copy of L (slot 25) is exposed only by L2+R2, never by L1/L2+L1. */
+            pressed &= ~(0x000FF000u | (0xFu << 20) | (1u << 25));
+            held &= ~(0x000FF000u | (0xFu << 20) | (1u << 25));
             if (rp & (1u << 12)) pressed |= 1u << 23;   /* △ -> ↑ */
             if (rp & (1u << 13)) pressed |= 1u << 20;   /* ○ -> → */
             if (rp & (1u << 14)) pressed |= 1u << 21;   /* × -> ↓ */
@@ -911,9 +915,14 @@ static int g_cancel_seen[24];
 static void cancel_site(unsigned n, unsigned reg) {
     if (!ps2pad_effective()) return;
     const uint32_t v = psp_cpu.r[reg];
-    if ((v & 0xA00u) != 0xA00u) return;
-    psp_cpu.r[reg] = v | 0x3000u;
-    if (g_ps2pad_log > 0 && !g_cancel_seen[n]) { g_cancel_seen[n] = 1; fprintf(stderr, "[ps2pad] cancel R1+R2 at site %u (word %08x)\n", n, (unsigned)v); }
+    if ((v & 0xA00u) == 0xA00u) {
+        psp_cpu.r[reg] = v | 0x3000u;
+        if (g_ps2pad_log > 0 && !g_cancel_seen[n]) { g_cancel_seen[n] = 1; fprintf(stderr, "[ps2pad] cancel R1+R2 at site %u (word %08x)\n", n, (unsigned)v); }
+        return;
+    }
+    /* Strict PS2: ○+△ is not super cancel. If both face bits are present without R1+R2 drop ○ (keep △ for
+     * its own action) so the andi 0x3000 test fails as in the PS2 game. */
+    if ((v & 0x3000u) == 0x3000u) psp_cpu.r[reg] = v & ~0x2000u;
 }
 #define CANCEL_SITES X(0,00,3) X(1,01,3) X(2,02,3) X(3,03,3) X(4,04,3) X(5,05,17) X(6,06,17) X(7,07,3) X(8,08,3) X(9,09,3) X(10,10,3) X(11,11,6) X(12,12,3) X(13,13,3) X(14,14,3) X(15,15,3) X(16,16,3) X(17,17,3) X(18,18,3) X(19,19,4) X(20,20,3) X(21,21,3) X(22,22,3) X(23,23,4)
 #define X(n, nn, r) static void cancel_##nn(void) { cancel_site(n, r); }

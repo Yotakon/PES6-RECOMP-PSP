@@ -113,6 +113,7 @@ enum {
 #define PES6_BTN_MAP           0x09098F98u   /* game.ovl: 28 words, the slot of the command word <- the bit of the pad word */
 #define PES6_STICK_ROWS        0x09098F28u   /* game.ovl: 3 types x 8 slots; where each analog stick Type reads its two vectors from (docs/54) */
 #define PES6_PLAYER_STICK_TYPE 0x08A2F195u   /* u8[0x24 stride] analog stick Type - 1 of each pad (Button Configuration) */
+#define PES6_PLAYER_TYPE2_FLAG 0x08A2F194u   /* u8[0x24 stride] config+4: 1 when stick Type 2 (manual pass without R3); PS2 mode zeroes it */
 #define PES6_PAD_RECORDS       0x089EC278u   /* EBOOT: 8 pad records (0x58 B); raw button masks use the report bits (docs/36) */
 #define PES6_PAD_RECORD_STRIDE 0x58u
 #define PES6_PAD_RECORD_PRESSED 0x14u        /* u32 active-high buttons newly pressed this frame */

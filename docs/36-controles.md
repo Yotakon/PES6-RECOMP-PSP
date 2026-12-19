@@ -326,6 +326,15 @@ solo con el stick). En Android faltaba mapear `AKEYCODE_BUTTON_THUMBL/R` (106/10
 los pone en el informe. En escritorio ya estaba en `window.c` (`RIGHTSTICK`/`LEFTSTICK`) y
 `PES6_INPUT` acepta `l3`/`r3`.
 
+**Modo PS2 estricto**: en `Controles = PS2` no se aceptan combinaciones nativas de PSP que en
+PS2 usan otros botones. `L2+cruceta` no activa estrategias (se limpian los bits 20..23; la
+cruceta sigue moviendo por 4..7); `○+△` no hace super cancel (`cancel_site` deja pasar solo
+`R1+R2` y, si llega `○+△`, quita el bit de `○` para que falle el `andi 0x3000` de los 24
+sitios); `L2+L1` no es defensa fuerte (la copia de L, bit 25, solo se expone con `L2+R2`); la
+conversión `R×2→R2` se anula en `command_r2_window`; y `config+4` (`PES6_PLAYER_TYPE2_FLAG`,
+flag del *analog stick* Type 2) se pone a 0 en partido, así que el pase manual siempre pide
+`R3` y el stick derecho hace gestos aunque el ajuste de PSP sea Type 2/3.
+
 **Regates/combinaciones revisados**: `L1×2` (step over), `R2` mantenido/`R2×2`/`R2×3` (control
 lento, step over/elastico), `R2+dirección` (sidestep/dragback) y `R1+R2` (cancel, ya en 24
 sitios `cancel_00..23`) usan los mismos bits de órdenes que PSP al inyectarse R1/R2 reales;

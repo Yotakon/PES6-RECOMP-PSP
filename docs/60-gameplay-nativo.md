@@ -179,10 +179,17 @@ Estado del modo **Controles = PS2** (`rules.c`):
 | **L2 + R2** | SELECT + L = Defence-strong | **Hecho**: `ps2_translate_pad_block` anula el bit de R2 y pone la copia de L (bit 25) al pulsar R2 con L2 |
 | **L2 + △/○/×/□** (4 estrategias manuales) | SELECT + cruceta (↑/→/↓/←) | **Hecho**: `ps2_translate_pad_block` traduce △→↑, ○→→, ×→↓, □→← (bits 20..23), limpia las acciones de cara y **también los bits de estrategia de la cruceta** mientras L2 está mantenido (comportamiento PS2 estricto: `L2+cruceta` no activa estrategias, la cruceta sigue moviendo) |
 
+Modo PS2 **estricto** (no se cuela ninguna combinación de PSP): `L2+cruceta` no activa
+estrategias (solo `L2+△/○/×/□`); `○+△` no hace super cancel (solo `R1+R2`, vía los 24 sitios
+`cancel_NN`, que descartan `○` si llega `○+△` sin `R1+R2`); `L2+L1` no es defensa fuerte (la
+copia de L solo la expone `L2+R2`); la conversión `R×2→R2` está anulada; y el flag de Type 2
+(`config+4`) se fuerza a 0 en partido, así que el stick derecho hace gestos y el pase manual
+siempre requiere R3, mientras el izquierdo mueve y el derecho es el segundo vector.
+
 Sin traducción adicional: `L1×2` (step over), `R2` mantenido/`R2×2`/`R2×3` (control lento,
-step over/elastico), `R2+dirección` (sidestep/dragback), `R1` (dash/super sprint), `R1+R2`
-(cancel) y los gestos de stick derecho (ruleta/levantar balón) llegan con los mismos bits de
-mando que en PSP. Falta probarlo todo con mando PS2/PS3 real.
+step over/elastico), `R2+dirección` (sidestep/dragback), `R1` (dash/super sprint) y los gestos
+de stick derecho (ruleta/levantar balón) llegan con los mismos bits de mando que en PSP. Falta
+probarlo todo con mando PS2/PS3 real.
 
 ## Contactos y caídas PES5 vs PES6 (18/12/2026)
 
