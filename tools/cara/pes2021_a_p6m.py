@@ -20,8 +20,8 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     unificado antiguo);
   - ajuste canonico 1/16 + escala Y PSP sobre el hueso t1_16, con bajada --down 16 por
     defecto (--down 8/12 disponibles; recorta el cuello visible) y escala horizontal 0.94
-    (ox=1.0, oz=1.0: cara adelantada para que el corte al cuello quede al mismo nivel que
-    el aro del cuerpo sin estirarlo);
+    (ox=1.0, oz=5.0: cara atras para que la pieza frontal del cuello no sobresalga y el
+    borde se alinee de forma uniforme con el aro del cuerpo);
   - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (textura
     eye_occlusion_alp.ftex del mod y face_eyelash_alp.ftex de dt00, DXT5 512x256, via
     --pestanas-ftex/--pestanas-png; sin atlas procedural ni desplazamiento de pestañas);
@@ -127,9 +127,9 @@ def main():
     ap.add_argument("--sin-corte", action="store_true",
                     help="no recortar: pieza 0 completa (cuello/pecho PES 2021, modo unificado antiguo)")
     ap.add_argument("--sin-ajuste-cuello", action="store_true",
-                    help="compatibilidad: el ajuste al aro ya no se aplica por defecto")
+                    help="no alinear el borde del corte con el aro del cuello del cuerpo")
     ap.add_argument("--ajuste-cuello", action="store_true",
-                    help="legado: estirar el borde del corte hasta el aro (no recomendado)")
+                    help="compatibilidad: la alineacion uniforme al aro ya es el modo por defecto")
     ap.add_argument("--corte-nico", action="store_true",
                     help="compatibilidad: el corte por curva de Nico ya es el modo por defecto")
     ap.add_argument("--corte-pelo", action="store_true", help="recortar tambien el pelo")

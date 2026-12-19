@@ -1156,3 +1156,13 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `val_cabeza.p6m`: 6571 v / 9308 tri / 15 morphs PASS; runtime `cara`: 1910 v / 3586 tri
   PASS, resto de assets PASS. Previa actualizada con frente, tres cuartos, lateral y
   espalda en `/storage/emulated/0/Download/valderrama_previa.png`.
+
+## Cabeza hacia atras y alineacion uniforme al cuello (18/12/2026)
+
+- Ajuste final: `OZ_DEF=5.0` (cara atras), `OX=1.0`, `SXZ=0.94`, `DOWN=16` y
+  `alinea_cuello_al_aro` activo por defecto (155 v, max 2.89 u) para que el borde del corte
+  siga el aro del cuerpo de forma uniforme y la pieza frontal del cuello no sobresalga;
+  `--sin-ajuste-cuello` desactiva la alineacion, `--ajuste-cuello` queda por compatibilidad.
+  `val_cabeza.p6m`: 6560 v / 9288 tri / 15 morphs; runtime `cara`: 1899 v / 3566 tri PASS,
+  resto de assets PASS. Previa sin pelo actualizada en
+  `/storage/emulated/0/Download/valderrama_previa.png`.

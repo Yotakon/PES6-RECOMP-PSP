@@ -49,13 +49,13 @@ Nico Paz PC sobre el hueso de la cabeza t1_16:
   x_cuerpo =  (z/16)*sxz + ox
   z_cuerpo = -(x/16)*sxz + oz    (sxz=0.94 por defecto: grosor del cuello = aro de Nico)
 Por defecto la piel es la pieza 2 (cara) + pieza 0 recortada por la curva de Nico (deja el
-ovalo de la cuenca); el cuero cabelludo de hair_high.fmdl no se importa. El borde del corte
-queda al mismo nivel que el aro del cuello del cuerpo PS2 sin estirarlo (la cara va
-adelantada, oz=1.0; --down 16 por defecto).
+ovalo de la cuenca); el cuero cabelludo de hair_high.fmdl no se importa. La cara va atras
+(oz=5.0) y el borde del corte se alinea uniformemente con el aro del cuello del cuerpo PS2
+(`alinea_cuello_al_aro`, sin que sobresalga la pieza frontal); --down 16 por defecto.
 `--corte-nico` se acepta por compatibilidad (ya es el defecto); `--sin-corte` deja la
 pieza 0 completa (modo unificado antiguo); `--corte-y Y` corta en horizontal;
-`--ajuste-cuello` activa el estirado radial legado al aro. El pelo no se recorta salvo
---corte-pelo.
+`--sin-ajuste-cuello` desactiva la alineacion uniforme al aro (legado). El pelo no se
+recorta salvo --corte-pelo.
 
   fmdl_cabeza.py FACE_HIGH.fmdl HAIR_HIGH.fmdl SALIDA.p6m \\
       --piel cara.png --pelo-png pelo.png \\
@@ -91,11 +91,11 @@ CORTE_Y = (664.976, 671.857, 673.776, 673.776)
 
 # Ajuste horizontal por defecto del mod de Valderrama para el corte al cuello: centra en x
 # el borde del cuello y reduce la escala horizontal a 0.94 para que el grosor del cuello
-# quede igual que el aro de Nico Paz (x +-25,76). La cara va adelantada (OZ_DEF=1.0, antes
-# 5.0) para que el corte natural caiga al mismo nivel que el aro del cuerpo sin estirar el
-# cuello frontal con alinea_cuello_al_aro.
+# quede igual que el aro de Nico Paz (x +-25,76). La cara va atras (OZ_DEF=5.0) para que la
+# pieza frontal del cuello no sobresalga del cuello del cuerpo y el aro se alinee de forma
+# uniforme con alinea_cuello_al_aro.
 OX_DEF = 1.0
-OZ_DEF = 1.0
+OZ_DEF = 5.0
 SXZ_DEF = 0.94
 # Bajada de la cara para acortar el cuello visible (menton-cuello). Por defecto 16
 # (el usuario pidio recortar el cuello hasta 16; 8/12 quedan disponibles con --down).
@@ -440,10 +440,9 @@ def main():
     ap.add_argument("--corte-y", type=float, default=None,
                     help="corte horizontal y >= Y en coordenadas del cuerpo (modo legado)")
     ap.add_argument("--ajuste-cuello", action="store_true",
-                    help="legado: estirar el borde del corte hasta el aro (estira el cuello frontal; "
-                         "por defecto no se usa)")
+                    help="compatibilidad: la alineacion uniforme al aro ya es el modo por defecto")
     ap.add_argument("--sin-ajuste-cuello", action="store_true",
-                    help="compatibilidad: el ajuste al aro ya no se aplica por defecto")
+                    help="no alinear el borde del corte con el aro del cuello del cuerpo")
     ap.add_argument("--sin-corte", action="store_true",
                     help="no recortar: pieza 0 completa (cuello/pecho de PES 2021, modo unificado antiguo)")
     ap.add_argument("--corte-pelo", action="store_true", help="aplicar el corte tambien al pelo")
@@ -662,9 +661,9 @@ def main():
             Q, U, J = compacta(Q, U, J)
         todas.append([nombre, Q, U, J, tipo])
 
-    # El ajuste radial al aro estiraba el cuello frontal; por defecto se deja el corte
-    # natural con la cara adelantada (OZ_DEF=1.0). --ajuste-cuello recupera el modo legado.
-    if corte_curva is not None and a.ajuste_cuello:
+    # Alineacion uniforme del borde del corte al aro del cuello; con la cara atras
+    # (OZ_DEF=5.0) el desplazamiento es pequeno y la pieza frontal no sobresale.
+    if corte_curva is not None and not a.sin_ajuste_cuello:
         alinea_cuello_al_aro(todas)
 
     # las caras de piel deben mirar hacia fuera del centro de la cabeza

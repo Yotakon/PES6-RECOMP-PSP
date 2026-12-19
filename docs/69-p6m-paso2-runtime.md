@@ -714,3 +714,19 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   cuerpo en `/storage/emulated/0/Download/valderrama_previa.png` (frente, tres cuartos,
   lateral y espalda con pelo, con la trasera ya sin la pieza anadida). La APK del run
   50432463300 ya carga estos assets; no hace falta recompilar.
+
+### Cabeza atras (OZ=5) y alineacion uniforme al cuello (18/12/2026)
+
+- La cara vuelve a ir hacia atras: `OZ_DEF=5.0` (antes 1.0), con `OX=1.0`, `SXZ=0.94`,
+  `DOWN=16`. El borde del corte se alinea de forma uniforme con el aro del cuerpo mediante
+  `alinea_cuello_al_aro`, ahora activo por defecto; con down 16 y oz 5 el desplazamiento es
+  pequeno (155 vertices, max 2.89 u) y la pieza frontal del cuello ya no sobresale delante
+  del cuello del cuerpo. `--sin-ajuste-cuello` lo desactiva; `--ajuste-cuello` es alias de
+  compatibilidad.
+- `val_cabeza.p6m`: 6560 v / 9288 tri, 7 mat / 7 tex / 15 morphs; runtime `cara`: 1899 v /
+  3566 tri / 15 morphs, bbox x -91..869, y -1064..219, PASS simple; boca, ojos, pelo,
+  eyeline, pestañas y oclusion PASS simple. Assets actualizados en
+  `/storage/emulated/0/PES6Recomp/assets/.../1475.p6m` y previa sin pelo en
+  `/storage/emulated/0/Download/valderrama_previa.png` (frente, tres cuartos, lateral y
+  espalda) con la cara atras y la union al cuello uniforme. La APK del run 50432463300 ya
+  carga estos assets.
