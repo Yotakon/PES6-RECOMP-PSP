@@ -833,3 +833,21 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   (10 883 680 B) sustituye a los 6 archivos sueltos en
   `/storage/emulated/0/PES6Recomp/assets/faces/1475.p6m` y se borran los de las carpetas
   de piezas. El cambio de `mesh.c` exige APK nueva.
+
+### Conversor estandar PES 2019/2020/2021 con rutas guardadas (19/12/2026)
+
+- Nuevo `tools/cara/pes2021_a_cara.py` como entrada estandar para mods PES 2019/2020/2021
+  (misma estructura FMDL/FTEX + `face_diff.bin` FACE v5): valida el tipo de cara y llama a
+  `pes2021_a_p6m.py` y `p6m_a_runtime.py --pack`, dejando un solo `assets/faces/<id>.p6m`.
+- Pide `dt00_x64.cpk` si no se pasa `--dt00`, y guarda la ruta en
+  `~/.config/pes6-recomp/caras_pes2021.json` (`PES6_CARA_CONFIG` la cambia); extrae los
+  comunes de PES 2021 a `~/.cache/pes6-recomp/pes2021_comun/<sha1>/` (eye_new, mouth,
+  oral_bsm, face_eyelash_alp, cm_eyes0_def_bsm, eye_color_sub_00..10) una sola vez. Si el
+  mod no trae `face_diff.bin` o `eye_sclera_bsm.ftex`, los pide por consola y recuerda la
+  ruta por id/mod (`sin` omite ojos; `dt00` usa `cm_eyes0_def_bsm.ftex`; color de iris
+  siempre explicito `--ojos-color` o elegido de una lista). `--sin-prompt` falla claro para
+  automatizacion. Si el mod no trae `oral.fmdl`, usa `mouth.fmdl` comun de dt00.
+- Probado con Valderrama y dt00 real: pack 6520 v / 9242 tri / 6 materiales / 6 texturas /
+  15 morphs, 10 883 680 B; probados los avisos/prompts de dt00, face_diff y eye_sclera, el
+  rechazo de carpetas que no son cara PES 2019-2021 y `--sin-prompt`. Solo herramienta:
+  no requiere APK nueva.

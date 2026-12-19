@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Importador por defecto de modelos PES 2021 (cara + cuello + ojos + pelo) -> P6M.
+"""Importador de modelos PES 2021 (cara + cuello + ojos + pelo) -> P6M.
+
+Para convertir una cara estandar (PES 2019/2020/2021) a un unico assets/faces/<id>.p6m,
+pidiendo/guardando dt00_x64.cpk, face_diff.bin y color de iris, usar pes2021_a_cara.py.
 
 Uso normal, con la carpeta de un mod PES 2021 descomprimido (contiene face_high.fmdl,
 hair_high.fmdl y los .ftex de sourceimages, p.ej. el zip de Valderrama):

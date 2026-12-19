@@ -1231,3 +1231,27 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `assets/faces/1475.p6m`: 1 malla base con cara 1899/3566 (morph max 117.71), pelo
   3672/4182 (atest 64), boca 325/530 (65.54), ojos 386/736, eyeline 104/124 (37.84),
   pestañas 134/104 (atest 32, 37.84) y oclusión NULL. Cambio de runtime: requiere APK nueva.
+
+## Conversor estandar de caras PES 2019/2020/2021 (19/12/2026)
+
+- **Herramienta:** `tools/cara/pes2021_a_cara.py MOD --id 1475 --salida assets/faces/1475.p6m`
+  (cabecera/`--help`; probada con el mod real de Valderrama y `dt00_x64.cpk`). Encadena
+  `pes2021_a_p6m.py` + `fmdl_cabeza.py` + `p6m_a_runtime.py --pack` y escribe un unico
+  P6M FULL validado (6520 v / 9242 tri / 6 materiales / 6 texturas / 15 morphs, 10 883 680 B
+  para Valderrama). Solo acepta caras PES 2019/2020/2021: exige `face_high.fmdl` con firma
+  FMDL, `face_bsm_alp.ftex` FTEX y `face_diff.bin` FACE v5; si no, se detiene con aviso.
+- **Archivos que pide y guarda:** `dt00_x64.cpk` (con `--dt00` o por consola; ruta guardada
+  en `$XDG_CONFIG_HOME/pes6-recomp/caras_pes2021.json` o `~/.config/...`, override
+  `PES6_CARA_CONFIG`; `--cambiar-dt00` lo vuelve a pedir). De el extrae una vez a cache
+  (`~/.cache/pes6-recomp/pes2021_comun/<sha1>/`) `eye_new.fmdl`, `mouth.fmdl`,
+  `oral_bsm.ftex`, `face_eyelash_alp.ftex`, `cm_eyes0_def_bsm.ftex` y los 11
+  `eye_color_sub_00..10_*.ftex`. Si al mod le falta `face_diff.bin`, lo pide (o `sin` para
+  omitir ojos) y lo recuerda por id/mod; si falta `eye_sclera_bsm.ftex`, lo pide (o `dt00`
+  para `cm_eyes0_def_bsm.ftex`, o `sin`). El color de iris (00..10) se pasa con
+  `--ojos-color` o se elige en una lista; nunca se adivina. `--sin-prompt` falla indicando
+  el flag que falta en vez de preguntar.
+- **Pruebas:** Valderrama con `--dt00 /storage/emulated/0/Download/dt00_x64.cpk
+  --ojos-color 1` -> pack identico al asset instalado; mod sin `face_diff.bin` -> pide la
+  ruta y la guarda; mod sin `eye_sclera_bsm.ftex` -> pide `dt00`/archivo y usa
+  `cm_eyes0_def_bsm.ftex`; `--sin-prompt` sin dt00 -> error claro; carpeta sin
+  `face_high.fmdl` -> rechazada como cara PES 2019/2020/2021. Sin cambios de runtime/APK.
