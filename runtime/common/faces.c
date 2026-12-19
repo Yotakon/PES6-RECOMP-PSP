@@ -702,7 +702,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     static int log = -1;
     if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
     if (log) fprintf(stderr, "[mesh] dibuja jugador %d (%u v, %u tris) escena %u\n", F.current, m->nv, m->nt, sc);
-    static pes6_ge_mesh g, gh, gm, gy;
+    static pes6_ge_mesh g, gh, gm, gy, goc, ge, gl;
     int tw = 0, th = 0;
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
@@ -749,7 +749,51 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             gy.alpha = m->eyes->alpha; gy.atest_ref = m->eyes->atest_ref;
             gy.blend = m->eyes->blend;
             gy.hair = NULL;
-            *tail = &gy;
+            *tail = &gy; tail = &gy.hair;
+        }
+    }
+    /* piezas del ojo del FMDL PES 2021: oclusion (alfa sobre el globo), eyeline humedo y
+     * pestañas con su textura real; cada una lleva sus morphs de parpado. */
+    if (m->eyeoccl) {
+        int ow = 0, oh = 0;
+        const uint32_t *opx = pes6_mesh_texture(m->eyeoccl, &ow, &oh);
+        if (opx) {
+            memset(&goc, 0, sizeof goc);
+            goc.v = m->eyeoccl->v; goc.nv = m->eyeoccl->nv;
+            goc.idx = m->eyeoccl->idx; goc.nt = m->eyeoccl->nt;
+            goc.morph = m->eyeoccl->morph; goc.px = opx; goc.tw = ow; goc.th = oh;
+            goc.alpha = m->eyeoccl->alpha; goc.atest_ref = m->eyeoccl->atest_ref;
+            goc.blend = m->eyeoccl->blend;
+            goc.hair = NULL;
+            *tail = &goc; tail = &goc.hair;
+        }
+    }
+    if (m->eyeline) {
+        int lw = 0, lh = 0;
+        const uint32_t *lpx = pes6_mesh_texture(m->eyeline, &lw, &lh);
+        if (lpx) {
+            memset(&ge, 0, sizeof ge);
+            ge.v = m->eyeline->v; ge.nv = m->eyeline->nv;
+            ge.idx = m->eyeline->idx; ge.nt = m->eyeline->nt;
+            ge.morph = m->eyeline->morph; ge.px = lpx; ge.tw = lw; ge.th = lh;
+            ge.alpha = m->eyeline->alpha; ge.atest_ref = m->eyeline->atest_ref;
+            ge.blend = m->eyeline->blend;
+            ge.hair = NULL;
+            *tail = &ge; tail = &ge.hair;
+        }
+    }
+    if (m->eyelash) {
+        int sw = 0, sh = 0;
+        const uint32_t *spx = pes6_mesh_texture(m->eyelash, &sw, &sh);
+        if (spx) {
+            memset(&gl, 0, sizeof gl);
+            gl.v = m->eyelash->v; gl.nv = m->eyelash->nv;
+            gl.idx = m->eyelash->idx; gl.nt = m->eyelash->nt;
+            gl.morph = m->eyelash->morph; gl.px = spx; gl.tw = sw; gl.th = sh;
+            gl.alpha = m->eyelash->alpha; gl.atest_ref = m->eyelash->atest_ref;
+            gl.blend = m->eyelash->blend;
+            gl.hair = NULL;
+            *tail = &gl; tail = &gl.hair;
         }
     }
     (void)tail;

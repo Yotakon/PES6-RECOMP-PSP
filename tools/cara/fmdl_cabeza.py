@@ -28,6 +28,10 @@ deformar la cara:
     --oral oral.fmdl --oral-png oral_bsm.png anade los dientes/boca interior con su textura
     y sus pesos (dientes superiores sk_head, inferiores skf_jaw); sus vertices reciben
     tambien los 15 gestos para que se muevan con la mandibula.
+    Piezas del ojo: eyeline 1/3 (geometria original), pestañas 5 con face_eyelash_alp.ftex de
+    dt00 (--pestanas-png) y oclusion 6 con eye_occlusion_alp.ftex (--oclusion); usan sus
+    texturas tal cual (sin atlas procedural, sin desplazar pestañas ni escalar alfa) y sus
+    pesos del rig reciben los gestos de parpados.
     Con el rig del FMDL (huesos de control facial + pesos de todos los vertices) se hornean
     los 15 gestos del juego (gesture_0..14, MORPH del P6M) como traslaciones de los huesos
     de boca/parpados/cejas con la amplitud de los gestos originales de PES 6 (morph_rig.py,
@@ -65,7 +69,6 @@ Texturas desde el .ftex del mod (ver tools/cara/ftex_png.py):
 """
 import argparse
 import os
-import random
 import sys
 
 import numpy as np
@@ -349,63 +352,6 @@ def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
     return nb_mod, dmax
 
 
-def crea_atlas_pestanas(tam=512):
-    """Atlas RGBA de pestañas (512) para la malla 5 de face_high.fmdl.
-
-    La textura original face_eyelash_alp.tga no viene en el mod; el layout de UVs de la
-    pieza 5 es: mitad superior (v 0..0.5) = pestañas superiores (raiz en v=0.5, puntas
-    hacia v=0) y mitad inferior (v 0.5..1) = pestañas inferiores (raiz en v~0.6, puntas
-    hacia v=1), con u recorriendo el borde del ojo. Se dibujan trazos oscuros con
-    curvas y grosor decreciente sobre fondo transparente (determinista, semilla fija).
-    """
-    from PIL import Image, ImageDraw
-    rng = random.Random(20211218)
-    S = tam * 2
-    mask = Image.new("L", (S, S), 0)
-    dr = ImageDraw.Draw(mask)
-
-    def lash(x, yroot, ytip, curl, w0):
-        steps = 10
-        prev = None
-        for k in range(steps + 1):
-            t = k / steps
-            px = x + curl * (t * t)
-            py = yroot + (ytip - yroot) * t
-            w = max(1, int(round(w0 * (1.0 - 0.80 * t))))
-            if prev is not None:
-                dr.line([prev, (px, py)], fill=235, width=w)
-            prev = (px, py)
-
-    # superiores: v 0..0.5 (raiz y=0.5*S, puntas hacia arriba)
-    n = 78
-    for i in range(n):
-        u = (i + rng.uniform(0.15, 0.85)) / n
-        x = S * (0.012 + 0.976 * u)
-        root_y = S * (0.492 + rng.uniform(-0.018, 0.010))
-        length = S * (0.20 + 0.26 * rng.random() ** 1.4)
-        tip_y = max(S * 0.02, root_y - length)
-        curl = (u - 0.5) * S * 0.06 + rng.uniform(-0.02, 0.02) * S
-        w0 = S * (0.006 + 0.004 * rng.random())
-        lash(x, root_y, tip_y, curl, w0)
-    dr.rectangle([0, int(S * 0.496), S, int(S * 0.503)], fill=235)
-    # inferiores: v 0.6..1 (raiz y=0.6*S, puntas hacia abajo)
-    n2 = 46
-    for i in range(n2):
-        u = (i + rng.uniform(0.2, 0.8)) / n2
-        x = S * (0.02 + 0.96 * u)
-        root_y = S * (0.605 + rng.uniform(-0.006, 0.010))
-        length = S * (0.10 + 0.20 * rng.random() ** 1.5)
-        tip_y = min(S * 0.985, root_y + length)
-        curl = (u - 0.5) * S * 0.035 + rng.uniform(-0.015, 0.015) * S
-        w0 = S * (0.004 + 0.003 * rng.random())
-        lash(x, root_y, tip_y, curl, w0)
-    dr.rectangle([0, int(S * 0.598), S, int(S * 0.604)], fill=210)
-    mask = mask.resize((tam, tam), Image.LANCZOS)
-    im = Image.new("RGBA", (tam, tam), (26, 18, 12, 255))
-    im.putalpha(mask)
-    return im
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cara", help="face_high.fmdl")
@@ -415,17 +361,19 @@ def main():
     ap.add_argument("--pelo-png", help="PNG del pelo (hair_parts_bsm_alp.ftex -> ftex_png.py)")
     ap.add_argument("--oclusion", help="PNG de eye_occlusion_alp.ftex (BC7) para la malla de "
                                         "oclusion del ojo (pieza 6)")
-    ap.add_argument("--pestanas-png", help="PNG de pestañas (por defecto se genera el atlas "
-                                           "procedimental de 512 al no venir face_eyelash_alp.tga)")
+    ap.add_argument("--pestanas-png", help="PNG de face_eyelash_alp.ftex de dt00 (DXT5 512x256) "
+                                           "para la malla de pestañas (pieza 5); obligatorio si "
+                                           "se incluyen pestañas")
     ap.add_argument("--pestanas-atest", type=int, default=32,
                     help="umbral alfa GEQUAL del material de pestañas (por defecto 32)")
     ap.add_argument("--sin-detalles", action="store_true",
                     help="no incluir eyeline, pestañas ni oclusion (piezas 1/3/5/6)")
-    ap.add_argument("--pestanas-dx", type=float, default=12.0,
-                    help="adelanto de las pestañas hacia fuera en unidades int16 de la cara "
-                         "(por defecto 12; evita que la piel las tape en la pose de reposo)")
-    ap.add_argument("--oclusion-alfa", type=float, default=0.35,
-                    help="factor de alfa de la textura de oclusion del ojo (0..1; por defecto 0.35)")
+    ap.add_argument("--pestanas-dx", type=float, default=0.0,
+                    help="desplazamiento extra de pestañas (por defecto 0: geometria original "
+                         "del FMDL sin moverla)")
+    ap.add_argument("--oclusion-alfa", type=float, default=1.0,
+                    help="factor de alfa de la textura de oclusion del ojo (por defecto 1.0: "
+                         "alfa original de eye_occlusion_alp.ftex)")
     ap.add_argument("--sin-pestanas", action="store_true", help="no incluir la pieza 5 (pestañas)")
     ap.add_argument("--sin-eyeline", action="store_true", help="no incluir las piezas 1/3 (eyeline)")
     ap.add_argument("--sin-oclusion", action="store_true", help="no incluir la pieza 6 (oclusion)")
@@ -538,8 +486,12 @@ def main():
                 piezas.append(["eyeline%d" % mi, F.transforma(M[mi][0]),
                                np.asarray(M[mi][1], float), np.asarray(M[mi][2], np.uint32),
                                "eyeline"])
-        # pestañas (pieza 5), superiores e inferiores de cada ojo
+        # pestañas (pieza 5), superiores e inferiores de cada ojo: usan la textura real
+        # face_eyelash_alp.ftex de dt00 (no se inventa un atlas procedural)
         if M[5][0] is not None and not a.sin_pestanas:
+            if not a.pestanas_png:
+                sys.exit("faltan pestañas del modelo: pasa --pestanas-png con "
+                         "face_eyelash_alp.ftex de dt00 decodificado (no se usa atlas procedural)")
             piezas.append(["pestanas", F.transforma(M[5][0]),
                            np.asarray(M[5][1], float), np.asarray(M[5][2], np.uint32),
                            "pestanas"])
@@ -551,6 +503,10 @@ def main():
         elif M[6][0] is not None and not a.sin_oclusion:
             print("aviso: sin --oclusion no se incluye la pieza 6 (oclusion del ojo)", file=sys.stderr)
         print("detalles de ojos: eyeline 1/3, pestañas 5%s" % (", oclusion 6" if a.oclusion else ""))
+        if not a.sin_morphs and rig_weights:
+            for nm_p, mi_p in (("eyeline1", 1), ("eyeline3", 3), ("pestanas", 5), ("oclusion", 6)):
+                if any(p[0] == nm_p for p in piezas):
+                    pesos_pza[nm_p] = (rig_weights[mi_p], None)
 
     if a.pelo and a.pelo != "-" and not a.sin_pelo:
         H = F.fmdl(a.pelo)
@@ -713,22 +669,27 @@ def main():
             add_mat("pelo", -1)
 
     if any(p[4] == "pestanas" for p in todas):
-        if a.pestanas_png:
-            pest = Image.open(a.pestanas_png).convert("RGBA")
-            if max(pest.size) > 1024:
-                pest = pest.resize((1024, 1024), Image.LANCZOS)
-        else:
-            pest = crea_atlas_pestanas(512)
+        if not a.pestanas_png:
+            sys.exit("faltan pestañas: --pestanas-png con face_eyelash_alp.ftex de dt00")
+        pest = Image.open(a.pestanas_png).convert("RGBA")
+        if max(pest.size) > 1024:
+            pest = pest.resize((1024, 1024), Image.LANCZOS)
         textures.append(dict(w=pest.width, h=pest.height, rgba=pest.tobytes()))
         ref = max(0, min(255, int(a.pestanas_atest)))
         add_mat("pestanas", tex_base + len(textures) - 1,
                 atest=1, atest_func=7, atest_ref=ref, atest_mask=0xFF, blend=0)
-        print("pestañas: atlas %dx%d (procedimental: %s)  alpha-test GEQUAL %d" % (
-            pest.width, pest.height, "no" if a.pestanas_png else "si", ref))
+        print("pestañas: face_eyelash_alp %dx%d  alpha-test GEQUAL %d" % (
+            pest.width, pest.height, ref))
 
     if any(p[4] == "eyeline" for p in todas):
-        add_mat("eyeline", -1, base_color=(0.07, 0.045, 0.035, 1.0))
-        print("eyeline: piezas 1/3 con color oscuro (sin cubemap head_wet_cbm en el mod)")
+        # eyeline_SG no tiene difusa: solo cubemap head_wet_cbm (reflejo). Se conserva su
+        # geometria original y un color humedo oscuro; textura 1x1 para que el runtime P6M
+        # pueda dibujarla (el visor y el GE usan TEX embebida por malla).
+        ec = (18, 11, 9, 255)
+        textures.append(dict(w=1, h=1, rgba=bytes(ec)))
+        add_mat("eyeline", tex_base + len(textures) - 1,
+                base_color=(0.07, 0.045, 0.035, 1.0))
+        print("eyeline: piezas 1/3 originales, color humedo oscuro (material sin difusa)")
 
     if any(p[4] == "oclusion" for p in todas):
         ocl = Image.open(a.oclusion).convert("RGBA")
@@ -758,8 +719,9 @@ def main():
             return None
         return np.vstack(Vs), np.vstack(Us), np.vstack(Is), np.vstack(Ns)
 
-    def canales_morph():
-        """15 gestos P6M (gesture_0..14) de la seccion de piel, en espacio del cuerpo."""
+    def canales_morph(piece_base):
+        """15 gestos P6M (gesture_0..14) por vertice, en espacio del cuerpo y con indices
+        absolutos dentro del modelo final (base del cuerpo incluida si hay --cuerpo)."""
         if a.sin_morphs or not rig_bones or not W_morph:
             return [], 0
         Qc = next((p[1] for p in todas if p[0] == "cara"), None)
@@ -776,37 +738,41 @@ def main():
         for bone, vec in T.items():
             if bone in bnames:
                 Tmat[bnames.index(bone)] = vec
-        Ws, acts = [], []
-        for tipo_b in ("piel", "oral"):
+        # Deltas de cada pieza (piel, boca y piezas del ojo con rig) y su base en el modelo
+        Dpiezas = []
+        nv_total = 0
+        for tipo_b in ("piel", "oral", "eyeline", "pestanas", "oclusion"):
             if tipo_b not in mat_local:
                 continue
             for nombre, Q, U, J, tipo in todas:
                 if tipo != tipo_b:
                     continue
-                if nombre in W_morph:
+                if nombre in W_morph and nombre in piece_base:
                     Wp, actp = W_morph[nombre]
-                    Ws.append(Wp); acts.append(actp)
-                else:
-                    Ws.append(np.zeros((len(Q), nb), np.float32)); acts.append(np.zeros(len(Q), bool))
-        if not Ws:
-            return [], 0
-        Wt = np.vstack(Ws); act = np.concatenate(acts)
-        Drt = (Wt * act[:, None]) @ Tmat.reshape(nb, -1)
-        Drt = Drt.reshape(len(Wt), 15, 3)
-        # espacio de cara (x delante, y abajo, z lateral) -> cuerpo:
-        # x_rt=-Bz*16, y_rt=(bind_y-By)*16, z_rt=Bx*16
-        Dbody = np.stack([Drt[:, :, 2] / 16.0, -Drt[:, :, 1] / 16.0, -Drt[:, :, 0] / 16.0], axis=2)
+                    if len(Wp) != len(Q):
+                        raise SystemExit("pesos/malla desalineados en %s (%d != %d)" % (
+                            nombre, len(Wp), len(Q)))
+                    Drt = (Wp * actp[:, None]) @ Tmat.reshape(nb, -1)
+                    Drt = Drt.reshape(len(Wp), 15, 3)
+                    # espacio de cara (x delante, y abajo, z lateral) -> cuerpo:
+                    # x_rt=-Bz*16, y_rt=(bind_y-By)*16, z_rt=Bx*16
+                    Dbody = np.stack([Drt[:, :, 2] / 16.0, -Drt[:, :, 1] / 16.0,
+                                      -Drt[:, :, 0] / 16.0], axis=2)
+                    Dpiezas.append((int(piece_base[nombre]), Dbody))
+                    nv_total += len(Wp)
         chans = []
         for g in range(15):
-            D = Dbody[:, g, :]
-            nz = np.where(np.abs(D).sum(1) > 1e-5)[0]
-            if len(nz) == 0:
-                continue
-            chans.append(dict(name="gesture_%d" % g, count=int(len(nz)),
-                              flags=P6M.MORPH_POS, weight=0.0,
-                              vidx=[int(v) for v in nz],
-                              dv=[float(c) for v in nz for c in D[v]]))
-        return chans, len(Wt)
+            vi, dv = [], []
+            for base_v, D in Dpiezas:
+                Dg = D[:, g, :]
+                nz = np.where(np.abs(Dg).sum(1) > 1e-5)[0]
+                for k in nz:
+                    vi.append(base_v + int(k))
+                    dv.extend(float(x) for x in Dg[k])
+            if vi:
+                chans.append(dict(name="gesture_%d" % g, count=len(vi),
+                                  flags=P6M.MORPH_POS, weight=0.0, vidx=vi, dv=dv))
+        return chans, nv_total
 
     nmat0 = len(body.get("materials", [])) if body is not None else 0
     nodos = {"piel": 0x9001, "oral": 0x9006, "ojos": 0x9007, "pelo": 0x9002,
@@ -819,11 +785,19 @@ def main():
         if b is not None:
             bloques.append((b, nmat0 + mat_local[tipo], node))
 
-    chans_morph, nv_piel = canales_morph()
-    base_piel = (len(body["vertices"]) if body is not None else 0) if "piel" in mat_local else -1
-    if base_piel >= 0 and chans_morph:
-        for c in chans_morph:
-            c["vidx"] = [int(v) + base_piel for v in c["vidx"]]
+    # base de cada pieza en el modelo final: mismo orden que costruye `bloques` (nodos) y
+    # dentro de cada tipo el orden de `todas`; los morphs usan indices de vertice absolutos.
+    piece_base = {}
+    pos_v = len(body["vertices"]) if body is not None else 0
+    for tipo, node in nodos.items():
+        if tipo not in mat_local:
+            continue
+        for nombre, Q, U, J, t in todas:
+            if t != tipo:
+                continue
+            piece_base[nombre] = pos_v
+            pos_v += len(Q)
+    chans_morph, nv_piel = canales_morph(piece_base)
 
     if body is not None:
         model = body

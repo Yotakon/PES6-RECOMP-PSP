@@ -2,12 +2,17 @@
 """P6M de cabeza (espacio del cuerpo) -> cara y pelo P6M en espacio de cara del juego.
 
 Convierte la salida de fmdl_cabeza.py / pes2021_a_p6m.py (coordenadas del cuerpo, con todas
-las secciones/materiales juntos) en los dos P6M que carga el runtime por separado:
+las secciones/materiales juntos) en los P6M de un material que carga el runtime por separado:
 
   - CARA.p6m: solo las secciones de piel (material "cara"), con su textura embebida
     (una malla de un solo material, que es lo que consume mesh.c/faces.c por jugador);
   - PELO.p6m: solo las secciones de pelo (material "pelo"), con su atlas embebido y su
-    alpha-test; va en mods/hair/ y el runtime lo dibuja con la cara del mismo jugador.
+    alpha-test; va en assets/hair/<id>.p6m y el runtime lo dibuja con la cara del mismo id;
+  - --boca: dientes/boca interior (oral.fmdl) -> assets/mouth/<id>.p6m;
+  - --ojos: globos oculares (eye_new/eye.fmdl) -> assets/eyes/<id>.p6m;
+  - --eyeline, --pestanas y --oclusion: piezas del ojo del FMDL -> assets/eyeline/<id>.p6m,
+    assets/eyelash/<id>.p6m y assets/eyeocclusion/<id>.p6m, encadenadas tras los globos
+    con sus morphs de parpado y su material/textura propios.
 
 Las posiciones pasan del espacio del cuerpo al espacio de la cara P6M1 del juego
 (x delante, y abajo, z lateral, unidades int16 del GE):
@@ -20,17 +25,17 @@ fmdl_cabeza.py (1/16 y el hueso de la cabeza), asi que al dibujarlo el juego con
 matrices de la cabeza queda sobre el cuello del cuerpo PS2 igual que en las previas.
 Las normales se recalculan en el espacio de la cara.
 
-Las piezas auxiliares del ojo (eyeline, pestañas, oclusion) no entran en esta conversion de
-un solo material: se omiten (aviso).
+Cada pieza auxiliar del ojo (eyeline, pestañas, oclusion) se exporta tambien a su propio P6M
+simple de un material con --eyeline/--pestanas/--oclusion; el runtime las encadena con la cara
+y los globos oculares (con sus morphs de parpados) sin mezclar materiales.
 
 Uso tipico:
-  python3 tools/cara/pes2021_a_p6m.py MOD tmp/val_cabeza.p6m
-  python3 tools/cara/p6m_a_runtime.py tmp/val_cabeza.p6m tmp/valderrama.p6m tmp/valderrama_pelo.p6m
-  # con --boca y --ojos: tmp/valderrama_boca.p6m (dientes) y tmp/valderrama_ojos.p6m
-  cp tmp/valderrama.p6m     /storage/emulated/0/PES6Recomp/mods/faces/valderrama.p6m
-  cp tmp/valderrama_pelo.p6m /storage/emulated/0/PES6Recomp/mods/hair/valderrama.p6m
-  # faces/map.txt: Adebayor,"valderrama.p6m"
-  # hair/map.txt:  Adebayor,"valderrama_pelo.p6m"
+  python3 tools/cara/pes2021_a_p6m.py MOD tmp/val_cabeza.p6m --ojos-fmdl eye_new.fmdl \
+      --pestanas-png face_eyelash_alp.png
+  python3 tools/cara/p6m_a_runtime.py tmp/val_cabeza.p6m tmp/cara.p6m tmp/pelo.p6m \
+      --boca tmp/boca.p6m --ojos tmp/ojos.p6m --eyeline tmp/eyeline.p6m \
+      --pestanas tmp/pestanas.p6m --oclusion tmp/oclusion.p6m
+  # cada salida va a <raiz>/assets/<faces|hair|mouth|eyes|eyeline|eyelash|eyeocclusion>/<id>.p6m
 """
 import argparse
 import os
@@ -82,6 +87,14 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y):
             sel.append(s)
         elif nombre == "ojos" and (mn in ("ojos", "eyes", "eye") or
                                     ("eye" in mn and "eyeline" not in mn and "eyelash" not in mn)):
+            sel.append(s)
+        elif nombre == "eyeline" and mn in ("eyeline", "eyeline_sg"):
+            sel.append(s)
+        elif nombre == "pestanas" and (mn in ("pestanas", "eyelash", "eyelashes") or
+                                        "eyelash" in mn):
+            sel.append(s)
+        elif nombre == "oclusion" and (mn in ("oclusion", "occlusion", "eyeocclusion") or
+                                        "occlusion" in mn):
             sel.append(s)
         elif nombre == "pelo" and (mn in ("pelo", "hair") or "hair" in mn):
             sel.append(s)
@@ -165,15 +178,21 @@ def main():
                     help="traslacion Y del hueso de la cabeza t1_16 en el cuerpo (por defecto %.3f)" % BIND_Y_DEF)
     ap.add_argument("--boca", help="salida P6M de dientes/boca interior (si hay material oral)")
     ap.add_argument("--ojos", help="salida P6M de globos oculares (si hay material ojos/eye)")
+    ap.add_argument("--eyeline", help="salida P6M de la linea de parpado (material eyeline)")
+    ap.add_argument("--pestanas", help="salida P6M de pestañas (material pestanas)")
+    ap.add_argument("--oclusion", help="salida P6M de oclusion del ojo (material oclusion)")
     ap.add_argument("--sin-pelo", action="store_true", help="no escribir el P6M de pelo")
     a = ap.parse_args()
     m = P6M.read_p6m_file(a.entrada)
     otros = []
     for x in m.get("materials", []):
         nm = str(x.get("name", "")).lower()
-        apoyado = (nm in ("cara", "piel", "pelo", "oral", "boca", "teeth", "ojos", "eyes", "eye")
+        apoyado = (nm in ("cara", "piel", "pelo", "oral", "boca", "teeth", "ojos", "eyes", "eye",
+                          "eyeline", "eyeline_sg", "pestanas", "eyelash", "eyelashes",
+                          "oclusion", "occlusion", "eyeocclusion")
                    or "skin" in nm or "hair" in nm or "oral" in nm or "teeth" in nm
-                   or ("eye" in nm and nm not in ("eyeline",)))
+                   or "eyelash" in nm or "occlusion" in nm
+                   or ("eye" in nm and "eyeline" not in nm and "occlusion" not in nm))
         if not apoyado:
             otros.append(str(x.get("name", "")))
     if otros:
@@ -193,6 +212,14 @@ def main():
             sys.exit("no encuentro secciones de ojos (material ojos/eye) en %s" % a.entrada)
     elif any(str(x.get("name", "")).lower() in ("ojos", "eyes", "eye") for x in m.get("materials", [])):
         print("aviso: la entrada trae material ojos; pasa --ojos SALIDA.p6m", file=sys.stderr)
+    for opt, clave, nodo, etq in (("eyeline", "eyeline", 0x9004, "eyeline"),
+                                   ("pestanas", "pestanas", 0x9003, "pestañas"),
+                                   ("oclusion", "oclusion", 0x9005, "oclusion")):
+        salida = getattr(a, opt)
+        if salida:
+            if exporta_p6m(m, clave, salida, nodo, src, a.bind_y) is None:
+                sys.exit("no encuentro secciones de %s (material %s) en %s" % (
+                    etq, clave, a.entrada))
     if not a.sin_pelo and exporta_p6m(m, "pelo", a.pelo, 0x9002, src, a.bind_y) is None:
         print("aviso: no hay secciones de pelo en %s" % a.entrada, file=sys.stderr)
 

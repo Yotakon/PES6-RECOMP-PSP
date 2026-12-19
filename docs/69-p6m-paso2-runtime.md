@@ -608,3 +608,24 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   max 65.54 u) usan los gestos PES 6 en unidades absolutas (x16 PC = int16 cara PES 6) en vez
   de reescalados por altura; los dientes siguen a `skf_jaw`/`sk_head` segun sus pesos.
   Sin cambios de runtime: la APK `db84f62` carga estos assets tal cual.
+
+### Piezas del ojo nativas en runtime: eyeline, pestañas y oclusion (18/12/2026)
+
+- Nuevos assets nativos por id: `assets/eyeline/<id>.p6m`, `assets/eyelash/<id>.p6m` y
+  `assets/eyeocclusion/<id>.p6m` (ademas de faces/hair/mouth/eyes). `mesh.h` añade flags
+  `is_eyeline`/`is_eyelash`/`is_eyeoccl` y punteros `eyeline`/`eyelash`/`eyeoccl` en la cara;
+  `mesh.c` (`pes6_mesh_scan_native`) escanea las tres carpetas, las enlaza por id/raiz como
+  ya hacia mouth/eyes y las excluye de `pes6_mesh_for_player`/pelo con `es_cara_base()`.
+- `faces.c` (`faces_mesh`) encadena tras los globos oculares: **oclusion -> eyeline ->
+  pestañas** (cada una con su TEX, atest_ref y blend P6M; oclusion con blend alfa, pestañas
+  con atest_ref 32, eyeline opaca) y sus morphs de parpado (`g_morph_w` llega a toda la
+  cadena por `mesh_draw` recursivo). `faces_mesh` cierra la cadena y `gy` ahora enlaza
+  `gy.hair` con las piezas.
+- Host `test_mesh_details` con `tmp/testroot` (assets copiados): enlaza cara 2366 v/4420 tri
+  (15 morphs max 117.71), boca 325/530 (9, 65.54), ojos 386/736 (0 morphs), y las tres
+  piezas: eyeline 104/124 (6 gestos, max 37.84, TEX 1x1), pestañas 134/104 (10 gestos, max
+  37.84, TEX 512x256, atest_ref 32), oclusion 40/46 (6 gestos, max 37.84, TEX 128x64,
+  blend=1). `p6m validate --profile simple` PASS en todos.
+- Instalados en `/storage/emulated/0/PES6Recomp/assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}/1475.p6m`.
+  La APK `db84f62` solo conoce faces/hair/mouth/eyes: hace falta APK nueva para cargar las
+  tres piezas nuevas (compilada por CI en rama fija, `publicar=0`).

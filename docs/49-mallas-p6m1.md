@@ -1070,3 +1070,35 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `sk_head` (fijo), y la piel de la boca usa los mismos huesos (movimiento coherente).
 - **Estado:** solo cambian assets (no runtime): `assets/faces/1475.p6m` max 117.71, `mouth`
   65.54, `eyes` colocados con face_diff, `hair` igual. La APK `db84f62` ya los carga.
+
+## Piezas del ojo del modelo (eyeline, pestañas, oclusion) (18/12/2026)
+
+- **Faltaban en runtime las piezas 1/3/5/6 de `face_high.fmdl`** (estaban en
+  `val_cabeza.p6m` pero `p6m_a_runtime.py` las omitia por ser de un solo material). Piezas
+  reales del FMDL de Valderrama: 1/3 `eyeline_SG` (32/72 v; `pes3DDC_Wet`, sin difusa: solo
+  cubemap `head_wet_cbm` de dt00), 5 `fox_eyelash_mat` (134 v; `fox3DDC_Blin`) y 6
+  `fox_eyeOcclusion_mat` (40 v; `pes3DFW_EyeOcclusion`, UVs -1..0 -> +1). `alphaFlags` del
+  FMDL: 81 Decal2 (eyeline), 112 Eyelash (pestañas/oclusion), 37 Glass OMBS (sombra de la
+  oclusion); no son umbrales numericos de alpha-test.
+- **Texturas reales, sin atlas procedural:** `face_eyelash_alp.ftex` esta en `dt00_x64.cpk`
+  (`Asset/model/character/common/sourceimages/#windx11/`, off 0x1741800, 88 784 B) y es
+  **DXT5 512x256** rectangular: 10 bloques zlib de 16 KiB, los **8 ultimos** son el mip base
+  (8 tiles 128x128 llenan 512x256). `ftex_png.py` generalizado para DXT5 rectangular
+  (`decodifica_dxt5(d, mip, w, h)`); decodifica exacto las pestañas superiores/inferiores.
+  `eye_occlusion_alp.ftex` del mod es BC7 128x64 (RGB 0, alfa 106..255). Se quitan el atlas
+  procedural de pestañas, el desplazamiento `--pestanas-dx` (ahora 0 por defecto: geometria
+  original) y el escalado `--oclusion-alfa` (ahora 1.0: alfa original).
+- **Morphs correctos por pieza:** antes los indices de morph se calculaban sobre las piezas
+  con pesos pero se aplicaban al modelo concatenado; al anadir las piezas del ojo eso
+  desalineaba los indices (los globos oculares recibian 10 morphs fantasma). Ahora cada
+  pieza tiene su base absoluta en el modelo final; las piezas 1/3/5/6 usan sus pesos del rig
+  (`skf_eyelid_t/b`, `orbicularisoculi`, `sk_head`, `cheek`). Resultado: ojos 0 morphs,
+  eyeline 6 gestos (G8..G13, max 37.84 u), pestañas 10 gestos (134 v, max 37.84 u), oclusion
+  6 gestos (40 v, max 37.84 u); en G8 (ojos cerrados) las tres piezas acompañan a los
+  parpados.
+- **`val_cabeza.p6m`:** 7 027 v / 10 142 tri, 7 materiales, 7 texturas (eyeline con TEX 1x1
+  de color humedo oscuro porque su material no tiene difusa), 15 morphs, PASS simple.
+  Exportados con `p6m_a_runtime.py --eyeline --pestanas --oclusion`: eyeline 104 v/124 tri
+  (1x1), pestañas 134 v/104 tri (512x256, atest_ref 32), oclusion 40 v/46 tri (128x64,
+  blend=1, atest_ref 1), todos PASS simple. Previa con las tres piezas y G8 en
+  `tmp/prev_det_*.png` (ojos cerrados con pestañas/linea acompañando).

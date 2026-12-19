@@ -8,7 +8,9 @@ y u32 en 0x0C (16 bits bajos) = alto. Formatos medidos en el mod de Valderrama:
     ultimos w*h/2 bytes.
   - formato 4  (DXT5/BC3): pixeles en bloques zlib de 16 384 B; cada bloque es un tile
     128x128 en DXT5. El numero de bloques es la cadena de mips (64+16+4+1 para 1024x1024,
-    16+4+1 para 512x512...). El mip base son los ultimos bloques del fichero.
+    16+4+1 para 512x512...). El mip base son los ultimos bloques del fichero. Soporta
+    texturas rectangulares cuyo mip base ocupa varios tiles de 16 KiB, como
+    face_eyelash_alp 512x256 (8 tiles, ultimos 8 bloques).
   - formato 11 (BC7U): un flujo zlib por mip con los datos BC7 crudos (ancho*alto B en el
     mip base). Se envuelven en un DDS con cabecera DX10 (DXGI_FORMAT_BC7_UNORM) y lo
     decodifica Pillow (>= 11). Decodificar los ojos como DXT5/BC1 daba ruido.
@@ -148,8 +150,22 @@ def decodifica_dxt1(d, w, h, mip):
     return im.convert("RGBA"), "%dx%d (DXT1, mip %d)" % (mw, mh, mip)
 
 
-def decodifica_dxt5(d, mip):
+def decodifica_dxt5(d, mip, w=None, h=None):
     bs = bloques_dxt5(d)
+    if w is not None and h is not None and mip == 0:
+        base_bytes = ((w + 3) // 4) * ((h + 3) // 4) * 16
+        if base_bytes % 16384 == 0:
+            need = base_bytes // 16384
+            if len(bs) < need:
+                sys.exit("faltan bloques DXT5 para el mip base %dx%d: %d de %d" % (
+                    w, h, len(bs), need))
+            datos = b"".join(bs[-need:])
+            try:
+                im = Image.open(io.BytesIO(dds_dxt5(w, h, datos)))
+                im.load()
+            except Exception as e:
+                sys.exit("no se pudo decodificar DXT5: %s" % e)
+            return im.convert("RGBA"), "%dx%d (DXT5, mip 0, %d bloques)" % (w, h, need)
     base = tamano_base(len(bs))
     if not base:
         sys.exit("bloques DXT5 inesperados: %d" % len(bs))
@@ -202,7 +218,7 @@ def main():
     if fmt == 2:
         im, info = decodifica_dxt1(d, w, h, a.mip)
     elif fmt == 4:
-        im, info = decodifica_dxt5(d, a.mip)
+        im, info = decodifica_dxt5(d, a.mip, w, h)
     elif fmt == 11:
         im, info = decodifica_bc7(d, w, h, a.mip)
     else:

@@ -25,6 +25,9 @@ typedef struct pes6_mesh {
     int is_hair;         /* viene de hair/: no es la cabeza de nadie */
     int is_mouth;        /* viene de mouth/: dientes/boca interior de una cara */
     int is_eyes;         /* viene de eyes/: globos oculares de una cara */
+    int is_eyeline;      /* viene de eyeline/: linea humeda de parpados de una cara */
+    int is_eyelash;      /* viene de eyelash/: pestañas de una cara */
+    int is_eyeoccl;      /* viene de eyeocclusion/: oclusion del ojo de una cara */
     int alpha;           /* pelo: tarjetas con alfa (alpha test al dibujar) */
     int atest_ref;       /* umbral GEQUAL del material P6M (0 = usar 0x80 por defecto) */
     int blend;           /* material P6M con mezcla alfa (0 = opaco/atest) */
@@ -34,6 +37,9 @@ typedef struct pes6_mesh {
     const struct pes6_mesh *hair;   /* hair/ o <nombre>_pelo.mesh, dibujada en el mismo sitio */
     const struct pes6_mesh *mouth;  /* mouth/<id>.p6m: dientes/boca interior de esta cara */
     const struct pes6_mesh *eyes;   /* eyes/<id>.p6m: globos oculares de esta cara */
+    const struct pes6_mesh *eyeline;/* eyeline/<id>.p6m: linea de parpados */
+    const struct pes6_mesh *eyelash;/* eyelash/<id>.p6m: pestañas */
+    const struct pes6_mesh *eyeoccl;/* eyeocclusion/<id>.p6m: oclusion del ojo */
     char path[512];
 } pes6_mesh;
 
@@ -44,7 +50,7 @@ void pes6_mesh_free(pes6_mesh *m);
 /* Recorre las carpetas faces y hair de los mods (ficheros .p6m y .mesh) y devuelve cuantos cargo
  * y las deja en memoria (el dibujo se engancha después). */
 int pes6_mesh_scan(const char *mods);
-/* Carga los assets nativos <root>/assets/faces/<id>.p6m y <root>/assets/hair/<id>.p6m. */
+/* Carga los assets nativos <root>/assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}/<id>.p6m. */
 int pes6_mesh_scan_native(const char *root);
 int pes6_mesh_count(void);
 const pes6_mesh *pes6_mesh_get(int i);

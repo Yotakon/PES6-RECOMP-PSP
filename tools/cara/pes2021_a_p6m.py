@@ -20,11 +20,12 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     defecto (--down 12/16 disponibles) y escala horizontal 1.10 (ox=1.0, oz=5.0): cara y
     cuello/pecho de PES 2021 van unificados con su forma original, sin recorte ni warp, y
     se superponen al cuello del cuerpo PS2 (el pecho queda dentro de la camiseta);
-  - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (su textura
-    eye_occlusion_alp.ftex se busca y decodifica automaticamente; las pestañas usan un
-    atlas procedural si no hay --pestanas-png); piel a 1024 y pelo a 1024; las mallas del
-    pelo se clasifican por material (cuero cabelludo con la piel, pelo rizado con alpha-test
-    64 y las mallas 2/3 del anillo/choker amarillo-rosa se eliminan);
+  - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (textura
+    eye_occlusion_alp.ftex del mod y face_eyelash_alp.ftex de dt00, DXT5 512x256, via
+    --pestanas-ftex/--pestanas-png; sin atlas procedural ni desplazamiento de pestañas);
+    piel a 1024 y pelo a 1024; las mallas del pelo se clasifican por material (cuero
+    cabelludo con la piel, pelo rizado con alpha-test 64 y las mallas 2/3 del anillo/choker
+    amarillo-rosa se eliminan);
   - material del pelo con alpha-test GEQUAL 64 (--pelo-atest N para cambiarlo);
   - oral.fmdl (dientes/boca interior) con oral_bsm.ftex (DXT1) si existen (--oral-ftex/--oral-png,
     --sin-oral para quitarlo); se exporta a parte con p6m_a_runtime.py --boca;
@@ -73,7 +74,7 @@ def decodifica(ftex, png):
     if fmt == 2:
         im, info = FTEX.decodifica_dxt1(d, w, h, 0)
     elif fmt == 4:
-        im, info = FTEX.decodifica_dxt5(d, 0)
+        im, info = FTEX.decodifica_dxt5(d, 0, w, h)
     elif fmt == 11:
         im, info = FTEX.decodifica_bc7(d, w, h, 0)
     else:
@@ -108,10 +109,11 @@ def main():
     ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 8; p.ej. 12 o 16)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal del cuello/pecho (1.10)")
     ap.add_argument("--pelo-atest", type=int, help="alpha-test GEQUAL del pelo (por defecto 64)")
-    ap.add_argument("--pestanas-png", help="PNG de pestañas (si no, atlas procedural)")
+    ap.add_argument("--pestanas-ftex", help="face_eyelash_alp.ftex de dt00 (DXT5 512x256)")
+    ap.add_argument("--pestanas-png", help="PNG de pestañas ya decodificado (face_eyelash_alp)")
     ap.add_argument("--pestanas-atest", type=int, help="alpha-test GEQUAL de pestañas (32)")
-    ap.add_argument("--pestanas-dx", type=float, help="adelanto de las pestañas (12)")
-    ap.add_argument("--oclusion-alfa", type=float, help="factor alfa de la oclusion (0.35)")
+    ap.add_argument("--pestanas-dx", type=float, help="desplazamiento extra de pestañas (0)")
+    ap.add_argument("--oclusion-alfa", type=float, help="factor alfa de la oclusion (1.0)")
     ap.add_argument("--sin-detalles", action="store_true", help="sin eyeline/pestañas/oclusion")
     ap.add_argument("--sin-pestanas", action="store_true")
     ap.add_argument("--sin-eyeline", action="store_true")
@@ -168,6 +170,18 @@ def main():
                 ocl_png = os.path.join(tmp, "oclusion.png")
                 decodifica(ftex, ocl_png)
 
+        pest_png = a.pestanas_png
+        if not a.sin_detalles and not a.sin_pestanas and not pest_png:
+            ftex = a.pestanas_ftex
+            if not ftex:
+                try:
+                    ftex = busca(a.mod, "face_eyelash_alp.ftex")
+                except SystemExit:
+                    ftex = None
+            if ftex:
+                pest_png = os.path.join(tmp, "pestanas.png")
+                decodifica(ftex, pest_png)
+
         oral_png = a.oral_png
         if oral and not a.sin_detalles and not oral_png:
             ftex = a.oral_ftex or busca(a.mod, "oral_bsm.ftex")
@@ -197,10 +211,11 @@ def main():
             argv += ["--pelo-png", pelo_png]
         if ocl_png:
             argv += ["--oclusion", ocl_png]
+        if pest_png:
+            argv += ["--pestanas-png", pest_png]
         for opt, val in (("--cuerpo", a.cuerpo), ("--down", a.down),
                          ("--escala-xz", a.escala_xz),
                          ("--pelo-atest", a.pelo_atest), ("--corte-y", a.corte_y),
-                         ("--pestanas-png", a.pestanas_png),
                          ("--pestanas-atest", a.pestanas_atest),
                          ("--pestanas-dx", a.pestanas_dx),
                          ("--oclusion-alfa", a.oclusion_alfa),
