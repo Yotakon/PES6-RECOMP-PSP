@@ -1816,14 +1816,22 @@ en español y entendible para quien juega.
   oscuras alfa 16 (antes 46) y tinte `0x2710` 238/254/240 (~0.92). `stadiums_net.h` incluye
   los mips 32..1 (0x1a40 B, RGBA premultiplicado) para que la red PS2 se vea igual de lejos.
   Doc `docs/69`.
-- **Vallas animadas y mipmaps P6M (18/12):** los paneles `flag!=0` del banco de vallas PS2
-  (22 en Nou Camp) usan la TEX completa 256x128 con `uv_scale=(1,0.25)` y
-  `uv_offset=(0,fase)`: `p6mesh.c` anima la ventana V una fila cada ~21.6 s (1 s de
-  transicion, como `FUN_001897f0`) y `ge.c` los saca de buffers fijos (`ad_anim`/`ad_ov`).
-  `mesh_draw` activa cadena de mips en GPU para mallas P6M (`nmip=16` sobre `t->repl` con
-  `pes6_ge_mip_chain`), eliminando el moire de las sillas `0x2732` y el parpadeo negro de
-  rejas al extremo de la cancha. `p6_verify` Nou Camp slot9/10 PASS; harness host 60 mallas/
-  7087 tri/1 malla animada 56 tri. Doc `docs/69`.
+- **Vallas animadas y mipmaps P6M (18/12; corregido 19/12):** los paneles `flag!=0` del
+  banco de vallas PS2 (22 en Nou Camp) usan la TEX completa 256x128 con `uv_scale=(1,0.25)`
+  y `uv_offset=(0,fase)`: `FUN_001897f0` cuenta un periodo de **18 s** (0x438 VBlanks a
+  60 Hz, 900 si `FUN_001cdaa0()!=0` a 50 Hz) y mueve +0.005 durante **50 VBlanks**
+  (~0,833 s a 60 Hz); el primer cambio es tras 18 s de fila 0 y el offset crece, así que el
+  anuncio nuevo entra por el borde inferior y sale por el superior. `p6mesh.c` ya usa
+  18 s / 50/60 s y fase estática inicial (antes 21,6 s / 1 s y transición al cargar).
+  Verificado con el vídeo PS2 `1000185165.mp4`: ROK→EOS/Canon a ~4,5–5,3 s y
+  EOS/Canon→pesclub.es a ~22,4–23,2 s (18 s entre inicios, ~0,83 s de deslizamiento desde
+  abajo); harness host: panel animado 56 tri, filas 0→1→2 con V creciente. Los 36 P6M del
+  teléfono eran viejos (slot 09 sin 22 materiales animados): regenerados y copiados a
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/`. `mesh_draw` activa cadena de mips en
+  GPU para mallas P6M (`nmip=16` sobre `t->repl` con `pes6_ge_mip_chain`), eliminando el
+  moire de las sillas `0x2732` y el parpadeo negro de rejas al extremo de la cancha.
+  `p6_verify` Nou Camp slot9/10 PASS; harness host 60 mallas/7087 tri/1 malla animada
+  56 tri. Doc `docs/69`.
 - **Red PS2 real (18/12):** la red PSP `0x274f` es hexagonal azul/blanca; no se ve asi en el
   estadio PS2. `runtime/common/stadiums_net.h` incrusta la conversion a PSP 8 bits 64x64 de la
   `0x274f` real de PS2 (malla cuadrada blanca/gris, alfa 204, 95 colores) y `stadiums.c`

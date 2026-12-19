@@ -740,19 +740,26 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     const uint32_t sc = pes6_scene();
     if (sc != PES6_SCENE_MATCH && sc != PES6_SCENE_TRAINING && sc != PES6_SCENE_DEMO &&
         sc != PES6_SCENE_WIRELESS) return NULL;
-    /* Vallas promocionales animadas (flag!=0): como el PS2, cada ~21.6 s (1080 cuadros a 50 Hz)
-     * la ventana V de 0.25 avanza una fila durante ~1 s (50 cuadros) y cambia de anuncio. */
+    /* Vallas promocionales animadas (flag!=0): PS2 SLES_543.62 FUN_001897f0. Cada 18 s
+     * (1080 cuadros a 60 Hz; 900 a 50 Hz) la ventana V de 0.25 avanza una fila durante 50
+     * cuadros (~0.833 s a 60 Hz, +0.005 por cuadro) y desliza el anuncio siguiente desde
+     * abajo: el V de muestreo crece, el anuncio viejo sale por el borde superior y el nuevo
+     * entra por el inferior (el mapa usa la fila 0 al cargar y espera un periodo antes del
+     * primer cambio). */
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     const double now = (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
     if (g_anim_t0 <= 0.0) g_anim_t0 = now;
     double el = now - g_anim_t0;
     if (el < 0.0) el = 0.0;
-    const double period = 21.6, trans = 1.0;
+    const double period = 18.0, trans = 50.0 / 60.0;
     const double cyc = floor(el / period);
-    const double ph = el - cyc * period;
-    const double step = ph < trans ? ph / trans : 1.0;
-    const double off = (cyc + step) * 0.25;
+    double off = 0.0;
+    if (cyc >= 1.0) {
+        const double ph = el - cyc * period;
+        const double step = ph < trans ? ph / trans : 1.0;
+        off = (cyc - 1.0 + step) * 0.25;
+    }
     const float anim = (float)(off - floor(off));
     for (int i = 0; i < g_set.n; i++)
         if (g_set.m[i].ad_anim) g_set.m[i].ad_ov = g_set.m[i].ad_phase + anim;

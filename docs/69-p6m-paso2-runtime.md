@@ -484,13 +484,25 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 
 - **Vallas del fondo animadas:** en el bloque mapa del banco PS2 (`adboard_pack`), las
   entradas con `flag != 0` (22 paneles en Nou Camp: 11 + 11) usan la textura completa
-  256x128 y una ventana V de 0.25 que avanza una fila con `fRam005200e4` (`FUN_001897f0`:
-  +0.005 por cuadro durante 50 cuadros cada 1080, `SLES_543.62`; ~21.6 s por paso a 50 Hz).
+  256x128 y una ventana V de 0.25 que avanza una fila con `fRam005200e4`
+  (`FUN_001897f0`: +0.005 por cuadro durante **50 VBlanks**; el contador de periodo
+  `sRam005200e0` es 0x438=1080 a 60 Hz o 900 si `FUN_001cdaa0()!=0`, es decir **18 s
+  exactos** en ambos modos, y el primer cambio ocurre tras 18 s de fila 0; el offset
+  crece y desliza el anuncio nuevo desde abajo, entrando por el borde inferior de la
+  valla y saliendo el viejo por el superior; `SLES_543.62`).
   `p6_import.py` (`adboard_pack_info`) escribe esos materiales con `uv_scale=(1,0.25)` y
   `uv_offset=(0,row*0.25)` y la TEX completa; los `flag=0` siguen con recorte estatico
   256x32. `p6mesh.c` agrupa los animados por (textura, fase) (`ad_anim`, `ad_phase`,
   `ad_ov`), actualiza `ad_ov` por reloj en `scene_cb`; `ge.c` `mesh_draw` aplica
   `sv=0.25, ov=ad_ov` y los saca de la ruta de buffers fijos GPU (solo ~56 tri).
+  **Verificado 19/12 con el vídeo de PS2 `1000185165.mp4`:** primer cambio ROK→EOS/Canon
+  a ~4,5–5,3 s y segundo EOS/Canon→pesclub.es a ~22,4–23,2 s (separación 18,0 s,
+  transición ~0,83 s), con el anuncio nuevo apareciendo por el borde inferior de la valla;
+  las 4 filas de la TEX 256x128 son ROK, EOS/Canon, pesclub.es y KONAMI. Un fallo real en
+  el teléfono era que sus 36 P6M de `assets/stadiums` eran del 18/12 04:31 (antes de
+  `adboard_pack_info`): slot 09 sin `uv_scale=(1,0.25)` ni TEX 256x128 (22 materiales
+  animados → 0). Regenerados los 36 con el `p6_import.py` actual y copiados a
+  `/storage/emulated/0/PES6Recomp/assets/stadiums/`.
 - **Mipmaps P6M en GPU:** `mesh_draw` pide `nmip=16` para mallas P6M con `uid` en GL/Vulkan;
   `gl_texture` (`ge_vk.c`/`ge_gl.c`) genera la cadena completa con `pes6_ge_mip_chain` para
   texturas de reemplazo (`t->repl`) y el sampler queda trilineal. Sin mipmaps, el patron
