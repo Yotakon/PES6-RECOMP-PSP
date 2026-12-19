@@ -495,6 +495,9 @@ static body_var *get_variant(pes6_p6mbody *b, int node, uint64_t cat_bits) {
         body_var *q = realloc(b->vars, (size_t)c * sizeof *q);
         if (!q) return NULL;
         b->vars = q; b->capvars = c;
+        /* mesh.batch apunta a gb[] dentro de cada body_var: el realloc mueve el array y
+         * deja esos punteros colgando. Se recompone en todas las variantes existentes. */
+        for (int i = 0; i < b->nvars; i++) b->vars[i].mesh.batch = b->vars[i].gb;
     }
     body_var *var = &b->vars[b->nvars];
     memset(var, 0, sizeof *var);

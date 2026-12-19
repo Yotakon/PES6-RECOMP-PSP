@@ -1984,6 +1984,10 @@ en español y entendible para quien juega.
     (bloque 0 LOD 0) a P6M FULL con SKEL/pesos/secciones y valida layout/CRC/relectura
     (`--help`); `tools/p6mbody_test.c` prueba host con rig sintetico de reposo y pose rígida
     global. CI Emulador genera los 149 cuerpos y `emu_run.sh` los sube a `assets/bodies/`.
+  - Fix tras primera CI (`07a9d2a`, crash GE con >4 variantes): `mesh.batch` apunta a
+    `gb[]` dentro de `body_var`; al hacer `realloc(b->vars)` se recompone en todas las
+    variantes existentes. `p6mbody_test` crea >4 variantes y reutiliza la malla completa;
+    PASS con ASAN.
   - Prueba real con `0_text.afs` PS2: **149/149** cuerpos `body0996..1144.p6m` generados
     y `p6m validate --profile full` PASS (3 con WARN de triangulos degenerados del VIF:
     1047/1101/1117); `p6mbody_test` **149/149 PASS**, error max ~8e-6. Los modelos

@@ -21,6 +21,9 @@ ejecución es el contenedor P6M v1.
   - Cada variante `(modelo, node, cat_bits)` construye una vez su geometría P6M y lotes
     de ≤8 huesos; `uid` estable permite reutilizar los buffers fijos GPU (Vulkan) sin
     volver a subir vértices por cuadro. Solo se actualizan las matrices de hueso.
+    `mesh.batch` apunta a `gb[]` dentro de cada `body_var`: al crecer `b->vars` con
+    `realloc` se recompone en todas las variantes (corregido tras el crash de CI con
+    >4 variantes; `p6mbody_test` ahora crea >4 variantes y ASAN PASS).
 
 ## Pose desde el rig vivo (sin ANIM embebido)
 

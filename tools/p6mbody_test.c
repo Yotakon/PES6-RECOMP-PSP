@@ -183,10 +183,46 @@ static int test_file(const char *path, float *max_err_out) {
         }
         if (maxg > 0.05f) { fprintf(stderr, "FAIL %s: pose err max %.6f\n", path, maxg); ok = 0; }
     }
+    /* Forzar mas de 4 variantes (realloc de b->vars) y reutilizar la malla completa:
+     * mesh.batch apunta a gb[] dentro de cada body_var y no debe quedar colgando. */
+    if (ok) {
+        uint64_t cats = 0;
+        int made = 0;
+        for (uint32_t s = 0; s < M.nsec && made < 8; s++) {
+            const uint64_t cat = M.sec[s].cat;
+            if (cat >= 64 || ((cats >> cat) & 1ull)) continue;
+            cats |= 1ull << cat;
+            if (pes6_p6mbody_mesh_rig(b, -1, 1ull << cat, NULL, live, 0x11110000u + (uint32_t)made))
+                made++;
+        }
+        for (uint32_t s = 0; s < M.nsec && made < 16; s++) {
+            const uint64_t node = M.sec[s].node;
+            if (node > 0xFFFFu) continue;
+            if (pes6_p6mbody_mesh_rig(b, (int)node, all, NULL, live, 0x22220000u + (uint32_t)made))
+                made++;
+        }
+        const pes6_ge_mesh *again = pes6_p6mbody_mesh_rig(b, -1, all, NULL, live, 0x33334444u);
+        if (!again || !again->batch || !again->nbatch || !again->batch[0].count) {
+            fprintf(stderr, "FAIL %s: malla completa tras realloc de variantes\n", path);
+            ok = 0;
+        } else {
+            const pes6_ge_batch *bt = &again->batch[0];
+            const uint32_t vi = again->idx[0];
+            float got[3], exp[3];
+            transform_vert(again, bt, vi, got);
+            const float *p = again->v + 8ULL * vi;
+            exp[0] = c * p[0]; exp[1] = c * p[1]; exp[2] = c * p[2];
+            const float e = fmaxf(fabsf(got[0] - exp[0]), fmaxf(fabsf(got[1] - exp[1]), fabsf(got[2] - exp[2])));
+            if (e > 0.05f) {
+                fprintf(stderr, "FAIL %s: batch tras realloc err %.6f\n", path, e);
+                ok = 0;
+            }
+            if (ok)
+                printf("PASS %s: %d bones, %u v, %u tri, %u lotes, reposo %.6f, pose %.6f\n",
+                       path, nb, again->nv, again->nt, again->nbatch, maxe, maxg);
+        }
+    }
     if (max_err_out) { if (maxe > *max_err_out) *max_err_out = maxe; if (maxg > *max_err_out) *max_err_out = maxg; }
-    if (ok)
-        printf("PASS %s: %d bones, %u v, %u tri, %u lotes, reposo %.6f, pose %.6f\n",
-               path, nb, mesh->nv, mesh->nt, mesh->nbatch, maxe, maxg);
     p6m_model_free(&M);
     pes6_p6mbody_free(b);
     return ok;
