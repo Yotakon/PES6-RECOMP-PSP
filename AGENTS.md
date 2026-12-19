@@ -1792,12 +1792,13 @@ en español y entendible para quien juega.
   exactas generadas por `tools/ps2/stadium_psp_tex.py` (`stadiums_ps2tex.h`; ranura 42
   pasa a 8 bits) y `weather.c` llama a `pes6_stadiums_set_weather` en `scene3d_set_flags`;
   la red queda de un color (no dos) y verde en nieve. Doc `docs/69`.
-- **Tinte de red en GE (18/12):** la reconstruccion del 9583 al conocer el clima llega tarde
-  (el juego ya lo leyo antes de `scene3d_set_flags`; CI `50438855995` lo confirmo). `stadiums.c`
-  registra `stadiums_swap` (`pes6_ge_add_tex_swap`) que identifica por nombre FNV las texturas
-  PS2 de red `0x274f`/`0x274e` en cualquier clima y devuelve los texeles lineales tintados con
-  `S.weather` (factores exactos); `tools/ps2/stadium_psp_tex.py` emite tambien las tablas
-  `PES6_PS2_NET_NAMES`/`NET2_NAMES`. Doc `docs/69`.
+- **Tinte de red en GE (18/12):** la reconstruccion del 9583 al conocer el clima puede llegar
+  tarde (el juego puede haber leido el 9583 antes de `scene3d_set_flags`). `stadiums.c` registra
+  `stadiums_swap` (`pes6_ge_add_tex_swap`) que identifica las texturas PS2 de red `0x274f`
+  (64x64) y `0x274e` (128x128) por su **canal alfa** (silueta; el tinte no lo cambia) con cache
+  por nombre FNV, y devuelve los texeles lineales tintados con `S.weather` (factores exactos).
+  El RGB exacto no vale como firma porque hay copias con paletas propias (mismo alfa, RGB
+  distinto); el banderin `0x2750` ya es rojo/azul. Doc `docs/69`.
 - **Color del cesped desde GS dump (18/12):** el dump day (`tmp/gs_day/...080319.png`)
   da cesped soleado ~108/128/78 y zonas oscuras/sombra ~103/122/75; tinte `0x2710` =
   236/258/245 (base clara) y mascara de siega alfa **12** (~4.7 %), banda oscura ~102/122/76.

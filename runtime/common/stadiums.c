@@ -238,12 +238,18 @@ static int build_swap_textures(void) {
 
 /* Hook de textura del GE: las mallas dinamicas de red de PS2 se cargan del 9583 con la
  * textura base; aqui se sustituyen por los texeles lineales de la paleta del clima actual
- * (claro/lluvia/nieve), sin depender de cuando el juego lea el 9583. Se reconocen comparando
- * los texeles base que daria el GE (cache por nombre FNV) con los texeles PS2 generados. */
+ * (claro/lluvia/nieve), sin depender de cuando el juego lea el 9583. Se identifican por su
+ * canal alfa (la silueta de la malla, que el tinte de clima no cambia) comparando los texeles
+ * base que daria el GE, con cache por nombre FNV. */
 typedef struct { uint64_t name; signed char which; signed char found; } swap_cache;
 #define SWAP_CACHE 1024
 static swap_cache swap_cache_tbl[SWAP_CACHE];
-static int swap_diag;
+
+static int alpha_match(const uint32_t *a, const uint32_t *b, int n) {
+    for (int i = 0; i < n; i++)
+        if ((a[i] >> 24) != (b[i] >> 24)) return 0;
+    return 1;
+}
 
 static const uint32_t *stadiums_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
     (void)addr;
@@ -259,16 +265,13 @@ static const uint32_t *stadiums_swap(uint64_t name, int w, int h, uint32_t addr,
     }
     if (!ce) {
         if (!slot) return NULL;
-        int which = -1, base_kind = -1;
+        int which = -1;
         const uint32_t *b = base ? base() : NULL;
         if (b) {
-            if (w == 64 && h == 64) {
-                for (int i = 0; i < 3; i++)
-                    if (!memcmp(b, swap_net[i], 64 * 64 * sizeof(uint32_t))) { which = 0; base_kind = i; break; }
-            } else {
-                for (int i = 0; i < 3; i++)
-                    if (!memcmp(b, swap_net2[i], 128 * 128 * sizeof(uint32_t))) { which = 1; base_kind = i; break; }
-            }
+            if (w == 64 && h == 64)
+                which = alpha_match(b, swap_net[0], 64 * 64) ? 0 : -1;
+            else
+                which = alpha_match(b, swap_net2[0], 128 * 128) ? 1 : -1;
         }
         slot->name = name;
         slot->which = (signed char)which;
@@ -280,21 +283,10 @@ static const uint32_t *stadiums_swap(uint64_t name, int w, int h, uint32_t addr,
             if (kind < 0 || kind > 2) kind = 0;
             if (!said[kind][which]) {
                 said[kind][which] = 1;
-                fprintf(stderr, "[stadiums] swap red PS2 %s clima %d (base %d)\n",
-                        which ? "0x274e" : "0x274f", kind, base_kind);
+                const uint32_t *out = which ? swap_net2[kind] : swap_net[kind];
+                fprintf(stderr, "[stadiums] swap red PS2 %s clima %d (base %08x -> %08x)\n",
+                        which ? "0x274e" : "0x274f", kind, b ? b[0] : 0u, out[0]);
             }
-        } else if (swap_diag < 300) {
-            swap_diag++;
-            const uint32_t *ex = w == 64 ? swap_net[0] : swap_net2[0];
-            int n = w * h, eq = 0, eqa = 0;
-            if (b) for (int i = 0; i < n; i++) {
-                if (b[i] == ex[i]) eq++;
-                if ((b[i] >> 24) == (ex[i] >> 24)) eqa++;
-            }
-            fprintf(stderr, "[stadiums] tex %dx%d name=%016llx fmt=%d b=%08x,%08x,%08x,%08x ex=%08x,%08x,%08x,%08x eq=%d eqa=%d/%d\n",
-                    w, h, (unsigned long long)name, pes6_ge_tex_format(),
-                    b ? b[0] : 0u, b ? b[1] : 0u, b ? b[2] : 0u, b ? b[3] : 0u,
-                    ex[0], ex[1], ex[2], ex[3], eq, eqa, n);
         }
     }
     if (ce->which < 0) return NULL;

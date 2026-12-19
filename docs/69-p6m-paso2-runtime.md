@@ -761,13 +761,16 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   sustituido por la generacion exacta desde el ISO.
 
 - **Ajuste comprobado en CI (`50438855995`, nieve):** `weather.c` decide nieve y reconstruye el
-  9583 minimo con clima 2 (`[stadiums] ... clima 2`), pero el juego ya habia leido el 9583 antes
-  de `scene3d_set_flags` (la red seguia con la paleta clara). Para no depender del orden se
-  registra `stadiums_swap` en el GE (`pes6_ge_add_tex_swap`): reconoce por nombre FNV
-  (`PES6_PS2_NET_NAMES`/`NET2_NAMES`, texeles 0xAABBGGRR) las dos texturas de red PS2 en
-  cualquiera de sus climas y devuelve los texeles lineales de la paleta del clima actual
-  (`S.weather`), con los mismos factores exactos. Asi la red sale verde en nieve aunque el
-  9583 se preparara antes de conocer el clima; el banderin ya es rojo/azul en la textura base.
+  9583 minimo con clima 2 (`[stadiums] ... clima 2`), pero el juego puede haber leido el 9583
+  antes de `scene3d_set_flags` (la red seguia con la paleta clara). Para no depender del orden se
+  registra `stadiums_swap` en el GE (`pes6_ge_add_tex_swap`): identifica las dos texturas de red
+  PS2 (`0x274f` 64x64 y `0x274e` 128x128) por su **canal alfa** (la silueta de la malla, que el
+  tinte de clima no cambia) comparando los texeles base con cache por nombre FNV, y devuelve los
+  texeles lineales de la paleta del clima actual (`S.weather`) con los mismos factores exactos.
+  La comparacion por RGB exacto no servia porque el juego dibuja copias con paletas propias
+  (RGB distinto, alfa identico); con alfa se sustituyen todas. Asi la red sale verde en nieve
+  aunque el 9583 se preparara antes de conocer el clima; el banderin ya es rojo/azul en la
+  textura base.
 
 ### Ojos sin oclusion, pelo sin iluminar y boca con los pesos del juego (18/12/2026)
 
