@@ -76,3 +76,11 @@ dibuja nada: aquí se dibuja lo de PS2 (SLES-54362: lluvia 0x184A60..0x185050, n
   el entreno en pausa, no el frame de la repetición con Henry; la RAM sirve para la
   tabla de recursos, pero el emisor de los 5 quads sigue pendiente de localizar en
   código (`SLES`/overlays) o con un savestate del mismo frame del dump.
+- **`vaho.p2s` (repeticion con Henry y vaho activo):** savestate de la misma
+  secuencia de repeticion, con Henry de perfil y la nube delante de la boca; su
+  `eeMemory.bin` mantiene la misma tabla de recursos (`0x00503948` id `0x26f2` ->
+  `0x01d12540`). Confirma que la animacion es **progresiva**: los 5 quads de
+  `g081` (alfas 19/16/11/6/1, centros que se alejan de la boca y tamanos
+  crecientes) son etapas consecutivas del mismo penacho, no capas estaticas. Con
+  este savestate y el GS dump se pueden extraer los structs activos/emisor exactos
+  para implementar el vaho sin aproximaciones.
