@@ -1298,3 +1298,24 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   precarga salian sin hacer nada y se veia la cara por defecto. Nuevo `escena_cara(sc)`
   acepta tambien `PES6_SCENE_TRAINING` en los cuatro puntos (incluida la precarga al entrar).
   Cambio de runtime: requiere APK nueva.
+
+### Pelo completo, color iluminado y cabeceo al frente (19/12/2026)
+
+- **Pelo sin ver a traves:** Falcao trae en `hair_high.fmdl` la malla `fox_head_shell_mat`
+  (1082 v / 1956 tri) que es el casquete interior de pelo; `fmdl_cabeza.py` la incluye ahora
+  como `pelo` junto a `fox_hair_mat` (se siguen omitiendo `skin/scalp/shell` de cabeza,
+  `goggle/frame/boots/collar` y desconocidos). Pack de Falcao: pelo 3159 v / 4628 tri
+  (2077+1082), total 6045 v / 9693 tri, 15 morphs PASS full.
+- **Color del pelo:** se quita el `unlit` del pelo en `faces.c` (`gh.unlit=0`); ahora se
+  ilumina como la cara y coincide con el pelo pintado en `face_bsm_alp` (la banda oscura
+  de la textura de la cara). Antes el `unlit` dejaba el pelo marron claro mientras el pelo
+  pintado de la cara salia negro; era el color que el usuario señalaba como correcto.
+- **Cara hacia al frente:** la malla PES 2021 viene unos **8°** cabeceada hacia abajo
+  respecto a la cara canonica PES 6 PC (medido por ICP contra `mods/faces/falcao.mesh`:
+  7,9° en la cara central). `fmdl_cabeza.py` aplica un giro rigido `--pitch 8.0` (por
+  defecto) alrededor del pivote del hueso de la cabeza, y gira igual los deltas de los 15
+  morphs; las animaciones del juego la orientan despues. `--pitch 0` lo deja como antes.
+  Regenerados `assets/faces/3915.p6m` (11655984 B, 6045 v/9693 ti) y `assets/faces/1475.p6m`
+  (10886880 B, 6537 v/9270 ti) con el conversor estandar; previa actualizada en
+  `/storage/emulated/0/Download/falcao_previa.png`.
+- **APK:** `gh.unlit=0` cambia `runtime/common/faces.c`: hace falta APK nueva.

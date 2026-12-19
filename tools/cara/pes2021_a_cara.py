@@ -444,6 +444,7 @@ def main():
     ap.add_argument("--sin-detalles", action="store_true", help="sin eyeline/pestañas/oclusion")
     ap.add_argument("--down", type=float, help="bajada de la cara al cuello (16 por defecto)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal (0.94 por defecto)")
+    ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro)")
     ap.add_argument("--sin-prompt", action="store_true",
                     help="no preguntar por consola: falla si falta un archivo o dato")
     a = ap.parse_args()
@@ -530,6 +531,8 @@ def main():
             cmd += ["--down", str(a.down)]
         if a.escala_xz is not None:
             cmd += ["--escala-xz", str(a.escala_xz)]
+        if a.pitch is not None:
+            cmd += ["--pitch", str(a.pitch)]
         sal = ejecuta(cmd, "pes2021_a_p6m.py")
         pack = os.path.join(tmp, "cara.p6m")
         sal2 = ejecuta([sys.executable, os.path.join(AQUI, "p6m_a_runtime.py"), cabeza,

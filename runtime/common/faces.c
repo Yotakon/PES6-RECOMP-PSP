@@ -725,7 +725,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh;
             gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
             gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0;
-            gh.unlit = 1;                        /* pelo con el color real de su textura */
+            gh.unlit = 0;                        /* pelo iluminado como la cara: coincide con el pelo pintado del atlas */
             gh.hair = NULL;
             *tail = &gh; tail = &gh.hair;
         }

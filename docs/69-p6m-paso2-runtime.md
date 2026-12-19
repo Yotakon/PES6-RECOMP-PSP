@@ -886,3 +886,17 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   con `PES6_SCENE_TRAINING` y se usa en esos cuatro sitios, de modo que el asset
   `assets/faces/<id>.p6m` (p.ej. 3915 de Rajika Rudea) se carga igual en entrenamiento.
   Requiere APK nueva.
+
+### Falcao: casquete de pelo, pelo iluminado y pitch de cara 2021 (19/12/2026)
+
+- `fmdl_cabeza.py` incluye `fox_head_shell_mat` como parte del pelo (casquete interior de
+  Falcao: el pelo pasa de 2077 a 3159 v y tapa los huecos por los que se veia a traves) y
+  aplica un giro rigido de cabeceo por defecto `--pitch 8.0` alrededor del pivote de la
+  cabeza (medido ~7,9° contra la cara canonica PES 6 PC) a posiciones y deltas de morphs;
+  `--pitch 0` recupera la orientacion anterior.
+- `runtime/common/faces.c` deja el pelo con `gh.unlit=0`: se ilumina como la cara y su color
+  coincide con el pelo pintado de `face_bsm_alp` (antes el `unlit` lo dejaba mas claro que
+  esa zona oscura). Requiere APK nueva.
+- Assets regenerados e instalados: `/storage/emulated/0/PES6Recomp/assets/faces/3915.p6m`
+  (6045 v / 9693 tri / 6 mat / 6 tex / 15 morphs PASS full) y `1475.p6m` (6537 v / 9270 tri
+  PASS full). Previa de Falcao en `/storage/emulated/0/Download/falcao_previa.png`.

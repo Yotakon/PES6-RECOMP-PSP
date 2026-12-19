@@ -102,6 +102,11 @@ SXZ_DEF = 0.94
 # Bajada de la cara para acortar el cuello visible (menton-cuello). Por defecto 16
 # (el usuario pidio recortar el cuello hasta 16; 8/12 quedan disponibles con --down).
 DOWN_DEF = 16.0
+# Giro rigido de cabeceo por defecto para que la cara 2021 mire al frente en reposo. Medido
+# contra la cara canonica PES 6 PC del mismo jugador (Falcao 2012): la malla 2021 viene
+# ~7,9 grados hacia abajo; se levanta alrededor del pivote del hueso de la cabeza (las
+# animaciones del juego la giran despues normalmente). No deforma nada.
+PITCH_DEF = 8.0
 # Aro superior del cuello del cuerpo PS2/PES 6 (bucle de 10 vertices de Nico Paz, en el
 # espacio del cuerpo): borde de la abertura donde encaja la cabeza. El corte de la piel
 # de la cara se alinea con este aro para cerrar el cuello por todo el frente.
@@ -453,6 +458,9 @@ def main():
     ap.add_argument("--escala-xz", type=float, default=SXZ_DEF,
                     help="escala horizontal (x,z) de la cara/pelo para que el grosor del cuello "
                          "coincida con el corte (por defecto %.2f)" % SXZ_DEF)
+    ap.add_argument("--pitch", type=float, default=None,
+                    help="giro rigido de cabeceo en grados para dejar la cara al frente en "
+                         "reposo (por defecto %.1f; 0 = sin giro)" % PITCH_DEF)
     ap.add_argument("--offset", default=None,
                     help="x,y,z en espacio del cuerpo (por defecto: %.2f, auto, %.2f)" % (OX_DEF, OZ_DEF))
     a = ap.parse_args()
@@ -616,8 +624,8 @@ def main():
             if P is None:
                 continue
             nm = nombres_h[mat].lower() if 0 <= mat < len(nombres_h) else ""
-            if "hair" in nm:
-                tipo = "pelo"          # pelo: atlas del pelo con alpha-test
+            if "hair" in nm or "head_shell" in nm:
+                tipo = "pelo"          # pelo y su shell interior: atlas del pelo con alpha-test
             elif ("skin" in nm or "scalp" in nm or "shell" in nm or "head" in nm or
                   "goggle" in nm or "frame" in nm or "boots" in nm or "collar" in nm):
                 tipo = "collar"
@@ -664,6 +672,20 @@ def main():
         return np.c_[P[:, 2] / 16.0 * sxz + ox, P[:, 1] * sy + oy,
                       -P[:, 0] / 16.0 * sxz + oz]
 
+    pitch = PITCH_DEF if a.pitch is None else float(a.pitch)
+    pivote = np.array([bx, by, bz], float)
+    cp, sp = float(np.cos(np.radians(pitch))), float(np.sin(np.radians(pitch)))
+
+    def rota_cabeza(Q):
+        """Gira la cabeza (o un delta) alrededor del eje lateral X del pivote de la cabeza."""
+        if abs(pitch) < 1e-9:
+            return Q
+        R = np.asarray(Q, float) - pivote
+        out = R.copy()
+        out[..., 1] = R[..., 1] * cp - R[..., 2] * sp
+        out[..., 2] = R[..., 1] * sp + R[..., 2] * cp
+        return out + pivote
+
     # Por defecto se recorta por la curva de Nico y se alinea el borde al aro del cuerpo
     # (el cuello/pecho de PES 2021 no se puede implementar encima del cuerpo PS2).
     corte_curva = None
@@ -676,6 +698,7 @@ def main():
         if len(I) == 0:
             continue
         Q = a_cuerpo(P)
+        Q = rota_cabeza(Q)
         J = np.asarray(I, np.uint32).reshape(-1, 3)
         if tipo == "pelo" and len(J):
             # fuera triangulos de area nula (tarjetas de plantilla sin usar en el FMDL)
@@ -723,7 +746,7 @@ def main():
 
     # las caras de piel deben mirar hacia fuera del centro de la cabeza
     centro = 0.5 * (P2.min(0) + P2.max(0))
-    centro = a_cuerpo(centro[None, :])[0]
+    centro = rota_cabeza(a_cuerpo(centro[None, :]))[0]
     if not es_outward(todas[0][1], todas[0][3], centro):
         print("orientacion: invierto el winding de la cabeza")
         for p in todas:
@@ -879,6 +902,12 @@ def main():
                     # x_rt=-Bz*16, y_rt=(bind_y-By)*16, z_rt=Bx*16
                     Dbody = np.stack([Drt[:, :, 2] / 16.0, -Drt[:, :, 1] / 16.0,
                                       -Drt[:, :, 0] / 16.0], axis=2)
+                    if abs(pitch) > 1e-9:
+                        # los deltas de los gestos giran con la cabeza (sin trasladarlos)
+                        Dx = Dbody[:, :, 0].copy()
+                        Dy = Dbody[:, :, 1] * cp - Dbody[:, :, 2] * sp
+                        Dz = Dbody[:, :, 1] * sp + Dbody[:, :, 2] * cp
+                        Dbody = np.stack([Dx, Dy, Dz], axis=2)
                     Dpiezas.append((int(piece_base[nombre]), Dbody))
                     nv_total += len(Wp)
         chans = []
