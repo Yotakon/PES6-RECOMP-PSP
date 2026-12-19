@@ -198,9 +198,23 @@ void pes6_ge_hide(uint64_t lo, uint64_t hi);
 typedef struct { float x, y, z; uint32_t rgba; } pes6_ge_pt;
 typedef int (*pes6_ge_overlay_fn)(const float view[12], pes6_ge_pt *out, int max);
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn);
-/* Dynamic shadows of PES 6 PS2 (shadows.c): drawn after the scene and before the weather
- * overlay, with the same depth test against the pitch but without writing depth. */
-void pes6_ge_set_shadow(pes6_ge_overlay_fn fn);
+/* Dynamic shadows (shadows.c): called once per 3D frame after the scene and players have been
+ * drawn, before the weather overlay. It may call pes6_ge_emit_shadow() as many times as needed
+ * (chunks of world-space triangles, depth-tested against the scene, no depth write). */
+typedef void (*pes6_ge_shadow_fn)(const float view[12]);
+void pes6_ge_set_shadow(pes6_ge_shadow_fn fn);
+int  pes6_ge_emit_shadow(const pes6_ge_pt *pts, int count);
+
+/* Captura de geometria skineada ya dibujada, en espacio de mundo (shadows.c). reset se llama al
+ * vaciar el cuadro; want una vez por primitiva/malla skineada antes de transformarla (devuelve 1
+ * para capturarla); tri por cada triangulo con 9 floats: xyz de sus tres vertices en mundo. */
+typedef struct {
+    void (*reset)(void *ctx);
+    int  (*want)(void *ctx);
+    void (*tri)(const float p[9], void *ctx);
+    void *ctx;
+} pes6_ge_caster;
+void pes6_ge_set_caster(const pes6_ge_caster *caster);
 
 /* The framebuffer format/stride the game last selected for drawing. */
 int      pes6_ge_fb_format(void);

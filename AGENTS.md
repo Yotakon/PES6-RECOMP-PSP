@@ -1887,3 +1887,13 @@ en español y entendible para quien juega.
   --width 32 --height 32`; preview en `tmp/opencode/snow_breath_tex.png`. Falta
   localizar el emisor exacto de los 5 quads en `SLES`/overlays; no se aproximó en
   runtime. Doc `docs/52`.
+- **Sombras reales del jugador (19/12):** `shadows.c` ya no usa el maniquí de 18v: `ge.c` captura
+  los triángulos skineados reales que dibuja el GE (`pes6_ge_set_caster`/`want`/`tri`) solo de
+  los `N` jugadores más cercanos (4 por defecto, por nodo `pes6_ge_node`), y
+  `shadows.c` los proyecta al césped con las formas PS2 (día 1 dirección, noche 4 en estrella,
+  lluvia/nieve vertical) y el alfa PS2 por altura. El draw se movió a `overlay_draw` después de
+  jugadores, con `ztest GEQUAL` y `pes6_ge_emit_shadow` por lotes. Variables:
+  `PES6_SHADOWS_STYLE=auto|day|night|point`, `PES6_SHADOWS_LIGHTS="dx,dz;..."`,
+  `PES6_SHADOWS_PLAYERS=N`; `PES6_SHADOWS=0` apaga. Nueva `tools/shadows_test.c` (PASS).
+  Pendiente: dirección/focos exactos del motor PS2 (las por defecto son las de docs/78) y
+  detección de noche en el port; verificación visual en partido. Doc `docs/78`.

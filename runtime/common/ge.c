@@ -1309,6 +1309,119 @@ static inline float rdf(const uint8_t *p) { float f; memcpy(&f, p, 4); return f;
 static inline int   rds16(const uint8_t *p) { int16_t v; memcpy(&v, p, 2); return v; }
 static inline int   rdu16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
 
+/* ---- captura de geometria skineada en espacio de mundo (shadows.c) ---- */
+static pes6_ge_caster g_caster;
+void pes6_ge_set_caster(const pes6_ge_caster *c) {
+    if (c) g_caster = *c;
+    else memset(&g_caster, 0, sizeof g_caster);
+}
+
+/* Mundo a partir de una posicion ya skineada (4x3 fila-mayor como S.world). */
+static inline void caster_world(const float *W, float x, float y, float z, float out[3]) {
+    out[0] = x * W[0] + y * W[3] + z * W[6] + W[9];
+    out[1] = x * W[1] + y * W[4] + z * W[7] + W[10];
+    out[2] = x * W[2] + y * W[5] + z * W[8] + W[11];
+}
+
+static void caster_emit(const float a[3], const float b[3], const float c[3]) {
+    if (!g_caster.tri) return;
+    const float p[9] = { a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2] };
+    g_caster.tri(p, g_caster.ctx);
+}
+
+/* Primitiva skineada del juego (f.wt) tal como la va a dibujar el GE: misma decodificacion de
+ * posicion/pesos/indices y mismos huesos que vertex_transform, con S.world al final. */
+static void caster_raw(const vformat *f, uint32_t type, uint32_t count, const uint8_t *ip) {
+    if (!g_caster.tri || !f->wt || f->through || count < 3) return;
+    if (!g_caster.want || !g_caster.want(g_caster.ctx)) return;
+    static float (*v)[3];
+    static uint32_t vcap;
+    if (count > 65536u) count = 65536u;
+    if (count > vcap) {
+        uint32_t nc = vcap ? vcap : 256;
+        while (nc < count) nc *= 2;
+        float (*q)[3] = realloc(v, (size_t)nc * 3 * sizeof(float));
+        if (!q) return;
+        v = q; vcap = nc;
+    }
+    const uint32_t stride = (uint32_t)(f->size * f->morph);
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t index = i;
+        if (f->idx) {
+            if (!ip) return;
+            if (f->idx == 1) index = ip[i];
+            else if (f->idx == 2) index = (uint32_t)rdu16(ip + i * 2);
+            else memcpy(&index, ip + i * 4, 4);
+        }
+#if defined(PSP_MEM_FAST) && !defined(PSPRECOMP_TRACE)
+        const uint8_t *p = PSP_HOST(S.vaddr + index * stride);
+#else
+        const uint8_t *p = (const uint8_t *)psp_mem_ptr(S.vaddr + index * stride, (uint32_t)f->size);
+        if (!p) return;
+#endif
+        float x = 0, y = 0, z = 0;
+        if (f->pos == 1) {
+            x = (int8_t)p[f->pos_off] / 128.0f; y = (int8_t)p[f->pos_off + 1] / 128.0f;
+            z = (int8_t)p[f->pos_off + 2] / 128.0f;
+        } else if (f->pos == 2) {
+            x = (float)rds16(p + f->pos_off) / 32768.0f;
+            y = (float)rds16(p + f->pos_off + 2) / 32768.0f;
+            z = (float)rds16(p + f->pos_off + 4) / 32768.0f;
+        } else if (f->pos == 3) {
+            x = rdf(p + f->pos_off); y = rdf(p + f->pos_off + 4); z = rdf(p + f->pos_off + 8);
+        }
+        float sx = 0, sy = 0, sz = 0;
+        for (int k = 0; k < f->nweights; k++) {
+            const uint8_t *wp = p + f->wt_off;
+            const float w = f->wt == 1 ? (float)wp[k] / 128.0f
+                          : f->wt == 2 ? (float)rdu16(wp + k * 2) / 32768.0f : rdf(wp + k * 4);
+            if (w == 0.0f) continue;
+            const float *B = S.bone + k * 12;
+            sx += w * (x * B[0] + y * B[3] + z * B[6] + B[9]);
+            sy += w * (x * B[1] + y * B[4] + z * B[7] + B[10]);
+            sz += w * (x * B[2] + y * B[5] + z * B[8] + B[11]);
+        }
+        caster_world(S.world, sx, sy, sz, v[i]);
+    }
+    if (type == 3) {
+        for (uint32_t i = 0; i + 2 < count; i += 3) caster_emit(v[i], v[i + 1], v[i + 2]);
+    } else if (type == 4) {
+        for (uint32_t i = 0; i + 2 < count; i++) caster_emit(v[i], v[i + 1], v[i + 2]);
+    } else if (type == 5) {
+        for (uint32_t i = 1; i + 1 < count; i++) caster_emit(v[0], v[i], v[i + 1]);
+    }
+}
+
+/* Malla con huesos que mesh_draw va a dibujar (cuerpos PS2, piezas reemplazadas, etc.):
+ * posiciones en float, pesos u8/128 por vertice y matrices 4x3 por tramo. */
+static void caster_mesh(const pes6_ge_mesh *m) {
+    if (!g_caster.tri || !m || !m->v || !m->wt || !m->idx || !m->batch || !m->nbatch) return;
+    if (!g_caster.want || !g_caster.want(g_caster.ctx)) return;
+    for (uint32_t t = 0; t < m->nbatch; t++) {
+        const pes6_ge_batch *b = &m->batch[t];
+        for (uint32_t k = b->first; k < b->first + b->count; k++) {
+            float v[3][3];
+            for (int c = 0; c < 3; c++) {
+                const uint32_t i = m->idx[(size_t)k * 3 + (uint32_t)c];
+                if (i >= m->nv) { v[c][0] = v[c][1] = v[c][2] = 0.0f; continue; }
+                const float *p = m->v + (size_t)i * 8;
+                const uint8_t *wp = m->wt + (size_t)i * 8;
+                float sx = 0, sy = 0, sz = 0;
+                for (int j = 0; j < 8; j++) {
+                    const float w = (float)wp[j] / 128.0f;
+                    if (w == 0.0f) continue;
+                    const float *B = b->bone + j * 12;
+                    sx += w * (p[0] * B[0] + p[1] * B[3] + p[2] * B[6] + B[9]);
+                    sy += w * (p[0] * B[1] + p[1] * B[4] + p[2] * B[7] + B[10]);
+                    sz += w * (p[0] * B[2] + p[1] * B[5] + p[2] * B[8] + B[11]);
+                }
+                caster_world(S.world, sx, sy, sz, v[c]);
+            }
+            caster_emit(v[0], v[1], v[2]);
+        }
+    }
+}
+
 /* What every vertex of one primitive shares (draw_prim works it out once, docs/32). */
 typedef struct {
     float su, ou, sv, ov;        /* texture scale and offset (TEXSCALE/TEXOFFSET) */
@@ -2238,6 +2351,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 
     const uint32_t cull = S.cmd[C_CULLENABLE];
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
+    if (skinned) caster_mesh(m);
     /* El pelo, como lo mezcla el juego, en dos pasadas: la parte solida escribe la profundidad y
      * despues los bordes se mezclan sin escribirla (escribiendola se veia el cesped a traves). */
     /* P6M pelo con alpha-test propio (m->atest_ref, p.ej. 64): un solo pase que respeta
@@ -2447,7 +2561,7 @@ static int main_camera_view(float out[12]) {
 
 #define OVERLAY_MAX 8192
 static pes6_ge_overlay_fn g_overlay;
-static pes6_ge_overlay_fn g_shadow;
+static pes6_ge_shadow_fn g_shadow;
 static pes6_ge_scene_fn g_scene_mesh;
 static int g_scene_world_on;
 void pes6_ge_set_scene(pes6_ge_scene_fn fn) { g_scene_mesh = fn; }
@@ -2469,7 +2583,19 @@ static struct {
 static int g_scene_drawn;            /* escena P6M dibujada en el cuadro actual */
 
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn) { g_overlay = fn; }
-void pes6_ge_set_shadow(pes6_ge_overlay_fn fn) { g_shadow = fn; }
+void pes6_ge_set_shadow(pes6_ge_shadow_fn fn) { g_shadow = fn; }
+/* Contexto de la llamada actual a g_shadow (para pes6_ge_emit_shadow). */
+static const uint32_t *g_shadow_cmd;
+static const float *g_shadow_proj;
+static float g_shadow_cam[12];
+static int g_shadow_active;
+static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, const float camera[12],
+                             const pes6_ge_pt *pts, int count, int use_ztest);
+int pes6_ge_emit_shadow(const pes6_ge_pt *pts, int count) {
+    if (!g_shadow_active || !pts || count < 3) return 0;
+    overlay_pts_draw(g_shadow_cmd, g_shadow_proj, g_shadow_cam, pts, count, 1);
+    return count;
+}
 
 /* The camera of the scene being drawn. Animated models come already in view space (identity
  * matrices: the bones carry the camera), so it is the matrix of the static geometry: the one
@@ -2650,7 +2776,6 @@ static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, con
 }
 
 static pes6_ge_pt g_pts[OVERLAY_MAX];
-static int g_shadow_drawn;           /* sombras PS2 dibujadas en el cuadro actual (antes de jugadores) */
 
 static void overlay_draw(void) {
     float camera[12];
@@ -2680,6 +2805,15 @@ static void overlay_draw(void) {
     g_ov.n = 0;
     g_fb.valid = 0;
     g_fb.drawn = 1;
+    if (!g_overlay && !g_shadow) return;
+    if (g_shadow) {
+        g_shadow_cmd = src_cmd;
+        g_shadow_proj = src_proj;
+        memcpy(g_shadow_cam, camera, sizeof g_shadow_cam);
+        g_shadow_active = 1;
+        g_shadow(camera);
+        g_shadow_active = 0;
+    }
     if (!g_overlay) return;
     const int count = g_overlay(camera, g_pts, OVERLAY_MAX);
     overlay_pts_draw(src_cmd, src_proj, camera, g_pts, count, 1);
@@ -2762,8 +2896,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
     /* El estadio nativo P6M se dibuja al empezar el 3D del cuadro, antes de los modelos del
      * juego: asi las redes, banderines y vallas del juego (transparentes o no) quedan encima
      * del cesped P6M en vez de que el cesped las tape al pintarse al final. */
-    if ((g_scene_mesh || g_shadow) && !f.through && count &&
-        (!g_scene_drawn || (g_shadow && !g_shadow_drawn)) &&
+    if (g_scene_mesh && !f.through && count && !g_scene_drawn &&
         S.proj[11] != 0.0f && !(S.cmd[C_CLEARMODE] & 1)) {
         float cam[12];
         int have_cam = main_camera_view(cam);
@@ -2775,21 +2908,16 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                                      V[r + 6] * W[c * 3 + 2] + (c == 3 ? V[r + 9] : 0.0f);
             have_cam = view_ok(cam);
         }
-        if (have_cam && g_scene_mesh && !g_scene_drawn) {
+        if (have_cam) {
             scene_mesh_draw(S.cmd, S.proj, -1, cam);
             g_scene_drawn = 1;
-        }
-        /* Sombras PS2: sobre el cesped/escena, antes de los jugadores (ZTST=ALWAYS como g033). */
-        if (have_cam && g_shadow && !g_shadow_drawn) {
-            const int n = g_shadow(cam, g_pts, OVERLAY_MAX);
-            overlay_pts_draw(S.cmd, S.proj, cam, g_pts, n, 0);
-            g_shadow_drawn = 1;
         }
     }
     if (g_overlay || g_scene_mesh || g_shadow) {
         if (S.cmd[C_CLEARMODE] & 1) {
             /* el borrado de cuadro empieza una ventana nueva */
-            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; g_scene_drawn = 0; g_shadow_drawn = 0;
+            g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; g_scene_drawn = 0;
+            if (g_caster.reset) g_caster.reset(g_caster.ctx);
         } else if (f.through) {
             const int ready = (g_ov.n || (g_fb.valid && !g_fb.drawn));
             const uint32_t *cmp = g_fb.valid ? g_fb.cmd : (g_ov.n ? g_ov.cmd : NULL);
@@ -2964,6 +3092,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
          * vertices en CPU para descartarlos despues. */
         if (drawable && !sub) {
+        if (f.wt) caster_raw(&f, type, count, ip);
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;

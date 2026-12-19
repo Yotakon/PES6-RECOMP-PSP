@@ -95,3 +95,46 @@ debajo del jugador.
   sombras visibles bajo los jugadores (mancha/brazos en el césped, balón en el centro), sin
   manchas moviéndose por la pantalla. Log `[shadows]` cada 10 s con jugadores/vértices, nodo,
   lógica→mundo y escalas para diagnóstico.
+
+## Sombras reales del mesh del jugador (19/12/2026)
+
+Se sustituye la plantilla/maniquí aproximada de `shadows.c` por la **malla real skineada** que el
+GE dibuja en cada cuadro. La silueta ya no es un invento: es la proyección del cuerpo/pose real
+del jugador (y, por dirección, conserva las tres formas de `docs/66`: una proyección diagonal en
+día despejado, 4 proyecciones en estrella de noche y proyección vertical de contacto en
+lluvia/nieve).
+
+- **Captura (`ge.c`/`ge.h`):** nueva API `pes6_ge_set_caster()` (`reset`, `want`, `tri`) y
+  `pes6_ge_emit_shadow()`. En `draw_prim` se capturan las primitivas skineadas del juego
+  (`f.wt`) con exactamente la misma decodificación de posición/pesos/índices, los mismos
+  `S.bone` y `S.world` que `vertex_transform`, y en `mesh_draw` se capturan las mallas con huesos
+  (cuerpos PS2 u otras piezas reemplazadas) con sus `batch[].bone`/pesos. `reset` se llama en el
+  clear de cuadro; `want` una vez por primitiva antes de transformar, de modo que solo se
+  recalcula la geometría de los jugadores elegidos.
+- **Selección por jugador:** `shadows.c` identifica el jugador actual por `pes6_ge_node()` contra
+  `pes6_chara_render_node(i)`, elige los `PES6_SHADOWS_PLAYERS` más cercanos a cámara (4 por
+  defecto, igual que en el GS de PS2 los jugadores del fondo no llevan sombra) y guarda los
+  triángulos en mundo. La elección se actualiza cada cuadro; la geometría capturada en el cuadro
+  es la que se proyecta en el mismo cuadro.
+- **Proyección y alfa:** cada vértice real se proyecta sobre el plano del césped con
+  `h = max(0, -y)` y `(x,z) -> (x + h*dx, z + h*dz)` en `y = -1.5`; alfa PS2 por altura
+  (`10` en pies, lineal a `0` en `H=86 u`), multiplicado por el factor de distancia de cámara ya
+  documentado (`clamp(3300/depth, 0.8, 2.3)`) y convertido a alfa PSP `×255/128`. Color negro y
+  mezcla multiplicativa. El balón conserva su disco PS2 de 10 lados con las mismas direcciones
+  (4 copias coincidentes en noche, una en día).
+- **Formas/configuración:** `PES6_SHADOWS_STYLE=auto|day|night|point` (auto = día con clima
+  despejado, punto con lluvia/nieve; `night` activa las 4 proyecciones), `PES6_SHADOWS_LIGHTS`
+  formato `dx,dz[;dx,dz...]` para fijar direcciones y `PES6_SHADOWS_PLAYERS=N`. Las direcciones
+  por defecto son las 4 de cuadrantes documentadas arriba; hasta extraer la fuente exacta del
+  motor PS2, no se presentan como dato PS2 nuevo. `PES6_SHADOWS=0` desactiva todo.
+- **Dibujo y oclusión:** el callback de sombra ya no se llama al empezar el 3D con `ZTST=ALWAYS`
+  antes de los jugadores: se llama en `overlay_draw()` después de escena/jugadores, antes del
+  clima, y emite por lotes (`pes6_ge_emit_shadow`) con `ztest GEQUAL` contra la escena y sin
+  escribir profundidad. Así la sombra queda sobre el césped y los píxeles tapados por jugadores
+  se descartan.
+- **Prueba host:** nueva `tools/shadows_test.c` (guest simulado de 32 MB, stubs de GE/clima):
+  selección del jugador más cercano, captura/ombreo del triángulo de mundo, proyección día
+  (dirección y desplazamiento a 86 u), noche (2 direcciones opuestas), punto (vertical), alfa
+  de pies/cabeza y disco de balón. Compilación y ejecución: **PASS** (`cc -std=c11 -O2
+  -Iruntime/common -Ithird_party/psprecomp/include tools/shadows_test.c -lm -o tmp/shadows_test`).
+  `ge.c`/`shadows.c` pasan `clang -fsyntax-only`; falta la comprobación visual en partido/CI.
