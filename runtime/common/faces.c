@@ -661,7 +661,7 @@ static void faces_model_render(void) {
     }
     if (getenv("PES6_SKEL_LOG")) skel_probe(psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6]);
     pes6_weather_model_render(psp_cpu.r[6] - PES6_NODE_MATRIX, psp_cpu.r[5], psp_cpu.r[6]);
-    int current = -1, boot = -1;
+    int current = -1, boot = -1, chara_idx = -1;
     uint32_t texels = 0;
     if (F.look_dump) look_dump(psp_cpu.r[6] - PES6_NODE_MATRIX);
     if (F.on) {
@@ -670,7 +670,7 @@ static void faces_model_render(void) {
             if (pes6_chara_render_node(i) == node) {
                 pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
                 if (s && (face_of(s->db_id) || pes6_mesh_for_player(s->db_id)) &&
-                    (texels = pes6_chara_face_texels(i))) current = s->db_id;
+                    (texels = pes6_chara_face_texels(i))) { current = s->db_id; chara_idx = i; }
                 if (s && F.nboots) boot = pes6_boots_prepare(s->db_id);
                 if (F.log && s) {
                     static uint8_t seen[0x10000 / 8];
@@ -685,6 +685,22 @@ static void faces_model_render(void) {
     }
     pes6_ge_set_node(psp_cpu.r[6] - PES6_NODE_MATRIX);   /* which part of the model comes next (docs/48) */
     pes6_ge_post(set_current, (uint64_t)(int64_t)current, texels);
+    /* La matriz UV de ojos que el juego mantiene en obj+0x28 (0x088E4B3C): su pieza de ojos la usa
+     * en 0x08817034; la pieza P6M de ojos aplica m[0], m[5], m[12], m[13] a sus UV. */
+    if (F.on && chara_idx >= 0) {
+        pes6_chara *c = pes6_chara_at(chara_idx);
+        const uint32_t obj = c && c->anim ? psp_read32(c->anim) : 0;
+        const uint32_t mp = obj ? psp_read32(obj + 0x28) : 0;
+        const uint8_t *m = mp ? (const uint8_t *)psp_mem_ptr(mp, 0x40) : NULL;
+        if (m) {
+            float v[4];
+            memcpy(&v[0], m + 0, 4);       /* m[0] */
+            memcpy(&v[1], m + 20, 4);      /* m[5] */
+            memcpy(&v[2], m + 48, 4);      /* m[12] */
+            memcpy(&v[3], m + 52, 4);      /* m[13] */
+            pes6_ge_face_eye_uv(v[0], v[1], v[2], v[3]);
+        }
+    }
     pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
     if (F.on) hide_game_hair(psp_cpu.r[4], current);
     g_morph_player = current;
@@ -754,6 +770,13 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             gy.morph = m->eyes->morph; gy.px = epx; gy.tw = ew; gy.th = eh;
             gy.alpha = m->eyes->alpha; gy.atest_ref = m->eyes->atest_ref;
             gy.blend = m->eyes->blend;
+            {
+                float uv[4];
+                pes6_ge_face_eye_uv_get(uv);
+                gy.eye_uv = 1;
+                gy.eye_scale[0] = uv[0]; gy.eye_scale[1] = uv[1];
+                gy.eye_off[0] = uv[2]; gy.eye_off[1] = uv[3];
+            }
             gy.hair = NULL;
             *tail = &gy; tail = &gy.hair;
         }

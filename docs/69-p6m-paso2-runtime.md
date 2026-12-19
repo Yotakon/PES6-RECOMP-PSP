@@ -1110,3 +1110,31 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   Los 36 `.p6m` de Kanji quedaron copiados en
   `/storage/emulated/0/PES6Recomp/assets/stadiums/` (72 ficheros con Nou Camp) para
   probar en el dispositivo.
+
+
+### Mirada de ojos P6M con la matriz UV del juego (19/12/2026)
+
+- **Original PSP:** `0x088E2A7C` orienta la cabeza (hueso 16; la cara/pelo P6M ya la siguen
+  con las matrices del juego) y guarda el angulo en `anim+0x1C/+0x20`. `0x088E4B3C` recorre
+  los 23 personajes (`0x08A2BDD0`), lee `anim=*(chara+4)` y `obj=*(anim)`, y si
+  `obj`, `obj+3==0`, `*(uint8_t*)(obj+0x1BA)<=0` y `obj+0x28`, escribe en la matriz UV de
+  ojos `m[12] = -0.03125 * *(float*)(anim+0x20)` y
+  `m[13] = -0.03125 * *(float*)(anim+0x24)` (`0xBD000000 = -0.03125f`). El puntero
+  `obj+0x28` es el slot 1 del array de matrices UV de la instancia de la cabeza: el trozo
+  de ojos (`+0x34=1`) lo selecciona en `0x08817034`, que fija
+  `TexScale=(8*m[0], 8*m[5])` y `TexOffset=(-8*m[0]+m[12], -8*m[5]+m[13])`; las UV crudas
+  del juego (`1+u/8`) quedan finales en `u'=m[0]*u+m[12]`, `v'=m[5]*v+m[13]`. Si alguna
+  condicion falla no se limpia la matriz: conserva el ultimo valor.
+- **En vivo (`PPSSPPHeadless`, partido):** las 23 matrices tienen `m[0]=m[5]=1`; por
+  ejemplo el personaje 1 tenia `m[12]=-0.0176`, `m[13]=-0.0063`, y el resto `0` (la
+  persistencia coincide con el codigo). No se reimplementan condiciones ni temporizacion.
+- **Runtime:** `faces.c` (`faces_model_render`) guarda el indice de personaje que coincide
+  con el nodo y lee `m[0], m[5], m[12], m[13]` en `obj+0x28`, pasandolos por la cola del
+  GE (`pes6_ge_face_eye_uv`). `faces_mesh` aplica esos cuatro floats solo a la pieza P6M
+  `ojos` (`gy.eye_uv=1`) y `ge.c` calcula las UV finales `m0*u+m12`, `m5*v+m13` antes de
+  cancelar la escala/desplazamiento vigentes del juego, de modo que `vertex_transform`
+  acaba con esas UV exactas. La pieza `ojos` queda excluida de la ruta de buffers fijos
+  del P6M (`m->eye_uv`) para que actualice sus UV cada cuadro; al empezar modelo/sin matriz
+  la transformacion es identidad y el resto de piezas no cambia. Compilados
+  `faces.c.o` y `ge.c.o` con `ninja` sin errores. Pendiente de APK nueva por CI y prueba de
+  Valderrama/Falcao en partido.

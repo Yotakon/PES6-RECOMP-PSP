@@ -151,6 +151,9 @@ typedef struct pes6_ge_mesh {
     int vis_slot;            /* estadio P6M: ranura PSP (0..26) cuya visibilidad sigue la malla */
     int vis_cat;             /* estadio P6M: categoria/subnodo del trozo (+0x43) */
     int hidden;              /* la visibilidad viva del juego oculta esta malla este cuadro */
+    int eye_uv;              /* pieza de ojos: UV con la matriz UV del juego (la mirada) */
+    float eye_scale[2];      /* u' = eye_scale[0]*u + eye_off[0]; v' = eye_scale[1]*v + eye_off[1] */
+    float eye_off[2];
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
@@ -193,6 +196,10 @@ pes6_ge_mesh_fn pes6_ge_mesh_current(void);
 void pes6_ge_mesh_model_start(void);
 /* El peso float (sus 32 bits) del gesto i del modelo que viene (faces.c, model_morph). */
 void pes6_ge_morph_weight(uint64_t i, uint64_t bits);
+/* Matriz UV del trozo de ojos de la cabeza del juego (obj+0x28, 0x088E4B3C/0x08817034):
+ * la pieza P6M de ojos la aplica a sus UV normales. */
+void pes6_ge_face_eye_uv(float su, float sv, float ou, float ov);
+void pes6_ge_face_eye_uv_get(float out[4]);
 /* No pintar lo que salga de estas direcciones hasta el siguiente modelo: el pelo del juego. */
 void pes6_ge_hide(uint64_t lo, uint64_t hi);
 

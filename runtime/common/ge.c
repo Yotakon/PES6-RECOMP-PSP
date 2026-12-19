@@ -2007,6 +2007,17 @@ static uint32_t g_mesh_node;            /* ...but only this node (the head): eye
                                          * game keep being drawn (they are animated and textured) */
 static int g_mesh_skipped;
 static float g_morph_w[15];             /* gestos de la cara que se dibuja (pes6_ge_morph_weight) */
+static float g_eye_uv[4] = {1.0f, 1.0f, 0.0f, 0.0f}; /* matriz UV de ojos del juego: su, sv, ou, ov */
+static void set_eye_uv_job(uint64_t a, uint64_t b) {
+    const uint32_t w[4] = { (uint32_t)a, (uint32_t)(a >> 32), (uint32_t)b, (uint32_t)(b >> 32) };
+    memcpy(g_eye_uv, w, sizeof w);
+}
+void pes6_ge_face_eye_uv(float su, float sv, float ou, float ov) {
+    uint32_t w[4];
+    memcpy(&w[0], &su, 4); memcpy(&w[1], &sv, 4); memcpy(&w[2], &ou, 4); memcpy(&w[3], &ov, 4);
+    pes6_ge_post(set_eye_uv_job, (uint64_t)w[0] | (uint64_t)w[1] << 32, (uint64_t)w[2] | (uint64_t)w[3] << 32);
+}
+void pes6_ge_face_eye_uv_get(float out[4]) { memcpy(out, g_eye_uv, 4 * sizeof(float)); }
 static int g_morph_on = 1;              /* PES6_MORPH=0 */
 static int g_mesh_env = -1;
 static struct { uint32_t lo, hi, slot; } g_face[5];   /* trozos de la cabeza que se dibuja */
@@ -2036,6 +2047,7 @@ void pes6_ge_mesh_model_start(void) {
     g_nface = 0; g_face_done = 0;
     g_hide_lo = g_hide_hi = 0;
     memset(g_morph_w, 0, sizeof g_morph_w);
+    g_eye_uv[0] = g_eye_uv[1] = 1.0f; g_eye_uv[2] = g_eye_uv[3] = 0.0f;
 }
 void pes6_ge_hide(uint64_t lo, uint64_t hi) { g_hide_lo = (uint32_t)lo; g_hide_hi = (uint32_t)hi; }
 void pes6_ge_face_part(uint64_t range, uint64_t slot) {
@@ -2285,7 +2297,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         fixed_try = 1;
         if (!p6m_fixed_on()) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_flag++; }
         else if (!G.on || xf_wanted() < 1) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_xf++; }
-        else if (sh.lit || c->fog || m->morph || m->wt || m->scale != 1.0f || m->game_uv) {
+        else if (sh.lit || c->fog || m->morph || m->eye_uv || m->wt || m->scale != 1.0f || m->game_uv) {
             fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_other++;
         } else {
             fixed_mode = 1;
@@ -2367,8 +2379,14 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 buf[2] = z2 * mscale + g_mesh_off[2];
                 /* en las piezas del juego las UV van crudas como las suyas (1 + u/8), para que les
                  * aplique su escala y su desplazamiento (la mirada); en el atlas se anulan */
-                buf[3] = game || m->game_uv ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
-                buf[4] = game || m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
+                float fu = p[3], fv = p[4];
+                if (m->eye_uv && !game && !m->game_uv) {   /* la mirada, en UV finales del juego */
+                    fu = m->eye_scale[0] * fu + m->eye_off[0];
+                    fv = m->eye_scale[1] * fv + m->eye_off[1];
+                }
+                float uv_u = game || m->game_uv ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (fu - sh.ou) / sh.su : fu;
+                float uv_v = game || m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (fv - sh.ov) / sh.sv : fv;
+                buf[3] = uv_u; buf[4] = uv_v;
                 buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];
                 if (!game && m->ad_anim) { buf[3] = p[3]; buf[4] = p[4]; }
                 if (m->col) memcpy((uint8_t *)buf + 32, &m->col[i], 4);
