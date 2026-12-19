@@ -709,6 +709,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     g.px = px; g.tw = tw; g.th = th;
     g.alpha = m->alpha; g.atest_ref = m->atest_ref; g.blend = m->blend;
     g.line_layer = g.ground_decal = g.bilinear = g.sky = g.ad_anim = 0;
+    g.unlit = 0;
     g.hair = NULL; g.morph = m->morph; memcpy(g.part, m->part, sizeof g.part);
     const pes6_ge_mesh **tail = &g.hair;
     static int pelo = -1;
@@ -720,7 +721,9 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
             gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh;
             gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
-            gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0; gh.hair = NULL;
+            gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0;
+            gh.unlit = 1;                        /* pelo con el color real de su textura */
+            gh.hair = NULL;
             *tail = &gh; tail = &gh.hair;
         }
     }

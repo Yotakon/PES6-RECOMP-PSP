@@ -766,3 +766,27 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   cualquiera de sus climas y devuelve los texeles lineales de la paleta del clima actual
   (`S.weather`), con los mismos factores exactos. Asi la red sale verde en nieve aunque el
   9583 se preparara antes de conocer el clima; el banderin ya es rojo/azul en la textura base.
+
+### Ojos sin oclusion, pelo sin iluminar y boca con los pesos del juego (18/12/2026)
+
+- **Ojos:** se elimina la pieza de oclusion (`assets/eyeocclusion/1475.p6m` ya no existe) y
+  `pes2021_a_p6m.py` deja de buscarla/incluirla por defecto (solo `--oclusion-png`/
+  `--oclusion-ftex` explicitos). Se mantienen `eyeline` y `eyelash` con sus texturas
+  reales, atest y morphs de parpado; el iris `eye_color_sub_01_brown` se ve con su color
+  real sobre `eye_sclera_bsm`. Assets regenerados: `faces/1475.p6m` 1899 v / 3566 tri
+  (15 morphs, PASS simple), `hair` 3672/4182 (0, PASS), `mouth` 325/530 (9 gestos,
+  PASS), `eyes` 386/736 (0, PASS), `eyeline` 104/124 (6, PASS), `eyelash` 134/104 (10,
+  PASS); `val_cabeza.p6m` 6520 v / 9242 tri / 6 material / 6 textura / 15 morphs.
+- **Pelo:** nuevo campo `unlit` en `pes6_ge_mesh` (`runtime/common/ge.h`). `faces.c` lo
+  activa en la malla de pelo (`gh.unlit=1`, sin tocar UV/alpha-test 64/blend) y
+  `mesh_draw` (`runtime/common/ge.c`) pone `sh.lit=0` y `sh.ambient=0xFFFFFFFF`, de modo
+  que el pelo se dibuja con el color exacto de su atlas (el GE lo atenuaba ~0.75: textura
+  opaca ~172,140,100 y en partido ~130,105,74). El resto de mallas (cara, ojos, boca,
+  pestañas, linea, cuerpo) sigue iluminado igual. Cambio de runtime: requiere APK nueva.
+- **Boca:** sin cambios de codigo: `faces_model_morph` (`faces.c`) lee los 15 pesos float de
+  `*(instancia+0x18)` cuando `model+0x4C==15` y los encola con `pes6_ge_morph_weight` antes
+  de que `model_render`/`model_render_attached` envie la lista GE; `mesh_draw` suma
+  `peso*delta` a cara y boca encadenada (`gm.morph`, gestos 0..7 y 14: superiores fijos a
+  `sk_head`, inferiores/lengua a `skf_jaw`). Para ver en partido si el juego envia pesos no
+  nulos en una escena concreta, `PES6_FACE_LOG=1` en `env.txt` registra `[faces] gestos`
+  cada 64 llamadas (sin log no escribe en almacenamiento).

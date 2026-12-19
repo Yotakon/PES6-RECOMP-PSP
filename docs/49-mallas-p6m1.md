@@ -1166,3 +1166,30 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `val_cabeza.p6m`: 6560 v / 9288 tri / 15 morphs; runtime `cara`: 1899 v / 3566 tri PASS,
   resto de assets PASS. Previa sin pelo actualizada en
   `/storage/emulated/0/Download/valderrama_previa.png`.
+
+## Oclusion del ojo fuera y pelo sin iluminar (18/12/2026)
+
+- **Oclusion del ojo:** la pieza 6 (`eye_occlusion_alp.ftex`, BC7 128x64, RGB 0 y alfa
+  106..255, `blend=1`) tapaba el globo ocular con una capa oscura y en partido oscurecia el
+  ojo entero (el iris `01_brown` se veia casi negro). `pes2021_a_p6m.py` ya no la incluye
+  por defecto (solo con `--oclusion-png`/`--oclusion-ftex` explicitos) y se borro
+  `assets/eyeocclusion/1475.p6m`. Se conservan `eyeline` (1/3) y `pestanas` (5) con sus
+  texturas y morphs de parpado. `val_cabeza.p6m` regenerado sin oclusion: 6520 v / 9242 tri
+  / 6 mat / 6 tex / 15 morphs; runtime `cara` 1899 v / 3566 tri (15 morphs), `boca` 325/530
+  (9), `ojos` 386/736 (0), `pelo` 3672/4182 (0), `eyeline` 104/124 (6), `pestanas` 134/104
+  (10), todos PASS simple. El ojo marron `01_brown` se ve con su color real.
+- **Pelo sin iluminar:** la textura del pelo tiene RGB ~(172,140,100) en los texeles
+  opacos; el GE aplicaba las luces del partido y multiplicaba el color por ~0.75 (captura
+  del juego ~(130,105,74), igual que `p6m_view`). Se anade `int unlit` a `pes6_ge_mesh`
+  (`ge.h`): `faces.c` lo activa solo en la pieza `gh` del pelo y `mesh_draw` (`ge.c`) pone
+  `sh.lit=0` y color de vertice blanco (`sh.ambient=0xFFFFFFFF`) sin tocar UV, alpha-test
+  (`atest_ref=64`) ni blending. El pelo sale con el color del atlas del autor.
+- **Boca:** el runtime ya lee los 15 pesos float de `*(instancia+0x18)` en el gancho
+  `model_morph` (`model+0x4C==15`) y los encola antes de la lista GE (`model_render`/
+  `model_render_attached` llaman a `model_morph` antes de `dl_ring_submit`), y `mesh_draw`
+  aplica `peso*delta` tanto a la cara (`g.morph`) como a la boca encadenada (`gm.morph`,
+  9 gestos 0..7 y 14). En la previa G0/G1/G14 abren labios y dientes y G8 cierra parpados.
+  Con `PES6_FACE_LOG=1` en `env.txt` el log escribe `[faces] gestos` cada 64 llamadas para
+  ver los pesos que envia el juego en cada escena.
+- **APK:** el pelo sin iluminar cambia `runtime/common/ge.c`/`ge.h`/`faces.c`: hace falta
+  APK nueva; la APK del run `50432463300` ya carga los assets sin oclusion.

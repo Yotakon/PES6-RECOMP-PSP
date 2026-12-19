@@ -22,9 +22,10 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     defecto (--down 8/12 disponibles; recorta el cuello visible) y escala horizontal 0.94
     (ox=1.0, oz=5.0: cara atras para que la pieza frontal del cuello no sobresalga y el
     borde se alinee de forma uniforme con el aro del cuerpo);
-  - detalles finos del ojo: piezas 1/3 eyeline, 5 pestañas y 6 oclusion (textura
-    eye_occlusion_alp.ftex del mod y face_eyelash_alp.ftex de dt00, DXT5 512x256, via
-    --pestanas-ftex/--pestanas-png; sin atlas procedural ni desplazamiento de pestañas);
+  - detalles finos del ojo: piezas 1/3 eyeline y 5 pestañas (face_eyelash_alp.ftex de
+    dt00, DXT5 512x256, via --pestanas-ftex/--pestanas-png; sin atlas procedural ni
+    desplazamiento de pestañas); la pieza 6 (oclusion) no se incluye por defecto porque
+    oscurecia el ojo entero (solo con --oclusion-png/--oclusion-ftex);
     piel a 1024 y pelo a 1024; las mallas del pelo se clasifican por material (el cuero
     cabelludo auxiliar de hair_high se omite, el pelo rizado con alpha-test 64 se conserva
     y las mallas 2/3 del anillo/choker amarillo-rosa se eliminan);
@@ -96,8 +97,8 @@ def main():
     ap.add_argument("--pelo-ftex", help="hair_parts_bsm_alp.ftex explicito")
     ap.add_argument("--piel-png", help="PNG de piel ya decodificado (evita buscar el ftex)")
     ap.add_argument("--pelo-png", help="PNG de pelo ya decodificado")
-    ap.add_argument("--oclusion-ftex", help="eye_occlusion_alp.ftex explicito")
-    ap.add_argument("--oclusion-png", help="PNG de oclusion del ojo ya decodificado")
+    ap.add_argument("--oclusion-ftex", help="eye_occlusion_alp.ftex explicito (opcional; por defecto sin oclusion)")
+    ap.add_argument("--oclusion-png", help="PNG de oclusion del ojo ya decodificado (opcional; por defecto sin oclusion)")
     ap.add_argument("--ojos-fmdl", help="eye_new.fmdl / eye.fmdl comun (globos oculares)")
     ap.add_argument("--face-diff", help="face_diff.bin explicito (por defecto se busca en el mod)")
     ap.add_argument("--ojos-ftex", help="eye_sclera_bsm.ftex explicito")
@@ -175,12 +176,13 @@ def main():
                 raise SystemExit("no encuentro hair_parts_bsm_alp.ftex o --pelo-png")
             pelo_png = os.path.join(tmp, "pelo.png")
             decodifica(ftex, pelo_png)
+        # La oclusion del ojo (pieza 6, alfa oscura sobre el globo) oscurecia el ojo entero en
+        # partido: no se incluye por defecto. Solo si se pide --oclusion-png/--oclusion-ftex.
         ocl_png = a.oclusion_png
-        if not a.sin_detalles and not a.sin_oclusion and not ocl_png:
-            ftex = a.oclusion_ftex or busca(a.mod, "eye_occlusion_alp.ftex")
-            if ftex:
-                ocl_png = os.path.join(tmp, "oclusion.png")
-                decodifica(ftex, ocl_png)
+        if not a.sin_detalles and not a.sin_oclusion and not ocl_png and a.oclusion_ftex:
+            ftex = a.oclusion_ftex
+            ocl_png = os.path.join(tmp, "oclusion.png")
+            decodifica(ftex, ocl_png)
 
         pest_png = a.pestanas_png
         if not a.sin_detalles and not a.sin_pestanas and not pest_png:

@@ -127,6 +127,7 @@ typedef struct pes6_ge_mesh {
     int alpha;               /* tarjetas con alfa (pelo): alpha test al dibujar */
     int atest_ref;           /* 0 = 0x80 (atlas de mods); otro = umbral de alpha test de la malla */
     int blend;               /* capa semitransparente de estadio: mezcla alfa (0 = opaca/atest) */
+    int unlit;               /* textura tal cual (pelo): sin luces ni multiplicar por el color ambiente */
     int line_layer;          /* lineas de campo: atlas de alfa baja */
     int ground_decal;        /* capa de suelo (lineas/desgaste): PS2 usa ZTST=ALWAYS, sin z-test */
     int bilinear;            /* textura P6M2: filtrado bilineal como el GS de PS2 */
@@ -186,7 +187,7 @@ int pes6_ge_bones(const float **m);
 int pes6_ge_skinned(void);
 pes6_ge_mesh_fn pes6_ge_mesh_current(void);
 void pes6_ge_mesh_model_start(void);
-/* Los 15 pesos de los gestos del modelo que viene, un byte (peso * 128) cada uno: 0-7 en a, 8-14 en b. */
+/* El peso float (sus 32 bits) del gesto i del modelo que viene (faces.c, model_morph). */
 void pes6_ge_morph_weight(uint64_t i, uint64_t bits);
 /* No pintar lo que salga de estas direcciones hasta el siguiente modelo: el pelo del juego. */
 void pes6_ge_hide(uint64_t lo, uint64_t hi);
