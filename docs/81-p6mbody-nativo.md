@@ -14,10 +14,18 @@ ejecución es el contenedor P6M v1.
   - Si hay assets instala los ganchos `body_chunk_draw`, `player_parts` y
     `pes6_ge_set_body`; si no hay, el juego sigue dibujando sus cuerpos PSP. No existe
     variable de entorno para activar/desactivar el pipeline.
-  - Reutiliza la identificación por hash de vértices del bloque PSP (`body_ids.h`,
-    generado por `tools/body/ids.py`), la visibilidad de piezas (`ps2vis.c`), la
-    camisa viva (`state_vis`), manos/guante propios, ocultado de manos fijas PSP,
-    botas (`PES6_GAME_BOOTS`), textura/UV del juego y sombras.
+  - La elección del cuerpo viene del **modelo del kit** (`KITINFO +0x3C`, o `model` de
+    `config.txt`), que `kits.c` expone con `pes6_kits_bound_model(texaddr)` para la textura
+    del kit que el GE acaba de enlazar: `body{996+model}.p6m`. Asi todos los equipos,
+    tambien los sin licencia (p. ej. London FC, model 0), usan el cuerpo PS2 y su **mapa UV
+    de PS2** (nunca el UV/atlas PSP). Si no hay modelo de kit o falta el asset, queda el
+    respaldo de la identificacion por hash de vértices del bloque PSP (`body_ids.h`,
+    generado por `tools/body/ids.py`).
+  - Reutiliza la visibilidad de piezas (`ps2vis.c`), la camisa viva (`state_vis`),
+    manos/guante propios, ocultado de manos fijas PSP, botas (`PES6_GAME_BOOTS`),
+    textura/UV del juego y sombras. La clave de reutilizacion por cuadro incluye el modelo.
+  - Los modelos del option file real (204 equipos activos) estan en `0..148` (110 distintos);
+    Arsenal `pa` = 71, London FC = 0. El detalle de kits PS2 y del PAK esta en `docs/82`.
   - Cada variante `(modelo, node, cat_bits)` construye una vez su geometría P6M y lotes
     de ≤8 huesos; `uid` estable permite reutilizar los buffers fijos GPU (Vulkan) sin
     volver a subir vértices por cuadro. Solo se actualizan las matrices de hueso.

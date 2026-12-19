@@ -1,12 +1,16 @@
 # 56 — Formato nativo de assets P6PAK (Fase 0, 15/12/2026)
 
 > **Actualización 19/12/2026:** P6PAK v1 (`"P6PK"`) sigue siendo el contenedor activo para
-> logos (`assets/logos.p6pak`, docs/80) y ahora también para estadios P6M
-> (`assets/stadiums.p6pak`). Las entradas de estadio son `type=2 MESH` con payload P6M
-> completo (`"P6M "`), id `(2<<24)|(variant<<16)|(stadium<<8)|slot`, CRC32 y alineación 16 B;
-> `p6_import.py stadiums ... SALIDA.p6pak` lo genera y `assets.c`/`p6mesh.c` lo cargan por
-> offset/CRC sin copiar el contenedor entero. P6M2/P6TX de los packs antiguos siguen siendo
-> solo lectura/migración.
+> logos (`assets/logos.p6pak`, docs/80), estadios P6M (`assets/stadiums.p6pak`) y kits
+> licenciados de PS2 (`assets/kits.p6pak`, docs/82). Las entradas de estadio son `type=2
+> MESH` con payload P6M completo (`"P6M "`), id `(2<<24)|(variant<<16)|(stadium<<8)|slot`,
+> CRC32 y alineación 16 B; `p6_import.py stadiums ... SALIDA.p6pak` lo genera y
+> `assets.c`/`p6mesh.c` lo cargan por offset/CRC sin copiar el contenedor entero. Las
+> entradas de kit son `type=7 KIT` con payload P6TX fmt=8 (paleta RGBA de 256 + índices
+> lineales), `flags bit0=1` si el payload va comprimido con zlib, `reserved` = tamaño
+> descomprimido y `crc32` sobre los bytes guardados; id
+> `(7<<24)|(equipo_psp<<12)|(ranura<<4)|parte` (docs/82). P6M2/P6TX de los packs antiguos
+> siguen siendo solo lectura/migración.
 >
 > **Estado histórico (Paso 1, docs/68):** P6PAK, P6M2 y P6TX quedan como formatos **legados
 > de solo lectura** para migrar assets. El formato canonico de malla sigue siendo P6M
@@ -21,8 +25,10 @@ ISO/`0_text.afs` de PS2 queda solo en la herramienta de importación.
 
 - Cabecera 16 B: `"P6PK"` (50 36 50 4B), `u32 version=1`, `u32 n`, `u32 reservado`.
 - Índice `n × 32 B`: `u32 id, type, flags, offset, size, crc32, version, reservado`.
-  `type`: `1` textura P6TX, `2` malla P6M2, `3` animación, `4` esqueleto, `5` escudo.
-  `offset/size` apuntan al pack; datos alineados a 16 B; `crc32` (zlib) verificado al leer.
+  `type`: `1` textura P6TX, `2` malla P6M2, `3` animación, `4` esqueleto, `5` escudo,
+  `6` estadio PSP directo, `7` kit (P6TX, docs/82). `flags bit0=1` = payload zlib y
+  `reserved` = tamaño descomprimido (kits). `offset/size` apuntan al pack; datos alineados
+  a 16 B; `crc32` (zlib) sobre los bytes guardados, verificado al leer.
 - IDs por convención del importador de estadios:
   - malla: `(2 << 24) | (estadio << 8) | ranura` (ranura 8 = modelo principal, 0..7 público,
     9..10 vallas).

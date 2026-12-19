@@ -3897,7 +3897,7 @@ void android_main(struct android_app *app) {
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_playerlist_init(mods);                  /* <mods>/playerlist.txt: ID : nombre de los jugadores */
     pes6_balls_init(mods);                       /* <mods>/balls/map.txt: ball by PNG (docs/45) */
-    pes6_kits_init(mods, version && version->id ? version->id : "");   /* <mods>/<id>/uni: kits by PNG (docs/45) */
+    pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* assets/kits.p6pak + mods/<id>/uni (docs/82) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
     pes6_mesh_scan_native(dir);                 /* assets/faces/<id>.p6m y assets/hair/<id>.p6m (nativo, docs/69) */
     pes6_mesh_scan(mods);                       /* mods heredados: faces/*.p6m|mesh y map.txt */

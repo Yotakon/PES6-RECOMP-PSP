@@ -12,6 +12,7 @@
  */
 #include "p6mbody.h"
 
+#include "kits.h"
 #include "p6m.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
@@ -896,7 +897,6 @@ static uint64_t psp_cats(uint32_t block, int node) {
 }
 
 static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh) {
-    (void)texaddr;
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS];
     static uint32_t rig_h, rig_ver;
@@ -943,10 +943,24 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     if (keep_boots < 0) keep_boots = getenv("PES6_GAME_BOOTS") != NULL;
     if (keep_boots && r.node == NODE_BOOTS) return 0;
     if (r.node == 0x65 && GAME_FIXED_HAND(r.cat)) { *mesh = NULL; return 1; }
-    const uint32_t bv = atomic_load_explicit(&g_ver_block, memory_order_acquire);
-    if (!(cmodel_ok && cmodel_block == r.block && cmodel_ver == bv))
-        lookup_model(r.block, &cmodel, &cmodel_ver), cmodel_block = r.block, cmodel_ok = 1;
-    if (cmodel < 0) { nomodel++; return 0; }
+    /* El modelo del kit (KITINFO +0x3C, o `model` de config.txt) manda: los cuerpos PSP de
+     * muchos equipos son duplicados entre si y el hash no distingue cual de los modelos PS2
+     * les toca. Asi todo equipo, tambien los sin licencia, usa el cuerpo PS2 y su UV de PS2
+     * (nunca el UV/atlas de la PSP). El hash de body_ids.h queda como respaldo. */
+    int model = pes6_kits_bound_model(texaddr);
+    if (model >= 0 && body_available(model)) {
+        static unsigned char told[MODELS];
+        if (!told[model]) {
+            told[model] = 1;
+            fprintf(stderr, "[p6mbody] modelo del kit %d -> body%04d.p6m\n", model, BODY_FIRST_ID + model);
+        }
+    } else {
+        const uint32_t bv = atomic_load_explicit(&g_ver_block, memory_order_acquire);
+        if (!(cmodel_ok && cmodel_block == r.block && cmodel_ver == bv))
+            lookup_model(r.block, &cmodel, &cmodel_ver), cmodel_block = r.block, cmodel_ok = 1;
+        if (cmodel < 0) { nomodel++; return 0; }
+        model = cmodel;
+    }
     const float *bones = NULL;
     (void)pes6_ge_bones(&bones);
     const int nb = nweights < 8 ? nweights : 8;
@@ -980,7 +994,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         vis = (const uint8_t *)psp_mem_ptr(cbits_state, 30);
         if (vis) bits = pes6_ps2vis_live(bits, vis);
     }
-    pes6_p6mbody *bm = body_get(cmodel);
+    pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
     if (r.node == 0x7b) bits |= GLOVE_CATS;
@@ -1000,7 +1014,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (!mine) { *mesh = NULL; return 1; }
         bits = mine;
     }
-    const uint32_t key = fnv(fnv(rig_h, &r.node, sizeof r.node), &bits, sizeof bits);
+    const uint32_t key = fnv(fnv(fnv(rig_h, &r.node, sizeof r.node), &bits, sizeof bits), &model, sizeof model);
     *mesh = NULL;
     unsigned slot = key & (DRAWN - 1);
     for (int i = 0; i < 16 && drawn[slot].epoch == epoch; i++, slot = (slot + 1) & (DRAWN - 1))

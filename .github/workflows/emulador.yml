@@ -104,6 +104,10 @@ jobs:
           python3 fork/tools/ps2/bodies_p6m.py /tmp/ps2/0_text.afs fork/data/bodies > /tmp/bodies.log
           tail -3 /tmp/bodies.log
           ls fork/data/bodies/body*.p6m | wc -l
+          python3 fork/tools/kits_ps2_pack.py build /tmp/ps2/0_text.afs fork/data/kits.p6pak
+          python3 fork/tools/kits_ps2_pack.py inspect fork/data/kits.p6pak | head -3
+          python3 fork/tools/kits_ps2_pack.py verify fork/data/kits.p6pak /tmp/ps2/0_text.afs | tail -1
+          ls -l fork/data/kits.p6pak
 
       - name: Logos P6PAK (prueba)
         if: inputs.logos_b64 != ''

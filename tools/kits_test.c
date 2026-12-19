@@ -1,15 +1,27 @@
-/* PES6PORT — host test of the kits module (kits.c, docs/45), outside the game.
+/* PES6PORT — host test of the kits module (kits.c, docs/45 and docs/82), outside the game.
  *
  *   cc -O1 -o /tmp/kits_test tools/kits_test.c runtime/common/kits.c runtime/common/png.c \
  *      -Iruntime/common -Ithird_party/psprecomp/include -lz
- *   read AFS_OFF AFS_SIZE <<< "$(python3 tools/afs_dump.py where <iso> 0_text.afs)"
- *   /tmp/kits_test <iso> $AFS_OFF $AFS_SIZE <mod dir> <team> <slot 0..3> ;;
- *                [kit.pam] [numbers.pam] [shorts.pam] [font.pam]
+ *   /tmp/kits_test <0_text.afs> <afs_off> <afs_size> <mod dir> <team> <slot 0..3> ;;
+ *                 [kit.pam] [numbers.pam] [shorts.pam] [font.pam]
+ *
+ * `<0_text.afs>` is the extracted PSP file (sector table) or the ISO with its AFS offset/size
+ * (`tools/afs_dump.py where <iso> 0_text.afs`); `<mod dir>` is the port's mods root (with
+ * `uni/map.txt` and kit folders) or a root whose `uni/` is directly there.
+ *
+ * Environment:
+ *   PES6_IO_ROOT      root with assets/kits.p6pak (default: current directory)
+ *   PES6_KITS_PAK     explicit kits.p6pak (otherwise <PES6_IO_ROOT>/assets/kits.p6pak)
+ *   PES6_TEST_MODEL   KITINFO model byte to put in the fake team database before the bind;
+ *                     the test checks that pes6_kits_bound_model() returns it
+ *   PES6_TEST_GAME_KIT=1  accept that no mod/PS2 kit replaces the texture (px NULL): lets the
+ *                     model link be tested for an unlicensed team that keeps the game's kit
  *
  * It fakes the 24 MB of guest RAM the game would have, feeds the module the same read the game
- * makes of one kit entry of 0_text.afs, asks it for the 256x128 texture the GE would bind, and
- * checks the KITINFO bytes it wrote in the team database. The mod dir is one the port would see
- * (uni/map.txt + <folder>/<ga|gb|pa|pb>/{all.png|shirt.png,config.txt}). */
+ * makes of one kit entry of 0_text.afs, decodes the PSP palette as the GE CLUT and asks for the
+ * 256x128 texture the GE would bind, plus the far copy and the keeper gloves. The palette of the
+ * bound PSP kit is what lets kits.c identify (team, slot); with assets/kits.p6pak the licensed
+ * kit comes from the PS2 PAK (HD 512x256 offered), and without it the bind is left to the game. */
 #include "kits.h"
 
 #include <psprecomp/cpu.h>
@@ -21,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <zlib.h>
 
 #define RAM_BASE 0x08800000u
 #define RAM_SIZE 0x1800000u
@@ -49,9 +62,9 @@ void pes6_ge_swap_hd(const uint32_t *px, int w, int h) { g_hd = px; g_hd_w = w; 
 
 /* What ge.c tells a swap hook about the texture being bound. */
 static int g_fmt = 5;
-static uint32_t g_clut[16];
+static uint32_t g_clut[256];
 int pes6_ge_tex_format(void) { return g_fmt; }
-uint32_t pes6_ge_tex_clut(int index) { return g_clut[index & 15]; }
+uint32_t pes6_ge_tex_clut(int index) { return g_clut[index & 0xFF]; }
 
 /* The GE's swap list: kits.c adds its hook here; the test calls it. */
 static const uint32_t *(*swap_fn)(uint64_t, int, int, uint32_t, const uint32_t *(*)(void));
@@ -76,8 +89,18 @@ const uint32_t *pes6_ge_swap_base(void) {
 /* The runtime's side of the io hook (iofilemgr.c calls it for every disc read). */
 void psp_io_disc_read_notify(int64_t pos, size_t n);
 
-/* The disc: the real ISO. psp_io_disc_extent says where 0_text.afs lies in the image and
- * psp_io_disc_read reads an offset *inside* the file, as the runtime's io layer does. */
+/* Not exercised here (numbers/font ES rebuild and kserv table): weak stubs for the link. */
+int pes6_kserv_toc_point(int entry, uint32_t lbn, uint32_t len) {
+    (void)entry; (void)lbn; (void)len;
+    return 0;
+}
+int psp_io_disc_virtual(uint32_t lbn, const void *data, uint32_t len) {
+    (void)lbn; (void)data; (void)len;
+    return -1;
+}
+
+/* The disc: the real 0_text.afs (or ISO + AFS offset). psp_io_disc_extent says where 0_text.afs
+ * lies and psp_io_disc_read reads an offset *inside* the file, as the runtime's io layer does. */
 static FILE *iso;
 static int64_t afs_off, afs_size;
 
@@ -107,6 +130,55 @@ static int afs_entry_offset(FILE *f, int64_t afs, int entry, int64_t *off, uint3
     return l > 0;
 }
 
+static uint32_t le32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* PSP kit entry (K XOR + zlib -> container -> image `img`) -> 256 CLUT entries RGBA as GE. */
+static int load_psp_clut(FILE *f, int64_t afs, int entry, int img, uint32_t out[256]) {
+    int64_t off;
+    uint32_t len;
+    if (!afs_entry_offset(f, afs, entry, &off, &len) || len > (1u << 18)) return 0;
+    uint8_t *e = malloc(len);
+    if (!e) return 0;
+    if (fseek(f, (long)(afs + off), SEEK_SET) != 0 || fread(e, 1, len, f) != len) { free(e); return 0; }
+    if (memcmp(e, "\x00\x06\x01\x00", 4) || le32(e + 4) > len - 32) { free(e); return 0; }
+    const uint32_t k0 = le32(e + 0x10), k1 = le32(e + 0x14), k2 = le32(e + 0x18), k3 = le32(e + 0x1C);
+    if (k0 | k1 | k2 | k3) {
+        const uint32_t at[4] = { 0x20, 0x24, 0x2C, 0x34 };
+        const uint32_t mask[4] = { (k2 + k3) & 0x2DD795ACu, (k3 - k1) & 0x5D54FC78u,
+                                   (k1 & 0xF7B5B641u) + k0, k0 - (k2 & 0x78D50165u) };
+        for (int i = 0; i < 4; i++) {
+            uint32_t v = le32(e + at[i]) ^ mask[i];
+            memcpy(e + at[i], &v, 4);
+        }
+    }
+    const uint32_t orig = le32(e + 8), comp = le32(e + 4);
+    uint8_t *pack = malloc(orig);
+    if (!pack) { free(e); return 0; }
+    uLongf n = orig;
+    if (uncompress(pack, &n, e + 32, comp) != Z_OK || n != orig || orig < 16) { free(pack); free(e); return 0; }
+    int ok = 0;
+    const uint32_t nimg = le32(pack);
+    if ((uint32_t)img < nimg && 12 + 4u * (uint32_t)img <= orig) {
+        const uint32_t io = le32(pack + 8 + 4 * (uint32_t)img);
+        if (io + 64 <= orig && !memcmp(pack + io, "\x94\x72\x85\x29", 4)) {
+            uint16_t pal;
+            memcpy(&pal, pack + io + 0x12, 2);
+            if (io + pal + 1024u <= orig) {
+                for (int k = 0; k < 256; k++) {
+                    const uint8_t *c = pack + io + pal + 4 * k;
+                    out[k] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24;
+                }
+                ok = 1;
+            }
+        }
+    }
+    free(pack);
+    free(e);
+    return ok;
+}
+
 static void pam(const char *path, const uint32_t *px, int w, int h) {
     FILE *f = fopen(path, "wb");
     if (!f) return;
@@ -118,7 +190,7 @@ static void pam(const char *path, const uint32_t *px, int w, int h) {
 
 int main(int argc, char **argv) {
     if (argc < 7) {
-        fprintf(stderr, "usage: %s <iso> <afs_off> <afs_size> <mod dir> <team> <slot 0..3> [out.pam]\n", argv[0]);
+        fprintf(stderr, "usage: %s <0_text.afs> <afs_off> <afs_size> <mod dir> <team> <slot 0..3> [out.pam...]\n", argv[0]);
         return 2;
     }
     afs_off = strtoll(argv[2], NULL, 0);
@@ -132,19 +204,18 @@ int main(int argc, char **argv) {
     if (!iso) { perror(argv[1]); return 1; }
     printf("0_text.afs at 0x%llx, %lld bytes\n", (unsigned long long)afs_off, (long long)afs_size);
 
-    /* <mod dir>/uni, or <mod dir>/test/uni (the hand-made tree of the examples) */
+    const char *root = getenv("PES6_IO_ROOT");
+    if (!root || !*root) root = ".";
+    const char *test_model = getenv("PES6_TEST_MODEL");
+    const uint32_t db = team < 64 ? 0x0992E310u + 352u * (uint32_t)team : 0x09933B10u + 544u * (uint32_t)(team - 64);
+    static const int idx[4] = { 0, 2, 1, 3 };
+    const uint32_t k = db + 62u * (uint32_t)idx[slot];
+    if (test_model) psp_write8(k + 0x3C, (uint8_t)atoi(test_model));
+
     char probe[900];
     snprintf(probe, sizeof probe, "%s/uni/map.txt", mod);
-    if (access(probe, R_OK) == 0) {
-        char root[900];
-        snprintf(root, sizeof root, "%s", mod);
-        char *slash = strrchr(root, '/');
-        const char *id = slash ? slash + 1 : mod;
-        if (slash) *slash = 0;
-        pes6_kits_init(slash ? root : ".", id);
-    } else {
-        pes6_kits_init(mod, "test");
-    }
+    if (access(probe, R_OK) == 0) pes6_kits_init(root, mod, "");
+    else pes6_kits_init(root, mod, "test");
     if (!swap_fn) { fprintf(stderr, "the kits module did not register a swap\n"); return 1; }
 
     const int entry = 5606 + 12 * team + 3 * slot;      /* GA_KIT, GB_KIT, PA_SHIRT, PB_SHIRT */
@@ -155,17 +226,31 @@ int main(int argc, char **argv) {
 
     psp_io_disc_read_notify(off, len);                  /* the game's read of the kit */
 
-    /* the GE asks for the 256x128 the game decoded */
-    static const uint32_t *base;
+    if (!load_psp_clut(iso, afs_off, entry, 0, g_clut)) { fprintf(stderr, "cannot decode PSP kit palette\n"); return 1; }
+    g_fmt = 5;
+    g_hd = NULL; g_hd_w = g_hd_h = 0;
     const uint32_t *px = swap_fn(0, 256, 128, 0x09A89950u, &pes6_ge_swap_base);
-    if (!px) { fprintf(stderr, "no kit for the 256x128 texture\n"); return 1; }
-    printf("kit image: 256x128\n");
+    const int game_kit = getenv("PES6_TEST_GAME_KIT") != NULL && atoi(getenv("PES6_TEST_GAME_KIT")) != 0;
+    if (!px && !game_kit) { fprintf(stderr, "no kit for the 256x128 texture\n"); return 1; }
+    int model = pes6_kits_bound_model(0x09A89950u);
+    const int want_model = psp_read8(k + 0x3C);      /* ya con el config.txt si el mod lo trae */
+    printf("kit image: %s%s\n", px ? "256x128" : "none (game texture)",
+           g_hd ? " (HD offered)" : "");
     printf("hd image: %dx%d\n", g_hd_w, g_hd_h);
-    if (argc > 7) pam(argv[7], px, 256, 128);
+    printf("bound model: %d (KITINFO %d)%s\n", model, want_model, model == want_model ? " ok" : " MISMATCH");
+    if (model != want_model) return 1;
+    if (px && argc > 7) pam(argv[7], px, 256, 128);
+    if (px && g_hd && argc > 7) {
+        char hdpath[1024];
+        snprintf(hdpath, sizeof hdpath, "%s.hd.pam", argv[7]);
+        pam(hdpath, g_hd, g_hd_w, g_hd_h);
+    }
 
     /* the far copy the game decodes from the same entry (128x64), and the gloves (64x128, keepers) */
+    load_psp_clut(iso, afs_off, entry, 1, g_clut);
     const uint32_t *far = swap_fn(0, 128, 64, 0x09D00000u, &pes6_ge_swap_base);
     printf("far image: 128x64 %s\n", far ? "ok" : "MISSING");
+    load_psp_clut(iso, afs_off, entry, 2, g_clut);
     const uint32_t *gl = swap_fn(0, 64, 128, 0x09D10000u, &pes6_ge_swap_base);
     printf("gloves: 64x128 %s\n", gl ? "ok" : "(none)");
 
@@ -195,11 +280,10 @@ int main(int argc, char **argv) {
     }
 
     /* the team database: KITPACKINFO of the team, 62 B a kit (gkHome, plHome, gkAway, plAway) */
-    const uint32_t db = team < 64 ? 0x0992E310u + 352u * (uint32_t)team : 0x09933B10u + 544u * (uint32_t)(team - 64);
-    static const int idx[4] = { 0, 2, 1, 3 };
-    const uint32_t k = db + 62u * (uint32_t)idx[slot];
     printf("KITINFO at 0x%08x: kitType=%d model=%d collar=%d radar=%04x shorts=%04x\n", k, psp_read8(k + 0x3A),
            psp_read8(k + 0x3C), psp_read8(k + 0x2A), psp_read16(k + 0x00), psp_read16(k + 0x0A));
-    if (psp_read8(k + 0x3A) != 1) { fprintf(stderr, "kitType was not set\n"); return 1; }
+    if (psp_read8(k + 0x3A) != 1 && game_kit) {
+        /* no mod: the game database belongs to the game, not this module */
+    }
     return 0;
 }

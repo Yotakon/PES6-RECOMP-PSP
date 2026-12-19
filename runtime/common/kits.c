@@ -99,7 +99,9 @@ typedef struct {
     int state;                        /* 0 not tried, 1 loaded, -1 no image */
     int cfg_loaded;
     kitcfg cfg;
-    pes6_img tex, gloves;
+    int source;                       /* 1 = PNG de mods/uni, 2 = kit licenciado de kits.p6pak */
+    pes6_img tex, far, gloves;
+    int far_state, gloves_state;      /* 0 not tried, 1 loaded, -1 none (PAK por parte) */
     pes6_img small[3];                /* 256x128, 128x64, 64x128 */
     int small_ok[3];
     pes6_img font;                    /* already at the game's size (256x64) */
@@ -123,13 +125,22 @@ typedef struct {
     struct { int ok; uint8_t orig[62], written[62]; } db[4];
 } mteam;
 
-typedef struct { uint32_t addr; int w, h, team, slot, kind, part; uint32_t sig; } bindmap;
+typedef struct { uint32_t addr; int w, h, team, slot, kind, part; uint32_t sig; int model; } bindmap;
 typedef struct { uint32_t off, len; } afs_ent;      /* a member of 0_text.afs, from its directory */
+
+/* Entrada type=7 KIT de assets/kits.p6pak (docs/82): payload P6TX fmt=8, comprimido con zlib. */
+typedef struct { uint32_t id, flags, off, size, crc, res; } pak_kit;
+#define KIT_PAK "P6PK"
+#define KIT_PAK_TYPE 7u
+#define KIT_PAK_ID(team, slot, part) ((7u << 24) | ((uint32_t)(team) << 12) | ((uint32_t)(slot) << 4) | (uint32_t)(part))
 
 static struct {
     int inited, on, log;
     unsigned char applied[TEAMS];     /* its KITINFO was written for this match */
     char dir[600];                    /* mods/<id>/uni */
+    char pak_path[1200];              /* assets/kits.p6pak (o PES6_KITS_PAK) */
+    pak_kit *pak;
+    uint32_t npak;                    /* entradas type=7 del PAK */
     mteam *teams;
     int nteams;
     kit kits[TEAMS * 4];              /* by team*4 + slot; only touched when the map has the team */
@@ -139,10 +150,12 @@ static struct {
     struct nref { int ok, idx; uint32_t colour; } nref[TEAMS * 4], last_nref;  /* a digit of the numbers
                                           entry and its colour: tells the shirt binds from the shorts */
     uint32_t scene;
+    uint32_t bound_addr;              /* textura de kit enlazada por el GE (VRAM & 0x1FFFFF) */
+    int bound_model;                  /* modelo KITINFO de ese kit, -1 si no es kit */
     int64_t afs_off;                  /* 0_text.afs in the image */
     afs_ent *tab;
     uint32_t ntab;
-} K = { .pend_team = -1, .pend_slot = -1, .pend_kind = -1 };
+} K = { .pend_team = -1, .pend_slot = -1, .pend_kind = -1, .bound_model = -1 };
 
 
 static const char *const SLOTS[4] = { "ga", "gb", "pa", "pb" };
@@ -381,12 +394,157 @@ static int kit_cfg_load(int team, int slot) {
     return 1;
 }
 
+/* ---- kits licenciados de PS2: assets/kits.p6pak (docs/82) ---------------- */
+
+static uint32_t kit_rd32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void pak_index_load(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return; }
+    const long flen = ftell(f);
+    uint8_t h[16];
+    if (flen < 16 || fseek(f, 0, SEEK_SET) != 0 || fread(h, 1, 16, f) != 16 ||
+        memcmp(h, "P6PK", 4) || kit_rd32(h + 4) != 1) {
+        fprintf(stderr, "[kits] %s: no es un P6PAK v1 valido\n", path);
+        fclose(f);
+        return;
+    }
+    const uint32_t n = kit_rd32(h + 8);
+    const uint64_t idx_end = 16ull + (uint64_t)n * 32ull;
+    if (n > 65536u || idx_end > (uint64_t)flen) {
+        fprintf(stderr, "[kits] %s: indice P6PAK invalido\n", path);
+        fclose(f);
+        return;
+    }
+    uint8_t *idx = n ? malloc((size_t)n * 32u) : NULL;
+    if (n && (!idx || fread(idx, 1, (size_t)n * 32u, f) != (size_t)n * 32u)) {
+        fprintf(stderr, "[kits] %s: no puedo leer el indice P6PAK\n", path);
+        free(idx);
+        fclose(f);
+        return;
+    }
+    pak_kit *list = NULL;
+    uint32_t cnt = 0, cap = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint8_t *e = idx + 32u * i;
+        const uint32_t id = kit_rd32(e), type = kit_rd32(e + 4), flags = kit_rd32(e + 8);
+        const uint32_t off = kit_rd32(e + 12), size = kit_rd32(e + 16), crc = kit_rd32(e + 20);
+        const uint32_t ver = kit_rd32(e + 24), res = kit_rd32(e + 28);
+        if (type != KIT_PAK_TYPE) continue;
+        if (ver != 1 || (flags & ~1u) || off < idx_end || (uint64_t)off + size > (uint64_t)flen || !size) {
+            fprintf(stderr, "[kits] %s: entrada de kit %08X invalida\n", path, id);
+            continue;
+        }
+        if (cnt == cap) {
+            const uint32_t nc = cap ? cap * 2 : 512;
+            pak_kit *q = realloc(list, (size_t)nc * sizeof *q);
+            if (!q) break;
+            list = q;
+            cap = nc;
+        }
+        list[cnt].id = id;
+        list[cnt].flags = flags;
+        list[cnt].off = off;
+        list[cnt].size = size;
+        list[cnt].crc = crc;
+        list[cnt].res = res;
+        cnt++;
+    }
+    free(idx);
+    fclose(f);
+    free(K.pak);
+    K.pak = list;
+    K.npak = cnt;
+    snprintf(K.pak_path, sizeof K.pak_path, "%s", path);
+    if (!cnt) fprintf(stderr, "[kits] %s: sin entradas type=7 KIT\n", path);
+}
+
+static const pak_kit *pak_find(uint32_t id) {
+    for (uint32_t i = 0; i < K.npak; i++)
+        if (K.pak[i].id == id) return &K.pak[i];
+    return NULL;
+}
+
+/* Una parte del kit (0 = 512x256, 1 = 256x128, 2 = 64x128) del PAK -> RGBA 0xAABBGGRR. */
+static int pak_part_image(int team, int slot, int part, pes6_img *out) {
+    const pak_kit *e = pak_find(KIT_PAK_ID(team, slot, part));
+    if (!e || !K.pak_path[0]) return 0;
+    static const int ew[3] = { 512, 256, 64 }, eh[3] = { 256, 128, 128 };
+    if (part < PART_KIT || part > PART_GLOVES) return 0;
+    uint8_t *stored = malloc(e->size), *raw = NULL;
+    if (!stored) return 0;
+    FILE *f = fopen(K.pak_path, "rb");
+    int ok = 0;
+    if (!f) goto done;
+    if (fseek(f, (long)e->off, SEEK_SET) != 0 || fread(stored, 1, e->size, f) != e->size) {
+        fclose(f);
+        goto done;
+    }
+    fclose(f);
+    uLong c = crc32(0L, Z_NULL, 0);
+    c = crc32(c, stored, (uInt)e->size);
+    if ((uint32_t)c != e->crc) {
+        fprintf(stderr, "[kits] kits.p6pak: CRC malo en %08X\n", e->id);
+        goto done;
+    }
+    uint8_t *data = stored;
+    uint32_t dlen = e->size;
+    if (e->flags & 1u) {
+        if (!e->res || e->res > (8u << 20)) goto done;
+        raw = malloc(e->res);
+        if (!raw) goto done;
+        uLongf n = e->res;
+        if (uncompress(raw, &n, stored, (uLong)e->size) != Z_OK || n != e->res) {
+            fprintf(stderr, "[kits] kits.p6pak: zlib malo en %08X\n", e->id);
+            goto done;
+        }
+        data = raw;
+        dlen = e->res;
+    }
+    if (dlen < 32 + 1024 || memcmp(data, "P6TX", 4) || kit_rd32(data + 4) != 1 ||
+        kit_rd32(data + 8) != (uint32_t)ew[part] || kit_rd32(data + 12) != (uint32_t)eh[part] ||
+        kit_rd32(data + 16) != 8 || kit_rd32(data + 20) != 0 || kit_rd32(data + 24) != 256 ||
+        dlen != 32u + 1024u + (uint32_t)ew[part] * (uint32_t)eh[part]) {
+        fprintf(stderr, "[kits] kits.p6pak: P6TX invalido en %08X\n", e->id);
+        goto done;
+    }
+    {
+        const int w = ew[part], h = eh[part];
+        uint32_t *px = malloc((size_t)w * h * 4u);
+        if (!px) goto done;
+        const uint8_t *pal = data + 32, *ix = data + 32 + 1024;
+        for (size_t i = 0; i < (size_t)w * h; i++) {
+            const uint8_t *c4 = pal + 4u * ix[i];
+            px[i] = (uint32_t)c4[0] | (uint32_t)c4[1] << 8 | (uint32_t)c4[2] << 16 | (uint32_t)c4[3] << 24;
+        }
+        out->w = w;
+        out->h = h;
+        out->px = px;
+        ok = 1;
+    }
+done:
+    free(stored);
+    free(raw);
+    return ok;
+}
+
 static int kit_load(int team, int slot) {
     kit *k = kit_of(team, slot);
     if (k->state) return k->state > 0;
     k->state = -1;
     const char *folder = team_folder(team);
-    if (!folder) return 0;
+    if (!folder) {
+        if (pak_part_image(team, slot, PART_KIT, &k->tex)) {
+            k->source = 2;
+            k->state = 1;
+            if (K.log) fprintf(stderr, "[kits] team %d %s: PS2 %dx%d (kits.p6pak)\n", team, SLOTS[slot], k->tex.w, k->tex.h);
+            return 1;
+        }
+        return 0;
+    }
     kit_cfg_load(team, slot);
     static const char *const names[] = { "shirt.png", "all.png" };
     char path[900];
@@ -397,22 +555,29 @@ static int kit_load(int team, int slot) {
         k->tex.px = pes6_png_load(path, &k->tex.w, &k->tex.h);
         ok = k->tex.px != NULL;
     }
-    if (!ok) {
-        if (K.log) fprintf(stderr, "[kits] team %d: no image for %s\n", team, SLOTS[slot]);
-        return 0;
-    }
-    if (slot < 2) {                                  /* keepers: the gloves, if the mod brings them */
-        static const char *const gnames[] = { "shirt-gloves.png", "all-gloves.png", "gloves.png" };
-        for (int i = 0; i < 3 && !k->gloves.px; i++) {
-            snprintf(path, sizeof path, "%s/%s/%s/%s", K.dir, folder, k->name, gnames[i]);
-            if (file_ok(path)) k->gloves.px = pes6_png_load(path, &k->gloves.w, &k->gloves.h);
+    if (ok) {
+        k->source = 1;
+        if (slot < 2) {                              /* keepers: the gloves, if the mod brings them */
+            static const char *const gnames[] = { "shirt-gloves.png", "all-gloves.png", "gloves.png" };
+            for (int i = 0; i < 3 && !k->gloves.px; i++) {
+                snprintf(path, sizeof path, "%s/%s/%s/%s", K.dir, folder, k->name, gnames[i]);
+                if (file_ok(path)) k->gloves.px = pes6_png_load(path, &k->gloves.w, &k->gloves.h);
+            }
         }
+        k->state = 1;
+        if (K.log)
+            fprintf(stderr, "[kits] team %d %s: %dx%d image%s\n", team, SLOTS[slot], k->tex.w, k->tex.h,
+                    k->gloves.px ? " + gloves" : "");
+        return 1;
     }
-    k->state = 1;
-    if (K.log)
-        fprintf(stderr, "[kits] team %d %s: %dx%d image%s\n", team, SLOTS[slot], k->tex.w, k->tex.h,
-                k->gloves.px ? " + gloves" : "");
-    return 1;
+    if (pak_part_image(team, slot, PART_KIT, &k->tex)) {
+        k->source = 2;
+        k->state = 1;
+        if (K.log) fprintf(stderr, "[kits] team %d %s: PS2 %dx%d (kits.p6pak)\n", team, SLOTS[slot], k->tex.w, k->tex.h);
+        return 1;
+    }
+    if (K.log) fprintf(stderr, "[kits] team %d: no image for %s\n", team, SLOTS[slot]);
+    return 0;
 }
 
 /* ---- shorts, socks, mask and overlay (the parts of a Kitserver kit) ------ */
@@ -511,7 +676,16 @@ static int kit_compose(kit *k, const pes6_img *shirt, int w, int h, const uint32
 static const uint32_t *kit_image(int team, int slot, int part, int w, int h, const uint32_t *(*base)(void)) {
     kit *k = kit_of(team, slot);
     if (!kit_load(team, slot)) return NULL;
-    const pes6_img *src = part == PART_GLOVES ? &k->gloves : &k->tex;
+    const pes6_img *src = &k->tex;
+    if (part == PART_GLOVES) {
+        if (k->source == 2 && !k->gloves_state)
+            k->gloves_state = pak_part_image(team, slot, PART_GLOVES, &k->gloves) ? 1 : -1;
+        src = &k->gloves;
+    } else if (part == PART_FAR && k->source == 2) {
+        if (!k->far_state)
+            k->far_state = pak_part_image(team, slot, PART_FAR, &k->far) ? 1 : -1;
+        if (k->far.px) src = &k->far;
+    }
     if (!src->px) return NULL;
     const int mixed = part != PART_GLOVES && parts_load(k);
     if (!mixed && src->w == w && src->h == h) return src->px;
@@ -659,6 +833,20 @@ static uint32_t team_db(int team) {
     if (team < 64) return DB_NAT + (uint32_t)team * DB_NAT_SIZE;
     if (team < DB_CLUB_MAX) return DB_CLUB + (uint32_t)(team - 64) * DB_CLUB_SIZE;
     return 0;
+}
+
+/* Modelo KITINFO (+0x3C) del kit: el de config.txt si lo trae, si no el de la base de RAM. */
+static int kit_model(int team, int slot) {
+    if (team < 0 || team >= TEAMS) return -1;
+    kit *k = kit_of(team, slot);
+    if (team_folder(team)) {
+        kit_cfg_load(team, slot);
+        k = kit_of(team, slot);
+        if (k->cfg.set & CFG_MODEL) return k->cfg.model;
+    }
+    const uint32_t db = team_db(team);
+    if (!db) return -1;
+    return (int)psp_read8(db + (uint32_t)slot_index(slot) * 62u + KI_MODEL);
 }
 
 static void kitinfo_write(int team, int slot, const kitcfg *c) {
@@ -1158,7 +1346,8 @@ static void classify(int w, int h, int fmt, int *kind, int *part) {
 
 static const uint32_t *kits_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
     (void)name;
-    (void)base;
+    K.bound_model = -1;
+    K.bound_addr = 0;
     if (!K.on) return NULL;
     const uint32_t scene = pes6_scene();
     if (scene != K.scene) {
@@ -1198,18 +1387,34 @@ static const uint32_t *kits_swap(uint64_t name, int w, int h, uint32_t addr, con
         e->slot = slot;
         e->kind = kind;
         e->part = part;
+        e->model = kit_model(team, slot);
     }
+    K.bound_addr = addr & 0x001FFFFFu;
+    K.bound_model = e->model;
     return kit_image(e->team, e->slot, e->part, w, h, base);
+}
+
+int pes6_kits_bound_model(uint32_t texaddr) {
+    if (!K.on || K.bound_model < 0) return -1;
+    if ((texaddr & 0x001FFFFFu) != K.bound_addr) return -1;
+    return K.bound_model;
 }
 
 /* ---- init --------------------------------------------------------------- */
 
-void pes6_kits_init(const char *mods_dir, const char *id) {
+void pes6_kits_init(const char *root, const char *mods_dir, const char *id) {
     if (K.inited) return;
     K.inited = 1;
     const char *off = getenv("PES6_KITS");
     if (off && *off == '0') return;
     K.log = getenv("PES6_KIT_LOG") != NULL;
+    /* Kits licenciados de PS2: <raiz>/assets/kits.p6pak (docs/82). */
+    const char *rt = root && *root ? root : ".";
+    const char *envpak = getenv("PES6_KITS_PAK");
+    char pak[1400];
+    if (envpak && *envpak) snprintf(pak, sizeof pak, "%s", envpak);
+    else snprintf(pak, sizeof pak, "%s/assets/kits.p6pak", rt);
+    pak_index_load(pak);
     /* A patch's own kits are in mods/<id>/uni; otherwise mods/uni, next to balls/ and faces/. The
      * original game's id is "original" (version.c), not empty. */
     const char *base = mods_dir && *mods_dir ? mods_dir : "mods";
@@ -1221,12 +1426,13 @@ void pes6_kits_init(const char *mods_dir, const char *id) {
         snprintf(K.dir, sizeof K.dir, "%s/uni", base);
         teams_read();
     }
-    fprintf(stderr, "[kits] version \"%s\": %d team(s) in %s\n", id ? id : "", K.nteams, K.nteams ? K.dir : "(no uni/map.txt)");
-    if (!K.nteams) return;
+    fprintf(stderr, "[kits] version \"%s\": %d team(s) in %s; %u kit(s) PS2 en %s\n",
+            id ? id : "", K.nteams, K.nteams ? K.dir : "(no uni/map.txt)",
+            K.npak, K.npak ? K.pak_path : "(sin kits.p6pak)");
     K.on = 1;
     extra_env();
     K.pend_team = K.pend_slot = K.pend_kind = -1;
     K.scene = pes6_scene();
+    K.bound_model = -1;
     pes6_ge_add_tex_swap(kits_swap);
-    fprintf(stderr, "[kits] %s: %d team(s)\n", K.dir, K.nteams);
 }

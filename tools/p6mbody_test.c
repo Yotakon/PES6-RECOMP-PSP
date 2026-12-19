@@ -29,6 +29,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
+/* La prueba host no enlaza kits.c: el modelo del kit lo elige el runtime con esta consulta. */
+int pes6_kits_bound_model(uint32_t texaddr) { (void)texaddr; return -1; }
+
 static void mul4(float o[16], const float a[16], const float b[16]) {
     for (int c = 0; c < 4; c++)
         for (int r = 0; r < 4; r++) {

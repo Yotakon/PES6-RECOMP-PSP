@@ -2001,3 +2001,24 @@ en español y entendible para quien juega.
   `pes6_ge_set_shadow` y el callback `g_shadow` en `ge.c/h`/`main.c`/CMake). El port conserva
   solo la textura de sombra por defecto del juego PSP; `docs/78` y `docs/66` quedan como
   historial de la investigación PS2.
+
+- **Kits licenciados de PS2 en `assets/kits.p6pak` y modelo del kit en cuerpos P6M
+  (19/12/2026):** nuevas herramientas `tools/kits_ps2_pack.py` (`match`/`build`/`verify`/
+  `inspect`) y tabla `tools/data/kits_ps2_psp.txt`. Datos reales: `0_text.afs` PS2 tiene 114
+  equipos con entradas K (`5473+12*team+3*slot`), 113 completos emparejados por imagen con
+  PSP (452 kits); imagenes PSMT8 512x256/256x128/64x128 con paleta CSM1, sin configuracion
+  propia (esta en KITINFO); `kits.p6pak` P6PAK v1 `type=7 KIT` con payload P6TX fmt=8 zlib y
+  `id=(7<<24)|(psp_team<<12)|(slot<<4)|part`, 1131 entradas, 44 004 281 B (~42 MiB) y un
+  solo archivo en `assets/` sin carpeta; `verify` PASS 452/1131 texturas identicas a PS2.
+  Runtime: `kits.c` se inicializa siempre (salvo `PES6_KITS=0`), guarda el modelo del kit
+  (`KITINFO +0x3C` o `config.txt`) por bind y ordena PNG de `mods/<id>/uni` > PAK PS2 >
+  textura PSP (con HD 512x256), sin tocar numeros/fuentes; `pes6_kits_bound_model()` da el
+  modelo a `p6mbody.c`, que elige `body{996+model}.p6m` (respaldo por hash `body_ids.h`) y
+  usa siempre UV de PS2 tambien en equipos sin licencia (option file real: 204 equipos
+  activos / 816 kits, `model` 0..148, 110 distintos; Arsenal `pa`=71, London FC=0). Clave de
+  reutilizacion por cuadro incluye el modelo. Pruebas host: `tools/kits_test.c` (Arsenal PAK
+  512x256 HD + modelo 71/72, London FC sin PAK conserva textura del juego con modelo 0,
+  `config.txt model=5` enlaza 5 y escribe KITINFO; stubs de kserv/io virtual) y
+  `tools/p6mbody_test.c` 149/149 PASS con stub de `pes6_kits_bound_model`. CI Emulador
+  genera `data/kits.p6pak` y `emu_run.sh` lo sube a `assets/kits.p6pak`. Doc
+  `docs/82-kits-ps2-p6pak.md`; docs/45, 56, 81 actualizados. Pendiente: corrida CI/telefono.

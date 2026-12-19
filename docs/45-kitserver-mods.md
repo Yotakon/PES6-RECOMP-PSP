@@ -394,3 +394,23 @@ uniformes el minikit propio del juego se oculta siempre que el equipo del lado t
 esté y se use la otra del equipo; si el equipo no tiene kit en `mods/uni`, se queda el minikit del
 juego. En `main.c` los rectángulos de `pes6_ge_hide_2d` se activan también por `pes6_kits_has_kit`,
 no solo cuando se pudo dibujar el minikit del mod.
+
+## Kits licenciados de PS2 como base: `assets/kits.p6pak` (19/12/2026)
+
+El PAK `assets/kits.p6pak` (P6PAK v1 `type=7 KIT`, docs/82) trae las texturas de los 113
+equipos con licencia de PES 6 PS2 (452 kits, 1131 partes: tarde 512×256, lejos 256×128 y
+guantes 64×128). Se indexa por equipo PSP (el orden de equipos PS2 es otro; la tabla
+`tools/data/kits_ps2_psp.txt` se obtiene emparejando por imagen con `kits_ps2_pack.py
+match`). El PAK va en un solo archivo directamente en `<raiz>/assets/`, sin carpeta propia.
+
+`kits.c` se inicializa siempre (salvo `PES6_KITS=0`) y ordena las fuentes de una textura de
+kit: **PNG de `mods/<id>/uni` (con su `config.txt` y logica Kitserver 6) > PAK PS2 > textura
+del juego PSP**. Los equipos sin licencia en PS2 no tienen entrada en el PAK: si no hay PNG
+de mod se quedan con la textura que trae la PSP (pero su cuerpo P6M usa el modelo del kit y
+el UV de PS2, docs/82). Las texturas del PAK se descomprimen bajo demanda y la de 512×256 se
+ofrece como HD a la GPU, igual que un PNG 512×256. Los numeros y fuentes siguen siendo las
+entradas del juego o los PNG del mod (`numbers.png`/`font.png`), no estan en este PAK.
+
+`tools/kits_ps2_pack.py` genera y verifica el PAK (`build`, `verify`, `inspect`, `match`);
+la CI Emulador lo genera desde `0_text.afs` PS2 y `tools/ci/emu_run.sh` lo sube a
+`assets/kits.p6pak`. Detalle de datos, formato y pruebas en `docs/82-kits-ps2-p6pak.md`.
