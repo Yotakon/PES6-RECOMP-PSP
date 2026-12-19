@@ -128,7 +128,7 @@ typedef struct pes6_ge_mesh {
     int atest_ref;           /* 0 = 0x80 (atlas de mods); otro = umbral de alpha test de la malla */
     int blend;               /* capa semitransparente de estadio: mezcla alfa (0 = opaca/atest) */
     int blend_zwrite;        /* con blend, seguir escribiendo Z (GS ZBUF.ZMSK=0; 0 = no escribir) */
-    int unlit;               /* textura tal cual (pelo): sin luces ni multiplicar por el color ambiente */
+    int unlit;               /* MATL.flags bit0: textura tal cual, sin luces ni color ambiente */
     int line_layer;          /* lineas de campo: atlas de alfa baja */
     int ground_decal;        /* capa de suelo (lineas/desgaste/nieve): PS2 usa ZTST=ALWAYS, sin z-test */
     int bilinear;            /* textura P6M2: filtrado bilineal como el GS de PS2 */

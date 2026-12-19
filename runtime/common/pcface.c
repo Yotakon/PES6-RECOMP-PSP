@@ -275,7 +275,8 @@ static int write_p6m(const char *stem, const pcmodel *m) {
     memcpy(M.idx, m->idx, (size_t)m->nt * 3 * sizeof(uint32_t));
     M.sec[0].node = 8; M.sec[0].mat = 0; M.sec[0].index_count = m->nt * 3;
     p6m_mat_default(&M.mats[0]);
-    strcpy(M.mats[0].name, "default");
+    strcpy(M.mats[0].name, "cara");
+    M.mats[0].flags = m->morph ? 1u : 0u;   /* cara: textura tal cual (unlit); pelo: luces */
     M.mats[0].tex = -1;
     M.nmats = 1;
     int aw = 0, ah = 0;

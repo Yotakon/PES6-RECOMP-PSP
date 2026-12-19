@@ -2060,3 +2060,13 @@ en español y entendible para quien juega.
   `assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}`); mods Kitserver `mods/faces`
   y `mods/hair` siguen. Prueba host con pack PES 6 PC y Valderrama PASS. Requiere APK nueva y
   mover los assets instalados de `assets/faces/` a `assets/heads/`. Docs 49 y 69.
+
+- **Caras P6M sin sobre-sombreado (19/12/2026):** las caras PES 2021/PES 6 PC salian oscuras en
+  previa y juego porque el GE/visor sumaban luz direccional sobre una textura de piel que ya trae
+  sombreado. Nuevo `MATL.flags` bit0 = `unlit` (`docs/P6M_FORMAT.md`): `mesh.h|c` lo leen en
+  `pes6_mesh.unlit` (`fill_from_p6m` y `fill_pieza_pack`), `faces.c` lo pasa a las piezas y
+  `ge.c` ya pone `sh.lit=0`/`ambient=blanco`; `p6m_view.c` usa `l=1.0`. `p6m_a_runtime.py` y
+  `pc_face.py` marcan `cara` (flags=1) y dejan `pelo` iluminado; `pcface.c` marca la cara. Packs
+  regenerados en `tmp/heads_new/1475.p6m` (6803 v/9917 tri) y `3915.p6m` (6345/10419), `cara=1`,
+  `pelo=0`, `p6m validate --profile full` PASS; `tmp/head_adebayor.p6m` 490/626 PASS; host
+  `cara_unlit=1 pelo_unlit=0`. Requiere APK nueva y sustituir `assets/heads/*.p6m`. Docs 49/69.

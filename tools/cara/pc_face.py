@@ -316,7 +316,7 @@ def main():
     verts = [(tuple(P[i]), tuple(N[i]), tuple(UV[i])) for i in range(len(P))]
     idx = [int(x) for t in T for x in t]
     textures, mats, sections = [], [], []
-    mat = P6M.mat_default("cara", tex=-1)
+    mat = P6M.mat_default("cara", tex=-1, flags=1)
     tface = atlas_tex(tex, a.escala, a.atlas)
     if tface is not None:
         mat["tex"] = 0

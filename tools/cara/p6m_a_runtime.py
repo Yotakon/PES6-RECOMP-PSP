@@ -202,6 +202,11 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
     mi = int(sel[0].get("mat", 0))
     mat = dict(mats[mi]) if mi < len(mats) else P6M.mat_default(nombre)
     mat["name"] = nombre
+    if nombre == "cara":
+        # La textura de piel ya trae el sombreado pintado (foto/PES 2021 o PES 6 PC).
+        # MATL.flags bit0 = unlit: el GE/visor no anaden luces direccionales encima;
+        # la cara sale con el color real del atlas, como la cara propia de la PSP.
+        mat["flags"] = int(mat.get("flags", 0)) | 1
     tex_idx = int(mat.get("tex", -1))
     mats_out = [mat]
     tex_out = []

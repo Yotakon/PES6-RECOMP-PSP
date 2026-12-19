@@ -1421,3 +1421,23 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}`). Los mods Kitserver heredados
   (`mods/faces`, `mods/hair` con `map.txt`) se siguen aceptando. Los assets instalados hay que
   moverlos de `assets/faces/` a `assets/heads/`.
+
+## Caras P6M sin sobre-sombreado: MATL.flags bit0 = unlit (19/12/2026)
+
+- **Problema:** las caras PES 2021 (y PES 6 PC) salian mas oscuras y con mas sombreado que la cara
+  propia de la PSP (Henry) tanto en la previa como en el juego: la textura de piel ya trae el
+  sombreado pintado (foto/PBR) y el GE/visor le anadian encima la luz direccional con las normales
+  calculadas de la malla 2021 (mas laterales que las de la cara PSP).
+- **Formato:** `MATL.flags` bit 0 = `unlit` (antes reservado; `docs/P6M_FORMAT.md`). El GE
+  (`mesh.c` -> `pes6_mesh.unlit` -> `faces.c` -> `ge.c`, que ya tenia `sh.lit=0` y
+  `sh.ambient=0xFFFFFFFF`) y el visor `p6m_view.c` (`l = 1.0`) dibujan la textura tal cual, sin
+  luces GE ni color ambiente. El pelo NO se marca: sigue iluminado como antes.
+- **Conversores:** `p6m_a_runtime.py` marca `flags=1` en el material `cara` (cualquier modelo de
+  origen; PES 2021 conserva las piezas soldadas en `cara`) y `pc_face.py` lo marca en la cara PES 6
+  PC; `pcface.c` (conversor de la app) marca la cara (con morphs) y deja el pelo sin marcar.
+- **Prueba:** packs regenerados con `pes2021_a_cara.py` (`tmp/heads_new/1475.p6m` 6803 v / 9917
+  tri / 10900000 B y `3915.p6m` 6345 v / 10419 tri / 11672528 B; `cara flags=1`, `pelo flags=0`,
+  `p6m validate --profile full` PASS) y `tmp/head_adebayor.p6m` 490 v / 626 tri (`cara flags=1`,
+  `pelo flags=0`, PASS). Previa de 1475 (fondo/piel) pasa de media RGB ~142/104/81 a ~157/115/90
+  al quitar la luz del visor. Carga host: `cara_unlit=1 pelo_unlit=0`. Requiere APK nueva (campo
+  `unlit` leido de `MATL.flags`) y sustituir los `assets/heads/*.p6m` por los regenerados.

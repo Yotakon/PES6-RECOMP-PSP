@@ -275,7 +275,8 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                     } else {
                         float nx = (a.nx + b.nx + c.nx) / 3, ny = (a.ny + b.ny + c.ny) / 3, nz = (a.nz + b.nz + c.nz) / 3;
                         float nl = sqrtf(nx*nx + ny*ny + nz*nz); if (nl > 1e-9f) { nx /= nl; ny /= nl; nz /= nl; }
-                        float l = 0.45f + 0.55f * fmaxf(0.0f, nx * -0.35f + ny * 0.55f + nz * -0.75f);
+                        float l = (mat && (mat->flags & 1u)) ? 1.0f
+                                : 0.45f + 0.55f * fmaxf(0.0f, nx * -0.35f + ny * 0.55f + nz * -0.75f);
                         if (textured && mat && mat->tex >= 0) {
                             float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                             float vv_ = (l0 * a.v / a.z + l1 * b.v / b.z + l2 * c.v / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
