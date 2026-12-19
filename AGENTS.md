@@ -1756,13 +1756,15 @@ en español y entendible para quien juega.
   CI verde: lluvia `50227851939` (`v1 66 mallas/7256 tri`), nieve `50227859255`
   (`v2 70 mallas/7398 tri`), largo `50229552109` (`t0260`/`t0280` cielo gris nuboso
   correcto en plano amplio). Doc `docs/69`.
-- **Lluvia de verano (18/12):** el volcado GS de PS2 `lluvia dia verano.gs.zst` confirma
-  lluvia diurna en verano con la misma variante PS2 `day_rain` (v1) y cielo nuboso. En
-  amistoso `weather.c` tira clima en ambas estaciones: invierno nunca despejado (15 %
-  cubierto, resto lluvia/nieve), verano 15 % cubierto y resto despejado/lluvia sin
-  nieve; `P6M` usa v1 con lluvia o cubierto (kind 1/3) y v2 con nieve. Harness host
-  1000 tiradas: verano clear419/rain422/snow0/overcast159; invierno clear0/rain419/
-  snow422/overcast159. Docs `docs/52`, `docs/69`.
+- **Lluvia de verano (18/12, politica corregida 19/12):** el volcado GS de PS2
+  `lluvia dia verano.gs.zst` confirma lluvia diurna en verano con la misma variante PS2
+  `day_rain` (v1) y cielo nuboso. En amistoso `weather.c` ya no inventa "cubierto" ni
+  velo: verano despejado/lluvia, invierno despejado/lluvia/nieve (uniforme), sin tocar
+  `CFG_SEASON`; `P6M` usa v1 con lluvia (kind 1) y v2 con nieve (kind 2). El cesped
+  `0x2710` usa los deltas exactos de CLUT PS2 (-5/+5/0, -10/-10/0, +10/-5/+10), la nieve
+  usa el retardo inicial rand(60)+1 y el modo de lluvia es rand(3)!=0; salpicaduras
+  0x18E140/0x18DB60 activas en lluvia (12 ranuras, vida 0.0614). `tools/weather_test.c`
+  PASS. Falta el copo con textura PS2 0x2B01 y vaho. Docs `docs/52`, `docs/69`.
 - **Camara P6M, cache de texturas GPU y CI Vulkan (18/12):** la vista P6M se captura en
   el hilo del juego con el hook `camera_set_view` (`0x0880C988`) solo cuando `camera_apply`
   (`RA=0x08839240`) la aplica (`ge.c` `main_camera_view`), porque `S.view` es identidad y

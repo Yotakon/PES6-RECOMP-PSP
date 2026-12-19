@@ -1,40 +1,50 @@
-# 52. Clima del partido (lluvia, nieve, nublado)
+# 52. Clima del partido (lluvia y nieve)
 
 `runtime/common/weather.c`. La PSP guarda el clima (0x089F5F75: 0 despejado, 1 lluvia, 2 nieve) pero no
-dibuja nada: aquí se dibuja lo de PS2 (SLES-54362: lluvia 0x184A60..0x185050, nieve 0x183F10..0x1845E0).
+dibuja nada: aquí se dibuja lo de PS2 (SLES_543.62: lluvia 0x184A60..0x185050, nieve 0x183F10..0x1845E0,
+salpicaduras 0x18E140/0x18DB60).
 
-- **Amistoso en invierno**: nunca despejado. 15 % nublado; el resto, lluvia o nieve a partes iguales,
-  fuerte o leve. Se aplica con el gancho `scene3d_set_flags` (0x088390A4): la carga del partido pone la
-  configuración (0x08A2F3CF) a 0 después del menú.
-- **Liga Máster**: se respeta lo que elija el juego; fuerte o leve al azar.
-- **Dibujo**: tras la escena y antes del HUD (`pes6_ge_set_overlay`). La cámara es la matriz de la
-  geometría fija (los modelos animados llegan ya en espacio de vista: y hacia abajo, z al frente).
-- **Como PS2**: cajas, velocidades, cantidades (72 gotas, 42 copos), viento e intensidad. Leve: 16 copos
-  (0x184530) y la lluvia variable de 0x185670 (de 72 a 0 y vuelta, una gota cada 61 pasos, cambia cada
-  2 o 3 min). En PS2 esas dos las activa 0x2D70D0 cuando 0x592730 vale 3 (no identificado).
-- **No es PS2**: la elección en amistoso (pedida: nunca despejado, 15 % nublado) y el velo del nublado;
-  el copo es un hexágono suave en vez de su textura.
-- **Falta**: salpicaduras. En PS2 no nacen de las gotas: game.ovl las crea en los pies de los jugadores
-  y con el balón (llamada a 0x186470 en 0x99F8BC y 0x99FDD0, dibujo 0x18DB60). Tampoco estadio mojado
-  o nevado ni vaho.
-- **Pruebas**: `PES6_WEATHER=rain|rain_light|snow|snow_light|overcast` fuerza el invierno y el clima.
-
-## Lluvia de verano (18/12)
-
-- **Nuevo dato de PES 6 PS2:** el volcado GS `lluvia día verano.gs.zst` (ARMSX2,
-  `SLES-54362`) confirma que en verano tambien hay partidos de dia con lluvia: cielo
-  cubierto/gris, cesped normal y vallas/estructura del estadio igual que la variante
-  PS2 1 (`day_rain`, la misma que se usa en invierno; no hay paquetes de estadio
-  separados por estacion).
-- **Runtime (`weather.c`):** en amistoso se tira el clima en ambas estaciones (la carga
-  del partido sigue poniendo la configuracion a 0). Invierno: nunca despejado, 15 %
-  cubierto y resto lluvia/nieve. Verano: 15 % cubierto, resto mitad despejado y mitad
-  lluvia (sin nieve; `PES6_WEATHER=rain` sigue forzando lluvia para pruebas).
-- **Estadio P6M:** `p6mesh.c` elige la variante 1 (`day_rain`, cielo nuboso `0x2718`)
-  con lluvia o cubierto y la 2 (`day_snow`) con nieve, en cualquier estacion.
-- **Prueba host:** harness con `weather.c` y 1000 tiradas por estacion: verano
-  clear=419 / rain=422 / snow=0 / overcast=159; invierno clear=0 / rain=419 /
-  snow=422 / overcast=159, con `CFG_WEATHER` coherente (0/1/2).
+- **Amistoso**: verano, despejado o lluvia; invierno, despejado, lluvia o nieve (reparto uniforme entre
+  los climas posibles). No existe el estado "cubierto" ni velo alguno. `CFG_SEASON` no se toca: un
+  invierno despejado sigue siendo invierno para el juego (manga larga, temperatura...). Se aplica con el
+  gancho `scene3d_set_flags` (0x088390A4): la carga del partido pone la configuración (0x08A2F3CF) a 0
+  después del menú.
+- **Liga Máster**: se respeta lo que elija el juego.
+- **Dibujo**: tras la escena y antes del HUD (`pes6_ge_set_overlay`). La cámara es la vista de la escena
+  (`main_camera_view`, hook `camera_set_view`); el overlay dibuja en espacio de mundo con la proyección
+  del juego.
+- **Lluvia (1:1 PS2)**: 72 gotas en el mundo, cajas A (7000 delante, mitad 4000/3800/4000) y B (2000,
+  1500/1300/1500) con `fwd.y` recortado a <=0; velocidad (8,160,8), cola (-9,-180,-9); `reset` nace en
+  `[A - 2*mitad, A]` (0x184A60, fórmula original, no un error); modo variable/constante `rand(3) != 0`
+  (2/3 variable, 1/3 constante 72) y rampa de 0x185670 (una gota más/menos cada 61 pasos, objetivo cada
+  3600*(2..3) pasos). `PES6_WEATHER=rain` deja el modo constante para CI; `rain_light` fuerza el variable.
+- **Nieve (1:1 PS2)**: 42 copos (16 con `snow_light`/0x184530), caja 1600x900x1600, retardo inicial
+  `rand(60)+1` (0x184570), 4 vientos con y = 2.5/3.5/4.5/5.5 y x,z con el empuje lejos de 0 de 0x183F10,
+  caída y wrap de 0x1845E0 (x resta 1600 si >1600, z vuelve a 0 si >1600), parallax por cámara
+  `(offset_viejo - offset_nuevo) x (0.3, 0.6, 0.3)` con `offset = cam + 2200*adelante`, offsets -800/-300/-800
+  y tope y=-900 (0x1845E0).
+- **Salpicaduras (1:1 PS2)**: 12 ranuras; `0x18E140` crea la primera libre con vida 1, centro (x,0,z),
+  dirección normalizada (vx,vy,vz) y 6 alturas `clamp(1 + vy + vx*hx + vz*hz, 0, 2) * escala * 50`
+  (tabla hexagonal 0x3975D0); la vida baja `0.0614` por cuadro; `0x18DB60` dibuja con
+  `grow = (1.4 - vida^2)*1.7`, radios `grow*(dir+hex)*100`, altura `-h*vida` y alfa `vida*230`
+  (atenuado por altura <100). Solo con lluvia. Disparadores de `game.ovl`: pies `0x99F8FC` (cierre del
+  ciclo de carrera, pie alterno, escala 0.2..1.5 según velocidad) y balón `0x99FE10` (centro pegado al
+  césped, escala `sqrt(dx^2+4dy^2+dz^2)/51`, tope 1.8, curva 0.9*escala-(12-2dy)/15 bajo 12, descarte
+  <0.3; rebote con inversión vertical). La coordenada del balón/jugador se lleva al mundo P6M con
+  `x=-0.2*x_logica`, `z=+0.2*z_logica` (0.2 en radios/alturas).
+- **Color de cancha por clima (PS2)**: la textura de césped `0x2710` de todos los P6M trae la paleta base
+  del paquete PS2; los GS dumps de SLES_543.62 dan el ajuste aditivo exacto por clima en la CLUT:
+  día despejado `(-5,+5,0)`, día lluvia `(-10,-10,0)`, día nieve `(+10,-5,+10)` (constante en los 16
+  colores). `p6mesh.c` aplica esos deltas según la variante (0/1/2) al cargar cada textura; los tonos
+  apagados de lluvia/nieve salen de datos, no de un multiply. La red/banderín siguen los factores ya
+  documentados en docs/69.
+- **No es PS2 / pendiente**: el copo se dibuja como hexágono suave sin la textura PS2 0x2B01; el
+  disparador de pies está adaptado al estado de animación/velocidad del jugador (el balón usa la escala
+  exacta de 0x99FE10); no hay salpicaduras de gotas (PS2 no las hace nacer de las gotas), ni vaho, ni
+  estadio mojado/nevado fuera de las variantes P6M.
+- **Pruebas**: `PES6_WEATHER=clear|rain|rain_light|snow|snow_light` fuerza solo el clima (no la estación);
+  valores desconocidos se rechazan con aviso. `tools/weather_test.c` comprueba política, forzado, nieve,
+  lluvia, parallax, wrap y salpicaduras (comando de compilación en la cabecera).
 
 ## Nieve, savestate/GS dump y vaho de la boca (18/12)
 

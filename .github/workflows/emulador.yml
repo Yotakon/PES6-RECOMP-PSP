@@ -34,7 +34,7 @@ on:
         description: "Eventos PES6_INPUT extra tras el guion (p. ej. ,8@760:square:30)"
         default: ""
       clima:
-        description: "PES6_WEATHER para forzar el clima del partido (rain, snow, overcast; vacio = aleatorio)"
+        description: "PES6_WEATHER para forzar el clima del partido (clear, rain, rain_light, snow, snow_light; vacio = aleatorio)"
         default: ""
       graficos:
         description: "Motor grafico del emulador: gl | vk (vacio = el de por defecto)"

@@ -18,6 +18,7 @@ void psp_orig_scene3d_set_flags(void);
 #include <psprecomp/mem.h>
 
 #include <math.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,40 +30,49 @@ void psp_orig_scene3d_set_flags(void);
 #define CFG_MODE     0x08A2F415u     /* 0: exhibition */
 #define RUN_WEATHER  0x089F5F75u
 
-#define OVERCAST_PERCENT 15
+enum { CLEAR, RAIN, SNOW };
 
-enum { CLEAR, RAIN, SNOW, OVERCAST };
+/* Written by the game's thread, read by the GE's: kind | light << 8 | forced << 9. */
+static _Atomic int g_now;
 
-/* Written by the game's thread, read by the GE's: kind | heavy << 8. */
-static volatile int g_now;
+static struct { int rolled, forced, kind, light, was_match; } R;
 
-static struct { int rolled, kind, heavy, was_match, match_heavy; } R;
-
-static int forced(int *kind, int *heavy) {
+/* PES6_WEATHER only forces the climate for tests; it does not touch CFG_SEASON, so a winter
+ * clear match still runs the game's winter rules (long sleeves, temperature...). */
+static int forced(int *kind, int *light) {
     const char *e = getenv("PES6_WEATHER");
     if (!e || !*e) return 0;
-    *kind = !strncmp(e, "rain", 4) ? RAIN : !strncmp(e, "snow", 4) ? SNOW : OVERCAST;
-    *heavy = strstr(e, "light") == NULL;
+    *light = 0;
+    if (!strcmp(e, "clear")) *kind = CLEAR;
+    else if (!strcmp(e, "rain")) *kind = RAIN;
+    else if (!strcmp(e, "rain_light")) { *kind = RAIN; *light = 1; }
+    else if (!strcmp(e, "snow")) *kind = SNOW;
+    else if (!strcmp(e, "snow_light")) { *kind = SNOW; *light = 1; }
+    else {
+        fprintf(stderr, "[weather] PES6_WEATHER no valido '%s' (clear|rain|rain_light|snow|snow_light)\n", e);
+        return 0;
+    }
     return 1;
 }
 
+/* PES 6 PS2 has rainy summer days and no snow in summer; in winter clear, rain and snow are
+ * possible. The season bytes are left untouched. */
 static void roll(int winter) {
-    if (!forced(&R.kind, &R.heavy)) {
-        const int r = rand() % 100;
-        if (r < OVERCAST_PERCENT) R.kind = OVERCAST;
-        else if (winter) R.kind = rand() & 1 ? SNOW : RAIN;
-        else R.kind = rand() & 1 ? RAIN : CLEAR;   /* en verano tambien llueve (no nieva) */
-        R.heavy = rand() & 1;
+    if (!forced(&R.kind, &R.light)) {
+        const int r = rand() % (winter ? 3 : 2);
+        R.forced = 0;
+        R.kind = winter ? (r == 0 ? CLEAR : r == 1 ? RAIN : SNOW) : (r == 0 ? CLEAR : RAIN);
+    } else {
+        R.forced = 1;
     }
     R.rolled = 1;
     fprintf(stderr, "[weather] %s exhibition: %s%s\n", winter ? "winter" : "summer",
-            R.kind == RAIN ? "rain" : R.kind == SNOW ? "snow" : R.kind == OVERCAST ? "overcast" : "clear",
-            R.kind == OVERCAST || R.kind == CLEAR ? "" : R.heavy ? ", heavy" : ", light");
+            R.kind == RAIN ? "rain" : R.kind == SNOW ? "snow" : "clear",
+            R.light ? " (light)" : "");
 }
 
 /* The setter the match's loading calls with the configured weather. The menus and the loading keep
- * resetting that configuration, so the roll goes in here. En invierno nunca queda despejado; en
- * verano puede salir despejado, lluvia o cubierto (el PES 6 de PS2 tiene lluvia de verano). */
+ * resetting that configuration, so the roll goes in here. */
 static void set_flags(void) {
     const int winter = psp_read8(CFG_SEASON) != 0;
     const int exhibition = psp_read8(CFG_MODE) == 0;
@@ -92,15 +102,19 @@ void pes6_weather_frame(void) {
 
     if (R.was_match && scene == PES6_SCENE_MENU) R.rolled = R.was_match = 0;  /* the next one anew */
 
-    if (!match) { if (scene != PES6_SCENE_MATCH) g_now = CLEAR; return; }
-    if (!R.was_match) { R.was_match = 1; R.match_heavy = rand() & 1; }
+    if (!match) {
+        if (scene != PES6_SCENE_MATCH) atomic_store_explicit(&g_now, CLEAR, memory_order_relaxed);
+        return;
+    }
+    if (!R.was_match) R.was_match = 1;
     const int w = psp_read8(RUN_WEATHER);
-    int kind = w == 1 ? RAIN : w == 2 ? SNOW : CLEAR, heavy = R.match_heavy;
-    if (R.rolled && kind == (R.kind == OVERCAST ? CLEAR : R.kind)) { heavy = R.heavy; kind = R.kind; }
-    g_now = kind | heavy << 8;
+    int kind = w == 1 ? RAIN : w == 2 ? SNOW : CLEAR;
+    int light = 0, force = 0;
+    if (R.rolled && kind == R.kind) { light = R.light; force = R.forced; }
+    atomic_store_explicit(&g_now, kind | light << 8 | force << 9, memory_order_relaxed);
 }
 
-int pes6_weather_kind(void) { return g_now & 0xFF; }
+int pes6_weather_kind(void) { return atomic_load_explicit(&g_now, memory_order_relaxed) & 0xFF; }
 
 /* ---- drawing (the GE's thread) ------------------------------------------- */
 
@@ -109,15 +123,31 @@ int pes6_weather_kind(void) { return g_now & 0xFF; }
 #define LIGHT_FLAKES 16      /* 0x184530 */
 
 static struct {
-    int kind, heavy;
+    int kind, light;
     uint32_t vblank;
     float drop[DROPS][3], tail[DROPS][3];
     int varying, target, count, ramp, timer;     /* the rain's intensity (0x185670) */
     float flake[FLAKES][3];
-    int delay[FLAKES];
+    int delay[FLAKES], active;                   /* PS2 0x1845E0: delays and active count */
     float wind[4][3], origin[3];
+    float prev_ball_dy;
+    int ball_have, splash_cool;
+    float pframe[PES6_CHARAS];
+    int pside[PES6_CHARAS], pvalid[PES6_CHARAS];
     unsigned seed;
 } W = { .seed = 0x2545F491u };
+
+/* Salpicaduras PS2: 12 ranuras (0x18E140 crea, 0x18DB60 dibuja); 6 vertices hexagonales
+ * (tabla 0x3975D0 de SLES_543.62). La vida baja 0.0614 por cuadro. */
+#define SPLASH_N 12
+static struct {
+    float x, z, vx, vy, vz, scale, life, h[6];
+} S[SPLASH_N];
+static const float SPLASH_H[6][2] = {
+    { 0.0f, 1.0f }, { -0.866f, 0.5f }, { -0.866f, -0.5f },
+    { 0.0f, -1.0f }, { 0.866f, -0.5f }, { 0.866f, 0.5f },
+};
+#define PS2_TO_WORLD 0.2f   /* logica PS2 -> mundo P6M (docs/78) */
 
 static float rnd(float n) {
     W.seed ^= W.seed << 13; W.seed ^= W.seed >> 17; W.seed ^= W.seed << 5;
@@ -203,9 +233,8 @@ static void snow_origin(const camera *c, float o[3]) {
     if (o[1] > -900.0f) o[1] = -900.0f;
 }
 
-static float wrap(float x, float n) { x = fmodf(x, n); return x < 0.0f ? x + n : x; }
-
-/* 0x1845e0 */
+/* 0x1845e0: snow update exactly as the PS2, including the Z wrap to 0 past 1600 and the
+ * initial random delay (0x184570). */
 static void snow_step(const camera *c, int most) {
     float o[3], shift[3];
     snow_origin(c, o);
@@ -213,7 +242,7 @@ static void snow_step(const camera *c, int most) {
         shift[j] = (W.origin[j] - o[j]) * (j == 1 ? 0.6f : 0.3f);
         W.origin[j] = o[j];
     }
-    int falling = 0;
+    W.active = 0;
     for (int i = 0; i < FLAKES; i++) {
         if (W.delay[i]) continue;
         float *p = W.flake[i];
@@ -222,13 +251,18 @@ static void snow_step(const camera *c, int most) {
         if (p[1] < 0.0f) p[1] += 900.0f;
         if (p[0] < 0.0f) p[0] += 1600.0f; else if (p[0] > 1600.0f) p[0] -= 1600.0f;
         if (p[2] < 0.0f) p[2] += 1600.0f; else if (p[2] > 1600.0f) p[2] = 0.0f;
-        falling++;
+        W.active++;
     }
-    for (int i = 0; i < FLAKES; i++)
-        if (W.delay[i] && falling < most && !--W.delay[i]) {
-            W.flake[i][0] = rnd(1600.0f); W.flake[i][1] = 0.0f; W.flake[i][2] = rnd(1600.0f);
-            falling++;
+    for (int i = 0; i < FLAKES; i++) {
+        if (!W.delay[i] || W.active >= most) continue;
+        W.delay[i]--;
+        if (!W.delay[i]) {
+            W.flake[i][1] = 0.0f;
+            W.flake[i][0] = rnd(1600.0f);
+            W.flake[i][2] = rnd(1600.0f);
+            W.active++;
         }
+    }
 }
 
 /* a wind across: -1.5..1.5, pushed away from 0 */
@@ -239,9 +273,11 @@ static float wind(void) {
     return v;
 }
 
-static void reset(const camera *c, int heavy) {
-    /* 0x184a60: full rain; the heavy one stays so, the light one is the PS2's varying rain */
-    W.varying = !heavy; W.count = W.target = DROPS; W.ramp = W.timer = 0;
+static void reset(const camera *c, int light, int force) {
+    /* 0x184a60: full rain; mode 1 (variable) with rand(3) != 0, mode 0 constant. A forced test
+     * "rain" stays at 72 for CI, "rain_light" uses the varying mode. */
+    W.varying = force ? light : ((int)rnd(3.0f) != 0);
+    W.count = W.target = DROPS; W.ramp = W.timer = 0;
     float m[3];
     rain_box(c, FAR_BOX, m);
     for (int i = 0; i < DROPS; i++) {
@@ -249,10 +285,11 @@ static void reset(const camera *c, int heavy) {
             W.drop[i][j] = m[j] - RAIN_HALF[FAR_BOX][j] + rnd(2.0f * RAIN_HALF[FAR_BOX][j]) - RAIN_HALF[FAR_BOX][j];
         rain_tail(i);
     }
-    for (int i = 0; i < FLAKES; i++) {           /* 0x1843c0 */
+    for (int i = 0; i < FLAKES; i++) {           /* 0x183F10/0x1843C0 and 0x184570 delays */
         W.flake[i][0] = rnd(1600.0f); W.flake[i][1] = rnd(900.0f); W.flake[i][2] = rnd(1600.0f);
-        W.delay[i] = 0;
+        W.delay[i] = 1 + (int)rnd(60.0f);
     }
+    W.active = 0;
     for (int i = 0; i < 4; i++) {
         W.wind[i][0] = wind();
         W.wind[i][1] = 2.5f + (float)i;
@@ -300,15 +337,152 @@ static void puff(mesh *m, const camera *c, const float *at, float r, uint32_t ce
     for (int k = 0; k < 6; k++) tri(m, at, centre, ring[k], edge, ring[k + 1], edge);
 }
 
+/* ---- salpicaduras (0x18E140 / 0x18DB60) ----------------------------------- */
+static void splash_spawn(float scale, float x, float z, float dx, float dy, float dz) {
+    const float len = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (!(len > 1e-5f)) return;
+    int w = -1;
+    for (int i = 0; i < SPLASH_N; i++) if (S[i].life <= 0.0f) { w = i; break; }
+    if (w < 0) return;                           /* PS2 no recicla ranuras vivas */
+    dx /= len; dy /= len; dz /= len;
+    S[w].x = x; S[w].z = z; S[w].vx = dx; S[w].vy = dy; S[w].vz = dz;
+    S[w].scale = scale; S[w].life = 1.0f;
+    for (int i = 0; i < 6; i++) {
+        float f = 1.0f + dy + dx * SPLASH_H[i][0] + dz * SPLASH_H[i][1];
+        if (f < 0.0f) f = 0.0f; else if (f > 2.0f) f = 2.0f;
+        S[w].h[i] = f * scale * 50.0f;           /* unidades PS2 (se pasan a mundo al dibujar) */
+    }
+}
+
+static void splash_update(int steps) {
+    if (steps <= 0) return;
+    for (int i = 0; i < SPLASH_N; i++) if (S[i].life > 0.0f) {
+        S[i].life -= 0.0614f * (float)steps;
+        if (S[i].life < 0.0f) S[i].life = 0.0f;
+    }
+    if (W.splash_cool > 0) W.splash_cool -= steps;
+    if (W.splash_cool < 0) W.splash_cool = 0;
+}
+
+/* Disparadores adaptados de game.ovl (0x99F8FC pies, 0x99FE10 balon). El balon usa la
+ * escala exacta de 0x99FE10; los pies disparan al cerrar el ciclo de carrera con el pie
+ * apoyado y la velocidad de la ficha, con el mismo 0x186470 -> 0x18E140. */
+static void splash_triggers(int steps) {
+    const uint32_t scene = pes6_scene();
+    if (scene != PES6_SCENE_MATCH || !pes6_game_ovl_loaded() || psp_read8(PES6_PAUSED)) {
+        W.ball_have = 0;
+        for (int i = 0; i < PES6_CHARAS; i++) W.pvalid[i] = 0;
+        return;
+    }
+    const float kstep = 1.0f / (pes6_step_30() > 0.01f ? pes6_step_30() : 1.0f);
+
+    /* Balon: solo con el centro pegado al cesped. La escala y la direccion son las de
+     * 0x99FE10 (desplazamiento por paso de 30 Hz normalizado a [0.3,1.8]). */
+    const pes6_ball *b = pes6_ball_obj();
+    if (b) {
+        const float cx = b->pos.x, cy = b->pos.y, cz = b->pos.z;
+        const float px = b->prev_pos.x, py = b->prev_pos.y, pz = b->prev_pos.z;
+        if (isfinite(cx) && isfinite(cy) && isfinite(cz) && isfinite(px) && isfinite(py) && isfinite(pz) &&
+            fabsf(cx) < 16000.0f && fabsf(cz) < 10000.0f && cy > -1600.0f && cy < 200.0f) {
+            const float dx = (cx - px) * kstep, dy = (cy - py) * kstep, dz = (cz - pz) * kstep;
+            const float dy2 = 2.0f * dy;
+            float sc = sqrtf(dx * dx + dy2 * dy2 + dz * dz) / 51.0f;
+            if (sc >= 1.8f || dy2 >= 36.0f) sc = 1.8f;
+            if (dy2 < 12.0f) sc = 0.9f * sc - (12.0f - dy2) / 15.0f;
+            const int bounce = W.ball_have && W.prev_ball_dy > 1.0f && dy < -1.0f && cy > -70.0f;
+            if (bounce) {
+                if (sc < 0.3f) sc = 0.3f; else if (sc > 1.5f) sc = 1.5f;
+                if (W.splash_cool <= 0) {
+                    splash_spawn(sc, -PS2_TO_WORLD * cx, PS2_TO_WORLD * cz, -dx, -dy, dz);
+                    W.splash_cool = 3;
+                }
+            } else if (W.splash_cool <= 0 && cy > -44.0f && cy < 80.0f &&
+                       (dx * dx + dz * dz) > 0.0f && sc >= 0.3f) {
+                splash_spawn(sc, -PS2_TO_WORLD * cx, PS2_TO_WORLD * cz, -dx, -dy, dz);
+                W.splash_cool = 3;
+            }
+            W.prev_ball_dy = dy;
+            W.ball_have = 1;
+        } else {
+            W.ball_have = 0;
+        }
+    } else {
+        W.ball_have = 0;
+    }
+
+    /* Pies: al completar el ciclo de animacion (frame vuelve al inicio) con el jugador
+     * en el cesped y corriendo; alterna pie izquierdo/derecho. */
+    for (int i = 1; i < PES6_CHARAS; i++) {
+        const pes6_chara *c = pes6_chara_at(i);
+        if (!c || !c->anim || !psp_read32(c->anim) || c->pos.y > 60.0f || c->pos.y < -100.0f) {
+            W.pvalid[i] = 0;
+            continue;
+        }
+        const pes6_chara_anim *an = PES6_VIEW(pes6_chara_anim, c->anim);
+        if (!an) { W.pvalid[i] = 0; continue; }
+        const float sp = sqrtf(c->vel.x * c->vel.x + c->vel.z * c->vel.z) * kstep;
+        const float fr = an->frame;
+        if (!isfinite(fr) || !isfinite(sp)) { W.pvalid[i] = 0; continue; }
+        if (W.pvalid[i] && sp > 8.0f && fr + 5.0f < W.pframe[i]) {
+            const uint32_t node = pes6_chara_render_node(i);
+            const float *m = node ? (const float *)psp_mem_ptr(node + PES6_NODE_MATRIX, 0x40) : NULL;
+            float x, z;
+            if (m && isfinite(m[12]) && isfinite(m[14])) { x = m[12]; z = m[14]; }
+            else { x = -PS2_TO_WORLD * c->pos.x; z = PS2_TO_WORLD * c->pos.z; }
+            const float ang = (float)c->heading * (6.28318530718f / 65536.0f);
+            const float side = W.pside[i] ? 2.4f : -2.4f;
+            W.pside[i] ^= 1;
+            float sc = 0.25f + sp / 72.0f;
+            if (sc < 0.2f) sc = 0.2f; else if (sc > 1.5f) sc = 1.5f;
+            const float vx = -c->vel.x, vz = c->vel.z;
+            splash_spawn(sc, x - sinf(ang) * side, z + cosf(ang) * side, vx, 0.0f, vz);
+        }
+        W.pframe[i] = fr;
+        W.pvalid[i] = 1;
+    }
+    (void)steps;
+}
+
+static void splash_draw(mesh *m) {
+    for (int i = 0; i < SPLASH_N; i++) {
+        const float life = S[i].life;
+        if (life <= 0.0f) continue;
+        const float grow = (1.4f - life * life) * 1.7f;
+        float ring[6][3];
+        uint32_t col[6];
+        const unsigned base_a = (unsigned)(life * 230.0f);
+        for (int k = 0; k < 6; k++) {
+            const float h = S[i].h[k];
+            ring[k][0] = S[i].x + grow * (S[i].vx + SPLASH_H[k][0]) * 100.0f * PS2_TO_WORLD;
+            ring[k][1] = -h * life * PS2_TO_WORLD;
+            ring[k][2] = S[i].z + grow * (S[i].vz + SPLASH_H[k][1]) * 100.0f * PS2_TO_WORLD;
+            unsigned a = h < 100.0f ? (unsigned)((float)base_a * h / 100.0f) : base_a;
+            if (a > 255u) a = 255u;
+            col[k] = (a << 24) | 0x00F0F0F0u;
+        }
+        const float ctr[3] = { S[i].x, 0.0f, S[i].z };
+        unsigned ca = base_a > 255u ? 255u : base_a;
+        const uint32_t cc = (ca << 24) | 0x00F0F0F0u;
+        for (int k = 0; k < 6; k++) tri(m, ctr, cc, ring[k], col[k], ring[(k + 1) % 6], col[(k + 1) % 6]);
+    }
+}
+
 static int draw(const float view[12], pes6_ge_pt *out, int max) {
-    const int now = g_now, kind = now & 0xFF, heavy = now >> 8;
-    if (kind == CLEAR) { W.kind = CLEAR; return 0; }
+    const int now = atomic_load_explicit(&g_now, memory_order_relaxed);
+    const int kind = now & 0xFF, light = (now >> 8) & 1, force = (now >> 9) & 1;
+    if (kind == CLEAR) {
+        W.kind = CLEAR;
+        memset(S, 0, sizeof S);
+        W.ball_have = 0;
+        W.splash_cool = 0;
+        return 0;
+    }
     camera c;
     camera_from(view, &c);
     const uint32_t vblank = psp_display_vblanks();
-    if (kind != W.kind || heavy != W.heavy) {
-        W.kind = kind; W.heavy = heavy; W.vblank = vblank;
-        reset(&c, heavy);
+    if (kind != W.kind || light != W.light) {
+        W.kind = kind; W.light = light; W.vblank = vblank;
+        reset(&c, light, force);
     }
     uint32_t steps = vblank - W.vblank;          /* PS2 moves them 60 times a second */
     if (steps > 4) steps = 4;
@@ -317,20 +491,19 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
 
     for (uint32_t s = 0; s < steps; s++) {
         if (kind == RAIN) { rain_ramp(); rain_step(&c); }
-        else if (kind == SNOW) snow_step(&c, heavy ? FLAKES : LIGHT_FLAKES);
+        else if (kind == SNOW) snow_step(&c, light ? LIGHT_FLAKES : FLAKES);
+    }
+    if (kind == RAIN) {
+        splash_update((int)steps);
+        splash_triggers((int)steps);
+    } else {
+        memset(S, 0, sizeof S);
+        W.ball_have = 0;
+        W.splash_cool = 0;
     }
 
     mesh m = { out, 0, max };
-    if (kind == OVERCAST) {                      /* a grey veil just past the lens */
-        float q[4][3];
-        for (int k = 0; k < 4; k++)
-            for (int j = 0; j < 3; j++)
-                q[k][j] = c.pos[j] + 200.0f * c.fwd[j] + (k & 1 ? 600.0f : -600.0f) * c.right[j] +
-                          (k & 2 ? 400.0f : -400.0f) * c.up[j];
-        const uint32_t grey = 0x30605850u;
-        tri(&m, q[0], grey, q[1], grey, q[2], grey);
-        tri(&m, q[1], grey, q[3], grey, q[2], grey);
-    } else if (kind == RAIN) {                   /* 0x184f10: lines a pixel wide, one colour */
+    if (kind == RAIN) {                          /* 0x184f10: lines a pixel wide, one colour */
         for (int i = 0; i < W.count; i++) {
             const float *p = W.drop[i];
             float depth = 0.0f;
@@ -338,6 +511,7 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
             if (depth < 100.0f) continue;
             streak(&m, &c, p, W.tail[i], depth * (0.5f / 1430.0f), 0x60DBDBDBu, 0x60DBDBDBu);
         }
+        splash_draw(&m);
     } else if (kind == SNOW) {
         for (int i = 0; i < FLAKES; i++) {
             if (W.delay[i]) continue;

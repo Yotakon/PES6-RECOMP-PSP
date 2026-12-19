@@ -192,7 +192,7 @@ static uint8_t *make_tinted_tex(const uint8_t *base, size_t len, size_t ncolors,
  * (canal * k) >> 8, como en los savestates/GS dump del juego. */
 static const unsigned k_tint[3][3] = {
     { 250, 240, 240 },              /* dia despejado */
-    { 200, 200, 200 },              /* lluvia / cubierto */
+    { 200, 200, 200 },              /* lluvia */
     { 40, 120, 60 },                /* nieve (red verde, como PS2) */
 };
 

@@ -281,7 +281,7 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   gradas, techo, jugadores, redes y vallas lo tapen en vez de quedar ocultos por la caja
   de cielo.
 - **Seleccion por clima:** `weather.c` expone `pes6_weather_kind()` (0 despejado,
-  1 lluvia, 2 nieve, 3 cubierto). `assets.c` indexa `variant` en
+  1 lluvia, 2 nieve). `assets.c` indexa `variant` en
   `pes6_assets_find_variant(stadium,variant,slot)` y `p6mesh.c` recarga la escena con la
   variante 1 (lluvia) o 2 (nieve) del clima del partido; si el archivo de esa variante
   no existe, cada slot cae a la variante 0. En partido de dia lluvia/nieve se ven asi
@@ -303,9 +303,11 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
 
 - **Lluvia de verano (18/12):** el volcado GS de PS2 `lluvia dia verano.gs.zst` tiene
   el mismo cielo nuboso y variante `day_rain` (v1) que el dia lluvioso de invierno; no
-  hay variante de estadio por estacion. `weather.c` tira clima tambien en verano
-  (despejado/lluvia/cubierto, sin nieve) y `p6mesh.c` elige `v1` con lluvia o cubierto
-  (`pes6_weather_kind()` 1 o 3) y `v2` con nieve. Doc `docs/52`.
+  hay variante de estadio por estacion. `weather.c` tira clima en ambas estaciones:
+  verano despejado/lluvia, invierno despejado/lluvia/nieve (sin "cubierto" ni velo), y
+  `p6mesh.c` elige `v1` con lluvia (`pes6_weather_kind()==1`) y `v2` con nieve (`==2`).
+  El cesped `0x2710` recibe el ajuste aditivo exacto de CLUT PS2 por clima (-5/+5/0,
+  -10/-10/0, +10/-5/+10 en R/G/B). Doc `docs/52`.
 
 ## Camara P6M, cache de texturas y CI Vulkan (18/12)
 
