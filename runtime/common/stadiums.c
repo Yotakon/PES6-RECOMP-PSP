@@ -283,11 +283,18 @@ static const uint32_t *stadiums_swap(uint64_t name, int w, int h, uint32_t addr,
                 fprintf(stderr, "[stadiums] swap red PS2 %s clima %d (base %d)\n",
                         which ? "0x274e" : "0x274f", kind, base_kind);
             }
-        } else if (swap_diag < 24) {
+        } else if (swap_diag < 300) {
             swap_diag++;
-            fprintf(stderr, "[stadiums] tex %dx%d sin coincidencia name=%016llx fmt=%d b0=%08x esp=%08x\n",
+            const uint32_t *ex = w == 64 ? swap_net[0] : swap_net2[0];
+            int n = w * h, eq = 0, eqa = 0;
+            if (b) for (int i = 0; i < n; i++) {
+                if (b[i] == ex[i]) eq++;
+                if ((b[i] >> 24) == (ex[i] >> 24)) eqa++;
+            }
+            fprintf(stderr, "[stadiums] tex %dx%d name=%016llx fmt=%d b=%08x,%08x,%08x,%08x ex=%08x,%08x,%08x,%08x eq=%d eqa=%d/%d\n",
                     w, h, (unsigned long long)name, pes6_ge_tex_format(),
-                    b ? b[0] : 0u, (w == 64 ? swap_net[0] : swap_net2[0])[0]);
+                    b ? b[0] : 0u, b ? b[1] : 0u, b ? b[2] : 0u, b ? b[3] : 0u,
+                    ex[0], ex[1], ex[2], ex[3], eq, eqa, n);
         }
     }
     if (ce->which < 0) return NULL;
