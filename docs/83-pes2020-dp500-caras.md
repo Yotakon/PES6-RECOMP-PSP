@@ -117,3 +117,48 @@ fecha de partido publicada; guia japonesa de PES 2020 lo sitúa en 2001).
   `134857` Adriano (retirados en PES 2021 por licencia de Inter/Milan) se usaron
   los anuncios de myClub de 2020 (Zanetti 22.05.2010, Cambiasso 24.02.2010,
   Adriano 15.03.2005; Baresi 24.05.1989; Recoba sin fecha pública).
+
+## Leyendas del DP 5.00 que existen en el roster de PES 6
+
+Contrastado con `/storage/emulated/0/PES6Recomp/mods/playerlist.txt` (4783
+jugadores). De las 30 leyendas del DP 5.00, **24 estan en el playerlist de PES 6**;
+3 ya tienen cabeza instalada (Ronaldinho, Maldini, Forlan) y Maradona se
+instalo en el ID falso de Malgani (`1436`, no aparece en el playerlist). Quedan
+**21 candidatos**:
+
+| ID PES 6 | Nombre en playerlist | ID DP 5.00 | Jugador DP 5.00 | Edad | Temporada | Estado |
+|---:|---|---:|---|---:|---|---|
+| 191 | Vieira | 134450 | P. Vieira | 25 | 2000-01 | candidato |
+| 102 | Nedved | 134451 | P. Nedved | 31 | 2002-03 | candidato |
+| 1040 | Roberto Carlos | 134453 | R. Carlos | 29 | 2001-02 | candidato |
+| 1039 | Cafu | 134454 | Cafu | 32 | 2001-02 | candidato |
+| 320 | Del Piero | 134464 | A. Del Piero | 22 | 1995-96 | candidato |
+| 608 | Fernando Torres | 134571 | Fernando Torres | 21 | 2005-06 | candidato |
+| 1239 | Ono | 134837 | S. Ono | 22 | 2001-02 | candidato (Legend) |
+| 1237 | Inamoto | 134838 | J. Inamoto | 23 | 2002-03 | candidato (Legend) |
+| 1275 | Park Ji Sung | 134840 | Park Ji-sung | 30 | 2010-11 | candidato |
+| 599 | Casillas | 134841 | Casillas | 26 | 2007-08 | candidato |
+| 454 | Petit | 134842 | E. Petit | 28 | 1997-98 | candidato |
+| 2545 | Maldini | 134843 | P. Maldini | 26 | 1993-94 | instalado (`2545.p6m`) |
+| 308 | Totti | 134844 | F. Totti | 25 | 2000-01 | candidato |
+| 1044 | Ronaldinho | 134845 | Ronaldinho G. | 25 | 2004-05 | instalado (`1044.p6m`) |
+| 1193 | Recoba | 134846 | A. Recoba | 25 | 2001-02 | candidato (tambien `2870`) |
+| 2469 | Javier Zanetti | 134847 | J. Zanetti | 37 | 2009-10 | candidato |
+| 1226 | H. Nakata | 134849 | H. Nakata | 24 | 2000-01 | candidato |
+| 1019 | Cambiasso | 134854 | E. Cambiasso | 30 | 2009-10 | candidato |
+| 1045 | Adriano | 134857 | Adriano | 23 | 2004-05 | candidato (tambien `2339`/`3444`/`3721`) |
+| 618 | Iniesta | 134858 | Iniesta | 25 | 2008-09 | candidato |
+| 3486 | Pires | 134859 | R. Pires | 31 | 2003-04 | candidato |
+| 629 | Ljungberg | 134861 | F. Ljungberg | 27 | 2003-04 | candidato |
+| 1183 | Forlan | 3497 | Diego Forlan | 29 | 2008-09 | instalado (`1183.p6m`) |
+| 604 | Xabi Alonso | 4251 | Xabi Alonso | 23 | 2004-05 | candidato |
+
+- Duplicados en el playerlist: `Recoba` 1193 y 2870; `Park Ji Sung` 1275 y
+  `J.S. Park` 1668; `Adriano` 1045 y 2339/3444/3721 (se usa el primero, el mismo
+  criterio que 1044/1183/2545 ya instalados).
+- No estan en el roster de PES 6 (6 leyendas): O. Kahn, G. Batistuta, F.
+  Beckenbauer, K. Rummenigge, F. Baresi y D. Maradona (Maradona se instalo en
+  Malgani `1436`).
+- Cerca de PES 6 y aun sin convertir: `1045` Adriano y `604` Xabi Alonso
+  (2004-05), `608` Fernando Torres (2005-06), `3486` Pires y `629` Ljungberg
+  (2003-04), `102` Nedved (2002-03).
