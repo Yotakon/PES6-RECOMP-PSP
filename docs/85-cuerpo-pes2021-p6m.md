@@ -111,4 +111,22 @@ base de cabeza; sin el, el cuerpo queda sin cuello y con hueco bajo el collar.
   algo mas arriba (697.9 frente a 673.8) porque `neck.fmdl` incluye la base de
   la cabeza bajo la cara separada del port.
 - Previa software: `tmp/p6m render tmp/pes2021_body/default_body.p6m
-  tmp/pes2021_body/default_body_front.png --mode solid --view front`.
+  tmp/pes2021_body/default_body_front.png --mode solid --view front` (la
+  camara por defecto queda lejos; usar `--dist 1.1` para ver el cuerpo
+  completo, p. ej. `tmp/pes2021_body/default_body_front_close.png`).
+
+## Hueco de hombro/axila (sleeves)
+
+El torso `shirt_out.fmdl` de `4cc_04_fpc.cpk` es solo torso + cuello
+(`x +-0.22`); el brazo `arm.fmdl` empieza en `x +-0.23`, por lo que queda un
+hueco sin hombro/manga. En PES 2021 la manga es una malla aparte
+(`uniform/nocloth/#Win/sleeve_short_*.fmdl` / `sleeve_long_*.fmdl`); en los
+CPK disponibles (`dt00_x64*.cpk` y `4cc_04_fpc*.cpk`) esos ficheros son
+placeholders de 1218 B (3 vertices, 0 triangulos), no la manga real. El RAR
+de jugadores personalizados si trae mangas (p. ej.
+`Vitor Roque/151517/nocloth/#Win/sleeve_short_001.fmdl`, 542 v / 319 tri,
+x +-0.36), pero son piezas de esos jugadores, no el modelo por defecto.
+Prueba de que tapa el hueco: `tmp/pes2021_body/default_body_test_sleeve.p6m`
+(con esa manga prestada) 14 307 v / 24 622 tri, `p6m validate` PASS.
+Falta la manga por defecto original (CPK de uniformes completo) para cerrar
+el hombro sin usar una pieza personalizada.
