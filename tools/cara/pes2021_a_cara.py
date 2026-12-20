@@ -445,8 +445,6 @@ def main():
     ap.add_argument("--sin-ojos", action="store_true", help="no incluir globos oculares")
     ap.add_argument("--sin-pelo", action="store_true")
     ap.add_argument("--sin-oral", action="store_true")
-    ap.add_argument("--boca-generica", action="store_true",
-                    help="ignora el oral.fmdl del mod y usa mouth.fmdl + oral_bsm.ftex comunes de dt00")
     ap.add_argument("--sin-detalles", action="store_true", help="sin eyeline/pestañas/oclusion")
     ap.add_argument("--down", type=float, help="bajada de la cara al cuello (16 por defecto)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal (0.94 por defecto)")
@@ -518,7 +516,7 @@ def main():
                 color = elige_color(cfg, a, a.id, mod_abs, cdir)
 
     # Boca: si el mod no trae oral.fmdl se usa la boca comun de dt00 (mouth.fmdl).
-    oral_mod = [] if a.boca_generica else busca_coincidencias(mod_abs, "oral.fmdl")
+    oral_mod = busca_coincidencias(mod_abs, "oral.fmdl")
     oral_comun = os.path.join(cdir, "mouth.fmdl")
     oral_arg = None
     if not a.sin_oral:
@@ -528,8 +526,6 @@ def main():
             raise SystemExit("varios oral.fmdl en el mod")
         elif os.path.isfile(oral_comun):
             oral_arg = oral_comun
-            if a.boca_generica:
-                print("boca generica: %s" % oral_comun)
 
     salida = os.path.abspath(os.path.expanduser(a.salida))
     os.makedirs(os.path.dirname(salida) or ".", exist_ok=True)
