@@ -78,9 +78,11 @@ Conversión de ropa (logica de ajuste de Cloth FX, sin simulacion runtime):
   - Por defecto se ajustan capas por trazado de rayos horizontales: vertices
     del pantalon tapados por la camisa suelta (shirt_out) copian los pesos de
     la camisa, y vertices de la camisa encajada (shirt_in) tapados por el
-    pantalon copian los pesos del pantalon. Los modelos de pantalon que casan
-    son pants_out_sub.fmdl (camisa suelta) y pants_out_inner_sub.fmdl (camisa
-    encajada); pants_014.fmdl atraviesa shirt_out tambien en el modelo fuente.
+    pantalon encajado copian los pesos del pantalon. Los modelos de pantalon
+    que casan son pants_out_sub.fmdl (camisa suelta) y
+    pants_out_inner_sub.fmdl (camisa encajada); el pantalon encajado no recibe
+    los pesos de shirt_out; pants_014.fmdl atraviesa shirt_out tambien en el
+    modelo fuente.
 """
 import argparse
 import fnmatch
@@ -639,17 +641,25 @@ def _preparar_capas(files, skl_names, skl_map, args):
                     all_w = np.concatenate([old_w, w])
                     overrides[key] = (all_idx, all_w)
 
-    # 1) camisa suelta (shirt_out) por fuera del pantalon: vertices del pantalon
-    #    tapados por la camisa copian los pesos de la camisa
-    if "shirt_out" in garments and "pants" in garments:
+    # 1) camisa suelta (shirt_out) por fuera del pantalon: vertices del
+    #    pantalon suelto (pants_out_sub) tapados por la camisa copian los pesos
+    #    de la camisa. NO se tocan los del pantalon encajado
+    #    (pants_out_inner_sub), que se usa con shirt_in.
+    pants_all = garments.get("pants", [])
+    pants_out = [(f, items) for f, items in pants_all
+                 if "pants_out_inner_sub" not in os.path.basename(f).lower()]
+    pants_in = [(f, items) for f, items in pants_all
+                if "pants_out_inner_sub" in os.path.basename(f).lower()]
+    if "shirt_out" in garments and pants_out:
         outer = _outer_surface(garments["shirt_out"])
         if outer is not None:
             ymin = outer[0][:, 1].min()
-            _transfer(garments["pants"], outer, lambda p: p[1] >= ymin)
+            _transfer(pants_out, outer, lambda p: p[1] >= ymin)
     # 2) camisa encajada (shirt_in) por dentro del pantalon: vertices de la
-    #    camisa tapados por el pantalon copian los pesos del pantalon
-    if "shirt_in" in garments and "pants" in garments:
-        outer = _outer_surface(garments["pants"])
+    #    camisa tapados por el pantalon encajado (o por el que haya) copian
+    #    los pesos del pantalon.
+    if "shirt_in" in garments and pants_all:
+        outer = _outer_surface(pants_in if pants_in else pants_all)
         if outer is not None:
             ymax = garments["shirt_in"][0][1][0]["P"][:, 1].min() + 0.15
             _transfer(garments["shirt_in"], outer, lambda p: p[1] <= ymax)

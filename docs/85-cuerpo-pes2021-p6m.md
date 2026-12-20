@@ -591,8 +591,9 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   `inner.fmdl`, sin botas): **21 638 v / 37 414 tri / 18 secciones / 13 materiales /
   1 492 336 B**; `p6m validate --profile full` PASS 0 avisos; `p6mbody_test`
   PASS (19 huesos, error max 0.000008). Con las botas aplicadas el modelo final
-  queda en 13 piezas / 23 202 v / 39 424 tri / 20 secciones / 14 materiales /
-  1 591 680 B (ver seccion siguiente).
+  queda en 14 piezas / 23 992 v / 40 668 tri / 21 secciones / 14 materiales /
+  1 644 560 B (ver seccion siguiente; incluye los dos pantalones con categoria
+  de camisa suelta/encajada).
 - Categorias PES 6 asignadas en nodo `0x68` (segun `ps2vis.c`):
   - camisa suelta `shirt_out` + cuello: cat `0x14` (20);
   - camisa encajada `shirt_in`: cat `0x13` (19);
@@ -663,3 +664,37 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   y 19..214). Las categorias 49-52 de tipo de botin siguen sin usarse en este
   modelo unico; las texturas PES 2021 (`ek4012_c_L_bsm_alp.ftex` y mapas) no se
   embeben (el runtime P6M de cuerpos aun usa la textura de botas del juego).
+
+
+## Cintura/cadera: pantalones por configuracion de camisa (20/12/2026)
+
+- **Fallo detectado:** el P6M unico usaba `pants_out_sub` para las dos
+  configuraciones de camisa. Al incluir `shirt_out` y `shirt_in` a la vez,
+  `_preparar_capas` transferia los pesos de `shirt_out` a todos los pantalones
+  (384 vertices del pantalon copiaban pesos de camisa), de modo que en la
+  configuracion encajada (`shirt_in`) el pantalon conservaba pesos deformados
+  de la camisa suelta y la cintura/cadera quedaba fuera de sitio; ademas el
+  modelo no tenia el pantalon encajado `pants_out_inner_sub`.
+- **Arreglo:** `_preparar_capas` empareja ahora `shirt_out` solo con
+  `pants_out_sub` (384 vertices) y `shirt_in` con `pants_out_inner_sub`
+  (167 vertices de camisa copian pesos del pantalon encajado). El P6M unico
+  incluye los dos pantalones con la misma categoria que su camisa:
+  `pants_out_sub` (2 mallas `uni_pants`/`uni_pants.001`) en nodo `0x65`
+  cat `0x14` (suelta) y `pants_out_inner_sub` (`uni_pants`) en nodo `0x65`
+  cat `0x13` (encajada); `p6mbody.c` elige el par correcto con los bits de
+  visibilidad PES 6 (`suelta`: cat 0x14; `encajada`: cat 0x13).
+- **Comprobacion de seleccion por bits** (4 configuraciones): suelta larga
+  incluye `uni_shirts` x2 + `uni_collar` + `uni_pants`/`uni_pants.001` +
+  2 `uni_sleeve` + `uni_sleeve_inner`; encajada larga incluye
+  `uni_shirts.001` + `uni_pants` (inner_sub) + las mangas largas; las dos
+  cortas cambian cat 0x04 por 0x03. `default_body_config.p6m` pasa a
+  **23 992 v / 40 668 tri / 21 secciones / 14 materiales / 1 644 560 B**;
+  `p6m validate --profile full` PASS 0 avisos y `p6mbody_test` PASS (19
+  huesos, error max 0.000008).
+- **Comparacion con el original:** tras alinear el torso por hombros/torso,
+  los vertices de cintura/cadera (y~430-460) de camisa y pantalon quedan a
+  ~4-8 u del modelo PES 2021 original; las diferencias mayores de las piernas
+  por debajo de la cadera son el retarget exacto a los pivotes/ejes del
+  esqueleto PES 6. Para previas de una configuracion concreta hay que filtrar
+  por categorias visibles (p. ej. `{0,4,20}` suelta o `{0,4,19}` encajada),
+  porque `p6m render` dibuja todas las secciones del P6M.
