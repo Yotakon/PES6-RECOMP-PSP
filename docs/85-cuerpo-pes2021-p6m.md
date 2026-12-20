@@ -587,17 +587,25 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
 - `bodies_p6m_pes2021.py` añade `--pieza-nodo GLOB:MATERIAL:NODO:CAT` (prioridad
   sobre `--mat-nodo`), necesario porque `sleeve_short` y `sleeve_long` usan el
   mismo material `uni_sleeve` y hay que separarlos por fichero.
-- Generado `tmp/pes2021_body/default_body_config.p6m` con 11 piezas:
-  **17 941 v / 30 846 tri / 16 secciones / 12 materiales / 1 235 920 B**;
-  `p6m validate --profile full` PASS 0 avisos; `p6mbody_test` PASS (19 huesos,
-  error max 0.000008).
+- Generado `tmp/pes2021_body/default_body_config.p6m` con 12 piezas (incluye
+  `inner.fmdl`): **21 638 v / 37 414 tri / 18 secciones / 13 materiales /
+  1 492 336 B**; `p6m validate --profile full` PASS 0 avisos; `p6mbody_test`
+  PASS (19 huesos, error max 0.000008).
 - Categorias PES 6 asignadas en nodo `0x68` (segun `ps2vis.c`):
   - camisa suelta `shirt_out` + cuello: cat `0x14` (20);
   - camisa encajada `shirt_in`: cat `0x13` (19);
   - manga corta `sleeve_short_001` (Bernardo Silva): cat `0x03` (3);
   - manga larga exterior `sleeve_long_001` (Vitor Roque): cat `0x04` (4);
   - manga interna `uni_sleeve_inner` (Salah): cat `0x04` (4), se muestra con
-    la configuracion de manga larga (PES 6 no tiene bit separado de inners).
+    la configuracion de manga larga (PES 6 no tiene bit separado de inners);
+  - **camiseta interior `inner.fmdl`** (mallas `accessory` y `skin_dirt`, 3330 +
+    3238 tri): nodo `0x68` cat `0x36` (**54**), identificador propio fuera de
+    las categorias PES 6 `0..53`; asignado con
+    `--pieza-nodo '*inner.fmdl:accessory:0x68:0x36'` y
+    `--pieza-nodo '*inner.fmdl:skin_dirt:0x68:0x36'`. `pes6_ps2vis` no activa
+    el bit 54, asi que queda oculta hasta que el runtime la pida (p. ej. un
+    interruptor de camiseta interior); no se mezcla con `arm.fmdl` ni con las
+    mangas.
 - Comprobado el filtrado por bits que genera `pes6_ps2vis`:
   - corta+suelta: `uni_shirts` x2 + `uni_collar` + 1 `uni_sleeve` (corta);
   - larga+suelta: `uni_shirts` x2 + `uni_collar` + 2 `uni_sleeve` (larga) +
@@ -609,3 +617,22 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   larga encajada, `default_body_manga_corta.p6m` corta suelta) siguen para
   previas directas; `default_body_config.p6m` es el que selecciona la
   configuracion en runtime segun la visibilidad PES 6.
+
+
+## Camiseta interior (`inner.fmdl`) con categoria propia (20/12/2026)
+
+- Anadida `inner.fmdl` (default_common) al P6M unico de configuracion en
+  `tmp/pes2021_body/default_body_config.p6m` con las dos mallas del FMDL:
+  `accessory` (1 797 v / 3 330 tri) y `skin_dirt` (1 900 v / 3 238 tri), ambas
+  en nodo `0x68` cat `0x36` (54). Es un identificador distinto de las
+  categorias PES 6 `0..53` usadas por `ps2vis.c`; el material `skin_dirt`
+  comparte nombre con la seccion de suciedad del cuerpo, por lo que el
+  identificador de la camiseta interior es node/cat `0x68/0x36`.
+- El comando de generacion incluye `"$COMMON/inner.fmdl"` y las dos opciones
+  `--pieza-nodo '*inner.fmdl:accessory:0x68:0x36'` y
+  `--pieza-nodo '*inner.fmdl:skin_dirt:0x68:0x36'`; el resto de piezas y
+  categorias no cambia. `p6m validate --profile full` PASS y `p6mbody_test`
+  PASS (19 huesos, 21 957 v en lotes, error max 0.000008).
+- `pes6_ps2vis` nunca pone el bit 54: la camiseta interior no se dibuja con los
+  bits actuales del partido (queda disponible para activarla por separado en el
+  runtime).

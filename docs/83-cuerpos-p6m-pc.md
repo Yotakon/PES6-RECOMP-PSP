@@ -59,16 +59,39 @@ python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' 
   las secciones de los 149 PS2 por nodo + triangulos + caja, y desambiguando gemelos
   por posicion/UV). La numeracion PC no coincide con la PS2: p. ej. puerta 0->0,
   2->1, 3->42, 4->31, 5->33, 32->3, 33->32, 43->2, 54->53.
+- **Paleta de huesos PC (`0x03`)**: cada cuerpo trae un unico comando `0x03` con
+  `u8 count=19` en `+2` y 19 bytes de paleta en `+3..+21` (relleno a 4 B); los
+  149 cuerpos tienen una permutacion valida de `0..18` (21 permutaciones
+  distintas entre modelos). Remapea el indice crudo de hueso de cada vertice
+  PC al registro de la tabla de huesos PC. Ignorarla ligaba las manos a
+  pierna/pie (p. ej. mano derecha cruda 5 -> registro 18).
+- **Registros de hueso PC -> t1 de la plantilla**: de cada registro de 24 B se
+  decodifica la inversa del bind `R = Rz(ez)*Ry(ey)*Rx(ex)`, `t = pos`, se
+  calcula el reposo `-R^T*t` y se pasa a coordenadas P6M `(x, y, -z)` (la misma
+  conversion que la malla). El orden PC tiene los lados izquierdo/derecho
+  invertidos respecto a la plantilla P6M: se empareja cada registro con el hueso
+  `t1` de igual reposo y se desempata por la jerarquia padre/hijo. El mapeo
+  resultante en los cuerpos normales es el intercambio de pares laterales
+  `(2,3)(4,5)(7,8)(9,10)(12,13)(14,15)(17,18)` (p. ej. registro PC 18 = mano
+  derecha -> `t1_17`; registro 17 = izquierda -> `t1_18`). En los cuerpos
+  especiales `1116..1118` (reposo escalado/desplazado) se usa el mismo criterio
+  por signo de x y jerarquia, que produce el mismo mapeo unico.
 - **SKEL**: se copian los 19 huesos `t1_00..t1_18` del P6M de plantilla (PS2 o PC); los
   padres PC deben coincidir con los de la plantilla.
 
 ## Pruebas y estado en dispositivo
 
-- Generados **149/149** P6M desde `/storage/emulated/0/PES6 PC/dat/0_text.afs` (LOD 0);
-  `body0996.p6m` PC: 3614 v / 3700 tri / 75 secciones / 19 huesos / 223 440 B (frente a
-  3820 v / 3833 tri / 72 secciones / 46 huesos del PS2).
-- `p6mbody_test` sobre los 149 P6M PC: **PASS 149/149**, error maximo `0.000008`.
-- Copiados los 149 a `/storage/emulated/0/PES6Recomp/assets/bodies/` sustituyendo los
-  PS2 (33 MB). El APK no cambia: `p6mbody.c` ya carga cualquier P6M con `t1_00..t1_18`.
+- Generados **149/149** P6M desde `/storage/emulated/0/PES6 PC/dat/0_text.afs` (LOD 0)
+  en `tmp/bodies_p6m_pc/`; `body0996.p6m` PC: 3614 v / 3700 tri / 75 secciones / 19 huesos
+  / 223 440 B (frente a 3820 v / 3833 tri / 72 secciones / 46 huesos del PS2).
+- Corregidas las manos: `body0996.p6m` pasa de tener las secciones `0x65` cat 42/2 (x
+  negativo/positivo) ligadas a `t1_05`/`t1_13` (pierna/pie) a `t1_17`/`t1_18`; los 149
+  cuerpos comprueban cat 42 -> `t1_17` y cat 2 -> `t1_18`.
+- `p6m validate --profile full` sobre los 149: **PASS 149/149**; `p6mbody_test` sobre los
+  149: **PASS 149/149**, error maximo `0.000008`.
+- No se copiaron a `/storage/emulated/0/PES6Recomp/assets/bodies/` (siguen alli los 149
+  antiguos con el fallo de manos); los corregidos quedan en `tmp/bodies_p6m_pc/` hasta
+  que se pida reemplazarlos. El APK no cambia: `p6mbody.c` carga cualquier P6M con
+  `t1_00..t1_18`.
 - Pendiente: prueba visual en partido con Arsenal/Chelsea (`mods/uni` PC) para confirmar
-  que el kit PC encaja sobre el cuerpo PC; y documentar el caso si queda algun resto.
+  que el kit PC encaja sobre el cuerpo PC.
