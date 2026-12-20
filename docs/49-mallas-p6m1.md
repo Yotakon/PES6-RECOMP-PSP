@@ -1661,17 +1661,22 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   en `+0x40`; `0x8F3F7F8` recrea el chara `+4` desde esa copia al salir de un submenú. El chara 22
   es el que usa la conversión de cara especial de `0x8F3DAE8` (su ficha deja de ser equipo 1,
   ranura 1: pasa a equipo 1, ranura 22).
-- **Runtime (`runtime/common/faces.c`):** `editor_preview_id()` solo actúa en escena 6: valida
-  `ctx`, lee `id = u16[ctx+0xFA]` y el registro `ctx+0x70`, y acepta el chara si los `0x24` bytes
-  de aspecto de su ficha (`+0x1C..+0x3F`) coinciden exactamente con `db_player+0x58..0x7B`
-  (para el chara 22 ignora solo `+0x0C..+0x0E`, id/tipo de cara que cambia `0x8F3DAE8`). Si el id
-  tiene cabeza en `assets/heads/<id>.p6m`, `model_render` fija `F.current = id` y marca
+- **Runtime (`runtime/common/faces.c`):** `editor_preview_id()` solo actúa en escena 6 y solo
+  para los charas de las ranuras de vista previa `{1,2,3,4,12,13}` y el 22. Mientras la pantalla
+  `0x8F4EF08` está activa (`u32[0x090571A0] != 0`, estado de Editar jugador), devuelve directamente
+  `u16[ctx+0xFA]` sin mirar la ficha: la vista previa es el jugador editado en todos sus estados,
+  aunque el juego esté cargando la cara especial/normal o la ficha aún no se haya copiado. Fuera
+  de esa pantalla (otras vistas de Editar que reutilizan las ranuras) exige que los `0x24` bytes
+  de aspecto de la ficha (`+0x1C..+0x3F`) coincidan con `db_player+0x58..0x7B` (en el chara 22 se
+  ignoran solo `+0x0C..+0x0E`, id/tipo de cara que cambia `0x8F3DAE8`). Si el id tiene cara por
+  assets (`faces/` o `assets/heads/<id>.p6m`), `model_render` fija `F.current = id` y marca
   `F.edit` en el trabajo encolado a la cola del GE; `escena_cara_flags()` permite la sustitución
-  en escena 6 solo con esa marca, de modo que la cara especial/normal del juego nunca sustituye a
-  la de Heads ni al entrar ni al salir del editor, y las demás vistas de la escena 6 no se tocan.
-  `hide_game_hair()` usa en escena 6 el id de pelo de `obj+0x34` del chara de vista previa (el
-  que cargó `0x88D98C8`) en vez de la tabla de `kserv` del partido, y `preload_match()` no se
-  dispara al entrar en Editar. Log opcional: `[faces] chara N: <id> (Editar) ...` con
-  `PES6_FACE_LOG=1`.
+  en escena 6 solo con esa marca. Si el id **no** tiene cara por assets no se usa ninguna cara
+  vieja de la ficha: `current` queda `-1` y se ve la cara especial/normal del juego. En una
+  cabeza P6M no se espera a que el builder tenga texeles: la malla se dibuja por las piezas de
+  la cabeza del modelo. `hide_game_hair()` usa en escena 6 el id de pelo de `obj+0x34` del chara
+  de vista previa (el que cargó `0x88D98C8`) en vez de la tabla de `kserv` del partido, y
+  `preload_match()` no se dispara al entrar en Editar. Log opcional:
+  `[faces] chara N: <id> (Editar) ...` con `PES6_FACE_LOG=1`.
 - **Verificación estática:** `cc -std=gnu11 -fsyntax-only` sobre `runtime/common/faces.c` sin
   errores; falta la prueba en el juego (APK de CI / usuario).

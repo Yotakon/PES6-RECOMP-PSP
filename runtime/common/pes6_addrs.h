@@ -158,6 +158,7 @@ enum {
  * 0x24 bytes de aspecto (registro +0x58) a la ficha de sus charas; el chara 22 convierte la
  * cara especial (tipo 1) en normal (tipo 2) cambiando solo los bytes +0x0C..+0x0E del bloque. */
 #define PES6_EDIT_CTX_PTR      0x09030388u  /* -> contexto de edicion de jugador (edit.ovl) */
+#define PES6_EDIT_STATE        0x090571A0u  /* u32: estado de la pantalla 0x8F4EF08; 0 = inactiva */
 #define PES6_EDIT_CTX_RECORD   0x70u        /* contexto + : -> copia pes6_db_player del editado */
 #define PES6_EDIT_CTX_PLAYER   0xFAu        /* contexto + : u16 id de jugador en la base */
 #define PES6_DB_APPEARANCE     0x58u        /* pes6_db_player + : 0x24 bytes de aspecto */

@@ -265,18 +265,31 @@ static void look_dump(uint32_t node) {
     }
 }
 
-/* En Editar (escena 6), el chara i es la vista previa del jugador editado si su ficha tiene
- * copiado el bloque de aspecto 0x24 B del registro pes6_db_player de ctx+0x70 (edit.ovl:
- * 0x8F3DAE8 para el chara 22 y 0x8CEC2B0 para los charas de las ranuras 0..2). El chara 22
- * cambia ademas la cara especial (tipo 1) por normal (tipo 2): los bytes +0x0C..+0x0E del
- * bloque son id/tipo de cara y se ignoran solo ahi. Devuelve el id del jugador o -1. */
+/* En Editar, las vistas previas del jugador editado son los charas de las ranuras de
+ * 0x90569B8 (pares (1,2), (12,13), (3,4)) y el chara 22 que usa 0x8F3DAE8. */
+static int chara_es_edit(int chara) {
+    return chara == 22 || chara == 1 || chara == 2 || chara == 3 || chara == 4 ||
+           chara == 12 || chara == 13;
+}
+
+/* En Editar (escena 6), el chara i es la vista previa del jugador editado. Mientras la
+ * pantalla de edicion del jugador (0x8F4EF08) esta activa (estado != 0), todos esos charas
+ * son el jugador de ctx+0xFA aunque su ficha aun no tenga copiado el aspecto o el juego
+ * este cargando la cara especial/normal: se devuelve su id sin mirar la ficha. Fuera de esa
+ * pantalla (otras vistas de Editar que reutilizan las ranuras) solo se acepta si la ficha
+ * tiene copiado el bloque de aspecto 0x24 B del registro pes6_db_player de ctx+0x70
+ * (0x8F3DAE8 para el chara 22 y 0x8CEC2B0 para las ranuras); el chara 22 ademas cambia
+ * la cara especial (tipo 1) por normal (tipo 2), asi que ahi se ignoran solo los bytes
+ * +0x0C..+0x0E (id/tipo de cara). Devuelve el id del jugador o -1. */
 static int editor_preview_id(int chara, const pes6_sheet *s) {
-    if (pes6_scene() != PES6_SCENE_EDIT || !s) return -1;
+    if (pes6_scene() != PES6_SCENE_EDIT || !s || !chara_es_edit(chara)) return -1;
     const uint32_t ctx = psp_read32(PES6_EDIT_CTX_PTR);
     if (ctx < 0x08800000u || ctx >= 0x0A000000u || !psp_mem_ptr(ctx, 0x110)) return -1;
     const int id = (int)psp_read16(ctx + PES6_EDIT_CTX_PLAYER);
+    if (id <= 0 || id >= 8192) return -1;
+    if (psp_read32(PES6_EDIT_STATE) != 0) return id;
     const uint32_t rec = psp_read32(ctx + PES6_EDIT_CTX_RECORD);
-    if (id <= 0 || id >= 8192 || !psp_mem_ptr(rec, 0x7Cu)) return -1;
+    if (!psp_mem_ptr(rec, 0x7Cu)) return -1;
     const uint8_t *app = (const uint8_t *)s + PES6_SHEET_APPEARANCE;
     const uint8_t *want = (const uint8_t *)psp_mem_ptr(rec + PES6_DB_APPEARANCE,
                                                        PES6_DB_APPEARANCE_LEN);
@@ -710,11 +723,15 @@ static void faces_model_render(void) {
                     const int eid = editor_preview_id(i, s);
                     if (eid >= 0) { pid = eid; es_edit = 1; }
                 }
-                if (s && pid >= 0 && (face_of(pid) || pes6_mesh_for_player(pid)) &&
-                    (texels = pes6_chara_face_texels(i))) {
-                    current = pid; chara_idx = i; edit = es_edit;
-                    const uint32_t obj = c && c->anim ? psp_read32(c->anim) : 0;
-                    hair_id = obj ? (int)psp_read16(obj + 0x34) : -1;
+                if (s && pid >= 0 && (face_of(pid) || pes6_mesh_for_player(pid))) {
+                    texels = pes6_chara_face_texels(i);
+                    /* con cabeza P6M no hace falta esperar a que el builder del juego tenga
+                     * texeles: la malla se dibuja por las piezas de la cabeza del modelo */
+                    if (texels || pes6_mesh_for_player(pid)) {
+                        current = pid; chara_idx = i; edit = es_edit;
+                        const uint32_t obj = c && c->anim ? psp_read32(c->anim) : 0;
+                        hair_id = obj ? (int)psp_read16(obj + 0x34) : -1;
+                    }
                 }
                 if (s && F.nboots) boot = pes6_boots_prepare(s->db_id);
                 if (F.log && s) {
