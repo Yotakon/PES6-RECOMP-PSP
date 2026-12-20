@@ -180,6 +180,8 @@ def extrae_dt00(dt00):
         datos = None
         if base == "common_package.fpk":
             datos = d[off:off + sz]
+            if datos[:8] == b"CRILAYLA":
+                datos = CPK.crilayla(datos)
             common_fpk = os.path.join(cdir, "_common_package.fpk")
             open(common_fpk, "wb").write(datos)
         elif base in fijos and "sourceimages" in low:

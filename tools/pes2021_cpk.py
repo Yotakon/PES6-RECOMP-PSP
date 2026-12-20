@@ -30,6 +30,54 @@ def _chiper(data):
     return bytes(out)
 
 
+def crilayla(src):
+    """Descomprime una entrada CRILAYLA del CPK (dt00_x64.cpk de PES 2020)."""
+    import struct
+    usize, hoff = struct.unpack_from("<II", src, 8)
+    out = bytearray(usize + 0x100)
+    out[:0x100] = src[hoff + 0x10:hoff + 0x110]
+    st = {"pos": len(src) - 0x100 - 1, "pool": 0, "left": 0}
+
+    def bits(n):
+        v = 0
+        while n:
+            if st["left"] == 0:
+                st["pool"] = src[st["pos"]]
+                st["left"] = 8
+                st["pos"] -= 1
+            k = min(st["left"], n)
+            v = (v << k) | ((st["pool"] >> (st["left"] - k)) & ((1 << k) - 1))
+            st["left"] -= k
+            n -= k
+        return v
+
+    end = 0x100 + usize - 1
+    done = 0
+    while done < usize:
+        if bits(1):
+            ref = end - done + bits(13) + 3
+            length = 3
+            for lvl in (2, 3, 5, 8):
+                x = bits(lvl)
+                length += x
+                if x != (1 << lvl) - 1:
+                    break
+            else:
+                while True:
+                    x = bits(8)
+                    length += x
+                    if x != 255:
+                        break
+            for _ in range(length):
+                out[end - done] = out[ref]
+                ref -= 1
+                done += 1
+        else:
+            out[end - done] = bits(8)
+            done += 1
+    return bytes(out)
+
+
 def parse_utf(data, off):
     raw = data[off:off + 8]
     if raw[:4] == b"\x1f\x9e\xf3\xf5":
@@ -139,6 +187,8 @@ def main():
             dst = os.path.join(a.salida, path.lstrip("/"))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             data = d[off:off + sz]
+            if data[:8] == b"CRILAYLA":
+                data = crilayla(data)
             open(dst, "wb").write(data)
             print("%s: %d B (offset 0x%x, extract %d)" % (dst, len(data), off, ext))
         n += 1
