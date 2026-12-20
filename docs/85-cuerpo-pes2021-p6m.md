@@ -150,6 +150,30 @@ igual que `dsk_hem_ba/f/o_*` y `dsk_hem_l/r`. Corregido en `DSK_SIDE`.
   `common_package.fpk` solo estan `glove_pl_short/long` y
   `arm_glove`/`inner_glove` (mangas/brazos, no mano de portero).
 
+## Previa del modelo original PES 2021 (sin retarget)
+
+`bodies_p6m_pes2021.py --original` escribe un P6M de previa con la geometria
+tal cual del FMDL (coordenadas/orientacion PES 2021, pose A, sin SKEL/pesos).
+Como en PES 2021 el frente es +z, para verlo de frente en `p6m render` se usa
+`--view back`:
+
+```bash
+python3 tools/ps2/bodies_p6m_pes2021.py --original \
+  --skl tmp/pes2021_body/default_common/body.skl \
+  --template /storage/emulated/0/PES6Recomp/assets/bodies/body0996.p6m \
+  --skip-material-pieza '*Mohamed Salah*sleeve_long_001.fmdl:uni_sleeve' \
+  -o tmp/pes2021_body/default_body_ronaldinho_original.p6m \
+  <mismas piezas de cuerpo/manga> \
+  "$M/fpk/face_high.fmdl" "$M/fpk/hair_high.fmdl" "$M/fpk/oral.fmdl"
+tmp/p6m render tmp/pes2021_body/default_body_ronaldinho_original.p6m \
+  tmp/pes2021_body/default_body_ronaldinho_original_frente.png \
+  --mode solid --view back --size 700x900 --dist 1.1
+```
+
+Previa de frente: `default_body_ronaldinho_original_frente.png` (22 175 v /
+37 464 tri, PASS; cabeza PES 2021 en su sitio original). El cuerpo solo:
+`default_body_original_frente.png`.
+
 ## Cara de Ronaldinho sobre el cuerpo
 
 ```bash

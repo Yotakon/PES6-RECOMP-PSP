@@ -136,7 +136,7 @@ DSK_SIDE = {
     "belly_ba": ("belly",), "belly_f": ("belly",), "belly_o": ("belly",),
     "scm": ("chest",), "neckback": ("neck",),
     "ear": ("head",), "ear_b": ("head",), "ear_t": ("head",),
-    "earlobe": ("head",),
+    "earlobe": ("head",), "hair": ("head",),
     "pos_belly": ("belly",), "pos_belly_ba": ("belly",),
     "pos_belly_f": ("belly",), "pos_belly_o": ("belly",),
     "pos_pants": ("pelvis",), "pos_thigh": ("thigh",),
@@ -419,32 +419,40 @@ def process_fmdl(path, skl_names, skl_map, T, B, args):
         w8 = np.rint(topw * 128.0).astype(np.int32)
         w8[np.arange(nv), w8.argmax(1)] += 128 - w8.sum(1)
         # transformar posiciones y normales: reflejo z + escala por eje + giro minimo
-        Pref = P @ B.T
-        Nref = N @ B.T
-        Pout = np.zeros((nv, 3), dtype=np.float64)
-        Nout = np.zeros((nv, 3), dtype=np.float64)
-        for tj in range(19):
-            wt = WT[:, tj]
-            if not np.any(wt > 0):
-                continue
-            tp = apply_bone(T[tj], Pref)
-            tn = apply_bone_nrm(T[tj], Nref)
-            Pout += tp * wt[:, None]
-            Nout += tn * wt[:, None]
+        if args.original:
+            Pout = np.asarray(P, dtype=np.float64).copy()
+            Nout = np.asarray(N, dtype=np.float64).copy()
+        else:
+            Pref = P @ B.T
+            Nref = N @ B.T
+            Pout = np.zeros((nv, 3), dtype=np.float64)
+            Nout = np.zeros((nv, 3), dtype=np.float64)
+            for tj in range(19):
+                wt = WT[:, tj]
+                if not np.any(wt > 0):
+                    continue
+                tp = apply_bone(T[tj], Pref)
+                tn = apply_bone_nrm(T[tj], Nref)
+                Pout += tp * wt[:, None]
+                Nout += tn * wt[:, None]
         ln = np.linalg.norm(Nout, axis=1)
         good = ln > 1e-12
         Nout[good] /= ln[good, None]
         Nout[~good] = 0.0
         voff = len(verts)
         for v in range(nv):
-            js = tuple(int(x) for x in order[v])
-            ws = tuple(int(x) for x in w8[v])
+            if args.original:
+                js = (0, 0, 0, 0)
+                ws = (0, 0, 0, 0)
+            else:
+                js = tuple(int(x) for x in order[v])
+                ws = tuple(int(x) for x in w8[v])
             verts.append(((float(Pout[v, 0]), float(Pout[v, 1]), float(Pout[v, 2])),
                           (float(Nout[v, 0]), float(Nout[v, 1]), float(Nout[v, 2])),
                           (float(U[v, 0]), float(U[v, 1])),
                           (255, 255, 255, 255), js, ws))
         tris = np.asarray(I, dtype=np.int64)
-        if not args.no_reverse:
+        if not args.no_reverse and not args.original:
             tris = tris[:, [0, 2, 1]]
         first = len(idx)
         idx.extend((tris.reshape(-1) + voff).astype(int).tolist())
@@ -476,6 +484,9 @@ def main(argv=None):
                          "(repetible)")
     ap.add_argument("--no-reverse", action="store_true",
                     help="no invertir winding (por defecto se invierte por el reflejo z)")
+    ap.add_argument("--original", action="store_true",
+                    help="previa sin retarget: guarda la geometria PES 2021 tal cual "
+                         "(coordenadas/orientacion originales, sin SKEL ni pesos)")
     ap.add_argument("--copiar-boots", action="store_true",
                     help="anadir las secciones de botas (nodo 0x70) del P6M PC de plantilla, "
                          "porque PES 2021 no trae malla de botas en common_package")
@@ -535,6 +546,16 @@ def main(argv=None):
         return 0
     if not allv or not alli:
         raise SystemExit("sin geometria")
+    if a.original:
+        # previa fiel al FMDL original: P6M SIMPLE sin SKEL/pesos, winding original
+        model = dict(vertices=allv, indices=alli, sections=alls,
+                     materials=allm, textures=[], bones=[],
+                     profile=P6M.PROFILE_FULL,
+                     source="PES 2021 original FMDL (sin retarget, coordenadas PES 2021)")
+        blob = P6M.write_p6m(a.salida, model)
+        print("%s: ORIGINAL %d pieza(s), %d v / %d tri / %d B (sin retarget)" % (
+            a.salida, len(files), len(allv), len(alli) // 3, len(blob)))
+        return 0
     if a.copiar_boots:
         TM = P6M.read_p6m(open(a.template, "rb").read())
         tv = TM.get("vertices", [])
