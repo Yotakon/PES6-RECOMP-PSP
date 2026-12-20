@@ -57,14 +57,19 @@ static struct {
     int log;                           /* PES6_FACE_LOG=1: each player seen, once; 2: every swap (with the model's
                                           screen scale); 3: a flat colour per player; 5: also
                                           one per texture size for his other textures */
-} F = { .current = -1, .boot = -1 };
+    int edit;                          /* la cabeza en curso es la vista previa de Editar (escena 6) */
+    int hair_id;                       /* id de pelo que el juego usa para el jugador en curso */
+} F = { .current = -1, .boot = -1, .hair_id = -1 };
 
 static int face_cmp(const void *a, const void *b) { return ((const face_tex *)a)->id - ((const face_tex *)b)->id; }
 
-/* Escenas donde se dibujan las caras propias: partido, entrenamiento y WIRELESS. */
-static int escena_cara(uint32_t sc) {
-    return sc == PES6_SCENE_MATCH || sc == PES6_SCENE_TRAINING || sc == PES6_SCENE_WIRELESS;
+/* Escenas donde se dibujan las caras propias: partido, entrenamiento y WIRELESS; en Editar
+ * (escena 6) solo la vista previa del jugador que se esta editando (F.edit). */
+static int escena_cara_flags(uint32_t sc, int edit) {
+    return sc == PES6_SCENE_MATCH || sc == PES6_SCENE_TRAINING || sc == PES6_SCENE_WIRELESS ||
+           (sc == PES6_SCENE_EDIT && edit);
 }
+static int escena_cara(uint32_t sc) { return escena_cara_flags(sc, F.edit); }
 
 /* RGBA PAM (P7, DEPTH 4, MAXVAL 255) -> 0xAABBGGRR texels. */
 static uint32_t *read_pam(const char *path, int *w, int *h) {
@@ -260,6 +265,29 @@ static void look_dump(uint32_t node) {
     }
 }
 
+/* En Editar (escena 6), el chara i es la vista previa del jugador editado si su ficha tiene
+ * copiado el bloque de aspecto 0x24 B del registro pes6_db_player de ctx+0x70 (edit.ovl:
+ * 0x8F3DAE8 para el chara 22 y 0x8CEC2B0 para los charas de las ranuras 0..2). El chara 22
+ * cambia ademas la cara especial (tipo 1) por normal (tipo 2): los bytes +0x0C..+0x0E del
+ * bloque son id/tipo de cara y se ignoran solo ahi. Devuelve el id del jugador o -1. */
+static int editor_preview_id(int chara, const pes6_sheet *s) {
+    if (pes6_scene() != PES6_SCENE_EDIT || !s) return -1;
+    const uint32_t ctx = psp_read32(PES6_EDIT_CTX_PTR);
+    if (ctx < 0x08800000u || ctx >= 0x0A000000u || !psp_mem_ptr(ctx, 0x110)) return -1;
+    const int id = (int)psp_read16(ctx + PES6_EDIT_CTX_PLAYER);
+    const uint32_t rec = psp_read32(ctx + PES6_EDIT_CTX_RECORD);
+    if (id <= 0 || id >= 8192 || !psp_mem_ptr(rec, 0x7Cu)) return -1;
+    const uint8_t *app = (const uint8_t *)s + PES6_SHEET_APPEARANCE;
+    const uint8_t *want = (const uint8_t *)psp_mem_ptr(rec + PES6_DB_APPEARANCE,
+                                                       PES6_DB_APPEARANCE_LEN);
+    if (!want) return -1;
+    for (unsigned k = 0; k < PES6_DB_APPEARANCE_LEN; k++) {
+        if (chara == 22 && k >= 0x0Cu && k <= 0x0Eu) continue;
+        if (app[k] != want[k]) return -1;
+    }
+    return id;
+}
+
 static void set_boot(uint64_t boot, uint64_t unused) {
     (void)unused;
     F.boot = (int)(int64_t)boot;
@@ -267,7 +295,8 @@ static void set_boot(uint64_t boot, uint64_t unused) {
 
 static void set_current(uint64_t id, uint64_t texels) {
     F.current = (int)(int64_t)id;
-    F.texels = (uint32_t)texels;
+    F.edit = (int)(texels >> 63);             /* bit alto: vista previa de Editar */
+    F.texels = (uint32_t)(texels & 0x7FFFFFFFu);
     pes6_ge_mesh_model_start();          /* another model: the previous one's mesh no longer replaces */
 }
 
@@ -435,6 +464,7 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
 }
 
 static int g_morph_player = -1;      /* jugador del modelo en curso (hilo del juego), para el registro */
+static int g_morph_edit;             /* ... y si es la vista previa de Editar */
 
 /* La cabeza deformable tiene 4 o 5 trozos segun la cara. La pieza se reconoce por su id (+0x10):
  * 17 ojos, 81 cuencas y orejas (75 en una cara, la 3072), 16 boca, 83 un segundo trozo de cara (se
@@ -581,15 +611,17 @@ static int mesh_hair_ready(const pes6_mesh *h) {
 /* Oculta el modelo si es el pelo del juego de quien se dibuja. Solo con un jugador conocido: los
  * modelos sin cara mod (current < 0) no tienen pelo que ocultar y antes recorrian todas las mallas
  * en cada model_render. */
-static void hide_game_hair(uint32_t model, int current) {
+static void hide_game_hair(uint32_t model, int current, int edit) {
     static uint8_t told[8192 / 8];
     const char *pelo = getenv("PES6_PELO");
     if (pelo && *pelo == '0') return;
-    if (!escena_cara(pes6_scene())) return;    /* solo donde se dibuja la nuestra (faces_mesh) */
+    const uint32_t sc = pes6_scene();
+    if (!escena_cara_flags(sc, edit)) return;  /* solo donde se dibuja la nuestra (faces_mesh) */
     if (current <= 0 || current >= 8192) return;
     const pes6_mesh *m = pes6_mesh_for_player(current);
     if (!m || m->is_hair || !m->hair || !mesh_hair_ready(m->hair)) return;
-    const int hid = pes6_kserv_hair(m->id);
+    int hid = sc == PES6_SCENE_EDIT ? F.hair_id : pes6_kserv_hair(m->id);
+    if (hid < 0) hid = F.hair_id;               /* pelo que el juego carga en obj+0x34 */
     if (hid < 0 || hid >= 4096) return;
     hair_sig *s = hair_sig_of(hid);
     if (!s) return;
@@ -620,7 +652,7 @@ static void faces_model_render_attached(void) {
                 fprintf(stderr, "[faces] jugador %d: modelo colgado de %u trozos\n", g_morph_player, h[0]);
             }
         }
-        hide_game_hair(model, g_morph_player);
+        hide_game_hair(model, g_morph_player, g_morph_edit);
     }
     psp_orig_model_render_attached();
 }
@@ -653,7 +685,8 @@ static void faces_model_render(void) {
     if (!F.inited) faces_load();
     {
         const uint32_t sc0 = pes6_scene();
-        const int match = escena_cara(sc0);
+        const int match = sc0 == PES6_SCENE_MATCH || sc0 == PES6_SCENE_TRAINING ||
+                          sc0 == PES6_SCENE_WIRELESS;
         static int was_match;
         if (match != was_match) {
             if (match) pes6_ge_call(preload_match);
@@ -662,30 +695,43 @@ static void faces_model_render(void) {
     }
     if (getenv("PES6_SKEL_LOG")) skel_probe(psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6]);
     pes6_weather_model_render(psp_cpu.r[6] - PES6_NODE_MATRIX, psp_cpu.r[5], psp_cpu.r[6]);
-    int current = -1, boot = -1, chara_idx = -1;
+    int current = -1, boot = -1, chara_idx = -1, edit = 0, hair_id = -1;
     uint32_t texels = 0;
     if (F.look_dump) look_dump(psp_cpu.r[6] - PES6_NODE_MATRIX);
     if (F.on) {
         const uint32_t node = psp_cpu.r[6] - PES6_NODE_MATRIX;
+        const uint32_t sc = pes6_scene();
         for (int i = 1; i < PES6_CHARAS; i++)
             if (pes6_chara_render_node(i) == node) {
-                pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
-                if (s && (face_of(s->db_id) || pes6_mesh_for_player(s->db_id)) &&
-                    (texels = pes6_chara_face_texels(i))) { current = s->db_id; chara_idx = i; }
+                pes6_chara *c = pes6_chara_at(i);
+                pes6_sheet *s = pes6_chara_sheet(c);
+                int pid = s ? s->db_id : -1, es_edit = 0;
+                if (s && sc == PES6_SCENE_EDIT) {
+                    const int eid = editor_preview_id(i, s);
+                    if (eid >= 0) { pid = eid; es_edit = 1; }
+                }
+                if (s && pid >= 0 && (face_of(pid) || pes6_mesh_for_player(pid)) &&
+                    (texels = pes6_chara_face_texels(i))) {
+                    current = pid; chara_idx = i; edit = es_edit;
+                    const uint32_t obj = c && c->anim ? psp_read32(c->anim) : 0;
+                    hair_id = obj ? (int)psp_read16(obj + 0x34) : -1;
+                }
                 if (s && F.nboots) boot = pes6_boots_prepare(s->db_id);
                 if (F.log && s) {
                     static uint8_t seen[0x10000 / 8];
-                    if (!(seen[s->db_id >> 3] & (1 << (s->db_id & 7)))) {
-                        seen[s->db_id >> 3] |= (uint8_t)(1 << (s->db_id & 7));
-                        fprintf(stderr, "[faces] chara %d: %u %s%s\n", i, s->db_id, s->name,
-                                current >= 0 ? "" : " (no face)");
+                    if (pid >= 0 && !(seen[pid >> 3] & (1 << (pid & 7)))) {
+                        seen[pid >> 3] |= (uint8_t)(1 << (pid & 7));
+                        fprintf(stderr, "[faces] chara %d: %d%s %s%s\n", i, pid,
+                                es_edit ? " (Editar)" : "", s->name, current >= 0 ? "" : " (no face)");
                     }
                 }
                 break;
             }
     }
+    F.hair_id = hair_id;
     pes6_ge_set_node(psp_cpu.r[6] - PES6_NODE_MATRIX);   /* which part of the model comes next (docs/48) */
-    pes6_ge_post(set_current, (uint64_t)(int64_t)current, texels);
+    pes6_ge_post(set_current, (uint64_t)(int64_t)current,
+                 (uint64_t)texels | (edit ? (1ull << 63) : 0));
     /* La matriz UV de ojos que el juego mantiene en obj+0x28 (0x088E4B3C): su pieza de ojos la usa
      * en 0x08817034; la pieza P6M de ojos aplica m[0], m[5], m[12], m[13] a sus UV. */
     if (F.on && chara_idx >= 0) {
@@ -703,8 +749,9 @@ static void faces_model_render(void) {
         }
     }
     pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
-    if (F.on) hide_game_hair(psp_cpu.r[4], current);
+    if (F.on) hide_game_hair(psp_cpu.r[4], current, edit);
     g_morph_player = current;
+    g_morph_edit = edit;
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
     pes6_p6mbody_capture();
 }

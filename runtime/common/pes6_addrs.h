@@ -151,6 +151,18 @@ enum {
 #define PES6_FACE_TEXELS       0x440u        /* face texture + : the texels (after header and palette) */
 #define PES6_NODE_MATRIX       0x50u         /* render node + : the 4x4 matrix model_render gets */
 #define PES6_PLAYER_DB_PTR     0x08A05A20u   /* -> player records, id * 0x7C (docs/21 §2b-bis) */
+/* ---- editor de jugadores (edit.ovl, escena 6; docs/49) ---------------------
+ * 0x09030388 es el puntero de trabajo de edit.ovl al contexto de la pantalla de edicion del
+ * jugador. En +0x70 guarda el puntero a su copia de 0x7C bytes del registro pes6_db_player y
+ * en +0xFA el id u16 del jugador que se esta editando. La vista previa de edit.ovl copia los
+ * 0x24 bytes de aspecto (registro +0x58) a la ficha de sus charas; el chara 22 convierte la
+ * cara especial (tipo 1) en normal (tipo 2) cambiando solo los bytes +0x0C..+0x0E del bloque. */
+#define PES6_EDIT_CTX_PTR      0x09030388u  /* -> contexto de edicion de jugador (edit.ovl) */
+#define PES6_EDIT_CTX_RECORD   0x70u        /* contexto + : -> copia pes6_db_player del editado */
+#define PES6_EDIT_CTX_PLAYER   0xFAu        /* contexto + : u16 id de jugador en la base */
+#define PES6_DB_APPEARANCE     0x58u        /* pes6_db_player + : 0x24 bytes de aspecto */
+#define PES6_DB_APPEARANCE_LEN 0x24u
+#define PES6_SHEET_APPEARANCE  0x1Cu        /* pes6_sheet + : 0x24 bytes de aspecto */
 #define PES6_PLAYER_DB_SIZE    0x7Cu
 #define PES6_PLAYER_CALLNAME   0x30u         /* record + : u16 clip of the name in a PS2 ?_sound.afs */
 #define PES6_TEAM_STATS_PTR    0x090B1110u   /* -> 2 x 0x2F4 per-team stats; + 8 = goals (s16) */

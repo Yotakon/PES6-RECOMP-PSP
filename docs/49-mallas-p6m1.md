@@ -1636,3 +1636,42 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   11 591 168 B; `p6m validate --profile full` **PASS** (0 fallos, 0 avisos); respecto al
   mismo pack sin tono solo cambia la textura de piel (761 261 px distintos) y las otras 5
   texturas son idénticas. No hay cambios de runtime/APK; solo assets al regenerar.
+
+## Cabezas de `assets/heads` en el editor de jugadores (escena 6) (20/12/2026)
+
+- **Contexto de `edit.ovl`:** el puntero de trabajo `0x09030388` (`edit.ovl` cargado en
+  `load_addr + 0x80 = 0x08F1A080`) apunta al contexto `0x090571A8`. En `+0x70` lleva el puntero
+  a la copia de `0x7C` bytes del registro `pes6_db_player` del jugador que se edita y en `+0xFA`
+  el id `u16` del jugador en la base. La pantalla principal de edición (`0x8F4EF08`, estados
+  0x0..0x2C) pasa esa copia a las vistas previas y `0x8F46090` la usa para la conversión de cara.
+- **Cara especial → normal en el editor:** `0x8F46090` (estado 0, llamado desde el estado 0x21
+  del padre) comprueba `db_player[0x66] & 3 == 1` (cara especial). Si se cumple, calcula un id de
+  cara normal con las tablas de `0x9057140`/`0x9057150` y llama a `0x8F3DAE8`: copia los `0x24`
+  bytes de aspecto (`db_player + 0x58`) a la ficha del chara **22** (`PES6_SHEETS` equipo 1,
+  ranura 0x16), sobreescribe el id de cara (`ficha + 0x28`, bits 5..15) y el tipo de cara
+  (`ficha + 0x2A`, bits 0..1) a **2 = normal**; después llama a `0x88D98C8` (chara 22),
+  `0x883CDB4` y `0x883F034` para construir/cargar cara normal. Al volver al estado padre,
+  `0x8F3E690` vuelve a copiar el aspecto del `db_player` (con la cara especial original) a los
+  charas de las ranuras 0..2 y `0x8CEBEF8` recarga la cara especial. Es el ciclo que se observa
+  al entrar y salir del editor.
+- **Ranuras de vista previa:** `0x8F3F2A8` inicializa tres entradas de `0xC0` bytes en
+  `0x90569B8` con los pares de charas `(1,2)`, `(12,13)` y `(3,4)` (`+4` y `+8`). `0x8F3E690`
+  actualiza la apariencia del chara `+8` con `0x8CEC2B0`/`0x8CEC458` (copia exacta de los `0x24`
+  bytes de `db_player + 0x58` a `ficha + 0x1C`, `0x88D98C8` y `0x8CEBEF8`) y guarda el registro
+  en `+0x40`; `0x8F3F7F8` recrea el chara `+4` desde esa copia al salir de un submenú. El chara 22
+  es el que usa la conversión de cara especial de `0x8F3DAE8` (su ficha deja de ser equipo 1,
+  ranura 1: pasa a equipo 1, ranura 22).
+- **Runtime (`runtime/common/faces.c`):** `editor_preview_id()` solo actúa en escena 6: valida
+  `ctx`, lee `id = u16[ctx+0xFA]` y el registro `ctx+0x70`, y acepta el chara si los `0x24` bytes
+  de aspecto de su ficha (`+0x1C..+0x3F`) coinciden exactamente con `db_player+0x58..0x7B`
+  (para el chara 22 ignora solo `+0x0C..+0x0E`, id/tipo de cara que cambia `0x8F3DAE8`). Si el id
+  tiene cabeza en `assets/heads/<id>.p6m`, `model_render` fija `F.current = id` y marca
+  `F.edit` en el trabajo encolado a la cola del GE; `escena_cara_flags()` permite la sustitución
+  en escena 6 solo con esa marca, de modo que la cara especial/normal del juego nunca sustituye a
+  la de Heads ni al entrar ni al salir del editor, y las demás vistas de la escena 6 no se tocan.
+  `hide_game_hair()` usa en escena 6 el id de pelo de `obj+0x34` del chara de vista previa (el
+  que cargó `0x88D98C8`) en vez de la tabla de `kserv` del partido, y `preload_match()` no se
+  dispara al entrar en Editar. Log opcional: `[faces] chara N: <id> (Editar) ...` con
+  `PES6_FACE_LOG=1`.
+- **Verificación estática:** `cc -std=gnu11 -fsyntax-only` sobre `runtime/common/faces.c` sin
+  errores; falta la prueba en el juego (APK de CI / usuario).
