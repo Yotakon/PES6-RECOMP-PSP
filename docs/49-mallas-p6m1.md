@@ -1476,3 +1476,11 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   de Maradona joven con afro, sin mechones negros sobre mejillas/boca). Archivos de
   trabajo en `tmp/pes2020_dp5/`; no instalado en `assets/heads` (falta asignar ID de
   jugador PES 6).
+- **Otros Iconic Moment con cara en el CPK (27 ademas de 134860):** 134450 P. Vieira,
+  134451 P. Nedved, 134452 O. Kahn, 134453 R. Carlos, 134454 Cafu, 134464 A. Del Piero,
+  134571 Fernando Torres, 134837 S. Ono, 134838 J. Inamoto, 134840 Park Ji-sung,
+  134841 Casillas, 134842 E. Petit, 134843 P. Maldini, 134844 F. Totti, 134845
+  Ronaldinho G., 134846 A. Recoba, 134847 J. Zanetti, 134848 G. Batistuta, 134849
+  H. Nakata, 134851 F. Beckenbauer, 134852 K. Rummenigge, 134853 F. Baresi, 134854
+  E. Cambiasso, 134857 Adriano, 134858 Iniesta, 134859 R. Pires, 134861 F. Ljungberg
+  (IDs/nombres contrastados con pesdb.net PES 2020).
