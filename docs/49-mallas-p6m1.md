@@ -1498,7 +1498,12 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     componentes: 140 v `sk_head` (dentadura superior: 105+21+8) y 185 v `skf_jaw`
     (inferior/lengua: 103+47+17+16+8, uno mixto). `1044.p6m` conserva los 325 v /
     530 tri en `boca`; la expresion de la tarjeta no es una malla/accesorio del FPK,
-    por lo que no se deforma el modelo a mano.
+    por lo que no se deforma el modelo a mano. Comprobado que la conversion no altera
+    la posicion relativa entre dentaduras: en el `oral.fmdl` origen la superior
+    (`sk_head`, comp. 105 v) ya llega a z=0.16889 y la inferior (`skf_jaw`, comp. 103 v)
+    a z=0.16490 (0.00399 de saliente); en `1044.p6m` los componentes son 105 v con
+    x_max=647.26 y 103 v con x_max=623.63, mismos 8 componentes y 325 v / 530 tri, con
+    la misma transformacion rigida para todos los vertices.
   - P. Maldini (CPK `134843` -> PES 6 `2545`): 5 727 v / 8 728 tri, 11 627 520 B,
     SHA-256 `aca0a793...` (regenerado con PES 2020); instalado en `assets/heads/2545.p6m`.
   - D. Forlan (CPK `3497` -> PES 6 `1183`): 13 117 v / 21 429 tri, 12 132 720 B,
