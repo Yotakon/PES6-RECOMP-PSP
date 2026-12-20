@@ -452,6 +452,9 @@ def main(argv=None):
     ap.add_argument("--skip-material", action="append", default=[])
     ap.add_argument("--no-reverse", action="store_true",
                     help="no invertir winding (por defecto se invierte por el reflejo z)")
+    ap.add_argument("--copiar-boots", action="store_true",
+                    help="anadir las secciones de botas (nodo 0x70) del P6M PC de plantilla, "
+                         "porque PES 2021 no trae malla de botas en common_package")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--verbose", action="store_true")
     a = ap.parse_args(argv)
@@ -508,6 +511,45 @@ def main(argv=None):
         return 0
     if not allv or not alli:
         raise SystemExit("sin geometria")
+    if a.copiar_boots:
+        TM = P6M.read_p6m(open(a.template, "rb").read())
+        tv = TM.get("vertices", [])
+        ti = TM.get("indices", [])
+        tsecs = [s for s in TM.get("sections", []) if int(s.get("node", 0)) == 0x70]
+        if not tsecs:
+            raise SystemExit("la plantilla no tiene secciones de botas (nodo 0x70)")
+        # materiales de la plantilla (suelen ser 1); se anaden si faltan
+        for mat in TM.get("materials", []):
+            nm = mat.get("name", "default")
+            if nm not in mat_global:
+                mat_global[nm] = len(allm)
+                allm.append(dict(mat))
+        used = {}
+        for sc in tsecs:
+            first = int(sc["first_index"])
+            cnt = int(sc["index_count"])
+            tris = ti[first:first + cnt]
+            if not tris:
+                continue
+            old = {}
+            local_idx = []
+            for vi in tris:
+                if vi not in old:
+                    old[vi] = len(allv) + len(local_idx)
+                    local_idx.append(vi)
+            base = len(allv)
+            vmap = {k: base + n for n, k in enumerate(local_idx)}
+            allv.extend(tv[vi] for vi in local_idx)
+            first_new = len(alli)
+            alli.extend(vmap[vi] for vi in tris)
+            tmat = int(sc.get("mat", 0))
+            tname = (TM.get("materials", [])[tmat].get("name", "default")
+                     if tmat < len(TM.get("materials", [])) else "default")
+            alls.append(dict(node=int(sc.get("node", 0x70)),
+                             cat=int(sc.get("cat", 0)),
+                             mat=mat_global.get(tname, 0),
+                             first_index=first_new,
+                             index_count=len(tris)))
     model = dict(vertices=allv, indices=alli, sections=alls,
                  materials=allm, textures=[], bones=tbones,
                  profile=P6M.PROFILE_FULL,

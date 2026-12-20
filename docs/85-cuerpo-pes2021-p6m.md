@@ -58,9 +58,16 @@ python3 tools/ps2/bodies_p6m_pes2021.py \
     tmp/pes2021_body/default_common/hand_r.fmdl \
     tmp/pes2021_body/default_common/thigh_middle.fmdl \
     tmp/pes2021_body/default_common/socks_middle.fmdl \
+    tmp/pes2021_body/default_common/neck.fmdl \
     tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/shirt_out.fmdl \
-    tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/pants_014.fmdl
+    tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/pants_014.fmdl \
+    --copiar-boots
 ```
+
+`--copiar-boots` anade las secciones de botas del P6M PC de plantilla (nodo
+`0x70`: cats 0 y 49-52), porque `common_package.fpk` de PES 2021 solo trae
+`boots.skl`/`BootsList.bin`, no la malla de botas. `neck.fmdl` aporta cuello y
+base de cabeza; sin el, el cuerpo queda sin cuello y con hueco bajo el collar.
 
 - **Correspondencia exacta** (`PRIMARY`): `sk_belly->t1_00`,
   `dsk_hip->t1_01`, `sk_thigh_r/l->t1_02/03`, `sk_leg_r/l->t1_04/05`,
@@ -90,16 +97,18 @@ python3 tools/ps2/bodies_p6m_pes2021.py \
 
 ## Pruebas
 
-- `default_body.p6m` (7 piezas: arm, hand_l/r, thigh_middle, socks_middle,
-  shirt_out, pants_014): **12 313 v / 21 876 tri / 11 secciones / 8 materiales /
-  857 648 B**; `p6m validate --profile full` **PASS** (0 avisos).
+- `default_body.p6m` (8 piezas: arm, hand_l/r, thigh_middle, socks_middle,
+  neck, shirt_out, pants_014 + botas del P6M PC): **13 765 v / 23 664 tri /
+  18 secciones / 11 materiales / 949 280 B**; `p6m validate --profile full`
+  **PASS** (0 avisos).
 - `p6mbody_test tmp/pes2021_body/default_body.p6m`: **PASS** (19 huesos,
   reposo 0.000008, pose 0.000008).
 - Prueba de todas las piezas de cuerpo de `common_package` + `uniform1`:
   33 con geometria convierten sin error; las 3 restantes son placeholders
   vacios (`pants_in_sub`, `socks_short`, `thigh_short`).
-- BBox resultante: x ±373.4, y 19.0..659.6, z -87.4..53.6 (el PES 6 PC de
-  plantilla es x ±379.2, y -18..673.8; la diferencia en y es por botas y
-  cabeza, que son piezas aparte).
+- BBox resultante: x ±373.4, y -18.0..697.9, z -87.4..53.6; con las botas
+  de plantilla ya baja a -18 como el PES 6 PC. El cuello de PES 2021 llega
+  algo mas arriba (697.9 frente a 673.8) porque `neck.fmdl` incluye la base de
+  la cabeza bajo la cara separada del port.
 - Previa software: `tmp/p6m render tmp/pes2021_body/default_body.p6m
   tmp/pes2021_body/default_body_front.png --mode solid --view front`.
