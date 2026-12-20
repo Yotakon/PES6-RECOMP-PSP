@@ -133,12 +133,26 @@ igual que `dsk_hem_ba/f/o_*` y `dsk_hem_l/r`. Corregido en `DSK_SIDE`.
   camara por defecto queda lejos; usar `--dist 1.1` para ver el cuerpo
   completo, p. ej. `tmp/pes2021_body/default_body_front_close.png`).
 
-## Variantes de camisa y accesorios
+## Variantes de medias, banda de cuello y accesorios
 
-- **Con cuello** (por defecto): `shirt_out.fmdl` incluye la malla `uni_collar`
-  (492 v / 276 tri). **Sin cuello**: `--sin-cuello` omite exactamente
-  `uni_collar`; generado `tmp/pes2021_body/default_body_sin_cuello.p6m`
-  (15 556 v / 26 976 tri, `p6m validate` PASS).
+- **Banda de cuello para el frio** (no es el cuello de la camisa): la malla
+  `uni_collar` de `shirt_out.fmdl` (492 v / 276 tri) es la banda del cuello;
+  `--sin-banda` (alias `--sin-cuello`) la omite. Generado
+  `tmp/pes2021_body/default_body_sin_banda.p6m` (15 556 v / 26 976 tri,
+  `p6m validate` PASS). El RAR trae variantes `collar_001..131/901..913` de
+  esa banda (p. ej. `collar_105` 463 v/238 tri).
+- **Medias, 3 tipos** (PES 6 tiene las 3 categorias: cats 5/6/7 en
+  `ps2vis.c`, pendiente asignarlas a las secciones P6M): generadas con el
+  mismo cuerpo, manga larga+interna y banda:
+  - `default_body_socks_long.p6m` (`socks_long.fmdl` por defecto, y .05..0.63):
+    16 458 v / 28 574 tri, PASS.
+  - `default_body_socks_middle.p6m` (`socks_middle.fmdl` por defecto, y
+    .05..0.54; es `default_body.p6m`): 16 048 v / 27 806 tri, PASS.
+  - `default_body_socks_short.p6m` (`socks_short.fmdl`; el de
+    `common_package.fpk` es placeholder vacio de 3 v, se usa el del RAR
+    `Bernardo Silva/104226/#Win/socks_short.fmdl`, 1 304 v/682 tri, y .05..0.49):
+    15 912 v / 27 300 tri, PASS.
+  `socks_noguard.fmdl` tambien convierte (misma altura que middle, 1 406 v).
 - **Accesorios** (archivos por defecto de `common_package.fpk`):
   `spats.fmdl` (polaina), `taping.fmdl` (vendas en los pies),
   `wristtaping_l/r.fmdl` (vendas en las munecas), `glove_pl_short_l/r.fmdl`
