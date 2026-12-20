@@ -1477,9 +1477,11 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `tmp/pes2020_dp5/{ronaldinho,maldini,forlan}_mod/<id>_vistas.png` (Ronaldinho con
   coleta y cara limpia, Maldini pelo corto, Forlan pelo claro de 2009).
   - Ronaldinho G. (CPK `134845` -> PES 6 `1044`): 5 149 v / 7 975 tri, 11 591 168 B,
-    SHA-256 `54b525ec...`; instalado en `assets/heads/1044.p6m`. Pendiente: sus dientes
-    usan `oral_bsm.ftex` comun de PES 2021 (dt00); para los de PES 2020 hace falta el
-    `dt00_x64.cpk` base de PES 2020 (el Data Pack 5.00 no trae textura oral).
+    SHA-256 `54b525ec...`; instalado en `assets/heads/1044.p6m`. Incluye su `oral.fmdl`
+    oficial y `oral_bsm.ftex` comun de `dt00_x64.cpk` (PES 2021; Ronaldinho tambien
+    estaba en PES 2021; el `dt00_x64.cpk` aportado es identico, SHA-256 `8028fcf8...`).
+    El Data Pack 5.00 no trae textura oral propia. En el juego la dentadura superior se
+    ve mas grande y el efecto de sobremordida no queda tan exagerado como en la previa.
   - P. Maldini (CPK `134843` -> PES 6 `2545`): 5 727 v / 8 728 tri, 11 627 520 B,
     SHA-256 `1af33965...`; instalado en `assets/heads/2545.p6m`.
   - D. Forlan (CPK `3497` -> PES 6 `1183`): 13 117 v / 21 429 tri, 12 132 720 B,
