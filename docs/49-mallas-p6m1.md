@@ -1471,16 +1471,19 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   91 CB); D. Forlan `3497` (01.03.2009, Atletico-Barcelona La Liga, 2008-09, 29 anos,
   90 CF). Los tres tienen carpeta `face/real/<id>` en el CPK (Forlan no es 134xxx).
 - **Ronaldinho, Maldini y Forlan extraidos e instalados (19/12/2026):** conversion con
-  `pes2021_a_cara.py` y `--ojos-color` explicito (`01_brown` Ronaldinho/Forlan,
-  `00_darkbrown` Maldini); los tres `p6m validate --profile full` PASS y previas en
+  `pes2021_a_cara.py` y `--ojos-color` explicito (corregido: Ronaldinho `01_brown`,
+  Maldini `09_green` ojos verdes, Forlan `07_blue` ojos azules; antes se habian puesto
+  marrones por error); los tres `p6m validate --profile full` PASS y previas en
   `tmp/pes2020_dp5/{ronaldinho,maldini,forlan}_mod/<id>_vistas.png` (Ronaldinho con
   coleta y cara limpia, Maldini pelo corto, Forlan pelo claro de 2009).
   - Ronaldinho G. (CPK `134845` -> PES 6 `1044`): 5 149 v / 7 975 tri, 11 591 168 B,
-    SHA-256 `54b525ec...`; instalado en `assets/heads/1044.p6m`.
+    SHA-256 `54b525ec...`; instalado en `assets/heads/1044.p6m`. Pendiente: sus dientes
+    usan `oral_bsm.ftex` comun de PES 2021 (dt00); para los de PES 2020 hace falta el
+    `dt00_x64.cpk` base de PES 2020 (el Data Pack 5.00 no trae textura oral).
   - P. Maldini (CPK `134843` -> PES 6 `2545`): 5 727 v / 8 728 tri, 11 627 520 B,
-    SHA-256 `1f85d2e5...`; instalado en `assets/heads/2545.p6m`.
+    SHA-256 `1af33965...`; instalado en `assets/heads/2545.p6m`.
   - D. Forlan (CPK `3497` -> PES 6 `1183`): 13 117 v / 21 429 tri, 12 132 720 B,
-    SHA-256 `9b7a46cb...`; instalado en `assets/heads/1183.p6m`.
+    SHA-256 `d8673c64...`; instalado en `assets/heads/1183.p6m`.
 - **Diferencia solo PES 2020 en el convertidor:** `fmdl_cabeza.py --pes2020` omite
   `fox_head_shell_mat` y `fox_hair_decal_mat` (capa de cara/mechones del pelo PES 2020);
   `pes2021_a_p6m.py` lo activa solo si el FTEX de piel es BC7 troceado
