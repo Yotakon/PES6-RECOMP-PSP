@@ -1456,11 +1456,14 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   de Maradona joven con afro, sin mechones negros sobre mejillas/boca). Archivos de
   trabajo en `tmp/pes2020_dp5/`. Instalado para Malgani (ID 1436 de PES 6, segun
   `playerlist.txt`) como `assets/heads/1436.p6m` en `/storage/emulated/0/PES6Recomp/`.
-  Regenerado luego con el dt00 base de PES 2020 (`/storage/emulated/0/dt00_x64.cpk`,
-  403 MB / 990 entradas; `eye_new.fmdl` PES 2020 SHA-256 `5fbf0350...` frente a
-  `bce9ec5d...` de PES 2021; `mouth.fmdl`, `oral_bsm.ftex`, `cm_eyes0_def_bsm.ftex` y
-  `eye_color_sub_*` identicos): 5 377 v / 7 514 tri / 11 597 616 B, SHA-256
-  `acf78d3e...`, `validate --profile full` PASS; instalado como `1436.p6m`.
+  Regenerado luego con el dt00 base de PES 2021 de la raiz
+  (`/storage/emulated/0/dt00_x64.cpk`, 421 935 528 B / 989 entradas, SHA-256
+  `f3716827...`, identico al que trae `Post-Processing_Editor_v1.0_FL27.rar`; su
+  `eye_new.fmdl` SHA-256 `5fbf0350...` frente a `bce9ec5d...` del dt00 adjunto de
+  134 MB / 556 entradas SHA-256 `8028fcf8...`; `mouth.fmdl`, `oral_bsm.ftex`,
+  `cm_eyes0_def_bsm.ftex` y `eye_color_sub_*` identicos): 5 377 v / 7 514 tri /
+  11 597 616 B, SHA-256 `acf78d3e...`, `validate --profile full` PASS; instalado como
+  `1436.p6m`.
 - **Otros Iconic Moment con cara en el CPK (27 ademas de 134860):** 134450 P. Vieira,
   134451 P. Nedved, 134452 O. Kahn, 134453 R. Carlos, 134454 Cafu, 134464 A. Del Piero,
   134571 Fernando Torres, 134837 S. Ono, 134838 J. Inamoto, 134840 Park Ji-sung,
@@ -1483,13 +1486,16 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   - Ronaldinho G. (CPK `134845` -> PES 6 `1044`): 5 149 v / 7 975 tri, 11 591 168 B,
     SHA-256 `d52b17af...` (regenerado con `eye_new.fmdl` de PES 2020); instalado en
     `assets/heads/1044.p6m`. Incluye su `oral.fmdl` oficial y `oral_bsm.ftex` comun
-    (identico en PES 2020 y PES 2021). El `dt00_x64.cpk` adjunto (134 MB,
-    SHA-256 `8028fcf8...`) era el de PES 2021; el bueno de PES 2020 esta en la raiz
-    `/storage/emulated/0/dt00_x64.cpk` (403 MB, 990 entradas, entradas
-    `common_package.fpk` comprimidas CRILAYLA): se anadio soporte CRILAYLA a
-    `pes2021_cpk.py` y `pes2021_a_cara.py`, y con el se regeneraron las 4 caras
-    PES 2020. Solo cambia `eye_new.fmdl`; `mouth.fmdl`, `oral_bsm.ftex`, `cm_eyes0_*`
-    y `eye_color_sub_*` son identicos. El Data Pack 5.00 no trae textura oral propia.
+    (identico en ambos dt00). El `dt00_x64.cpk` de la raiz
+    `/storage/emulated/0/dt00_x64.cpk` (421 935 528 B, 989 entradas, SHA-256
+    `f3716827...`) es el de PES 2021 que viene dentro de
+    `Post-Processing_Editor_v1.0_FL27.rar` (ese rar solo trae ese dt00 y el modulo Lua
+    de postprocesado: grano/dureza/color; no trae caras ni dientes). El dt00 adjunto de
+    134 MB (556 entradas, SHA-256 `8028fcf8...`) es el de PES 2020 y no trae caras de
+    jugador. Se anadio soporte CRILAYLA a `pes2021_cpk.py`/`pes2021_a_cara.py` y se
+    regeneraron las 4 caras PES 2020 con el dt00 de PES 2021; solo cambia
+    `eye_new.fmdl`, mientras `mouth.fmdl`, `oral_bsm.ftex`, `cm_eyes0_*` y
+    `eye_color_sub_*` son identicos. El Data Pack 5.00 no trae textura oral propia.
     Verificacion exacta del modelo (sin heuristica): `face.fpk` solo contiene
     `face_diff.bin`, `face_high.fmdl`, `hair_high.fmdl` y `oral.fmdl`; `face_high`
     (7 mallas: piel/eyeline/collar_ao/occlusion/pestanas) y `hair_high` (4 mallas:
