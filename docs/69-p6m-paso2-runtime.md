@@ -1216,18 +1216,3 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   37.84, pestañas 134/104 atest 32): enlazados por id y `pes6_mesh_for_player()` devuelve la
   cabeza completa. Requiere APK nueva para usar `assets/heads`; mover los archivos existentes de
   `assets/faces/` a `assets/heads/` (los de `assets/hair/`, `mouth/`, etc. ya van dentro del pack).
-
-### Caras P6M sin sobre-sombreado: `MATL.flags` bit0 = unlit (19/12/2026)
-
-- **Causa:** la previa y el juego iluminaban la piel PES 2021 con las normales de la malla 2021
-  (mas laterales que la cara propia PSP) ademas del sombreado ya pintado en `face_bsm_alp`; el
-  resultado era una cara mas oscura y sombreada que la original de la PSP (Henry).
-- **Runtime:** `runtime/common/mesh.h|c` leen `MATL.flags` bit0 en `pes6_mesh.unlit` (tanto en
-  `fill_from_p6m` como en `fill_pieza_pack`); `faces.c` pasa `m->unlit`/`m->hair->unlit`/piezas a
-  `pes6_ge_mesh.unlit` y `ge.c` ya aplica `sh.lit=0`, `sh.ambient=0xFFFFFFFF`. El visor
-  `p6m_view.c` usa `l=1.0` si el material tiene el bit. Formato en `docs/P6M_FORMAT.md`.
-- **Assets/conversores:** `p6m_a_runtime.py` marca `cara`; `pc_face.py` marca `cara`; `pcface.c`
-  marca la cara y no el pelo. Regenerados `tmp/heads_new/1475.p6m` y `3915.p6m` (`cara=1`,
-  `pelo=0`, `p6m validate --profile full` PASS) y `tmp/head_adebayor.p6m` (490 v / 626 tri PASS);
-  host: `cara_unlit=1 pelo_unlit=0`. Sustituir los `assets/heads/*.p6m` instalados; requiere APK
-  nueva para que el runtime lea el flag.

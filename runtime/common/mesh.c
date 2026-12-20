@@ -107,7 +107,6 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
     if (mat_tex < pm->nmats) {
         m->atest_ref = (int)pm->mats[mat_tex].atest_ref;
         m->blend = (int)pm->mats[mat_tex].blend;
-        m->unlit = (pm->mats[mat_tex].flags & 1u) != 0;
     }
     if (ti >= 0 && (uint32_t)ti < pm->ntex && pm->tex[ti].data && pm->tex[ti].w > 0 && pm->tex[ti].h > 0) {
         const p6m_tex *t = &pm->tex[ti];
@@ -294,7 +293,6 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
     m->nv = nv; m->nt = nidx / 3u;
     m->atest_ref = (int)pm->mats[mat_sel].atest_ref;
     m->blend = (int)pm->mats[mat_sel].blend;
-    m->unlit = (pm->mats[mat_sel].flags & 1u) != 0;
     carga_textura_p6m(pm, pm->mats[mat_sel].tex, m);
     if (pm->nmorph && pm->morph) {
         m->morph = calloc((size_t)PES6_MORPHS * nv * 3, sizeof(float));
