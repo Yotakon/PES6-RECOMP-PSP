@@ -2072,3 +2072,17 @@ en español y entendible para quien juega.
   `tmp/test_norm/1475.p6m` 6 924 v/9 917 tri y `3915.p6m` 6 467/10 419,
   `p6m validate --profile full` PASS 0 avisos; host OK; `fmdl_pelo.py` PASS con normales
   autoradas. Regenerar `assets/heads/*.p6m`; sin cambios de luces GE. Docs 49/69.
+
+- **Cuerpos P6M de PES 6 PC (20/12/2026):** los kits GDB de `mods/uni` son de PC y no
+  casan con el UV del cuerpo PS2/PSP. Nuevo `tools/ps2/bodies_p6m_pc.py` (con `--help`) lee
+  las entradas `996..1144` de `0_text.afs` de PES 6 PC (LOD 0, magia `20050420`), escribe
+  P6M FULL con geometria/UV/pesos/normales/grupos PC, traduce las puertas de visibilidad PC
+  a categorias PS2/PSP (`GATE_TO_CAT`, medidas emparejando los 149 PC con los 149 PS2) y
+  copia los 19 huesos `t1_00..t1_18` de una plantilla P6M (los padres PC coinciden).
+  Normales PC: vector float sin normalizar (~8), cero -> `(0,0,1)` como `vif_to_p6m`;
+  posicion `(x,y,-z)`, normal `(-nx,-ny,+nz)/|n|`, winding P6M invertido. Datos reales:
+  149/149 convertidos desde `/storage/emulated/0/PES6 PC/dat/0_text.afs`; `p6mbody_test`
+  **PASS 149/149** (error max 1.5e-5); `body0996` PC = 3614 v / 3700 tri / 75 secciones /
+  19 huesos / 223 440 B. Copiados los 149 P6M PC a
+  `/storage/emulated/0/PES6Recomp/assets/bodies/` (33 MB, sustituyen a los PS2). Doc
+  `docs/83-cuerpos-p6m-pc.md`. Pendiente: prueba visual en partido.
