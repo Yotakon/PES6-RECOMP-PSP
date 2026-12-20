@@ -133,6 +133,62 @@ igual que `dsk_hem_ba/f/o_*` y `dsk_hem_l/r`. Corregido en `DSK_SIDE`.
   camara por defecto queda lejos; usar `--dist 1.1` para ver el cuerpo
   completo, p. ej. `tmp/pes2021_body/default_body_front_close.png`).
 
+## Variantes de camisa y accesorios
+
+- **Con cuello** (por defecto): `shirt_out.fmdl` incluye la malla `uni_collar`
+  (492 v / 276 tri). **Sin cuello**: `--sin-cuello` omite exactamente
+  `uni_collar`; generado `tmp/pes2021_body/default_body_sin_cuello.p6m`
+  (15 556 v / 26 976 tri, `p6m validate` PASS).
+- **Accesorios** (archivos por defecto de `common_package.fpk`):
+  `spats.fmdl` (polaina), `taping.fmdl` (vendas en los pies),
+  `wristtaping_l/r.fmdl` (vendas en las munecas), `glove_pl_short_l/r.fmdl`
+  (guantes; existe tambien `glove_pl_long_l/r.fmdl` con puno largo).
+  Generado `tmp/pes2021_body/default_body_accesorios.p6m`
+  (15 piezas, 21 250 v / 35 934 tri, `p6m validate` PASS).
+  En los CPK disponibles no hay una malla de guante de portero distinta:
+  `GloveList.bin`/`Glove.bin` no referencian otro FMDL y en
+  `common_package.fpk` solo estan `glove_pl_short/long` y
+  `arm_glove`/`inner_glove` (mangas/brazos, no mano de portero).
+
+## Cara de Ronaldinho sobre el cuerpo
+
+```bash
+C=~/.cache/pes6-recomp/pes2021_comun/2012ea3260675f80
+M=/data/data/com.termux/files/usr/tmp/opencode/pes20src/mod_134845
+python3 tools/cara/pes2021_a_p6m.py "$M" tmp/pes2021_body/ronaldinho_body.p6m \
+  --cuerpo tmp/pes2021_body/default_body.p6m \
+  --face-diff "$M/fpk/face_diff.bin" \
+  --ojos-fmdl "$C/eye_new.fmdl" --ojos-ftex "$C/cm_eyes0_def_bsm.ftex" \
+  --ojos-color-ftex "$C/eye_color_sub_01_brown.ftex" \
+  --oral-fmdl "$M/fpk/oral.fmdl" --oral-ftex "$C/oral_bsm.ftex" \
+  --pestanas-ftex "$C/face_eyelash_alp.ftex" --piel-tono 1
+```
+
+Resultado: `tmp/pes2021_body/ronaldinho_body.p6m` (21 322 v / 35 793 tri /
+20 secciones, 6 texturas, `p6m validate` PASS con 12 triangulos degenerados
+heredados de la cara; previa `ronaldinho_body_front.png`). Se eligio
+`--piel-tono 1` (trigueno) como el preset oficial usado antes para 1044.
+`fmdl_cabeza.py` conserva la normal autorada exacta cuando la normal
+geometrica de un vertice recolculado es cero (triangulos degenerados), en vez
+de escribir un vector nulo o inventado.
+
+## Hombros y ajustes por jugador
+
+- **Hombros bajos:** la plantilla PES 6 PC tiene el pivote de hombro
+  (`t1_09/10`, y=602.72) 40.0 u por debajo del cuello (`t1_11`, y=642.72);
+  PES 2021 tiene 0.0651 m (27.3 u a s0=419.5) entre `sk_upperarm` (1.4671) y
+  `sk_neck` (1.5321). El retarget exacto lleva cada hueso a su pivote PES 6,
+  por eso la linea de hombro queda mas baja que en PES 2021; no se corrige a
+  mano porque seria inventar otra escala/pose.
+- **Ajustes por jugador (grosor de pierna, cintura, etc.):** no estan en los
+  FMDL (geometria/pesos) ni en `body.skl`; son datos de la base de apariencia
+  de PES 2021 y el juego los aplica al esqueleto/malla en runtime. Los CPK
+  descargados (`dt00_x64*.cpk`, `4cc_04_fpc*.cpk`) solo traen el cuerpo
+  comun y `GloveList/BootsList`; no traen la tabla de apariencia por jugador.
+  Ahora mismo el conversor usa solo el cuerpo comun por defecto; para leer
+  grosor de pierna/cintura habria que incorporar esa base y la regla exacta
+  con la que PES 2021 escala huesos/vertices (no se inventa).
+
 ## Hueco de hombro/axila (sleeves)
 
 El torso `shirt_out.fmdl` de `4cc_04_fpc.cpk` es solo torso + cuello

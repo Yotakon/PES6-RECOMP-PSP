@@ -1131,9 +1131,15 @@ def main():
         recalc[np.unique(J64[inc].ravel())] = True
         if recalc.any():
             Ng = normales(np.asarray(Q, float), J64)
-            Nty = np.asarray(Nty, float).copy()
-            Nty[recalc] = Ng[recalc]
-            N_piezas[nombre] = Nty
+            # En triangulos degenerados (area 0, p.ej. pestañas/pliegues) la normal
+            # geometrica es cero: se conserva la normal autorada exacta de esos
+            # vertices en vez de sustituirla por un vector nulo.
+            ok = np.linalg.norm(Ng, axis=1) > 1e-12
+            sel = recalc & ok
+            if sel.any():
+                Nty = np.asarray(Nty, float).copy()
+                Nty[sel] = Ng[sel]
+                N_piezas[nombre] = Nty
 
     # Labio interno oculto del cuello: prolonga el borde del corte hacia dentro y hacia
     # abajo, por detras de la piel del cuello PS2. En reposo no se ve ni altera la

@@ -374,6 +374,8 @@ def process_fmdl(path, skl_names, skl_map, T, B, args):
     nsel = 0
     for k, (P, U, I, mat, N) in enumerate(meshes):
         mname = mats[mat] if mat < len(mats) else "mat%d" % mat
+        if args.sin_cuello and mname == "uni_collar":
+            continue
         if args.skip_material and any(mname.startswith(x) for x in args.skip_material):
             continue
         if args.skip_material_exact and mname in args.skip_material_exact:
@@ -464,6 +466,8 @@ def main(argv=None):
     ap.add_argument("-o", "--salida", default="tmp/body_pes2021_default.p6m")
     ap.add_argument("--node", type=lambda s: int(s, 0), default=0x65)
     ap.add_argument("--cat", type=lambda s: int(s, 0), default=0)
+    ap.add_argument("--sin-cuello", action="store_true",
+                    help="camisa sin cuello: omite la malla/material uni_collar")
     ap.add_argument("--skip-material", action="append", default=[])
     ap.add_argument("--skip-material-exact", action="append", default=[],
                     help="omite mallas cuyo material sea exactamente este nombre")
