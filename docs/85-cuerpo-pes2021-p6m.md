@@ -315,6 +315,90 @@ Verificado: `body_anime_file6.mtar` tiene 439 clips (426 con nombre);
 prueba. El `idle` base esta en `body_anime_file5.mtar` (`idle`, hash
 1536971937, clip de 5040 B).
 
+## Reimplementacion de la conversion teniendo en cuenta las animaciones (20/12/2026)
+
+### Rig real PES 2021: ask T-pose, render ask y bind A-pose
+
+- `body_anim_skel.ask`: 20 huesos (`sk_root_hip` + `dsk_hip`, piernas, columna,
+  brazos), **reposo T-pose** con rotaciones locales identidad y traslaciones
+  `pos` en coordenadas de mundo/padre (sin giro). Los canales `.gani` (JSON de
+  `pes-gani`) son rotaciones locales **sobre este ask**: la pose mundial sale de
+  componer `pos` + cuats locales en el orden del ask. Leer la pose usando las
+  rotaciones locales de `body.skl` (A-pose, ejes de hueso) da brazos cruzados.
+- `body_render_skel.ask`: los `rot` de cada registro son la **orientacion global
+  T-pose** `B_T` del hueso (no local); `pos` son los offsets locales de la
+  malla; su FK global coincide con `body_anim_skel` en T-pose salvo el origen y
+  0.1306 u (colocacion de raiz). `body.skl` es el bind **A-pose** de la malla
+  FMDL: mismos offsets locales, orientaciones globales `B_A` giradas en
+  muslo (~7 grados) y brazo (~45 grados).
+- El motor lleva la malla A-pose a la pose animada con
+  `S_j = [D_j * B_T_j | t_anim_j] * inv(W_A_j)`, donde `D_j` es la rotacion
+  mundial de la animacion relativa a T-pose.
+
+### Retarget exacto a la malla ya convertida a P6
+
+`bodies_p6m_pes2021.py` aplica a la malla A-pose el retarget por hueso
+`F_j = R_j * B` (`B = diag(1,1,-1)`, `R_j` giro minimo de la direccion del
+hueso A-pose a su pivote P6). Eso equivale a convertir la malla T-pose de PES
+2021 con `Q_j = F_j * (B_T_j * B_A_j^T)^T = R_j * B * B_A_j * B_T_j^T`
+(ortogonal, det -1 por la reflexion; conjuga rotaciones a rotaciones propias).
+La animacion sobre el P6M se obtiene con:
+
+```
+K_j = Q_j * D_j * Q_j^T
+M6_j = [K_j * W6_j_R | W6_j_t]
+q_j = rot(inv(M6_padre) * M6_j)      (path=1, huesos t1_00..t1_18)
+```
+
+En `D_j = I` la malla queda exactamente en el reposo P6 (`K_j = I`). La raiz
+(`path=0`, t1_00) traslada el pivote `sk_belly` con la parte lineal exacta de
+`T_0` (reflejo, escala axial/transversal y `R_0`).
+
+### Herramienta `tools/ps2/pes2021_anim_to_p6m.py`
+
+```bash
+C=tmp/pes2021_body/dt13/common/anime/FoxAnim/Body/CharacterAssets
+B=tmp/pes2021_body/dt13/common/anime/FoxAnim/Body
+# exportar un clip con pes-gani (ej. feint arcoiris de file2)
+python3 tmp/pes2021_body/pes-gani/pes_gani/__main__.py export \
+  "$B/body_anime_file2.mtar" --name feint_rainbowflick_0_3_000_y0_ver20 \
+  --skeleton "$C/body_anim_skel.ask" --rig "$C/body_skel.frig" \
+  -o tmp/pes2021_body/anim_clips
+python3 tools/ps2/pes2021_anim_to_p6m.py \
+  tmp/pes2021_body/default_body.p6m \
+  tmp/pes2021_body/anim_clips/idle.json \
+  tmp/pes2021_body/default_body_idle.p6m \
+  --skl tmp/pes2021_body/default_common/body.skl \
+  --template /storage/emulated/0/PES6Recomp/assets/bodies/body0996.p6m \
+  --ask "$C/body_anim_skel.ask"
+tmp/p6m render tmp/pes2021_body/default_body_idle.p6m out.png \
+  --mode solid --view front --size 700x900 --dist 1.1 --anim 0 --time 0.0
+```
+
+Opciones: `--render-ask` (por defecto junto a `--ask`), `--name NOMBRE`
+(por defecto el del JSON). Valida que el P6M tenga `t1_00..t1_18` en orden y
+que el ask sea topologico; escribe `ANIM` con todos los fotogramas
+(`frames+1` claves @ 30 fps, 20 canales) y revalida con `p6m validate`.
+
+### Pruebas reales
+
+- `default_body_idle.p6m` (`idle` de `body_anime_file5.mtar`, 42 frames /
+  1.40 s, 20 canales): **1 125 952 B**, `p6m validate --profile full` **PASS**
+  (0 fallos, 0 avisos), 19 huesos / 1 animacion. Previa en 3 fotogramas
+  (`tmp/pes2021_body/idle_v3_grid.png`, render f0/f20/f40): postura natural
+  con brazos bajos y ligeramente al frente, tronco y piernas como el idle
+  original, sin pie desenganchado.
+- Otros clips exportados y convertidos, todos `p6m validate` **PASS**:
+  `idle_0_1_walk_000_relax` (77 frames), `dribblerun_2_0_f135_out_ver01`
+  (27 frames), `feint_rainbowflick_0_3_000_y0_ver20` (46 frames, el arcoiris),
+  `feint_scissorsin_0_3_000_out` (40 frames). Rejillas de 6 fotogramas en
+  `tmp/pes2021_body/grid_*.png`; deforman de forma coherente (sprint, cambios
+  de direccion, tijera y arcoiris) con la malla convertida.
+- Errores descartados durante la verificacion: usar `body.skl` como rest de los
+  canales cruza los brazos; usar solo `body_anim_skel` sin `body_render_skel`
+  descuelga botines/pies; ignorar la diferencia A/T y la escala explicita en la
+  raiz desplaza el cuerpo. La formula con `Q_j` y `T_0` los corrige sin ajustes.
+
 ## Bins de `PES2020PlayerEditorv1.7z` (descargas)
 
 Extraidos a `tmp/pes2021_body/pes2020editor/`. Los `.bin` de `Data/.../pesdb`
