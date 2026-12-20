@@ -1,5 +1,10 @@
 # 82 — Kits licenciados de PS2 en `assets/kits.p6pak` y modelo del kit en los cuerpos P6M (19/12/2026)
 
+> **20/12/2026:** el PAK vigente es solo de **PC** (docs/84, tipos 8/9/10: PNG de kit, guantes,
+> `config.txt`, numeros/fuentes/paletas/overlay). Las entradas `type=7 KIT` PS2 de este doc se
+> conservan solo como compatibilidad de lectura en `kits.c`; ya no se generan en CI ni se usan
+> con los cuerpos PC.
+
 ## Qué se ha encontrado en los datos reales
 
 - En `0_text.afs` de PES 6 PS2 los kits con licencia son entradas **K** en

@@ -1,4 +1,4 @@
-/* PES6PORT — host test of the kits module (kits.c, docs/45 and docs/82), outside the game.
+/* PES6PORT — host test of the kits module (kits.c, docs/45, docs/82 and docs/84), outside the game.
  *
  *   cc -O1 -o /tmp/kits_test tools/kits_test.c runtime/common/kits.c runtime/common/png.c \
  *      -Iruntime/common -Ithird_party/psprecomp/include -lz
@@ -14,14 +14,16 @@
  *   PES6_KITS_PAK     explicit kits.p6pak (otherwise <PES6_IO_ROOT>/assets/kits.p6pak)
  *   PES6_TEST_MODEL   KITINFO model byte to put in the fake team database before the bind;
  *                     the test checks that pes6_kits_bound_model() returns it
- *   PES6_TEST_GAME_KIT=1  accept that no mod/PS2 kit replaces the texture (px NULL): lets the
- *                     model link be tested for an unlicensed team that keeps the game's kit
+ *   PES6_TEST_GAME_KIT=1  accept that no mod/PAK kit replaces the texture (px NULL): lets the
+ *                     model link be tested for a team that keeps the game's kit
  *
  * It fakes the 24 MB of guest RAM the game would have, feeds the module the same read the game
  * makes of one kit entry of 0_text.afs, decodes the PSP palette as the GE CLUT and asks for the
  * 256x128 texture the GE would bind, plus the far copy and the keeper gloves. The palette of the
- * bound PSP kit is what lets kits.c identify (team, slot); with assets/kits.p6pak the licensed
- * kit comes from the PS2 PAK (HD 512x256 offered), and without it the bind is left to the game. */
+ * bound PSP kit is what lets kits.c identify (team, slot); with assets/kits.p6pak the kit comes
+ * from the PC PAK (types 8/9/10, HD offered) or the legacy PS2 PAK (type 7), and without it the
+ * bind is left to the game. The rebuilt 4-bit numbers/font sheets are captured from the virtual
+ * AFS and decoded to check their size and colours. */
 #include "kits.h"
 
 #include <psprecomp/cpu.h>
@@ -89,14 +91,47 @@ const uint32_t *pes6_ge_swap_base(void) {
 /* The runtime's side of the io hook (iofilemgr.c calls it for every disc read). */
 void psp_io_disc_read_notify(int64_t pos, size_t n);
 
-/* Not exercised here (numbers/font ES rebuild and kserv table): weak stubs for the link. */
-int pes6_kserv_toc_point(int entry, uint32_t lbn, uint32_t len) {
-    (void)entry; (void)lbn; (void)len;
+/* Las entradas de numeros/fuentes reconstruidas por kits.c se guardan aqui (como el AFS virtual
+ * del port) para poder comprobarlas sin el juego. */
+#define VSHEETS 4096
+#define VSHEET_MAX (16384u + 32u)
+typedef struct { int entry; uint8_t *data; uint32_t len; } vsheet;
+static vsheet g_vsh[VSHEETS];
+static int g_nvsh;
+
+int psp_io_disc_virtual(uint32_t lbn, const void *data, uint32_t len) {
+    if (lbn < 0x00E00000u || len > VSHEET_MAX || !data) return -1;
+    const int entry = 5606 + (int)((lbn - 0x00E00000u) / 8u);
+    for (int i = 0; i < g_nvsh; i++)
+        if (g_vsh[i].entry == entry) {
+            free(g_vsh[i].data);
+            g_vsh[i].data = malloc(len);
+            if (!g_vsh[i].data) return -1;
+            memcpy(g_vsh[i].data, data, len);
+            g_vsh[i].len = len;
+            return 0;
+        }
+    if (g_nvsh >= VSHEETS) return -1;
+    g_vsh[g_nvsh].data = malloc(len);
+    if (!g_vsh[g_nvsh].data) return -1;
+    memcpy(g_vsh[g_nvsh].data, data, len);
+    g_vsh[g_nvsh].len = len;
+    g_vsh[g_nvsh].entry = entry;
+    g_nvsh++;
     return 0;
 }
-int psp_io_disc_virtual(uint32_t lbn, const void *data, uint32_t len) {
-    (void)lbn; (void)data; (void)len;
-    return -1;
+int pes6_kserv_toc_point(int entry, uint32_t lbn, uint32_t len) {
+    (void)lbn;
+    if (!len) {                                      /* sheet_forget: vuelve la entrada del juego */
+        for (int i = 0; i < g_nvsh; i++)
+            if (g_vsh[i].entry == entry) {
+                free(g_vsh[i].data);
+                g_vsh[i] = g_vsh[--g_nvsh];
+                break;
+            }
+        return 0;
+    }
+    return 1;
 }
 
 /* The disc: the real 0_text.afs (or ISO + AFS offset). psp_io_disc_extent says where 0_text.afs
@@ -188,6 +223,62 @@ static void pam(const char *path, const uint32_t *px, int w, int h) {
     printf("wrote %s\n", path);
 }
 
+static uint32_t vle32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* Decodifica la entrada 4 bits reconstruida por kits.c (contenedor -> imagen 0) a RGBA 0xAABBGGRR.
+ * numbers (256x128) va con el swizzle 16x8 de la hoja de la PSP; font (256x64) es lineal. */
+static int vsh_decode(int entry, int *ow, int *oh, uint32_t **opx, uint32_t pal16[16]) {
+    const vsheet *v = NULL;
+    for (int i = 0; i < g_nvsh; i++)
+        if (g_vsh[i].entry == entry) { v = &g_vsh[i]; break; }
+    if (!v) return 0;
+    int ok = 0;
+    uint8_t *pack = NULL;
+    const uint32_t comp = vle32(v->data + 4), orig = vle32(v->data + 8);
+    if (comp > v->len - 32 || orig > (1u << 16)) return 0;
+    pack = malloc(orig);
+    if (!pack) return 0;
+    uLongf n = orig;
+    if (uncompress(pack, &n, v->data + 32, comp) != Z_OK || n != orig) goto done;
+    const uint32_t nimg = vle32(pack);
+    if (!nimg || nimg > 3 || 12 > orig) goto done;
+    const uint32_t off = vle32(pack + 8);
+    if (off + 64 > orig) goto done;
+    const uint8_t *im = pack + off;
+    const uint16_t bits = (uint16_t)(im[0x10] | im[0x11] << 8);
+    const uint16_t pal_at = (uint16_t)(im[0x12] | im[0x13] << 8);
+    const uint16_t w = (uint16_t)(im[0x14] | im[0x15] << 8);
+    const uint16_t h = (uint16_t)(im[0x16] | im[0x17] << 8);
+    if (im[0x19] != 4 || w != 256 || (h != 128 && h != 64) || off + pal_at + 64u > orig ||
+        off + bits + 128u * h > orig)
+        goto done;
+    const uint8_t *pal = im + pal_at;
+    uint32_t cols[16];
+    for (int k = 0; k < 16; k++) {
+        cols[k] = (uint32_t)pal[4 * k] | (uint32_t)pal[4 * k + 1] << 8 | (uint32_t)pal[4 * k + 2] << 16 |
+                  (uint32_t)pal[4 * k + 3] << 24;
+        if (pal16) pal16[k] = cols[k];
+    }
+    uint32_t *px = malloc((size_t)w * h * 4);
+    if (!px) goto done;
+    const int swz = h == 128;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < 128; x++) {
+            const uint32_t at = swz ? (uint32_t)((y / 8) * 8 + x / 16) * 128u + (y % 8) * 16u + x % 16
+                                    : (uint32_t)y * 128u + x;
+            const uint8_t b = im[bits + at];
+            px[y * 256 + 2 * x] = cols[b & 15];
+            px[y * 256 + 2 * x + 1] = cols[b >> 4];
+        }
+    *ow = w; *oh = h; *opx = px;
+    ok = 1;
+done:
+    free(pack);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc < 7) {
         fprintf(stderr, "usage: %s <0_text.afs> <afs_off> <afs_size> <mod dir> <team> <slot 0..3> [out.pam...]\n", argv[0]);
@@ -264,19 +355,45 @@ int main(int argc, char **argv) {
             printf("numbers reference: index %u colour %06x\n", ridx, rcol);
         for (int i = 0; i < 16; i++) g_clut[i] = rcol;
         const uint32_t *num = swap_fn(0, 256, 128, 0x09E00000u, &pes6_ge_swap_base);
-        printf("numbers: %s\n", num ? "ok" : "MISSING");
-        if (num && argc > 8) pam(argv[8], num, 256, 128);
+        int vw = 0, vh = 0;
+        uint32_t *vpx = NULL, vpal[16];
+        if (!num && vsh_decode(num_entry, &vw, &vh, &vpx, vpal)) {
+            printf("numbers: rebuilt %dx%d ok (palette[1]=%08x palette[15]=%08x)\n", vw, vh, vpal[1], vpal[15]);
+            if (argc > 8) pam(argv[8], vpx, vw, vh);
+        } else {
+            printf("numbers: %s\n", num ? "ok" : "MISSING");
+            if (num && argc > 8) pam(argv[8], num, 256, 128);
+        }
+        free(vpx);
+        vpx = NULL;
         g_clut[ridx & 15] = 0x0000FFu;               /* another palette: the shorts numbers */
         const uint32_t *sh = swap_fn(0, 256, 128, 0x09E10000u, &pes6_ge_swap_base);
-        printf("shorts numbers: %s\n", sh ? "ok" : "(none)");
+        printf("shorts numbers: %s\n", sh ? "ok" : (vsh_decode(num_entry, &vw, &vh, &vpx, vpal) ? "rebuilt ok" : "(none)"));
         if (sh && argc > 9) pam(argv[9], sh, 256, 128);
+        free(vpx);
     }
     if (afs_entry_offset(iso, afs_off, font_entry, &off, &len)) {
         psp_io_disc_read_notify(off, len);
         g_fmt = 4;
         const uint32_t *fo = swap_fn(0, 256, 64, 0x09E20000u, &pes6_ge_swap_base);
-        printf("font: %s\n", fo ? "ok" : "MISSING");
-        if (fo && argc > 10) pam(argv[10], fo, 256, 64);
+        int vw = 0, vh = 0;
+        uint32_t *vpx = NULL, vpal[16];
+        if (!fo && vsh_decode(font_entry, &vw, &vh, &vpx, vpal)) {
+            uint32_t best = 0;
+            int bn = 0;
+            for (int i = 0; i < vw * vh; i++) {
+                const uint32_t c = vpx[i];
+                if (!(c >> 24)) continue;
+                const int l = (int)((c & 0xFF) + ((c >> 8) & 0xFF) + ((c >> 16) & 0xFF));
+                if (l > bn) { bn = l; best = c; }
+            }
+            printf("font: rebuilt %dx%d ok (brightest fill colour %06x)\n", vw, vh, best & 0xFFFFFFu);
+            if (argc > 10) pam(argv[10], vpx, vw, vh);
+        } else {
+            printf("font: %s\n", fo ? "ok" : "MISSING");
+            if (fo && argc > 10) pam(argv[10], fo, 256, 64);
+        }
+        free(vpx);
     }
 
     /* the team database: KITPACKINFO of the team, 62 B a kit (gkHome, plHome, gkAway, plAway) */

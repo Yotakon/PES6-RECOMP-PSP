@@ -1,0 +1,280 @@
+# Equipos de PES 6 PSP (ULES00476): tabla 0x089AA89C (296 x 16 B, docs/21 §2c).
+# Generado por tools/pes6_team_table.py desde el EBOOT descifrado.
+# id  abrev  nombre
+  0  AUT   Austria
+  1  BEL   Belgium
+  2  BGR   Bulgaria
+  3  HRV   Croatia
+  4  CZE   Czech
+  5  DNK   Denmark
+  6  ENG   England
+  7  FIN   Finland
+  8  FRA   France
+  9  DEU   Germany
+ 10  GRC   Greece
+ 11  HUN   Hungary
+ 12  IRL   Ireland
+ 13  ITA   Italy
+ 14  LVA   Latvia
+ 15  NLD   Netherlands
+ 16  NIL   Northern Ireland
+ 17  NOR   Norway
+ 18  POL   Poland
+ 19  PRT   Portugal
+ 20  ROU   Romania
+ 21  RUS   Russia
+ 22  SCO   Scotland
+ 23  SCG   Serbia and Montenegro
+ 24  SVK   Slovakia
+ 25  SVN   Slovenia
+ 26  ESP   Spain
+ 27  SWE   Sweden
+ 28  CHE   Switzerland
+ 29  TUR   Turkey
+ 30  UKR   Ukraine
+ 31  WAL   Wales
+ 32  AGO   Angola
+ 33  CMR   Cameroon
+ 34  CIV   Cote d'Ivoire
+ 35  GHA   Ghana
+ 36  NGA   Nigeria
+ 37  ZAF   South Africa
+ 38  TGO   Togo
+ 39  TUN   Tunisia
+ 40  CRI   Costa Rica
+ 41  MEX   Mexico
+ 42  TTO   Trinidad and Tobago
+ 43  USA   United States
+ 44  ARG   Argentina
+ 45  BRA   Brazil
+ 46  CHL   Chile
+ 47  COL   Colombia
+ 48  ECU   Ecuador
+ 49  PRY   Paraguay
+ 50  PER   Peru
+ 51  URY   Uruguay
+ 52  IRN   Iran
+ 53  JPN   Japan
+ 54  SAU   Saudi Arabia
+ 55  KOR   South Korea
+ 56  AUS   Australia
+ 57  CEN   Classic England
+ 58  CFR   Classic France
+ 59  CGE   Classic Germany
+ 60  CIT   Classic Italy
+ 61  CNL   Classic Netherlands
+ 62  CAR   Classic Argentina
+ 63  CBR   Classic Brazil
+ 64  ASN   Arsenal
+ 65  WMV   West Midlands Village
+ 66  LAC   Lancashire
+ 67  MID   Middlebrook
+ 68  SLR   South East London Reds
+ 69  LDN   London FC
+ 70  MSB   Merseyside Blue
+ 71  WLW   West London White
+ 72  MSR   Merseyside Red
+ 73  MAB   Man Blue
+ 74  MCU   Manchester United
+ 75  TSI   Teesside
+ 76  TYS   Tyneside
+ 77  PMP   Pompy
+ 78  BSB   Berkshire Blues
+ 79  SYK   South Yorkshire
+ 80  NEL   North East London
+ 81  HFS   Hertfordshire
+ 82  ELD   East London
+ 83  LAT   Lancashire Athletic
+ 84  AUX   AJ Auxerre
+ 85  BOR   Girondins de Bordeaux
+ 86  MUC   Le Mans UC 72
+ 87  RCL   RC Lens
+ 88  LIL   Lille OSC
+ 89  LOR   FC Lorient
+ 90  OL    Olympique Lyonnais
+ 91  OM    Olympique de Marseille
+ 92  ASM   AS Monaco
+ 93  NAL   AS Nancy-Lorraine
+ 94  NAN   FC Nantes-Atlantique
+ 95  NIC   OGC Nice
+ 96  PSG   Paris Saint-Germain
+ 97  SRF   Stade Rennais FC
+ 98  STE   AS Saint-Ãtienne
+ 99  SED   CS Sedan
+100  SOC   FC Sochaux
+101  TFC   Toulouse FC
+102  TRO   ES Troyes AC
+103  VAN   Valenciennes FC
+104  ASC   Ascoli
+105  ATA   Atalanta
+106  CAG   Cagliari
+107  CAT   Catania
+108  CHI   Chievo Verona
+109  EMP   Empoli
+110  FIO   Fiorentina
+111  INT   Inter
+112  LAZ   Lazio
+113  LIV   Livorno
+114  MES   Messina
+115  ACM   A.C. Milan
+116  PAL   Palermo
+117  PAR   Parma
+118  REG   Reggina
+119  ASR   A.S. Roma
+120  SAM   Sampdoria
+121  SIE   Siena
+122  TOR   Torino
+123  UDI   Udinese
+124  ADO   ADO Den Haag
+125  AJA   Ajax
+126  AZ    AZ
+127  EXC   SBV Excelsior
+128  FEY   Feyenoord
+129  GRO   FC Groningen
+130  HEE   SC Heerenveen
+131  HER   Heracles Almelo
+132  NAC   NAC Breda
+133  NEC   N.E.C. Nijmegen
+134  PSV   PSV Eindhoven
+135  RKC   RKC Waalwijk
+136  RJC   Roda JC
+137  SPA   Sparta Rotterdam
+138  TWE   FC Twente
+139  UTR   FC Utrecht
+140  VIT   Vitesse
+141  WIL   Willem II
+142  ATH   Athletic Club
+143  BAR   F.C. Barcelona
+144  BET   R. Betis
+145  CLT   R.C. Celta
+146  DEP   R.C. Deportivo la CoruÃ±a
+147  CSP   R.C.D. Espanyol
+148  GET   Getafe C.F.
+149  GNS   C. Gimnastic
+150  RHV   R.C. Recreativo de Huelva
+151  LEV   Levante U.D.
+152  ATL   C. AtlÃ©tico Madrid
+153  RMA   R. Madrid
+154  MAL   R.C.D. Mallorca
+155  OSA   C.A. Osasuna
+156  RAC   R. Racing C.
+157  RSO   R. Sociedad
+158  SEV   Sevilla F.C.
+159  VAL   Valencia C.F.
+160  VIL   Villarreal C.F.
+161  ZAR   R. Zaragoza
+162  BRU   Bruxelles
+163  FCB   FC Belgium
+164  ACZ   AC Czech
+165  KNH   F.C. Copenhagen
+166  BMH   Bayern MÃ¼nchen
+167  OLP   Olympiacos Piraeus
+168  ATN   Athenakos FC
+169  JUV   Juventus
+170  RBG   Rosenborg BK
+171  BEF   Benfica
+172  POR   FC Porto
+173  LIS   Sporting Lisbon
+174  CTC   Celtic
+175  RAN   Rangers
+176  DJU   Djurgardens IF
+177  BOS   FC Bosphorus
+178  COS   Constanti
+179  GTS   Galatasaray
+180  KEV   Dynamo Kiev
+181  PTA   Patagonia
+182  PAM   Pampas
+183  CAP   Caopolo
+184  PES   PES United
+185  WEU   WE United
+186  ZZA   Team A
+187  ZZB   Team B
+188  ZZC   Team C
+189  ZZD   Team D
+190  ZZE   Team E
+191  ZZF   Team F
+192  ZZG   Team G
+193  ZZH   Team H
+194  ZZI   Team I
+195  ZZJ   Team J
+196  ZZK   Team K
+197  ZZL   Team L
+198  ZZM   Team M
+199  ZZN   Team N
+200  ZZO   Team O
+201  ZZP   Team P
+202  ZZQ   Team Q
+203  ZZR   Team R
+204  BIH   Bosnia and Herzegovina
+205  EST   Estonia
+206  ISR   Israel
+207  GTM   Guatemala
+208  HND   Honduras
+209  JAM   Jamaica
+210  PAN   Panama
+211  BOL   Bolivia
+212  VEN   Venezuela
+213  BHR   Bahrain
+214  CHN   China
+215  IRQ   Iraq
+216  JOR   Jordan
+217  KWT   Kuwait
+218  PRK   North Korea
+219  ARE   UAE
+220  UZB   Uzbekistan
+221  MLU   ML United
+222  MST   AC Maestore
+223  VTR   AS Victoire
+224  SPC   CA Especialista
+225  BRV   Bravona
+226  ARI   FC Aries
+227  TAU   FC Taurus
+228  GEM   AC Gemini
+229  CNC   AS Cancer
+230  LEO   AC Leo
+231  VRG   AS Virgo
+232  LIB   Libra FC
+233  SCP   Scorpio FC
+234  SGR   FC Sagittarius
+235  CPC   AS Capricorn
+236  AQR   AC Aquarius
+237  PSC   Pisces FC
+238  WEJ   WE Japan
+239  AIT   Italian All-Stars
+240  AEG   English All-Stars
+241  ANL   Dutch All-Stars
+242  ASP   Spanish All-Stars
+243  ADU   Germany All-Stars
+244  AFR   French All-Stars
+245  AAG   Argentinian All-Stars
+246  ABR   Brazilian All-Stars
+247  MHC   AS Mohican
+248  MGR   FC Magerio
+249  LGD   Longuedez
+250  BSD   Bosedez
+251  MCG   Maccingami FC
+252  WKM   Wakame'73
+253  WTZ   Waketenaze'91
+254  WOS   World Selection
+255  EUS   European Selection
+256  NAS   North American Selection
+257  SAS   South American Selection
+258  AOS   Asia Oceanian Selection
+259  AFS   African Selection
+260  MLY   Master League Youth Squad
+261  JGR   The Jaguars
+262  GOL   The Goliaths
+263  GLI   Gli Pelati
+264  APO   Aposenta
+265  CRR   Carrinho
+266  MEI   Meialua
+267  DIV   SS Divo
+268  CRQ   Craquenho
+269  PSS   Passers
+270  ATP   PES Athletic
+271  ATW   WE Athletic
+272  CNU   Canuch
+273  ROE   Rawore
+274  MLD   MasterLeague Default
+275  ML1   MasterLeague Hide1
+276  ML2   MasterLeague Hide2

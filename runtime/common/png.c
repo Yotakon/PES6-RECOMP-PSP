@@ -201,13 +201,19 @@ uint32_t *pes6_png_load_indexed(const char *path, int *ow, int *oh, uint8_t **in
     return r;
 }
 
-uint32_t *pes6_png_load_mem(const uint8_t *data, size_t len, int *ow, int *oh) {
+uint32_t *pes6_png_load_indexed_mem(const uint8_t *data, size_t len, int *ow, int *oh,
+                                    uint8_t **index, uint32_t palette[256]) {
+    if (index) *index = NULL;
     if (!data || !len) return NULL;
     FILE *f = fmemopen((void *)data, len, "rb");
     if (!f) return NULL;
-    uint32_t *r = png_load_fp(f, "mem", ow, oh, NULL, NULL);
+    uint32_t *r = png_load_fp(f, "mem", ow, oh, index, palette);
     fclose(f);
     return r;
+}
+
+uint32_t *pes6_png_load_mem(const uint8_t *data, size_t len, int *ow, int *oh) {
+    return pes6_png_load_indexed_mem(data, len, ow, oh, NULL, NULL);
 }
 
 static void be32w(uint8_t *p, uint32_t v) {

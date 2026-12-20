@@ -92,21 +92,23 @@ jobs:
           gh release download material-C --pattern ULES00476.iso --dir /tmp/iso -R Yotakon/PES-PSP --clobber
           mv /tmp/iso/ULES00476.iso fork/data/pes6.iso
 
-      - name: Modelos P6M nativos de estadio y cuerpos PS2
+      - name: Modelos P6M nativos de estadio y datos PC (cuerpos P6M y kits)
         env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
         run: |
           set -euo pipefail
-          mkdir -p /tmp/ps2 fork/data
+          mkdir -p /tmp/ps2 fork/data /tmp/pcdata
           gh release download Ps2 --pattern 0_text.afs --dir /tmp/ps2 -R Yotakon/PES-PSP --clobber
           python3 fork/tools/ps2/p6_import.py stadiums /tmp/ps2/0_text.afs fork/data/stadiums.p6pak --stadium 2 --variant 0 --variant 1 --variant 2
           python3 fork/tools/ps2/p6_import.py inspect fork/data/stadiums.p6pak | tail -3
           ls -l fork/data/stadiums.p6pak
-          python3 fork/tools/ps2/bodies_p6m.py /tmp/ps2/0_text.afs fork/data/bodies > /tmp/bodies.log
-          tail -3 /tmp/bodies.log
-          ls fork/data/bodies/body*.p6m | wc -l
-          python3 fork/tools/kits_ps2_pack.py build /tmp/ps2/0_text.afs fork/data/kits.p6pak
-          python3 fork/tools/kits_ps2_pack.py inspect fork/data/kits.p6pak | head -3
-          python3 fork/tools/kits_ps2_pack.py verify fork/data/kits.p6pak /tmp/ps2/0_text.afs | tail -1
+          # Solo UV de PC (docs/84): los 149 cuerpos P6M PC y kits.p6pak son assets de la release
+          # pc-data de este repo; no se generan desde el 0_text.afs PS2.
+          GH_TOKEN="${{ github.token }}" gh release download pc-data --pattern kits.p6pak --dir fork/data -R "$GITHUB_REPOSITORY" --clobber
+          GH_TOKEN="${{ github.token }}" gh release download pc-data --pattern bodies.tar.gz --dir /tmp/pcdata -R "$GITHUB_REPOSITORY" --clobber
+          rm -rf fork/data/bodies && mkdir -p fork/data/bodies
+          tar -xzf /tmp/pcdata/bodies.tar.gz -C fork/data/bodies
+          python3 fork/tools/kits_pc_pack.py inspect fork/data/kits.p6pak | head -4
+          test "$(ls fork/data/bodies/body*.p6m | wc -l)" = 149
           ls -l fork/data/kits.p6pak
 
       - name: Logos P6PAK (prueba)

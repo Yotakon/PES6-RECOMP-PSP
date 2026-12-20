@@ -6,15 +6,15 @@
 
 #include "png.h"
 
-/* Load <root>/assets/kits.p6pak (PS2 licensed kits, docs/82) and mods/<id>/uni (map.txt +
- * the kit folders), and take part in the texture binds. Call once, after the game version is
- * chosen (main.c). The PNG files of a mod override the PS2 kit of that team/slot. PES6_KITS=0
- * leaves everything as it is. */
+/* Load <root>/assets/kits.p6pak (PC kits: types 8/9/10, docs/84; legacy PS2 type 7, docs/82)
+ * and mods/<id>/uni (map.txt + the kit folders), and take part in the texture binds. Call once,
+ * after the game version is chosen (main.c). The PNG files of a mod override the PAK kit of that
+ * team/slot. PES6_KITS=0 leaves everything as it is. */
 void pes6_kits_init(const char *root, const char *mods_dir, const char *id);
 
-/* Modelo del kit (KITINFO +0x3C, o `model` de config.txt) de la textura que el GE acaba de
- * enlazar en `texaddr`; -1 si esa textura no es de un kit. p6mbody.c lo usa para elegir el
- * cuerpo P6M PS2 (body0996+model) y su mapa UV de PS2 (docs/81, docs/82). */
+/* Modelo del kit (KITINFO +0x3C, o `model` de config.txt del mod/PAK) de la textura que el GE
+ * acaba de enlazar en `texaddr`; -1 si esa textura no es de un kit. p6mbody.c lo usa para elegir
+ * el cuerpo P6M PC (body0996+model) y su mapa UV de PC (docs/81, docs/83, docs/84). */
 int pes6_kits_bound_model(uint32_t texaddr);
 
 /* The digit of the numbers entry just read: its palette index and colour (0 if there is none).

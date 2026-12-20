@@ -2090,3 +2090,27 @@ en español y entendible para quien juega.
   19 huesos / 223 440 B. Copiados los 149 P6M PC a
   `/storage/emulated/0/PES6Recomp/assets/bodies/` (33 MB, sustituyen a los PS2). Doc
   `docs/83-cuerpos-p6m-pc.md`. Pendiente: prueba visual en partido.
+
+- **Kits PC de todos los equipos del juego en `assets/kits.p6pak` (20/12/2026):** solo UV de
+  PC. La lista canonica es la tabla de equipos del EBOOT (`0x089AA89C`, 277 ids con kit
+  `0..276`), volcada por `tools/pes6_team_table.py` a `tools/data/pes6_teams.txt`; un
+  `GDB/uni/map.txt` **no** define los equipos del juego (se filtra contra esa tabla y se
+  informan los que falten). Nuevo `tools/kits_pc_pack.py` (`build`/`verify`/`inspect`/
+  `coverage`; `--gdb` repetible): PAK P6PAK v1 con tipos nuevos `8 KIT_PNG` (PNG exacto o
+  normalizado sin perdida desde PNG entrelazado/BMP: kit parte 0 y guantes `64x128` parte 2),
+  `9 KIT_CFG` (`config.txt` del kit) y `10 KIT_ASSET` (fuente, numeros, paletas
+  shirt/shorts, mascara, overlay). Con `GDB.zip` real: 221/277 equipos (todos los `0..203` y
+  extra `204..220`; 882 ranuras, 207/214 sin `gb`), 4720 entradas, 153 166 719 B, `verify`
+  PASS; faltan los 56 ids `221..276` (ML/All-Stars/selecciones/hidden: no hay kit PC en la
+  fuente, no se inventa). `kits.c` lee esos tipos (`pak_load_data`, `pak_part_image`,
+  `kit_cfg_load`/`kit_model`/`db_apply`/`numbers_load`/`font_image`/`num_palette_pak`/
+  `parts_load`), mantiene prioridad `mods/<id>/uni` > PAK PC > textura del juego, y conserva
+  el `type=7` PS2 legado solo como lectura. `png.c` anade `pes6_png_load_indexed_mem`.
+  **Letras grises de Arsenal corregidas:** la hoja de fuente original PSP/PS2 usa el indice
+  14 = gris 191 de relleno; el `font.png` PC de Arsenal tiene blanco 255 y ahora va en el PAK
+  (`KIT_ASSET` 0) -> `kits_test` reconstruye la hoja de fuente con relleno `ffffff`, y los
+  numeros con su PNG/paletas. `tools/kits_test.c` captura las hojas virtuales y las decodifica
+  (numeros 16x8 swizzle, fuente lineal). CI Emulador descarga `kits.p6pak` y `bodies.tar.gz`
+  (149 P6M PC) de la release `pc-data` (ya no genera cuerpos/kits PS2). Doc
+  `docs/84-kits-pc-p6pak.md`; docs/82 marcado como legado. Pendiente: probar en dispositivo
+  con APK nueva (la antigua no entiende los tipos 8/9/10).

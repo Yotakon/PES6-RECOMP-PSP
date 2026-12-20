@@ -18,6 +18,8 @@ uint32_t *pes6_png_load_mem(const uint8_t *data, size_t len, int *w, int *h);
 /* The same; for a palette PNG, *index is also its w*h palette indices (free() it) and `palette`
  * its 256 colours, else *index is NULL. */
 uint32_t *pes6_png_load_indexed(const char *path, int *w, int *h, uint8_t **index, uint32_t palette[256]);
+uint32_t *pes6_png_load_indexed_mem(const uint8_t *data, size_t len, int *ow, int *oh,
+                                    uint8_t **index, uint32_t palette[256]);
 
 /* Guarda una imagen RGBA (0xAABBGGRR por texel) como PNG de 8 bits sin entrelazar. 0 = bien. */
 int pes6_png_save(const char *path, const uint32_t *px, int w, int h);
