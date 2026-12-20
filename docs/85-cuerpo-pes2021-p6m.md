@@ -172,6 +172,38 @@ heredados de la cara; previa `ronaldinho_body_front.png`). Se eligio
 geometrica de un vertice recolculado es cero (triangulos degenerados), en vez
 de escribir un vector nulo o inventado.
 
+**Ajuste exacto cara-cuerpo PES 2021 (por que se veia piel sobre la camiseta):**
+el flujo PSP de `fmdl_cabeza.py` coloca la cara con `sxz=0.94`, `pitch=8`,
+`offset` calculado para el cuello de la plantilla PES 6, pero nuestro cuerpo
+PES 2021 usa el retarget exacto de `bodies_p6m_pes2021.py` (s0=419.515,
+`T[16]` con giro de -9.6832 grados sobre X). Con la pieza 0 completa esos
+parametros dejaban el pecho/neck PES 2021 fuera de la camiseta (parche de piel).
+Parametros exactos derivados de `T[16]` y de la formula de `a_cuerpo`:
+
+```bash
+python3 tools/cara/pes2021_a_p6m.py "$M" tmp/pes2021_body/ronaldinho_body_cuello_exacto.p6m \
+  --cuerpo tmp/pes2021_body/default_body.p6m --sin-corte --sin-auto-ajuste \
+  --escala-xz 0.9544328 --offset "1.8834,717.1798,2.6415" --pitch -9.6832 \
+  --face-diff "$M/fpk/face_diff.bin" \
+  --ojos-fmdl "$C/eye_new.fmdl" --ojos-ftex "$C/cm_eyes0_def_bsm.ftex" \
+  --ojos-color-ftex "$C/eye_color_sub_01_brown.ftex" \
+  --oral-fmdl "$M/fpk/oral.fmdl" --oral-ftex "$C/oral_bsm.ftex" \
+  --pestanas-ftex "$C/face_eyelash_alp.ftex" --piel-tono 1
+```
+
+Resultado: `tmp/pes2021_body/ronaldinho_body_cuello_exacto.p6m` (21 245 v /
+35 896 tri, 0 degenerados, `p6m validate` PASS 0 avisos; previa
+`ronaldinho_body_cuello_exacto_front.png`), con la piel del cuello/pecho ya
+dentro de la camiseta y el cuello asomando por la abertura.
+
+**Animacion de la camiseta PES 2021:** los FMDL de camisa/manga traen huesos
+dinamicos `dsk_*` (simulacion de tela) y no traen el clip de animacion; el
+FMDL solo contiene la pose de reposo. El conversor colapsa esos huesos al
+hueso primario (`DSK_SIDE`), asi que el resultado es estatico en reposo. El
+desajuste anterior era de colocacion cara-cuerpo (arriba), no de la animacion
+de tela; para reproducir la deformacion de tela haria falta el sistema de
+simulacion/clips de PES 2021, que no viene en los FMDL.
+
 **Ronaldinho con la pieza completa (cuello/pecho PES 2021, sin corte):** el
 mismo comando con `--sin-corte` (down 16, sxz 0.94, ox 1.0, oz 5.0) genera
 `tmp/pes2021_body/ronaldinho_body_cuello_completo.p6m`:
