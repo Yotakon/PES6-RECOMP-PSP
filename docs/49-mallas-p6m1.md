@@ -1504,7 +1504,10 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     componentes: 140 v `sk_head` (dentadura superior: 105+21+8) y 185 v `skf_jaw`
     (inferior/lengua: 103+47+17+16+8, uno mixto). `1044.p6m` conserva los 325 v /
     530 tri en `boca`; la expresion de la tarjeta no es una malla/accesorio del FPK,
-    por lo que no se deforma el modelo a mano. Comprobado que la conversion no altera
+    por lo que no se deforma el modelo a mano. En PES 2021 el editor interno tampoco
+    tiene un ajuste independiente de dentadura: el detalle va integrado en el modelo
+    facial (base de leyenda o mod de PC), sin parametro/accesorio extra que aplicar.
+    Comprobado que la conversion no altera
     la posicion relativa entre dentaduras: en el `oral.fmdl` origen la superior
     (`sk_head`, comp. 105 v) ya llega a z=0.16889 y la inferior (`skf_jaw`, comp. 103 v)
     a z=0.16490 (0.00399 de saliente); en `1044.p6m` los componentes son 105 v con
