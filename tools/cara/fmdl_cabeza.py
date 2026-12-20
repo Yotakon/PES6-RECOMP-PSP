@@ -1441,10 +1441,20 @@ def main():
         model = body
         if not a.sin_cuello and corte_curva is None and a.corte_y is None:
             # modo sin corte: la pieza 0 (cuello/pecho completo) sustituye a la del cuerpo PS2
-            # (nodo 0x65 cat 0). Con corte se conserva el cuello del cuerpo PS2.
+            # (nodo 0x65 cat 0 con material default de la plantilla). Con corte se conserva
+            # el cuello del cuerpo PS2. No tocar secciones 0x65/0 de cuerpos convertidos con
+            # otros materiales (p. ej. cuerpo PES 2021).
+            bm = model.get("materials", [])
+            def _es_cuello_plantilla(s):
+                if int(s.get("node", -1)) != 0x65 or int(s.get("cat", 0)) != 0:
+                    return False
+                mi = int(s.get("mat", 0))
+                if not (0 <= mi < len(bm)):
+                    return False
+                return str(bm[mi].get("name", "default")) == "default"
             secs_antes = len(model.get("sections", []))
             model["sections"] = [s for s in model.get("sections", [])
-                                 if not (int(s.get("node", -1)) == 0x65 and int(s.get("cat", 0)) == 0)]
+                                 if not _es_cuello_plantilla(s)]
             if len(model["sections"]) != secs_antes:
                 print("cuerpo: pieza de cuello/pecho PS2 (0x65 cat 0) sustituida por la de PES 2021")
         idx = [int(x) for x in model["indices"]]

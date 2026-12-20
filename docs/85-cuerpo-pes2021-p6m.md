@@ -172,6 +172,18 @@ heredados de la cara; previa `ronaldinho_body_front.png`). Se eligio
 geometrica de un vertice recolculado es cero (triangulos degenerados), en vez
 de escribir un vector nulo o inventado.
 
+**Ronaldinho con la pieza completa (cuello/pecho PES 2021, sin corte):** el
+mismo comando con `--sin-corte` (down 16, sxz 0.94, ox 1.0, oz 5.0) genera
+`tmp/pes2021_body/ronaldinho_body_cuello_completo.p6m`:
+**21 245 v / 35 896 tri / 20 secciones / 16 materiales / 6 texturas / 15
+morphs / 12 700 832 B**, bbox y 19.0..749.9; `p6m validate --profile full`
+**PASS (0 fallos, 0 avisos, 0 degenerados)**; previa
+`ronaldinho_body_cuello_completo_front.png`. La pieza 0 completa de PES 2021
+(368 tri, cuello+pecho) se conserva entera y el cuerpo convertido no pierde
+secciones: `fmdl_cabeza.py --sin-corte` solo elimina la seccion de cuello de
+la plantilla PS2 (`node 0x65, cat 0, material default`), no las secciones
+0x65/0 de nuestro cuerpo con materiales propios.
+
 ## Hombros y ajustes por jugador
 
 - **Hombros bajos:** la plantilla PES 6 PC tiene el pivote de hombro
