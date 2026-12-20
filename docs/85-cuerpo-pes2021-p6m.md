@@ -309,6 +309,26 @@ Verificado: `body_anime_file6.mtar` tiene 439 clips (426 con nombre);
 prueba. El `idle` base esta en `body_anime_file5.mtar` (`idle`, hash
 1536971937, clip de 5040 B).
 
+## Bins de `PES2020PlayerEditorv1.7z` (descargas)
+
+Extraidos a `tmp/pes2021_body/pes2020editor/`. Los `.bin` de `Data/.../pesdb`
+llevan cabecera de 16 B `ff 10 81 57 45 53 59 53` + `u32 comprimido` +
+`u32 original`, y desde `+0x10` un flujo **zlib**:
+
+- `Player.bin`: 1 265 677 B -> 5 954 832 B; nombres/atributos de jugadores.
+- `Boots.bin`: 951 B -> 11 248 B = 37 botas x 304 B (IDs de `Res/Boots.ini`
+  0051..7021).
+- `Glove.bin`: 481 B -> 2 652 B = 13 guantes x 204 B (IDs de `Res/Gloves.ini`
+  001..901).
+- `BootsList.bin` (dt33): 159 368 B; `GloveList.bin` (dt33): 3 776 B.
+- `PlayerAppearance.bin`: 1 207 200 B (sin cabecera zlib; formato pendiente).
+
+`Res/readme.txt` del editor solo documenta Player.bin: nombre, dorsal,
+nacionalidad, altura, peso, posiciones, stats, skills, estilos COM y motions;
+no menciona grosor de pierna/cintura. `BootsList/GloveList` de dt33 son las
+listas de modelos; los FMDL de guantes de portero siguen en
+`dt33_g4.cpk/Asset/model/character/glove/gNNN/#Win/glove.fpk`.
+
 ## Hombros y ajustes por jugador
 
 - **Hombros bajos:** la plantilla PES 6 PC tiene el pivote de hombro
