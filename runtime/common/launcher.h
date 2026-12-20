@@ -63,6 +63,7 @@ typedef struct {
     /* Conversion page (Data > Conversion): tipo, carpetas, trabajo y progreso. */
     char io_root[700];
     int conv_type, conv_sel;
+    int conv_skin_tone, conv_eye_color;   /* PES 2019/2020/2021: -1 original, 0..3 piel; 0..10 iris */
     char conv_in[700], conv_out[700];
     int conv_running, conv_done, conv_total, conv_failed;
     char conv_msg[200];

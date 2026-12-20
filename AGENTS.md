@@ -2126,3 +2126,20 @@ en español y entendible para quien juega.
   idénticos) y `pes2021_a_cara.py --piel-tono 1` con `mod_134845` (5 149 v/7 975 tri, 6 mat/
   6 tex/15 morphs, `p6m validate --profile full` PASS; solo cambia la textura de piel).
   Doc `docs/49-mallas-p6m1.md`. Sin cambios de runtime/APK.
+
+
+- **Conversor de caras PES 2019/2020/2021 en el menu (20/12/2026):** `Datos > Conversion`
+  incorpora el tipo **Caras PES 19/20/21** (`PES6_CONV_PES2021`) con filas de color **Tono
+  de piel** (Original, 0..3) y **Color de ojos** (00..10; defecto 01 marron), con
+  `pes6_conv_start(type,in,out,skin_tone,eye_color,...)`. Implementacion nativa C en
+  `runtime/common/pes2021face.c`, `pes2021_fmdl.c/h`, `pes2021_ftex.c/h` y
+  `pes2021_morphs.h` (generado por `tools/cara/morph_tabla_c.py`), con `third_party/bcdec`
+  para BC7: FMDL/FPK/CPK/CRILAYLA, FTEX DXT1/DXT5/BC7, face_diff, rig/pesos, corte de
+  Nico, auto-ajuste al aro (misma funcion/limites que Python), solapa, morphs, soldadura,
+  color de iris y tono de piel selectivo. Entrada: carpeta de mod extraido o carpeta con
+  subcarpetas-mod (el nombre debe llevar el id PES 6); dt00 se busca en `PES6_DT00`,
+  entrada, Descargas y `PES6Recomp`. `CMakeLists` Android/desktop actualizados. Prueba
+  host `tools/pes2021face_test.c`: mod 134845 (PES 2020 DP5 y PES 2021 DP2) ->
+  5101 v / 7984 tri / 6 mat / 6 tex / 15 morphs, `p6m validate --profile full` PASS 0
+  avisos, `hueco_max 0.0000 u`, textura de piel identica a Python con tono 1; `assetconv`
+  host 1/1 ok -> `134845.p6m`. Docs 49/55. Requiere APK nueva; no probado en telefono.

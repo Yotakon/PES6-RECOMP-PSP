@@ -1680,3 +1680,33 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `[faces] chara N: <id> (Editar) ...` con `PES6_FACE_LOG=1`.
 - **Verificación estática:** `cc -std=gnu11 -fsyntax-only` sobre `runtime/common/faces.c` sin
   errores; falta la prueba en el juego (APK de CI / usuario).
+
+
+## Conversor nativo PES 2019/2020/2021 en el menu (20/12/2026)
+
+- **Menu Datos > Conversion > Caras PES 19/20/21** (`pes6_conv_start(..., skin_tone,
+  eye_color)` en `assetconv.c/.h`, pantalla en `launcher.c/.h`): filas de **Tono de piel**
+  (Original, 0 blanca, 1 triguena, 2 morena, 3 negra) y **Color de ojos** (00..10,
+  `eye_color_sub_XX` de dt00; por defecto 01 marron). Entrada = carpeta de un mod
+  descomprimido (o carpeta con subcarpetas-mod); `dt00_x64.cpk` se busca en `PES6_DT00`,
+  en la entrada, en Descargas y en `PES6Recomp`. El id de salida (`<id>.p6m`) sale del
+  ultimo grupo de digitos del nombre de la carpeta del mod. Requiere `.fpk`/zip ya
+  extraido y APK nueva.
+- **Implementacion C** (`runtime/common/pes2021face.c`, `pes2021_fmdl.c/h`,
+  `pes2021_ftex.c/h`, `pes2021_morphs.h` generado por `tools/cara/morph_tabla_c.py`,
+  y `third_party/bcdec/bcdec.h` para BC7): lectura FMDL/FPK/CPK/CRILAYLA, FTEX DXT1/DXT5/
+  BC7, face_diff.bin, rig y pesos, corte de Nico, auto-ajuste al aro (misma funcion de
+  error y limites; busqueda determinista + refinado), alineacion al aro, solapa interna,
+  15 morphs del rig, soldadura de piel y espacio de cara del juego, coloriza_ojos y
+  tono_piel. Materiales/texturas/orden y parametros alpha-test iguales al pack Python.
+- **Pruebas reales (mod oficial 134845, PES 2020 DP5 y PES 2021 DP2):**
+  `tools/pes2021face_test.c --piel 1 --ojos 1` -> P6M FULL **5101 v / 7984 tri / 6
+  piezas / 6 materiales / 6 texturas / 15 morphs**, `p6m validate --profile full` PASS
+  (0 avisos); `auto-ajuste cuello` down 15.00 sxz 0.917 ox 1.400 oz 6.500, rms
+  3.21->2.15 u (max 5.88->3.94 u), `hueco_max 0.0000 u -> PASS`. Textura de piel
+  identica pixel a pixel a la del convertidor Python con `--piel-tono 1`; el render del
+  visor coincide con la referencia. Frente al pack Python (5149 v / 7975 tri) el soldado
+  en float32 deja 5101 v / 7984 tri (diferencias de precision en costuras), ambos PASS y
+  misma imagen. `assetconv` host con el mismo mod genera `134845.p6m` y termina `1/1 ok`;
+  en modo carpeta padre con `1044/` genera `1044.p6m` PASS. `morph_tabla_c.py --check`
+  al dia. Sin probar aun en APK/telefono.

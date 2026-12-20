@@ -3,6 +3,8 @@
 
 #include "pcball.h"
 #include "pcface.h"
+#include "pes2021face.h"
+#include "pes2021_fmdl.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -48,7 +50,8 @@ static int ends_with_ci(const char *s, const char *suf) {
 struct pes6_conv_job {
     int type;
     int map_mode;                    /* balones: items son map.txt de balls */
-    char in[700], out[700];
+    int skin_tone, eye_color;        /* opciones de color de caras PES 2019-2021 */
+    char in[700], out[700], dt00[1200];
     char **items; int nitems, cur;
     int done, failed, skipped, total;
     char msg[200];
@@ -137,7 +140,59 @@ static void copy_map_file(const char *in_file, const char *out_file) {
     remove(tmp);
 }
 
-pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir, char *err, size_t errlen) {
+
+/* ---- caras PES 2019/2020/2021: carpetas de mod y dt00 comun ---- */
+static int tiene_face_y_tex(const char *root) {
+    char a[1200], b[1200];
+    return p21_find_file(root, "face_high.fmdl", a, sizeof a) &&
+           p21_find_file(root, "face_bsm_alp.ftex", b, sizeof b);
+}
+
+static void id_desde_carpeta(const char *dir, char *out, size_t cap) {
+    char tmp[900]; snprintf(tmp, sizeof tmp, "%s", dir);
+    size_t n = strlen(tmp);
+    while (n > 1 && tmp[n-1] == '/') tmp[--n] = 0;
+    const char *base = strrchr(tmp, '/'); base = base ? base + 1 : tmp;
+    /* ultimo grupo de digitos del nombre (p. ej. 1044, mod_134845) */
+    const char *best = NULL; size_t bestn = 0;
+    for (const char *q = base; *q;) {
+        if (*q >= '0' && *q <= '9') {
+            const char *st = q;
+            while (*q >= '0' && *q <= '9') q++;
+            if ((size_t)(q - st) >= bestn) { best = st; bestn = (size_t)(q - st); }
+        } else q++;
+    }
+    if (best && bestn) {
+        size_t k = bestn < cap - 1 ? bestn : cap - 1;
+        memcpy(out, best, k); out[k] = 0;
+    } else {
+        size_t k = 0;
+        for (const char *q = base; *q && k + 1 < cap; q++)
+            out[k++] = (*q == ' ' || *q == '\\' || *q == '/') ? '_' : *q;
+        out[k] = 0;
+        if (!out[0]) snprintf(out, cap, "cara");
+    }
+}
+
+static void busca_dt00(const char *in_dir, char *out, size_t cap) {
+    out[0] = 0;
+    const char *env = getenv("PES6_DT00");
+    if (env && *env) { snprintf(out, cap, "%s", env); return; }
+    char tmp[1200];
+    if (p21_find_file(in_dir, "dt00_x64.cpk", tmp, sizeof tmp)) { snprintf(out, cap, "%s", tmp); return; }
+    static const char *const FIX[3] = {
+        "/storage/emulated/0/Download/dt00_x64.cpk",
+        "/storage/emulated/0/PES6Recomp/dt00_x64.cpk",
+        "/storage/emulated/0/dt00_x64.cpk",
+    };
+    for (int i = 0; i < 3; i++) {
+        struct stat st;
+        if (stat(FIX[i], &st) == 0 && S_ISREG(st.st_mode)) { snprintf(out, cap, "%s", FIX[i]); return; }
+    }
+}
+
+pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir,
+                              int skin_tone, int eye_color, char *err, size_t errlen) {
     if (err && errlen) err[0] = 0;
     if (!in_dir || !*in_dir || !out_dir || !*out_dir) {
         snprintf(err, errlen, "elige carpeta de entrada y de salida");
@@ -146,8 +201,37 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
     pes6_conv_job *j = (pes6_conv_job *)calloc(1, sizeof *j);
     if (!j) { snprintf(err, errlen, "sin memoria"); return NULL; }
     j->type = type;
+    j->skin_tone = skin_tone;
+    j->eye_color = eye_color;
     snprintf(j->in, sizeof j->in, "%s", in_dir);
     snprintf(j->out, sizeof j->out, "%s", out_dir);
+    if (type == PES6_CONV_PES2021) {
+        if (!mkdir_p(out_dir)) { snprintf(err, errlen, "no puedo crear la carpeta de salida"); free(j); return NULL; }
+        busca_dt00(in_dir, j->dt00, sizeof j->dt00);
+        /* Modo padre (varias subcarpetas-mod) si alguna hija directa trae face_high + FTEX;
+         * si no, la propia carpeta de entrada es un unico mod (p. ej. .../mod_134845). */
+        DIR *d = opendir(in_dir);
+        int padre = 0;
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d)) != NULL) {
+                if (e->d_name[0] == '.') continue;
+                char sub[1300]; snprintf(sub, sizeof sub, "%s/%s", in_dir, e->d_name);
+                struct stat st;
+                if (stat(sub, &st) == 0 && S_ISDIR(st.st_mode) && tiene_face_y_tex(sub)) {
+                    list_add(&j->items, &j->nitems, e->d_name); padre = 1;
+                }
+            }
+            closedir(d);
+        }
+        if (!padre) {
+            if (tiene_face_y_tex(in_dir)) list_add(&j->items, &j->nitems, "");
+            else snprintf(j->msg, sizeof j->msg, "%s", "No hay caras PES 2019-2021");
+        }
+        j->total = j->nitems;
+        snprintf(j->msg, sizeof j->msg, "%s", j->nitems ? "Listo" : "No hay caras PES 2019-2021");
+        return j;
+    }
     if (type == PES6_CONV_PCFACE || type == PES6_CONV_PCBALL) {
         if (!mkdir_p(out_dir)) { snprintf(err, errlen, "no puedo crear la carpeta de salida"); free(j); return NULL; }
         scan_tree(in_dir, "", 0, &j->items, &j->nitems, &j->maps, &j->nmaps);
@@ -192,6 +276,23 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
 
 int pes6_conv_step(pes6_conv_job *j) {
     if (!j) return -1;
+    if (j->type == PES6_CONV_PES2021) {
+        if (j->cur >= j->nitems) return 1;
+        const char *rel = j->items[j->cur++];
+        char moddir[1300], outfile[1300], id[128];
+        if (rel && *rel) snprintf(moddir, sizeof moddir, "%s/%s", j->in, rel);
+        else snprintf(moddir, sizeof moddir, "%s", j->in);
+        id_desde_carpeta(rel && *rel ? rel : j->in, id, sizeof id);
+        snprintf(outfile, sizeof outfile, "%s/%s.p6m", j->out, id);
+        mkdir_parent(outfile);
+        pes2021face_opts o = { j->skin_tone, j->eye_color };
+        char e[240] = "";
+        int r = pes6_pes2021face_convert_mod(moddir, outfile, j->dt00[0] ? j->dt00 : NULL, &o, e, sizeof e);
+        if (r == 0) { j->done++; snprintf(j->msg, sizeof j->msg, "%s.p6m: ok", id); }
+        else { j->failed++; snprintf(j->msg, sizeof j->msg, "%s: %s", id, e[0] ? e : "no convertido"); }
+        fprintf(stderr, "[pes2021face] %s -> %s (%s)\n", moddir, outfile, r == 0 ? "ok" : e);
+        return j->cur >= j->nitems ? 1 : 0;
+    }
     if (j->map_mode) {
         if (j->cur >= j->nitems) return 1;
         const char *rel = j->items[j->cur++];

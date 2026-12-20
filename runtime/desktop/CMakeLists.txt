@@ -104,6 +104,9 @@ add_executable(pes6
     ../common/launcher.c
     ../common/pcface.c
     ../common/pcball.c
+    ../common/pes2021face.c
+    ../common/pes2021_fmdl.c
+    ../common/pes2021_ftex.c
     ../common/assetconv.c
     ../common/assets.c
     ../common/p6mesh.c

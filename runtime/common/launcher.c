@@ -661,7 +661,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_PAD:     return L("For a controller: no touch buttons and the screen takes no touches.", "Mando físico: quita los botones táctiles y la pantalla deja de tomar toques.");
     case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
-    case ROW_CONV:    return L("Convert PC faces/balls or PS2 stadiums to native assets.", "Convierte caras/balones de PC o estadios PS2 a assets nativos.");
+    case ROW_CONV:    return L("Convert PC faces/balls and PES 2019-2021 faces to native assets.", "Convierte caras/balones de PC y caras PES 2019-2021 a assets nativos.");
     case ROW_MODELS:  return L("Visor, conversion y validacion de modelos 3D P6M.", "Visor, conversion y validacion de modelos 3D P6M.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
     case ROW_VOL:     return L("Everything the game plays, up to full scale.", "Todo lo que suena en el juego, hasta el máximo.");
@@ -718,6 +718,8 @@ void pes6_launcher_init(pes6_launcher *l, const pes6_version *v, int n, int ver,
     l->s = s;
     l->android = android;
     l->hub_sel = 0;                               /* the hub, first category in focus */
+    l->conv_skin_tone = -1;                       /* PES 2019-2021: piel original por defecto */
+    l->conv_eye_color = 1;                        /* iris marron (01_brown) */
     l->held = ~0u;                                /* whatever is down now must be let go first */
 }
 
@@ -2546,6 +2548,7 @@ static const char *conv_name(int t) {
     switch (t) {
     case PES6_CONV_PCFACE: return L("PC faces and hair", "Caras y pelos PC");
     case PES6_CONV_PCBALL: return L("PC balls", "Balones PC");
+    case PES6_CONV_PES2021: return L("PES 19/20/21 faces", "Caras PES 19/20/21");
     default: return "";
     }
 }
@@ -2684,7 +2687,8 @@ static void conv_start(pes6_launcher *l) {
     if (l->conv_running) return;
     if (l->conv_job) { pes6_conv_free(l->conv_job); l->conv_job = NULL; }
     char err[200] = "";
-    pes6_conv_job *j = pes6_conv_start(l->conv_type, l->conv_in, l->conv_out, err, sizeof err);
+    pes6_conv_job *j = pes6_conv_start(l->conv_type, l->conv_in, l->conv_out,
+                                       l->conv_skin_tone, l->conv_eye_color, err, sizeof err);
     if (!j) {
         snprintf(l->conv_msg, sizeof l->conv_msg, "%s", err);
         l->conv_done = l->conv_total = l->conv_failed = 0;
@@ -2710,35 +2714,79 @@ static void conv_progress(pes6_launcher *l) {
         l->conv_job = NULL;
         l->conv_running = 0;
         if (rc < 0) snprintf(l->conv_msg, sizeof l->conv_msg, "%s", L("Error", "Error"));
-        else if (!t) snprintf(l->conv_msg, sizeof l->conv_msg, "%s", L("No .bin files", "No hay archivos .bin"));
+        else if (!t) snprintf(l->conv_msg, sizeof l->conv_msg, "%s",
+                              l->conv_type == PES6_CONV_PES2021 ? L("No PES 2019-2021 faces", "No hay caras PES 2019-2021")
+                                                                : L("No .bin files", "No hay archivos .bin"));
         else snprintf(l->conv_msg, sizeof l->conv_msg, L("Done: %d processed, %d failed", "Listo: %d procesados, %d fallos"), d, f);
     }
+}
+
+static int conv_rows(const pes6_launcher *l) {
+    return l->conv_type == PES6_CONV_PES2021 ? 6 : 4;
+}
+static void conv_row_box(const pes6_launcher *l, int i, float *y, float *h) {
+    if (conv_rows(l) == 6) { *y = 40 + i * 23; *h = 20; }
+    else { *y = CV_Y0 + i * CV_DY; *h = CV_H; }
+}
+static const char *conv_skin_name(int v) {
+    switch (v) {
+    case 0: return L("0 white", "0 blanca");
+    case 1: return L("1 light brown", "1 triguena");
+    case 2: return L("2 brown", "2 morena");
+    case 3: return L("3 black", "3 negra");
+    default: return L("Original", "Original");
+    }
+}
+static const char *conv_eye_name(int v) {
+    static const char *const EN[11] = { "00 dark brown", "01 brown", "02 light brown", "03 amber", "04 dark gray",
+        "05 gray", "06 light gray", "07 blue", "08 hazel", "09 green", "10 violet" };
+    static const char *const ES[11] = { "00 marron osc.", "01 marron", "02 marron claro", "03 ambar", "04 gris osc.",
+        "05 gris", "06 gris claro", "07 azul", "08 avellana", "09 verde", "10 violeta" };
+    if (v < 0 || v > 10) v = 0;
+    return L(EN[v], ES[v]);
+}
+static void conv_cycle_skin(pes6_launcher *l, int d) {
+    /* valores -1..3 (mostrado como 0..4) */
+    int x = l->conv_skin_tone + 1;               /* 0 = Original */
+    x = (x + d + 5) % 5;
+    l->conv_skin_tone = x - 1;
+}
+static void conv_cycle_eye(pes6_launcher *l, int d) {
+    int x = l->conv_eye_color;
+    if (x < 0 || x > 10) x = 0;
+    l->conv_eye_color = (x + d + 11) % 11;
 }
 
 static void conv_draw(const pes6_launcher *l, uint32_t *px) {
     header(px, L("Conversion", "Conversion"));
     at(0.5f * EX, EY);
-    const int rows = 4;
-    const char *labels[4] = { L("Conversion", "Conversion"), L("Input", "Entrada"), L("Output", "Salida"), "" };
+    const int rows = conv_rows(l);
+    const int last = rows - 1;
+    const char *labels[6] = { L("Conversion", "Conversion"), L("Input", "Entrada"), L("Output", "Salida"),
+                              rows == 6 ? L("Skin tone", "Tono de piel") : "",
+                              rows == 6 ? L("Eye color", "Color de ojos") : "", "" };
     for (int i = 0; i < rows; i++) {
-        const float y = CV_Y0 + i * CV_DY;
+        float y, h; conv_row_box(l, i, &y, &h);
         const int focus = l->conv_sel == i;
-        if (i == 3) {
-            page_button(px, HUB_X, y, CV_W, CV_H, l->conv_running ? L("Converting...", "Convirtiendo...") : L("Convert", "Convertir"), focus, !l->conv_running);
+        if (i == last) {
+            page_button(px, HUB_X, y, CV_W, h, l->conv_running ? L("Converting...", "Convirtiendo...") : L("Convert", "Convertir"), focus, !l->conv_running);
             continue;
         }
-        gold_bar(px, HUB_X, y, CV_W, CV_H, focus);
+        gold_bar(px, HUB_X, y, CV_W, h, focus);
         const uint32_t ink = focus ? GOLD_INK : GOLD_TXT;
-        text_draw(px, HUB_X + 14, y + (CV_H - LABEL.cap) / 2, labels[i], &LABEL, ink, ink, 0);
+        text_draw(px, HUB_X + 14, y + (h - LABEL.cap) / 2, labels[i], &LABEL, ink, ink, 0);
         char sp[80];
         if (i == 0) snprintf(sp, sizeof sp, "%s", conv_name(l->conv_type));
-        else short_path(sp, sizeof sp, i == 1 ? l->conv_in : l->conv_out);
+        else if (i == 1) short_path(sp, sizeof sp, l->conv_in);
+        else if (i == 2) short_path(sp, sizeof sp, l->conv_out);
+        else if (i == 3) snprintf(sp, sizeof sp, "%s", conv_skin_name(l->conv_skin_tone));
+        else snprintf(sp, sizeof sp, "%s", conv_eye_name(l->conv_eye_color));
         const float vw = text_width(sp, &VALUE);
         const float vx0 = HUB_X + CV_W - 14 - 210;
-        text_draw(px, vx0 + (210 - vw) / 2, y + (CV_H - VALUE.cap) / 2, sp, &VALUE, ink, ink, 0);
-        if (i == 0) {
-            chevron(px, vx0 + 4, y + CV_H / 2, 5, 0, ink, 1);
-            chevron(px, HUB_X + CV_W - 14 - 4, y + CV_H / 2, 5, 1, ink, 1);
+        text_draw(px, vx0 + (210 - vw) / 2, y + (h - VALUE.cap) / 2, sp, &VALUE, ink, ink, 0);
+        if (i != 1 && i != 2) {
+            chevron(px, vx0 + 4, y + h / 2, 5, 0, ink, 1);
+            chevron(px, HUB_X + CV_W - 14 - 4, y + h / 2, 5, 1, ink, 1);
         }
     }
     if (l->conv_running || l->conv_total > 0) {
@@ -2758,8 +2806,14 @@ static void conv_draw(const pes6_launcher *l, uint32_t *px) {
         text_draw(px, HUB_X, 205, sp, &HELP, CREAM, CREAM, 0);
     }
     const char *help = l->conv_sel == 0 ? L("Choose the conversion type.", "Elige el tipo de conversion.")
-                       : l->conv_sel == 1 ? L("Folder with the files to convert.", "Carpeta con los archivos a convertir.")
+                       : l->conv_sel == 1 ? L("Folder with the files to convert (face mod folder, or folder with mod folders).",
+                                               "Carpeta con los archivos a convertir (carpeta de un mod o con carpetas de mods).")
                        : l->conv_sel == 2 ? L("Folder where converted assets are saved.", "Carpeta donde se guardan los assets convertidos.")
+                       : l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3
+                           ? L("PES 6 skin tone applied only to skin; lips, hair, eyes, eyebrows and beard stay.",
+                               "Tono de piel PES 6 solo en la piel; labios, pelo, ojos, cejas y barba no cambian.")
+                       : l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4
+                           ? L("Iris color of the common eyes (eye_color_sub from dt00).", "Color de iris de los ojos comunes (eye_color_sub de dt00).")
                        : L("Start the conversion.", "Iniciar la conversion.");
     info_bar(px, help);
     hints(px, L("\x05\x06 Select", "\x05\x06 Elegir"), L("\x07\x08 Change", "\x07\x08 Cambiar"), L("\x03 Back", "\x03 Atras"));
@@ -2770,29 +2824,41 @@ static int conv_update(pes6_launcher *l, uint32_t pressed, int tap, float x, flo
     if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
     if (tap && y < 52 && x < HUB_X + 170) { l->page = 0; return -1; }
     const float lx = x - 0.5f * EX, ly = y - EY;
-    if (pressed & BTN_UP)   l->conv_sel = (l->conv_sel + 3) % 4;
-    if (pressed & BTN_DOWN) l->conv_sel = (l->conv_sel + 1) % 4;
-    if (pressed & (BTN_LEFT | BTN_RIGHT)) {
-        if (l->conv_sel == 0) l->conv_type = (l->conv_type + (pressed & BTN_RIGHT ? 1 : 2)) % PES6_CONV_COUNT;
+    const int rows = conv_rows(l), last = rows - 1;
+    if (pressed & BTN_UP)   l->conv_sel = (l->conv_sel + rows - 1) % rows;
+    if (pressed & BTN_DOWN) l->conv_sel = (l->conv_sel + 1) % rows;
+    int delta = 0;
+    if (pressed & BTN_RIGHT) delta = 1;
+    else if (pressed & BTN_LEFT) delta = -1;
+    if (delta) {
+        if (l->conv_sel == 0) l->conv_type = (l->conv_type + delta + PES6_CONV_COUNT) % PES6_CONV_COUNT;
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) conv_cycle_skin(l, delta);
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4) conv_cycle_eye(l, delta);
     }
     if (pressed & BTN_CROSS) {
         if (l->conv_sel == 0) l->conv_type = (l->conv_type + 1) % PES6_CONV_COUNT;
         else if (l->conv_sel == 1) fb_open(l, 0);
         else if (l->conv_sel == 2) fb_open(l, 1);
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) conv_cycle_skin(l, 1);
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4) conv_cycle_eye(l, 1);
         else conv_start(l);
         return -1;
     }
     if (tap) {
-        for (int i = 0; i < 4; i++) {
-            if (!inside(lx, ly, HUB_X, CV_Y0 + i * CV_DY, CV_W, CV_H, 2)) continue;
+        for (int i = 0; i < rows; i++) {
+            float ry, rh; conv_row_box(l, i, &ry, &rh);
+            if (!inside(lx, ly, HUB_X, ry, CV_W, rh, 2)) continue;
             l->conv_sel = i;
             if (i == 0) l->conv_type = (l->conv_type + 1) % PES6_CONV_COUNT;
             else if (i == 1) fb_open(l, 0);
             else if (i == 2) fb_open(l, 1);
-            else conv_start(l);
+            else if (l->conv_type == PES6_CONV_PES2021 && i == 3) conv_cycle_skin(l, 1);
+            else if (l->conv_type == PES6_CONV_PES2021 && i == 4) conv_cycle_eye(l, 1);
+            else if (i == last) conv_start(l);
             break;
         }
     }
+    (void)ly;
     return -1;
 }
 

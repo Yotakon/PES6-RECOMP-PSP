@@ -5,7 +5,11 @@ previo: **Datos > Conversión** (`runtime/common/launcher.c`, `runtime/common/as
 
 ## Pantalla
 
-- Fila **Conversión**: selector de tipo (`Caras y pelos PC`, `Balones PC`, `Estadios PS2`).
+- Fila **Conversión**: selector de tipo (`Caras y pelos PC`, `Balones PC`, `Caras PES 19/20/21`).
+  Con **Caras PES 19/20/21** aparecen dos filas de color: **Tono de piel** (Original,
+  0 blanca, 1 trigueña, 2 morena, 3 negra) y **Color de ojos** (00..10, iris de
+  `eye_color_sub_XX` de dt00; por defecto 01 marrón). El resto de tipos mantiene las
+  cuatro filas de siempre.
 - Fila **Entrada**: abre un navegador de carpetas propio (solo lectura del árbol de
   directorios) y devuelve la carpeta elegida.
 - Fila **Salida**: igual, para la carpeta de salida (se crea al convertir).
@@ -19,6 +23,23 @@ previo: **Datos > Conversión** (`runtime/common/launcher.c`, `runtime/common/as
 - **Caras y pelos PC** (`PES6_CONV_PCFACE`): recorre la entrada, convierte cada `.bin`
   a `.mesh`/`.morf`/`.png` en la salida con la misma ruta relativa y copia los `map.txt`
   cambiando `.bin` por `.mesh` cuando corresponde.
+- **Caras PES 2019/2020/2021** (`PES6_CONV_PES2021`): conversor nativo en C
+  (`runtime/common/pes2021face.c`, `pes2021_fmdl.c`, `pes2021_ftex.c`;
+  `third_party/bcdec/bcdec.h` para BC7) del flujo `tools/cara/pes2021_a_cara.py`
+  por defecto: FMDL de cara/pelo/boca/ojos, FTEX DXT1/DXT5/BC7, corte de Nico,
+  auto-ajuste al aro del cuello, solapa interna, morphs del rig (15 gestos), soldadura
+  de piel, color de iris (`eye_color_sub_XX`) y tono de piel PES 6 selectivo (solo piel;
+  conserva labios, pelo, ojos, cejas, barba y detalles). La entrada es la carpeta de un
+  mod descomprimido (`face_high.fmdl`, `hair_high.fmdl`, `oral.fmdl`, `face_diff.bin`,
+  `sourceimages/*.ftex`) o una carpeta con subcarpetas-mod. `dt00_x64.cpk` se busca en
+  `PES6_DT00`, en la entrada, en Descargas y en `PES6Recomp` (de él salen `eye_new.fmdl`,
+  `mouth.fmdl`, `oral_bsm.ftex`, `face_eyelash_alp.ftex`, `cm_eyes0_def_bsm.ftex` y
+  `eye_color_sub_*`). El nombre del mod (o subcarpeta) debe llevar el **id de jugador de
+  PES 6** (p. ej. carpeta `1044` -> `<salida>/1044.p6m`). Requiere extraer antes el
+  `.fpk`/zip del mod; no se lee `face.fpk` directamente. Prueba host:
+  `tools/pes2021face_test.c` (`--help`) sobre el mod oficial 134845 ->
+  `p6m validate --profile full` PASS; `docs/49` §conversor nativo.
+  Salida compatible: `assets/heads/<id>.p6m`.
 - **Balones PC** (`PES6_CONV_PCBALL`): igual con `.bin` de modelos de balón; los `.bin`
   que no son de PC se omiten.
 - **Estadios PS2** (`PES6_CONV_PS2STAD`): busca en la entrada un `0_text.afs` de PS2 o
