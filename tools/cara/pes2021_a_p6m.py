@@ -113,6 +113,9 @@ def main():
     ap.add_argument("--oral-ftex", help="oral_bsm.ftex explicito")
     ap.add_argument("--oral-png", help="PNG de dientes ya decodificado")
     ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl")
+    ap.add_argument("--bajar-dientes-superiores", type=float,
+                    help="desplaza hacia abajo los dientes superiores del oral.fmdl, en "
+                         "unidades de cara del juego/P6M (0 por defecto)")
     # opciones que se pasan a fmdl_cabeza.py
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza")
     ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 16; p.ej. 8 o 12)")
@@ -257,6 +260,7 @@ def main():
                          ("--pestanas-atest", a.pestanas_atest),
                          ("--pestanas-dx", a.pestanas_dx),
                          ("--oclusion-alfa", a.oclusion_alfa),
+                         ("--bajar-dientes-superiores", a.bajar_dientes_superiores),
                          ("--offset", a.offset), ("--hueso", a.hueso)):
             if val is not None:
                 argv += [opt, str(val)]

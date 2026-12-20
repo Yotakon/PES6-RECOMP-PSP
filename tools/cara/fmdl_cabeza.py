@@ -647,6 +647,11 @@ def main():
     ap.add_argument("--oral", help="oral.fmdl (dientes/boca interior PES 2021)")
     ap.add_argument("--oral-png", help="PNG de oral_bsm.ftex (512x512 DXT1) para --oral")
     ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl aunque exista")
+    ap.add_argument("--bajar-dientes-superiores", type=float, default=0.0,
+                    help="desplaza hacia abajo (hacia el labio inferior) los dientes superiores "
+                         "del oral.fmdl, en unidades de cara del juego/P6M; 0 por defecto. "
+                         "Mueve el componente conexo de dientes superiores (peso sk_head) sin "
+                         "tocar UV ni morphs (p. ej. 30 para Ronaldinho 134845)")
     ap.add_argument("--ojos-fmdl", help="eye_new.fmdl / eye.fmdl comun (globos oculares PES 2021)")
     ap.add_argument("--ojos-png", help="PNG de eye_sclera_bsm.ftex para --ojos-fmdl")
     ap.add_argument("--ojos-color", help="PNG de eye_color_sub_XX.ftex (dt00) para dar color real "
@@ -755,13 +760,32 @@ def main():
                 mk[np.array(min(comps, key=len), int)] = True
             pesos_pza["pieza0"] = (rig_weights[cuello["k"]], mk)
 
+    dientes_sup = None
+    if a.bajar_dientes_superiores and (not a.oral or a.oral == "-" or a.sin_oral):
+        ap.error("--bajar-dientes-superiores necesita oral.fmdl (no se puede usar con --sin-oral)")
     if a.oral and a.oral != "-" and a.oral_png and not a.sin_oral:
         O = F.fmdl(a.oral)
         Po = F.transforma(O[0][0]); Uo = np.asarray(O[0][1], float)
         Io = np.asarray(O[0][2], np.uint32)
         piezas.append(["oral", Po, Uo, Io, "oral"])
+        rob_b, rob_w = F.rig(a.oral)
+        if a.bajar_dientes_superiores:
+            if not np.array_equal(np.unique(Io.ravel()), np.arange(len(Po), dtype=np.uint32)):
+                raise SystemExit("oral.fmdl con vertices sin usar: no se puede identificar el componente de dientes")
+            bnames_or = [b["name"] for b in rob_b]
+            if "sk_head" not in bnames_or:
+                raise SystemExit("oral.fmdl sin hueso sk_head: no se puede identificar el componente de dientes")
+            sh = rob_w[0][:, bnames_or.index("sk_head")]
+            comps_or = F.componentes(Po, Io)
+            cabezas = [c for c in comps_or if float(sh[c].mean()) > 0.5]
+            if not cabezas:
+                raise SystemExit("oral.fmdl sin componente de dientes superiores (sk_head)")
+            csup = max(cabezas, key=lambda vs: (float(Po[vs][:, 0].max()), len(vs)))
+            dientes_sup = np.zeros(len(Po), bool)
+            dientes_sup[csup] = True
+            print("dientes superiores: componente %d v (sk_head) desplazado %.2f u hacia abajo" % (
+                len(csup), a.bajar_dientes_superiores))
         if not a.sin_morphs:
-            rob_b, rob_w = F.rig(a.oral)
             bnames0 = [b["name"] for b in rig_bones]
             Wo = np.zeros((len(Po), len(bnames0)), np.float32)
             for j, b in enumerate(rob_b):
@@ -944,6 +968,8 @@ def main():
             continue
         Q = a_cuerpo(P)
         Q = rota_cabeza(Q)
+        if nombre == "oral" and dientes_sup is not None and a.bajar_dientes_superiores:
+            Q[dientes_sup, 1] -= a.bajar_dientes_superiores / 16.0
         Nty = normales_autoras_a_cuerpo(Nraw, sxz, sy, cp, sp, pitch) if Nraw is not None else None
         J = np.asarray(I, np.uint32).reshape(-1, 3)
         if tipo == "pelo" and len(J):
