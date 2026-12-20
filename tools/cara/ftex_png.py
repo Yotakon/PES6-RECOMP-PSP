@@ -65,6 +65,17 @@ def flujos_zlib(d):
     return out
 
 
+def es_bc7_troceado(d):
+    """True si es un FTEX BC7 (formato 11) con la cadena de mips troceada en flujos
+    zlib independientes, como las caras oficiales de PES 2020 (no un flujo unico BC7
+    de PES 2021 ni DXT5)."""
+    w, h, fmt = cabecera(d)
+    if fmt != 11:
+        return False
+    flujos = flujos_zlib(d)
+    return bool(flujos) and not any(n == w * h for n, _b, _p in flujos)
+
+
 def bloques_dxt5(d):
     """Bloques zlib de 16 384 B (tile 128x128 en DXT5) en orden de fichero."""
     return [b for n, b, _ in flujos_zlib(d) if n == 16384]
@@ -202,21 +213,23 @@ def decodifica_bc7(d, w, h, mip):
     if datos:
         bloque = datos[0]
     else:
-        # PES 2019/2020: cadena completa (de menor a mayor, hasta 32x32) troceada en
-        # flujos zlib independientes; el mip base son los ultimos w*h bytes.
+        # PES 2019/2020: cadena de mips troceada en flujos zlib independientes y guardada
+        # de menor a mayor. El numero de niveles varia (algunos acaban en 64x64 en vez de
+        # 32x32): se busca la cadena exacta que suma len(raw).
         raw = b"".join(b for _n, b, _p in flujos)
-        cadena = []
+        cadena = [w * h]                    # BC7 = 1 byte/pixel
         cw, ch = w, h
-        while cw >= 32 and ch >= 32:
-            cadena.append(cw * ch)          # BC7 = 1 byte/pixel
-            cw //= 2; ch //= 2
-        total = sum(cadena)
-        if len(raw) < total or len(raw) - total > max(256, total // 1000):
-            sys.exit("no encuentro el flujo BC7 del mip %d (%d B; hay %s)" % (
-                mip, esperado, sorted((n for n, _, _ in flujos), reverse=True)))
-        raw = raw[-total:]
-        if mip >= len(cadena):
-            sys.exit("mip %d fuera de la cadena BC7 %dx%d (%s)" % (mip, w, h, cadena))
+        while cw > 4 or ch > 4:
+            cw = max(4, cw // 2); ch = max(4, ch // 2)
+            cadena.append(cw * ch)
+        niveles = None
+        for nv in range(1, len(cadena) + 1):
+            if sum(cadena[:nv]) == len(raw):
+                niveles = nv
+                break
+        if niveles is None or mip >= niveles:
+            sys.exit("no encuentro el flujo BC7 del mip %d (%d B; %d B en flujos; hay %s)" % (
+                mip, esperado, len(raw), sorted((n for n, _, _ in flujos), reverse=True)))
         # cadena es de mayor a menor, pero en el fichero los mips van de menor a mayor:
         # el mip 0 son los ultimos bytes y cada mip k va justo antes de los k anteriores.
         fin = len(raw) - sum(cadena[:mip])

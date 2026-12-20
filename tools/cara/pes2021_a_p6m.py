@@ -171,10 +171,20 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="pes2021_p6m_") as tmp:
         piel_png = a.piel_png
+        cara_pes2020 = False
         if not piel_png:
             ftex = a.piel_ftex or busca(a.mod, "face_bsm_alp.ftex")
             if not ftex:
                 raise SystemExit("no encuentro face_bsm_alp.ftex o --piel-png")
+            # Diferencia exclusiva de caras oficiales de PES 2020: su FTEX de piel es BC7
+            # troceado en flujos zlib (frente al unico de PES 2021/DXT5 de los mods).
+            # Solo en ese caso fmdl_cabeza omite fox_head_shell_mat/fox_hair_decal_mat.
+            try:
+                cara_pes2020 = FTEX.es_bc7_troceado(open(ftex, "rb").read())
+            except Exception:
+                cara_pes2020 = False
+            if cara_pes2020:
+                print("cara oficial PES 2020 detectada (FTEX BC7 troceado): pelo sin head_shell/decal")
             piel_png = os.path.join(tmp, "piel.png")
             decodifica(ftex, piel_png)
         pelo_png = a.pelo_png
@@ -250,6 +260,8 @@ def main():
                          ("--offset", a.offset), ("--hueso", a.hueso)):
             if val is not None:
                 argv += [opt, str(val)]
+        if cara_pes2020:
+            argv.append("--pes2020")
         for flag in ("--sin-corte", "--corte-nico", "--sin-ajuste-cuello", "--ajuste-cuello",
                      "--sin-auto-ajuste", "--sin-solapa-cuello", "--corte-pelo", "--sin-pelo", "--sin-cuello",
                      "--sin-detalles", "--sin-pestanas", "--sin-eyeline", "--sin-oclusion"):
