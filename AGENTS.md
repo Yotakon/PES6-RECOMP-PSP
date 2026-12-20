@@ -2079,10 +2079,14 @@ en español y entendible para quien juega.
   P6M FULL con geometria/UV/pesos/normales/grupos PC, traduce las puertas de visibilidad PC
   a categorias PS2/PSP (`GATE_TO_CAT`, medidas emparejando los 149 PC con los 149 PS2) y
   copia los 19 huesos `t1_00..t1_18` de una plantilla P6M (los padres PC coinciden).
-  Normales PC: vector float sin normalizar (~8), cero -> `(0,0,1)` como `vif_to_p6m`;
-  posicion `(x,y,-z)`, normal `(-nx,-ny,+nz)/|n|`, winding P6M invertido. Datos reales:
-  149/149 convertidos desde `/storage/emulated/0/PES6 PC/dat/0_text.afs`; `p6mbody_test`
-  **PASS 149/149** (error max 1.5e-5); `body0996` PC = 3614 v / 3700 tri / 75 secciones /
+  Normales PC: vector float normalizado por su longitud y pasado a `(-nx,-ny,+nz)/|n|`
+  (el factor ~8 del PC es escala de almacenamiento); si la cruda es cero se calcula de los
+  triangulos incidentes (suma de areas, cross normalizado, invertida a la convencion P6M
+  interior), y los triangulos de area exactamente nula (placeholders colapsados de
+  1116/1117/1118) se descartan: no hay vector fijo inventado. Posicion `(x,y,-z)`, winding
+  P6M invertido. Datos reales: 149/149 convertidos desde
+  `/storage/emulated/0/PES6 PC/dat/0_text.afs`; `p6mbody_test` **PASS 149/149** (error max
+  8e-6); `body0996` PC = 3614 v / 3700 tri / 75 secciones /
   19 huesos / 223 440 B. Copiados los 149 P6M PC a
   `/storage/emulated/0/PES6Recomp/assets/bodies/` (33 MB, sustituyen a los PS2). Doc
   `docs/83-cuerpos-p6m-pc.md`. Pendiente: prueba visual en partido.

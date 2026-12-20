@@ -11,9 +11,12 @@ LOD 0 (parte 0). El modelo PC trae 19 huesos (mismos padres que los t1_00..t1_18
 del P6M PS2), 19..42 partes de vertices (stride 36 o 40), comandos de dibujo con
 triangulos en tira/lista y una puerta de visibilidad por dibujo. La conversion:
   - posicion: (x, y, z_pc) -> (x, y, -z_pc) (mismo espacio de reposo que el PS2)
-  - normal:   (-nx, -ny, +nz) / 8 (los PC guardan la normal unitaria x 8)
+  - normal:   vector float PC normalizado y pasado a (-nx, -ny, +nz) / |n|;
+              si la normal cruda es cero se calcula de los triangulos incidentes
+              (suma de areas, normalizada), sin rellenos fijos
   - UV:       (u, v) tal cual
-  - primitiva: tira/lista PC -> triangulos P6M con winding P6M (invertido)
+  - primitiva: tira/lista PC -> triangulos P6M con winding P6M (invertido);
+              los triangulos de area exactamente nula se descartan
   - material_id PC (0x65, 0x68, ...) -> nodo P6M
   - puerta PC (0..54) -> categoria PS2/PSP (tabla GATE_TO_CAT, medida contra
     los 149 cuerpos PS2; la numeracion PC y PS2 no coincide)
@@ -207,6 +210,7 @@ def parse_pc_body(block):
     if any(poffs[i] >= poffs[i + 1] for i in range(npart - 1)):
         raise PcModelError("offsets de partes PC no crecientes")
     parts = []
+    zero_verts = set()
     for i, rel in enumerate(poffs):
         off = vertex_off + rel
         end = (vertex_off + poffs[i + 1]) if i + 1 < npart else index_off
@@ -247,9 +251,10 @@ def parse_pc_body(block):
             pos = (float(x), float(y), float(-z))
             ln = math.sqrt(nx * nx + ny * ny + nz * nz)
             if ln < 1e-9:
-                # Mismo reemplazo que vif_to_p6m para normales crudas nulas
-                # (p. ej. cuerpos 1116/1117/1118 de PC sin brazos).
-                nrm = (0.0, 0.0, 1.0)
+                # Sin normal cruda (p. ej. piezas de 1040/1096-1099 y cuerpos
+                # 1116/1117/1118): se calcula de los triangulos incidentes.
+                zero_verts.add((i, k))
+                nrm = (0.0, 0.0, 0.0)
             else:
                 # El PC guarda la normal como vector float (tipicamente x8); se
                 # normaliza su direccion tras el cambio de ejes.
@@ -262,6 +267,22 @@ def parse_pc_body(block):
     nidx = _u16(block, index_off)
     _need(block, index_off + 2, nidx * 2, "buffer de indices PC")
     indices = list(struct.unpack_from("<%dH" % nidx, block, index_off + 2))
+
+    def emit_tri(out, part_idx, a, b, c):
+        """Anade un triangulo PC no degenerado con winding P6M (invertido).
+        Los triangulos de area exactamente nula (p. ej. las partes placeholder
+        colapsadas de 1116/1117/1118, con normales crudas cero) se descartan:
+        no tienen area ni normal definible."""
+        pv = parts[part_idx]
+        pa, pb, pc = pv[a][0], pv[b][0], pv[c][0]
+        e1 = (pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2])
+        e2 = (pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2])
+        nx = e1[1] * e2[2] - e1[2] * e2[1]
+        ny = e1[2] * e2[0] - e1[0] * e2[2]
+        nz = e1[0] * e2[1] - e1[1] * e2[0]
+        if nx == 0.0 and ny == 0.0 and nz == 0.0:
+            return
+        out.append((a, c, b))
 
     # Flujo de comandos de dibujo.
     draws = []
@@ -323,20 +344,20 @@ def parse_pc_body(block):
                     tri = (b, a, c) if (i & 1) else (a, b, c)
                     # Winding P6M: invertido respecto al triangulo PC (misma
                     # convencion que las secciones PS2).
-                    tris.append((tri[0], tri[2], tri[1]))
+                    emit_tri(tris, src_part, tri[0], tri[1], tri[2])
             elif op == 8:
                 tris = []
                 for i in range(0, len(raw) - 2, 3):
                     a, b, c = raw[i], raw[i + 1], raw[i + 2]
                     if len({a, b, c}) == 3:
-                        tris.append((a, c, b))
+                        emit_tri(tris, src_part, a, b, c)
             else:
                 root = raw[0]
                 tris = []
                 for i in range(1, len(raw) - 1):
                     a, b = raw[i], raw[i + 1]
                     if len({root, a, b}) == 3:
-                        tris.append((root, b, a))
+                        emit_tri(tris, src_part, root, a, b)
             if tris:
                 draws.append(dict(part=src_part, node=material_ids[pending_mat],
                                   gate=gate, tris=tris))
@@ -353,7 +374,46 @@ def parse_pc_body(block):
         raise PcModelError("dibujos PC consumen %d indices de %d" % (cursor, len(indices)))
     if not draws:
         raise PcModelError("cuerpo PC sin dibujos")
-    return parents, parts, draws
+    return parents, parts, draws, zero_verts
+
+
+def fill_zero_normals(parts, draws, zero_verts):
+    """Calcula las normales crudas ausentes sumando las areas de los triangulos
+    incidentes (cross de sus aristas), normaliza y aplica la convencion P6M
+    (normal interior, opuesta al cross exterior de los triangulos ya invertidos).
+    El calculo es exacto sobre la malla PC; no se rellena con un vector fijo."""
+    if not zero_verts:
+        return
+    acc = {}
+    for d in draws:
+        pv = parts[d["part"]]
+        for ia, ib, ic in d["tris"]:
+            keys = ((d["part"], ia), (d["part"], ib), (d["part"], ic))
+            if not any(k in zero_verts for k in keys):
+                continue
+            pa, pb, pc = pv[ia][0], pv[ib][0], pv[ic][0]
+            e1 = (pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2])
+            e2 = (pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2])
+            nx = e1[1] * e2[2] - e1[2] * e2[1]
+            ny = e1[2] * e2[0] - e1[0] * e2[2]
+            nz = e1[0] * e2[1] - e1[1] * e2[0]
+            for k in keys:
+                if k not in zero_verts:
+                    continue
+                a = acc.setdefault(k, [0.0, 0.0, 0.0])
+                a[0] += nx; a[1] += ny; a[2] += nz
+    for part_i, lv in zero_verts:
+        a = acc.get((part_i, lv))
+        if a is None:
+            continue
+        ln = math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+        if ln < 1e-12:
+            raise PcModelError("parte PC %d vertice %d: no se puede calcular normal (triangulos degenerados)"
+                               % (part_i, lv))
+        v = parts[part_i][lv]
+        # a es el cross exterior en espacio P6M; la normal P6M es su opuesta.
+        nrm = (-a[0] / ln, -a[1] / ln, -a[2] / ln)
+        parts[part_i][lv] = (v[0], nrm, v[2], v[3], v[4], v[5])
 
 
 def convert_entry(f, ents, entry, outdir, template_bones, template_parents, verbose=False):
@@ -364,10 +424,12 @@ def convert_entry(f, ents, entry, outdir, template_bones, template_parents, verb
     payload = unwrap_pc_entry(f.read(size))
     parts_pack = pack_parts(payload)
     block = parts_pack[0]  # LOD 0
-    parents, parts, draws = parse_pc_body(block)
+    parents, parts, draws, zero_verts = parse_pc_body(block)
     if parents != template_parents:
         raise PcModelError("entrada %d: padres PC %s != plantilla %s"
                            % (entry, parents, template_parents))
+    if zero_verts:
+        fill_zero_normals(parts, draws, zero_verts)
 
     vertices = []
     vmap = {}

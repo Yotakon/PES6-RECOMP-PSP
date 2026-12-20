@@ -40,8 +40,13 @@ python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' 
 
 - Toma la parte 0 (LOD 0) de cada entrada `996..1144` y escribe `bodyNNNN.p6m` FULL.
 - **Posicion** `(x, y, z_pc) -> (x, y, -z_pc)` (mismo espacio de reposo que los P6M PS2).
-- **Normal** cruda: si es cero se usa `(0,0,1)` (igual que `vif_to_p6m.py`); si no, se
-  normaliza su direccion y se lleva a ejes P6M como `(-nx, -ny, +nz) / |n|`.
+- **Normal** cruda: vector `float32` PC normalizado por su longitud y llevado a ejes P6M
+  como `(-nx, -ny, +nz) / |n|` (direccion exacta; el factor ~8 del PC es solo escala). Si la
+  normal cruda es cero, se calcula de los triangulos incidentes con la suma de sus areas
+  (`cross` de aristas) normalizada, y se invierte para la convencion P6M (normal interior,
+  opuesta al cross exterior). No se rellena con ningun vector fijo. Los triangulos de area
+  exactamente nula (partes placeholder colapsadas de 1116/1117/1118) se descartan: no tienen
+  area ni normal definible.
 - **UV** `(u, v)` tal cual salen del PC (coinciden con las del P6M PS2 al emparejar
   vertices).
 - **Triangulos**: tira PC con paridad de la comunidad (`(b,a,c)` en indices impares) y
@@ -62,7 +67,7 @@ python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' 
 - Generados **149/149** P6M desde `/storage/emulated/0/PES6 PC/dat/0_text.afs` (LOD 0);
   `body0996.p6m` PC: 3614 v / 3700 tri / 75 secciones / 19 huesos / 223 440 B (frente a
   3820 v / 3833 tri / 72 secciones / 46 huesos del PS2).
-- `p6mbody_test` sobre los 149 P6M PC: **PASS 149/149**, error maximo `0.000015`.
+- `p6mbody_test` sobre los 149 P6M PC: **PASS 149/149**, error maximo `0.000008`.
 - Copiados los 149 a `/storage/emulated/0/PES6Recomp/assets/bodies/` sustituyendo los
   PS2 (33 MB). El APK no cambia: `p6mbody.c` ya carga cualquier P6M con `t1_00..t1_18`.
 - Pendiente: prueba visual en partido con Arsenal/Chelsea (`mods/uni` PC) para confirmar
