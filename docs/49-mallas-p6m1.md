@@ -1557,10 +1557,16 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     `oral.fmdl` con peso medio `sk_head`>0.5 (el de mayor x delantera: 105 v, indices
     4250..4354 en el pack) y `skf_jaw`>0.5 (4 componentes: 175 v, indices 4185..4504), y
     trasladan sus posiciones en Y de cara; no tocan UV, normales, texturas ni morphs.
-    Generado con el mod PES 2020 DP5 + `eye_new.fmdl` PES 2021 (`--bajar-dientes-superiores
-    30 --bajar-dientes-inferiores 10`): `1044.p6m` 5 149 v / 7 975 tri, 11 591 168 B,
-    SHA-256 `8d0b8cbf...`, `p6m validate --profile full` PASS (0 avisos); respecto al
-    original solo mueven +30 u los 105 v superiores y +10 u los 175 v inferiores (delta
+    **El convertidor aplica por defecto el preset oficial de Ronaldinho** (30 u en los
+    superiores y 10 u en los inferiores) reconocido por SHA-256 exacto de
+    `face_high.fmdl` + `oral.fmdl`:
+    134845 (`1bcd81e6...` + `6998e894...`, identico en PES 2020 DP5 y PES 2021 DP2) y
+    141591 Milan (`5dc3d1b1...` + `fcbec3fc...`, PES 2021 DP4); el resto de caras queda
+    en 0 u. Los flags `--bajar-dientes-superiores/inferiores` siguen permitiendo
+    sobrescribir el preset (0 lo desactiva). Generado sin flags con el mod PES 2020 DP5 +
+    `eye_new.fmdl` PES 2021: `1044.p6m` 5 149 v / 7 975 tri, 11 591 168 B, SHA-256
+    `01d59def...`, `p6m validate --profile full` PASS (0 avisos); respecto al original
+    solo mueven +30 u los 105 v superiores y +10 u los 175 v inferiores (delta
     `(0,+Y,0)`); los inferiores quedan tapados por el labio inferior, apenas visibles.
     Instalado en `/storage/emulated/0/PES6Recomp/assets/heads/1044.p6m`.
   - P. Maldini (CPK `134843` -> PES 6 `2545`): 5 727 v / 8 728 tri, 11 627 520 B,

@@ -75,6 +75,7 @@ Texturas desde el .ftex del mod (ver tools/cara/ftex_png.py):
   ftex_png.py hair_parts_bsm_alp.ftex pelo.png
 """
 import argparse
+import hashlib
 import os
 import sys
 
@@ -124,6 +125,35 @@ ARO_NICO = np.array([
 CUELLO_MEZCLA = 12.0
 # t1_16 en reposo del cuerpo 0996 (si se genera sin --cuerpo).
 BX_DEF, BY_DEF, BZ_DEF = -0.002, 670.576, 0.721
+
+# Presets exactos de dientes para caras oficiales cuyo FMDL trae la boca abierta de
+# reposo (la tarjeta de Ronaldinho muestra los dientes superiores hasta el labio y los
+# inferiores tapados). Se reconocen por SHA-256 del face_high.fmdl y del oral.fmdl del
+# CPK oficial, no por nombre de carpeta ni por heuristica de geometria.
+PRESETS_DIENTES = {
+    ("1bcd81e60c6710156ebedc0095b6d5135b9f4c9a76e903aa614b310402933818",
+     "6998e89444fde7b7585b038972313088ee5d2386742c41ff2efc0a1fc2940eb5"):
+        ("Ronaldinho G. 134845 (PES 2020 DP5 / PES 2021 DP2)", 30.0, 10.0),
+    ("5dc3d1b1138202fa4f6eb282334a15601c58fafd6af639214c3a426afb684d30",
+     "fcbec3fcb3ae96a74a6a4a3ec52ee162190a637396a80d478ccc863f29a3a4b7"):
+        ("Ronaldinho 141591 (PES 2021 DP4)", 30.0, 10.0),
+}
+
+
+def sha256_archivo(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for bloque in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+def preset_dientes(cara, oral):
+    """Preset (nombre, bajar_superiores, bajar_inferiores) o None para esta cara oficial."""
+    try:
+        return PRESETS_DIENTES.get((sha256_archivo(cara), sha256_archivo(oral)))
+    except OSError:
+        return None
 
 
 def y_corte_nico(z):
@@ -647,15 +677,17 @@ def main():
     ap.add_argument("--oral", help="oral.fmdl (dientes/boca interior PES 2021)")
     ap.add_argument("--oral-png", help="PNG de oral_bsm.ftex (512x512 DXT1) para --oral")
     ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl aunque exista")
-    ap.add_argument("--bajar-dientes-superiores", type=float, default=0.0,
+    ap.add_argument("--bajar-dientes-superiores", type=float, default=None,
                     help="desplaza hacia abajo (hacia el labio inferior) los dientes superiores "
-                         "del oral.fmdl, en unidades de cara del juego/P6M; 0 por defecto. "
-                         "Mueve el componente conexo de dientes superiores (peso sk_head) sin "
-                         "tocar UV ni morphs (p. ej. 30 para Ronaldinho 134845)")
-    ap.add_argument("--bajar-dientes-inferiores", type=float, default=0.0,
+                         "del oral.fmdl, en unidades de cara del juego/P6M; si se omite usa el "
+                         "preset de la cara oficial (30 u para Ronaldinho 134845/141591; 0 en "
+                         "el resto). Mueve el componente conexo de dientes superiores (peso "
+                         "sk_head) sin tocar UV ni morphs")
+    ap.add_argument("--bajar-dientes-inferiores", type=float, default=None,
                     help="desplaza hacia abajo los componentes de dientes inferiores del "
-                         "oral.fmdl (peso skf_jaw), en unidades de cara del juego/P6M; 0 por "
-                         "defecto; sin tocar UV ni morphs (p. ej. 10 para Ronaldinho 134845)")
+                         "oral.fmdl (peso skf_jaw), en unidades de cara del juego/P6M; si se "
+                         "omite usa el preset de la cara oficial (10 u para Ronaldinho "
+                         "134845/141591; 0 en el resto); sin tocar UV ni morphs")
     ap.add_argument("--ojos-fmdl", help="eye_new.fmdl / eye.fmdl comun (globos oculares PES 2021)")
     ap.add_argument("--ojos-png", help="PNG de eye_sclera_bsm.ftex para --ojos-fmdl")
     ap.add_argument("--ojos-color", help="PNG de eye_color_sub_XX.ftex (dt00) para dar color real "
@@ -764,10 +796,25 @@ def main():
                 mk[np.array(min(comps, key=len), int)] = True
             pesos_pza["pieza0"] = (rig_weights[cuello["k"]], mk)
 
+    bajar_sup = a.bajar_dientes_superiores
+    bajar_inf = a.bajar_dientes_inferiores
+    if (bajar_sup is None or bajar_inf is None) and a.oral and a.oral != "-" and not a.sin_oral and a.oral_png:
+        preset_d = preset_dientes(a.cara, a.oral)
+        if preset_d:
+            nombre_preset, p_sup, p_inf = preset_d
+            if bajar_sup is None:
+                bajar_sup = p_sup
+            if bajar_inf is None:
+                bajar_inf = p_inf
+            print("preset dientes %s: superiores %.2f u, inferiores %.2f u hacia abajo" % (
+                nombre_preset, bajar_sup, bajar_inf))
+    if bajar_sup is None:
+        bajar_sup = 0.0
+    if bajar_inf is None:
+        bajar_inf = 0.0
     dientes_sup = None
     dientes_inf = None
-    if (a.bajar_dientes_superiores or a.bajar_dientes_inferiores) and (
-            not a.oral or a.oral == "-" or a.sin_oral):
+    if (bajar_sup or bajar_inf) and (not a.oral or a.oral == "-" or a.sin_oral):
         ap.error("--bajar-dientes-superiores/inferiores necesita oral.fmdl (no se puede usar con --sin-oral)")
     if a.oral and a.oral != "-" and a.oral_png and not a.sin_oral:
         O = F.fmdl(a.oral)
@@ -775,12 +822,12 @@ def main():
         Io = np.asarray(O[0][2], np.uint32)
         piezas.append(["oral", Po, Uo, Io, "oral"])
         rob_b, rob_w = F.rig(a.oral)
-        if a.bajar_dientes_superiores or a.bajar_dientes_inferiores:
+        if bajar_sup or bajar_inf:
             if not np.array_equal(np.unique(Io.ravel()), np.arange(len(Po), dtype=np.uint32)):
                 raise SystemExit("oral.fmdl con vertices sin usar: no se puede identificar el componente de dientes")
             bnames_or = [b["name"] for b in rob_b]
             comps_or = F.componentes(Po, Io)
-            if a.bajar_dientes_superiores:
+            if bajar_sup:
                 if "sk_head" not in bnames_or:
                     raise SystemExit("oral.fmdl sin hueso sk_head: no se puede identificar el componente de dientes")
                 sh = rob_w[0][:, bnames_or.index("sk_head")]
@@ -791,8 +838,8 @@ def main():
                 dientes_sup = np.zeros(len(Po), bool)
                 dientes_sup[csup] = True
                 print("dientes superiores: componente %d v (sk_head) desplazado %.2f u hacia abajo" % (
-                    len(csup), a.bajar_dientes_superiores))
-            if a.bajar_dientes_inferiores:
+                    len(csup), bajar_sup))
+            if bajar_inf:
                 if "skf_jaw" not in bnames_or:
                     raise SystemExit("oral.fmdl sin hueso skf_jaw: no se puede identificar el componente de dientes")
                 sj = rob_w[0][:, bnames_or.index("skf_jaw")]
@@ -803,7 +850,7 @@ def main():
                 for c in mandibula:
                     dientes_inf[c] = True
                 print("dientes inferiores: %d componentes, %d v (skf_jaw) desplazados %.2f u hacia abajo" % (
-                    len(mandibula), int(dientes_inf.sum()), a.bajar_dientes_inferiores))
+                    len(mandibula), int(dientes_inf.sum()), bajar_inf))
         if not a.sin_morphs:
             bnames0 = [b["name"] for b in rig_bones]
             Wo = np.zeros((len(Po), len(bnames0)), np.float32)
@@ -987,10 +1034,10 @@ def main():
             continue
         Q = a_cuerpo(P)
         Q = rota_cabeza(Q)
-        if nombre == "oral" and a.bajar_dientes_superiores and dientes_sup is not None:
-            Q[dientes_sup, 1] -= a.bajar_dientes_superiores / 16.0
-        if nombre == "oral" and a.bajar_dientes_inferiores and dientes_inf is not None:
-            Q[dientes_inf, 1] -= a.bajar_dientes_inferiores / 16.0
+        if nombre == "oral" and bajar_sup and dientes_sup is not None:
+            Q[dientes_sup, 1] -= bajar_sup / 16.0
+        if nombre == "oral" and bajar_inf and dientes_inf is not None:
+            Q[dientes_inf, 1] -= bajar_inf / 16.0
         Nty = normales_autoras_a_cuerpo(Nraw, sxz, sy, cp, sp, pitch) if Nraw is not None else None
         J = np.asarray(I, np.uint32).reshape(-1, 3)
         if tipo == "pelo" and len(J):

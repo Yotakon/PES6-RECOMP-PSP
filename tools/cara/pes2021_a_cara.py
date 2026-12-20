@@ -452,10 +452,10 @@ def main():
     ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro); se recuerda por cara")
     ap.add_argument("--bajar-dientes-superiores", type=float,
                     help="desplaza hacia abajo los dientes superiores del oral.fmdl, en unidades de "
-                         "cara del juego/P6M (0 por defecto; p. ej. 30 para Ronaldinho 134845)")
+                         "cara del juego/P6M; si se omite usa el preset de la cara oficial (30 u en Ronaldinho 134845/141591)")
     ap.add_argument("--bajar-dientes-inferiores", type=float,
                     help="desplaza hacia abajo los dientes inferiores del oral.fmdl, en unidades de "
-                         "cara del juego/P6M (0 por defecto; p. ej. 10 para Ronaldinho 134845)")
+                         "cara del juego/P6M; si se omite usa el preset de la cara oficial (10 u en Ronaldinho 134845/141591)")
     ap.add_argument("--sin-auto-ajuste", action="store_true",
                     help="no ajustar automaticamente down/escala/offset al aro del cuello")
     ap.add_argument("--sin-solapa-cuello", action="store_true",

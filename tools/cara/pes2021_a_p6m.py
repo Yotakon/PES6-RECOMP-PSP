@@ -115,10 +115,10 @@ def main():
     ap.add_argument("--sin-oral", action="store_true", help="no incluir oral.fmdl")
     ap.add_argument("--bajar-dientes-superiores", type=float,
                     help="desplaza hacia abajo los dientes superiores del oral.fmdl, en "
-                         "unidades de cara del juego/P6M (0 por defecto)")
+                         "unidades de cara del juego/P6M; si se omite usa el preset oficial (30 u en Ronaldinho)")
     ap.add_argument("--bajar-dientes-inferiores", type=float,
                     help="desplaza hacia abajo los dientes inferiores del oral.fmdl, en "
-                         "unidades de cara del juego/P6M (0 por defecto)")
+                         "unidades de cara del juego/P6M; si se omite usa el preset oficial (10 u en Ronaldinho)")
     # opciones que se pasan a fmdl_cabeza.py
     ap.add_argument("--cuerpo", help="P6M FULL del cuerpo donde fusionar la cabeza")
     ap.add_argument("--down", type=float, help="bajada menton-cuello (por defecto 16; p.ej. 8 o 12)")
