@@ -100,7 +100,7 @@ typedef struct {
     int cfg_loaded;
     kitcfg cfg;
     int source;                       /* 1 = PNG de mods/uni, 2 = kit licenciado de kits.p6pak */
-    pes6_img tex, far, gloves;
+    pes6_img tex, far_img, gloves;
     int far_state, gloves_state;      /* 0 not tried, 1 loaded, -1 none (PAK por parte) */
     pes6_img small[3];                /* 256x128, 128x64, 64x128 */
     int small_ok[3];
@@ -683,8 +683,8 @@ static const uint32_t *kit_image(int team, int slot, int part, int w, int h, con
         src = &k->gloves;
     } else if (part == PART_FAR && k->source == 2) {
         if (!k->far_state)
-            k->far_state = pak_part_image(team, slot, PART_FAR, &k->far) ? 1 : -1;
-        if (k->far.px) src = &k->far;
+            k->far_state = pak_part_image(team, slot, PART_FAR, &k->far_img) ? 1 : -1;
+        if (k->far_img.px) src = &k->far_img;
     }
     if (!src->px) return NULL;
     const int mixed = part != PART_GLOVES && parts_load(k);
