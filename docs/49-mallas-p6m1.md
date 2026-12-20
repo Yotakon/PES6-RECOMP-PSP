@@ -1474,8 +1474,9 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `bb227580...`, `p6m validate --profile full` PASS (0 avisos); vista 4 angulos en
   `tmp/pes2020_dp5/maradona_mod/134860_vistas.png` (frente, 3/4, lateral, espalda; cara
   de Maradona joven con afro, sin mechones negros sobre mejillas/boca). Archivos de
-  trabajo en `tmp/pes2020_dp5/`; no instalado en `assets/heads` (falta asignar ID de
-  jugador PES 6).
+  trabajo en `tmp/pes2020_dp5/`. Instalado para Malgani (ID 1436 de PES 6, segun
+  `playerlist.txt`) como `assets/heads/1436.p6m` en `/storage/emulated/0/PES6Recomp/`
+  (11 584 544 B, SHA-256 `bb227580...`, mismos 5 233 v / 7 514 tri, PASS full).
 - **Otros Iconic Moment con cara en el CPK (27 ademas de 134860):** 134450 P. Vieira,
   134451 P. Nedved, 134452 O. Kahn, 134453 R. Carlos, 134454 Cafu, 134464 A. Del Piero,
   134571 Fernando Torres, 134837 S. Ono, 134838 J. Inamoto, 134840 Park Ji-sung,
