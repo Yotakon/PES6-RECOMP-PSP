@@ -1,0 +1,105 @@
+# 85 — Cuerpo por defecto de PES 2021 -> P6M (base PES 6 PC)
+
+Conversión del cuerpo por defecto de PES 2021 (`common_package.fpk` + kit
+`uniform`) a P6M FULL usando como base el cuerpo **PES 6 PC**
+(`assets/bodies/body0996.p6m`, no el de PS2). Sin aproximaciones: todas las
+matrices y pivotes salen de `body.skl` y del P6M PC de plantilla.
+
+## De dónde sale el modelo por defecto
+
+El RAR `PES_2021_Body_Model_e_Custom_Player_v3.rar` solo trae piezas
+personalizadas de 4 jugadores (Salah 57123, Silva 104226, Konsa 110794, Roque
+151517); no es el modelo por defecto. El cuerpo por defecto de PES 2021 está en
+el CPK base de PES 2021:
+
+- `dt00_x64.cpk` -> `Asset/model/character/#Win/common_package.fpk`:
+  - `/Assets/pes16/model/character/common/body.skl` (esqueleto, 12 560 B)
+  - `inner.fmdl`, `arm.fmdl`, `arm_half.fmdl`, `hand_l/r.fmdl`,
+    `thigh_*.fmdl`, `socks_*.fmdl`, `pants_*.fmdl`, `spats*.fmdl`,
+    `taping.fmdl`, `tights_*.fmdl`, `wristtaping_l/r.fmdl`, `neck.fmdl`,
+    `highneck.fmdl` (y variantes clásicas/cap/glove).
+  - Los ficheros de 3 vértices/0 triángulos (`pants_in_sub`, `socks_short`,
+    `thigh_short`, etc.) son placeholders vacíos.
+- `4cc_04_fpc.cpk` -> `Asset/model/character/uniform/nocloth/#Win/`:
+  `shirt_out.fmdl` y `pants_014.fmdl` (el resto son placeholders vacíos).
+
+Extracción usada en local (ignorada por git, `tmp/pes2021_body/`):
+
+```bash
+python3 tools/pes2021_cpk.py extract "/storage/emulated/0/Download/dt00_x64 (1).cpk" tmp/pes2021_body/dt00 \
+    --name "Asset/model/character/#Win/common_package.fpk"
+python3 tools/pes2021_fpk.py extract tmp/pes2021_body/dt00/Asset/model/character/#Win/common_package.fpk \
+    tmp/pes2021_body/default_common
+python3 tools/pes2021_cpk.py extract "/storage/emulated/0/Download/4cc_04_fpc (1).cpk" tmp/pes2021_body/uniform1
+```
+
+## `body.skl`
+
+Cabecera de 12 B: `u32 12`, `u32 n=175`, `u32 56`; después `n` registros de
+56 B y al final (offset `12 + 56*n`) la tabla de nombres NUL.
+
+- Registro: `u32 nameOffset`, `i32 parent`, `12 float` = matriz **3x4
+  fila-mayor** con la rotacion (3x3) y la traslacion global de reposo en la
+  ultima columna (`+0x08`, `+0x0C`, `+0x10`).
+- Se valida que cada rotacion sea ortonormal de determinante +1.
+- Incluye los huesos primarios `sk_*`, los dinamicos `dsk_*` (todos raiz,
+  `parent=-1`) y helpers `pos_*`; los dedos `skh_*` y la cara `skf_*` estan en
+  `hand_l/r.skl` y `face.skl`, no en `body.skl`.
+
+## Conversion (`tools/ps2/bodies_p6m_pes2021.py`)
+
+```bash
+python3 tools/ps2/bodies_p6m_pes2021.py \
+    --skl tmp/pes2021_body/default_common/body.skl \
+    --template /storage/emulated/0/PES6Recomp/assets/bodies/body0996.p6m \
+    -o tmp/pes2021_body/default_body.p6m \
+    tmp/pes2021_body/default_common/arm.fmdl \
+    tmp/pes2021_body/default_common/hand_l.fmdl \
+    tmp/pes2021_body/default_common/hand_r.fmdl \
+    tmp/pes2021_body/default_common/thigh_middle.fmdl \
+    tmp/pes2021_body/default_common/socks_middle.fmdl \
+    tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/shirt_out.fmdl \
+    tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/pants_014.fmdl
+```
+
+- **Correspondencia exacta** (`PRIMARY`): `sk_belly->t1_00`,
+  `dsk_hip->t1_01`, `sk_thigh_r/l->t1_02/03`, `sk_leg_r/l->t1_04/05`,
+  `sk_chest->t1_06`, `sk_shoulder_r/l->t1_07/08`,
+  `sk_upperarm_r/l->t1_09/10`, `sk_neck->t1_11`, `sk_foot_r/l->t1_12/13`,
+  `sk_forearm_r/l->t1_14/15`, `sk_head->t1_16`, `sk_hand_r/l->t1_17/18`.
+- Dedos `skh_*` -> mano; cara `skf_*` -> cabeza; dinamicos `dsk_*` -> hueso
+  primario que dicta su nombre (`DSK_SIDE`, p. ej. `dsk_hem_*_l -> muslo
+  izquierdo`, `dsk_pectoralis_* -> pecho`, `dsk_wrist_* -> mano`); el objetivo
+  PES 6 no tiene huesos de simulacion de tela.
+- **Geometria** por hueso destino: reflexion `B=diag(1,1,-1)` (PES 2021 +z
+  delante -> PES 6 PC -z delante; se invierte el winding de triangulos);
+  pivote PES 2021 -> pivote `t1` PC; eje `u` exacto hueso PES 2021 (pivote->
+  hijo, o columna x de la matriz de reposo en mano/pie; reflejado en z) y eje
+  `v` del PES 6 PC; giro minimo exacto `R` (Rodrigues) `u->v`; escala `sx` en
+  el eje y `s0` transversal:
+  - `s0 = pivote y sk_neck PES 2021 / pivote y t1_11 PES 6 PC = 419.5150`.
+  - `sx = |v| / |u|` en cadenas con hijo (hace caer cada hijo en su pivote
+    `t1`); en pelvis, mano, pie y cabeza `sx = s0`.
+  - normales por la inversa traspuesta exacta y normalizadas.
+- Pesos FMDL (`use=1/7`, boneGroups) -> peso acumulado por `t1`, top-4,
+  normalizado a 128. Posicion `use=0`, normal `use=2` (half4), UV `use=8`.
+- Secciones: `--node`/`--cat` (por defecto `0x65/0`). La asignacion exacta a
+  categorias de visibilidad PES 6 (camisa, manga, pantalon, medias...) no se
+  deduce del FMDL; queda pendiente. No se embeben texturas (los FMDL referencian
+  `.ftex/.tga`; el cuerpo por defecto usa las texturas comunes de `dt00`).
+
+## Pruebas
+
+- `default_body.p6m` (7 piezas: arm, hand_l/r, thigh_middle, socks_middle,
+  shirt_out, pants_014): **12 313 v / 21 876 tri / 11 secciones / 8 materiales /
+  857 648 B**; `p6m validate --profile full` **PASS** (0 avisos).
+- `p6mbody_test tmp/pes2021_body/default_body.p6m`: **PASS** (19 huesos,
+  reposo 0.000008, pose 0.000008).
+- Prueba de todas las piezas de cuerpo de `common_package` + `uniform1`:
+  33 con geometria convierten sin error; las 3 restantes son placeholders
+  vacios (`pants_in_sub`, `socks_short`, `thigh_short`).
+- BBox resultante: x ±373.4, y 19.0..659.6, z -87.4..53.6 (el PES 6 PC de
+  plantilla es x ±379.2, y -18..673.8; la diferencia en y es por botas y
+  cabeza, que son piezas aparte).
+- Previa software: `tmp/p6m render tmp/pes2021_body/default_body.p6m
+  tmp/pes2021_body/default_body_front.png --mode solid --view front`.
