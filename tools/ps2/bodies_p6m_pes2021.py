@@ -65,6 +65,9 @@ Opciones:
                      (hand_anim_skel.ask v2 + pes_human_hand_141203.frig +
                      .gani, p. ej. normal.gani); --manos-frame elige fotograma
   --pieza-nodo GLOB:MAT:NODO:CAT  como --mat-nodo pero solo para FMDL que case GLOB
+  --pieza-skl GLOB:SKL  para FMDL que case GLOB, sus vertices estan en el espacio de
+                       reposo del esqueleto SKL (p. ej. boots.skl) y se llevan al de
+                       body.skl por hueso antes del retarget (botas PES 2021)
   --sin-ajuste-capas  desactiva la transferencia de pesos entre capas de ropa
 
 Conversión de ropa (logica de ajuste de Cloth FX, sin simulacion runtime):
@@ -653,6 +656,21 @@ def _preparar_capas(files, skl_names, skl_map, args):
     return overrides
 
 
+def _fuente_skl_pieza(path, args):
+    """Devuelve {hueso: matriz global 4x4} del esqueleto --pieza-skl que case, o None."""
+    specs = getattr(args, "pieza_skl", None)
+    if not specs:
+        return None
+    for glob, sklpath in specs:
+        if glob == "":
+            continue
+        if fnmatch.fnmatch(os.path.abspath(path), glob) or \
+                fnmatch.fnmatch(os.path.basename(path), glob):
+            sn, _sp, SW = parse_skl(sklpath)
+            return {n: SW[i] for i, n in enumerate(sn)}
+    return None
+
+
 def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
                  W21=None, skl_idx=None, overrides=None):
     bones, W = FMDL.rig(path)
@@ -692,6 +710,7 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
         if Wk.shape != (nv, len(bones)):
             raise ValueError("pesos con forma %s, esperaba (%d,%d)" %
                              (Wk.shape, nv, len(bones)))
+        srcW = _fuente_skl_pieza(path, args)
         if mano is not None and W21 is not None and skl_idx is not None:
             P, N = aplicar_pose_mano(P, N, bones, Wk, mano, W21, skl_idx)
         # pesos por destino t1
@@ -725,6 +744,28 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
         if args.original:
             Pout = np.asarray(P, dtype=np.float64).copy()
             Nout = np.asarray(N, dtype=np.float64).copy()
+        elif srcW is not None:
+            # FMDL en el espacio de reposo de otro esqueleto (p. ej. boots.skl):
+            # cada hueso pasa por G_body * inv(G_src) a body.skl y luego por T[t1].
+            Pout = np.zeros((nv, 3), dtype=np.float64)
+            Nout = np.zeros((nv, 3), dtype=np.float64)
+            for bi, b in enumerate(bones):
+                col = Wk[:, bi]
+                if not np.any(col > 0):
+                    continue
+                nm = b["name"]
+                if nm not in srcW or nm not in skl_idx:
+                    raise ValueError("hueso %s de %s sin esqueleto fuente/body" %
+                                     (nm, os.path.basename(path)))
+                Gb = W21[skl_idx[nm]]
+                Mrel = Gb @ np.linalg.inv(srcW[nm])
+                pb = P @ Mrel[:3, :3].T + Mrel[:3, 3]
+                nb = N @ Mrel[:3, :3].T
+                tj = local_t1[bi]
+                tp = apply_bone(T[tj], pb @ B.T)
+                tn = apply_bone_nrm(T[tj], nb @ B.T)
+                Pout += tp * col[:, None]
+                Nout += tn * col[:, None]
         else:
             Pref = P @ B.T
             Nref = N @ B.T
@@ -798,6 +839,10 @@ def main(argv=None):
     ap.add_argument("--pieza-nodo", action="append", default=[],
                     help="GLOB:MATERIAL:NODO:CAT como --mat-nodo pero solo en los "
                          "FMDL cuyo ruta o nombre case GLOB (repetible; tiene prioridad)")
+    ap.add_argument("--pieza-skl", dest="pieza_skl_raw", action="append", default=[],
+                    help="GLOB:SKL: los FMDL que casen GLOB tienen sus vertices en el "
+                         "espacio de reposo de SKL (p. ej. boots.skl) y se reasignan a "
+                         "body.skl por hueso antes del retarget (repetible)")
     ap.add_argument("--sin-cuello", action="store_true",
                     help="camisa sin cuello: omite la malla/material uni_collar del shirt_out")
     ap.add_argument("--skip-material", action="append", default=[])
@@ -843,7 +888,7 @@ def main(argv=None):
             int(parts[2], 0); int(parts[3], 0)
         except ValueError:
             ap.error("--pieza-nodo con nodo/cat no numericos: %r" % spec)
-
+    a.pieza_skl = []
     try:
         skl_names, _skl_parents, W21 = parse_skl(a.skl)
         skl_map = bone_map(skl_names)
@@ -865,6 +910,13 @@ def main(argv=None):
             ap.error("no existe: %s" % p)
     if not files:
         ap.error("sin FMDL de entrada")
+    for spec in a.pieza_skl_raw:
+        if ":" not in spec:
+            ap.error("--pieza-skl espera GLOB:SKL: %r" % spec)
+        glob, sklpath = spec.rsplit(":", 1)
+        if not os.path.isfile(sklpath):
+            ap.error("--pieza-skl: no existe el esqueleto %s" % sklpath)
+        a.pieza_skl.append((glob, sklpath))
     try:
         mano = _cargar_pose_mano(a)
     except (ValueError, OSError) as ex:

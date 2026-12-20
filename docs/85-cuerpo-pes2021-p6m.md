@@ -588,9 +588,11 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   sobre `--mat-nodo`), necesario porque `sleeve_short` y `sleeve_long` usan el
   mismo material `uni_sleeve` y hay que separarlos por fichero.
 - Generado `tmp/pes2021_body/default_body_config.p6m` con 12 piezas (incluye
-  `inner.fmdl`): **21 638 v / 37 414 tri / 18 secciones / 13 materiales /
+  `inner.fmdl`, sin botas): **21 638 v / 37 414 tri / 18 secciones / 13 materiales /
   1 492 336 B**; `p6m validate --profile full` PASS 0 avisos; `p6mbody_test`
-  PASS (19 huesos, error max 0.000008).
+  PASS (19 huesos, error max 0.000008). Con las botas aplicadas el modelo final
+  queda en 13 piezas / 23 202 v / 39 424 tri / 20 secciones / 14 materiales /
+  1 591 680 B (ver seccion siguiente).
 - Categorias PES 6 asignadas en nodo `0x68` (segun `ps2vis.c`):
   - camisa suelta `shirt_out` + cuello: cat `0x14` (20);
   - camisa encajada `shirt_in`: cat `0x13` (19);
@@ -636,3 +638,28 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
 - `pes6_ps2vis` nunca pone el bit 54: la camiseta interior no se dibuja con los
   bits actuales del partido (queda disponible para activarla por separado en el
   runtime).
+
+
+## Botas PES 2021 aplicadas al cuerpo (20/12/2026)
+
+- Se extrajo `boots.fpk` de `dt80_100E_x64.cpk` (`k4012/#Win/`): contiene
+  `boots.skl` (8 huesos: `sk_leg_l/r`, `sk_foot_l/r`, `dsk_toe_l/r`,
+  `dsk_foot_l/r`) y `boots.fmdl` (2 mallas, material `basic_L_fx`: 1 520 v /
+  1 978 tri y 44 v / 32 tri).
+- `boots.fmdl` esta modelado en el espacio de reposo de **`boots.skl`** (pies
+  en x ±0.0898), no en el de `body.skl` (pies en x ±0.1941). Por eso se añadió
+  la opción `--pieza-skl GLOB:SKL` a `bodies_p6m_pes2021.py`: para cada hueso
+  del FMDL hace `G_body * inv(G_src)` (posición y rotación de normales), pasa
+  la malla a `body.skl` y aplica el retarget normal `T[t1]`.
+- Generado de nuevo `tmp/pes2021_body/default_body_config.p6m` con
+  `"$BOOT/boots.fmdl"`, `--pieza-skl '*boots_k4012_x/boots.fmdl:.../boots.skl'`
+  y `--pieza-nodo '*boots.fmdl:basic_L_fx:0x70:0x0'`: **23 202 v / 39 424 tri
+  / 20 secciones / 14 materiales / 1 591 680 B**; `p6m validate --profile full`
+  PASS 0 avisos y `p6mbody_test` PASS (19 huesos, error max 0.000008).
+- Las botas quedan en nodo `0x70` cat `0` (la categoria base que siempre activa
+  `ps2vis`); al estar en el nodo `0x70`, el runtime las sustituye por la bota
+  del cuerpo y conserva la textura de botas del juego. BBox P6M: x ±64.8,
+  y -7.8..46.6, z -71.7..46.9 (encaja con las medias `socks_middle`, x ±68.7,
+  y 19..214). Las categorias 49-52 de tipo de botin siguen sin usarse en este
+  modelo unico; las texturas PES 2021 (`ek4012_c_L_bsm_alp.ftex` y mapas) no se
+  embeben (el runtime P6M de cuerpos aun usa la textura de botas del juego).
