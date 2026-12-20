@@ -1480,8 +1480,17 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     SHA-256 `54b525ec...`; instalado en `assets/heads/1044.p6m`. Incluye su `oral.fmdl`
     oficial y `oral_bsm.ftex` comun de `dt00_x64.cpk` (PES 2021; Ronaldinho tambien
     estaba en PES 2021; el `dt00_x64.cpk` aportado es identico, SHA-256 `8028fcf8...`).
-    El Data Pack 5.00 no trae textura oral propia. En el juego la dentadura superior se
-    ve mas grande y el efecto de sobremordida no queda tan exagerado como en la previa.
+    El Data Pack 5.00 no trae textura oral propia. Verificacion exacta del modelo (sin
+    heuristica): `face.fpk` solo contiene `face_diff.bin`, `face_high.fmdl`,
+    `hair_high.fmdl` y `oral.fmdl`; `face_high` (7 mallas: piel/eyeline/collar_ao/
+    occlusion/pestanas) y `hair_high` (4 mallas: cuero/pelo/hair_transfer/head_shell)
+    no tienen dientes ni accesorio alternativo. `oral.fmdl` es 1 malla `MESH_oral`
+    (325 v / 530 tri, material `fox_oral_teeth_mat`) con 8 componentes: 140 v
+    `sk_head` (dentadura superior: 105+21+8) y 185 v `skf_jaw` (inferior/lengua:
+    103+47+17+16+8, uno mixto). `1044.p6m` conserva los 325 v / 530 tri en `boca`.
+    El `dt00_x64.cpk` aportado (SHA-256 `8028fcf8...`) es identico al existente y no
+    trae caras de jugador ni otra dentadura; la expresion de la tarjeta no es una
+    malla/accesorio del FPK, por lo que no se deforma el modelo a mano.
   - P. Maldini (CPK `134843` -> PES 6 `2545`): 5 727 v / 8 728 tri, 11 627 520 B,
     SHA-256 `1af33965...`; instalado en `assets/heads/2545.p6m`.
   - D. Forlan (CPK `3497` -> PES 6 `1183`): 13 117 v / 21 429 tri, 12 132 720 B,
