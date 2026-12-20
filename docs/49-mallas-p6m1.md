@@ -1501,9 +1501,12 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     (7 mallas: piel/eyeline/collar_ao/occlusion/pestanas) y `hair_high` (4 mallas:
     cuero/pelo/hair_transfer/head_shell) no tienen dientes ni accesorio alternativo.
     `oral.fmdl` es 1 malla `MESH_oral` (325 v / 530 tri, `fox_oral_teeth_mat`) con 8
-    componentes: 140 v `sk_head` (dentadura superior: 105+21+8) y 185 v `skf_jaw`
-    (inferior/lengua: 103+47+17+16+8, uno mixto). `1044.p6m` conserva los 325 v /
-    530 tri en `boca`; la expresion de la tarjeta no es una malla/accesorio del FPK,
+    componentes: 140 v con peso `sk_head` (136 puros + 4 mixtos `sk_head`/`skf_lip_s_l|r`)
+    y 185 v con `skf_jaw` (177 puros + 8 mixtos `skf_jaw` con `skf_lip_s_l|r` o
+    `skf_cheek_s_l|r`); ningun vertice mezcla `sk_head` con `skf_jaw` y los pesos uint8
+    suman 255 (todos de 1 o 2 huesos).
+    `1044.p6m` conserva los 325 v / 530 tri en `boca`; la expresion de la tarjeta no es
+    una malla/accesorio del FPK,
     por lo que no se deforma el modelo a mano. En PES 2021 el editor interno tampoco
     tiene un ajuste independiente de dentadura: el detalle va integrado en el modelo
     facial (base de leyenda o mod de PC), sin parametro/accesorio extra que aplicar.
@@ -1524,6 +1527,27 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     a z=0.16490 (0.00399 de saliente); en `1044.p6m` los componentes son 105 v con
     x_max=647.26 y 103 v con x_max=623.63, mismos 8 componentes y 325 v / 530 tri, con
     la misma transformacion rigida para todos los vertices.
+  - **Re-verificacion directa del original PES 2021 (20/12/2026):** extraidos de nuevo
+    `dt80_200E_x64.cpk` (DP2, `face/real/134845`) y `dt80_400E_x64.cpk` (DP4,
+    `face/real/141591`) del RAR oficial de Data Packs: `face.fpk` de 134845 =
+    `36cd24c5...` (341 424 B), identico byte a byte al de PES 2020 DP5
+    (`dt80_500E_x64.cpk`, mismo SHA); contiene 4 ficheros `face_diff.bin`,
+    `face_high.fmdl` (`1bcd81e6...`, 137 735 B), `hair_high.fmdl` (`257789c5...`,
+    183 953 B) y `oral.fmdl` (`6998e894...`, 18 447 B). En PES 2021 no hay `.model`:
+    los dientes son un FMDL aparte dentro del mismo `face.fpk`, con jerarquia local de
+    6 huesos (todos sin padre en el FMDL): `sk_head`, `skf_jaw`, `skf_cheek_s_l/r` y
+    `skf_lip_s_l/r`; `face_high`/`hair_high` no tienen material `fox_oral_teeth_mat` ni
+    geometria de dientes. El FMDL no trae morph targets: la sobremordida esta en las
+    posiciones de reposo (vertice `sk_head` z=0.168891 vs `skf_jaw` z=0.164910;
+    0.003981 crudos = 28.00 u de cara, en `1044.p6m` x 647.27 vs 623.63) y los pesos
+    deciden que vertices siguen a `skf_jaw` al animar la mandibula. `oral.fmdl` de
+    141591 (SHA `fcbec3fc...`) tiene P/U/I y matriz de pesos identicos byte a byte a
+    134845 (hashes `b681bc10...`/`7a765e49...`/`a8cfdf59...` y `7415f738...`); solo
+    cambian metadatos. `1044.p6m` instalado coincide en geometria, indices, morphs y
+    6 texturas con la conversion de PES 2020 DP5 + `eye_new.fmdl` de PES 2021 (solo
+    difiere el campo `source` del contenedor); frente a PES 2021 DP2 la geometria es
+    identica y solo cambian las texturas recomprimidas de piel (max 2) y pelo (max 36),
+    no las de boca/ojos/pestanas.
   - P. Maldini (CPK `134843` -> PES 6 `2545`): 5 727 v / 8 728 tri, 11 627 520 B,
     SHA-256 `aca0a793...` (regenerado con PES 2020); instalado en `assets/heads/2545.p6m`.
   - D. Forlan (CPK `3497` -> PES 6 `1183`): 13 117 v / 21 429 tri, 12 132 720 B,
