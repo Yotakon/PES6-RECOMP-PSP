@@ -56,9 +56,31 @@ Opciones:
   --verbose          detalle por pieza/malla
   --no-reverse       no invierte el winding (por defecto se invierte por el
                      reflejo z -> -z)
+  --mat-nodo MAT:NODO:CAT  asigna nodo/categoria P6M a las secciones cuyo
+                     material sea exactamente MAT (repetible; p. ej. para las
+                     categorias PES 6 de camisa: 0x68/0x13 encajada y 0x68/0x14
+                     suelta)
+  --manos-ask / --manos-frig / --manos-clip
+                     hornean en hand_l/r.fmdl una pose de dedos de PES 2021
+                     (hand_anim_skel.ask v2 + pes_human_hand_141203.frig +
+                     .gani, p. ej. normal.gani); --manos-frame elige fotograma
+  --sin-ajuste-capas  desactiva la transferencia de pesos entre capas de ropa
+
+Conversión de ropa (logica de ajuste de Cloth FX, sin simulacion runtime):
+  - La plantilla P6 PC tiene t1_01 (cadera) en el mismo pivote que t1_00; en
+    body.skl dsk_hip y sk_belly estan separados 0.104 m. Se usa la misma
+    transformacion geometrica de t1_00 para t1_01 (evita el desplazamiento de
+    43 u que hacia atravesar pantalon y camisa).
+  - Por defecto se ajustan capas por trazado de rayos horizontales: vertices
+    del pantalon tapados por la camisa suelta (shirt_out) copian los pesos de
+    la camisa, y vertices de la camisa encajada (shirt_in) tapados por el
+    pantalon copian los pesos del pantalon. Los modelos de pantalon que casan
+    son pants_out_sub.fmdl (camisa suelta) y pants_out_inner_sub.fmdl (camisa
+    encajada); pants_014.fmdl atraviesa shirt_out tambien en el modelo fuente.
 """
 import argparse
 import fnmatch
+import math
 import os
 import struct
 import sys
@@ -70,6 +92,7 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "p6m")))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "cara")))
 import p6m_lib as P6M          # noqa: E402
 import fmdl_face as FMDL       # noqa: E402
+import pes2021_mano as MANO     # noqa: E402
 
 BODY_T1 = ["t1_%02d" % i for i in range(19)]
 
@@ -339,6 +362,14 @@ def build_transforms(skl_names, W21, skl_map, tbones, G6):
         u = u / np.linalg.norm(u)
         R = _rot_min(u, v)
         T[j] = dict(q=B @ p21[src], p=p6[j], u=u, R=R, sx=sx[j], s0=s0)
+    # t1_01 (cadera) comparte pivote con t1_00 en la plantilla P6 PC (traslacion
+    # local 0), mientras que en body.skl dsk_hip y sk_belly tienen pivotes
+    # distintos (0.9921 vs 1.0961 m). Retargetear cada uno con su pivote
+    # desplazaba 43 u los vertices de cadera respecto a los de barriga y hacia
+    # que pantalon y camisa se atravesaran. Se usa la misma transformacion
+    # geometrica de t1_00 para todo el espacio de cadera/barriga.
+    T[1] = dict(T[0])
+    sx[1] = sx[0]
     return T, s0, sx, B
 
 
@@ -363,7 +394,266 @@ def apply_bone_nrm(Tj, N_ref):
     return out
 
 
-def process_fmdl(path, skl_names, skl_map, T, B, args):
+
+
+def _cargar_pose_mano(args):
+    """Carga la pose de dedos (gani) sobre hand_anim_skel.ask -> {hueso: D 4x4}."""
+    if not (args.manos_ask or args.manos_frig or args.manos_clip):
+        return None
+    if not (args.manos_ask and args.manos_frig and args.manos_clip):
+        raise ValueError("para la pose de manos hacen falta --manos-ask, --manos-frig y --manos-clip")
+    ask = MANO.read_ask(args.manos_ask)
+    rots = MANO.clip_rotations(args.manos_clip, args.manos_ask, args.manos_frig,
+                              args.manos_frame)
+    grest = MANO.rest_global(ask)
+    gpose = MANO.pose_global(ask, rots)
+    out = {}
+    for i, b in enumerate(ask):
+        out[b["name"]] = gpose[i] @ np.linalg.inv(grest[i])
+    return out
+
+
+def aplicar_pose_mano(P, N, bones, Wk, mano, W21, skl_idx):
+    """Hornea la pose de dedos (hand_anim_skel.ask/gani) en la malla hand_l/r.fmdl.
+
+    El bind de hand_l/r.fmdl es el reposo del ask de mano mapeado al frame global
+    del hueso sk_hand_l/r de body.skl: p_fmdl = p_hand + R_hand * p_ask (y en la
+    derecha, espejo z en el frame local de la mano). Se aplica el delta de cada
+    hueso de dedo en ese frame local, manteniendo los pesos FMDL intactos.
+    """
+    if mano is None:
+        return P, N
+    names = [b["name"] for b in bones]
+    has_l = any(n.startswith("skh_") and n.endswith("_l") for n in names)
+    has_r = any(n.startswith("skh_") and n.endswith("_r") for n in names)
+    if has_l == has_r:
+        return P, N
+    side = "l" if has_l else "r"
+    hname = "sk_hand_" + side
+    if hname not in skl_idx:
+        return P, N
+    hp = W21[skl_idx[hname]][:3, 3]
+    Rh = W21[skl_idx[hname]][:3, :3]
+    M = np.diag([1.0, 1.0, 1.0 if side == "l" else -1.0])
+    P = np.asarray(P, dtype=np.float64)
+    N = np.asarray(N, dtype=np.float64)
+    l = (P - hp) @ Rh                 # (Rh^T (p - hp))^T por filas
+    nl = N @ Rh
+    out_l = np.zeros_like(l)
+    out_n = np.zeros_like(nl)
+    for bi, bn in enumerate(names):
+        col = Wk[:, bi]
+        if not np.any(col > 0):
+            continue
+        D = mano.get(bn)
+        if D is None and side == "r" and bn.endswith("_r"):
+            D = mano.get(bn[:-2] + "_l")
+        if D is not None:
+            Rloc = M @ D[:3, :3] @ M
+            tloc = M @ D[:3, 3]
+            out_l += (l @ Rloc.T + tloc) * col[:, None]
+            out_n += (nl @ Rloc.T) * col[:, None]
+        else:
+            out_l += l * col[:, None]
+            out_n += nl * col[:, None]
+    P2 = hp + out_l @ Rh.T
+    N2 = out_n @ Rh.T
+    ln = np.linalg.norm(N2, axis=1)
+    good = ln > 1e-12
+    N2[good] /= ln[good, None]
+    N2[~good] = 0.0
+    return P2, N2
+
+
+def _ray_cubierto(P_in, V_out, tris_out, y_filt=None):
+    """Marca vertices de P_in dentro de la superficie exterior V_out/tris_out.
+
+    Rayo horizontal desde el eje del torso (x=0, z=0.03) hacia cada vertex: si
+    el rayo cruza la malla exterior mas alla del vertex, este queda dentro.
+    Funciona con secciones horizontales abiertas (p. ej. cola delantera de la
+    camisa) y con varias piezas concatenadas.
+    """
+    out = np.zeros(len(P_in), dtype=bool)
+    V0 = V_out[tris_out[:, 0]]
+    V1 = V_out[tris_out[:, 1]]
+    V2 = V_out[tris_out[:, 2]]
+    cx, cz = 0.0, 0.03
+    for i, p in enumerate(P_in):
+        if y_filt is not None and not y_filt(p):
+            continue
+        py = p[1]
+        y0 = V0[:, 1] - py
+        y1 = V1[:, 1] - py
+        y2 = V2[:, 1] - py
+        edges = [(V0, V1, y0, y1), (V1, V2, y1, y2), (V2, V0, y2, y0)]
+        Q1 = np.zeros((len(tris_out), 3))
+        Q2 = np.zeros((len(tris_out), 3))
+        got1 = np.zeros(len(tris_out), dtype=bool)
+        got2 = np.zeros(len(tris_out), dtype=bool)
+        for A, B, ya, yb in edges:
+            m = (ya > 0) != (yb > 0)
+            if not m.any():
+                continue
+            t = np.where(m, ya / np.where(m, ya - yb, 1.0), 0.0)
+            q = A + t[:, None] * (B - A)
+            take = m & ~got1
+            Q1[take] = q[take]
+            got1 |= take
+            take = m & ~take & ~got2
+            Q2[take] = q[take]
+            got2 |= take
+        valid = got1 & got2
+        if not valid.any():
+            continue
+        rlen = math.sqrt(p[0] * p[0] + (p[2] - cz) * (p[2] - cz))
+        if rlen < 1e-9:
+            continue
+        dx = p[0] / rlen
+        dz = (p[2] - cz) / rlen
+        ax = Q1[valid, 0]
+        az = Q1[valid, 2]
+        ex = Q2[valid, 0] - ax
+        ez = Q2[valid, 2] - az
+        den = dx * ez - dz * ex
+        ok = np.abs(den) > 1e-12
+        qx = ax - cx
+        qz = az - cz
+        t = (qx * ez - qz * ex) / np.where(ok, den, 1.0)
+        s = (qx * dz - qz * dx) / np.where(ok, den, 1.0)
+        hit = ok & (t > 0) & (s >= -1e-6) & (s <= 1.0 + 1e-6)
+        if hit.any() and float(t[hit].max()) > rlen:
+            out[i] = True
+    return out
+
+
+def _pesos_t1_de_fmdl(bones, Wk, nv):
+    """Convierte pesos FMDL (nv,nbones) a 19 huesos t1 normalizados."""
+    WT = np.zeros((nv, 19), dtype=np.float64)
+    for bi, b in enumerate(bones):
+        col = Wk[:, bi]
+        if np.any(col > 0):
+            tj = bone_t1(b["name"])
+            WT[:, tj] += col
+    sums = WT.sum(1)
+    zero = sums <= 1e-12
+    if np.any(zero):
+        raise ValueError("%d vertice(s) sin pesos" % int(zero.sum()))
+    WT /= sums[:, None]
+    return WT
+
+
+def _nearest_vertex_idx(P, V):
+    idx = np.zeros(len(P), dtype=int)
+    for s in range(0, len(P), 64):
+        e = min(len(P), s + 64)
+        d2 = ((P[s:e, None, :] - V[None, :, :]) ** 2).sum(-1)
+        idx[s:e] = np.argmin(d2, axis=1)
+    return idx
+
+
+def _preparar_capas(files, skl_names, skl_map, args):
+    """Ajuste de capas de ropa (logica de Cloth FX, sin simulacion runtime):
+       - pantalon oculto bajo camisa suelta copia pesos de la camisa (no la atraviesa);
+       - camisa encajada oculta dentro del pantalon copia pesos del pantalon.
+    Devuelve overrides {(ruta_abs, mesh_idx): (indices, pesos_t1)}.
+    """
+    if args.sin_ajuste_capas:
+        return {}
+    garments = {}
+    cache = {}
+    for f in files:
+        base = os.path.basename(f).lower()
+        kind = None
+        if base.startswith("shirt_out"):
+            kind = "shirt_out"
+        elif base.startswith("shirt_in"):
+            kind = "shirt_in"
+        elif base.startswith("pants_") and base not in ("pants_in_sub.fmdl",):
+            kind = "pants"
+        if kind is None:
+            continue
+        try:
+            bones, Wk = FMDL.rig(f)
+            mats = FMDL.materiales(f)
+            ms = FMDL.fmdl_normales(f)
+        except Exception:
+            continue
+        items = []
+        for k, (P, U, I, mat, N) in enumerate(ms):
+            if P is None or len(P) < 3 or I is None or len(I) < 3:
+                continue
+            mname = mats[mat] if mat < len(mats) else ""
+            if kind == "shirt_out" and not (mname.startswith("uni_shirts") or
+                                            mname.startswith("uni_shirt_tight")):
+                continue
+            if kind == "shirt_in" and not mname.startswith("uni_shirt"):
+                continue
+            if kind == "pants" and not mname.startswith("uni_pants"):
+                continue
+            WT = _pesos_t1_de_fmdl(bones, np.asarray(Wk[k], float), len(P))
+            items.append(dict(path=f, k=k, mat=mname, P=np.asarray(P, float),
+                              I=np.asarray(I, np.int64), N=np.asarray(N, float),
+                              WT=WT))
+        if items:
+            garments.setdefault(kind, []).append((f, items))
+    overrides = {}
+
+    def _outer_surface(groups, exclude_path=None):
+        Vs, Ts, Ws = [], [], []
+        off = 0
+        for f, items in groups:
+            if exclude_path and os.path.abspath(f) == os.path.abspath(exclude_path):
+                continue
+            for it in items:
+                Vs.append(it["P"])
+                Ws.append(it["WT"])
+                Ts.append(it["I"] + off)
+                off += len(it["P"])
+        if not Vs:
+            return None
+        return np.concatenate(Vs), np.concatenate(Ts), np.concatenate(Ws)
+
+    def _transfer(inner_groups, outer_surf, y_filt=None):
+        if outer_surf is None:
+            return
+        Vout, Tout, Wout = outer_surf
+        for f, items in inner_groups:
+            for it in items:
+                mask = _ray_cubierto(it["P"], Vout, Tout, y_filt)
+                if not mask.any():
+                    continue
+                idx = np.where(mask)[0]
+                near = _nearest_vertex_idx(it["P"][idx], Vout)
+                w = Wout[near].copy()
+                key = (os.path.abspath(f), it["k"])
+                prev = overrides.get(key)
+                if prev is None:
+                    overrides[key] = (idx, w)
+                else:
+                    old_idx, old_w = prev
+                    all_idx = np.concatenate([old_idx, idx])
+                    all_w = np.concatenate([old_w, w])
+                    overrides[key] = (all_idx, all_w)
+
+    # 1) camisa suelta (shirt_out) por fuera del pantalon: vertices del pantalon
+    #    tapados por la camisa copian los pesos de la camisa
+    if "shirt_out" in garments and "pants" in garments:
+        outer = _outer_surface(garments["shirt_out"])
+        if outer is not None:
+            ymin = outer[0][:, 1].min()
+            _transfer(garments["pants"], outer, lambda p: p[1] >= ymin)
+    # 2) camisa encajada (shirt_in) por dentro del pantalon: vertices de la
+    #    camisa tapados por el pantalon copian los pesos del pantalon
+    if "shirt_in" in garments and "pants" in garments:
+        outer = _outer_surface(garments["pants"])
+        if outer is not None:
+            ymax = garments["shirt_in"][0][1][0]["P"][:, 1].min() + 0.15
+            _transfer(garments["shirt_in"], outer, lambda p: p[1] <= ymax)
+    return overrides
+
+
+def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
+                 W21=None, skl_idx=None, overrides=None):
     bones, W = FMDL.rig(path)
     mats = FMDL.materiales(path)
     meshes = FMDL.fmdl_normales(path)
@@ -401,6 +691,8 @@ def process_fmdl(path, skl_names, skl_map, T, B, args):
         if Wk.shape != (nv, len(bones)):
             raise ValueError("pesos con forma %s, esperaba (%d,%d)" %
                              (Wk.shape, nv, len(bones)))
+        if mano is not None and W21 is not None and skl_idx is not None:
+            P, N = aplicar_pose_mano(P, N, bones, Wk, mano, W21, skl_idx)
         # pesos por destino t1
         WT = np.zeros((nv, 19), dtype=np.float64)
         for bi in range(len(bones)):
@@ -408,6 +700,16 @@ def process_fmdl(path, skl_names, skl_map, T, B, args):
             if np.any(col > 0):
                 tj = local_t1[bi]
                 WT[:, tj] += col
+        if overrides:
+            ov = overrides.get((os.path.abspath(path), k))
+            if ov is not None:
+                oi, ow = ov
+                oi = np.asarray(oi, dtype=np.int64)
+                ok = (oi >= 0) & (oi < nv)
+                WT[oi[ok]] = ow[ok]
+                if args.verbose:
+                    print("  %s [mesh %d]: %d vertices ajustados por capas" %
+                          (os.path.basename(path), k, int(ok.sum())))
         sums = WT.sum(1)
         zero = sums <= 1e-12
         if np.any(zero):
@@ -456,7 +758,13 @@ def process_fmdl(path, skl_names, skl_map, T, B, args):
             tris = tris[:, [0, 2, 1]]
         first = len(idx)
         idx.extend((tris.reshape(-1) + voff).astype(int).tolist())
-        secs.append(dict(node=args.node, cat=args.cat, mat=mat,
+        node, cat = args.node, args.cat
+        for spec in args.mat_nodo:
+            if spec.rsplit(":", 2)[0] == mname:
+                node, cat = spec.rsplit(":", 2)[1:]
+                node, cat = int(node, 0), int(cat, 0)
+                break
+        secs.append(dict(node=node, cat=cat, mat=mat,
                          first_index=first, index_count=len(idx) - first))
         nsel += 1
         if args.verbose:
@@ -474,6 +782,9 @@ def main(argv=None):
     ap.add_argument("-o", "--salida", default="tmp/body_pes2021_default.p6m")
     ap.add_argument("--node", type=lambda s: int(s, 0), default=0x65)
     ap.add_argument("--cat", type=lambda s: int(s, 0), default=0)
+    ap.add_argument("--mat-nodo", action="append", default=[],
+                    help="MATERIAL:NODO:CAT asigna node/cat P6M a las secciones de "
+                         "ese material exacto (repetible; para categorias PES 6)")
     ap.add_argument("--sin-cuello", action="store_true",
                     help="camisa sin cuello: omite la malla/material uni_collar del shirt_out")
     ap.add_argument("--skip-material", action="append", default=[])
@@ -490,9 +801,27 @@ def main(argv=None):
     ap.add_argument("--copiar-boots", action="store_true",
                     help="anadir las secciones de botas (nodo 0x70) del P6M PC de plantilla, "
                          "porque PES 2021 no trae malla de botas en common_package")
+    ap.add_argument("--manos-ask", default=None,
+                    help="hand_anim_skel.ask (PES 2021) para hornear la pose de dedos")
+    ap.add_argument("--manos-frig", default=None,
+                    help="pes_human_hand_141203.frig")
+    ap.add_argument("--manos-clip", default=None,
+                    help="clip .gani de mano (p. ej. normal.gani)")
+    ap.add_argument("--manos-frame", type=int, default=0,
+                    help="fotograma del clip de mano (por defecto 0)")
+    ap.add_argument("--sin-ajuste-capas", action="store_true",
+                    help="no transferir pesos entre camisa y pantalon segun capas")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--verbose", action="store_true")
     a = ap.parse_args(argv)
+    for spec in a.mat_nodo:
+        parts = spec.rsplit(":", 2)
+        if len(parts) != 3:
+            ap.error("--mat-nodo espera MATERIAL:NODO:CAT: %r" % spec)
+        try:
+            int(parts[1], 0); int(parts[2], 0)
+        except ValueError:
+            ap.error("--mat-nodo con nodo/cat no numericos: %r" % spec)
 
     try:
         skl_names, _skl_parents, W21 = parse_skl(a.skl)
@@ -515,6 +844,12 @@ def main(argv=None):
             ap.error("no existe: %s" % p)
     if not files:
         ap.error("sin FMDL de entrada")
+    try:
+        mano = _cargar_pose_mano(a)
+    except (ValueError, OSError) as ex:
+        ap.error(str(ex))
+    skl_idx = {n: i for i, n in enumerate(skl_names)}
+    overrides = {} if a.original else _preparar_capas(files, skl_names, skl_map, a)
 
     allv, alli, alls, allm = [], [], [], []
     mat_global = {}
@@ -525,7 +860,9 @@ def main(argv=None):
                 mats = FMDL.materiales(f)
                 print("%s: %s" % (f, [(len(P), len(I) // 3) for P, U, I, m, N in ms]))
                 continue
-            v, ix, s, mats, ns = process_fmdl(f, skl_names, skl_map, T, B, a)
+            v, ix, s, mats, ns = process_fmdl(
+                f, skl_names, skl_map, T, B, a, mano=mano, W21=W21,
+                skl_idx=skl_idx, overrides=overrides)
         except Exception as ex:
             raise SystemExit("%s: %s" % (f, ex))
         off = len(allv)

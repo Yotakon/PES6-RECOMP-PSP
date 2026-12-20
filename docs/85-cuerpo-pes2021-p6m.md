@@ -444,3 +444,82 @@ hueco sin hombro/manga. En los CPK disponibles (`dt00_x64*.cpk` y
 `4cc_04_fpc*.cpk`) los `sleeve_*` son placeholders de 1218 B (3 vertices,
 0 triangulos). Se cerraron con las mangas reales del RAR (larga exterior de
 Vitor Roque + interna de Salah, ver comando y pruebas arriba).
+
+## Manos, camisa encajada y ajuste camisa/pantalon (20/12/2026)
+
+### Manos: rig de dedos PES 2021 y pose horneada
+
+- `dt13_all.cpk` trae el rig de manos: `common/anime/FoxAnim/Hand/
+  CharacterAssets/{hand_anim_skel.ask, hand_render_skel.ask,
+  pes_human_hand_141203.frig}` y 162 clips en `Hand/Animations/*.gani`
+  (`normal.gani`, `relax.gani`, gestos). `hand_anim_skel.ask` es **version 2**
+  (cabecera 16 B: `u32 2, u32 20, u32 0, u32 0`; 20 registros de 28 B
+  `nameOff, parent, pos[3], pad`; tabla de 20 cuaterniones globales 16 B y
+  nombres NUL). `frig` mapea 21 unidades / 23 canales a los 20 huesos `skh_*`.
+- Los huesos de dedos de `hand_l/r.fmdl` usan el bind del ask en el frame local
+  de `sk_hand_l/r` de `body.skl`: `p_fmdl = p_hand + R_hand * p_ask`
+  (`hand_r` con espejo z en local). El hueso raiz del ask es `skh_hand_l`; los
+  dedos son `skh_{thumb,index,middle,ring,pinky}_{mata,mcp,pip,dip}_l`.
+- Nuevo `tools/ps2/pes2021_mano.py` (`--help`): lee ask v1/v2, `.frig` y `.gani`
+  y da el cuaternion local por hueso (`--ask --frig --gani [--frame]`).
+  Probado con `normal.gani`: 1 fotograma, 20 huesos con rotacion.
+- `bodies_p6m_pes2021.py` admite `--manos-ask`, `--manos-frig`,
+  `--manos-clip` y `--manos-frame`; hornea la pose de dedos en `hand_l/r.fmdl`
+  antes del retarget (transformacion local por hueso de dedo; muñeca/antebrazo
+  intactos). Verificado en ambos lados con `normal.gani`: desplazamiento local
+  identico izquierda/derecha (max 0.0537 m, caja local
+  `[-0.037,-0.048,-0.028]..[0.162,0.065,0.055]`), dedos relajados en vez de
+  extendidos; previa `tmp/pes2021_body/handcrop_default_body_idle.png`.
+  Al colapsar los dedos a `t1_17/18` no hay huesos de dedo animables en el rig
+  PES 6 de 19 huesos; queda como pose natural fija (sin dedos rigidos abiertos).
+
+### Camisa suelta / encajada y pantalon correcto
+
+- Modelos PES 2021: `shirt_out.fmdl` (camisa suelta, con malla interior y
+  `uni_collar`), `shirt_in.fmdl` (camisa encajada; mismo fichero en Salah 57123
+  y Roque 151517, md5 `924d32dc...`, bbox y 1.0405..1.5484 m, material
+  `uni_shirts.001`, 1242 v / 648 tri) y pantalones `common/pants_out_sub.fmdl`
+  (camisa suelta, 790+336 v) / `pants_out_inner_sub.fmdl` (camisa encajada,
+  mismas posiciones 790+336 v). **`pants_014.fmdl` de `4cc_04_fpc` atraviesa
+  `shirt_out` ya en el modelo fuente A-pose** (parches verdes en cintura al
+  renderizar solo esos FMDL); no es el pantalon que casa con `shirt_out` en el
+  juego normal.
+- Correccion en `bodies_p6m_pes2021.py`:
+  - `t1_01` (cadera) comparte pivote con `t1_00` en la plantilla P6 PC, pero en
+    `body.skl` `dsk_hip` y `sk_belly` estan separados 0.104 m; se usa la misma
+    transformacion geometrica de `t1_00` para `t1_01` (antes los vertices de
+    cadera se desplazaban 43 u respecto a barriga y abrian la ropa).
+  - Ajuste de capas por trazado de rayos horizontales (sin simulacion runtime):
+    - 384/804 vertices de `pants_out_sub` tapados por `shirt_out` copian los
+      pesos t1 de la camisa (nunca salen a traves de la camisa suelta).
+    - 167/1242 vertices de `shirt_in` tapados por el pantalon copian los pesos
+      del pantalon (la camisa encajada no asoma por el pantalon).
+    Desactivable con `--sin-ajuste-capas`.
+  - Nueva opcion `--mat-nodo MATERIAL:NODO:CAT` (repetible) para categorias
+    PES 6; camisa suelta/cuello -> nodo `0x68` cat `0x14` (20); camisa encajada
+    -> nodo `0x68` cat `0x13` (19), las mismas categorias que alterna la
+    visibilidad PES 6 (`ps2vis.c` / `docs/79`).
+- Ficheros generados y validados (`p6m validate --profile full` PASS 0 avisos):
+  - `tmp/pes2021_body/default_body.p6m` (= `default_body_untucked.p6m`):
+    camisa suelta + `pants_out_sub`, 16 034 v / 27 792 tri / 14 secciones /
+    11 materiales / 1 107 600 B. `p6mbody_test`: PASS 19 huesos, 16 229 v,
+    3 lotes, error 0.000008.
+  - `tmp/pes2021_body/default_body_tucked.p6m`: `shirt_in` +
+    `pants_out_inner_sub`, 15 127 v / 26 022 tri / 11 secciones / 9 materiales /
+    1 042 544 B, PASS.
+  - `tmp/pes2021_body/default_body_ambas.p6m`: las dos camisas con sus
+    categorias `0x13/0x14` (para runtime PES 6), 17 276 v / 29 736 tri /
+    15 secciones / 12 materiales / 1 190 656 B, PASS.
+  - `default_body_idle.p6m` (1 125 216 B), `default_body_tucked_idle.p6m`
+    (1 060 160 B), walk 77 f y feint arcoiris 46 f: todos `p6m validate` PASS.
+  - Previas sin atravesamientos: `tmp/pes2021_body/preview_untucked_tucked.png`
+    (capas coloreadas, camisa suelta y encajada en reposo/idle),
+    `final_grid_idle/walk/rainbow.png` y `handcrop_default_body_idle.png`.
+- Cloth FX 1.1-rc (`Cloth_FX_1.1-rc.zip`): mod Sider 7 (Lua + DLL x86_64
+  `cloth_fx.dll` + 235 `.clmesh`: 153 collar, 17 pants, shirt_in/out, mangas,
+  sub-partes). Su logica de ajuste: camisa suelta por fuera del pantalon
+  (el pantalon nunca sale a traves), camisa encajada dentro, pantalon ajustado
+  a muslos, `cloth_thick=0.004 m`, `skin_front=0.024 m`, `neck_loose=0.002 m`,
+  `collar_follow=1`, `shorts_whole=1`. Es un binario Windows sin fuente; se
+  aplica su logica de capas/ajuste al modelo convertido, no se porta la
+  simulacion de tela en tiempo real.
