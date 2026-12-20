@@ -29,7 +29,7 @@ de preguntar (para automatizacion).
 Argumentos utiles: --dt00 RUTA, --ojos-color 00..10, --face-diff RUTA, --ojos-sclera RUTA,
 --sin-ojos, --sin-pelo, --sin-oral, --sin-detalles, --down N, --escala-xz X, --pitch G
 (8 grados por defecto; --pitch 0 si el mod ya mira al frente; se recuerda por cara),
---bajar-dientes-superiores U (unidades de cara del juego/P6M, 0 por defecto).
+--bajar-dientes-superiores U / --bajar-dientes-inferiores U (unidades de cara del juego/P6M).
 """
 import argparse
 import glob
@@ -453,6 +453,9 @@ def main():
     ap.add_argument("--bajar-dientes-superiores", type=float,
                     help="desplaza hacia abajo los dientes superiores del oral.fmdl, en unidades de "
                          "cara del juego/P6M (0 por defecto; p. ej. 30 para Ronaldinho 134845)")
+    ap.add_argument("--bajar-dientes-inferiores", type=float,
+                    help="desplaza hacia abajo los dientes inferiores del oral.fmdl, en unidades de "
+                         "cara del juego/P6M (0 por defecto; p. ej. 10 para Ronaldinho 134845)")
     ap.add_argument("--sin-auto-ajuste", action="store_true",
                     help="no ajustar automaticamente down/escala/offset al aro del cuello")
     ap.add_argument("--sin-solapa-cuello", action="store_true",
@@ -560,6 +563,8 @@ def main():
             cmd += ["--pitch", str(pitch)]
         if a.bajar_dientes_superiores is not None:
             cmd += ["--bajar-dientes-superiores", str(a.bajar_dientes_superiores)]
+        if a.bajar_dientes_inferiores is not None:
+            cmd += ["--bajar-dientes-inferiores", str(a.bajar_dientes_inferiores)]
         if a.sin_auto_ajuste:
             cmd.append("--sin-auto-ajuste")
         if a.sin_solapa_cuello:

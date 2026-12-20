@@ -1551,16 +1551,17 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   - **Ajuste de dientes de Ronaldinho como la tarjeta (20/12/2026):** en el render de
     `1044.p6m` los dientes superiores no llegaban al labio inferior y se veian las dos
     filas; la tarjeta muestra los superiores hasta el labio y los inferiores tapados.
-    Se anade `--bajar-dientes-superiores U` (unidades de cara del juego/P6M, + hacia abajo)
-    en `fmdl_cabeza.py` y se propaga a `pes2021_a_p6m.py`/`pes2021_a_cara.py`: identifica
-    el componente conexo de dientes superiores del `oral.fmdl` (vertices con peso medio
-    `sk_head`>0.5 y mayor x delantera; en 134845 son 105 v, indices 4250..4354 en el pack)
-    y traslada sus posiciones en Y de cara; no toca UV, normales, texturas ni morphs.
+    Se anade `--bajar-dientes-superiores U` y `--bajar-dientes-inferiores U` (unidades de
+    cara del juego/P6M, + hacia abajo) en `fmdl_cabeza.py` y se propagan a
+    `pes2021_a_p6m.py`/`pes2021_a_cara.py`: identifican los componentes conexos del
+    `oral.fmdl` con peso medio `sk_head`>0.5 (el de mayor x delantera: 105 v, indices
+    4250..4354 en el pack) y `skf_jaw`>0.5 (4 componentes: 175 v, indices 4185..4504), y
+    trasladan sus posiciones en Y de cara; no tocan UV, normales, texturas ni morphs.
     Generado con el mod PES 2020 DP5 + `eye_new.fmdl` PES 2021 (`--bajar-dientes-superiores
-    30`): `1044.p6m` 5 149 v / 7 975 tri, 11 591 168 B, SHA-256 `30df1566...`,
-    `p6m validate --profile full` PASS (0 avisos); respecto al anterior solo cambian esos
-    105 vertices (delta `(0,+30,0)`); los dientes inferiores (comps 103/47/17/8 v) no se
-    mueven y quedan tapados por el labio inferior, con una linea residual apenas visible.
+    30 --bajar-dientes-inferiores 10`): `1044.p6m` 5 149 v / 7 975 tri, 11 591 168 B,
+    SHA-256 `8d0b8cbf...`, `p6m validate --profile full` PASS (0 avisos); respecto al
+    original solo mueven +30 u los 105 v superiores y +10 u los 175 v inferiores (delta
+    `(0,+Y,0)`); los inferiores quedan tapados por el labio inferior, apenas visibles.
     Instalado en `/storage/emulated/0/PES6Recomp/assets/heads/1044.p6m`.
   - P. Maldini (CPK `134843` -> PES 6 `2545`): 5 727 v / 8 728 tri, 11 627 520 B,
     SHA-256 `aca0a793...` (regenerado con PES 2020); instalado en `assets/heads/2545.p6m`.
