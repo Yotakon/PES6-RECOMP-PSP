@@ -368,14 +368,19 @@ def build_transforms(skl_names, W21, skl_map, tbones, G6):
         u = u / np.linalg.norm(u)
         R = _rot_min(u, v)
         T[j] = dict(q=B @ p21[src], p=p6[j], u=u, R=R, sx=sx[j], s0=s0)
-    # t1_01 (cadera) comparte pivote con t1_00 en la plantilla P6 PC (traslacion
-    # local 0), mientras que en body.skl dsk_hip y sk_belly tienen pivotes
-    # distintos (0.9921 vs 1.0961 m). Retargetear cada uno con su pivote
-    # desplazaba 43 u los vertices de cadera respecto a los de barriga y hacia
-    # que pantalon y camisa se atravesaran. Se usa la misma transformacion
-    # geometrica de t1_00 para todo el espacio de cadera/barriga.
-    T[1] = dict(T[0])
-    sx[1] = sx[0]
+    # Torso, cadera, gluteos, hombros, cuello y cabeza: PES 2021 y PES 6 tienen
+    # la misma pose de reposo en el tronco (A/T solo cambia brazos y piernas);
+    # alinear el eje de cada hueso por separado (T0 4,7 grados, T6 9,8, T11 9,8,
+    # T16 9,7) inclinaba el tronco, deformaba los gluteos y hacia sobresalir la
+    # barriga. Se usa una unica transformacion global exacta (escala s0,
+    # reflexion z y traslacion del pivote sk_belly al t1_00) para todos los
+    # huesos del tronco/cadera/cuello/cabeza: conserva la forma original.
+    base = dict(T[0])
+    u0 = np.array([0.0, 0.0, 1.0])
+    for j in (0, 1, 6, 7, 8, 11, 16):
+        T[j] = dict(q=base["q"], p=base["p"], u=u0, R=np.eye(3),
+                    sx=s0, s0=s0)
+        sx[j] = s0
     return T, s0, sx, B
 
 

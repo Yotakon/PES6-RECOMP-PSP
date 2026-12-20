@@ -691,10 +691,18 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   **23 992 v / 40 668 tri / 21 secciones / 14 materiales / 1 644 560 B**;
   `p6m validate --profile full` PASS 0 avisos y `p6mbody_test` PASS (19
   huesos, error max 0.000008).
-- **Comparacion con el original:** tras alinear el torso por hombros/torso,
-  los vertices de cintura/cadera (y~430-460) de camisa y pantalon quedan a
-  ~4-8 u del modelo PES 2021 original; las diferencias mayores de las piernas
-  por debajo de la cadera son el retarget exacto a los pivotes/ejes del
-  esqueleto PES 6. Para previas de una configuracion concreta hay que filtrar
+- **Comparacion con el original y forma del tronco/cadera:** el retarget por
+  hueso de `T0/T6/T11/T16` giraba el tronco 4,7..9,8 grados (los ejes de
+  columna de PES 2021 y de la plantilla PES 6 no coinciden) y hacia sobresalir
+  la barriga y deformar los gluteos. Corregido en `build_transforms`: los huesos
+  de tronco, cadera, hombros, cuello y cabeza `t1_00, 01, 06, 07, 08, 11, 16`
+  usan una unica transformacion global exacta (`escala s0 + reflexion z +
+  traslacion del pivote sk_belly al t1_00`, sin giro por hueso), porque en
+  PES 2021/PES 6 la pose de reposo del tronco es la misma (A/T solo cambia
+  brazos y piernas); brazos y piernas conservan el retarget exacto por hueso
+  y las botas su `boots.skl`. La silueta lateral de tronco/cadera/gluteos
+  coincide ahora con el modelo PES 2021 original (`preview_pes2021_forma.png`);
+  `p6m validate --profile full` PASS y `p6mbody_test` PASS (19 huesos, error
+  max 0.000008). Para previas de una configuracion concreta hay que filtrar
   por categorias visibles (p. ej. `{0,4,20}` suelta o `{0,4,19}` encajada),
   porque `p6m render` dibuja todas las secciones del P6M.
