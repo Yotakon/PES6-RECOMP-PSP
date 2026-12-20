@@ -1512,6 +1512,12 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     byte al de PES 2020 DP5 (SHA-256 `36cd24c5...`, mismos `face_diff.bin`,
     `face_high.fmdl`, `hair_high.fmdl` y `oral.fmdl`); solo los FTEX van recomprimidos.
     Por tanto el modelo oficial de Ronaldinho (y sus dientes) es el mismo en 2020 y 2021.
+    El otro Ronaldinho de PES 2021 (AC Milan, 28 anos, 28.09.2008, ID `141591`) esta en
+    `dt80_400E_x64.cpk` (DP 4.0): su `face.fpk` (371 232 B) tiene `face_high.fmdl`
+    (137 799 B) y `hair_high.fmdl` (213 697 B) distintos (cara/pelo de Milan), pero su
+    `oral.fmdl` (18 447 B, SHA-256 `fcbec3fc...`) tiene las mismas posiciones y UVs que
+    el de Barcelona (`hashP b681bc10...`, `hashU 7a765e49...`, distancia maxima 0.0,
+    mismo bbox): la geometria de dientes es identica; solo cambia metadatos del fichero.
     Comprobado que la conversion no altera
     la posicion relativa entre dentaduras: en el `oral.fmdl` origen la superior
     (`sk_head`, comp. 105 v) ya llega a z=0.16889 y la inferior (`skf_jaw`, comp. 103 v)
