@@ -581,3 +581,31 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   pantalon y con ondulacion visible en bajo/laterales en los 42 fotogramas.
   La animacion de tela es una replica PBD de los datos/ajustes de Cloth FX
   para previa; el DLL x86_64 original no se ejecuta en el dispositivo.
+
+## P6M unico por configuracion: camisas y mangas (20/12/2026)
+
+- `bodies_p6m_pes2021.py` añade `--pieza-nodo GLOB:MATERIAL:NODO:CAT` (prioridad
+  sobre `--mat-nodo`), necesario porque `sleeve_short` y `sleeve_long` usan el
+  mismo material `uni_sleeve` y hay que separarlos por fichero.
+- Generado `tmp/pes2021_body/default_body_config.p6m` con 11 piezas:
+  **17 941 v / 30 846 tri / 16 secciones / 12 materiales / 1 235 920 B**;
+  `p6m validate --profile full` PASS 0 avisos; `p6mbody_test` PASS (19 huesos,
+  error max 0.000008).
+- Categorias PES 6 asignadas en nodo `0x68` (segun `ps2vis.c`):
+  - camisa suelta `shirt_out` + cuello: cat `0x14` (20);
+  - camisa encajada `shirt_in`: cat `0x13` (19);
+  - manga corta `sleeve_short_001` (Bernardo Silva): cat `0x03` (3);
+  - manga larga exterior `sleeve_long_001` (Vitor Roque): cat `0x04` (4);
+  - manga interna `uni_sleeve_inner` (Salah): cat `0x04` (4), se muestra con
+    la configuracion de manga larga (PES 6 no tiene bit separado de inners).
+- Comprobado el filtrado por bits que genera `pes6_ps2vis`:
+  - corta+suelta: `uni_shirts` x2 + `uni_collar` + 1 `uni_sleeve` (corta);
+  - larga+suelta: `uni_shirts` x2 + `uni_collar` + 2 `uni_sleeve` (larga) +
+    `uni_sleeve_inner`;
+  - corta+encajada: `uni_shirts.001` + 1 `uni_sleeve` (corta);
+  - larga+encajada: `uni_shirts.001` + 2 `uni_sleeve` (larga) +
+    `uni_sleeve_inner`.
+- Los modelos separados (`default_body.p6m` larga suelta, `default_body_tucked.p6m`
+  larga encajada, `default_body_manga_corta.p6m` corta suelta) siguen para
+  previas directas; `default_body_config.p6m` es el que selecciona la
+  configuracion en runtime segun la visibilidad PES 6.

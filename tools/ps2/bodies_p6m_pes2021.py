@@ -64,6 +64,7 @@ Opciones:
                      hornean en hand_l/r.fmdl una pose de dedos de PES 2021
                      (hand_anim_skel.ask v2 + pes_human_hand_141203.frig +
                      .gani, p. ej. normal.gani); --manos-frame elige fotograma
+  --pieza-nodo GLOB:MAT:NODO:CAT  como --mat-nodo pero solo para FMDL que case GLOB
   --sin-ajuste-capas  desactiva la transferencia de pesos entre capas de ropa
 
 Conversión de ropa (logica de ajuste de Cloth FX, sin simulacion runtime):
@@ -759,11 +760,20 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
         first = len(idx)
         idx.extend((tris.reshape(-1) + voff).astype(int).tolist())
         node, cat = args.node, args.cat
-        for spec in args.mat_nodo:
-            if spec.rsplit(":", 2)[0] == mname:
-                node, cat = spec.rsplit(":", 2)[1:]
-                node, cat = int(node, 0), int(cat, 0)
-                break
+        for spec in args.pieza_nodo:
+            parts = spec.rsplit(":", 3)
+            if len(parts) == 4 and mname == parts[1]:
+                gpat = parts[0]
+                if (fnmatch.fnmatch(os.path.abspath(path), gpat) or
+                        fnmatch.fnmatch(os.path.basename(path), gpat)):
+                    node, cat = int(parts[2], 0), int(parts[3], 0)
+                    break
+        else:
+            for spec in args.mat_nodo:
+                if spec.rsplit(":", 2)[0] == mname:
+                    node, cat = spec.rsplit(":", 2)[1:]
+                    node, cat = int(node, 0), int(cat, 0)
+                    break
         secs.append(dict(node=node, cat=cat, mat=mat,
                          first_index=first, index_count=len(idx) - first))
         nsel += 1
@@ -785,6 +795,9 @@ def main(argv=None):
     ap.add_argument("--mat-nodo", action="append", default=[],
                     help="MATERIAL:NODO:CAT asigna node/cat P6M a las secciones de "
                          "ese material exacto (repetible; para categorias PES 6)")
+    ap.add_argument("--pieza-nodo", action="append", default=[],
+                    help="GLOB:MATERIAL:NODO:CAT como --mat-nodo pero solo en los "
+                         "FMDL cuyo ruta o nombre case GLOB (repetible; tiene prioridad)")
     ap.add_argument("--sin-cuello", action="store_true",
                     help="camisa sin cuello: omite la malla/material uni_collar del shirt_out")
     ap.add_argument("--skip-material", action="append", default=[])
@@ -822,6 +835,14 @@ def main(argv=None):
             int(parts[1], 0); int(parts[2], 0)
         except ValueError:
             ap.error("--mat-nodo con nodo/cat no numericos: %r" % spec)
+    for spec in a.pieza_nodo:
+        parts = spec.rsplit(":", 3)
+        if len(parts) != 4:
+            ap.error("--pieza-nodo espera GLOB:MATERIAL:NODO:CAT: %r" % spec)
+        try:
+            int(parts[2], 0); int(parts[3], 0)
+        except ValueError:
+            ap.error("--pieza-nodo con nodo/cat no numericos: %r" % spec)
 
     try:
         skl_names, _skl_parents, W21 = parse_skl(a.skl)
