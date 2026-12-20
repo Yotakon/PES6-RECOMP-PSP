@@ -240,6 +240,41 @@ secciones: `fmdl_cabeza.py --sin-corte` solo elimina la seccion de cuello de
 la plantilla PS2 (`node 0x65, cat 0, material default`), no las secciones
 0x65/0 de nuestro cuerpo con materiales propios.
 
+## Animaciones de cuerpo PES 2021 (`dt13_all.cpk`)
+
+Localizado en `/storage/emulated/0/Download/dt13_all.cpk` (50 MB). Extraido con
+`tools/pes2021_cpk.py` a `tmp/pes2021_body/dt13/`:
+
+- `common/anime/FoxAnim/Body/body_anime_file0..9.mtar` (10 archivos, ~26 MB)
+- `common/anime/FoxAnim/Body/CharacterAssets/{body_anim_skel.ask,
+  body_high_skel.ask,body_render_skel.ask,body_skel.frig}`
+- `common/anime/Mbinfo/json/anim_infos.json` (15.7 MB)
+
+Formato: cada `.mtar` contiene clips `.gani` (huesos del rig PES 2021:
+`sk_root_hip`, `dsk_hip`, `sk_thigh_l/r`, `sk_leg_l/r`, `sk_foot_l/r`,
+`sk_belly`, `sk_chest`, `sk_neck`, `sk_head`, `sk_shoulder_l/r`,
+`sk_upperarm_l/r`, `sk_forearm_l/r`, `sk_hand_l/r`). Lector de la comunidad:
+`jhnzbdev/pes-gani` (clonado en `tmp/pes2021_body/pes-gani`, no versionado):
+
+```bash
+B=tmp/pes2021_body/dt13/common/anime/FoxAnim/Body
+python3 tmp/pes2021_body/pes-gani/pes_gani/__main__.py list \
+    "$B/body_anime_file6.mtar" --named-only --limit 25
+python3 tmp/pes2021_body/pes-gani/pes_gani/__main__.py names \
+    "$B/body_anime_file6.mtar" --verify
+python3 tmp/pes2021_body/pes-gani/pes_gani/__main__.py export \
+    "$B/body_anime_file0.mtar" --all \
+    --skeleton "$B/CharacterAssets/body_anim_skel.ask" \
+    --rig "$B/CharacterAssets/body_skel.frig" -o tmp/pes2021_body/anim_json_test
+```
+
+Verificado: `body_anime_file6.mtar` tiene 439 clips (426 con nombre);
+`body_anime_file0.mtar` exporta 432 clips a JSON (p. ej.
+`dm_oop_gk_idle_0_0_idle_walkCheer_03`: 122 frames, 30 fps, 20 huesos +
+`sk_root_hip`, `root` con traslacion). En `anim_json_test/` quedan los JSON de
+prueba. El `idle` base esta en `body_anime_file5.mtar` (`idle`, hash
+1536971937, clip de 5040 B).
+
 ## Hombros y ajustes por jugador
 
 - **Hombros bajos:** la plantilla PES 6 PC tiene el pivote de hombro
