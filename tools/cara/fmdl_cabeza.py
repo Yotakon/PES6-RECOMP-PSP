@@ -811,8 +811,17 @@ def main():
             if P is None:
                 continue
             nm = nombres_h[mat].lower() if 0 <= mat < len(nombres_h) else ""
-            if "hair" in nm or "head_shell" in nm:
-                tipo = "pelo"          # pelo y su casquete interior: atlas del pelo con alpha-test
+            if "decal" in nm and "hair" in nm:
+                # PES 2020: fox_hair_decal_mat es una capa de mechones sobre la cara (UV
+                # 0.875..1 del atlas); la textura de piel ya trae el pelo pintado.
+                tipo = "collar"
+            elif "head_shell" in nm and any("hair_decal" in n for n in nombres_validos):
+                # PES 2020 (Maradona 134860): el head_shell es una copia de la superficie
+                # de la cara mapeada al atlas de pelo y tapa/ensucia mejillas y boca; se
+                # omite. En PES 2021 (Falcao) es el casquete interior y si se conserva.
+                tipo = "collar"
+            elif "hair" in nm or "head_shell" in nm:
+                tipo = "pelo"          # pelo (y casquete interior PES 2021) con alpha-test
             elif "skin" in nm or "scalp" in nm:
                 tipo = "piel"          # cuero cabelludo (fox_skin_mat): casquete con textura de piel
             elif ("shell" in nm or "head" in nm or

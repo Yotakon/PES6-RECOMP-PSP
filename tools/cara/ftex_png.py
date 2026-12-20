@@ -215,10 +215,12 @@ def decodifica_bc7(d, w, h, mip):
             sys.exit("no encuentro el flujo BC7 del mip %d (%d B; hay %s)" % (
                 mip, esperado, sorted((n for n, _, _ in flujos), reverse=True)))
         raw = raw[-total:]
-        fin = sum(cadena[:mip + 1])         # cadena de menor a mayor
-        inicio = fin - cadena[mip]
         if mip >= len(cadena):
             sys.exit("mip %d fuera de la cadena BC7 %dx%d (%s)" % (mip, w, h, cadena))
+        # cadena es de mayor a menor, pero en el fichero los mips van de menor a mayor:
+        # el mip 0 son los ultimos bytes y cada mip k va justo antes de los k anteriores.
+        fin = len(raw) - sum(cadena[:mip])
+        inicio = fin - cadena[mip]
         bloque = raw[inicio:fin]
     try:
         im = Image.open(io.BytesIO(dds_bc7(mw, mh, bloque)))

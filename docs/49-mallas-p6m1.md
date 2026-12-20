@@ -1450,15 +1450,28 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   (330 336 B: `face_diff.bin`, `face_high.fmdl`, `hair_high.fmdl`) y 9 FTEX en
   `sourceimages/#windx11/` (`face_bsm_alp/nrm/srm/trm`, `hair_parts_*`,
   `eye_occlusion_alp`); sin `oral.fmdl` ni `eye_sclera_bsm.ftex`.
-- **FTEX PES 2020 (formato 11 BC7):** `ftex_png.py` ahora acepta la cadena troceada en
-  flujos zlib independientes (p. ej. `face_bsm_alp` 1024x1024: 21x65536 + 16384 + 4096 +
-  1024, de menor a mayor; el mip base son los ultimos 1 048 576 B), ademas del flujo unico
-  de PES 2021. Decodificados los 55 rostros del CPK sin errores.
+- **FTEX PES 2020 (formato 11 BC7):** `ftex_png.py` acepta la cadena troceada en flujos
+  zlib independientes (p. ej. `face_bsm_alp` 1024x1024: 21x65536 + 16384 + 4096 + 1024,
+  de menor a mayor; el mip base son los ultimos 1 048 576 B y el mip k va justo antes de
+  los k anteriores). La version inicial tomaba el principio del flujo y decodificaba
+  bandas mezcladas (piel/pelo falsos); corregido: mip 0/1/2 dan 1024/512/256 limpios y la
+  piel de `face_bsm_alp` tiene alfa 0 con RGB valido (el pelo pintado si trae alfa), que
+  `fmdl_cabeza.py` ya fuerza a 255. Decodificados los 55 rostros del CPK sin errores.
+- **Pelo PES 2020:** `hair_high.fmdl` de 134860 trae 5 mallas: `fox_skin_mat` (cuero),
+  `fox_hair_mat` (1754 tri), `fox_head_shell_mat` x2 (20 y 1936 tri) y
+  `fox_hair_decal_mat` (64 tri, UV 0.875..1). El `head_shell` grande es una copia de la
+  superficie de la cara mapeada al atlas de pelo (504 tri en la boca) y el `hair_decal` es
+  una capa de mechones sobre la cara; ambos se omiten en PES 2020 (cuando existe
+  `hair_decal`), conservando `fox_hair_mat` + cuero. En PES 2021 (Falcao) el `head_shell`
+  sigue siendo el casquete interior y se conserva (3915 sigue en 6 345 v / 10 419 tri).
 - **Extraccion y P6M:** FPK extraido con `pes2021_fpk.py`; conversion con
   `pes2021_a_cara.py tmp/pes2020_dp5/maradona_mod --id 134860 --salida
   tmp/pes2020_dp5/maradona_mod/134860.p6m --ojos-sclera <cache>/cm_eyes0_def_bsm.ftex
   --ojos-color 00_darkbrown --sin-prompt` (dt00 ya configurado; iris oscuro explicito,
-  pitch 8 por defecto). Resultado: 6 382 v / 9 534 tri / 6 materiales (cara, pelo, boca,
-  ojos, eyeline, pestanas) / 6 texturas / 15 morphs / 11 663 936 B, SHA-256
-  `aa55d497...`, `p6m validate --profile full` PASS (0 avisos). Archivos de trabajo en
-  `tmp/pes2020_dp5/`; no instalado en `assets/heads` (falta asignar ID de jugador PES 6).
+  pitch 8 por defecto). Resultado final: 5 233 v / 7 514 tri / 6 materiales (cara, pelo,
+  boca, ojos, eyeline, pestanas) / 6 texturas / 15 morphs / 11 584 544 B, SHA-256
+  `bb227580...`, `p6m validate --profile full` PASS (0 avisos); vista 4 angulos en
+  `tmp/pes2020_dp5/maradona_mod/134860_vistas.png` (frente, 3/4, lateral, espalda; cara
+  de Maradona joven con afro, sin mechones negros sobre mejillas/boca). Archivos de
+  trabajo en `tmp/pes2020_dp5/`; no instalado en `assets/heads` (falta asignar ID de
+  jugador PES 6).
