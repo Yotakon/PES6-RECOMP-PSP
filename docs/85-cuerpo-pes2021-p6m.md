@@ -173,6 +173,12 @@ igual que `dsk_hem_ba/f/o_*` y `dsk_hem_l/r`. Corregido en `DSK_SIDE`.
   `dt33_g4.cpk` -> `Asset/model/character/glove/gNNN/#Win/glove.fpk`
   (extraible con `tools/pes2021_fpk.py` y convertible con
   `bodies_p6m_pes2021.py` cuando se aporte el CPK/FMDL).
+- **DLC PES 2020 (`PES2020-DLC1.7z`, `dt80_100E_x64.cpk`)**: extraido a
+  `tmp/pes2021_body/dlcs/dt80_100E_x64.cpk`. Contiene botines
+  `Asset/model/character/boots/k4012|k4032|k5012|k5032/#Win/boots.fpk`
+  (`boots_edit.fpk` y FTEX) y actualiza `common/character0/model/character/
+  glove/GloveList.bin` (1572 B) y `common/etc/pesdb/Glove.bin`, pero **no**
+  trae ningun `Asset/model/character/glove/gNNN/#Win/glove.fpk`.
 - **Accesorios** (archivos por defecto de `common_package.fpk`):
   `spats.fmdl` (polaina), `taping.fmdl` (vendas en los pies),
   `wristtaping_l/r.fmdl` (vendas en las munecas), `glove_pl_short_l/r.fmdl`
