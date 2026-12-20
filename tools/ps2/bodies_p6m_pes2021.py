@@ -474,9 +474,8 @@ def main(argv=None):
     ap.add_argument("-o", "--salida", default="tmp/body_pes2021_default.p6m")
     ap.add_argument("--node", type=lambda s: int(s, 0), default=0x65)
     ap.add_argument("--cat", type=lambda s: int(s, 0), default=0)
-    ap.add_argument("--sin-banda", "--sin-cuello", dest="sin_cuello",
-                    action="store_true",
-                    help="sin banda de cuello para el frio: omite la malla/material uni_collar")
+    ap.add_argument("--sin-cuello", action="store_true",
+                    help="camisa sin cuello: omite la malla/material uni_collar del shirt_out")
     ap.add_argument("--skip-material", action="append", default=[])
     ap.add_argument("--skip-material-exact", action="append", default=[],
                     help="omite mallas cuyo material sea exactamente este nombre")

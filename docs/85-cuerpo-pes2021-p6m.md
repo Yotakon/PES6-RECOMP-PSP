@@ -133,17 +133,27 @@ igual que `dsk_hem_ba/f/o_*` y `dsk_hem_l/r`. Corregido en `DSK_SIDE`.
   camara por defecto queda lejos; usar `--dist 1.1` para ver el cuerpo
   completo, p. ej. `tmp/pes2021_body/default_body_front_close.png`).
 
-## Variantes de medias, banda de cuello y accesorios
+## Variantes de medias, cuello, banda de frio y accesorios
 
-- **Banda de cuello para el frio** (no es el cuello de la camisa): la malla
-  `uni_collar` de `shirt_out.fmdl` (492 v / 276 tri) es la banda del cuello;
-  `--sin-banda` (alias `--sin-cuello`) la omite. Generado
-  `tmp/pes2021_body/default_body_sin_banda.p6m` (15 556 v / 26 976 tri,
-  `p6m validate` PASS). El RAR trae variantes `collar_001..131/901..913` de
-  esa banda (p. ej. `collar_105` 463 v/238 tri).
+- **Camisa con cuello / sin cuello:** `shirt_out.fmdl` trae la malla
+  `uni_collar` (492 v / 276 tri) que es el cuello de la camiseta; por defecto
+  va incluida y `--sin-cuello` la omite. Generado
+  `tmp/pes2021_body/default_body_sin_cuello.p6m` (15 556 v / 26 976 tri,
+  `p6m validate` PASS). El RAR trae variantes de cuello
+  `collar_001..131` y `901..913` (p. ej. `collar_105`, 463 v / 238 tri) que el
+  conversor admite como FMDL adicional.
+- **Banda de cuello para el frio:** es `highneck.fmdl` (accesorio por
+  defecto, 204 v / 320 tri, y 1.39..1.60), no `uni_collar`. Variante generada:
+  `tmp/pes2021_body/default_body_banda_frio.p6m` (10 piezas, 16 252 v /
+  28 126 tri, `p6m validate` PASS).
+- **Banda de capitan:** `cap_sleeve_short.fmdl` del `dt00_x64.cpk` antiguo
+  (213 v / 314 tri, un solo brazo); `cap_sleeve_long.fmdl` y las variantes
+  `*_tight` tambien convierten. Variante:
+  `tmp/pes2021_body/default_body_banda_capitan.p6m` (16 261 v / 28 120 tri,
+  PASS). El `dt00` nuevo (Data Pack) no trae `cap_sleeve_*`.
 - **Medias, 3 tipos** (PES 6 tiene las 3 categorias: cats 5/6/7 en
   `ps2vis.c`, pendiente asignarlas a las secciones P6M): generadas con el
-  mismo cuerpo, manga larga+interna y banda:
+  mismo cuerpo, manga larga+interna:
   - `default_body_socks_long.p6m` (`socks_long.fmdl` por defecto, y .05..0.63):
     16 458 v / 28 574 tri, PASS.
   - `default_body_socks_middle.p6m` (`socks_middle.fmdl` por defecto, y
@@ -153,6 +163,16 @@ igual que `dsk_hem_ba/f/o_*` y `dsk_hem_l/r`. Corregido en `DSK_SIDE`.
     `Bernardo Silva/104226/#Win/socks_short.fmdl`, 1 304 v/682 tri, y .05..0.49):
     15 912 v / 27 300 tri, PASS.
   `socks_noguard.fmdl` tambien convierte (misma altura que middle, 1 406 v).
+- **Resto de accesorios disponibles en `common_package.fpk`:** `spats.fmdl`
+  (polainas), `taping.fmdl` (vendas pies), `wristtaping_l/r.fmdl` (vendas
+  munecas) y `glove_pl_short_l/r.fmdl` / `glove_pl_long_l/r.fmdl` (guantes de
+  jugador). Variante con todo:
+  `tmp/pes2021_body/default_body_accesorios.p6m` (17 piezas: banda frio +
+  banda capitan + polainas + vendas + guantes, 21 667 v / 36 568 tri, PASS).
+- **Guantes de portero:** no estan en `dt00_x64.cpk`; la comunidad los ubica en
+  `dt33_g4.cpk` -> `Asset/model/character/glove/gNNN/#Win/glove.fpk`
+  (extraible con `tools/pes2021_fpk.py` y convertible con
+  `bodies_p6m_pes2021.py` cuando se aporte el CPK/FMDL).
 - **Accesorios** (archivos por defecto de `common_package.fpk`):
   `spats.fmdl` (polaina), `taping.fmdl` (vendas en los pies),
   `wristtaping_l/r.fmdl` (vendas en las munecas), `glove_pl_short_l/r.fmdl`
