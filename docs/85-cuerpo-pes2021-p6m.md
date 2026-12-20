@@ -520,6 +520,64 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   sub-partes). Su logica de ajuste: camisa suelta por fuera del pantalon
   (el pantalon nunca sale a traves), camisa encajada dentro, pantalon ajustado
   a muslos, `cloth_thick=0.004 m`, `skin_front=0.024 m`, `neck_loose=0.002 m`,
-  `collar_follow=1`, `shorts_whole=1`. Es un binario Windows sin fuente; se
-  aplica su logica de capas/ajuste al modelo convertido, no se porta la
-  simulacion de tela en tiempo real.
+  `collar_follow=1`, `shorts_whole=1`. Se aplica su logica de capas/ajuste al
+  modelo convertido; la simulacion de tela del DLL no se porta, se replica en
+  `tools/ps2/pes2021_cloth_preview.py` a partir de sus `.clmesh` y su `.ini`
+  (ver seccion siguiente).
+
+
+## Manga corta y animacion de camiseta con Cloth FX (20/12/2026)
+
+### Modelo manga corta
+
+- No hay manga corta real en `4cc_04_fpc` (placeholders de 1218 B); si en el
+  RAR de jugadores: `Bernardo Silva/104226/nocloth/#Win/sleeve_short_001.fmdl`
+  (665 v / 1110 tri, material `uni_sleeve`, ambas mangas en una malla; 002 y
+  004 iguales en tamano) y `Vitor Roque/151517/nocloth/#Win/sleeve_short_001/002`.
+- Generado `tmp/pes2021_body/default_body_manga_corta.p6m` cambiando
+  `sleeve_long_001` por `Bernardo Silva/.../sleeve_short_001.fmdl`, con camisa
+  suelta + `pants_out_sub`, pose de manos `normal.gani`, `uni_sleeve` en nodo
+  `0x68` cat `0x03` y camisa en `0x68` cat `0x14`: **12 964 v / 22 972 tri /
+  12 secciones / 10 materiales / 902 240 B**, `p6m validate --profile full`
+  PASS 0 avisos. `manga_corta_idle.p6m` (idle embebido): 919 856 B, PASS.
+  Previa en `tmp/pes2021_body/preview_manga_corta_idle.png`.
+
+### `.clmesh` de Cloth FX (formato leido)
+
+- Cabecera 0x24 B: `CLMESH2\0`, u32 nverts, nindices, nparts, 4 u32 extra.
+- Bloque A: `nparts * 0x54` B; cada parte son 21 u32 con
+  `(inicio_indices, n_indices, inicio_vertices, n_vertices, ...)` al principio.
+- Bloque B: `nverts * 40` B (`pos3 f32, normal3 f32, 2 f32, uv2 f32`).
+- Bloque C: `nindices * u16`; los indices de cada parte son **locales a la
+  parte**: hay que sumar `inicio_vertices` de esa parte. Sin esa suma se
+  conectaban vertices de torso y bajo (aristas de hasta 0.69 m); corregido,
+  todas las aristas miden 0.004..0.047 m y coinciden con los triangulos FMDL
+  (winding fuente invertido respecto a la normal, igual que en FMDL).
+- Chunks finales: `VB1` (`nverts*32` B, normales/UV en half float), `ROOM`
+  (`nverts*4` B float32: holgura de la prenda al cuerpo, 0.001..0.05 m) y `PCS`
+  (12/36 B en cuello/mangas). Probado `shirt_out`: 1321 v / 2344 tri; tras
+  soldar posiciones duplicadas quedan 1230 vertices y 3576 aristas.
+
+### Herramienta `tools/ps2/pes2021_cloth_preview.py`
+
+- Lee el P6M con ANIM, mapea los vertices del `.clmesh` a las secciones
+  `uni_shirts` del P6M via `shirt_out.fmdl` (posiciones exactas), toma los
+  parametros de `cloth-fx.ini` (`cloth_spring`, `cloth_damp`, `cloth_grav`,
+  `cloth_range`, `cloth_thick`, `wind`, `wind_speed`, `wind_dir`) y simula
+  PBD a 60 Hz en espacio P6: desplazamiento `q` relativo a la posicion
+  conducida por el esqueleto, muelle/amortiguacion, gravedad, presion de
+  viento sobre la normal (modos 1 brisa, 2 rafagas, 3 remolino), resortes de
+  arista Gauss-Seidel, colision normal `q·N >= 0` (la superficie objetivo ya
+  esta a la holgura `ROOM` del cuerpo) y tope `cloth_range=8 cm`; ancla
+  hombros/cuello y sisa por posicion fuente (`y>1.35` o `|x|>0.17 & y>1.22`).
+- Renderiza cada fotograma con `tmp/p6m` (normales suaves de la topologia P6M
+  de camisa), y escribe `frame_XXX.png`, `montage.png` y `preview.gif`.
+  Opciones `--wind-mode`, `--wind-speed`, `--wind-dir`, `--wind-drag`,
+  `--gravity-scale`, `--iterations`, `--max-frames`, `--keep-p6m` (`--help`).
+- Prueba con manga corta + `idle` (42 frames @ 30 fps, 1230 vertices, 3576
+  aristas, 365 anclados), `--wind-mode 2 --wind-dir 60`:
+  `tmp/pes2021_body/cloth_manga_corta/preview.gif` (1.1 MB) y
+  `montage.png`; `q_max=20.77 u` (~5 cm) al final, camisa sin atravesar el
+  pantalon y con ondulacion visible en bajo/laterales en los 42 fotogramas.
+  La animacion de tela es una replica PBD de los datos/ajustes de Cloth FX
+  para previa; el DLL x86_64 original no se ejecuta en el dispositivo.
