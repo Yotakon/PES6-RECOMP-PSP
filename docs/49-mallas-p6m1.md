@@ -1507,6 +1507,11 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     por lo que no se deforma el modelo a mano. En PES 2021 el editor interno tampoco
     tiene un ajuste independiente de dentadura: el detalle va integrado en el modelo
     facial (base de leyenda o mod de PC), sin parametro/accesorio extra que aplicar.
+    Comprobado con PES 2021 Data Pack 2.0 (`Data Packs 1.00_7.00 PES21PC/
+    dt80_200E_x64.cpk`, carpeta `face/real/134845`): su `face.fpk` es identico byte a
+    byte al de PES 2020 DP5 (SHA-256 `36cd24c5...`, mismos `face_diff.bin`,
+    `face_high.fmdl`, `hair_high.fmdl` y `oral.fmdl`); solo los FTEX van recomprimidos.
+    Por tanto el modelo oficial de Ronaldinho (y sus dientes) es el mismo en 2020 y 2021.
     Comprobado que la conversion no altera
     la posicion relativa entre dentaduras: en el `oral.fmdl` origen la superior
     (`sk_head`, comp. 105 v) ya llega a z=0.16889 y la inferior (`skf_jaw`, comp. 103 v)
