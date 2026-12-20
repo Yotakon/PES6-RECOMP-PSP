@@ -58,6 +58,7 @@ Opciones:
                      reflejo z -> -z)
 """
 import argparse
+import fnmatch
 import os
 import struct
 import sys
@@ -141,9 +142,9 @@ DSK_SIDE = {
     "pos_pants": ("pelvis",), "pos_thigh": ("thigh",),
     "pos_pectoralis": ("chest",), "pos_scapula": ("chest",),
     "pos_hem_i": ("pelvis",),
-    "hem_ba": ("thigh",), "hem_f": ("thigh",), "hem_i": ("pelvis",),
+    "hem_ba": ("thigh",), "hem_f": ("thigh",), "hem_i": ("thigh",),
     "hem_o": ("thigh",), "hem_ba_fake": ("thigh",),
-    "hem_f_fake": ("thigh",), "hem_i_fake": ("pelvis",),
+    "hem_f_fake": ("thigh",), "hem_i_fake": ("thigh",),
     "hem_o_fake": ("thigh",),
     "sleeve_01": ("upperarm",), "sleeve_02": ("upperarm",),
     "sleeve_03": ("upperarm",), "sleeve_04": ("upperarm",),
@@ -375,6 +376,20 @@ def process_fmdl(path, skl_names, skl_map, T, B, args):
         mname = mats[mat] if mat < len(mats) else "mat%d" % mat
         if args.skip_material and any(mname.startswith(x) for x in args.skip_material):
             continue
+        if args.skip_material_exact and mname in args.skip_material_exact:
+            continue
+        skip_this = False
+        apath = os.path.abspath(path)
+        for pat in args.skip_material_pieza:
+            if ":" not in pat:
+                continue
+            glob, m = pat.rsplit(":", 1)
+            if mname == m and (fnmatch.fnmatch(apath, glob) or
+                               fnmatch.fnmatch(os.path.basename(apath), glob)):
+                skip_this = True
+                break
+        if skip_this:
+            continue
         if P is None or U is None or N is None or I is None or len(P) == 0:
             raise ValueError("malla %d sin atributos completos" % k)
         if len(P) < 3 or len(I) < 3:
@@ -450,6 +465,11 @@ def main(argv=None):
     ap.add_argument("--node", type=lambda s: int(s, 0), default=0x65)
     ap.add_argument("--cat", type=lambda s: int(s, 0), default=0)
     ap.add_argument("--skip-material", action="append", default=[])
+    ap.add_argument("--skip-material-exact", action="append", default=[],
+                    help="omite mallas cuyo material sea exactamente este nombre")
+    ap.add_argument("--skip-material-pieza", action="append", default=[],
+                    help="GLOB:MAT omite el material exacto MAT solo en FMDL que case GLOB "
+                         "(repetible)")
     ap.add_argument("--no-reverse", action="store_true",
                     help="no invertir winding (por defecto se invierte por el reflejo z)")
     ap.add_argument("--copiar-boots", action="store_true",

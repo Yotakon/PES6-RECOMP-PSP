@@ -59,7 +59,10 @@ python3 tools/ps2/bodies_p6m_pes2021.py \
     tmp/pes2021_body/default_common/thigh_middle.fmdl \
     tmp/pes2021_body/default_common/socks_middle.fmdl \
     tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/shirt_out.fmdl \
-    tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/pants_014.fmdl
+    tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/pants_014.fmdl \
+    "tmp/pes2021_body/PES 2021 Body Model e Custom Player v3/Vitor Roque/151517/nocloth/#Win/sleeve_long_001.fmdl" \
+    "tmp/pes2021_body/PES 2021 Body Model e Custom Player v3/Mohamed Salah/57123/nocloth/#Win/bck/sleeve_long_001.fmdl" \
+    --skip-material-pieza '*Mohamed Salah*sleeve_long_001.fmdl:uni_sleeve'
 ```
 
 No se incluye `neck.fmdl`: su malla `skin_head` trae orejas/base de cabeza y
@@ -69,6 +72,19 @@ mal situadas y de proporcion distinta al pie de PES 2021 (y
 `common_package.fpk` no trae malla de botas, solo `boots.skl`/`BootsList.bin`).
 La opcion `--copiar-boots` del conversor sigue disponible si se quiere añadir
 el nodo `0x70` de la plantilla, pero no se usa en el cuerpo por defecto.
+
+Mangas: los CPK descargados traen `sleeve_*` como placeholders vacios; el RAR
+de jugadores personalizados si trae la manga larga exterior (Vitor Roque
+`151517/nocloth/#Win/sleeve_long_001.fmdl`, 2 mallas `uni_sleeve`, x +-0.62)
+y la manga interna (Salah `57123/nocloth/#Win/bck/sleeve_long_001.fmdl`, mesh 2
+`uni_sleeve_inner`, 2 229 v / 3 238 tri; se descarta su media manga exterior
+`uni_sleeve` con `--skip-material-pieza`). Ambas se convierten con el mismo
+metodo exacto.
+
+Pantaloneta: `dsk_hem_i_l/r` estaba mal llevado a pelvis (`t1_01`) y hundia la
+entrepierna; su pivote en `body.skl` esta a y=0.793, en el borde de las perneras
+como el resto de `dsk_hem_*`, y se mapea al muslo de su lado (`t1_03/02`),
+igual que `dsk_hem_ba/f/o_*` y `dsk_hem_l/r`. Corregido en `DSK_SIDE`.
 
 - **Correspondencia exacta** (`PRIMARY`): `sk_belly->t1_00`,
   `dsk_hip->t1_01`, `sk_thigh_r/l->t1_02/03`, `sk_leg_r/l->t1_04/05`,
@@ -98,10 +114,10 @@ el nodo `0x70` de la plantilla, pero no se usa en el cuerpo por defecto.
 
 ## Pruebas
 
-- `default_body.p6m` (7 piezas: arm, hand_l/r, thigh_middle, socks_middle,
-  shirt_out, pants_014; sin cuello/orejas ni botas): **12 313 v / 21 876 tri /
-  11 secciones / 8 materiales / 857 648 B**; `p6m validate --profile full`
-  **PASS** (0 avisos).
+- `default_body.p6m` (9 ficheros: arm, hand_l/r, thigh_middle, socks_middle,
+  shirt_out, pants_014, manga larga exterior e interna; sin cuello/orejas ni
+  botas): **16 048 v / 27 806 tri / 14 secciones / 10 materiales / 1 108 336 B**;
+  `p6m validate --profile full` **PASS** (0 avisos).
 - `p6mbody_test tmp/pes2021_body/default_body.p6m`: **PASS** (19 huesos,
   reposo 0.000008, pose 0.000008).
 - Prueba de todas las piezas de cuerpo de `common_package` + `uniform1`:
@@ -109,7 +125,9 @@ el nodo `0x70` de la plantilla, pero no se usa en el cuerpo por defecto.
   vacios (`pants_in_sub`, `socks_short`, `thigh_short`).
 - BBox resultante: x ±373.4, y 19.0..659.6, z -87.4..53.6 (sin botas ni
   cuello; el pie de PES 2021 acaba en y=19 y el cuello/orejas los aportan los
-  modelos de cara P6M del port).
+  modelos de cara P6M del port). La previa final
+  `tmp/pes2021_body/default_body_front_close.png` muestra manga larga, manga
+  interna y pantaloneta cerrada.
 - Previa software: `tmp/p6m render tmp/pes2021_body/default_body.p6m
   tmp/pes2021_body/default_body_front.png --mode solid --view front` (la
   camara por defecto queda lejos; usar `--dist 1.1` para ver el cuerpo
@@ -119,14 +137,7 @@ el nodo `0x70` de la plantilla, pero no se usa en el cuerpo por defecto.
 
 El torso `shirt_out.fmdl` de `4cc_04_fpc.cpk` es solo torso + cuello
 (`x +-0.22`); el brazo `arm.fmdl` empieza en `x +-0.23`, por lo que queda un
-hueco sin hombro/manga. En PES 2021 la manga es una malla aparte
-(`uniform/nocloth/#Win/sleeve_short_*.fmdl` / `sleeve_long_*.fmdl`); en los
-CPK disponibles (`dt00_x64*.cpk` y `4cc_04_fpc*.cpk`) esos ficheros son
-placeholders de 1218 B (3 vertices, 0 triangulos), no la manga real. El RAR
-de jugadores personalizados si trae mangas (p. ej.
-`Vitor Roque/151517/nocloth/#Win/sleeve_short_001.fmdl`, 542 v / 319 tri,
-x +-0.36), pero son piezas de esos jugadores, no el modelo por defecto.
-Prueba de que tapa el hueco: se convirtio el cuerpo con esa manga prestada
-(14 307 v / 24 622 tri, `p6m validate` PASS) y se cerro el hombro; el fichero
-de prueba se retiro despues. Falta la manga por defecto original (CPK de
-uniformes completo) para cerrar el hombro sin usar una pieza personalizada.
+hueco sin hombro/manga. En los CPK disponibles (`dt00_x64*.cpk` y
+`4cc_04_fpc*.cpk`) los `sleeve_*` son placeholders de 1218 B (3 vertices,
+0 triangulos). Se cerraron con las mangas reales del RAR (larga exterior de
+Vitor Roque + interna de Salah, ver comando y pruebas arriba).
