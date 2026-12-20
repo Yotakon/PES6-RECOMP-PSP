@@ -1445,8 +1445,9 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
 ## Maradona joven de PES 2020 Data Pack 5.00 (19/12/2026)
 
 - **Origen:** `PES-2020-Data-Pack-5.00_-_www.dekazeta.net.7z` -> `dt80_500E_x64.cpk`
-  (PES 2020, 860 ficheros) -> `Asset/model/character/face/real/134860/` (ID de la
-  Iconic Moment de Maradona 1983; pesdb: `134860` = D. MARADONA). Contiene `#Win/face.fpk`
+  (PES 2020, 860 ficheros) -> `Asset/model/character/face/real/134860/` (cara oficial
+  de Konami, no un mod: ID de la Iconic Moment de Maradona 1983; pesdb: `134860` =
+  D. MARADONA). Contiene `#Win/face.fpk`
   (330 336 B: `face_diff.bin`, `face_high.fmdl`, `hair_high.fmdl`) y 9 FTEX en
   `sourceimages/#windx11/` (`face_bsm_alp/nrm/srm/trm`, `hair_parts_*`,
   `eye_occlusion_alp`); sin `oral.fmdl` ni `eye_sclera_bsm.ftex`.
