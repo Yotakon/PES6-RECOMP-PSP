@@ -33,6 +33,9 @@ varias, error o --face/--hair/--piel-ftex/--pelo-ftex). Decodifica los FTEX con
     cabelludo auxiliar de hair_high se omite, el pelo rizado con alpha-test 64 se conserva
     y las mallas 2/3 del anillo/choker amarillo-rosa se eliminan);
   - material del pelo con alpha-test GEQUAL 64 (--pelo-atest N para cambiarlo);
+  - --piel-tono 0..3 (0 blanca, 1 triguena, 2 morena, 3 negra) recolorea solo la piel de
+    la textura al tono PES 6 elegido (tono_piel.py), sin tocar labios, pelo, ojos,
+    cejas, barba ni detalles finos;
   - oral.fmdl (dientes/boca interior) con oral_bsm.ftex (DXT1) si existen (--oral-ftex/--oral-png,
     --sin-oral para quitarlo); se exporta a parte con p6m_a_runtime.py --boca;
   - ojos comunes eye_new.fmdl/eye.fmdl con eye_sclera_bsm.ftex colocados con face_diff.bin
@@ -99,6 +102,10 @@ def main():
     ap.add_argument("--piel-ftex", help="face_bsm_alp.ftex explicito")
     ap.add_argument("--pelo-ftex", help="hair_parts_bsm_alp.ftex explicito")
     ap.add_argument("--piel-png", help="PNG de piel ya decodificado (evita buscar el ftex)")
+    ap.add_argument("--piel-tono", type=int, choices=(0, 1, 2, 3),
+                    help="tono de piel PES 6 (0 blanca, 1 triguena, 2 morena, 3 negra) "
+                         "aplicado solo a la piel; conserva labios, pelo, ojos, cejas, barba y "
+                         "detalles finos (por defecto no se toca)")
     ap.add_argument("--pelo-png", help="PNG de pelo ya decodificado")
     ap.add_argument("--oclusion-ftex", help="eye_occlusion_alp.ftex explicito (opcional; por defecto sin oclusion)")
     ap.add_argument("--oclusion-png", help="PNG de oclusion del ojo ya decodificado (opcional; por defecto sin oclusion)")
@@ -243,6 +250,8 @@ def main():
                 print("aviso: sin eye_sclera_bsm.ftex para los ojos (usa --ojos-ftex/--ojos-png)",
                       file=sys.stderr)
         argv = ["fmdl_cabeza.py", face, hair or "-", a.salida, "--piel", piel_png]
+        if a.piel_tono is not None:
+            argv += ["--piel-tono", str(a.piel_tono)]
         if oral and oral_png:
             argv += ["--oral", oral, "--oral-png", oral_png]
         if ojos and ojos_png:

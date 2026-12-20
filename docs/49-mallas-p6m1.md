@@ -1602,3 +1602,37 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `fmdl_pelo.py` con normales autoradas PASS (warning de 2 112 triángulos degenerados de
   tarjetas de plantilla del FMDL). Los assets instalados deben regenerarse con
   `pes2021_a_cara.py`; no hay cambios de luces en el GE.
+
+## Tono de piel PES 6 en el convertidor (20/12/2026)
+
+- **Herramienta nueva:** `tools/cara/tono_piel.py` (cabecera/`--help`) aplica un tono de piel
+  PES 6 a la textura de piel de una cara PES 2019/2020/2021, tocando **solo los texeles de
+  piel**: pelo, ojos, cejas, labios, barba y detalles finos conservan su RGB byte a byte
+  (donde la máscara de piel vale 0) y el alfa no cambia. Uso directo:
+  `tono_piel.py ENTRADA.png SALIDA.png --tono {0,1,2,3} [--mascara MASCARA.png]`.
+- **Integración:** `fmdl_cabeza.py`, `pes2021_a_p6m.py` y `pes2021_a_cara.py` aceptan
+  `--piel-tono 0..3` (0 blanca, 1 trigueña, 2 morena, 3 negra; sin el flag la textura queda
+  como antes). `fmdl_cabeza.py` lo aplica a la textura de piel ya reescalada a 1024 antes de
+  embeberla en el P6M; `pes2021_a_cara.py` lo reenvía a `pes2021_a_p6m.py`.
+- **Método determinista:** máscara continua en HSV calculada sobre la propia textura
+  (similitud de hue circular con la mediana de piel — excluye labios rojos —, saturación
+  relativa — excluye blanco/gris de ojos y brillos —, valor relativo — excluye pelo, cejas,
+  barba y líneas oscuras). La mediana ponderada RGB de la piel (`peso > 0.5`) se lleva al
+  tono elegido con una ganancia por canal; cada texel se multiplica por esa ganancia y se
+  mezcla con la máscara suave, conservando el detalle y el sombreado local.
+- **Tonos de referencia (mediana RGB de piel):** agrupando con k-means (k=4) las medianas de
+  piel de las 1047 texturas de cara 32×64 por defecto de `0_text.afs` de PES 6 PSP, medidas
+  con la misma máscara: **0 blanca (192,137,120), 1 trigueña (179,127,101), 2 morena
+  (131,91,66), 3 negra (83,61,47)**. En la textura de Ronaldinho 1044 (PES 2020 oficial) la
+  mediana de piel es (124,88,68): las ganancias son ×1.548/×1.557/×1.765 para tono 0,
+  ×1.444/×1.443/×1.485 para tono 1, ×1.056/×1.034/×0.971 para tono 2 y
+  ×0.669/×0.693/×0.691 para tono 3; el tono 2 es casi el propio de la textura PES 2020 de
+  Ronaldinho y el tono 1 la aclara al nivel trigueño.
+- **Pruebas con datos reales:** `tono_piel.py` sobre el atlas 1024×1024 extraído de
+  `1044.p6m` en los cuatro tonos: mediana de piel resultante = objetivo en cada uno y
+  269 280 texeles con máscara 0 idénticos byte a byte (con alfa sintético, alfa preservado).
+  `pes2021_a_cara.py` con el mod real `mod_134845` y `--piel-tono 1`: 5 149 v / 7 975 tri,
+  6 materiales (cara, pelo, boca, ojos, eyeline, pestanas), 6 texturas, 15 morphs,
+  11 591 168 B; `p6m validate --profile full` **PASS** (0 fallos, 0 avisos); respecto al
+  mismo pack sin tono solo cambia la textura de piel (761 261 px distintos) y las otras 5
+  texturas son idénticas. No hay cambios de runtime/APK; solo assets al regenerar.

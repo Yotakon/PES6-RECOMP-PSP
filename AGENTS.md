@@ -2114,3 +2114,15 @@ en español y entendible para quien juega.
   (149 P6M PC) de la release `pc-data` (ya no genera cuerpos/kits PS2). Doc
   `docs/84-kits-pc-p6pak.md`; docs/82 marcado como legado. Pendiente: probar en dispositivo
   con APK nueva (la antigua no entiende los tipos 8/9/10).
+
+- **Tono de piel PES 6 en el convertidor de caras (20/12/2026):** nuevo `tools/cara/tono_piel.py`
+  (cabecera/`--help`) recolorea SOLO la piel de `face_bsm_alp` con máscara HSV determinista
+  (conserva labios, pelo, ojos, cejas, barba y detalles finos byte a byte; alfa intacto).
+  Tonos de referencia medidos con esa máscara y k-means k=4 sobre las 1047 texturas de cara
+  32×64 por defecto de `0_text.afs` PES 6 PSP: 0 blanca (192,137,120), 1 trigueña
+  (179,127,101), 2 morena (131,91,66), 3 negra (83,61,47). Integrado como `--piel-tono 0..3`
+  en `fmdl_cabeza.py`, `pes2021_a_p6m.py` y `pes2021_a_cara.py` (sin flag no cambia nada).
+  Prueba real: atlas de `1044.p6m` en los 4 tonos (mediana = objetivo, 269280 px no piel
+  idénticos) y `pes2021_a_cara.py --piel-tono 1` con `mod_134845` (5 149 v/7 975 tri, 6 mat/
+  6 tex/15 morphs, `p6m validate --profile full` PASS; solo cambia la textura de piel).
+  Doc `docs/49-mallas-p6m1.md`. Sin cambios de runtime/APK.
