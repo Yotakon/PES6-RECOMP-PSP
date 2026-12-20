@@ -1216,3 +1216,20 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   37.84, pestañas 134/104 atest 32): enlazados por id y `pes6_mesh_for_player()` devuelve la
   cabeza completa. Requiere APK nueva para usar `assets/heads`; mover los archivos existentes de
   `assets/faces/` a `assets/heads/` (los de `assets/hair/`, `mouth/`, etc. ya van dentro del pack).
+
+### Normales autoradas FMDL en P6M y vuelta a la iluminación GE (19/12/2026)
+
+- **Sin `unlit`:** se revirtió el flag `MATL.flags bit0` en `p6m_a_runtime.py`, `pc_face.py`,
+  `pcface.c`, `mesh.c`/`faces.c` y `p6m_view.c`; el GE y el visor aplican su iluminación normal
+  (`sh.lit`/`light_vertex`) a cara y pelo.
+- **Normales:** `fmdl_face.fmdl_normales()` y `fmdl_pelo.fmdl(..., con_normales=True)` leen las
+  normales autoradas `use=2` (half4) del FMDL; `fmdl_cabeza.py` las transforma con la inversa
+  traspuesta exacta de la escala + giro de cabeceo, interpola las del corte y solo recalcula la
+  normal geométrica en los triángulos deformados por `alinea_cuello_al_aro`; `bloque()` ya no
+  promedia normales entre piezas. `p6m_a_runtime.py` conserva las normales al pasar a espacio de
+  cara y suelda solo duplicados exactos de posición+UV+normal.
+- **Validación:** regenerados `tmp/test_norm/1475.p6m` (6 924 v / 9 917 tri, 10 910 656 B) y
+  `3915.p6m` (6 467 v / 10 419 tri, 11 683 552 B), `p6m validate --profile full` PASS 0 avisos;
+  host `test_mesh_pack` carga cara 2 303 v / 4 241 tri y resto de piezas sin errores; normales
+  unitarias y dot medio con triángulo 0.97. Sin cambios de runtime; sustituir los
+  `assets/heads/*.p6m` por los regenerados.

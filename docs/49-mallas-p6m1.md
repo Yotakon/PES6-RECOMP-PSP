@@ -1470,3 +1470,25 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   P. Maldini `134843` (18.05.1994, Milan-Barcelona final de Champions, 1993-94, 26 anos,
   91 CB); D. Forlan `3497` (01.03.2009, Atletico-Barcelona La Liga, 2008-09, 29 anos,
   90 CF). Los tres tienen carpeta `face/real/<id>` en el CPK (Forlan no es 134xxx).
+
+## Normales autoradas del FMDL en caras y pelo P6M (19/12/2026)
+
+- **Dato real:** el FMDL guarda normales por vértice en el atributo `use=2` (`dt=6`, half4 xyz;
+  w=1; p. ej. cara de Valderrama 1 788 v con longitud 0.9997). `fmdl_face._fmdl(..., True)` /
+  `fmdl_normales()` y `fmdl_pelo.fmdl(..., con_normales=True)` las leen; no se recalculan desde
+  triángulos. Se retiró el parche `unlit` (`MATL.flags bit0`) de la cara y no se aplica al pelo:
+  el GE y el visor vuelven a iluminar y sombrear como a las caras PSP.
+- **Transformación exacta:** crudo `(x,y,z)` -> `transforma()` `(z,y,x)` -> `a_cuerpo()` con
+  inversa traspuesta de `diag(sxz/16, sy, -sxz/16)`, normalización y giro rígido de cabeceo;
+  después `p6m_a_runtime.py` aplica la reflexión cuerpo->cara `(-z,-y,x)`. En `recorta()` las
+  normales nuevas se interpolan con el mismo factor `al` de posición/UV. En la deformación no
+  rígida `alinea_cuello_al_aro` solo los triángulos tocados usan la normal geométrica exacta de
+  la malla final (el resto conserva la autorada); la solapa oculta copia la normal del borde de
+  piel. El soldado en `p6m_a_runtime.py` solo une duplicados exactos de posición+UV+normal (sin
+  promediar normales): 103 v soldados en 1475 y 112 en 3915.
+- **Pruebas:** `tmp/test_norm/1475.p6m` 6 924 v / 9 917 tri / 10 910 656 B y
+  `tmp/test_norm/3915.p6m` 6 467 v / 10 419 tri / 11 683 552 B, ambos `p6m validate --profile
+  full` PASS 0 avisos (flags de material 0, normales unitarias); carga host PASS y
+  `fmdl_pelo.py` con normales autoradas PASS (warning de 2 112 triángulos degenerados de
+  tarjetas de plantilla del FMDL). Los assets instalados deben regenerarse con
+  `pes2021_a_cara.py`; no hay cambios de luces en el GE.

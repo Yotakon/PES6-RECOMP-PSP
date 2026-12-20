@@ -131,7 +131,7 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
     if not sel:
         return None
     used = {}
-    pos, uv_in, tris = [], [], []
+    pos, uv_in, nrm_in, tris = [], [], [], []
     for s in sel:
         a = int(s.get("first_index", 0))
         n = int(s.get("index_count", 0))
@@ -140,6 +140,7 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
                 used[t] = len(pos)
                 pos.append(list(m["vertices"][t][0]))
                 uv_in.append(m["vertices"][t][2])
+                nrm_in.append(list(m["vertices"][t][1]))
         off = len(tris)
         # reindexado por triangulo al vuelo
         for k in range(0, n, 3):
@@ -150,20 +151,22 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
     # por vertice conservando el desplazamiento de la copia que se mueve.
     weld_dup = 0
     if nombre == "cara":
-        canon, new_pos, new_uv = {}, [], []
+        canon, new_pos, new_uv, new_nrm = {}, [], [], []
         loc_new = np.zeros(len(pos), np.int32)
         for li in range(len(pos)):
             # coincidencia exacta (los vertices duplicados vienen de las mismas
             # coordenadas/UV float32); no redondear para no soldar vertices vecinos
             # distintos y crear triangulos de area nula.
             key = (float(pos[li][0]), float(pos[li][1]), float(pos[li][2]),
-                   float(uv_in[li][0]), float(uv_in[li][1]))
+                   float(uv_in[li][0]), float(uv_in[li][1]),
+                   float(nrm_in[li][0]), float(nrm_in[li][1]), float(nrm_in[li][2]))
             j = canon.get(key)
             if j is None:
                 j = len(new_pos)
                 canon[key] = j
                 new_pos.append(pos[li])
                 new_uv.append(uv_in[li])
+                new_nrm.append(nrm_in[li])
             loc_new[li] = j
         pa = np.asarray(new_pos, float)
         tris2 = []
@@ -181,6 +184,7 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
         remap2 = {old: k for k, old in enumerate(keep)}
         pos_c = [new_pos[i] for i in keep]
         uv_c = [new_uv[i] for i in keep]
+        nrm_c = [new_nrm[i] for i in keep]
         tris_c = [(remap2[ta], remap2[tb], remap2[tc]) for ta, tb, tc in tris2]
         if weld_dup:
             for old, loc in list(used.items()):
@@ -189,16 +193,19 @@ def exporta_p6m(m, nombre, salida, node, source, bind_y, callar_si_no_salida=Fal
                     del used[old]           # solo estaba en un triangulo colapsado
                 else:
                     used[old] = nl
-        pos, uv_in, tris = pos_c, uv_c, tris_c
+        pos, uv_in, nrm_in, tris = pos_c, uv_c, nrm_c, tris_c
     P = convierte_cara_a_espacio_juego(np.array(pos, float), bind_y)
     I = np.array(tris, np.uint32).reshape(-1, 3)
     # La transformacion cuerpo->cara (x=-Bz, y=-By, z=Bx) es una reflexion (det -1):
     # hay que invertir el orden de los vertices de cada triangulo para que las normales
-    # calculadas por producto vectorial apunten hacia fuera y reciban la luz del juego.
+    # apunten hacia fuera y reciban la luz del juego.
     I = I[:, [0, 2, 1]].copy()
-    N = normales(P, I)
-    if nombre == "cara":
-        N = promedia_normales_union(P, np.asarray(uv_in, float), N)
+    Nb = np.asarray(nrm_in, float)
+    N = np.column_stack([-Nb[:, 2], -Nb[:, 1], Nb[:, 0]])
+    ln = np.linalg.norm(N, axis=1)
+    if not np.isfinite(ln).all() or (ln <= 0).any():
+        raise SystemExit("normales autoradas nulas o no finitas en %s" % source)
+    N = N / ln[:, None]
     mi = int(sel[0].get("mat", 0))
     mat = dict(mats[mi]) if mi < len(mats) else P6M.mat_default(nombre)
     mat["name"] = nombre

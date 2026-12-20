@@ -2060,3 +2060,15 @@ en español y entendible para quien juega.
   `assets/{faces,hair,mouth,eyes,eyeline,eyelash,eyeocclusion}`); mods Kitserver `mods/faces`
   y `mods/hair` siguen. Prueba host con pack PES 6 PC y Valderrama PASS. Requiere APK nueva y
   mover los assets instalados de `assets/faces/` a `assets/heads/`. Docs 49 y 69.
+
+- **Normales autoradas FMDL en caras/pelo P6M; se retira unlit (19/12/2026):** se revirtió el
+  flag `MATL.flags bit0` y su uso en runtime/convertidores/visor: GE y `p6m_view` vuelven a
+  iluminar normal. `fmdl_face.fmdl_normales()` y `fmdl_pelo.fmdl(..., con_normales=True)` leen
+  las normales reales `use=2` (half4) del FMDL. `fmdl_cabeza.py` las lleva al espacio del cuerpo
+  con la inversa traspuesta exacta de la escala + giro de cabeceo, interpola en `recorta` y solo
+  recalcula las normales geométricas de los triángulos tocados por `alinea_cuello_al_aro`; la
+  solapa copia la normal del borde; `bloque()` no promedia normales. `p6m_a_runtime.py` conserva
+  normales al espacio de cara y suelda solo duplicados exactos pos+UV+normal. Pruebas:
+  `tmp/test_norm/1475.p6m` 6 924 v/9 917 tri y `3915.p6m` 6 467/10 419,
+  `p6m validate --profile full` PASS 0 avisos; host OK; `fmdl_pelo.py` PASS con normales
+  autoradas. Regenerar `assets/heads/*.p6m`; sin cambios de luces GE. Docs 49/69.

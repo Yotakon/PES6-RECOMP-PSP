@@ -286,8 +286,8 @@ def ajusta_pecho_bajo_camisa(Q, y0=652.0, alto=90.0, encoge=0.16):
     return Q
 
 
-def compacta(P, U, I, W=None):
-    """Quita vertices sin usar y reindexa (y opcionalmente pesos/matrices W)."""
+def compacta(P, U, I, W=None, N=None):
+    """Quita vertices sin usar y reindexa (opcionalmente pesos W y normales N)."""
     P = np.asarray(P, float)
     U = np.asarray(U, float)
     I = np.asarray(I, np.uint32).reshape(-1, 3)
@@ -298,9 +298,12 @@ def compacta(P, U, I, W=None):
     remap = np.full(len(P), -1, np.int64)
     remap[usados] = np.arange(len(usados))
     P2, U2, I2 = P[usados], U[usados], remap[I].astype(np.uint32)
+    out = [P2, U2, I2]
     if W is not None:
-        return P2, U2, I2, np.asarray(W, float)[usados]
-    return P2, U2, I2
+        out.append(np.asarray(W, float)[usados])
+    if N is not None:
+        out.append(np.asarray(N, float)[usados])
+    return tuple(out)
 
 
 def invierte(I):
@@ -317,6 +320,27 @@ def normales(P, I):
     return N / ln[:, None]
 
 
+def normales_autoras_a_cuerpo(Nraw, sxz, sy, cp, sp, pitch):
+    """Normales autoradas del FMDL (crudas, x lateral/y arriba/z delante) al espacio del
+    cuerpo con la misma transformacion exacta que los vertices: giro de ejes, inversa
+    traspuesta de la escala no uniforme, normalizacion y giro rigido de cabeceo."""
+    N = np.asarray(Nraw, float)
+    Nt = np.column_stack([N[:, 2], N[:, 1], N[:, 0]])       # transforma(): (z, y, x)
+    # a_cuerpo(): x = T_z/16*sxz, y = T_y*sy, z = -T_x/16*sxz -> L = diag(sxz/16, sy, -sxz/16)
+    Nb = np.column_stack([Nt[:, 0] / (sxz / 16.0), Nt[:, 1] / sy, Nt[:, 2] / (-sxz / 16.0)])
+    ln = np.linalg.norm(Nb, axis=1)
+    if not np.isfinite(ln).all() or (ln <= 0).any():
+        raise SystemExit("normal autorada nula o no finita en el FMDL")
+    Nb = Nb / ln[:, None]
+    if abs(pitch) > 1e-9:
+        out = Nb.copy()
+        out[:, 1] = Nb[:, 1] * cp - Nb[:, 2] * sp
+        out[:, 2] = Nb[:, 1] * sp + Nb[:, 2] * cp
+        Nb = out
+        Nb = Nb / np.linalg.norm(Nb, axis=1)[:, None]
+    return Nb
+
+
 def es_outward(P, I, centro):
     tri = P[I]
     fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
@@ -324,19 +348,24 @@ def es_outward(P, I, centro):
     return float((fn * (c - centro)).sum()) >= 0.0
 
 
-def recorta(P, U, I, corte=None, yc=None, ruta='', W=None):
+def recorta(P, U, I, corte=None, yc=None, ruta='', W=None, N=None):
     """Recorta por la superficie y >= yc (si yc) o por la curva de corte (si corte).
-    Interpola posicion y UV (y opcionalmente pesos W). Devuelve (P, U, I, quitados)
-    o (P, U, I, W, quitados) si se pasa W."""
+    Interpola posicion, UV, pesos W y normales N con el mismo factor al de la arista.
+    Devuelve los arrays presentes en el mismo orden (P,U,I[,W][,N],quitados)."""
     P = np.asarray(P, float)
     U = np.asarray(U, float)
     I = np.asarray(I, np.uint32).reshape(-1, 3)
     if corte is None and yc is None:
-        return (P, U, I, W, 0) if W is not None else (P, U, I, 0)
+        out = [P, U, I]
+        if W is not None: out.append(W)
+        if N is not None: out.append(N)
+        out.append(0)
+        return tuple(out)
     s = (P[:, 1] - yc) if yc is not None else corte(P)
     V = [tuple(p) for p in P]
     VU = [tuple(u) for u in U]
     VW = [tuple(w) for w in W] if W is not None else None
+    VN = [tuple(n) for n in N] if N is not None else None
     out = []
     quitados = 0
     for t in I:
@@ -359,6 +388,8 @@ def recorta(P, U, I, corte=None, yc=None, ruta='', W=None):
                 VU.append(tuple(U[i] + (U[j] - U[i]) * al))
                 if W is not None:
                     VW.append(tuple(W[i] + (W[j] - W[i]) * al))
+                if N is not None:
+                    VN.append(tuple(N[i] + (N[j] - N[i]) * al))
                 poly.append(len(V) - 1)
         for k in range(1, len(poly) - 1):
             a, b, c = poly[0], poly[k], poly[k + 1]
@@ -366,20 +397,21 @@ def recorta(P, U, I, corte=None, yc=None, ruta='', W=None):
                 continue
             out.append((a, b, c))
     if not out:
-        if W is not None:
-            return (np.zeros((0, 3)), np.zeros((0, 2)), np.zeros((0, 3), np.uint32),
-                    np.zeros((0, np.asarray(W).shape[1])), quitados)
-        return np.zeros((0, 3)), np.zeros((0, 2)), np.zeros((0, 3), np.uint32), quitados
+        res = [np.zeros((0, 3)), np.zeros((0, 2)), np.zeros((0, 3), np.uint32)]
+        if W is not None: res.append(np.zeros((0, np.asarray(W).shape[1])))
+        if N is not None: res.append(np.zeros((0, 3)))
+        res.append(quitados)
+        return tuple(res)
     P2 = np.array(V, float)
     U2 = np.array(VU, float)
     I2 = np.array(out, np.uint32)
-    if W is not None:
-        return compacta(P2, U2, I2, np.array(VW, float)) + (quitados,)
-    return compacta(P2, U2, I2) + (quitados,)
+    W2 = np.array(VW, float) if W is not None else None
+    N2 = np.array(VN, float) if N is not None else None
+    return compacta(P2, U2, I2, W=W2, N=N2) + (quitados,)
 
 
 
-def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
+def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA, movidos=None):
     """Alinea el borde del corte de la piel con el aro del cuello del cuerpo (ARO_NICO).
 
     El recorte deja la piel de la cara/pieza 0/cuero cabelludo sobre la curva y_corte(z);
@@ -529,6 +561,8 @@ def alinea_cuello_al_aro(todas, mezcla=CUELLO_MEZCLA):
                 Qn[bi, 1] = hh[1]
                 Qn[bi, 2] = cz + hh[0] * np.cos(ti)
         dmax = max(dmax, float(np.linalg.norm(Qn - Q, axis=1).max()))
+        if movidos is not None:
+            movidos[p[0]] = np.linalg.norm(Qn - Q, axis=1) > 0.0
         p[1] = Qn
         nb_mod += int(afecta.sum())
     # verificacion geometrica: hueco real de los vertices del borde respecto al aro
@@ -606,6 +640,9 @@ def main():
     ap.add_argument("--sin-eyeline", action="store_true", help="no incluir las piezas 1/3 (eyeline)")
     ap.add_argument("--sin-oclusion", action="store_true", help="no incluir la pieza 6 (oclusion)")
     ap.add_argument("--sin-pelo", action="store_true", help="no incluir las mallas del pelo")
+    ap.add_argument("--pes2020", action="store_true",
+                    help="cara oficial de PES 2020: omite fox_head_shell_mat y fox_hair_decal_mat "
+                         "(capa de cara/mechones del pelo PES 2020); no afecta a caras PES 2021")
     ap.add_argument("--sin-cuello", action="store_true", help="no incluir la pieza 0 (solo la pieza 2)")
     ap.add_argument("--oral", help="oral.fmdl (dientes/boca interior PES 2021)")
     ap.add_argument("--oral-png", help="PNG de oral_bsm.ftex (512x512 DXT1) para --oral")
@@ -652,7 +689,7 @@ def main():
                     help="x,y,z en espacio del cuerpo (por defecto: %.2f, auto, %.2f)" % (OX_DEF, OZ_DEF))
     a = ap.parse_args()
 
-    M = F.fmdl(a.cara)
+    M = F.fmdl_normales(a.cara)
     try:
         nombres_f = F.materiales(a.cara)
     except Exception:
@@ -665,9 +702,9 @@ def main():
     # eyeline, 4 collar_ao, 5 pestañas, 6 oclusion; Falcao: 4 pestañas, 5 collar_ao).
     # No se usan indices fijos salvo el respaldo antiguo si el FMDL no expone nombres.
     mallas = []
-    for k, (P, U, I, mat) in enumerate(M):
+    for k, (P, U, I, mat, N) in enumerate(M):
         nm = nombres_f[mat].lower() if 0 <= mat < len(nombres_f) else ""
-        mallas.append(dict(k=k, P=P, U=U, I=I, mat=mat, nm=nm))
+        mallas.append(dict(k=k, P=P, U=U, I=I, mat=mat, nm=nm, N=N))
     if nombres_f:
         pieles = [x for x in mallas if x["P"] is not None and
                   ("skin" in x["nm"] or "piel" in x["nm"])]
@@ -698,7 +735,7 @@ def main():
     chin, crown = float(P2[:, 1].min()), float(P2[:, 1].max())
     s_alinea = (222.0 + 1320.0) / (crown - chin) if crown > chin else 1.0
     sy = s_alinea / 16.0                      # menton/ coronilla PSP: 1542 unidades
-    piezas = [["cara", P2, U2, I2, "piel"]]
+    piezas = [["cara", P2, U2, I2, "piel", cab["N"]]]
     pesos_pza = {}
     if not a.sin_morphs and rig_weights:
         pesos_pza["cara"] = (rig_weights[cab["k"]], None)   # todos los vertices activos
@@ -709,7 +746,7 @@ def main():
         T0 = np.asarray(cuello["I"], np.uint32)
         comps = F.componentes(P0, T0)
         print("pieza 0: %d componentes (cuello/pecho + ovalo del ojo), %d tri" % (len(comps), len(T0)))
-        piezas.append(["pieza0", P0, U0, T0, "piel"])
+        piezas.append(["pieza0", P0, U0, T0, "piel", cuello["N"]])
         if not a.sin_morphs and rig_weights:
             # pieza 0 = cuello/pecho (no se mueve con gestos) + parche de ojo (58 v, huesos
             # de parpado/orbicularis): solo se anima el componente pequeno.
@@ -763,7 +800,7 @@ def main():
             for x in eyelines:
                 nm_p = "eyeline%d" % x["k"]
                 piezas.append([nm_p, F.transforma(x["P"]), np.asarray(x["U"], float),
-                               np.asarray(x["I"], np.uint32), "eyeline"])
+                               np.asarray(x["I"], np.uint32), "eyeline", x["N"]])
                 nombres_eyeline.append(nm_p)
         # pestañas: usan la textura real face_eyelash_alp.ftex de dt00 (sin atlas procedural)
         if pestanas and not a.sin_pestanas:
@@ -773,14 +810,14 @@ def main():
             for j, x in enumerate(pestanas):
                 nm_p = "pestanas" if len(pestanas) == 1 else "pestanas%d" % j
                 piezas.append([nm_p, F.transforma(x["P"]), np.asarray(x["U"], float),
-                               np.asarray(x["I"], np.uint32), "pestanas"])
+                               np.asarray(x["I"], np.uint32), "pestanas", x["N"]])
                 nombres_pest.append(nm_p)
         # oclusion del ojo (dos tarjetas): solo con textura eye_occlusion_alp
         if oclusiones and a.oclusion and not a.sin_oclusion:
             for j, x in enumerate(oclusiones):
                 nm_p = "oclusion" if len(oclusiones) == 1 else "oclusion%d" % j
                 piezas.append([nm_p, F.transforma(x["P"]), np.asarray(x["U"], float),
-                               np.asarray(x["I"], np.uint32), "oclusion"])
+                               np.asarray(x["I"], np.uint32), "oclusion", x["N"]])
                 nombres_ocl.append(nm_p)
         elif oclusiones and not a.sin_oclusion:
             print("aviso: sin --oclusion no se incluye la oclusion del ojo", file=sys.stderr)
@@ -796,7 +833,7 @@ def main():
                     pesos_pza[nm_p] = (rig_weights[kk], None)
 
     if a.pelo and a.pelo != "-" and not a.sin_pelo:
-        H = F.fmdl(a.pelo)
+        H = F.fmdl_normales(a.pelo)
         try:
             nombres_h = F.materiales(a.pelo)
         except Exception:
@@ -804,21 +841,20 @@ def main():
         n_cul = 0
         # Solo el material de pelo (fox_hair_mat) se dibuja; el cuero cabelludo/shell,
         # el anillo o choker (goggle/frame/boots/collar/head_shell) y el scalp se omiten.
-        nombres_validos = [nombres_h[mat].lower() for P, _U, _I, mat in H
+        nombres_validos = [nombres_h[mat].lower() for P, _U, _I, mat, _N in H
                            if P is not None and 0 <= mat < len(nombres_h)]
         hay_nombre_pelo = any("hair" in n for n in nombres_validos)
-        for k, (P, U, I, mat) in enumerate(H):
+        for k, (P, U, I, mat, Nraw) in enumerate(H):
             if P is None:
                 continue
             nm = nombres_h[mat].lower() if 0 <= mat < len(nombres_h) else ""
-            if "decal" in nm and "hair" in nm:
-                # PES 2020: fox_hair_decal_mat es una capa de mechones sobre la cara (UV
-                # 0.875..1 del atlas); la textura de piel ya trae el pelo pintado.
-                tipo = "collar"
-            elif "head_shell" in nm and any("hair_decal" in n for n in nombres_validos):
-                # PES 2020 (Maradona 134860): el head_shell es una copia de la superficie
-                # de la cara mapeada al atlas de pelo y tapa/ensucia mejillas y boca; se
-                # omite. En PES 2021 (Falcao) es el casquete interior y si se conserva.
+            # Diferencia exclusiva de caras oficiales de PES 2020 (--pes2020; lo activa
+            # pes2021_a_p6m.py cuando el FTEX de piel es BC7 troceado): fox_head_shell_mat
+            # es una copia de la superficie de la cara mapeada al atlas de pelo (tapa
+            # mejillas/boca) y fox_hair_decal_mat es una capa de mechones sobre la cara;
+            # ambos se omiten. En PES 2021 (p. ej. Falcao) el head_shell es el casquete
+            # interior y se conserva.
+            if a.pes2020 and ("head_shell" in nm or ("decal" in nm and "hair" in nm)):
                 tipo = "collar"
             elif "hair" in nm or "head_shell" in nm:
                 tipo = "pelo"          # pelo (y casquete interior PES 2021) con alpha-test
@@ -837,7 +873,7 @@ def main():
                 continue
             nombre_p = "cuero" if tipo == "piel" else "hair%d" % k
             piezas.append([nombre_p, F.transforma(P), np.asarray(U, float),
-                           np.asarray(I, np.uint32), tipo])
+                           np.asarray(I, np.uint32), tipo, Nraw])
         print("pelo: %d malla(s) de pelo, %d de cuero cabelludo; %d auxiliar(es) omitida(s)" % (
             sum(1 for p in piezas if p[4] == "pelo"),
             sum(1 for p in piezas if p[4] == "piel" and p[0] == "cuero"), n_cul))
@@ -865,7 +901,7 @@ def main():
     ox, oz = OX_DEF, OZ_DEF
     if (not a.sin_auto_ajuste and not a.offset and a.down is None and
             a.escala_xz is None and a.corte_y is None and not a.sin_corte):
-        piel_todo = [(Pq, Iq) for _nm, Pq, _Uq, Iq, tp in piezas
+        piel_todo = [(Pq, Iq) for _pz in piezas for _nm, Pq, _Uq, Iq, tp in [_pz[:5]]
                      if tp == "piel" and Pq is not None and len(Iq)]
         down, sxz, ox, oz, rms0, max0, rms1, max1 = auto_ajuste_cuello(
             piel_todo, chin, sy, bx, by, bz, pitch, down, sxz, ox, oz)
@@ -900,11 +936,15 @@ def main():
 
     todas = []
     W_morph = {}
-    for nombre, P, U, I, tipo in piezas:
+    N_piezas = {}
+    for pieza in piezas:
+        nombre, P, U, I, tipo = pieza[:5]
+        Nraw = pieza[5] if len(pieza) > 5 else None
         if len(I) == 0:
             continue
         Q = a_cuerpo(P)
         Q = rota_cabeza(Q)
+        Nty = normales_autoras_a_cuerpo(Nraw, sxz, sy, cp, sp, pitch) if Nraw is not None else None
         J = np.asarray(I, np.uint32).reshape(-1, 3)
         if tipo == "pelo" and len(J):
             # fuera triangulos de area nula (tarjetas de plantilla sin usar en el FMDL)
@@ -914,6 +954,7 @@ def main():
         if nombre == "pieza0":
             if corte_curva is None and a.corte_y is None:
                 Q = ajusta_pecho_bajo_camisa(Q)
+                Nty = None               # deformacion no rigida: normales de la geometria final
         if tipo == "pestanas" and a.pestanas_dx:
             Q[:, 2] -= a.pestanas_dx / 16.0
         if tipo == "oclusion":            # UVs originales -1..0 -> 0..1
@@ -925,30 +966,46 @@ def main():
             actp = np.ones(len(Wp), bool) if mkp is None else mkp
             Wcut = Wp.astype(float) * actp[:, None]   # inactivos a 0; se interpolan al cortar
         if corte_curva is not None and recortable:
-            if Wcut is not None:
+            if Wcut is not None and Nty is not None:
+                Q, U, J, Wcut, Nty, fuera = recorta(Q, U, J, corte=corte_curva, W=Wcut, N=Nty)
+            elif Wcut is not None:
                 Q, U, J, Wcut, fuera = recorta(Q, U, J, corte=corte_curva, W=Wcut)
+            elif Nty is not None:
+                Q, U, J, Nty, fuera = recorta(Q, U, J, corte=corte_curva, N=Nty)
             else:
                 Q, U, J, fuera = recorta(Q, U, J, corte=corte_curva)
             if fuera:
                 print("%s: %d triangulos fuera (corte de Nico)" % (nombre, fuera))
         elif a.corte_y is not None and recortable:
-            if Wcut is not None:
+            if Wcut is not None and Nty is not None:
+                Q, U, J, Wcut, Nty, fuera = recorta(Q, U, J, yc=a.corte_y, W=Wcut, N=Nty)
+            elif Wcut is not None:
                 Q, U, J, Wcut, fuera = recorta(Q, U, J, yc=a.corte_y, W=Wcut)
+            elif Nty is not None:
+                Q, U, J, Nty, fuera = recorta(Q, U, J, yc=a.corte_y, N=Nty)
             else:
                 Q, U, J, fuera = recorta(Q, U, J, yc=a.corte_y)
             if fuera:
                 print("%s: %d triangulos bajo y=%.1f fuera" % (nombre, fuera, a.corte_y))
         if Wcut is not None:
-            Q, U, J, Wcut = compacta(Q, U, J, Wcut)
+            if Nty is not None:
+                Q, U, J, Wcut, Nty = compacta(Q, U, J, W=Wcut, N=Nty)
+            else:
+                Q, U, J, Wcut = compacta(Q, U, J, W=Wcut)
             W_morph[nombre] = (Wcut, np.ones(len(Wcut), bool))
         else:
-            Q, U, J = compacta(Q, U, J)
+            if Nty is not None:
+                Q, U, J, Nty = compacta(Q, U, J, N=Nty)
+            else:
+                Q, U, J = compacta(Q, U, J)
         todas.append([nombre, Q, U, J, tipo])
+        N_piezas[nombre] = Nty
 
     # Alineacion uniforme del borde del corte al aro del cuello; con la cara atras
     # (OZ_DEF=5.0) el desplazamiento es pequeno y la pieza frontal no sobresale.
+    movidos = {}
     if corte_curva is not None and not a.sin_ajuste_cuello:
-        alinea_cuello_al_aro(todas)
+        alinea_cuello_al_aro(todas, movidos=movidos)
 
     # las caras de piel deben mirar hacia fuera del centro de la cabeza
     centro = 0.5 * (P2.min(0) + P2.max(0))
@@ -958,6 +1015,25 @@ def main():
         for p in todas:
             p[3] = invierte(p[3])
 
+    # Las normales autoradas valen en los vertices que solo sufrieron transformacion
+    # afin+rigida. En los triangulos tocados por la deformacion no rigida del cuello
+    # (alinea_cuello_al_aro) la normal exacta es la geometrica de la malla final.
+    for p in todas:
+        nombre, Q, U, J, tipo = p[:5]
+        Nty = N_piezas.get(nombre)
+        mv = movidos.get(nombre)
+        if Nty is None or mv is None or not mv.any() or len(J) == 0:
+            continue
+        J64 = np.asarray(J, np.int64).reshape(-1, 3)
+        recalc = np.zeros(len(Q), bool)
+        inc = mv[J64].any(1)
+        recalc[np.unique(J64[inc].ravel())] = True
+        if recalc.any():
+            Ng = normales(np.asarray(Q, float), J64)
+            Nty = np.asarray(Nty, float).copy()
+            Nty[recalc] = Ng[recalc]
+            N_piezas[nombre] = Nty
+
     # Labio interno oculto del cuello: prolonga el borde del corte hacia dentro y hacia
     # abajo, por detras de la piel del cuello PS2. En reposo no se ve ni altera la
     # silueta; si queda una grieta subpixel o la animacion abre una linea fina, detras
@@ -966,8 +1042,10 @@ def main():
         cx_s = float(ARO_NICO[:, 0].mean())
         cz_s = float(0.5 * (ARO_NICO[:, 2].min() + ARO_NICO[:, 2].max()))
         sol_top, sol_bot = {}, {}
-        sol_v, sol_u, sol_j = [], [], []
-        def _sol_top(qp, qu):
+        sol_v, sol_u, sol_n, sol_j = [], [], [], []
+        sol_con_normal = True
+        def _sol_top(qp, qu, qn):
+            nonlocal sol_con_normal
             key = (float(qp[0]), float(qp[1]), float(qp[2]), float(qu[0]), float(qu[1]))
             j = sol_top.get(key)
             if j is None:
@@ -975,8 +1053,14 @@ def main():
                 sol_top[key] = j
                 sol_v.append(np.asarray(qp, float).copy())
                 sol_u.append(np.asarray(qu, float).copy())
+                if qn is None:
+                    sol_con_normal = False
+                    sol_n.append(np.zeros(3, float))
+                else:
+                    sol_n.append(np.asarray(qn, float).copy())
             return key, j
-        def _sol_bot(key, qp, qu):
+        def _sol_bot(key, qp, qu, qn):
+            nonlocal sol_con_normal
             j = sol_bot.get(key)
             if j is None:
                 rx = float(qp[0] - cx_s); rz = float(qp[2] - cz_s)
@@ -987,6 +1071,11 @@ def main():
                 sol_bot[key] = j
                 sol_v.append(np.array([bx, float(qp[1]) - SOLAPA_DOWN, bz], float))
                 sol_u.append(np.asarray(qu, float).copy())
+                if qn is None:
+                    sol_con_normal = False
+                    sol_n.append(np.zeros(3, float))
+                else:
+                    sol_n.append(np.asarray(qn, float).copy())
             return j
         n_sol_bordes = 0
         for nombre, Qs, Us, Js, tipo in todas:
@@ -1003,10 +1092,13 @@ def main():
             for ia, ib in bde:
                 if abs(se[ia]) > 0.5 or abs(se[ib]) > 0.5:
                     continue
-                ka, ta = _sol_top(Qs[ia], Us[ia])
-                kb, tb = _sol_top(Qs[ib], Us[ib])
-                ba = _sol_bot(ka, Qs[ia], Us[ia])
-                bb = _sol_bot(kb, Qs[ib], Us[ib])
+                Nz = N_piezas.get(nombre)
+                qna = Nz[ia] if Nz is not None else None
+                qnb = Nz[ib] if Nz is not None else None
+                ka, ta = _sol_top(Qs[ia], Us[ia], qna)
+                kb, tb = _sol_top(Qs[ib], Us[ib], qnb)
+                ba = _sol_bot(ka, Qs[ia], Us[ia], qna)
+                bb = _sol_bot(kb, Qs[ib], Us[ib], qnb)
                 if ta == tb or ba == bb:
                     continue
                 p0, p1, p2 = sol_v[ta], sol_v[tb], sol_v[bb]
@@ -1020,6 +1112,8 @@ def main():
         if sol_j:
             todas.append(["solapa", np.array(sol_v, float), np.array(sol_u, float),
                           np.array(sol_j, np.uint32), "piel"])
+            if sol_con_normal:
+                N_piezas["solapa"] = np.array(sol_n, float)
             print("solapa cuello interna: %d aristas del corte, %d v, %d tri "
                   "(invisible dentro del cuello, %.1f u abajo / %.1f u adentro)" % (
                       n_sol_bordes, len(sol_v), len(sol_j), SOLAPA_DOWN, SOLAPA_INW))
@@ -1129,38 +1223,22 @@ def main():
             Vs.append(Q)
             Us.append(U)
             Is.append(J + off)
-            Ns.append(normales(Q, J))
+            Na = N_piezas.get(nombre)
+            if Na is not None:
+                if len(Na) != len(Q):
+                    raise SystemExit("normales autoradas desalineadas en %s (%d != %d)" % (
+                        nombre, len(Na), len(Q)))
+                Na = np.asarray(Na, float)
+                ln = np.linalg.norm(Na, axis=1)
+                if not np.isfinite(ln).all() or (ln <= 0).any():
+                    raise SystemExit("normal autorada nula o no finita en %s" % nombre)
+                Ns.append(Na / ln[:, None])
+            else:
+                Ns.append(normales(Q, J))
             off += len(Q)
         if not Vs:
             return None
         V, U, I, N = np.vstack(Vs), np.vstack(Us), np.vstack(Is), np.vstack(Ns)
-        if tipo == "piel" and len(Vs) > 1:
-            # Las piezas de piel (cara y cuero cabelludo) comparten vertices en las costuras
-            # (misma posicion y UV) pero sus normales se calculan por pieza: promediar las
-            # copias entre piezas distintas evita lineas de luz/sombra en la union. No se
-            # promedian pliegues opuestos (p. ej. copias del parpado dentro de la cara).
-            clave = {}
-            base = 0
-            for k, Q in enumerate(Vs):
-                for i in range(len(Q)):
-                    key = (round(float(V[base + i, 0]), 3), round(float(V[base + i, 1]), 3),
-                           round(float(V[base + i, 2]), 3), round(float(U[base + i, 0]), 4),
-                           round(float(U[base + i, 1]), 4))
-                    clave.setdefault(key, []).append((k, base + i))
-                base += len(Q)
-            for items in clave.values():
-                if len(items) < 2 or len({pk for pk, _ in items}) < 2:
-                    continue
-                ns = N[[vi for _, vi in items]]
-                if float((ns @ ns.T).min()) < 0.25:
-                    continue
-                m = ns.mean(0)
-                ln = float(np.linalg.norm(m))
-                if ln < 1e-8:
-                    continue
-                m = m / ln
-                for _, vi in items:
-                    N[vi] = m
         return V, U, I, N
 
     def canales_morph(piece_base):

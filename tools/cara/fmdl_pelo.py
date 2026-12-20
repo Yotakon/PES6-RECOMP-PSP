@@ -28,7 +28,7 @@ ESCALA = 7032.7
 CENTRO = (-349.9, -12315.3, -31.6)
 
 
-def fmdl(path):
+def fmdl(path, con_normales=False):
     d = open(path, "rb").read()
     desc = struct.unpack_from("<Q", d, 8)[0]
     n0, n1, o0, l0, o1 = struct.unpack_from("<IIIII", d, 32)
@@ -49,23 +49,27 @@ def fmdl(path):
         nv = struct.unpack_from("<H", d, p + 10)[0]
         first, nf = struct.unpack_from("<II", d, p + 16)
         nm, nvf, _, _, fm, fv = struct.unpack_from("<4B2H", d, S[9][1] + 8 * k)
-        P = U = None
+        P = U = N = None
         for j in range(nm):
             bi, cnt, stride, typ, off = struct.unpack_from("<4BI", d, S[10][1] + 8 * (fm + j))
             for q in range(cnt):
                 use, dt, vo = struct.unpack_from("<BBH", d, S[11][1] + 4 * fv)
                 fv += 1
                 base = buf + bo[bi][2] + off + vo
-                if use in (0, 8):
+                if use in (0, 8) or (con_normales and use == 2):
                     code, ncomp = {1: ("<f4", 3), 6: ("<f2", 4), 7: ("<f2", 2)}[dt]
                     a = np.array([np.frombuffer(d, code, ncomp, base + stride * v) for v in range(nv)], float)
                     if use == 0:
                         P = a[:, :3]
-                    else:
+                    elif use == 8:
                         U = a[:, :2]
+                    else:
+                        N = a[:, :3]
+        if con_normales and N is None:
+            raise SystemExit("FMDL %s malla %d sin normales autoradas (use=2)" % (path, k))
         fb = [b for b in bo if b[0] == 1][0]
         I = np.frombuffer(d, "<u2", nf, buf + fb[2] + 2 * first).reshape(-1, 3)
-        out.append((P, U, I, mat))
+        out.append((P, U, I, mat, N) if con_normales else (P, U, I, mat))
     return out
 
 
@@ -81,7 +85,7 @@ def main():
     ap.add_argument("--alinea", help="face_high.fmdl: usa su menton/coronilla para el mismo "
                                      "espacio que la cara (menton +222, coronilla -1320)")
     a = ap.parse_args()
-    M = fmdl(a.fmdl)
+    M = fmdl(a.fmdl, con_normales=True)
     if a.alinea:                        # la cara manda: mismo espejo y escala que ella
         F = fmdl(a.alinea)
         Fy = transforma(F[2][0])[:, 1]
@@ -89,23 +93,22 @@ def main():
         esc = (222.0 + 1320.0) / (crown - chin) if crown > chin else 1.0
     else:
         chin, crown, esc = None, None, 1.0
-    Ps, Us, Is, off = [], [], [], 0
-    for P, U, I, mat in M:
+    Ps, Us, Is, Ns, off = [], [], [], [], 0
+    for P, U, I, mat, Nraw in M:
         Q = transforma(P)
+        Nf = np.column_stack([Nraw[:, 2], Nraw[:, 1], Nraw[:, 0]])
         if a.alinea:
             Q[:, 1] = 222.0 - (Q[:, 1] - chin) * esc
+            Nf = Nf.copy(); Nf[:, 1] /= -esc
+        ln = np.linalg.norm(Nf, axis=1)
+        if not np.isfinite(ln).all() or (ln <= 0).any():
+            raise SystemExit("normal autorada nula o no finita en pelo")
         Ps.append(Q)
         Us.append(U)
         Is.append(I + off)
+        Ns.append(Nf / ln[:, None])
         off += len(P)
-    P, UV, F = np.vstack(Ps), np.vstack(Us), np.vstack(Is)
-    N = np.zeros_like(P)
-    fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
-    for k in range(3):
-        np.add.at(N, F[:, k], fn)
-    ln = np.linalg.norm(N, axis=1)
-    ln[ln == 0] = 1
-    N /= ln[:, None]
+    P, UV, F, N = np.vstack(Ps), np.vstack(Us), np.vstack(Is), np.vstack(Ns)
     textures = []
     mat = P6M.mat_default("default", tex=-1)
     if a.atlas:
