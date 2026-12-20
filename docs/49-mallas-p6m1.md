@@ -1512,6 +1512,10 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
     byte al de PES 2020 DP5 (SHA-256 `36cd24c5...`, mismos `face_diff.bin`,
     `face_high.fmdl`, `hair_high.fmdl` y `oral.fmdl`); solo los FTEX van recomprimidos.
     Por tanto el modelo oficial de Ronaldinho (y sus dientes) es el mismo en 2020 y 2021.
+    Prueba de `pes2021_a_cara.py --boca-generica` (usa `mouth.fmdl` comun de dt00 en
+    lugar del `oral.fmdl` del mod; no instalado): 5 149 v / 7 975 tri, PASS full, difiere
+    solo en ~5 000 pixeles de la previa; la dentadura superior/inferior se sigue viendo
+    igual, sin ganar exposicion de la superior.
     El otro Ronaldinho de PES 2021 (AC Milan, 28 anos, 28.09.2008, ID `141591`) esta en
     `dt80_400E_x64.cpk` (DP 4.0): su `face.fpk` (371 232 B) tiene `face_high.fmdl`
     (137 799 B) y `hair_high.fmdl` (213 697 B) distintos (cara/pelo de Milan), pero su
