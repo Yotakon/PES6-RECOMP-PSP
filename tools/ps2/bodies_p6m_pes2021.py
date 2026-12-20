@@ -29,20 +29,21 @@ Datos exactos usados (sin ajustes ni valores inventados):
     Los dedos skh_* y la cara skf_* se colapsan al hueso que los posee (mano o
     cabeza); los huesos dinamicos dsk_* se colapsan al hueso primario que dicta
     su nombre (tabla explicita mas abajo).
-  - Transformacion geometrica exacta por hueso destino j:
+  - Transformacion geometrica exacta (por defecto, forma global):
       1) reflexion de profundidad B = diag(1,1,-1): el modelo PES 2021 mira a
          +z y el cuerpo PES 6 PC a -z (se invierte tambien el winding).
-      2) pivote q_j (PES 2021, reflejado) -> pivote p_j de t1_j (PES 6 PC).
-      3) eje u_j = direccion exacta hueso PES 2021 (pivote -> hijo, o columna
-         x de la matriz de reposo en mano/pie; reflejada en z) y eje v_j del
-         PES 6 PC (pivote t1 -> hijo, o columna x en mano/pie).
-      4) giro minimo exacto R_j (Rodrigues) que lleva u_j a v_j.
-      5) escala sx_j en el eje u_j y s0 en el plano perpendicular, con
-         s0 = pivote y de sk_neck PES 2021 / pivote y de t1_11 PES 6 PC, y
-         sx_j = |v_j| / |u_j| en cadenas con hijo (escala axial exacta para
-         que el hueso hijo caiga en su pivote t1); en pelvis, mano, pie y
-         cabeza sx_j = s0.
-    La normal sigue la inversa traspuesta exacta de esa transformacion.
+      2) la misma transformacion global para todos los huesos: reflexion z,
+         escala uniforme s0 = pivote y de sk_neck PES 2021 / pivote y de
+         t1_11 PES 6 PC (419.5150) y traslacion del pivote sk_belly (PES 2021,
+         reflejado) al pivote t1_00 (PES 6 PC). No hay giros por hueso: la
+         malla resultante es una homotecia+reflexion+traslacion exacta del
+         FMDL original, asi que la vista lateral y la simetria coinciden
+         exactamente con PES 2021 (tronco/cadera/gluteos/piernas/brazos).
+    Con --retarget-huesos se aplica ademas el retarget por hueso A->T de
+    PES 2021 a la plantilla P6 (giro minimo u_j->v_j y escala axial sx_j en
+    cadenas con hijo); alinea el reposo A-pose al T-pose P6 pero deforma la
+    silueta original (solo para pruebas de animacion).
+    La normal sigue la inversa traspuesta exacta de la transformacion.
     Los pesos por vertice se fusionan por hueso destino (top-4, suma 128).
     La asignacion de secciones a categorias de visibilidad PES 6 no se deduce
     del FMDL: todas salen con --node/--cat (0x65/0 por defecto).
@@ -67,14 +68,16 @@ Opciones:
   --pieza-nodo GLOB:MAT:NODO:CAT  como --mat-nodo pero solo para FMDL que case GLOB
   --pieza-skl GLOB:SKL  para FMDL que case GLOB, sus vertices estan en el espacio de
                        reposo del esqueleto SKL (p. ej. boots.skl) y se llevan al de
-                       body.skl por hueso antes del retarget (botas PES 2021)
+                       body.skl por hueso antes de la transformacion (botas PES 2021)
   --sin-ajuste-capas  desactiva la transferencia de pesos entre capas de ropa
+  --retarget-huesos   usa el retarget por hueso A->T (deforma la silueta);
+                      por defecto se conserva la forma global exacta PES 2021
 
 Conversión de ropa (logica de ajuste de Cloth FX, sin simulacion runtime):
   - La plantilla P6 PC tiene t1_01 (cadera) en el mismo pivote que t1_00; en
-    body.skl dsk_hip y sk_belly estan separados 0.104 m. Se usa la misma
-    transformacion geometrica de t1_00 para t1_01 (evita el desplazamiento de
-    43 u que hacia atravesar pantalon y camisa).
+    body.skl dsk_hip y sk_belly estan separados 0.104 m. Con la transformacion
+    global exacta todos los huesos comparten la misma transformacion y no hay
+    desplazamiento entre cadera y barriga.
   - Por defecto se ajustan capas por trazado de rayos horizontales: vertices
     del pantalon tapados por la camisa suelta (shirt_out) copian los pesos de
     la camisa, y vertices de la camisa encajada (shirt_in) tapados por el
@@ -333,16 +336,29 @@ def _rot_min(u, v):
     return np.eye(3) + K + K @ K * ((1.0 - c) / (s * s))
 
 
-def build_transforms(skl_names, W21, skl_map, tbones, G6):
+def build_transforms(skl_names, W21, skl_map, tbones, G6, forma_global=False):
     """Transformaciones exactas por t1: (pivote fuente, pivote PES6, u, R,
     sx, s0). La posicion se obtiene reflejando z, escalando sx en el eje u y
-    s0 en el plano transversal, y girando R (u -> eje PES6)."""
+    s0 en el plano transversal, y girando R (u -> eje PES6).
+
+    Con forma_global=True todos los huesos usan la misma transformacion global
+    exacta (s0 + reflexion z + traslacion del pivote sk_belly al t1_00, sin
+    giros por hueso): la malla conserva exactamente la forma del FMDL original
+    (solo homotecia/reflexion/traslacion), sin inclinar tronco/cadera ni
+    desplazar piernas o brazos en la vista lateral."""
     p21 = {nm: W21[i][:3, 3] for i, nm in enumerate(skl_names)}
     R21 = {nm: W21[i][:3, :3] for i, nm in enumerate(skl_names)}
     B = np.diag([1.0, 1.0, -1.0])       # PES 2021 +z delante -> PES 6 -z
     p6 = [G[:3, 3] for G in G6]
     R6 = [G[:3, :3] for G in G6]
     s0 = float(p6[11][1] / p21["sk_neck"][1])
+    if forma_global:
+        q = B @ p21["sk_belly"]
+        p = p6[0]
+        u0 = np.array([0.0, 0.0, 1.0])
+        base = dict(q=q, p=p, u=u0, R=np.eye(3), sx=s0, s0=s0)
+        T = {j: dict(q=q, p=p, u=u0, R=np.eye(3), sx=s0, s0=s0) for j in range(19)}
+        return T, s0, [s0] * 19, B
     src_of = {v: k for k, v in PRIMARY.items()}
     T = {}
     sx = [s0] * 19
@@ -871,6 +887,11 @@ def main(argv=None):
     ap.add_argument("--original", action="store_true",
                     help="previa sin retarget: guarda la geometria PES 2021 tal cual "
                          "(coordenadas/orientacion originales, sin SKEL ni pesos)")
+    ap.add_argument("--retarget-huesos", action="store_true",
+                    help="aplica el retarget por hueso (giro minimo A->T y escala axial) "
+                         "en vez de la transformacion global exacta por defecto; el "
+                         "retarget por hueso deforma la silueta original (solo para "
+                         "pruebas de animacion A-pose->T-pose)")
     ap.add_argument("--copiar-boots", action="store_true",
                     help="anadir las secciones de botas (nodo 0x70) del P6M PC de plantilla, "
                          "porque PES 2021 no trae malla de botas en common_package")
@@ -908,7 +929,8 @@ def main(argv=None):
         skl_names, _skl_parents, W21 = parse_skl(a.skl)
         skl_map = bone_map(skl_names)
         tbones, G6 = template_bones(a.template)
-        T, s0, sx, B = build_transforms(skl_names, W21, skl_map, tbones, G6)
+        T, s0, sx, B = build_transforms(skl_names, W21, skl_map, tbones, G6,
+                                        forma_global=not a.retarget_huesos)
     except (ValueError, OSError) as ex:
         ap.error(str(ex))
     files = []
@@ -1020,11 +1042,12 @@ def main(argv=None):
                              mat=mat_global.get(tname, 0),
                              first_index=first_new,
                              index_count=len(tris)))
+    modo = "retarget por hueso A->T" if a.retarget_huesos else "forma global exacta"
     model = dict(vertices=allv, indices=alli, sections=alls,
                  materials=allm, textures=[], bones=tbones,
                  profile=P6M.PROFILE_FULL,
-                 source=("PES 2021 default FMDL (%d piece(s)) -> P6M; base PES 6 PC template; "
-                         "body.skl exacto" % len(files))[:127])
+                 source=(("PES 2021 default FMDL (%d piece(s)) -> P6M; base PES 6 PC template; "
+                          "body.skl %s" % (len(files), modo))[:127]))
     os.makedirs(os.path.dirname(os.path.abspath(a.salida)) or ".", exist_ok=True)
     blob = P6M.write_p6m(a.salida, model)
     chk = P6M.read_p6m(blob)

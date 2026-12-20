@@ -95,12 +95,16 @@ igual que `dsk_hem_ba/f/o_*` y `dsk_hem_l/r`. Corregido en `DSK_SIDE`.
   primario que dicta su nombre (`DSK_SIDE`, p. ej. `dsk_hem_*_l -> muslo
   izquierdo`, `dsk_pectoralis_* -> pecho`, `dsk_wrist_* -> mano`); el objetivo
   PES 6 no tiene huesos de simulacion de tela.
-- **Geometria** por hueso destino: reflexion `B=diag(1,1,-1)` (PES 2021 +z
-  delante -> PES 6 PC -z delante; se invierte el winding de triangulos);
-  pivote PES 2021 -> pivote `t1` PC; eje `u` exacto hueso PES 2021 (pivote->
-  hijo, o columna x de la matriz de reposo en mano/pie; reflejado en z) y eje
-  `v` del PES 6 PC; giro minimo exacto `R` (Rodrigues) `u->v`; escala `sx` en
-  el eje y `s0` transversal:
+- **Geometria** (por defecto forma global exacta; el retarget por hueso de
+  abajo solo se activa con `--retarget-huesos` para pruebas de animacion):
+  reflexion `B=diag(1,1,-1)` (PES 2021 +z delante -> PES 6 PC -z delante; se
+  invierte el winding de triangulos), escala uniforme `s0=419.5150` y traslacion
+  del pivote `sk_belly` al pivote `t1_00`; todos los huesos comparten la misma
+  transformacion, conservando exactamente la silueta y simetria PES 2021.
+  Con `--retarget-huesos` se usa ademas pivote PES 2021 -> pivote `t1` PC; eje
+  `u` exacto hueso PES 2021 (pivote->hijo, o columna x de la matriz de reposo
+  en mano/pie; reflejado en z), eje `v` del PES 6 PC, giro minimo exacto `R`
+  (Rodrigues) `u->v`, escala `sx` en el eje y `s0` transversal:
   - `s0 = pivote y sk_neck PES 2021 / pivote y t1_11 PES 6 PC = 419.5150`.
   - `sx = |v| / |u|` en cadenas con hijo (hace caer cada hijo en su pivote
     `t1`); en pelvis, mano, pie y cabeza `sx = s0`.
@@ -706,3 +710,63 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   max 0.000008). Para previas de una configuracion concreta hay que filtrar
   por categorias visibles (p. ej. `{0,4,20}` suelta o `{0,4,19}` encajada),
   porque `p6m render` dibuja todas las secciones del P6M.
+
+
+## Forma global exacta, simetria y vista lateral (20/12/2026)
+
+- **Fallo:** el retarget por hueso (`--retarget-huesos`) alineaba cada hueso
+  A-pose con el pivote/orientacion T-pose de PES 6 PC; torso/cadera giraban
+  4,7..9,8 grados y las piernas/pantalon se desplazaban en z/y, de modo que la
+  vista lateral no era simetrica respecto al original PES 2021 (tronco o
+  piernas desplazados) y la cintura/pantalon quedaba inclinada.
+- **Arreglo:** `bodies_p6m_pes2021.py` usa por defecto para **todos** los huesos
+  la transformacion global exacta `C(P) = ((P @ B.T) - q) * s0 + p`, con
+  `B=diag(1,1,-1)`, `q = B @ sk_belly` (PES 2021) y `p = t1_00` (plantilla
+  PES 6 PC), `s0 = 419.5150`: homotecia uniforme + reflexion z + traslacion,
+  sin giros por hueso. El retarget por hueso queda como opcion
+  `--retarget-huesos` solo para previas de animacion A/T.
+- **Verificacion exacta:** siluetas de las piezas compactas (camisa, pantalon,
+  muslo y medias) renderizadas a 800x1000 en `side`, `front` y `back`:
+  original PES 2021 transformado por C vs convertido dan **IoU 1,000000 y
+  0 pixeles XOR** en las seis comparaciones, para suelta y encajada. El perfil
+  lateral queda vertical (tronco/cadera/gluteos/piernas sin desplazamiento).
+- `default_body_config.p6m` regenerado con forma global exacta; `p6m validate
+  --profile full` PASS 0 avisos.
+
+## Inner normal de `dt00_x64` y manga corta (20/12/2026)
+
+- **Inner correcto:** se usa el `inner.fmdl` de `dt00_x64`
+  (`common_package.fpk`, el normal), no el `sleeve_long_001.fmdl` del RAR de
+  Salah (`uni_sleeve_inner`, retirado). El `inner.fmdl` de `dt00_x64` mide en
+  origen x +-0,621 y y 1,050..1,403 (el brazo `arm.fmdl` x +-0,604,
+  y 1,074..1,403; muñeca `sk_hand` en 0,6035/1,0639): **llega a la muñeca**;
+  en P6M (s0=419,515) caja x +-260,5, y 443,9..592,1 frente a la muñeca del
+  brazo (x ~253,4, y ~453,7).
+- El `inner.fmdl` trae dos mallas duplicadas (`accessory` y `skin_dirt`); se
+  usa solo `accessory` (la capa de tela, sin z-fight con la piel) y se asigna
+  a nodo `0x68` cat `0x03` (manga corta). En manga corta se ve el inner desde
+  la manga hasta la muñeca; en manga larga la manga exterior lo cubre.
+- **Sin piel atravesando mangas:** se retiran `arm.fmdl` (brazo desnudo) y la
+  malla `skin_dirt` de `inner.fmdl`; con manga corta el inner cubre el brazo
+  completo y con manga larga la manga exterior lo cubre (antes la piel de
+  `arm.fmdl` asomaba en triangulos sobre la manga y sobre el inner).
+- `default_body_config.p6m` actual: **12 piezas, 18 173 v / 31 046 tri /
+  18 secciones / 13 materiales / 1 249 600 B** (`source` = forma global
+  exacta); `p6m validate --profile full` PASS 0 avisos y `p6mbody_test` PASS
+  (19 huesos, 4 lotes, reposo/pose 0.000008).
+
+## Previa con kit London FC (20/12/2026)
+
+- Nueva herramienta `tools/ps2/p6m_kit_preview.py` (`--help`): embebe una
+  imagen de kit (PNG/JPEG, p. ej. 1568x1568 4L4NK) como bloque TEX del P6M, la
+  enlaza a los materiales de kit (`uni_shirts`, `uni_collar`,
+  `uni_shirts.001`, `uni_pants`, `uni_pants.001`, `uni_socks`, `uni_sleeve`),
+  deja piel/inner/botas con color plano de previa y filtra por categorias
+  (`--cats 0,4,20` larga suelta, `0,3,20` corta suelta, `0,4,19`/`0,3,19`
+  encajadas). El kit 4L4NK de London FC casa directamente con las UV de los
+  FMDL PES 2021 sin transformar (camiseta, pantalon, medias y mangas).
+- Previa generada con el kit aportado por el usuario (`--mode tex`) y copiada a
+  `/storage/emulated/0/Download/preview_pes2021_kit_london.png`: larga suelta
+  frente/espalda/lateral, corta suelta frente/lateral (inner `dt00_x64` hasta
+  la muneca) y corta encajada frente. Pies/botas e inner sin textura propia
+  usan color plano de previa; la textura de piel y botas no viene en el kit.
