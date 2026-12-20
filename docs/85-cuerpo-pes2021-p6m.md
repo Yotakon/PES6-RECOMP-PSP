@@ -58,16 +58,17 @@ python3 tools/ps2/bodies_p6m_pes2021.py \
     tmp/pes2021_body/default_common/hand_r.fmdl \
     tmp/pes2021_body/default_common/thigh_middle.fmdl \
     tmp/pes2021_body/default_common/socks_middle.fmdl \
-    tmp/pes2021_body/default_common/neck.fmdl \
     tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/shirt_out.fmdl \
-    tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/pants_014.fmdl \
-    --copiar-boots
+    tmp/pes2021_body/uniform1/Asset/model/character/uniform/nocloth/#Win/pants_014.fmdl
 ```
 
-`--copiar-boots` anade las secciones de botas del P6M PC de plantilla (nodo
-`0x70`: cats 0 y 49-52), porque `common_package.fpk` de PES 2021 solo trae
-`boots.skl`/`BootsList.bin`, no la malla de botas. `neck.fmdl` aporta cuello y
-base de cabeza; sin el, el cuerpo queda sin cuello y con hueco bajo el collar.
+No se incluye `neck.fmdl`: su malla `skin_head` trae orejas/base de cabeza y
+los modelos de cara del port ya las incluyen; ademas las caras P6M ya traen su
+propio cuello/pecho. Tampoco se copian las botas de la plantilla PC: quedaban
+mal situadas y de proporcion distinta al pie de PES 2021 (y
+`common_package.fpk` no trae malla de botas, solo `boots.skl`/`BootsList.bin`).
+La opcion `--copiar-boots` del conversor sigue disponible si se quiere añadir
+el nodo `0x70` de la plantilla, pero no se usa en el cuerpo por defecto.
 
 - **Correspondencia exacta** (`PRIMARY`): `sk_belly->t1_00`,
   `dsk_hip->t1_01`, `sk_thigh_r/l->t1_02/03`, `sk_leg_r/l->t1_04/05`,
@@ -97,19 +98,18 @@ base de cabeza; sin el, el cuerpo queda sin cuello y con hueco bajo el collar.
 
 ## Pruebas
 
-- `default_body.p6m` (8 piezas: arm, hand_l/r, thigh_middle, socks_middle,
-  neck, shirt_out, pants_014 + botas del P6M PC): **13 765 v / 23 664 tri /
-  18 secciones / 11 materiales / 949 280 B**; `p6m validate --profile full`
+- `default_body.p6m` (7 piezas: arm, hand_l/r, thigh_middle, socks_middle,
+  shirt_out, pants_014; sin cuello/orejas ni botas): **12 313 v / 21 876 tri /
+  11 secciones / 8 materiales / 857 648 B**; `p6m validate --profile full`
   **PASS** (0 avisos).
 - `p6mbody_test tmp/pes2021_body/default_body.p6m`: **PASS** (19 huesos,
   reposo 0.000008, pose 0.000008).
 - Prueba de todas las piezas de cuerpo de `common_package` + `uniform1`:
   33 con geometria convierten sin error; las 3 restantes son placeholders
   vacios (`pants_in_sub`, `socks_short`, `thigh_short`).
-- BBox resultante: x ±373.4, y -18.0..697.9, z -87.4..53.6; con las botas
-  de plantilla ya baja a -18 como el PES 6 PC. El cuello de PES 2021 llega
-  algo mas arriba (697.9 frente a 673.8) porque `neck.fmdl` incluye la base de
-  la cabeza bajo la cara separada del port.
+- BBox resultante: x ±373.4, y 19.0..659.6, z -87.4..53.6 (sin botas ni
+  cuello; el pie de PES 2021 acaba en y=19 y el cuello/orejas los aportan los
+  modelos de cara P6M del port).
 - Previa software: `tmp/p6m render tmp/pes2021_body/default_body.p6m
   tmp/pes2021_body/default_body_front.png --mode solid --view front` (la
   camara por defecto queda lejos; usar `--dist 1.1` para ver el cuerpo
@@ -126,7 +126,7 @@ placeholders de 1218 B (3 vertices, 0 triangulos), no la manga real. El RAR
 de jugadores personalizados si trae mangas (p. ej.
 `Vitor Roque/151517/nocloth/#Win/sleeve_short_001.fmdl`, 542 v / 319 tri,
 x +-0.36), pero son piezas de esos jugadores, no el modelo por defecto.
-Prueba de que tapa el hueco: `tmp/pes2021_body/default_body_test_sleeve.p6m`
-(con esa manga prestada) 14 307 v / 24 622 tri, `p6m validate` PASS.
-Falta la manga por defecto original (CPK de uniformes completo) para cerrar
-el hombro sin usar una pieza personalizada.
+Prueba de que tapa el hueco: se convirtio el cuerpo con esa manga prestada
+(14 307 v / 24 622 tri, `p6m validate` PASS) y se cerro el hombro; el fichero
+de prueba se retiro despues. Falta la manga por defecto original (CPK de
+uniformes completo) para cerrar el hombro sin usar una pieza personalizada.
