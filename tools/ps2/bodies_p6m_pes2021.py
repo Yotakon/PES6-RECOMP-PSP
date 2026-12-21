@@ -191,6 +191,23 @@ SIDE_BONE = {
 }
 
 
+# Accesorios de common_package con nodo/categoria PES 6 comprobados contra los
+# cuerpos PC (body0996: 0x71 cat 36 en la muneca x<0 = t1_17, 37 en x>0 = t1_18).
+ACCESSORY_SLOTS = {
+    # Manos desnudas: 0x65 cat 42 = t1_17, cat 2 = t1_18 (docs/83); con cat 0 se
+    # dibujarian tambien bajo los guantes del juego.
+    "hand_r.fmdl": (0x65, 42),
+    "hand_l.fmdl": (0x65, 2),
+    "wristtaping_r.fmdl": (0x71, 36),
+    "wristtaping_l.fmdl": (0x71, 37),
+}
+
+
+def accessory_slot(path, node, cat):
+    """(nodo, categoria) del accesorio por nombre de fichero; si no, los dados."""
+    return ACCESSORY_SLOTS.get(os.path.basename(path).lower(), (node, cat))
+
+
 def parse_skl(path):
     """Lee body.skl: devuelve (names, parents, W21[4x4 column-vector])."""
     d = open(path, "rb").read()
@@ -293,8 +310,13 @@ def bone_t1(nm):
             parts = base.rsplit("_", 1)
             if len(parts) == 2 and parts[1].isdigit():
                 key = parts[0]
-        if key not in DSK_SIDE and base.startswith("pos_") and base[4:] in DSK_SIDE:
-            key = base[4:]
+        if key not in DSK_SIDE and base.startswith("pos_"):
+            rest = base[4:]
+            n, _, tail = rest.partition("_")     # dsk_pos_1_wrist_l (body.skl de dt00)
+            if n.isdigit():
+                rest = tail
+            if rest in DSK_SIDE:
+                key = rest
         if key not in DSK_SIDE:
             raise ValueError("hueso dinamico sin mapeo: %s" % nm)
         cat = DSK_SIDE[key][0]
@@ -864,7 +886,7 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
                 tris = tris[:, [0, 2, 1]]
             first = len(idx)
             idx.extend((tris.reshape(-1) + voff).astype(int).tolist())
-            node, cat = args.node, args.cat
+            node, cat = accessory_slot(path, args.node, args.cat)
             for spec in args.pieza_nodo:
                 parts = spec.rsplit(":", 3)
                 if len(parts) == 4 and mname == parts[1]:

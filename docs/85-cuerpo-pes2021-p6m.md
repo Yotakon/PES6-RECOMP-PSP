@@ -798,3 +798,27 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   `p6m_kit_preview.py default_body_config.p6m kit_london.jpg -o kitprev_short.p6m --cats 0,3,20 --accessory-png accessory_bsm.png`
   (larga `--cats 0,4,20`; encajadas `0,4,19` y `0,3,19`); previa actualizada en
   `/storage/emulated/0/Download/preview_pes2021_kit_london.png`.
+
+## Categorias de manos y munequeras (20/12/2026)
+
+`bodies_p6m_pes2021.py` asigna por nombre de fichero (tabla `ACCESSORY_SLOTS`) los slots PES 6
+medidos en el cuerpo PC `body0996.p6m`; `--pieza-nodo` y `--mat-nodo` siguen teniendo prioridad.
+
+| FMDL | nodo | cat | lado |
+|---|---|---|---|
+| `hand_r.fmdl` | `0x65` | 42 | t1_17 |
+| `hand_l.fmdl` | `0x65` | 2 | t1_18 |
+| `wristtaping_r.fmdl` | `0x71` | 36 | t1_17 |
+| `wristtaping_l.fmdl` | `0x71` | 37 | t1_18 |
+
+El `body.skl` de `dt00_x64.cpk` (116 huesos) trae `dsk_pos_N_wrist_*`; ya se mapean como la muneca.
+Probado con `arm` + manos + munequeras: `p6m validate --profile full` PASS 0 avisos y
+`p6mbody_test` PASS. Sin probar en partido.
+
+Pendiente:
+
+- Slots de guantes, vendas de tobillo, polainas, banda de frio y brazalete (sin identificar aun).
+- Cara PES 2021 con su cuello sobre estos cuerpos: `pes2021face.c` hoy ajusta el cuello al aro
+  de la cabeza del juego.
+- Animacion de camisetas: solo existe la previa (`pes2021_cloth_preview.py`); no esta en el runtime.
+- Conversion nativa sin `--template` de PC.
