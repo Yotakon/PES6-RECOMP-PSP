@@ -49,7 +49,7 @@ on:
         description: "AWAY_SLOT de club_match.sh (vacio = 7)"
         default: ""
       cuerpo_prueba:
-        description: "Nombre de un P6M de la release pes2021-test (repo privado) que sustituye los 149 cuerpos"
+        description: "Nombre de un P6M de la rama pes2021-test (repo privado) que sustituye los 149 cuerpos"
         default: ""
       visibilidad:
         description: "1 = registrar cambios de visibilidad del estadio (PES6_STADIUM_VIS=1)"
@@ -113,7 +113,8 @@ jobs:
           python3 fork/tools/kits_pc_pack.py inspect fork/data/kits.p6pak | head -4
           test "$(ls fork/data/bodies/body*.p6m | wc -l)" = 149
           if [ -n "${{ inputs.cuerpo_prueba }}" ]; then
-            gh release download pes2021-test --pattern "${{ inputs.cuerpo_prueba }}" --dir /tmp/cuerpo -R Yotakon/PES-PSP
+            mkdir -p /tmp/cuerpo
+            gh api -H "Accept: application/vnd.github.raw" "repos/Yotakon/PES-PSP/contents/${{ inputs.cuerpo_prueba }}?ref=pes2021-test" > "/tmp/cuerpo/${{ inputs.cuerpo_prueba }}"
             for f in fork/data/bodies/body*.p6m; do cp "/tmp/cuerpo/${{ inputs.cuerpo_prueba }}" "$f"; done
           fi
           ls -l fork/data/kits.p6pak
