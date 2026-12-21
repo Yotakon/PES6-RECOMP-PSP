@@ -519,7 +519,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
        ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS,
-       ROW_GAME_CTRL, ROW_REFEREE, ROW_KINDS };
+       ROW_GAME_CTRL, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -539,7 +539,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
         break;
     case CAT_GAME:
-        kind[n++] = ROW_GAME_CTRL; kind[n++] = ROW_REFEREE;
+        kind[n++] = ROW_GAME_CTRL;
         break;
     case CAT_SYS:
         if (l->iso) kind[n++] = ROW_ISO;
@@ -588,7 +588,6 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_GFX:     return L("Renderer", "Renderizador");
     case ROW_CHANNEL: return L("Update channel", "Canal de actualización");
     case ROW_GAME_CTRL: return L("Controls", "Controles");
-    case ROW_REFEREE: return L("Referee", "Árbitro");
     default:          return "";
     }
 }
@@ -638,8 +637,6 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_HAND:     out[0] = L("Right", "Derecha"); out[1] = L("Left", "Izquierda"); *current = s->hand; return 2;
     case ROW_GAME_CTRL: out[0] = "PS2"; out[1] = "PSP";
                        *current = s->game_controls == GAME_CTRL_PSP ? 1 : 0; return GAME_CTRL_COUNT;
-    case ROW_REFEREE:  out[0] = "PES6"; out[1] = "PES5";
-                       *current = s->referee == REFEREE_PES5 ? 1 : 0; return REFEREE_COUNT;
     case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816"; out[4] = "4x  1920x1088";
                        *current = s->res; return RES_COUNT;
     default: return 0;
@@ -671,7 +668,6 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_LATENCY: return L("Low answers sooner; raise it if the sound crackles.", "Baja responde antes; súbela si el sonido se entrecorta.");
     case ROW_GFX:     return L("Graphics API used to draw: OpenGL ES or Vulkan. Changing it restarts the app.", "API gráfica con que se dibuja: OpenGL ES o Vulkan. Al cambiarlo la app se reinicia.");
     case ROW_GAME_CTRL: return L("PS2: right stick, L2/R2 and R1+R2 cancel. PSP: the original PSP combos and R x2.", "PS2: stick derecho, L2/R2 y cancelar con R1+R2. PSP: las combinaciones originales de PSP y R x2.");
-    case ROW_REFEREE: return L("Referee rules: PES6 (original) or PES5 (ported foul system). Wireless needs both players on the same fork and referee.", "Reglas del árbitro: PES6 (original) o PES5 (sistema de faltas portado). En WIRELESS ambos deben usar el mismo fork y árbitro.");
     default:          return "";
     }
 }
@@ -691,7 +687,6 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_PAD:      s->pad = choice == 0; break;
     case ROW_CHANNEL:  s->channel = CHANNEL_STABLE + choice; break;
     case ROW_GAME_CTRL: s->game_controls = choice == 1 ? GAME_CTRL_PSP : GAME_CTRL_PS2; break;
-    case ROW_REFEREE:  s->referee = choice == 1 ? REFEREE_PES5 : REFEREE_PES6; break;
     default: break;
     }
 }
@@ -2003,7 +1998,7 @@ static const char *cat_info(int c) {
     case CAT_GFX:  return L("Resolution, quality, screen fit and match speed (30 or 60 fps).", "Resolución, calidad, ajuste de pantalla y velocidad del partido (30 o 60 fps).");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
     case CAT_AUD:  return L("Volume, stereo or mono, and latency.", "Volumen, estéreo o mono y latencia.");
-    case CAT_GAME: return L("Native match rules: PS2 or PSP controls and the PES6 or PES5 referee.", "Reglas nativas del partido: controles PS2 o PSP y árbitro PES6 o PES5.");
+    case CAT_GAME: return L("Native match rules: PS2 or PSP controls.", "Reglas nativas del partido: controles PS2 o PSP.");
     default:       return L("Game version, ISO, patches and update channel.", "Versión del juego, ISO, parches y canal de actualización.");
     }
 }
