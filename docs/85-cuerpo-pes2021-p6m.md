@@ -869,3 +869,16 @@ al tobillo del esqueleto; la cadera no se mueve y el pie solo se traslada. El
 tobillo de la malla queda 6,4 unidades por encima del de PSP (su pierna es mas
 corta que esa distancia y no se estira).
 
+
+## Mangas y pantalon originales (21/12/2026)
+
+Origen: `dt35_g4.cpk` (`uniform/nocloth/#Win/`). El conversor reparte `sleeve_short_001` y
+`sleeve_long_001` en el nodo `0x68` segun las categorias de `ps2vis.c`:
+
+| manga | x>0 | x<0 |
+|---|---|---|
+| corta | 3 | 30 y 31 |
+| larga | 4 | 32 y 33 |
+
+El pantalon son dos piezas: `pants_014` (dt35, pernera) y `pants_out_sub` (cadera, camiseta por fuera).
+El brazalete (`sleeve_*_cap_001`) sigue sin incluirse.

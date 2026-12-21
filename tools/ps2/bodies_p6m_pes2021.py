@@ -217,6 +217,17 @@ ACCESSORY_SLOTS = {
 }
 
 
+# Mangas de la camiseta (dt35_g4.cpk): cada malla trae los dos brazos y ningun
+# triangulo cruza x=0. ps2vis.c enseña siempre la 3 (corta) o la 4 (larga) y
+# ademas UNA de 30/31 (corta) o 32/33 (larga) segun o[0x207]. x>0 va en la fija y
+# x<0 en las dos alternativas: asi cada caso dibuja un brazo de cada lado.
+# (categorias para x>0, categorias para x<0)
+SLEEVE_SLOTS = {
+    "sleeve_short_001.fmdl": ((3,), (30, 31)),
+    "sleeve_long_001.fmdl": ((4,), (32, 33)),
+}
+
+
 def accessory_slot(path, node, cat):
     """(nodo, categoria) del accesorio por nombre de fichero; si no, los dados."""
     return ACCESSORY_SLOTS.get(os.path.basename(path).lower(), (node, cat))
@@ -1017,8 +1028,20 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
                         node, cat = spec.rsplit(":", 2)[1:]
                         node, cat = int(node, 0), int(cat, 0)
                         break
-            secs.append(dict(node=node, cat=cat, mat=mat,
-                             first_index=first, index_count=len(idx) - first))
+            sleeve = SLEEVE_SLOTS.get(os.path.basename(path).lower())
+            if sleeve:
+                del idx[first:]
+                cx = Pout[tris, 0].mean(axis=1)
+                for cats, lado in zip(sleeve, (tris[cx > 0], tris[cx < 0])):
+                    for c in cats:
+                        if len(lado):
+                            f0 = len(idx)
+                            idx.extend((lado.reshape(-1) + voff).astype(int).tolist())
+                            secs.append(dict(node=0x68, cat=c, mat=mat,
+                                             first_index=f0, index_count=len(idx) - f0))
+            else:
+                secs.append(dict(node=node, cat=cat, mat=mat,
+                                 first_index=first, index_count=len(idx) - first))
             nsel += 1
             if args.verbose:
                 print("  %s [mesh %d%s] %d v / %d tri / mat %s" %
