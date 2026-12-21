@@ -75,6 +75,9 @@ static int pes5_match_context(void) {
     return sc == PES6_SCENE_MATCH || sc == PES6_SCENE_WIRELESS;
 }
 
+/* Set only by the self-test: its PES 6 reference tickets must be the game's own, without port rules. */
+static int g_ref_test_original;
+
 /* Test-only guest-call overrides (active only while PES6_REF_TEST=1 runs its checks). */
 #define REF_MOCK_MAX 16
 struct ref_mock {
@@ -1178,7 +1181,7 @@ static void pes6_ticket_no_side_bias(void) {
 }
 
 void pes6_referee_contact_ticket(void) {
-    if (!g_pes5 && pes5_match_context()) {
+    if (!g_pes5 && !g_ref_test_original && pes5_match_context()) {
         const uint32_t p1 = psp_cpu.r[4];
         const int force = (int16_t)psp_cpu.r[7];
         pes6_strict_referee(pes6_ticket_no_side_bias);
@@ -1409,11 +1412,13 @@ static void pes5_contact_test(int *out_p6_41, int *out_p5_41, int *out_p6_118, i
         W8(0x08A2F5D9u, 0); W8(0x08A2F415u, 0); \
         W8(card_a, 0); W16(meter_a, 0); W16(meter_w, 0); \
         g_pes5 = (pes5); \
+        g_ref_test_original = !(pes5); \
         (ret) = guest_call6(0x08FAEC80u, p1, p2, 1u, (uint32_t)(uint16_t)(force), 100u, 0u); \
         (sev) = R8(0x090BAC31u); \
         (meter) = R16(meter_w); \
         (timer_ret) = R16(0x090BAC38u); \
         g_pes5 = saved_g; \
+        g_ref_test_original = 0; \
     } while (0)
 
     int r6 = 0, r5 = 0;
