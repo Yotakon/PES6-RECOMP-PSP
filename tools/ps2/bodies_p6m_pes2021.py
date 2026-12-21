@@ -453,7 +453,8 @@ def _rot_min(u, v):
     return np.eye(3) + K + K @ K * ((1.0 - c) / (s * s))
 
 
-def build_transforms(skl_names, W21, skl_map, tbones, G6, forma_global=False):
+def build_transforms(skl_names, W21, skl_map, tbones, G6, forma_global=False,
+                     brazo_psp=False):
     """Transformaciones exactas por t1: (pivote fuente, pivote PES6, u, R,
     sx, s0). La posicion se obtiene reflejando z, escalando sx en el eje u y
     s0 en el plano transversal, y girando R (u -> eje PES6).
@@ -492,7 +493,13 @@ def build_transforms(skl_names, W21, skl_map, tbones, G6, forma_global=False):
                 R = _rot_min(u / np.linalg.norm(u), v / np.linalg.norm(v))
                 T[j] = dict(q=q_j, p=destino, u=u0, R=R, sx=s0, s0=s0)
                 if hijo is not None:
-                    destino = destino + R @ ((B @ p21[src_of[hijo]] - q_j) * s0)
+                    seg = B @ p21[src_of[hijo]] - q_j
+                    if brazo_psp:       # largo exacto del hueso PSP (solo en su eje)
+                        T[j]["u"] = seg / np.linalg.norm(seg)
+                        T[j]["sx"] = float(np.linalg.norm(v) / np.linalg.norm(seg))
+                        print("brazo t1_%02d: malla %.1f -> esqueleto %.1f"
+                              % (j, np.linalg.norm(seg) * s0, np.linalg.norm(v)))
+                    destino = destino + R @ (seg * T[j]["sx"])
         # Piernas: un solo giro rigido por pierna (muslo y pantorrilla juntos, sin
         # estirar ni cambiar la rodilla) que apunta cadera -> tobillo de la malla al
         # tobillo del esqueleto, donde el juego pone los botines. La cadera no se
@@ -1116,6 +1123,9 @@ def main(argv=None):
                     help="clip .gani de mano (p. ej. normal.gani)")
     ap.add_argument("--manos-frame", type=int, default=0,
                     help="fotograma del clip de mano (por defecto 0)")
+    ap.add_argument("--manos-juego", action="store_true",
+                    help="brazo y antebrazo al largo PSP y marca [manos-juego]: el runtime "
+                         "usa las manos deformables animadas del juego")
     ap.add_argument("--sin-ajuste-capas", action="store_true",
                     help="no transferir pesos entre camisa y pantalon segun capas")
     ap.add_argument("--list", action="store_true")
@@ -1154,7 +1164,8 @@ def main(argv=None):
             ap.error("--copiar-boots necesita --template")
         tbones, G6 = psp_bones(a.iso) if a.iso else template_bones(a.template)
         T, s0, sx, B = build_transforms(skl_names, W21, skl_map, tbones, G6,
-                                        forma_global=not a.retarget_huesos)
+                                        forma_global=not a.retarget_huesos,
+                                        brazo_psp=a.manos_juego)
     except (ValueError, OSError) as ex:
         ap.error(str(ex))
     files = []
@@ -1212,7 +1223,7 @@ def main(argv=None):
             sc["mat"] = mat_global[name]
             sc["first_index"] += prev_i
             alls.append(sc)
-    munecas = not a.retarget_huesos and not a.original
+    munecas = not a.retarget_huesos and not a.original and not a.manos_juego
     if munecas:          # hueso de la mano en la muneca de la malla (ver WRIST_TAG en p6mbody.c)
         for j, ante in ((17, 14), (18, 15)):
             G = G6[j].copy()
@@ -1278,7 +1289,7 @@ def main(argv=None):
     model = dict(vertices=allv, indices=alli, sections=alls,
                  materials=allm, textures=[], bones=tbones,
                  profile=P6M.PROFILE_FULL,
-                 source=((("[muneca-malla] " if munecas else "") + "PES 2021 default FMDL (%d piece(s)) -> P6M; base %s; "
+                 source=((("[muneca-malla] " if munecas else "") + ("[manos-juego] " if a.manos_juego else "") + "PES 2021 default FMDL (%d piece(s)) -> P6M; base %s; "
                           "body.skl %s" % (len(files), "PES 6 PSP ISO" if a.iso else "PES 6 PC template", modo))[:127]))
     os.makedirs(os.path.dirname(os.path.abspath(a.salida)) or ".", exist_ok=True)
     blob = P6M.write_p6m(a.salida, model)

@@ -888,3 +888,9 @@ El brazalete (`sleeve_*_cap_001`) sigue sin incluirse.
 - Los vertices del muslo cubiertos por el pantalon copian sus pesos (no atraviesan al doblar la cadera).
 - El cuerpo debe convertirse con `--manos-ask/--manos-frig/--manos-clip normal.gani` (`dt13_all.cpk`);
   sin eso las manos quedan abiertas y rigidas. La pose es fija: el esqueleto de 19 huesos no anima dedos.
+
+### Manos animadas del juego (`--manos-juego`, 21/12/2026)
+
+- El conversor lleva brazo y antebrazo al largo exacto de los huesos PSP y marca `[manos-juego]`.
+- `p6mbody.c` enciende las manos/guantes deformables de la PSP (ganchos `player_state_near` y
+  `hand_select`) y no dibuja las manos ni el guante del P6M. Sustituye a `[muneca-malla]` en estos cuerpos.

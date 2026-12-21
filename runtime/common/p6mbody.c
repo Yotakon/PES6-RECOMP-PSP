@@ -590,6 +590,15 @@ extern void (*psp_hook_body_chunk_draw)(void);
 extern void (*psp_hook_player_parts)(void);
 void psp_orig_body_chunk_draw(void);
 void psp_orig_player_parts(void);
+extern void (*psp_hook_player_state_near)(void);
+extern void (*psp_hook_hand_select)(void);
+void psp_orig_player_state_near(void);
+void psp_orig_hand_select(void);
+void psp_func_08827324(void);                  /* (objeto, categoria, mascara): oculta/ensena una categoria */
+
+/* Cuerpos "[manos-juego]": se encienden las manos y guantes deformables (animados) de la PSP,
+ * que el juego trae apagados (docs/48), y no se dibujan las manos ni el guante del P6M. */
+static int g_game_hands;
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
@@ -850,7 +859,7 @@ static void parts_hook(void) {
     const int n = (int8_t)psp_read8(set + 4);
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
-    const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS;
+    const uint64_t bits = pes6_ps2vis(o, p) | (g_game_hands ? 0 : BARE_HAND_CATS);
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
@@ -1026,6 +1035,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
+    if (r.node == 0x7b && g_game_hands) { *mesh = NULL; return 1; }
     if (r.node == 0x7b) bits |= GLOVE_CATS;
     if (!p6mbody_any(bm, r.node, bits)) return 0;
     static int split = -1;
@@ -1072,6 +1082,35 @@ static int ends_p6m(const char *s) {
     return n > 4 && !strcmp(s + n - 4, ".p6m");
 }
 
+static void state_near_hook(void) {
+    const uint32_t ent = psp_cpu.r[4];
+    psp_orig_player_state_near();
+    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
+    if (!regs) return;
+    const uint32_t on = (psp_read32(ent + 12) | psp_read8(ent + 510)) != 0;
+    psp_write32(regs + 28, on);
+    psp_write32(regs + 56, on);
+}
+
+/* Con la mano deformable encendida se ocultan las mallas fijas 41-50 y, en el portero con
+ * guantes, el guante estatico (categoria 1). */
+static void hand_select_hook(void) {
+    const uint32_t ent = psp_cpu.r[4];
+    psp_orig_hand_select();
+    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
+    if (!regs || !psp_read32(regs + 28)) return;
+    const uint32_t save[4] = { psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6], psp_cpu.r[31] };
+    for (uint32_t c = 41; c < 51; c++) {
+        psp_cpu.r[4] = obj; psp_cpu.r[5] = c; psp_cpu.r[6] = 0x20000000u;
+        psp_func_08827324();
+    }
+    if (psp_read32(ent + 12) == 0) {
+        psp_cpu.r[4] = obj; psp_cpu.r[5] = 1; psp_cpu.r[6] = 0x20011100u;
+        psp_func_08827324();
+    }
+    psp_cpu.r[4] = save[0]; psp_cpu.r[5] = save[1]; psp_cpu.r[6] = save[2]; psp_cpu.r[31] = save[3];
+}
+
 void pes6_p6mbody_init(const char *root) {
     memset(g_slot, 0, sizeof g_slot);
     g_body_assets = 0;
@@ -1103,5 +1142,17 @@ void pes6_p6mbody_init(const char *root) {
     pes6_ge_set_body(hook);
     psp_hook_body_chunk_draw = chunk_hook;
     psp_hook_player_parts = parts_hook;
+    /* la marca se lee del primer cuerpo presente: un juego de cuerpos es de un solo tipo */
+    for (int m = 0; m < MODELS; m++) {
+        if (!g_slot[m].path[0]) continue;
+        const pes6_p6mbody *b = body_get(m);
+        g_game_hands = b && strstr(b->M.source, "[manos-juego]") != NULL;
+        break;
+    }
+    if (g_game_hands) {
+        psp_hook_player_state_near = state_near_hook;
+        psp_hook_hand_select = hand_select_hook;
+        fprintf(stderr, "[p6mbody] manos deformables del juego encendidas\n");
+    }
     fprintf(stderr, "[p6mbody] %d cuerpo(s) P6M nativo(s) en %s; pose del rig vivo\n", g_body_assets, dir);
 }
