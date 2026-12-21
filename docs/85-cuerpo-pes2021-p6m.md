@@ -810,6 +810,7 @@ medidos en el cuerpo PC `body0996.p6m`; `--pieza-nodo` y `--mat-nodo` siguen ten
 | `hand_l.fmdl` | `0x65` | 2 | t1_18 |
 | `wristtaping_r.fmdl` | `0x71` | 36 | t1_17 |
 | `wristtaping_l.fmdl` | `0x71` | 37 | t1_18 |
+| `highneck.fmdl` | `0x71` | 16 | cuello |
 
 El `body.skl` de `dt00_x64.cpk` (116 huesos) trae `dsk_pos_N_wrist_*`; ya se mapean como la muneca.
 Probado con `arm` + manos + munequeras: `p6m validate --profile full` PASS 0 avisos y
@@ -817,7 +818,9 @@ Probado con `arm` + manos + munequeras: `p6m validate --profile full` PASS 0 avi
 
 Pendiente:
 
-- Slots de guantes, vendas de tobillo, polainas, banda de frio y brazalete (sin identificar aun).
+- Slots sin asignar: guantes (`0x7b` 1 es el guante del juego, sin confirmar para jugador de campo),
+  vendas de tobillo (las cats 21/22 de `body0996` se alternan y una se ve siempre), polainas y
+  brazalete. Las cats 45/46 son pulseras finas y 47/48 un aro en la base del cuello.
 - Cara PES 2021 con su cuello sobre estos cuerpos: `pes2021face.c` hoy ajusta el cuello al aro
   de la cabeza del juego.
 - Animacion de camisetas: solo existe la previa (`pes2021_cloth_preview.py`); no esta en el runtime.

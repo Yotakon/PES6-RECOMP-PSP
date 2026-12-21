@@ -200,6 +200,8 @@ ACCESSORY_SLOTS = {
     "hand_l.fmdl": (0x65, 2),
     "wristtaping_r.fmdl": (0x71, 36),
     "wristtaping_l.fmdl": (0x71, 37),
+    # Cuello alto: en body0996 la cat 16 es el collar alto (ficha/aspecto o[0x202]).
+    "highneck.fmdl": (0x71, 16),
 }
 
 
