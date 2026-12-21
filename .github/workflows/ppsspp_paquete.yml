@@ -1,0 +1,46 @@
+name: PPSSPP headless (paquete)
+# temporary: hands the built PPSSPPHeadless to a branch so the test can run outside CI
+on:
+  push:
+    branches: [prueba-arbitro-pes6]
+    paths: ['.github/workflows/ppsspp_paquete.yml']
+permissions: { contents: write }
+jobs:
+  paquete:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure* || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++ clang lld llvm libgl1-mesa-dev libglu1-mesa-dev libsdl2-dev libsdl2-ttf-dev libfontconfig1-dev libcurl4-openssl-dev libvulkan-dev
+      - uses: actions/cache@v4
+        id: ppsspp
+        with: { path: ppsspp-bin, key: ppsspp-headless-v1.19.3-cheats }
+      - name: Compilar PPSSPPHeadless
+        if: steps.ppsspp.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v1.19.3 https://github.com/hrydgard/ppsspp src
+          cd src
+          for m in $(git config -f .gitmodules --get-regexp path | awk '{print $2}' | grep -v ffmpeg); do git submodule update -q --init --recursive --depth 1 "$m"; done
+          # headless never turns the cheat engine on (77 ms is PPSSPP's own default interval)
+          sed -i 's/g_Config.bMemStickInserted = true;/&\n\tg_Config.bEnableCheats = true;\n\tg_Config.iCwCheatRefreshIntervalMs = 77;/' headless/Headless.cpp
+          grep -q bEnableCheats headless/Headless.cpp
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHEADLESS=ON -DUSE_FFMPEG=OFF -DUSE_DISCORD=OFF > /tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log; exit 1; }
+          cmake --build build --target PPSSPPHeadless > /tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log; exit 1; }
+          mkdir -p ../ppsspp-bin && cp build/PPSSPPHeadless ../ppsspp-bin/ && cp -r assets ../ppsspp-bin/
+      - name: Publicar en una rama temporal
+        run: |
+          set -euo pipefail
+          strip ppsspp-bin/PPSSPPHeadless
+          tar -C ppsspp-bin -cJf /tmp/ppsspp.tar.xz .
+          ls -l /tmp/ppsspp.tar.xz
+          git checkout -q --orphan ppsspp-headless-bin
+          git rm -rqf .
+          cp /tmp/ppsspp.tar.xz .
+          git add ppsspp.tar.xz
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "CI: PPSSPPHeadless v1.19.3 temporal"
+          git push -qf origin ppsspp-headless-bin
