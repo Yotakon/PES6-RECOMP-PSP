@@ -771,6 +771,15 @@ static uint32_t chunk_sig(uint32_t chunk, uint32_t size) {
     return v ? fnv(fnv(2166136261u, &nv, sizeof nv), v, n) : 0;
 }
 
+/* TEMPORAL (rama de prueba): diagnostico de piezas. */
+static int diag_new(uint32_t a, uint32_t b, uint32_t c) {
+    static uint32_t seen[8192][3]; static unsigned n;
+    for (unsigned i = 0; i < n; i++) if (seen[i][0] == a && seen[i][1] == b && seen[i][2] == c) return 0;
+    if (n >= 8192) return 0;
+    seen[n][0] = a; seen[n][1] = b; seen[n][2] = c; n++;
+    return 1;
+}
+
 static void chunk_hook(void) {
     const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5], state = psp_cpu.r[6];
     const uint32_t size = psp_read32(chunk), node = psp_read32(chunk + 0x34);
@@ -779,6 +788,8 @@ static void chunk_hook(void) {
         const range r = { chunk & 0x0FFFFFFFu, (chunk & 0x0FFFFFFFu) + size, block,
                           (int)psp_read32(ids + 4 * node), psp_read8(chunk + 0x43), chunk_sig(chunk, size) };
         const float *rig = live_rig();
+        if (diag_new(1u << 24 | (uint32_t)r.node, (uint32_t)r.cat, block))
+            fprintf(stderr, "[diag] trozo blk=%08x node=%x cat=%d st=%08x\n", block, r.node, r.cat, state);
         pthread_mutex_lock(&g_mu);
         const uint32_t from = gu_cursor();
         if (rig && from) {
@@ -833,6 +844,17 @@ static void parts_hook(void) {
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
     const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS;
+    for (int i = 0; i < n; i++) {
+        const uint32_t st = psp_read32(pairs + 8u * (uint32_t)i + 4);
+        const uint8_t *v = psp_mem_ptr(st, 8);
+        const uint32_t arr = v ? psp_read32(st + 4) : 0;
+        const uint8_t *a = arr ? psp_mem_ptr(arr, 56) : NULL;
+        uint64_t m = 0;
+        for (int c = 0; a && c < 56; c++) if (a[c]) m |= 1ull << c;
+        if (diag_new(2u << 24 | (uint32_t)i, (uint32_t)m, (uint32_t)bits))
+            fprintf(stderr, "[diag] estado i=%d st=%08x psp=%014llx ps2=%014llx o201=%u p8=%u pC=%u rol=%u\n", i, st,
+                    (unsigned long long)m, (unsigned long long)bits, o[0x201], p[8], p[0xC], o[0xC]);
+    }
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
@@ -931,7 +953,13 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     uint64_t bits = 0;
     const uint32_t rv = atomic_load_explicit(&g_ver_range, memory_order_acquire);
     if (!(cr_ok && cr_ver == rv && (vaddr & 0x0FFFFFFFu) >= cr.start && (vaddr & 0x0FFFFFFFu) < cr.end)) {
-        if (!lookup_range(vaddr, &cr, &cr_ver)) { cr_ok = 0; return 0; }
+        if (!lookup_range(vaddr, &cr, &cr_ver)) {
+            cr_ok = 0;
+            if (diag_new(3u << 24, vaddr, 0))
+                fprintf(stderr, "[diag] PSP sin trozo vaddr=%08x tex=%08x w=%d modelo=%d\n", vaddr, texaddr, nweights,
+                        pes6_kits_bound_model(texaddr));
+            return 0;
+        }
         cr_ok = 1;
     }
     r = cr;
@@ -983,7 +1011,12 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
     if (r.node == 0x7b) bits |= GLOVE_CATS;
-    if (!p6mbody_any(bm, r.node, bits)) return 0;
+    if (!p6mbody_any(bm, r.node, bits)) {
+        if (diag_new(4u << 24 | (uint32_t)r.node, (uint32_t)r.cat, (uint32_t)model))
+            fprintf(stderr, "[diag] PSP sin piezas PC node=%x cat=%d modelo=%d bits=%014llx\n", r.node, r.cat, model,
+                    (unsigned long long)bits);
+        return 0;
+    }
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
     if (split && r.cat >= 0 && r.cat < 64) {
