@@ -1004,7 +1004,11 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     }
     bits = state_bits(state);
     if (bits) {
-        const uint8_t *vis = (const uint8_t *)psp_mem_ptr(state, 30);
+        /* los bytes por categoria no estan en el estado sino en *(estado+4) (08815F6C / 08815F7C):
+         * ahi escribe FUN_088490C8 la camisa por dentro o por fuera durante el partido */
+        const uint8_t *st = (const uint8_t *)psp_mem_ptr(state, 8);
+        const uint32_t arr = st ? psp_read32(state + 4) : 0;
+        const uint8_t *vis = arr ? (const uint8_t *)psp_mem_ptr(arr, 30) : NULL;
         if (vis) bits = pes6_ps2vis_live(bits, vis);
     }
     pes6_p6mbody *bm = body_get(model);
