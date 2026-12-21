@@ -859,3 +859,13 @@ El conversor pone t1_17/18 en la muneca de la malla y marca el META.source con `
 el giro de PSP; los cuerpos sin marca no cambian. Comprobado en host con el codo doblado 90 grados:
 separacion 0. Pendiente en CI: saque de banda y atajada (el juego calcula el balon con la muneca de
 PSP). Si falla, se acorta el antebrazo y se ajusta la UV de esa zona.
+
+## Piernas sobre el esqueleto (conversion `--iso`, 21/12/2026)
+
+La pose de PES 2021 abre las piernas unos 8 grados y los botines (dibujados por
+el juego en el tobillo de PSP) quedaban sueltos. Cada pierna se gira entera
+(muslo y pantorrilla juntos, escala uniforme) para que cadera -> tobillo apunte
+al tobillo del esqueleto; la cadera no se mueve y el pie solo se traslada. El
+tobillo de la malla queda 6,4 unidades por encima del de PSP (su pierna es mas
+corta que esa distancia y no se estira).
+

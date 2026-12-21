@@ -482,6 +482,22 @@ def build_transforms(skl_names, W21, skl_map, tbones, G6, forma_global=False):
                 T[j] = dict(q=q_j, p=destino, u=u0, R=R, sx=s0, s0=s0)
                 if hijo is not None:
                     destino = destino + R @ ((B @ p21[src_of[hijo]] - q_j) * s0)
+        # Piernas: un solo giro rigido por pierna (muslo y pantorrilla juntos, sin
+        # estirar ni cambiar la rodilla) que apunta cadera -> tobillo de la malla al
+        # tobillo del esqueleto, donde el juego pone los botines. La cadera no se
+        # mueve y el pie solo se traslada, para que la suela siga plana.
+        for muslo, pierna, pie in ((2, 4, 12), (3, 5, 13)):
+            q_h, q_a = B @ p21[src_of[muslo]], B @ p21[src_of[pie]]
+            cadera = p + (q_h - q) * s0
+            u, v = q_a - q_h, p6[pie] - cadera
+            R = _rot_min(u / np.linalg.norm(u), v / np.linalg.norm(v))
+            for j in (muslo, pierna):
+                destino = cadera + R @ ((B @ p21[src_of[j]] - q_h) * s0)
+                T[j] = dict(q=B @ p21[src_of[j]], p=destino, u=u0, R=R, sx=s0, s0=s0)
+            tobillo = cadera + R @ (u * s0)
+            T[pie] = dict(q=q_a, p=tobillo, u=u0, R=np.eye(3), sx=s0, s0=s0)
+            print("pierna t1_%02d: tobillo de la malla en %s, del esqueleto en %s"
+                  % (pie, np.round(tobillo, 1), np.round(p6[pie], 1)))
         return T, s0, [s0] * 19, B
     src_of = {v: k for k, v in PRIMARY.items()}
     T = {}
