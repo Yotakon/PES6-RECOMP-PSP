@@ -842,6 +842,9 @@ static void parts_hook(void) {
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
     const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS | stud_bit(o);
+    { static unsigned seen[8]; const uint8_t id = o[0x3E];   /* diagnostico temporal */
+      if (!(seen[id >> 5] & (1u << (id & 31)))) { seen[id >> 5] |= 1u << (id & 31);
+          fprintf(stderr, "[tacos] botin %u tipo %u bit %llx\n", id, psp_read8(PES6_BOOT_PROPS + 8u * id), (unsigned long long)stud_bit(o)); } }
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
