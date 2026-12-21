@@ -814,6 +814,8 @@ peso en `+0x59` y la muneca en `+0x62`).
 | `spats.fmdl` / `spats_classic.fmdl` (polaina) | `0x71` | 13 | `+0x63` bit 7 (`o[0x206]`) |
 | `glove_pl_*` | `0x7b` | 1 | los enciende el juego (frio y portero) |
 
+**Polaina elegida (20/12/2026): `spats_classic.fmdl`** (no pasar a la vez `spats.fmdl`, comparten slot).
+
 Los guantes van en el slot que el juego ya dibuja (frio y portero comparten nodo).
 `--pieza-nodo` y `--mat-nodo` siguen teniendo prioridad. El `body.skl` de
 `dt00_x64.cpk` trae `dsk_pos_N_wrist_*`, mapeados como la muneca.
