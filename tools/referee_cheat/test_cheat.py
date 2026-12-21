@@ -248,7 +248,7 @@ def main():
     g.bp(RESOLVER)
     c.send('cpu.resume')
     end = time.time() + 900
-    # no square/circle: in a replay they open "save replay" and the match stops
+    # no square/circle: in a replay they open "save replay" and the match stops (START leaves it)
     buttons = ('cross', 'up', 'cross', 'left', 'cross', 'down', 'cross', 'right')
     i = 0
     while seen < a.natural and time.time() < end:
