@@ -34,14 +34,13 @@ parte 0 (LOD 0). Cabecera de 18 `u32`:
 ## Conversion a P6M (`tools/ps2/bodies_p6m_pc.py`)
 
 ```bash
-python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' DIR \
-        --template /storage/emulated/0/PES6Recomp/assets/bodies/body0996.p6m
+python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' DIR
 ```
 
 - Toma la parte 0 (LOD 0) de cada entrada `996..1144` y escribe `bodyNNNN.p6m` FULL.
-- **Posicion** `(x, y, z_pc) -> (x, y, -z_pc)` (mismo espacio de reposo que los P6M PS2).
+- **Posicion** `(x, y, z_pc) -> (-x, y, -z_pc)` (mismo espacio de reposo que los P6M PS2).
 - **Normal** cruda: vector `float32` PC normalizado por su longitud y llevado a ejes P6M
-  como `(-nx, -ny, +nz) / |n|` (direccion exacta; el factor ~8 del PC es solo escala). Si la
+  como `(nx, -ny, nz) / |n|` (direccion exacta; el factor ~8 del PC es solo escala). Si la
   normal cruda es cero, se calcula de los triangulos incidentes con la suma de sus areas
   (`cross` de aristas) normalizada, y se invierte para la convencion P6M (normal interior,
   opuesta al cross exterior). No se rellena con ningun vector fijo. Los triangulos de area
@@ -50,34 +49,21 @@ python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' 
 - **UV** `(u, v)` tal cual salen del PC (coinciden con las del P6M PS2 al emparejar
   vertices).
 - **Triangulos**: tira PC con paridad de la comunidad (`(b,a,c)` en indices impares) y
-  listas/abanicos; se invierte el winding para dejar la convencion P6M PS2
+  listas/abanicos; se conserva el winding del PC (la conversion es una rotacion), que es la convencion P6M PS2
   (`cross(v1-v0, v2-v0)·normal < 0`).
 - **Pesos**: se combinan huesos repetidos y se normalizan a 4 bytes que suman 128
   (el runtime ademas renormaliza si hace falta).
-- **Visibilidad**: la puerta PC se traduce a la categoria PS2/PSP que ya usa
-  `p6mbody.c` (`GATE_TO_CAT`, medida emparejando los grupos de los 149 cuerpos PC con
-  las secciones de los 149 PS2 por nodo + triangulos + caja, y desambiguando gemelos
-  por posicion/UV). La numeracion PC no coincide con la PS2: p. ej. puerta 0->0,
-  2->1, 3->42, 4->31, 5->33, 32->3, 33->32, 43->2, 54->53.
+- **Visibilidad**: categoria = puerta PC - 1 (la puerta 0 es la categoria 0; no existe la 1).
+  Verificado por igualdad exacta de triangulos (posicion+UV) contra los cuerpos PS2.
 - **Paleta de huesos PC (`0x03`)**: cada cuerpo trae un unico comando `0x03` con
   `u8 count=19` en `+2` y 19 bytes de paleta en `+3..+21` (relleno a 4 B); los
   149 cuerpos tienen una permutacion valida de `0..18` (21 permutaciones
   distintas entre modelos). Remapea el indice crudo de hueso de cada vertice
   PC al registro de la tabla de huesos PC. Ignorarla ligaba las manos a
   pierna/pie (p. ej. mano derecha cruda 5 -> registro 18).
-- **Registros de hueso PC -> t1 de la plantilla**: de cada registro de 24 B se
-  decodifica la inversa del bind `R = Rz(ez)*Ry(ey)*Rx(ex)`, `t = pos`, se
-  calcula el reposo `-R^T*t` y se pasa a coordenadas P6M `(x, y, -z)` (la misma
-  conversion que la malla). El orden PC tiene los lados izquierdo/derecho
-  invertidos respecto a la plantilla P6M: se empareja cada registro con el hueso
-  `t1` de igual reposo y se desempata por la jerarquia padre/hijo. El mapeo
-  resultante en los cuerpos normales es el intercambio de pares laterales
-  `(2,3)(4,5)(7,8)(9,10)(12,13)(14,15)(17,18)` (p. ej. registro PC 18 = mano
-  derecha -> `t1_17`; registro 17 = izquierda -> `t1_18`). En los cuerpos
-  especiales `1116..1118` (reposo escalado/desplazado) se usa el mismo criterio
-  por signo de x y jerarquia, que produce el mismo mapeo unico.
-- **SKEL**: se copian los 19 huesos `t1_00..t1_18` del P6M de plantilla (PS2 o PC); los
-  padres PC deben coincidir con los de la plantilla.
+- **Esqueleto**: sale del propio PC, sin plantilla. Cada registro de 24 B es la inversa del
+  bind `[Rz(ez)*Ry(ey)*Rx(ex) | pos]`; el registro i es `t1_i` y su `inv_bind` es esa matriz
+  con `(-x, y, -z)` aplicado a la entrada. Los padres son los del PC.
 
 ## Pruebas y estado en dispositivo
 

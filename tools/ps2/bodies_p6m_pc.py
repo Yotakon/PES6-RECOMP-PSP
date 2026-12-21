@@ -2,7 +2,7 @@
 """Convierte los cuerpos de PES 6 PC (0_text.afs, entradas 996..1144) a P6M nativo.
 
 Uso:
-  bodies_p6m_pc.py AFS_PC SALIDA_DIR --template BODY.p6m
+  bodies_p6m_pc.py AFS_PC SALIDA_DIR
                    [--first 996] [--last 1144] [--entry N ...]
                    [--verbose] [--keep-going]
 
@@ -10,35 +10,27 @@ Cada entrada PC es un pack de 5 modelos "20 05 04 20" (LOD 0..4); se toma el
 LOD 0 (parte 0). El modelo PC trae 19 huesos (mismos padres que los t1_00..t1_18
 del P6M PS2), 19..42 partes de vertices (stride 36 o 40), comandos de dibujo con
 triangulos en tira/lista y una puerta de visibilidad por dibujo. La conversion:
-  - posicion: (x, y, z_pc) -> (x, y, -z_pc) (mismo espacio de reposo que el PS2)
-  - normal:   vector float PC normalizado y pasado a (-nx, -ny, +nz) / |n|;
+  - posicion: (x, y, z_pc) -> (-x, y, -z_pc) (mismo espacio de reposo que el PS2)
+  - normal:   vector float PC normalizado y pasado a (nx, -ny, nz) / |n|;
               si la normal cruda es cero se calcula de los triangulos incidentes
               (suma de areas, normalizada), sin rellenos fijos
   - UV:       (u, v) tal cual
-  - primitiva: tira/lista PC -> triangulos P6M con winding P6M (invertido);
+  - primitiva: tira/lista PC -> triangulos P6M con el winding del PC;
               los triangulos de area exactamente nula se descartan
   - material_id PC (0x65, 0x68, ...) -> nodo P6M
-  - puerta PC (0..54) -> categoria PS2/PSP (tabla GATE_TO_CAT, medida contra
-    los 149 cuerpos PS2; la numeracion PC y PS2 no coincide)
-  - huesos: se copian los 19 t1_00..t1_18 del P6M de plantilla (el esqueleto es
-    el mismo en todos los cuerpos PS2/PC; se valida que los padres PC coincidan)
+  - puerta PC (0..54) -> categoria PS2/PSP = puerta - 1 (la 0 es la 0)
+  - huesos: t1_00..t1_18 construidos desde los registros y padres del propio PC
   - paleta de huesos PC (comando 0x03): el flujo de comandos trae una paleta de
     19 bytes (permutacion de 0..18) que remapea los indices de hueso de los
     vertices PC a los registros de la tabla de huesos PC. Sin aplicarla las
     manos (p. ej. indice PC 13/5) quedaban ligadas a huesos de pierna/pie.
-  - registros de hueso PC -> t1 de la plantilla: se decodifica cada registro PC
-    (Euler Rz*Ry*Rx + posicion) a su matriz de reposo, se pasa a coordenadas
-    P6M (x, y, -z) y se empareja por posicion con los huesos de la plantilla
-    (desempatando por jerarquia padre/hijo). El orden PC tiene los lados
-    izquierdo/derecho invertidos respecto a la plantilla P6M (p. ej. registro
-    PC 18 = mano derecha -> t1_17; registro 17 = izquierda -> t1_18), por lo
-    que el remapeo final no es identidad.
+  - registros de hueso PC: cada uno es la inversa del bind (Euler Rz*Ry*Rx +
+    posicion); el registro i es t1_i, con el cambio de ejes (-x,y,-z) a la entrada.
 
 El runtime del port carga estos P6M desde <raiz>/assets/bodies con su rig vivo
 y la misma logica de visibilidad que los cuerpos PS2.
 
 Opciones:
-  --template P6M   P6M de cuerpo (PS2 o PC) del que copiar SKEL t1_00..t1_18
   --first N        primera entrada (por defecto 996)
   --last N         ultima entrada inclusive (por defecto 1144)
   --entry N        entrada concreta; repetible; ignora --first/--last
@@ -67,18 +59,11 @@ LAST_DEFAULT = 1144
 BONES_T1 = 19
 BODY_T1 = ["t1_%02d" % i for i in range(BONES_T1)]
 
-# Puerta de dibujo PC (1..54; 0 = base) -> categoria PS2/PSP.
-# Medida emparejando los grupos de los 149 cuerpos PC con sus secciones PS2
-# (mismo nodo, triangulos y caja; UV/vertices para desambiguar gemelos).
-GATE_TO_CAT = {
-    0: 0, 2: 1, 3: 42, 4: 31, 5: 33, 6: 5, 7: 6, 8: 7, 9: 9, 10: 8,
-    11: 10, 12: 11, 13: 12, 14: 13, 15: 14, 16: 15, 17: 16, 18: 17,
-    19: 18, 20: 19, 21: 20, 22: 21, 23: 22, 24: 23, 25: 24, 26: 25,
-    27: 26, 28: 28, 29: 27, 30: 29, 31: 30, 32: 3, 33: 32, 34: 4,
-    35: 35, 36: 34, 37: 37, 38: 36, 39: 38, 40: 39, 41: 40, 42: 41,
-    43: 2, 44: 44, 45: 43, 46: 46, 47: 45, 48: 47, 49: 48, 50: 49,
-    51: 50, 52: 51, 53: 52, 54: 53,
-}
+# Puerta de dibujo PC (1..54; 0 = base) -> categoria PS2/PSP: categoria = puerta - 1.
+# Verificado por igualdad exacta de triangulos (posicion+UV) entre los 149 cuerpos
+# PC, pasados a P6M con (-x,y,-z), y los de PS2.
+GATE_TO_CAT = {0: 0}
+GATE_TO_CAT.update({g: g - 1 for g in range(2, 55)})
 
 
 class PcModelError(ValueError):
@@ -159,136 +144,46 @@ def parse_bone_records(m):
     return out
 
 
-def _pc_rest_pos(rec):
-    """Posicion global de reposo del registro PC en coordenadas P6M.
+def _quat_xyzw(R):
+    """Cuaternion (x,y,z,w) de una rotacion 3x3."""
+    w, v = np.linalg.eigh(np.array([
+        [R[0, 0] - R[1, 1] - R[2, 2], 0, 0, 0],
+        [R[0, 1] + R[1, 0], R[1, 1] - R[0, 0] - R[2, 2], 0, 0],
+        [R[0, 2] + R[2, 0], R[1, 2] + R[2, 1], R[2, 2] - R[0, 0] - R[1, 1], 0],
+        [R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1], R[0, 0] + R[1, 1] + R[2, 2]],
+    ]) / 3.0, UPLO="L")
+    q = v[:, np.argmax(w)]
+    return [float(x) for x in (q if q[3] >= 0 else -q)]
 
-    El registro PC guarda la inversa del bind (Euler Rz*Ry*Rx + traslacion);
-    su reposo es -R^T*pos. El paso de coordenadas PC a P6M de la malla es
-    (x,y,z)->(x,y,-z), que se aplica tambien aqui.
+
+def pc_skeleton(block):
+    """Esqueleto t1_00..t1_18 del propio cuerpo PC.
+
+    Cada registro es la inversa del bind [Rz*Ry*Rx | pos] en ejes PC; el cambio de
+    ejes de la malla (-x,y,-z) se aplica a su entrada. El registro i es el hueso
+    t1_i (el mismo orden al que remapea la paleta 0x03) y los padres son los del PC.
     """
-    ex, ey, ez = rec["euler"]
-    cx, sx = math.cos(ex), math.sin(ex)
-    cy, sy = math.cos(ey), math.sin(ey)
-    cz, sz = math.cos(ez), math.sin(ez)
-    Rx = ((1.0, 0.0, 0.0), (0.0, cx, -sx), (0.0, sx, cx))
-    Ry = ((cy, 0.0, sy), (0.0, 1.0, 0.0), (-sy, 0.0, cy))
-    Rz = ((cz, -sz, 0.0), (sz, cz, 0.0), (0.0, 0.0, 1.0))
-    def mm(a, b):
-        return tuple(tuple(sum(a[r][k] * b[k][c] for k in range(3)) for c in range(3))
-                     for r in range(3))
-    R = mm(mm(Rz, Ry), Rx)
-    px, py, pz = rec["pos"]
-    rest = [-sum(R[k][r] * (px, py, pz)[k] for k in range(3)) for r in range(3)]
-    return (rest[0], rest[1], -rest[2])
-
-
-def map_pc_records_to_t1(pc_records, pc_parents, template_bones):
-    """Asigna cada registro de hueso PC (0..18) a su indice t1 de la plantilla.
-
-    Se compara la posicion de reposo PC convertida a coordenadas P6M con la
-    posicion de reposo de los huesos t1 de la plantilla (inversa de inv_bind).
-    Si dos huesos comparten pivote (0/1 y 7/8), se resuelve por la jerarquia
-    padre/hijo. Devuelve una permutacion rec->t1."""
-    tpl_rest, tpl_parents = [], []
-    for b in template_bones:
-        ib = np.array(b["inv_bind"], dtype=np.float64).reshape(4, 4).T
-        rest = np.linalg.inv(ib)
-        tpl_rest.append(rest[:3, 3])
-        pj = int(b["parent"])
-        tpl_parents.append(-1 if pj < 0 or pj >= BONES_T1 else pj)
-    tpl_pc = [(-1 if int(p) < 0 or int(p) >= BONES_T1 else int(p))
-              for p in pc_parents]
-    pc_rest = [_pc_rest_pos(r) for r in pc_records]
-
-    def solve(cand):
-        order = sorted(range(BONES_T1), key=lambda i: (len(cand[i]), i))
-        mapping = [-1] * BONES_T1
-
-        def valid():
-            for a in range(BONES_T1):
-                j = mapping[a]
-                if j < 0:
-                    continue
-                p = tpl_pc[a]
-                if p < 0:
-                    if tpl_parents[j] != -1:
-                        return False
-                elif mapping[p] >= 0 and tpl_parents[j] != mapping[p]:
-                    return False
-            return True
-
-        def dfs(k):
-            if k == BONES_T1:
-                return True
-            i = order[k]
-            for j in cand[i]:
-                if j in mapping:
-                    continue
-                mapping[i] = j
-                if valid() and dfs(k + 1):
-                    return True
-                mapping[i] = -1
-            return False
-
-        if not dfs(0) or sorted(mapping) != list(range(BONES_T1)):
-            return None
-        return mapping
-
-    # 1) Emparejamiento exacto por posicion de reposo (cuerpos normales).
-    cand = []
-    for i, rp in enumerate(pc_rest):
-        rp = np.array(rp)
-        ds = [float(np.linalg.norm(rp - rt)) for rt in tpl_rest]
-        cand.append([j for j, d in enumerate(ds) if d < 0.05])
-    if all(cand):
-        mapping = solve(cand)
-        if mapping is not None:
-            return mapping
-    # 2) Cuerpos especiales (1116-1118) con el resto escalado/desplazado: se
-    #    empareja por lateralidad (signo de x: + / - / eje) y jerarquia
-    #    padre/hijo. La estructura de arbol del esqueleto PC es la misma que la
-    #    de la plantilla y fija un unico mapeo (el mismo que en los normales).
-    cand = []
-    for i, rp in enumerate(pc_rest):
-        x = rp[0]
-        sgn = 1 if x > 1.0 else (-1 if x < -1.0 else 0)
-        js = []
-        for j, r in enumerate(tpl_rest):
-            tx = r[0]
-            tsgn = 1 if tx > 1.0 else (-1 if tx < -1.0 else 0)
-            if sgn == tsgn:
-                js.append(j)
-        if not js:
-            raise PcModelError("hueso PC %d sin equivalente lateral en la plantilla "
-                               "(resto %s)" % (i, np.round(rp, 2).tolist()))
-        cand.append(js)
-    mapping = solve(cand)
-    if mapping is None:
-        raise PcModelError("no se pudo emparejar los huesos PC con la plantilla")
-    return mapping
-
-
-def template_t1_bones(path):
-    """Lee los 19 huesos t1_00..t1_18 de un P6M de cuerpo y valida su jerarquia."""
-    try:
-        raw = open(path, "rb").read()
-    except OSError as ex:
-        raise PcModelError("no puedo leer la plantilla P6M %s: %s" % (path, ex))
-    try:
-        M = P6M.read_p6m(raw)
-    except Exception as ex:
-        raise PcModelError("plantilla P6M invalida %s: %s" % (path, ex))
-    by_name = {b.get("name"): i for i, b in enumerate(M["bones"])}
-    missing = [nm for nm in BODY_T1 if nm not in by_name]
-    if missing:
-        raise PcModelError("la plantilla %s no tiene %s" % (path, ",".join(missing[:3])))
-    # Orden canonico t1_00..t1_18; sus padres deben caer tambien en 0..18.
+    parents = parse_bones_t1(block)
+    ibs = []
+    for rec in parse_bone_records(block):
+        ex, ey, ez = rec["euler"]
+        cx, sx, cy, sy, cz, sz = (math.cos(ex), math.sin(ex), math.cos(ey),
+                                  math.sin(ey), math.cos(ez), math.sin(ez))
+        Rx = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
+        Ry = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
+        Rz = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
+        m = np.eye(4)
+        m[:3, :3] = Rz @ Ry @ Rx
+        m[:3, 3] = rec["pos"]
+        ibs.append(m @ np.diag([-1.0, 1.0, -1.0, 1.0]))
     out = []
-    for nm in BODY_T1:
-        b = dict(M["bones"][by_name[nm]])
-        if b["parent"] != 0xFFFFFFFF and not (0 <= b["parent"] < BONES_T1):
-            raise PcModelError("hueso %s de la plantilla con padre %d" % (nm, b["parent"]))
-        out.append(b)
+    for i, ib in enumerate(ibs):
+        p = parents[i]
+        root = not 0 <= p < BONES_T1
+        local = np.linalg.inv(ib) if root else ibs[p] @ np.linalg.inv(ib)
+        out.append(dict(parent=0xFFFFFFFF if root else p, name=BODY_T1[i],
+                        t=[float(x) for x in local[:3, 3]], r=_quat_xyzw(local[:3, :3]),
+                        s=[1.0, 1.0, 1.0], inv_bind=[float(x) for x in ib.T.flatten()]))
     return out
 
 
@@ -385,8 +280,8 @@ def parse_pc_body(block):
             js, ws = normalize_weights(pairs)
             if not all(math.isfinite(q) for q in (x, y, z, nx, ny, nz, u, v)):
                 raise PcModelError("parte PC %d vertice %d: valor no finito" % (i, k))
-            # P6M: posicion (x,y,-z); normal (-nx,-ny,nz)/8; UV (u,v).
-            pos = (float(x), float(y), float(-z))
+            # P6M: posicion (-x,y,-z); normal (nx,-ny,nz)/8; UV (u,v).
+            pos = (float(-x), float(y), float(-z))
             ln = math.sqrt(nx * nx + ny * ny + nz * nz)
             if ln < 1e-9:
                 # Sin normal cruda (p. ej. piezas de 1040/1096-1099 y cuerpos
@@ -396,7 +291,7 @@ def parse_pc_body(block):
             else:
                 # El PC guarda la normal como vector float (tipicamente x8); se
                 # normaliza su direccion tras el cambio de ejes.
-                nrm = (float(-nx / ln), float(-ny / ln), float(nz / ln))
+                nrm = (float(nx / ln), float(-ny / ln), float(nz / ln))
             verts.append((pos, nrm, (float(u), float(v)), (255, 255, 255, 255), tuple(js), tuple(ws)))
         parts.append(verts)
 
@@ -407,7 +302,7 @@ def parse_pc_body(block):
     indices = list(struct.unpack_from("<%dH" % nidx, block, index_off + 2))
 
     def emit_tri(out, part_idx, a, b, c):
-        """Anade un triangulo PC no degenerado con winding P6M (invertido).
+        """Anade un triangulo PC no degenerado con winding P6M (el del PC).
         Los triangulos de area exactamente nula (p. ej. las partes placeholder
         colapsadas de 1116/1117/1118, con normales crudas cero) se descartan:
         no tienen area ni normal definible."""
@@ -420,7 +315,7 @@ def parse_pc_body(block):
         nz = e1[0] * e2[1] - e1[1] * e2[0]
         if nx == 0.0 and ny == 0.0 and nz == 0.0:
             return
-        out.append((a, c, b))
+        out.append((a, b, c))
 
     # Flujo de comandos de dibujo.
     draws = []
@@ -491,8 +386,8 @@ def parse_pc_body(block):
                     if len({a, b, c}) != 3:
                         continue
                     tri = (b, a, c) if (i & 1) else (a, b, c)
-                    # Winding P6M: invertido respecto al triangulo PC (misma
-                    # convencion que las secciones PS2).
+                    # (-x,y,-z) es una rotacion: se conserva el winding del PC,
+                    # que asi coincide con el de las secciones PS2.
                     emit_tri(tris, src_part, tri[0], tri[1], tri[2])
             elif op == 8:
                 tris = []
@@ -526,7 +421,7 @@ def parse_pc_body(block):
     if palette is None:
         raise PcModelError("cuerpo PC sin paleta de huesos (comando 0x03)")
     # La paleta 0x03 remapea los indices de hueso crudos de los vertices PC al
-    # orden t1_00..t1_18 de la tabla de huesos/plantilla.
+    # orden t1_00..t1_18 de la tabla de huesos PC.
     for pi, pv in enumerate(parts):
         mapped = []
         for pos, nrm, uv, rgba, js, ws in pv:
@@ -539,7 +434,7 @@ def parse_pc_body(block):
 def fill_zero_normals(parts, draws, zero_verts):
     """Calcula las normales crudas ausentes sumando las areas de los triangulos
     incidentes (cross de sus aristas), normaliza y aplica la convencion P6M
-    (normal interior, opuesta al cross exterior de los triangulos ya invertidos).
+    (normal interior, opuesta al cross exterior de los triangulos).
     El calculo es exacto sobre la malla PC; no se rellena con un vector fijo."""
     if not zero_verts:
         return
@@ -575,7 +470,7 @@ def fill_zero_normals(parts, draws, zero_verts):
         parts[part_i][lv] = (v[0], nrm, v[2], v[3], v[4], v[5])
 
 
-def convert_entry(f, ents, entry, outdir, template_bones, template_parents, verbose=False):
+def convert_entry(f, ents, entry, outdir, verbose=False):
     off, size = ents[entry]
     if size <= 0:
         raise PcModelError("entrada %d vacia" % entry)
@@ -584,19 +479,7 @@ def convert_entry(f, ents, entry, outdir, template_bones, template_parents, verb
     parts_pack = pack_parts(payload)
     block = parts_pack[0]  # LOD 0
     parents, parts, draws, zero_verts = parse_pc_body(block)
-    if parents != template_parents:
-        raise PcModelError("entrada %d: padres PC %s != plantilla %s"
-                           % (entry, parents, template_parents))
-    pc_records = parse_bone_records(block)
-    rec_to_t1 = map_pc_records_to_t1(pc_records, parents, template_bones)
-    # parse_pc_body ya aplico la paleta 0x03: los huesos activos son indices de
-    # registro PC; se traducen al indice t1 de la plantilla (lados invertidos).
-    for pi, pv in enumerate(parts):
-        mapped = []
-        for pos, nrm, uv, rgba, js, ws in pv:
-            js2 = tuple(rec_to_t1[b] if w > 0 else 0 for b, w in zip(js, ws))
-            mapped.append((pos, nrm, uv, rgba, js2, ws))
-        parts[pi] = mapped
+    bones = pc_skeleton(block)
     if zero_verts:
         fill_zero_normals(parts, draws, zero_verts)
 
@@ -627,7 +510,7 @@ def convert_entry(f, ents, entry, outdir, template_bones, template_parents, verb
         raise PcModelError("entrada %d: geometria PC vacia" % entry)
     m = dict(vertices=vertices, indices=indices, sections=sections,
              materials=[P6M.mat_default()], textures=[],
-             bones=template_bones, profile=P6M.PROFILE_FULL,
+             bones=bones, profile=P6M.PROFILE_FULL,
              source="PES6 PC 0_text.afs entrada %d (LOD 0)" % entry)
     out = os.path.join(outdir, "body%04d.p6m" % entry)
     blob = P6M.write_p6m(out, m)
@@ -651,8 +534,6 @@ def main(argv=None):
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("afs", help="0_text.afs de PES 6 PC")
     ap.add_argument("outdir", help="directorio de salida para bodyNNNN.p6m")
-    ap.add_argument("--template", required=True,
-                    help="P6M de cuerpo (PS2 o PC) del que copiar SKEL t1_00..t1_18")
     ap.add_argument("--first", type=int, default=FIRST_DEFAULT,
                     help="primera entrada (por defecto %d)" % FIRST_DEFAULT)
     ap.add_argument("--last", type=int, default=LAST_DEFAULT,
@@ -666,19 +547,14 @@ def main(argv=None):
     entries = a.entry if a.entry is not None else list(range(a.first, a.last + 1))
     if not entries:
         ap.error("lista de entradas vacia")
-    try:
-        bones = template_t1_bones(a.template)
-        template_parents = [b["parent"] for b in bones]
-        os.makedirs(a.outdir, exist_ok=True)
-    except (PcModelError, OSError) as ex:
-        ap.error(str(ex))
+    os.makedirs(a.outdir, exist_ok=True)
     failed = 0
     with open(a.afs, "rb") as f:
         fmt, ents = pes6_afs.read_toc(f)
         if fmt != "AFS":
             raise SystemExit("%s: no es un AFS de PC con cabecera AFS\\0" % a.afs)
-        print("# %s: formato=%s entradas=%d; %d cuerpo(s) -> %s (plantilla %s)" % (
-            a.afs, fmt, len(ents), len(entries), a.outdir, a.template))
+        print("# %s: formato=%s entradas=%d; %d cuerpo(s) -> %s" % (
+            a.afs, fmt, len(ents), len(entries), a.outdir))
         for e in entries:
             if e < 0 or e >= len(ents):
                 msg = "entrada %d fuera de rango (0..%d)" % (e, len(ents) - 1)
@@ -686,7 +562,7 @@ def main(argv=None):
                     print("ERROR: " + msg, file=sys.stderr); failed += 1; continue
                 raise SystemExit(msg)
             try:
-                convert_entry(f, ents, e, a.outdir, bones, template_parents, a.verbose)
+                convert_entry(f, ents, e, a.outdir, a.verbose)
             except Exception as ex:
                 if not a.keep_going:
                     raise

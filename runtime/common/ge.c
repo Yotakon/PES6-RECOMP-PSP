@@ -2039,6 +2039,7 @@ pes6_ge_mesh_fn pes6_ge_mesh_current(void) { return g_mesh; }
 uint32_t pes6_ge_node(void) { return g_mesh_node; }
 int pes6_ge_skinned(void) { return g_mesh_skinned; }
 int pes6_ge_bones(const float **m) { *m = S.bone; return S.bone_n; }
+uint32_t pes6_ge_list_addr(void) { return g_dl_sp && *g_dl_sp > 0 ? g_dl_stack[0][0] - 4 : g_dl_pc; }
 static uint32_t g_node;                     /* node of the model being drawn (PES6_BONE_LOG) */
 static void set_node_job(uint64_t node, uint64_t unused) { (void)unused; g_node = (uint32_t)node; }
 void pes6_ge_set_node(uint32_t node) { pes6_ge_post(set_node_job, node, 0); }

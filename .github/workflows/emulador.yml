@@ -104,9 +104,11 @@ jobs:
           # Solo UV de PC (docs/84): los 149 cuerpos P6M PC y kits.p6pak son assets de la release
           # pc-data de este repo; no se generan desde el 0_text.afs PS2.
           GH_TOKEN="${{ github.token }}" gh release download pc-data --pattern kits.p6pak --dir fork/data -R "$GITHUB_REPOSITORY" --clobber
-          GH_TOKEN="${{ github.token }}" gh release download pc-data --pattern bodies.tar.gz --dir /tmp/pcdata -R "$GITHUB_REPOSITORY" --clobber
           rm -rf fork/data/bodies && mkdir -p fork/data/bodies
-          tar -xzf /tmp/pcdata/bodies.tar.gz -C fork/data/bodies
+          # Rama de prueba: cuerpos generados con el conversor de la rama desde el 0_text.afs de PC.
+          gh release download PC --pattern 0_text.afs --dir /tmp/pcdata -R Yotakon/PES-PSP --clobber
+          python3 -m pip install --quiet --break-system-packages numpy
+          python3 fork/tools/ps2/bodies_p6m_pc.py /tmp/pcdata/0_text.afs fork/data/bodies
           python3 fork/tools/kits_pc_pack.py inspect fork/data/kits.p6pak | head -4
           test "$(ls fork/data/bodies/body*.p6m | wc -l)" = 149
           ls -l fork/data/kits.p6pak

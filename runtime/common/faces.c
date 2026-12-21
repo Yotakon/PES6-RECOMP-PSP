@@ -770,7 +770,6 @@ static void faces_model_render(void) {
     g_morph_player = current;
     g_morph_edit = edit;
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
-    pes6_p6mbody_capture();
 }
 
 /* The GE asks per primitive: the face texels of the player being drawn become his .mesh (a P6M1

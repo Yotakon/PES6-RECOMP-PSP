@@ -35,8 +35,15 @@ ejecución es el contenedor P6M v1.
 
 ## Pose desde el rig vivo (sin ANIM embebido)
 
-- La tabla 1 (`t1_00..t1_18`) sale directamente de `*(0x089AFF10)` (19 matrices 4x4),
-  capturada tras cada `model_render` como antes.
+- La tabla 1 (`t1_00..t1_18`) sale de `*(0x089AFF10)` (19 matrices 4x4), leida en el gancho
+  `body_chunk_draw` (`0x08817034`), cuando el juego escribe cada trozo en su lista grafica.
+- **Enlace exacto lista -> pose**: el gancho anota que direcciones de la lista escribio ese
+  trozo (cursor de libgu `*(*(0x08AA2EA4)+8)`, antes y despues), con que rig y que estado de
+  visibilidad. Al ejecutar la primitiva, `pes6_ge_list_addr()` da la orden en curso y se toma
+  esa pose. No se comparan matrices: antes se buscaba entre las poses guardadas una con *un*
+  hueso parecido, y en repeticion (lenta o en pausa) podia elegir otro cuadro. Sin tramo, se
+  dibuja el cuerpo del juego. El log de 10 s cuenta las matrices de la GE que no estan en el
+  rig elegido (solo diagnostico).
 - Los huesos `t2_NN` del `SKEL` P6M guardan el local de tabla 2; se compone
   `M_vivo(t2) = M_vivo(padre) * local(t2)` y se divide la traslación local entre 2048
   (igual que la ruta VIF anterior).

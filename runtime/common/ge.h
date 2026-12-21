@@ -191,6 +191,8 @@ void pes6_ge_set_node(uint32_t node);
 uint32_t pes6_ge_node(void);
 /* El bloque de huesos (4x3, 12 floats) que el juego subio para la primitiva actual, y cuantos. */
 int pes6_ge_bones(const float **m);
+/* La orden de la lista principal que se esta ejecutando (si hay CALLs, el CALL que las inicio). */
+uint32_t pes6_ge_list_addr(void);
 /* La primitiva que se esta dibujando lleva huesos (cuerpo animado) y cuantos. */
 int pes6_ge_skinned(void);
 pes6_ge_mesh_fn pes6_ge_mesh_current(void);
