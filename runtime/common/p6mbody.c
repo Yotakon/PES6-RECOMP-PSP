@@ -16,7 +16,7 @@
 #include "p6m.h"
 #include "pes6_addrs.h"
 #include "pes6_game.h"
-#include "ps2vis.h"
+#include "pcvis.h"
 
 #include <dirent.h>
 #include <math.h>
@@ -524,7 +524,7 @@ const pes6_ge_mesh *pes6_p6mbody_mesh(pes6_p6mbody *b, int node, uint64_t cat_bi
 const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t cat_bits,
                                           const uint8_t *state_vis, const float *t1, uint32_t rig_hash) {
     if (!b || !t1) return NULL;
-    if (state_vis) cat_bits = pes6_ps2vis_live(cat_bits, state_vis);
+    if (state_vis) cat_bits = pes6_pcvis_live(cat_bits, state_vis);
     body_var *var = get_variant(b, node, cat_bits);
     if (!var) return NULL;
     if (!pose_from_rig(b, t1, rig_hash)) return NULL;
@@ -534,7 +534,7 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t ca
 
 const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t cat_bits,
                                            const uint8_t *state_vis, int anim, float time) {
-    return pes6_p6mbody_mesh(b, node, pes6_ps2vis_live(cat_bits, state_vis), anim, time);
+    return pes6_p6mbody_mesh(b, node, pes6_pcvis_live(cat_bits, state_vis), anim, time);
 }
 
 /* ----runtime: identificacion del cuerpo PSP, poses y sustitucion en el GE ---- */
@@ -824,14 +824,6 @@ static void chunk_hook(void) {
     pthread_mutex_unlock(&g_mu);
 }
 
-/* Tacos (categorias 49-52), como PES6.exe 0096639E: categoria = tabla 00D44F1C[tipo], con el tipo
- * del botin del jugador, o[0x3E] (008B65F0). La PSP tiene la misma tabla de botines (08848FF0). */
-static uint64_t stud_bit(const uint8_t *o) {
-    static const uint8_t cat[17] = { 49, 49, 49, 50, 50, 50, 52, 52, 52, 52, 51, 51, 51, 51, 51, 51, 51 };
-    const uint8_t type = psp_read8(PES6_BOOT_PROPS + 8u * o[0x3E]);
-    return type < sizeof cat ? 1ull << cat[type] : 0;
-}
-
 static void parts_hook(void) {
     const uint32_t obj = psp_cpu.r[4];
     psp_orig_player_parts();
@@ -841,7 +833,7 @@ static void parts_hook(void) {
     const int n = (int8_t)psp_read8(set + 4);
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
-    const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS | stud_bit(o);
+    const uint64_t bits = pes6_pcvis(o, p, psp_read8(PES6_BOOT_PROPS + 8u * o[0x3E])) | BARE_HAND_CATS;
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
@@ -990,7 +982,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         const uint8_t *st = (const uint8_t *)psp_mem_ptr(state, 8);
         const uint32_t arr = st ? psp_read32(state + 4) : 0;
         const uint8_t *vis = arr ? (const uint8_t *)psp_mem_ptr(arr, 30) : NULL;
-        if (vis) bits = pes6_ps2vis_live(bits, vis);
+        if (vis) bits = pes6_pcvis_live(bits, vis);
         /* guante de portero (categoria 1 en la lista del juego): sin manos desnudas ni anillo debajo */
         if (vis && vis[1]) bits = (bits & ~BARE_HAND_CATS) | (1ull << 1);
     }

@@ -1,13 +1,14 @@
-/* PES6PORT — qué piezas del cuerpo de PS2 ve cada jugador (ver ps2vis.h). Transcripción de la
- * función 0x002D0E20 de SLES_543.62, solo el nivel 0 (el cuerpo detallado). */
-#include "ps2vis.h"
+/* PES6PORT — qué piezas del cuerpo ve cada jugador (ver pcvis.h). Transcripción de la función
+ * 00965EA0 de PES6.exe, solo el nivel 0 (el cuerpo detallado). */
+#include "pcvis.h"
 
-/* La máscara de PS2 lleva el nivel 0 en el bit 0: sin él la llamada OCULTA la pieza en ese nivel. */
+/* La máscara del juego lleva el nivel 0 en el bit 0: sin él la llamada OCULTA la pieza en ese nivel. */
 #define SHOW(c) (v |= 1ull << (c))
 #define HIDE(c) (v &= ~(1ull << (c)))
 
-uint64_t pes6_ps2vis(const uint8_t *o, const uint8_t *p) {
-    /* La función termina activando la categoría de las botas (49-52, tabla 0x3B1170): fuera de aquí. */
+uint64_t pes6_pcvis(const uint8_t *o, const uint8_t *p, uint8_t boot_type) {
+    /* Tacos: tabla 00D44F1C de PES6.exe, por tipo de botín. */
+    static const uint8_t studs[17] = { 49, 49, 49, 50, 50, 50, 52, 52, 52, 52, 51, 51, 51, 51, 51, 51, 51 };
     const uint32_t role = (uint32_t)o[0xC] | (uint32_t)o[0xD] << 8 | (uint32_t)o[0xE] << 16 | (uint32_t)o[0xF] << 24;
     uint64_t v = 0;
     SHOW(0);
@@ -64,13 +65,14 @@ uint64_t pes6_ps2vis(const uint8_t *o, const uint8_t *p) {
     }
     if (p[0xD] & 1) SHOW(0x2B);
     if (p[0xD] & 2) SHOW(0x2C);
+    if (boot_type < sizeof studs) SHOW(studs[boot_type]);
     return v;
 }
 
-uint64_t pes6_ps2vis_live(uint64_t bits, const uint8_t *state_vis) {
+uint64_t pes6_pcvis_live(uint64_t bits, const uint8_t *state_vis) {
     if (!state_vis) return bits;
     static const uint8_t cats[] = { 0x0B, 0x0F, 0x13, 0x14, 0x1A, 0x1D };
-    uint64_t out = bits & ~PES6_PS2VIS_SHIRT_MASK;
+    uint64_t out = bits & ~PES6_PCVIS_SHIRT_MASK;
     for (unsigned i = 0; i < sizeof cats / sizeof cats[0]; i++)
         if (state_vis[cats[i]]) out |= 1ull << cats[i];
     return out;

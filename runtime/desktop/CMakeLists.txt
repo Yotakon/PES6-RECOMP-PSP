@@ -72,7 +72,7 @@ add_executable(pes6
     ../common/at3.c
     ../common/audio.c
     ../common/dbgmem.c
-    ../common/ps2vis.c
+    ../common/pcvis.c
     ../common/mesh.c
     ../common/commentary.c
     ../common/widescreen.c
