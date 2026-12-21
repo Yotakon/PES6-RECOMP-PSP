@@ -982,6 +982,8 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         const uint32_t arr = st ? psp_read32(state + 4) : 0;
         const uint8_t *vis = arr ? (const uint8_t *)psp_mem_ptr(arr, 30) : NULL;
         if (vis) bits = pes6_ps2vis_live(bits, vis);
+        /* guante de portero (categoria 1 en la lista del juego): sin manos desnudas ni anillo debajo */
+        if (vis && vis[1]) bits = (bits & ~BARE_HAND_CATS) | (1ull << 1);
     }
     pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
