@@ -49,7 +49,16 @@ typedef struct {
     uint32_t nv, nt, capv, capt;
     uint64_t uid;
     pes6_ge_batch gb[BODY_BATCHES];   /* batches con matrices de hueso de la ultima pose */
+    uint32_t *src;               /* vertice P6M de cada vertice de la variante */
+    float *formas;               /* copia deformada de v (manos), se rehace en cada dibujo */
+    int con_formas;
 } body_var;
+
+/* Manos PES 2021: cuatro piezas (mano y guante de cada lado) con 9 formas, las de la entrada
+ * 5451. Lado 0 = hueso t1_17, lado 1 = t1_18. */
+#define FORMAS 9
+#define PIEZAS 4
+static const char *const PIEZA[PIEZAS] = { "hand_r", "hand_l", "glove_r", "glove_l" };
 
 struct pes6_p6mbody {
     p6m_model M;
@@ -65,9 +74,14 @@ struct pes6_p6mbody {
     float *rig_src;              /* ultima T1 viva copiada (19*16) */
     uint32_t rig_hash;
     int rig_valid;
+    int32_t *forma_de;           /* por vertice P6M: pieza<<24 | indice en sus morphs, o -1 */
+    const p6m_morph_chan *forma[PIEZAS][FORMAS];
 };
 
 static _Atomic uint64_t g_body_uid = 1;
+static const float (*g_pesos)[FORMAS];   /* pesos del jugador que se esta dibujando (hilo del GE) */
+static int setup_formas(pes6_p6mbody *b, char *err, size_t errlen);
+static void pesos_de(uint32_t state, float out[2][FORMAS]);
 
 static int grow_var(body_var *b, uint32_t nv, uint32_t nt) {
     if (nv > b->capv) {
@@ -75,8 +89,12 @@ static int grow_var(body_var *b, uint32_t nv, uint32_t nt) {
         while (c < nv) c *= 2;
         float *v = realloc(b->v, (size_t)c * 8 * sizeof(float));
         uint8_t *w = realloc(b->wt, (size_t)c * 8);
-        if (!v || !w) { if (v) b->v = v; if (w) b->wt = w; return 0; }
-        b->v = v; b->wt = w; b->capv = c;
+        uint32_t *src = realloc(b->src, (size_t)c * sizeof *src);
+        if (v) b->v = v;
+        if (w) b->wt = w;
+        if (src) b->src = src;
+        if (!v || !w || !src) return 0;
+        b->capv = c;
     }
     if (nt > b->capt) {
         uint32_t c = b->capt ? b->capt : 256;
@@ -111,6 +129,7 @@ static uint64_t pack_bits(const p6m_model *m, uint32_t a, uint32_t b, uint32_t c
 static int add_vertex(body_var *b, const body_tramo *tr, const p6m_model *m, uint32_t vi) {
     if (!grow_var(b, b->nv + 1, b->nt)) return -1;
     const uint32_t v = b->nv++;
+    b->src[v] = vi;
     float *o = b->v + (size_t)v * 8;
     o[0] = m->pos[3 * (size_t)vi];
     o[1] = m->pos[3 * (size_t)vi + 1];
@@ -248,6 +267,14 @@ static int build_variant(pes6_p6mbody *b, body_var *var, int node, uint64_t cat_
     var->mesh.uid = var->uid;
     var->mesh.scale = 1.0f;
     var->mesh.game_uv = 1;
+    var->con_formas = 0;
+    for (uint32_t i = 0; b->forma_de && i < var->nv && !var->con_formas; i++)
+        var->con_formas = b->forma_de[var->src[i]] >= 0;
+    if (var->con_formas) {
+        var->formas = malloc((size_t)var->nv * 8 * sizeof(float));
+        if (!var->formas) return 0;
+        var->mesh.uid = 0;           /* los vertices cambian: nada de buffers fijos */
+    }
     /* textura propia: solo si todas las secciones dibujadas usan la misma (botines); si no,
      * se queda la del juego */
     int tex = -2;
@@ -358,6 +385,72 @@ static int pose_eval(const pes6_p6mbody *b, int anim, float time, float *skin) {
     return 1;
 }
 
+/* Huesos giro_<antebrazo>_<porcentaje>: llevan esa parte de la torsion de la mano sobre el eje
+ * codo -> muneca, para que la piel no se estrangule en la muneca. bone_local guarda el eje (en
+ * el espacio del antebrazo) y la fraccion. */
+static int giro_setup(pes6_p6mbody *b, uint32_t i) {
+    const p6m_model *m = &b->M;
+    int fore = -1, pct = 0, hand = -1;
+    if (sscanf(m->bones[i].name, "giro_%d_%d", &fore, &pct) != 2 || (fore != 14 && fore != 15))
+        return 0;
+    int ante = -1;
+    for (uint32_t k = 0; k < m->nbones; k++) {
+        int t = -1;
+        if (sscanf(m->bones[k].name, "t1_%d", &t) != 1) continue;
+        if (t == fore) ante = (int)k;
+        if (t == fore + 3) hand = (int)k;
+    }
+    if (ante < 0 || hand < 0) return 0;
+    const float *ih = m->bones[hand].inv_bind, *ia = m->bones[ante].inv_bind;
+    float w[3], e[3], n = 0;
+    for (int k = 0; k < 3; k++)
+        w[k] = -(ih[4 * k] * ih[12] + ih[4 * k + 1] * ih[13] + ih[4 * k + 2] * ih[14]);
+    for (int k = 0; k < 3; k++) {
+        e[k] = ia[k] * w[0] + ia[4 + k] * w[1] + ia[8 + k] * w[2] + ia[12 + k];
+        n += e[k] * e[k];
+    }
+    if (n <= 0) return 0;
+    for (int k = 0; k < 3; k++) b->bone_local[i][k] = e[k] / sqrtf(n);
+    b->bone_local[i][3] = (float)pct / 100.0f;
+    b->bone_t1[i] = fore;
+    return 1;
+}
+
+/* out = antebrazo * giro(eje, fraccion * torsion de la mano respecto del antebrazo) */
+static void giro_pose(float out[16], const float *F, const float *H, const float eje[4]) {
+    float R[3][3];                  /* rotacion local de la mano: F^T H sin escala */
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) {
+            const float *f = F + 4 * r, *h = H + 4 * c;
+            const float nf = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+            const float nh = sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]);
+            R[r][c] = (f[0] * h[0] + f[1] * h[1] + f[2] * h[2]) / (nf * nh);
+        }
+    float q[4];                     /* x y z w */
+    const float tr = R[0][0] + R[1][1] + R[2][2];
+    if (tr > 0) {
+        const float s = 2 * sqrtf(1 + tr);
+        q[3] = s / 4; q[0] = (R[2][1] - R[1][2]) / s;
+        q[1] = (R[0][2] - R[2][0]) / s; q[2] = (R[1][0] - R[0][1]) / s;
+    } else {
+        const int i = R[0][0] > R[1][1] && R[0][0] > R[2][2] ? 0 : R[1][1] > R[2][2] ? 1 : 2;
+        const int j = (i + 1) % 3, k = (i + 2) % 3;
+        const float s = 2 * sqrtf(1 + R[i][i] - R[j][j] - R[k][k]);
+        q[i] = s / 4; q[j] = (R[j][i] + R[i][j]) / s;
+        q[k] = (R[k][i] + R[i][k]) / s; q[3] = (R[k][j] - R[j][k]) / s;
+    }
+    if (q[3] < 0) for (int k = 0; k < 4; k++) q[k] = -q[k];
+    const float a = 2 * atan2f(q[0] * eje[0] + q[1] * eje[1] + q[2] * eje[2], q[3]) * eje[3];
+    const float c = cosf(a), s = sinf(a), x = eje[0], y = eje[1], z = eje[2], t = 1 - c;
+    const float G[3][3] = {{t * x * x + c, t * x * y - s * z, t * x * z + s * y},
+                           {t * x * y + s * z, t * y * y + c, t * y * z - s * x},
+                           {t * x * z - s * y, t * y * z + s * x, t * z * z + c}};
+    memcpy(out, F, 16 * sizeof(float));
+    for (int col = 0; col < 3; col++)
+        for (int r = 0; r < 3; r++)
+            out[4 * col + r] = F[r] * G[0][col] + F[4 + r] * G[1][col] + F[8 + r] * G[2][col];
+}
+
 /* Prepara el mapa hueso P6M -> rig vivo (t1_NN) / local de tabla 2 (t2_NN). */
 static int setup_rig_map(pes6_p6mbody *b, char *err, size_t errlen) {
     const p6m_model *m = &b->M;
@@ -390,6 +483,8 @@ static int setup_rig_map(pes6_p6mbody *b, char *err, size_t errlen) {
             /* local de tabla 2 en el espacio del rig vivo: traslacion /2048 */
             l[12] /= 2048.0f; l[13] /= 2048.0f; l[14] /= 2048.0f;
             memcpy(b->bone_local[i], l, sizeof l);
+        } else if (giro_setup(b, i)) {
+            b->bone_kind[i] = 3;
         } else {
             if (err) snprintf(err, errlen, "hueso P6M sin nombre t1_NN/t2_NN: %s", m->bones[i].name);
             return -1;
@@ -443,6 +538,13 @@ static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash) {
         memcpy(b->live + 16 * (size_t)i, t1 + 16 * (size_t)b->bone_t1[i], 16 * sizeof(float));
         b->done[i] = 1;
     }
+    for (uint32_t i = 0; i < nb; i++) {
+        if (b->bone_kind[i] != 3) continue;
+        const int fore = b->bone_t1[i];
+        giro_pose(b->live + 16 * (size_t)i, t1 + 16 * (size_t)fore, t1 + 16 * (size_t)(fore + 3),
+                  b->bone_local[i]);
+        b->done[i] = 1;
+    }
     uint32_t left = 0;
     for (uint32_t i = 0; i < nb; i++) if (!b->done[i]) left++;
     for (uint32_t pass = 0; pass < nb && left; pass++) {
@@ -481,7 +583,10 @@ int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t er
         if (err) snprintf(err, errlen, "P6M sin geometria");
         return -1;
     }
-    if (setup_rig_map(b, err, errlen) != 0) { pes6_p6mbody_free(b); return -1; }
+    if (setup_rig_map(b, err, errlen) != 0 || setup_formas(b, err, errlen) != 0) {
+        pes6_p6mbody_free(b);
+        return -1;
+    }
     b->pose = malloc((size_t)b->M.nbones * 16 * sizeof(float));
     if (!b->pose) {
         if (err) snprintf(err, errlen, "sin memoria");
@@ -497,8 +602,9 @@ void pes6_p6mbody_free(pes6_p6mbody *b) {
     if (!b) return;
     for (int i = 0; i < b->nvars; i++) {
         free(b->vars[i].v); free(b->vars[i].wt); free(b->vars[i].idx);
+        free(b->vars[i].src); free(b->vars[i].formas);
     }
-    free(b->vars); free(b->pose);
+    free(b->vars); free(b->pose); free(b->forma_de);
     free(b->live); free(b->done); free(b->bone_kind); free(b->bone_t1);
     free(b->bone_local); free(b->rig_src);
     p6m_model_free(&b->M);
@@ -552,11 +658,65 @@ static body_var *get_variant(pes6_p6mbody *b, int node, uint64_t cat_bits) {
     body_var *var = &b->vars[b->nvars];
     memset(var, 0, sizeof *var);
     if (!build_variant(b, var, node, cat_bits)) {
-        free(var->v); free(var->wt); free(var->idx);
+        free(var->v); free(var->wt); free(var->idx); free(var->src); free(var->formas);
         return NULL;
     }
     b->nvars++;
     return var;
+}
+
+/* Cada forma es la pose 0 mas su delta: v = pose0 + suma(peso[k] * (pose[k] - pose0)), que
+ * para pesos que suman 1 es la mezcla suma(peso[k] * pose[k]). La normal guardada va negada. */
+static void aplicar_formas(const pes6_p6mbody *b, body_var *var, const float w[2][FORMAS]) {
+    memcpy(var->formas, var->v, (size_t)var->nv * 8 * sizeof(float));
+    for (uint32_t i = 0; w && i < var->nv; i++) {
+        const int32_t f = b->forma_de[var->src[i]];
+        if (f < 0) continue;
+        const int pieza = f >> 24;
+        const uint32_t j = (uint32_t)f & 0xFFFFFFu;
+        float *o = var->formas + (size_t)i * 8;
+        for (int k = 1; k < FORMAS; k++) {
+            const float a = w[pieza & 1][k];
+            const p6m_morph_chan *c = b->forma[pieza][k];
+            if (a == 0.0f) continue;
+            for (int x = 0; x < 3; x++) {
+                o[x] += a * c->dv[3 * (size_t)j + (size_t)x];
+                if (c->dnv) o[5 + x] -= a * c->dnv[3 * (size_t)j + (size_t)x];
+            }
+        }
+    }
+    var->mesh.v = var->formas;
+}
+
+/* Lee los canales <pieza>_<forma> del P6M. Las 9 formas de una pieza comparten vertices. */
+static int setup_formas(pes6_p6mbody *b, char *err, size_t errlen) {
+    int hay = 0;
+    for (uint32_t i = 0; i < b->M.nmorph; i++) {
+        const p6m_morph_chan *c = &b->M.morph[i];
+        for (int p = 0; p < PIEZAS; p++) {
+            const size_t n = strlen(PIEZA[p]);
+            if (strncmp(c->name, PIEZA[p], n) || c->name[n] != '_') continue;
+            const int k = c->name[n + 1] - '0';
+            if (k >= 0 && k < FORMAS && !c->name[n + 2] && c->vidx && c->dv) { b->forma[p][k] = c; hay = 1; }
+        }
+    }
+    if (!hay) return 0;
+    b->forma_de = malloc((size_t)b->M.nv * sizeof *b->forma_de);
+    if (!b->forma_de) { if (err) snprintf(err, errlen, "sin memoria"); return -1; }
+    memset(b->forma_de, 0xFF, (size_t)b->M.nv * sizeof *b->forma_de);
+    for (int p = 0; p < PIEZAS; p++) {
+        const p6m_morph_chan *c0 = b->forma[p][0];
+        for (int k = 0; k < FORMAS; k++) {
+            const p6m_morph_chan *c = b->forma[p][k];
+            if (!c != !c0 || (c && (c->count != c0->count || memcmp(c->vidx, c0->vidx, (size_t)c->count * 4)))) {
+                if (err) snprintf(err, errlen, "formas de %s incompletas", PIEZA[p]);
+                return -1;
+            }
+        }
+        for (uint32_t j = 0; c0 && j < c0->count; j++)
+            if (c0->vidx[j] < b->M.nv) b->forma_de[c0->vidx[j]] = (int32_t)(((uint32_t)p << 24) | j);
+    }
+    return 0;
 }
 
 const pes6_ge_mesh *pes6_p6mbody_mesh(pes6_p6mbody *b, int node, uint64_t cat_bits,
@@ -565,6 +725,7 @@ const pes6_ge_mesh *pes6_p6mbody_mesh(pes6_p6mbody *b, int node, uint64_t cat_bi
     if (!var) return NULL;
     if (anim < 0 || (uint32_t)anim >= b->M.nanims) anim = -1;
     pose_eval(b, anim, time, b->pose);
+    if (var->con_formas) aplicar_formas(b, var, NULL);
     fill_batch_bones(var, b, b->pose);
     return &var->mesh;
 }
@@ -576,6 +737,7 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t ca
     body_var *var = get_variant(b, node, cat_bits);
     if (!var) return NULL;
     if (!pose_from_rig(b, t1, rig_hash)) return NULL;
+    if (var->con_formas) aplicar_formas(b, var, g_pesos);
     fill_batch_bones(var, b, b->pose);
     return &var->mesh;
 }
@@ -619,6 +781,9 @@ void psp_func_08827324(void);                  /* (objeto, categoria, mascara): 
 /* Cuerpos "[manos-juego]": se encienden las manos y guantes deformables (animados) de la PSP,
  * que el juego trae apagados (docs/48), y no se dibujan las manos ni el guante del P6M. */
 static int g_game_hands;
+static int g_form_hands;
+static struct { uint32_t state; float w[2][FORMAS]; } g_hand[STATES];
+static unsigned g_nhand;
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
@@ -1085,7 +1250,10 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     /* vis ya se aplico arriba; se pasa NULL para no recalcular la camisa sobre bits ya filtrados */
+    float pesos[2][FORMAS];
+    if (g_form_hands) { pesos_de(cbits_state, pesos); g_pesos = (const float (*)[FORMAS])pesos; }
     const pes6_ge_mesh *out = pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h);
+    g_pesos = NULL;
     if (!out || !out->nt) return 0;
     clock_gettime(CLOCK_MONOTONIC, &t1);
     spent += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
@@ -1131,6 +1299,52 @@ static void hand_select_hook(void) {
     psp_cpu.r[4] = save[0]; psp_cpu.r[5] = save[1]; psp_cpu.r[6] = save[2]; psp_cpu.r[31] = save[3];
 }
 
+/* hand_select (088485D4) corre tras copiar el juego los 9 pesos de cada mano (08812E88):
+ * regs+0x24 -> mano del hueso t1_17 (categorias 41-45), regs+0x40 -> la de t1_18 (46-50). */
+static void forms_hand_hook(void) {
+    const uint32_t ent = psp_cpu.r[4];
+    psp_orig_hand_select();
+    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
+    if (!regs) return;
+    float w[2][FORMAS];
+    for (int l = 0; l < 2; l++) {
+        const uint32_t r = psp_read32(regs + (l ? 0x40u : 0x24u)), a = r ? psp_read32(r + 24) : 0;
+        const float *src = a ? (const float *)psp_mem_ptr(a, sizeof w[l]) : NULL;
+        if (!src) return;
+        memcpy(w[l], src, sizeof w[l]);
+    }
+    const int n = (int8_t)psp_read8(obj + 4);
+    const uint32_t pairs = psp_read32(obj + 0x14);
+    if (n <= 0 || n > 8 || !pairs) return;
+    static unsigned told;
+    if (told < 40) {
+        float sum[2] = { 0.0f, 0.0f };
+        for (int l = 0; l < 2; l++) for (int k = 0; k < FORMAS; k++) sum[l] += w[l][k];
+        if (sum[0] != 0.0f || sum[1] != 0.0f) {
+            told++;
+            fprintf(stderr, "[p6mbody] pesos de mano: suma %.3f / %.3f\n", sum[0], sum[1]);
+        }
+    }
+    pthread_mutex_lock(&g_mu);
+    for (int i = 0; i < n; i++) {
+        const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
+        unsigned k = 0;
+        while (k < g_nhand && k < STATES && g_hand[k].state != state) k++;
+        if (k == g_nhand || k == STATES) k = g_nhand++ % STATES;
+        g_hand[k].state = state;
+        memcpy(g_hand[k].w, w, sizeof w);
+    }
+    pthread_mutex_unlock(&g_mu);
+}
+
+static void pesos_de(uint32_t state, float out[2][FORMAS]) {
+    memset(out, 0, 2 * FORMAS * sizeof(float));
+    pthread_mutex_lock(&g_mu);
+    for (unsigned k = 0; k < g_nhand && k < STATES; k++)
+        if (g_hand[k].state == state) { memcpy(out, g_hand[k].w, sizeof g_hand[k].w); break; }
+    pthread_mutex_unlock(&g_mu);
+}
+
 void pes6_p6mbody_init(const char *root) {
     memset(g_slot, 0, sizeof g_slot);
     g_body_assets = 0;
@@ -1167,12 +1381,16 @@ void pes6_p6mbody_init(const char *root) {
         if (!g_slot[m].path[0]) continue;
         const pes6_p6mbody *b = body_get(m);
         g_game_hands = b && strstr(b->M.source, "[manos-juego]") != NULL;
+        g_form_hands = b && b->forma_de != NULL;
         break;
     }
     if (g_game_hands) {
         psp_hook_player_state_near = state_near_hook;
         psp_hook_hand_select = hand_select_hook;
         fprintf(stderr, "[p6mbody] manos deformables del juego encendidas\n");
+    } else if (g_form_hands) {
+        psp_hook_hand_select = forms_hand_hook;
+        fprintf(stderr, "[p6mbody] manos PES 2021 de 9 formas\n");
     }
     fprintf(stderr, "[p6mbody] %d cuerpo(s) P6M nativo(s) en %s; pose del rig vivo\n", g_body_assets, dir);
 }

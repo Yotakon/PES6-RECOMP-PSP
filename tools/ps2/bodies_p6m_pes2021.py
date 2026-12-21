@@ -210,6 +210,8 @@ ACCESSORY_SLOTS = {
     # Tobillera: ficha +0x68 bit 6 -> o[0x20A] -> cat 22 (21 = sin venda).
     "taping.fmdl": (0x68, 22),
     # Guantes: el juego los dibuja en el nodo 0x7b, cat 1 (frio y portero).
+    "glove_r.fmdl": (0x7b, 1),   # guante de portero dt33 glove/g*
+    "glove_l.fmdl": (0x7b, 1),
     "glove_pl_short_r.fmdl": (0x7b, 1),
     "glove_pl_short_l.fmdl": (0x7b, 1),
     "glove_pl_long_r.fmdl": (0x7b, 1),
@@ -368,6 +370,49 @@ def psp_bones(iso):
                         t=tuple(float(x) for x in L[:3, 3]), r=_quat(L[:3, :3]), s=(1.0, 1.0, 1.0),
                         inv_bind=tuple(float(x) for x in np.linalg.inv(G[i]).T.flatten())))
     return out, G
+
+
+def giro_antebrazo(verts, bones):
+    """Reparte la torsion de la muneca a lo largo del antebrazo con dos huesos por lado
+    (giro_<t1>_<porcentaje>, al 50 % y 100 % del giro de la mano; ver p6mbody.c). El reparto
+    lineal codo -> muneca es del port: el FMDL no trae la regla de sus huesos auxiliares."""
+    IB = [np.array(b["inv_bind"], np.float64).reshape(4, 4).T for b in bones]
+    verts = list(verts)
+    for fore, hand in ((14, 17), (15, 18)):
+        mano = np.linalg.inv(IB[hand])[:, 3]
+        eje = (IB[fore] @ mano)[:3]
+        largo = np.linalg.norm(eje)
+        eje = eje / largo
+        base = len(bones)
+        for pct in (50, 100):
+            bones.append(dict(name="giro_%d_%d" % (fore, pct), parent=fore, t=(0.0, 0.0, 0.0),
+                              r=(0.0, 0.0, 0.0, 1.0), s=(1.0, 1.0, 1.0),
+                              inv_bind=bones[fore]["inv_bind"]))
+        for i, v in enumerate(verts):
+            joints, weights = list(v[4]), [float(x) for x in v[5]]
+            if not any(j == fore and w > 0 for j, w in zip(joints, weights)):
+                continue
+            x = float((IB[fore] @ np.array([*v[0], 1.0]))[:3] @ eje) / largo
+            x = min(max(x, 0.0), 1.0)
+            reparto = (((fore, 1 - 2 * x), (base, 2 * x)) if x <= 0.5
+                       else ((base, 2 - 2 * x), (base + 1, 2 * x - 1)))
+            acc = {}
+            for j, w in zip(joints, weights):
+                if w <= 0:
+                    continue
+                for j2, f in (reparto if j == fore else ((j, 1.0),)):
+                    if f > 0:
+                        acc[j2] = acc.get(j2, 0.0) + w * f
+            top = sorted(acc.items(), key=lambda e: -e[1])[:4]
+            total, orig = sum(w for _, w in top), sum(weights)
+            ws = [w * orig / total for _, w in top]
+            if all(isinstance(w, int) for w in v[5]):
+                ws = [int(round(w)) for w in ws]
+                ws[0] += int(orig) - sum(ws)
+            pad = 4 - len(top)
+            verts[i] = (*v[:4], type(v[4])([j for j, _ in top] + [0] * pad),
+                        type(v[5])(ws + [0] * pad), *v[6:])
+    return verts
 
 
 def bone_t1(nm):
@@ -585,6 +630,54 @@ def apply_bone_nrm(Tj, N_ref):
     return out
 
 
+
+
+def reposo_original(T, Pref, Nref, huesos, pesos, Pout, Nout):
+    """Malla de enlace (pose T) tal que, con los brazos en el angulo de la malla
+    original, el hombro y la manga salgan con la forma original: se resuelve
+    v = (suma w_j G_j)^-1 * objetivo por vertice, con los mismos 4 pesos que usa
+    el juego. G_j es el giro del brazo T -> A alrededor de los pivotes PSP."""
+    G = [np.eye(4) for _ in range(19)]
+    for cadena in ((9, 14, 17), (10, 15, 18)):
+        padre = np.eye(4)
+        for j in cadena:
+            R, p = T[j]["R"].T, T[j]["p"]
+            q = padre[:3, :3] @ p + padre[:3, 3]     # articulacion ya posada
+            G[j] = np.eye(4)
+            G[j][:3, :3], G[j][:3, 3] = R, q - R @ p
+            padre = G[j]
+    G = np.array(G)
+    brazo = np.isin(huesos, (9, 10, 14, 15, 17, 18)) & (pesos > 0)
+    mov = brazo.any(1)
+    if not mov.any():
+        return Pout, Nout
+    obj = np.zeros((len(Pref), 3))
+    nobj = np.zeros((len(Pref), 3))
+    for j in range(19):
+        w = np.where(huesos == j, pesos, 0.0).sum(1)
+        if not np.any(w > 0):
+            continue
+        # tronco y brazo superior: la malla original
+        Tj = T[0] if j in (9, 10) else T[j]
+        x = apply_bone(Tj, Pref)
+        n = apply_bone_nrm(Tj, Nref)
+        if j in (14, 15, 17, 18):
+            x = x @ G[j][:3, :3].T + G[j][:3, 3]
+            n = n @ G[j][:3, :3].T
+        obj += x * w[:, None]
+        nobj += n * w[:, None]
+    M = np.einsum("vk,vkab->vab", pesos, G[huesos])
+    Pn, Nn = Pout.copy(), Nout.copy()
+    Pn[mov] = np.linalg.solve(M[mov, :3, :3], (obj - M[:, :3, 3])[mov, :, None])[:, :, 0]
+    Nn[mov] = np.einsum("vab,va->vb", M[mov, :3, :3], nobj[mov])
+    # antebrazo y mano se quedan como sin la opcion (evita quiebres en el codo);
+    # en la union se reparte segun el peso que el propio vertice da al antebrazo
+    wf = np.where(np.isin(huesos, (14, 15, 17, 18)), pesos, 0.0).sum(1)[:, None]
+    Pn = Pn * (1.0 - wf) + Pout * wf
+    Nn /= np.maximum(np.linalg.norm(Nn, axis=1, keepdims=True), 1e-12)
+    No = Nout / np.maximum(np.linalg.norm(Nout, axis=1, keepdims=True), 1e-12)
+    Nn = Nn * (1.0 - wf) + No * wf
+    return Pn, Nn
 
 
 def _cargar_pose_mano(args):
@@ -994,8 +1087,13 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
                     if nm not in srcW or nm not in skl_idx:
                         raise ValueError("hueso %s de %s sin esqueleto fuente/body" %
                                          (nm, os.path.basename(path)))
-                    Gb = W21[skl_idx[nm]]
-                    Mrel = Gb @ np.linalg.inv(srcW[nm])
+                    # Solo traslado: la pieza ya viene apoyada en su esqueleto; los
+                    # ejes de body.skl (pose A) la inclinaban de lado.
+                    # Botin: pie y dedo usan el traslado del pie, para no doblarlo
+                    # (body.skl separa el dedo 8,5 mm de lado respecto a boots.skl).
+                    ref = "sk_foot_" + nm[-1] if nm.startswith("dsk_toe_") else nm
+                    Mrel = np.eye(4)
+                    Mrel[:3, 3] = W21[skl_idx[ref]][:3, 3] - srcW[ref][:3, 3]
                     pb = Pc @ Mrel[:3, :3].T + Mrel[:3, 3]
                     nb = Nc @ Mrel[:3, :3].T
                     tj = local_t1[bi]
@@ -1016,6 +1114,9 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
                     tn = apply_bone_nrm(T[tj], Nref)
                     Pout += tp * wt[:, None]
                     Nout += tn * wt[:, None]
+            if args.reposo_original and not args.original and srcW is None and mname.startswith("uni_"):
+                Pout, Nout = reposo_original(T, Pc @ B.T, Nc @ B.T, order,
+                                             w8 / 128.0, Pout, Nout)
             ln = np.linalg.norm(Nout, axis=1)
             good = ln > 1e-12
             Nout[good] /= ln[good, None]
@@ -1110,6 +1211,9 @@ def main(argv=None):
                          "(repetible)")
     ap.add_argument("--no-reverse", action="store_true",
                     help="no invertir winding (por defecto se invierte por el reflejo z)")
+    ap.add_argument("--reposo-original", action="store_true",
+                    help="hombro y manga con la forma original cuando el brazo "
+                         "esta en el angulo de la malla PES 2021")
     ap.add_argument("--original", action="store_true",
                     help="previa sin retarget: guarda la geometria PES 2021 tal cual "
                          "(coordenadas/orientacion originales, sin SKEL ni pesos)")
@@ -1131,6 +1235,10 @@ def main(argv=None):
                     help="fotograma del clip de mano (por defecto 0)")
     ap.add_argument("--pieza-textura", action="append", default=[], type=lambda s: s.split(":", 1),
                     metavar="GLOB:PNG", help="textura propia de la pieza (p. ej. boots.fmdl:botin.png)")
+    ap.add_argument("--formas-mano", default=None, metavar="C0,...,C8",
+                    help="clip .gani de cada una de las 9 formas de mano (se guardan como morphs)")
+    ap.add_argument("--formas-guante", default=None, metavar="C0,...,C8",
+                    help="igual para glove_r/l.fmdl")
     ap.add_argument("--manos-juego", action="store_true",
                     help="brazo y antebrazo al largo PSP y marca [manos-juego]: el runtime "
                          "usa las manos deformables animadas del juego")
@@ -1204,7 +1312,20 @@ def main(argv=None):
     skl_idx = {n: i for i, n in enumerate(skl_names)}
     overrides = {} if a.original else _preparar_capas(files, skl_names, skl_map, a)
 
-    allv, alli, alls, allm, allt = [], [], [], [], []
+    allv, alli, alls, allm, allt, allmo = [], [], [], [], [], []
+    formas = {}
+    for pref, lista in (("hand_", a.formas_mano), ("glove_", a.formas_guante)):
+        if not lista:
+            continue
+        clips = lista.split(",")
+        if len(clips) != 9 or not a.manos_clip:
+            ap.error("--formas-*: 9 clips separados por coma, junto con --manos-ask/frig/clip")
+        carpeta, poses = os.path.dirname(a.manos_clip), []
+        for c in clips:
+            a2 = argparse.Namespace(**vars(a))
+            a2.manos_clip = os.path.join(carpeta, c + ".gani")
+            poses.append(_cargar_pose_mano(a2))
+        formas[pref] = poses
     mat_global = {}
     tex_de = {}
     for glob, png in a.pieza_textura or []:
@@ -1219,9 +1340,22 @@ def main(argv=None):
                 mats = FMDL.materiales(f)
                 print("%s: %s" % (f, [(len(P), len(I) // 3) for P, U, I, m, N in ms]))
                 continue
+            nombre = os.path.basename(f).lower()
+            poses = next((p for pref, p in formas.items() if nombre.startswith(pref)), None)
             v, ix, s, mats, ns = process_fmdl(
-                f, skl_names, skl_map, T, B, a, mano=mano, W21=W21,
+                f, skl_names, skl_map, T, B, a, mano=poses[0] if poses else mano, W21=W21,
                 skl_idx=skl_idx, overrides=overrides)
+            # 9 formas (las de la entrada 5451): forma 0 es la base, el resto van como delta
+            for k, pose in enumerate(poses or ()):
+                vk = process_fmdl(f, skl_names, skl_map, T, B, a, mano=pose, W21=W21,
+                                  skl_idx=skl_idx, overrides=overrides)[0]
+                if len(vk) != len(v):
+                    raise ValueError("la forma %d cambia el numero de vertices" % k)
+                allmo.append(dict(name="%s_%d" % (nombre[:-5], k), count=len(v),
+                                  flags=P6M.MORPH_POS | P6M.MORPH_NRM,
+                                  vidx=[len(allv) + i for i in range(len(v))],
+                                  dv=[q[0][c] - p[0][c] for p, q in zip(v, vk) for c in range(3)],
+                                  dnv=[q[1][c] - p[1][c] for p, q in zip(v, vk) for c in range(3)]))
         except Exception as ex:
             raise SystemExit("%s: %s" % (f, ex))
         off = len(allv)
@@ -1302,11 +1436,14 @@ def main(argv=None):
                              mat=mat_global.get(tname, 0),
                              first_index=first_new,
                              index_count=len(tris)))
+    if a.manos_juego:
+        tbones = list(tbones)
+        allv = giro_antebrazo(allv, tbones)
     modo = "retarget por hueso A->T" if a.retarget_huesos else "forma global exacta"
     model = dict(vertices=allv, indices=alli, sections=alls,
-                 materials=allm, textures=allt, bones=tbones,
+                 materials=allm, textures=allt, bones=tbones, morphs=allmo,
                  profile=P6M.PROFILE_FULL,
-                 source=((("[muneca-malla] " if munecas else "") + ("[manos-juego] " if a.manos_juego else "") + "PES 2021 default FMDL (%d piece(s)) -> P6M; base %s; "
+                 source=((("[muneca-malla] " if munecas else "") + ("[manos-juego] " if a.manos_juego and not allmo else "") + "PES 2021 default FMDL (%d piece(s)) -> P6M; base %s; "
                           "body.skl %s" % (len(files), "PES 6 PSP ISO" if a.iso else "PES 6 PC template", modo))[:127]))
     os.makedirs(os.path.dirname(os.path.abspath(a.salida)) or ".", exist_ok=True)
     blob = P6M.write_p6m(a.salida, model)

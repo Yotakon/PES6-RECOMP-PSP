@@ -901,5 +901,50 @@ El brazalete (`sleeve_*_cap_001`) sigue sin incluirse.
 - Convertir con `--pieza-skl boots.fmdl:boots.skl` (sus pies estan a +-0,09 m; los de `body.skl` a +-0,194 m)
   y `--pieza-textura boots.fmdl:botin.png`. `p6mbody.c` usa la textura del P6M cuando todas las
   secciones del nodo comparten una; si no, la del juego.
+- `--pieza-skl` solo traslada cada hueso (no usa los ejes de `body.skl`, que inclinaban la suela
+  2,5 grados hacia afuera). El dedo usa el traslado del pie: cada botin conserva la forma original.
 - Guantes PES 2021 (`glove/g*`) sin integrar: serian rigidos y taparian los animados del juego.
 - Kits: el UV de PES 2021 es distinto al de PSP (por eso la camiseta sale a parches).
+
+### Posturas aprobadas para las 9 formas de mano y guante (21/12/2026)
+
+Forma de la entrada 5451 -> clip `FoxAnim/Hand/Animations/*.gani` (dt13_all), elegido por el usuario.
+
+| forma | mano | guante |
+|---|---|---|
+| 0 | relax | trophy_sasae |
+| 1 | nigiri | kp_nigiri |
+| 2 | pointing_soft | open_full_half |
+| 3 | fue | open_full_half |
+| 4 | clap | open_full_half |
+| 5 | gets2 | open_full_half |
+| 6 | pointing | kp_hitosasiyubi |
+| 7 | kp_good | open_full_half |
+| 8 | soft_nigiri | open_full_half |
+
+Con `t1_17` la geometria que corresponde a `hand_r.fmdl` es el bloque 1 de 5451 (no el 0).
+### Integración de las 9 formas (21/12/2026)
+
+- Conversor: `--formas-mano C0,...,C8` y `--formas-guante C0,...,C8` (clips `.gani` de la tabla,
+  junto con `--manos-ask/frig/clip`). Guarda canales MORPH `hand_r_k`, `hand_l_k`, `glove_r_k`,
+  `glove_l_k` (delta de posición y normal respecto a la forma 0). Con formas no se marca
+  `[manos-juego]`.
+- Pesos (EBOOT): `hand_select` `0x088485D4`; `regs = *(*(ent+0x10)+0x18)`; 9 floats en
+  `*(*(regs+0x24)+0x18)` (hueso t1_17, categorías 41-45, `+0x43`=0x11 en el trozo) y
+  `*(*(regs+0x40)+0x18)` (t1_18, 46-50, 0x12).
+- Port (`p6mbody.c`): se leen por jugador (estado de dibujo) y `v = pose0 + Σ w_k (pose_k − pose0)`;
+  las mallas de mano de la PSP no se encienden.
+- Verificado en host: deformación exacta con pesos 1.0 y sin pesos = forma 0 (ASan/UBSan).
+- Sin verificar en partido: que los pesos lleguen y que sumen 1 (el log imprime la suma); que la
+  mano desnuda no atraviese el guante del portero.
+
+## Torsión de la muñeca (huesos `giro_*`)
+
+Con la mezcla lineal antebrazo/mano la muñeca se estrechaba al girar la mano (hasta 82 % de su
+grosor en el saque de banda usado como prueba, con 72° de torsión).
+
+- El conversor (`--manos-juego`) añade `giro_14_50`, `giro_14_100`, `giro_15_50`, `giro_15_100` y
+  reparte en ellos el peso del antebrazo según la posición codo → muñeca.
+- `p6mbody.c` calcula cada uno como antebrazo × 50 % o 100 % de la torsión de la mano.
+- El reparto lineal es una decisión del port: el FMDL no trae la regla de sus huesos auxiliares.
+- Corrige la torsión, no la flexión: en algunos fotogramas la muñeca queda en 84-89 %.
