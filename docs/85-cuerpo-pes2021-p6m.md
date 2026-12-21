@@ -799,28 +799,31 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   (larga `--cats 0,4,20`; encajadas `0,4,19` y `0,3,19`); previa actualizada en
   `/storage/emulated/0/Download/preview_pes2021_kit_london.png`.
 
-## Categorias de manos y munequeras (20/12/2026)
+## Categorias de accesorios PES 2021 (20/12/2026)
 
-`bodies_p6m_pes2021.py` asigna por nombre de fichero (tabla `ACCESSORY_SLOTS`) los slots PES 6
-medidos en el cuerpo PC `body0996.p6m`; `--pieza-nodo` y `--mat-nodo` siguen teniendo prioridad.
+Campos comprobados en `sub_088D992C` (EBOOT, Ghidra), que copia la ficha al objeto del jugador, y
+nombrados con la tabla de PESEditor (byte del registro = direccion - `0x8A3011C`; lo confirman el
+peso en `+0x59` y la muneca en `+0x62`).
 
-| FMDL | nodo | cat | lado |
+| FMDL | nodo | cat | condicion |
 |---|---|---|---|
-| `hand_r.fmdl` | `0x65` | 42 | t1_17 |
-| `hand_l.fmdl` | `0x65` | 2 | t1_18 |
-| `wristtaping_r.fmdl` | `0x71` | 36 | t1_17 |
-| `wristtaping_l.fmdl` | `0x71` | 37 | t1_18 |
-| `highneck.fmdl` | `0x71` | 16 | cuello |
+| `hand_r.fmdl` / `hand_l.fmdl` | `0x65` | 42 / 2 | siempre |
+| `wristtaping_r.fmdl` / `_l.fmdl` | `0x71` | 36 / 37 | munequera (`+0x62` bits 3-4, `o[0x208]`), manga corta, sin guantes |
+| `highneck.fmdl` (banda de frio) | `0x71` | 16 | `+0x5D` bit 7 (`o[0x202]`) |
+| `taping.fmdl` (tobillera) | `0x68` | 22 | `+0x68` bit 6 (`o[0x20A]`) |
+| `glove_pl_*` | `0x65` | 54 | `+0x68` bit 7 (`o[0x1FE]`), jugador de campo |
 
-El `body.skl` de `dt00_x64.cpk` (116 huesos) trae `dsk_pos_N_wrist_*`; ya se mapean como la muneca.
-Probado con `arm` + manos + munequeras: `p6m validate --profile full` PASS 0 avisos y
-`p6mbody_test` PASS. Sin probar en partido.
+La cat 54 es propia: `p6mbody.c` la enciende con `o[0x1FE]` y oculta las manos desnudas solo si el
+cuerpo la trae. `--pieza-nodo` y `--mat-nodo` siguen teniendo prioridad. El `body.skl` de
+`dt00_x64.cpk` trae `dsk_pos_N_wrist_*`, mapeados como la muneca.
+
+Probado: `p6m validate --profile full` 0 avisos, `p6mbody_test` PASS. Sin probar en partido.
+
+Sin campo equivalente en PES 6: `spats.fmdl` (polainas). El brazalete (`cap_sleeve_*`) no sale de
+estas categorias.
 
 Pendiente:
 
-- Slots sin asignar: guantes (`0x7b` 1 es el guante del juego, sin confirmar para jugador de campo),
-  vendas de tobillo (las cats 21/22 de `body0996` se alternan y una se ve siempre), polainas y
-  brazalete. Las cats 45/46 son pulseras finas y 47/48 un aro en la base del cuello.
 - Cara PES 2021 con su cuello sobre estos cuerpos: `pes2021face.c` hoy ajusta el cuello al aro
   de la cabeza del juego.
 - Animacion de camisetas: solo existe la previa (`pes2021_cloth_preview.py`); no esta en el runtime.

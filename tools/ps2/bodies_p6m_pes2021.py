@@ -200,8 +200,15 @@ ACCESSORY_SLOTS = {
     "hand_l.fmdl": (0x65, 2),
     "wristtaping_r.fmdl": (0x71, 36),
     "wristtaping_l.fmdl": (0x71, 37),
-    # Cuello alto: en body0996 la cat 16 es el collar alto (ficha/aspecto o[0x202]).
+    # Banda de frio (PES 2021 highneck): ficha +0x5D bit 7 -> o[0x202] -> cat 16.
     "highneck.fmdl": (0x71, 16),
+    # Tobillera: ficha +0x68 bit 6 -> o[0x20A] -> cat 22 (21 = sin venda).
+    "taping.fmdl": (0x68, 22),
+    # Guantes de jugador: cat 54 propia; p6mbody.c la enciende con o[0x1FE] y oculta las manos.
+    "glove_pl_short_r.fmdl": (0x65, 54),
+    "glove_pl_short_l.fmdl": (0x65, 54),
+    "glove_pl_long_r.fmdl": (0x65, 54),
+    "glove_pl_long_l.fmdl": (0x65, 54),
 }
 
 
