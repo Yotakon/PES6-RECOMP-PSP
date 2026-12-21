@@ -42,8 +42,8 @@ ejecución es el contenedor P6M v1.
   visibilidad. Al ejecutar la primitiva, `pes6_ge_list_addr()` da la orden en curso y se toma
   esa pose. No se comparan matrices: antes se buscaba entre las poses guardadas una con *un*
   hueso parecido, y en repeticion (lenta o en pausa) podia elegir otro cuadro. Sin tramo, se
-  dibuja el cuerpo del juego. El log de 10 s cuenta las matrices de la GE que no estan en el
-  rig elegido (solo diagnostico).
+  dibuja el cuerpo del juego. El log de 10 s cuenta las primitivas sin ninguna matriz de la GE
+  en el rig elegido (solo diagnostico; en el emulador CI: 0).
 - Los huesos `t2_NN` del `SKEL` P6M guardan el local de tabla 2; se compone
   `M_vivo(t2) = M_vivo(padre) * local(t2)` y se divide la traslación local entre 2048
   (igual que la ruta VIF anterior).
