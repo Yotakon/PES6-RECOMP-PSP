@@ -770,3 +770,31 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   frente/espalda/lateral, corta suelta frente/lateral (inner `dt00_x64` hasta
   la muneca) y corta encajada frente. Pies/botas e inner sin textura propia
   usan color plano de previa; la textura de piel y botas no viene en el kit.
+
+
+## Mano separada en manga larga y textura real de accesorios (20/12/2026)
+
+- **Causa de la mano separada:** el `sleeve_long_001.fmdl` de Vitor Roque trae dos
+  mitades asimetricas: la malla `x<0` llega a `t=0.576` a lo largo del brazo (pasa
+  la muñeca) pero la de `x>0` acaba en `t=0.521`, y la muneca de `hand_*.fmdl`
+  empieza en `t=0.536` (hueco de 1,5 cm; al quitar `arm.fmdl` la mano queda
+  separada en ese lado).
+- **Arreglo exacto:** nueva opcion `--pieza-espejo GLOB:neg|pos` en
+  `bodies_p6m_pes2021.py`: conserva la mitad indicada y sustituye la otra por su
+  espejo exacto en x (`u -> 1-u`, huesos laterales t1 intercambiados
+  `(2,3)(4,5)(7,8)(9,10)(12,13)(14,15)(17,18)` y winding invertido solo en la
+  copia original por la reflexion z; la copia espejo va sin invertir). Para la
+  manga larga: `--pieza-espejo '*Vitor Roque*sleeve_long_001.fmdl:neg'`.
+  Verificado en la previa: ambas mangas simetricas y ambas manos unidas.
+  `default_body_config.p6m`: **18 119 v / 31 046 tri / 18 secciones / 12 piezas**,
+  `p6m validate --profile full` PASS 0 avisos y `p6mbody_test` PASS.
+- **Accesorios con textura real:** extraida `accessory_bsm.ftex` de `dt00_x64.cpk`
+  (`pes2021_cpk.py extract ... --grep accessory_bsm.ftex`) y decodificada con
+  `tools/cara/ftex_png.py` a PNG 1024x1024 DXT1. `tools/ps2/p6m_kit_preview.py`
+  anade `--accessory-png PNG`: embebe la textura como segundo bloque TEX y la
+  enlaza al material `accessory` de `inner.fmdl` en vez del color plano
+  (`dbe3ef`), dando el blanco/gris real de la tela con sus pliegues. Comando de
+  la previa final:
+  `p6m_kit_preview.py default_body_config.p6m kit_london.jpg -o kitprev_short.p6m --cats 0,3,20 --accessory-png accessory_bsm.png`
+  (larga `--cats 0,4,20`; encajadas `0,4,19` y `0,3,19`); previa actualizada en
+  `/storage/emulated/0/Download/preview_pes2021_kit_london.png`.

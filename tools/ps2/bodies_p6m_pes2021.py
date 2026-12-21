@@ -69,6 +69,8 @@ Opciones:
   --pieza-skl GLOB:SKL  para FMDL que case GLOB, sus vertices estan en el espacio de
                        reposo del esqueleto SKL (p. ej. boots.skl) y se llevan al de
                        body.skl por hueso antes de la transformacion (botas PES 2021)
+  --pieza-espejo GLOB:neg|pos  sustituye la mitad contraria del FMDL por el espejo
+                       exacto en x de la elegida (u->1-u, huesos laterales y winding)
   --sin-ajuste-capas  desactiva la transferencia de pesos entre capas de ropa
   --retarget-huesos   usa el retarget por hueso A->T (deforma la silueta);
                       por defecto se conserva la forma global exacta PES 2021
@@ -687,6 +689,15 @@ def _preparar_capas(files, skl_names, skl_map, args):
     return overrides
 
 
+def _espejo_lado(path, args):
+    """Devuelve 'neg'/'pos' si el FMDL casa --pieza-espejo, o None."""
+    for glob, lado in getattr(args, "pieza_espejo", None) or []:
+        if fnmatch.fnmatch(os.path.abspath(path), glob) or \
+                fnmatch.fnmatch(os.path.basename(path), glob):
+            return lado
+    return None
+
+
 def _fuente_skl_pieza(path, args):
     """Devuelve {hueso: matriz global 4x4} del esqueleto --pieza-skl que case, o None."""
     specs = getattr(args, "pieza_skl", None)
@@ -712,6 +723,7 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
     local_t1 = [bone_t1(b["name"]) for b in bones]
     verts, idx, secs = [], [], []
     nsel = 0
+    espejo = _espejo_lado(path, args)
     for k, (P, U, I, mat, N) in enumerate(meshes):
         mname = mats[mat] if mat < len(mats) else "mat%d" % mat
         if args.sin_cuello and mname == "uni_collar":
@@ -741,10 +753,19 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
         if Wk.shape != (nv, len(bones)):
             raise ValueError("pesos con forma %s, esperaba (%d,%d)" %
                              (Wk.shape, nv, len(bones)))
+        copies = [False]
+        if espejo is not None:
+            xs = np.asarray(P, dtype=np.float64)[:, 0]
+            lado = "neg" if xs.max() <= 1e-6 else ("pos" if xs.min() >= -1e-6 else None)
+            if lado is None:
+                raise ValueError("malla %d cruza x=0: no se puede espejar por lado" % k)
+            if lado != espejo:
+                continue
+            copies = [False, True]
         srcW = _fuente_skl_pieza(path, args)
         if mano is not None and W21 is not None and skl_idx is not None:
             P, N = aplicar_pose_mano(P, N, bones, Wk, mano, W21, skl_idx)
-        # pesos por destino t1
+        # pesos por destino t1 (luego se reemplaza un lado por el espejo exacto)
         WT = np.zeros((nv, 19), dtype=np.float64)
         for bi in range(len(bones)):
             col = Wk[:, bi]
@@ -761,97 +782,110 @@ def process_fmdl(path, skl_names, skl_map, T, B, args, mano=None,
                 if args.verbose:
                     print("  %s [mesh %d]: %d vertices ajustados por capas" %
                           (os.path.basename(path), k, int(ok.sum())))
-        sums = WT.sum(1)
-        zero = sums <= 1e-12
-        if np.any(zero):
-            raise ValueError("malla %d: %d vertice(s) sin pesos" % (k, int(zero.sum())))
-        WT /= sums[:, None]
-        order = np.argsort(-WT, axis=1)[:, :4]
-        topw = np.take_along_axis(WT, order, axis=1)
-        topw /= topw.sum(1, keepdims=True)
-        w8 = np.rint(topw * 128.0).astype(np.int32)
-        w8[np.arange(nv), w8.argmax(1)] += 128 - w8.sum(1)
-        # transformar posiciones y normales: reflejo z + escala por eje + giro minimo
-        if args.original:
-            Pout = np.asarray(P, dtype=np.float64).copy()
-            Nout = np.asarray(N, dtype=np.float64).copy()
-        elif srcW is not None:
-            # FMDL en el espacio de reposo de otro esqueleto (p. ej. boots.skl):
-            # cada hueso pasa por G_body * inv(G_src) a body.skl y luego por T[t1].
-            Pout = np.zeros((nv, 3), dtype=np.float64)
-            Nout = np.zeros((nv, 3), dtype=np.float64)
-            for bi, b in enumerate(bones):
-                col = Wk[:, bi]
-                if not np.any(col > 0):
-                    continue
-                nm = b["name"]
-                if nm not in srcW or nm not in skl_idx:
-                    raise ValueError("hueso %s de %s sin esqueleto fuente/body" %
-                                     (nm, os.path.basename(path)))
-                Gb = W21[skl_idx[nm]]
-                Mrel = Gb @ np.linalg.inv(srcW[nm])
-                pb = P @ Mrel[:3, :3].T + Mrel[:3, 3]
-                nb = N @ Mrel[:3, :3].T
-                tj = local_t1[bi]
-                tp = apply_bone(T[tj], pb @ B.T)
-                tn = apply_bone_nrm(T[tj], nb @ B.T)
-                Pout += tp * col[:, None]
-                Nout += tn * col[:, None]
-        else:
-            Pref = P @ B.T
-            Nref = N @ B.T
-            Pout = np.zeros((nv, 3), dtype=np.float64)
-            Nout = np.zeros((nv, 3), dtype=np.float64)
-            for tj in range(19):
-                wt = WT[:, tj]
-                if not np.any(wt > 0):
-                    continue
-                tp = apply_bone(T[tj], Pref)
-                tn = apply_bone_nrm(T[tj], Nref)
-                Pout += tp * wt[:, None]
-                Nout += tn * wt[:, None]
-        ln = np.linalg.norm(Nout, axis=1)
-        good = ln > 1e-12
-        Nout[good] /= ln[good, None]
-        Nout[~good] = 0.0
-        voff = len(verts)
-        for v in range(nv):
+        swap_t1 = {2: 3, 3: 2, 4: 5, 5: 4, 7: 8, 8: 7, 9: 10, 10: 9,
+                   12: 13, 13: 12, 14: 15, 15: 14, 17: 18, 18: 17}
+        for mirror in copies:
+            Pc = np.asarray(P, dtype=np.float64).copy()
+            Nc = np.asarray(N, dtype=np.float64).copy()
+            Uc = np.asarray(U, dtype=np.float64).copy()
+            WTc = WT.copy()
+            if mirror:
+                Pc[:, 0] *= -1.0
+                Nc[:, 0] *= -1.0
+                Uc[:, 0] = 1.0 - Uc[:, 0]
+                for ja, jb in swap_t1.items():
+                    if ja < jb:
+                        WTc[:, [ja, jb]] = WTc[:, [jb, ja]]
+            sums = WTc.sum(1)
+            zero = sums <= 1e-12
+            if np.any(zero):
+                raise ValueError("malla %d: %d vertice(s) sin pesos" % (k, int(zero.sum())))
+            WTc /= sums[:, None]
+            order = np.argsort(-WTc, axis=1)[:, :4]
+            topw = np.take_along_axis(WTc, order, axis=1)
+            topw /= topw.sum(1, keepdims=True)
+            w8 = np.rint(topw * 128.0).astype(np.int32)
+            w8[np.arange(nv), w8.argmax(1)] += 128 - w8.sum(1)
+            # transformar posiciones y normales: reflejo z + escala por eje + giro minimo
             if args.original:
-                js = (0, 0, 0, 0)
-                ws = (0, 0, 0, 0)
+                Pout = Pc.copy()
+                Nout = Nc.copy()
+            elif srcW is not None:
+                Pout = np.zeros((nv, 3), dtype=np.float64)
+                Nout = np.zeros((nv, 3), dtype=np.float64)
+                for bi, b in enumerate(bones):
+                    col = Wk[:, bi]
+                    if not np.any(col > 0):
+                        continue
+                    nm = b["name"]
+                    if nm not in srcW or nm not in skl_idx:
+                        raise ValueError("hueso %s de %s sin esqueleto fuente/body" %
+                                         (nm, os.path.basename(path)))
+                    Gb = W21[skl_idx[nm]]
+                    Mrel = Gb @ np.linalg.inv(srcW[nm])
+                    pb = Pc @ Mrel[:3, :3].T + Mrel[:3, 3]
+                    nb = Nc @ Mrel[:3, :3].T
+                    tj = local_t1[bi]
+                    tp = apply_bone(T[tj], pb @ B.T)
+                    tn = apply_bone_nrm(T[tj], nb @ B.T)
+                    Pout += tp * col[:, None]
+                    Nout += tn * col[:, None]
             else:
-                js = tuple(int(x) for x in order[v])
-                ws = tuple(int(x) for x in w8[v])
-            verts.append(((float(Pout[v, 0]), float(Pout[v, 1]), float(Pout[v, 2])),
-                          (float(Nout[v, 0]), float(Nout[v, 1]), float(Nout[v, 2])),
-                          (float(U[v, 0]), float(U[v, 1])),
-                          (255, 255, 255, 255), js, ws))
-        tris = np.asarray(I, dtype=np.int64)
-        if not args.no_reverse and not args.original:
-            tris = tris[:, [0, 2, 1]]
-        first = len(idx)
-        idx.extend((tris.reshape(-1) + voff).astype(int).tolist())
-        node, cat = args.node, args.cat
-        for spec in args.pieza_nodo:
-            parts = spec.rsplit(":", 3)
-            if len(parts) == 4 and mname == parts[1]:
-                gpat = parts[0]
-                if (fnmatch.fnmatch(os.path.abspath(path), gpat) or
-                        fnmatch.fnmatch(os.path.basename(path), gpat)):
-                    node, cat = int(parts[2], 0), int(parts[3], 0)
-                    break
-        else:
-            for spec in args.mat_nodo:
-                if spec.rsplit(":", 2)[0] == mname:
-                    node, cat = spec.rsplit(":", 2)[1:]
-                    node, cat = int(node, 0), int(cat, 0)
-                    break
-        secs.append(dict(node=node, cat=cat, mat=mat,
-                         first_index=first, index_count=len(idx) - first))
-        nsel += 1
-        if args.verbose:
-            print("  %s [mesh %d] %d v / %d tri / mat %s" %
-                  (os.path.basename(path), k, nv, len(tris), mname))
+                Pref = Pc @ B.T
+                Nref = Nc @ B.T
+                Pout = np.zeros((nv, 3), dtype=np.float64)
+                Nout = np.zeros((nv, 3), dtype=np.float64)
+                for tj in range(19):
+                    wt = WTc[:, tj]
+                    if not np.any(wt > 0):
+                        continue
+                    tp = apply_bone(T[tj], Pref)
+                    tn = apply_bone_nrm(T[tj], Nref)
+                    Pout += tp * wt[:, None]
+                    Nout += tn * wt[:, None]
+            ln = np.linalg.norm(Nout, axis=1)
+            good = ln > 1e-12
+            Nout[good] /= ln[good, None]
+            Nout[~good] = 0.0
+            voff = len(verts)
+            for v in range(nv):
+                if args.original:
+                    js = (0, 0, 0, 0)
+                    ws = (0, 0, 0, 0)
+                else:
+                    js = tuple(int(x) for x in order[v])
+                    ws = tuple(int(x) for x in w8[v])
+                verts.append(((float(Pout[v, 0]), float(Pout[v, 1]), float(Pout[v, 2])),
+                              (float(Nout[v, 0]), float(Nout[v, 1]), float(Nout[v, 2])),
+                              (float(Uc[v, 0]), float(Uc[v, 1])),
+                              (255, 255, 255, 255), js, ws))
+            tris = np.asarray(I, dtype=np.int64)
+            if not args.no_reverse and not args.original and not mirror:
+                tris = tris[:, [0, 2, 1]]
+            first = len(idx)
+            idx.extend((tris.reshape(-1) + voff).astype(int).tolist())
+            node, cat = args.node, args.cat
+            for spec in args.pieza_nodo:
+                parts = spec.rsplit(":", 3)
+                if len(parts) == 4 and mname == parts[1]:
+                    gpat = parts[0]
+                    if (fnmatch.fnmatch(os.path.abspath(path), gpat) or
+                            fnmatch.fnmatch(os.path.basename(path), gpat)):
+                        node, cat = int(parts[2], 0), int(parts[3], 0)
+                        break
+            else:
+                for spec in args.mat_nodo:
+                    if spec.rsplit(":", 2)[0] == mname:
+                        node, cat = spec.rsplit(":", 2)[1:]
+                        node, cat = int(node, 0), int(cat, 0)
+                        break
+            secs.append(dict(node=node, cat=cat, mat=mat,
+                             first_index=first, index_count=len(idx) - first))
+            nsel += 1
+            if args.verbose:
+                print("  %s [mesh %d%s] %d v / %d tri / mat %s" %
+                      (os.path.basename(path), k, ", espejo x" if mirror else "",
+                       nv, len(tris), mname))
     return verts, idx, secs, mats, nsel
 
 
@@ -874,6 +908,11 @@ def main(argv=None):
                     help="GLOB:SKL: los FMDL que casen GLOB tienen sus vertices en el "
                          "espacio de reposo de SKL (p. ej. boots.skl) y se reasignan a "
                          "body.skl por hueso antes del retarget (repetible)")
+    ap.add_argument("--pieza-espejo", action="append", default=[],
+                    help="GLOB:neg|pos: usa solo la mitad del FMDL indicada y la "
+                         "duplica reflejada en x (u->1-u, huesos laterales y winding "
+                         "exactos) para sustituir la otra mitad (p. ej. manga larga "
+                         "con un lado mas corto que deja la mano separada)")
     ap.add_argument("--sin-cuello", action="store_true",
                     help="camisa sin cuello: omite la malla/material uni_collar del shirt_out")
     ap.add_argument("--skip-material", action="append", default=[])
@@ -924,6 +963,15 @@ def main(argv=None):
             int(parts[2], 0); int(parts[3], 0)
         except ValueError:
             ap.error("--pieza-nodo con nodo/cat no numericos: %r" % spec)
+    _esp = []
+    for spec in a.pieza_espejo:
+        if ":" not in spec:
+            ap.error("--pieza-espejo espera GLOB:neg|pos: %r" % spec)
+        glob, lado = spec.rsplit(":", 1)
+        if lado not in ("neg", "pos"):
+            ap.error("--pieza-espejo: lado debe ser neg o pos: %r" % spec)
+        _esp.append((glob, lado))
+    a.pieza_espejo = _esp
     a.pieza_skl = []
     try:
         skl_names, _skl_parents, W21 = parse_skl(a.skl)

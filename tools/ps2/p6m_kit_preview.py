@@ -53,6 +53,9 @@ def main(argv=None):
                          "vacio = todas las secciones")
     ap.add_argument("--kit-mats", default=",".join(sorted(KIT_MATS)),
                     help="materiales que reciben la textura del kit")
+    ap.add_argument("--accessory-png", default=None,
+                    help="textura real de accesorios (accessory_bsm.ftex -> PNG con "
+                         "ftex_png.py); se enlaza al material accessory en vez del color plano")
     ap.add_argument("--piel-color", type=_color, default=_color("f2b894"),
                     help="color de piel de previa en HEX (defecto f2b894)")
     ap.add_argument("--inner-color", type=_color, default=_color("dbe3ef"),
@@ -66,7 +69,14 @@ def main(argv=None):
     M = P6M.read_p6m(open(a.cuerpo, "rb").read())
     kit = Image.open(a.kit).convert("RGBA")
     w, h = kit.size
-    M["textures"] = [dict(w=w, h=h, rgba=kit.tobytes())]
+    txs = [dict(w=w, h=h, rgba=kit.tobytes())]
+    acc_idx = -1
+    if a.accessory_png:
+        acc = Image.open(a.accessory_png).convert("RGBA")
+        aw, ah = acc.size
+        acc_idx = len(txs)
+        txs.append(dict(w=aw, h=ah, rgba=acc.tobytes()))
+    M["textures"] = txs
     kit_mats = {x.strip() for x in a.kit_mats.split(",") if x.strip()}
     for mat in M["materials"]:
         nm = mat.get("name", "")
@@ -78,8 +88,13 @@ def main(argv=None):
             mat["tex"] = -1
             mat["base_color"] = tuple(a.piel_color)
         elif nm == "accessory" or nm.startswith("accessory"):
-            mat["tex"] = -1
-            mat["base_color"] = tuple(a.inner_color)
+            if acc_idx >= 0:
+                mat["tex"] = acc_idx
+                mat["atest"] = 1
+                mat["base_color"] = (1.0, 1.0, 1.0, 1.0)
+            else:
+                mat["tex"] = -1
+                mat["base_color"] = tuple(a.inner_color)
         elif nm == "basic_L_fx":
             mat["tex"] = -1
             mat["base_color"] = tuple(a.boots_color)
