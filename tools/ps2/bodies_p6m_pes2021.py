@@ -202,6 +202,9 @@ ACCESSORY_SLOTS = {
     "wristtaping_l.fmdl": (0x71, 37),
     # Banda de frio (PES 2021 highneck): ficha +0x5D bit 7 -> o[0x202] -> cat 16.
     "highneck.fmdl": (0x71, 16),
+    # Polaina bajo la pantaloneta: ficha +0x63 bit 7 -> o[0x206] -> cat 13 (12 = sin ella).
+    "spats.fmdl": (0x71, 13),
+    "spats_classic.fmdl": (0x71, 13),
     # Tobillera: ficha +0x68 bit 6 -> o[0x20A] -> cat 22 (21 = sin venda).
     "taping.fmdl": (0x68, 22),
     # Guantes: el juego los dibuja en el nodo 0x7b, cat 1 (frio y portero).

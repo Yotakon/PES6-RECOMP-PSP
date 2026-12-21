@@ -811,6 +811,7 @@ peso en `+0x59` y la muneca en `+0x62`).
 | `wristtaping_r.fmdl` / `_l.fmdl` | `0x71` | 36 / 37 | munequera (`+0x62` bits 3-4, `o[0x208]`), manga corta, sin guantes |
 | `highneck.fmdl` (banda de frio) | `0x71` | 16 | `+0x5D` bit 7 (`o[0x202]`) |
 | `taping.fmdl` (tobillera) | `0x68` | 22 | `+0x68` bit 6 (`o[0x20A]`) |
+| `spats.fmdl` / `spats_classic.fmdl` (polaina) | `0x71` | 13 | `+0x63` bit 7 (`o[0x206]`) |
 | `glove_pl_*` | `0x7b` | 1 | los enciende el juego (frio y portero) |
 
 Los guantes van en el slot que el juego ya dibuja (frio y portero comparten nodo).
@@ -819,7 +820,7 @@ Los guantes van en el slot que el juego ya dibuja (frio y portero comparten nodo
 
 Probado: `p6m validate --profile full` 0 avisos, `p6mbody_test` PASS. Sin probar en partido.
 
-Sin campo equivalente en PES 6: `spats.fmdl` (polainas). El brazalete (`cap_sleeve_*`) no sale de
+El brazalete (`cap_sleeve_*`) no sale de
 estas categorias.
 
 Pendiente:
