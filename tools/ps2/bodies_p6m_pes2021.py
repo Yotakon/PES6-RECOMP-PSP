@@ -748,6 +748,8 @@ def _preparar_capas(files, skl_names, skl_map, args):
             kind = "shirt_in"
         elif base.startswith("pants_") and base not in ("pants_in_sub.fmdl",):
             kind = "pants"
+        elif base.startswith("thigh"):
+            kind = "thigh"
         if kind is None:
             continue
         try:
@@ -767,6 +769,8 @@ def _preparar_capas(files, skl_names, skl_map, args):
             if kind == "shirt_in" and not mname.startswith("uni_shirt"):
                 continue
             if kind == "pants" and not mname.startswith("uni_pants"):
+                continue
+            if kind == "thigh" and not mname.startswith(("thigh", "skin")):
                 continue
             WT = _pesos_t1_de_fmdl(bones, np.asarray(Wk[k], float), len(P))
             items.append(dict(path=f, k=k, mat=mname, P=np.asarray(P, float),
@@ -827,6 +831,13 @@ def _preparar_capas(files, skl_names, skl_map, args):
         if outer is not None:
             ymin = outer[0][:, 1].min()
             _transfer(pants_out, outer, lambda p: p[1] >= ymin)
+    # muslo dentro del pantalon: los vertices tapados copian sus pesos y se
+    # mueven con la tela (no la atraviesan al doblar la cadera).
+    if "thigh" in garments and pants_all:
+        outer = _outer_surface(pants_out if pants_out else pants_all)
+        if outer is not None:
+            _transfer(garments["thigh"], outer, None)
+
     # 2) camisa encajada (shirt_in) por dentro del pantalon: vertices de la
     #    camisa tapados por el pantalon encajado (o por el que haya) copian
     #    los pesos del pantalon.

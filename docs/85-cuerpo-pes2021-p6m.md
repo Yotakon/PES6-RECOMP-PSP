@@ -882,3 +882,9 @@ Origen: `dt35_g4.cpk` (`uniform/nocloth/#Win/`). El conversor reparte `sleeve_sh
 
 El pantalon son dos piezas: `pants_014` (dt35, pernera) y `pants_out_sub` (cadera, camiseta por fuera).
 El brazalete (`sleeve_*_cap_001`) sigue sin incluirse.
+
+### Muslo bajo el pantalon y pose de manos en el cuerpo de prueba (21/12/2026)
+
+- Los vertices del muslo cubiertos por el pantalon copian sus pesos (no atraviesan al doblar la cadera).
+- El cuerpo debe convertirse con `--manos-ask/--manos-frig/--manos-clip normal.gani` (`dt13_all.cpk`);
+  sin eso las manos quedan abiertas y rigidas. La pose es fija: el esqueleto de 19 huesos no anima dedos.
