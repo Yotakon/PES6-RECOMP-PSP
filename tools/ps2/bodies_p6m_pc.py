@@ -488,8 +488,16 @@ def convert_entry(f, ents, entry, outdir, verbose=False):
     indices = []
     sections = []
     last_cat = None
+    # El PC dibuja el anillo dos veces (0x65 con la piel y 0x71 con los accesorios, encima).
+    # Sin ese orden de dibujo gana la piel: se quita de 0x65 el triangulo identico (posicion+UV).
+    def tri_key(part, tri):
+        return frozenset(parts[part][i][0] + parts[part][i][2] for i in tri)
+    on_top = {(GATE_TO_CAT[d["gate"]], tri_key(d["part"], t))
+              for d in draws if d["node"] == 0x71 for t in d["tris"]}
     for d in draws:
         cat = GATE_TO_CAT[d["gate"]]
+        if d["node"] != 0x71:
+            d = dict(d, tris=[t for t in d["tris"] if (cat, tri_key(d["part"], t)) not in on_top])
         first = len(indices)
         for tri in d["tris"]:
             for lv in tri:
