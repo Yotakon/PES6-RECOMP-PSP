@@ -47,6 +47,9 @@ EXTRA=""
 if [ -n "${CLIMA:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_WEATHER='"$CLIMA"
 fi
+if [ -n "${CUERPO:-}" ]; then       # prueba de cuerpo: registrar el saque (0x08A2FEFF)
+  EXTRA="${EXTRA}"$'\nPES6_CAM_LOG=1'
+fi
 if [ -n "${GFX:-}" ]; then
   printf 'gfx=%s\n' "$GFX" > /tmp/settings_gfx.txt
   adb push /tmp/settings_gfx.txt $D/settings.txt >/dev/null

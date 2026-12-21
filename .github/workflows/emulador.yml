@@ -48,6 +48,9 @@ on:
       away_slot:
         description: "AWAY_SLOT de club_match.sh (vacio = 7)"
         default: ""
+      cuerpo_prueba:
+        description: "Nombre de un P6M de la release pes2021-test (repo privado) que sustituye los 149 cuerpos"
+        default: ""
       visibilidad:
         description: "1 = registrar cambios de visibilidad del estadio (PES6_STADIUM_VIS=1)"
         default: ""
@@ -109,6 +112,10 @@ jobs:
           tar -xzf /tmp/pcdata/bodies.tar.gz -C fork/data/bodies
           python3 fork/tools/kits_pc_pack.py inspect fork/data/kits.p6pak | head -4
           test "$(ls fork/data/bodies/body*.p6m | wc -l)" = 149
+          if [ -n "${{ inputs.cuerpo_prueba }}" ]; then
+            gh release download pes2021-test --pattern "${{ inputs.cuerpo_prueba }}" --dir /tmp/cuerpo -R Yotakon/PES-PSP
+            for f in fork/data/bodies/body*.p6m; do cp "/tmp/cuerpo/${{ inputs.cuerpo_prueba }}" "$f"; done
+          fi
           ls -l fork/data/kits.p6pak
 
       - name: Logos P6PAK (prueba)
@@ -241,7 +248,7 @@ jobs:
           working-directory: fork
           script: |
             adb install -r build/android/*.apk
-            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; elif [ "${{ inputs.refp5 }}" = "1" ]; then REF_PES5=1 bash tools/ci/emu_run.sh "1.0" ${{ inputs.espera }} ${{ inputs.intervalo }}; else EXTRA_INPUT='${{ inputs.extra_input }}' CLIMA='${{ inputs.clima }}' GFX='${{ inputs.graficos }}' HOME_SLOT='${{ inputs.home_slot }}' AWAY_SLOT='${{ inputs.away_slot }}' STADIUM_VIS='${{ inputs.visibilidad }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
+            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; elif [ "${{ inputs.refp5 }}" = "1" ]; then REF_PES5=1 bash tools/ci/emu_run.sh "1.0" ${{ inputs.espera }} ${{ inputs.intervalo }}; else EXTRA_INPUT='${{ inputs.extra_input }}' CLIMA='${{ inputs.clima }}' CUERPO='${{ inputs.cuerpo_prueba }}' GFX='${{ inputs.graficos }}' HOME_SLOT='${{ inputs.home_slot }}' AWAY_SLOT='${{ inputs.away_slot }}' STADIUM_VIS='${{ inputs.visibilidad }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
