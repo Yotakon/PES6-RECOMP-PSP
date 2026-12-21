@@ -464,6 +464,24 @@ def build_transforms(skl_names, W21, skl_map, tbones, G6, forma_global=False):
         u0 = np.array([0.0, 0.0, 1.0])
         base = dict(q=q, p=p, u=u0, R=np.eye(3), sx=s0, s0=s0)
         T = {j: dict(q=q, p=p, u=u0, R=np.eye(3), sx=s0, s0=s0) for j in range(19)}
+        # Brazos: pose A de PES 2021 -> pose T del esqueleto, solo con giro y traslado
+        # (escala uniforme s0, sin estirar). Cadena hombro -> codo -> muneca: cada
+        # pivote sale del anterior, asi las piezas siguen unidas.
+        src_of = {v: k for k, v in PRIMARY.items()}
+        for hombro, codo, mano_t1 in ((9, 14, 17), (10, 15, 18)):
+            destino = p6[hombro]
+            for j, hijo in ((hombro, codo), (codo, mano_t1), (mano_t1, None)):
+                q_j = B @ p21[src_of[j]]
+                if hijo is None:        # mano: eje local x de su matriz de reposo
+                    u = B @ R21[src_of[j]][:, 0]
+                    v = R6[j][:, 0]
+                else:
+                    u = B @ p21[src_of[hijo]] - q_j
+                    v = p6[hijo] - p6[j]
+                R = _rot_min(u / np.linalg.norm(u), v / np.linalg.norm(v))
+                T[j] = dict(q=q_j, p=destino, u=u0, R=R, sx=s0, s0=s0)
+                if hijo is not None:
+                    destino = destino + R @ ((B @ p21[src_of[hijo]] - q_j) * s0)
         return T, s0, [s0] * 19, B
     src_of = {v: k for k, v in PRIMARY.items()}
     T = {}

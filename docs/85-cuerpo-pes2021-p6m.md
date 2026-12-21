@@ -840,3 +840,14 @@ es una tabla fija del conversor. No usa ningun dato de PC ni de PS2.
 Comparado con `--template body0996.p6m` (12 piezas): mismos indices, `inv_bind` identico, posiciones
 con diferencia maxima 0,00006. `p6m validate --profile full` 0 avisos y `p6mbody_test` PASS.
 `--copiar-boots` sigue necesitando `--template`.
+
+## Brazos en la pose del esqueleto (20/12/2026)
+
+La conversion por defecto dejaba brazos y manos en pose A (45 grados) sobre un esqueleto en pose T:
+al animar se cruzaban dentro del cuerpo. Ahora los huesos t1 09/10, 14/15 y 17/18 se giran y
+trasladan en cadena desde el hombro del esqueleto, con escala uniforme (sin estirar). Torso,
+cadera, piernas y pies siguen con la forma global exacta.
+
+Limite conocido: el antebrazo PES 2021 mide 121,7 y el de PSP 91,5, asi que la muneca de la malla
+queda unas 27 unidades mas alla de la articulacion t1_17/18. `p6m validate` y `p6mbody_test` PASS.
+Sin probar en partido.
