@@ -14,6 +14,7 @@
 
 #include "kits.h"
 #include "p6m.h"
+#include "pes6_addrs.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
 
@@ -823,6 +824,14 @@ static void chunk_hook(void) {
     pthread_mutex_unlock(&g_mu);
 }
 
+/* Tacos (categorias 49-52): como termina la funcion de PS2 0x002D0E20 (tabla 0x3B1170) con el
+ * tipo del botin del jugador, o[0x3E]; el tipo sale de la tabla de botines de la PSP (08848FF0). */
+static uint64_t stud_bit(const uint8_t *o) {
+    static const uint8_t cat[17] = { 49, 49, 49, 50, 50, 50, 52, 52, 52, 52, 51, 51, 51, 51, 51, 51, 51 };
+    const uint8_t type = psp_read8(PES6_BOOT_PROPS + 8u * o[0x3E]);
+    return type < sizeof cat ? 1ull << cat[type] : 0;
+}
+
 static void parts_hook(void) {
     const uint32_t obj = psp_cpu.r[4];
     psp_orig_player_parts();
@@ -832,7 +841,7 @@ static void parts_hook(void) {
     const int n = (int8_t)psp_read8(set + 4);
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
-    const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS;
+    const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS | stud_bit(o);
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);

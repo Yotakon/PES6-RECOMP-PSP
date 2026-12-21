@@ -181,6 +181,7 @@ enum {
  * writes through $k0 / $k1, the stack module_start runs on, and a buffer for
  * data handed to guest callbacks. */
 #define PES6_SCRATCH_K0    0x087F0000u
+#define PES6_BOOT_PROPS    0x089F8864u   /* tabla de botines, 8 B; +0 = tipo (08848FF0) */
 #define PES6_SCRATCH_K1    0x087F1000u
 #define PES6_NET_SCRATCH   0x087F4000u   /* net.c: matching callback's MAC + data */
 #define PES6_HOST_STACK    0x087FF000u   /* module_start's stack, growing down */
