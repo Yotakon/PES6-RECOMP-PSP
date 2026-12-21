@@ -650,6 +650,15 @@ static int has_bone(const float *rig, const float *B) {
     return 0;
 }
 
+/* TEMPORAL (rama de prueba): la matriz esta en algun otro rig guardado. */
+static int in_other_rig(const float *B) {
+    int found = 0;
+    pthread_mutex_lock(&g_mu);
+    for (unsigned i = 0; i < g_nrig && !found; i++) found = has_bone(g_rig[i], B);
+    pthread_mutex_unlock(&g_mu);
+    return found;
+}
+
 typedef struct { uint32_t start, end, block; int node, cat; uint32_t sig; } range;
 static range g_range[RANGES];
 static int g_nrange;
@@ -908,6 +917,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     static struct { uint32_t hash, epoch, seq; } drawn[DRAWN];
     static unsigned pieces, nomodel, novis, misses, checked, differ;
     static uint64_t spent;
+    static unsigned elsewhere, orphan, prims;
     static uint32_t target, epoch = 1, seq;
     if (pes6_ge_target() != target) { target = pes6_ge_target(); epoch++; }
     seq++;
@@ -923,6 +933,10 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (pieces || nomodel || novis || misses)
             fprintf(stderr, "[p6mbody] 10 s: %u nodos P6M; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms en huesos; pose comprobada contra la GE: %u de %u distintas\n",
                     pieces, nomodel, novis, misses, (unsigned)(spent / 1000000), differ, checked);
+        if (prims)
+            fprintf(stderr, "[p6mbody] diag: %u distintas presentes en OTRO rig; %u de %u primitivas sin ninguna matriz en su rig\n",
+                    elsewhere, orphan, prims);
+        elsewhere = orphan = prims = 0;
         pieces = nomodel = novis = misses = checked = differ = 0;
         spent = 0;
         last_log = now;
@@ -963,12 +977,16 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         const float *bones = NULL;
         (void)pes6_ge_bones(&bones);
         const int nb = nweights < 8 ? nweights : 8;
+        int any = 0;
         for (int i = 0; i < nb; i++) {
             const float *B = bones + i * 12;
             if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;
             checked++;
-            if (!has_bone(rig, B)) differ++;
+            if (!has_bone(rig, B)) { differ++; if (in_other_rig(B)) elsewhere++; }
+            else any = 1;
         }
+        prims++;
+        if (!any) orphan++;
     }
     bits = state_bits(state);
     if (bits) {
