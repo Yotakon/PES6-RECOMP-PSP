@@ -830,4 +830,13 @@ Pendiente:
 - Cara PES 2021 con su cuello sobre estos cuerpos: `pes2021face.c` hoy ajusta el cuello al aro
   de la cabeza del juego.
 - Animacion de camisetas: solo existe la previa (`pes2021_cloth_preview.py`); no esta en el runtime.
-- Conversion nativa sin `--template` de PC.
+
+## Conversion nativa con el esqueleto de la ISO (20/12/2026)
+
+`bodies_p6m_pes2021.py --iso "PES 6.iso"` sustituye a `--template`: lee la entrada 1129 de
+`PSP_GAME/USRDIR/0_text.afs` (19 matrices de reposo de la tabla 1, vectores fila). La jerarquia t1
+es una tabla fija del conversor. No usa ningun dato de PC ni de PS2.
+
+Comparado con `--template body0996.p6m` (12 piezas): mismos indices, `inv_bind` identico, posiciones
+con diferencia maxima 0,00006. `p6m validate --profile full` 0 avisos y `p6mbody_test` PASS.
+`--copiar-boots` sigue necesitando `--template`.

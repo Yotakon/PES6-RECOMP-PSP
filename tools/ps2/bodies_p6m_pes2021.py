@@ -3,7 +3,7 @@
 usando como base el cuerpo P6M de PES 6 PC (assets/bodies/bodyNNNN.p6m).
 
 Uso:
-  bodies_p6m_pes2021.py --skl BODY.SKL --template BODY_PC.p6m \
+  bodies_p6m_pes2021.py --skl BODY.SKL (--iso PES6_PSP.iso | --template BODY_PC.p6m) \
       [-o SALIDA.p6m] FMDL...
 
   FMDL...        uno o varios .fmdl (p. ej. arm.fmdl hand_l.fmdl ...), o carpetas
@@ -104,6 +104,8 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "cara")))
 import p6m_lib as P6M          # noqa: E402
 import fmdl_face as FMDL       # noqa: E402
 import pes2021_mano as MANO     # noqa: E402
+import pes6_afs as PSPA         # noqa: E402
+import pes6_models as PSPM      # noqa: E402
 
 BODY_T1 = ["t1_%02d" % i for i in range(19)]
 
@@ -280,6 +282,74 @@ def template_bones(path):
     if "PC" not in src.upper():
         raise ValueError("la plantilla %s no es de cuerpo PES 6 PC (META.source=%r)" %
                          (path, src[:60]))
+    return out, G
+
+
+# Jerarquia t1 del cuerpo PES 6 (padre de cada hueso; -1 = raiz).
+T1_PARENT = (-1, 0, 1, 1, 2, 3, 0, 6, 6, 7, 8, 6, 4, 5, 9, 10, 11, 14, 15)
+PSP_BODY_ENTRY = 1129     # modelo de cuerpo en 0_text.afs (PSP); tabla 1 = 19 matrices de reposo
+
+
+def _iso_file(f, path):
+    """(desplazamiento, tamano) en bytes de un fichero de un ISO9660."""
+    f.seek(16 * 2048)
+    rec = f.read(2048)[156:190]
+    lba, size = struct.unpack_from("<I", rec, 2)[0], struct.unpack_from("<I", rec, 10)[0]
+    for part in path.upper().split("/"):
+        f.seek(lba * 2048)
+        d, i = f.read(size), 0
+        while i < len(d):
+            n = d[i]
+            if not n:
+                i = (i // 2048 + 1) * 2048
+                continue
+            name = d[i + 33:i + 33 + d[i + 32]].decode("latin-1").split(";")[0]
+            if name.upper() == part:
+                lba, size = struct.unpack_from("<I", d, i + 2)[0], struct.unpack_from("<I", d, i + 10)[0]
+                break
+            i += n
+        else:
+            raise ValueError("el ISO no tiene %s" % path)
+    return lba * 2048, size
+
+
+def _quat(R):
+    """Matriz de rotacion 3x3 (columnas) -> cuaternion (x, y, z, w)."""
+    K = np.array([
+        [R[0, 0] - R[1, 1] - R[2, 2], R[0, 1] + R[1, 0], R[0, 2] + R[2, 0], R[2, 1] - R[1, 2]],
+        [R[0, 1] + R[1, 0], R[1, 1] - R[0, 0] - R[2, 2], R[1, 2] + R[2, 1], R[0, 2] - R[2, 0]],
+        [R[0, 2] + R[2, 0], R[1, 2] + R[2, 1], R[2, 2] - R[0, 0] - R[1, 1], R[1, 0] - R[0, 1]],
+        [R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1], R[0, 0] + R[1, 1] + R[2, 2]]]) / 3.0
+    w, v = np.linalg.eigh(K)
+    q = v[:, np.argmax(w)]
+    return tuple(float(x) for x in (q if q[3] >= 0 else -q))
+
+
+def psp_bones(iso):
+    """SKEL t1_00..t1_18 y matrices de reposo leidas del cuerpo de PSP del ISO propio."""
+    with open(iso, "rb") as f:
+        off, _ = _iso_file(f, "PSP_GAME/USRDIR/0_text.afs")
+
+        class Sub:                       # vista del AFS dentro del ISO
+            def seek(self, n): f.seek(off + n)
+            def read(self, n): return f.read(n)
+
+        _fmt, ents = PSPA.read_toc(Sub())
+        eoff, esize = ents[PSP_BODY_ENTRY]
+        f.seek(off + eoff)
+        d = PSPM.unwrap(f.read(esize))
+    blocks = PSPM.parts(d) if d else None
+    if not blocks or struct.unpack_from("<I", blocks[0], 0x0C)[0] != 19:
+        raise ValueError("entrada %d: no es el cuerpo de PSP de 19 huesos" % PSP_BODY_ENTRY)
+    # PSP guarda vectores fila; G es la matriz de columnas equivalente.
+    G = [np.frombuffer(blocks[0], "<f4", 16, 0x80 + 64 * i).reshape(4, 4).T.astype(np.float64)
+         for i in range(19)]
+    out = []
+    for i, par in enumerate(T1_PARENT):
+        L = G[i] if par < 0 else np.linalg.inv(G[par]) @ G[i]
+        out.append(dict(name=BODY_T1[i], parent=0xFFFFFFFF if par < 0 else par,
+                        t=tuple(float(x) for x in L[:3, 3]), r=_quat(L[:3, :3]), s=(1.0, 1.0, 1.0),
+                        inv_bind=tuple(float(x) for x in np.linalg.inv(G[i]).T.flatten())))
     return out, G
 
 
@@ -928,7 +998,9 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fmdl", nargs="*", help="FMDL(s) o carpeta(s) de entrada")
     ap.add_argument("--skl", required=True, help="body.skl por defecto de PES 2021")
-    ap.add_argument("--template", required=True, help="P6M de cuerpo PES 6 PC (t1)")
+    src_sk = ap.add_mutually_exclusive_group(required=True)
+    src_sk.add_argument("--iso", help="ISO de PES 6 PSP: esqueleto nativo (sin plantilla)")
+    src_sk.add_argument("--template", help="P6M de cuerpo PES 6 PC (t1)")
     ap.add_argument("-o", "--salida", default="tmp/body_pes2021_default.p6m")
     ap.add_argument("--node", type=lambda s: int(s, 0), default=0x65)
     ap.add_argument("--cat", type=lambda s: int(s, 0), default=0)
@@ -1010,7 +1082,9 @@ def main(argv=None):
     try:
         skl_names, _skl_parents, W21 = parse_skl(a.skl)
         skl_map = bone_map(skl_names)
-        tbones, G6 = template_bones(a.template)
+        if a.copiar_boots and not a.template:
+            ap.error("--copiar-boots necesita --template")
+        tbones, G6 = psp_bones(a.iso) if a.iso else template_bones(a.template)
         T, s0, sx, B = build_transforms(skl_names, W21, skl_map, tbones, G6,
                                         forma_global=not a.retarget_huesos)
     except (ValueError, OSError) as ex:
@@ -1128,8 +1202,8 @@ def main(argv=None):
     model = dict(vertices=allv, indices=alli, sections=alls,
                  materials=allm, textures=[], bones=tbones,
                  profile=P6M.PROFILE_FULL,
-                 source=(("PES 2021 default FMDL (%d piece(s)) -> P6M; base PES 6 PC template; "
-                          "body.skl %s" % (len(files), modo))[:127]))
+                 source=(("PES 2021 default FMDL (%d piece(s)) -> P6M; base %s; "
+                          "body.skl %s" % (len(files), "PES 6 PSP ISO" if a.iso else "PES 6 PC template", modo))[:127]))
     os.makedirs(os.path.dirname(os.path.abspath(a.salida)) or ".", exist_ok=True)
     blob = P6M.write_p6m(a.salida, model)
     chk = P6M.read_p6m(blob)
@@ -1137,7 +1211,7 @@ def main(argv=None):
         raise SystemExit("relectura P6M inconsistente")
     print("%s: %d pieza(s), %d v / %d tri / %d secciones / %d material(es) / %d B "
           "(s0=%.4f, template=%s)" % (a.salida, len(files), len(allv), len(alli) // 3,
-                                      len(alls), len(allm), len(blob), s0, a.template))
+                                      len(alls), len(allm), len(blob), s0, a.iso or a.template))
     return 0
 
 
