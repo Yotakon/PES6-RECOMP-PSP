@@ -380,6 +380,34 @@ static int setup_rig_map(pes6_p6mbody *b, char *err, size_t errlen) {
     return 0;
 }
 
+/* Cuerpos PES 2021 marcados por el conversor: su antebrazo es mas largo que el de PSP, asi que
+ * la mano cuelga de la muneca de la malla (movida por el antebrazo) y conserva el giro de PSP. */
+#define WRIST_TAG "[muneca-malla]"
+
+static void wrist_fix(pes6_p6mbody *b) {
+    const p6m_model *m = &b->M;
+    if (!strstr(m->source, WRIST_TAG)) return;
+    for (int lado = 0; lado < 2; lado++) {
+        int fore = -1, hand = -1;
+        for (uint32_t i = 0; i < m->nbones; i++) {
+            if (b->bone_kind[i] != 1) continue;
+            if (b->bone_t1[i] == 14 + lado) fore = (int)i;
+            if (b->bone_t1[i] == 17 + lado) hand = (int)i;
+        }
+        if (fore < 0 || hand < 0) continue;
+        /* posicion de reposo de la muneca de la malla = -R^T t de inv_bind (rigida) */
+        const float *ib = m->bones[hand].inv_bind, *F = b->pose + 16 * (size_t)fore;
+        float w[3], m2[16];
+        for (int k = 0; k < 3; k++)
+            w[k] = -(ib[4 * k] * ib[12] + ib[4 * k + 1] * ib[13] + ib[4 * k + 2] * ib[14]);
+        memcpy(m2, b->live + 16 * (size_t)hand, sizeof m2);
+        for (int k = 0; k < 12; k++) m2[k] /= 2048.0f;
+        for (int k = 0; k < 3; k++)
+            m2[12 + k] = F[k] * w[0] + F[4 + k] * w[1] + F[8 + k] * w[2] + F[12 + k];
+        pm_mul(b->pose + 16 * (size_t)hand, m2, ib);
+    }
+}
+
 static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash) {
     const p6m_model *m = &b->M;
     if (!m->nbones || !b->pose || !b->live || !t1) return 0;
@@ -418,6 +446,7 @@ static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash) {
         for (int k = 0; k < 12; k++) m2[k] /= 2048.0f;
         pm_mul(b->pose + 16 * (size_t)i, m2, m->bones[i].inv_bind);
     }
+    wrist_fix(b);
     return 1;
 }
 

@@ -1162,6 +1162,14 @@ def main(argv=None):
             sc["mat"] = mat_global[name]
             sc["first_index"] += prev_i
             alls.append(sc)
+    munecas = not a.retarget_huesos and not a.original
+    if munecas:          # hueso de la mano en la muneca de la malla (ver WRIST_TAG en p6mbody.c)
+        for j, ante in ((17, 14), (18, 15)):
+            G = G6[j].copy()
+            G[:3, 3] = T[j]["p"]
+            L = np.linalg.inv(G6[ante]) @ G
+            tbones[j] = dict(tbones[j], t=tuple(float(x) for x in L[:3, 3]),
+                             inv_bind=tuple(float(x) for x in np.linalg.inv(G).T.flatten()))
     if a.list:
         print("scale s0=%.6f  sx=%s" % (s0, ",".join("%d:%.4f" % (i, x) for i, x in enumerate(sx) if i < 19)))
         return 0
@@ -1220,7 +1228,7 @@ def main(argv=None):
     model = dict(vertices=allv, indices=alli, sections=alls,
                  materials=allm, textures=[], bones=tbones,
                  profile=P6M.PROFILE_FULL,
-                 source=(("PES 2021 default FMDL (%d piece(s)) -> P6M; base %s; "
+                 source=((("[muneca-malla] " if munecas else "") + "PES 2021 default FMDL (%d piece(s)) -> P6M; base %s; "
                           "body.skl %s" % (len(files), "PES 6 PSP ISO" if a.iso else "PES 6 PC template", modo))[:127]))
     os.makedirs(os.path.dirname(os.path.abspath(a.salida)) or ".", exist_ok=True)
     blob = P6M.write_p6m(a.salida, model)

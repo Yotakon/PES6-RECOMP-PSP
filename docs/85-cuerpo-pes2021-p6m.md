@@ -851,3 +851,11 @@ cadera, piernas y pies siguen con la forma global exacta.
 Limite conocido: el antebrazo PES 2021 mide 121,7 y el de PSP 91,5, asi que la muneca de la malla
 queda unas 27 unidades mas alla de la articulacion t1_17/18. `p6m validate` y `p6mbody_test` PASS.
 Sin probar en partido.
+
+## Muneca en el antebrazo de la malla (20/12/2026)
+
+El conversor pone t1_17/18 en la muneca de la malla y marca el META.source con `[muneca-malla]`.
+`p6mbody.c` (`wrist_fix`) coloca la mano de esos cuerpos con el movimiento del antebrazo y conserva
+el giro de PSP; los cuerpos sin marca no cambian. Comprobado en host con el codo doblado 90 grados:
+separacion 0. Pendiente en CI: saque de banda y atajada (el juego calcula el balon con la muneca de
+PSP). Si falla, se acorta el antebrazo y se ajusta la UV de esa zona.
