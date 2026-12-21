@@ -156,6 +156,8 @@ static int add_vertex(body_var *b, const body_tramo *tr, const p6m_model *m, uin
     return (int)v;
 }
 
+static uint32_t fnv(uint32_t h, const void *data, size_t n);
+
 static int build_variant(pes6_p6mbody *b, body_var *var, int node, uint64_t cat_bits) {
     const p6m_model *m = &b->M;
     var->nv = var->nt = var->ntr = 0;
@@ -246,6 +248,24 @@ static int build_variant(pes6_p6mbody *b, body_var *var, int node, uint64_t cat_
     var->mesh.uid = var->uid;
     var->mesh.scale = 1.0f;
     var->mesh.game_uv = 1;
+    /* textura propia: solo si todas las secciones dibujadas usan la misma (botines); si no,
+     * se queda la del juego */
+    int tex = -2;
+    for (uint32_t s = 0; s < m->nsec; s++) {
+        const p6m_section *sec = &m->sec[s];
+        if (node >= 0 && (int)sec->node != node) continue;
+        if (cat_bits != ~0ull && (sec->cat >= 64 || !((cat_bits >> sec->cat) & 1ull))) continue;
+        const int t = sec->mat < m->nmats ? m->mats[sec->mat].tex : -1;
+        tex = tex == -2 || tex == t ? t : -1;
+    }
+    if (tex >= 0 && (uint32_t)tex < m->ntex) {
+        var->mesh.px = (const uint32_t *)(const void *)m->tex[tex].data;
+        var->mesh.tw = m->tex[tex].w;
+        var->mesh.th = m->tex[tex].h;
+        var->mesh.tex_hash = fnv(2166136261u, m->tex[tex].data, m->tex[tex].len);
+        var->mesh.bilinear = 1;
+        var->mesh.game_uv = 0;
+    }
     for (uint32_t i = 0; i < var->ntr; i++) {
         var->gb[i].first = var->tr[i].first;
         var->gb[i].count = var->tr[i].count;

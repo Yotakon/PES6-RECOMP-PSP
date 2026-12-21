@@ -222,6 +222,10 @@ ACCESSORY_SLOTS = {
 # ademas UNA de 30/31 (corta) o 32/33 (larga) segun o[0x207]. x>0 va en la fija y
 # x<0 en las dos alternativas: asi cada caso dibuja un brazo de cada lado.
 # (categorias para x>0, categorias para x<0)
+# Botin (dt33_g4.cpk, boots/k*/#Win/boots.fpk): nodo de botas del juego.
+BOOT_SLOTS = {"boots.fmdl": (0x70, 0)}
+
+
 SLEEVE_SLOTS = {
     "sleeve_short_001.fmdl": ((3,), (30, 31)),
     "sleeve_long_001.fmdl": ((4,), (32, 33)),
@@ -229,6 +233,8 @@ SLEEVE_SLOTS = {
 
 
 def accessory_slot(path, node, cat):
+    if os.path.basename(path).lower() in BOOT_SLOTS:
+        return BOOT_SLOTS[os.path.basename(path).lower()]
     """(nodo, categoria) del accesorio por nombre de fichero; si no, los dados."""
     return ACCESSORY_SLOTS.get(os.path.basename(path).lower(), (node, cat))
 
@@ -1123,6 +1129,8 @@ def main(argv=None):
                     help="clip .gani de mano (p. ej. normal.gani)")
     ap.add_argument("--manos-frame", type=int, default=0,
                     help="fotograma del clip de mano (por defecto 0)")
+    ap.add_argument("--pieza-textura", action="append", default=[], type=lambda s: s.split(":", 1),
+                    metavar="GLOB:PNG", help="textura propia de la pieza (p. ej. boots.fmdl:botin.png)")
     ap.add_argument("--manos-juego", action="store_true",
                     help="brazo y antebrazo al largo PSP y marca [manos-juego]: el runtime "
                          "usa las manos deformables animadas del juego")
@@ -1196,8 +1204,14 @@ def main(argv=None):
     skl_idx = {n: i for i, n in enumerate(skl_names)}
     overrides = {} if a.original else _preparar_capas(files, skl_names, skl_map, a)
 
-    allv, alli, alls, allm = [], [], [], []
+    allv, alli, alls, allm, allt = [], [], [], [], []
     mat_global = {}
+    tex_de = {}
+    for glob, png in a.pieza_textura or []:
+        from PIL import Image
+        im = Image.open(png).convert("RGBA")
+        tex_de[glob] = len(allt)
+        allt.append(dict(w=im.width, h=im.height, rgba=im.tobytes()))
     for f in files:
         try:
             if a.list:
@@ -1216,11 +1230,14 @@ def main(argv=None):
         alli.extend(x + off for x in ix)
         for sc in s:
             name = mats[sc["mat"]] if sc["mat"] < len(mats) else "mat%d" % sc["mat"]
-            if name not in mat_global:
-                mat_global[name] = len(allm)
+            tex = next((t for g, t in tex_de.items()
+                        if fnmatch.fnmatch(os.path.basename(f), g)), -1)
+            if (name, tex) not in mat_global:
+                mat_global[name, tex] = len(allm)
                 allm.append(P6M.mat_default(name=name[:31]))
+                allm[-1]["tex"] = tex
             sc = dict(sc)
-            sc["mat"] = mat_global[name]
+            sc["mat"] = mat_global[name, tex]
             sc["first_index"] += prev_i
             alls.append(sc)
     munecas = not a.retarget_huesos and not a.original and not a.manos_juego
@@ -1287,7 +1304,7 @@ def main(argv=None):
                              index_count=len(tris)))
     modo = "retarget por hueso A->T" if a.retarget_huesos else "forma global exacta"
     model = dict(vertices=allv, indices=alli, sections=alls,
-                 materials=allm, textures=[], bones=tbones,
+                 materials=allm, textures=allt, bones=tbones,
                  profile=P6M.PROFILE_FULL,
                  source=((("[muneca-malla] " if munecas else "") + ("[manos-juego] " if a.manos_juego else "") + "PES 2021 default FMDL (%d piece(s)) -> P6M; base %s; "
                           "body.skl %s" % (len(files), "PES 6 PSP ISO" if a.iso else "PES 6 PC template", modo))[:127]))

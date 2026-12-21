@@ -894,3 +894,12 @@ El brazalete (`sleeve_*_cap_001`) sigue sin incluirse.
 - El conversor lleva brazo y antebrazo al largo exacto de los huesos PSP y marca `[manos-juego]`.
 - `p6mbody.c` enciende las manos/guantes deformables de la PSP (ganchos `player_state_near` y
   `hand_select`) y no dibuja las manos ni el guante del P6M. Sustituye a `[muneca-malla]` en estos cuerpos.
+
+### Botines con textura propia (21/12/2026)
+
+- Origen `dt33_g4.cpk`: `boots/k0051` (`boots.fmdl`, `boots.skl`, `ek0051_c_L_bsm_alp.ftex` en mip 2, 256x128).
+- Convertir con `--pieza-skl boots.fmdl:boots.skl` (sus pies estan a +-0,09 m; los de `body.skl` a +-0,194 m)
+  y `--pieza-textura boots.fmdl:botin.png`. `p6mbody.c` usa la textura del P6M cuando todas las
+  secciones del nodo comparten una; si no, la del juego.
+- Guantes PES 2021 (`glove/g*`) sin integrar: serian rigidos y taparian los animados del juego.
+- Kits: el UV de PES 2021 es distinto al de PSP (por eso la camiseta sale a parches).
