@@ -89,9 +89,12 @@ python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' 
   cuerpos comprueban cat 42 -> `t1_17` y cat 2 -> `t1_18`.
 - `p6m validate --profile full` sobre los 149: **PASS 149/149**; `p6mbody_test` sobre los
   149: **PASS 149/149**, error maximo `0.000008`.
-- No se copiaron a `/storage/emulated/0/PES6Recomp/assets/bodies/` (siguen alli los 149
-  antiguos con el fallo de manos); los corregidos quedan en `tmp/bodies_p6m_pc/` hasta
-  que se pida reemplazarlos. El APK no cambia: `p6mbody.c` carga cualquier P6M con
+- **Actualizados en el dispositivo (20/12/2026, 19:54):** a peticion del usuario se
+  copiaron los 149 `body0996..1144.p6m` corregidos de `tmp/bodies_p6m_pc/` a
+  `/storage/emulated/0/PES6Recomp/assets/bodies/`; verificacion md5 149/149 identica y
+  `p6mbody_test` PASS (`body0996.p6m`, error max 0.000008). Sustituyen a los 149 PC
+  antiguos de las 08:33 (paleta de huesos/huesos laterales sin remapear; causaban
+  poligonos gigantes en partido). El APK no cambia: `p6mbody.c` carga cualquier P6M con
   `t1_00..t1_18`.
 - Pendiente: prueba visual en partido con Arsenal/Chelsea (`mods/uni` PC) para confirmar
   que el kit PC encaja sobre el cuerpo PC.
