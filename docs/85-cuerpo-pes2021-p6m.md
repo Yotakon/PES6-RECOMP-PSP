@@ -811,10 +811,10 @@ peso en `+0x59` y la muneca en `+0x62`).
 | `wristtaping_r.fmdl` / `_l.fmdl` | `0x71` | 36 / 37 | munequera (`+0x62` bits 3-4, `o[0x208]`), manga corta, sin guantes |
 | `highneck.fmdl` (banda de frio) | `0x71` | 16 | `+0x5D` bit 7 (`o[0x202]`) |
 | `taping.fmdl` (tobillera) | `0x68` | 22 | `+0x68` bit 6 (`o[0x20A]`) |
-| `glove_pl_*` | `0x65` | 54 | `+0x68` bit 7 (`o[0x1FE]`), jugador de campo |
+| `glove_pl_*` | `0x7b` | 1 | los enciende el juego (frio y portero) |
 
-La cat 54 es propia: `p6mbody.c` la enciende con `o[0x1FE]` y oculta las manos desnudas solo si el
-cuerpo la trae. `--pieza-nodo` y `--mat-nodo` siguen teniendo prioridad. El `body.skl` de
+Los guantes van en el slot que el juego ya dibuja (frio y portero comparten nodo).
+`--pieza-nodo` y `--mat-nodo` siguen teniendo prioridad. El `body.skl` de
 `dt00_x64.cpk` trae `dsk_pos_N_wrist_*`, mapeados como la muneca.
 
 Probado: `p6m validate --profile full` 0 avisos, `p6mbody_test` PASS. Sin probar en partido.

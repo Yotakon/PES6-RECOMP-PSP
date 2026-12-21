@@ -204,11 +204,11 @@ ACCESSORY_SLOTS = {
     "highneck.fmdl": (0x71, 16),
     # Tobillera: ficha +0x68 bit 6 -> o[0x20A] -> cat 22 (21 = sin venda).
     "taping.fmdl": (0x68, 22),
-    # Guantes de jugador: cat 54 propia; p6mbody.c la enciende con o[0x1FE] y oculta las manos.
-    "glove_pl_short_r.fmdl": (0x65, 54),
-    "glove_pl_short_l.fmdl": (0x65, 54),
-    "glove_pl_long_r.fmdl": (0x65, 54),
-    "glove_pl_long_l.fmdl": (0x65, 54),
+    # Guantes: el juego los dibuja en el nodo 0x7b, cat 1 (frio y portero).
+    "glove_pl_short_r.fmdl": (0x7b, 1),
+    "glove_pl_short_l.fmdl": (0x7b, 1),
+    "glove_pl_long_r.fmdl": (0x7b, 1),
+    "glove_pl_long_l.fmdl": (0x7b, 1),
 }
 
 

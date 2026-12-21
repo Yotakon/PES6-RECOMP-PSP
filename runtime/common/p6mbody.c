@@ -552,8 +552,6 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t c
 #define NODE_BOOTS 0x70
 #define BARE_HAND_CATS ((1ull << 2) | (1ull << 42))
 #define GLOVE_CATS     ((1ull << 1) | (1ull << 53))
-/* Guantes de jugador de cuerpos PES 2021 (categoria propia; PES 6 llega hasta la 53). */
-#define PLAYER_GLOVE_CAT (1ull << 54)
 #define GAME_FIXED_HAND(c) ((c) >= 41 && (c) <= 50)
 
 static struct { char path[1024]; pes6_p6mbody *b; int tried; } g_slot[MODELS];
@@ -823,9 +821,7 @@ static void parts_hook(void) {
     const int n = (int8_t)psp_read8(set + 4);
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
-    uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS;
-    /* o+0xC == 1: jugador de campo; o[0x1FE]: lleva guantes (ficha +0x68 bit 7). */
-    if (psp_read32(obj + 0xC) == 1 && o[0x1FE]) bits |= PLAYER_GLOVE_CAT;
+    const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS;
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
@@ -1002,8 +998,6 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
     if (r.node == 0x7b) bits |= GLOVE_CATS;
-    /* Solo si el cuerpo trae guantes propios se quitan las manos desnudas. */
-    if ((bits & PLAYER_GLOVE_CAT) && p6mbody_any(bm, 0x65, PLAYER_GLOVE_CAT)) bits &= ~BARE_HAND_CATS;
     if (!p6mbody_any(bm, r.node, bits)) return 0;
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
