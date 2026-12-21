@@ -339,10 +339,13 @@ static void pes5_bdd160_book(uint32_t rec, uint8_t type) {
  * Verified in the PES 6 PSP ISO with the CWCheat code cave (tools/referee_pes5):
  * for the same injected type-3 ticket and ball state, PES 6 returns 3 (no whistle)
  * while the PES 5 decision returns 1 (immediate foul). */
+/* 00CA8F18: set once the history window of the pending ticket has been measured. */
+static int g_pes5_ticket_counted;
+
 static int pes5_foul_decision(void) {
     const uint32_t ball = R32(PES6_BALL);
     if (!ball) return 0;
-    if (RS16(0x090BAC38u) == 0) return 0;
+    if (RS16(0x090BAC38u) == 0) { g_pes5_ticket_counted = 0; return 0; }
 
     const uint8_t b32 = R8(0x090BAC32u), b33 = R8(0x090BAC33u);
     const int idx32 = idx23(b32), idx33 = idx23(b33);
@@ -355,6 +358,22 @@ static int pes5_foul_decision(void) {
     uint32_t lim = ((uint32_t)R8(0x08A2F3F0u) << 2) / 3u;
     if (lim < R8(0x090BAC3Eu)) W8(0x090BAC3Eu, (uint8_t)lim);
 
+    /* 00BDFB4C..00BDFB88: PES 5 counts the history entries covering the timer only on the first
+     * call after the contact; on later calls the count stays 0.  (PES 6 08FAD8C0 instead counts
+     * at expiry, over the frames elapsed in 090BAC40.) */
+    uint32_t u15 = 0;
+    if (!g_pes5_ticket_counted) {
+        g_pes5_ticket_counted = 1;
+        int32_t sum = 0;
+        uint32_t p = 0x08A2F600u;
+        do {
+            u15++;
+            sum += (int32_t)R32(p + 0x24u);
+            p += 4;
+        } while (sum < RS16(0x090BAC38u) && u15 < 0x100u);
+    }
+    const uint32_t u14 = u15 - 1u;
+
     if (RS16(0x090BAC38u) != 1 && G1(0x08DCF318u) == 0) {
         const int16_t t = RS16(0x090BAC38u);
         if (t == 0) return 0;
@@ -364,12 +383,7 @@ static int pes5_foul_decision(void) {
 
     const int idx_mapped = idx23(R8((uint32_t)side33 * 2u + 0x08A2F64Fu));
     W16(0x090BAC38u, 0);                         /* consume the pending ticket */
-    uint32_t u15 = 0, u14 = 0, sum = 0, p = 0x08A2F600u;
-    do {
-        u14 = u15; u15 = u14 + 1;
-        sum += R32(p + 0x24u);
-        p += 4;
-    } while (sum < R32(0x090BAC40u) && u15 < 0x100u);
+    g_pes5_ticket_counted = 0;
 
     /* PES 5 decision 1: type > 2 calls 00BDCFC0 (temporary card + 00C1DA40 probe);
      * only a 1/2 result (team short of players / abandonment condition) returns 1. */
@@ -633,15 +647,16 @@ static uint32_t pes5_dispatch(uint32_t code) {
             if (G(0x08E25098u, rec) != 0) whistle = 1;
         }
     }
+    /* 00BDFF20 (00BE0528..00BE086C): once here, PES 5 whistles unless one of these holds AND no
+     * ticket is queued in 00CA9548 AND the phase is 0.  With none of them (frame > 10 * ml and no
+     * change flags) it whistles. */
     if (!whistle && (R32(PES6_STATE + 0x1c) == 6 || R8(PES6_STATE + 0x16u) ||
                      R8(PES6_STATE + 0x17u) || R8(PES6_STATE + 0x18u) || frame <= ml * 10u)) {
-        if (R32(PES6_STATE + 0x1c) == 6 &&
-            player_side(holder) == player_side(R8(PES6_STATE + 4u)) &&
-            (R8(PES6_STATE + 0x18u) || R8(PES6_STATE + 0x16u)))
-            whistle = 1;
-        if (!whistle && RS16(0x090BAEB8u) == 0 && phase == 0) return 0;
+        const int six = R32(PES6_STATE + 0x1c) == 6 &&
+                        player_side(holder) == player_side(R8(PES6_STATE + 4u)) &&
+                        (R8(PES6_STATE + 0x18u) || R8(PES6_STATE + 0x16u));
+        if (!six && RS16(0x090BAEB8u) == 0 && phase == 0) return 0;
     }
-    if (!whistle) return 0;
 
     W8(PES6_STATE + 0x20u, 1);
     W16(0x090BAC38u, 0);
@@ -672,7 +687,8 @@ static void pes5_ref_test_inject(uint32_t ball, uint8_t type, uint8_t yellow) {
     const uint8_t slot = R8(PES6_PLAYERS + 0x240u + 0x11u);
     const uint8_t team = R8(PES6_PLAYERS + 0x240u + 0x12u);
     if (slot < 32 && team < 2) W8(pes5_sheet(team, slot) + 0xD5u, yellow);
-    psp_write32(0x090BAC40u, 0);        /* ticket list loop -> u15=1, seen=0 */
+    psp_write32(0x08A2F624u, 1);        /* history loop -> u15=1, seen=0 */
+    g_pes5_ticket_counted = 0;
     W16(0x090BAC38u, 1);
 }
 
@@ -839,7 +855,28 @@ static int contact_mot_is(int16_t motion, uint16_t p5_id) {
     return p6_id >= 0 && (int)motion == p6_id;
 }
 
+/* PES 6 referee, port rule: every referee but Kazuki Ito (entry 78) judges contacts with at least
+ * the middle value, 50 (the formulas pivot on 49.5).  090BAC96 is the match referee, a copy of
+ * 36 bytes of the EBOOT table (089C51A4 + id * 0x68 + 0x3E, 81 entries).  Raised for the duration
+ * of the call: 0, 1, 3, 4, 5 scale the contact force (08FB0B70); 0x0E..0x11 set the foul and card
+ * thresholds and 0x12 the weak contact reduction (08FAEC80). */
+static void pes6_strict_referee(void (*fn)(void)) {
+    static const uint8_t off[10] = { 0, 1, 3, 4, 5, 0x0E, 0x0F, 0x10, 0x11, 0x12 };
+    const uint32_t ref = 0x090BAC96u, ito = 0x089C51A4u + 78u * 0x68u + 0x3Eu;
+    uint8_t old[10];
+    unsigned i = 0;
+    while (i < 36u && R8(ref + i) == R8(ito + i)) i++;
+    if (i == 36u) { fn(); return; }
+    for (i = 0; i < 10u; i++) {
+        old[i] = R8(ref + off[i]);
+        if (old[i] < 50u) W8(ref + off[i], 50);
+    }
+    fn();
+    for (i = 0; i < 10u; i++) W8(ref + off[i], old[i]);
+}
+
 void pes6_referee_contact_resolver(void) {
+    if (!g_pes5 && pes5_match_context()) { pes6_strict_referee(psp_orig_contact_resolver); return; }
     if (!g_pes5 || !pes5_match_context()) { psp_orig_contact_resolver(); return; }
     if (ref_match_log_on()) g_ref_match.resolver++;
 
@@ -944,14 +981,16 @@ void pes6_referee_contact_resolver(void) {
         if (contact_mot_is(a, 0x306) && fr > 7.0f && fr < 21.0f) b6 = 1;
         if (!b6) b9 = 1;
     } else if (!contact_act_is(ast, 0x44) && !contact_act_is(ast, 0x37) &&
-               !contact_act_is(ast, 0x0d)) {
-        if (!contact_act_is(ast, 0x8a)) {
-            const int16_t a = (int16_t)R16(m1 + 0x30u);
-            const float fr = RF(m1 + 0x38u);
-            if (contact_mot_is(a, 0x306)) { if (fr > 7.0f && fr < 37.0f) b6 = 1; }
-            else if (contact_mot_is(a, 0x305)) { if (fr > 5.0f && fr < 24.0f) b9 = 1; }
-            else b13 = 1;
-        } else {
+               !contact_act_is(ast, 0x0d) && !contact_act_is(ast, 0x8a)) {
+        const int16_t a = (int16_t)R16(m1 + 0x30u);
+        const float fr = RF(m1 + 0x38u);
+        if (contact_mot_is(a, 0x306)) { if (fr > 7.0f && fr < 37.0f) b6 = 1; }
+        else if (contact_mot_is(a, 0x305)) { if (fr > 5.0f && fr < 24.0f) b9 = 1; }
+        else b13 = 1;
+    } else {
+        /* 00BE2BF8..00BE2C94: action 0x8A has its own gate and the x3 multiplier, and then joins
+         * the tackle motion check at 00BE2CF8 like 0x44/0x37/0x0D. */
+        if (contact_act_is(ast, 0x8a)) {
             uint8_t u26 = holder;
             if (id2 != u26) {
                 if (id2 != R8(0x08A2F64Fu + (uint32_t)R8(p2 + 0x13u) * 2u)) {
@@ -964,7 +1003,6 @@ void pes6_referee_contact_resolver(void) {
             }
             b16 = 1;
         }
-    } else {
         const int16_t a = (int16_t)R16(m1 + 0x30u);
         const float fr = RF(m1 + 0x38u);
         int b5 = 0;
@@ -1116,7 +1154,41 @@ void pes6_referee_contact_resolver(void) {
     #undef C_OUT
 }
 
+/* PES 6 referee, port rule: 08FAEC80 takes 10 off a weak contact (force < 20) seen from one
+ * direction (08FAEE10..08FAEE7C), which can drop it altogether.  Skip that when the offender ($a0)
+ * was not the last to touch the ball (08A2F619).  The only read of rec+0x14 in 08FAEC80 is that
+ * direction test, -rec[0x14] == dir with dir in {-1, 0, 1}, so a 2 there makes it fail. */
+static void pes6_ticket_ball_rule(void) {
+    const uint32_t p1 = psp_cpu.r[4];
+    if (R8(0x08A2F619u) == R8(p1)) { psp_orig_contact_ticket(); return; }
+    const uint16_t face = R16(p1 + 0x14u);
+    W16(p1 + 0x14u, 2);
+    psp_orig_contact_ticket();
+    W16(p1 + 0x14u, face);
+}
+
+/* PES 6 referee, port rule: no side bias.  08FAEC80 draws rand(090B9C10) and adds or takes force
+ * from the offender according to his side (08FAED8C..08FAEE00).  With 0 there the game draws the
+ * same random number and gets 0, so both sides are judged alike. */
+static void pes6_ticket_no_side_bias(void) {
+    const uint8_t bias = R8(0x090B9C10u);
+    W8(0x090B9C10u, 0);
+    pes6_ticket_ball_rule();
+    W8(0x090B9C10u, bias);
+}
+
 void pes6_referee_contact_ticket(void) {
+    if (!g_pes5 && pes5_match_context()) {
+        const uint32_t p1 = psp_cpu.r[4];
+        const int force = (int16_t)psp_cpu.r[7];
+        pes6_strict_referee(pes6_ticket_no_side_bias);
+        /* PES6_REF_MATCH_LOG=1: one line per foul ticket, to check the port rules in a match. */
+        if (ref_match_log_on() && psp_cpu.r[2])
+            fprintf(stderr, "[ref6match] fuerza=%d tipo=%u infractor=%u victima=%u bando=%u toco=%d\n",
+                    force, R8(0x090BAC31u), R8(0x090BAC32u), R8(0x090BAC33u), R8(p1 + 0x12u),
+                    R8(0x08A2F619u) == R8(p1));
+        return;
+    }
     if (!g_pes5 || !pes5_match_context()) { psp_orig_contact_ticket(); return; }
     if (ref_match_log_on()) g_ref_match.ticket++;
 
@@ -1612,6 +1684,7 @@ static void pes5_ref_test_run(void) {
     const uint32_t ball = R32(PES6_BALL);
     if (!ball) return;
     uint8_t snap_state[0x40], snap_engine[0x40];
+    const uint32_t s_hist = R32(0x08A2F624u);
     for (uint32_t i = 0; i < sizeof snap_state; i++) snap_state[i] = R8(0x090BAC30u + i);
     for (uint32_t i = 0; i < sizeof snap_engine; i++) snap_engine[i] = R8(0x090BABE0u + i);
     const uint8_t s619 = R8(0x08A2F619u), s61a = R8(0x08A2F61Au), s64c = R8(0x08A2F64Cu);
@@ -1907,6 +1980,8 @@ static void pes5_ref_test_run(void) {
     psp_write32(0x08A2F658u, s_f658); psp_write32(0x08A2F65Cu, s_f65c);
     psp_write32(0x08A2F660u, s_f660); psp_write32(ball + 0x10u, s_bx);
     for (uint32_t i = 0; i < sizeof snap_state; i++) W8(0x090BAC30u + i, snap_state[i]);
+    W32(0x08A2F624u, s_hist);
+    g_pes5_ticket_counted = 0;
     for (uint32_t i = 0; i < sizeof snap_engine; i++) W8(0x090BABE0u + i, snap_engine[i]);
     W8(0x08A2F619u, s619); W8(0x08A2F61Au, s61a); W8(0x08A3FC53u, s3fc);
     W16(ball + 0x84u, stouch); W16(ball + 0xA4u, stouch_a4); W16(0x090BAEB8u, seb8);

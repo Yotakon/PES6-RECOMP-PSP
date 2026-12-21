@@ -637,3 +637,32 @@ tras el delay slot MIPS (call+8, p. ej. `0x0900A9AC→0x0900A9B4`), no call+4.
   (`codes` fue todo 0 en los 900 frames); las ramas ligadas a `0x188`/`0x2DF` quedan
   cubiertas como inertes por evidencia binaria y prueba nativa, sin sustituir
   animaciones.
+
+## Ajustes del modo PES5 (20/12/2026)
+
+- **Ventaja (`00BDFF20`, `00BE0528..00BE086C`)**: el port no pitaba cuando PES 5 sí lo hace (sin
+  cambios de posesión pasado `10*ml`, o con ticket en cola / fase distinta de 0). Corregido.
+- **Acción `0x8A` (`00BE2BF8..00BE2D7C`)**: el port no pasaba por la comprobación de entrada de
+  `00BE2CF8`, así que la fuerza salía 0 y ese contacto nunca se pitaba. Corregido; recupera el `x3`.
+- Pendiente: corrida CI `refp5=1` y prueba en partido.
+- **Cola de contactos (`00BDFB4C..00BDFB88`)**: PES 5 cuenta el historial que cubre el temporizador
+  solo en la primera llamada tras el contacto (marca `00CA8F18`); el port lo contaba al vencer,
+  sobre los frames transcurridos, como PES 6. Corregido (la marca vive en el port).
+
+## Árbitro PES 6: balón no tocado (21/12/2026, regla propia del port)
+
+Si el infractor no fue el último en tocar el balón (`08A2F619`), `08FAEC80` no aplica la resta de
+10 a los contactos débiles (`08FAEE10..08FAEE7C`). No es comportamiento de PES 6 ni de PES 5.
+Pendiente de prueba en partido (puede pitar choques leves).
+
+## Árbitro PES 6: mínimo 50 (21/12/2026, regla propia del port)
+
+Todos los árbitros menos Kazuki Ito (entrada 78 de la tabla `089C51A4`) juzgan los contactos con
+valores de 50 como mínimo (bytes 0, 1, 3, 4, 5 y `0x0E..0x12` de `090BAC96`), solo durante
+`08FB0B70` y `08FAEC80`. Los nombres están en el ISO en el mismo orden que la tabla.
+Pendiente de prueba en partido.
+
+## Árbitro PES 6: sin sesgo por bando (21/12/2026, regla propia del port)
+
+Durante `08FAEC80`, `090B9C10` vale 0: el ajuste aleatorio de fuerza según el bando del infractor
+queda en 0, para todos los árbitros. No afecta a `08FAD8C0` (ventaja). Pendiente de prueba en partido.
