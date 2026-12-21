@@ -1,0 +1,48 @@
+name: Árbitro PPSSPP
+on:
+  push:
+    branches: [prueba-arbitro-pes6]
+    paths: ['tools/referee_cheat/**', '.github/workflows/arbitro_ppsspp.yml']
+permissions: { contents: read }
+jobs:
+  prueba:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure* || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++ clang lld llvm libgl1-mesa-dev libglu1-mesa-dev libsdl2-dev libsdl2-ttf-dev libfontconfig1-dev libcurl4-openssl-dev libvulkan-dev
+      - uses: actions/cache@v4
+        id: ppsspp
+        with: { path: ppsspp-bin, key: ppsspp-headless-v1.19.3-cheats }
+      - name: Compilar PPSSPPHeadless
+        if: steps.ppsspp.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v1.19.3 https://github.com/hrydgard/ppsspp src
+          cd src
+          for m in $(git config -f .gitmodules --get-regexp path | awk '{print $2}' | grep -v ffmpeg); do git submodule update -q --init --recursive --depth 1 "$m"; done
+          # headless never turns the cheat engine on (77 ms is PPSSPP's own default interval)
+          sed -i 's/g_Config.bMemStickInserted = true;/&\n\tg_Config.bEnableCheats = true;\n\tg_Config.iCwCheatRefreshIntervalMs = 77;/' headless/Headless.cpp
+          grep -q bEnableCheats headless/Headless.cpp
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHEADLESS=ON -DUSE_FFMPEG=OFF -DUSE_DISCORD=OFF > /tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log; exit 1; }
+          cmake --build build --target PPSSPPHeadless > /tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log; exit 1; }
+          mkdir -p ../ppsspp-bin && cp build/PPSSPPHeadless ../ppsspp-bin/ && cp -r assets ../ppsspp-bin/
+      - name: ISO
+        env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: gh release download material-C --pattern ULES00476.iso --dir /tmp/iso -R Yotakon/PES-PSP --clobber
+      - name: Prueba del cheat
+        timeout-minutes: 60
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.ppsspp/PSP/Cheats"
+          cp tools/referee_cheat/ULES00476_arbitro.ini "$HOME/.ppsspp/PSP/Cheats/ULES00476.ini"
+          ./ppsspp-bin/PPSSPPHeadless /tmp/iso/ULES00476.iso --graphics=software --debugger=28005 > /tmp/headless.log 2>&1 &
+          P=$!
+          rc=0; python3 -u tools/referee_cheat/test_cheat.py --port 28005 | tee /tmp/test.log || rc=$?
+          kill $P 2>/dev/null || true
+          tail -n 40 /tmp/headless.log
+          exit $rc
