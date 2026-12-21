@@ -3853,7 +3853,7 @@ void android_main(struct android_app *app) {
     pes6_tuning_init(dir);                      /* gameplay parameters: <files>/tuning.txt (docs/25 §2) */
     pes6_tuning_apply_data("EBOOT.elf");
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
-    pes6_gameplay_apply(pes6_settings_current.game_controls, pes6_settings_current.referee);
+    pes6_gameplay_apply(pes6_settings_current.game_controls);
     pes6_kserv_init(mods);
     pes6_assets_init(dir);                       /* indice assets/stadiums/*.p6m (docs/P6M_FORMAT.md) */
     pes6_p6mesh_init();                          /* escena nativa P6M en el GE (docs/58, docs/69) */
