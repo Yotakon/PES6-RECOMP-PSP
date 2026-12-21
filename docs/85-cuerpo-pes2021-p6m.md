@@ -948,3 +948,13 @@ grosor en el saque de banda usado como prueba, con 72° de torsión).
 - `p6mbody.c` calcula cada uno como antebrazo × 50 % o 100 % de la torsión de la mano.
 - El reparto lineal es una decisión del port: el FMDL no trae la regla de sus huesos auxiliares.
 - Corrige la torsión, no la flexión: en algunos fotogramas la muñeca queda en 84-89 %.
+
+### Brazo, manga larga e inner (21/12/2026)
+
+- `arm.fmdl` va solo con la manga corta (cats 3 y 30/31). `sleeve_long_001` trae su propia piel de
+  muñeca (`arm_mat`), que pasa al nodo de piel `0x65` en las cats 4 y 32/33.
+- `skin_dirt` (capa de suciedad) coincide con la superficie del brazo y del inner y, dibujada opaca,
+  los atraviesa: el cuerpo se convierte con `--skip-material-exact skin_dirt`.
+- `p6mbody.c` (`inner_cats`): con manga larga no se dibuja el inner; con la corta, el inner sustituye
+  a la piel del brazo. Ninguna condición enciende todavía la cat 54.
+- Verificado en host (`p6m validate` 0 avisos, `p6mbody_test` PASS y previa). Sin probar en partido.

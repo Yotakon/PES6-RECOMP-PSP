@@ -372,6 +372,35 @@ def psp_bones(iso):
     return out, G
 
 
+def repartir_brazo(verts, idx, secs, mats, brazo):
+    """Reparto como en los FMDL: arm.fmdl trae los dos brazos y va solo con la manga corta
+    (x>0 en la categoria fija, x<0 en las alternativas, como la manga). La manga larga usa la
+    piel de muñeca que ella misma trae (arm_mat de sleeve_long), que pasa al nodo de piel
+    0x65. `brazo`: secciones de arm.fmdl."""
+    der, izq = SLEEVE_SLOTS["sleeve_short_001.fmdl"]
+    ids = {id(s) for s in brazo}
+    out_i, out_s = [], []
+
+    def poner(s, tris, **cambios):
+        out_s.append(dict(s, first_index=len(out_i), index_count=len(tris), **cambios))
+        out_i.extend(tris)
+
+    for s in secs:
+        r = idx[s["first_index"]:s["first_index"] + s["index_count"]]
+        if id(s) in ids:
+            t = [r[a:a + 3] for a in range(0, len(r), 3)]
+            for positivo, cats in ((True, der), (False, izq)):
+                lado = [v for k in t if (sum(verts[v][0][0] for v in k) > 0) == positivo for v in k]
+                for c in cats:
+                    if lado:
+                        poner(s, lado, cat=c)
+        elif s["node"] == 0x68 and mats[s["mat"]]["name"] == "arm_mat":
+            poner(s, r, node=0x65)
+        else:
+            poner(s, r)
+    return out_i, out_s
+
+
 def giro_antebrazo(verts, bones):
     """Reparte la torsion de la muneca a lo largo del antebrazo con dos huesos por lado
     (giro_<t1>_<porcentaje>, al 50 % y 100 % del giro de la mano; ver p6mbody.c). El reparto
@@ -1313,7 +1342,7 @@ def main(argv=None):
     overrides = {} if a.original else _preparar_capas(files, skl_names, skl_map, a)
 
     allv, alli, alls, allm, allt, allmo = [], [], [], [], [], []
-    formas = {}
+    formas, brazo = {}, []
     for pref, lista in (("hand_", a.formas_mano), ("glove_", a.formas_guante)):
         if not lista:
             continue
@@ -1374,6 +1403,8 @@ def main(argv=None):
             sc["mat"] = mat_global[name, tex]
             sc["first_index"] += prev_i
             alls.append(sc)
+            if nombre == "arm.fmdl":
+                brazo.append(sc)
     munecas = not a.retarget_huesos and not a.original and not a.manos_juego
     if munecas:          # hueso de la mano en la muneca de la malla (ver WRIST_TAG en p6mbody.c)
         for j, ante in ((17, 14), (18, 15)):
@@ -1436,6 +1467,8 @@ def main(argv=None):
                              mat=mat_global.get(tname, 0),
                              first_index=first_new,
                              index_count=len(tris)))
+    if brazo and any(os.path.basename(f).lower() == "sleeve_long_001.fmdl" for f in files):
+        alli, alls = repartir_brazo(allv, alli, alls, allm, brazo)
     if a.manos_juego:
         tbones = list(tbones)
         allv = giro_antebrazo(allv, tbones)

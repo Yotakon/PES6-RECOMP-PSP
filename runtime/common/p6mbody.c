@@ -642,8 +642,20 @@ static void fill_batch_bones(body_var *var, const pes6_p6mbody *b, const float *
     }
 }
 
+/* Inner (cat 54, PES 2021): con manga larga (cat 4) no se dibuja, va debajo de ella; con la
+ * corta sustituye a la piel del brazo (nodo 0x65, cats de la manga), que si no lo atraviesa. */
+#define INNER_CAT 54
+#define ARM_SKIN_CATS ((1ull << 3) | (1ull << 4) | (0xFull << 30))
+
+static uint64_t inner_cats(int node, uint64_t bits) {
+    if (bits & (1ull << 4)) return bits & ~(1ull << INNER_CAT);
+    if (node == 0x65 && (bits >> INNER_CAT & 1)) return bits & ~ARM_SKIN_CATS;
+    return bits;
+}
+
 static body_var *get_variant(pes6_p6mbody *b, int node, uint64_t cat_bits) {
     if (!b) return NULL;
+    cat_bits = inner_cats(node, cat_bits);
     for (int i = 0; i < b->nvars; i++)
         if (b->vars[i].node_sel == node && b->vars[i].cat_bits == cat_bits) return &b->vars[i];
     if (b->nvars == b->capvars) {
