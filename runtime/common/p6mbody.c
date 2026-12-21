@@ -824,8 +824,8 @@ static void chunk_hook(void) {
     pthread_mutex_unlock(&g_mu);
 }
 
-/* Tacos (categorias 49-52): como termina la funcion de PS2 0x002D0E20 (tabla 0x3B1170) con el
- * tipo del botin del jugador, o[0x3E]; el tipo sale de la tabla de botines de la PSP (08848FF0). */
+/* Tacos (categorias 49-52), como PES6.exe 0096639E: categoria = tabla 00D44F1C[tipo], con el tipo
+ * del botin del jugador, o[0x3E] (008B65F0). La PSP tiene la misma tabla de botines (08848FF0). */
 static uint64_t stud_bit(const uint8_t *o) {
     static const uint8_t cat[17] = { 49, 49, 49, 50, 50, 50, 52, 52, 52, 52, 51, 51, 51, 51, 51, 51, 51 };
     const uint8_t type = psp_read8(PES6_BOOT_PROPS + 8u * o[0x3E]);
