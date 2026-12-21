@@ -3,19 +3,51 @@
 
 Every comparison runs the console's own code twice from the same memory: through the hooked entry,
 and through the original entry after applying by hand what runtime/common/referee.c changes."""
-import argparse, base64, os, struct, sys, time
+import argparse, base64, json, os, select, struct, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 import ppsspp_drive as drive  # noqa: E402
 
 DATA, STOP = 0x09E00000, 0x09E00800
-TICKET, RESOLVER, FOUL_CHECK = 0x08FAEC80, 0x08FB0B70, 0x08FAEC18
+TICKET, RESOLVER = 0x08FAEC80, 0x08FB0B70
+FRAME = 0x08814980           # EBOOT: runs every frame of the match (waits for the vblank)
 REF, BIAS, TOUCH, PLAYERS = 0x090BAC96, 0x090B9C10, 0x08A2F619, 0x08A2BDD0
 TABLE = 0x089C51A4
 OFFS = (0, 1, 3, 4, 5, 0x0E, 0x0F, 0x10, 0x11, 0x12)
 REGIONS = ((0x090B0000, 0x10000), (0x08A20000, 0x20000))
 ARGS = ('a0', 'a1', 'a2', 'a3', 't0', 't1', 't2', 't3')
+
+
+class Client(drive.Client):
+    """drive.Client loses the rest of a frame that arrives in pieces; this one reads whole frames."""
+
+    def _exact(self, n):
+        buf = b''
+        while len(buf) < n:
+            piece = self.s.recv(n - len(buf))
+            if not piece:
+                raise ConnectionError('debugger closed the connection')
+            buf += piece
+        return buf
+
+    def _recv(self, wait=0.5):
+        if not select.select([self.s], [], [], wait)[0]:
+            return None
+        self.s.settimeout(30)
+        data = b''
+        while True:
+            b0, b1 = self._exact(2)
+            n = b1 & 0x7F
+            if n >= 126:
+                n = int.from_bytes(self._exact(2 if n == 126 else 8), 'big')
+            data += self._exact(n)
+            if b0 & 0x80:
+                break
+        try:
+            return json.loads(data.decode('utf-8', 'replace'))
+        except ValueError:
+            return None
 
 
 class Game:
@@ -63,10 +95,12 @@ class Game:
         m = self.c.call('cpu.setReg', {'name': name, 'value': value & 0xFFFFFFFF}, timeout=10)
         assert m and m.get('event') != 'error', 'cpu.setReg %s %r' % (name, m)
 
-    def guest_call(self, fn, args):
+    def guest_call(self, fn, args, **regs):
         """Call fn from the current stop; returns v0.  Registers come back as they were."""
         saved = self.regs()
         for n, v in zip(ARGS, args):
+            self.set(n, v)
+        for n, v in regs.items():
             self.set(n, v)
         self.set('ra', STOP)
         self.set('pc', fn)
@@ -116,7 +150,7 @@ def main():
     c = None
     for _ in range(120):
         try:
-            c = drive.Client(a.port)
+            c = Client(a.port)
             break
         except Exception:
             time.sleep(0.5)
@@ -125,7 +159,8 @@ def main():
 
     class M:
         state_out = None
-    assert drive.cmd_match(c, M) == 0, 'match not reached'
+    if c.scene()[0] != 8:       # a state loaded with --state is already in the match
+        assert drive.cmd_match(c, M) == 0, 'match not reached'
     g = Game(c)
     time.sleep(5)
     mem, cave, ticket_orig, resolver_orig = cheat_symbols()
@@ -147,9 +182,9 @@ def main():
     # 2. ticket: forces x referees x ball touch x side
     g.wr(STOP, struct.pack('<II', 0x08000000 | (STOP >> 2 & 0x03FFFFFF), 0))
     g.bp(STOP)
-    g.bp(FOUL_CHECK)
-    assert g.wait_stop(FOUL_CHECK, 120), 'foul_check never ran'
-    g.bp(FOUL_CHECK, False)
+    g.bp(FRAME)
+    assert g.wait_stop(FRAME, 120), 'frame function never ran'
+    g.bp(FRAME, False)
     base = g.snap()
     ref_now = g.rd(REF, 36)
     ito = g.rd(TABLE + 78 * 0x68 + 0x3E, 36)
@@ -213,7 +248,8 @@ def main():
     g.bp(RESOLVER)
     c.send('cpu.resume')
     end = time.time() + 900
-    buttons = ('square', 'cross', 'circle', 'up', 'left', 'down', 'right')
+    # no square/circle: in a replay they open "save replay" and the match stops
+    buttons = ('cross', 'up', 'cross', 'left', 'cross', 'down', 'cross', 'right')
     i = 0
     while seen < a.natural and time.time() < end:
         if not g.wait_stop(RESOLVER, 0.5):
@@ -233,7 +269,10 @@ def main():
                 g.wr(out_ptr, out0)
             if manual:
                 g.wr(REF, raised(ref, ito))
-            v0 = g.guest_call(fn, args)
+            # same stack for both: zeroed, and the callee entered below the hook's 64-byte frame
+            # (the function copies stack leftovers into its output)
+            g.wr(r['sp'] - 0x800, bytes(0x800))
+            v0 = g.guest_call(fn, args, v0=0, **({'sp': r['sp'] - 64} if manual else {}))
             if manual:
                 g.wr(REF, ref)                      # what the port does on return
             else:
@@ -245,8 +284,9 @@ def main():
         if res[0] != res[1]:
             d = [base_a + i for (base_a, _), x, y in zip(REGIONS, res[0][1], res[1][1])
                  for i in range(len(x)) if x[i] != y[i]]
-            print('[resolver] contact %d differs: v0 %08X/%08X, bytes %s' %
-                  (seen, res[0][0], res[1][0], ['%08X' % x for x in d[:12]]))
+            print('[resolver] contact %d differs: v0 %08X/%08X, bytes %s, a0=%08X sp=%08X out %s / %s' %
+                  (seen, res[0][0], res[1][0], ['%08X' % x for x in d[:12]], args[0], r['sp'],
+                   res[0][2].hex(), res[1][2].hex()))
         seen += 1
         eq += res[0] == res[1]
         c.send('cpu.resume')

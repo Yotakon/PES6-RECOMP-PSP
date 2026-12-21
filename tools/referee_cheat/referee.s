@@ -89,8 +89,8 @@ ticket_hook:
     addiu $sp, $sp, -64
     sw    $31, 60($sp)
     COUNT 4
-    MATCH $2
-    bnez  $2, 1f
+    MATCH $14
+    bnez  $14, 1f
     nop
     jal   ticket_orig
     nop
@@ -153,8 +153,8 @@ resolver_hook:
     addiu $sp, $sp, -64
     sw    $31, 60($sp)
     COUNT 12
-    MATCH $2
-    bnez  $2, 1f
+    MATCH $14
+    bnez  $14, 1f
     nop
     jal   resolver_orig
     nop
