@@ -325,21 +325,6 @@ static void test_class47(void) {
 }
 
 /* Los registros de la falta se rellenan después del silbato: la 47 espera a que estén */
-static void test_class47_waits_for_players(void) {
-    setup();
-    poke8(R3_A_STOP_DETAIL, 1); poke8(A_STOP_CAUSE, 4); poke8(A_RESTART_TYPE, 4); set_phase(4, 10, 0, 0);
-    poke8(R3_A_FOUL_CULPRIT, 0xFF); poke8(R3_A_FOUL_VICTIM, 0xFF);
-    r3_frame(); r3_frame();
-    CHECK_EQ(g_n47, 0);
-    poke8(R3_A_FOUL_CULPRIT, 14); poke8(R3_A_FOUL_VICTIM, 5);
-    poke8(R3_A_CARD_LEVEL, 3);
-    r3_frame();
-    CHECK_EQ(g_n47, 1);
-    poke8(SHEET(0, 3) + R3_SHEET_YELLOWS, 2);
-    r3_frame();
-    CHECK_EQ(g_n47, 1);
-}
-
 /* Raíz 45: el lesionado */
 static int find(int root) { for (int i = 0; i < g_nsay; i++) if (g_say[i].root == root) return i; return -1; }
 
@@ -593,7 +578,6 @@ int main(void) {
     test_no_foul_no_output();
     test_class47();
     test_injury45();
-    test_class47_waits_for_players();
     test_free_kick();
     test_penalty_has_no_48();
     test_class47_from_behind();

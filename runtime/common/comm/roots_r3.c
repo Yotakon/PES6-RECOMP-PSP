@@ -72,7 +72,6 @@ static struct {
     int armed45;
     int fclass;
     int resumed_frames;
-    float bx, bz;                 /* el balón en el silbato */
 } F;
 
 /* rec+0x28 (FUN_00349350): el sitio del balón visto desde el que comete la falta.
@@ -371,8 +370,7 @@ void r3_frame(void) {
             F.level = r3_card_level();
             F.culprit = mem_r8(R3_A_FOUL_CULPRIT);
             F.victim = mem_r8(R3_A_FOUL_VICTIM);
-            F.bx = mem_rf(R3_A_BALL_X); F.bz = mem_rf(R3_A_BALL_Z);
-            F.type = foul_type(F.culprit, F.bx, F.bz);
+            F.type = foul_type(F.culprit, mem_rf(R3_A_BALL_X), mem_rf(R3_A_BALL_Z));
             F.done41 = F.done42 = F.done48 = F.done47 = F.done45 = F.done50 = 0;
             F.frames = 0; F.armed45 = 0;
             F.resumed_frames = 0;
@@ -380,11 +378,6 @@ void r3_frame(void) {
         } else {
             return;
         }
-    }
-    /* los registros de la falta se rellenan un poco después del silbato: se leen hasta que la escena de la falta empieza */
-    if (!F.done41) {
-        const int cu = mem_r8(R3_A_FOUL_CULPRIT), vi = mem_r8(R3_A_FOUL_VICTIM);
-        if (cu && cu < 0x17 && vi && vi < 0x17) { F.culprit = cu; F.victim = vi; F.level = r3_card_level(); F.type = foul_type(cu, F.bx, F.bz); }
     }
     /* FUN_00348E70: la raíz 47 sale una vez, junto con la primera línea de la falta, cuando se conocen los dos jugadores */
     if (!F.done47 && F.culprit && F.culprit < 0x17 && F.victim && F.victim < 0x17) {

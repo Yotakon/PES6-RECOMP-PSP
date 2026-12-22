@@ -85,3 +85,4 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 
 ### Auditoría raíz por raíz
 - Verificado y corregido: tipo de falta `rec+0x28` (`FUN_00349350`, `FUN_00340590/003407B0/00340A20`), antes aproximado. Afecta a las raíces que usan el tipo (41, 42, 47, 48, 50). Prueba de escritorio; sin probar en partido.
+- Silbato y registros de la falta: medido en PPSSPP (juego PSP, 1 falta): infractor y víctima válidos en el mismo vblank del silbato; `FUN_08FACF88` los copia con `FUN_08FAB7D8`. Se quitó la relectura posterior (en el PS2 `FUN_00349350` lee una sola vez).
