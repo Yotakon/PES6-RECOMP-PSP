@@ -854,7 +854,10 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             /* El GS escribe Z (ZBUF.ZMSK=0) tambien en los materiales con ABE=1; solo el
              * fondo (ranura 1), el cielo, los decales y el halo de la ranura 22 lo omiten. */
             m->blend_zwrite = !(m->sky || m->ground_decal);
-            m->vis_slot = gr[g].slot;
+            /* Vallas (asset 9/10, nodos 21/7): PS2 y PSP no comparten las categorias de
+             * subnodo, y aplicarles la visibilidad PSP las ocultaba (categorias 8 y 9 de la
+             * ranura 21 quedan apagadas). Siempre visibles. */
+            m->vis_slot = (slot == 9 || slot == 10) ? -1 : gr[g].slot;
             m->vis_cat = gr[g].cat;
             m->hidden = 0;
             static _Atomic uint64_t uid_seq = 1;
