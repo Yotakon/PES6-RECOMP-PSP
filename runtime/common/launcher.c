@@ -1394,26 +1394,20 @@ static int controls_update(pes6_launcher *l, uint32_t buttons, uint32_t pressed,
 #define P_LIST_Y  56
 #define P_ROW_H   28
 #define P_ROWS    4           /* rows seen at once; the list follows the focus and the finger */
-#define P_VOICE_Y 172         /* the Spanish commentary's row, and Remove beside it */
-#define P_VOICE_H 30
 #define P_MSG_Y   204
 #define P_BTN_W   104
 #define P_BTN_H   28
 #define P_IMPORT_X (HUB_X + 428 - P_BTN_W)
 #define P_DELETE_X (P_IMPORT_X - P_BTN_W - 8)
 #define P_W       (428 + EX)
-#define P_VOICE_W (P_W - P_BTN_W - 8)
 
 static pes6_patch g_pinfo[PES6_PATCH_MAX];
 static int g_npinfo;
-static char g_bank[96];
-static int g_has_bank;
 
 static void patches_follow(pes6_launcher *l);
 
 static void patches_read(pes6_launcher *l) {
     g_npinfo = l->mods ? pes6_patch_list(l->mods, g_pinfo, PES6_PATCH_MAX) : 0;
-    g_has_bank = l->audio && pes6_bank_installed(l->audio, NULL, 0, NULL, 0, g_bank, sizeof g_bank) == 0;
 }
 
 static const pes6_patch *patch_info(const char *id) {
@@ -1432,13 +1426,12 @@ static void patches_reload(pes6_launcher *l, const char *want) {
     l->v = l->vbuf;
     const int i = pes6_version_find(l->v, l->n, keep);
     l->ver = i >= 0 ? i : 0;
-    if (l->psel > l->n) l->psel = l->n;
+    if (l->psel >= l->n) l->psel = l->n - 1;
 }
 
-void pes6_launcher_set_patches(pes6_launcher *l, const char *mods, const char *audio, pes6_version *vbuf, int cap,
+void pes6_launcher_set_patches(pes6_launcher *l, const char *mods, pes6_version *vbuf, int cap,
                                int can_import) {
     l->mods = mods;
-    l->audio = audio;
     l->vbuf = vbuf;
     l->vcap = cap;
     l->can_import = can_import;
@@ -1517,8 +1510,8 @@ static void patches_draw(const pes6_launcher *l, uint32_t *px) {
     static int page_k;
     static char was[640];
     char now[640];
-    snprintf(now, sizeof now, "%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s", K, patches_first(l), l->psel, l->ver, l->pconfirm, l->n, g_npinfo,
-             l->busy ? l->busy : "", l->pmsg, g_has_bank ? g_bank : "", l->v[l->n - 1].id, l->v[l->ver].id);
+    snprintf(now, sizeof now, "%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%s", K, patches_first(l), l->psel, l->ver, l->pconfirm, l->n, g_npinfo,
+             l->busy ? l->busy : "", l->pmsg, l->v[l->n - 1].id, l->v[l->ver].id);
     if (page_k != STAMP) {
         free(page);
         page = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
@@ -1571,23 +1564,10 @@ static void patches_paint(const pes6_launcher *l, uint32_t *px) {
         rrect(px, HUB_X + P_W + 4, P_LIST_Y + (h - bar) * first / (l->n - P_ROWS), 3, bar, 1.5f, 0, GOLD_TXT, 0.8f);
     }
 
-    /* the commentary in Spanish: the player's PS2 s_sound.afs */
-    const int vf = l->psel == l->n;
-    const float vy = P_VOICE_Y + P_VOICE_H / 2.0f;
-    gold_bar(px, HUB_X, P_VOICE_Y, P_VOICE_W, P_VOICE_H, vf);
-    const uint32_t vink = vf ? GOLD_INK : GOLD_TXT;
-    const char *vl = L("Spanish commentary", "Comentarios en español");
-    const char *vv = l->pconfirm == -1 ? L("Remove? Press again", "¿Quitar? Pulsa otra vez")
-                   : g_has_bank ? g_bank : L("Choose s_sound.afs", "Elegir s_sound.afs");
-    text_draw(px, HUB_X + 12, vy - LABEL.cap / 2, vl, &LABEL, vink, vink, 0);
-    text_draw(px, HUB_X + P_VOICE_W - 10 - text_width(vv, &HELP), vy - HELP.cap / 2, vv, &HELP, vink, vink, 0);
-    page_button(px, HUB_X + P_W - P_BTN_W, P_VOICE_Y + 1, P_BTN_W, P_BTN_H, L("Remove", "Quitar"), 0, g_has_bank);
     if (l->pmsg[0]) wrap2(px, HUB_X + 4, P_MSG_Y, P_W - 8, l->pmsg, CREAM);
 
     const pes6_patch *p = l->psel < l->n ? patch_info(l->v[l->psel].id) : NULL;
-    const char *text = vf ? L("Your PS2 PES6 commentary (s_sound.afs): the game speaks with it.",
-                              "Tu s_sound.afs del PES6 de PS2: el juego narra en español.")
-                     : p && p->desc[0] ? p->desc
+    const char *text = p && p->desc[0] ? p->desc
                      : l->psel < l->n && !strcmp(l->v[l->psel].id, "original") ? L("PES6 as it came on the disc.", "El PES6 tal como viene en el disco.")
                      : L("Choose the version to play.", "Elige la versión que vas a jugar.");
     char one[96];                                     /* the bar holds one line */
@@ -1612,17 +1592,7 @@ static int patches_delete(pes6_launcher *l) {
     return -1;
 }
 
-static int patches_drop_bank(pes6_launcher *l) {
-    if (!g_has_bank || !l->audio) return -1;
-    if (l->pconfirm != -1) { l->pconfirm = -1; return -1; }
-    pes6_bank_delete(l->audio);
-    snprintf(l->pmsg, sizeof l->pmsg, "%s", L("Commentary removed.", "Comentarios quitados."));
-    l->pconfirm = 0;
-    patches_read(l);
-    return -1;
-}
-
-static int patches_import(pes6_launcher *l, int bank) {
+static int patches_import(pes6_launcher *l) {
     l->pconfirm = 0;
     if (l->busy) return -1;
     if (!l->can_import) {
@@ -1630,19 +1600,17 @@ static int patches_import(pes6_launcher *l, int bank) {
         return -1;
     }
     l->pmsg[0] = 0;
-    return bank ? PES6_LAUNCHER_PICK_BANK : PES6_LAUNCHER_IMPORT;
+    return PES6_LAUNCHER_IMPORT;
 }
 
 static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     if (tap) {
         const int was = l->pconfirm;
         if (y < 56 && x < HUB_X + 170) { l->page = 0; return -1; }          /* the title: back */
-        if (inside(x - 2 * EX, y, P_IMPORT_X, 10, P_BTN_W, P_BTN_H, 4)) return patches_import(l, 0);
+        if (inside(x - 2 * EX, y, P_IMPORT_X, 10, P_BTN_W, P_BTN_H, 4)) return patches_import(l);
         if (inside(x - 2 * EX, y, P_DELETE_X, 10, P_BTN_W, P_BTN_H, 4)) return patches_delete(l);
         y -= EY;
         const float xm = x - 0.5f * EX;
-        if (inside(xm, y, HUB_X, P_VOICE_Y, P_VOICE_W, P_VOICE_H, 1)) { l->psel = l->n; l->pconfirm = 0; return patches_import(l, 1); }
-        if (inside(xm, y, HUB_X + P_W - P_BTN_W, P_VOICE_Y, P_BTN_W, P_VOICE_H, 2)) { l->psel = l->n; return patches_drop_bank(l); }
         const int first = patches_first(l);
         for (int r = 0; r < P_ROWS && first + r < l->n; r++)
             if (inside(xm, y, HUB_X, P_LIST_Y + r * P_ROW_H, P_W, P_ROW_H, 0)) {
@@ -1654,15 +1622,14 @@ static int patches_update(pes6_launcher *l, uint32_t pressed, int tap, float x, 
     }
     if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
     if (pressed & (BTN_UP | BTN_DOWN)) {
-        l->psel = (l->psel + ((pressed & BTN_UP) ? l->n : 1)) % (l->n + 1);
+        l->psel = (l->psel + ((pressed & BTN_UP) ? l->n - 1 : 1)) % l->n;
         l->pconfirm = 0;
         l->pmsg[0] = 0;
         patches_follow(l);
     }
-    if (pressed & BTN_TRIANGLE) return patches_import(l, 0);
-    if (pressed & BTN_SQUARE) return l->psel == l->n ? patches_drop_bank(l) : patches_delete(l);
+    if (pressed & BTN_TRIANGLE) return patches_import(l);
+    if (pressed & BTN_SQUARE) return patches_delete(l);
     if (pressed & BTN_CROSS) {
-        if (l->psel == l->n) return patches_import(l, 1);
         l->ver = l->psel;
         l->pconfirm = 0;
     }

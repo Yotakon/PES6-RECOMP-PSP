@@ -1,15 +1,13 @@
 #!/bin/bash
 # The patches' importer (docs/38 §9): makes test patches and checks that each one is accepted or
-# refused, with its reason. Needs data/pes6.iso (the PSP archives are compared with it) and
-# optionally E_SOUND=<a PS2 e_sound.afs> for the commentary bank. Nothing is written outside
-# build/patchtest/.
+# refused, with its reason. Needs data/pes6.iso (the PSP archives are compared with it).
+# Nothing is written outside build/patchtest/.
 #
 #   tools/patch_test.sh
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$ROOT/build/patchtest"
 ISO="${ISO:-$ROOT/data/pes6.iso}"
-E_SOUND="${E_SOUND:-$HOME/Downloads/e_sound.afs}"
 TOOL="$T/pes6patch"
 mkdir -p "$T"
 clang -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" "$ROOT/runtime/desktop/patch_tool.c" \
@@ -180,7 +178,7 @@ check REFUSED  "agrandar"           import "$M" "$ISO" "$I/grown/e_text.afs"
 check REFUSED  "otra version"       import "$M" "$ISO" "$I/other_count/e_text.afs"
 check REFUSED  "igual al del disco" import "$M" "$ISO" "$I/same/e_text.afs"
 check REFUSED  "Instala primero"    import "$M" -      "$I/e_text.afs"
-check REFUSED  "no calzan"          import "$M" "$ISO" "$I/x_sound.afs"
+check REFUSED  "PC o PS2"           import "$M" "$ISO" "$I/x_sound.afs"
 check REFUSED  "no es un parche"    import "$M" "$ISO" "$I/notes.pdf"
 # the option file converter: C against Python, byte for byte
 check ACCEPTED "encrypted"          pcof "$I/KONAMI-WIN32PES6OPT" "$T/base/DATA.BIN" "$I/c.bin"
@@ -202,10 +200,6 @@ check ACCEPTED "actualizado"        import "$M" "$ISO" "$I/of_json_v2.zip" "$T/a
 if grep -q "ULES004760013000/DATA.BIN $OLD" "$M/liga-of/save/history.txt" 2>/dev/null; then pass=$((pass + 1)); echo "ok    update keeps the old template in history.txt"
 else fail=$((fail + 1)); echo "FAIL  no old template in history.txt"; fi
 check REFUSED  "mas de una base"    import "$M" "$ISO" "$I/of_and_save.zip" "$T/audio" "$T/base"
-if [ -f "$E_SOUND" ]; then
-    check ACCEPTED "Brackley"       bank "$T/audio" "$E_SOUND"
-    check REFUSED  "No es un banco" bank "$T/audio" "$I/e_text.afs"
-fi
 echo
 "$TOOL" list "$M"
 ls "$M"/raw-psp-afs/afs/e_text.afs 2>/dev/null | sed 's/^/raw-psp-afs member: /'

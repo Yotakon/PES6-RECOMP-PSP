@@ -27,7 +27,6 @@ typedef struct {
                          * (kept as edge_run). 0: R does, and FLOW gets a Dash button */
     int hand;           /* touch layout, HAND_* (Android) */
     int gpu;            /* desktop window: 1 = GPU renderer, 0 = software */
-    int commentary;     /* 1: match commentary when a voice bank is installed (docs/24); always on */
     int controls;       /* touch scheme, CTRL_* (Android); sets move and rim_run */
     int res;            /* internal resolution, RES_*: 480x272 times 1-3, or by the screen */
     int quality;        /* legacy: read and saved, ignored. One picture now (main.c, 10/12/2026) */

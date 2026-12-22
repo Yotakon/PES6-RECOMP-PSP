@@ -22,7 +22,6 @@
 #include "rbprobe.h"
 #include "lang.h"
 #include "overlays.h"
-#include "../common/commentary.h"
 #include "../common/tuning.h"
 #include "../common/rules.h"
 #include "../common/faces.h"
@@ -147,7 +146,6 @@ static void report(void) {
     pes6_mpeg_report(stderr);
     pes6_atrac_report(stderr);
     pes6_audio_report(stderr);
-    pes6_commentary_report(stderr);
     pes6_net_report(stderr);
     pes6_window_report(stderr);
     pes6_overlays_report(stderr);
@@ -333,81 +331,6 @@ static void setup_fnprof(void) {
     psp_trace_watch(PSP_TRACE_WATCH_ALL, on_fnprof);
 }
 
-/* Commentary (docs/24): PES6_COMMENTARY=path/to/?_sound.afs, default the chosen version's
- * mods/<id>/commentary/ (docs/28), then <io root>/commentary/: s_sound.afs or e_sound.afs
- * (catalogue <bank>.txt or commentary.txt next to it, or PES6_COMMENTARY_CATALOGUE);
- * the menu's Commentary setting turns it on or off. PES6_COMMENTARY_DECODE=clip:out.wav decodes one clip
- * and exits; PES6_COMMENTARY_SAY=clip says one when the run starts (tests). */
-static void commentary_task(void) { pes6_commentary_frame(); }
-
-static void setup_commentary(void) {
-    const char *afs = getenv("PES6_COMMENTARY");
-    char found[1024], dir[900], own[900];
-    snprintf(dir, sizeof dir, "%s/commentary", psp_io_root());
-    const char *catalogue = getenv("PES6_COMMENTARY_CATALOGUE");
-    static char cat[1024];
-    if (!afs || !*afs) {                       /* default: what the version plays (docs/38 §5) */
-        static const char *const names[] = { "s_sound.afs", "e_sound.afs" };
-        const char *mods = getenv("PES6_MODS"), *id = getenv("PES6_MOD");
-        if (!mods || !*mods) mods = "mods";
-        const int voice = pes6_patch_voice(mods, id);
-        char audio[900];
-        snprintf(audio, sizeof audio, "%s/audio", psp_io_root());
-        afs = NULL;
-        if (voice == PATCH_VOICE_BASE && pes6_bank_paths(audio, mods, found, sizeof found, cat, sizeof cat) == 0) {
-            afs = found;                       /* the player's bank (pes6patch bank <io root>/audio ...) */
-            if (!catalogue || !*catalogue) catalogue = cat;
-            snprintf(dir, sizeof dir, "%s", audio);
-        } else if (voice == PATCH_VOICE_BASE) {
-            /* development: a bank kept by hand in mods/commentary_en (never in the repo or an APK) */
-            snprintf(own, sizeof own, "%s/commentary_en", mods);
-            snprintf(found, sizeof found, "%s/e_sound.afs", own);
-            FILE *t = fopen(found, "rb");
-            if (t) { fclose(t); afs = found; snprintf(dir, sizeof dir, "%s", own); }
-        } else if (voice == PATCH_VOICE_OWN) {
-            snprintf(own, sizeof own, "%s/%s/commentary", mods, id);
-            for (int i = 0; i < 2 && !afs; i++) {
-                snprintf(found, sizeof found, "%s/%s", own, names[i]);
-                FILE *t = fopen(found, "rb");
-                if (t) { fclose(t); afs = found; snprintf(dir, sizeof dir, "%s", own); }
-            }
-        }
-    }
-    if (!afs || pes6_commentary_open(afs, catalogue && *catalogue ? catalogue : NULL) != 0) return;
-    /* our commentator speaks: the PSP's own goal shout goes quiet, or it says "It's in!" over Brackley
-     * (docs/39 §2.1; PES6_GOAL_SHOUT=1 keeps it) */
-    const char *gs = getenv("PES6_GOAL_SHOUT");
-    if (!(gs && *gs == '1')) pes6_afs_goal_voice_off();
-    pes6_commentary_set_enabled(pes6_settings_current.commentary);
-    /* player names: PES6_COMMENTARY_NAMES, default names.afs (a PS2 s_sound.afs) next to the bank */
-    const char *names = getenv("PES6_COMMENTARY_NAMES");
-    char npath[1024];
-    if (!names || !*names) {                   /* next to the bank; none: the bank says them */
-        snprintf(npath, sizeof npath, "%s/names.afs", dir);
-        names = npath;
-    }
-    pes6_commentary_open_names(names);
-    const char *dec = getenv("PES6_COMMENTARY_DECODE");
-    if (dec && strchr(dec, ':')) {
-        uint32_t frames = 0, rate = 0;
-        int16_t *pcm = pes6_commentary_decode(atoi(dec), &frames, &rate);
-        FILE *f = pcm ? fopen(strchr(dec, ':') + 1, "wb") : NULL;
-        if (f) {
-            const uint32_t bytes = frames * 2u;
-            const uint32_t hdr[11] = { 0x46464952u, 36u + bytes, 0x45564157u, 0x20746D66u, 16u,
-                                       0x00010001u, rate, rate * 2u, 0x00100002u, 0x61746164u, bytes };
-            fwrite(hdr, 4, 11, f);
-            fwrite(pcm, 2, frames, f);
-            fclose(f);
-        }
-        fprintf(stderr, "[commentary] clip %d: %u frames at %u Hz%s\n", atoi(dec), frames, rate, f ? "" : " (failed)");
-        exit(pcm ? 0 : 1);
-    }
-    const char *say = getenv("PES6_COMMENTARY_SAY");
-    if (say && *say) pes6_commentary_say(atoi(say));
-    psp_add_vblank_task(commentary_task);
-}
-
 static void setup_probes(void) {
     pes6_rb_setup();                       /* PES6_RB: rollback study, docs/27 §5 */
     const char *w = getenv("PES6_WATCH");
@@ -564,9 +487,7 @@ int main(int argc, char **argv) {
         int i = pes6_version_find(v, n, want);
         if (i < 0 && want && *want) { fprintf(stderr, "unknown version '%s'\n", want); return 1; }
         if (i < 0 && menu) {
-            char audio[900];
-            snprintf(audio, sizeof audio, "%s/audio", psp_io_root());
-            i = pes6_window_launcher(v, &n, PES6_PATCH_MAX + 1, pes6_version_last(psp_io_root(), v, n), &settings, mods, audio);
+            i = pes6_window_launcher(v, &n, PES6_PATCH_MAX + 1, pes6_version_last(psp_io_root(), v, n), &settings, mods);
             if (i < 0) return 0;                      /* window closed in the menu */
             snprintf(settings.version, sizeof settings.version, "%s", v[i].id);
             pes6_settings_save(&settings, psp_io_root());
@@ -607,7 +528,6 @@ int main(int argc, char **argv) {
     if (getenv("PES6_FORCE60")) psp_add_vblank_task(force60_task);   /* experiment, docs/18 §5 */
     setup_probes();
     setup_sampler();
-    setup_commentary();
     setup_fnprof();
 
     psp_cpu.r[PSP_REG_GP] = MODULE_GP;

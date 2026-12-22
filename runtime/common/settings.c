@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", 100, 100, 100, 0, LATENCY_NORMAL, 1, { 0 }, CHANNEL_ASK, GAME_CTRL_PS2 }
+#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", 100, 100, 100, 0, LATENCY_NORMAL, 1, { 0 }, CHANNEL_ASK, GAME_CTRL_PS2 }
 
 pes6_settings pes6_settings_current = DEFAULTS;
 
@@ -91,7 +91,6 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
     if ((unsigned char)s->net_name[0] < ' ') s->net_name[0] = 0;   /* a bad default once saved a control byte */
     if (!seen_layout) s->controls = CTRL_CLASSIC;        /* once: older files get the default scheme */
     pes6_settings_set_controls(s, s->controls);
-    s->commentary = 1;                       /* no longer a choice (docs/29 §5d) */
 }
 
 void pes6_settings_set_controls(pes6_settings *s, int controls) {
@@ -143,8 +142,8 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncommentary=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\n",
-            s->move, s->rim_run, s->hand, s->gpu, s->commentary, s->controls, s->res, s->quality, s->screen,
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\n",
+            s->move, s->rim_run, s->hand, s->gpu, s->controls, s->res, s->quality, s->screen,
             s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby,
             s->vol, s->vol_music, s->vol_amb, s->mono, s->latency, s->pad,
             s->padmap[0], s->padmap[1], s->padmap[2], s->padmap[3], s->padmap[4], s->padmap[5], s->padmap[6], s->padmap[7], s->channel,

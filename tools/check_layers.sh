@@ -3,7 +3,7 @@
 #   tools/check_layers.sh
 # 1. Game addresses: only runtime/common/pes6_addrs.h spells a guest address (0x0880_0000 ..
 #    0x09FF_FFFF) in code; comments may mention them.
-# 2. Game-facing C (commentary, rules) reads the game through pes6_game.h, never psp_read/psp_write.
+# 2. Game-facing C (rules) reads the game through pes6_game.h, never psp_read/psp_write.
 # 3. The toolkit (third_party/psprecomp) stays generic: it includes nothing from runtime/ and
 #    uses no PES6_/pes6_ identifier (game knowledge reaches it only through env lists).
 # 4. Generated code is not versioned: nothing under build/ is tracked by git.
@@ -30,7 +30,7 @@ for f in runtime/common/*.c runtime/common/*.h runtime/desktop/*.c runtime/deskt
 done
 
 echo "2. game-facing C uses pes6_game.h, not raw guest reads"
-for f in runtime/common/commentary.c runtime/common/rules.c; do
+for f in runtime/common/rules.c; do
     hits=$(strip_comments < "$f" | grep -nE 'psp_(read|write)(8|16|32|_f32)\(' || true)
     [ -n "$hits" ] && { echo "   $f:"; echo "$hits" | sed 's/^/      /'; fail=1; }
 done

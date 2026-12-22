@@ -6,6 +6,8 @@
 
 ---
 
+> **22/12:** el comentarista antiguo (banco PS2, `commentary.c`, `tools/commentary/`, fila e importación en Parches) se quitó. Lo que sigue en este archivo y en `docs/24`, `38`, `39` y `40` sobre él es histórico.
+
 ## Reglas de trabajo — PES6-RECOMP-PSP
 
 ### Objetivo

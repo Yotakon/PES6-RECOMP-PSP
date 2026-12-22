@@ -61,38 +61,14 @@ typedef struct { const char *path; int64_t offset; const char *save; } pes6_disc
 typedef struct {
     volatile int done;                /* 0 running, 1 accepted, -1 refused */
     volatile int64_t at, total;       /* bytes, for the progress */
-    int bank;                         /* it was a commentary bank (went to audio_dir) */
     char id[64];                      /* the patch installed */
     char msg[200];                    /* what happened: accepted, or why not */
 } pes6_patch_job;
 
 /* Import the file open on `fd` (closed when done) named `name` (for its type and the id of a raw
- * one). A PS2 commentary bank goes to audio_dir (pes6_bank_*). In the calling thread: returns
- * 0 or -1, with job->msg. */
-int pes6_patch_import(pes6_patch_job *job, int fd, const char *name, const char *mods,
-                      const pes6_disc *disc, const char *audio_dir);
+ * one). In the calling thread: returns 0 or -1, with job->msg. */
+int pes6_patch_import(pes6_patch_job *job, int fd, const char *name, const char *mods, const pes6_disc *disc);
 /* The same in a thread of its own; job->done says when it is over. 0, or -1 if no thread. */
-int pes6_patch_import_start(pes6_patch_job *job, int fd, const char *name, const char *mods,
-                            const pes6_disc *disc, const char *audio_dir);
-/* Only a commentary bank (the menu's Commentator row): anything else is refused. */
-int pes6_bank_import(pes6_patch_job *job, int fd, const char *name, const char *audio_dir);
-int pes6_bank_import_start(pes6_patch_job *job, int fd, const char *name, const char *audio_dir);
-
-/* Where the English catalogue and its clip lengths are (<mods>/catalogues): a bank in another language,
- * or another edition, is placed against them by its clip lengths and gets its catalogue at import (docs/40). */
-void pes6_bank_set_reference(const char *catalogues);
-
-/* The player's bank in audio_dir: its path into `afs`, its catalogue's name into `catalogue`
- * ("e_sound.txt") and who speaks into `label`. 0, or -1 if there is none. */
-int pes6_bank_installed(const char *audio_dir, char *afs, int afs_cap, char *catalogue, int cat_cap,
-                        char *label, int label_cap);
-int pes6_bank_delete(const char *audio_dir);
-
-/* Which commentary the version `id` ("" or "original": the factory game) plays (docs/38 §5):
- * PATCH_VOICE_BASE the player's bank, OWN mods/<id>/commentary, NONE silence. */
-int pes6_patch_voice(const char *mods, const char *id);
-/* The player's bank and its catalogue (<mods>/catalogues/<name>, shipped with the app) for
- * pes6_commentary_open. 0, or -1 if there is no bank or no catalogue for it. */
-int pes6_bank_paths(const char *audio_dir, const char *mods, char *afs, int afs_cap, char *catalogue, int cat_cap);
+int pes6_patch_import_start(pes6_patch_job *job, int fd, const char *name, const char *mods, const pes6_disc *disc);
 
 #endif

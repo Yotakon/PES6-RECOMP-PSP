@@ -46,7 +46,7 @@ typedef struct {
     pes6_preview_control preview[PES6_PREVIEW_MAX];   /* the scheme's picture, from the host */
     int npreview;       /* 0: a generic one */
     /* The Patches page (docs/38 §6), page 2: pes6_launcher_set_patches turns it on. */
-    const char *mods, *audio;   /* where the patches and the player's commentary bank live */
+    const char *mods;           /* where the patches live */
     pes6_version *vbuf; /* the host's versions array (l->v), rebuilt when patches change */
     int vcap;
     int can_import;     /* the host has a file picker */
@@ -108,11 +108,10 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *rgba, int scale);
 /* ...or PES6_LAUNCHER_EDIT_CONTROLS when the player asks to move the touch controls (the
  * Editar button of the Controls screen). */
 #define PES6_LAUNCHER_EDIT_CONTROLS (-3)
-/* ...or, from the Patches page, PES6_LAUNCHER_IMPORT to pick a patch to import, PES6_LAUNCHER_PICK_BANK
- * to pick the player's commentary bank (an .afs). The host runs the import (patch.h) and then calls
+/* ...or, from the Patches page, PES6_LAUNCHER_IMPORT to pick a patch to import.
+ * The host runs the import (patch.h) and then calls
  * pes6_launcher_patches_done. */
 #define PES6_LAUNCHER_IMPORT (-4)
-#define PES6_LAUNCHER_PICK_BANK (-5)
 /* ...or, from the Online page, PES6_LAUNCHER_TEXT when it needs a line of text from the player (the
  * name, a room's): the host asks with l->text_title, starting from l->text_initial, and answers
  * with pes6_launcher_text_done. */
@@ -145,8 +144,8 @@ void pes6_launcher_set_online(pes6_launcher *l);
 void pes6_launcher_text_done(pes6_launcher *l, int ok, const char *text);
 
 /* Turn on the Patches page: the patches in `mods` (versions rebuilt into vbuf[cap], which must be
- * the array given to init) and the bank in `audio`. can_import: the host can pick files. */
-void pes6_launcher_set_patches(pes6_launcher *l, const char *mods, const char *audio, pes6_version *vbuf, int cap,
+ * the array given to init). can_import: the host can pick files. */
+void pes6_launcher_set_patches(pes6_launcher *l, const char *mods, pes6_version *vbuf, int cap,
                                int can_import);
 /* Carpeta raiz de la app para el navegador de carpetas de Conversion. */
 void pes6_launcher_set_root(pes6_launcher *l, const char *root);
