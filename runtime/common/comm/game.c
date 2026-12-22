@@ -1,0 +1,51 @@
+#include "game.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <sys/stat.h>
+
+#include <psprecomp/hle.h>
+
+#include "bank.h"
+#include "director.h"
+#include "log.h"
+#include "voice.h"
+
+static bank_t s_bank;
+static uint32_t s_prev_buttons;
+
+void plog(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+}
+
+static void comm_task(void) {
+    const uint32_t b = psp_ctrl_buttons();
+    director_set_buttons(b & ~s_prev_buttons);          /* saltar la repetición o la presentación */
+    s_prev_buttons = b;
+    director_frame();
+}
+
+void pes6_comm_init(const char *io_root) {
+    char bank[1024], script[1024];
+    struct stat st;
+    static int done;
+    if (done) return;
+    const char *root = io_root && *io_root ? io_root : ".";
+    snprintf(bank, sizeof bank, "%s/comm/s_sound.afs", root);
+    snprintf(script, sizeof script, "%s/comm/commentary.ps2", root);
+    if (stat(bank, &st) != 0 || stat(script, &st) != 0) return;
+    if (bank_open(&s_bank, bank) != 0) { plog("[comm] no se pudo abrir %s", bank); return; }
+    const uint64_t seed = psp_time_usec() ^ 0x5DEECE66Dull ^ (uint64_t)st.st_mtime;
+    director_set_options(100, 2000);                   /* los valores por defecto del plugin */
+    director_init(&s_bank, seed, 1);
+    const int roots = director_load_script(script, 3, seed ^ 0xA5F152C3ull);
+    if (roots <= 0) { plog("[comm] no se pudo leer %s", script); bank_close(&s_bank); return; }
+    done = 1;
+    voice_start(100);                                   /* el volumen general de la app se aplica después */
+    psp_add_vblank_task(comm_task);
+    plog("[comm] banco de %u clips y guion de %d raíces", (unsigned)s_bank.count, roots);
+}

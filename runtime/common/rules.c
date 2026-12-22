@@ -5,6 +5,7 @@
  * add it to g_rules, and (if its game function is new) a PES6_HOOK line + refresh.sh --code.
  * A rule that needs the match state reads it through pes6_game.h. */
 #include "rules.h"
+#include "comm/game.h"
 
 #include "pes6_game.h"
 #include "referee.h"
@@ -999,6 +1000,7 @@ void pes6_rules_init(const char *io_root) {
     }
     psp_add_vblank_task(net_ease_task);
     psp_add_vblank_task(rate_task);
+    pes6_comm_init(io_root);                                   /* comentarista: solo si el usuario puso sus archivos */
     const char *sim60 = getenv("PES6_SIM60");
     pes6_match_rate_60(!sim60 || !*sim60 || *sim60 != '0');    /* 60 siempre; PES6_SIM60=0 solo para comparar */
     char path[1024], line[128];

@@ -74,6 +74,14 @@ add_executable(pes6
     ../common/comm/voice.c
     ../common/comm/bank.c
     ../common/comm/adx.c
+    ../common/comm/director.c
+    ../common/comm/game.c
+    ../common/comm/ps2tree.c
+    ../common/comm/roots_r1.c
+    ../common/comm/roots_r2.c
+    ../common/comm/roots_r3.c
+    ../common/comm/roots_r4.c
+    ../common/comm/roots_r5.c
     ../common/dbgmem.c
     ../common/ps2vis.c
     ../common/mesh.c
