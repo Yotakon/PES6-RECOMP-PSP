@@ -569,7 +569,6 @@ static int rows(const pes6_launcher *l, int *kind) {
     case CAT_SYS:
         if (l->iso) kind[n++] = ROW_ISO;
         if (l->n > 1) kind[n++] = ROW_VERSION;
-        if (l->mods) kind[n++] = ROW_PATCHES;
         kind[n++] = ROW_CONV;
         kind[n++] = ROW_MODELS;
         if (l->android) kind[n++] = ROW_CHANNEL;
@@ -2031,7 +2030,7 @@ static const char *cat_info(int c) {
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
     case CAT_AUD:  return L("Volume, stereo or mono, and latency.", "Volumen, estéreo o mono y latencia.");
     case CAT_GAME: return L("Match rules: PS2 or PSP controls and power bar.", "Reglas del partido: controles y barra de potencia de PS2 o PSP.");
-    default:       return L("Game version, ISO, patches and update channel.", "Versión del juego, ISO, parches y canal de actualización.");
+    default:       return L("Game version, ISO and update channel.", "Versión del juego, ISO y canal de actualización.");
     }
 }
 
