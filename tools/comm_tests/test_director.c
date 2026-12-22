@@ -1011,11 +1011,11 @@ static void test_name_forms(void) {
     director_set_options(50, 2000);
 }
 
-/* Saque de esquina (raíz 55, 0.21): la curva medida del balón enciende "con efecto" (bit 4); si no gira, "alta" (6) o "baja" (7). */
+/* Saque de esquina (raíz 55): habla con el primer toque nuevo del anillo; bit 9 si es tipo 1 subtipo 0x10. */
 static void test_corner_curve(void) {
-    printf("  córner: efecto, alta o baja según la trayectoria del balón\n");
+    printf("  córner: en corto según el anillo de toques\n");
     t_nn = t_ni = 0;
-    const uint32_t c[3] = { (uint32_t)t_leaf(5124, 4, 0), (uint32_t)t_leaf(5130, 6, 0), (uint32_t)t_leaf(5136, 7, 0) };
+    const uint32_t c[3] = { (uint32_t)t_leaf(5124, 4, 0), (uint32_t)t_leaf(5130, 6, 0), (uint32_t)t_leaf(5142, 9, 0) };
     uint32_t roots[81];
     for (int i = 0; i < 81; i++) roots[i] = 0xFFFFFFFFu;
     roots[55] = (uint32_t)t_node(T_W0(0x1D, 0, 0, 4), 3, 0, c);
@@ -1029,7 +1029,7 @@ static void test_corner_curve(void) {
     fputs("corner_kick 5124\ncorner_short 5142\ncorner 5030\n", cf);
     fclose(cf);
     director_set_options(0, 2000);
-    for (int kind = 0; kind < 3; kind++) {                       /* 0 = con efecto, 1 = recta y alta, 2 = recta y baja */
+    for (int kind = 0; kind < 2; kind++) {                       /* 0 = en corto, 1 = centro */
         setup_match();
         voice_fake_reset(1);
         director_init(&g_bank, 5, 1);
@@ -1038,24 +1038,12 @@ static void test_corner_curve(void) {
         step(1000);
         poke8(A_STOP_CAUSE, 3); poke8(A_RESTART_TYPE, 3); poke8(A_RESTART_READY, 1);
         poke8(A_PHASE + 1, 14); step(3);
-        poke8(A_PHASE + 1, 1);                                    /* el córner se saca: corner_at */
-        const int n = g_said_n;
-        for (int k = 0; k < 44; k++) {
-            const float t = (float)k;
-            float x = 13000.0f - 20.0f * t, z = 8800.0f - 150.0f * t, h = 0.0f;
-            if (k >= 3) {
-                x = 13000.0f - 60.0f * (t - 3.0f);
-                z = 8800.0f - 150.0f * (t - 3.0f);
-                if (kind == 0) z += 0.0f, x -= 0.0f;
-            }
-            if (kind == 0 && k >= 3) { const float u = t - 3.0f; z = 8800.0f - 100.0f * u - 6.0f * u * u; }   /* gira */
-            if (k >= 3) h = kind == 2 ? 120.0f : 700.0f;
-            pokef(BALL + BALL_POS, x); pokef(BALL + BALL_POS + 8, z); pokef(BALL + BALL_POS + 4, -h);
-            step(1);
-        }
+        poke8(A_PHASE + 1, 1); step(30);                          /* aún sin toque: calla */
+        CHECK(!said(5142));
+        poke32(0x090B3CC8u + 4, 1); poke8(0x090B3CC8u + 0x25, kind == 0 ? 0x10 : 8); poke32(0x090B3CC8u + 0x1C, 99);
         step(30);
-        (void)n;
-        CHECK(!said(5124) && !said(5130) && !said(5136));         /* la forma del centro no está comprobada en el PS2: callada */
+        CHECK(said(5142) == (kind == 0));
+        CHECK(!said(5124) && !said(5130));                        /* los bits de tipo de centro siguen sin portar */
     }
 }
 

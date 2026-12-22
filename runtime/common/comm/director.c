@@ -368,7 +368,8 @@ static struct {
     unsigned pass_at;
     int pass_team;
     unsigned corner_at;
-    int cv_valid, cv_curved, cv_high, cv_center, cv_short;     /* lo medido del saque de esquina: curva, altura, centro (ver corner_measure) */
+    int corner_short;                  /* raíz 55, bit 9 (FUN_003410E0): el último toque es tipo 1 con subtipo 0x10 */
+    uint32_t corner_serial;            /* serie del anillo de toques antes de sacar el córner */
     /* marcador y goleadores */
     int snap[2], snap_ok;             /* goles de cada lado en el último vblank sin gol */
     int pre[2], pre_valid;            /* el marcador justo antes de que subiera el último gol */
@@ -556,7 +557,7 @@ static void ctx_bits(int e, p2_ctx *c) {
     }
     case EV_CORNER_KICK: case EV_CORNER_SHORT:      /* raíz 55 (FUN_0031F480): 0 voz libre, 3 padre de las hojas de balón con efecto, alto o bajo */
         p2_ctx_set(c, 0, voice_idle());
-        p2_ctx_set(c, 9, W.cv_short);                  /* c9: "Saca en corto" */
+        p2_ctx_set(c, 9, W.corner_short);                  /* c9: "Saca en corto" */
         break;
     case EV_OFFSIDE:                                /* raíz 36: el bit 0 es la voz libre (FUN_00333030) */
         p2_ctx_set(c, 0, voice_idle());
@@ -863,44 +864,6 @@ static r4_host_t r4_host(void) {
 static void defer_restart(int ev, int type, int miss_ev) {
     W.restart_pending = 1; W.restart_ev = ev; W.restart_type = type; W.restart_miss_ev = miss_ev; W.restart_at = g_vblank;
 }
-/* Saque de esquina: se mira la trayectoria del balón durante el primer segundo para la raíz 55 (FUN_0031F480). El PS2 decide "la cuelga con efecto" (bit 4), "alta" (6) y "baja" (7)
- * con datos del mando y del golpeo que la PSP no deja leer; el usuario propuso medir la curva del balón: el ángulo que gira su velocidad horizontal entre el principio y el final del
- * vuelo. HIPÓTESIS (umbrales sin afinar): efecto si gira más de CV_CURVE_DEG grados, alta si sube más de CV_HIGH, centro si acaba a menos de 2344 del eje. */
-#define CV_N 48
-#define CV_EVAL 40u
-#define CV_CURVE_DEG 12.0f
-#define CV_HIGH 450.0f
-static float g_cv_x[CV_N], g_cv_z[CV_N], g_cv_apex;
-static void corner_sample(unsigned dt, const ball_t *b) {
-    if (dt == 0) g_cv_apex = 0.0f;
-    g_cv_x[dt] = b->x; g_cv_z[dt] = b->z;
-    if (-b->y > g_cv_apex) g_cv_apex = -b->y;
-}
-static void corner_measure(void) {
-    W.cv_valid = W.cv_curved = W.cv_high = W.cv_center = 0;
-    const float unit = g_step_30();
-    int i0 = -1;
-    for (int i = 1; i < CV_N - 36 && i0 < 0; i++) {
-        const float dx = g_cv_x[i] - g_cv_x[i - 1], dz = g_cv_z[i] - g_cv_z[i - 1];
-        if (dx * dx + dz * dz > (40.0f * unit) * (40.0f * unit)) i0 = i;
-    }
-    if (i0 < 0) return;
-    const float ax = g_cv_x[i0 + 6] - g_cv_x[i0 + 2], az = g_cv_z[i0 + 6] - g_cv_z[i0 + 2];
-    const int e = (int)CV_EVAL;
-    const float bx = g_cv_x[e] - g_cv_x[e - 8], bz = g_cv_z[e] - g_cv_z[e - 8];
-    const float na = sqrtf(ax * ax + az * az), nb = sqrtf(bx * bx + bz * bz);
-    if (na < 1.0f || nb < 1.0f) return;
-    float cs = (ax * bx + az * bz) / (na * nb);
-    if (cs > 1.0f) cs = 1.0f; else if (cs < -1.0f) cs = -1.0f;
-    const float deg = acosf(cs) * 57.29578f;
-    W.cv_valid = 1;
-    W.cv_curved = deg > CV_CURVE_DEG;
-    W.cv_high = g_cv_apex > CV_HIGH;
-    W.cv_center = fabsf(g_cv_z[e]) < 2344.0f;
-    if (g_log) plog("[comm] v%u córner: gira %.1f grados, altura máxima %.0f, z final %.0f -> %s%s%s", g_vblank, deg, g_cv_apex, g_cv_z[e],
-                    W.cv_curved ? "con efecto" : "sin efecto", W.cv_high ? ", alta" : ", baja", W.cv_center ? ", al centro" : "");
-}
-
 static void restart_tick(int p1) {
     if (g_miss_due && g_vblank >= g_miss_due) {
         g_miss_due = 0;
@@ -1155,14 +1118,17 @@ void director_frame(void) {
             W.period_end_at = 0;
             W.pass_at = 0;
         }
-        if (W.corner_at && ball && g_vblank - W.corner_at < CV_N) corner_sample(g_vblank - W.corner_at, ball);
-        if (W.corner_at && g_vblank - W.corner_at == CV_EVAL) {
-            const int air = ball && (-ball->y > 60.0f || ball->py - ball->y > 2.0f * g_step_30() || g_cv_apex > 60.0f);
-            corner_measure();
-            W.cv_short = !air;
-            event(air ? EV_CORNER_KICK : EV_CORNER_SHORT);
+        /* FUN_00320680 lanza la raíz 55 con el primer toque que se copia después del saque (no copia los de tipo 0 o 0x10) */
+        if (p1 == 14 && g_restart_type() == 3) W.corner_serial = mem_r32(R3_A_RING + 0x1Cu);
+        if (W.corner_at && p1 != 1) W.corner_at = 0;
+        if (W.corner_at) {
+            const uint32_t type = mem_r32(R3_A_RING + 4u);
+            if (mem_r32(R3_A_RING + 0x1Cu) != W.corner_serial && type != 0 && type != 0x10) {
+                W.corner_at = 0;
+                W.corner_short = type == 1 && mem_r8(R3_A_RING + 0x25u) == 0x10;
+                event(W.corner_short ? EV_CORNER_SHORT : EV_CORNER_KICK);
+            }
         }
-        if (W.corner_at && g_vblank - W.corner_at > 60) W.corner_at = 0;
         if (p1 == 1 && W.phase1 != 1) W.dead = 0;
         /* el silbato */
         if (p1 == 10 && W.phase1 != 10 && !goal) {
