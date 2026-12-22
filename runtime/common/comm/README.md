@@ -1,9 +1,9 @@
 # Comentarista (guion del PES6 de PS2)
 
 Tomado de `Yotakon/PES-PSP`, rama `prx-pes6comm-v2`, commit c6b93e1 (`pes6comm/src`): `ps2tree` (intérprete
-del guion), `bank` (directorio del banco AFS) y `adx` (decodificador). El director del plugin corre desde `game.c`, una vez por vblank, si existen `PES6Recomp/comm/s_sound.afs` y
-`commentary.ps2`. En Android es `/sdcard/PES6Recomp/comm/` (la carpeta raíz de la app, `pick_root` en `android/main.c`;
-sin permiso de almacenamiento, la carpeta propia de la app). En escritorio, `comm/` dentro de la carpeta de E/S.
+del guion), `bank` (directorio del banco AFS) y `adx` (decodificador). El director del plugin corre desde `game.c`, una vez por vblank, si existen `PES6Recomp/assets/comm/s_sound.afs` y
+`commentary.ps2`. En Android es `/sdcard/PES6Recomp/assets/comm/` (la carpeta raíz de la app, `pick_root` en `android/main.c`;
+sin permiso de almacenamiento, la carpeta propia de la app). En escritorio, `assets/comm/` dentro de la carpeta de E/S.
 Salen del juego del usuario y no van en el repo ni en el APK.
 
 Pruebas: `make -C tools/comm_tests`.

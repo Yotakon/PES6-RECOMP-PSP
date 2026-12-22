@@ -35,8 +35,8 @@ void pes6_comm_init(const char *io_root) {
     static int done;
     if (done) return;
     const char *root = io_root && *io_root ? io_root : ".";
-    snprintf(bank, sizeof bank, "%s/comm/s_sound.afs", root);
-    snprintf(script, sizeof script, "%s/comm/commentary.ps2", root);
+    snprintf(bank, sizeof bank, "%s/assets/comm/s_sound.afs", root);
+    snprintf(script, sizeof script, "%s/assets/comm/commentary.ps2", root);
     if (stat(bank, &st) != 0 || stat(script, &st) != 0) return;
     if (bank_open(&s_bank, bank) != 0) { plog("[comm] no se pudo abrir %s", bank); return; }
     const uint64_t seed = psp_time_usec() ^ 0x5DEECE66Dull ^ (uint64_t)st.st_mtime;

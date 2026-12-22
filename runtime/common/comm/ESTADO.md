@@ -52,7 +52,7 @@ El plugin supone 30, que es el valor de la PSP (`{30, 25}`). Los retardos que el
 
 ## En el juego (2026-12-22)
 
-El director y las raíces del plugin (0.34) corren una vez por vblank (`game.c`) si existen `PES6Recomp/comm/s_sound.afs` y
+El director y las raíces del plugin (0.34) corren una vez por vblank (`game.c`) si existen `PES6Recomp/assets/comm/s_sound.afs` y
 `commentary.ps2`. Probado en escritorio (memoria simulada) y compilado en CI; **sin probar en partido**. Pendiente: retardos en ticks
 contra los 60 del PS2, espera de 2 s de la presentación (viene del plugin), raíces parciales y sin código, y el grito de gol propio
 del juego, que sigue sonando.
