@@ -842,6 +842,39 @@ static void sheet_quantize(const uint32_t *px, int n, uint32_t pal[16], uint8_t 
     }
 }
 
+/* Orden de la paleta de las hojas de letras del juego: 0 transparente, despues el borde suavizado
+ * (alfa creciente) y por ultimo los opacos desde el color del borde hasta el del relleno, seguidos. El juego compone la textura de cada jugador con los indices de la hoja. */
+static void font_order(uint32_t pal[16], uint8_t *idx, int n) {
+    uint8_t seen[16] = { 0 }, remap[16] = { 0 };
+    for (int i = 0; i < n; i++) seen[idx[i] & 15] = 1;
+    uint32_t edge = 0;                               /* color del borde: el translucido de mas alfa */
+    for (int k = 0; k < 16; k++)
+        if (seen[k] && (pal[k] >> 24) && (pal[k] >> 24) < 255 && (pal[k] >> 24) > (edge >> 24)) edge = pal[k];
+    long key[16];
+    int nt = 0, no = 0, tr[16], op[16];
+    for (int k = 0; k < 16; k++) {
+        const uint32_t a = pal[k] >> 24;
+        if (!seen[k] || !a) continue;
+        if (a < 255) { key[k] = (long)a; tr[nt++] = k; continue; }
+        long d = 0;
+        for (int sh = 0; sh < 24; sh += 8) {
+            const long x = (long)((pal[k] >> sh) & 0xFF) - (long)((edge >> sh) & 0xFF);
+            d += x * x;
+        }
+        key[k] = d; op[no++] = k;
+    }
+    for (int i = 1; i < nt; i++)
+        for (int j = i; j > 0 && key[tr[j]] < key[tr[j - 1]]; j--) { const int t = tr[j]; tr[j] = tr[j - 1]; tr[j - 1] = t; }
+    for (int i = 1; i < no; i++)
+        for (int j = i; j > 0 && key[op[j]] < key[op[j - 1]]; j--) { const int t = op[j]; op[j] = op[j - 1]; op[j - 1] = t; }
+    uint32_t out[16] = { 0 };
+    if (1 + nt + no > 16) return;
+    for (int i = 0; i < nt; i++) { out[1 + i] = pal[tr[i]]; remap[tr[i]] = (uint8_t)(1 + i); }
+    for (int i = 0; i < no; i++) { out[1 + nt + i] = pal[op[i]]; remap[op[i]] = (uint8_t)(1 + nt + i); }
+    for (int i = 0; i < n; i++) idx[i] = remap[idx[i] & 15];
+    memcpy(pal, out, sizeof out);
+}
+
 /* shirt.num-pal / shorts.num-pal: the palette of that image replaces the numbers' own, index by
  * index, as Kitserver does. */
 static void num_palette(const kit *k, const char *folder, const char *rel, uint32_t pal[16]) {
@@ -1095,6 +1128,7 @@ static void sheets_apply(int team) {
             static uint8_t idx[256 * 64];
             uint32_t pal[16];
             sheet_quantize(kit_of(team, slot)->font.px, 256 * 64, pal, idx);
+            font_order(pal, idx, 256 * 64);
             sheet_point(entry + KIND_FONT, idx, pal, pal, 64, 0);
         }
     }
