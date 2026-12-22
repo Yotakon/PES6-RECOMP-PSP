@@ -2,7 +2,7 @@
  *
  * Portado del flujo por defecto de tools/cara/pes2021_a_cara.py:
  *   ftex_png.py (DXT1/DXT5/BC7, coloriza_ojos, tono_piel) + fmdl_face.py (FMDL/rig) +
- *   fmdl_cabeza.py (corte de Nico, auto-ajuste al aro, solapa, morphs del rig, texturas) +
+ *   fmdl_cabeza.py (corte de Nico, auto-ajuste al aro, morphs del rig, texturas) +
  *   p6m_a_runtime.py (soldadura de piel, espacio de cara del juego, pack P6M FULL).
  * Sin ojos/oclusion opcionales ni recorte de pelo: mismos valores por defecto del menu. */
 #include "pes2021face.h"
@@ -49,8 +49,6 @@
 #define BY_DEF 670.576f
 #define BZ_DEF 0.721f
 #define BIND_Y_DEF 670.576f
-#define SOLAPA_INW 2.5f
-#define SOLAPA_DOWN 3.5f
 
 static const float ARO_NICO[10][3] = {
     { -7.2f, 656.913f, -25.716f }, { 7.2f, 656.913f, -25.716f },
@@ -240,7 +238,8 @@ static void normales_geometricas(const p21_v3 *P, int nv, const uint32_t *I, int
 
 static void normales_autoras_a_cuerpo(const p21_v3 *Nraw, int nv, float sxz, float sy, float cp, float sp, float pitch, p21_v3 *out) {
     for (int i = 0; i < nv; i++) {
-        const float nx = Nraw[i].z, ny = Nraw[i].y, nz = Nraw[i].x;
+        /* mismos ejes que los vertices: transforma() y a_cuerpo() intercambian X/Z dos veces */
+        const float nx = Nraw[i].x, ny = Nraw[i].y, nz = Nraw[i].z;
         float bx = nx / (sxz / 16.0f), by = ny / sy, bz = nz / (-sxz / 16.0f);
         float l = sqrtf(bx*bx + by*by + bz*bz);
         if (!(l > 0.0f) || !isfinite(l)) { out[i] = (p21_v3){0,0,0}; continue; }
@@ -776,114 +775,14 @@ fin:
     free(corte); free(tr); free(ty); free(tar); free(tay); free(dr); free(dy); free(valid);
 }
 
-/* ---- solapa interna del cuello -------------------------------------------------------- */
-typedef struct { float p[3], u[2], n[3]; int has_n; int top, bot; } SolKey;
-
-static int sol_key_eq(const SolKey *a, const float p[3], const float u[2]) {
-    return a->p[0] == p[0] && a->p[1] == p[1] && a->p[2] == p[2] &&
-           a->u[0] == u[0] && a->u[1] == u[1];
-}
-
-static int add_solapa(Pieces *L, float cx, float cz) {
-    float *sv = NULL, *su = NULL, *sn = NULL; int nsv = 0, capv = 0, has_all_n = 1;
-    uint32_t *sj = NULL; int nsj = 0, capj = 0;
-    SolKey *keys = NULL; int nk = 0, capk = 0;
-    for (int i = 0; i < L->n; i++) {
-        Piece *p = &L->v[i];
-        if (strcmp(p->tipo, "piel") || p->nv == 0 || p->nt == 0) continue;
-        int nbd = 0; EdgeCnt *bd = boundary_edges(p, &nbd);
-        for (int e = 0; e < nbd; e++) {
-            const uint32_t ia = bd[e].a, ib = bd[e].b;
-            const float sa = p->P[ia].y - y_corte_nico(p->P[ia].z);
-            const float sb = p->P[ib].y - y_corte_nico(p->P[ib].z);
-            if (fabsf(sa) > 0.5f || fabsf(sb) > 0.5f) continue;
-            int ids[2];
-            const int verts[2] = { (int)ia, (int)ib };
-            for (int side = 0; side < 2; side++) {
-                const int v = verts[side];
-                const float qp[3] = { p->P[v].x, p->P[v].y, p->P[v].z };
-                const float qu[2] = { p->U[v].u, p->U[v].v };
-                int k = -1;
-                for (int q = 0; q < nk; q++) if (sol_key_eq(&keys[q], qp, qu)) { k = q; break; }
-                if (k < 0) {
-                    if (nk == capk) { capk = capk ? capk * 2 : 64; keys = (SolKey *)realloc(keys, (size_t)capk * sizeof *keys); }
-                    k = nk++;
-                    keys[k].p[0]=qp[0]; keys[k].p[1]=qp[1]; keys[k].p[2]=qp[2];
-                    keys[k].u[0]=qu[0]; keys[k].u[1]=qu[1];
-                    keys[k].has_n = p->has_n;
-                    if (p->has_n) { keys[k].n[0]=p->N[v].x; keys[k].n[1]=p->N[v].y; keys[k].n[2]=p->N[v].z; }
-                    else { keys[k].n[0]=keys[k].n[1]=keys[k].n[2]=0; has_all_n = 0; }
-                    if (nsv == capv) {
-                        capv = capv ? capv * 2 : 128;
-                        sv = (float *)realloc(sv, (size_t)capv * 3 * sizeof(float));
-                        su = (float *)realloc(su, (size_t)capv * 2 * sizeof(float));
-                        sn = (float *)realloc(sn, (size_t)capv * 3 * sizeof(float));
-                    }
-                    keys[k].top = nsv;
-                    sv[3*nsv]=qp[0]; sv[3*nsv+1]=qp[1]; sv[3*nsv+2]=qp[2];
-                    su[2*nsv]=qu[0]; su[2*nsv+1]=qu[1];
-                    sn[3*nsv]=keys[k].n[0]; sn[3*nsv+1]=keys[k].n[1]; sn[3*nsv+2]=keys[k].n[2];
-                    nsv++;
-                    /* fondo: mismo key, radio interior y hacia abajo */
-                    if (nsv == capv) {
-                        capv = capv ? capv * 2 : 128;
-                        sv = (float *)realloc(sv, (size_t)capv * 3 * sizeof(float));
-                        su = (float *)realloc(su, (size_t)capv * 2 * sizeof(float));
-                        sn = (float *)realloc(sn, (size_t)capv * 3 * sizeof(float));
-                    }
-                    const float rx = qp[0] - cx, rz = qp[2] - cz;
-                    const float rr = hypotf(rx, rz);
-                    const float bx = qp[0] - (rr > 1e-6f ? rx / rr * SOLAPA_INW : 0.0f);
-                    const float bz = qp[2] - (rr > 1e-6f ? rz / rr * SOLAPA_INW : 0.0f);
-                    keys[k].bot = nsv;
-                    sv[3*nsv]=bx; sv[3*nsv+1]=qp[1]-SOLAPA_DOWN; sv[3*nsv+2]=bz;
-                    su[2*nsv]=qu[0]; su[2*nsv+1]=qu[1];
-                    sn[3*nsv]=keys[k].n[0]; sn[3*nsv+1]=keys[k].n[1]; sn[3*nsv+2]=keys[k].n[2];
-                    nsv++;
-                }
-                ids[side] = k;
-            }
-            const int ta = keys[ids[0]].top, tb = keys[ids[1]].top;
-            const int ba = keys[ids[0]].bot, bb = keys[ids[1]].bot;
-            if (ta == tb || ba == bb) continue;
-            const float *p0 = sv + 3*ta, *p1 = sv + 3*tb, *p2 = sv + 3*bb;
-            const float e1[3] = { p1[0]-p0[0], p1[1]-p0[1], p1[2]-p0[2] };
-            const float e2[3] = { p2[0]-p0[0], p2[1]-p0[1], p2[2]-p0[2] };
-            const float nn[3] = { e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0] };
-            const float mid[3] = { (p0[0]+p1[0]+p2[0])/3.0f, (p0[1]+p1[1]+p2[1])/3.0f, (p0[2]+p1[2]+p2[2])/3.0f };
-            const int out = (nn[0]*(mid[0]-cx) + nn[2]*(mid[2]-cz)) >= 0.0f;
-            uint32_t tris[6];
-            if (out) { tris[0]=ta; tris[1]=tb; tris[2]=bb; tris[3]=ta; tris[4]=bb; tris[5]=ba; }
-            else { tris[0]=ta; tris[1]=bb; tris[2]=tb; tris[3]=ta; tris[4]=ba; tris[5]=bb; }
-            if (nsj + 6 > capj) { capj = capj ? capj * 2 : 256; while (capj < nsj + 6) capj *= 2; sj = (uint32_t *)realloc(sj, (size_t)capj * sizeof(uint32_t)); }
-            memcpy(sj + nsj, tris, sizeof tris); nsj += 6;
-        }
-        free(bd);
-    }
-    int rc = 0;
-    if (nsj > 0) {
-        Piece *p = pieces_add(L, "solapa", "piel", nsv, nsj / 3, 0);
-        if (!p) rc = -1;
-        else {
-            for (int i = 0; i < nsv; i++) { p->P[i] = (p21_v3){ sv[3*i], sv[3*i+1], sv[3*i+2] }; p->U[i] = (p21_v2){ su[2*i], su[2*i+1] }; }
-            memcpy(p->I, sj, (size_t)nsj * sizeof(uint32_t));
-            if (has_all_n) {
-                p->N = (p21_v3 *)malloc((size_t)nsv * sizeof *p->N);
-                if (!p->N) rc = -1;
-                else { p->has_n = 1; for (int i = 0; i < nsv; i++) p->N[i] = (p21_v3){ sn[3*i], sn[3*i+1], sn[3*i+2] }; }
-            }
-            fprintf(stderr, "[pes2021] solapa cuello interna: %d aristas, %d v, %d tri\n", nk, nsv, nsj / 3);
-        }
-    }
-    free(sv); free(su); free(sn); free(sj); free(keys);
-    return rc;
-}
-
 /* ---- tabla de morphs y empaquetado ---------------------------------------------------- */
-typedef struct { int n; float t[P21_MORPHS_COUNT][15][3]; } MorphTable;
+/* Una entrada por hueso de la cara: hay caras con mas huesos que entradas en P21_MORPHS. */
+typedef struct { int n; float (*t)[15][3]; } MorphTable;
 
-static void morph_table_init(MorphTable *mt, const p21_fmdl *face) {
-    memset(mt, 0, sizeof *mt);
+static int morph_table_init(MorphTable *mt, const p21_fmdl *face) {
+    mt->n = 0;
+    mt->t = calloc(face->nbones > 0 ? (size_t)face->nbones : 1, sizeof *mt->t);
+    if (!mt->t) return -1;
     mt->n = face->nbones;
     for (int b = 0; b < face->nbones; b++)
         for (int k = 0; k < P21_MORPHS_COUNT; k++)
@@ -891,6 +790,7 @@ static void morph_table_init(MorphTable *mt, const p21_fmdl *face) {
                 memcpy(mt->t[b], P21_MORPHS[k].t, sizeof mt->t[b]);
                 break;
             }
+    return 0;
 }
 
 /* deltas por vertice en espacio cuerpo+giro: md[v*45 + g*3 + c]. */
@@ -1028,6 +928,153 @@ static int finaliza_pieza(Piece *q, int weld, int con_md, FinalPiece *out, char 
             const float bx = d[0], by = d[1], bz = d[2];
             d[0] = -bz * 16.0f; d[1] = -by * 16.0f; d[2] = bx * 16.0f;
         }
+    }
+    return 0;
+}
+
+/* ---- centrado del iris en la abertura visible ---------------------------------------- */
+/* Vista de frente en espacio de cara: plano (z, y), delante = x mayor. La abertura de cada ojo es
+ * la parte de sus triangulos que no tapan la piel ni la eyeline: cada triangulo del globo se
+ * recorta exactamente (poligonos convexos) con la parte de cada tapador que queda delante. */
+#define OJO_MAXV 64
+typedef struct { int n; double p[OJO_MAXV][2]; } OjoPol;
+typedef struct { OjoPol *v; int n, cap; } OjoLista;
+
+static int ojo_push(OjoLista *l, const OjoPol *q) {
+    if (q->n < 3) return 0;
+    double a = 0;
+    for (int i = 0; i < q->n; i++) {
+        const int j = (i + 1) % q->n;
+        a += q->p[i][0] * q->p[j][1] - q->p[j][0] * q->p[i][1];
+    }
+    if (fabs(a) < 1e-9) return 0;                     /* sin area */
+    if (l->n == l->cap) {
+        const int cap = l->cap ? l->cap * 2 : 64;
+        OjoPol *v = (OjoPol *)realloc(l->v, (size_t)cap * sizeof *v);
+        if (!v) return -1;
+        l->v = v; l->cap = cap;
+    }
+    l->v[l->n++] = *q;
+    return 0;
+}
+
+/* parte de s con h[0]*z + h[1]*y + h[2] >= 0 (dentro) y la otra (fuera) */
+static void ojo_parte(const OjoPol *s, const double h[3], OjoPol *dentro, OjoPol *fuera) {
+    dentro->n = fuera->n = 0;
+    for (int i = 0; i < s->n; i++) {
+        const double *a = s->p[i], *b = s->p[(i + 1) % s->n];
+        const double da = h[0] * a[0] + h[1] * a[1] + h[2], db = h[0] * b[0] + h[1] * b[1] + h[2];
+        OjoPol *d = da >= 0 ? dentro : fuera;
+        if (d->n < OJO_MAXV) { d->p[d->n][0] = a[0]; d->p[d->n][1] = a[1]; d->n++; }
+        if ((da >= 0) != (db >= 0)) {
+            const double t = da / (da - db), z = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
+            if (dentro->n < OJO_MAXV) { dentro->p[dentro->n][0] = z; dentro->p[dentro->n][1] = y; dentro->n++; }
+            if (fuera->n < OJO_MAXV) { fuera->p[fuera->n][0] = z; fuera->p[fuera->n][1] = y; fuera->n++; }
+        }
+    }
+}
+
+/* plano x = q[0]*z + q[1]*y + q[2] del triangulo; 0 si se ve de canto */
+static int ojo_plano(const p21_v3 *a, const p21_v3 *b, const p21_v3 *c, double q[3]) {
+    const double z1 = (double)b->z - a->z, y1 = (double)b->y - a->y, x1 = (double)b->x - a->x;
+    const double z2 = (double)c->z - a->z, y2 = (double)c->y - a->y, x2 = (double)c->x - a->x;
+    const double det = z1 * y2 - z2 * y1;
+    if (fabs(det) < 1e-9) return 0;
+    q[0] = (x1 * y2 - x2 * y1) / det;
+    q[1] = (z1 * x2 - z2 * x1) / det;
+    q[2] = a->x - q[0] * a->z - q[1] * a->y;
+    return 1;
+}
+
+/* lleva el centro del iris (uv 0.5, 0.5: el de coloriza_ojos) al centro de la caja de la abertura */
+static int centra_iris(FinalPiece *ojos, const FinalPiece *const *tapa, int ntapa) {
+    for (int lado = 0; lado < 2; lado++) {
+        double lo[2] = { 1e30, 1e30 }, hi[2] = { -1e30, -1e30 };
+        for (int e = 0; e < ojos->nt; e++) {
+            const uint32_t *ie = ojos->I + 3 * e;
+            const p21_v3 *a = &ojos->P[ie[0]], *b = &ojos->P[ie[1]], *c = &ojos->P[ie[2]];
+            double qe[3];
+            if ((a->z + b->z + c->z > 0) != lado || !ojo_plano(a, b, c, qe)) continue;
+            OjoLista cur = { 0 }, sig = { 0 };
+            OjoPol t = { 3, { { a->z, a->y }, { b->z, b->y }, { c->z, c->y } } };
+            if (ojo_push(&cur, &t) != 0) return -1;
+            for (int m = 0; m < ntapa && cur.n; m++) for (int k = 0; k < tapa[m]->nt && cur.n; k++) {
+                const uint32_t *io = tapa[m]->I + 3 * k;
+                const p21_v3 *o[3] = { &tapa[m]->P[io[0]], &tapa[m]->P[io[1]], &tapa[m]->P[io[2]] };
+                double qo[3], h[4][3];
+                int fuera_caja = 0;
+                for (int ax = 0; ax < 2 && !fuera_caja; ax++) {
+                    double emin = 1e30, emax = -1e30, omin = 1e30, omax = -1e30;
+                    for (int j = 0; j < 3; j++) {
+                        const double ev = ax ? t.p[j][1] : t.p[j][0], ov = ax ? o[j]->y : o[j]->z;
+                        emin = fmin(emin, ev); emax = fmax(emax, ev); omin = fmin(omin, ov); omax = fmax(omax, ov);
+                    }
+                    fuera_caja = omax <= emin || omin >= emax;
+                }
+                if (fuera_caja || !ojo_plano(o[0], o[1], o[2], qo)) continue;
+                for (int j = 0; j < 3; j++) {
+                    const p21_v3 *p = o[j], *r = o[(j + 1) % 3], *s = o[(j + 2) % 3];
+                    h[j][0] = -((double)r->y - p->y);
+                    h[j][1] = (double)r->z - p->z;
+                    h[j][2] = -(h[j][0] * p->z + h[j][1] * p->y);
+                    if (h[j][0] * s->z + h[j][1] * s->y + h[j][2] < 0)
+                        for (int n = 0; n < 3; n++) h[j][n] = -h[j][n];
+                }
+                for (int n = 0; n < 3; n++) h[3][n] = qo[n] - qe[n];       /* tapador delante */
+                sig.n = 0;
+                for (int f = 0; f < cur.n; f++) {
+                    OjoPol resto = cur.v[f], dentro, fuera, trozo[4];
+                    int nt = 0, j;
+                    for (j = 0; j < 4; j++) {
+                        ojo_parte(&resto, h[j], &dentro, &fuera);
+                        if (fuera.n >= 3) trozo[nt++] = fuera;
+                        resto = dentro;
+                        if (resto.n < 3) break;
+                    }
+                    if (j < 4) { if (ojo_push(&sig, &cur.v[f]) != 0) return -1; continue; }  /* no lo toca */
+                    for (j = 0; j < nt; j++) if (ojo_push(&sig, &trozo[j]) != 0) return -1;
+                }
+                const OjoLista aux = cur; cur = sig; sig = aux;
+            }
+            for (int f = 0; f < cur.n; f++) for (int j = 0; j < cur.v[f].n; j++) for (int ax = 0; ax < 2; ax++) {
+                lo[ax] = fmin(lo[ax], cur.v[f].p[j][ax]); hi[ax] = fmax(hi[ax], cur.v[f].p[j][ax]);
+            }
+            free(cur.v); free(sig.v);
+        }
+        if (lo[0] > hi[0]) continue;                               /* ojo sin abertura */
+        const double cz = 0.5 * (lo[0] + hi[0]), cy = 0.5 * (lo[1] + hi[1]);
+        double mejor = -1e30, u = 0, v = 0;
+        for (int e = 0; e < ojos->nt; e++) {
+            const uint32_t *ie = ojos->I + 3 * e;
+            const p21_v3 *a = &ojos->P[ie[0]], *b = &ojos->P[ie[1]], *c = &ojos->P[ie[2]];
+            if ((a->z + b->z + c->z > 0) != lado) continue;
+            const double z1 = (double)b->z - a->z, y1 = (double)b->y - a->y;
+            const double z2 = (double)c->z - a->z, y2 = (double)c->y - a->y;
+            const double det = z1 * y2 - z2 * y1;
+            if (fabs(det) < 1e-9) continue;
+            const double s = ((cz - a->z) * y2 - z2 * (cy - a->y)) / det;
+            const double w = (z1 * (cy - a->y) - (cz - a->z) * y1) / det;
+            if (s < -1e-9 || w < -1e-9 || s + w > 1 + 1e-9) continue;
+            const double x = a->x + s * (b->x - a->x) + w * (c->x - a->x);
+            if (x <= mejor) continue;
+            mejor = x;
+            const p21_v2 *ua = &ojos->U[ie[0]], *ub = &ojos->U[ie[1]], *uc = &ojos->U[ie[2]];
+            u = ua->u + s * (ub->u - ua->u) + w * (uc->u - ua->u);
+            v = ua->v + s * (ub->v - ua->v) + w * (uc->v - ua->v);
+        }
+        if (mejor <= -1e30) continue;
+        const float du = (float)(0.5 - u), dv = (float)(0.5 - v);
+        uint8_t *movido = (uint8_t *)calloc((size_t)ojos->nv, 1);
+        if (!movido) return -1;
+        for (int i = 0; i < ojos->nt * 3; i += 3) {
+            const uint32_t *ie = ojos->I + i;
+            if ((ojos->P[ie[0]].z + ojos->P[ie[1]].z + ojos->P[ie[2]].z > 0) != lado) continue;
+            for (int k = 0; k < 3; k++) movido[ie[k]] = 1;
+        }
+        for (int i = 0; i < ojos->nv; i++) if (movido[i]) { ojos->U[i].u += du; ojos->U[i].v += dv; }
+        free(movido);
+        fprintf(stderr, "[pes2021] ojo %d: abertura z %.2f..%.2f y %.2f..%.2f; iris centrado (du %.4f dv %.4f)\n",
+                lado, lo[0], hi[0], lo[1], hi[1], du, dv);
     }
     return 0;
 }
@@ -1262,6 +1309,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
     const int skin_tone = opts ? opts->skin_tone : -1;
     const int eye_color = opts ? opts->eye_color : 1;
     int rc = -1;
+    MorphTable mt = { 0, NULL };
     char face_path[1200] = "", hair_path[1200] = "", oral_path[1200] = "", fdiff_path[1200] = "";
     char skin_path[1200] = "", hair_tex_path[1200] = "", oral_tex_path[1200] = "";
     char sclera_path[1200] = "", lash_path[1200] = "";
@@ -1559,7 +1607,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
         }
     }
 
-    /* --- alineacion al aro, orientacion, normales movidas y solapa --- */
+    /* --- alineacion al aro, orientacion y normales movidas --- */
     unsigned char **movidos = (unsigned char **)calloc((size_t)(L.n ? L.n : 1), sizeof *movidos);
     int base_n = L.n;
     alinea_cuello_al_aro(&L, movidos);
@@ -1598,12 +1646,6 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
     }
     for (int i = 0; i < base_n; i++) if (movidos) free(movidos[i]);
     free(movidos); movidos = NULL;
-    {
-        float cx_s = 0.0f, zmin = 1e9f, zmax = -1e9f;
-        for (int i = 0; i < 10; i++) { cx_s += ARO_NICO[i][0]; if (ARO_NICO[i][2] < zmin) zmin = ARO_NICO[i][2]; if (ARO_NICO[i][2] > zmax) zmax = ARO_NICO[i][2]; }
-        cx_s /= 10.0f;
-        if (add_solapa(&L, cx_s, 0.5f * (zmin + zmax)) != 0) { seterr(err, errlen, "sin memoria"); goto done; }
-    }
 
     /* --- texturas --- */
     if (p21_image_limit(&skin_im, 1024) != 0) { seterr(err, errlen, "sin memoria"); goto done; }
@@ -1641,7 +1683,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
     }
 
     /* --- empaquetar P6M FULL (orden de p6m_a_runtime.py) --- */
-    MorphTable mt; morph_table_init(&mt, &face_fm);
+    if (morph_table_init(&mt, &face_fm) != 0) { seterr(err, errlen, "sin memoria"); goto done; }
     struct { const char *tipo, *mat; uint32_t node; int weld, con_md; } orden[6] = {
         { "piel", "cara", 0x9001u, 1, 1 },
         { "pelo", "pelo", 0x9002u, 0, 0 },
@@ -1660,6 +1702,16 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
         fps[nfp++] = fp;
     }
     if (nfp == 0 || strcmp(fps[0].mat, "cara")) { seterr(err, errlen, "el pack no contiene la pieza cara"); goto done; }
+    {
+        FinalPiece *ojos = NULL;
+        const FinalPiece *tapa[2];
+        int ntapa = 0;
+        for (int i = 0; i < nfp; i++) {
+            if (!strcmp(fps[i].mat, "ojos")) ojos = &fps[i];
+            else if (!strcmp(fps[i].mat, "cara") || !strcmp(fps[i].mat, "eyeline")) tapa[ntapa++] = &fps[i];
+        }
+        if (ojos && centra_iris(ojos, tapa, ntapa) != 0) { seterr(err, errlen, "sin memoria"); goto done; }
+    }
 
     uint32_t nv_tot = 0, nt_tot = 0;
     for (int i = 0; i < nfp; i++) { nv_tot += (uint32_t)fps[i].nv; nt_tot += (uint32_t)fps[i].nt; }
@@ -1780,6 +1832,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
     rc = 0;
 
 done:
+    free(mt.t);
     if (M_ready) p6m_model_free(&M);
     for (int i = 0; i < nfp; i++) final_free(&fps[i]);
     p21_image_free(&skin_im); p21_image_free(&hair_im); p21_image_free(&oral_im);

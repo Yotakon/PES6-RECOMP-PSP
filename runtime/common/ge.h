@@ -156,6 +156,7 @@ typedef struct pes6_ge_mesh {
     int eye_uv;              /* pieza de ojos: UV con la matriz UV del juego (la mirada) */
     float eye_scale[2];      /* u' = eye_scale[0]*u + eye_off[0]; v' = eye_scale[1]*v + eye_off[1] */
     float eye_off[2];
+    float eye_dens[2][2];    /* du/dz y dv/dy de esta pieza [z<=0 / z>0]; la mirada se escala con ellas */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
