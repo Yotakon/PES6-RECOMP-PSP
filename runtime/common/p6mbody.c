@@ -980,7 +980,7 @@ static void chunk_hook(void) {
                 
                 if (dbg < 0) dbg = getenv("PES6_BODY_DEBUG") != NULL;
                 float V[16];
-                if (dbg && psp_display_vblanks() >= 9000 && lines < 15000 && pes6_ge_main_view && pes6_ge_main_view(V)) {
+                if (dbg && psp_display_vblanks() >= 9000 && psp_display_vblanks() < 9400 && lines < 4000 && pes6_ge_main_view && pes6_ge_main_view(V)) {
                     lines++;
                     fprintf(stderr, "[dbg-rig] %u %08x %.2f %.2f %.2f V", (unsigned)psp_display_vblanks(), block,
                             rig[12], rig[13], rig[14]);
