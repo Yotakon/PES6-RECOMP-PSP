@@ -129,3 +129,15 @@ instrucciones contra `game.ovl` y el C emitido (PASS). No toca la lógica ni los
 **Falsos positivos de la búsqueda de temporizadores:** `+0x112` y `+0x10D` son medidas de
 `chara_target_metrics` (distancia y ángulo), no esperas. `+0x4E` se carga desde la tabla escalada o
 guarda bits.
+
+## 6. A 60 Hz, los valores de PS2 (22/12)
+
+Sustituye el escalado por ganchos de §3 (la causa y las mediciones de arriba quedan como historia). Las
+cuatro funciones de la PSP (`shot_charge_queued`, `chara_act_04_FB_shoot`, `setpiece_charge`,
+`throw_in_charge`) solo escriben en `+0x4D` sumas por paso, el 16 inicial de la armada, el tope 0x80 y la puesta
+a 0. A 60 Hz cada suma toma el valor que carga el `game.ovl` de PS2: 32→16, 16→8, 8→4 (`kick_step_*`
+en `pes6_tuning.h`); los valores fijos no cambian. A 30 Hz la barra es la de la PSP. `PES6_SHOT_FILL`
+ya no existe.
+
+Registrado en escritorio a 60 Hz: tiro armando 0→24 (16 + 8) y +8 por paso hasta 128; tiro libre o
+córner +4 por paso. Sin ejercitar en partido: tiro en espera y saque de banda.

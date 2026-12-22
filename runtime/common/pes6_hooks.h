@@ -22,12 +22,8 @@ PES6_HOOK(contact_resolver, "game.ovl", 0x08FB0B70u, "contact: force resolver (p
 
 /* the shot's power (rec+0x4D, 0x80 full) grows by a fixed amount each step square is held: 0x20 while
  * the shot is queued, 0x10 while the kick winds up. Per step, so at 60 Hz twice as fast (rules.c) */
-PES6_HOOK(shot_charge_queued, "game.ovl", 0x08E1C0A0u, "shot: power while the shot is queued")
-PES6_HOOK(chara_act_04_FB_shoot, "game.ovl", 0x08EF1850u, "shot: the kick's action state (power while winding up)")
 /* the same power at a corner or free kick (+8 or +0x10 a step; v0 = 1 kick now: released or full) and
  * a long throw-in (+0x10 a step with circle; v0 = 0 throw now) */
-PES6_HOOK(setpiece_charge, "game.ovl", 0x08E08740u, "set piece: power while the button is held")
-PES6_HOOK(throw_in_charge, "game.ovl", 0x08FF8270u, "throw-in: power while circle is held")
 /* the controlled player's buttons from his pad, once a step: R pressed twice within the last 16 steps
  * (0x08A2FCCC + pad * 0x40) becomes R2 (controlled shot, slow dribble). 16 steps: 533 ms at 30 Hz, 267 at 60 */
 PES6_HOOK(chara_command_from_pad_r2, "game.ovl", 0x08DBB530u, "pad: the player's buttons; R twice in 16 steps = R2")

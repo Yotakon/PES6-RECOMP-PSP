@@ -40,6 +40,14 @@ PES6_TUNE_CODE(run_deceleration, PES6_T_INT, "game.ovl", 6400, 0x00001900u, "spe
  * the original and miss when it changes. */
 PES6_TUNE_CODE(ball_gravity, PES6_T_F32, "EBOOT.elf", 188.0, 0x433C0000u, "downward acceleration of the ball in the air", 0x088F0018u)
 
+/* ---- the kick's power (rec+0x4D, 0x80 full; docs/42) -------------------------------------- */
+/* Every step the game adds to the power while the button is held, by the size the PSP loads. At 60 Hz
+ * rules.c sets each to half: the same instructions of the PS2's game.ovl load 16, 8 and 4 (docs/42 §6).
+ * The stores of fixed values (the wind-up's starting 16, the 0x80 cap, the reset to 0) are not steps. */
+PES6_TUNE_CODE(kick_step_32, PES6_T_INT, "game.ovl", 32, 0x00000020u, "power a step: a shot queued with square held", 0x08E1C170u)
+PES6_TUNE_CODE(kick_step_16, PES6_T_INT, "game.ovl", 16, 0x00000010u, "power a step: winding up, queued, set piece, throw-in", 0x08E087CCu, 0x08E1C190u, 0x08E1C1C0u, 0x08EF1A40u, 0x08EF1D0Cu, 0x08EF1F44u, 0x08EF2198u, 0x08EF23ECu, 0x08EF2648u, 0x08EF2818u, 0x08EF29D8u, 0x08EF2E04u, 0x08EF2F34u, 0x08EF31C4u, 0x08EF3320u, 0x08EF34D8u, 0x08EF3658u, 0x08EF3890u, 0x08EF3A98u, 0x08EF3CB8u, 0x08EF3EC0u, 0x08FF82B8u, 0x08FF82F0u, 0x08FF8310u)
+PES6_TUNE_CODE(kick_step_8, PES6_T_INT, "game.ovl", 8, 0x00000008u, "power a step: set piece", 0x08E087D8u, 0x08E087F8u, 0x08E08854u, 0x08E08870u)
+
 /* ---- the match ---------------------------------------------------------------------------- */
 /* match_clock_get (game.ovl) shows ticks * clock_scale / clock_ticks_per_second seconds;
  * the match start copies this table entry (EBOOT .data, index = system parameter 2: 0 here,
