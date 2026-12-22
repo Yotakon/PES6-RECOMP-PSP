@@ -34,6 +34,7 @@ typedef struct pes6_mesh {
     uint32_t *tex_px;    /* textura embebida P6M (0xAABBGGRR) o NULL (P6M1 usa PNG/PAM) */
     uint32_t tex_hash;       /* identidad del contenido de tex_px (0: sin ella) */
     int tex_w, tex_h;
+    int pendiente;       /* cabeza registrada por id que se lee al pedirla por primera vez */
     float *morph;        /* PES6_MORPHS * nv * 3 desplazamientos (P6M o P6MF), o NULL */
     const struct pes6_mesh *hair;   /* hair/ o <nombre>_pelo.mesh, dibujada en el mismo sitio */
     const struct pes6_mesh *mouth;  /* mouth/<id>.p6m: dientes/boca interior de esta cara */

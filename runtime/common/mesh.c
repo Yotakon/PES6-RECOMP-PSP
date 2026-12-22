@@ -6,6 +6,7 @@
 #include "png.h"
 #include "playerlist.h"
 
+#include <pthread.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -239,10 +240,28 @@ static int lista_agrega(pes6_mesh m) {
 
 static int add_face_pack(const char *path);
 
+/* faces/<id>.p6m o assets/heads/<id>.p6m: solo se apunta el id. Cargar todas al arrancar no cabe
+ * en memoria con muchas cabezas; cada una se lee la primera vez que aparece y se conserva. */
+static int add_pendiente(const char *path) {
+    const char *base = strrchr(path, '/'), *ext = strrchr(path, '.');
+    if (!base || !ext || strcasecmp(ext, ".p6m")) return 0;
+    if (!strstr(path, "/faces/") && !strstr(path, "/heads/")) return 0;
+    char *end = NULL;
+    const long id = strtol(base + 1, &end, 10);
+    if (end != ext || end == base + 1 || id < 0 || id > 65535) return 0;
+    pes6_mesh m;
+    memset(&m, 0, sizeof m);
+    m.id = (int)id;
+    m.pendiente = 1;
+    snprintf(m.path, sizeof m.path, "%s", path);
+    return lista_agrega(m) == 0;
+}
+
 static void add(const char *path) {
     pes6_mesh m;
     /* un pack de cabeza (cara, pelo, boca, ojos...) lleva una textura por pieza, tambien
      * cuando esta en mods/faces: cargado como malla suelta se pintaba entero con la de la cara */
+    if (add_pendiente(path)) return;
     if (add_face_pack(path)) return;
     if (pes6_mesh_load(path, &m) != 0) {
         fprintf(stderr, "[mesh] %s: no es P6M/P6M1 valido\n", path);
@@ -359,7 +378,7 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
 
 /* Carga un P6M de cara con varias piezas (materiales cara/pelo/boca/ojos/eyeline/pestanas/oclusion)
  * como una cara base con sus piezas enlazadas, igual que el reparto en carpetas separadas. */
-static int add_face_pack(const char *path) {
+static int carga_pack(const char *path, pes6_mesh *out) {
     p6m_model pm;
     char err[128] = "";
     if (p6m_import_file(path, &pm, err, sizeof err) != 0) return 0;
@@ -397,12 +416,22 @@ static int add_face_pack(const char *path) {
     base.eyelash = sub[PK_PESTANAS];
     base.eyeoccl = sub[PK_OCLUSION];
     p6m_model_free(&pm);
-    if (lista_agrega(base) != 0) {
-        for (int k = 1; k < PK_N; k++) if (sub[k]) { pes6_mesh_free(sub[k]); free(sub[k]); }
-        return 0;
-    }
+    *out = base;
+    return 1;
+}
+
+static void suelta_pack(pes6_mesh *base) {
+    pes6_mesh *sub[] = { base->hair, base->mouth, base->eyes, base->eyeline, base->eyelash, base->eyeoccl };
+    for (int k = 0; k < 6; k++) if (sub[k]) { pes6_mesh_free(sub[k]); free(sub[k]); }
+    pes6_mesh_free(base);
+}
+
+static int add_face_pack(const char *path) {
+    pes6_mesh base;
+    if (!carga_pack(path, &base)) return 0;
+    if (lista_agrega(base) != 0) { suelta_pack(&base); return 0; }
     fprintf(stderr, "[mesh] %s: pack de cabeza id %d (%u v/%u t; piezas encadenadas)\n",
-            path, id, base.nv, base.nt);
+            path, base.id, base.nv, base.nt);
     return 1;
 }
 
@@ -666,8 +695,36 @@ const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
 int pes6_mesh_count(void) { return L.n; }
 const pes6_mesh *pes6_mesh_get(int i) { return i >= 0 && i < L.n ? &L.m[i] : NULL; }
 
+static pthread_mutex_t g_carga = PTHREAD_MUTEX_INITIALIZER;
+
+/* La pide el hilo del juego o el del GE: se lee una sola vez. Si falla (archivo malo o sin
+ * memoria) queda vacia, se avisa y el jugador sale con su cara del juego. */
+static void carga_pendiente(pes6_mesh *m) {
+    {
+        pes6_mesh n;
+        int ok = carga_pack(m->path, &n);
+        if (ok && !n.tex_px) { suelta_pack(&n); ok = 0; }      /* sin textura saldria negra */
+        else if (!ok) ok = pes6_mesh_load(m->path, &n) == 0;   /* cabeza de una sola pieza */
+        if (ok) {
+            n.id = m->id;
+            if (!n.hair) n.hair = m->hair;      /* pelo aparte (hair/ o _pelo) */
+            snprintf(n.path, sizeof n.path, "%s", m->path);
+            *m = n;
+            fprintf(stderr, "[mesh] cargada id %d (%s)\n", m->id, m->path);
+        }
+        if (!m->v) fprintf(stderr, "[mesh] %s: no se pudo cargar\n", m->path);
+        m->pendiente = 0;
+    }
+}
+
 const pes6_mesh *pes6_mesh_for_player(int id) {
-    for (int i = 0; i < L.n; i++)
-        if (es_cara_base(&L.m[i]) && L.m[i].id == id) return &L.m[i];
-    return NULL;
+    const pes6_mesh *r = NULL;
+    pthread_mutex_lock(&g_carga);
+    for (int i = 0; i < L.n && !r; i++)
+        if (es_cara_base(&L.m[i]) && L.m[i].id == id) {
+            if (L.m[i].pendiente) carga_pendiente(&L.m[i]);
+            if (L.m[i].v) r = &L.m[i];
+        }
+    pthread_mutex_unlock(&g_carga);
+    return r;
 }
