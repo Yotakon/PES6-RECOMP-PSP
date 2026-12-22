@@ -679,10 +679,10 @@ static int ps2pad_effective(void) { return pes6_ps2pad_on && !g_controls_psp; }
 static void command_r2_window(void) {
     const uint32_t ch = psp_cpu.r[4];
     const unsigned pad = psp_read8(ch + 0x47);
-    /* PS2 pad: R2 is a button of its own, so R twice stays R twice (the PS2 has no such conversion). The game counts the
-     * R presses (0x800) of the last 16 steps in 16 words at 0x08A2FCCC + pad * 0x40: with the old ones cleared, the
-     * count of this step never reaches two. */
-    if (ps2pad_effective() && pad < 8)
+    /* PS2 controls, pad or touch: R2 is a button of its own, so R twice stays R twice (the PS2 has no such conversion).
+     * Only the PSP controls keep it. The game counts the R presses (0x800) of the last 16 steps in 16 words at
+     * 0x08A2FCCC + pad * 0x40: with the old ones cleared, the count of this step never reaches two. */
+    if (!g_controls_psp && pad < 8)
         for (uint32_t k = 0; k < 16; k++) {
             const uint32_t a = 0x08A2FCCCu + pad * 0x40u + k * 4u;
             psp_write32(a, psp_read32(a) & ~0x800u);
@@ -694,7 +694,7 @@ static void command_r2_window(void) {
         if (c != last_cmd) { last_cmd = c; fprintf(stderr, "[ps2pad] player command held %03x pressed %03x\n", (unsigned)(c >> 12), (unsigned)(c & 0xFFFu)); }
     }
     uint32_t *hist = g_r_hist;
-    if (pad > 7 || ps2pad_effective()) return;
+    if (pad > 7 || !g_controls_psp) return;
     const int r = !psp_read8(PAD_INPUT_OFF) && (psp_read32(USER_PAD_PRESSED + pad * 0x18u) & 0x800);
     hist[pad] = hist[pad] << 1 | (uint32_t)r;
     if (!pes6_match_at_60 || __builtin_popcount(hist[pad]) < 2 || __builtin_popcount(hist[pad] & 0xFFFFu) >= 2) return;
@@ -754,7 +754,10 @@ static void shot_kick_logged(void) {
 
 /* The kick's power per step (rec+0x4D): the PS2's own values at 60 Hz (pes6_tuning.h, docs/42 §6). */
 extern uint32_t psp_tune_kick_step_32, psp_tune_kick_step_16, psp_tune_kick_step_8;
+static int g_ps2_bar = 1;             /* Jugabilidad > Barra de potencia */
+void pes6_match_ps2_bar(int on) { g_ps2_bar = on; }
 static void kick_steps_set(int at_60) {
+    at_60 = at_60 && g_ps2_bar;
     psp_tune_kick_step_32 = at_60 ? 16 : 32;
     psp_tune_kick_step_16 = at_60 ? 8 : 16;
     psp_tune_kick_step_8 = at_60 ? 4 : 8;

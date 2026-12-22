@@ -139,5 +139,11 @@ a 0. A 60 Hz cada suma toma el valor que carga el `game.ovl` de PS2: 32→16, 16
 en `pes6_tuning.h`); los valores fijos no cambian. A 30 Hz la barra es la de la PSP. `PES6_SHOT_FILL`
 ya no existe.
 
+El interruptor **Jugabilidad > Barra de potencia** (`power_bar` en `settings.txt`) elige PS2 (por defecto) o PSP:
+con PSP, a 60 Hz quedan las sumas originales de la PSP y la barra carga el doble de rápido.
+
 Registrado en escritorio a 60 Hz: tiro armando 0→24 (16 + 8) y +8 por paso hasta 128; tiro libre o
 córner +4 por paso. Sin ejercitar en partido: tiro en espera y saque de banda.
+
+R×2 = R2 queda solo con **Controles: PSP**. Con PS2 (mando o táctil) R dos veces no se convierte, así que las
+acciones de Flow que lo usan (tiro controlado, pase y seguir) no dan R2.
