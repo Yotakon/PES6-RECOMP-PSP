@@ -293,6 +293,8 @@ static void test_ps2_script(void) {
         poke8(A_GOAL_TEAM, 1);
         poke16(STATS + 1 * TEAM_STATS_SIZE + 8, (uint16_t)goal);
         poke8(A_GOAL_FLAG, 1);
+        step(120);
+        CHECK(!said(1019 + (goal != 1)));                          /* balón en la red, aún sin escena del gol: el PS2 no grita */
         poke8(A_PHASE + 1, 12);
         step(300);
         CHECK(g_said_n > n);

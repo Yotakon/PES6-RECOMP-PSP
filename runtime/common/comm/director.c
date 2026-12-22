@@ -142,6 +142,7 @@ static int voice_idle(void) { return voice_free(24000); }
 static int g_r2_group_said;                 /* toque del anillo cuya raíz (29, 30 o 31) ya habló; ver el bucle de r2_frame */
 static void ctx_bits(int e, p2_ctx *c);
 static int attack_dir(int t);
+#define PHASE1_GOAL_SCENE 0x0C
 static int g_name_player;
 static int g_icpt_player = 1;               /* el que cortó el último pase (raíz 17) */
 
@@ -321,6 +322,7 @@ static int g_score_pending;           /* entró un gol: decir el marcador cuando
 static struct {
     int in_match;
     uint8_t phase0, phase1, goal_flag;
+    int shout1;                      /* grito de gol pendiente (evento + 1), 0 = ninguno */
     int16_t touch;
     uint8_t keeper_state[2], dribbler_state;
     unsigned live_since;              /* vblank en que el balón entró en juego */
@@ -1124,7 +1126,13 @@ void director_frame(void) {
             W.gx_wood = !own && W.wood_at && g_vblank - W.wood_at < 240;
             W.gx_rebound = !own && W.save_at != 0;                        /* un portero tocó el balón justo antes */
             W.gx_long = !own && W.shot_at && g_vblank - W.shot_at < 300 && W.shot_dist > 5000.0f;
-            event(shout);
+            W.shout1 = shout + 1;
+        }
+        /* El PS2 no grita al entrar el balón: la tarea del gol (FUN_00319540, la crea FUN_00319870) espera a que el partido esté en la fase 1 = 0x0C. */
+        if (W.shout1 && p1 == 14) W.shout1 = 0;                       /* se reanudó sin pasar por la escena del gol */
+        if (W.shout1 && p1 == PHASE1_GOAL_SCENE) {
+            event(W.shout1 - 1);
+            W.shout1 = 0;
             W.goal_at = g_vblank; W.ctx_said = 0; g_score_pending = 1;
         }
         /* el PS2 no nombra al goleador (el evento 0 solo trae el id 0x02000000, que no es un nombre) */
