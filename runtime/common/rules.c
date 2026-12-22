@@ -871,8 +871,14 @@ static int flick_motion_load(void) {
     static int state;                    /* 0 not tried, 1 loaded, -1 none */
     if (!state) {
         state = -1;
-        const char *path = getenv("PES6_FLICK_MOTION");
-        FILE *fp = path ? fopen(path, "rb") : NULL;
+        /* PES6_FLICK_MOTION, else the game folder's assets/animations/feints/ (the tables sit beside the .mot) */
+        char found[1024];
+        const char *path = getenv("PES6_FLICK_MOTION"), *root = psp_io_root();
+        if (!path || !*path) {
+            snprintf(found, sizeof found, "%s/assets/animations/feints/arcoiris.mot", root && *root ? root : ".");
+            path = found;
+        }
+        FILE *fp = fopen(path, "rb");
         if (fp) {
             char table[1024];
             snprintf(table, sizeof table, "%s.ball", path);
