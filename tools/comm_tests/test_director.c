@@ -126,12 +126,26 @@ static void add_player(int rec, int team, int slot, int dbid) {
     poke16(DBBASE + (uint32_t)dbid * PLAYER_DB_SIZE + DB_CALLNAME, 8693);
 }
 
+static void ring_touch(int type, int player, int state);
+/* Un tiro a la madera: toque de tiro (tipo 3, sin jugador para que no lo nombre) y el siguiente de tipo 0xB con +0x24 = 1 (FUN_00337480). */
+static void wood(void) {
+    ring_touch(3, 0, 13); step(1);
+    ring_touch(0x0B, 5, 13); poke8(R2_RING + 0x24, 1);
+}
+
+/* Un pase a un compañero: el golpeo (tipo 1) y el control del que recibe (FUN_0032C5C0, raíz 9). */
+static void reception(int from, int to) {
+    ring_touch(1, from, 13); step(1);
+    ring_touch(4, to, 13); poke8(A_LAST_TOUCH, (uint8_t)to);
+}
+
 /* Un gol: el marcador sube `when` vblanks antes (-) o después (+) de la bandera. Devuelve el índice de la primera línea dicha. */
 static int play_goal(int team, int scorer, int g0, int g1, int when, int touch_before) {
     const int n0 = g_said_n;
     poke8(A_PHASE + 1, 1);
     step(1000);                                                    /* silencio */
-    if (touch_before) { poke16(BALL + BALL_TOUCH, (uint16_t)touch_before); step(20); }
+    if (touch_before == 0xD) { wood(); step(20); }
+    else if (touch_before) { poke16(BALL + BALL_TOUCH, (uint16_t)touch_before); step(20); }
     poke8(A_LAST_TOUCH, (uint8_t)scorer);
     poke8(A_GOAL_TEAM, (uint8_t)team);
     if (when < 0) { set_goals(g0, g1); step(-when); }
@@ -338,16 +352,14 @@ static void test_ps2_script(void) {
     step(1500);
     n = g_said_n;
     pokef(BALL + BALL_POS + 8, 1000.0f);
-    poke16(BALL + BALL_TOUCH, 0xD);
+    wood();
     step(5);
-    poke16(BALL + BALL_TOUCH, 0);
     step(900);
     CHECK_EQ(g_said_n, n + 1); CHECK_EQ(clip_at(n), 4343);
     n = g_said_n;
     pokef(BALL + BALL_POS + 8, 100.0f);
-    poke16(BALL + BALL_TOUCH, 0xD);
+    wood();
     step(5);
-    poke16(BALL + BALL_TOUCH, 0);
     step(900);
     CHECK_EQ(g_said_n, n + 1); CHECK_EQ(clip_at(n), 4350);
     pokef(BALL + BALL_POS + 8, 0.0f);
@@ -419,20 +431,14 @@ static void test_ps2_script(void) {
         poke8(A_PHASE + 1, 14);
         step(600);
     }
-    /* un regate: el clip 7951 va precedido del nombre del jugador (hueco A del descriptor: FUN_0032fbd0, kind 1, which 1) */
-    poke8(A_PHASE + 1, 1);
-    step(1500);
-    n = g_said_n;
-    poke8(A_LAST_TOUCH, 18);
-    poke8(g_chara(18) + PLAYER_STATE, 0x19);
-    step(300);
-    CHECK_EQ(g_said_n, n + 2);
-    CHECK_EQ(clip_at(n), 8693); CHECK_EQ(clip_at(n + 1), 7951);             /* el nombre de la ficha del jugador y luego el clip */
-    poke8(g_chara(18) + PLAYER_STATE, 0);
-    poke8(A_LAST_TOUCH, 0);
     /* el evento 0 del PS2: un gol con una línea sonando manda cortarla (raíz 0, id 0x02000000) y el grito sale sin esperar a que acabe */
     poke8(A_PHASE + 1, 1);
     step(2000);
+    poke8(A_PHASE + 1, 1);
+    whistle(3, 2);                                                      /* otra frase por medio: el PS2 no repite la última (FUN_003324B0) */
+    step(900);
+    poke8(A_PHASE + 1, 1);
+    step(1500);
     n = g_said_n;
     whistle(4, 4);                                                      /* la falta (4800) empieza a sonar */
     step(20);
@@ -527,11 +533,11 @@ static void a3_start(void) {
     step(5);
 }
 static void a3_idle(int vblanks) { poke16(BALL + BALL_TOUCH, 0); poke8(A_PHASE + 1, 1); step(vblanks); }
-/* un golpeo del jugador 5 (equipo 0) hacia la portería del +x: a los 6 vblanks el plugin lo juzga un tiro */
+/* un golpeo del jugador 5 (equipo 0) hacia la portería del +x: toque de tiro (tipo 3) en el anillo */
 static void a3_shoot(float z, float y) {
     poke8(A_LAST_TOUCH, 5);
     ball_at(8000.0f, y, z, 7500.0f, z);
-    poke16(BALL + BALL_TOUCH, 4);
+    ring_touch(3, 5, 13);
     step(10);
 }
 static int count_clip(uint32_t clip) { int n = 0; for (int i = 0; i < g_said_n; i++) n += g_said_log[i].clip == clip; return n; }
@@ -709,14 +715,14 @@ static void test_a3_audit(void) {
     /* madera: dos golpes en menos de 8 s son "otra vez a la madera" (bit 5); a los 9 s ya no */
     a3_start();
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    poke16(BALL + BALL_TOUCH, 0xD); step(5);
+    wood(); step(5);
     a3_idle(60 * 9);
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    poke16(BALL + BALL_TOUCH, 0xD); step(5);
+    wood(); step(5);
     a3_idle(60 * 3);
     CHECK_EQ(g_said_n, 1);                                   /* el segundo golpe calló: con el bit 5 encendido habría dicho el 4339 */
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    poke16(BALL + BALL_TOUCH, 0xD); step(5);
+    wood(); step(5);
     a3_idle(200);
     /* el segundo golpe (a los 9 s, sin el bit 5) pide otra vez el 4343 y el PS2 no lo repite (FUN_003324B0, 0.29); el tercero (a los 3 s) dice "otra vez a la madera" */
     CHECK_EQ(g_said_n, 2);
@@ -781,20 +787,20 @@ static void test_a3_audit(void) {
     poke16(g_chara(18) + PLAYER_DIR, (uint16_t)-1);                     /* el equipo 1 ataca hacia -x: x' = -x */
     poke8(A_LAST_TOUCH, 15); step(3);                                   /* equipo 1 */
     pokef(g_chara(18) + PLAYER_POS, -2000.0f);                          /* x' = 2000 */
-    poke8(A_LAST_TOUCH, 18); step(3);
+    reception(15, 18); step(3);
     step(200);
     CHECK_EQ(count_clip(8693), 1);
     poke8(A_LAST_TOUCH, 15); step(3);
     pokef(g_chara(18) + PLAYER_POS, -9000.0f);                          /* x' = 9000: último tercio */
-    poke8(A_LAST_TOUCH, 18); step(300);
+    reception(15, 18); step(300);
     CHECK_EQ(count_clip(8693), 1);
     poke8(A_LAST_TOUCH, 15); step(3);
     pokef(g_chara(18) + PLAYER_POS, 9500.0f); pokef(g_chara(18) + PLAYER_POS + 8, 0.0f);   /* x' = -9500, en el área propia */
-    poke8(A_LAST_TOUCH, 18); step(300);
+    reception(15, 18); step(300);
     CHECK_EQ(count_clip(8693), 1);
     poke8(A_LAST_TOUCH, 15); step(3);
     pokef(g_chara(18) + PLAYER_POS, -2000.0f);
-    poke8(A_LAST_TOUCH, 5); step(300);                                  /* lo recibe un rival de 15 (el jugador 5, del equipo 0): no se nombra */
+    reception(15, 5); step(300);                                  /* lo recibe un rival de 15 (el jugador 5, del equipo 0): no se nombra */
     CHECK_EQ(count_clip(8693), 1);
     p2_free();
     director_set_options(50, 2000);
@@ -814,7 +820,7 @@ static void test_voice_ps2(void) {
     CHECK_EQ(g_said_n, 1); CHECK_EQ(clip_at(0), 12736);
     int fades = g_fades;
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    poke16(BALL + BALL_TOUCH, 0xD); step(5);
+    wood(); step(5);
     a3_idle(30);
     CHECK_EQ(g_fades, fades);                                /* el PS2 (orden 0xE) no corta la frase que suena */
     CHECK_EQ(g_said_n, 1);
@@ -827,7 +833,7 @@ static void test_voice_ps2(void) {
     a3_idle(150);                                            /* al nombre (3 s) le quedan menos de 60 vblanks */
     fades = g_fades;
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    poke16(BALL + BALL_TOUCH, 0xD); step(5);
+    wood(); step(5);
     CHECK_EQ(g_fades, fades);
     a3_idle(120);
     CHECK_EQ(g_said_n, 2); CHECK_EQ(clip_at(1), 4343);
@@ -839,7 +845,7 @@ static void test_voice_ps2(void) {
     step(20);
     fades = g_fades;
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    poke16(BALL + BALL_TOUCH, 0xD); step(5);
+    wood(); step(5);
     CHECK_EQ(g_fades, fades);
     poke8(A_SO_FLAG, 0);
     /* gol con el nombre recién empezado: se corta y el grito sale ya */
@@ -954,12 +960,12 @@ static void test_keeper_and_names(void) {
     step(1500);
     n = g_said_n;
     poke8(A_LAST_TOUCH, 17); step(40);
-    poke8(A_LAST_TOUCH, 18); step(300);
+    reception(17, 18); step(300);
     CHECK_EQ(g_said_n, n);                                         /* en su área: ni nombre (el portero que atrapa o el central) */
     CHECK(!said(8693));
     pokef(g_chara(18) + PLAYER_POS, 3000.0f);                      /* x * -1 = -3000: su campo, sin ser zona honda */
     poke8(A_LAST_TOUCH, 17); step(40);
-    poke8(A_LAST_TOUCH, 18); step(300);
+    reception(17, 18); step(300);
     CHECK(said(8693));
     director_set_options(50, 2000);
 }
@@ -998,7 +1004,7 @@ static void test_name_forms(void) {
         for (int k = 0; k < 60; k++) {
             const int before = g_said_n;
             poke8(A_LAST_TOUCH, 17); step(20);
-            poke8(A_LAST_TOUCH, k & 1 ? 18 : 19); step(fast ? 100 : 700);       /* 1,7 s o 11,7 s entre un nombre y el siguiente */
+            reception(17, k & 1 ? 18 : 19); step(fast ? 100 : 700);       /* 1,7 s o 11,7 s entre un nombre y el siguiente */
             for (int j = before; j < g_said_n; j++) {
                 const int c = (int)clip_at(j);
                 const int form = c == 11954 ? 5 : c == 12345 ? 6 : 0;
@@ -1067,7 +1073,7 @@ static void test_header_shot_root33(void) {
     a3_start();
     poke8(A_LAST_TOUCH, 5);
     ball_at(9500.0f, -300.0f, 0.0f, 9300.0f, 0.0f);
-    poke16(BALL + BALL_TOUCH, 8);                                /* un cabezazo hacia la portería del +x */
+    ring_touch(3, 5, 13);                                        /* un cabezazo a puerta: toque de tiro */
     step(40);
     CHECK(said(4271) || said(12736));                             /* raíz 33: el guion elige entre el nombre y el cabezazo */
     CHECK(!said(4260));                                           /* y no la línea de "otro cabezazo" de la 32 */

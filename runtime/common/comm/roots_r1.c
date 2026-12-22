@@ -80,6 +80,7 @@ static struct {
     int i_on, i_p; unsigned i_at;         /* raíz 17: FUN_0032C330 espera */
     int w_on, w_wait, w_who, w_long; unsigned w_at; float w_x, w_z;   /* raíz 19: FUN_00329710 -> FUN_00329560 */
     int ev_icpt, ev_tackle, tk_class, tk_long;
+    int ev_name, ev_shot, ev_wood, after_shot;
     int run, last_from;                   /* FUN_0032E2B0: pases seguidos (+0x38 del registro) y quién golpeó el último */
 } S;
 
@@ -302,13 +303,29 @@ static int rivals_in_cone(int p, uint16_t angle, uint32_t half, uint32_t limit) 
 }
 /* ---- raíz 17 (FUN_0032C1D0 / FUN_0032C5C0 -> FUN_0032C330 -> FUN_0032A050): el toque siguiente a un pase es un corte (tipo 10) del rival ---- */
 static void icpt_record(unsigned now, int t, int p) {
-    if (t != 10 || ring_type(1) != 1 || p < 1 || p > 22) return;
+    if (ring_type(1) != 1 || p < 1 || p > 22) return;
     const int prev = ring_player(1), sub = ring_sub(1);
-    if (prev < 1 || prev > 22 || same_team(p, prev)) return;
+    if (t != 10 && prev >= 1 && prev <= 22 && !same_team(p, prev)) return;
+    if (prev < 1 || prev > 22) return;
+    if (same_team(p, prev)) {                                                   /* raíz 9 (FUN_0032C5C0, español: FUN_0032B0E0) */
+        const int cur = ring_sub(0);
+        if (sub != 3 && sub != 4 && sub != 7 && sub != 8 && cur != 0x0E && cur != 9 && cur != 0x0C) S.ev_name = p;
+        return;
+    }
     if (sub == 4 || sub == 7 || sub == 8) return;                               /* esos golpeos no crean el vigilante */
     if (sub != 3 && ((sub >= 9 && sub <= 12) || sub == 14 || sub == 15)) return;
     S.i_on = 1; S.i_p = p; S.i_at = now;
 }
+/* Tiro (FUN_00337FF0 con FUN_00337DA0: toque nuevo de tipo 3; los casos 6 y 10 necesitan la trayectoria calculada y no se portan) y
+ * madera (FUN_00337480: el toque siguiente al tiro es de tipo 0xB con +0x24 = 1 o 2). */
+static void shot_record(int t, int p) {
+    if (S.after_shot && t == 0x0B && (ring_target(0) == 1 || ring_target(0) == 2)) S.ev_wood = 1;
+    S.after_shot = t == 3;
+    S.ev_shot = t == 3 && p >= 1 && p <= 22 ? p : -1;
+}
+int r1_take_shot(void) { const int p = S.ev_shot; S.ev_shot = 0; return p; }
+int r1_take_wood(void) { const int w = S.ev_wood; S.ev_wood = 0; return w; }
+int r1_take_reception(void) { const int p = S.ev_name; S.ev_name = 0; return p; }
 /* FUN_00AA3540 = FUN_08EBDD40 (PSP): distancia² al rival marcado como más cercano (0x08A2F64F, o el segundo si aquel está en estado 0x10). */
 static float nearest_rival_d2(int p) {
     const uint32_t rec = g_chara(p);
@@ -369,6 +386,7 @@ int r1_take_tackle(int *bits, int max) {                                        
 /* ---- un toque nuevo en el anillo: FUN_0031B900 -> FUN_0032E2B0 reparte según el tipo de golpe del toque (+0x95 del registro = subtipo +0x25) ---- */
 static void on_record(const r1_host_t *h, unsigned now) {
     const int t = ring_type(0), p = ring_player(0);
+    shot_record(t, p);
     icpt_record(now, t, p);
     tackle_record(now, t, p);
     if (S.r15_on) {                                                              /* FUN_00350DF0: el toque que llega tras el pase */

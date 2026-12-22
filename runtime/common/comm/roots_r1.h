@@ -50,6 +50,9 @@ typedef struct {
 #define A_R1_591F14      0x08A2F714u   /* u8 (PS2 0x591F14) */
 int r1_take_interception(void);                /* jugador que cortó (raíz 17), 0 si no hay */
 int r1_take_tackle(int *bits, int max);        /* raíz 19: bits, o -1 si no hay */
+int r1_take_shot(void);                        /* tirador (raíz 33); -1: otro toque nuevo; 0: ninguno */
+int r1_take_wood(void);                        /* 1: el tiro dio en la madera (raíz 34 -> FUN_003373B0) */
+int r1_take_reception(void);                   /* quien recibe un pase de un compañero (raíz 9) */
 void r1_reset(void);                           /* partido nuevo */
 void r1_set_mask(unsigned mask);
 /* Una vez por vblank con el partido en marcha y sin pausa. `vblank` es el contador del director (60 por segundo). */

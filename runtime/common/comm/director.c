@@ -318,7 +318,6 @@ static struct {
     uint8_t phase0, phase1, goal_flag;
     int shout1;                      /* grito de gol pendiente (evento + 1), 0 = ninguno */
     int16_t touch;
-    uint8_t keeper_state[2], dribbler_state;
     unsigned live_since;              /* vblank en que el balón entró en juego */
     unsigned restart_since;           /* vblank en que empezó la preparación del saque (fase 14) */
     unsigned goal_at;                 /* vblank del último gol, 0 = ninguno pendiente */
@@ -332,15 +331,13 @@ static struct {
     int faded;
     int last_shot, wild_shot;
     float shot_x, shot_z;
-    unsigned kick_at;                 /* vblank de un golpeo fuerte pendiente de juzgar */
-    uint8_t kick_player;              /* quien lo dio (el último toque en ese momento) */
     unsigned shot_at;                 /* vblank del último tiro; un portero que lo toca enseguida lo paró */
     unsigned save_at;
     uint8_t shooter;
-    int16_t kick_touch;
     int kick_team;
     int period_ends;
     unsigned period_end_at;
+    uint8_t keeper_state[2];
     unsigned wood_at;                 /* el último toque en el palo: un gol justo después entra de rebote en la madera */
     unsigned score_due;               /* el marcador del gol se dice cuando se reanuda el juego, tras el silbato */
     float shot_dist;                  /* distancia a la línea de gol del último disparo */
@@ -574,18 +571,6 @@ static void ctx_bits(int e, p2_ctx *c) {
 #define GOAL_LINE_X   13465.0f
 #define GOAL_POST_Z     939.0f
 #define GOAL_BAR_Y      625.0f
-#define SHOT_RANGE_X   6000.0f
-#define SHOT_WIDE_Z    2600.0f
-static int kick_is_shot(const ball_t *b) {
-    const float x = b->x, z = b->z, vx = b->x - b->px, vz = b->z - b->pz;
-    if (fabsf(x) < SHOT_RANGE_X || fabsf(vx) < 20.0f * g_step_30() || (x > 0) != (vx > 0)) return 0;
-    const float steps = (GOAL_LINE_X - fabsf(x)) / fabsf(vx);
-    return steps < 0.0f || fabsf(z + vz * steps) < SHOT_WIDE_Z;
-}
-static int kick_is_wild(const ball_t *b) {
-    const float vx = b->x - b->px;
-    return fabsf(b->x) >= SHOT_RANGE_X && (b->x > 0) == (vx > 0) && fabsf(vx) >= 20.0f * g_step_30();
-}
 
 /* Clase del tiro que no entró (FUN_00336B80 con la tabla de FUN_00338360 para el español: floats 0x450C3000, 0x44886000, 0x44F10000 y 0x44420000).
  * Con el balón ya fuera, por la línea de fondo: |z| > 2243 o altura > 1928 = clase 4 (muy desviado); |z| > 1091 o altura > 776 = clase 3 (sin precisión);
@@ -661,15 +646,6 @@ static int slot_clip(int cls, int side, int kind, int which) {
     return c;
 }
 
-/* El jugador que coge el balón (raíz 9, FUN_0032AF40): el guion elige la forma del nombre; solo se enciende el bit 0. */
-/* ¿Se llama a este jugador por su nombre? FUN_0032C5C0 lanza la raíz 9 solo con un pase a un compañero (los dos del mismo equipo). La zona
- * (ni último tercio, ni zona honda, ni área propia) la decide el bit 0 de la raíz, que pone ps2_name_event con r2_name_zone_ok (FUN_0032B0E0). */
-static int name_reception_ok(int holder) {
-    const int lt = W.last_toucher;
-    if (!lt || lt >= 23 || holder == lt) return 0;
-    const int t = g_chara_team(holder);
-    return t <= 1 && g_chara_team(lt) == t;
-}
 
 static int ps2_name_event(int player) {
     g_name_player = player;
@@ -1005,7 +981,6 @@ void director_frame(void) {
     uint8_t ks[2];
     for (int t = 0; t < 2; t++) ks[t] = (uint8_t)g_chara_state(t ? 12 : 1);
     const uint8_t holder = g_last_touch();
-    const uint8_t hstate = holder && holder < 23 ? (uint8_t)g_chara_state(holder) : 0;
     if (!W.in_match) {
         memset(&W, 0, sizeof W);
         W.in_match = 1;
@@ -1193,58 +1168,14 @@ void director_frame(void) {
             else if (g_vblank >= W.shot_hold) fire_shot();
         }
         /* toques con el balón en juego */
-        if (W.kick_at && g_vblank - W.kick_at >= 6 && ball) {
-            const int hard = W.kick_touch == 4 || W.kick_touch == 8;
-            const int attacking = hard && ball->x * (float)attack_dir(W.kick_team) > 0.0f;
-            W.last_shot = attacking && kick_is_shot(ball);
-            W.wild_shot = attacking && !W.last_shot && W.kick_touch == 4 && kick_is_wild(ball);
-            if (W.last_shot || W.wild_shot) { W.shot_x = ball->x; W.shot_z = ball->z; W.shot_dist = GOAL_LINE_X - fabsf(ball->x); }
-            if (W.last_shot) {
-                /* FUN_00337FF0: la hora del tiro de cada equipo; el bit 2 de la raíz 33 es un tiro del mismo equipo hace menos de 5 s */
-                const int team = W.kick_team;
-                W.shot_hold_repeat = W.shot_last_v && W.shot_last_team == team && g_vblank - (W.shot_last_v - 1u) < 60u * 5u;
-                W.shot_last_v = g_vblank + 1u; W.shot_last_team = team;
-                /* Un remate de cabeza a puerta es de la raíz 33 (su rama c18: "Es un cabezazo", "Saltó más que todos para llegar a ese balón"...), no de la 32 ("otro cabezazo"), que
-                 * lo dice cualquier cabezazo. Con el guion del PS2 cargado se usa la 33 (0.22; antes la 32 tapaba esas 15 frases). */
-                W.shot_hold_head = W.kick_touch == 8;
-                W.shot_hold_player = W.kick_player ? W.kick_player : r2_last_player();   /* en la PSP g_last_touch() a veces es 0 al juzgar el tiro (log de la 0.16): sin él no sonaba el nombre a gritos */
-                W.shot_hold = g_vblank + SHOT_HOLD;   /* un tick después, como FUN_00337FF0 (ver fire_shot) */
-                W.shot_at = g_vblank; W.save_at = 0; W.shooter = holder;
-            }
-            W.kick_at = 0;
-        } else if (W.kick_at && g_vblank - W.kick_at >= 6) {
-            W.kick_at = 0;
-        }
         if (p1 == 1 && touch != W.touch && touch) {
             /* diagnóstico (log): el código del último toque del balón (+0x84) con quien lo tiene, para compararlo con el anillo de toques ([r2] toque nuevo) */
             if (g_log) plog("[balón] v%u código %d jugador %u x %.0f z %.0f", g_vblank, (int)touch, (unsigned)holder, ball ? ball->x : 0.0f, ball ? ball->z : 0.0f);
             W.hit = touch; W.hit_at = g_vblank;
-            W.last_shot = W.wild_shot = 0;
-            W.kick_at = 0;
-            const float bx = ball ? fabsf(ball->x) : 0.0f;
             if (touch == 1 || touch == 3 || touch == 5) {
                 W.pass_at = g_vblank;
                 W.pass_team = kicker_team(holder, W.last_toucher);
             }
-            switch (touch) {
-            case 4:   W.kick_at = g_vblank; W.kick_touch = 4; W.kick_team = kicker_team(holder, W.last_toucher); W.kick_player = holder && holder < 23 ? holder : W.last_toucher; break;
-            case 8:   /* un cabezazo solo se comenta si va a puerta; un pase de cabeza no */
-                      if (bx > 9000.0f) { W.kick_at = g_vblank; W.kick_touch = 8; W.kick_team = kicker_team(holder, W.last_toucher); W.kick_player = holder && holder < 23 ? holder : W.last_toucher; }
-                      break;
-            case 0xD: W.wood_repeat = W.wood_last && g_vblank - W.wood_last < 60u * 8u;   /* FUN_00336E10, bit 5: 8 s (0x41000000) */ W.wood_last = g_vblank; W.wood_at = g_vblank;
-                      W.wood_z = ball ? ball->z : 0.0f;
-                      if (fabsf(W.wood_z) < 1500.0f) event(EV_WOODWORK);
-                      break;
-            }
-        }
-        if (p1 == 1 && hstate == 0x19 && W.dribbler_state != 0x19 && (g_script || crand() % 3 == 0)) {
-            g_name_player = holder;                                       /* los clips 7951-7956 y 7992-7994 de la raíz 20 llevan su nombre delante */
-            event(EV_DRIBBLE);
-        }
-        /* narración: el nombre de un jugador nuevo con el balón, de vez en cuando */
-        if (p1 == 1 && holder && holder < 23 && holder != W.last_toucher && !voice_speaking() &&
-            !g_nseq && crand() % 100 < g_name_play) {   /* 0 = aún no se ha dicho ninguno */
-            if (g_script && p2_has_root(9) && name_reception_ok(holder)) ps2_name_event(holder);
         }
     }
     /* una parada: un portero toca el balón en los 2 s tras un tiro y no hay gol en los 20 vblanks siguientes */
@@ -1260,6 +1191,30 @@ void director_frame(void) {
     }
     if (g_script) {
         r1_frame(&g_r1host, g_vblank);
+        int shooter = r1_take_shot();
+        if (p0 != 4 || p1 != 1 || !ball) shooter = 0;
+        if (shooter < 0) W.last_shot = W.wild_shot = 0;
+        if (shooter > 0) {                                      /* raíz 33: FUN_00337FF0, toque de tiro del anillo */
+            const int team = g_chara_team(shooter);
+            W.kick_team = team;
+            W.shot_x = ball->x; W.shot_z = ball->z; W.shot_dist = GOAL_LINE_X - fabsf(ball->x);
+            W.last_shot = 1; W.wild_shot = 0;
+            W.shot_hold_repeat = W.shot_last_v && W.shot_last_team == team && g_vblank - (W.shot_last_v - 1u) < 60u * 5u;
+            W.shot_last_v = g_vblank + 1u; W.shot_last_team = team;
+            W.shot_hold_head = 0;                               /* el bit 18 (cabeza) lo da r2_shot33_bits */
+            W.shot_hold_player = shooter;
+            W.shot_hold = g_vblank + SHOT_HOLD;
+            W.shot_at = g_vblank; W.save_at = 0; W.shooter = (uint8_t)shooter;
+        }
+        if (r1_take_wood()) {                                   /* FUN_00337480: tipo 0xB tras el tiro */
+            W.wood_repeat = W.wood_last && g_vblank - W.wood_last < 60u * 8u;
+            W.wood_last = W.wood_at = g_vblank;
+            W.wood_z = ball ? ball->z : 0.0f;
+            W.last_shot = 0;
+            event(EV_WOODWORK);
+        }
+        const int rcv = r1_take_reception();                    /* raíz 9 */
+        if (rcv && p1 == 1 && p2_has_root(9) && !voice_speaking() && !g_nseq && crand() % 100 < g_name_play) ps2_name_event(rcv);
         const int who = r1_take_interception();                 /* raíz 17, desde el anillo de toques */
         if (who) { g_icpt_player = who; event(EV_INTERCEPTION); }
         g_ntk = r1_take_tackle(g_tk_bits, 8);
@@ -1287,7 +1242,7 @@ void director_frame(void) {
     /* R5: avisos de tiempo (raíz 78) y tiempo añadido (raíz 80); solo con el guion del PS2 cargado y el balón en juego */
     if (p0 == 4 && g_script && p2_has_root(78) && p2_has_root(80) && voice_active())
         r5_frame(g_vblank, g_level, voice_speaking() != 0 || g_nseq > 0, r5_fire, NULL);
-    W.phase0 = p0; W.phase1 = p1; W.touch = touch; W.goal_flag = goal; W.dribbler_state = hstate;
+    W.phase0 = p0; W.phase1 = p1; W.touch = touch; W.goal_flag = goal;
     if (holder && holder < 23) W.last_toucher = holder;
     W.keeper_state[0] = ks[0]; W.keeper_state[1] = ks[1];
 }

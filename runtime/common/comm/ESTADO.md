@@ -92,13 +92,16 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 
 Portado en esta pasada: puertas de las raíces 41, 42 y 44; copia del toque (raíz 50); primer minuto (raíz 35); córner en corto y momento de la raíz 55 (`FUN_00320680`, `FUN_003410E0`). Solo pruebas de escritorio, sin partido.
 
+Segunda pasada (desde el anillo de toques): tiro (`FUN_00337FF0`, solo toque de tipo 3; los casos 6 y 10 callan), madera (`FUN_00337480`), intercepción (raíz 17), entrada (raíz 19) y recepción (raíz 9). El regate (raíz 20) queda apagado. Solo pruebas de escritorio.
+
 Siguen hablando sin estar verificadas:
 
 | Qué | Situación |
 |---|---|
-| Intercepción (raíz 17) | disparo propio (pase perdido en 2 s). PS2: `FUN_0032C1D0` → `FUN_0032C330` → `FUN_0032A050`; las puertas `FUN_00AA3540` y `FUN_00952420` no tienen gemela localizada en PSP |
+| Fallo del tiro y poste o larguero | la clase sale de la posición del balón al salir; poste/larguero por |z| |
+| Gol, fuera de juego, falta, saques, descanso y final | disparados por estado del juego, sin comparar con su emisor del PS2 |
 | Raíz 35, bits 168 y 15 | 168 depende del registro `0x5F1C80` (sin portar); 15 de `FUN_003336F0` (estructura sin identificar) |
-| Detectores de `director.c` heredados del plugin (tiro, regate, entrada, madera, saques) | no comparados con sus emisores del PS2 |
+| Marca de parada del portero | heurística; solo decide el bit "de rechace" del gol |
 | Raíces 78 y 80, reinicio por periodo | hipótesis (`FUN_00350080`: falta saber quién la llama) |
 | Tanda de penaltis (`roots_r4.c`) | heurísticas de reserva si no se ve el anillo de toques |
 | Espera de la presentación (2 s) | valor del plugin, PS2 sin medir |
