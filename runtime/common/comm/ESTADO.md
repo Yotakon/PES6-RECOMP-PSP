@@ -61,7 +61,7 @@ del juego, que sigue sonando.
 
 Hecho: fuera los filtros y ajustes del plugin (nombres, saque de banda, falta, presentación, remate de cabeza, saque antes que tiro fallado, despeje); el grito espera a la fase 0x0C; calla el grito propio de la PSP; retardos a 60 ticks. Apagado por no estar comprobado: forma del córner (bits 3 a 7 y 11), bit 9 del saque de banda, bits 38 a 42 del portero, bits 31, 34, 49 y 186 de la raíz 35.
 
-Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3, 13, 23, 43, 44, 46, 50, 71, 72 y 74 y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
+Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3, 13, 23, 43, 46, 71, 72 y 74 y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
 
 Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un mismo canal (FUN_00252880: el segundo arranca cuando acaba el primero); no son dos comentaristas. Las raíces sin portar son casi todas de Rivero. Los clips de Iñaki pendientes están sobre todo en la raíz 35 (169 de 206; apagados el 49 y el 186, y sin portar 34 y 35 según FUN_00335CB0 / FUN_003362F0), 77, 76 y 68.
 
@@ -79,7 +79,7 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 
 ### Regla: sin aproximaciones, heurísticas ni invenciones. Lo que aún no la cumple
 - Raíz 44: puertas `FUN_0030DBA0` y `FUN_0030F050` portadas (PSP `FUN_08FD7D10`); el orden de pasos de `FUN_00356E00` no cambia el resultado. Sin probar en partido. Las 41 y 42 siguen sin la puerta `FUN_0030DBA0`.
-- Raíz 50: la copia `FUN_0031B900` se imita leyendo el anillo (sin sus puertas); el instante de disparo no está medido en partido.
+- Raíz 50: copia `FUN_0031B900` portada con sus puertas (tipo 0 y 0x10, segundo 4 seguido, falta pitada). Las banderas 0xF-0x14 solo están puestas entre periodos (`FUN_0033FF70` las pone, `FUN_0033FBD0` las borra). El instante de disparo no está medido en partido.
 - Córner (`director.c`, umbrales `CV_*`): marcados en el código como HIPÓTESIS.
 - Retardo de 2 s de la presentación: es del plugin, no medido en PS2.
 

@@ -12,6 +12,7 @@
 #include <string.h>
 
 static r3_env g_env;
+static struct { uint32_t serial; unsigned type; int player; } g_rec;
 static int g_adv_said;                 /* la raíz 44 ya sonó en esta escena */
 
 void r3_init(const r3_env *env) { if (env) g_env = *env; else memset(&g_env, 0, sizeof g_env); r3_reset(); }
@@ -131,7 +132,7 @@ static int foul_type(int culprit, float bx, float bz) {
 
 int r3_foul_type(void) { return F.active ? F.type : T_NONE; }
 
-void r3_reset(void) { memset(&F, 0, sizeof F); g_adv_said = 0; }
+void r3_reset(void) { memset(&F, 0, sizeof F); g_adv_said = 0; memset(&g_rec, 0, sizeof g_rec); }
 
 static void say(int root, const int *bits, int n) {
     if (g_env.say) g_env.say(root, bits, n);
@@ -386,13 +387,23 @@ static void advantage_card_frame(void) {
     }
 }
 
+/* rec+0x74 del PS2: copia del último toque que hace la tarea FUN_0031B900. No copia toques de tipo 0 o 0x10, ni el segundo 4
+ * seguido, ni con la falta pitada (bandera 0xB de la tarea de falta). Las banderas 0xF a 0x14 de FUN_003335A0 solo se ponen entre
+ * periodos. */
+static void record_frame(void) {
+    const uint32_t serial = mem_r32(R3_A_RING + 0x1Cu);
+    const unsigned type = mem_r32(R3_A_RING + 4u);
+    if (serial == g_rec.serial || type == 0 || type == 0x10) return;
+    if (type == 4 && mem_r32(R3_A_RING + 0x44u) == 4) return;
+    if (mem_r8(R3_A_FK_STOPPED) == 0 && r3_foul_in_progress()) return;
+    g_rec.serial = serial; g_rec.type = type; g_rec.player = mem_r8(R3_A_RING + 8u);
+}
+
 /* FUN_00345810: evento 60, raíz 50. La tarea de la falta la lanza cuando el juego sigue tras un tiro libre fuera del área (FUN_00348E70).
- * rec+0x74 es la copia del último toque (FUN_0031B900 salta los de tipo 0x10). Zonas: FUN_00340880 y FUN_00340980. */
+ * Zonas: FUN_00340880 y FUN_00340980. */
 static void emit_50(void) {
-    uint32_t e = R3_A_RING;
-    if (mem_r32(e + 4u) == 0x10u) e += 0x40u;
-    const unsigned type = mem_r32(e + 4u);
-    const int p = mem_r8(e + 8u), idx = p == 0xFF ? 1 : p % 0x17;
+    const unsigned type = g_rec.type;
+    const int p = g_rec.player, idx = p == 0xFF ? 1 : p % 0x17;
     const float x = oriented(mem_rf(g_chara(idx) + PLAYER_POS), idx), z = oriented(mem_rf(g_chara(idx) + PLAYER_POS + 8u), idx);
     const int in = fabsf(x) <= 13657.0f && fabsf(z) <= 8921.0f;
     const int deep = in && x > 7680.0f, half = in && x > 3840.0f && x < 7680.0f;
@@ -406,6 +417,7 @@ static void emit_50(void) {
 }
 
 void r3_frame(void) {
+    record_frame();
     advantage_card_frame();
     if (!F.active) {
         if (r3_foul_in_progress()) {

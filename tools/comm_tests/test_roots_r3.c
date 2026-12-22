@@ -227,7 +227,9 @@ static void test_free_kick_taken50(void) {
     CHECK_EQ(g_say[before - 1].root, 48);
     r3_frame();
     CHECK_EQ(g_nsay, before);                                    /* sin sacar no suena */
-    poke32(R3_A_RING + 4, 3); poke8(R3_A_RING + 8, 14);
+    poke32(R3_A_RING + 4, 3); poke8(R3_A_RING + 8, 14); poke32(R3_A_RING + 0x1C, 1);
+    r3_frame();                                                  /* con la falta pitada no se copia */
+    CHECK_EQ(g_nsay, before);
     pokef(g_chara(14) + PLAYER_POS, 8000.0f);
     poke8(R3_A_FK_BIT1, 1);
     set_phase(4, 1, 0, 0); poke8(R3_A_STOP_DETAIL, 0);
