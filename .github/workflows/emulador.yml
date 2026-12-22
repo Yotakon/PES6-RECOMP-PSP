@@ -27,6 +27,10 @@ on:
       extra_input:
         description: "Eventos PES6_INPUT extra tras el guion (p. ej. ,8@760:square:30)"
         default: ""
+      cara_id:
+        description: "id del jugador para la cabeza de prueba (rama tmp/cara-ci de PES-PSP)"
+        required: false
+        default: ""
       guion:
         description: "PES6_INPUT completo en vez del guion de partido (p. ej. para Editar)"
         default: ""
@@ -97,6 +101,14 @@ jobs:
           mkdir -p fork/build fork/data /tmp/iso
           gh release download material-C --pattern ULES00476.iso --dir /tmp/iso -R Yotakon/PES-PSP --clobber
           mv /tmp/iso/ULES00476.iso fork/data/pes6.iso
+
+      - name: Cabeza de prueba
+        if: ${{ inputs.cara_id != '' }}
+        env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}", CARA_ID: "${{ inputs.cara_id }}" }
+        run: |
+          set -euo pipefail
+          mkdir -p fork/data/faces
+          gh api -H "Accept: application/vnd.github.raw" "repos/Yotakon/PES-PSP/contents/1044.p6m?ref=tmp/cara-ci" > "fork/data/faces/$CARA_ID.p6m"
 
       - name: Modelos P6M nativos de estadio y datos PC (cuerpos P6M y kits)
         env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }

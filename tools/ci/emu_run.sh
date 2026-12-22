@@ -43,6 +43,10 @@ if [ -f data/kits.p6pak ]; then
 else
   adb shell rm -f $D/assets/kits.p6pak >/dev/null 2>&1 || true
 fi
+if ls data/faces/*.p6m >/dev/null 2>&1; then
+  adb shell mkdir -p $D/mods/faces >/dev/null 2>&1 || true
+  adb push data/faces/. $D/mods/faces/ >/dev/null
+fi
 EXTRA=""
 if [ -n "${CLIMA:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_WEATHER='"$CLIMA"
