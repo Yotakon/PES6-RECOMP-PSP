@@ -86,6 +86,8 @@ int r3_foul40_bits(int fouls, int *bits, int max);   /* raíz 40 (FUN_00348010):
 int r3_fk_wait_bits(int *bits, int max);         /* raíz 49 (FUN_00345A00): bits de la espera del tiro libre; -1 si no se sabe quién saca */
 int r3_victim_hurt(void);                          /* la víctima de la falta en curso está lesionada (filtra la respuesta de Iñaki de la raíz 47) */
 int r3_victim_hurt(void);              /* la víctima de la falta en curso está lesionada (filtra la respuesta de Iñaki de la raíz 47) */               /* 0 sano, 1 leve, 2 grave (FUN_00277360 del PS2) */
+void r3_tick(int paused);
+unsigned r3_live_ticks(void);
 int r3_foul_type(void);                        /* rec+0x28 de la falta en curso: 2 a 5 */
 int r3_card_level(void);                       /* 1 a 4 (FUN_00349210) */
 int r3_foul_in_progress(void);                 /* falta o penalti con el silbato (FUN_00BD9DF0 del PS2) */

@@ -13,7 +13,8 @@
 
 static r3_env g_env;
 static struct { uint32_t serial; unsigned type; int player; } g_rec;
-static int g_adv_said;                 /* la raíz 44 ya sonó en esta escena */
+static int g_adv_said;
+static unsigned g_live_ticks;                 /* la raíz 44 ya sonó en esta escena */
 
 void r3_init(const r3_env *env) { if (env) g_env = *env; else memset(&g_env, 0, sizeof g_env); r3_reset(); }
 
@@ -132,7 +133,7 @@ static int foul_type(int culprit, float bx, float bz) {
 
 int r3_foul_type(void) { return F.active ? F.type : T_NONE; }
 
-void r3_reset(void) { memset(&F, 0, sizeof F); g_adv_said = 0; memset(&g_rec, 0, sizeof g_rec); }
+void r3_reset(void) { memset(&F, 0, sizeof F); g_adv_said = 0; g_live_ticks = 0; memset(&g_rec, 0, sizeof g_rec); }
 
 static void say(int root, const int *bits, int n) {
     if (g_env.say) g_env.say(root, bits, n);
@@ -415,6 +416,10 @@ static void emit_50(void) {
     if (g_env.cut) g_env.cut(50, type == 3 && (deep || half));
     say(50, s.b, s.n);
 }
+
+/* contador +0x3C de la tarea FUN_003393E0: ticks sin pausa en los que FUN_0030DBA0 no es cero (balón en juego), en todo el partido */
+void r3_tick(int paused) { if (!paused && cut_blocked()) g_live_ticks++; }
+unsigned r3_live_ticks(void) { return g_live_ticks; }
 
 void r3_frame(void) {
     record_frame();

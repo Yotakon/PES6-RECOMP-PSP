@@ -202,13 +202,10 @@ static int event_tree(int e) {
  * Bits que se calculan desde la 0.18 (`r35_bits`):
  *   0 voz libre; 168 la hoja general;
  *   1  = primera parte (FUN_0030E830 es el periodo, R5: la R4 lo llamaba "quién controla" por error);
- *   184 = el partido lleva menos de 60 s (FUN_003395B0 < FUN_00340C80(60.0), HIPÓTESIS sobre qué reloj es), con 2 = segundo tiro del equipo y 12 = tercero
+ *   184 = menos de 60 s de balón en juego en el partido (r3_live_ticks), con 2 = segundo tiro del equipo y 12 = tercero
  *     (FUN_00310340 lee el +0xE del bloque de estadísticas del equipo, que es el contador de tiros: comprobado en PPSSPP);
  *   15 = primer tiro del partido pasado el minuto 23 y (clase & lado de FUN_00336B80) != 0;
- *   31 y 34 = el que tira va perdiendo por uno ("una magnífica oportunidad para empatar"; HIPÓTESIS: el PS2 compara una clase 0xD de una tabla sin identificar);
  *   76, 77, 80, 110, 118, 143 y 188 = la clase del golpeo (FUN_00337BE0, `r2_shot_style`; comprobado en la decompilación): centro por la derecha o la izquierda o raso, tiro, pase raso, volea;
- *   49 = análisis genérico del tiro (14 hojas), solo cuando la clase es 10 (un tiro de tipo 3 o sin clase). HIPÓTESIS: el PS2 lo enciende con el tipo de golpe y un estado que no se ha localizado;
- *   186 = parada del portero (HIPÓTESIS por el texto de la rama).
  * Sin hacer: el penalti, y de las hojas de centro, volea y tiro los bits que miran el registro del último tiro del PS2 (83, 87, 92, 95, 126, 129, 187...).
  * Nota: en el árbol la rama c18 (segunda parte) cuelga de c1 (primera parte), así que el PS2 no la dice nunca.
  * Cuándo (0.30, como el PS2; docs/voz-ps2.md §6): FUN_00337480 crea la tarea solo si el balón salió a córner o a saque de puerta (banderas 5 y 6, que
@@ -219,7 +216,7 @@ static int event_tree(int e) {
 #define R34_DELAY 26u                         /* FUN_00338720(t, 0x19): la raíz 34 tras un córner o saque de puerta, 26 ticks */
 #define A_PS2_591F14 0x08A2F714u              /* DAT_00591F14 del PS2 (globals_map_p2, comprobado, 41 votos): con 1, la 35 no espera a la voz */
 static unsigned g_r35_due;
-static int g_r35_save;                       /* 1 = tras una parada (bit 186, la rama del portero), 0 = tras un tiro que no entró */
+static int g_r35_save;                       /* 1 = tras una parada (la rama del portero), 0 = tras un tiro que no entró */
 static int g_r35_bits[32], g_r35_nbits;
 
 /* R2: juega una petición de roots_r2.c con el nivel y la voz de siempre. */
@@ -397,11 +394,11 @@ static void r35_bits(int save, int cls, int side) {
     r5_clock_t k;
     const int ok = r5_clock_read(&k);
     const int own = g_team_shots(team), oth = g_team_shots(team ^ 1);
-    const int first_min = ok && k.start >= k.remain && (k.start - k.remain) < 60u * (unsigned)k.unit;
+    const int first_min = r3_live_ticks() < 60u * 60u;         /* FUN_003362F0: 60 s de balón en juego (DAT_00591BE4 = 60) */
     if (ok && k.period == 0) R35B(1);
     if (first_min) { R35B(184); if (own == 2) R35B(2); if (own == 3) R35B(12); }
     if (!save && (cls & side) != 0 && ok && k.minute > 23 && own >= 0 && oth >= 0 && own + oth == 1) R35B(15);
-    /* La clase del golpeo (r2_shot_style, FUN_00337BE0) abre las ramas por tipo de jugada; sin clase concreta (10) queda el análisis genérico (49). */
+    /* La clase del golpeo (r2_shot_style, FUN_00337BE0) abre las ramas por tipo de jugada; sin clase concreta (10) no se enciende ninguna. */
     const int style = save ? 10 : r2_shot_style();
     if (style >= 2 && style <= 4) { R35B(76); R35B(118); if (style == 2) R35B(77); if (style == 3) R35B(80); }
     if (style == 6 || style == 7) { R35B(110); R35B(118); if (r2_shot_state() != 0x10) R35B(188); }
@@ -1320,6 +1317,7 @@ void director_frame(void) {
             if (r2_say(&rq[i]) > 0 && rq[i].group) g_r2_group_said = rq[i].group;
         }
     }
+    r3_tick(g_paused());
     if (p0 == 4) r3_frame();                           /* faltas, tarjetas y tiros libres (raíces 41, 42, 48) */
     r35_tick(p0, p1);                                      /* raíz 35: el comentario de Iñaki tras un tiro que no entró */
     /* R5: avisos de tiempo (raíz 78) y tiempo añadido (raíz 80); solo con el guion del PS2 cargado y el balón en juego */
