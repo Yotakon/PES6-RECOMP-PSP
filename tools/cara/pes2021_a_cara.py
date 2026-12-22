@@ -464,8 +464,6 @@ def main():
                          "cara del juego/P6M; si se omite usa el preset de la cara oficial (10 u en Ronaldinho 134845/141591)")
     ap.add_argument("--sin-auto-ajuste", action="store_true",
                     help="no ajustar automaticamente down/escala/offset al aro del cuello")
-    ap.add_argument("--sin-solapa-cuello", action="store_true",
-                    help="no anadir el labio interno oculto que cubre grietas del cuello")
     ap.add_argument("--sin-prompt", action="store_true",
                     help="no preguntar por consola: falla si falta un archivo o dato")
     a = ap.parse_args()
@@ -575,15 +573,13 @@ def main():
             cmd += ["--bajar-dientes-inferiores", str(a.bajar_dientes_inferiores)]
         if a.sin_auto_ajuste:
             cmd.append("--sin-auto-ajuste")
-        if a.sin_solapa_cuello:
-            cmd.append("--sin-solapa-cuello")
         sal = ejecuta(cmd, "pes2021_a_p6m.py")
         pack = os.path.join(tmp, "cara.p6m")
         sal2 = ejecuta([sys.executable, os.path.join(AQUI, "p6m_a_runtime.py"), cabeza,
                         "--pack", pack], "p6m_a_runtime.py --pack")
         for linea in (sal + "\n" + sal2).splitlines():
             if any(k in linea for k in ("auto-ajuste", "ajuste del cuello", "verificacion",
-                                        "costuras de piel", "solapa cuello", "tono de piel")):
+                                        "costuras de piel", "tono de piel")):
                 print("  " + linea.strip())
         m = P6M.read_p6m_file(pack)
         if not any(str(x.get("name", "")) == "cara" for x in m.get("materials", [])):
