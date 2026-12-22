@@ -376,3 +376,10 @@ suprimía el aviso en sequías largas. Arreglado: la recuperación tras sequía 
 normal (`PREBUFFER`, no a 23 ms), se cuentan también las sequías con productor parado >8 callbacks
 y el limitador tiene ataque instantáneo (los `over full scale` de 1–8 muestras con picos 105–125 %
 desaparecen). Los `xruns` y `output lost` llevan ahora `t=` y escena/frame.
+
+## 20/12/2026 — reverberación del SAS (faltaba)
+
+El juego activa la reverberación (`RevType 5`, `RevVON 1 1`, `RevEVOL 0x1000`, envío de efecto por voz igual
+al volumen seco) y el mezclador la ignoraba. Ahora está en `third_party/psprecomp/src/hle/sas_reverb.h`,
+portada de PPSSPP (GPL-2.0+) en su modo fiel al hardware (sin filtro de remuestreo). Comprobado: salida
+idéntica bit a bit a `SasReverb.cpp` en los 9 tipos (2000 bloques de 128 muestras cada uno).
