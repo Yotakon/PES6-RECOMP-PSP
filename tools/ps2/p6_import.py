@@ -461,6 +461,41 @@ def ps2_pixels_with_palette(t, pal_rgba):
     return w, h, bytes(out)
 
 
+# Franjas del cesped (textura 0x2724, modelo 3 de base+8). PS2 SLES_543.62 0x19E5C0/0x19E670
+# reescribe cada cuadro las alfas de su paleta de 16 colores segun la direccion de la camara:
+# indices 1..5 con lo+trunc(rango*|x|), 6..10 con lo+trunc(rango*|z|) y 11..15 con
+# trunc((s0+s1)*0.9) (maximo 255); alfa final = (alfa del archivo * s) >> 8. lo/hi salen del
+# bloque 3 del paquete (registro en +20; con la estacion 0x51FF47 != 0, en +30), bytes 9 y 8.
+STRIPE_TEX = 0x2724
+
+
+def grass_stripe_limits(raw):
+    """(lo, hi, lo_estacion, hi_estacion) de la entrada base+8 cruda."""
+    pkg = parse_container(raw[0x20:0x20 + u32(raw, 4)])
+    block = unwrap(pkg[3])
+    head = u32(block, 0x18)
+    rec = head + u32(block, head)
+    return block[rec + 29], block[rec + 28], block[rec + 39], block[rec + 38]
+
+
+def grass_stripe_texture(raw, lo, hi):
+    """0x2724 sin hornear: R = grupo de la paleta (1..3; 0 = nada), G = lo, B = hi,
+    A = alfa PS2 del archivo. El runtime calcula la alfa segun la camara."""
+    for sb in entry_tree(raw)[1]:
+        if u32(sb, 0x0C) != STRIPE_TEX:
+            continue
+        w, h = struct.unpack_from("<HH", sb, 0x14)
+        if u32(sb, 8) != 0x80 + w * h // 2:
+            sys.exit("p6_import: 0x2724 no es una textura de 4 bits")
+        out = bytearray(w * h * 4)
+        for i in range(w * h):
+            b = sb[0x80 + (i >> 1)]
+            ci = (b >> 4) if (i & 1) else (b & 15)
+            out[4 * i:4 * i + 4] = bytes(((ci + 4) // 5, lo, hi, sb[0x40 + 4 * ci + 3]))
+        return w, h, bytes(out)
+    return None
+
+
 def textures_from_package(raw):
     """id PS2 (0x2710...) -> (w, h, rgba8) (paquetes, contenedores y envolturas anidadas)."""
     _, raws = entry_tree(raw)
@@ -1068,6 +1103,10 @@ def import_stadiums(args):
                         anim[tid] = (row * 0.25, full)
                 adboard_anim_cache[s] = anim
             texs.update(adboard_cache[s])
+            lo, hi, lo_w, hi_w = grass_stripe_limits(raw)
+            stripes = grass_stripe_texture(raw, lo, hi)
+            if stripes:
+                texs[STRIPE_TEX] = stripes
             # Pantalla gigante dinamica PS2 (material 0x2752): textura provisional 256x144
             # que el runtime (p6mesh.c) rellena con el marcador; en PS2 no existe en disco.
             texs.setdefault(0x2752, (256, 144, bytes((8, 16, 32, 255)) * (256 * 144)))
@@ -1084,6 +1123,14 @@ def import_stadiums(args):
                 geom = geom_from_models(m8, 8, skip_sky=False, drop_isolated=drop_iso,
                                         model_slots=s8)
                 if geom:
+                    # limites de la estacion en el color (RGB sin uso: la capa es negra)
+                    for sec in geom["sections"]:
+                        if sec["tex_id"] & 0x00FFFFFF != STRIPE_TEX:
+                            continue
+                        first, cnt = sec["first_index"], sec["index_count"]
+                        for vi in set(geom["indices"][first:first + cnt]):
+                            pos, nrm, uv, col = geom["vertices"][vi]
+                            geom["vertices"][vi] = (pos, nrm, uv, (lo_w, hi_w, 0, col[3]))
                     geoms.append((8, geom))
             raw9 = src.entry(base + 9)
             texs.update(textures_from_package(raw9))

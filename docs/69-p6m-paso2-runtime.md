@@ -1270,3 +1270,15 @@ transparente.
 
 El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pak` ..
 `stadium_35.p6pak`); no hace falta unirlos en `stadiums.p6pak`.
+
+## Franjas del césped (0x2724)
+
+- PS2 `SLES_543.62` 0x19E5C0/0x19E670 reescribe cada cuadro las alfas de la paleta de 0x2724:
+  índices 1..5 = `lo + trunc((hi-lo)*|x|)`, 6..10 = `lo + trunc((hi-lo)*|z|)` (x, z: dirección de
+  la cámara), 11..15 = `trunc((s0+s1)*0.9)` (máx. 255); alfa final `(alfa_archivo*s)>>8`.
+- `lo`/`hi`: bloque 3 del paquete base+8, `h = u32(0x18)`, registro `h + u32(h)`; bytes +29/+28,
+  o +39/+38 si la estación (`0x51FF47`, PSP `0x089F5F77`) no es 0.
+- Comprobado contra dos estados guardados (Nou Camp, día y noche): las 16 alfas coinciden.
+- P6M: textura con R = grupo, G = lo, B = hi, A = alfa del archivo; color de vértice R,G = límites
+  de la otra estación. `p6mesh.c` recalcula la textura cuando cambian los niveles. Sustituye la
+  omisión anterior de 0x2724 descrita arriba. Requiere reconvertir los paquetes.

@@ -87,8 +87,10 @@ static void alpha_kind(const uint32_t *px, int w, int h, int *semi, int *line, i
     *partial = part;
 }
 
-/* Textura de solo alfa (RGB todo 0): mascara/sombra tipo 0x2724 cuyo patron no es la sombra
- * horneada del estadio (se dibujaria como rejilla oscura sobre el cesped); se omite. */
+/* Franjas del cesped PS2: el P6M trae R = grupo, G = lo, B = hi, A = alfa del archivo. */
+#define STRIPE_TEX 0x2724u
+
+/* Textura de solo alfa (RGB todo 0): mascara/sombra sin uso identificado; se omite. */
 static int rx_texture_black(const p6m_tex *t) {
     if (!t || !t->data || t->w <= 0 || t->h <= 0) return 1;
     const size_t n = (size_t)t->w * (size_t)t->h;
@@ -221,14 +223,15 @@ typedef struct {
 } tex_info;
 
 static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t tid, int weather, int winter) {
-    (void)weather; (void)winter; (void)tid;
+    (void)weather; (void)winter;
     tex_info *t = &ti[k];
     if (t->loaded) return t->ok;
     t->loaded = 1;
     t->ok = 0;
     if (k >= M->ntex) return 0;
     const p6m_tex *tx = &M->tex[k];
-    if (rx_texture_black(tx) || rx_texture_alpha_only(tx)) return 0;
+    const int stripes = (tid & 0x00FFFFFFu) == STRIPE_TEX;
+    if (!stripes && (rx_texture_black(tx) || rx_texture_alpha_only(tx))) return 0;
     int w = 1, h = 1;
     uint32_t *px = rx_texture_px(tx, &w, &h);
     if (!px) return 0;
@@ -491,6 +494,62 @@ static int clip_grass_z(const float *v, const uint32_t *col, const uint32_t *idx
 /* Carga una malla P6M de estadio (archivo suelto o entrada P6PAK v1 con CRC), agrupa
  * secciones por textura+estado y crea una pes6_ge_mesh por grupo. Devuelve cuantas mallas
  * anyadio. */
+/* Las alfas de la paleta de 0x2724 como las calcula SLES_543.62 en 0x19E670 a partir de las
+ * componentes |x| y |z| de la direccion de la camara. */
+static void stripes_levels(int lo, int hi, float ax, float az, int lv[3]) {
+    const int range = (hi - lo) & 255;
+    lv[0] = (lo + (int)((float)range * ax)) & 255;
+    lv[1] = (lo + (int)((float)range * az)) & 255;
+    lv[2] = (int)((float)(lv[0] + lv[1]) * 0.9f);
+    if (lv[0] + lv[1] >= 256 || lv[2] > 255) lv[2] = 255;
+}
+
+static void stripes_add(p6mesh_set *s, int mesh, const tex_info *ti, uint32_t col, int winter) {
+    struct p6mesh_stripes *q = (struct p6mesh_stripes *)realloc(s->stripes,
+                               (size_t)(s->nstripes + 1) * sizeof *q);
+    if (!q) return;
+    s->stripes = q;
+    q += s->nstripes;
+    const size_t n = (size_t)ti->w * (size_t)ti->h;
+    q->src = (uint32_t *)malloc(n * 4);
+    if (!q->src) return;
+    const uint32_t *from = ti->px;
+    for (int i = 0; i < s->nstripes; i++)          /* otra malla con la misma textura */
+        if (s->stripes[i].px == ti->px) from = s->stripes[i].src;
+    memcpy(q->src, from, n * 4);
+    q->px = ti->px;
+    q->n = (int)n;
+    q->mesh = mesh;
+    q->lo = winter ? (uint8_t)col : (uint8_t)(q->src[0] >> 8);
+    q->hi = winter ? (uint8_t)(col >> 8) : (uint8_t)(q->src[0] >> 16);
+    q->key = 0xFFFFFFFFu;
+    memset(ti->px, 0, n * 4);              /* transparente hasta conocer la camara */
+    s->nstripes++;
+}
+
+static void stripes_update(p6mesh_set *s, const float camera[12]) {
+    /* direccion de la camara en el mundo (z de la vista), sin escala */
+    const float x = camera[2], y = camera[5], z = camera[8];
+    const float len = sqrtf(x * x + y * y + z * z);
+    if (len <= 0.0f) return;
+    for (int i = 0; i < s->nstripes; i++) {
+        struct p6mesh_stripes *q = &s->stripes[i];
+        int lv[3];
+        stripes_levels(q->lo, q->hi, fabsf(x) / len, fabsf(z) / len, lv);
+        const uint32_t key = (uint32_t)lv[0] | (uint32_t)lv[1] << 8 | (uint32_t)lv[2] << 16;
+        if (key == q->key) continue;
+        q->key = key;
+        for (int k = 0; k < q->n; k++) {
+            const uint32_t group = q->src[k] & 255u, a = q->src[k] >> 24;
+            uint32_t out = group >= 1 && group <= 3 ? (a * (uint32_t)lv[group - 1]) >> 8 : 0;
+            out *= 2;                      /* GS: 128 = opaco */
+            q->px[k] = (out > 255 ? 255u : out) << 24;
+        }
+        static uint32_t gen = 0x57000001u;
+        s->m[q->mesh].tex_hash = (gen += 2);
+    }
+}
+
 static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weather, int winter) {
     p6m_model M;
     char err[128] = "";
@@ -698,6 +757,7 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             m->scale = 1.0f;
             m->game_uv = 0;
             const uint32_t tid_m = gr[g].tid & 0x00FFFFFFu;
+            if (tid_m == STRIPE_TEX) stripes_add(s, s->n - 1, ti, col[m->idx[0]], winter);
             const int cpal = crowd_palette(tid_m, gr[g].slot);
             if (cpal >= 0 && ti->w == CROWD_W && ti->h == CROWD_H) {
                 if (s->ncrowd == s->capcrowd) {
@@ -865,6 +925,8 @@ void pes6_p6mesh_free(p6mesh_set *s) {
     for (int i = 0; i < s->ntexs; i++) free(s->texs[i].px);
     free(s->texs);
     free(s->crowd);
+    for (int i = 0; i < s->nstripes; i++) free(s->stripes[i].src);
+    free(s->stripes);
     memset(s, 0, sizeof *s);
 }
 
@@ -981,7 +1043,6 @@ static p6mesh_set g_set;
 static double g_anim_t0;
 
 static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
-    (void)camera;
     if (count) *count = 0;
     const int pend = atomic_load_explicit(&g_pending, memory_order_acquire);
     /* Variante PS2 del estadio: 0 dia despejado, 1 dia lluvia, 2 dia nieve, 3 noche
@@ -1077,6 +1138,7 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     const float anim = (float)(off - floor(off));
     for (int i = 0; i < g_set.n; i++)
         if (g_set.m[i].ad_anim) g_set.m[i].ad_ov = g_set.m[i].ad_phase + anim;
+    stripes_update(&g_set, camera);
     /* Publico: el cuadro de cada tribuna lo calcula el propio juego. */
     if (g_set.ncrowd && crowd_bank_use(psp_read8(PES6_CROWD_BANK) ? 1 : 0)) {
         static int log_left = -1;
