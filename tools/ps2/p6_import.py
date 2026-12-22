@@ -534,13 +534,30 @@ def net_textures(raw):
     return bytes(out)
 
 
+GRASS_TEX = 0x2710
+
+
+def grass_level2_rgba(t):
+    """Cesped 0x2710 como lo muestrea el PS2: sus dibujos llevan TEX1 LCM=1 K=2.0 MXL=3
+    MMIN=4 (savestates), es decir, siempre el nivel 2 (64x64) con filtro bilineal. Los niveles
+    van tras el nivel 0, con la misma paleta."""
+    w, h = struct.unpack_from("<HH", t, 0x14)
+    if (w, h, u32(t, 8)) != (256, 256, 0x80 + 256 * 256 // 2) or len(t) < 0x80 + 32768 + 8192 + 2048:
+        sys.exit("p6_import: 0x2710 sin los niveles de detalle esperados")
+    head = bytearray(t[:0x80])
+    struct.pack_into("<I", head, 8, 0x80 + 2048)
+    struct.pack_into("<HH", head, 0x14, 64, 64)
+    off = 0x80 + 32768 + 8192
+    return ps2_texture_to_rgba(bytes(head) + t[off:off + 2048])
+
+
 def textures_from_package(raw):
     """id PS2 (0x2710...) -> (w, h, rgba8) (paquetes, contenedores y envolturas anidadas)."""
     _, raws = entry_tree(raw)
     out = {}
     for sb in raws:
         ident = u32(sb, 0x0C)
-        tx = ps2_texture_to_rgba(sb)
+        tx = grass_level2_rgba(sb) if ident == GRASS_TEX else ps2_texture_to_rgba(sb)
         if tx is not None:
             out[ident] = tx
     return out

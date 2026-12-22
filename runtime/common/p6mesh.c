@@ -786,6 +786,7 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             m->scale = 1.0f;
             m->game_uv = 0;
             const uint32_t tid_m = gr[g].tid & 0x00FFFFFFu;
+            m->fixed_lod = (tid_m == 0x2710u);
             if (tid_m == STRIPE_TEX) stripes_add(s, s->n - 1, ti, col[m->idx[0]], winter);
             const int cpal = crowd_palette(tid_m, gr[g].slot);
             if (cpal >= 0 && ti->w == CROWD_W && ti->h == CROWD_H) {
