@@ -30,6 +30,12 @@ on:
       guion:
         description: "PES6_INPUT completo en vez del guion de partido (p. ej. para Editar)"
         default: ""
+      env_extra:
+        description: "Lineas CLAVE=valor para env.txt, separadas por espacio"
+        default: ""
+      sin_cuerpos:
+        description: "1 = sin assets/bodies (cuerpos del juego)"
+        default: ""
       clima:
         description: "PES6_WEATHER para forzar el clima del partido (clear, rain, rain_light, snow, snow_light; vacio = aleatorio)"
         default: ""
@@ -241,7 +247,7 @@ jobs:
           working-directory: fork
           script: |
             adb install -r build/android/*.apk
-            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; else GUION='${{ inputs.guion }}' EXTRA_INPUT='${{ inputs.extra_input }}' CLIMA='${{ inputs.clima }}' GFX='${{ inputs.graficos }}' HOME_SLOT='${{ inputs.home_slot }}' AWAY_SLOT='${{ inputs.away_slot }}' STADIUM_VIS='${{ inputs.visibilidad }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
+            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; else ENV_EXTRA='${{ inputs.env_extra }}' SIN_CUERPOS='${{ inputs.sin_cuerpos }}' GUION='${{ inputs.guion }}' EXTRA_INPUT='${{ inputs.extra_input }}' CLIMA='${{ inputs.clima }}' GFX='${{ inputs.graficos }}' HOME_SLOT='${{ inputs.home_slot }}' AWAY_SLOT='${{ inputs.away_slot }}' STADIUM_VIS='${{ inputs.visibilidad }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
 
       - uses: actions/upload-artifact@v4
         if: always()

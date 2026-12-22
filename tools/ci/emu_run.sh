@@ -57,6 +57,10 @@ fi
 if [ -n "${GUION:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_KIT_LOG=1\nPES6_FACE_LOG=1'
 fi
+if [ -n "${ENV_EXTRA:-}" ]; then
+  EXTRA="${EXTRA}"$'\n'"$(printf %s "$ENV_EXTRA" | tr ' ' '\n')"
+fi
+if [ -n "${SIN_CUERPOS:-}" ]; then adb shell rm -rf $D/assets/bodies >/dev/null 2>&1 || true; fi
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
   printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
