@@ -693,7 +693,9 @@ void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, 
             if (!var->vc) var->cloth = 0;
         }
     }
-    if (c == &g_cloth[0] && psp_read32(PES6_REPLAY_ON)) {   /* solo CI */
+    static cloth_slot *sel;
+    if (!sel && psp_read32(PES6_REPLAY_ON)) sel = c;
+    if (c == sel && psp_read32(PES6_REPLAY_ON)) {   /* solo CI: el primero dibujado en la repeticion */
         static uint64_t last;
         static float prev[3 * 4096], pp[3], pv[16];
         static unsigned lines;
