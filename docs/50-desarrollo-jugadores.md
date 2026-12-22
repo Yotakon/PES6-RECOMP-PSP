@@ -616,3 +616,40 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   entrenamiento se ejecuta en el **hook de negociaciones de fin de temporada**
   (`offseason_training` en `check_week`, cuando se pasa de la semana 44/45 a la 1), antes del
   `apply_week` de la temporada nueva; ya no se aplica dentro de `apply_week`.
+
+## Categorías reales de entrenamiento de la ML (22/12/2026)
+
+Investigadas en el disco PS2 (`S_TEXT.AFS`, español; extraído de `Pro Evolution Soccer 6 (Spain).iso`,
+entrada 191; la 348 repite los textos). El pack son bloques TXS con tabla de cadenas: el bloque en
+`0x107e0..0x132b0` (IDs de texto 21–32) trae las 12 descripciones de las opciones de entrenamiento;
+el bloque en `0x1f10..0x3330` tiene 9 etiquetas propias en los IDs 170–178 y reutiliza las etiquetas
+`Pase` (158), `Disparo` (159) y `Cabezazo` (160), que ya existen en el mismo bloque para las
+estadísticas del partido. El orden de las 12 descripciones y las etiquetas encaja sin huecos:
+
+| # | Categoría (etiqueta) | ID | Descripción en el juego |
+|---:|---|---:|---|
+| 1 | Descanso | 170 | Se repone de la fatiga descansando. |
+| 2 | Disparo | 159 | Mejora los tiros y el juego ofensivo. |
+| 3 | Regate | 171 | Mejora la habilidad en el regate. |
+| 4 | Pase | 158 | Mejora la habilidad para hacer buenos pases largos y cortos. |
+| 5 | Defensa | 172 | Mejora la habilidad defensiva. |
+| 6 | Tiro libre | 173 | Mejora los tiros libres y la curva que se da al balón en el lanzamiento. |
+| 7 | Cabezazo | 160 | Mejora el juego de cabeza y el salto. |
+| 8 | Estabilidad | 174 | Mejora el estabilidad. |
+| 9 | Velocidad | 175 | Mejora la velocidad máxima y la aceleración. |
+| 10 | Resistencia | 176 | Mejora la resistencia y la respuesta al juego. |
+| 11 | Portero | 177 | Mejora la destreza del portero. |
+| 12 | Trabajo en equipo | 178 | Mejora el juego en equipo. |
+
+- El widget `ml_training` de la entrada 298 (36.º; `128x128`, rejilla de 5×5 celdas de 25 px) trae
+  exactamente los **12 iconos de categoría en las celdas 0–11**; la celda 0 (botella roja sobre
+  fondo rojo) es la de **Descanso**, confirmado por el usuario. Las celdas 12/13 son cruces roja y
+  amarilla y las 15–18 flechas de color (iconos ajenos a las categorías).
+- En `masterleague.ovl` la rutina de entrenamiento está en la VA `0xB22030`
+  (fichero `ps2_over/042.bin` en `0x1830`; la imagen MWo3 empieza en `load+0x80`, no en `load`):
+  lee la tabla de 8 casos en `0xC011A0` y llama a `0xB482A0`/`0xBBA4B0`/`0xBBA4A0` y suma
+  50/30/20/25/15/10 a la EXP con tope 650. La asociación entre esas 8 ramas y las 12 categorías
+  de la pantalla está pendiente de localizar; los nombres y descripciones de las categorías ya
+  no son provisionales.
+- Previa de trabajo con las 12 categorías reales e iconos propios de línea dorada (no versionada):
+  `build/previews/entrenamiento_real.png`; generador `build/previews/make_preview.py`.
