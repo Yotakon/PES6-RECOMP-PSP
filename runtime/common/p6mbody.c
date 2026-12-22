@@ -693,6 +693,28 @@ void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, 
             if (!var->vc) var->cloth = 0;
         }
     }
+    if (c == &g_cloth[0] && psp_read32(PES6_REPLAY_ON)) {   /* solo CI */
+        static uint64_t last;
+        static float prev[3 * 4096], pp[3], pv[16];
+        static unsigned lines;
+        const uint32_t nn = p6mcloth_nodes(cl) < 4096 ? p6mcloth_nodes(cl) : 4096;
+        if (view && vblank - last >= 20 && lines < 600) {
+            float top = 0, dv = 0, dp = 0;
+            for (uint32_t i = 0; i < nn; i++) {
+                float d = 0;
+                for (int k = 0; k < 3; k++) d += (c->shown[3 * i + k] - prev[3 * i + k]) * (c->shown[3 * i + k] - prev[3 * i + k]);
+                if (d > top) top = d;
+            }
+            float w[16];
+            pose_to_world(w, b->rig_src, view, 1);
+            for (int k = 0; k < 3; k++) dp += (w[12 + k] - pp[k]) * (w[12 + k] - pp[k]);
+            for (int k = 0; k < 16; k++) dv += fabsf(view[k] - pv[k]);
+            fprintf(stderr, "[dbg-c] %llu tela %.3f jugador %.3f camara %.4f\n", (unsigned long long)vblank,
+                    sqrtf(top), sqrtf(dp), dv);
+            last = vblank; lines++;
+            memcpy(prev, c->shown, (size_t)nn * 12); memcpy(pv, view, sizeof pv); memcpy(pp, w + 12, 12);
+        }
+    }
     if (!var->cloth) return;
     memcpy(var->vc, var->v, (size_t)var->nv * 8 * sizeof(float));
     for (uint32_t i = 0; i < var->nv; i++) {
