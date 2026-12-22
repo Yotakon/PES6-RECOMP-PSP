@@ -21,6 +21,8 @@ typedef struct {
     int ntexs;
     struct p6mesh_crowd { int mesh; uint8_t side, pal; } *crowd;   /* mallas de publico animado */
     int ncrowd, capcrowd;
+    struct p6mesh_stripes { uint32_t *src, *px; int n, mesh; uint8_t lo, hi; uint32_t key; } *stripes;
+    int nstripes;                                   /* franjas del cesped (0x2724) */
     int ntris, nsections;
 } p6mesh_set;
 

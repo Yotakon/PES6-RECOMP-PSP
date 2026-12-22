@@ -1,7 +1,7 @@
 /* PES6PORT -- indice de assets P6M del runtime (ver assets.h).
  *
- * Lee <raiz>/assets/stadiums.p6pak (contenedor P6PAK v1, docs/56 y docs/80) y/o los
- * `.p6m` sueltos de <raiz>/assets/stadiums. El contenedor tiene prioridad: una entrada
+ * Lee los .p6pak de <raiz>/assets/stadiums, <raiz>/assets/stadiums.p6pak (contenedor P6PAK v1,
+ * docs/56 y docs/80) y los `.p6m` sueltos. El contenedor tiene prioridad: una entrada
  * P6PAK type=2 MESH con payload P6M se carga por offset/CRC sin copiar el contenedor a
  * RAM; los .p6m sueltos siguen sirviendo para desarrollo y compatibilidad. */
 #include "assets.h"
@@ -13,9 +13,10 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#define MAX_ASSETS 512
+#define MAX_ASSETS 4096       /* 36 estadios x 6 variantes: 2586 mallas */
 #define P6PAK_MESH 2u
 #define P6PAK_CROWD 11u       /* banco de cuadros del publico animado */
+#define P6PAK_NET 12u
 #define P6PAK_MAX_INDEX 4096u
 
 static struct {
@@ -24,6 +25,7 @@ static struct {
     char dir[1024];
     int from_p6pak;
     struct crowd_ref { char path[1024]; uint32_t off, size, crc; } crowd[2];
+    struct crowd_ref net[64][6];              /* redes por estadio y variante */
 } A;
 
 static uint32_t rd32(const uint8_t *p) {
@@ -108,6 +110,16 @@ static int scan_p6pak(const char *path) {
             }
             continue;
         }
+        if (type == P6PAK_NET && id >> 24 == P6PAK_NET) {
+            const unsigned v = (id >> 16) & 0xFFu, s = (id >> 8) & 0xFFu;
+            if (ver == 1 && s < 64 && v < 6 && off >= idx_end &&
+                (uint64_t)off + size <= (uint64_t)flen && !A.net[s][v].size) {
+                struct crowd_ref *c = &A.net[s][v];
+                snprintf(c->path, sizeof c->path, "%s", path);
+                c->off = off; c->size = size; c->crc = crc;
+            }
+            continue;
+        }
         if (type != P6PAK_MESH || id >> 24 != P6PAK_MESH) continue;
         const int variant = (int)((id >> 16) & 0xFFu);
         const int stadium = (int)((id >> 8) & 0xFFu);
@@ -138,6 +150,32 @@ static int scan_p6pak(const char *path) {
 static int ends_with_p6pak(const char *s) {
     const size_t n = strlen(s);
     return n >= 6 && strcasecmp(s + n - 6, ".p6pak") == 0;
+}
+
+static int cmp_str(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* Todos los .p6pak de la carpeta (p. ej. uno por estadio), en orden de nombre para que la
+ * prioridad entre entradas repetidas no dependa del sistema de archivos. */
+static void scan_p6pak_dir(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    char *names[256];
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL && n < 256)
+        if (e->d_name[0] != '.' && ends_with_p6pak(e->d_name) && (names[n] = strdup(e->d_name)) != NULL)
+            n++;
+    closedir(d);
+    qsort(names, (size_t)n, sizeof names[0], cmp_str);
+    for (int i = 0; i < n; i++) {
+        char path[1300];
+        snprintf(path, sizeof path, "%s/%s", dir, names[i]);
+        struct stat sb;
+        if (stat(path, &sb) == 0 && S_ISREG(sb.st_mode)) scan_p6pak(path);
+        free(names[i]);
+    }
 }
 
 int pes6_assets_init(const char *root) {
@@ -172,13 +210,10 @@ int pes6_assets_init(const char *root) {
     } else {
         snprintf(A.dir, sizeof A.dir, "%s", base);
         if (env && *env) {
-            /* Un directorio explicito tambien puede traer stadiums.p6pak dentro. */
-            char pp[1300];
-            snprintf(pp, sizeof pp, "%s/stadiums.p6pak", base);
-            struct stat psb;
-            if (stat(pp, &psb) == 0 && S_ISREG(psb.st_mode)) scan_p6pak(pp);
+            scan_p6pak_dir(base);
             scan_dir(base);
         } else {
+            scan_p6pak_dir(base);       /* antes: ganan a un stadiums.p6pak anterior */
             char pp[1300];
             snprintf(pp, sizeof pp, "%s/assets/stadiums.p6pak", root && *root ? root : ".");
             struct stat psb;
@@ -200,6 +235,13 @@ int pes6_assets_crowd(int bank, const char **path, uint32_t *off, uint32_t *size
     if (bank < 0 || bank > 1 || !A.crowd[bank].size) return 0;
     *path = A.crowd[bank].path; *off = A.crowd[bank].off;
     *size = A.crowd[bank].size; *crc = A.crowd[bank].crc;
+    return 1;
+}
+
+int pes6_assets_net(int stadium, int variant, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc) {
+    if (stadium < 0 || stadium >= 64 || variant < 0 || variant >= 6 || !A.net[stadium][variant].size) return 0;
+    const struct crowd_ref *c = &A.net[stadium][variant];
+    *path = c->path; *off = c->off; *size = c->size; *crc = c->crc;
     return 1;
 }
 

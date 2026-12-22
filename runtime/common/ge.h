@@ -132,6 +132,7 @@ typedef struct pes6_ge_mesh {
     int line_layer;          /* lineas de campo: atlas de alfa baja */
     int ground_decal;        /* capa de suelo (lineas/desgaste/nieve): PS2 usa ZTST=ALWAYS, sin z-test */
     int bilinear;            /* textura P6M2: filtrado bilineal como el GS de PS2 */
+    int fixed_lod;           /* la textura ya es el nivel que fija el PS2 (TEX1 LCM=1): sin mips */
     int sky;                 /* malla de cielo P6M (0x2718): se dibuja primera, sin z-test ni z-write */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
     const float *morph;      /* 15 * nv * 3 desplazamientos de los gestos, o NULL */

@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath
 import p6m_lib as L  # noqa: E402
 
 TYPE_TEX, TYPE_MESH, TYPE_STAD = 1, 2, 6
+TYPE_NET = 12              # redes y banderin PSP del estadio/variante (net_textures)
 TYPE_CROWD = 11            # banco de cuadros del publico animado (crowd_bank)
 SECTOR = 2048
 
@@ -461,13 +462,102 @@ def ps2_pixels_with_palette(t, pal_rgba):
     return w, h, bytes(out)
 
 
+# Franjas del cesped (textura 0x2724, modelo 3 de base+8). PS2 SLES_543.62 0x19E5C0/0x19E670
+# reescribe cada cuadro las alfas de su paleta de 16 colores segun la direccion de la camara:
+# indices 1..5 con lo+trunc(rango*|x|), 6..10 con lo+trunc(rango*|z|) y 11..15 con
+# trunc((s0+s1)*0.9) (maximo 255); alfa final = (alfa del archivo * s) >> 8. lo/hi salen del
+# bloque 3 del paquete (registro en +20; con la estacion 0x51FF47 != 0, en +30), bytes 9 y 8.
+STRIPE_TEX = 0x2724
+
+
+def stadium_ground_record(raw):
+    """Bloque 3 de la entrada base+8 cruda: ajustes del suelo (+20 y, con la estacion
+    0x51FF47 != 0, +30): s16 r, g, b; byte alfa; byte; hi; lo."""
+    pkg = parse_container(raw[0x20:0x20 + u32(raw, 4)])
+    block = unwrap(pkg[3])
+    head = u32(block, 0x18)
+    rec = head + u32(block, head)
+    return block[rec + 20:rec + 30], block[rec + 30:rec + 40]
+
+
+def grass_stripe_limits(raw):
+    """(lo, hi, lo_estacion, hi_estacion) de las franjas."""
+    a, b = stadium_ground_record(raw)
+    return a[9], a[8], b[9], b[8]
+
+
+def ground_palette_suffixes(raw):
+    """Sufijos de nombre de material con los ajustes de paleta que el juego aplica al
+    cargar (SLES_543.62 0x19E500: RGB de 0x2710 += r,g,b recortado a 0..255; 0x19E450:
+    alfa de 0x2716 y 0x2717 = (alfa * byte) >> 8). `_p` + 4 bytes hex de verano + 4 de
+    estacion: r,g,b (con signo) y 0 para 0x2710; 0,0,0 y alfa para 0x2716/0x2717."""
+    rec = stadium_ground_record(raw)
+    rgb, alpha = "", ""
+    for r in rec:
+        cr, cg, cb = struct.unpack_from("<hhh", r, 0)
+        if not all(-128 <= c <= 127 for c in (cr, cg, cb)):
+            sys.exit("p6_import: ajuste RGB del suelo fuera de -128..127")
+        rgb += "%02x%02x%02xff" % (cr & 255, cg & 255, cb & 255)
+        alpha += "000000%02x" % r[6]
+    return {0x2710: "_p" + rgb, 0x2716: "_p" + alpha, 0x2717: "_p" + alpha}
+
+
+def grass_stripe_texture(raw, lo, hi):
+    """0x2724 sin hornear: R = grupo de la paleta (1..3; 0 = nada), G = lo, B = hi,
+    A = alfa PS2 del archivo. El runtime calcula la alfa segun la camara."""
+    for sb in entry_tree(raw)[1]:
+        if u32(sb, 0x0C) != STRIPE_TEX:
+            continue
+        w, h = struct.unpack_from("<HH", sb, 0x14)
+        if u32(sb, 8) != 0x80 + w * h // 2:
+            sys.exit("p6_import: 0x2724 no es una textura de 4 bits")
+        out = bytearray(w * h * 4)
+        for i in range(w * h):
+            b = sb[0x80 + (i >> 1)]
+            ci = (b >> 4) if (i & 1) else (b & 15)
+            out[4 * i:4 * i + 4] = bytes((ci // 5 + 1 if ci < 15 else 0, lo, hi, sb[0x40 + 4 * ci + 3]))
+        return w, h, bytes(out)
+    return None
+
+
+def net_textures(raw):
+    """Red 0x274f, red 0x274e y banderin 0x2750 de la entrada base+8, en el formato PSP que
+    carga el juego (mismo generador que runtime/common/stadiums_ps2tex.h): 0x1a40 + 0x4440 +
+    0x280 bytes. Cambian segun estadio y variante."""
+    import stadium_psp_tex as T
+    raws = entry_tree(raw)[1]
+    out = (T.ps2_net_a_psp(T._find_texture(raws, T.NET_ID))[0]
+           + T.ps2_8bit_a_psp(T._find_texture(raws, T.NET2_ID))[0]
+           + T.ps2_4bit_a_psp(T._find_texture(raws, T.FLAG_ID))[0])
+    if len(out) != 0x1a40 + 0x4440 + 0x280:
+        sys.exit("p6_import: tamano de redes inesperado %d" % len(out))
+    return bytes(out)
+
+
+GRASS_TEX = 0x2710
+
+
+def grass_level2_rgba(t):
+    """Cesped 0x2710 como lo muestrea el PS2: sus dibujos llevan TEX1 LCM=1 K=2.0 MXL=3
+    MMIN=4 (savestates), es decir, siempre el nivel 2 (64x64) con filtro bilineal. Los niveles
+    van tras el nivel 0, con la misma paleta."""
+    w, h = struct.unpack_from("<HH", t, 0x14)
+    if (w, h, u32(t, 8)) != (256, 256, 0x80 + 256 * 256 // 2) or len(t) < 0x80 + 32768 + 8192 + 2048:
+        sys.exit("p6_import: 0x2710 sin los niveles de detalle esperados")
+    head = bytearray(t[:0x80])
+    struct.pack_into("<I", head, 8, 0x80 + 2048)
+    struct.pack_into("<HH", head, 0x14, 64, 64)
+    off = 0x80 + 32768 + 8192
+    return ps2_texture_to_rgba(bytes(head) + t[off:off + 2048])
+
+
 def textures_from_package(raw):
     """id PS2 (0x2710...) -> (w, h, rgba8) (paquetes, contenedores y envolturas anidadas)."""
     _, raws = entry_tree(raw)
     out = {}
     for sb in raws:
         ident = u32(sb, 0x0C)
-        tx = ps2_texture_to_rgba(sb)
+        tx = grass_level2_rgba(sb) if ident == GRASS_TEX else ps2_texture_to_rgba(sb)
         if tx is not None:
             out[ident] = tx
     return out
@@ -986,7 +1076,8 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True,
     return dict(vertices=verts, indices=indices, sections=sections)
 
 
-def model_from_geom(geom, slot, texs, source="", anim_phases=None, tex_resolver=None):
+def model_from_geom(geom, slot, texs, source="", anim_phases=None, tex_resolver=None,
+                    pal_adjust=None):
     """Geometria de estadio + texturas PS2 -> modelo canonico P6M (dict de p6m_lib).
 
     anim_phases: {tid: row*0.25} de vallas animadas (flag!=0): el material lleva la textura
@@ -1006,7 +1097,7 @@ def model_from_geom(geom, slot, texs, source="", anim_phases=None, tex_resolver=
             tx, tag = tex_resolver(tid, s["node"])
         key = (tid_full, tag)
         if key not in mat_by_key:
-            mat = L.mat_default("tex_%x" % tid_full, tex=-1)
+            mat = L.mat_default("tex_%x%s" % (tid_full, (pal_adjust or {}).get(tid, "")), tex=-1)
             mat["tex_id"] = tid
             phase = anim_phases.get(tid) if anim_phases else None
             if phase is not None:
@@ -1048,6 +1139,8 @@ def import_stadiums(args):
         if v < 0 or v >= len(VARIANT_NAMES):
             sys.exit("p6_import: variante %d fuera de rango (0..%d)" % (v, len(VARIANT_NAMES) - 1))
     st_list = []
+    ground_adjust = {}
+    nets = {}
     adboard_cache = {}
     adboard_anim_cache = {}
     raw_tex_cache = {}
@@ -1060,6 +1153,9 @@ def import_stadiums(args):
                 s, STAD_NAMES[s], v, VARIANT_NAMES[v], base))
             raw = src.entry(base + 8)
             texs = textures_from_package(raw)
+            ground_adjust[s, v] = ground_palette_suffixes(raw)
+            if args.output.lower().endswith(".p6pak"):
+                nets[s, v] = net_textures(raw)
             if s not in adboard_cache:
                 adboard_cache[s] = adboard_textures(src, s)
                 anim = {}
@@ -1068,6 +1164,10 @@ def import_stadiums(args):
                         anim[tid] = (row * 0.25, full)
                 adboard_anim_cache[s] = anim
             texs.update(adboard_cache[s])
+            lo, hi, lo_w, hi_w = grass_stripe_limits(raw)
+            stripes = grass_stripe_texture(raw, lo, hi)
+            if stripes:
+                texs[STRIPE_TEX] = stripes
             # Pantalla gigante dinamica PS2 (material 0x2752): textura provisional 256x144
             # que el runtime (p6mesh.c) rellena con el marcador; en PS2 no existe en disco.
             texs.setdefault(0x2752, (256, 144, bytes((8, 16, 32, 255)) * (256 * 144)))
@@ -1084,6 +1184,14 @@ def import_stadiums(args):
                 geom = geom_from_models(m8, 8, skip_sky=False, drop_isolated=drop_iso,
                                         model_slots=s8)
                 if geom:
+                    # limites de la estacion en el color (RGB sin uso: la capa es negra)
+                    for sec in geom["sections"]:
+                        if sec["tex_id"] & 0x00FFFFFF != STRIPE_TEX:
+                            continue
+                        first, cnt = sec["first_index"], sec["index_count"]
+                        for vi in set(geom["indices"][first:first + cnt]):
+                            pos, nrm, uv, col = geom["vertices"][vi]
+                            geom["vertices"][vi] = (pos, nrm, uv, (lo_w, hi_w, 0, col[3]))
                     geoms.append((8, geom))
             raw9 = src.entry(base + 9)
             texs.update(textures_from_package(raw9))
@@ -1152,7 +1260,7 @@ def import_stadiums(args):
             source = "%s stadium=%02d variant=%d slot=%02d" % (args.source, s, v, slot)
             model = model_from_geom(geom, slot, model_texs, source=source,
                                     anim_phases=anim_phases if slot in (9, 10) else None,
-                                    tex_resolver=resolve_public)
+                                    tex_resolver=resolve_public, pal_adjust=ground_adjust[s, v])
             models.append((s, v, slot, model))
     crowd = crowd_bank(src, raw_tex_cache) if args.output.lower().endswith(".p6pak") else []
     src.close()
@@ -1171,6 +1279,8 @@ def import_stadiums(args):
             print("P6PAK id=%08X estadio=%d v%d slot=%02d: %d bytes, %d v, %d tri, %d secciones, %d texturas" % (
                 p6pak_mesh_id(s, v, slot), s, v, slot, len(blob), len(model["vertices"]),
                 len(model["indices"]) // 3, len(model["sections"]), len(model["textures"])))
+        for (s, v), blob in sorted(nets.items()):
+            entries.append(((TYPE_NET << 24) | (v << 16) | (s << 8), TYPE_NET, blob))
         entries += crowd
         total = write_p6pak(args.output, entries)
         print("escrito %s: %d bytes, %d entradas P6PAK" % (args.output, total, len(entries)))

@@ -2935,6 +2935,27 @@ static struct {
     int drag; float lx, ly;
 } M = { .panel = 0, .view = { .yaw = 35, .pitch = -20, .dist = 2.8f, .mode = P6M_VIEW_TEXTURE, .anim = -1, .fps = 30 } };
 
+/* Geometria de la pagina: dibujo y toques usan la misma. Ocupa todo el ancho y empieza bajo el titulo. */
+#define MD_M     (8 + (EX < 16 ? EX : 16))                  /* margen lateral */
+#define MD_Y     58                                         /* bajo el titulo */
+#define MD_H     168
+#define MD_LW    134                                        /* lista */
+#define MD_VX    (MD_M + MD_LW + 6)                         /* visor */
+#define MD_VW    ((int)(CW - MD_M - MD_VX))
+#define MD_BY    232                                        /* botones */
+#define MD_BGAP  4
+#define MD_BW    ((CW - 2 * MD_M - 6 * MD_BGAP) / 7.0f)
+#define MD_MSGY  258
+static void md_fit(char *out, size_t cap, const char *in, float w, const font_style *f) {
+    snprintf(out, cap, "%s", in);
+    size_t n = strlen(out);
+    if (text_width(out, f) <= w) return;
+    while (n > 1) {                                          /* recorta sin partir un caracter UTF-8 */
+        do n--; while (n && ((unsigned char)out[n] & 0xC0) == 0x80);
+        snprintf(out + n, cap - n, "...");
+        if (text_width(out, f) <= w) return;
+    }
+}
 static int model_ext_ok(const char *n) {
     const char *e = strrchr(n, '.');
     return e && (!strcasecmp(e, ".p6m") || !strcasecmp(e, ".mesh") || !strcasecmp(e, ".obj") ||
@@ -2995,14 +3016,14 @@ static void models_convert(pes6_launcher *l) {
 }
 static void models_pointer_down(pes6_launcher *l, float tx, float ty) {
     (void)l;
-    const float x = tx * CW - 0.5f * EX, y = ty * CH - EY;
-    M.drag = (x >= 146 && x <= 472 && y >= 44 && y <= 220);
+    const float x = tx * CW, y = ty * CH - EY;
+    M.drag = (x >= MD_VX && x <= MD_VX + MD_VW && y >= MD_Y && y <= MD_Y + MD_H);
     M.lx = x; M.ly = y;
 }
 static void models_pointer_drag(pes6_launcher *l, float tx, float ty) {
     (void)l;
     if (!M.drag) return;
-    const float x = tx * CW - 0.5f * EX, y = ty * CH - EY;
+    const float x = tx * CW, y = ty * CH - EY;
     M.view.yaw += (x - M.lx) * 0.7f;
     M.view.pitch += (y - M.ly) * 0.7f;
     if (M.view.pitch < -89) M.view.pitch = -89; if (M.view.pitch > 89) M.view.pitch = 89;
@@ -3024,20 +3045,20 @@ static const char *view_mode_name(int m) {
 }
 static void models_draw(const pes6_launcher *l, uint32_t *px) {
     header(px, L("Modelos 3D P6M", "3D Models P6M"));
-    at(0.5f * EX, EY);
+    at(0, EY);
     /* lista de archivos */
-    rrect(px, 8, 46, 134, 176, 5, 0, RAW(22, 26, 34), 0.92f);
+    rrect(px, MD_M, MD_Y, MD_LW, MD_H, 5, 0, RAW(22, 26, 34), 0.92f);
     if (K) {}
     for (int i = 0; i < 10 && M.first + i < M.n; i++) {
         int k = M.first + i;
-        const float y = 52 + i * 16;
-        if (k == M.sel) fill(px, 11, (int)y - 1, 128, 15, RAW(190, 150, 30));
-        char nm[28]; snprintf(nm, sizeof nm, "%-26.26s", M.names[k]);
-        text_draw(px, 14, y, nm, &HELP, k == M.sel ? GOLD_INK : CREAM, k == M.sel ? GOLD_INK : CREAM, 0);
+        const float y = MD_Y + 6 + i * 16;
+        if (k == M.sel) fill(px, (int)MD_M + 3, (int)y - 1, MD_LW - 6, 15, RAW(190, 150, 30));
+        char nm[140]; md_fit(nm, sizeof nm, M.names[k], MD_LW - 12, &HELP);
+        text_draw(px, MD_M + 6, y, nm, &HELP, k == M.sel ? GOLD_INK : CREAM, k == M.sel ? GOLD_INK : CREAM, 0);
     }
-    if (!M.n) text_draw(px, 14, 56, L("vacio", "vacio"), &HELP, CREAM, CREAM, 0);
+    if (!M.n) text_draw(px, MD_M + 6, MD_Y + 10, L("vacio", "vacio"), &HELP, CREAM, CREAM, 0);
     /* visor */
-    const int vw = 326, vh = 176;
+    const int vw = MD_VW, vh = MD_H;
     if (!M.buf || M.bw != vw || M.bh != vh) { free(M.buf); M.buf = malloc((size_t)vw * vh * 4); M.bw = vw; M.bh = vh; }
     if (M.buf) {
         if (M.loaded) {
@@ -3049,69 +3070,68 @@ static void models_draw(const pes6_launcher *l, uint32_t *px) {
         } else {
             for (int i = 0; i < vw * vh; i++) M.buf[i] = 0xFF2A2E36u;
         }
-        blit_logical(px, 146, 46, vw, vh, M.buf);
+        blit_logical(px, MD_VX, MD_Y, vw, vh, M.buf);
     }
     /* overlay estado */
-    rrect(px, 150, 50, 318, 16, 3, 0, RAW(0, 0, 0), 0.55f);
+    rrect(px, MD_VX + 4, MD_Y + 4, MD_VW - 8, 16, 3, 0, RAW(0, 0, 0), 0.55f);
     char info[128];
     if (M.loaded) snprintf(info, sizeof info, "V %u  T %u  M %u  TEX %u  B %u  A %u", M.model.nv, M.model.nt,
                            M.model.nmats, M.model.ntex, M.model.nbones, M.model.nanims);
     else snprintf(info, sizeof info, "%s", L("Sin modelo; toca un archivo", "Sin modelo; toca un archivo"));
-    text_draw(px, 154, 54, info, &HELP, CREAM, CREAM, 0);
+    text_draw(px, MD_VX + 8, MD_Y + 8, info, &HELP, CREAM, CREAM, 0);
     if (M.panel && M.loaded) {
-        rrect(px, 150, 70, 318, 148, 4, 0, RAW(8, 10, 14), 0.88f);
-        float ty = 74;
+        rrect(px, MD_VX + 4, MD_Y + 24, MD_VW - 8, MD_H - 28, 4, 0, RAW(8, 10, 14), 0.88f);
+        float ty = MD_Y + 28;
         char line[128];
         if (M.panel == 1) {
-            snprintf(line, sizeof line, "Materiales (%u):", M.model.nmats); text_draw(px, 156, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
+            snprintf(line, sizeof line, "Materiales (%u):", M.model.nmats); text_draw(px, MD_VX + 10, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
             for (uint32_t i = 0; i < M.model.nmats && i < 8; i++, ty += 11) {
                 snprintf(line, sizeof line, "%u %s tex=%d a=%d/%d", i, M.model.mats[i].name, M.model.mats[i].tex,
                          M.model.mats[i].atest, M.model.mats[i].atest_ref);
-                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+                text_draw(px, MD_VX + 10, ty, line, &HELP, CREAM, CREAM, 0);
             }
-            for (uint32_t i = 0; i < M.model.ntex && ty < 212; i++, ty += 11) {
+            for (uint32_t i = 0; i < M.model.ntex && ty < MD_Y + MD_H - 14; i++, ty += 11) {
                 snprintf(line, sizeof line, "TEX %u: %dx%d RGBA", i, M.model.tex[i].w, M.model.tex[i].h);
-                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+                text_draw(px, MD_VX + 10, ty, line, &HELP, CREAM, CREAM, 0);
             }
         } else if (M.panel == 2) {
             snprintf(line, sizeof line, "Huesos (%u)  Morphs (%u):", M.model.nbones, M.model.nmorph);
-            text_draw(px, 156, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
+            text_draw(px, MD_VX + 10, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
             for (uint32_t i = 0; i < M.model.nbones && i < 10; i++, ty += 11) {
                 snprintf(line, sizeof line, "%u %s padre=%d", i, M.model.bones[i].name,
                          M.model.bones[i].parent == 0xFFFFFFFFu ? -1 : (int)M.model.bones[i].parent);
-                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+                text_draw(px, MD_VX + 10, ty, line, &HELP, CREAM, CREAM, 0);
             }
-            for (uint32_t i = 0; i < M.model.nmorph && ty < 212; i++, ty += 62) {
+            for (uint32_t i = 0; i < M.model.nmorph && ty < MD_Y + MD_H - 25; i++, ty += 22) {
                 snprintf(line, sizeof line, "MORPH %s: %u verts", M.model.morph[i].name, M.model.morph[i].count);
-                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
-                if (M.model.morph[i].count && ty < 212) {
+                text_draw(px, MD_VX + 10, ty, line, &HELP, CREAM, CREAM, 0);
+                if (M.model.morph[i].count) {
                     snprintf(line, sizeof line, "  V0=(%.1f,%.1f,%.1f)", M.model.morph[i].dv[0], M.model.morph[i].dv[1], M.model.morph[i].dv[2]);
-                    text_draw(px, 156, ty + 11, line, &HELP, CREAM, CREAM, 0);
+                    text_draw(px, MD_VX + 10, ty + 11, line, &HELP, CREAM, CREAM, 0);
                 }
             }
         } else {
-            snprintf(line, sizeof line, "Animaciones (%u):", M.model.nanims); text_draw(px, 156, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
+            snprintf(line, sizeof line, "Animaciones (%u):", M.model.nanims); text_draw(px, MD_VX + 10, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
             for (uint32_t i = 0; i < M.model.nanims && i < 8; i++, ty += 12) {
                 snprintf(line, sizeof line, "%u %s dur=%.2f canales=%u", i, M.model.anims[i].name, M.model.anims[i].duration, M.model.anims[i].nch);
-                text_draw(px, 156, ty, line, &HELP, CREAM, CREAM, 0);
+                text_draw(px, MD_VX + 10, ty, line, &HELP, CREAM, CREAM, 0);
             }
             snprintf(line, sizeof line, "Vista: %s  Modo: %s", view_mode_name(M.view.mode),
-                     M.view.anim < 0 ? "reposo" : "anim"); text_draw(px, 156, ty + 6, line, &HELP, CREAM, CREAM, 0);
+                     M.view.anim < 0 ? "reposo" : "anim"); text_draw(px, MD_VX + 10, ty + 6, line, &HELP, CREAM, CREAM, 0);
         }
     }
     /* botones inferiores */
     const char *labs[7] = { L("Vista", "Vista"), L("Modo", "Modo"), L("Panel", "Panel"), L("Anim", "Anim"),
                             L("Zoom+", "Zoom+"), L("Zoom-", "Zoom-"), L("Convertir", "Convertir") };
     for (int i = 0; i < 7; i++) {
-        const float bx = 6 + i * 67, by = 230;
-        page_button(px, bx, by, 63, 20, labs[i], 0, 1);
+        page_button(px, MD_M + i * (MD_BW + MD_BGAP), MD_BY, MD_BW, 20, labs[i], 0, 1);
     }
-    if (M.msg[0]) { char sp[64]; snprintf(sp, sizeof sp, "%-60.60s", M.msg); text_draw(px, 8, 254, sp, &HELP, CREAM, CREAM, 1); }
+    if (M.msg[0]) { char sp[200]; md_fit(sp, sizeof sp, M.msg, CW - 2 * MD_M, &HELP); text_draw(px, MD_M, MD_MSGY, sp, &HELP, CREAM, CREAM, 0); }
     if (K && 0) {}
     (void)l;
 }
 static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
-    const float lx = x - 0.5f * EX, ly = y - EY;
+    const float lx = x, ly = y - EY;
     if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
     if (tap && y < 46 && x < 190) { l->page = 0; return -1; }
     if (pressed & BTN_UP) {
@@ -3135,13 +3155,13 @@ static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
         return -1;
     }
     if (tap) {
-        if (lx >= 8 && lx <= 142 && ly >= 48 && ly <= 220) {
-            int row = (int)((ly - 52) / 16) + M.first;
+        if (lx >= MD_M && lx <= MD_M + MD_LW && ly >= MD_Y + 6 && ly < MD_Y + 6 + 160) {
+            int row = (int)((ly - MD_Y - 6) / 16) + M.first;
             if (row >= 0 && row < M.n) { M.sel = row; models_load(l, row); }
             return -1;
         }
-        if (ly >= 230 && ly <= 252) {
-            int b = (int)((lx - 6) / 67);
+        if (ly >= MD_BY && ly <= MD_BY + 22 && lx >= MD_M) {
+            int b = (int)((lx - MD_M) / (MD_BW + MD_BGAP));
             if (b >= 0 && b < 7) {
                 switch (b) {
                 case 0: { static int pv; pv = (pv + 1) % 4; p6m_view_preset(&M.view, pv); break; }

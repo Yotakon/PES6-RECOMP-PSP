@@ -2171,7 +2171,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #ifdef PES6_HAVE_GL
         /* P6M estatico en GPU: cadena de mips generada al subir la textura (sin ella el patron de
          * sillas/rejas parpadea y hace moire al alejarse). En software se queda sin mips. */
-        c->nmip = (G.on && m->uid) ? 16 : 0;
+        c->nmip = (G.on && m->uid && !m->fixed_lod) ? 16 : 0;
 #else
         c->nmip = 0;
 #endif

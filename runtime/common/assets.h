@@ -19,9 +19,9 @@ typedef struct {
     uint32_t entry_crc;
 } pes6_p6m_asset;
 
-/* Escanea <raiz>/assets/stadiums.p6pak y/o los .p6m de <raiz>/assets/stadiums (o
- * PES6_ASSETS: carpeta, .p6m suelto o .p6pak). El P6PAK v1 tiene prioridad sobre los
- * .p6m sueltos.
+/* Escanea los .p6pak de <raiz>/assets/stadiums, <raiz>/assets/stadiums.p6pak y los .p6m
+ * sueltos (o PES6_ASSETS: carpeta, .p6m suelto o .p6pak). Ante una entrada repetida gana la
+ * primera en ese orden.
  * Devuelve cuantas mallas de estadio encontro. */
 int pes6_assets_init(const char *root);
 void pes6_assets_shutdown(void);
@@ -33,6 +33,8 @@ const pes6_p6m_asset *pes6_assets_find_variant(int stadium, int variant, int slo
 int pes6_assets_has_stadium(int stadium);
 const char *pes6_assets_dir(void);
 /* Banco de cuadros del publico animado (P6PAK type=11; bank 0 = PS2 6913, 1 = 6914). */
+/* Redes y banderin PSP del estadio/variante (entrada P6PAK tipo 12). */
+int pes6_assets_net(int stadium, int variant, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc);
 int pes6_assets_crowd(int bank, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc);
 
 #endif

@@ -22,6 +22,7 @@
 #include "p6mesh.h"
 #include "stadiums_ps2tex.h"
 
+#include "weather.h"
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 
@@ -217,6 +218,42 @@ static void swap_decode_psp8(const uint8_t *t, int w, int h, const unsigned k[3]
                     out[(size_t)(by + y) * w + bx + x] = pal[d[o++]];
 }
 
+#define NET_LEN  (sizeof PES6_PS2_NET_TEX)
+#define NET2_LEN (sizeof PES6_PS2_NET2_TEX)
+#define FLAG_LEN (sizeof PES6_PS2_FLAG_TEX)
+static uint8_t net_pak[sizeof PES6_PS2_NET_TEX + sizeof PES6_PS2_NET2_TEX + sizeof PES6_PS2_FLAG_TEX];
+static const uint8_t *cur_net = PES6_PS2_NET_TEX, *cur_net2 = PES6_PS2_NET2_TEX, *cur_flag = PES6_PS2_FLAG_TEX;
+static int cur_net_key = -1;             /* estadio*8+variante del paquete; -1: las incrustadas */
+static void reset_swap(void);
+
+/* Redes y banderin del estadio y variante elegidos; un .p6pak anterior sin ellas deja las
+ * incrustadas (PS2 7609). */
+static void select_nets(int ps2idx) {
+    const int variant = (S.weather >= 0 && S.weather <= 2 ? S.weather : 0) + (pes6_weather_night() ? 3 : 0);
+    const char *path;
+    uint32_t off, size, crc;
+    int key = -1;
+    if (pes6_assets_net(ps2idx, variant, &path, &off, &size, &crc) && size == sizeof net_pak)
+        key = ps2idx * 8 + variant;
+    if (key == cur_net_key) return;
+    if (key >= 0) {
+        static uint8_t tmp[sizeof net_pak];
+        FILE *f = fopen(path, "rb");
+        const int ok = f && fseek(f, (long)off, SEEK_SET) == 0 && fread(tmp, 1, size, f) == size &&
+                       (uint32_t)crc32(0L, tmp, (uInt)size) == crc;
+        if (f) fclose(f);
+        if (ok) memcpy(net_pak, tmp, sizeof net_pak);
+        else key = -1;
+    }
+    cur_net_key = key;
+    cur_net = key >= 0 ? net_pak : PES6_PS2_NET_TEX;
+    cur_net2 = key >= 0 ? net_pak + NET_LEN : PES6_PS2_NET2_TEX;
+    cur_flag = key >= 0 ? net_pak + NET_LEN + NET2_LEN : PES6_PS2_FLAG_TEX;
+    reset_swap();
+    fprintf(stderr, "[stadiums] redes: %s (estadio %d variante %d)\n",
+            key >= 0 ? "del estadio" : "incrustadas", ps2idx, variant);
+}
+
 static int build_swap_textures(void) {
     static int built;
     if (built) return 1;
@@ -225,8 +262,8 @@ static int build_swap_textures(void) {
         swap_net[k] = (uint32_t *)malloc(64 * 64 * sizeof(uint32_t));
         swap_net2[k] = (uint32_t *)malloc(128 * 128 * sizeof(uint32_t));
         if (!swap_net[k] || !swap_net2[k]) { ok = 0; break; }
-        swap_decode_psp8(PES6_PS2_NET_TEX, 64, 64, k_tint[k], swap_net[k]);
-        swap_decode_psp8(PES6_PS2_NET2_TEX, 128, 128, k_tint[k], swap_net2[k]);
+        swap_decode_psp8(cur_net, 64, 64, k_tint[k], swap_net[k]);
+        swap_decode_psp8(cur_net2, 128, 128, k_tint[k], swap_net2[k]);
     }
     if (!ok) {
         for (int k = 0; k < 3; k++) { free(swap_net[k]); free(swap_net2[k]); swap_net[k] = swap_net2[k] = NULL; }
@@ -244,6 +281,16 @@ static int build_swap_textures(void) {
 typedef struct { uint64_t name; signed char which; signed char found; } swap_cache;
 #define SWAP_CACHE 1024
 static swap_cache swap_cache_tbl[SWAP_CACHE];
+
+/* Con otras redes: vuelve a decodificarlas y olvida los nombres ya identificados. */
+static void reset_swap(void) {
+    if (swap_net[0] && swap_net2[0])
+        for (int k = 0; k < 3; k++) {
+            swap_decode_psp8(cur_net, 64, 64, k_tint[k], swap_net[k]);
+            swap_decode_psp8(cur_net2, 128, 128, k_tint[k], swap_net2[k]);
+        }
+    memset(swap_cache_tbl, 0, sizeof swap_cache_tbl);
+}
 
 static int alpha_match(const uint32_t *a, const uint32_t *b, int n) {
     for (int i = 0; i < n; i++)
@@ -299,8 +346,10 @@ static const uint32_t *stadiums_swap(uint64_t name, int w, int h, uint32_t addr,
  * PSP, ~710 KB descomprimidos) van con el mismo numero de ranuras pero todas vacias, de modo que el
  * juego no carga ni dibuja el estadio por defecto; se conservan los bloques 3 y 4 (parametros de
  * clima/luz/camara) copiados del 9583 original del disco. Se sirve como 9583 suelto con la 55 a ceros. */
-static int serve_minimal(void) {
-    if (minimal_len && minimal_kind == S.weather) return 1;
+static int serve_minimal(int ps2idx) {
+    static int minimal_net = -2;
+    select_nets(ps2idx);
+    if (minimal_len && minimal_kind == S.weather && minimal_net == cur_net_key) return 1;
     const unsigned kr = k_tint[S.weather < 0 || S.weather > 2 ? 0 : S.weather][0];
     const unsigned kg = k_tint[S.weather < 0 || S.weather > 2 ? 0 : S.weather][1];
     const unsigned kb = k_tint[S.weather < 0 || S.weather > 2 ? 0 : S.weather][2];
@@ -316,10 +365,10 @@ static int serve_minimal(void) {
     orig = (uint8_t *)malloc(olen);
     if (!orig) goto done;
     if (psp_io_disc_read(AFS_PATH, (int64_t)sec * 2048, orig, (uint32_t)olen) != 0) goto done;
-    tex_net = make_tinted_tex(PES6_PS2_NET_TEX, sizeof PES6_PS2_NET_TEX, 256, kr, kg, kb);
-    tex_net2 = make_tinted_tex(PES6_PS2_NET2_TEX, sizeof PES6_PS2_NET2_TEX, 256, kr, kg, kb);
-    tex_flag = (uint8_t *)malloc(sizeof PES6_PS2_FLAG_TEX);
-    if (tex_flag) memcpy(tex_flag, PES6_PS2_FLAG_TEX, sizeof PES6_PS2_FLAG_TEX);
+    tex_net = make_tinted_tex(cur_net, NET_LEN, 256, kr, kg, kb);
+    tex_net2 = make_tinted_tex(cur_net2, NET2_LEN, 256, kr, kg, kb);
+    tex_flag = (uint8_t *)malloc(FLAG_LEN);
+    if (tex_flag) memcpy(tex_flag, cur_flag, FLAG_LEN);
     if (!tex_net || !tex_net2 || !tex_flag) goto done;
     const uint32_t used = le32(orig + 4);
     const uint8_t *c = orig + 0x20;
@@ -374,6 +423,7 @@ static int serve_minimal(void) {
     if (psp_io_disc_virtual(VLBN(MIN_ENTRY_SLOT), e, (uint32_t)flen) == 0) {
         minimal_len = (uint32_t)flen;
         minimal_kind = S.weather;
+        minimal_net = cur_net_key;
         fprintf(stderr, "[stadiums] 9583 minimo listo: %u bytes (clima %d: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)\n",
                 (unsigned)flen, S.weather);
         ok = 1;
@@ -483,11 +533,14 @@ static int serve(int i) {
  * antes de que el juego abra la entrada (mismo tamano de archivo; solo cambia la paleta). */
 void pes6_stadiums_set_weather(int kind) {
     if (kind < 0 || kind > 2) kind = 0;
-    if (S.weather == kind) return;
+    static int last_night = -1;
+    const int night = pes6_weather_night() ? 1 : 0;
+    if (S.weather == kind && last_night == night) return;
+    last_night = night;
     S.weather = kind;
     if (!minimal_len) return;
     if (S.applied >= 0 && S.applied < S.n && S.st[S.applied].kind == 3) {
-        if (!serve_minimal())
+        if (!serve_minimal(S.st[S.applied].ps2idx))
             fprintf(stderr, "[stadiums] no se pudo actualizar el 9583 minimo para clima %d\n", kind);
         else if (!pes6_kserv_toc_point(LOOSE_ENTRY, VLBN(MIN_ENTRY_SLOT), minimal_len))
             fprintf(stderr, "[stadiums] no se pudo apuntar el 9583 minimo actualizado\n");
@@ -504,7 +557,7 @@ void pes6_stadiums_apply(void) {
         /* Estadio nativo P6M: el juego carga un 9583 minimo (sin texturas ni modelos de la PSP)
          * y el GE dibuja las mallas P6M. Si no se puede preparar, se usa el 9583 original y
          * ge.c oculta sus primitivas como respaldo. */
-        const int minimal = serve_minimal() && zeros();
+        const int minimal = serve_minimal(S.st[i].ps2idx) && zeros();
         if (minimal) {
             pes6_kserv_toc_point(PACK_ENTRY, VLBN(MAX_STADIUMS), PACK_BYTES);
             pes6_kserv_toc_point(LOOSE_ENTRY, VLBN(MIN_ENTRY_SLOT), minimal_len);
