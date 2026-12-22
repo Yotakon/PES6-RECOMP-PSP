@@ -2,7 +2,7 @@
  *
  * Es la misma de la vista previa aprobada (pc_jugador_guantes), con sus mismos valores:
  * subdivision por punto medio, peso de tela segun la altura, muelle 1.7 Hz, amortiguacion 0.11,
- * alcance 14 cm, inercia 0.55, viento, aire al correr, aleteo y gravedad. La tela no entra hacia
+ * alcance 14 cm, inercia 0.55, aire al correr, aleteo y gravedad (sin el viento de la previa). La tela no entra hacia
  * el cuerpo. Como en la vista previa, no hay colision con brazos ni piernas.
  * Los pesos de tela los definimos nosotros: el modelo no los trae.
  */
@@ -36,7 +36,7 @@ struct p6mcloth_state {
     float (*t)[3], (*vel)[3], (*acc)[3], (*x)[3], (*n)[3], (*push)[3], (*old)[3];
     float *len, *cnt;
     float (*off)[3];                  /* desplazamiento en reposo, por nodo */
-    uint64_t vblank;
+    uint64_t vblank, seen;            /* ultimo paso simulado y ultima vez que se dibujo */
     double time;
     int live, moving;
 };
@@ -459,11 +459,27 @@ static int unskin(const float a[9], const float d[3], float out[3]) {
     return 1;
 }
 
+/* Tras un corte la tela aparece ya caida por su peso, no cayendo (y rebotando) desde cero: parte del
+ * equilibrio muelle-gravedad y lo ajusta a las aristas y al cuerpo sin velocidad. */
+static void settle(const p6mcloth *c, p6mcloth_state *s, float unit, float winding) {
+    const float om = 2 * PI * HZ;
+    for (uint32_t i = 0; i < c->nn; i++)
+        if (c->wt[i] > 0.02f) s->q[i][1] = 9.81f * unit * c->wt[i] / (om * om);   /* +Y abajo */
+    const p6mcloth_env e = { .h = 1.0f / SUB_HZ, .unit = unit, .winding = winding, .up = { 0, -1, 0 } };
+    memset(s->acc, 0, c->nn * sizeof *s->acc);
+    for (int j = 0; j < 60; j++) {
+        p6mcloth_substep(c, s, (const float (*)[3])s->t, (const float (*)[3])s->acc, &e);
+        for (uint32_t i = 0; i < c->nn; i++)
+            for (int k = 0; k < 3; k++) s->qv[i][k] *= 0.85f;
+    }
+}
+
 void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint64_t vblank) {
-    if (s->live && vblank == s->vblank) return;
+    if (s->live && vblank == s->seen) return;
     const p6m_model *m = c->m;
-    const uint64_t passed = s->live ? vblank - s->vblank : 0;
-    int reset = !s->live || passed > MAX_CATCHUP, moved = 0;
+    /* corte = el jugador dejo de dibujarse; una pausa (pose igual) no lo es */
+    int reset = !s->live || vblank - s->seen > MAX_CATCHUP, moved = 0;
+    uint64_t passed = s->live ? vblank - s->vblank : 0;
     float unit = 0, winding = 1;
     for (uint32_t i = 0; i < c->nn; i++) {
         float tg[3], lin[9];
@@ -480,8 +496,11 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
         if (d2 > 0) moved = 1;
         memcpy(s->x[i], tg, sizeof tg);
     }
-    /* la pose puede repetirse un cuadro: se espera a la siguiente para no medir tirones */
-    if (!reset && !moved && passed < 2) return;
+    s->seen = vblank;
+    /* La tela solo se mueve porque el jugador se mueve: con la pose igual (cuadro repetido o
+     * repeticion en pausa) queda como esta, gire lo que gire la camara. */
+    if (!reset && !moved) return;
+    if (passed > MAX_CATCHUP) { passed = 2; s->moving = 0; }   /* se reanuda tras una pausa */
     s->vblank = vblank;
     s->live = 1;
     if (reset) {
@@ -490,6 +509,7 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
         memset(s->qv, 0, c->nn * sizeof *s->qv);
         s->moving = 0;
         s->time = (double)vblank / 60.0;
+        settle(c, s, unit, winding);
     } else {
         const float dt = (float)passed / 60.0f;
         float mean[3] = {0, 0, 0};
@@ -513,12 +533,11 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
                     for (int k = 0; k < 3; k++) at[i][k] = from[i][k] + (to[i][k] - from[i][k]) * f;
                 s->time += dt / (float)steps;
                 const float t = (float)fmod(s->time, 3600.0);
-                const float gust = 0.6f + 0.4f * sinf(2 * PI * 1.3f * t) * sinf(2 * PI * 0.47f * t + 1);
                 p6mcloth_env e = {
                     .h = dt / (float)steps, .t = t, .unit = unit, .winding = winding,
                     .up = { 0, -1, 0 },               /* en el juego +Y va hacia abajo */
                     .speed = sqrtf(mean[0] * mean[0] + mean[2] * mean[2]),
-                    .air = { 0.75f * unit * gust - mean[0], -mean[1], -1.5f * unit * gust - mean[2] },
+                    .air = { -mean[0], -mean[1], -mean[2] },   /* sin viento: solo el aire al moverse */
                 };
                 p6mcloth_substep(c, s, (const float (*)[3])at, (const float (*)[3])s->acc, &e);
             }

@@ -8,3 +8,9 @@
 - Pruebas: `tools/p6mcloth_cmp.c` (contra el Python, < 0,002 cm) y `tools/p6mcloth_test.c` (149
   cuerpos). Sin probar en partido ni en telefono.
 - Coste en PC: ~0,4 ms por jugador y cuadro de 30.
+
+## Solo la mueve el jugador (22/12/2026)
+
+A diferencia de la vista previa no hay viento: el aire es solo el de la velocidad del jugador. Con la
+pose sin cambios (repetición en pausa, gire lo que gire la cámara) la tela se congela. Tras un corte
+(el jugador dejó de dibujarse) aparece ya asentada por su peso en vez de caer y rebotar.
