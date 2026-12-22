@@ -94,3 +94,12 @@ Comprobación con Ghidra y datos reales antes de tocar el pipeline P6M.
   state_vis[20]=1` da 50 tri/39 v (`uid=2`) → PASS.
 - `cc -fsyntax-only` OK en `ps2body.c`, `p6mbody.c`, `ps2vis.c` (solo warning previo de
   `vifmods.h`). Prueba en partido real/emulador pendiente de confirmar con el dispositivo.
+
+## 6. Corrección (21/12/2026): dónde está la visibilidad viva
+
+El puntero `set+0x14[i]+4` (el mismo que `body_chunk_draw` recibe en `r6`) es un **objeto de estado**,
+no el arreglo. `08815F6C`/`08815F7C` hacen `sb`/`lbu` en `*(estado+4) + cat`, con `modelo+0x40`
+entradas. El port leía el objeto como si fuera el arreglo, y podía mostrar `19` y `20` a la vez.
+Ahora `p6mbody.c` lee `*(estado+4)` de la pieza (bloque) que sustituye. Prueba:
+`tools/p6mbody_camisa_test.c` (compilar con `-DPSP_MEM_FAST`, `p6m.c`, `ps2vis.c`, `-lz -lm
+-lpthread -Wl,--gc-sections -ffunction-sections`). Sin probar en partido.

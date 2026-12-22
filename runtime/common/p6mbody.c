@@ -647,10 +647,23 @@ static range g_range[RANGES];
 static int g_nrange;
 
 static struct { uint32_t state; uint64_t bits; } g_vis[STATES];
-static struct { uint32_t hash, state; } g_who[RIGS * 2];
+static struct { uint32_t hash, state, block; } g_who[RIGS * 2];
 static unsigned g_nvis, g_nwho;
 static struct { uint32_t block; uint64_t cand[3]; int model; uint64_t reset_vb; } g_block[BLOCKS];
 static unsigned g_nblock;
+
+/* Visibilidad viva de la camisa. body_chunk_draw (08817034) recibe en r6 un objeto de estado y
+ * consulta la categoria con 08815F7C: `lbu *(estado+4) + cat`; 08815F6C escribe ahi mismo. El
+ * arreglo tiene modelo+0x40 entradas (0 = oculta, 1 = visible). `bloque` es el modelo (r4). */
+static uint64_t live_shirt(uint64_t bits, uint32_t block, uint32_t state) {
+    const uint32_t count = psp_read32(block + 0x40), arr = psp_read32(state + 4);
+    const uint32_t n = count < 30 ? count : 30;
+    const uint8_t *a = n && arr ? (const uint8_t *)psp_mem_ptr(arr, n) : NULL;
+    if (!a) return bits;
+    uint8_t vis[30];
+    for (uint32_t c = 0; c < 30; c++) vis[c] = c < n ? a[c] : (uint8_t)((bits >> c) & 1u);
+    return pes6_ps2vis_live(bits, vis);
+}
 
 static uint32_t fnv(uint32_t h, const void *data, size_t n) {
     for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)data)[i]) * 16777619u;
@@ -769,16 +782,18 @@ static void chunk_hook(void) {
         const range r = { chunk & 0x0FFFFFFFu, (chunk & 0x0FFFFFFFu) + size, block,
                           (int)psp_read32(ids + 4 * node), psp_read8(chunk + 0x43), chunk_sig(chunk, size) };
         const float *rig = live_rig();
-        static uint32_t last_state, last_hash;
+        static uint32_t last_state, last_block, last_hash;
         static uint64_t last_vblank;
         pthread_mutex_lock(&g_mu);
-        if (rig && (state != last_state || psp_display_vblanks() != last_vblank)) {
+        if (rig && (state != last_state || block != last_block || psp_display_vblanks() != last_vblank)) {
+            last_block = block;
             last_state = state;
             last_vblank = psp_display_vblanks();
             if (last_vblank != g_push_vb) { if (g_push_cur > g_push_peak) g_push_peak = g_push_cur; g_push_cur = 0; g_push_vb = last_vblank; }
             g_push_cur++;
             last_hash = push_rig(rig);
             g_who[g_nwho % (RIGS * 2)].hash = last_hash;
+            g_who[g_nwho % (RIGS * 2)].block = block;
             g_who[g_nwho++ % (RIGS * 2)].state = state;
             atomic_fetch_add_explicit(&g_ver_who, 1, memory_order_release);
         }
@@ -856,19 +871,22 @@ static int lookup_model(uint32_t block, int *model, uint32_t *ver) {
     return *model >= 0;
 }
 
-static int lookup_bits(uint32_t h, uint64_t *bits, uint32_t *state_out,
+static int lookup_bits(uint32_t h, uint32_t block, uint64_t *bits, uint32_t *state_out,
                        uint32_t *wver, uint32_t *vver) {
     pthread_mutex_lock(&g_mu);
     uint64_t b = 0;
-    uint32_t st = 0;
     for (unsigned n = 0; n < RIGS * 2 && n < g_nwho && !b; n++) {
         const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
         if (g_who[w].hash != h) continue;
         for (unsigned k = 0; k < g_nvis && k < STATES; k++)
-            if (g_vis[k].state == g_who[w].state) { b = g_vis[k].bits; st = g_who[w].state; }
+            if (g_vis[k].state == g_who[w].state) b = g_vis[k].bits;
+    }
+    *state_out = 0;
+    for (unsigned n = 0; n < RIGS * 2 && n < g_nwho; n++) {
+        const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
+        if (g_who[w].hash == h && g_who[w].block == block) { *state_out = g_who[w].state; break; }
     }
     *bits = b;
-    *state_out = st;
     *wver = atomic_load_explicit(&g_ver_who, memory_order_relaxed);
     *vver = atomic_load_explicit(&g_ver_vis, memory_order_relaxed);
     pthread_mutex_unlock(&g_mu);
@@ -906,7 +924,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     static int cr_ok;
     static uint32_t cmodel_block, cmodel_ver;
     static int cmodel = -1, cmodel_ok;
-    static uint32_t cbits_rh, cbits_wv, cbits_vv, cbits_state;
+    static uint32_t cbits_rh, cbits_wv, cbits_vv, cbits_state, cbits_block;
     static uint64_t cbits;
     static int cbits_ok;
     static struct { uint32_t hash, epoch, seq; } drawn[DRAWN];
@@ -983,17 +1001,14 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (!find_rig(rig, &rig_h, &rig_ver, nweights)) { misses++; return 0; }
         rig_ok = 1;
     }
-    if (!(cbits_ok && cbits_rh == rig_h && cbits_wv == wv && cbits_vv == vv)) {
-        lookup_bits(rig_h, &cbits, &cbits_state, &cbits_wv, &cbits_vv);
+    if (!(cbits_ok && cbits_rh == rig_h && cbits_block == r.block && cbits_wv == wv && cbits_vv == vv)) {
+        lookup_bits(rig_h, r.block, &cbits, &cbits_state, &cbits_wv, &cbits_vv);
+        cbits_block = r.block;
         cbits_rh = rig_h;
         cbits_ok = 1;
     }
     bits = cbits;
-    const uint8_t *vis = NULL;
-    if (cbits_state) {
-        vis = (const uint8_t *)psp_mem_ptr(cbits_state, 30);
-        if (vis) bits = pes6_ps2vis_live(bits, vis);
-    }
+    if (cbits_state) bits = live_shirt(bits, r.block, cbits_state);
     pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
