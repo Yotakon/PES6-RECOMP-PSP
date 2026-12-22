@@ -3041,6 +3041,17 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const int mine = g_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
             clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {
+                static int dbg = -1;
+                static uint64_t dbg_vb;
+                if (dbg < 0) dbg = getenv("PES6_BODY_DEBUG") != NULL;
+                if (dbg && bm && psp_display_vblanks() - dbg_vb >= 60) {
+                    dbg_vb = psp_display_vblanks();
+                    const float *W = S.world, *V = S.view;
+                    fprintf(stderr, "[dbg-ge] W %.3f %.3f %.3f | %.3f %.3f %.3f | %.3f %.3f %.3f | %.1f %.1f %.1f  "
+                            "V %.3f %.3f %.3f | %.3f %.3f %.3f | %.3f %.3f %.3f | %.1f %.1f %.1f\n",
+                            W[0], W[1], W[2], W[3], W[4], W[5], W[6], W[7], W[8], W[9], W[10], W[11],
+                            V[0], V[1], V[2], V[3], V[4], V[5], V[6], V[7], V[8], V[9], V[10], V[11]);
+                }
                 if (bm) mesh_draw(bm, &c, -1);
                 drawable = 0;
             }
