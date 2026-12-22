@@ -32,5 +32,7 @@ const pes6_p6m_asset *pes6_assets_find(int stadium, int slot);
 const pes6_p6m_asset *pes6_assets_find_variant(int stadium, int variant, int slot);
 int pes6_assets_has_stadium(int stadium);
 const char *pes6_assets_dir(void);
+/* Banco de cuadros del publico animado (P6PAK type=11; bank 0 = PS2 6913, 1 = 6914). */
+int pes6_assets_crowd(int bank, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc);
 
 #endif
