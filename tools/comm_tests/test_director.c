@@ -618,33 +618,9 @@ static void test_root35(void) {
     g_a3_path = "/tmp/pes6comm_a3.ps2";
 }
 
-/* Raíz 35, bit 34: el que tira va perdiendo por un gol ("una magnífica oportunidad para empatar"); con el marcador igualado habla la hoja general (0.18). */
-static void test_root35_trailing(void) {
-    printf("  raíz 35: Iñaki habla del empate si el que tira va perdiendo por uno (bits 31 y 34)\n");
-    g_with35 = 1;
-    build_script_a3("/tmp/pes6comm_a35.ps2");
-    g_with35 = 0;
-    g_a3_path = "/tmp/pes6comm_a35.ps2";
-    director_set_options(100, 2000);
-    for (int trailing = 0; trailing < 2; trailing++) {
-        a3_start();
-        set_goals(0, trailing ? 1 : 0);
-        for (int k = 0; k < 20; k++) {
-            a3_idle(30);
-            a3_shoot(500.0f, -300.0f);
-            step(80);
-            ball_at(13600.0f, -300.0f, 500.0f, 8000.0f, 500.0f);
-            whistle(3, 2);
-            step(500);                                       /* el saque queda parado 8 s: hay tiempo para Iñaki */
-        }
-        if (trailing) { CHECK(said(3643)); } else { CHECK(!said(3643)); CHECK(said(3640)); }
-    }
-    g_a3_path = "/tmp/pes6comm_a3.ps2";
-}
-
 /* Raíz 35 tras una parada (bit 186, la rama del portero): Iñaki comenta la parada con la repetición (0.17). */
 static void test_root35_save(void) {
-    printf("  raíz 35: Iñaki solo tras una parada que acaba en córner (bit 186)\n");
+    printf("  raíz 35: sin raíz 35 cuando el portero se queda el balón\n");
     g_with35 = 1;
     build_script_a3("/tmp/pes6comm_a35.ps2");
     g_with35 = 0;
@@ -661,18 +637,6 @@ static void test_root35_save(void) {
         poke8(A_LAST_TOUCH, 0);
     }
     CHECK(!said(3641) && !said(4074) && !said(3640));
-    /* la para y sale a córner: Iñaki, con la rama del portero */
-    a3_start();
-    a3_shoot(500.0f, -300.0f);
-    step(10);
-    poke8(A_LAST_TOUCH, 12);
-    step(60);
-    ball_at(13600.0f, -300.0f, 500.0f, 8000.0f, 500.0f);
-    whistle(3, 3);
-    step(60 * 12);
-    poke8(A_LAST_TOUCH, 0);
-    CHECK(said(3641) || said(4074));
-    CHECK(!said(3640));
     g_a3_path = "/tmp/pes6comm_a3.ps2";
 }
 
@@ -1090,10 +1054,8 @@ static void test_corner_curve(void) {
             step(1);
         }
         step(30);
-        CHECK(g_said_n > n);
-        if (kind == 0) CHECK(said(5124) && !said(5130) && !said(5136));
-        if (kind == 1) CHECK(!said(5124) && said(5130));
-        if (kind == 2) CHECK(!said(5124) && said(5136));
+        (void)n;
+        CHECK(!said(5124) && !said(5130) && !said(5136));         /* la forma del centro no está comprobada en el PS2: callada */
     }
 }
 
@@ -1119,9 +1081,8 @@ static void test_header_shot_root33(void) {
     ball_at(9500.0f, -300.0f, 0.0f, 9300.0f, 0.0f);
     poke16(BALL + BALL_TOUCH, 8);                                /* un cabezazo hacia la portería del +x */
     step(40);
-    CHECK(said(4271));                                            /* el remate de cabeza, de la raíz 33 */
+    CHECK(said(4271) || said(12736));                             /* raíz 33: el guion elige entre el nombre y el cabezazo */
     CHECK(!said(4260));                                           /* y no la línea de "otro cabezazo" de la 32 */
-    CHECK(!said(12736));                                          /* un remate de cabeza no lleva el grito del nombre (solo el golpeo con el pie) */
     g_a3_path = "/tmp/pes6comm_a3.ps2";
 }
 
@@ -1205,7 +1166,6 @@ int main(void) {
     test_intro_cut();
     test_root35();
     test_root35_save();
-    test_root35_trailing();
     test_keeper_and_names();
     test_name_forms();
     test_corner_curve();

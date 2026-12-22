@@ -576,17 +576,6 @@ static void test_root29(void) {
         CHECK(wait_root(20, 1, 29, &q) > 0);
         CHECK(has_bit(&q, 53) == ok);
     }
-    /* bits 38 a 42 (0.22): la pierna con que pegó el tirador (estado 0xD derecha, 0xC izquierda), sin mirar la ficha */
-    for (int c = 0; c < 3; c++) {
-        setup(); start();
-        ring_push(4, 21, 13, 0, 0, 1, 0); tick(1, 1);
-        ring_push(3, 20, c == 1 ? 0xC : 0xD, 0, 0, 1, 0); poke8(R2_RING + R2E_STATE, (uint8_t)(c == 1 ? 0xC : c == 2 ? 0x10 : 0xD)); tick(1, 1);
-        ring_push(7, 1, 5, 0, 1, 2, 0x1000); tick(1, 1);
-        CHECK(wait_root(20, 1, 29, &q) > 0);
-        if (c == 0) { CHECK(has_bit(&q, 41) && !has_bit(&q, 42) && has_bit(&q, 39) && has_bit(&q, 40) && has_bit(&q, 38)); }
-        if (c == 1) { CHECK(has_bit(&q, 42) && !has_bit(&q, 41) && has_bit(&q, 38)); }
-        if (c == 2) { CHECK(!has_bit(&q, 41) && !has_bit(&q, 42) && !has_bit(&q, 38)); }   /* otro estado: ninguno */
-    }
     /* la voz ocupada cuando el emisor corre: el bit 0 queda apagado (el PS2 lo mira al correr, no al tocar) */
     setup(); start();
     ring_push(4, 21, 13, 0, 0, 1, 0); tick(1, 1);
@@ -787,15 +776,10 @@ static void test_throwin_bits(void) {
     ring_push(2, 8, 12, 0, 0, 0, 0);
     n = r2_throwin_bits(b, 4);
     CHECK(bits_in(b, n, 11));
-    /* el último toque es el corte de un defensor (tipo 10): bit 9, como en 4 de los 5 saques del log de la 0.15 (hipótesis) */
+    /* bit 9: ningún emisor del PS2 lo enciende */
     setup();
-    ring_push(4, 6, 12, 1, 4, 1, 0);
     ring_push(10, 16, 12, 1, 1, 1, 0);
-    ring_push(11, 0xFF, 12, 0, 0, 0, 0);
-    put(16, 12000.0f, 0.0f);                                          /* el que corta (equipo 1, ataca hacia -x) está en su propia área */
-    n = r2_throwin_bits(b, 4);
-    CHECK_EQ(n, 1); CHECK(bits_in(b, n, 9));
-    put(16, 2000.0f, 0.0f);                                           /* corta en el mediocampo (el rival atacaba): no es "buena defensa en su área" */
+    put(16, 12000.0f, 0.0f);
     n = r2_throwin_bits(b, 4);
     CHECK(!bits_in(b, n, 9));
     /* un toque cualquiera: ninguno */
@@ -904,7 +888,7 @@ static void test_shot35_bits(void) {
     CHECK_EQ(r2_shot35_bits(b, 16) == 0 || !bits_in(b, r2_shot35_bits(b, 16), 153), 1);
 }
 
-/* Raíz 31: si el rival toca el balón antes de que corra el emisor, no se dice el despeje; raíz 57: un centro del registro de toques. */
+/* Raíz 31: la tarea corre a su hora aunque el rival toque antes; raíz 57: un centro del registro de toques. */
 static void test_clearance_rival_and_cross(void) {
     printf("  despeje interceptado por el rival y centro por el registro de toques\n");
     r2_req q;
@@ -914,7 +898,7 @@ static void test_clearance_rival_and_cross(void) {
     ring_push(1, 20, 13, 0, 0, 0, 0); tick(1, 1);
     ring_push(2, 5, 13, 0, 0, 1, 0); tick(1, 1);                     /* despeje del 5 (equipo 0) */
     ring_push(4, 20, 13, 0, 0, 1, 0); tick(1, 1);                    /* el 20, del otro equipo, ya la tiene */
-    CHECK_EQ(wait_root(30, 1, 31, &q), 0);                         /* no se dice nada */
+    CHECK(wait_root(30, 1, 31, &q) > 0);                           /* como el PS2: la tarea corre a su hora */
     setup(); start();
     ring_push(1, 20, 13, 0, 0, 0, 0); tick(1, 1);
     ring_push(2, 5, 13, 0, 0, 1, 0); tick(1, 1);

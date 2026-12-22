@@ -321,17 +321,6 @@ int r2_throwin_bits(int *bits, int max) {
     const int on[4] = { tc_keeper_action(&t0), clear0 && has1 && tc_keeper_action(&t1),
                         clear0 && pass1 && (t1.flags & 1), clear0 && pass1 && !(t1.flags & 1) };
     int n = 0;
-    /* Bit 9 (hoja c9: "La buena presión defensiva dio como resultado este saque", "Buen corte del defensa que despejó concediendo saque"): ningún emisor del PS2
-     * lo enciende en `FUN_003204B0`. HIPÓTESIS (0.17): el último toque es el corte de un defensor (tipo 10, el mismo que busca la raíz 17 para "cortó el pase").
-     * Motivo: en el log de la 0.15, 4 de los 5 saques de banda salieron tras un toque de tipo 10 y ninguno tras portero ni despeje, y el usuario oye en el PS2 el
-     * comentario "más seguido aunque no siempre". */
-    /* 0.24: solo si el que cortó defiende en su propia área (o pegado a ella): el usuario oyó "buena defensa ahí, que rompió el ataque del contrario" cuando el rival, atacando, sacó el balón
-     * por la banda lejos de su área. El PS2 diría eso del equipo que defiende, que es quien corta en su área. */
-    if (t0.type == 10 && n < max) {
-        float px, pz;
-        npos(t0.player, &px, &pz);
-        if (r2_geom_own_box(px, pz) || (px < -8500.0f && fabsf(pz) < 6500.0f)) bits[n++] = 9;
-    }
     for (int b = 0; b < 4 && n < max; b++) if (on[b]) bits[n++] = 10 + b;
     return n;
 }
@@ -389,16 +378,6 @@ static void bits29(r2_req *q, const struct r2task *t, int idle) {
             req_bit(q, 53, (int)mem_r8(A_R2_MATCHSET) < arr[kt ^ 1] && goals_rival == 0 && 2 < arr[kt]);
         }
     }
-    /* Bits 38 a 42 (0x26 a 0x2A, la pareja "¡Espléndida parada del portero!" y "Su disparo con el pie derecho/izquierdo fue bueno pero no lo suficiente"):
-     * según el usuario, que juega en PS2, la frase depende de la pierna con la que pateó el jugador: derecha = el estado del jugador en el golpeo es 0xD (41), izquierda = 0xC (42).
-     * 39 y 40 = 41 o 42; 38 = además un tiro (toque 1 de tipo 3). Desde la 0.22 no se miran ni el pie bueno de la ficha ni el nivel (la 0.20 y la 0.21 los exigían, con lo que la
-     * frase no sonaba nunca: la decompilación los lee de un jugador que no se ha identificado con seguridad). La rama es del 30 % (p30 del nodo c38). */
-    {
-        const int b41 = t->has1 && t1->state == 0xD, b42 = t->has1 && t1->state == 0xC;
-        req_bit(q, 41, b41); req_bit(q, 42, b42);
-        req_bit(q, 39, b41 || b42); req_bit(q, 40, b41 || b42);
-        req_bit(q, 38, t3 && (b41 || b42));
-    }
     req_bit(q, 55, near);
     req_bit(q, 56, t1keeper && !near);
     req_bit(q, 61, (t3 || a) && common);
@@ -439,18 +418,6 @@ static int keeper_catch_starts(void) {
     return 1;
 }
 
-/* El despeje (raíz 31) se juega 4 ticks después del golpeo. Si en ese tiempo un jugador del otro equipo ya ha tocado el balón (el despeje fue interceptado en el acto), la frase
- * "buen despeje", "se alejó el peligro" sonaría al tocar el rival (queja del usuario, 0.27): se descarta. */
-static int rival_touched_since(const struct r2task *t) {
-    const uint32_t want = (uint32_t)(t->group - 1);
-    for (int i = 0; i < R2_RING_N; i++) {
-        if (mem_r32(ent(i) + R2E_SERIAL) == want) return 0;
-        const int p = ring_player(i);
-        if (p != 0xFF && p >= 1 && p <= 22 && pteam(p) != pteam(t->k.player)) return 1;
-    }
-    return 0;
-}
-
 /* Raíz 57 (FUN_00343470, evento 19): un centro, detectado en el registro de toques (golpeo tipo 1 de subtipo 7 u 8). Bits que se calculan: 1 = otro centro del mismo equipo en menos de 7 s,
  * 3 = marca 1 del toque, 5 = subtipo 8, 7 = ni la marca ni a más de 2344 del eje, 14 y 15 = el pie (estado 0xD o 0xC), 17 = el balón a más de 5672 del eje (muy abierto).
  * Sin medir: 4, 8, 10 y 11 (ángulo del golpeo y lado). La posición es la del balón cuando corre el emisor. */
@@ -479,7 +446,6 @@ static int run_tasks(const r2_env *e, r2_req *out, int max) {
          * casi libre (FUN_00333030(24000), el bit 0 o 1 de su primer nodo), el árbol calla. Ya no se espera hasta R2_VOICE_GRACE. */
         if (n < max) {
             r2_req *q = &out[n++];
-            if (t->root == 31 && rival_touched_since(t)) { n--; continue; }      /* el rival tocó el balón antes de que el emisor corriera: no se dice "buen despeje" */
             if (t->root == 29) bits29(q, t, e->voice_idle);
             else if (t->root == 30) bits30(q, t, e->voice_idle);
             else if (t->root == 57) bits57(q, t);

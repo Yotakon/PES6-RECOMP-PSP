@@ -255,12 +255,6 @@ static int r3_say(int root, const int *bits, int nbits) {
     g_events++;
     int said = 0;
     for (int i = 0; i < n; i++) {
-        /* Raíz 47, bit 20 (entrada por detrás): tras \"fue una entrada muy fea por detrás...\" el guion añade, con el 20 %, la respuesta de Iñaki \"Sí, aquí todavía está
-         * en el suelo / Realmente lo derribaron\" (4903 a 4906). Con una falta menor y sin lesión es incorrecta (queja del usuario, que juega en PS2): solo si la víctima está lesionada. */
-        if (root == 47 && out[i].clip >= 4903 && out[i].clip <= 4906 && !r3_victim_hurt()) {
-            if (g_log) plog("[comm] v%u raíz 47: respuesta \"todavía está en el suelo\" omitida (la víctima no está lesionada)", g_vblank);
-            continue;
-        }
         seq_add_d(out[i].clip, k_prio[EV_FOUL], out[i].delay_ms);
         said++;
     }
@@ -405,22 +399,18 @@ static void r35_bits(int save, int cls, int side) {
     if (ok && k.period == 0) R35B(1);
     if (first_min) { R35B(184); if (own == 2) R35B(2); if (own == 3) R35B(12); }
     if (!save && (cls & side) != 0 && ok && k.minute > 23 && own >= 0 && oth >= 0 && own + oth == 1) R35B(15);
-    const int g_own = g_team_goals(team), g_oth = g_team_goals(team ^ 1);
-    if (g_own >= 0 && g_oth >= 0 && g_own - g_oth == -1) { R35B(31); R35B(34); }
     /* La clase del golpeo (r2_shot_style, FUN_00337BE0) abre las ramas por tipo de jugada; sin clase concreta (10) queda el análisis genérico (49). */
     const int style = save ? 10 : r2_shot_style();
     if (style >= 2 && style <= 4) { R35B(76); R35B(118); if (style == 2) R35B(77); if (style == 3) R35B(80); }
     if (style == 6 || style == 7) { R35B(110); R35B(118); if (r2_shot_state() != 0x10) R35B(188); }
     if (style == 9) R35B(118);
     if (style == 5) R35B(143);
-    if (!save && style == 10) R35B(49);
     if (!save) {                                             /* 147 a 159: tiro libre o golpeo largo (r2_shot35_bits) */
         int b2[12];
         const int n2 = r2_shot35_bits(b2, 12);
         for (int i = 0; i < n2; i++) R35B(b2[i]);
     }
     R35B(168);
-    if (save) R35B(186);
 #undef R35B
 }
 static unsigned g_miss_due;                  /* la raíz 34 espera R34_DELAY tras montarse la escena de córner o saque de puerta (0 = nada pendiente) */
@@ -554,9 +544,6 @@ static void ctx_bits(int e, p2_ctx *c) {
             if (nb < 0) p2_ctx_set(c, 1, !W.shot_hold_head);        /* sin toque de tiro en el anillo: el bit 1 por el código del balón */
             for (int i = 0; i < nb; i++) { p2_ctx_set(c, bits[i], 1); if (bits[i] == 18) head = 1; }
             if (head) { p2_ctx_set(c, 1, 1); p2_ctx_set(c, 18, 1); }   /* la rama de cabezazo (c18); un remate de cabeza en palomita no apaga la raíz */
-            /* El grito del nombre es solo para el golpeo con el pie: un remate de cabeza (también en palomita u horizontal) no lleva nombre (usuario, PS2). Sin jugador, la hoja del nombre calla
-             * y el guion sigue con las frases de cabezazo ("Saltó más que todos para llegar a ese balón"). */
-            if (head) g_name_player = -1;
         }
         break;
     case EV_GOAL_KICK:                              /* FUN_00320030, evento 33 */
@@ -571,14 +558,6 @@ static void ctx_bits(int e, p2_ctx *c) {
     case EV_CORNER_KICK: case EV_CORNER_SHORT:      /* raíz 55 (FUN_0031F480): 0 voz libre, 3 padre de las hojas de balón con efecto, alto o bajo */
         p2_ctx_set(c, 0, voice_idle());
         p2_ctx_set(c, 9, W.cv_short);                  /* c9: "Saca en corto" */
-        if (W.cv_valid && !W.cv_short) {
-            p2_ctx_set(c, 3, 1);
-            p2_ctx_set(c, 4, W.cv_curved);             /* c4: "la cuelga con efecto" (medido por la curva del balón) */
-            p2_ctx_set(c, 5, !W.cv_curved);
-            p2_ctx_set(c, 6, !W.cv_curved && W.cv_high);   /* c6: "balón perfecto para cabecear / la lanzó alta" */
-            p2_ctx_set(c, 7, !W.cv_curved && !W.cv_high);  /* c7: "la lanza baja" */
-            p2_ctx_set(c, 11, W.cv_center);            /* c11: "¡lo lanzas al centro!" */
-        }
         break;
     case EV_OFFSIDE:                                /* raíz 36: el bit 0 es la voz libre (FUN_00333030) */
         p2_ctx_set(c, 0, voice_idle());
@@ -770,8 +749,7 @@ static void say_intro(void) {
     if (n >= 1) {
         g_events++;
         g_nseq = 0;
-        seq_add_d(ln[0].clip, 5, ln[0].delay_ms);              /* el PS2 no dice los equipos en la presentación (usuario, 0.31) */
-        for (int i = 1; i < n; i++) seq_add_d(ln[i].clip, 5, ln[i].delay_ms);
+        for (int i = 0; i < n; i++) seq_add_d(ln[i].clip, 5, ln[i].delay_ms);
         seq_pump();
         g_intro_live = 1;
         r1_prematch(&g_r1host, 0);                  /* raíz 5: la charla de antes del saque, tras la presentación */
@@ -943,7 +921,7 @@ static void restart_tick(int p1) {
          * tiro que no entró (raíz 34), no las dos seguidas (queja del usuario con la 0.15: "salió el balón" y otro comentario sobre lo mismo). Se
          * sortea cuál va primero; si calla, se prueba la otra. */
         /* En el PS2 la línea del saque (52, 53) sale al montarse la escena y la del tiro (34) 26 ticks después (FUN_00337480): ese orden y esa espera. */
-        const int first_miss = crand() & 1;
+        const int first_miss = 0;
         const int m = W.restart_miss_ev;
         if (!first_miss) {
             event(W.restart_ev);
@@ -982,14 +960,7 @@ static void r35_tick(int p0, int p1) {
     for (int i = 0; i < g_r35_nbits; i++) p2_ctx_set(&c, g_r35_bits[i], 1);
     /* En la rama del portero (bit 186) las frases "Buen despeje que se va a córner" (4074 y 3445) y "Han concedido córner" (4078 y 3449) solo valen si el balón salió a córner tras
      * la parada; en cualquier otra parada se elige otra de las 7 hojas (el usuario: esa frase es solo para cuando el portero la rechaza y la saca a córner). */
-    int n, tries = 0, bad;
-    do {
-        n = p2_play(35, &c, out, 6);
-        bad = 0;
-        for (int i = 0; i < n && g_r35_save && !g_r35_corner; i++)
-            if (out[i].clip == 4074 || out[i].clip == 3445 || out[i].clip == 4078 || out[i].clip == 3449) bad = 1;
-    } while (bad && ++tries < 8);
-    if (bad) n = 0;
+    const int n = p2_play(35, &c, out, 6);
     if (g_log) {
         char b[160] = "";
         for (int i = 0; i < g_r35_nbits; i++) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%d", i ? "," : "", g_r35_bits[i]);

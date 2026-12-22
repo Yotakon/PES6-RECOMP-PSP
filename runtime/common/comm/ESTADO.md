@@ -56,3 +56,9 @@ El director y las raíces del plugin (0.34) corren una vez por vblank (`game.c`)
 `commentary.ps2`. Probado en escritorio (memoria simulada) y compilado en CI; **sin probar en partido**. Pendiente: retardos en ticks
 contra los 60 del PS2, espera de 2 s de la presentación (viene del plugin), raíces parciales y sin código, y el grito de gol propio
 del juego, que sigue sonando.
+
+## 2026-12-22: solo guion PS2
+
+Hecho: fuera los filtros y ajustes del plugin (nombres, saque de banda, falta, presentación, remate de cabeza, saque antes que tiro fallado, despeje); el grito espera a la fase 0x0C; calla el grito propio de la PSP; retardos a 60 ticks. Apagado por no estar comprobado: forma del córner (bits 3 a 7 y 11), bit 9 del saque de banda, bits 38 a 42 del portero, bits 31, 34, 49 y 186 de la raíz 35.
+
+Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3, 13, 23, 43, 44, 46, 50, 71, 72 y 74 y rehacer las parciales; las condiciones apagadas; los dos huecos de voz del PS2 (hoy hay un canal); probar en el teléfono.
