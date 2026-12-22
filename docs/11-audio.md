@@ -116,7 +116,7 @@ Medido en ventana hasta el minuto ~2 de partido: canal de efectos 111,7 s de son
    SAS del toolkit (envolventes ADSR simplificadas, sin reverb), volúmenes relativos.
 2. Lo pendiente de `docs/10` §4 (fallos visuales, renderer GPU, guardado, Android).
 
-## Comentarios: la versión PSP no comenta el partido (2026-10-14)
+## La versión PSP no tiene voz de partido (2026-10-14)
 
 No es un fallo del port. La versión PSP de PES6 solo tiene voz después de un gol (lo dice la
 reseña de GameSpot de la versión PSP: "the only spoken audio you hear is after a goal"), y la ISO
@@ -129,10 +129,6 @@ lo confirma:
 - En un partido (`PSP_HLE_TRACE=Sas,Atrac,...`, 8@2400) el juego usa un único ATRAC (id 0, bucle
   infinito: ambiente) y `sceSas` solo con muestras de ~0,3 s (0x1000–0x2400 bytes de VAG):
   efectos. Ninguna llamada falla ni falta.
-Un comentario completo exigiría un motor propio en el host: detectar los eventos del partido
-leyendo la memoria del juego y mezclar clips propios (p. ej. sacados de parches de PS2) en un
-canal de audio aparte. Solo lectura de memoria y audio local: no afecta a la sincronía en red.
-
 ## 8. Iteración 36 (2026-10-15): música propia en lugar de una pista
 
 **Qué suena en el menú (medido).** La música sale de `0_sound.afs` y se lee por sectores de

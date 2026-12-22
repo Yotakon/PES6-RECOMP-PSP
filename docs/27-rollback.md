@@ -211,8 +211,6 @@ pilas, los contadores de cuadro y el mezclador. Se re-simulan K = 1, 2, 4, 8, 16
    - meter en la foto el estado de ATRAC y de audio;
    - mejor: dejar el sonido fuera del rebobinado. Sus regiones siguen en la línea de tiempo real, la
      re-simulación sale muda y los efectos (patada, silbato) suenan solo en cuadros confirmados.
-
-   Lo mismo vale para el comentarista (`commentary.c`): solo debe hablar de cuadros confirmados.
 2. **El reloj real y el orden de los hilos.** Dos partidos en ventana a tiempo real salen **idénticos entre sí**
    en 1 201 cuadros, y la ventana con reloj virtual (`PES6_UNLIMITED=1`) sale **idéntica** a la ejecución sin
    ventana. Pero tiempo real frente a reloj virtual **diverge**:
@@ -294,7 +292,7 @@ fijo desde la carga, para llegar al saque con la misma RAM (§8.2). La netlib de
   Para eso, durante la re-simulación:
   - `WaitVblank` no espera;
   - el GE no dibuja (`PES6_GE_NODRAW` ya existe);
-  - el audio y el comentarista callan;
+  - el audio calla;
   - el mando devuelve la entrada guardada;
 - el sonido, fuera del rebobinado (§8.1).
 

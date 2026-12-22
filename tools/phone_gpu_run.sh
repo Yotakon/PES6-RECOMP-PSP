@@ -10,7 +10,7 @@ F=/sdcard/Android/data/$PKG/files
 ADB=~/Library/Android/sdk/platform-tools/adb
 INPUT="400:cross,3@200:cross:10,3@330:cross:10,4@631:cross:4,4@1031:cross:4,4@1431:cross:4,4@1731:right:4,4@1931:down:4,4@2131:cross:4,4@2431:cross:4,4@2631:down:4,4@2781:right:4,4@2931:cross:4,4@3131:right:4,4@3281:cross:4,4@3631:cross:4,4@4031:cross:4,5@300:cross:4,5@700:cross:4,8@411:cross:4,8@711:cross:4"
 T=$(mktemp -d)
-printf 'move=0\nrim_run=1\nhand=0\ngpu=1\ncommentary=1\ncontrols=2\nres=%s\nquality=1\nversion=pech2026\n' "$RES" > "$T/settings.txt"
+printf 'move=0\nrim_run=1\nhand=0\ngpu=1\ncontrols=2\nres=%s\nquality=1\nversion=pech2026\n' "$RES" > "$T/settings.txt"
 {
     echo "PES6_INPUT=$INPUT"
     [ "$GLX" = default ] || echo "PES6_GLX=$GLX"

@@ -32,8 +32,8 @@ int main(int argc, char **argv) {
         static pes6_patch p[PES6_PATCH_MAX];
         const int n = pes6_patch_list(argv[2], p, PES6_PATCH_MAX);
         for (int i = 0; i < n; i++)
-            printf("%-24s %-32s %-20s %-10s %8.1f MB  replaces=%02x voice=%d%s\n", p[i].id, p[i].name, p[i].author,
-                   p[i].version, (double)p[i].bytes / 1048576.0, p[i].replaces, p[i].voice, p[i].has_json ? "" : " (version.txt)");
+            printf("%-24s %-32s %-20s %-10s %8.1f MB  replaces=%02x%s\n", p[i].id, p[i].name, p[i].author,
+                   p[i].version, (double)p[i].bytes / 1048576.0, p[i].replaces, p[i].has_json ? "" : " (version.txt)");
         return 0;
     }
     if (!strcmp(cmd, "delete") && argc == 4) return pes6_patch_delete(argv[2], argv[3]) == 0 ? 0 : 1;

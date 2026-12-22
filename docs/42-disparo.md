@@ -76,8 +76,7 @@ huecos de 100, 200 y 300 ms a las dos velocidades y con 450 ms a ninguna (como a
 velocidad del balón (mediana ±2 %), × y △ (su contador `+0x221` se compara con `clock_unit >> 2`),
 los gestos del stick (ventanas con `DAT_08a2fee4`, de la tabla escalada) y la duración de casi
 todos los estados de juego (0x02, 0x05, 0x0E, 0x0F, 0x13, 0x19, 0x1B, 0x43: ±10 %). Los estados de
-un solo paso (0x00, 0x01) duran un paso a cada velocidad. Del lado del port ya estaban: comentarista
-(`pes6_step_30`), red (`net_ease_task`) y cámara.
+un solo paso (0x00, 0x01) duran un paso a cada velocidad. Del lado del port ya estaban: red (`net_ease_task`) y cámara.
 
 **Lo que quedaba sin aclarar** se investigó en §5.
 

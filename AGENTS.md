@@ -6,8 +6,6 @@
 
 ---
 
-> **22/12:** el comentarista antiguo (banco PS2, `commentary.c`, `tools/commentary/`, fila e importación en Parches) se quitó. Lo que sigue en este archivo y en `docs/24`, `38`, `39` y `40` sobre él es histórico.
-
 ## Reglas de trabajo — PES6-RECOMP-PSP
 
 ### Objetivo
@@ -165,12 +163,9 @@ esperar en primer plano (bucle de hasta 10 min).
 **Noche del 20 al 21/10 (`docs/29` §5d, `docs/19` §6) — RETOMAR AQUÍ:**
 - **Voz de gol:** quitada en todos los idiomas: bancos SAS de `0_text.afs` 8941–8949 en silencio
   (`tools/goal_voice_off.py` → `mods/pech2026/afs/`). `afs_mods.c` lee ahora el directorio entero.
-- **Comentarios:** «¡Le pegó!» solo si el balón va a puerta (`kick_is_shot`); catálogo con los gritos
-  de gol de Palma; banco de 188 MB.
 - **Música:** rotación de las canciones del usuario en toda música de menú (`atrac.c`).
 - **Menú y controles:**
-  - menú inicial nuevo al estilo PS2: Controles, Mano, Resolución y Calidad; comentarios siempre
-    activados;
+  - menú inicial nuevo al estilo PS2: Controles, Mano, Resolución y Calidad;
   - esquemas táctiles Clásico, Cruceta, Pro (por defecto: sprint por zona con vibración, botones
     grandes, deslizar ↑ +L y ↓ +R en □ y △) y Pro atajos;
   - los controles táctiles se ocultan con un mando (`Device.java`).
@@ -184,8 +179,7 @@ cortes; las caídas del Redmi eran su GPU (Adreno 610) a ×3, así que «Auto» 
 según `GL_RENDERER` (×1 en el Redmi, ×3 en el Moto). APK no depurable (`profileable`). La ventana
 usa la zona del notch. Público del partido: `SetSimpleADSR` decodificado como el SPU (antes,
 envolvente fija), «suena a barra real» según el usuario. El menú del equipo (tras elegir uniforme)
-también toca las canciones del usuario. Comentarista: tras un gol, el marcador antes que un nombre
-tardío.
+también toca las canciones del usuario.
 
 **Números rotos en el cartel de la repetición (28–29/10, `docs/13` último apartado):** cada dígito
 suelto va en una textura swizzled de 16×16 a 4 bits; el decodificador daba 0 bloques por fila a una
@@ -234,7 +228,7 @@ sin barras de Android (`Device.immersive`). Regresión PASS; falta probarlo en e
 
 **Interruptor «Liga chilena» (30/10, `docs/29` §5e):** el menú previo ofrece Sí (el parche) / No (el
 PES6 original, guardado aparte, con su música y su fondo de menú: `mods/music` y `mods/common` solo
-con el parche, y sin comentarista, como la PSP; `PES6_COMMENTARY=` lo fuerza en escritorio). Regresión PASS.
+con el parche). Regresión PASS.
 
 **Flow y pantalla Controles (1/11, `docs/36`, `docs/37`, `docs/19` §9) — RETOMAR AQUÍ:** catálogo de
 89 acciones desde la Command List del juego. Esquema táctil **Flow** (`CTRL_FLOW`, `runtime/common/flow.c`):
@@ -244,16 +238,13 @@ El menú previo tiene pantalla **Controles** con esquema visual, texto deslizabl
 Instalada en el Redmi la 1.2.2 de prueba, sin publicar. Faltan en pantalla: córner, falta, barrera,
 banda, penal y portero.
 
-**60 Hz nativos y catálogo del comentarista (1–2/11, `docs/18` §5b, `docs/24` último apartado, `docs/15` §14) — RETOMAR AQUÍ:**
+**60 Hz nativos (1–2/11, `docs/18` §5b, `docs/15` §14) — RETOMAR AQUÍ:**
 - **60 Hz:** el paso no es fijo; `docs/18` §5 estaba equivocado. `PES6_SIM60=1` (`env.txt` en Android) corre
   el partido a 60 Hz reales. Jugado por el usuario en el Mac y en el Redmi a ×3 (mediana 59,5 fps) sin notar
   nada raro. Plan: `~/.claude/plans/sleepy-gliding-starfish.md`. Red a 60 Hz en el Mac: partido completo y con
   WiFi simulado, bien. **Falta:** opción en el menú (T8), mezcla 30/60 en red, dos teléfonos, repeticiones y
   HUD medidos, estados `0x18`/`0xFD`/`0x07`, picos de 50–120 ms.
 - **Cámara:** el alejamiento depende de la altura del ojo, ya no de fase y saque (`docs/25` §2b).
-- **Catálogo:** solo ~17 % de los clips coincidía con el audio de PECH. Rehecho con `blocks_pech.txt` sobre
-  `build/comm_pech/phrases.tsv`. Nuevos `shot_near`, `shot_chance`, `shot_wild`. El banco completo de PECH ya no
-  está en el Mac. `half_time` y `full_time` siguen sin dispararse. **Falta oírlo el usuario.**
 - **2/11 (commits `92934bf`, `3bada2e`, `9a3a590`):** red con el parche verificada a 30 y a 60 Hz
   (`NET_ARGS` en `net_pair.sh`). Crash con Pantalla «Completa» + 60 Hz: `pro_buttons` corría también en el hilo
   GE y leía un dedo sin `flow`; ahora solo el hilo del juego, que publica `g_pro_lit` (`docs/32` §11b). Tareas
@@ -261,8 +252,7 @@ banda, penal y portero.
   (`docs/37` §10; `PES6_FLOW_LOG`, `PES6_FLOW_SIDE`).
 - **2/11 noche (sin commit):** fila **Partido 30/60 fps** en el menú previo (`settings.rate`, `pes6_match_rate_60`
   en `rules.c`; `PES6_SIM60` sigue forzándolo). En red, a 60 Hz el protocolo es `P6N6`: una consola a 30 no ve a una
-  a 60. Comentarista: calla y congela sus tiempos en la pausa (`PES6_PAUSED`) y al salir del partido; sin «arranca
-  el segundo tiempo» en la prórroga; elogio de pase como mucho una vez por minuto y fuera de `through_pass`.
+  a 60.
   Táctil: con el arquero con el balón en las manos el stick no pulsa R (lo dejaba a sus pies). Interruptor
   «Correr al borde» en la pantalla Controles (`edge_run`); apagado, R corre y Flow tiene botón Dash (`docs/19` §9b).
   Red a 60 Hz entre dos teléfonos: llega la mitad de los datagramas y el partido va lento si el otro no
@@ -340,8 +330,7 @@ banda, penal y portero.
   2. Elige `com.pes6port.iso` (la fix9) o, si no está, `com.pes6port`.
   3. **Antes de abrir la app** se trae el `pes6.log` de la sesión anterior y lo analiza (`antes_pes6.log`,
      `antes_informe.txt`). Si la app estaba abierta, la cierra después de traer el log.
-  4. Guarda el `env.txt` del teléfono (`env.txt.orig`) y le añade `PES6_SLOW_LOG=1`, `PES6_COMMENTARY_LOG=1` (goles,
-     pitidos, saque: el contexto) y `PES6_FACE_LOG=1` (cada cara leída).
+  4. Guarda el `env.txt` del teléfono (`env.txt.orig`) y le añade `PES6_SLOW_LOG=1` y `PES6_FACE_LOG=1` (cada cara leída).
   5. Le dice al usuario qué hacer: abrir la app y jugar un partido a 60 fps / ×2 / Normal.
   6. Vigila cada 15 s los fps del log y la temperatura (`dumpsys thermalservice` → `thermal.tsv`). Termina con Enter,
      Ctrl-C o al cerrarse la app.
@@ -383,12 +372,12 @@ banda, penal y portero.
   Si con el techo bajado coincide el bajón, es calor. Si no hay bajón sin `PES6_SPIN`, el spin era la causa: quitarlo de
   su `env.txt` para jugar contra la CPU.
 - **Segundo partido (4/11, 22:31, `build/phone_dip/20261104-2232-spin/`):** jugado sin el script, así que con
-  `PES6_SPIN=1` y sin muestreo de frecuencia ni comentarista. ×3, 60 Hz, ~6:50 reales. **Sin bajón jugando:** la peor
+  `PES6_SPIN=1` y sin muestreo de frecuencia. ×3, 60 Hz, ~6:50 reales. **Sin bajón jugando:** la peor
   ventana en juego da 59,3 fps, y lo demás es el arranque, el descanso y el final. El GE llegó al 45 % con el peor cuadro
   en 17 ms, así que el 42 % del bajón anterior no basta para explicarlo. Lo distinto de aquel momento eran los 20 ms de
   «sistema» (el hilo sin correr). El spin no causa el bajón por sí solo: aparece a veces y es probable que venga del
   sistema (calor de HyperOS u otra tarea). Sigue faltando el muestreo de frecuencia en un partido con bajón.
-  `dip_report.py`: sin `PES6_COMMENTARY_LOG` ya no marca todo como «antes del saque», y un tiempo negativo impreso sin
+  `dip_report.py`: un tiempo negativo impreso sin
   signo (`present blocked 18446744073709.5`, `main.c`) cuenta como 0.
 
 **6/11 — ¿online por internet? (`docs/15` §16, sin commit) — RETOMAR AQUÍ:** el usuario preguntó cuánto cuesta un
@@ -429,81 +418,29 @@ la latencia; si no, más 2–3 meses de *rollback* (`docs/27`).
   - Los `env.txt` siguen con `PES6_NET_PEERS`. Los originales están en `build/net_tailscale/`: devolverlos al terminar.
 
 **6/11 — antes de la versión final (pedidos del usuario):** (1) menú previo en el idioma del teléfono: **hecho, sin
-commit** (`docs/19` §10, `lang.h`; inglés salvo teléfono en español). (2) comentarios del PES6 de PS2 en inglés:
-**hechos, sin commit** (`docs/24`, último apartado). Solo el original habla en inglés, con Brackley y Brooking; el
-parche sigue con Palma (decisión del usuario). Banco en `mods/commentary_en/`. APK de prueba `PES6-1.2.2-en1.apk`
-(`d553e8d07c007076`, sin instalar). Falta decidir cómo lo recibe la APK pública: `release` lo deja fuera salvo
-`COMMENTARY_EN=1`. Las pruebas de red pendientes siguen en `docs/15` §17c. Beta publicada: GitHub Release `v1.2.2-beta` (fix12).
+commit** (`docs/19` §10, `lang.h`; inglés salvo teléfono en español). Las pruebas de red pendientes siguen en `docs/15` §17c. Beta publicada: GitHub Release `v1.2.2-beta` (fix12).
 
 **7/11 — PES6 plus con parches (`docs/38`, sin commit) — RETOMAR AQUÍ:** decisión del usuario: la base deja de ser
 «solo el parche chileno»; es un PES6 «plus» con un sistema de parches para que cada uno arme los suyos. **Nada de
 Konami en el APK ni en el repo:** el importador solo mueve lo que el usuario ya tiene.
 - **Formato:** `mods/<id>/mod.json` (`format`, `id`, `name`, `author`, `version`, `description`, `base` = ULES00476,
-  `replaces`, `commentary` own/base/none) sobre el layout de siempre; reglas de validación en `docs/38` §2.2.
+  `replaces`) sobre el layout de siempre; reglas de validación en `docs/38` §2.2.
   `version.txt` sigue valiendo.
-- **Código:** `runtime/common/patch.c|h` (lista, importador de zip con o sin `mod.json` y de `.afs`, banco de
-  comentarios del usuario), pantalla **Parches** en el menú previo (`launcher.c`, botón a la izquierda de Jugar: lista
-  con autor, versión, tamaño y activo; Importar; Borrar con doble pulsación; fila Comentarista con Elegir/Quitar),
+- **Código:** `runtime/common/patch.c|h` (lista, importador de zip con o sin `mod.json` y de `.afs`), pantalla **Parches** en el menú previo (`launcher.c`, botón a la izquierda de Jugar: lista
+  con autor, versión, tamaño y activo; Importar; Borrar con doble pulsación),
   Android con el selector de `IsoPicker` y el import en un hilo; `PES6_PRODUCT_VERSION` vacío por defecto (sin
   interruptor «Liga chilena»). `runtime/desktop/build/pes6patch` = el mismo importador en el Mac.
-- **Comentarista:** el original habla con el banco del usuario (`<files>/audio`, importado en Parches; huella del
-  `e_sound.afs` PAL) y el catálogo del APK (`mods/catalogues/`). **Ningún APK lleva ya un banco de PS2**
-  (`android_build.sh` lo impide); `pech2026` sigue con Palma. `PATCHES=` elige los parches preinstalados
-  (por defecto `pech2026`).
+- `PATCHES=` elige los parches preinstalados (por defecto `pech2026`).
 - **Problemas de fondo (`docs/38` §0):** las `.afs` de PC/PS2 (cabecera `AFS\0`) no sirven en la PSP y se rechazan;
   de un parche de PC solo valen las piezas con conversor (option file, escudos, caras; hoy en Python). Kitserver no se
   puede importar sin un gancho de equipaciones por equipo (los hashes dependen del option file). No se agrandan
   miembros de `.afs`. Guardados cifrados de PSP: rechazados. PECH 2026 dentro del APK: lo decide el usuario.
-- **Verificado:** `tools/patch_test.sh` 30/30; en el juego, una `.afs` importada se aplica y el original habla con el
-  banco importado; regresión PASS 9/9; Android compila (`-fsyntax-only`), **sin APK ni prueba en el teléfono**.
-- En el Mac quedó `build/audio` → `build/patchtest/audio` (el banco importado en la prueba) y `mods/catalogues/`.
+- **Verificado:** `tools/patch_test.sh` 30/30; en el juego, una `.afs` importada se aplica; regresión PASS 9/9; Android compila (`-fsyntax-only`), **sin APK ni prueba en el teléfono**.
 - **Option file de PC en la app (7/11, `docs/38` §8, `runtime/common/pcof.c`):** el importador convierte
   `KONAMI-WIN32PES6OPT` (suelto, en un zip a lo bruto o en `save/` de un zip con `mod.json`) sobre el guardado del
   Original del jugador. Sus sumas de control se validan. La salida es idéntica byte a byte a `tools/pcof_to_psp.py`
   (`tools/patch_test.sh` 45/45, con un option file armado por `pes6_pcof.py`: no hay uno real en el Mac). Al actualizar
   un parche se conserva el historial de plantillas.
-
-**7/11 — auditoría del comentarista (`docs/39`, sin commit):**
-- 783 de 1 527 clips de eventos dudosos, casi todos por situación (lado del tiro, «otro», atajada o despeje), no
-  por la transcripción;
-- `tackle` son intercepciones; `setpiece_wait` y `cross` mezclan córner y tiro libre;
-- la **causa 1 es el fin de periodo**, y `half_time` / `full_time` nunca se disparan;
-- en el Original suena aún el grito de gol de la PSP;
-- arreglos por impacto en §4.
-
-Herramienta: `tools/commentary/audit_catalogue.py`.
-
-**Arreglos hechos el 7/11 (`docs/39` §6, sin commit):**
-- el silbato de fin de periodo (causa 1) dice `half_time` / `full_time`, y la frase sigue sonando sobre la pantalla;
-- `interception` aparte de `tackle`, que ahora tiene frases de entrada;
-- `freekick_wait` / `corner_wait`;
-- `corner_kick` / `corner_short`: el saque de córner ya no es un `cross`;
-- el grito de gol de la PSP se silencia en tiempo de ejecución cuando habla nuestro comentarista
-  (`pes6_afs_goal_voice_off`; `PES6_GOAL_SHOUT=1` lo deja).
-
-Verificado en escritorio con un partido entero del bot (que ahora pasa repeticiones y el descanso). Falta el teléfono.
-
-**7/11 noche — primer partido en el teléfono (`docs/39` §6.6, sin commit tras `2750966`):**
-- `save_corner`: «la mandó al córner» solo en un córner que dio el arquero; el clip 5060 queda fuera.
-- El generador aleatorio del comentarista ahora se siembra; antes, cada vez que se abría la app sonaban las mismas
-  frases en el mismo orden.
-- Se elige entre los clips menos dichos en el partido: ninguno se repite en un tiempo.
-- `PES6_GE_NODRAW=1` (no dibuja): un tiempo del bot en segundos, con el mismo partido que dibujando. Así se jugaron
-  12 primeros tiempos en paralelo, con distintas semillas de `PES6_BOT`.
-- APK `PES6-1.2.2-plus3.apk` (iso, release), sin instalar. La `plus1` está instalada en el Redmi.
-- El banco del usuario se copió en el teléfono a `<files>/audio`.
-- **Parche chileno y cualquier idioma (`docs/39` §6.7, `docs/40`):**
-  - el generador del comentarista es propio (splitmix64);
-  - un relleno no se repite antes de 4 minutos;
-  - PECH tiene `interception` / `tackle` / `corner_kick`;
-  - **cualquier banco PS2 de 13 127 clips se importa:** se alinea con el inglés por las duraciones relativas de su
-    directorio (`align_bank.py`, `patch.c`; equipos y nombres fijos) y su catálogo sale del inglés. **Probado con los
-    6 bancos PAL reales de `PS2DAT/`** (inglés, español, francés, alemán, italiano y polaco; `p_sound` es polaco): un
-    primer tiempo por idioma, cada frase transcrita, y cuadra con su evento (`docs/40` §2);
-  - el catálogo español se rehízo fusionando el inglés alineado con el hecho desde su transcripción;
-  - el APK lleva `mods/catalogues/e_sound.lengths` (tamaños, no audio): **el usuario tiene que decidir si vale**;
-  - el español se reconoce por huella; `PS2DAT/` está en `.gitignore`;
-  - APK nueva (`plus5`) sin instalar; patch_test 43 de 43; regresión PASS.
 
 **8/11 — online por internet con servidor de salas (`docs/41`, sin commit) — RETOMAR AQUÍ:** pedido del usuario: servidor
 para las salas y partidos P2P, cambio de anfitrión en el segundo tiempo; el usuario pagará el servidor (barato, da igual dónde).
@@ -579,7 +516,7 @@ en el Redmi. Regla: todo estado del anfitrión que el partido lea tiene que ir e
 **15/11 noche — siguiente sesión: dos teléfonos por el servidor, el Redmi por WiFi y el moto por 4G — RETOMAR AQUÍ:**
 - El Redmi Note 13 (`f75f9fb3`) tiene la `PES6-1.3.0-rb3.apk` (código de `b872267`, servidor `pes6chileandroid.duckdns.org:27700`,
   protocolo `P6N7`). La sonda solo actúa con `PES6_RB` en `env.txt`, y no está, así que juega normal. Su `env.txt`:
-  `PES6_NET_LOG PES6_FPS_LOG PES6_SLOW_LOG PES6_NET_TIMING PES6_SPIN=1 PES6_WIFI_DIRECT=off PES6_NET_PEER_TIMING=0 PES6_COMMENTARY_LOG=1`.
+  `PES6_NET_LOG PES6_FPS_LOG PES6_SLOW_LOG PES6_NET_TIMING PES6_SPIN=1 PES6_WIFI_DIRECT=off PES6_NET_PEER_TIMING=0`.
 - **El moto necesita una APK con `P6N7`** (la rb3 o una 1.3.0 nueva); con la fix9 o la beta 1.3.0 publicada no ve al Redmi.
   Misma firma: `adb install -r` sin desinstalar. El servidor no tiene desplegado `rate=` (§10/11): la velocidad se negocia igual
   entre las consolas.
@@ -703,7 +640,7 @@ rendimiento, vídeo de la intro**),
 `jalr` que dejaba viva la pantalla de formación),
 `13-gpu-renderer.md` (iteración 18: rasterizado por GPU),
 `14-android.md` (**iteración 19: APK, primer arranque en un teléfono real**),
-`15-multiplayer-plan.md` (multijugador WiFi), `16-liga-chilena.md` (liga chilena, primer intento: iteraciones 32–33), `17-versiones.md` (menú de versión, mods y guardados por versión), `18-rendimiento.md` (optimización del código generado), `19-menu-ajustes.md` (menú previo, ajustes, mandos), `20-mantenimiento.md` (regresión, direcciones, nombres, toolkit), `21-partido-estructuras.md` (jugadores, tablas y globales del partido, vistos en RAM), `22-arquitectura.md` (**mapa del juego**: arranque, escenas, overlays, partido), `23-liga-datos.md` (bloque de datos de Liga/ML, punto de partida), `24-comentarios.md` (**comentarista**: banco de voz de PS2, motor), `25-manipulacion.md` (**dónde tocar para cambiar el juego**: parámetros, reglas, mapa Y→Z), `26-capas.md` (**las capas del port** y qué se puede tocar), `27-rollback.md` (netcode por entradas: investigación), `28-parches-pech.md` (parches PECH a versiones), `29-pes6chile27.md` (**el producto**: solo el parche, nombre, APK), `30-aspecto-jugadores.md` (pelo, piel y barba de los jugadores), `31-pantalla-ancha.md` (el partido a lo ancho del teléfono), `33-plantillas.md` (plantillas al día desde Wikipedia), `34-progreso-plantillas-28-10.md` (progreso de la sesión del 28/10: Primera B, Argentina y estado de las plantillas), `35-apk-iso.md` (APK que pide la ISO en el menú y descifra el EBOOT), `36-controles.md` (**catálogo de controles** desde la Command List del juego: 89 acciones clasificadas y borrador de esquema nuevo), `37-esquema-flow.md` (esquema táctil Flow, implementado; §8: mediciones y pendientes), `38-parches.md` (**parches**: `mod.json`, importador, pantalla Parches, comentarista del usuario), `39-auditoria-comentarista.md` (**auditoría del comentarista inglés**: catálogo clip por clip, motor, comparación con PC y arreglos), `40-comentarios-idiomas.md` (**bancos de PS2 en cualquier idioma**: alineados por los tamaños de sus clips), `41-online.md` (**online por internet**: servidor de salas, P2P, cambio de anfitrión), `43-puente-claude-dsh.md` (**puente Claude Code ⇄ DSH**: plugin `tools/claude-bridge/`, herramientas `claude_*` y MCP `dsh_*`, jerarquía Claude lead). Pantalla Controles del menú previo: `docs/19` §9.
+`15-multiplayer-plan.md` (multijugador WiFi), `16-liga-chilena.md` (liga chilena, primer intento: iteraciones 32–33), `17-versiones.md` (menú de versión, mods y guardados por versión), `18-rendimiento.md` (optimización del código generado), `19-menu-ajustes.md` (menú previo, ajustes, mandos), `20-mantenimiento.md` (regresión, direcciones, nombres, toolkit), `21-partido-estructuras.md` (jugadores, tablas y globales del partido, vistos en RAM), `22-arquitectura.md` (**mapa del juego**: arranque, escenas, overlays, partido), `23-liga-datos.md` (bloque de datos de Liga/ML, punto de partida), `25-manipulacion.md` (**dónde tocar para cambiar el juego**: parámetros, reglas, mapa Y→Z), `26-capas.md` (**las capas del port** y qué se puede tocar), `27-rollback.md` (netcode por entradas: investigación), `28-parches-pech.md` (parches PECH a versiones), `29-pes6chile27.md` (**el producto**: solo el parche, nombre, APK), `30-aspecto-jugadores.md` (pelo, piel y barba de los jugadores), `31-pantalla-ancha.md` (el partido a lo ancho del teléfono), `33-plantillas.md` (plantillas al día desde Wikipedia), `34-progreso-plantillas-28-10.md` (progreso de la sesión del 28/10: Primera B, Argentina y estado de las plantillas), `35-apk-iso.md` (APK que pide la ISO en el menú y descifra el EBOOT), `36-controles.md` (**catálogo de controles** desde la Command List del juego: 89 acciones clasificadas y borrador de esquema nuevo), `37-esquema-flow.md` (esquema táctil Flow, implementado; §8: mediciones y pendientes), `38-parches.md` (**parches**: `mod.json`, importador, pantalla Parches), `41-online.md` (**online por internet**: servidor de salas, P2P, cambio de anfitrión), `43-puente-claude-dsh.md` (**puente Claude Code ⇄ DSH**: plugin `tools/claude-bridge/`, herramientas `claude_*` y MCP `dsh_*`, jerarquía Claude lead). Pantalla Controles del menú previo: `docs/19` §9.
 
 **Mantenimiento (iteración 38, `docs/20-mantenimiento.md`):** `tools/regress.sh` = batería de
 regresión (capturas deterministas por MD5 contra `tools/regress/expected.txt`; pasarla tras tocar
@@ -744,18 +681,6 @@ el usuario pidió «decompilar el juego por completo» y trabajar de forma conti
   nombres con significado en game.ovl (motores grandes `0x08E14660`, `0x08F12D90`), textos de
   menú por banco de recursos (`res_get_data`), funciones truncadas por Ghidra.
 
-**Comentarista (iteración 41, 2026-10-17, `docs/24`):** objetivo del usuario: «el
-original en español al 100%». Banco `s_sound.afs` original de PS2 (Juan Carlos Rivero e Iñaki Cano,
-`~/Downloads/s_sound-2.afs`, enlazado en `build/commentary/s_sound.afs` con `s_sound.txt`). Todo
-transcrito con whisper (`build/comm_orig/`), catálogo de 3 188 entradas: bienvenida, equipos
-(«Borgoña… contra Aquitania», `0x08A2F3C8`), gritos de gol + nombre «¡X!», marcador con frase según
-quién gana, saque de puerta/córner (`0x08A2FEFF` 2/3), variantes de nombre (373 de 391). APK:
-`mods/commentary/` (banco recortado, 218 MB) con `tools/android_build.sh mods`; **probado en el
-teléfono (2026-10-17, partido en red contra el Mac): funciona** (bienvenida, equipos, jugadas, gol
-con marcador; `docs/15` §12). Falta: descanso y final, penaltis y tarjetas (frases listas, falta la
-señal). Pendiente en red: comprobar en el teléfono el pitido de una falta pitada de verdad (el
-del saque inicial sí suena; en el Mac las dos instancias piden los mismos pitidos).
-
 **Rendimiento, nivel 2 (2026-10-17, `docs/18` §7):** `LOADCLUT` solo marca la paleta como
 cambiada si cambian los bytes (CPU del hilo del juego −2,2 %, cuadro idéntico); `GE_STAGE` +
 `-DPES6_GE_PROFILE` y `tools/perf_profile.sh` para perfilar por etapas. Siguientes palancas,
@@ -770,14 +695,14 @@ probada en el teléfono. En WIRELESS el juego rechaza nombres cortos («MAC» no
   referencia) sin significado: 460 → **0**. libgu por comandos GE, stubs de firmware por NID
   (`imports.txt`), cámara, render, UI 2D, sonido, HUD, reloj del partido, predicados de saque.
 - **B, tipos** (`docs/20` §8): `runtime/common/pes6_types.h` (structs con offsets comprobados) →
-  `pes6_game.h` (accesores; `commentary.c` sin lecturas crudas, log idéntico), Ghidra
+  `pes6_game.h` (accesores), Ghidra
   (`ApplyTypes.py`: 52 824 accesos con nombre de campo en game.ovl) y el emisor
   (`ALLEGREX_DATA_NAMES`: `[charas[3].state]` en 14 720 loads/stores). Globales: `tools/names/data.txt`.
 - **C, maniobrar** (`docs/25`): parámetros en `runtime/common/pes6_tuning.h`
   (`run_acceleration`, `run_deceleration`, `ball_gravity`, `clock_ticks_per_second`; el emisor los
   cablea con `ALLEGREX_TUNABLES`, valores en `tuning.txt`/`PES6_TUNE`) y funciones sustituibles en
   `pes6_hooks.h` + `rules.c` (`ALLEGREX_HOOKS`; reglas `no_offside`, `no_fouls` con
-  `rules.txt`/`PES6_RULES`). Pruebas: `tools/tuning_demo.sh`, `tools/rule_demo.sh`.
+  `rules.txt`/`PES6_RULES`). Pruebas: `tools/tuning_demo.sh`.
 - **D, capas** (`docs/26`, `runtime/README.md`): `tools/check_layers.sh` comprueba las fronteras.
 - **E, rendimiento**: `docs/18` §6 (memoria directa) y §7 (coste del GE por etapas: la paleta
   recalculada en cada carga era el coste; la caché de listas tiene un techo de 3,6 % y no se hizo).
@@ -802,8 +727,7 @@ Escudos: bancos `.flg` del disco sustituidos (`mods/<id>/afs/`, `afs_mods.c`, `t
 `tools/pech_crests.py`). Colores de equipación: `tools/pech_look.py`. Equipaciones HD:
 `tools/pech_kits.py` sobre `tools/kit_dumps.sh` (partidos por parejas con 0, 1 y 3 pulsaciones en
 Strip Selection; `docs/28` §3.4): **722 texturas: 1.ª y 2.ª de campo de las 121 plazas con
-imágenes en PECH y porteros de 113**. Comentarios: banco de Palma de PECH con su catálogo en
-`mods/pech2026/commentary/`. **Caras** (`docs/28` §5): 4 020 de PECH (`tools/pech_faces.py`) sobre la
+imágenes en PECH y porteros de 113**. **Caras** (`docs/28` §5): 4 020 de PECH (`tools/pech_faces.py`) sobre la
 textura de cara 32×64 que la PSP construye por jugador; `runtime/common/faces.c` sabe qué jugador se
 dibuja por el gancho `model_render` (`pes6_hooks.h`) y el GE la cambia (`pes6_ge_set_tex_swap`).
 La APK `mods`/`bundle` lleva la versión entera (1,7 GB con `bundle`); **falta probarla en el

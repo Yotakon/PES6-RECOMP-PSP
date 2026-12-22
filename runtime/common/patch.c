@@ -224,8 +224,7 @@ int pes6_patch_parse(const char *json, pes6_patch *pt, char *msg, int cap) {
     memset(pt, 0, sizeof *pt);
     pt->has_json = 1;
     jp p = { json, 0 };
-    int format = -1, have_base = 0, have_replaces = 0, voice_set = 0;
-    char voice[16] = "";
+    int format = -1, have_base = 0, have_replaces = 0;
     jws(&p);
     if (*p.s != '{') { snprintf(msg, (size_t)cap, "%s", L("mod.json: not a JSON object.", "mod.json: no es un objeto JSON.")); return -1; }
     p.s++;
@@ -248,7 +247,6 @@ int pes6_patch_parse(const char *json, pes6_patch *pt, char *msg, int cap) {
         else if (!strcmp(key, "version")) jstr(&p, pt->version, sizeof pt->version);
         else if (!strcmp(key, "description")) jstr(&p, pt->desc, sizeof pt->desc);
         else if (!strcmp(key, "base")) { jstr(&p, pt->base, sizeof pt->base); have_base = 1; }
-        else if (!strcmp(key, "commentary")) { jstr(&p, voice, sizeof voice); voice_set = 1; }
         else if (!strcmp(key, "replaces")) {
             have_replaces = 1;
             if (*p.s != '[') { p.bad = 1; break; }
@@ -288,19 +286,6 @@ int pes6_patch_parse(const char *json, pes6_patch *pt, char *msg, int cap) {
                                                          "mod.json: es para otro juego (base debe ser ULES00476).");
     else if (!have_replaces) why = L("mod.json: \"replaces\" is missing.", "mod.json: falta \"replaces\".");
     if (why) { snprintf(msg, (size_t)cap, why, format); return -1; }
-    pt->voice = (pt->replaces & PATCH_COMMENTARY) ? PATCH_VOICE_OWN : PATCH_VOICE_NONE;
-    if (voice_set) {
-        if (!strcmp(voice, "own")) pt->voice = PATCH_VOICE_OWN;
-        else if (!strcmp(voice, "base")) pt->voice = PATCH_VOICE_BASE;
-        else if (!strcmp(voice, "none")) pt->voice = PATCH_VOICE_NONE;
-        else { snprintf(msg, (size_t)cap, "%s", L("mod.json: \"commentary\" must be own, base or none.",
-                                                  "mod.json: \"commentary\" debe ser own, base o none.")); return -1; }
-        if (pt->voice == PATCH_VOICE_OWN && !(pt->replaces & PATCH_COMMENTARY)) {
-            snprintf(msg, (size_t)cap, "%s", L("mod.json: \"commentary\": own needs commentary in \"replaces\".",
-                                               "mod.json: \"commentary\": own necesita commentary en \"replaces\"."));
-            return -1;
-        }
-    }
     return 0;
 }
 
@@ -331,8 +316,7 @@ static int write_json(const char *path, const pes6_patch *p) {
     int first = 1;
     for (int i = 0; i < NREPLACES; i++)
         if (p->replaces & REPLACES[i].bit) { fprintf(f, "%s\"%s\"", first ? "" : ", ", REPLACES[i].name); first = 0; }
-    fprintf(f, "],\n  \"commentary\": \"%s\"\n}\n",
-            p->voice == PATCH_VOICE_OWN ? "own" : p->voice == PATCH_VOICE_BASE ? "base" : "none");
+    fputs("]\n}\n", f);
     return fclose(f) == 0 ? 0 : -1;
 }
 
@@ -367,7 +351,6 @@ int pes6_patch_read(const char *mods, const char *id, pes6_patch *p) {
         snprintf(path, sizeof path, "%s/%s/%s", mods, id, REPLACES[i].name);
         if (is_dir(path)) p->replaces |= REPLACES[i].bit;
     }
-    p->voice = (p->replaces & PATCH_COMMENTARY) ? PATCH_VOICE_OWN : PATCH_VOICE_NONE;
     return 0;
 }
 
@@ -822,17 +805,8 @@ static int check_flat(pes6_patch_job *job, const char *dir, const char *what) {
             const long id = strtol(n, &end, 10);
             ok = is_file(p) && end != n && !strcmp(end, ".png") && id >= 0 && id <= PES6_LOGOS_MAX_ID &&
                  check_logo_png(p);
-        } else {                                   /* commentary */
-            ok = is_file(p) && (ends_with(n, ".afs") || ends_with(n, ".txt"));
-            if (ok && ends_with(n, ".afs")) {
-                const int fd = open(p, O_RDONLY);
-                uint8_t h[4] = { 0 };
-                ok = fd >= 0 && rd(fd, 0, h, 4) == 0 && !memcmp(h, "AFS\0", 4);
-                if (fd >= 0) close(fd);
-                char txt[1300];
-                snprintf(txt, sizeof txt, "%.*s.txt", (int)(strlen(p) - 4), p);
-                if (ok && strcmp(n, "names.afs") && !is_file(txt)) ok = 0;
-            }
+        } else {                                   /* "commentary", of older patches: not read */
+            ok = is_file(p);
         }
         if (!ok) say(job, L("%s/%s: not what goes there (docs/38).", "%s/%s: no es lo que va ahi (docs/38)."), what, n);
     }

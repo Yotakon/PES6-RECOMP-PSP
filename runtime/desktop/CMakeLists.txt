@@ -122,7 +122,7 @@ target_include_directories(pes6 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../common")
 target_link_libraries(pes6 PRIVATE psprecomp z m)
 
-# The patches' importer on its own (docs/38 §9): pes6patch list|import|bank|delete.
+# The patches' importer on its own (docs/38 §9): pes6patch list|import|delete.
 add_executable(pes6patch patch_tool.c ../common/patch.c ../common/pcof.c ../common/lang.c)
 target_include_directories(pes6patch PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../common")
 target_compile_options(pes6patch PRIVATE -O1 -Wall -Wextra)

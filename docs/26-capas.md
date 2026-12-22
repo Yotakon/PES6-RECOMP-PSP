@@ -17,7 +17,7 @@
                                 │ psp_tune_* (parámetros), psp_hook_* (reglas)
                  ┌──────────────▼────────────────────────────────────────────────┐
  2. EL PORT      │  runtime/common/      API del juego (pes6_*.h), parámetros,    │  A MANO: aquí se trabaja
-    (plataforma) │                       reglas, comentarista, GE, audio, vídeo,  │
+    (plataforma) │                       reglas, GE, audio, vídeo,               │
                  │                       red, menú previo                          │
                  │  runtime/desktop/     host de escritorio (SDL2, ventana, input) │
                  │  runtime/android/     host de Android (NativeActivity, GLES)    │
@@ -55,7 +55,6 @@
 | `common/pes6_game.h` | API del juego | accesores: jugadores, balón, fichas, marcador, fases |
 | `common/pes6_tuning.h`, `tuning.c/.h` | API del juego | parámetros ajustables (`docs/25` §2) |
 | `common/pes6_hooks.h`, `rules.c/.h` | API del juego | funciones sustituibles y reglas en C (`docs/25` §3) |
-| `common/commentary.c/.h` | función del port | el comentarista (lee el partido por `pes6_game.h`) |
 | `common/ge.c`, `ge_gl.c`, `ge.h` | firmware (GE) | intérprete de display lists y rasterizador (software / OpenGL) |
 | `common/mpeg.c`, `h264.c` | firmware (sceMpeg) | vídeo de la intro |
 | `common/atrac.c`, `at3.c` | firmware (sceAtrac) | música y audio ATRAC3plus |
@@ -94,7 +93,7 @@ sincronía: `tools/regress.sh` y, para la red, `tools/regress.sh --net`.
   `tunables.py`, `refresh.sh` (todo en orden: `--code` regenera, compila y pasa la regresión).
 - **`tools/ghidra/`**: proyecto Ghidra, `ApplyNames.py`, `ApplyTypes.py`, exportación del decompilado.
 - **Comprobaciones**: `tools/regress.sh` (cuadros deterministas), `tools/check_layers.sh` (fronteras),
-  `tools/tuning_demo.sh` y `tools/rule_demo.sh` (los mecanismos de `docs/25` cambian el partido).
+  `tools/tuning_demo.sh` (los mecanismos de `docs/25` cambian el partido).
 
 ## 5. Flujo de un cambio
 

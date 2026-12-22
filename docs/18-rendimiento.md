@@ -122,7 +122,7 @@ los tiros libres en Entrenamiento van bien.
 **Redmi Note 13 a ×3** (partido real de ~6 min): mediana 59,5 fps, hilo GE 68 %, sin limitación térmica;
 14 de 75 ventanas de 5 s bajo 58 fps, por picos de 50–120 ms sin causa aún identificada.
 
-**Lo medido por paso** en el host se ajusta con `pes6_step_30()` (umbrales del comentarista). El alejamiento
+**Lo medido por paso** en el host se ajusta con `pes6_step_30()`. El alejamiento
 de cámara ya no depende del paso: decide la altura del ojo (`docs/25` §2b).
 
 **Falta:** repeticiones y HUD medidos a fondo. (La opción del menú y la red con mezcla 30/60 ya están: la

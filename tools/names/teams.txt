@@ -1,11 +1,4 @@
-# Team callnames of the original Spanish s_sound.afs of PES6 PS2 (docs/24).
-#   <team index in the game's table 0x089AA89C (docs/21 §2c)> <k>
-# The bank has 230 team names in three sets: 5279+k the name, 5509+k the name again,
-# 5739+k "contra <name>" (checked: 5394 / 5624 / 5854 = Chile). Matched by name from the
-# whisper transcriptions of 5279..5508 and the community list; the PS2 bank keeps the
-# unlicensed names (Rhône for Lyon), as the PS2 commentary did. Teams without a line have no
-# clip in the bank (Angola, Ghana, Togo, the edit and ML teams...).
-# national teams
+# Equipos: <índice en la tabla 0x089AA89C (docs/21 §2c)> <k> y nombre.
 0 92    # Austria
 1 80    # Belgium
 2 98    # Bulgaria

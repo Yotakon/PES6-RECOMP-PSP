@@ -401,7 +401,7 @@ es una **tabla de punteros a las secciones del archivo de opciones** en RAM (`+0
 |---|---|---|
 | `+0x00` | **nombre**, UTF-16LE, 16 caracteres | «Laslandes», «Micoud» |
 | `+0x20` | nombre de camiseta, ASCII, 16 bytes (a veces espaciado: «M  A  C  H  O») | |
-| **`+0x30` (u16)** | **clip con el nombre del jugador** en el `s_sound.afs` original de PS2 (8157–13126) | 8 de 8 comprobados con whisper (Rooney, Ronaldinho, Totti, Micoud, Laslandes…), `docs/24` |
+| **`+0x30` (u16)** | **clip con el nombre del jugador** en el `s_sound.afs` original de PS2 (8157–13126) | 8 de 8 comprobados con whisper (Rooney, Ronaldinho, Totti, Micoud, Laslandes…) |
 | `+0x36…+0x4F` | **los 26 atributos** (7 bits bajos; el alto, marca), en el orden de §2b | exacto en 43 de 43 jugadores frente a la ficha `+0x96` |
 | `+0x34` | → ficha `+0x68` | copia exacta |
 | **`+0x35` (bits 4–7)** | **posición registrada**: 0 GK, 3 CB, 4 SB, 7 CMF, 8 SMF, 9 AMF, 12 CF (comprobadas); por el orden de PES6, 2 SW, 5 DMF, 6 WB, 10 WF, 11 SS → ficha `+0x69` | 10 jugadores de la pantalla «Register player» (Alemania) |

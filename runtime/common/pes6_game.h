@@ -1,6 +1,6 @@
 /* PES6PORT — read (and poke) the running game by name instead of by address.
  *
- * The port's own C (commentary, overlays of the platform layer, tools you write) should go
+ * The port's own C (overlays of the platform layer, tools you write) should go
  * through here rather than spell psp_read8(0x08A2...) by hand. Every address comes from
  * pes6_addrs.h and every record layout from pes6_types.h; what each value means is in docs/21.
  *
@@ -134,7 +134,7 @@ enum {
 };
 static inline int pes6_attr(const uint8_t *attrs, int which) { return attrs[which] & 0x7F; }
 
-/* The clip of a player's name in the PS2 commentary bank (docs/24), or 0. */
+/* The record's call-name field (+0x30), or 0. */
 static inline uint16_t pes6_chara_callname(int i) {
     pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
     pes6_db_player *p = s ? pes6_db_player_at(s->db_id) : 0;

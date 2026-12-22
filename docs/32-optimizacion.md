@@ -338,7 +338,7 @@ En desktop no se reproduce porque los controles táctiles solo existen en Androi
 corre en `show_job`.
 
 `psp_add_vblank_task` admitía 4 tareas y descartaba la quinta sin avisar. Android ya registra 4
-(60 Hz, red, comentarista y pantalla ancha). Ahora admite 16 y avisa si se desborda.
+(entre ellas 60 Hz, red y pantalla ancha). Ahora admite 16 y avisa si se desborda.
 
 ## 12. Avisos de rendimiento al sistema (ADPF, 2026-11-02)
 

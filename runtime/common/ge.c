@@ -2799,7 +2799,7 @@ static void overlay_draw(void) {
 }
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
- * long headless runs that only need the match (bot matches for the commentary, docs/39 §6). */
+ * long headless runs that only need the match (bot matches). */
 static int g_nodraw;
 
 /* Lo que cuestan los cuerpos P6M en este hilo, cada 10 s y por cuadro: reconocerlos y dibujarlos. */

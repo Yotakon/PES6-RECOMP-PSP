@@ -1933,7 +1933,7 @@ static const char *const ABOUT[][2] = {
     { "Based on the original project by Havenii (PES6ANDROIDPORT).", "Basado en el proyecto original de Havenii (PES6ANDROIDPORT)." },
     { "!Thanks", "!Agradecimientos" },
     { "- Havenii, for opening the way.", "- Havenii, por abrir el camino." },
-    { "- PECH and Claudio Palma, for the Chilean league data and its commentary.", "- PECH y Claudio Palma, por los datos de la liga chilena y sus comentarios." },
+    { "- PECH, for the Chilean league data.", "- PECH, por los datos de la liga chilena." },
     { "- sp00nznet, for psprecomp, the recompiler this port grew from.", "- sp00nznet, por psprecomp, el recompilador del que parte este port." },
     { "- John-K, for pspdecrypt.", "- John-K, por pspdecrypt." },
     { "- The PPSSPP team, for being the reference every frame is checked against.", "- Al equipo de PPSSPP, por ser la referencia con la que se comprueba cada fotograma." },

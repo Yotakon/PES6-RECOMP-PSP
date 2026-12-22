@@ -179,14 +179,13 @@ Por cada club del mapa (`{"plaza": "página de Wikipedia"}`):
 1. **Sigue:** el jugador de Wikipedia coincide con uno del club. Coinciden el apellido y el
    nombre, o la inicial («M. Fernández C.», «Ch. Aránguiz»), un apodo («Maxi» = Maximiliano)
    o una errata pequeña («Asta-Buruaga» = «Astaburuaga»). Conserva su ficha (atributos, cara y
-   nombre del comentarista); se le actualizan el dorsal y la edad.
+   call-name); se le actualizan el dorsal y la edad.
 2. **Llega de otro club del juego:** mismo nombre y apellido en otra plantilla (o inicial,
    apellido y misma nacionalidad). Se mueve con su ficha, y su club anterior lo pierde.
 3. **Nuevo:** toma la ficha de uno que se fue del club **en la misma línea** (POR, DEF, MED o
    DEL). Hereda sus atributos, posición y aspecto, y entra en su plaza de la alineación, así que
    el equipo conserva su nivel y su formación. Recibe nombre, nombre de camiseta, edad,
-   nacionalidad y nombre del comentarista (el de otro jugador con el mismo apellido; si no hay
-   ninguno, el comentarista no lo nombra). Si llegan más de los que se van, se usan las fichas
+   nacionalidad y call-name (el de otro jugador con el mismo apellido, si lo hay). Si llegan más de los que se van, se usan las fichas
    que el juego no usa (4784–4999) con los atributos del más flojo del club en esa línea.
 4. **Se va:** sale de la plantilla. Su ficha se reutiliza o queda en la base de datos sin club.
    Si un titular sale sin reemplazo, entra en su lugar el primer suplente de la misma línea.

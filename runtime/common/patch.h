@@ -1,10 +1,9 @@
-/* PES6PORT — patches: mods/<id>/ with a mod.json, their import and the player's own commentary
- * bank (docs/38).
+/* PES6PORT — patches: mods/<id>/ with a mod.json, and their import (docs/38).
  *
  * A patch is a game version (version.h): mods/<id>/ with mod.json (or, from before, version.txt),
- * and its save/, afs/, textures/, faces/, uni/, commentary/, logos/. The importer takes what the player already
- * has -- a .zip (with a mod.json, or "raw": PSP .afs archives, a save folder), a loose PSP .afs, or
- * a PS2 commentary bank -- checks all of it first and only then puts it in place: it is accepted
+ * and its save/, afs/, textures/, faces/, uni/, logos/. The importer takes what the player already
+ * has -- a .zip (with a mod.json, or "raw": PSP .afs archives, a save folder), or a loose PSP .afs
+ * -- checks all of it first and only then puts it in place: it is accepted
  * whole or refused with the reason, never left half done. Nothing of the game's own data is kept:
  * a PSP .afs is compared with the disc's and only the members that differ are stored.
  *
@@ -15,11 +14,10 @@
 #include <stdint.h>
 
 enum {                                /* mod.json "replaces" */
-    PATCH_SAVE = 1, PATCH_AFS = 2, PATCH_TEXTURES = 4, PATCH_FACES = 8, PATCH_COMMENTARY = 16,
+    PATCH_SAVE = 1, PATCH_AFS = 2, PATCH_TEXTURES = 4, PATCH_FACES = 8, PATCH_COMMENTARY = 16,            /* older patches declare it: accepted, not read */
     PATCH_UNI = 32,                   /* uni/: kits, the way Kitserver 6 keeps them (kits.c, docs/45) */
     PATCH_LOGOS = 64,                 /* logos/<id>.png: flags/crests by PNG (logos.c, docs/80) */
 };
-enum { PATCH_VOICE_NONE, PATCH_VOICE_OWN, PATCH_VOICE_BASE };   /* mod.json "commentary" */
 
 typedef struct {
     char id[64];
@@ -29,7 +27,6 @@ typedef struct {
     char desc[408];
     char base[16];
     unsigned replaces;                /* PATCH_* */
-    int voice;                        /* PATCH_VOICE_* */
     int has_json;                     /* 0: an older version.txt patch */
     int64_t bytes;                    /* on disk (pes6_patch_list fills it) */
 } pes6_patch;

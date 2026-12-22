@@ -303,11 +303,7 @@ consumidores:
 1. **El código del port** — `runtime/common/pes6_game.h`: accesores sobre la RAM del juego
    (`pes6_chara_at(i)->pos.x`, `pes6_chara_sheet(c)->name`, `pes6_team_goals(t)`,
    `pes6_ball_obj()->touch_code`, `pes6_phase(1)`, `pes6_restart_type()`, `PES6_ATTR_*`…). Las
-   direcciones siguen viniendo solo de `pes6_addrs.h`. **`commentary.c` ya no tiene ni una lectura
-   cruda** (antes, ~25 `psp_read*` con offsets a mano). Prueba de que no cambia nada: el log de
-   eventos del comentarista (`PES6_COMMENTARY_LOG=1`) en el mismo partido guionizado es
-   **idéntico** antes y después (15 eventos, mismos clips).
-2. **Ghidra (el C legible)** — `tools/ghidra/ApplyTypes.py <pes6_types.h> <data.txt> [objetivos]`
+   direcciones siguen viniendo solo de `pes6_addrs.h`. 2. **Ghidra (el C legible)** — `tools/ghidra/ApplyTypes.py <pes6_types.h> <data.txt> [objetivos]`
    parsea el bloque `GHIDRA-BEGIN/END` de la cabecera, nombra y tipa las globales de
    **`tools/names/data.txt`** (55 globales: `charas`, `sheets`, `ball_ptr`, `match_phase`,
    `restart_type`, `clock_scale`…) y pone `pes6_chara *chara` como primer parámetro de las
