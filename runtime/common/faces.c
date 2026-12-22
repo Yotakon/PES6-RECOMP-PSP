@@ -791,6 +791,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     const uint32_t *px = pes6_mesh_texture(m, &tw, &th);
     g.v = m->v; g.nv = m->nv; g.idx = m->idx; g.nt = m->nt;
     g.px = px; g.tw = tw; g.th = th;
+    g.tex_hash = px == m->tex_px ? m->tex_hash : 0;
     g.alpha = m->alpha; g.atest_ref = m->atest_ref; g.blend = m->blend;
     g.line_layer = g.ground_decal = g.bilinear = g.sky = g.ad_anim = 0;
     g.unlit = 0;
@@ -803,7 +804,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
         const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
         if (hpx) {
             gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
-            gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh;
+            gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tex_hash = hpx == m->hair->tex_px ? m->hair->tex_hash : 0; gh.tw = hw; gh.th = hh;
             gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
             gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0;
             gh.unlit = 0;                        /* pelo iluminado como la cara: coincide con el pelo pintado del atlas */
@@ -818,7 +819,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             memset(&gm, 0, sizeof gm);
             gm.v = m->mouth->v; gm.nv = m->mouth->nv;
             gm.idx = m->mouth->idx; gm.nt = m->mouth->nt;
-            gm.morph = m->mouth->morph; gm.px = mpx; gm.tw = mw2; gm.th = mh2;
+            gm.morph = m->mouth->morph; gm.px = mpx; gm.tex_hash = mpx == m->mouth->tex_px ? m->mouth->tex_hash : 0; gm.tw = mw2; gm.th = mh2;
             gm.alpha = m->mouth->alpha; gm.atest_ref = m->mouth->atest_ref;
             gm.blend = m->mouth->blend;
             gm.hair = NULL;
@@ -832,7 +833,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             memset(&gy, 0, sizeof gy);
             gy.v = m->eyes->v; gy.nv = m->eyes->nv;
             gy.idx = m->eyes->idx; gy.nt = m->eyes->nt;
-            gy.morph = m->eyes->morph; gy.px = epx; gy.tw = ew; gy.th = eh;
+            gy.morph = m->eyes->morph; gy.px = epx; gy.tex_hash = epx == m->eyes->tex_px ? m->eyes->tex_hash : 0; gy.tw = ew; gy.th = eh;
             gy.alpha = m->eyes->alpha; gy.atest_ref = m->eyes->atest_ref;
             gy.blend = m->eyes->blend;
             {
@@ -855,7 +856,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             memset(&goc, 0, sizeof goc);
             goc.v = m->eyeoccl->v; goc.nv = m->eyeoccl->nv;
             goc.idx = m->eyeoccl->idx; goc.nt = m->eyeoccl->nt;
-            goc.morph = m->eyeoccl->morph; goc.px = opx; goc.tw = ow; goc.th = oh;
+            goc.morph = m->eyeoccl->morph; goc.px = opx; goc.tex_hash = opx == m->eyeoccl->tex_px ? m->eyeoccl->tex_hash : 0; goc.tw = ow; goc.th = oh;
             goc.alpha = m->eyeoccl->alpha; goc.atest_ref = m->eyeoccl->atest_ref;
             goc.blend = m->eyeoccl->blend;
             goc.hair = NULL;
@@ -869,7 +870,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             memset(&ge, 0, sizeof ge);
             ge.v = m->eyeline->v; ge.nv = m->eyeline->nv;
             ge.idx = m->eyeline->idx; ge.nt = m->eyeline->nt;
-            ge.morph = m->eyeline->morph; ge.px = lpx; ge.tw = lw; ge.th = lh;
+            ge.morph = m->eyeline->morph; ge.px = lpx; ge.tex_hash = lpx == m->eyeline->tex_px ? m->eyeline->tex_hash : 0; ge.tw = lw; ge.th = lh;
             ge.alpha = m->eyeline->alpha; ge.atest_ref = m->eyeline->atest_ref;
             ge.blend = m->eyeline->blend;
             ge.hair = NULL;
@@ -883,7 +884,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             memset(&gl, 0, sizeof gl);
             gl.v = m->eyelash->v; gl.nv = m->eyelash->nv;
             gl.idx = m->eyelash->idx; gl.nt = m->eyelash->nt;
-            gl.morph = m->eyelash->morph; gl.px = spx; gl.tw = sw; gl.th = sh;
+            gl.morph = m->eyelash->morph; gl.px = spx; gl.tex_hash = spx == m->eyelash->tex_px ? m->eyelash->tex_hash : 0; gl.tw = sw; gl.th = sh;
             gl.alpha = m->eyelash->alpha; gl.atest_ref = m->eyelash->atest_ref;
             gl.blend = m->eyelash->blend;
             gl.hair = NULL;

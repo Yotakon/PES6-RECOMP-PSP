@@ -66,6 +66,48 @@ static uint32_t *texture_cap(uint32_t *px, int tw, int th, int *w, int *h) {
     return sm;
 }
 
+/* Texturas ya cargadas: las cabezas repiten boca, ojos, eyeline y pestanas, asi que la misma
+ * imagen se guarda una sola vez y la comparten todas las mallas que la usan. Se comprueba byte a
+ * byte (el hash solo descarta las distintas). */
+typedef struct { uint32_t *px; int w, h, refs; uint64_t hash; } tex_comun;
+static tex_comun *g_pool;
+static int g_npool, g_cpool, g_reusadas;
+
+static uint32_t *tex_comparte(uint32_t *px, int w, int h, uint32_t *id) {
+    if (!px) return NULL;
+    const size_t n = (size_t)w * (size_t)h;
+    uint64_t f = 1469598103934665603ull;
+    for (size_t i = 0; i < n; i++) f = (f ^ px[i]) * 1099511628211ull;
+    *id = (uint32_t)(f ^ (f >> 32)) | 1u;               /* 0 = sin identidad */
+    for (int i = 0; i < g_npool; i++)
+        if (g_pool[i].hash == f && g_pool[i].w == w && g_pool[i].h == h &&
+            !memcmp(g_pool[i].px, px, n * 4)) {
+            free(px);
+            g_pool[i].refs++;
+            g_reusadas++;
+            return g_pool[i].px;
+        }
+    if (g_npool == g_cpool) {
+        const int cap = g_cpool ? g_cpool * 2 : 64;
+        tex_comun *p = realloc(g_pool, (size_t)cap * sizeof *p);
+        if (!p) return px;                              /* sin sitio en la lista: queda propia */
+        g_pool = p;
+        g_cpool = cap;
+    }
+    g_pool[g_npool++] = (tex_comun){ px, w, h, 1, f };
+    return px;
+}
+
+static void tex_suelta(uint32_t *px) {
+    for (int i = 0; px && i < g_npool; i++)
+        if (g_pool[i].px == px) {
+            if (--g_pool[i].refs) return;
+            g_pool[i] = g_pool[--g_npool];
+            break;
+        }
+    free(px);
+}
+
 static void carga_textura_p6m(const p6m_model *pm, int ti, pes6_mesh *m) {
     if (ti >= 0 && (uint32_t)ti < pm->ntex && pm->tex[ti].data && pm->tex[ti].w > 0 && pm->tex[ti].h > 0) {
         const p6m_tex *t = &pm->tex[ti];
@@ -77,8 +119,11 @@ static void carga_textura_p6m(const p6m_model *pm, int ti, pes6_mesh *m) {
                 const uint8_t *c = q + (size_t)i * 4;     /* P6M TEX RGBA8 lineal */
                 px[i] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24;
             }
-            m->tex_px = texture_cap(px, tw, th, &m->tex_w, &m->tex_h);
+            px = texture_cap(px, tw, th, &m->tex_w, &m->tex_h);
+            m->tex_px = tex_comparte(px, m->tex_w, m->tex_h, &m->tex_hash);
         }
+        if (!m->tex_px)
+            fprintf(stderr, "[mesh] sin memoria para una textura de %dx%d\n", tw, th);
     }
 }
 
@@ -108,19 +153,7 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
         m->atest_ref = (int)pm->mats[mat_tex].atest_ref;
         m->blend = (int)pm->mats[mat_tex].blend;
     }
-    if (ti >= 0 && (uint32_t)ti < pm->ntex && pm->tex[ti].data && pm->tex[ti].w > 0 && pm->tex[ti].h > 0) {
-        const p6m_tex *t = &pm->tex[ti];
-        int tw = t->w, th = t->h;
-        uint32_t *px = malloc((size_t)tw * th * sizeof *px);
-        if (px) {
-            const uint8_t *q = t->data;
-            for (int i = 0; i < tw * th; i++) {
-                const uint8_t *c = q + (size_t)i * 4;     /* P6M TEX RGBA8 lineal */
-                px[i] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24;
-            }
-            m->tex_px = texture_cap(px, tw, th, &m->tex_w, &m->tex_h);
-        }
-    }
+    carga_textura_p6m(pm, ti, m);
     if (pm->nmorph && pm->morph) {
         m->morph = calloc((size_t)PES6_MORPHS * m->nv * 3, sizeof(float));
         if (m->morph) {
@@ -188,7 +221,7 @@ void pes6_mesh_free(pes6_mesh *m) {
     free(m->v);
     free(m->idx);
     free(m->morph);
-    free(m->tex_px);
+    tex_suelta(m->tex_px);
     memset(m, 0, sizeof *m);
 }
 
@@ -204,8 +237,13 @@ static int lista_agrega(pes6_mesh m) {
     return 0;
 }
 
+static int add_face_pack(const char *path);
+
 static void add(const char *path) {
     pes6_mesh m;
+    /* un pack de cabeza (cara, pelo, boca, ojos...) lleva una textura por pieza, tambien
+     * cuando esta en mods/faces: cargado como malla suelta se pintaba entero con la de la cara */
+    if (add_face_pack(path)) return;
     if (pes6_mesh_load(path, &m) != 0) {
         fprintf(stderr, "[mesh] %s: no es P6M/P6M1 valido\n", path);
         return;
@@ -473,7 +511,6 @@ static int scan_native_dir(const char *dir, int kind) {
         }
         char path[700];
         snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
-        if (kind == 0 && add_face_pack(path)) continue;
         add(path);
     }
     closedir(d);
@@ -550,7 +587,8 @@ int pes6_mesh_scan(const char *mods) {
                 fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
             }
     }
-    if (L.n) fprintf(stderr, "[mesh] %d malla(s) de cara/pelo\n", L.n);
+    if (L.n) fprintf(stderr, "[mesh] %d malla(s) de cara/pelo, %d textura(s) distintas, %d reutilizada(s)\n",
+                     L.n, g_npool, g_reusadas);
     return L.n;
 }
 

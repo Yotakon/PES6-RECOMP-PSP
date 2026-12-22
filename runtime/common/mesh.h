@@ -32,6 +32,7 @@ typedef struct pes6_mesh {
     int atest_ref;       /* umbral GEQUAL del material P6M (0 = usar 0x80 por defecto) */
     int blend;           /* material P6M con mezcla alfa (0 = opaco/atest) */
     uint32_t *tex_px;    /* textura embebida P6M (0xAABBGGRR) o NULL (P6M1 usa PNG/PAM) */
+    uint32_t tex_hash;       /* identidad del contenido de tex_px (0: sin ella) */
     int tex_w, tex_h;
     float *morph;        /* PES6_MORPHS * nv * 3 desplazamientos (P6M o P6MF), o NULL */
     const struct pes6_mesh *hair;   /* hair/ o <nombre>_pelo.mesh, dibujada en el mismo sitio */
