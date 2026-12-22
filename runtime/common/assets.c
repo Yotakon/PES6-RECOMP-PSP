@@ -15,6 +15,7 @@
 
 #define MAX_ASSETS 512
 #define P6PAK_MESH 2u
+#define P6PAK_CROWD 11u       /* banco de cuadros del publico animado */
 #define P6PAK_MAX_INDEX 4096u
 
 static struct {
@@ -22,6 +23,7 @@ static struct {
     int n;
     char dir[1024];
     int from_p6pak;
+    struct crowd_ref { char path[1024]; uint32_t off, size, crc; } crowd[2];
 } A;
 
 static uint32_t rd32(const uint8_t *p) {
@@ -98,6 +100,14 @@ static int scan_p6pak(const char *path) {
         const uint32_t id = rd32(e), type = rd32(e + 4);
         const uint32_t off = rd32(e + 12), size = rd32(e + 16), crc = rd32(e + 20);
         const uint32_t ver = rd32(e + 24);
+        if (type == P6PAK_CROWD && id >> 24 == P6PAK_CROWD && (id & 0xFFFFFFu) < 2u) {
+            struct crowd_ref *c = &A.crowd[id & 1u];
+            if (ver == 1 && off >= idx_end && (uint64_t)off + size <= (uint64_t)flen && !c->size) {
+                snprintf(c->path, sizeof c->path, "%s", path);
+                c->off = off; c->size = size; c->crc = crc;
+            }
+            continue;
+        }
         if (type != P6PAK_MESH || id >> 24 != P6PAK_MESH) continue;
         const int variant = (int)((id >> 16) & 0xFFu);
         const int stadium = (int)((id >> 8) & 0xFFu);
@@ -184,6 +194,13 @@ int pes6_assets_init(const char *root) {
     if (A.n) fprintf(stderr, "[assets] %d malla(s) P6M de estadio en %s%s\n", A.n, base,
                      A.from_p6pak ? " (con P6PAK)" : "");
     return A.n;
+}
+
+int pes6_assets_crowd(int bank, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc) {
+    if (bank < 0 || bank > 1 || !A.crowd[bank].size) return 0;
+    *path = A.crowd[bank].path; *off = A.crowd[bank].off;
+    *size = A.crowd[bank].size; *crc = A.crowd[bank].crc;
+    return 1;
 }
 
 void pes6_assets_shutdown(void) { memset(&A, 0, sizeof A); }

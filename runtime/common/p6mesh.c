@@ -126,6 +126,94 @@ static uint32_t *rx_texture_px(const p6m_tex *t, int *w, int *h) {
 /* Textura YA decodificada una vez por archivo/indice de TEX, y compartida por todos los lotes
  * que la usan. El hash se calcula una sola vez al cargar: la GE lo usa como identidad de
  * contenido y evita rehacer tex_hash(48 muestras) en cada lote y cada cuadro. */
+/* ---- publico animado ---------------------------------------------------------
+ * SLES_543.62 0x18a380: 0x2774/0x2775 muestran el cuadro de las tribunas 0/1 y
+ * 0x2776/0x2777 el de las tribunas 2/3; la paleta depende de la textura y la ranura
+ * (0x18a210). 0x2778..0x277a son fijas. */
+#define CROWD_FRAMES 32
+#define CROWD_PALS   8                  /* 0x2928..0x292f */
+#define CROWD_W      256
+#define CROWD_H      64
+#define CROWD_HDR    16u
+#define CROWD_SIZE   (CROWD_HDR + CROWD_PALS * 1024u + CROWD_FRAMES * CROWD_W * CROWD_H)
+
+static int crowd_side(uint32_t tid) { return tid >= 0x2774u && tid <= 0x2777u ? (int)(tid - 0x2774u) : -1; }
+
+static int crowd_palette(uint32_t tid, int node) {
+    if (tid == 0x2774u || tid == 0x2775u) {
+        const int i = (int)(tid - 0x2774u);
+        if (node == 15) return 0 + i;
+        if (node == 16) return 6 + i;
+        if (node == 17) return 4 + i;
+    }
+    if ((tid == 0x2776u || tid == 0x2777u) && node == 14) return 2 + (int)(tid - 0x2776u);
+    return -1;
+}
+
+/* Solo el hilo de dibujo usa esta cache. */
+static struct {
+    int bank;                            /* -1 = nada cargado */
+    uint32_t off, crc;
+    char path[1024];
+    uint8_t *data;
+    uint32_t *px[CROWD_PALS][CROWD_FRAMES];
+    uint32_t hash[CROWD_PALS][CROWD_FRAMES];
+} g_crowd = { .bank = -1 };
+
+static void crowd_drop(void) {
+    for (int p = 0; p < CROWD_PALS; p++)
+        for (int f = 0; f < CROWD_FRAMES; f++) { free(g_crowd.px[p][f]); g_crowd.px[p][f] = NULL; }
+    free(g_crowd.data);
+    g_crowd.data = NULL;
+    g_crowd.bank = -1;
+}
+
+static int crowd_bank_use(int bank) {
+    const char *path;
+    uint32_t off, size, crc;
+    if (!pes6_assets_crowd(bank, &path, &off, &size, &crc)) { crowd_drop(); return 0; }
+    if (g_crowd.bank == bank && g_crowd.off == off && g_crowd.crc == crc && !strcmp(g_crowd.path, path))
+        return g_crowd.data != NULL;
+    crowd_drop();
+    g_crowd.bank = bank; g_crowd.off = off; g_crowd.crc = crc;
+    snprintf(g_crowd.path, sizeof g_crowd.path, "%s", path);
+    FILE *f = fopen(path, "rb");
+    uint8_t *buf = size == CROWD_SIZE ? (uint8_t *)malloc(size) : NULL;
+    int ok = f && buf && fseek(f, (long)off, SEEK_SET) == 0 && fread(buf, 1, size, f) == size &&
+             (uint32_t)crc32(0L, buf, (uInt)size) == crc && !memcmp(buf, "P6CR\1\0", 6);
+    if (f) fclose(f);
+    if (!ok) {
+        free(buf);
+        fprintf(stderr, "[p6mesh] banco de publico %d invalido en %s\n", bank, path);
+        return 0;
+    }
+    g_crowd.data = buf;
+    fprintf(stderr, "[p6mesh] publico animado: banco %d de %s\n", bank, path);
+    return 1;
+}
+
+static const uint32_t *crowd_frame(int pal, int frame, uint32_t *hash) {
+    if (!g_crowd.data) return NULL;
+    uint32_t **px = &g_crowd.px[pal][frame];
+    if (!*px) {
+        const uint8_t *lut = g_crowd.data + CROWD_HDR + (size_t)pal * 1024u;
+        const uint8_t *src = g_crowd.data + CROWD_HDR + CROWD_PALS * 1024u + (size_t)frame * CROWD_W * CROWD_H;
+        uint32_t *out = (uint32_t *)malloc((size_t)CROWD_W * CROWD_H * sizeof *out);
+        if (!out) return NULL;
+        uint64_t hs = 1469598103934665603ull;
+        for (int i = 0; i < CROWD_W * CROWD_H; i++) {
+            const uint8_t *q = lut + 4u * src[i];
+            out[i] = (uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24;
+            for (int b = 0; b < 4; b++) { hs ^= q[b]; hs *= 1099511628211ull; }
+        }
+        const uint32_t h = (uint32_t)(hs ^ (hs >> 32));
+        g_crowd.hash[pal][frame] = h ? h : 1;
+        *px = out;
+    }
+    *hash = g_crowd.hash[pal][frame];
+    return *px;
+}
+
 typedef struct {
     int loaded, ok, added, w, h, semi, line, alpha_any, partial;
     uint32_t *px;
@@ -522,6 +610,8 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
         while (g < ngr && (gr[g].ti != ti || gr[g].blend != blend || gr[g].overlay != ovl ||
                            gr[g].flat != flat ||
                            gr[g].anim != anim || fabsf(gr[g].phase - phase) > 1e-4f ||
+                           /* cada textura de publico anima con su tribuna aunque el cuadro 0 coincida */
+                           (crowd_side(mtid) >= 0 && (gr[g].tid & 0x00FFFFFFu) != mtid) ||
                            gr[g].slot != vis_slot || gr[g].cat != vis_cat)) g++;
         if (g == ngr) {
             if (ngr == capgr) {
@@ -608,6 +698,16 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             m->scale = 1.0f;
             m->game_uv = 0;
             const uint32_t tid_m = gr[g].tid & 0x00FFFFFFu;
+            const int cpal = crowd_palette(tid_m, gr[g].slot);
+            if (cpal >= 0 && ti->w == CROWD_W && ti->h == CROWD_H) {
+                if (s->ncrowd == s->capcrowd) {
+                    const int cap = s->capcrowd ? s->capcrowd * 2 : 8;
+                    struct p6mesh_crowd *q = (struct p6mesh_crowd *)realloc(s->crowd, (size_t)cap * sizeof *q);
+                    if (q) { s->crowd = q; s->capcrowd = cap; }
+                }
+                if (s->ncrowd < s->capcrowd)
+                    s->crowd[s->ncrowd++] = (struct p6mesh_crowd){ s->n - 1, (uint8_t)crowd_side(tid_m), (uint8_t)cpal };
+            }
             if (slot == 8 && tid_m == 0x2710u) {
                 float *cv = NULL; uint32_t *cc = NULL, *ci = NULL, cnv = 0, cnt = 0;
                 if (clip_grass_z(v, col, m->idx, nv, gr[g].n, &cv, &cc, &ci, &cnv, &cnt)) {
@@ -764,6 +864,7 @@ void pes6_p6mesh_free(p6mesh_set *s) {
     free(s->colv);
     for (int i = 0; i < s->ntexs; i++) free(s->texs[i].px);
     free(s->texs);
+    free(s->crowd);
     memset(s, 0, sizeof *s);
 }
 
@@ -976,6 +1077,31 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     const float anim = (float)(off - floor(off));
     for (int i = 0; i < g_set.n; i++)
         if (g_set.m[i].ad_anim) g_set.m[i].ad_ov = g_set.m[i].ad_phase + anim;
+    /* Publico: el cuadro de cada tribuna lo calcula el propio juego. */
+    if (g_set.ncrowd && crowd_bank_use(psp_read8(PES6_CROWD_BANK) ? 1 : 0)) {
+        static int log_left = -1;
+        static uint32_t log_last = 0xFFFFFFFFu;
+        if (log_left < 0) log_left = getenv("PES6_CROWD_LOG") ? 2000 : 0;
+        if (log_left > 0) {
+            const uint32_t now_frames = psp_read32(PES6_CROWD_FRAME);
+            if (now_frames != log_last) {
+                log_last = now_frames; log_left--;
+                fprintf(stderr, "[p6mesh] publico: cuadros %u %u %u %u (escena %u)\n",
+                        now_frames & 255u, (now_frames >> 8) & 255u, (now_frames >> 16) & 255u,
+                        now_frames >> 24, (unsigned)pes6_scene_frame());
+            }
+        }
+        for (int i = 0; i < g_set.ncrowd; i++) {
+            const struct p6mesh_crowd *cw = &g_set.crowd[i];
+            const unsigned frame = psp_read8(PES6_CROWD_FRAME + cw->side);
+            if (frame >= CROWD_FRAMES) continue;
+            uint32_t hash;
+            const uint32_t *px = crowd_frame(cw->pal, (int)frame, &hash);
+            if (!px) continue;
+            g_set.m[cw->mesh].px = px;
+            g_set.m[cw->mesh].tex_hash = hash;
+        }
+    }
     int have_screen = 0;
     for (int i = 0; i < g_set.n; i++) if (g_set.m[i].ad_screen) have_screen = 1;
     if (have_screen) {

@@ -45,6 +45,7 @@ typedef struct {
     uint32_t frac;          /* resampling accumulator, 12-bit fraction */
 
     int32_t  vol_l, vol_r;  /* 0x1000 == unity */
+    int32_t  send_l, send_r; /* to the reverb, same scale */
     int      env_state;
     int32_t  env;           /* 0 .. 0x40000000 */
     int32_t  attack_rate, decay_rate, sustain_level, release_rate, sustain_rate;
@@ -62,11 +63,21 @@ static uint32_t  g_output_mode;
 static uint32_t  g_sample_rate = 44100;
 static uint64_t  g_frames_rendered;
 static uint64_t  g_samples_nonzero;
+static int       g_dry = 1, g_wet;           /* __sceSasRevVON */
+static int       g_evol_l, g_evol_r;         /* __sceSasRevEVOL, 0 .. 0x1000 */
 
 /* Envelope curve modes (__sceSasSetADSRmode, and what SetSimpleADSR implies). */
 enum { ADSR_LINEAR_INC = 0, ADSR_LINEAR_DEC = 1, ADSR_LINEAR_BENT = 2, ADSR_EXP_DEC = 3, ADSR_EXP_INC = 4, ADSR_DIRECT = 5 };
 
+static int64_t clamp16_64(int64_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+#include "sas_reverb.h"
+
 void psp_sas_reset(void) {
+    g_dry = 1;
+    g_wet = 0;
+    g_evol_l = g_evol_r = 0;
+    g_rv_delay = g_rv_feedback = 0;
+    rv_type(-1);
     memset(g_voice, 0, sizeof g_voice);
     for (int i = 0; i < SAS_VOICES; i++) {
         g_voice[i].pitch = 0x1000;
@@ -222,7 +233,8 @@ static int32_t step_envelope(sas_voice *v) {
 }
 
 /* Render `samples` stereo frames, summing every active voice. */
-static void render(int32_t *mix_l, int32_t *mix_r, uint32_t samples) {
+static void render(int32_t *mix_l, int32_t *mix_r, int32_t *snd, uint32_t samples) {
+    memset(snd, 0, samples * 2 * sizeof *snd);
     memset(mix_l, 0, samples * sizeof *mix_l);
     memset(mix_r, 0, samples * sizeof *mix_r);
 
@@ -249,6 +261,8 @@ static void render(int32_t *mix_l, int32_t *mix_r, uint32_t samples) {
 
             mix_l[i] += (s * v->vol_l) >> 12;
             mix_r[i] += (s * v->vol_r) >> 12;
+            snd[i * 2]     += (s * v->send_l) >> 12;
+            snd[i * 2 + 1] += (s * v->send_r) >> 12;
 
             /* Pitch is a 12-bit fixed-point step: 0x1000 plays at the source
              * rate, 0x2000 an octave up. */
@@ -315,6 +329,8 @@ static void hle_SetVolume(void) {
     if (!v) { psp_ret(SCE_KERNEL_ERROR_ERROR); return; }
     v->vol_l = (int32_t)psp_arg(2);
     v->vol_r = (int32_t)psp_arg(3);
+    v->send_l = (int32_t)psp_arg(4);
+    v->send_r = (int32_t)psp_arg(5);
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
@@ -442,13 +458,35 @@ static void hle_GetEnvelopeHeight(void) {
     psp_ret(v && v->playing ? (uint32_t)v->env : 0);
 }
 
+/* The wet signal for one grain, from the voices' sends. */
+static void reverb(int16_t *wet, const int32_t *snd, uint32_t n) {
+    const int vl = (uint16_t)(g_evol_l << 3), vr = (uint16_t)(g_evol_r << 3);
+    if (g_rv_type < 0) {                       /* no reverb type: the send passes through at 44.1 kHz */
+        for (uint32_t i = 0; i < n * 2; i++)
+            wet[i] = (int16_t)clamp16_64((clamp16(snd[i]) * (int64_t)(i & 1 ? vr : vl)) >> 15);
+        return;
+    }
+    static int16_t half[SAS_MAX_GRAIN];
+    for (uint32_t i = 0; i < n / 2; i++) {     /* the hardware keeps the second frame of each pair */
+        half[i * 2]     = (int16_t)clamp16(snd[i * 4 + 2]);
+        half[i * 2 + 1] = (int16_t)clamp16(snd[i * 4 + 3]);
+    }
+    rv_process(wet, half, n / 2, vl, vr);
+}
+
 static void mix_to_guest(uint32_t out_addr, int add) {
     int32_t l[SAS_MAX_GRAIN], r[SAS_MAX_GRAIN];
     uint32_t n = g_grain;
-    render(l, r, n);
+    static int32_t snd[SAS_MAX_GRAIN * 2];
+    static int16_t wet[SAS_MAX_GRAIN * 2];
+    render(l, r, snd, n);
+    if (g_wet) reverb(wet, snd, n);
 
     for (uint32_t i = 0; i < n; i++) {
-        int32_t sl = clamp16(l[i]), sr = clamp16(r[i]);
+        int32_t sl = g_dry ? l[i] : 0, sr = g_dry ? r[i] : 0;
+        if (g_wet) { sl += wet[i * 2]; sr += wet[i * 2 + 1]; }
+        sl = clamp16(sl);
+        sr = clamp16(sr);
         if (add) {
             sl = clamp16(sl + (int16_t)psp_read16(out_addr + i * 4));
             sr = clamp16(sr + (int16_t)psp_read16(out_addr + i * 4 + 2));
@@ -473,7 +511,35 @@ static void hle_CoreWithMix(void) {
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
-/* Reverb and noise: accepted and recorded so a game's setup sequence completes.
+static void hle_RevType(void) {
+    const int type = (int32_t)psp_arg(1);
+    if (type < -1 || type >= REVERB_TYPES) { psp_ret(SCE_KERNEL_ERROR_ERROR); return; }
+    rv_type(type);
+    psp_ret(SCE_KERNEL_ERROR_OK);
+}
+
+static void hle_RevParam(void) {
+    if (psp_arg(1) >= 128 || psp_arg(2) >= 128) { psp_ret(SCE_KERNEL_ERROR_ERROR); return; }
+    g_rv_delay = (int)psp_arg(1);
+    g_rv_feedback = (int)psp_arg(2);
+    rv_params();
+    psp_ret(SCE_KERNEL_ERROR_OK);
+}
+
+static void hle_RevEVOL(void) {
+    if (psp_arg(1) > 0x1000 || psp_arg(2) > 0x1000) { psp_ret(SCE_KERNEL_ERROR_ERROR); return; }
+    g_evol_l = (int)psp_arg(1);
+    g_evol_r = (int)psp_arg(2);
+    psp_ret(SCE_KERNEL_ERROR_OK);
+}
+
+static void hle_RevVON(void) {
+    g_dry = psp_arg(1) != 0;
+    g_wet = psp_arg(2) != 0;
+    psp_ret(SCE_KERNEL_ERROR_OK);
+}
+
+/* Noise and SetSL: accepted and recorded so a game's setup sequence completes.
  * The dry mix is what carries the music and effects; reverb is a refinement. */
 static void hle_accept(void) { psp_ret(SCE_KERNEL_ERROR_OK); }
 
@@ -495,10 +561,10 @@ void psp_sas_register(void) {
     psp_hle_register(0x2C8E6AB3, "sceSasCore", "__sceSasGetPauseFlag",      hle_GetPauseFlag);
     psp_hle_register(0x74AE582A, "sceSasCore", "__sceSasGetEnvelopeHeight", hle_GetEnvelopeHeight);
     psp_hle_register(0xB7660A23, "sceSasCore", "__sceSasSetNoise",          hle_accept);
-    psp_hle_register(0x33D4AB37, "sceSasCore", "__sceSasRevType",           hle_accept);
-    psp_hle_register(0x267A6DD2, "sceSasCore", "__sceSasRevParam",          hle_accept);
-    psp_hle_register(0xD5A229C9, "sceSasCore", "__sceSasRevEVOL",           hle_accept);
-    psp_hle_register(0xF983B186, "sceSasCore", "__sceSasRevVON",            hle_accept);
+    psp_hle_register(0x33D4AB37, "sceSasCore", "__sceSasRevType",           hle_RevType);
+    psp_hle_register(0x267A6DD2, "sceSasCore", "__sceSasRevParam",          hle_RevParam);
+    psp_hle_register(0xD5A229C9, "sceSasCore", "__sceSasRevEVOL",           hle_RevEVOL);
+    psp_hle_register(0xF983B186, "sceSasCore", "__sceSasRevVON",            hle_RevVON);
 }
 
 /* PES6PORT: the mixer's state, for the rollback study's snapshot (docs/27 §5): copies it to or

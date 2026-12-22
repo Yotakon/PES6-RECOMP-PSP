@@ -376,3 +376,20 @@ suprimía el aviso en sequías largas. Arreglado: la recuperación tras sequía 
 normal (`PREBUFFER`, no a 23 ms), se cuentan también las sequías con productor parado >8 callbacks
 y el limitador tiene ataque instantáneo (los `over full scale` de 1–8 muestras con picos 105–125 %
 desaparecen). Los `xruns` y `output lost` llevan ahora `t=` y escena/frame.
+
+## 20/12/2026 — reverberación del SAS (faltaba)
+
+El juego activa la reverberación (`RevType 5`, `RevVON 1 1`, `RevEVOL 0x1000`, envío de efecto por voz igual
+al volumen seco) y el mezclador la ignoraba. Ahora está en `third_party/psprecomp/src/hle/sas_reverb.h`,
+portada de PPSSPP (GPL-2.0+) en su modo fiel al hardware (sin filtro de remuestreo). Comprobado: salida
+idéntica bit a bit a `SasReverb.cpp` en los 9 tipos (2000 bloques de 128 muestras cada uno).
+
+## 21/12/2026 — bucle del público (ATRAC3plus)
+
+`atrac.c` empezaba en la muestra 0 del decodificador (incluía el retardo: segundo valor de `fact` + 368)
+y al repetir redondeaba los puntos de `smpl` a trama entera: empalme erróneo en cada vuelta. Ahora sigue
+las reglas de `AtracCtx2.cpp` de PPSSPP: inicio en `fact` + 368, bucle en `smpl` + 368, trozos cortos tras
+el inicio y tras el bucle, 1 o 2 tramas de cebado sin vaciar el decodificador. Comprobado en un partido
+automatizado (flujo de 330500 bytes, decodificador de PPSSPP enlazado solo para la prueba): el canal 5
+coincide con una referencia independiente en 2 vueltas de bucle (salvo el fundido final de volumen).
+Salto en el empalme: 3054 antes, 917 ahora (RMS de la señal ≈ 1200). Sin probar en el móvil.

@@ -36,6 +36,11 @@ enum {
  * tells a WIRELESS match from its lobby (both scene 15; the lobby keeps
  * lobby.ovl / select.ovl there). */
 #define PES6_MWO3_MAGIC    0x336F574Du   /* "MWo3" read as a little-endian word */
+/* Publico animado: cuadro (0..31) de cada una de las 4 tribunas, escrito por el setter
+ * 0x08831E20 desde la maquina de secuencias 0x0893ACCC (PS2 0x18a480 / 0x2d6b70), y el byte
+ * que elige el banco de cuadros (lector 0x08830C5C, PS2 0x51ff47: 0 = entrada 6913). */
+#define PES6_CROWD_FRAME   0x089F60ECu
+#define PES6_CROWD_BANK    0x089F5F77u
 #define PES6_OVL_GAME_AT   0x08D4E800u
 #define PES6_OVL_GAME_ID   0x11u
 

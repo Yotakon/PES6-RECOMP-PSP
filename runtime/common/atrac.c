@@ -59,9 +59,11 @@ typedef struct {
     uint32_t file_size, fed;         /* fed = bytes of the file received so far */
     uint32_t data_off, frame_bytes, frame_samples;
     int32_t  end_sample;
-    int32_t  loop_start, loop_end;   /* samples; loop_end < 0 = no loop */
+    int32_t  loop_start, loop_end;   /* file samples; loop_end < 0 = no loop */
     int32_t  loop_num;               /* remaining loops, -1 = forever */
-    int32_t  cur;                    /* next sample to decode */
+    int32_t  cur;                    /* next sample to decode, in file samples */
+    int32_t  first;                  /* file sample of the song's sample 0: encoder + decoder delay */
+    int      preroll;                /* frames to decode and drop before the next one (start, loop) */
     int      plus, channels, rate;
     uint8_t  extra[32];
     int      extra_len;
@@ -105,6 +107,8 @@ static int32_t remain_frames(const atrac *a) {
     return a->fed > pos ? (int32_t)((a->fed - pos) / a->frame_bytes) : 0;
 }
 
+static int32_t decoder_delay(const atrac *a) { return a->plus ? 368 : 69; }
+
 /* Parse the RIFF/WAVE header: `fmt ` (codec, block size), `fact` (length in
  * samples), `smpl` (loop points), `data` (where the frames start). */
 static int parse_header(atrac *a, const uint8_t *h, uint32_t len) {
@@ -113,6 +117,7 @@ static int parse_header(atrac *a, const uint8_t *h, uint32_t len) {
     a->file_size = le32(h + 4) + 8;
     a->end_sample = -1;
     a->loop_end = -1;
+    int32_t first_offset = 0;
     for (uint32_t i = 12; i + 8 <= len; ) {
         const uint8_t *c = h + i + 8;
         uint32_t size = le32(h + i + 4);
@@ -135,6 +140,8 @@ static int parse_header(atrac *a, const uint8_t *h, uint32_t len) {
             if (!a->plus && size >= 18 + 14) { memcpy(a->extra, c + 18, 14); a->extra_len = 14; }
         } else if (!memcmp(h + i, "fact", 4) && size >= 4) {
             a->end_sample = (int32_t)le32(c);
+            if (size >= 12)     first_offset = (int32_t)le32(c + 8);
+            else if (size >= 8) first_offset = (int32_t)le32(c + 4);
         } else if (!memcmp(h + i, "smpl", 4) && size >= 36 + 24 && le32(c + 28) > 0) {
             a->loop_start = (int32_t)le32(c + 36 + 8);
             a->loop_end   = (int32_t)le32(c + 36 + 12);
@@ -146,7 +153,15 @@ static int parse_header(atrac *a, const uint8_t *h, uint32_t len) {
     if (a->file_size > MAX_FILE_SIZE) return -1;
     if (a->end_sample < 0)
         a->end_sample = (int32_t)(data_size / a->frame_bytes * a->frame_samples);
-    if (a->loop_end > a->end_sample) a->loop_end = a->end_sample;
+    /* The decoder's output starts with the encoder's and its own delay: the song begins `first`
+     * samples in, and the loop points count from there too (docs/11). */
+    a->first = first_offset + decoder_delay(a);
+    if (a->loop_end >= 0) {
+        a->loop_start += decoder_delay(a);
+        a->loop_end += decoder_delay(a);
+    }
+    a->cur = a->first;
+    a->preroll = a->first / (int32_t)a->frame_samples;
     return 0;
 }
 
@@ -253,7 +268,7 @@ static FILE *find_replacement(const atrac *a, int64_t *len) {
 
 /* With a replacement, the original's position follows the song's. */
 static void repl_sync(atrac *a) {
-    a->cur = (int32_t)(a->repl_pos * a->end_sample / a->repl_len);
+    a->cur = a->first + (int32_t)(a->repl_pos * a->end_sample / a->repl_len);
 }
 
 /* int sceAtracSetDataAndGetID(void *buf, u32 size) */
@@ -369,7 +384,7 @@ static void hle_DecodeData(void) {
                    remain_ptr = psp_arg(4);
     if (!a) { psp_ret(ERROR_BAD_ATRACID); return; }
 
-    if (a->cur >= a->end_sample) {
+    if (a->cur >= a->first + a->end_sample) {
         ALOG("Decode: all decoded");
         psp_write32(samples_ptr, 0);
         psp_write32(finish_ptr, 1);
@@ -404,7 +419,7 @@ static void hle_DecodeData(void) {
             }
         }
         repl_sync(a);
-        if (finished) a->cur = a->end_sample;
+        if (finished) a->cur = a->first + a->end_sample;
         if (finished || a->repl_pos % (44100 * 5) < n) ALOG("Decode (song) %lld/%lld -> cur %d remain %d%s", (long long)a->repl_pos,
             (long long)a->repl_len, a->cur, remain_frames(a), finished ? " FINISHED" : "");
         psp_write32(samples_ptr, n);
@@ -414,24 +429,34 @@ static void hle_DecodeData(void) {
         return;
     }
 
-    uint32_t n = a->frame_samples;
-    if (a->cur + (int32_t)n > a->end_sample) n = (uint32_t)(a->end_sample - a->cur);
+    /* One frame per call, as the firmware does it: from the current sample to the end of its frame
+     * (or of the song), so the calls after the start and after a loop return fewer samples. The loop
+     * is taken once the frame holding its end has played out. */
+    const int32_t fs = (int32_t)a->frame_samples, mask = fs - 1;
+    for (; a->preroll > 0; a->preroll--) {       /* prime the decoder's overlap, output dropped */
+        const int32_t f = a->cur / fs - a->preroll;
+        if (f >= 0) pes6_at3_decode(a->dec, a->file + a->data_off + (uint32_t)f * a->frame_bytes,
+                                    (int)a->frame_bytes, pcm, 2048);
+    }
+    const int32_t last = a->first + a->end_sample - 1;
+    const int32_t skip = a->cur & mask, over = (a->cur | mask) > last ? (a->cur | mask) - last : 0;
+    const uint32_t n = (uint32_t)(fs - skip - over);
     int got = pes6_at3_decode(a->dec, a->file + frame_offset(a), (int)a->frame_bytes, pcm, 2048);
-    if (got > 0) g_decoded++;
-    if ((uint32_t)got < n) memset(pcm + got * 2, 0, (n - (uint32_t)got) * 4);   /* silence */
-    set_level(a, pcm, n);
-    if (psp_mem_write_block(out, pcm, n * 4) != 0)
-        for (uint32_t i = 0; i < n * 2; i++) psp_write16(out + i * 2, (uint16_t)pcm[i]);
-    a->cur += (int32_t)a->frame_samples;
+    if (got > 0) g_decoded++; else got = 0;
+    if (got < fs) memset(pcm + got * 2, 0, (size_t)(fs - got) * 4);     /* silence */
+    int16_t *const chunk = pcm + skip * 2;
+    set_level(a, chunk, n);
+    if (psp_mem_write_block(out, chunk, n * 4) != 0)
+        for (uint32_t i = 0; i < n * 2; i++) psp_write16(out + i * 2, (uint16_t)chunk[i]);
     g_frames++;
 
-    int finished = 0;
-    if (a->loop_end >= 0 && a->loop_num != 0 && a->cur >= a->loop_end) {
-        a->cur = a->loop_start - a->loop_start % (int32_t)a->frame_samples;
+    const int finished = a->cur + (int32_t)n > last && a->loop_num == 0;
+    a->cur += (int32_t)n;
+    if (a->loop_end >= 0 && a->loop_num != 0 && a->cur > a->loop_end) {
+        a->cur = a->loop_start;
+        a->preroll = (a->loop_start & mask) < decoder_delay(a) ? 2 : 1;
         if (a->loop_num > 0) a->loop_num--;
         g_loops++;
-    } else if (a->cur >= a->end_sample) {
-        finished = 1;
     }
     psp_write32(samples_ptr, n);
     psp_write32(finish_ptr, (uint32_t)finished);

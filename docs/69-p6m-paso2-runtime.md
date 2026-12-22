@@ -1233,3 +1233,37 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   host `test_mesh_pack` carga cara 2 303 v / 4 241 tri y resto de piezas sin errores; normales
   unitarias y dot medio con triángulo 0.97. Sin cambios de runtime; sustituir los
   `assets/heads/*.p6m` por los regenerados.
+
+### Conversor de estadios: UV con signo y sin filtro de triángulos (21/12/2026)
+
+- **UV con signo:** `decode_stadium_chunk` leía las UV `V2-16` siempre sin signo. El VIF extiende el
+  signo cuando `USN=0` (3 016 de 482 903 órdenes tienen `USN=1`, el resto `USN=0`): 8 410 triángulos
+  de 22 estadios mezclaban UV negativas y positivas y quedaban con la textura repetida ~16 veces
+  (p. ej. 15,7 → 0,3 repeticiones). Ahora se lee `<2h` con `USN=0` y `<2H` con `USN=1`.
+  `p6_verify` pasa de FAIL a PASS en los estadios afectados (p. ej. 21 y 29).
+- **Sin filtro de triángulos:** `drop_isolated_triangles` borraba 18 triángulos reales del VIF
+  (estadios 2, 18 y 35; p. ej. el del centro del campo del Nou Camp, textura `0x2733`). El filtro
+  sigue activo por defecto (decisión del usuario, 21/12); `--keep-isolated` conserva todo el VIF.
+- **Auditoría (216 combinaciones, 36 estadios × 6 variantes):** `p6_verify --slot all` PASS en todas;
+  colores y normales por vértice exactos (0 vértices sin color ni normal; ningún color > 128).
+- **Texturas aún ausentes del disco PS2 (sin inventarlas):** `0x4266`/`0x4267` (dinámicas, 18 y 12
+  estadios), `0x2717` (sombra del techo; estadios 2 y 12, variantes sin ella en su grupo),
+  `0x2745` (estadio 32, noche con lluvia o nieve), id `0x0000` (estadio 29, 64 triángulos,
+  UV 0, sin textura). `0x2752` sigue siendo la pantalla gigante dinámica.
+
+## Público animado (21/12/2026)
+
+- El EBOOT PSP conserva la máquina de secuencias de PS2 (misma tabla de ánimo de 96×2 y las mismas 14
+  secuencias): `0x0893ACCC` calcula el cuadro de cada tribuna y `0x08831E20` lo escribe en
+  `0x089F60EC+tribuna`. PSP ya no lo enlaza a ninguna textura.
+- PS2 (`0x18a380`): `0x2774/0x2775` = tribunas 0/1; `0x2776/0x2777` = tribunas 2/3; cuadro = `0x2905+n`.
+- Banco: byte `0x089F5F77` (PS2 `0x51ff47`): 0 = entrada 6913, 1 = 6914.
+- Conversor: dos entradas P6PAK `type=11` (una por banco) con los 32 cuadros y las 8 paletas. Los P6PAK
+  anteriores siguen funcionando, sin animación.
+- Runtime: `p6mesh.c` cambia la textura según el cuadro; `PES6_CROWD_LOG=1` registra los cambios.
+- Probado en un partido (Nou Camp, sin ventana, banco 6913). Sin probar: banco 6914, Android y GPU.
+
+El indice 255 (fondo) de los cuadros 0x2905..0x2924 se convierte con alfa 0, como en 0x2904
+del mismo banco. Las paletas 0x2928..0x292f lo guardan como negro opaco y se veia como
+parches negros en las gradas. No se ha localizado en SLES_543.62 el paso que lo hace
+transparente.

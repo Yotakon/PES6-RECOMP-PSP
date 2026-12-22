@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath
 import p6m_lib as L  # noqa: E402
 
 TYPE_TEX, TYPE_MESH, TYPE_STAD = 1, 2, 6
+TYPE_CROWD = 11            # banco de cuadros del publico animado (crowd_bank)
 SECTOR = 2048
 
 
@@ -434,6 +435,15 @@ def ps2_palette_only_rgba(t):
     return _ps2_palette_rgba(t)
 
 
+def ps2_crowd_palette(pal_rgba):
+    """Paleta de los cuadros animados (0x2928..0x292f) con el indice 255 transparente.
+
+    255 es el fondo de los cuadros 0x2905..0x2924. En 0x2904, del mismo banco, ese fondo
+    tiene alfa 0; las paletas sueltas lo guardan como negro opaco. No se ha localizado en
+    SLES_543.62 el paso que lo hace transparente."""
+    return pal_rgba[:1023] + b"\x00" + pal_rgba[1024:]
+
+
 def ps2_pixels_with_palette(t, pal_rgba):
     """Textura PS2 de 8 bits solo-pixeles (0x80 + w*h, sin paleta) con paleta externa -> RGBA."""
     if len(t) < 0x18 or t[:4] != b"\x94\x72\x85\x29" or pal_rgba is None:
@@ -492,6 +502,37 @@ def public_texture_mapping(node, tid):
     return None
 
 
+CROWD_FRAMES = range(0x2905, 0x2925)      # 32 patrones de 256x64
+CROWD_PALETTES = range(0x2928, 0x2930)    # las 8 que usan 0x2774..0x2777
+
+
+def crowd_bank(src, raw_cache):
+    """Entradas P6PAK con los cuadros del publico, una por banco (6913 y 6914).
+
+    SLES_543.62 0x18a380 enlaza el cuadro 0x2905+n en cada tribuna; n lo calcula la maquina
+    de secuencias 0x2d6b70, que el EBOOT PSP conserva. El banco lo elige el byte 0x51ff47
+    (PSP 0x089F5F77). Payload: "P6CR", u16 version, cuadros, ancho, alto, primera paleta,
+    num. paletas; paletas RGBA 1024 B; cuadros de indices de 8 bits.
+    """
+    entries = []
+    for bank in (0, 1):
+        raws = _raw_texture_map(src, raw_cache, PUBLIC_BANK_ENTRY + bank)
+        out = bytearray(struct.pack("<4sHHHHHH", b"P6CR", 1, len(CROWD_FRAMES), 256, 64,
+                                    CROWD_PALETTES[0], len(CROWD_PALETTES)))
+        for pid in CROWD_PALETTES:
+            pal = ps2_palette_only_rgba(raws[pid])
+            if pal is None:
+                sys.exit("p6_import: paleta de publico %04x invalida" % pid)
+            out += ps2_crowd_palette(pal)
+        for tid in CROWD_FRAMES:
+            t = raws[tid]
+            if struct.unpack_from("<HH", t, 0x14) != (256, 64) or u32(t, 8) != 0x80 + 256 * 64:
+                sys.exit("p6_import: cuadro de publico %04x invalido" % tid)
+            out += t[0x80:0x80 + 256 * 64]
+        entries.append(((TYPE_CROWD << 24) | bank, TYPE_CROWD, bytes(out)))
+    return entries
+
+
 def _raw_texture_map(src, cache, entry_id):
     if entry_id not in cache:
         _, raws = entry_tree(src.entry(entry_id))
@@ -534,7 +575,10 @@ def public_textures(src, raw_cache, tx_cache):
         else:
             pa, pb = raws.get(m[1]), raws.get(m[2])
             if pa is not None and pb is not None:
-                tx = ps2_pixels_with_palette(pa, ps2_palette_only_rgba(pb))
+                pal = ps2_palette_only_rgba(pb)
+                if m[1] == 0x2905 and pal is not None:
+                    pal = ps2_crowd_palette(pal)
+                tx = ps2_pixels_with_palette(pa, pal)
         tx_cache[key] = (tx, (node if tx is not None else None))
         return tx_cache[key]
 
@@ -732,8 +776,10 @@ def decode_stadium_chunk(m, c, s):
             for i in range(n):
                 nor[a + 4 * i] = struct.unpack_from("<3h", m, d + 6 * i)
         elif o["vn"] == 2 and o["bits"] == 16 and a >= 4 and n >= 1:
+            # USN=0: el VIF extiende el signo (UV negativas); USN=1: rellena con ceros
+            fmt = "<2H" if o["usn"] else "<2h"
             for i in range(n):
-                uv[a + 4 * i] = struct.unpack_from("<2H", m, d + 4 * i)
+                uv[a + 4 * i] = struct.unpack_from(fmt, m, d + 4 * i)
         elif o["vn"] == 1 and o["bits"] == 16 and n >= 1:
             # V1-16: direccion en la tabla V4-8 del color de cada vertice (mismo orden que V3-32)
             for i in range(n):
@@ -870,7 +916,8 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True,
 
     Devuelve dict(vertices, indices, sections) con secciones que aun llevan `tex_id`
     (id PS2 completo (1<<24)|id); model_from_geom() las convierte a materiales/texturas.
-    Con drop_isolated=True (por defecto) omite triangulos sueltos lejos del resto de su chunk.
+    Con drop_isolated=True (por defecto) omite los triangulos sueltos del centro del campo
+    (heuristica: 18 triangulos en los estadios 2, 18 y 35); False conserva todo el VIF.
     `model_slots` da la ranura PSP destino de cada modelo (por indice en `models`; por
     defecto `slot`), y `slot_for_chunk(tris, pos)` puede fijarla por trozo (base+9). Esa
     ranura va en `section.node`; `section.cat` es la categoria/subnodo del trozo (+0x43),
@@ -923,7 +970,7 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True,
                         rec = (
                             (p[0] / 16.0, p[1] / 16.0, p[2] / 16.0),
                             (nrm[0] / 4096.0, -nrm[1] / 4096.0, nrm[2] / 4096.0),
-                            ((u_ & 0xFFFF) / 4096.0, (v_ & 0xFFFF) / 4096.0),
+                            (u_ / 4096.0, v_ / 4096.0),
                             vcol.get(k) or tuple(luz or (255, 255, 255, 255)),
                         )
                         indices.append(vert_id((mi, ci, k), rec))
@@ -1107,6 +1154,7 @@ def import_stadiums(args):
                                     anim_phases=anim_phases if slot in (9, 10) else None,
                                     tex_resolver=resolve_public)
             models.append((s, v, slot, model))
+    crowd = crowd_bank(src, raw_tex_cache) if args.output.lower().endswith(".p6pak") else []
     src.close()
     out_low = args.output.lower()
     out_is_file = out_low.endswith(".p6m")
@@ -1123,6 +1171,7 @@ def import_stadiums(args):
             print("P6PAK id=%08X estadio=%d v%d slot=%02d: %d bytes, %d v, %d tri, %d secciones, %d texturas" % (
                 p6pak_mesh_id(s, v, slot), s, v, slot, len(blob), len(model["vertices"]),
                 len(model["indices"]) // 3, len(model["sections"]), len(model["textures"])))
+        entries += crowd
         total = write_p6pak(args.output, entries)
         print("escrito %s: %d bytes, %d entradas P6PAK" % (args.output, total, len(entries)))
     else:
@@ -1206,7 +1255,7 @@ def main():
     s.add_argument("--slots", help="lista de ranuras separadas por comas (por defecto todas)")
     s.add_argument("--psp-template", help="0_text.afs de PSP o ISO de PSP para generar stad1_main.bin")
     s.add_argument("--keep-isolated", action="store_true",
-                   help="conservar triangulos sueltos aislados de un chunk (por defecto se omiten)")
+                   help="conservar los triangulos sueltos del centro del campo (por defecto se omiten)")
     s.set_defaults(fn=import_stadiums)
     s = sp.add_parser("inspect", help="resume un .p6m o un P6PAK (contenedor v1)")
     s.add_argument("pack")

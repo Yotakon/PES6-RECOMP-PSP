@@ -19,6 +19,8 @@ typedef struct {
     uint32_t **colv; int ncol, capcol;
     struct p6mesh_tex { uint32_t id; uint32_t *px; int w, h; } *texs;
     int ntexs;
+    struct p6mesh_crowd { int mesh; uint8_t side, pal; } *crowd;   /* mallas de publico animado */
+    int ncrowd, capcrowd;
     int ntris, nsections;
 } p6mesh_set;
 
