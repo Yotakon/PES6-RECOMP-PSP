@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath
 import p6m_lib as L  # noqa: E402
 
 TYPE_TEX, TYPE_MESH, TYPE_STAD = 1, 2, 6
+TYPE_NET = 12              # redes y banderin PSP del estadio/variante (net_textures)
 TYPE_CROWD = 11            # banco de cuadros del publico animado (crowd_bank)
 SECTOR = 2048
 
@@ -517,6 +518,20 @@ def grass_stripe_texture(raw, lo, hi):
             out[4 * i:4 * i + 4] = bytes(((ci + 4) // 5, lo, hi, sb[0x40 + 4 * ci + 3]))
         return w, h, bytes(out)
     return None
+
+
+def net_textures(raw):
+    """Red 0x274f, red 0x274e y banderin 0x2750 de la entrada base+8, en el formato PSP que
+    carga el juego (mismo generador que runtime/common/stadiums_ps2tex.h): 0x1a40 + 0x4440 +
+    0x280 bytes. Cambian segun estadio y variante."""
+    import stadium_psp_tex as T
+    raws = entry_tree(raw)[1]
+    out = (T.ps2_net_a_psp(T._find_texture(raws, T.NET_ID))[0]
+           + T.ps2_8bit_a_psp(T._find_texture(raws, T.NET2_ID))[0]
+           + T.ps2_4bit_a_psp(T._find_texture(raws, T.FLAG_ID))[0])
+    if len(out) != 0x1a40 + 0x4440 + 0x280:
+        sys.exit("p6_import: tamano de redes inesperado %d" % len(out))
+    return bytes(out)
 
 
 def textures_from_package(raw):
@@ -1108,6 +1123,7 @@ def import_stadiums(args):
             sys.exit("p6_import: variante %d fuera de rango (0..%d)" % (v, len(VARIANT_NAMES) - 1))
     st_list = []
     ground_adjust = {}
+    nets = {}
     adboard_cache = {}
     adboard_anim_cache = {}
     raw_tex_cache = {}
@@ -1121,6 +1137,8 @@ def import_stadiums(args):
             raw = src.entry(base + 8)
             texs = textures_from_package(raw)
             ground_adjust[s, v] = ground_palette_suffixes(raw)
+            if args.output.lower().endswith(".p6pak"):
+                nets[s, v] = net_textures(raw)
             if s not in adboard_cache:
                 adboard_cache[s] = adboard_textures(src, s)
                 anim = {}
@@ -1244,6 +1262,8 @@ def import_stadiums(args):
             print("P6PAK id=%08X estadio=%d v%d slot=%02d: %d bytes, %d v, %d tri, %d secciones, %d texturas" % (
                 p6pak_mesh_id(s, v, slot), s, v, slot, len(blob), len(model["vertices"]),
                 len(model["indices"]) // 3, len(model["sections"]), len(model["textures"])))
+        for (s, v), blob in sorted(nets.items()):
+            entries.append(((TYPE_NET << 24) | (v << 16) | (s << 8), TYPE_NET, blob))
         entries += crowd
         total = write_p6pak(args.output, entries)
         print("escrito %s: %d bytes, %d entradas P6PAK" % (args.output, total, len(entries)))

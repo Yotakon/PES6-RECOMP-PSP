@@ -16,6 +16,7 @@
 #define MAX_ASSETS 4096       /* 36 estadios x 6 variantes: 2586 mallas */
 #define P6PAK_MESH 2u
 #define P6PAK_CROWD 11u       /* banco de cuadros del publico animado */
+#define P6PAK_NET 12u
 #define P6PAK_MAX_INDEX 4096u
 
 static struct {
@@ -24,6 +25,7 @@ static struct {
     char dir[1024];
     int from_p6pak;
     struct crowd_ref { char path[1024]; uint32_t off, size, crc; } crowd[2];
+    struct crowd_ref net[64][6];              /* redes por estadio y variante */
 } A;
 
 static uint32_t rd32(const uint8_t *p) {
@@ -103,6 +105,16 @@ static int scan_p6pak(const char *path) {
         if (type == P6PAK_CROWD && id >> 24 == P6PAK_CROWD && (id & 0xFFFFFFu) < 2u) {
             struct crowd_ref *c = &A.crowd[id & 1u];
             if (ver == 1 && off >= idx_end && (uint64_t)off + size <= (uint64_t)flen && !c->size) {
+                snprintf(c->path, sizeof c->path, "%s", path);
+                c->off = off; c->size = size; c->crc = crc;
+            }
+            continue;
+        }
+        if (type == P6PAK_NET && id >> 24 == P6PAK_NET) {
+            const unsigned v = (id >> 16) & 0xFFu, s = (id >> 8) & 0xFFu;
+            if (ver == 1 && s < 64 && v < 6 && off >= idx_end &&
+                (uint64_t)off + size <= (uint64_t)flen && !A.net[s][v].size) {
+                struct crowd_ref *c = &A.net[s][v];
                 snprintf(c->path, sizeof c->path, "%s", path);
                 c->off = off; c->size = size; c->crc = crc;
             }
@@ -223,6 +235,13 @@ int pes6_assets_crowd(int bank, const char **path, uint32_t *off, uint32_t *size
     if (bank < 0 || bank > 1 || !A.crowd[bank].size) return 0;
     *path = A.crowd[bank].path; *off = A.crowd[bank].off;
     *size = A.crowd[bank].size; *crc = A.crowd[bank].crc;
+    return 1;
+}
+
+int pes6_assets_net(int stadium, int variant, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc) {
+    if (stadium < 0 || stadium >= 64 || variant < 0 || variant >= 6 || !A.net[stadium][variant].size) return 0;
+    const struct crowd_ref *c = &A.net[stadium][variant];
+    *path = c->path; *off = c->off; *size = c->size; *crc = c->crc;
     return 1;
 }
 
