@@ -12,6 +12,7 @@
 #include "settings.h"
 
 #include <psprecomp/cpu.h>
+#include <psprecomp/dispatch.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/vfpu.h>
 
