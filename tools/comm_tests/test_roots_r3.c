@@ -194,6 +194,22 @@ static void test_wrong_scene_and_order(void) {
     CHECK_EQ(g_nsay, 1);
 }
 
+static void test_advantage_card44(void) {
+    setup();
+    poke8(R3_A_ADVANTAGE, 1); poke8(R3_A_CARD_LEVEL, 3); poke8(R3_A_FOUL_CULPRIT, 14);
+    poke8(SHEET(0, 3) + R3_SHEET_YELLOWS, 1);
+    poke8(R3_A_SCENE_ID, 2); poke32(R3_A_CUT_FLAGS, 0x20); set_phase(4, 12, 0, 3);
+    r3_frame(); r3_frame();                                      /* una sola vez */
+    CHECK_EQ(g_nsay, 1);
+    CHECK_EQ(g_say[0].root, 44);
+    CHECK(has(0, 0) && has(0, 4) && has(0, 7) && has(0, 9) && !has(0, 1) && !has(0, 2) && !has(0, 8));
+    /* sin ventaja pendiente no suena */
+    setup();
+    poke8(R3_A_CARD_LEVEL, 3); poke8(R3_A_SCENE_ID, 2); poke32(R3_A_CUT_FLAGS, 0x20); set_phase(4, 12, 0, 3);
+    r3_frame();
+    CHECK_EQ(g_nsay, 0);
+}
+
 static void test_no_foul_no_output(void) {
     setup();
     poke8(R3_A_SCENE_ID, 2); set_phase(4, 12, 0, 3); poke8(A_STOP_CAUSE, 3); poke8(R3_A_STOP_DETAIL, 1);
@@ -537,6 +553,7 @@ int main(void) {
     test_second_yellow_and_advantage();
     test_step_and_kind_bits();
     test_wrong_scene_and_order();
+    test_advantage_card44();
     test_no_foul_no_output();
     test_class47();
     test_injury45();

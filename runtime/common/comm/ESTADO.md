@@ -64,3 +64,7 @@ Hecho: fuera los filtros y ajustes del plugin (nombres, saque de banda, falta, p
 Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3, 13, 23, 43, 44, 46, 50, 71, 72 y 74 y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
 
 Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un mismo canal (FUN_00252880: el segundo arranca cuando acaba el primero); no son dos comentaristas. Las raíces sin portar son casi todas de Rivero. Los clips de Iñaki pendientes están sobre todo en la raíz 35 (169 de 206; apagados el 49 y el 186, y sin portar 34 y 35 según FUN_00335CB0 / FUN_003362F0), 77, 76 y 68.
+
+### Raíz 44 (tarjeta tras ventaja)
+- Portada en `roots_r3.c` (`FUN_00356E00 → 356D30 → 356920 → 356A90`); ventaja pendiente en PSP `0x090BAC01`. Con prueba de escritorio; sin probar en partido.
+- La raíz 43 no sale por esta rama en español (`FUN_00341910(1,5,10) == 0`); queda la rama de la tarea de falta (`FUN_00349350`), que depende de `rec+0x10` (quién lo escribe: sin resolver).

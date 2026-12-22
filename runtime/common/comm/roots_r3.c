@@ -12,6 +12,7 @@
 #include <string.h>
 
 static r3_env g_env;
+static int g_adv_said;                 /* la raíz 44 ya sonó en esta escena */
 
 void r3_init(const r3_env *env) { if (env) g_env = *env; else memset(&g_env, 0, sizeof g_env); r3_reset(); }
 
@@ -84,7 +85,7 @@ static int foul_type(int culprit) {
     return T_FAR;
 }
 
-void r3_reset(void) { memset(&F, 0, sizeof F); }
+void r3_reset(void) { memset(&F, 0, sizeof F); g_adv_said = 0; }
 
 static void say(int root, const int *bits, int n) {
     if (g_env.say) g_env.say(root, bits, n);
@@ -313,7 +314,31 @@ static int freekick_ready(void) {
     return (rt == 4 && g_phase(2) == 0x10) || rt == 5;
 }
 
+/* FUN_00356A90: evento 186, raíz 44. La tarjeta que quedó pendiente tras una ventaja. DAT_003E9F90 (bit 1) vale 0: FUN_00356D30,
+ * la rama del español, lo borra antes. FUN_0030ED20 lee las amarillas de la ficha del que hizo la falta. */
+static void emit_44(void) {
+    bitset_t s; s.n = 0;
+    const int L = r3_card_level(), Y = mem_r8(sheet_of(mem_r8(R3_A_FOUL_CULPRIT)) + R3_SHEET_YELLOWS);
+    put(&s, 0, L > 2);
+    put(&s, 2, L == 4);
+    put(&s, 3, L == 3 && Y == 2);
+    put(&s, 4, L == 3 && Y == 1);
+    put(&s, 6, L == 4);
+    put(&s, 7, L == 3);
+    put(&s, 8, Y == 2);
+    put(&s, 9, Y == 1);
+    say(44, s.b, s.n);
+}
+
+/* FUN_00356E00 → FUN_00356D30 → FUN_00356920: con la tarjeta pendiente, la escena de falta llega a su paso de tarjeta. No pasa por
+ * el silbato de una falta, así que va fuera del estado F. */
+static void advantage_card_frame(void) {
+    if (!scene_foul_phase3()) { g_adv_said = 0; return; }
+    if (!g_adv_said && mem_r8(R3_A_ADVANTAGE) && scene_foul_card()) { g_adv_said = 1; emit_44(); }
+}
+
 void r3_frame(void) {
+    advantage_card_frame();
     if (!F.active) {
         if (r3_foul_in_progress()) {
             F.active = 1;
