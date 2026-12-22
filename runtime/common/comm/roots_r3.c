@@ -32,8 +32,7 @@ static uint32_t sheet_of(int p) {
 }
 
 /* FUN_088E1404 de la PSP (FUN_00277360 del PS2): factor[b0] * tabla[b1 * 6 + b2], recortado a 16 bits. */
-int r3_injury_level(int player) {
-    const uint32_t rec = sheet_of(player) + R3_SHEET_INJURY;
+static int injury_at(uint32_t rec) {
     const unsigned b0 = mem_r8(rec), b1 = mem_r8(rec + 1), b2 = mem_r8(rec + 2);
     if (b0 >= 31u || b1 * 6u + b2 >= 36u) return 0;
     const float f = mem_rf(R3_A_INJ_FLT + b0 * 4u) * (float)mem_r16(R3_A_INJ_U16 + (b1 * 6u + b2) * 2u);
@@ -42,6 +41,47 @@ int r3_injury_level(int player) {
     else v = (uint32_t)((int32_t)(f - 2147483600.0f)) | 0xFFFF8000u;
     v &= 0xFFFFu;
     return v == 0 ? 0 : v < 0x15u ? 1 : 2;
+}
+
+int r3_injury_level(int player) { return injury_at(sheet_of(player) + R3_SHEET_INJURY); }
+
+/* FUN_08FD7D10 (PSP, gemela de FUN_00BCC670): 0 el equipo sigue con 7 o más; 1 baja de 7 sin recambio; 2 baja de 7 con recambio. */
+static int side_status(int side) {
+    const uint32_t order = R3_A_ORDER + (uint32_t)side * 0x8Bu, sheets = R3_A_FIT_SHEETS + (uint32_t)side * 0x6900u;
+    int flag[11], n = 0, flagged = 0;
+    for (int i = 0; i < 11; i++) {
+        const unsigned slot = mem_r8(order + 7u + i);
+        const uint32_t sh = sheets + slot * 0x348u;
+        flag[i] = 0;
+        if (!mem_r8(sh + 0xD4u) && !mem_r8(sh + 0xD6u) && mem_r8(sh + 0xD5u) < 2u) {
+            const int lv = injury_at(sh + R3_SHEET_INJURY);
+            flag[i] = lv == 2 || mem_r8(sh + 0xF8u) != 0;
+        }
+        if (mem_r8(sh + 0xD4u)) n++;
+        else if (flag[i]) {
+            const unsigned subs = mem_r8(R3_A_SUBS_N + side), first = mem_r8(R3_A_SUBS_FIRST + side);
+            for (unsigned k = 0; k < subs; k++)
+                if (mem_r8(order + (first + k) * 8u + 0x53u) == slot) { n++; break; }
+        }
+    }
+    if (n >= 7) return 0;
+    if (mem_r32(R3_A_NO_SUBS)) return 1;
+    for (int i = 0; i < 11; i++) flagged += flag[i];
+    if (!flagged) return 1;
+    int avail = 0;
+    const int last = mem_r8(R3_A_SQUAD_LAST), left = mem_r8(R3_A_SUBS_MAX) - mem_r8(R3_A_SUBS_FIRST + side);
+    for (int i = 11; i < last; i++) {
+        const uint32_t sh = sheets + mem_r8(order + 7u + i) * 0x348u;
+        if (mem_r8(sh + 0xD4u) && !mem_r8(sh + 0x14u) && !mem_r8(sh + 0xD7u)) avail++;
+    }
+    if (left <= avail) avail = left;
+    return avail < 1 ? 1 : 2;
+}
+/* FUN_0030F050 (PS2) = FUN_00BCC980 == 1 */
+static int match_abandoned(void) { return side_status(0) == 1 || side_status(1) == 1; }
+/* FUN_0030DBA0 distinto de cero */
+static int cut_blocked(void) {
+    return mem_r8(R3_A_G_F12) != 0 || (!mem_r32(R3_A_G_E0C) && !mem_r32(R3_A_G_E10) && !mem_r8(R3_A_G_F24));
 }
 
 /* FUN_00349210: el nivel de la falta; 0 cuenta como 1. Un valor fuera de 0 a 4 no es una falta. */
@@ -340,7 +380,10 @@ static void emit_44(void) {
  * el silbato de una falta, así que va fuera del estado F. */
 static void advantage_card_frame(void) {
     if (!scene_foul_phase3()) { g_adv_said = 0; return; }
-    if (!g_adv_said && mem_r8(R3_A_ADVANTAGE) && scene_foul_card()) { g_adv_said = 1; emit_44(); }
+    if (!g_adv_said && mem_r8(R3_A_ADVANTAGE) && !cut_blocked() && scene_foul_card()) {
+        g_adv_said = 1;
+        if (!match_abandoned()) emit_44();          /* FUN_00356920 */
+    }
 }
 
 /* FUN_00345810: evento 60, raíz 50. La tarea de la falta la lanza cuando el juego sigue tras un tiro libre fuera del área (FUN_00348E70).

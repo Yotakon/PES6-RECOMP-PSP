@@ -19,6 +19,18 @@
 #define R3_A_FK_STOPPED   0x08A2F5C3u  /* u8; PS2 0x591DB7 (FUN_0030F330) */
 #define R3_A_FK_BIT1      0x090B9C84u  /* u8; PS2 0xCBBE44 (FUN_00993D80 con saque 4) */
 #define R3_A_RING         0x090B3CC8u  /* anillo de toques; la tarea FUN_0031B900 copia la entrada 0 desde +4 a rec+0x74 */
+/* puertas de la raíz 44: las direcciones son las que lee la PSP en FUN_08FD7D10 o las del mapa PS2→PSP */
+#define R3_A_ORDER        0x08A2F2B0u  /* alineación por lado, 0x8B bytes; PS2 0x591A90 */
+#define R3_A_FIT_SHEETS   0x08A30158u  /* fichas, 0x6900 por lado y 0x348 por jugador */
+#define R3_A_SUBS_N       0x08A2F6F6u  /* u8[2]; PS2 0x591EF6 */
+#define R3_A_SUBS_FIRST   0x08A2F6F8u  /* u8[2]; PS2 0x591EF8 */
+#define R3_A_SUBS_MAX     0x08A2F3DBu  /* u8; PS2 0x591BC3 */
+#define R3_A_SQUAD_LAST   0x08A3FB03u  /* u8 (FUN_088FC130) */
+#define R3_A_NO_SUBS      0x08A81678u  /* u32 (FUN_0893E9B0) */
+#define R3_A_G_F12        0x08A2F712u  /* PS2 0x591F12 */
+#define R3_A_G_E0C        0x08A2F60Cu  /* PS2 0x591E0C */
+#define R3_A_G_E10        0x08A2F610u  /* PS2 0x591E10 */
+#define R3_A_G_F24        0x08A2F724u  /* PS2 0x591F24 */
 #define R3_A_ADVANTAGE    0x090BAC01u  /* u8 1 tarjeta pendiente tras ventaja; PS2 0xCBCDB1 */
 #define R3_A_CARD_LEVEL   0x090BAC31u  /* u8 1 falta, 2 aviso, 3 amarilla, 4 roja; PS2 0xCBCDE1 */
 #define R3_A_FOUL_CULPRIT 0x090BAC32u  /* u8 registro del que comete la falta; PS2 0xCBCDE2 */

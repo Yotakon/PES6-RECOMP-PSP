@@ -78,7 +78,7 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 - Falta: `FUN_00991F40` / `FUN_00992220` (PSP `0x08DAF978` / `0x08DAFC60`), la tarea `FUN_00329560` y el contador `rec+0x14` (`FUN_0032A050`, 30).
 
 ### Regla: sin aproximaciones, heurísticas ni invenciones. Lo que aún no la cumple
-- Raíz 44: no se replican las puertas `FUN_0030DBA0` y `FUN_0030F050`, ni el orden de pasos de `FUN_00356E00`.
+- Raíz 44: puertas `FUN_0030DBA0` y `FUN_0030F050` portadas (PSP `FUN_08FD7D10`); el orden de pasos de `FUN_00356E00` no cambia el resultado. Sin probar en partido. Las 41 y 42 siguen sin la puerta `FUN_0030DBA0`.
 - Raíz 50: la copia `FUN_0031B900` se imita leyendo el anillo (sin sus puertas); el instante de disparo no está medido en partido.
 - Córner (`director.c`, umbrales `CV_*`): marcados en el código como HIPÓTESIS.
 - Retardo de 2 s de la presentación: es del plugin, no medido en PS2.

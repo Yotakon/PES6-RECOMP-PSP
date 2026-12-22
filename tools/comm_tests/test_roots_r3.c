@@ -198,11 +198,19 @@ static void test_advantage_card44(void) {
     setup();
     poke8(R3_A_ADVANTAGE, 1); poke8(R3_A_CARD_LEVEL, 3); poke8(R3_A_FOUL_CULPRIT, 14);
     poke8(SHEET(0, 3) + R3_SHEET_YELLOWS, 1);
+    poke8(R3_A_G_F24, 1);                                        /* FUN_0030DBA0 == 0 */
+    poke8(R3_A_FIT_SHEETS + 0xD4, 1); poke8(R3_A_FIT_SHEETS + 0x6900 + 0xD4, 1);   /* los dos equipos completos */
     poke8(R3_A_SCENE_ID, 2); poke32(R3_A_CUT_FLAGS, 0x20); set_phase(4, 12, 0, 3);
     r3_frame(); r3_frame();                                      /* una sola vez */
     CHECK_EQ(g_nsay, 1);
     CHECK_EQ(g_say[0].root, 44);
     CHECK(has(0, 0) && has(0, 4) && has(0, 7) && has(0, 9) && !has(0, 1) && !has(0, 2) && !has(0, 8));
+    /* con un equipo por debajo de 7 (FUN_0030F050) no suena */
+    setup();
+    poke8(R3_A_ADVANTAGE, 1); poke8(R3_A_CARD_LEVEL, 3); poke8(R3_A_G_F24, 1);
+    poke8(R3_A_SCENE_ID, 2); poke32(R3_A_CUT_FLAGS, 0x20); set_phase(4, 12, 0, 3);
+    r3_frame();
+    CHECK_EQ(g_nsay, 0);
     /* sin ventaja pendiente no suena */
     setup();
     poke8(R3_A_CARD_LEVEL, 3); poke8(R3_A_SCENE_ID, 2); poke32(R3_A_CUT_FLAGS, 0x20); set_phase(4, 12, 0, 3);
