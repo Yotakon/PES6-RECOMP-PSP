@@ -543,7 +543,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
        ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS,
-       ROW_GAME_CTRL, ROW_KICKBAR, ROW_KINDS };
+       ROW_GAME_CTRL, ROW_KICKBAR, ROW_COMMENTARY, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -561,6 +561,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     case CAT_AUD:
         kind[n++] = ROW_VOL; kind[n++] = ROW_VOLMUS; kind[n++] = ROW_VOLAMB;
         kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
+        if (l->audio) kind[n++] = ROW_COMMENTARY;
         break;
     case CAT_GAME:
         kind[n++] = ROW_GAME_CTRL;
@@ -578,7 +579,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_CONV || kind == ROW_MODELS;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_COMMENTARY || kind == ROW_ONLINE || kind == ROW_CONV || kind == ROW_MODELS;
 }
 
 
@@ -601,6 +602,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_PAD:     return L("Hide virtual pad", "Ocultar mando virtual");
     case ROW_PADMAP:  return L("Gamepad buttons", "Mando físico");
     case ROW_PATCHES: return L("Patches", "Parches");
+    case ROW_COMMENTARY: return L("Commentary language", "Idioma de comentarios");
     case ROW_CONV:    return L("Conversion", "Conversión");
     case ROW_MODELS:  return L("3D models", "Modelos 3D");
     case ROW_ONLINE:  return "Online";
@@ -629,6 +631,7 @@ static int *volume_of(pes6_settings *s, int kind) {
 }
 
 /* A row's choices, and which one is set. */
+static const char *commentary_value(const pes6_launcher *l);
 static int row_choices(const pes6_launcher *l, int kind, const char **out, int *current) {
     static char names[4][48];
     const pes6_settings *s = l->s;
@@ -642,6 +645,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_PAD:      out[0] = L("No", "No"); out[1] = L("Yes", "Sí"); *current = s->pad ? 0 : 1; return 2;
     case ROW_CONV:     out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_MODELS:   out[0] = L("Open", "Abrir"); *current = 0; return 1;
+    case ROW_COMMENTARY: out[0] = commentary_value(l); *current = 0; return 1;
     case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
@@ -685,6 +689,10 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_PAD:     return L("For a controller: no touch buttons and the screen takes no touches.", "Mando físico: quita los botones táctiles y la pantalla deja de tomar toques.");
     case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
+    case ROW_COMMENTARY:
+        if (l->pconfirm == -1) return L("Press again to remove the commentary.", "Pulsa otra vez para quitar los comentarios.");
+        if (l->pmsg[0]) return l->pmsg;
+        return L("Only Spanish for now: your PS2 PES6 s_sound.afs.", "De momento solo español: tu s_sound.afs del PES6 de PS2.");
     case ROW_CONV:    return L("Convert PC faces/balls and PES 2019-2021 faces to native assets.", "Convierte caras/balones de PC y caras PES 2019-2021 a assets nativos.");
     case ROW_MODELS:  return L("P6M 3D model viewer, converter and checker.", "Visor, conversión y validación de modelos 3D P6M.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
@@ -2028,7 +2036,7 @@ static const char *cat_info(int c) {
     switch (c) {
     case CAT_GFX:  return L("Resolution, quality, screen fit and match speed (30 or 60 fps).", "Resolución, calidad, ajuste de pantalla y velocidad del partido (30 o 60 fps).");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
-    case CAT_AUD:  return L("Volume, stereo or mono, and latency.", "Volumen, estéreo o mono y latencia.");
+    case CAT_AUD:  return L("Volume, stereo or mono, latency and commentary.", "Volumen, estéreo o mono, latencia y comentarios.");
     case CAT_GAME: return L("Match rules: PS2 or PSP controls and power bar.", "Reglas del partido: controles y barra de potencia de PS2 o PSP.");
     default:       return L("Game version, ISO and update channel.", "Versión del juego, ISO y canal de actualización.");
     }
@@ -2404,11 +2412,20 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 static void conv_open(pes6_launcher *l);
 static void models_open(pes6_launcher *l);
 
+/* Audio > commentary language. No bank: pick the player's s_sound.afs; with one: press twice to remove it. */
+static const char *commentary_value(const pes6_launcher *l) {
+    if (l->busy) return l->busy;
+    if (l->pconfirm == -1) return L("Remove?", "¿Quitar?");
+    if (!g_has_bank) return L("Choose s_sound.afs", "Elegir s_sound.afs");
+    return strstr(g_bank, "Espa") ? L("Spanish", "Español") : g_bank;
+}
+
 static int row_act(pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return PES6_LAUNCHER_PICK_ISO;
     case ROW_CTLPAGE: controls_open(l); return -1;
     case ROW_PATCHES: patches_open(l); return -1;
+    case ROW_COMMENTARY: return g_has_bank ? patches_drop_bank(l) : patches_import(l, 1);
     case ROW_PADMAP:  l->page = 4; l->msel = 0; l->capture = 0; return -1;
     case ROW_ONLINE:  return online_open(l);
     case ROW_CONV:    conv_open(l); return -1;
@@ -2421,12 +2438,13 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     int kind[ROW_KINDS];
     const int nrows = rows(l, kind);
     if (tap) {
-        if (y < 60 && x < HUB_X + 170) { l->cat = 0; return -1; }                       /* the title: back */
+        if (y < 60 && x < HUB_X + 170) { l->cat = 0; l->pconfirm = 0; l->pmsg[0] = 0; return -1; }                       /* the title: back */
         y -= EY;
         x -= 0.5f * EX;
         for (int i = 0; i < nrows; i++) {
             if (!inside(x, y, HUB_X, HUB_Y0 + i * CAT_DY, 428 + EX, CAT_DY - 2, 0)) continue;
             l->drag_row = 0;
+            if (l->sel != i) { l->pconfirm = 0; l->pmsg[0] = 0; }
             l->sel = i;
             if (is_button(kind[i])) return row_act(l, kind[i]);
             /* "<" and what is a little left of it go back; ">" and the value's right half go on. On
@@ -2450,6 +2468,7 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
             return -1;
         }
     }
+    if (pressed & (BTN_CIRCLE | BTN_UP | BTN_DOWN)) { l->pconfirm = 0; l->pmsg[0] = 0; }
     if (pressed & BTN_CIRCLE) { l->cat = 0; return -1; }
     if (!nrows) return -1;
     if (l->sel >= nrows) l->sel = nrows - 1;
