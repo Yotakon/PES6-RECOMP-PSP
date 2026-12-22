@@ -108,6 +108,15 @@ jobs:
           test "$(ls fork/data/bodies/body*.p6m | wc -l)" = 149
           ls -l fork/data/kits.p6pak
 
+      - name: Cabeza de prueba (rama privada ci-caras)
+        env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: |
+          set -euo pipefail
+          mkdir -p fork/data
+          curl -sfSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
+            "https://api.github.com/repos/Yotakon/PES-PSP/contents/head.p6m.gz?ref=ci-caras" | gunzip > fork/data/head.p6m
+          ls -l fork/data/head.p6m
+
       - name: Logos P6PAK (prueba)
         if: inputs.logos_b64 != ''
         env:

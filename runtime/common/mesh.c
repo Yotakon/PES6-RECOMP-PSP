@@ -633,6 +633,8 @@ int pes6_mesh_count(void) { return L.n; }
 const pes6_mesh *pes6_mesh_get(int i) { return i >= 0 && i < L.n ? &L.m[i] : NULL; }
 
 const pes6_mesh *pes6_mesh_for_player(int id) {
+    const char *all = getenv("PES6_HEAD_ALL");           /* SOLO CI */
+    if (all && *all) id = atoi(all);
     for (int i = 0; i < L.n; i++)
         if (es_cara_base(&L.m[i]) && L.m[i].id == id) return &L.m[i];
     return NULL;

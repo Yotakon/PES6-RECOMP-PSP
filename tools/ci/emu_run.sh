@@ -54,9 +54,14 @@ fi
 if [ -n "${STADIUM_VIS:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'
 fi
-for k in $CAMS; do
-  o=out/cam_$k; mkdir -p "$o"
-  printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
+adb shell mkdir -p $D/assets/heads
+adb push data/head.p6m $D/assets/heads/1475.p6m >/dev/null
+rm -rf data/bodies; adb shell rm -rf $D/assets/bodies   # SOLO CI: cuerpos PSP, los P6M salen deformados
+for k in $CAMS; do for luz in juego; do
+  o=out/cam_${k}_$luz; mkdir -p "$o"
+  CI_ENV=$'\nPES6_HEAD_ALL=1475'
+  [ $luz = sinluz ] && CI_ENV+=$'\nPES6_HEAD_UNLIT=1'
+  printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA$CI_ENV" > /tmp/env.txt
   adb push /tmp/env.txt $D/env.txt >/dev/null
   adb shell am force-stop $PKG; adb shell rm -f $D/pes6.log
   adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
@@ -71,4 +76,4 @@ for k in $CAMS; do
   adb pull $D/pes6.log "$o/pes6.log" >/dev/null 2>&1 || true
   adb logcat -b all -d -t 1500 > "$o/logcat.txt" 2>&1 || true
   echo "faltas PES6: $(grep -c '\[ref6match\]' "$o/pes6.log")"; grep '\[ref6match\]' "$o/pes6.log" || true
-done
+done; done
