@@ -515,7 +515,7 @@ def grass_stripe_texture(raw, lo, hi):
         for i in range(w * h):
             b = sb[0x80 + (i >> 1)]
             ci = (b >> 4) if (i & 1) else (b & 15)
-            out[4 * i:4 * i + 4] = bytes(((ci + 4) // 5, lo, hi, sb[0x40 + 4 * ci + 3]))
+            out[4 * i:4 * i + 4] = bytes((ci // 5 + 1 if ci < 15 else 0, lo, hi, sb[0x40 + 4 * ci + 3]))
         return w, h, bytes(out)
     return None
 
