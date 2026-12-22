@@ -1000,7 +1000,7 @@ void pes6_rules_init(const char *io_root) {
     psp_add_vblank_task(net_ease_task);
     psp_add_vblank_task(rate_task);
     const char *sim60 = getenv("PES6_SIM60");
-    pes6_match_rate_60(sim60 && *sim60 && *sim60 != '0');      /* docs/18 §5b */
+    pes6_match_rate_60(!sim60 || !*sim60 || *sim60 != '0');    /* 60 siempre; PES6_SIM60=0 solo para comparar */
     char path[1024], line[128];
     snprintf(path, sizeof path, "%s/rules.txt", io_root ? io_root : ".");
     FILE *f = fopen(path, "r");

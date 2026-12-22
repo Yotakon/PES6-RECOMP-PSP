@@ -21,7 +21,7 @@ void pes6_camera_set_mode(int mode);
  * five pointers PES-PSP's patch_pes6_high_lod.py changes in the EBOOT, here in guest memory. */
 void pes6_high_lod(int on);
 
-/* The match at 60 Hz (the launcher's Partido setting, or PES6_SIM60): the game's own 60 fps
+/* The match at 60 Hz (always; PES6_SIM60=0 turns it off to compare): the game's own 60 fps
  * values every vblank (docs/18 §5b). The wish is for the whole run; 0 does nothing. */
 void pes6_match_rate_60(int on);
 int pes6_match_wants_60(void);        /* the wish */

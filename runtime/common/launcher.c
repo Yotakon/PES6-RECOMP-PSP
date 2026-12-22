@@ -530,7 +530,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->android) kind[n++] = ROW_GFX;
         kind[n++] = ROW_RES;
         if (l->android) kind[n++] = ROW_SCREEN;
-        kind[n++] = ROW_RATE;                           /* PES6-RECOMP: no camera row, the original game's */
+                                                        /* PES6-RECOMP: no camera row, the original game's */
         break;
     case CAT_CTL:                        /* Hide pad, right under the virtual pad it hides */
         if (l->android) { kind[n++] = ROW_HAND; kind[n++] = ROW_CTLPAGE; kind[n++] = ROW_PAD; kind[n++] = ROW_PADMAP; } break;
@@ -1962,7 +1962,7 @@ static const char *cat_name(int c) {
 }
 static const char *cat_info(int c) {
     switch (c) {
-    case CAT_GFX:  return L("Resolution, quality, screen fit and match speed (30 or 60 fps).", "Resolución, calidad, ajuste de pantalla y velocidad del partido (30 o 60 fps).");
+    case CAT_GFX:  return L("Resolution, quality and screen fit.", "Resolución, calidad y ajuste de pantalla.");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
     case CAT_AUD:  return L("Volume, stereo or mono, and latency.", "Volumen, estéreo o mono y latencia.");
     case CAT_GAME: return L("Native match rules: PS2 or PSP controls.", "Reglas nativas del partido: controles PS2 o PSP.");

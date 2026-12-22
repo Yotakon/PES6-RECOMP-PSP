@@ -32,7 +32,7 @@ typedef struct {
     int quality;        /* legacy: read and saved, ignored. One picture now (main.c, 10/12/2026) */
     int screen;         /* SCREEN_*: the match fills a wide phone (docs/31) or keeps the PSP's 16:9 */
     int gfx;            /* GFX_*: the graphics engine (Android: OpenGL ES or Vulkan); read by loader.c too, as gfx=gl|vk */
-    int rate;           /* MATCH_*: the match at the PSP's 30 Hz or at 60 (both sides of a WIRELESS match alike) */
+    int rate;           /* always MATCH_60 (the launcher offers no 30); a WIRELESS opponent at 30 still brings it to 30 */
     char version[64];   /* game version id (docs/17), "" = the last one */
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */
     char lobby[80];     /* the lobby server host:port; "" the one built in (online.h) */

@@ -81,7 +81,7 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "channel")) s->channel = clampi(atoi(v), CHANNEL_ASK, CHANNEL_BETA);
         else if (!strcmp(line, "mono")) s->mono = atoi(v) != 0;
         else if (!strcmp(line, "latency")) { const int n = atoi(v); s->latency = n >= 0 && n < LATENCY_COUNT ? n : LATENCY_NORMAL; }
-        else if (!strcmp(line, "rate")) s->rate = clampi(atoi(v), 0, MATCH_RATE_COUNT - 1);
+        else if (!strcmp(line, "rate")) {}     /* el partido va siempre a 60: un 30 guardado no cuenta */
         else if (!strcmp(line, "version")) snprintf(s->version, sizeof s->version, "%s", v);
         else if (!strcmp(line, "net_name")) snprintf(s->net_name, sizeof s->net_name, "%s", v);
         else if (!strcmp(line, "lobby")) snprintf(s->lobby, sizeof s->lobby, "%s", v);
