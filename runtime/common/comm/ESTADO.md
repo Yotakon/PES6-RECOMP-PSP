@@ -49,3 +49,10 @@ No hace falta ningún archivo más del DVD.
 `DAT_00591BE4` (ticks por segundo) sale de la tabla `0x3C54C0` = {60, 50} según el modo de vídeo (`FUN_001f9080`, `FUN_001f9150`).
 El plugin supone 30, que es el valor de la PSP (`{30, 25}`). Los retardos que el PS2 expresa en ticks fijos hay que convertirlos con
 60, no con 30; falta comprobar en cada emisor con qué frecuencia corre.
+
+## En el juego (2026-12-22)
+
+El director y las raíces del plugin (0.34) corren una vez por vblank (`game.c`) si existen `<carpeta>/comm/s_sound.afs` y
+`commentary.ps2`. Probado en escritorio (memoria simulada) y compilado en CI; **sin probar en partido**. Pendiente: retardos en ticks
+contra los 60 del PS2, espera de 2 s de la presentación (viene del plugin), raíces parciales y sin código, y el grito de gol propio
+del juego, que sigue sonando.
