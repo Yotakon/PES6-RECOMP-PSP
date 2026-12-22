@@ -296,6 +296,8 @@ static int ps2_cut_voice(int root, int arg) {
     return cut;
 }
 
+static int r3_cut(int root, int arg) { return ps2_cut_voice(root, arg && voice_left(24000)); }
+
 static void event(int e) {
     g_event_lines = 0;
     /* El gol (FUN_00319540) corta si queda 1 s o más de voz; el descanso y el final (FUN_0033F850, FUN_0033E1C0), si quedan 2 s o más. Si lo que suena está
@@ -1353,6 +1355,6 @@ int director_init(const bank_t *bank, uint64_t seed, int log_events) {
     memset(g_event_at, 0, sizeof g_event_at);
     g_said = g_events = 0;
     g_voice_paused_now = 0;
-    { const r3_env env = { r3_say, r3_voice_idle, r3_log }; r3_init(&env); }
+    { const r3_env env = { r3_say, r3_voice_idle, r3_cut, r3_log }; r3_init(&env); }
     return 0;
 }

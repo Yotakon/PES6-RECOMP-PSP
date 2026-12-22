@@ -2,8 +2,8 @@
  * Lee de la RAM de la PSP las mismas condiciones que el PS2 miraba en su ejecutable (ver docs/raices/R3.md, con la
  * evidencia de cada dirección) y pide al director que juegue la raíz con esos bits.
  *
- * Raíces tratadas: 44 (tarjeta pendiente de una ventaja), 41 (falta con lesión o penalti, antes de la tarjeta), 42 (tarjeta y lesión), 45 (el lesionado), 47 (frustración o falta
- * táctica, por clase de falta), 48 (tiro libre, el lanzamiento). Las demás de R3 (23, 37, 43, 46, 50) y las inalcanzables en español (38, 39, 51) están en el
+ * Raíces tratadas: 50 (tiro libre sacado), 44 (tarjeta pendiente de una ventaja), 41 (falta con lesión o penalti, antes de la tarjeta), 42 (tarjeta y lesión), 45 (el lesionado), 47 (frustración o falta
+ * táctica, por clase de falta), 48 (tiro libre, el lanzamiento). Las demás de R3 (23, 37, 43, 46) y las inalcanzables en español (38, 39, 51) están en el
  * documento con lo que falta para portarlas. */
 #ifndef PES6_ROOTS_R3_H
 #define PES6_ROOTS_R3_H
@@ -16,6 +16,9 @@
 #define R3_A_CUT_FLAGS    0x090BA95Cu  /* u32 pasos ya hechos del guion de la escena; PS2 0xCBCB34 */
 #define R3_A_CUT_KIND     0x090BA95Eu  /* u8; PS2 0xCBCB36 */
 #define R3_A_CUT_STEP     0x090BA95Fu  /* u8; PS2 0xCBCB37 */
+#define R3_A_FK_STOPPED   0x08A2F5C3u  /* u8; PS2 0x591DB7 (FUN_0030F330) */
+#define R3_A_FK_BIT1      0x090B9C84u  /* u8; PS2 0xCBBE44 (FUN_00993D80 con saque 4) */
+#define R3_A_RING         0x090B3CC8u  /* anillo de toques; la tarea FUN_0031B900 copia la entrada 0 desde +4 a rec+0x74 */
 #define R3_A_ADVANTAGE    0x090BAC01u  /* u8 1 tarjeta pendiente tras ventaja; PS2 0xCBCDB1 */
 #define R3_A_CARD_LEVEL   0x090BAC31u  /* u8 1 falta, 2 aviso, 3 amarilla, 4 roja; PS2 0xCBCDE1 */
 #define R3_A_FOUL_CULPRIT 0x090BAC32u  /* u8 registro del que comete la falta; PS2 0xCBCDE2 */
@@ -53,6 +56,8 @@ typedef struct {
     int (*say)(int root, const int *bits, int nbits);
     /* La voz está libre (FUN_00333030 del PS2). */
     int (*voice_idle)(void);
+    /* FUN_00333320: corte de voz del guion de `root`, con `arg` como bit 0. Puede ser NULL. */
+    int (*cut)(int root, int arg);
     /* Registro opcional (printf). */
     void (*log)(const char *fmt, ...);
 } r3_env;

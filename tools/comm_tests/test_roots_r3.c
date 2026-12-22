@@ -52,7 +52,7 @@ static void setup(void) {
     /* tablas de lesiones: factor[1] = 10, tabla[0] = 1 (da 10, leve); factor[2] = 100 (da 100, grave) */
     pokef(R3_A_INJ_FLT + 4, 10.0f); pokef(R3_A_INJ_FLT + 8, 100.0f);
     poke16(R3_A_INJ_U16, 1);
-    r3_env env = { fake_say, fake_idle, NULL };
+    r3_env env = { fake_say, fake_idle, NULL, NULL };
     r3_init(&env);
 }
 
@@ -208,6 +208,25 @@ static void test_advantage_card44(void) {
     poke8(R3_A_CARD_LEVEL, 3); poke8(R3_A_SCENE_ID, 2); poke32(R3_A_CUT_FLAGS, 0x20); set_phase(4, 12, 0, 3);
     r3_frame();
     CHECK_EQ(g_nsay, 0);
+}
+
+static void test_free_kick_taken50(void) {
+    setup();
+    whistle(1, 5000.0f, 0.0f);
+    to_scene_phase3();
+    poke8(R3_A_STOP_DETAIL, 1); poke8(A_RESTART_TYPE, 4); set_phase(4, 14, 0x10, 0); r3_frame();   /* tiro libre colocado */
+    const int before = g_nsay;
+    CHECK_EQ(g_say[before - 1].root, 48);
+    r3_frame();
+    CHECK_EQ(g_nsay, before);                                    /* sin sacar no suena */
+    poke32(R3_A_RING + 4, 3); poke8(R3_A_RING + 8, 14);
+    pokef(g_chara(14) + PLAYER_POS, 8000.0f);
+    poke8(R3_A_FK_BIT1, 1);
+    set_phase(4, 1, 0, 0); poke8(R3_A_STOP_DETAIL, 0);
+    r3_frame(); r3_frame();
+    CHECK_EQ(g_nsay, before + 1);
+    CHECK_EQ(g_say[before].root, 50);
+    CHECK(has(before, 1) && has(before, 3) && has(before, 4) && !has(before, 5));
 }
 
 static void test_no_foul_no_output(void) {
@@ -554,6 +573,7 @@ int main(void) {
     test_step_and_kind_bits();
     test_wrong_scene_and_order();
     test_advantage_card44();
+    test_free_kick_taken50();
     test_no_foul_no_output();
     test_class47();
     test_injury45();

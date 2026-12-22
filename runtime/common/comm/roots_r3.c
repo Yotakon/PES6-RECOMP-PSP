@@ -67,7 +67,7 @@ enum { T_NONE = 0, T_FAR = 2, T_HALF = 3, T_DEEP = 4, T_AREA = 5 };   /* rec+0x2
 static struct {
     int active;
     int level, culprit, victim, type;
-    int done41, done42, done48, done47, done45;
+    int done41, done42, done48, done47, done45, done50;
     unsigned frames, armed45_at;
     int armed45;
     int fclass;
@@ -337,6 +337,25 @@ static void advantage_card_frame(void) {
     if (!g_adv_said && mem_r8(R3_A_ADVANTAGE) && scene_foul_card()) { g_adv_said = 1; emit_44(); }
 }
 
+/* FUN_00345810: evento 60, raíz 50. La tarea de la falta la lanza cuando el juego sigue tras un tiro libre fuera del área (FUN_00348E70).
+ * rec+0x74 es la copia del último toque (FUN_0031B900 salta los de tipo 0x10). Zonas: FUN_00340880 y FUN_00340980. */
+static void emit_50(void) {
+    uint32_t e = R3_A_RING;
+    if (mem_r32(e + 4u) == 0x10u) e += 0x40u;
+    const unsigned type = mem_r32(e + 4u);
+    const int p = mem_r8(e + 8u), idx = p == 0xFF ? 1 : p % 0x17;
+    const float x = oriented(mem_rf(g_chara(idx) + PLAYER_POS), idx), z = oriented(mem_rf(g_chara(idx) + PLAYER_POS + 8u), idx);
+    const int in = fabsf(x) <= 13657.0f && fabsf(z) <= 8921.0f;
+    const int deep = in && x > 7680.0f, half = in && x > 3840.0f && x < 7680.0f;
+    bitset_t s; s.n = 0;
+    put(&s, 1, mem_r8(A_RESTART_TYPE) == 4 && mem_r8(R3_A_FK_BIT1) != 0);
+    put(&s, 3, type == 3);
+    put(&s, 4, deep);
+    put(&s, 5, half);
+    if (g_env.cut) g_env.cut(50, type == 3 && (deep || half));
+    say(50, s.b, s.n);
+}
+
 void r3_frame(void) {
     advantage_card_frame();
     if (!F.active) {
@@ -346,7 +365,7 @@ void r3_frame(void) {
             F.culprit = mem_r8(R3_A_FOUL_CULPRIT);
             F.victim = mem_r8(R3_A_FOUL_VICTIM);
             F.type = foul_type(F.culprit);
-            F.done41 = F.done42 = F.done48 = F.done47 = F.done45 = 0;
+            F.done41 = F.done42 = F.done48 = F.done47 = F.done45 = F.done50 = 0;
             F.frames = 0; F.armed45 = 0;
             F.resumed_frames = 0;
             if (g_env.log) g_env.log("[r3] falta: nivel %d, la comete %d, la sufre %d, tipo %d", F.level, F.culprit, F.victim, F.type);
@@ -380,6 +399,8 @@ void r3_frame(void) {
     }
     /* FUN_003461A0: el tiro libre (no el penalti) abre la raíz 48 */
     if (!F.done48 && F.type != T_AREA && freekick_ready()) { F.done48 = 1; emit_48(); }
+    /* done48 = el tiro libre quedó colocado; FUN_0030F330 deja de valer cuando se saca */
+    if (F.done48 && !F.done50 && !(mem_r8(R3_A_FK_STOPPED) == 0 && r3_foul_in_progress())) { F.done50 = 1; emit_50(); }
     /* la falta acaba cuando el balón vuelve a estar vivo */
     if (g_phase(1) == 1) { if (++F.resumed_frames > 30) F.active = 0; } else F.resumed_frames = 0;
 }

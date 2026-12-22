@@ -68,3 +68,11 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 ### Raíz 44 (tarjeta tras ventaja)
 - Portada en `roots_r3.c` (`FUN_00356E00 → 356D30 → 356920 → 356A90`); ventaja pendiente en PSP `0x090BAC01`. Con prueba de escritorio; sin probar en partido.
 - La raíz 43 no sale por esta rama en español (`FUN_00341910(1,5,10) == 0`); queda la rama de la tarea de falta (`FUN_00349350`), que depende de `rec+0x10` (quién lo escribe: sin resolver).
+
+### Raíz 50 (tiro libre sacado)
+- Portada en `roots_r3.c` (`FUN_00348E70 → FUN_00345810`); anillo copiado por `FUN_0031B900` = PSP `0x090B3CC8` desde `+4`. Prueba de escritorio; sin probar en partido (falta confirmar que en el primer paso tras el saque el anillo ya tiene el golpe).
+- No portado: la segunda rama de `FUN_00345810` (`FUN_00343470`, toque de tipo 1 y subtipo 0xC cuando el guion no habla), que es otra raíz.
+
+### Raíz 23 (pendiente)
+- El registro `rec+0x74` es la copia del anillo (ya no es un bloqueo). Camino del español: `FUN_00319D50 → FUN_00319BD0 → FUN_003198C0`.
+- Falta: `FUN_00991F40` / `FUN_00992220` (PSP `0x08DAF978` / `0x08DAFC60`), la tarea `FUN_00329560` y el contador `rec+0x14` (`FUN_0032A050`, 30).
