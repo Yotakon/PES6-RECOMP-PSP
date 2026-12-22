@@ -122,6 +122,7 @@ add_executable(pes6
     ../common/p6mesh.c
     ../common/p6m_view.c
     ../common/p6mbody.c
+    ../common/p6mcloth.c
     ../common/p6m_import.c
     ../common/p6m.c
     ../common/ml_dev.c

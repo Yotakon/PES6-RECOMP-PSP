@@ -14,6 +14,7 @@
 
 #include "kits.h"
 #include "p6m.h"
+#include "p6mcloth.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
 
@@ -49,6 +50,10 @@ typedef struct {
     uint32_t nv, nt, capv, capt;
     uint64_t uid;
     pes6_ge_batch gb[BODY_BATCHES];   /* batches con matrices de hueso de la ultima pose */
+    uint32_t *src;               /* vertice del P6M de cada vertice de la malla */
+    float *vc;                   /* copia de v con la tela movida */
+    int cloth_loose;
+    int cloth;                   /* -1 sin mirar, 0 no tiene, 1 tiene vertices de tela */
 } body_var;
 
 struct pes6_p6mbody {
@@ -65,6 +70,7 @@ struct pes6_p6mbody {
     float *rig_src;              /* ultima T1 viva copiada (19*16) */
     uint32_t rig_hash;
     int rig_valid;
+    p6mcloth *cloth[2];          /* [camisa por fuera] */
 };
 
 static _Atomic uint64_t g_body_uid = 1;
@@ -76,7 +82,10 @@ static int grow_var(body_var *b, uint32_t nv, uint32_t nt) {
         float *v = realloc(b->v, (size_t)c * 8 * sizeof(float));
         uint8_t *w = realloc(b->wt, (size_t)c * 8);
         if (!v || !w) { if (v) b->v = v; if (w) b->wt = w; return 0; }
-        b->v = v; b->wt = w; b->capv = c;
+        b->v = v; b->wt = w;
+        uint32_t *src = realloc(b->src, (size_t)c * sizeof *src);
+        if (!src) return 0;
+        b->src = src; b->capv = c;
     }
     if (nt > b->capt) {
         uint32_t c = b->capt ? b->capt : 256;
@@ -111,6 +120,7 @@ static uint64_t pack_bits(const p6m_model *m, uint32_t a, uint32_t b, uint32_t c
 static int add_vertex(body_var *b, const body_tramo *tr, const p6m_model *m, uint32_t vi) {
     if (!grow_var(b, b->nv + 1, b->nt)) return -1;
     const uint32_t v = b->nv++;
+    b->src[v] = vi;
     float *o = b->v + (size_t)v * 8;
     o[0] = m->pos[3 * (size_t)vi];
     o[1] = m->pos[3 * (size_t)vi + 1];
@@ -160,6 +170,7 @@ static int build_variant(pes6_p6mbody *b, body_var *var, int node, uint64_t cat_
     const p6m_model *m = &b->M;
     var->nv = var->nt = var->ntr = 0;
     var->node_sel = node;
+    var->cloth = -1;
     var->cat_bits = cat_bits;
     if (var->uid == 0) var->uid = atomic_fetch_add(&g_body_uid, 1);
     uint32_t cap = 0, ntri = 0;
@@ -421,6 +432,89 @@ static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash) {
     return 1;
 }
 
+#define CLOTHS 64
+
+/* La simulacion corre en hilos aparte: el hilo que dibuja entrega la pose y usa el ultimo resultado
+ * terminado (un cuadro de retraso). `busy` = el hueco es del hilo de tela; el resto del tiempo, del que
+ * dibuja. PES6_CLOTH_SYNC=1 la calcula en el mismo hilo (para comparar). */
+typedef struct {
+    const p6mcloth *b;
+    uint32_t who;
+    p6mcloth_state *s;
+    uint64_t used, posted;        /* vblank del ultimo dibujo y del ultimo trabajo entregado */
+    float *pose, *shown;          /* pose del trabajo; desplazamientos que se estan dibujando */
+    atomic_int busy;
+} cloth_slot;
+static cloth_slot g_cloth[CLOTHS];
+
+#define CLOTH_THREADS 2
+static pthread_mutex_t g_job_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_job_cv = PTHREAD_COND_INITIALIZER;
+static cloth_slot *g_job[CLOTHS];
+static unsigned g_job_head, g_job_tail;
+static int g_workers = -1;        /* -1 sin arrancar; 0 = en el mismo hilo */
+static atomic_uint g_cloth_us;    /* tiempo de simulacion, para el registro */
+
+static void cloth_run(cloth_slot *c) {
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    p6mcloth_step(c->b, c->s, c->pose, c->posted);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    atomic_fetch_add_explicit(&g_cloth_us, (unsigned)((t1.tv_sec - t0.tv_sec) * 1000000 +
+                              (t1.tv_nsec - t0.tv_nsec) / 1000), memory_order_relaxed);
+}
+
+static void *cloth_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_job_mu);
+        while (g_job_head == g_job_tail) pthread_cond_wait(&g_job_cv, &g_job_mu);
+        cloth_slot *c = g_job[g_job_tail++ % CLOTHS];    /* nunca mas de CLOTHS: uno por hueco */
+        pthread_mutex_unlock(&g_job_mu);
+        cloth_run(c);
+        atomic_store_explicit(&c->busy, 0, memory_order_release);
+    }
+    return NULL;
+}
+
+static void cloth_start(void) {
+    g_workers = 0;
+    if (getenv("PES6_CLOTH_SYNC")) return;
+    for (int i = 0; i < CLOTH_THREADS; i++) {
+        pthread_t t;
+        if (!pthread_create(&t, NULL, cloth_worker, NULL)) { pthread_detach(t); g_workers++; }
+    }
+}
+
+static void cloth_wait(cloth_slot *c) {
+    const struct timespec nap = { 0, 100000 };
+    while (atomic_load_explicit(&c->busy, memory_order_acquire)) nanosleep(&nap, NULL);
+}
+
+static void cloth_drop(cloth_slot *c) {
+    cloth_wait(c);
+    p6mcloth_state_free(c->s);
+    free(c->pose); free(c->shown);
+    c->b = NULL; c->s = NULL; c->pose = c->shown = NULL; c->used = 0;
+}
+
+static cloth_slot *cloth_of(const p6mcloth *b, uint32_t who, uint32_t nbones, uint64_t vblank) {
+    cloth_slot *old = NULL;
+    for (int i = 0; i < CLOTHS; i++) {
+        cloth_slot *c = &g_cloth[i];
+        if (c->b == b && c->who == who) { c->used = vblank; return c; }
+        if (!atomic_load_explicit(&c->busy, memory_order_acquire) && (!old || c->used < old->used)) old = c;
+    }
+    if (!old) return NULL;
+    cloth_drop(old);
+    old->s = p6mcloth_state_new(b);
+    old->pose = malloc((size_t)nbones * 16 * sizeof(float));
+    old->shown = calloc(p6mcloth_nodes(b), 3 * sizeof(float));
+    if (!old->s || !old->pose || !old->shown) { cloth_drop(old); return NULL; }
+    old->b = b; old->who = who; old->used = vblank; old->posted = ~(uint64_t)0;
+    return old;
+}
+
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen) {
     if (!path || !out) { if (err) snprintf(err, errlen, "argumentos"); return -1; }
     *out = NULL;
@@ -440,6 +534,8 @@ int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t er
         return -1;
     }
     snprintf(b->path, sizeof b->path, "%s", path);
+    if (!getenv("PES6_NO_CLOTH") && p6mcloth_subdivide(&b->M))
+        for (int loose = 0; loose < 2; loose++) b->cloth[loose] = p6mcloth_build(&b->M, loose);
     *out = b;
     return 0;
 }
@@ -448,7 +544,11 @@ void pes6_p6mbody_free(pes6_p6mbody *b) {
     if (!b) return;
     for (int i = 0; i < b->nvars; i++) {
         free(b->vars[i].v); free(b->vars[i].wt); free(b->vars[i].idx);
+        free(b->vars[i].src); free(b->vars[i].vc);
     }
+    for (int i = 0; i < CLOTHS; i++)
+        if (g_cloth[i].b && (g_cloth[i].b == b->cloth[0] || g_cloth[i].b == b->cloth[1])) cloth_drop(&g_cloth[i]);
+    p6mcloth_free(b->cloth[0]); p6mcloth_free(b->cloth[1]);
     free(b->vars); free(b->pose);
     free(b->live); free(b->done); free(b->bone_kind); free(b->bone_t1);
     free(b->bone_local); free(b->rig_src);
@@ -503,7 +603,7 @@ static body_var *get_variant(pes6_p6mbody *b, int node, uint64_t cat_bits) {
     body_var *var = &b->vars[b->nvars];
     memset(var, 0, sizeof *var);
     if (!build_variant(b, var, node, cat_bits)) {
-        free(var->v); free(var->wt); free(var->idx);
+        free(var->v); free(var->wt); free(var->idx); free(var->src);
         return NULL;
     }
     b->nvars++;
@@ -531,6 +631,59 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t ca
     return &var->mesh;
 }
 
+/* ---- tela ------------------------------------------------------------------ */
+
+/* Mueve la tela de la malla `out` (devuelta por pes6_p6mbody_mesh*) con la ultima pose del cuerpo.
+ * `who` distingue a los jugadores. La malla pasa a ser dinamica (uid 0) para que el GE la relea. */
+void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, int loose,
+                        uint64_t vblank) {
+    if (!b || !out) return;
+    body_var *var = NULL;
+    for (int i = 0; i < b->nvars && !var; i++)
+        if (out == &b->vars[i].mesh) var = &b->vars[i];
+    if (!var) return;
+    var->mesh.v = var->v;             /* sin tela: la malla fija de siempre */
+    var->mesh.uid = var->uid;
+    const p6mcloth *cl = b->cloth[loose != 0];
+    if (!cl || !who) return;
+    if (g_workers < 0) cloth_start();
+    cloth_slot *c = cloth_of(cl, who, b->M.nbones, vblank);
+    if (!c) return;
+    /* solo se cambia de resultado y se entrega pose una vez por vblank: todos los trozos de un jugador
+     * salen con los mismos desplazamientos */
+    if (c->posted != vblank && !atomic_load_explicit(&c->busy, memory_order_acquire)) {
+        memcpy(c->pose, b->pose, (size_t)b->M.nbones * 16 * sizeof(float));
+        c->posted = vblank;
+        if (!g_workers) cloth_run(c);
+        memcpy(c->shown, p6mcloth_offsets(c->s), (size_t)p6mcloth_nodes(cl) * 3 * sizeof(float));
+        if (g_workers) {
+            atomic_store_explicit(&c->busy, 1, memory_order_release);
+            pthread_mutex_lock(&g_job_mu);
+            g_job[g_job_head++ % CLOTHS] = c;
+            pthread_cond_signal(&g_job_cv);
+            pthread_mutex_unlock(&g_job_mu);
+        }
+    }
+    if (var->cloth < 0 || var->cloth_loose != loose) {
+        var->cloth = 0;
+        var->cloth_loose = loose;
+        for (uint32_t i = 0; i < var->nv && !var->cloth; i++)
+            var->cloth = p6mcloth_node_of(cl, var->src[i]) >= 0;
+        if (var->cloth) {
+            var->vc = realloc(var->vc, (size_t)var->nv * 8 * sizeof(float));
+            if (!var->vc) var->cloth = 0;
+        }
+    }
+    if (!var->cloth) return;
+    memcpy(var->vc, var->v, (size_t)var->nv * 8 * sizeof(float));
+    for (uint32_t i = 0; i < var->nv; i++) {
+        const int n = p6mcloth_node_of(cl, var->src[i]);
+        if (n >= 0) for (int k = 0; k < 3; k++) var->vc[8 * (size_t)i + k] += c->shown[3 * n + k];
+    }
+    var->mesh.v = var->vc;
+    var->mesh.uid = 0;
+}
+
 const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t cat_bits,
                                            const uint8_t *state_vis, int anim, float time) {
     return pes6_p6mbody_mesh(b, node, pes6_ps2vis_live(cat_bits, state_vis), anim, time);
@@ -550,6 +703,19 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t c
 #define BODY_FIRST_ID 996
 #define BLOCKS 64
 #define NODE_BOOTS 0x70
+/* Los tacos son cuatro juegos aparte en el modelo PC (categorias 49..52). PS2 (0x002D0E20) elige
+ * tabla_0x3B1170[tipo del botin o[0x3e]]; la tabla de tipos arranca con 1 en los 9 botines
+ * (0x001B42F0), o sea categoria 49. El editor de botines no esta portado; por eleccion del
+ * usuario se usa la 52, la que mejor coincide con la suela de la F50 Tunit. env.txt PES6_STUDS=1..4 elige otro juego; 0 = sin tacos. */
+static uint64_t stud_cats(void) {
+    static int type = -1;
+    if (type < 0) {
+        const char *e = getenv("PES6_STUDS");
+        type = e ? atoi(e) : 4;
+        if (type < 0 || type > 4) type = 4;
+    }
+    return type ? 1ull << (48 + type) : 0;
+}
 #define BARE_HAND_CATS ((1ull << 2) | (1ull << 42))
 #define GLOVE_CATS     ((1ull << 1) | (1ull << 53))
 #define GAME_FIXED_HAND(c) ((c) >= 41 && (c) <= 50)
@@ -647,10 +813,24 @@ static range g_range[RANGES];
 static int g_nrange;
 
 static struct { uint32_t state; uint64_t bits; } g_vis[STATES];
-static struct { uint32_t hash, state; } g_who[RIGS * 2];
+static struct { uint32_t hash, state, block; } g_who[RIGS * 2];
 static unsigned g_nvis, g_nwho;
 static struct { uint32_t block; uint64_t cand[3]; int model; uint64_t reset_vb; } g_block[BLOCKS];
 static unsigned g_nblock;
+static unsigned g_resets;     /* bloques reusados por otro cuerpo, para el registro */
+
+/* Visibilidad viva de la camisa. body_chunk_draw (08817034) recibe en r6 un objeto de estado y
+ * consulta la categoria con 08815F7C: `lbu *(estado+4) + cat`; 08815F6C escribe ahi mismo. El
+ * arreglo tiene modelo+0x40 entradas (0 = oculta, 1 = visible). `bloque` es el modelo (r4). */
+static uint64_t live_shirt(uint64_t bits, uint32_t block, uint32_t state) {
+    const uint32_t count = psp_read32(block + 0x40), arr = psp_read32(state + 4);
+    const uint32_t n = count < 30 ? count : 30;
+    const uint8_t *a = n && arr ? (const uint8_t *)psp_mem_ptr(arr, n) : NULL;
+    if (!a) return bits;
+    uint8_t vis[30];
+    for (uint32_t c = 0; c < 30; c++) vis[c] = c < n ? a[c] : (uint8_t)((bits >> c) & 1u);
+    return pes6_ps2vis_live(bits, vis);
+}
 
 static uint32_t fnv(uint32_t h, const void *data, size_t n) {
     for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)data)[i]) * 16777619u;
@@ -769,16 +949,18 @@ static void chunk_hook(void) {
         const range r = { chunk & 0x0FFFFFFFu, (chunk & 0x0FFFFFFFu) + size, block,
                           (int)psp_read32(ids + 4 * node), psp_read8(chunk + 0x43), chunk_sig(chunk, size) };
         const float *rig = live_rig();
-        static uint32_t last_state, last_hash;
+        static uint32_t last_state, last_block, last_hash;
         static uint64_t last_vblank;
         pthread_mutex_lock(&g_mu);
-        if (rig && (state != last_state || psp_display_vblanks() != last_vblank)) {
+        if (rig && (state != last_state || block != last_block || psp_display_vblanks() != last_vblank)) {
+            last_block = block;
             last_state = state;
             last_vblank = psp_display_vblanks();
             if (last_vblank != g_push_vb) { if (g_push_cur > g_push_peak) g_push_peak = g_push_cur; g_push_cur = 0; g_push_vb = last_vblank; }
             g_push_cur++;
             last_hash = push_rig(rig);
             g_who[g_nwho % (RIGS * 2)].hash = last_hash;
+            g_who[g_nwho % (RIGS * 2)].block = block;
             g_who[g_nwho++ % (RIGS * 2)].state = state;
             atomic_fetch_add_explicit(&g_ver_who, 1, memory_order_release);
         }
@@ -792,6 +974,7 @@ static void chunk_hook(void) {
                         g_block[k].reset_vb = psp_display_vblanks();
                         memset(g_block[k].cand, 0xFF, sizeof g_block[k].cand);
                         g_block[k].model = -1;
+                        g_resets++;
                         atomic_fetch_add_explicit(&g_ver_block, 1, memory_order_release);
                     }
             }
@@ -856,19 +1039,22 @@ static int lookup_model(uint32_t block, int *model, uint32_t *ver) {
     return *model >= 0;
 }
 
-static int lookup_bits(uint32_t h, uint64_t *bits, uint32_t *state_out,
+static int lookup_bits(uint32_t h, uint32_t block, uint64_t *bits, uint32_t *state_out,
                        uint32_t *wver, uint32_t *vver) {
     pthread_mutex_lock(&g_mu);
     uint64_t b = 0;
-    uint32_t st = 0;
     for (unsigned n = 0; n < RIGS * 2 && n < g_nwho && !b; n++) {
         const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
         if (g_who[w].hash != h) continue;
         for (unsigned k = 0; k < g_nvis && k < STATES; k++)
-            if (g_vis[k].state == g_who[w].state) { b = g_vis[k].bits; st = g_who[w].state; }
+            if (g_vis[k].state == g_who[w].state) b = g_vis[k].bits;
+    }
+    *state_out = 0;
+    for (unsigned n = 0; n < RIGS * 2 && n < g_nwho; n++) {
+        const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
+        if (g_who[w].hash == h && g_who[w].block == block) { *state_out = g_who[w].state; break; }
     }
     *bits = b;
-    *state_out = st;
     *wver = atomic_load_explicit(&g_ver_who, memory_order_relaxed);
     *vver = atomic_load_explicit(&g_ver_vis, memory_order_relaxed);
     pthread_mutex_unlock(&g_mu);
@@ -896,6 +1082,32 @@ static uint64_t psp_cats(uint32_t block, int node) {
     return c;
 }
 
+/* Diagnostico: que bloques se quedan sin modelo y si algun trozo suyo llego a reconocerse. */
+#define LOST 16
+static struct { uint32_t block, prims; } g_lost[LOST];
+
+static void note_lost(uint32_t block) {
+    for (unsigned k = 0; k < LOST; k++)
+        if (!g_lost[k].prims || g_lost[k].block == block) { g_lost[k].block = block; g_lost[k].prims++; return; }
+}
+
+static void report_lost(void) {
+    pthread_mutex_lock(&g_mu);
+    const unsigned resets = g_resets;
+    g_resets = 0;
+    for (unsigned n = 0; n < LOST && g_lost[n].prims; n++) {
+        const char *why = "ningun trozo reconocido";
+        for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
+            if (g_block[k].block == g_lost[n].block)
+                why = g_block[k].model >= 0 ? "reconocido despues" :
+                      g_block[k].reset_vb ? "reusado y sin reconocer" : "candidatos sin cuerpo disponible";
+        fprintf(stderr, "[p6mbody]   sin modelo: bloque %08x, %u primitivas (%s)\n", g_lost[n].block, g_lost[n].prims, why);
+    }
+    pthread_mutex_unlock(&g_mu);
+    if (resets) fprintf(stderr, "[p6mbody]   bloques reusados por otro cuerpo: %u\n", resets);
+    memset(g_lost, 0, sizeof g_lost);
+}
+
 static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh) {
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS];
@@ -906,7 +1118,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     static int cr_ok;
     static uint32_t cmodel_block, cmodel_ver;
     static int cmodel = -1, cmodel_ok;
-    static uint32_t cbits_rh, cbits_wv, cbits_vv, cbits_state;
+    static uint32_t cbits_rh, cbits_wv, cbits_vv, cbits_state, cbits_block;
     static uint64_t cbits;
     static int cbits_ok;
     static struct { uint32_t hash, epoch, seq; } drawn[DRAWN];
@@ -927,6 +1139,9 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (pieces || nomodel || novis || misses)
             fprintf(stderr, "[p6mbody] 10 s: %u nodos P6M; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms en huesos\n",
                     pieces, nomodel, novis, misses, (unsigned)(spent / 1000000));
+        report_lost();
+        const unsigned cloth_us = atomic_exchange_explicit(&g_cloth_us, 0, memory_order_relaxed);
+        if (cloth_us) fprintf(stderr, "[p6mbody]   tela: %u ms en %d hilo(s) aparte\n", cloth_us / 1000, g_workers);
         pieces = nomodel = novis = misses = 0;
         spent = 0;
         last_log = now;
@@ -958,7 +1173,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         const uint32_t bv = atomic_load_explicit(&g_ver_block, memory_order_acquire);
         if (!(cmodel_ok && cmodel_block == r.block && cmodel_ver == bv))
             lookup_model(r.block, &cmodel, &cmodel_ver), cmodel_block = r.block, cmodel_ok = 1;
-        if (cmodel < 0) { nomodel++; return 0; }
+        if (cmodel < 0) { nomodel++; note_lost(r.block); return 0; }
         model = cmodel;
     }
     const float *bones = NULL;
@@ -983,21 +1198,20 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (!find_rig(rig, &rig_h, &rig_ver, nweights)) { misses++; return 0; }
         rig_ok = 1;
     }
-    if (!(cbits_ok && cbits_rh == rig_h && cbits_wv == wv && cbits_vv == vv)) {
-        lookup_bits(rig_h, &cbits, &cbits_state, &cbits_wv, &cbits_vv);
+    if (!(cbits_ok && cbits_rh == rig_h && cbits_block == r.block && cbits_wv == wv && cbits_vv == vv)) {
+        lookup_bits(rig_h, r.block, &cbits, &cbits_state, &cbits_wv, &cbits_vv);
+        cbits_block = r.block;
         cbits_rh = rig_h;
         cbits_ok = 1;
     }
     bits = cbits;
-    const uint8_t *vis = NULL;
-    if (cbits_state) {
-        vis = (const uint8_t *)psp_mem_ptr(cbits_state, 30);
-        if (vis) bits = pes6_ps2vis_live(bits, vis);
-    }
+    if (cbits_state) bits = live_shirt(bits, r.block, cbits_state);
     pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
     if (r.node == 0x7b) bits |= GLOVE_CATS;
+    if (r.node == NODE_BOOTS) bits |= stud_cats();
+    const int loose = (bits >> 0x14) & 1;
     if (!p6mbody_any(bm, r.node, bits)) return 0;
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
@@ -1028,6 +1242,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     /* vis ya se aplico arriba; se pasa NULL para no recalcular la camisa sobre bits ya filtrados */
     const pes6_ge_mesh *out = pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h);
     if (!out || !out->nt) return 0;
+    pes6_p6mbody_cloth(bm, out, cbits_state, loose, now);
     clock_gettime(CLOCK_MONOTONIC, &t1);
     spent += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
     drawn[slot].hash = key;
