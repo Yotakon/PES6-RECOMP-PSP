@@ -795,6 +795,8 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     g.line_layer = g.ground_decal = g.bilinear = g.sky = g.ad_anim = 0;
     g.unlit = 0;
     g.hair = NULL; g.morph = m->morph; memcpy(g.part, m->part, sizeof g.part);
+    const int ci_unlit = getenv("PES6_HEAD_UNLIT") != NULL;      /* SOLO CI */
+    g.unlit = ci_unlit;
     const pes6_ge_mesh **tail = &g.hair;
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
@@ -806,7 +808,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tw = hw; gh.th = hh;
             gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
             gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0;
-            gh.unlit = 0;                        /* pelo iluminado como la cara: coincide con el pelo pintado del atlas */
+            gh.unlit = ci_unlit;                    /* pelo iluminado como la cara: coincide con el pelo pintado del atlas */
             gh.hair = NULL;
             *tail = &gh; tail = &gh.hair;
         }
@@ -841,6 +843,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
                 gy.eye_uv = 1;
                 gy.eye_scale[0] = uv[0]; gy.eye_scale[1] = uv[1];
                 gy.eye_off[0] = uv[2]; gy.eye_off[1] = uv[3];
+                memcpy(gy.eye_dens, m->eyes->eye_dens, sizeof gy.eye_dens);
             }
             gy.hair = NULL;
             *tail = &gy; tail = &gy.hair;

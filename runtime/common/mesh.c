@@ -1,5 +1,6 @@
 /* PES6PORT — carga de caras/pelo P6M nativo (y P6M1 legado; ver mesh.h). */
 #include "mesh.h"
+#include "eye_uv.h"
 
 #include "p6m.h"
 #include "p6m_import.h"
@@ -7,6 +8,7 @@
 #include "playerlist.h"
 
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -291,6 +293,7 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
         for (uint32_t k = 0; k < n; k++) m->idx[out++] = vmap[pm->idx[a + k]];
     }
     m->nv = nv; m->nt = nidx / 3u;
+    if (kind == PK_OJOS) pes6_eye_uv_density(m->v, nv, 8, m->eye_dens);
     m->atest_ref = (int)pm->mats[mat_sel].atest_ref;
     m->blend = (int)pm->mats[mat_sel].blend;
     carga_textura_p6m(pm, pm->mats[mat_sel].tex, m);
@@ -629,6 +632,8 @@ int pes6_mesh_count(void) { return L.n; }
 const pes6_mesh *pes6_mesh_get(int i) { return i >= 0 && i < L.n ? &L.m[i] : NULL; }
 
 const pes6_mesh *pes6_mesh_for_player(int id) {
+    const char *all = getenv("PES6_HEAD_ALL");           /* SOLO CI: esa cabeza para todos */
+    if (all && *all) id = atoi(all);
     for (int i = 0; i < L.n; i++)
         if (es_cara_base(&L.m[i]) && L.m[i].id == id) return &L.m[i];
     return NULL;

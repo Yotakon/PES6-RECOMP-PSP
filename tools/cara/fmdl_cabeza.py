@@ -177,8 +177,6 @@ AUTO_OX_LIM = (0.6, 1.4)
 AUTO_OZ_LIM = (3.5, 6.5)
 # Labio interno de cuello (invisible): cubre cualquier grieta subpixel entre el borde de
 # la piel y el aro del cuerpo; queda dentro del cuello PS2, sin cambiar la silueta.
-SOLAPA_INW = 2.5      # unidades del cuerpo hacia dentro desde el aro
-SOLAPA_DOWN = 3.5     # unidades del cuerpo hacia abajo
 _TABLA_ARO = None
 
 
@@ -358,8 +356,8 @@ def normales_autoras_a_cuerpo(Nraw, sxz, sy, cp, sp, pitch):
     cuerpo con la misma transformacion exacta que los vertices: giro de ejes, inversa
     traspuesta de la escala no uniforme, normalizacion y giro rigido de cabeceo."""
     N = np.asarray(Nraw, float)
-    Nt = np.column_stack([N[:, 2], N[:, 1], N[:, 0]])       # transforma(): (z, y, x)
-    # a_cuerpo(): x = T_z/16*sxz, y = T_y*sy, z = -T_x/16*sxz -> L = diag(sxz/16, sy, -sxz/16)
+    Nt = N      # transforma() y a_cuerpo() intercambian X/Z dos veces: mismos ejes crudos
+    # vertices: x = raw_x/16*sxz, y = raw_y*sy, z = -raw_z/16*sxz -> L = diag(sxz/16, sy, -sxz/16)
     Nb = np.column_stack([Nt[:, 0] / (sxz / 16.0), Nt[:, 1] / sy, Nt[:, 2] / (-sxz / 16.0)])
     ln = np.linalg.norm(Nb, axis=1)
     if not np.isfinite(ln).all() or (ln <= 0).any():
@@ -647,6 +645,106 @@ def coloriza_ojos(base, color):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
 
 
+def centra_iris(todas, ox):
+    """Lleva el centro del iris (uv 0.5, 0.5: el de coloriza_ojos) al centro de la caja de la
+    abertura visible de cada ojo: la parte del globo que no tapan piel ni eyeline vistas de
+    frente (frente = -z del cuerpo). Recorte exacto de poligonos; igual que pes2021face.c."""
+    def tris(tipos):
+        for _n, Q, _U, J, t in todas:
+            if t in tipos:
+                V = np.c_[Q[:, 0] - ox, Q[:, 1], -Q[:, 2]]      # (lateral, alto, fondo)
+                for tri in J:
+                    yield V[tri]
+
+    def plano(T):
+        M = np.c_[T[:, :2], np.ones(3)]
+        return np.linalg.solve(M, T[:, 2]) if abs(np.linalg.det(M)) > 1e-12 else None
+
+    def parte(pol, h):
+        dentro, fuera = [], []
+        for i, a in enumerate(pol):
+            b = pol[(i + 1) % len(pol)]
+            da, db = h[0] * a[0] + h[1] * a[1] + h[2], h[0] * b[0] + h[1] * b[1] + h[2]
+            (dentro if da >= 0 else fuera).append(a)
+            if (da >= 0) != (db >= 0):
+                c = a + da / (da - db) * (b - a)
+                dentro.append(c)
+                fuera.append(c)
+        return dentro, fuera
+
+    def area(pol):
+        if len(pol) < 3:
+            return 0.0
+        P = np.array(pol)
+        return abs(np.dot(P[:, 0], np.roll(P[:, 1], -1)) - np.dot(P[:, 1], np.roll(P[:, 0], -1)))
+
+    tapadores = [(T, plano(T)) for T in tris(("piel", "eyeline"))]
+    tapadores = [(T, q) for T, q in tapadores if q is not None]
+    caja = np.array([[T[:, :2].min(0), T[:, :2].max(0)] for T, _ in tapadores])
+    for k, (nombre, Q, U, J, tipo) in enumerate(todas):
+        if tipo != "ojos":
+            continue
+        U = np.array(U, float)
+        V = np.c_[Q[:, 0] - ox, Q[:, 1], -Q[:, 2]]
+        for lado in (0, 1):
+            mios = J[(V[J][:, :, 0].sum(1) > 0) == bool(lado)]
+            puntos = []
+            for tri in mios:
+                E = V[tri]
+                qe = plano(E)
+                if qe is None:
+                    continue
+                cur = [[E[0, :2], E[1, :2], E[2, :2]]]
+                lo, hi = E[:, :2].min(0), E[:, :2].max(0)
+                for m in np.nonzero((caja[:, 1] > lo).all(1) & (caja[:, 0] < hi).all(1))[0]:
+                    T, qo = tapadores[m]
+                    hs = []
+                    for j in range(3):
+                        a, b, c = T[j, :2], T[(j + 1) % 3, :2], T[(j + 2) % 3, :2]
+                        h = np.array([-(b[1] - a[1]), b[0] - a[0], 0.0])
+                        h[2] = -(h[0] * a[0] + h[1] * a[1])
+                        hs.append(-h if h[0] * c[0] + h[1] * c[1] + h[2] < 0 else h)
+                    hs.append(qo - qe)                            # tapador delante
+                    sig = []
+                    for pol in cur:
+                        resto, trozos = pol, []
+                        for h in hs:
+                            resto, fuera = parte(resto, h)
+                            trozos.append(fuera)
+                            if area(resto) == 0.0:
+                                sig.append(pol)                   # no lo toca
+                                break
+                        else:
+                            sig.extend(t for t in trozos if area(t) > 1e-14)
+                    cur = sig
+                    if not cur:
+                        break
+                puntos.extend(p for pol in cur for p in pol)
+            if not puntos:
+                continue
+            P = np.array(puntos)
+            centro = 0.5 * (P.min(0) + P.max(0))
+            mejor = None
+            for tri in mios:
+                E = V[tri]
+                M = np.c_[E[1, :2] - E[0, :2], E[2, :2] - E[0, :2]]
+                if abs(np.linalg.det(M)) < 1e-12:
+                    continue
+                s, w = np.linalg.solve(M, centro - E[0, :2])
+                if s < -1e-9 or w < -1e-9 or s + w > 1 + 1e-9:
+                    continue
+                z = E[0, 2] + s * (E[1, 2] - E[0, 2]) + w * (E[2, 2] - E[0, 2])
+                if mejor is None or z > mejor[0]:
+                    uv = U[tri[0]] + s * (U[tri[1]] - U[tri[0]]) + w * (U[tri[2]] - U[tri[0]])
+                    mejor = (z, uv)
+            if mejor is None:
+                continue
+            d = 0.5 - mejor[1]
+            U[np.unique(mios)] += d
+            print("ojo %d: iris centrado en la abertura (du %.4f dv %.4f)" % (lado, d[0], d[1]))
+        todas[k][2] = U
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cara", help="face_high.fmdl")
@@ -728,8 +826,6 @@ def main():
                          "automaticamente (por defecto %.2f)" % SXZ_DEF)
     ap.add_argument("--sin-auto-ajuste", action="store_true",
                     help="no buscar el ajuste global automatico al aro; usa solo down/escala/offset")
-    ap.add_argument("--sin-solapa-cuello", action="store_true",
-                    help="no anadir el labio interno oculto que cubre grietas subpixel del cuello")
     ap.add_argument("--pitch", type=float, default=None,
                     help="giro rigido de cabeceo en grados para dejar la cara al frente en "
                          "reposo (por defecto %.1f; 0 = sin giro)" % PITCH_DEF)
@@ -1141,90 +1237,6 @@ def main():
                 Nty[sel] = Ng[sel]
                 N_piezas[nombre] = Nty
 
-    # Labio interno oculto del cuello: prolonga el borde del corte hacia dentro y hacia
-    # abajo, por detras de la piel del cuello PS2. En reposo no se ve ni altera la
-    # silueta; si queda una grieta subpixel o la animacion abre una linea fina, detras
-    # aparece piel en vez de fondo/hueco. Se suelda por arriba con el borde de la piel.
-    if (corte_curva is not None and not a.sin_corte and not a.sin_solapa_cuello):
-        cx_s = float(ARO_NICO[:, 0].mean())
-        cz_s = float(0.5 * (ARO_NICO[:, 2].min() + ARO_NICO[:, 2].max()))
-        sol_top, sol_bot = {}, {}
-        sol_v, sol_u, sol_n, sol_j = [], [], [], []
-        sol_con_normal = True
-        def _sol_top(qp, qu, qn):
-            nonlocal sol_con_normal
-            key = (float(qp[0]), float(qp[1]), float(qp[2]), float(qu[0]), float(qu[1]))
-            j = sol_top.get(key)
-            if j is None:
-                j = len(sol_v)
-                sol_top[key] = j
-                sol_v.append(np.asarray(qp, float).copy())
-                sol_u.append(np.asarray(qu, float).copy())
-                if qn is None:
-                    sol_con_normal = False
-                    sol_n.append(np.zeros(3, float))
-                else:
-                    sol_n.append(np.asarray(qn, float).copy())
-            return key, j
-        def _sol_bot(key, qp, qu, qn):
-            nonlocal sol_con_normal
-            j = sol_bot.get(key)
-            if j is None:
-                rx = float(qp[0] - cx_s); rz = float(qp[2] - cz_s)
-                rr = float(np.hypot(rx, rz))
-                bx = float(qp[0]) - (rx / rr * SOLAPA_INW if rr > 1e-6 else 0.0)
-                bz = float(qp[2]) - (rz / rr * SOLAPA_INW if rr > 1e-6 else 0.0)
-                j = len(sol_v)
-                sol_bot[key] = j
-                sol_v.append(np.array([bx, float(qp[1]) - SOLAPA_DOWN, bz], float))
-                sol_u.append(np.asarray(qu, float).copy())
-                if qn is None:
-                    sol_con_normal = False
-                    sol_n.append(np.zeros(3, float))
-                else:
-                    sol_n.append(np.asarray(qn, float).copy())
-            return j
-        n_sol_bordes = 0
-        for nombre, Qs, Us, Js, tipo in todas:
-            if tipo != "piel" or len(Qs) == 0 or len(Js) == 0:
-                continue
-            Qs = np.asarray(Qs, float); Us = np.asarray(Us, float)
-            Js = np.asarray(Js, np.int64).reshape(-1, 3)
-            if len(Js) == 0:
-                continue
-            ee = np.sort(np.concatenate([Js[:, [0, 1]], Js[:, [1, 2]], Js[:, [2, 0]]]), axis=1)
-            uqe, cnte = np.unique(ee, axis=0, return_counts=True)
-            bde = uqe[cnte == 1]
-            se = Qs[:, 1] - y_corte_nico(Qs[:, 2])
-            for ia, ib in bde:
-                if abs(se[ia]) > 0.5 or abs(se[ib]) > 0.5:
-                    continue
-                Nz = N_piezas.get(nombre)
-                qna = Nz[ia] if Nz is not None else None
-                qnb = Nz[ib] if Nz is not None else None
-                ka, ta = _sol_top(Qs[ia], Us[ia], qna)
-                kb, tb = _sol_top(Qs[ib], Us[ib], qnb)
-                ba = _sol_bot(ka, Qs[ia], Us[ia], qna)
-                bb = _sol_bot(kb, Qs[ib], Us[ib], qnb)
-                if ta == tb or ba == bb:
-                    continue
-                p0, p1, p2 = sol_v[ta], sol_v[tb], sol_v[bb]
-                nn = np.cross(p1 - p0, p2 - p0)
-                mid = (p0 + p1 + p2) / 3.0
-                if float(nn[0] * (mid[0] - cx_s) + nn[2] * (mid[2] - cz_s)) >= 0.0:
-                    sol_j.extend([(ta, tb, bb), (ta, bb, ba)])
-                else:
-                    sol_j.extend([(ta, bb, tb), (ta, ba, bb)])
-                n_sol_bordes += 1
-        if sol_j:
-            todas.append(["solapa", np.array(sol_v, float), np.array(sol_u, float),
-                          np.array(sol_j, np.uint32), "piel"])
-            if sol_con_normal:
-                N_piezas["solapa"] = np.array(sol_n, float)
-            print("solapa cuello interna: %d aristas del corte, %d v, %d tri "
-                  "(invisible dentro del cuello, %.1f u abajo / %.1f u adentro)" % (
-                      n_sol_bordes, len(sol_v), len(sol_j), SOLAPA_DOWN, SOLAPA_INW))
-
     # atlas/materiales: piel hasta 1024 (detalles finos del ojo pintado), pelo 1024 con
     # alpha-test, pestañas, eyeline y oclusion del ojo (datos PES 2021; texturas de las
     # piezas auxiliares: pestañas procedural si falta face_eyelash_alp.tga, eye_occlusion
@@ -1323,6 +1335,8 @@ def main():
                 atest=1, atest_func=7, atest_ref=1, atest_mask=0xFF,
                 blend=1, blend_a=2, blend_b=3, blend_eq=0)
         print("oclusion del ojo: %dx%d (blend alfa sobre el ojo)" % (ocl.width, ocl.height))
+
+    centra_iris(todas, ox)
 
     def bloque(tipo):
         Vs, Us, Is, Ns = [], [], [], []
