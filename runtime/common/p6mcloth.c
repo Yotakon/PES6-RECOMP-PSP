@@ -19,6 +19,7 @@
 #define INERTIA     0.55f
 #define SUB_HZ      120.0f
 #define TELEPORT_M  1.0f
+#define STILL_M 0.001f          /* 1 mm */
 #define MAX_CATCHUP 6u                /* vblanks; mas es un corte: se reinicia */
 #define PI          3.14159265358979f
 
@@ -493,7 +494,8 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
         float d2 = 0;
         for (int k = 0; k < 3; k++) d2 += (tg[k] - s->t[i][k]) * (tg[k] - s->t[i][k]);
         if (s->live && d2 > TELEPORT_M * TELEPORT_M * unit * unit) reset = 1;
-        if (d2 > 0) moved = 1;
+        /* la pose en el campo sale de restar la camara en float: por debajo de esto es redondeo */
+        if (d2 > STILL_M * STILL_M * unit * unit) moved = 1;
         memcpy(s->x[i], tg, sizeof tg);
     }
     s->seen = vblank;

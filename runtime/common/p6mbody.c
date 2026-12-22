@@ -635,8 +635,25 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t ca
 
 /* Mueve la tela de la malla `out` (devuelta por pes6_p6mbody_mesh*) con la ultima pose del cuerpo.
  * `who` distingue a los jugadores. La malla pasa a ser dinamica (uid 0) para que el GE la relea. */
+/* Los huesos llegan relativos a la camara (la vista del GE es la identidad). La tela necesita la pose
+ * en el campo: mundo = vista^-1 * pose. `v` es columna mayor, mundo -> camara. */
+static void pose_to_world(float *dst, const float *pose, const float *v, uint32_t n) {
+    const float a = v[0], b = v[4], c = v[8], d = v[1], e = v[5], f = v[9], g = v[2], h = v[6], i = v[10];
+    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    const float r[9] = { (e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det,
+                         (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det,
+                         (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det };
+    for (uint32_t k = 0; k < 4 * n; k++) {       /* cuatro columnas por hueso */
+        const float *s = pose + 4 * (size_t)k;
+        float *o = dst + 4 * (size_t)k;
+        const float x = s[0] - v[12] * s[3], y = s[1] - v[13] * s[3], z = s[2] - v[14] * s[3];
+        for (int j = 0; j < 3; j++) o[j] = r[3 * j] * x + r[3 * j + 1] * y + r[3 * j + 2] * z;
+        o[3] = s[3];
+    }
+}
+
 void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, int loose,
-                        uint64_t vblank) {
+                        const float *view, uint64_t vblank) {
     if (!b || !out) return;
     body_var *var = NULL;
     for (int i = 0; i < b->nvars && !var; i++)
@@ -652,7 +669,8 @@ void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, 
     /* solo se cambia de resultado y se entrega pose una vez por vblank: todos los trozos de un jugador
      * salen con los mismos desplazamientos */
     if (c->posted != vblank && !atomic_load_explicit(&c->busy, memory_order_acquire)) {
-        memcpy(c->pose, b->pose, (size_t)b->M.nbones * 16 * sizeof(float));
+        if (view) pose_to_world(c->pose, b->pose, view, b->M.nbones);
+        else memcpy(c->pose, b->pose, (size_t)b->M.nbones * 16 * sizeof(float));
         c->posted = vblank;
         if (!g_workers) cloth_run(c);
         memcpy(c->shown, p6mcloth_offsets(c->s), (size_t)p6mcloth_nodes(cl) * 3 * sizeof(float));
@@ -675,21 +693,6 @@ void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, 
         }
     }
     if (!var->cloth) return;
-    static int dbg = -1;
-    static uint64_t dbg_vb;
-    if (dbg < 0) dbg = getenv("PES6_BODY_DEBUG") != NULL;
-    if (dbg && c == &g_cloth[0] && vblank - dbg_vb >= 30) {
-        dbg_vb = vblank;
-        float top = 0;
-        for (uint32_t i = 0; i < p6mcloth_nodes(cl); i++) {
-            const float *q = c->shown + 3 * i;
-            const float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
-            if (l > top) top = l;
-        }
-        fprintf(stderr, "[dbg-tela] vb %llu jugador %08x raiz %.1f %.1f %.1f eje %.3f %.3f %.3f tela %.1f u\n",
-                (unsigned long long)vblank, who, b->rig_src[12], b->rig_src[13], b->rig_src[14],
-                b->rig_src[0], b->rig_src[1], b->rig_src[2], top);
-    }
     memcpy(var->vc, var->v, (size_t)var->nv * 8 * sizeof(float));
     for (uint32_t i = 0; i < var->nv; i++) {
         const int n = p6mcloth_node_of(cl, var->src[i]);
@@ -745,6 +748,10 @@ void psp_orig_player_parts(void);
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
+static float g_view[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+static float g_rig_view[RIGS][16];   /* la camara con la que el juego compuso cada rig */
+
+void pes6_p6mbody_set_view(const float view[16]) { memcpy(g_view, view, sizeof g_view); }
 static uint32_t g_rig_hash[RIGS];
 static unsigned g_nrig, g_next;
 static unsigned g_pushes, g_push_cur, g_push_peak;
@@ -785,7 +792,8 @@ static int has_bone(const float *rig, const float *B) {
     return 0;
 }
 
-static int find_rig(float out[RIG_FLOATS], uint32_t *hash_out, uint32_t *ver_out, int nweights) {
+static int find_rig(float out[RIG_FLOATS], float view[16], uint32_t *hash_out, uint32_t *ver_out,
+                    int nweights) {
     const float *bones = NULL;
     (void)pes6_ge_bones(&bones);
     const int n = nweights < 8 ? nweights : 8;
@@ -804,6 +812,7 @@ static int find_rig(float out[RIG_FLOATS], uint32_t *hash_out, uint32_t *ver_out
         if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;
         if (live && has_bone(live, B)) {
             memcpy(out, live, RIG_FLOATS * 4);
+            memcpy(view, g_view, sizeof g_view);
             *hash_out = rig_hash_fn(live);
             found = 1;
             break;
@@ -812,6 +821,7 @@ static int find_rig(float out[RIG_FLOATS], uint32_t *hash_out, uint32_t *ver_out
             const unsigned r = (last + k) % g_nrig;
             if (!has_bone(g_rig[r], B)) continue;
             memcpy(out, g_rig[r], RIG_FLOATS * 4);
+            memcpy(view, g_rig_view[r], sizeof g_view);
             *hash_out = g_rig_hash[r];
             last = r;
             found = 1;
@@ -938,6 +948,7 @@ static uint32_t push_rig(const float *r) {
         return g_rig_hash[(g_next + RIGS - 1) % RIGS];
     const uint32_t h = rig_hash_fn(r);
     memcpy(g_rig[g_next], r, sizeof g_rig[0]);
+    memcpy(g_rig_view[g_next], g_view, sizeof g_view);
     g_rig_hash[g_next] = h;
     g_pushes++;
     g_next = (g_next + 1) % RIGS;
@@ -974,20 +985,6 @@ static void chunk_hook(void) {
             if (last_vblank != g_push_vb) { if (g_push_cur > g_push_peak) g_push_peak = g_push_cur; g_push_cur = 0; g_push_vb = last_vblank; }
             g_push_cur++;
             last_hash = push_rig(rig);
-            {   /* diagnostico temporal: hueso raiz de UN jugador y la vista de la camara */
-                extern int pes6_ge_main_view(float out[16]) __attribute__((weak));
-                static int dbg = -1, lines;
-                
-                if (dbg < 0) dbg = getenv("PES6_BODY_DEBUG") != NULL;
-                float V[16];
-                if (dbg && psp_display_vblanks() >= 9000 && psp_display_vblanks() < 9400 && lines < 4000 && pes6_ge_main_view && pes6_ge_main_view(V)) {
-                    lines++;
-                    fprintf(stderr, "[dbg-rig] %u %08x %.2f %.2f %.2f V", (unsigned)psp_display_vblanks(), block,
-                            rig[12], rig[13], rig[14]);
-                    for (int k = 0; k < 16; k++) fprintf(stderr, " %.6g", V[k]);
-                    fputc('\n', stderr);
-                }
-            }
             g_who[g_nwho % (RIGS * 2)].hash = last_hash;
             g_who[g_nwho % (RIGS * 2)].block = block;
             g_who[g_nwho++ % (RIGS * 2)].state = state;
@@ -1139,7 +1136,7 @@ static void report_lost(void) {
 
 static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh) {
     if (nweights < 1) return 0;
-    static float rig[RIG_FLOATS];
+    static float rig[RIG_FLOATS], rig_view[16];
     static uint32_t rig_h, rig_ver;
     static int rig_ok;
     static range cr;
@@ -1224,7 +1221,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     }
     if (!same) rig_ok = 0;
     if (!rig_ok) {
-        if (!find_rig(rig, &rig_h, &rig_ver, nweights)) { misses++; return 0; }
+        if (!find_rig(rig, rig_view, &rig_h, &rig_ver, nweights)) { misses++; return 0; }
         rig_ok = 1;
     }
     if (!(cbits_ok && cbits_rh == rig_h && cbits_block == r.block && cbits_wv == wv && cbits_vv == vv)) {
@@ -1271,7 +1268,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     /* vis ya se aplico arriba; se pasa NULL para no recalcular la camisa sobre bits ya filtrados */
     const pes6_ge_mesh *out = pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h);
     if (!out || !out->nt) return 0;
-    pes6_p6mbody_cloth(bm, out, cbits_state, loose, now);
+    pes6_p6mbody_cloth(bm, out, cbits_state, loose, rig_view, now);
     clock_gettime(CLOCK_MONOTONIC, &t1);
     spent += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
     drawn[slot].hash = key;
