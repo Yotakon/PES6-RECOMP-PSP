@@ -622,14 +622,14 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t c
 #define NODE_BOOTS 0x70
 /* Los tacos son cuatro juegos aparte en el modelo PC (categorias 49..52). PS2 (0x002D0E20) elige
  * tabla_0x3B1170[tipo del botin o[0x3e]]; la tabla de tipos arranca con 1 en los 9 botines
- * (0x001B42F0), o sea categoria 49. El editor de botines no esta portado: se usa ese valor de
- * fabrica. env.txt PES6_STUDS=1..4 elige otro juego; 0 = sin tacos. */
+ * (0x001B42F0), o sea categoria 49. El editor de botines no esta portado; por eleccion del
+ * usuario se usa la 52, la que mejor coincide con la suela de la F50 Tunit. env.txt PES6_STUDS=1..4 elige otro juego; 0 = sin tacos. */
 static uint64_t stud_cats(void) {
     static int type = -1;
     if (type < 0) {
         const char *e = getenv("PES6_STUDS");
-        type = e ? atoi(e) : 1;
-        if (type < 0 || type > 4) type = 1;
+        type = e ? atoi(e) : 4;
+        if (type < 0 || type > 4) type = 4;
     }
     return type ? 1ull << (48 + type) : 0;
 }
