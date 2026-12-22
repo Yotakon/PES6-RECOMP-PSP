@@ -1282,3 +1282,15 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
 - P6M: textura con R = grupo, G = lo, B = hi, A = alfa del archivo; color de vértice R,G = límites
   de la otra estación. `p6mesh.c` recalcula la textura cuando cambian los niveles. Sustituye la
   omisión anterior de 0x2724 descrita arriba. Requiere reconvertir los paquetes.
+
+## Ajuste de paleta del suelo (verano e invierno)
+
+- `SLES_543.62` 0x19E500 suma r,g,b (s16, recortado a 0..255) a la paleta de `0x2710`; 0x19E450
+  escala la alfa de `0x2716`/`0x2717` con `(alfa*byte)>>8`. Valores en el registro del suelo
+  (+20, o +30 con la estación `0x51FF47` != 0), propios de cada estadio y variante.
+- Comprobado en la VRAM de dos estados guardados (Nou Camp día y noche): las 16 entradas
+  ajustadas de `0x2710` están presentes y ninguna de las del archivo.
+- El convertidor los guarda en el nombre del material (`_p` + 8 hex verano + 8 hex invierno) y
+  `p6mesh.c` los aplica al cargar.
+- Pendiente: en la prueba de escritorio el césped sigue ~15-20 % más claro que la captura PS2 y
+  con más grano; causa sin demostrar (hace falta un GS dump del mismo plano).

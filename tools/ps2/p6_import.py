@@ -469,13 +469,36 @@ def ps2_pixels_with_palette(t, pal_rgba):
 STRIPE_TEX = 0x2724
 
 
-def grass_stripe_limits(raw):
-    """(lo, hi, lo_estacion, hi_estacion) de la entrada base+8 cruda."""
+def stadium_ground_record(raw):
+    """Bloque 3 de la entrada base+8 cruda: ajustes del suelo (+20 y, con la estacion
+    0x51FF47 != 0, +30): s16 r, g, b; byte alfa; byte; hi; lo."""
     pkg = parse_container(raw[0x20:0x20 + u32(raw, 4)])
     block = unwrap(pkg[3])
     head = u32(block, 0x18)
     rec = head + u32(block, head)
-    return block[rec + 29], block[rec + 28], block[rec + 39], block[rec + 38]
+    return block[rec + 20:rec + 30], block[rec + 30:rec + 40]
+
+
+def grass_stripe_limits(raw):
+    """(lo, hi, lo_estacion, hi_estacion) de las franjas."""
+    a, b = stadium_ground_record(raw)
+    return a[9], a[8], b[9], b[8]
+
+
+def ground_palette_suffixes(raw):
+    """Sufijos de nombre de material con los ajustes de paleta que el juego aplica al
+    cargar (SLES_543.62 0x19E500: RGB de 0x2710 += r,g,b recortado a 0..255; 0x19E450:
+    alfa de 0x2716 y 0x2717 = (alfa * byte) >> 8). `_p` + 4 bytes hex de verano + 4 de
+    estacion: r,g,b (con signo) y 0 para 0x2710; 0,0,0 y alfa para 0x2716/0x2717."""
+    rec = stadium_ground_record(raw)
+    rgb, alpha = "", ""
+    for r in rec:
+        cr, cg, cb = struct.unpack_from("<hhh", r, 0)
+        if not all(-128 <= c <= 127 for c in (cr, cg, cb)):
+            sys.exit("p6_import: ajuste RGB del suelo fuera de -128..127")
+        rgb += "%02x%02x%02xff" % (cr & 255, cg & 255, cb & 255)
+        alpha += "000000%02x" % r[6]
+    return {0x2710: "_p" + rgb, 0x2716: "_p" + alpha, 0x2717: "_p" + alpha}
 
 
 def grass_stripe_texture(raw, lo, hi):
@@ -1021,7 +1044,8 @@ def geom_from_models(models, slot, skip_sky=False, drop_isolated=True,
     return dict(vertices=verts, indices=indices, sections=sections)
 
 
-def model_from_geom(geom, slot, texs, source="", anim_phases=None, tex_resolver=None):
+def model_from_geom(geom, slot, texs, source="", anim_phases=None, tex_resolver=None,
+                    pal_adjust=None):
     """Geometria de estadio + texturas PS2 -> modelo canonico P6M (dict de p6m_lib).
 
     anim_phases: {tid: row*0.25} de vallas animadas (flag!=0): el material lleva la textura
@@ -1041,7 +1065,7 @@ def model_from_geom(geom, slot, texs, source="", anim_phases=None, tex_resolver=
             tx, tag = tex_resolver(tid, s["node"])
         key = (tid_full, tag)
         if key not in mat_by_key:
-            mat = L.mat_default("tex_%x" % tid_full, tex=-1)
+            mat = L.mat_default("tex_%x%s" % (tid_full, (pal_adjust or {}).get(tid, "")), tex=-1)
             mat["tex_id"] = tid
             phase = anim_phases.get(tid) if anim_phases else None
             if phase is not None:
@@ -1083,6 +1107,7 @@ def import_stadiums(args):
         if v < 0 or v >= len(VARIANT_NAMES):
             sys.exit("p6_import: variante %d fuera de rango (0..%d)" % (v, len(VARIANT_NAMES) - 1))
     st_list = []
+    ground_adjust = {}
     adboard_cache = {}
     adboard_anim_cache = {}
     raw_tex_cache = {}
@@ -1095,6 +1120,7 @@ def import_stadiums(args):
                 s, STAD_NAMES[s], v, VARIANT_NAMES[v], base))
             raw = src.entry(base + 8)
             texs = textures_from_package(raw)
+            ground_adjust[s, v] = ground_palette_suffixes(raw)
             if s not in adboard_cache:
                 adboard_cache[s] = adboard_textures(src, s)
                 anim = {}
@@ -1199,7 +1225,7 @@ def import_stadiums(args):
             source = "%s stadium=%02d variant=%d slot=%02d" % (args.source, s, v, slot)
             model = model_from_geom(geom, slot, model_texs, source=source,
                                     anim_phases=anim_phases if slot in (9, 10) else None,
-                                    tex_resolver=resolve_public)
+                                    tex_resolver=resolve_public, pal_adjust=ground_adjust[s, v])
             models.append((s, v, slot, model))
     crowd = crowd_bank(src, raw_tex_cache) if args.output.lower().endswith(".p6pak") else []
     src.close()

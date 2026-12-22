@@ -222,8 +222,36 @@ typedef struct {
     uint32_t hash;
 } tex_info;
 
-static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t tid, int weather, int winter) {
-    (void)weather; (void)winter;
+/* Ajuste de paleta que PS2 aplica al suelo al cargar (SLES_543.62 0x19E500/0x19E450),
+ * guardado por el convertidor en el nombre del material: "_p" + verano RGBA + estacion RGBA,
+ * RGB con signo (suma recortada) y A = factor (alfa*A)>>8, donde 0xFF con RGB != 0 es "sin
+ * cambio". El P6M guarda alfa = min(255, 2 * alfa PS2). */
+static void palette_adjust(uint32_t *px, size_t n, const char *name, uint32_t tid, int winter) {
+    const char *p = strstr(name, "_p");
+    unsigned v[2];
+    if (!p || sscanf(p + 2, "%8x%8x", &v[0], &v[1]) != 2) return;
+    const unsigned w = v[winter ? 1 : 0];
+    const int add[3] = { (int8_t)(w >> 24), (int8_t)(w >> 16), (int8_t)(w >> 8) };
+    const int alpha_only = (tid & 0x00FFFFFFu) != 0x2710u;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t out = 0;
+        for (int c = 0; c < 3; c++) {
+            int x = (int)((px[i] >> (8 * c)) & 255u) + (alpha_only ? 0 : add[c]);
+            out |= (uint32_t)(x < 0 ? 0 : x > 255 ? 255 : x) << (8 * c);
+        }
+        uint32_t a = px[i] >> 24;
+        if (alpha_only) {
+            const uint32_t ps2 = a == 255u ? 128u : a >> 1;
+            a = ((ps2 * (w & 255u)) >> 8) * 2u;
+            if (a > 255u) a = 255u;
+        }
+        px[i] = out | a << 24;
+    }
+}
+
+static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t tid, const char *mat_name,
+                        int weather, int winter) {
+    (void)weather;
     tex_info *t = &ti[k];
     if (t->loaded) return t->ok;
     t->loaded = 1;
@@ -240,6 +268,7 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
      * cumple en otros estadios: el GS de Kanji (noche despejado, entrada PS2 6982) usa la
      * paleta base exacta (181,187,174...). Aplicarlo a todos dejaba el cesped beige en
      * invierno/despejado; no se aproxima por estadio. */
+    palette_adjust(px, (size_t)w * (size_t)h, mat_name, tid, winter);
     alpha_kind(px, w, h, &t->semi, &t->line, &t->alpha_any, &t->partial);
     uint64_t hs = 1469598103934665603ull;
     const uint8_t *b = (const uint8_t *)px;
@@ -638,7 +667,7 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             if ((tid & 0x00FFFFFFu) == 0x2b03u) continue;
             const int ti = mt->tex;
             if (ti < 0 || (uint32_t)ti >= M.ntex || !ti_inf) continue;
-            if (!tex_info_get(&M, ti_inf, (uint32_t)ti, tid, weather, winter)) continue;
+            if (!tex_info_get(&M, ti_inf, (uint32_t)ti, tid, mt->name, weather, winter)) continue;
             mat_ti[sec->mat] = (uint32_t)ti;
             mat_tid[sec->mat] = tid;
             mat_blend[sec->mat] = mt->blend ? 1 : 0;
