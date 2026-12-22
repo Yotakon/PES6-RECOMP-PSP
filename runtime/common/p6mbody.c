@@ -620,6 +620,19 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t c
 #define BODY_FIRST_ID 996
 #define BLOCKS 64
 #define NODE_BOOTS 0x70
+/* Los tacos son cuatro juegos aparte en el modelo PC (categorias 49..52). PS2 (0x002D0E20) elige
+ * tabla_0x3B1170[tipo del botin o[0x3e]]; la tabla de tipos arranca con 1 en los 9 botines
+ * (0x001B42F0), o sea categoria 49. El editor de botines no esta portado: se usa ese valor de
+ * fabrica. env.txt PES6_STUDS=1..4 elige otro juego; 0 = sin tacos. */
+static uint64_t stud_cats(void) {
+    static int type = -1;
+    if (type < 0) {
+        const char *e = getenv("PES6_STUDS");
+        type = e ? atoi(e) : 1;
+        if (type < 0 || type > 4) type = 1;
+    }
+    return type ? 1ull << (48 + type) : 0;
+}
 #define BARE_HAND_CATS ((1ull << 2) | (1ull << 42))
 #define GLOVE_CATS     ((1ull << 1) | (1ull << 53))
 #define GAME_FIXED_HAND(c) ((c) >= 41 && (c) <= 50)
@@ -1083,6 +1096,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
     if (r.node == 0x7b) bits |= GLOVE_CATS;
+    if (r.node == NODE_BOOTS) bits |= stud_cats();
     const int loose = (bits >> 0x14) & 1;
     if (!p6mbody_any(bm, r.node, bits)) return 0;
     static int split = -1;
