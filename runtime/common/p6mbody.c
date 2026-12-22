@@ -11,6 +11,7 @@
  * antes de invBind: en reposo el skin resultante es la escala global del juego.
  */
 #include "p6mbody.h"
+#include "pes6_addrs.h"
 
 #include "kits.h"
 #include "p6m.h"
@@ -985,6 +986,19 @@ static void chunk_hook(void) {
             if (last_vblank != g_push_vb) { if (g_push_cur > g_push_peak) g_push_peak = g_push_cur; g_push_cur = 0; g_push_vb = last_vblank; }
             g_push_cur++;
             last_hash = push_rig(rig);
+            {   /* solo CI */
+                static int n[2];
+                static unsigned skip;
+                const int rep = psp_read32(PES6_REPLAY_ON) != 0;
+                if (psp_display_vblanks() > 8000 && n[rep] < 2500 && ++skip % (rep ? 3 : 97) == 0) {
+                    float w[16];
+                    pose_to_world(w, rig, g_view, 1);
+                    n[rep]++;
+                    fprintf(stderr, "[dbg-w] %u %d %.1f %.1f %.1f cam %.1f %.1f %.1f v %.4f %.4f %.4f\n",
+                            (unsigned)psp_display_vblanks(), rep, w[12], w[13], w[14], rig[12], rig[13], rig[14],
+                            g_view[0], g_view[5], g_view[8]);
+                }
+            }
             g_who[g_nwho % (RIGS * 2)].hash = last_hash;
             g_who[g_nwho % (RIGS * 2)].block = block;
             g_who[g_nwho++ % (RIGS * 2)].state = state;
