@@ -71,6 +71,9 @@ add_executable(pes6
     ../common/h264.c
     ../common/at3.c
     ../common/audio.c
+    ../common/comm/voice.c
+    ../common/comm/bank.c
+    ../common/comm/adx.c
     ../common/dbgmem.c
     ../common/ps2vis.c
     ../common/mesh.c

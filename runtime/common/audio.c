@@ -13,6 +13,7 @@
  *   PES6_AUDIO_DUMP=prefix   ->  prefix_ch<N>.wav, one per channel used
  */
 #include "audio.h"
+#include "comm/voice.h"
 #include "pes6_addrs.h"
 #include "settings.h"
 
@@ -642,6 +643,7 @@ void pes6_audio_pull(int16_t *out, int frames) {
             const uint32_t q = wr - atomic_load(&c->rd);
             if (q < queued_min) queued_min = q;
         }
+        voice_mix(mix, chunk);               /* el comentarista, bajo el volumen general y el limitador */
         for (int i = 0; i < chunk * 2; i++) {
             const int v = mix[i] * vol / 100;
             const unsigned a = (unsigned)(v < 0 ? -v : v);

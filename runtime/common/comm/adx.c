@@ -3,10 +3,6 @@
 #include <math.h>
 #include <string.h>
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
-
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
 
@@ -20,17 +16,17 @@ int adx_open(adx_stream *s, FILE *f, uint32_t offset, uint32_t size) {
     const int enc = h[4], blk = h[5], bits = h[6], ch = h[7];
     const uint32_t sr = be32(h + 8), total = be32(h + 12), hp = be16(h + 16);
     if (enc != 3 || blk != 18 || bits != 4 || ch < 1 || ch > 2 || !sr || !total || data >= size) return -1;
-    /* coeficientes de predicción a partir del corte del filtro paso alto (como el codificador de CRI) */
-    const double x = sqrt(2.0) - cos(2.0 * M_PI * hp / sr), y = sqrt(2.0) - 1.0;
-    const double z = (x - sqrt((x + y) * (x - y))) / y;
+    /* coeficientes de predicción como los calcula el PS2 (FUN_00159EC8): en float y truncando hacia cero */
+    const float x = 1.4142135f - cosf(((float)hp * 6.283185f) / (float)sr);
+    const float z = (x - sqrtf((x + 0.41421354f) * (x - 0.41421354f))) / 0.41421354f;
     s->f = f;
     s->next = offset + data;
     s->end = offset + size;
     s->rate = sr;
     s->total = total;
     s->ch = ch;
-    s->c1 = (int)floor(z * 8192.0);
-    s->c2 = (int)floor(-(z * z) * 4096.0);
+    s->c1 = (int16_t)(int)((z + z) * 4096.0f);
+    s->c2 = (int16_t)(int)(-z * z * 4096.0f);
     return 0;
 }
 
@@ -52,8 +48,9 @@ static int next_block(adx_stream *s) {
     memset(acc, 0, sizeof acc);
     for (int c = 0; c < s->ch; c++) {                      /* clips estéreo: mezcla a mono */
         const uint8_t *b = s->buf + s->buf_i + (uint32_t)c * 18u;
-        const int scale = be16(b);
-        if (scale & 0x8000) { s->done = 1; return 0; }     /* marca de fin */
+        const int head = be16(b);
+        if (head & 0x8000) { s->done = 1; return 0; }      /* marca de fin */
+        const int scale = (head & 0x1FFF) + 1;             /* FUN_0015AA80 (los clips no van cifrados: clave 0) */
         for (int k = 0; k < 32; k++) {
             int nib = (b[2 + k / 2] >> (k & 1 ? 0 : 4)) & 15;
             if (nib & 8) nib -= 16;

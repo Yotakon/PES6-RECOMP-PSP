@@ -8,3 +8,11 @@ Todavía no está en la compilación de la app. El guion (`commentary.ps2`) y el
 juego del usuario y no van en el repo ni en el APK.
 
 Pruebas: `make -C tools/comm_tests`.
+
+## Voz (2026-12-22)
+`voice.c` descodifica el clip en el hilo del juego y `audio.c` lo suma a la mezcla antes del volumen general y el limitador. Aún no lo
+llama nadie (falta el director). El fundido de 0,37 s viene del plugin, no está verificado contra el PS2.
+
+`adx.c` descodifica como el ejecutable del PS2: coeficientes en float truncados hacia cero (`FUN_00159EC8`: 6687 y −2729) y escala + 1
+(`FUN_0015AA80`). El código del plugin `pes6comm` tenía los dos valores distintos. Los 13 127 clips de `s_sound.afs` coinciden muestra a
+muestra con la transcripción del PS2 de `test_adx.c`; ningún clip del guion es estéreo.

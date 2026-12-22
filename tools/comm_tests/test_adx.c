@@ -15,53 +15,56 @@ static void put32(uint8_t *p, uint32_t v) { put16(p, v >> 16); put16(p + 2, v & 
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
 
-/* ---- referencia: un decodificador ADX de clip entero, escrito aparte del de src/adx.c (otra estructura: canal a canal sobre el clip completo y
- * mezcla al final), con la definición del formato: predictor de segundo orden con coeficientes derivados del corte del filtro paso alto ---- */
+/* ---- referencia: transcripción de lo que hace el ejecutable del PS2 (SLES_543.62) ----
+ * FUN_00159EC8 (coeficientes) y FUN_0015AA80 (un bloque de 18 bytes -> 32 muestras, con clave 0). */
+static void ps2_coefs(int cutoff, int rate, int16_t *c1, int16_t *c2) {
+    float f2 = 1.4142135f, f1 = cosf(((float)cutoff * 6.283185f) / (float)rate);
+    f2 = f2 - f1;
+    f1 = (f2 - sqrtf((f2 + 0.41421354f) * (f2 - 0.41421354f))) / 0.41421354f;
+    *c1 = (int16_t)(int)((f1 + f1) * 4096.0f);
+    *c2 = (int16_t)(int)(-f1 * f1 * 4096.0f);
+}
+static int clamp16(int v) { return v > 0x7fff ? 0x7fff : v < -0x8000 ? -0x8000 : v; }
 static int16_t *ref_decode(const uint8_t *d, uint32_t size, uint32_t *frames) {
-    const uint32_t start = be16(d + 2) + 4u, frame = d[5];
+    const uint32_t start = be16(d + 2) + 4u, count = be32(d + 12);
     const unsigned chans = d[7];
-    const uint32_t rate = be32(d + 8), count = be32(d + 12), cutoff = be16(d + 16);
-    const double a = M_SQRT2 - cos(2.0 * M_PI * (double)cutoff / (double)rate), b = M_SQRT2 - 1.0;
-    const double c = (a - sqrt((a + b) * (a - b))) / b;
-    const int k1 = (int)floor(c * 8192.0), k2 = (int)floor(-(c * c) * 4096.0);
-    const uint32_t nblocks = (size - start) / (frame * chans);
-    int32_t *chan = calloc((size_t)nblocks * 32u * chans + 1, sizeof *chan);
-    uint32_t got = (uint32_t)-1;
-    for (unsigned ch = 0; ch < chans; ch++) {
-        int p1 = 0, p2 = 0;
-        for (uint32_t blk = 0; blk < nblocks; blk++) {
-            const uint8_t *f = d + start + ((size_t)blk * chans + ch) * frame;
-            const unsigned sc = (unsigned)f[0] << 8 | f[1];
-            if (sc & 0x8000u) { if (blk * 32u < got) got = blk * 32u; break; }
-            for (unsigned i = 0; i < 32; i++) {
-                const unsigned byte = f[2 + i / 2];
-                int q = (int)((i % 2 == 0) ? byte >> 4 : byte & 15u);
-                if (q >= 8) q -= 16;
-                int v = q * (int)sc + ((k1 * p1 + k2 * p2) >> 12);
-                v = v < -32768 ? -32768 : v > 32767 ? 32767 : v;
-                p2 = p1; p1 = v;
-                chan[((size_t)ch * nblocks + blk) * 32u + i] = v;
-            }
-        }
-    }
-    if (got > nblocks * 32u) got = nblocks * 32u;
-    if (got > count) got = count;
+    int16_t c1, c2;
+    ps2_coefs(be16(d + 16), (int)be32(d + 8), &c1, &c2);
+    const uint32_t nblocks = (size - start) / (18u * chans);
     int16_t *pcm = calloc(count ? count : 1, sizeof *pcm);
-    for (uint32_t n = 0; n < got; n++) {
-        int32_t sum = 0;
-        for (unsigned ch = 0; ch < chans; ch++) sum += chan[(size_t)ch * nblocks * 32u + n];
-        pcm[n] = (int16_t)(sum / (int32_t)chans);
+    int h1[2] = {0}, h2[2] = {0};
+    uint32_t n = 0;
+    for (uint32_t blk = 0; blk < nblocks && n < count; blk++) {
+        int16_t o[2][32];
+        for (unsigned ch = 0; ch < chans; ch++) {
+            const uint8_t *f = d + start + ((size_t)blk * chans + ch) * 18u;
+            if (be16(f) & 0x8000) { *frames = n; return pcm; }
+            /* h1 = última muestra, h2 = la anterior */
+            int last = h1[ch], older = h2[ch];
+            static const int table[16] = { 0, 1, 2, 3, 4, 5, 6, 7, -8, -7, -6, -5, -4, -3, -2, -1 };   /* 0x3C7CC0 */
+            const int scale = (be16(f) & 0x1fff) + 1;
+            for (int i = 0; i < 16; i++) {
+                const uint8_t b = f[2 + i];
+                const int v0 = clamp16(((c1 * last + c2 * older) >> 12) + ((int32_t)((uint32_t)b << 24) >> 28) * scale);
+                const int v1 = clamp16(((c1 * v0 + c2 * last) >> 12) + table[b & 15] * scale);
+                o[ch][i * 2] = (int16_t)v0;
+                o[ch][i * 2 + 1] = (int16_t)v1;
+                older = v0;
+                last = v1;
+            }
+            h1[ch] = last;
+            h2[ch] = older;
+        }
+        for (int k = 0; k < 32 && n < count; k++, n++) pcm[n] = (int16_t)(chans == 2 ? (o[0][k] + o[1][k]) / 2 : o[0][k]);
     }
-    free(chan);
-    *frames = got;
+    *frames = n;
     return pcm;
 }
 
 /* ---- codificador de prueba: mismo predictor, cuantiza el residuo ---- */
 static uint8_t *encode(const int16_t *pcm[2], int ch, uint32_t total, uint32_t sr, uint32_t hp, uint32_t *out_size, int16_t **recon) {
-    const double x = sqrt(2.0) - cos(2.0 * M_PI * hp / sr), y = sqrt(2.0) - 1.0;
-    const double z = (x - sqrt((x + y) * (x - y))) / y;
-    const int c1 = (int)floor(z * 8192.0), c2 = (int)floor(-(z * z) * 4096.0);
+    int16_t c1, c2;
+    ps2_coefs((int)hp, (int)sr, &c1, &c2);
     const uint32_t blocks = (total + 31) / 32, head = 0x20;
     uint8_t *d = calloc(1, head + (size_t)blocks * 18 * ch + 36);
     d[0] = 0x80; d[1] = 0; put16(d + 2, head - 4);
@@ -86,8 +89,8 @@ static uint8_t *encode(const int16_t *pcm[2], int ch, uint32_t total, uint32_t s
                 h2s = h1s; h1s = s;
             }
             int scale = maxr / 7 + 1;
-            if (scale > 0x7FFF) scale = 0x7FFF;
-            put16(o, (unsigned)scale);
+            if (scale > 0x2000) scale = 0x2000;
+            put16(o, (unsigned)(scale - 1));
             for (int k = 0; k < 32; k++) {
                 const int idx = (int)(b * 32 + k);
                 const int s = idx < (int)total ? pcm[c][idx] : 0;
@@ -122,7 +125,7 @@ static int run_case(const char *name, int ch, uint32_t total, uint32_t sr, uint3
 
     /* el clip va dentro de un "AFS" de mentira: relleno delante y detrás */
     FILE *f = tmpfile();
-    uint8_t *pad = calloc(1, pad_before + 1);
+    uint8_t *pad = calloc(1, pad_before + 100);
     fwrite(pad, 1, pad_before, f);
     fwrite(d, 1, size, f);
     fwrite(pad, 1, 100, f);
@@ -182,6 +185,10 @@ int main(void) {
     run_case("mono largo (cruza búferes)", 1, 20000, 24000, 4096 + 7);
     run_case("estéreo largo", 2, 15000, 24000, 123);
     run_case("mono 22,05 kHz, longitud rara", 1, 9999, 22050, 5);
+    int16_t c1, c2;
+    ps2_coefs(500, 24000, &c1, &c2);
+    CHECK_EQ(c1, 6687);
+    CHECK_EQ(c2, -2729);
     test_invalid();
     printf(g_failures ? "FALLÓ (%d)\n" : "OK\n", g_failures);
     return g_failures != 0;
