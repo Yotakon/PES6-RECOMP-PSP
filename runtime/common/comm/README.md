@@ -11,7 +11,7 @@ Pruebas: `make -C tools/comm_tests`.
 
 ## Voz (2026-12-22)
 `voice.c` descodifica el clip en el hilo del juego y `audio.c` lo suma a la mezcla antes del volumen general y el limitador. Aún no lo
-llama nadie (falta el director). El fundido de 0,37 s viene del plugin, no está verificado contra el PS2.
+llama nadie (falta el director). El corte es el del PS2 (`FUN_002509b8` y `FUN_002503e0`): 6 actualizaciones de 1/60 s a volumen `(6 − n) / 6`; el PAL a 50 Hz las haría en 0,12 s en vez de 0,1 s. El corte suave (orden `0xE`, `FUN_00252c20`) no toca la frase que suena.
 
 `adx.c` descodifica como el ejecutable del PS2: coeficientes en float truncados hacia cero (`FUN_00159EC8`: 6687 y −2729) y escala + 1
 (`FUN_0015AA80`). El código del plugin `pes6comm` tenía los dos valores distintos. Los 13 127 clips de `s_sound.afs` coinciden muestra a

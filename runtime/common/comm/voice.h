@@ -22,7 +22,8 @@ int voice_can_accept(void);
 int voice_play(const bank_t *b, uint32_t clip, int prio);
 /* Pausa la voz (menú de pausa) sin perder el sitio del clip; con 0 sigue donde iba. */
 void voice_pause(int on);
-/* Apaga con un fundido de 16384 muestras (0,37 s) lo que suena. */
+/* El corte de la raíz 0 (orden 0xD): baja lo que suena en 6 pasos de 1/60 s y calla. El corte suave de la raíz 1
+ * (orden 0xE) no toca la frase que está sonando, solo lo pendiente: eso es de la cola del director, no de la voz. */
 void voice_fade(void);
 /* Lo que le queda por sonar, en muestras a 24 kHz (0 si calla): la resta FUN_00252570 - FUN_00252550 del PS2. */
 int voice_left_24k(void);

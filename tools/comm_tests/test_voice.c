@@ -40,10 +40,21 @@ int main(int argc, char **argv) {
         CHECK_EQ(voice_left_24k(), 0);
         printf("  clip %u: %u muestras a 24 kHz\n", clip, (unsigned)left);
     }
+    /* corte del PS2: 5 escalones de 735 muestras a (6 - n) / 6 y silencio */
+    static int ref[1024 * 5 * 2], cut[1024 * 5 * 2];
+    CHECK_EQ(voice_play(&b, 7000, 3), 1);
+    voice_mix(ref, 1024 * 5);
     CHECK_EQ(voice_play(&b, 7000, 3), 1);
     voice_fade();
-    CHECK(voice_left_24k() <= 16384 * 24000 / 44100);
-    for (int k = 0; k < 20; k++) voice_mix(mix, 1024);        /* 20480 > 16384: ya calló */
+    CHECK(voice_left_24k() <= 5 * 735 * 24000 / 44100);
+    voice_mix(cut, 1024 * 5);
+    int heard = 0;
+    for (int i = 0; i < 1024 * 5; i++) {
+        const int want = i < 5 * 735 ? ref[i * 2] * (5 - i / 735) / 6 : 0;
+        CHECK_EQ(cut[i * 2], want);
+        heard |= want;
+    }
+    CHECK(heard != 0);
     CHECK_EQ(voice_speaking(), 0);
     voice_stop();
     bank_close(&b);

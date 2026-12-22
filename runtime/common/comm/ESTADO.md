@@ -43,3 +43,9 @@ La raíz 35 usa el registro del último tiro (`005F1C80`), que construye `FUN_00
 ## Pendiente de investigar
 Descompilar `enter.ovl` (raíz 3), leer los bits de `FUN_0032D340` (raíz 13) y emparejar en PSP los datos de la tabla.
 No hace falta ningún archivo más del DVD.
+
+## Ritmo del PS2 (revisar antes del director)
+
+`DAT_00591BE4` (ticks por segundo) sale de la tabla `0x3C54C0` = {60, 50} según el modo de vídeo (`FUN_001f9080`, `FUN_001f9150`).
+El plugin supone 30, que es el valor de la PSP (`{30, 25}`). Los retardos que el PS2 expresa en ticks fijos hay que convertirlos con
+60, no con 30; falta comprobar en cada emisor con qué frecuencia corre.
