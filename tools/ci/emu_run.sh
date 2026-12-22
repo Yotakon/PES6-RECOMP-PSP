@@ -8,7 +8,7 @@ PKG=com.pes6port; D=/storage/emulated/0/PES6Recomp   # la raiz de la app con per
 cd "$(dirname "$0")/../.."
 sed '$d' tools/club_match.sh > /tmp/cm.sh
 ROOT=$PWD; source /tmp/cm.sh
-INPUT="$PES6_INPUT${EXTRA_INPUT:-}"
+INPUT="${GUION:-$PES6_INPUT${EXTRA_INPUT:-}}"   # GUION: PES6_INPUT completo (otros modos)
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
 adb shell mkdir -p $D
 adb push data/pes6.iso $D/pes6.iso >/dev/null
@@ -53,6 +53,9 @@ if [ -n "${GFX:-}" ]; then
 fi
 if [ -n "${STADIUM_VIS:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'
+fi
+if [ -n "${GUION:-}" ]; then
+  EXTRA="${EXTRA}"$'\nPES6_KIT_LOG=1\nPES6_FACE_LOG=1'
 fi
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
