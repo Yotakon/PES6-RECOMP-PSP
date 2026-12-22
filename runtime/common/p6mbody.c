@@ -734,6 +734,7 @@ static struct { uint32_t hash, state, block; } g_who[RIGS * 2];
 static unsigned g_nvis, g_nwho;
 static struct { uint32_t block; uint64_t cand[3]; int model; uint64_t reset_vb; } g_block[BLOCKS];
 static unsigned g_nblock;
+static unsigned g_resets;     /* bloques reusados por otro cuerpo, para el registro */
 
 /* Visibilidad viva de la camisa. body_chunk_draw (08817034) recibe en r6 un objeto de estado y
  * consulta la categoria con 08815F7C: `lbu *(estado+4) + cat`; 08815F6C escribe ahi mismo. El
@@ -890,6 +891,7 @@ static void chunk_hook(void) {
                         g_block[k].reset_vb = psp_display_vblanks();
                         memset(g_block[k].cand, 0xFF, sizeof g_block[k].cand);
                         g_block[k].model = -1;
+                        g_resets++;
                         atomic_fetch_add_explicit(&g_ver_block, 1, memory_order_release);
                     }
             }
@@ -997,6 +999,32 @@ static uint64_t psp_cats(uint32_t block, int node) {
     return c;
 }
 
+/* Diagnostico: que bloques se quedan sin modelo y si algun trozo suyo llego a reconocerse. */
+#define LOST 16
+static struct { uint32_t block, prims; } g_lost[LOST];
+
+static void note_lost(uint32_t block) {
+    for (unsigned k = 0; k < LOST; k++)
+        if (!g_lost[k].prims || g_lost[k].block == block) { g_lost[k].block = block; g_lost[k].prims++; return; }
+}
+
+static void report_lost(void) {
+    pthread_mutex_lock(&g_mu);
+    const unsigned resets = g_resets;
+    g_resets = 0;
+    for (unsigned n = 0; n < LOST && g_lost[n].prims; n++) {
+        const char *why = "ningun trozo reconocido";
+        for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
+            if (g_block[k].block == g_lost[n].block)
+                why = g_block[k].model >= 0 ? "reconocido despues" :
+                      g_block[k].reset_vb ? "reusado y sin reconocer" : "candidatos sin cuerpo disponible";
+        fprintf(stderr, "[p6mbody]   sin modelo: bloque %08x, %u primitivas (%s)\n", g_lost[n].block, g_lost[n].prims, why);
+    }
+    pthread_mutex_unlock(&g_mu);
+    if (resets) fprintf(stderr, "[p6mbody]   bloques reusados por otro cuerpo: %u\n", resets);
+    memset(g_lost, 0, sizeof g_lost);
+}
+
 static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh) {
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS];
@@ -1028,6 +1056,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (pieces || nomodel || novis || misses)
             fprintf(stderr, "[p6mbody] 10 s: %u nodos P6M; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms en huesos\n",
                     pieces, nomodel, novis, misses, (unsigned)(spent / 1000000));
+        report_lost();
         pieces = nomodel = novis = misses = 0;
         spent = 0;
         last_log = now;
@@ -1059,7 +1088,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         const uint32_t bv = atomic_load_explicit(&g_ver_block, memory_order_acquire);
         if (!(cmodel_ok && cmodel_block == r.block && cmodel_ver == bv))
             lookup_model(r.block, &cmodel, &cmodel_ver), cmodel_block = r.block, cmodel_ok = 1;
-        if (cmodel < 0) { nomodel++; return 0; }
+        if (cmodel < 0) { nomodel++; note_lost(r.block); return 0; }
         model = cmodel;
     }
     const float *bones = NULL;
