@@ -977,13 +977,12 @@ static void chunk_hook(void) {
             {   /* diagnostico temporal: hueso raiz de UN jugador y la vista de la camara */
                 extern int pes6_ge_main_view(float out[16]) __attribute__((weak));
                 static int dbg = -1, lines;
-                static uint32_t mine;
+                
                 if (dbg < 0) dbg = getenv("PES6_BODY_DEBUG") != NULL;
-                if (dbg && !mine) mine = block;
                 float V[16];
-                if (dbg && block == mine && lines < 6000 && pes6_ge_main_view && pes6_ge_main_view(V)) {
+                if (dbg && psp_display_vblanks() >= 9000 && lines < 15000 && pes6_ge_main_view && pes6_ge_main_view(V)) {
                     lines++;
-                    fprintf(stderr, "[dbg-rig] %u %.2f %.2f %.2f V", (unsigned)psp_display_vblanks(),
+                    fprintf(stderr, "[dbg-rig] %u %08x %.2f %.2f %.2f V", (unsigned)psp_display_vblanks(), block,
                             rig[12], rig[13], rig[14]);
                     for (int k = 0; k < 16; k++) fprintf(stderr, " %.6g", V[k]);
                     fputc('\n', stderr);
