@@ -355,6 +355,7 @@ static int add_face_pack(const char *path) {
         else if (k == PK_OCLUSION) p->is_eyeoccl = 1;
         sub[k] = p;
     }
+    memcpy(base.neck_rgb, pm.neck_rgb, 4);
     base.hair = sub[PK_PELO];
     base.mouth = sub[PK_BOCA];
     base.eyes = sub[PK_OJOS];

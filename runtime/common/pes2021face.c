@@ -775,6 +775,50 @@ fin:
     free(corte); free(tr); free(ty); free(tar); free(tay); free(dr); free(dy); free(valid);
 }
 
+/* Color de la piel de la cara en los puntos del aro que comparte con el cuerpo: los 8 vertices de
+ * ARO_NICO con UV de piel en el cuerpo (2..9; el juego muestrea los mismos). Para cada uno, el punto
+ * mas cercano del borde de la piel (tras alinear) da la UV y de ahi el texel. 0 si no hay borde. */
+static int color_cuello(const Pieces *L, const p21_image *im, uint8_t rgb[3]) {
+    unsigned sum[3] = { 0 };
+    float peor = 0.0f;
+    for (int a = 2; a < 10; a++) {
+        const float *q = ARO_NICO[a];
+        float mejor = 1e30f, u = 0.0f, v = 0.0f;
+        for (int i = 0; i < L->n; i++) {
+            const Piece *p = &L->v[i];
+            if (strcmp(p->tipo, "piel")) continue;
+            int nb = 0; EdgeCnt *bd = boundary_edges(p, &nb);
+            for (int e = 0; e < nb; e++) {
+                const p21_v3 A = p->P[bd[e].a], B = p->P[bd[e].b];
+                const float dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z;
+                const float len = dx * dx + dy * dy + dz * dz;
+                float t = len > 0 ? ((q[0] - A.x) * dx + (q[1] - A.y) * dy + (q[2] - A.z) * dz) / len : 0.0f;
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                const float ex = A.x + t * dx - q[0], ey = A.y + t * dy - q[1], ez = A.z + t * dz - q[2];
+                const float d = ex * ex + ey * ey + ez * ez;
+                if (d < mejor) {
+                    const p21_v2 ua = p->U[bd[e].a], ub = p->U[bd[e].b];
+                    mejor = d;
+                    u = ua.u + t * (ub.u - ua.u);
+                    v = ua.v + t * (ub.v - ua.v);
+                }
+            }
+            free(bd);
+        }
+        if (mejor >= 1e30f) return 0;
+        peor = fmaxf(peor, sqrtf(mejor));
+        int x = (int)(u * (float)im->w), y = (int)(v * (float)im->h);
+        x = x < 0 ? 0 : x >= im->w ? im->w - 1 : x;
+        y = y < 0 ? 0 : y >= im->h ? im->h - 1 : y;
+        const uint8_t *px = im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4;
+        for (int k = 0; k < 3; k++) sum[k] += px[k];
+    }
+    for (int k = 0; k < 3; k++) rgb[k] = (uint8_t)((sum[k] + 4) / 8);
+    fprintf(stderr, "[pes2021] piel del cuello: %u,%u,%u (punto mas lejano del aro %.2f u)\n",
+            rgb[0], rgb[1], rgb[2], peor);
+    return 1;
+}
+
 /* ---- tabla de morphs y empaquetado ---------------------------------------------------- */
 /* Una entrada por hueso de la cara: hay caras con mas huesos que entradas en P21_MORPHS. */
 typedef struct { int n; float (*t)[15][3]; } MorphTable;
@@ -1731,6 +1775,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
     M.profile = P6M_PROFILE_FULL;
     snprintf(M.source, sizeof M.source, "pes2021face:%s",
              strrchr(out_file, '/') ? strrchr(out_file, '/') + 1 : out_file);
+    if (color_cuello(&L, &skin_im, M.neck_rgb)) M.neck_rgb[3] = 1;
     uint32_t vo = 0, io = 0;
     for (int i = 0; i < nfp; i++) {
         const FinalPiece *fp = &fps[i];
