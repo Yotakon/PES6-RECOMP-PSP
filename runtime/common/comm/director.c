@@ -143,10 +143,6 @@ static int g_r2_group_said;                 /* toque del anillo cuya raíz (29, 
 static void ctx_bits(int e, p2_ctx *c);
 static int attack_dir(int t);
 static int g_name_player;
-static int g_ti_force;                           /* este saque de banda se comenta seguro (se tiró el THROW_IN_PCT)  */
-/* Cada saque de banda se comenta en el 60 % de los casos como mínimo (orden del usuario, 0.28): con p30 y la doble tirada del PS2 la hoja general solo hablaba el 9 %. Las ramas con
- * condición (otro saque en 8 s, zona peligrosa, portero, despeje) hablan siempre que se cumplen, con sus porcentajes del PS2. */
-#define THROW_IN_PCT 60
 static int g_icpt_player = 1;               /* el que cortó el último pase (raíz 17) */
 
 /* ---- raíces del agente R1 (src/roots_r1.c): el módulo mide, el director solo presta la voz ---- */
@@ -313,11 +309,8 @@ static void event(int e) {
     if (e == EV_HALF_TIME || e == EV_FULL_TIME) ps2_cut_voice(0, voice_left(48000));
     if (!has_root(e)) { if (g_log) plog("[comm] v%u %s (sin raíz en el guion)", g_vblank, k_event[e]); return; }
     if (!voice_active()) { g_events++; if (g_log) plog("[comm] v%u %s (sin audio)", g_vblank, k_event[e]); return; }   /* sin salida de audio: solo se cuentan */
-    /* Saque de banda (0.30, como el PS2): FUN_00320B60 crea la tarea FUN_003204B0 sin espera en cuanto la escena del saque está montada y la tarea
-     * corre una sola vez. Si suena otra línea, las hojas de la raíz 24 (no hablan encima) callan. */
-    if (e == EV_THROW_IN) { g_ti_force = (int)(crand() % 100u) < THROW_IN_PCT; p2_force_prob(g_ti_force); }
+    /* Saque de banda: FUN_00320B60 crea FUN_003204B0 sin espera en cuanto la escena está montada; las probabilidades son las del guion. */
     event_tree(e);
-    if (e == EV_THROW_IN) p2_force_prob(0);
 }
 
 
@@ -648,34 +641,16 @@ static int kicker_team(int holder, int last_toucher) {
 }
 
 static unsigned g_last_line;
-static unsigned g_last_name;
-static unsigned g_name_at[23];
-#define NAME_GAP (60u * 3)         /* antirrebote entre dos nombres del mismo jugador; el PS2 no tiene espera propia */
-#define NAME_GLOBAL_GAP 30u
-
 /* Los ids especiales de las hojas del guion: 0x01000000 + forma es el nombre del jugador del evento (0 solo, 5 "y ...", 6 "ahí ...",
  * 7 a gritos); el jugador lo fija quien lanza el evento.
- *
- * El guion del PS2 reparte la raíz 9 entre tres hojas casi iguales (nombre solo al 100 %, "y ..." y "ahí ..." al 60 %), pero en el PS2 real casi
- * siempre se oye el nombre solo; "ahí está X" sale de vez en cuando y "y X" solo detrás de otro nombre ("Y Essien", "y Lampard", "ahí está
- * Essien y Makelele"; observación del usuario con la 0.15, que decía "ahí está" en 11 de 58 nombres y "y" suelto en 17). El guion no dice por qué
- * (las hojas no traen condición), así que el anfitrión lo decide: HIPÓTESIS de frecuencias.
- *   - "y X": solo si hace menos de NAME_AND_WINDOW sonó otro nombre, y con el NAME_AND_PCT % de las veces que lo elige el guion.
- *   - "ahí está X": el NAME_THERE_PCT % de las veces que lo elige el guion y nunca dos seguidas.
- * Una hoja que no suena deja que el guion pruebe con otra (modo 5 de la rama), y el nombre solo siempre suena. */
-#define NAME_AND_WINDOW (60u * 6)
-#define NAME_AND_PCT    70
-#define NAME_THERE_PCT  20
+ */
 static int g_name_player = -1;
-static int g_last_form = -1;                /* forma del último nombre dicho (0, 5, 6 o 7) */
 static int special_clip(uint32_t id) {
     if ((id >> 24) != 1) return -1;
     const uint32_t form = id & 0xFFu;
     const int f = form == 5 ? 0 : form == 6 ? 1 : form == 7 ? 2 : -1;     /* p2_name_form: 0 "y", 1 "ahí está", 2 a gritos */
     int c = g_callname(g_name_player);
     if (c < 0) { if (g_log) plog("[comm] v%u nombre (forma %u) sin callname para el jugador %d", g_vblank, (unsigned)form, g_name_player); return -1; }
-    if (form == 5 && (!g_last_name || g_vblank - g_last_name >= NAME_AND_WINDOW || (int)(crand() % 100u) >= NAME_AND_PCT)) return -1;
-    if (form == 6 && (g_last_form == 6 || (int)(crand() % 100u) >= NAME_THERE_PCT)) return -1;
     if (f >= 0) {
         /* Las formas "y X", "ahí está X" y a gritos solo existen para 391 nombres (la tabla del PS2 que trae el guion, 0_text.afs). A un jugador sin ella NO se le dice
          * el nombre normal en su lugar (0.21, orden del usuario): la hoja calla y el guion prueba la siguiente (en el tiro, las de "desde lejos", "vaselina"...). */
@@ -690,7 +665,6 @@ static int special_clip(uint32_t id) {
         if (g_log) plog("[comm] v%u nombre (forma %u): clip %d vacío", g_vblank, (unsigned)form, c);
         return -1;
     }
-    g_last_form = (int)form;
     return c;
 }
 
@@ -731,7 +705,6 @@ static int ps2_name_event(int player) {
     if (n <= 0) return 0;
     for (int i = 0; i < n; i++) seq_add_d(out[i].clip, 2, out[i].delay_ms);
     seq_pump();
-    g_last_name = g_name_at[player] = g_vblank;
     if (g_log) plog("[comm] v%u nombre del jugador %d (raíz 9) -> %d líneas", g_vblank, player, n);
     return n;
 }
@@ -1107,7 +1080,7 @@ void director_frame(void) {
         r2_reset();                                    /* R2 */
         g_r2_group_said = 0;
         g_r35_due = 0; g_miss_due = 0; g_intro_live = 0;
-        g_last_name = 0; g_last_form = -1; memset(g_name_at, 0, sizeof g_name_at);
+        
         r3_reset();
         g_score_pending = 0;
         W.start_v = g_vblank;
@@ -1334,8 +1307,7 @@ void director_frame(void) {
         }
         /* narración: el nombre de un jugador nuevo con el balón, de vez en cuando */
         if (p1 == 1 && holder && holder < 23 && holder != W.last_toucher && !voice_speaking() &&
-            !g_nseq && (!g_last_name || g_vblank - g_last_name > NAME_GLOBAL_GAP) && (!g_name_at[holder] || g_vblank - g_name_at[holder] > NAME_GAP) &&
-            crand() % 100 < g_name_play) {   /* 0 = aún no se ha dicho ninguno */
+            !g_nseq && crand() % 100 < g_name_play) {   /* 0 = aún no se ha dicho ninguno */
             if (g_script && p2_has_root(9) && name_reception_ok(holder)) ps2_name_event(holder);
         }
     }

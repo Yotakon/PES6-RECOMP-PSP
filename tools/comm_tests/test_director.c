@@ -1028,7 +1028,7 @@ static void test_name_forms(void) {
         pokef(g_chara(18) + PLAYER_POS, 3000.0f); pokef(g_chara(19) + PLAYER_POS, 3000.0f);
         poke8(A_PHASE + 0, 4); poke8(A_PHASE + 1, 1);
         step(1500);
-        int plain = 0, there = 0, and_ = 0, there_twice = 0, last = 0;
+        int plain = 0, there = 0, and_ = 0;
         for (int k = 0; k < 60; k++) {
             const int before = g_said_n;
             poke8(A_LAST_TOUCH, 17); step(20);
@@ -1037,15 +1037,10 @@ static void test_name_forms(void) {
                 const int c = (int)clip_at(j);
                 const int form = c == 11954 ? 5 : c == 12345 ? 6 : 0;
                 plain += form == 0; and_ += form == 5; there += form == 6;
-                if (form == 6 && last == 6) there_twice++;
-                last = form;
             }
         }
         printf("    %s: solo %d, \"y\" %d, \"ahí\" %d\n", fast ? "seguidos" : "espaciados", plain, and_, there);
-        CHECK_EQ(there_twice, 0);
-        CHECK(plain > there);
-        if (!fast) CHECK_EQ(and_, 0);                                            /* sin un nombre reciente no hay "y" */
-        else CHECK(and_ > 0);
+        CHECK(plain > 0 && and_ > 0 && there > 0);                               /* guion PS2 puro: las tres hojas suenan, sin filtros propios */
     }
     director_set_options(50, 2000);
 }
