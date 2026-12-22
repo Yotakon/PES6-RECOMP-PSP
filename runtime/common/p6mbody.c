@@ -14,6 +14,7 @@
 
 #include "kits.h"
 #include "p6m.h"
+#include "p6mcloth.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
 
@@ -49,6 +50,10 @@ typedef struct {
     uint32_t nv, nt, capv, capt;
     uint64_t uid;
     pes6_ge_batch gb[BODY_BATCHES];   /* batches con matrices de hueso de la ultima pose */
+    uint32_t *src;               /* vertice del P6M de cada vertice de la malla */
+    float *vc;                   /* copia de v con la tela movida */
+    int cloth_loose;
+    int cloth;                   /* -1 sin mirar, 0 no tiene, 1 tiene vertices de tela */
 } body_var;
 
 struct pes6_p6mbody {
@@ -65,6 +70,7 @@ struct pes6_p6mbody {
     float *rig_src;              /* ultima T1 viva copiada (19*16) */
     uint32_t rig_hash;
     int rig_valid;
+    p6mcloth *cloth[2];          /* [camisa por fuera] */
 };
 
 static _Atomic uint64_t g_body_uid = 1;
@@ -76,7 +82,10 @@ static int grow_var(body_var *b, uint32_t nv, uint32_t nt) {
         float *v = realloc(b->v, (size_t)c * 8 * sizeof(float));
         uint8_t *w = realloc(b->wt, (size_t)c * 8);
         if (!v || !w) { if (v) b->v = v; if (w) b->wt = w; return 0; }
-        b->v = v; b->wt = w; b->capv = c;
+        b->v = v; b->wt = w;
+        uint32_t *src = realloc(b->src, (size_t)c * sizeof *src);
+        if (!src) return 0;
+        b->src = src; b->capv = c;
     }
     if (nt > b->capt) {
         uint32_t c = b->capt ? b->capt : 256;
@@ -111,6 +120,7 @@ static uint64_t pack_bits(const p6m_model *m, uint32_t a, uint32_t b, uint32_t c
 static int add_vertex(body_var *b, const body_tramo *tr, const p6m_model *m, uint32_t vi) {
     if (!grow_var(b, b->nv + 1, b->nt)) return -1;
     const uint32_t v = b->nv++;
+    b->src[v] = vi;
     float *o = b->v + (size_t)v * 8;
     o[0] = m->pos[3 * (size_t)vi];
     o[1] = m->pos[3 * (size_t)vi + 1];
@@ -160,6 +170,7 @@ static int build_variant(pes6_p6mbody *b, body_var *var, int node, uint64_t cat_
     const p6m_model *m = &b->M;
     var->nv = var->nt = var->ntr = 0;
     var->node_sel = node;
+    var->cloth = -1;
     var->cat_bits = cat_bits;
     if (var->uid == 0) var->uid = atomic_fetch_add(&g_body_uid, 1);
     uint32_t cap = 0, ntri = 0;
@@ -440,6 +451,8 @@ int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t er
         return -1;
     }
     snprintf(b->path, sizeof b->path, "%s", path);
+    if (!getenv("PES6_NO_CLOTH") && p6mcloth_subdivide(&b->M))
+        for (int loose = 0; loose < 2; loose++) b->cloth[loose] = p6mcloth_build(&b->M, loose);
     *out = b;
     return 0;
 }
@@ -448,7 +461,9 @@ void pes6_p6mbody_free(pes6_p6mbody *b) {
     if (!b) return;
     for (int i = 0; i < b->nvars; i++) {
         free(b->vars[i].v); free(b->vars[i].wt); free(b->vars[i].idx);
+        free(b->vars[i].src); free(b->vars[i].vc);
     }
+    p6mcloth_free(b->cloth[0]); p6mcloth_free(b->cloth[1]);
     free(b->vars); free(b->pose);
     free(b->live); free(b->done); free(b->bone_kind); free(b->bone_t1);
     free(b->bone_local); free(b->rig_src);
@@ -503,7 +518,7 @@ static body_var *get_variant(pes6_p6mbody *b, int node, uint64_t cat_bits) {
     body_var *var = &b->vars[b->nvars];
     memset(var, 0, sizeof *var);
     if (!build_variant(b, var, node, cat_bits)) {
-        free(var->v); free(var->wt); free(var->idx);
+        free(var->v); free(var->wt); free(var->idx); free(var->src);
         return NULL;
     }
     b->nvars++;
@@ -529,6 +544,61 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t ca
     if (!pose_from_rig(b, t1, rig_hash)) return NULL;
     fill_batch_bones(var, b, b->pose);
     return &var->mesh;
+}
+
+/* ---- tela ------------------------------------------------------------------ */
+
+#define CLOTHS 64
+
+static struct { const p6mcloth *b; uint32_t who; p6mcloth_state *s; uint64_t used; } g_cloth[CLOTHS];
+
+static p6mcloth_state *cloth_of(const p6mcloth *b, uint32_t who, uint64_t vblank) {
+    int old = 0;
+    for (int i = 0; i < CLOTHS; i++) {
+        if (g_cloth[i].b == b && g_cloth[i].who == who) { g_cloth[i].used = vblank; return g_cloth[i].s; }
+        if (g_cloth[i].used < g_cloth[old].used) old = i;
+    }
+    p6mcloth_state *s = p6mcloth_state_new(b);
+    if (!s) return NULL;
+    p6mcloth_state_free(g_cloth[old].s);
+    g_cloth[old].b = b; g_cloth[old].who = who; g_cloth[old].s = s; g_cloth[old].used = vblank;
+    return s;
+}
+
+/* Mueve la tela de la malla `out` (devuelta por pes6_p6mbody_mesh*) con la ultima pose del cuerpo.
+ * `who` distingue a los jugadores. La malla pasa a ser dinamica (uid 0) para que el GE la relea. */
+void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, int loose,
+                        uint64_t vblank) {
+    if (!b || !out) return;
+    body_var *var = NULL;
+    for (int i = 0; i < b->nvars && !var; i++)
+        if (out == &b->vars[i].mesh) var = &b->vars[i];
+    if (!var) return;
+    var->mesh.v = var->v;             /* sin tela: la malla fija de siempre */
+    var->mesh.uid = var->uid;
+    const p6mcloth *cl = b->cloth[loose != 0];
+    if (!cl || !who) return;
+    p6mcloth_state *s = cloth_of(cl, who, vblank);
+    if (!s) return;
+    p6mcloth_step(cl, s, b->pose, vblank);
+    if (var->cloth < 0 || var->cloth_loose != loose) {
+        var->cloth = 0;
+        var->cloth_loose = loose;
+        for (uint32_t i = 0; i < var->nv && !var->cloth; i++)
+            var->cloth = p6mcloth_offset(cl, s, var->src[i]) != NULL;
+        if (var->cloth) {
+            var->vc = realloc(var->vc, (size_t)var->nv * 8 * sizeof(float));
+            if (!var->vc) var->cloth = 0;
+        }
+    }
+    if (!var->cloth) return;
+    memcpy(var->vc, var->v, (size_t)var->nv * 8 * sizeof(float));
+    for (uint32_t i = 0; i < var->nv; i++) {
+        const float *d = p6mcloth_offset(cl, s, var->src[i]);
+        if (d) for (int k = 0; k < 3; k++) var->vc[8 * (size_t)i + k] += d[k];
+    }
+    var->mesh.v = var->vc;
+    var->mesh.uid = 0;
 }
 
 const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t cat_bits,
@@ -1013,6 +1083,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; return 0; }
     if (r.node == 0x7b) bits |= GLOVE_CATS;
+    const int loose = (bits >> 0x14) & 1;
     if (!p6mbody_any(bm, r.node, bits)) return 0;
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
@@ -1043,6 +1114,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     /* vis ya se aplico arriba; se pasa NULL para no recalcular la camisa sobre bits ya filtrados */
     const pes6_ge_mesh *out = pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h);
     if (!out || !out->nt) return 0;
+    pes6_p6mbody_cloth(bm, out, cbits_state, loose, now);
     clock_gettime(CLOCK_MONOTONIC, &t1);
     spent += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
     drawn[slot].hash = key;
