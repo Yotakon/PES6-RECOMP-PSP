@@ -229,6 +229,21 @@ static void test_free_kick_taken50(void) {
     CHECK(has(before, 1) && has(before, 3) && has(before, 4) && !has(before, 5));
 }
 
+/* los cuatro sitios de FUN_00349350, vistos por las líneas de la raíz 41 (0x2c = área) y las faltas del culpable 14 (dirección +1) */
+static void test_foul_zone(void) {
+    struct { float x, z, front; int type; } t[] = {
+        { -10000.0f, 0.0f, 0.0f, 5 }, { -8000.0f, 0.0f, 8000.0f, 4 }, { -8000.0f, 0.0f, 7000.0f, 3 },
+        { 3000.0f, 0.0f, 0.0f, 3 }, { 5000.0f, 0.0f, 0.0f, 2 }, { 0.0f, 9000.0f, 0.0f, 2 },
+    };
+    for (unsigned i = 0; i < sizeof t / sizeof *t; i++) {
+        setup();
+        poke8(g_chara(1) + R3_PLAYER_SIDE, 1); poke16(g_chara(1) + R3_PLAYER_DIR, (uint16_t)-1);   /* el 14 (>= 12) tiene enfrente al registro 1 */
+        pokef(R3_A_TEAM_FRONT + 4, -t[i].front);                  /* el rival ataca hacia -x */
+        whistle(1, t[i].x, t[i].z);
+        CHECK_EQ(r3_foul_type(), t[i].type);
+    }
+}
+
 static void test_no_foul_no_output(void) {
     setup();
     poke8(R3_A_SCENE_ID, 2); set_phase(4, 12, 0, 3); poke8(A_STOP_CAUSE, 3); poke8(R3_A_STOP_DETAIL, 1);
@@ -574,6 +589,7 @@ int main(void) {
     test_wrong_scene_and_order();
     test_advantage_card44();
     test_free_kick_taken50();
+    test_foul_zone();
     test_no_foul_no_output();
     test_class47();
     test_injury45();

@@ -82,3 +82,6 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 - Raíz 50: la copia `FUN_0031B900` se imita leyendo el anillo (sin sus puertas); el instante de disparo no está medido en partido.
 - Córner (`director.c`, umbrales `CV_*`): marcados en el código como HIPÓTESIS.
 - Retardo de 2 s de la presentación: es del plugin, no medido en PS2.
+
+### Auditoría raíz por raíz
+- Verificado y corregido: tipo de falta `rec+0x28` (`FUN_00349350`, `FUN_00340590/003407B0/00340A20`), antes aproximado. Afecta a las raíces que usan el tipo (41, 42, 47, 48, 50). Prueba de escritorio; sin probar en partido.

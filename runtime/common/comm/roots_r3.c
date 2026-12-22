@@ -72,18 +72,25 @@ static struct {
     int armed45;
     int fclass;
     int resumed_frames;
+    float bx, bz;                 /* el balón en el silbato */
 } F;
 
-/* rec+0x28 (FUN_00349350): el sitio de la falta visto desde el que la comete. 5 = dentro de su área (FUN_00340590:
- * x < -9241 y |z| < 5160). Los tipos 4 (tercio propio) y 3 (propio campo) son aproximados: la comprobación exacta del 4
- * necesita FUN_0030F720, que no está emparejada (ver el documento). */
-static int foul_type(int culprit) {
-    const float x = oriented(mem_rf(R3_A_BALL_X), culprit), z = oriented(mem_rf(R3_A_BALL_Z), culprit);
+/* rec+0x28 (FUN_00349350): el sitio del balón visto desde el que comete la falta.
+ * 5 = su área (FUN_00340590); 4 = x < -7680 dentro del campo y el jugador más adelantado del rival pasa de 7680 (FUN_003407B0,
+ * FUN_0030E750, FUN_0030F720); 3 = dentro del campo con x < 3840 (FUN_00340A20); 2 = el resto. */
+static int foul_type(int culprit, float bx, float bz) {
+    const int p = culprit == 0 || culprit == 0xFF ? 3 : culprit % 0x17;      /* FUN_00310A50 */
+    const float x = oriented(bx, p), z = oriented(bz, p);
+    const int in = fabsf(x) <= 13657.0f && fabsf(z) <= 8921.0f;
     if (x < -9241.0f && fabsf(z) < 5160.0f) return T_AREA;
-    if (fabsf(x) <= 13657.0f && fabsf(z) <= 8921.0f && x < -7680.0f) return T_DEEP;
-    if (x < 3840.0f) return T_HALF;
-    return T_FAR;
+    if (in && x < -7680.0f) {
+        const int opp = p < 0xC ? 0xC : 1;                                   /* FUN_00AFBA70 */
+        if (oriented(mem_rf(R3_A_TEAM_FRONT + (uint32_t)mem_r8(g_chara(opp) + R3_PLAYER_SIDE) * 4u), opp) > 7680.0f) return T_DEEP;
+    }
+    return in && x < 3840.0f ? T_HALF : T_FAR;
 }
+
+int r3_foul_type(void) { return F.active ? F.type : T_NONE; }
 
 void r3_reset(void) { memset(&F, 0, sizeof F); g_adv_said = 0; }
 
@@ -364,7 +371,8 @@ void r3_frame(void) {
             F.level = r3_card_level();
             F.culprit = mem_r8(R3_A_FOUL_CULPRIT);
             F.victim = mem_r8(R3_A_FOUL_VICTIM);
-            F.type = foul_type(F.culprit);
+            F.bx = mem_rf(R3_A_BALL_X); F.bz = mem_rf(R3_A_BALL_Z);
+            F.type = foul_type(F.culprit, F.bx, F.bz);
             F.done41 = F.done42 = F.done48 = F.done47 = F.done45 = F.done50 = 0;
             F.frames = 0; F.armed45 = 0;
             F.resumed_frames = 0;
@@ -376,7 +384,7 @@ void r3_frame(void) {
     /* los registros de la falta se rellenan un poco después del silbato: se leen hasta que la escena de la falta empieza */
     if (!F.done41) {
         const int cu = mem_r8(R3_A_FOUL_CULPRIT), vi = mem_r8(R3_A_FOUL_VICTIM);
-        if (cu && cu < 0x17 && vi && vi < 0x17) { F.culprit = cu; F.victim = vi; F.level = r3_card_level(); }
+        if (cu && cu < 0x17 && vi && vi < 0x17) { F.culprit = cu; F.victim = vi; F.level = r3_card_level(); F.type = foul_type(cu, F.bx, F.bz); }
     }
     /* FUN_00348E70: la raíz 47 sale una vez, junto con la primera línea de la falta, cuando se conocen los dos jugadores */
     if (!F.done47 && F.culprit && F.culprit < 0x17 && F.victim && F.victim < 0x17) {

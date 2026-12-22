@@ -37,6 +37,7 @@
 #define R3_A_INJ_FLT      0x089C413Cu  /* float[31]; PS2 0x3AB720 */
 #define R3_A_TEAM_FRONT  0x08A2F680u  /* float[2] x del jugador más adelantado de cada lado; PS2 0x591E80 */
 #define R3_A_TEAM_BACK   0x08A2F6E0u  /* float[2] x del más atrasado; PS2 0x591EE0 */
+#define R3_PLAYER_SIDE     0x13u        /* u8 lado del registro (PS2 0x58E5C3) */
 #define R3_PLAYER_DIR     0x14u        /* s16 sentido de ataque del registro (+1 o -1) */
 #define R3_PLAYER_ANG_A   0x26u        /* u16 ángulo (field_map: comprobado), lo usa la clase 5 de la raíz 47 */
 #define R3_PLAYER_ANG_B   0x28u        /* u16 ángulo (field_map: comprobado) */
@@ -73,6 +74,7 @@ int r3_foul40_bits(int fouls, int *bits, int max);   /* raíz 40 (FUN_00348010):
 int r3_fk_wait_bits(int *bits, int max);         /* raíz 49 (FUN_00345A00): bits de la espera del tiro libre; -1 si no se sabe quién saca */
 int r3_victim_hurt(void);                          /* la víctima de la falta en curso está lesionada (filtra la respuesta de Iñaki de la raíz 47) */
 int r3_victim_hurt(void);              /* la víctima de la falta en curso está lesionada (filtra la respuesta de Iñaki de la raíz 47) */               /* 0 sano, 1 leve, 2 grave (FUN_00277360 del PS2) */
+int r3_foul_type(void);                        /* rec+0x28 de la falta en curso: 2 a 5 */
 int r3_card_level(void);                       /* 1 a 4 (FUN_00349210) */
 int r3_foul_in_progress(void);                 /* falta o penalti con el silbato (FUN_00BD9DF0 del PS2) */
 
