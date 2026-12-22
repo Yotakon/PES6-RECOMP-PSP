@@ -45,6 +45,11 @@ typedef struct {
 /* Punto x, z donde va a caer el balón (PS2 DAT_00591F1C y DAT_00591F20, FUN_0030E7A0 y FUN_0030E7B0; globals_map_p2: comprobado, 19 y 18 votos). Raíz 8, bit 2. */
 #define A_R1_BALL_TARGET  0x08A2F71Cu
 
+#define A_R1_NEAREST     0x08A2F64Fu   /* u8[2][2]: los dos jugadores de cada lado más cercanos al balón (FUN_08EBDD40; PS2 0x591E4F) */
+#define A_R1_MODE        0x08A2F415u   /* u8 (PS2 0x591C09) */
+#define A_R1_591F14      0x08A2F714u   /* u8 (PS2 0x591F14) */
+int r1_take_interception(void);                /* jugador que cortó (raíz 17), 0 si no hay */
+int r1_take_tackle(int *bits, int max);        /* raíz 19: bits, o -1 si no hay */
 void r1_reset(void);                           /* partido nuevo */
 void r1_set_mask(unsigned mask);
 /* Una vez por vblank con el partido en marcha y sin pausa. `vblank` es el contador del director (60 por segundo). */

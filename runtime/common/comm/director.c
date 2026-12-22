@@ -295,6 +295,7 @@ static int ps2_cut_voice(int root, int arg) {
 
 static int r3_cut(int root, int arg) { return ps2_cut_voice(root, arg && voice_left(24000)); }
 
+static int g_tk_bits[8], g_ntk;
 static void event(int e) {
     g_event_lines = 0;
     /* El gol (FUN_00319540) corta si queda 1 s o más de voz; el descanso y el final (FUN_0033F850, FUN_0033E1C0), si quedan 2 s o más. Si lo que suena está
@@ -488,8 +489,8 @@ static void ctx_bits(int e, p2_ctx *c) {
             for (int i = 0; i < nb; i++) p2_ctx_set(c, bits[i], 1);
         }
         break;
-    case EV_TACKLE:                                 /* raíz 19: bit 1 "buen corte" con el 2 o el 3 */
-        p2_ctx_set(c, 0, 1); p2_ctx_set(c, 1, 1); p2_ctx_set(c, 2 + (int)(crand() & 1), 1);
+    case EV_TACKLE:                                 /* raíz 19 (FUN_00329420): los bits los da r1_take_tackle */
+        for (int i = 0; i < g_ntk; i++) p2_ctx_set(c, g_tk_bits[i], 1);
         break;
     case EV_DRIBBLE:                                /* raíz 20: bits 21 "sigue avanzando" y 22 "¿encontrará a alguien solo?" */
         p2_ctx_set(c, 0, 1); p2_ctx_set(c, 21, 1); p2_ctx_set(c, 22, 1);
@@ -1234,17 +1235,8 @@ void director_frame(void) {
                       W.wood_z = ball ? ball->z : 0.0f;
                       if (fabsf(W.wood_z) < 1500.0f) event(EV_WOODWORK);
                       break;
-            case 10:  W.pass_at = 0; event(EV_TACKLE); break;
             }
         }
-        /* una intercepción: un pase tomado por el otro equipo en menos de 2 s (no un portero, no una entrada) */
-        if (p1 == 1 && W.pass_at && holder && holder < 23 && holder != W.last_toucher) {
-            const int t = g_chara_team(holder);
-            if (t != W.pass_team && g_vblank - W.pass_at < 120 && holder != 1 && holder != 12 && touch != 10 && !W.corner_at)
-                { g_icpt_player = holder; event(EV_INTERCEPTION); }
-            W.pass_at = 0;
-        }
-        if (p1 == 1 && W.pass_at && g_vblank - W.pass_at >= 120) W.pass_at = 0;
         if (p1 == 1 && hstate == 0x19 && W.dribbler_state != 0x19 && (g_script || crand() % 3 == 0)) {
             g_name_player = holder;                                       /* los clips 7951-7956 y 7992-7994 de la raíz 20 llevan su nombre delante */
             event(EV_DRIBBLE);
@@ -1266,7 +1258,13 @@ void director_frame(void) {
         if (!goal) W.last_shot = 0;
         W.save_at = W.shot_at = 0;
     }
-    if (g_script) r1_frame(&g_r1host, g_vblank);
+    if (g_script) {
+        r1_frame(&g_r1host, g_vblank);
+        const int who = r1_take_interception();                 /* raíz 17, desde el anillo de toques */
+        if (who) { g_icpt_player = who; event(EV_INTERCEPTION); }
+        g_ntk = r1_take_tackle(g_tk_bits, 8);
+        if (g_ntk >= 0) event(EV_TACKLE);                        /* raíz 19 */
+    }
     if (p0 == 4 && g_script) {     /* R2: control, saques de banda, centros, portero solo, despeje del portero y penalti */
         const r2_env env = { g_vblank, p0, p1, voice_idle() };
         r2_req rq[4];

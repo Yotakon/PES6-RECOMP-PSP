@@ -77,6 +77,9 @@ static struct {
     int clock; unsigned r16_said, r16_due; /* raíz 16: estado +4 del vigilante (última vez que habló) y tarea 0x80000009 pendiente */
     int clr_on, clr_ring; unsigned clr_at;  /* raíz 14: hubo un despeje (clr_ring: lo vio el anillo, tipo 2) y se espera al siguiente toque */
     uint8_t p1;
+    int i_on, i_p; unsigned i_at;         /* raíz 17: FUN_0032C330 espera */
+    int w_on, w_wait, w_who, w_long; unsigned w_at; float w_x, w_z;   /* raíz 19: FUN_00329710 -> FUN_00329560 */
+    int ev_icpt, ev_tackle, tk_class, tk_long;
     int run, last_from;                   /* FUN_0032E2B0: pases seguidos (+0x38 del registro) y quién golpeó el último */
 } S;
 
@@ -281,9 +284,93 @@ static void root32(const r1_host_t *h, int p) {
     h->say(32, &c, 3);
 }
 
+/* FUN_08DAE1B0 con su último argumento a 1: rivales cerca (+0x158) y dentro del ángulo. */
+static int rivals_in_cone(int p, uint16_t angle, uint32_t half, uint32_t limit) {
+    const uint32_t rec = g_chara(p);
+    int q = mem_r8(rec) < 12 ? 12 : 1, n = 0;                                    /* FUN_08F15FB8 */
+    for (int k = 0; k < 11; k++, q++) {
+        const uint32_t o = g_chara(q);
+        if (!mem_r8(mem_r32(o + 4u) + 0x2Cu) || q == p) continue;
+        const uint32_t idx = mem_r8(o), d = mem_r32(rec + 0x158u + idx * 4u);
+        const uint32_t extra = d < 0x100000u ? 0x500u : d < 0x400000u ? 0x300u : 0u;
+        if (d >= limit) continue;
+        uint16_t diff = (uint16_t)(mem_r16(rec + 0x128u + idx * 2u) - angle);    /* FUN_08DCF7C8 */
+        if (diff > 0x8000u) diff = (uint16_t)-diff;
+        if (diff < half + extra) n++;
+    }
+    return n;
+}
+/* ---- raíz 17 (FUN_0032C1D0 / FUN_0032C5C0 -> FUN_0032C330 -> FUN_0032A050): el toque siguiente a un pase es un corte (tipo 10) del rival ---- */
+static void icpt_record(unsigned now, int t, int p) {
+    if (t != 10 || ring_type(1) != 1 || p < 1 || p > 22) return;
+    const int prev = ring_player(1), sub = ring_sub(1);
+    if (prev < 1 || prev > 22 || same_team(p, prev)) return;
+    if (sub == 4 || sub == 7 || sub == 8) return;                               /* esos golpeos no crean el vigilante */
+    if (sub != 3 && ((sub >= 9 && sub <= 12) || sub == 14 || sub == 15)) return;
+    S.i_on = 1; S.i_p = p; S.i_at = now;
+}
+/* FUN_00AA3540 = FUN_08EBDD40 (PSP): distancia² al rival marcado como más cercano (0x08A2F64F, o el segundo si aquel está en estado 0x10). */
+static float nearest_rival_d2(int p) {
+    const uint32_t rec = g_chara(p);
+    const unsigned side = mem_r8(rec + R1_PLAYER_SIDE) ^ 1u, k = side * 2u;
+    const unsigned first = mem_r8(A_R1_NEAREST + k);
+    if (mem_r8(A_R1_MODE) == 5 && (first == 0 || first >= 0x17)) return (float)0x57E40000;
+    unsigned q = first == 0xFF ? 1 : first % 0x17;
+    if (mem_r8(g_chara((int)q) + 0x16u) == 0x10) { const unsigned b = mem_r8(A_R1_NEAREST + k + 1u); q = b == 0xFF ? 1 : b % 0x17; }
+    return (float)(int32_t)mem_r32(rec + 0x158u + (uint32_t)mem_r8(g_chara((int)q)) * 4u);
+}
+static void icpt_tick(unsigned now) {
+    if (!S.i_on) return;
+    const uint32_t rec = g_chara(S.i_p);
+    if (nearest_rival_d2(S.i_p) > 1.6384e6f) {
+        const uint16_t angle = (uint16_t)(mem_r16(rec + 0x28u) + mem_r16(rec + 0x2Au));      /* FUN_0030FAC0(p, 1) */
+        if (rivals_in_cone(S.i_p, angle, 0x2000, 0x190000) == 0) { S.i_on = 0; S.ev_icpt = S.i_p; return; }
+    }
+    if (now - S.i_at > 90u) S.i_on = 0;                                          /* FUN_00340C80(1.5) */
+}
+
+/* ---- raíz 19 (FUN_00329710 -> FUN_00329560 -> FUN_00329420): tras un pase largo (subtipo 4) el balón lo toca el rival ---- */
+static void tackle_record(unsigned now, int t, int p) {
+    if (S.w_wait) {                                                              /* primer toque tras el golpeo */
+        S.w_wait = 0;
+        const int prev = ring_player(1);
+        if (p >= 1 && p <= 22 && prev >= 1 && prev <= 22 && !same_team(p, prev)) {
+            S.w_on = 1; S.w_who = prev; S.w_at = now; S.w_x = pl_x(prev); S.w_z = pl_z(prev);
+            S.w_long = !(ring_flags(1) & 1) && ring_type(1) == 1 && ring_sub(1) == 4;    /* FUN_003411D0 */
+        }
+    } else if (S.w_on == 1) S.w_on = 2;                                          /* FUN_00329560: hubo otro toque */
+    if (t == 1 && ring_sub(0) == 4 && p >= 1 && p <= 22) S.w_wait = 1;
+}
+static void tackle_tick(unsigned now, int live) {
+    if (!live) { S.w_wait = S.w_on = 0; return; }                                /* banderas 4, 5 y 6: saque */
+    if (!S.w_on || mem_r8(A_R1_591F14)) { if (S.w_on) S.w_on = 0; return; }
+    const float dx = S.w_x - pl_x(S.w_who), dz = S.w_z - pl_z(S.w_who);
+    if (dx * dx + dz * dz >= 2359296.0f) { S.w_on = 0; return; }
+    const unsigned el = now - S.w_at;
+    const int touched = S.w_on == 2;
+    if (!touched && el <= 2u * SEC) return;
+    const int sub = ring_sub(0);
+    int cls = 0;
+    if (touched && ring_type(0) == 1 && !(sub >= 6 && sub <= 15) && el < SEC / 2) cls = 2;     /* FUN_003413D0 en menos de 0,5 s */
+    if (el > 2u * SEC) cls = 1;
+    S.w_on = 0; S.ev_tackle = 1; S.tk_class = cls; S.tk_long = S.w_long;
+}
+int r1_take_interception(void) { const int p = S.ev_icpt; S.ev_icpt = 0; return p; }
+int r1_take_tackle(int *bits, int max) {                                         /* FUN_00329420 */
+    if (!S.ev_tackle) return -1;
+    S.ev_tackle = 0;
+    const int c = S.tk_class, two = c == 2, one = c == 1;
+    const int on[7] = { 0, two || one, two, one, S.tk_long && (two || one), two, one };
+    int n = 0;
+    for (int i = 1; i < 7 && n < max; i++) if (on[i]) bits[n++] = i;
+    return n;
+}
+
 /* ---- un toque nuevo en el anillo: FUN_0031B900 -> FUN_0032E2B0 reparte según el tipo de golpe del toque (+0x95 del registro = subtipo +0x25) ---- */
 static void on_record(const r1_host_t *h, unsigned now) {
     const int t = ring_type(0), p = ring_player(0);
+    icpt_record(now, t, p);
+    tackle_record(now, t, p);
     if (S.r15_on) {                                                              /* FUN_00350DF0: el toque que llega tras el pase */
         S.r15_on = 0;
         if ((S.mask & R1_ROOT_15) && (t == 4 || t == 5) && p >= 1 && p <= 22) root15(h, p);
@@ -410,22 +497,6 @@ static float ball_dest_x(int p, uint32_t ball) {
     if (t == 0x7FFF) return mem_rf(ball + 0x47Cu + mem_r8(A16_PRED_IDX) * 4u);
     return (float)t;
 }
-/* FUN_08DAE1B0 con su último argumento a 1: rivales cerca (+0x158) y dentro del ángulo. */
-static int rivals_in_cone(int p, uint16_t angle, uint32_t half, uint32_t limit) {
-    const uint32_t rec = g_chara(p);
-    int q = mem_r8(rec) < 12 ? 12 : 1, n = 0;                                    /* FUN_08F15FB8 */
-    for (int k = 0; k < 11; k++, q++) {
-        const uint32_t o = g_chara(q);
-        if (!mem_r8(mem_r32(o + 4u) + 0x2Cu) || q == p) continue;
-        const uint32_t idx = mem_r8(o), d = mem_r32(rec + 0x158u + idx * 4u);
-        const uint32_t extra = d < 0x100000u ? 0x500u : d < 0x400000u ? 0x300u : 0u;
-        if (d >= limit) continue;
-        uint16_t diff = (uint16_t)(mem_r16(rec + 0x128u + idx * 2u) - angle);    /* FUN_08DCF7C8 */
-        if (diff > 0x8000u) diff = (uint16_t)-diff;
-        if (diff < half + extra) n++;
-    }
-    return n;
-}
 int r1_counter_attack(int side) {                                                /* FUN_08DB0D08 */
     const uint32_t ball = mem_r32(A_BALL_PTR);
     if (!ball) return 0;
@@ -503,6 +574,8 @@ void r1_frame(const r1_host_t *h, unsigned now) {
     if (p0 == 4 && p1 == 10 && S.p1 != 10 && !g_goal_flag()) on_stop(h, now);
     if (newrec && live) on_record(h, now);
     if (hd && hd < 23) S.holder = hd; else if (!hd) S.holder = 0;
+    if (live) icpt_tick(now); else S.i_on = 0;
+    tackle_tick(now, live);
     root12(h, now, live);
     root16(h, now);
     if (p0 == 4) root21(h);
