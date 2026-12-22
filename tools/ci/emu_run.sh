@@ -56,7 +56,7 @@ if [ -n "${STADIUM_VIS:-}" ]; then
 fi
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
-  printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
+  printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1\nPES6_BODY_DEBUG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
   adb push /tmp/env.txt $D/env.txt >/dev/null
   adb shell am force-stop $PKG; adb shell rm -f $D/pes6.log
   adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1

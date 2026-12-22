@@ -675,6 +675,21 @@ void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, 
         }
     }
     if (!var->cloth) return;
+    static int dbg = -1;
+    static uint64_t dbg_vb;
+    if (dbg < 0) dbg = getenv("PES6_BODY_DEBUG") != NULL;
+    if (dbg && c == &g_cloth[0] && vblank - dbg_vb >= 30) {
+        dbg_vb = vblank;
+        float top = 0;
+        for (uint32_t i = 0; i < p6mcloth_nodes(cl); i++) {
+            const float *q = c->shown + 3 * i;
+            const float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+            if (l > top) top = l;
+        }
+        fprintf(stderr, "[dbg-tela] vb %llu jugador %08x raiz %.1f %.1f %.1f eje %.3f %.3f %.3f tela %.1f u\n",
+                (unsigned long long)vblank, who, b->rig_src[12], b->rig_src[13], b->rig_src[14],
+                b->rig_src[0], b->rig_src[1], b->rig_src[2], top);
+    }
     memcpy(var->vc, var->v, (size_t)var->nv * 8 * sizeof(float));
     for (uint32_t i = 0; i < var->nv; i++) {
         const int n = p6mcloth_node_of(cl, var->src[i]);
