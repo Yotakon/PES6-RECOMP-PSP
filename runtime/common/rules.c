@@ -666,38 +666,8 @@ static void sim_restore_30(void) {
     psp_write32(psp_read32(PES6_MOTION_TABLE), 0x40000000u);   /* 2.0f = 60 / 30 */
 }
 
-/* The kick's power (rec+0x4D, 0x80 full; docs/42): shots, lofted passes, corners, free kicks and long
- * throw-ins. The game adds a fixed amount each step the button is held (0x20 a shot queued, 0x10
- * winding up, 8-0x10 at a set piece), so at 60 Hz the same press gave twice the power: a 133 ms tap
- * on square 0x80 instead of the PSP's 0x40, high over the bar. Each step's rise is scaled back to the
- * PSP's per second; PES6_SHOT_FILL=k scales a shot's (square) further (1 = the PSP), carried per
- * player so k < 1 adds up. `charging` is the v0 that means "still charging" for the set-piece and
- * throw-in parts (they also answer "kick now" once full, which the scaled power no longer is); -1 none. */
-static float g_shot_fill = 1.0f;
-static float g_power_carry[23];
 static int g_ps2pad_log = -1;
 static uint32_t g_r_hist[8];          /* command_r2_window: each pad's R presses, a bit a step */
-static void power_scaled(void (*orig)(void), int charging) {
-    const uint32_t ch = psp_cpu.r[4];
-    const unsigned i = (ch - PES6_PLAYERS) / 0x240u;
-    const int before = psp_read8(ch + 0x4D);
-    orig();
-    const uint32_t cmd = psp_read32(ch + 0xB0);
-    const float k = (cmd & 0x8000 ? g_shot_fill : 1.0f) * (pes6_match_at_60 ? 0.5f : 1.0f);
-    const int after = psp_read8(ch + 0x4D), rise = after - before;
-    /* only a held button's rise: the kick also writes its own power (AI, auto shots) */
-    if (k == 1.0f || i >= 23 || rise <= 0 || rise > 0x20 || !(cmd & 0xF000)) return;
-    const float want = rise * k + g_power_carry[i];
-    const int add = (int)want;
-    g_power_carry[i] = want - (float)add;
-    psp_write8(ch + 0x4D, (uint8_t)(before + add));
-    if (charging >= 0 && before + add < 0x80) psp_cpu.r[2] = (uint32_t)charging;
-}
-static void shot_charge_queued(void) { power_scaled(psp_orig_shot_charge_queued, -1); }
-static void shot_act(void) { power_scaled(psp_orig_chara_act_04_FB_shoot, -1); }
-static void setpiece_charge(void) { power_scaled(psp_orig_setpiece_charge, 0); }
-static void throw_in_charge(void) { power_scaled(psp_orig_throw_in_charge, 1); }
-
 /* R twice is R2 (controlled shot, slow dribble) when both presses fall in the game's last 16 steps
  * (chara_command_from_pad_r2): 533 ms at 30 Hz, half that at 60 (docs/42 §4). At 60 Hz this keeps
  * 32 steps of the pad's R presses and does the game's own swap, R (0x800) for R2 (0x200), when the
@@ -736,11 +706,11 @@ static void command_r2_window(void) {
 }
 
 size_t pes6_rules_state(void *buf, int set) {
-    const size_t n = sizeof g_power_carry + sizeof g_r_hist;
+    const size_t n = sizeof g_r_hist;
     if (!buf) return n;
     uint8_t *b = buf;
-    if (set) { memcpy(g_power_carry, b, sizeof g_power_carry); memcpy(g_r_hist, b + sizeof g_power_carry, sizeof g_r_hist); }
-    else { memcpy(b, g_power_carry, sizeof g_power_carry); memcpy(b + sizeof g_power_carry, g_r_hist, sizeof g_r_hist); }
+    if (set) memcpy(g_r_hist, b, sizeof g_r_hist);
+    else memcpy(b, g_r_hist, sizeof g_r_hist);
     return n;
 }
 
@@ -783,10 +753,19 @@ static void shot_kick_logged(void) {
             (int)psp_read32(ball + 0x74), psp_read8(ch + 0x4D));
 }
 
+/* The kick's power per step (rec+0x4D): the PS2's own values at 60 Hz (pes6_tuning.h, docs/42 §6). */
+extern uint32_t psp_tune_kick_step_32, psp_tune_kick_step_16, psp_tune_kick_step_8;
+static void kick_steps_set(int at_60) {
+    psp_tune_kick_step_32 = at_60 ? 16 : 32;
+    psp_tune_kick_step_16 = at_60 ? 8 : 16;
+    psp_tune_kick_step_8 = at_60 ? 4 : 8;
+}
+
 static void rate_task(void) {
     const int want = g_want_60 && atomic_load(&g_allow_60);
     if (want != pes6_match_at_60 && !pes6_game_ovl_loaded()) {
         pes6_match_at_60 = want;
+        kick_steps_set(want);
         if (!want) sim_restore_30();
         fprintf(stderr, "[rules] matches now at %d Hz%s\n", want ? 60 : 30,
                 g_want_60 && !want ? " (the WIRELESS opponent plays at 30)" : "");
@@ -942,10 +921,6 @@ void pes6_rules_init(const char *io_root) {
     psp_hook_frustum_cull_box = frustum_cull_box;
     psp_hook_frustum_cull_v56 = frustum_cull_v56;
     psp_hook_frustum_cull_pt = frustum_cull_pt;
-    psp_hook_shot_charge_queued = shot_charge_queued;
-    psp_hook_chara_act_04_FB_shoot = shot_act;
-    psp_hook_setpiece_charge = setpiece_charge;
-    psp_hook_throw_in_charge = throw_in_charge;
     psp_hook_chara_command_from_pad_r2 = command_r2_window;
     psp_hook_ctrl_read = ctrl_read_ps2;
     psp_hook_match_input_stick_dirs = stick_dirs_ps2;
@@ -957,8 +932,6 @@ void pes6_rules_init(const char *io_root) {
     const char *sl = getenv("PES6_SHOT_LOG");
     g_shot_log = sl && *sl == '1';
     if (g_shot_log) psp_hook_shot_kick = shot_kick_logged;
-    const char *fill = getenv("PES6_SHOT_FILL");
-    if (fill && *fill && atof(fill) > 0) g_shot_fill = (float)atof(fill);
     const char *ease = getenv("PES6_NET_EASE");
     if (ease && *ease) g_ease_env = atoi(ease);
     /* The PS2-like camera: the eye is moved back along the line of sight (the view matrix itself), so the 2D layers
