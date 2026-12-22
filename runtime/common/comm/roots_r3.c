@@ -446,10 +446,12 @@ void r3_frame(void) {
         emit_47();
     }
     /* FUN_00344EA0: primero la 41; la 42 solo después de la 41 */
-    if (!F.done41) {
-        if (scene_foul_phase3()) { F.done41 = 1; emit_41(); }
-    } else if (!F.done42) {
-        if (scene_foul_card()) { F.done42 = 1; emit_42(); }
+    if (!cut_blocked()) {                                    /* FUN_00344EA0 espera a que FUN_0030DBA0 sea 0 */
+        if (!F.done41) {
+            if (scene_foul_phase3()) { F.done41 = 1; emit_41(); }
+        } else if (!F.done42) {
+            if (scene_foul_card()) { F.done42 = 1; if (!match_abandoned()) emit_42(); }   /* FUN_0030F050 */
+        }
     }
     /* FUN_00356E00 / FUN_003521F0: con un jugador lesionado se arma la raíz 45 (20 s como mucho) y sale en la escena de la lesión */
     F.frames++;

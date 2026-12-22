@@ -78,7 +78,7 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 - Falta: `FUN_00991F40` / `FUN_00992220` (PSP `0x08DAF978` / `0x08DAFC60`), la tarea `FUN_00329560` y el contador `rec+0x14` (`FUN_0032A050`, 30).
 
 ### Regla: sin aproximaciones, heurísticas ni invenciones. Lo que aún no la cumple
-- Raíz 44: puertas `FUN_0030DBA0` y `FUN_0030F050` portadas (PSP `FUN_08FD7D10`); el orden de pasos de `FUN_00356E00` no cambia el resultado. Sin probar en partido. Las 41 y 42 siguen sin la puerta `FUN_0030DBA0`.
+- Raíz 44: puertas `FUN_0030DBA0` y `FUN_0030F050` portadas (PSP `FUN_08FD7D10`); el orden de pasos de `FUN_00356E00` no cambia el resultado. Sin probar en partido. Las 41 y 42 tienen las mismas puertas (`FUN_00344EA0`).
 - Raíz 50: copia `FUN_0031B900` portada con sus puertas (tipo 0 y 0x10, segundo 4 seguido, falta pitada). Las banderas 0xF-0x14 solo están puestas entre periodos (`FUN_0033FF70` las pone, `FUN_0033FBD0` las borra). El instante de disparo no está medido en partido.
 - Córner (`director.c`, umbrales `CV_*`): marcados en el código como HIPÓTESIS.
 - Retardo de 2 s de la presentación: es del plugin, no medido en PS2.
@@ -87,3 +87,18 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 - Verificado y corregido: tipo de falta `rec+0x28` (`FUN_00349350`, `FUN_00340590/003407B0/00340A20`), antes aproximado. Afecta a las raíces que usan el tipo (41, 42, 47, 48, 50). Prueba de escritorio; sin probar en partido.
 - Silbato y registros de la falta: medido en PPSSPP (juego PSP, 1 falta): infractor y víctima válidos en el mismo vblank del silbato; `FUN_08FACF88` los copia con `FUN_08FAB7D8`. Se quitó la relectura posterior (en el PS2 `FUN_00349350` lee una sola vez).
 - Raíz 35: bits 184/2/12 usan ahora el contador del PS2 (balón en juego, `FUN_003393E0`), no el cronómetro. 31, 34, 49 y 186 no se encienden (el PS2 no pone 186 en esta raíz; 31/34/49 sin portar). Pendiente de verificar: 168 (en PS2 es "último registro de tiro != 0x10", aquí siempre) y 15 (`FUN_003336F0`). Sin probar en partido.
+
+## Cierre de la auditoría (2026-12-22)
+
+Portado en esta pasada: puertas de las raíces 41, 42 y 44; copia del toque (raíz 50); primer minuto (raíz 35); córner en corto y momento de la raíz 55 (`FUN_00320680`, `FUN_003410E0`). Solo pruebas de escritorio, sin partido.
+
+Siguen hablando sin estar verificadas:
+
+| Qué | Situación |
+|---|---|
+| Intercepción (raíz 17) | disparo propio (pase perdido en 2 s). PS2: `FUN_0032C1D0` → `FUN_0032C330` → `FUN_0032A050`; las puertas `FUN_00AA3540` y `FUN_00952420` no tienen gemela localizada en PSP |
+| Raíz 35, bits 168 y 15 | 168 depende del registro `0x5F1C80` (sin portar); 15 de `FUN_003336F0` (estructura sin identificar) |
+| Detectores de `director.c` heredados del plugin (tiro, regate, entrada, madera, saques) | no comparados con sus emisores del PS2 |
+| Raíces 78 y 80, reinicio por periodo | hipótesis (`FUN_00350080`: falta saber quién la llama) |
+| Tanda de penaltis (`roots_r4.c`) | heurísticas de reserva si no se ve el anillo de toques |
+| Espera de la presentación (2 s) | valor del plugin, PS2 sin medir |

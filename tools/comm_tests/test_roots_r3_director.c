@@ -38,6 +38,8 @@ static void make_bank(void) {
 
 static void setup_match(void) {
     ram_reset();
+    poke8(R3_A_G_F24, 1);                                        /* FUN_0030DBA0 == 0 */
+    poke8(R3_A_FIT_SHEETS + 0xD4, 1); poke8(R3_A_FIT_SHEETS + 0x6900 + 0xD4, 1);   /* FUN_0030F050 == 0 */
     poke32(A_SCENE_STACK, SCENE_MATCH);
     poke32(A_OVL_GAME_AT, A_MWO3_MAGIC);
     poke32(A_OVL_GAME_AT + 4, OVL_GAME_ID);

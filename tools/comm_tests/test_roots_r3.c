@@ -52,6 +52,8 @@ static void setup(void) {
     /* tablas de lesiones: factor[1] = 10, tabla[0] = 1 (da 10, leve); factor[2] = 100 (da 100, grave) */
     pokef(R3_A_INJ_FLT + 4, 10.0f); pokef(R3_A_INJ_FLT + 8, 100.0f);
     poke16(R3_A_INJ_U16, 1);
+    poke8(R3_A_G_F24, 1);                                        /* FUN_0030DBA0 == 0 */
+    poke8(R3_A_FIT_SHEETS + 0xD4, 1); poke8(R3_A_FIT_SHEETS + 0x6900 + 0xD4, 1);   /* FUN_0030F050 == 0 */
     r3_env env = { fake_say, fake_idle, NULL, NULL };
     r3_init(&env);
 }
@@ -208,6 +210,7 @@ static void test_advantage_card44(void) {
     /* con un equipo por debajo de 7 (FUN_0030F050) no suena */
     setup();
     poke8(R3_A_ADVANTAGE, 1); poke8(R3_A_CARD_LEVEL, 3); poke8(R3_A_G_F24, 1);
+    poke8(R3_A_FIT_SHEETS + 0xD4, 0); poke8(R3_A_FIT_SHEETS + 0x6900 + 0xD4, 0);
     poke8(R3_A_SCENE_ID, 2); poke32(R3_A_CUT_FLAGS, 0x20); set_phase(4, 12, 0, 3);
     r3_frame();
     CHECK_EQ(g_nsay, 0);
