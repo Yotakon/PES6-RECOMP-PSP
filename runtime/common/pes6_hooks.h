@@ -27,6 +27,13 @@ PES6_HOOK(contact_resolver, "game.ovl", 0x08FB0B70u, "contact: force resolver (p
 /* the controlled player's buttons from his pad, once a step: R pressed twice within the last 16 steps
  * (0x08A2FCCC + pad * 0x40) becomes R2 (controlled shot, slow dribble). 16 steps: 533 ms at 30 Hz, 267 at 60 */
 PES6_HOOK(chara_command_from_pad_r2, "game.ovl", 0x08DBB530u, "pad: the player's buttons; R twice in 16 steps = R2")
+/* "does he take the ball now?": the handler's own check, which would trap the held ball and cut the move */
+PES6_HOOK(feint_trap, "game.ovl", 0x08F1ED38u, "dribble move: the player's own ball control check")
+/* state 0x40's handler, the dribbling moves: written for 20-frame loops (rules.c: the rainbow flick is longer) */
+PES6_HOOK(feint_state, "game.ovl", 0x08E5EFA0u, "dribble move: the state's handler")
+/* the touch of a dribbling move (state 0x40): the handler calls it when the ball is within reach; speed and
+ * direction from the player, then the trajectory is predicted (rules.c: the rainbow flick's launch) */
+PES6_HOOK(feint_touch, "game.ovl", 0x08E358F8u, "dribble move: the touch of the ball")
 /* the shot's kick: power rec+0x4D, motion and sheet in, the ball's speed (+0x50) and lift (+0x74) out */
 PES6_HOOK(shot_kick, "game.ovl", 0x08EED288u, "shot: the kick (ball speed and lift from the power)")
 /* (dir, speed): the screen fades by `speed` of 256 each step. The match passes 0x3C0 / clock_unit (the same
