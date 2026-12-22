@@ -362,8 +362,8 @@ static void root21(const r1_host_t *h) {
 #define A16_PRED_IDX      0x08A2FEE6u   /* u8 */
 #define A16_KEEPERS       0x090B344Cu   /* u8[2 * 11], el primero de cada bloque */
 #define A16_FLAG_3127     0x090B3127u
-#define A16_EVERY_SAID    (300u * 2u)   /* 300 ticks del PS2 en vblanks */
-#define A16_EMIT_DELAY    2u            /* la tarea del evento corre en el tick siguiente */
+#define A16_EVERY_SAID    300u          /* 300 ticks del PS2 = 300 vblanks a 60 */
+#define A16_EMIT_DELAY    1u            /* la tarea del evento corre en el tick siguiente */
 
 /* FUN_08FE43D8 y FUN_08FE45A0 (PS2 00BD9C30 y 00BD9DF0): falta o fuera de juego con la escena del saque montada. Son las banderas 0xB y 10. */
 static int stop_foul_or_offside(void) {

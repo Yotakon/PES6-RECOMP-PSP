@@ -124,8 +124,8 @@ static void test_root30(void) {
     tick(1, 1);
     ring_push(7, 12, 6, 0, 3, 3, 0x1000);
     int n = tick(1, 1);
-    CHECK_EQ(find_root(n, 30), -1);                              /* el emisor corre un tick (2 vblanks) después */
-    CHECK_EQ(wait_root(10, 1, 30, &q), 2);
+    CHECK_EQ(find_root(n, 30), -1);                              /* el emisor corre un tick (1 vblank) después */
+    CHECK_EQ(wait_root(10, 1, 30, &q), 1);
     CHECK(has_bit(&q, 1)); CHECK(has_bit(&q, 5)); CHECK(has_bit(&q, 6));
     CHECK(!has_bit(&q, 7)); CHECK(has_bit(&q, 8)); CHECK(has_bit(&q, 12)); CHECK(!has_bit(&q, 13)); CHECK(has_bit(&q, 14));
     /* estado 0x11 con un cabezazo previo (tipo 3) y el ángulo de lado */
@@ -553,7 +553,7 @@ static void test_keeper_group(void) {
 static void test_root29(void) {
     printf("  raíz 29: el portero la recoge, el centro en sus manos, la parada\n");
     r2_req q;
-    /* un tiro (tipo 3) del 20 y el portero 1 lo atrapa (tipo 7, subtipo 2): sale 5 ticks (10 vblanks) después, con el bit 61 */
+    /* un tiro (tipo 3) del 20 y el portero 1 lo atrapa (tipo 7, subtipo 2): sale 5 ticks (5 vblanks) después, con el bit 61 */
     setup(); start();
     ring_push(4, 21, 13, 0, 0, 1, 0); tick(1, 1);
     ring_push(3, 20, 13, 0, 0, 1, 0); tick(1, 1);
@@ -561,7 +561,7 @@ static void test_root29(void) {
     int n = tick(1, 1);
     CHECK_EQ(find_root(n, 29), -1);                              /* el emisor no corre en el mismo vblank */
     const int w = wait_root(20, 1, 29, &q);
-    CHECK_EQ(w, 10);
+    CHECK_EQ(w, 5);
     CHECK(has_bit(&q, 0)); CHECK(has_bit(&q, 61)); CHECK(!has_bit(&q, 48)); CHECK(!has_bit(&q, 51));
     /* bit 53 (0.19): el rival ha tirado más veces que el ajuste, no ha marcado, y el equipo del portero ha tirado más de 2 */
     for (int ok = 0; ok < 2; ok++) {
@@ -690,7 +690,7 @@ static void test_root31(void) {
     int n = tick(1, 1);
     CHECK_EQ(find_root(n, 31), -1);
     const int w = wait_root(20, 1, 31, &q);
-    CHECK_EQ(w, 8);                                              /* 4 ticks = 8 vblanks */
+    CHECK_EQ(w, 4);                                              /* 4 ticks = 4 vblanks */
     CHECK(has_bit(&q, 0)); CHECK(has_bit(&q, 1)); CHECK(!has_bit(&q, 15));
     CHECK(has_bit(&q, 3)); CHECK(has_bit(&q, 25)); CHECK(has_bit(&q, 31)); CHECK(!has_bit(&q, 27));
     CHECK(has_bit(&q, 7)); CHECK(has_bit(&q, 24)); CHECK(has_bit(&q, 6));

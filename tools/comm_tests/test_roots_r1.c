@@ -494,11 +494,11 @@ static void test_root16(void) {
     poke32(0x08A2F738u, (uint32_t)-4000); CHECK(!r1_counter_attack(0));
     poke32(0x08A2F738u, 3000);
 
-    /* el vigilante no habla antes de 300 ticks (600 vblanks) y luego como mucho una vez cada 600 */
+    /* el vigilante no habla antes de 300 ticks (300 vblanks a 60) y luego como mucho una vez cada 300 */
     poke8(0x08A2F619u, 5); poke8(0x08A2F712u, 1); touch_by(5);
-    g_ncalls = 0; tick(590); CHECK_EQ(count_root(16), 0);
+    g_ncalls = 0; tick(290); CHECK_EQ(count_root(16), 0);
     tick(20); CHECK_EQ(count_root(16), 1);
-    tick(590); CHECK_EQ(count_root(16), 1);
+    tick(290); CHECK_EQ(count_root(16), 1);
     tick(20); CHECK_EQ(count_root(16), 2);
     poke8(A_SCENE_LOCK, 1); tick(700); CHECK_EQ(count_root(16), 2);
 }

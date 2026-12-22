@@ -215,8 +215,8 @@ static int event_tree(int e) {
  * FUN_003208E0 enciende al montarse la escena) y la deja correr 4 ticks después. FUN_00336490 espera (sin límite) a que la tarea de la raíz 34 haya
  * corrido y a que la voz esté callada del todo (FUN_00332FA0), salvo que DAT_00591F14 (PSP 0x08A2F714) valga 1. Su bit 0 pide además el juego parado
  * en el saque (bandera 3): cuando se reanuda, calla. Sin probabilidad propia ni mínimo entre dos. */
-#define R35_DELAY  8u                         /* FUN_00338720(t, 3): 4 ticks */
-#define R34_DELAY 52u                         /* FUN_00338720(t, 0x19): la raíz 34 tras un córner o saque de puerta, 26 ticks */
+#define R35_DELAY  4u                         /* FUN_00338720(t, 3): 4 ticks */
+#define R34_DELAY 26u                         /* FUN_00338720(t, 0x19): la raíz 34 tras un córner o saque de puerta, 26 ticks */
 #define A_PS2_591F14 0x08A2F714u              /* DAT_00591F14 del PS2 (globals_map_p2, comprobado, 41 votos): con 1, la 35 no espera a la voz */
 static unsigned g_r35_due;
 static int g_r35_save;                       /* 1 = tras una parada (bit 186, la rama del portero), 0 = tras un tiro que no entró */
@@ -956,7 +956,7 @@ static void restart_tick(int p1) {
     if (W.restart_ev == EV_SAVE_CORNER) { if (g_r35_due) g_r35_corner = 1; else r35_after_miss(1, 1); }
 }
 
-#define SHOT_HOLD 2u                   /* la raíz 33 corre un tick (2 vblanks) después de juzgar el tiro: FUN_00337FF0 crea FUN_003376B0 sin espera (0.30; antes 6) */
+#define SHOT_HOLD 1u                   /* la raíz 33 corre un tick (1 vblank a 60) después de juzgar el tiro: FUN_00337FF0 crea FUN_003376B0 sin espera (0.30; antes 6) */
 static void fire_shot(void) {
     W.shot_hold = 0;
     W.shot_repeat = W.shot_hold_repeat;

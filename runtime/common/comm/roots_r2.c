@@ -731,15 +731,15 @@ int r2_frame(const r2_env *e, r2_req *out, int max) {
                 const int tm = pteam(ring_player(0)) & 1;
                 const int again = S.cross_last[tm] && e->vblank + 1u - S.cross_last[tm] < 7u * 60u;
                 S.cross_last[tm] = e->vblank + 1u;
-                queue_task(57, e->vblank + 10u);
+                queue_task(57, e->vblank + 5u);
                 S.q[S.nq - 1].aux = again;
             }
-            if (ring_type(0) == 2) queue_task(31, e->vblank + 8u);               /* FUN_0031A310: un despeje; el emisor corre 4 ticks después */
-            if (keeper_catch_starts()) queue_task(29, e->vblank + 10u);          /* FUN_0034A710: 5 ticks después de que el portero toque el balón */
+            if (ring_type(0) == 2) queue_task(31, e->vblank + 4u);               /* FUN_0031A310: un despeje; el emisor corre 4 ticks después */
+            if (keeper_catch_starts()) queue_task(29, e->vblank + 5u);          /* FUN_0034A710: 5 ticks después de que el portero toque el balón */
             TRY(root58_record(&q_));
             if (!was_armed && S.xw_armed) S.xw_since = e->vblank;
             TRY(root22(&q_));
-            if (root30_start()) queue_task(30, e->vblank + 2u);                  /* FUN_00349C70 crea la tarea FUN_003499A0; corre un tick (2 vblanks) después */
+            if (root30_start()) queue_task(30, e->vblank + 1u);                  /* FUN_00349C70 crea la tarea FUN_003499A0; corre un tick (1 vblank a 60) después */
         }
     }
     if (e->p1 == 1) {
