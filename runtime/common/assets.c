@@ -1,7 +1,7 @@
 /* PES6PORT -- indice de assets P6M del runtime (ver assets.h).
  *
- * Lee <raiz>/assets/stadiums.p6pak (contenedor P6PAK v1, docs/56 y docs/80) y/o los
- * `.p6m` sueltos de <raiz>/assets/stadiums. El contenedor tiene prioridad: una entrada
+ * Lee los .p6pak de <raiz>/assets/stadiums, <raiz>/assets/stadiums.p6pak (contenedor P6PAK v1,
+ * docs/56 y docs/80) y los `.p6m` sueltos. El contenedor tiene prioridad: una entrada
  * P6PAK type=2 MESH con payload P6M se carga por offset/CRC sin copiar el contenedor a
  * RAM; los .p6m sueltos siguen sirviendo para desarrollo y compatibilidad. */
 #include "assets.h"
@@ -13,7 +13,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#define MAX_ASSETS 512
+#define MAX_ASSETS 4096       /* 36 estadios x 6 variantes: 2586 mallas */
 #define P6PAK_MESH 2u
 #define P6PAK_CROWD 11u       /* banco de cuadros del publico animado */
 #define P6PAK_MAX_INDEX 4096u
@@ -140,6 +140,32 @@ static int ends_with_p6pak(const char *s) {
     return n >= 6 && strcasecmp(s + n - 6, ".p6pak") == 0;
 }
 
+static int cmp_str(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* Todos los .p6pak de la carpeta (p. ej. uno por estadio), en orden de nombre para que la
+ * prioridad entre entradas repetidas no dependa del sistema de archivos. */
+static void scan_p6pak_dir(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    char *names[256];
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL && n < 256)
+        if (e->d_name[0] != '.' && ends_with_p6pak(e->d_name) && (names[n] = strdup(e->d_name)) != NULL)
+            n++;
+    closedir(d);
+    qsort(names, (size_t)n, sizeof names[0], cmp_str);
+    for (int i = 0; i < n; i++) {
+        char path[1300];
+        snprintf(path, sizeof path, "%s/%s", dir, names[i]);
+        struct stat sb;
+        if (stat(path, &sb) == 0 && S_ISREG(sb.st_mode)) scan_p6pak(path);
+        free(names[i]);
+    }
+}
+
 int pes6_assets_init(const char *root) {
     pes6_assets_shutdown();
     const char *env = getenv("PES6_ASSETS");
@@ -172,13 +198,10 @@ int pes6_assets_init(const char *root) {
     } else {
         snprintf(A.dir, sizeof A.dir, "%s", base);
         if (env && *env) {
-            /* Un directorio explicito tambien puede traer stadiums.p6pak dentro. */
-            char pp[1300];
-            snprintf(pp, sizeof pp, "%s/stadiums.p6pak", base);
-            struct stat psb;
-            if (stat(pp, &psb) == 0 && S_ISREG(psb.st_mode)) scan_p6pak(pp);
+            scan_p6pak_dir(base);
             scan_dir(base);
         } else {
+            scan_p6pak_dir(base);       /* antes: ganan a un stadiums.p6pak anterior */
             char pp[1300];
             snprintf(pp, sizeof pp, "%s/assets/stadiums.p6pak", root && *root ? root : ".");
             struct stat psb;

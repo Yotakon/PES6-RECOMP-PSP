@@ -1267,3 +1267,6 @@ El indice 255 (fondo) de los cuadros 0x2905..0x2924 se convierte con alfa 0, com
 del mismo banco. Las paletas 0x2928..0x292f lo guardan como negro opaco y se veia como
 parches negros en las gradas. No se ha localizado en SLES_543.62 el paso que lo hace
 transparente.
+
+El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pak` ..
+`stadium_35.p6pak`); no hace falta unirlos en `stadiums.p6pak`.

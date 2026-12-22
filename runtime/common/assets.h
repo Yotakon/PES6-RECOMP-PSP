@@ -19,9 +19,9 @@ typedef struct {
     uint32_t entry_crc;
 } pes6_p6m_asset;
 
-/* Escanea <raiz>/assets/stadiums.p6pak y/o los .p6m de <raiz>/assets/stadiums (o
- * PES6_ASSETS: carpeta, .p6m suelto o .p6pak). El P6PAK v1 tiene prioridad sobre los
- * .p6m sueltos.
+/* Escanea los .p6pak de <raiz>/assets/stadiums, <raiz>/assets/stadiums.p6pak y los .p6m
+ * sueltos (o PES6_ASSETS: carpeta, .p6m suelto o .p6pak). Ante una entrada repetida gana la
+ * primera en ese orden.
  * Devuelve cuantas mallas de estadio encontro. */
 int pes6_assets_init(const char *root);
 void pes6_assets_shutdown(void);
