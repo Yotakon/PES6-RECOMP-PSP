@@ -2451,6 +2451,11 @@ static void camera_set_view_hook(void) {
     }
     psp_orig_camera_set_view();
 }
+int pes6_ge_main_view(float out[16]) {    /* diagnostico temporal */
+    if (!g_main_view_ok) return 0;
+    memcpy(out, g_main_view, sizeof g_main_view);
+    return 1;
+}
 static int main_camera_view(float out[12]) {
     if (!g_main_view_ok) return 0;
     static const int pick[12] = { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14 };
