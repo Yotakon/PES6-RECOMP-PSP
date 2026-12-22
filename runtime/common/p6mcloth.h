@@ -19,6 +19,10 @@ void p6mcloth_state_free(p6mcloth_state *s);
 void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint64_t vblank);
 /* Desplazamiento en el espacio de reposo del vertice `vi` del modelo, o NULL si no se mueve. */
 const float *p6mcloth_offset(const p6mcloth *c, const p6mcloth_state *s, uint32_t vi);
+/* Para leer el resultado desde otro hilo: nodo del vertice `vi` (-1 = no se mueve) y los
+ * desplazamientos (nodos * 3) que deja p6mcloth_step. */
+int p6mcloth_node_of(const p6mcloth *c, uint32_t vi);
+const float *p6mcloth_offsets(const p6mcloth_state *s);
 
 /* El nucleo, para poder compararlo con la vista previa. Posiciones y vectores en el mismo espacio. */
 typedef struct { float h, t, unit, speed, winding, up[3], air[3]; } p6mcloth_env;

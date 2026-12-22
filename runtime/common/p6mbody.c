@@ -432,6 +432,89 @@ static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash) {
     return 1;
 }
 
+#define CLOTHS 64
+
+/* La simulacion corre en hilos aparte: el hilo que dibuja entrega la pose y usa el ultimo resultado
+ * terminado (un cuadro de retraso). `busy` = el hueco es del hilo de tela; el resto del tiempo, del que
+ * dibuja. PES6_CLOTH_SYNC=1 la calcula en el mismo hilo (para comparar). */
+typedef struct {
+    const p6mcloth *b;
+    uint32_t who;
+    p6mcloth_state *s;
+    uint64_t used, posted;        /* vblank del ultimo dibujo y del ultimo trabajo entregado */
+    float *pose, *shown;          /* pose del trabajo; desplazamientos que se estan dibujando */
+    atomic_int busy;
+} cloth_slot;
+static cloth_slot g_cloth[CLOTHS];
+
+#define CLOTH_THREADS 2
+static pthread_mutex_t g_job_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_job_cv = PTHREAD_COND_INITIALIZER;
+static cloth_slot *g_job[CLOTHS];
+static unsigned g_job_head, g_job_tail;
+static int g_workers = -1;        /* -1 sin arrancar; 0 = en el mismo hilo */
+static atomic_uint g_cloth_us;    /* tiempo de simulacion, para el registro */
+
+static void cloth_run(cloth_slot *c) {
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    p6mcloth_step(c->b, c->s, c->pose, c->posted);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    atomic_fetch_add_explicit(&g_cloth_us, (unsigned)((t1.tv_sec - t0.tv_sec) * 1000000 +
+                              (t1.tv_nsec - t0.tv_nsec) / 1000), memory_order_relaxed);
+}
+
+static void *cloth_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_job_mu);
+        while (g_job_head == g_job_tail) pthread_cond_wait(&g_job_cv, &g_job_mu);
+        cloth_slot *c = g_job[g_job_tail++ % CLOTHS];    /* nunca mas de CLOTHS: uno por hueco */
+        pthread_mutex_unlock(&g_job_mu);
+        cloth_run(c);
+        atomic_store_explicit(&c->busy, 0, memory_order_release);
+    }
+    return NULL;
+}
+
+static void cloth_start(void) {
+    g_workers = 0;
+    if (getenv("PES6_CLOTH_SYNC")) return;
+    for (int i = 0; i < CLOTH_THREADS; i++) {
+        pthread_t t;
+        if (!pthread_create(&t, NULL, cloth_worker, NULL)) { pthread_detach(t); g_workers++; }
+    }
+}
+
+static void cloth_wait(cloth_slot *c) {
+    const struct timespec nap = { 0, 100000 };
+    while (atomic_load_explicit(&c->busy, memory_order_acquire)) nanosleep(&nap, NULL);
+}
+
+static void cloth_drop(cloth_slot *c) {
+    cloth_wait(c);
+    p6mcloth_state_free(c->s);
+    free(c->pose); free(c->shown);
+    c->b = NULL; c->s = NULL; c->pose = c->shown = NULL; c->used = 0;
+}
+
+static cloth_slot *cloth_of(const p6mcloth *b, uint32_t who, uint32_t nbones, uint64_t vblank) {
+    cloth_slot *old = NULL;
+    for (int i = 0; i < CLOTHS; i++) {
+        cloth_slot *c = &g_cloth[i];
+        if (c->b == b && c->who == who) { c->used = vblank; return c; }
+        if (!atomic_load_explicit(&c->busy, memory_order_acquire) && (!old || c->used < old->used)) old = c;
+    }
+    if (!old) return NULL;
+    cloth_drop(old);
+    old->s = p6mcloth_state_new(b);
+    old->pose = malloc((size_t)nbones * 16 * sizeof(float));
+    old->shown = calloc(p6mcloth_nodes(b), 3 * sizeof(float));
+    if (!old->s || !old->pose || !old->shown) { cloth_drop(old); return NULL; }
+    old->b = b; old->who = who; old->used = vblank; old->posted = ~(uint64_t)0;
+    return old;
+}
+
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen) {
     if (!path || !out) { if (err) snprintf(err, errlen, "argumentos"); return -1; }
     *out = NULL;
@@ -463,6 +546,8 @@ void pes6_p6mbody_free(pes6_p6mbody *b) {
         free(b->vars[i].v); free(b->vars[i].wt); free(b->vars[i].idx);
         free(b->vars[i].src); free(b->vars[i].vc);
     }
+    for (int i = 0; i < CLOTHS; i++)
+        if (g_cloth[i].b && (g_cloth[i].b == b->cloth[0] || g_cloth[i].b == b->cloth[1])) cloth_drop(&g_cloth[i]);
     p6mcloth_free(b->cloth[0]); p6mcloth_free(b->cloth[1]);
     free(b->vars); free(b->pose);
     free(b->live); free(b->done); free(b->bone_kind); free(b->bone_t1);
@@ -548,23 +633,6 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t ca
 
 /* ---- tela ------------------------------------------------------------------ */
 
-#define CLOTHS 64
-
-static struct { const p6mcloth *b; uint32_t who; p6mcloth_state *s; uint64_t used; } g_cloth[CLOTHS];
-
-static p6mcloth_state *cloth_of(const p6mcloth *b, uint32_t who, uint64_t vblank) {
-    int old = 0;
-    for (int i = 0; i < CLOTHS; i++) {
-        if (g_cloth[i].b == b && g_cloth[i].who == who) { g_cloth[i].used = vblank; return g_cloth[i].s; }
-        if (g_cloth[i].used < g_cloth[old].used) old = i;
-    }
-    p6mcloth_state *s = p6mcloth_state_new(b);
-    if (!s) return NULL;
-    p6mcloth_state_free(g_cloth[old].s);
-    g_cloth[old].b = b; g_cloth[old].who = who; g_cloth[old].s = s; g_cloth[old].used = vblank;
-    return s;
-}
-
 /* Mueve la tela de la malla `out` (devuelta por pes6_p6mbody_mesh*) con la ultima pose del cuerpo.
  * `who` distingue a los jugadores. La malla pasa a ser dinamica (uid 0) para que el GE la relea. */
 void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, int loose,
@@ -578,14 +646,29 @@ void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, 
     var->mesh.uid = var->uid;
     const p6mcloth *cl = b->cloth[loose != 0];
     if (!cl || !who) return;
-    p6mcloth_state *s = cloth_of(cl, who, vblank);
-    if (!s) return;
-    p6mcloth_step(cl, s, b->pose, vblank);
+    if (g_workers < 0) cloth_start();
+    cloth_slot *c = cloth_of(cl, who, b->M.nbones, vblank);
+    if (!c) return;
+    /* solo se cambia de resultado y se entrega pose una vez por vblank: todos los trozos de un jugador
+     * salen con los mismos desplazamientos */
+    if (c->posted != vblank && !atomic_load_explicit(&c->busy, memory_order_acquire)) {
+        memcpy(c->pose, b->pose, (size_t)b->M.nbones * 16 * sizeof(float));
+        c->posted = vblank;
+        if (!g_workers) cloth_run(c);
+        memcpy(c->shown, p6mcloth_offsets(c->s), (size_t)p6mcloth_nodes(cl) * 3 * sizeof(float));
+        if (g_workers) {
+            atomic_store_explicit(&c->busy, 1, memory_order_release);
+            pthread_mutex_lock(&g_job_mu);
+            g_job[g_job_head++ % CLOTHS] = c;
+            pthread_cond_signal(&g_job_cv);
+            pthread_mutex_unlock(&g_job_mu);
+        }
+    }
     if (var->cloth < 0 || var->cloth_loose != loose) {
         var->cloth = 0;
         var->cloth_loose = loose;
         for (uint32_t i = 0; i < var->nv && !var->cloth; i++)
-            var->cloth = p6mcloth_offset(cl, s, var->src[i]) != NULL;
+            var->cloth = p6mcloth_node_of(cl, var->src[i]) >= 0;
         if (var->cloth) {
             var->vc = realloc(var->vc, (size_t)var->nv * 8 * sizeof(float));
             if (!var->vc) var->cloth = 0;
@@ -594,8 +677,8 @@ void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, 
     if (!var->cloth) return;
     memcpy(var->vc, var->v, (size_t)var->nv * 8 * sizeof(float));
     for (uint32_t i = 0; i < var->nv; i++) {
-        const float *d = p6mcloth_offset(cl, s, var->src[i]);
-        if (d) for (int k = 0; k < 3; k++) var->vc[8 * (size_t)i + k] += d[k];
+        const int n = p6mcloth_node_of(cl, var->src[i]);
+        if (n >= 0) for (int k = 0; k < 3; k++) var->vc[8 * (size_t)i + k] += c->shown[3 * n + k];
     }
     var->mesh.v = var->vc;
     var->mesh.uid = 0;
@@ -1057,6 +1140,8 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
             fprintf(stderr, "[p6mbody] 10 s: %u nodos P6M; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms en huesos\n",
                     pieces, nomodel, novis, misses, (unsigned)(spent / 1000000));
         report_lost();
+        const unsigned cloth_us = atomic_exchange_explicit(&g_cloth_us, 0, memory_order_relaxed);
+        if (cloth_us) fprintf(stderr, "[p6mbody]   tela: %u ms en %d hilo(s) aparte\n", cloth_us / 1000, g_workers);
         pieces = nomodel = novis = misses = 0;
         spent = 0;
         last_log = now;

@@ -552,6 +552,9 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
     }
 }
 
+int p6mcloth_node_of(const p6mcloth *c, uint32_t vi) { return vi < c->m->nv ? c->of_vertex[vi] : -1; }
+const float *p6mcloth_offsets(const p6mcloth_state *s) { return &s->off[0][0]; }
+
 const float *p6mcloth_offset(const p6mcloth *c, const p6mcloth_state *s, uint32_t vi) {
     if (vi >= c->m->nv || c->of_vertex[vi] < 0) return NULL;
     return s->off[c->of_vertex[vi]];

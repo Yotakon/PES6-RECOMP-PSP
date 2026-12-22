@@ -14,3 +14,11 @@
 A diferencia de la vista previa no hay viento: el aire es solo el de la velocidad del jugador. Con la
 pose sin cambios (repetición en pausa, gire lo que gire la cámara) la tela se congela. Tras un corte
 (el jugador dejó de dibujarse) aparece ya asentada por su peso en vez de caer y rebotar.
+
+## Simulación en hilos aparte (22/12/2026)
+
+Dos hilos calculan la tela; el que dibuja entrega la pose y usa el último resultado terminado (un
+cuadro de retraso). Mismo cálculo: en host, malla asíncrona en f = malla síncrona en f-1 (diferencia 0),
+y el hilo que dibuja pasa de 5,28 a 0,17 ms por cuadro con 26 jugadores. TSan sin avisos.
+`PES6_CLOTH_SYNC=1` vuelve al cálculo en el mismo hilo; la línea `tela: … ms en hilos` del registro
+dice cuánto cuesta en el teléfono.
