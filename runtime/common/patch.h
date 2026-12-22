@@ -14,7 +14,7 @@
 #include <stdint.h>
 
 enum {                                /* mod.json "replaces" */
-    PATCH_SAVE = 1, PATCH_AFS = 2, PATCH_TEXTURES = 4, PATCH_FACES = 8, PATCH_COMMENTARY = 16,            /* older patches declare it: accepted, not read */
+    PATCH_SAVE = 1, PATCH_AFS = 2, PATCH_TEXTURES = 4, PATCH_FACES = 8,
     PATCH_UNI = 32,                   /* uni/: kits, the way Kitserver 6 keeps them (kits.c, docs/45) */
     PATCH_LOGOS = 64,                 /* logos/<id>.png: flags/crests by PNG (logos.c, docs/80) */
 };

@@ -209,7 +209,7 @@ static int valid_id(const char *id) {
 
 static const struct { const char *name; unsigned bit; } REPLACES[] = {
     { "save", PATCH_SAVE }, { "afs", PATCH_AFS }, { "textures", PATCH_TEXTURES },
-    { "faces", PATCH_FACES }, { "commentary", PATCH_COMMENTARY }, { "uni", PATCH_UNI },
+    { "faces", PATCH_FACES }, { "uni", PATCH_UNI },
     { "logos", PATCH_LOGOS },
 };
 #define NREPLACES (int)(sizeof REPLACES / sizeof REPLACES[0])
@@ -801,12 +801,10 @@ static int check_flat(pes6_patch_job *job, const char *dir, const char *what) {
         } else if (!strcmp(what, "faces")) {
             strtol(n, &end, 10);
             ok = is_file(p) && (!strcmp(n, "index.txt") || (end != n && !strcmp(end, ".pam") && check_pam(p)));
-        } else if (!strcmp(what, "logos")) {       /* <id>.png: 0..114 flags, 115..285 crests (docs/80) */
+        } else {                                   /* logos/<id>.png: 0..114 flags, 115..285 crests (docs/80) */
             const long id = strtol(n, &end, 10);
             ok = is_file(p) && end != n && !strcmp(end, ".png") && id >= 0 && id <= PES6_LOGOS_MAX_ID &&
                  check_logo_png(p);
-        } else {                                   /* "commentary", of older patches: not read */
-            ok = is_file(p);
         }
         if (!ok) say(job, L("%s/%s: not what goes there (docs/38).", "%s/%s: no es lo que va ahi (docs/38)."), what, n);
     }
@@ -868,8 +866,8 @@ static int check_tree(pes6_patch_job *job, const char *root, const pes6_patch *p
         const unsigned bit = replaces_bit(e->d_name);
         if (!bit || !(p->replaces & bit)) {
             say(job, bit ? L("%s/ is there but not in \"replaces\".", "%s/ esta pero no figura en \"replaces\".")
-                         : L("%s/: unknown folder (save, afs, textures, faces, commentary, uni, logos).",
-                             "%s/: carpeta desconocida (save, afs, textures, faces, commentary, uni, logos)."), e->d_name);
+                         : L("%s/: unknown folder (save, afs, textures, faces, uni, logos).",
+                             "%s/: carpeta desconocida (save, afs, textures, faces, uni, logos)."), e->d_name);
             ok = 0;
             break;
         }

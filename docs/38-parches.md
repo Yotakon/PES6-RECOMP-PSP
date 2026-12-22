@@ -81,7 +81,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
 | `version` | no | ≤ 24 bytes, texto libre (`1.0.2`, `2027-02`). |
 | `description` | no | ≤ 400 bytes. |
 | `base` | sí | el juego que modifica: hoy solo `ULES00476` (PES6 PSP Europa, el de `docs/35`). |
-| `replaces` | sí | lista sin repetidos de `save`, `afs`, `textures`, `faces`, `uni`, `logos` (`commentary`, de parches antiguos, se acepta y no se lee). **Cada carpeta presente debe estar declarada y cada una declarada debe existir;** si no, rechazado. |
+| `replaces` | sí | lista sin repetidos de `save`, `afs`, `textures`, `faces`, `uni`, `logos`. **Cada carpeta presente debe estar declarada y cada una declarada debe existir;** si no, rechazado. |
 
 Los campos desconocidos se ignoran, para que un parche hecho para una app más nueva siga funcionando si no
 necesita nada nuevo. Para lo que sí lo necesite está `format`.
