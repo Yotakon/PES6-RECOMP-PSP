@@ -1,3 +1,4 @@
+#include "../afs_mods.h"
 #include "game.h"
 
 #include <stdarg.h>
@@ -45,6 +46,10 @@ void pes6_comm_init(const char *io_root) {
     const int roots = director_load_script(script, 3, seed ^ 0xA5F152C3ull);
     if (roots <= 0) { plog("[comm] no se pudo leer %s", script); bank_close(&s_bank); return; }
     done = 1;
+    /* El grito de gol propio del juego PSP (un banco por idioma en 0_text.afs, docs/29 §5d) calla: suena el del PS2. */
+    int muted = 0;
+    for (int k = 8941; k <= 8949; k += 2) muted += pes6_afs_entry_silence_vag("0_text", k);
+    plog("[comm] grito de gol del juego PSP silenciado en %d de 5 idiomas", muted);
     voice_start(100);                                   /* el volumen general de la app se aplica después */
     psp_add_vblank_task(comm_task);
     plog("[comm] banco de %u clips y guion de %d raíces", (unsigned)s_bank.count, roots);

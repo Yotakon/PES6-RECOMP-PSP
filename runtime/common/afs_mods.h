@@ -35,6 +35,9 @@ int pes6_afs_slot_data(const char *archive, uint32_t slot, const void *data, uin
  * Returns how many members are served (0 on failure). */
 int pes6_afs_entries_data(const char *archive, const int *entries, int n, const void *data, uint32_t len);
 
+/* Silence a sceSas VAG bank member (the game's own goal shout), keeping length and loop flags. */
+int pes6_afs_entry_silence_vag(const char *archive, int entry);
+
 /* Where member `entry` lies inside <archive>.afs (offset from the start of the file) and how many
  * bytes the game will read from it. Return 1 on success. */
 int pes6_afs_entry_extent(const char *archive, int entry, int64_t *off, uint32_t *len);

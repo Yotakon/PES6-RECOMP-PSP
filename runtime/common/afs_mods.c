@@ -257,6 +257,22 @@ int pes6_afs_entries_data(const char *archive, const int *entries, int n, const 
     return ok;
 }
 
+int pes6_afs_entry_silence_vag(const char *archive, int entry) {
+    int64_t off, afs_off, afs_size;
+    uint32_t len;
+    FILE *iso;
+    if (!pes6_afs_entry_extent(archive, entry, &off, &len) || !archive_open(archive, &iso, &afs_off, &afs_size)) return 0;
+    uint8_t *d = malloc(len);
+    int ok = d && fseek(iso, (long)(afs_off + off), SEEK_SET) == 0 && fread(d, 1, len, iso) == len;
+    static const uint8_t zero[16];
+    ok = ok && len >= 16 && !memcmp(d, zero, 16);             /* un banco VAG empieza con un bloque a cero */
+    for (uint32_t i = 0; ok && i + 16 <= len; i += 16) { d[i] = 0; memset(d + i + 2, 0, 14); }  /* las banderas quedan */
+    ok = ok && psp_io_disc_patch(afs_off + off, d, len) == 0;
+    free(d);
+    fclose(iso);
+    return ok;
+}
+
 int pes6_afs_slot_data(const char *archive, uint32_t slot, const void *data, uint32_t len) {
     FILE *iso;
     int64_t afs_off, afs_size;
