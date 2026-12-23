@@ -31,7 +31,7 @@ static struct {
  * listas (faces.c, weather.c, los menus) y la camara. */
 typedef struct {
     int mesh_skip, mesh_skipped, mesh_skinned, nface, hide2d_n, main_view_ok, scene_drawn, scene_world_on;
-    int mesh_swap, morph_on, gl_scale, gl_wide;
+    int mesh_swap, morph_on, gl_scale, gl_wide, view_wide;
     uint32_t mesh_tex, mesh_node, node, face_done, hide_lo, hide_hi, hooks;
     uint32_t face[5][3];
     float morph_w[15], eye_uv[4], hide2d[2][4], main_view[16], mesh_scale, mesh_off[3], mesh_rot[3];
@@ -319,6 +319,7 @@ static void rec_side_put(void) {
     z.hooks = (g_mesh ? 1u : 0) | (g_body ? 2u : 0) | (__atomic_load_n(&g_ball, __ATOMIC_ACQUIRE) ? 4u : 0) |
               (g_scene_mesh ? 8u : 0) | (g_overlay ? 16u : 0);
     z.gl_scale = 1; z.gl_wide = 480;
+    z.view_wide = g_view_wide;               /* 16:9: cuanto se ensancha la vista 3D (vertex_transform) */
 #ifdef PES6_HAVE_GL
     if (G.on) { z.gl_scale = G.scale; z.gl_wide = G.wide; }
 #endif
@@ -338,6 +339,7 @@ static void rec_side_get(void) {
     memcpy(g_main_view, z.main_view, sizeof g_main_view); g_main_view_ok = z.main_view_ok;
     g_scene_drawn = z.scene_drawn; g_scene_world_on = z.scene_world_on;
     g_mesh_env = 1;
+    g_view_wide = z.view_wide;
     g_mesh_scale = z.mesh_scale; g_mesh_swap = z.mesh_swap; g_morph_on = z.morph_on;
     memcpy(g_mesh_off, z.mesh_off, sizeof g_mesh_off); memcpy(g_mesh_rot, z.mesh_rot, sizeof g_mesh_rot);
     g_mesh = z.hooks & 1 ? rep_mesh : NULL;
