@@ -6,7 +6,10 @@
 - **Guardado**: `inner.txt` en la carpeta del juego, un id de jugador por línea (`inner.[ch]`).
 - **Dibujo**: en los cuerpos de PC, la piel del brazo (cats 3/31) y la muñeca (34/35) se cambian
   por las piezas 54 y 55 del P6M (`cuerpos_inner.zip`; sin ellas no se dibuja inner). Color: el más
-  repetido de la textura de la camiseta en las mangas (4 bits por canal). Todavía liso, sin la
-  textura de tela de PES 2021.
+  repetido de la textura de la camiseta en las mangas (4 bits por canal), sombreado con las
+  arrugas de PES 2021 (`inner_shade.h`, 128x256, de `accessory_nrm`; luz fija).
+- **Puño**: al cargar el cuerpo (`pes6_inner_prepare`) la pieza 55 se corta recta en |x| = 298 (el
+  anillo más angosto de la muñeca), la piel desde ahí hasta la mano pasa a la categoría 56 y las
+  piezas 54/55 reciben UV cilíndricas. Los P6M no cambian.
 - Los cuerpos publicados (`pc-data`) aun no traen 54/55: `python3 tools/p6m/add_inner.py assets/bodies`.
 - `pc-data` (20 dic) trae los huesos sin la paleta de PC y sale deforme: antes de `add_inner.py`, `python3 tools/p6m/fix_huesos.py assets/bodies`.
