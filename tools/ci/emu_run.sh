@@ -37,6 +37,7 @@ if [ -d data/bodies ] && ls data/bodies/*.p6m >/dev/null 2>&1; then
   adb shell mkdir -p $D/assets/bodies >/dev/null 2>&1 || true
   adb push data/bodies/. $D/assets/bodies/ >/dev/null
 fi
+[ -f data/inner.txt ] && adb push data/inner.txt $D/inner.txt >/dev/null
 if [ -f data/kits.p6pak ]; then
   adb shell mkdir -p $D/assets >/dev/null 2>&1 || true
   adb push data/kits.p6pak $D/assets/kits.p6pak >/dev/null
