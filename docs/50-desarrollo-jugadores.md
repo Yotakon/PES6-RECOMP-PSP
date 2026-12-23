@@ -684,3 +684,12 @@ las 23 cualidades desarrollables), suma +8 al acumulador de cada una y actualiza
 Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 03 ff ff ff`,
 `09 0a 0b 0c ff`, `06 ff ff ff ff`, `0d 10 ff ff ff`, `0f 16 ff ff ff`, `00 ff ff ff ff`,
 `15 04 ff ff ff`, `01 14 ff ff ff`, `13 14 ff ff ff`, `11 ff ff ff ff`.
+
+- **Quién llama a cada reparto (22/12/2026, Ghidra):** el despachador `FUN_00af8eb0`
+  (`masterleague.ovl` base `0xAE1800`, tabla de estados en `0xB86E30`, 57 casos) llama:
+  índice **41 (`0x29`)** → `FUN_00b69f10` → `FUN_00af46e0` (+2 a las 23 cualidades);
+  índice **44 (`0x2C`)** → `FUN_00b6a0e0` → `FUN_00af4440` (+8 al grupo de la categoría).
+  Ambos abren el mismo visor `FUN_00b69850` y el menú `0x10323`, y escriben las marcas de
+  resultado en `0xB8C040 + jugador*0x17 + cualidad` (el +2/paso del descanso y el +8/categoría).
+  Falta fijar en el flujo de la PSP en qué pantalla/semana se entra en `0x2C` y si sustituye
+  o acompaña al `0x29` del port (que hoy solo ejecuta `pes6_ml_dev_rest` al cerrar temporada).
