@@ -827,3 +827,35 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
 - Verificación: sin referencias restantes a `ml_dev_screen`/`ml_dev_panel`/`pes6_ml_dev_panel`;
   sintaxis C11 con `-Wall -Wextra` OK en `ml_dev.c`, `ml_drawer.c`, `savemenu.c`, `ml_dev_game.c`
   y `ml_drawer_game.c`; `tools/ml_dev_test` OK.
+
+
+### Fase 3: iconos propios de entrenamiento mejorados e integrados (23/12/2026)
+
+- Nuevo `runtime/common/ml_train_icons.h`: 12 bitmaps propios de 16×16 en oro para las 12
+  categorías en el orden de `0xB7D4E0` (Descanso, Disparo, Regate, Pase, Defensa, Tiro libre,
+  Cabezazo, Estabilidad, Velocidad, Resistencia, Portero, Trabajo en equipo). Ya no se usan
+  los iconos lineales antiguos del generador no versionado `build/previews/make_preview.py`.
+- Generador versionado `tools/ml_train_icons.py` (`--write`, `--check`, `--ascii`,
+  `--preview PNG [--help]`): las formas vectoriales viven en el script y regeneran el header;
+  `--check` valida que el header sea idéntico. Previa nueva:
+  `build/previews/entrenamiento_icons.png`.
+- `runtime/common/ml_drawer.c` dibuja los iconos con rectángulos de la interfaz (`train_icon`,
+  sin PNG externo ni dependencia de la textura PSP): icono de 16 px en cada celda de la rejilla
+  de categorías (2×6, modo Ajustar), icono de 16 px junto a la categoría del jugador elegido y
+  vista grande de 28 px en el panel derecho; el resaltado usa oro con icono negro y el resto
+  oro sobre negro, igual que los botones del menú. La fila de jugadores sigue mostrando nombre,
+  categoría y fatiga, y la rejilla conserva el control por mando y táctil.
+- Prueba host nueva `tools/ml_drawer_test.c` (`--help`): cubre pestaña disponible solo en
+  semanas de negociaciones, lista de la plantilla, dibujo de iconos (rectángulos), Auto,
+  Ajustar (entrada, cambio de categoría por mando y por toque en la rejilla, aplicación y
+  bloqueo semanal), Descanso completo y caída a Resultados fuera de negociaciones.
+  `.github/workflows/ml-dev-test.yml` compila con `-fsyntax-only` `ml_dev.c`,
+  `ml_dev_game.c`, `ml_drawer.c`, `ml_drawer_game.c` y `savemenu.c`, y corre
+  `ml_dev_test` y `ml_drawer_test`.
+- Verificación local repetida: sin referencias a la antigua pantalla automática; sintaxis
+  C11 `-Wall -Wextra -Werror` OK en `ml_dev.c`, `ml_drawer.c`, `savemenu.c`, `ml_dev_game.c`
+  y `ml_drawer_game.c`; `ml_dev_test: OK`, `ml_drawer_test: OK`;
+  `tools/ml_train_icons.py --check` OK; `git diff --check` limpio.
+- Pendiente (Fase 4): lesiones (`0xB68940`) y llevar fatiga/categoría al campo equivalente de
+  la condición/ficha PSP (sin verificar en dispositivo), y prueba de la APK cuando el usuario
+  lo pida.
