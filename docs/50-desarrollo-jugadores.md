@@ -691,8 +691,8 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   índice **44 (`0x2C`)** → `FUN_00b6a0e0` → `FUN_00af4440` (+8 al grupo de la categoría).
   Ambos abren el mismo visor `FUN_00b69850` y el menú `0x10323`, y escriben las marcas de
   resultado en `0xB8C040 + jugador*0x17 + cualidad` (el +2/paso del descanso y el +8/categoría).
-  Falta fijar en el flujo de la PSP en qué pantalla/semana se entra en `0x2C` y si sustituye
-  o acompaña al `0x29` del port (que hoy solo ejecuta `pes6_ml_dev_rest` al cerrar temporada).
+  El flujo exacto que entra en `0x2C` está abajo: es la confirmación del *Adjust Training Menu*
+  de pretemporada, alternativa al `+2` del `0x29`, no un segundo paso acumulativo.
 
 ### Cómo maneja PS2 el estado `0x2C` (22/12/2026, Ghidra)
 
@@ -709,6 +709,46 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   (`registro + 0xA690 + 2*stat`), marca ese resultado en `0xB8C040 + puesto*0x17 + stat`, y al
   terminar llama a `0xAF54A0` para fijar la base del jugador.
 - El estado `0x29` (`B69F10`) es la otra rama: `AF46E0` suma **+2** a las 23 cualidades
-  desarrollables, también con condición 0. El estado `0x2C` es, por tanto, la pantalla/results
-  de entrenamiento **con categoría por jugador**; falta localizar qué opción de menú escribe el
-  estado `0x2C` (no se encuentra un `li a0,0x2C` cerca de `94c750`; llega por variable/tabla).
+  desarrollables, también con condición 0. El estado `0x2C` es la pantalla/resultados de
+  entrenamiento **con categoría por jugador**; su disparo exacto está en la sección siguiente.
+
+### Disparo del estado `0x2C` en el flujo de la ML (22/12/2026, Ghidra)
+
+- El controlador de pantalla de la ML en `league_common.ovl` (base `0x930000`) es
+  `FUN_00968670`: en el caso 0 llama a `FUN_00af8eb0`; en el caso 4 guarda en `cGpffffb5a8`
+  (`-0x4A58($gp)`) el retorno de `FUN_00af82d0`, y al volver aplica `FUN_0094c750` (setter del
+  estado `iGpffff879c+1`). `FUN_00af8eb0`/`FUN_00af82d0` son las de `masterleague.ovl` (base
+  `0xAE1800`): sus destinos `B69F10`, `B6A0E0`, `B77290`, etc. solo existen en esa overlay
+  (no en `leaguecup.ovl`/`connect.ovl`, que comparten la base `0xAE1800`).
+- `FUN_00af82d0` despacha el estado con la tabla `0xB86C50`. En el estado **2** (menú principal,
+  página `0x10328` abierta por `FUN_00b3d9b0`) llama a `FUN_00b3d440`, que traduce el evento de
+  interfaz `0x9A8570()`: **0x4D → índice 4**, **0x4E → índice 5**, **0x4F → índice 6** (entre
+  otros). `FUN_00af7ea0` pasa esos índices a estado: 4 → `0x29`, 5 → `0x2A`, 6 → `0x2B`.
+- `0x29`, `0x2A` y `0x2B` son las tres opciones de entrenamiento de pretemporada (semanas de
+  negociaciones de fin de temporada), y son **alternativas**:
+  - `0x29` (`AF8EB0` → `AF9250` → `FUN_00b69f10`): **Auto Training**, `AF46E0` suma `+2` a las
+    23 cualidades y abre la página `0x10323`.
+  - `0x2A` (`AF8EB0` → `AF9260` → `FUN_00b77290`): **Adjust Training Menu**, asigna una de las
+    12 categorías por jugador y abre la página `0x1032E`.
+  - `0x2B` (`AF8EB0` → `AF9270` → `FUN_00b69d40` → `FUN_00b695e0`): **Full Rest**, abre la misma
+    vista `0x10323` con los valores actuales y sin cambio de cualidades.
+- Detalle del estado `0x2A` (objeto `iGpffffbb98` = `-0x4468($gp)`, `0x6B4` B):
+  - `FUN_00b77290` lo crea, lo inicializa con `FUN_00b77030` y abre la página `0x1032E`.
+  - `FUN_00b77030`/`FUN_00b76eb0` cargan los 32 puestos de la plantilla (`0x225820`,
+    `0x2243b0`, `0x224520`) y copian la categoría del **nibble alto** de la carta a
+    `objeto+0x3D3..0x3F2` (32 bytes); si `0x94B400` da 1/2 marcan `0xD`/`0xC` (no entrenables).
+  - `FUN_00b76de0` escribe esos 32 valores de vuelta a la carta (`byte = byte&0xF |
+    categoria<<4`; si la categoría es `>=0xC` limpia el nibble alto).
+  - El estado de la pantalla va en `+0x3CC` (`FUN_00b738b0`, tabla de 9 casos) y el resultado
+    final en `+0x3CD`. Al confirmar (`FUN_00b74230`, con `+0x3CD==3`, llama a `FUN_00b76de0`
+    y pasa `+0x3CC=8`), `FUN_00b738b0` caso 8 devuelve 1 y `FUN_00b77210` devuelve `+0x3CD=3`.
+  - El manejador del estado `0x2A` en `FUN_00af82d0` (`0xAF8938`) llama a `FUN_00b77210`: si
+    devuelve 2 vuelve al estado 2; si no, lo llama otra vez y si devuelve 3 ejecuta
+    `daddiu $s0,$zero,0x2C` (`0xAF896C`), devolviendo el estado **`0x2C`**. Por tanto `0x2C`
+    no es una opción de menú aparte: es el estado posterior a **confirmar Adjust Training**.
+  - Al entrar en `0x2C`, `FUN_00af8eb0` → `FUN_00b6a0e0` ejecuta `AF4440` (`+8` al grupo de cada
+    jugador según la categoría ya escrita en la carta), `B69850` y abre `0x10323`.
+- Corroboración con guías de PES6: en las semanas 37–44 de negociaciones aparecen las tres
+  opciones *Auto Training* (`+0.02` a todas las cualidades), *Adjust Training Menu*
+  (categoría por jugador, `+0.08` a las cualidades del grupo, con *Rest* como categoría) y
+  *Full Rest* (sin cambio de cualidades). Encaja con `+2`/`+8` de `AF46E0`/`AF4440`.
