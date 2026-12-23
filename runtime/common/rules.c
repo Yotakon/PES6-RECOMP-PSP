@@ -1423,7 +1423,7 @@ void pes6_rules_init(const char *io_root) {
         if (m >= 0) psp_hook_camera_update_matrices = camera_ps2_matrices;   /* the game's own screen projection follows the PS2 view */
         else if (cf && *cf == '1') { psp_hook_camera_update_matrices = camera_focal_wide; psp_site_layer_scale = layer_scale_wide; }
         else {
-            pes6_camera_set_distance(ck && atof(ck) > 0.5 ? (float)atof(ck) : 1.3f);
+            pes6_camera_set_distance(ck && atof(ck) > 0.1 ? (float)atof(ck) : 1.3f);
             psp_hook_camera_update_matrices = camera_focal_ramp;      /* corners and goal kicks: focal, not distance */
         }
         const char *cl = getenv("PES6_CAM_LOG");

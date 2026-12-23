@@ -60,7 +60,7 @@ printf 'res=3\n' > /tmp/settings_res.txt; adb push /tmp/settings_res.txt $D/sett
 adb shell mkdir -p $D/assets/heads
 adb push data/head.p6m $D/assets/heads/1475.p6m >/dev/null
 rm -rf data/bodies; adb shell rm -rf $D/assets/bodies   # SOLO CI: cuerpos PSP, los P6M salen deformados
-for k in $CAMS; do for luz in juego; do
+for k in $CAMS; do for luz in juego sinluz; do
   o=out/cam_${k}_$luz; mkdir -p "$o"
   CI_ENV=$'\nPES6_HEAD_ALL=1475'
   [ $luz = sinluz ] && CI_ENV+=$'\nPES6_HEAD_UNLIT=1'
