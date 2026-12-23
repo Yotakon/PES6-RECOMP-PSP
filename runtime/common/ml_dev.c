@@ -39,11 +39,13 @@ const pes6_ml_dev *pes6_ml_dev_get(int index) {
 
 #define INDEXED 8192
 static int g_index[INDEXED];    /* id -> position + 1 */
-static int g_week;
+static int g_week, g_train_week;
 static void dev_reset_state(void);
 
 int  pes6_ml_dev_last_week(void) { return g_week; }
 void pes6_ml_dev_set_week(int week) { g_week = week; }
+int  pes6_ml_dev_train_week(void) { return g_train_week; }
+void pes6_ml_dev_set_train_week(int week) { g_train_week = week < 0 ? 0 : week; }
 
 pes6_ml_dev *pes6_ml_dev_find(uint32_t id) {
     if (id < INDEXED) {
@@ -483,6 +485,7 @@ static void dev_reset_state(void) {
     memset(&D, 0, sizeof D);
     memset(g_index, 0, sizeof g_index);
     g_week = 0;
+    g_train_week = 0;
     pes6_ml_hist_clear();
     g_last_n = 0;
 }
@@ -564,8 +567,9 @@ static uint32_t fnv32(const uint8_t *p, size_t n) {
 static uint8_t *payload_build(size_t *out_len) {
     wbuf b = { 0 };
     b.ok = 1;
-    wb_bytes(&b, "MLP2", 4);
+    wb_bytes(&b, "MLP3", 4);
     wb_u32(&b, (uint32_t)g_week);
+    wb_u8(&b, (uint32_t)g_train_week);
     wb_u32(&b, (uint32_t)D.n);
     for (int i = 0; i < D.n; i++) {
         const pes6_ml_dev *r = &D.v[i];
@@ -609,10 +613,13 @@ static int payload_apply(const uint8_t *data, size_t len) {
     rbuf b = { data, len, 0, 1 };
     char magic[4];
     rb_bytes(&b, magic, 4);
-    if (!b.ok || (memcmp(magic, "MLP1", 4) && memcmp(magic, "MLP2", 4))) return -1;
-    const int v2 = magic[3] == '2';
+    if (!b.ok || (memcmp(magic, "MLP1", 4) && memcmp(magic, "MLP2", 4) && memcmp(magic, "MLP3", 4)))
+        return -1;
+    const int v2 = magic[3] != '1';                 /* records carry cat + fatigue */
+    const int v3 = magic[3] == '3';                 /* header carries train_week */
     dev_reset_state();
     g_week = (int)rb_u32(&b);
+    if (v3) g_train_week = (int)rb_u8(&b);
     const uint32_t nd = rb_u32(&b);
     if (!b.ok || nd > 200000) goto fail;
     for (uint32_t i = 0; i < nd; i++) {

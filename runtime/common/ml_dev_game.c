@@ -222,17 +222,14 @@ static void sync_player(uint32_t root, pes6_ml_dev *r, pes6_db_player *p, uint32
     refresh(r, p);
 }
 
-/* End-of-season negotiations hook: PS2 runs AF46E0 training here (state 0x29), giving +2
- * hundredths to the user's squad players whose condition class (0x94B400) is 0 and whose
- * entry byte +0xE is < 0x23. */
-static int rest_entry_ok(uint32_t root, uint32_t id) {
+/* The player's condition class (PS2 0x94B400) is 0 in the PSP condition table. */
+static int user_cond_zero(uint32_t root, uint32_t id) {
     const unsigned user = psp_read8(root + ML_USER_TEAM);
     if (user >= ML_TEAMS) return 0;
     const uint32_t team = root + ML_SQUADS + user * ML_SQUAD_STRIDE;
     for (unsigned k = 0; k < 32; k++) {
         const uint32_t e = team + k * ML_ENTRY;
         if (psp_read16(e + ML_ENTRY_ID) != id) continue;
-        if (psp_read8(e + 0x0Eu) >= 0x23) return 0;
         const unsigned idx = psp_read16(e + 6u) >> 5;
         if (idx >= 1024u) return 0;
         const uint32_t cond = root + 0x49CA4u + 0x252A2u + (uint32_t)idx * 0x1Au;
@@ -241,15 +238,72 @@ static int rest_entry_ok(uint32_t root, uint32_t id) {
     return 0;
 }
 
-static void offseason_training(uint32_t root) {
+#define ML_TRAIN_FIRST_WEEK 37
+#define ML_TRAIN_LAST_WEEK  44
+#define ML_TRAIN_AUTO_FATIGUE_LIMIT 0x23  /* PS2 AF46E0: card byte +2 < 35 */
+
+static int train_week_now(void) {
+    const uint32_t root = psp_read32(ML_ROOT_PTR);
+    return root ? (int)psp_read8(root + ML_WEEK) : 0;
+}
+
+int pes6_ml_dev_train_available(void) {
+    const int week = train_week_now();
+    return week >= ML_TRAIN_FIRST_WEEK && week <= ML_TRAIN_LAST_WEEK;
+}
+
+int pes6_ml_dev_train_used(void) {
+    const int week = train_week_now();
+    return week >= ML_TRAIN_FIRST_WEEK && week <= ML_TRAIN_LAST_WEEK &&
+           pes6_ml_dev_train_week() == week;
+}
+
+int pes6_ml_dev_train_set_category(uint32_t id, int category) {
+    if (category < 0 || category >= PES6_ML_TRAIN_CATS) return 0;
+    if (!pes6_ml_dev_train_available() || pes6_ml_dev_train_used()) return 0;
+    const uint32_t root = psp_read32(ML_ROOT_PTR);
+    if (!root || id >= ML_IDS || !read_squads(root) || !g_mine[id]) return 0;
+    pes6_db_player *p = pes6_db_player_at(id);
+    if (!p || !p->name[0]) return 0;
+    pes6_ml_dev *r = record_for(p, id);
+    if (!r) return 0;
+    r->cat = (uint8_t)category;
+    pes6_ml_dev_save(psp_io_root());
+    return 1;
+}
+
+int pes6_ml_dev_train_action(int action) {
+    if (action < PES6_ML_TRAIN_ACT_AUTO || action > PES6_ML_TRAIN_ACT_FULL_REST) return 0;
+    if (!pes6_ml_dev_train_available() || pes6_ml_dev_train_used()) return 0;
+    const uint32_t root = psp_read32(ML_ROOT_PTR);
+    if (!root || !read_squads(root)) return 0;
+    const int week = (int)psp_read8(root + ML_WEEK);
     for (uint32_t id = 1; id < ML_IDS; id++) {
         if (!g_mine[id]) continue;
         pes6_db_player *p = pes6_db_player_at(id);
         if (!p || !p->name[0]) continue;
         pes6_ml_dev *r = record_for(p, id);
-        if (r && rest_entry_ok(root, id))
-            pes6_ml_dev_rest(r, (p->position >> 4) == 0);
+        if (!r) continue;
+        const int keeper = (p->position >> 4) == 0;
+        if (action == PES6_ML_TRAIN_ACT_FULL_REST) {
+            pes6_ml_dev_train_full_rest(r);
+        } else {
+            const int cond0 = user_cond_zero(root, id);
+            if (action == PES6_ML_TRAIN_ACT_AUTO) {
+                const int active = cond0 && r->fatigue < ML_TRAIN_AUTO_FATIGUE_LIMIT;
+                pes6_ml_dev_train_auto(r, keeper, active);
+            } else {
+                /* PS2 B76DE0 clears the category nibble for condition class 1/2. */
+                if (!cond0) r->cat = PES6_ML_TRAIN_REST;
+                pes6_ml_dev_train_adjust_menu(r, keeper, cond0);
+            }
+        }
+        write_stats(root, r, p);
     }
+    pes6_ml_dev_set_train_week(week);
+    pes6_ml_dev_save(psp_io_root());
+    if (g_log) fprintf(stderr, "[ml_dev] training action %d week %d\n", action, week);
+    return 1;
 }
 
 /* One league week for every player of the database. */
@@ -291,7 +345,7 @@ static void check_week(void) {
     const int season_end = last >= 44 && week == 1;
     const int next = week == last + 1 || season_end;
     if (next) {
-        if (season_end) offseason_training(root);       /* negotiations hook */
+        if (season_end) pes6_ml_dev_set_train_week(0);   /* a new off-season starts fresh */
         pes6_ml_dev_set_week(week);
         apply_week(root, week);
     } else {

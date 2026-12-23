@@ -116,6 +116,7 @@ int main(int argc, char **argv) {
     CHECK(p != NULL);
     p->cat = 5; p->fatigue = 42; p->joined = 1; p->acc[17] = 77;
     pes6_ml_dev_set_week(7);
+    pes6_ml_dev_set_train_week(41);
     char path[600];
     snprintf(path, sizeof path, "%s/DATA.BIN", dir);
     int fd = open(path, O_CREAT | O_RDWR, 0600);
@@ -129,7 +130,7 @@ int main(int argc, char **argv) {
     pes6_ml_dev_on_savedata(0, path, 0);
     const pes6_ml_dev *back = pes6_ml_dev_find(123);
     CHECK(back != NULL && back->cat == 5 && back->fatigue == 42 && back->acc[17] == 77);
-    CHECK(pes6_ml_dev_last_week() == 7);
+    CHECK(pes6_ml_dev_last_week() == 7 && pes6_ml_dev_train_week() == 41);
     unlink(path);
     rmdir(dir);
 

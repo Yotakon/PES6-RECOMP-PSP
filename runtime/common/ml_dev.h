@@ -71,6 +71,10 @@ void pes6_ml_last_clear(void);
 int  pes6_ml_dev_last_week(void);
 void pes6_ml_dev_set_week(int week);
 
+/* The league week whose off-season training session was applied (0 = none), in the footer. */
+int  pes6_ml_dev_train_week(void);
+void pes6_ml_dev_set_train_week(int week);
+
 /* The record of a player, or NULL. add() creates it (age/curve clamped; `base` may be
  * NULL) and returns the existing one when the id is already there. */
 pes6_ml_dev       *pes6_ml_dev_find(uint32_t id);
