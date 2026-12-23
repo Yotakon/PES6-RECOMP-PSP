@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extrae las tablas de fintas de PES 2021 (lectura estatica; ver docs/86).
+"""Extrae las tablas de fintas de PES 2021 (lectura estatica; ver docs/87).
 Uso: pes2021_fintas.py PES2021.exe Animetable.bin Animation.bin anim_infos.json SALIDA_DIR"""
 import sys, struct, json, collections
 exe, table, motion, infos, out = sys.argv[1:]
