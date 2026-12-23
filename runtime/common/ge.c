@@ -2437,8 +2437,13 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 if (skinned) {                   /* espacio del modelo: sin giros ni escala de mods */
                     float vb[10];
                     memcpy(vb, p, 8 * sizeof(float));
-                    vb[3] = 1.0f + p[3] / 8.0f;
-                    vb[4] = 1.0f + p[4] / 8.0f;
+                    if (m->own_uv) {             /* se anulan la escala y el desplazamiento del juego */
+                        vb[3] = sh.su != 0.0f ? (p[3] - sh.ou) / sh.su : p[3];
+                        vb[4] = sh.sv != 0.0f ? (p[4] - sh.ov) / sh.sv : p[4];
+                    } else {
+                        vb[3] = 1.0f + p[3] / 8.0f;
+                        vb[4] = 1.0f + p[4] / 8.0f;
+                    }
                     memcpy(vb + 8, m->wt + (size_t)i * 8, 8);
                     vertex_transform(&f, (const uint8_t *)vb, &sh, c->textured, &g_verts[n]);
                     if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
