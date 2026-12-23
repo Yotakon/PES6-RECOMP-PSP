@@ -56,7 +56,7 @@ fi
 if [ -n "${STADIUM_VIS:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'
 fi
-adb shell wm size 640x1280; adb shell wm density 320   # capturas 1280x640
+adb shell wm size 1280x2560; adb shell wm density 640   # capturas 2560x1280
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
   printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
@@ -68,7 +68,7 @@ for k in $CAMS; do
     sleep "$STEP"; t=$((t+STEP))
     adb exec-out screencap -p > "$o/t$(printf %04d $t).png" || true
     # toques del cajon (solo esta rama temporal): abrir, flecha derecha, y cerrar
-    tap=""; case $t in 450) tap="640 622";; 495) tap="852 610";; 570) tap="640 560";; esac
+    tap=""; case $t in 450) tap="1280 1244";; 495) tap="1704 1220";; 570) tap="1280 1120";; esac
     if [ -n "$tap" ]; then
       adb shell input tap $tap; sleep 3; adb exec-out screencap -p > "$o/tap$t.png" || true
     fi
