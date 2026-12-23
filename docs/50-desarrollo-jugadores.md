@@ -177,7 +177,7 @@ En el menú principal de la Liga Máster: **SELECT** abre los resultados del úl
   ahí es uno más de la máquina. La columna «al incorporarse» es la que enseña `0xB51460`.
 - No portado: en `0xAF6B00`, un jugador en declive con la marca `+7` a cero empieza con 40
   centésimas; no se sabe qué es la marca.
-- Sin modelar: lesiones y fatiga (no localizadas en la PSP). Los de la máquina suben jueguen o no.
+- Sin modelar: lesiones y fatiga del entrenamiento (regla PS2 localizada el 23/12/2026, ver el final de este documento; el campo equivalente de la PSP sigue sin localizar). Los de la máquina suben jueguen o no.
 
 ## Guardado dentro de la partida de Liga Máster y menú de guardado (16/12/2026)
 
@@ -752,3 +752,36 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   opciones *Auto Training* (`+0.02` a todas las cualidades), *Adjust Training Menu*
   (categoría por jugador, `+0.08` a las cualidades del grupo, con *Rest* como categoría) y
   *Full Rest* (sin cambio de cualidades). Encaja con `+2`/`+8` de `AF46E0`/`AF4440`.
+
+
+### Fatiga y lesiones que aplica el entrenamiento (23/12/2026, Ghidra)
+
+- El campo de fatiga del jugador es el **byte +2** de la ficha que devuelve `FUN_00224520(equipo,
+  índice)` (`equipo*0x4D4 + 0x1E4 + índice*0x16 + 0xC` en el bloque de equipo de la ML; el byte +0
+  es la categoría de entrenamiento en el nibble alto y el byte +3 son marcas). En los 32 puestos:
+  - `0x29` (Auto Training): `FUN_00af8b10` (fase 1, tabla `0xB86D40`) → `FUN_00b69ec0` →
+    `FUN_00b68e70`. Si el jugador recibió alguna marca de entrenamiento (alguna de las 23
+    diferencias de `iGpffffbb78+0xC` distinta de 0), suma `0x19` (**25**) a `ficha[2]` con tope
+    `99`; si no recibió ninguna, lo manda a reposo (`0x94CFE0`) y deja la fatiga resultante.
+  - `0x2C` (Adjust Training confirmado): `FUN_00af8b10` → `FUN_00b6a090` → `FUN_00b69030`. Si la
+    categoría (nibble alto de `ficha[0]`) es `0` (**Descanso**), limpia los bits 5–7 de `ficha[3]`
+    y llama a `FUN_0094CFE0`; si es cualquier otra categoría, `ficha[2] = min(ficha[2]+0x19, 99)`.
+  - `0x2B` (Full Rest): `FUN_00af8b10` → `FUN_00b69cf0` → `FUN_00b68d70`. Para los 32 puestos
+    pone los bits 5–7 de `ficha[3]` a `7` (`|= 0xE0`) y llama a `FUN_0094CFE0` (reposo).
+- `FUN_0094CFE0(equipo, índice)` (reposo/reducción de fatiga): obtiene la ficha, exige
+  `FUN_00224D90(equipo,índice) != 0`; si el estado de partido (`0x210DF0`) es 2 y
+  `FUN_00AFDD10(id, equipo) == 1`, no aplica nada. Calcula la reducción `s2`: si
+  `FUN_00225B20(equipo) == 0`, `random(100) + 0x1E` (30..129); si no, según `FUN_0093DAA0()`
+  resultados 0–3 → `99`, 4–5 → `80`, 6 → `70`. Según los bits 5–7 de `ficha[3]`: con `1` divide
+  `s2` entre 2, con `2` entre 4, con `3` no reduce (`s2=0`). Finalmente resta `s2` de `ficha[2]`
+  con suelo 0.
+- Lesiones: `FUN_00b68c90` guarda por jugador la clase de `0x94B400` en `objeto+0x38E0`
+  (`1` si da 1, `0` si da 2, `2` en otro caso) y `FUN_00b68940` (solo en `0x29` y `0x2C`, no en
+  `0x2B`) hace la tirada de lesión: exige fatiga nueva `objeto+0x377D >= 0x3D` (**61**),
+  `+0x38E0 == 2`, registro de condición válido (`< 0x400`) y categoría distinta de **Descanso**;
+  con `random(100) < fatiga - 0x3C` puede escribir una lesión en la ficha de condición
+  (`0x9310D0`/`0x930D90`, campos `0x18/0x03/0x04` y duración).
+- En el port **no está modelado** todavía: `pes6_ml_dev` no guarda fatiga ni lesiones, `MLD7`
+  no tiene ese campo, y `offseason_training` solo ejecuta `pes6_ml_dev_rest` (+2); falta además
+  llevar la fatiga al campo/condición equivalente de la PSP (sin localizar) y decidir el flujo
+  de las tres opciones de pretemporada.
