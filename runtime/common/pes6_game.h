@@ -134,6 +134,14 @@ enum {
 };
 static inline int pes6_attr(const uint8_t *attrs, int which) { return attrs[which] & 0x7F; }
 
+/* Rainbow flick: only dribblers. Dribble accuracy, dribble speed and technique, all >= 80. */
+#define PES6_RAINBOW_MIN 80
+static inline int pes6_can_rainbow(const uint8_t *attrs) {
+    return pes6_attr(attrs, PES6_ATTR_DRIBBLE_ACCURACY) >= PES6_RAINBOW_MIN &&
+           pes6_attr(attrs, PES6_ATTR_DRIBBLE_SPEED) >= PES6_RAINBOW_MIN &&
+           pes6_attr(attrs, PES6_ATTR_TECHNIQUE) >= PES6_RAINBOW_MIN;
+}
+
 /* The record's call-name field (+0x30), or 0. */
 static inline uint16_t pes6_chara_callname(int i) {
     pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));

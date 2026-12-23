@@ -841,6 +841,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
                 gy.eye_uv = 1;
                 gy.eye_scale[0] = uv[0]; gy.eye_scale[1] = uv[1];
                 gy.eye_off[0] = uv[2]; gy.eye_off[1] = uv[3];
+                memcpy(gy.eye_dens, m->eyes->eye_dens, sizeof gy.eye_dens);
             }
             gy.hair = NULL;
             *tail = &gy; tail = &gy.hair;

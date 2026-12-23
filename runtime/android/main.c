@@ -3850,8 +3850,9 @@ void android_main(struct android_app *app) {
          * fog, dithering and lights are generated either way, so the selector is gone. */
         pes6_ge_gl_configure(scale, 0, 1);
         pes6_high_lod(1);
-        const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0: 30 Hz, only to compare */
-        pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* docs/18 §5b */
+        const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
+        pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */
+        pes6_match_ps2_bar(cs->power_bar == BAR_PS2);
         /* the match in the screen's shape (docs/31), unless the player keeps the PSP's 16:9
          * (Pantalla); env.txt PES6_WIDE=0 keeps it 480:272 too */
         const char *wide = getenv("PES6_WIDE");

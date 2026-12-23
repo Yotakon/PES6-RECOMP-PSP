@@ -24,6 +24,7 @@ void pes6_high_lod(int on);
 /* The match at 60 Hz (always; PES6_SIM60=0 turns it off to compare): the game's own 60 fps
  * values every vblank (docs/18 §5b). The wish is for the whole run; 0 does nothing. */
 void pes6_match_rate_60(int on);
+void pes6_match_ps2_bar(int on);      /* 1: at 60 Hz the PS2's power per step (docs/42 §6) */
 int pes6_match_wants_60(void);        /* the wish */
 /* 0: the WIRELESS opponent plays at 30, so the next match is at 30 too (net.c, docs/15 §18). */
 void pes6_match_rate_allow_60(int allow);
