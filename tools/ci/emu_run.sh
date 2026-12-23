@@ -9,6 +9,7 @@ cd "$(dirname "$0")/../.."
 sed '$d' tools/club_match.sh > /tmp/cm.sh
 ROOT=$PWD; source /tmp/cm.sh
 INPUT="$PES6_INPUT${EXTRA_INPUT:-}"
+case "${EXTRA_INPUT:-}" in FULL:*) INPUT="${EXTRA_INPUT#FULL:}";; esac   # guion propio (sin el de partido)
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
 adb shell mkdir -p $D
 adb push data/pes6.iso $D/pes6.iso >/dev/null
@@ -37,6 +38,7 @@ if [ -d data/bodies ] && ls data/bodies/*.p6m >/dev/null 2>&1; then
   adb shell mkdir -p $D/assets/bodies >/dev/null 2>&1 || true
   adb push data/bodies/. $D/assets/bodies/ >/dev/null
 fi
+[ -f data/inner.txt ] && adb push data/inner.txt $D/inner.txt >/dev/null
 if [ -f data/kits.p6pak ]; then
   adb shell mkdir -p $D/assets >/dev/null 2>&1 || true
   adb push data/kits.p6pak $D/assets/kits.p6pak >/dev/null
@@ -54,6 +56,7 @@ fi
 if [ -n "${STADIUM_VIS:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'
 fi
+adb shell wm size 640x1280; adb shell wm density 320   # capturas 1280x640
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
   printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
@@ -69,6 +72,7 @@ for k in $CAMS; do
   [ -n "$pid" ] && adb shell debuggerd -b "$pid" >> "$o/hilos.txt" 2>&1 || true
   adb shell ls /data/tombstones >> "$o/hilos.txt" 2>&1 || true
   adb pull $D/pes6.log "$o/pes6.log" >/dev/null 2>&1 || true
+  adb pull $D/inner.txt "$o/inner.txt" >/dev/null 2>&1 || true
   adb logcat -b all -d -t 1500 > "$o/logcat.txt" 2>&1 || true
   echo "faltas PES6: $(grep -c '\[ref6match\]' "$o/pes6.log")"; grep '\[ref6match\]' "$o/pes6.log" || true
 done
