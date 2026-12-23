@@ -156,6 +156,10 @@ typedef struct pes6_ge_mesh {
     int eye_uv;              /* pieza de ojos: UV con la matriz UV del juego (la mirada) */
     float eye_scale[2];      /* u' = eye_scale[0]*u + eye_off[0]; v' = eye_scale[1]*v + eye_off[1] */
     float eye_off[2];
+    float eye_dens[2][2];    /* du/dz y dv/dy de esta pieza [z<=0 / z>0]; la mirada se escala con ellas */
+    const float *probe_uv;   /* pares UV (las del juego) a leer en la textura de este dibujo, o NULL */
+    uint32_t probe_n;
+    uint32_t *probe_out;     /* recibe el color mas repetido de esos puntos (inner, docs/87) */
 } pes6_ge_mesh;
 typedef const pes6_ge_mesh *(*pes6_ge_mesh_fn)(uint32_t texaddr, int w, int h);
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn);
@@ -179,7 +183,7 @@ void pes6_ge_hide_2d(const float (*r)[4], int n);
  * drawn, *mesh the mesh to draw in its place (or none). */
 typedef int (*pes6_ge_ball_fn)(uint32_t vaddr, uint32_t count, const pes6_ge_mesh **mesh);
 void pes6_ge_set_ball(pes6_ge_ball_fn fn);
-typedef int (*pes6_ge_body_fn)(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh);
+typedef int (*pes6_ge_body_fn)(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh);
 void pes6_ge_set_body(pes6_ge_body_fn fn);
 #define PES6_ANY_TEX 0xFFFFFFFFu     /* pide la malla del jugador actual, sea cual sea la textura */
 /* Un trozo de la cabeza deformable del juego: direcciones [a32 bajos, a32 altos) y su ranura

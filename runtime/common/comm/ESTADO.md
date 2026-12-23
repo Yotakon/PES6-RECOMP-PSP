@@ -1,0 +1,124 @@
+# Comentarista PS2: estado verificado (2026-12-22)
+
+## Origen del guion
+`commentary.ps2` (versión `P2C3`) lo genera `pes6comm/tools/ps2re/ps2_commentary.py --ps2c --names` del repo PES-PSP a partir del DVD de
+PES 6 PS2 (español): overlay `realconditionS.ovl` de `over.afs` (en PES-PSP: `over_PS2.afs`), listas cortas de `SLES_543.62` y formas del
+nombre del miembro 6880 de `0_text.afs` (release `Ps2`). El audio es aparte (`s_sound.afs`, release `Sound`).
+Regenerado el 2026-12-22: idéntico byte a byte al del plugin (SHA-256 `dc634a44…4c96`).
+
+## Comprobado sobre el archivo
+81 raíces, 2577 nodos, 9375 entradas y 6762 clips distintos alcanzables.
+
+## Raíces (81)
+- 63 tienen código en el plugin que las juega. Tener código no equivale a estar validada en partido ni a ser 1:1.
+- 0 y 1: sin clips. 37: probabilidad 0.
+- 38, 39, 51, 79: ningún evento del español apunta a ellas (tabla `0x3E1D70`). 59: solo el evento 187, sin llamadas en ejecutable ni overlays.
+- 3 (277 clips): evento 92, lo lanza `enter.ovl` en `0x8F702C` (presentación). Sin portar; falta descompilar ese overlay.
+- 13 (70 clips): evento 20, lo lanza `FUN_0032D340` (tabla de ids `0x3B7300`). Sin portar; falta leer sus bits.
+- Otras 8 sin portar (455 clips), leídas en la decompilación:
+
+| Raíz | Clips | Emisor | Datos que lee | Estado |
+|---|---|---|---|---|
+| 23 | 128 | 003198C0, 0031B070 | anillo de toques; estado 12/13 del jugador (00993990, 009938E0); lado de ataque (PSP 08A2BDE4) | portable; faltan gemelas PSP de 00992220, 00993990, 009938E0 |
+| 43 | 41 | 00354E30 | 00CBCDB1, tipo de partido 00CBCDE1 (PSP 090BAC31); disparo en 00356E00 con 00CBBDE1, 00CBBDE3, 00CBD750 | portable; faltan gemelas de los bytes de fase |
+| 44 | 18 | 00356A90 | lo de 43 más `003E9F90` (lo pone 43), lados, 00591E58/60 | portable tras 43 |
+| 50 | 7 | 00345810 (creada en 00348E70) | copia del toque (tipo 3), posición, reloj (00993D80) | portable |
+| 46 | 7 | 003554D0 | z de `[003E7574]+0x10`, jugador 00BEC520, 00C7CC60(1/2/5) | creada por turnos en 00356890 (tabla 003B7A70) |
+| 71 | 3 | 00354940 | solo lanza el evento 55 | creada en 00354C00 (tabla 003B7A88) |
+| 74 | 8 | 0033F6E0 | 00BC8D30, 0030F2B0 | paso del programa que recorre 0033FBD0 (tabla 003B74B0) |
+| 72 | 243 | 00353BD0 (creada en 00354820) | unos 20 datos de la configuración del partido (00C228C0..00C226F0, 00591BC3..5) | portable en parte; la más costosa |
+
+«Portable» significa que sus datos salen del juego o del propio módulo de comentarios; no hay gemela PSP confirmada de todos ni prueba en juego.
+La raíz 35 usa el registro del último tiro (`005F1C80`), que construye `FUN_00336E10`: también se puede portar.
+
+## Lo que falta en el recomp
+1. Voz en el mezclador (`runtime/common/audio.c`).
+2. Importar `s_sound.afs` y `commentary.ps2` desde los archivos del usuario.
+3. Director una vez por paso lógico (30/s) y las raíces ya escritas.
+4. Rehacer como el PS2 las que hoy son parciales o por hipótesis (5, 10, 11, 12, 14, 21, 25, 27, 28, 35, 47, 48, 56, 60, 63, 68, 75, 76, 77; según los
+   documentos del plugin, sin reauditar).
+5. Las 8 de la tabla y las raíces 3 y 13.
+6. Registrar en partido qué raíz suena y compararlo con el PS2.
+
+## Pendiente de investigar
+Descompilar `enter.ovl` (raíz 3), leer los bits de `FUN_0032D340` (raíz 13) y emparejar en PSP los datos de la tabla.
+No hace falta ningún archivo más del DVD.
+
+## Ritmo del PS2 (revisar antes del director)
+
+`DAT_00591BE4` (ticks por segundo) sale de la tabla `0x3C54C0` = {60, 50} según el modo de vídeo (`FUN_001f9080`, `FUN_001f9150`).
+El plugin supone 30, que es el valor de la PSP (`{30, 25}`). Los retardos que el PS2 expresa en ticks fijos hay que convertirlos con
+60, no con 30; falta comprobar en cada emisor con qué frecuencia corre.
+
+## En el juego (2026-12-22)
+
+El director y las raíces del plugin (0.34) corren una vez por vblank (`game.c`) si existen `PES6Recomp/assets/comm/s_sound.afs` y
+`commentary.ps2`. Probado en escritorio (memoria simulada) y compilado en CI; **sin probar en partido**. Pendiente: retardos en ticks
+contra los 60 del PS2, espera de 2 s de la presentación (viene del plugin), raíces parciales y sin código, y el grito de gol propio
+del juego, que sigue sonando.
+
+## 2026-12-22: solo guion PS2
+
+Hecho: fuera los filtros y ajustes del plugin (nombres, saque de banda, falta, presentación, remate de cabeza, saque antes que tiro fallado, despeje); el grito espera a la fase 0x0C; calla el grito propio de la PSP; retardos a 60 ticks. Apagado por no estar comprobado: forma del córner (bits 3 a 7 y 11), bit 9 del saque de banda, bits 38 a 42 del portero, bits 31, 34, 49 y 186 de la raíz 35.
+
+Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3, 13, 23, 43, 46, 71, 72 y 74 y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
+
+Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un mismo canal (FUN_00252880: el segundo arranca cuando acaba el primero); no son dos comentaristas. Las raíces sin portar son casi todas de Rivero. Los clips de Iñaki pendientes están sobre todo en la raíz 35 (169 de 206; apagados el 49 y el 186, y sin portar 34 y 35 según FUN_00335CB0 / FUN_003362F0), 77, 76 y 68.
+
+### Raíz 44 (tarjeta tras ventaja)
+- Portada en `roots_r3.c` (`FUN_00356E00 → 356D30 → 356920 → 356A90`); ventaja pendiente en PSP `0x090BAC01`. Con prueba de escritorio; sin probar en partido.
+- La raíz 43 no sale por esta rama en español (`FUN_00341910(1,5,10) == 0`); queda la rama de la tarea de falta (`FUN_00349350`), que depende de `rec+0x10` (quién lo escribe: sin resolver).
+
+### Raíz 50 (tiro libre sacado)
+- Portada en `roots_r3.c` (`FUN_00348E70 → FUN_00345810`); anillo copiado por `FUN_0031B900` = PSP `0x090B3CC8` desde `+4`. Prueba de escritorio; sin probar en partido (falta confirmar que en el primer paso tras el saque el anillo ya tiene el golpe).
+- No portado: la segunda rama de `FUN_00345810` (`FUN_00343470`, toque de tipo 1 y subtipo 0xC cuando el guion no habla), que es otra raíz.
+
+### Raíz 23 (hecha)
+- La entrada: `FUN_00319D50 → FUN_00319BD0 → FUN_003198C0` (`roots_r1.c`). `FUN_00992220` y `FUN_00991F40` se llaman al propio juego (PSP `0x08DAFC60`, `0x08DAF978`).
+- Silencios del PS2 incluidos: tarea de la raíz 19 viva, raíz 17 en los últimos 30 ticks, línea de tiro en los últimos 4.
+- Se borra con el reloj parado, como en el PS2: `FUN_0031BBE0 → FUN_0031BB70` (`FUN_0030DBA0 == 0` → `FUN_003387E0(4)`); `FUN_00342250` la vuelve a crear.
+- Como en el PS2, sigue corriendo 3 ticks con el reloj parado (contando el primero) y puede hablar en ellos.
+- Comprobado: pruebas de escritorio y un partido simulado (habla; `bad mem` 0). Sin comprobar en el móvil.
+
+### Regla: sin aproximaciones, heurísticas ni invenciones. Lo que aún no la cumple
+- Raíz 44: puertas `FUN_0030DBA0` y `FUN_0030F050` portadas (PSP `FUN_08FD7D10`); el orden de pasos de `FUN_00356E00` no cambia el resultado. Sin probar en partido. Las 41 y 42 tienen las mismas puertas (`FUN_00344EA0`).
+- Raíz 50: copia `FUN_0031B900` portada con sus puertas (tipo 0 y 0x10, segundo 4 seguido, falta pitada). Las banderas 0xF-0x14 solo están puestas entre periodos (`FUN_0033FF70` las pone, `FUN_0033FBD0` las borra). El instante de disparo no está medido en partido.
+- Córner (`director.c`, umbrales `CV_*`): marcados en el código como HIPÓTESIS.
+- Retardo de 2 s de la presentación: es del plugin, no medido en PS2.
+
+### Auditoría raíz por raíz
+- Verificado y corregido: tipo de falta `rec+0x28` (`FUN_00349350`, `FUN_00340590/003407B0/00340A20`), antes aproximado. Afecta a las raíces que usan el tipo (41, 42, 47, 48, 50). Prueba de escritorio; sin probar en partido.
+- Silbato y registros de la falta: medido en PPSSPP (juego PSP, 1 falta): infractor y víctima válidos en el mismo vblank del silbato; `FUN_08FACF88` los copia con `FUN_08FAB7D8`. Se quitó la relectura posterior (en el PS2 `FUN_00349350` lee una sola vez).
+- Raíz 35: bits 184/2/12 usan ahora el contador del PS2 (balón en juego, `FUN_003393E0`), no el cronómetro. 31, 34, 49 y 186 no se encienden (el PS2 no pone 186 en esta raíz; 31/34/49 sin portar). 168 y 15 apagados (ver Fase 0). Sin probar en partido.
+
+## Cierre de la auditoría (2026-12-22)
+
+Portado en esta pasada: puertas de las raíces 41, 42 y 44; copia del toque (raíz 50); primer minuto (raíz 35); córner en corto y momento de la raíz 55 (`FUN_00320680`, `FUN_003410E0`). Solo pruebas de escritorio, sin partido.
+
+Segunda pasada (desde el anillo de toques): tiro (`FUN_00337FF0`, solo toque de tipo 3; los casos 6 y 10 callan), madera (`FUN_00337480`), intercepción (raíz 17), entrada (raíz 19) y recepción (raíz 9). El regate (raíz 20) queda apagado. Solo pruebas de escritorio.
+
+Tercera pasada: poste o larguero con la posición del toque (`FUN_00336E10`); clase del tiro fallado comprobada en partido (la posición del balón coincide con `0x591E58`); bit 17 de la raíz 9 y sin filtro de voz propio.
+
+## Fase 0 (2026-12-22): lo no comprobado se apaga o se hace exacto
+
+Apagado hasta tener el dato exacto del PS2:
+
+| Qué | Falta |
+|---|---|
+| Presentación (raíces 2 y 5) | quién la lanza en el PS2 y cuándo |
+| Cómo fue el gol (bit 89) | `FUN_00325FC0`: campo `[equipo+0x12]` sin identificar |
+| Madera, bit 4 | la trayectoria calculada (`FUN_00341880`) |
+| Raíz 35, bits 168 y 15 | registro `0x5F1C80`; estructura de `FUN_003336F0` |
+| Valores de reserva de saques (6 s, fase 14) y de fuera de juego (10 s) | eran del plugin |
+
+Cambiado a dato del juego: la parada del portero (toques 7 y 9 del anillo); la tanda lee solo la entrada 0 del anillo (`FUN_0030FE30`); bits 414/415 solo con noche conocida (hoy nunca).
+
+Verificado y se queda: raíces 78 y 80 (`FUN_0033FBD0` llama a `FUN_00350080(,2)` en el descanso).
+
+Siguen hablando sin estar verificadas (Fase 2):
+
+| Qué | Situación |
+|---|---|
+| Falta, saques, descanso y final | disparados por estado del juego, sin comparar con su emisor del PS2 |
+| Nombre del receptor (raíz 9), bits 2 a 4 y 12 a 16 | atributos y estadísticas sin identificar en la PSP |
+| Plazos de la tanda (`roots_r4.c`) | sin comparar con el PS2 |

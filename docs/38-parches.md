@@ -16,7 +16,7 @@
      en *swizzle*; la numeración de miembros tampoco coincide.
 
    Copiar un miembro de una `0_text.afs` de PC encima del de la PSP rompe el juego. Por eso **el importador
-   rechaza toda `.afs` con cabecera `AFS\0`** (salvo un banco de comentarios de PS2, §5) y explica por qué. De PC
+   rechaza toda `.afs` con cabecera `AFS\0`** y explica por qué. De PC
    se aprovecha lo que tiene un conversor: el option file (`tools/pcof_to_psp.py`), los escudos
    (`tools/pech_crests.py`), las caras (`tools/pech_faces.py`) y las equipaciones (punto 2). Esos conversores
    hoy son de Python, para el Mac; hacerlos en el teléfono es trabajo aparte (§8).
@@ -26,14 +26,11 @@
    rechaza entero. Levantarlo implicaría servir una `.afs` rehecha (otra tabla), no un parche al disco.
 4. **Los guardados de una PSP real vienen cifrados.** Solo se aceptan guardados en claro (los de este port: el
    `DATA.BIN` de 1 191 936 B). Un guardado cifrado (de PSP o de PPSSPP con cifrado) se rechaza con su motivo.
-5. **Un banco de comentarios del usuario solo nombra a los jugadores del juego original.** Los nombres se
-   eligen por el id del jugador del juego de fábrica (`docs/24`). Un parche con otros jugadores debe traer su
-   propio banco o declarar que usa el del usuario sabiendo eso (`"commentary": "base"`, §2).
-6. **PECH 2026 dentro del APK.** Hoy el APK trae `mods/pech2026` (escudos, equipaciones y caras de la
-   comunidad PECH, el banco de Palma y un guardado convertido del option file de PECH). No es de Konami, pero
+5. **PECH 2026 dentro del APK.** Hoy el APK trae `mods/pech2026` (escudos, equipaciones y caras de la
+   comunidad PECH y un guardado convertido del option file de PECH). No es de Konami, pero
    **no es nuestro**, y con el rumbo nuevo encaja mejor como un parche que el usuario importa. **Lo decide el
    usuario;** mientras tanto se trata como un parche más (preinstalado por el APK, §7) y el código ya no lo fuerza.
-7. **Un parche activo a la vez.** Cada parche tiene su guardado (`versions/<id>/SAVEDATA`) y los parches no se
+6. **Un parche activo a la vez.** Cada parche tiene su guardado (`versions/<id>/SAVEDATA`) y los parches no se
    apilan. «Activo» es el que se juega al pulsar Jugar. Apilar (p. ej. solo equipaciones encima de otro parche)
    queda para más adelante (`"base"` podría nombrar otro parche).
 
@@ -50,13 +47,11 @@ El layout de `docs/17`/`docs/28`, sin cambios:
   faces/<id jugador>.pam    caras por jugador + faces/index.txt (faces.c)
   uni/map.txt + <carpeta>/  equipaciones al estilo Kitserver 6 (kits.c, docs/45)
   logos/<id>.png            banderas (0..114) y escudos (115..285) por PNG (logos.c, docs/80)
-  commentary/<banco>.afs    su comentarista (+ <banco>.txt, el catálogo; names.afs opcional)
 ```
 
 - `<mods>` es `<files>/mods` en Android y `mods/` en escritorio.
 - Lo importado no figura en `mods/.index`, el índice de lo que copió el APK. Por eso una actualización del APK
   no lo toca (`extract_mods`, `runtime/android/main.c`).
-- El banco de comentarios del usuario no es un parche: va a `<files>/audio/` (§5).
 
 ## 2. `mod.json`
 
@@ -71,8 +66,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
   "version": "1.0.2",
   "description": "Plantillas de la Primera A y B al 1 de febrero de 2027, escudos y caras.",
   "base": "ULES00476",
-  "replaces": ["save", "afs", "textures", "faces", "uni", "logos", "commentary"],
-  "commentary": "own"
+  "replaces": ["save", "afs", "textures", "faces", "uni", "logos"]
 }
 ```
 
@@ -87,8 +81,7 @@ El layout de `docs/17`/`docs/28`, sin cambios:
 | `version` | no | ≤ 24 bytes, texto libre (`1.0.2`, `2027-02`). |
 | `description` | no | ≤ 400 bytes. |
 | `base` | sí | el juego que modifica: hoy solo `ULES00476` (PES6 PSP Europa, el de `docs/35`). |
-| `replaces` | sí | lista sin repetidos de `save`, `afs`, `textures`, `faces`, `uni`, `logos`, `commentary`. **Cada carpeta presente debe estar declarada y cada una declarada debe existir;** si no, rechazado. |
-| `commentary` | no | `own` (su `commentary/`; por defecto si lo declara en `replaces`), `base` (el banco del usuario, §5, sabiendo el problema 5), `none` (por defecto si no). |
+| `replaces` | sí | lista sin repetidos de `save`, `afs`, `textures`, `faces`, `uni`, `logos`. **Cada carpeta presente debe estar declarada y cada una declarada debe existir;** si no, rechazado. |
 
 Los campos desconocidos se ignoran, para que un parche hecho para una app más nueva siga funcionando si no
 necesita nada nuevo. Para lo que sí lo necesite está `format`.
@@ -109,7 +102,6 @@ Contenido, comprobado al importar (lo mismo que hace el juego al cargar, para fa
 - **`logos/`:** solo `<0..285>.png`, PNG de 8 bits con IHDR de 8 a 1024 px por lado; 0–114 banderas, 115–285 escudos; pisan al contenedor global `<raiz>/assets/logos.p6pak` (docs/80).
 - **`uni/`:** `uni/map.txt` obligatorio (`<id de equipo>,"<carpeta>"`) y, debajo, solo PNG y texto (`config.txt`,
   `shirt.png`/`all.png`, números, fuente, partes, máscara, overlay; docs/45).
-- **`commentary/`:** un `.afs` de PS2 (`AFS\0`) y su `.txt` con el mismo nombre; `names.afs` opcional.
 - **Tamaño:** se comprueba que quepa en el teléfono antes de escribir nada (lo descomprimido + 64 MB).
 
 ### 2.3 Parches sin `mod.json`
@@ -127,7 +119,6 @@ El tipo se detecta por los primeros bytes, no por la extensión:
 | `.zip` con `mod.json` (en la raíz o en una sola carpeta de primer nivel) | `PK\3\4` + `mod.json` | se valida (§2.2) y se extrae a `<mods>/<id>/` |
 | `.zip` sin `mod.json` («a lo bruto») | `PK\3\4` | se clasifica cada miembro (§4) |
 | `.afs` suelta de la PSP | sin `AFS\0`; tabla de sectores válida; nombre = una `.afs` del disco | se compara con la del disco y se guardan solo los miembros distintos (§4.1) |
-| `.afs` de PS2 con 13 127 clips | `AFS\0` | es un banco de comentarios: va a la fila de audio (§5) |
 | option file de PC (`KONAMI-WIN32PES6OPT`) suelto | 1 191 936 B y sus sumas de control | se convierte sobre el guardado del Original (§8) y queda como parche `option-file` |
 | cualquier otra `.afs` con `AFS\0` | `AFS\0` | **rechazada:** «archivo de PES6 PC o PS2: su formato no es el de la PSP» (problema 1) |
 | otra cosa | — | rechazada: «no es un parche (zip o afs)» |
@@ -143,7 +134,7 @@ miembro.
 | Miembro (en cualquier carpeta del zip) | Destino |
 |---|---|
 | `<nombre>.afs` donde `<nombre>` es una `.afs` del disco y **sin** `AFS\0` | `afs/<nombre>/<slot>.bin`, solo lo que cambió (§4.1) |
-| `<nombre>.afs` **con** `AFS\0` | rechazado todo el zip: PC/PS2 (problema 1). Si es un banco de 13 127 clips: «impórtalo en la fila Comentarista» |
+| `<nombre>.afs` **con** `AFS\0` | rechazado todo el zip: PC/PS2 (problema 1). |
 | carpeta `ULES00476*/` con `DATA.BIN` y `PARAM.BIN` | `save/<carpeta>/` (reglas de §2.2) |
 | `KONAMI-WIN32PES6OPT` (option file de PC, en cualquier carpeta) | se convierte a `save/ULES004760013000/` (§8). Un zip con más de una base de datos (dos option files, o uno y un guardado de PSP) se rechaza |
 | miembros bajo `uni/` (o `GDB/uni/`, o `kitserver/GDB/uni/`) | `uni/<lo que haya tras uni/>`: las equipaciones (§2, docs/45) |
@@ -168,33 +159,7 @@ La `.afs` del usuario y la del disco se leen por su tabla. Las dos deben tener *
 Si algún miembro no cumple, se rechaza el archivo entero. Los miembros iguales no se copian: el parche solo guarda
 lo que cambió y nunca contenido del disco.
 
-## 5. Comentarista: el banco del usuario
-
-Fila aparte en la pantalla Parches: **Comentarista**. El usuario elige su `e_sound.afs` (o `s_sound.afs`) del PES6
-de PS2. Se comprueba:
-
-- `AFS\0` y 13 127 clips;
-- la huella de la tabla (FNV-1a 64 de los 13 127 pares, es decir, de los offsets y largos, no del audio):
-  - `1ade46cba78cec57` = `e_sound.afs` PAL inglés (Brackley y Brooking), catálogo `e_sound.txt`;
-  - un `s_sound.afs` con 13 127 clips usa `s_sound.txt` (el original español de `docs/24`; su huella se agrega
-    cuando se mida una copia entera).
-- Cualquier otro: rechazado con su huella en el mensaje, para poder agregarlo.
-
-Se copia entero (388 MB el inglés) a `<files>/audio/<banco>.afs` (escritorio: `<io root>/audio`, es decir
-`build/audio`), en segundo plano y con progreso; `audio/bank.txt` dice cuál es, su catálogo y quién habla. Un banco
-nuevo reemplaza al anterior. Los catálogos (`e_sound.txt`, `s_sound.txt`) solo tienen números de clip, son nuestros y
-van en el APK (`mods/catalogues/`, copia de lo que genera `tools/commentary/build_catalogue.py`). Habla en el juego
-original y en los parches con `"commentary": "base"`; un parche con `own` usa el suyo
-(`pes6_patch_voice`, `setup_commentary` en los dos hosts). Quitar lo borra. El banco entero da el mismo catálogo que
-el recortado (2 748 entradas): `trim_bank.py` conserva la numeración.
-
-En escritorio, solo para desarrollo, si no hay banco del usuario el original sigue buscando
-`mods/commentary_en/e_sound.afs` (nunca va al repo ni a un APK).
-
-El banco recortado del APK de prueba (`mods/commentary_en/e_sound.afs`) deja de existir: el APK ya no lleva bancos de
-PS2, ni en las de prueba.
-
-## 6. La pantalla «Parches» (menú previo)
+## 5. La pantalla «Parches» (menú previo)
 
 Se abre con el botón **Parches**, a la izquierda de Jugar (Controles sigue a la derecha), en Android y en
 escritorio. Capturas: `build/shots/patches2/f*.png` (escritorio, `PES6_LAUNCHER_KEYS`).
@@ -205,7 +170,6 @@ escritorio. Capturas: `build/shots/patches2/f*.png` (escritorio, `PES6_LAUNCHER_
  ○ Torneo Chileno 2027          Comunidad PES6 Chile  1.0.2  31 MB
  ○ PECH 2026 (liga chilena)                                 265 MB
    ... (6 filas a la vista; se desplaza con el foco)
- | Comentarista  Brackley & Brooking (English)  [Elegir] [Quitar] |
  Descripcion del parche enfocado, o el resultado del ultimo import (2 lineas)
  X Usar  /\ Importar  [] Borrar  O Volver                 [ Borrar ]
 ```
@@ -222,7 +186,7 @@ escritorio. Capturas: `build/shots/patches2/f*.png` (escritorio, `PES6_LAUNCHER_
 - En escritorio la pantalla se ve igual, pero Importar no tiene selector: lo dice en la pantalla y se usa
   `pes6patch` (§9). Las capturas guionizadas aceptan `triangle` y `square` en `PES6_LAUNCHER_KEYS`.
 
-## 7. Qué cambia en el producto (`docs/29`)
+## 6. Qué cambia en el producto (`docs/29`)
 
 - `PES6_PRODUCT_VERSION` vacío por defecto: el menú lista **Original + los parches instalados**, y ya no se fuerza
   `pech2026`. Desaparece el interruptor «Liga chilena».
@@ -271,25 +235,22 @@ file.
 
 ```bash
 pes6patch list   <mods> [<iso>]
-pes6patch import <mods> <iso|-> <archivo> [<audio> [<guardado>]]   # .zip, .afs u option file de PC
+pes6patch import <mods> <iso|-> <archivo> [- [<guardado>]]   # .zip, .afs u option file de PC
 pes6patch pcof   <option file> <DATA.BIN base> <salida>             # el conversor solo
-pes6patch bank   <audio dir> <archivo.afs>        # el comentarista
 pes6patch delete <mods> <id>
 ```
 
 `tools/patch_test.sh` arma zips de prueba (con `mod.json`, a lo bruto, rutas con `..`, una `.afs` con `AFS\0`, un
-`uni/` de Kitserver (con y sin `GDB/`), un miembro que no cabe) y comprueba que cada uno se acepta o se rechaza con su mensaje. Usa `data/pes6.iso`
-y, si está, `~/Downloads/e_sound.afs` (`E_SOUND=`). Escribe solo en `build/patchtest/`.
+`uni/` de Kitserver (con y sin `GDB/`), un miembro que no cabe) y comprueba que cada uno se acepta o se rechaza con su mensaje. Usa `data/pes6.iso`. Escribe solo en `build/patchtest/`.
 
 ## 10. Estado (7/11, sin commit)
 
-- `runtime/common/patch.c|h` (formato, lista, importador, banco), `launcher.c` (pantalla Parches, botón Parches,
+- `runtime/common/patch.c|h` (formato, lista, importador), `launcher.c` (pantalla Parches, botón Parches,
   glifos `_ & ? !`), `version.c` (lista desde los parches), hosts (`main.c` de Android: selector e import en un hilo;
   escritorio: `window.c`, `main.c`), `product.h`/CMake (`PES6_PRODUCT_VERSION` vacío), `tools/android_build.sh`
-  (`PATCHES`, catálogos, ningún banco de PS2), `tools/patch_test.sh`.
+  (`PATCHES`), `tools/patch_test.sh`.
 - **`tools/patch_test.sh`: 45 de 45** (30 del importador + 15 del option file, §8). En el juego (escritorio): una `.afs` importada se aplica
-  (`[afs] e-text: 1 archive member(s) replaced`); el original habla con el banco importado
-  (`build/audio/e_sound.afs … catalogue …/catalogues/e_sound.txt: 2748 entries`); `pech2026` sigue con Palma.
+  (`[afs] e-text: 1 archive member(s) replaced`).
 - Android: compila (`-fsyntax-only` con el NDK); **sin APK ni prueba en el teléfono** (no se pidió).
 - **`uni/` (Kitserver) importable (11/12):** `PATCH_UNI` en `patch.c|h`; `check_uni` exige `uni/map.txt` y solo PNG y
   texto; un zip «a lo bruto» con `GDB/uni/` (o `kitserver/GDB/uni/`) se guarda como `uni/`; el resto del GDB sigue

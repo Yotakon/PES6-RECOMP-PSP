@@ -21,9 +21,10 @@ void pes6_camera_set_mode(int mode);
  * five pointers PES-PSP's patch_pes6_high_lod.py changes in the EBOOT, here in guest memory. */
 void pes6_high_lod(int on);
 
-/* The match at 60 Hz (the launcher's Partido setting, or PES6_SIM60): the game's own 60 fps
+/* The match at 60 Hz (always; PES6_SIM60=0 turns it off to compare): the game's own 60 fps
  * values every vblank (docs/18 §5b). The wish is for the whole run; 0 does nothing. */
 void pes6_match_rate_60(int on);
+void pes6_match_ps2_bar(int on);      /* 1: at 60 Hz the PS2's power per step (docs/42 §6) */
 int pes6_match_wants_60(void);        /* the wish */
 /* 0: the WIRELESS opponent plays at 30, so the next match is at 30 too (net.c, docs/15 §18). */
 void pes6_match_rate_allow_60(int allow);
@@ -39,6 +40,7 @@ extern int pes6_match_at_60;          /* the rate of the match being played or t
  * second vector: manual passes, Marseille roulette, lift ball). Without one nothing changes. Set by input.c each pad read. */
 extern int pes6_ps2pad_on;
 extern uint32_t pes6_ps2pad_right;      /* rx | ry << 8, 0x80 centred */
+extern uint32_t pes6_ps2pad_left;       /* lx | ly << 8, the same */
 extern uint32_t pes6_ps2pad_buttons;    /* PES6_PAD_L2 | R2 | L3 | R3 held at this read */
 
 #endif

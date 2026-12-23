@@ -8,11 +8,9 @@
 #                                     (several devices: ANDROID_SERIAL=<id> tools/android_build.sh install)
 #   tools/android_build.sh mods [install]
 #                                     the APK carries the preinstalled patches, mods/<id> for each
-#                                     id in $PATCHES (default pech2026; docs/38 §7), the commentary
-#                                     catalogues (mods/catalogues: clip numbers only, for the bank the
-#                                     player adds), the replacement music in mods/music (docs/11 §8)
+#                                     id in $PATCHES (default pech2026; docs/38 §7), the replacement music in mods/music (docs/11 §8)
 #                                     and the menu background, never the game data (pushed as above)
-#                                     nor a PS2 commentary bank: the APK that can be shared.
+#                                     : the APK can be shared.
 #                                     PRODUCT=<id>: the app plays only that patch (the old docs/29)
 #                                     PES6_LOBBY_SERVER=host:port: the online lobby built in (docs/41)
 #   tools/android_build.sh bundle [install]
@@ -165,26 +163,18 @@ if [ "$MODS" = 1 ]; then
     LIST="$OUT/mods_list.txt"; : > "$LIST"
     [ -d "$ROOT/mods" ] || mkdir -p "$ROOT/mods"      # a fresh checkout has no mods/ (CI): nothing to preinstall
     # Preinstalled patches (docs/38 §7): mods/<id>/ for each id in PATCHES (and PRODUCT) -- mod.json or
-    # version.txt, textures/, afs/, faces/, commentary/, save/ and uni/ (the kits, docs/45: map.txt +
+    # version.txt, textures/, afs/, faces/, save/ and uni/ (the kits, docs/45: map.txt +
     # the kit folders; not the .orig pristine copies, the .base copy of tools/roster_update.py, nor
     # source images). The player can delete them.
     for id in $PATCHES $PRODUCT; do
         [ -f "$ROOT/mods/$id/mod.json" ] || [ -f "$ROOT/mods/$id/version.txt" ] || { echo "no patch mods/$id"; exit 1; }
-        (cd "$ROOT/mods" && find "$id/mod.json" "$id/version.txt" "$id/textures" "$id/afs" "$id/faces" "$id/commentary" "$id/save" "$id/uni" "$id/logos" -type f ! -name '*.orig' ! -name '*.base' 2>/dev/null || true) >> "$LIST"   # a missing mod.json or version.txt is fine
+        (cd "$ROOT/mods" && find "$id/mod.json" "$id/version.txt" "$id/textures" "$id/afs" "$id/faces" "$id/save" "$id/uni" "$id/logos" -type f ! -name '*.orig' ! -name '*.base' 2>/dev/null || true) >> "$LIST"   # a missing mod.json or version.txt is fine
     done
     sort -u -o "$LIST" "$LIST"
     # Textures for every version (mods/common/textures: the menu background, tools/menu_background.py).
     (cd "$ROOT/mods" && find common/textures -type f -name '*.pam' 2>/dev/null || true) >> "$LIST"
     # Replacement music (tools/music_replace.py, docs/11 §8): mods/music/track*.pcm, for every version.
     (cd "$ROOT/mods" && find music -maxdepth 1 -type f -name 'track*.pcm' 2>/dev/null || true) >> "$LIST"
-    # Commentary (docs/24, docs/38 §5): only the catalogues, mods/catalogues/<bank>.txt (clip numbers,
-    # from tools/commentary/build_catalogue.py). The PS2 bank itself is the player's: imported in the
-    # menu's Patches page. No APK carries one (7/11, decision of the user). e_sound.lengths: the English
-    # bank's 13127 clip sizes (numbers, no sound), to place a bank in another language (docs/40).
-    (cd "$ROOT/mods" && find catalogues -maxdepth 1 -type f \( -name '*.txt' -o -name '*.lengths' \) 2>/dev/null || true) >> "$LIST"
-    if grep -E '\.afs$' "$LIST" | grep -vE '^[^/]+/(commentary|afs)/' | grep -q .; then
-        echo "a PS2 commentary bank outside a patch would go into the APK:"; grep -E '\.afs$' "$LIST" | grep -vE '^[^/]+/(commentary|afs)/'; exit 1
-    fi
     python3 - "$ROOT/mods" "$OUT/pkg/assets/mods" "$LIST" <<'PY'
 import hashlib, os, sys
 src, dst, lst = sys.argv[1:]

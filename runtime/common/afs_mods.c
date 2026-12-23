@@ -257,6 +257,22 @@ int pes6_afs_entries_data(const char *archive, const int *entries, int n, const 
     return ok;
 }
 
+int pes6_afs_entry_silence_vag(const char *archive, int entry) {
+    int64_t off, afs_off, afs_size;
+    uint32_t len;
+    FILE *iso;
+    if (!pes6_afs_entry_extent(archive, entry, &off, &len) || !archive_open(archive, &iso, &afs_off, &afs_size)) return 0;
+    uint8_t *d = malloc(len);
+    int ok = d && fseek(iso, (long)(afs_off + off), SEEK_SET) == 0 && fread(d, 1, len, iso) == len;
+    static const uint8_t zero[16];
+    ok = ok && len >= 16 && !memcmp(d, zero, 16);             /* un banco VAG empieza con un bloque a cero */
+    for (uint32_t i = 0; ok && i + 16 <= len; i += 16) { d[i] = 0; memset(d + i + 2, 0, 14); }  /* las banderas quedan */
+    ok = ok && psp_io_disc_patch(afs_off + off, d, len) == 0;
+    free(d);
+    fclose(iso);
+    return ok;
+}
+
 int pes6_afs_slot_data(const char *archive, uint32_t slot, const void *data, uint32_t len) {
     FILE *iso;
     int64_t afs_off, afs_size;
@@ -345,42 +361,5 @@ int pes6_afs_entries_load(const char *root) {
     }
     closedir(d);
     if (n) fprintf(stderr, "[afs] %s/afs: %d member(s) replaced\n", root, n);
-    return n;
-}
-
-/* ---- the PSP's goal shout, silenced at run time (tools/goal_voice_off.py did it into a mod) ---- */
-
-int pes6_afs_goal_voice_off(void) {
-    static const uint32_t banks[] = { 8941, 8943, 8945, 8947, 8949 };   /* en, fr, de, it, es */
-    int64_t afs_off, afs_size;
-    if (psp_io_disc_extent("PSP_GAME/USRDIR/0_text.afs", &afs_off, &afs_size) != 0) return -1;
-    const char *img = getenv("PES6_DISC_ISO");
-    FILE *iso = fopen(img && *img ? img : "data/pes6.iso", "rb");
-    if (!iso) return -1;
-    int n = 0;
-    for (size_t b = 0; b < sizeof banks / sizeof banks[0]; b++) {
-        uint8_t e[8];
-        if (fseek(iso, (long)(afs_off + 8 * (int64_t)banks[b]), SEEK_SET) != 0 || fread(e, 1, 8, iso) != 8) continue;
-        const uint32_t start = e[0] | e[1] << 8 | e[2] << 16 | (uint32_t)e[3] << 24;
-        const uint32_t sectors = e[4] | e[5] << 8 | e[6] << 16 | (uint32_t)e[7] << 24;
-        const int64_t len = (int64_t)sectors * AFS_SECTOR;
-        if (!sectors || len > (8 << 20) || (int64_t)start * AFS_SECTOR + len > afs_size) continue;
-        uint8_t *vag = malloc((size_t)len);
-        int ok = vag && fseek(iso, (long)(afs_off + (int64_t)start * AFS_SECTOR), SEEK_SET) == 0 &&
-                 fread(vag, 1, (size_t)len, iso) == (size_t)len;
-        for (int i = 0; ok && i < 16; i++) ok = vag[i] == 0;   /* a VAG bank starts with a zero block */
-        if (ok) {
-            for (int64_t i = 0; i + 16 <= len; i += 16) {      /* predictor/shift and nibbles; flags (+1) stay */
-                vag[i] = 0;
-                memset(vag + i + 2, 0, 14);
-            }
-            ok = psp_io_disc_patch(afs_off + (int64_t)start * AFS_SECTOR, vag, (uint32_t)len) == 0;
-        }
-        if (ok) n++;
-        else fprintf(stderr, "[afs] goal shout bank %u: not a VAG bank, left as it is\n", banks[b]);
-        free(vag);
-    }
-    fclose(iso);
-    fprintf(stderr, "[afs] the PSP's goal shout silenced (%d of 5 banks)\n", n);
     return n;
 }

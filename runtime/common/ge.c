@@ -17,9 +17,12 @@
  * logic ops, dithering, colour test.
  */
 #include "ge.h"
+#include "inner.h"
 #include "png.h"
+#include "p6mbody.h"
 
 #include <psprecomp/hle.h>
+#include "eye_uv.h"
 #include <psprecomp/mem.h>
 #include <psprecomp/cpu.h>
 #include <psprecomp/dispatch.h>
@@ -243,7 +246,7 @@ static inline uint32_t tex_fetch(const texture *t, int x, int y) {
 static void rec_texture(texture *t, int ok);
 static void rec_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count);
 static const pes6_ge_mesh *hook_mesh(uint32_t a, int w, int h);
-static int hook_body(uint32_t v, uint32_t t, int n, const pes6_ge_mesh **mesh);
+static int hook_body(const uint32_t *cmd, int ncmd, uint32_t v, uint32_t t, int n, const pes6_ge_mesh **mesh);
 static int hook_ball(pes6_ge_ball_fn fn, uint32_t v, uint32_t c, const pes6_ge_mesh **mesh);
 static const pes6_ge_mesh *hook_scene(const float camera[12], int *count);
 static int hook_overlay(const float view[12], pes6_ge_pt *out, int max);
@@ -273,6 +276,7 @@ static struct {
 } g_tr;
 
 /* The display list running now: the command's address and the CALLs that led to it. */
+#define CALL_DEPTH 32
 static uint32_t g_dl_pc;
 static const uint32_t (*g_dl_stack)[2];
 static const int *g_dl_sp;
@@ -1327,6 +1331,10 @@ static inline float rdf(const uint8_t *p) { float f; memcpy(&f, p, 4); return f;
 static inline int   rds16(const uint8_t *p) { int16_t v; memcpy(&v, p, 2); return v; }
 static inline int   rdu16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
 
+static void eye_ref_measure(const vformat *f, uint32_t vaddr, const uint8_t *ip, uint32_t count,
+                            float su, float ou, float sv, float ov);
+static const float *eye_ref_get(int lado);
+
 /* What every vertex of one primitive shares (draw_prim works it out once, docs/32). */
 typedef struct {
     float su, ou, sv, ov;        /* texture scale and offset (TEXSCALE/TEXOFFSET) */
@@ -2074,6 +2082,66 @@ void pes6_ge_face_part(uint64_t range, uint64_t slot) {
     g_face[g_nface].lo = (uint32_t)range; g_face[g_nface].hi = (uint32_t)(range >> 32);
     g_face[g_nface++].slot = (uint32_t)slot & 7;
 }
+/* Densidad UV del ojo que carga el propio juego para cada cabeza (clave: su trozo de ojos). Se mide
+ * al enviar ese trozo; en el primer cuadro de una cabeza aun no hay dato y la mirada va sin escalar. */
+static struct { uint32_t lo; float d[2][2]; } g_eye_ref[64];
+static unsigned g_eye_ref_next;
+static uint32_t eye_piece_lo(void) {
+    for (int i = 0; i < g_nface; i++) if (g_face[i].slot == 1) return g_face[i].lo;
+    return 0;
+}
+static const float *eye_ref_get(int lado) {
+    const uint32_t lo = eye_piece_lo();
+    for (int i = 0; lo && i < 64; i++) if (g_eye_ref[i].lo == lo) return g_eye_ref[i].d[lado];
+    return NULL;
+}
+/* El ojo del juego: posiciones en unidades int16 y UV finales (con su escala de textura). */
+static void eye_ref_measure(const vformat *f, uint32_t vaddr, const uint8_t *ip, uint32_t count,
+                            float su, float ou, float sv, float ov) {
+    enum { MAXV = 1024 };
+    static float v[MAXV * 5];
+    static uint8_t seen[MAXV];
+    const uint32_t lo = eye_piece_lo(), stride = (uint32_t)f->size * (uint32_t)f->morph;
+    if (!lo || f->through || f->wt || f->pos < 2 || !f->tc || (f->idx && !ip)) return;
+    uint32_t nmax = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t ix = !f->idx ? i : f->idx == 1 ? ip[i] : f->idx == 2 ? (uint32_t)rdu16(ip + i * 2) : MAXV;
+        if (ix < MAXV && ix + 1 > nmax) nmax = ix + 1;
+    }
+    const uint8_t *vp = nmax ? (const uint8_t *)psp_mem_ptr(vaddr, nmax * stride) : NULL;
+    if (!vp) return;
+    memset(seen, 0, sizeof seen);
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t ix = !f->idx ? i : f->idx == 1 ? ip[i] : f->idx == 2 ? (uint32_t)rdu16(ip + i * 2) : MAXV;
+        if (ix >= MAXV || seen[ix]) continue;
+        seen[ix] = 1;
+        const uint8_t *p = vp + (size_t)ix * stride;
+        float *o = v + n * 5;
+        for (int k = 0; k < 3; k++)
+            o[k] = f->pos == 2 ? (float)rds16(p + f->pos_off + 2 * k) : rdf(p + f->pos_off + 4 * k) * 32768.0f;
+        float tu, tv;
+        if (f->tc == 1) { tu = p[f->tc_off] / 128.0f; tv = p[f->tc_off + 1] / 128.0f; }
+        else if (f->tc == 2) { tu = (float)rdu16(p + f->tc_off) / 32768.0f; tv = (float)rdu16(p + f->tc_off + 2) / 32768.0f; }
+        else { tu = rdf(p + f->tc_off); tv = rdf(p + f->tc_off + 4); }
+        o[3] = tu * su + ou; o[4] = tv * sv + ov;
+        n++;
+    }
+    float d[2][2];
+    pes6_eye_uv_density(v, n, 5, d);
+    if (d[0][0] == 0.0f && d[1][0] == 0.0f) return;
+    /* el juego dibuja cada ojo en una primitiva aparte: se guarda el lado que traiga esta */
+    unsigned s = 0;                                     /* se vuelve a medir: la RAM se reutiliza */
+    while (s < 64u && g_eye_ref[s].lo != lo) s++;
+    if (s == 64u) {
+        s = g_eye_ref_next++ % 64u;
+        memset(g_eye_ref[s].d, 0, sizeof g_eye_ref[s].d);
+        g_eye_ref[s].lo = lo;
+    }
+    for (int lado = 0; lado < 2; lado++)
+        if (d[lado][0] != 0.0f) memcpy(g_eye_ref[s].d[lado], d[lado], sizeof d[lado]);
+}
+
 static int face_slot(uint32_t vaddr) {
     for (int i = 0; i < g_nface; i++)
         if ((vaddr & 0x0FFFFFFFu) >= g_face[i].lo && (vaddr & 0x0FFFFFFFu) < g_face[i].hi) return (int)g_face[i].slot;
@@ -2163,6 +2231,18 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     }
     const int game = slot > 0;                 /* textura y UV del juego */
     draw_ctx ctx = *base, *c = &ctx;
+    if (m->probe_n && m->probe_out && !m->px && c->textured) {   /* color de la manga (docs/87) */
+        const float su = f24(S.cmd[C_TEXSCALEU]), ou = f24(S.cmd[C_TEXOFFSETU]);
+        const float sv = f24(S.cmd[C_TEXSCALEV]), ov = f24(S.cmd[C_TEXOFFSETV]);
+        uint32_t texel[256];
+        const uint32_t n = m->probe_n < 256 ? m->probe_n : 256;
+        for (uint32_t i = 0; i < n; i++) {
+            const float u = (1.0f + m->probe_uv[2 * i] / 8.0f) * su + ou;
+            const float v = (1.0f + m->probe_uv[2 * i + 1] / 8.0f) * sv + ov;
+            texel[i] = tex_fetch(&c->tex, (int)floorf(u * (float)c->tex.w), (int)floorf(v * (float)c->tex.h));
+        }
+        *m->probe_out = pes6_inner_dominant(texel, n);
+    }
     if (!game && m->px) {                /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = m->atest_ref ? m->atest_ref : 0x80; c->atest_mask = 0xFF;
@@ -2400,8 +2480,11 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                  * aplique su escala y su desplazamiento (la mirada); en el atlas se anulan */
                 float fu = p[3], fv = p[4];
                 if (m->eye_uv && !game && !m->game_uv) {   /* la mirada, en UV finales del juego */
-                    fu = m->eye_scale[0] * fu + m->eye_off[0];
-                    fv = m->eye_scale[1] * fv + m->eye_off[1];
+                    /* la matriz es la de los ojos del juego: mismo recorrido del iris que en ellos */
+                    const int l = p[2] > 0;
+                    const float *d = m->eye_dens[l], *r = eye_ref_get(l);
+                    fu = m->eye_scale[0] * fu + m->eye_off[0] * (r && r[0] != 0.0f && d[0] != 0.0f ? d[0] / r[0] : 1.0f);
+                    fv = m->eye_scale[1] * fv + m->eye_off[1] * (r && r[1] != 0.0f && d[1] != 0.0f ? d[1] / r[1] : 1.0f);
                 }
                 float uv_u = game || m->game_uv ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (fu - sh.ou) / sh.su : fu;
                 float uv_v = game || m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (fv - sh.ov) / sh.sv : fv;
@@ -2464,7 +2547,7 @@ static void camera_set_view_hook(void) {
                 memcpy(&m[i], &w, 4);
                 if (!isfinite(m[i]) || fabsf(m[i]) > 1e6f) ok = 0;
             }
-            if (ok) { memcpy(g_main_view, m, sizeof m); g_main_view_ok = 1; }
+            if (ok) { memcpy(g_main_view, m, sizeof m); g_main_view_ok = 1; pes6_p6mbody_set_view(m); }
         }
     }
     psp_orig_camera_set_view();
@@ -2818,7 +2901,7 @@ static void overlay_draw(void) {
 }
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
- * long headless runs that only need the match (bot matches for the commentary, docs/39 §6). */
+ * long headless runs that only need the match (bot matches). */
 static int g_nodraw;
 
 /* Lo que cuestan los cuerpos P6M en este hilo, cada 10 s y por cuadro: reconocerlos y dibujarlos. */
@@ -3044,6 +3127,11 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             drawable = 0;
         const int slot = g_mesh && g_nface && c.textured ? face_slot(S.vaddr) : -1;
         const pes6_ge_mesh *face = slot >= 0 ? hook_mesh(PES6_ANY_TEX, 0, 0) : NULL;
+        if (slot == 1 && face)
+            eye_ref_measure(&f, S.vaddr,
+                            f.idx ? (const uint8_t *)psp_mem_ptr(S.iaddr, count * ISZ[f.idx]) : NULL, count,
+                            f24(S.cmd[C_TEXSCALEU]), f24(S.cmd[C_TEXOFFSETU]),
+                            f24(S.cmd[C_TEXSCALEV]), f24(S.cmd[C_TEXOFFSETV]));
         const int by_part = face && face->part[0] + face->part[1] + face->part[2] > 0;
         if (by_part) {                  /* pieza a pieza: cada una en lugar de la del juego */
             if (slot < 4 && !(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
@@ -3057,7 +3145,12 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_mesh *bm = NULL;
             struct timespec t0, t1, t2;
             clock_gettime(CLOCK_MONOTONIC, &t0);
-            const int mine = hook_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
+            /* la orden en curso y los CALL que llevan a ella, de dentro afuera (docs/88) */
+            uint32_t at[1 + CALL_DEPTH];
+            int nat = 0;
+            at[nat++] = g_dl_pc;
+            for (int d = g_dl_sp ? *g_dl_sp - 1 : -1; d >= 0; d--) at[nat++] = g_dl_stack[d][0] - 4;
+            const int mine = hook_body(at, nat, S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
             clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {
                 if (bm) mesh_draw(bm, &c, -1);
@@ -3272,7 +3365,6 @@ static void block_transfer(uint32_t arg) {
 /* ---- 7. display lists ---------------------------------------------------- */
 
 #define MAX_LISTS  64
-#define CALL_DEPTH 32
 
 typedef struct {
     int used, done;

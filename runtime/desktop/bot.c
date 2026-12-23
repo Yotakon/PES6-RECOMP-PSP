@@ -109,7 +109,7 @@ static uint32_t bot_step(uint32_t *analog) {
     const char *mode = "wait";
     if (pes6_phase(0) == 4 && pes6_phase(1) == 12) {   /* a stoppage's scene or replay: START now and then */
         /* x here could open the replay viewer ("X View  START End") after a goal, where the match then
-         * waited for good (docs/39 §6.4); START ends the viewer and skips the replay */
+         * waited for good; START ends the viewer and skips the replay */
         if (!g_next) { press(pes6_paused() ? B_X : 0x0008, 4); g_next = range(90, 150); }   /* half time's menu: x */
         return b;
     }

@@ -167,6 +167,7 @@ void psp_misc_register(void);
 void psp_misc_reset(void);
 int  psp_exit_requested(void);
 void psp_ctrl_set(uint32_t buttons, uint8_t ax, uint8_t ay);
+uint32_t psp_ctrl_buttons(void);                  /* what the last psp_ctrl_set held */
 uint64_t psp_audio_blocks(void);
 
 void psp_threadman_init(void);

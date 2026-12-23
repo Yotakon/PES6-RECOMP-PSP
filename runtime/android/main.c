@@ -64,17 +64,17 @@ void pes6_vk_set_cache(const char *path);
 #include "atrac.h"
 #include "audio.h"
 #include "dbgmem.h"
-#include "commentary.h"
 #include "widescreen.h"
 #include "minikit.h"
 #include "tuning.h"
 #include "rules.h"
 #include "faces.h"
 #include "ml_dev_game.h"
-#include "ml_dev_screen.h"
+#include "overlay_ui.h"
 #include "savemenu.h"
 #include "ml_drawer.h"
 #include "ui_layout.h"
+#include "inner.h"
 #include "p6mbody.h"
 #include "kserv.h"
 #include "kits.h"
@@ -720,12 +720,15 @@ static struct { int32_t id; int tap, done; float y0; } g_grab = { -1, 0, 0, 0 };
 
 /* The rows of the drawer: ball and stadium, and one for each team and kind that has extra kits
  * (uni/<team>/p..., g...). */
-enum { SEL_BALL, SEL_STADIUM, SEL_HOME, SEL_AWAY, SEL_HOME_GK, SEL_AWAY_GK, SEL_KINDS };
+/* SEL_INNER y las que vengan despues son de Editar jugador: alli el cajon solo trae esas. */
+enum { SEL_BALL, SEL_STADIUM, SEL_HOME, SEL_AWAY, SEL_HOME_GK, SEL_AWAY_GK, SEL_INNER, SEL_KINDS };
 static int selector_rows(int rows[SEL_KINDS]) {
     int n = 0;
-    if (!psp_mem.ram || !pes6_menu_strip()) return 0;
+    if (!psp_mem.ram) return 0;
+    if (pes6_edit_player() >= 0) { rows[n++] = SEL_INNER; return n; }
+    if (!pes6_menu_strip()) return 0;
     if (pes6_balls_count() || pes6_stadiums_count()) { rows[n++] = SEL_BALL; rows[n++] = SEL_STADIUM; }
-    for (int k = SEL_HOME; k < SEL_KINDS; k++)
+    for (int k = SEL_HOME; k < SEL_INNER; k++)
         if (pes6_kits_extra_count((k - SEL_HOME) & 1, k >= SEL_HOME_GK)) rows[n++] = k;
     return n;
 }
@@ -748,7 +751,10 @@ static void selector_step(int row, int dir) {
     int rows[SEL_KINDS];
     if (row < 0 || row >= selector_rows(rows)) return;
     const int k = rows[row];
-    if (k == SEL_BALL) pes6_balls_step(dir);
+    if (k == SEL_INNER) {
+        const int p = pes6_edit_player();
+        if (pes6_inner_set(p, !pes6_inner_get(p))) fprintf(stderr, "[inner] no se pudo guardar\n");
+    } else if (k == SEL_BALL) pes6_balls_step(dir);
     else if (k == SEL_STADIUM) pes6_stadiums_step(dir);
     else pes6_kits_extra_step((k - SEL_HOME) & 1, k >= SEL_HOME_GK, dir);
     haptic(12);
@@ -944,7 +950,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
         /* Controles: "Sin mando" (a controller): the screen takes no touches and nothing is drawn. */
         if (pad_off()) { g_touch_buttons = 0; g_stick_id = -1; g_stick_x = g_stick_y = 0; return 1; }
         /* A page of the port's own is up: its taps only, not the buttons hidden under it. */
-        if (pes6_md_is_open() || (psp_mem.ram && pes6_ml_dev_panel())) {
+        if (pes6_md_is_open()) {
             g_touch_buttons = 0; g_stick_id = -1; g_stick_x = g_stick_y = 0; return 1;
         }
         /* Before the game is loaded the menu only wants the tap and the drag above. The match's
@@ -1159,7 +1165,7 @@ static uint32_t drawer_input(uint32_t b) {
         return 0;
     }
     held &= b;
-    if (pes6_md_hub() && !pes6_ml_dev_panel() && (pressed & 0x0001u)) {
+    if (pes6_md_hub() && (pressed & 0x0001u)) {
         pes6_md_open_game(b & 0x0100u ? MD_TAB_CURVE : MD_TAB_RESULTS);      /* with L: growth */
         held = b;
         return 0;
@@ -1802,53 +1808,17 @@ static void selector_draw(void) {
                               : k == SEL_HOME ? L("Home kit", "Uniforme local")
                               : k == SEL_AWAY ? L("Away kit", "Uniforme visitante")
                               : k == SEL_HOME_GK ? L("Home keeper", "Portero local")
-                                                 : L("Away keeper", "Portero visitante");
+                              : k == SEL_INNER ? "Inner"
+                                               : L("Away keeper", "Portero visitante");
             const char *name = k == SEL_BALL ? pes6_balls_name() : k == SEL_STADIUM ? pes6_stadiums_name()
+                             : k == SEL_INNER ? (pes6_inner_get(pes6_edit_player()) ? L("On", "Puesto")
+                                                                                  : L("Off", "Sin inner"))
                              : pes6_kits_extra_name((k - SEL_HOME) & 1, k >= SEL_HOME_GK);
             selector_row(top + (14.0f + 25.0f * (float)i) * u, g_sel.row == i, title, name, a);
         }
     }
     ov_submit();
     OV.n = 0;
-}
-
-/* The development page closes on a face button or START, but not on the press that was still
- * held when the match ended (the first half second is ignored). */
-static void ml_dev_panel_input(void) {
-    static int up, frames;
-    static uint32_t was;
-    if (!pes6_ml_dev_panel()) { up = 0; frames = 0; was = 0; return; }
-    const uint32_t b = android_buttons();
-    if (!up) { up = 1; frames = 0; was = b; g_tap = 0; return; }
-    if (g_tap && frames >= 45) {                   /* a row picks the player, OK closes */
-        static pes6_ml_dev_row rows[64];
-        const int hit = ml_dev_screen_tap(g_tap_x, g_tap_y, g_w, g_h, pes6_ml_dev_rows(rows, 64),
-                                          pes6_ml_dev_panel_sel());
-        if (hit == -1) pes6_ml_dev_panel_hide();
-        else if (hit >= 0) pes6_ml_dev_panel_move(hit - pes6_ml_dev_panel_sel());
-    }
-    g_tap = 0;
-    if (frames++ < 45) { was = b; return; }          /* the button that ended the match */
-    const uint32_t pressed = b & ~was;
-    was = b;
-    if (pressed & 0x0010u) pes6_ml_dev_panel_move(-1);          /* up */
-    if (pressed & 0x0040u) pes6_ml_dev_panel_move(1);           /* down */
-    if (pressed & (0x4000u | 0x0008u | 0x2000u)) pes6_ml_dev_panel_hide();   /* X, START, circle */
-}
-
-/* The post-match experience page (docs/50): its layout lives in ml_dev_screen.c, here only the
- * primitives it draws with (the overlay's rectangles and FLOW's lettering). */
-static void ml_dev_panel_draw(void) {
-    if (!pes6_ml_dev_panel()) return;
-    pes6_ml_dev_row rows[64];
-    const int n = pes6_ml_dev_rows(rows, 64);
-    if (n <= 0) return;
-    if (!OV.prog) ov_init();
-    if (!OV.tex) font_init();
-    OV.n = 0;
-    const ml_dev_ui ui = { ov_rect, ov_text, ov_text_width, g_w, g_h };
-    ml_dev_screen_draw(&ui, rows, n, pes6_ml_dev_panel_sel());
-    ov_submit();
 }
 
 /* A gamepad in use hides the touch controls: one is plugged in (or was just used) and the
@@ -2202,56 +2172,6 @@ static int egl_init(void) {
 #endif
 
 /* Once per guest vblank, on the scheduler's stack: events, picture, swap. */
-/* Commentary (docs/24): a PS2 ?_sound.afs and its catalogue in the chosen version's
- * <files>/mods/<id>/commentary/ (docs/28), <files>/commentary/ (put there by hand) or
- * <files>/mods/commentary/ (from an APK built with tools/android_build.sh mods). */
-static void commentary_task(void) { pes6_commentary_frame(); }
-
-/* Our commentator speaks: the PSP's own goal shout goes quiet, or it says "It's in!" over the
- * commentator (docs/39 §2.1). env.txt PES6_GOAL_SHOUT=1 keeps it. */
-static void goal_shout_off(void) {
-    const char *gs = getenv("PES6_GOAL_SHOUT");
-    if (!(gs && *gs == '1')) pes6_afs_goal_voice_off();
-}
-
-static void setup_commentary(const char *dir, const char *mods) {
-    static const char *const banks[] = { "s_sound.afs", "e_sound.afs" };
-    const char *id = getenv("PES6_MOD");
-    const int voice = pes6_patch_voice(mods, id);
-    /* the original game, or a patch that asks for it (docs/38 §5): the player's own PS2 bank,
-     * imported in the Patches page into <files>/audio, with the app's catalogue for it */
-    if (voice == PATCH_VOICE_BASE) {
-        char afs[900], cat[900], audio[900];
-        snprintf(audio, sizeof audio, "%s/audio", dir);
-        if (pes6_bank_paths(audio, mods, afs, sizeof afs, cat, sizeof cat) != 0) {
-            LOGI("commentary: no bank of the player's (Patches > Spanish commentary)");
-            return;
-        }
-        if (pes6_commentary_open(afs, cat) != 0) return;
-        goal_shout_off();
-        pes6_commentary_set_enabled(pes6_settings_current.commentary);
-        psp_add_vblank_task(commentary_task);
-        LOGI("commentary from %s", afs);
-        return;
-    }
-    if (voice != PATCH_VOICE_OWN) return;
-    char path[900];
-    for (int b = 0; b < 2; b++) {                    /* the patch's own (PECH: Palma's) */
-        snprintf(path, sizeof path, "%s/%s/commentary/%s", mods, id, banks[b]);
-        FILE *t = fopen(path, "rb");
-        if (!t) continue;
-        fclose(t);
-        if (pes6_commentary_open(path, NULL) != 0) continue;
-        goal_shout_off();
-        snprintf(path, sizeof path, "%s/%s/commentary/names.afs", mods, id);
-        pes6_commentary_open_names(path);
-        pes6_commentary_set_enabled(pes6_settings_current.commentary);
-        psp_add_vblank_task(commentary_task);
-        LOGI("commentary from %s/%s/commentary", mods, id);
-        return;
-    }
-}
-
 /* One picture on its way to the screen: on the GE thread, behind the lists of its frame. */
 static atomic_int g_shows;
 
@@ -2312,7 +2232,6 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     else if (pes6_md_is_open()) drawer_draw();
     else {
         if (!getenv("PES6_NO_OVERLAY")) ov_draw();
-        ml_dev_panel_draw();                 /* the Master League development page (docs/50) */
         minikit_draw();                      /* the mods' kits on the strip screen (docs/45) */
         ball_preview_draw();                 /* the ball of the mods, turning (docs/45) */
         selector_draw();                     /* balls and stadiums (docs/45) */
@@ -2435,7 +2354,6 @@ static void on_vblank(void) {
             if (sc == 5 || sc == 8 || prev == 5 || prev == 8) pes6_audio_cut(5, 512);
         }
     }
-    ml_dev_panel_input();                        /* the development page: a button closes it */
     drawer_frame();
     static int hint = -1;                        /* env.txt PES6_HINT=0 turns the hints off */
     if (hint < 0) { const char *h = getenv("PES6_HINT"); hint = !(h && *h == '0'); }
@@ -3077,25 +2995,24 @@ static void iso_step(pes6_launcher *l, int want_pick) {
 }
 
 /* ---- patches, imported in the menu's Patches page (docs/38) --------------------------------
- * The page asks for a file (a patch, or the player's commentary bank); the same picker as the ISO
+ * The page asks for a file (a patch); the same picker as the ISO
  * (IsoPicker.java) hands over a descriptor, and patch.c checks and installs it in a thread while
  * the page shows the progress. The disc it compares PSP archives with is the game's ISO. */
 static char g_iso_path[768];             /* the ISO the game reads: <files>/pes6.iso or the APK's */
 static struct {
     int state;                           /* 0 idle, 1 the picker is open, 2 importing */
-    int bank;                            /* the Commentator row asked */
     pes6_patch_job job;
     char busy[48];
 } P;
 
 static void patch_step(pes6_launcher *l, int want, const char *dir, const char *mods) {
     JNIEnv *env = main_env();
-    if ((want == PES6_LAUNCHER_IMPORT || want == PES6_LAUNCHER_PICK_BANK) && P.state == 0 && I.state != ISO_PICKING &&
+    if (want == PES6_LAUNCHER_IMPORT && P.state == 0 && I.state != ISO_PICKING &&
         I.state != ISO_COPYING && iso_class(env)) {
         (*env)->CallStaticVoidMethod(env, I.cls,
             (*env)->GetStaticMethodID(env, I.cls, "pick", "(Landroid/app/Activity;)V"), g_app->activity->clazz);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-        else { P.state = 1; P.bank = want == PES6_LAUNCHER_PICK_BANK; }
+        else P.state = 1;
     }
     if (P.state == 1) {
         const int s = (*env)->CallStaticIntMethod(env, I.cls, (*env)->GetStaticMethodID(env, I.cls, "state", "()I"));
@@ -3111,20 +3028,14 @@ static void patch_step(pes6_launcher *l, int want, const char *dir, const char *
             const int fd = (*env)->CallStaticIntMethod(env, I.cls,
                 (*env)->GetStaticMethodID(env, I.cls, "openFd", "(Landroid/app/Activity;)I"), g_app->activity->clazz);
             if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-            char audio[900];
-            snprintf(audio, sizeof audio, "%s/audio", dir);
             const char *off = getenv("PES6_DISC_ISO_OFFSET");
             const int have_disc = I.on ? I.have : access(g_iso_path, R_OK) == 0;
             char save[900];                          /* the original's system save: a PC option file goes over it */
             snprintf(save, sizeof save, "%s/SAVEDATA/ULES004760013000", dir);
             const pes6_disc disc = { have_disc ? g_iso_path : NULL, off && !I.on ? atoll(off) : 0, save };
-            fprintf(stderr, "[patch] chosen: %s (%s)\n", name, P.bank ? "commentary bank" : "patch");
-            char ref[900];                           /* a bank in another language is placed against the English one */
-            snprintf(ref, sizeof ref, "%s/catalogues", mods);
-            pes6_bank_set_reference(ref);
+            fprintf(stderr, "[patch] chosen: %s\n", name);
             const int rc = fd < 0 ? -1
-                         : P.bank ? pes6_bank_import_start(&P.job, fd, name, audio)
-                                  : pes6_patch_import_start(&P.job, fd, name, mods, &disc, audio);
+                         : pes6_patch_import_start(&P.job, fd, name, mods, &disc);
             if (rc != 0) {
                 if (fd >= 0) close(fd);
                 pes6_launcher_patches_done(l, L("The file could not be read.", "No se pudo leer el archivo."), NULL);
@@ -3284,9 +3195,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         if (!px) return NULL;
         pes6_launcher l;
         pes6_launcher_init(&l, v, n, i >= 0 ? i : pes6_version_last(io_root, v, n), &settings, 1);
-        char audio[900];
-        snprintf(audio, sizeof audio, "%s/audio", io_root);
-        pes6_launcher_set_patches(&l, mods, audio, v, PES6_PATCH_MAX + 1, 1);
+        pes6_launcher_set_patches(&l, mods, v, PES6_PATCH_MAX + 1, 1);
         pes6_launcher_set_root(&l, io_root);
         pes6_launcher_set_online(&l);
 #if defined(__aarch64__)
@@ -3375,7 +3284,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             }
             if (i == PES6_LAUNCHER_DOWNLOAD) { download_update(&l); i = -1; }
             update_step(&l);
-            if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT || i == PES6_LAUNCHER_PICK_BANK) i = -1;
+            if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT) i = -1;
             if (i >= 0 && P.state) i = -1;                   /* Play waits for an import to end */
             n = l.n;
             if (g_surf == EGL_NO_SURFACE) continue;            /* paused: nothing to draw on */
@@ -3976,6 +3885,7 @@ void android_main(struct android_app *app) {
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_playerlist_init(mods);                  /* <mods>/playerlist.txt: ID : nombre de los jugadores */
+    pes6_inner_init(dir);
     pes6_balls_init(mods);                       /* <mods>/balls/map.txt: ball by PNG (docs/45) */
     pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* assets/kits.p6pak + mods/<id>/uni (docs/82) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
@@ -3989,10 +3899,11 @@ void android_main(struct android_app *app) {
          * distance. The old Low/Normal/High row only changed the samplers and this LOD table; mipmaps,
          * fog, dithering and lights are generated either way, so the selector is gone. */
         pes6_ge_gl_configure(scale, 0, 1);
-        setup_commentary(dir, mods);
         pes6_high_lod(1);
         const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
         pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */
+        pes6_match_ps2_bar(cs->power_bar == BAR_PS2);
+        pes6_p6mbody_set_cloth(cs->shirt_physics);
         /* the match in the screen's shape (docs/31), unless the player keeps the PSP's 16:9
          * (Pantalla); env.txt PES6_WIDE=0 keeps it 480:272 too */
         const char *wide = getenv("PES6_WIDE");

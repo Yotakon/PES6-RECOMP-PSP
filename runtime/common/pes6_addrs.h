@@ -128,7 +128,7 @@ enum {
 #define PES6_PAUSED            0x08A2F5C1u   /* u8 1 while the pause menu is open (match_pause_poll; measured) */
 #define PES6_PLAYER_PAD        0x47u         /* record + : u8 pad controlling it, >= 8 none */
 
-/* ---- the match, read by the commentary (docs/21) --------------------------- */
+/* ---- the match (docs/21) --------------------------- */
 #define PES6_MATCH_TEAMS       0x08A2F3C8u   /* u16[2] the two teams, index in the table 0x089AA89C (docs/21 §2c) */
 #define PES6_TEAM_COUNT        296u
 #define PES6_MATCH_PHASE       0x090B9C18u   /* u8[10], phase per level; [0] == 4 running, [1] 1 = in play */

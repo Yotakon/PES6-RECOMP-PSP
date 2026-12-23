@@ -137,7 +137,7 @@ typedef struct pes6_sheet {
 typedef struct pes6_db_player {
     uint16_t name[16];         /* +0x00 UTF-16LE */
     char     shirt_name[16];   /* +0x20 */
-    uint16_t callname;         /* +0x30 clip of the name in the PS2 commentary bank (docs/24) */
+    uint16_t callname;         /* +0x30 call-name of the player */
     uint8_t  _unk_32[0x02];
     uint8_t  sheet_68;         /* +0x34 -> sheet +0x68 */
     uint8_t  position;         /* +0x35 bits 4-7: 0 GK, 2 SW, 3 CB, 4 SB, 5 DMF, 6 WB, 7 CMF, 8 SMF, 9 AMF, 10 WF, 11 SS, 12 CF */

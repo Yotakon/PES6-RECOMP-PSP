@@ -1588,7 +1588,8 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `fmdl_normales()` y `fmdl_pelo.fmdl(..., con_normales=True)` las leen; no se recalculan desde
   triángulos. Se retiró el parche `unlit` (`MATL.flags bit0`) de la cara y no se aplica al pelo:
   el GE y el visor vuelven a iluminar y sombrear como a las caras PSP.
-- **Transformación exacta:** crudo `(x,y,z)` -> `transforma()` `(z,y,x)` -> `a_cuerpo()` con
+- **Transformación exacta:** crudo `(x,y,z)` (sin permutar: `transforma()` y `a_cuerpo()` intercambian X/Z dos veces;
+  corregido el 21/12/2026) con
   inversa traspuesta de `diag(sxz/16, sy, -sxz/16)`, normalización y giro rígido de cabeceo;
   después `p6m_a_runtime.py` aplica la reflexión cuerpo->cara `(-z,-y,x)`. En `recorta()` las
   normales nuevas se interpolan con el mismo factor `al` de posición/UV. En la deformación no
@@ -1604,6 +1605,8 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   `pes2021_a_cara.py`; no hay cambios de luces en el GE.
 
 ## Tono de piel PES 6 en el convertidor (20/12/2026)
+
+**Retirado (22/12/2026):** la máscara HSV y los tonos por k-means eran una heurística. Se quitaron la opción del menú, `--piel-tono` y `tono_piel.py`; la piel conserva el color del mod. Lo que sigue es histórico.
 
 - **Herramienta nueva:** `tools/cara/tono_piel.py` (cabecera/`--help`) aplica un tono de piel
   PES 6 a la textura de piel de una cara PES 2019/2020/2021, tocando **solo los texeles de
@@ -1710,3 +1713,24 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   misma imagen. `assetconv` host con el mismo mod genera `134845.p6m` y termina `1/1 ok`;
   en modo carpeta padre con `1044/` genera `1044.p6m` PASS. `morph_tabla_c.py --check`
   al dia. Sin probar aun en APK/telefono.
+
+
+## Sin solapa interna y normales corregidas (21/12/2026)
+
+- Se quita la solapa oculta del cuello (C y Python); el aro del cuello del cuerpo PC 996 es el mismo
+  de 10 vertices que usa el corte.
+- Las normales autoradas tenian X/Z cruzados respecto a los vertices (cara en C: coincidencia media
+  con la geometria 0,29 -> 0,95). Hay que reconvertir las caras ya generadas.
+
+## Mirada en los ojos de PES 2021 (21/12/2026)
+
+- El juego mueve la mirada con la matriz UV `obj+0x28` (`0x088E4B3C`), calibrada para su ojo.
+- Escala por ojo: densidad UV de la malla P6M (du/dz, dv/dy) / densidad del ojo que carga el
+  propio juego para esa cabeza (`eye_ref_measure` en `ge.c`, ajuste lineal en `eye_uv.h`).
+  En el primer cuadro de una cabeza todavia no hay medida y se aplica sin escalar.
+
+## Centrado del iris (21/12/2026)
+
+- Conversor C (`centra_iris`) y Python (`fmdl_cabeza.py`): la abertura visible de frente es el
+  globo menos lo que tapan piel y eyeline (recorte exacto de poligonos); el centro del iris
+  (uv 0.5, 0.5) se lleva al centro de su caja.

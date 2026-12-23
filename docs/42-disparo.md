@@ -76,8 +76,7 @@ huecos de 100, 200 y 300 ms a las dos velocidades y con 450 ms a ninguna (como a
 velocidad del balón (mediana ±2 %), × y △ (su contador `+0x221` se compara con `clock_unit >> 2`),
 los gestos del stick (ventanas con `DAT_08a2fee4`, de la tabla escalada) y la duración de casi
 todos los estados de juego (0x02, 0x05, 0x0E, 0x0F, 0x13, 0x19, 0x1B, 0x43: ±10 %). Los estados de
-un solo paso (0x00, 0x01) duran un paso a cada velocidad. Del lado del port ya estaban: comentarista
-(`pes6_step_30`), red (`net_ease_task`) y cámara.
+un solo paso (0x00, 0x01) duran un paso a cada velocidad. Del lado del port ya estaban: red (`net_ease_task`) y cámara.
 
 **Lo que quedaba sin aclarar** se investigó en §5.
 
@@ -129,3 +128,21 @@ instrucciones contra `game.ovl` y el C emitido (PASS). No toca la lógica ni los
 **Falsos positivos de la búsqueda de temporizadores:** `+0x112` y `+0x10D` son medidas de
 `chara_target_metrics` (distancia y ángulo), no esperas. `+0x4E` se carga desde la tabla escalada o
 guarda bits.
+
+## 6. A 60 Hz, los valores de PS2 (22/12)
+
+Sustituye el escalado por ganchos de §3 (la causa y las mediciones de arriba quedan como historia). Las
+cuatro funciones de la PSP (`shot_charge_queued`, `chara_act_04_FB_shoot`, `setpiece_charge`,
+`throw_in_charge`) solo escriben en `+0x4D` sumas por paso, el 16 inicial de la armada, el tope 0x80 y la puesta
+a 0. A 60 Hz cada suma toma el valor que carga el `game.ovl` de PS2: 32→16, 16→8, 8→4 (`kick_step_*`
+en `pes6_tuning.h`); los valores fijos no cambian. A 30 Hz la barra es la de la PSP. `PES6_SHOT_FILL`
+ya no existe.
+
+El interruptor **Jugabilidad > Barra de potencia** (`power_bar` en `settings.txt`) elige PS2 (por defecto) o PSP:
+con PSP, a 60 Hz quedan las sumas originales de la PSP y la barra carga el doble de rápido.
+
+Registrado en escritorio a 60 Hz: tiro armando 0→24 (16 + 8) y +8 por paso hasta 128; tiro libre o
+córner +4 por paso. Sin ejercitar en partido: tiro en espera y saque de banda.
+
+R×2 = R2 queda solo con **Controles: PSP**. Con PS2 (mando o táctil) R dos veces no se convierte, así que las
+acciones de Flow que lo usan (tiro controlado, pase y seguir) no dan R2.

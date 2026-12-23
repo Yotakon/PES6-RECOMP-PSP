@@ -11,7 +11,7 @@
 #include <zlib.h>
 
 #define REC_PAGE 4096u
-#define REC_VERSION 2u
+#define REC_VERSION 3u
 #define REC_BLOBS 65536u
 
 static struct {
@@ -33,7 +33,8 @@ typedef struct {
     int mesh_skip, mesh_skipped, mesh_skinned, nface, hide2d_n, main_view_ok, scene_drawn, scene_world_on;
     int mesh_swap, morph_on, gl_scale, gl_wide, view_wide;
     uint32_t mesh_tex, mesh_node, node, face_done, hide_lo, hide_hi, hooks;
-    uint32_t face[5][3];
+    uint32_t face[5][3], eye_lo[64], eye_next;
+    float eye_d[64][2][2];               /* ojos del juego medidos en cuadros anteriores */
     float morph_w[15], eye_uv[4], hide2d[2][4], main_view[16], mesh_scale, mesh_off[3], mesh_rot[3];
     __typeof__(g_ov) ov;
     __typeof__(g_fb) fb;
@@ -164,6 +165,7 @@ static void rec_mesh_put(const pes6_ge_mesh *m) {
     pes6_ge_mesh plain = *m;
     plain.v = NULL; plain.idx = NULL; plain.col = NULL; plain.px = NULL; plain.hair = NULL;
     plain.morph = NULL; plain.wt = NULL; plain.batch = NULL;
+    plain.probe_uv = NULL; plain.probe_out = NULL; plain.probe_n = 0;   /* solo devuelven un color al mod */
     rec_put(&present, 1); rec_put(&plain, sizeof plain); rec_put(h, sizeof h);
     const uint8_t hair = m->hair != NULL;
     rec_put(&hair, 1);
@@ -211,9 +213,9 @@ static void rec_mesh_result(const char *tag, int mine, const pes6_ge_mesh *m) {
 }
 
 static const pes6_ge_mesh *rep_mesh(uint32_t a, int w, int h) { (void)a; (void)w; (void)h; return rep_mesh_result('M', NULL); }
-static int rep_body(uint32_t v, uint32_t t, int n, const pes6_ge_mesh **mesh) {
+static int rep_body(const uint32_t *cmd, int ncmd, uint32_t v, uint32_t t, int n, const pes6_ge_mesh **mesh) {
     int mine = 0;
-    (void)v; (void)t; (void)n;
+    (void)cmd; (void)ncmd; (void)v; (void)t; (void)n;
     *mesh = rep_mesh_result('Y', &mine);
     return mine;
 }
@@ -273,8 +275,8 @@ static const pes6_ge_mesh *hook_mesh(uint32_t a, int w, int h) {
     if (REC_NOW) rec_mesh_result("M", 0, m);
     return m;
 }
-static int hook_body(uint32_t v, uint32_t t, int n, const pes6_ge_mesh **mesh) {
-    const int mine = g_body(v, t, n, mesh);
+static int hook_body(const uint32_t *cmd, int ncmd, uint32_t v, uint32_t t, int n, const pes6_ge_mesh **mesh) {
+    const int mine = g_body(cmd, ncmd, v, t, n, mesh);
     if (REC_NOW) rec_mesh_result("Y", mine, mine ? *mesh : NULL);
     return mine;
 }
@@ -308,6 +310,8 @@ static void rec_side_put(void) {
     z.mesh_tex = g_mesh_tex; z.mesh_node = g_mesh_node; z.node = g_node;
     z.nface = g_nface; z.face_done = g_face_done; z.hide_lo = g_hide_lo; z.hide_hi = g_hide_hi;
     for (int i = 0; i < 5; i++) { z.face[i][0] = g_face[i].lo; z.face[i][1] = g_face[i].hi; z.face[i][2] = g_face[i].slot; }
+    for (int i = 0; i < 64; i++) { z.eye_lo[i] = g_eye_ref[i].lo; memcpy(z.eye_d[i], g_eye_ref[i].d, sizeof z.eye_d[i]); }
+    z.eye_next = g_eye_ref_next;
     z.hide2d_n = __atomic_load_n(&g_hide2d_n, __ATOMIC_ACQUIRE);
     memcpy(z.hide2d, g_hide2d, sizeof z.hide2d);
     memcpy(z.morph_w, g_morph_w, sizeof z.morph_w); memcpy(z.eye_uv, g_eye_uv, sizeof z.eye_uv);
@@ -334,6 +338,8 @@ static void rec_side_get(void) {
     g_mesh_tex = z.mesh_tex; g_mesh_node = z.mesh_node; g_node = z.node;
     g_nface = z.nface; g_face_done = z.face_done; g_hide_lo = z.hide_lo; g_hide_hi = z.hide_hi;
     for (int i = 0; i < 5; i++) { g_face[i].lo = z.face[i][0]; g_face[i].hi = z.face[i][1]; g_face[i].slot = z.face[i][2]; }
+    for (int i = 0; i < 64; i++) { g_eye_ref[i].lo = z.eye_lo[i]; memcpy(g_eye_ref[i].d, z.eye_d[i], sizeof z.eye_d[i]); }
+    g_eye_ref_next = z.eye_next;
     memcpy(g_hide2d, z.hide2d, sizeof g_hide2d); g_hide2d_n = z.hide2d_n;
     memcpy(g_morph_w, z.morph_w, sizeof g_morph_w); memcpy(g_eye_uv, z.eye_uv, sizeof g_eye_uv);
     memcpy(g_main_view, z.main_view, sizeof g_main_view); g_main_view_ok = z.main_view_ok;

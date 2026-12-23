@@ -22,15 +22,18 @@ PES6_HOOK(contact_resolver, "game.ovl", 0x08FB0B70u, "contact: force resolver (p
 
 /* the shot's power (rec+0x4D, 0x80 full) grows by a fixed amount each step square is held: 0x20 while
  * the shot is queued, 0x10 while the kick winds up. Per step, so at 60 Hz twice as fast (rules.c) */
-PES6_HOOK(shot_charge_queued, "game.ovl", 0x08E1C0A0u, "shot: power while the shot is queued")
-PES6_HOOK(chara_act_04_FB_shoot, "game.ovl", 0x08EF1850u, "shot: the kick's action state (power while winding up)")
 /* the same power at a corner or free kick (+8 or +0x10 a step; v0 = 1 kick now: released or full) and
  * a long throw-in (+0x10 a step with circle; v0 = 0 throw now) */
-PES6_HOOK(setpiece_charge, "game.ovl", 0x08E08740u, "set piece: power while the button is held")
-PES6_HOOK(throw_in_charge, "game.ovl", 0x08FF8270u, "throw-in: power while circle is held")
 /* the controlled player's buttons from his pad, once a step: R pressed twice within the last 16 steps
  * (0x08A2FCCC + pad * 0x40) becomes R2 (controlled shot, slow dribble). 16 steps: 533 ms at 30 Hz, 267 at 60 */
 PES6_HOOK(chara_command_from_pad_r2, "game.ovl", 0x08DBB530u, "pad: the player's buttons; R twice in 16 steps = R2")
+/* "does he take the ball now?": the handler's own check, which would trap the held ball and cut the move */
+PES6_HOOK(feint_trap, "game.ovl", 0x08F1ED38u, "dribble move: the player's own ball control check")
+/* state 0x40's handler, the dribbling moves: written for 20-frame loops (rules.c: the rainbow flick is longer) */
+PES6_HOOK(feint_state, "game.ovl", 0x08E5EFA0u, "dribble move: the state's handler")
+/* the touch of a dribbling move (state 0x40): the handler calls it when the ball is within reach; speed and
+ * direction from the player, then the trajectory is predicted (rules.c: the rainbow flick's launch) */
+PES6_HOOK(feint_touch, "game.ovl", 0x08E358F8u, "dribble move: the touch of the ball")
 /* the shot's kick: power rec+0x4D, motion and sheet in, the ball's speed (+0x50) and lift (+0x74) out */
 PES6_HOOK(shot_kick, "game.ovl", 0x08EED288u, "shot: the kick (ball speed and lift from the power)")
 /* (dir, speed): the screen fades by `speed` of 256 each step. The match passes 0x3C0 / clock_unit (the same
@@ -104,6 +107,10 @@ PES6_HOOK(player_parts, "EBOOT.elf", 0x08935CF0u, "player appearance: which body
  * zeroes the two hand flags; the selector picks the fixed hand mesh 41-50 every frame (a0 = entity) */
 PES6_HOOK(player_state_near, "EBOOT.elf", 0x08840618u, "player: near-level state (hand flags)")
 PES6_HOOK(hand_select, "EBOOT.elf", 0x088485D4u, "player: picks the fixed hand mesh 41-50")
+
+/* the eyes' look (0x088E4B3C): writes obj+0x28 from anim+0x20/+0x24 for the 23 charas whose level of
+ * detail (obj+0x1BA) is 0. The PSP's closest level is 1; rules.c lets it through as PS2 does */
+PES6_HOOK(eye_gaze, "EBOOT.elf", 0x088E4B3Cu, "players: eye movement (texture matrix of the eyes)")
 
 /* the match's weather and light as the scene takes them: a0 0x089F5F70, a1 weather (0 clear, 1 rain,
  * 2 snow) 0x089F5F75, a2 and a3 the two after it. weather.c picks a winter exhibition's there */

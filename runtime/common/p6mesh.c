@@ -905,6 +905,24 @@ static int stadium_key(int stadium, int variant, int winter, int crowd) {
     return stadium * 64 + (variant & 7) + (winter ? 8 : 0) + ((crowd & 3) << 4);
 }
 
+/* El publico animado y las franjas guardan el numero de su malla: al ordenar las mallas hay que
+ * seguirlas por su uid, o sus cuadros acaban pintados en otra (p. ej. publico sobre la cancha). */
+static void sort_meshes(p6mesh_set *s) {
+    const int n = s->ncrowd + s->nstripes;
+    uint64_t *uid = n ? (uint64_t *)malloc((size_t)n * sizeof *uid) : NULL;
+    if (n && !uid) return;                          /* sin memoria: sin ordenar, pero correcto */
+    for (int i = 0; i < s->ncrowd; i++) uid[i] = s->m[s->crowd[i].mesh].uid;
+    for (int i = 0; i < s->nstripes; i++) uid[s->ncrowd + i] = s->m[s->stripes[i].mesh].uid;
+    qsort(s->m, (size_t)s->n, sizeof *s->m, mesh_cmp);
+    for (int j = 0; j < s->n; j++)
+        for (int i = 0; i < n; i++)
+            if (s->m[j].uid == uid[i]) {
+                if (i < s->ncrowd) s->crowd[i].mesh = j;
+                else s->stripes[i - s->ncrowd].mesh = j;
+            }
+    free(uid);
+}
+
 int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
     memset(s, 0, sizeof *s);
     if (variant < 0 || variant > 7) variant = 0;
@@ -927,7 +945,7 @@ int pes6_p6mesh_load_variant(p6mesh_set *s, int stadium, int variant) {
         if (!a && eff) a = pes6_assets_find_variant(stadium, 0, slots[i]);
         if (a) ok += add_mesh(s, a, slots[i], weather, winter);
     }
-    if (ok && s->n > 1) qsort(s->m, (size_t)s->n, sizeof *s->m, mesh_cmp);
+    if (ok && s->n > 1) sort_meshes(s);
     if (ok) {
         clock_gettime(CLOCK_MONOTONIC, &t1);
         const double ms = (double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-6;

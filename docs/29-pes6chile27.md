@@ -24,7 +24,7 @@
   missing» y Android lo escribe en el log.
 - **Vía interna para desarrollo** (no está en la interfaz):
   - `PES6_VERSION=original` corre el juego de fábrica. Es lo que usan `tools/regress.sh`,
-    `perf_run.sh`, `perf_profile.sh`, `tuning_demo.sh`, `rule_demo.sh` y `net_pair.sh`;
+    `perf_run.sh`, `perf_profile.sh`, `tuning_demo.sh` y `net_pair.sh`;
   - `PES6_VERSION=<id>` corre cualquier otro `mods/<id>` con `version.txt`;
   - `PES6_MENU=0` salta el menú previo;
   - en Android, las mismas variables en `env.txt`;
@@ -57,7 +57,7 @@
 
 | Orden | Lleva | Para |
 |---|---|---|
-| `tools/android_build.sh mods [install]` | la versión del producto (`mods/pech2026`), la música propia y el fondo del menú. **Sin** ISO ni EBOOT; el guion falla si los encuentra. **Sin** el banco general de comentarios (el PS2 original): el parche trae el suyo | **compartir o publicar**: cada uno pone su copia del juego |
+| `tools/android_build.sh mods [install]` | la versión del producto (`mods/pech2026`), la música propia y el fondo del menú. **Sin** ISO ni EBOOT; el guion falla si los encuentra. | **compartir o publicar**: cada uno pone su copia del juego |
 | `tools/android_build.sh bundle [install]` | lo mismo más `EBOOT.elf` y la ISO dentro | **solo el teléfono del usuario**; nunca se distribuye |
 
 - Las dos arrancan siempre en el parche, porque el filtro está en la librería.
@@ -213,7 +213,7 @@ considerable.
 ## 5c. WIRELESS jugaba con los jugadores de fábrica (arreglado, 2026-10-20)
 
 - **Informe del usuario** (teléfono contra el Mac): en red los jugadores tenían otros nombres, no
-  los del parche. Los clubes sí eran los chilenos (el comentarista registró los equipos 67 y 71,
+  los del parche. Los clubes sí eran los chilenos (equipos 67 y 71,
   plazas 3 y 7 de la Primera).
 - **Medido:** volcado de RAM (`PES6_DUMP_RAM`) en el menú y en WIRELESS (15@400). En el menú están
   los nombres del parche en UTF-16 (`0x0987DC02` «Benjamín Arce»). En WIRELESS esas mismas fichas
@@ -233,12 +233,11 @@ considerable.
 - **Límite:** si un jugador edita sus datos y el otro no, cada consola juega con los suyos (nombres o
   atributos distintos en cada lado).
 
-## 5d. Noche del 20 al 21/10: voz de gol, comentarios, música, mando y controles
+## 5d. Noche del 20 al 21/10: voz de gol, música, mando y controles
 
-Pedido del usuario: (1) quitar la voz de gol original en todos los idiomas; (2) que el «¡Le
-pegóoo!» de Palma no suene en despejes ni en el medio campo; (3) que la música propia rote y cambie
-al volver al menú; (4) ocultar los controles táctiles con un mando; (5) controles táctiles para dos
-pulgares; (6) un menú inicial al estilo PS2. Sin commits.
+Pedido del usuario: (1) quitar la voz de gol original en todos los idiomas; (2) que la música propia rote y cambie
+al volver al menú; (3) ocultar los controles táctiles con un mando; (4) controles táctiles para dos
+pulgares; (5) un menú inicial al estilo PS2. Sin commits.
 
 1. **Voz de gol.** La única voz del juego de PSP (una de cinco frases tras un gol, p. ej. «It's in!
    Yes!») es una muestra de `sceSas`, no ATRAC. En el teléfono, con `PES6_AUDIO_DUMP`, la pista del
@@ -253,41 +252,25 @@ pulgares; (6) un menú inicial al estilo PS2. Sin commits.
      silenciado, no el original, y se reemplazan 7 miembros.
    - Instrumento nuevo: `PSP_SAS_LOG=1` registra cada muestra que arranca, con su dirección y
      tamaño.
-2. **Comentarios de Palma** (`docs/24`):
-   - **Disparador:** el código de toque 4 (golpeo con □) también sale en despejes y pelotazos.
-     Ahora se juzga 6 vblanks después: es tiro si el balón va hacia la portería del extremo en que
-     está, a menos de ~33 m (|x| > 6 000) y cruzaría la línea de gol (x = ±16 500) a menos de 2 600
-     del centro. Si no, no se dice nada. El cabezazo lejano se juzga igual. `PES6_COMMENTARY_LOG`
-     registra «kick at goal / not a shot» con la posición.
-   - **Catálogo:** «goal» no tenía los gritos «¡GOOOOOOL!» (1020–1057: duran 10–13 s y el
-     catálogo cortaba en 8 s) y en cambio tenía las horas del partido (1058–1079). Por eso
-     `build_catalogue.py` acepta `max=<s>`. Además «shot_miss» tenía fueras de juego y faltas
-     (4515–4559) y «save» córneres y laterales, y ahora se filtran. Resultado: goal 45 → 58 clips,
-     save 180 → 117, shot_miss 78 → 33.
-   - **Banco recortado** rehecho con los gritos y los nombres que usan los jugadores (8000–11999):
-     188 MB.
-3. **Música** (`docs/11` §8): al volver de un partido o de un modo, el juego pone otra pista de su
+2. **Música** (`docs/11` §8): al volver de un partido o de un modo, el juego pone otra pista de su
    repertorio de menú. Ahora toda pista de música (≥ 60 s) que arranca en una escena de menú
    (título, menú, Editar, Liga/ML, lobby de WIRELESS) toca la siguiente canción del usuario
    (`track014_*`), en una rotación barajada una vez por sesión que no repite la anterior.
    - Verificado: al entrar en Editar suena `n02` tras `n01`.
-4. **Mando y controles; menú inicial:** `docs/19` §6.
-5. **Prueba de guion de esta noche:** los partidos guionizados (`club_match.sh`, también con el
+3. **Mando y controles; menú inicial:** `docs/19` §6.
+4. **Prueba de guion de esta noche:** los partidos guionizados (`club_match.sh`, también con el
    original) se quedan en el primer saque de puerta o de banda: el guion no lo saca. No es un fallo
-   del parche: en los partidos del usuario en el teléfono los saques funcionan. Por eso el
-   disparador del comentario solo se vio una vez («kick at goal: ball −9190,230 step −217,−82»).
-   Falta confirmarlo jugando.
+   del parche: en los partidos del usuario en el teléfono los saques funcionan.
 
 ## 5e. Interruptor «Liga chilena» en el menú previo (2026-10-30)
 
 Pedido del usuario: poder jugar también el PES6 original. `pes6_versions_list` (`version.c`)
 devuelve ahora el parche y, detrás, el original. Con exactamente esas dos versiones, la fila de
 versión del menú (`launcher.c`, `league_switch`) se llama **Liga chilena** y vale **Sí** (el parche)
-o **No** (el original: sin escudos, caras, texturas ni comentarios del parche, con su guardado en
+o **No** (el original: sin escudos, caras, texturas del parche, con su guardado en
 `<raíz>/SAVEDATA`, aparte del del parche). Con **No** tampoco suenan las canciones del usuario
 (`atrac.c`: sin `mods/music` si `PES6_MOD` está vacío) ni se carga el fondo del menú propio
-(`ge.c`: `mods/common` solo con una versión mod): música y fondo de Konami. Ni comentarista
-(`setup_commentary` de los dos hosts): la versión PSP no comenta (`docs/24`). Es el juego de
+(`ge.c`: `mods/common` solo con una versión mod): música y fondo de Konami. Es el juego de
 fábrica; solo quedan los ajustes del port (controles, resolución, sin demo en el título). La elección se recuerda (`version_last.txt`). Sin menú
 (guiones, `PES6_MENU=0`) se arranca el parche, como antes; `PES6_VERSION=original` sigue valiendo
 aunque falten los datos del parche (lo usa la regresión). Con seis filas (APK `iso`) las filas
@@ -314,7 +297,6 @@ miden 24 unidades en vez de 28.
 - **Partes del parche que siguen sin cubrir** (`docs/28`):
   - equipaciones de las plazas 23 y 70 (PECH no trae imágenes) y la 1.ª de la 25;
   - porteros de 122–131;
-  - nombres de equipo en la presentación del comentarista (el banco solo tiene cantos);
   - mallas de cabeza y pelo de PC.
   Ninguna impide jugar.
 

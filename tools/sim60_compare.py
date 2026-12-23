@@ -42,8 +42,7 @@ def play(out, hz, shift):
                PES6_SAMPLE='08A2BDD0:13248,08A3E360:256,08A2F5C4:80,08A2F3F0:4,089C43F4:4,08A2FEDE:32',
                PES6_SAMPLE_OUT=os.path.join(d, 'sample.bin'), PES6_WATCH_FROM='8@%d' % KICKOFF,
                EXTRA_INPUT=''.join(',8@%d:%s:%d' % (at(f + shift, hz), b, h * hz // 30) for f, b, h in PRESSES))
-    if hz == 60:
-        env['PES6_SIM60'] = '1'
+    env['PES6_SIM60'] = '1' if hz == 60 else '0'
     return subprocess.Popen(['tools/ref_match.sh'], env=env, stdout=open(os.path.join(d, 'log.txt'), 'w'),
                             stderr=subprocess.STDOUT)
 

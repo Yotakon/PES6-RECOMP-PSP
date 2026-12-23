@@ -26,7 +26,7 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 ADB=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}
 MODE=${1:-all}
-KEYS="PES6_SLOW_LOG PES6_COMMENTARY_LOG PES6_FACE_LOG"     # what prep adds to env.txt
+KEYS="PES6_SLOW_LOG PES6_FACE_LOG"     # what prep adds to env.txt
 
 say()  { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }

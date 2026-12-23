@@ -76,7 +76,7 @@ Fuente: manual de Kitserver 6 (`kitserver6/docs/manual.html`, kitserver.mapote.c
 
 ```
 <mods>/<id>/
-  mod.json   save/   afs/   commentary/            (como hoy)
+  mod.json   save/   afs/                          (como hoy)
   uni/map.txt                                      <id equipo>,"<carpeta>"   (comillas obligatorias)
   uni/<carpeta>/<equipo>/
       pa/ pb/  ga/ gb/                             1.ª y 2.ª de jugador y de portero (los guantes del portero van aquí)

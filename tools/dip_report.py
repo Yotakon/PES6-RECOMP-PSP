@@ -8,9 +8,6 @@ Reads, in file order (the log is written line by line, so the order is the time 
         every ~5 s, always on in the Android build;
   [slow] T ms: game a, waiting for the GE b, present cpu c, present blocked d, other e (scene S frame N)
         each game frame over 40 ms, with PES6_SLOW_LOG=1;
-  [commentary] ...  with PES6_COMMENTARY_LOG=1: goals, whistles, kick-off, plays -- the context
-        (a goal is followed by close-ups and the replay until "restart after the goal"; a whistle
-        by the cut-scenes of the stoppage until play goes on);
   [faces] chara i: id name  with PES6_FACE_LOG=1: a player drawn for the first time, the moment his
         face file is read (faces.c, on the game thread).
 thermal.tsv (written by the script while the match runs): seconds, [fps] lines in the log so far,
@@ -29,10 +26,6 @@ FPS_RE = re.compile(r"^\[fps\] ([\d.]+)\s+\(scene (\d+) frame (\d+)\) worst (\d+
 SLOW_RE = re.compile(r"^\[slow\] ([\d.]+) ms: game ([\d.-]+), waiting for the GE ([\d.-]+), present cpu ([\d.-]+), "
                      r"present blocked ([\d.-]+), other ([\d.-]+) \(scene (\d+) frame (\d+)\)")
 FACE_RE = re.compile(r"^\[faces\] chara (\d+): (\d+) (.*?)( \(no face\))?$")
-COMM_EVENT_RE = re.compile(r"^\[commentary\] (?:v\d+ )?(?:f\d+ )?([a-z_]+)(?: -> clip| skipped| too soon| \(no clips\))")
-PLAY = {"pass", "dribble", "tackle", "shot", "shot_miss", "shot_near", "shot_chance", "shot_wild", "cross",
-        "header", "through_pass", "back_pass", "save", "woodwork"}
-GOAL = {"goal", "own_goal", "equalizer"}
 WINDOW_S = 5.0                      # an [fps] line every ~5 s
 
 PART = {"game": "hilo del juego", "ge": "esperando al hilo de dibujo (GE)",
@@ -43,9 +36,7 @@ PART_WHY = {
     "present": "la GPU iba atrasada al mostrar el cuadro",
     "other": "Android no dejó correr al hilo: planificador, núcleos a baja frecuencia o calor",
 }
-TAG = {"goal": "gol: celebración y repetición", "stop": "parada: cortes y primeros planos",
-       "pre": "antes del saque inicial (salida de los equipos)", "faces": "caras nuevas"}
-
+TAG = {"faces": "caras nuevas"}
 
 def mmss(s):
     s = max(0, int(round(s)))
@@ -101,10 +92,8 @@ def load_freq(path, fps):
 
 def parse(path):
     fps, slow, faces_all, notes, info = [], [], [], [], []
-    state = {"goal": False, "stop": False, "kicked": False}
     faces_since = []                 # first-drawn players since the last [fps]/[slow] line
     window_tags = set()
-    match_started = False
     n_fps = 0
     with open(path, errors="replace") as f:
         for lineno, raw in enumerate(f, 1):
@@ -118,9 +107,6 @@ def parse(path):
                        "ge": float(m.group(6)) if m.group(6) else None,
                        "wait": float(m.group(7)) if m.group(7) else None,
                        "tags": set(window_tags), "faces": len(faces_since)}
-                if state["goal"]: rec["tags"].add("goal")
-                if state["stop"]: rec["tags"].add("stop")
-                if scene in MATCH_SCENES and not state["kicked"]: rec["tags"].add("pre")
                 if faces_since: rec["tags"].add("faces")
                 fps.append(rec)
                 window_tags.clear()
@@ -132,9 +118,6 @@ def parse(path):
                 parts = {"game": v[1], "ge": v[2], "present": v[3] + v[4], "other": v[5]}
                 rec = {"ms": v[0], "parts": parts, "scene": int(m.group(7)), "frame": int(m.group(8)),
                        "after_fps": n_fps, "tags": set(), "faces": list(faces_since)}
-                if state["goal"]: rec["tags"].add("goal")
-                if state["stop"]: rec["tags"].add("stop")
-                if rec["scene"] in MATCH_SCENES and not state["kicked"]: rec["tags"].add("pre")
                 if faces_since: rec["tags"].add("faces")
                 slow.append(rec)
                 faces_since = []
@@ -146,42 +129,10 @@ def parse(path):
                 faces_all.append((n_fps, who))
                 window_tags.add("faces")
                 continue
-            if line.startswith("[commentary]"):
-                if "restart after the goal" in line:
-                    state["goal"] = False
-                    continue
-                if "whistle cause" in line:
-                    if state["kicked"]:          # before the kick-off it is the kick-off's own whistle
-                        state["stop"] = True
-                        window_tags.add("stop")
-                    continue
-                if ": quiet" in line:
-                    notes.append((n_fps, "pausa o final del partido" if "paused" in line or "match over" in line else line))
-                    continue
-                e = COMM_EVENT_RE.match(line)
-                if not e:
-                    continue
-                ev = e.group(1)
-                if ev in GOAL:
-                    state["goal"] = True
-                    state["stop"] = False
-                    window_tags.add("goal")
-                    notes.append((n_fps, "gol"))
-                elif ev == "kickoff":
-                    state["kicked"] = True
-                    state["stop"] = False
-                elif ev in PLAY:
-                    state["kicked"] = True
-                    state["stop"] = False
-                elif ev in ("half_time", "full_time"):
-                    notes.append((n_fps, "descanso" if ev == "half_time" else "final"))
-                continue
             if line.startswith("[hint]") or line.startswith("[rules] match at 60") or "internal resolution" in line \
                     or line.startswith("gpu:") or line.startswith("[ge] ") and "replacement" in line \
                     or line.startswith("settings:") or line.startswith("env: "):
                 info.append(line)
-    if "env: PES6_COMMENTARY_LOG" not in info:       # no kick-off seen because none is logged
-        for r in fps + slow: r["tags"].discard("pre")
     for r in slow:                                   # a negative time printed unsigned (2^64 - x)
         for k, v in r["parts"].items():
             if v > 1e9: r["parts"][k] = 0.0
@@ -212,9 +163,6 @@ def main():
             out("  " + l[:150])
     if "PES6_SLOW_LOG" not in envs:
         out("  AVISO: esta sesión no tenía PES6_SLOW_LOG=1: solo hay líneas [fps] (cada ~5 s), sin el detalle de cada cuadro lento.")
-    if "PES6_COMMENTARY_LOG" not in envs:
-        out("  AVISO: sin PES6_COMMENTARY_LOG=1 no se sabe cuándo hubo goles, paradas o repeticiones.")
-
     at60 = any(l.startswith("[rules] match at 60") for l in info)
     if a.threshold_fps is None:
         a.threshold_fps = 55.0 if at60 else 27.5
@@ -242,15 +190,11 @@ def main():
     if faces_all:
         in_match = [f for f in faces_all if f[0] >= first_i - 1]
         out(f"  caras leídas por primera vez: {len(faces_all)} en total, {len(in_match)} ya en el partido.")
-    goals = [mmss(t_of(i)) for i, w in notes if w == "gol" and i >= first_i - 1]
-    if goals:
-        out("  goles hacia el minuto (reloj real desde el inicio): " + ", ".join(goals))
-
     # ---- the bad windows
     bad = [r for r in mfps if r["fps"] < a.threshold_fps or r["worst"] > worst_lim]
     out(f"\nVentanas de ~5 s con bajón: {len(bad)}")
     for r in sorted(bad, key=lambda r: (-r["worst"], r["fps"]))[:20]:
-        tags = [TAG[t] for t in ("goal", "stop", "pre", "faces") if t in r["tags"]]
+        tags = [TAG[t] for t in ("faces",) if t in r["tags"]]
         star = "★ " if tags else "  "
         th = temp_of.get(r["i"])
         temp = f", {th['max']:.0f} °C máx." if th and th["max"] is not None else ""
@@ -270,11 +214,11 @@ def main():
     for s in mslow:
         s["main"] = max(s["parts"], key=lambda k: s["parts"][k])
         by_part[s["main"]] = by_part.get(s["main"], 0) + 1
-        key = "+".join(t for t in ("goal", "stop", "pre", "faces") if t in s["tags"]) or "none"
+        key = "+".join(t for t in ("faces",) if t in s["tags"]) or "none"
         by_tag[key] = by_tag.get(key, 0) + 1
     for s in sorted(mslow, key=lambda s: -s["ms"])[:25]:
         p = s["parts"]
-        tags = [TAG[t] for t in ("goal", "stop", "pre") if t in s["tags"]]
+        tags = []
         if s["faces"]:
             tags.append("justo después de leer %d cara(s): %s" % (len(s["faces"]), ", ".join(s["faces"][:4])
                                                                   + (" …" if len(s["faces"]) > 4 else "")))
@@ -347,14 +291,14 @@ def main():
         return 0
     if not mslow:
         star = sum(1 for r in bad if r["tags"])
-        out(f"  {len(bad)} ventana(s) con bajón, {star} con gol/repetición, parada, salida de los equipos o caras nuevas (★);"
+        out(f"  {len(bad)} ventana(s) con bajón, {star} con caras nuevas (★);"
             " sin líneas [slow] no se sabe en qué hilo se fue el tiempo.")
     if mslow:
         main_part = max(by_part, key=by_part.get)
         out(f"  De {len(mslow)} cuadros lentos, {by_part[main_part]} se fueron sobre todo en: {PART[main_part]} "
             f"({PART_WHY[main_part]}).")
         tagged = sum(n for k, n in by_tag.items() if k != "none")
-        out(f"  {tagged} de {len(mslow)} coinciden con un gol/repetición, una parada, la salida de los equipos o caras nuevas (★).")
+        out(f"  {tagged} de {len(mslow)} coinciden con caras nuevas (★).")
         for k, n in sorted(by_tag.items(), key=lambda kv: -kv[1]):
             out(f"    {n:3d}  " + (" + ".join(TAG[t] for t in k.split("+")) if k != "none" else "sin nada de eso"))
         faces_hits = sum(1 for s in mslow if s["faces"])

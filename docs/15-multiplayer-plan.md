@@ -280,10 +280,10 @@ audio de cada instancia a `OUTDIR/{a,b}_chN.wav`).
   cambiar a «basta uno» sin desincronizar (las dos consolas ven los mismos bits), pero sería
   apartarse del juego original.
 
-**Prueba con el teléfono (2026-10-17, Redmi contra el Mac, APK con comentarista;
-`PES6_AUDIO_DUMP` y `PES6_COMMENTARY_LOG` en `env.txt`):** el pitido del saque inicial está en el
-audio del teléfono (≈3,7 kHz). El comentarista registró saque inicial, saque de banda, gol (con el
-marcador 0-1) y saque de puerta, pero **ninguna parada por falta** (causa 4): las «faltas» del
+**Prueba con el teléfono (2026-10-17, Redmi contra el Mac, APK con
+`PES6_AUDIO_DUMP` en `env.txt`):** el pitido del saque inicial está en el
+audio del teléfono (≈3,7 kHz). Hubo saque inicial, saque de banda, gol
+(0-1) y saque de puerta, pero **ninguna parada por falta** (causa 4): las «faltas» del
 usuario no las pitó el árbitro (ventaja o no falta), así que no había pitido que oír. En el Mac
 (`build/net_out`, dos instancias, ✕ mantenido para presionar y entradas): las dos piden los mismos
 pitidos de parada (`0x84050022` por la tabla de eventos de sonido y `0x8405001E/1F` por

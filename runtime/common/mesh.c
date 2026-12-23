@@ -1,5 +1,6 @@
 /* PES6PORT — carga de caras/pelo P6M nativo (y P6M1 legado; ver mesh.h). */
 #include "mesh.h"
+#include "eye_uv.h"
 
 #include "p6m.h"
 #include "p6m_import.h"
@@ -8,6 +9,7 @@
 
 #include <pthread.h>
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -348,6 +350,7 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
         for (uint32_t k = 0; k < n; k++) m->idx[out++] = vmap[pm->idx[a + k]];
     }
     m->nv = nv; m->nt = nidx / 3u;
+    if (kind == PK_OJOS) pes6_eye_uv_density(m->v, nv, 8, m->eye_dens);
     m->atest_ref = (int)pm->mats[mat_sel].atest_ref;
     m->blend = (int)pm->mats[mat_sel].blend;
     carga_textura_p6m(pm, pm->mats[mat_sel].tex, m);
@@ -409,6 +412,7 @@ static int carga_pack(const char *path, pes6_mesh *out) {
         else if (k == PK_OCLUSION) p->is_eyeoccl = 1;
         sub[k] = p;
     }
+    memcpy(base.neck_rgb, pm.neck_rgb, 4);
     base.hair = sub[PK_PELO];
     base.mouth = sub[PK_BOCA];
     base.eyes = sub[PK_OJOS];

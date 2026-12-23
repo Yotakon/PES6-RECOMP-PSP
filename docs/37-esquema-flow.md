@@ -184,7 +184,7 @@ servían.
 - subfase (`pes6_phase(1)`) **10** al pitido;
 - **12**, el corte del juego (~9 s);
 - **13** y **14**, la espera junto al banderín;
-- **1** en el mismo cuadro del tiro (el comentarista registra el pase en ese cuadro).
+- **1** en el mismo cuadro del tiro (el pase se registra en ese cuadro).
 
 `pes6_restart_type()` vale 3 desde el pitido y sigue en 3 después. El lanzador solo entra en
 `0x2D`/`0x30` con el tiro y sigue así unos 300 cuadros. `read_situation` decidía por ese estado:

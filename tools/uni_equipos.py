@@ -3,8 +3,8 @@
 
 Cada equipo tiene su kit en la entrada K de 0_text.afs `5606 + 12*id + 3*ranura`
 (ga 0, gb 3 porteros; pa 6, pb 9 jugadores). El id es el de la tabla del juego
-(0x089AA89C, docs/21 §2c); los nombres salen de la lista del comentarista original
-(`tools/commentary/teams_s_sound_original.txt`, que trae el id en la primera columna).
+(0x089AA89C, docs/21 §2c); los nombres salen de
+`tools/names/teams.txt` (el id en la primera columna).
 
 Las texturas de kit son 2:1: PSP 256x128 (+128x64), PS2 512x256 (el mismo atlas al
 doble) y HD de Kitserver 1024x512. El orden de equipos del PS2 no es el de la PSP: el
@@ -21,7 +21,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NAMES = os.path.join(ROOT, "tools", "commentary", "teams_s_sound_original.txt")
+NAMES = os.path.join(ROOT, "tools", "names", "teams.txt")
 BASE = 5606
 
 

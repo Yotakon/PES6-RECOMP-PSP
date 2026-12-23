@@ -13,7 +13,6 @@
 | `kitserver/GDB/Teams Logo/` (80 PNG) | escudos, sobre todo selecciones del Mundial 2026 | sí, como escudos propios o texturas |
 | `kitserver/GDB/faces`, `hair`, `boots`, `balls`, `skins`, `Scoreboards`… (~8 GB) | modelos y texturas de PC | no tal cual: formatos y modelos de PC |
 | `dat/0_text.afs` (9 806 ficheros) | texturas de PC comprimidas (cabecera `00 01 01 00` / `00 06 01 00`); los escudos de clubes van ahí (`unnamed_536`) | habría que decodificar el formato de PC |
-| `dat/s_sound.afs` | comentarios: **idéntico** al banco chileno ya analizado en `docs/24` | ya cubierto |
 | `dat/0_sound.afs` (536) | música y ambiente | posible con `tools/music_replace.py` |
 | `kitserver/*.dll`, `PES6.exe` | complementos de PC (marcadores, cámaras, sonido) | no |
 
@@ -61,7 +60,7 @@
   - Capturas: `build/shots/pech_a_s4_003250.png`, `pech_a_s8_000900.png`. Para repetirlo:
     `PES6_IO_ROOT=build/pech_test PES6_VERSION=pech2026 CHILE_HOME=3 CHILE_AWAY=7 tools/chile_match.sh`.
 
-## 3. Escudos, equipaciones y comentarios
+## 3. Escudos y equipaciones
 
 ### 3.1 Cargar mods que sustituyen datos del disco
 
@@ -196,22 +195,6 @@ Con eso se ven bien los iconos de Strip Selection, el radar y la ropa básica en
 - **Resultado:** 722 texturas. 1.ª y 2.ª de campo de las 121 plazas que las traen; porteros de 113
   plazas. Sin portero nuevo: 23 y 70 (sin imágenes) y 122–131, cuyos dos porteros visten la
   misma textura (mismos colores en el guardado), que no se puede repartir.
-
-### 3.5 Comentarios (hecho)
-
-- **El banco.** El `s_sound.afs` de PECH es una grabación nueva de Claudio Palma con la **misma
-  tabla de situaciones** que el banco anterior: el mismo número de clip, la misma situación. Por
-  eso sirven los bloques de `tools/commentary/blocks_e_sound_palma.txt`.
-- **Transcripción:** completa, con whisper (`build/comm_pech/`).
-- **Catálogo:** `mods/pech2026/commentary/s_sound.txt`, 2 570 entradas.
-- **Banco recortado:** 205 MB, con las frases y los nombres; sin los cantos.
-- **Nombres:** el índice de clip de cada jugador del option file de PECH (`+0x30`) apunta a su
-  nombre en este banco. Comprobado con Colo-Colo: Maureira, Vidal, Villagra, Madrid, Méndez…
-- **Zona de equipos (5279–5968):** son **cantos de hinchada** por equipo, estéreo y de ~1 minuto,
-  no nombres. La presentación se queda sin nombres de equipo.
-- **Por versión:** `mods/<id>/commentary/` tiene prioridad sobre el banco general en escritorio y
-  Android.
-- **Verificado** en un partido: saque inicial, pase, tiros, gol y nombres.
 
 ## 4. Varios años
 

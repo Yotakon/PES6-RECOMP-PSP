@@ -290,8 +290,7 @@ static void write_ppm(const char *path, const uint32_t *px) {
     fclose(f);
 }
 
-int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6_settings *settings, const char *mods,
-                         const char *audio) {
+int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6_settings *settings, const char *mods) {
     static const struct { const char *name; uint32_t mask; } KEYS[] = {
         { "up", 0x0010 }, { "down", 0x0040 }, { "left", 0x0080 }, { "right", 0x0020 }, { "cross", 0x4000 },
         { "circle", 0x2000 }, { "start", 0x0008 }, { "l", 0x0100 }, { "r", 0x0200 }, { "triangle", 0x1000 },
@@ -299,7 +298,7 @@ int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6
     };
     pes6_launcher l;
     pes6_launcher_init(&l, versions, *n, sel, settings, getenv("PES6_LAUNCHER_TOUCH") != NULL);   /* the phone's rows (tests) */
-    pes6_launcher_set_patches(&l, mods, audio, versions, vcap, 0);   /* no file picker: pes6patch (docs/38) */
+    pes6_launcher_set_patches(&l, mods, versions, vcap, 0);   /* no file picker: pes6patch (docs/38) */
     pes6_launcher_set_root(&l, getenv("PES6_IO_ROOT") && *getenv("PES6_IO_ROOT") ? getenv("PES6_IO_ROOT") : ".");
     pes6_launcher_set_online(&l);                                   /* the lobby (docs/41) */
     char script[256] = "";

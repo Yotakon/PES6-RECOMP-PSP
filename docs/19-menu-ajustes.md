@@ -79,8 +79,7 @@ lo recorren y capturan cada paso (`prefijo_full_N.ppm` a resolución completa).
 ## 6. Menú al estilo PS2 y controles táctiles para dos pulgares (2026-10-21)
 
 Petición del usuario: un menú inicial sencillo, como los de sistema de la PS2 y separado de la
-estética de PES, con resolución, calidad (baja, normal, alta) y controles; los comentarios
-siempre activados (fuera la opción); mantener el aviso de mando conectado; ocultar los
+estética de PES, con resolución, calidad (baja, normal, alta) y controles; mantener el aviso de mando conectado; ocultar los
 controles táctiles con un mando; y jugar mejor con dos pulgares (caminar o correr, tiros con L o
 R a la vez que □ o △).
 
@@ -103,7 +102,7 @@ conectado: <nombre>» (si lo hay) y «✕ Aceptar ‹ › Cambiar».
 | Resolución | Auto / 1× / 2× / 3× (480×272 por k) | los dos |
 | Calidad | Baja (todo sin suavizar) / Normal (como antes) / Alta (texturas suavizadas) | los dos |
 
-`settings.txt` gana `controls`, `res` y `quality`. `commentary` queda siempre en 1. La resolución y
+`settings.txt` gana `controls`, `res` y `quality`. La resolución y
 la calidad se aplican tras el menú con `pes6_ge_gl_configure(scale, texturas suaves, imagen suave)`.
 
 **Medido: el juego no usa la magnitud del stick.** `PES6_ANALOG=<cuando>,<lecturas>,<lx>,<ly>` (nuevo

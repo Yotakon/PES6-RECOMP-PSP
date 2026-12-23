@@ -24,7 +24,15 @@
 #define PES6_ML_AGE_MAX 46
 #define PES6_ML_CURVE_AGE 17    /* the age of a curve's first entry */
 #define PES6_ML_LIMIT 9900      /* hundredths: 99.00 */
-#define PES6_ML_KEEPING 25      /* the goalkeeping ability: only a keeper develops it */
+#define PES6_ML_KEEPING 25      /* goalkeeping ability (training adds it to all, as PS2 does) */
+#define PES6_ML_TRAIN_CATS 12   /* PS2 0xB7D4E0: 12 training categories (0 = Descanso) */
+#define PES6_ML_TRAIN_REST 0
+#define PES6_ML_FATIGUE_MAX 99  /* PS2 card byte +2, 0..99 */
+#define PES6_ML_FATIGUE_STEP 25 /* PS2 B68E70/B69030: +0x19 per training session */
+#define PES6_ML_INJURY_MIN_FATIGUE 61 /* PS2 B68940: fatigue >= 0x3D */
+#define PES6_ML_INJURY_SHORT_DAYS 10 /* B68940: 10 days */
+#define PES6_ML_INJURY_LONG_DAYS 15 /* B68940: '\x0f' */
+#define PES6_ML_INJURY_LAST_WEEK 44 /* B68940: 0x229B70() < 0x2C */
 
 typedef struct {
     uint32_t id;                /* player's database id (pes6_db_player index) */
@@ -34,6 +42,9 @@ typedef struct {
     int16_t  acc[PES6_ML_STATS];    /* the user's squad: hundredths earned per ability */
     uint8_t  joined;                /* 1 while he is in the user's squad */
     uint8_t  join[PES6_ML_STATS];   /* his abilities the day he joined it */
+    uint8_t  cat;                   /* training category 0..11 (PS2 card byte 0 high nibble) */
+    uint8_t  fatigue;               /* training fatigue 0..99 (PS2 card byte +2) */
+    uint8_t  rest;                  /* PS2 card byte +3 bits 5..7 (rest/recovery stage 0..7) */
 } pes6_ml_dev;
 
 /* The players developed by the last match, for the post-match screen and the Results tab. */
@@ -65,6 +76,10 @@ void pes6_ml_last_clear(void);
 int  pes6_ml_dev_last_week(void);
 void pes6_ml_dev_set_week(int week);
 
+/* The league week whose off-season training session was applied (0 = none), in the footer. */
+int  pes6_ml_dev_train_week(void);
+void pes6_ml_dev_set_train_week(int week);
+
 /* The record of a player, or NULL. add() creates it (age/curve clamped; `base` may be
  * NULL) and returns the existing one when the id is already there. */
 pes6_ml_dev       *pes6_ml_dev_find(uint32_t id);
@@ -94,12 +109,46 @@ void pes6_ml_dev_week(pes6_ml_dev *r, int keeper, int week);
 int  pes6_ml_dev_reborn_stat(const pes6_ml_dev *r, int stat, int keeper);
 void pes6_ml_dev_reborn(pes6_ml_dev *r, int keeper);
 
-/* Off-season rest/training (PS2 0xAF46E0): +2 hundredths in each developing ability. */
+/* Off-season rest/training (PS2 0xAF46E0): +2 hundredths in each of the 23 developing
+ * abilities (all except agility/aggression/mentality, as the PS2 loop does). */
 void pes6_ml_dev_rest(pes6_ml_dev *r, int keeper);
 
-/* PS2 0x94B400 / 0x277360: condition class 0 (no effective form) is form <= 2.
- * PSP packs form in bits 1-3 of condition record byte 0 (0..7). */
-int  pes6_ml_dev_psp_cond_zero(unsigned byte0);
+/* Training categories (PS2 0xB7D4E0): bit s (0..25, PES6_ML_STATS order) is set when the
+ * category trains ability s. Category 0 (Descanso) has no abilities. */
+uint32_t pes6_ml_dev_train_mask(int category);
+
+/* PS2 0xAF4440: +8 hundredths in each ability of the player's category (r->cat), if active
+ * and category != Descanso. Caller checks the condition class/eligibility. */
+void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active);
+
+/* PS2 B69EC0/B68E70 (0x29 Auto Training) and B6A090/B69030 (0x2C Adjust Training, after
+ * the category is written): active players add +8 (adjust, via r->cat) or +2 (auto) and
+ * accumulate +25 fatigue; inactive players or Rest take the rest recovery (0x94CFE0). */
+void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active);
+void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active);
+
+/* PS2 0x2B Full Rest (B69CF0/B68D70): rest recovery for every player. */
+void pes6_ml_dev_train_full_rest(pes6_ml_dev *r);
+
+/* Fatigue helpers (100-scale): add capped at 99, or rest recovery (0x94CFE0 default). */
+void pes6_ml_dev_fatigue_add(pes6_ml_dev *r, int amount);
+void pes6_ml_dev_fatigue_rest(pes6_ml_dev *r);
+
+/* PS2 0x94B400 / 0x277360 and PSP 0x08D676B8: condition class 0, 1 or 2 from the
+ * three bytes of a condition record (+4 factor index, +5 row, +6 column). Byte +6 == 2
+ * is class 0 directly; otherwise class 0 when factor*table == 0, 1 when < 0x15 and 2
+ * when >= 0x15. */
+int  pes6_ml_dev_cond_class(unsigned c0, unsigned c1, unsigned c2);
+
+/* PS2 0x151EA0 PRNG (xorshift): uniform 0..n-1; seed() restarts it for tests. */
+void pes6_ml_dev_rng_seed(uint32_t seed);
+uint32_t pes6_ml_dev_rng(uint32_t n);
+
+/* PS2 B68940 injury roll: fatigue >= 61, class 0, no condition record yet and a
+ * non-Descanso category are checked by the caller; db_bits is bits 6-7 of the player's
+ * DB byte +0x50 (PS2 0x970870 +0x1C). week is 0x229B70() (1..45). Returns 0, 10 or 15
+ * days and consumes the same rand(100) draws as B68940. */
+int  pes6_ml_dev_injury_days(int fatigue, int db_bits, int week);
 
 /* Forget the current career (a new/other Master League save, not a season change). */
 void pes6_ml_dev_reset(void);

@@ -29,8 +29,6 @@ de preguntar (para automatizacion).
 Argumentos utiles: --dt00 RUTA, --ojos-color 00..10, --face-diff RUTA, --ojos-sclera RUTA,
 --sin-ojos, --sin-pelo, --sin-oral, --sin-detalles, --down N, --escala-xz X, --pitch G
 (8 grados por defecto; --pitch 0 si el mod ya mira al frente; se recuerda por cara),
---piel-tono 0..3 (0 blanca, 1 triguena, 2 morena, 3 negra: recolorea solo la piel al tono
-PES 6 elegido, conservando labios, pelo, ojos, cejas, barba y detalles finos),
 --bajar-dientes-superiores U / --bajar-dientes-inferiores U (unidades de cara del juego/P6M).
 """
 import argparse
@@ -452,10 +450,6 @@ def main():
     ap.add_argument("--down", type=float, help="bajada de la cara al cuello (16 por defecto)")
     ap.add_argument("--escala-xz", type=float, help="escala horizontal (0.94 por defecto)")
     ap.add_argument("--pitch", type=float, help="giro de cabeceo en grados (8.0 por defecto; 0 sin giro); se recuerda por cara")
-    ap.add_argument("--piel-tono", type=int, choices=(0, 1, 2, 3),
-                    help="tono de piel PES 6 (0 blanca, 1 triguena, 2 morena, 3 negra) aplicado "
-                         "solo a la piel de la textura; conserva labios, pelo, ojos, cejas, barba "
-                         "y detalles finos (por defecto no se toca)")
     ap.add_argument("--bajar-dientes-superiores", type=float,
                     help="desplaza hacia abajo los dientes superiores del oral.fmdl, en unidades de "
                          "cara del juego/P6M; si se omite usa el preset de la cara oficial (30 u en Ronaldinho 134845/141591)")
@@ -464,8 +458,6 @@ def main():
                          "cara del juego/P6M; si se omite usa el preset de la cara oficial (10 u en Ronaldinho 134845/141591)")
     ap.add_argument("--sin-auto-ajuste", action="store_true",
                     help="no ajustar automaticamente down/escala/offset al aro del cuello")
-    ap.add_argument("--sin-solapa-cuello", action="store_true",
-                    help="no anadir el labio interno oculto que cubre grietas del cuello")
     ap.add_argument("--sin-prompt", action="store_true",
                     help="no preguntar por consola: falla si falta un archivo o dato")
     a = ap.parse_args()
@@ -567,23 +559,19 @@ def main():
             cmd += ["--escala-xz", str(a.escala_xz)]
         if pitch is not None:
             cmd += ["--pitch", str(pitch)]
-        if a.piel_tono is not None:
-            cmd += ["--piel-tono", str(a.piel_tono)]
         if a.bajar_dientes_superiores is not None:
             cmd += ["--bajar-dientes-superiores", str(a.bajar_dientes_superiores)]
         if a.bajar_dientes_inferiores is not None:
             cmd += ["--bajar-dientes-inferiores", str(a.bajar_dientes_inferiores)]
         if a.sin_auto_ajuste:
             cmd.append("--sin-auto-ajuste")
-        if a.sin_solapa_cuello:
-            cmd.append("--sin-solapa-cuello")
         sal = ejecuta(cmd, "pes2021_a_p6m.py")
         pack = os.path.join(tmp, "cara.p6m")
         sal2 = ejecuta([sys.executable, os.path.join(AQUI, "p6m_a_runtime.py"), cabeza,
                         "--pack", pack], "p6m_a_runtime.py --pack")
         for linea in (sal + "\n" + sal2).splitlines():
             if any(k in linea for k in ("auto-ajuste", "ajuste del cuello", "verificacion",
-                                        "costuras de piel", "solapa cuello", "tono de piel")):
+                                        "costuras de piel")):
                 print("  " + linea.strip())
         m = P6M.read_p6m_file(pack)
         if not any(str(x.get("name", "")) == "cara" for x in m.get("materials", [])):
@@ -602,8 +590,6 @@ def main():
             print("  ojos omitidos")
         if pitch is not None:
             print("  pitch: %.1f grados" % pitch)
-        if a.piel_tono is not None:
-            print("  piel: tono PES6 %d" % a.piel_tono)
         print("  config: %s ; dt00 cache: %s" % (config_path(), cdir))
     return 0
 

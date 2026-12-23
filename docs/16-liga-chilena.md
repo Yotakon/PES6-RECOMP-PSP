@@ -4,8 +4,7 @@
 > No reactivarla, no ofrecerla y no mencionarla salvo petición expresa del usuario.
 
 > Petición del usuario (2026-10-14): poder jugar en el port con los equipos chilenos del Apertura
-> 2007. Primer paso del plan de parches (equipos por *option file* + texturas reemplazables;
-> comentarios después).
+> 2007. Primer paso del plan de parches (equipos por *option file* + texturas reemplazables).
 
 ## 1. Objetivo y criterio de "hecho"
 
@@ -14,8 +13,7 @@ temporada (nombres, dorsales, posiciones, nacionalidad, edad, altura, pie). Se j
 entre dos de ellos en desktop y en el teléfono. Evidencia: capturas de Select Team, alineación y
 partido.
 
-Fuera de este paso: escudos, equipaciones y caras (texturas, paso siguiente), estadios,
-comentarios.
+Fuera de este paso: escudos, equipaciones y caras (texturas, paso siguiente), estadios.
 
 ## 2. Hallazgos que fijan el enfoque
 

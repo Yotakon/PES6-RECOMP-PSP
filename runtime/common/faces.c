@@ -19,6 +19,7 @@
 #include "kserv.h"
 #include "ge.h"
 #include "p6mbody.h"
+#include "inner.h"
 #include "mesh.h"
 #include "png.h"
 #include "pes6_game.h"
@@ -175,9 +176,57 @@ static face_tex *face_of(int id) {
 
 /* ge.c asks at every texture bind: the face texels of the player being drawn become his own
  * face (the same size as the game's, as tools/pech_faces.py makes them). */
+/* La piel del cuerpo (brazos, piernas y cuello) del jugador con cara convertida, llevada al color de
+ * su cara. Las 8 texturas de piel del juego (una por tono; tools/pech_kits.py SKINS) se comparten
+ * entre jugadores: se entrega una copia propia. La ganancia por canal es cara (aro del cuello, medida al
+ * convertir) / color predominante de la textura de piel (mediana): brazos y piernas quedan como la
+ * cara. El cuello de la textura trae sombra pintada y la conserva; por eso no se usa de referencia. */
+static const uint32_t *piel_del_cuerpo(uint64_t name, int w, int h, const uint32_t *(*base)(void)) {
+    static const uint64_t piel[8] = {
+        0xdec5d36b42a7c17eull, 0x59265e6055fe431full, 0xb868210b536c18adull, 0xeed782bb28648e7full,
+        0x5a1d85278ea08271ull, 0x3643078a0246d7f5ull, 0x6c6a6a4e5d641d18ull, 0x80b67f42005cbfd6ull };
+    int k = 0;
+    while (k < 8 && piel[k] != name) k++;
+    if (k == 8 || F.current < 0 || !escena_cara(pes6_scene())) return NULL;
+    const pes6_mesh *m = pes6_mesh_for_player(F.current);
+    if (!m || !m->neck_rgb[3]) return NULL;
+    enum { COPIAS = 64, MAX_PX = 256 * 128 };
+    static struct { int player; uint64_t name; uint32_t px[MAX_PX]; } c[COPIAS];
+    static int n, next;
+    for (int i = 0; i < n; i++)
+        if (c[i].player == F.current && c[i].name == name) return c[i].px;
+    const uint32_t *src = w * h <= MAX_PX ? base() : NULL;
+    if (!src) return NULL;
+    /* mediana por canal de toda la textura */
+    float cuerpo[3];
+    for (int ch = 0; ch < 3; ch++) {
+        uint32_t hist[256] = { 0 };
+        for (int q = 0; q < w * h; q++) hist[src[q] >> (8 * ch) & 255]++;
+        int v = 0;
+        for (uint32_t acc = hist[0]; 2 * acc < (uint32_t)(w * h); acc += hist[++v]) { }
+        cuerpo[ch] = (float)v;
+    }
+    float g[3];
+    for (int ch = 0; ch < 3; ch++) g[ch] = cuerpo[ch] > 0 ? (float)m->neck_rgb[ch] / cuerpo[ch] : 1.0f;
+    const int i = n < COPIAS ? n++ : next++ % COPIAS;
+    c[i].player = F.current; c[i].name = name;
+    for (int q = 0; q < w * h; q++) {
+        uint32_t out = src[q] & 0xFF000000u;
+        for (int ch = 0; ch < 3; ch++) {
+            const int v = (int)((float)(src[q] >> (8 * ch) & 255) * g[ch] + 0.5f);
+            out |= (uint32_t)(v > 255 ? 255 : v) << (8 * ch);
+        }
+        c[i].px[q] = out;
+    }
+    fprintf(stderr, "[faces] piel %d: cara %u,%u,%u cuerpo %.0f,%.0f,%.0f (%dx%d %016llx)\n", F.current,
+            m->neck_rgb[0], m->neck_rgb[1], m->neck_rgb[2], cuerpo[0], cuerpo[1], cuerpo[2], w, h,
+            (unsigned long long)name);
+    return c[i].px;
+}
+
 static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
-    (void)name;
-    (void)base;
+    const uint32_t *piel = piel_del_cuerpo(name, w, h, base);
+    if (piel) return piel;
     const uint32_t *boot = pes6_boots_swap(F.boot, w, h, addr);
     if (boot) return boot;
     if (F.log == 5 && F.current >= 0 && (addr & 0x0FFFFFFFu) != F.texels && w * h <= 256 * 256) {
@@ -766,6 +815,20 @@ static void faces_model_render(void) {
         }
     }
     pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
+    {   /* de quien es el modelo, para su inner (docs/87); no depende de los mods de caras */
+        int p = -1;
+        if (pes6_inner_any()) {
+            const uint32_t node = psp_cpu.r[6] - PES6_NODE_MATRIX;
+            for (int i = 1; i < PES6_CHARAS; i++)
+                if (pes6_chara_render_node(i) == node) {
+                    pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
+                    if (s) p = pes6_scene() == PES6_SCENE_EDIT ? editor_preview_id(i, s) : s->db_id;
+                    break;
+                }
+        }
+        pes6_p6mbody_model_player(p);
+        pes6_ge_post(pes6_p6mbody_set_player, (uint64_t)(int64_t)p, 0);
+    }
     if (F.on) hide_game_hair(psp_cpu.r[4], current, edit);
     g_morph_player = current;
     g_morph_edit = edit;
@@ -842,6 +905,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
                 gy.eye_uv = 1;
                 gy.eye_scale[0] = uv[0]; gy.eye_scale[1] = uv[1];
                 gy.eye_off[0] = uv[2]; gy.eye_off[1] = uv[3];
+                memcpy(gy.eye_dens, m->eyes->eye_dens, sizeof gy.eye_dens);
             }
             gy.hair = NULL;
             *tail = &gy; tail = &gy.hair;

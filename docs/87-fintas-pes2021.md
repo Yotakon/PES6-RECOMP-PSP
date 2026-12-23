@@ -1,0 +1,371 @@
+# 86 — Cómo arma PES 2021 una finta
+
+Lectura estática de `PES2021.exe` (PE64, base `0x140000000`) con Ghidra 11.2. Las direcciones valen solo para ese ejecutable. Tablas completas: `data/pes2021_fintas_tablas.md` y `data/pes2021_fintas.json`.
+
+## 1. Cadena de decisión
+
+1. **Pedido**: el mando entrega un grupo de gesto (0..7) o un comando directo (8..0x2B), un lado (pie) y una dirección.
+2. **Clase de velocidad** (0..3): `0x1407d9210`.
+3. **Sector** (0..17): ángulo relativo al cuerpo, `0x1406eb100`.
+4. **Grupo → comando**: `0x1407d8e20`.
+5. **Comando → tipo de finta**: tabla `0x1425ec130` (int `[44][2]`, por lado), `0x1407d9f90`, que además cambia el tipo según habilidades.
+6. **Tipo + velocidad → grupo de animación**: tabla `0x1425ec290` (u16 `[0x98][4]`), `0x1407d8a70`. `0xBE5` (3045) = sin finta.
+7. **Grupo + sector → animación + espejo**: `Animetable.bin`, `0x1406abb30` / `0x1406abd60`.
+8. **Sustitución por estilo del jugador**: `0x1406b2080` / `0x1406b3560` (estilo = `0x1406ea7b0`, u32 en +0xE8 de sus datos).
+9. **Ritmo de reproducción**: `0x1407d72c0`.
+
+## 2. Clase de velocidad (`0x1407d9210`)
+
+La velocidad sale de `(player+0xAC0)->vt[0x20](…,1)`; los umbrales son del orden de km/h.
+
+| Estado del jugador (`+0xAC8`) | Clase 0 | Clase 1 | Clase 2 | Clase 3 |
+|---|---|---|---|---|
+| general | ≤ 8,8 o balón a más de 78,75° | > 8,8 | > 19 | — |
+| 4 (ya en finta) | ≤ 11 | > 11 | > 19 | — |
+| acción 5 | ≤ 12 | > 22 (subcaso 6: 1) | 2 (subcaso 6, > 22) | resto |
+| 0x5D | ≤ 8,6 | > 8,6 | > 22 | según acción |
+
+Los subcasos de las acciones 5 y 0x5D dependen de métodos virtuales no identificados; leer la función antes de portarlos.
+
+`0x1407d8a70` puede **bajar** la clase en los tipos 0x35..0x4E: compara lo que avanza la animación con el espacio disponible y prueba con la anterior.
+
+## 3. Sectores
+
+18 sectores. Límites en `0x1425e36c0`: −180, −168, −150,5, −132, −110,5, −80, −60,5, −34, −15,5, 0, 15,5, 34, 60,5, 80, 110,5, 132, 150,5, 168, 180. Índice en `0x1425e3710` (0..17). 8/9 = al frente; 0/17 = atrás. Ángulo canónico de cada sector: `0x1425e3740`.
+
+Según el tipo, `0x1407ddd10` recorta la dirección a un rango permitido (112,5°, 90°, 45°) antes de elegir.
+
+## 4. Grupo de gesto → comando (`0x1407d8e20`)
+
+`rnd` = 0..99 (`0x1406e6bf0`). `hN` = bit N de habilidades (`0x1406ead40`, u64 en +0x40).
+
+| Grupo | Función | Comandos posibles |
+|---|---|---|
+| 0 | `0x1407d7dc0` | según sector, al azar: s0/17 → 11; s1-2 → {11,1B}; s3-4, sD-E → {11,14,1B,18}; s5-6 → {11,14,1B,1C,18}; sB-C → {11,14,1B,1D,18}; sF-10 → {11,1B}; s7-A → {11,14,18} |
+| 1 | `0x1407d80c0` | al azar {9, 8, B, A}; lado al azar |
+| 2 | `0x1407dbe90` | 14 (ruleta) o 1B, según h2, h0x26 y clase de velocidad; s0/17 → ninguna; s7-A → 14 |
+| 3 / 4 | `0x1407dc3b0` | s5-6: 1C (h1 sin h0x25 y rnd ≤ 80) o {11,1C,1C,11}; sB-C: 1D o {11,1D,1D,11}; resto 11 |
+| 5 | `0x1407dbde0` | s1-10 → 18; resto ninguna |
+| 6 / 7 | `0x1407dc280` | sin h0 → B; con h0 → {8,A,A,A,9,8,B} al azar |
+
+Filtro final `0x1407d81a0` (grupos 0, 3, 4): en sectores ≥ 5 puede convertir en 0x22 (h1, rnd < 4) o 0x1F (h0x10, rnd < 4).
+
+## 5. Variantes por habilidad (`0x1407d9f90`, tras la tabla)
+
+| Tipo base | Pasa a | Condición |
+|---|---|---|
+| 0x16 | 0x17 | rival a < 9 (90°) o < 6 (180°) |
+| 0x2D / 0x2E | 0x30 / 0x2F, 0x3D / 0x3E, 0x7D / 0x7E | ability 0x34/0x35; h2 + sector |
+| 0x35 / 0x36 | 0x4B / 0x4C | atributo 0x65F del jugador |
+| 0x49 / 0x4A | 0x4D / 0x4E | atributo 0x65F del jugador |
+| 0x37..0x3A | 0x91 / 0x92 | parado, con atributo 0x65F |
+| 0x3F / 0x40 (doble toque) | 0x81 / 0x82 | h0x25 |
+| 0x3F / 0x40 | **0x83 / 0x84 (suela)** | h0x20 con rival ≤ 4, o h0x25+h0x20+h1 |
+| 0x3F / 0x40 | 0x73 / 0x74, 0x77 / 0x78 | h0, h4, h0x10, h0x20 + sector |
+| 0x53 / 0x54 | 0x93 / 0x94, 0x51 / 0x52 | estilo 0x11AA o h1 |
+| 0x55 / 0x56 | 0x4F / 0x50 | h1 |
+| 0x5B / 0x5C (heel lift) | **0x7F / 0x80** | parado o clase 0, y estilo 0x9DA0 o h3+h2+h1 |
+| 0x61 / 0x62 | 0x69/0x6A, 99/100, 0x5F/0x60 | estilo, rival ≤ 4, h4, h5, sector |
+
+Los nombres de cada `hN` no se han verificado: deducirlos por las animaciones que desbloquean.
+
+## 6. Comandos principales
+
+| Comando | Tipo (lado 0/1) | Familia de animaciones |
+|---|---|---|
+| 08 | 37/38 | stepover / scissors in |
+| 09, 29, 2A, 2B | 35/36 | scissors |
+| 0A | 49/4A | scissors |
+| 0B | 39/3A | body feint |
+| 11 | 3F/40 | double touch |
+| 14 | 2D/2E | roulette |
+| 18 | 61/62 | draw open / close |
+| 1A | 5B/5C | heel lift / sombrero (arcoíris) |
+| 1B | 3B/3C | kick feint / onetime |
+| 1C | 53/56 | in-out |
+| 1D | 55/54 | out-in |
+| 23 | 45/46 | shake foot |
+| 24, 25 | 85/86, 89/8A | double touch |
+| 26, 27, 28 | 8B/8C, 8D/8E, 8F/90 | dribble / slide |
+
+## 7. Ritmo: cómo se adapta a cada jugador
+
+El juego **no estira el desplazamiento según la velocidad punta**. Cambia de animación por clase de velocidad (§2) y ajusta el ritmo:
+
+```
+ritmo = 0,99375 + 0,75 · R(c) · 0,175 + 0,1 · a²
+a     = limitar((h - 40) / 59, 0, 1)
+```
+
+- `h` = atributo 0x17 del jugador (`0x1406e6660`). Si el valor de `0x140a581c0` baja de 0x15 (parece el cansancio), se resta `0x14 - valor`.
+- `R(c)` = tabla `0x1425e3790` (31 valores, 1,0 → 0,0), índice `30·limitar((c − 0,9166)/0,1667, 0, 1)`. `c` = float en `player+0xA08 → +0xF0 → +0xC0`; no identificado.
+- Tipos 0x91/0x92: 0,6 en vez de 0,75. Tipos 0x6D/0x6E: ritmo = 1.
+- 0x35/0x36 con h0, o 0x3B/0x3C con h0x26: +0,025. 0x3B/0x3C sin h0x26: −0,05.
+
+El ritmo se guarda en `Feint+0x30` y divide la duración restante (`0x1407d2630`).
+
+## 8. Formatos
+
+**`Animetable.bin`** (dt13, `common/anime/AnimeTable/bin/`): u32 `[3045][18]`. Bits 0-12 = id de animación + 1 (0 = ninguna); bit 13 = espejo. Cargador: `0x1406aa440`.
+
+**`Animation.bin`** (`common/anime/Mbinfo/bin/`): registros de 36 bytes. u32 0, bits 0-12 = id usado por `Animetable`; float +8 / +12 = `root_pos_blend_z` / `x`. Las claves de `anim_infos.json` **no** son ese id: se cruzan por esos dos floats.
+
+## 9. Clases (RTTI conservado)
+
+| Clase | vtable / funciones |
+|---|---|
+| `match::anime::action::Feint` | `0x1407df500`, `d79a0` (update), `d7860`, `d74a0`, `d6da0` (ajuste hacia balón), `e06d0`, `dd700` (inicio), `dcae0` (puede cancelar), `e11b0`, `dc7c0` (contacto) |
+| `match::player::ActionFeint` | `0x140920ec0`, `0x140514dc0`, `0x14094ea20` |
+| `match::pad::ThinkUnitFeint` (CPU) | `0x1408aedb0`, `0x1408b5020`, `0x1408af370` |
+| Selector principal | `0x1407ddd10` |
+
+## 10. Comparado con el port
+
+- El "salto seco" usado (5731, `feint_doubletouch_0_3_000_sole`) es el tipo 0x84 **parado**. En carrera el juego usa el grupo 1049 (`feintrun_doubletouch_3_3_000_sole`).
+- La croqueta en carrera (in_in) es el tipo 0x81/0x82, clases 1-2.
+- El port no aplica aún el ritmo de §7 ni la sustitución por estilo.
+
+## 11. Mando: qué hace cada finta
+
+Los comandos 0..43 son los `FEINT_KIND_*` de `constant_match.bin` > `feintCommand.o` (dt18); los
+grupos 0..7 de §4 son `AUTO`, `AUTO_PULL`, `SEMIAUTO_FRONT/LEFT/RIGHT/BACK/LEFT_PULL/RIGHT_PULL`.
+Tabla completa: `data/pes2021_fintas_mando.md`. Lee la tabla `0x1408a9e80`.
+
+- Doble toque: stick derecho **mantenido** hacia un lado del cuerpo (90 ± 25), sin R2.
+- Heel lift (arcoíris): doble toque de R3, o R3 + stick izquierdo + R3.
+- Ruleta: R2 + giro del stick derecho.
+- El "salto seco" no tiene combinación propia: es la variante de suela del doble toque (§5).
+
+## 12. Balón
+
+Cada animación trae sus toques (`hit_data`): cuadro, hueso, posición del balón (cm; y = altura) y
+desplazamiento respecto al hueso. Datos de las fintas en `data/pes2021_fintas_balon.json`.
+En el juego (`0x1407dc7c0`) el toque es válido solo si el balón real está cerca de
+hueso + desplazamiento (radio por método virtual `+0xB0`); por eso un rival puede quitarlo.
+
+### 12.1 Cómo se mueve el balón entre toques
+
+Lectura estática del descompilado. No hay una velocidad fija por toque: el código arma una orden con
+**destino + cuadros** (más factor de fuerza en el último).
+
+| Toque | Función (animación de 2+ toques: `0x1407d29a0`) | Orden |
+|---|---|---|
+| Primero | `0x1407df840` (`0x1407df5e0` en 5B/5C/7F/80) | destino = balón actual + vector de `0x1406ea5a0` girado al ángulo de la finta; cuadros = (cuadro del toque siguiente − actual) / ritmo (×1,5 en 85/86) |
+| Intermedios | `0x1406ef970` | igual; en 5B/5C/7F/80 velocidad directa (abajo) |
+| Último | bloque final de `0x1407d29a0` / `0x1407dfac0` | orden al regate (`0x1407bd430`): velocidad del jugador (mínimo 0,56), ángulo, destino, factor |
+
+- Factor del último toque: base por finta + `(99 − habilidad 0x18) × 0,004` + azar
+  `rand(n + (99 − hab)/2) / 100`; el ángulo puede desviarse al azar.
+  En el doble toque (81–84) la base de `0x1407d29a0` es 0,6 / 1,0 / 1,1 / 1,3 según `jugador+0x245f`
+  (campo sin identificar) y la velocidad (corte 0,7); n = 20.
+- `0x1407bd430`: distancia = largo de vectores de la animación de regate × factor;
+  cuadros = base por habilidad 0x2B + cuadros que le quedan a la animación / ritmo.
+- Taco (5B/5C/7F/80), toque intermedio: vector (0; 19008; 5184) / (3600 × cuadros por segundo) × escala
+  del jugador (`+0x3b18`), girado al ángulo: a 60 cuadros, 5,28 m/s hacia arriba y 1,44 m/s al frente
+  con escala 1.
+
+#### Vector entre toques (`0x1406ea5a0` → `0x143fb5e20`, leído con Ghidra)
+
+El cuerpo está en la sección `.impdata` (importar además esa zona); descompila sin desproteger nada.
+
+```
+si toque < número_de_toques − 1:
+    v = (balón[toque+1] − balón[toque]) × 0,01            (cm → m)
+    v ×= escala del jugador (+0x3b18), limitada a 0,9166 … 1,0833
+si espejo: v.x = −v.x
+```
+
+`balón[i]` es la posición del balón del toque i (`0x1406aff90`). Doble toque, escala 1, con los datos de
+`data/pes2021_fintas_balon.json` (x lateral, z al frente):
+
+| Variante | Cuadros de los toques | Desplazamiento (cm) | Distancia |
+|---|---|---|---|
+| En carrera | 10 → 17 | x 114,30; z 116,52 | 163,2 cm |
+| Salto seco | 10 → 22 | x 165,50; z 38,18 | 169,9 cm |
+
+### 12.2 Del último toque a la velocidad del balón (leído con Ghidra)
+
+`0x1407bd430` escribe la orden (`jugador+0x25c8`). Campos: `+0x20` destino, `+0x58` subtipo (0),
+`+0x5c` ángulo, `+0x64` cuadros. Comando de balón de tipo 6. Despacho `0x140865d70`: subtipo 0 y
+tipo ≠ 2 → `0x140868500`.
+
+- θ = `+0x5c` limitado a ±87°. N = `+0x64` (mínimo 1). D = distancia horizontal balón → destino.
+- Velocidad horizontal s por cuadro: bisección (10 vueltas) entre D/N y 3·D/N; si D/N < 5 km/h el
+  mínimo es 0.
+- Velocidad vertical = `tanf`(θ)·s (`0x1415a17d4` es la importación `tanf`).
+- En cada vuelta simula N cuadros con la física del balón (`0x140876360`) y compara lo recorrido
+  con D (tolerancia 0,01).
+- `+0x6c` distinto de 0 sustituye la vertical por `tanf`(`+0x6c`)·3,5/30; en las fintas vale 0
+  (bandera `+0x29` de la orden de regate = 0).
+- Base de θ: 5B/5C 45° (55° si el id de `plVar35->vt[0x18]` es 0xFA4), 7F/80 56°, más azar.
+- Aire (`0x140874470`), m/s y s: a = (0; −9,80665; 0) y, solo si la velocidad horizontal
+  h > √7,716 (10 km/h): a += k·v + m·(v × ω con los signos de abajo).
+  - k = −0,5 · airRegistNormal · 1,293 · 0,0371105 · e; con A = dragSpeedMax y B = dragSpeedMin
+    en m/s: e = h si h ≤ B; 2B − h si B < h ≤ A; h + 2(B − A) si h > A.
+  - m = min(h; 23,6111) · magnusRate · π² · 0,0118126 · 0,108686.
+  - ax += (vz·ωy − vy·ωz)·m; ay += (vx·ωz − vz·ωx)·m; az += (vy·ωx − vx·ωy)·m.
+- Integración (`0x140876360`) a 1/60 s: v += a·dt; p += v·dt. Radio del balón 0,108686. En el aire
+  el giro no cambia.
+- Coeficientes (`constant_match.bin` > `ball.o`, copiados como en `0x141e73720`):
+  airRegistNormal 1,0; dragSpeedMax 96,995 km/h; dragSpeedMin 56,9956 km/h; magnusRate 0,035.
+- Giro inicial (`0x14086c100`): para comando tipo 6, ω = 2,0 vueltas/s (dato `0x238`) alrededor del
+  eje horizontal perpendicular al lanzamiento, en el sentido que hace bajar el balón; se sustituye
+  solo si la orden trae `+0xd8` (no verificado que la finta lo deje en 0). El giro lateral solo
+  desvía y la bisección lo compensa.
+- Falta para dar alturas en metros: D y N de cada jugada (salen de los vectores de la animación de
+  regate × factor y de la habilidad 0x2B, `0x1407bd430`).
+
+## 13. Mando: cómo se leen los pasos
+
+`0x140a5f5b0` recorre los pasos del último al primero sobre el historial de entrada
+(`0x140a64790(historial, i)`; i = 0 es lo más reciente). Cada paso trae un mínimo y un máximo de
+cuadros (bytes `+5` y `+6`; máximo 255 = sin tope).
+
+| Tipo | Función | Comprueba |
+|---|---|---|
+| 0 | `0x140a5de40` | mantenido entre mínimo y máximo cuadros |
+| 1, 4 | `0x140a5d470`, `0x140a5d550` | cambio: activo en i y no en i+1 (pulsado) |
+| 2, 5 | `0x140a5e700`, `0x140a5e7e0` | cambio: activo en i+1 y no en i (soltado) |
+| 3 | `0x140a5df10` | primer cuadro que cumple, tras mínimo–máximo cuadros |
+| 9 + 10/11 | `0x140a5f9c0` | giro de stick: 10/11 = sentido; umbral de inclinación 0,7; tolerancia 22,5° |
+
+Los tipos con byte `+8` distinto de 0 usan una segunda tabla (`0x1434a2dc0`), no leída.
+
+## 13.1 Sin verificar
+
+- D y N numéricos por jugada (12.2) y el valor de `+0xd8` en la orden.
+- Qué número de tipo corresponde a cada nombre `COMMAND_*` y cómo se pasa `tiempo` (s) a cuadros
+  (cargador `0x1408a9e80`).
+- La lógica de la CPU (`ThinkUnitFeint`).
+
+## 14. Repetir
+
+```sh
+python3 -I tools/pes2021_fintas.py PES2021.exe Animetable.bin Animation.bin anim_infos.json docs/data
+python3 -I tools/pes2021_fintas_mando.py constant_match.bin anim_infos.json docs/data/pes2021_fintas.json docs/data
+```
+
+Ghidra: importar `.trace`, `.rdata`, `.data` y `.pdata` como binario crudo en `0x140001000` (`x86:LE:64:default`, `-noanalysis`) y decompilar por dirección; el análisis completo no hace falta.
+
+### 14.1 Código fuera de `.trace` (`.impdata`)
+
+Si el descompilado muestra `thunk_EXT_FUN_…` / `halt_baddata`, el cuerpo no está protegido sin remedio:
+suele estar en `.impdata`, que no se importa. Basta recortar de `PES2021.exe` una ventana de 16 MiB
+alrededor de la dirección y añadirla antes de decompilar (`analyzeHeadless … -readOnly -preScript`):
+
+```python
+# Jython (Ghidra): BASE = dirección virtual del recorte, ventana.bin = el recorte
+from java.io import FileInputStream
+import os
+m = currentProgram.getMemory()
+b = m.createInitializedBlock('imp', toAddr(BASE), FileInputStream('ventana.bin'),
+                             os.path.getsize('ventana.bin'), monitor, False)
+b.setExecute(True)
+```
+
+Solo se lee; no se modifica ni se desprotege el ejecutable.
+
+## Repetición: cada finta tiene su número de animación
+
+- El visor de repetición guarda por jugador e instante el número de animación (`anim+0x30`) y el cuadro (`+0x38`). Con un número
+  prestado (`0x367`, devuelto al terminar) la repetición dibujaba la animación original.
+- Ahora cada clip ocupa un número vacío de la tabla del juego (`0x5A0` + fila de `g_moves`; `0x59A..0x5C9` están a cero). Se vuelven
+  a poner en cada paso, con los cuatro clips cargados; su entrada `+4` es la del `0x367`.
+- Probado en escritorio (arcoíris): adelante y atrás en el visor, cuadros 1..52. Sin probar: repeticiones guardadas vistas desde el menú.
+
+## Variantes del comando arcoíris (0x1A)
+
+Fuente: tabla tipo→grupo `0x1425ec290` y `Animetable.bin` de PES 2021. Las guías públicas solo citan "R3 dos veces".
+Sectores: 8/9 = stick al frente (±15,5°); 0/17 = atrás (±12°). Los demás no dan animación. 5C y 80 son las versiones en espejo.
+
+| Situación | Stick | Animación | Es arcoíris |
+|---|---|---|---|
+| Parado, 5B/5C | frente | `feint_heellift_0_3_000` | sí (taco) |
+| Parado, 7F/80 | frente | `feint_rainbowflick_0_3_000_y0_ver20` | sí |
+| En carrera (clases 1 y 2) | frente | `feintrun_heellift_3_3_000` | sí (taco) |
+| Parado (clase 0) | atrás | `feint_sombreroflick_meialua_0_3_180_y0_instep_ver23` | no (sombrero atrás) |
+
+7F/80: parado o clase 0, y estilo 0x9DA0 o habilidades h3+h2+h1. Clase 0: ≤ 8,8 km/h o balón a más de 78,75°.
+
+## Parado con el balón: cómo lo sabe el juego (PSP)
+
+Parado, el juego no marca poseedor (`0x08A2F618` = 0). El manejador `chara_act_00_idle` (`0x08EE5028`, leído con
+Ghidra) usa el subestado `+0x18`: `2` = "quieto sobre el balón" (se entra si es el último que lo tocó y se sale cuando
+deja de serlo), `1` = quieto sin balón. Con el balón a ras de suelo pone la animación `0x19`. El port usa esa misma
+condición (`flick_standing_holder`): estado `0x00`, subestado `2`, animación `0x19` y último toque suyo.
+
+`game.ovl` en Ghidra: binario MIPS little-endian cargado en `0x08D4E880`.
+
+## Arranque de la finta (sin esperar toque)
+
+PES 2021 la arranca en el cuadro de la orden (`0x1407dd700` → `0x1407ddd10`). Exige que la acción
+actual lo permita (`0x1406edc10`, acción 0x12) y que la distancia horizontal entre el jugador y el
+balón previsto a 20 cuadros de 1/60 s (+1) no pase de 4 m (`dx² + dz² ≤ 16`; el 20 es la rama de una
+orden nueva, `param_4+0xf0 < 1`). El port aplica lo mismo sobre la trayectoria predicha del juego
+(balón `+0x47C` / `+0xB7C`) y `flick_hold` lleva el balón desde donde está hasta el contacto.
+El permiso por estado es el del port (0x02, 0x13, 0x19 y parado con el balón). Doble R3: 0,4 s.
+El lado del clip (espejo) se toma de la zancada en curso, el más cercano; en PES 2021 no se ha leído.
+
+Con R1 mantenido el manejador del estado 0x40 adelanta el balón y abandona la finta; mientras dura,
+la finta no ve R1.
+
+- Ángulo de salida (especial y sombrero atrás): el signo sigue al recorrido `.root` del clip (especial -14.42, atrás +175.12 en la tabla del port). El balón sale en ese rumbo (balón +0x58); el toque del juego lo desviaba. Con el balón parado.
+
+- Sombrero atrás: a los 8 pasos de protección (balón +0x67) el balón seguía sobre el jugador y lo golpeaba (estado 0x18, cuadro 59). La protección dura ahora hasta la salida del clip; comprobado hasta el cuadro 112.
+- Ritmo (§7): sin aplicar; falta identificar el atributo 0x17 y el dato `c`.
+
+## Sombrero atrás (`feint_sombreroflick_meialua_0_3_180`, id 9910)
+
+- Toques en los cuadros 15 (balón z 51,8 cm, y 11,6) y 25 (z 140,5, y 69,5). Giro de 180° entre 28 y 45; `end_move_angle` -175,1; `blend_start` 56; fin 66; recorrido final z -3,1 m, x 0,59 m.
+- El port aún da al último toque la altura del arcoíris en carrera y su caída 1,2 m por delante: no son de esta jugada.
+- Último toque en PES 2021 (`0x1407d29a0` -> `0x1407bd430`): ángulo, distancia (vectores de la animación de regate x factor por atributo 0x18 y azar) y cuadros (atributos y lo que queda de animación). Rama 5B/5C: base 45°. Falta confirmar que esta variante usa 5B/5C y extraer los vectores de regate.
+
+- Comando en el port: L2 + R3 dos veces, sin stick (decisión propia del port; en PES 2021 es R3 dos veces con el stick atrás). Así no se cruza con el arcoíris parado. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
+- Altura del sombrero atrás: se toma la de la fuente anclada en el primer cuadro (tobillo a 37 sobre el suelo) y solo se sube el cuadro donde quedaría bajo el suelo. Antes todo el clip subía por un solo cuadro y el jugador se elevaba unos 22 cm al arrancar.
+- La misma regla de altura aplicada al especial (`arcoiris_flick`): arrancaba con el tobillo 54 por encima del suelo.
+- Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; queda quieto y en el cuadro 30 recibe un impulso con la física del port para estar en el sitio del segundo toque en 20 pasos. El último toque sigue con el vuelo del arcoíris en carrera.
+- El jugador se desplaza hacia el balón hasta el primer toque (PES 2021 lo ajusta; la forma lineal es del port) y el primer impulso apunta a la clave del balón del segundo toque respecto a la raíz del clip.
+
+### Sombrero atrás: ¿en carrera? (verificado)
+
+- La animación solo está en los grupos 1083-1086, y solo en la clase 0 de los tipos 5B/5C/7F/80. Las clases 1 y 2 no tienen sector atrás.
+- Clase 0 (`0x1407d9210`): velocidad ≤ 8,8 km/h o balón a más de 78,75°. Excepciones: acción en curso 4 (finta) ≤ 11; acción 5 ≤ 12. La acción 5 es `SlideDribble` (RTTI), no el regate normal.
+- Las ramas de la acción 5 usan atributos del jugador; el caso general no.
+- Último toque (`0x1407d29a0` -> `0x1407bd430`), sin portar. El `0xFA4` que se compara en la rama 5B/5C es la animación 4004, el sombrero atrás (no un jugador): ángulo base 55° y fuerza 1,4; las demás 5B/5C, 45° y 1,2. 7F/80: 56° y 1,2.
+  - Dos tiradas con probabilidad = atributo 0x18 (+10 con la habilidad de bit 3, entre 40 y 99). Si pasan: fuerza = base + (99 − atr) × 0,004 ± azar; ángulo ± azar. Si falla una: fuerza 1,0, ángulo base 65/70° (55/70° en 7F/80) y dirección girada 180°.
+  - Distancia: vector de la animación de regate (0x353 con velocidad < 0,71; 0x381 si no) × fuerza. Cuadros: `0x1407b4a60`/`0x1407b6080` (atributos 0x2B, 0x17, 0x19, fatiga) y lo que queda de animación / ritmo.
+  - Falta: qué atributo es 0x17, 0x18, 0x19 y 0x2B (índice en el registro del jugador, +0x70) para convertirlos a PES 6.
+
+### Atributos y habilidad del último toque (identificados a 2026-12-23)
+
+- Habilidad de bit 3 (registro +0x40): Sombrero. Fuente: wiki Rigged, "PES2021 Engine Research" (verificado allí editando habilidades).
+- Atributo 0x17: Dribbling; 0x2B: Acceleration. Misma fuente (comprobado con Super-sub).
+- Tablas de Super-sub en el exe (`0x142632db0`): índices 0x14-0x2D con su multiplicador; quedan fuera 0x19, 0x1F (Tight Possession y Aggression, sin saber cuál es cuál) y 0x26 (condición).
+- 0x18: uno de los técnicos (×1,048: 0x17, 0x18, 0x1A-0x1E, 0x20, 0x21). Sin identificar.
+- Distancia: animación de regate `dribblerun_3_3_000_mid_out_ver2` (grupo 0x353, sector 9, id 590).
+- 0x19: Tight Possession; 0x1F: Aggression (wiki Rigged, sección Super-sub).
+- 0x18 sigue sin confirmar. La wiki lista por nombre (no por índice) el grupo técnico. La tabla `BALL_CONTROL`/`DRIBBLE` del exe (`0x14344c7f8`) es de estadísticas, no el orden del registro.
+
+### 0x18 = Ball Control (identificado por uso en el exe, 2026-12-23)
+
+Lectores de cada índice (getter `0x1406e6660`, clase dueña por RTTI, siguiendo los fragmentos de `.pdata`):
+- 0x18: solo `action::Trap` (`0x14079f660`, `0x140862530`) y `action::Feint` (`0x1407d29a0`, `0x1407d7ba0`, `0x1407dfac0`).
+- 0x1B/0x1C/0x1D: `action::Kick`; 0x1E: `Block`/`Sliding`/`Tackle` (Ball Winning); 0x20: `FreeKick`/`CornerKick` (Place Kicking); 0x17: `Dribble` (Dribbling).
+- Control y finta es el papel de Ball Control; no hay etiqueta con el nombre en el exe.
+
+## Conversión de habilidades (decisión del usuario, 2026-12-23)
+
+Toda finta que en PES 2021 use **Ball Control** (atributo 0x18) usará **Técnica** en PES 6. PES 6 no tiene Ball Control; es una equivalencia del port, no algo leído de los juegos.
+
+## Sombrero atrás: datos para portar el último toque (2026-12-23, sin portar)
+
+PES 2021:
+- Sorteo: dos tiradas seguidas con probabilidad p = Ball Control; con la habilidad Sombrero, +10 (límite 40..99). Sin umbral.
+- Ritmo: a = avg(Aceleración, Tight Possession) (división entera); f = (a − 40) / 59 en 0..1; ritmo = 0,95 + 0,2·f². El cansancio resta a ambos. Dribbling se calcula y se descarta en este toque.
+- Variante 7F/80 (Sombrero + Ruleta + Elástica, o estilo 0x9DA0): misma animación 4004; 56° y fuerza 1,2 (normal: 55° y 1,4); ángulo si falla la primera tirada 55° (normal 65°).
+
+Diseño del port (propuesto, pendiente de confirmar por el usuario), según Técnica:
+- ≤ 74: no se activa. 75..79: se activa y siempre sale mal. ≥ 80: sorteo de PES 2021.
+- Aceleración = aceleración; Tight Possession = precisión de regate; habilidad Sombrero y variante = quien tenga ≥ 80 en precisión de regate, velocidad de regate y técnica.
+
+Falta comprobar en el juego la dirección del balón cuando falla (180° según el decompilado).

@@ -1,6 +1,6 @@
 /* PES6PORT — read (and poke) the running game by name instead of by address.
  *
- * The port's own C (commentary, overlays of the platform layer, tools you write) should go
+ * The port's own C (overlays of the platform layer, tools you write) should go
  * through here rather than spell psp_read8(0x08A2...) by hand. Every address comes from
  * pes6_addrs.h and every record layout from pes6_types.h; what each value means is in docs/21.
  *
@@ -35,6 +35,14 @@ static inline int pes6_menu_strip(void) {
     return (sc == PES6_SCENE_MENU || sc == PES6_SCENE_ML) &&
            psp_read32(PES6_MENU_SCREEN) == PES6_MENU_STRIP_SCREEN &&
            psp_read32(PES6_MENU_SUBSCREEN) == 0;
+}
+/* Editar jugador (pantalla 0x8F4EF08, docs/49): id del jugador editado, o -1 fuera de ella. */
+static inline int pes6_edit_player(void) {
+    if (pes6_scene() != PES6_SCENE_EDIT || !psp_read32(PES6_EDIT_STATE)) return -1;
+    const uint32_t ctx = psp_read32(PES6_EDIT_CTX_PTR);
+    if (ctx < 0x08800000u || ctx >= 0x0A000000u || !psp_mem_ptr(ctx, 0x110)) return -1;
+    const int id = (int)psp_read16(ctx + PES6_EDIT_CTX_PLAYER);
+    return id > 0 && id < 8192 ? id : -1;
 }
 static inline uint32_t pes6_menu_strip_choice(void) { return psp_read32(PES6_MENU_STRIP_CHOICE); }
 /* The engine counts in 1/60 s and the PSP runs it with a step of 2. match_set_frame_rate
@@ -134,7 +142,15 @@ enum {
 };
 static inline int pes6_attr(const uint8_t *attrs, int which) { return attrs[which] & 0x7F; }
 
-/* The clip of a player's name in the PS2 commentary bank (docs/24), or 0. */
+/* Rainbow flick: only dribblers. Dribble accuracy, dribble speed and technique, all >= 80. */
+#define PES6_RAINBOW_MIN 80
+static inline int pes6_can_rainbow(const uint8_t *attrs) {
+    return pes6_attr(attrs, PES6_ATTR_DRIBBLE_ACCURACY) >= PES6_RAINBOW_MIN &&
+           pes6_attr(attrs, PES6_ATTR_DRIBBLE_SPEED) >= PES6_RAINBOW_MIN &&
+           pes6_attr(attrs, PES6_ATTR_TECHNIQUE) >= PES6_RAINBOW_MIN;
+}
+
+/* The record's call-name field (+0x30), or 0. */
 static inline uint16_t pes6_chara_callname(int i) {
     pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
     pes6_db_player *p = s ? pes6_db_player_at(s->db_id) : 0;

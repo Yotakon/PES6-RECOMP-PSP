@@ -10,7 +10,6 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -24,7 +23,6 @@
 #define SECTOR 2048
 #define AFS_SLOT 0x8000
 #define SAVE_DATA_SIZE 1191936          /* the option file's DATA.BIN, in the clear (docs/38 §2.2) */
-#define BANK_CLIPS 13127                /* a PS2 ?_sound.afs (docs/24) */
 #define AFS_MAX 32768                   /* members of a PSP .afs (0_text.afs: 11 922) */
 #define ROOM_SPARE (64ll << 20)         /* free space left after an import */
 
@@ -211,7 +209,7 @@ static int valid_id(const char *id) {
 
 static const struct { const char *name; unsigned bit; } REPLACES[] = {
     { "save", PATCH_SAVE }, { "afs", PATCH_AFS }, { "textures", PATCH_TEXTURES },
-    { "faces", PATCH_FACES }, { "commentary", PATCH_COMMENTARY }, { "uni", PATCH_UNI },
+    { "faces", PATCH_FACES }, { "uni", PATCH_UNI },
     { "logos", PATCH_LOGOS },
 };
 #define NREPLACES (int)(sizeof REPLACES / sizeof REPLACES[0])
@@ -226,8 +224,7 @@ int pes6_patch_parse(const char *json, pes6_patch *pt, char *msg, int cap) {
     memset(pt, 0, sizeof *pt);
     pt->has_json = 1;
     jp p = { json, 0 };
-    int format = -1, have_base = 0, have_replaces = 0, voice_set = 0;
-    char voice[16] = "";
+    int format = -1, have_base = 0, have_replaces = 0;
     jws(&p);
     if (*p.s != '{') { snprintf(msg, (size_t)cap, "%s", L("mod.json: not a JSON object.", "mod.json: no es un objeto JSON.")); return -1; }
     p.s++;
@@ -250,7 +247,6 @@ int pes6_patch_parse(const char *json, pes6_patch *pt, char *msg, int cap) {
         else if (!strcmp(key, "version")) jstr(&p, pt->version, sizeof pt->version);
         else if (!strcmp(key, "description")) jstr(&p, pt->desc, sizeof pt->desc);
         else if (!strcmp(key, "base")) { jstr(&p, pt->base, sizeof pt->base); have_base = 1; }
-        else if (!strcmp(key, "commentary")) { jstr(&p, voice, sizeof voice); voice_set = 1; }
         else if (!strcmp(key, "replaces")) {
             have_replaces = 1;
             if (*p.s != '[') { p.bad = 1; break; }
@@ -290,19 +286,6 @@ int pes6_patch_parse(const char *json, pes6_patch *pt, char *msg, int cap) {
                                                          "mod.json: es para otro juego (base debe ser ULES00476).");
     else if (!have_replaces) why = L("mod.json: \"replaces\" is missing.", "mod.json: falta \"replaces\".");
     if (why) { snprintf(msg, (size_t)cap, why, format); return -1; }
-    pt->voice = (pt->replaces & PATCH_COMMENTARY) ? PATCH_VOICE_OWN : PATCH_VOICE_NONE;
-    if (voice_set) {
-        if (!strcmp(voice, "own")) pt->voice = PATCH_VOICE_OWN;
-        else if (!strcmp(voice, "base")) pt->voice = PATCH_VOICE_BASE;
-        else if (!strcmp(voice, "none")) pt->voice = PATCH_VOICE_NONE;
-        else { snprintf(msg, (size_t)cap, "%s", L("mod.json: \"commentary\" must be own, base or none.",
-                                                  "mod.json: \"commentary\" debe ser own, base o none.")); return -1; }
-        if (pt->voice == PATCH_VOICE_OWN && !(pt->replaces & PATCH_COMMENTARY)) {
-            snprintf(msg, (size_t)cap, "%s", L("mod.json: \"commentary\": own needs commentary in \"replaces\".",
-                                               "mod.json: \"commentary\": own necesita commentary en \"replaces\"."));
-            return -1;
-        }
-    }
     return 0;
 }
 
@@ -333,8 +316,7 @@ static int write_json(const char *path, const pes6_patch *p) {
     int first = 1;
     for (int i = 0; i < NREPLACES; i++)
         if (p->replaces & REPLACES[i].bit) { fprintf(f, "%s\"%s\"", first ? "" : ", ", REPLACES[i].name); first = 0; }
-    fprintf(f, "],\n  \"commentary\": \"%s\"\n}\n",
-            p->voice == PATCH_VOICE_OWN ? "own" : p->voice == PATCH_VOICE_BASE ? "base" : "none");
+    fputs("]\n}\n", f);
     return fclose(f) == 0 ? 0 : -1;
 }
 
@@ -369,7 +351,6 @@ int pes6_patch_read(const char *mods, const char *id, pes6_patch *p) {
         snprintf(path, sizeof path, "%s/%s/%s", mods, id, REPLACES[i].name);
         if (is_dir(path)) p->replaces |= REPLACES[i].bit;
     }
-    p->voice = (p->replaces & PATCH_COMMENTARY) ? PATCH_VOICE_OWN : PATCH_VOICE_NONE;
     return 0;
 }
 
@@ -568,326 +549,6 @@ static int afs_slot_fits(const afs_table *t, unsigned slot, int64_t len) {
     for (int i = 0; i < t->n; i++)
         if ((int64_t)t->start[i] * SECTOR == (int64_t)slot * AFS_SLOT && t->sectors[i])
             return len <= (int64_t)t->sectors[i] * SECTOR;
-    return 0;
-}
-
-/* ---- commentary banks (docs/38 §5) ------------------------------------------------------- */
-
-static const struct { uint64_t fp; const char *file, *catalogue, *label; } BANKS[] = {
-    { 0x1ade46cba78cec57ull, "e_sound.afs", "e_sound.txt", "Brackley & Brooking (English)" },
-    { 0xeda661fd4d513ccaull, "s_sound.afs", "s_sound.txt", "Rivero & Cano (Espanol)" },   /* PS2 PAL, 7/11 */
-};
-
-/* 1: "AFS\0" with 13 127 clips (a PS2 commentary bank), its table's fingerprint in *fp;
- * 0: another "AFS\0" archive; -1: no "AFS\0". */
-static int bank_probe(int fd, uint64_t *fp) {
-    uint8_t h[8];
-    if (rd(fd, 0, h, 8) != 0 || memcmp(h, "AFS\0", 4)) return -1;
-    if (le32(h + 4) != BANK_CLIPS) return 0;
-    uint8_t *t = malloc(BANK_CLIPS * 8);
-    if (!t || rd(fd, 8, t, BANK_CLIPS * 8) != 0) { free(t); return 0; }
-    uint64_t x = 0xcbf29ce484222325ull;
-    for (int i = 0; i < BANK_CLIPS * 8; i++) x = (x ^ t[i]) * 0x100000001b3ull;
-    free(t);
-    *fp = x;
-    return 1;
-}
-
-/* ---- a bank in any language: aligned with the English one by its clip lengths (docs/40) ---------
- * Every PS2 language bank records the same script in the same slots, but for whole blocks a language
- * moved (Spanish: 6 slots earlier from ~6581 to the names). A clip's size in the .afs directory is its
- * length (ADX mono, 13.5 KB a second), and a line lasts about as long in any language: a dynamic
- * programme over the shift (target slot - English slot), paying for lengths that do not match and for
- * each change of shift, finds the slots, and the English catalogue (audited clip by clip, docs/39) is
- * carried over. tools/commentary/align_bank.py is the same, for testing. */
-#define ALIGN_FIRST 77                 /* 0-76: jingles and crowd */
-#define ALIGN_MAX 48
-#define ALIGN_PENALTY 20.0f
-#define ALIGN_MIN_CLOSE 40             /* % of clips close in relative length: the 5 PS2 languages 54-62,
-                                          shuffled 14-15, Palma's (another script) 25 */
-#define ALIGN_LOCAL 15                 /* a clip's length is taken relative to its +-15 neighbours */
-#define ALIGN_MAX_CHANGES 16           /* English/Spanish: 1; an unrelated bank's path jumps all over */
-static char g_ref_dir[900];
-
-void pes6_bank_set_reference(const char *catalogues) {
-    snprintf(g_ref_dir, sizeof g_ref_dir, "%s", catalogues ? catalogues : "");
-}
-
-/* <catalogues>/e_sound.lengths: the English bank's clip sizes, one a line (tools/commentary/align_bank.py
- * --write-lengths). 0, or -1. */
-static int ref_lengths(uint32_t *len, int n) {
-    char path[1000];
-    snprintf(path, sizeof path, "%s/e_sound.lengths", g_ref_dir);
-    FILE *f = g_ref_dir[0] ? fopen(path, "r") : NULL;
-    if (!f) return -1;
-    int i = 0;
-    unsigned long v;
-    while (i < n && fscanf(f, "%lu", &v) == 1) len[i++] = (uint32_t)v;
-    fclose(f);
-    return i == n ? 0 : -1;
-}
-
-/* The same number in every language (checked by ear in e/s/f/g/i/p_sound, docs/40 §2): the teams and
- * the players' names, short clips alike in length that the lengths alone place badly. */
-static int align_pinned(int i) { return (i >= 5279 && i < 5969) || i >= 8156; }
-
-/* log length minus the mean of its neighbours': a language that reads a stretch 25 % longer (Spanish
- * narration) still matches clip for clip. NAN where there is no clip. */
-static void local_logs(const uint32_t *len, int n, float *z) {
-    double sum = 0;
-    int cnt = 0;
-    for (int i = 0; i < n && i <= ALIGN_LOCAL; i++) if (len[i]) { sum += log((double)len[i]); cnt++; }
-    for (int i = 0; i < n; i++) {                        /* window [i - LOCAL, i + LOCAL], sliding */
-        z[i] = len[i] && cnt ? (float)(log((double)len[i]) - sum / cnt) : NAN;
-        const int in = i + ALIGN_LOCAL + 1, out = i - ALIGN_LOCAL;
-        if (in < n && len[in]) { sum += log((double)len[in]); cnt++; }
-        if (out >= 0 && len[out]) { sum -= log((double)len[out]); cnt--; }
-    }
-}
-
-/* shift[i]: the target's slot for English slot i is i + shift[i]. Returns the % of the clips compared whose
- * lengths are within 15 %, or -1 (no memory). */
-static int align_shifts(const uint32_t *ref, const uint32_t *tgt, int n, int8_t *shift) {
-    enum { S = 2 * ALIGN_MAX + 1 };
-    const int N = n - ALIGN_FIRST;
-    float *lr = malloc((size_t)n * sizeof(float)), *lt = malloc((size_t)n * sizeof(float));
-    int8_t *back = malloc((size_t)N * S);
-    if (!lr || !lt || !back) { free(lr); free(lt); free(back); return -1; }
-    local_logs(ref, n, lr);
-    local_logs(tgt, n, lt);
-    float score[S] = { 0 }, next[S];
-    for (int t = 0; t < N; t++) {
-        const int i = ALIGN_FIRST + t;
-        int best = 0;
-        for (int k = 1; k < S; k++)                      /* ties: the smaller shift */
-            if (score[k] > score[best] || (score[k] == score[best] && abs(k - ALIGN_MAX) < abs(best - ALIGN_MAX))) best = k;
-        const int pin = align_pinned(i);
-        for (int k = 0; k < S; k++) {
-            const int j = i + k - ALIGN_MAX;
-            float row = 0.0f;
-            if (pin && k != ALIGN_MAX) row = -1e6f;
-            else if (ref[i] && j >= 0 && j < n && tgt[j]) row = fmaxf(0.0f, 1.0f - fabsf(lt[j] - lr[i]) / 0.3f);
-            const float stay = score[k], sw = score[best] - ALIGN_PENALTY;
-            if (stay >= sw) { next[k] = stay + row; back[(size_t)t * S + k] = (int8_t)k; }
-            else            { next[k] = sw + row;   back[(size_t)t * S + k] = (int8_t)best; }
-        }
-        memcpy(score, next, sizeof score);
-    }
-    int k = 0;
-    for (int q = 1; q < S; q++)
-        if (score[q] > score[k] || (score[q] == score[k] && abs(q - ALIGN_MAX) < abs(k - ALIGN_MAX))) k = q;
-    memset(shift, 0, (size_t)n);
-    for (int t = N - 1; t >= 0; t--) {
-        shift[ALIGN_FIRST + t] = (int8_t)(k - ALIGN_MAX);
-        k = back[(size_t)t * S + k];
-    }
-    int compared = 0, close = 0;
-    for (int i = ALIGN_FIRST; i < n; i++) {
-        const int j = i + shift[i];
-        if (!ref[i] || j < 0 || j >= n || !tgt[j]) continue;
-        compared++;
-        if (fabsf(lt[j] - lr[i]) < 0.15f) close++;
-    }
-    free(lr); free(lt); free(back);
-    return compared ? close * 100 / compared : 0;
-}
-
-/* The English catalogue carried over to the target's slots, into `out`: every clip c becomes c + shift[c]
- * (a team line keeps its team index). 0, or -1. */
-static int remap_catalogue(const char *out, const int8_t *shift, int n, const char *note) {
-    char path[1000];
-    snprintf(path, sizeof path, "%s/e_sound.txt", g_ref_dir);
-    FILE *in = fopen(path, "r"), *o = in ? fopen(out, "w") : NULL;
-    if (!in || !o) { if (in) fclose(in); return -1; }
-    fprintf(o, "# Carried over from the English catalogue by clip lengths (%s; docs/40).\n", note);
-    static char line[1 << 14];
-    while (fgets(line, sizeof line, in)) {
-        char *h = strchr(line, '#');
-        if (h) *h = 0;
-        char *save, *w = strtok_r(line, " \t\r\n", &save);
-        if (!w) continue;
-        const int team = !strcmp(w, "team");
-        fprintf(o, "%s", w);
-        int nth = 0;
-        while ((w = strtok_r(NULL, " \t\r\n", &save))) {
-            const long c = strtol(w, NULL, 10);
-            if (team && nth++ == 0) { fprintf(o, " %ld", c); continue; }
-            const long m = c >= 0 && c < n ? c + shift[c] : -1;
-            if (m >= 0 && m < n) fprintf(o, " %ld", m);
-        }
-        fputc('\n', o);
-    }
-    fclose(in);
-    return fclose(o) == 0 ? 0 : -1;
-}
-
-/* The language of a bank by its file's name (e_sound, f_sound...): only for the label. */
-static const char *bank_language(const char *name) {
-    static const struct { char c; const char *lang; } L6[] = {
-        { 'e', "English" }, { 's', "Espanol" }, { 'f', "Francais" }, { 'g', "Deutsch" }, { 'i', "Italiano" },
-        { 'p', "Polski" } };                           /* p_sound is Polish (heard 7/11), not Portuguese */
-    const char *b = base_name(name), *u = strstr(b, "_sound");
-    if (u && u == b + 1)
-        for (size_t i = 0; i < sizeof L6 / sizeof L6[0]; i++)
-            if ((b[0] | 0x20) == L6[i].c) return L6[i].lang;
-    return NULL;
-}
-
-/* An unknown bank: its slots found from its directory, the catalogue written next to it. 0, or -1. */
-static int bank_align(pes6_patch_job *job, int fd, const char *name, const char *audio_dir, char *label, size_t lcap) {
-    uint32_t *ref = malloc(BANK_CLIPS * sizeof(uint32_t)), *tgt = malloc(BANK_CLIPS * sizeof(uint32_t));
-    uint8_t *t = malloc(BANK_CLIPS * 8);
-    int8_t *shift = malloc(BANK_CLIPS);
-    int rc = -1;
-    if (!ref || !tgt || !t || !shift) goto out;
-    if (ref_lengths(ref, BANK_CLIPS) != 0) {
-        say(job, "%s", L("This build has no reference to place an unknown bank's clips.",
-                         "Esta version no tiene la referencia para ubicar los clips de un banco desconocido."));
-        goto out;
-    }
-    if (rd(fd, 8, t, BANK_CLIPS * 8) != 0) { say(job, "%s", L("The file could not be read.", "No se pudo leer el archivo.")); goto out; }
-    for (int i = 0; i < BANK_CLIPS; i++) tgt[i] = le32(t + 8 * i + 4);
-    const int close = align_shifts(ref, tgt, BANK_CLIPS, shift);
-    int changes = 0;
-    for (int i = ALIGN_FIRST + 1; i < BANK_CLIPS; i++) changes += shift[i] != shift[i - 1];
-    fprintf(stderr, "[patch] %s aligned with the English bank: %d%% of the clips close in length, %d changes of shift\n",
-            base_name(name), close, changes);
-    if (close < ALIGN_MIN_CLOSE || changes > ALIGN_MAX_CHANGES) {
-        say(job, L("Its clips do not line up with PES6's commentary (%d%% alike): not a PES6 PS2 bank, or one that was edited.",
-                   "Sus clips no calzan con los comentarios del PES6 (%d%% parecidos): no es un banco del PES6 de PS2, o fue editado."), close);
-        goto out;
-    }
-    char cat[1100], note[160];
-    const char *lang = bank_language(name);
-    snprintf(note, sizeof note, "%s, %d%% alike", base_name(name), close);
-    snprintf(cat, sizeof cat, "%s/catalogue.txt.part", audio_dir);
-    mkdirs(audio_dir);
-    if (remap_catalogue(cat, shift, BANK_CLIPS, note) != 0) {
-        say(job, "%s", L("The commentary catalogue could not be written.", "No se pudo escribir el catalogo de comentarios."));
-        goto out;
-    }
-    snprintf(label, lcap, "PS2 (%s)", lang ? lang : L("another language", "otro idioma"));
-    rc = 0;
-out:
-    free(ref); free(tgt); free(t); free(shift);
-    return rc;
-}
-
-static int bank_take(pes6_patch_job *job, int fd, const char *name, const char *audio_dir) {
-    uint64_t fp = 0;
-    const int kind = bank_probe(fd, &fp);
-    if (kind <= 0) {
-        say(job, "%s", kind < 0 ? L("Not a PS2 commentary bank (s_sound.afs).", "No es un banco de comentarios de PS2 (s_sound.afs).")
-                                : L("An .afs, but not a PES6 PS2 commentary bank (13127 clips).",
-                                    "Es un .afs, pero no un banco de comentarios del PES6 de PS2 (13127 clips)."));
-        return -1;
-    }
-    const char *file = NULL, *catalogue = NULL, *label = NULL;
-    for (size_t i = 0; i < sizeof BANKS / sizeof BANKS[0]; i++)
-        if (BANKS[i].fp == fp) { file = BANKS[i].file; catalogue = BANKS[i].catalogue; label = BANKS[i].label; }
-    if (!file && strstr(base_name(name), "s_sound")) {      /* the Spanish one: layout of docs/24 */
-        file = "s_sound.afs"; catalogue = "s_sound.txt"; label = "Rivero & Cano (Espanol)";
-    }
-    static char aligned_label[96];
-    if (!file) {                                       /* another language or edition: placed by its lengths */
-        if (bank_align(job, fd, name, audio_dir, aligned_label, sizeof aligned_label) != 0) return -1;
-        file = "voice.afs"; catalogue = "@catalogue.txt"; label = aligned_label;
-    }
-    struct stat st;
-    if (fstat(fd, &st) != 0) { say(job, "%s", L("The file could not be read.", "No se pudo leer el archivo.")); return -1; }
-    mkdirs(audio_dir);
-    if (!free_room(audio_dir, st.st_size)) {
-        say(job, L("Not enough room: the bank takes %d MB.", "Falta espacio: el banco ocupa %d MB."), (int)(st.st_size >> 20));
-        return -1;
-    }
-    char part[1100], dst[1100];
-    snprintf(part, sizeof part, "%s/%s.part", audio_dir, file);
-    snprintf(dst, sizeof dst, "%s/%s", audio_dir, file);
-    job->total = st.st_size;
-    FILE *out = fopen(part, "wb");
-    static uint8_t buf[1 << 20];
-    int ok = out != NULL;
-    for (int64_t off = 0; ok && off < st.st_size;) {
-        const ssize_t n = pread(fd, buf, sizeof buf, (off_t)off);
-        if (n <= 0) { ok = 0; break; }
-        ok = fwrite(buf, 1, (size_t)n, out) == (size_t)n;
-        off += n;
-        job->at = off;
-    }
-    if (out && fclose(out) != 0) ok = 0;
-    char cat_part[1100], cat_dst[1100];
-    snprintf(cat_part, sizeof cat_part, "%s/catalogue.txt.part", audio_dir);
-    snprintf(cat_dst, sizeof cat_dst, "%s/catalogue.txt", audio_dir);
-    if (!ok) { remove(part); remove(cat_part); say(job, "%s", L("The bank could not be copied (room?).", "No se pudo copiar el banco (espacio?).")); return -1; }
-    pes6_bank_delete(audio_dir);                   /* one bank: the new one replaces the old */
-    if (catalogue[0] == '@' && rename(cat_part, cat_dst) != 0) {
-        remove(part); remove(cat_part);
-        say(job, "%s", L("The commentary catalogue could not be kept.", "No se pudo guardar el catalogo de comentarios."));
-        return -1;
-    }
-    char info[1100];
-    snprintf(info, sizeof info, "%s/bank.txt", audio_dir);
-    FILE *f = fopen(info, "w");
-    if (rename(part, dst) != 0 || !f) { if (f) fclose(f); remove(part); say(job, "%s", L("The bank could not be kept.", "No se pudo guardar el banco.")); return -1; }
-    fprintf(f, "%s\n%s\n%s\n", file, catalogue, label);
-    fclose(f);
-    job->bank = 1;
-    say(job, L("Commentator ready: %s.", "Comentarista listo: %s."), label);
-    fprintf(stderr, "[patch] commentary bank %s (%016llx) into %s\n", label, (unsigned long long)fp, dst);
-    return 0;
-}
-
-int pes6_bank_installed(const char *audio_dir, char *afs, int afs_cap, char *catalogue, int cat_cap,
-                        char *label, int label_cap) {
-    char info[1100], file[64] = "", cat[64] = "", lab[96] = "";
-    snprintf(info, sizeof info, "%s/bank.txt", audio_dir);
-    FILE *f = fopen(info, "r");
-    if (!f) return -1;
-    if (!fgets(file, sizeof file, f) || !fgets(cat, sizeof cat, f) || !fgets(lab, sizeof lab, f)) { fclose(f); return -1; }
-    fclose(f);
-    file[strcspn(file, "\r\n")] = cat[strcspn(cat, "\r\n")] = lab[strcspn(lab, "\r\n")] = 0;
-    char path[1100];
-    snprintf(path, sizeof path, "%s/%s", audio_dir, file);
-    if (strchr(file, '/') || !is_file(path)) return -1;
-    if (afs) snprintf(afs, (size_t)afs_cap, "%s", path);
-    if (catalogue) snprintf(catalogue, (size_t)cat_cap, "%s", cat);
-    if (label) snprintf(label, (size_t)label_cap, "%s", lab);
-    return 0;
-}
-
-int pes6_bank_delete(const char *audio_dir) {
-    char path[1100];
-    int rc = 0;
-    for (size_t i = 0; i < sizeof BANKS / sizeof BANKS[0]; i++) {
-        snprintf(path, sizeof path, "%s/%s", audio_dir, BANKS[i].file);
-        if (remove(path) != 0 && errno != ENOENT) rc = -1;
-    }
-    snprintf(path, sizeof path, "%s/s_sound.afs", audio_dir);
-    if (remove(path) != 0 && errno != ENOENT) rc = -1;
-    snprintf(path, sizeof path, "%s/voice.afs", audio_dir);          /* one placed by its lengths (docs/40) */
-    if (remove(path) != 0 && errno != ENOENT) rc = -1;
-    snprintf(path, sizeof path, "%s/catalogue.txt", audio_dir);
-    remove(path);
-    snprintf(path, sizeof path, "%s/bank.txt", audio_dir);
-    remove(path);
-    return rc;
-}
-
-int pes6_patch_voice(const char *mods, const char *id) {
-    if (!id || !*id || !strcmp(id, "original")) return PATCH_VOICE_BASE;
-    pes6_patch p;
-    return pes6_patch_read(mods, id, &p) == 0 ? p.voice : PATCH_VOICE_NONE;
-}
-
-int pes6_bank_paths(const char *audio_dir, const char *mods, char *afs, int afs_cap, char *catalogue, int cat_cap) {
-    char cat[64];
-    if (pes6_bank_installed(audio_dir, afs, afs_cap, cat, sizeof cat, NULL, 0) != 0) return -1;
-    if (cat[0] == '@') snprintf(catalogue, (size_t)cat_cap, "%s/%s", audio_dir, cat + 1);   /* written at import */
-    else               snprintf(catalogue, (size_t)cat_cap, "%s/catalogues/%s", mods, cat);
-    if (!is_file(catalogue)) {
-        fprintf(stderr, "[patch] no catalogue %s for the commentary bank\n", catalogue);
-        return -1;
-    }
     return 0;
 }
 
@@ -1140,21 +801,10 @@ static int check_flat(pes6_patch_job *job, const char *dir, const char *what) {
         } else if (!strcmp(what, "faces")) {
             strtol(n, &end, 10);
             ok = is_file(p) && (!strcmp(n, "index.txt") || (end != n && !strcmp(end, ".pam") && check_pam(p)));
-        } else if (!strcmp(what, "logos")) {       /* <id>.png: 0..114 flags, 115..285 crests (docs/80) */
+        } else {                                   /* logos/<id>.png: 0..114 flags, 115..285 crests (docs/80) */
             const long id = strtol(n, &end, 10);
             ok = is_file(p) && end != n && !strcmp(end, ".png") && id >= 0 && id <= PES6_LOGOS_MAX_ID &&
                  check_logo_png(p);
-        } else {                                   /* commentary */
-            ok = is_file(p) && (ends_with(n, ".afs") || ends_with(n, ".txt"));
-            if (ok && ends_with(n, ".afs")) {
-                const int fd = open(p, O_RDONLY);
-                uint8_t h[4] = { 0 };
-                ok = fd >= 0 && rd(fd, 0, h, 4) == 0 && !memcmp(h, "AFS\0", 4);
-                if (fd >= 0) close(fd);
-                char txt[1300];
-                snprintf(txt, sizeof txt, "%.*s.txt", (int)(strlen(p) - 4), p);
-                if (ok && strcmp(n, "names.afs") && !is_file(txt)) ok = 0;
-            }
         }
         if (!ok) say(job, L("%s/%s: not what goes there (docs/38).", "%s/%s: no es lo que va ahi (docs/38)."), what, n);
     }
@@ -1216,8 +866,8 @@ static int check_tree(pes6_patch_job *job, const char *root, const pes6_patch *p
         const unsigned bit = replaces_bit(e->d_name);
         if (!bit || !(p->replaces & bit)) {
             say(job, bit ? L("%s/ is there but not in \"replaces\".", "%s/ esta pero no figura en \"replaces\".")
-                         : L("%s/: unknown folder (save, afs, textures, faces, commentary, uni, logos).",
-                             "%s/: carpeta desconocida (save, afs, textures, faces, commentary, uni, logos)."), e->d_name);
+                         : L("%s/: unknown folder (save, afs, textures, faces, uni, logos).",
+                             "%s/: carpeta desconocida (save, afs, textures, faces, uni, logos)."), e->d_name);
             ok = 0;
             break;
         }
@@ -1556,13 +1206,12 @@ static int import_zip_raw(pes6_patch_job *job, zipf *z, const char *zip_name, co
             snprintf(path, sizeof path, "%s/.tmp.afs", stage);
             if (zip_extract(job, z, e, path) != 0) { ok = 0; break; }
             const int fd = open(path, O_RDONLY);
-            uint64_t fp;
-            const int bank = fd >= 0 ? bank_probe(fd, &fp) : -1;
+            uint8_t magic[4] = { 0 };
+            const int pc = fd >= 0 && rd(fd, 0, magic, 4) == 0 && !memcmp(magic, "AFS\0", 4);
             if (fd >= 0) close(fd);
-            if (bank >= 0) {
-                say(job, bank ? L("%s is a commentary bank: add it in the Commentator row.", "%s es un banco de comentarios: agregalo en la fila Comentarista.")
-                              : L("%s is a PES6 PC or PS2 archive: the PSP's format is another (docs/38).",
-                                  "%s es un archivo de PES6 PC o PS2: el formato de la PSP es otro (docs/38)."), b);
+            if (pc) {
+                say(job, L("%s is a PES6 PC or PS2 archive: the PSP's format is another (docs/38).",
+                           "%s es un archivo de PES6 PC o PS2: el formato de la PSP es otro (docs/38)."), b);
                 ok = 0;
                 break;
             }
@@ -1680,11 +1329,9 @@ static int import_of(pes6_patch_job *job, int fd, const char *name, const char *
     return ok ? 0 : -1;
 }
 
-int pes6_patch_import(pes6_patch_job *job, int fd, const char *name, const char *mods, const pes6_disc *disc,
-                      const char *audio_dir) {
+int pes6_patch_import(pes6_patch_job *job, int fd, const char *name, const char *mods, const pes6_disc *disc) {
     job->done = 0;
     job->at = job->total = 0;
-    job->bank = 0;
     job->id[0] = job->msg[0] = 0;
     mkdirs(mods);
     pes6_patch_clean(mods);
@@ -1719,9 +1366,7 @@ int pes6_patch_import(pes6_patch_job *job, int fd, const char *name, const char 
         }
         free(z.e);
     } else if (!memcmp(head, "AFS\0", 4)) {
-        uint64_t fp;
-        if (bank_probe(fd, &fp) == 1) rc = bank_take(job, fd, name, audio_dir);
-        else say(job, L("%s is a PES6 PC or PS2 archive: the PSP's format is another (docs/38).",
+        say(job, L("%s is a PES6 PC or PS2 archive: the PSP's format is another (docs/38).",
                         "%s es un archivo de PES6 PC o PS2: el formato de la PSP es otro (docs/38)."), base_name(name));
     } else if (ends_with(name, ".afs")) {
         rc = import_afs(job, fd, name, mods, &d);
@@ -1738,47 +1383,29 @@ int pes6_patch_import(pes6_patch_job *job, int fd, const char *name, const char 
     return rc;
 }
 
-int pes6_bank_import(pes6_patch_job *job, int fd, const char *name, const char *audio_dir) {
-    job->done = 0;
-    job->at = job->total = 0;
-    job->bank = 0;
-    job->id[0] = job->msg[0] = 0;
-    const int rc = fd >= 0 ? bank_take(job, fd, name, audio_dir) : -1;
-    if (fd < 0) say(job, "%s", L("The file could not be read.", "No se pudo leer el archivo."));
-    if (fd >= 0) close(fd);
-    if (rc != 0) fprintf(stderr, "[patch] bank %s refused: %s\n", name, job->msg);
-    job->done = rc == 0 ? 1 : -1;
-    return rc;
-}
-
-
 /* ---- in a thread ------------------------------------------------------------------------- */
 
 typedef struct {
     pes6_patch_job *job;
-    int fd, bank_only;
-    char name[256], mods[768], audio[768], disc_path[768], save[768];
+    int fd;
+    char name[256], mods[768], disc_path[768], save[768];
     pes6_disc disc;
 } job_args;
 
 static void *job_thread(void *arg) {
     job_args *a = arg;
-    if (a->bank_only) pes6_bank_import(a->job, a->fd, a->name, a->audio);
-    else pes6_patch_import(a->job, a->fd, a->name, a->mods, &a->disc, a->audio);
+    pes6_patch_import(a->job, a->fd, a->name, a->mods, &a->disc);
     free(a);
     return NULL;
 }
 
-static int start(pes6_patch_job *job, int fd, const char *name, const char *mods, const pes6_disc *disc,
-                 const char *audio_dir, int bank_only) {
+static int start(pes6_patch_job *job, int fd, const char *name, const char *mods, const pes6_disc *disc) {
     job_args *a = calloc(1, sizeof *a);
     if (!a) return -1;
     a->job = job;
     a->fd = fd;
-    a->bank_only = bank_only;
     snprintf(a->name, sizeof a->name, "%s", name ? name : "");
     snprintf(a->mods, sizeof a->mods, "%s", mods ? mods : "");
-    snprintf(a->audio, sizeof a->audio, "%s", audio_dir ? audio_dir : "");
     if (disc && disc->path) {
         snprintf(a->disc_path, sizeof a->disc_path, "%s", disc->path);
         a->disc.path = a->disc_path;
@@ -1797,12 +1424,6 @@ static int start(pes6_patch_job *job, int fd, const char *name, const char *mods
     return 0;
 }
 
-int pes6_patch_import_start(pes6_patch_job *job, int fd, const char *name, const char *mods, const pes6_disc *disc,
-                            const char *audio_dir) {
-    return start(job, fd, name, mods, disc, audio_dir, 0);
+int pes6_patch_import_start(pes6_patch_job *job, int fd, const char *name, const char *mods, const pes6_disc *disc) {
+    return start(job, fd, name, mods, disc);
 }
-
-int pes6_bank_import_start(pes6_patch_job *job, int fd, const char *name, const char *audio_dir) {
-    return start(job, fd, name, NULL, NULL, audio_dir, 1);
-}
-

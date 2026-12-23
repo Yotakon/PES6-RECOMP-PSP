@@ -20,6 +20,7 @@ enum { MATCH_30 = 0, MATCH_60, MATCH_RATE_COUNT };              /* the match's l
 
 enum { CHANNEL_ASK, CHANNEL_STABLE, CHANNEL_BETA };
 enum { GAME_CTRL_PS2 = 0, GAME_CTRL_PSP, GAME_CTRL_COUNT };
+enum { BAR_PS2 = 0, BAR_PSP, BAR_COUNT };                      /* the kick's power per step at 60 Hz (docs/42 §6) */
 
 typedef struct {
     int move;           /* touch movement: analog stick or d-pad, MOVE_* (Android) */
@@ -27,13 +28,12 @@ typedef struct {
                          * (kept as edge_run). 0: R does, and FLOW gets a Dash button */
     int hand;           /* touch layout, HAND_* (Android) */
     int gpu;            /* desktop window: 1 = GPU renderer, 0 = software */
-    int commentary;     /* 1: match commentary when a voice bank is installed (docs/24); always on */
     int controls;       /* touch scheme, CTRL_* (Android); sets move and rim_run */
     int res;            /* internal resolution, RES_*: 480x272 times 1-3, or by the screen */
     int quality;        /* legacy: read and saved, ignored. One picture now (main.c, 10/12/2026) */
     int screen;         /* SCREEN_*: the match fills a wide phone (docs/31) or keeps the PSP's 16:9 */
     int gfx;            /* GFX_*: the graphics engine (Android: OpenGL ES or Vulkan); read by loader.c too, as gfx=gl|vk */
-    int rate;           /* MATCH_*: the match at the PSP's 30 Hz or at 60 (both sides of a WIRELESS match alike) */
+    int rate;           /* always MATCH_60 (the launcher offers no 30); a WIRELESS opponent at 30 still brings it to 30 */
     char version[64];   /* game version id (docs/17), "" = the last one */
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */
     char lobby[80];     /* the lobby server host:port; "" the one built in (online.h) */
@@ -46,6 +46,8 @@ typedef struct {
     int padmap[8];      /* the gamepad's key (Android keycode) for each PADMAP_*; 0 = the usual one */
     int channel;        /* CHANNEL_*: which releases Actualizar looks at; CHANNEL_ASK until the player says */
     int game_controls;  /* GAME_CTRL_*: PS2 or PSP control scheme (Gameplay category) */
+    int power_bar;      /* BAR_*: at 60 Hz the PS2's power per step, or the PSP's own (twice as fast) */
+    int shirt_physics;  /* 1: camiseta y pantaloneta con fisica en los cuerpos de PC (Jugabilidad) */
 } pes6_settings;
 enum { PADMAP_CROSS, PADMAP_CIRCLE, PADMAP_SQUARE, PADMAP_TRIANGLE, PADMAP_L, PADMAP_R, PADMAP_START, PADMAP_SELECT, PADMAP_COUNT };
 int      pes6_padmap_key(const pes6_settings *s, int i);              /* the key that is PADMAP i */

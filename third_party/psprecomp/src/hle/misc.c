@@ -127,6 +127,8 @@ static uint32_t g_buttons;
 static uint8_t  g_analog_x = 128, g_analog_y = 128;
 static uint32_t g_ctrl_frame;
 
+uint32_t psp_ctrl_buttons(void) { return g_buttons; }
+
 void psp_ctrl_set(uint32_t buttons, uint8_t ax, uint8_t ay) {
     g_buttons = buttons;
     g_analog_x = ax;

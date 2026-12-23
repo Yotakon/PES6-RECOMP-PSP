@@ -11,7 +11,7 @@
 | **Leer y escribir el estado del juego** | consultar o cambiar jugadores, balón, marcador, fases desde C | no | `runtime/common/pes6_game.h` (+ `pes6_types.h`, `pes6_addrs.h`) |
 | **Parámetros ajustables** | cambiar una constante del juego sin recompilar | solo al **añadir** uno | `runtime/common/pes6_tuning.h`; valores en `tuning.txt` o `PES6_TUNE` |
 | **Sustituir una función** (reglas) | ejecutar tu C en lugar de una función del juego, con la original a mano | solo al **añadir** un gancho | `runtime/common/pes6_hooks.h` + `runtime/common/rules.c`; `rules.txt` o `PES6_RULES` |
-| **Mods de recursos** | texturas, música, comentarista | no | `mods/<id>/textures` (`docs/17`), `mods/music` (`docs/11` §8), `mods/commentary` (`docs/24`) |
+| **Mods de recursos** | texturas, música | no | `mods/<id>/textures` (`docs/17`), `mods/music` (`docs/11` §8) |
 | **Datos guardados** | plantillas, equipos, jugadores (base de datos) | no | `pes6_db_player` en RAM (`docs/21` §2b-bis) o el archivo de opciones |
 
 Regla de oro: después de cambiar algo que no sea un valor de `tuning.txt`/`rules.txt`, pasar
@@ -160,12 +160,12 @@ PES6_RULES=no_offside ./runtime/desktop/build/pes6 build/EBOOT.elf --window
 | `no_offside` | el árbitro nunca pita fuera de juego | `offside_check` (game.ovl `0x08FD4E08`) devuelve 0 sin ejecutarse |
 | `no_fouls` | el árbitro nunca pita falta (las entradas siguen ocurriendo) | `foul_check` (`0x08FAEC18`) devuelve 0; *inferido* del árbitro |
 
-Prueba: `tools/rule_demo.sh no_offside` juega varios partidos atacantes (pases al hueco corriendo
+Prueba hecha al escribir la regla: se jugaron varios partidos atacantes (pases al hueco corriendo
 hacia la portería) con el árbitro del juego y con la regla, y cuenta los silbatos por causa que
-registra el comentarista:
+registraba el log de partido de entonces:
 
 ```
-tools/rule_demo.sh no_offside        silbatos por causa (veces causa): 0 inicio, 3 fuera, 5 fuera de juego
+no_offside: silbatos por causa (veces causa): 0 inicio, 3 fuera, 5 fuera de juego
 semilla 1   juego: 1×0 1×3        no_offside: 1×0 1×3     (sin fuera de juego: idénticos)
 semilla 2   juego: 1×0 1×3        no_offside: 1×0 1×3
 semilla 3   juego: 1×0 1×3 1×5    no_offside: 1×0
@@ -199,7 +199,7 @@ la función original hace además de devolver un valor: saltársela se salta tam
 | **Cámara del partido** | objeto de cámara `*0x089F62F4` (near, far, fov, viewport, vista) → `camera_apply` `0x088391EC` lo pasa a la proyección cada frame | un gancho en `camera_apply` que toque el fov antes de llamar a `psp_orig_…` cambia el campo de visión |
 | **Textos de los menús** | `text_get` (EBOOT `0x08890990`, id → texto según `sys_param_get(1)`, el idioma) y los bancos de `res_get_data` | un gancho en `text_get` puede devolver otro texto (debe vivir en la RAM del juego); los textos dibujados como imagen se cambian con texturas (`docs/17`) |
 | **Gráficos** | texturas de reemplazo `mods/<id>/textures/<hash>.pam` | `PES6_TEX_DUMP=dir` vuelca las originales con su hash |
-| **Música / comentarista** | `tools/music_replace.py`; `mods/commentary/` | `docs/11` §8, `docs/24` |
+| **Música** | `tools/music_replace.py` | `docs/11` §8 |
 | **Jugadores y equipos** | base de datos `*0x08A05A20` (`pes6_db_player`), tabla de equipos `0x089AA89C` (`pes6_team_entry`) | `docs/21` §2b-bis y §2c |
 | **Dificultad de la CPU** | *por localizar*: método = dos volcados de RAM (`PES6_DUMP_RAM`) con niveles distintos en Opciones y comparar | no se ha medido aún |
 | **Un modo nuevo** | máquina de escenas: `scene_dispatch` (EBOOT `0x08825790`) reparte por el estado de `0x089ECF88`; `scene_set(nivel, estado)` cambia de escena | un gancho en `scene_dispatch` puede atender un estado nuevo y llamar a `psp_orig_scene_dispatch` para el resto; lo más corto es reutilizar el partido (escena 8) con reglas y parámetros propios |
@@ -217,8 +217,6 @@ for (int i = 1; i < PES6_CHARAS; i++) {
 }
 printf("marcador %d-%d, fase %d.%d\n", pes6_team_goals(0), pes6_team_goals(1), pes6_phase(0), pes6_phase(1));
 ```
-
-`runtime/common/commentary.c` es el ejemplo completo: todo el comentarista lee el partido así.
 
 **La cámara del partido, sólo en juego y a balón parado (11/12/2026).** Las celebraciones, las
 tarjetas, los cambios y las repeticiones ocurren **dentro de la escena 8** y usaban la misma cámara
