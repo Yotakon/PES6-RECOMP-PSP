@@ -543,7 +543,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
        ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS,
-       ROW_GAME_CTRL, ROW_KICKBAR, ROW_KINDS };
+       ROW_GAME_CTRL, ROW_KICKBAR, ROW_CLOTH, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -565,6 +565,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     case CAT_GAME:
         kind[n++] = ROW_GAME_CTRL;
         kind[n++] = ROW_KICKBAR;
+        kind[n++] = ROW_CLOTH;
         break;
     case CAT_SYS:
         if (l->iso) kind[n++] = ROW_ISO;
@@ -613,6 +614,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_CHANNEL: return L("Update channel", "Canal de actualización");
     case ROW_GAME_CTRL: return L("Controls", "Controles");
     case ROW_KICKBAR: return L("Power bar", "Barra de potencia");
+    case ROW_CLOTH:   return L("Shirt physics", "Física de camisetas");
     default:          return "";
     }
 }
@@ -663,6 +665,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_GAME_CTRL: out[0] = "PS2"; out[1] = "PSP";
                        *current = s->game_controls == GAME_CTRL_PSP ? 1 : 0; return GAME_CTRL_COUNT;
     case ROW_KICKBAR:  out[0] = "PS2"; out[1] = "PSP"; *current = s->power_bar; return BAR_COUNT;
+    case ROW_CLOTH:    out[0] = L("No", "No"); out[1] = L("Yes", "Sí"); *current = s->shirt_physics; return 2;
     case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816"; out[4] = "4x  1920x1088";
                        *current = s->res; return RES_COUNT;
     default: return 0;
@@ -674,6 +677,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return l->iso_help ? l->iso_help : "";
     case ROW_KICKBAR: return L("At 60 fps: PS2, the PS2 game's values; PSP charges twice as fast.", "A 60 fps: PS2, como en PS2; PSP carga el doble de rápido.");
+    case ROW_CLOTH:   return L("Shirt and shorts move on the PC bodies; needs a faster device.", "Camiseta y pantaloneta se mueven en los cuerpos de PC; pide más equipo.");
     case ROW_CHANNEL: return L("What Update looks for: stable versions or the newest betas.", "Qué busca Actualizar: versiones estables o las betas más nuevas.");
     case ROW_VERSION: return L("Which game version or patch to start.", "Qué versión o parche del juego iniciar.");
     case ROW_RENDER:  return L("GPU draws on the graphics card; Software on the processor.", "GPU dibuja con la tarjeta gráfica; Software con el procesador.");
@@ -714,6 +718,7 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_PAD:      s->pad = choice == 0; break;
     case ROW_CHANNEL:  s->channel = CHANNEL_STABLE + choice; break;
     case ROW_KICKBAR:  s->power_bar = choice; break;
+    case ROW_CLOTH:    s->shirt_physics = choice; break;
     case ROW_GAME_CTRL: s->game_controls = choice == 1 ? GAME_CTRL_PSP : GAME_CTRL_PS2; break;
     default: break;
     }

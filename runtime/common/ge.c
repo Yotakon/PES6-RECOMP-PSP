@@ -18,6 +18,7 @@
  */
 #include "ge.h"
 #include "png.h"
+#include "p6mbody.h"
 
 #include <psprecomp/hle.h>
 #include "eye_uv.h"
@@ -2508,7 +2509,7 @@ static void camera_set_view_hook(void) {
                 memcpy(&m[i], &w, 4);
                 if (!isfinite(m[i]) || fabsf(m[i]) > 1e6f) ok = 0;
             }
-            if (ok) { memcpy(g_main_view, m, sizeof m); g_main_view_ok = 1; }
+            if (ok) { memcpy(g_main_view, m, sizeof m); g_main_view_ok = 1; pes6_p6mbody_set_view(m); }
         }
     }
     psp_orig_camera_set_view();
