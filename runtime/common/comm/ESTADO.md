@@ -131,3 +131,10 @@ Siguen hablando sin estar verificadas (Fase 2):
 - Panel del entrenador (FUN_00C7EF80): solo pone el bit 0 y con ese bit el árbol de la 72 no dice nada; no hace falta portarlo.
 - Falta el rendimiento (bit 0x70, FUN_003534A0) y con él las frases de empate o derrota. La PSP sí graba el registro de jugadas (0x090BD2F0, número en 0x090C8512, datos en 0x090C2110), pero solo conserva 2 funciones de análisis (FUN_0905F068 = PS2 00C5CEB0, FUN_0905F2A0 = 00C5DB10); hay que traducir 00C5A7D0, 00C5B530, 00C5B3C0, 00C5B1F0, 00C5AF80, 00C5ADD0, 00C5ABB0, 00C5A9D0, sus filtros (0x36FE30 a 0x370320) y las estadísticas de FUN_002C2100. El decompilado pierde bucles: usar el desensamblado.
 - Falta el cansancio (bit 0x68): FUN_003414D0 y el índice FUN_00C17D30 (contador en 0xCCAEBC) sin confirmar en PSP.
+
+### Inventario para el rendimiento (2026-12-23)
+- El decompilado de `ovl_ps2_game_decomp.c` y `ps2_decomp.c` está completo (no filtrar líneas al imprimir). Ghidra 12.2 pide JDK 25; para lo que no está decompilado, `psp-objdump -d` sobre SLES_543.62.
+- Análisis: 00C5A7D0, 00C5B530, 00C5B3C0, 00C5B1F0, 00C5AF80, 00C5ADD0, 00C5ABB0, 00C5A9D0, 00C5CEB0 (PSP 0905F068), 00C5DB10 (PSP 0905F2A0).
+- Accesores: 00C13640, 00C135B0, 00C13390, 00C13400, 00C13110, 00C136E0, 00C137C0, 00C13740, 00C13080, 00C131A0, 00C12FD0; EBOOT 002C1BF0, 002C19F0, 002C1FD0, 002C1DD0, 002C18C0, 002C4960 (002C4A80, 002C4840), 002C4B50 (00C18DC0), 002C6130 (00C12BC0, 00C12A80, 00C12C80), predicados de 0x3DA3A0 y 0x3DA450.
+- Filtros (desensamblados): 36FE30 y 36FFD0 área (003405E0); 36FE60 campo de ataque y +12 > 1450; 36FEC0 00340980 y +12 < 100, +16 == 0, byte +20 != 0x10; 36FF40 x > 6681 y |z| < 5672; 36FFA0 x < -5145; 370000 x < -6732.5; 3702E0 x < 9241 o +28 != 0.
+- PSP: registro 0x090BD2F0 (PS2 0xCBFAA0), número 0x090C8512, datos 0x090C2110 (PS2 0xCC48C0); tabla de tipos 0x090B1218 (PS2 0xCB3450).
