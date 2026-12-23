@@ -29,6 +29,10 @@
 #define PES6_ML_TRAIN_REST 0
 #define PES6_ML_FATIGUE_MAX 99  /* PS2 card byte +2, 0..99 */
 #define PES6_ML_FATIGUE_STEP 25 /* PS2 B68E70/B69030: +0x19 per training session */
+#define PES6_ML_INJURY_MIN_FATIGUE 61 /* PS2 B68940: fatigue >= 0x3D */
+#define PES6_ML_INJURY_SHORT_DAYS 10 /* B68940: 10 days */
+#define PES6_ML_INJURY_LONG_DAYS 15 /* B68940: '\x0f' */
+#define PES6_ML_INJURY_LAST_WEEK 44 /* B68940: 0x229B70() < 0x2C */
 
 typedef struct {
     uint32_t id;                /* player's database id (pes6_db_player index) */
@@ -40,6 +44,7 @@ typedef struct {
     uint8_t  join[PES6_ML_STATS];   /* his abilities the day he joined it */
     uint8_t  cat;                   /* training category 0..11 (PS2 card byte 0 high nibble) */
     uint8_t  fatigue;               /* training fatigue 0..99 (PS2 card byte +2) */
+    uint8_t  rest;                  /* PS2 card byte +3 bits 5..7 (rest/recovery stage 0..7) */
 } pes6_ml_dev;
 
 /* The players developed by the last match, for the post-match screen and the Results tab. */
@@ -129,9 +134,21 @@ void pes6_ml_dev_train_full_rest(pes6_ml_dev *r);
 void pes6_ml_dev_fatigue_add(pes6_ml_dev *r, int amount);
 void pes6_ml_dev_fatigue_rest(pes6_ml_dev *r);
 
-/* PS2 0x94B400 / 0x277360: condition class 0 (no effective form) is form <= 2.
- * PSP packs form in bits 1-3 of condition record byte 0 (0..7). */
-int  pes6_ml_dev_psp_cond_zero(unsigned byte0);
+/* PS2 0x94B400 / 0x277360 and PSP 0x08D676B8: condition class 0, 1 or 2 from the
+ * three bytes of a condition record (+4 factor index, +5 row, +6 column). Byte +6 == 2
+ * is class 0 directly; otherwise class 0 when factor*table == 0, 1 when < 0x15 and 2
+ * when >= 0x15. */
+int  pes6_ml_dev_cond_class(unsigned c0, unsigned c1, unsigned c2);
+
+/* PS2 0x151EA0 PRNG (xorshift): uniform 0..n-1; seed() restarts it for tests. */
+void pes6_ml_dev_rng_seed(uint32_t seed);
+uint32_t pes6_ml_dev_rng(uint32_t n);
+
+/* PS2 B68940 injury roll: fatigue >= 61, class 0, no condition record yet and a
+ * non-Descanso category are checked by the caller; db_bits is bits 6-7 of the player's
+ * DB byte +0x50 (PS2 0x970870 +0x1C). week is 0x229B70() (1..45). Returns 0, 10 or 15
+ * days and consumes the same rand(100) draws as B68940. */
+int  pes6_ml_dev_injury_days(int fatigue, int db_bits, int week);
 
 /* Forget the current career (a new/other Master League save, not a season change). */
 void pes6_ml_dev_reset(void);

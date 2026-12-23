@@ -28,8 +28,13 @@ int  pes6_ml_dev_train_used(void);
  * 0 outside the negotiation weeks, if this week was already used, or on bad input. */
 int  pes6_ml_dev_train_action(int action);
 /* Change one of the user's players' training category (0..11) during the period; persists
- * in the MLD7 footer. Returns 1 when saved, 0 if not allowed. */
+ * in the MLD7 footer and in the PSP ficha (squad entry +0xC, high nibble). Returns 1 when
+ * saved, 0 if not allowed. */
 int  pes6_ml_dev_train_set_category(uint32_t id, int category);
+/* The player's live training ficha in the PSP league block: category (entry+0xC high
+ * nibble), fatigue (entry+0xE) and rest stage (entry+0xF bits 5-7). Returns 1 when the
+ * user's squad holds him and the card is current (0 before a loaded footer is pushed). */
+int  pes6_ml_dev_train_card_get(uint32_t id, int *category, int *fatigue);
 
 /* The players developed by the last match: name (ASCII, as the database has it), age,
  * curve, EXP and the stat points this match added. Returns how many were filled; the ML

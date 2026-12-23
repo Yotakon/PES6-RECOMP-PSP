@@ -418,7 +418,7 @@ void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active) {
 
 void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active) {
     if (!r) return;
-    if (!active) { pes6_ml_dev_fatigue_rest(r); return; }
+    if (!active) { r->rest = 0; pes6_ml_dev_fatigue_rest(r); return; }
     pes6_ml_dev_rest(r, keeper);
     pes6_ml_dev_fatigue_add(r, PES6_ML_FATIGUE_STEP);
 }
@@ -426,6 +426,7 @@ void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active) {
 void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active) {
     if (!r) return;
     if (!active || r->cat == PES6_ML_TRAIN_REST || r->cat >= PES6_ML_TRAIN_CATS) {
+        r->rest = 0;
         pes6_ml_dev_fatigue_rest(r);
         return;
     }
@@ -434,12 +435,65 @@ void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active) {
 }
 
 void pes6_ml_dev_train_full_rest(pes6_ml_dev *r) {
+    if (!r) return;
+    r->rest = 7;                       /* PS2 B68D70: ficha[3] bits 5-7 = 7 */
     pes6_ml_dev_fatigue_rest(r);
 }
 
 void pes6_ml_dev_reset(void) { dev_reset_state(); }
 
-int pes6_ml_dev_psp_cond_zero(unsigned byte0) { return ((byte0 >> 1) & 7u) <= 2u; }
+/* PS2 0x94B400 / 0x277360, PSP 0x08D676B8: tables at PS2 0x3AB720/0x3AB6D0 and PSP
+ * 0x089C413C/0x089C40F4 (identical). The product is truncated to int before the compare. */
+static const float ML_COND_FACTOR[31] = {
+    0.9f, 0.9f, 0.9f, 0.9f, 1.2f, 1.2f, 0.9f, 0.9f, 1.0f, 1.0f, 1.8f, 1.8f,
+    1.1f, 1.1f, 1.1f, 1.1f, 1.1f, 1.1f, 1.1f, 1.1f, 1.0f, 1.0f, 0.9f, 0.9f,
+    1.0f, 1.0f, 0.9f, 0.9f, 1.0f, 0.9f, 0.9f,
+};
+static const uint16_t ML_COND_TABLE[36] = {
+    0, 0, 0, 2, 5, 10,
+    0, 0, 0, 2, 5, 10,
+    0, 0, 0, 5, 15, 30,
+    0, 0, 0, 7, 20, 60,
+    0, 0, 0, 10, 30, 90,
+    0, 0, 0, 30, 90, 180,
+};
+
+int pes6_ml_dev_cond_class(unsigned c0, unsigned c1, unsigned c2) {
+    if (c2 == 2) return 0;             /* 0x277210 / 0x088E12A0 */
+    if (c0 >= 31 || c1 >= 6 || c2 >= 6) return 0;
+    const float product = ML_COND_FACTOR[c0] * (float)ML_COND_TABLE[c1 * 6 + c2];
+    const int v = (int)product;
+    if (v == 0) return 0;
+    return v < 0x15 ? 1 : 2;
+}
+
+/* PS2 0x151EA0: xorshift and float scaling to [0, n) (same sequence as weather's). */
+static uint32_t g_rng = 0x2545F491u;
+
+void pes6_ml_dev_rng_seed(uint32_t seed) { g_rng = seed ? seed : 0x2545F491u; }
+
+uint32_t pes6_ml_dev_rng(uint32_t n) {
+    if (!n) return 0;
+    g_rng ^= g_rng << 17;
+    g_rng ^= g_rng >> 15;
+    float v = (float)n * (float)g_rng * 2.3283064e-10f;
+    if (v >= 2147483648.0f) v -= 2147483648.0f;
+    uint32_t r = (uint32_t)(int)v & 0xFFFFu;
+    if (r >= n) r = (n - 1u) & 0xFFFFu;
+    return r;
+}
+
+int pes6_ml_dev_injury_days(int fatigue, int db_bits, int week) {
+    int roll = (int)pes6_ml_dev_rng(100);
+    if (db_bits == 2) roll -= 10;      /* PS2 0x970870 + 0x1C bits 6-7 */
+    else if (db_bits == 1) roll -= 5;
+    if (roll >= fatigue - 0x3C) return 0;
+    if (week >= PES6_ML_INJURY_LAST_WEEK) return 0;
+    const int u = (int)pes6_ml_dev_rng(100);
+    const int remain = PES6_ML_INJURY_LAST_WEEK - week;
+    if (remain < 4) return remain < 2 ? 0 : PES6_ML_INJURY_SHORT_DAYS;
+    return u < 0x50 ? PES6_ML_INJURY_SHORT_DAYS : PES6_ML_INJURY_LONG_DAYS;
+}
 
 int pes6_ml_other_week(int acc, int curve, int age, int week, int reborn) {
     const int c = curve_full(curve, age);
@@ -567,7 +621,7 @@ static uint32_t fnv32(const uint8_t *p, size_t n) {
 static uint8_t *payload_build(size_t *out_len) {
     wbuf b = { 0 };
     b.ok = 1;
-    wb_bytes(&b, "MLP3", 4);
+    wb_bytes(&b, "MLP4", 4);
     wb_u32(&b, (uint32_t)g_week);
     wb_u8(&b, (uint32_t)g_train_week);
     wb_u32(&b, (uint32_t)D.n);
@@ -580,6 +634,7 @@ static uint8_t *payload_build(size_t *out_len) {
         wb_bytes(&b, r->join, PES6_ML_STATS);
         wb_u8(&b, r->cat);
         wb_u8(&b, r->fatigue);
+        wb_u8(&b, r->rest);
     }
     uint32_t nh = 0;
     for (unsigned id = 0; id < HIST_IDS; id++) if (g_hist_n[id]) nh++;
@@ -613,10 +668,12 @@ static int payload_apply(const uint8_t *data, size_t len) {
     rbuf b = { data, len, 0, 1 };
     char magic[4];
     rb_bytes(&b, magic, 4);
-    if (!b.ok || (memcmp(magic, "MLP1", 4) && memcmp(magic, "MLP2", 4) && memcmp(magic, "MLP3", 4)))
+    if (!b.ok || (memcmp(magic, "MLP1", 4) && memcmp(magic, "MLP2", 4) &&
+                  memcmp(magic, "MLP3", 4) && memcmp(magic, "MLP4", 4)))
         return -1;
     const int v2 = magic[3] != '1';                 /* records carry cat + fatigue */
-    const int v3 = magic[3] == '3';                 /* header carries train_week */
+    const int v3 = magic[3] == '3' || magic[3] == '4'; /* header carries train_week */
+    const int v4 = magic[3] == '4';                 /* records carry rest flags */
     dev_reset_state();
     g_week = (int)rb_u32(&b);
     if (v3) g_train_week = (int)rb_u8(&b);
@@ -633,8 +690,12 @@ static int payload_apply(const uint8_t *data, size_t len) {
         for (int k = 0; k < PES6_ML_STATS; k++)
             acc[k] = (int16_t)clamp_acc((int16_t)rb_u16(&b));
         rb_bytes(&b, join, sizeof join);
-        uint8_t cat = 0, fatigue = 0;
-        if (v2) { cat = (uint8_t)rb_u8(&b); fatigue = (uint8_t)rb_u8(&b); }
+        uint8_t cat = 0, fatigue = 0, rest = 0;
+        if (v2) {
+            cat = (uint8_t)rb_u8(&b);
+            fatigue = (uint8_t)rb_u8(&b);
+            if (v4) rest = (uint8_t)rb_u8(&b);
+        }
         if (!b.ok) goto fail;
         pes6_ml_dev *r = pes6_ml_dev_add(id, age, curve, base);
         if (!r) goto fail;
@@ -643,6 +704,7 @@ static int payload_apply(const uint8_t *data, size_t len) {
         for (int k = 0; k < PES6_ML_STATS; k++) r->acc[k] = acc[k];
         r->cat = cat < PES6_ML_TRAIN_CATS ? cat : 0;
         r->fatigue = fatigue > PES6_ML_FATIGUE_MAX ? PES6_ML_FATIGUE_MAX : fatigue;
+        r->rest = rest > 7 ? 7 : rest;
     }
     const uint32_t nh = rb_u32(&b);
     if (!b.ok || nh > HIST_IDS) goto fail;

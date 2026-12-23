@@ -97,13 +97,23 @@ int main(int argc, char **argv) {
     for (int i = 0; i < PES6_ML_STATS; i++)
         CHECK(t->acc[i] == (pes6_ml_dev_develops(i) ? 2 : 0));
     CHECK(t->fatigue == 75);
-    /* Inactive Auto Training goes to rest; Full Rest (0x2B) rests everyone. */
+    /* Rest stage (ficha byte 3 bits 5-7): active sessions keep it, rest clears it, Full
+     * Rest sets 7 (PS2 B68D70/B68E70/B69030). */
+    t->rest = 5; t->fatigue = 10;
+    pes6_ml_dev_train_auto(t, 1, 1);
+    CHECK(t->rest == 5 && t->fatigue == 35);
     t->fatigue = 40;
     pes6_ml_dev_train_auto(t, 1, 0);
-    CHECK(t->fatigue == 0);
-    t->fatigue = 88;
+    CHECK(t->fatigue == 0 && t->rest == 0);
+    t->rest = 4; t->fatigue = 10; t->cat = 5;
+    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    CHECK(t->rest == 4 && t->fatigue == 35);
+    t->rest = 4; t->fatigue = 88; t->cat = 0;
+    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    CHECK(t->rest == 0 && t->fatigue == 0);
+    t->rest = 2; t->fatigue = 88;
     pes6_ml_dev_train_full_rest(t);
-    CHECK(t->fatigue == 0);
+    CHECK(t->rest == 7 && t->fatigue == 0);
 
     /* MLD7 round trip: category and fatigue travel in the DATA.BIN footer. */
     const char *td = getenv("TMPDIR");
@@ -114,7 +124,7 @@ int main(int argc, char **argv) {
     CHECK(pes6_ml_dev_load(dir) == 0);
     pes6_ml_dev *p = pes6_ml_dev_add(123, 24, 3, NULL);
     CHECK(p != NULL);
-    p->cat = 5; p->fatigue = 42; p->joined = 1; p->acc[17] = 77;
+    p->cat = 5; p->fatigue = 42; p->rest = 6; p->joined = 1; p->acc[17] = 77;
     pes6_ml_dev_set_week(7);
     pes6_ml_dev_set_train_week(41);
     char path[600];
@@ -129,15 +139,55 @@ int main(int argc, char **argv) {
     pes6_ml_dev_reset();
     pes6_ml_dev_on_savedata(0, path, 0);
     const pes6_ml_dev *back = pes6_ml_dev_find(123);
-    CHECK(back != NULL && back->cat == 5 && back->fatigue == 42 && back->acc[17] == 77);
+    CHECK(back != NULL && back->cat == 5 && back->fatigue == 42 && back->rest == 6 &&
+          back->acc[17] == 77);
     CHECK(pes6_ml_dev_last_week() == 7 && pes6_ml_dev_train_week() == 41);
     unlink(path);
     rmdir(dir);
 
-    /* AF46E0 condition class 0: PSP form bits 1-3 <= 2 (PS2 0x94B400 / 0x277360). */
-    CHECK(pes6_ml_dev_psp_cond_zero(0x00u) == 1);
-    CHECK(pes6_ml_dev_psp_cond_zero(0x06u) == 0);   /* form 3 */
-    CHECK(pes6_ml_dev_psp_cond_zero(0xFCu) == 0);   /* form 6 */
+    /* Condition class (PS2 0x94B400 / PSP 0x08D676B8): byte +6 == 2 and zero/out-of-range
+     * rows are class 0; product 1..20 is class 1 and >= 21 class 2. */
+    CHECK(pes6_ml_dev_cond_class(24, 4, 3) == 1);   /* 1.0 * 10 = 10 */
+    CHECK(pes6_ml_dev_cond_class(24, 4, 2) == 0);   /* byte +6 == 2 direct 0 */
+    CHECK(pes6_ml_dev_cond_class(10, 2, 4) == 2);   /* 1.8 * 15 = 27 -> truncated */
+    CHECK(pes6_ml_dev_cond_class(0, 0, 3) == 1);    /* 0.9 * 2 = 1.8 -> 1 */
+    CHECK(pes6_ml_dev_cond_class(24, 4, 0) == 0);   /* row value 0 */
+    CHECK(pes6_ml_dev_cond_class(31, 0, 3) == 0);   /* out of table */
+
+    /* Injury roll B68940: seeded xorshift 0x151EA0; week >= 44 never injures and still
+     * consumes the first round(100); only weeks < 44 can return 10/15 days. */
+    pes6_ml_dev_rng_seed(12345u);
+    const uint32_t a1 = pes6_ml_dev_rng(100), a2 = pes6_ml_dev_rng(100);
+    pes6_ml_dev_rng_seed(12345u);
+    CHECK(pes6_ml_dev_rng(100) == a1 && pes6_ml_dev_rng(100) == a2);
+    pes6_ml_dev_rng_seed(123u);
+    CHECK(pes6_ml_dev_injury_days(99, 0, 44) == 0);
+    pes6_ml_dev_rng_seed(123u);
+    (void)pes6_ml_dev_rng(100);
+    const uint32_t after = pes6_ml_dev_rng(100);
+    pes6_ml_dev_rng_seed(123u);
+    CHECK(pes6_ml_dev_injury_days(99, 0, 44) == 0 && pes6_ml_dev_rng(100) == after);
+    int hit = 0;
+    for (uint32_t seed = 1; seed < 500u && !hit; seed++) {
+        pes6_ml_dev_rng_seed(seed);
+        const int d = pes6_ml_dev_injury_days(99, 2, 38);
+        CHECK(d == 0 || d == 10 || d == 15);
+        if (d) hit = 1;
+    }
+    CHECK(hit == 1);
+    /* Week 43 (44-43 < 2) returns 0 even when the roll passes; week 42 returns 10. */
+    for (uint32_t seed = 1; seed < 500u; seed++) {
+        pes6_ml_dev_rng_seed(seed);
+        CHECK(pes6_ml_dev_injury_days(99, 2, 43) == 0);
+    }
+    int w42 = 0;
+    for (uint32_t seed = 1; seed < 500u && !w42; seed++) {
+        pes6_ml_dev_rng_seed(seed);
+        const int d = pes6_ml_dev_injury_days(99, 2, 42);
+        CHECK(d == 0 || d == 10);
+        if (d == 10) w42 = 1;
+    }
+    CHECK(w42 == 1);
 
     /* Free agent half-season (AF3840): +22 for reborn, penalty when the curve falls. */
     CHECK(pes6_ml_free_half(0, 0, 17, 0) == 73);

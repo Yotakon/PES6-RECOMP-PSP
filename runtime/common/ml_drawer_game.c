@@ -103,8 +103,14 @@ static int collect(void) {
         const pes6_ml_dev *r = m->mine ? pes6_ml_dev_find(id) : NULL;
         if (r) {
             m->growth = (int16_t)pes6_ml_dev_growth(r);
-            m->cat = r->cat;
-            m->fatigue = r->fatigue;
+            int cat = r->cat, fatigue = r->fatigue;
+            if (m->mine && pes6_ml_dev_train_card_get(id, &cat, &fatigue)) {
+                m->cat = (uint8_t)cat;
+                m->fatigue = (uint8_t)fatigue;
+            } else {
+                m->cat = r->cat;
+                m->fatigue = r->fatigue;
+            }
         }
         for (int k = 0; k < nlast; k++)
             if (last[k].id == id) { m->played = 1; m->rating = last[k].rating; m->gain = last[k].gain; }
