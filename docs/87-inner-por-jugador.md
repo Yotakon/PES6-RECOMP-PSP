@@ -9,3 +9,4 @@
   repetido de la textura de la camiseta en las mangas (4 bits por canal). Todavía liso, sin la
   textura de tela de PES 2021.
 - Los cuerpos publicados (`pc-data`) aun no traen 54/55: `python3 tools/p6m/add_inner.py assets/bodies`.
+- `pc-data` (20 dic) trae los huesos sin la paleta de PC y sale deforme: antes de `add_inner.py`, `python3 tools/p6m/fix_huesos.py assets/bodies`.
