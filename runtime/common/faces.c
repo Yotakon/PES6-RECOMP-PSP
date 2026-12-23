@@ -177,18 +177,13 @@ static face_tex *face_of(int id) {
  * face (the same size as the game's, as tools/pech_faces.py makes them). */
 /* La piel del cuerpo (brazos, piernas y cuello) del jugador con cara convertida, llevada al color de
  * su cara. Las 8 texturas de piel del juego (una por tono; tools/pech_kits.py SKINS) se comparten
- * entre jugadores: se entrega una copia propia. La ganancia por canal es cara / cuerpo en los mismos
- * puntos del aro del cuello (UV del cuerpo 0x65, iguales en los cuerpos de PS2 y PC). */
+ * entre jugadores: se entrega una copia propia. La ganancia por canal es cara (aro del cuello, medida al
+ * convertir) / color predominante de la textura de piel (mediana): brazos y piernas quedan como la
+ * cara. El cuello de la textura trae sombra pintada y la conserva; por eso no se usa de referencia. */
 static const uint32_t *piel_del_cuerpo(uint64_t name, int w, int h, const uint32_t *(*base)(void)) {
     static const uint64_t piel[8] = {
         0xdec5d36b42a7c17eull, 0x59265e6055fe431full, 0xb868210b536c18adull, 0xeed782bb28648e7full,
         0x5a1d85278ea08271ull, 0x3643078a0246d7f5ull, 0x6c6a6a4e5d641d18ull, 0x80b67f42005cbfd6ull };
-    /* por punto del aro (2..9); dos UV donde pasa la costura de la textura */
-    static const float uv[8][2][2] = {
-        { { .75781f, .76563f } }, { { .84375f, .67188f } }, { { .93359f, .67188f } },
-        { { .95313f, .67188f } }, { { .97656f, .67188f } },
-        { { .93359f, .67188f }, { .99609f, .67188f } }, { { .84375f, .67188f } },
-        { { .59375f, .76563f }, { .75781f, .76563f } } };
     int k = 0;
     while (k < 8 && piel[k] != name) k++;
     if (k == 8 || F.current < 0 || !escena_cara(pes6_scene())) return NULL;
@@ -201,13 +196,14 @@ static const uint32_t *piel_del_cuerpo(uint64_t name, int w, int h, const uint32
         if (c[i].player == F.current && c[i].name == name) return c[i].px;
     const uint32_t *src = w * h <= MAX_PX ? base() : NULL;
     if (!src) return NULL;
-    float cuerpo[3] = { 0 };
-    for (int a = 0; a < 8; a++) {
-        const int nuv = uv[a][1][0] > 0 ? 2 : 1;
-        for (int j = 0; j < nuv; j++) {
-            const uint32_t p = src[(int)(uv[a][j][1] * h) * w + (int)(uv[a][j][0] * w)];
-            for (int ch = 0; ch < 3; ch++) cuerpo[ch] += (float)(p >> (8 * ch) & 255) / (float)(8 * nuv);
-        }
+    /* mediana por canal de toda la textura */
+    float cuerpo[3];
+    for (int ch = 0; ch < 3; ch++) {
+        uint32_t hist[256] = { 0 };
+        for (int q = 0; q < w * h; q++) hist[src[q] >> (8 * ch) & 255]++;
+        int v = 0;
+        for (uint32_t acc = hist[0]; 2 * acc < (uint32_t)(w * h); acc += hist[++v]) { }
+        cuerpo[ch] = (float)v;
     }
     float g[3];
     for (int ch = 0; ch < 3; ch++) g[ch] = cuerpo[ch] > 0 ? (float)m->neck_rgb[ch] / cuerpo[ch] : 1.0f;
