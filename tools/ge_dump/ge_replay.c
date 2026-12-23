@@ -111,6 +111,8 @@ int main(int argc, char **argv) {
         if (backend_on() != 0) return 1;
         uint32_t show[3];
         if (pes6_ge_rec_replay(argv[1], show) != 0) { fprintf(stderr, "ge_replay: captura incompleta\n"); return 1; }
+        fprintf(stderr, "display %08X stride %u fmt %u\n", show[0], show[1], show[2]);
+        pes6_ge_report(stderr);
         return out_picture(argv[2], show[0], show[1], (int)show[2]);
     }
     rewind(f); fseek(f, 0, SEEK_END); long len = ftell(f); rewind(f);

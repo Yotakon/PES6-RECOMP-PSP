@@ -16,7 +16,7 @@ static struct {
     char dir[512];
     gzFile f;
     uint8_t *shadow;
-    unsigned lists;
+    unsigned lists, frames, mark;
     int bad;
 } g_rec;
 
@@ -63,7 +63,7 @@ static void rec_start(void) {
     snprintf(path, sizeof path, "%s/ge.p6gd", g_rec.dir);
     g_rec.shadow = (uint8_t *)calloc(1, PSP_SCRATCH_SIZE + PSP_VRAM_SIZE + PSP_RAM_SIZE);
     g_rec.f = g_rec.shadow ? gzopen(path, "wb1") : NULL;
-    g_rec.lists = 0;
+    g_rec.lists = g_rec.frames = g_rec.mark = 0;
     g_rec.bad = 0;
     if (!g_rec.f) {
         fprintf(stderr, "[captura] no se pudo crear %s\n", path);
@@ -96,7 +96,11 @@ static int rec_picture(uint32_t addr, uint32_t stride, int format) {
 void pes6_ge_rec_frame(uint32_t addr, uint32_t stride, int format) {
     const int state = atomic_load(&g_rec_on);
     if (state == 1) { rec_start(); return; }
-    if (state != 2 || !g_rec.lists) return;          /* un flip sin listas: seguir esperando */
+    if (state != 2 || g_rec.lists == g_rec.mark) return;   /* un flip sin listas: seguir esperando */
+    /* Dos fotogramas: el juego puede mostrar uno dibujado antes del flip anterior, y el que se
+     * muestra al final tiene que haberse dibujado entero dentro de la grabacion. */
+    g_rec.mark = g_rec.lists;
+    if (++g_rec.frames < 2) return;
     const uint32_t h[3] = { addr, stride, (uint32_t)format };
     rec_put("E", 1); rec_put(h, sizeof h);
     if (gzclose(g_rec.f) != Z_OK) g_rec.bad = 1;

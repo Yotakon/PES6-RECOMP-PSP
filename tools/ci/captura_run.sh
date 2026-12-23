@@ -23,7 +23,10 @@ for d in /tmp/dumps/*/; do
   cp "$d/pantalla.png" "$o/pantalla_$i.png"
   if /tmp/replay_sw "$d/ge.p6gd" "/tmp/rep$i.ppm" > /tmp/rep.log 2>&1; then
     python3 -c "from PIL import Image; Image.open('/tmp/rep$i.ppm').save('$o/reproducido_$i.png')"
-    python3 tools/ge_dump/psnr.py "$o/reproducido_$i.png" "$o/pantalla_$i.png"
+    grep -E "^(display|ge)" /tmp/rep.log
+    # la pantalla puede ser mas ancha (16:9, docs/31): se comparan los 480 del centro
+    python3 -c "from PIL import Image; a=Image.open('$o/pantalla_$i.png'); x=(a.width-480)//2; a.crop((x,0,x+480,272)).save('/tmp/centro.png')"
+    python3 tools/ge_dump/psnr.py "$o/reproducido_$i.png" /tmp/centro.png
   else
     echo "reproduccion $i FALLO"; tail -20 /tmp/rep.log
   fi
