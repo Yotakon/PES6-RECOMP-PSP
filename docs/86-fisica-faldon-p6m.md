@@ -22,3 +22,12 @@ cuadro de retraso). Mismo cálculo: en host, malla asíncrona en f = malla sínc
 y el hilo que dibuja pasa de 5,28 a 0,17 ms por cuadro con 26 jugadores. TSan sin avisos.
 `PES6_CLOTH_SYNC=1` vuelve al cálculo en el mismo hilo; la línea `tela: … ms en hilos` del registro
 dice cuánto cuesta en el teléfono.
+
+## La cámara no mueve la tela (2026-12-22)
+
+El juego entrega los huesos **relativos a la cámara** (la vista del GE es la identidad; medido en el
+emulador de CI: la cadera subía y bajaba con la cámara y, al restarle la vista, queda a altura
+constante). El supuesto anterior de que la pose llegaba en el campo era falso. Ahora cada rig
+guarda la vista con la que se compuso y la tela se simula con `vista^-1 * pose`, de modo que la
+gravedad apunta siempre al suelo y girar la cámara no empuja nada. Cambios por debajo de 1 mm se
+tratan como pose quieta (redondeo al restar la cámara). Prueba: `tools/p6mbody_camara_test.c`.
