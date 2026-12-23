@@ -83,7 +83,7 @@ static struct {
     int ev_name, name_switch, ev_shot, ev_wood, after_shot;
     float wood_z;
     int rec_type, rec_player, rec_kind; float rec_x, rec_z; int rec_prev;   /* FUN_0031B900: copia del toque 0 (y el jugador del 1) */
-    int t23_on, t23_tk, t23_prev; unsigned t23_t38;                          /* raíz 23: FUN_00319BD0 vigilando la entrada */
+    int t23_on, t23_tk, t23_prev, t23_stop; unsigned t23_t38;                          /* raíz 23: FUN_00319BD0 vigilando la entrada */
     unsigned icpt_said, shot_said;        /* vblank + 1 de la última línea de la raíz 17 y de la 33 */
     int run, last_from;                   /* FUN_0032E2B0: pases seguidos (+0x38 del registro) y quién golpeó el último */
 } S;
@@ -411,7 +411,7 @@ static void root23_record(int p) {                                              
     if (S.t23_on || !s_tackle_ok || !s_tackle_result) return;
     if (!S.rec_player || S.rec_type != 10 || S.rec_kind < 1 || S.rec_kind > 3) return;
     if (!s_tackle_ok(g_chara(r23_index(p)))) return;
-    S.t23_on = 1; S.t23_tk = p; S.t23_prev = S.rec_prev; S.t23_t38 = 0;
+    S.t23_on = 1; S.t23_stop = 0; S.t23_tk = p; S.t23_prev = S.rec_prev; S.t23_t38 = 0;
 }
 static void root23_say(const r1_host_t *h, unsigned now) {                       /* FUN_003198C0 */
     const int prev = r23_index(S.t23_prev), tk = r23_index(S.t23_tk), e0 = r23_index(S.rec_player);
@@ -445,9 +445,12 @@ static void root23_say(const r1_host_t *h, unsigned now) {                      
 }
 static int clock_ok(void);
 static void root23_tick(const r1_host_t *h, unsigned now) {                      /* FUN_00319BD0 */
-    /* FUN_0031BB70: con el reloj parado (FUN_0030DBA0 == 0) borra las tareas de prioridad >= 4 (FUN_003387E0), esta vigilancia incluida */
-    if (g_phase(0) != 4 || g_goal_flag() || !clock_ok()) { S.t23_on = 0; return; }
+    if (g_phase(0) != 4) { S.t23_on = 0; return; }
     if (!S.t23_on) return;
+    /* Con el reloj parado (FUN_0030DBA0 == 0) el gestor crea FUN_0031BB70 con retraso de 3 pasadas (FUN_00338720(.., 2)), que borra las tareas de
+     * prioridad >= 4 (FUN_003387E0). La vigilancia aún corre en la pasada que la borra: 3 ticks con el reloj parado, contando el primero. */
+    if (!g_goal_flag() && clock_ok()) S.t23_stop = 0;
+    else if (++S.t23_stop > 3) { S.t23_on = 0; return; }
     if (mem_r8(g_chara(r23_index(S.t23_prev)) + PLAYER_STATE) == 0x14) S.t23_t38 = now + 1u;
     const int r = s_tackle_result(g_chara(r23_index(S.t23_tk)));
     if (r != 0xFF && r != 1 && r != 2) return;

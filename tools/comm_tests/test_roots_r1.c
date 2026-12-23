@@ -557,8 +557,12 @@ static void test_root23(void) {
     r1_note_shot_said(); g_tk_res = 0xFF; tick(1);
     CHECK_EQ(count_root(23), 0);
 
+    tackle_scene(1);                                  /* reloj parado: aún corre 3 ticks, como en el PS2 */
+    poke8(A_R2_RESTART_FL, 2); tick(2); g_tk_res = 1; tick(1);
+    CHECK_EQ(count_root(23), 1);
+
     tackle_scene(1);
-    poke8(A_R2_RESTART_FL, 2); g_tk_res = 1; tick(1); /* reloj parado: la vigilancia se borra */
+    poke8(A_R2_RESTART_FL, 2); tick(3); g_tk_res = 1; tick(1);  /* al cuarto ya está borrada */
     CHECK_EQ(count_root(23), 0);
     poke8(A_R2_RESTART_FL, 0); tick(3);
     CHECK_EQ(count_root(23), 0);                      /* y no resucita */

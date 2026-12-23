@@ -77,7 +77,7 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 - La entrada: `FUN_00319D50 → FUN_00319BD0 → FUN_003198C0` (`roots_r1.c`). `FUN_00992220` y `FUN_00991F40` se llaman al propio juego (PSP `0x08DAFC60`, `0x08DAF978`).
 - Silencios del PS2 incluidos: tarea de la raíz 19 viva, raíz 17 en los últimos 30 ticks, línea de tiro en los últimos 4.
 - Se borra con el reloj parado, como en el PS2: `FUN_0031BBE0 → FUN_0031BB70` (`FUN_0030DBA0 == 0` → `FUN_003387E0(4)`); `FUN_00342250` la vuelve a crear.
-- Diferencia conocida: el PS2 tarda 2 ticks o más en borrarla (depende de cuándo su gestor ve el silbato); el port la borra al instante.
+- Como en el PS2, sigue corriendo 3 ticks con el reloj parado (contando el primero) y puede hablar en ellos.
 - Comprobado: pruebas de escritorio y un partido simulado (habla; `bad mem` 0). Sin comprobar en el móvil.
 
 ### Regla: sin aproximaciones, heurísticas ni invenciones. Lo que aún no la cumple
