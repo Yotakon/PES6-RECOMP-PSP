@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tablas de mando y de balón de las fintas de PES 2021 (docs/86).
+"""Tablas de mando y de balón de las fintas de PES 2021 (docs/87).
 
   pes2021_fintas_mando.py constant_match.bin anim_infos.json pes2021_fintas.json SALIDA_DIR
 
