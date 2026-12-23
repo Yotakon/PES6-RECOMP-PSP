@@ -75,6 +75,7 @@ for k in $CAMS; do
   while [ $t -lt "$WAIT" ]; do
     sleep "$STEP"; t=$((t+STEP))
     adb exec-out screencap -p > "$o/t$(printf %04d $t).png" || true
+    if [ -n "${CAPTURA:-}" ] && [ $t -ge "$CAPTURA" ] && [ ! -f "$o/captura_boton.png" ]; then bash tools/ci/captura_run.sh "$o"; fi
   done
   pid=$(adb shell pidof $PKG | tr -d '\r'); echo "pid=$pid" > "$o/hilos.txt"
   [ -n "$pid" ] && adb shell debuggerd -b "$pid" >> "$o/hilos.txt" 2>&1 || true

@@ -66,7 +66,7 @@ void main() {
     c = mix(c, vec3(1.0), n); al = max(al, n * mix(0.26, 0.85, pressed));
     o = vec4(c, al); return; }
   vec2 p = uv; float aa = fwidth(uv.y) * 1.3;
-  bool pill = shape == 7 || shape == 8;
+  bool pill = shape == 7 || shape == 8 || shape == 18;
   vec2 q = vec2(p.x * asp, p.y);
   float body = pill ? box(q, vec2(asp - 1.0, 0.0)) - 1.0 : length(p) - 1.0;
   float inside = 1.0 - smoothstep(-aa, aa, body);
@@ -85,6 +85,7 @@ void main() {
     g = min(g, seg(p, vec2(c.x, 0.0), vec2(0.24, 0.40))); w = 0.048; }
   else if (shape == 7) { g = abs(box(q, vec2(0.55, 0.20))); w = 0.06; }
   else if (shape == 8) { g = min(seg(q, vec2(-0.35, -0.40), vec2(0.45, 0.0)), min(seg(q, vec2(0.45, 0.0), vec2(-0.35, 0.40)), seg(q, vec2(-0.35, 0.40), vec2(-0.35, -0.40)))); w = 0.06; }
+  else if (shape == 18) { g = min(abs(box(q - vec2(0.0, 0.05), vec2(0.50, 0.30))), min(abs(length(q - vec2(0.0, 0.06)) - 0.15), seg(q, vec2(-0.16, -0.38), vec2(0.16, -0.38)))); w = 0.06; }
   else if (shape == 12) {      /* L or R with a face button: code = face + 10 * (1 L, 2 R) */
     int code = int(asp + 0.5);
     g = min(gface(code % 10, (p - vec2(0.17, 0.14)) / 0.60) * 0.60, gletter(code / 10 - 1, (p - vec2(-0.40, -0.36)) / 0.46) * 0.46);

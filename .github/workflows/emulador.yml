@@ -58,6 +58,9 @@ on:
       away_slot:
         description: "AWAY_SLOT de club_match.sh (vacio = 7)"
         default: ""
+      captura:
+        description: "Segundo en que probar la captura de graficos (boton y L3+R3); vacio = no"
+        default: ""
       visibilidad:
         description: "1 = registrar cambios de visibilidad del estadio (PES6_STADIUM_VIS=1)"
         default: ""
@@ -259,7 +262,7 @@ jobs:
           working-directory: fork
           script: |
             adb install -r build/android/*.apk
-            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; else ENV_EXTRA='${{ inputs.env_extra }}' SIN_CUERPOS='${{ inputs.sin_cuerpos }}' GUION='${{ inputs.guion }}' EXTRA_INPUT='${{ inputs.extra_input }}' CLIMA='${{ inputs.clima }}' GFX='${{ inputs.graficos }}' HOME_SLOT='${{ inputs.home_slot }}' AWAY_SLOT='${{ inputs.away_slot }}' STADIUM_VIS='${{ inputs.visibilidad }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
+            if [ "${{ inputs.kitinfo }}" = "1" ]; then bash tools/ci/kitinfo_run.sh "${{ inputs.variantes }}" ${{ inputs.espera }}; else CAPTURA='${{ inputs.captura }}' ENV_EXTRA='${{ inputs.env_extra }}' SIN_CUERPOS='${{ inputs.sin_cuerpos }}' GUION='${{ inputs.guion }}' EXTRA_INPUT='${{ inputs.extra_input }}' CLIMA='${{ inputs.clima }}' GFX='${{ inputs.graficos }}' HOME_SLOT='${{ inputs.home_slot }}' AWAY_SLOT='${{ inputs.away_slot }}' STADIUM_VIS='${{ inputs.visibilidad }}' bash tools/ci/emu_run.sh "${{ inputs.camaras }}" ${{ inputs.espera }} ${{ inputs.intervalo }}; fi
 
       - uses: actions/upload-artifact@v4
         if: always()

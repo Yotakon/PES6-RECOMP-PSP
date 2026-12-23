@@ -221,4 +221,12 @@ void pes6_ge_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pt
 int      pes6_ge_fb_format(void);
 uint32_t pes6_ge_fb_stride(void);
 
+/* Captura de un fotograma (ge_rec.c): pedir(carpeta) desde cualquier hilo; rec_frame en el hilo del GE
+ * tras cada fotograma nuevo; deja ge.p6gd y pantalla.png. */
+int pes6_ge_rec_request(const char *dir);
+void pes6_ge_rec_frame(uint32_t addr, uint32_t stride, int format);
+int pes6_ge_rec_done(void);
+int pes6_ge_rec_failed(void);
+int pes6_ge_rec_replay(const char *path, uint32_t out[3]);
+
 #endif

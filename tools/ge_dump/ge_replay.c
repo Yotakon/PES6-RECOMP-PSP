@@ -1,5 +1,5 @@
 /* ge_replay <volcado.bin> <salida.ppm>: reproduce un volcado GE de PPSSPP (descomprimido con
- * ppdmp2bin.py) en el GE del port, para comparar el mismo fotograma. Con PES6_HAVE_GL, PES6_USE_VK y
+ * ppdmp2bin.py) o una captura del propio port (ge.p6gd, ge_rec.c) en el GE del port. Con PES6_HAVE_GL, PES6_USE_VK y
  * PES6_VK_HEADLESS dibuja con Vulkan sin ventana; sin ellos, con el rasterizador de software.
  * Los volcados llevan datos del juego: no se versionan ni se publican. */
 #include "ge.c"
@@ -8,6 +8,9 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #endif
+/* Del codigo recompilado del juego, que el reproductor no enlaza (gancho de camara de ge.c). */
+void (*psp_hook_camera_set_view)(void);
+void psp_orig_camera_set_view(void) {}
 #define LIST_AT 0x08900000u
 #define DATA_AT 0x09000000u
 static uint32_t g_data = DATA_AT, g_words[1<<18], g_n;
@@ -76,18 +79,47 @@ static int vk_capture(const char *path, uint32_t addr) {
     return 0;
 }
 #endif
+static int backend_on(void) {
+#ifdef PES6_USE_VK
+    return pes6_ge_gl_enable(1) != 0;
+#elif defined(PES6_HAVE_GL)
+    if (gl_context() != 0 || pes6_ge_gl_enable(1) != 0) { fprintf(stderr, "ge_replay: no GL\n"); return 1; }
+    return 0;
+#else
+    return 0;
+#endif
+}
+static int out_picture(const char *path, uint32_t addr, uint32_t stride, int format) {
+#ifdef PES6_USE_VK
+    (void)stride; (void)format;
+    return vk_capture(path, addr);
+#elif defined(PES6_HAVE_GL)
+    (void)stride; (void)format;
+    return gl_capture(path, addr);
+#else
+    return pes6_ge_capture(path, addr, stride, format);
+#endif
+}
 int main(int argc, char **argv) {
     if (argc != 3) { fprintf(stderr, "uso: ge_replay <volcado.bin> <salida.ppm>\n"); return 2; }
-    FILE *f = fopen(argv[1], "rb"); fseek(f, 0, SEEK_END); long len = ftell(f); rewind(f);
+    char magic[2] = { 0 };
+    FILE *f = fopen(argv[1], "rb");
+    if (!f || fread(magic, 1, 2, f) != 2) { fprintf(stderr, "ge_replay: no se puede leer %s\n", argv[1]); return 1; }
+    if ((uint8_t)magic[0] == 0x1F && (uint8_t)magic[1] == 0x8B) {     /* captura del port (ge.p6gd, ge_rec.c) */
+        fclose(f);
+        psp_mem_init(); psp_hle_init(); pes6_ge_init();
+        if (backend_on() != 0) return 1;
+        uint32_t show[3];
+        if (pes6_ge_rec_replay(argv[1], show) != 0) { fprintf(stderr, "ge_replay: captura incompleta\n"); return 1; }
+        return out_picture(argv[2], show[0], show[1], (int)show[2]);
+    }
+    rewind(f); fseek(f, 0, SEEK_END); long len = ftell(f); rewind(f);
     uint8_t *d = malloc(len); if (fread(d, 1, len, f) != (size_t)len) return 1;
     uint32_t nc, nb; memcpy(&nc, d, 4); memcpy(&nb, d + 4, 4);
     const uint8_t *C = d + 8, *B = C + nc * 9;
     psp_mem_init(); psp_hle_init(); pes6_ge_init();
-#ifdef PES6_USE_VK
-    if (pes6_ge_gl_enable(1) != 0) return 1;
-#elif defined(PES6_HAVE_GL)
-    if (gl_context() != 0 || pes6_ge_gl_enable(1) != 0) { fprintf(stderr, "ge_replay: no GL\n"); return 1; }
-#endif
+    if (backend_on() != 0) return 1;
+    if (getenv("PES6_REC")) { pes6_ge_rec_request(getenv("PES6_REC")); pes6_ge_rec_frame(0, 0, 0); }
     uint32_t bufw[8] = {0}, memdest = 0, daddr = 0, dstride = 512, dfmt = 3;
     for (uint32_t i = 0; i < nc; i++) {
         int t = C[i * 9]; uint32_t sz, p; memcpy(&sz, C + i * 9 + 1, 4); memcpy(&p, C + i * 9 + 5, 4);
@@ -126,11 +158,6 @@ int main(int argc, char **argv) {
     run();
     fprintf(stderr, "display %08X stride %u fmt %u\n", daddr, dstride, dfmt);
     pes6_ge_report(stderr);
-#ifdef PES6_USE_VK
-    return vk_capture(argv[2], daddr);
-#elif defined(PES6_HAVE_GL)
-    return gl_capture(argv[2], daddr);
-#else
-    return pes6_ge_capture(argv[2], daddr, dstride, (int)dfmt);
-#endif
+    if (getenv("PES6_REC")) pes6_ge_rec_frame(daddr, dstride, (int)dfmt);
+    return out_picture(argv[2], daddr, dstride, (int)dfmt);
 }

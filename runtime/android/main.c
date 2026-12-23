@@ -425,6 +425,41 @@ static uint32_t pro_center_buttons(float px, float py) {
     return 0;
 }
 
+/* Captura para depurar graficos (ge_rec.c): el boton de la camara, a la derecha de START, o L3 + R3
+ * mantenidos 3 s. Deja PES6Recomp/dumps/<fecha_hora>/ con pantalla.png y ge.p6gd. */
+#define CAPTURE_HOLD_MS 3000
+static const char *g_app_root;
+static int32_t g_capture_finger = -1;
+
+static void capture_pos(float *x, float *y) {
+    ctl_pos(C_START, x, y);
+    *x += 0.075f * (float)g_w;
+}
+static int capture_hit(float px, float py) {
+    float x, y;
+    capture_pos(&x, &y);
+    return fabsf(px - x) < 0.06f * (float)g_h && fabsf(py - y) < 0.06f * (float)g_h;
+}
+static void capture_request(void) {
+    if (!g_app_root || !psp_mem.ram) return;
+    char dir[768], stamp[32];
+    const time_t t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    strftime(stamp, sizeof stamp, "%Y%m%d_%H%M%S", &tm);
+    snprintf(dir, sizeof dir, "%s/dumps", g_app_root);
+    mkdir(dir, 0775);
+    snprintf(dir, sizeof dir, "%s/dumps/%s", g_app_root, stamp);
+    if (pes6_ge_rec_request(dir) == 0) fprintf(stderr, "[captura] pedida: %s\n", dir);
+}
+/* Cada vuelta: una sola captura por pulsacion, hasta que se suelte alguno de los dos sticks. */
+static void capture_combo(void) {
+    static uint64_t since;
+    static int fired;
+    if (!g_held[AKEYCODE_BUTTON_THUMBL] || !g_held[AKEYCODE_BUTTON_THUMBR]) { since = 0; fired = 0; return; }
+    if (!since) since = now_ms();
+    if (!fired && now_ms() - since >= CAPTURE_HOLD_MS) { fired = 1; capture_request(); }
+}
 /* The fingers on the PRO buttons: each keeps the button it landed on. `variant`: -1 the flick
  * is not decided yet, 0 plain, 1 with L, 2 with R; the button is held from `t_dec` for as long
  * as the finger was down (t_up - t0, at least TAP_MS). */
@@ -915,6 +950,15 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
         /* Before the game is loaded the menu only wants the tap and the drag above. The match's
          * controls below read the game's memory, which does not exist yet: that closed the app. */
         if (!psp_mem.ram) return 1;
+        /* La camara: su dedo no cuenta para nada mas. */
+        if (what == AMOTION_EVENT_ACTION_DOWN || what == AMOTION_EVENT_ACTION_POINTER_DOWN) {
+            const size_t k = what == AMOTION_EVENT_ACTION_DOWN ? 0 : lifted;
+            if (what == AMOTION_EVENT_ACTION_DOWN) g_capture_finger = -1;
+            if (capture_hit(AMotionEvent_getX(ev, k), AMotionEvent_getY(ev, k))) {
+                g_capture_finger = AMotionEvent_getPointerId(ev, k);
+                capture_request();
+            }
+        }
         int stick_seen = 0;
         const uint64_t now = now_ms();
         int32_t ids[MAX_FINGERS + 2], rids[MAX_FINGERS + 2];
@@ -926,6 +970,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             const int32_t id = AMotionEvent_getPointerId(ev, i);
             const float px = AMotionEvent_getX(ev, i), py = AMotionEvent_getY(ev, i);
             if (id == g_grab.id || selector_hit(px, py)) continue;     /* the drawer's, not the game's */
+            if (id == g_capture_finger) continue;
             /* A finger that lands on the stick's side while there is no stick
              * creates one, centred where it touched. */
             const float nx = px / (float)(g_w ? g_w : 1);
@@ -973,6 +1018,8 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
             b |= classic_touch(px, py);
         }
         pro_lift_missing(ids, nids, now);
+        if (all_up || (what == AMOTION_EVENT_ACTION_POINTER_UP && AMotionEvent_getPointerId(ev, lifted) == g_capture_finger))
+            g_capture_finger = -1;
         replay_lift_missing(rids, nrids, now);
         if (!stick_seen) {
             if (g_stick_id >= 0 && flow_mode() && in_match() && !viewer && now - g_stick_t0 < FLOW_TAP_MS &&
@@ -1210,7 +1257,7 @@ static struct { GLuint prog, vao, vbo, tex, img, canvas, pic; GLint size, tex_at
 #endif
 
 enum { OV_TRIANGLE = 1, OV_CIRCLE, OV_CROSS, OV_SQUARE, OV_L, OV_R, OV_SELECT, OV_START, OV_STICK, OV_KNOB,
-       OV_ARROW, OV_TEXT = 13, OV_FLOW, OV_WELL = 16 };   /* OV_ARROW: d-pad arrow; its last parameter is the
+       OV_ARROW, OV_TEXT = 13, OV_FLOW, OV_WELL = 16, OV_CAMERA = 18 };   /* OV_ARROW: d-pad arrow; its last parameter is the
                                        * direction 0..3 (up, right, down, left). OV_TEXT: a glyph of the distance
                                        * field. OV_FLOW, OV_WELL: FLOW's button and stick (docs/37 §9) */
 
@@ -1281,7 +1328,7 @@ static const char *OV_FS =
     "    c = mix(c, vec3(1.0), n); al = max(al, n * mix(0.26, 0.85, pressed));\n"
     "    o = vec4(c, al); return; }\n"
     "  vec2 p = uv; float aa = fwidth(uv.y) * 1.3;\n"
-    "  bool pill = shape == 7 || shape == 8;\n"
+    "  bool pill = shape == 7 || shape == 8 || shape == 18;\n"
     "  vec2 q = vec2(p.x * asp, p.y);\n"
     "  float body = pill ? box(q, vec2(asp - 1.0, 0.0)) - 1.0 : length(p) - 1.0;\n"
     "  float inside = 1.0 - smoothstep(-aa, aa, body);\n"
@@ -1300,6 +1347,7 @@ static const char *OV_FS =
     "    g = min(g, seg(p, vec2(c.x, 0.0), vec2(0.24, 0.40))); w = 0.048; }\n"
     "  else if (shape == 7) { g = abs(box(q, vec2(0.55, 0.20))); w = 0.06; }\n"
     "  else if (shape == 8) { g = min(seg(q, vec2(-0.35, -0.40), vec2(0.45, 0.0)), min(seg(q, vec2(0.45, 0.0), vec2(-0.35, 0.40)), seg(q, vec2(-0.35, 0.40), vec2(-0.35, -0.40)))); w = 0.06; }\n"
+    "  else if (shape == 18) { g = min(abs(box(q - vec2(0.0, 0.05), vec2(0.50, 0.30))), min(abs(length(q - vec2(0.0, 0.06)) - 0.15), seg(q, vec2(-0.16, -0.38), vec2(0.16, -0.38)))); w = 0.06; }\n"
     "  else if (shape == 12) {      /* L or R with a face button: code = face + 10 * (1 L, 2 R) */\n"
     "    int code = int(asp + 0.5);\n"
     "    g = min(gface(code % 10, (p - vec2(0.17, 0.14)) / 0.60) * 0.60, gletter(code / 10 - 1, (p - vec2(-0.40, -0.36)) / 0.46) * 0.46);\n"
@@ -1921,6 +1969,11 @@ static void ov_draw(void) {
     /* on the GE thread: what the game's thread decided last, never pro_buttons() itself */
     const uint32_t lit = pro_mode() ? atomic_load_explicit(&g_pro_lit, memory_order_relaxed) : 0;
     ov_layout(lit | held, -1);
+    {   /* la camara de la captura, junto a START */
+        float x, y;
+        capture_pos(&x, &y);
+        ov_quad(x, y, 0.06f * H, 0.026f * H, OV_CAMERA, g_capture_finger >= 0, 0.9f, 0.9f, 0.9f, 6.0f / 2.6f);
+    }
     ov_submit();
 }
 
@@ -2229,6 +2282,27 @@ static void drawer_draw(void) {
     OV.n = 0;
 }
 
+static void rec_job(uint64_t fb_stride, uint64_t fmt) {
+    pes6_ge_rec_frame((uint32_t)fb_stride, (uint32_t)(fb_stride >> 32), (int)fmt);
+}
+/* "Captura guardada", 2,5 s (hilo del GE). */
+static void capture_notice(void) {
+    static int done, failed, ok;
+    static uint64_t until;
+    const int d = pes6_ge_rec_done(), f = pes6_ge_rec_failed();
+    if (d != done || f != failed) { ok = d != done; done = d; failed = f; until = now_ms() + 2500; }
+    if (now_ms() >= until) return;
+    if (!OV.prog) ov_init();
+    if (!OV.tex) font_init();
+    OV.n = 0;
+    const char *msg = ok ? "CAPTURA GUARDADA" : "CAPTURA FALLIDA";
+    const float cap = 0.035f * (float)g_h, w = ov_text_width(msg, cap), x = ((float)g_w - w) * 0.5f, y = 0.05f * (float)g_h;
+    ov_rect(x - cap, y - cap * 0.6f, w + 2 * cap, cap * 2.6f, 0.04f, 0.05f, 0.07f, 0.75f);
+    ov_text(x, y, cap, msg, 0.95f, 0.95f, 0.95f, 1.0f);
+    ov_submit();
+    OV.n = 0;
+}
+
 static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     const uint32_t fb = (uint32_t)fb_stride, stride = (uint32_t)(fb_stride >> 32);
     const int fmt = (int)(fmt_w_h & 0xFF), w = (int)((fmt_w_h >> 8) & 0xFFFFFF), h = (int)(fmt_w_h >> 32);
@@ -2244,6 +2318,7 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
         selector_draw();                     /* balls and stadiums (docs/45) */
         drawer_draw();                       /* the Master League's tab (docs/50) */
     }
+    capture_notice();
     eglSwapBuffers(g_dpy, g_surf);
     atomic_fetch_sub(&g_shows, 1);
 }
@@ -2387,6 +2462,7 @@ static void on_vblank(void) {
      * frame that takes several vblanks did that a dozen times per frame. */
     static uint64_t shown = ~0ull;
     const uint64_t flips = psp_display_flips();
+    capture_combo();
     static uint32_t shown_touch;
     static float shown_sx, shown_sy;
     static int32_t shown_id = -1;
@@ -2401,6 +2477,9 @@ static void on_vblank(void) {
         const uint64_t wall0 = slow_log ? clock_ns(CLOCK_MONOTONIC) : 0;
         const uint64_t cpu0 = slow_log ? clock_ns(CLOCK_THREAD_CPUTIME_ID) : 0;
         shown_sx = g_stick_x; shown_sy = g_stick_y; shown_id = g_stick_id;
+        if (flips != shown)                       /* la captura va de un fotograma nuevo al siguiente */
+            pes6_ge_post(rec_job, (uint64_t)psp_display_framebuffer() | (uint64_t)psp_display_stride() << 32,
+                         (uint64_t)psp_display_format());
         shown = flips;
         shown_touch = g_touch_buttons;
         while (atomic_load(&g_shows) >= 2) usleep(200);      /* the GPU is two pictures behind */
@@ -3749,6 +3828,7 @@ void android_main(struct android_app *app) {
     ANativeActivity_setWindowFlags(app->activity, AWINDOW_FLAG_KEEP_SCREEN_ON | AWINDOW_FLAG_FULLSCREEN, 0);
 
     const char *dir = pick_root(app);
+    g_app_root = dir;
     char path[768];
     snprintf(path, sizeof path, "%s/pes6.log", dir);
     {   /* el log de la sesion anterior se guarda: si el juego se cerro, su pila esta ahi */

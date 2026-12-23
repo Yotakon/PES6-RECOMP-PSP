@@ -86,6 +86,7 @@ static struct {
 
 static pes6_ge_stats g_stats;
 static uint32_t g_clut_gen;      /* bumped when a CLUT load changes the palette */
+static atomic_int g_rec_on;      /* captura de un fotograma (ge_rec.c): 0 libre, 1 pedida, 2 grabando */
 static uint32_t g_tex_epoch;     /* bumped when texels may have changed under the GE (texture_setup) */
 static uint64_t g_tex_memo_hits, g_tex_memo_miss;
 static uint64_t g_ophist[256];   /* commands executed, by opcode */
@@ -3339,11 +3340,14 @@ static void ge_deliver(void) {
     busy = 0;
 }
 
+static void rec_list(const ge_list *l);
+
 static void run_list(ge_list *l) {
     /* A list whose JUMPs form a cycle is ordinary (a game parks the GE on one
      * while it builds the next frame), so execution is bounded. */
     uint64_t budget = 1u << 24;
 
+    if (atomic_load_explicit(&g_rec_on, memory_order_relaxed) == 2) rec_list(l);
     g_stats.lists++;
     g_tex_epoch++;                   /* the CPU may have written texels since the last list */
     g_dl_stack = l->stack;
@@ -3721,3 +3725,5 @@ int pes6_ge_capture(const char *path, uint32_t addr, uint32_t stride, int format
     pes6_ge_call(capture_job);
     return g_read.rc;
 }
+
+#include "ge_rec.c"
