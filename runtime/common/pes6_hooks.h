@@ -108,6 +108,10 @@ PES6_HOOK(player_parts, "EBOOT.elf", 0x08935CF0u, "player appearance: which body
 PES6_HOOK(player_state_near, "EBOOT.elf", 0x08840618u, "player: near-level state (hand flags)")
 PES6_HOOK(hand_select, "EBOOT.elf", 0x088485D4u, "player: picks the fixed hand mesh 41-50")
 
+/* the eyes' look (0x088E4B3C): writes obj+0x28 from anim+0x20/+0x24 for the 23 charas whose level of
+ * detail (obj+0x1BA) is 0. The PSP's closest level is 1; rules.c lets it through as PS2 does */
+PES6_HOOK(eye_gaze, "EBOOT.elf", 0x088E4B3Cu, "players: eye movement (texture matrix of the eyes)")
+
 /* the match's weather and light as the scene takes them: a0 0x089F5F70, a1 weather (0 clear, 1 rain,
  * 2 snow) 0x089F5F75, a2 and a3 the two after it. weather.c picks a winter exhibition's there */
 PES6_HOOK(scene3d_set_flags, "EBOOT.elf", 0x088390A4u, "match: weather, night and crowd of the scene")

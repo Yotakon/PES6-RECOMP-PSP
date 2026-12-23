@@ -2111,11 +2111,17 @@ static void eye_ref_measure(const vformat *f, uint32_t vaddr, const uint8_t *ip,
     }
     float d[2][2];
     pes6_eye_uv_density(v, n, 5, d);
-    if (d[0][0] == 0.0f || d[1][0] == 0.0f) return;      /* trozo sin los dos ojos */
+    if (d[0][0] == 0.0f && d[1][0] == 0.0f) return;
+    /* el juego dibuja cada ojo en una primitiva aparte: se guarda el lado que traiga esta */
     unsigned s = 0;                                     /* se vuelve a medir: la RAM se reutiliza */
     while (s < 64u && g_eye_ref[s].lo != lo) s++;
-    if (s == 64u) s = g_eye_ref_next++ % 64u;
-    g_eye_ref[s].lo = lo; memcpy(g_eye_ref[s].d, d, sizeof d);
+    if (s == 64u) {
+        s = g_eye_ref_next++ % 64u;
+        memset(g_eye_ref[s].d, 0, sizeof g_eye_ref[s].d);
+        g_eye_ref[s].lo = lo;
+    }
+    for (int lado = 0; lado < 2; lado++)
+        if (d[lado][0] != 0.0f) memcpy(g_eye_ref[s].d[lado], d[lado], sizeof d[lado]);
 }
 
 static int face_slot(uint32_t vaddr) {
