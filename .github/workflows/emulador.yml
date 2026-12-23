@@ -108,6 +108,15 @@ jobs:
           test "$(ls fork/data/bodies/body*.p6m | wc -l)" = 149
           ls -l fork/data/kits.p6pak
 
+      - name: Cuerpo de prueba PES21A (un modelo, textura propia)
+        if: github.ref_name == 'prueba-pes21a'
+        env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: |
+          set -euo pipefail
+          gh release download pes21a-prueba --pattern body0996.p6m --dir /tmp/pes21a -R Yotakon/PES-PSP --clobber
+          # el mismo modelo en los 149 huecos: cualquier kit del partido lo dibuja
+          for f in fork/data/bodies/body*.p6m; do cp /tmp/pes21a/body0996.p6m "$f"; done
+
       - name: Logos P6PAK (prueba)
         if: inputs.logos_b64 != ''
         env:

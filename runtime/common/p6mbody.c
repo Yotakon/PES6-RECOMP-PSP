@@ -74,6 +74,7 @@ struct pes6_p6mbody {
     uint32_t rig_hash;
     int rig_valid;
     p6mcloth *cloth[2];          /* [camisa por fuera] */
+    uint32_t own_tex_hash;       /* !=0: material own_atlas, se pinta con la textura del P6M */
 };
 
 static _Atomic uint64_t g_body_uid = 1;
@@ -542,6 +543,14 @@ int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t er
         return -1;
     }
     snprintf(b->path, sizeof b->path, "%s", path);
+    /* Cuerpo con UV propias (PES21A): su atlas RGBA sustituye a la textura de kit del juego. */
+    if (b->M.nmats && b->M.ntex && !strcmp(b->M.mats[0].name, "own_atlas") && b->M.tex[0].fmt == 0) {
+        const size_t n = (size_t)b->M.tex[0].w * (size_t)b->M.tex[0].h * 4;
+        uint32_t h = 2166136261u;
+        for (size_t i = 0; i < n; i++) h = (h ^ b->M.tex[0].data[i]) * 16777619u;
+        b->own_tex_hash = h | 1u;
+        fprintf(stderr, "[p6mbody] %s: textura propia %dx%d\n", path, b->M.tex[0].w, b->M.tex[0].h);
+    }
     if (g_cloth_on && !getenv("PES6_NO_CLOTH") && p6mcloth_subdivide(&b->M))
         for (int loose = 0; loose < 2; loose++) b->cloth[loose] = p6mcloth_build(&b->M, loose);
     *out = b;
@@ -1340,6 +1349,11 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
             if (under == &bm->vars[i].mesh) iv = &bm->vars[i];
         }
         if (ov) { ov->mesh.hair = NULL; ov->mesh.px = NULL; ov->mesh.probe_n = 0; }
+        if (ov && bm->own_tex_hash) {
+            ov->mesh.px = (const uint32_t *)bm->M.tex[0].data;
+            ov->mesh.tw = bm->M.tex[0].w; ov->mesh.th = bm->M.tex[0].h;
+            ov->mesh.tex_hash = bm->own_tex_hash;
+        }
         if (iv) {                                   /* color liso: textura 8x8 propia */
             const uint32_t color = g_inner_color[player];
             uint32_t *t = px[flip ^= 1];
