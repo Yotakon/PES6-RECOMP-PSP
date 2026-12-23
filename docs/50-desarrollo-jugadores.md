@@ -645,11 +645,42 @@ estadísticas del partido. El orden de las 12 descripciones y las etiquetas enca
   exactamente los **12 iconos de categoría en las celdas 0–11**; la celda 0 (botella roja sobre
   fondo rojo) es la de **Descanso**, confirmado por el usuario. Las celdas 12/13 son cruces roja y
   amarilla y las 15–18 flechas de color (iconos ajenos a las categorías).
-- En `masterleague.ovl` la rutina de entrenamiento está en la VA `0xB22030`
-  (fichero `ps2_over/042.bin` en `0x1830`; la imagen MWo3 empieza en `load+0x80`, no en `load`):
-  lee la tabla de 8 casos en `0xC011A0` y llama a `0xB482A0`/`0xBBA4B0`/`0xBBA4A0` y suma
-  50/30/20/25/15/10 a la EXP con tope 650. La asociación entre esas 8 ramas y las 12 categorías
-  de la pantalla está pendiente de localizar; los nombres y descripciones de las categorías ya
-  no son provisionales.
+- En `masterleague.ovl` **de PES 6 PS2** (el de `PES-PSP-main/over_PS2.afs`, base `0xAE1800`;
+  no el `masterleague.ovl` de 0xB20800, que es de PES 2011 PS2) el reparto por categoría está
+  verificado con Ghidra: `0xAF4440` aplica **+8 centésimas** a cada cualidad del grupo, con la
+  tabla de 12 filas × 5 bytes en `0xB7D4E0` indexada por el nibble alto de la categoría del
+  jugador (`0x224520`), y llama a `0xAF54A0` para fijar la base. La tabla se lista abajo.
+- `0xAF46E0` (llamado desde `0xB69F10`) es el otro reparto, de descanso/pretemporada: suma
+  **+2 centésimas a las 23 cualidades desarrollables** de la plantilla con condición 0.
+- El port (`ml_dev.c`/`ml_dev_game.c`) **todavía no conecta** ni la tabla de grupos de `0xAF4440`
+  ni el selector de las 12 categorías; solo tiene `pes6_ml_dev_rest` (+2 a todas).
 - Previa de trabajo con las 12 categorías reales e iconos propios de línea dorada (no versionada):
   `build/previews/entrenamiento_real.png`; generador `build/previews/make_preview.py`.
+
+
+### Grupos de cualidades por categoría, verificados con Ghidra (22/12/2026)
+
+`masterleague.ovl` de PES 6 PS2 (`PES-PSP-main/over_PS2.afs`, base `0xAE1800`):
+`FUN_00af4440` lee 5 bytes por categoría en `0xB7D4E0` (0xFF termina la lista; índice 0..22 =
+las 23 cualidades desarrollables), suma +8 al acumulador de cada una y actualiza la base por
+`FUN_00af54a0`. La correspondencia 0..22 con las 26 cualidades está en `FUN_00af52b0`/`FUN_00af4c90`
+(las 3 no desarrollables son agilidad, agresividad y mentalidad, sin índice interno). Filas:
+
+| # | Categoría | Cualidades que sube (+8 centésimas) |
+|---:|---|---|
+| 1 | Descanso | ninguna |
+| 2 | Disparo | Ataque, Precisión de tiro, Potencia de tiro, Técnica de tiro |
+| 3 | Regate | Precisión de regate, Velocidad de regate |
+| 4 | Pase | Precisión pase corto, Velocidad pase corto, Precisión pase largo, Velocidad pase largo |
+| 5 | Defensa | Defensa |
+| 6 | Tiro libre | Precisión de falta, Efecto |
+| 7 | Cabezazo | Cabezazo, Salto |
+| 8 | Estabilidad | Equilibrio |
+| 9 | Velocidad | Velocidad máxima, Aceleración |
+| 10 | Resistencia | Resistencia, Reacción |
+| 11 | Portero | Portero, Reacción |
+| 12 | Trabajo en equipo | Trabajo en equipo |
+
+Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 03 ff ff ff`,
+`09 0a 0b 0c ff`, `06 ff ff ff ff`, `0d 10 ff ff ff`, `0f 16 ff ff ff`, `00 ff ff ff ff`,
+`15 04 ff ff ff`, `01 14 ff ff ff`, `13 14 ff ff ff`, `11 ff ff ff ff`.
