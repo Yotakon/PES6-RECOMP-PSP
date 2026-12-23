@@ -777,19 +777,7 @@ static void alinea_cuello_al_aro(Pieces *L, unsigned char **movidos) {
                 const float t = clampf(s / CUELLO_MEZCLA, 0.0f, 1.0f);
                 const float w = t * t * (3.0f - 2.0f * t);
                 const float k = 1.0f - w;
-                /* Detras de las orejas la nuca sigue la del juego: entera entre los vertices traseros de
-                 * la costura (z 19.35) y fundida hasta el siguiente (z 3.39). */
-                float atras = 0.0f, rj = 0.0f;
-                const float a0 = atan2f(19.124f, 19.350f - cz), a1 = atan2f(25.173f, 3.386f - cz);
-                const float wa = clampf((a1 - fabsf(th)) / (a1 - a0), 0.0f, 1.0f);
-                if (wa > 0.0f && s > -0.05f && radio_nuca(th, p->P[v].y, cx, cz, &rj)) {
-                    float tope = p->P[v].y, r2;
-                    while (tope - p->P[v].y < 80.0f && radio_nuca(th, tope + 1.0f, cx, cz, &r2)) tope += 1.0f;
-                    /* del todo la del juego en la costura y la del modelo en el borde alto de la pieza */
-                    const float q = clampf((tope - p->P[v].y) / fmaxf(tope - y_corte_nico(p->P[v].z), 1.0f), 0.0f, 1.0f);
-                    atras = wa * q * q * (3.0f - 2.0f * q);
-                }
-                const int afecta = ((k > 1e-6f || atras > 1e-6f) && s > -0.05f);
+                const int afecta = (k > 1e-6f && s > -0.05f);   /* solo la franja de la union */
                 if (!afecta && !mask[v]) continue;
                 const float r = hypotf(p->P[v].x - cx, p->P[v].z - cz);
                 float nx = p->P[v].x, ny = p->P[v].y, nz = p->P[v].z;
@@ -798,7 +786,6 @@ static void alinea_cuello_al_aro(Pieces *L, unsigned char **movidos) {
                     ny = p->P[v].y + k * ddy;
                     /* la superficie junto a la costura sigue la del cuello del juego */
                     if (radio_nuca(th, ny, cx, cz, &rs)) rn = r + k * (rs - r);
-                    if (atras > 0.0f) rn += atras * (rj - rn);
                     nx = cx + rn * sinf(th);
                     nz = cz + rn * cosf(th);
                 }
@@ -1556,6 +1543,52 @@ static int es_outward(const p21_v3 *P, const uint32_t *I, int nt, const float ce
     return sum >= 0.0;
 }
 
+/* Normales del cuello del PSP en los puntos de ARO_NICO (leidas del dibujo del juego: la normal con
+ * la que ilumina esos vertices, en coordenadas de la cabeza). */
+static const float ARO_NICO_N[10][3] = {
+    { -0.415f, -0.881f, -0.227f }, { 0.381f, -0.848f, -0.369f }, { 0.922f, -0.128f, -0.366f },
+    { 1.000f, -0.026f, 0.016f }, { 0.883f, -0.026f, 0.468f }, { 0.421f, -0.077f, 0.904f },
+    { -0.419f, 0.009f, 0.908f }, { -0.883f, -0.026f, 0.468f }, { -1.000f, -0.026f, 0.016f },
+    { -0.922f, -0.128f, -0.366f },
+};
+
+/* En la franja de la union la normal pasa de la del cuello del juego (en la costura) a la del modelo:
+ * la luz no salta de la cabeza al cuerpo. No mueve vertices. */
+static void iguala_normales_al_aro(Pieces *L) {
+    float cx = 0.0f, zmin = 1e9f, zmax = -1e9f;
+    for (int i = 0; i < 10; i++) { cx += ARO_NICO[i][0]; zmin = fminf(zmin, ARO_NICO[i][2]); zmax = fmaxf(zmax, ARO_NICO[i][2]); }
+    cx /= 10.0f; const float cz = 0.5f * (zmin + zmax);
+    for (int i = 0; i < L->n; i++) {
+        Piece *p = &L->v[i];
+        if (strcmp(p->tipo, "piel") || !p->has_n || !p->N) continue;
+        for (int v = 0; v < p->nv; v++) {
+            const float s = p->P[v].y - y_corte_nico(p->P[v].z);
+            const float t = clampf(s / CUELLO_MEZCLA, 0.0f, 1.0f);
+            const float k = 1.0f - t * t * (3.0f - 2.0f * t);
+            if (k <= 1e-6f || s < -0.5f) continue;
+            const float th = atan2f(p->P[v].x - cx, p->P[v].z - cz), dx = sinf(th), dz = cosf(th);
+            float bt = 0.0f, n[3] = { 0 }; int hay = 0;
+            for (int a = 0; a < 10; a++) {
+                const float *p1 = ARO_NICO[a], *p2 = ARO_NICO[(a + 1) % 10];
+                const float a0 = p1[0] - cx, a1 = p1[2] - cz, e0 = p2[0] - p1[0], e1 = p2[2] - p1[2];
+                const float den = dx * e1 - dz * e0;
+                if (fabsf(den) < 1e-12f) continue;
+                const float tt = (a0 * e1 - a1 * e0) / den, ss = (a0 * dz - a1 * dx) / den;
+                if (tt > 0.0f && ss >= -1e-6f && ss <= 1.0f + 1e-6f && (!hay || tt < bt)) {
+                    bt = tt; hay = 1;
+                    for (int c = 0; c < 3; c++) n[c] = ARO_NICO_N[a][c] + ss * (ARO_NICO_N[(a + 1) % 10][c] - ARO_NICO_N[a][c]);
+                }
+            }
+            if (!hay) continue;
+            const float ln = sqrtf(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]);
+            const float x = p->N[v].x + k * (n[0] / ln - p->N[v].x), y = p->N[v].y + k * (n[1] / ln - p->N[v].y),
+                        z = p->N[v].z + k * (n[2] / ln - p->N[v].z);
+            const float l = sqrtf(x*x + y*y + z*z);
+            if (l > 1e-6f) p->N[v] = (p21_v3){ x / l, y / l, z / l };
+        }
+    }
+}
+
 int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
                                  const char *dt00_path, const pes2021face_opts *opts,
                                  char *err, size_t errlen) {
@@ -1898,6 +1931,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
         }
         free(rec);
     }
+    iguala_normales_al_aro(&L);
     for (int i = 0; i < base_n; i++) if (movidos) free(movidos[i]);
     free(movidos); movidos = NULL;
 
