@@ -368,7 +368,7 @@ Portado (decisión del usuario, 2026-12-23): `flick_sombrero` en `runtime/common
 
 - Requisitos (decisión del usuario): sombrero atrás, Precisión de regate y Técnica ≥ 75; arcoíris, Precisión de regate, Velocidad de regate y Técnica ≥ 80, con la especial (rainbowflick, parado) desde Técnica 90. Sin lista de jugadores.
 - Sombrero: Técnica 75..79: siempre falla (rama de la primera tirada). 80..89: siempre sale, variante normal. ≥ 90: siempre sale, variante 7F/80. El port no sortea el resultado (decisión del usuario).
-- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera sigue sin portar (necesita los vectores de la animación 0x381). Protección del balón (`+0x67`) durante todo el vuelo calculado. El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
+- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera (`feintrun_heellift_3_3_000`: golpes 20 y 30, `blend_start` 38, recorrido tras el golpe −5,6 / 41,7 cm) usa desde el 2026-12-23 el mismo último toque (1,2 y 45°), con el regate 590 o, con R1, el 4286. Protección del balón (`+0x67`) durante todo el vuelo calculado. El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
 - El ruido de ángulo y fuerza es el de PES 2021, con la Técnica; el azar es `rand_below` del juego.
 - Distancia: animación 590 (raíz final − raíz en el toque, balón en el toque, largo × factor). Vuelo: física del port, con el ángulo de PES 2021.
 - Altura: PES 2021 usa escala = cm / 180 (`0x1406eb210`); en PES 6, ficha de la base `+0x58 & 0x3F` + 148. La escala entera va al balón en el toque; la limitada a 0,9166..1,0833, al resto.
@@ -386,7 +386,7 @@ Aplica a los comandos 5B/5C y 7F/80 (`0x1407d29a0` -> `0x1407bd430` -> soluciona
 1. **Destino** = raíz del jugador en el contacto
    + recorrido de la **propia finta** desde su último toque hasta su fin (`0x1406e8790`)
    + balón contra la raíz de la animación de regate en su acierto (`0x1406e8b70`)
-   + L × factor, con L = |e| − (|e| − |a|) × 0,0625 × 5 (e: balón desde el origen, `0x1406e8cc0`; a: balón contra la raíz). Regate clase 1: 590; ×0,8 solo en la clase de carrera.
+   + L × factor, con L = |e| − (|e| − |a|) × 0,0625 × 5 (e: balón desde el origen, `0x1406e8cc0`; a: balón contra la raíz). Regate clase 1: 590; ×0,8 solo en la clase 0 (velocidad < 0,55).
 2. **D** = distancia horizontal balón -> destino.
 3. **Cuadros N** = acierto del regate / (0,95 + 0,2·a²) + (`blend_start` de la finta − su último toque) / ritmo. a = clamp((h−40)/59), h = media de Aceleración y Tight Possession (port: precisión de regate).
 4. **Ángulo θ y factor**: base por comando y animación (5B/5C 45° y 1,2; sombrero atrás 4004: 55° y 1,4; 7F/80: 56° y 1,2), más atributo y azar.
@@ -404,4 +404,48 @@ Errores ya cometidos, no repetir:
 - Sumar el recorrido de la animación de regate (590) en lugar del de la finta.
 - Predecir con `0x088EEF54` sin pasar en `a0` el número de pasos (máximo 224).
 
-Pendiente: toque de taco intermedio (PES 2021: 5,28 m/s arriba, 1,44 m/s al frente; el port lleva el balón en el pie), variante de carrera y prueba en partido de la especial. La vertical usa la gravedad y rozamiento del port.
+Pendiente: toque de taco intermedio (PES 2021: 5,28 m/s arriba, 1,44 m/s al frente; el port lleva el balón en el pie), prueba en partido de la especial. La vertical usa la gravedad y rozamiento del port.
+
+## Último toque de la croqueta (81–84), leído y portado el 2026-12-23
+
+- Factor base según el sector de la finta (`jugador+0x245f`, 0..17; `0x1407d29a0`): de lado (4 o 13, con el espejo de su lado) 1,0; diagonal adelante (5..12) 1,3, o 1,1 si el valor `+0x5e4` ≥ 0,7. Hay una rama 0,6 para espejo contrario al lado.
+- Factor = base + (99 − habilidad 0x18) × 0,004 + rand((99 − hab)/2 + 20) / 100. Ángulo = 8° + rand(8). Ambos sin signo al azar.
+- Recorrido y cuadros: la misma estructura que en el heel lift, con los datos de cada clip (`blend_start` 32, 35 y 37 para carrera, 45° y suela).
+
+- `+0x5e4` (velocidad del mando, `0x1409f4580`): 1,0 si `+0x58==7 && +0x5c==4`; si no, tabla `0x1434a2e10[tipo][nivel]`.
+  Niveles 0..4: tipo 0 = 0 / 0,30 / 0,30 / 0,60 / 1,0; tipo 1 (por defecto) = 0 / 0,15 / 0,30 / 0,60 / 1,0;
+  tipo 2 = 0 / 0,15 / 0,30 / 0,51 / 0,51.
+- Nivel (`0x140a76020`): según la velocidad pedida, umbrales 0,05 / 8 / 13,5 / 22. Solo el nivel 4 (esprint) pasa de 0,7.
+- Portado (`flick_dt_touch`): factor 1,3 (1,1 con R1), regate 590, o la animación 4286 con R1
+  (golpe en el cuadro 10: raíz −7,992 / 236,401, balón −17,161 / 296,08; registro 4269 de `HitData.bin`).
+- Clips (blend_start a 60 Hz; recorrido tras el último golpe en cm, x/z): recta 64, 43,1/243,8;
+  en ángulo 70, 145,5/117,1; salto seco 74, 53,5/153,5.
+- Salida (`flick_regate_start`): la finta mueve al jugador escribiendo su posición y la velocidad del juego
+  (`jugador+0x1C`, unidades x 256 por paso) no cambiaba. Al salir va al ritmo del regate con el que cuenta el
+  cálculo (raíz de 590 o 4286 en su golpe / n1 pasos) durante lo que queda hasta `blend_start` más n1 pasos, o
+  hasta que deje de estar libre o el balón sea de otro. Medido en la croqueta: 3,89 m a los 44 cuadros (cálculo
+  3,92) y el balón ≈1 m por delante. El arcoíris en carrera conserva la velocidad de su carrera.
+- Pendiente: la variante en ángulo se cortó al empezar en la prueba automática, igual que antes de este cambio.
+
+## Lista para portar cualquier finta (errores que no repetir)
+
+1. **Movimiento del jugador y velocidad del juego son cosas distintas.** Si la finta mueve al jugador escribiendo
+   su posición (`jugador+0xE0/0xE8`), `jugador+0x1C` no cambia. Desde parado queda en 0 y al soltar se frena: el
+   balón (croqueta) acababa ≈1 m lejos del sitio calculado.
+2. **La salida usa el mismo ritmo con el que se calculó el balón.** No tomar la velocidad del final del clip y
+   dejar que el juego acelere: el jugador llegaba a 7,3 m/s y alcanzaba el balón antes de tiempo. Se mantiene
+   raíz del regate en su golpe / n1 (590, o 4286 con R1) hasta el siguiente toque (`flick_regate_start`).
+3. **Finta en carrera:** conserva la velocidad de su carrera (no aplicar el punto 2).
+4. **Que el jugador conserve el balón no es el criterio.** El rival tiene que poder robarlo o interrumpir.
+5. **Medir, no mirar solo el vídeo:** registrar temporalmente distancia del jugador, `+0x1C`, hueco al balón,
+   último toque y estado; comparar el alcance medido con el de `[flick] sent` y quitar la traza.
+6. **Comprobar que el binario es nuevo:** si la compilación falla, la prueba corre con el anterior y engaña.
+
+Probadas con estos cambios: croqueta (con y sin R1), arcoíris parado y en carrera, sombrero atrás (4,87 m,
+el rival se lo lleva; queda casi parado y no usa el punto 2). Sin probar: croqueta en ángulo (se corta al
+empezar, ya pasaba antes).
+
+## Animaciones
+
+Los `.mot` y sus tablas salen de datos de PES 2021: no van en este repositorio, que es público. Se guardan aparte,
+en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
