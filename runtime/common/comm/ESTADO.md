@@ -86,7 +86,7 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 ### Auditoría raíz por raíz
 - Verificado y corregido: tipo de falta `rec+0x28` (`FUN_00349350`, `FUN_00340590/003407B0/00340A20`), antes aproximado. Afecta a las raíces que usan el tipo (41, 42, 47, 48, 50). Prueba de escritorio; sin probar en partido.
 - Silbato y registros de la falta: medido en PPSSPP (juego PSP, 1 falta): infractor y víctima válidos en el mismo vblank del silbato; `FUN_08FACF88` los copia con `FUN_08FAB7D8`. Se quitó la relectura posterior (en el PS2 `FUN_00349350` lee una sola vez).
-- Raíz 35: bits 184/2/12 usan ahora el contador del PS2 (balón en juego, `FUN_003393E0`), no el cronómetro. 31, 34, 49 y 186 no se encienden (el PS2 no pone 186 en esta raíz; 31/34/49 sin portar). Pendiente de verificar: 168 (en PS2 es "último registro de tiro != 0x10", aquí siempre) y 15 (`FUN_003336F0`). Sin probar en partido.
+- Raíz 35: bits 184/2/12 usan ahora el contador del PS2 (balón en juego, `FUN_003393E0`), no el cronómetro. 31, 34, 49 y 186 no se encienden (el PS2 no pone 186 en esta raíz; 31/34/49 sin portar). 168 y 15 apagados (ver Fase 0). Sin probar en partido.
 
 ## Cierre de la auditoría (2026-12-22)
 
@@ -96,15 +96,26 @@ Segunda pasada (desde el anillo de toques): tiro (`FUN_00337FF0`, solo toque de 
 
 Tercera pasada: poste o larguero con la posición del toque (`FUN_00336E10`); clase del tiro fallado comprobada en partido (la posición del balón coincide con `0x591E58`); bit 17 de la raíz 9 y sin filtro de voz propio.
 
-Siguen hablando sin estar verificadas:
+## Fase 0 (2026-12-22): lo no comprobado se apaga o se hace exacto
+
+Apagado hasta tener el dato exacto del PS2:
+
+| Qué | Falta |
+|---|---|
+| Presentación (raíces 2 y 5) | quién la lanza en el PS2 y cuándo |
+| Cómo fue el gol (bit 89) | `FUN_00325FC0`: campo `[equipo+0x12]` sin identificar |
+| Madera, bit 4 | la trayectoria calculada (`FUN_00341880`) |
+| Raíz 35, bits 168 y 15 | registro `0x5F1C80`; estructura de `FUN_003336F0` |
+| Valores de reserva de saques (6 s, fase 14) y de fuera de juego (10 s) | eran del plugin |
+
+Cambiado a dato del juego: la parada del portero (toques 7 y 9 del anillo); la tanda lee solo la entrada 0 del anillo (`FUN_0030FE30`); bits 414/415 solo con noche conocida (hoy nunca).
+
+Verificado y se queda: raíces 78 y 80 (`FUN_0033FBD0` llama a `FUN_00350080(,2)` en el descanso).
+
+Siguen hablando sin estar verificadas (Fase 2):
 
 | Qué | Situación |
 |---|---|
-| Madera, bit 4 (la trayectoria no acaba en gol, `FUN_00341880`) | se enciende siempre: falta la trayectoria calculada |
+| Falta, saques, descanso y final | disparados por estado del juego, sin comparar con su emisor del PS2 |
 | Nombre del receptor (raíz 9), bits 2 a 4 y 12 a 16 | atributos y estadísticas sin identificar en la PSP |
-| Gol, fuera de juego, falta, saques, descanso y final | disparados por estado del juego, sin comparar con su emisor del PS2 |
-| Raíz 35, bits 168 y 15 | 168 depende del registro `0x5F1C80` (sin portar); 15 de `FUN_003336F0` (estructura sin identificar) |
-| Marca de parada del portero | heurística; solo decide el bit "de rechace" del gol |
-| Raíces 78 y 80, reinicio por periodo | hipótesis (`FUN_00350080`: falta saber quién la llama) |
-| Tanda de penaltis (`roots_r4.c`) | heurísticas de reserva si no se ve el anillo de toques |
-| Espera de la presentación (2 s) | valor del plugin, PS2 sin medir |
+| Plazos de la tanda (`roots_r4.c`) | sin comparar con el PS2 |
