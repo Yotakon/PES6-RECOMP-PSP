@@ -1005,14 +1005,53 @@ static uint32_t chunk_sig(uint32_t chunk, uint32_t size) {
     return v ? fnv(fnv(2166136261u, &nv, sizeof nv), v, n) : 0;
 }
 
+/* Identidad directa (docs/88): body_chunk_draw escribe las ordenes GE de UN trozo de UN jugador en la
+ * lista del juego (sceGu: contexto en *0x08AA2EA4, puntero de escritura en ctx+8). Cada orden escrita
+ * queda ligada al bloque, estado y pose con que se dibujo, y el GE ya no tiene que deducirlos. */
+#define GU_CONTEXT 0x08AA2EA4u
+#define RECS 4096
+#define RECMAP (1u << 18)
+#define CHUNK_DL 0x1000u
+typedef struct { range r; uint32_t state, push; int rig, player; } chunk_rec;
+static chunk_rec g_rec[RECS];
+static unsigned g_nrec;
+static struct { uint32_t addr, rec; } g_recmap[RECMAP];
+static uint32_t g_open_lo, g_open_rec;    /* el trozo que se esta escribiendo (el GE puede ir a la par) */
+static int g_model_player = -1;           /* hilo del juego: de quien es el model_render en curso */
+
+void pes6_p6mbody_model_player(int player) { g_model_player = player; }
+
+static uint32_t gu_write_ptr(void) {
+    const uint32_t ctx = psp_read32(GU_CONTEXT);
+    return ctx ? psp_read32(ctx + 8) & 0x0FFFFFFFu : 0;
+}
+
+/* El trozo que escribio la orden `at`, solo si el vertice que se dibuja es suyo. */
+static int rec_at(uint32_t at, uint32_t vaddr, chunk_rec *out) {
+    at &= 0x0FFFFFFFu; vaddr &= 0x0FFFFFFFu;
+    int ok = 0;
+    pthread_mutex_lock(&g_mu);
+    const uint32_t slot = (at >> 2) & (RECMAP - 1);
+    const chunk_rec *c = NULL;
+    if (g_open_lo && at >= g_open_lo && at < g_open_lo + CHUNK_DL) c = &g_rec[g_open_rec];
+    else if (g_recmap[slot].addr == at) c = &g_rec[g_recmap[slot].rec];
+    if (c && vaddr >= c->r.start && vaddr < c->r.end) { *out = *c; ok = 1; }
+    pthread_mutex_unlock(&g_mu);
+    return ok;
+}
+
 static void chunk_hook(void) {
     const uint32_t block = psp_cpu.r[4], chunk = psp_cpu.r[5], state = psp_cpu.r[6];
     const uint32_t size = psp_read32(chunk), node = psp_read32(chunk + 0x34);
     const uint32_t nn = psp_read32(block + 0x38), ids = block + psp_read32(block + 0x3C);
+    chunk_rec rec;
+    int direct = 0;
     if (size > 0xB0 && size < 0x40000 && node < nn && nn <= 64) {
         const range r = { chunk & 0x0FFFFFFFu, (chunk & 0x0FFFFFFFu) + size, block,
                           (int)psp_read32(ids + 4 * node), psp_read8(chunk + 0x43), chunk_sig(chunk, size) };
         const float *rig = live_rig();
+        direct = rig != NULL;
+        rec.r = r;
         static uint32_t last_state, last_block, last_hash;
         static uint64_t last_vblank;
         pthread_mutex_lock(&g_mu);
@@ -1054,9 +1093,34 @@ static void chunk_hook(void) {
             }
             atomic_fetch_add_explicit(&g_ver_range, 1, memory_order_release);
         }
+        if (direct) {
+            /* la pose de ESTE dibujo, aunque no haya cambiado el jugador desde el trozo anterior */
+            push_rig(rig);
+            rec.rig = (int)((g_next + RIGS - 1) % RIGS);
+            rec.push = g_pushes;
+            rec.state = state;
+            rec.player = g_model_player;
+        }
         pthread_mutex_unlock(&g_mu);
     }
+    const uint32_t from = direct ? gu_write_ptr() : 0;
+    if (!from) { psp_orig_body_chunk_draw(); return; }
+    pthread_mutex_lock(&g_mu);
+    const uint32_t id = g_nrec++ % RECS;
+    g_rec[id] = rec;
+    g_open_rec = id;
+    g_open_lo = from;
+    pthread_mutex_unlock(&g_mu);
     psp_orig_body_chunk_draw();
+    const uint32_t to = gu_write_ptr();
+    pthread_mutex_lock(&g_mu);
+    if (to > from && to - from <= CHUNK_DL)
+        for (uint32_t a = from; a < to; a += 4) {
+            g_recmap[(a >> 2) & (RECMAP - 1)].addr = a;
+            g_recmap[(a >> 2) & (RECMAP - 1)].rec = id;
+        }
+    g_open_lo = 0;
+    pthread_mutex_unlock(&g_mu);
 }
 
 static void parts_hook(void) {
@@ -1172,7 +1236,8 @@ static void report_lost(void) {
     memset(g_lost, 0, sizeof g_lost);
 }
 
-static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh) {
+static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr, int nweights,
+                const pes6_ge_mesh **mesh) {
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS], rig_view[16];
     static uint32_t rig_h, rig_ver;
@@ -1187,6 +1252,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     static int cbits_ok;
     static struct { uint32_t hash, epoch, seq; } drawn[DRAWN];
     static unsigned pieces, nomodel, novis, misses;
+    static unsigned direct_prims, guessed_prims, psp_nobits, psp_nopiece;
     static uint64_t spent;
     static uint32_t target, epoch = 1, seq;
     if (pes6_ge_target() != target) { target = pes6_ge_target(); epoch++; }
@@ -1204,6 +1270,10 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
             fprintf(stderr, "[p6mbody] 10 s: %u nodos P6M; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms en huesos\n",
                     pieces, nomodel, novis, misses, (unsigned)(spent / 1000000));
         report_lost();
+        if (direct_prims || guessed_prims)
+            fprintf(stderr, "[p6mbody]   identidad directa %u, deducida %u; a la PSP: sin piezas %u, pieza ausente %u\n",
+                    direct_prims, guessed_prims, psp_nobits, psp_nopiece);
+        direct_prims = guessed_prims = psp_nobits = psp_nopiece = 0;
         if (pes6_inner_any())
             fprintf(stderr, "[inner] camiseta %u, piel %u, sin color %u, puestos %u, sin jugador %u; ultimo color %08x\n",
                     g_in_shirt, g_in_skin, g_in_nocolor, g_in_drawn, g_in_noplayer,
@@ -1217,11 +1287,20 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     }
     range r;
     uint64_t bits = 0;
+    static chunk_rec rec;
+    int direct = 0;
+    for (int d = 0; d < ncmd && !direct; d++) direct = rec_at(cmd[d], vaddr, &rec);
     const uint32_t rv = atomic_load_explicit(&g_ver_range, memory_order_acquire);
-    if (!(cr_ok && cr_ver == rv && (vaddr & 0x0FFFFFFFu) >= cr.start && (vaddr & 0x0FFFFFFFu) < cr.end)) {
+    if (direct) {
+        direct_prims++;
+        cr = rec.r;
+        cr_ver = rv;
+        cr_ok = 1;
+    } else if (!(cr_ok && cr_ver == rv && (vaddr & 0x0FFFFFFFu) >= cr.start && (vaddr & 0x0FFFFFFFu) < cr.end)) {
         if (!lookup_range(vaddr, &cr, &cr_ver)) { cr_ok = 0; return 0; }
         cr_ok = 1;
     }
+    if (!direct) guessed_prims++;
     r = cr;
     static int keep_boots = -1;
     if (keep_boots < 0) keep_boots = getenv("PES6_GAME_BOOTS") != NULL;
@@ -1263,7 +1342,18 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (!seen) same = 0;
     }
     if (!same) rig_ok = 0;
-    if (!rig_ok) {
+    if (direct) {
+        pthread_mutex_lock(&g_mu);
+        const int live = g_pushes - rec.push < RIGS;
+        if (live) {
+            memcpy(rig, g_rig[rec.rig], RIG_FLOATS * 4);
+            memcpy(rig_view, g_rig_view[rec.rig], sizeof rig_view);
+            rig_h = g_rig_hash[rec.rig];
+        }
+        pthread_mutex_unlock(&g_mu);
+        if (!live) { misses++; return 0; }
+        rig_ok = 0;
+    } else if (!rig_ok) {
         if (!find_rig(rig, rig_view, &rig_h, &rig_ver, nweights)) { misses++; return 0; }
         rig_ok = 1;
     }
@@ -1274,14 +1364,22 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         cbits_ok = 1;
     }
     bits = cbits;
+    if (direct) {
+        cbits_ok = 0;
+        cbits_state = rec.state;
+        pthread_mutex_lock(&g_mu);
+        for (unsigned k = 0; k < g_nvis && k < STATES; k++)
+            if (g_vis[k].state == rec.state) bits = g_vis[k].bits;
+        pthread_mutex_unlock(&g_mu);
+    }
     if (cbits_state) bits = live_shirt(bits, r.block, cbits_state);
     pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
-    if (!bits) { novis++; return 0; }
+    if (!bits) { novis++; psp_nobits++; return 0; }
     if (r.node == 0x7b) bits |= GLOVE_CATS;
     if (r.node == NODE_BOOTS) bits |= stud_cats();
     const int loose = (bits >> 0x14) & 1;
-    if (!p6mbody_any(bm, r.node, bits)) return 0;
+    if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
     if (split && r.cat >= 0 && r.cat < 64) {
@@ -1298,7 +1396,7 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         bits = mine;
     }
     /* inner: la piel que tapa se cambia por sus piezas, pintadas con el color de la manga */
-    const int player = g_draw_player;
+    const int player = direct ? rec.player : g_draw_player;
     const int inner = player > 0 && pes6_inner_get(player);
     uint64_t inner_bits = 0;
     if (player < 0 && pes6_inner_any()) g_in_noplayer++;

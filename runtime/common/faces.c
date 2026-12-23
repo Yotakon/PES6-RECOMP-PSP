@@ -778,6 +778,7 @@ static void faces_model_render(void) {
                     break;
                 }
         }
+        pes6_p6mbody_model_player(p);
         pes6_ge_post(pes6_p6mbody_set_player, (uint64_t)(int64_t)p, 0);
     }
     if (F.on) hide_game_hair(psp_cpu.r[4], current, edit);

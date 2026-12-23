@@ -20,6 +20,8 @@ typedef struct pes6_p6mbody pes6_p6mbody;
 void pes6_p6mbody_init(const char *root);
 /* Tras cada model_render: guarda la pose del jugador que se esta dibujando. */
 void pes6_p6mbody_capture(void);
+/* Hilo del juego, antes de model_render: el jugador del modelo que se va a dibujar (docs/88). */
+void pes6_p6mbody_model_player(int player);
 
 /* Carga directa de un cuerpo P6M nativo (pruebas/host). Solo acepta el contenedor "P6M ". */
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen);

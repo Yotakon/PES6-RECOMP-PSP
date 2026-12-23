@@ -265,6 +265,7 @@ static struct {
 } g_tr;
 
 /* The display list running now: the command's address and the CALLs that led to it. */
+#define CALL_DEPTH 32
 static uint32_t g_dl_pc;
 static const uint32_t (*g_dl_stack)[2];
 static const int *g_dl_sp;
@@ -3119,7 +3120,12 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_mesh *bm = NULL;
             struct timespec t0, t1, t2;
             clock_gettime(CLOCK_MONOTONIC, &t0);
-            const int mine = g_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
+            /* la orden en curso y los CALL que llevan a ella, de dentro afuera (docs/88) */
+            uint32_t at[1 + CALL_DEPTH];
+            int nat = 0;
+            at[nat++] = g_dl_pc;
+            for (int d = g_dl_sp ? *g_dl_sp - 1 : -1; d >= 0; d--) at[nat++] = g_dl_stack[d][0] - 4;
+            const int mine = g_body(at, nat, S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
             clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {
                 if (bm) mesh_draw(bm, &c, -1);
@@ -3334,7 +3340,6 @@ static void block_transfer(uint32_t arg) {
 /* ---- 7. display lists ---------------------------------------------------- */
 
 #define MAX_LISTS  64
-#define CALL_DEPTH 32
 
 typedef struct {
     int used, done;
