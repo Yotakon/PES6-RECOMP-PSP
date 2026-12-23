@@ -543,7 +543,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
        ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS,
-       ROW_GAME_CTRL, ROW_KICKBAR, ROW_CLOTH, ROW_KINDS };
+       ROW_GAME_CTRL, ROW_KICKBAR, ROW_CLOTH, ROW_COMMENTARY, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
@@ -561,6 +561,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     case CAT_AUD:
         kind[n++] = ROW_VOL; kind[n++] = ROW_VOLMUS; kind[n++] = ROW_VOLAMB;
         kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
+        kind[n++] = ROW_COMMENTARY;
         break;
     case CAT_GAME:
         kind[n++] = ROW_GAME_CTRL;
@@ -610,6 +611,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_VOLAMB:  return L("Crowd", "Ambiente");
     case ROW_OUTPUT:  return L("Output", "Salida");
     case ROW_LATENCY: return L("Latency", "Latencia");
+    case ROW_COMMENTARY: return L("Commentary language", "Idioma de comentarios");
     case ROW_GFX:     return L("Renderer", "Renderizador");
     case ROW_CHANNEL: return L("Update channel", "Canal de actualización");
     case ROW_GAME_CTRL: return L("Controls", "Controles");
@@ -630,6 +632,18 @@ static int *volume_of(pes6_settings *s, int kind) {
     return kind == ROW_VOL ? &s->vol : kind == ROW_VOLMUS ? &s->vol_music : &s->vol_amb;
 }
 
+/* El comentarista necesita los dos archivos del jugador (comm/game.c). */
+static int commentary_files(const pes6_launcher *l) {
+    static const char *const names[] = { "s_sound.afs", "commentary.ps2" };
+    for (int i = 0; i < 2; i++) {
+        char path[800];
+        struct stat st;
+        snprintf(path, sizeof path, "%s/assets/comm/%s", l->io_root, names[i]);
+        if (stat(path, &st) != 0) return 0;
+    }
+    return 1;
+}
+
 /* A row's choices, and which one is set. */
 static int row_choices(const pes6_launcher *l, int kind, const char **out, int *current) {
     static char names[4][48];
@@ -642,6 +656,9 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         *current = s->channel == CHANNEL_ASK ? 2 : s->channel - CHANNEL_STABLE;
         return s->channel == CHANNEL_ASK ? 3 : 2;
     case ROW_PAD:      out[0] = L("No", "No"); out[1] = L("Yes", "Sí"); *current = s->pad ? 0 : 1; return 2;
+    case ROW_COMMENTARY:
+        if (!commentary_files(l)) { out[0] = L("Files missing", "Faltan archivos"); *current = 0; return 1; }
+        out[0] = L("No", "No"); out[1] = L("Spanish", "Español"); *current = s->commentary; return 2;
     case ROW_CONV:     out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_MODELS:   out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_PATCHES: case ROW_ONLINE:
@@ -689,6 +706,9 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_PAD:     return L("For a controller: no touch buttons and the screen takes no touches.", "Mando físico: quita los botones táctiles y la pantalla deja de tomar toques.");
     case ROW_PADMAP:  return L("Choose which button of your controller does what.", "Elige qué botón de tu mando hace cada cosa.");
     case ROW_PATCHES: return L("Install, update or remove patches.", "Instala, actualiza o quita parches.");
+    case ROW_COMMENTARY:
+        if (!commentary_files(l)) return L("Copy s_sound.afs and commentary.ps2 to PES6Recomp/assets/comm.", "Copia s_sound.afs y commentary.ps2 en PES6Recomp/assets/comm.");
+        return L("The PS2 PES6 commentator. Only Spanish for now.", "El comentarista del PES6 de PS2. De momento solo en español.");
     case ROW_CONV:    return L("Convert PC faces/balls and PES 2019-2021 faces to native assets.", "Convierte caras/balones de PC y caras PES 2019-2021 a assets nativos.");
     case ROW_MODELS:  return L("P6M 3D model viewer, converter and checker.", "Visor, conversión y validación de modelos 3D P6M.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
@@ -719,6 +739,7 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_CHANNEL:  s->channel = CHANNEL_STABLE + choice; break;
     case ROW_KICKBAR:  s->power_bar = choice; break;
     case ROW_CLOTH:    s->shirt_physics = choice; break;
+    case ROW_COMMENTARY: if (commentary_files(l)) s->commentary = choice; break;
     case ROW_GAME_CTRL: s->game_controls = choice == 1 ? GAME_CTRL_PSP : GAME_CTRL_PS2; break;
     default: break;
     }
@@ -1999,7 +2020,7 @@ static const char *cat_info(int c) {
     switch (c) {
     case CAT_GFX:  return L("Resolution, quality and screen fit.", "Resolución, calidad y ajuste de pantalla.");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
-    case CAT_AUD:  return L("Volume, stereo or mono and latency.", "Volumen, estéreo o mono y latencia.");
+    case CAT_AUD:  return L("Volume, stereo or mono, latency and commentary.", "Volumen, estéreo o mono, latencia y comentarios.");
     case CAT_GAME: return L("Match rules: PS2 or PSP controls and power bar.", "Reglas del partido: controles y barra de potencia de PS2 o PSP.");
     default:       return L("Game version, ISO and update channel.", "Versión del juego, ISO y canal de actualización.");
     }

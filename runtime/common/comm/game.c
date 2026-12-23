@@ -50,11 +50,14 @@ static void comm_task(void) {
     director_frame();
 }
 
+static int s_off;
+void pes6_comm_set_enabled(int on) { s_off = !on; }
+
 void pes6_comm_init(const char *io_root) {
     char bank[1024], script[1024];
     struct stat st;
     static int done;
-    if (done) return;
+    if (done || s_off) return;                          /* apagado en Audio: tampoco se toca el grito de la PSP */
     const char *root = io_root && *io_root ? io_root : ".";
     snprintf(bank, sizeof bank, "%s/assets/comm/s_sound.afs", root);
     snprintf(script, sizeof script, "%s/assets/comm/commentary.ps2", root);

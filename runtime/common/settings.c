@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", 100, 100, 100, 0, LATENCY_NORMAL, 1, { 0 }, CHANNEL_ASK, GAME_CTRL_PS2, BAR_PS2 }
+#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", 100, 100, 100, 0, LATENCY_NORMAL, 1, { 0 }, CHANNEL_ASK, GAME_CTRL_PS2, BAR_PS2, 0, 1 }
 
 pes6_settings pes6_settings_current = DEFAULTS;
 
@@ -87,6 +87,7 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "lobby")) snprintf(s->lobby, sizeof s->lobby, "%s", v);
         else if (!strcmp(line, "power_bar")) s->power_bar = clampi(atoi(v), 0, BAR_COUNT - 1);
         else if (!strcmp(line, "shirt_physics")) s->shirt_physics = atoi(v) != 0;
+        else if (!strcmp(line, "commentary")) s->commentary = atoi(v) != 0;
         else if (!strcmp(line, "game_controls")) s->game_controls = clampi(atoi(v), 0, GAME_CTRL_COUNT - 1);
     }
     fclose(f);
@@ -144,12 +145,12 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\npower_bar=%d\nshirt_physics=%d\n",
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\npower_bar=%d\nshirt_physics=%d\ncommentary=%d\n",
             s->move, s->rim_run, s->hand, s->gpu, s->controls, s->res, s->quality, s->screen,
             s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby,
             s->vol, s->vol_music, s->vol_amb, s->mono, s->latency, s->pad,
             s->padmap[0], s->padmap[1], s->padmap[2], s->padmap[3], s->padmap[4], s->padmap[5], s->padmap[6], s->padmap[7], s->channel,
-            s->game_controls, s->power_bar, s->shirt_physics);
+            s->game_controls, s->power_bar, s->shirt_physics, s->commentary);
     return fclose(f) == 0 ? 0 : -1;
 }
 
