@@ -183,6 +183,38 @@ si espejo: v.x = −v.x
 | En carrera | 10 → 17 | x 114,30; z 116,52 | 163,2 cm |
 | Salto seco | 10 → 22 | x 165,50; z 38,18 | 169,9 cm |
 
+### 12.2 Del último toque a la velocidad del balón (leído con Ghidra)
+
+`0x1407bd430` escribe la orden (`jugador+0x25c8`). Campos: `+0x20` destino, `+0x58` subtipo (0),
+`+0x5c` ángulo, `+0x64` cuadros. Comando de balón de tipo 6. Despacho `0x140865d70`: subtipo 0 y
+tipo ≠ 2 → `0x140868500`.
+
+- θ = `+0x5c` limitado a ±87°. N = `+0x64` (mínimo 1). D = distancia horizontal balón → destino.
+- Velocidad horizontal s por cuadro: bisección (10 vueltas) entre D/N y 3·D/N; si D/N < 5 km/h el
+  mínimo es 0.
+- Velocidad vertical = `tanf`(θ)·s (`0x1415a17d4` es la importación `tanf`).
+- En cada vuelta simula N cuadros con la física del balón (`0x140876360`) y compara lo recorrido
+  con D (tolerancia 0,01).
+- `+0x6c` distinto de 0 sustituye la vertical por `tanf`(`+0x6c`)·3,5/30; en las fintas vale 0
+  (bandera `+0x29` de la orden de regate = 0).
+- Base de θ: 5B/5C 45° (55° si el id de `plVar35->vt[0x18]` es 0xFA4), 7F/80 56°, más azar.
+- Aire (`0x140874470`), m/s y s: a = (0; −9,80665; 0) y, solo si la velocidad horizontal
+  h > √7,716 (10 km/h): a += k·v + m·(v × ω con los signos de abajo).
+  - k = −0,5 · airRegistNormal · 1,293 · 0,0371105 · e; con A = dragSpeedMax y B = dragSpeedMin
+    en m/s: e = h si h ≤ B; 2B − h si B < h ≤ A; h + 2(B − A) si h > A.
+  - m = min(h; 23,6111) · magnusRate · π² · 0,0118126 · 0,108686.
+  - ax += (vz·ωy − vy·ωz)·m; ay += (vx·ωz − vz·ωx)·m; az += (vy·ωx − vx·ωy)·m.
+- Integración (`0x140876360`) a 1/60 s: v += a·dt; p += v·dt. Radio del balón 0,108686. En el aire
+  el giro no cambia.
+- Coeficientes (`constant_match.bin` > `ball.o`, copiados como en `0x141e73720`):
+  airRegistNormal 1,0; dragSpeedMax 96,995 km/h; dragSpeedMin 56,9956 km/h; magnusRate 0,035.
+- Giro inicial (`0x14086c100`): para comando tipo 6, ω = 2,0 vueltas/s (dato `0x238`) alrededor del
+  eje horizontal perpendicular al lanzamiento, en el sentido que hace bajar el balón; se sustituye
+  solo si la orden trae `+0xd8` (no verificado que la finta lo deje en 0). El giro lateral solo
+  desvía y la bisección lo compensa.
+- Falta para dar alturas en metros: D y N de cada jugada (salen de los vectores de la animación de
+  regate × factor y de la habilidad 0x2B, `0x1407bd430`).
+
 ## 13. Mando: cómo se leen los pasos
 
 `0x140a5f5b0` recorre los pasos del último al primero sobre el historial de entrada
@@ -201,7 +233,7 @@ Los tipos con byte `+8` distinto de 0 usan una segunda tabla (`0x1434a2dc0`), no
 
 ## 13.1 Sin verificar
 
-- Cómo la física del balón convierte destino + cuadros en velocidad.
+- D y N numéricos por jugada (12.2) y el valor de `+0xd8` en la orden.
 - Qué número de tipo corresponde a cada nombre `COMMAND_*` y cómo se pasa `tiempo` (s) a cuadros
   (cargador `0x1408a9e80`).
 - La lógica de la CPU (`ThinkUnitFeint`).
@@ -232,3 +264,34 @@ b.setExecute(True)
 ```
 
 Solo se lee; no se modifica ni se desprotege el ejecutable.
+
+## Repetición: cada finta tiene su número de animación
+
+- El visor de repetición guarda por jugador e instante el número de animación (`anim+0x30`) y el cuadro (`+0x38`). Con un número
+  prestado (`0x367`, devuelto al terminar) la repetición dibujaba la animación original.
+- Ahora cada clip ocupa un número vacío de la tabla del juego (`0x5A0` + fila de `g_moves`; `0x59A..0x5C9` están a cero). Se vuelven
+  a poner en cada paso, con los cuatro clips cargados; su entrada `+4` es la del `0x367`.
+- Probado en escritorio (arcoíris): adelante y atrás en el visor, cuadros 1..52. Sin probar: repeticiones guardadas vistas desde el menú.
+
+## Variantes del comando arcoíris (0x1A)
+
+Fuente: tabla tipo→grupo `0x1425ec290` y `Animetable.bin` de PES 2021. Las guías públicas solo citan "R3 dos veces".
+Sectores: 8/9 = stick al frente (±15,5°); 0/17 = atrás (±12°). Los demás no dan animación. 5C y 80 son las versiones en espejo.
+
+| Situación | Stick | Animación | Es arcoíris |
+|---|---|---|---|
+| Parado, 5B/5C | frente | `feint_heellift_0_3_000` | sí (taco) |
+| Parado, 7F/80 | frente | `feint_rainbowflick_0_3_000_y0_ver20` | sí |
+| En carrera (clases 1 y 2) | frente | `feintrun_heellift_3_3_000` | sí (taco) |
+| Parado (clase 0) | atrás | `feint_sombreroflick_meialua_0_3_180_y0_instep_ver23` | no (sombrero atrás) |
+
+7F/80: parado o clase 0, y estilo 0x9DA0 o habilidades h3+h2+h1. Clase 0: ≤ 8,8 km/h o balón a más de 78,75°.
+
+## Parado con el balón: cómo lo sabe el juego (PSP)
+
+Parado, el juego no marca poseedor (`0x08A2F618` = 0). El manejador `chara_act_00_idle` (`0x08EE5028`, leído con
+Ghidra) usa el subestado `+0x18`: `2` = "quieto sobre el balón" (se entra si es el último que lo tocó y se sale cuando
+deja de serlo), `1` = quieto sin balón. Con el balón a ras de suelo pone la animación `0x19`. El port usa esa misma
+condición (`flick_standing_holder`): estado `0x00`, subestado `2`, animación `0x19` y último toque suyo.
+
+`game.ovl` en Ghidra: binario MIPS little-endian cargado en `0x08D4E880`.

@@ -40,6 +40,7 @@ extern int pes6_match_at_60;          /* the rate of the match being played or t
  * second vector: manual passes, Marseille roulette, lift ball). Without one nothing changes. Set by input.c each pad read. */
 extern int pes6_ps2pad_on;
 extern uint32_t pes6_ps2pad_right;      /* rx | ry << 8, 0x80 centred */
+extern uint32_t pes6_ps2pad_left;       /* lx | ly << 8, the same */
 extern uint32_t pes6_ps2pad_buttons;    /* PES6_PAD_L2 | R2 | L3 | R3 held at this read */
 
 #endif
