@@ -176,11 +176,14 @@ static face_tex *face_of(int id) {
 
 /* ge.c asks at every texture bind: the face texels of the player being drawn become his own
  * face (the same size as the game's, as tools/pech_faces.py makes them). */
-/* La piel del cuerpo (brazos, piernas y cuello) del jugador con cara convertida, llevada al color de
- * su cara. Las 8 texturas de piel del juego (una por tono; tools/pech_kits.py SKINS) se comparten
- * entre jugadores: se entrega una copia propia. La ganancia por canal es cara (aro del cuello, medida al
- * convertir) / color predominante de la textura de piel (mediana): brazos y piernas quedan como la
- * cara. El cuello de la textura trae sombra pintada y la conserva; por eso no se usa de referencia. */
+/* La piel del cuerpo del jugador con cara convertida, llevada al color de su cara. Las 8 texturas de
+ * piel del juego (una por tono; tools/pech_kits.py SKINS) se comparten entre jugadores: se entrega
+ * una copia propia. neck_rgb es el color de la cara en el aro del cuello (medido al convertir).
+ * Tono: ganancia por canal = neck_rgb / mediana de la textura (brazos y piernas). El cuello (columnas
+ * 75..127 de 128) aclara ademas su sombra pintada: cada texel mas oscuro que neck_rgb sube en
+ * luminancia hacia la de neck_rgb, como mucho lo que le falta a su borde superior (los texeles que
+ * tocan la cara: UV de los vertices del cuerpo en el aro, leidas del dibujo del juego). Ninguno la
+ * sobrepasa por este ajuste. */
 static const uint32_t *piel_del_cuerpo(uint64_t name, int w, int h, const uint32_t *(*base)(void)) {
     static const uint64_t piel[8] = {
         0xdec5d36b42a7c17eull, 0x59265e6055fe431full, 0xb868210b536c18adull, 0xeed782bb28648e7full,
@@ -206,20 +209,85 @@ static const uint32_t *piel_del_cuerpo(uint64_t name, int w, int h, const uint32
         for (uint32_t acc = hist[0]; 2 * acc < (uint32_t)(w * h); acc += hist[++v]) { }
         cuerpo[ch] = (float)v;
     }
+    static const uint8_t aro[9][2] = {   /* texel (x,y) en la textura de 128x64 */
+        { 76, 49 }, { 83, 49 }, { 89, 49 }, { 96, 49 }, { 108, 43 },
+        { 119, 43 }, { 122, 43 }, { 124, 43 }, { 127, 43 } };
+    float union_[3] = { 0 };
+    for (int p = 0; p < 9; p++) {
+        const uint32_t t = src[(aro[p][1] * h / 64) * w + aro[p][0] * w / 128];
+        for (int ch = 0; ch < 3; ch++) union_[ch] += (float)(t >> (8 * ch) & 255) / 9.0f;
+    }
     float g[3];
-    for (int ch = 0; ch < 3; ch++) g[ch] = cuerpo[ch] > 0 ? (float)m->neck_rgb[ch] / cuerpo[ch] : 1.0f;
+    for (int ch = 0; ch < 3; ch++) {
+        g[ch] = cuerpo[ch] > 0 ? (float)m->neck_rgb[ch] / cuerpo[ch] : 1.0f;
+    }
+    /* el cuello sube solo de luminancia (Rec. 601): el tono es el de brazos y piernas, el de la cara */
+    static const float Y[3] = { 0.299f, 0.587f, 0.114f };
+    float yc = 0, yu = 0;
+    for (int ch = 0; ch < 3; ch++) { yc += Y[ch] * m->neck_rgb[ch]; yu += Y[ch] * union_[ch] * g[ch]; }
+    const float sube = yu > 0 && yc > yu ? yc / yu : 1.0f;   /* lo que le falta a la union */
     const int i = n < COPIAS ? n++ : next++ % COPIAS;
     c[i].player = F.current; c[i].name = name;
     for (int q = 0; q < w * h; q++) {
         uint32_t out = src[q] & 0xFF000000u;
+        float f = 1.0f;                   /* cuello: se aclara la sombra, sin pasar de la cara */
+        if (q % w >= w * 75 / 128) {
+            float yt = 0;
+            for (int ch = 0; ch < 3; ch++) yt += Y[ch] * (float)(src[q] >> (8 * ch) & 255) * g[ch];
+            if (yt > 0 && yc > yt) f = yc / yt < sube ? yc / yt : sube;
+        }
         for (int ch = 0; ch < 3; ch++) {
-            const int v = (int)((float)(src[q] >> (8 * ch) & 255) * g[ch] + 0.5f);
+            const int v = (int)((float)(src[q] >> (8 * ch) & 255) * g[ch] * f + 0.5f);
             out |= (uint32_t)(v > 255 ? 255 : v) << (8 * ch);
         }
         c[i].px[q] = out;
     }
-    fprintf(stderr, "[faces] piel %d: cara %u,%u,%u cuerpo %.0f,%.0f,%.0f (%dx%d %016llx)\n", F.current,
-            m->neck_rgb[0], m->neck_rgb[1], m->neck_rgb[2], cuerpo[0], cuerpo[1], cuerpo[2], w, h,
+    /* La costura: cada columna toma el color que tiene la cara en ese punto y se funde hasta la
+     * ultima fila de la malla del cuello. Columna y fila de cada punto: las UV de la malla (128x64);
+     * los colores vienen ya en el orden de estas columnas. */
+    if (m->neck_seam[0][3]) {
+        uint32_t *copia = c[i].px;
+        static const float su[9] = { 83.5f, 89.5f, 76.0f, 97.0f, 108.0f, 119.5f, 122.0f, 125.0f, 127.5f };
+        /* La diferencia se mide solo en los 9 puntos (media del texel de la fila de la costura hasta
+         * la mitad de camino a sus vecinos) y se interpola: columna a columna salian rayas. */
+        float dif[9][3];
+        for (int i = 0; i < 9; i++) {
+            const float fila = su[i] <= 97.0f ? 49.0f : 43.0f;
+            const float u0 = i ? 0.5f * (su[i - 1] + su[i]) : su[0], u1 = i < 8 ? 0.5f * (su[i] + su[i + 1]) : su[8];
+            const int x0 = (int)(u0 * (float)w / 128.0f);
+            int x1 = (int)(u1 * (float)w / 128.0f);
+            x1 = x1 >= w ? w - 1 : x1;
+            const int y0 = (int)(fila * (float)h / 64.0f);
+            float media[3] = { 0 };
+            for (int x = x0; x <= x1; x++) {
+                const uint32_t t = copia[y0 * w + x];
+                for (int ch = 0; ch < 3; ch++) media[ch] += (float)(t >> (8 * ch) & 255) / (float)(x1 - x0 + 1);
+            }
+            for (int ch = 0; ch < 3; ch++) dif[i][ch] = (float)m->neck_seam[i][ch] - media[ch];
+        }
+        for (int x = w * 76 / 128; x < w; x++) {
+            const float u = ((float)x + 0.5f) * 128.0f / (float)w;
+            int k = 0;
+            while (k < 7 && u > su[k + 1]) k++;
+            float t = (u - su[k]) / (su[k + 1] - su[k]);
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const float fila = u <= 97.0f ? 49.0f : u >= 108.0f ? 43.0f : 49.0f - 6.0f * (u - 97.0f) / 11.0f;
+            const int y0 = (int)(fila * (float)h / 64.0f);
+            float d[3];
+            for (int ch = 0; ch < 3; ch++) d[ch] = dif[k][ch] + (dif[k + 1][ch] - dif[k][ch]) * t;
+            for (int y = y0 - 1; y < h; y++) {
+                const float f = y <= y0 ? 1.0f : (float)(h - 1 - y) / (float)(h - 1 - y0);
+                uint32_t out = copia[y * w + x] & 0xFF000000u;
+                for (int ch = 0; ch < 3; ch++) {
+                    int v = (int)((float)(copia[y * w + x] >> (8 * ch) & 255) + d[ch] * f + 0.5f);
+                    out |= (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v) << (8 * ch);
+                }
+                copia[y * w + x] = out;
+            }
+        }
+    }
+    fprintf(stderr, "[faces] piel %d: cara %u,%u,%u cuerpo %.0f,%.0f,%.0f union %.0f,%.0f,%.0f (%dx%d %016llx)\n", F.current,
+            m->neck_rgb[0], m->neck_rgb[1], m->neck_rgb[2], cuerpo[0], cuerpo[1], cuerpo[2], union_[0], union_[1], union_[2], w, h,
             (unsigned long long)name);
     return c[i].px;
 }

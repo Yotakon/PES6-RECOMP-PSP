@@ -356,6 +356,7 @@ static int add_face_pack(const char *path) {
         sub[k] = p;
     }
     memcpy(base.neck_rgb, pm.neck_rgb, 4);
+    memcpy(base.neck_seam, pm.neck_seam, sizeof base.neck_seam);
     base.hair = sub[PK_PELO];
     base.mouth = sub[PK_BOCA];
     base.eyes = sub[PK_OJOS];
