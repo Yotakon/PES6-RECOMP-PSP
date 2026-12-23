@@ -55,6 +55,7 @@ fi
 if [ -n "${STADIUM_VIS:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'
 fi
+adb shell wm size 640x1280; adb shell wm density 320   # capturas 1280x640
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
   printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
