@@ -94,11 +94,14 @@ Portado en esta pasada: puertas de las raíces 41, 42 y 44; copia del toque (ra�
 
 Segunda pasada (desde el anillo de toques): tiro (`FUN_00337FF0`, solo toque de tipo 3; los casos 6 y 10 callan), madera (`FUN_00337480`), intercepción (raíz 17), entrada (raíz 19) y recepción (raíz 9). El regate (raíz 20) queda apagado. Solo pruebas de escritorio.
 
+Tercera pasada: poste o larguero con la posición del toque (`FUN_00336E10`); clase del tiro fallado comprobada en partido (la posición del balón coincide con `0x591E58`); bit 17 de la raíz 9 y sin filtro de voz propio.
+
 Siguen hablando sin estar verificadas:
 
 | Qué | Situación |
 |---|---|
-| Fallo del tiro y poste o larguero | la clase sale de la posición del balón al salir; poste/larguero por |z| |
+| Madera, bit 4 (la trayectoria no acaba en gol, `FUN_00341880`) | se enciende siempre: falta la trayectoria calculada |
+| Nombre del receptor (raíz 9), bits 2 a 4 y 12 a 16 | atributos y estadísticas sin identificar en la PSP |
 | Gol, fuera de juego, falta, saques, descanso y final | disparados por estado del juego, sin comparar con su emisor del PS2 |
 | Raíz 35, bits 168 y 15 | 168 depende del registro `0x5F1C80` (sin portar); 15 de `FUN_003336F0` (estructura sin identificar) |
 | Marca de parada del portero | heurística; solo decide el bit "de rechace" del gol |

@@ -1216,7 +1216,7 @@ void director_frame(void) {
             event(EV_WOODWORK);
         }
         const int rcv = r1_take_reception();                    /* raíz 9 */
-        if (rcv && p1 == 1 && p2_has_root(9) && !voice_speaking() && !g_nseq && crand() % 100 < g_name_play) ps2_name_event(rcv);
+        if (rcv && p1 == 1 && p2_has_root(9) && crand() % 100 < g_name_play) ps2_name_event(rcv);
         const int who = r1_take_interception();                 /* raíz 17, desde el anillo de toques */
         if (who) { g_icpt_player = who; event(EV_INTERCEPTION); }
         g_ntk = r1_take_tackle(g_tk_bits, 8);
