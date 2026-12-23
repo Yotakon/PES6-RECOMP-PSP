@@ -986,10 +986,68 @@ static int ojo_plano(const p21_v3 *a, const p21_v3 *b, const p21_v3 *c, double q
     return 1;
 }
 
+/* caja de la mayor zona visible conectada: los poligonos (convexos) se pintan en una rejilla de
+ * OJO_REJA celdas sobre la caja de todos; asi no cuentan las rendijas sueltas que deja el recorte
+ * en las juntas de los tapadores. -1 sin memoria. */
+#define OJO_REJA 1024
+static int ojo_caja(const OjoLista *l, double lo[2], double hi[2]) {
+    double a0[2] = { 1e30, 1e30 }, a1[2] = { -1e30, -1e30 };
+    for (int f = 0; f < l->n; f++) for (int j = 0; j < l->v[f].n; j++) for (int ax = 0; ax < 2; ax++) {
+        a0[ax] = fmin(a0[ax], l->v[f].p[j][ax]); a1[ax] = fmax(a1[ax], l->v[f].p[j][ax]);
+    }
+    if (a0[0] >= a1[0] || a0[1] >= a1[1]) return 0;
+    const double paso = fmax(a1[0] - a0[0], a1[1] - a0[1]) / OJO_REJA;
+    const int w = (int)ceil((a1[0] - a0[0]) / paso), h = (int)ceil((a1[1] - a0[1]) / paso);
+    uint8_t *g = (uint8_t *)calloc((size_t)w * h, 1);
+    int *pila = (int *)malloc((size_t)w * h * sizeof *pila);
+    if (!g || !pila) { free(g); free(pila); return -1; }
+    for (int f = 0; f < l->n; f++) {                       /* barrido por filas */
+        const OjoPol *q = &l->v[f];
+        double y0 = 1e30, y1 = -1e30;
+        for (int j = 0; j < q->n; j++) { y0 = fmin(y0, q->p[j][1]); y1 = fmax(y1, q->p[j][1]); }
+        for (int r = (int)ceil((y0 - a0[1]) / paso - 0.5); r < h && a0[1] + (r + 0.5) * paso <= y1; r++) {
+            const double y = a0[1] + (r + 0.5) * paso;
+            double x0 = 1e30, x1 = -1e30;
+            for (int j = 0; j < q->n; j++) {
+                const double *a = q->p[j], *b = q->p[(j + 1) % q->n];
+                if ((a[1] - y) * (b[1] - y) > 0 || a[1] == b[1]) continue;
+                const double x = a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+                x0 = fmin(x0, x); x1 = fmax(x1, x);
+            }
+            for (int c = (int)ceil((x0 - a0[0]) / paso - 0.5); c < w && a0[0] + (c + 0.5) * paso <= x1; c++)
+                if (r >= 0 && c >= 0) g[r * w + c] = 1;
+        }
+    }
+    int mayor = 0;
+    for (int s = 0; s < w * h; s++) {
+        if (g[s] != 1) continue;
+        int np = 0, n = 0, c0 = w, c1 = -1, r0 = h, r1 = -1;
+        pila[np++] = s; g[s] = 2;
+        while (np) {
+            const int i = pila[--np], r = i / w, c = i % w;
+            n++;
+            if (c < c0) c0 = c;
+            if (c > c1) c1 = c;
+            if (r < r0) r0 = r;
+            if (r > r1) r1 = r;
+            const int v[4] = { c > 0 ? i - 1 : -1, c < w - 1 ? i + 1 : -1, r > 0 ? i - w : -1, r < h - 1 ? i + w : -1 };
+            for (int k = 0; k < 4; k++) if (v[k] >= 0 && g[v[k]] == 1) { g[v[k]] = 2; pila[np++] = v[k]; }
+        }
+        if (n > mayor) {
+            mayor = n;
+            lo[0] = a0[0] + c0 * paso; hi[0] = a0[0] + (c1 + 1) * paso;
+            lo[1] = a0[1] + r0 * paso; hi[1] = a0[1] + (r1 + 1) * paso;
+        }
+    }
+    free(g); free(pila);
+    return 0;
+}
+
 /* lleva el centro del iris (uv 0.5, 0.5: el de coloriza_ojos) al centro de la caja de la abertura */
 static int centra_iris(FinalPiece *ojos, const FinalPiece *const *tapa, int ntapa) {
     for (int lado = 0; lado < 2; lado++) {
         double lo[2] = { 1e30, 1e30 }, hi[2] = { -1e30, -1e30 };
+        OjoLista vis = { 0 };
         for (int e = 0; e < ojos->nt; e++) {
             const uint32_t *ie = ojos->I + 3 * e;
             const p21_v3 *a = &ojos->P[ie[0]], *b = &ojos->P[ie[1]], *c = &ojos->P[ie[2]];
@@ -1036,11 +1094,12 @@ static int centra_iris(FinalPiece *ojos, const FinalPiece *const *tapa, int ntap
                 }
                 const OjoLista aux = cur; cur = sig; sig = aux;
             }
-            for (int f = 0; f < cur.n; f++) for (int j = 0; j < cur.v[f].n; j++) for (int ax = 0; ax < 2; ax++) {
-                lo[ax] = fmin(lo[ax], cur.v[f].p[j][ax]); hi[ax] = fmax(hi[ax], cur.v[f].p[j][ax]);
-            }
+            for (int f = 0; f < cur.n; f++) if (ojo_push(&vis, &cur.v[f]) != 0) return -1;
             free(cur.v); free(sig.v);
         }
+        const int caja = ojo_caja(&vis, lo, hi);
+        free(vis.v);
+        if (caja != 0) return -1;
         if (lo[0] > hi[0]) continue;                               /* ojo sin abertura */
         const double cz = 0.5 * (lo[0] + hi[0]), cy = 0.5 * (lo[1] + hi[1]);
         double mejor = -1e30, u = 0, v = 0;

@@ -1732,3 +1732,5 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
 - Conversor C (`centra_iris`) y Python (`fmdl_cabeza.py`): la abertura visible de frente es el
   globo menos lo que tapan piel y eyeline (recorte exacto de poligonos); el centro del iris
   (uv 0.5, 0.5) se lleva al centro de su caja.
+- La caja es la de la mayor zona visible conectada (rejilla de 1024 celdas): el recorte deja
+  rendijas sueltas en las juntas de los tapadores que antes estiraban la caja y corrian el iris.

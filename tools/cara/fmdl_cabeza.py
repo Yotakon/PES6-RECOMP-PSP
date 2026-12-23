@@ -645,6 +645,48 @@ def coloriza_ojos(base, color):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
 
 
+def caja_abertura(pols, reja=1024):
+    """Caja de la mayor zona visible conectada: los poligonos (convexos) se pintan en una rejilla
+    sobre la caja de todos, para que no cuenten las rendijas sueltas que deja el recorte en las
+    juntas de los tapadores. Igual que ojo_caja en pes2021face.c."""
+    A = np.vstack([np.array(p) for p in pols])
+    a0, a1 = A.min(0), A.max(0)
+    paso = (a1 - a0).max() / reja
+    w, h = int(np.ceil((a1[0] - a0[0]) / paso)), int(np.ceil((a1[1] - a0[1]) / paso))
+    g = bytearray(w * h)
+    for q in pols:
+        ys = [p[1] for p in q]
+        r = int(np.ceil((min(ys) - a0[1]) / paso - 0.5))
+        while r < h and a0[1] + (r + 0.5) * paso <= max(ys):
+            y = a0[1] + (r + 0.5) * paso
+            xs = [a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+                  for a, b in zip(q, q[1:] + q[:1]) if (a[1] - y) * (b[1] - y) <= 0 and a[1] != b[1]]
+            if xs and r >= 0:
+                c = max(0, int(np.ceil((min(xs) - a0[0]) / paso - 0.5)))
+                while c < w and a0[0] + (c + 0.5) * paso <= max(xs):
+                    g[r * w + c] = 1
+                    c += 1
+            r += 1
+    mejor, caja = 0, None
+    for s in range(w * h):
+        if g[s] != 1:
+            continue
+        pila, comp = [s], []
+        g[s] = 2
+        while pila:
+            i = pila.pop()
+            r, c = divmod(i, w)
+            comp.append((c, r))
+            for ok, v in ((c > 0, i - 1), (c < w - 1, i + 1), (r > 0, i - w), (r < h - 1, i + w)):
+                if ok and g[v] == 1:
+                    g[v] = 2
+                    pila.append(v)
+        if len(comp) > mejor:
+            C = np.array(comp)
+            mejor, caja = len(comp), (a0 + C.min(0) * paso, a0 + (C.max(0) + 1) * paso)
+    return caja
+
+
 def centra_iris(todas, ox):
     """Lleva el centro del iris (uv 0.5, 0.5: el de coloriza_ojos) al centro de la caja de la
     abertura visible de cada ojo: la parte del globo que no tapan piel ni eyeline vistas de
@@ -688,7 +730,7 @@ def centra_iris(todas, ox):
         V = np.c_[Q[:, 0] - ox, Q[:, 1], -Q[:, 2]]
         for lado in (0, 1):
             mios = J[(V[J][:, :, 0].sum(1) > 0) == bool(lado)]
-            puntos = []
+            visibles = []
             for tri in mios:
                 E = V[tri]
                 qe = plano(E)
@@ -719,11 +761,11 @@ def centra_iris(todas, ox):
                     cur = sig
                     if not cur:
                         break
-                puntos.extend(p for pol in cur for p in pol)
-            if not puntos:
+                visibles.extend(cur)
+            caja_v = caja_abertura(visibles) if visibles else None
+            if caja_v is None:
                 continue
-            P = np.array(puntos)
-            centro = 0.5 * (P.min(0) + P.max(0))
+            centro = 0.5 * (caja_v[0] + caja_v[1])
             mejor = None
             for tri in mios:
                 E = V[tri]
