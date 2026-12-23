@@ -295,3 +295,77 @@ deja de serlo), `1` = quieto sin balón. Con el balón a ras de suelo pone la an
 condición (`flick_standing_holder`): estado `0x00`, subestado `2`, animación `0x19` y último toque suyo.
 
 `game.ovl` en Ghidra: binario MIPS little-endian cargado en `0x08D4E880`.
+
+## Arranque de la finta (sin esperar toque)
+
+PES 2021 la arranca en el cuadro de la orden (`0x1407dd700` → `0x1407ddd10`). Exige que la acción
+actual lo permita (`0x1406edc10`, acción 0x12) y que la distancia horizontal entre el jugador y el
+balón previsto a 20 cuadros de 1/60 s (+1) no pase de 4 m (`dx² + dz² ≤ 16`; el 20 es la rama de una
+orden nueva, `param_4+0xf0 < 1`). El port aplica lo mismo sobre la trayectoria predicha del juego
+(balón `+0x47C` / `+0xB7C`) y `flick_hold` lleva el balón desde donde está hasta el contacto.
+El permiso por estado es el del port (0x02, 0x13, 0x19 y parado con el balón). Doble R3: 0,4 s.
+El lado del clip (espejo) se toma de la zancada en curso, el más cercano; en PES 2021 no se ha leído.
+
+Con R1 mantenido el manejador del estado 0x40 adelanta el balón y abandona la finta; mientras dura,
+la finta no ve R1.
+
+- Ángulo de salida (especial y sombrero atrás): el signo sigue al recorrido `.root` del clip (especial -14.42, atrás +175.12 en la tabla del port). El balón sale en ese rumbo (balón +0x58); el toque del juego lo desviaba. Con el balón parado.
+
+- Sombrero atrás: a los 8 pasos de protección (balón +0x67) el balón seguía sobre el jugador y lo golpeaba (estado 0x18, cuadro 59). La protección dura ahora hasta la salida del clip; comprobado hasta el cuadro 112.
+- Ritmo (§7): sin aplicar; falta identificar el atributo 0x17 y el dato `c`.
+
+## Sombrero atrás (`feint_sombreroflick_meialua_0_3_180`, id 9910)
+
+- Toques en los cuadros 15 (balón z 51,8 cm, y 11,6) y 25 (z 140,5, y 69,5). Giro de 180° entre 28 y 45; `end_move_angle` -175,1; `blend_start` 56; fin 66; recorrido final z -3,1 m, x 0,59 m.
+- El port aún da al último toque la altura del arcoíris en carrera y su caída 1,2 m por delante: no son de esta jugada.
+- Último toque en PES 2021 (`0x1407d29a0` -> `0x1407bd430`): ángulo, distancia (vectores de la animación de regate x factor por atributo 0x18 y azar) y cuadros (atributos y lo que queda de animación). Rama 5B/5C: base 45°. Falta confirmar que esta variante usa 5B/5C y extraer los vectores de regate.
+
+- Comando en el port: L2 + R3 dos veces, sin stick (decisión propia del port; en PES 2021 es R3 dos veces con el stick atrás). Así no se cruza con el arcoíris parado. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
+- Altura del sombrero atrás: se toma la de la fuente anclada en el primer cuadro (tobillo a 37 sobre el suelo) y solo se sube el cuadro donde quedaría bajo el suelo. Antes todo el clip subía por un solo cuadro y el jugador se elevaba unos 22 cm al arrancar.
+- La misma regla de altura aplicada al especial (`arcoiris_flick`): arrancaba con el tobillo 54 por encima del suelo.
+- Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; queda quieto y en el cuadro 30 recibe un impulso con la física del port para estar en el sitio del segundo toque en 20 pasos. El último toque sigue con el vuelo del arcoíris en carrera.
+- El jugador se desplaza hacia el balón hasta el primer toque (PES 2021 lo ajusta; la forma lineal es del port) y el primer impulso apunta a la clave del balón del segundo toque respecto a la raíz del clip.
+
+### Sombrero atrás: ¿en carrera? (verificado)
+
+- La animación solo está en los grupos 1083-1086, y solo en la clase 0 de los tipos 5B/5C/7F/80. Las clases 1 y 2 no tienen sector atrás.
+- Clase 0 (`0x1407d9210`): velocidad ≤ 8,8 km/h o balón a más de 78,75°. Excepciones: acción en curso 4 (finta) ≤ 11; acción 5 ≤ 12. La acción 5 es `SlideDribble` (RTTI), no el regate normal.
+- Las ramas de la acción 5 usan atributos del jugador; el caso general no.
+- Último toque (`0x1407d29a0` -> `0x1407bd430`), sin portar. El `0xFA4` que se compara en la rama 5B/5C es la animación 4004, el sombrero atrás (no un jugador): ángulo base 55° y fuerza 1,4; las demás 5B/5C, 45° y 1,2. 7F/80: 56° y 1,2.
+  - Dos tiradas con probabilidad = atributo 0x18 (+10 con la habilidad de bit 3, entre 40 y 99). Si pasan: fuerza = base + (99 − atr) × 0,004 ± azar; ángulo ± azar. Si falla una: fuerza 1,0, ángulo base 65/70° (55/70° en 7F/80) y dirección girada 180°.
+  - Distancia: vector de la animación de regate (0x353 con velocidad < 0,71; 0x381 si no) × fuerza. Cuadros: `0x1407b4a60`/`0x1407b6080` (atributos 0x2B, 0x17, 0x19, fatiga) y lo que queda de animación / ritmo.
+  - Falta: qué atributo es 0x17, 0x18, 0x19 y 0x2B (índice en el registro del jugador, +0x70) para convertirlos a PES 6.
+
+### Atributos y habilidad del último toque (identificados a 2026-12-23)
+
+- Habilidad de bit 3 (registro +0x40): Sombrero. Fuente: wiki Rigged, "PES2021 Engine Research" (verificado allí editando habilidades).
+- Atributo 0x17: Dribbling; 0x2B: Acceleration. Misma fuente (comprobado con Super-sub).
+- Tablas de Super-sub en el exe (`0x142632db0`): índices 0x14-0x2D con su multiplicador; quedan fuera 0x19, 0x1F (Tight Possession y Aggression, sin saber cuál es cuál) y 0x26 (condición).
+- 0x18: uno de los técnicos (×1,048: 0x17, 0x18, 0x1A-0x1E, 0x20, 0x21). Sin identificar.
+- Distancia: animación de regate `dribblerun_3_3_000_mid_out_ver2` (grupo 0x353, sector 9, id 590).
+- 0x19: Tight Possession; 0x1F: Aggression (wiki Rigged, sección Super-sub).
+- 0x18 sigue sin confirmar. La wiki lista por nombre (no por índice) el grupo técnico. La tabla `BALL_CONTROL`/`DRIBBLE` del exe (`0x14344c7f8`) es de estadísticas, no el orden del registro.
+
+### 0x18 = Ball Control (identificado por uso en el exe, 2026-12-23)
+
+Lectores de cada índice (getter `0x1406e6660`, clase dueña por RTTI, siguiendo los fragmentos de `.pdata`):
+- 0x18: solo `action::Trap` (`0x14079f660`, `0x140862530`) y `action::Feint` (`0x1407d29a0`, `0x1407d7ba0`, `0x1407dfac0`).
+- 0x1B/0x1C/0x1D: `action::Kick`; 0x1E: `Block`/`Sliding`/`Tackle` (Ball Winning); 0x20: `FreeKick`/`CornerKick` (Place Kicking); 0x17: `Dribble` (Dribbling).
+- Control y finta es el papel de Ball Control; no hay etiqueta con el nombre en el exe.
+
+## Conversión de habilidades (decisión del usuario, 2026-12-23)
+
+Toda finta que en PES 2021 use **Ball Control** (atributo 0x18) usará **Técnica** en PES 6. PES 6 no tiene Ball Control; es una equivalencia del port, no algo leído de los juegos.
+
+## Sombrero atrás: datos para portar el último toque (2026-12-23, sin portar)
+
+PES 2021:
+- Sorteo: dos tiradas seguidas con probabilidad p = Ball Control; con la habilidad Sombrero, +10 (límite 40..99). Sin umbral.
+- Ritmo: a = avg(Aceleración, Tight Possession) (división entera); f = (a − 40) / 59 en 0..1; ritmo = 0,95 + 0,2·f². El cansancio resta a ambos. Dribbling se calcula y se descarta en este toque.
+- Variante 7F/80 (Sombrero + Ruleta + Elástica, o estilo 0x9DA0): misma animación 4004; 56° y fuerza 1,2 (normal: 55° y 1,4); ángulo si falla la primera tirada 55° (normal 65°).
+
+Diseño del port (propuesto, pendiente de confirmar por el usuario), según Técnica:
+- ≤ 74: no se activa. 75..79: se activa y siempre sale mal. ≥ 80: sorteo de PES 2021.
+- Aceleración = aceleración; Tight Possession = precisión de regate; habilidad Sombrero y variante = quien tenga ≥ 80 en precisión de regate, velocidad de regate y técnica.
+
+Falta comprobar en el juego la dirección del balón cuando falla (180° según el decompilado).
