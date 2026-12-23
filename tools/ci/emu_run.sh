@@ -68,7 +68,7 @@ for k in $CAMS; do
     sleep "$STEP"; t=$((t+STEP))
     adb exec-out screencap -p > "$o/t$(printf %04d $t).png" || true
     # toques del cajon (solo esta rama temporal): abrir, flecha derecha, y cerrar
-    tap=""; case $t in 450) tap="1280 1244";; 495) tap="1704 1220";; 570) tap="1280 1120";; esac
+    tap=""; case $t in 450) tap="960 1244";; 495) tap="1402 1216";; 570) tap="960 1120";; esac
     if [ -n "$tap" ]; then
       adb shell input tap $tap; sleep 3; adb exec-out screencap -p > "$o/tap$t.png" || true
     fi
