@@ -1,0 +1,12 @@
+# Inner (manga interna) por jugador
+
+- **Menú** (Android): en Editar jugador (pantalla `0x8F4EF08`, `pes6_edit_player()`) aparece el cajón
+  de balones/estadios (misma pestaña, apertura con dedo o SELECT) con los apartados del jugador;
+  hoy solo «Inner: Puesto / Sin inner». Nuevos apartados: otro valor `SEL_*` a partir de `SEL_INNER`.
+- **Guardado**: `inner.txt` en la carpeta del juego, un id de jugador por línea (`inner.[ch]`).
+- **Dibujo**: en los cuerpos de PC, la piel del brazo (cats 3/31) y la muñeca (34/35) se cambian
+  por las piezas 54 y 55 del P6M (`cuerpos_inner.zip`; sin ellas no se dibuja inner). Color: el más
+  repetido de la textura de la camiseta en las mangas (4 bits por canal). Todavía liso, sin la
+  textura de tela de PES 2021.
+- Los cuerpos publicados (`pc-data`) aun no traen 54/55: `python3 tools/p6m/add_inner.py assets/bodies`.
+- `pc-data` (20 dic) trae los huesos sin la paleta de PC y sale deforme: antes de `add_inner.py`, `python3 tools/p6m/fix_huesos.py assets/bodies`.

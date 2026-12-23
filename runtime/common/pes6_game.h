@@ -36,6 +36,14 @@ static inline int pes6_menu_strip(void) {
            psp_read32(PES6_MENU_SCREEN) == PES6_MENU_STRIP_SCREEN &&
            psp_read32(PES6_MENU_SUBSCREEN) == 0;
 }
+/* Editar jugador (pantalla 0x8F4EF08, docs/49): id del jugador editado, o -1 fuera de ella. */
+static inline int pes6_edit_player(void) {
+    if (pes6_scene() != PES6_SCENE_EDIT || !psp_read32(PES6_EDIT_STATE)) return -1;
+    const uint32_t ctx = psp_read32(PES6_EDIT_CTX_PTR);
+    if (ctx < 0x08800000u || ctx >= 0x0A000000u || !psp_mem_ptr(ctx, 0x110)) return -1;
+    const int id = (int)psp_read16(ctx + PES6_EDIT_CTX_PLAYER);
+    return id > 0 && id < 8192 ? id : -1;
+}
 static inline uint32_t pes6_menu_strip_choice(void) { return psp_read32(PES6_MENU_STRIP_CHOICE); }
 /* The engine counts in 1/60 s and the PSP runs it with a step of 2. match_set_frame_rate
  * (0x088E6CAC) has a 60 fps branch nothing reaches; this forces what it would write, plus the

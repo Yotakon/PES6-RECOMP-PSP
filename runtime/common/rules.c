@@ -547,6 +547,25 @@ void pes6_camera_set_mode(int mode) {
     fprintf(stderr, "[camera] PS2 view, camera type %s\n", g_cam_type >= 0 ? "forced" : "the game's own option");
 }
 
+/* Eye movement. PS2 (SLES_543.62, 0x27AAB0) and PSP (0x088E4B3C) run the same code: only a chara at
+ * level of detail 0 gets his eyes moved. PS2's closest level writes 0 to obj+0x1BA (handler 0x1AB380,
+ * table 0x397C00); the PSP's writes 1 (0x08840618), so its eyes never move in the Edit preview.
+ * The game's routine runs with those charas shown as 0, and the byte is put back. */
+static void rule_eye_gaze(void) {
+    uint32_t near[23];
+    int n = 0;
+    for (int i = 0; i < 23; i++) {
+        const uint32_t anim = psp_read32(0x08A2BDD0u + (uint32_t)i * 0x240u + 4);
+        if (anim < 0x08800000u || anim >= 0x0A000000u) continue;
+        const uint32_t obj = psp_read32(anim);
+        if (obj < 0x08800000u || obj >= 0x0A000000u || psp_read8(obj + 0x1BA) != 1) continue;
+        psp_write8(obj + 0x1BA, 0);
+        near[n++] = obj;
+    }
+    psp_orig_eye_gaze();
+    while (n) psp_write8(near[--n] + 0x1BA, 1);
+}
+
 static const struct { const char *name; void (**hook)(void); void (*fn)(void); const char *what; } g_rules[] = {
     { "no_offside", &psp_hook_offside_check, rule_no_offside, "the referee never calls offside" },
     { "no_fouls",   &psp_hook_foul_check,    rule_no_fouls,   "the referee never calls a foul" },
@@ -1656,6 +1675,7 @@ void pes6_gameplay_apply(int controls) {
 }
 
 void pes6_rules_init(const char *io_root) {
+    psp_hook_eye_gaze = rule_eye_gaze;
     psp_hook_of_default_build = keep_mod_data;
     psp_hook_contact_ticket = pes6_referee_contact_ticket;
     psp_hook_contact_resolver = pes6_referee_contact_resolver;

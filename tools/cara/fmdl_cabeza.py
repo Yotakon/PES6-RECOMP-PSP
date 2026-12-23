@@ -43,9 +43,7 @@ deformar la cara:
     gestos_pes6.json); el juego los aplica con sus pesos (model_morph). --sin-morphs lo apaga.
 Las texturas se embeben tal cual (piel hasta 1024 para el detalle fino del ojo pintado,
 pelo hasta 1024 para que el recorte alfa de los mechones sea preciso); no hay ojos
-inventados. Con --piel-tono 0..3 (0 blanca, 1 triguena, 2 morena, 3 negra) la piel de
-face_bsm_alp se recolorea al tono PES 6 elegido con tono_piel.py, conservando intactos
-labios, pelo, ojos, cejas, barba y detalles finos (por defecto la textura no se toca).
+inventados.
 
 Espacio del cuerpo PS2: el cuerpo mira hacia -Z y su +X es la izquierda del jugador.
 La cara 2021 (FMDL transformada: x delante, y arriba, z lateral) pasa al espacio de la
@@ -87,7 +85,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fmdl_face as F  # noqa: E402
 import morph_rig as MR  # noqa: E402
 import face_diff as FD  # noqa: E402
-import tono_piel as TP  # noqa: E402
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
 import p6m_lib as P6M  # noqa: E402
 
@@ -645,6 +642,48 @@ def coloriza_ojos(base, color):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
 
 
+def caja_abertura(pols, reja=1024):
+    """Caja de la mayor zona visible conectada: los poligonos (convexos) se pintan en una rejilla
+    sobre la caja de todos, para que no cuenten las rendijas sueltas que deja el recorte en las
+    juntas de los tapadores. Igual que ojo_caja en pes2021face.c."""
+    A = np.vstack([np.array(p) for p in pols])
+    a0, a1 = A.min(0), A.max(0)
+    paso = (a1 - a0).max() / reja
+    w, h = int(np.ceil((a1[0] - a0[0]) / paso)), int(np.ceil((a1[1] - a0[1]) / paso))
+    g = bytearray(w * h)
+    for q in pols:
+        ys = [p[1] for p in q]
+        r = int(np.ceil((min(ys) - a0[1]) / paso - 0.5))
+        while r < h and a0[1] + (r + 0.5) * paso <= max(ys):
+            y = a0[1] + (r + 0.5) * paso
+            xs = [a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+                  for a, b in zip(q, q[1:] + q[:1]) if (a[1] - y) * (b[1] - y) <= 0 and a[1] != b[1]]
+            if xs and r >= 0:
+                c = max(0, int(np.ceil((min(xs) - a0[0]) / paso - 0.5)))
+                while c < w and a0[0] + (c + 0.5) * paso <= max(xs):
+                    g[r * w + c] = 1
+                    c += 1
+            r += 1
+    mejor, caja = 0, None
+    for s in range(w * h):
+        if g[s] != 1:
+            continue
+        pila, comp = [s], []
+        g[s] = 2
+        while pila:
+            i = pila.pop()
+            r, c = divmod(i, w)
+            comp.append((c, r))
+            for ok, v in ((c > 0, i - 1), (c < w - 1, i + 1), (r > 0, i - w), (r < h - 1, i + w)):
+                if ok and g[v] == 1:
+                    g[v] = 2
+                    pila.append(v)
+        if len(comp) > mejor:
+            C = np.array(comp)
+            mejor, caja = len(comp), (a0 + C.min(0) * paso, a0 + (C.max(0) + 1) * paso)
+    return caja
+
+
 def centra_iris(todas, ox):
     """Lleva el centro del iris (uv 0.5, 0.5: el de coloriza_ojos) al centro de la caja de la
     abertura visible de cada ojo: la parte del globo que no tapan piel ni eyeline vistas de
@@ -688,7 +727,7 @@ def centra_iris(todas, ox):
         V = np.c_[Q[:, 0] - ox, Q[:, 1], -Q[:, 2]]
         for lado in (0, 1):
             mios = J[(V[J][:, :, 0].sum(1) > 0) == bool(lado)]
-            puntos = []
+            visibles = []
             for tri in mios:
                 E = V[tri]
                 qe = plano(E)
@@ -719,11 +758,11 @@ def centra_iris(todas, ox):
                     cur = sig
                     if not cur:
                         break
-                puntos.extend(p for pol in cur for p in pol)
-            if not puntos:
+                visibles.extend(cur)
+            caja_v = caja_abertura(visibles) if visibles else None
+            if caja_v is None:
                 continue
-            P = np.array(puntos)
-            centro = 0.5 * (P.min(0) + P.max(0))
+            centro = 0.5 * (caja_v[0] + caja_v[1])
             mejor = None
             for tri in mios:
                 E = V[tri]
@@ -751,10 +790,6 @@ def main():
     ap.add_argument("pelo", help="hair_high.fmdl (o '-' para no poner pelo)")
     ap.add_argument("salida", help="salida .p6m")
     ap.add_argument("--piel", required=True, help="PNG de la piel (face_bsm_alp.ftex -> ftex_png.py)")
-    ap.add_argument("--piel-tono", type=int, default=None, choices=(0, 1, 2, 3),
-                    help="tono de piel PES 6 aplicado SOLO a la piel de la textura: "
-                         "0 blanca, 1 triguena, 2 morena, 3 negra; conserva labios, pelo, "
-                         "ojos, cejas, barba y detalles finos (por defecto no se toca)")
     ap.add_argument("--pelo-png", help="PNG del pelo (hair_parts_bsm_alp.ftex -> ftex_png.py)")
     ap.add_argument("--oclusion", help="PNG de eye_occlusion_alp.ftex (BC7) para la malla de "
                                         "oclusion del ojo (pieza 6)")
@@ -1245,9 +1280,6 @@ def main():
     piel = Image.open(a.piel).convert("RGBA")
     if max(piel.size) > 1024:
         piel = piel.resize((1024, 1024), Image.LANCZOS)
-    if a.piel_tono is not None:
-        piel, tinfo = TP.aplica_tono(piel, a.piel_tono)
-        TP.imprime_info(tinfo)
     # La malla de piel (fox_skin_mat) es opaca: algunos mods PES 2019-2021 (p.ej. Falcao
     # 2012) traen alfa 0 en la piel y 255 solo en el pelo pintado dentro de
     # face_bsm_alp; el material no usa ese canal para recortar. Forzar alfa 255 evita que

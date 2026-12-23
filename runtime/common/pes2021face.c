@@ -1,7 +1,7 @@
 /* PES6PORT — conversor nativo de caras PES 2019/2020/2021 a P6M (menu Datos > Conversion).
  *
  * Portado del flujo por defecto de tools/cara/pes2021_a_cara.py:
- *   ftex_png.py (DXT1/DXT5/BC7, coloriza_ojos, tono_piel) + fmdl_face.py (FMDL/rig) +
+ *   ftex_png.py (DXT1/DXT5/BC7, coloriza_ojos) + fmdl_face.py (FMDL/rig) +
  *   fmdl_cabeza.py (corte de Nico, auto-ajuste al aro, morphs del rig, texturas) +
  *   p6m_a_runtime.py (soldadura de piel, espacio de cara del juego, pack P6M FULL).
  * Sin ojos/oclusion opcionales ni recorte de pelo: mismos valores por defecto del menu. */
@@ -775,6 +775,50 @@ fin:
     free(corte); free(tr); free(ty); free(tar); free(tay); free(dr); free(dy); free(valid);
 }
 
+/* Color de la piel de la cara en los puntos del aro que comparte con el cuerpo: los 8 vertices de
+ * ARO_NICO con UV de piel en el cuerpo (2..9; el juego muestrea los mismos). Para cada uno, el punto
+ * mas cercano del borde de la piel (tras alinear) da la UV y de ahi el texel. 0 si no hay borde. */
+static int color_cuello(const Pieces *L, const p21_image *im, uint8_t rgb[3]) {
+    unsigned sum[3] = { 0 };
+    float peor = 0.0f;
+    for (int a = 2; a < 10; a++) {
+        const float *q = ARO_NICO[a];
+        float mejor = 1e30f, u = 0.0f, v = 0.0f;
+        for (int i = 0; i < L->n; i++) {
+            const Piece *p = &L->v[i];
+            if (strcmp(p->tipo, "piel")) continue;
+            int nb = 0; EdgeCnt *bd = boundary_edges(p, &nb);
+            for (int e = 0; e < nb; e++) {
+                const p21_v3 A = p->P[bd[e].a], B = p->P[bd[e].b];
+                const float dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z;
+                const float len = dx * dx + dy * dy + dz * dz;
+                float t = len > 0 ? ((q[0] - A.x) * dx + (q[1] - A.y) * dy + (q[2] - A.z) * dz) / len : 0.0f;
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                const float ex = A.x + t * dx - q[0], ey = A.y + t * dy - q[1], ez = A.z + t * dz - q[2];
+                const float d = ex * ex + ey * ey + ez * ez;
+                if (d < mejor) {
+                    const p21_v2 ua = p->U[bd[e].a], ub = p->U[bd[e].b];
+                    mejor = d;
+                    u = ua.u + t * (ub.u - ua.u);
+                    v = ua.v + t * (ub.v - ua.v);
+                }
+            }
+            free(bd);
+        }
+        if (mejor >= 1e30f) return 0;
+        peor = fmaxf(peor, sqrtf(mejor));
+        int x = (int)(u * (float)im->w), y = (int)(v * (float)im->h);
+        x = x < 0 ? 0 : x >= im->w ? im->w - 1 : x;
+        y = y < 0 ? 0 : y >= im->h ? im->h - 1 : y;
+        const uint8_t *px = im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4;
+        for (int k = 0; k < 3; k++) sum[k] += px[k];
+    }
+    for (int k = 0; k < 3; k++) rgb[k] = (uint8_t)((sum[k] + 4) / 8);
+    fprintf(stderr, "[pes2021] piel del cuello: %u,%u,%u (punto mas lejano del aro %.2f u)\n",
+            rgb[0], rgb[1], rgb[2], peor);
+    return 1;
+}
+
 /* ---- tabla de morphs y empaquetado ---------------------------------------------------- */
 /* Una entrada por hueso de la cara: hay caras con mas huesos que entradas en P21_MORPHS. */
 typedef struct { int n; float (*t)[15][3]; } MorphTable;
@@ -986,10 +1030,68 @@ static int ojo_plano(const p21_v3 *a, const p21_v3 *b, const p21_v3 *c, double q
     return 1;
 }
 
+/* caja de la mayor zona visible conectada: los poligonos (convexos) se pintan en una rejilla de
+ * OJO_REJA celdas sobre la caja de todos; asi no cuentan las rendijas sueltas que deja el recorte
+ * en las juntas de los tapadores. -1 sin memoria. */
+#define OJO_REJA 1024
+static int ojo_caja(const OjoLista *l, double lo[2], double hi[2]) {
+    double a0[2] = { 1e30, 1e30 }, a1[2] = { -1e30, -1e30 };
+    for (int f = 0; f < l->n; f++) for (int j = 0; j < l->v[f].n; j++) for (int ax = 0; ax < 2; ax++) {
+        a0[ax] = fmin(a0[ax], l->v[f].p[j][ax]); a1[ax] = fmax(a1[ax], l->v[f].p[j][ax]);
+    }
+    if (a0[0] >= a1[0] || a0[1] >= a1[1]) return 0;
+    const double paso = fmax(a1[0] - a0[0], a1[1] - a0[1]) / OJO_REJA;
+    const int w = (int)ceil((a1[0] - a0[0]) / paso), h = (int)ceil((a1[1] - a0[1]) / paso);
+    uint8_t *g = (uint8_t *)calloc((size_t)w * h, 1);
+    int *pila = (int *)malloc((size_t)w * h * sizeof *pila);
+    if (!g || !pila) { free(g); free(pila); return -1; }
+    for (int f = 0; f < l->n; f++) {                       /* barrido por filas */
+        const OjoPol *q = &l->v[f];
+        double y0 = 1e30, y1 = -1e30;
+        for (int j = 0; j < q->n; j++) { y0 = fmin(y0, q->p[j][1]); y1 = fmax(y1, q->p[j][1]); }
+        for (int r = (int)ceil((y0 - a0[1]) / paso - 0.5); r < h && a0[1] + (r + 0.5) * paso <= y1; r++) {
+            const double y = a0[1] + (r + 0.5) * paso;
+            double x0 = 1e30, x1 = -1e30;
+            for (int j = 0; j < q->n; j++) {
+                const double *a = q->p[j], *b = q->p[(j + 1) % q->n];
+                if ((a[1] - y) * (b[1] - y) > 0 || a[1] == b[1]) continue;
+                const double x = a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+                x0 = fmin(x0, x); x1 = fmax(x1, x);
+            }
+            for (int c = (int)ceil((x0 - a0[0]) / paso - 0.5); c < w && a0[0] + (c + 0.5) * paso <= x1; c++)
+                if (r >= 0 && c >= 0) g[r * w + c] = 1;
+        }
+    }
+    int mayor = 0;
+    for (int s = 0; s < w * h; s++) {
+        if (g[s] != 1) continue;
+        int np = 0, n = 0, c0 = w, c1 = -1, r0 = h, r1 = -1;
+        pila[np++] = s; g[s] = 2;
+        while (np) {
+            const int i = pila[--np], r = i / w, c = i % w;
+            n++;
+            if (c < c0) c0 = c;
+            if (c > c1) c1 = c;
+            if (r < r0) r0 = r;
+            if (r > r1) r1 = r;
+            const int v[4] = { c > 0 ? i - 1 : -1, c < w - 1 ? i + 1 : -1, r > 0 ? i - w : -1, r < h - 1 ? i + w : -1 };
+            for (int k = 0; k < 4; k++) if (v[k] >= 0 && g[v[k]] == 1) { g[v[k]] = 2; pila[np++] = v[k]; }
+        }
+        if (n > mayor) {
+            mayor = n;
+            lo[0] = a0[0] + c0 * paso; hi[0] = a0[0] + (c1 + 1) * paso;
+            lo[1] = a0[1] + r0 * paso; hi[1] = a0[1] + (r1 + 1) * paso;
+        }
+    }
+    free(g); free(pila);
+    return 0;
+}
+
 /* lleva el centro del iris (uv 0.5, 0.5: el de coloriza_ojos) al centro de la caja de la abertura */
 static int centra_iris(FinalPiece *ojos, const FinalPiece *const *tapa, int ntapa) {
     for (int lado = 0; lado < 2; lado++) {
         double lo[2] = { 1e30, 1e30 }, hi[2] = { -1e30, -1e30 };
+        OjoLista vis = { 0 };
         for (int e = 0; e < ojos->nt; e++) {
             const uint32_t *ie = ojos->I + 3 * e;
             const p21_v3 *a = &ojos->P[ie[0]], *b = &ojos->P[ie[1]], *c = &ojos->P[ie[2]];
@@ -1036,11 +1138,12 @@ static int centra_iris(FinalPiece *ojos, const FinalPiece *const *tapa, int ntap
                 }
                 const OjoLista aux = cur; cur = sig; sig = aux;
             }
-            for (int f = 0; f < cur.n; f++) for (int j = 0; j < cur.v[f].n; j++) for (int ax = 0; ax < 2; ax++) {
-                lo[ax] = fmin(lo[ax], cur.v[f].p[j][ax]); hi[ax] = fmax(hi[ax], cur.v[f].p[j][ax]);
-            }
+            for (int f = 0; f < cur.n; f++) if (ojo_push(&vis, &cur.v[f]) != 0) return -1;
             free(cur.v); free(sig.v);
         }
+        const int caja = ojo_caja(&vis, lo, hi);
+        free(vis.v);
+        if (caja != 0) return -1;
         if (lo[0] > hi[0]) continue;                               /* ojo sin abertura */
         const double cz = 0.5 * (lo[0] + hi[0]), cy = 0.5 * (lo[1] + hi[1]);
         double mejor = -1e30, u = 0, v = 0;
@@ -1306,7 +1409,6 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
                                  char *err, size_t errlen) {
     if (err && errlen) err[0] = 0;
     if (!mod_root || !*mod_root || !out_file || !*out_file) { seterr(err, errlen, "faltan rutas"); return -1; }
-    const int skin_tone = opts ? opts->skin_tone : -1;
     const int eye_color = opts ? opts->eye_color : 1;
     int rc = -1;
     MorphTable mt = { 0, NULL };
@@ -1649,10 +1751,6 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
 
     /* --- texturas --- */
     if (p21_image_limit(&skin_im, 1024) != 0) { seterr(err, errlen, "sin memoria"); goto done; }
-    if (skin_tone >= 0 && skin_tone <= 3) {
-        if (p21_aplica_tono_piel(&skin_im, skin_tone) != 0) { seterr(err, errlen, "no se pudo aplicar el tono de piel"); goto done; }
-        fprintf(stderr, "[pes2021] tono de piel PES6 %d aplicado solo a la piel\n", skin_tone);
-    }
     p21_image_putalpha255(&skin_im);
 
     if (have_oral) {
@@ -1731,6 +1829,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
     M.profile = P6M_PROFILE_FULL;
     snprintf(M.source, sizeof M.source, "pes2021face:%s",
              strrchr(out_file, '/') ? strrchr(out_file, '/') + 1 : out_file);
+    if (color_cuello(&L, &skin_im, M.neck_rgb)) M.neck_rgb[3] = 1;
     uint32_t vo = 0, io = 0;
     for (int i = 0; i < nfp; i++) {
         const FinalPiece *fp = &fps[i];

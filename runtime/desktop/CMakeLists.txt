@@ -96,6 +96,7 @@ add_executable(pes6
     ../common/kits.c
     ../common/png.c
     ../common/kserv.c
+    ../common/inner.c
     ../common/balls.c
     ../common/stadiums.c
     ../common/weather.c

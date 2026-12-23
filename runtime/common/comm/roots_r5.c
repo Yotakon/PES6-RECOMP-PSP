@@ -101,7 +101,7 @@ void r5_frame(unsigned vblank, int level, int busy, r5_fire_fn fire, void *user)
     S.last_poll = vblank ? vblank : 1;
     r5_clock_t c;
     if (!r5_clock_read(&c)) return;
-    if (c.period != S.last_period) {           /* cada periodo reinicia la clase de tareas del PS2 (FUN_00350080) [hipótesis] */
+    if (c.period != S.last_period) {           /* cada periodo reinicia la clase de tareas del PS2 (FUN_0033FBD0 llama a FUN_00350080 en el descanso) */
         S.last_period = c.period;
         S.in_wait = S.spoke = S.added_done = S.board_said = 0;
     }

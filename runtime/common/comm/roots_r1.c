@@ -82,6 +82,9 @@ static struct {
     int ev_icpt, ev_tackle, tk_class, tk_long;
     int ev_name, name_switch, ev_shot, ev_wood, after_shot;
     float wood_z;
+    int rec_type, rec_player, rec_kind; float rec_x, rec_z; int rec_prev;   /* FUN_0031B900: copia del toque 0 (y el jugador del 1) */
+    int t23_on, t23_tk, t23_prev, t23_stop; unsigned t23_t38;                          /* raíz 23: FUN_00319BD0 vigilando la entrada */
+    unsigned icpt_said, shot_said;        /* vblank + 1 de la última línea de la raíz 17 y de la 33 */
     int run, last_from;                   /* FUN_0032E2B0: pases seguidos (+0x38 del registro) y quién golpeó el último */
 } S;
 
@@ -92,6 +95,13 @@ void r1_reset(void) {
     S.init = 1;
 }
 void r1_set_mask(unsigned mask) { if (!S.init) r1_reset(); S.mask = mask; }
+
+/* Las dos consultas de game.ovl de la raíz 23 son funciones del propio juego: se llaman, no se reescriben (game.c). */
+static r1_tackle_ok_fn s_tackle_ok;
+static r1_tackle_result_fn s_tackle_result;
+void r1_set_tackle_queries(r1_tackle_ok_fn ok, r1_tackle_result_fn result) { s_tackle_ok = ok; s_tackle_result = result; }
+void r1_note_interception_said(void) { if (!S.init) r1_reset(); S.icpt_said = S.last_now + 1u; }
+void r1_note_shot_said(void) { if (!S.init) r1_reset(); S.shot_said = S.last_now + 1u; }
 
 /* ---- raíz 5 (FUN_0031E8A0, evento 173): charla antes del saque ---- */
 void r1_prematch(const r1_host_t *h, int second_half) {
@@ -389,6 +399,68 @@ int r1_take_tackle(int *bits, int max) {                                        
     return n;
 }
 
+/* ---- raíz 23, la entrada (FUN_00319D50 -> FUN_00319BD0 -> FUN_003198C0, evento 12) ----
+ * 319D50: el toque nuevo es una entrada (tipo 10, +0x24 entre 1 y 3) y FUN_00992220 (PSP 0x08DAFC60) la acepta. 319BD0: cada tick pregunta a
+ * FUN_00991F40 (PSP 0x08DAF978) cómo acabó; con 1, 2 o 0xFF acaba, y habla 3198C0 salvo que viva la tarea de la raíz 19, que la 17 haya
+ * hablado hace menos de 30 ticks (rec+0x14) o un tiro comentado la tenga bloqueada (FUN_00338640(0x80000004, 4)). */
+#define A23_SIDE_X   0x08A2F680u      /* float[2], PS2 DAT_00591E80 (FUN_0030F720) */
+#define A23_HOLD_FL  0x08A2F64Cu      /* u8, PS2 DAT_00591E4C (FUN_0030F240) */
+#define A23_TPS      0x08A2F3F0u      /* u8 ticks por segundo, PS2 DAT_00591BE4 */
+static int r23_index(int p) { return p == 0xFF ? 1 : p % 23; }
+static void root23_record(int p) {                                               /* FUN_00319D50 */
+    if (S.t23_on || !s_tackle_ok || !s_tackle_result) return;
+    if (!S.rec_player || S.rec_type != 10 || S.rec_kind < 1 || S.rec_kind > 3) return;
+    if (!s_tackle_ok(g_chara(r23_index(p)))) return;
+    S.t23_on = 1; S.t23_stop = 0; S.t23_tk = p; S.t23_prev = S.rec_prev; S.t23_t38 = 0;
+}
+static void root23_say(const r1_host_t *h, unsigned now) {                       /* FUN_003198C0 */
+    const int prev = r23_index(S.t23_prev), tk = r23_index(S.t23_tk), e0 = r23_index(S.rec_player);
+    const float dir = (float)(int16_t)mem_r16(g_chara(prev) + R1_PLAYER_DIR);
+    const float x = S.rec_x, z = S.rec_z * dir;
+    const int ahead = dir < 1.0f ? x < -4488.3335f : x > 4488.3335f;
+    const int behind = dir < 1.0f ? x > 4488.3335f : x < -4488.3335f;
+    const int tps = mem_r8(A23_TPS);
+    const int recent = S.t23_t38 && now - (S.t23_t38 - 1u) < (unsigned)(tps * 2);
+    int own_deep = 0;                                                            /* FUN_003407B0 */
+    if (fabsf(x) <= 13657.0f && fabsf(z) <= 8921.0f && x < -7680.0f) {
+        const int rep = S.t23_prev == 0xFF ? 1 : S.t23_prev < 12 ? 12 : 1;       /* FUN_0030E750 */
+        const uint32_t r = g_chara(rep);
+        const float v = mem_rf(A23_SIDE_X + 4u * (mem_r8(r + R1_PLAYER_SIDE) & 1u)) * (float)(int16_t)mem_r16(r + R1_PLAYER_DIR);
+        own_deep = v > 7680.0f;
+    }
+    const int poss = mem_r8(A23_HOLD_FL) != 0 || S.rec_type == 1;
+    const int team_e0 = g_chara_team(e0), same = team_e0 == g_chara_team(tk);
+    p2_ctx c;
+    h->begin(&c);
+    p2_ctx_set(&c, 0, poss && team_e0 == g_chara_team(prev));
+    p2_ctx_set(&c, 1, !same);
+    p2_ctx_set(&c, 2, ahead);
+    p2_ctx_set(&c, 4, poss && same);
+    p2_ctx_set(&c, 5, recent);
+    p2_ctx_set(&c, 6, own_deep);
+    p2_ctx_set(&c, 8, same);
+    p2_ctx_set(&c, 9, behind);
+    p2_ctx_set(&c, 10, ahead);
+    h->say(23, &c, 3);
+}
+static int clock_ok(void);
+static void root23_tick(const r1_host_t *h, unsigned now) {                      /* FUN_00319BD0 */
+    if (g_phase(0) != 4) { S.t23_on = 0; return; }
+    if (!S.t23_on) return;
+    /* Con el reloj parado (FUN_0030DBA0 == 0) el gestor crea FUN_0031BB70 con retraso de 3 pasadas (FUN_00338720(.., 2)), que borra las tareas de
+     * prioridad >= 4 (FUN_003387E0). La vigilancia aún corre en la pasada que la borra: 3 ticks con el reloj parado, contando el primero. */
+    if (!g_goal_flag() && clock_ok()) S.t23_stop = 0;
+    else if (++S.t23_stop > 3) { S.t23_on = 0; return; }
+    if (mem_r8(g_chara(r23_index(S.t23_prev)) + PLAYER_STATE) == 0x14) S.t23_t38 = now + 1u;
+    const int r = s_tackle_result(g_chara(r23_index(S.t23_tk)));
+    if (r != 0xFF && r != 1 && r != 2) return;
+    S.t23_on = 0;
+    if (S.w_on) return;                                                          /* FUN_003384E0(0xC, FUN_00329560) */
+    if (S.icpt_said && now - (S.icpt_said - 1u) < 30u) return;
+    if (S.shot_said && now - (S.shot_said - 1u) <= 4u) return;
+    root23_say(h, now);
+}
+
 /* ---- un toque nuevo en el anillo: FUN_0031B900 -> FUN_0032E2B0 reparte según el tipo de golpe del toque (+0x95 del registro = subtipo +0x25) ---- */
 static void on_record(const r1_host_t *h, unsigned now) {
     const int t = ring_type(0), p = ring_player(0);
@@ -596,10 +668,16 @@ void r1_frame(const r1_host_t *h, unsigned now) {
         S.ring_at = now;
     }
     if (p0 == 4 && p1 == 10 && S.p1 != 10 && !g_goal_flag()) on_stop(h, now);
-    if (newrec && live) on_record(h, now);
+    if (newrec && live) {
+        S.rec_type = ring_type(0); S.rec_player = ring_player(0); S.rec_kind = ring_flags(0); S.rec_prev = ring_player(1);
+        S.rec_x = mem_rf(rent(0) + 0x10u); S.rec_z = mem_rf(rent(0) + 0x18u);
+        on_record(h, now);
+    }
     if (hd && hd < 23) S.holder = hd; else if (!hd) S.holder = 0;
     if (live) icpt_tick(now); else S.i_on = 0;
     tackle_tick(now, live);
+    root23_tick(h, now);
+    if (newrec && live) root23_record(S.rec_player);
     root12(h, now, live);
     root16(h, now);
     if (p0 == 4) root21(h);

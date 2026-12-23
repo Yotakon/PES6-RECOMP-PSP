@@ -517,6 +517,62 @@ static void test_root16(void) {
     poke8(A_SCENE_LOCK, 1); tick(700); CHECK_EQ(count_root(16), 2);
 }
 
+/* raíz 23: las consultas del juego son dobles de prueba */
+static int g_tk_ok = 1, g_tk_res;
+static uint32_t g_tk_rec;
+static int fake_ok(uint32_t rec) { g_tk_rec = rec; return g_tk_ok; }
+static int fake_result(uint32_t rec) { g_tk_rec = rec; return g_tk_res; }
+/* el 13 (equipo 1) le entra al 2 (equipo 0) */
+static void tackle_scene(int kind) {
+    setup();
+    r1_set_tackle_queries(fake_ok, fake_result);
+    g_tk_ok = 1; g_tk_res = 0;
+    ring_push(5, 2, 0, 0); tick(1);
+    ring_push(10, 13, 0, 0); poke8(R2_RING + R2E_FLAGS, (uint8_t)kind); tick(1);
+    g_ncalls = 0;
+}
+static void test_root23(void) {
+    tackle_scene(1);
+    tick(5);
+    CHECK_EQ(count_root(23), 0);                     /* la entrada no ha acabado */
+    CHECK(g_tk_rec == g_chara(13));
+    g_tk_res = 1; tick(1);
+    CHECK_EQ(count_root(23), 1);
+    CHECK_EQ(bit(last_ctx(), 1), 0);                 /* sin toque posterior, el toque 0 es del que entra */
+    CHECK_EQ(bit(last_ctx(), 8), 1);
+    CHECK_EQ(bit(last_ctx(), 0), 0);
+    tick(5);
+    CHECK_EQ(count_root(23), 1);                     /* una sola vez */
+
+    tackle_scene(4);                                 /* +0x24 fuera de 1..3 */
+    g_tk_res = 1; tick(3);
+    CHECK_EQ(count_root(23), 0);
+
+    tackle_scene(2);
+    r1_note_interception_said();                     /* rec+0x14: 30 ticks */
+    g_tk_res = 2; tick(1);
+    CHECK_EQ(count_root(23), 0);
+
+    tackle_scene(3);
+    r1_note_shot_said(); g_tk_res = 0xFF; tick(1);
+    CHECK_EQ(count_root(23), 0);
+
+    tackle_scene(1);                                  /* reloj parado: aún corre 3 ticks, como en el PS2 */
+    poke8(A_R2_RESTART_FL, 2); tick(2); g_tk_res = 1; tick(1);
+    CHECK_EQ(count_root(23), 1);
+
+    tackle_scene(1);
+    poke8(A_R2_RESTART_FL, 2); tick(3); g_tk_res = 1; tick(1);  /* al cuarto ya está borrada */
+    CHECK_EQ(count_root(23), 0);
+    poke8(A_R2_RESTART_FL, 0); tick(3);
+    CHECK_EQ(count_root(23), 0);                      /* y no resucita */
+
+    tackle_scene(1);
+    poke8(A_PHASE + 1, 10); g_tk_res = 1; tick(1);    /* otra subfase con el reloj en marcha: sigue viva */
+    CHECK_EQ(count_root(23), 1);
+    r1_set_tackle_queries(0, 0);
+}
+
 static void test_mask(void) {
     setup();
     r1_set_mask(0);
@@ -539,6 +595,7 @@ int main(void) {
     test_root18();
     test_roots_7_8_32();
     test_root16();
+    test_root23();
     test_mask();
     printf(g_failures ? "test_roots_r1: FALLÓ (%d)\n" : "test_roots_r1: OK\n", g_failures);
     return g_failures != 0;

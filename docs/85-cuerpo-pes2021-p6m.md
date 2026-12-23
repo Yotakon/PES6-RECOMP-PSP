@@ -229,13 +229,13 @@ python3 tools/cara/pes2021_a_p6m.py "$M" tmp/pes2021_body/ronaldinho_body.p6m \
   --ojos-fmdl "$C/eye_new.fmdl" --ojos-ftex "$C/cm_eyes0_def_bsm.ftex" \
   --ojos-color-ftex "$C/eye_color_sub_01_brown.ftex" \
   --oral-fmdl "$M/fpk/oral.fmdl" --oral-ftex "$C/oral_bsm.ftex" \
-  --pestanas-ftex "$C/face_eyelash_alp.ftex" --piel-tono 1
+  --pestanas-ftex "$C/face_eyelash_alp.ftex"
 ```
 
 Resultado: `tmp/pes2021_body/ronaldinho_body.p6m` (21 322 v / 35 793 tri /
 20 secciones, 6 texturas, `p6m validate` PASS con 12 triangulos degenerados
 heredados de la cara; previa `ronaldinho_body_front.png`). Se eligio
-`--piel-tono 1` (trigueno) como el preset oficial usado antes para 1044.
+`--piel-tono 1` (trigueno, opcion retirada el 22/12/2026) como el preset oficial usado antes para 1044.
 `fmdl_cabeza.py` conserva la normal autorada exacta cuando la normal
 geometrica de un vertice recolculado es cero (triangulos degenerados), en vez
 de escribir un vector nulo o inventado.
@@ -256,7 +256,7 @@ python3 tools/cara/pes2021_a_p6m.py "$M" tmp/pes2021_body/ronaldinho_body_cuello
   --ojos-fmdl "$C/eye_new.fmdl" --ojos-ftex "$C/cm_eyes0_def_bsm.ftex" \
   --ojos-color-ftex "$C/eye_color_sub_01_brown.ftex" \
   --oral-fmdl "$M/fpk/oral.fmdl" --oral-ftex "$C/oral_bsm.ftex" \
-  --pestanas-ftex "$C/face_eyelash_alp.ftex" --piel-tono 1
+  --pestanas-ftex "$C/face_eyelash_alp.ftex"
 ```
 
 Resultado: `tmp/pes2021_body/ronaldinho_body_cuello_exacto.p6m` (21 245 v /

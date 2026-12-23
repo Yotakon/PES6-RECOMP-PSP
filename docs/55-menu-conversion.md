@@ -6,8 +6,7 @@ previo: **Datos > Conversión** (`runtime/common/launcher.c`, `runtime/common/as
 ## Pantalla
 
 - Fila **Conversión**: selector de tipo (`Caras y pelos PC`, `Balones PC`, `Caras PES 19/20/21`).
-  Con **Caras PES 19/20/21** aparecen dos filas de color: **Tono de piel** (Original,
-  0 blanca, 1 trigueña, 2 morena, 3 negra) y **Color de ojos** (00..10, iris de
+  Con **Caras PES 19/20/21** aparece la fila **Color de ojos** (00..10, iris de
   `eye_color_sub_XX` de dt00; por defecto 01 marrón). El resto de tipos mantiene las
   cuatro filas de siempre.
 - Fila **Entrada**: abre un navegador de carpetas propio (solo lectura del árbol de
@@ -27,9 +26,8 @@ previo: **Datos > Conversión** (`runtime/common/launcher.c`, `runtime/common/as
   (`runtime/common/pes2021face.c`, `pes2021_fmdl.c`, `pes2021_ftex.c`;
   `third_party/bcdec/bcdec.h` para BC7) del flujo `tools/cara/pes2021_a_cara.py`
   por defecto: FMDL de cara/pelo/boca/ojos, FTEX DXT1/DXT5/BC7, corte de Nico,
-  auto-ajuste al aro del cuello, solapa interna, morphs del rig (15 gestos), soldadura
-  de piel, color de iris (`eye_color_sub_XX`) y tono de piel PES 6 selectivo (solo piel;
-  conserva labios, pelo, ojos, cejas, barba y detalles). La entrada es la carpeta de un
+  auto-ajuste al aro del cuello, morphs del rig (15 gestos), soldadura
+  de piel y color de iris (`eye_color_sub_XX`). La piel conserva el color del mod. La entrada es la carpeta de un
   mod descomprimido (`face_high.fmdl`, `hair_high.fmdl`, `oral.fmdl`, `face_diff.bin`,
   `sourceimages/*.ftex`) o una carpeta con subcarpetas-mod. `dt00_x64.cpk` se busca en
   `PES6_DT00`, en la entrada, en Descargas y en `PES6Recomp` (de él salen `eye_new.fmdl`,

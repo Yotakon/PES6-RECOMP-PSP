@@ -8,7 +8,8 @@
 
 #include <stdint.h>
 
-#include "../android/ml_dev_screen.h"     /* ml_dev_ui */
+#include "overlay_ui.h"                /* ml_dev_ui */
+#include "ml_dev_game.h"                /* pes6_ml_dev_row, training API */
 
 #define MD_MAX 5200
 #define MD_NO_TEAM 0xFFFFu
@@ -19,6 +20,7 @@ typedef struct {
     uint8_t  nat, league;       /* country numbers: his, and his club's */
     uint8_t  age, curve, pos, mine, played;
     uint8_t  rating;            /* last match */
+    uint8_t  cat, fatigue;      /* PS2 training category 0..11 and fatigue 0..99 */
     int16_t  gain, growth;      /* points: last match, and in all */
     char     name[56];          /* UTF-8, up to 16 letters */
 } md_player;
@@ -30,9 +32,15 @@ typedef struct {
     const int16_t *(*curve)(int curve);     /* 30 entries, ages 17..46; NULL without the curves */
     const char *(*team_name)(int team);
     int (*history)(int id, const int16_t **points);     /* what really happened, week by week; may be NULL */
+    /* Off-season training (weeks 37..44); all may be NULL in tests. */
+    int  (*train_available)(void);
+    int  (*train_used)(void);
+    int  (*train_apply)(int action);            /* PES6_ML_TRAIN_ACT_*; 1 if applied */
+    int  (*train_set_cat)(int id, int category);/* 1 if saved */
+    void (*train_refresh)(void);                /* update players' cat/fatigue in place */
 } md_data;
 
-enum { MD_TAB_RESULTS, MD_TAB_CURVE, MD_TAB_MARKET, MD_TABS };
+enum { MD_TAB_RESULTS, MD_TAB_CURVE, MD_TAB_MARKET, MD_TAB_TRAIN, MD_TABS };
 enum { MD_F_REGION, MD_F_NATION, MD_F_LEAGUE, MD_F_CLUB, MD_FILTERS };
 #define MD_ALL (-1)
 

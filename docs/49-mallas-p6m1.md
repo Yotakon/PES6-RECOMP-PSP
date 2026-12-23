@@ -1606,6 +1606,8 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
 
 ## Tono de piel PES 6 en el convertidor (20/12/2026)
 
+**Retirado (22/12/2026):** la máscara HSV y los tonos por k-means eran una heurística. Se quitaron la opción del menú, `--piel-tono` y `tono_piel.py`; la piel conserva el color del mod. Lo que sigue es histórico.
+
 - **Herramienta nueva:** `tools/cara/tono_piel.py` (cabecera/`--help`) aplica un tono de piel
   PES 6 a la textura de piel de una cara PES 2019/2020/2021, tocando **solo los texeles de
   piel**: pelo, ojos, cejas, labios, barba y detalles finos conservan su RGB byte a byte

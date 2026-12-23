@@ -256,8 +256,8 @@ void r4_bits_77(p2_ctx *c, const r4_result_t *r, int side, int night) {
     bit(c, 359, L > 0xD);
     bit(c, 360, L < 0xD);
     bit(c, 413, 1);                                        /* no es la ceremonia del trofeo */
-    bit(c, 414, !night);
-    bit(c, 415, night);
+    bit(c, 414, night == 0);                 /* -1: la hora no se conoce (PS2 *(piVar+0xF), sin gemela): ninguno */
+    bit(c, 415, night == 1);
 }
 
 /* ---------------------------------------------------------------- el lado que comenta (auditoría A5) */
@@ -319,7 +319,6 @@ static struct {
     int p1_prev, sub_prev;
     int16_t touch_prev;
     unsigned busy_since;               /* desde cuándo está ocupada la escena de la tanda (0 = no) */
-    int journal_live;                  /* el diario de toques se escribe durante la tanda (se ve una entrada nueva) */
 } R;
 
 void r4_reset(void) {
@@ -335,17 +334,10 @@ static int team_goals(int side, uint32_t off) {
     return st ? (int16_t)mem_r16(st + (uint32_t)side * TEAM_STATS_SIZE + off) : 0;
 }
 
-/* El diario de toques (PS2 0xCB5F24, PSP 0x090B3CCC): FUN_0030FE30(&p, 0) devuelve siempre la entrada 0. El PS2 lee de ahí, en
+/* El diario de toques (PS2 0xCB5F24, PSP 0x090B3CCC) es la entrada 0 del anillo: FUN_0030FE30(&p, 0) la devuelve siempre. El PS2 lee de ahí, en
  * FUN_00357650 y FUN_00357180, "el último actor es el portero" (bit 27 y la categoría de la 65) y "tipo 0xB y subtipo 1 o 2" (madera, bits 37 y 38,
- * con |z| < 889 = larguero). La propia PSP lo compara con A_SO_KEEPER (FUN_0895D4F8). Que se escriba durante la tanda no se ha
- * visto en juego: solo se usa tras ver una entrada con el paso actual (`journal_live`); si no, valen las heurísticas de siempre. */
-static void journal_poll(void) {
-    const int32_t d = (int32_t)(mem_r32(A_JOURNAL + 0x18) - mem_r32(A_TICK));
-    if (mem_r32(A_JOURNAL) != 0 && d >= -1 && d <= 1) R.journal_live = 1;
-}
-
+ * con |z| < 889 = larguero). La propia PSP lo compara con A_SO_KEEPER (FUN_0895D4F8). */
 static void journal_apply(void) {
-    if (!R.journal_live) return;
     const uint32_t type = mem_r32(A_JOURNAL);
     const unsigned sub = mem_r8(A_JOURNAL + 0x20), keeper = mem_r8(A_SO_KEEPER);
     const int wood = type == 0xB && (sub == 1 || sub == 2);
@@ -401,18 +393,6 @@ static void fill_63(p2_ctx *c, void *a) { so_arg *s = a; r4_bits_63(c, s->k, s->
 static void fill_64(p2_ctx *c, void *a) { so_arg *s = a; r4_bits_64(c, s->k, s->md_in, s->prev); }
 static void fill_65(p2_ctx *c, void *a) { so_arg *s = a; r4_bits_65(c, s->k, s->sd_in, s->cat); }
 
-static void track_kick(void) {
-    journal_poll();
-    ball_t b;
-    if (!g_ball(&b)) return;
-    if (b.touch == 0xD && R.touch_prev != 0xD) {                     /* el balón da en la madera (el mismo código 0xD que el director) */
-        if (fabsf(b.z) >= POST_Z) R.wood_post = 1; else R.wood_bar = 1;
-    }
-    R.touch_prev = b.touch;
-    const int keeper = mem_r8(A_SO_KEEPER);
-    if (keeper && g_last_touch() == keeper) R.keeper_touched = 1;
-}
-
 static void start_final(const r4_host_t *h, int first_stage, int so) {
     R.stage = first_stage;
     R.so = so;
@@ -448,7 +428,6 @@ static void final_step(const r4_host_t *h) {
     fill_result(&r);
     /* el pitido de las 90' de una eliminatoria con prórroga no es el final (FUN_08FE4270): ni la 76 ni la 77 */
     if (!R.so && R.stage == 2 && r4_regular_time_continues()) { plog("[r4] v%u fin del tiempo reglamentario con partido por seguir: sin raíces 76 ni 77", h->vblank); R.stage = 0; return; }
-    if (R.night < 0) R.night = h->rnd() & 1;
     if (R.side < 0) R.side = r4_pick_side(0, h->rnd);                /* FUN_0033FF70: FUN_003414D0(&b, 0, 0xFF), el que gana */
     fin_arg f = { &r, R.side, R.night };
     if (R.stage == 1) play(h, 75, 0, 6, final_arg_75, &r);
@@ -489,7 +468,6 @@ static void shootout_step(const r4_host_t *h) {
     if (res == 0xFF) {
         if (R.rearm) { R.rearm = 0; R.armed = 1; R.pend65 = 0; }
         if (!R.awaiting && !R.ended) { R.wood_post = R.wood_bar = R.keeper_touched = 0; R.touch_prev = 0; }
-        if (R.awaiting) track_kick();
         if (R.armed && !R.awaiting && !R.ended && p2 > 6 && !first_kick_scene_busy(h)) {   /* FUN_00358190: la fase 2 pasa de 6 */
             read_kick(&k);
             int busy = h->busy;
@@ -503,7 +481,6 @@ static void shootout_step(const r4_host_t *h) {
             R.wood_post = R.wood_bar = R.keeper_touched = 0;
         }
     } else if (R.awaiting) {
-        track_kick();
         if (p2 >= 9) {                                                 /* el resultado ya está aplicado: FUN_00357650 */
             journal_apply();
             read_kick(&k);

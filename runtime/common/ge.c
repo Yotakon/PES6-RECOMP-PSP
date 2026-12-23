@@ -17,6 +17,7 @@
  * logic ops, dithering, colour test.
  */
 #include "ge.h"
+#include "inner.h"
 #include "png.h"
 #include "p6mbody.h"
 
@@ -264,6 +265,7 @@ static struct {
 } g_tr;
 
 /* The display list running now: the command's address and the CALLs that led to it. */
+#define CALL_DEPTH 32
 static uint32_t g_dl_pc;
 static const uint32_t (*g_dl_stack)[2];
 static const int *g_dl_sp;
@@ -2109,11 +2111,17 @@ static void eye_ref_measure(const vformat *f, uint32_t vaddr, const uint8_t *ip,
     }
     float d[2][2];
     pes6_eye_uv_density(v, n, 5, d);
-    if (d[0][0] == 0.0f || d[1][0] == 0.0f) return;      /* trozo sin los dos ojos */
+    if (d[0][0] == 0.0f && d[1][0] == 0.0f) return;
+    /* el juego dibuja cada ojo en una primitiva aparte: se guarda el lado que traiga esta */
     unsigned s = 0;                                     /* se vuelve a medir: la RAM se reutiliza */
     while (s < 64u && g_eye_ref[s].lo != lo) s++;
-    if (s == 64u) s = g_eye_ref_next++ % 64u;
-    g_eye_ref[s].lo = lo; memcpy(g_eye_ref[s].d, d, sizeof d);
+    if (s == 64u) {
+        s = g_eye_ref_next++ % 64u;
+        memset(g_eye_ref[s].d, 0, sizeof g_eye_ref[s].d);
+        g_eye_ref[s].lo = lo;
+    }
+    for (int lado = 0; lado < 2; lado++)
+        if (d[lado][0] != 0.0f) memcpy(g_eye_ref[s].d[lado], d[lado], sizeof d[lado]);
 }
 
 static int face_slot(uint32_t vaddr) {
@@ -2205,6 +2213,18 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     }
     const int game = slot > 0;                 /* textura y UV del juego */
     draw_ctx ctx = *base, *c = &ctx;
+    if (m->probe_n && m->probe_out && !m->px && c->textured) {   /* color de la manga (docs/87) */
+        const float su = f24(S.cmd[C_TEXSCALEU]), ou = f24(S.cmd[C_TEXOFFSETU]);
+        const float sv = f24(S.cmd[C_TEXSCALEV]), ov = f24(S.cmd[C_TEXOFFSETV]);
+        uint32_t texel[256];
+        const uint32_t n = m->probe_n < 256 ? m->probe_n : 256;
+        for (uint32_t i = 0; i < n; i++) {
+            const float u = (1.0f + m->probe_uv[2 * i] / 8.0f) * su + ou;
+            const float v = (1.0f + m->probe_uv[2 * i + 1] / 8.0f) * sv + ov;
+            texel[i] = tex_fetch(&c->tex, (int)floorf(u * (float)c->tex.w), (int)floorf(v * (float)c->tex.h));
+        }
+        *m->probe_out = pes6_inner_dominant(texel, n);
+    }
     if (!game && m->px) {                /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = m->atest_ref ? m->atest_ref : 0x80; c->atest_mask = 0xFF;
@@ -3106,7 +3126,12 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_mesh *bm = NULL;
             struct timespec t0, t1, t2;
             clock_gettime(CLOCK_MONOTONIC, &t0);
-            const int mine = g_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
+            /* la orden en curso y los CALL que llevan a ella, de dentro afuera (docs/88) */
+            uint32_t at[1 + CALL_DEPTH];
+            int nat = 0;
+            at[nat++] = g_dl_pc;
+            for (int d = g_dl_sp ? *g_dl_sp - 1 : -1; d >= 0; d--) at[nat++] = g_dl_stack[d][0] - 4;
+            const int mine = g_body(at, nat, S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
             clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {
                 if (bm) mesh_draw(bm, &c, -1);
@@ -3321,7 +3346,6 @@ static void block_transfer(uint32_t arg) {
 /* ---- 7. display lists ---------------------------------------------------- */
 
 #define MAX_LISTS  64
-#define CALL_DEPTH 32
 
 typedef struct {
     int used, done;

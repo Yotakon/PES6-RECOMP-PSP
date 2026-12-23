@@ -209,7 +209,7 @@ static int put_meta(buf *out, const p6m_model *m) {
     uint8_t src[128] = {0};
     memcpy(src, m->source, sizeof src < sizeof m->source ? sizeof src : sizeof m->source);
     int ok = bput(&b, "MET1", 4) && bu32(&b, prof) && bu32(&b, m->opt_flags) &&
-             bput(&b, src, 128) && bu32(&b, 0);
+             bput(&b, src, 128) && bput(&b, m->neck_rgb, 4);
     if (ok) ok = bput(out, b.d, b.n);
     free(b.d); return ok;
 }
@@ -449,6 +449,7 @@ static int get_meta(const uint8_t *d, size_t n, p6m_model *m, char *err, size_t 
     m->opt_flags = r32(d + 8);
     memcpy(m->source, d + 12, 128);
     m->source[127] = 0;
+    memcpy(m->neck_rgb, d + 140, 4);
     return 0;
 }
 

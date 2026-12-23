@@ -20,6 +20,8 @@ typedef struct pes6_p6mbody pes6_p6mbody;
 void pes6_p6mbody_init(const char *root);
 /* Tras cada model_render: guarda la pose del jugador que se esta dibujando. */
 void pes6_p6mbody_capture(void);
+/* Hilo del juego, antes de model_render: el jugador del modelo que se va a dibujar (docs/88). */
+void pes6_p6mbody_model_player(int player);
 
 /* Carga directa de un cuerpo P6M nativo (pruebas/host). Solo acepta el contenedor "P6M ". */
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen);
@@ -48,6 +50,7 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t ca
 
 /* La vista de la camara del partido (16 floats), llamada desde el hilo del juego. */
 void pes6_p6mbody_set_cloth(int on);
+void pes6_p6mbody_set_player(uint64_t player, uint64_t unused);   /* para pes6_ge_post */
 void pes6_p6mbody_set_view(const float view[16]);
 /* Fisica de la tela sobre una malla recien posada (docs/86). `who` = 0: sin tela. */
 void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, int loose,

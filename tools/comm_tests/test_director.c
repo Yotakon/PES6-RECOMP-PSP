@@ -90,26 +90,14 @@ static void start_script(uint64_t seed) {
     CHECK_EQ(director_load_script("/tmp/pes6comm_t.ps2", 3, 5), 81);
 }
 
-/* Saltar la presentación del partido: la voz se corta y no se repite al preparar el saque. */
+/* La presentación (raíces 2 y 5) está apagada: no se sabe quién la lanza en el PS2 ni cuándo. */
 static void test_skip_intro(void) {
-    printf("  saltar la presentación\n");
-    for (int pass = 0; pass < 2; pass++) {                        /* 0: se salta con la bienvenida sonando; 1: antes de que empiece */
-        director_set_options(0, 2000);
-        start_script(7);
-        poke8(A_PHASE + 0, 0);
-        step(pass == 0 ? 330 : 20);                               /* a los 2 s, más los 3 s de espera del guion, empieza la presentación */
-        CHECK_EQ(g_said_n, pass == 0 ? 1 : 0);
-        const int fades = g_fades;
-        director_set_buttons(0x4000);                             /* cruz */
-        step(1);
-        CHECK_EQ(g_fades, pass == 0 ? fades + 1 : fades);
-        poke8(A_PHASE + 0, 4);
-        poke8(A_PHASE + 1, 14);
-        poke8(A_RESTART_TYPE, 0);
-        step(900);                                                /* ni el resto de la presentación ni otra al preparar el saque */
-        CHECK_EQ(g_said_n, pass == 0 ? 1 : 0);
-        CHECK(!said(5969));
-    }
+    printf("  presentación apagada\n");
+    director_set_options(0, 2000);
+    start_script(7);
+    poke8(A_PHASE + 0, 0);
+    step(1500);
+    CHECK_EQ(g_said_n, 0);
     director_set_options(50, 2000);
 }
 
@@ -287,13 +275,8 @@ static void test_ps2_script(void) {
     director_init(&g_bank, 11, 1);
     CHECK_EQ(director_load_script("/tmp/pes6comm_t.ps2", 3, 5), 81);
     poke8(A_PHASE + 0, 0);
-    step(130);
-    CHECK_EQ(g_said_n, 0);                                 /* 2 s de espera + 3 s del propio guion */
-    step(1500);
-    CHECK_EQ(g_said_n, 2);
-    CHECK_EQ(clip_at(0), 6319); CHECK_EQ(clip_at(1), 5969);
-    for (int i = 1; i < g_said_n; i++) CHECK(g_said_log[i].at - g_said_log[i - 1].at >= 170);
-    CHECK(g_said_log[0].at >= 120 + 170);                  /* la espera del guion: 3 s después de la de 2 s */
+    step(1630);
+    CHECK_EQ(g_said_n, 0);                                 /* la presentación está apagada */
 
     /* saque de puerta: lo dice si la condición (bit 0) la pone el plugin */
     poke8(A_PHASE + 0, 4);
@@ -379,34 +362,18 @@ static void test_ps2_script(void) {
     CHECK_EQ(clip_at(n), 1925); CHECK_EQ(clip_at(n + 1), 1995);
     poke8(A_PHASE + 1, 14);
     step(900);
-    /* un gol de cabeza: tras el grito sale la línea del PS2 sobre el gol; un gol normal no la dice */
-    int n0 = play_goal(1, 18, 0, 4, 0, 8);
+    /* la rama de cómo fue el gol (bit 89) está apagada: ninguna de sus líneas suena */
+    const int n0 = play_goal(1, 18, 0, 4, 0, 8);
     int found = 0;
-    for (int i = n0; i < g_said_n; i++) found |= g_said_log[i].clip == 1500;
-    CHECK(found);
-    n0 = play_goal(1, 18, 0, 5, 0, 0);
-    found = 0;
-    for (int i = n0; i < g_said_n; i++) found |= g_said_log[i].clip == 1500 || g_said_log[i].clip == 1501;
+    for (int i = n0; i < g_said_n; i++) found |= g_said_log[i].clip >= 1500 && g_said_log[i].clip <= 1502;
     CHECK(!found);
-    /* el equipo del humano (DAT_00591f2c, 0x08A2F72C): sin uno solo, la línea de la madera "de los suyos"; si el que marca no es el del humano, la genérica */
-    for (int mode = 0; mode <= 3; mode++) {
-        poke8(A_HUMAN_MODE, (uint8_t)mode);
-        n0 = play_goal(1, 18, 0, 6 + mode, 0, 0xD);                     /* marca el equipo 1 tras dar en la madera */
-        const int mine = mode != 1;                                     /* con el modo 1 el humano lleva al equipo 0: el gol del 1 no es suyo */
-        found = 0;
-        for (int i = n0; i < g_said_n; i++) found |= g_said_log[i].clip == (mine ? 1502 : 1501);
-        CHECK(found);
-        found = 0;
-        for (int i = n0; i < g_said_n; i++) found |= g_said_log[i].clip == (mine ? 1501 : 1502);
-        CHECK(!found);
-    }
     poke8(A_HUMAN_MODE, 0);
     /* en propia puerta no hay comentario posterior (FUN_003193D0 solo crea la 67 si el registro +6 es 0) */
     poke8(A_OWN_GOAL, 1);
-    n0 = play_goal(1, 18, 0, 10, 0, 0);
+    const int n1 = play_goal(1, 18, 0, 10, 0, 0);
     poke8(A_OWN_GOAL, 0);
     found = 0;
-    for (int i = n0; i < g_said_n; i++) found |= g_said_log[i].clip == 1131 || g_said_log[i].clip == 1132;
+    for (int i = n1; i < g_said_n; i++) found |= g_said_log[i].clip == 1131 || g_said_log[i].clip == 1132;
     CHECK(!found);
     /* START en la repetición del gol la salta y corta la voz; START fuera de la repetición no corta nada */
     poke8(A_PHASE + 1, 1);
@@ -492,10 +459,10 @@ static void build_script_a3(const char *path) {
     { const uint32_t c[6] = { (uint32_t)t_leaf(4339, 5, 0), (uint32_t)t_leaf(4343, 6, 0), (uint32_t)t_leaf(4350, 7, 0),
                               (uint32_t)t_leaf(4380, 20, 0), (uint32_t)t_leaf(4430, 29, 0), (uint32_t)t_leaf(4480, 34, 0) };
       roots[34] = (uint32_t)t_node(T_W0(0x1D, 0, P2_ALWAYS, 4), 6, 0, c); }
-    /* raíz 35 (Iñaki tras un tiro que no entró): la raíz pide el bit 0 (voz libre) y la hoja general el 168; solo en la variante de prueba de la 35 */
+    /* raíz 35 (Iñaki tras un tiro que no entró): la raíz pide el bit 0 (voz libre) y la hoja de prueba no pide nada (el 168 está apagado); solo en la variante de prueba de la 35 */
     if (g_with35) {
       const uint32_t k[2] = { (uint32_t)t_leaf(3641, P2_ALWAYS, 0), (uint32_t)t_leaf(4074, P2_ALWAYS, 0) };      /* rama del portero: una hoja general y la del córner */
-      const uint32_t c[3] = { (uint32_t)t_node(T_W0(0x1D, 0, 186, 5), 2, 0, k), (uint32_t)t_leaf(3643, 34, 0), (uint32_t)t_leaf(3640, 168, 0) };
+      const uint32_t c[3] = { (uint32_t)t_node(T_W0(0x1D, 0, 186, 5), 2, 0, k), (uint32_t)t_leaf(3643, 34, 0), (uint32_t)t_leaf(3640, P2_ALWAYS, 0) };
       roots[35] = (uint32_t)t_node(T_W0(0x1D, 0, 0, 4), 3, 0, c);
       roots[29] = (uint32_t)t_leaf(3935, 61, 0); }                 /* con la raíz 29 cargada, las paradas las lleva el anillo y la 35 sigue a la parada */
     /* raíz 53 (córner): bit 5 "otro córner" 5040; si no, la general 5081 */
@@ -577,21 +544,13 @@ static void test_restart_timing(void) {
         if (g_said_n == n + 1) CHECK(clip_at(n) >= k_cases[i].clip && clip_at(n) <= k_cases[i].clip + 1);
         poke8(A_PHASE + 1, 1); step(300);
     }
-    /* sin el byte (hipótesis sin comprobar en la PSP): al entrar la fase 14 se comenta igualmente */
+    /* sin la escena del saque montada no se comenta, ni al entrar la fase 14 ni más tarde */
     start_script(7);
     poke8(A_PHASE + 0, 4); poke8(A_PHASE + 1, 1); step(1000);
     poke8(A_STOP_CAUSE, 3); poke8(A_RESTART_TYPE, 1); poke8(A_RESTART_READY, 0); poke8(A_PHASE + 1, 10);
     int n = g_said_n;
-    step(100); CHECK_EQ(g_said_n, n);
-    poke8(A_PHASE + 1, 14); step(2);
-    CHECK_EQ(g_said_n, n + 1);
-    /* y si no llega ni el byte ni la fase 14, a los 6 s */
-    start_script(7);
-    poke8(A_PHASE + 0, 4); poke8(A_PHASE + 1, 1); step(1000);
-    poke8(A_STOP_CAUSE, 3); poke8(A_RESTART_TYPE, 2); poke8(A_RESTART_READY, 0); poke8(A_PHASE + 1, 10);
-    n = g_said_n;
-    step(300); CHECK_EQ(g_said_n, n);
-    step(100); CHECK_EQ(g_said_n, n + 1);
+    step(100); poke8(A_PHASE + 1, 14); step(400);
+    CHECK_EQ(g_said_n, n);
     /* con la pausa o la repetición puestas (0x08A2F5C3) la escena no cuenta como montada */
     start_script(7);
     poke8(A_PHASE + 0, 4); poke8(A_PHASE + 1, 1); step(1000);
@@ -602,7 +561,7 @@ static void test_restart_timing(void) {
     director_set_options(50, 2000);
 }
 
-/* Raíz 35: tras un tiro que no entró, Iñaki comenta (hoja general, bit 168) cuando la voz queda libre, pero no más de uno cada R35_GAP (25 s). */
+/* Raíz 35: tras un tiro que no entró, Iñaki comenta (hoja de prueba sin bit; el 168 está apagado) cuando la voz queda libre, pero no más de uno cada R35_GAP (25 s). */
 static void test_root35(void) {
     printf("  raíz 35: Iñaki comenta cada tiro que sale a saque de puerta si la voz calla antes de reanudar el juego\n");
     g_with35 = 1;
@@ -885,28 +844,6 @@ static void test_voice_ps2(void) {
 }
 
 /* La escena de entrada de la PSP es más corta: si la presentación aún suena al sacar, se corta y la línea del saque sale ya (0.31). */
-static void test_intro_cut(void) {
-    printf("  saque inicial: corta la presentación que aún suena\n");
-    build_script("/tmp/pes6comm_t.ps2");
-    director_set_options(0, 2000);
-    setup_match();
-    voice_fake_reset(1);
-    director_init(&g_bank, 11, 1);
-    CHECK_EQ(director_load_script("/tmp/pes6comm_t.ps2", 3, 5), 81);
-    poke8(A_PHASE + 0, 0);
-    step(360);                                             /* suena Rivero (2 s + 3 s de espera); Iñaki aún en cola */
-    CHECK_EQ(g_said_n, 1); CHECK_EQ(clip_at(0), 6319);
-    const int fades = g_fades;
-    poke8(A_PHASE + 0, 4);
-    poke8(A_PHASE + 1, 14);
-    step(40);
-    poke8(A_PHASE + 1, 1);                                 /* el saque inicial */
-    step(30);
-    CHECK_EQ(g_fades, fades + 1);
-    CHECK(!said(5969));                                    /* Iñaki no llega a decirse */
-    CHECK_EQ(last_clip(), 6660);                           /* la línea del saque inicial (raíz 4, bit 0) */
-}
-
 
 static void test_keeper_and_names(void) {
     printf("  portero que atrapa (raíz 29 desde el anillo) y nombres fuera del área (raíz 9)\n");
@@ -1160,6 +1097,8 @@ static void test_no_audio(void) {
     poke8(A_PHASE + 0, 4);
     poke8(A_PHASE + 1, 14);
     step(900);
+    poke8(A_PHASE + 1, 1);
+    step(30);
     CHECK_EQ(g_said_n, 0);                 /* no se pide nada a la voz */
     CHECK(director_events() > 0);          /* pero los eventos se cuentan */
 }
@@ -1176,7 +1115,6 @@ int main(void) {
     test_ps2_script();
     test_a3_audit();
     test_voice_ps2();
-    test_intro_cut();
     test_root35();
     test_root35_save();
     test_keeper_and_names();

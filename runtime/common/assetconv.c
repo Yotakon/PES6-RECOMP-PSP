@@ -50,7 +50,7 @@ static int ends_with_ci(const char *s, const char *suf) {
 struct pes6_conv_job {
     int type;
     int map_mode;                    /* balones: items son map.txt de balls */
-    int skin_tone, eye_color;        /* opciones de color de caras PES 2019-2021 */
+    int eye_color;                   /* color de iris de caras PES 2019-2021 */
     char in[700], out[700], dt00[1200];
     char **items; int nitems, cur;
     int done, failed, skipped, total;
@@ -192,7 +192,7 @@ static void busca_dt00(const char *in_dir, char *out, size_t cap) {
 }
 
 pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir,
-                              int skin_tone, int eye_color, char *err, size_t errlen) {
+                              int eye_color, char *err, size_t errlen) {
     if (err && errlen) err[0] = 0;
     if (!in_dir || !*in_dir || !out_dir || !*out_dir) {
         snprintf(err, errlen, "elige carpeta de entrada y de salida");
@@ -201,7 +201,6 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
     pes6_conv_job *j = (pes6_conv_job *)calloc(1, sizeof *j);
     if (!j) { snprintf(err, errlen, "sin memoria"); return NULL; }
     j->type = type;
-    j->skin_tone = skin_tone;
     j->eye_color = eye_color;
     snprintf(j->in, sizeof j->in, "%s", in_dir);
     snprintf(j->out, sizeof j->out, "%s", out_dir);
@@ -285,7 +284,7 @@ int pes6_conv_step(pes6_conv_job *j) {
         id_desde_carpeta(rel && *rel ? rel : j->in, id, sizeof id);
         snprintf(outfile, sizeof outfile, "%s/%s.p6m", j->out, id);
         mkdir_parent(outfile);
-        pes2021face_opts o = { j->skin_tone, j->eye_color };
+        pes2021face_opts o = { j->eye_color };
         char e[240] = "";
         int r = pes6_pes2021face_convert_mod(moddir, outfile, j->dt00[0] ? j->dt00 : NULL, &o, e, sizeof e);
         if (r == 0) { j->done++; snprintf(j->msg, sizeof j->msg, "%s.p6m: ok", id); }
