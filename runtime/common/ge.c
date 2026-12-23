@@ -2268,8 +2268,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     if (sh.lit) vshared_lights(&sh);
     /* Textura sin iluminar: el pelo se ve con los colores del atlas (el GE lo atenuaba ~0.75
      * con las luces del partido). El color de vertice blanco evita que el ambiente lo tiña. */
-    const char *hu = getenv("PES6_HEAD_UNLIT");           /* SOLO CI */
-    if (m->unlit || (hu && m->id == 1475)) { sh.lit = 0; sh.ambient = 0xFFFFFFFFu; }
+    if (m->unlit) { sh.lit = 0; sh.ambient = 0xFFFFFFFFu; }
     if (c->fog) {
         for (int k = 0; k < 4; k++)
             sh.fog_z[k] = S.view[2] * S.world[k * 3] + S.view[5] * S.world[k * 3 + 1] +
