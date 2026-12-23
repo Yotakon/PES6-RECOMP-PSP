@@ -35,6 +35,8 @@ static int bits_of(const p2_ctx *c, int n) { return (c->bits[n / 32] >> (n % 32)
 static p2_ctx fresh(void) { p2_ctx c; p2_ctx_clear(&c, 3, 0); return c; }
 
 /* ---- lógica pura ---- */
+static void journal_entry(uint32_t type, uint8_t actor, float z, uint8_t sub);
+
 static void test_pure(void) {
     printf("  lógica pura\n");
     /* FUN_009E62D0: tras 5 penaltis decide una ventaja de 3; tras 6 y 7, de 2; el 8º, la del que va por detrás; luego, una vez por pareja */
@@ -284,8 +286,8 @@ static void test_shootout(void) {
     CHECK_EQ(clip_at(5), 861);                                         /* no es el primero: bit 4 */
     step(400);
     const int before = g_said_n;
-    /* el portero (registro 12) para el tiro: la raíz 64 pide el bit 27 y la 65 la categoría "parado" */
-    poke8(A_LAST_TOUCH, 12);
+    /* el portero (registro 12) para el tiro: la raíz 64 pide el bit 27 y la 65 la categoría "parado" (lo dice el diario de toques) */
+    journal_entry(0x3, 12, 0.0f, 0);
     step(5);
     poke8(A_SO_RESULT, 0);
     poke8(A_PHASE + 2, 9);
@@ -515,13 +517,13 @@ static void test_journal(void) {
     step(5);
     finish_kick(0);
     CHECK_EQ(clip_at(g_said_n - 1), 959);
-    /* sin diario vivo (la entrada no es del paso actual) valen las heurísticas de antes: el último toque del portero */
+    /* el diario se lee siempre, como el PS2 (FUN_0030FE30 devuelve la entrada 0): el último toque suelto no cuenta */
     so_first_kick(46);
-    poke32(A_TICK, 5000); poke32(A_JOURNAL, 0xB); poke32(A_JOURNAL + 0x18, 100);
+    journal_entry(0x3, 7, 0.0f, 0);
     poke8(A_LAST_TOUCH, 12);
     step(5);
     finish_kick(0);
-    CHECK_EQ(clip_at(g_said_n - 1), 941);
+    CHECK_EQ(clip_at(g_said_n - 1), 959);
 }
 
 /* FUN_00358190: el primer penalti espera a que la escena de la tanda quede libre (A_SO_BUSY bits 1 y 2), con salida de seguridad a los 10 s */

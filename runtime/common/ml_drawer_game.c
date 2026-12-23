@@ -101,15 +101,40 @@ static int collect(void) {
                    m->name[o++] = (char)(0x80 | (ch & 0x3F)); }
         }
         const pes6_ml_dev *r = m->mine ? pes6_ml_dev_find(id) : NULL;
-        if (r) m->growth = (int16_t)pes6_ml_dev_growth(r);
+        if (r) {
+            m->growth = (int16_t)pes6_ml_dev_growth(r);
+            int cat = r->cat, fatigue = r->fatigue;
+            if (m->mine && pes6_ml_dev_train_card_get(id, &cat, &fatigue)) {
+                m->cat = (uint8_t)cat;
+                m->fatigue = (uint8_t)fatigue;
+            } else {
+                m->cat = r->cat;
+                m->fatigue = r->fatigue;
+            }
+        }
         for (int k = 0; k < nlast; k++)
             if (last[k].id == id) { m->played = 1; m->rating = last[k].rating; m->gain = last[k].gain; }
     }
     return n;
 }
 
+static int train_available(void) { return pes6_ml_dev_train_available(); }
+static int train_used(void) { return pes6_ml_dev_train_used(); }
+static int train_apply(int action) {
+    const int ok = pes6_ml_dev_train_action(action);
+    if (ok) collect();
+    return ok;
+}
+static int train_set_cat(int id, int category) {
+    const int ok = pes6_ml_dev_train_set_category((uint32_t)id, category);
+    if (ok) collect();
+    return ok;
+}
+static void train_refresh(void) { collect(); }
+
 void pes6_md_open_game(int tab) {
-    md_data d = { g_players, collect(), curve_of, team_name, history_of };
+    md_data d = { g_players, collect(), curve_of, team_name, history_of,
+                  train_available, train_used, train_apply, train_set_cat, train_refresh };
     if (!d.n) return;
     pes6_md_open(&d);
     pes6_md_show(tab);

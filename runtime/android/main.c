@@ -70,7 +70,7 @@ void pes6_vk_set_cache(const char *path);
 #include "rules.h"
 #include "faces.h"
 #include "ml_dev_game.h"
-#include "ml_dev_screen.h"
+#include "overlay_ui.h"
 #include "savemenu.h"
 #include "ml_drawer.h"
 #include "ui_layout.h"
@@ -915,7 +915,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
         /* Controles: "Sin mando" (a controller): the screen takes no touches and nothing is drawn. */
         if (pad_off()) { g_touch_buttons = 0; g_stick_id = -1; g_stick_x = g_stick_y = 0; return 1; }
         /* A page of the port's own is up: its taps only, not the buttons hidden under it. */
-        if (pes6_md_is_open() || (psp_mem.ram && pes6_ml_dev_panel())) {
+        if (pes6_md_is_open()) {
             g_touch_buttons = 0; g_stick_id = -1; g_stick_x = g_stick_y = 0; return 1;
         }
         /* Before the game is loaded the menu only wants the tap and the drag above. The match's
@@ -1118,7 +1118,7 @@ static uint32_t drawer_input(uint32_t b) {
         return 0;
     }
     held &= b;
-    if (pes6_md_hub() && !pes6_ml_dev_panel() && (pressed & 0x0001u)) {
+    if (pes6_md_hub() && (pressed & 0x0001u)) {
         pes6_md_open_game(b & 0x0100u ? MD_TAB_CURVE : MD_TAB_RESULTS);      /* with L: growth */
         held = b;
         return 0;
@@ -1773,45 +1773,6 @@ static void selector_draw(void) {
     OV.n = 0;
 }
 
-/* The development page closes on a face button or START, but not on the press that was still
- * held when the match ended (the first half second is ignored). */
-static void ml_dev_panel_input(void) {
-    static int up, frames;
-    static uint32_t was;
-    if (!pes6_ml_dev_panel()) { up = 0; frames = 0; was = 0; return; }
-    const uint32_t b = android_buttons();
-    if (!up) { up = 1; frames = 0; was = b; g_tap = 0; return; }
-    if (g_tap && frames >= 45) {                   /* a row picks the player, OK closes */
-        static pes6_ml_dev_row rows[64];
-        const int hit = ml_dev_screen_tap(g_tap_x, g_tap_y, g_w, g_h, pes6_ml_dev_rows(rows, 64),
-                                          pes6_ml_dev_panel_sel());
-        if (hit == -1) pes6_ml_dev_panel_hide();
-        else if (hit >= 0) pes6_ml_dev_panel_move(hit - pes6_ml_dev_panel_sel());
-    }
-    g_tap = 0;
-    if (frames++ < 45) { was = b; return; }          /* the button that ended the match */
-    const uint32_t pressed = b & ~was;
-    was = b;
-    if (pressed & 0x0010u) pes6_ml_dev_panel_move(-1);          /* up */
-    if (pressed & 0x0040u) pes6_ml_dev_panel_move(1);           /* down */
-    if (pressed & (0x4000u | 0x0008u | 0x2000u)) pes6_ml_dev_panel_hide();   /* X, START, circle */
-}
-
-/* The post-match experience page (docs/50): its layout lives in ml_dev_screen.c, here only the
- * primitives it draws with (the overlay's rectangles and FLOW's lettering). */
-static void ml_dev_panel_draw(void) {
-    if (!pes6_ml_dev_panel()) return;
-    pes6_ml_dev_row rows[64];
-    const int n = pes6_ml_dev_rows(rows, 64);
-    if (n <= 0) return;
-    if (!OV.prog) ov_init();
-    if (!OV.tex) font_init();
-    OV.n = 0;
-    const ml_dev_ui ui = { ov_rect, ov_text, ov_text_width, g_w, g_h };
-    ml_dev_screen_draw(&ui, rows, n, pes6_ml_dev_panel_sel());
-    ov_submit();
-}
-
 /* A gamepad in use hides the touch controls: one is plugged in (or was just used) and the
  * screen has not been touched since its last button. A touch brings them back. */
 static int pad_in_use(void) {
@@ -2197,7 +2158,6 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     else if (pes6_md_is_open()) drawer_draw();
     else {
         if (!getenv("PES6_NO_OVERLAY")) ov_draw();
-        ml_dev_panel_draw();                 /* the Master League development page (docs/50) */
         minikit_draw();                      /* the mods' kits on the strip screen (docs/45) */
         ball_preview_draw();                 /* the ball of the mods, turning (docs/45) */
         selector_draw();                     /* balls and stadiums (docs/45) */
@@ -2319,7 +2279,6 @@ static void on_vblank(void) {
             if (sc == 5 || sc == 8 || prev == 5 || prev == 8) pes6_audio_cut(5, 512);
         }
     }
-    ml_dev_panel_input();                        /* the development page: a button closes it */
     drawer_frame();
     static int hint = -1;                        /* env.txt PES6_HINT=0 turns the hints off */
     if (hint < 0) { const char *h = getenv("PES6_HINT"); hint = !(h && *h == '0'); }

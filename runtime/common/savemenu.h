@@ -6,7 +6,7 @@
 
 #include <stdint.h>
 
-#include "../android/ml_dev_screen.h"   /* ml_dev_ui: rectangles and lettering */
+#include "overlay_ui.h"                /* ml_dev_ui: rectangles and lettering */
 
 enum { SM_LOAD, SM_SAVE, SM_DELETE };
 enum { SM_OPEN, SM_CHOSEN, SM_CANCEL };

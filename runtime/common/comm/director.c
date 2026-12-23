@@ -310,10 +310,11 @@ static void event(int e) {
     if (!voice_active()) { g_events++; if (g_log) plog("[comm] v%u %s (sin audio)", g_vblank, k_event[e]); return; }   /* sin salida de audio: solo se cuentan */
     /* Saque de banda: FUN_00320B60 crea FUN_003204B0 sin espera en cuanto la escena está montada; las probabilidades son las del guion. */
     event_tree(e);
+    if (g_event_lines && e == EV_INTERCEPTION) r1_note_interception_said();
+    if (g_event_lines && e == EV_SHOT) r1_note_shot_said();
 }
 
 
-static int g_intro_live;              /* la presentación del guion está en marcha: el saque inicial la corta si aún suena */
 static int g_score_pending;           /* entró un gol: decir el marcador cuando se reanude el juego */
 
 /* ---- el partido ---- */
@@ -346,7 +347,6 @@ static struct {
     int last_shot, wild_shot;
     float shot_x, shot_z;
     unsigned shot_at;                 /* vblank del último tiro; un portero que lo toca enseguida lo paró */
-    unsigned save_at;
     uint8_t shooter;
     int kick_team;
     int period_ends;
@@ -412,11 +412,11 @@ static void r35_bits(int save, int cls, int side) {
 #define R35B(b) do { if (g_r35_nbits < 32) g_r35_bits[g_r35_nbits++] = (b); } while (0)
     r5_clock_t k;
     const int ok = r5_clock_read(&k);
-    const int own = g_team_shots(team), oth = g_team_shots(team ^ 1);
+    const int own = g_team_shots(team);
     const int first_min = r3_live_ticks() < 60u * 60u;         /* FUN_003362F0: 60 s de balón en juego (DAT_00591BE4 = 60) */
     if (ok && k.period == 0) R35B(1);
     if (first_min) { R35B(184); if (own == 2) R35B(2); if (own == 3) R35B(12); }
-    if (!save && (cls & side) != 0 && ok && k.minute > 23 && own >= 0 && oth >= 0 && own + oth == 1) R35B(15);
+    /* El bit 15 queda apagado: depende de FUN_003336F0 (dos campos de una estructura sin identificar). */
     /* La clase del golpeo (r2_shot_style, FUN_00337BE0) abre las ramas por tipo de jugada; sin clase concreta (10) no se enciende ninguna. */
     const int style = save ? 10 : r2_shot_style();
     if (style >= 2 && style <= 4) { R35B(76); R35B(118); if (style == 2) R35B(77); if (style == 3) R35B(80); }
@@ -428,7 +428,7 @@ static void r35_bits(int save, int cls, int side) {
         const int n2 = r2_shot35_bits(b2, 12);
         for (int i = 0; i < n2; i++) R35B(b2[i]);
     }
-    R35B(168);
+    /* 168 apagado: depende del registro del último tiro (PS2 0x5F1C80), sin portar */
 #undef R35B
 }
 static unsigned g_miss_due;                  /* la raíz 34 espera R34_DELAY tras montarse la escena de córner o saque de puerta (0 = nada pendiente) */
@@ -619,7 +619,7 @@ static void ctx_bits(int e, p2_ctx *c) {
         break;
     case EV_WOODWORK:
         p2_ctx_set(c, 0, 1); p2_ctx_set(c, 1, voice_free(24000));
-        p2_ctx_set(c, 4, 1); p2_ctx_set(c, 8, 1);
+        p2_ctx_set(c, 8, 1);                        /* bit 4 (la trayectoria no acaba en gol, FUN_00341880) apagado: sin trayectoria */
         p2_ctx_set(c, fabsf(W.wood_z) >= 889.0f ? 6 : 7, 1);   /* poste (fuera de 889) o larguero (dentro) */
         p2_ctx_set(c, 5, W.wood_repeat);
         break;
@@ -822,30 +822,6 @@ static void classify_goal(int t, int own) {
 }
 
 /* La presentación del guion (raíz 2: Rivero y luego Iñaki), una sola vez por partido. El PS2 no dice los equipos. */
-static void say_intro(void) {
-    W.intro_said = 1;
-    p2_line ln[4];
-    int n = 0;
-    if (g_script && p2_has_root(2)) {               /* guion 2 del PS2: la bienvenida de Rivero y la respuesta de Iñaki */
-        p2_ctx c;
-        p2_ctx_clear(&c, g_level, 0);
-        p2_ctx_set(&c, 0, 1);
-        const int night = (int)(crand() & 1);
-        p2_ctx_set(&c, 11 + night, 1);               /* 11 = tarde, 12 = noche */
-        r4_set_night(night);                         /* la despedida del final (raíz 77) usa la misma hora */
-        n = p2_play(2, &c, ln, 4);
-    }
-    if (n >= 1) {
-        g_events++;
-        g_nseq = 0;
-        for (int i = 0; i < n; i++) seq_add_d(ln[i].clip, 5, ln[i].delay_ms);
-        seq_pump();
-        g_intro_live = 1;
-        r1_prematch(&g_r1host, 0);                  /* raíz 5: la charla de antes del saque, tras la presentación */
-        if (g_log) plog("[comm] v%u presentación del guion del PS2 (%d líneas)", g_vblank, n);
-        return;
-    }
-}
 
 /* Tras el gol, el PS2 juega la raíz 67 entera (FUN_00319010): la situación del marcador, el minuto, cómo fue el gol y los goles del jugador,
  * una línea tras otra. Los bits de situación salen del marcador (las hojas lo confirman: 56 el primer gol,
@@ -858,7 +834,7 @@ static void goal67_bits(p2_ctx *c) {
     const goal_rec_t *r = &W.rec;
     const int n = W.scorer_n, cross_in = r->assist >= 4 && r->assist <= 6, total = W.goal_n + W.goal_opp;
     const int d = W.goal_n - W.goal_opp;
-    p2_ctx_set(c, 89, 1);                                /* la rama de cómo fue el gol */
+    /* 89 (rama de cómo fue el gol) apagado: es FUN_00325FC0 == 0, un campo de la configuración del partido sin identificar */
     p2_ctx_set(c, 91, n == 3 || n == 6); p2_ctx_set(c, 93, n == 6); p2_ctx_set(c, 94, n == 3);
     p2_ctx_set(c, 98, r->f1c);
     p2_ctx_set(c, 99, r->wood != 4); p2_ctx_set(c, 100, r->wood == 1); p2_ctx_set(c, 101, r->wood == 2); p2_ctx_set(c, 102, r->wood == 3);
@@ -921,7 +897,6 @@ static int goal_aftermath(void) {
     default: break;
     }
     r5_goal_bits(&c, W.scorer_team, W.goal_n + W.goal_opp, W.ctx_ev == SIT_EQUALIZER, W.ctx_ev == SIT_REDUCE1);   /* R5: el minuto */
-    p2_ctx_set(&c, 89, 1);                                         /* la rama de cómo fue el gol */
     goal67_bits(&c);
     const int n = p2_play(67, &c, out, 8);
     if (g_log) plog("[comm] v%u tras el gol (situación %s, goles %d-%d, clase %u, madera %u, pase %u) -> %d líneas", g_vblank,
@@ -985,9 +960,7 @@ static r4_host_t r4_host(void) {
 /* El PS2 no comenta el saque de banda, el de puerta ni el córner al silbato sino cuando la escena del saque está montada: el emisor
  * (FUN_003204B0, FUN_00320030, FUN_0031FC30) lo lanza el vigilante de FUN_00320B60 / FUN_003208E0 en cuanto FUN_00BD9D90, 00BD9E70 o 00BDA430 dan cierto,
  * es decir, fase 4, el byte 0x5926FD (PSP 0x08A2FEFD) a 1 y el tipo de saque 1, 2 o 3. En un partido eso pasa unos 2 s después del silbato (al
- * entrar la fase 14). Comentarlo al silbato lo adelantaba (queja del usuario). Si el byte no llega a ponerse, se comenta al entrar en la fase 14 o,
- * como último recurso, a los 6 s, para no perder el comentario. */
-#define RESTART_FALLBACK (60u * 6u)
+ * entrar la fase 14). Comentarlo al silbato lo adelantaba (queja del usuario). Sin la escena montada no se comenta. */
 static void defer_restart(int ev, int type, int miss_ev) {
     W.restart_pending = 1; W.restart_ev = ev; W.restart_type = type; W.restart_miss_ev = miss_ev; W.restart_at = g_vblank;
 }
@@ -998,11 +971,9 @@ static void restart_tick(int p1) {
     }
     if (!W.restart_pending) return;
     const int ready = g_restart_ready() == 1 && g_restart_type() == (uint8_t)W.restart_type && mem_r8(A_SCENE_LOCK) == 0;
-    const int why = ready ? 1 : p1 == 14 ? 2 : g_vblank - W.restart_at > RESTART_FALLBACK ? 3 : 0;
-    if (!why) return;
+    if (!ready) { if (p1 == 1) W.restart_pending = 0; return; }     /* el saque ya se hizo sin escena: la tarea del PS2 muere sin hablar */
     W.restart_pending = 0;
-    if (g_log) plog("[comm] v%u saque listo (%s; byte 0x08A2FEFD=%u fase %d tipo %u), %u vblanks tras el silbato -> %s", g_vblank,
-                    why == 1 ? "escena montada" : why == 2 ? "entra la fase 14" : "tiempo máximo", (unsigned)g_restart_ready(), p1,
+    if (g_log) plog("[comm] v%u saque listo (escena montada, fase %d tipo %u), %u vblanks tras el silbato -> %s", g_vblank, p1,
                     (unsigned)g_restart_type(), g_vblank - W.restart_at, k_event[W.restart_ev]);
     if (W.restart_miss_ev < 0) event(W.restart_ev);
     else {
@@ -1034,7 +1005,7 @@ static void offside_tick(int p1) {
         W.offside_pending = 0;
         if (g_log) plog("[comm] v%u escena del fuera de juego, %u vblanks tras el silbato", g_vblank, g_vblank - W.offside_at);
         event(EV_OFFSIDE);
-    } else if (p1 == 1 || g_vblank - W.offside_at > 60u * 10u)
+    } else if (p1 == 1)
         W.offside_pending = 0;                      /* el saque ya se hizo: la tarea del PS2 muere sin hablar */
 }
 
@@ -1155,7 +1126,7 @@ void director_frame(void) {
         W.corner_team = -1;
         r2_reset();                                    /* R2 */
         g_r2_group_said = 0;
-        g_r35_due = 0; g_miss_due = 0; g_intro_live = 0;
+        g_r35_due = 0; g_miss_due = 0;
         
         r3_reset();
         g_score_pending = 0;
@@ -1170,8 +1141,7 @@ void director_frame(void) {
     seq_pump();
     { const r4_host_t h4 = r4_host(); r4_frame(&h4); }
     if (voice_speaking()) g_last_line = g_vblank;
-    /* la presentación (Rivero e Iñaki) se dice durante la escena de presentación, antes del saque */
-    if (!W.intro_said && p0 < 4 && g_vblank - W.start_v >= g_intro_delay) say_intro();
+    /* La presentación (raíces 2 y 5) queda apagada: no se ha identificado quién la lanza en el PS2 ni cuándo. */
     if (p0 == 4) {
         track_score();
         /* goles: el grito, una línea después, y el marcador cuando se reanuda el juego */
@@ -1221,8 +1191,6 @@ void director_frame(void) {
         if (g_score_pending && W.goal_at && g_vblank - W.goal_at >= 60u * 90) { g_score_pending = 0; W.goal_at = 0; }
         /* saques */
         if (p1 == 14 && W.phase1 != 14) { W.restart_since = g_vblank; W.setpiece_said = 0; }
-        if (p1 == 14 && !W.intro_said && g_restart_type() == 0 && g_vblank - W.restart_since > 30)
-            say_intro();                                 /* si el plugin no vio la escena de presentación */
         if (p1 == 14 && !W.setpiece_said && g_vblank - W.restart_since > 150) {
             const uint8_t r = g_restart_type();
             if (r == 3) event(EV_CORNER_WAIT);                                   /* raíz 54 */
@@ -1235,16 +1203,6 @@ void director_frame(void) {
                 const int e = W.kickoffs == 1 ? EV_KICKOFF : EV_SECOND_HALF;
                 if (W.kickoffs == 2 && g_script) r1_prematch(&g_r1host, 1);
                 /* FUN_0031EAC0 corre una vez en el tick siguiente, sin esperar a que se vacíe la cola (0.30) */
-                if (W.kickoffs == 1 && g_intro_live) {
-                    /* La escena de entrada de la PSP es más corta que la del PS2: si la presentación (raíz 2 y la charla de la 5) aún suena al sacar, se corta para
-                     * que la línea del saque no quede detrás (orden del usuario, 0.31). */
-                    if (voice_speaking() || g_nseq) {
-                        if (g_log) plog("[comm] v%u saque inicial: se corta la presentación (%d pendientes)", g_vblank, g_nseq);
-                        g_nseq = 0;
-                        voice_fade();
-                    }
-                    g_intro_live = 0;
-                }
                 if (W.kickoffs <= 2) event(e);
             }
             if (g_restart_type() == 3) W.corner_at = g_vblank;
@@ -1274,7 +1232,7 @@ void director_frame(void) {
              * en FUN_00337480): aquí el tiro fallado va detrás en la cola. */
             int deferred = 0;
             W.restart_pending = 0;                                                   /* un silbato nuevo sustituye al saque que esperaba */
-            const int missed = cause == 3 && (r == 2 || r == 3) && (W.last_shot || W.wild_shot) && !W.save_at && ball;
+            const int missed = cause == 3 && (r == 2 || r == 3) && (W.last_shot || W.wild_shot) && ball;
             if (cause == 1) {
                 W.period_ends++;
                 W.period_end_at = g_vblank;
@@ -1311,7 +1269,7 @@ void director_frame(void) {
                 if (ct >= 0) W.corner_last[ct] = g_vblank + 1u;
                 defer_restart(keeper ? EV_SAVE_CORNER : EV_CORNER, 3, missed ? miss_event(ball) : -1);
                 deferred = 1;
-                if (keeper) W.save_at = W.shot_at = 0;
+                if (keeper) W.shot_at = 0;
             }
             if (missed && !deferred) event(miss_event(ball));
             if (g_log) plog("[comm] v%u f%u silbato causa %u saque %u", g_vblank, g_scene_frame(), cause, r);
@@ -1338,17 +1296,8 @@ void director_frame(void) {
             }
         }
     }
-    /* una parada: un portero toca el balón en los 2 s tras un tiro y no hay gol en los 20 vblanks siguientes */
-    if (p0 == 4 && W.shot_at && !W.save_at && g_vblank - W.shot_at < 120 && (holder == 1 || holder == 12) &&
-        holder != W.shooter) {
-        W.save_at = g_vblank;
-        if (W.shot_hold) fire_shot();                    /* el portero lo toca: la línea del tiro va antes que la de la parada */
-    }
-    if (W.save_at && g_vblank - W.save_at >= 20) {
-        /* la parada la dice la raíz 29 desde el anillo de toques (roots_r2.c); esto solo apunta que hubo un toque del portero tras el tiro (gol de rechace, raíz 67) */
-        if (!goal) W.last_shot = 0;
-        W.save_at = W.shot_at = 0;
-    }
+    /* un portero tocó el balón (tipo 7 o 9 en la entrada 0 del anillo): el tiro ya no "salió fuera" */
+    if (p0 == 4 && (mem_r32(R2_RING + 4) == 7 || mem_r32(R2_RING + 4) == 9)) W.last_shot = W.wild_shot = 0;
     if (g_script) {
         r1_frame(&g_r1host, g_vblank);
         int shooter = r1_take_shot();
@@ -1364,7 +1313,7 @@ void director_frame(void) {
             W.shot_hold_head = 0;                               /* el bit 18 (cabeza) lo da r2_shot33_bits */
             W.shot_hold_player = shooter;
             W.shot_hold = g_vblank + SHOT_HOLD;
-            W.shot_at = g_vblank; W.save_at = 0; W.shooter = (uint8_t)shooter;
+            W.shot_at = g_vblank; W.shooter = (uint8_t)shooter;
         }
         float wz = 0.0f;
         if (r1_take_wood(&wz)) {                                   /* FUN_00337480: tipo 0xB tras el tiro */
@@ -1428,7 +1377,7 @@ int director_init(const bank_t *bank, uint64_t seed, int log_events) {
     g_vblank = 0;
     g_drop = 0;
     g_nseq = 0;
-    g_intro_live = 0;
+   
     memset(&W, 0, sizeof W);
     memset(g_event_at, 0, sizeof g_event_at);
     g_said = g_events = 0;
