@@ -123,7 +123,7 @@ El ritmo se guarda en `Feint+0x30` y divide la duración restante (`0x1407d2630`
 
 - El "salto seco" usado (5731, `feint_doubletouch_0_3_000_sole`) es el tipo 0x84 **parado**. En carrera el juego usa el grupo 1049 (`feintrun_doubletouch_3_3_000_sole`).
 - La croqueta en carrera (in_in) es el tipo 0x81/0x82, clases 1-2.
-- El port no aplica aún el ritmo de §7 ni la sustitución por estilo.
+- El port aplica el ritmo de §7 a sus fintas (2026-12-23): `h` = Velocidad de regate (decisión del usuario), `c` = estatura / 180 (en PES 2021 es la escala del hueso `root_main`, `0x141eb5977` → `jugador+0xA00`, limitada a 0,9166…1,0833; PES 6 no la tiene). Sin la resta por cansancio. Se escribe en la velocidad de la animación (`+0x28`). La sustitución por estilo sigue sin aplicar.
 
 ## 11. Mando: qué hace cada finta
 
@@ -362,10 +362,46 @@ Toda finta que en PES 2021 use **Ball Control** (atributo 0x18) usará **Técnic
 PES 2021:
 - Sorteo: dos tiradas seguidas con probabilidad p = Ball Control; con la habilidad Sombrero, +10 (límite 40..99). Sin umbral.
 - Ritmo: a = avg(Aceleración, Tight Possession) (división entera); f = (a − 40) / 59 en 0..1; ritmo = 0,95 + 0,2·f². El cansancio resta a ambos. Dribbling se calcula y se descarta en este toque.
-- Variante 7F/80 (Sombrero + Ruleta + Elástica, o estilo 0x9DA0): misma animación 4004; 56° y fuerza 1,2 (normal: 55° y 1,4); ángulo si falla la primera tirada 55° (normal 65°).
+- Variante 7F/80 (Técnica ≥ 90): factor base 1,2, ángulo 56°.
 
-Diseño del port (propuesto, pendiente de confirmar por el usuario), según Técnica:
-- ≤ 74: no se activa. 75..79: se activa y siempre sale mal. ≥ 80: sorteo de PES 2021.
-- Aceleración = aceleración; Tight Possession = precisión de regate; habilidad Sombrero y variante = quien tenga ≥ 80 en precisión de regate, velocidad de regate y técnica.
+Portado (decisión del usuario, 2026-12-23): `flick_sombrero` en `runtime/common/rules.c`.
 
-Falta comprobar en el juego la dirección del balón cuando falla (180° según el decompilado).
+- Requisitos (decisión del usuario): sombrero atrás, Precisión de regate y Técnica ≥ 75; arcoíris, Precisión de regate, Velocidad de regate y Técnica ≥ 80, con la especial (rainbowflick, parado) desde Técnica 90. Sin lista de jugadores.
+- Sombrero: Técnica 75..79: siempre falla (rama de la primera tirada). 80..89: siempre sale, variante normal. ≥ 90: siempre sale, variante 7F/80. El port no sortea el resultado (decisión del usuario).
+- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera sigue sin portar (necesita los vectores de la animación 0x381). Protección del balón (`+0x67`) durante todo el vuelo calculado. El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
+- El ruido de ángulo y fuerza es el de PES 2021, con la Técnica; el azar es `rand_below` del juego.
+- Distancia: animación 590 (raíz final − raíz en el toque, balón en el toque, largo × factor). Vuelo: física del port, con el ángulo de PES 2021.
+- Altura: PES 2021 usa escala = cm / 180 (`0x1406eb210`); en PES 6, ficha de la base `+0x58 & 0x3F` + 148. La escala entera va al balón en el toque; la limitada a 0,9166..1,0833, al resto.
+- Variante 7F/80 con Técnica ≥ 90 (decisión del usuario; ahí siempre sale): factor base 1,2, ángulo 56° (sus ángulos de falla, 55° / 70°, no se dan).
+- Sin aplicar: ritmo y cansancio (el cansancio solo resta en el ritmo; el ritmo fija el tiempo al siguiente toque, que aquí sale de la física).
+
+Falta comparar con PES 2021 en marcha la dirección del balón cuando falla (180° según el decompilado).
+
+## Fórmula del último toque (heel lift parado y sombrero atrás), 2026-12-23
+
+**La fórmula puede variar según la finta** (tipo de toque, animación, clase de velocidad). Antes de portar otra, leer su rama en `0x1407d29a0` y sus campos; no copiar estos números.
+
+Aplica a los comandos 5B/5C y 7F/80 (`0x1407d29a0` -> `0x1407bd430` -> solucionador `0x140868500`).
+
+1. **Destino** = raíz del jugador en el contacto
+   + recorrido de la **propia finta** desde su último toque hasta su fin (`0x1406e8790`)
+   + balón contra la raíz de la animación de regate en su acierto (`0x1406e8b70`)
+   + L × factor, con L = |e| − (|e| − |a|) × 0,0625 × 5 (e: balón desde el origen, `0x1406e8cc0`; a: balón contra la raíz). Regate clase 1: 590; ×0,8 solo en la clase de carrera.
+2. **D** = distancia horizontal balón -> destino.
+3. **Cuadros N** = acierto del regate / (0,95 + 0,2·a²) + (`blend_start` de la finta − su último toque) / ritmo. a = clamp((h−40)/59), h = media de Aceleración y Tight Possession (port: precisión de regate).
+4. **Ángulo θ y factor**: base por comando y animación (5B/5C 45° y 1,2; sombrero atrás 4004: 55° y 1,4; 7F/80: 56° y 1,2), más atributo y azar.
+5. **Velocidad**: s horizontal tal que en N cuadros recorra D (10 bisecciones entre D/N y 3·D/N); vertical = tanf(θ)·s.
+
+| Finta | último toque / `blend_start` (60 Hz) | recorrido restante x, z (cm) |
+|---|---|---|
+| heel lift parado | 34 / 44 | −5,4 / 41,9 |
+| rainbowflick parado | 28 / 56 | −64,2 / 69,5 |
+| sombrero atrás | 50 / 112 | 47,3 / −189,7 |
+
+Errores ya cometidos, no repetir:
+- Ajustar s para que el balón **caiga** a D (ignora N).
+- Usar `end_frame` como duración: `0x1406af620` lee `blend_start` (bits 10..19 de la cabecera en `Animation.bin`).
+- Sumar el recorrido de la animación de regate (590) en lugar del de la finta.
+- Predecir con `0x088EEF54` sin pasar en `a0` el número de pasos (máximo 224).
+
+Pendiente: toque de taco intermedio (PES 2021: 5,28 m/s arriba, 1,44 m/s al frente; el port lleva el balón en el pie), variante de carrera y prueba en partido de la especial. La vertical usa la gravedad y rozamiento del port.
