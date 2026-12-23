@@ -1,7 +1,7 @@
 /* PES6PORT — conversor nativo de caras PES 2019/2020/2021 a P6M (menu Datos > Conversion).
  *
  * Portado del flujo por defecto de tools/cara/pes2021_a_cara.py:
- *   ftex_png.py (DXT1/DXT5/BC7, coloriza_ojos, tono_piel) + fmdl_face.py (FMDL/rig) +
+ *   ftex_png.py (DXT1/DXT5/BC7, coloriza_ojos) + fmdl_face.py (FMDL/rig) +
  *   fmdl_cabeza.py (corte de Nico, auto-ajuste al aro, morphs del rig, texturas) +
  *   p6m_a_runtime.py (soldadura de piel, espacio de cara del juego, pack P6M FULL).
  * Sin ojos/oclusion opcionales ni recorte de pelo: mismos valores por defecto del menu. */
@@ -1365,7 +1365,6 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
                                  char *err, size_t errlen) {
     if (err && errlen) err[0] = 0;
     if (!mod_root || !*mod_root || !out_file || !*out_file) { seterr(err, errlen, "faltan rutas"); return -1; }
-    const int skin_tone = opts ? opts->skin_tone : -1;
     const int eye_color = opts ? opts->eye_color : 1;
     int rc = -1;
     MorphTable mt = { 0, NULL };
@@ -1708,10 +1707,6 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
 
     /* --- texturas --- */
     if (p21_image_limit(&skin_im, 1024) != 0) { seterr(err, errlen, "sin memoria"); goto done; }
-    if (skin_tone >= 0 && skin_tone <= 3) {
-        if (p21_aplica_tono_piel(&skin_im, skin_tone) != 0) { seterr(err, errlen, "no se pudo aplicar el tono de piel"); goto done; }
-        fprintf(stderr, "[pes2021] tono de piel PES6 %d aplicado solo a la piel\n", skin_tone);
-    }
     p21_image_putalpha255(&skin_im);
 
     if (have_oral) {

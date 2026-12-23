@@ -43,9 +43,7 @@ deformar la cara:
     gestos_pes6.json); el juego los aplica con sus pesos (model_morph). --sin-morphs lo apaga.
 Las texturas se embeben tal cual (piel hasta 1024 para el detalle fino del ojo pintado,
 pelo hasta 1024 para que el recorte alfa de los mechones sea preciso); no hay ojos
-inventados. Con --piel-tono 0..3 (0 blanca, 1 triguena, 2 morena, 3 negra) la piel de
-face_bsm_alp se recolorea al tono PES 6 elegido con tono_piel.py, conservando intactos
-labios, pelo, ojos, cejas, barba y detalles finos (por defecto la textura no se toca).
+inventados.
 
 Espacio del cuerpo PS2: el cuerpo mira hacia -Z y su +X es la izquierda del jugador.
 La cara 2021 (FMDL transformada: x delante, y arriba, z lateral) pasa al espacio de la
@@ -87,7 +85,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fmdl_face as F  # noqa: E402
 import morph_rig as MR  # noqa: E402
 import face_diff as FD  # noqa: E402
-import tono_piel as TP  # noqa: E402
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "p6m")))
 import p6m_lib as P6M  # noqa: E402
 
@@ -793,10 +790,6 @@ def main():
     ap.add_argument("pelo", help="hair_high.fmdl (o '-' para no poner pelo)")
     ap.add_argument("salida", help="salida .p6m")
     ap.add_argument("--piel", required=True, help="PNG de la piel (face_bsm_alp.ftex -> ftex_png.py)")
-    ap.add_argument("--piel-tono", type=int, default=None, choices=(0, 1, 2, 3),
-                    help="tono de piel PES 6 aplicado SOLO a la piel de la textura: "
-                         "0 blanca, 1 triguena, 2 morena, 3 negra; conserva labios, pelo, "
-                         "ojos, cejas, barba y detalles finos (por defecto no se toca)")
     ap.add_argument("--pelo-png", help="PNG del pelo (hair_parts_bsm_alp.ftex -> ftex_png.py)")
     ap.add_argument("--oclusion", help="PNG de eye_occlusion_alp.ftex (BC7) para la malla de "
                                         "oclusion del ojo (pieza 6)")
@@ -1287,9 +1280,6 @@ def main():
     piel = Image.open(a.piel).convert("RGBA")
     if max(piel.size) > 1024:
         piel = piel.resize((1024, 1024), Image.LANCZOS)
-    if a.piel_tono is not None:
-        piel, tinfo = TP.aplica_tono(piel, a.piel_tono)
-        TP.imprime_info(tinfo)
     # La malla de piel (fox_skin_mat) es opaca: algunos mods PES 2019-2021 (p.ej. Falcao
     # 2012) traen alfa 0 en la piel y 255 solo en el pelo pintado dentro de
     # face_bsm_alp; el material no usa ese canal para recortar. Forzar alfa 255 evita que

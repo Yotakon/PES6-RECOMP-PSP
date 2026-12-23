@@ -16,7 +16,7 @@ typedef struct pes6_conv_job pes6_conv_job;
 /* Empieza un trabajo; devuelve NULL y escribe el motivo en err. `in_dir` y `out_dir` son
  * carpetas (la de entrada se lee, la de salida se crea si hace falta). */
 pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir,
-                              int skin_tone, int eye_color, char *err, size_t errlen);
+                              int eye_color, char *err, size_t errlen);
 
 /* Avanza un paso: 0 sigue, 1 terminado, -1 error fatal. */
 int pes6_conv_step(pes6_conv_job *j);

@@ -746,7 +746,6 @@ void pes6_launcher_init(pes6_launcher *l, const pes6_version *v, int n, int ver,
     l->s = s;
     l->android = android;
     l->hub_sel = 0;                               /* the hub, first category in focus */
-    l->conv_skin_tone = -1;                       /* PES 2019-2021: piel original por defecto */
     l->conv_eye_color = 1;                        /* iris marron (01_brown) */
     l->held = ~0u;                                /* whatever is down now must be let go first */
 }
@@ -2689,7 +2688,7 @@ static void conv_start(pes6_launcher *l) {
     if (l->conv_job) { pes6_conv_free(l->conv_job); l->conv_job = NULL; }
     char err[200] = "";
     pes6_conv_job *j = pes6_conv_start(l->conv_type, l->conv_in, l->conv_out,
-                                       l->conv_skin_tone, l->conv_eye_color, err, sizeof err);
+                                       l->conv_eye_color, err, sizeof err);
     if (!j) {
         snprintf(l->conv_msg, sizeof l->conv_msg, "%s", err);
         l->conv_done = l->conv_total = l->conv_failed = 0;
@@ -2723,20 +2722,11 @@ static void conv_progress(pes6_launcher *l) {
 }
 
 static int conv_rows(const pes6_launcher *l) {
-    return l->conv_type == PES6_CONV_PES2021 ? 6 : 4;
+    return l->conv_type == PES6_CONV_PES2021 ? 5 : 4;
 }
 static void conv_row_box(const pes6_launcher *l, int i, float *y, float *h) {
-    if (conv_rows(l) == 6) { *y = 58 + i * 20; *h = 18; }
+    if (conv_rows(l) == 5) { *y = 58 + i * 20; *h = 18; }
     else { *y = CV_Y0 + i * CV_DY; *h = CV_H; }
-}
-static const char *conv_skin_name(int v) {
-    switch (v) {
-    case 0: return L("0 white", "0 blanca");
-    case 1: return L("1 light brown", "1 trigueña");
-    case 2: return L("2 brown", "2 morena");
-    case 3: return L("3 black", "3 negra");
-    default: return L("Original", "Original");
-    }
 }
 static const char *conv_eye_name(int v) {
     static const char *const EN[11] = { "00 dark brown", "01 brown", "02 light brown", "03 amber", "04 dark gray",
@@ -2745,12 +2735,6 @@ static const char *conv_eye_name(int v) {
         "05 gris", "06 gris claro", "07 azul", "08 avellana", "09 verde", "10 violeta" };
     if (v < 0 || v > 10) v = 0;
     return L(EN[v], ES[v]);
-}
-static void conv_cycle_skin(pes6_launcher *l, int d) {
-    /* valores -1..3 (mostrado como 0..4) */
-    int x = l->conv_skin_tone + 1;               /* 0 = Original */
-    x = (x + d + 5) % 5;
-    l->conv_skin_tone = x - 1;
 }
 static void conv_cycle_eye(pes6_launcher *l, int d) {
     int x = l->conv_eye_color;
@@ -2763,9 +2747,8 @@ static void conv_draw(const pes6_launcher *l, uint32_t *px) {
     at(0.5f * EX, EY);
     const int rows = conv_rows(l);
     const int last = rows - 1;
-    const char *labels[6] = { L("Conversion", "Conversión"), L("Input", "Entrada"), L("Output", "Salida"),
-                              rows == 6 ? L("Skin tone", "Tono de piel") : "",
-                              rows == 6 ? L("Eye color", "Color de ojos") : "", "" };
+    const char *labels[5] = { L("Conversion", "Conversión"), L("Input", "Entrada"), L("Output", "Salida"),
+                              rows == 5 ? L("Eye color", "Color de ojos") : "", "" };
     for (int i = 0; i < rows; i++) {
         float y, h; conv_row_box(l, i, &y, &h);
         const int focus = l->conv_sel == i;
@@ -2780,7 +2763,6 @@ static void conv_draw(const pes6_launcher *l, uint32_t *px) {
         if (i == 0) snprintf(sp, sizeof sp, "%s", conv_name(l->conv_type));
         else if (i == 1) snprintf(sp, sizeof sp, "%s", l->conv_in);
         else if (i == 2) snprintf(sp, sizeof sp, "%s", l->conv_out);
-        else if (i == 3) snprintf(sp, sizeof sp, "%s", conv_skin_name(l->conv_skin_tone));
         else snprintf(sp, sizeof sp, "%s", conv_eye_name(l->conv_eye_color));
         const float vw = text_width(sp, &VALUE);
         const float vx0 = HUB_X + CV_W - 14 - 210;
@@ -2812,9 +2794,6 @@ static void conv_draw(const pes6_launcher *l, uint32_t *px) {
                                                "Carpeta con los archivos a convertir (carpeta de un mod o con carpetas de mods).")
                        : l->conv_sel == 2 ? L("Folder where converted assets are saved.", "Carpeta donde se guardan los assets convertidos.")
                        : l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3
-                           ? L("PES 6 skin tone applied only to skin; lips, hair, eyes, eyebrows and beard stay.",
-                               "Tono de piel PES 6 solo en la piel; labios, pelo, ojos, cejas y barba no cambian.")
-                       : l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4
                            ? L("Iris color of the common eyes (eye_color_sub from dt00).", "Color de iris de los ojos comunes (eye_color_sub de dt00).")
                        : L("Start the conversion.", "Iniciar la conversión.");
     info_bar(px, help);
@@ -2834,15 +2813,13 @@ static int conv_update(pes6_launcher *l, uint32_t pressed, int tap, float x, flo
     else if (pressed & BTN_LEFT) delta = -1;
     if (delta) {
         if (l->conv_sel == 0) l->conv_type = (l->conv_type + delta + PES6_CONV_COUNT) % PES6_CONV_COUNT;
-        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) conv_cycle_skin(l, delta);
-        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4) conv_cycle_eye(l, delta);
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) conv_cycle_eye(l, delta);
     }
     if (pressed & BTN_CROSS) {
         if (l->conv_sel == 0) l->conv_type = (l->conv_type + 1) % PES6_CONV_COUNT;
         else if (l->conv_sel == 1) fb_open(l, 0);
         else if (l->conv_sel == 2) fb_open(l, 1);
-        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) conv_cycle_skin(l, 1);
-        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4) conv_cycle_eye(l, 1);
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) conv_cycle_eye(l, 1);
         else conv_start(l);
         return -1;
     }
@@ -2854,8 +2831,7 @@ static int conv_update(pes6_launcher *l, uint32_t pressed, int tap, float x, flo
             if (i == 0) l->conv_type = (l->conv_type + 1) % PES6_CONV_COUNT;
             else if (i == 1) fb_open(l, 0);
             else if (i == 2) fb_open(l, 1);
-            else if (l->conv_type == PES6_CONV_PES2021 && i == 3) conv_cycle_skin(l, 1);
-            else if (l->conv_type == PES6_CONV_PES2021 && i == 4) conv_cycle_eye(l, 1);
+            else if (l->conv_type == PES6_CONV_PES2021 && i == 3) conv_cycle_eye(l, 1);
             else if (i == last) conv_start(l);
             break;
         }
