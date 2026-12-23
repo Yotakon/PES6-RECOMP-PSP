@@ -113,7 +113,8 @@ jobs:
         env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
         run: |
           set -euo pipefail
-          gh release download pes21a-prueba --pattern body0996.p6m --dir /tmp/pes21a -R Yotakon/PES-PSP --clobber
+          mkdir -p /tmp/pes21a
+          gh api -H "Accept: application/vnd.github.raw" "repos/Yotakon/PES-PSP/contents/body0996.p6m?ref=pes21a-prueba" > /tmp/pes21a/body0996.p6m
           # el mismo modelo en los 149 huecos: cualquier kit del partido lo dibuja
           for f in fork/data/bodies/body*.p6m; do cp /tmp/pes21a/body0996.p6m "$f"; done
 
