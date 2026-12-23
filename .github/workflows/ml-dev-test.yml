@@ -16,9 +16,13 @@ jobs:
       - name: Syntax check
         run: |
           set -e
-          gcc -fsyntax-only -std=c11 -I runtime/common -I third_party/psprecomp/include runtime/common/ml_dev.c
-      - name: Build and run host test
+          for f in ml_dev.c ml_dev_game.c ml_drawer.c ml_drawer_game.c savemenu.c; do
+            gcc -fsyntax-only -std=c11 -I runtime/common -I third_party/psprecomp/include "runtime/common/$f"
+          done
+      - name: Build and run host tests
         run: |
           set -e
           gcc -std=c11 -I runtime/common tools/ml_dev_test.c runtime/common/ml_dev.c -lz -o /tmp/ml_dev_test
           /tmp/ml_dev_test
+          gcc -std=c11 -I runtime/common tools/ml_drawer_test.c runtime/common/ml_drawer.c -lm -o /tmp/ml_drawer_test
+          /tmp/ml_drawer_test

@@ -2,6 +2,7 @@
  * units scaled by H/272, centred on the screen. */
 #include "ml_drawer.h"
 #include "lang.h"
+#include "ml_train_icons.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -333,16 +334,16 @@ void pes6_md_tap(float x, float y, int w, int h) {
         const int used = train_used();
         const float optw = (PW - 12.0f - 6.0f) / 3.0f;
         if (M.train_adjust) {
-            if (py >= 64.0f && py < 64.0f + 6.0f * 25.0f && px >= 276.0f && px < 466.0f && !used) {
+            if (py >= 70.0f && py < 70.0f + 6.0f * 23.0f && px >= 276.0f && px < 466.0f && !used) {
                 const int col = px >= 370.0f ? 1 : 0;
-                const int row = (int)((py - 64.0f) / 25.0f);
+                const int row = (int)((py - 70.0f) / 23.0f);
                 const int c = row * 2 + col;
                 if (c >= 0 && c < PES6_ML_TRAIN_CATS && M.rows && M.d.train_set_cat) {
                     if (M.d.train_set_cat(player_at(M.sel)->id, c)) train_refresh();
                 }
                 return;
             }
-            if (px >= 278.0f && px < 464.0f && py >= 216.0f && py < 234.0f) {
+            if (px >= 278.0f && px < 464.0f && py >= 212.0f && py < 230.0f) {
                 if (!used && train_do(PES6_ML_TRAIN_ACT_ADJUST)) M.train_adjust = 0;
                 return;
             }
@@ -409,6 +410,25 @@ static void say(const canvas *c, float x, float y, float cap, const char *s, flo
 static void frame(const canvas *c, float x, float y, float w, float h, rgb k) {
     box(c, x, y, w, 1, k); box(c, x, y + h - 1, w, 1, k);
     box(c, x, y, 1, h, k); box(c, x + w - 1, y, 1, h, k);
+}
+
+/* One of our 16x16 gold icons, drawn with horizontal runs of rectangles. */
+static void train_icon(const canvas *c, int cat, float x, float y, float size, rgb k) {
+    if (cat < 0 || cat >= ML_TRAIN_ICON_COUNT) return;
+    const float px = size / (float)ML_TRAIN_ICON_SIZE;
+    for (int r = 0; r < ML_TRAIN_ICON_SIZE; r++) {
+        const char *row = ML_TRAIN_ICON[cat][r];
+        int x0 = -1;
+        for (int i = 0; i <= ML_TRAIN_ICON_SIZE; i++) {
+            const int on = i < ML_TRAIN_ICON_SIZE && row[i] == '#';
+            if (on && x0 < 0) x0 = i;
+            else if (!on && x0 >= 0) {
+                c->ui->rect(c->x + (x + x0 * px) * c->u, c->y + (y + r * px) * c->u,
+                            (i - x0) * px * c->u + 0.35f, px * c->u + 0.35f, k.r, k.g, k.b, 1.0f);
+                x0 = -1;
+            }
+        }
+    }
 }
 
 /* As the menu's buttons: gold with black ink when chosen, else gold on black with a gold edge. */
@@ -567,33 +587,39 @@ static void train_draw(const canvas *c) {
     if (!M.rows) return;
     const md_player *p = player_at(M.sel);
     say(c, 282, 28, 7.0f, p->name, 178, GOLD);
+    train_icon(c, p->cat, 282, 37, 16, GOLD_TXT);
     snprintf(t, sizeof t, "%s: %s", L("Category", "Categoría"), train_cat_name(p->cat));
-    say(c, 282, 39, 5.8f, t, 178, CREAM);
+    say(c, 301, 41, 5.8f, t, 155, CREAM);
     snprintf(t, sizeof t, "%s: %u/99", L("Fatigue", "Fatiga"), (unsigned)p->fatigue);
-    say(c, 282, 49, 5.8f, t, 178, CREAM);
-    box(c, 282, 57, 178, 4, OFF);
-    box(c, 282, 57, 178 * (float)p->fatigue / 99.0f, 4, GOLD);
+    say(c, 282, 54, 5.6f, t, 178, CREAM);
+    box(c, 282, 63, 178, 4, OFF);
+    box(c, 282, 63, 178 * (float)p->fatigue / 99.0f, 4, GOLD);
 
     if (M.train_adjust) {
         for (int i = 0; i < PES6_ML_TRAIN_CATS; i++) {
             const int col = i & 1, row = i >> 1;
-            const float x = 278 + col * 94, y = 64 + row * 25;
-            button(c, x, y, 90, 22, train_cat_name(i), i == (int)p->cat);
+            const float x = 278 + col * 94, y = 70 + row * 23;
+            const int lit = i == (int)p->cat;
+            box(c, x, y, 90, 21, lit ? GOLD : OFF);
+            if (!lit) frame(c, x, y, 90, 21, GOLD_LO);
+            train_icon(c, i, x + 2, y + 2.5f, 16, lit ? BLACK : GOLD_TXT);
+            say(c, x + 21, y + 7.9f, 5.2f, train_cat_name(i), 67, lit ? BLACK : GOLD_TXT);
         }
-        button(c, 278, 216, 186, 18, L("Apply", "Aplicar"), !used);
+        button(c, 278, 212, 186, 18, L("Apply", "Aplicar"), !used);
     } else {
+        train_icon(c, p->cat, 282, 72, 28, GOLD_TXT);
         static const char *const DESC_ES[3] = {
-            "+2 a las 23 cualidades; +25 de fatiga",
-            "Elige categoría por jugador; +8 a su grupo",
-            "Recupera la fatiga, sin cambiar cualidades" };
+            "Auto: +2 a las 23; fatiga +25",
+            "Ajustar: +8 al grupo; fatiga +25",
+            "Descanso: recupera la fatiga" };
         static const char *const DESC_EN[3] = {
-            "+2 to all 23 abilities; +25 fatigue",
-            "Pick a category per player; +8 to its group",
-            "Recover fatigue, no ability change" };
+            "Auto: +2 to all 23; +25 fatigue",
+            "Adjust: +8 to the group; +25 fatigue",
+            "Full rest: recover fatigue" };
         const char *desc = (pes6_lang == PES6_LANG_ES ? DESC_ES : DESC_EN)[M.train_opt];
-        say(c, 282, 68, 5.8f, desc, 178, CREAM);
-        if (used) say(c, 282, 84, 5.8f, L("Already applied this week", "Ya aplicado esta semana"), 178, GOLD_TXT);
-        else say(c, 282, 84, 5.8f, L("X: choose   O: close", "X: elegir   O: cerrar"), 178, GREY);
+        say(c, 282, 108, 5.8f, desc, 178, CREAM);
+        if (used) say(c, 282, 124, 5.8f, L("Already applied this week", "Ya aplicado esta semana"), 178, GOLD_TXT);
+        else say(c, 282, 124, 5.8f, L("X: choose   O: close", "X: elegir   O: cerrar"), 178, GREY);
     }
 }
 
