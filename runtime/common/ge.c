@@ -3020,6 +3020,17 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         sh.fog = c.fog;
         sh.lit = (int)(S.cmd[C_LIGHTING] & 1) && !f.through && !c.clear;
         if (sh.lit) vshared_lights(&sh);
+        if (g_nface && c.textured && face_slot(S.vaddr) == 0) {          /* SOLO CI: cabeza del juego */
+            static int told;
+            if (told < 6) {
+                told++;
+                fprintf(stderr, "[cara-orig] vtype %06X col %d nrm %d lit %d matupdate %u texfunc %06X matamb %06X matdif %06X emis %06X amb %06X\n",
+                        S.cmd[C_VTYPE] & 0xFFFFFF, f.col, f.nrm, sh.lit, S.cmd[C_MATUPDATE] & 7,
+                        S.cmd[C_TEXFUNC] & 0xFFFFFF, S.cmd[C_MATAMBIENT] & 0xFFFFFF, S.cmd[C_MATDIFFUSE] & 0xFFFFFF,
+                        S.cmd[C_MATEMISSIVE] & 0xFFFFFF, S.cmd[C_AMBIENT] & 0xFFFFFF);
+            }
+            if (getenv("PES6_HEAD_UNLIT")) { sh.lit = 0; sh.ambient = 0xFFFFFFFFu; }
+        }
         if (c.fog) {
             for (int k = 0; k < 4; k++)
                 sh.fog_z[k] = S.view[2] * S.world[k * 3] + S.view[5] * S.world[k * 3 + 1] +
