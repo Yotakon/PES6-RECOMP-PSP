@@ -124,6 +124,7 @@ typedef struct {
     uint32_t profile;               /* P6M_PROFILE_* (AUTO = inferir) */
     uint32_t opt_flags;             /* P6M_OPT_* informativos (bloque META) */
     char source[128];               /* ruta o nombre original, informativo */
+    uint8_t neck_rgb[4];            /* caras: R,G,B de la piel en el aro del cuello; [3]=1 si hay (META) */
 } p6m_model;
 
 void p6m_model_init(p6m_model *m);
