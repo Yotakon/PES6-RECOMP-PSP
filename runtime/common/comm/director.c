@@ -317,6 +317,16 @@ static int g_intro_live;              /* la presentación del guion está en mar
 static int g_score_pending;           /* entró un gol: decir el marcador cuando se reanude el juego */
 
 /* ---- el partido ---- */
+/* El registro del gol (FUN_00314920 y FUN_00313F40), rellenado desde el anillo de toques, cuya disposición es la misma en las dos consolas. */
+typedef struct {
+    uint8_t kind;      /* +0x11: clase del golpeo o del remate */
+    uint8_t wood;      /* +0x12: 4 nada; 1 o 2 poste; 3 larguero */
+    uint8_t state;     /* +0x13: estado (+9) del toque del goleador */
+    uint8_t f1c, f1f;  /* +0x1C, +0x1F */
+    uint8_t assist;    /* +0x1D: clase del pase anterior (0x0B ninguna) */
+    uint8_t cross;     /* +0x2A: de qué lado vino el centro (4 no hubo) */
+} goal_rec_t;
+
 static struct {
     int in_match;
     uint8_t phase0, phase1, goal_flag;
@@ -347,7 +357,6 @@ static struct {
     float shot_dist;                  /* distancia a la línea de gol del último disparo */
     int goal_opp;                     /* goles del rival tras el último gol (y goal_n, los del que marcó) */
     float wood_z;                     /* posición lateral guardada en el toque de la madera (anillo +0x18) */
-    uint8_t goal_state;               /* estado del goleador en su último toque */
     int wood_repeat;                  /* dio en la madera otra vez hace poco */
     unsigned wood_last;
     int miss_over;                    /* el tiro que no entró pasó por encima */
@@ -369,7 +378,11 @@ static struct {
     unsigned shot_last_v;             /* vblank + 1 del último tiro y su equipo (para "y otra vez", bit 2 de la raíz 33) */
     int shot_last_team, shot_repeat;
     int corner_team;                  /* el que saca el último córner, o -1 */
-    int gx_header, gx_wood, gx_rebound, gx_long;   /* cómo fue el último gol (para la línea que lo comenta) */
+    goal_rec_t rec;                   /* cómo fue el último gol, como el registro del PS2 (goal_record) */
+    uint8_t last3[3];                 /* los tres últimos goleadores (registro +0x3C, +0x3E, +0x40) */
+    uint8_t own_run[2];               /* goles en propia seguidos de cada equipo (registro +0x0C) */
+    uint8_t goal_min[2], goal_min_prev[2];   /* minuto de los dos últimos goles de cada equipo (+0x38, +0x39) */
+    int goal_prev_team, goal_team;    /* registro +0x04 y +0x05 */
     unsigned pass_at;
     int pass_team;
     unsigned corner_at;
@@ -444,6 +457,82 @@ static const uint16_t k_score_bit[11][11] = {
     { 389, 391, 393, 395, 397, 399, 401, 403, 405, 407, 427 },
     { 408, 410, 412, 414, 416, 418, 420, 422, 424, 426, 428 },
 };
+
+/* z en el marco de ataque del jugador (FUN_0030EBB0: por el s16 de su registro +0x14). */
+static float attack_z(uint8_t player, float z) {
+    return z * (float)(int16_t)mem_r16(A_PLAYERS + (player == 0xFF ? 1u : player % 23u) * 0x240u + 0x14);
+}
+static float ring_f32(uint32_t a) { const uint32_t v = mem_r32(a); float f; memcpy(&f, &v, 4); return f; }
+
+static goal_rec_t goal_record(uint8_t scorer) {
+    goal_rec_t r = { 0, 4, 0, 0, 0, 0x0B, 4 };
+    int k;
+    for (k = 0; k < R2_RING_N; k++) {                    /* del toque más nuevo hacia atrás, hasta el del goleador */
+        const uint32_t e = R2_RING + (uint32_t)k * R2_ENTRY_SIZE;
+        if (mem_r8(e + R2E_PLAYER) == scorer) break;
+        const uint8_t post = mem_r8(e + 0x24);
+        if (mem_r8(e + R2E_PLAYER) == 0xFF && (post == 1 || post == 2)) {       /* dio en la madera */
+            const float z = ring_f32(e + 0x18);
+            r.wood = fabsf(z) < 889.0f ? 3 : attack_z(scorer, z) > 0.0f ? 1 : 2;
+        }
+    }
+    if (k == R2_RING_N) return r;
+    const uint32_t s = R2_RING + (uint32_t)k * R2_ENTRY_SIZE;
+    const uint32_t type = mem_r32(s + 4);
+    r.state = mem_r8(s + R2E_STATE);
+    if (type == 1) {                                     /* golpeo */
+        const uint8_t sb = mem_r8(s + 0x25);
+        if (sb == 0x10 || sb == 6) { r.kind = 9; r.f1f = 1; }
+        else if (sb == 0x0B || sb == 0x0D || sb == 0x0C) { r.kind = 10; r.f1f = 1; }
+        else { r.kind = 9; r.f1f = r.state == 0x0D || r.state == 0x0C; }
+        return r;
+    }
+    if (type != 3) return r;                             /* solo el remate mira de dónde vino el balón */
+    r.kind = mem_r8(s + 0x24);
+    r.f1c = mem_r8(s + 0x28) == 2;
+    r.f1f = !(r.kind == 0x0C || r.kind == 0x0B || r.kind == 3 || r.kind == 4);
+    for (; k < R2_RING_N; k++) {                         /* el toque anterior de otro jugador */
+        const uint32_t e = R2_RING + (uint32_t)k * R2_ENTRY_SIZE;
+        const uint8_t who = mem_r8(e + R2E_PLAYER);
+        if (who == scorer || who == 0xFF) continue;
+        const uint32_t t = mem_r32(e + 4);
+        const uint8_t sb = mem_r8(e + 0x25);
+        if (t == 1 && (sb == 6 || sb == 0x10)) r.assist = sb == 6 ? 2 : 3;
+        else if (t == 1 && (sb == 8 || sb == 7)) {       /* centro */
+            const float z = ring_f32(e + 0x18), az = attack_z(who, z);
+            r.assist = sb == 8 ? 7 : az > 6110.3f ? 4 : fabsf(az) < 6110.3f ? 6 : 5;
+            r.cross = fabsf(z) < 2088.0f ? 3 : ring_f32(s + 0x18) * z > 0.0f ? 1 : 2;
+        } else if ((t == 1 && (sb == 0x0B || sb == 0x0C || sb == 0x0D)) || (t == 3 && mem_r32(e + 0x24) == 10))
+            r.assist = 1;
+        break;
+    }
+    return r;
+}
+
+/* Se hace al gritar el gol (fase 1 = 0x0C), que es cuando el PS2 llena su registro. */
+static void goal_record_update(void) {
+    /* El goleador es el jugador de la escena del gol (PS2 FUN_00BF6270 = 0xCBD766; FUN_00310A50 cambia 0 y 0xFF por 3). */
+    uint8_t who = mem_r8(R3_A_SCENE_PLAYER);
+    if (who == 0 || who == 0xFF) who = 3;
+    W.scorer = who;
+    /* goles de este jugador en el partido (por equipo y ficha, que no cambian en el descanso) */
+    W.scorer_n = 0;
+    if (!W.scorer_own && who < 23) {
+        const int tm = g_chara_team(who), sl = g_chara_slot(who);
+        if (tm < 2 && sl < 32 && W.goals_by[tm][sl] < 255) W.scorer_n = ++W.goals_by[tm][sl];
+    }
+    const int t = W.scorer_team;
+    W.rec = goal_record(who);
+    if (g_log) plog("[comm] v%u registro del gol: jugador %u (n.º %d), clase %u, estado %u, madera %u, pase %u", g_vblank, who, W.scorer_n,
+                    W.rec.kind, W.rec.state, W.rec.wood, W.rec.assist);
+    W.last3[2] = W.last3[1]; W.last3[1] = W.last3[0]; W.last3[0] = who;
+    if (t != 0 && t != 1) return;
+    W.goal_prev_team = W.goal_team; W.goal_team = t;
+    if (W.scorer_own) W.own_run[t ^ 1]++; else W.own_run[t ^ 1] = 0;
+    r5_clock_t clk;
+    W.goal_min_prev[t] = W.goal_min[t];
+    W.goal_min[t] = r5_clock_read(&clk) ? (uint8_t)clk.minute : 0;
+}
 
 static void ctx_bits(int e, p2_ctx *c) {
     switch (e) {
@@ -539,9 +628,12 @@ static void ctx_bits(int e, p2_ctx *c) {
         p2_ctx_set(c, 45, W.goal_n > 1); p2_ctx_set(c, 46, W.goal_n == 2); p2_ctx_set(c, 47, W.goal_n == 3);
         p2_ctx_set(c, 48, W.goal_n == 4); p2_ctx_set(c, 49, W.goal_n == 5);
         p2_ctx_set(c, 4, mem_r8(A_GOAL_BIT4));      /* FUN_0030DA50: PS2 0x592370 */
-        p2_ctx_set(c, 9, W.goal_state == 0x0D);     /* el estado (+9) del último toque del goleador en el anillo */
-        p2_ctx_set(c, 10, W.goal_state == 0x0C);
-        p2_ctx_set(c, 11, W.goal_state == 0x10);    /* de cabeza */
+        p2_ctx_set(c, 9, W.rec.state == 0x0D);     /* el estado (+9) del último toque del goleador en el anillo */
+        p2_ctx_set(c, 10, W.rec.state == 0x0C);
+        p2_ctx_set(c, 11, W.rec.state == 0x10);    /* de cabeza */
+        break;
+    case EV_OWN_GOAL:                               /* FUN_00315390: bit 3 = segundo en propia seguido del equipo */
+        p2_ctx_set(c, 3, W.scorer_team >= 0 && W.scorer_team < 2 && W.own_run[W.scorer_team ^ 1] == 2);
         break;
     case EV_SHOT:                                   /* FUN_003376b0, evento 16: el bit 1 es "no fue de cabeza"; el 2, un tiro del mismo equipo hace menos de 5 s */
         p2_ctx_set(c, 0, voice_free(12000));       /* FUN_003376B0: bit 0 = FUN_00333030(12000) */
@@ -760,12 +852,56 @@ static void say_intro(void) {
  * 58 el empate, 67 y 69 ponerse por delante, 75 y 83 a 86 ampliar, 77 a 82 acortar). No se mide el minuto (bits 0 a 39 y 45, 46, 51, 54). */
 static int ps2_goal_on(void) { return g_script && p2_has_root(67); }
 
+/* Bits de la raíz 67 sobre cómo fue el gol (FUN_00317B10, 00318380, 003172E0, 00316360). Los de estadísticas de temporada y de torneo no
+ * tienen dato en el port y quedan apagados. */
+static void goal67_bits(p2_ctx *c) {
+    const goal_rec_t *r = &W.rec;
+    const int n = W.scorer_n, cross_in = r->assist >= 4 && r->assist <= 6, total = W.goal_n + W.goal_opp;
+    const int d = W.goal_n - W.goal_opp;
+    p2_ctx_set(c, 89, 1);                                /* la rama de cómo fue el gol */
+    p2_ctx_set(c, 91, n == 3 || n == 6); p2_ctx_set(c, 93, n == 6); p2_ctx_set(c, 94, n == 3);
+    p2_ctx_set(c, 98, r->f1c);
+    p2_ctx_set(c, 99, r->wood != 4); p2_ctx_set(c, 100, r->wood == 1); p2_ctx_set(c, 101, r->wood == 2); p2_ctx_set(c, 102, r->wood == 3);
+    p2_ctx_set(c, 103, r->kind == 10);
+    p2_ctx_set(c, 108, W.last3[1] == W.last3[0] && W.last3[2] != W.last3[1]);   /* dos seguidos del mismo jugador */
+    p2_ctx_set(c, 109, n == 2); p2_ctx_set(c, 110, n == 4); p2_ctx_set(c, 111, n == 5);
+    p2_ctx_set(c, 112, n == 2); p2_ctx_set(c, 113, n == 4 || n == 5);
+    p2_ctx_set(c, 120, r->kind == 5);
+    p2_ctx_set(c, 121, r->kind == 0x0C || r->kind == 0x0B || r->kind == 3 || r->kind == 4);
+    p2_ctx_set(c, 122, cross_in && crand() % 100 < 70);
+    p2_ctx_set(c, 123, r->cross == 1); p2_ctx_set(c, 124, r->cross == 2); p2_ctx_set(c, 125, r->cross == 3);
+    p2_ctx_set(c, 128, r->assist == 2 || r->assist == 3); p2_ctx_set(c, 129, r->assist == 1);
+    p2_ctx_set(c, 132, r->kind == 2);
+    p2_ctx_set(c, 137, r->kind == 6 || r->kind == 0x0D);
+    p2_ctx_set(c, 138, r->f1f);
+    p2_ctx_set(c, 146, r->wood == 4);
+    p2_ctx_set(c, 364, cross_in); p2_ctx_set(c, 365, r->assist == 2); p2_ctx_set(c, 366, r->assist == 1); p2_ctx_set(c, 367, r->kind == 2);
+    /* marcador, periodo y minuto */
+    r5_clock_t clk;
+    if (!r5_clock_read(&clk)) return;
+    const int t = W.scorer_team, m = clk.minute, p = clk.period;
+    if (t == 0 || t == 1)
+        p2_ctx_set(c, 87, W.goal_prev_team == t && W.goal_min[t] - W.goal_min_prev[t] < 5 && W.goal_min[t] >> 5 == W.goal_min_prev[t] >> 5);
+    p2_ctx_set(c, 115, p == 0); p2_ctx_set(c, 116, p == 1);
+    p2_ctx_set(c, 117, total == 1 && m > 65);
+    p2_ctx_set(c, 118, d == -1 && p == 1);
+    p2_ctx_set(c, 191, d == 0 && m >= 80);
+    p2_ctx_set(c, 194, p == 1 && total == 1);
+    p2_ctx_set(c, 197, d == 0);
+    p2_ctx_set(c, 199, d == 2 && W.goal_n == 2 && r->kind != 8);
+    p2_ctx_set(c, 202, d == -1);
+    p2_ctx_set(c, 243, total == 1);
+    p2_ctx_set(c, 247, d == 2 && W.goal_n == 2);
+    p2_ctx_set(c, 250, d == 0); p2_ctx_set(c, 251, total == 1);
+    p2_ctx_set(c, 254, d == 0 && r->kind == 8);
+}
+
 static int goal_aftermath(void) {
     p2_ctx c;
     p2_line out[8];
     p2_ctx_clear(&c, g_level, voice_speaking() != 0 || g_nseq > 0);
     if (W.scorer_team == 0 || W.scorer_team == 1) p2_ctx_team(&c, W.scorer_team, g_human_mode());   /* FUN_00319010: el equipo que marcó y el del humano */
-    p2_ctx_set(&c, 40, 1);                                         /* gol normal (no en propia ni penalti) */
+    p2_ctx_set(&c, 40, W.rec.kind != 8);                          /* FUN_00318380 */
     const int d = W.goal_n - W.goal_opp;                           /* diferencia tras el gol, del que marcó */
     switch (W.ctx_ev) {
     case SIT_FIRST: p2_ctx_set(&c, 56, 1); break;
@@ -786,16 +922,10 @@ static int goal_aftermath(void) {
     }
     r5_goal_bits(&c, W.scorer_team, W.goal_n + W.goal_opp, W.ctx_ev == SIT_EQUALIZER, W.ctx_ev == SIT_REDUCE1);   /* R5: el minuto */
     p2_ctx_set(&c, 89, 1);                                         /* la rama de cómo fue el gol */
-    if (W.scorer_n == 3) { p2_ctx_set(&c, 91, 1); p2_ctx_set(&c, 94, 1); }                 /* triplete */
-    if (W.scorer_n >= 2) p2_ctx_set(&c, 108, 1);                                           /* "marcó de nuevo" */
-    p2_ctx_set(&c, 109, W.scorer_n == 2); p2_ctx_set(&c, 110, W.scorer_n == 4); p2_ctx_set(&c, 111, W.scorer_n == 5);
-    if (W.gx_rebound) p2_ctx_set(&c, 98, 1);                                               /* de rechace */
-    if (W.gx_wood) p2_ctx_set(&c, 99, 1);                                                  /* tras dar en la madera */
-    if (W.gx_long) p2_ctx_set(&c, 104, 1);                                                 /* desde lejos */
-    if (W.gx_header) p2_ctx_set(&c, 121, 1);                                               /* de cabeza */
+    goal67_bits(&c);
     const int n = p2_play(67, &c, out, 8);
-    if (g_log) plog("[comm] v%u tras el gol (situación %s, goles %d-%d, cabeza %d, madera %d, rechace %d, lejos %d) -> %d líneas", g_vblank,
-                    W.ctx_ev >= 0 ? k_sit[W.ctx_ev] : "-", W.goal_n, W.goal_opp, W.gx_header, W.gx_wood, W.gx_rebound, W.gx_long, n);
+    if (g_log) plog("[comm] v%u tras el gol (situación %s, goles %d-%d, clase %u, madera %u, pase %u) -> %d líneas", g_vblank,
+                    W.ctx_ev >= 0 ? k_sit[W.ctx_ev] : "-", W.goal_n, W.goal_opp, W.rec.kind, W.rec.wood, W.rec.assist, n);
     if (n <= 0) return 0;
     g_events++;
     g_nseq = 0;
@@ -1057,36 +1187,25 @@ void director_frame(void) {
             const int own = g_own_goal();
             W.scorer_own = own != 0;
             classify_goal(W.scorer_team, own);
-            W.goal_state = 0;                           /* la tarea del gol busca el toque más nuevo del goleador (FUN_00314770) */
-            for (int k = 0; k < R2_RING_N; k++) {
-                const uint32_t e = R2_RING + (uint32_t)k * R2_ENTRY_SIZE;
-                if (W.scorer && mem_r8(e + R2E_PLAYER) == W.scorer) { W.goal_state = mem_r8(e + R2E_STATE); break; }
-            }
-            /* goles de este jugador en el partido (por equipo y ficha, que no cambian en el descanso) */
-            W.scorer_n = 0;
-            if (!own && W.scorer && W.scorer < 23) {
-                const int tm = g_chara_team(W.scorer), sl = g_chara_slot(W.scorer);
-                if (tm < 2 && sl < 32 && W.goals_by[tm][sl] < 255) W.scorer_n = ++W.goals_by[tm][sl];
-            }
             const int shout = own ? EV_OWN_GOAL : EV_GOAL;          /* el guion elige la variante del grito */
-            if (g_log) plog("[comm] v%u gol del equipo %d (jugador %d, n.º %d): grito %s, situación %s", g_vblank,
-                            W.scorer_team, W.scorer, W.scorer_n, k_event[shout], W.ctx_ev >= 0 ? k_sit[W.ctx_ev] : "-");
-            W.gx_header = !own && W.hit == 8 && g_vblank - W.hit_at < 180;
-            W.gx_wood = !own && W.wood_at && g_vblank - W.wood_at < 240;
-            W.gx_rebound = !own && W.save_at != 0;                        /* un portero tocó el balón justo antes */
-            W.gx_long = !own && W.shot_at && g_vblank - W.shot_at < 300 && W.shot_dist > 5000.0f;
+            if (g_log) plog("[comm] v%u gol del equipo %d: grito %s, situación %s", g_vblank,
+                            W.scorer_team, k_event[shout], W.ctx_ev >= 0 ? k_sit[W.ctx_ev] : "-");
             W.shout1 = shout + 1;
         }
         /* El PS2 no grita al entrar el balón: la tarea del gol (FUN_00319540, la crea FUN_00319870) espera a que el partido esté en la fase 1 = 0x0C. */
         if (W.shout1 && p1 == 14) W.shout1 = 0;                       /* se reanudó sin pasar por la escena del gol */
-        if (W.shout1 && p1 == PHASE1_GOAL_SCENE) {
-            event(W.shout1 - 1);
+        /* FUN_00319540 pide además la escena del gol montada (0 o 1): es cuando ya está puesto el jugador de la escena, el goleador. */
+        if (W.shout1 && p1 == PHASE1_GOAL_SCENE && mem_r8(R3_A_SCENE_ID) <= 1) {
+            goal_record_update();
+            /* FUN_00319540: en propia con 0x592370 puesto no se dice nada */
+            if (!(W.scorer_own && mem_r8(A_GOAL_BIT4))) event(W.shout1 - 1);
             W.shout1 = 0;
             W.goal_at = g_vblank; W.ctx_said = 0; g_score_pending = 1;
         }
         /* el PS2 no nombra al goleador (el evento 0 solo trae el id 0x02000000, que no es un nombre) */
         if (W.goal_at && ps2_goal_on() && !W.ctx_said && p1 == 12 && !voice_speaking() && g_vblank - W.goal_at > 30) {
-            if (W.ctx_ev >= 0) {                            /* la raíz 67 entera: situación, cómo fue el gol y los goles del jugador */
+            /* FUN_003193D0: la 67 (y la 68) solo tras un gol que no fue en propia y con 0x592370 a cero */
+            if (W.ctx_ev >= 0 && !W.scorer_own && !mem_r8(A_GOAL_BIT4)) {   /* la raíz 67 entera: situación, cómo fue el gol y los goles del jugador */
                 goal_aftermath();
                 const r4_host_t h4 = r4_host();             /* y, en la repetición, el comentario de Iñaki (raíz 68) */
                 r4_goal_comment(&h4, W.scorer_team, W.goal_n, W.goal_opp);

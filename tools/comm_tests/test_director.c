@@ -1,5 +1,6 @@
 /* Prueba del director con una RAM falsa: se recrea la secuencia de un partido en las direcciones
  * que lee el plugin y se comprueba qué clips pide a la voz. */
+#include "../../runtime/common/comm/roots_r3.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -146,9 +147,12 @@ static int play_goal(int team, int scorer, int g0, int g1, int when, int touch_b
     const int n0 = g_said_n;
     poke8(A_PHASE + 1, 1);
     step(1000);                                                    /* silencio */
-    if (touch_before == 0xD) { wood(); step(20); }
+    /* el remate del goleador en el anillo (clase 4 = de cabeza) y, si dio en la madera antes de entrar, su entrada (sin jugador) */
+    ring_touch(3, scorer, 13); poke8(R2_RING + 0x24, touch_before == 8 ? 4 : 0); poke8(R2_RING + 0x28, 0); step(5);
+    if (touch_before == 0xD) { ring_touch(0x0B, 0xFF, 13); poke8(R2_RING + 0x24, 1); step(20); }
     else if (touch_before) { poke16(BALL + BALL_TOUCH, (uint16_t)touch_before); step(20); }
     poke8(A_LAST_TOUCH, (uint8_t)scorer);
+    poke8(R3_A_SCENE_PLAYER, (uint8_t)scorer); poke8(R3_A_SCENE_ID, 0);
     poke8(A_GOAL_TEAM, (uint8_t)team);
     if (when < 0) { set_goals(g0, g1); step(-when); }
     poke8(A_GOAL_FLAG, 1);
@@ -397,6 +401,13 @@ static void test_ps2_script(void) {
         CHECK(!found);
     }
     poke8(A_HUMAN_MODE, 0);
+    /* en propia puerta no hay comentario posterior (FUN_003193D0 solo crea la 67 si el registro +6 es 0) */
+    poke8(A_OWN_GOAL, 1);
+    n0 = play_goal(1, 18, 0, 10, 0, 0);
+    poke8(A_OWN_GOAL, 0);
+    found = 0;
+    for (int i = n0; i < g_said_n; i++) found |= g_said_log[i].clip == 1131 || g_said_log[i].clip == 1132;
+    CHECK(!found);
     /* START en la repetición del gol la salta y corta la voz; START fuera de la repetición no corta nada */
     poke8(A_PHASE + 1, 1);
     step(1500);
