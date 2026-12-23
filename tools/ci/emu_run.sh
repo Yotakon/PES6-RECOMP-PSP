@@ -67,6 +67,11 @@ for k in $CAMS; do
   while [ $t -lt "$WAIT" ]; do
     sleep "$STEP"; t=$((t+STEP))
     adb exec-out screencap -p > "$o/t$(printf %04d $t).png" || true
+    # toques del cajon (solo esta rama temporal): abrir, flecha derecha, y cerrar
+    tap=""; case $t in 450) tap="640 622";; 495) tap="852 610";; 570) tap="640 560";; esac
+    if [ -n "$tap" ]; then
+      adb shell input tap $tap; sleep 3; adb exec-out screencap -p > "$o/tap$t.png" || true
+    fi
   done
   pid=$(adb shell pidof $PKG | tr -d '\r'); echo "pid=$pid" > "$o/hilos.txt"
   [ -n "$pid" ] && adb shell debuggerd -b "$pid" >> "$o/hilos.txt" 2>&1 || true
