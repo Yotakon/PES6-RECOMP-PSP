@@ -693,3 +693,22 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   resultado en `0xB8C040 + jugador*0x17 + cualidad` (el +2/paso del descanso y el +8/categoría).
   Falta fijar en el flujo de la PSP en qué pantalla/semana se entra en `0x2C` y si sustituye
   o acompaña al `0x29` del port (que hoy solo ejecuta `pes6_ml_dev_rest` al cerrar temporada).
+
+### Cómo maneja PS2 el estado `0x2C` (22/12/2026, Ghidra)
+
+- `FUN_0094c730` devuelve el byte de estado `iGpffff879c+1`; `FUN_00af8eb0` lo despacha con la
+  tabla de 57 punteros en `0xB86E30`. La entrada 44 (`0x2C`) llama a `FUN_00b6a0e0`.
+- `FUN_00b6a0e0`: si el buffer de pantalla `iGpffffbb78` es 0, pide `0x3960` B, lo limpia,
+  ejecuta `FUN_00af4440`, luego `FUN_00b69850` y abre la página `0x1D5F80(0x10323)` (la misma
+  que usa el estado `0x29`/`B69F10`). En llamadas posteriores sale sin repetir nada.
+- `FUN_00af4440` recorre los **32 puestos** (`0x20`) de la plantilla: obtiene el id por
+  `0x224bc0`, exige `0x94b400(id, equipo) == 0` (clase de condición 0), lo busca en los registros
+  de la plantilla (`0x228a80 + 0xA68C`, 37 registros de `0x32` B), lee la categoría del **nibble
+  alto** del byte de `0x224520(...)` y recorre la fila de 5 bytes en `0xB7D4E0(categoría)`
+  (índices 0..22 hasta `0xFF`). Por cada cualidad suma **+8** al acumulador `int16`
+  (`registro + 0xA690 + 2*stat`), marca ese resultado en `0xB8C040 + puesto*0x17 + stat`, y al
+  terminar llama a `0xAF54A0` para fijar la base del jugador.
+- El estado `0x29` (`B69F10`) es la otra rama: `AF46E0` suma **+2** a las 23 cualidades
+  desarrollables, también con condición 0. El estado `0x2C` es, por tanto, la pantalla/results
+  de entrenamiento **con categoría por jugador**; falta localizar qué opción de menú escribe el
+  estado `0x2C` (no se encuentra un `li a0,0x2C` cerca de `94c750`; llega por variable/tabla).
