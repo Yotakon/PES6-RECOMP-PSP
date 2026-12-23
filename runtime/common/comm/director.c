@@ -342,7 +342,7 @@ static struct {
     unsigned score_due;               /* el marcador del gol se dice cuando se reanuda el juego, tras el silbato */
     float shot_dist;                  /* distancia a la línea de gol del último disparo */
     int goal_opp;                     /* goles del rival tras el último gol (y goal_n, los del que marcó) */
-    float wood_z;                     /* el balón en el momento de dar en la madera (lateral) */
+    float wood_z;                     /* posición lateral guardada en el toque de la madera (anillo +0x18) */
     int wood_repeat;                  /* dio en la madera otra vez hace poco */
     unsigned wood_last;
     int miss_over;                    /* el tiro que no entró pasó por encima */
@@ -1206,10 +1206,11 @@ void director_frame(void) {
             W.shot_hold = g_vblank + SHOT_HOLD;
             W.shot_at = g_vblank; W.save_at = 0; W.shooter = (uint8_t)shooter;
         }
-        if (r1_take_wood()) {                                   /* FUN_00337480: tipo 0xB tras el tiro */
+        float wz = 0.0f;
+        if (r1_take_wood(&wz)) {                                   /* FUN_00337480: tipo 0xB tras el tiro */
             W.wood_repeat = W.wood_last && g_vblank - W.wood_last < 60u * 8u;
             W.wood_last = W.wood_at = g_vblank;
-            W.wood_z = ball ? ball->z : 0.0f;
+            W.wood_z = wz;
             W.last_shot = 0;
             event(EV_WOODWORK);
         }

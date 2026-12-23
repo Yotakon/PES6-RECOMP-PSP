@@ -127,10 +127,12 @@ static void add_player(int rec, int team, int slot, int dbid) {
 }
 
 static void ring_touch(int type, int player, int state);
+static float g_wood_z;
 /* Un tiro a la madera: toque de tiro (tipo 3, sin jugador para que no lo nombre) y el siguiente de tipo 0xB con +0x24 = 1 (FUN_00337480). */
 static void wood(void) {
+    const float z = g_wood_z;
     ring_touch(3, 0, 13); step(1);
-    ring_touch(0x0B, 5, 13); poke8(R2_RING + 0x24, 1);
+    ring_touch(0x0B, 5, 13); poke8(R2_RING + 0x24, 1); pokef(R2_RING + 0x18, z);
 }
 
 /* Un pase a un compañero: el golpeo (tipo 1) y el control del que recibe (FUN_0032C5C0, raíz 9). */
@@ -351,13 +353,13 @@ static void test_ps2_script(void) {
     poke8(A_PHASE + 1, 1);
     step(1500);
     n = g_said_n;
-    pokef(BALL + BALL_POS + 8, 1000.0f);
+    g_wood_z = 1000.0f;
     wood();
     step(5);
     step(900);
     CHECK_EQ(g_said_n, n + 1); CHECK_EQ(clip_at(n), 4343);
     n = g_said_n;
-    pokef(BALL + BALL_POS + 8, 100.0f);
+    g_wood_z = 100.0f;
     wood();
     step(5);
     step(900);
@@ -715,14 +717,14 @@ static void test_a3_audit(void) {
     /* madera: dos golpes en menos de 8 s son "otra vez a la madera" (bit 5); a los 9 s ya no */
     a3_start();
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    wood(); step(5);
+    g_wood_z = 1000.0f; wood(); step(5);
     a3_idle(60 * 9);
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    wood(); step(5);
+    g_wood_z = 1000.0f; wood(); step(5);
     a3_idle(60 * 3);
     CHECK_EQ(g_said_n, 1);                                   /* el segundo golpe calló: con el bit 5 encendido habría dicho el 4339 */
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    wood(); step(5);
+    g_wood_z = 1000.0f; wood(); step(5);
     a3_idle(200);
     /* el segundo golpe (a los 9 s, sin el bit 5) pide otra vez el 4343 y el PS2 no lo repite (FUN_003324B0, 0.29); el tercero (a los 3 s) dice "otra vez a la madera" */
     CHECK_EQ(g_said_n, 2);
@@ -820,7 +822,7 @@ static void test_voice_ps2(void) {
     CHECK_EQ(g_said_n, 1); CHECK_EQ(clip_at(0), 12736);
     int fades = g_fades;
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    wood(); step(5);
+    g_wood_z = 1000.0f; wood(); step(5);
     a3_idle(30);
     CHECK_EQ(g_fades, fades);                                /* el PS2 (orden 0xE) no corta la frase que suena */
     CHECK_EQ(g_said_n, 1);
@@ -833,7 +835,7 @@ static void test_voice_ps2(void) {
     a3_idle(150);                                            /* al nombre (3 s) le quedan menos de 60 vblanks */
     fades = g_fades;
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    wood(); step(5);
+    g_wood_z = 1000.0f; wood(); step(5);
     CHECK_EQ(g_fades, fades);
     a3_idle(120);
     CHECK_EQ(g_said_n, 2); CHECK_EQ(clip_at(1), 4343);
@@ -845,7 +847,7 @@ static void test_voice_ps2(void) {
     step(20);
     fades = g_fades;
     ball_at(13400.0f, -300.0f, 1000.0f, 13400.0f, 1000.0f);
-    wood(); step(5);
+    g_wood_z = 1000.0f; wood(); step(5);
     CHECK_EQ(g_fades, fades);
     poke8(A_SO_FLAG, 0);
     /* gol con el nombre recién empezado: se corta y el grito sale ya */

@@ -51,7 +51,7 @@ typedef struct {
 int r1_take_interception(void);                /* jugador que cortó (raíz 17), 0 si no hay */
 int r1_take_tackle(int *bits, int max);        /* raíz 19: bits, o -1 si no hay */
 int r1_take_shot(void);                        /* tirador (raíz 33); -1: otro toque nuevo; 0: ninguno */
-int r1_take_wood(void);                        /* 1: el tiro dio en la madera (raíz 34 -> FUN_003373B0) */
+int r1_take_wood(float *z);                    /* 1: el tiro dio en la madera (FUN_00337480); z lateral del toque */
 int r1_take_reception(void);                   /* quien recibe un pase de un compañero (raíz 9) */
 void r1_reset(void);                           /* partido nuevo */
 void r1_set_mask(unsigned mask);

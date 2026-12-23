@@ -81,6 +81,7 @@ static struct {
     int w_on, w_wait, w_who, w_long; unsigned w_at; float w_x, w_z;   /* raíz 19: FUN_00329710 -> FUN_00329560 */
     int ev_icpt, ev_tackle, tk_class, tk_long;
     int ev_name, ev_shot, ev_wood, after_shot;
+    float wood_z;
     int run, last_from;                   /* FUN_0032E2B0: pases seguidos (+0x38 del registro) y quién golpeó el último */
 } S;
 
@@ -319,12 +320,12 @@ static void icpt_record(unsigned now, int t, int p) {
 /* Tiro (FUN_00337FF0 con FUN_00337DA0: toque nuevo de tipo 3; los casos 6 y 10 necesitan la trayectoria calculada y no se portan) y
  * madera (FUN_00337480: el toque siguiente al tiro es de tipo 0xB con +0x24 = 1 o 2). */
 static void shot_record(int t, int p) {
-    if (S.after_shot && t == 0x0B && (ring_target(0) == 1 || ring_target(0) == 2)) S.ev_wood = 1;
+    if (S.after_shot && t == 0x0B && (ring_target(0) == 1 || ring_target(0) == 2)) { S.ev_wood = 1; const uint32_t u = mem_r32(rent(0) + 0x18u); memcpy(&S.wood_z, &u, 4); }   /* FUN_00336E10: +0x88 del registro */
     S.after_shot = t == 3;
     S.ev_shot = t == 3 && p >= 1 && p <= 22 ? p : -1;
 }
 int r1_take_shot(void) { const int p = S.ev_shot; S.ev_shot = 0; return p; }
-int r1_take_wood(void) { const int w = S.ev_wood; S.ev_wood = 0; return w; }
+int r1_take_wood(float *z) { const int w = S.ev_wood; S.ev_wood = 0; if (w) *z = S.wood_z; return w; }
 int r1_take_reception(void) { const int p = S.ev_name; S.ev_name = 0; return p; }
 /* FUN_00AA3540 = FUN_08EBDD40 (PSP): distancia² al rival marcado como más cercano (0x08A2F64F, o el segundo si aquel está en estado 0x10). */
 static float nearest_rival_d2(int p) {
