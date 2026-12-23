@@ -98,6 +98,23 @@ static const uint8_t SLOW_DECLINE[PES6_ML_STATS] = {
     1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1,
 };
 
+/* PS2 0xB7D4E0 groups translated to the PES6 database order used by attr[]/base[].
+ * The bytes there are the 23 internal indices; AF52B0 maps them to DB offsets +2..+0x1B. */
+static const uint32_t TRAIN_MASK[PES6_ML_TRAIN_CATS] = {
+    0u,                                             /* 0 Descanso */
+    (1u << 0) | (1u << 14) | (1u << 15) | (1u << 16), /* 1 Disparo */
+    (1u << 8) | (1u << 9),                          /* 2 Regate */
+    (1u << 10) | (1u << 11) | (1u << 12) | (1u << 13), /* 3 Pase */
+    (1u << 1),                                      /* 4 Defensa */
+    (1u << 17) | (1u << 18),                        /* 5 Tiro libre */
+    (1u << 19) | (1u << 20),                        /* 6 Cabezazo */
+    (1u << 2),                                      /* 7 Estabilidad */
+    (1u << 4) | (1u << 5),                          /* 8 Velocidad */
+    (1u << 3) | (1u << 6),                          /* 9 Resistencia */
+    (1u << 25) | (1u << 6),                         /* 10 Portero */
+    (1u << 21),                                     /* 11 Trabajo en equipo */
+};
+
 int pes6_ml_dev_curve_at(int curve, int age, int stat) {
     int i = age - PES6_ML_CURVE_AGE;
     if (i < 0 || !pes6_ml_dev_develops(stat)) return 0;
@@ -362,11 +379,60 @@ void pes6_ml_dev_reborn(pes6_ml_dev *r, int keeper) {
 }
 
 void pes6_ml_dev_rest(pes6_ml_dev *r, int keeper) {
+    (void)keeper;   /* PS2 AF46E0 adds to all 23 record entries, Goalkeeping included */
     if (!r) return;
     for (int i = 0; i < PES6_ML_STATS; i++) {
-        if (!pes6_ml_dev_develops(i) || (i == PES6_ML_KEEPING && !keeper)) continue;
+        if (!pes6_ml_dev_develops(i)) continue;
         r->acc[i] = (int16_t)clamp_acc((int)r->acc[i] + 2);
     }
+}
+
+uint32_t pes6_ml_dev_train_mask(int category) {
+    return category >= 0 && category < PES6_ML_TRAIN_CATS ? TRAIN_MASK[category] : 0u;
+}
+
+void pes6_ml_dev_fatigue_add(pes6_ml_dev *r, int amount) {
+    if (!r || amount <= 0) return;
+    int v = (int)r->fatigue + amount;
+    r->fatigue = (uint8_t)(v > PES6_ML_FATIGUE_MAX ? PES6_ML_FATIGUE_MAX : v);
+}
+
+void pes6_ml_dev_fatigue_rest(pes6_ml_dev *r) {
+    if (!r) return;
+    /* PS2 0x94CFE0 default path: recover 0x63 (99) points, floor 0. */
+    const int v = (int)r->fatigue - 99;
+    r->fatigue = (uint8_t)(v < 0 ? 0 : v);
+}
+
+void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active) {
+    (void)keeper;   /* PS2 AF4440 has no keeper filter either */
+    if (!r || !active) return;
+    const uint32_t mask = pes6_ml_dev_train_mask(r->cat);
+    for (int i = 0; i < PES6_ML_STATS; i++) {
+        if (!pes6_ml_dev_develops(i) || !(mask & (1u << i))) continue;
+        r->acc[i] = (int16_t)clamp_acc((int)r->acc[i] + 8);
+    }
+}
+
+void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active) {
+    if (!r) return;
+    if (!active) { pes6_ml_dev_fatigue_rest(r); return; }
+    pes6_ml_dev_rest(r, keeper);
+    pes6_ml_dev_fatigue_add(r, PES6_ML_FATIGUE_STEP);
+}
+
+void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active) {
+    if (!r) return;
+    if (!active || r->cat == PES6_ML_TRAIN_REST || r->cat >= PES6_ML_TRAIN_CATS) {
+        pes6_ml_dev_fatigue_rest(r);
+        return;
+    }
+    pes6_ml_dev_train_adjust(r, keeper, 1);
+    pes6_ml_dev_fatigue_add(r, PES6_ML_FATIGUE_STEP);
+}
+
+void pes6_ml_dev_train_full_rest(pes6_ml_dev *r) {
+    pes6_ml_dev_fatigue_rest(r);
 }
 
 void pes6_ml_dev_reset(void) { dev_reset_state(); }
@@ -498,7 +564,7 @@ static uint32_t fnv32(const uint8_t *p, size_t n) {
 static uint8_t *payload_build(size_t *out_len) {
     wbuf b = { 0 };
     b.ok = 1;
-    wb_bytes(&b, "MLP1", 4);
+    wb_bytes(&b, "MLP2", 4);
     wb_u32(&b, (uint32_t)g_week);
     wb_u32(&b, (uint32_t)D.n);
     for (int i = 0; i < D.n; i++) {
@@ -508,6 +574,8 @@ static uint8_t *payload_build(size_t *out_len) {
         wb_bytes(&b, r->base, PES6_ML_STATS);
         for (int k = 0; k < PES6_ML_STATS; k++) wb_u16(&b, (uint16_t)r->acc[k]);
         wb_bytes(&b, r->join, PES6_ML_STATS);
+        wb_u8(&b, r->cat);
+        wb_u8(&b, r->fatigue);
     }
     uint32_t nh = 0;
     for (unsigned id = 0; id < HIST_IDS; id++) if (g_hist_n[id]) nh++;
@@ -541,15 +609,33 @@ static int payload_apply(const uint8_t *data, size_t len) {
     rbuf b = { data, len, 0, 1 };
     char magic[4];
     rb_bytes(&b, magic, 4);
-    if (!b.ok || memcmp(magic, "MLP1", 4)) return -1;
+    if (!b.ok || (memcmp(magic, "MLP1", 4) && memcmp(magic, "MLP2", 4))) return -1;
+    const int v2 = magic[3] == '2';
     dev_reset_state();
     g_week = (int)rb_u32(&b);
     const uint32_t nd = rb_u32(&b);
     if (!b.ok || nd > 200000) goto fail;
     for (uint32_t i = 0; i < nd; i++) {
-        uint8_t rec[MLD_REC_SIZE];
-        rb_bytes(&b, rec, sizeof rec);
-        if (!b.ok || dev_add_record(rec) != 0) goto fail;
+        const uint32_t id = rb_u32(&b);
+        const uint8_t age = (uint8_t)rb_u8(&b), curve = (uint8_t)rb_u8(&b);
+        const uint8_t joined = (uint8_t)rb_u8(&b);
+        (void)rb_u8(&b);
+        uint8_t base[PES6_ML_STATS], join[PES6_ML_STATS];
+        int16_t acc[PES6_ML_STATS];
+        rb_bytes(&b, base, sizeof base);
+        for (int k = 0; k < PES6_ML_STATS; k++)
+            acc[k] = (int16_t)clamp_acc((int16_t)rb_u16(&b));
+        rb_bytes(&b, join, sizeof join);
+        uint8_t cat = 0, fatigue = 0;
+        if (v2) { cat = (uint8_t)rb_u8(&b); fatigue = (uint8_t)rb_u8(&b); }
+        if (!b.ok) goto fail;
+        pes6_ml_dev *r = pes6_ml_dev_add(id, age, curve, base);
+        if (!r) goto fail;
+        r->joined = joined != 0;
+        memcpy(r->join, join, sizeof r->join);
+        for (int k = 0; k < PES6_ML_STATS; k++) r->acc[k] = acc[k];
+        r->cat = cat < PES6_ML_TRAIN_CATS ? cat : 0;
+        r->fatigue = fatigue > PES6_ML_FATIGUE_MAX ? PES6_ML_FATIGUE_MAX : fatigue;
     }
     const uint32_t nh = rb_u32(&b);
     if (!b.ok || nh > HIST_IDS) goto fail;

@@ -177,7 +177,7 @@ En el menú principal de la Liga Máster: **SELECT** abre los resultados del úl
   ahí es uno más de la máquina. La columna «al incorporarse» es la que enseña `0xB51460`.
 - No portado: en `0xAF6B00`, un jugador en declive con la marca `+7` a cero empieza con 40
   centésimas; no se sabe qué es la marca.
-- Sin modelar: lesiones y fatiga del entrenamiento (regla PS2 localizada el 23/12/2026, ver el final de este documento; el campo equivalente de la PSP sigue sin localizar). Los de la máquina suben jueguen o no.
+- En `ml_dev.c` está la fatiga del entrenamiento (Fase 1); falta conectarla al flujo/UI y al campo equivalente de la PSP, y las lesiones siguen sin modelar (regla PS2 al final). Los de la máquina suben jueguen o no.
 
 ## Guardado dentro de la partida de Liga Máster y menú de guardado (16/12/2026)
 
@@ -652,8 +652,8 @@ estadísticas del partido. El orden de las 12 descripciones y las etiquetas enca
   jugador (`0x224520`), y llama a `0xAF54A0` para fijar la base. La tabla se lista abajo.
 - `0xAF46E0` (llamado desde `0xB69F10`) es el otro reparto, de descanso/pretemporada: suma
   **+2 centésimas a las 23 cualidades desarrollables** de la plantilla con condición 0.
-- El port (`ml_dev.c`/`ml_dev_game.c`) **todavía no conecta** ni la tabla de grupos de `0xAF4440`
-  ni el selector de las 12 categorías; solo tiene `pes6_ml_dev_rest` (+2 a todas).
+- El port ya tiene en `ml_dev.c` la tabla de grupos y las funciones de entrenamiento (Fase 1,
+  23/12/2026); falta conectar el flujo/selector y la UI.
 - Previa de trabajo con las 12 categorías reales e iconos propios de línea dorada (no versionada):
   `build/previews/entrenamiento_real.png`; generador `build/previews/make_preview.py`.
 
@@ -781,7 +781,15 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   `+0x38E0 == 2`, registro de condición válido (`< 0x400`) y categoría distinta de **Descanso**;
   con `random(100) < fatiga - 0x3C` puede escribir una lesión en la ficha de condición
   (`0x9310D0`/`0x930D90`, campos `0x18/0x03/0x04` y duración).
-- En el port **no está modelado** todavía: `pes6_ml_dev` no guarda fatiga ni lesiones, `MLD7`
-  no tiene ese campo, y `offseason_training` solo ejecuta `pes6_ml_dev_rest` (+2); falta además
-  llevar la fatiga al campo/condición equivalente de la PSP (sin localizar) y decidir el flujo
-  de las tres opciones de pretemporada.
+- **Fase 1 (23/12/2026) implementada en `ml_dev.c`:** `pes6_ml_dev` guarda `cat` (0..11) y
+  `fatigue` (0..99) y los persiste en el footer `MLD7` (payload `MLP2`, sigue leyendo `MLP1`);
+  `pes6_ml_dev_train_mask()` porta la tabla `0xB7D4E0` en orden de `attr[]`; `train_adjust` suma
+  `+8` al grupo de `cat`; `train_auto` suma `+2` a las 23 cualidades (incluida Portero: `AF46E0`
+  no filtra portero) y `+25` de fatiga; `train_adjust_menu` suma `+8` y `+25` salvo **Descanso**,
+  que descansa; `train_full_rest` descansa. `fatigue_rest` aplica el camino por defecto de
+  `0x94CFE0` (recupera 99, suelo 0). Pruebas en `tools/ml_dev_test.c` (incluido ida/vuelta MLD7).
+  Corrige la nota anterior: `0x94CFE0` puede dar 99/80/70 o aleatorio según el modo/equipo; la
+  variante por defecto está portada y las demás quedan para el flujo de PSP.
+- **Pendiente (Fase 2+):** conectar el flujo de pretemporada (`offseason_training` hoy ejecuta
+  `pes6_ml_dev_rest` automático), selector de 12 categorías y UI de la pestaña Entrenamiento,
+  iconos propios mejorados, lesiones y el campo de fatiga en la PSP (sin localizar).

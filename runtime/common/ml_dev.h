@@ -24,7 +24,11 @@
 #define PES6_ML_AGE_MAX 46
 #define PES6_ML_CURVE_AGE 17    /* the age of a curve's first entry */
 #define PES6_ML_LIMIT 9900      /* hundredths: 99.00 */
-#define PES6_ML_KEEPING 25      /* the goalkeeping ability: only a keeper develops it */
+#define PES6_ML_KEEPING 25      /* goalkeeping ability (training adds it to all, as PS2 does) */
+#define PES6_ML_TRAIN_CATS 12   /* PS2 0xB7D4E0: 12 training categories (0 = Descanso) */
+#define PES6_ML_TRAIN_REST 0
+#define PES6_ML_FATIGUE_MAX 99  /* PS2 card byte +2, 0..99 */
+#define PES6_ML_FATIGUE_STEP 25 /* PS2 B68E70/B69030: +0x19 per training session */
 
 typedef struct {
     uint32_t id;                /* player's database id (pes6_db_player index) */
@@ -34,6 +38,8 @@ typedef struct {
     int16_t  acc[PES6_ML_STATS];    /* the user's squad: hundredths earned per ability */
     uint8_t  joined;                /* 1 while he is in the user's squad */
     uint8_t  join[PES6_ML_STATS];   /* his abilities the day he joined it */
+    uint8_t  cat;                   /* training category 0..11 (PS2 card byte 0 high nibble) */
+    uint8_t  fatigue;               /* training fatigue 0..99 (PS2 card byte +2) */
 } pes6_ml_dev;
 
 /* The players developed by the last match, for the post-match screen and the Results tab. */
@@ -94,8 +100,30 @@ void pes6_ml_dev_week(pes6_ml_dev *r, int keeper, int week);
 int  pes6_ml_dev_reborn_stat(const pes6_ml_dev *r, int stat, int keeper);
 void pes6_ml_dev_reborn(pes6_ml_dev *r, int keeper);
 
-/* Off-season rest/training (PS2 0xAF46E0): +2 hundredths in each developing ability. */
+/* Off-season rest/training (PS2 0xAF46E0): +2 hundredths in each of the 23 developing
+ * abilities (all except agility/aggression/mentality, as the PS2 loop does). */
 void pes6_ml_dev_rest(pes6_ml_dev *r, int keeper);
+
+/* Training categories (PS2 0xB7D4E0): bit s (0..25, PES6_ML_STATS order) is set when the
+ * category trains ability s. Category 0 (Descanso) has no abilities. */
+uint32_t pes6_ml_dev_train_mask(int category);
+
+/* PS2 0xAF4440: +8 hundredths in each ability of the player's category (r->cat), if active
+ * and category != Descanso. Caller checks the condition class/eligibility. */
+void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active);
+
+/* PS2 B69EC0/B68E70 (0x29 Auto Training) and B6A090/B69030 (0x2C Adjust Training, after
+ * the category is written): active players add +8 (adjust, via r->cat) or +2 (auto) and
+ * accumulate +25 fatigue; inactive players or Rest take the rest recovery (0x94CFE0). */
+void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active);
+void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active);
+
+/* PS2 0x2B Full Rest (B69CF0/B68D70): rest recovery for every player. */
+void pes6_ml_dev_train_full_rest(pes6_ml_dev *r);
+
+/* Fatigue helpers (100-scale): add capped at 99, or rest recovery (0x94CFE0 default). */
+void pes6_ml_dev_fatigue_add(pes6_ml_dev *r, int amount);
+void pes6_ml_dev_fatigue_rest(pes6_ml_dev *r);
 
 /* PS2 0x94B400 / 0x277360: condition class 0 (no effective form) is form <= 2.
  * PSP packs form in bits 1-3 of condition record byte 0 (0..7). */

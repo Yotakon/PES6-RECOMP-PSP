@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 /* Host test for the Master League development rules (no PSP/game needed).
  * Usage: tools/ml_dev_test [--help]
  * Compile: gcc -std=c11 -I runtime/common tools/ml_dev_test.c runtime/common/ml_dev.c -lz -o ml_dev_test
@@ -6,6 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <fcntl.h>
 
 static int failures;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); failures++; } } while (0)
@@ -38,14 +42,96 @@ int main(int argc, char **argv) {
     r->acc[0] = 500; r->joined = 1; pes6_ml_dev_reborn(r, 1);
     CHECK(r->age == 17 && r->acc[0] == 0 && r->base[0] != 85);
 
-    /* Rest/training (AF46E0): +2 hundredths per developing ability; keeper only for keepers. */
+    /* Rest/training (AF46E0): +2 hundredths to all 23 developing abilities, Goalkeeping
+     * included (the PS2 loop walks all 23 record entries with no keeper filter). */
     pes6_ml_dev *q = pes6_ml_dev_add(2, 20, 0, NULL);
     CHECK(q != NULL);
     memset(q->acc, 0, sizeof q->acc);
     pes6_ml_dev_rest(q, 0);
-    CHECK(q->acc[0] == 2 && q->acc[PES6_ML_KEEPING] == 0);
+    CHECK(q->acc[0] == 2 && q->acc[PES6_ML_KEEPING] == 2 && q->acc[7] == 0 &&
+          q->acc[23] == 0 && q->acc[24] == 0);
     pes6_ml_dev_rest(q, 1);
-    CHECK(q->acc[0] == 4 && q->acc[PES6_ML_KEEPING] == 2);
+    CHECK(q->acc[0] == 4 && q->acc[PES6_ML_KEEPING] == 4);
+
+    /* Training categories (PS2 0xB7D4E0): the 11 non-rest groups, in PES6 attr order. */
+    CHECK(pes6_ml_dev_train_mask(0) == 0u);
+    CHECK(pes6_ml_dev_train_mask(1) == ((1u << 0) | (1u << 14) | (1u << 15) | (1u << 16)));
+    CHECK(pes6_ml_dev_train_mask(2) == ((1u << 8) | (1u << 9)));
+    CHECK(pes6_ml_dev_train_mask(3) == ((1u << 10) | (1u << 11) | (1u << 12) | (1u << 13)));
+    CHECK(pes6_ml_dev_train_mask(4) == (1u << 1));
+    CHECK(pes6_ml_dev_train_mask(5) == ((1u << 17) | (1u << 18)));
+    CHECK(pes6_ml_dev_train_mask(6) == ((1u << 19) | (1u << 20)));
+    CHECK(pes6_ml_dev_train_mask(7) == (1u << 2));
+    CHECK(pes6_ml_dev_train_mask(8) == ((1u << 4) | (1u << 5)));
+    CHECK(pes6_ml_dev_train_mask(9) == ((1u << 3) | (1u << 6)));
+    CHECK(pes6_ml_dev_train_mask(10) == ((1u << 25) | (1u << 6)));
+    CHECK(pes6_ml_dev_train_mask(11) == (1u << 21));
+    CHECK(pes6_ml_dev_train_mask(12) == 0u && pes6_ml_dev_train_mask(-1) == 0u);
+
+    /* Adjust Training (AF4440): +8 to the chosen category group, +25 fatigue (capped 99). */
+    pes6_ml_dev *t = pes6_ml_dev_add(3, 20, 0, NULL);
+    CHECK(t != NULL);
+    memset(t->acc, 0, sizeof t->acc);
+    t->fatigue = 90;
+    t->cat = 2;                         /* Regate: 8, 9 */
+    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    CHECK(t->acc[8] == 8 && t->acc[9] == 8 && t->acc[0] == 0);
+    CHECK(t->fatigue == PES6_ML_FATIGUE_MAX);
+    memset(t->acc, 0, sizeof t->acc); t->fatigue = 10;
+    t->cat = 10;                        /* Portero: 25 and 6, also for a field player */
+    pes6_ml_dev_train_adjust_menu(t, 0, 1);
+    CHECK(t->acc[25] == 8 && t->acc[6] == 8 && t->acc[0] == 0);
+    CHECK(t->fatigue == 35);
+    memset(t->acc, 0, sizeof t->acc); t->fatigue = 35;
+    t->cat = 0;                         /* Descanso: no stats, fatigue rest */
+    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    CHECK(t->acc[0] == 0 && t->fatigue == 0);
+    /* Inactive player on Adjust screen takes rest, no growth. */
+    t->cat = 4; t->fatigue = 60;
+    pes6_ml_dev_train_adjust_menu(t, 1, 0);
+    CHECK(t->acc[1] == 0 && t->fatigue == 0);
+
+    /* Auto Training (AF46E0): +2 to all 23 developing abilities and +25 fatigue. */
+    memset(t->acc, 0, sizeof t->acc); t->fatigue = 50;
+    pes6_ml_dev_train_auto(t, 0, 1);
+    for (int i = 0; i < PES6_ML_STATS; i++)
+        CHECK(t->acc[i] == (pes6_ml_dev_develops(i) ? 2 : 0));
+    CHECK(t->fatigue == 75);
+    /* Inactive Auto Training goes to rest; Full Rest (0x2B) rests everyone. */
+    t->fatigue = 40;
+    pes6_ml_dev_train_auto(t, 1, 0);
+    CHECK(t->fatigue == 0);
+    t->fatigue = 88;
+    pes6_ml_dev_train_full_rest(t);
+    CHECK(t->fatigue == 0);
+
+    /* MLD7 round trip: category and fatigue travel in the DATA.BIN footer. */
+    const char *td = getenv("TMPDIR");
+    if (!td || !*td) td = "/tmp";
+    char dir[512];
+    snprintf(dir, sizeof dir, "%s/mldtestXXXXXX", td);
+    CHECK(mkdtemp(dir) != NULL);
+    CHECK(pes6_ml_dev_load(dir) == 0);
+    pes6_ml_dev *p = pes6_ml_dev_add(123, 24, 3, NULL);
+    CHECK(p != NULL);
+    p->cat = 5; p->fatigue = 42; p->joined = 1; p->acc[17] = 77;
+    pes6_ml_dev_set_week(7);
+    char path[600];
+    snprintf(path, sizeof path, "%s/DATA.BIN", dir);
+    int fd = open(path, O_CREAT | O_RDWR, 0600);
+    CHECK(fd >= 0);
+    if (fd >= 0) {
+        CHECK(ftruncate(fd, 0xC3C00) == 0);
+        close(fd);
+    }
+    pes6_ml_dev_on_savedata(1, path, 0);
+    pes6_ml_dev_reset();
+    pes6_ml_dev_on_savedata(0, path, 0);
+    const pes6_ml_dev *back = pes6_ml_dev_find(123);
+    CHECK(back != NULL && back->cat == 5 && back->fatigue == 42 && back->acc[17] == 77);
+    CHECK(pes6_ml_dev_last_week() == 7);
+    unlink(path);
+    rmdir(dir);
 
     /* AF46E0 condition class 0: PSP form bits 1-3 <= 2 (PS2 0x94B400 / 0x277360). */
     CHECK(pes6_ml_dev_psp_cond_zero(0x00u) == 1);
