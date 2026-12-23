@@ -515,6 +515,10 @@ static cloth_slot *cloth_of(const p6mcloth *b, uint32_t who, uint32_t nbones, ui
     return old;
 }
 
+/* Jugabilidad > Fisica de camisetas; se lee al cargar cada cuerpo. */
+static int g_cloth_on = 1;
+void pes6_p6mbody_set_cloth(int on) { g_cloth_on = on; }
+
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen) {
     if (!path || !out) { if (err) snprintf(err, errlen, "argumentos"); return -1; }
     *out = NULL;
@@ -534,7 +538,7 @@ int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t er
         return -1;
     }
     snprintf(b->path, sizeof b->path, "%s", path);
-    if (!getenv("PES6_NO_CLOTH") && p6mcloth_subdivide(&b->M))
+    if (g_cloth_on && !getenv("PES6_NO_CLOTH") && p6mcloth_subdivide(&b->M))
         for (int loose = 0; loose < 2; loose++) b->cloth[loose] = p6mcloth_build(&b->M, loose);
     *out = b;
     return 0;

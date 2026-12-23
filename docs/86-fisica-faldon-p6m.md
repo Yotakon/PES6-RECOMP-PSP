@@ -23,6 +23,10 @@ y el hilo que dibuja pasa de 5,28 a 0,17 ms por cuadro con 26 jugadores. TSan si
 `PES6_CLOTH_SYNC=1` vuelve al cálculo en el mismo hilo; la línea `tela: … ms en hilos` del registro
 dice cuánto cuesta en el teléfono.
 
+## Ajuste
+
+Jugabilidad > Física de camisetas (`shirt_physics`), apagada por defecto.
+
 ## La cámara no mueve la tela (2026-12-22)
 
 El juego entrega los huesos **relativos a la cámara** (la vista del GE es la identidad; medido en el
