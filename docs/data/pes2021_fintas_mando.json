@@ -1,0 +1,1347 @@
+[
+ {
+  "comando": 2,
+  "finta": "SEMIAUTO_FRONT",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -30.0,
+    "max": 30.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.3
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 4,
+  "finta": "SEMIAUTO_RIGHT",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_CLICK",
+    "centro": -90.0,
+    "min": -60.0,
+    "max": 60.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.3
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 3,
+  "finta": "SEMIAUTO_LEFT",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_CLICK",
+    "centro": 90.0,
+    "min": -60.0,
+    "max": 60.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.3
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 5,
+  "finta": "SEMIAUTO_BACK",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_CLICK",
+    "centro": 180.0,
+    "min": -30.0,
+    "max": 30.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.3
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 20,
+  "finta": "ROULETTE",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_INIT",
+    "centro": 0.0,
+    "min": -50.0,
+    "max": 50.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_DATA_L",
+    "centro": 0.0,
+    "min": -120.0,
+    "max": 45.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 2.3
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": -45.0,
+    "min": -135.0,
+    "max": 135.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 31,
+  "finta": "SLIDERABONA",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PRESS",
+    "centro": 135.0,
+    "min": -35.0,
+    "max": 35.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": -45.0,
+    "min": -35.0,
+    "max": 35.0,
+    "x16": 0.0,
+    "x20": 0.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 41,
+  "finta": "NO_TOUCH",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PUSH_PULL",
+    "centro": -90.0,
+    "min": -60.0,
+    "max": 60.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.3
+   }
+  ]
+ },
+ {
+  "comando": 42,
+  "finta": "NO_TOUCH_REV",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "PAD_PUSH_PULL",
+    "centro": -90.0,
+    "min": -60.0,
+    "max": 60.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.3
+   }
+  ]
+ },
+ {
+  "comando": 41,
+  "finta": "NO_TOUCH",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_PRESS",
+    "centro": -90.0,
+    "min": -60.0,
+    "max": 60.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_CLICK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.4
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_PULL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 43,
+  "finta": "NO_TOUCH_AUTO",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_CLICK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.4
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_PULL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 16,
+  "finta": "NUTMEG",
+  "activa": false,
+  "angulo": "ENEMY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R1",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R1",
+    "tipo": "PAD_RECORD_INDEX_BACK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": 0.30000001192092896,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 16,
+  "finta": "NUTMEG",
+  "activa": true,
+  "angulo": "ENEMY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R1",
+    "tipo": "PAD_CLICK_INTERVAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.25
+   },
+   {
+    "control": "R1",
+    "tipo": "PAD_CLICK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R1",
+    "tipo": "PAD_CLICK_INTERVAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.25
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "PAD_PRESS_INTERVAL",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 23,
+  "finta": "KICK_OUT_DASH",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R1",
+    "tipo": "PAD_PRESS_INTERVAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS_INTERVAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 22,
+  "finta": "KICK_OUT",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 22,
+  "finta": "KICK_OUT",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 10,
+  "finta": "SCISSORS_OUT_LOOP",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_INIT",
+    "centro": 0.0,
+    "min": -25.0,
+    "max": 25.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_DATA_L",
+    "centro": 90.0,
+    "min": -45.0,
+    "max": 30.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.5
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_DATA_R",
+    "centro": -90.0,
+    "min": -60.0,
+    "max": 45.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 1.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PULL",
+    "centro": -90.0,
+    "min": -60.0,
+    "max": 45.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 10,
+  "finta": "SCISSORS_OUT_LOOP",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_INIT",
+    "centro": 0.0,
+    "min": -25.0,
+    "max": 25.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_DATA_R",
+    "centro": -90.0,
+    "min": -30.0,
+    "max": 45.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.5
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_DATA_L",
+    "centro": 90.0,
+    "min": -45.0,
+    "max": 60.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 1.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PULL",
+    "centro": 90.0,
+    "min": -45.0,
+    "max": 60.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 9,
+  "finta": "SCISSORS_OUT",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_INIT",
+    "centro": 0.0,
+    "min": -50.0,
+    "max": 50.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_DATA_R",
+    "centro": -90.0,
+    "min": -80.0,
+    "max": 30.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 1.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PULL",
+    "centro": -90.0,
+    "min": -80.0,
+    "max": 30.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 8,
+  "finta": "SCISSORS_IN",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_INIT",
+    "centro": 90.0,
+    "min": -25.0,
+    "max": 75.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_STICK_ROTATION_DATA_R",
+    "centro": 0.0,
+    "min": -70.0,
+    "max": 20.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 1.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": 0.0,
+    "tiempo": 0.17
+   }
+  ]
+ },
+ {
+  "comando": 11,
+  "finta": "BODYFAKE",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PUSH_PULL",
+    "centro": -90.0,
+    "min": -30.0,
+    "max": 30.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.3
+   }
+  ]
+ },
+ {
+  "comando": 11,
+  "finta": "BODYFAKE",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "L3",
+    "tipo": "PAD_CLICK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 11,
+  "finta": "BODYFAKE",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PUSH_PULL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.3
+   }
+  ]
+ },
+ {
+  "comando": 11,
+  "finta": "BODYFAKE",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "L3",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -0.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 26,
+  "finta": "HEELLIFT",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R3",
+    "tipo": "PAD_CLICK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.15
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_PRESS",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.2
+   },
+   {
+    "control": "R3",
+    "tipo": "PAD_CLICK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 34,
+  "finta": "ELASTICOTURN",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PRESS",
+    "centro": -45.0,
+    "min": -40.0,
+    "max": 40.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": -45.0,
+    "min": -40.0,
+    "max": 40.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 28,
+  "finta": "INOUT",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PRESS",
+    "centro": 45.0,
+    "min": -25.0,
+    "max": 25.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": -45.0,
+    "min": -35.0,
+    "max": 35.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 24,
+  "finta": "DRAWOPENCLOSE",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PRESS",
+    "centro": -180.0,
+    "min": -40.0,
+    "max": 40.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -150.0,
+    "max": 150.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 17,
+  "finta": "DOUBLETOUCH",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PRESS",
+    "centro": 90.0,
+    "min": -25.0,
+    "max": 25.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 1.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 27,
+  "finta": "ONETIME",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": true,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": -25.0,
+    "max": 25.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 90.0,
+    "min": -65.0,
+    "max": 65.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 26,
+  "finta": "HEELLIFT",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R3",
+    "tipo": "PAD_CLICK_INTERVAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.4
+   },
+   {
+    "control": "R3",
+    "tipo": "PAD_CLICK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": null,
+  "finta": "BUFF00",
+  "activa": false,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R1",
+    "tipo": "PAD_CLICK_INTERVAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.4
+   },
+   {
+    "control": "R1",
+    "tipo": "PAD_CLICK",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R1",
+    "tipo": "PAD_CLICK_INTERVAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.4
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "PAD_PRESS_INTERVAL",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 0,
+  "finta": "AUTO",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_L",
+    "tipo": "STICK_CLICK",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "R2",
+    "tipo": "PAD_NEUTRAL",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   }
+  ]
+ },
+ {
+  "comando": 6,
+  "finta": "SEMIAUTO_LEFT_PULL",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PUSH_PULL",
+    "centro": 90.0,
+    "min": -45.0,
+    "max": 45.0,
+    "x16": 0.0,
+    "x20": 0.5,
+    "tiempo": 0.3
+   }
+  ]
+ },
+ {
+  "comando": 7,
+  "finta": "SEMIAUTO_RIGHT_PULL",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PUSH_PULL",
+    "centro": -90.0,
+    "min": -45.0,
+    "max": 45.0,
+    "x16": 0.0,
+    "x20": 0.5,
+    "tiempo": 0.3
+   }
+  ]
+ },
+ {
+  "comando": 1,
+  "finta": "AUTO_PULL",
+  "activa": true,
+  "angulo": "BODY_ANGLE",
+  "espejo": false,
+  "pasos": [
+   {
+    "control": "R2",
+    "tipo": "PAD_PRESS",
+    "centro": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "x16": 0.0,
+    "x20": -1.0,
+    "tiempo": 0.0
+   },
+   {
+    "control": "STICK_R",
+    "tipo": "PAD_PUSH_PULL",
+    "centro": 0.0,
+    "min": -180.0,
+    "max": 180.0,
+    "x16": 0.0,
+    "x20": 0.5,
+    "tiempo": 0.3
+   }
+  ]
+ }
+]

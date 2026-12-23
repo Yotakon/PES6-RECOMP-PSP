@@ -1,0 +1,234 @@
+# 86 — Cómo arma PES 2021 una finta
+
+Lectura estática de `PES2021.exe` (PE64, base `0x140000000`) con Ghidra 11.2. Las direcciones valen solo para ese ejecutable. Tablas completas: `data/pes2021_fintas_tablas.md` y `data/pes2021_fintas.json`.
+
+## 1. Cadena de decisión
+
+1. **Pedido**: el mando entrega un grupo de gesto (0..7) o un comando directo (8..0x2B), un lado (pie) y una dirección.
+2. **Clase de velocidad** (0..3): `0x1407d9210`.
+3. **Sector** (0..17): ángulo relativo al cuerpo, `0x1406eb100`.
+4. **Grupo → comando**: `0x1407d8e20`.
+5. **Comando → tipo de finta**: tabla `0x1425ec130` (int `[44][2]`, por lado), `0x1407d9f90`, que además cambia el tipo según habilidades.
+6. **Tipo + velocidad → grupo de animación**: tabla `0x1425ec290` (u16 `[0x98][4]`), `0x1407d8a70`. `0xBE5` (3045) = sin finta.
+7. **Grupo + sector → animación + espejo**: `Animetable.bin`, `0x1406abb30` / `0x1406abd60`.
+8. **Sustitución por estilo del jugador**: `0x1406b2080` / `0x1406b3560` (estilo = `0x1406ea7b0`, u32 en +0xE8 de sus datos).
+9. **Ritmo de reproducción**: `0x1407d72c0`.
+
+## 2. Clase de velocidad (`0x1407d9210`)
+
+La velocidad sale de `(player+0xAC0)->vt[0x20](…,1)`; los umbrales son del orden de km/h.
+
+| Estado del jugador (`+0xAC8`) | Clase 0 | Clase 1 | Clase 2 | Clase 3 |
+|---|---|---|---|---|
+| general | ≤ 8,8 o balón a más de 78,75° | > 8,8 | > 19 | — |
+| 4 (ya en finta) | ≤ 11 | > 11 | > 19 | — |
+| acción 5 | ≤ 12 | > 22 (subcaso 6: 1) | 2 (subcaso 6, > 22) | resto |
+| 0x5D | ≤ 8,6 | > 8,6 | > 22 | según acción |
+
+Los subcasos de las acciones 5 y 0x5D dependen de métodos virtuales no identificados; leer la función antes de portarlos.
+
+`0x1407d8a70` puede **bajar** la clase en los tipos 0x35..0x4E: compara lo que avanza la animación con el espacio disponible y prueba con la anterior.
+
+## 3. Sectores
+
+18 sectores. Límites en `0x1425e36c0`: −180, −168, −150,5, −132, −110,5, −80, −60,5, −34, −15,5, 0, 15,5, 34, 60,5, 80, 110,5, 132, 150,5, 168, 180. Índice en `0x1425e3710` (0..17). 8/9 = al frente; 0/17 = atrás. Ángulo canónico de cada sector: `0x1425e3740`.
+
+Según el tipo, `0x1407ddd10` recorta la dirección a un rango permitido (112,5°, 90°, 45°) antes de elegir.
+
+## 4. Grupo de gesto → comando (`0x1407d8e20`)
+
+`rnd` = 0..99 (`0x1406e6bf0`). `hN` = bit N de habilidades (`0x1406ead40`, u64 en +0x40).
+
+| Grupo | Función | Comandos posibles |
+|---|---|---|
+| 0 | `0x1407d7dc0` | según sector, al azar: s0/17 → 11; s1-2 → {11,1B}; s3-4, sD-E → {11,14,1B,18}; s5-6 → {11,14,1B,1C,18}; sB-C → {11,14,1B,1D,18}; sF-10 → {11,1B}; s7-A → {11,14,18} |
+| 1 | `0x1407d80c0` | al azar {9, 8, B, A}; lado al azar |
+| 2 | `0x1407dbe90` | 14 (ruleta) o 1B, según h2, h0x26 y clase de velocidad; s0/17 → ninguna; s7-A → 14 |
+| 3 / 4 | `0x1407dc3b0` | s5-6: 1C (h1 sin h0x25 y rnd ≤ 80) o {11,1C,1C,11}; sB-C: 1D o {11,1D,1D,11}; resto 11 |
+| 5 | `0x1407dbde0` | s1-10 → 18; resto ninguna |
+| 6 / 7 | `0x1407dc280` | sin h0 → B; con h0 → {8,A,A,A,9,8,B} al azar |
+
+Filtro final `0x1407d81a0` (grupos 0, 3, 4): en sectores ≥ 5 puede convertir en 0x22 (h1, rnd < 4) o 0x1F (h0x10, rnd < 4).
+
+## 5. Variantes por habilidad (`0x1407d9f90`, tras la tabla)
+
+| Tipo base | Pasa a | Condición |
+|---|---|---|
+| 0x16 | 0x17 | rival a < 9 (90°) o < 6 (180°) |
+| 0x2D / 0x2E | 0x30 / 0x2F, 0x3D / 0x3E, 0x7D / 0x7E | ability 0x34/0x35; h2 + sector |
+| 0x35 / 0x36 | 0x4B / 0x4C | atributo 0x65F del jugador |
+| 0x49 / 0x4A | 0x4D / 0x4E | atributo 0x65F del jugador |
+| 0x37..0x3A | 0x91 / 0x92 | parado, con atributo 0x65F |
+| 0x3F / 0x40 (doble toque) | 0x81 / 0x82 | h0x25 |
+| 0x3F / 0x40 | **0x83 / 0x84 (suela)** | h0x20 con rival ≤ 4, o h0x25+h0x20+h1 |
+| 0x3F / 0x40 | 0x73 / 0x74, 0x77 / 0x78 | h0, h4, h0x10, h0x20 + sector |
+| 0x53 / 0x54 | 0x93 / 0x94, 0x51 / 0x52 | estilo 0x11AA o h1 |
+| 0x55 / 0x56 | 0x4F / 0x50 | h1 |
+| 0x5B / 0x5C (heel lift) | **0x7F / 0x80** | parado o clase 0, y estilo 0x9DA0 o h3+h2+h1 |
+| 0x61 / 0x62 | 0x69/0x6A, 99/100, 0x5F/0x60 | estilo, rival ≤ 4, h4, h5, sector |
+
+Los nombres de cada `hN` no se han verificado: deducirlos por las animaciones que desbloquean.
+
+## 6. Comandos principales
+
+| Comando | Tipo (lado 0/1) | Familia de animaciones |
+|---|---|---|
+| 08 | 37/38 | stepover / scissors in |
+| 09, 29, 2A, 2B | 35/36 | scissors |
+| 0A | 49/4A | scissors |
+| 0B | 39/3A | body feint |
+| 11 | 3F/40 | double touch |
+| 14 | 2D/2E | roulette |
+| 18 | 61/62 | draw open / close |
+| 1A | 5B/5C | heel lift / sombrero (arcoíris) |
+| 1B | 3B/3C | kick feint / onetime |
+| 1C | 53/56 | in-out |
+| 1D | 55/54 | out-in |
+| 23 | 45/46 | shake foot |
+| 24, 25 | 85/86, 89/8A | double touch |
+| 26, 27, 28 | 8B/8C, 8D/8E, 8F/90 | dribble / slide |
+
+## 7. Ritmo: cómo se adapta a cada jugador
+
+El juego **no estira el desplazamiento según la velocidad punta**. Cambia de animación por clase de velocidad (§2) y ajusta el ritmo:
+
+```
+ritmo = 0,99375 + 0,75 · R(c) · 0,175 + 0,1 · a²
+a     = limitar((h - 40) / 59, 0, 1)
+```
+
+- `h` = atributo 0x17 del jugador (`0x1406e6660`). Si el valor de `0x140a581c0` baja de 0x15 (parece el cansancio), se resta `0x14 - valor`.
+- `R(c)` = tabla `0x1425e3790` (31 valores, 1,0 → 0,0), índice `30·limitar((c − 0,9166)/0,1667, 0, 1)`. `c` = float en `player+0xA08 → +0xF0 → +0xC0`; no identificado.
+- Tipos 0x91/0x92: 0,6 en vez de 0,75. Tipos 0x6D/0x6E: ritmo = 1.
+- 0x35/0x36 con h0, o 0x3B/0x3C con h0x26: +0,025. 0x3B/0x3C sin h0x26: −0,05.
+
+El ritmo se guarda en `Feint+0x30` y divide la duración restante (`0x1407d2630`).
+
+## 8. Formatos
+
+**`Animetable.bin`** (dt13, `common/anime/AnimeTable/bin/`): u32 `[3045][18]`. Bits 0-12 = id de animación + 1 (0 = ninguna); bit 13 = espejo. Cargador: `0x1406aa440`.
+
+**`Animation.bin`** (`common/anime/Mbinfo/bin/`): registros de 36 bytes. u32 0, bits 0-12 = id usado por `Animetable`; float +8 / +12 = `root_pos_blend_z` / `x`. Las claves de `anim_infos.json` **no** son ese id: se cruzan por esos dos floats.
+
+## 9. Clases (RTTI conservado)
+
+| Clase | vtable / funciones |
+|---|---|
+| `match::anime::action::Feint` | `0x1407df500`, `d79a0` (update), `d7860`, `d74a0`, `d6da0` (ajuste hacia balón), `e06d0`, `dd700` (inicio), `dcae0` (puede cancelar), `e11b0`, `dc7c0` (contacto) |
+| `match::player::ActionFeint` | `0x140920ec0`, `0x140514dc0`, `0x14094ea20` |
+| `match::pad::ThinkUnitFeint` (CPU) | `0x1408aedb0`, `0x1408b5020`, `0x1408af370` |
+| Selector principal | `0x1407ddd10` |
+
+## 10. Comparado con el port
+
+- El "salto seco" usado (5731, `feint_doubletouch_0_3_000_sole`) es el tipo 0x84 **parado**. En carrera el juego usa el grupo 1049 (`feintrun_doubletouch_3_3_000_sole`).
+- La croqueta en carrera (in_in) es el tipo 0x81/0x82, clases 1-2.
+- El port no aplica aún el ritmo de §7 ni la sustitución por estilo.
+
+## 11. Mando: qué hace cada finta
+
+Los comandos 0..43 son los `FEINT_KIND_*` de `constant_match.bin` > `feintCommand.o` (dt18); los
+grupos 0..7 de §4 son `AUTO`, `AUTO_PULL`, `SEMIAUTO_FRONT/LEFT/RIGHT/BACK/LEFT_PULL/RIGHT_PULL`.
+Tabla completa: `data/pes2021_fintas_mando.md`. Lee la tabla `0x1408a9e80`.
+
+- Doble toque: stick derecho **mantenido** hacia un lado del cuerpo (90 ± 25), sin R2.
+- Heel lift (arcoíris): doble toque de R3, o R3 + stick izquierdo + R3.
+- Ruleta: R2 + giro del stick derecho.
+- El "salto seco" no tiene combinación propia: es la variante de suela del doble toque (§5).
+
+## 12. Balón
+
+Cada animación trae sus toques (`hit_data`): cuadro, hueso, posición del balón (cm; y = altura) y
+desplazamiento respecto al hueso. Datos de las fintas en `data/pes2021_fintas_balon.json`.
+En el juego (`0x1407dc7c0`) el toque es válido solo si el balón real está cerca de
+hueso + desplazamiento (radio por método virtual `+0xB0`); por eso un rival puede quitarlo.
+
+### 12.1 Cómo se mueve el balón entre toques
+
+Lectura estática del descompilado. No hay una velocidad fija por toque: el código arma una orden con
+**destino + cuadros** (más factor de fuerza en el último).
+
+| Toque | Función (animación de 2+ toques: `0x1407d29a0`) | Orden |
+|---|---|---|
+| Primero | `0x1407df840` (`0x1407df5e0` en 5B/5C/7F/80) | destino = balón actual + vector de `0x1406ea5a0` girado al ángulo de la finta; cuadros = (cuadro del toque siguiente − actual) / ritmo (×1,5 en 85/86) |
+| Intermedios | `0x1406ef970` | igual; en 5B/5C/7F/80 velocidad directa (abajo) |
+| Último | bloque final de `0x1407d29a0` / `0x1407dfac0` | orden al regate (`0x1407bd430`): velocidad del jugador (mínimo 0,56), ángulo, destino, factor |
+
+- Factor del último toque: base por finta + `(99 − habilidad 0x18) × 0,004` + azar
+  `rand(n + (99 − hab)/2) / 100`; el ángulo puede desviarse al azar.
+  En el doble toque (81–84) la base de `0x1407d29a0` es 0,6 / 1,0 / 1,1 / 1,3 según `jugador+0x245f`
+  (campo sin identificar) y la velocidad (corte 0,7); n = 20.
+- `0x1407bd430`: distancia = largo de vectores de la animación de regate × factor;
+  cuadros = base por habilidad 0x2B + cuadros que le quedan a la animación / ritmo.
+- Taco (5B/5C/7F/80), toque intermedio: vector (0; 19008; 5184) / (3600 × cuadros por segundo) × escala
+  del jugador (`+0x3b18`), girado al ángulo: a 60 cuadros, 5,28 m/s hacia arriba y 1,44 m/s al frente
+  con escala 1.
+
+#### Vector entre toques (`0x1406ea5a0` → `0x143fb5e20`, leído con Ghidra)
+
+El cuerpo está en la sección `.impdata` (importar además esa zona); descompila sin desproteger nada.
+
+```
+si toque < número_de_toques − 1:
+    v = (balón[toque+1] − balón[toque]) × 0,01            (cm → m)
+    v ×= escala del jugador (+0x3b18), limitada a 0,9166 … 1,0833
+si espejo: v.x = −v.x
+```
+
+`balón[i]` es la posición del balón del toque i (`0x1406aff90`). Doble toque, escala 1, con los datos de
+`data/pes2021_fintas_balon.json` (x lateral, z al frente):
+
+| Variante | Cuadros de los toques | Desplazamiento (cm) | Distancia |
+|---|---|---|---|
+| En carrera | 10 → 17 | x 114,30; z 116,52 | 163,2 cm |
+| Salto seco | 10 → 22 | x 165,50; z 38,18 | 169,9 cm |
+
+## 13. Mando: cómo se leen los pasos
+
+`0x140a5f5b0` recorre los pasos del último al primero sobre el historial de entrada
+(`0x140a64790(historial, i)`; i = 0 es lo más reciente). Cada paso trae un mínimo y un máximo de
+cuadros (bytes `+5` y `+6`; máximo 255 = sin tope).
+
+| Tipo | Función | Comprueba |
+|---|---|---|
+| 0 | `0x140a5de40` | mantenido entre mínimo y máximo cuadros |
+| 1, 4 | `0x140a5d470`, `0x140a5d550` | cambio: activo en i y no en i+1 (pulsado) |
+| 2, 5 | `0x140a5e700`, `0x140a5e7e0` | cambio: activo en i+1 y no en i (soltado) |
+| 3 | `0x140a5df10` | primer cuadro que cumple, tras mínimo–máximo cuadros |
+| 9 + 10/11 | `0x140a5f9c0` | giro de stick: 10/11 = sentido; umbral de inclinación 0,7; tolerancia 22,5° |
+
+Los tipos con byte `+8` distinto de 0 usan una segunda tabla (`0x1434a2dc0`), no leída.
+
+## 13.1 Sin verificar
+
+- Cómo la física del balón convierte destino + cuadros en velocidad.
+- Qué número de tipo corresponde a cada nombre `COMMAND_*` y cómo se pasa `tiempo` (s) a cuadros
+  (cargador `0x1408a9e80`).
+- La lógica de la CPU (`ThinkUnitFeint`).
+
+## 14. Repetir
+
+```sh
+python3 -I tools/pes2021_fintas.py PES2021.exe Animetable.bin Animation.bin anim_infos.json docs/data
+python3 -I tools/pes2021_fintas_mando.py constant_match.bin anim_infos.json docs/data/pes2021_fintas.json docs/data
+```
+
+Ghidra: importar `.trace`, `.rdata`, `.data` y `.pdata` como binario crudo en `0x140001000` (`x86:LE:64:default`, `-noanalysis`) y decompilar por dirección; el análisis completo no hace falta.
+
+### 14.1 Código fuera de `.trace` (`.impdata`)
+
+Si el descompilado muestra `thunk_EXT_FUN_…` / `halt_baddata`, el cuerpo no está protegido sin remedio:
+suele estar en `.impdata`, que no se importa. Basta recortar de `PES2021.exe` una ventana de 16 MiB
+alrededor de la dirección y añadirla antes de decompilar (`analyzeHeadless … -readOnly -preScript`):
+
+```python
+# Jython (Ghidra): BASE = dirección virtual del recorte, ventana.bin = el recorte
+from java.io import FileInputStream
+import os
+m = currentProgram.getMemory()
+b = m.createInitializedBlock('imp', toAddr(BASE), FileInputStream('ventana.bin'),
+                             os.path.getsize('ventana.bin'), monitor, False)
+b.setExecute(True)
+```
+
+Solo se lee; no se modifica ni se desprotege el ejecutable.
