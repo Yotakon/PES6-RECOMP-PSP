@@ -54,6 +54,9 @@ fi
 if [ -n "${STADIUM_VIS:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'
 fi
+# SOLO CI: pantalla y resolucion interna altas para ver la piel
+adb shell wm size 1920x960; adb shell wm density 480
+printf 'res=3\n' > /tmp/settings_res.txt; adb push /tmp/settings_res.txt $D/settings.txt >/dev/null
 adb shell mkdir -p $D/assets/heads
 adb push data/head.p6m $D/assets/heads/1475.p6m >/dev/null
 rm -rf data/bodies; adb shell rm -rf $D/assets/bodies   # SOLO CI: cuerpos PSP, los P6M salen deformados
