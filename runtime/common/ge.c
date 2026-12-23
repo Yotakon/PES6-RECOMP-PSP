@@ -238,6 +238,16 @@ static inline uint32_t tex_fetch(const texture *t, int x, int y) {
  * Hashing decodes the whole texture, so the result is cached per (address,
  * shape, palette, content sample) -- the same check the GPU path's cache uses
  * -- and nothing runs at all without a mod or a dump directory. */
+/* ge_rec.c: mientras se graba (g_rec_on 2) o se reproduce (3), lo que viene de fuera de la memoria
+ * de la PSP pasa por estas. */
+static void rec_texture(texture *t, int ok);
+static void rec_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count);
+static const pes6_ge_mesh *hook_mesh(uint32_t a, int w, int h);
+static int hook_body(uint32_t v, uint32_t t, int n, const pes6_ge_mesh **mesh);
+static int hook_ball(pes6_ge_ball_fn fn, uint32_t v, uint32_t c, const pes6_ge_mesh **mesh);
+static const pes6_ge_mesh *hook_scene(const float camera[12], int *count);
+static int hook_overlay(const float view[12], pes6_ge_pt *out, int max);
+
 typedef struct { uint64_t name; char path[480]; uint32_t *px; int w, h, common; uint32_t *hd; int hd_w, hd_h; } tr_file;
 typedef struct {
     uint32_t addr, clut, sample, shape;
@@ -645,7 +655,14 @@ static void texture_swap(texture *t, uint32_t addr) {
     }
 }
 
+static int texture_setup_live(texture *t);
 static int texture_setup(texture *t) {
+    const int ok = texture_setup_live(t);
+    if (atomic_load_explicit(&g_rec_on, memory_order_relaxed) >= 2) rec_texture(t, ok);
+    return ok;
+}
+
+static int texture_setup_live(texture *t) {
     if (!(S.cmd[C_TEXENABLE] & 1)) return 0;
     uint32_t addr = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
     if (addr < 0x04000000u) addr = vram_addr(addr);
@@ -2480,6 +2497,7 @@ static const float *g_ov_call_proj;
 static float g_ov_call_cam[12];
 void pes6_ge_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count) {
     if (!g_ov_call || !px || !pts || count < 3 || w <= 0 || h <= 0) return;
+    rec_overlay_tex(px, w, h, pts, count);
     overlay_tex_pts_draw(g_ov_call_cmd, g_ov_call_proj, g_ov_call_cam, px, w, h, pts, count);
 }
 #define OVERLAY_CAMS 8
@@ -2551,7 +2569,7 @@ static int view_ok(const float m[12]) {
 static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int best, const float camera[12]) {
     if (!g_scene_mesh) return;
     int count = 0;
-    const pes6_ge_mesh *list = g_scene_mesh(camera, &count);
+    const pes6_ge_mesh *list = hook_scene(camera, &count);
     if (!list || count <= 0) { g_scene_world_on = 0; return; }
     (void)best;
     g_scene_world_on = 1;
@@ -2794,7 +2812,7 @@ static void overlay_draw(void) {
     g_ov_call_proj = src_proj;
     memcpy(g_ov_call_cam, camera, sizeof g_ov_call_cam);
     g_ov_call = 1;
-    const int count = g_overlay(camera, g_pts, OVERLAY_MAX);
+    const int count = hook_overlay(camera, g_pts, OVERLAY_MAX);
     g_ov_call = 0;
     overlay_pts_draw(src_cmd, src_proj, camera, g_pts, count, 1);
 }
@@ -3025,7 +3043,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             (S.cmd[C_VTYPE] & 0x1FF) == 0x19E)
             drawable = 0;
         const int slot = g_mesh && g_nface && c.textured ? face_slot(S.vaddr) : -1;
-        const pes6_ge_mesh *face = slot >= 0 ? g_mesh(PES6_ANY_TEX, 0, 0) : NULL;
+        const pes6_ge_mesh *face = slot >= 0 ? hook_mesh(PES6_ANY_TEX, 0, 0) : NULL;
         const int by_part = face && face->part[0] + face->part[1] + face->part[2] > 0;
         if (by_part) {                  /* pieza a pieza: cada una en lugar de la del juego */
             if (slot < 4 && !(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
@@ -3039,7 +3057,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_mesh *bm = NULL;
             struct timespec t0, t1, t2;
             clock_gettime(CLOCK_MONOTONIC, &t0);
-            const int mine = g_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
+            const int mine = hook_body(S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
             clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {
                 if (bm) mesh_draw(bm, &c, -1);
@@ -3052,7 +3070,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (drawable && c.textured && !f.through && !f.wt && !f.idx && count >= 3 && (S.cmd[C_VTYPE] & 0xFFFFFF) == 0x122) {
             const pes6_ge_ball_fn bf = __atomic_load_n(&g_ball, __ATOMIC_ACQUIRE);
             const pes6_ge_mesh *bm = NULL;
-            if (bf && bf(S.vaddr, count, &bm)) {                 /* the mod's PC ball instead of the game's */
+            if (bf && hook_ball(bf, S.vaddr, count, &bm)) {                 /* the mod's PC ball instead of the game's */
                 if (bm) mesh_draw(bm, &c, -1);
                 drawable = 0;
             }
@@ -3061,7 +3079,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (!g_mesh_env) mesh_env();
             if (g_mesh && c.textured) {
                 uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
-                sub = g_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
+                sub = hook_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             }
         }
         if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1;

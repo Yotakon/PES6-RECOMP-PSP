@@ -89,7 +89,11 @@ static int backend_on(void) {
     return 0;
 #endif
 }
+static int g_full;
 static int out_picture(const char *path, uint32_t addr, uint32_t stride, int format) {
+#ifdef PES6_HAVE_GL
+    if (g_full && gl_capture_full(path, addr) == 0) return 0;     /* captura del port: resolucion y ancho del equipo */
+#endif
 #ifdef PES6_USE_VK
     (void)stride; (void)format;
     return vk_capture(path, addr);
@@ -110,6 +114,7 @@ int main(int argc, char **argv) {
         psp_mem_init(); psp_hle_init(); pes6_ge_init();
         if (backend_on() != 0) return 1;
         uint32_t show[3];
+        g_full = 1;
         if (pes6_ge_rec_replay(argv[1], show) != 0) { fprintf(stderr, "ge_replay: captura incompleta\n"); return 1; }
         fprintf(stderr, "display %08X stride %u fmt %u\n", show[0], show[1], show[2]);
         pes6_ge_report(stderr);
@@ -160,6 +165,10 @@ int main(int argc, char **argv) {
     run();
     fprintf(stderr, "display %08X stride %u fmt %u\n", daddr, dstride, dfmt);
     pes6_ge_report(stderr);
-    if (getenv("PES6_REC")) pes6_ge_rec_frame(daddr, dstride, (int)dfmt);
+    if (getenv("PES6_REC")) {                 /* la captura abarca dos fotogramas: el segundo, vacio */
+        pes6_ge_rec_frame(daddr, dstride, (int)dfmt);
+        w(0x00, 0); run();
+        pes6_ge_rec_frame(daddr, dstride, (int)dfmt);
+    }
     return out_picture(argv[2], daddr, dstride, (int)dfmt);
 }

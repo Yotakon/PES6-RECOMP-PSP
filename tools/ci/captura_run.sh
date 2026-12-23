@@ -13,21 +13,31 @@ echo "dumps tras L3+R3 1,5 s (debe ser igual): $(adb shell ls $D/dumps | wc -l)"
 adb shell input keycombination -t 3600 106 107; sleep 10
 echo "dumps tras L3+R3 3,6 s (uno mas): $(adb shell ls $D/dumps | wc -l)"
 rm -rf /tmp/dumps; adb pull $D/dumps /tmp/dumps >/dev/null
+sudo apt-get install -y -qq libegl-dev libgles-dev libegl-mesa0 >/dev/null
 cmake -S third_party/psprecomp -B /tmp/pr -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-DPSP_MEM_FAST >/dev/null && ninja -C /tmp/pr psprecomp >/dev/null
-gcc -O2 -w -DPSP_MEM_FAST -Iruntime/common -Ithird_party/psprecomp/include tools/ge_dump/ge_replay.c runtime/common/png.c \
-    "$(find /tmp/pr -name libpsprecomp.a | head -1)" -lz -lm -lpthread -o /tmp/replay_sw
+# La reproduccion va por OpenGL (Mesa), como el equipo: misma resolucion interna y mismo ancho.
+gcc -O2 -w -DPSP_MEM_FAST -DPES6_HAVE_GL -Iruntime/common -Ithird_party/psprecomp/include tools/ge_dump/ge_replay.c runtime/common/png.c \
+    "$(find /tmp/pr -name libpsprecomp.a | head -1)" -lEGL -lGLESv2 -lz -lm -lpthread -o /tmp/replay_gl
 i=0
 for d in /tmp/dumps/*/; do
   i=$((i+1))
   ls -l "$d"
   cp "$d/pantalla.png" "$o/pantalla_$i.png"
-  if /tmp/replay_sw "$d/ge.p6gd" "/tmp/rep$i.ppm" > /tmp/rep.log 2>&1; then
-    python3 -c "from PIL import Image; Image.open('/tmp/rep$i.ppm').save('$o/reproducido_$i.png')"
-    grep -E "^(display|ge)" /tmp/rep.log
-    # la pantalla puede ser mas ancha (16:9, docs/31): se comparan los 480 del centro
-    python3 -c "from PIL import Image; a=Image.open('$o/pantalla_$i.png'); x=(a.width-480)//2; a.crop((x,0,x+480,272)).save('/tmp/centro.png')"
-    python3 tools/ge_dump/psnr.py "$o/reproducido_$i.png" /tmp/centro.png
+  if /tmp/replay_gl "$d/ge.p6gd" "/tmp/rep$i.ppm" > /tmp/rep.log 2>&1; then
+    grep -E "^(display|ge:)|captura" /tmp/rep.log
+    python3 - "/tmp/rep$i.ppm" "$o/pantalla_$i.png" "$o/reproducido_$i.png" <<'PY'
+import math, sys
+from PIL import Image, ImageChops
+a = Image.open(sys.argv[1]).convert("RGB"); b = Image.open(sys.argv[2]).convert("RGB"); a.save(sys.argv[3])
+if a.size != b.size:
+    print("tamanos distintos:", a.size, b.size)
+else:
+    d = ImageChops.difference(a, b)
+    mse = sum(v * v * n for band in d.split() for v, n in enumerate(band.histogram())) / (3.0 * a.width * a.height)
+    igual = sum(1 for p in d.get_flattened_data() if p == (0, 0, 0)) if hasattr(d, "get_flattened_data") else sum(1 for p in d.getdata() if p == (0, 0, 0))
+    print("%dx%d: %.1f dB, %.2f %% de pixeles identicos" % (a.width, a.height, 99 if mse == 0 else 10 * math.log10(65025 / mse), 100.0 * igual / (a.width * a.height)))
+PY
   else
-    echo "reproduccion $i FALLO"; tail -20 /tmp/rep.log
+    echo "reproduccion $i FALLO"; grep -v "^ge " /tmp/rep.log | tail -20
   fi
 done
