@@ -128,4 +128,6 @@ Siguen hablando sin estar verificadas (Fase 2):
 - Probado: test_root72, el árbol real y una partida simulada con un cambio hecho desde la pausa (bits 1,9,0x9D; clip 1727).
 - Añadido: tarjetas, retiro, fichaje nuevo; con el equipo ganando, "defender la ventaja" y puesto del que entra (si ningún motivo de cambio es 1 a 3).
 - Comprobado en partida simulada: registro 0x08A2F302 (entra, sale, motivo en +4) y bits 1,9,0x4C,0x9D. Tarjetas y ventaja solo con prueba unitaria y guion real.
-- Falta: cansancio (bit 0x68, FUN_003414D0), rendimiento del que sale (bit 0x70, FUN_003534A0), frases de empate o derrota (van detrás) y el panel del entrenador (FUN_00C7EF80).
+- Panel del entrenador (FUN_00C7EF80): solo pone el bit 0 y con ese bit el árbol de la 72 no dice nada; no hace falta portarlo.
+- Falta el rendimiento (bit 0x70, FUN_003534A0) y con él las frases de empate o derrota. La PSP sí graba el registro de jugadas (0x090BD2F0, número en 0x090C8512, datos en 0x090C2110), pero solo conserva 2 funciones de análisis (FUN_0905F068 = PS2 00C5CEB0, FUN_0905F2A0 = 00C5DB10); hay que traducir 00C5A7D0, 00C5B530, 00C5B3C0, 00C5B1F0, 00C5AF80, 00C5ADD0, 00C5ABB0, 00C5A9D0, sus filtros (0x36FE30 a 0x370320) y las estadísticas de FUN_002C2100. El decompilado pierde bucles: usar el desensamblado.
+- Falta el cansancio (bit 0x68): FUN_003414D0 y el índice FUN_00C17D30 (contador en 0xCCAEBC) sin confirmar en PSP.
