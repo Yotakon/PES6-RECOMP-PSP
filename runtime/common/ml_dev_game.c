@@ -38,12 +38,8 @@ static uint32_t g_frames;       /* vblanks spent in the match */
 static uint32_t g_scene;        /* last frame's scene */
 static uint32_t g_played[MAX_PLAYED];
 static int      g_nplayed;
-static uint32_t g_last[MAX_PLAYED];   /* the last match's players, for the screen */
-static int      g_last_n;
 static pes6_ml_dev_row g_rows[MAX_PLAYED];
 static int      g_rows_n;
-static int      g_panel, g_panel_frames;   /* the post-match panel, and vblanks it has been up */
-static int      g_sel;                     /* the player the right panel shows */
 static uint8_t  g_team[MAX_PLAYED];         /* each played player's side (0/1) */
 static uint8_t  g_goals_team[2];            /* the score, as the match went */
 static int      g_goal_was;                 /* goal_flag last frame */
@@ -354,7 +350,7 @@ static void check_week(void) {
         pes6_ml_dev_reset();
         pes6_ml_dev_set_week(week);
         clear_native_acc(root);
-        g_rows_n = g_last_n = 0;
+        g_rows_n = 0;
         refresh_all();
     }
     pes6_ml_dev_save(psp_io_root());
@@ -438,8 +434,7 @@ static void sample_ratings(void) {
 /* The match is over and the Master League is back: everyone of the user's squad who
  * played earns what PS2 gives for a match. */
 static void after_match(void) {
-    g_last_n = g_rows_n = 0;
-    g_panel = 0;
+    g_rows_n = 0;
     if (g_frames < MIN_MATCH_FRAMES) return;
     uint8_t mine[MAX_PLAYED];
     if (!own_players(mine)) {
@@ -473,7 +468,6 @@ static void after_match(void) {
                           g_goals_team[us] > g_goals_team[them],
                           root ? psp_read8(root + ML_WEEK) : 0);
         write_stats(root, r, p);
-        if (g_last_n < MAX_PLAYED) g_last[g_last_n++] = id;
         if (g_rows_n < MAX_PLAYED) {
             pes6_ml_dev_row *row = &g_rows[g_rows_n++];
             memset(row, 0, sizeof *row);
@@ -501,9 +495,6 @@ static void after_match(void) {
         }
     }
     if (g_rows_n) {
-        g_panel = g_rows_n > 0;
-        g_panel_frames = 0;
-        g_sel = 0;
         pes6_ml_last_set(g_rows, g_rows_n);
         pes6_ml_dev_save(psp_io_root());
         if (g_log) fprintf(stderr, "[ml_dev] %d players after %u frames\n", g_rows_n, g_frames);
@@ -544,20 +535,16 @@ void pes6_ml_dev_frame(void) {
              * footer). Do it before refresh_all() writes anything from the old records. */
             pes6_ml_dev_reset();
             if (root) clear_native_acc(root);
-            g_rows_n = g_last_n = 0;
+            g_rows_n = 0;
             pes6_ml_dev_set_week(0);
         }
         g_left_career = 0;
         refresh_all();
         g_rows_n = pes6_ml_last_get(g_rows, MAX_PLAYED);
-        g_last_n = g_rows_n;
-        for (int i = 0; i < g_last_n; i++) g_last[i] = g_rows[i].id;
         g_reload = 0;
     }
     if (scene == PES6_SCENE_ML && g_frames_hub++ % 30 == 0) check_week();
     else if (scene == PES6_SCENE_MENU && g_applied) restore_all();
-    /* The panel goes away on its own so it can never trap the menu. */
-    if (g_panel && ++g_panel_frames > 900) g_panel = 0;
     g_scene = scene;
 }
 
@@ -567,31 +554,10 @@ int pes6_ml_dev_rows(pes6_ml_dev_row *out, int max) {
     return n;
 }
 
-int pes6_ml_dev_panel(void) { return g_panel; }
-
-void pes6_ml_dev_panel_hide(void) { g_panel = 0; }
-
-int pes6_ml_dev_panel_sel(void) { return g_sel < g_rows_n ? g_sel : 0; }
-
-void pes6_ml_dev_panel_move(int delta) {
-    int s = g_sel + delta;
-    if (s < 0) s = 0;
-    if (g_rows_n && s > g_rows_n - 1) s = g_rows_n - 1;
-    g_sel = s;
-}
-
-int pes6_ml_dev_last_count(void) { return g_last_n; }
-
-uint32_t pes6_ml_dev_last_id(int index) {
-    return index >= 0 && index < g_last_n ? g_last[index] : 0;
-}
-
 static void ml_savedata_notify(int kind, const char *path, uint32_t result) {
     pes6_ml_dev_on_savedata(kind, path, result);
     if (kind == 0 && result == 0) {             /* another career (or the same one) was loaded */
         g_rows_n = pes6_ml_last_get(g_rows, MAX_PLAYED);
-        g_last_n = g_rows_n;
-        for (int i = 0; i < g_last_n; i++) g_last[i] = g_rows[i].id;
         g_reload = 1;
     }
 }
@@ -602,8 +568,6 @@ void pes6_ml_dev_init(void) {
     if (pes6_ml_dev_load(psp_io_root()) != 0)
         fprintf(stderr, "[ml_dev] cannot read the legacy sidecar: starting empty\n");
     g_rows_n = pes6_ml_last_get(g_rows, MAX_PLAYED);
-    g_last_n = g_rows_n;
-    for (int i = 0; i < g_last_n; i++) g_last[i] = g_rows[i].id;
     psp_savedata_notify = ml_savedata_notify;
     psp_add_vblank_task(pes6_ml_dev_frame);
 }

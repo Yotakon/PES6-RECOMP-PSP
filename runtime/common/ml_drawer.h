@@ -8,7 +8,8 @@
 
 #include <stdint.h>
 
-#include "../android/ml_dev_screen.h"     /* ml_dev_ui */
+#include "overlay_ui.h"                /* ml_dev_ui */
+#include "ml_dev_game.h"                /* pes6_ml_dev_row, training API */
 
 #define MD_MAX 5200
 #define MD_NO_TEAM 0xFFFFu

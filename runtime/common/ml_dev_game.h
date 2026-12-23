@@ -31,24 +31,11 @@ int  pes6_ml_dev_train_action(int action);
  * in the MLD7 footer. Returns 1 when saved, 0 if not allowed. */
 int  pes6_ml_dev_train_set_category(uint32_t id, int category);
 
-/* The players developed by the last match, for the post-match screen. */
-int      pes6_ml_dev_last_count(void);
-uint32_t pes6_ml_dev_last_id(int index);
-
-/* The same list with what the screen needs: name (ASCII, as the database has it), age,
- * curve, EXP and the stat points this match added. Returns how many were filled. */
+/* The players developed by the last match: name (ASCII, as the database has it), age,
+ * curve, EXP and the stat points this match added. Returns how many were filled; the ML
+ * drawer's Results tab and detail page read this list. */
 #include "ml_dev.h"
 
 int pes6_ml_dev_rows(pes6_ml_dev_row *out, int max);
-
-/* Which player of the list the screen has selected (the game's own screen shows one at a
- * time on the right) and moving the selection. */
-int  pes6_ml_dev_panel_sel(void);
-void pes6_ml_dev_panel_move(int delta);
-
-/* The post-match panel: 1 while it should be drawn, hide() closes it (a button). It shows
- * itself after each match and goes away on its own after 15 s. */
-int  pes6_ml_dev_panel(void);
-void pes6_ml_dev_panel_hide(void);
 
 #endif

@@ -811,3 +811,19 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
 - **Pendiente (Fase 3+):** iconos propios mejorados e integración visual en la rejilla/lista,
   lesiones (`B68940`) y llevar la fatiga/categoría al campo equivalente de la PSP (sin
   verificar), pruebas en dispositivo y APK.
+
+### Eliminada la pantalla automática tras el partido (23/12/2026)
+
+- La página «PUNTOS DE EXPERIENCIA» que el port abría sola al volver del partido
+  (`ml_dev_screen.c`/`ml_dev_screen.h`, estado `pes6_ml_dev_panel*` y `ml_dev_panel_draw`/
+  `ml_dev_panel_input` en `runtime/android/main.c`) se eliminó porque era una función
+  redundante: los datos del último partido ya están en la pestaña **Resultados** y el detalle de
+  cualidades del `ml_drawer` (que lee `pes6_ml_dev_rows`).
+- `ml_dev_screen.c/h` borrados de `runtime/android/` y de `android/CMakeLists.txt`; el tipo
+  `ml_dev_ui` pasó a `runtime/common/overlay_ui.h` (usado por `ml_drawer.h`/`savemenu.h`).
+- En `ml_dev_game.c/h` se quitaron `g_panel`, `g_sel`, `pes6_ml_dev_panel*`,
+  `pes6_ml_dev_last_count/id` y el auto-cierre a 900 vblanks; `pes6_ml_dev_rows` queda para el
+  drawer. En `android/main.c` se quitaron el dibujo, la entrada y las condiciones de panel.
+- Verificación: sin referencias restantes a `ml_dev_screen`/`ml_dev_panel`/`pes6_ml_dev_panel`;
+  sintaxis C11 con `-Wall -Wextra` OK en `ml_dev.c`, `ml_drawer.c`, `savemenu.c`, `ml_dev_game.c`
+  y `ml_drawer_game.c`; `tools/ml_dev_test` OK.
