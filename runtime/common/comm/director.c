@@ -659,6 +659,7 @@ static int ps2_name_event(int player) {
         p2_ctx_set(&c, 6, n != 0); p2_ctx_set(&c, 7, n == 1); p2_ctx_set(&c, 8, n == 2);
         p2_ctx_set(&c, 9, n == 3); p2_ctx_set(&c, 10, n == 4); p2_ctx_set(&c, 11, n > 4);
     }
+    p2_ctx_set(&c, 17, r1_reception_switch());
     const int n = p2_play(9, &c, out, 3);
     if (n <= 0) return 0;
     for (int i = 0; i < n; i++) seq_add_d(out[i].clip, 2, out[i].delay_ms);

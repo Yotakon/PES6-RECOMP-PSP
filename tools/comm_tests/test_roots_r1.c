@@ -157,6 +157,20 @@ static void test_root11(void) {
     CHECK_EQ(count_root(11), n);
 }
 
+/* FUN_0032B0E0, bit 17: pase a la otra banda con los dos fuera de 5160, o separados más de 9472. */
+static void test_reception_switch(void) {
+    static const struct { float from, to; int sw; } k[] = {
+        { 6000.0f, -6000.0f, 1 }, { 4000.0f, -4000.0f, 0 }, { 8000.0f, -2000.0f, 1 }, { 7000.0f, 6000.0f, 0 } };
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) {
+        setup();
+        put(2, 0, 0.0f, k[i].from); put(3, 0, 0.0f, k[i].to);
+        ring_push(1, 2, 0, 0); tick(1);
+        ring_push(4, 3, 0, 0); tick(1);
+        CHECK_EQ(r1_take_reception(), 3);
+        CHECK_EQ(r1_reception_switch(), k[i].sw);
+    }
+}
+
 static void test_root10_21(void) {
     setup();
     /* el equipo 1 defiende en +x con su línea de fuera de juego en x = 6000 (lado 1: su propio marco es el de -x, así que la línea se guarda tal cual) */
@@ -520,6 +534,7 @@ int main(void) {
     test_root11();
     test_root10_21();
     test_root14();
+    test_reception_switch();
     test_root15();
     test_root18();
     test_roots_7_8_32();

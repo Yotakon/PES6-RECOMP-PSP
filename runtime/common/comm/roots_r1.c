@@ -80,7 +80,7 @@ static struct {
     int i_on, i_p; unsigned i_at;         /* raíz 17: FUN_0032C330 espera */
     int w_on, w_wait, w_who, w_long; unsigned w_at; float w_x, w_z;   /* raíz 19: FUN_00329710 -> FUN_00329560 */
     int ev_icpt, ev_tackle, tk_class, tk_long;
-    int ev_name, ev_shot, ev_wood, after_shot;
+    int ev_name, name_switch, ev_shot, ev_wood, after_shot;
     float wood_z;
     int run, last_from;                   /* FUN_0032E2B0: pases seguidos (+0x38 del registro) y quién golpeó el último */
 } S;
@@ -310,7 +310,11 @@ static void icpt_record(unsigned now, int t, int p) {
     if (prev < 1 || prev > 22) return;
     if (same_team(p, prev)) {                                                   /* raíz 9 (FUN_0032C5C0, español: FUN_0032B0E0) */
         const int cur = ring_sub(0);
-        if (sub != 3 && sub != 4 && sub != 7 && sub != 8 && cur != 0x0E && cur != 9 && cur != 0x0C) S.ev_name = p;
+        if (sub != 3 && sub != 4 && sub != 7 && sub != 8 && cur != 0x0E && cur != 9 && cur != 0x0C) {
+            const float a = pl_z(p), b = pl_z(prev);                             /* FUN_0032B0E0, bit 17: cambio de banda */
+            S.ev_name = p;
+            S.name_switch = a * b < 0.0f && ((fabsf(a) > 5160.0f && fabsf(b) > 5160.0f) || fabsf(a - b) > 9472.0f);
+        }
         return;
     }
     if (sub == 4 || sub == 7 || sub == 8) return;                               /* esos golpeos no crean el vigilante */
@@ -326,6 +330,7 @@ static void shot_record(int t, int p) {
 }
 int r1_take_shot(void) { const int p = S.ev_shot; S.ev_shot = 0; return p; }
 int r1_take_wood(float *z) { const int w = S.ev_wood; S.ev_wood = 0; if (w) *z = S.wood_z; return w; }
+int r1_reception_switch(void) { return S.name_switch; }
 int r1_take_reception(void) { const int p = S.ev_name; S.ev_name = 0; return p; }
 /* FUN_00AA3540 = FUN_08EBDD40 (PSP): distancia² al rival marcado como más cercano (0x08A2F64F, o el segundo si aquel está en estado 0x10). */
 static float nearest_rival_d2(int p) {
