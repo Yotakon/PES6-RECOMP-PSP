@@ -1,0 +1,236 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+env: PES6_REF_MATCH_LOG
+[lang] English (from the locale en)
+gpu: Android Emulator OpenGL ES Translator (Google SwiftShader) -> automatic resolution up to x2
+ge_gl: fill-rate options 0x7
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[gameplay] controls PS2
+[assets] P6PAK /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak: 36 malla(s) P6M de estadio
+[assets] 36 malla(s) P6M de estadio en /storage/emulated/0/PES6Recomp/assets/stadiums (con P6PAK)
+[p6mbody] 149 cuerpo(s) P6M nativo(s) en /storage/emulated/0/PES6Recomp/assets/bodies; pose del rig vivo
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt); 4720 entrada(s) PC (1233 KIT_PNG, 882 config, 2605 asset) y 0 PS2 en /storage/emulated/0/PES6Recomp/assets/kits.p6pak
+[stadiums] 1 in /storage/emulated/0/PES6Recomp/mods/stadiums
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_gl: internal resolution 960x544, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[audio] t=0.00 started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 960x544
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4422 4442)
+[audio] 2 cuts (a channel ran dry)
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+[fps] 13.1  (scene 2 frame 149) worst 239 ms, 140 over 50 ms; GE thread 33%, game waits for it 54.4 ms/frame; rss 172 MB
+[fps] 12.5  (scene 2 frame 298) worst 198 ms, 149 over 50 ms; GE thread 25%, game waits for it 66.5 ms/frame; rss 171 MB
+[fps] 13.1  (scene 2 frame 448) worst 146 ms, 149 over 50 ms; GE thread 37%, game waits for it 63.8 ms/frame; rss 172 MB
+[stadiums] redes: del estadio (estadio 2 variante 0)
+[stadiums] 9583 minimo listo: 36864 bytes (clima 0: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+AllocPartition -> uid 0x10009 at 0x09F94000 size 106496 (ends 0x09FAE000)
+[kserv] 0_text.afs table replaced (pointer 1, absolute sectors)
+[stadiums] PS2 02 Catalonia Stadium (nativo P6M estadio 2, 9583 minimo)
+[p6mesh] estadio 2: 168 mallas, 800 secciones, 12860 triangulos, 61 texturas (145.4 ms)
+[p6mesh] estadio 2 v1: 175 mallas, 807 secciones, 13069 triangulos, 65 texturas (233.3 ms)
+[p6mesh] estadio 2 v2: 180 mallas, 813 secciones, 13097 triangulos, 68 texturas (173.8 ms)
+[fps] 11.7  (scene 3 frame 39) worst 359 ms, 147 over 50 ms; GE thread 30%, game waits for it 72.5 ms/frame; rss 195 MB
+[fps] 15.0  (scene 3 frame 190) worst 161 ms, 146 over 50 ms; GE thread 33%, game waits for it 54.4 ms/frame; rss 195 MB
+[fps] 11.5  (scene 3 frame 340) worst 408 ms, 149 over 50 ms; GE thread 43%, game waits for it 72.8 ms/frame; rss 196 MB
+[audio] 1 cuts (a channel ran dry)
+[fps] 12.3  (scene 4 frame 149) worst 384 ms, 152 over 50 ms; GE thread 35%, game waits for it 61.5 ms/frame; rss 198 MB
+[audio] 9 cuts (a channel ran dry)
+[audio] t=104.99 xruns +1 (total 1) scene 4 frame 239
+[fps] 12.8  (scene 4 frame 300) worst 150 ms, 150 over 50 ms; GE thread 31%, game waits for it 62.0 ms/frame; rss 199 MB
+[fps] 12.4  (scene 4 frame 450) worst 223 ms, 146 over 50 ms; GE thread 31%, game waits for it 65.9 ms/frame; rss 199 MB
+[audio] 2 cuts (a channel ran dry)
+[fps] 13.0  (scene 4 frame 600) worst 182 ms, 145 over 50 ms; GE thread 37%, game waits for it 61.0 ms/frame; rss 199 MB
+[fps] 12.9  (scene 4 frame 750) worst 130 ms, 149 over 50 ms; GE thread 35%, game waits for it 63.7 ms/frame; rss 200 MB
+[p6mesh] estadio 2: 168 mallas, 800 secciones, 12860 triangulos, 61 texturas (30.3 ms)
+[p6mesh] estadio nativo 2 activo (variante 0, publico 3)
+[fps] 12.8  (scene 6 frame 102) worst 514 ms, 138 over 50 ms; GE thread 40%, game waits for it 58.7 ms/frame; rss 211 MB
+[audio] 6 cuts (a channel ran dry)
+[fps] 14.2  (scene 6 frame 252) worst 100 ms, 150 over 50 ms; GE thread 45%, game waits for it 60.9 ms/frame; rss 211 MB
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces (nativas en assets/heads)
+[p6mbody] bloque 09add480: modelo 0 (body0996.p6m)
+[p6mbody] por cuadro: 2.0 ms reconociendo 1 primitivas, 1.0 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[p6mbody] modelo del kit 0 -> body0996.p6m
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[fps] 13.5  (scene 6 frame 403) worst 230 ms, 150 over 50 ms; GE thread 44%, game waits for it 60.2 ms/frame; rss 211 MB
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[fps] 13.5  (scene 6 frame 555) worst 141 ms, 149 over 50 ms; GE thread 70%, game waits for it 54.6 ms/frame; rss 212 MB
+[audio] t=198.36 xruns +1 (total 2) scene 6 frame 676
+[fps] 13.5  (scene 6 frame 707) worst 209 ms, 150 over 50 ms; GE thread 69%, game waits for it 58.8 ms/frame; rss 212 MB
+[fps] 13.9  (scene 6 frame 859) worst 84 ms, 152 over 50 ms; GE thread 79%, game waits for it 55.7 ms/frame; rss 213 MB
+[audio] t=216.05 xruns +1 (total 3) scene 6 frame 919
+[audio] t=218.28 xruns +1 (total 4) scene 6 frame 949
+[fps] 13.5  (scene 6 frame 1010) worst 167 ms, 149 over 50 ms; GE thread 70%, game waits for it 58.4 ms/frame; rss 213 MB
+[fps] 12.5  (scene 6 frame 1161) worst 172 ms, 150 over 50 ms; GE thread 75%, game waits for it 65.0 ms/frame; rss 213 MB
+[audio] t=242.04 xruns +1 (total 5) scene 6 frame 1253
+[fps] 12.6  (scene 6 frame 1313) worst 95 ms, 152 over 50 ms; GE thread 72%, game waits for it 62.4 ms/frame; rss 214 MB
+[p6mbody] poses guardadas por cuadro: hasta 5 (caben 256)
+[p6mbody] 10 s: 2008 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 6 ms en huesos
+[p6mbody]   identidad directa 21586, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 86 primitivas, 1.4 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[p6mbody] modelo del kit 1 -> body0997.p6m
+[audio] t=260.91 xruns +1 (total 6) scene 6 frame 1465
+[fps] 10.8  (scene 6 frame 1465) worst 1272 ms, 149 over 50 ms; GE thread 75%, game waits for it 70.0 ms/frame; rss 217 MB
+[audio] 2 cuts (a channel ran dry)
+[audio] t=263.61 xruns +1 (total 7) scene 6 frame 1495
+[fps] 10.9  (scene 6 frame 1614) worst 198 ms, 148 over 50 ms; GE thread 75%, game waits for it 74.7 ms/frame; rss 217 MB
+[fps] 10.9  (scene 6 frame 1764) worst 183 ms, 149 over 50 ms; GE thread 76%, game waits for it 75.5 ms/frame; rss 217 MB
+[audio] t=295.92 xruns +1 (total 8) scene 6 frame 1853
+[fps] 11.7  (scene 6 frame 1913) worst 105 ms, 149 over 50 ms; GE thread 76%, game waits for it 68.5 ms/frame; rss 218 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5391 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 11 ms en huesos
+[p6mbody]   identidad directa 52113, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.6 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 11.9  (scene 6 frame 2063) worst 183 ms, 146 over 50 ms; GE thread 77%, game waits for it 63.2 ms/frame; rss 218 MB
+[audio] t=318.73 xruns +1 (total 9) scene 6 frame 2123
+[fps] 11.9  (scene 6 frame 2213) worst 172 ms, 149 over 50 ms; GE thread 74%, game waits for it 63.1 ms/frame; rss 218 MB
+[audio] t=328.79 xruns +1 (total 10) scene 6 frame 2243
+[audio] t=333.74 xruns +1 (total 11) scene 6 frame 2303
+[fps] 11.9  (scene 6 frame 2362) worst 166 ms, 148 over 50 ms; GE thread 70%, game waits for it 68.5 ms/frame; rss 218 MB
+[audio] t=341.20 xruns +1 (total 12) scene 6 frame 2391
+[fps] 12.2  (scene 6 frame 2511) worst 163 ms, 148 over 50 ms; GE thread 78%, game waits for it 63.8 ms/frame; rss 218 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5400 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 16 ms en huesos
+[p6mbody]   identidad directa 52200, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.6 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 11.8  (scene 6 frame 2662) worst 150 ms, 148 over 50 ms; GE thread 73%, game waits for it 65.3 ms/frame; rss 219 MB
+[audio] t=376.42 xruns +1 (total 13) scene 6 frame 2811
+[fps] 11.8  (scene 6 frame 2811) worst 145 ms, 147 over 50 ms; GE thread 74%, game waits for it 66.0 ms/frame; rss 219 MB
+[fps] 11.8  (scene 6 frame 2962) worst 138 ms, 151 over 50 ms; GE thread 71%, game waits for it 70.7 ms/frame; rss 219 MB
+[audio] t=399.19 xruns +1 (total 14) scene 6 frame 3082
+[fps] 12.0  (scene 6 frame 3112) worst 134 ms, 150 over 50 ms; GE thread 80%, game waits for it 61.7 ms/frame; rss 219 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5400 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 15 ms en huesos
+[p6mbody]   identidad directa 52200, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.7 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 11.8  (scene 6 frame 3262) worst 163 ms, 147 over 50 ms; GE thread 72%, game waits for it 66.8 ms/frame; rss 219 MB
+[fps] 11.1  (scene 6 frame 3413) worst 152 ms, 150 over 50 ms; GE thread 51%, game waits for it 76.5 ms/frame; rss 219 MB
+[fps] 11.6  (scene 6 frame 3563) worst 166 ms, 147 over 50 ms; GE thread 74%, game waits for it 67.5 ms/frame; rss 220 MB
+[fps] 11.9  (scene 6 frame 3712) worst 139 ms, 149 over 50 ms; GE thread 78%, game waits for it 64.9 ms/frame; rss 220 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5400 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 9 ms en huesos
+[p6mbody]   identidad directa 52200, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.7 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 11.7  (scene 6 frame 3862) worst 150 ms, 149 over 50 ms; GE thread 75%, game waits for it 62.9 ms/frame; rss 220 MB
+[audio] t=468.72 xruns +1 (total 15) scene 6 frame 3892
+[fps] 11.6  (scene 6 frame 4012) worst 176 ms, 146 over 50 ms; GE thread 71%, game waits for it 69.7 ms/frame; rss 220 MB
+[fps] 12.0  (scene 6 frame 4161) worst 154 ms, 148 over 50 ms; GE thread 79%, game waits for it 62.1 ms/frame; rss 220 MB
+[fps] 11.9  (scene 6 frame 4311) worst 158 ms, 148 over 50 ms; GE thread 72%, game waits for it 66.7 ms/frame; rss 221 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5400 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 9 ms en huesos
+[p6mbody]   identidad directa 52200, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.6 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 11.8  (scene 6 frame 4461) worst 154 ms, 150 over 50 ms; GE thread 74%, game waits for it 63.9 ms/frame; rss 221 MB
+[fps] 11.9  (scene 6 frame 4610) worst 150 ms, 147 over 50 ms; GE thread 77%, game waits for it 61.4 ms/frame; rss 221 MB
+[fps] 9.9  (scene 6 frame 4759) worst 199 ms, 146 over 50 ms; GE thread 74%, game waits for it 83.2 ms/frame; rss 221 MB
+[fps] 9.6  (scene 6 frame 4908) worst 201 ms, 145 over 50 ms; GE thread 74%, game waits for it 84.3 ms/frame; rss 221 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5400 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 18 ms en huesos
+[p6mbody]   identidad directa 52200, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.7 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[audio] t=575.27 xruns +1 (total 16) scene 6 frame 5058
+[fps] 9.8  (scene 6 frame 5058) worst 215 ms, 145 over 50 ms; GE thread 76%, game waits for it 83.1 ms/frame; rss 221 MB
+[fps] 9.5  (scene 6 frame 5207) worst 241 ms, 147 over 50 ms; GE thread 75%, game waits for it 87.5 ms/frame; rss 224 MB
+[fps] 9.6  (scene 6 frame 5355) worst 185 ms, 146 over 50 ms; GE thread 76%, game waits for it 85.9 ms/frame; rss 221 MB
+[audio] t=615.55 xruns +2 (total 18) scene 6 frame 5446
+[fps] 9.9  (scene 6 frame 5506) worst 158 ms, 151 over 50 ms; GE thread 71%, game waits for it 85.9 ms/frame; rss 221 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5400 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 22 ms en huesos
+[p6mbody]   identidad directa 52200, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 20650, piel 8673, sin color 21, puestos 8652, sin jugador 0; ultimo color ff0e0cb3
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.8 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 9.7  (scene 6 frame 5656) worst 210 ms, 149 over 50 ms; GE thread 73%, game waits for it 84.7 ms/frame; rss 221 MB
+[fps] 9.6  (scene 6 frame 5806) worst 191 ms, 148 over 50 ms; GE thread 74%, game waits for it 85.2 ms/frame; rss 221 MB
+[audio] t=655.68 xruns +1 (total 19) scene 6 frame 5836
+[fps] 9.7  (scene 6 frame 5955) worst 210 ms, 146 over 50 ms; GE thread 78%, game waits for it 87.0 ms/frame; rss 221 MB
+[fps] 9.9  (scene 6 frame 6105) worst 199 ms, 149 over 50 ms; GE thread 77%, game waits for it 83.2 ms/frame; rss 221 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5400 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 15 ms en huesos
+[p6mbody]   identidad directa 52200, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 30000, piel 12600, sin color 0, puestos 12600, sin jugador 0; ultimo color ff0e0cb3
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.8 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 11.9  (scene 6 frame 6254) worst 161 ms, 147 over 50 ms; GE thread 74%, game waits for it 69.6 ms/frame; rss 221 MB
+[fps] 11.8  (scene 6 frame 6404) worst 172 ms, 149 over 50 ms; GE thread 68%, game waits for it 68.8 ms/frame; rss 221 MB
+[audio] t=713.76 xruns +2 (total 21) scene 6 frame 6465
+[fps] 11.6  (scene 6 frame 6555) worst 195 ms, 148 over 50 ms; GE thread 74%, game waits for it 65.9 ms/frame; rss 222 MB
+[fps] 11.9  (scene 6 frame 6703) worst 182 ms, 144 over 50 ms; GE thread 78%, game waits for it 68.9 ms/frame; rss 222 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 5400 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 13 ms en huesos
+[p6mbody]   identidad directa 52200, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 30000, piel 12600, sin color 0, puestos 12600, sin jugador 0; ultimo color ff0e0cb3
+[p6mbody] por cuadro: 0.1 ms reconociendo 87 primitivas, 0.8 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 11.9  (scene 6 frame 6851) worst 149 ms, 146 over 50 ms; GE thread 75%, game waits for it 69.0 ms/frame; rss 222 MB
