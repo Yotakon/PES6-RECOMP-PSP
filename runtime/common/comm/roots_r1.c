@@ -463,9 +463,54 @@ static void root23_tick(const r1_host_t *h, unsigned now) {                     
 
 /* ---- raíz 72: cambio de jugadores ----
  * FUN_00354820 espera la escena del cambio (fase 1 = 12 y subestado 15) con su indicador, FUN_00353BD0 habla una vez y FUN_00352430 espera a que la escena
- * acabe. Portados los bits de cantidad y los
- * de lesión; los de tarjetas, posiciones, marcador y rendimiento del que sale todavía no (quedan a 0: esas frases no suenan). */
+ * acabe. Portados cantidad, lesión, tarjetas,
+ * retiro y fichaje nuevo; puesto del que entra y "mantener la ventaja" solo con el equipo ganando. Faltan cansancio (bit 0x68), rendimiento del que sale
+ * (bit 0x70) y las frases de empate o derrota, que van detrás de ese nodo (quedan a 0: no suenan). */
 static int guest_ptr(uint32_t a) { return a >= 0x08800000u && a < 0x0A000000u; }
+/* FUN_00292ED0: 0 portero, 1 defensa, 2 medio, 3 delantero. */
+static int r72_line(int pos) { return pos == 0 ? 0 : pos < 5 ? 1 : pos < 10 ? 2 : 3; }
+/* Motivos 1 a 3 en algún cambio del equipo: el PS2 puede decir la frase de cansancio (nodo del bit 0x68), que va antes que las de marcador. */
+static int r72_may_be_tired(int t, int n) {
+    for (int i = 0; i < n && i < 16; i++) {
+        const int why = mem_r8(A_R72_RECORDS + (uint32_t)i * 8u + (uint32_t)t * 0x8Bu + 4u);
+        if (why >= 1 && why <= 3) return 1;
+    }
+    return 0;
+}
+/* Bits del jugador que sale y del que entra (FUN_00353090, FUN_00352870, FUN_00352A10, FUN_003524C0). */
+static void r72_player_bits(p2_ctx *c, unsigned f, uint32_t info, int t, int n) {
+    int out = (int8_t)mem_r8(info + 2), in = (int8_t)mem_r8(info + 3);
+    if (out < 0) out = -out;
+    if (in < 0) in = -in;
+    if (out >= 32 || in >= 32) return;
+    const uint32_t team = A_R72_PLAYERS + (uint32_t)t * 0x6900u;
+    const uint32_t po = team + (uint32_t)out * 0x348u, pi = team + (uint32_t)in * 0x348u;
+    const int pos_in = mem_r8(info + 5), line = r72_line(pos_in);
+    const int yellow = mem_r8(po + R72_P_YELLOW), red = mem_r8(po + R72_P_RED);
+    p2_ctx_set(c, 0x49, yellow == 1 || red);                /* se va con tarjeta */
+    p2_ctx_set(c, 0x4A, red != 0);
+    p2_ctx_set(c, 0x4B, line == 0);
+    p2_ctx_set(c, 0x4C, line == 1);
+    p2_ctx_set(c, 0x4D, line == 3);
+    p2_ctx_set(c, 0x4E, yellow == 1);
+    const int winning = g_team_goals(t) > g_team_goals(t ^ 1);     /* código del marcador mayor que 13 */
+    const int new_in = mem_r8(pi + R72_P_NEW) & 1u, new_out = mem_r8(po + R72_P_NEW) & 1u;
+    const int b10 = (f >> 6 & 1u) && (f >> 8 & 1u) && !(f >> 3 & 1u) && !(f >> 4 & 1u) && !(f >> 5 & 1u);   /* FUN_00C225F0 */
+    const int b33 = mem_r8(A_R1_MODE) == 4 && new_in && ((mem_r8(po + R72_P_NATION) & 7) >= 4 || b10);
+    p2_ctx_set(c, 0x64, (f >> 3 & 1u) && !(f >> 5 & 1u));   /* FUN_00C227A0 */
+    p2_ctx_set(c, 0x1B, new_in && !(b33 && winning));
+    p2_ctx_set(c, 0x1E, (mem_r8(pi + R72_P_NATION) & 7) >= 4);
+    /* Lo de abajo va detrás de los nodos 0x68 y 0x70 del guion. Ganando, el PS2 no pone el 0x70 (FUN_003524C0); el 0x68 pide un motivo 1 a 3. */
+    if (!winning || r72_may_be_tired(t, n)) return;
+    p2_ctx_set(c, 0x20, 1);
+    p2_ctx_set(c, 0x21, !b10);
+    p2_ctx_set(c, 0x22, new_out);
+    p2_ctx_set(c, 0x40, mem_r8(A_R72_PERIOD) == 1);
+    p2_ctx_set(c, 0x5A, line == 3);
+    p2_ctx_set(c, 0x5B, line == 2);
+    p2_ctx_set(c, 0x5C, pos_in == 9);
+    p2_ctx_set(c, 0x5E, line == 1);
+}
 static void root72_tick(const r1_host_t *h) {
     if (g_phase(0) != 4 || g_phase(1) != 12 || mem_r8(A_R72_SUBSTATE) != 15) { S.t72_said = 0; return; }
     if (S.t72_said) return;
@@ -493,6 +538,7 @@ static void root72_tick(const r1_host_t *h) {
     p2_ctx_set(&c, 0x9B, now == 2);
     p2_ctx_set(&c, 0x9C, now == 1 && total == 2);
     p2_ctx_set(&c, 0x9D, now == 1 && total == 1);
+    r72_player_bits(&c, f, info, t, total + now);
     h->say(72, &c, 6);
 }
 

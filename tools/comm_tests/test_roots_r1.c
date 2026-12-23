@@ -613,6 +613,26 @@ static void test_root72(void) {
     CHECK_EQ(bit(last_ctx(), 0x43), 1);
     CHECK_EQ(bit(last_ctx(), 0x45), 1);
     CHECK_EQ(bit(last_ctx(), 0x44), 0);
+
+    const uint32_t out = A_R72_PLAYERS + 5u * 0x348u;
+    poke8(info + 2, 5); poke8(info + 3, 14); poke8(info + 5, 12);   /* entra un delantero */
+    poke8(out + R72_P_YELLOW, 1);
+    poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x49), 1);
+    CHECK_EQ(bit(last_ctx(), 0x4E), 1);
+    CHECK_EQ(bit(last_ctx(), 0x4D), 1);
+    CHECK_EQ(bit(last_ctx(), 0x20), 0);               /* 0-0: nada de ventaja ni de puesto */
+    CHECK_EQ(bit(last_ctx(), 0x5A), 0);
+
+    const uint32_t st = 0x09200100u;                  /* el equipo 0 gana 1-0 */
+    poke32(A_TEAM_STATS_PTR, st); poke16(st + 8u, 1); poke16(st + TEAM_STATS_SIZE + 8u, 0);
+    poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x20), 1);
+    CHECK_EQ(bit(last_ctx(), 0x5A), 1);
+    poke8(A_R72_RECORDS + 4u, 2);                     /* motivo 2: puede tocar la frase de cansancio, que va antes */
+    poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x20), 0);
+    CHECK_EQ(bit(last_ctx(), 0x49), 1);
 }
 
 int main(void) {

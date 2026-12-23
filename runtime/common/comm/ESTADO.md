@@ -126,4 +126,6 @@ Siguen hablando sin estar verificadas (Fase 2):
 ## Raíz 72, cambios (parcial)
 - Hecho (`roots_r1.c`, `root72_tick`): detección de la escena del cambio (FUN_08FE4210 = PS2 FUN_00BD9AA0 + indicador), frases de primer, segundo, doble, varios, último cambio, ambos equipos y lesión. Corta la voz antes (FUN_003332D0).
 - Probado: test_root72, el árbol real y una partida simulada con un cambio hecho desde la pausa (bits 1,9,0x9D; clip 1727).
-- Falta: tarjetas, novato/fichaje, posiciones, marcador/minuto, cansancio y rendimiento del que sale (FUN_00353090, FUN_00352D20, FUN_00352870, FUN_00352A10, FUN_003524C0); el panel de cambios del entrenador (FUN_00C7EF80, bit 0).
+- Añadido: tarjetas, retiro, fichaje nuevo; con el equipo ganando, "defender la ventaja" y puesto del que entra (si ningún motivo de cambio es 1 a 3).
+- Comprobado en partida simulada: registro 0x08A2F302 (entra, sale, motivo en +4) y bits 1,9,0x4C,0x9D. Tarjetas y ventaja solo con prueba unitaria y guion real.
+- Falta: cansancio (bit 0x68, FUN_003414D0), rendimiento del que sale (bit 0x70, FUN_003534A0), frases de empate o derrota (van detrás) y el panel del entrenador (FUN_00C7EF80).

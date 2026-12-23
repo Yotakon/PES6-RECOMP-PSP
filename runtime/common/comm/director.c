@@ -160,7 +160,7 @@ static int r1h_say(int root, const p2_ctx *c, int prio) {
     const int n = p2_play(root, c, out, 6);
     if (g_log) {
         char bs[120] = "";
-        for (int b = 0; b < 64 && strlen(bs) < sizeof bs - 6; b++) if (c->bits[b / 32] >> (b % 32) & 1u) snprintf(bs + strlen(bs), sizeof bs - strlen(bs), "%s%d", bs[0] ? "," : "", b);
+        for (int b = 0; b < P2_CTX_BITS && strlen(bs) < sizeof bs - 6; b++) if (c->bits[b / 32] >> (b % 32) & 1u) snprintf(bs + strlen(bs), sizeof bs - strlen(bs), "%s%d", bs[0] ? "," : "", b);
         plog("[comm] v%u raíz %d (bits %s) -> %d líneas del guion%s", g_vblank, root, bs, n, c->busy ? " (habla otro)" : "");
     }
     if (n <= 0) return 0;

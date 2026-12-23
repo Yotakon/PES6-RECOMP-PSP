@@ -62,6 +62,14 @@ void r1_set_mask(unsigned mask);
 #define A_R72_INFO      0x090BAAB0u   /* puntero a 8 B: u16 banderas, +6 y +7 cambios de cada equipo en esta tanda (FUN_08F98B00) */
 #define A_R72_DONE      0x08A2F6F8u   /* u8[2] cambios ya hechos por equipo (PS2 0x591EF8) */
 #define A_R72_MAX       0x08A2F3DBu   /* u8 cambios permitidos (PS2 0x591BC3) */
+/* La tanda en A_R72_INFO: +2 sale, +3 entra, +4 puesto del que sale, +5 puesto del que entra (FUN_08F98B00; PS2 0x00C22860/830/810/7F0). */
+#define A_R72_RECORDS   0x08A2F302u   /* cambios: registros de 8 B, 0x8B por equipo; +4 motivo (FUN_09037F08; PS2 0x591AE6) */
+#define A_R72_PLAYERS   0x08A301C0u   /* fichas de partido: 0x348 por jugador, 0x6900 por equipo (PS2 0x5929E8) */
+#define A_R72_PERIOD    0x08A2F5D9u   /* u8 periodo (PS2 0x591DCD) */
+#define R72_P_NATION    0x4Du         /* &7: índice de la tabla PS2 0x3B7208 (bit 0x1E: valor mayor que 2 = 4 a 7) */
+#define R72_P_NEW       0x67u         /* bit 0: fichaje nuevo (FUN_00311C50) */
+#define R72_P_YELLOW    0x6Du         /* FUN_0030EDB0 */
+#define R72_P_RED       0x6Eu         /* FUN_0030ECA0 */
 /* Una vez por vblank con el partido en marcha y sin pausa. `vblank` es el contador del director (60 por segundo). */
 void r1_frame(const r1_host_t *h, unsigned vblank);
 /* Charla de antes del saque (raíz 5, FUN_0031E8A0). second_half = 0 antes del primer saque, 1 antes del de la segunda parte. */
