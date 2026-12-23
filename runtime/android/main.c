@@ -59,6 +59,7 @@ void pes6_vk_set_cache(const char *path);
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 
+#include "comm/game.h"
 #include "../desktop/overlays.h"
 #include "../desktop/rbprobe.h"
 #include "atrac.h"
@@ -3761,6 +3762,7 @@ void android_main(struct android_app *app) {
     psp_io_set_root(dir);
     pes6_tuning_init(dir);                      /* gameplay parameters: <files>/tuning.txt (docs/25 §2) */
     pes6_tuning_apply_data("EBOOT.elf");
+    pes6_comm_set_enabled(pes6_settings_current.commentary);
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
     pes6_gameplay_apply(pes6_settings_current.game_controls);
     pes6_kserv_init(mods);
