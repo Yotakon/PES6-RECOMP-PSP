@@ -443,8 +443,10 @@ static void root23_say(const r1_host_t *h, unsigned now) {                      
     p2_ctx_set(&c, 10, ahead);
     h->say(23, &c, 3);
 }
-static void root23_tick(const r1_host_t *h, unsigned now, int live) {            /* FUN_00319BD0 */
-    if (!live) { S.t23_on = 0; return; }
+static int clock_ok(void);
+static void root23_tick(const r1_host_t *h, unsigned now) {                      /* FUN_00319BD0 */
+    /* FUN_0031BB70: con el reloj parado (FUN_0030DBA0 == 0) borra las tareas de prioridad >= 4 (FUN_003387E0), esta vigilancia incluida */
+    if (g_phase(0) != 4 || g_goal_flag() || !clock_ok()) { S.t23_on = 0; return; }
     if (!S.t23_on) return;
     if (mem_r8(g_chara(r23_index(S.t23_prev)) + PLAYER_STATE) == 0x14) S.t23_t38 = now + 1u;
     const int r = s_tackle_result(g_chara(r23_index(S.t23_tk)));
@@ -671,7 +673,7 @@ void r1_frame(const r1_host_t *h, unsigned now) {
     if (hd && hd < 23) S.holder = hd; else if (!hd) S.holder = 0;
     if (live) icpt_tick(now); else S.i_on = 0;
     tackle_tick(now, live);
-    root23_tick(h, now, live);
+    root23_tick(h, now);
     if (newrec && live) root23_record(S.rec_player);
     root12(h, now, live);
     root16(h, now);

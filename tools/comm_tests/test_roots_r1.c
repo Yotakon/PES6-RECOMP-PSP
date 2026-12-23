@@ -558,8 +558,14 @@ static void test_root23(void) {
     CHECK_EQ(count_root(23), 0);
 
     tackle_scene(1);
-    poke8(A_PHASE + 1, 10); g_tk_res = 1; tick(1);   /* pitan: no se comenta */
+    poke8(A_R2_RESTART_FL, 2); g_tk_res = 1; tick(1); /* reloj parado: la vigilancia se borra */
     CHECK_EQ(count_root(23), 0);
+    poke8(A_R2_RESTART_FL, 0); tick(3);
+    CHECK_EQ(count_root(23), 0);                      /* y no resucita */
+
+    tackle_scene(1);
+    poke8(A_PHASE + 1, 10); g_tk_res = 1; tick(1);    /* otra subfase con el reloj en marcha: sigue viva */
+    CHECK_EQ(count_root(23), 1);
     r1_set_tackle_queries(0, 0);
 }
 
