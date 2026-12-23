@@ -61,6 +61,14 @@ void r1_frame(const r1_host_t *h, unsigned vblank);
 /* Charla de antes del saque (raíz 5, FUN_0031E8A0). second_half = 0 antes del primer saque, 1 antes del de la segunda parte. */
 void r1_prematch(const r1_host_t *h, int second_half);
 
+/* Raíz 23: FUN_00992220 (¿vale la entrada?) y FUN_00991F40 (cómo acabó: 0 sigue; 1, 2 o 0xFF, acabada). Reciben el registro del jugador que entra.
+ * Sin ellas la raíz 23 calla. */
+typedef int (*r1_tackle_ok_fn)(uint32_t player_record);
+typedef int (*r1_tackle_result_fn)(uint32_t player_record);
+void r1_set_tackle_queries(r1_tackle_ok_fn ok, r1_tackle_result_fn result);
+void r1_note_interception_said(void);          /* la raíz 17 habló: la 23 calla 30 ticks */
+void r1_note_shot_said(void);                  /* la raíz 33 habló: la 23 no se crea durante 4 ticks */
+
 /* El director detectó un despeje (raíz 31): la raíz 14 espera al siguiente que coja el balón. */
 void r1_clearance(void);
 

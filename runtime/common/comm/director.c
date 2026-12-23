@@ -310,6 +310,8 @@ static void event(int e) {
     if (!voice_active()) { g_events++; if (g_log) plog("[comm] v%u %s (sin audio)", g_vblank, k_event[e]); return; }   /* sin salida de audio: solo se cuentan */
     /* Saque de banda: FUN_00320B60 crea FUN_003204B0 sin espera en cuanto la escena está montada; las probabilidades son las del guion. */
     event_tree(e);
+    if (g_event_lines && e == EV_INTERCEPTION) r1_note_interception_said();
+    if (g_event_lines && e == EV_SHOT) r1_note_shot_said();
 }
 
 

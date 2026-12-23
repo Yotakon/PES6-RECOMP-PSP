@@ -73,9 +73,11 @@ Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un 
 - Portada en `roots_r3.c` (`FUN_00348E70 → FUN_00345810`); anillo copiado por `FUN_0031B900` = PSP `0x090B3CC8` desde `+4`. Prueba de escritorio; sin probar en partido (falta confirmar que en el primer paso tras el saque el anillo ya tiene el golpe).
 - No portado: la segunda rama de `FUN_00345810` (`FUN_00343470`, toque de tipo 1 y subtipo 0xC cuando el guion no habla), que es otra raíz.
 
-### Raíz 23 (pendiente)
-- El registro `rec+0x74` es la copia del anillo (ya no es un bloqueo). Camino del español: `FUN_00319D50 → FUN_00319BD0 → FUN_003198C0`.
-- Falta: `FUN_00991F40` / `FUN_00992220` (PSP `0x08DAF978` / `0x08DAFC60`), la tarea `FUN_00329560` y el contador `rec+0x14` (`FUN_0032A050`, 30).
+### Raíz 23 (hecha)
+- La entrada: `FUN_00319D50 → FUN_00319BD0 → FUN_003198C0` (`roots_r1.c`). `FUN_00992220` y `FUN_00991F40` se llaman al propio juego (PSP `0x08DAFC60`, `0x08DAF978`).
+- Silencios del PS2 incluidos: tarea de la raíz 19 viva, raíz 17 en los últimos 30 ticks, línea de tiro en los últimos 4.
+- Muere con el saque (banderas 4, 5 y 6), el mismo criterio que las raíces 17 y 19; no se ha localizado en el PS2 quién borra la tarea.
+- Comprobado: pruebas de escritorio y un partido simulado (habla; `bad mem` 0). Sin comprobar en el móvil.
 
 ### Regla: sin aproximaciones, heurísticas ni invenciones. Lo que aún no la cumple
 - Raíz 44: puertas `FUN_0030DBA0` y `FUN_0030F050` portadas (PSP `FUN_08FD7D10`); el orden de pasos de `FUN_00356E00` no cambia el resultado. Sin probar en partido. Las 41 y 42 tienen las mismas puertas (`FUN_00344EA0`).
