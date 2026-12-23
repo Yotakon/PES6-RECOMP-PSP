@@ -650,6 +650,8 @@ static void sleeve_probe(const pes6_p6mbody *b, body_var *var) {
 /* Jugador del modelo cuyas listas se estan dibujando (lo anuncia faces.c, en orden en la cola GE). */
 static int g_draw_player = -1;
 static uint32_t g_inner_color[8192];
+/* diagnostico cada 10 s: nodos de jugadores con inner, sin color todavia, y piezas puestas */
+static unsigned g_in_shirt, g_in_skin, g_in_nocolor, g_in_drawn, g_in_noplayer;
 void pes6_p6mbody_set_player(uint64_t player, uint64_t unused) {
     (void)unused;
     const int p = (int)(int64_t)player;
@@ -1202,6 +1204,11 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
             fprintf(stderr, "[p6mbody] 10 s: %u nodos P6M; primitivas del juego: %u sin modelo, %u sin piezas, %u sin pose; %u ms en huesos\n",
                     pieces, nomodel, novis, misses, (unsigned)(spent / 1000000));
         report_lost();
+        if (pes6_inner_any())
+            fprintf(stderr, "[inner] camiseta %u, piel %u, sin color %u, puestos %u, sin jugador %u; ultimo color %08x\n",
+                    g_in_shirt, g_in_skin, g_in_nocolor, g_in_drawn, g_in_noplayer,
+                    g_draw_player > 0 ? g_inner_color[g_draw_player] : 0);
+        g_in_shirt = g_in_skin = g_in_nocolor = g_in_drawn = g_in_noplayer = 0;
         const unsigned cloth_us = atomic_exchange_explicit(&g_cloth_us, 0, memory_order_relaxed);
         if (cloth_us) fprintf(stderr, "[p6mbody]   tela: %u ms en %d hilo(s) aparte\n", cloth_us / 1000, g_workers);
         pieces = nomodel = novis = misses = 0;
@@ -1294,10 +1301,13 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     const int player = g_draw_player;
     const int inner = player > 0 && pes6_inner_get(player);
     uint64_t inner_bits = 0;
+    if (player < 0 && pes6_inner_any()) g_in_noplayer++;
+    if (inner && r.node == 0x68) g_in_shirt++;
+    if (inner && r.node == 0x65) { g_in_skin++; if (!g_inner_color[player]) g_in_nocolor++; }
     if (inner && r.node == 0x65 && g_inner_color[player]) {
         uint64_t skin = bits;
         const uint64_t want = pes6_inner_split(&skin);
-        if (want && p6mbody_any(bm, r.node, want)) { inner_bits = want; bits = skin; }
+        if (want && p6mbody_any(bm, r.node, want)) { inner_bits = want; bits = skin; g_in_drawn++; }
     }
     const uint32_t key = fnv(fnv(fnv(rig_h, &r.node, sizeof r.node), &bits, sizeof bits), &model, sizeof model) ^
                          (inner_bits ? g_inner_color[player] : 0);
