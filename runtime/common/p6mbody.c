@@ -1447,7 +1447,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
             if (c == 8) { c = next; next = (next + 1) % 8; pxc[c] = color; pes6_inner_texture(color, px[c]); }
             iv->mesh.px = px[c]; iv->mesh.tw = INNER_TW; iv->mesh.th = INNER_TH;
             iv->mesh.tex_hash = color ^ 0x1A2B3C4Du;
-            iv->mesh.game_uv = 0;
+            iv->mesh.own_uv = 1;
             iv->mesh.bilinear = 1;
             iv->mesh.hair = NULL;
             if (ov && ov != iv) ov->mesh.hair = &iv->mesh;
