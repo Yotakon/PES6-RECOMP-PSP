@@ -4,3 +4,7 @@
   de balones/estadios (misma pestaña, apertura con dedo o SELECT) con los apartados del jugador;
   hoy solo «Inner: Puesto / Sin inner». Nuevos apartados: otro valor `SEL_*` a partir de `SEL_INNER`.
 - **Guardado**: `inner.txt` en la carpeta del juego, un id de jugador por línea (`inner.[ch]`).
+- **Dibujo**: en los cuerpos de PC, la piel del brazo (cats 3/31) y la muñeca (34/35) se cambian
+  por las piezas 54 y 55 del P6M (`cuerpos_inner.zip`; sin ellas no se dibuja inner). Color: el más
+  repetido de la textura de la camiseta en las mangas (4 bits por canal). Todavía liso, sin la
+  textura de tela de PES 2021.

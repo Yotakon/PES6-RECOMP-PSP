@@ -11,6 +11,7 @@
  * antes de invBind: en reposo el skin resultante es la escala global del juego.
  */
 #include "p6mbody.h"
+#include "inner.h"
 
 #include "kits.h"
 #include "p6m.h"
@@ -54,6 +55,8 @@ typedef struct {
     float *vc;                   /* copia de v con la tela movida */
     int cloth_loose;
     int cloth;                   /* -1 sin mirar, 0 no tiene, 1 tiene vertices de tela */
+    float *probe;                /* UV de las mangas dibujadas (nodo camiseta), para el color del inner */
+    int nprobe;                  /* -1 sin mirar */
 } body_var;
 
 struct pes6_p6mbody {
@@ -171,6 +174,7 @@ static int build_variant(pes6_p6mbody *b, body_var *var, int node, uint64_t cat_
     var->nv = var->nt = var->ntr = 0;
     var->node_sel = node;
     var->cloth = -1;
+    var->nprobe = -1;
     var->cat_bits = cat_bits;
     if (var->uid == 0) var->uid = atomic_fetch_add(&g_body_uid, 1);
     uint32_t cap = 0, ntri = 0;
@@ -548,7 +552,7 @@ void pes6_p6mbody_free(pes6_p6mbody *b) {
     if (!b) return;
     for (int i = 0; i < b->nvars; i++) {
         free(b->vars[i].v); free(b->vars[i].wt); free(b->vars[i].idx);
-        free(b->vars[i].src); free(b->vars[i].vc);
+        free(b->vars[i].src); free(b->vars[i].probe); free(b->vars[i].vc);
     }
     for (int i = 0; i < CLOTHS; i++)
         if (g_cloth[i].b && (g_cloth[i].b == b->cloth[0] || g_cloth[i].b == b->cloth[1])) cloth_drop(&g_cloth[i]);
@@ -622,6 +626,34 @@ const pes6_ge_mesh *pes6_p6mbody_mesh(pes6_p6mbody *b, int node, uint64_t cat_bi
     pose_eval(b, anim, time, b->pose);
     fill_batch_bones(var, b, b->pose);
     return &var->mesh;
+}
+
+/* Centro de cada triangulo de manga (cats 3, 4, 31, 32, 33) de la variante, en UV. */
+static void sleeve_probe(const pes6_p6mbody *b, body_var *var) {
+    const p6m_model *m = &b->M;
+    const uint64_t sleeve = (1ull << 3) | (1ull << 4) | (1ull << 31) | (1ull << 32) | (1ull << 33);
+    var->nprobe = 0;
+    if (!m->uv || !(var->probe = malloc(256 * 2 * sizeof *var->probe))) return;
+    for (uint32_t s = 0; s < m->nsec; s++) {
+        const p6m_section *sec = &m->sec[s];
+        if (sec->node != 0x68 || sec->cat >= 64 || !((var->cat_bits & sleeve) >> sec->cat & 1)) continue;
+        for (uint32_t t = 0; t + 2 < sec->index_count && var->nprobe < 256; t += 3) {
+            const uint32_t *i = m->idx + sec->first_index + t;
+            for (int k = 0; k < 2; k++)
+                var->probe[2 * var->nprobe + k] =
+                    (m->uv[2 * (size_t)i[0] + k] + m->uv[2 * (size_t)i[1] + k] + m->uv[2 * (size_t)i[2] + k]) / 3.0f;
+            var->nprobe++;
+        }
+    }
+}
+
+/* Jugador del modelo cuyas listas se estan dibujando (lo anuncia faces.c, en orden en la cola GE). */
+static int g_draw_player = -1;
+static uint32_t g_inner_color[8192];
+void pes6_p6mbody_set_player(uint64_t player, uint64_t unused) {
+    (void)unused;
+    const int p = (int)(int64_t)player;
+    g_draw_player = p > 0 && p < 8192 ? p : -1;
 }
 
 const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t cat_bits,
@@ -1258,7 +1290,17 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
         if (!mine) { *mesh = NULL; return 1; }
         bits = mine;
     }
-    const uint32_t key = fnv(fnv(fnv(rig_h, &r.node, sizeof r.node), &bits, sizeof bits), &model, sizeof model);
+    /* inner: la piel que tapa se cambia por sus piezas, pintadas con el color de la manga */
+    const int player = g_draw_player;
+    const int inner = player > 0 && pes6_inner_get(player);
+    uint64_t inner_bits = 0;
+    if (inner && r.node == 0x65 && g_inner_color[player]) {
+        uint64_t skin = bits;
+        const uint64_t want = pes6_inner_split(&skin);
+        if (want && p6mbody_any(bm, r.node, want)) { inner_bits = want; bits = skin; }
+    }
+    const uint32_t key = fnv(fnv(fnv(rig_h, &r.node, sizeof r.node), &bits, sizeof bits), &model, sizeof model) ^
+                         (inner_bits ? g_inner_color[player] : 0);
     *mesh = NULL;
     unsigned slot = key & (DRAWN - 1);
     for (int i = 0; i < 16 && drawn[slot].epoch == epoch; i++, slot = (slot + 1) & (DRAWN - 1))
@@ -1270,8 +1312,40 @@ static int hook(uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_me
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     /* vis ya se aplico arriba; se pasa NULL para no recalcular la camisa sobre bits ya filtrados */
-    const pes6_ge_mesh *out = pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h);
+    /* Dos variantes: crear una puede mover el arreglo de variantes, asi que primero se crean las
+     * dos y despues se piden los punteros. Sin piel restante, el inner es la malla principal. */
+    if (inner_bits && bits) {
+        (void)pes6_p6mbody_mesh_rig(bm, r.node, inner_bits, NULL, rig, rig_h);
+        (void)pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h);
+    }
+    const pes6_ge_mesh *under = inner_bits ? pes6_p6mbody_mesh_rig(bm, r.node, inner_bits, NULL, rig, rig_h) : NULL;
+    const pes6_ge_mesh *out = bits ? pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h) : under;
     if (!out || !out->nt) return 0;
+    {
+        static uint32_t px[2][64];
+        static int flip;
+        body_var *ov = NULL, *iv = NULL;
+        for (int i = 0; i < bm->nvars; i++) {
+            if (out == &bm->vars[i].mesh) ov = &bm->vars[i];
+            if (under == &bm->vars[i].mesh) iv = &bm->vars[i];
+        }
+        if (ov) { ov->mesh.hair = NULL; ov->mesh.px = NULL; ov->mesh.probe_n = 0; }
+        if (iv) {                                   /* color liso: textura 8x8 propia */
+            const uint32_t color = g_inner_color[player];
+            uint32_t *t = px[flip ^= 1];
+            for (int i = 0; i < 64; i++) t[i] = color;
+            iv->mesh.px = t; iv->mesh.tw = iv->mesh.th = 8;
+            iv->mesh.tex_hash = color ^ 0x1A2B3C4Du;
+            iv->mesh.hair = NULL;
+            if (ov && ov != iv) ov->mesh.hair = &iv->mesh;
+        }
+        if (ov && inner && r.node == 0x68) {
+            if (ov->nprobe < 0) sleeve_probe(bm, ov);
+            ov->mesh.probe_uv = ov->probe;
+            ov->mesh.probe_n = (uint32_t)ov->nprobe;
+            ov->mesh.probe_out = &g_inner_color[player];
+        }
+    }
     pes6_p6mbody_cloth(bm, out, cbits_state, loose, rig_view, now);
     clock_gettime(CLOCK_MONOTONIC, &t1);
     spent += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));

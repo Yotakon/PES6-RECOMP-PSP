@@ -17,6 +17,7 @@
  * logic ops, dithering, colour test.
  */
 #include "ge.h"
+#include "inner.h"
 #include "png.h"
 #include "p6mbody.h"
 
@@ -2205,6 +2206,18 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     }
     const int game = slot > 0;                 /* textura y UV del juego */
     draw_ctx ctx = *base, *c = &ctx;
+    if (m->probe_n && m->probe_out && !m->px && c->textured) {   /* color de la manga (docs/87) */
+        const float su = f24(S.cmd[C_TEXSCALEU]), ou = f24(S.cmd[C_TEXOFFSETU]);
+        const float sv = f24(S.cmd[C_TEXSCALEV]), ov = f24(S.cmd[C_TEXOFFSETV]);
+        uint32_t texel[256];
+        const uint32_t n = m->probe_n < 256 ? m->probe_n : 256;
+        for (uint32_t i = 0; i < n; i++) {
+            const float u = (1.0f + m->probe_uv[2 * i] / 8.0f) * su + ou;
+            const float v = (1.0f + m->probe_uv[2 * i + 1] / 8.0f) * sv + ov;
+            texel[i] = tex_fetch(&c->tex, (int)floorf(u * (float)c->tex.w), (int)floorf(v * (float)c->tex.h));
+        }
+        *m->probe_out = pes6_inner_dominant(texel, n);
+    }
     if (!game && m->px) {                /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = m->atest_ref ? m->atest_ref : 0x80; c->atest_mask = 0xFF;

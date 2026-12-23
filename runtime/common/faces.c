@@ -19,6 +19,7 @@
 #include "kserv.h"
 #include "ge.h"
 #include "p6mbody.h"
+#include "inner.h"
 #include "mesh.h"
 #include "png.h"
 #include "pes6_game.h"
@@ -766,6 +767,19 @@ static void faces_model_render(void) {
         }
     }
     pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
+    {   /* de quien es el modelo, para su inner (docs/87); no depende de los mods de caras */
+        int p = -1;
+        if (pes6_inner_any()) {
+            const uint32_t node = psp_cpu.r[6] - PES6_NODE_MATRIX;
+            for (int i = 1; i < PES6_CHARAS; i++)
+                if (pes6_chara_render_node(i) == node) {
+                    pes6_sheet *s = pes6_chara_sheet(pes6_chara_at(i));
+                    if (s) p = pes6_scene() == PES6_SCENE_EDIT ? editor_preview_id(i, s) : s->db_id;
+                    break;
+                }
+        }
+        pes6_ge_post(pes6_p6mbody_set_player, (uint64_t)(int64_t)p, 0);
+    }
     if (F.on) hide_game_hair(psp_cpu.r[4], current, edit);
     g_morph_player = current;
     g_morph_edit = edit;

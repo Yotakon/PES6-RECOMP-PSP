@@ -41,3 +41,28 @@ int pes6_inner_set(int player, int on) {
     if (fclose(f)) return -1;
     return rename(tmp, g_path);
 }
+
+uint64_t pes6_inner_split(uint64_t *bits) {
+    const uint64_t arm = (1ull << 3) | (1ull << 31), wrist = (1ull << 34) | (1ull << 35);
+    uint64_t in = 0;
+    if (*bits & arm) in |= 1ull << 54;
+    if (*bits & wrist) in |= 1ull << 55;
+    *bits &= ~(arm | wrist);
+    return in;
+}
+
+static uint32_t bin(uint32_t c) { return (c >> 4 & 0xF) | (c >> 8 & 0xF0) | (c >> 12 & 0xF00); }
+
+uint32_t pes6_inner_dominant(const uint32_t *texel, uint32_t n) {
+    static uint16_t hist[4096];
+    uint32_t best = 0, top = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t b = bin(texel[i]);
+        if (++hist[b] > top) { top = hist[b]; best = b; }
+    }
+    uint32_t r = 0, g = 0, bl = 0, k = 0;
+    for (uint32_t i = 0; i < n; i++)
+        if (bin(texel[i]) == best) { r += texel[i] & 255; g += texel[i] >> 8 & 255; bl += texel[i] >> 16 & 255; k++; }
+    for (uint32_t i = 0; i < n; i++) hist[bin(texel[i])] = 0;
+    return k ? 0xFF000000u | bl / k << 16 | g / k << 8 | r / k : 0;
+}
