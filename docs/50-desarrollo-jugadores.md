@@ -612,10 +612,9 @@ principal, 0387 pantalla «PRESS START». La entrada **0298** trae los widgets d
   `0x3AB720` nunca son 0); PSP guarda esa forma en los bits 1–3 del byte 0 de su registro, y el
   índice del jugador es `entry+6 >> 5` (como `0x08D678B8`/`0x94B600`), con la tabla en
   `root+0x49CA4+0x252A2`. El filtro aproximado `played_last()` se retiró del flujo; la regla
-  `pes6_ml_dev_rest()` y `pes6_ml_dev_psp_cond_zero()` están portadas y probadas en CI. El
-  entrenamiento se ejecuta en el **hook de negociaciones de fin de temporada**
-  (`offseason_training` en `check_week`, cuando se pasa de la semana 44/45 a la 1), antes del
-  `apply_week` de la temporada nueva; ya no se aplica dentro de `apply_week`.
+  `pes6_ml_dev_rest()` y `pes6_ml_dev_psp_cond_zero()` están portadas y probadas en CI. Hasta
+  la Fase 2 el entrenamiento se ejecutaba en el hook automático de `check_week`; desde la Fase 2
+  es manual en las semanas de negociaciones 37–44 (ver "Fase 2" al final).
 
 ## Categorías reales de entrenamiento de la ML (22/12/2026)
 
@@ -782,7 +781,8 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   con `random(100) < fatiga - 0x3C` puede escribir una lesión en la ficha de condición
   (`0x9310D0`/`0x930D90`, campos `0x18/0x03/0x04` y duración).
 - **Fase 1 (23/12/2026) implementada en `ml_dev.c`:** `pes6_ml_dev` guarda `cat` (0..11) y
-  `fatigue` (0..99) y los persiste en el footer `MLD7` (payload `MLP2`, sigue leyendo `MLP1`);
+  `fatigue` (0..99) y los persiste en el footer `MLD7` (payload `MLP2` en Fase 1, ampliado a
+  `MLP3` en Fase 2; lee `MLP1`/`MLP2`/`MLP3`);
   `pes6_ml_dev_train_mask()` porta la tabla `0xB7D4E0` en orden de `attr[]`; `train_adjust` suma
   `+8` al grupo de `cat`; `train_auto` suma `+2` a las 23 cualidades (incluida Portero: `AF46E0`
   no filtra portero) y `+25` de fatiga; `train_adjust_menu` suma `+8` y `+25` salvo **Descanso**,
@@ -790,6 +790,40 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   `0x94CFE0` (recupera 99, suelo 0). Pruebas en `tools/ml_dev_test.c` (incluido ida/vuelta MLD7).
   Corrige la nota anterior: `0x94CFE0` puede dar 99/80/70 o aleatorio según el modo/equipo; la
   variante por defecto está portada y las demás quedan para el flujo de PSP.
-- **Pendiente (Fase 2+):** conectar el flujo de pretemporada (`offseason_training` hoy ejecuta
-  `pes6_ml_dev_rest` automático), selector de 12 categorías y UI de la pestaña Entrenamiento,
-  iconos propios mejorados, lesiones y el campo de fatiga en la PSP (sin localizar).
+- **Fase 2 (23/12/2026) implementada:** el hook automático `offseason_training` se retiró de
+  `check_week`. En las semanas **37–44** (una sesión por semana; `train_week` en el header
+  `MLP3`, se limpia al cambiar de temporada) los `md_player` de la plantilla exponen `cat` y
+  `fatigue`; `pes6_ml_dev_train_action()` aplica:
+  - **Auto** (`PES6_ML_TRAIN_ACT_AUTO`): jugadores con `0x94B400 == 0` y `fatigue < 0x23`
+    reciben `+2` a las 23 y `+25` de fatiga; el resto descansa.
+  - **Ajustar** (`PES6_ML_TRAIN_ACT_ADJUST`): `pes6_ml_dev_train_set_category()` guarda
+    `cat` 0..11 por jugador (solo en 37–44 y sin sesión hecha esa semana); al aplicar, los de
+    condición 0 suman `+8` a su grupo y `+25` salvo categoría **Descanso**, que descansa; los no
+    elegibles descansan.
+  - **Descanso** (`PES6_ML_TRAIN_ACT_FULL_REST`): descanso a todos.
+  Tras aplicar se reescriben las habilidades en la base viva (`write_stats`) y se guarda el pie
+  `MLD7`; la UI (`ml_drawer.c`) añade la pestaña **Entrenamiento** solo si
+  `pes6_ml_dev_train_available()` (semanas 37–44), con botones Auto/Ajustar/Descanso, lista de
+  la plantilla con categoría y fatiga, rejilla de 12 categorías + Aplicar en modo Ajustar y
+  control por mando (X, cruceta, ○) y táctil. Todo rechaza cambios fuera de las semanas 37–44
+  o si la sesión de la semana ya se aplicó. `ml_dev_test` cubre reglas, fatiga y MLD7; sintaxis
+  host de `ml_dev_game.c`/`ml_drawer.c`/`ml_drawer_game.c` OK.
+- **Pendiente (Fase 3+):** iconos propios mejorados e integración visual en la rejilla/lista,
+  lesiones (`B68940`) y llevar la fatiga/categoría al campo equivalente de la PSP (sin
+  verificar), pruebas en dispositivo y APK.
+
+### Eliminada la pantalla automática tras el partido (23/12/2026)
+
+- La página «PUNTOS DE EXPERIENCIA» que el port abría sola al volver del partido
+  (`ml_dev_screen.c`/`ml_dev_screen.h`, estado `pes6_ml_dev_panel*` y `ml_dev_panel_draw`/
+  `ml_dev_panel_input` en `runtime/android/main.c`) se eliminó porque era una función
+  redundante: los datos del último partido ya están en la pestaña **Resultados** y el detalle de
+  cualidades del `ml_drawer` (que lee `pes6_ml_dev_rows`).
+- `ml_dev_screen.c/h` borrados de `runtime/android/` y de `android/CMakeLists.txt`; el tipo
+  `ml_dev_ui` pasó a `runtime/common/overlay_ui.h` (usado por `ml_drawer.h`/`savemenu.h`).
+- En `ml_dev_game.c/h` se quitaron `g_panel`, `g_sel`, `pes6_ml_dev_panel*`,
+  `pes6_ml_dev_last_count/id` y el auto-cierre a 900 vblanks; `pes6_ml_dev_rows` queda para el
+  drawer. En `android/main.c` se quitaron el dibujo, la entrada y las condiciones de panel.
+- Verificación: sin referencias restantes a `ml_dev_screen`/`ml_dev_panel`/`pes6_ml_dev_panel`;
+  sintaxis C11 con `-Wall -Wextra` OK en `ml_dev.c`, `ml_drawer.c`, `savemenu.c`, `ml_dev_game.c`
+  y `ml_drawer_game.c`; `tools/ml_dev_test` OK.

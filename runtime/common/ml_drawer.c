@@ -71,11 +71,41 @@ static struct {
     int picking, pick_sel, pick_n;
     int pick[320];               /* the picker's values */
     int detail;                  /* results: the abilities page */
+    int train_opt, train_adjust; /* training tab: option 0..2, category selector */
     md_data d;
     int row[MD_MAX], rows;
 } M;
 
 static const md_player *player_at(int i) { return &M.d.players[M.row[i]]; }
+
+/* ---- off-season training (ml_dev.h, docs/50) ------------------------------ */
+static const char *const TRAIN_CAT_ES[PES6_ML_TRAIN_CATS] = {
+    "Descanso", "Disparo", "Regate", "Pase", "Defensa", "Tiro libre",
+    "Cabezazo", "Estabilidad", "Velocidad", "Resistencia", "Portero", "Trabajo en equipo" };
+static const char *const TRAIN_CAT_EN[PES6_ML_TRAIN_CATS] = {
+    "Rest", "Shooting", "Dribbling", "Passing", "Defence", "Free Kick",
+    "Heading", "Balance", "Speed", "Stamina", "Goalkeeper", "Teamwork" };
+
+static const char *train_cat_name(int c) {
+    if (c < 0 || c >= PES6_ML_TRAIN_CATS) c = 0;
+    return pes6_lang == PES6_LANG_ES ? TRAIN_CAT_ES[c] : TRAIN_CAT_EN[c];
+}
+static int train_ok(void) { return M.d.train_available && M.d.train_available(); }
+static int tab_count(void) { return train_ok() ? MD_TABS : MD_TAB_TRAIN; }
+static int train_used(void) { return M.d.train_used && M.d.train_used(); }
+static void train_refresh(void) { if (M.d.train_refresh) M.d.train_refresh(); }
+static int train_do(int action) {
+    if (!train_ok() || train_used() || !M.d.train_apply) return 0;
+    const int ok = M.d.train_apply(action);
+    if (ok) train_refresh();
+    return ok;
+}
+static void train_cycle_cat(int delta) {
+    if (!M.rows || !train_ok() || train_used() || !M.d.train_set_cat) return;
+    const md_player *p = player_at(M.sel);
+    const int cat = ((int)p->cat + delta + PES6_ML_TRAIN_CATS) % PES6_ML_TRAIN_CATS;
+    if (M.d.train_set_cat(p->id, cat)) train_refresh();
+}
 
 static int value_of(const md_player *p, int f) {
     if (f == MD_F_REGION) return region_of(p->nat);
@@ -116,7 +146,7 @@ static void rebuild(void) {
     for (int i = 0; i < M.d.n && i < MD_MAX; i++) {
         const md_player *p = &M.d.players[i];
         if (M.tab == MD_TAB_RESULTS ? p->mine && p->played :
-            M.tab == MD_TAB_CURVE ? p->mine : passes(p, -1))
+            (M.tab == MD_TAB_CURVE || M.tab == MD_TAB_TRAIN) ? p->mine : passes(p, -1))
             M.row[M.rows++] = i;
     }
     g_sort = M.d.players;
@@ -126,9 +156,10 @@ static void rebuild(void) {
 }
 
 static void set_tab(int tab) {
-    M.tab = (tab + MD_TABS) % MD_TABS;
+    const int n = tab_count();
+    M.tab = (tab % n + n) % n;
     M.sel = 0;
-    M.picking = M.detail = 0;
+    M.picking = M.detail = M.train_adjust = 0;
     rebuild();
 }
 
@@ -136,11 +167,16 @@ void pes6_md_open(const md_data *d) {
     memset(&M, 0, sizeof M);
     M.d = *d;
     for (int f = 0; f < MD_FILTERS; f++) M.filter[f] = MD_ALL;
+    M.train_opt = 0;
     M.open = 1;
     set_tab(MD_TAB_RESULTS);
 }
 
-void pes6_md_show(int tab) { if (M.open) set_tab(tab); }
+void pes6_md_show(int tab) {
+    if (!M.open) return;
+    if (tab == MD_TAB_TRAIN && !train_ok()) tab = MD_TAB_RESULTS;
+    set_tab(tab);
+}
 void pes6_md_close(void) { M.open = 0; }
 int  pes6_md_is_open(void) { return M.open; }
 int  pes6_md_rows(void) { return M.rows; }
@@ -197,6 +233,7 @@ static int g_to_now;
 
 void pes6_md_input(uint32_t b) {
     if (!M.open) return;
+    if (M.tab == MD_TAB_TRAIN && !train_ok()) set_tab(MD_TAB_RESULTS);
     if (M.detail) {
         if (b & BTN_UP) M.sel = step(M.sel, M.rows, -1);
         if (b & BTN_DOWN) M.sel = step(M.sel, M.rows, 1);
@@ -210,6 +247,31 @@ void pes6_md_input(uint32_t b) {
         if (b & BTN_RIGHT) M.pick_sel = step(M.pick_sel, M.pick_n, VIS);
         if (b & BTN_CIRCLE) M.picking = 0;
         else if (b & BTN_CROSS) { M.picking = 0; pes6_md_set_filter(M.focus, M.pick[M.pick_sel]); }
+        return;
+    }
+    if (M.tab == MD_TAB_TRAIN) {
+        if (M.train_adjust) {
+            if (b & BTN_CIRCLE) { M.train_adjust = 0; return; }
+            if (b & BTN_UP) M.sel = step(M.sel, M.rows, -1);
+            if (b & BTN_DOWN) M.sel = step(M.sel, M.rows, 1);
+            if (b & BTN_LEFT) train_cycle_cat(-1);
+            if (b & BTN_RIGHT) train_cycle_cat(1);
+            if ((b & BTN_CROSS) && train_do(PES6_ML_TRAIN_ACT_ADJUST)) M.train_adjust = 0;
+            return;
+        }
+        if (b & BTN_CIRCLE) { M.open = 0; return; }
+        if (b & BTN_L) { set_tab(M.tab - 1); return; }
+        if (b & BTN_R) { set_tab(M.tab + 1); return; }
+        if (b & BTN_LEFT) M.train_opt = (M.train_opt + 2) % 3;
+        if (b & BTN_RIGHT) M.train_opt = (M.train_opt + 1) % 3;
+        if (b & BTN_UP) M.sel = step(M.sel, M.rows, -1);
+        if (b & BTN_DOWN) M.sel = step(M.sel, M.rows, 1);
+        if (b & BTN_CROSS) {
+            if (!train_used()) {
+                if (M.train_opt == 1) { if (M.rows) M.train_adjust = 1; }
+                else train_do(M.train_opt == 0 ? PES6_ML_TRAIN_ACT_AUTO : PES6_ML_TRAIN_ACT_FULL_REST);
+            }
+        }
         return;
     }
     if (b & BTN_CIRCLE) { M.open = 0; return; }
@@ -263,7 +325,49 @@ void pes6_md_tap(float x, float y, int w, int h) {
         return;
     }
     if (py < 22.0f) {
-        if (px >= 0 && px < PW) set_tab((int)(px / (PW / MD_TABS)));
+        const int nt = tab_count();
+        if (px >= 0 && px < PW) set_tab((int)(px / (PW / nt)));
+        return;
+    }
+    if (M.tab == MD_TAB_TRAIN) {
+        const int used = train_used();
+        const float optw = (PW - 12.0f - 6.0f) / 3.0f;
+        if (M.train_adjust) {
+            if (py >= 64.0f && py < 64.0f + 6.0f * 25.0f && px >= 276.0f && px < 466.0f && !used) {
+                const int col = px >= 370.0f ? 1 : 0;
+                const int row = (int)((py - 64.0f) / 25.0f);
+                const int c = row * 2 + col;
+                if (c >= 0 && c < PES6_ML_TRAIN_CATS && M.rows && M.d.train_set_cat) {
+                    if (M.d.train_set_cat(player_at(M.sel)->id, c)) train_refresh();
+                }
+                return;
+            }
+            if (px >= 278.0f && px < 464.0f && py >= 216.0f && py < 234.0f) {
+                if (!used && train_do(PES6_ML_TRAIN_ACT_ADJUST)) M.train_adjust = 0;
+                return;
+            }
+            if (py >= LIST_Y && px < LIST_W && M.rows) {
+                const int i = first_row(M.sel, M.rows) + (int)((py - LIST_Y) / ROW_H);
+                if (i < M.rows) M.sel = i;
+            }
+            return;
+        }
+        if (py >= 24.0f && py < 46.0f && px >= 6.0f && px < PW - 6.0f) {
+            int opt = (int)((px - 6.0f) / (optw + 3.0f));
+            if (opt < 0) opt = 0;
+            if (opt > 2) opt = 2;
+            M.train_opt = opt;
+            if (!used) {
+                if (opt == 1) { if (M.rows) M.train_adjust = 1; }
+                else train_do(opt == 0 ? PES6_ML_TRAIN_ACT_AUTO : PES6_ML_TRAIN_ACT_FULL_REST);
+            }
+            return;
+        }
+        if (py >= LIST_Y && px < LIST_W && M.rows) {
+            const int i = first_row(M.sel, M.rows) + (int)((py - LIST_Y) / ROW_H);
+            if (i < M.rows) M.sel = i;
+        }
+        return;
     } else if (py < LIST_Y && M.tab == MD_TAB_MARKET) {
         const int f = (int)(px / (PW / MD_FILTERS));
         if (f >= 0 && f < MD_FILTERS) open_picker(f);
@@ -430,8 +534,72 @@ static void list_box(const canvas *c, int line, int lit, float w) {
     box(c, 6, LIST_Y + line * ROW_H, w, ROW_H - 1.5f, lit ? GOLD : ROW);
 }
 
+/* The training tab: three session choices, the squad list and the category grid. */
+static void train_draw(const canvas *c) {
+    const int used = train_used();
+    char t[128];
+    const float optw = (PW - 12.0f - 6.0f) / 3.0f;
+    const char *opt[3] = { L("Auto", "Auto"), L("Adjust", "Ajustar"), L("Full rest", "Descanso") };
+    for (int i = 0; i < 3; i++)
+        button(c, 6 + i * (optw + 3), 24, optw, 22, opt[i], M.train_opt == i);
+    if (used)
+        say(c, 8, 49, 5.6f, L("Session done this week", "Sesión hecha esta semana"), 0, GOLD_TXT);
+    else
+        say(c, 8, 49, 5.6f, L("End-of-season training: choose one per week",
+                               "Entrenamiento de fin de temporada: una opción por semana"), 0, GREY);
+
+    if (!M.rows)
+        say(c, 20, 100, 7.2f, L("No players", "Sin jugadores"), 0, GREY);
+    const int start = first_row(M.sel, M.rows);
+    for (int l = 0; l < VIS && start + l < M.rows; l++) {
+        const md_player *p = player_at(start + l);
+        const int lit = start + l == M.sel;
+        const float y = LIST_Y + l * ROW_H + 4.8f;
+        list_box(c, l, lit, LIST_W - 6);
+        say(c, 12, y, 6.6f, p->name, 124, lit ? BLACK : CREAM);
+        say(c, 142, y, 5.8f, train_cat_name(p->cat), 88, lit ? BLACK : GOLD_TXT);
+        snprintf(t, sizeof t, "%u", (unsigned)p->fatigue);
+        say(c, 244, y, 6.4f, t, 20, lit ? BLACK : GOLD);
+    }
+
+    box(c, 276, 24, 190, 216, ROW);
+    frame(c, 276, 24, 190, 216, GOLD_DIM);
+    if (!M.rows) return;
+    const md_player *p = player_at(M.sel);
+    say(c, 282, 28, 7.0f, p->name, 178, GOLD);
+    snprintf(t, sizeof t, "%s: %s", L("Category", "Categoría"), train_cat_name(p->cat));
+    say(c, 282, 39, 5.8f, t, 178, CREAM);
+    snprintf(t, sizeof t, "%s: %u/99", L("Fatigue", "Fatiga"), (unsigned)p->fatigue);
+    say(c, 282, 49, 5.8f, t, 178, CREAM);
+    box(c, 282, 57, 178, 4, OFF);
+    box(c, 282, 57, 178 * (float)p->fatigue / 99.0f, 4, GOLD);
+
+    if (M.train_adjust) {
+        for (int i = 0; i < PES6_ML_TRAIN_CATS; i++) {
+            const int col = i & 1, row = i >> 1;
+            const float x = 278 + col * 94, y = 64 + row * 25;
+            button(c, x, y, 90, 22, train_cat_name(i), i == (int)p->cat);
+        }
+        button(c, 278, 216, 186, 18, L("Apply", "Aplicar"), !used);
+    } else {
+        static const char *const DESC_ES[3] = {
+            "+2 a las 23 cualidades; +25 de fatiga",
+            "Elige categoría por jugador; +8 a su grupo",
+            "Recupera la fatiga, sin cambiar cualidades" };
+        static const char *const DESC_EN[3] = {
+            "+2 to all 23 abilities; +25 fatigue",
+            "Pick a category per player; +8 to its group",
+            "Recover fatigue, no ability change" };
+        const char *desc = (pes6_lang == PES6_LANG_ES ? DESC_ES : DESC_EN)[M.train_opt];
+        say(c, 282, 68, 5.8f, desc, 178, CREAM);
+        if (used) say(c, 282, 84, 5.8f, L("Already applied this week", "Ya aplicado esta semana"), 178, GOLD_TXT);
+        else say(c, 282, 84, 5.8f, L("X: choose   O: close", "X: elegir   O: cerrar"), 178, GREY);
+    }
+}
+
 void pes6_md_draw(const ml_dev_ui *ui) {
     if (!M.open) return;
+    if (M.tab == MD_TAB_TRAIN && !train_ok()) set_tab(MD_TAB_RESULTS);
     const float W = (float)ui->w, H = (float)ui->h, u = H / 272.0f;
     const canvas c = { ui, (W - PW * u) * 0.5f, (H - PH * u) * 0.5f, u };
     ui->rect(0, 0, W, H, 0, 0, 0, 0.6f);
@@ -450,11 +618,15 @@ void pes6_md_draw(const ml_dev_ui *ui) {
             }
     }
 
-    const char *tabs[MD_TABS] = { L("Results", "Resultados"), L("My curves", "Mi curva"), L("Market", "Mercado") };
-    for (int i = 0; i < MD_TABS; i++)
-        button(&c, i * (PW / MD_TABS) + 3, 3, PW / MD_TABS - 6, 18, tabs[i], i == M.tab);
+    const char *tabs[MD_TABS] = { L("Results", "Resultados"), L("My curves", "Mi curva"), L("Market", "Mercado"),
+                                   L("Training", "Entrenamiento") };
+    const int nt = tab_count();
+    for (int i = 0; i < nt; i++)
+        button(&c, i * (PW / nt) + 3, 3, PW / nt - 6, 18, tabs[i], i == M.tab);
 
-    if (M.tab == MD_TAB_MARKET) {
+    if (M.tab == MD_TAB_TRAIN) {
+        train_draw(&c);
+    } else if (M.tab == MD_TAB_MARKET) {
         const char *label[MD_FILTERS] = { L("Region", "Región"), L("Nation", "Nación"), L("League", "Liga"), "Club" };
         for (int f = 0; f < MD_FILTERS; f++) {
             const float x = f * (PW / MD_FILTERS) + 3, w = PW / MD_FILTERS - 6;
@@ -469,7 +641,9 @@ void pes6_md_draw(const ml_dev_ui *ui) {
         say(&c, 8, 33, 6.6f, M.tab == MD_TAB_RESULTS ? L("Last match", "Último partido") : t, 0, GREY);
     }
 
-    if (M.picking) {
+    if (M.tab == MD_TAB_TRAIN) {
+        /* drawn by train_draw() */
+    } else if (M.picking) {
         const int start = first_row(M.pick_sel, M.pick_n);
         for (int l = 0; l < VIS && start + l < M.pick_n; l++) {
             const int lit = start + l == M.pick_sel;
@@ -516,6 +690,9 @@ void pes6_md_draw(const ml_dev_ui *ui) {
         x += c.ui->text_width(tab, 5.8f * c.u) / c.u + 12;
         if (M.tab == MD_TAB_MARKET) say(&c, x, FOOT_Y + 8, 5.8f, L("\x01 Filter", "\x01 Filtro"), 0, GREY);
         else if (M.tab == MD_TAB_RESULTS) say(&c, x, FOOT_Y + 8, 5.8f, L("\x04 Abilities", "\x04 Detalle"), 0, GREY);
+        else if (M.tab == MD_TAB_TRAIN)
+            say(&c, x, FOOT_Y + 8, 5.8f, M.train_adjust ? L("\x04/o: category  X: apply", "\x04/o: categoría  X: aplicar")
+                                                          : L("\x04: choose", "\x04: elegir"), 0, GREY);
     }
 }
 
