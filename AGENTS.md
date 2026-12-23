@@ -2069,3 +2069,15 @@ en español y entendible para quien juega.
   5101 v / 7984 tri / 6 mat / 6 tex / 15 morphs, `p6m validate --profile full` PASS 0
   avisos, `hueco_max 0.0000 u`, textura de piel identica a Python con tono 1; `assetconv`
   host 1/1 ok -> `134845.p6m`. Docs 49/55. Requiere APK nueva; no probado en telefono.
+
+## Fintas de PES 2021: ya investigadas (22/12)
+
+No volver a descompilar: `docs/86-fintas-pes2021.md` (cómo arma cada finta: comando, variante por
+habilidad, clase de velocidad, sector, ritmo) y tablas en `docs/data/` (regenerables con
+`tools/pes2021_fintas.py`). Botones y toques del balón en `docs/data/` (tools/pes2021_fintas_mando.py). Balón entre toques y lectura del mando: docs/86 §12.1, §13 y §13.1 (lo no verificado).
+
+Aprendido (22/12):
+- El balón de PES 2021 no lleva velocidad fija por toque: va de su posición actual + (`balón[toque+1]` −
+  `balón[toque]`) en los cuadros que faltan; el último toque añade factor de fuerza y azar (docs/86 §12.1).
+- El doble toque desplaza el balón 163 cm (en carrera) y 170 cm (salto seco) entre sus dos toques, a escala 1.
+- `halt_baddata` en Ghidra = código en `.impdata` sin importar; se lee añadiendo esa zona (docs/86 §14.1).
