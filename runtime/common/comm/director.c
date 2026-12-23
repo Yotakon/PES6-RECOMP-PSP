@@ -31,6 +31,10 @@ static const char *const k_event[EV_COUNT] = {
     "shot_near", "shot_chance", "shot_wild", "interception", "freekick_wait", "corner_wait", "corner_kick", "corner_short",
     "save_corner" };
 /* La raíz del guion de cada evento. */
+#define A_GOAL_BIT4 0x08A2FB70u   /* u8: PSP de PS2 0x592370 (misma condición de escritura en los dos overlays) */
+#define A_OFFSIDE_PLAYER 0x090BAE81u   /* u8: el adelantado (PS2 0x00CBD269; FUN_08FD6178 / 00BC3A80) */
+#define A_OFFSIDE_PASSER 0x090BAE82u   /* u8: el que dio el pase (PS2 0x00CBD26A) */
+#define A_SCENE_TICKS    0x08A2F614u   /* u32 (PS2 0x591E14) */
 static const int k_root[EV_COUNT] = {
     4, 66, 70, 33, 34, 34, 19, 20, 40, 36,
     24, 53, 73, 75, 4, 52, 34, 34, 34, 17,
@@ -343,6 +347,7 @@ static struct {
     float shot_dist;                  /* distancia a la línea de gol del último disparo */
     int goal_opp;                     /* goles del rival tras el último gol (y goal_n, los del que marcó) */
     float wood_z;                     /* posición lateral guardada en el toque de la madera (anillo +0x18) */
+    uint8_t goal_state;               /* estado del goleador en su último toque */
     int wood_repeat;                  /* dio en la madera otra vez hace poco */
     unsigned wood_last;
     int miss_over;                    /* el tiro que no entró pasó por encima */
@@ -357,6 +362,8 @@ static struct {
     /* el comentario del saque de banda, de puerta o el córner espera a que la escena del saque esté montada (defer_restart) */
     int restart_pending, restart_ev, restart_miss_ev, restart_type;
     unsigned restart_at;
+    int offside_pending;              /* la línea del fuera de juego espera a la escena del saque (offside_tick) */
+    unsigned offside_at;
     unsigned shot_hold;               /* vblank en que se dice la línea de un tiro a puerta, o 0: espera a ver si acaba en gol */
     int shot_hold_player, shot_hold_repeat, shot_hold_head;
     unsigned shot_last_v;             /* vblank + 1 del último tiro y su equipo (para "y otra vez", bit 2 de la raíz 33) */
@@ -531,7 +538,10 @@ static void ctx_bits(int e, p2_ctx *c) {
         p2_ctx_set(c, 8, 1);                        /* gol de juego (no en propia ni penal) */
         p2_ctx_set(c, 45, W.goal_n > 1); p2_ctx_set(c, 46, W.goal_n == 2); p2_ctx_set(c, 47, W.goal_n == 3);
         p2_ctx_set(c, 48, W.goal_n == 4); p2_ctx_set(c, 49, W.goal_n == 5);
-        p2_ctx_set(c, 11, W.hit == 8 && g_vblank - W.hit_at < 180);   /* de cabeza */
+        p2_ctx_set(c, 4, mem_r8(A_GOAL_BIT4));      /* FUN_0030DA50: PS2 0x592370 */
+        p2_ctx_set(c, 9, W.goal_state == 0x0D);     /* el estado (+9) del último toque del goleador en el anillo */
+        p2_ctx_set(c, 10, W.goal_state == 0x0C);
+        p2_ctx_set(c, 11, W.goal_state == 0x10);    /* de cabeza */
         break;
     case EV_SHOT:                                   /* FUN_003376b0, evento 16: el bit 1 es "no fue de cabeza"; el 2, un tiro del mismo equipo hace menos de 5 s */
         p2_ctx_set(c, 0, voice_free(12000));       /* FUN_003376B0: bit 0 = FUN_00333030(12000) */
@@ -557,9 +567,18 @@ static void ctx_bits(int e, p2_ctx *c) {
         p2_ctx_set(c, 0, voice_idle());
         p2_ctx_set(c, 9, W.corner_short);                  /* c9: "Saca en corto" */
         break;
-    case EV_OFFSIDE:                                /* raíz 36: el bit 0 es la voz libre (FUN_00333030) */
+    case EV_OFFSIDE: {                              /* raíz 36 (FUN_003465D0): el bit 0 es la voz libre (FUN_00333030) */
         p2_ctx_set(c, 0, voice_idle());
+        /* bit 4: el último toque del que dio el pase (FUN_00340E00: si no está en el anillo, el toque 0) es un golpeo de clase 4 (FUN_00341390) */
+        const uint8_t passer = mem_r8(A_OFFSIDE_PASSER);
+        uint32_t t = R2_RING;
+        for (int k = 0; k < R2_RING_N; k++) {
+            const uint32_t x = R2_RING + (uint32_t)k * R2_ENTRY_SIZE;
+            if (mem_r8(x + R2E_PLAYER) == passer) { t = x; break; }
+        }
+        p2_ctx_set(c, 4, mem_r32(t + 4) == 1 && mem_r8(t + 0x25) == 4);
         break;
+    }
     default:                                        /* condición de raíz "normal": casi todas las raíces la piden */
         p2_ctx_set(c, 0, 1);
         break;
@@ -874,6 +893,21 @@ static void restart_tick(int p1) {
     if (W.restart_ev == EV_SAVE_CORNER) { if (g_r35_due) g_r35_corner = 1; else r35_after_miss(1, 1); }
 }
 
+/* El fuera de juego tampoco se comenta al silbato: FUN_003468C0 espera a FUN_00BD9CA0 (PSP FUN_08FE4450): fase 4, escena del saque montada,
+ * causa 5, fase 10 y menos de medio segundo de reloj de escena o el adelantado en el estado 'G'. */
+static void offside_tick(int p1) {
+    if (!W.offside_pending) return;
+    const uint8_t off = mem_r8(A_OFFSIDE_PLAYER);
+    const uint32_t rec = A_PLAYERS + (off == 0xFF ? 1u : off % 23u) * 0x240u;
+    if (mem_r8(A_PHASE) == 4 && g_restart_ready() == 1 && mem_r8(A_STOP_CAUSE) == 5 && p1 == 10 &&
+        (mem_r32(A_SCENE_TICKS) < (uint32_t)(mem_r8(A_CLOCK_UNIT) >> 1) || mem_r8(rec + 0x16) == 'G')) {
+        W.offside_pending = 0;
+        if (g_log) plog("[comm] v%u escena del fuera de juego, %u vblanks tras el silbato", g_vblank, g_vblank - W.offside_at);
+        event(EV_OFFSIDE);
+    } else if (p1 == 1 || g_vblank - W.offside_at > 60u * 10u)
+        W.offside_pending = 0;                      /* el saque ya se hizo: la tarea del PS2 muere sin hablar */
+}
+
 #define SHOT_HOLD 1u                   /* la raíz 33 corre un tick (1 vblank a 60) después de juzgar el tiro: FUN_00337FF0 crea FUN_003376B0 sin espera (0.30; antes 6) */
 static void fire_shot(void) {
     W.shot_hold = 0;
@@ -1023,6 +1057,11 @@ void director_frame(void) {
             const int own = g_own_goal();
             W.scorer_own = own != 0;
             classify_goal(W.scorer_team, own);
+            W.goal_state = 0;                           /* la tarea del gol busca el toque más nuevo del goleador (FUN_00314770) */
+            for (int k = 0; k < R2_RING_N; k++) {
+                const uint32_t e = R2_RING + (uint32_t)k * R2_ENTRY_SIZE;
+                if (W.scorer && mem_r8(e + R2E_PLAYER) == W.scorer) { W.goal_state = mem_r8(e + R2E_STATE); break; }
+            }
             /* goles de este jugador en el partido (por equipo y ficha, que no cambian en el descanso) */
             W.scorer_n = 0;
             if (!own && W.scorer && W.scorer < 23) {
@@ -1128,7 +1167,7 @@ void director_frame(void) {
                 W.foul_n = ct >= 0 && ct < 2 ? ++W.fouls_by[ct] : 0;
                 event(EV_FOUL);
             }
-            else if (cause == 5) event(EV_OFFSIDE);
+            else if (cause == 5) { W.offside_pending = 1; W.offside_at = g_vblank; deferred = 1; }
             else if (cause == 3 && r == 1) {
                 const int lt = W.last_toucher && W.last_toucher < 23 ? g_chara_team(W.last_toucher) : -1;
                 const int tt = lt >= 0 && lt < 2 ? lt ^ 1 : -1;                  /* saca el equipo contrario al que tocó el balón */
@@ -1162,6 +1201,7 @@ void director_frame(void) {
             if (cause != 0 && cause != 2) W.dead = 1;
         }
         restart_tick(p1);
+        offside_tick(p1);
         /* La línea de un tiro a puerta (raíz 33, con el nombre del que tira) espera un segundo: si entra gol no se dice, porque el PS2 no
          * nombra al jugador cuando marca; si lo para el portero o sale, se dice con ese retraso. */
         if (W.shot_hold) {

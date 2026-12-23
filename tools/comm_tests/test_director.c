@@ -1096,7 +1096,13 @@ static void test_flow(void) {
     int n = g_said_n;
     whistle(5, 4);                                                /* fuera de juego (raíz 36) */
     step(10);
+    CHECK_EQ(g_said_n, n);                                        /* al silbato no: el PS2 espera a la escena del saque */
+    poke8(A_STOP_CAUSE, 5); poke8(A_RESTART_READY, 1); poke8(A_CLOCK_UNIT, 60);
+    poke8(0x08A2F614u, 40); step(5);
+    CHECK_EQ(g_said_n, n);                                        /* reloj de escena pasado y el adelantado sin estado 'G' */
+    poke8(0x08A2F614u, 0); step(5);
     CHECK_EQ(g_said_n, n + 1); CHECK_EQ(clip_at(n), 4545);
+    poke8(A_RESTART_READY, 0);
     /* pausa: nada nuevo, y lo que suena se detiene donde iba y sigue al reanudar */
     const int fades = g_fades, said_before = g_said_n;
     poke8(A_PAUSED, 1);
