@@ -122,3 +122,8 @@ Siguen hablando sin estar verificadas (Fase 2):
 | Falta, saques, descanso y final | disparados por estado del juego, sin comparar con su emisor del PS2 |
 | Nombre del receptor (raíz 9), bits 2 a 4 y 12 a 16 | atributos y estadísticas sin identificar en la PSP |
 | Plazos de la tanda (`roots_r4.c`) | sin comparar con el PS2 |
+
+## Raíz 72, cambios (parcial)
+- Hecho (`roots_r1.c`, `root72_tick`): detección de la escena del cambio (FUN_08FE4210 = PS2 FUN_00BD9AA0 + indicador), frases de primer, segundo, doble, varios, último cambio, ambos equipos y lesión. Corta la voz antes (FUN_003332D0).
+- Probado: test_root72, el árbol real y una partida simulada con un cambio hecho desde la pausa (bits 1,9,0x9D; clip 1727).
+- Falta: tarjetas, novato/fichaje, posiciones, marcador/minuto, cansancio y rendimiento del que sale (FUN_00353090, FUN_00352D20, FUN_00352870, FUN_00352A10, FUN_003524C0); el panel de cambios del entrenador (FUN_00C7EF80, bit 0).

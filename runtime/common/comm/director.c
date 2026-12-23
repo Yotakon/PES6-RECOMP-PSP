@@ -152,8 +152,10 @@ static int g_icpt_player = 1;               /* el que cortó el último pase (ra
 
 /* ---- raíces del agente R1 (src/roots_r1.c): el módulo mide, el director solo presta la voz ---- */
 static void r1h_begin(p2_ctx *c) { p2_ctx_clear(c, g_level, voice_speaking() != 0 || g_nseq > 0); }
+static int ps2_cut_voice(int root, int arg);
 static int r1h_say(int root, const p2_ctx *c, int prio) {
     if (!g_script || !p2_has_root(root) || !voice_active()) return 0;
+    if (root == 72) ps2_cut_voice(1, 1);        /* FUN_00353BD0 llama a FUN_003332D0(1) antes de hablar */
     p2_line out[6];
     const int n = p2_play(root, c, out, 6);
     if (g_log) {

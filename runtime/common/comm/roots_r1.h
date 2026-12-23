@@ -56,6 +56,12 @@ int r1_take_reception(void);                   /* quien recibe un pase de un com
 int r1_reception_switch(void);                 /* bit 17 de la raíz 9 para la última recepción */
 void r1_reset(void);                           /* partido nuevo */
 void r1_set_mask(unsigned mask);
+/* Raíz 72, el cambio de jugadores (FUN_00354820 -> FUN_00353BD0). Direcciones de la PSP (game.ovl salvo las dos últimas): */
+#define A_R72_SUBSTATE  0x090BAFA0u   /* u8, 15 en la escena del cambio (FUN_08FFF820; PS2 FUN_00BF6280) */
+#define A_R72_SHOWN     0x090BAAB8u   /* puntero a u8; bit 1 = cambio hecho (FUN_090296A8; PS2 0x00C22520, bit 0) */
+#define A_R72_INFO      0x090BAAB0u   /* puntero a 8 B: u16 banderas, +6 y +7 cambios de cada equipo en esta tanda (FUN_08F98B00) */
+#define A_R72_DONE      0x08A2F6F8u   /* u8[2] cambios ya hechos por equipo (PS2 0x591EF8) */
+#define A_R72_MAX       0x08A2F3DBu   /* u8 cambios permitidos (PS2 0x591BC3) */
 /* Una vez por vblank con el partido en marcha y sin pausa. `vblank` es el contador del director (60 por segundo). */
 void r1_frame(const r1_host_t *h, unsigned vblank);
 /* Charla de antes del saque (raíz 5, FUN_0031E8A0). second_half = 0 antes del primer saque, 1 antes del de la segunda parte. */

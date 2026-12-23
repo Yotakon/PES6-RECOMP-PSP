@@ -583,6 +583,38 @@ static void test_mask(void) {
     CHECK_EQ(g_ncalls, 0);
 }
 
+static void test_root72(void) {
+    tackle_scene(1);                                  /* partido en marcha, estado limpio */
+    const uint32_t shown = 0x09200000u, info = 0x09200010u;
+    poke32(A_R72_SHOWN, shown); poke32(A_R72_INFO, info);
+    poke8(shown, 2); poke16(info, 1u | 2u | 0x80u);   /* cambia el equipo 0; bandera 7 = equipo 1 */
+    poke16(info, 1u | 2u);
+    poke8(info + 6, 1); poke8(A_R72_DONE, 1); poke8(A_R72_MAX, 3);
+    tick(3);
+    CHECK_EQ(count_root(72), 0);                      /* sin la escena del cambio no habla */
+    poke8(A_PHASE + 1, 12); poke8(A_R72_SUBSTATE, 15); tick(5);
+    CHECK_EQ(count_root(72), 1);                      /* una vez por escena */
+    CHECK_EQ(bit(last_ctx(), 0x9D), 1);
+    CHECK_EQ(bit(last_ctx(), 0x9C), 0);
+    CHECK_EQ(bit(last_ctx(), 2), 0);
+    poke8(A_PHASE + 1, 1); tick(2);
+    poke16(info, 1u | 2u | 4u);                       /* otra escena: cambian los dos */
+    poke8(info + 6, 2); poke8(A_R72_DONE, 3);
+    poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(count_root(72), 2);
+    CHECK_EQ(bit(last_ctx(), 2), 1);
+    CHECK_EQ(bit(last_ctx(), 0x98), 1);
+    CHECK_EQ(bit(last_ctx(), 0x99), 1);
+    CHECK_EQ(bit(last_ctx(), 0x9B), 1);
+    CHECK_EQ(bit(last_ctx(), 0x43), 0);
+    poke8(A_PHASE + 1, 1); tick(2);
+    poke16(info, 1u | 2u | 0x20u);                    /* cambio por lesión */
+    poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x43), 1);
+    CHECK_EQ(bit(last_ctx(), 0x45), 1);
+    CHECK_EQ(bit(last_ctx(), 0x44), 0);
+}
+
 int main(void) {
     test_pure();
     test_root5();
@@ -596,6 +628,7 @@ int main(void) {
     test_roots_7_8_32();
     test_root16();
     test_root23();
+    test_root72();
     test_mask();
     printf(g_failures ? "test_roots_r1: FALLÓ (%d)\n" : "test_roots_r1: OK\n", g_failures);
     return g_failures != 0;

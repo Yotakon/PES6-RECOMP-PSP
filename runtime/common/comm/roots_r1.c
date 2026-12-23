@@ -83,7 +83,7 @@ static struct {
     int ev_name, name_switch, ev_shot, ev_wood, after_shot;
     float wood_z;
     int rec_type, rec_player, rec_kind; float rec_x, rec_z; int rec_prev;   /* FUN_0031B900: copia del toque 0 (y el jugador del 1) */
-    int t23_on, t23_tk, t23_prev, t23_stop; unsigned t23_t38;                          /* raíz 23: FUN_00319BD0 vigilando la entrada */
+    int t23_on, t23_tk, t23_prev, t23_stop; unsigned t23_t38; int t72_said;                          /* raíz 23: FUN_00319BD0 vigilando la entrada */
     unsigned icpt_said, shot_said;        /* vblank + 1 de la última línea de la raíz 17 y de la 33 */
     int run, last_from;                   /* FUN_0032E2B0: pases seguidos (+0x38 del registro) y quién golpeó el último */
 } S;
@@ -461,6 +461,41 @@ static void root23_tick(const r1_host_t *h, unsigned now) {                     
     root23_say(h, now);
 }
 
+/* ---- raíz 72: cambio de jugadores ----
+ * FUN_00354820 espera la escena del cambio (fase 1 = 12 y subestado 15) con su indicador, FUN_00353BD0 habla una vez y FUN_00352430 espera a que la escena
+ * acabe. Portados los bits de cantidad y los
+ * de lesión; los de tarjetas, posiciones, marcador y rendimiento del que sale todavía no (quedan a 0: esas frases no suenan). */
+static int guest_ptr(uint32_t a) { return a >= 0x08800000u && a < 0x0A000000u; }
+static void root72_tick(const r1_host_t *h) {
+    if (g_phase(0) != 4 || g_phase(1) != 12 || mem_r8(A_R72_SUBSTATE) != 15) { S.t72_said = 0; return; }
+    if (S.t72_said) return;
+    const uint32_t shown = mem_r32(A_R72_SHOWN), info = mem_r32(A_R72_INFO);
+    if (!guest_ptr(shown) || !guest_ptr(info) || !(mem_r8(shown) & 2u)) return;
+    S.t72_said = 1;
+    const unsigned f = mem_r16(info);
+    const int s0 = f >> 1 & 1u, s1 = f >> 2 & 1u;           /* FUN_00C228F0: ese equipo cambia */
+    const int t = f >> 7 & 1u;                              /* FUN_00C22890: el equipo del cambio */
+    const int now = (int8_t)mem_r8(info + 6 + (uint32_t)t), total = mem_r8(A_R72_DONE + (uint32_t)t);
+    p2_ctx c;
+    h->begin(&c);
+    p2_ctx_set(&c, 1, 1);
+    p2_ctx_set(&c, 9, 1);                                   /* en español, FUN_00353090 lo pone con cualquier cambio hecho */
+    /* Lesión: FUN_00C226F0 (PSP FUN_090296F8) y FUN_00C226C0 (PSP FUN_090296D0). Es el primer hijo del nodo del bit 9. */
+    const int hurt_a = (f >> 4 & 1u) && !(f >> 5 & 1u) && !(f >> 3 & 1u) && !(f >> 9 & 1u), hurt_b = f >> 5 & 1u;
+    p2_ctx_set(&c, 0x43, hurt_a || hurt_b);
+    p2_ctx_set(&c, 0x44, hurt_a);
+    p2_ctx_set(&c, 0x45, hurt_b);
+    p2_ctx_set(&c, 2, s0 && s1);
+    /* 0x97 es "los dos cuentan más de 1" sobre los mismos 0/1 de FUN_00C228F0: en el PS2 nunca se cumple. */
+    p2_ctx_set(&c, 0x98, s0 && s1);
+    p2_ctx_set(&c, 0x99, total == mem_r8(A_R72_MAX));
+    p2_ctx_set(&c, 0x9A, now > 2);
+    p2_ctx_set(&c, 0x9B, now == 2);
+    p2_ctx_set(&c, 0x9C, now == 1 && total == 2);
+    p2_ctx_set(&c, 0x9D, now == 1 && total == 1);
+    h->say(72, &c, 6);
+}
+
 /* ---- un toque nuevo en el anillo: FUN_0031B900 -> FUN_0032E2B0 reparte según el tipo de golpe del toque (+0x95 del registro = subtipo +0x25) ---- */
 static void on_record(const r1_host_t *h, unsigned now) {
     const int t = ring_type(0), p = ring_player(0);
@@ -676,6 +711,7 @@ void r1_frame(const r1_host_t *h, unsigned now) {
     if (hd && hd < 23) S.holder = hd; else if (!hd) S.holder = 0;
     if (live) icpt_tick(now); else S.i_on = 0;
     tackle_tick(now, live);
+    root72_tick(h);
     root23_tick(h, now);
     if (newrec && live) root23_record(S.rec_player);
     root12(h, now, live);
