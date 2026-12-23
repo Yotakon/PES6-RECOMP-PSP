@@ -74,6 +74,7 @@ void pes6_vk_set_cache(const char *path);
 #include "savemenu.h"
 #include "ml_drawer.h"
 #include "ui_layout.h"
+#include "inner.h"
 #include "p6mbody.h"
 #include "kserv.h"
 #include "kits.h"
@@ -684,12 +685,15 @@ static struct { int32_t id; int tap, done; float y0; } g_grab = { -1, 0, 0, 0 };
 
 /* The rows of the drawer: ball and stadium, and one for each team and kind that has extra kits
  * (uni/<team>/p..., g...). */
-enum { SEL_BALL, SEL_STADIUM, SEL_HOME, SEL_AWAY, SEL_HOME_GK, SEL_AWAY_GK, SEL_KINDS };
+/* SEL_INNER y las que vengan despues son de Editar jugador: alli el cajon solo trae esas. */
+enum { SEL_BALL, SEL_STADIUM, SEL_HOME, SEL_AWAY, SEL_HOME_GK, SEL_AWAY_GK, SEL_INNER, SEL_KINDS };
 static int selector_rows(int rows[SEL_KINDS]) {
     int n = 0;
-    if (!psp_mem.ram || !pes6_menu_strip()) return 0;
+    if (!psp_mem.ram) return 0;
+    if (pes6_edit_player() >= 0) { rows[n++] = SEL_INNER; return n; }
+    if (!pes6_menu_strip()) return 0;
     if (pes6_balls_count() || pes6_stadiums_count()) { rows[n++] = SEL_BALL; rows[n++] = SEL_STADIUM; }
-    for (int k = SEL_HOME; k < SEL_KINDS; k++)
+    for (int k = SEL_HOME; k < SEL_INNER; k++)
         if (pes6_kits_extra_count((k - SEL_HOME) & 1, k >= SEL_HOME_GK)) rows[n++] = k;
     return n;
 }
@@ -712,7 +716,10 @@ static void selector_step(int row, int dir) {
     int rows[SEL_KINDS];
     if (row < 0 || row >= selector_rows(rows)) return;
     const int k = rows[row];
-    if (k == SEL_BALL) pes6_balls_step(dir);
+    if (k == SEL_INNER) {
+        const int p = pes6_edit_player();
+        if (pes6_inner_set(p, !pes6_inner_get(p))) fprintf(stderr, "[inner] no se pudo guardar\n");
+    } else if (k == SEL_BALL) pes6_balls_step(dir);
     else if (k == SEL_STADIUM) pes6_stadiums_step(dir);
     else pes6_kits_extra_step((k - SEL_HOME) & 1, k >= SEL_HOME_GK, dir);
     haptic(12);
@@ -1753,8 +1760,11 @@ static void selector_draw(void) {
                               : k == SEL_HOME ? L("Home kit", "Uniforme local")
                               : k == SEL_AWAY ? L("Away kit", "Uniforme visitante")
                               : k == SEL_HOME_GK ? L("Home keeper", "Portero local")
-                                                 : L("Away keeper", "Portero visitante");
+                              : k == SEL_INNER ? "Inner"
+                                               : L("Away keeper", "Portero visitante");
             const char *name = k == SEL_BALL ? pes6_balls_name() : k == SEL_STADIUM ? pes6_stadiums_name()
+                             : k == SEL_INNER ? (pes6_inner_get(pes6_edit_player()) ? L("On", "Puesto")
+                                                                                  : L("Off", "Sin inner"))
                              : pes6_kits_extra_name((k - SEL_HOME) & 1, k >= SEL_HOME_GK);
             selector_row(top + (14.0f + 25.0f * (float)i) * u, g_sel.row == i, title, name, a);
         }
@@ -3836,6 +3846,7 @@ void android_main(struct android_app *app) {
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_playerlist_init(mods);                  /* <mods>/playerlist.txt: ID : nombre de los jugadores */
+    pes6_inner_init(dir);
     pes6_balls_init(mods);                       /* <mods>/balls/map.txt: ball by PNG (docs/45) */
     pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* assets/kits.p6pak + mods/<id>/uni (docs/82) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
