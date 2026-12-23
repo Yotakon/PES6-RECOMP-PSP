@@ -542,6 +542,7 @@ int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t er
         return -1;
     }
     snprintf(b->path, sizeof b->path, "%s", path);
+    pes6_inner_prepare(&b->M);                     /* puno recto y UV de las arrugas (docs/87) */
     if (g_cloth_on && !getenv("PES6_NO_CLOTH") && p6mcloth_subdivide(&b->M))
         for (int loose = 0; loose < 2; loose++) b->cloth[loose] = p6mcloth_build(&b->M, loose);
     *out = b;
@@ -1430,20 +1431,24 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     const pes6_ge_mesh *out = bits ? pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h) : under;
     if (!out || !out->nt) return 0;
     {
-        static uint32_t px[2][64];
-        static int flip;
+        /* texturas del inner: una por color de manga, sin reescribir las que se estan usando */
+        static uint32_t px[8][INNER_TW * INNER_TH], pxc[8];
+        static int next;
         body_var *ov = NULL, *iv = NULL;
         for (int i = 0; i < bm->nvars; i++) {
             if (out == &bm->vars[i].mesh) ov = &bm->vars[i];
             if (under == &bm->vars[i].mesh) iv = &bm->vars[i];
         }
         if (ov) { ov->mesh.hair = NULL; ov->mesh.px = NULL; ov->mesh.probe_n = 0; }
-        if (iv) {                                   /* color liso: textura 8x8 propia */
+        if (iv) {                                   /* color de la manga con las arrugas */
             const uint32_t color = g_inner_color[player];
-            uint32_t *t = px[flip ^= 1];
-            for (int i = 0; i < 64; i++) t[i] = color;
-            iv->mesh.px = t; iv->mesh.tw = iv->mesh.th = 8;
+            int c = 0;
+            while (c < 8 && pxc[c] != color) c++;
+            if (c == 8) { c = next; next = (next + 1) % 8; pxc[c] = color; pes6_inner_texture(color, px[c]); }
+            iv->mesh.px = px[c]; iv->mesh.tw = INNER_TW; iv->mesh.th = INNER_TH;
             iv->mesh.tex_hash = color ^ 0x1A2B3C4Du;
+            iv->mesh.game_uv = 0;
+            iv->mesh.bilinear = 1;
             iv->mesh.hair = NULL;
             if (ov && ov != iv) ov->mesh.hair = &iv->mesh;
         }
