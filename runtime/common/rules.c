@@ -1325,12 +1325,15 @@ static void flick_hold(float frame) {
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
     const int gripped = frame >= g_move->ball[0].t;
     const float rx = wx - (gripped ? g_flick.tx : 0.0f), rz = wz - (gripped ? g_flick.tz : 0.0f);
-    if (g_move->lift && dt > 0.0f && frame != g_flick.rf) {
+    /* The croqueta's ball rolls under and off his feet (pitch): its axis is set across the way it goes. */
+    if ((g_move->lift || g_move->pitch) && dt > 0.0f && frame != g_flick.rf) {
         if (g_flick.rf >= 0.0f && (g_flick.rf >= g_move->ball[0].t) == gripped) {
             const float dx = rx - g_flick.rx, dy = y - g_flick.ry, dz = rz - g_flick.rz;
-            const float way = gripped ? -dy : dx * g_flick.fx + dz * g_flick.fz;
+            const float way = g_move->pitch ? 1.0f : gripped ? -dy : dx * g_flick.fx + dz * g_flick.fz;
             const float spin = sqrtf(dx * dx + dy * dy + dz * dz) * 256.0f / dt;
             psp_write32(ball + 0x74u, (uint32_t)(int32_t)(way < 0.0f ? -spin : spin));
+            if (g_move->pitch && spin > 0.0f)
+                psp_write16(ball + 0x58u, (uint16_t)(int)lroundf(atan2f(-dz, dx) * (65536.0f / 6.2831853f)));
         }
         g_flick.rx = rx; g_flick.ry = y; g_flick.rz = rz; g_flick.rf = frame;
     }
