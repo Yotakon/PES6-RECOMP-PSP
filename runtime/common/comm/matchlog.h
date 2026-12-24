@@ -1,0 +1,23 @@
+/* Registro de jugadas del partido y análisis de rendimiento del PS2 para defensas y medios (FUN_00C5AF80, FUN_00C5ADD0 y sus filtros).
+ * La PSP graba el mismo registro (PS2 0xCBFAA0 -> 0x090BD2F0). Un evento se identifica por su dirección; 0 es "ninguno".
+ * Todavía no lo llama ninguna raíz. */
+#ifndef PES6_MATCHLOG_H
+#define PES6_MATCHLOG_H
+
+#include <stdint.h>
+
+#define ML_RECORDS 0x090BD2F0u   /* {u16 desplazamiento, u8 tipo, u8 jugador} */
+#define ML_COUNT   0x090C8512u
+#define ML_DATA    0x090C2110u
+#define ML_LINEUP  0x090C86B0u   /* [equipo][0x20], 0xFF: no está (PS2 0xCCAE40) */
+#define ML_T_PLAY  0x090B1218u   /* 18 tipos de jugada (PS2 0xCB3450) */
+#define ML_T_STOP  0x090B11D8u   /* 2 tipos (PS2 0xCB3410) */
+#define ML_SIDES   0x090B1450u   /* lado de ataque por periodo (PS2 0xCB36C0) */
+
+/* Jugador: equipo << 5 | índice. */
+int ml_midfield_won(unsigned player);      /* 0x370000 sobre FUN_00C5AF80: tiro 0x0B desde x < -6732.5 que acaba en el rival */
+int ml_deep_pass(unsigned player);         /* 0x36FFA0 sobre FUN_00C5ADD0: x < -5145 */
+int ml_has_type4(unsigned player);         /* FUN_002C2100 filtro 3 */
+int ml_touches(unsigned player);           /* FUN_002C2100 filtro 0x1F */
+
+#endif
