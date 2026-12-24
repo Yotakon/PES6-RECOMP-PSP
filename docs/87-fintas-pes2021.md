@@ -461,3 +461,9 @@ especial (forzado), sombrero atrás.
 
 Los `.mot` y sus tablas salen de datos de PES 2021: no van en este repositorio, que es público. Se guardan aparte,
 en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
+
+### Excepciones pedidas por el usuario (2026-12-24)
+
+- Sombrero hacia atrás: del primer al segundo toque el balón va sobre el pie que lo levanta (`arcoiris_atras.mot.ball` con claves intermedias, en el hueso del pie); PES 2021 lo deja volar entre los dos. Con un archivo de solo dos claves se mantiene el vuelo.
+- Croqueta: las claves de `doble_toque*.mot.ball` llevan el balón pegado al pie que lo empuja y luego al otro, y el balón rueda (`+0x74`, eje por `+0x58`) en la dirección en que va.
+

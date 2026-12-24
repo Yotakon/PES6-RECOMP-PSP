@@ -1272,7 +1272,9 @@ static void flick_hop(float frame) {
 static void flick_hold(float frame) {
     const uint32_t ball = psp_read32(PES6_BALL_PTR);
     if (!ball || g_move->keys < 1) return;
-    if (g_move == &g_moves[FLICK_ARCOIRIS_BACK]) { flick_hop(frame); return; }
+    /* The backward sombrero: its ".ball" from the first hit to the second rides on the lifting foot (the user's
+     * exception; PES 2021 flies it between the two). A file with only the two hits keeps the flight. */
+    if (g_move == &g_moves[FLICK_ARCOIRIS_BACK] && (frame < g_move->ball[0].t || g_move->keys == 2)) { flick_hop(frame); return; }
     float x = g_move->ball[0].x, y = g_move->ball[0].y, z = g_move->ball[0].z;
     for (int i = 1; i < g_move->keys; i++) {
         if (frame <= g_move->ball[i - 1].t) break;
