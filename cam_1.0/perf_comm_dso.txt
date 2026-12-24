@@ -1,0 +1,64 @@
+Cmdline: /system/bin/simpleperf record -p 4420 -e cpu-clock -f 1000 --duration 60 -o /data/local/tmp/perf.data
+Arch: x86_64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 52899
+Event count: 52899000000
+
+Overhead  Command        Shared Object
+65.37%    Thread-2       /vendor/lib/modules/goldfish_pipe.ko
+23.91%    Thread-2       [kernel.kallsyms]
+7.37%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so
+1.28%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so
+0.48%     AudioTrack     [kernel.kallsyms]
+0.20%     Thread-2       /vendor/lib64/libvulkan_enc.so
+0.15%     AudioTrack     /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so
+0.12%     Thread-2       /vendor/lib64/libOpenglSystemCommon.so
+0.12%     binder:4420_3  [kernel.kallsyms]
+0.11%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libc.so
+0.11%     binder:4420_1  [kernel.kallsyms]
+0.08%     AudioTrack     /system/lib64/libaudioclient.so
+0.07%     binder:4420_4  [kernel.kallsyms]
+0.05%     binder:4420_5  [kernel.kallsyms]
+0.04%     Thread-2       /system/lib64/libgui.so
+0.03%     binder:4420_3  /system/lib64/libgui.so
+0.03%     binder:4420_3  /apex/com.android.runtime/lib64/bionic/libc.so
+0.03%     AudioTrack     /system/lib64/libutils.so
+0.03%     Thread-2       /system/lib64/libutils.so
+0.03%     Thread-2       /vendor/lib64/libandroidemu.so
+0.03%     AudioTrack     /system/lib64/libaaudio_internal.so
+0.03%     binder:4420_1  /system/lib64/libgui.so
+0.02%     binder:4420_4  /system/lib64/libgui.so
+0.02%     binder:4420_5  /apex/com.android.runtime/lib64/bionic/libc.so
+0.02%     binder:4420_5  /system/lib64/libgui.so
+0.02%     Thread-2       /system/lib64/libbinder.so
+0.02%     Thread-2       /system/lib64/libvulkan.so
+0.02%     Thread-2       /apex/com.android.runtime/lib64/bionic/libm.so
+0.01%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libdl.so
+0.01%     binder:4420_1  /apex/com.android.runtime/lib64/bionic/libc.so
+0.01%     Thread-2       /apex/com.android.vndk.v34/lib64/libcutils.so
+0.01%     Thread-2       /system/lib64/libui.so
+0.01%     Thread-3       [kernel.kallsyms]
+0.01%     binder:4420_1  /system/lib64/libutils.so
+0.01%     binder:4420_5  /system/lib64/libbinder.so
+0.01%     binder:4420_5  /system/lib64/libutils.so
+0.01%     AudioTrack     [vdso]
+0.01%     Thread-2       /apex/com.android.vndk.v34/lib64/libc++.so
+0.01%     Thread-2       /system/lib64/libcutils.so
+0.01%     binder:4420_1  /system/lib64/libbinder.so
+0.01%     binder:4420_3  /system/lib64/libbinder.so
+0.01%     binder:4420_3  /system/lib64/libutils.so
+0.01%     binder:4420_4  /apex/com.android.runtime/lib64/bionic/libc.so
+0.01%     binder:4420_4  /system/lib64/libutils.so
+0.01%     Thread-2       /apex/com.android.vndk.v34/lib64/android.hardware.graphics.mapper@3.0.so
+0.01%     binder:4420_3  /system/lib64/libandroid_runtime.so
+0.00%     Thread-2       /system/lib64/libandroid.so
+0.00%     Thread-2       /system/lib64/libc++.so
+0.00%     Thread-2       [vdso]
+0.00%     Thread-3       /apex/com.android.art/lib64/libart.so
+0.00%     binder:4420_1  /system/lib64/libandroid_runtime.so
+0.00%     binder:4420_1  /system/lib64/libui.so
+0.00%     Thread-2       /vendor/lib64/hw/vulkan.ranchu.so
+0.00%     Thread-3       /apex/com.android.runtime/lib64/bionic/libc.so
+0.00%     binder:4420_3  /system/lib64/libc++.so
+0.00%     binder:4420_4  /system/lib64/libui.so
+0.00%     binder:4420_5  /system/lib64/libcutils.so

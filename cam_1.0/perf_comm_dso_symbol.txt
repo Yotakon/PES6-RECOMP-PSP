@@ -1,0 +1,150 @@
+Cmdline: /system/bin/simpleperf record -p 4420 -e cpu-clock -f 1000 --duration 60 -o /data/local/tmp/perf.data
+Arch: x86_64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 52899
+Event count: 52899000000
+
+Overhead  Command        Shared Object                                                                                        Symbol
+64.32%    Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdd71]
+7.87%     Thread-2       [kernel.kallsyms]                                                                                    preempt_schedule_irq
+7.82%     Thread-2       [kernel.kallsyms]                                                                                    internal_get_user_pages_fast
+2.60%     Thread-2       [kernel.kallsyms]                                                                                    unpin_user_pages
+1.19%     Thread-2       [kernel.kallsyms]                                                                                    finish_task_switch
+1.14%     Thread-2       [kernel.kallsyms]                                                                                    _raw_spin_unlock_irqrestore
+1.08%     Thread-2       [kernel.kallsyms]                                                                                    mod_node_page_state
+0.55%     Thread-2       [kernel.kallsyms]                                                                                    exit_to_user_mode_loop
+0.54%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  vertex_transform
+0.39%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  mix_to_guest
+0.37%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  gl_draw
+0.35%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  run_list
+0.30%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       read
+0.29%     Thread-2       [kernel.kallsyms]                                                                                    __do_softirq
+0.28%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  kits_swap
+0.26%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       memcpy
+0.24%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdf1b]
+0.23%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  pes6_ge_tex_clut
+0.21%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdee3]
+0.20%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  draw_prim
+0.19%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  ff_atrac3p_decode_channel_unit
+0.18%     AudioTrack     [kernel.kallsyms]                                                                                    finish_task_switch
+0.18%     Thread-2       [kernel.kallsyms]                                                                                    syscall_enter_from_user_mode
+0.16%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_dispatch
+0.14%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_dispatch_tail
+0.14%     AudioTrack     /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  pes6_audio_pull
+0.14%     AudioTrack     [kernel.kallsyms]                                                                                    hrtimer_cancel
+0.14%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  tex_hash
+0.14%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  ff_atrac3p_ipqf
+0.13%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  draw_setup
+0.13%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  gl_state_of
+0.12%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_fsqrt
+0.12%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       memcmp
+0.12%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       getenv
+0.11%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  ge_thread
+0.10%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  xf_block_new
+0.10%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdf23]
+0.09%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdeee]
+0.09%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_hle_call
+0.09%     Thread-2       [kernel.kallsyms]                                                                                    do_nanosleep
+0.09%     Thread-2       [kernel.kallsyms]                                                                                    vfs_read
+0.09%     Thread-2       [kernel.kallsyms]                                                                                    selinux_file_permission
+0.09%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_mem_ptr
+0.09%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  get_src
+0.08%     Thread-2       [kernel.kallsyms]                                                                                    __seccomp_filter
+0.08%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  pvw_matrix
+0.07%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       scudo::Allocator<scudo::AndroidConfig, &scudo_malloc_postinit>::allocate(unsigned long, scudo::Chunk::Origin, unsigned long, bool)
+0.07%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdf02]
+0.07%     AudioTrack     [kernel.kallsyms]                                                                                    preempt_schedule_irq
+0.06%     Thread-2       /vendor/lib64/libOpenglSystemCommon.so                                                               QemuPipeStream::commitBufferAndReadFully(unsigned long, void*, unsigned long)
+0.06%     Thread-2       [kernel.kallsyms]                                                                                    __fget_files
+0.06%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdd75]
+0.06%     Thread-2       [kernel.kallsyms]                                                                                    fsnotify_perm
+0.06%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  vshared_lights
+0.06%     Thread-2       [kernel.kallsyms]                                                                                    do_syscall_64
+0.05%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libc.so                                                       syscall
+0.05%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  gl_flush
+0.05%     Thread-2       [kernel.kallsyms]                                                                                    ksys_read
+0.05%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  output
+0.05%     binder:4420_1  [kernel.kallsyms]                                                                                    queued_spin_lock_slowpath
+0.05%     binder:4420_3  [kernel.kallsyms]                                                                                    queued_spin_lock_slowpath
+0.05%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       syscall
+0.05%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  decode_block
+0.04%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       scudo::Allocator<scudo::AndroidConfig, &scudo_malloc_postinit>::quarantineOrDeallocateChunk(scudo::Options, void*, scudo::Chunk::UnpackedHeader*, unsigned long)
+0.04%     Thread-2       [kernel.kallsyms]                                                                                    __fdget_pos
+0.04%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  scene_cb
+0.04%     Thread-2       [kernel.kallsyms]                                                                                    __secure_computing
+0.04%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  ff_tx_mdct_inv_float_c
+0.04%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_08816DC8
+0.04%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdeea]
+0.04%     binder:4420_3  [kernel.kallsyms]                                                                                    finish_task_switch
+0.04%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       __errno
+0.04%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       __set_errno_internal
+0.04%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       memset_generic
+0.03%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  gl_settle_opaque
+0.03%     binder:4420_4  [kernel.kallsyms]                                                                                    queued_spin_lock_slowpath
+0.03%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_088178F8
+0.03%     AudioTrack     [kernel.kallsyms]                                                                                    _raw_spin_unlock_irqrestore
+0.03%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_0881607C
+0.03%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_threadman_run
+0.03%     Thread-2       [kernel.kallsyms]                                                                                    security_file_permission
+0.03%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_088EF1E4
+0.03%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  put_dst
+0.03%     Thread-2       [kernel.kallsyms]                                                                                    rcu_core
+0.03%     Thread-2       [kernel.kallsyms]                                                                                    __x64_sys_read
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_08817E34
+0.02%     Thread-2       [kernel.kallsyms]                                                                                    fput
+0.02%     Thread-2       [kernel.kallsyms]                                                                                    syscall_exit_to_user_mode
+0.02%     binder:4420_5  [kernel.kallsyms]                                                                                    queued_spin_lock_slowpath
+0.02%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       __read_chk
+0.02%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       scudo::HybridMutex::unlock()
+0.02%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cd1fc]
+0.02%     Thread-2       /vendor/lib64/libOpenglSystemCommon.so                                                               qemu_pipe_read
+0.02%     Thread-2       [kernel.kallsyms]                                                                                    mutex_lock_interruptible
+0.02%     Thread-2       [kernel.kallsyms]                                                                                    mutex_unlock
+0.02%     AudioTrack     /system/lib64/libaudioclient.so                                                                      android::AudioTrack::processAudioBuffer()
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  ovl_11_body_08D925C4
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_08853EF4
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_0899126C
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_func_088EF260
+0.02%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdd79]
+0.02%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cded2]
+0.02%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libc.so                                                       pthread_mutex_lock
+0.02%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       __futex_wait_ex(void volatile*, bool, int, bool, timespec const*)
+0.02%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       scudo::Allocator<scudo::AndroidConfig, &scudo_malloc_postinit>::deallocate(void*, scudo::Chunk::Origin, unsigned long, unsigned long)
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  draw
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  gl_find_target
+0.02%     Thread-2       /vendor/lib64/libOpenglSystemCommon.so                                                               qemu_pipe_try_again
+0.02%     Thread-2       /vendor/lib64/libvulkan_enc.so                                                                       get_host_u64_VkDescriptorSet
+0.02%     AudioTrack     /system/lib64/libaudioclient.so                                                                      android::ClientProxy::obtainBuffer(android::Proxy::Buffer*, timespec const*, timespec*)
+0.02%     AudioTrack     /system/lib64/libutils.so                                                                            android::RefBase::decStrong(void const*) const
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  ff_tx_fft8_ns_float_c
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  mesh_draw
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_08818858
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  tex_fetch
+0.02%     binder:4420_1  [kernel.kallsyms]                                                                                    finish_task_switch
+0.02%     AudioTrack     /system/lib64/libaudioclient.so                                                                      android::AudioTrack::AudioTrackThread::threadLoop()
+0.02%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       scudo::HybridMutex::tryLock()
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  pes6_at3_decode
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_08816230
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_08816F48
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_08817DD4
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_0882F120
+0.02%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_vfpu_regs
+0.02%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdecf]
+0.02%     Thread-2       [kernel.kallsyms]                                                                                    __fsnotify_parent
+0.02%     Thread-2       [kernel.kallsyms]                                                                                    avc_policy_seqno
+0.02%     binder:4420_4  [kernel.kallsyms]                                                                                    finish_task_switch
+0.01%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libc.so                                                       pthread_mutex_unlock
+0.01%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libdl.so                                                      __cfi_slowpath
+0.01%     AudioTrack     [kernel.kallsyms]                                                                                    exit_to_user_mode_loop
+0.01%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       malloc
+0.01%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  hle_CtrlRead
+0.01%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_0881881C
+0.01%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_08859D9C
+0.01%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_body_088E2A7C
+0.01%     Thread-2       /data/app/~~8Ttt72PrNnHHJDjDFBZyZQ==/com.pes6port-NN6R00cpxU0l7yOQSJlPrg==/lib/x86_64/libpes6_vk.so  psp_func_08984DEC
+0.01%     Thread-2       /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc05cdd29]
+0.01%     Thread-2       [kernel.kallsyms]                                                                                    _raw_spin_lock_irqsave
+0.01%     Thread-2       [kernel.kallsyms]                                                                                    unpin_user_pages_dirty_lock
+0.01%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libc.so                                                       memset_generic
+0.01%     AudioTrack     /system/lib64/libaudioclient.so                                                                      android::sp<android::IMemory>::operator=(android::sp<android::IMemory> const&)
+0.01%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so                                                       pthread_mutex_lock

@@ -1,0 +1,149 @@
+Threads: 30 total,   1 running,  29 sleeping,   0 stopped,   0 zombie
+  Mem:  4016524K total,  3620692K used,   395832K free,    64076K buffers
+ Swap:  3012388K total,   262400K used,  2749988K free,  2166096K cached
+200%cpu  15%user   0%nice  85%sys  56%idle   0%iow   0%irq   0%sirq  44%host
+  TID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ THREAD          PROCESS
+ 4474 u0_a192      10 -10  15G 243M  86M R 81.4   6.1   3:27.68 Thread-2        com.pes6port
+ 4470 u0_a192       4 -16  15G 243M  86M S  3.7   6.1   0:01.55 AudioTrack      com.pes6port
+ 4446 u0_a192      10 -10  15G 243M  86M S  3.7   6.1   0:05.90 Thread-2        com.pes6port
+ 5641 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.07 binder:4420_5   com.pes6port
+ 4552 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.11 binder:4420_4   com.pes6port
+ 4483 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.05 binder:4420_3   com.pes6port
+ 4469 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.04 Thread-3        com.pes6port
+ 4468 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4464 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.00 InteractionJank com.pes6port
+ 4462 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.09 Thread-2        com.pes6port
+ 4458 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4461 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4460 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4459 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4457 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.00 InsetsAnimation com.pes6port
+ 4456 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.25 binder:4420_3   com.pes6port
+ 4455 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.00 SurfaceSyncGrou com.pes6port
+ 4440 u0_a192      16  -4  15G 243M  86M S  0.0   6.1   0:00.00 RenderThread    com.pes6port
+ 4437 u0_a192      29   9  15G 243M  86M S  0.0   6.1   0:00.00 Profile Saver   com.pes6port
+ 4435 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.16 binder:4420_2   com.pes6port
+ 4434 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.23 binder:4420_1   com.pes6port
+ 4429 u0_a192      29   9  15G 243M  86M S  0.0   6.1   0:00.00 Jit thread pool com.pes6port
+ 4428 u0_a192       0 -20  15G 243M  86M S  0.0   6.1   0:00.00 ADB-JDWP Connec com.pes6port
+ 4427 u0_a192       0 -20  15G 243M  86M S  0.0   6.1   0:00.00 perfetto_hprof_ com.pes6port
+ 4426 u0_a192       0 -20  15G 243M  86M S  0.0   6.1   0:00.00 Signal Catcher  com.pes6port
+ 4433 u0_a192      24   4  15G 243M  86M S  0.0   6.1   0:00.00 FinalizerWatchd com.pes6port
+ 4432 u0_a192      24   4  15G 243M  86M S  0.0   6.1   0:00.00 FinalizerDaemon com.pes6port
+ 4431 u0_a192      24   4  15G 243M  86M S  0.0   6.1   0:00.00 ReferenceQueueD com.pes6port
+ 4430 u0_a192      24   4  15G 243M  86M S  0.0   6.1   0:00.00 HeapTaskDaemon  com.pes6port
+ 4420 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.05 com.pes6port    com.pes6port
+
+
+
+Threads: 30 total,   2 running,  28 sleeping,   0 stopped,   0 zombie
+  Mem:  4016524K total,  3620944K used,   395580K free,    64088K buffers
+ Swap:  3012388K total,   262400K used,  2749988K free,  2171080K cached
+200%cpu  11%user   0%nice  86%sys  50%idle   0%iow   0%irq   0%sirq  52%host
+  TID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ THREAD          PROCESS
+ 4474 u0_a192      10 -10  15G 243M  86M R 77.5   6.1   3:27.90 Thread-2        com.pes6port
+ 4446 u0_a192      10 -10  15G 243M  86M S  4.0   6.1   0:05.91 Thread-2        com.pes6port
+ 4470 u0_a192       4 -16  15G 243M  86M S  0.5   6.1   0:01.56 AudioTrack      com.pes6port
+ 5641 u0_a192      20   0  15G 243M  86M S  0.2   6.1   0:00.07 binder:4420_5   com.pes6port
+ 4456 u0_a192      20   0  15G 243M  86M R  0.2   6.1   0:00.25 binder:4420_3   com.pes6port
+ 4552 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.11 binder:4420_4   com.pes6port
+ 4483 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.05 binder:4420_3   com.pes6port
+ 4469 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.04 Thread-3        com.pes6port
+ 4468 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4464 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.00 InteractionJank com.pes6port
+ 4462 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.09 Thread-2        com.pes6port
+ 4461 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4458 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4459 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4460 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.00 Thread-2        com.pes6port
+ 4457 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.00 InsetsAnimation com.pes6port
+ 4455 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.00 SurfaceSyncGrou com.pes6port
+ 4440 u0_a192      16  -4  15G 243M  86M S  0.0   6.1   0:00.00 RenderThread    com.pes6port
+ 4437 u0_a192      29   9  15G 243M  86M S  0.0   6.1   0:00.00 Profile Saver   com.pes6port
+ 4435 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.16 binder:4420_2   com.pes6port
+ 4434 u0_a192      20   0  15G 243M  86M S  0.0   6.1   0:00.23 binder:4420_1   com.pes6port
+ 4426 u0_a192       0 -20  15G 243M  86M S  0.0   6.1   0:00.00 Signal Catcher  com.pes6port
+ 4431 u0_a192      24   4  15G 243M  86M S  0.0   6.1   0:00.00 ReferenceQueueD com.pes6port
+ 4432 u0_a192      24   4  15G 243M  86M S  0.0   6.1   0:00.00 FinalizerDaemon com.pes6port
+ 4433 u0_a192      24   4  15G 243M  86M S  0.0   6.1   0:00.00 FinalizerWatchd com.pes6port
+ 4429 u0_a192      29   9  15G 243M  86M S  0.0   6.1   0:00.00 Jit thread pool com.pes6port
+ 4428 u0_a192       0 -20  15G 243M  86M S  0.0   6.1   0:00.00 ADB-JDWP Connec com.pes6port
+ 4427 u0_a192       0 -20  15G 243M  86M S  0.0   6.1   0:00.00 perfetto_hprof_ com.pes6port
+ 4430 u0_a192      24   4  15G 243M  86M S  0.0   6.1   0:00.00 HeapTaskDaemon  com.pes6port
+ 4420 u0_a192      10 -10  15G 243M  86M S  0.0   6.1   0:00.05 com.pes6port    com.pes6port
+
+
+
+Threads: 30 total,   1 running,  29 sleeping,   0 stopped,   0 zombie
+  Mem:  4016524K total,  3621192K used,   395332K free,    64092K buffers
+ Swap:  3012388K total,   272128K used,  2740260K free,  2171896K cached
+200%cpu  13%user   0%nice  85%sys  51%idle   0%iow   0%irq   0%sirq  50%host
+  TID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ THREAD          PROCESS
+ 4474 u0_a192      10 -10  15G 244M  87M R 77.1   6.2   3:35.65 Thread-2        com.pes6port
+ 4446 u0_a192      10 -10  15G 244M  87M S  4.7   6.2   0:06.31 Thread-2        com.pes6port
+ 4470 u0_a192       4 -16  15G 244M  87M S  0.6   6.2   0:01.61 AudioTrack      com.pes6port
+ 4552 u0_a192      20   0  15G 244M  87M S  0.2   6.2   0:00.11 binder:4420_4   com.pes6port
+ 4483 u0_a192      20   0  15G 244M  87M S  0.1   6.2   0:00.05 binder:4420_3   com.pes6port
+ 4456 u0_a192      20   0  15G 244M  87M S  0.1   6.2   0:00.27 binder:4420_3   com.pes6port
+ 5641 u0_a192      20   0  15G 244M  87M S  0.0   6.2   0:00.09 binder:4420_5   com.pes6port
+ 4469 u0_a192      10 -10  15G 244M  87M S  0.0   6.2   0:00.04 Thread-3        com.pes6port
+ 4468 u0_a192      10 -10  15G 244M  87M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4464 u0_a192      20   0  15G 244M  87M S  0.0   6.2   0:00.00 InteractionJank com.pes6port
+ 4462 u0_a192      10 -10  15G 244M  87M S  0.0   6.2   0:00.09 Thread-2        com.pes6port
+ 4461 u0_a192      10 -10  15G 244M  87M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4458 u0_a192      10 -10  15G 244M  87M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4459 u0_a192      10 -10  15G 244M  87M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4460 u0_a192      10 -10  15G 244M  87M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4457 u0_a192      20   0  15G 244M  87M S  0.0   6.2   0:00.00 InsetsAnimation com.pes6port
+ 4455 u0_a192      20   0  15G 244M  87M S  0.0   6.2   0:00.00 SurfaceSyncGrou com.pes6port
+ 4440 u0_a192      16  -4  15G 244M  87M S  0.0   6.2   0:00.00 RenderThread    com.pes6port
+ 4437 u0_a192      29   9  15G 244M  87M S  0.0   6.2   0:00.00 Profile Saver   com.pes6port
+ 4435 u0_a192      20   0  15G 244M  87M S  0.0   6.2   0:00.16 binder:4420_2   com.pes6port
+ 4434 u0_a192      20   0  15G 244M  87M S  0.0   6.2   0:00.23 binder:4420_1   com.pes6port
+ 4432 u0_a192      24   4  15G 244M  87M S  0.0   6.2   0:00.00 FinalizerDaemon com.pes6port
+ 4433 u0_a192      24   4  15G 244M  87M S  0.0   6.2   0:00.00 FinalizerWatchd com.pes6port
+ 4431 u0_a192      24   4  15G 244M  87M S  0.0   6.2   0:00.00 ReferenceQueueD com.pes6port
+ 4430 u0_a192      24   4  15G 244M  87M S  0.0   6.2   0:00.00 HeapTaskDaemon  com.pes6port
+ 4429 u0_a192      29   9  15G 244M  87M S  0.0   6.2   0:00.00 Jit thread pool com.pes6port
+ 4428 u0_a192       0 -20  15G 244M  87M S  0.0   6.2   0:00.00 ADB-JDWP Connec com.pes6port
+ 4427 u0_a192       0 -20  15G 244M  87M S  0.0   6.2   0:00.00 perfetto_hprof_ com.pes6port
+ 4426 u0_a192       0 -20  15G 244M  87M S  0.0   6.2   0:00.00 Signal Catcher  com.pes6port
+ 4420 u0_a192      10 -10  15G 244M  87M S  0.0   6.2   0:00.05 com.pes6port    com.pes6port
+
+
+
+Threads: 30 total,   1 running,  29 sleeping,   0 stopped,   0 zombie
+  Mem:  4016524K total,  3621444K used,   395080K free,    64104K buffers
+ Swap:  3012388K total,   272128K used,  2740260K free,  2173072K cached
+200%cpu  14%user   0%nice  86%sys  53%idle   0%iow   0%irq   0%sirq  46%host
+  TID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ THREAD          PROCESS
+ 4474 u0_a192      10 -10  15G 245M  88M R 80.0   6.2   3:43.36 Thread-2        com.pes6port
+ 4446 u0_a192      10 -10  15G 245M  88M S  4.2   6.2   0:06.78 Thread-2        com.pes6port
+ 4470 u0_a192       4 -16  15G 245M  88M S  0.6   6.2   0:01.67 AudioTrack      com.pes6port
+ 4552 u0_a192      20   0  15G 245M  88M S  0.1   6.2   0:00.13 binder:4420_4   com.pes6port
+ 4434 u0_a192      20   0  15G 245M  88M S  0.1   6.2   0:00.23 binder:4420_1   com.pes6port
+ 5641 u0_a192      20   0  15G 245M  88M S  0.0   6.2   0:00.09 binder:4420_5   com.pes6port
+ 4483 u0_a192      20   0  15G 245M  88M S  0.0   6.2   0:00.06 binder:4420_3   com.pes6port
+ 4469 u0_a192      10 -10  15G 245M  88M S  0.0   6.2   0:00.04 Thread-3        com.pes6port
+ 4468 u0_a192      10 -10  15G 245M  88M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4464 u0_a192      20   0  15G 245M  88M S  0.0   6.2   0:00.00 InteractionJank com.pes6port
+ 4462 u0_a192      10 -10  15G 245M  88M S  0.0   6.2   0:00.09 Thread-2        com.pes6port
+ 4458 u0_a192      10 -10  15G 245M  88M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4461 u0_a192      10 -10  15G 245M  88M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4460 u0_a192      10 -10  15G 245M  88M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4459 u0_a192      10 -10  15G 245M  88M S  0.0   6.2   0:00.00 Thread-2        com.pes6port
+ 4457 u0_a192      20   0  15G 245M  88M S  0.0   6.2   0:00.00 InsetsAnimation com.pes6port
+ 4456 u0_a192      20   0  15G 245M  88M S  0.0   6.2   0:00.28 binder:4420_3   com.pes6port
+ 4455 u0_a192      20   0  15G 245M  88M S  0.0   6.2   0:00.00 SurfaceSyncGrou com.pes6port
+ 4440 u0_a192      16  -4  15G 245M  88M S  0.0   6.2   0:00.00 RenderThread    com.pes6port
+ 4437 u0_a192      29   9  15G 245M  88M S  0.0   6.2   0:00.00 Profile Saver   com.pes6port
+ 4435 u0_a192      20   0  15G 245M  88M S  0.0   6.2   0:00.16 binder:4420_2   com.pes6port
+ 4430 u0_a192      24   4  15G 245M  88M S  0.0   6.2   0:00.00 HeapTaskDaemon  com.pes6port
+ 4429 u0_a192      29   9  15G 245M  88M S  0.0   6.2   0:00.00 Jit thread pool com.pes6port
+ 4428 u0_a192       0 -20  15G 245M  88M S  0.0   6.2   0:00.00 ADB-JDWP Connec com.pes6port
+ 4427 u0_a192       0 -20  15G 245M  88M S  0.0   6.2   0:00.00 perfetto_hprof_ com.pes6port
+ 4426 u0_a192       0 -20  15G 245M  88M S  0.0   6.2   0:00.00 Signal Catcher  com.pes6port
+ 4433 u0_a192      24   4  15G 245M  88M S  0.0   6.2   0:00.00 FinalizerWatchd com.pes6port
+ 4432 u0_a192      24   4  15G 245M  88M S  0.0   6.2   0:00.00 FinalizerDaemon com.pes6port
+ 4431 u0_a192      24   4  15G 245M  88M S  0.0   6.2   0:00.00 ReferenceQueueD com.pes6port
+ 4420 u0_a192      10 -10  15G 245M  88M S  0.0   6.2   0:00.05 com.pes6port    com.pes6port
