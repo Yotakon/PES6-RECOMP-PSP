@@ -1,0 +1,844 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+env: PES6_REF_MATCH_LOG
+env: PES6_KIT_LOG
+env: PES6_FACE_LOG
+env: PES6_SLOW_LOG
+[lang] English (from the locale en)
+ge_vk: fill-rate options 0x7
+ge_vk: SwiftShader Device (Subzero), Vulkan 1.3
+ge_vk: present mode mailbox, no vsync wait
+ge_vk: surface current=640x320 transform=0x2 supported=0x1ff -> pre=0x1 extent=640x320 rot=0 logical=640x320 (mode 0)
+ge_vk: pipeline cache on (0 bytes loaded)
+ge_vk: swapchain 640x320, 4 images, format 37, present mode 1
+ge_vk: fixed meshes: 24 MB of vertices, 4 MB of indices
+gpu: SwiftShader Device (Subzero) (Vulkan) -> automatic resolution up to x2
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[gameplay] controls PS2
+[assets] P6PAK /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak: 33 malla(s) P6M de estadio
+[assets] 33 malla(s) P6M de estadio en /storage/emulated/0/PES6Recomp/assets/stadiums (con P6PAK)
+[p6mbody] 149 cuerpo(s) P6M nativo(s) en /storage/emulated/0/PES6Recomp/assets/bodies; pose del rig vivo
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt); 4720 entrada(s) PC (1233 KIT_PNG, 882 config, 2605 asset) y 0 PS2 en /storage/emulated/0/PES6Recomp/assets/kits.p6pak
+[stadiums] 1 in /storage/emulated/0/PES6Recomp/mods/stadiums
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_vk: internal resolution 480x272, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[audio] t=0.00 started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 480x272
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4615 4643)
+[slow] 103.6 ms: game 2.4, waiting for the GE 66.7, present cpu 0.0, present blocked 0.0, other 34.5, GE thread busy 40.6 (scene 0 frame 2)
+[slow] 83.4 ms: game 1.0, waiting for the GE 57.1, present cpu 0.0, present blocked 0.0, other 25.3, GE thread busy 17.1 (scene 0 frame 3)
+[slow] 42.8 ms: game 0.8, waiting for the GE 40.8, present cpu 0.0, present blocked 0.0, other 1.2, GE thread busy 0.0 (scene 0 frame 5)
+[slow] 50.7 ms: game 0.6, waiting for the GE 25.5, present cpu 0.0, present blocked 0.0, other 24.6, GE thread busy 0.0 (scene 0 frame 6)
+[slow] 58.7 ms: game 2.7, waiting for the GE 0.1, present cpu 0.0, present blocked 0.0, other 55.9, GE thread busy 36.2 (scene 0 frame 7)
+[slow] 97.4 ms: game 1.0, waiting for the GE 64.6, present cpu 0.0, present blocked 0.0, other 31.7, GE thread busy 20.6 (scene 0 frame 9)
+[slow] 53.6 ms: game 0.6, waiting for the GE 36.5, present cpu 0.0, present blocked 0.0, other 16.6, GE thread busy 0.0 (scene 0 frame 11)
+[slow] 51.9 ms: game 0.5, waiting for the GE 36.0, present cpu 0.0, present blocked 0.0, other 15.4, GE thread busy 0.0 (scene 0 frame 12)
+[slow] 49.6 ms: game 0.6, waiting for the GE 26.3, present cpu 0.0, present blocked 0.0, other 22.8, GE thread busy 0.0 (scene 0 frame 13)
+[slow] 47.1 ms: game 0.6, waiting for the GE 32.5, present cpu 0.0, present blocked 0.0, other 14.0, GE thread busy 0.0 (scene 0 frame 14)
+[slow] 50.7 ms: game 0.7, waiting for the GE 11.0, present cpu 0.0, present blocked 0.0, other 39.0, GE thread busy 91.9 (scene 0 frame 15)
+[slow] 48.1 ms: game 0.2, waiting for the GE 47.9, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 23.2 (scene 0 frame 16)
+[audio] 1 cuts (a channel ran dry)
+[slow] 131 more omitted
+[slow] 53.2 ms: game 1.0, waiting for the GE 47.3, present cpu 0.0, present blocked 0.0, other 4.9, GE thread busy 22.3 (scene 1 frame 124)
+[slow] 47.1 ms: game 1.3, waiting for the GE 38.2, present cpu 0.0, present blocked 0.0, other 7.5, GE thread busy 0.0 (scene 2 frame 1)
+[slow] 48.2 ms: game 0.5, waiting for the GE 36.1, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 33.0 (scene 2 frame 2)
+[slow] 90.0 ms: game 3.3, waiting for the GE 58.8, present cpu 0.0, present blocked 0.0, other 27.9, GE thread busy 36.8 (scene 2 frame 4)
+[slow] 91.3 ms: game 5.2, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 86.1, GE thread busy 23.6 (scene 2 frame 6)
+[slow] 77.9 ms: game 12.6, waiting for the GE 1.8, present cpu 0.0, present blocked 0.0, other 63.6, GE thread busy 12.5 (scene 2 frame 9)
+[slow] 103.1 ms: game 4.3, waiting for the GE 71.7, present cpu 0.0, present blocked 0.0, other 27.1, GE thread busy 47.0 (scene 2 frame 12)
+[slow] 43.2 ms: game 0.3, waiting for the GE 27.3, present cpu 0.0, present blocked 0.0, other 15.6, GE thread busy 5.7 (scene 2 frame 13)
+[slow] 48.5 ms: game 1.0, waiting for the GE 32.2, present cpu 0.0, present blocked 0.0, other 15.4, GE thread busy 0.0 (scene 2 frame 16)
+[slow] 45.1 ms: game 1.0, waiting for the GE 22.4, present cpu 0.0, present blocked 0.0, other 21.6, GE thread busy 0.0 (scene 2 frame 17)
+[slow] 50.2 ms: game 4.1, waiting for the GE 26.7, present cpu 0.0, present blocked 0.0, other 19.3, GE thread busy 0.0 (scene 2 frame 18)
+[slow] 42.0 ms: game 0.5, waiting for the GE 22.0, present cpu 0.0, present blocked 0.0, other 19.4, GE thread busy 0.0 (scene 2 frame 19)
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.0/56.1 (64); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+ge_vk: memory: textures 1 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 3, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 14.8  (scene 2 frame 149) worst 143 ms, 118 over 50 ms; GE thread 43%, game waits for it 50.9 ms/frame; rss 171 MB
+[load] 2 textures 103 ms, 1 shaders 7 ms
+[slow] 119 more omitted
+[slow] 77.9 ms: game 0.9, waiting for the GE 69.5, present cpu 0.0, present blocked 0.0, other 7.5, GE thread busy 61.5 (scene 2 frame 150)
+[slow] 67.5 ms: game 0.3, waiting for the GE 67.3, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 48.4 (scene 2 frame 151)
+[slow] 76.2 ms: game 0.9, waiting for the GE 60.0, present cpu 0.0, present blocked 0.0, other 15.4, GE thread busy 65.8 (scene 2 frame 152)
+[slow] 85.0 ms: game 0.6, waiting for the GE 78.4, present cpu 0.0, present blocked 0.0, other 6.0, GE thread busy 72.7 (scene 2 frame 153)
+[slow] 89.7 ms: game 0.6, waiting for the GE 84.7, present cpu 0.0, present blocked 18446744073709.6, other 4.4, GE thread busy 73.3 (scene 2 frame 154)
+[slow] 79.5 ms: game 0.3, waiting for the GE 63.3, present cpu 0.0, present blocked 0.0, other 15.9, GE thread busy 49.7 (scene 2 frame 155)
+[slow] 71.5 ms: game 0.5, waiting for the GE 68.9, present cpu 0.0, present blocked 18446744073709.6, other 2.1, GE thread busy 46.0 (scene 2 frame 156)
+[slow] 76.2 ms: game 0.5, waiting for the GE 56.4, present cpu 0.0, present blocked 0.0, other 19.2, GE thread busy 52.8 (scene 2 frame 157)
+[slow] 81.0 ms: game 0.5, waiting for the GE 76.0, present cpu 0.0, present blocked 0.0, other 4.5, GE thread busy 58.4 (scene 2 frame 158)
+[slow] 84.0 ms: game 0.5, waiting for the GE 76.6, present cpu 0.0, present blocked 0.0, other 6.9, GE thread busy 0.0 (scene 2 frame 159)
+[slow] 85.1 ms: game 0.6, waiting for the GE 78.3, present cpu 0.0, present blocked 0.0, other 6.3, GE thread busy 0.0 (scene 2 frame 160)
+[slow] 81.9 ms: game 0.5, waiting for the GE 76.7, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 186.4 (scene 2 frame 161)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.3/51.7 (3); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 13.2  (scene 2 frame 299) worst 100 ms, 149 over 50 ms; GE thread 44%, game waits for it 65.7 ms/frame; rss 171 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 93.0 ms: game 1.1, waiting for the GE 82.2, present cpu 0.0, present blocked 0.0, other 9.7, GE thread busy 1499.8 (scene 2 frame 300)
+[slow] 82.9 ms: game 0.2, waiting for the GE 82.7, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 0.0 (scene 2 frame 301)
+[slow] 80.7 ms: game 0.9, waiting for the GE 66.7, present cpu 0.0, present blocked 0.0, other 13.1, GE thread busy 0.0 (scene 2 frame 302)
+[slow] 75.1 ms: game 0.6, waiting for the GE 56.6, present cpu 0.0, present blocked 0.0, other 17.9, GE thread busy 0.0 (scene 2 frame 303)
+[slow] 74.4 ms: game 0.9, waiting for the GE 59.9, present cpu 0.0, present blocked 0.0, other 13.7, GE thread busy 0.0 (scene 2 frame 304)
+[slow] 83.8 ms: game 0.7, waiting for the GE 83.2, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 2 frame 305)
+[slow] 84.9 ms: game 1.0, waiting for the GE 68.0, present cpu 0.0, present blocked 0.0, other 15.9, GE thread busy 0.0 (scene 2 frame 306)
+[slow] 96.3 ms: game 1.0, waiting for the GE 80.9, present cpu 0.0, present blocked 0.0, other 14.5, GE thread busy 0.0 (scene 2 frame 307)
+[slow] 86.9 ms: game 0.6, waiting for the GE 81.2, present cpu 0.0, present blocked 0.0, other 5.0, GE thread busy 0.0 (scene 2 frame 308)
+[slow] 49.7 ms: game 0.4, waiting for the GE 27.7, present cpu 0.0, present blocked 0.0, other 21.6, GE thread busy 0.0 (scene 2 frame 309)
+[slow] 76.0 ms: game 1.4, waiting for the GE 55.0, present cpu 0.0, present blocked 0.0, other 19.6, GE thread busy 0.0 (scene 2 frame 310)
+[slow] 90.4 ms: game 1.2, waiting for the GE 83.3, present cpu 0.0, present blocked 0.0, other 5.8, GE thread busy 0.0 (scene 2 frame 311)
+ge_vk: memory: textures 1 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 3, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 13.4  (scene 2 frame 450) worst 201 ms, 147 over 50 ms; GE thread 73%, game waits for it 65.0 ms/frame; rss 171 MB
+[load] 2 textures 70 ms, 0 shaders 0 ms
+[slow] 137 more omitted
+[slow] 84.8 ms: game 1.0, waiting for the GE 62.7, present cpu 0.0, present blocked 0.0, other 21.1, GE thread busy 36.3 (scene 2 frame 451)
+[slow] 57.4 ms: game 0.1, waiting for the GE 57.3, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 2 frame 452)
+[slow] 84.7 ms: game 0.5, waiting for the GE 63.9, present cpu 0.0, present blocked 0.0, other 20.3, GE thread busy 0.0 (scene 2 frame 453)
+[slow] 73.7 ms: game 3.6, waiting for the GE 63.2, present cpu 0.0, present blocked 0.0, other 6.9, GE thread busy 0.0 (scene 2 frame 454)
+[slow] 69.2 ms: game 0.6, waiting for the GE 49.8, present cpu 0.0, present blocked 0.0, other 18.8, GE thread busy 0.0 (scene 2 frame 455)
+[slow] 69.7 ms: game 0.5, waiting for the GE 54.4, present cpu 0.0, present blocked 0.0, other 14.8, GE thread busy 0.0 (scene 2 frame 456)
+[slow] 98.1 ms: game 0.6, waiting for the GE 87.1, present cpu 0.0, present blocked 0.0, other 10.4, GE thread busy 0.0 (scene 2 frame 457)
+[slow] 65.2 ms: game 1.2, waiting for the GE 49.6, present cpu 0.0, present blocked 18446744073709.6, other 14.4, GE thread busy 0.0 (scene 2 frame 458)
+[slow] 71.4 ms: game 0.3, waiting for the GE 71.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 2 frame 459)
+[slow] 67.7 ms: game 0.5, waiting for the GE 51.4, present cpu 0.0, present blocked 0.0, other 15.8, GE thread busy 0.0 (scene 2 frame 460)
+[slow] 87.2 ms: game 0.5, waiting for the GE 72.0, present cpu 0.0, present blocked 0.0, other 14.7, GE thread busy 312.3 (scene 2 frame 461)
+[slow] 77.8 ms: game 0.4, waiting for the GE 72.6, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 36.2 (scene 2 frame 462)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.4/79.8 (4); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[stadiums] redes: del estadio (estadio 2 variante 0)
+[stadiums] 9583 minimo listo: 36864 bytes (clima 0: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+AllocPartition -> uid 0x10009 at 0x09F94000 size 106496 (ends 0x09FAE000)
+[kserv] 0_text.afs table replaced (pointer 1, absolute sectors)
+[stadiums] PS2 02 Catalonia Stadium (nativo P6M estadio 2, 9583 minimo)
+[p6mesh] estadio 2: 165 mallas, 706 secciones, 11934 triangulos, 60 texturas (165.3 ms)
+[p6mesh] estadio 2 v1: 172 mallas, 713 secciones, 12143 triangulos, 64 texturas (117.0 ms)
+[p6mesh] estadio 2 v2: 177 mallas, 719 secciones, 12171 triangulos, 67 texturas (135.5 ms)
+[fps] 12.2  (scene 3 frame 42) worst 176 ms, 147 over 50 ms; GE thread 36%, game waits for it 70.6 ms/frame; rss 193 MB
+[load] 1 textures 21 ms, 2 shaders 1 ms
+[slow] 137 more omitted
+[slow] 64.6 ms: game 0.9, waiting for the GE 41.7, present cpu 0.0, present blocked 0.0, other 22.1, GE thread busy 185.8 (scene 3 frame 43)
+[slow] 64.4 ms: game 0.3, waiting for the GE 64.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 3 frame 44)
+[slow] 53.7 ms: game 0.6, waiting for the GE 51.1, present cpu 0.0, present blocked 0.0, other 2.1, GE thread busy 0.0 (scene 3 frame 45)
+[slow] 67.9 ms: game 0.7, waiting for the GE 44.6, present cpu 0.0, present blocked 0.0, other 22.6, GE thread busy 76.8 (scene 3 frame 46)
+[slow] 61.4 ms: game 0.3, waiting for the GE 61.2, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 3 frame 47)
+[slow] 69.5 ms: game 0.3, waiting for the GE 66.3, present cpu 0.0, present blocked 0.0, other 2.9, GE thread busy 0.0 (scene 3 frame 48)
+[slow] 48.4 ms: game 0.6, waiting for the GE 31.6, present cpu 0.0, present blocked 0.0, other 16.3, GE thread busy 0.0 (scene 3 frame 49)
+[slow] 54.1 ms: game 0.4, waiting for the GE 52.2, present cpu 0.0, present blocked 0.0, other 1.5, GE thread busy 0.0 (scene 3 frame 50)
+[slow] 61.7 ms: game 0.6, waiting for the GE 47.2, present cpu 0.0, present blocked 0.0, other 13.9, GE thread busy 0.0 (scene 3 frame 51)
+[slow] 64.7 ms: game 0.4, waiting for the GE 61.9, present cpu 0.0, present blocked 0.0, other 2.4, GE thread busy 0.0 (scene 3 frame 52)
+[slow] 45.4 ms: game 0.6, waiting for the GE 40.5, present cpu 0.0, present blocked 0.0, other 4.3, GE thread busy 0.0 (scene 3 frame 53)
+[slow] 82.3 ms: game 1.0, waiting for the GE 72.3, present cpu 0.0, present blocked 0.0, other 8.9, GE thread busy 0.0 (scene 3 frame 54)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.5/100.8 (4); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+ge_vk: memory: textures 2 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 16.4  (scene 3 frame 192) worst 92 ms, 132 over 50 ms; GE thread 43%, game waits for it 49.5 ms/frame; rss 193 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 135 more omitted
+[slow] 62.3 ms: game 0.7, waiting for the GE 39.6, present cpu 0.0, present blocked 0.0, other 22.0, GE thread busy 596.6 (scene 3 frame 193)
+[slow] 41.3 ms: game 0.2, waiting for the GE 40.9, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 20.5 (scene 3 frame 194)
+[slow] 70.7 ms: game 0.3, waiting for the GE 61.2, present cpu 0.0, present blocked 0.0, other 9.1, GE thread busy 26.6 (scene 3 frame 195)
+[slow] 48.5 ms: game 1.0, waiting for the GE 43.0, present cpu 0.0, present blocked 0.0, other 4.5, GE thread busy 11.6 (scene 3 frame 196)
+[slow] 62.0 ms: game 0.3, waiting for the GE 54.7, present cpu 0.0, present blocked 0.0, other 7.0, GE thread busy 36.0 (scene 3 frame 197)
+[slow] 53.9 ms: game 0.9, waiting for the GE 42.2, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 17.9 (scene 3 frame 198)
+[slow] 53.0 ms: game 0.4, waiting for the GE 45.8, present cpu 0.0, present blocked 0.0, other 6.8, GE thread busy 22.5 (scene 3 frame 199)
+[slow] 51.7 ms: game 0.5, waiting for the GE 47.3, present cpu 0.0, present blocked 0.0, other 3.9, GE thread busy 24.7 (scene 3 frame 200)
+[slow] 58.4 ms: game 1.0, waiting for the GE 54.6, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 0.0 (scene 3 frame 201)
+[slow] 71.1 ms: game 0.8, waiting for the GE 53.0, present cpu 0.0, present blocked 0.0, other 17.3, GE thread busy 0.0 (scene 3 frame 202)
+[slow] 69.4 ms: game 3.7, waiting for the GE 47.9, present cpu 0.0, present blocked 0.0, other 17.7, GE thread busy 0.0 (scene 3 frame 203)
+[slow] 49.4 ms: game 0.8, waiting for the GE 38.9, present cpu 0.0, present blocked 0.0, other 9.7, GE thread busy 0.0 (scene 3 frame 204)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.6/73.2 (72); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 12.4  (scene 3 frame 343) worst 166 ms, 139 over 50 ms; GE thread 42%, game waits for it 69.1 ms/frame; rss 194 MB
+[load] 3 textures 126 ms, 0 shaders 0 ms
+[slow] 135 more omitted
+[slow] 82.0 ms: game 1.4, waiting for the GE 59.4, present cpu 0.0, present blocked 0.0, other 21.1, GE thread busy 155.2 (scene 3 frame 344)
+[slow] 66.6 ms: game 0.3, waiting for the GE 66.3, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 17.4 (scene 3 frame 345)
+[slow] 49.4 ms: game 0.7, waiting for the GE 40.7, present cpu 0.0, present blocked 0.0, other 8.0, GE thread busy 17.7 (scene 4 frame 1)
+[slow] 72.2 ms: game 5.3, waiting for the GE 52.6, present cpu 0.0, present blocked 0.0, other 14.3, GE thread busy 24.9 (scene 4 frame 2)
+[slow] 83.5 ms: game 9.0, waiting for the GE 5.0, present cpu 0.0, present blocked 0.0, other 69.5, GE thread busy 13.0 (scene 4 frame 3)
+[slow] 68.9 ms: game 2.7, waiting for the GE 26.1, present cpu 0.0, present blocked 0.0, other 40.1, GE thread busy 0.0 (scene 4 frame 5)
+[slow] 67.4 ms: game 1.8, waiting for the GE 24.0, present cpu 0.0, present blocked 0.0, other 41.6, GE thread busy 0.0 (scene 4 frame 6)
+[slow] 58.4 ms: game 10.3, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 48.1, GE thread busy 0.0 (scene 4 frame 7)
+[slow] 158.4 ms: game 4.6, waiting for the GE 83.7, present cpu 0.0, present blocked 0.0, other 70.1, GE thread busy 96.2 (scene 4 frame 8)
+[slow] 56.7 ms: game 0.4, waiting for the GE 52.7, present cpu 0.0, present blocked 0.0, other 3.5, GE thread busy 0.0 (scene 4 frame 10)
+[slow] 61.3 ms: game 1.9, waiting for the GE 43.8, present cpu 0.0, present blocked 0.0, other 15.6, GE thread busy 0.0 (scene 4 frame 11)
+[slow] 60.9 ms: game 0.6, waiting for the GE 29.2, present cpu 0.0, present blocked 0.0, other 31.1, GE thread busy 89.4 (scene 4 frame 12)
+ge_vk: memory: textures 6 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 13.8  (scene 4 frame 151) worst 201 ms, 136 over 50 ms; GE thread 38%, game waits for it 55.4 ms/frame; rss 196 MB
+[load] 6 textures 256 ms, 0 shaders 0 ms
+[audio] 1 cuts (a channel ran dry)
+[slow] 133 more omitted
+[slow] 80.0 ms: game 1.1, waiting for the GE 66.0, present cpu 0.0, present blocked 0.0, other 12.9, GE thread busy 144.2 (scene 4 frame 152)
+[slow] 61.8 ms: game 0.5, waiting for the GE 61.2, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 28.6 (scene 4 frame 153)
+[slow] 70.2 ms: game 1.3, waiting for the GE 65.4, present cpu 0.0, present blocked 0.0, other 3.6, GE thread busy 36.9 (scene 4 frame 154)
+[slow] 64.2 ms: game 1.0, waiting for the GE 63.3, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 34.4 (scene 4 frame 155)
+[slow] 61.9 ms: game 1.1, waiting for the GE 58.8, present cpu 0.0, present blocked 0.0, other 2.1, GE thread busy 24.4 (scene 4 frame 156)
+[slow] 76.2 ms: game 1.1, waiting for the GE 68.3, present cpu 0.0, present blocked 0.0, other 6.8, GE thread busy 36.1 (scene 4 frame 157)
+[slow] 67.8 ms: game 1.1, waiting for the GE 52.8, present cpu 0.0, present blocked 0.0, other 13.9, GE thread busy 40.0 (scene 4 frame 158)
+[slow] 81.0 ms: game 1.0, waiting for the GE 67.0, present cpu 0.0, present blocked 0.0, other 13.0, GE thread busy 29.9 (scene 4 frame 159)
+[slow] 63.0 ms: game 3.0, waiting for the GE 43.2, present cpu 0.0, present blocked 0.0, other 16.9, GE thread busy 0.0 (scene 4 frame 160)
+[slow] 68.0 ms: game 1.2, waiting for the GE 64.3, present cpu 0.0, present blocked 0.0, other 2.5, GE thread busy 0.0 (scene 4 frame 161)
+[slow] 102.1 ms: game 1.3, waiting for the GE 99.8, present cpu 0.0, present blocked 0.0, other 0.9, GE thread busy 0.0 (scene 4 frame 162)
+[slow] 51.3 ms: game 8.8, waiting for the GE 11.3, present cpu 0.0, present blocked 0.0, other 31.1, GE thread busy 106.8 (scene 4 frame 163)
+[fps] 14.4  (scene 4 frame 301) worst 102 ms, 149 over 50 ms; GE thread 47%, game waits for it 59.5 ms/frame; rss 197 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 78.9 ms: game 2.1, waiting for the GE 47.0, present cpu 0.0, present blocked 0.0, other 29.8, GE thread busy 1421.2 (scene 4 frame 302)
+[slow] 56.0 ms: game 0.4, waiting for the GE 55.6, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 303)
+[slow] 49.5 ms: game 0.8, waiting for the GE 40.1, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 0.0 (scene 4 frame 304)
+[slow] 68.5 ms: game 1.0, waiting for the GE 51.6, present cpu 0.0, present blocked 0.0, other 15.8, GE thread busy 77.8 (scene 4 frame 305)
+[slow] 76.2 ms: game 1.5, waiting for the GE 67.9, present cpu 0.0, present blocked 0.0, other 6.8, GE thread busy 64.5 (scene 4 frame 306)
+[slow] 66.0 ms: game 1.0, waiting for the GE 50.3, present cpu 0.0, present blocked 0.0, other 14.6, GE thread busy 31.5 (scene 4 frame 307)
+[slow] 78.1 ms: game 1.3, waiting for the GE 61.4, present cpu 0.0, present blocked 0.0, other 15.4, GE thread busy 59.1 (scene 4 frame 308)
+[slow] 70.9 ms: game 1.4, waiting for the GE 65.2, present cpu 0.0, present blocked 0.0, other 4.3, GE thread busy 47.9 (scene 4 frame 309)
+[slow] 72.4 ms: game 1.3, waiting for the GE 71.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 310)
+[slow] 65.9 ms: game 1.2, waiting for the GE 43.9, present cpu 0.0, present blocked 0.0, other 20.8, GE thread busy 0.0 (scene 4 frame 311)
+[slow] 64.4 ms: game 0.9, waiting for the GE 50.3, present cpu 0.0, present blocked 0.0, other 13.1, GE thread busy 0.0 (scene 4 frame 312)
+[slow] 62.8 ms: game 0.9, waiting for the GE 44.1, present cpu 0.0, present blocked 0.0, other 17.7, GE thread busy 0.0 (scene 4 frame 313)
+ge_vk: memory: textures 6 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 13.9  (scene 4 frame 451) worst 150 ms, 143 over 50 ms; GE thread 55%, game waits for it 60.2 ms/frame; rss 198 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 137 more omitted
+[slow] 79.7 ms: game 1.9, waiting for the GE 65.1, present cpu 0.0, present blocked 0.0, other 12.6, GE thread busy 23.8 (scene 4 frame 452)
+[slow] 67.7 ms: game 1.1, waiting for the GE 65.4, present cpu 0.0, present blocked 0.0, other 1.2, GE thread busy 32.8 (scene 4 frame 454)
+[slow] 64.1 ms: game 0.8, waiting for the GE 62.8, present cpu 0.0, present blocked 0.0, other 0.4, GE thread busy 34.3 (scene 4 frame 455)
+[slow] 67.3 ms: game 1.3, waiting for the GE 63.4, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 25.7 (scene 4 frame 456)
+[slow] 67.6 ms: game 1.2, waiting for the GE 64.1, present cpu 0.0, present blocked 0.0, other 2.4, GE thread busy 32.2 (scene 4 frame 457)
+[slow] 81.9 ms: game 1.1, waiting for the GE 79.2, present cpu 0.0, present blocked 0.0, other 1.5, GE thread busy 24.2 (scene 4 frame 458)
+[slow] 84.0 ms: game 0.5, waiting for the GE 77.6, present cpu 0.0, present blocked 0.0, other 5.9, GE thread busy 18.2 (scene 4 frame 459)
+[slow] 86.2 ms: game 1.1, waiting for the GE 82.3, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 27.0 (scene 4 frame 460)
+[slow] 64.2 ms: game 0.1, waiting for the GE 63.0, present cpu 0.0, present blocked 0.0, other 1.1, GE thread busy 27.8 (scene 4 frame 461)
+[slow] 74.3 ms: game 2.5, waiting for the GE 58.4, present cpu 0.0, present blocked 0.0, other 13.4, GE thread busy 48.6 (scene 4 frame 462)
+[slow] 69.7 ms: game 1.1, waiting for the GE 57.4, present cpu 0.0, present blocked 0.0, other 11.2, GE thread busy 36.5 (scene 4 frame 463)
+[slow] 74.0 ms: game 1.7, waiting for the GE 64.9, present cpu 0.0, present blocked 0.0, other 7.5, GE thread busy 31.3 (scene 4 frame 464)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.0/126.6 (99); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 14.1  (scene 4 frame 601) worst 132 ms, 145 over 50 ms; GE thread 53%, game waits for it 59.9 ms/frame; rss 199 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 135 more omitted
+[slow] 69.0 ms: game 2.0, waiting for the GE 55.4, present cpu 0.0, present blocked 0.0, other 11.6, GE thread busy 0.0 (scene 4 frame 602)
+[slow] 109.1 ms: game 2.2, waiting for the GE 76.9, present cpu 0.0, present blocked 0.0, other 29.9, GE thread busy 86.4 (scene 4 frame 603)
+[slow] 81.1 ms: game 1.2, waiting for the GE 65.6, present cpu 0.0, present blocked 0.0, other 14.3, GE thread busy 0.0 (scene 4 frame 605)
+[slow] 82.3 ms: game 0.8, waiting for the GE 81.3, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 0.0 (scene 4 frame 606)
+[slow] 87.4 ms: game 1.1, waiting for the GE 85.3, present cpu 0.0, present blocked 0.0, other 1.0, GE thread busy 0.0 (scene 4 frame 607)
+[slow] 59.9 ms: game 1.2, waiting for the GE 44.9, present cpu 0.0, present blocked 0.0, other 13.8, GE thread busy 0.0 (scene 4 frame 608)
+[slow] 82.0 ms: game 0.8, waiting for the GE 77.0, present cpu 0.0, present blocked 0.0, other 4.2, GE thread busy 0.0 (scene 4 frame 609)
+[slow] 69.3 ms: game 1.0, waiting for the GE 61.1, present cpu 0.0, present blocked 0.0, other 7.3, GE thread busy 0.0 (scene 4 frame 610)
+[slow] 76.3 ms: game 0.9, waiting for the GE 72.6, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 0.0 (scene 4 frame 611)
+[slow] 60.0 ms: game 1.3, waiting for the GE 48.9, present cpu 0.0, present blocked 0.0, other 9.8, GE thread busy 0.0 (scene 4 frame 612)
+[slow] 77.9 ms: game 0.8, waiting for the GE 77.0, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 4 frame 613)
+[slow] 74.8 ms: game 1.1, waiting for the GE 68.1, present cpu 0.0, present blocked 0.0, other 5.6, GE thread busy 0.0 (scene 4 frame 614)
+ge_vk: memory: textures 7 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 14.2  (scene 4 frame 754) worst 160 ms, 142 over 50 ms; GE thread 56%, game waits for it 60.5 ms/frame; rss 200 MB
+[load] 4 textures 270 ms, 0 shaders 0 ms
+[slow] 135 more omitted
+[slow] 74.0 ms: game 1.6, waiting for the GE 59.2, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 28.4 (scene 4 frame 755)
+[slow] 52.2 ms: game 0.7, waiting for the GE 51.5, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 30.6 (scene 4 frame 756)
+[slow] 68.5 ms: game 3.2, waiting for the GE 53.4, present cpu 0.1, present blocked 0.0, other 11.8, GE thread busy 30.8 (scene 4 frame 757)
+[slow] 62.1 ms: game 1.0, waiting for the GE 47.9, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 32.6 (scene 4 frame 758)
+[slow] 85.4 ms: game 0.8, waiting for the GE 70.4, present cpu 0.0, present blocked 0.0, other 14.2, GE thread busy 59.3 (scene 4 frame 759)
+[slow] 150.6 ms: game 2.9, waiting for the GE 135.2, present cpu 0.0, present blocked 0.0, other 12.6, GE thread busy 119.1 (scene 4 frame 760)
+[slow] 45.1 ms: game 0.4, waiting for the GE 44.8, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 762)
+[slow] 66.9 ms: game 1.1, waiting for the GE 56.2, present cpu 0.0, present blocked 0.0, other 9.5, GE thread busy 0.0 (scene 4 frame 763)
+[slow] 74.8 ms: game 2.0, waiting for the GE 64.7, present cpu 0.0, present blocked 0.0, other 8.0, GE thread busy 0.0 (scene 4 frame 764)
+[slow] 74.0 ms: game 0.9, waiting for the GE 59.0, present cpu 0.0, present blocked 0.0, other 14.1, GE thread busy 0.0 (scene 4 frame 765)
+[slow] 52.4 ms: game 1.0, waiting for the GE 45.7, present cpu 0.0, present blocked 0.0, other 5.7, GE thread busy 0.0 (scene 4 frame 766)
+[slow] 73.6 ms: game 0.8, waiting for the GE 66.9, present cpu 0.0, present blocked 0.0, other 5.9, GE thread busy 0.0 (scene 4 frame 767)
+[fps] 13.3  (scene 4 frame 906) worst 192 ms, 147 over 50 ms; GE thread 46%, game waits for it 65.0 ms/frame; rss 201 MB
+[load] 13 textures 291 ms, 0 shaders 0 ms
+[slow] 136 more omitted
+[slow] 107.7 ms: game 2.2, waiting for the GE 92.2, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 1549.0 (scene 4 frame 907)
+[slow] 63.3 ms: game 0.8, waiting for the GE 62.6, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 908)
+[slow] 76.4 ms: game 1.1, waiting for the GE 72.5, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 0.0 (scene 4 frame 909)
+[slow] 78.2 ms: game 1.2, waiting for the GE 67.4, present cpu 0.0, present blocked 0.0, other 9.6, GE thread busy 0.0 (scene 4 frame 910)
+[slow] 78.9 ms: game 1.1, waiting for the GE 62.8, present cpu 0.0, present blocked 0.0, other 15.0, GE thread busy 0.0 (scene 4 frame 911)
+[slow] 62.8 ms: game 1.3, waiting for the GE 57.7, present cpu 0.0, present blocked 0.0, other 3.7, GE thread busy 0.0 (scene 4 frame 912)
+[slow] 73.1 ms: game 1.1, waiting for the GE 63.8, present cpu 0.0, present blocked 0.0, other 8.2, GE thread busy 0.0 (scene 4 frame 913)
+[slow] 77.1 ms: game 1.2, waiting for the GE 75.3, present cpu 0.0, present blocked 0.0, other 0.5, GE thread busy 0.0 (scene 4 frame 914)
+[slow] 72.9 ms: game 1.5, waiting for the GE 63.9, present cpu 0.0, present blocked 0.0, other 7.5, GE thread busy 0.0 (scene 4 frame 915)
+[slow] 79.7 ms: game 0.9, waiting for the GE 78.0, present cpu 0.0, present blocked 0.0, other 0.8, GE thread busy 0.0 (scene 4 frame 916)
+[slow] 81.5 ms: game 1.4, waiting for the GE 75.9, present cpu 0.0, present blocked 0.0, other 4.2, GE thread busy 0.0 (scene 4 frame 917)
+[slow] 59.9 ms: game 0.9, waiting for the GE 52.1, present cpu 0.0, present blocked 0.0, other 7.0, GE thread busy 0.0 (scene 4 frame 918)
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 12.9  (scene 4 frame 1056) worst 108 ms, 150 over 50 ms; GE thread 69%, game waits for it 66.4 ms/frame; rss 201 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 82.5 ms: game 2.6, waiting for the GE 55.6, present cpu 0.0, present blocked 0.0, other 24.3, GE thread busy 612.8 (scene 4 frame 1057)
+[slow] 79.3 ms: game 0.4, waiting for the GE 78.9, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 0.0 (scene 4 frame 1058)
+[slow] 85.2 ms: game 1.1, waiting for the GE 79.1, present cpu 0.0, present blocked 0.0, other 4.9, GE thread busy 0.0 (scene 4 frame 1059)
+[slow] 87.5 ms: game 1.6, waiting for the GE 78.5, present cpu 0.1, present blocked 0.0, other 7.3, GE thread busy 121.9 (scene 4 frame 1060)
+[slow] 218.8 ms: game 3.4, waiting for the GE 200.2, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 0.0 (scene 4 frame 1061)
+[slow] 69.5 ms: game 9.9, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 59.6, GE thread busy 43.9 (scene 4 frame 1062)
+[slow] 163.1 ms: game 2.8, waiting for the GE 156.0, present cpu 0.0, present blocked 0.0, other 4.3, GE thread busy 10.2 (scene 4 frame 1063)
+[slow] 133.3 ms: game 0.4, waiting for the GE 133.0, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 1065)
+[slow] 68.5 ms: game 0.5, waiting for the GE 68.0, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 1067)
+[slow] 85.3 ms: game 1.0, waiting for the GE 69.1, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 0.0 (scene 4 frame 1068)
+[slow] 74.6 ms: game 0.2, waiting for the GE 60.7, present cpu 0.0, present blocked 0.0, other 13.7, GE thread busy 0.0 (scene 4 frame 1069)
+[slow] 66.9 ms: game 0.9, waiting for the GE 55.7, present cpu 0.0, present blocked 0.0, other 10.3, GE thread busy 0.0 (scene 4 frame 1070)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.8/116.1 (158); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 16.5  (scene 4 frame 1206) worst 219 ms, 120 over 50 ms; GE thread 60%, game waits for it 50.5 ms/frame; rss 202 MB
+[load] 25 textures 281 ms, 0 shaders 0 ms
+[slow] 135 more omitted
+[slow] 66.8 ms: game 1.8, waiting for the GE 50.7, present cpu 0.0, present blocked 0.0, other 14.3, GE thread busy 32.7 (scene 4 frame 1207)
+[slow] 55.0 ms: game 1.5, waiting for the GE 35.3, present cpu 0.0, present blocked 0.0, other 18.3, GE thread busy 27.8 (scene 4 frame 1209)
+[slow] 49.2 ms: game 1.2, waiting for the GE 41.0, present cpu 0.0, present blocked 0.0, other 7.0, GE thread busy 22.4 (scene 4 frame 1210)
+[slow] 51.0 ms: game 1.6, waiting for the GE 41.5, present cpu 0.0, present blocked 0.0, other 7.8, GE thread busy 32.7 (scene 4 frame 1211)
+[slow] 56.5 ms: game 1.6, waiting for the GE 38.2, present cpu 0.0, present blocked 0.0, other 16.7, GE thread busy 38.0 (scene 4 frame 1212)
+[slow] 54.7 ms: game 0.8, waiting for the GE 41.9, present cpu 0.0, present blocked 0.0, other 12.0, GE thread busy 29.2 (scene 4 frame 1213)
+[slow] 50.4 ms: game 0.9, waiting for the GE 36.9, present cpu 0.0, present blocked 18446744073709.6, other 12.6, GE thread busy 0.0 (scene 4 frame 1214)
+[slow] 54.8 ms: game 1.5, waiting for the GE 40.3, present cpu 0.0, present blocked 0.0, other 13.0, GE thread busy 0.0 (scene 4 frame 1215)
+[slow] 57.5 ms: game 1.4, waiting for the GE 48.5, present cpu 0.0, present blocked 0.0, other 7.6, GE thread busy 0.0 (scene 4 frame 1216)
+[slow] 50.0 ms: game 1.7, waiting for the GE 41.2, present cpu 0.0, present blocked 0.0, other 7.1, GE thread busy 126.2 (scene 4 frame 1217)
+[slow] 61.9 ms: game 1.2, waiting for the GE 58.3, present cpu 0.0, present blocked 0.0, other 2.4, GE thread busy 31.1 (scene 4 frame 1218)
+[slow] 49.2 ms: game 2.0, waiting for the GE 38.5, present cpu 0.0, present blocked 0.0, other 8.8, GE thread busy 0.0 (scene 4 frame 1219)
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 18.6  (scene 4 frame 1357) worst 117 ms, 105 over 50 ms; GE thread 57%, game waits for it 40.7 ms/frame; rss 202 MB
+[load] 21 textures 70 ms, 0 shaders 0 ms
+[slow] 135 more omitted
+[slow] 46.0 ms: game 1.6, waiting for the GE 44.3, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 4 frame 1358)
+[slow] 65.2 ms: game 0.5, waiting for the GE 48.4, present cpu 0.0, present blocked 0.0, other 16.3, GE thread busy 52.1 (scene 4 frame 1359)
+[slow] 52.3 ms: game 1.1, waiting for the GE 50.5, present cpu 0.0, present blocked 0.0, other 0.7, GE thread busy 0.0 (scene 4 frame 1360)
+[slow] 52.4 ms: game 1.7, waiting for the GE 33.7, present cpu 0.0, present blocked 0.0, other 16.9, GE thread busy 0.0 (scene 4 frame 1361)
+[slow] 54.5 ms: game 2.1, waiting for the GE 40.1, present cpu 0.0, present blocked 0.0, other 12.3, GE thread busy 115.0 (scene 4 frame 1362)
+[slow] 59.4 ms: game 0.9, waiting for the GE 43.1, present cpu 0.0, present blocked 0.0, other 15.3, GE thread busy 30.7 (scene 4 frame 1363)
+[slow] 48.2 ms: game 1.2, waiting for the GE 29.7, present cpu 0.0, present blocked 0.0, other 17.3, GE thread busy 29.6 (scene 4 frame 1364)
+[slow] 51.7 ms: game 0.4, waiting for the GE 49.7, present cpu 0.0, present blocked 0.0, other 1.6, GE thread busy 31.9 (scene 4 frame 1365)
+[slow] 57.6 ms: game 2.3, waiting for the GE 39.0, present cpu 0.0, present blocked 0.0, other 16.2, GE thread busy 31.9 (scene 4 frame 1366)
+[slow] 52.8 ms: game 1.5, waiting for the GE 41.9, present cpu 0.0, present blocked 0.0, other 9.4, GE thread busy 27.0 (scene 4 frame 1367)
+[slow] 53.2 ms: game 1.8, waiting for the GE 45.0, present cpu 0.0, present blocked 0.0, other 6.4, GE thread busy 32.6 (scene 4 frame 1368)
+[slow] 58.9 ms: game 2.0, waiting for the GE 53.7, present cpu 0.0, present blocked 0.0, other 3.2, GE thread busy 0.0 (scene 4 frame 1369)
+[fps] 17.6  (scene 4 frame 1507) worst 161 ms, 122 over 50 ms; GE thread 56%, game waits for it 45.1 ms/frame; rss 204 MB
+[load] 14 textures 82 ms, 1 shaders 13 ms
+[slow] 134 more omitted
+[slow] 60.7 ms: game 2.3, waiting for the GE 52.1, present cpu 0.0, present blocked 0.0, other 6.3, GE thread busy 31.0 (scene 4 frame 1508)
+[slow] 53.9 ms: game 0.9, waiting for the GE 40.7, present cpu 0.0, present blocked 0.0, other 12.4, GE thread busy 32.8 (scene 4 frame 1509)
+[slow] 64.7 ms: game 1.4, waiting for the GE 54.8, present cpu 0.0, present blocked 0.0, other 8.4, GE thread busy 39.4 (scene 4 frame 1510)
+[slow] 55.7 ms: game 0.2, waiting for the GE 43.2, present cpu 0.0, present blocked 0.0, other 12.3, GE thread busy 33.8 (scene 4 frame 1511)
+[slow] 54.0 ms: game 1.4, waiting for the GE 48.1, present cpu 0.0, present blocked 0.0, other 4.6, GE thread busy 24.8 (scene 4 frame 1512)
+[slow] 64.9 ms: game 0.6, waiting for the GE 52.5, present cpu 0.0, present blocked 0.0, other 11.8, GE thread busy 37.3 (scene 4 frame 1513)
+[slow] 58.7 ms: game 1.6, waiting for the GE 54.9, present cpu 0.0, present blocked 0.0, other 2.2, GE thread busy 0.0 (scene 4 frame 1514)
+[slow] 58.2 ms: game 2.0, waiting for the GE 42.6, present cpu 0.0, present blocked 0.0, other 13.6, GE thread busy 0.0 (scene 4 frame 1515)
+[slow] 61.2 ms: game 0.7, waiting for the GE 55.4, present cpu 0.0, present blocked 0.0, other 5.0, GE thread busy 85.1 (scene 4 frame 1516)
+[slow] 54.8 ms: game 1.6, waiting for the GE 45.5, present cpu 0.0, present blocked 0.0, other 7.7, GE thread busy 29.7 (scene 4 frame 1517)
+[slow] 51.0 ms: game 1.4, waiting for the GE 46.5, present cpu 0.0, present blocked 0.0, other 3.2, GE thread busy 25.2 (scene 4 frame 1518)
+[slow] 62.3 ms: game 1.4, waiting for the GE 58.6, present cpu 0.0, present blocked 0.0, other 2.3, GE thread busy 35.8 (scene 4 frame 1519)
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 16.7  (scene 4 frame 1656) worst 87 ms, 138 over 50 ms; GE thread 56%, game waits for it 47.5 ms/frame; rss 204 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 136 more omitted
+[slow] 80.6 ms: game 4.1, waiting for the GE 45.0, present cpu 0.0, present blocked 0.0, other 31.5, GE thread busy 33.2 (scene 4 frame 1657)
+[slow] 44.3 ms: game 0.8, waiting for the GE 43.6, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 24.7 (scene 4 frame 1658)
+[slow] 69.0 ms: game 1.3, waiting for the GE 63.6, present cpu 0.0, present blocked 0.0, other 4.1, GE thread busy 43.2 (scene 4 frame 1659)
+[slow] 143.8 ms: game 2.1, waiting for the GE 115.7, present cpu 0.0, present blocked 0.0, other 26.0, GE thread busy 71.7 (scene 4 frame 1661)
+[slow] 47.4 ms: game 0.6, waiting for the GE 46.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 21.2 (scene 4 frame 1663)
+[slow] 47.1 ms: game 1.3, waiting for the GE 42.8, present cpu 0.0, present blocked 0.0, other 3.1, GE thread busy 26.0 (scene 4 frame 1664)
+[slow] 151.4 ms: game 87.8, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 63.7, GE thread busy 10.8 (scene 4 frame 1665)
+[slow] 42.4 ms: game 2.9, waiting for the GE 3.6, present cpu 0.0, present blocked 5.3, other 30.6, GE thread busy 1.7 (scene 4 frame 1666)
+[slow] 57.1 ms: game 0.9, waiting for the GE 56.2, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 35.3 (scene 14 frame 2)
+[slow] 53.4 ms: game 5.6, waiting for the GE 41.8, present cpu 0.0, present blocked 0.0, other 5.9, GE thread busy 0.0 (scene 14 frame 3)
+[slow] 55.4 ms: game 1.1, waiting for the GE 49.4, present cpu 0.0, present blocked 0.0, other 5.0, GE thread busy 62.1 (scene 14 frame 4)
+[slow] 55.0 ms: game 4.3, waiting for the GE 28.2, present cpu 0.0, present blocked 0.0, other 22.4, GE thread busy 33.8 (scene 14 frame 5)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.6/74.3 (227); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[kits] read entry 8894: team 274 ga
+[kits] read entry 8894: team 274 ga
+[fps] 17.4  (scene 14 frame 141) worst 151 ms, 126 over 50 ms; GE thread 54%, game waits for it 41.8 ms/frame; rss 208 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 126 more omitted
+[slow] 68.4 ms: game 2.0, waiting for the GE 55.9, present cpu 0.0, present blocked 0.0, other 10.5, GE thread busy 32.5 (scene 14 frame 142)
+[slow] 67.5 ms: game 0.4, waiting for the GE 57.1, present cpu 0.0, present blocked 0.0, other 10.0, GE thread busy 0.0 (scene 14 frame 144)
+[slow] 47.3 ms: game 2.7, waiting for the GE 37.0, present cpu 0.0, present blocked 0.0, other 7.5, GE thread busy 39.6 (scene 14 frame 145)
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces (nativas en assets/heads)
+[p6mesh] estadio 2: 165 mallas, 706 secciones, 11934 triangulos, 60 texturas (60.1 ms)
+[p6mesh] estadio nativo 2 activo (variante 0, publico 3)
+[p6mesh] publico animado: banco 1 de /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak
+[p6m] ruta GPU fija activa (PES6_P6M_BATCH=1, PES6_P6M_FIXED=1)
+[p6mbody] por cuadro: 0.1 ms reconociendo 1 primitivas, 0.0 ms dibujando; mallas en la GPU 0 reutilizadas, 143 nuevas
+[slow] 212.7 ms: game 35.5, waiting for the GE 97.0, present cpu 0.0, present blocked 0.0, other 80.3, GE thread busy 134.2 (scene 14 frame 146)
+ge_vk: vertex buffer 16 MB (1 grows)
+[slow] 386.9 ms: game 9.0, waiting for the GE 379.0, present cpu 0.0, present blocked 0.0, other -1.0, GE thread busy 143.6 (scene 14 frame 147)
+ge_vk: vertex buffer 16 MB (2 grows)
+[slow] 191.4 ms: game 5.1, waiting for the GE 175.4, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 287.2 (scene 14 frame 148)
+ge_vk: vertex buffer 16 MB (3 grows)
+[slow] 154.2 ms: game 0.8, waiting for the GE 148.2, present cpu 0.0, present blocked 0.0, other 5.3, GE thread busy 116.8 (scene 14 frame 150)
+[slow] 55.3 ms: game 2.3, waiting for the GE 36.1, present cpu 0.0, present blocked 0.0, other 16.9, GE thread busy 0.0 (scene 14 frame 151)
+[slow] 68.9 ms: game 0.3, waiting for the GE 53.7, present cpu 0.0, present blocked 0.0, other 14.9, GE thread busy 0.0 (scene 14 frame 152)
+[slow] 64.6 ms: game 0.4, waiting for the GE 49.0, present cpu 0.0, present blocked 0.0, other 15.2, GE thread busy 120.5 (scene 14 frame 153)
+[slow] 106.7 ms: game 1.0, waiting for the GE 95.5, present cpu 0.0, present blocked 0.0, other 10.2, GE thread busy 48.3 (scene 14 frame 154)
+[slow] 61.9 ms: game 1.5, waiting for the GE 43.0, present cpu 0.0, present blocked 0.0, other 17.4, GE thread busy 36.6 (scene 14 frame 157)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (20); jugadores y cabezas 0.3/49.9 (24); escenario 2.7/217.0 (18); sin textura 0.0/0.0 (0);
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04179600: otro cuerpo en la misma memoria (trozo 0417b870)
+[p6mbody] bloque 04171d00: otro cuerpo en la misma memoria (trozo 04173f70)
+[p6mbody] bloque 0416a400: otro cuerpo en la misma memoria (trozo 0416c670)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164d70)
+[p6mbody] bloque 0415b200: otro cuerpo en la misma memoria (trozo 0415d470)
+[p6mbody] bloque 04153900: otro cuerpo en la misma memoria (trozo 04155b70)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 041f2600: otro cuerpo en la misma memoria (trozo 041f4870)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041dbb00: otro cuerpo en la misma memoria (trozo 041ddd70)
+[p6mbody] bloque 041d4200: otro cuerpo en la misma memoria (trozo 041d6470)
+[p6mbody] bloque 041cc900: otro cuerpo en la misma memoria (trozo 041ceb70)
+[p6mbody] bloque 041c5000: otro cuerpo en la misma memoria (trozo 041c7270)
+[p6mbody] bloque 041bd700: otro cuerpo en la misma memoria (trozo 041bf970)
+[p6mbody] bloque 041b5e00: otro cuerpo en la misma memoria (trozo 041b8070)
+[p6mbody] bloque 041ae500: otro cuerpo en la misma memoria (trozo 041b0770)
+[p6mbody] bloque 041a6c00: otro cuerpo en la misma memoria (trozo 041a8e70)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04179600: otro cuerpo en la misma memoria (trozo 0417b870)
+[p6mbody] bloque 04171d00: otro cuerpo en la misma memoria (trozo 04173f70)
+[p6mbody] bloque 0416a400: otro cuerpo en la misma memoria (trozo 0416c670)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164d70)
+[p6mbody] bloque 0415b200: otro cuerpo en la misma memoria (trozo 0415d470)
+[p6mbody] bloque 04153900: otro cuerpo en la misma memoria (trozo 04155b70)
+[p6mbody] bloque 0414c000: otro cuerpo en la misma memoria (trozo 0414e270)
+[p6mbody] bloque 041f2600: otro cuerpo en la misma memoria (trozo 041f4870)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041dbb00: otro cuerpo en la misma memoria (trozo 041ddd70)
+[p6mbody] bloque 041d4200: otro cuerpo en la misma memoria (trozo 041d6470)
+[p6mbody] bloque 041cc900: otro cuerpo en la misma memoria (trozo 041ceb70)
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[fps] 12.4  (scene 14 frame 289) worst 386 ms, 128 over 50 ms; GE thread 56%, game waits for it 65.3 ms/frame; rss 225 MB
+[vb] vertex ring: 0 wraps, 3 grows
+[p6m] 23.32 ms/cuadro CPU escena (85.9 mallas, 4134 tris); fijas GPU 4972 reutilizadas, 143 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 84.9 draws P6M, 84.9 cmds, 8.7 binds pipeline, 49.8 set, 16.3 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 180 textures 1712 ms, 7 shaders 3 ms
+[audio] 2 cuts (a channel ran dry)
+[slow] 123 more omitted
+[slow] 87.3 ms: game 2.6, waiting for the GE 70.0, present cpu 0.0, present blocked 0.0, other 14.7, GE thread busy 65.4 (scene 14 frame 290)
+[slow] 62.4 ms: game 1.1, waiting for the GE 60.9, present cpu 0.0, present blocked 0.0, other 0.4, GE thread busy 38.4 (scene 14 frame 291)
+[slow] 75.1 ms: game 2.2, waiting for the GE 64.6, present cpu 0.0, present blocked 0.0, other 8.3, GE thread busy 51.5 (scene 14 frame 292)
+[slow] 80.6 ms: game 3.6, waiting for the GE 61.9, present cpu 0.1, present blocked 4.1, other 10.9, GE thread busy 53.0 (scene 14 frame 293)
+[slow] 67.2 ms: game 2.5, waiting for the GE 64.1, present cpu 0.0, present blocked 0.0, other 0.6, GE thread busy 29.4 (scene 14 frame 294)
+[slow] 73.9 ms: game 2.4, waiting for the GE 57.0, present cpu 0.0, present blocked 0.0, other 14.4, GE thread busy 39.0 (scene 14 frame 295)
+[slow] 74.6 ms: game 0.5, waiting for the GE 64.8, present cpu 0.0, present blocked 0.0, other 9.2, GE thread busy 40.4 (scene 14 frame 296)
+[slow] 67.1 ms: game 2.3, waiting for the GE 48.6, present cpu 0.0, present blocked 0.0, other 16.2, GE thread busy 32.5 (scene 14 frame 297)
+[slow] 69.5 ms: game 1.6, waiting for the GE 48.6, present cpu 0.0, present blocked 0.0, other 19.3, GE thread busy 22.7 (scene 14 frame 298)
+[slow] 75.0 ms: game 2.5, waiting for the GE 54.7, present cpu 0.0, present blocked 0.0, other 17.8, GE thread busy 35.4 (scene 14 frame 299)
+[slow] 67.8 ms: game 1.8, waiting for the GE 61.0, present cpu 0.0, present blocked 0.0, other 5.1, GE thread busy 40.8 (scene 14 frame 300)
+[slow] 75.1 ms: game 1.9, waiting for the GE 69.4, present cpu 0.0, present blocked 0.0, other 3.8, GE thread busy 50.9 (scene 14 frame 301)
+[p6mbody] poses guardadas por cuadro: hasta 67 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 44606 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 44606 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 53286, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 444 primitivas, 0.0 ms dibujando; mallas en la GPU 69 reutilizadas, 0 nuevas
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.6/0.0 (36); jugadores y cabezas 1.2/4.4 (298); escenario 6.7/139.6 (262); sin textura 0.0/0.0 (0);
+[hint] the match stayed at 13.8 fps: cores kept busy until it ends
+[fps] 13.8  (scene 14 frame 438) worst 153 ms, 135 over 50 ms; GE thread 55%, game waits for it 55.8 ms/frame; rss 231 MB
+[p6m] 0.40 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8195 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 1 textures 1 ms, 0 shaders 0 ms
+[slow] 125 more omitted
+[slow] 68.6 ms: game 2.4, waiting for the GE 66.0, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 35.2 (scene 14 frame 439)
+[slow] 68.4 ms: game 1.7, waiting for the GE 53.2, present cpu 0.0, present blocked 0.0, other 13.5, GE thread busy 41.1 (scene 14 frame 440)
+[slow] 68.4 ms: game 2.6, waiting for the GE 49.9, present cpu 0.0, present blocked 0.0, other 15.9, GE thread busy 38.2 (scene 14 frame 441)
+[slow] 67.0 ms: game 2.6, waiting for the GE 50.3, present cpu 0.0, present blocked 0.0, other 14.2, GE thread busy 41.1 (scene 14 frame 442)
+[slow] 149.2 ms: game 3.9, waiting for the GE 132.8, present cpu 0.0, present blocked 18446744073709.6, other 12.4, GE thread busy 75.8 (scene 14 frame 444)
+[slow] 42.5 ms: game 2.4, waiting for the GE 40.2, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 28.9 (scene 14 frame 445)
+[slow] 74.2 ms: game 3.1, waiting for the GE 64.2, present cpu 0.0, present blocked 0.0, other 6.9, GE thread busy 49.6 (scene 14 frame 446)
+[slow] 74.8 ms: game 3.1, waiting for the GE 68.7, present cpu 0.0, present blocked 0.0, other 3.0, GE thread busy 45.9 (scene 14 frame 447)
+[slow] 76.1 ms: game 4.6, waiting for the GE 62.3, present cpu 0.0, present blocked 0.0, other 9.2, GE thread busy 38.3 (scene 14 frame 448)
+[slow] 65.8 ms: game 0.7, waiting for the GE 46.6, present cpu 0.0, present blocked 0.0, other 18.6, GE thread busy 32.5 (scene 14 frame 449)
+[slow] 80.4 ms: game 4.8, waiting for the GE 71.5, present cpu 0.1, present blocked 5.7, other -1.6, GE thread busy 47.7 (scene 14 frame 450)
+[slow] 68.6 ms: game 3.3, waiting for the GE 43.0, present cpu 0.0, present blocked 0.0, other 22.3, GE thread busy 0.0 (scene 14 frame 451)
+[p6mbody] poses guardadas por cuadro: hasta 10 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 31155 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 31155 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 37665, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 185 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[fps] 12.9  (scene 14 frame 587) worst 152 ms, 141 over 50 ms; GE thread 54%, game waits for it 64.3 ms/frame; rss 236 MB
+[p6m] 0.16 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8195 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 130 more omitted
+[slow] 90.6 ms: game 4.2, waiting for the GE 78.9, present cpu 0.0, present blocked 0.0, other 7.5, GE thread busy 46.6 (scene 14 frame 588)
+[slow] 59.5 ms: game 1.7, waiting for the GE 57.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 35.7 (scene 14 frame 589)
+[slow] 73.6 ms: game 5.4, waiting for the GE 55.3, present cpu 0.0, present blocked 0.0, other 12.9, GE thread busy 45.8 (scene 14 frame 590)
+[slow] 85.5 ms: game 5.7, waiting for the GE 67.1, present cpu 0.1, present blocked 6.1, other 6.6, GE thread busy 52.4 (scene 14 frame 591)
+[slow] 63.9 ms: game 3.5, waiting for the GE 57.1, present cpu 0.0, present blocked 0.0, other 3.4, GE thread busy 31.7 (scene 14 frame 592)
+[slow] 77.4 ms: game 3.0, waiting for the GE 62.6, present cpu 0.0, present blocked 0.0, other 11.8, GE thread busy 41.6 (scene 14 frame 593)
+[slow] 71.1 ms: game 4.3, waiting for the GE 52.9, present cpu 0.0, present blocked 0.0, other 13.8, GE thread busy 0.0 (scene 14 frame 594)
+[slow] 82.0 ms: game 4.2, waiting for the GE 76.2, present cpu 0.0, present blocked 0.0, other 1.5, GE thread busy 105.0 (scene 14 frame 595)
+[slow] 75.8 ms: game 3.2, waiting for the GE 43.3, present cpu 0.0, present blocked 0.0, other 29.3, GE thread busy 0.0 (scene 14 frame 596)
+[slow] 94.6 ms: game 1.0, waiting for the GE 79.2, present cpu 0.0, present blocked 18446744073709.5, other 14.4, GE thread busy 0.0 (scene 14 frame 597)
+[slow] 77.7 ms: game 1.0, waiting for the GE 69.5, present cpu 0.0, present blocked 0.0, other 7.3, GE thread busy 0.0 (scene 14 frame 598)
+[slow] 79.6 ms: game 3.6, waiting for the GE 62.4, present cpu 0.0, present blocked 0.0, other 13.6, GE thread busy 0.0 (scene 14 frame 599)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.1/11.9 (219); escenario 1.2/0.9 (208); sin textura 0.0/0.0 (0);
+[fps] 13.2  (scene 14 frame 735) worst 151 ms, 135 over 50 ms; GE thread 57%, game waits for it 59.6 ms/frame; rss 236 MB
+[p6m] 0.20 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8140 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 126 more omitted
+[slow] 88.6 ms: game 3.7, waiting for the GE 64.2, present cpu 0.0, present blocked 0.0, other 20.7, GE thread busy 42.2 (scene 14 frame 736)
+[slow] 66.1 ms: game 3.0, waiting for the GE 52.2, present cpu 0.0, present blocked 0.0, other 11.0, GE thread busy 26.7 (scene 14 frame 737)
+[slow] 62.6 ms: game 4.9, waiting for the GE 41.2, present cpu 0.0, present blocked 18446744073709.6, other 16.5, GE thread busy 0.0 (scene 14 frame 738)
+[slow] 76.2 ms: game 3.5, waiting for the GE 57.0, present cpu 0.0, present blocked 0.0, other 15.6, GE thread busy 0.0 (scene 14 frame 739)
+[slow] 78.3 ms: game 2.8, waiting for the GE 69.7, present cpu 0.0, present blocked 0.0, other 5.8, GE thread busy 124.0 (scene 14 frame 740)
+[slow] 74.4 ms: game 3.5, waiting for the GE 53.6, present cpu 0.0, present blocked 0.0, other 17.3, GE thread busy 0.0 (scene 14 frame 741)
+[slow] 73.7 ms: game 2.5, waiting for the GE 66.5, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 88.4 (scene 14 frame 742)
+[slow] 79.0 ms: game 3.7, waiting for the GE 63.3, present cpu 0.0, present blocked 0.1, other 12.0, GE thread busy 59.8 (scene 14 frame 743)
+[slow] 73.4 ms: game 2.0, waiting for the GE 70.6, present cpu 0.0, present blocked 0.0, other 0.9, GE thread busy 34.5 (scene 14 frame 744)
+[slow] 77.7 ms: game 2.6, waiting for the GE 64.1, present cpu 0.0, present blocked 0.0, other 11.0, GE thread busy 43.8 (scene 14 frame 745)
+[slow] 79.3 ms: game 2.6, waiting for the GE 55.6, present cpu 0.0, present blocked 0.0, other 21.2, GE thread busy 0.0 (scene 14 frame 746)
+[slow] 68.5 ms: game 5.0, waiting for the GE 58.7, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 0.0 (scene 14 frame 747)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 42076 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 42076 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 50868, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 250 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.0 (39); jugadores y cabezas 1.2/5.9 (275); escenario 1.0/8.8 (245); sin textura 0.0/0.0 (0);
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[fps] 13.0  (scene 14 frame 884) worst 166 ms, 135 over 50 ms; GE thread 57%, game waits for it 61.4 ms/frame; rss 236 MB
+[p6m] 0.14 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8195 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 129 more omitted
+[slow] 83.3 ms: game 3.3, waiting for the GE 74.3, present cpu 0.0, present blocked 0.0, other 5.7, GE thread busy 33.6 (scene 14 frame 885)
+[slow] 70.2 ms: game 1.9, waiting for the GE 68.6, present cpu 0.0, present blocked 0.0, other -0.3, GE thread busy 0.0 (scene 14 frame 886)
+[slow] 72.0 ms: game 4.5, waiting for the GE 49.6, present cpu 0.0, present blocked 0.0, other 17.9, GE thread busy 66.6 (scene 14 frame 887)
+[slow] 73.5 ms: game 5.5, waiting for the GE 61.3, present cpu 0.0, present blocked 0.0, other 6.6, GE thread busy 25.3 (scene 14 frame 888)
+[slow] 74.0 ms: game 2.9, waiting for the GE 70.9, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 14 frame 889)
+[slow] 78.5 ms: game 3.0, waiting for the GE 65.7, present cpu 0.0, present blocked 0.0, other 9.8, GE thread busy 0.0 (scene 14 frame 890)
+[slow] 72.8 ms: game 3.5, waiting for the GE 50.9, present cpu 0.0, present blocked 0.0, other 18.5, GE thread busy 121.6 (scene 14 frame 891)
+[slow] 77.7 ms: game 2.6, waiting for the GE 54.6, present cpu 0.0, present blocked 0.0, other 20.4, GE thread busy 45.8 (scene 14 frame 892)
+[slow] 73.0 ms: game 2.7, waiting for the GE 52.8, present cpu 0.0, present blocked 0.0, other 17.5, GE thread busy 51.9 (scene 14 frame 893)
+[slow] 79.4 ms: game 2.0, waiting for the GE 69.1, present cpu 0.0, present blocked 0.0, other 8.3, GE thread busy 49.2 (scene 14 frame 894)
+[slow] 76.0 ms: game 1.7, waiting for the GE 50.8, present cpu 0.0, present blocked 0.0, other 23.5, GE thread busy 41.9 (scene 14 frame 895)
+[slow] 69.6 ms: game 1.8, waiting for the GE 64.5, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 36.6 (scene 14 frame 896)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 53198 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 53198 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 64314, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 316 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.2/12.3 (283); escenario 1.2/1.0 (250); sin textura 0.0/0.0 (0);
+[fps] 13.2  (scene 14 frame 1034) worst 164 ms, 140 over 50 ms; GE thread 60%, game waits for it 61.7 ms/frame; rss 236 MB
+[p6m] 0.19 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8250 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 131 more omitted
+[slow] 149.0 ms: game 2.2, waiting for the GE 121.8, present cpu 0.0, present blocked 0.0, other 24.9, GE thread busy 108.4 (scene 14 frame 1035)
+[slow] 48.5 ms: game 2.9, waiting for the GE 42.2, present cpu 0.0, present blocked 0.0, other 3.5, GE thread busy 21.0 (scene 14 frame 1036)
+[slow] 61.1 ms: game 2.4, waiting for the GE 57.9, present cpu 0.0, present blocked 0.0, other 0.8, GE thread busy 41.1 (scene 14 frame 1037)
+[slow] 88.6 ms: game 2.5, waiting for the GE 75.9, present cpu 0.0, present blocked 0.0, other 10.2, GE thread busy 35.0 (scene 14 frame 1038)
+[slow] 58.4 ms: game 2.4, waiting for the GE 52.9, present cpu 0.0, present blocked 0.0, other 3.1, GE thread busy 35.1 (scene 14 frame 1039)
+[slow] 69.7 ms: game 3.3, waiting for the GE 48.8, present cpu 0.0, present blocked 0.0, other 17.6, GE thread busy 45.5 (scene 14 frame 1040)
+[slow] 72.7 ms: game 2.5, waiting for the GE 64.1, present cpu 0.0, present blocked 0.0, other 6.1, GE thread busy 46.0 (scene 14 frame 1041)
+[slow] 71.9 ms: game 3.4, waiting for the GE 62.4, present cpu 0.0, present blocked 0.0, other 6.0, GE thread busy 56.1 (scene 14 frame 1042)
+[slow] 70.4 ms: game 4.7, waiting for the GE 46.9, present cpu 0.0, present blocked 0.0, other 18.8, GE thread busy 0.0 (scene 14 frame 1043)
+[slow] 78.0 ms: game 3.3, waiting for the GE 66.9, present cpu 0.0, present blocked 0.0, other 7.7, GE thread busy 0.0 (scene 14 frame 1044)
+[slow] 70.0 ms: game 6.0, waiting for the GE 46.6, present cpu 0.0, present blocked 0.0, other 17.4, GE thread busy 123.0 (scene 14 frame 1045)
+[slow] 69.3 ms: game 2.6, waiting for the GE 43.7, present cpu 0.0, present blocked 0.0, other 22.9, GE thread busy 0.0 (scene 14 frame 1046)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 31758 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 31758 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 38394, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 186 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[fps] 13.8  (scene 14 frame 1184) worst 149 ms, 131 over 50 ms; GE thread 60%, game waits for it 57.6 ms/frame; rss 236 MB
+[p6m] 0.15 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8250 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 128 more omitted
+[slow] 87.4 ms: game 11.0, waiting for the GE 73.0, present cpu 0.0, present blocked 0.0, other 3.4, GE thread busy 53.7 (scene 14 frame 1185)
+[slow] 66.3 ms: game 0.4, waiting for the GE 56.4, present cpu 0.0, present blocked 0.0, other 9.5, GE thread busy 45.7 (scene 14 frame 1186)
+[slow] 70.0 ms: game 3.1, waiting for the GE 65.0, present cpu 0.0, present blocked 0.0, other 2.0, GE thread busy 36.0 (scene 14 frame 1187)
+[slow] 81.1 ms: game 3.0, waiting for the GE 63.5, present cpu 0.0, present blocked 0.0, other 14.7, GE thread busy 57.2 (scene 14 frame 1188)
+[slow] 69.2 ms: game 3.8, waiting for the GE 40.2, present cpu 0.0, present blocked 0.0, other 25.2, GE thread busy 34.1 (scene 14 frame 1189)
+[slow] 74.6 ms: game 3.0, waiting for the GE 59.1, present cpu 0.0, present blocked 0.0, other 12.6, GE thread busy 0.0 (scene 14 frame 1190)
+[slow] 85.8 ms: game 3.0, waiting for the GE 78.1, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 0.0 (scene 14 frame 1191)
+[slow] 70.7 ms: game 2.6, waiting for the GE 63.6, present cpu 0.0, present blocked 0.0, other 4.4, GE thread busy 0.0 (scene 14 frame 1192)
+[slow] 78.3 ms: game 3.8, waiting for the GE 57.5, present cpu 0.0, present blocked 0.0, other 17.0, GE thread busy 0.0 (scene 14 frame 1193)
+[slow] 70.4 ms: game 3.2, waiting for the GE 63.4, present cpu 0.0, present blocked 0.0, other 3.8, GE thread busy 224.7 (scene 14 frame 1194)
+[slow] 79.6 ms: game 2.4, waiting for the GE 76.3, present cpu 0.0, present blocked 0.0, other 0.9, GE thread busy 49.2 (scene 14 frame 1195)
+[slow] 81.6 ms: game 2.4, waiting for the GE 74.7, present cpu 0.0, present blocked 0.0, other 4.5, GE thread busy 48.8 (scene 14 frame 1196)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 0.9/12.3 (181); escenario 0.9/0.7 (181); sin textura 0.0/0.0 (0);
+[fps] 13.7  (scene 14 frame 1334) worst 152 ms, 126 over 50 ms; GE thread 59%, game waits for it 58.0 ms/frame; rss 236 MB
+[p6m] 0.24 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8250 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 122 more omitted
+[slow] 77.7 ms: game 2.9, waiting for the GE 74.8, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 36.8 (scene 14 frame 1335)
+[slow] 100.7 ms: game 0.5, waiting for the GE 74.0, present cpu 0.0, present blocked 0.0, other 26.2, GE thread busy 56.1 (scene 14 frame 1336)
+[slow] 65.1 ms: game 3.0, waiting for the GE 41.5, present cpu 0.0, present blocked 0.0, other 20.7, GE thread busy 20.5 (scene 14 frame 1337)
+[slow] 43.5 ms: game 3.2, waiting for the GE 25.1, present cpu 0.0, present blocked 0.0, other 15.2, GE thread busy 27.1 (scene 14 frame 1338)
+[slow] 76.9 ms: game 2.2, waiting for the GE 66.3, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 55.1 (scene 14 frame 1339)
+[slow] 133.8 ms: game 10.3, waiting for the GE 106.8, present cpu 0.0, present blocked 0.0, other 16.7, GE thread busy 69.9 (scene 14 frame 1341)
+[slow] 49.2 ms: game 3.1, waiting for the GE 45.5, present cpu 0.0, present blocked 0.0, other 0.6, GE thread busy 26.5 (scene 14 frame 1342)
+[slow] 64.1 ms: game 2.7, waiting for the GE 43.8, present cpu 0.0, present blocked 0.0, other 17.6, GE thread busy 28.7 (scene 14 frame 1343)
+[slow] 71.6 ms: game 2.2, waiting for the GE 69.4, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 50.0 (scene 14 frame 1344)
+[slow] 70.6 ms: game 2.6, waiting for the GE 53.0, present cpu 0.0, present blocked 0.0, other 15.0, GE thread busy 45.7 (scene 14 frame 1345)
+[slow] 152.1 ms: game 9.7, waiting for the GE 124.5, present cpu 0.0, present blocked 0.0, other 17.9, GE thread busy 108.1 (scene 14 frame 1347)
+[slow] 45.8 ms: game 2.1, waiting for the GE 43.5, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 22.5 (scene 14 frame 1348)
+[p6mbody] poses guardadas por cuadro: hasta 10 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 31490 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 31490 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 38070, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 186 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/15.9 (39); jugadores y cabezas 0.7/0.6 (195); escenario 0.8/0.5 (192); sin textura 0.0/0.0 (0);
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[fps] 13.5  (scene 14 frame 1482) worst 155 ms, 137 over 50 ms; GE thread 59%, game waits for it 58.8 ms/frame; rss 236 MB
+[p6m] 0.13 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8140 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 130 more omitted
+[slow] 83.5 ms: game 3.6, waiting for the GE 51.9, present cpu 0.0, present blocked 0.0, other 28.0, GE thread busy 44.7 (scene 14 frame 1483)
+[slow] 56.3 ms: game 3.4, waiting for the GE 52.4, present cpu 0.0, present blocked 0.0, other 0.5, GE thread busy 45.0 (scene 14 frame 1484)
+[slow] 71.6 ms: game 2.3, waiting for the GE 50.6, present cpu 0.0, present blocked 0.0, other 18.6, GE thread busy 40.6 (scene 14 frame 1485)
+[slow] 78.4 ms: game 2.5, waiting for the GE 58.4, present cpu 0.0, present blocked 0.0, other 17.5, GE thread busy 57.0 (scene 14 frame 1486)
+[slow] 75.4 ms: game 2.4, waiting for the GE 63.2, present cpu 0.0, present blocked 0.0, other 9.8, GE thread busy 66.8 (scene 14 frame 1487)
+[slow] 73.4 ms: game 2.9, waiting for the GE 56.4, present cpu 0.0, present blocked 0.0, other 14.1, GE thread busy 42.1 (scene 14 frame 1488)
+[slow] 76.6 ms: game 3.4, waiting for the GE 52.6, present cpu 0.0, present blocked 0.0, other 20.5, GE thread busy 54.9 (scene 14 frame 1489)
+[slow] 76.3 ms: game 2.7, waiting for the GE 66.3, present cpu 0.0, present blocked 0.0, other 7.3, GE thread busy 39.7 (scene 14 frame 1490)
+[slow] 68.2 ms: game 2.9, waiting for the GE 54.8, present cpu 0.0, present blocked 0.0, other 10.5, GE thread busy 43.0 (scene 14 frame 1491)
+[slow] 79.5 ms: game 3.0, waiting for the GE 65.0, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 49.2 (scene 14 frame 1492)
+[slow] 71.3 ms: game 2.5, waiting for the GE 52.5, present cpu 0.0, present blocked 0.0, other 16.3, GE thread busy 52.4 (scene 14 frame 1493)
+[slow] 149.4 ms: game 10.2, waiting for the GE 127.2, present cpu 0.0, present blocked 0.0, other 11.9, GE thread busy 109.1 (scene 14 frame 1495)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 45560 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 45560 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 55080, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 271 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[fps] 13.0  (scene 14 frame 1630) worst 166 ms, 133 over 50 ms; GE thread 62%, game waits for it 61.5 ms/frame; rss 236 MB
+[p6m] 0.17 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8140 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 126 more omitted
+[slow] 90.4 ms: game 2.8, waiting for the GE 53.5, present cpu 0.0, present blocked 0.0, other 34.1, GE thread busy 46.8 (scene 14 frame 1631)
+[slow] 54.4 ms: game 1.7, waiting for the GE 52.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 27.6 (scene 14 frame 1632)
+[slow] 74.2 ms: game 2.5, waiting for the GE 66.8, present cpu 0.0, present blocked 0.0, other 4.9, GE thread busy 46.6 (scene 14 frame 1633)
+[slow] 91.0 ms: game 4.4, waiting for the GE 70.6, present cpu 0.0, present blocked 0.0, other 16.0, GE thread busy 69.2 (scene 14 frame 1634)
+[slow] 75.3 ms: game 2.0, waiting for the GE 66.8, present cpu 0.1, present blocked 2.6, other 3.8, GE thread busy 48.0 (scene 14 frame 1635)
+[slow] 75.7 ms: game 3.2, waiting for the GE 54.9, present cpu 0.0, present blocked 0.0, other 17.5, GE thread busy 59.4 (scene 14 frame 1636)
+[slow] 75.3 ms: game 3.1, waiting for the GE 66.9, present cpu 0.0, present blocked 0.0, other 5.3, GE thread busy 53.1 (scene 14 frame 1637)
+[slow] 80.7 ms: game 3.1, waiting for the GE 58.8, present cpu 0.0, present blocked 0.0, other 18.9, GE thread busy 0.0 (scene 14 frame 1638)
+[slow] 67.3 ms: game 8.8, waiting for the GE 42.1, present cpu 0.0, present blocked 0.0, other 16.5, GE thread busy 68.1 (scene 14 frame 1639)
+[slow] 76.6 ms: game 3.5, waiting for the GE 54.9, present cpu 0.0, present blocked 0.0, other 18.2, GE thread busy 54.4 (scene 14 frame 1640)
+[slow] 82.9 ms: game 3.2, waiting for the GE 76.6, present cpu 0.0, present blocked 0.0, other 3.1, GE thread busy 53.2 (scene 14 frame 1641)
+[slow] 72.5 ms: game 6.6, waiting for the GE 56.2, present cpu 0.0, present blocked 0.0, other 9.7, GE thread busy 46.1 (scene 14 frame 1642)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.3/10.6 (300); escenario 1.1/2.4 (262); sin textura 0.0/0.0 (0);
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 54672 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 54672 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 66096, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 324 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[fps] 13.0  (scene 14 frame 1780) worst 164 ms, 137 over 50 ms; GE thread 61%, game waits for it 62.3 ms/frame; rss 236 MB
+[p6m] 0.13 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8250 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 128 more omitted
+[slow] 88.8 ms: game 3.5, waiting for the GE 76.0, present cpu 0.0, present blocked 0.0, other 9.3, GE thread busy 57.3 (scene 14 frame 1781)
+[slow] 73.0 ms: game 6.0, waiting for the GE 60.2, present cpu 0.0, present blocked 5.5, other 1.3, GE thread busy 36.4 (scene 14 frame 1782)
+[slow] 69.4 ms: game 0.3, waiting for the GE 45.8, present cpu 0.0, present blocked 0.0, other 23.3, GE thread busy 35.0 (scene 14 frame 1783)
+[slow] 74.7 ms: game 2.5, waiting for the GE 59.5, present cpu 0.0, present blocked 0.0, other 12.7, GE thread busy 34.7 (scene 14 frame 1784)
+[slow] 81.3 ms: game 3.2, waiting for the GE 56.9, present cpu 0.0, present blocked 0.0, other 21.2, GE thread busy 33.7 (scene 14 frame 1785)
+[slow] 69.1 ms: game 2.6, waiting for the GE 50.2, present cpu 0.0, present blocked 0.0, other 16.2, GE thread busy 43.6 (scene 14 frame 1786)
+[slow] 83.6 ms: game 3.4, waiting for the GE 56.1, present cpu 0.0, present blocked 0.0, other 24.1, GE thread busy 0.0 (scene 14 frame 1787)
+[slow] 74.2 ms: game 2.7, waiting for the GE 57.7, present cpu 0.0, present blocked 0.0, other 13.8, GE thread busy 96.5 (scene 14 frame 1788)
+[slow] 72.8 ms: game 0.7, waiting for the GE 58.8, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 40.4 (scene 14 frame 1789)
+[slow] 75.1 ms: game 3.6, waiting for the GE 68.3, present cpu 0.0, present blocked 0.0, other 3.1, GE thread busy 44.3 (scene 14 frame 1790)
+[slow] 80.1 ms: game 3.5, waiting for the GE 65.8, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 64.5 (scene 14 frame 1791)
+[slow] 85.2 ms: game 3.4, waiting for the GE 64.5, present cpu 0.0, present blocked 0.0, other 17.2, GE thread busy 0.0 (scene 14 frame 1792)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.4/12.1 (324); escenario 1.2/1.6 (278); sin textura 0.0/0.0 (0);
+[fps] 13.0  (scene 14 frame 1928) worst 161 ms, 140 over 50 ms; GE thread 61%, game waits for it 61.8 ms/frame; rss 236 MB
+[p6m] 0.14 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8140 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 129 more omitted
+[slow] 91.8 ms: game 4.3, waiting for the GE 84.2, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 55.4 (scene 14 frame 1929)
+[slow] 72.3 ms: game 1.6, waiting for the GE 61.2, present cpu 0.0, present blocked 0.0, other 9.5, GE thread busy 44.7 (scene 14 frame 1930)
+[slow] 67.6 ms: game 2.5, waiting for the GE 61.8, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 47.1 (scene 14 frame 1931)
+[slow] 80.1 ms: game 2.8, waiting for the GE 69.8, present cpu 0.0, present blocked 0.0, other 7.6, GE thread busy 60.9 (scene 14 frame 1932)
+[slow] 73.6 ms: game 2.9, waiting for the GE 64.6, present cpu 0.0, present blocked 0.0, other 6.0, GE thread busy 51.4 (scene 14 frame 1933)
+[slow] 75.3 ms: game 3.2, waiting for the GE 51.2, present cpu 0.0, present blocked 0.0, other 21.0, GE thread busy 39.4 (scene 14 frame 1934)
+[slow] 80.8 ms: game 3.5, waiting for the GE 60.6, present cpu 0.0, present blocked 0.0, other 16.7, GE thread busy 63.9 (scene 14 frame 1935)
+[slow] 79.6 ms: game 3.9, waiting for the GE 61.9, present cpu 0.0, present blocked 0.0, other 13.8, GE thread busy 57.5 (scene 14 frame 1936)
+[slow] 80.8 ms: game 3.1, waiting for the GE 64.9, present cpu 0.0, present blocked 0.0, other 12.8, GE thread busy 61.8 (scene 14 frame 1937)
+[slow] 73.8 ms: game 2.3, waiting for the GE 55.5, present cpu 0.0, present blocked 0.0, other 16.0, GE thread busy 43.7 (scene 14 frame 1938)
+[slow] 72.2 ms: game 2.9, waiting for the GE 52.4, present cpu 0.0, present blocked 0.0, other 16.9, GE thread busy 46.2 (scene 14 frame 1939)
+[slow] 79.8 ms: game 2.9, waiting for the GE 73.5, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 54.1 (scene 14 frame 1940)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 53734 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 53734 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 64962, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 321 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.2/13.1 (292); escenario 1.0/0.9 (256); sin textura 0.0/0.0 (0);
+[fps] 13.2  (scene 14 frame 2077) worst 174 ms, 138 over 50 ms; GE thread 59%, game waits for it 59.5 ms/frame; rss 236 MB
+[p6m] 0.14 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8195 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 130 more omitted
+[slow] 80.6 ms: game 3.1, waiting for the GE 61.3, present cpu 0.0, present blocked 0.0, other 16.2, GE thread busy 32.0 (scene 14 frame 2078)
+[slow] 64.2 ms: game 1.5, waiting for the GE 62.8, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 37.4 (scene 14 frame 2079)
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[slow] 76.6 ms: game 2.3, waiting for the GE 72.2, present cpu 0.0, present blocked 0.0, other 2.0, GE thread busy 42.9 (scene 14 frame 2080)
+[slow] 73.6 ms: game 6.5, waiting for the GE 52.4, present cpu 0.0, present blocked 0.0, other 14.7, GE thread busy 37.1 (scene 14 frame 2081)
+[slow] 74.4 ms: game 3.2, waiting for the GE 68.5, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 37.0 (scene 14 frame 2082)
+[slow] 76.3 ms: game 3.1, waiting for the GE 53.8, present cpu 0.0, present blocked 0.0, other 19.5, GE thread busy 53.8 (scene 14 frame 2083)
+[slow] 76.2 ms: game 3.4, waiting for the GE 71.4, present cpu 0.0, present blocked 0.0, other 1.5, GE thread busy 42.7 (scene 14 frame 2084)
+[slow] 72.7 ms: game 2.7, waiting for the GE 57.4, present cpu 0.0, present blocked 0.0, other 12.6, GE thread busy 39.4 (scene 14 frame 2085)
+[slow] 91.0 ms: game 3.8, waiting for the GE 84.1, present cpu 0.0, present blocked 0.0, other 3.1, GE thread busy 48.2 (scene 14 frame 2086)
+[slow] 52.1 ms: game 3.1, waiting for the GE 37.5, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 22.1 (scene 14 frame 2087)
+[slow] 75.6 ms: game 3.0, waiting for the GE 53.1, present cpu 0.0, present blocked 0.0, other 19.5, GE thread busy 38.8 (scene 14 frame 2088)
+[slow] 69.3 ms: game 2.5, waiting for the GE 65.9, present cpu 0.0, present blocked 0.0, other 1.0, GE thread busy 35.8 (scene 14 frame 2089)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 42210 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 42210 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 51030, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 250 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[fps] 13.4  (scene 14 frame 2225) worst 161 ms, 135 over 50 ms; GE thread 58%, game waits for it 60.3 ms/frame; rss 236 MB
+[p6m] 0.16 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8140 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 127 more omitted
+[slow] 86.2 ms: game 7.2, waiting for the GE 56.5, present cpu 0.0, present blocked 0.0, other 22.5, GE thread busy 48.7 (scene 14 frame 2226)
+[slow] 92.7 ms: game 3.4, waiting for the GE 66.0, present cpu 0.0, present blocked 0.0, other 23.3, GE thread busy 37.2 (scene 14 frame 2227)
+[slow] 44.0 ms: game 1.5, waiting for the GE 42.6, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 26.3 (scene 14 frame 2228)
+[slow] 70.0 ms: game 1.8, waiting for the GE 62.5, present cpu 0.0, present blocked 0.0, other 5.7, GE thread busy 40.9 (scene 14 frame 2229)
+[slow] 78.3 ms: game 2.7, waiting for the GE 72.7, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 46.9 (scene 14 frame 2230)
+[slow] 161.0 ms: game 3.5, waiting for the GE 131.7, present cpu 0.0, present blocked 0.0, other 25.8, GE thread busy 87.3 (scene 14 frame 2232)
+[slow] 73.8 ms: game 3.4, waiting for the GE 54.1, present cpu 0.0, present blocked 0.0, other 16.3, GE thread busy 39.2 (scene 14 frame 2234)
+[slow] 79.6 ms: game 3.5, waiting for the GE 66.2, present cpu 0.0, present blocked 0.0, other 9.9, GE thread busy 41.3 (scene 14 frame 2235)
+[slow] 71.5 ms: game 2.8, waiting for the GE 55.6, present cpu 0.1, present blocked 0.0, other 13.0, GE thread busy 32.2 (scene 14 frame 2236)
+[slow] 80.0 ms: game 2.8, waiting for the GE 71.3, present cpu 0.0, present blocked 0.0, other 5.9, GE thread busy 50.4 (scene 14 frame 2237)
+[slow] 80.6 ms: game 3.3, waiting for the GE 63.0, present cpu 0.0, present blocked 0.0, other 14.3, GE thread busy 56.3 (scene 14 frame 2238)
+[slow] 75.6 ms: game 3.1, waiting for the GE 57.6, present cpu 0.0, present blocked 0.0, other 14.9, GE thread busy 44.5 (scene 14 frame 2239)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.2/4.9 (278); escenario 1.0/10.6 (247); sin textura 0.0/0.0 (0);
+[fps] 12.6  (scene 14 frame 2375) worst 165 ms, 144 over 50 ms; GE thread 57%, game waits for it 65.4 ms/frame; rss 236 MB
+[p6m] 0.22 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8250 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 134 more omitted
+[slow] 95.1 ms: game 4.8, waiting for the GE 82.3, present cpu 0.0, present blocked 0.0, other 8.1, GE thread busy 377.9 (scene 14 frame 2376)
+[slow] 65.1 ms: game 2.7, waiting for the GE 59.6, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 31.6 (scene 14 frame 2377)
+[slow] 91.9 ms: game 3.1, waiting for the GE 72.5, present cpu 0.0, present blocked 0.0, other 16.3, GE thread busy 63.9 (scene 14 frame 2378)
+[slow] 64.8 ms: game 7.7, waiting for the GE 33.6, present cpu 0.0, present blocked 0.0, other 23.4, GE thread busy 36.6 (scene 14 frame 2379)
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[slow] 150.5 ms: game 4.6, waiting for the GE 133.4, present cpu 0.0, present blocked 0.0, other 12.4, GE thread busy 114.3 (scene 14 frame 2381)
+[slow] 57.0 ms: game 1.8, waiting for the GE 55.0, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 38.3 (scene 14 frame 2382)
+[slow] 74.9 ms: game 2.7, waiting for the GE 53.6, present cpu 0.0, present blocked 0.0, other 18.6, GE thread busy 44.6 (scene 14 frame 2383)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 54404 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 54404 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 65772, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 324 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[slow] 148.5 ms: game 4.4, waiting for the GE 132.6, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 93.8 (scene 14 frame 2385)
+[slow] 50.5 ms: game 1.4, waiting for the GE 13.4, present cpu 0.0, present blocked 0.0, other 35.7, GE thread busy 32.3 (scene 14 frame 2386)
+[slow] 83.3 ms: game 2.4, waiting for the GE 59.2, present cpu 0.0, present blocked 0.0, other 21.7, GE thread busy 25.8 (scene 14 frame 2387)
+[slow] 77.3 ms: game 3.0, waiting for the GE 60.8, present cpu 0.0, present blocked 0.0, other 13.5, GE thread busy 33.0 (scene 14 frame 2388)
+[slow] 74.0 ms: game 7.1, waiting for the GE 51.6, present cpu 0.0, present blocked 8.3, other 7.0, GE thread busy 38.2 (scene 14 frame 2389)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.4/13.3 (297); escenario 1.1/1.0 (260); sin textura 0.0/0.0 (0);
+[fps] 13.5  (scene 14 frame 2524) worst 151 ms, 131 over 50 ms; GE thread 59%, game waits for it 57.9 ms/frame; rss 236 MB
+[p6m] 0.23 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8195 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 125 more omitted
+[slow] 78.0 ms: game 2.7, waiting for the GE 62.2, present cpu 0.0, present blocked 0.0, other 13.1, GE thread busy 36.2 (scene 14 frame 2525)
+[slow] 72.1 ms: game 1.9, waiting for the GE 69.6, present cpu 0.0, present blocked 0.0, other 0.6, GE thread busy 35.5 (scene 14 frame 2526)
+[slow] 73.3 ms: game 3.7, waiting for the GE 58.7, present cpu 0.0, present blocked 0.0, other 11.0, GE thread busy 0.0 (scene 14 frame 2527)
+[slow] 48.2 ms: game 10.3, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 38.0, GE thread busy 0.0 (scene 14 frame 2528)
+[slow] 123.3 ms: game 4.2, waiting for the GE 92.3, present cpu 0.0, present blocked 0.0, other 26.8, GE thread busy 96.4 (scene 14 frame 2529)
+[slow] 46.9 ms: game 1.6, waiting for the GE 39.9, present cpu 0.0, present blocked 0.0, other 5.4, GE thread busy 19.8 (scene 14 frame 2530)
+[slow] 64.1 ms: game 2.6, waiting for the GE 58.8, present cpu 0.0, present blocked 0.0, other 2.6, GE thread busy 39.2 (scene 14 frame 2531)
+[slow] 143.9 ms: game 3.7, waiting for the GE 129.1, present cpu 0.0, present blocked 0.0, other 11.0, GE thread busy 85.5 (scene 14 frame 2533)
+[slow] 50.5 ms: game 3.8, waiting for the GE 27.3, present cpu 0.0, present blocked 0.0, other 19.4, GE thread busy 38.8 (scene 14 frame 2534)
+[slow] 81.5 ms: game 2.0, waiting for the GE 63.7, present cpu 0.0, present blocked 0.0, other 15.8, GE thread busy 36.1 (scene 14 frame 2535)
+[slow] 67.5 ms: game 2.8, waiting for the GE 60.5, present cpu 0.0, present blocked 0.0, other 4.2, GE thread busy 30.7 (scene 14 frame 2536)
+[slow] 79.0 ms: game 2.8, waiting for the GE 72.3, present cpu 0.0, present blocked 0.0, other 3.8, GE thread busy 43.8 (scene 14 frame 2537)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 41808 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 41808 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 50544, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 250 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.2/9.9 (270); escenario 1.2/3.0 (242); sin textura 0.0/0.0 (0);
+[fps] 13.2  (scene 14 frame 2672) worst 166 ms, 129 over 50 ms; GE thread 56%, game waits for it 59.2 ms/frame; rss 236 MB
+[p6m] 0.20 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8140 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 124 more omitted
+[slow] 65.0 ms: game 3.7, waiting for the GE 53.4, present cpu 0.0, present blocked 0.0, other 7.8, GE thread busy 75.1 (scene 14 frame 2673)
+[slow] 61.1 ms: game 1.7, waiting for the GE 59.4, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 46.1 (scene 14 frame 2674)
+[slow] 77.0 ms: game 2.0, waiting for the GE 59.2, present cpu 0.0, present blocked 0.0, other 15.8, GE thread busy 30.4 (scene 14 frame 2675)
+[slow] 70.8 ms: game 2.8, waiting for the GE 57.4, present cpu 0.0, present blocked 0.0, other 10.6, GE thread busy 25.1 (scene 14 frame 2676)
+[slow] 83.7 ms: game 3.0, waiting for the GE 69.4, present cpu 0.0, present blocked 0.0, other 11.2, GE thread busy 51.7 (scene 14 frame 2677)
+[slow] 155.8 ms: game 7.4, waiting for the GE 128.4, present cpu 0.0, present blocked 0.0, other 19.9, GE thread busy 78.9 (scene 14 frame 2679)
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[slow] 45.6 ms: game 4.1, waiting for the GE 29.0, present cpu 0.0, present blocked 0.0, other 12.5, GE thread busy 40.8 (scene 14 frame 2680)
+[slow] 92.9 ms: game 5.2, waiting for the GE 63.7, present cpu 0.1, present blocked 2.5, other 21.4, GE thread busy 46.4 (scene 14 frame 2681)
+[slow] 58.1 ms: game 3.0, waiting for the GE 47.7, present cpu 0.0, present blocked 0.0, other 7.4, GE thread busy 31.4 (scene 14 frame 2682)
+[slow] 86.9 ms: game 3.2, waiting for the GE 70.1, present cpu 0.0, present blocked 0.0, other 13.6, GE thread busy 57.9 (scene 14 frame 2683)
+[slow] 71.0 ms: game 3.5, waiting for the GE 57.2, present cpu 0.0, present blocked 0.0, other 10.3, GE thread busy 42.6 (scene 14 frame 2684)
+[slow] 76.0 ms: game 4.2, waiting for the GE 53.3, present cpu 0.0, present blocked 0.0, other 18.5, GE thread busy 42.2 (scene 14 frame 2685)
+[p6mbody] poses guardadas por cuadro: hasta 16 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 54806 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 54806 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 66258, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.2 ms reconociendo 326 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[fps] 13.0  (scene 14 frame 2822) worst 162 ms, 140 over 50 ms; GE thread 59%, game waits for it 61.6 ms/frame; rss 236 MB
+[p6m] 0.16 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8250 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 132 more omitted
+[slow] 86.0 ms: game 3.0, waiting for the GE 70.4, present cpu 0.0, present blocked 0.0, other 12.6, GE thread busy 30.7 (scene 14 frame 2823)
+[slow] 56.6 ms: game 1.7, waiting for the GE 54.9, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 30.8 (scene 14 frame 2824)
+[slow] 81.9 ms: game 4.1, waiting for the GE 66.2, present cpu 0.0, present blocked 0.0, other 11.6, GE thread busy 47.3 (scene 14 frame 2825)
+[slow] 76.7 ms: game 3.6, waiting for the GE 59.3, present cpu 0.0, present blocked 0.0, other 13.9, GE thread busy 0.0 (scene 14 frame 2826)
+[slow] 75.5 ms: game 0.3, waiting for the GE 68.8, present cpu 0.0, present blocked 0.0, other 6.4, GE thread busy 86.2 (scene 14 frame 2827)
+[slow] 75.7 ms: game 3.6, waiting for the GE 57.8, present cpu 0.0, present blocked 0.0, other 14.2, GE thread busy 46.7 (scene 14 frame 2828)
+[slow] 124.0 ms: game 2.7, waiting for the GE 105.0, present cpu 0.0, present blocked 0.0, other 16.3, GE thread busy 35.9 (scene 14 frame 2829)
+[slow] 48.7 ms: game 3.9, waiting for the GE 27.6, present cpu 0.0, present blocked 0.0, other 17.1, GE thread busy 29.8 (scene 14 frame 2831)
+[slow] 73.2 ms: game 2.8, waiting for the GE 66.8, present cpu 0.0, present blocked 0.0, other 3.7, GE thread busy 41.0 (scene 14 frame 2832)
+[slow] 84.7 ms: game 2.6, waiting for the GE 63.2, present cpu 0.0, present blocked 0.0, other 18.8, GE thread busy 61.0 (scene 14 frame 2833)
+[slow] 68.5 ms: game 2.4, waiting for the GE 56.9, present cpu 0.0, present blocked 0.0, other 9.2, GE thread busy 39.1 (scene 14 frame 2834)
+[slow] 87.8 ms: game 2.8, waiting for the GE 64.1, present cpu 0.0, present blocked 2.4, other 18.5, GE thread busy 37.8 (scene 14 frame 2835)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.7/15.7 (307); escenario 1.1/5.1 (266); sin textura 0.0/0.0 (0);
+[fps] 13.3  (scene 14 frame 2971) worst 150 ms, 124 over 50 ms; GE thread 58%, game waits for it 59.0 ms/frame; rss 236 MB
+[p6m] 0.17 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8195 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 122 more omitted
+[slow] 83.0 ms: game 3.8, waiting for the GE 63.3, present cpu 0.0, present blocked 0.0, other 15.9, GE thread busy 42.5 (scene 14 frame 2972)
+[slow] 105.0 ms: game 3.6, waiting for the GE 93.0, present cpu 0.0, present blocked 0.0, other 8.4, GE thread busy 48.1 (scene 14 frame 2973)
+[slow] 49.8 ms: game 2.1, waiting for the GE 40.6, present cpu 0.0, present blocked 0.0, other 7.1, GE thread busy 0.0 (scene 14 frame 2974)
+[slow] 77.2 ms: game 1.9, waiting for the GE 67.0, present cpu 0.0, present blocked 0.0, other 8.3, GE thread busy 65.1 (scene 14 frame 2975)
+[slow] 69.4 ms: game 3.0, waiting for the GE 53.2, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 38.6 (scene 14 frame 2976)
+[slow] 175.1 ms: game 4.2, waiting for the GE 135.0, present cpu 0.0, present blocked 0.0, other 35.8, GE thread busy 107.0 (scene 14 frame 2978)
+ge_vk: memory: textures 20 MB, vertex buffers 48 MB, xf blocks 1 MB, pipelines 13, pipeline cache 0 kB; fixed meshes: 16097 of 524288 vertices, 23895 of 2097152 indices at most, 0 restarts
+[slow] 114.2 ms: game 3.1, waiting for the GE 97.7, present cpu 0.0, present blocked 0.0, other 13.3, GE thread busy 62.7 (scene 14 frame 2980)
+[slow] 50.1 ms: game 1.3, waiting for the GE 46.2, present cpu 0.0, present blocked 0.0, other 2.6, GE thread busy 27.6 (scene 14 frame 2981)
+[slow] 83.4 ms: game 3.4, waiting for the GE 59.4, present cpu 0.0, present blocked 0.0, other 20.6, GE thread busy 54.9 (scene 14 frame 2982)
+[slow] 73.4 ms: game 2.9, waiting for the GE 49.5, present cpu 0.1, present blocked 3.1, other 17.8, GE thread busy 33.6 (scene 14 frame 2983)
+[slow] 74.0 ms: game 3.4, waiting for the GE 58.8, present cpu 0.0, present blocked 0.0, other 11.8, GE thread busy 2.4 (scene 14 frame 2984)
+[slow] 148.8 ms: game 3.1, waiting for the GE 129.5, present cpu 0.0, present blocked 0.0, other 16.2, GE thread busy 123.7 (scene 14 frame 2986)
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 46029 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 09ab0480, 46029 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 55647, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 274 primitivas, 0.0 ms dibujando; mallas en la GPU 55 reutilizadas, 0 nuevas
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.1 (39); jugadores y cabezas 1.3/7.1 (299); escenario 1.0/4.2 (261); sin textura 0.0/0.0 (0);
+[fps] 13.1  (scene 14 frame 3119) worst 175 ms, 130 over 50 ms; GE thread 57%, game waits for it 60.9 ms/frame; rss 236 MB
+[p6m] 0.15 ms/cuadro CPU escena (57.0 mallas, 2238 tris); fijas GPU 8140 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 56.0 draws P6M, 56.0 cmds, 8.0 binds pipeline, 39.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 124 more omitted
