@@ -943,7 +943,6 @@ static flick_move *g_move = &g_moves[0];
 static struct {
     int on, who, hopped, launched, mirror;
     uint16_t heading;                /* +0x26 he leaves the move with */
-    float ax, az;              /* the sombrero: his shift onto the ball */
     float x0, z0, fx, fz, sx, sz;    /* where the move began and its axes */
     float bx0, by0, bz0;             /* the ball then */
     float px, pz;                    /* him one step before; during the move, where the hook last put him */
@@ -1183,13 +1182,6 @@ static void flick_start(int who, int mirror, int move) {
         g_flick.by0 = psp_read_f32(ball + 0x14u);
         g_flick.bz0 = psp_read_f32(ball + 0x18u);
     }
-    g_flick.ax = g_flick.az = 0.0f;
-    if (move == FLICK_ARCOIRIS_BACK && g_move->keys >= 2) {
-        float kx, kz;
-        flick_key_place(0, &kx, &kz);
-        g_flick.ax = g_flick.bx0 - kx; g_flick.az = g_flick.bz0 - kz;
-        fprintf(stderr, "[flick] to the ball %.0f %.0f\n", g_flick.ax, g_flick.az);
-    }
     g_flick.on = 1;
 }
 
@@ -1205,27 +1197,29 @@ static void flick_predict(void) {
     psp_dispatch(0x088EEF54u);                               /* the flight the other players read */
 }
 
-/* The backward sombrero's touches, as PES 2021 orders them (docs/87 §12.1): the ball is not carried. It lies where it is
- * until the first touch (the man is eased towards it, so that his foot meets it there, as PES 2021 adjusts him), and
- * there gets one order, "be at the next touch's place when that touch comes". Both places are the clip's own: its ball
+/* The backward sombrero's touches, as PES 2021 orders them (docs/87 §12.1): the ball is not carried. Up to the first
+ * touch it rolls to the clip's contact place (the man is never dragged to it), and there gets one order, "be at the next touch's place when that touch comes". Both places are the clip's own: its ball
  * keys against his root. The port's ball physics flies it. */
 /* Where the clip's ball key i is on the pitch. */
 static void flick_key_place(int i, float *x, float *z) {
     float adv, lat;
     flick_root(g_move->ball[i].t, &adv, &lat);
     const float side = lat + g_move->ball[i].x * FLICK_MODEL_SCALE, fwd = adv + g_move->ball[i].z * FLICK_MODEL_SCALE;
-    *x = g_flick.x0 + g_flick.fx * fwd + g_flick.sx * side + g_flick.ax;
-    *z = g_flick.z0 + g_flick.fz * fwd + g_flick.sz * side + g_flick.az;
+    *x = g_flick.x0 + g_flick.fx * fwd + g_flick.sx * side;
+    *z = g_flick.z0 + g_flick.fz * fwd + g_flick.sz * side;
 }
 static void flick_hop(float frame) {
     const uint32_t ball = psp_read32(PES6_BALL_PTR);
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
     const float drag = psp_read_f32(0x08A2F404u);
     if (!ball || g_flick.hopped || !(dt > 0.0f) || !(drag > 0.0f)) return;
-    if (frame < g_move->ball[0].t) {                         /* it lies still */
-        psp_write_f32(ball + 0x10u, g_flick.bx0);
+    if (frame < g_move->ball[0].t) {       /* to the clip's first contact, from where it lies: the man is not moved */
+        const float k = frame / g_move->ball[0].t;
+        float kx, kz;
+        flick_key_place(0, &kx, &kz);
+        psp_write_f32(ball + 0x10u, g_flick.bx0 + (kx - g_flick.bx0) * k);
         psp_write_f32(ball + 0x14u, g_flick.by0);
-        psp_write_f32(ball + 0x18u, g_flick.bz0);
+        psp_write_f32(ball + 0x18u, g_flick.bz0 + (kz - g_flick.bz0) * k);
         psp_write32(ball + 0x50u, 0);
         psp_write_f32(ball + 0x30u, 0.0f);
         psp_write8(ball + 0x67u, 8);                         /* and his own body does not nudge it on the way in */
@@ -1556,10 +1550,6 @@ static void feint_state_hook(void) {
         if (frame > 2.0f) { g_flick.gx = x_in - g_flick.px; g_flick.gz = z_in - g_flick.pz; }
         g_flick.tx = g_flick.x0 + g_flick.fx * adv + g_flick.sx * lat;
         g_flick.tz = g_flick.z0 + g_flick.fz * adv + g_flick.sz * lat;
-        if (g_move == &g_moves[FLICK_ARCOIRIS_BACK] && g_move->keys >= 2) {      /* eased in up to the first touch */
-            const float k = fminf(1.0f, frame / g_move->ball[0].t);
-            g_flick.tx += g_flick.ax * k; g_flick.tz += g_flick.az * k;
-        }
         g_flick.px = g_flick.tx - g_flick.gx; g_flick.pz = g_flick.tz - g_flick.gz;
         psp_write_f32(ch + 0xE0u, g_flick.px);
         psp_write_f32(ch + 0xE8u, g_flick.pz);
@@ -1659,20 +1649,21 @@ static int doubletouch_flick(int *mirror, int *move, uint16_t *run) {
     return 0;
 }
 
-/* The backward sombrero (PES6_PAD_L2 held): the right stick pushed from rest to his back, the 45-degree sector
- * opposite to where he faces. 1 on the push, for pad 0's man with the last touch; *facing: him then. */
+/* The backward sombrero: L2 held and the right stick to his back, the 45-degree sector opposite to where he faces.
+ * It is asked on every step it is held so, until a move starts: a thumb that rolls into the sector, or a man the
+ * game has not yet left free to act, would lose an order given only on the push. Then the stick must come back to
+ * rest. 1 while asked, for pad 0's man with the last touch; *facing: him now. */
 static int sombrero_gesture(uint16_t *facing) {
-    static int rested;
+    static int done;
     const int last = pes6_last_touch();
     const uint32_t ch = PES6_PLAYERS + (uint32_t)last * PES6_PLAYER_SIZE;
     int delta;
     *facing = last ? psp_read16(ch + 0x26u) : 0;
     const float m = right_stick(&delta, *facing);
-    if (m < STICK_REST) { rested = 1; return 0; }
-    if (!rested || m < STICK_OUT) return 0;
-    rested = 0;
-    return last && psp_read8(ch + PES6_PLAYER_PAD) == 0 && (pes6_ps2pad_buttons & PES6_PAD_L2) &&
-           !(pes6_ps2pad_buttons & PES6_PAD_R3) && (delta >= 0x7000 || delta <= -0x7000);
+    if (m < STICK_REST) { done = 0; return 0; }
+    if (g_flick.on) done = 1;
+    return !done && m >= STICK_OUT && last && psp_read8(ch + PES6_PLAYER_PAD) == 0 &&
+           (pes6_ps2pad_buttons & PES6_PAD_L2) && !(pes6_ps2pad_buttons & PES6_PAD_R3) && (delta >= 0x7000 || delta <= -0x7000);
 }
 
 /* Standing with the ball the game marks no owner. Its own datum is the idle handler's (chara_act_00_idle 0x08EE5028):
