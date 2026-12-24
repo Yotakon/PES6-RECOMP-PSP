@@ -134,6 +134,12 @@ Siguen hablando sin estar verificadas (Fase 2):
 - Empate y derrota (bits 0x0A a 0x19, FUN_00352D20) y puesto del que entra (0x5A a 0x5E): portados. Probado con prueba unitaria y el guion real, no en partido.
 - Sin portar: en eliminatoria a doble partido, FUN_00333EA0 mira el global cuando el partido va empatado (FUN_00292A30, FUN_002929C0, estructura 0x5A2330); no hay gemela PSP localizada.
 
+- Partido simulado (escritorio, cambio forzado, 0-0): raíz 72 con bits 1,9,0x0A,0x0B,0x0D,0x21,0x4C,0x5E,0x73,0x7E,0x82,0x9D; clip 1727.
+
+### Raíces 46 y 74 (estudiadas, sin portar)
+- 74 (6 clips, FUN_0033F6E0): tercer paso del programa de pausa (0x3B74B0: 0x33F7E0, 0x33F770, 0x33F6E0). Bit 1 = indicador de FUN_00BCBE10 (repetición de lo más destacado; sin gemela PSP localizada). Bit 2 = FUN_0030F2B0 == 2 (A_COMP_CODE 0x21, 0x23 o 0x26).
+- 46 (7 clips, FUN_003554D0): jugador FUN_00BEC520, escena FUN_00C7CC60(1, 2 o 5) y FUN_00BEC4A0 (FUN_00C01090); sin gemelas PSP localizadas.
+
 ### Inventario para el rendimiento (2026-12-23)
 - El decompilado de `ovl_ps2_game_decomp.c` y `ps2_decomp.c` está completo (no filtrar líneas al imprimir). Ghidra 12.2 pide JDK 25; Ghidra 11.4.2 (publicación oficial) corre con el JDK 21. Para el PS2, procesador `r5900:LE:32:default` de ghidra-emotionengine-reloaded v2.1.27 (copiar `data` y `Module.manifest` a `Ghidra/Extensions/ee` y compilar `r5900.slaspec` con `support/sleigh`). Con él, el hallazgo del titular sale igual.
 - Análisis: 00C5A7D0, 00C5B530, 00C5B3C0, 00C5B1F0, 00C5AF80, 00C5ADD0, 00C5ABB0, 00C5A9D0, 00C5CEB0 (PSP 0905F068), 00C5DB10 (PSP 0905F2A0).
