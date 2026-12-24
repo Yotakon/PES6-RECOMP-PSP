@@ -1957,21 +1957,25 @@ int pes6_ge_thread_start(void (*on_thread)(void)) {
 
 int pes6_ge_thread_on(void) { return T.on; }
 
-/* Until everything posted so far has run. */
-static void ge_drain(void) {
-    if (!ge_elsewhere()) return;
-    const uint32_t want = atomic_load_explicit(&T.head, memory_order_relaxed);
-    if (atomic_load_explicit(&T.tail, memory_order_acquire) == want) return;
+/* Until the queue has run as far as `want`. */
+static void ge_drain_to(uint32_t want) {
+    if ((int32_t)(atomic_load_explicit(&T.tail, memory_order_acquire) - want) >= 0) return;
     struct timespec a, b;
     clock_gettime(CLOCK_MONOTONIC, &a);
     pthread_mutex_lock(&T.mu);
     atomic_store(&T.waiting, 1);
-    while (atomic_load(&T.tail) != want) pthread_cond_wait(&T.idle, &T.mu);
+    while ((int32_t)(atomic_load(&T.tail) - want) < 0) pthread_cond_wait(&T.idle, &T.mu);
     atomic_store(&T.waiting, 0);
     pthread_mutex_unlock(&T.mu);
     clock_gettime(CLOCK_MONOTONIC, &b);
     atomic_fetch_add_explicit(&T.wait_ns, (uint64_t)((b.tv_sec - a.tv_sec) * 1000000000ll + (b.tv_nsec - a.tv_nsec)),
                               memory_order_relaxed);
+}
+
+/* Until everything posted so far has run. */
+static void ge_drain(void) {
+    if (!ge_elsewhere()) return;
+    ge_drain_to(atomic_load_explicit(&T.head, memory_order_relaxed));
 }
 
 void pes6_ge_post(pes6_ge_job fn, uint64_t a, uint64_t b) {
@@ -3641,11 +3645,42 @@ static void hle_ListUpdateStallAddr(void) {
     psp_ret(0);
 }
 
-static void hle_Sync(void) {
-    ge_drain();
+/* sceGeListSync / sceGeDrawSync. Cuenta cuantas veces se llama cada una, con que modo (0 = esperar,
+ * 1 = solo preguntar) y cuanto tiempo se detiene aqui el hilo del juego (lineas [sync] del log).
+ * env.txt PES6_GE_NOWAIT=1 (prueba, apagado por defecto): no espera a las listas de este cuadro,
+ * solo a las del anterior, para que el juego y la GE trabajen a la vez. */
+static uint64_t g_sync_ns;
+static uint32_t g_sync_n[4];                     /* draw espera/consulta, list espera/consulta */
+
+void pes6_ge_sync_stats(uint64_t *ns, uint32_t n[4]) {
+    *ns = g_sync_ns;
+    memcpy(n, g_sync_n, sizeof g_sync_n);
+}
+
+static void ge_wait_previous_frame(void) {
+    static uint32_t mark_prev, mark_cur;
+    static uint64_t frame;
+    if (!ge_elsewhere()) return;
+    const uint64_t f = psp_display_flips();
+    if (f != frame) { frame = f; mark_prev = mark_cur; }
+    mark_cur = atomic_load_explicit(&T.head, memory_order_relaxed);
+    ge_drain_to(mark_prev);
+}
+
+static void sync_common(int list, uint32_t mode) {
+    static int nowait = -1;
+    if (nowait < 0) { const char *e = getenv("PES6_GE_NOWAIT"); nowait = e && *e == '1'; }
+    g_sync_n[list * 2 + (mode != 0)]++;
+    const uint64_t before = atomic_load_explicit(&T.wait_ns, memory_order_relaxed);
+    if (nowait) ge_wait_previous_frame();
+    else ge_drain();
+    g_sync_ns += atomic_load_explicit(&T.wait_ns, memory_order_relaxed) - before;
     ge_deliver();
     psp_ret(0);
 }
+
+static void hle_DrawSync(void) { sync_common(0, psp_arg(0)); }
+static void hle_ListSync(void) { sync_common(1, psp_arg(1)); }
 
 static void hle_SetCallback(void) {
     const uint32_t d = psp_arg(0);
@@ -3696,8 +3731,8 @@ void pes6_ge_init(void) {
     psp_hle_register(0xAB49E76A, "sceGe_user", "sceGeListEnQueue",         hle_ListEnQueue);
     psp_hle_register(0x1C0D95A6, "sceGe_user", "sceGeListEnQueueHead",     hle_ListEnQueue);
     psp_hle_register(0xE0D68148, "sceGe_user", "sceGeListUpdateStallAddr", hle_ListUpdateStallAddr);
-    psp_hle_register(0x03444EB4, "sceGe_user", "sceGeListSync",            hle_Sync);
-    psp_hle_register(0xB287BD61, "sceGe_user", "sceGeDrawSync",            hle_Sync);
+    psp_hle_register(0x03444EB4, "sceGe_user", "sceGeListSync",            hle_ListSync);
+    psp_hle_register(0xB287BD61, "sceGe_user", "sceGeDrawSync",            hle_DrawSync);
     psp_hle_register(0xA4FC06A4, "sceGe_user", "sceGeSetCallback",         hle_SetCallback);
     psp_hle_register(0x05DB22CE, "sceGe_user", "sceGeUnsetCallback",       hle_UnsetCallback);
     psp_hle_register(0xDC93CFEF, "sceGe_user", "sceGeGetCmd",              hle_GetCmd);

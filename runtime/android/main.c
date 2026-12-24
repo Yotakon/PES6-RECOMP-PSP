@@ -2420,6 +2420,11 @@ static void on_vblank(void) {
             uint64_t ge_cpu, waited;
             pes6_ge_thread_stats(&ge_cpu, &waited);
             const double ge_wait = (double)(waited - waited0) / 1e6;
+            static uint64_t sync0;
+            static uint32_t calls0[4];
+            uint64_t sync_ns;
+            uint32_t calls[4];
+            pes6_ge_sync_stats(&sync_ns, calls);
             static int slow_ms = -1;
             if (slow_ms < 0) { const char *v = getenv("PES6_SLOW_MS"); slow_ms = v && *v ? atoi(v) : 40; }
             if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u) {
@@ -2431,6 +2436,9 @@ static void on_vblank(void) {
                             all_wall / 1e6, (double)(all_cpu - show_cpu) / 1e6, ge_wait, show_cpu / 1e6, (double)(show_wall - show_cpu) / 1e6,
                             ((double)all_wall - (double)all_cpu - ((double)show_wall - (double)show_cpu)) / 1e6 - ge_wait,
                             (double)(ge_cpu - ge_cpu0) / 1e6, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME));
+                    fprintf(stderr, "[sync] %.1f ms of that wait in GE sync; DrawSync wait %u, poll %u; ListSync wait %u, poll %u\n",
+                            (double)(sync_ns - sync0) / 1e6, calls[0] - calls0[0], calls[1] - calls0[1],
+                            calls[2] - calls0[2], calls[3] - calls0[3]);
                 } else slow_dropped++;
             }
             /* A frame this late held the guest: keep a deeper audio cushion for a while, so the ring
@@ -2438,6 +2446,8 @@ static void on_vblank(void) {
             if (at_wall && all_wall > (uint64_t)slow_ms * 1000000u) pes6_audio_boost(2);
             seen = f; at_wall = wall; at_cpu = cpu; waited0 = waited;
             ge_cpu0 = ge_cpu;
+            sync0 = sync_ns;
+            memcpy(calls0, calls, sizeof calls0);
             show_wall = show_cpu = 0;
         }
     }
