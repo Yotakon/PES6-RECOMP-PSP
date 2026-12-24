@@ -149,3 +149,9 @@ Siguen hablando sin estar verificadas (Fase 2):
 - PSP: registro 0x090BD2F0 (PS2 0xCBFAA0), número 0x090C8512, datos 0x090C2110 (PS2 0xCC48C0); tabla de tipos 0x090B1218 (PS2 0xCB3450).
 - `matchlog.c`: registro de jugadas, 0x370000, 0x36FFA0, filtro tipo 4 y toques; lo usa la raíz 72 para los que salen. Estadísticas +0x2C y +0x32 en PSP: mismas funciones gemelas (PSP FUN_09018DF8..09019178). Estadísticas: 0x090B1110 (0x090BB130), faltas en +0x38 (PSP FUN_09018D98). DAT_00591BD0 = PSP 0x08A2F3E8 (confirmado: el sorteo de ajustes escribe 0x591BCA/BD1 en PS2 y 0x08A2F3E2/E9 en PSP, desplazamiento 0x0849D818 a ambos lados). Valor sin resolver: 0 en el volcado PSP, ningún acceso estático en PSP y ningún store directo en PS2 (EBOOT ni overlay de partido). Los defensas no lo usan.
 - Comprobado en el ensamblador (00C32A60, 002C4A80, 002C4960, 00C5AF80, 002C5D30): el titular sin evento 0x1D consulta la alineación en el registro 0; como los 0x1E van en otros registros, al menos a un equipo (en la PSP, a los dos) 00C5AF80 le da siempre falso. No ejecutado en PS2. 2C4960 lo usan también 00C5B1F0, 00C5B3C0, 00C5B930, 00C5B9F0, 00C5C070, 002C50F0 y 002C5310.
+
+## Raíz 71 (jugadores calentando)
+- Portada en `roots_r1.c` (`FUN_00354C00 → FUN_003549C0 → FUN_00354940`, evento 55). Condiciones: cambio pedido (`FUN_00310680`, `FUN_00C32210` = PSP `FUN_090383F0`), balón |x| < 7961 y |z| <= 8921, `0x08A2F730` = 32767 o |v| <= 7961, voz libre, minuto < 85. Una vez por tramo de juego; 20 %. El otro 80 % es el evento 139, sin raíz en español.
+- Sin portar: en la competición 0x0E con el equipo 0x35 el PS2 mira además el banquillo (ahí la frase sale siempre si hay un jugador señalado).
+- El indicador de partida en red del PS2 (`DAT_003E9DC0`, `netlib.ovl`) se toma como 0.
+- Solo prueba de escritorio; sin probar en partido.

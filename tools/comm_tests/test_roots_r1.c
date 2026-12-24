@@ -5,6 +5,8 @@
 
 #include "../../runtime/common/comm/pes6.h"
 #include "../../runtime/common/comm/roots_r1.h"
+#include "../../runtime/common/comm/roots_r4.h"
+#include "../../runtime/common/comm/roots_r5.h"
 #include "../../runtime/common/comm/roots_r2.h"
 #include "game_support.h"
 #include "../../runtime/common/comm/matchlog.h"
@@ -585,6 +587,38 @@ static void test_mask(void) {
     CHECK_EQ(g_ncalls, 0);
 }
 
+/* Raíz 71: cambio pedido, balón en el medio y voz libre; una vez por tramo de juego y en 1 de cada 5 sorteos. */
+static void setup71(void) {
+    setup();
+    poke8(A_CLK_PERIOD, 0); poke8(A_CLK_BASEMIN, 0); poke32(A_CLK_START, 162000); pokef(A_CLK_SCALE, 18.0f / 6.0f);
+    poke32(A_CLK_REMAIN, 100000); poke8(A_CLK_ACTIVE, 1); poke8(A_CLK_DUR, 5); poke8(A_CLOCK_UNIT, 60);
+    poke8(A_PAD_MODE, 3);
+    poke8(A_R71_QUEUE, 1);
+    g_ncalls = 0;
+}
+static void test_root71(void) {
+    printf("  raíz 71: jugadores calentando\n");
+    int said = 0;
+    srand(7);
+    for (int i = 0; i < 500; i++) { setup71(); tick(60); CHECK(count_root(71) <= 1); said += count_root(71); }
+    CHECK(said > 60 && said < 140);                            /* 20 % */
+    int seed = 0;                                              /* una semilla que acierte, para las puertas */
+    for (; seed < 100; seed++) { srand(seed); if (rand() % 100 >= 80) break; }
+#define GATE(stmt, want) do { setup71(); stmt; srand(seed); tick(10); CHECK_EQ(count_root(71), want); } while (0)
+    GATE((void)0, 1);
+    GATE(poke8(A_R71_QUEUE, 0), 0);
+    GATE(set_ball(8000.0f, 0.0f, 0), 0);
+    GATE(set_ball(0.0f, 9000.0f, 0), 0);
+    GATE(poke32(A_R71_X_GATE, 8000), 0);
+    GATE(poke32(A_R71_X_GATE, 32767), 1);
+    GATE(g_idle = 0, 0);
+    GATE(poke32(A_CLK_REMAIN, 0), 0);
+    GATE(poke8(A_PAD_MODE, 0), 0);                             /* sin mandos, decide FUN_00C32210 (aquí, nada pedido) */
+    GATE((poke8(A_PAD_MODE, 0), poke8(A_R71_TEAM + 1, 2)), 0); /* pedido, pero con cambios en cola y ninguno en el menú */
+    GATE((poke8(A_PAD_MODE, 0), poke8(A_R71_TEAM + 1, 2), poke32(A_R71_TEAM + 0xC, 1), poke8(A_R71_TEAM + 0x16, 1),
+          poke8(A_R71_TEAM + 0x1A, 3), poke8(A_R71_TEAM + 0x21, 14), poke8(A_R71_SUBS + 0x52, 3), poke8(A_R71_SUBS + 0x53, 14)), 1);
+#undef GATE
+}
 static void test_root72(void) {
     tackle_scene(1);                                  /* partido en marcha, estado limpio */
     const uint32_t shown = 0x09200000u, info = 0x09200010u;
@@ -682,6 +716,7 @@ int main(void) {
     test_root16();
     test_root23();
     test_root72();
+    test_root71();
     test_mask();
     printf(g_failures ? "test_roots_r1: FALLÓ (%d)\n" : "test_roots_r1: OK\n", g_failures);
     return g_failures != 0;

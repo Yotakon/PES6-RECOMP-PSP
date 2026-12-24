@@ -87,7 +87,7 @@ static struct {
     int ev_name, name_switch, ev_shot, ev_wood, after_shot;
     float wood_z;
     int rec_type, rec_player, rec_kind; float rec_x, rec_z; int rec_prev;   /* FUN_0031B900: copia del toque 0 (y el jugador del 1) */
-    int t23_on, t23_tk, t23_prev, t23_stop; unsigned t23_t38; int t72_said;                          /* raíz 23: FUN_00319BD0 vigilando la entrada */
+    int t23_on, t23_tk, t23_prev, t23_stop; unsigned t23_t38; int t72_said; int t71_said, t71_stop; unsigned t71_n;                          /* raíz 23: FUN_00319BD0 vigilando la entrada */
     unsigned icpt_said, shot_said;        /* vblank + 1 de la última línea de la raíz 17 y de la 33 */
     int run, last_from;                   /* FUN_0032E2B0: pases seguidos (+0x38 del registro) y quién golpeó el último */
 } S;
@@ -621,6 +621,61 @@ static void root72_tick(const r1_host_t *h) {
     h->say(72, &c, 6);
 }
 
+/* ---- raíz 71: "algunos jugadores están calentando" ----
+ * FUN_00354C00 (una de las 5 tareas que rota FUN_00356890) mira cada 5 pasadas si algún equipo tiene un cambio pedido. Con el balón lejos de las áreas
+ * y la voz libre lanza, una sola vez por tramo de juego, FUN_00354940 (raíz 71, 20 %) o el evento 139 (80 %, sin raíz en español: calla). La tarea se borra
+ * con el reloj parado (FUN_0031BB70) y FUN_00342250 la vuelve a crear. En la competición 0x0E con el equipo 0x35 el PS2 mira además el banquillo: sin portar. */
+static int r71_change_ready(int team) {                                          /* FUN_00C32210: solo lectura */
+    const uint32_t s = A_R71_TEAM + 0xF0u * (uint32_t)team;
+    if (mem_r8(A_R71_MODE) == 5 || !(mem_r8(s + 1) & 7u)) return 0;
+    const unsigned t = mem_r8(s) & 1u, queued = mem_r8(A_R71_QUEUE + t), n = mem_r8(s + 0x16);
+    if (!mem_r32(s + 0xC)) return !(n == 0 && queued);
+    if (!queued && n) return 0;
+    const unsigned first = mem_r8(A_R72_DONE + t);
+    for (unsigned i = 0; i < n && i < 7u; i++) {                                 /* cada cambio del menú está en la cola */
+        unsigned k = first;
+        for (; k < first + queued && k < 16u; k++) {
+            const uint32_t e = A_R71_SUBS + 0x8Bu * t + 8u * k;
+            if (mem_r8(s + 0x21 + i) == mem_r8(e + 0x53) && mem_r8(s + 0x1A + i) == mem_r8(e + 0x52)) break;
+        }
+        if (k >= first + queued || k >= 16u) return 0;
+    }
+    return 1;
+}
+static int r71_team_warming(int team) {                                          /* FUN_00310680 */
+    if (!mem_r8(A_R71_QUEUE + (uint32_t)team)) return 0;
+    const int c = r71_change_ready(team);
+    switch (mem_r8(A_PAD_MODE)) {
+    case 0: return c;
+    case 1: return team ? c : !c;
+    case 2: return team ? !c : c;
+    case 3: return 1;
+    default: return 0;
+    }
+}
+static void root71_tick(const r1_host_t *h) {
+    if (g_phase(0) != 4) { S.t71_said = 0; return; }
+    if (clock_ok()) S.t71_stop = 0;
+    else { if (++S.t71_stop > 3) S.t71_said = 0; return; }
+    if (S.t71_said || ++S.t71_n % 5u) return;
+    if (!r71_team_warming(0) && !r71_team_warming(1)) return;
+    ball_t b;
+    if (!g_ball(&b)) return;
+    const uint32_t ball = mem_r32(A_BALL_PTR);
+    const float x = mem_rf(ball + 0x10u), z = mem_rf(ball + 0x18u);
+    if (!(fabsf(x) < 7961.0f) || !(fabsf(z) <= 8921.0f)) return;
+    const int32_t gx = (int32_t)mem_r32(A_R71_X_GATE);
+    if (gx != 32767 && fabsf((float)gx) > 7961.0f) return;
+    if (!h->voice_idle()) return;
+    r5_clock_t k;                                                                /* FUN_003549C0: antes del minuto 85 y con tiempo por jugar */
+    if (!r5_clock_read(&k) || k.minute >= 85 || !mem_r32(A_R2_ADV_TIMER)) return;
+    S.t71_said = 1;
+    if (rand() % 100 < 80) return;                                               /* FUN_0032E8D0(80): evento 139 */
+    p2_ctx c;
+    h->begin(&c);
+    h->say(71, &c, 6);
+}
+
 /* ---- un toque nuevo en el anillo: FUN_0031B900 -> FUN_0032E2B0 reparte según el tipo de golpe del toque (+0x95 del registro = subtipo +0x25) ---- */
 static void on_record(const r1_host_t *h, unsigned now) {
     const int t = ring_type(0), p = ring_player(0);
@@ -837,6 +892,7 @@ void r1_frame(const r1_host_t *h, unsigned now) {
     if (live) icpt_tick(now); else S.i_on = 0;
     tackle_tick(now, live);
     root72_tick(h);
+    root71_tick(h);
     root23_tick(h, now);
     if (newrec && live) root23_record(S.rec_player);
     root12(h, now, live);
