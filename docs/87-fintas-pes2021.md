@@ -466,4 +466,24 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 
 - Sombrero hacia atrás: del primer al segundo toque el balón va sobre el pie que lo levanta (`arcoiris_atras.mot.ball` con claves intermedias, en el hueso del pie); PES 2021 lo deja volar entre los dos. Con un archivo de solo dos claves se mantiene el vuelo.
 - Croqueta: las claves de `doble_toque*.mot.ball` llevan el balón pegado al pie que lo empuja y luego al otro, y el balón rueda (`+0x74`, eje por `+0x58`) en la dirección en que va.
+- Croqueta con salto: se pide con **L2** + stick derecho en diagonal (antes R2).
 
+
+### Entrada brusca de las fintas (2026-12-24)
+
+- El juego solo mezcla un cambio de animación si el jugador está a ±128 px del centro de la pantalla (`0x088E4F00`) o con `[0x08A3D3BC]` puesto. Fuera de ahí la pose saltaba en un cuadro. El enganche `chara_pose_build` (`0x088E4E0C`) pone la marca solo para quien entra o sale de una finta y la restaura.
+
+### Arranque del sombrero (2026-12-24, regla del usuario)
+
+- El sombrero solo sale casi quieto: **2 km/h o menos** (`SOMBRERO_WALK_KMH`). Es una excepción pedida por el usuario
+  sobre PES 2021, que admite hasta 8,8 km/h. Trotando no sale.
+- Se descartó frenarlo al pedirlo: con el mando en reposo el jugador persigue el balón, acelera antes de detenerse y
+  tarda cerca de un segundo.
+
+### Vuelta completa al terminar el sombrero (2026-12-24)
+
+- Causa: al salir, el juego mezcla el rumbo dibujado desde el anterior (`anim+0x44`, `0x088E5110`) **y** la raíz de la
+  pose anterior hacia la nueva. El clip ya gira 180° en su raíz, así que los dos giros se sumaban: 360° en 8 cuadros.
+- Arreglo (`flick_pose_build`): en el primer paso de la mezcla se vuelve a decodificar la última pose del clip con la
+  raíz girada en sentido contrario y `+0x44` toma el rumbo nuevo. Solo para clips que giran más de 90°.
+- Verificado cuadro a cuadro (878-917): el jugador sigue de espaldas sin girar.

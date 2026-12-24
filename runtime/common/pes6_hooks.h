@@ -129,3 +129,7 @@ PES6_HOOK(ctrl_read, "EBOOT.elf", 0x08994E68u, "pad: the PSP pad as a PS2 report
  * the table at 0x09098F28 (3 rows x 8 slots). The PSP's Types 2 and 3 take the movement from the right stick and the
  * gestures from the left; rules.c restores the PS2 reading when a gamepad has a right stick (docs/54) */
 PES6_HOOK(match_input_stick_dirs, "game.ovl", 0x08DBBEE0u, "match: each pad's stick vectors from its type")
+
+/* a0 player: builds his drawn pose. It blends from the previous motion only if he is within 128 px of the middle of
+ * the screen, or with [0x08A3D3BC] set; rules.c sets it into and out of a flick (docs/87) */
+PES6_HOOK(chara_pose_build, "EBOOT.elf", 0x088E4E0Cu, "players: the drawn pose, with the blend between motions")

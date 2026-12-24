@@ -827,6 +827,8 @@ static float stick_vector(uint32_t stick, int *delta, uint16_t facing) {
 static float right_stick(int *delta, uint16_t facing) { return stick_vector(pes6_ps2pad_right, delta, facing); }
 static int forward_diagonal(int delta) { const int d = delta < 0 ? -delta : delta; return d >= 0x1000 && d <= 0x3000; }
 
+#define SOMBRERO_WALK_KMH  2.0f      /* the user's rule (docs/87): from a near standstill only, never from a jog */
+
 static void ctrl_read_ps2(void) {
     const uint32_t out = psp_cpu.r[6];
     const int ps2 = ps2pad_effective();
@@ -1074,6 +1076,63 @@ static void flick_table_set(void) {
     }
 }
 static void flick_restore(void) { g_flick.on = 0; }
+
+/* Turns a clip's root (quaternion and place, the first 20 bytes of each 164-byte key) about the vertical by `deg`,
+ * keeping the bytes it had. */
+static void flick_turn_keys(uint32_t clip, unsigned keys, float deg, uint8_t kept[][20]) {
+    const float a = deg * (3.14159265f / 180.0f), s = sinf(a * 0.5f), c = cosf(a * 0.5f);
+    for (unsigned k = 0; k < keys; k++) {
+        const uint32_t at = clip + 0x38u + 164u * k;
+        for (unsigned i = 0; i < 20u; i++) kept[k][i] = psp_read8(at + i);
+        float q[4];
+        for (unsigned i = 0; i < 4u; i++) q[i] = (float)(int16_t)psp_read16(at + 2u * i);
+        const float t[4] = { c * q[0] + s * q[2], c * q[1] + s * q[3], c * q[2] - s * q[0], c * q[3] - s * q[1] };
+        for (unsigned i = 0; i < 4u; i++)
+            psp_write16(at + 2u * i, (uint16_t)(int16_t)lroundf(fminf(32767.0f, fmaxf(-32767.0f, t[i]))));
+        const float x = psp_read_f32(at + 8u), z = psp_read_f32(at + 16u);
+        psp_write_f32(at + 8u, cosf(a) * x + sinf(a) * z);
+        psp_write_f32(at + 16u, cosf(a) * z - sinf(a) * x);
+    }
+}
+
+/* The game blends a change of motion only for a player within 128 px of the middle of the screen (0x088E4F00); a
+ * flick's first pose then jumped in one frame. Into and out of a flick it blends wherever he is. */
+#define POSE_BLEND_ALWAYS 0x08A3D3BCu
+static void flick_pose_build(void) {
+    const uint32_t an = psp_read32(psp_cpu.r[4] + 4u);
+    const uint32_t now = psp_read16(an + 0x30u) - FLICK_MOTION_ID, was = psp_read16(an + 0x3Cu) - FLICK_MOTION_ID;
+    const uint32_t clips = sizeof g_moves / sizeof g_moves[0];
+    if (now >= clips && was >= clips) { psp_orig_chara_pose_build(); return; }
+    /* Out of a clip that turns him right round (the sombrero), his facing has already taken the turn while the pose blended from, the last one
+     * drawn, has not: the body went round a second time. On that first build the game is made to decode the clip's
+     * last pose again (+0x4D off and the buffer's motion forgotten, 0x088E4F84..90) with its root turned back. */
+    const flick_move *from = now >= clips && was < clips && was != FLICK_ARCOIRIS && fabsf(g_moves[was].turn) > 90.0f
+                             ? &g_moves[was] : NULL;
+    uint8_t kept[40][20], snapshot = 0;
+    unsigned keys = 0;
+    if (from) {
+        const uint32_t obj = psp_read32(psp_read32(an) + 16u);
+        const uint32_t buf = psp_read32(psp_read32(obj + 12u) + 4u + (psp_read8(obj + 9u) == 0 ? 8u : 0u));
+        if (psp_read32(buf + 4u) == from->addr + 0x1Cu && from->last / 4.0f < 40.0f) {
+            keys = (unsigned)(from->last / 4.0f) + 1u;
+            snapshot = psp_read8(an + 0x4Du);
+            psp_write8(an + 0x4Du, 0);
+            psp_write32(buf + 4u, 0);
+            flick_turn_keys(from->addr, keys, -from->turn, kept);
+            /* it also swings the drawn facing over from the one it kept (+0x44) as the blend advances (0x088E5110) */
+            psp_write16(an + 0x44u, psp_read16(psp_cpu.r[4] + 0x26u));
+        }
+    }
+    const uint32_t old = psp_read32(POSE_BLEND_ALWAYS);
+    psp_write32(POSE_BLEND_ALWAYS, 1u);
+    psp_orig_chara_pose_build();
+    psp_write32(POSE_BLEND_ALWAYS, old);
+    if (keys) {
+        psp_write8(an + 0x4Du, snapshot);
+        for (unsigned k = 0; k < keys; k++)
+            for (unsigned i = 0; i < 20u; i++) psp_write8(from->addr + 0x38u + 164u * k + i, kept[k][i]);
+    }
+}
 
 /* The game's own change of motion (anim_blend_to), over the 8 frames its moves use. */
 static void flick_blend_to(uint32_t an, uint32_t motion, uint32_t frame, int mirror) {
@@ -1646,7 +1705,7 @@ static int doubletouch_flick(int *mirror, int *move, uint16_t *run) {
             const int diagonal = stick_vector(pes6_ps2pad_left, &lean, facing) >= STICK_OUT && forward_diagonal(lean) &&
                                  (lean > 0) == side && flick_motion_load(&g_moves[FLICK_DOUBLETOUCH_45]);
             *mirror = side;
-            const int step = (pes6_ps2pad_buttons & PES6_PAD_R2) && flick_motion_load(&g_moves[FLICK_DOUBLETOUCH_STEP]);
+            const int step = (pes6_ps2pad_buttons & PES6_PAD_L2) && flick_motion_load(&g_moves[FLICK_DOUBLETOUCH_STEP]);
             *move = step ? FLICK_DOUBLETOUCH_STEP : diagonal ? FLICK_DOUBLETOUCH_45 : FLICK_DOUBLETOUCH;
             *run = facing;
         }
@@ -1759,6 +1818,12 @@ static void rainbow_step(void) {
             variant = flick_variant(ch, psp_read_f32(ch + 0xE0u) - g_flick.px, psp_read_f32(ch + 0xE8u) - g_flick.pz,
                                     want_dir[pad], sheet->db_id, tec);
             if (variant < 0) continue;
+        }
+        if (variant == FLICK_ARCOIRIS_BACK) {
+            const float kmh = hypotf(psp_read_f32(ch + 0xE0u) - g_flick.px, psp_read_f32(ch + 0xE8u) - g_flick.pz)
+                              / (13465.0f / 52.5f) * (pes6_match_at_60 ? 60.0f : 30.0f) * 3.6f;
+            if (kmh > SOMBRERO_WALK_KMH) continue;
+            fprintf(stderr, "[flick] sombrero from %.1f km/h\n", kmh);
         }
         const pes6_db_player *foot = pes6_db_player_at(sheet->db_id);
         /* PES 2021 takes the arcoiris' side from the stronger foot (0x1407d9f90: command 0x1A is type 5B, or 5C, its
@@ -1891,6 +1956,7 @@ void pes6_gameplay_apply(int controls) {
 
 void pes6_rules_init(const char *io_root) {
     psp_hook_eye_gaze = rule_eye_gaze;
+    psp_hook_chara_pose_build = flick_pose_build;
     psp_hook_of_default_build = keep_mod_data;
     psp_hook_contact_ticket = pes6_referee_contact_ticket;
     psp_hook_contact_resolver = pes6_referee_contact_resolver;
