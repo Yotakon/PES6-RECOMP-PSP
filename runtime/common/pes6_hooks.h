@@ -31,6 +31,9 @@ PES6_HOOK(chara_command_from_pad_r2, "game.ovl", 0x08DBB530u, "pad: the player's
 PES6_HOOK(feint_trap, "game.ovl", 0x08F1ED38u, "dribble move: the player's own ball control check")
 /* state 0x40's handler, the dribbling moves: written for 20-frame loops (rules.c: the rainbow flick is longer) */
 PES6_HOOK(feint_state, "game.ovl", 0x08E5EFA0u, "dribble move: the state's handler")
+/* the man's movement from the stick (speed, heading, run and turn motions), which state 0x40's handler asks to
+ * take him when the stick is out: v0 != 0 = it took him and the move is over (rules.c: not during our moves) */
+PES6_HOOK(chara_locomotion, "game.ovl", 0x08E14660u, "movement from the stick: run and turn")
 /* the touch of a dribbling move (state 0x40): the handler calls it when the ball is within reach; speed and
  * direction from the player, then the trajectory is predicted (rules.c: the rainbow flick's launch) */
 PES6_HOOK(feint_touch, "game.ovl", 0x08E358F8u, "dribble move: the touch of the ball")

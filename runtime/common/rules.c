@@ -816,7 +816,6 @@ uint32_t pes6_ps2pad_buttons;
 #define STICK_REST 0.35f                 /* back at the centre */
 #define DT_FLICK_STEPS 12                /* out and back within this many steps */
 static int g_dt_eligible;                /* pad 0's man has the ball and may do it */
-static int g_dt_pushed;                  /* its right stick is out, awaiting the release */
 static uint16_t g_dt_facing;
 
 static float stick_vector(uint32_t stick, int *delta, uint16_t facing) {
@@ -828,7 +827,6 @@ static float stick_vector(uint32_t stick, int *delta, uint16_t facing) {
 static float right_stick(int *delta, uint16_t facing) { return stick_vector(pes6_ps2pad_right, delta, facing); }
 static int forward_diagonal(int delta) { const int d = delta < 0 ? -delta : delta; return d >= 0x1000 && d <= 0x3000; }
 
-static int flick_has_pad(void);    /* one of our moves is running for pad 0 */
 static void ctrl_read_ps2(void) {
     const uint32_t out = psp_cpu.r[6];
     const int ps2 = ps2pad_effective();
@@ -850,22 +848,6 @@ static void ctrl_read_ps2(void) {
     if (g_dt_eligible && !(b & PES6_PAD_R3) && right_stick(&delta, g_dt_facing) >= STICK_REST && forward_diagonal(delta)) {
         psp_write8(out + 4, 0x80);
         psp_write8(out + 5, 0x80);
-    }
-    /* Our commands are not the game's, and it is not given their direction (d-pad and left stick), which its PSP
-     * feint handler turns into a move of its own (0x08E14660). While a double touch is in the making (right stick
-     * out, up to its release) it keeps the direction it had before, so a standing man does not start turning and a
-     * running one runs on; while one of our moves runs, none. Buttons still arrive. */
-    static uint8_t dpad = 0xF0u, lx = 0x80u, ly = 0x80u;
-    if (flick_has_pad()) {
-        psp_write8(out + 2, psp_read8(out + 2) | 0xF0u);
-        psp_write8(out + 6, 0x80);
-        psp_write8(out + 7, 0x80);
-    } else if (g_dt_pushed) {
-        psp_write8(out + 2, (uint8_t)((psp_read8(out + 2) & 0x0Fu) | dpad));
-        psp_write8(out + 6, lx);
-        psp_write8(out + 7, ly);
-    } else {
-        dpad = psp_read8(out + 2) & 0xF0u; lx = psp_read8(out + 6); ly = psp_read8(out + 7);
     }
 }
 
@@ -1093,9 +1075,6 @@ static void flick_table_set(void) {
     }
 }
 static void flick_restore(void) { g_flick.on = 0; }
-static int flick_has_pad(void) {
-    return g_flick.on && psp_read8(PES6_PLAYERS + (uint32_t)g_flick.who * PES6_PLAYER_SIZE + PES6_PLAYER_PAD) == 0;
-}
 
 /* The game's own change of motion (anim_blend_to), over the 8 frames its moves use. */
 static void flick_blend_to(uint32_t an, uint32_t motion, uint32_t frame, int mirror) {
@@ -1544,6 +1523,13 @@ static void feint_trap_hook(void) {
     if (flick_owns(psp_cpu.r[4])) psp_cpu.r[2] = 0; else psp_orig_feint_trap();
 }
 
+/* The game reads the stick as always. When its movement routine is asked to take a man who is doing one of our
+ * moves (the diagonal croqueta is asked for with the very diagonal it would turn him to), the answer is that he is
+ * already busy: the move goes on, and the stick drives him again as soon as it ends. */
+static void chara_locomotion_hook(void) {
+    if (flick_owns(psp_cpu.r[4])) psp_cpu.r[2] = 0; else psp_orig_chara_locomotion();
+}
+
 static void feint_state_hook(void) {
     const uint32_t ch = psp_cpu.r[4];
     if (!flick_owns(ch)) { psp_orig_feint_state(); return; }
@@ -1636,7 +1622,6 @@ static int doubletouch_flick(int *mirror, int *move, uint16_t *run) {
     static int phase, steps, side;       /* 0 wait for the centre, 1 at the centre, 2 pushed */
     static uint16_t facing;
     g_dt_eligible = 0;
-    g_dt_pushed = 0;
     const int last = pes6_last_touch();
     if (!last) { phase = 0; return 0; }
     const uint32_t ch = PES6_PLAYERS + (uint32_t)last * PES6_PLAYER_SIZE;
@@ -1668,7 +1653,6 @@ static int doubletouch_flick(int *mirror, int *move, uint16_t *run) {
     } else if (phase == 2) {
         if ((uint32_t)++steps > flick_steps(DT_FLICK_STEPS) || !forward_diagonal(delta) || (delta > 0) != side) phase = 0;
     }
-    g_dt_pushed = phase == 2;
     return 0;
 }
 
@@ -1751,7 +1735,9 @@ static void rainbow_step(void) {
         }
         const int mirror = flick_is_doubletouch(move[pad]) ? wanted_side[pad]
                          : variant != FLICK_ARCOIRIS ? psp_read8(an + 0x2Du) != 0 : flick_side(an);
-        if (move[pad] == FLICK_DOUBLETOUCH_45) psp_write16(ch + 0x26u, run_facing);   /* the clip turns him itself */
+        /* the double touches start from the facing the gesture was made against: the left stick, read all along, may
+         * have begun to turn him (the diagonal clip then turns him itself) */
+        if (flick_is_doubletouch(move[pad])) psp_write16(ch + 0x26u, run_facing);
         if (variant == FLICK_ARCOIRIS_BACK) psp_write16(ch + 0x26u, first_facing[pad]);     /* pulling back turned him */
         flick_start(owner, mirror, variant);
     }
@@ -1884,6 +1870,7 @@ void pes6_rules_init(const char *io_root) {
     psp_hook_feint_touch = feint_touch_hook;
     psp_hook_feint_trap = feint_trap_hook;
     psp_hook_feint_state = feint_state_hook;
+    psp_hook_chara_locomotion = chara_locomotion_hook;
     psp_hook_chara_command_from_pad_r2 = command_r2_window;
     psp_hook_ctrl_read = ctrl_read_ps2;
     psp_hook_match_input_stick_dirs = stick_dirs_ps2;
