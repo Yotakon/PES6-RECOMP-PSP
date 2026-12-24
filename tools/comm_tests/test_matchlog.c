@@ -70,6 +70,16 @@ int main(int argc, char **argv) {
     reset(); ev(0x0C, 5, 0, 0, 0); ev(0x0B, 0, 0, 0, 0); ev(0x0C, 5, 0, 0, 0); CHECK(!ml_gk_shot_lost(0));
     reset(); ev(0x0C, 0, 0, 0, 0); ev(0x0F, 0, 0, 0, 0); ev(0x0C, 5, 0, 0, 0); CHECK(!ml_gk_bad_kick(0));     /* sin la marca 0x10 */
     poke8(ML_DATA + mem_r16(ML_RECORDS + (g_n - 2u) * 4u) + 4u, 0x10); CHECK(ml_gk_bad_kick(0));
+    /* delanteros: jugador 9 del equipo 0 */
+    reset(); ev(0x0B, 9, 0, 213, 0); ev(0x0C, 5, 0, 0, 0); ev(0x0A, 5, 0, 0, 0); CHECK(ml_fw_linked(9)); CHECK(!ml_fw_linked(8));
+    reset(); ev(0x0C, 2, 0, 0, 0); ev(0x0B, 9, 0, 0, 0); ev(0x0A, 5, 0, 0, 0); CHECK(ml_fw_assisted_last(9)); CHECK(!ml_fw_assisted_last(8));
+    int deep = 0, miss = 0;                                         /* solo un lado del campo cuenta */
+    for (unsigned col = 30; col < 300; col += 240) {                /* x=+-10867, z=0 */
+        reset(); ev(0x0C, 2, 0, 0, 0); ev(0x0B, 9, 0, 312 * 104 + col, 0); ev(0x0A, 5, 0, 0, 0); deep += ml_fw_assisted_deep(9);
+        reset(); ev(0x0A, 9, 0, 312 * 104 + col, 0); miss += ml_fw_missed(9);
+        reset(); ev(0x0A, 9, 0, 312 * 104 + col, 0); ev(3, 9, 0, 0, 0); CHECK(!ml_fw_missed(9));   /* fue gol */
+    }
+    CHECK(deep == 1); CHECK(miss == 1);
     g_kickoff_first = 1;   /* orden real de la PSP: el saque antes que las alineaciones; el titular no consta al principio, como en 0x2C4960 */
     reset(); ev(0x0B, 3, 0, 10, 0); ev(0x0C, 0x23, 0, 20, 0); CHECK(!ml_midfield_won(3));
     printf("test_matchlog: %s\n", g_failures ? "FALLA" : "bien");

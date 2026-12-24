@@ -480,10 +480,11 @@ static int r72_may_be_tired(int t, int n) {
 }
 /* Rendimiento del defensa que sale (FUN_003534A0, papel 2) y sus bits 0x70 a 0x95 (FUN_003524C0). Los de tipo "toques" (0x77) no se cumplen
  * nunca en un defensa: su umbral es 0. Portero, medios y delanteros aún no están portados: no se les pone nada. */
-static void r72_perf_bits(p2_ctx *c, int t, int out, int yellow, int line) {
+static void r72_perf_bits(p2_ctx *c, int t, int out, int yellow, int role) {
     const unsigned slot = mem_r8(ML_LINEUP + (uint32_t)t * 0x20u + (uint32_t)out);           /* FUN_00C17E10 */
     const uint32_t stats = mem_r32(A_TEAM_STATS_PTR);
     if (slot == 0xFFu || !guest_ptr(stats)) return;
+    const uint32_t mine = stats + (uint32_t)t * 0x2F4u + slot * 0x28u;
     const unsigned p = (unsigned)t << 5 | (unsigned)out;
     const int f1 = ml_has_type4(p);
     int any = f1;
@@ -492,7 +493,7 @@ static void r72_perf_bits(p2_ctx *c, int t, int out, int yellow, int line) {
     p2_ctx_set(c, 0x76, f1);
     p2_ctx_set(c, 0x81, yellow == 1);
     p2_ctx_set(c, 0x82, yellow == 0);
-    if (line == 0) {                                                                          /* portero, máscara 0x3F */
+    if (role == 1) {                                                                          /* portero, máscara 0x3F */
         const int f4 = ml_gk_long_shot(p), f8 = ml_gk_action_shot(p), f10 = ml_gk_shot_lost(p), f20 = ml_gk_bad_kick(p);
         any |= f4 | f8 | f10 | f20;
         p2_ctx_set(c, 0x79, 1);
@@ -500,9 +501,9 @@ static void r72_perf_bits(p2_ctx *c, int t, int out, int yellow, int line) {
         p2_ctx_set(c, 0x7B, f8);
         p2_ctx_set(c, 0x7C, f10);
         p2_ctx_set(c, 0x7D, f20);
-    } else {                                                                                  /* defensa, máscara 0x41C3 */
+    } else if (role == 2) {                                                                   /* defensa, máscara 0x41C3 */
         const int f40 = ml_midfield_won(p), f100 = ml_deep_pass(p);
-        const int f80 = (int16_t)mem_r16(stats + (uint32_t)t * 0x2F4u + slot * 0x28u + R72_S_FOULS) > 5;
+        const int f80 = (int16_t)mem_r16(mine + R72_S_FOULS) > 5;
         any |= f40 | f80 | f100;
         p2_ctx_set(c, 0x7E, 1);
         p2_ctx_set(c, 0x7F, f40);
@@ -510,6 +511,22 @@ static void r72_perf_bits(p2_ctx *c, int t, int out, int yellow, int line) {
         p2_ctx_set(c, 0x84, f100);
         p2_ctx_set(c, 0x86, f40);
         p2_ctx_set(c, 0x88, f100);
+    } else if (role == 4) {                                                                   /* puesto 9, máscara 0x83203 */
+        const int f1000 = !ml_fw_linked(p), f2000 = !ml_fw_assisted_last(p), f80000 = mem_r16(mine + R72_S_32) == 0;
+        any |= f1000 | f2000 | f80000;
+        p2_ctx_set(c, 0x8C, 1);
+        p2_ctx_set(c, 0x8D, f1000);
+        p2_ctx_set(c, 0x8E, f2000);
+        p2_ctx_set(c, 0x90, f80000);
+    } else {                                                                                  /* puestos 10 a 12, máscara 0x78003 */
+        const int deep = ml_fw_assisted_deep(p), f20000 = deep && mem_r16(mine + R72_S_2C) == 0;
+        const int f10000 = ml_fw_missed(p), f8000 = mem_r16(mine + R72_S_32) == 0;
+        any |= f20000 | f10000 | f8000 | deep;
+        p2_ctx_set(c, 0x91, 1);
+        p2_ctx_set(c, 0x92, f20000);
+        p2_ctx_set(c, 0x93, f10000);
+        p2_ctx_set(c, 0x94, f8000);
+        p2_ctx_set(c, 0x95, deep);
     }
     p2_ctx_set(c, 0x70, any);                                                                 /* FUN_003527C0 */
 }
@@ -539,8 +556,9 @@ static void r72_player_bits(p2_ctx *c, unsigned f, uint32_t info, int t, int n) 
     /* Lo de abajo va detrás de los nodos 0x68 y 0x70 del guion. Ganando, el PS2 no pone el 0x70 (FUN_003524C0); el 0x68 pide un motivo 1 a 3. */
     if (r72_may_be_tired(t, n)) return;
     if (!winning) {
-        const int from = r72_line(mem_r8(info + 4));
-        if (from <= 1) r72_perf_bits(c, t, out, yellow, from);
+        const int pos_out = mem_r8(info + 4);                              /* FUN_003534A0: papel según el puesto del que sale */
+        const int role = pos_out == 0 ? 1 : pos_out < 5 ? 2 : pos_out < 9 ? 3 : pos_out == 9 ? 4 : pos_out <= 12 ? 5 : 0;
+        if (role && role != 3) r72_perf_bits(c, t, out, yellow, role);    /* medios: pendiente */
         return;
     }
     p2_ctx_set(c, 0x20, 1);

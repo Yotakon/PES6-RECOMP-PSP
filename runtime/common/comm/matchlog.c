@@ -126,19 +126,27 @@ static uint32_t ml_next_in(uint32_t e, uint32_t table, int n) {
     return 0;
 }
 
+/* FUN_002C6130: el 3 o 5 del mismo jugador que sigue al tiro; 0 si no lo hay. */
+static uint32_t ml_goal(uint32_t shot) {
+    uint32_t e;
+    if (!ml_in(ml_type(shot), ML_T_AFTER, 9)) return 0;
+    for (e = shot + 4u; e < ml_end() && ml_type(e) != 3u && ml_type(e) != 5u; e += 4u)
+        if (ml_in(ml_type(e), ML_T_CUT, 9) || (ml_in(ml_type(e), ML_T_STOP, 2) && ml_player(e) == ml_player(shot))) return 0;
+    return e < ml_end() && ml_player(e) == ml_player(shot) ? e : 0;
+}
+
+static float ml_z(uint32_t e, float side) { return side * ((float)(mem_r16(ml_data(e) + 2u) / 0x138u) * 83.5311f - 8729.0f); }
+
 /* FUN_00C5A7D0: el último 0x0A del rival, seguido de un 3 o 5 suyo; 0x36FEC0 mira desde dónde salió. */
 int ml_gk_long_shot(unsigned p) {
     const unsigned op = ml_team(p) ^ 1u;
     uint32_t shot = 0, e;
     for (e = ml_since(p); e < ml_end(); e += 4u)                                  /* filtro 6 (0x2C1550) */
         if (ml_type(e) == 0x0Au && ml_team(ml_player(e)) == op) shot = e;
-    if (!shot || !ml_in(ml_type(shot), ML_T_AFTER, 9)) return 0;                  /* FUN_002C6130 */
-    for (e = shot + 4u; e < ml_end() && ml_type(e) != 3u && ml_type(e) != 5u; e += 4u)
-        if (ml_in(ml_type(e), ML_T_CUT, 9) || (ml_in(ml_type(e), ML_T_STOP, 2) && ml_player(e) == ml_player(shot))) return 0;
-    if (e >= ml_end() || ml_player(e) != ml_player(shot)) return 0;
+    if (!shot || !ml_goal(shot)) return 0;
     const uint32_t d = ml_data(shot);
     const float side = ml_side(shot, op), x = ml_x(shot, side);
-    const float z = side * ((float)(mem_r16(d + 2u) / 0x138u) * 83.5311f - 8729.0f);
+    const float z = ml_z(shot, side);
     if (x > 13657.0f || x < -13657.0f || z > 8921.0f || z < -8921.0f) return 0;   /* FUN_00340980 */
     const unsigned f = mem_r8(d + 5u) & 0x70u;
     return x > 3840.0f && x < 7680.0f && mem_r8(d + 7u) < 100u && f != 0x60u && f != 0x50u && mem_r8(d + 4u) != 0x10u;
@@ -183,6 +191,64 @@ int ml_gk_bad_kick(unsigned p) {                                                
         if (other >= ml_end() || ml_team(ml_player(other)) != ml_team(p)) continue;
         const uint32_t cut = ml_next_in(e, ML_T_CUT, 9), play_after = ml_next_in(e, ML_T_AFTER, 9);
         if ((!cut || other <= cut) && (!play_after || other <= play_after)) return 1;
+    }
+    return 0;
+}
+
+/* FUN_00C13390: el evento anterior de otro jugador; 0 si no hay. */
+static uint32_t ml_prev_other(uint32_t e) {
+    for (uint32_t k = e - 4u; k > ML_RECORDS && k < e; k -= 4u)
+        if (ml_player(k) != 0xFFu && ml_player(k) != ml_player(e)) return k;
+    return 0;
+}
+static int ml_is_shot(uint32_t e, unsigned team) { return ml_type(e) == 0x0Au && ml_team(ml_player(e)) == team; }
+
+int ml_fw_linked(unsigned p) {                                                    /* FUN_00C5DB10 */
+    const uint32_t since = ml_since(p);
+    uint32_t shot = since;
+    while (shot < ml_end() && !ml_is_shot(shot, ml_team(p))) shot += 4u;          /* el primer tiro del equipo */
+    if (shot >= ml_end()) return 0;
+    const float side = ml_side(shot, ml_team(p));
+    for (uint32_t e = since; e <= shot; e += 4u) {
+        if (ml_type(e) != 0x0Bu || ml_player(e) != p) continue;
+        const uint32_t next = ml_next_play(e);
+        if (!next) return 0;
+        if (ml_team(ml_player(next)) == ml_team(p) && (ml_x(e, side) < 9241.0f || (mem_r8(ml_data(e) + 5u) & 3u))) return 1;
+    }
+    return 0;
+}
+
+int ml_fw_assisted_last(unsigned p) {                                             /* FUN_00C5CEB0 */
+    const uint32_t since = ml_since(p);
+    for (uint32_t e = ml_end() - 4u; e >= since && e < ml_end(); e -= 4u) {
+        if (!ml_is_shot(e, ml_team(p))) continue;
+        const uint32_t k = ml_prev_other(e);                                      /* solo el último tiro */
+        return k > since && ml_type(k) == 0x0Bu && ml_player(k) == p;
+    }
+    return 0;
+}
+
+int ml_fw_assisted_deep(unsigned p) {                                             /* FUN_00C5ABB0 */
+    const uint32_t since = ml_since(p);
+    const float side = ml_side(ml_end(), ml_team(p));
+    for (uint32_t e = ml_end() - 4u; e >= since && e < ml_end(); e -= 4u) {
+        if (!ml_is_shot(e, ml_team(p)) || (mem_r8(ml_data(e) + 5u) & 4u)) continue;
+        const uint32_t k = ml_prev_other(e);
+        if (!k || ml_type(k) != 0x0Bu || ml_player(k) != p) continue;
+        const float x = ml_x(k, side), z = ml_z(k, side);
+        if (x > 9241.0f && z < 5160.0f && z > -5160.0f) return 1;                 /* FUN_003405E0 */
+    }
+    return 0;
+}
+
+int ml_fw_missed(unsigned p) {                                                    /* FUN_00C5A9D0 */
+    const uint32_t since = ml_since(p);
+    const float side = ml_side(ml_end(), ml_team(p));
+    for (uint32_t e = ml_end() - 4u; e >= since && e < ml_end(); e -= 4u) {
+        if (ml_type(e) != 0x0Au || ml_player(e) != p) continue;                   /* filtro 4 (0x2BFF30) */
+        if ((mem_r8(ml_data(e) + 5u) & 4u) || ml_goal(e)) continue;
+        const float x = ml_x(e, side), z = ml_z(e, side);
+        if (x > 6681.0f && z < 5672.0f && z > -5672.0f) return 1;
     }
     return 0;
 }

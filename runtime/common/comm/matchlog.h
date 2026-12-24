@@ -28,4 +28,10 @@ int ml_gk_action_shot(unsigned player);    /* FUN_00C5B530 */
 int ml_gk_shot_lost(unsigned player);      /* FUN_00C5B3C0 */
 int ml_gk_bad_kick(unsigned player);       /* FUN_00C5B1F0 */
 
+/* Delanteros (puesto 9: papel 4; puestos 10 a 12: papel 5). */
+int ml_fw_linked(unsigned player);         /* FUN_00C5DB10 + 0x3702E0 */
+int ml_fw_assisted_last(unsigned player);  /* FUN_00C5CEB0 */
+int ml_fw_assisted_deep(unsigned player);  /* FUN_00C5ABB0 + 0x36FFD0 / 0x36FE30 */
+int ml_fw_missed(unsigned player);         /* FUN_00C5A9D0 + 0x36FF40 */
+
 #endif

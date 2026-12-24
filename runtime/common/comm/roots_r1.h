@@ -65,6 +65,8 @@ void r1_set_mask(unsigned mask);
 /* La tanda en A_R72_INFO: +2 sale, +3 entra, +4 puesto del que sale, +5 puesto del que entra (FUN_08F98B00; PS2 0x00C22860/830/810/7F0). */
 #define A_R72_RECORDS   0x08A2F302u   /* cambios: registros de 8 B, 0x8B por equipo; +4 motivo (FUN_09037F08; PS2 0x591AE6) */
 #define A_R72_PLAYERS   0x08A301C0u   /* fichas de partido: 0x348 por jugador, 0x6900 por equipo (PS2 0x5929E8) */
+#define R72_S_2C    0x2Cu  /* u16 (PS2 FUN_00C109C0/10B20, PSP FUN_09019038/19178) */
+#define R72_S_32    0x32u  /* u16 (PS2 FUN_00C10730..108E0, PSP FUN_09018DF8..18F80) */
 #define R72_S_FOULS     0x38u         /* u16 faltas cometidas (PS2 FUN_00C106C0, PSP FUN_09018D98) */
 #define A_R72_PERIOD    0x08A2F5D9u   /* u8 periodo (PS2 0x591DCD) */
 #define R72_P_NATION    0x4Du         /* &7: índice de la tabla PS2 0x3B7208 (bit 0x1E: valor mayor que 2 = 4 a 7) */
