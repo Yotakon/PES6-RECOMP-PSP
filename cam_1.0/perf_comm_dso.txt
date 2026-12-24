@@ -1,0 +1,72 @@
+Cmdline: /system/bin/simpleperf record -p 4310 -e cpu-clock -f 1000 --duration 60 -o /data/local/tmp/perf.data
+Arch: x86_64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 58201
+Event count: 58201000000
+
+Overhead  Command        Shared Object
+44.00%    Thread-2       /vendor/lib/modules/goldfish_pipe.ko
+22.52%    Thread-2       [kernel.kallsyms]
+21.38%    Thread-2       /data/app/~~kswgimhlOHpHjLILxS9AWA==/com.pes6port-hYqxYc4Im0YtPsAzOYIR3g==/lib/x86_64/libpes6_gl.so
+9.51%     Thread-2       /apex/com.android.runtime/lib64/bionic/libc.so
+0.46%     Thread-2       /vendor/lib64/libOpenglSystemCommon.so
+0.45%     Thread-2       /vendor/lib64/libOpenglCodecCommon.so
+0.31%     Thread-2       /vendor/lib64/libGLESv2_enc.so
+0.15%     AudioTrack     [kernel.kallsyms]
+0.11%     binder:4310_3  [kernel.kallsyms]
+0.10%     AudioTrack     /data/app/~~kswgimhlOHpHjLILxS9AWA==/com.pes6port-hYqxYc4Im0YtPsAzOYIR3g==/lib/x86_64/libpes6_gl.so
+0.09%     Thread-2       /system/lib64/libutils.so
+0.08%     Thread-2       /vendor/lib64/egl/libGLESv2_emulation.so
+0.06%     Thread-2       /apex/com.android.vndk.v34/lib64/libcutils.so
+0.05%     AudioTrack     /system/lib64/libaudioclient.so
+0.05%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libc.so
+0.05%     Thread-2       /system/lib64/libbinder.so
+0.05%     binder:4310_1  [kernel.kallsyms]
+0.04%     binder:4310_5  [kernel.kallsyms]
+0.04%     Thread-2       /system/lib64/libandroid.so
+0.04%     Thread-2       /system/lib64/libgui.so
+0.04%     Thread-2       /vendor/lib64/libandroidemu.so
+0.03%     Thread-2       /apex/com.android.runtime/lib64/bionic/libm.so
+0.03%     binder:4310_3  /apex/com.android.runtime/lib64/bionic/libc.so
+0.03%     binder:4310_3  /system/lib64/libgui.so
+0.03%     binder:4310_4  [kernel.kallsyms]
+0.02%     AudioTrack     /system/lib64/libaaudio_internal.so
+0.02%     Thread-2       /system/lib64/libGLESv3.so
+0.02%     Thread-2       [vdso]
+0.02%     binder:4310_3  /system/lib64/libbinder.so
+0.02%     AudioTrack     /system/lib64/libutils.so
+0.02%     binder:4310_1  /apex/com.android.runtime/lib64/bionic/libc.so
+0.01%     Thread-2       /system/lib64/libEGL.so
+0.01%     Thread-2       /vendor/lib64/egl/libEGL_emulation.so
+0.01%     AudioTrack     [vdso]
+0.01%     binder:4310_4  /apex/com.android.runtime/lib64/bionic/libc.so
+0.01%     binder:4310_5  /system/lib64/libbinder.so
+0.01%     binder:4310_5  /apex/com.android.runtime/lib64/bionic/libc.so
+0.01%     AudioTrack     /apex/com.android.runtime/lib64/bionic/libdl.so
+0.01%     Thread-2       /system/lib64/libui.so
+0.01%     binder:4310_1  /system/lib64/libgui.so
+0.01%     Thread-2       /system/lib64/libandroid_runtime.so
+0.01%     binder:4310_4  /system/lib64/libbinder.so
+0.01%     binder:4310_4  /system/lib64/libgui.so
+0.01%     binder:4310_5  /system/lib64/libgui.so
+0.01%     Thread-2       /system/lib64/libc++.so
+0.01%     binder:4310_3  /system/lib64/libutils.so
+0.01%     binder:4310_5  /system/lib64/libutils.so
+0.00%     Thread-3       /apex/com.android.art/lib64/libart.so
+0.00%     binder:4310_1  /system/lib64/libutils.so
+0.00%     binder:4310_5  /system/lib64/libui.so
+0.00%     Thread-2       /apex/com.android.art/lib64/libartbase.so
+0.00%     Thread-2       /apex/com.android.runtime/bin/linker64
+0.00%     Thread-2       /apex/com.android.vndk.v34/lib64/libc++.so
+0.00%     Thread-2       /system/lib64/libcutils.so
+0.00%     Thread-2       /system/lib64/libpowermanager.so
+0.00%     Thread-2       /vendor/lib64/lib_renderControl_enc.so
+0.00%     Thread-3       /data/app/~~kswgimhlOHpHjLILxS9AWA==/com.pes6port-hYqxYc4Im0YtPsAzOYIR3g==/lib/x86_64/libpes6_gl.so
+0.00%     Thread-3       /system/framework/x86_64/boot-framework.oat
+0.00%     Thread-3       [kernel.kallsyms]
+0.00%     binder:4310_1  /system/lib64/libandroid_runtime.so
+0.00%     binder:4310_1  /system/lib64/libbinder.so
+0.00%     binder:4310_3  /system/lib64/libui.so
+0.00%     binder:4310_4  /system/lib64/libandroid_runtime.so
+0.00%     binder:4310_4  /system/lib64/libsync.so
+0.00%     binder:4310_5  /system/lib64/libc++.so

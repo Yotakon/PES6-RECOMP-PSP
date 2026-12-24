@@ -1,0 +1,14 @@
+Cmdline: /system/bin/simpleperf record -p 4310 -e cpu-clock -f 1000 --duration 60 -o /data/local/tmp/perf.data
+Arch: x86_64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 58201
+Event count: 58201000000
+
+Overhead  Command
+99.17%    Thread-2
+0.41%     AudioTrack
+0.19%     binder:4310_3
+0.08%     binder:4310_5
+0.08%     binder:4310_1
+0.06%     binder:4310_4
+0.01%     Thread-3
