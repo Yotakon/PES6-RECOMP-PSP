@@ -61,7 +61,7 @@ del juego, que sigue sonando.
 
 Hecho: fuera los filtros y ajustes del plugin (nombres, saque de banda, falta, presentación, remate de cabeza, saque antes que tiro fallado, despeje); el grito espera a la fase 0x0C; calla el grito propio de la PSP; retardos a 60 ticks. Apagado por no estar comprobado: forma del córner (bits 3 a 7 y 11), bit 9 del saque de banda, bits 38 a 42 del portero, bits 31, 34, 49 y 186 de la raíz 35.
 
-Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3 y 13 y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
+Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar la raíz 3 (la 2 ya está; la 13 no suena en PS2) y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
 
 Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un mismo canal (FUN_00252880: el segundo arranca cuando acaba el primero); no son dos comentaristas. Las raíces sin portar son casi todas de Rivero. Los clips de Iñaki pendientes están sobre todo en la raíz 35 (169 de 206; apagados el 49 y el 186, y sin portar 34 y 35 según FUN_00335CB0 / FUN_003362F0), 77, 76 y 68.
 
@@ -167,3 +167,9 @@ la borra `FUN_00356D30` o empieza otro partido.
 
 Diferencias: el port borra la marca al reanudarse el juego (el PS2 al parar, después de leerla) y mira la ventaja en cada
 fotograma (el PS2, cada 2 a 5). Solo probada en escritorio.
+
+## Presentación (raíces 2 y 3) y raíz 13
+
+- Raíz 2 (saludo): portada. La lanza `enter.ovl` `FUN_008F7830` al arrancar la escena de entrada (bit 0xB de día, 0xC de noche). En la PSP la escena es la fase {0, 8} y la noche `0x089F5F76` (comprobado en escritorio: `raíz 2 (día) -> 2 líneas`; de noche y en el teléfono sin probar).
+- Raíz 3 (frase del partido): sin portar. La lanza `FUN_008F6080` detrás de la 2. Su bit 0x51 es `modo == 6` de la ficha del partido del PS2 y no está comprobado qué modo tiene un amistoso; según eso cambia la frase. La raíz 5 sigue como estaba (solo segunda parte).
+- Raíz 13 (evento 20): muda. `FUN_0032DE80` solo la crea si `0x5F2F58 != 0` y en el ejecutable y los overlays revisados solo se encontraron escrituras de cero (análisis estático).

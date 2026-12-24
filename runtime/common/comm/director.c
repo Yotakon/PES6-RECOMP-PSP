@@ -129,6 +129,25 @@ static int r5_fire(int root, const p2_ctx *c, void *user) {
     return 1;
 }
 
+#define PHASE1_ENTRANCE 8               /* fase {0, 8}: la escena de entrada al partido (vuelo sobre el estadio y alineaciones) */
+#define A_NIGHT         0x089F5F76u     /* u8: 1 = partido de noche (weather.h) */
+
+/* Raíz 2: el saludo. El guion solo mira los bits 0xB (de día) y 0xC (de noche), que en el PS2 salen del byte +0x0F de la ficha del partido. */
+static void say_welcome(void) {
+    if (!g_script || !p2_has_root(2) || !voice_active()) return;
+    const int night = mem_r8(A_NIGHT) != 0;
+    p2_ctx c;
+    p2_ctx_clear(&c, g_level, voice_speaking() != 0 || g_nseq > 0);
+    p2_ctx_set(&c, night ? 0x0C : 0x0B, 1);
+    p2_line out[6];
+    const int n = p2_play(2, &c, out, 6);
+    if (g_log) plog("[comm] v%u raíz 2 (%s) -> %d líneas", g_vblank, night ? "noche" : "día", n);
+    if (n <= 0) return;
+    g_events++;
+    for (int i = 0; i < n; i++) seq_add_d(out[i].clip, 6, out[i].delay_ms);
+    seq_pump();
+}
+
 /* La voz como la ve el PS2 (0.29, docs/voz-ps2.md). El canal 0 del PS2 tiene dos tomas y una cola; FUN_0026E1A0(0, 9) cuenta lo que suena más lo que
  * espera y FUN_0026E1A0(0, 6) dice si hay algo. Aquí lo que suena es el clip de voice_psp.c y lo que espera, g_seq.
  * FUN_00333030(n): "la voz está casi libre": a lo sumo un clip entre lo que suena y lo que espera, ninguno en su espera previa y al que suena le quedan
@@ -1076,7 +1095,7 @@ void director_frame(void) {
             voice_fade();
             if (g_log) plog("[comm] v%u se salta la presentación: se corta la voz", g_vblank);
         }
-        W.intro_said = 1;
+        if (g_phase(1) == PHASE1_ENTRANCE) W.intro_said = 1;
     }
     g_edges = 0;
     /* Raíz 74 (FUN_0033F6E0, evento 52), tercer paso del programa del descanso: bit 2 = FUN_0030F2B0 devuelve 2, es decir, la bandera de fin de
@@ -1158,7 +1177,8 @@ void director_frame(void) {
     seq_pump();
     { const r4_host_t h4 = r4_host(); r4_frame(&h4); }
     if (voice_speaking()) g_last_line = g_vblank;
-    /* La presentación (raíces 2 y 5) queda apagada: no se ha identificado quién la lanza en el PS2 ni cuándo. */
+    /* Raíz 2 (evento 87): la lanza la tarea de la entrada al partido (enter.ovl FUN_008F7830) al arrancar la escena. */
+    if (p0 == 0 && p1 == PHASE1_ENTRANCE && !W.intro_said) { say_welcome(); W.intro_said = 1; }
     if (p0 == 4) {
         track_score();
         /* goles: el grito, una línea después, y el marcador cuando se reanuda el juego */
