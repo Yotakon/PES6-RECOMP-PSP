@@ -1652,7 +1652,9 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
         }
         x = sx; y = sy; z = sz;
         if (sh->lit) { nx = tx; ny = ty; nz = tz; }
-        if (getenv("PES6_GBOX")) {              /* caja de los vertices skineados del propio juego */
+        static int gbox = -1;                  /* por vertice: getenv se lee una sola vez */
+        if (gbox < 0) gbox = getenv("PES6_GBOX") != NULL;
+        if (gbox) {              /* caja de los vertices skineados del propio juego */
             static float blo[3] = { 1e9f, 1e9f, 1e9f }, bhi[3] = { -1e9f, -1e9f, -1e9f };
             static uint32_t lastb;
             const uint32_t nowb = (uint32_t)psp_display_vblanks();
@@ -3099,7 +3101,9 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 #endif
         /* A mesh from the mods in place of the game's model (a PS2 body, a head): the first primitive
          * whose texture the hook recognizes is replaced by it and the instance's rest is hidden. */
-        if (f.wt && getenv("PES6_BONE_LOG")) {
+        static int bone_log = -1;              /* por primitiva: getenv se lee una sola vez */
+        if (bone_log < 0) bone_log = getenv("PES6_BONE_LOG") != NULL;
+        if (f.wt && bone_log) {
             static uint32_t seen[64];
             static int nseen;
             const uint32_t key = (g_node << 8) | (uint32_t)f.nweights;
