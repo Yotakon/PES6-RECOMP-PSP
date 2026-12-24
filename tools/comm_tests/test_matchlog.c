@@ -11,10 +11,10 @@ static void ev(unsigned type, unsigned player, unsigned b1, unsigned pos, unsign
     poke8(d, (uint8_t)type); poke8(d + 1u, (uint8_t)b1); poke16(d + 2u, (uint16_t)pos); poke8(d + 5u, (uint8_t)b5);
     g_off += 16u; poke16(ML_COUNT, (uint16_t)++g_n);
 }
-static void lineup(unsigned team) {                 /* evento 0x1E: 11 huecos, todos de papel 1 */
+static void lineup(unsigned team) {                 /* evento 0x1E: 11 huecos, portero y papel 1 */
     const uint32_t d = ML_DATA + g_off;
     ev(0x1E, 0, team, 0, 0);
-    for (unsigned i = 0; i < 11; i++) poke8(d + 4u + i, (uint8_t)(0x20u | i));
+    for (unsigned i = 0; i < 11; i++) poke8(d + 4u + i, (uint8_t)(i ? 0x20u | i : 0u));   /* el 0 es portero */
 }
 
 
@@ -23,7 +23,10 @@ static void reset(void) {
     static const uint8_t play[18] = { 0x02, 0x0A, 0x0B, 0x0D, 0x0E, 0x14, 0x15, 0x1A, 0x0F, 0x0C, 0x10, 0x11, 0x12, 0x13, 0x16, 0x17, 0x18, 0x19 };
     g_n = g_off = 0; poke16(ML_COUNT, 0);
     for (unsigned i = 0; i < 18; i++) poke8(ML_T_PLAY + i, play[i]);
-    poke8(ML_T_STOP, 7); poke8(ML_T_STOP + 1u, 6);
+    static const uint8_t after[9] = { 0x02, 0x0A, 0x0B, 0x0D, 0x0E, 0x14, 0x15, 0x1A, 0x0F };
+    static const uint8_t cut[9] = { 3, 4, 5, 6, 7, 8, 9, 0x1C, 0x22 };
+    for (unsigned i = 0; i < 9; i++) { poke8(ML_T_AFTER + i, after[i]); poke8(ML_T_CUT + i, cut[i]); }
+    poke8(ML_T_STOP, 0x0A); poke8(ML_T_STOP + 1u, 0x0B);
     for (unsigned i = 0; i < 0x40; i++) poke8(ML_LINEUP + i, (uint8_t)((i & 31u) < 11 ? i & 31u : 0xFFu));
     if (g_kickoff_first) ev(1, 0, 0, 0, 0);
     lineup(0); lineup(1);
@@ -55,6 +58,18 @@ int main(int argc, char **argv) {
     CHECK(!ml_deep_pass(3));
     reset(); ev(0x0B, 3, 0, 0, 0); ev(0x0C, 3, 0, 0, 0); ev(0x0B, 0x23, 0, 0, 0); ev(0x0B, 3, 0, 0, 0); ev(4, 3, 0, 0, 0);
     CHECK(ml_touches(3) == 2); CHECK(ml_has_type4(3)); CHECK(!ml_has_type4(4));
+    /* portero 0 del equipo 0; rival 0x29 */
+    reset(); ev(0x0A, 0x29, 0, 213, 0); ev(3, 0x29, 0, 0, 0);       /* x=+-4979 */
+    const int far_a = ml_gk_long_shot(0);
+    reset(); ev(0x0A, 0x29, 0, 98, 0); ev(3, 0x29, 0, 0, 0); const int far_b = ml_gk_long_shot(0);
+    CHECK(far_a + far_b == 1);                                     /* solo un lado del campo está a 3840..7680 */
+    reset(); ev(0x0A, 0x29, 0, far_a ? 213 : 98, 0); ev(3, 0x28, 0, 0, 0); CHECK(!ml_gk_long_shot(0));
+    reset(); ev(0x0C, 5, 0, 0, 0); ev(0x14, 0, 0, 0, 0); ev(0x0A, 0x29, 0, 0, 0); CHECK(ml_gk_action_shot(0));
+    reset(); ev(0x14, 0, 0, 0, 0); ev(0x0C, 5, 0, 0, 0); CHECK(!ml_gk_action_shot(0));
+    reset(); ev(0x0C, 5, 0, 0, 0); ev(0x0B, 0, 0, 0, 0); ev(0x0C, 0x29, 0, 0, 0); CHECK(ml_gk_shot_lost(0));
+    reset(); ev(0x0C, 5, 0, 0, 0); ev(0x0B, 0, 0, 0, 0); ev(0x0C, 5, 0, 0, 0); CHECK(!ml_gk_shot_lost(0));
+    reset(); ev(0x0C, 0, 0, 0, 0); ev(0x0F, 0, 0, 0, 0); ev(0x0C, 5, 0, 0, 0); CHECK(!ml_gk_bad_kick(0));     /* sin la marca 0x10 */
+    poke8(ML_DATA + mem_r16(ML_RECORDS + (g_n - 2u) * 4u) + 4u, 0x10); CHECK(ml_gk_bad_kick(0));
     g_kickoff_first = 1;   /* orden real de la PSP: el saque antes que las alineaciones; el titular no consta al principio, como en 0x2C4960 */
     reset(); ev(0x0B, 3, 0, 10, 0); ev(0x0C, 0x23, 0, 20, 0); CHECK(!ml_midfield_won(3));
     printf("test_matchlog: %s\n", g_failures ? "FALLA" : "bien");
