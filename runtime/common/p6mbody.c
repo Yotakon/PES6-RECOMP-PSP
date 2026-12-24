@@ -1383,8 +1383,9 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; psp_nobits++; return 0; }
-    /* guante fijo (cat. 1 y puno 53) solo si el juego dibuja el suyo; si no, va el deformable */
-    if (r.node == 0x7b) bits = r.cat == 1 ? bits | GLOVE_CATS : bits & ~GLOVE_CATS;
+    /* guante fijo de portero solo si el juego dibuja el suyo (si no, va el deformable); la 53 del guante
+     * de frio la decide pes6_ps2vis */
+    if (r.node == 0x7b && r.cat == 1) bits |= GLOVE_CATS;
     if (r.node == NODE_BOOTS) bits |= stud_cats();
     const int loose = (bits >> 0x14) & 1;
     if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
