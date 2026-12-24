@@ -1131,7 +1131,10 @@ static void flick_watch(void) {
         return;
     }
     if (psp_read_f32(an + 0x38u) >= g_move->exit) {                /* out as the game's moves do */
-        if (g_move != &g_moves[FLICK_ARCOIRIS]) psp_write16(ch + 0x26u, g_flick.heading);
+        if (g_move != &g_moves[FLICK_ARCOIRIS]) {    /* +0x28: the way he is turning to; an old one bent his run */
+            psp_write16(ch + 0x26u, g_flick.heading);
+            psp_write16(ch + 0x28u, g_flick.heading);
+        }
         psp_write8(ch + PES6_PLAYER_STATE, 0x13u);
         psp_write16(ch + 0x18u, 0);
         flick_regate_start(ch);

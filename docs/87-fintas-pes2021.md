@@ -447,9 +447,12 @@ Pendiente: toque de taco intermedio (PES 2021: 5,28 m/s arriba, 1,44 m/s al fren
    a mandar. No tocar `ctrl_read` ni la palabra de órdenes (`0x08A2F67C`) para esto. El doble toque arranca desde la
    orientación que tenía el jugador al hacer el gesto (`run_facing`).
 
-Probadas en partido: croqueta (con y sin R1), croqueta en diagonal y salto seco (arrancan; un rival les entra a
-mitad, así que su salida queda sin medir), arcoíris parado y en carrera (con y sin R1) y sombrero atrás moviendo el
-stick y el arcoíris especial (forzado con técnica 84). Sin probar: las variantes hacia el otro lado.
+8. **Al salir se fijan la orientación (`+0x26`) y el rumbo pedido (`+0x28`).** Un `+0x28` anterior (R2 parado gira
+   al jugador) desviaba la carrera: el salto seco corría hacia un lado y el balón iba hacia otro.
+
+Probadas en partido hasta el control del balón, con los rivales apartados solo en la prueba (en el juego pueden y
+deben cortarlas): croqueta, croqueta en diagonal y salto seco (hacia ambos lados), arcoíris parado, en carrera y
+especial (forzado), sombrero atrás.
 
 ## Animaciones
 
