@@ -130,6 +130,9 @@ jobs:
           tar -xzf /tmp/pcdata/bodies.tar.gz -C fork/data/bodies
           python3 fork/tools/kits_pc_pack.py inspect fork/data/kits.p6pak | head -4
           test "$(ls fork/data/bodies/body*.p6m | wc -l)" = 149
+          python3 -m pip install --quiet --break-system-packages numpy
+          python3 fork/tools/p6m/fix_huesos.py fork/data/bodies
+          python3 fork/tools/p6m/add_inner.py fork/data/bodies
           ls -l fork/data/kits.p6pak
 
       - name: Logos P6PAK (prueba)

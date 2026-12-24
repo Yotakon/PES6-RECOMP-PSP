@@ -110,6 +110,10 @@ PES6_HOOK(player_parts, "EBOOT.elf", 0x08935CF0u, "player appearance: which body
  * zeroes the two hand flags; the selector picks the fixed hand mesh 41-50 every frame (a0 = entity) */
 PES6_HOOK(player_state_near, "EBOOT.elf", 0x08840618u, "player: near-level state (hand flags)")
 PES6_HOOK(hand_select, "EBOOT.elf", 0x088485D4u, "player: picks the fixed hand mesh 41-50")
+/* the deformable hands (PS2 draws them, the PSP switches them off, docs/48): the near-state function
+ * zeroes the two hand flags; the selector picks the fixed hand mesh 41-50 every frame (a0 = entity) */
+PES6_HOOK(player_state_near, "EBOOT.elf", 0x08840618u, "player: near-level state (hand flags)")
+PES6_HOOK(hand_select, "EBOOT.elf", 0x088485D4u, "player: picks the fixed hand mesh 41-50")
 
 /* the eyes' look (0x088E4B3C): writes obj+0x28 from anim+0x20/+0x24 for the 23 charas whose level of
  * detail (obj+0x1BA) is 0. The PSP's closest level is 1; rules.c lets it through as PS2 does */
