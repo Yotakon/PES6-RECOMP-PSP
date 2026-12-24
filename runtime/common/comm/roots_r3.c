@@ -14,6 +14,9 @@
 static r3_env g_env;
 static struct { uint32_t serial; unsigned type; int player; } g_rec;
 static int g_adv_said;
+static unsigned g_adv_at;                      /* rec+0x10 del PS2: tick (balón en juego) en que se vio la ventaja; 0 = no hubo */
+static int g_was_live;
+static int g_card44;                           /* DAT_003E9F90: la 43 sonó con tarjeta; la siguiente tarjeta sale por la raíz 44 */
 static unsigned g_live_ticks;                 /* la raíz 44 ya sonó en esta escena */
 
 void r3_init(const r3_env *env) { if (env) g_env = *env; else memset(&g_env, 0, sizeof g_env); r3_reset(); }
@@ -133,7 +136,7 @@ static int foul_type(int culprit, float bx, float bz) {
 
 int r3_foul_type(void) { return F.active ? F.type : T_NONE; }
 
-void r3_reset(void) { memset(&F, 0, sizeof F); g_adv_said = 0; g_live_ticks = 0; memset(&g_rec, 0, sizeof g_rec); }
+void r3_reset(void) { memset(&F, 0, sizeof F); g_adv_said = 0; g_adv_at = 0; g_was_live = 0; g_card44 = 0; g_live_ticks = 0; memset(&g_rec, 0, sizeof g_rec); }
 
 static void say(int root, const int *bits, int n) {
     if (g_env.say) g_env.say(root, bits, n);
@@ -368,6 +371,7 @@ static void emit_44(void) {
     bitset_t s; s.n = 0;
     const int L = r3_card_level(), Y = mem_r8(sheet_of(mem_r8(R3_A_FOUL_CULPRIT)) + R3_SHEET_YELLOWS);
     put(&s, 0, L > 2);
+    put(&s, 1, g_card44);
     put(&s, 2, L == 4);
     put(&s, 3, L == 3 && Y == 2);
     put(&s, 4, L == 3 && Y == 1);
@@ -384,6 +388,7 @@ static void advantage_card_frame(void) {
     if (!scene_foul_phase3()) { g_adv_said = 0; return; }
     if (!g_adv_said && mem_r8(R3_A_ADVANTAGE) && !cut_blocked() && scene_foul_card()) {
         g_adv_said = 1;
+        g_card44 = 0;                                        /* FUN_00356D30 la borra antes de la 44 */
         if (!match_abandoned()) emit_44();          /* FUN_00356920 */
     }
 }
@@ -421,8 +426,38 @@ static void emit_50(void) {
 void r3_tick(int paused) { if (!paused && cut_blocked()) g_live_ticks++; }
 unsigned r3_live_ticks(void) { return g_live_ticks; }
 
+/* FUN_00355090 (rama del español): con una ventaja en juego (FUN_00B96680 != 0) guarda el momento en rec+0x10 y no lo
+ * vuelve a guardar en 20 s (FUN_00355010). El registro se borra al reanudarse el juego (FUN_0031BC70). */
+static void advantage_stamp_frame(void) {
+    const int live = cut_blocked();                          /* FUN_0030DBA0 */
+    if (live && !g_was_live) g_adv_at = 0;
+    g_was_live = live;
+    if (!live || !mem_r8(R3_A_ADV_PLAY)) return;
+    if (!g_adv_at || g_live_ticks >= g_adv_at + 20u * 60u) g_adv_at = g_live_ticks;
+}
+
+/* FUN_00349350: la falta pitada entre 1 y 4 s después de la ventaja sale por la raíz 43 en vez de la 40. Devuelve las
+ * banderas DAT_003E9F94 (1; 3 si pasaron más de 3 s) o 0. */
+int r3_foul43_due(void) {
+    if (!g_adv_at) return 0;
+    const unsigned dt = g_live_ticks - g_adv_at;             /* DAT_00591BE4 = 60 */
+    if (dt <= 60u || dt >= 4u * 60u) return 0;
+    return dt > 3u * 60u ? 3 : 1;
+}
+
+/* FUN_00356D60 → FUN_00354E30: evento 120, raíz 43. El corte de voz (FUN_00333320(1)) lo hace quien llama. */
+void r3_emit_43(int flags) {
+    bitset_t s; s.n = 0;
+    const int L = mem_r8(R3_A_CARD_LEVEL);
+    put(&s, 0, 1); put(&s, 1, 1); put(&s, 6, 1); put(&s, 10, 1);
+    put(&s, 11, !(flags & 2)); put(&s, 12, (flags & 2) != 0);
+    if (L == 3 || L == 4) g_card44 = 1;                      /* FUN_00345490 > 2 */
+    say(43, s.b, s.n);
+}
+
 void r3_frame(void) {
     record_frame();
+    advantage_stamp_frame();
     advantage_card_frame();
     if (!F.active) {
         if (r3_foul_in_progress()) {
@@ -450,7 +485,7 @@ void r3_frame(void) {
         if (!F.done41) {
             if (scene_foul_phase3()) { F.done41 = 1; emit_41(); }
         } else if (!F.done42) {
-            if (scene_foul_card()) { F.done42 = 1; if (!match_abandoned()) emit_42(); }   /* FUN_0030F050 */
+            if (scene_foul_card()) { F.done42 = 1; if (!match_abandoned()) { if (g_card44) emit_44(); else emit_42(); } }   /* FUN_0030F050; FUN_00344EA0 elige por DAT_003E9F90 */
         }
     }
     /* FUN_00356E00 / FUN_003521F0: con un jugador lesionado se arma la raíz 45 (20 s como mucho) y sale en la escena de la lesión */

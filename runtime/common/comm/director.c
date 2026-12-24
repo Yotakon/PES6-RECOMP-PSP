@@ -1260,7 +1260,9 @@ void director_frame(void) {
                 const int cu = mem_r8(R3_A_FOUL_CULPRIT);
                 const int ct = cu >= 1 && cu <= 22 ? g_chara_team(cu) : -1;
                 W.foul_n = ct >= 0 && ct < 2 ? ++W.fouls_by[ct] : 0;
-                event(EV_FOUL);
+                const int back = r3_foul43_due();            /* FUN_00349350: pitada entre 1 y 4 s tras la ventaja */
+                if (back) { ps2_cut_voice(0, 1); r3_emit_43(back); }
+                else event(EV_FOUL);
             }
             else if (cause == 5) { W.offside_pending = 1; W.offside_at = g_vblank; deferred = 1; }
             else if (cause == 3 && r == 1) {

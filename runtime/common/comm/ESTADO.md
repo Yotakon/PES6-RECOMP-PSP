@@ -61,13 +61,13 @@ del juego, que sigue sonando.
 
 Hecho: fuera los filtros y ajustes del plugin (nombres, saque de banda, falta, presentación, remate de cabeza, saque antes que tiro fallado, despeje); el grito espera a la fase 0x0C; calla el grito propio de la PSP; retardos a 60 ticks. Apagado por no estar comprobado: forma del córner (bits 3 a 7 y 11), bit 9 del saque de banda, bits 38 a 42 del portero, bits 31, 34, 49 y 186 de la raíz 35.
 
-Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3, 13, 23, 43, 46, 71, 72 y 74 y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
+Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3 y 13 y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
 
 Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un mismo canal (FUN_00252880: el segundo arranca cuando acaba el primero); no son dos comentaristas. Las raíces sin portar son casi todas de Rivero. Los clips de Iñaki pendientes están sobre todo en la raíz 35 (169 de 206; apagados el 49 y el 186, y sin portar 34 y 35 según FUN_00335CB0 / FUN_003362F0), 77, 76 y 68.
 
 ### Raíz 44 (tarjeta tras ventaja)
 - Portada en `roots_r3.c` (`FUN_00356E00 → 356D30 → 356920 → 356A90`); ventaja pendiente en PSP `0x090BAC01`. Con prueba de escritorio; sin probar en partido.
-- La raíz 43 no sale por esta rama en español (`FUN_00341910(1,5,10) == 0`); queda la rama de la tarea de falta (`FUN_00349350`), que depende de `rec+0x10` (quién lo escribe: sin resolver).
+- La raíz 43 no sale por esta rama en español (`FUN_00341910(1,5,10) == 0`); sale por la tarea de falta (ver "Raíz 43").
 
 ### Raíz 50 (tiro libre sacado)
 - Portada en `roots_r3.c` (`FUN_00348E70 → FUN_00345810`); anillo copiado por `FUN_0031B900` = PSP `0x090B3CC8` desde `+4`. Prueba de escritorio; sin probar en partido (falta confirmar que en el primer paso tras el saque el anillo ya tiene el golpe).
@@ -155,3 +155,15 @@ Siguen hablando sin estar verificadas (Fase 2):
 - Sin portar: en la competición 0x0E con el equipo 0x35 el PS2 mira además el banquillo (ahí la frase sale siempre si hay un jugador señalado).
 - El indicador de partida en red del PS2 (`DAT_003E9DC0`, `netlib.ovl`) se toma como 0.
 - Solo prueba de escritorio; sin probar en partido.
+
+## Raíz 43 (falta pitada tras dar la ventaja)
+
+Portada (`roots_r3.c`). `rec` es `0x5F2A84`; `rec+0x10` lo escribe `FUN_00355090` (rama del español) con `FUN_00B96680 != 0`
+(`00CBCD90`, PSP `090BABE0`: ventaja en juego), y no lo repite en 20 s (`FUN_00355010`); `FUN_0031BC70` lo borra al parar.
+Si `FUN_00349350` pita la falta con `60 < ticks < 240` de balón en juego desde esa marca, lanza `FUN_00356D60` en vez de la
+raíz 40: corte de voz (`FUN_00333320(1)`) y evento 120 con los bits 0, 1, 6, 10 y 11 (hasta 3 s) o 12 (más de 3 s).
+Con tarjeta (`00CBCDE1 > 2`) deja `DAT_003E9F90 = 1`: la siguiente tarjeta sale por la raíz 44 en vez de la 42, hasta que
+la borra `FUN_00356D30` o empieza otro partido.
+
+Diferencias: el port borra la marca al reanudarse el juego (el PS2 al parar, después de leerla) y mira la ventaja en cada
+fotograma (el PS2, cada 2 a 5). Solo probada en escritorio.
