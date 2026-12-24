@@ -73,6 +73,8 @@ typedef struct {
 
 void r2_set_trace(int on);                                 /* A2: registra cada toque nuevo del anillo */
 void r2_reset(void);                                       /* partido nuevo */
+void r2_shot_record_frame(void);                            /* una vez por frame: sigue el registro del último tiro */
+int  r2_shot_record_bit168(void);
 int  r2_frame(const r2_env *e, r2_req *out, int max);       /* una vez por vblank; devuelve cuántas peticiones dejó */
 void r2_spoke(int root);                                   /* el guion habló: el PS2 reinicia los vigilantes cercanos */
 

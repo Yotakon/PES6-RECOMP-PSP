@@ -82,6 +82,7 @@ add_executable(pes6
     ../common/comm/roots_r3.c
     ../common/comm/roots_r4.c
     ../common/comm/roots_r5.c
+    ../common/comm/matchlog.c
     ../common/dbgmem.c
     ../common/ps2vis.c
     ../common/mesh.c

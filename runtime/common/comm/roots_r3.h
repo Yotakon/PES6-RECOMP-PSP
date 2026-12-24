@@ -3,7 +3,7 @@
  * evidencia de cada dirección) y pide al director que juegue la raíz con esos bits.
  *
  * Raíces tratadas: 50 (tiro libre sacado), 44 (tarjeta pendiente de una ventaja), 41 (falta con lesión o penalti, antes de la tarjeta), 42 (tarjeta y lesión), 45 (el lesionado), 47 (frustración o falta
- * táctica, por clase de falta), 48 (tiro libre, el lanzamiento). Las demás de R3 (23, 37, 43, 46) y las inalcanzables en español (38, 39, 51) están en el
+ * táctica, por clase de falta), 48 (tiro libre, el lanzamiento), 43 (falta pitada tras dar la ventaja). Las demás de R3 (23, 37, 46) y las inalcanzables en español (38, 39, 51) están en el
  * documento con lo que falta para portarlas. */
 #ifndef PES6_ROOTS_R3_H
 #define PES6_ROOTS_R3_H
@@ -31,6 +31,7 @@
 #define R3_A_G_E0C        0x08A2F60Cu  /* PS2 0x591E0C */
 #define R3_A_G_E10        0x08A2F610u  /* PS2 0x591E10 */
 #define R3_A_G_F24        0x08A2F724u  /* PS2 0x591F24 */
+#define R3_A_ADV_PLAY     0x090BABE0u  /* u8 != 0 con una ventaja en juego; PS2 0xCBCD90 */
 #define R3_A_ADVANTAGE    0x090BAC01u  /* u8 1 tarjeta pendiente tras ventaja; PS2 0xCBCDB1 */
 #define R3_A_CARD_LEVEL   0x090BAC31u  /* u8 1 falta, 2 aviso, 3 amarilla, 4 roja; PS2 0xCBCDE1 */
 #define R3_A_FOUL_CULPRIT 0x090BAC32u  /* u8 registro del que comete la falta; PS2 0xCBCDE2 */
@@ -88,6 +89,8 @@ int r3_victim_hurt(void);                          /* la víctima de la falta en
 int r3_victim_hurt(void);              /* la víctima de la falta en curso está lesionada (filtra la respuesta de Iñaki de la raíz 47) */               /* 0 sano, 1 leve, 2 grave (FUN_00277360 del PS2) */
 void r3_tick(int paused);
 unsigned r3_live_ticks(void);
+int r3_foul43_due(void);                       /* raíz 43 en vez de la 40: banderas (1 o 3) o 0 */
+void r3_emit_43(int flags);
 int r3_foul_type(void);                        /* rec+0x28 de la falta en curso: 2 a 5 */
 int r3_card_level(void);                       /* 1 a 4 (FUN_00349210) */
 int r3_foul_in_progress(void);                 /* falta o penalti con el silbato (FUN_00BD9DF0 del PS2) */

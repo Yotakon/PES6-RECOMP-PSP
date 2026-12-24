@@ -62,3 +62,4 @@ build-*/
 
 # The player's own PS2 game files (banks, texts): never in the repo
 PS2DAT/
+tools/comm_tests/test_matchlog

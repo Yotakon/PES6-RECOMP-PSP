@@ -57,6 +57,12 @@ int r1_reception_switch(void);                 /* bit 17 de la raíz 9 para la �
 void r1_reset(void);                           /* partido nuevo */
 void r1_set_mask(unsigned mask);
 /* Raíz 72, el cambio de jugadores (FUN_00354820 -> FUN_00353BD0). Direcciones de la PSP (game.ovl salvo las dos últimas): */
+/* raíz 71 (FUN_00354C00, FUN_003549C0, FUN_00310680, FUN_00C32210 = PSP FUN_090383F0, FUN_00C32710 = PSP FUN_090388D0) */
+#define A_R71_QUEUE     0x08A2F6F6u   /* u8[2] cambios pedidos sin hacer por equipo (PS2 0x591EF6) */
+#define A_R71_SUBS      0x08A2F2B0u   /* 0x8B B por equipo, cambios de 8 B: +0x52 y +0x53 los dos jugadores (PS2 0x591A90) */
+#define A_R71_MODE      0x08A2F415u   /* u8 tipo de partido; 5 no pide cambios (PS2 0x591C09) */
+#define A_R71_TEAM      0x08A80DF4u   /* 0xF0 B por equipo (PS2 0x5E3610): +0 equipo, +1 banderas 1, 2, 4 */
+#define A_R71_X_GATE    0x08A2F730u   /* s32 (PS2 0x591F30): 32767 o |v| <= 7961 */
 #define A_R72_SUBSTATE  0x090BAFA0u   /* u8, 15 en la escena del cambio (FUN_08FFF820; PS2 FUN_00BF6280) */
 #define A_R72_SHOWN     0x090BAAB8u   /* puntero a u8; bit 1 = cambio hecho (FUN_090296A8; PS2 0x00C22520, bit 0) */
 #define A_R72_INFO      0x090BAAB0u   /* puntero a 8 B: u16 banderas, +6 y +7 cambios de cada equipo en esta tanda (FUN_08F98B00) */
@@ -65,6 +71,10 @@ void r1_set_mask(unsigned mask);
 /* La tanda en A_R72_INFO: +2 sale, +3 entra, +4 puesto del que sale, +5 puesto del que entra (FUN_08F98B00; PS2 0x00C22860/830/810/7F0). */
 #define A_R72_RECORDS   0x08A2F302u   /* cambios: registros de 8 B, 0x8B por equipo; +4 motivo (FUN_09037F08; PS2 0x591AE6) */
 #define A_R72_PLAYERS   0x08A301C0u   /* fichas de partido: 0x348 por jugador, 0x6900 por equipo (PS2 0x5929E8) */
+#define R72_S_2C    0x2Cu  /* u16 (PS2 FUN_00C109C0/10B20, PSP FUN_09019038/19178) */
+#define R72_S_32    0x32u  /* u16 (PS2 FUN_00C10730..108E0, PSP FUN_09018DF8..18F80) */
+#define R72_S_FOULS     0x38u         /* u16 faltas cometidas (PS2 FUN_00C106C0, PSP FUN_09018D98) */
+#define A_R72_CHANGE_N  0x090C872Cu   /* u16[2] tandas hechas por equipo (PS2 FUN_00C17D30, 0x00CCAEBC) */
 #define A_R72_PERIOD    0x08A2F5D9u   /* u8 periodo (PS2 0x591DCD) */
 #define R72_P_NATION    0x4Du         /* &7: índice de la tabla PS2 0x3B7208 (bit 0x1E: valor mayor que 2 = 4 a 7) */
 #define R72_P_NEW       0x67u         /* bit 0: fichaje nuevo (FUN_00311C50) */

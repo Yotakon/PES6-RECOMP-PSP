@@ -339,3 +339,10 @@ flag del *analog stick* Type 2) se pone a 0 en partido, así que el pase manual 
 lento, step over/elastico), `R2+dirección` (sidestep/dragback) y `R1+R2` (cancel, ya en 24
 sitios `cancel_00..23`) usan los mismos bits de órdenes que PSP al inyectarse R1/R2 reales;
 `R1` alimenta dash/super sprint. Pendiente: prueba con mando PS2/PS3 real en partido.
+
+## Histéresis de las ocho direcciones (mando PS2)
+
+PES 6 redondea el ángulo del stick izquierdo a la dirección más cercana (45° por sector, cortes cada 22,5°). Ajuste del port,
+no del juego original: la dirección en curso se mantiene hasta pasar el corte en 5° (`stick_hold8`, `runtime/desktop/input.c`,
+común con Android). Las fintas siguen leyendo el stick sin ese ajuste. Probado en escritorio: 10° → 0°, 25° sigue en 0°, 30° → 45°,
+20° sigue en 45°.

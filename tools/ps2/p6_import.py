@@ -1193,15 +1193,11 @@ def import_stadiums(args):
                             pos, nrm, uv, col = geom["vertices"][vi]
                             geom["vertices"][vi] = (pos, nrm, uv, (lo_w, hi_w, 0, col[3]))
                     geoms.append((8, geom))
-            raw9 = src.entry(base + 9)
-            texs.update(textures_from_package(raw9))
-            if not want_slots or 11 in want_slots:
-                # base+9 = publico de gradas superiores: cada trozo va a la ranura de su
-                # lado (14..17) para seguir la visibilidad de las gradas de la PSP.
-                geom9 = geom_from_models(models_from_package(raw9), 11, skip_sky=False,
-                                         drop_isolated=drop_iso, slot_for_chunk=public_slot_for_bbox)
-                if geom9:
-                    geoms.append((11, geom9))
+            # base+9 es la escena de salida de los jugadores (ranuras 18..20): PS2 solo la
+            # carga en la presentacion y el tunel; en partido esas ranuras estan vacias
+            # (comprobado en memoria). No forma parte del estadio del partido; solo se
+            # toman sus texturas.
+            texs.update(textures_from_package(src.entry(base + 9)))
             for slot in range(8):
                 if want_slots and slot not in want_slots:
                     continue

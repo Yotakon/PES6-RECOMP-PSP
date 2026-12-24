@@ -651,7 +651,22 @@ static int watch60(r2_req *q, const r2_env *e) {
 }
 
 /* ---- ciclo ---- */
-void r2_reset(void) { memset(&S, 0, sizeof S); S.last_scorer = -1; }
+/* El registro del último tiro (PS2 0x5F1C80): FUN_00337FF0 copia en él el toque entero cuando FUN_00337DA0 lo acepta. Solo se sigue su +5, el estado del
+ * jugador (+9 en el anillo), que es lo que lee el bit 168. El tipo 3 se acepta siempre; el 6 (con estado 0xB o 0x10) y el 10 dependen de la trayectoria,
+ * que no está portada: tras uno de ellos el dato queda sin saberse hasta el siguiente tipo 3. */
+static struct { uint32_t serial; uint8_t state, unknown; } REC;
+void r2_shot_record_frame(void) {
+    int n = 0;                                                  /* toques nuevos: los que están delante del último visto */
+    while (n < R2_RING_N && mem_r32(ent(n) + R2E_SERIAL) != REC.serial) n++;
+    REC.serial = mem_r32(ent(0) + R2E_SERIAL);
+    for (int k = n - 1; k >= 0; k--) {                          /* del más viejo al más nuevo */
+        const int type = ring_type(k), state = ring_state(k);
+        if (type == 3) { REC.state = (uint8_t)state; REC.unknown = 0; }
+        else if (type == 10 || (type == 6 && (state == 0x0B || state == 0x10))) REC.unknown = 1;
+    }
+}
+int r2_shot_record_bit168(void) { return !REC.unknown && REC.state != 0x10; }
+void r2_reset(void) { memset(&S, 0, sizeof S); S.last_scorer = -1; memset(&REC, 0, sizeof REC); }
 /* El guion habló. El PS2 no reinicia los vigilantes de las raíces 27, 28 y 56 por eso: FUN_00338940 y FUN_00338640 solo cierran o bloquean
  * (2 a 4 ticks) las tareas únicas 0x80000002, 0xB, 0xC, 0x10, 0x11, 0x12, 0x16, 0x1E y 0x62, ninguna de las cuales es un vigilante de R2. */
 void r2_spoke(int root) { (void)root; }

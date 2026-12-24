@@ -320,11 +320,11 @@ la finta no ve R1.
 - El port aún da al último toque la altura del arcoíris en carrera y su caída 1,2 m por delante: no son de esta jugada.
 - Último toque en PES 2021 (`0x1407d29a0` -> `0x1407bd430`): ángulo, distancia (vectores de la animación de regate x factor por atributo 0x18 y azar) y cuadros (atributos y lo que queda de animación). Rama 5B/5C: base 45°. Falta confirmar que esta variante usa 5B/5C y extraer los vectores de regate.
 
-- Comando en el port: L2 + R3 dos veces, sin stick (decisión propia del port; en PES 2021 es R3 dos veces con el stick atrás). Así no se cruza con el arcoíris parado. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
+- Comando en el port (decisión del usuario, 2026-12-23): L2 + stick derecho hacia la espalda del jugador (sector de 45° opuesto a donde mira). Vale mientras se mantenga, hasta que arranca la jugada; después el stick vuelve al centro. En PES 2021 es R3 dos veces con el stick atrás. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
 - Altura del sombrero atrás: se toma la de la fuente anclada en el primer cuadro (tobillo a 37 sobre el suelo) y solo se sube el cuadro donde quedaría bajo el suelo. Antes todo el clip subía por un solo cuadro y el jugador se elevaba unos 22 cm al arrancar.
 - La misma regla de altura aplicada al especial (`arcoiris_flick`): arrancaba con el tobillo 54 por encima del suelo.
-- Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; queda quieto y en el cuadro 30 recibe un impulso con la física del port para estar en el sitio del segundo toque en 20 pasos. El último toque sigue con el vuelo del arcoíris en carrera.
-- El jugador se desplaza hacia el balón hasta el primer toque (PES 2021 lo ajusta; la forma lineal es del port) y el primer impulso apunta a la clave del balón del segundo toque respecto a la raíz del clip.
+- Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; queda quieto hasta el primer toque y recibe un impulso con la física del port (ver abajo). El último toque sigue con el vuelo del arcoíris en carrera.
+- Sin ajuste del jugador al balón: `0x1407d6da0` solo lo hace en los tipos 0xC, 31/32, 43/44, 47/48, 5D/5E, 67/68 y 6B..72, no en 5B/5C/7F/80. El balón queda quieto hasta el primer toque (`0x1407df5e0`) y recibe destino = balón actual + (balón del toque 2 − balón del toque 1), en (cuadro 2 − cuadro 1) / ritmo.
 
 ### Sombrero atrás: ¿en carrera? (verificado)
 
@@ -368,7 +368,7 @@ Portado (decisión del usuario, 2026-12-23): `flick_sombrero` en `runtime/common
 
 - Requisitos (decisión del usuario): sombrero atrás, Precisión de regate y Técnica ≥ 75; arcoíris, Precisión de regate, Velocidad de regate y Técnica ≥ 80, con la especial (rainbowflick, parado) desde Técnica 90. Sin lista de jugadores.
 - Sombrero: Técnica 75..79: siempre falla (rama de la primera tirada). 80..89: siempre sale, variante normal. ≥ 90: siempre sale, variante 7F/80. El port no sortea el resultado (decisión del usuario).
-- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera (`feintrun_heellift_3_3_000`: golpes 20 y 30, `blend_start` 38, recorrido tras el golpe −5,6 / 41,7 cm) usa desde el 2026-12-23 el mismo último toque (1,2 y 45°), con el regate 590 o, con R1, el 4286. Protección del balón (`+0x67`) durante todo el vuelo calculado. El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
+- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera (`feintrun_heellift_3_3_000`: golpes 20 y 30, `blend_start` 38, recorrido tras el golpe −5,6 / 41,7 cm) usa el mismo último toque (1,2 y 45°), con el regate 590 o, con R1, el de esprint 4286 (decisión del usuario; en PES 2021 la rama 5B/5C/7F/80 de `0x1407d29a0` pasa a `0x1407bd430` la velocidad fija 0,55, que daría 590). El giro del balón es el de PES 2021 (2 vueltas/s, `0x14086c100`). Protección del balón (`+0x67`) hasta que la predicción del juego (224 pasos) lo pone de nuevo en el césped: con solo N, el cuerpo o la carrera del jugador lo alcanzaban al bajar (7226 → 11774 de velocidad). El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
 - El ruido de ángulo y fuerza es el de PES 2021, con la Técnica; el azar es `rand_below` del juego.
 - Distancia: animación 590 (raíz final − raíz en el toque, balón en el toque, largo × factor). Vuelo: física del port, con el ángulo de PES 2021.
 - Altura: PES 2021 usa escala = cm / 180 (`0x1406eb210`); en PES 6, ficha de la base `+0x58 & 0x3F` + 148. La escala entera va al balón en el toque; la limitada a 0,9166..1,0833, al resto.
@@ -440,10 +440,19 @@ Pendiente: toque de taco intermedio (PES 2021: 5,28 m/s arriba, 1,44 m/s al fren
 5. **Medir, no mirar solo el vídeo:** registrar temporalmente distancia del jugador, `+0x1C`, hueco al balón,
    último toque y estado; comparar el alcance medido con el de `[flick] sent` y quitar la traza.
 6. **Comprobar que el binario es nuevo:** si la compilación falla, la prueba corre con el anterior y engaña.
+7. **El juego lee siempre el mando; lo que se le responde es que el jugador está haciendo una finta.** La rutina de
+   fintas (`0x08E5EFA0`, estado 0x40), al ver una dirección, pide a la rutina de movimiento (`0x08E14660`) que se
+   haga cargo del jugador: la croqueta en diagonal se cortaba así en un giro (estado 0x02 sub 4). No se le oculta
+   ningún dato: el gancho `chara_locomotion` devuelve 0 mientras `flick_owns`, y al acabar la finta el stick vuelve
+   a mandar. No tocar `ctrl_read` ni la palabra de órdenes (`0x08A2F67C`) para esto. El doble toque arranca desde la
+   orientación que tenía el jugador al hacer el gesto (`run_facing`).
 
-Probadas con estos cambios: croqueta (con y sin R1), arcoíris parado y en carrera, sombrero atrás (4,87 m,
-el rival se lo lleva; queda casi parado y no usa el punto 2). Sin probar: croqueta en ángulo (se corta al
-empezar, ya pasaba antes).
+8. **Al salir se fijan la orientación (`+0x26`) y el rumbo pedido (`+0x28`).** Un `+0x28` anterior (R2 parado gira
+   al jugador) desviaba la carrera: el salto seco corría hacia un lado y el balón iba hacia otro.
+
+Probadas en partido hasta el control del balón, con los rivales apartados solo en la prueba (en el juego pueden y
+deben cortarlas): croqueta, croqueta en diagonal y salto seco (hacia ambos lados), arcoíris parado, en carrera y
+especial (forzado), sombrero atrás.
 
 ## Animaciones
 

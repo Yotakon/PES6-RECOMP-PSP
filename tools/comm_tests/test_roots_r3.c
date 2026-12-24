@@ -576,6 +576,45 @@ static void test_foul40_bits(void) {
     CHECK_EQ(r3_foul40_bits(1, b, 16), -1);
 }
 
+/* raíz 43: ventaja en juego y falta pitada entre 1 y 4 s después */
+static void live_frames(int n) { for (int i = 0; i < n; i++) { r3_tick(0); r3_frame(); } }
+
+static void ball_live(int on) { poke8(R3_A_G_F12, (uint8_t)on); }
+
+/* ventaja vista en el primer fotograma y el juego sigue `ticks` más */
+static void advantage_then(int ticks) {
+    setup();
+    ball_live(1);
+    poke8(R3_A_ADV_PLAY, 1); live_frames(1);
+    poke8(R3_A_ADV_PLAY, 0); live_frames(ticks);
+    ball_live(0);
+}
+
+static void test_root43(void) {
+    setup(); ball_live(1); live_frames(120);
+    CHECK_EQ(r3_foul43_due(), 0);                               /* sin ventaja */
+    advantage_then(60);  CHECK_EQ(r3_foul43_due(), 0);          /* 1 s justo: no */
+    advantage_then(61);  CHECK_EQ(r3_foul43_due(), 1);
+    advantage_then(181); CHECK_EQ(r3_foul43_due(), 3);
+    advantage_then(240); CHECK_EQ(r3_foul43_due(), 0);          /* 4 s: ya no */
+    advantage_then(100); live_frames(1); ball_live(1); live_frames(1);
+    CHECK_EQ(r3_foul43_due(), 0);                               /* al reanudarse se borra */
+    /* la ventaja que sigue encendida no vuelve a marcar la hora */
+    setup(); ball_live(1); poke8(R3_A_ADV_PLAY, 1); live_frames(100);
+    CHECK_EQ(r3_foul43_due(), 1);
+
+    advantage_then(120);
+    poke8(R3_A_CARD_LEVEL, 3);
+    r3_emit_43(r3_foul43_due());
+    CHECK_EQ(g_nsay, 1); CHECK_EQ(g_say[0].root, 43);
+    CHECK(has(0, 0) && has(0, 1) && has(0, 6) && has(0, 10) && has(0, 11) && !has(0, 12));
+    set_flag(R3_EVF_YELLOW1, 1);                                /* con tarjeta, la 44 sustituye a la 42 */
+    whistle(3, -4000.0f, 1000.0f);
+    to_scene_phase3(); to_card_step();
+    CHECK_EQ(g_say[g_nsay - 1].root, 44);
+    CHECK(has(g_nsay - 1, 0) && has(g_nsay - 1, 1));
+}
+
 int main(void) {
     printf("test_roots_r3\n");
     test_reads();
@@ -599,6 +638,7 @@ int main(void) {
     test_reset();
     test_fk_wait_bits();
     test_foul40_bits();
+    test_root43();
     printf(g_failures ? "FALLÓ (%d)\n" : "OK\n", g_failures);
     return g_failures != 0;
 }

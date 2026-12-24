@@ -61,13 +61,13 @@ del juego, que sigue sonando.
 
 Hecho: fuera los filtros y ajustes del plugin (nombres, saque de banda, falta, presentación, remate de cabeza, saque antes que tiro fallado, despeje); el grito espera a la fase 0x0C; calla el grito propio de la PSP; retardos a 60 ticks. Apagado por no estar comprobado: forma del córner (bits 3 a 7 y 11), bit 9 del saque de banda, bits 38 a 42 del portero, bits 31, 34, 49 y 186 de la raíz 35.
 
-Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar las raíces 3, 13, 23, 43, 46, 71, 72 y 74 y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
+Falta: la espera de 2 s de la presentación (valor del PS2 sin medir); portar la raíz 3 (la 2 ya está; la 13 no suena en PS2) y rehacer las parciales; las condiciones apagadas; probar en el teléfono.
 
 Corrección: los dos huecos de voz del PS2 (0x588DB4/B8) son doble búfer de un mismo canal (FUN_00252880: el segundo arranca cuando acaba el primero); no son dos comentaristas. Las raíces sin portar son casi todas de Rivero. Los clips de Iñaki pendientes están sobre todo en la raíz 35 (169 de 206; apagados el 49 y el 186, y sin portar 34 y 35 según FUN_00335CB0 / FUN_003362F0), 77, 76 y 68.
 
 ### Raíz 44 (tarjeta tras ventaja)
 - Portada en `roots_r3.c` (`FUN_00356E00 → 356D30 → 356920 → 356A90`); ventaja pendiente en PSP `0x090BAC01`. Con prueba de escritorio; sin probar en partido.
-- La raíz 43 no sale por esta rama en español (`FUN_00341910(1,5,10) == 0`); queda la rama de la tarea de falta (`FUN_00349350`), que depende de `rec+0x10` (quién lo escribe: sin resolver).
+- La raíz 43 no sale por esta rama en español (`FUN_00341910(1,5,10) == 0`); sale por la tarea de falta (ver "Raíz 43").
 
 ### Raíz 50 (tiro libre sacado)
 - Portada en `roots_r3.c` (`FUN_00348E70 → FUN_00345810`); anillo copiado por `FUN_0031B900` = PSP `0x090B3CC8` desde `+4`. Prueba de escritorio; sin probar en partido (falta confirmar que en el primer paso tras el saque el anillo ya tiene el golpe).
@@ -129,14 +129,54 @@ Siguen hablando sin estar verificadas (Fase 2):
 - Añadido: tarjetas, retiro, fichaje nuevo; con el equipo ganando, "defender la ventaja" y puesto del que entra (si ningún motivo de cambio es 1 a 3).
 - Comprobado en partida simulada: registro 0x08A2F302 (entra, sale, motivo en +4) y bits 1,9,0x4C,0x9D. Tarjetas y ventaja solo con prueba unitaria y guion real.
 - Panel del entrenador (FUN_00C7EF80): solo pone el bit 0 y con ese bit el árbol de la 72 no dice nada; no hace falta portarlo.
-- Falta el rendimiento (bit 0x70, FUN_003534A0) y con él las frases de empate o derrota. La PSP sí graba el registro de jugadas (0x090BD2F0, número en 0x090C8512, datos en 0x090C2110), pero solo conserva 2 funciones de análisis (FUN_0905F068 = PS2 00C5CEB0, FUN_0905F2A0 = 00C5DB10); hay que traducir 00C5A7D0, 00C5B530, 00C5B3C0, 00C5B1F0, 00C5AF80, 00C5ADD0, 00C5ABB0, 00C5A9D0, sus filtros (0x36FE30 a 0x370320) y las estadísticas de FUN_002C2100. El decompilado pierde bucles: usar el desensamblado.
-- Falta el cansancio (bit 0x68): FUN_003414D0 y el índice FUN_00C17D30 (contador en 0xCCAEBC) sin confirmar en PSP.
+- Rendimiento (bit 0x70): portado para todos los puestos que salen (0 a 12) cuando el equipo no gana. En medios y delanteros falta el bit 0x77 (toques < DAT_00591BD0, valor sin resolver). Corregido ML_T_STOP: PS2 0xCB3410 = {0x0A,0x0B} es PSP 0x090B11E8 (0x090B11D8 es 0xCB3400 = {7,6}). La PSP sí graba el registro de jugadas (0x090BD2F0, número en 0x090C8512, datos en 0x090C2110), pero solo conserva 2 funciones de análisis (FUN_0905F068 = PS2 00C5CEB0, FUN_0905F2A0 = 00C5DB10); hay que traducir 00C5A7D0, 00C5B530, 00C5B3C0, 00C5B1F0, 00C5AF80, 00C5ADD0, 00C5ABB0, 00C5A9D0, sus filtros (0x36FE30 a 0x370320) y las estadísticas de FUN_002C2100.
+- Cansancio (bits 0x68 a 0x6C): portado. Contador de tandas PS2 0xCCAEBC = PSP 0x090C872C (misma función gemela); motivo en registro +4 (0x08A2F302); tabla 0x3B7AA0. FUN_003414D0(2) = `r4_pick_side(2)`.
+- Empate y derrota (bits 0x0A a 0x19, FUN_00352D20) y puesto del que entra (0x5A a 0x5E): portados. Probado con prueba unitaria y el guion real, no en partido.
+- Sin portar: en eliminatoria a doble partido, FUN_00333EA0 mira el global cuando el partido va empatado (FUN_00292A30, FUN_002929C0, estructura 0x5A2330); no hay gemela PSP localizada.
+
+- Partido simulado (escritorio, cambio forzado, 0-0): raíz 72 con bits 1,9,0x0A,0x0B,0x0D,0x21,0x4C,0x5E,0x73,0x7E,0x82,0x9D; clip 1727.
+
+## Raíces 46 y 74
+
+- **74 (portada)**: `FUN_0033F6E0`, evento 52, en el descanso (bandera 0x21), a los 90' con prórroga (0x23) y en el descanso de la prórroga (0x26). La bandera la pone `FUN_090071F0` (PSP) según el periodo, también en amistosos: la nota anterior que la daba por exclusiva de liga y copa era errónea. Bit 2 (clips 2140-2142, 30 % x 10 % del guion; ~0,3 % de los descansos medido con el motor). El bit 1 (lo más destacado) tiene 0 % en el guion.
+- **46 (no suena en el PS2)**: `FUN_003554D0`, evento 70. Su árbol solo tiene hojas con los bits 0, 1 y 2; el emisor nunca pone el 0 ni el 2, y el 1 exige `DAT_005F1C51`, que su único escritor (`FUN_00335380`, una sola llamada) deja en 0. No se porta: callar es el comportamiento 1:1.
 
 ### Inventario para el rendimiento (2026-12-23)
-- El decompilado de `ovl_ps2_game_decomp.c` y `ps2_decomp.c` está completo (no filtrar líneas al imprimir). Ghidra 12.2 pide JDK 25; Ghidra 11.4.2 (publicación oficial) corre con el JDK 21. Sin la extensión de Emotion Engine falla en funciones con `sq`/`lq`: ahí, `psp-objdump`.
+- El decompilado de `ovl_ps2_game_decomp.c` y `ps2_decomp.c` está completo (no filtrar líneas al imprimir). Ghidra 12.2 pide JDK 25; Ghidra 11.4.2 (publicación oficial) corre con el JDK 21. Para el PS2, procesador `r5900:LE:32:default` de ghidra-emotionengine-reloaded v2.1.27 (copiar `data` y `Module.manifest` a `Ghidra/Extensions/ee` y compilar `r5900.slaspec` con `support/sleigh`). Con él, el hallazgo del titular sale igual.
 - Análisis: 00C5A7D0, 00C5B530, 00C5B3C0, 00C5B1F0, 00C5AF80, 00C5ADD0, 00C5ABB0, 00C5A9D0, 00C5CEB0 (PSP 0905F068), 00C5DB10 (PSP 0905F2A0).
 - Accesores: 00C13640, 00C135B0, 00C13390, 00C13400, 00C13110, 00C136E0, 00C137C0, 00C13740, 00C13080, 00C131A0, 00C12FD0; EBOOT 002C1BF0, 002C19F0, 002C1FD0, 002C1DD0, 002C18C0, 002C4960 (002C4A80, 002C4840), 002C4B50 (00C18DC0), 002C6130 (00C12BC0, 00C12A80, 00C12C80), predicados de 0x3DA3A0 y 0x3DA450.
 - Filtros (desensamblados): 36FE30 y 36FFD0 área (003405E0); 36FE60 campo de ataque y +12 > 1450; 36FEC0 00340980 y +12 < 100, +16 == 0, byte +20 != 0x10; 36FF40 x > 6681 y |z| < 5672; 36FFA0 x < -5145; 370000 x < -6732.5; 3702E0 x < 9241 o +28 != 0.
 - PSP: registro 0x090BD2F0 (PS2 0xCBFAA0), número 0x090C8512, datos 0x090C2110 (PS2 0xCC48C0); tabla de tipos 0x090B1218 (PS2 0xCB3450).
-- `matchlog.c` (2026-12-23): registro de jugadas, 0x370000 (tiro que acaba en el rival), 0x36FFA0, filtro tipo 4 y toques; prueba `test_matchlog`. **No lo llama ninguna raíz.** Falta: estadística +0x38 (puntero 0x090B1110, sin verificar), duración DAT_00591BD0 en PSP (sin verificar). 0x592A55 es la amarilla del jugador (+0x6D, PSP 0x08A3022D), ya usada en la raíz 72.
+- `matchlog.c`: registro de jugadas, 0x370000, 0x36FFA0, filtro tipo 4 y toques; lo usa la raíz 72 para los que salen. Estadísticas +0x2C y +0x32 en PSP: mismas funciones gemelas (PSP FUN_09018DF8..09019178). Estadísticas: 0x090B1110 (0x090BB130), faltas en +0x38 (PSP FUN_09018D98). DAT_00591BD0 = PSP 0x08A2F3E8 (confirmado: el sorteo de ajustes escribe 0x591BCA/BD1 en PS2 y 0x08A2F3E2/E9 en PSP, desplazamiento 0x0849D818 a ambos lados). Valor sin resolver: 0 en el volcado PSP, ningún acceso estático en PSP y ningún store directo en PS2 (EBOOT ni overlay de partido). Los defensas no lo usan.
 - Comprobado en el ensamblador (00C32A60, 002C4A80, 002C4960, 00C5AF80, 002C5D30): el titular sin evento 0x1D consulta la alineación en el registro 0; como los 0x1E van en otros registros, al menos a un equipo (en la PSP, a los dos) 00C5AF80 le da siempre falso. No ejecutado en PS2. 2C4960 lo usan también 00C5B1F0, 00C5B3C0, 00C5B930, 00C5B9F0, 00C5C070, 002C50F0 y 002C5310.
+
+## Raíz 71 (jugadores calentando)
+- Portada en `roots_r1.c` (`FUN_00354C00 → FUN_003549C0 → FUN_00354940`, evento 55). Condiciones: cambio pedido (`FUN_00310680`, `FUN_00C32210` = PSP `FUN_090383F0`), balón |x| < 7961 y |z| <= 8921, `0x08A2F730` = 32767 o |v| <= 7961, voz libre, minuto < 85. Una vez por tramo de juego; 20 %. El otro 80 % es el evento 139, sin raíz en español.
+- Sin portar: en la competición 0x0E con el equipo 0x35 el PS2 mira además el banquillo (ahí la frase sale siempre si hay un jugador señalado).
+- El indicador de partida en red del PS2 (`DAT_003E9DC0`, `netlib.ovl`) se toma como 0.
+- Solo prueba de escritorio; sin probar en partido.
+
+## Raíz 43 (falta pitada tras dar la ventaja)
+
+Portada (`roots_r3.c`). `rec` es `0x5F2A84`; `rec+0x10` lo escribe `FUN_00355090` (rama del español) con `FUN_00B96680 != 0`
+(`00CBCD90`, PSP `090BABE0`: ventaja en juego), y no lo repite en 20 s (`FUN_00355010`); `FUN_0031BC70` lo borra al parar.
+Si `FUN_00349350` pita la falta con `60 < ticks < 240` de balón en juego desde esa marca, lanza `FUN_00356D60` en vez de la
+raíz 40: corte de voz (`FUN_00333320(1)`) y evento 120 con los bits 0, 1, 6, 10 y 11 (hasta 3 s) o 12 (más de 3 s).
+Con tarjeta (`00CBCDE1 > 2`) deja `DAT_003E9F90 = 1`: la siguiente tarjeta sale por la raíz 44 en vez de la 42, hasta que
+la borra `FUN_00356D30` o empieza otro partido.
+
+Diferencias: el port borra la marca al reanudarse el juego (el PS2 al parar, después de leerla) y mira la ventaja en cada
+fotograma (el PS2, cada 2 a 5). Solo probada en escritorio.
+
+## Presentación (raíces 2 y 3) y raíz 13
+
+- Raíz 2 (saludo): portada. La lanza `enter.ovl` `FUN_008F7830` al arrancar la escena de entrada (bit 0xB de día, 0xC de noche). En la PSP la escena es la fase {0, 8} y la noche `0x089F5F76` (comprobado en escritorio: `raíz 2 (día) -> 2 líneas`; de noche y en el teléfono sin probar).
+- Raíz 3 (frase del partido): sin portar. La lanza `FUN_008F6080` detrás de la 2. Su bit 0x51 es `modo == 6` de la ficha del partido del PS2 y no está comprobado qué modo tiene un amistoso; según eso cambia la frase. La raíz 5 sigue como estaba (solo segunda parte).
+- Raíz 13 (evento 20): muda. `FUN_0032DE80` solo la crea si `0x5F2F58 != 0` y en el ejecutable y los overlays revisados solo se encontraron escrituras de cero (análisis estático).
+
+## Raíz 35, bit 168 (frase genérica) y raíz 72 (toques)
+
+- Bit 168: portado (`r2_shot_record_frame`). Es el estado (+9 del toque) guardado del último tiro != 0x10 (`FUN_00335600`, registro `0x5F1C80`); abre 17 frases genéricas al final del árbol. Los toques de tipo 6 y 10 entran en ese registro según la trayectoria (sin portar): tras uno queda apagado hasta el siguiente tiro. Cuándo el PS2 vuelve a poner el registro a cero (mensaje 2 de `FUN_00338360`) no está comprobado; no se borra durante el partido. Prueba de escritorio; sin probar en partido.
+- Bit 15 de la raíz 35: sigue apagado (`FUN_003336F0`).
+- Raíz 72, bit 0x77 (toques < `DAT_00591BD0`): sigue apagado. El ejecutable y los overlays solo leen ese byte a través de direcciones directas; no se encontró quién lo escribe.
+

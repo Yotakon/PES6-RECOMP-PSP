@@ -90,14 +90,20 @@ static void start_script(uint64_t seed) {
     CHECK_EQ(director_load_script("/tmp/pes6comm_t.ps2", 3, 5), 81);
 }
 
-/* La presentación (raíces 2 y 5) está apagada: no se sabe quién la lanza en el PS2 ni cuándo. */
+/* Sin guion no hay saludo: la raíz 2 es del guion. */
 static void test_skip_intro(void) {
-    printf("  presentación apagada\n");
+    printf("  saludo: se salta la presentación\n");
     director_set_options(0, 2000);
     start_script(7);
     poke8(A_PHASE + 0, 0);
     step(1500);
-    CHECK_EQ(g_said_n, 0);
+    CHECK_EQ(g_said_n, 0);                                 /* partido detectado, aún sin escena de entrada */
+    poke8(A_PHASE + 1, 8);                                 /* la escena de entrada: saluda una sola vez */
+    step(1500);
+    const int n = g_said_n;
+    CHECK(n > 0);
+    step(1500);
+    CHECK_EQ(g_said_n, n);
     director_set_options(50, 2000);
 }
 
@@ -236,6 +242,7 @@ static void build_script(const char *path) {
     roots[31] = (uint32_t)clr;
     roots[34] = (uint32_t)miss; roots[6] = (uint32_t)sline;
     roots[4] = (uint32_t)kick; roots[73] = (uint32_t)half;
+    roots[74] = (uint32_t)t_leaf(2140, 2, 0);                        /* raíz 74: bit 2, el juego se reanuda */
     roots[67] = (uint32_t)post;
     roots[40] = (uint32_t)foul;
     roots[2] = (uint32_t)welcome; roots[52] = (uint32_t)gk; roots[66] = (uint32_t)goal;
@@ -269,14 +276,18 @@ static void test_ps2_script(void) {
     printf("  guion del PS2 en el director\n");
     build_script("/tmp/pes6comm_t.ps2");
     director_set_options(0, 2000);
-    /* la presentación sale del guion 2: Rivero (tras 3 s) y luego Iñaki, sin los equipos (el PS2 no los dice; 0.31) */
+    /* el saludo sale de la raíz 2 en la escena de entrada: Rivero (tras 3 s) y luego Iñaki, sin los equipos (el PS2 no los dice; 0.31) */
     setup_match();
     voice_fake_reset(1);
     director_init(&g_bank, 11, 1);
     CHECK_EQ(director_load_script("/tmp/pes6comm_t.ps2", 3, 5), 81);
     poke8(A_PHASE + 0, 0);
     step(1630);
-    CHECK_EQ(g_said_n, 0);                                 /* la presentación está apagada */
+    CHECK_EQ(g_said_n, 0);                                 /* aún sin escena de entrada */
+    poke8(A_PHASE + 1, 8);                                 /* entrada al partido: raíz 2, en orden, una vez */
+    step(1630);
+    CHECK_EQ(g_said_n, 2);
+    poke8(A_PHASE + 1, 1);
 
     /* saque de puerta: lo dice si la condición (bit 0) la pone el plugin */
     poke8(A_PHASE + 0, 4);
@@ -1032,6 +1043,21 @@ static void test_header_shot_root33(void) {
 
 
 /* El partido de principio a fin con el guion: pausa, salir del partido, fuera de juego y final; y sin guion no se dice nada. */
+/* Raíz 74: solo con las banderas de fin de periodo 0x21, 0x23 y 0x26. */
+static void test_break_root74(void) {
+    printf("  raíz 74: aviso de reanudación en el descanso\n");
+    for (unsigned code = 0x21; code <= 0x26; code++) {
+        start_script(31);
+        director_set_options(0, 2000);
+        poke8(A_PHASE + 0, 4); poke8(A_PHASE + 1, 1);
+        step(1200);
+        const int before = said(2140);
+        poke8(A_COMP_CODE, (uint8_t)code);
+        whistle(1, 0);
+        step(900);
+        CHECK_EQ(said(2140) - before, code == 0x21 || code == 0x23 || code == 0x26);
+    }
+}
 static void test_flow(void) {
     printf("  partido: pausa, final, salida y sin guion\n");
     director_set_options(0, 2000);
@@ -1113,6 +1139,7 @@ int main(void) {
     test_flow();
     test_skip_intro();
     test_ps2_script();
+    test_break_root74();
     test_a3_audit();
     test_voice_ps2();
     test_root35();

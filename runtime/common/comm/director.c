@@ -129,6 +129,25 @@ static int r5_fire(int root, const p2_ctx *c, void *user) {
     return 1;
 }
 
+#define PHASE1_ENTRANCE 8               /* fase {0, 8}: la escena de entrada al partido (vuelo sobre el estadio y alineaciones) */
+#define A_NIGHT         0x089F5F76u     /* u8: 1 = partido de noche (weather.h) */
+
+/* Raíz 2: el saludo. El guion solo mira los bits 0xB (de día) y 0xC (de noche), que en el PS2 salen del byte +0x0F de la ficha del partido. */
+static void say_welcome(void) {
+    if (!g_script || !p2_has_root(2) || !voice_active()) return;
+    const int night = mem_r8(A_NIGHT) != 0;
+    p2_ctx c;
+    p2_ctx_clear(&c, g_level, voice_speaking() != 0 || g_nseq > 0);
+    p2_ctx_set(&c, night ? 0x0C : 0x0B, 1);
+    p2_line out[6];
+    const int n = p2_play(2, &c, out, 6);
+    if (g_log) plog("[comm] v%u raíz 2 (%s) -> %d líneas", g_vblank, night ? "noche" : "día", n);
+    if (n <= 0) return;
+    g_events++;
+    for (int i = 0; i < n; i++) seq_add_d(out[i].clip, 6, out[i].delay_ms);
+    seq_pump();
+}
+
 /* La voz como la ve el PS2 (0.29, docs/voz-ps2.md). El canal 0 del PS2 tiene dos tomas y una cola; FUN_0026E1A0(0, 9) cuenta lo que suena más lo que
  * espera y FUN_0026E1A0(0, 6) dice si hay algo. Aquí lo que suena es el clip de voice_psp.c y lo que espera, g_seq.
  * FUN_00333030(n): "la voz está casi libre": a lo sumo un clip entre lo que suena y lo que espera, ninguno en su espera previa y al que suena le quedan
@@ -353,6 +372,7 @@ static struct {
     int kick_team;
     int period_ends;
     unsigned period_end_at;
+    unsigned break74_at;              /* pitido de periodo pendiente de la raíz 74 (0 ninguno) */
     uint8_t keeper_state[2];
     unsigned wood_at;                 /* el último toque en el palo: un gol justo después entra de rebote en la madera */
     unsigned score_due;               /* el marcador del gol se dice cuando se reanuda el juego, tras el silbato */
@@ -430,7 +450,7 @@ static void r35_bits(int save, int cls, int side) {
         const int n2 = r2_shot35_bits(b2, 12);
         for (int i = 0; i < n2; i++) R35B(b2[i]);
     }
-    /* 168 apagado: depende del registro del último tiro (PS2 0x5F1C80), sin portar */
+    if (r2_shot_record_bit168()) R35B(168);                  /* FUN_00335600: la frase genérica del final del árbol */
 #undef R35B
 }
 static unsigned g_miss_due;                  /* la raíz 34 espera R34_DELAY tras montarse la escena de córner o saque de puerta (0 = nada pendiente) */
@@ -1075,9 +1095,23 @@ void director_frame(void) {
             voice_fade();
             if (g_log) plog("[comm] v%u se salta la presentación: se corta la voz", g_vblank);
         }
-        W.intro_said = 1;
+        if (g_phase(1) == PHASE1_ENTRANCE) W.intro_said = 1;
     }
     g_edges = 0;
+    /* Raíz 74 (FUN_0033F6E0, evento 52), tercer paso del programa del descanso: bit 2 = FUN_0030F2B0 devuelve 2, es decir, la bandera de fin de
+     * periodo es 0x21 (descanso), 0x23 (90' con prórroga) o 0x26 (descanso de la prórroga). La bandera se lee 90 vblanks tras el pitido, como la
+     * 76 (r4_full_time). El bit 1 (lo más destacado) tiene 0 % en el guion: no se calcula. */
+    if (W.break74_at && g_vblank >= W.break74_at) {
+        W.break74_at = 0;
+        const unsigned code = mem_r8(A_COMP_CODE);
+        if (code == 0x21 || code == 0x23 || code == 0x26) {
+            static const int bit2 = 2;
+            const int d = g_drop;
+            g_drop = 0;                    /* la pantalla del descanso deja el director en pausa */
+            r3_say(74, &bit2, 1);
+            g_drop = d;
+        }
+    }
     /* Pausa del juego: la voz se detiene donde iba y sigue al reanudar. Fin del partido: se apaga con un fundido. */
     if (!running || g_paused()) {
         const int ending = W.period_end_at && g_vblank - W.period_end_at < 60u * 15;
@@ -1143,7 +1177,8 @@ void director_frame(void) {
     seq_pump();
     { const r4_host_t h4 = r4_host(); r4_frame(&h4); }
     if (voice_speaking()) g_last_line = g_vblank;
-    /* La presentación (raíces 2 y 5) queda apagada: no se ha identificado quién la lanza en el PS2 ni cuándo. */
+    /* Raíz 2 (evento 87): la lanza la tarea de la entrada al partido (enter.ovl FUN_008F7830) al arrancar la escena. */
+    if (p0 == 0 && p1 == PHASE1_ENTRANCE && !W.intro_said) { say_welcome(); W.intro_said = 1; }
     if (p0 == 4) {
         track_score();
         /* goles: el grito, una línea después, y el marcador cuando se reanuda el juego */
@@ -1238,13 +1273,16 @@ void director_frame(void) {
             if (cause == 1) {
                 W.period_ends++;
                 W.period_end_at = g_vblank;
+                W.break74_at = g_vblank + 90u;
                 if (W.period_ends == 1) event(EV_HALF_TIME);
                 else if (W.period_ends != 3) { event(EV_FULL_TIME); r4_full_time(); }
             } else if (cause == 4) {
                 const int cu = mem_r8(R3_A_FOUL_CULPRIT);
                 const int ct = cu >= 1 && cu <= 22 ? g_chara_team(cu) : -1;
                 W.foul_n = ct >= 0 && ct < 2 ? ++W.fouls_by[ct] : 0;
-                event(EV_FOUL);
+                const int back = r3_foul43_due();            /* FUN_00349350: pitada entre 1 y 4 s tras la ventaja */
+                if (back) { ps2_cut_voice(0, 1); r3_emit_43(back); }
+                else event(EV_FOUL);
             }
             else if (cause == 5) { W.offside_pending = 1; W.offside_at = g_vblank; deferred = 1; }
             else if (cause == 3 && r == 1) {
@@ -1301,6 +1339,7 @@ void director_frame(void) {
     /* un portero tocó el balón (tipo 7 o 9 en la entrada 0 del anillo): el tiro ya no "salió fuera" */
     if (p0 == 4 && (mem_r32(R2_RING + 4) == 7 || mem_r32(R2_RING + 4) == 9)) W.last_shot = W.wild_shot = 0;
     if (g_script) {
+        r2_shot_record_frame();
         r1_frame(&g_r1host, g_vblank);
         int shooter = r1_take_shot();
         if (p0 != 4 || p1 != 1 || !ball) shooter = 0;
