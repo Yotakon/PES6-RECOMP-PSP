@@ -1580,15 +1580,6 @@ static void feint_state_hook(void) {
     fprintf(stderr, "[flick] launch f %u frame %.0f\n", pes6_scene_frame(), frame);
 }
 
-/* The clips start on the pose the running motions start on (0x11, 0x12, 0x14, 0x18, read from their keys: right foot
- * down, left foot coming through), and the feet swap every 14 frames of the stride. Nothing is waited for: the clip
- * is mirrored when the swapped pose is the nearer one (the 8 frame blend does the rest). */
-static int flick_side(uint32_t an) {
-    const uint32_t id = psp_read16(an + 0x30u);
-    const int flag = psp_read8(an + 0x2Du) != 0;
-    if (id != 0x11u && id != 0x12u && id != 0x14u && id != 0x18u) return flag;
-    return flag ^ ((int)((psp_read_f32(an + 0x38u) + 7.0f) / 14.0f) & 1);
-}
 /* PES 2021 picks the arcoiris by command, speed class and sector (Animetable, docs/87): class 0 (8.8 km/h or less, or the
  * ball more than 78.75 degrees off) front = the plain lift, or the rainbowflick from Technique 90;
  * moving, only front. The backward sombrero, another move, has its own command here: L2 + the right stick to his back. No direction clamp for these commands (0x1407ddd10): sides give nothing. */
@@ -1732,7 +1723,7 @@ static void rainbow_step(void) {
         const int owner = psp_read8(PES6_LAST_TOUCH), holder = psp_read8(PES6_BALL_OWNER);
         const uint32_t ball = psp_read32(PES6_BALL_PTR);
         if (!owner || !ball || g_flick.on || (holder && holder != owner)) continue;
-        const uint32_t ch = PES6_PLAYERS + (uint32_t)owner * PES6_PLAYER_SIZE, an = psp_read32(ch + 4u);
+        const uint32_t ch = PES6_PLAYERS + (uint32_t)owner * PES6_PLAYER_SIZE;
         const int state = psp_read8(ch + PES6_PLAYER_STATE);
         if (psp_read8(ch + PES6_PLAYER_PAD) != pad ||
             !(state == 0x02 || state == 0x13 || state == 0x19 || flick_standing_holder() == owner)) continue;
@@ -1754,8 +1745,11 @@ static void rainbow_step(void) {
                                     want_dir[pad], sheet->db_id, tec);
             if (variant < 0) continue;
         }
+        const pes6_db_player *foot = pes6_db_player_at(sheet->db_id);
+        /* PES 2021 takes the arcoiris' side from the stronger foot (0x1407d9f90: command 0x1A is type 5B, or 5C, its
+         * mirror, for attribute 0x34 = 1). PES 6: bit 0 of sheet +0x68 (the database's +0x34), 1 = left. */
         const int mirror = flick_is_doubletouch(move[pad]) ? wanted_side[pad]
-                         : variant != FLICK_ARCOIRIS ? psp_read8(an + 0x2Du) != 0 : flick_side(an);
+                         : foot && (foot->sheet_68 & 1);
         /* the double touches start from the facing the gesture was made against: the left stick, read all along, may
          * have begun to turn him (the diagonal clip then turns him itself) */
         if (flick_is_doubletouch(move[pad])) psp_write16(ch + 0x26u, run_facing);

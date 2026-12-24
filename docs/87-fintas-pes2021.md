@@ -304,7 +304,7 @@ balón previsto a 20 cuadros de 1/60 s (+1) no pase de 4 m (`dx² + dz² ≤ 16`
 orden nueva, `param_4+0xf0 < 1`). El port aplica lo mismo sobre la trayectoria predicha del juego
 (balón `+0x47C` / `+0xB7C`) y `flick_hold` lleva el balón desde donde está hasta el contacto.
 El permiso por estado es el del port (0x02, 0x13, 0x19 y parado con el balón). Doble R3: 0,4 s.
-El lado del clip (espejo) se toma de la zancada en curso, el más cercano; en PES 2021 no se ha leído.
+El lado del clip (espejo) de los arcoíris sale del pie hábil, como en PES 2021 (`0x1407d9f90`: el comando 0x1A da el tipo 5B, o 5C en espejo si el atributo 0x34 vale 1; que 0x34 es el pie lo confirmó el usuario). En PES 6: bit 0 de ficha `+0x68` (base `+0x34`), 1 = zurdo.
 
 Con R1 mantenido el manejador del estado 0x40 adelanta el balón y abandona la finta; mientras dura,
 la finta no ve R1.
