@@ -19,7 +19,7 @@ typedef struct {
     uint32_t **colv; int ncol, capcol;
     struct p6mesh_tex { uint32_t id; uint32_t *px; int w, h; } *texs;
     int ntexs;
-    struct p6mesh_crowd { int mesh; uint8_t side, pal; } *crowd;   /* mallas de publico animado */
+    struct p6mesh_crowd { int mesh; uint8_t side, pal; int8_t fix; } *crowd;  /* publico; fix >= 0: cuadro fijo */
     int ncrowd, capcrowd;
     struct p6mesh_stripes { uint32_t *src, *px; int n, mesh; uint8_t lo, hi; uint32_t key; } *stripes;
     int nstripes;                                   /* franjas del cesped (0x2724) */

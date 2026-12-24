@@ -48,7 +48,9 @@ PES6_HOOK(screen_fade, "EBOOT.elf", 0x08820788u, "screen: fade in or out by a sp
  * 9583 the model pointer is null and the write is skipped, so p6mesh.c mirrors the calls for
  * the P6M stadium. E1A4 resets the table and the per-category flags to visible. */
 PES6_HOOK(stadium_slot_subvis, "EBOOT.elf", 0x0882E000u, "stadium: slot subnode/category visibility (E000)")
+PES6_HOOK(stadium_screen_step, "EBOOT.elf", 0x08831648u, "stadium: giant screen animation step (08831648)")
 PES6_HOOK(stadium_slots_reset, "EBOOT.elf", 0x0882E1A4u, "stadium: 27-slot table init/reset (E1A4)")
+PES6_HOOK(stadium_vis_restore, "EBOOT.elf", 0x0882DD84u, "stadium: all slots/subnodes visible before camera culling (DD84)")
 
 /* renderer: draws one model instance (model, ?, 4x4 matrix) in a display list of its own,
  * run there and then; faces.c knows from it which player is being drawn */

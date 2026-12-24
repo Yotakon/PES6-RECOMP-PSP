@@ -2298,7 +2298,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     memset(&sh, 0, sizeof sh);              /* estado limpio: el bloque fijo se deduplica por memcmp */
     sh.su = f24(S.cmd[C_TEXSCALEU]); sh.ou = f24(S.cmd[C_TEXOFFSETU]);
     sh.sv = f24(S.cmd[C_TEXSCALEV]); sh.ov = f24(S.cmd[C_TEXOFFSETV]);
-    if (!game && m->ad_anim) { sh.su = 1.0f; sh.ou = 0.0f; sh.sv = 0.25f; sh.ov = m->ad_ov; }
+    if (!game && m->ad_anim) { sh.su = m->ad_su; sh.ou = m->ad_ou; sh.sv = m->ad_sv; sh.ov = m->ad_ov; }
     sh.tw = (float)c->tex.w; sh.th = (float)c->tex.h;
     sh.ambient = (S.cmd[C_MATAMBIENT] & 0xFFFFFFu) | ((S.cmd[C_MATALPHA] & 0xFFu) << 24);
     sh.screen = 1;

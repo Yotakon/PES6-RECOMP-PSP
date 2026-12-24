@@ -2081,3 +2081,10 @@ Aprendido (22/12):
   `balón[toque]`) en los cuadros que faltan; el último toque añade factor de fuerza y azar (docs/87 §12.1).
 - El doble toque desplaza el balón 163 cm (en carrera) y 170 cm (salto seco) entre sus dos toques, a escala 1.
 - `halt_baddata` en Ghidra = código en `.impdata` sin importar; se lee añadiendo esa zona (docs/87 §14.1).
+
+## Estadio de PES 6 PC: público, pantalla y vallas (24/12, sin commit)
+
+- Detalle en `docs/88-estadio-pc-publico.md`: fuentes PC, banco de público `P6CR` v2, composición
+  por colores de equipo, ganchos nuevos, orden de dibujo y pendientes.
+- Probado solo en el port de escritorio (Nou Camp). El conversor de PC sigue fuera del repo.
+- `0x2774..0x2778` ignoran a propósito la ocultación por subnodo (pedido del usuario).
