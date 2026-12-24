@@ -320,7 +320,7 @@ la finta no ve R1.
 - El port aún da al último toque la altura del arcoíris en carrera y su caída 1,2 m por delante: no son de esta jugada.
 - Último toque en PES 2021 (`0x1407d29a0` -> `0x1407bd430`): ángulo, distancia (vectores de la animación de regate x factor por atributo 0x18 y azar) y cuadros (atributos y lo que queda de animación). Rama 5B/5C: base 45°. Falta confirmar que esta variante usa 5B/5C y extraer los vectores de regate.
 
-- Comando en el port: L2 + R3 dos veces, sin stick (decisión propia del port; en PES 2021 es R3 dos veces con el stick atrás). Así no se cruza con el arcoíris parado. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
+- Comando en el port (decisión del usuario, 2026-12-23): L2 + stick derecho hacia la espalda del jugador (sector de 45° opuesto a donde mira), desde el centro. En PES 2021 es R3 dos veces con el stick atrás. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
 - Altura del sombrero atrás: se toma la de la fuente anclada en el primer cuadro (tobillo a 37 sobre el suelo) y solo se sube el cuadro donde quedaría bajo el suelo. Antes todo el clip subía por un solo cuadro y el jugador se elevaba unos 22 cm al arrancar.
 - La misma regla de altura aplicada al especial (`arcoiris_flick`): arrancaba con el tobillo 54 por encima del suelo.
 - Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; queda quieto y en el cuadro 30 recibe un impulso con la física del port para estar en el sitio del segundo toque en 20 pasos. El último toque sigue con el vuelo del arcoíris en carrera.

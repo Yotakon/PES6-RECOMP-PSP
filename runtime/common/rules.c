@@ -1592,7 +1592,7 @@ static int flick_side(uint32_t an) {
 }
 /* PES 2021 picks the arcoiris by command, speed class and sector (Animetable, docs/87): class 0 (8.8 km/h or less, or the
  * ball more than 78.75 degrees off) front = the plain lift, or the rainbowflick from Technique 90;
- * moving, only front. The backward sombrero, another move, has its own command here: L2 + R3 twice, no stick. No direction clamp for these commands (0x1407ddd10): sides give nothing. */
+ * moving, only front. The backward sombrero, another move, has its own command here: L2 + the right stick to his back. No direction clamp for these commands (0x1407ddd10): sides give nothing. */
 enum { DIR_FRONT, DIR_BACK, DIR_SIDE };
 static int flick_direction(uint32_t stick, uint16_t facing) {
     int delta;
@@ -1656,6 +1656,22 @@ static int doubletouch_flick(int *mirror, int *move, uint16_t *run) {
     return 0;
 }
 
+/* The backward sombrero (PES6_PAD_L2 held): the right stick pushed from rest to his back, the 45-degree sector
+ * opposite to where he faces. 1 on the push, for pad 0's man with the last touch; *facing: him then. */
+static int sombrero_gesture(uint16_t *facing) {
+    static int rested;
+    const int last = pes6_last_touch();
+    const uint32_t ch = PES6_PLAYERS + (uint32_t)last * PES6_PLAYER_SIZE;
+    int delta;
+    *facing = last ? psp_read16(ch + 0x26u) : 0;
+    const float m = right_stick(&delta, *facing);
+    if (m < STICK_REST) { rested = 1; return 0; }
+    if (!rested || m < STICK_OUT) return 0;
+    rested = 0;
+    return last && psp_read8(ch + PES6_PLAYER_PAD) == 0 && (pes6_ps2pad_buttons & PES6_PAD_L2) &&
+           !(pes6_ps2pad_buttons & PES6_PAD_R3) && (delta >= 0x7000 || delta <= -0x7000);
+}
+
 /* Standing with the ball the game marks no owner. Its own datum is the idle handler's (chara_act_00_idle 0x08EE5028):
  * sub-state 2 is "standing on the ball", entered and kept while he is the last to touch it, and it plays motion 0x19
  * while the ball is low. Returns him, 0 if he is not so. */
@@ -1685,6 +1701,10 @@ static void rainbow_step(void) {
             ask[0] = 1; move[0] = (uint8_t)which; wanted_side[0] = (uint8_t)side; run_facing = run;
         }
     }
+    {
+        uint16_t facing;
+        if (sombrero_gesture(&facing)) { ask[0] = 1; move[0] = FLICK_ARCOIRIS; want_dir[0] = DIR_BACK; first_facing[0] = facing; }
+    }
     for (unsigned pad = 0; pad < 8; pad++) {
         const uint32_t rec = PES6_PAD_RECORDS + pad * PES6_PAD_RECORD_STRIDE;
         if (psp_read32(rec + PES6_PAD_RECORD_PRESSED) & 0x0004u) {                       /* R3 */
@@ -1698,8 +1718,7 @@ static void rainbow_step(void) {
                 psp_read8(PES6_PLAYERS + (uint32_t)last * PES6_PLAYER_SIZE + PES6_PLAYER_PAD) == pad) {
                 ask[pad] = 1;
                 move[pad] = FLICK_ARCOIRIS;
-                want_dir[pad] = (uint8_t)(pad ? DIR_FRONT : (pes6_ps2pad_buttons & PES6_PAD_L2) ? DIR_BACK    /* the sombrero's own command */
-                                              : flick_direction(pes6_ps2pad_left, first_facing[pad]));
+                want_dir[pad] = (uint8_t)(pad ? DIR_FRONT : flick_direction(pes6_ps2pad_left, first_facing[pad]));
                 first_press[pad] = 0;
             }
         }
