@@ -32,8 +32,10 @@
  * ocultaciones que aplicaria a un estadio PSP convertido, sin condiciones reimplementadas. */
 extern void (*psp_hook_stadium_slot_subvis)(void);
 extern void (*psp_hook_stadium_slots_reset)(void);
+extern void (*psp_hook_stadium_vis_restore)(void);
 void psp_orig_stadium_slot_subvis(void);
 void psp_orig_stadium_slots_reset(void);
+void psp_orig_stadium_vis_restore(void);
 #define STAD_SLOTS 27
 #define STAD_SUBS 96
 static uint8_t g_stad_subvis[STAD_SLOTS][STAD_SUBS];
@@ -42,6 +44,11 @@ static void stad_slot_subvis_hook(void) {
     const uint32_t slot = psp_cpu.r[4], sub = psp_cpu.r[5], val = psp_cpu.r[6];
     if (slot < STAD_SLOTS && sub < STAD_SUBS) g_stad_subvis[slot][sub] = (uint8_t)val;
     psp_orig_stadium_slot_subvis();
+}
+/* 0888a7ac llama a 0882dd84 en cada cuadro (todo visible) y despues oculta segun la camara. */
+static void stad_vis_restore_hook(void) {
+    stad_subvis_reset();
+    psp_orig_stadium_vis_restore();
 }
 static void stad_slots_reset_hook(void) {
     stad_subvis_reset();
@@ -138,6 +145,16 @@ static uint32_t *rx_texture_px(const p6m_tex *t, int *w, int *h) {
 #define CROWD_H      64
 #define CROWD_HDR    16u
 #define CROWD_SIZE   (CROWD_HDR + CROWD_PALS * 1024u + CROWD_FRAMES * CROWD_W * CROWD_H)
+/* Version 2 (datos de PC): 8 paletas base, plantillas 0x2925/6/7 y paleta de 0x2b03; 32 cuadros,
+ * segunda capa 0x2930/1 (64x64) y los pixeles 16x16 de 0x2b03. */
+#define CROWD2_PALS  12
+#define CROWD2_L2    64
+#define CROWD2_SIZE  (CROWD_HDR + CROWD2_PALS * 1024u + CROWD_FRAMES * CROWD_W * CROWD_H + \
+                      2u * CROWD2_L2 * CROWD2_L2 + 256u)
+#define FRAME_L2     CROWD_FRAMES           /* 32 y 33: segunda capa */
+#define FRAME_STRIP  (CROWD_FRAMES + 2)     /* 0x2b03 */
+#define PAL_STRIP    CROWD_PALS
+#define STRIP_TEX    0x2b03u
 
 static int crowd_side(uint32_t tid) { return tid >= 0x2774u && tid <= 0x2777u ? (int)(tid - 0x2774u) : -1; }
 
@@ -158,13 +175,20 @@ static struct {
     uint32_t off, crc;
     char path[1024];
     uint8_t *data;
-    uint32_t *px[CROWD_PALS][CROWD_FRAMES];
-    uint32_t hash[CROWD_PALS][CROWD_FRAMES];
+    int version;
+    uint64_t teams;                      /* colores y niveles con que se compusieron */
+    uint8_t lut[CROWD_PALS + 1][1024];
+    uint32_t *px[CROWD_PALS + 1][FRAME_STRIP + 1];
+    uint32_t hash[CROWD_PALS + 1][FRAME_STRIP + 1];
 } g_crowd = { .bank = -1 };
 
+static void crowd_drop_px(void) {
+    for (int p = 0; p <= CROWD_PALS; p++)
+        for (int f = 0; f <= FRAME_STRIP; f++) { free(g_crowd.px[p][f]); g_crowd.px[p][f] = NULL; }
+}
+
 static void crowd_drop(void) {
-    for (int p = 0; p < CROWD_PALS; p++)
-        for (int f = 0; f < CROWD_FRAMES; f++) { free(g_crowd.px[p][f]); g_crowd.px[p][f] = NULL; }
+    crowd_drop_px();
     free(g_crowd.data);
     g_crowd.data = NULL;
     g_crowd.bank = -1;
@@ -180,9 +204,10 @@ static int crowd_bank_use(int bank) {
     g_crowd.bank = bank; g_crowd.off = off; g_crowd.crc = crc;
     snprintf(g_crowd.path, sizeof g_crowd.path, "%s", path);
     FILE *f = fopen(path, "rb");
-    uint8_t *buf = size == CROWD_SIZE ? (uint8_t *)malloc(size) : NULL;
+    uint8_t *buf = size == CROWD_SIZE || size == CROWD2_SIZE ? (uint8_t *)malloc(size) : NULL;
     int ok = f && buf && fseek(f, (long)off, SEEK_SET) == 0 && fread(buf, 1, size, f) == size &&
-             (uint32_t)crc32(0L, buf, (uInt)size) == crc && !memcmp(buf, "P6CR\1\0", 6);
+             (uint32_t)crc32(0L, buf, (uInt)size) == crc && !memcmp(buf, "P6CR", 4) &&
+             buf[4] == (size == CROWD_SIZE ? 1 : 2) && !buf[5];
     if (f) fclose(f);
     if (!ok) {
         free(buf);
@@ -190,20 +215,91 @@ static int crowd_bank_use(int bank) {
         return 0;
     }
     g_crowd.data = buf;
+    g_crowd.version = buf[4];
+    g_crowd.teams = ~0ull;
+    if (g_crowd.version == 1) memcpy(g_crowd.lut, buf + CROWD_HDR, CROWD_PALS * 1024u);
     fprintf(stderr, "[p6mesh] publico animado: banco %d de %s\n", bank, path);
     return 1;
+}
+
+/* Composicion de PES6.exe (008971a0 y 00897300). Indices logicos de paleta. */
+static void crowd_compose(const uint8_t colour[2], const uint8_t level[2]) {
+    static const int8_t adjust[CROWD_PALS] = { -3, -2, -3, -2, 1, 2, 0, 1 };   /* 00d3a9a0 */
+    static const uint8_t pick[5][14] = {                                       /* 00d3a958 */
+        { 0,1, 1,1, 2,2, 2,2, 2,2, 2,2, 2,2 }, { 0,1, 0,0, 1,1, 2,2, 2,2, 2,2, 2,2 },
+        { 0,1, 0,0, 0,1, 1,1, 2,2, 2,2, 2,2 }, { 0,1, 0,1, 0,1, 0,1, 0,1, 1,1, 2,2 },
+        { 0,1, 0,1, 0,1, 0,1, 0,0, 0,0, 1,2 } };
+    const uint8_t *base = g_crowd.data + CROWD_HDR;
+    const uint8_t *t25 = base + 8 * 1024u, *t26 = base + 9 * 1024u, *t27 = base + 10 * 1024u;
+    for (int i = 0; i < CROWD_PALS; i++) {
+        const int side = (i & ~1) == 2;
+        const unsigned lo = colour[side] & 15u, hi = colour[side] >> 4;
+        int lv = level[side] + adjust[i];
+        lv = lv < 0 ? 0 : lv > 6 ? 6 : lv;
+        unsigned n = (lo + hi + (unsigned)lv) % 10u;
+        const unsigned col[2] = { lo, hi };
+        uint8_t *d = g_crowd.lut[i];
+        memcpy(d, base + (size_t)i * 1024u, 1024);
+        memcpy(d + 4 * 0xC0, t27, 4 * 0x40);
+        memcpy(d + 4 * 0xA0, t26 + 4 * 0xA0, 4 * 0x20);
+        for (int g = 0; g < 5; g++, d += 4 * 32) {
+            const int a = pick[g][2 * lv], b = pick[g][2 * lv + 1];
+            if (a == 2) {
+                memcpy(d, t26 + n * 64u, 64);
+                memcpy(d + 64, t26 + n * 64u, 64);
+                n = (n + 1) % 10u;
+            } else {
+                memcpy(d, t25 + col[a] * 64u, 64);
+                memcpy(d + 64, t25 + col[b] * 64u, 64);
+            }
+        }
+    }
+    const unsigned strip[6] = { colour[0] & 15u, colour[0] >> 4, colour[0] & 15u,
+                                colour[1] & 15u, colour[1] >> 4, colour[1] & 15u };
+    memcpy(g_crowd.lut[PAL_STRIP], base + 11 * 1024u, 1024);
+    for (int k = 0; k < 6; k++) memcpy(g_crowd.lut[PAL_STRIP] + k * 64, t25 + strip[k] * 64u, 64);
+}
+
+/* Recompone cuando el juego cambia los equipos. */
+static void crowd_teams_update(void) {
+    if (!g_crowd.data || g_crowd.version != 2) return;
+    const uint8_t colour[2] = { psp_read8(PES6_CROWD_COLOUR), psp_read8(PES6_CROWD_COLOUR + 1) };
+    const uint8_t level[2] = { psp_read8(PES6_CROWD_LEVEL), psp_read8(PES6_CROWD_LEVEL + 1) };
+    const uint64_t key = (uint64_t)colour[0] | (uint64_t)colour[1] << 8 |
+                         (uint64_t)level[0] << 16 | (uint64_t)level[1] << 24;
+    if (key == g_crowd.teams) return;
+    g_crowd.teams = key;
+    crowd_drop_px();
+    crowd_compose(colour, level);
+    if (getenv("PES6_CROWD_LOG"))
+        fprintf(stderr, "[p6mesh] publico: color %02x %02x nivel %u %u\n",
+                colour[0], colour[1], level[0], level[1]);
+}
+
+/* Las franjas 0x2b03 solo se dibujan si el paquete trae su paleta por equipos (version 2). */
+static int crowd_bank_has_strip(void) {
+    const char *path;
+    uint32_t off, size, crc;
+    return pes6_assets_crowd(0, &path, &off, &size, &crc) && size == CROWD2_SIZE;
 }
 
 static const uint32_t *crowd_frame(int pal, int frame, uint32_t *hash) {
     if (!g_crowd.data) return NULL;
     uint32_t **px = &g_crowd.px[pal][frame];
     if (!*px) {
-        const uint8_t *lut = g_crowd.data + CROWD_HDR + (size_t)pal * 1024u;
-        const uint8_t *src = g_crowd.data + CROWD_HDR + CROWD_PALS * 1024u + (size_t)frame * CROWD_W * CROWD_H;
-        uint32_t *out = (uint32_t *)malloc((size_t)CROWD_W * CROWD_H * sizeof *out);
+        const uint8_t *lut = g_crowd.lut[pal];
+        const uint8_t *src = g_crowd.data + CROWD_HDR +
+                             (size_t)(g_crowd.version == 2 ? CROWD2_PALS : CROWD_PALS) * 1024u;
+        int count = CROWD_W * CROWD_H;
+        if (frame < CROWD_FRAMES) src += (size_t)frame * CROWD_W * CROWD_H;
+        else {
+            src += (size_t)CROWD_FRAMES * CROWD_W * CROWD_H + (size_t)(frame - FRAME_L2) * CROWD2_L2 * CROWD2_L2;
+            count = frame == FRAME_STRIP ? 256 : CROWD2_L2 * CROWD2_L2;
+        }
+        uint32_t *out = (uint32_t *)malloc((size_t)count * sizeof *out);
         if (!out) return NULL;
         uint64_t hs = 1469598103934665603ull;
-        for (int i = 0; i < CROWD_W * CROWD_H; i++) {
+        for (int i = 0; i < count; i++) {
             const uint8_t *q = lut + 4u * src[i];
             out[i] = (uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24;
             for (int b = 0; b < 4; b++) { hs ^= q[b]; hs *= 1099511628211ull; }
@@ -282,117 +378,101 @@ static int tex_info_get(const p6m_model *M, tex_info *ti, uint32_t k, uint32_t t
     return 1;
 }
 
-/* ---- pantalla gigante dinamica PS2 (material 0x2752): marcador dibujado en RGBA 0xAABBGGRR ---- */
-static const uint8_t k_font[][5] = {
-    /* A-Z, 0-9, space, '-', ':', '!' */
-    {0x0E,0x11,0x11,0x1F,0x11},{0x1E,0x11,0x11,0x1E,0x10},{0x0E,0x11,0x10,0x11,0x0E},{0x1E,0x11,0x11,0x1E,0x10},
-    {0x1F,0x10,0x1E,0x10,0x1F},{0x1F,0x10,0x1E,0x10,0x10},{0x0E,0x11,0x17,0x11,0x0E},{0x11,0x11,0x1F,0x11,0x11},
-    {0x1F,0x04,0x04,0x04,0x1F},{0x07,0x02,0x02,0x12,0x0C},{0x11,0x12,0x1C,0x12,0x11},{0x10,0x10,0x10,0x10,0x1F},
-    {0x11,0x1B,0x15,0x11,0x11},{0x11,0x19,0x15,0x13,0x11},{0x0E,0x11,0x11,0x11,0x0E},{0x1E,0x11,0x1E,0x10,0x10},
-    {0x0E,0x11,0x11,0x15,0x0E},{0x1E,0x11,0x1E,0x12,0x11},{0x0F,0x10,0x0E,0x01,0x1E},{0x1F,0x04,0x04,0x04,0x04},
-    {0x11,0x11,0x11,0x11,0x0E},{0x11,0x11,0x11,0x0A,0x04},{0x11,0x11,0x15,0x1B,0x11},{0x11,0x0A,0x04,0x0A,0x11},
-    {0x11,0x0A,0x04,0x04,0x04},{0x1F,0x01,0x0E,0x10,0x1F},
-    {0x0E,0x11,0x13,0x15,0x0E},{0x04,0x0C,0x04,0x04,0x0E},{0x0E,0x11,0x02,0x04,0x1F},{0x1E,0x01,0x0E,0x01,0x1E},
-    {0x02,0x06,0x0A,0x1F,0x02},{0x1F,0x10,0x1E,0x01,0x1E},{0x06,0x08,0x1E,0x11,0x0E},{0x1F,0x01,0x02,0x04,0x08},
-    {0x0E,0x11,0x0E,0x11,0x0E},{0x0E,0x11,0x0F,0x02,0x0C},
-    {0,0,0,0,0},{0x08,0x08,0x08,0,0x08},{0,0x04,0,0x04,0},{0x04,0x04,0x1F,0x04,0x04}
-};
-static int k_font_idx(char c) {
-    if (c >= 'A' && c <= 'Z') return c - 'A';
-    if (c >= '0' && c <= '9') return 26 + c - '0';
-    if (c == ' ') return 36;
-    if (c == '-') return 37;
-    if (c == ':') return 38;
-    if (c == '!') return 39;
-    return 36;
+/* ---- pantalla gigante --------------------------------------------------------
+ * La anima el propio juego: 08831648 avanza el programa de cuadros (tabla 0x089B082C,
+ * identica en PC) y 0883183C aplica sobre el atlas 0x2751 la ventana UV y el fundido. Con
+ * los modelos PSP vacios, 08831648 salia porque la ranura 12 no tiene modelo: se le
+ * presta un puntero durante la llamada (solo lo compara con 0). */
+#define SCR_DUR    0x089F60DCu   /* u16 cuadros transcurridos */
+#define SCR_LEN    0x089F60DEu   /* u16 duracion del cuadro */
+#define SCR_FLAGS  0x089F60E0u   /* u16: imagen, transicion, fundido */
+#define SCR_U      0x089F60E4u   /* float */
+#define SCR_V      0x089F60E8u   /* float */
+#define SCR_WHITE  0x089B06B0u   /* RGB del fundido */
+
+extern void (*psp_hook_stadium_screen_step)(void);
+void psp_orig_stadium_screen_step(void);
+static void stad_screen_step_hook(void) {
+    const uint32_t tbl = psp_read32(0x089F5F6Cu);
+    const uint32_t model = tbl + 12u * 96u;
+    const int lend = tbl >= 0x08000000u && tbl < 0x0A000000u && psp_read32(model) == 0;
+    if (lend) psp_write32(model, 1);
+    psp_orig_stadium_screen_step();
+    if (lend) psp_write32(model, 0);
 }
-static uint32_t scr_px(int r, int g, int b) {
-    return (uint32_t)(r < 0 ? 0 : r > 255 ? 255 : r) | (uint32_t)(g < 0 ? 0 : g > 255 ? 255 : g) << 8 |
-           (uint32_t)(b < 0 ? 0 : b > 255 ? 255 : b) << 16 | 0xFF000000u;
+
+static const uint32_t *g_scr_src;   /* atlas original */
+static uint32_t *g_scr_buf;         /* atlas con el fundido aplicado */
+static uint32_t g_scr_key;
+
+static void screen_reset(void) {
+    free(g_scr_buf);
+    g_scr_buf = NULL; g_scr_src = NULL; g_scr_key = 0;
 }
-static void scr_rect(uint32_t *p, int w, int h, int x0, int y0, int x1, int y1, uint32_t col) {
-    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > w) x1 = w; if (y1 > h) y1 = h;
-    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) p[y * w + x] = col;
+
+/* 08836318 / 0881D174 / 0881D098: c' = c + t*(destino - c)/T sobre la paleta (alfa intacto);
+ * el fundido 0x500 pone toda la paleta en un color que va de blanco a negro. */
+static void screen_fade(uint32_t flags, int t, int len, int *solid, int *to_white, int *num, int *den) {
+    *solid = 0; *to_white = 0; *num = 0; *den = 1;
+    switch (flags & 0xF00u) {
+    case 0x600: *num = (t & 0x10) ? 20 : 0; *den = 100; break;
+    case 0x500: *solid = 1; *num = t; *den = len; break;
+    case 0x400: *to_white = 1; *num = t; *den = len; break;
+    case 0x300: *num = t; *den = len; break;
+    case 0x200: *num = len - t; *den = len; break;
+    case 0x100: *num = 1; *den = 1; break;
+    default: break;
+    }
+    if (*den <= 0) { *num = 0; *den = 1; }
 }
-static void scr_text(uint32_t *p, int w, int h, int x, int y, const char *s, int sc, uint32_t col) {
-    for (; *s; s++) {
-        const int fi = k_font_idx(*s);
-        for (int cx = 0; cx < 5; cx++) {
-            const uint8_t bits = k_font[fi][cx];
-            for (int cy = 0; cy < 7; cy++) if (bits & (1u << cy)) {
-                for (int dy = 0; dy < sc; dy++) for (int dx = 0; dx < sc; dx++) {
-                    const int px = x + cx * sc + dx;
-                    const int yy = y + cy * sc + dy;
-                    if (px >= 0 && px < w && yy >= 0 && yy < h) p[yy * w + px] = col;
+
+static void screen_update(p6mesh_set *s) {
+    const uint32_t flags = psp_read16(SCR_FLAGS);
+    const int t = (int)psp_read16(SCR_DUR), len = (int)psp_read16(SCR_LEN);
+    if (!len) return;                       /* el programa aun no arranco: atlas sin tocar */
+    union { uint32_t u; float f; } cu, cv;
+    cu.u = psp_read32(SCR_U); cv.u = psp_read32(SCR_V);
+    const float f = (float)t / (float)len;
+    float u = 0.0f, v = 0.0f, su = 1.0f, sv = 1.0f;
+    switch (flags & 0xF0u) {
+    case 0x30: v = f * 0.5f; break;
+    case 0x20: u = v = 0.25f - f * 0.25f; su = sv = f; break;
+    case 0x10: v = 0.25f - f * 0.25f; sv = f; break;
+    default: break;
+    }
+    int solid, to_white, num, den;
+    screen_fade(flags, t, len, &solid, &to_white, &num, &den);
+    const uint32_t key = 0x80000000u | ((uint32_t)solid << 30) | ((uint32_t)to_white << 29) |
+                         (uint32_t)((num * 4096) / den);
+    for (int i = 0; i < s->n; i++) {
+        pes6_ge_mesh *m = &s->m[i];
+        if (!m->ad_screen || !m->px) continue;
+        m->ad_su = su; m->ad_sv = sv; m->ad_ou = u + cu.f; m->ad_ov = v + cv.f;
+        const size_t n = (size_t)m->tw * (size_t)m->th;
+        if (!g_scr_src) {
+            g_scr_src = m->px;
+            g_scr_buf = (uint32_t *)malloc(n * 4);
+            if (!g_scr_buf) { g_scr_src = NULL; return; }
+            g_scr_key = 0;
+        }
+        if (key != g_scr_key) {
+            const int white[3] = { psp_read8(SCR_WHITE), psp_read8(SCR_WHITE + 1), psp_read8(SCR_WHITE + 2) };
+            for (size_t k = 0; k < n; k++) {
+                const uint32_t c = g_scr_src[k];
+                uint32_t out = c & 0xFF000000u;
+                for (int ch = 0; ch < 3; ch++) {
+                    int x = (int)((c >> (8 * ch)) & 255u);
+                    if (solid) x = white[ch] + num * (0 - white[ch]) / den;
+                    else x += num * ((to_white ? white[ch] : 0) - x) / den;
+                    out |= (uint32_t)(x & 255) << (8 * ch);
                 }
+                g_scr_buf[k] = out;
             }
+            g_scr_key = key;
         }
-        x += 6 * sc;
-    }
-}
-static int scr_text_w(const char *s, int sc) { int n = 0; for (; *s; s++) n++; return n * 6 * sc; }
-static void scr_team_name(int side, char *out, int cap) {
-    out[0] = 0;
-    int k = 0;
-    if (side == 0 || side == 1) {
-        const uint32_t team = pes6_match_team(side);
-        const uint32_t at = team < 296 ? psp_read32(0x089AA89Cu + team * 16u) : 0;
-        if (at) {
-            for (; k + 1 < cap; k++) {
-                const uint8_t c = psp_read8(at + (uint32_t)k);
-                if (!c) break;
-                out[k] = (char)((c >= 'a' && c <= 'z') ? c - 32 : c);
-            }
-        }
-    }
-    if (!k) {
-        const char *d = side == 1 ? "AWAY" : "HOME";
-        for (; d[k] && k + 1 < cap; k++) out[k] = d[k];
-    }
-    out[k] = 0;
-}
-static int g_scr_prev[2] = { -1, -1 };
-static double g_scr_flash_until;
-static void render_screen_texture(uint32_t *p, int w, int h, int secs, int g0, int g1, double now, int force) {
-    static int last_secs = -1, last_goals[2] = { -1, -1 };
-    static int last_flash;
-    const int flashing = now < g_scr_flash_until;
-    if (!force && secs == last_secs && g0 == last_goals[0] && g1 == last_goals[1] && flashing == last_flash) return;
-    last_secs = secs; last_goals[0] = g0; last_goals[1] = g1; last_flash = flashing;
-    const uint32_t bg = scr_px(8, 14, 28), panel = scr_px(0, 92, 48), panel2 = scr_px(0, 62, 34);
-    const uint32_t white = scr_px(245, 245, 245), yellow = scr_px(250, 230, 80), red = scr_px(220, 30, 35);
-    scr_rect(p, w, h, 0, 0, w, h, bg);
-    const int pw = 64;
-    scr_rect(p, w, h, 0, 6, pw, h - 6, panel);
-    scr_rect(p, w, h, w - pw, 6, w, h - 6, panel);
-    scr_rect(p, w, h, 0, 6, pw, 26, panel2); scr_rect(p, w, h, 0, h - 26, pw, h - 6, panel2);
-    scr_rect(p, w, h, w - pw, 6, w, 26, panel2); scr_rect(p, w, h, w - pw, h - 26, w, h - 6, panel2);
-    scr_rect(p, w, h, 0, 6, w, 9, white); scr_rect(p, w, h, 0, h - 9, w, h - 6, white);
-    scr_rect(p, w, h, pw, 6, pw + 2, h - 6, white); scr_rect(p, w, h, w - pw - 2, 6, w - pw, h - 6, white);
-    const char *kn = "KONAMI";
-    const int kw = scr_text_w(kn, 2);
-    scr_text(p, w, h, (pw - kw) / 2 + 1, 20, kn, 2, white);
-    scr_text(p, w, h, w - pw + (pw - kw) / 2 + 1, 20, kn, 2, white);
-    scr_text(p, w, h, (pw - kw) / 2 + 1, 100, kn, 2, white);
-    scr_text(p, w, h, w - pw + (pw - kw) / 2 + 1, 100, kn, 2, white);
-    if (flashing) {
-        const int gw = scr_text_w("GOAL!", 3);
-        scr_text(p, w, h, (w - gw) / 2, 48, "GOAL!", 3, ((int)(now * 8.0) & 1) ? yellow : white);
-    } else {
-        char th[17], ta[17], sc[16], tm[16];
-        scr_team_name(0, th, sizeof th); scr_team_name(1, ta, sizeof ta);
-        snprintf(sc, sizeof sc, "%d-%d", g0, g1);
-        snprintf(tm, sizeof tm, "%02d:%02d", (secs / 60) % 100, secs % 60);
-        if (strlen(th) > 12) th[12] = 0;
-        if (strlen(ta) > 12) ta[12] = 0;
-        const int cw = w - 2 * pw;
-        scr_text(p, w, h, pw + (cw - scr_text_w(th, 1)) / 2, 14, th, 1, white);
-        scr_text(p, w, h, pw + (cw - scr_text_w(sc, 3)) / 2, 34, sc, 3, white);
-        scr_text(p, w, h, pw + (cw - scr_text_w(ta, 1)) / 2, 68, ta, 1, white);
-        scr_text(p, w, h, pw + (cw - scr_text_w(tm, 2)) / 2, 96, tm, 2, ((int)(now * 2.0) & 1) ? yellow : white);
-        /* barra de actividad en movimiento */
-        const int barw = 30, bx = pw + 8 + (int)((now * 30.0)) % (cw - 8 - barw + 1);
-        scr_rect(p, w, h, bx, 122, bx + barw, 126, red);
+        m->px = g_scr_buf;
+        uint32_t h = key * 2654435761u;
+        m->tex_hash = h ? h : 1;
     }
 }
 
@@ -661,10 +741,12 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             mat_state[sec->mat] = 1;               /* omitido hasta comprobar textura */
             const p6m_mat *mt = &M.mats[sec->mat];
             const uint32_t tid = mat_tex_id(mt);
-            /* Tiras solidas azul/gris de grada (0x2b03, UV en las filas gris y azul de la
-             * paleta 16x16): no son parte del estadio; el publico 0x27d8/0x27d9 si se
-             * conserva. */
-            if ((tid & 0x00FFFFFFu) == 0x2b03u) continue;
+            /* 0x2752 es una textura del estadio PSP que el juego solo muestra en el programa 2
+             * de la pantalla; no existe en los datos PS2: no se dibuja nada en su lugar. */
+            if ((tid & 0x00FFFFFFu) == 0x2752u) continue;
+            /* Franjas de grada 0x2b03: PES6.exe las pinta con los colores de los equipos; sin
+             * esa paleta (paquetes de PS2) no se dibujan. */
+            if ((tid & 0x00FFFFFFu) == STRIP_TEX && !crowd_bank_has_strip()) continue;
             const int ti = mt->tex;
             if (ti < 0 || (uint32_t)ti >= M.ntex || !ti_inf) continue;
             if (!tex_info_get(&M, ti_inf, (uint32_t)ti, tid, mt->name, weather, winter)) continue;
@@ -788,15 +870,27 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             const uint32_t tid_m = gr[g].tid & 0x00FFFFFFu;
             m->fixed_lod = (tid_m == 0x2710u);
             if (tid_m == STRIPE_TEX) stripes_add(s, s->n - 1, ti, col[m->idx[0]], winter);
-            const int cpal = crowd_palette(tid_m, gr[g].slot);
-            if (cpal >= 0 && ti->w == CROWD_W && ti->h == CROWD_H) {
+            int cpal = crowd_palette(tid_m, gr[g].slot), cside = crowd_side(tid_m), cfix = -1;
+            int cw_ = CROWD_W, ch_ = CROWD_H;
+            /* 00897c50: 0x2779/0x277a = patron 0x2930/1 con la paleta de la ranura. */
+            if ((tid_m == 0x2779u || tid_m == 0x277au) && gr[g].slot >= 14 && gr[g].slot <= 17 &&
+                crowd_bank_has_strip()) {
+                static const uint8_t pal2[4] = { 3, 1, 7, 5 };      /* ranuras 14..17 */
+                cpal = pal2[gr[g].slot - 14];
+                cfix = FRAME_L2 + (int)(tid_m - 0x2779u);
+                cw_ = ch_ = CROWD2_L2;
+            } else if (tid_m == STRIP_TEX) {
+                cpal = PAL_STRIP; cfix = FRAME_STRIP; cw_ = ch_ = 16;
+            }
+            if (cpal >= 0 && ti->w == cw_ && ti->h == ch_) {
                 if (s->ncrowd == s->capcrowd) {
                     const int cap = s->capcrowd ? s->capcrowd * 2 : 8;
                     struct p6mesh_crowd *q = (struct p6mesh_crowd *)realloc(s->crowd, (size_t)cap * sizeof *q);
                     if (q) { s->crowd = q; s->capcrowd = cap; }
                 }
                 if (s->ncrowd < s->capcrowd)
-                    s->crowd[s->ncrowd++] = (struct p6mesh_crowd){ s->n - 1, (uint8_t)crowd_side(tid_m), (uint8_t)cpal };
+                    s->crowd[s->ncrowd++] = (struct p6mesh_crowd){ s->n - 1, (uint8_t)(cfix < 0 ? cside : 0),
+                                                                 (uint8_t)cpal, (int8_t)cfix };
             }
             if (slot == 8 && tid_m == 0x2710u) {
                 float *cv = NULL; uint32_t *cc = NULL, *ci = NULL, cnv = 0, cnt = 0;
@@ -831,7 +925,9 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
             m->ad_anim = gr[g].anim;
             m->ad_phase = gr[g].phase;
             m->ad_ov = gr[g].phase;
-            m->ad_screen = (tid_m == 0x2752u) ? 1 : 0;
+            m->ad_screen = (tid_m == 0x2751u && (gr[g].slot == 12 || gr[g].slot == 2)) ? 1 : 0;
+            m->ad_su = 1.0f; m->ad_ou = 0.0f; m->ad_sv = 0.25f;
+            if (m->ad_screen) { m->ad_anim = 1; m->ad_ov = 0.0f; m->ad_sv = 1.0f; }
             /* Estados GS de las ranuras fijas del estadio PS2 (dumps SLES-543.62):
              * - ranura 0 (0x2718): cielo, primero y sin profundidad.
              * - ranura 1: modelo de fondo/cubierta, GS ATST=NEVER+AFail FB_ONLY y
@@ -852,14 +948,19 @@ static int add_mesh(p6mesh_set *s, const pes6_p6m_asset *a, int slot, int weathe
                 m->ground_decal = ground && (ti->semi || ti->partial || ti->line || gr[g].overlay ||
                                              any_alpha || (slot == 8 && tid_m == 0x274eu));
             m->layer = !m->ground_decal ? 0 : (vis_slot_m == 22 ? 2000 : (field ? (g + 1) : 1000));
+            /* Banco de publico de PC: las mallas con mezcla se dibujan en orden de ranura, como el
+             * original; si no, el cerco (ranura 24) escribe Z antes que el publico (14..17). */
+            if (m->blend && !m->ground_decal && crowd_bank_has_strip()) m->layer = gr[g].slot + 1;
             /* El GS escribe Z (ZBUF.ZMSK=0) tambien en los materiales con ABE=1; solo el
              * fondo (ranura 1), el cielo, los decales y el halo de la ranura 22 lo omiten. */
             m->blend_zwrite = !(m->sky || m->ground_decal);
-            /* Vallas (asset 9/10, nodos 21/7): PS2 y PSP no comparten las categorias de
-             * subnodo, y aplicarles la visibilidad PSP las ocultaba (categorias 8 y 9 de la
-             * ranura 21 quedan apagadas). Siempre visibles. */
+            /* Vallas (asset 9/10, nodos 21/7): siempre visibles; con las categorias de camara
+             * del juego desaparecen las del fondo. */
             m->vis_slot = (slot == 9 || slot == 10) ? -1 : gr[g].slot;
-            m->vis_cat = gr[g].cat;
+            /* Publico animado de PC (0x2774..0x2778): 009647a0 lo apaga por subnodo en algunas camaras
+             * (igual que la PSP); a peticion del usuario se deja encendido en partido y
+             * repeticiones. Sigue la ocultacion por ranura. */
+            m->vis_cat = (tid_m >= 0x2774u && tid_m <= 0x2778u && crowd_bank_has_strip()) ? -1 : gr[g].cat;
             m->hidden = 0;
             static _Atomic uint64_t uid_seq = 1;
             uint64_t u = atomic_fetch_add_explicit(&uid_seq, 1, memory_order_relaxed);
@@ -1114,6 +1215,7 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
                 if (g_set.n) pes6_p6mesh_free(&g_set);
                 g_set = pre;
                 g_anim_t0 = 0.0;
+                screen_reset();
                 atomic_store_explicit(&g_current, key, memory_order_relaxed);
                 ready = 1;
                 fprintf(stderr, "[p6mesh] estadio nativo %d activo (variante %d, publico %d) [precargado]\n",
@@ -1123,6 +1225,7 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
         if (!ready) {
             if (g_set.n) pes6_p6mesh_free(&g_set);
             g_anim_t0 = 0.0;
+            screen_reset();
             atomic_store_explicit(&g_current, key, memory_order_relaxed);
             if (pend >= 0) {
                 if (pes6_p6mesh_load_variant(&g_set, pend, variant))
@@ -1150,7 +1253,7 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
             pes6_ge_mesh *m = &g_set.m[i];
             const int sl = m->vis_slot, ct = m->vis_cat;
             const int show = (sl < 0 || sl >= STAD_SLOTS) ? 1 :
-                             (slot_vis[sl] && ct >= 0 && ct < STAD_SUBS && g_stad_subvis[sl][ct]);
+                             (slot_vis[sl] && (ct < 0 || (ct < STAD_SUBS && g_stad_subvis[sl][ct])));
             m->hidden = !show;
             if (!show) nhidden++;
         }
@@ -1188,10 +1291,11 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
     }
     const float anim = (float)(off - floor(off));
     for (int i = 0; i < g_set.n; i++)
-        if (g_set.m[i].ad_anim) g_set.m[i].ad_ov = g_set.m[i].ad_phase + anim;
+        if (g_set.m[i].ad_anim && !g_set.m[i].ad_screen) g_set.m[i].ad_ov = g_set.m[i].ad_phase + anim;
     stripes_update(&g_set, camera);
     /* Publico: el cuadro de cada tribuna lo calcula el propio juego. */
     if (g_set.ncrowd && crowd_bank_use(psp_read8(PES6_CROWD_BANK) ? 1 : 0)) {
+        crowd_teams_update();
         static int log_left = -1;
         static uint32_t log_last = 0xFFFFFFFFu;
         if (log_left < 0) log_left = getenv("PES6_CROWD_LOG") ? 2000 : 0;
@@ -1206,8 +1310,9 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
         }
         for (int i = 0; i < g_set.ncrowd; i++) {
             const struct p6mesh_crowd *cw = &g_set.crowd[i];
-            const unsigned frame = psp_read8(PES6_CROWD_FRAME + cw->side);
-            if (frame >= CROWD_FRAMES) continue;
+            unsigned frame = psp_read8(PES6_CROWD_FRAME + cw->side);
+            if (cw->fix >= 0) frame = (unsigned)cw->fix;
+            else if (frame >= CROWD_FRAMES) continue;
             uint32_t hash;
             const uint32_t *px = crowd_frame(cw->pal, (int)frame, &hash);
             if (!px) continue;
@@ -1215,26 +1320,7 @@ static const pes6_ge_mesh *scene_cb(const float camera[12], int *count) {
             g_set.m[cw->mesh].tex_hash = hash;
         }
     }
-    int have_screen = 0;
-    for (int i = 0; i < g_set.n; i++) if (g_set.m[i].ad_screen) have_screen = 1;
-    if (have_screen) {
-        int g0 = pes6_team_goals(0), g1 = pes6_team_goals(1);
-        if (g0 < 0) g0 = 0; if (g1 < 0) g1 = 0;
-        if (g_scr_prev[0] >= 0 && (g0 != g_scr_prev[0] || g1 != g_scr_prev[1])) g_scr_flash_until = now + 2.5;
-        g_scr_prev[0] = g0; g_scr_prev[1] = g1;
-        const int secs = (int)el;
-        const int tick = (int)(now * 4.0);
-        for (int i = 0; i < g_set.n; i++) if (g_set.m[i].ad_screen && g_set.m[i].px) {
-            uint32_t *sp = (uint32_t *)(uintptr_t)g_set.m[i].px;
-            static int last_tick = -1, last_g[2] = { -1, -1 }, last_fl;
-            const int fl = now < g_scr_flash_until;
-            if (tick == last_tick && g0 == last_g[0] && g1 == last_g[1] && fl == last_fl) continue;
-            last_tick = tick; last_g[0] = g0; last_g[1] = g1; last_fl = fl;
-            render_screen_texture(sp, g_set.m[i].tw, g_set.m[i].th, secs, g0, g1, now, 1);
-            static uint32_t hgen = 1;
-            g_set.m[i].tex_hash = (hgen += 2);
-        }
-    }
+    screen_update(&g_set);
     if (count) *count = g_set.n;
     return g_set.m;
 }
@@ -1245,6 +1331,8 @@ void pes6_p6mesh_init(void) {
     stad_subvis_reset();
     psp_hook_stadium_slot_subvis = stad_slot_subvis_hook;
     psp_hook_stadium_slots_reset = stad_slots_reset_hook;
+    psp_hook_stadium_vis_restore = stad_vis_restore_hook;
+    psp_hook_stadium_screen_step = stad_screen_step_hook;
     pes6_ge_set_scene(scene_cb);
 }
 

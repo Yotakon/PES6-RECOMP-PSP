@@ -39,6 +39,10 @@ enum {
 /* Publico animado: cuadro (0..31) de cada una de las 4 tribunas, escrito por el setter
  * 0x08831E20 desde la maquina de secuencias 0x0893ACCC (PS2 0x18a480 / 0x2d6b70), y el byte
  * que elige el banco de cuadros (lector 0x08830C5C, PS2 0x51ff47: 0 = entrada 6913). */
+/* Color de cada equipo (dos nibbles) y nivel de aficion 0..5 por lado: los escribe 089370d0
+ * (08839070 y 0883905c); equivalen a 03b84ba3/4 y 03b84baa/b de PES6.exe. */
+#define PES6_CROWD_COLOUR  0x089F5F73u
+#define PES6_CROWD_LEVEL   0x089F5F7Bu
 #define PES6_CROWD_FRAME   0x089F60ECu
 #define PES6_CROWD_BANK    0x089F5F77u
 #define PES6_OVL_GAME_AT   0x08D4E800u

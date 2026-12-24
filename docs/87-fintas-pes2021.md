@@ -304,7 +304,7 @@ balón previsto a 20 cuadros de 1/60 s (+1) no pase de 4 m (`dx² + dz² ≤ 16`
 orden nueva, `param_4+0xf0 < 1`). El port aplica lo mismo sobre la trayectoria predicha del juego
 (balón `+0x47C` / `+0xB7C`) y `flick_hold` lleva el balón desde donde está hasta el contacto.
 El permiso por estado es el del port (0x02, 0x13, 0x19 y parado con el balón). Doble R3: 0,4 s.
-El lado del clip (espejo) se toma de la zancada en curso, el más cercano; en PES 2021 no se ha leído.
+El lado del clip (espejo) de los arcoíris sale del pie hábil, como en PES 2021 (`0x1407d9f90`: el comando 0x1A da el tipo 5B, o 5C en espejo si el atributo 0x34 vale 1; que 0x34 es el pie lo confirmó el usuario). En PES 6: bit 0 de ficha `+0x68` (base `+0x34`), 1 = zurdo.
 
 Con R1 mantenido el manejador del estado 0x40 adelanta el balón y abandona la finta; mientras dura,
 la finta no ve R1.
@@ -323,8 +323,11 @@ la finta no ve R1.
 - Comando en el port (decisión del usuario, 2026-12-23): L2 + stick derecho hacia la espalda del jugador (sector de 45° opuesto a donde mira). Vale mientras se mantenga, hasta que arranca la jugada; después el stick vuelve al centro. En PES 2021 es R3 dos veces con el stick atrás. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
 - Altura del sombrero atrás: se toma la de la fuente anclada en el primer cuadro (tobillo a 37 sobre el suelo) y solo se sube el cuadro donde quedaría bajo el suelo. Antes todo el clip subía por un solo cuadro y el jugador se elevaba unos 22 cm al arrancar.
 - La misma regla de altura aplicada al especial (`arcoiris_flick`): arrancaba con el tobillo 54 por encima del suelo.
-- Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; queda quieto hasta el primer toque y recibe un impulso con la física del port (ver abajo). El último toque sigue con el vuelo del arcoíris en carrera.
+- Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; recibe en el primer toque un impulso con la física del port (ver abajo; antes del toque, ver la excepción). El último toque sigue con el vuelo del arcoíris en carrera.
 - Sin ajuste del jugador al balón: `0x1407d6da0` solo lo hace en los tipos 0xC, 31/32, 43/44, 47/48, 5D/5E, 67/68 y 6B..72, no en 5B/5C/7F/80. El balón queda quieto hasta el primer toque (`0x1407df5e0`) y recibe destino = balón actual + (balón del toque 2 − balón del toque 1), en (cuadro 2 − cuadro 1) / ritmo.
+- **Excepción a PES 2021 (decisión del usuario, 2026-12-24):** antes del primer toque el balón no queda quieto; va desde donde está hasta el punto donde el clip lo toca (clave 1 de `.ball` más la raíz de `.root` en ese cuadro). Sin esto el pie lo tomaba por detrás y la pierna lo atravesaba. Medido: llega a 1 cm.
+- **Pie izquierdo (2026-12-24):** PES 2021 solo registra toques del derecho (cuadros 15 y 25), pero en la animación el botín izquierdo pasa a unos 6 cm del balón en el cuadro 13 (reconstrucción propia, con unos centímetros de error). El port lleva el balón a su punto en el cuadro 13 (26 a 60 Hz) para que el izquierdo lo encuentre allí.
+- **Segundo toque (corregido 2026-12-24):** las claves de `.ball` son relativas a la raíz, así que el vector entre toques debe sumar el avance de la raíz entre ellos (`.root`, 45,6 unidades de juego ≈ 18 cm hacia delante y 20,8 ≈ 8 cm de lado en la prueba). El port lo omitía y el balón quedaba corto. Medido en el cuadro 50: a 9 mm del punto del toque, altura 0,642 m (clave 0,640). Probado solo parado y con jugador diestro.
 
 ### Sombrero atrás: ¿en carrera? (verificado)
 
@@ -368,7 +371,7 @@ Portado (decisión del usuario, 2026-12-23): `flick_sombrero` en `runtime/common
 
 - Requisitos (decisión del usuario): sombrero atrás, Precisión de regate y Técnica ≥ 75; arcoíris, Precisión de regate, Velocidad de regate y Técnica ≥ 80, con la especial (rainbowflick, parado) desde Técnica 90. Sin lista de jugadores.
 - Sombrero: Técnica 75..79: siempre falla (rama de la primera tirada). 80..89: siempre sale, variante normal. ≥ 90: siempre sale, variante 7F/80. El port no sortea el resultado (decisión del usuario).
-- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera (`feintrun_heellift_3_3_000`: golpes 20 y 30, `blend_start` 38, recorrido tras el golpe −5,6 / 41,7 cm) usa el mismo último toque (1,2 y 45°), con el regate 590 o, con R1, el de esprint 4286 (decisión del usuario; en PES 2021 la rama 5B/5C/7F/80 de `0x1407d29a0` pasa a `0x1407bd430` la velocidad fija 0,55, que daría 590). El giro del balón es el de PES 2021 (2 vueltas/s, `0x14086c100`). Protección del balón (`+0x67`) hasta que la predicción del juego (224 pasos) lo pone de nuevo en el césped: con solo N, el cuerpo o la carrera del jugador lo alcanzaban al bajar (7226 → 11774 de velocidad). El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
+- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera (`feintrun_heellift_3_3_000`: golpes 20 y 30, `blend_start` 38, recorrido tras el golpe −5,6 / 41,7 cm) usa el mismo último toque (1,2 y 45°) y el mismo regate 590, con R1 o sin él: la rama 5B/5C/7F/80 de `0x1407d29a0` pasa a `0x1407bd430` la velocidad fija 0,55. Con el de esprint 4286 (probado antes) el balón caía a unos 20 m en vez de 11. El giro del balón es el de PES 2021 (2 vueltas/s, `0x14086c100`). Protección del balón (`+0x67`) hasta que la predicción del juego (224 pasos) lo pone de nuevo en el césped: con solo N, el cuerpo o la carrera del jugador lo alcanzaban al bajar (7226 → 11774 de velocidad). El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
 - El ruido de ángulo y fuerza es el de PES 2021, con la Técnica; el azar es `rand_below` del juego.
 - Distancia: animación 590 (raíz final − raíz en el toque, balón en el toque, largo × factor). Vuelo: física del port, con el ángulo de PES 2021.
 - Altura: PES 2021 usa escala = cm / 180 (`0x1406eb210`); en PES 6, ficha de la base `+0x58 & 0x3F` + 148. La escala entera va al balón en el toque; la limitada a 0,9166..1,0833, al resto.
@@ -458,3 +461,9 @@ especial (forzado), sombrero atrás.
 
 Los `.mot` y sus tablas salen de datos de PES 2021: no van en este repositorio, que es público. Se guardan aparte,
 en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
+
+### Excepciones pedidas por el usuario (2026-12-24)
+
+- Sombrero hacia atrás: del primer al segundo toque el balón va sobre el pie que lo levanta (`arcoiris_atras.mot.ball` con claves intermedias, en el hueso del pie); PES 2021 lo deja volar entre los dos. Con un archivo de solo dos claves se mantiene el vuelo.
+- Croqueta: las claves de `doble_toque*.mot.ball` llevan el balón pegado al pie que lo empuja y luego al otro, y el balón rueda (`+0x74`, eje por `+0x58`) en la dirección en que va.
+

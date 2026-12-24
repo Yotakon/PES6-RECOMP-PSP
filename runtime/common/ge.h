@@ -153,7 +153,8 @@ typedef struct pes6_ge_mesh {
     int ad_anim;             /* valla PS2 animada: ventana V de 0.25 sobre textura 256x128 */
     float ad_phase;          /* fila inicial (0, 0.25, 0.5, 0.75) */
     float ad_ov;             /* desplazamiento V actual (fase + tiempo), actualizado por p6mesh */
-    int ad_screen;           /* pantalla gigante PS2 (material 0x2752): textura rellena en runtime */
+    float ad_su, ad_ou, ad_sv; /* resto de la ventana UV (valla: 1, 0, 0.25; pantalla: la del juego) */
+    int ad_screen;           /* pantalla gigante (atlas 0x2751): ventana y fundido del juego */
     int layer;               /* orden de las capas de suelo P6M (0 = bandas de siega; >0 trozo PS2) */
     int vis_slot;            /* estadio P6M: ranura PSP (0..26) cuya visibilidad sigue la malla */
     int vis_cat;             /* estadio P6M: categoria/subnodo del trozo (+0x43) */

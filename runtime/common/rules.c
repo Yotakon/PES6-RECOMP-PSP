@@ -1212,10 +1212,17 @@ static void flick_hop(float frame) {
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
     const float drag = psp_read_f32(0x08A2F404u);
     if (!ball || g_flick.hopped || !(dt > 0.0f) || !(drag > 0.0f)) return;
-    if (frame < g_move->ball[0].t) {                         /* it lies still */
-        psp_write_f32(ball + 0x10u, g_flick.bx0);
+    if (frame < g_move->ball[0].t) {   /* not PES 2021 (the user's exception): to the place where the clip touches it */
+        float adv, lat;
+        flick_root(g_move->ball[0].t, &adv, &lat);
+        const float x = g_move->ball[0].x * FLICK_MODEL_SCALE, z = g_move->ball[0].z * FLICK_MODEL_SCALE;
+        const float gx = g_flick.x0 + g_flick.fx * (adv + z) + g_flick.sx * (lat + x);
+        const float gz = g_flick.z0 + g_flick.fz * (adv + z) + g_flick.sz * (lat + x);
+        /* there two clip frames (30 Hz) before the right boot's hit, when the left one steps past that place */
+        const float k = fminf(1.0f, frame / (g_move->ball[0].t - 4.0f));
+        psp_write_f32(ball + 0x10u, g_flick.bx0 + (gx - g_flick.bx0) * k);
         psp_write_f32(ball + 0x14u, g_flick.by0);
-        psp_write_f32(ball + 0x18u, g_flick.bz0);
+        psp_write_f32(ball + 0x18u, g_flick.bz0 + (gz - g_flick.bz0) * k);
         psp_write32(ball + 0x50u, 0);
         psp_write_f32(ball + 0x30u, 0.0f);
         psp_write8(ball + 0x67u, 8);                         /* and his own body does not nudge it on the way in */
@@ -1223,8 +1230,13 @@ static void flick_hop(float frame) {
         return;
     }
     const int steps = (int)lroundf((g_move->touch - frame) / flick_rate());
-    const float side = (g_move->ball[1].x - g_move->ball[0].x) * FLICK_MODEL_SCALE;
-    const float fwd = (g_move->ball[1].z - g_move->ball[0].z) * FLICK_MODEL_SCALE;
+    /* 0x1407df5e0: the ball's own way between the two hits, which takes in what he moves forward meanwhile (the keys
+     * are from his root) */
+    float adv0, lat0, adv1, lat1;
+    flick_root(g_move->ball[0].t, &adv0, &lat0);
+    flick_root(g_move->ball[1].t, &adv1, &lat1);
+    const float side = (g_move->ball[1].x - g_move->ball[0].x) * FLICK_MODEL_SCALE + lat1 - lat0;
+    const float fwd = (g_move->ball[1].z - g_move->ball[0].z) * FLICK_MODEL_SCALE + adv1 - adv0;
     const float dx = g_flick.fx * fwd + g_flick.sx * side, dz = g_flick.fz * fwd + g_flick.sz * side;
     const float rise = fmaxf(0.0f, -(g_move->ball[1].y - g_move->ball[0].y) * FLICK_MODEL_SCALE);
     const float dist = sqrtf(dx * dx + dz * dz);
@@ -1260,7 +1272,9 @@ static void flick_hop(float frame) {
 static void flick_hold(float frame) {
     const uint32_t ball = psp_read32(PES6_BALL_PTR);
     if (!ball || g_move->keys < 1) return;
-    if (g_move == &g_moves[FLICK_ARCOIRIS_BACK]) { flick_hop(frame); return; }
+    /* The backward sombrero: its ".ball" from the first hit to the second rides on the lifting foot (the user's
+     * exception; PES 2021 flies it between the two). A file with only the two hits keeps the flight. */
+    if (g_move == &g_moves[FLICK_ARCOIRIS_BACK] && (frame < g_move->ball[0].t || g_move->keys == 2)) { flick_hop(frame); return; }
     float x = g_move->ball[0].x, y = g_move->ball[0].y, z = g_move->ball[0].z;
     for (int i = 1; i < g_move->keys; i++) {
         if (frame <= g_move->ball[i - 1].t) break;
@@ -1311,12 +1325,15 @@ static void flick_hold(float frame) {
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
     const int gripped = frame >= g_move->ball[0].t;
     const float rx = wx - (gripped ? g_flick.tx : 0.0f), rz = wz - (gripped ? g_flick.tz : 0.0f);
-    if (g_move->lift && dt > 0.0f && frame != g_flick.rf) {
+    /* The croqueta's ball rolls under and off his feet (pitch): its axis is set across the way it goes. */
+    if ((g_move->lift || g_move->pitch) && dt > 0.0f && frame != g_flick.rf) {
         if (g_flick.rf >= 0.0f && (g_flick.rf >= g_move->ball[0].t) == gripped) {
             const float dx = rx - g_flick.rx, dy = y - g_flick.ry, dz = rz - g_flick.rz;
-            const float way = gripped ? -dy : dx * g_flick.fx + dz * g_flick.fz;
+            const float way = g_move->pitch ? 1.0f : gripped ? -dy : dx * g_flick.fx + dz * g_flick.fz;
             const float spin = sqrtf(dx * dx + dy * dy + dz * dz) * 256.0f / dt;
             psp_write32(ball + 0x74u, (uint32_t)(int32_t)(way < 0.0f ? -spin : spin));
+            if (g_move->pitch && spin > 0.0f)
+                psp_write16(ball + 0x58u, (uint16_t)(int)lroundf(atan2f(-dz, dx) * (65536.0f / 6.2831853f)));
         }
         g_flick.rx = rx; g_flick.ry = y; g_flick.rz = rz; g_flick.rf = frame;
     }
@@ -1451,10 +1468,8 @@ static void flick_last_touch(void) {
      * (0x1406e8790: its root from the last hit to its end), the dribble animation 590's ball against him at its hit
      * and its extra length by the factor. */
     const float rest_side = g_move->rest_x * 0.01f * held, rest_fwd = g_move->rest_z * 0.01f * held;
-    /* Running with R1 the sprinting regate, 4286; else 590 (the user's decision: the running flick is a sprinting one.
-     * PES 2021's case 5B/5C sends 0x1407bd430 the fixed speed 0.55, which would give 590). */
-    const int sprint = g_move == &g_moves[FLICK_ARCOIRIS] &&
-                       (psp_read32(PES6_PLAYERS + (uint32_t)g_flick.who * PES6_PLAYER_SIZE + 0xB0u) & 0x800u) != 0;
+    /* The regate is 590, running too: PES 2021's case 5B/5C sends 0x1407bd430 the fixed speed 0.55, R1 or not. */
+    const int sprint = 0;
     const flick_regate r = flick_regate_of(sprint);
     const float hit_side = (r.bx - r.rx) * 0.01f * scale, hit_fwd = (r.bz - r.rz) * 0.01f * scale;
     const float whole = sqrtf(r.bx * r.bx + r.bz * r.bz) * 0.01f * held, at_hit = sqrtf(hit_side * hit_side + hit_fwd * hit_fwd);
@@ -1580,15 +1595,6 @@ static void feint_state_hook(void) {
     fprintf(stderr, "[flick] launch f %u frame %.0f\n", pes6_scene_frame(), frame);
 }
 
-/* The clips start on the pose the running motions start on (0x11, 0x12, 0x14, 0x18, read from their keys: right foot
- * down, left foot coming through), and the feet swap every 14 frames of the stride. Nothing is waited for: the clip
- * is mirrored when the swapped pose is the nearer one (the 8 frame blend does the rest). */
-static int flick_side(uint32_t an) {
-    const uint32_t id = psp_read16(an + 0x30u);
-    const int flag = psp_read8(an + 0x2Du) != 0;
-    if (id != 0x11u && id != 0x12u && id != 0x14u && id != 0x18u) return flag;
-    return flag ^ ((int)((psp_read_f32(an + 0x38u) + 7.0f) / 14.0f) & 1);
-}
 /* PES 2021 picks the arcoiris by command, speed class and sector (Animetable, docs/87): class 0 (8.8 km/h or less, or the
  * ball more than 78.75 degrees off) front = the plain lift, or the rainbowflick from Technique 90;
  * moving, only front. The backward sombrero, another move, has its own command here: L2 + the right stick to his back. No direction clamp for these commands (0x1407ddd10): sides give nothing. */
@@ -1732,7 +1738,7 @@ static void rainbow_step(void) {
         const int owner = psp_read8(PES6_LAST_TOUCH), holder = psp_read8(PES6_BALL_OWNER);
         const uint32_t ball = psp_read32(PES6_BALL_PTR);
         if (!owner || !ball || g_flick.on || (holder && holder != owner)) continue;
-        const uint32_t ch = PES6_PLAYERS + (uint32_t)owner * PES6_PLAYER_SIZE, an = psp_read32(ch + 4u);
+        const uint32_t ch = PES6_PLAYERS + (uint32_t)owner * PES6_PLAYER_SIZE;
         const int state = psp_read8(ch + PES6_PLAYER_STATE);
         if (psp_read8(ch + PES6_PLAYER_PAD) != pad ||
             !(state == 0x02 || state == 0x13 || state == 0x19 || flick_standing_holder() == owner)) continue;
@@ -1754,8 +1760,11 @@ static void rainbow_step(void) {
                                     want_dir[pad], sheet->db_id, tec);
             if (variant < 0) continue;
         }
+        const pes6_db_player *foot = pes6_db_player_at(sheet->db_id);
+        /* PES 2021 takes the arcoiris' side from the stronger foot (0x1407d9f90: command 0x1A is type 5B, or 5C, its
+         * mirror, for attribute 0x34 = 1). PES 6: bit 0 of sheet +0x68 (the database's +0x34), 1 = left. */
         const int mirror = flick_is_doubletouch(move[pad]) ? wanted_side[pad]
-                         : variant != FLICK_ARCOIRIS ? psp_read8(an + 0x2Du) != 0 : flick_side(an);
+                         : foot && (foot->sheet_68 & 1);
         /* the double touches start from the facing the gesture was made against: the left stick, read all along, may
          * have begun to turn him (the diagonal clip then turns him itself) */
         if (flick_is_doubletouch(move[pad])) psp_write16(ch + 0x26u, run_facing);
