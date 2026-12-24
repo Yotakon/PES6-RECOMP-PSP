@@ -1196,6 +1196,13 @@ static void flick_predict(void) {
     psp_dispatch(0x088EEF54u);                               /* the flight the other players read */
 }
 
+/* The spin PES 2021 gives a feint's last touch (0x14086c100, command type 6): 2 turns a second, topspin, on a ball of
+ * radius 0.108686 m; in the units of the ball's +0x74 (those of its rolling speed, +0x50). */
+static uint32_t flick_spin(void) {
+    const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE)), a_second = 60.0f / (2.0f * pes6_step_30());
+    return (uint32_t)(2.0f * 6.2831853f * 0.108686f * (13465.0f / 52.5f) / a_second * 256.0f / dt);
+}
+
 /* The backward sombrero's touches, as PES 2021 orders them: it does not adjust the man to the ball in this move
  * (0x1407d6da0 takes only the kinds 0xC, 0x31..32, 0x43..44, 0x47..48, 0x5D..5E, 0x67..68, 0x6B..72; this one is
  * 5B/5C/7F/80) nor carry it. The ball lies where it is until the first touch (0x1407df5e0), which orders it from
@@ -1241,7 +1248,7 @@ static void flick_hop(float frame) {
     psp_write_f32(ball + 0x30u, vy);
     psp_write32(ball + 0x50u, (uint32_t)speed);
     psp_write16(ball + 0x58u, (uint16_t)(int)lroundf(atan2f(-dz, dx) * (65536.0f / 6.2831853f)));
-    psp_write32(ball + 0x74u, (uint32_t)sqrtf(vy * vy + speed * speed));
+    psp_write32(ball + 0x74u, flick_spin());
     psp_write8(ball + 0x67u, (uint8_t)((g_move->exit - frame) / flick_rate()));
     g_flick.hopped = 1;
     flick_predict();
@@ -1377,7 +1384,7 @@ static float flick_send(uint32_t ball, float tx, float tz, float theta, int fram
         vy = -speed * tn;
         psp_write_f32(ball + 0x30u, vy);
         psp_write32(ball + 0x50u, (uint32_t)speed);
-        psp_write32(ball + 0x74u, (uint32_t)sqrtf(vy * vy + speed * speed));
+        psp_write32(ball + 0x74u, flick_spin());
         psp_cpu.r[4] = (uint32_t)(steps > 224 ? 224 : steps);    /* the game's own flight, bounces and all: */
         psp_dispatch(0x088EEF54u);                               /* a0 = how many steps it predicts */
         const uint32_t last = 4u * (uint32_t)((steps > 224 ? 224 : steps) - 1);
@@ -1435,10 +1442,9 @@ static void flick_last_touch(void) {
      * (0x1406e8790: its root from the last hit to its end), the dribble animation 590's ball against him at its hit
      * and its extra length by the factor. */
     const float rest_side = g_move->rest_x * 0.01f * held, rest_fwd = g_move->rest_z * 0.01f * held;
-    /* 590, or running with R1 the sprinting one, 4286 (the pad's speed is 0.7 or more only at its top level) */
-    const int sprint = g_move == &g_moves[FLICK_ARCOIRIS] &&
-                       (psp_read32(PES6_PLAYERS + (uint32_t)g_flick.who * PES6_PLAYER_SIZE + 0xB0u) & 0x800u) != 0;
-    const flick_regate r = flick_regate_of(sprint);
+    /* Every heel lift and backward sombrero sends 0x1407bd430 the fixed speed 0.55 (0x1407d29a0, case 5B/5C/7F/80),
+     * below the 0.71 of the sprinting regate: always 590, running and with R1 too. */
+    const flick_regate r = flick_regate_of(0);
     const float hit_side = (r.bx - r.rx) * 0.01f * scale, hit_fwd = (r.bz - r.rz) * 0.01f * scale;
     const float whole = sqrtf(r.bx * r.bx + r.bz * r.bz) * 0.01f * held, at_hit = sqrtf(hit_side * hit_side + hit_fwd * hit_fwd);
     const float extra = (whole - (whole - at_hit) * 0.0625f * 5.0f) * factor;
@@ -1453,8 +1459,8 @@ static void flick_last_touch(void) {
      * is left, up to its blend_start, of this move after its last hit over its rhythm (0x1407b6080; the length is
      * the field 0x1406af620 reads, blend_start in Animation.bin). Speed: 10 halvings between D/N and 3 D/N,
      * each flown by the port's own ball prediction. */
-    const int n1 = flick_regate_frames(sheet, sprint);
-    g_flick.sprint = sprint; g_flick.n1 = n1;
+    const int n1 = flick_regate_frames(sheet, 0);
+    g_flick.sprint = 0; g_flick.n1 = n1;
     const int frames = n1 + (int)((g_move->blend - g_move->touch) / g_flick.ritmo + 0.5f);
     const float got = flick_send(ball, tx, tz, theta, frames);
     const float range = sqrtf((tx - g_flick.bsx) * (tx - g_flick.bsx) + (tz - g_flick.bsz) * (tz - g_flick.bsz));
