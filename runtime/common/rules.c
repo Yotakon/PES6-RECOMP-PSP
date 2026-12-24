@@ -1640,11 +1640,13 @@ static int doubletouch_flick(int *mirror, int *move, uint16_t *run) {
         }
         return fire;
     }
-    if (phase == 1 && m >= STICK_OUT) {
-        if (!forward_diagonal(delta)) { phase = 0; return 0; }
+    /* The sector is judged only with the stick out: a thumb may roll into the diagonal, and its angle near the centre,
+     * on the way back, says nothing. */
+    if (phase == 1 && m >= STICK_OUT && forward_diagonal(delta)) {
         phase = 2; steps = 0; side = delta > 0; facing = g_dt_facing;
     } else if (phase == 2) {
-        if ((uint32_t)++steps > flick_steps(DT_FLICK_STEPS) || !forward_diagonal(delta) || (delta > 0) != side) phase = 0;
+        if ((uint32_t)++steps > flick_steps(DT_FLICK_STEPS) ||
+            (m >= STICK_OUT && (!forward_diagonal(delta) || (delta > 0) != side))) phase = 0;
     }
     return 0;
 }
