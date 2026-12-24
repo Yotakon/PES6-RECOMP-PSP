@@ -773,6 +773,7 @@ static uint64_t stud_cats(void) {
     }
     return type ? 1ull << (48 + type) : 0;
 }
+#define BARE_HAND_CATS ((1ull << 2) | (1ull << 42))
 #define GLOVE_CATS     ((1ull << 1) | (1ull << 53))
 #define GAME_FIXED_HAND(c) ((c) >= 41 && (c) <= 50)
 
@@ -1387,6 +1388,8 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
      * de frio la decide pes6_ps2vis */
     if (r.node == 0x7b && r.cat == 1) bits |= GLOVE_CATS;
     if (r.node == NODE_BOOTS) bits |= stud_cats();
+    /* LOD lejanos de PSP: la mano va dentro del cuerpo (cat. 2) y no hay deformable */
+    if (r.node == 0x65 && (psp_cats(r.block, r.node) >> 2 & 1)) bits |= BARE_HAND_CATS;
     const int loose = (bits >> 0x14) & 1;
     if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
     static int split = -1;
