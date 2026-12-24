@@ -1,0 +1,3 @@
+pid=4554
+debuggerd: root is required
+ls: /data/tombstones: Permission denied
