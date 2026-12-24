@@ -1,0 +1,1594 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+env: PES6_REF_MATCH_LOG
+env: PES6_SLOW_LOG
+env: PES6_SLOW_MS
+[lang] English (from the locale en)
+ge_vk: fill-rate options 0x7
+ge_vk: SwiftShader Device (Subzero), Vulkan 1.3
+ge_vk: present mode mailbox, no vsync wait
+ge_vk: surface current=640x320 transform=0x2 supported=0x1ff -> pre=0x1 extent=640x320 rot=0 logical=640x320 (mode 0)
+ge_vk: pipeline cache on (0 bytes loaded)
+ge_vk: swapchain 640x320, 4 images, format 37, present mode 1
+ge_vk: fixed meshes: 24 MB of vertices, 4 MB of indices
+gpu: SwiftShader Device (Subzero) (Vulkan) -> automatic resolution up to x2
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[gameplay] controls PS2
+[assets] P6PAK /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak: 36 malla(s) P6M de estadio
+[assets] 36 malla(s) P6M de estadio en /storage/emulated/0/PES6Recomp/assets/stadiums (con P6PAK)
+[p6mbody] 149 cuerpo(s) P6M nativo(s) en /storage/emulated/0/PES6Recomp/assets/bodies; pose del rig vivo
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt); 4720 entrada(s) PC (1233 KIT_PNG, 882 config, 2605 asset) y 0 PS2 en /storage/emulated/0/PES6Recomp/assets/kits.p6pak
+[stadiums] 1 in /storage/emulated/0/PES6Recomp/mods/stadiums
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_vk: internal resolution 480x272, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[audio] t=0.00 started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 480x272
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4481 4526)
+[slow] 60.0 ms: game 1.8, waiting for the GE 1.7, present cpu 0.0, present blocked 0.0, other 56.6, GE thread busy 14.9 (scene 0 frame 2)
+[sync] 1.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 48.3 ms: game 0.8, waiting for the GE 20.7, present cpu 0.0, present blocked 0.0, other 26.8, GE thread busy 16.0 (scene 0 frame 3)
+[sync] 20.7 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 37.8 ms: game 6.3, waiting for the GE 7.7, present cpu 0.0, present blocked 0.0, other 23.8, GE thread busy 4.7 (scene 0 frame 4)
+[sync] 7.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 36.7 ms: game 0.4, waiting for the GE 28.1, present cpu 0.0, present blocked 0.0, other 8.2, GE thread busy 0.0 (scene 0 frame 5)
+[sync] 28.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 117.8 ms: game 0.3, waiting for the GE 97.3, present cpu 0.0, present blocked 0.0, other 20.3, GE thread busy 0.0 (scene 0 frame 6)
+[sync] 97.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 126.1 ms: game 1.5, waiting for the GE 116.4, present cpu 0.0, present blocked 0.0, other 8.3, GE thread busy 0.0 (scene 0 frame 7)
+[sync] 116.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.8 ms: game 12.9, waiting for the GE 2.5, present cpu 0.0, present blocked 0.0, other 41.5, GE thread busy 0.0 (scene 0 frame 8)
+[sync] 2.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 41.3 ms: game 0.4, waiting for the GE 32.8, present cpu 0.0, present blocked 0.0, other 8.2, GE thread busy 0.0 (scene 0 frame 9)
+[sync] 32.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 76.1 ms: game 0.4, waiting for the GE 75.5, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 0.0 (scene 0 frame 10)
+[sync] 75.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.4 ms: game 0.7, waiting for the GE 44.5, present cpu 0.0, present blocked 0.0, other 7.2, GE thread busy 137.5 (scene 0 frame 11)
+[sync] 44.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.3 ms: game 0.5, waiting for the GE 56.8, present cpu 0.0, present blocked 0.0, other 5.0, GE thread busy 0.0 (scene 0 frame 12)
+[sync] 56.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.2 ms: game 0.6, waiting for the GE 56.3, present cpu 0.0, present blocked 0.0, other 9.3, GE thread busy 68.8 (scene 0 frame 13)
+[sync] 56.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 137 more omitted
+[slow] 53.9 ms: game 0.9, waiting for the GE 47.7, present cpu 0.0, present blocked 0.0, other 5.3, GE thread busy 28.0 (scene 2 frame 1)
+[sync] 3.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 47.6 ms: game 0.3, waiting for the GE 47.3, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 18.5 (scene 2 frame 2)
+[sync] 47.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.0 ms: game 3.2, waiting for the GE 47.0, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 0.0 (scene 2 frame 3)
+[sync] 47.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.1 ms: game 6.8, waiting for the GE 14.0, present cpu 0.0, present blocked 0.0, other 50.3, GE thread busy 0.0 (scene 2 frame 4)
+[sync] 14.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.7 ms: game 1.9, waiting for the GE 39.3, present cpu 0.0, present blocked 0.0, other 33.5, GE thread busy 0.0 (scene 2 frame 5)
+[sync] 39.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.0 ms: game 3.6, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 55.4, GE thread busy 75.5 (scene 2 frame 6)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 78.2 ms: game 2.7, waiting for the GE 56.2, present cpu 0.0, present blocked 0.0, other 19.4, GE thread busy 19.0 (scene 2 frame 7)
+[sync] 56.2 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 37.3 ms: game 0.2, waiting for the GE 37.1, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 2 frame 8)
+[sync] 37.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.8 ms: game 10.3, waiting for the GE 21.8, present cpu 0.0, present blocked 0.0, other 36.7, GE thread busy 0.0 (scene 2 frame 9)
+[sync] 21.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 49.9 ms: game 0.5, waiting for the GE 38.1, present cpu 0.0, present blocked 0.0, other 11.4, GE thread busy 0.0 (scene 2 frame 10)
+[sync] 38.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 47.5 ms: game 8.6, waiting for the GE 0.0, present cpu 0.0, present blocked 0.0, other 38.8, GE thread busy 0.0 (scene 2 frame 11)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 131.6 ms: game 1.0, waiting for the GE 96.6, present cpu 0.0, present blocked 0.0, other 33.9, GE thread busy 112.8 (scene 2 frame 12)
+[sync] 96.6 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.2/88.0 (64); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 14.5  (scene 2 frame 149) worst 134 ms, 132 over 50 ms; GE thread 27%, game waits for it 57.1 ms/frame; rss 170 MB
+ge_vk: memory: textures 1 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 3, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[load] 2 textures 121 ms, 1 shaders 14 ms
+[slow] 135 more omitted
+[slow] 81.0 ms: game 0.6, waiting for the GE 63.7, present cpu 0.0, present blocked 0.0, other 16.7, GE thread busy 3484.4 (scene 2 frame 150)
+[sync] 0.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.9 ms: game 0.3, waiting for the GE 53.4, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 2 frame 151)
+[sync] 53.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.1 ms: game 0.4, waiting for the GE 58.8, present cpu 0.0, present blocked 0.0, other 9.0, GE thread busy 0.0 (scene 2 frame 152)
+[sync] 58.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.1 ms: game 0.4, waiting for the GE 64.0, present cpu 0.0, present blocked 0.0, other 6.8, GE thread busy 0.0 (scene 2 frame 153)
+[sync] 64.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.6 ms: game 0.6, waiting for the GE 42.1, present cpu 0.0, present blocked 0.0, other 18.9, GE thread busy 0.0 (scene 2 frame 154)
+[sync] 42.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.5 ms: game 0.4, waiting for the GE 57.7, present cpu 0.0, present blocked 0.0, other 7.4, GE thread busy 0.0 (scene 2 frame 155)
+[sync] 57.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.8 ms: game 0.2, waiting for the GE 71.0, present cpu 0.0, present blocked 0.0, other 9.6, GE thread busy 0.0 (scene 2 frame 156)
+[sync] 71.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.3 ms: game 0.3, waiting for the GE 76.2, present cpu 0.0, present blocked 0.0, other 9.8, GE thread busy 0.0 (scene 2 frame 157)
+[sync] 76.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.9 ms: game 0.1, waiting for the GE 63.2, present cpu 0.0, present blocked 0.0, other 6.6, GE thread busy 0.0 (scene 2 frame 158)
+[sync] 63.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.9 ms: game 0.2, waiting for the GE 67.1, present cpu 0.0, present blocked 0.0, other 3.6, GE thread busy 0.0 (scene 2 frame 159)
+[sync] 67.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 77.1 ms: game 0.6, waiting for the GE 61.6, present cpu 0.0, present blocked 0.0, other 14.9, GE thread busy 0.0 (scene 2 frame 160)
+[sync] 61.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.4 ms: game 0.4, waiting for the GE 56.5, present cpu 0.0, present blocked 0.0, other 5.4, GE thread busy 0.0 (scene 2 frame 161)
+[sync] 56.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.3/60.1 (3); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 13.3  (scene 2 frame 299) worst 166 ms, 148 over 50 ms; GE thread 79%, game waits for it 65.4 ms/frame; rss 171 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 83.0 ms: game 0.7, waiting for the GE 77.4, present cpu 0.0, present blocked 0.0, other 4.9, GE thread busy 186.0 (scene 2 frame 300)
+[sync] 0.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.7 ms: game 0.1, waiting for the GE 74.6, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 2 frame 301)
+[sync] 74.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 75.3 ms: game 0.2, waiting for the GE 64.3, present cpu 0.0, present blocked 0.0, other 10.7, GE thread busy 0.0 (scene 2 frame 302)
+[sync] 64.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.6 ms: game 0.3, waiting for the GE 70.3, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 0.0 (scene 2 frame 303)
+[sync] 70.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.0 ms: game 0.2, waiting for the GE 54.9, present cpu 0.0, present blocked 0.0, other 12.9, GE thread busy 0.0 (scene 2 frame 304)
+[sync] 54.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.9 ms: game 0.5, waiting for the GE 72.1, present cpu 0.0, present blocked 0.0, other 11.3, GE thread busy 251.8 (scene 2 frame 305)
+[sync] 72.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.2 ms: game 0.5, waiting for the GE 57.9, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 36.0 (scene 2 frame 306)
+[sync] 57.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 91.8 ms: game 0.5, waiting for the GE 82.9, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 60.1 (scene 2 frame 307)
+[sync] 82.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.7 ms: game 0.2, waiting for the GE 64.2, present cpu 0.0, present blocked 0.0, other 0.3, GE thread busy 30.1 (scene 2 frame 308)
+[sync] 64.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.1 ms: game 0.3, waiting for the GE 63.9, present cpu 0.0, present blocked 0.0, other 3.9, GE thread busy 36.1 (scene 2 frame 309)
+[sync] 63.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.0 ms: game 0.1, waiting for the GE 67.8, present cpu 0.0, present blocked 0.0, other 1.0, GE thread busy 61.1 (scene 2 frame 310)
+[sync] 67.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 88.2 ms: game 0.7, waiting for the GE 72.7, present cpu 0.0, present blocked 0.0, other 14.8, GE thread busy 0.0 (scene 2 frame 311)
+[sync] 72.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 1 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 3, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 12.7  (scene 2 frame 450) worst 141 ms, 150 over 50 ms; GE thread 40%, game waits for it 67.9 ms/frame; rss 171 MB
+[load] 2 textures 68 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 99.4 ms: game 0.2, waiting for the GE 89.3, present cpu 0.0, present blocked 0.0, other 9.8, GE thread busy 82.4 (scene 2 frame 451)
+[sync] 0.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 49.6 ms: game 0.1, waiting for the GE 49.4, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 0.0 (scene 2 frame 452)
+[sync] 49.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.8 ms: game 0.5, waiting for the GE 57.0, present cpu 0.0, present blocked 0.0, other 25.3, GE thread busy 0.0 (scene 2 frame 453)
+[sync] 57.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.2 ms: game 0.4, waiting for the GE 68.6, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 81.3 (scene 2 frame 454)
+[sync] 68.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.2 ms: game 0.7, waiting for the GE 54.7, present cpu 0.0, present blocked 0.0, other 13.9, GE thread busy 0.0 (scene 2 frame 455)
+[sync] 54.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 91.9 ms: game 0.4, waiting for the GE 79.8, present cpu 0.0, present blocked 0.0, other 11.7, GE thread busy 0.0 (scene 2 frame 456)
+[sync] 79.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 92.9 ms: game 0.5, waiting for the GE 89.2, present cpu 0.0, present blocked 0.0, other 3.2, GE thread busy 0.0 (scene 2 frame 457)
+[sync] 89.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.8 ms: game 0.7, waiting for the GE 46.6, present cpu 0.0, present blocked 0.0, other 12.5, GE thread busy 0.0 (scene 2 frame 458)
+[sync] 46.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 85.1 ms: game 1.3, waiting for the GE 80.9, present cpu 0.0, present blocked 0.0, other 3.0, GE thread busy 0.0 (scene 2 frame 459)
+[sync] 80.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.6 ms: game 0.5, waiting for the GE 67.6, present cpu 0.0, present blocked 0.0, other 15.4, GE thread busy 0.0 (scene 2 frame 460)
+[sync] 67.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.5 ms: game 0.6, waiting for the GE 16.1, present cpu 0.0, present blocked 0.0, other 47.8, GE thread busy 0.0 (scene 2 frame 461)
+[sync] 16.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 73.0 ms: game 0.2, waiting for the GE 71.5, present cpu 0.0, present blocked 0.0, other 1.3, GE thread busy 0.0 (scene 2 frame 462)
+[sync] 71.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.4/71.3 (4); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[stadiums] redes: del estadio (estadio 2 variante 0)
+[stadiums] 9583 minimo listo: 36864 bytes (clima 0: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+AllocPartition -> uid 0x10009 at 0x09F94000 size 106496 (ends 0x09FAE000)
+[kserv] 0_text.afs table replaced (pointer 1, absolute sectors)
+[stadiums] PS2 02 Catalonia Stadium (nativo P6M estadio 2, 9583 minimo)
+[p6mesh] estadio 2: 168 mallas, 800 secciones, 12860 triangulos, 61 texturas (83.6 ms)
+[p6mesh] estadio 2 v1: 175 mallas, 807 secciones, 13069 triangulos, 65 texturas (69.5 ms)
+[p6mesh] estadio 2 v2: 180 mallas, 813 secciones, 13097 triangulos, 68 texturas (119.8 ms)
+[fps] 11.6  (scene 3 frame 43) worst 233 ms, 144 over 50 ms; GE thread 35%, game waits for it 73.6 ms/frame; rss 188 MB
+[load] 1 textures 46 ms, 2 shaders 2 ms
+[audio] 2 cuts (a channel ran dry)
+[slow] 139 more omitted
+[slow] 78.6 ms: game 0.8, waiting for the GE 56.9, present cpu 0.0, present blocked 0.0, other 20.9, GE thread busy 255.1 (scene 3 frame 44)
+[sync] 1.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.0 ms: game 0.2, waiting for the GE 56.8, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 3 frame 45)
+[sync] 56.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.4 ms: game 0.4, waiting for the GE 57.8, present cpu 0.0, present blocked 0.0, other 10.1, GE thread busy 0.0 (scene 3 frame 46)
+[sync] 57.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 142.0 ms: game 0.5, waiting for the GE 132.6, present cpu 0.0, present blocked 0.0, other 8.8, GE thread busy 104.1 (scene 3 frame 47)
+[sync] 132.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 51.2 ms: game 1.3, waiting for the GE 33.1, present cpu 0.0, present blocked 0.0, other 16.8, GE thread busy 13.0 (scene 3 frame 48)
+[sync] 33.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.3 ms: game 0.4, waiting for the GE 37.9, present cpu 0.0, present blocked 0.0, other 15.0, GE thread busy 17.4 (scene 3 frame 49)
+[sync] 37.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.9 ms: game 0.4, waiting for the GE 54.0, present cpu 0.0, present blocked 0.0, other 12.5, GE thread busy 24.6 (scene 3 frame 50)
+[sync] 54.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.7 ms: game 0.4, waiting for the GE 52.8, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 17.7 (scene 3 frame 51)
+[sync] 52.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.2 ms: game 0.6, waiting for the GE 42.2, present cpu 0.0, present blocked 0.0, other 21.4, GE thread busy 28.7 (scene 3 frame 52)
+[sync] 42.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.9 ms: game 0.6, waiting for the GE 51.5, present cpu 0.0, present blocked 0.0, other 15.8, GE thread busy 0.0 (scene 3 frame 53)
+[sync] 51.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.0 ms: game 0.5, waiting for the GE 38.7, present cpu 0.0, present blocked 0.0, other 14.8, GE thread busy 67.8 (scene 3 frame 54)
+[sync] 38.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.0 ms: game 0.4, waiting for the GE 52.8, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 0.0 (scene 3 frame 55)
+[sync] 52.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.3/57.7 (4); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+ge_vk: memory: textures 2 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 15.4  (scene 3 frame 194) worst 226 ms, 140 over 50 ms; GE thread 55%, game waits for it 53.3 ms/frame; rss 188 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 137 more omitted
+[slow] 69.1 ms: game 0.8, waiting for the GE 60.2, present cpu 0.0, present blocked 0.0, other 8.1, GE thread busy 66.8 (scene 3 frame 195)
+[sync] 0.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.0 ms: game 0.2, waiting for the GE 59.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 37.2 (scene 3 frame 196)
+[sync] 59.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.5 ms: game 0.4, waiting for the GE 57.7, present cpu 0.0, present blocked 0.0, other 6.5, GE thread busy 27.4 (scene 3 frame 197)
+[sync] 57.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.8 ms: game 0.5, waiting for the GE 51.8, present cpu 0.0, present blocked 0.0, other 8.6, GE thread busy 23.4 (scene 3 frame 198)
+[sync] 51.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 76.1 ms: game 0.6, waiting for the GE 61.2, present cpu 0.0, present blocked 0.0, other 14.3, GE thread busy 0.0 (scene 3 frame 199)
+[sync] 61.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.6 ms: game 0.4, waiting for the GE 49.0, present cpu 0.0, present blocked 0.0, other 5.1, GE thread busy 80.0 (scene 3 frame 200)
+[sync] 49.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.0 ms: game 0.0, waiting for the GE 65.0, present cpu 0.0, present blocked 0.0, other 1.0, GE thread busy 30.0 (scene 3 frame 201)
+[sync] 65.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 76.4 ms: game 0.2, waiting for the GE 74.7, present cpu 0.0, present blocked 0.0, other 1.4, GE thread busy 0.0 (scene 3 frame 202)
+[sync] 74.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.0 ms: game 2.1, waiting for the GE 47.8, present cpu 0.0, present blocked 0.0, other 10.2, GE thread busy 53.4 (scene 3 frame 203)
+[sync] 47.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.0 ms: game 0.7, waiting for the GE 49.4, present cpu 0.0, present blocked 0.0, other 14.9, GE thread busy 27.2 (scene 3 frame 204)
+[sync] 49.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 90.2 ms: game 0.5, waiting for the GE 89.6, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 0.0 (scene 3 frame 205)
+[sync] 89.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.4 ms: game 0.7, waiting for the GE 71.7, present cpu 0.0, present blocked 0.0, other 10.0, GE thread busy 0.0 (scene 3 frame 206)
+[sync] 71.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.5/83.1 (67); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 12.0  (scene 3 frame 345) worst 162 ms, 149 over 50 ms; GE thread 50%, game waits for it 73.2 ms/frame; rss 189 MB
+[load] 3 textures 155 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 84.8 ms: game 1.0, waiting for the GE 73.3, present cpu 0.0, present blocked 0.0, other 10.4, GE thread busy 352.3 (scene 4 frame 1)
+[sync] 0.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.6 ms: game 4.1, waiting for the GE 58.6, present cpu 0.0, present blocked 0.0, other 0.8, GE thread busy 0.0 (scene 4 frame 2)
+[sync] 58.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 73.2 ms: game 2.2, waiting for the GE 52.7, present cpu 0.0, present blocked 0.0, other 18.4, GE thread busy 0.0 (scene 4 frame 3)
+[sync] 52.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.8 ms: game 3.2, waiting for the GE 8.4, present cpu 0.0, present blocked 0.0, other 71.2, GE thread busy 134.1 (scene 4 frame 4)
+[sync] 8.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.8 ms: game 0.6, waiting for the GE 60.2, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 5)
+[sync] 60.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.2 ms: game 1.1, waiting for the GE 48.9, present cpu 0.0, present blocked 0.0, other 12.1, GE thread busy 0.0 (scene 4 frame 6)
+[sync] 48.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.2 ms: game 5.7, waiting for the GE 33.4, present cpu 0.0, present blocked 0.0, other 31.1, GE thread busy 107.8 (scene 4 frame 7)
+[sync] 33.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.5 ms: game 3.0, waiting for the GE 55.0, present cpu 0.0, present blocked 0.0, other 16.4, GE thread busy 0.0 (scene 4 frame 8)
+[sync] 55.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 49.4 ms: game 1.8, waiting for the GE 35.5, present cpu 0.0, present blocked 0.0, other 12.1, GE thread busy 0.0 (scene 4 frame 9)
+[sync] 35.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.7 ms: game 1.0, waiting for the GE 41.1, present cpu 0.0, present blocked 0.0, other 16.5, GE thread busy 0.0 (scene 4 frame 10)
+[sync] 41.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.0 ms: game 1.7, waiting for the GE 49.2, present cpu 0.0, present blocked 0.0, other 9.1, GE thread busy 0.0 (scene 4 frame 11)
+[sync] 49.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 73.3 ms: game 1.2, waiting for the GE 59.7, present cpu 0.0, present blocked 0.0, other 12.4, GE thread busy 0.0 (scene 4 frame 12)
+[sync] 59.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 6 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 13.7  (scene 4 frame 151) worst 167 ms, 143 over 50 ms; GE thread 54%, game waits for it 60.0 ms/frame; rss 197 MB
+[load] 6 textures 245 ms, 0 shaders 0 ms
+[audio] 1 cuts (a channel ran dry)
+[slow] 138 more omitted
+[slow] 77.0 ms: game 1.4, waiting for the GE 72.7, present cpu 0.0, present blocked 0.0, other 2.9, GE thread busy 685.3 (scene 4 frame 152)
+[sync] 0.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.9 ms: game 0.3, waiting for the GE 56.6, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 153)
+[sync] 56.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.4 ms: game 0.9, waiting for the GE 48.3, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 0.0 (scene 4 frame 154)
+[sync] 48.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.2 ms: game 0.8, waiting for the GE 54.9, present cpu 0.0, present blocked 0.0, other 14.6, GE thread busy 0.0 (scene 4 frame 155)
+[sync] 54.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.8 ms: game 0.4, waiting for the GE 58.9, present cpu 0.0, present blocked 0.0, other 10.5, GE thread busy 0.0 (scene 4 frame 156)
+[sync] 58.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.7 ms: game 0.6, waiting for the GE 49.3, present cpu 0.0, present blocked 0.0, other 8.8, GE thread busy 0.0 (scene 4 frame 157)
+[sync] 49.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.8 ms: game 1.0, waiting for the GE 56.3, present cpu 0.0, present blocked 0.0, other 17.4, GE thread busy 0.0 (scene 4 frame 158)
+[sync] 56.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.5 ms: game 0.8, waiting for the GE 56.7, present cpu 0.0, present blocked 0.0, other 7.1, GE thread busy 0.0 (scene 4 frame 159)
+[sync] 56.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 87.5 ms: game 1.0, waiting for the GE 77.5, present cpu 0.0, present blocked 0.0, other 9.0, GE thread busy 0.0 (scene 4 frame 160)
+[sync] 77.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.0 ms: game 1.0, waiting for the GE 62.1, present cpu 0.0, present blocked 0.0, other 6.0, GE thread busy 0.0 (scene 4 frame 161)
+[sync] 62.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.3 ms: game 0.2, waiting for the GE 64.4, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 0.0 (scene 4 frame 162)
+[sync] 64.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.7 ms: game 0.9, waiting for the GE 69.1, present cpu 0.0, present blocked 0.0, other 0.6, GE thread busy 0.0 (scene 4 frame 163)
+[sync] 69.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 13.7  (scene 4 frame 301) worst 147 ms, 147 over 50 ms; GE thread 56%, game waits for it 63.6 ms/frame; rss 198 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 77.6 ms: game 0.9, waiting for the GE 65.3, present cpu 0.0, present blocked 0.0, other 11.3, GE thread busy 0.0 (scene 4 frame 302)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 101.2 ms: game 1.4, waiting for the GE 84.2, present cpu 0.0, present blocked 0.0, other 15.6, GE thread busy 710.2 (scene 4 frame 303)
+[sync] 84.2 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 59.0 ms: game 0.3, waiting for the GE 58.7, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 304)
+[sync] 58.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.1 ms: game 0.7, waiting for the GE 76.9, present cpu 0.0, present blocked 0.0, other 8.4, GE thread busy 0.0 (scene 4 frame 305)
+[sync] 76.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.0 ms: game 1.2, waiting for the GE 61.6, present cpu 0.0, present blocked 0.0, other 4.2, GE thread busy 0.0 (scene 4 frame 306)
+[sync] 61.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 78.0 ms: game 1.0, waiting for the GE 72.9, present cpu 0.0, present blocked 0.0, other 4.2, GE thread busy 0.0 (scene 4 frame 307)
+[sync] 72.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.6 ms: game 0.4, waiting for the GE 55.7, present cpu 0.0, present blocked 0.0, other 11.6, GE thread busy 0.0 (scene 4 frame 308)
+[sync] 55.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.8 ms: game 1.1, waiting for the GE 57.2, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 0.0 (scene 4 frame 309)
+[sync] 57.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 75.6 ms: game 1.0, waiting for the GE 65.7, present cpu 0.0, present blocked 0.0, other 8.8, GE thread busy 0.0 (scene 4 frame 310)
+[sync] 65.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.0 ms: game 1.1, waiting for the GE 77.6, present cpu 0.0, present blocked 0.0, other 1.2, GE thread busy 0.0 (scene 4 frame 311)
+[sync] 77.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.6 ms: game 0.9, waiting for the GE 62.8, present cpu 0.0, present blocked 0.0, other 3.9, GE thread busy 0.0 (scene 4 frame 312)
+[sync] 62.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.1 ms: game 0.8, waiting for the GE 77.5, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 0.0 (scene 4 frame 313)
+[sync] 77.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 6 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 13.4  (scene 4 frame 452) worst 126 ms, 148 over 50 ms; GE thread 66%, game waits for it 63.6 ms/frame; rss 199 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 85.5 ms: game 1.3, waiting for the GE 74.8, present cpu 0.0, present blocked 0.0, other 9.5, GE thread busy 73.5 (scene 4 frame 453)
+[sync] 0.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.8 ms: game 0.2, waiting for the GE 64.6, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 45.3 (scene 4 frame 454)
+[sync] 64.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.1 ms: game 0.7, waiting for the GE 66.1, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 0.0 (scene 4 frame 455)
+[sync] 66.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.5 ms: game 1.2, waiting for the GE 48.1, present cpu 0.0, present blocked 0.0, other 14.2, GE thread busy 69.4 (scene 4 frame 456)
+[sync] 48.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.8 ms: game 0.7, waiting for the GE 80.8, present cpu 0.0, present blocked 0.0, other 1.3, GE thread busy 0.0 (scene 4 frame 457)
+[sync] 80.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.4 ms: game 3.6, waiting for the GE 57.6, present cpu 0.0, present blocked 0.0, other -0.8, GE thread busy 0.0 (scene 4 frame 458)
+[sync] 57.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 75.8 ms: game 1.0, waiting for the GE 66.3, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 0.0 (scene 4 frame 459)
+[sync] 66.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.9 ms: game 1.1, waiting for the GE 50.2, present cpu 0.0, present blocked 0.0, other 15.6, GE thread busy 158.8 (scene 4 frame 460)
+[sync] 50.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.8 ms: game 0.8, waiting for the GE 48.8, present cpu 0.0, present blocked 0.0, other 22.3, GE thread busy 0.0 (scene 4 frame 461)
+[sync] 48.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 76.6 ms: game 1.0, waiting for the GE 65.2, present cpu 0.0, present blocked 0.0, other 10.4, GE thread busy 0.0 (scene 4 frame 462)
+[sync] 65.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.8/91.8 (99); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 70.7 ms: game 0.8, waiting for the GE 69.2, present cpu 0.0, present blocked 0.0, other 0.8, GE thread busy 0.0 (scene 4 frame 463)
+[sync] 69.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 49.4 ms: game 1.0, waiting for the GE 33.6, present cpu 0.0, present blocked 0.0, other 14.8, GE thread busy 0.0 (scene 4 frame 464)
+[sync] 33.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 13.7  (scene 4 frame 602) worst 93 ms, 148 over 50 ms; GE thread 32%, game waits for it 63.0 ms/frame; rss 199 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 86.6 ms: game 1.2, waiting for the GE 72.1, present cpu 0.0, present blocked 0.0, other 13.3, GE thread busy 3142.2 (scene 4 frame 603)
+[sync] 0.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.5 ms: game 0.3, waiting for the GE 56.2, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 604)
+[sync] 56.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.7 ms: game 1.0, waiting for the GE 60.0, present cpu 0.0, present blocked 0.0, other 9.7, GE thread busy 0.0 (scene 4 frame 605)
+[sync] 60.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 78.1 ms: game 0.8, waiting for the GE 71.6, present cpu 0.0, present blocked 0.0, other 5.6, GE thread busy 0.0 (scene 4 frame 606)
+[sync] 71.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.9 ms: game 1.1, waiting for the GE 70.1, present cpu 0.0, present blocked 0.0, other 10.7, GE thread busy 0.0 (scene 4 frame 607)
+[sync] 70.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 77.2 ms: game 1.2, waiting for the GE 63.6, present cpu 0.0, present blocked 0.0, other 12.4, GE thread busy 0.0 (scene 4 frame 608)
+[sync] 63.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.4 ms: game 0.5, waiting for the GE 61.3, present cpu 0.0, present blocked 0.0, other 3.6, GE thread busy 0.0 (scene 4 frame 609)
+[sync] 61.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 76.7 ms: game 1.1, waiting for the GE 72.6, present cpu 0.0, present blocked 0.0, other 3.0, GE thread busy 0.0 (scene 4 frame 610)
+[sync] 72.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.8 ms: game 0.6, waiting for the GE 56.6, present cpu 0.0, present blocked 0.0, other 12.5, GE thread busy 0.0 (scene 4 frame 611)
+[sync] 56.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.5 ms: game 1.1, waiting for the GE 56.3, present cpu 0.0, present blocked 0.0, other 7.1, GE thread busy 0.0 (scene 4 frame 612)
+[sync] 56.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.7 ms: game 0.8, waiting for the GE 71.7, present cpu 0.0, present blocked 0.0, other 9.2, GE thread busy 0.0 (scene 4 frame 613)
+[sync] 71.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.1 ms: game 1.2, waiting for the GE 46.2, present cpu 0.0, present blocked 0.0, other 10.7, GE thread busy 0.0 (scene 4 frame 614)
+[sync] 46.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 7 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 11.5  (scene 4 frame 752) worst 222 ms, 148 over 50 ms; GE thread 79%, game waits for it 77.0 ms/frame; rss 200 MB
+[load] 4 textures 219 ms, 0 shaders 0 ms
+[audio] 1 cuts (a channel ran dry)
+[slow] 136 more omitted
+[slow] 93.8 ms: game 1.9, waiting for the GE 82.4, present cpu 0.0, present blocked 0.0, other 9.5, GE thread busy 121.9 (scene 4 frame 753)
+[sync] 0.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.3 ms: game 0.3, waiting for the GE 70.1, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 754)
+[sync] 70.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.5 ms: game 1.2, waiting for the GE 61.3, present cpu 0.0, present blocked 0.0, other 22.0, GE thread busy 0.0 (scene 4 frame 755)
+[sync] 61.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 94.6 ms: game 1.1, waiting for the GE 82.2, present cpu 0.0, present blocked 0.0, other 11.3, GE thread busy 0.0 (scene 4 frame 756)
+[sync] 82.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.2 ms: game 1.2, waiting for the GE 64.0, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 757)
+[sync] 64.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 85.8 ms: game 0.8, waiting for the GE 71.8, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 0.0 (scene 4 frame 758)
+[sync] 71.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 89.0 ms: game 1.1, waiting for the GE 68.5, present cpu 0.0, present blocked 0.0, other 19.4, GE thread busy 0.0 (scene 4 frame 759)
+[sync] 68.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.1 ms: game 1.0, waiting for the GE 69.8, present cpu 0.0, present blocked 0.0, other 10.3, GE thread busy 0.0 (scene 4 frame 760)
+[sync] 69.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 78.8 ms: game 1.2, waiting for the GE 62.8, present cpu 0.0, present blocked 0.0, other 14.8, GE thread busy 355.6 (scene 4 frame 761)
+[sync] 62.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 78.5 ms: game 0.8, waiting for the GE 76.7, present cpu 0.0, present blocked 0.0, other 0.9, GE thread busy 0.0 (scene 4 frame 762)
+[sync] 76.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 85.7 ms: game 1.1, waiting for the GE 79.0, present cpu 0.0, present blocked 0.0, other 5.6, GE thread busy 0.0 (scene 4 frame 763)
+[sync] 79.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.2 ms: game 1.0, waiting for the GE 78.8, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 0.0 (scene 4 frame 764)
+[sync] 78.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 13.0  (scene 4 frame 902) worst 108 ms, 150 over 50 ms; GE thread 66%, game waits for it 65.6 ms/frame; rss 200 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 65.3 ms: game 0.8, waiting for the GE 53.8, present cpu 0.0, present blocked 0.0, other 10.7, GE thread busy 42.1 (scene 4 frame 903)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 96.2 ms: game 1.9, waiting for the GE 64.4, present cpu 0.0, present blocked 0.2, other 29.6, GE thread busy 46.8 (scene 4 frame 904)
+[sync] 64.4 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 35.7 ms: game 0.4, waiting for the GE 34.8, present cpu 0.0, present blocked 0.5, other -0.1, GE thread busy 26.9 (scene 4 frame 905)
+[sync] 34.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.5 ms: game 1.1, waiting for the GE 55.7, present cpu 0.0, present blocked 0.4, other 13.2, GE thread busy 57.5 (scene 4 frame 906)
+[sync] 55.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.3 ms: game 0.8, waiting for the GE 56.7, present cpu 0.0, present blocked 0.0, other 9.7, GE thread busy 53.2 (scene 4 frame 907)
+[sync] 56.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.7 ms: game 0.8, waiting for the GE 59.4, present cpu 0.0, present blocked 0.0, other 9.5, GE thread busy 46.4 (scene 4 frame 908)
+[sync] 59.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.4 ms: game 1.1, waiting for the GE 64.2, present cpu 0.0, present blocked 0.0, other 6.0, GE thread busy 57.9 (scene 4 frame 909)
+[sync] 64.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.5 ms: game 0.7, waiting for the GE 62.0, present cpu 0.0, present blocked 0.0, other 1.8, GE thread busy 38.4 (scene 4 frame 910)
+[sync] 62.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.4 ms: game 0.9, waiting for the GE 61.5, present cpu 0.0, present blocked 0.0, other 3.9, GE thread busy 54.9 (scene 4 frame 911)
+[sync] 61.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.8 ms: game 1.1, waiting for the GE 64.6, present cpu 0.0, present blocked 0.0, other 4.1, GE thread busy 0.0 (scene 4 frame 912)
+[sync] 64.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.5 ms: game 0.9, waiting for the GE 63.8, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 0.0 (scene 4 frame 913)
+[sync] 63.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.7 ms: game 1.2, waiting for the GE 65.8, present cpu 0.0, present blocked 0.4, other 4.2, GE thread busy 144.2 (scene 4 frame 914)
+[sync] 65.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 13.9  (scene 4 frame 1053) worst 218 ms, 146 over 50 ms; GE thread 73%, game waits for it 60.4 ms/frame; rss 200 MB
+[load] 12 textures 207 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 68.7 ms: game 1.5, waiting for the GE 63.6, present cpu 0.0, present blocked 0.0, other 3.6, GE thread busy 47.8 (scene 4 frame 1054)
+[sync] 0.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.9 ms: game 0.3, waiting for the GE 66.6, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 45.9 (scene 4 frame 1055)
+[sync] 66.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.4 ms: game 1.7, waiting for the GE 47.5, present cpu 0.2, present blocked 0.6, other 18.4, GE thread busy 55.3 (scene 4 frame 1056)
+[sync] 47.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.3 ms: game 1.3, waiting for the GE 39.2, present cpu 0.0, present blocked 0.0, other 22.8, GE thread busy 45.6 (scene 4 frame 1057)
+[sync] 39.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.9 ms: game 1.5, waiting for the GE 42.0, present cpu 0.0, present blocked 0.0, other 21.4, GE thread busy 35.2 (scene 4 frame 1058)
+[sync] 42.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.0 ms: game 0.9, waiting for the GE 63.5, present cpu 0.0, present blocked 0.0, other 1.6, GE thread busy 52.3 (scene 4 frame 1059)
+[sync] 63.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.6 ms: game 0.8, waiting for the GE 65.2, present cpu 0.0, present blocked 0.0, other 2.5, GE thread busy 55.6 (scene 4 frame 1060)
+[sync] 65.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.6 ms: game 1.2, waiting for the GE 73.4, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 62.5 (scene 4 frame 1061)
+[sync] 73.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.9 ms: game 0.9, waiting for the GE 46.3, present cpu 0.0, present blocked 0.0, other 14.7, GE thread busy 35.7 (scene 4 frame 1062)
+[sync] 46.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.9/119.1 (158); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 65.0 ms: game 1.2, waiting for the GE 45.4, present cpu 0.0, present blocked 0.0, other 18.3, GE thread busy 32.7 (scene 4 frame 1063)
+[sync] 45.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.1 ms: game 0.8, waiting for the GE 56.4, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 48.2 (scene 4 frame 1064)
+[sync] 56.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.1 ms: game 0.8, waiting for the GE 55.8, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 50.9 (scene 4 frame 1065)
+[sync] 55.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 15.2  (scene 4 frame 1203) worst 75 ms, 150 over 50 ms; GE thread 75%, game waits for it 57.0 ms/frame; rss 201 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 73.0 ms: game 1.2, waiting for the GE 62.2, present cpu 0.0, present blocked 0.0, other 9.6, GE thread busy 58.1 (scene 4 frame 1204)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 104.7 ms: game 2.3, waiting for the GE 80.0, present cpu 0.0, present blocked 0.0, other 22.4, GE thread busy 67.1 (scene 4 frame 1205)
+[sync] 80.0 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 23.4 ms: game 0.3, waiting for the GE 23.0, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 12.5 (scene 4 frame 1206)
+[sync] 23.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.2 ms: game 0.7, waiting for the GE 54.9, present cpu 0.0, present blocked 0.0, other 9.6, GE thread busy 0.0 (scene 4 frame 1207)
+[sync] 54.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.7 ms: game 1.0, waiting for the GE 51.5, present cpu 0.0, present blocked 0.0, other 10.2, GE thread busy 82.5 (scene 4 frame 1208)
+[sync] 51.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.9 ms: game 2.7, waiting for the GE 49.2, present cpu 0.0, present blocked 0.0, other 15.0, GE thread busy 53.2 (scene 4 frame 1209)
+[sync] 49.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.3 ms: game 0.6, waiting for the GE 51.3, present cpu 0.0, present blocked 0.0, other 14.4, GE thread busy 50.2 (scene 4 frame 1210)
+[sync] 51.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.8 ms: game 0.6, waiting for the GE 54.6, present cpu 0.0, present blocked 0.0, other 15.6, GE thread busy 58.0 (scene 4 frame 1211)
+[sync] 54.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.2 ms: game 0.7, waiting for the GE 51.7, present cpu 0.0, present blocked 0.0, other 10.7, GE thread busy 43.6 (scene 4 frame 1212)
+[sync] 51.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.7 ms: game 1.0, waiting for the GE 46.8, present cpu 0.0, present blocked 0.0, other 13.9, GE thread busy 41.5 (scene 4 frame 1213)
+[sync] 46.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.1 ms: game 1.1, waiting for the GE 64.4, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 57.1 (scene 4 frame 1214)
+[sync] 64.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.5 ms: game 1.5, waiting for the GE 62.9, present cpu 0.3, present blocked 0.9, other 1.9, GE thread busy 51.2 (scene 4 frame 1215)
+[sync] 62.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 15.1  (scene 4 frame 1354) worst 110 ms, 147 over 50 ms; GE thread 75%, game waits for it 54.0 ms/frame; rss 201 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 73.9 ms: game 1.5, waiting for the GE 57.3, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 30.4 (scene 4 frame 1355)
+[sync] 0.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 51.1 ms: game 0.1, waiting for the GE 49.7, present cpu 0.0, present blocked 0.0, other 1.3, GE thread busy 44.0 (scene 4 frame 1356)
+[sync] 49.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.9 ms: game 1.1, waiting for the GE 49.5, present cpu 0.0, present blocked 0.0, other 13.4, GE thread busy 50.3 (scene 4 frame 1357)
+[sync] 49.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.8 ms: game 1.1, waiting for the GE 48.3, present cpu 0.2, present blocked 0.5, other 15.7, GE thread busy 57.7 (scene 4 frame 1358)
+[sync] 48.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.9 ms: game 0.7, waiting for the GE 63.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 53.2 (scene 4 frame 1359)
+[sync] 63.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.9 ms: game 1.0, waiting for the GE 61.0, present cpu 0.0, present blocked 0.0, other 2.9, GE thread busy 54.3 (scene 4 frame 1360)
+[sync] 61.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.5 ms: game 0.8, waiting for the GE 62.7, present cpu 0.0, present blocked 0.0, other 6.0, GE thread busy 51.8 (scene 4 frame 1361)
+[sync] 62.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.9 ms: game 0.9, waiting for the GE 59.2, present cpu 0.0, present blocked 0.0, other 1.9, GE thread busy 54.4 (scene 4 frame 1362)
+[sync] 59.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.0 ms: game 1.0, waiting for the GE 57.3, present cpu 0.0, present blocked 0.0, other 8.7, GE thread busy 44.9 (scene 4 frame 1363)
+[sync] 57.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.9 ms: game 0.8, waiting for the GE 67.5, present cpu 0.0, present blocked 0.0, other 6.5, GE thread busy 0.0 (scene 4 frame 1364)
+[sync] 67.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.0 ms: game 1.2, waiting for the GE 51.2, present cpu 0.0, present blocked 0.0, other 15.7, GE thread busy 122.7 (scene 4 frame 1365)
+[sync] 51.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.5 ms: game 0.5, waiting for the GE 51.5, present cpu 0.0, present blocked 0.0, other 19.5, GE thread busy 0.0 (scene 4 frame 1366)
+[sync] 51.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 15.9  (scene 4 frame 1505) worst 150 ms, 138 over 50 ms; GE thread 76%, game waits for it 53.2 ms/frame; rss 202 MB
+[load] 25 textures 221 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 58.0 ms: game 0.9, waiting for the GE 47.9, present cpu 0.0, present blocked 0.0, other 9.2, GE thread busy 46.0 (scene 4 frame 1506)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 81.2 ms: game 2.1, waiting for the GE 52.7, present cpu 0.0, present blocked 0.0, other 26.4, GE thread busy 39.6 (scene 4 frame 1507)
+[sync] 52.7 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 53.0 ms: game 0.6, waiting for the GE 37.3, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 45.1 (scene 4 frame 1509)
+[sync] 37.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.1 ms: game 0.7, waiting for the GE 46.8, present cpu 0.0, present blocked 0.0, other 11.6, GE thread busy 52.6 (scene 4 frame 1510)
+[sync] 46.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.9 ms: game 1.1, waiting for the GE 51.3, present cpu 0.0, present blocked 0.0, other 0.5, GE thread busy 41.7 (scene 4 frame 1511)
+[sync] 51.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.3 ms: game 0.9, waiting for the GE 38.3, present cpu 0.0, present blocked 0.0, other 14.0, GE thread busy 32.4 (scene 4 frame 1512)
+[sync] 38.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 48.0 ms: game 0.9, waiting for the GE 34.1, present cpu 0.0, present blocked 0.0, other 13.0, GE thread busy 29.0 (scene 4 frame 1513)
+[sync] 34.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.9 ms: game 1.0, waiting for the GE 43.0, present cpu 0.0, present blocked 0.0, other 12.9, GE thread busy 50.3 (scene 4 frame 1514)
+[sync] 43.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.5 ms: game 0.8, waiting for the GE 47.4, present cpu 0.0, present blocked 0.0, other 6.2, GE thread busy 44.7 (scene 4 frame 1515)
+[sync] 47.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.1 ms: game 0.8, waiting for the GE 48.9, present cpu 0.0, present blocked 0.0, other 9.3, GE thread busy 48.6 (scene 4 frame 1516)
+[sync] 48.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.8 ms: game 1.2, waiting for the GE 47.2, present cpu 0.1, present blocked 0.6, other 10.7, GE thread busy 51.3 (scene 4 frame 1517)
+[sync] 47.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.5 ms: game 0.8, waiting for the GE 54.5, present cpu 0.0, present blocked 0.0, other 1.1, GE thread busy 45.7 (scene 4 frame 1518)
+[sync] 54.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 18.1  (scene 4 frame 1655) worst 81 ms, 133 over 50 ms; GE thread 78%, game waits for it 44.1 ms/frame; rss 202 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 137 more omitted
+[slow] 64.7 ms: game 1.4, waiting for the GE 41.0, present cpu 0.0, present blocked 0.0, other 22.4, GE thread busy 40.4 (scene 4 frame 1656)
+[sync] 0.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 48.0 ms: game 0.3, waiting for the GE 47.7, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 41.7 (scene 4 frame 1657)
+[sync] 47.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.1 ms: game 1.2, waiting for the GE 38.1, present cpu 0.1, present blocked 0.4, other 15.4, GE thread busy 39.0 (scene 4 frame 1658)
+[sync] 38.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.1 ms: game 0.6, waiting for the GE 42.3, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 33.4 (scene 4 frame 1659)
+[sync] 42.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 43.8 ms: game 0.7, waiting for the GE 38.4, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 28.3 (scene 4 frame 1660)
+[sync] 38.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.1 ms: game 0.4, waiting for the GE 40.4, present cpu 0.0, present blocked 0.0, other 11.3, GE thread busy 41.3 (scene 4 frame 1661)
+[sync] 40.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.1 ms: game 0.7, waiting for the GE 41.8, present cpu 0.0, present blocked 0.0, other 9.5, GE thread busy 36.6 (scene 4 frame 1662)
+[sync] 41.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.6/70.1 (258); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 51.4 ms: game 0.7, waiting for the GE 43.1, present cpu 0.0, present blocked 0.0, other 7.6, GE thread busy 37.6 (scene 4 frame 1663)
+[sync] 43.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.5 ms: game 0.9, waiting for the GE 46.1, present cpu 0.0, present blocked 0.0, other 5.4, GE thread busy 36.3 (scene 4 frame 1664)
+[sync] 46.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.4 ms: game 0.9, waiting for the GE 53.2, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 47.8 (scene 4 frame 1665)
+[sync] 53.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.4 ms: game 1.1, waiting for the GE 46.3, present cpu 0.0, present blocked 0.0, other 12.1, GE thread busy 51.6 (scene 4 frame 1666)
+[sync] 46.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 47.2 ms: game 0.8, waiting for the GE 41.7, present cpu 0.0, present blocked 0.0, other 4.6, GE thread busy 28.0 (scene 4 frame 1667)
+[sync] 41.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 18.2  (scene 4 frame 1806) worst 98 ms, 134 over 50 ms; GE thread 74%, game waits for it 46.0 ms/frame; rss 202 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 63.3 ms: game 0.6, waiting for the GE 53.0, present cpu 0.0, present blocked 0.0, other 9.8, GE thread busy 30.6 (scene 4 frame 1807)
+[sync] 0.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 39.1 ms: game 0.3, waiting for the GE 38.9, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 32.7 (scene 4 frame 1808)
+[sync] 38.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.3 ms: game 1.4, waiting for the GE 40.2, present cpu 0.0, present blocked 0.0, other 14.7, GE thread busy 48.5 (scene 4 frame 1809)
+[sync] 40.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 51.0 ms: game 0.8, waiting for the GE 46.0, present cpu 0.0, present blocked 0.0, other 4.2, GE thread busy 28.6 (scene 4 frame 1810)
+[sync] 46.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 49.1 ms: game 1.1, waiting for the GE 45.1, present cpu 0.0, present blocked 0.0, other 3.0, GE thread busy 29.0 (scene 4 frame 1811)
+[sync] 45.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.3 ms: game 0.9, waiting for the GE 52.3, present cpu 0.0, present blocked 0.0, other 4.2, GE thread busy 50.1 (scene 4 frame 1812)
+[sync] 52.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.7 ms: game 1.0, waiting for the GE 40.5, present cpu 0.0, present blocked 0.0, other 13.3, GE thread busy 41.2 (scene 4 frame 1813)
+[sync] 40.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.3 ms: game 2.2, waiting for the GE 38.6, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 40.2 (scene 4 frame 1814)
+[sync] 38.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.4 ms: game 0.9, waiting for the GE 46.5, present cpu 0.0, present blocked 0.0, other 8.0, GE thread busy 41.8 (scene 4 frame 1815)
+[sync] 46.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.0 ms: game 0.8, waiting for the GE 53.2, present cpu 0.0, present blocked 0.0, other 2.0, GE thread busy 46.6 (scene 4 frame 1816)
+[sync] 53.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.0 ms: game 1.1, waiting for the GE 35.2, present cpu 0.0, present blocked 0.0, other 15.7, GE thread busy 37.3 (scene 4 frame 1817)
+[sync] 35.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.5 ms: game 0.8, waiting for the GE 41.5, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 50.0 (scene 4 frame 1818)
+[sync] 41.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 18.1  (scene 4 frame 1957) worst 96 ms, 134 over 50 ms; GE thread 74%, game waits for it 44.0 ms/frame; rss 202 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 63.6 ms: game 1.5, waiting for the GE 59.2, present cpu 0.0, present blocked 0.0, other 2.9, GE thread busy 42.6 (scene 4 frame 1958)
+[sync] 1.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 46.9 ms: game 0.3, waiting for the GE 46.7, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 27.0 (scene 4 frame 1959)
+[sync] 46.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.1 ms: game 0.8, waiting for the GE 52.5, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 48.0 (scene 4 frame 1960)
+[sync] 52.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.6 ms: game 0.9, waiting for the GE 43.5, present cpu 0.0, present blocked 0.0, other 13.3, GE thread busy 50.2 (scene 4 frame 1961)
+[sync] 43.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.6 ms: game 1.1, waiting for the GE 48.5, present cpu 0.0, present blocked 0.0, other 5.9, GE thread busy 50.4 (scene 4 frame 1962)
+[sync] 48.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.7 ms: game 0.7, waiting for the GE 55.8, present cpu 0.0, present blocked 0.0, other 0.3, GE thread busy 36.0 (scene 4 frame 1963)
+[sync] 55.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 51.8 ms: game 0.8, waiting for the GE 40.8, present cpu 0.0, present blocked 0.0, other 10.1, GE thread busy 42.7 (scene 4 frame 1964)
+[sync] 40.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.9 ms: game 0.6, waiting for the GE 45.0, present cpu 0.0, present blocked 0.0, other 11.3, GE thread busy 44.4 (scene 4 frame 1965)
+[sync] 45.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.5 ms: game 0.8, waiting for the GE 50.7, present cpu 0.0, present blocked 0.0, other 2.9, GE thread busy 45.5 (scene 4 frame 1966)
+[sync] 50.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.2 ms: game 2.8, waiting for the GE 44.6, present cpu 0.0, present blocked 0.0, other 11.9, GE thread busy 0.0 (scene 4 frame 1967)
+[sync] 44.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.5 ms: game 1.2, waiting for the GE 47.0, present cpu 0.0, present blocked 0.0, other 7.4, GE thread busy 93.7 (scene 4 frame 1968)
+[sync] 47.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.0 ms: game 1.0, waiting for the GE 41.4, present cpu 0.0, present blocked 0.0, other 15.7, GE thread busy 43.6 (scene 4 frame 1969)
+[sync] 41.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 18.1  (scene 4 frame 2108) worst 101 ms, 134 over 50 ms; GE thread 76%, game waits for it 45.9 ms/frame; rss 202 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 55.9 ms: game 1.2, waiting for the GE 53.6, present cpu 0.0, present blocked 0.0, other 1.0, GE thread busy 41.1 (scene 4 frame 2109)
+[sync] 0.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.9 ms: game 0.2, waiting for the GE 54.6, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 39.7 (scene 4 frame 2110)
+[sync] 54.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.3 ms: game 1.0, waiting for the GE 41.0, present cpu 0.0, present blocked 0.0, other 13.3, GE thread busy 48.4 (scene 4 frame 2111)
+[sync] 41.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.5 ms: game 1.3, waiting for the GE 56.7, present cpu 0.2, present blocked 0.8, other 5.5, GE thread busy 56.5 (scene 4 frame 2112)
+[sync] 56.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.4 ms: game 0.9, waiting for the GE 38.8, present cpu 0.0, present blocked 0.0, other 10.7, GE thread busy 36.7 (scene 4 frame 2113)
+[sync] 38.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.0 ms: game 0.7, waiting for the GE 44.6, present cpu 0.0, present blocked 0.0, other 8.7, GE thread busy 44.2 (scene 4 frame 2114)
+[sync] 44.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.4 ms: game 0.7, waiting for the GE 51.6, present cpu 0.0, present blocked 0.0, other 4.0, GE thread busy 48.3 (scene 4 frame 2115)
+[sync] 51.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.8 ms: game 0.9, waiting for the GE 38.7, present cpu 0.0, present blocked 0.0, other 17.1, GE thread busy 44.0 (scene 4 frame 2116)
+[sync] 38.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.8 ms: game 0.9, waiting for the GE 46.1, present cpu 0.0, present blocked 0.0, other 7.8, GE thread busy 40.4 (scene 4 frame 2117)
+[sync] 46.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.1 ms: game 0.8, waiting for the GE 54.4, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 49.7 (scene 4 frame 2118)
+[sync] 54.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.0 ms: game 0.9, waiting for the GE 48.6, present cpu 0.0, present blocked 0.0, other 11.5, GE thread busy 53.4 (scene 4 frame 2119)
+[sync] 48.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 51.8 ms: game 0.8, waiting for the GE 50.3, present cpu 0.0, present blocked 0.0, other 0.7, GE thread busy 29.9 (scene 4 frame 2120)
+[sync] 50.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 17.7  (scene 4 frame 2260) worst 129 ms, 133 over 50 ms; GE thread 74%, game waits for it 45.3 ms/frame; rss 203 MB
+[load] 25 textures 235 ms, 0 shaders 0 ms
+[slow] 137 more omitted
+[slow] 55.9 ms: game 0.9, waiting for the GE 53.2, present cpu 0.0, present blocked 0.0, other 1.9, GE thread busy 45.2 (scene 4 frame 2261)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 79.8 ms: game 2.9, waiting for the GE 53.1, present cpu 0.0, present blocked 0.0, other 23.7, GE thread busy 40.0 (scene 4 frame 2262)
+[sync] 53.1 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.6/74.6 (207); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 26.0 ms: game 0.4, waiting for the GE 25.6, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 15.0 (scene 4 frame 2263)
+[sync] 25.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.6 ms: game 1.3, waiting for the GE 47.2, present cpu 0.1, present blocked 0.6, other 7.5, GE thread busy 46.6 (scene 4 frame 2264)
+[sync] 47.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.7 ms: game 0.9, waiting for the GE 50.7, present cpu 0.0, present blocked 0.0, other 2.0, GE thread busy 42.2 (scene 4 frame 2265)
+[sync] 50.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.0 ms: game 1.2, waiting for the GE 38.5, present cpu 0.0, present blocked 0.0, other 13.3, GE thread busy 32.1 (scene 4 frame 2266)
+[sync] 38.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 51.2 ms: game 0.8, waiting for the GE 39.9, present cpu 0.0, present blocked 0.0, other 10.5, GE thread busy 33.1 (scene 4 frame 2267)
+[sync] 39.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.2 ms: game 0.8, waiting for the GE 43.2, present cpu 0.0, present blocked 0.0, other 9.2, GE thread busy 42.1 (scene 4 frame 2268)
+[sync] 43.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.2 ms: game 2.1, waiting for the GE 49.2, present cpu 0.0, present blocked 0.0, other 5.9, GE thread busy 43.5 (scene 4 frame 2269)
+[sync] 49.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.1 ms: game 1.0, waiting for the GE 42.7, present cpu 0.0, present blocked 0.0, other 15.5, GE thread busy 45.6 (scene 4 frame 2270)
+[sync] 42.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.3 ms: game 5.5, waiting for the GE 47.9, present cpu 0.0, present blocked 2.6, other 4.4, GE thread busy 49.0 (scene 4 frame 2271)
+[sync] 47.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.9 ms: game 2.0, waiting for the GE 39.7, present cpu 0.0, present blocked 0.0, other 12.2, GE thread busy 32.0 (scene 4 frame 2272)
+[sync] 39.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 17.9  (scene 4 frame 2410) worst 79 ms, 139 over 50 ms; GE thread 75%, game waits for it 47.0 ms/frame; rss 203 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 53.4 ms: game 0.5, waiting for the GE 52.1, present cpu 0.0, present blocked 0.0, other 0.8, GE thread busy 30.1 (scene 4 frame 2411)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 80.4 ms: game 1.4, waiting for the GE 53.0, present cpu 0.0, present blocked 0.0, other 25.9, GE thread busy 38.5 (scene 4 frame 2412)
+[sync] 53.0 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 54.1 ms: game 2.1, waiting for the GE 38.8, present cpu 0.0, present blocked 0.0, other 13.2, GE thread busy 41.9 (scene 4 frame 2414)
+[sync] 38.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.4 ms: game 0.8, waiting for the GE 46.0, present cpu 0.0, present blocked 0.0, other 10.5, GE thread busy 46.4 (scene 4 frame 2415)
+[sync] 46.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.8 ms: game 0.7, waiting for the GE 54.8, present cpu 0.0, present blocked 0.0, other 3.3, GE thread busy 45.7 (scene 4 frame 2416)
+[sync] 54.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.8 ms: game 2.7, waiting for the GE 45.0, present cpu 0.0, present blocked 0.0, other 9.2, GE thread busy 0.0 (scene 4 frame 2417)
+[sync] 45.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.0 ms: game 1.4, waiting for the GE 47.2, present cpu 0.0, present blocked 0.0, other 5.5, GE thread busy 94.0 (scene 4 frame 2418)
+[sync] 47.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.4 ms: game 1.2, waiting for the GE 48.2, present cpu 0.0, present blocked 0.0, other 8.0, GE thread busy 50.3 (scene 4 frame 2419)
+[sync] 48.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.5 ms: game 1.0, waiting for the GE 44.6, present cpu 0.0, present blocked 0.0, other 10.0, GE thread busy 41.1 (scene 4 frame 2420)
+[sync] 44.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.2 ms: game 1.8, waiting for the GE 41.6, present cpu 0.0, present blocked 0.0, other 11.8, GE thread busy 41.1 (scene 4 frame 2421)
+[sync] 41.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.0 ms: game 1.3, waiting for the GE 39.4, present cpu 0.0, present blocked 0.0, other 15.3, GE thread busy 43.6 (scene 4 frame 2422)
+[sync] 39.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.8 ms: game 0.9, waiting for the GE 47.2, present cpu 0.0, present blocked 0.0, other 9.7, GE thread busy 50.3 (scene 4 frame 2423)
+[sync] 47.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 17.7  (scene 4 frame 2561) worst 110 ms, 136 over 50 ms; GE thread 74%, game waits for it 45.6 ms/frame; rss 203 MB
+[load] 2 textures 57 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 72.2 ms: game 1.4, waiting for the GE 56.6, present cpu 0.0, present blocked 0.0, other 14.2, GE thread busy 75.6 (scene 4 frame 2562)
+[sync] 0.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 41.3 ms: game 0.1, waiting for the GE 40.9, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 0.0 (scene 4 frame 2563)
+[sync] 40.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.1 ms: game 0.8, waiting for the GE 50.4, present cpu 0.0, present blocked 0.0, other 6.9, GE thread busy 81.5 (scene 4 frame 2564)
+[sync] 50.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.2 ms: game 0.6, waiting for the GE 42.6, present cpu 0.0, present blocked 0.0, other 15.9, GE thread busy 49.1 (scene 4 frame 2565)
+[sync] 42.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.7 ms: game 0.8, waiting for the GE 53.2, present cpu 0.0, present blocked 0.0, other 5.8, GE thread busy 46.9 (scene 4 frame 2566)
+[sync] 53.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.1 ms: game 1.0, waiting for the GE 48.4, present cpu 0.0, present blocked 0.0, other 12.7, GE thread busy 51.6 (scene 4 frame 2567)
+[sync] 48.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.7 ms: game 0.8, waiting for the GE 56.0, present cpu 0.0, present blocked 0.0, other 0.9, GE thread busy 48.3 (scene 4 frame 2568)
+[sync] 56.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.2 ms: game 0.9, waiting for the GE 48.3, present cpu 0.0, present blocked 0.0, other 10.1, GE thread busy 48.0 (scene 4 frame 2569)
+[sync] 48.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.8 ms: game 0.7, waiting for the GE 57.3, present cpu 0.0, present blocked 0.0, other 0.7, GE thread busy 42.0 (scene 4 frame 2570)
+[sync] 57.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.7 ms: game 1.1, waiting for the GE 48.5, present cpu 0.0, present blocked 0.0, other 9.1, GE thread busy 45.9 (scene 4 frame 2571)
+[sync] 48.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.8 ms: game 0.8, waiting for the GE 58.0, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 44.2 (scene 4 frame 2572)
+[sync] 58.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.5 ms: game 0.9, waiting for the GE 58.3, present cpu 0.0, present blocked 0.0, other 8.4, GE thread busy 0.0 (scene 4 frame 2573)
+[sync] 58.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 17.0  (scene 4 frame 2711) worst 72 ms, 145 over 50 ms; GE thread 76%, game waits for it 50.1 ms/frame; rss 203 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 61.7 ms: game 0.9, waiting for the GE 54.3, present cpu 0.0, present blocked 0.0, other 6.5, GE thread busy 46.1 (scene 4 frame 2712)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 80.1 ms: game 4.6, waiting for the GE 53.1, present cpu 0.0, present blocked 0.2, other 22.1, GE thread busy 33.7 (scene 4 frame 2713)
+[sync] 53.1 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 25.9 ms: game 0.5, waiting for the GE 25.5, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 11.7 (scene 4 frame 2714)
+[sync] 25.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.0 ms: game 0.6, waiting for the GE 51.1, present cpu 0.0, present blocked 0.0, other 7.3, GE thread busy 0.0 (scene 4 frame 2715)
+[sync] 51.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.9 ms: game 1.8, waiting for the GE 55.1, present cpu 0.0, present blocked 0.0, other 12.9, GE thread busy 98.1 (scene 4 frame 2716)
+[sync] 55.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.3 ms: game 1.1, waiting for the GE 47.0, present cpu 0.0, present blocked 0.0, other 14.2, GE thread busy 52.0 (scene 4 frame 2717)
+[sync] 47.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.1 ms: game 1.3, waiting for the GE 44.5, present cpu 0.0, present blocked 0.0, other 14.2, GE thread busy 42.1 (scene 4 frame 2718)
+[sync] 44.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.5 ms: game 0.9, waiting for the GE 46.1, present cpu 0.0, present blocked 0.0, other 9.6, GE thread busy 36.9 (scene 4 frame 2719)
+[sync] 46.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.5 ms: game 0.6, waiting for the GE 39.3, present cpu 0.0, present blocked 0.0, other 15.6, GE thread busy 42.9 (scene 4 frame 2720)
+[sync] 39.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.9 ms: game 1.0, waiting for the GE 43.8, present cpu 0.0, present blocked 0.0, other 13.1, GE thread busy 39.1 (scene 4 frame 2721)
+[sync] 43.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.9 ms: game 1.0, waiting for the GE 53.4, present cpu 0.0, present blocked 0.0, other 2.5, GE thread busy 43.0 (scene 4 frame 2722)
+[sync] 53.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.2 ms: game 1.2, waiting for the GE 48.0, present cpu 0.0, present blocked 0.0, other 11.0, GE thread busy 48.1 (scene 4 frame 2723)
+[sync] 48.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 16.9  (scene 4 frame 2861) worst 80 ms, 147 over 50 ms; GE thread 74%, game waits for it 48.5 ms/frame; rss 203 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 58.0 ms: game 1.1, waiting for the GE 54.2, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 48.2 (scene 4 frame 2862)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.3/58.0 (255); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[slow] 78.7 ms: game 3.2, waiting for the GE 61.5, present cpu 0.0, present blocked 0.0, other 13.9, GE thread busy 51.9 (scene 4 frame 2863)
+[sync] 61.5 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 42.7 ms: game 0.3, waiting for the GE 42.3, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 24.1 (scene 4 frame 2864)
+[sync] 42.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.4 ms: game 0.5, waiting for the GE 46.3, present cpu 0.0, present blocked 0.0, other 8.6, GE thread busy 0.0 (scene 4 frame 2865)
+[sync] 46.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.1 ms: game 1.6, waiting for the GE 49.1, present cpu 0.0, present blocked 0.8, other 4.5, GE thread busy 73.5 (scene 4 frame 2866)
+[sync] 49.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.2 ms: game 1.0, waiting for the GE 46.0, present cpu 0.0, present blocked 0.0, other 12.2, GE thread busy 50.2 (scene 4 frame 2867)
+[sync] 46.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.8 ms: game 0.8, waiting for the GE 54.8, present cpu 0.0, present blocked 0.0, other 3.2, GE thread busy 51.4 (scene 4 frame 2868)
+[sync] 54.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.5 ms: game 1.1, waiting for the GE 47.7, present cpu 0.0, present blocked 0.0, other 12.7, GE thread busy 52.3 (scene 4 frame 2869)
+[sync] 47.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.1 ms: game 1.1, waiting for the GE 40.9, present cpu 0.0, present blocked 0.0, other 17.2, GE thread busy 46.8 (scene 4 frame 2870)
+[sync] 40.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.5 ms: game 0.8, waiting for the GE 49.6, present cpu 0.0, present blocked 0.0, other 8.1, GE thread busy 47.3 (scene 4 frame 2871)
+[sync] 49.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.6 ms: game 1.1, waiting for the GE 44.4, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 39.2 (scene 4 frame 2872)
+[sync] 44.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.5 ms: game 0.8, waiting for the GE 57.0, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 49.2 (scene 4 frame 2873)
+[sync] 57.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 16.2  (scene 4 frame 3014) worst 130 ms, 142 over 50 ms; GE thread 71%, game waits for it 52.4 ms/frame; rss 203 MB
+[load] 4 textures 236 ms, 0 shaders 0 ms
+[slow] 137 more omitted
+[slow] 70.6 ms: game 1.2, waiting for the GE 69.3, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 4 frame 3015)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 83.3 ms: game 1.6, waiting for the GE 59.6, present cpu 0.0, present blocked 0.0, other 22.1, GE thread busy 114.8 (scene 4 frame 3016)
+[sync] 59.6 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 29.5 ms: game 0.5, waiting for the GE 29.1, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 18.8 (scene 4 frame 3017)
+[sync] 29.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.8 ms: game 0.7, waiting for the GE 44.3, present cpu 0.0, present blocked 0.0, other 13.7, GE thread busy 45.8 (scene 4 frame 3018)
+[sync] 44.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.4 ms: game 1.4, waiting for the GE 35.9, present cpu 0.0, present blocked 0.6, other 16.6, GE thread busy 36.1 (scene 4 frame 3019)
+[sync] 35.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.1 ms: game 0.9, waiting for the GE 38.8, present cpu 0.0, present blocked 0.0, other 15.4, GE thread busy 35.9 (scene 4 frame 3020)
+[sync] 38.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.5 ms: game 0.9, waiting for the GE 56.5, present cpu 0.0, present blocked 0.0, other 2.1, GE thread busy 48.4 (scene 4 frame 3021)
+[sync] 56.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.4 ms: game 0.8, waiting for the GE 53.5, present cpu 0.0, present blocked 0.0, other 9.1, GE thread busy 43.0 (scene 4 frame 3022)
+[sync] 53.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.4 ms: game 3.4, waiting for the GE 45.3, present cpu 0.0, present blocked 0.0, other 9.7, GE thread busy 44.0 (scene 4 frame 3023)
+[sync] 45.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.5 ms: game 0.4, waiting for the GE 52.2, present cpu 0.0, present blocked 0.0, other 7.0, GE thread busy 40.9 (scene 4 frame 3024)
+[sync] 52.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.8 ms: game 1.3, waiting for the GE 46.6, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 50.8 (scene 4 frame 3025)
+[sync] 46.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.1 ms: game 1.2, waiting for the GE 55.3, present cpu 0.0, present blocked 0.5, other 3.1, GE thread busy 45.7 (scene 4 frame 3026)
+[sync] 55.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 16.8  (scene 4 frame 3164) worst 83 ms, 147 over 50 ms; GE thread 76%, game waits for it 48.0 ms/frame; rss 204 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 66.8 ms: game 1.4, waiting for the GE 63.3, present cpu 0.0, present blocked 0.0, other 2.1, GE thread busy 49.9 (scene 4 frame 3165)
+[sync] 0.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.1 ms: game 0.3, waiting for the GE 53.7, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 46.7 (scene 4 frame 3166)
+[sync] 53.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.7 ms: game 1.1, waiting for the GE 48.7, present cpu 0.0, present blocked 0.0, other 11.9, GE thread busy 53.2 (scene 4 frame 3167)
+[sync] 48.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.3 ms: game 0.9, waiting for the GE 56.5, present cpu 0.0, present blocked 0.0, other 2.9, GE thread busy 48.9 (scene 4 frame 3168)
+[sync] 56.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.0 ms: game 1.2, waiting for the GE 49.0, present cpu 0.0, present blocked 0.0, other 6.8, GE thread busy 39.7 (scene 4 frame 3169)
+[sync] 49.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.4 ms: game 0.8, waiting for the GE 68.6, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 55.9 (scene 4 frame 3170)
+[sync] 68.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.2 ms: game 1.6, waiting for the GE 45.2, present cpu 0.0, present blocked 0.0, other 13.4, GE thread busy 47.4 (scene 4 frame 3171)
+[sync] 45.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.7 ms: game 1.3, waiting for the GE 56.3, present cpu 0.0, present blocked 0.6, other 3.5, GE thread busy 48.7 (scene 4 frame 3172)
+[sync] 56.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.7 ms: game 0.4, waiting for the GE 46.8, present cpu 0.0, present blocked 0.0, other 9.4, GE thread busy 42.5 (scene 4 frame 3173)
+[sync] 46.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.1 ms: game 0.8, waiting for the GE 61.5, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 55.0 (scene 4 frame 3174)
+[sync] 61.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.3 ms: game 1.4, waiting for the GE 46.9, present cpu 0.0, present blocked 0.4, other 3.6, GE thread busy 29.9 (scene 4 frame 3175)
+[sync] 46.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.3 ms: game 0.9, waiting for the GE 61.6, present cpu 0.0, present blocked 0.0, other 1.7, GE thread busy 0.2 (scene 4 frame 3176)
+[sync] 61.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (42,198)-(73,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (54,198)-(85,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (390,140)-(437,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (402,198)-(432,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (389,198)-(420,229)
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (42,198)-(73,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (54,198)-(85,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (390,140)-(437,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (402,198)-(432,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (389,198)-(420,229)
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[fps] 16.7  (scene 4 frame 3314) worst 120 ms, 144 over 50 ms; GE thread 75%, game waits for it 49.7 ms/frame; rss 207 MB
+[load] 11 textures 92 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 75.8 ms: game 1.8, waiting for the GE 62.0, present cpu 0.0, present blocked 0.0, other 11.9, GE thread busy 51.4 (scene 4 frame 3315)
+[sync] 1.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 49.6 ms: game 0.7, waiting for the GE 48.9, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 4 frame 3316)
+[sync] 48.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.6 ms: game 1.1, waiting for the GE 56.3, present cpu 0.0, present blocked 0.0, other 1.2, GE thread busy 71.6 (scene 4 frame 3317)
+[sync] 56.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.4 ms: game 1.1, waiting for the GE 39.8, present cpu 0.0, present blocked 0.0, other 12.5, GE thread busy 26.8 (scene 4 frame 3318)
+[sync] 39.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.6 ms: game 0.9, waiting for the GE 49.4, present cpu 0.0, present blocked 0.9, other 13.5, GE thread busy 45.1 (scene 4 frame 3319)
+[sync] 49.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.8 ms: game 0.8, waiting for the GE 48.2, present cpu 0.0, present blocked 0.0, other 13.8, GE thread busy 45.9 (scene 4 frame 3320)
+[sync] 48.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.2 ms: game 0.9, waiting for the GE 41.2, present cpu 0.0, present blocked 0.0, other 16.1, GE thread busy 50.0 (scene 4 frame 3321)
+[sync] 41.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 66.7 ms: game 1.1, waiting for the GE 55.6, present cpu 0.0, present blocked 0.6, other 9.4, GE thread busy 51.8 (scene 4 frame 3322)
+[sync] 55.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.1 ms: game 1.8, waiting for the GE 55.7, present cpu 0.0, present blocked 0.0, other 2.6, GE thread busy 46.3 (scene 4 frame 3323)
+[sync] 55.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.1 ms: game 1.0, waiting for the GE 52.8, present cpu 0.0, present blocked 0.0, other 9.3, GE thread busy 51.9 (scene 4 frame 3324)
+[sync] 52.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.3 ms: game 1.2, waiting for the GE 41.3, present cpu 0.0, present blocked 0.0, other 12.8, GE thread busy 29.3 (scene 4 frame 3325)
+[sync] 41.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.2 ms: game 1.7, waiting for the GE 49.2, present cpu 0.0, present blocked 0.7, other 13.6, GE thread busy 55.7 (scene 4 frame 3326)
+[sync] 49.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 18 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.7/66.9 (258); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 16.1  (scene 4 frame 3464) worst 76 ms, 149 over 50 ms; GE thread 77%, game waits for it 49.8 ms/frame; rss 207 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 65.4 ms: game 2.0, waiting for the GE 44.0, present cpu 0.0, present blocked 0.0, other 19.4, GE thread busy 34.6 (scene 4 frame 3465)
+[sync] 1.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.0 ms: game 2.9, waiting for the GE 61.5, present cpu 0.0, present blocked 0.0, other 0.6, GE thread busy 0.0 (scene 4 frame 3466)
+[sync] 61.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 73.3 ms: game 1.4, waiting for the GE 57.1, present cpu 0.0, present blocked 0.0, other 14.8, GE thread busy 0.0 (scene 4 frame 3467)
+[sync] 57.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 96.4 ms: game 0.9, waiting for the GE 86.5, present cpu 0.0, present blocked 0.0, other 9.1, GE thread busy 0.0 (scene 4 frame 3468)
+[sync] 86.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 75.1 ms: game 5.6, waiting for the GE 59.8, present cpu 0.0, present blocked 0.0, other 9.7, GE thread busy 0.0 (scene 4 frame 3469)
+[sync] 59.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.9 ms: game 1.0, waiting for the GE 81.8, present cpu 0.0, present blocked 0.0, other 4.1, GE thread busy 0.0 (scene 4 frame 3470)
+[sync] 81.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.8 ms: game 2.3, waiting for the GE 56.1, present cpu 0.0, present blocked 0.0, other 3.4, GE thread busy 288.3 (scene 4 frame 3471)
+[sync] 56.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.6 ms: game 1.0, waiting for the GE 53.5, present cpu 0.1, present blocked 0.4, other 5.5, GE thread busy 45.8 (scene 4 frame 3472)
+[sync] 53.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 72.1 ms: game 2.3, waiting for the GE 54.6, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 0.2 (scene 4 frame 3473)
+[sync] 54.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.7 ms: game 1.0, waiting for the GE 52.4, present cpu 0.0, present blocked 0.0, other 6.3, GE thread busy 94.3 (scene 4 frame 3474)
+[sync] 52.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.1 ms: game 1.5, waiting for the GE 48.1, present cpu 0.2, present blocked 0.6, other 12.8, GE thread busy 48.5 (scene 4 frame 3475)
+[sync] 48.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.1 ms: game 0.9, waiting for the GE 57.7, present cpu 0.0, present blocked 0.0, other 1.6, GE thread busy 0.6 (scene 4 frame 3476)
+[sync] 57.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 16.0  (scene 4 frame 3615) worst 125 ms, 147 over 50 ms; GE thread 74%, game waits for it 52.9 ms/frame; rss 207 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 70.3 ms: game 1.7, waiting for the GE 57.6, present cpu 0.0, present blocked 0.0, other 11.0, GE thread busy 47.6 (scene 4 frame 3616)
+[sync] 0.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 46.1 ms: game 0.3, waiting for the GE 45.7, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 22.5 (scene 4 frame 3617)
+[sync] 45.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 56.1 ms: game 1.0, waiting for the GE 41.2, present cpu 0.0, present blocked 0.0, other 14.0, GE thread busy 0.0 (scene 4 frame 3618)
+[sync] 41.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.8 ms: game 1.1, waiting for the GE 44.9, present cpu 0.0, present blocked 0.0, other 14.7, GE thread busy 72.6 (scene 4 frame 3619)
+[sync] 44.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 59.0 ms: game 0.8, waiting for the GE 43.8, present cpu 0.0, present blocked 0.0, other 14.4, GE thread busy 30.3 (scene 4 frame 3620)
+[sync] 43.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.7 ms: game 1.0, waiting for the GE 50.6, present cpu 0.2, present blocked 1.0, other 6.0, GE thread busy 33.7 (scene 4 frame 3621)
+[sync] 50.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.3 ms: game 3.8, waiting for the GE 38.4, present cpu 0.0, present blocked 0.0, other 10.1, GE thread busy 29.5 (scene 4 frame 3622)
+[sync] 38.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.3 ms: game 0.9, waiting for the GE 52.6, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 44.7 (scene 4 frame 3623)
+[sync] 52.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 57.9 ms: game 1.3, waiting for the GE 43.3, present cpu 0.1, present blocked 0.1, other 13.2, GE thread busy 50.3 (scene 4 frame 3624)
+[sync] 43.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.8 ms: game 0.8, waiting for the GE 57.3, present cpu 0.0, present blocked 0.0, other 5.7, GE thread busy 56.2 (scene 4 frame 3625)
+[sync] 57.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.0 ms: game 0.9, waiting for the GE 54.8, present cpu 0.0, present blocked 0.0, other 8.3, GE thread busy 57.8 (scene 4 frame 3626)
+[sync] 54.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.0 ms: game 1.1, waiting for the GE 52.1, present cpu 0.0, present blocked 0.0, other 10.9, GE thread busy 52.3 (scene 4 frame 3627)
+[sync] 52.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 18 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 16.2  (scene 4 frame 3766) worst 136 ms, 148 over 50 ms; GE thread 72%, game waits for it 51.5 ms/frame; rss 207 MB
+[load] 15 textures 142 ms, 1 shaders 10 ms
+[slow] 139 more omitted
+[slow] 75.6 ms: game 1.6, waiting for the GE 60.3, present cpu 0.0, present blocked 0.0, other 13.7, GE thread busy 46.2 (scene 4 frame 3767)
+[sync] 0.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.5 ms: game 0.3, waiting for the GE 52.1, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 46.4 (scene 4 frame 3768)
+[sync] 52.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.2 ms: game 0.9, waiting for the GE 46.6, present cpu 0.0, present blocked 0.0, other 13.7, GE thread busy 48.6 (scene 4 frame 3769)
+[sync] 46.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 64.2 ms: game 0.8, waiting for the GE 60.7, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 48.2 (scene 4 frame 3770)
+[sync] 60.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 65.9 ms: game 1.1, waiting for the GE 59.3, present cpu 0.0, present blocked 0.0, other 5.5, GE thread busy 52.7 (scene 4 frame 3771)
+[sync] 59.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.3 ms: game 1.9, waiting for the GE 54.6, present cpu 0.0, present blocked 0.0, other 5.8, GE thread busy 47.4 (scene 4 frame 3772)
+[sync] 54.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 61.4 ms: game 1.3, waiting for the GE 48.0, present cpu 0.0, present blocked 0.0, other 12.1, GE thread busy 53.9 (scene 4 frame 3773)
+[sync] 48.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.9 ms: game 0.5, waiting for the GE 41.1, present cpu 0.0, present blocked 0.0, other 19.3, GE thread busy 46.0 (scene 4 frame 3774)
+[sync] 41.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.8 ms: game 0.7, waiting for the GE 57.2, present cpu 0.0, present blocked 0.0, other 4.9, GE thread busy 53.8 (scene 4 frame 3775)
+[sync] 57.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.2 ms: game 1.1, waiting for the GE 53.4, present cpu 0.0, present blocked 0.0, other 8.6, GE thread busy 53.5 (scene 4 frame 3776)
+[sync] 53.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.8 ms: game 0.9, waiting for the GE 47.7, present cpu 0.0, present blocked 0.0, other 12.2, GE thread busy 49.6 (scene 4 frame 3777)
+[sync] 47.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.9 ms: game 0.8, waiting for the GE 61.5, present cpu 0.0, present blocked 0.0, other 1.6, GE thread busy 53.5 (scene 4 frame 3778)
+[sync] 61.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 16.3  (scene 4 frame 3916) worst 75 ms, 150 over 50 ms; GE thread 75%, game waits for it 50.5 ms/frame; rss 207 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 62.7 ms: game 1.7, waiting for the GE 36.4, present cpu 0.0, present blocked 0.0, other 24.5, GE thread busy 29.9 (scene 4 frame 3917)
+[sync] 0.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 46.0 ms: game 0.4, waiting for the GE 45.6, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 33.3 (scene 4 frame 3918)
+[sync] 45.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.3 ms: game 0.9, waiting for the GE 54.7, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 46.7 (scene 4 frame 3919)
+[sync] 54.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.6 ms: game 1.2, waiting for the GE 49.7, present cpu 0.0, present blocked 0.0, other 11.7, GE thread busy 50.7 (scene 4 frame 3920)
+[sync] 49.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.1 ms: game 1.2, waiting for the GE 46.8, present cpu 0.0, present blocked 0.0, other 15.2, GE thread busy 54.1 (scene 4 frame 3921)
+[sync] 46.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 68.5 ms: game 0.8, waiting for the GE 64.9, present cpu 0.0, present blocked 0.4, other 2.3, GE thread busy 47.6 (scene 4 frame 3922)
+[sync] 64.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.6 ms: game 0.8, waiting for the GE 62.6, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 49.7 (scene 4 frame 3923)
+[sync] 62.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 55.2 ms: game 1.3, waiting for the GE 51.0, present cpu 0.0, present blocked 0.6, other 2.2, GE thread busy 33.0 (scene 4 frame 3924)
+[sync] 51.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.8 ms: game 1.0, waiting for the GE 44.0, present cpu 0.0, present blocked 0.0, other 13.9, GE thread busy 0.2 (scene 4 frame 3925)
+[sync] 44.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.9 ms: game 0.8, waiting for the GE 52.7, present cpu 0.0, present blocked 0.0, other 5.3, GE thread busy 82.7 (scene 4 frame 3926)
+[sync] 52.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 63.1 ms: game 1.2, waiting for the GE 49.2, present cpu 0.0, present blocked 0.0, other 12.7, GE thread busy 49.3 (scene 4 frame 3927)
+[sync] 49.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.4 ms: game 0.7, waiting for the GE 51.6, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 31.6 (scene 4 frame 3928)
+[sync] 51.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[weather] winter exhibition: rain
+[stadiums] redes: del estadio (estadio 2 variante 1)
+[stadiums] 9583 minimo listo: 36864 bytes (clima 1: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+ge_vk: memory: textures 18 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.5/74.9 (290); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 16.4  (scene 5 frame 22) worst 138 ms, 127 over 50 ms; GE thread 73%, game waits for it 49.6 ms/frame; rss 205 MB
+[load] 22 textures 24 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 66.6 ms: game 1.2, waiting for the GE 43.4, present cpu 0.0, present blocked 0.0, other 22.0, GE thread busy 29.1 (scene 5 frame 23)
+[sync] 0.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 58.4 ms: game 3.2, waiting for the GE 52.1, present cpu 0.0, present blocked 0.0, other 3.2, GE thread busy 47.5 (scene 5 frame 24)
+[sync] 52.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 78.9 ms: game 1.5, waiting for the GE 66.0, present cpu 0.0, present blocked 0.0, other 11.4, GE thread busy 54.2 (scene 5 frame 25)
+[sync] 66.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 155.7 ms: game 2.1, waiting for the GE 133.3, present cpu 0.0, present blocked 0.0, other 20.3, GE thread busy 0.0 (scene 5 frame 26)
+[sync] 133.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.0 ms: game 1.0, waiting for the GE 71.9, present cpu 0.0, present blocked 0.0, other 7.0, GE thread busy 196.2 (scene 5 frame 27)
+[sync] 71.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 27.4 ms: game 1.4, waiting for the GE 0.3, present cpu 0.0, present blocked 0.0, other 25.6, GE thread busy 1.1 (scene 5 frame 28)
+[sync] 0.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 43.4 ms: game 0.8, waiting for the GE 42.5, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 27.1 (scene 5 frame 29)
+[sync] 42.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 76.4 ms: game 1.1, waiting for the GE 68.5, present cpu 0.0, present blocked 0.0, other 6.8, GE thread busy 0.0 (scene 5 frame 30)
+[sync] 68.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.3 ms: game 1.5, waiting for the GE 65.1, present cpu 0.2, present blocked 0.6, other 12.9, GE thread busy 110.5 (scene 5 frame 31)
+[sync] 65.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 79.0 ms: game 1.9, waiting for the GE 77.0, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 60.3 (scene 5 frame 32)
+[sync] 77.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 78.5 ms: game 2.4, waiting for the GE 68.7, present cpu 0.0, present blocked 0.0, other 7.3, GE thread busy 65.0 (scene 5 frame 33)
+[sync] 68.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 77.6 ms: game 1.4, waiting for the GE 67.4, present cpu 0.0, present blocked 0.0, other 8.8, GE thread busy 55.4 (scene 5 frame 34)
+[sync] 67.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 12.9  (scene 5 frame 172) worst 155 ms, 145 over 50 ms; GE thread 73%, game waits for it 63.9 ms/frame; rss 210 MB
+[load] 6 textures 145 ms, 0 shaders 0 ms
+[audio] 2 cuts (a channel ran dry)
+[slow] 138 more omitted
+[slow] 92.9 ms: game 2.0, waiting for the GE 65.2, present cpu 0.0, present blocked 0.0, other 25.8, GE thread busy 63.1 (scene 5 frame 173)
+[sync] 0.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.4 ms: game 0.7, waiting for the GE 68.8, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 35.5 (scene 5 frame 174)
+[sync] 68.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.0 ms: game 2.0, waiting for the GE 53.9, present cpu 0.0, present blocked 0.5, other 10.7, GE thread busy 53.6 (scene 5 frame 175)
+[sync] 53.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.1 ms: game 1.6, waiting for the GE 66.9, present cpu 0.1, present blocked 0.7, other 10.7, GE thread busy 67.9 (scene 5 frame 176)
+[sync] 66.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 77.3 ms: game 1.4, waiting for the GE 60.8, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 61.5 (scene 5 frame 177)
+[sync] 60.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 78.7 ms: game 1.3, waiting for the GE 73.6, present cpu 0.0, present blocked 0.0, other 3.8, GE thread busy 59.1 (scene 5 frame 178)
+[sync] 73.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 78.8 ms: game 1.5, waiting for the GE 66.8, present cpu 0.0, present blocked 0.0, other 10.4, GE thread busy 66.7 (scene 5 frame 179)
+[sync] 66.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 90.1 ms: game 1.4, waiting for the GE 71.9, present cpu 0.0, present blocked 0.0, other 16.8, GE thread busy 78.5 (scene 5 frame 180)
+[sync] 71.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 73.3 ms: game 1.8, waiting for the GE 65.0, present cpu 0.0, present blocked 0.4, other 6.1, GE thread busy 45.4 (scene 5 frame 181)
+[sync] 65.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.4 ms: game 1.3, waiting for the GE 73.2, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 52.4 (scene 5 frame 182)
+[sync] 73.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.2 ms: game 2.6, waiting for the GE 68.9, present cpu 0.0, present blocked 0.4, other 10.2, GE thread busy 65.3 (scene 5 frame 183)
+[sync] 68.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.8 ms: game 1.4, waiting for the GE 69.4, present cpu 0.0, present blocked 0.0, other 11.0, GE thread busy 66.3 (scene 5 frame 184)
+[sync] 69.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 20 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 13.1  (scene 8 frame 18) worst 203 ms, 141 over 50 ms; GE thread 71%, game waits for it 64.2 ms/frame; rss 211 MB
+[load] 1 textures 52 ms, 0 shaders 0 ms
+[audio] 1 cuts (a channel ran dry)
+[slow] 136 more omitted
+[slow] 33.8 ms: game 2.9, waiting for the GE 22.8, present cpu 0.0, present blocked 0.0, other 8.1, GE thread busy 10.3 (scene 8 frame 19)
+[sync] 0.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 42.4 ms: game 0.3, waiting for the GE 42.2, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 33.7 (scene 8 frame 20)
+[sync] 42.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 51.1 ms: game 1.4, waiting for the GE 37.1, present cpu 0.2, present blocked 0.6, other 11.8, GE thread busy 41.5 (scene 8 frame 21)
+[sync] 37.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 49.5 ms: game 1.1, waiting for the GE 42.0, present cpu 0.2, present blocked 0.6, other 5.6, GE thread busy 43.2 (scene 8 frame 22)
+[sync] 42.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.0 ms: game 1.3, waiting for the GE 41.7, present cpu 0.2, present blocked 1.0, other 5.7, GE thread busy 41.8 (scene 8 frame 23)
+[sync] 41.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.0 ms: game 0.9, waiting for the GE 37.0, present cpu 0.0, present blocked 0.0, other 12.1, GE thread busy 29.6 (scene 8 frame 24)
+[sync] 37.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 44.0 ms: game 0.8, waiting for the GE 36.5, present cpu 0.0, present blocked 0.0, other 6.7, GE thread busy 26.9 (scene 8 frame 25)
+[sync] 36.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 46.0 ms: game 1.8, waiting for the GE 31.1, present cpu 0.0, present blocked 0.0, other 13.1, GE thread busy 22.6 (scene 8 frame 26)
+[sync] 31.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.1 ms: game 1.3, waiting for the GE 48.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 38.9 (scene 8 frame 27)
+[sync] 48.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.7 ms: game 0.7, waiting for the GE 53.0, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 0.0 (scene 8 frame 28)
+[sync] 53.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.9 ms: game 1.6, waiting for the GE 37.7, present cpu 0.0, present blocked 0.0, other 13.7, GE thread busy 78.6 (scene 8 frame 29)
+[sync] 37.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.0 ms: game 0.8, waiting for the GE 43.3, present cpu 0.0, present blocked 0.0, other 9.9, GE thread busy 49.0 (scene 8 frame 30)
+[sync] 43.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.0/81.1 (195); jugadores y cabezas 0.0/0.0 (0); escenario 0.0/0.0 (0); sin textura 0.0/0.0 (0);
+[fps] 19.3  (scene 8 frame 169) worst 124 ms, 93 over 50 ms; GE thread 73%, game waits for it 41.8 ms/frame; rss 213 MB
+[load] 14 textures 94 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 65.6 ms: game 1.0, waiting for the GE 51.2, present cpu 0.0, present blocked 0.0, other 13.3, GE thread busy 42.7 (scene 8 frame 170)
+[sync] 0.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 32.6 ms: game 0.5, waiting for the GE 32.0, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 16.5 (scene 8 frame 171)
+[sync] 32.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.2 ms: game 0.6, waiting for the GE 60.9, present cpu 0.0, present blocked 0.0, other 0.7, GE thread busy 44.6 (scene 8 frame 172)
+[sync] 60.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.7 ms: game 0.7, waiting for the GE 45.2, present cpu 0.0, present blocked 0.0, other 4.8, GE thread busy 41.6 (scene 8 frame 173)
+[sync] 45.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 52.0 ms: game 0.6, waiting for the GE 46.4, present cpu 0.0, present blocked 0.0, other 5.0, GE thread busy 38.2 (scene 8 frame 174)
+[sync] 46.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.5 ms: game 0.6, waiting for the GE 47.1, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 40.1 (scene 8 frame 175)
+[sync] 47.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.8 ms: game 0.6, waiting for the GE 46.0, present cpu 0.0, present blocked 0.0, other 4.2, GE thread busy 43.6 (scene 8 frame 176)
+[sync] 46.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 53.7 ms: game 0.6, waiting for the GE 52.0, present cpu 0.0, present blocked 0.0, other 1.1, GE thread busy 36.2 (scene 8 frame 177)
+[sync] 52.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 48.0 ms: game 0.7, waiting for the GE 33.2, present cpu 0.0, present blocked 0.0, other 14.1, GE thread busy 38.5 (scene 8 frame 178)
+[sync] 33.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.9 ms: game 0.8, waiting for the GE 34.0, present cpu 0.0, present blocked 0.0, other 16.1, GE thread busy 25.4 (scene 8 frame 179)
+[sync] 34.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 47.1 ms: game 1.1, waiting for the GE 30.8, present cpu 0.0, present blocked 0.3, other 15.0, GE thread busy 37.1 (scene 8 frame 180)
+[sync] 30.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 54.9 ms: game 0.9, waiting for the GE 52.2, present cpu 0.0, present blocked 0.4, other 1.4, GE thread busy 37.5 (scene 8 frame 181)
+[sync] 52.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+ge_vk: memory: textures 20 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[p6mesh] estadio 2 v1: 175 mallas, 807 secciones, 13069 triangulos, 65 texturas (52.3 ms)
+[p6mesh] estadio nativo 2 activo (variante 1, publico 3)
+[p6mesh] publico animado: banco 1 de /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak
+[p6m] ruta GPU fija activa (PES6_P6M_BATCH=1, PES6_P6M_FIXED=1)
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.4 (69); jugadores y cabezas 0.0/0.0 (0); escenario 1.1/139.2 (0); sin textura 0.0/0.0 (0);
+[hint] the match stayed at 18.0 fps: cores kept busy until it ends
+[fps] 18.0  (scene 8 frame 323) worst 235 ms, 92 over 50 ms; GE thread 71%, game waits for it 45.2 ms/frame; rss 220 MB
+[p6m] 41.69 ms/cuadro CPU escena (146.0 mallas, 11254 tris); fijas GPU 1440 reutilizadas, 144 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 145.0 draws P6M, 145.0 cmds, 8.0 binds pipeline, 80.0 set, 20.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 73 textures 450 ms, 6 shaders 3 ms
+[slow] 139 more omitted
+[slow] 155.8 ms: game 0.3, waiting for the GE 155.5, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 0.0 (scene 8 frame 325)
+[sync] 155.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 27.7 ms: game 1.1, waiting for the GE 0.5, present cpu 0.0, present blocked 0.0, other 26.2, GE thread busy 109.3 (scene 8 frame 326)
+[sync] 0.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 62.2 ms: game 0.4, waiting for the GE 61.7, present cpu 0.0, present blocked 0.0, other 0.1, GE thread busy 55.5 (scene 8 frame 327)
+[sync] 61.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 182.6 ms: game 0.6, waiting for the GE 175.0, present cpu 0.0, present blocked 0.0, other 7.0, GE thread busy 132.4 (scene 8 frame 328)
+[sync] 175.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 22.1 ms: game 1.1, waiting for the GE 0.7, present cpu 0.0, present blocked 0.0, other 20.2, GE thread busy 1.5 (scene 8 frame 329)
+[sync] 0.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.8 ms: game 0.3, waiting for the GE 67.2, present cpu 0.0, present blocked 0.0, other 0.3, GE thread busy 53.4 (scene 8 frame 330)
+[sync] 67.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 163.9 ms: game 1.0, waiting for the GE 141.3, present cpu 0.0, present blocked 0.0, other 21.6, GE thread busy 0.0 (scene 8 frame 331)
+[sync] 141.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.9 ms: game 0.8, waiting for the GE 74.3, present cpu 0.0, present blocked 0.2, other -0.4, GE thread busy 50.8 (scene 8 frame 333)
+[sync] 74.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 186.3 ms: game 0.4, waiting for the GE 174.7, present cpu 0.0, present blocked 0.0, other 11.2, GE thread busy 0.0 (scene 8 frame 334)
+[sync] 174.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 22.3 ms: game 1.3, waiting for the GE 0.3, present cpu 0.0, present blocked 0.0, other 20.6, GE thread busy 154.3 (scene 8 frame 335)
+[sync] 0.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 167.5 ms: game 0.4, waiting for the GE 167.2, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 134.1 (scene 8 frame 336)
+[sync] 167.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 32.6 ms: game 1.3, waiting for the GE 1.0, present cpu 0.0, present blocked 0.0, other 30.3, GE thread busy 1.6 (scene 8 frame 337)
+[sync] 1.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[stadiums] swap red PS2 0x274f clima 1 (base cc67635f -> cc8b8b8b)
+[stadiums] swap red PS2 0x274e clima 1 (base 00000000 -> 00000000)
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces (nativas en assets/heads)
+[p6mbody] bloque 09ab0480: modelo 0 (body0996.p6m)
+[p6mbody] modelo del kit 0 -> body0996.p6m
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[fps] 10.2  (scene 8 frame 491) worst 306 ms, 116 over 50 ms; GE thread 71%, game waits for it 84.2 ms/frame; rss 238 MB
+[p6m] 35.26 ms/cuadro CPU escena (131.9 mallas, 9706 tris); fijas GPU 19978 reutilizadas, 26 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 130.9 draws P6M, 130.9 cmds, 8.2 binds pipeline, 72.6 set, 18.9 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 382 textures 5713 ms, 3 shaders 2 ms
+[audio] 5 cuts (a channel ran dry)
+[slow] 135 more omitted
+[slow] 183.4 ms: game 3.7, waiting for the GE 155.6, present cpu 0.0, present blocked 0.1, other 24.0, GE thread busy 126.7 (scene 8 frame 492)
+[sync] 155.6 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 46.1 ms: game 0.7, waiting for the GE 45.4, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 41.4 (scene 8 frame 493)
+[sync] 45.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 94.6 ms: game 1.3, waiting for the GE 82.4, present cpu 0.0, present blocked 0.2, other 10.6, GE thread busy 70.1 (scene 8 frame 494)
+[sync] 82.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.5 ms: game 1.3, waiting for the GE 64.7, present cpu 0.0, present blocked 0.0, other 16.5, GE thread busy 66.1 (scene 8 frame 495)
+[sync] 64.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 94.2 ms: game 1.7, waiting for the GE 63.9, present cpu 0.0, present blocked 0.2, other 28.4, GE thread busy 71.3 (scene 8 frame 496)
+[sync] 63.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 73.7 ms: game 1.2, waiting for the GE 53.0, present cpu 0.0, present blocked 0.0, other 19.5, GE thread busy 52.2 (scene 8 frame 497)
+[sync] 53.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.6 ms: game 1.3, waiting for the GE 68.2, present cpu 0.0, present blocked 0.0, other 13.0, GE thread busy 69.9 (scene 8 frame 498)
+[sync] 68.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.5 ms: game 1.4, waiting for the GE 69.0, present cpu 0.0, present blocked 0.0, other 11.1, GE thread busy 61.4 (scene 8 frame 499)
+[sync] 69.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.1 ms: game 1.4, waiting for the GE 64.8, present cpu 0.0, present blocked 0.0, other 19.9, GE thread busy 66.8 (scene 8 frame 500)
+[sync] 64.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 77.8 ms: game 1.5, waiting for the GE 64.5, present cpu 0.0, present blocked 0.0, other 11.8, GE thread busy 55.3 (scene 8 frame 501)
+[sync] 64.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 85.0 ms: game 1.5, waiting for the GE 67.7, present cpu 0.0, present blocked 0.0, other 15.7, GE thread busy 67.5 (scene 8 frame 502)
+[sync] 67.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.4 ms: game 1.8, waiting for the GE 65.1, present cpu 0.0, present blocked 0.0, other 16.4, GE thread busy 67.3 (scene 8 frame 503)
+[sync] 65.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.0/0.0 (32); jugadores y cabezas 1.0/84.5 (259); escenario 28.0/154.7 (241); sin textura 0.0/0.0 (0);
+ge_vk: memory: textures 48 MB, vertex buffers 12 MB, xf blocks 1 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 34881 of 524288 vertices, 66102 of 2097152 indices at most, 0 restarts
+[fps] 11.9  (scene 8 frame 642) worst 183 ms, 146 over 50 ms; GE thread 76%, game waits for it 71.0 ms/frame; rss 239 MB
+[p6m] 0.06 ms/cuadro CPU escena (58.0 mallas, 2240 tris); fijas GPU 8456 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 57.0 draws P6M, 57.0 cmds, 8.0 binds pipeline, 40.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 7 textures 165 ms, 1 shaders 0 ms
+[slow] 139 more omitted
+[p6mbody] poses guardadas por cuadro: hasta 67 (caben 256)
+[p6mbody] 10 s: 10532 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 14 ms en huesos
+[p6mbody]   identidad directa 113156, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.7 ms reconociendo 574 primitivas, 0.4 ms dibujando; mallas en la GPU 145 reutilizadas, 0 nuevas
+[slow] 94.0 ms: game 2.3, waiting for the GE 90.2, present cpu 0.0, present blocked 0.0, other 1.4, GE thread busy 61.5 (scene 8 frame 643)
+[sync] 12.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.0 ms: game 1.4, waiting for the GE 71.8, present cpu 0.0, present blocked 0.0, other 7.8, GE thread busy 49.3 (scene 8 frame 644)
+[sync] 71.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.8 ms: game 1.9, waiting for the GE 74.5, present cpu 0.0, present blocked 0.0, other 10.4, GE thread busy 70.7 (scene 8 frame 645)
+[sync] 74.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 85.0 ms: game 2.0, waiting for the GE 76.5, present cpu 0.0, present blocked 0.0, other 6.6, GE thread busy 75.6 (scene 8 frame 646)
+[sync] 76.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.9 ms: game 2.3, waiting for the GE 73.0, present cpu 0.0, present blocked 0.0, other 5.6, GE thread busy 64.1 (scene 8 frame 647)
+[sync] 73.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.0 ms: game 1.7, waiting for the GE 72.5, present cpu 0.0, present blocked 0.1, other 9.7, GE thread busy 60.4 (scene 8 frame 648)
+[sync] 72.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 87.2 ms: game 2.2, waiting for the GE 78.3, present cpu 0.0, present blocked 0.0, other 6.6, GE thread busy 78.3 (scene 8 frame 649)
+[sync] 78.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.1 ms: game 1.9, waiting for the GE 78.0, present cpu 0.0, present blocked 0.0, other 3.2, GE thread busy 62.4 (scene 8 frame 650)
+[sync] 78.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 95.4 ms: game 1.9, waiting for the GE 88.8, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 73.4 (scene 8 frame 651)
+[sync] 88.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.1 ms: game 3.4, waiting for the GE 63.3, present cpu 0.0, present blocked 0.0, other 7.4, GE thread busy 58.5 (scene 8 frame 652)
+[sync] 63.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.1 ms: game 1.9, waiting for the GE 79.0, present cpu 0.0, present blocked 0.0, other 1.2, GE thread busy 65.4 (scene 8 frame 653)
+[sync] 79.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.7 ms: game 2.1, waiting for the GE 74.0, present cpu 0.0, present blocked 0.2, other 7.4, GE thread busy 58.2 (scene 8 frame 654)
+[sync] 74.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.1/0.0 (60); jugadores y cabezas 1.5/0.6 (516); escenario 2.0/80.0 (493); sin textura 0.0/0.0 (0);
+[fps] 11.8  (scene 8 frame 792) worst 166 ms, 145 over 50 ms; GE thread 76%, game waits for it 70.0 ms/frame; rss 243 MB
+[p6m] 0.06 ms/cuadro CPU escena (58.0 mallas, 2240 tris); fijas GPU 8400 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 57.0 draws P6M, 57.0 cmds, 8.0 binds pipeline, 40.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 2 textures 81 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 87.5 ms: game 4.5, waiting for the GE 81.3, present cpu 0.0, present blocked 0.0, other 1.7, GE thread busy 69.0 (scene 8 frame 793)
+[sync] 1.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.4 ms: game 2.3, waiting for the GE 60.7, present cpu 0.0, present blocked 0.0, other 19.5, GE thread busy 62.0 (scene 8 frame 794)
+[sync] 60.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 91.1 ms: game 2.6, waiting for the GE 88.3, present cpu 0.0, present blocked 0.0, other 0.2, GE thread busy 67.4 (scene 8 frame 795)
+[sync] 88.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.9 ms: game 2.5, waiting for the GE 63.3, present cpu 0.0, present blocked 0.0, other 15.1, GE thread busy 57.5 (scene 8 frame 796)
+[sync] 63.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.4 ms: game 3.1, waiting for the GE 62.8, present cpu 0.1, present blocked 0.3, other 18.1, GE thread busy 66.8 (scene 8 frame 797)
+[sync] 62.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 89.6 ms: game 2.6, waiting for the GE 76.3, present cpu 0.0, present blocked 0.0, other 10.7, GE thread busy 71.5 (scene 8 frame 798)
+[sync] 76.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 85.8 ms: game 2.7, waiting for the GE 76.0, present cpu 0.0, present blocked 0.0, other 7.2, GE thread busy 71.7 (scene 8 frame 799)
+[sync] 76.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 87.4 ms: game 3.5, waiting for the GE 79.7, present cpu 0.1, present blocked 0.5, other 3.5, GE thread busy 71.6 (scene 8 frame 800)
+[sync] 79.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.5 ms: game 3.5, waiting for the GE 58.2, present cpu 0.0, present blocked 0.0, other 22.8, GE thread busy 64.8 (scene 8 frame 801)
+[sync] 58.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.3 ms: game 2.1, waiting for the GE 66.1, present cpu 0.0, present blocked 0.0, other 16.1, GE thread busy 66.9 (scene 8 frame 802)
+[sync] 66.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 87.1 ms: game 2.6, waiting for the GE 71.4, present cpu 0.0, present blocked 0.0, other 13.0, GE thread busy 64.0 (scene 8 frame 803)
+[sync] 71.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.0 ms: game 2.7, waiting for the GE 69.4, present cpu 0.0, present blocked 0.0, other 9.8, GE thread busy 54.1 (scene 8 frame 804)
+[sync] 69.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[p6mbody] poses guardadas por cuadro: hasta 28 (caben 256)
+[p6mbody] 10 s: 10608 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 10 ms en huesos
+[p6mbody]   identidad directa 114036, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.7 ms reconociendo 561 primitivas, 0.1 ms dibujando; mallas en la GPU 134 reutilizadas, 0 nuevas
+ge_vk: memory: textures 48 MB, vertex buffers 12 MB, xf blocks 1 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 34881 of 524288 vertices, 66102 of 2097152 indices at most, 0 restarts
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.9/81.1 (60); jugadores y cabezas 2.3/1.7 (712); escenario 2.0/1.6 (645); sin textura 0.0/0.0 (0);
+[fps] 10.8  (scene 8 frame 940) worst 198 ms, 139 over 50 ms; GE thread 75%, game waits for it 78.2 ms/frame; rss 244 MB
+[p6m] 0.06 ms/cuadro CPU escena (58.0 mallas, 2240 tris); fijas GPU 8288 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 57.0 draws P6M, 57.0 cmds, 8.0 binds pipeline, 40.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 1 textures 81 ms, 0 shaders 0 ms
+[slow] 135 more omitted
+[slow] 87.1 ms: game 4.0, waiting for the GE 80.5, present cpu 0.0, present blocked 0.2, other 2.4, GE thread busy 47.2 (scene 8 frame 941)
+[sync] 7.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.4 ms: game 2.7, waiting for the GE 66.6, present cpu 0.0, present blocked 0.2, other 11.9, GE thread busy 67.5 (scene 8 frame 942)
+[sync] 66.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 98.3 ms: game 3.2, waiting for the GE 74.9, present cpu 0.0, present blocked 0.0, other 20.3, GE thread busy 64.4 (scene 8 frame 943)
+[sync] 74.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 88.9 ms: game 3.1, waiting for the GE 73.0, present cpu 0.0, present blocked 0.0, other 12.8, GE thread busy 62.7 (scene 8 frame 944)
+[sync] 73.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 79.5 ms: game 3.0, waiting for the GE 69.0, present cpu 0.0, present blocked 0.0, other 7.5, GE thread busy 70.2 (scene 8 frame 945)
+[sync] 69.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 95.2 ms: game 3.3, waiting for the GE 75.5, present cpu 0.1, present blocked 0.1, other 16.3, GE thread busy 67.2 (scene 8 frame 946)
+[sync] 75.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.8 ms: game 3.0, waiting for the GE 83.5, present cpu 0.0, present blocked 0.4, other -0.0, GE thread busy 69.9 (scene 8 frame 947)
+[sync] 83.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.3 ms: game 2.7, waiting for the GE 67.5, present cpu 0.0, present blocked 0.3, other 15.8, GE thread busy 70.8 (scene 8 frame 948)
+[sync] 67.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 107.8 ms: game 3.5, waiting for the GE 92.3, present cpu 0.0, present blocked 0.0, other 12.0, GE thread busy 66.8 (scene 8 frame 949)
+[sync] 92.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 73.0 ms: game 2.9, waiting for the GE 67.4, present cpu 0.0, present blocked 0.0, other 2.7, GE thread busy 44.1 (scene 8 frame 950)
+[sync] 67.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 87.5 ms: game 3.3, waiting for the GE 71.7, present cpu 0.0, present blocked 0.4, other 12.1, GE thread busy 71.6 (scene 8 frame 951)
+[sync] 71.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 97.1 ms: game 3.7, waiting for the GE 71.9, present cpu 0.0, present blocked 0.0, other 21.6, GE thread busy 59.1 (scene 8 frame 952)
+[sync] 71.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 11.1  (scene 8 frame 1089) worst 183 ms, 145 over 50 ms; GE thread 76%, game waits for it 76.4 ms/frame; rss 245 MB
+[p6m] 0.06 ms/cuadro CPU escena (58.0 mallas, 2240 tris); fijas GPU 8344 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 57.0 draws P6M, 57.0 cmds, 8.0 binds pipeline, 40.0 set, 14.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 1 textures 82 ms, 0 shaders 0 ms
+[audio] 2 cuts (a channel ran dry)
+[slow] 135 more omitted
+[slow] 83.2 ms: game 3.4, waiting for the GE 77.5, present cpu 0.0, present blocked 0.0, other 2.3, GE thread busy 49.3 (scene 8 frame 1090)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 120.1 ms: game 5.1, waiting for the GE 87.1, present cpu 0.0, present blocked 0.0, other 27.8, GE thread busy 65.9 (scene 8 frame 1091)
+[sync] 87.1 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 70.3 ms: game 2.8, waiting for the GE 68.1, present cpu 0.0, present blocked 0.0, other -0.5, GE thread busy 48.8 (scene 8 frame 1092)
+[sync] 68.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 88.0 ms: game 4.2, waiting for the GE 72.4, present cpu 0.0, present blocked 0.0, other 11.4, GE thread busy 0.0 (scene 8 frame 1093)
+[sync] 72.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 92.0 ms: game 3.9, waiting for the GE 69.9, present cpu 0.0, present blocked 0.0, other 18.2, GE thread busy 154.8 (scene 8 frame 1094)
+[sync] 69.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 93.9 ms: game 4.6, waiting for the GE 74.1, present cpu 0.0, present blocked 0.0, other 15.3, GE thread busy 75.2 (scene 8 frame 1095)
+[sync] 74.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.9 ms: game 5.1, waiting for the GE 74.6, present cpu 0.0, present blocked 0.0, other 5.1, GE thread busy 55.0 (scene 8 frame 1096)
+[sync] 74.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 87.4 ms: game 3.6, waiting for the GE 71.1, present cpu 0.0, present blocked 0.0, other 12.7, GE thread busy 0.0 (scene 8 frame 1097)
+[sync] 71.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 88.8 ms: game 3.0, waiting for the GE 84.7, present cpu 0.0, present blocked 0.0, other 1.0, GE thread busy 133.7 (scene 8 frame 1098)
+[sync] 84.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 91.2 ms: game 3.4, waiting for the GE 77.0, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 78.5 (scene 8 frame 1099)
+[sync] 77.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 101.7 ms: game 4.0, waiting for the GE 83.9, present cpu 0.0, present blocked 0.0, other 13.8, GE thread busy 82.4 (scene 8 frame 1100)
+[sync] 83.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 88.0 ms: game 4.2, waiting for the GE 79.1, present cpu 0.0, present blocked 0.0, other 4.7, GE thread busy 57.0 (scene 8 frame 1101)
+[sync] 79.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[p6mbody] poses guardadas por cuadro: hasta 34 (caben 256)
+[p6mbody] 10 s: 26720 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 19 ms en huesos
+[p6mbody]   identidad directa 287926, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 1.0 ms reconociendo 834 primitivas, 0.2 ms dibujando; mallas en la GPU 171 reutilizadas, 0 nuevas
+ge_vk: memory: textures 48 MB, vertex buffers 12 MB, xf blocks 1 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 34881 of 524288 vertices, 66102 of 2097152 indices at most, 0 restarts
+[fps] 11.0  (scene 8 frame 1239) worst 216 ms, 147 over 50 ms; GE thread 76%, game waits for it 77.9 ms/frame; rss 246 MB
+[p6m] 0.06 ms/cuadro CPU escena (63.3 mallas, 2513 tris); fijas GPU 9198 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 62.3 draws P6M, 62.3 cmds, 8.0 binds pipeline, 41.5 set, 14.4 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 1 textures 86 ms, 0 shaders 0 ms
+[audio] 2 cuts (a channel ran dry)
+[slow] 138 more omitted
+[slow] 87.4 ms: game 2.9, waiting for the GE 79.6, present cpu 0.0, present blocked 0.9, other 4.1, GE thread busy 0.0 (scene 8 frame 1240)
+[sync] 0.0 ms of that wait in GE sync; DrawSync wait 0, poll 0; ListSync wait 0, poll 0
+[slow] 117.7 ms: game 4.9, waiting for the GE 100.1, present cpu 0.0, present blocked 0.0, other 12.6, GE thread busy 150.2 (scene 8 frame 1241)
+[sync] 100.1 ms of that wait in GE sync; DrawSync wait 2, poll 0; ListSync wait 0, poll 0
+[slow] 73.4 ms: game 2.8, waiting for the GE 53.0, present cpu 0.0, present blocked 0.0, other 17.7, GE thread busy 55.5 (scene 8 frame 1242)
+[sync] 53.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.8 ms: game 3.1, waiting for the GE 69.9, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 72.3 (scene 8 frame 1243)
+[sync] 69.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 93.8 ms: game 3.3, waiting for the GE 73.4, present cpu 0.0, present blocked 0.0, other 17.1, GE thread busy 69.4 (scene 8 frame 1244)
+[sync] 73.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 87.8 ms: game 3.3, waiting for the GE 67.9, present cpu 0.0, present blocked 0.0, other 16.5, GE thread busy 60.6 (scene 8 frame 1245)
+[sync] 67.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.2 ms: game 3.5, waiting for the GE 68.1, present cpu 0.0, present blocked 0.0, other 9.6, GE thread busy 57.5 (scene 8 frame 1246)
+[sync] 68.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 89.6 ms: game 2.3, waiting for the GE 74.6, present cpu 0.0, present blocked 0.0, other 12.7, GE thread busy 76.1 (scene 8 frame 1247)
+[sync] 74.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.6 ms: game 3.0, waiting for the GE 72.7, present cpu 0.0, present blocked 0.0, other 6.9, GE thread busy 67.4 (scene 8 frame 1248)
+[sync] 72.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 90.9 ms: game 3.2, waiting for the GE 73.7, present cpu 0.0, present blocked 0.0, other 14.0, GE thread busy 70.4 (scene 8 frame 1249)
+[sync] 73.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 87.7 ms: game 3.7, waiting for the GE 67.4, present cpu 0.0, present blocked 0.0, other 16.6, GE thread busy 59.3 (scene 8 frame 1250)
+[sync] 67.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.2 ms: game 0.6, waiting for the GE 68.1, present cpu 0.0, present blocked 0.0, other 15.5, GE thread busy 74.0 (scene 8 frame 1251)
+[sync] 68.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 11.7  (scene 8 frame 1388) worst 238 ms, 139 over 50 ms; GE thread 75%, game waits for it 70.7 ms/frame; rss 248 MB
+[p6m] 0.06 ms/cuadro CPU escena (72.0 mallas, 2959 tris); fijas GPU 10430 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 71.0 draws P6M, 71.0 cmds, 8.0 binds pipeline, 44.0 set, 15.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 6 textures 199 ms, 0 shaders 0 ms
+[slow] 135 more omitted
+[slow] 94.8 ms: game 3.6, waiting for the GE 85.7, present cpu 0.0, present blocked 0.0, other 5.5, GE thread busy 70.6 (scene 8 frame 1389)
+[sync] 3.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 75.8 ms: game 2.0, waiting for the GE 73.9, present cpu 0.1, present blocked 0.5, other -0.5, GE thread busy 57.8 (scene 8 frame 1390)
+[sync] 73.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.8 ms: game 2.9, waiting for the GE 65.5, present cpu 0.0, present blocked 0.0, other 6.5, GE thread busy 59.4 (scene 8 frame 1391)
+[sync] 65.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.3 ms: game 3.3, waiting for the GE 64.5, present cpu 0.0, present blocked 0.0, other 14.5, GE thread busy 61.7 (scene 8 frame 1392)
+[sync] 64.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.0 ms: game 2.7, waiting for the GE 83.6, present cpu 0.0, present blocked 0.0, other -0.3, GE thread busy 57.3 (scene 8 frame 1393)
+[sync] 83.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.1 ms: game 3.7, waiting for the GE 53.9, present cpu 0.1, present blocked 0.2, other 13.2, GE thread busy 55.1 (scene 8 frame 1394)
+[sync] 53.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.2 ms: game 3.4, waiting for the GE 60.8, present cpu 0.0, present blocked 0.4, other 9.5, GE thread busy 62.6 (scene 8 frame 1395)
+[sync] 60.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.5 ms: game 2.6, waiting for the GE 73.4, present cpu 0.0, present blocked 0.0, other 4.5, GE thread busy 54.2 (scene 8 frame 1396)
+[sync] 73.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.5 ms: game 2.9, waiting for the GE 72.8, present cpu 0.0, present blocked 0.0, other 4.8, GE thread busy 68.8 (scene 8 frame 1397)
+[sync] 72.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 77.6 ms: game 3.4, waiting for the GE 66.4, present cpu 0.0, present blocked 0.0, other 7.8, GE thread busy 62.7 (scene 8 frame 1398)
+[sync] 66.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 79.0 ms: game 3.0, waiting for the GE 62.6, present cpu 0.0, present blocked 0.0, other 13.3, GE thread busy 63.8 (scene 8 frame 1399)
+[sync] 62.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.0 ms: game 2.5, waiting for the GE 76.0, present cpu 0.0, present blocked 0.0, other 1.5, GE thread busy 65.5 (scene 8 frame 1400)
+[sync] 76.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 0.7/88.0 (60); jugadores y cabezas 2.1/1.5 (705); escenario 2.0/1.5 (647); sin textura 0.0/0.0 (0);
+ge_vk: memory: textures 48 MB, vertex buffers 12 MB, xf blocks 1 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 34881 of 524288 vertices, 66102 of 2097152 indices at most, 0 restarts
+[fps] 13.3  (scene 8 frame 1537) worst 179 ms, 143 over 50 ms; GE thread 72%, game waits for it 61.7 ms/frame; rss 250 MB
+[p6m] 0.07 ms/cuadro CPU escena (72.0 mallas, 2959 tris); fijas GPU 10430 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 71.0 draws P6M, 71.0 cmds, 8.0 binds pipeline, 44.0 set, 15.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 137 more omitted
+[slow] 94.2 ms: game 3.4, waiting for the GE 79.2, present cpu 0.0, present blocked 0.0, other 11.6, GE thread busy 59.0 (scene 8 frame 1538)
+[sync] 2.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 46.4 ms: game 1.0, waiting for the GE 45.6, present cpu 0.0, present blocked 0.0, other -0.1, GE thread busy 37.6 (scene 8 frame 1539)
+[sync] 45.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 72.8 ms: game 1.9, waiting for the GE 67.9, present cpu 0.0, present blocked 0.0, other 2.9, GE thread busy 0.0 (scene 8 frame 1540)
+[sync] 67.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 60.6 ms: game 2.1, waiting for the GE 44.1, present cpu 0.0, present blocked 0.0, other 14.3, GE thread busy 89.9 (scene 8 frame 1541)
+[sync] 44.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.0 ms: game 2.0, waiting for the GE 66.1, present cpu 0.0, present blocked 0.0, other 2.8, GE thread busy 43.6 (scene 8 frame 1542)
+[sync] 66.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 76.3 ms: game 3.3, waiting for the GE 48.6, present cpu 0.0, present blocked 0.0, other 24.5, GE thread busy 60.2 (scene 8 frame 1543)
+[sync] 48.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.9 ms: game 2.1, waiting for the GE 60.0, present cpu 0.0, present blocked 0.0, other 9.9, GE thread busy 53.3 (scene 8 frame 1544)
+[sync] 60.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.0 ms: game 2.1, waiting for the GE 67.2, present cpu 0.0, present blocked 0.0, other 0.7, GE thread busy 55.1 (scene 8 frame 1545)
+[sync] 67.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.1 ms: game 2.5, waiting for the GE 57.9, present cpu 0.0, present blocked 0.0, other 13.7, GE thread busy 62.9 (scene 8 frame 1546)
+[sync] 57.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.5 ms: game 2.6, waiting for the GE 60.7, present cpu 0.0, present blocked 0.0, other 7.2, GE thread busy 45.8 (scene 8 frame 1547)
+[sync] 60.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.7 ms: game 2.2, waiting for the GE 62.4, present cpu 0.2, present blocked 0.3, other 2.7, GE thread busy 58.0 (scene 8 frame 1548)
+[sync] 62.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 72.0 ms: game 2.2, waiting for the GE 67.1, present cpu 0.0, present blocked 0.0, other 2.6, GE thread busy 56.9 (scene 8 frame 1549)
+[sync] 67.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 14.0  (scene 8 frame 1687) worst 94 ms, 149 over 50 ms; GE thread 75%, game waits for it 60.5 ms/frame; rss 251 MB
+[p6m] 0.07 ms/cuadro CPU escena (72.0 mallas, 2959 tris); fijas GPU 10500 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 71.0 draws P6M, 71.0 cmds, 8.0 binds pipeline, 44.0 set, 15.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 138 more omitted
+[slow] 86.8 ms: game 2.8, waiting for the GE 56.9, present cpu 0.0, present blocked 0.0, other 27.1, GE thread busy 54.6 (scene 8 frame 1688)
+[sync] 0.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 50.5 ms: game 1.3, waiting for the GE 49.2, present cpu 0.0, present blocked 0.0, other 0.0, GE thread busy 0.0 (scene 8 frame 1689)
+[sync] 49.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 74.8 ms: game 2.6, waiting for the GE 66.1, present cpu 0.0, present blocked 0.0, other 6.1, GE thread busy 76.6 (scene 8 frame 1690)
+[sync] 66.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.2 ms: game 2.3, waiting for the GE 52.9, present cpu 0.0, present blocked 0.0, other 15.0, GE thread busy 55.1 (scene 8 frame 1691)
+[sync] 52.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 72.3 ms: game 2.0, waiting for the GE 48.6, present cpu 0.0, present blocked 0.0, other 21.7, GE thread busy 53.8 (scene 8 frame 1692)
+[sync] 48.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.6 ms: game 1.8, waiting for the GE 60.3, present cpu 0.0, present blocked 0.0, other 8.5, GE thread busy 59.5 (scene 8 frame 1693)
+[sync] 60.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 72.2 ms: game 2.4, waiting for the GE 45.0, present cpu 0.0, present blocked 0.0, other 24.8, GE thread busy 55.9 (scene 8 frame 1694)
+[sync] 45.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 70.6 ms: game 2.6, waiting for the GE 49.1, present cpu 0.0, present blocked 0.0, other 19.0, GE thread busy 51.0 (scene 8 frame 1695)
+[sync] 49.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 71.2 ms: game 1.7, waiting for the GE 58.6, present cpu 0.0, present blocked 0.0, other 10.8, GE thread busy 42.6 (scene 8 frame 1696)
+[sync] 58.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 67.1 ms: game 2.9, waiting for the GE 50.6, present cpu 0.0, present blocked 0.0, other 13.6, GE thread busy 53.9 (scene 8 frame 1697)
+[sync] 50.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 69.1 ms: game 1.1, waiting for the GE 60.2, present cpu 0.0, present blocked 0.0, other 7.8, GE thread busy 0.0 (scene 8 frame 1698)
+[sync] 60.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 76.1 ms: game 1.1, waiting for the GE 68.2, present cpu 0.0, present blocked 0.0, other 6.7, GE thread busy 107.6 (scene 8 frame 1699)
+[sync] 68.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[p6mbody] poses guardadas por cuadro: hasta 34 (caben 256)
+[p6mbody] 10 s: 18542 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 18 ms en huesos
+[p6mbody]   identidad directa 197286, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.4 ms reconociendo 328 primitivas, 0.1 ms dibujando; mallas en la GPU 115 reutilizadas, 0 nuevas
+ge_vk: memory: textures 49 MB, vertex buffers 12 MB, xf blocks 1 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 34881 of 524288 vertices, 66102 of 2097152 indices at most, 0 restarts
+[fps] 13.6  (scene 8 frame 1840) worst 141 ms, 144 over 50 ms; GE thread 73%, game waits for it 60.4 ms/frame; rss 251 MB
+[p6m] 0.52 ms/cuadro CPU escena (59.9 mallas, 2535 tris); fijas GPU 8855 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 58.9 draws P6M, 58.9 cmds, 6.9 binds pipeline, 36.8 set, 13.2 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 7 textures 455 ms, 0 shaders 0 ms
+[slow] 141 more omitted
+[slow] 90.5 ms: game 3.8, waiting for the GE 86.6, present cpu 0.0, present blocked 0.2, other -0.1, GE thread busy 66.8 (scene 8 frame 1841)
+[sync] 6.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 75.7 ms: game 2.8, waiting for the GE 59.3, present cpu 0.0, present blocked 0.0, other 13.5, GE thread busy 65.5 (scene 8 frame 1842)
+[sync] 59.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 86.5 ms: game 3.0, waiting for the GE 79.6, present cpu 0.0, present blocked 0.0, other 3.9, GE thread busy 67.7 (scene 8 frame 1843)
+[sync] 79.6 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 75.2 ms: game 3.0, waiting for the GE 71.5, present cpu 0.0, present blocked 0.0, other 0.8, GE thread busy 44.1 (scene 8 frame 1844)
+[sync] 71.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 90.1 ms: game 3.5, waiting for the GE 77.8, present cpu 0.0, present blocked 0.0, other 8.7, GE thread busy 79.0 (scene 8 frame 1845)
+[sync] 77.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.2 ms: game 2.9, waiting for the GE 79.1, present cpu 0.0, present blocked 0.0, other 2.2, GE thread busy 53.9 (scene 8 frame 1846)
+[sync] 79.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 84.7 ms: game 3.7, waiting for the GE 80.0, present cpu 0.0, present blocked 0.0, other 1.0, GE thread busy 67.2 (scene 8 frame 1847)
+[sync] 80.0 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 82.5 ms: game 3.3, waiting for the GE 78.9, present cpu 0.0, present blocked 0.5, other -0.1, GE thread busy 70.2 (scene 8 frame 1848)
+[sync] 78.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 79.8 ms: game 2.8, waiting for the GE 75.8, present cpu 0.0, present blocked 0.0, other 1.1, GE thread busy 59.8 (scene 8 frame 1849)
+[sync] 75.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 85.6 ms: game 2.9, waiting for the GE 77.5, present cpu 0.0, present blocked 0.0, other 5.2, GE thread busy 65.5 (scene 8 frame 1850)
+[sync] 77.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 88.4 ms: game 3.5, waiting for the GE 70.7, present cpu 0.0, present blocked 0.0, other 14.3, GE thread busy 68.2 (scene 8 frame 1851)
+[sync] 70.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.8 ms: game 3.5, waiting for the GE 63.2, present cpu 0.0, present blocked 0.0, other 14.0, GE thread busy 65.8 (scene 8 frame 1852)
+[sync] 63.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[fps] 11.5  (scene 8 frame 1991) worst 224 ms, 145 over 50 ms; GE thread 75%, game waits for it 73.1 ms/frame; rss 252 MB
+[p6m] 0.05 ms/cuadro CPU escena (41.0 mallas, 1849 tris); fijas GPU 5889 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 40.0 draws P6M, 40.0 cmds, 5.0 binds pipeline, 25.0 set, 10.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 4 textures 204 ms, 0 shaders 0 ms
+[slow] 139 more omitted
+[slow] 96.2 ms: game 4.2, waiting for the GE 89.9, present cpu 0.0, present blocked 0.0, other 2.1, GE thread busy 78.8 (scene 8 frame 1992)
+[sync] 3.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.3 ms: game 2.1, waiting for the GE 66.5, present cpu 0.0, present blocked 0.4, other 14.3, GE thread busy 63.9 (scene 8 frame 1993)
+[sync] 66.5 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 91.7 ms: game 2.9, waiting for the GE 75.9, present cpu 0.0, present blocked 0.0, other 12.9, GE thread busy 78.3 (scene 8 frame 1994)
+[sync] 75.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 93.3 ms: game 3.2, waiting for the GE 85.7, present cpu 0.0, present blocked 0.0, other 4.4, GE thread busy 73.9 (scene 8 frame 1995)
+[sync] 85.7 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 80.4 ms: game 4.2, waiting for the GE 60.2, present cpu 0.0, present blocked 0.0, other 16.0, GE thread busy 51.7 (scene 8 frame 1996)
+[sync] 60.2 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 81.2 ms: game 3.6, waiting for the GE 61.9, present cpu 0.0, present blocked 0.0, other 15.7, GE thread busy 0.0 (scene 8 frame 1997)
+[sync] 61.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 93.6 ms: game 2.9, waiting for the GE 90.8, present cpu 0.0, present blocked 0.0, other -0.0, GE thread busy 130.0 (scene 8 frame 1998)
+[sync] 90.8 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 97.4 ms: game 3.5, waiting for the GE 84.9, present cpu 0.0, present blocked 0.0, other 8.9, GE thread busy 91.0 (scene 8 frame 1999)
+[sync] 84.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 83.5 ms: game 3.3, waiting for the GE 68.1, present cpu 0.0, present blocked 0.0, other 12.2, GE thread busy 0.0 (scene 8 frame 2000)
+[sync] 68.1 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 95.8 ms: game 3.9, waiting for the GE 78.4, present cpu 0.0, present blocked 0.0, other 13.5, GE thread busy 150.2 (scene 8 frame 2001)
+[sync] 78.4 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 108.2 ms: game 3.0, waiting for the GE 91.3, present cpu 0.0, present blocked 0.0, other 13.8, GE thread busy 83.5 (scene 8 frame 2002)
+[sync] 91.3 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[slow] 94.6 ms: game 4.9, waiting for the GE 82.9, present cpu 0.0, present blocked 0.0, other 6.8, GE thread busy 71.3 (scene 8 frame 2003)
+[sync] 82.9 ms of that wait in GE sync; DrawSync wait 1, poll 0; ListSync wait 0, poll 0
+[dibujo] ms por cuadro (media / peor cuadro, primitivas): 2D (marcador, menus) 1.2/79.3 (60); jugadores y cabezas 1.0/1.1 (347); escenario 1.2/1.1 (341); sin textura 0.0/0.0 (0);
+ge_vk: memory: textures 50 MB, vertex buffers 12 MB, xf blocks 1 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 34881 of 524288 vertices, 66102 of 2097152 indices at most, 0 restarts
+[fps] 11.1  (scene 8 frame 2141) worst 184 ms, 147 over 50 ms; GE thread 77%, game waits for it 77.1 ms/frame; rss 252 MB
+[p6m] 0.05 ms/cuadro CPU escena (41.0 mallas, 1849 tris); fijas GPU 5850 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 40.0 draws P6M, 40.0 cmds, 5.0 binds pipeline, 25.0 set, 10.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[slow] 137 more omitted
