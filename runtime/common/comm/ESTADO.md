@@ -133,7 +133,7 @@ Siguen hablando sin estar verificadas (Fase 2):
 - Falta el cansancio (bit 0x68): FUN_003414D0 y el índice FUN_00C17D30 (contador en 0xCCAEBC) sin confirmar en PSP.
 
 ### Inventario para el rendimiento (2026-12-23)
-- El decompilado de `ovl_ps2_game_decomp.c` y `ps2_decomp.c` está completo (no filtrar líneas al imprimir). Ghidra 12.2 pide JDK 25; Ghidra 11.4.2 (publicación oficial) corre con el JDK 21. Sin la extensión de Emotion Engine falla en funciones con `sq`/`lq`: ahí, `psp-objdump`.
+- El decompilado de `ovl_ps2_game_decomp.c` y `ps2_decomp.c` está completo (no filtrar líneas al imprimir). Ghidra 12.2 pide JDK 25; Ghidra 11.4.2 (publicación oficial) corre con el JDK 21. Para el PS2, procesador `r5900:LE:32:default` de ghidra-emotionengine-reloaded v2.1.27 (copiar `data` y `Module.manifest` a `Ghidra/Extensions/ee` y compilar `r5900.slaspec` con `support/sleigh`). Con él, el hallazgo del titular sale igual.
 - Análisis: 00C5A7D0, 00C5B530, 00C5B3C0, 00C5B1F0, 00C5AF80, 00C5ADD0, 00C5ABB0, 00C5A9D0, 00C5CEB0 (PSP 0905F068), 00C5DB10 (PSP 0905F2A0).
 - Accesores: 00C13640, 00C135B0, 00C13390, 00C13400, 00C13110, 00C136E0, 00C137C0, 00C13740, 00C13080, 00C131A0, 00C12FD0; EBOOT 002C1BF0, 002C19F0, 002C1FD0, 002C1DD0, 002C18C0, 002C4960 (002C4A80, 002C4840), 002C4B50 (00C18DC0), 002C6130 (00C12BC0, 00C12A80, 00C12C80), predicados de 0x3DA3A0 y 0x3DA450.
 - Filtros (desensamblados): 36FE30 y 36FFD0 área (003405E0); 36FE60 campo de ataque y +12 > 1450; 36FEC0 00340980 y +12 < 100, +16 == 0, byte +20 != 0x10; 36FF40 x > 6681 y |z| < 5672; 36FFA0 x < -5145; 370000 x < -6732.5; 3702E0 x < 9241 o +28 != 0.
