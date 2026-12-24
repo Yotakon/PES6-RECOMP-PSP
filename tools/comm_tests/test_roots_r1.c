@@ -7,6 +7,7 @@
 #include "../../runtime/common/comm/roots_r1.h"
 #include "../../runtime/common/comm/roots_r2.h"
 #include "game_support.h"
+#include "../../runtime/common/comm/matchlog.h"
 
 #define BALL 0x09110000u
 
@@ -633,6 +634,25 @@ static void test_root72(void) {
     poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
     CHECK_EQ(bit(last_ctx(), 0x20), 0);
     CHECK_EQ(bit(last_ctx(), 0x49), 1);
+
+    /* perdiendo y sale un defensa (puesto 3): bits de rendimiento; aquí, seis faltas en el hueco 2 */
+    poke8(A_R72_RECORDS + 4u, 0); poke16(st + 8u, 0); poke16(st + TEAM_STATS_SIZE + 8u, 1);
+    poke8(info + 4, 3);
+    poke8(ML_LINEUP + 5u, 2); poke16(st + 2u * 0x28u + R72_S_FOULS, 6);
+    poke16(ML_COUNT, 0);
+    poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x70), 1);
+    CHECK_EQ(bit(last_ctx(), 0x7E), 1);
+    CHECK_EQ(bit(last_ctx(), 0x80), 1);
+    CHECK_EQ(bit(last_ctx(), 0x20), 0);
+    poke16(st + 2u * 0x28u + R72_S_FOULS, 5);                /* con cinco no llega */
+    poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x70), 0);
+    CHECK_EQ(bit(last_ctx(), 0x80), 0);
+    poke8(info + 4, 6); poke16(st + 2u * 0x28u + R72_S_FOULS, 6);   /* un medio: sin portar, sin bits */
+    poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x7E), 0);
+    CHECK_EQ(bit(last_ctx(), 0x70), 0);
 }
 
 int main(void) {

@@ -3,6 +3,7 @@
  * El PS2 decide estas líneas con "tareas" que miran su estado de juego y llaman al intérprete (FUN_00333440). Aquí se repite lo que
  * esas tareas miden con lo que la PSP deja en la RAM: posiciones de jugadores y balón, el último que tocó el balón, el código del
  * último golpe (balón +0x84), la fase del partido y la causa del silbato. */
+#include "matchlog.h"
 #include "roots_r1.h"
 
 #include <math.h>
@@ -477,6 +478,28 @@ static int r72_may_be_tired(int t, int n) {
     }
     return 0;
 }
+/* Rendimiento del defensa que sale (FUN_003534A0, papel 2) y sus bits 0x70 a 0x95 (FUN_003524C0). Los de tipo "toques" (0x77) no se cumplen
+ * nunca en un defensa: su umbral es 0. Portero, medios y delanteros aún no están portados: no se les pone nada. */
+static void r72_defender_bits(p2_ctx *c, int t, int out, int yellow) {
+    const unsigned slot = mem_r8(ML_LINEUP + (uint32_t)t * 0x20u + (uint32_t)out);           /* FUN_00C17E10 */
+    const uint32_t stats = mem_r32(A_TEAM_STATS_PTR);
+    if (slot == 0xFFu || !guest_ptr(stats)) return;
+    const unsigned p = (unsigned)t << 5 | (unsigned)out;
+    const int f1 = ml_has_type4(p), f40 = ml_midfield_won(p), f100 = ml_deep_pass(p);
+    const int f80 = (int16_t)mem_r16(stats + (uint32_t)t * 0x2F4u + slot * 0x28u + R72_S_FOULS) > 5;
+    p2_ctx_set(c, 0x70, f1 || f40 || f80 || f100);                                            /* FUN_003527C0: máscara 0x41C3 */
+    p2_ctx_set(c, 0x72, yellow == 1);
+    p2_ctx_set(c, 0x73, yellow == 0);
+    p2_ctx_set(c, 0x76, f1);
+    p2_ctx_set(c, 0x7E, 1);
+    p2_ctx_set(c, 0x7F, f40);
+    p2_ctx_set(c, 0x80, f80);
+    p2_ctx_set(c, 0x81, yellow == 1);
+    p2_ctx_set(c, 0x82, yellow == 0);
+    p2_ctx_set(c, 0x84, f100);
+    p2_ctx_set(c, 0x86, f40);
+    p2_ctx_set(c, 0x88, f100);
+}
 /* Bits del jugador que sale y del que entra (FUN_00353090, FUN_00352870, FUN_00352A10, FUN_003524C0). */
 static void r72_player_bits(p2_ctx *c, unsigned f, uint32_t info, int t, int n) {
     int out = (int8_t)mem_r8(info + 2), in = (int8_t)mem_r8(info + 3);
@@ -501,7 +524,11 @@ static void r72_player_bits(p2_ctx *c, unsigned f, uint32_t info, int t, int n) 
     p2_ctx_set(c, 0x1B, new_in && !(b33 && winning));
     p2_ctx_set(c, 0x1E, (mem_r8(pi + R72_P_NATION) & 7) >= 4);
     /* Lo de abajo va detrás de los nodos 0x68 y 0x70 del guion. Ganando, el PS2 no pone el 0x70 (FUN_003524C0); el 0x68 pide un motivo 1 a 3. */
-    if (!winning || r72_may_be_tired(t, n)) return;
+    if (r72_may_be_tired(t, n)) return;
+    if (!winning) {
+        if (r72_line(mem_r8(info + 4)) == 1) r72_defender_bits(c, t, out, yellow);
+        return;
+    }
     p2_ctx_set(c, 0x20, 1);
     p2_ctx_set(c, 0x21, !b10);
     p2_ctx_set(c, 0x22, new_out);
