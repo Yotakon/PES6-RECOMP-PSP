@@ -353,6 +353,7 @@ static struct {
     int kick_team;
     int period_ends;
     unsigned period_end_at;
+    unsigned break74_at;              /* pitido de periodo pendiente de la raíz 74 (0 ninguno) */
     uint8_t keeper_state[2];
     unsigned wood_at;                 /* el último toque en el palo: un gol justo después entra de rebote en la madera */
     unsigned score_due;               /* el marcador del gol se dice cuando se reanuda el juego, tras el silbato */
@@ -1078,6 +1079,20 @@ void director_frame(void) {
         W.intro_said = 1;
     }
     g_edges = 0;
+    /* Raíz 74 (FUN_0033F6E0, evento 52), tercer paso del programa del descanso: bit 2 = FUN_0030F2B0 devuelve 2, es decir, la bandera de fin de
+     * periodo es 0x21 (descanso), 0x23 (90' con prórroga) o 0x26 (descanso de la prórroga). La bandera se lee 90 vblanks tras el pitido, como la
+     * 76 (r4_full_time). El bit 1 (lo más destacado) tiene 0 % en el guion: no se calcula. */
+    if (W.break74_at && g_vblank >= W.break74_at) {
+        W.break74_at = 0;
+        const unsigned code = mem_r8(A_COMP_CODE);
+        if (code == 0x21 || code == 0x23 || code == 0x26) {
+            static const int bit2 = 2;
+            const int d = g_drop;
+            g_drop = 0;                    /* la pantalla del descanso deja el director en pausa */
+            r3_say(74, &bit2, 1);
+            g_drop = d;
+        }
+    }
     /* Pausa del juego: la voz se detiene donde iba y sigue al reanudar. Fin del partido: se apaga con un fundido. */
     if (!running || g_paused()) {
         const int ending = W.period_end_at && g_vblank - W.period_end_at < 60u * 15;
@@ -1238,6 +1253,7 @@ void director_frame(void) {
             if (cause == 1) {
                 W.period_ends++;
                 W.period_end_at = g_vblank;
+                W.break74_at = g_vblank + 90u;
                 if (W.period_ends == 1) event(EV_HALF_TIME);
                 else if (W.period_ends != 3) { event(EV_FULL_TIME); r4_full_time(); }
             } else if (cause == 4) {

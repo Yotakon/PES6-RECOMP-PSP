@@ -136,9 +136,10 @@ Siguen hablando sin estar verificadas (Fase 2):
 
 - Partido simulado (escritorio, cambio forzado, 0-0): raíz 72 con bits 1,9,0x0A,0x0B,0x0D,0x21,0x4C,0x5E,0x73,0x7E,0x82,0x9D; clip 1727.
 
-### Raíces 46 y 74 (estudiadas, sin portar)
-- 74 (6 clips, FUN_0033F6E0): tercer paso del programa de pausa (0x3B74B0: 0x33F7E0, 0x33F770, 0x33F6E0). Bit 1 = indicador de FUN_00BCBE10 (repetición de lo más destacado; sin gemela PSP localizada). Bit 2 = FUN_0030F2B0 == 2 (A_COMP_CODE 0x21, 0x23 o 0x26).
-- 46 (7 clips, FUN_003554D0): jugador FUN_00BEC520, escena FUN_00C7CC60(1, 2 o 5) y FUN_00BEC4A0 (FUN_00C01090); sin gemelas PSP localizadas.
+## Raíces 46 y 74
+
+- **74 (portada)**: `FUN_0033F6E0`, evento 52, en el descanso (bandera 0x21), a los 90' con prórroga (0x23) y en el descanso de la prórroga (0x26). La bandera la pone `FUN_090071F0` (PSP) según el periodo, también en amistosos: la nota anterior que la daba por exclusiva de liga y copa era errónea. Bit 2 (clips 2140-2142, 30 % x 10 % del guion; ~0,3 % de los descansos medido con el motor). El bit 1 (lo más destacado) tiene 0 % en el guion.
+- **46 (no suena en el PS2)**: `FUN_003554D0`, evento 70. Su árbol solo tiene hojas con los bits 0, 1 y 2; el emisor nunca pone el 0 ni el 2, y el 1 exige `DAT_005F1C51`, que su único escritor (`FUN_00335380`, una sola llamada) deja en 0. No se porta: callar es el comportamiento 1:1.
 
 ### Inventario para el rendimiento (2026-12-23)
 - El decompilado de `ovl_ps2_game_decomp.c` y `ps2_decomp.c` está completo (no filtrar líneas al imprimir). Ghidra 12.2 pide JDK 25; Ghidra 11.4.2 (publicación oficial) corre con el JDK 21. Para el PS2, procesador `r5900:LE:32:default` de ghidra-emotionengine-reloaded v2.1.27 (copiar `data` y `Module.manifest` a `Ghidra/Extensions/ee` y compilar `r5900.slaspec` con `support/sleigh`). Con él, el hallazgo del titular sale igual.
