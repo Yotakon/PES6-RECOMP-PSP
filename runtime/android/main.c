@@ -2420,6 +2420,9 @@ static void on_vblank(void) {
             uint64_t ge_cpu, waited;
             pes6_ge_thread_stats(&ge_cpu, &waited);
             const double ge_wait = (double)(waited - waited0) / 1e6;
+            static uint64_t prof_w0[4], prof_c0[4], prof_n0[4];
+            uint64_t prof_w[4], prof_c[4], prof_n[4];
+            pes6_ge_prof_stats(prof_w, prof_c, prof_n);
             static uint64_t sync0;
             static uint32_t calls0[4];
             uint64_t sync_ns;
@@ -2439,6 +2442,14 @@ static void on_vblank(void) {
                     fprintf(stderr, "[sync] %.1f ms of that wait in GE sync; DrawSync wait %u, poll %u; ListSync wait %u, poll %u\n",
                             (double)(sync_ns - sync0) / 1e6, calls[0] - calls0[0], calls[1] - calls0[1],
                             calls[2] - calls0[2], calls[3] - calls0[3]);
+#define PW(k) ((double)(prof_w[k] - prof_w0[k]) / 1e6)
+#define PC(k) ((double)(prof_c[k] - prof_c0[k]) / 1e6)
+#define PN(k) ((unsigned)(prof_n[k] - prof_n0[k]))
+                    fprintf(stderr, "[ge] prims %.1f ms (%u); flush %.1f ms, cpu %.1f (%u); textures %.1f ms, cpu %.1f (%u); present %.1f ms, cpu %.1f (%u)\n",
+                            PW(0), PN(0), PW(1), PC(1), PN(1), PW(2), PC(2), PN(2), PW(3), PC(3), PN(3));
+#undef PW
+#undef PC
+#undef PN
                 } else slow_dropped++;
             }
             /* A frame this late held the guest: keep a deeper audio cushion for a while, so the ring
@@ -2448,6 +2459,9 @@ static void on_vblank(void) {
             ge_cpu0 = ge_cpu;
             sync0 = sync_ns;
             memcpy(calls0, calls, sizeof calls0);
+            memcpy(prof_w0, prof_w, sizeof prof_w0);
+            memcpy(prof_c0, prof_c, sizeof prof_c0);
+            memcpy(prof_n0, prof_n, sizeof prof_n0);
             show_wall = show_cpu = 0;
         }
     }

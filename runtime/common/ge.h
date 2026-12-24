@@ -76,6 +76,9 @@ void pes6_ge_call(void (*fn)(void));
 void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns);
 /* Espera del hilo del juego en sceGeDrawSync/ListSync y numero de llamadas (ge.c, hle). */
 void pes6_ge_sync_stats(uint64_t *ns, uint32_t n[4]);
+/* Reloj, CPU y llamadas acumuladas del hilo de la GE por parte: primitivas, envio a Vulkan,
+ * texturas, presentacion. */
+void     pes6_ge_prof_stats(uint64_t wall[4], uint64_t cpu[4], uint64_t calls[4]);
 
 /* A texture swap that depends on what the game is drawing at the moment (faces.c: the face of
  * the player being drawn). Asked at every texture bind with the texture's name (its mods/

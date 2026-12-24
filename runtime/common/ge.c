@@ -17,6 +17,53 @@
  * logic ops, dithering, colour test.
  */
 #include "ge.h"
+
+/* PES6_SLOW_LOG: en que se va el hilo de la GE (lineas [ge]). Tiempo propio de cada parte: lo que
+ * una llama de otra (una primitiva que sube una textura) se cuenta solo en la de dentro. La parte
+ * de primitivas solo mide reloj (son miles por cuadro); las otras tres, reloj y CPU. */
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <time.h>
+enum { PROF_PRIM, PROF_FLUSH, PROF_TEX, PROF_PRESENT, PROF_N };
+static atomic_uint_fast64_t g_prof_wall[PROF_N], g_prof_cpu[PROF_N], g_prof_calls[PROF_N];
+typedef struct prof_scope { struct prof_scope *up; uint64_t wall, cpu, in_wall, in_cpu; int kind, on; } prof_scope;
+static _Thread_local prof_scope *g_prof_top;
+static uint64_t prof_clock(clockid_t id) {
+    struct timespec t;
+    clock_gettime(id, &t);
+    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+}
+static inline void prof_enter(prof_scope *p, int kind) {
+    static int on = -1;
+    if (on < 0) on = getenv("PES6_SLOW_LOG") != NULL;
+    p->on = on;
+    if (!on) return;
+    p->kind = kind; p->in_wall = p->in_cpu = 0;
+    p->up = g_prof_top; g_prof_top = p;
+    p->wall = prof_clock(CLOCK_MONOTONIC);
+    p->cpu = kind == PROF_PRIM ? 0 : prof_clock(CLOCK_THREAD_CPUTIME_ID);
+}
+static inline void prof_leave(prof_scope *p) {
+    if (!p->on) return;
+    const uint64_t wall = prof_clock(CLOCK_MONOTONIC) - p->wall;
+    const uint64_t cpu = p->kind == PROF_PRIM ? 0 : prof_clock(CLOCK_THREAD_CPUTIME_ID) - p->cpu;
+    g_prof_top = p->up;
+    if (p->up) { p->up->in_wall += wall; p->up->in_cpu += cpu; }
+    atomic_fetch_add_explicit(&g_prof_wall[p->kind], wall - p->in_wall, memory_order_relaxed);
+    if (p->kind != PROF_PRIM)
+        atomic_fetch_add_explicit(&g_prof_cpu[p->kind], cpu - p->in_cpu, memory_order_relaxed);
+    atomic_fetch_add_explicit(&g_prof_calls[p->kind], 1, memory_order_relaxed);
+}
+#define PROF(kind) prof_scope prof_ __attribute__((cleanup(prof_leave))); prof_enter(&prof_, kind)
+
+void pes6_ge_prof_stats(uint64_t wall[4], uint64_t cpu[4], uint64_t calls[4]) {
+    for (int k = 0; k < PROF_N; k++) {
+        wall[k] = atomic_load_explicit(&g_prof_wall[k], memory_order_relaxed);
+        cpu[k] = atomic_load_explicit(&g_prof_cpu[k], memory_order_relaxed);
+        calls[k] = atomic_load_explicit(&g_prof_calls[k], memory_order_relaxed);
+    }
+}
 #include "inner.h"
 #include "png.h"
 #include "p6mbody.h"
@@ -2971,6 +3018,7 @@ static void draw_timed(uint32_t arg) {
 }
 
 GE_STAGE static void draw_prim(uint32_t arg) {
+    PROF(PROF_PRIM);
     uint32_t count = arg & 0xFFFF, type = (arg >> 16) & 7;
     vformat f;
     vformat_decode(S.cmd[C_VTYPE], &f);
@@ -3647,8 +3695,7 @@ static void hle_ListUpdateStallAddr(void) {
 
 /* sceGeListSync / sceGeDrawSync. Cuenta cuantas veces se llama cada una, con que modo (0 = esperar,
  * 1 = solo preguntar) y cuanto tiempo se detiene aqui el hilo del juego (lineas [sync] del log).
- * env.txt PES6_GE_NOWAIT=1 (prueba, apagado por defecto): no espera a las listas de este cuadro,
- * solo a las del anterior, para que el juego y la GE trabajen a la vez. */
+ */
 static uint64_t g_sync_ns;
 static uint32_t g_sync_n[4];                     /* draw espera/consulta, list espera/consulta */
 
@@ -3657,23 +3704,10 @@ void pes6_ge_sync_stats(uint64_t *ns, uint32_t n[4]) {
     memcpy(n, g_sync_n, sizeof g_sync_n);
 }
 
-static void ge_wait_previous_frame(void) {
-    static uint32_t mark_prev, mark_cur;
-    static uint64_t frame;
-    if (!ge_elsewhere()) return;
-    const uint64_t f = psp_display_flips();
-    if (f != frame) { frame = f; mark_prev = mark_cur; }
-    mark_cur = atomic_load_explicit(&T.head, memory_order_relaxed);
-    ge_drain_to(mark_prev);
-}
-
 static void sync_common(int list, uint32_t mode) {
-    static int nowait = -1;
-    if (nowait < 0) { const char *e = getenv("PES6_GE_NOWAIT"); nowait = e && *e == '1'; }
     g_sync_n[list * 2 + (mode != 0)]++;
     const uint64_t before = atomic_load_explicit(&T.wait_ns, memory_order_relaxed);
-    if (nowait) ge_wait_previous_frame();
-    else ge_drain();
+    ge_drain();
     g_sync_ns += atomic_load_explicit(&T.wait_ns, memory_order_relaxed) - before;
     ge_deliver();
     psp_ret(0);

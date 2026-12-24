@@ -873,6 +873,7 @@ static void vk_up_wait(void) {
 }
 
 static int vk_upload_mips(gl_tex *e, const uint32_t *px, int w, int h, int levels) {
+    PROF(PROF_TEX);
     const uint64_t t0 = vk_usec();
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
@@ -2099,6 +2100,7 @@ static void gl_note_frame(void) {
 static int g_end_frame;              /* set while the flush at the frame's end runs */
 static void gl_flush(void) {
     if (!g_ncmds) return;
+    PROF(PROF_FLUSH);
     if (g_gl_timing < 0) g_gl_timing = getenv("PES6_GL_TIMING") != NULL;
     uint64_t _t = g_gl_timing ? gl_now() : 0;
     vk_frame_ready();
@@ -2511,6 +2513,7 @@ static void vk_rot_quad(VkCommandBuffer cb) {
 /* Show a picture on the window: a GPU target (`t`) or w x h RGBA from memory, letterboxed to the
  * picture's shape and filtered. One command buffer: [upload], blit, present. */
 static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh) {
+    PROF(PROF_PRESENT);
     if (getenv("PES6_VK_STATS")) {
         static time_t t; static uint64_t a, b, c, d, e_;
         const time_t now = time(NULL);
@@ -2639,6 +2642,7 @@ static void vk_opaque(VkCommandBuffer cb) {
 /* The picture (and the controls, if any) go to the window. */
 void pes6_vk_swap(void) {
     if (!G.pend.active) return;
+    PROF(PROF_PRESENT);
     if (G.pc_dirty && time(NULL) - G.pc_saved >= 10) vk_cache_save();      /* new shaders compiled: keep them */
     VkCommandBuffer cb = G.pend.cb;
     const uint32_t idx = G.pend.idx;
