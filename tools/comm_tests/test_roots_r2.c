@@ -889,6 +889,23 @@ static void test_shot35_bits(void) {
 }
 
 /* Raíz 31: la tarea corre a su hora aunque el rival toque antes; raíz 57: un centro del registro de toques. */
+/* El registro del último tiro (bit 168 de la raíz 35): solo lo cambian los toques que acepta FUN_00337DA0. */
+static void test_shot_record(void) {
+    r2_reset();
+    r2_shot_record_frame();
+    CHECK_EQ(r2_shot_record_bit168(), 1);                      /* sin ningún tiro el registro está a cero */
+    ring_push(3, 5, 0x10, 0, 0, 0, 0);
+    ring_push(1, 6, 1, 0, 0, 0, 0);                             /* un golpeo posterior no lo cambia */
+    r2_shot_record_frame();
+    CHECK_EQ(r2_shot_record_bit168(), 0);
+    ring_push(3, 5, 1, 0, 0, 0, 0);
+    r2_shot_record_frame();
+    CHECK_EQ(r2_shot_record_bit168(), 1);
+    ring_push(10, 5, 1, 0, 0, 0, 0);                            /* depende de la trayectoria: no se sabe */
+    r2_shot_record_frame();
+    CHECK_EQ(r2_shot_record_bit168(), 0);
+}
+
 static void test_clearance_rival_and_cross(void) {
     printf("  despeje interceptado por el rival y centro por el registro de toques\n");
     r2_req q;
@@ -933,6 +950,7 @@ int main(void) {
     test_shot_style();
     test_shot33_bits();
     test_shot35_bits();
+    test_shot_record();
     test_clearance_rival_and_cross();
     test_penalty();
     test_misc();

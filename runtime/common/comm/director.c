@@ -450,7 +450,7 @@ static void r35_bits(int save, int cls, int side) {
         const int n2 = r2_shot35_bits(b2, 12);
         for (int i = 0; i < n2; i++) R35B(b2[i]);
     }
-    /* 168 apagado: depende del registro del último tiro (PS2 0x5F1C80), sin portar */
+    if (r2_shot_record_bit168()) R35B(168);                  /* FUN_00335600: la frase genérica del final del árbol */
 #undef R35B
 }
 static unsigned g_miss_due;                  /* la raíz 34 espera R34_DELAY tras montarse la escena de córner o saque de puerta (0 = nada pendiente) */
@@ -1339,6 +1339,7 @@ void director_frame(void) {
     /* un portero tocó el balón (tipo 7 o 9 en la entrada 0 del anillo): el tiro ya no "salió fuera" */
     if (p0 == 4 && (mem_r32(R2_RING + 4) == 7 || mem_r32(R2_RING + 4) == 9)) W.last_shot = W.wild_shot = 0;
     if (g_script) {
+        r2_shot_record_frame();
         r1_frame(&g_r1host, g_vblank);
         int shooter = r1_take_shot();
         if (p0 != 4 || p1 != 1 || !ball) shooter = 0;

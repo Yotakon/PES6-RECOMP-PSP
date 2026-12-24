@@ -173,3 +173,10 @@ fotograma (el PS2, cada 2 a 5). Solo probada en escritorio.
 - Raíz 2 (saludo): portada. La lanza `enter.ovl` `FUN_008F7830` al arrancar la escena de entrada (bit 0xB de día, 0xC de noche). En la PSP la escena es la fase {0, 8} y la noche `0x089F5F76` (comprobado en escritorio: `raíz 2 (día) -> 2 líneas`; de noche y en el teléfono sin probar).
 - Raíz 3 (frase del partido): sin portar. La lanza `FUN_008F6080` detrás de la 2. Su bit 0x51 es `modo == 6` de la ficha del partido del PS2 y no está comprobado qué modo tiene un amistoso; según eso cambia la frase. La raíz 5 sigue como estaba (solo segunda parte).
 - Raíz 13 (evento 20): muda. `FUN_0032DE80` solo la crea si `0x5F2F58 != 0` y en el ejecutable y los overlays revisados solo se encontraron escrituras de cero (análisis estático).
+
+## Raíz 35, bit 168 (frase genérica) y raíz 72 (toques)
+
+- Bit 168: portado (`r2_shot_record_frame`). Es el estado (+9 del toque) guardado del último tiro != 0x10 (`FUN_00335600`, registro `0x5F1C80`); abre 17 frases genéricas al final del árbol. Los toques de tipo 6 y 10 entran en ese registro según la trayectoria (sin portar): tras uno queda apagado hasta el siguiente tiro. Cuándo el PS2 vuelve a poner el registro a cero (mensaje 2 de `FUN_00338360`) no está comprobado; no se borra durante el partido. Prueba de escritorio; sin probar en partido.
+- Bit 15 de la raíz 35: sigue apagado (`FUN_003336F0`).
+- Raíz 72, bit 0x77 (toques < `DAT_00591BD0`): sigue apagado. El ejecutable y los overlays solo leen ese byte a través de direcciones directas; no se encontró quién lo escribe.
+
