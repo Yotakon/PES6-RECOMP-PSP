@@ -1212,10 +1212,17 @@ static void flick_hop(float frame) {
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
     const float drag = psp_read_f32(0x08A2F404u);
     if (!ball || g_flick.hopped || !(dt > 0.0f) || !(drag > 0.0f)) return;
-    if (frame < g_move->ball[0].t) {                         /* it lies still */
-        psp_write_f32(ball + 0x10u, g_flick.bx0);
+    if (frame < g_move->ball[0].t) {   /* not PES 2021 (the user's exception): to the place where the clip touches it */
+        float adv, lat;
+        flick_root(g_move->ball[0].t, &adv, &lat);
+        const float x = g_move->ball[0].x * FLICK_MODEL_SCALE, z = g_move->ball[0].z * FLICK_MODEL_SCALE;
+        const float gx = g_flick.x0 + g_flick.fx * (adv + z) + g_flick.sx * (lat + x);
+        const float gz = g_flick.z0 + g_flick.fz * (adv + z) + g_flick.sz * (lat + x);
+        /* there two clip frames (30 Hz) before the right boot's hit, when the left one steps past that place */
+        const float k = fminf(1.0f, frame / (g_move->ball[0].t - 4.0f));
+        psp_write_f32(ball + 0x10u, g_flick.bx0 + (gx - g_flick.bx0) * k);
         psp_write_f32(ball + 0x14u, g_flick.by0);
-        psp_write_f32(ball + 0x18u, g_flick.bz0);
+        psp_write_f32(ball + 0x18u, g_flick.bz0 + (gz - g_flick.bz0) * k);
         psp_write32(ball + 0x50u, 0);
         psp_write_f32(ball + 0x30u, 0.0f);
         psp_write8(ball + 0x67u, 8);                         /* and his own body does not nudge it on the way in */
@@ -1223,8 +1230,13 @@ static void flick_hop(float frame) {
         return;
     }
     const int steps = (int)lroundf((g_move->touch - frame) / flick_rate());
-    const float side = (g_move->ball[1].x - g_move->ball[0].x) * FLICK_MODEL_SCALE;
-    const float fwd = (g_move->ball[1].z - g_move->ball[0].z) * FLICK_MODEL_SCALE;
+    /* 0x1407df5e0: the ball's own way between the two hits, which takes in what he moves forward meanwhile (the keys
+     * are from his root) */
+    float adv0, lat0, adv1, lat1;
+    flick_root(g_move->ball[0].t, &adv0, &lat0);
+    flick_root(g_move->ball[1].t, &adv1, &lat1);
+    const float side = (g_move->ball[1].x - g_move->ball[0].x) * FLICK_MODEL_SCALE + lat1 - lat0;
+    const float fwd = (g_move->ball[1].z - g_move->ball[0].z) * FLICK_MODEL_SCALE + adv1 - adv0;
     const float dx = g_flick.fx * fwd + g_flick.sx * side, dz = g_flick.fz * fwd + g_flick.sz * side;
     const float rise = fmaxf(0.0f, -(g_move->ball[1].y - g_move->ball[0].y) * FLICK_MODEL_SCALE);
     const float dist = sqrtf(dx * dx + dz * dz);
