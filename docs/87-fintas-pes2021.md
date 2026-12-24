@@ -440,10 +440,15 @@ Pendiente: toque de taco intermedio (PES 2021: 5,28 m/s arriba, 1,44 m/s al fren
 5. **Medir, no mirar solo el vídeo:** registrar temporalmente distancia del jugador, `+0x1C`, hueco al balón,
    último toque y estado; comparar el alcance medido con el de `[flick] sent` y quitar la traza.
 6. **Comprobar que el binario es nuevo:** si la compilación falla, la prueba corre con el anterior y engaña.
+7. **Las fintas no comparten mando con el juego de PSP.** La traducción a la palabra de órdenes hacía que el juego
+   leyera el mismo stick: la rutina de fintas (`0x08E5EFA0`) convertía la croqueta en diagonal en un giro (estado
+   0x02 sub 4). Se corta en la entrada (`ctrl_read_ps2`): con el gesto a medias el juego conserva la dirección que
+   tenía y durante la finta no recibe ninguna; los botones sí llegan. Una finta nueva con gesto de stick debe
+   marcar su gesto a medias igual que `g_dt_pushed`.
 
-Probadas con estos cambios: croqueta (con y sin R1), arcoíris parado y en carrera, sombrero atrás (4,87 m,
-el rival se lo lleva; queda casi parado y no usa el punto 2). Sin probar: croqueta en ángulo (se corta al
-empezar, ya pasaba antes).
+Probadas en partido: croqueta (con y sin R1), croqueta en diagonal y salto seco (arrancan; un rival les entra a
+mitad, así que su salida queda sin medir), arcoíris parado y en carrera (con y sin R1) y sombrero atrás moviendo el
+stick y el arcoíris especial (forzado con técnica 84). Sin probar: las variantes hacia el otro lado.
 
 ## Animaciones
 
