@@ -19,6 +19,7 @@
  * frame (docs/03-scenes.md §3: its single input point), so "time" here is the
  * game's own frame clock and a script replays identically every run.
  */
+#include <math.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/cpu.h>
@@ -188,6 +189,26 @@ static uint32_t analog_r_at(uint64_t vblank, uint32_t otherwise) {
 static when_t g_flow_test[MAX_FLOW_TEST];
 static int g_flow_test_act[MAX_FLOW_TEST], g_flow_test_n, g_flow_test_i;
 
+/* The left stick's eight directions with hysteresis (PS2 pad). PES 6 rounds the angle to the nearest 45 degrees, so
+ * a thumb resting on a cut (every 22.5) flickers between two. The held direction is kept until the stick passes its
+ * cut by STICK_HOLD_DEG; meanwhile the game gets an angle just inside it. Elsewhere the stick goes through as is. */
+#define STICK_HOLD_DEG 5.0f
+static uint32_t stick_hold8(uint32_t analog) {
+    static int held = -1;                    /* 0..7, anticlockwise from screen right; -1 at rest */
+    const float x = (float)((int)(analog & 0xFFu) - 128), y = (float)(128 - (int)(analog >> 8 & 0xFFu));
+    const float m = sqrtf(x * x + y * y);
+    if (m < 0.2f * 127.0f) { held = -1; return analog; }
+    const float a = atan2f(y, x) * (180.0f / 3.14159265f);
+    const float off = held < 0 ? 180.0f : remainderf(a - 45.0f * (float)held, 360.0f);
+    if (fabsf(off) > 22.5f + STICK_HOLD_DEG) { held = (int)lroundf(a / 45.0f) & 7; return analog; }
+    if (fabsf(off) <= 22.5f) return analog;
+    const float in = (45.0f * (float)held + copysignf(21.0f, off)) * (3.14159265f / 180.0f);
+    float nx = cosf(in) * m, ny = sinf(in) * m;
+    const float over = fmaxf(fabsf(nx), fabsf(ny)) / 127.0f;
+    if (over > 1.0f) { nx /= over; ny /= over; }
+    return (analog & ~0xFFFFu) | (uint32_t)(128 + (int)lroundf(nx)) | (uint32_t)(128 - (int)lroundf(ny)) << 8;
+}
+
 static void hle_CtrlRead(void) {
     const uint32_t pad = psp_cpu.r[PSP_REG_A0];
     const uint64_t vblank = psp_display_vblanks();
@@ -215,6 +236,7 @@ static void hle_CtrlRead(void) {
         pes6_ps2pad_right = right == PES6_NO_RIGHT_STICK ? 0x8080u : right;
         pes6_ps2pad_left = analog & 0xFFFFu;
         pes6_ps2pad_buttons = buttons & (PES6_PAD_L2 | PES6_PAD_R2 | PES6_PAD_L3 | PES6_PAD_R3);
+        if (pes6_ps2pad_on) analog = stick_hold8(analog);   /* the gestures above read the stick as it is */
         if (!pes6_ps2pad_on && (buttons & (PES6_PAD_L2 | PES6_PAD_R2))) {
             psp_write32(PES6_PAD_TRIGGERS, 1);
             psp_write32(PES6_PAD_TRIGGERS + 4, 0);
