@@ -1442,9 +1442,11 @@ static void flick_last_touch(void) {
      * (0x1406e8790: its root from the last hit to its end), the dribble animation 590's ball against him at its hit
      * and its extra length by the factor. */
     const float rest_side = g_move->rest_x * 0.01f * held, rest_fwd = g_move->rest_z * 0.01f * held;
-    /* Every heel lift and backward sombrero sends 0x1407bd430 the fixed speed 0.55 (0x1407d29a0, case 5B/5C/7F/80),
-     * below the 0.71 of the sprinting regate: always 590, running and with R1 too. */
-    const flick_regate r = flick_regate_of(0);
+    /* Running with R1 the sprinting regate, 4286; else 590 (the user's decision: the running flick is a sprinting one.
+     * PES 2021's case 5B/5C sends 0x1407bd430 the fixed speed 0.55, which would give 590). */
+    const int sprint = g_move == &g_moves[FLICK_ARCOIRIS] &&
+                       (psp_read32(PES6_PLAYERS + (uint32_t)g_flick.who * PES6_PLAYER_SIZE + 0xB0u) & 0x800u) != 0;
+    const flick_regate r = flick_regate_of(sprint);
     const float hit_side = (r.bx - r.rx) * 0.01f * scale, hit_fwd = (r.bz - r.rz) * 0.01f * scale;
     const float whole = sqrtf(r.bx * r.bx + r.bz * r.bz) * 0.01f * held, at_hit = sqrtf(hit_side * hit_side + hit_fwd * hit_fwd);
     const float extra = (whole - (whole - at_hit) * 0.0625f * 5.0f) * factor;
@@ -1459,8 +1461,8 @@ static void flick_last_touch(void) {
      * is left, up to its blend_start, of this move after its last hit over its rhythm (0x1407b6080; the length is
      * the field 0x1406af620 reads, blend_start in Animation.bin). Speed: 10 halvings between D/N and 3 D/N,
      * each flown by the port's own ball prediction. */
-    const int n1 = flick_regate_frames(sheet, 0);
-    g_flick.sprint = 0; g_flick.n1 = n1;
+    const int n1 = flick_regate_frames(sheet, sprint);
+    g_flick.sprint = sprint; g_flick.n1 = n1;
     const int frames = n1 + (int)((g_move->blend - g_move->touch) / g_flick.ritmo + 0.5f);
     const float got = flick_send(ball, tx, tz, theta, frames);
     const float range = sqrtf((tx - g_flick.bsx) * (tx - g_flick.bsx) + (tz - g_flick.bsz) * (tz - g_flick.bsz));
