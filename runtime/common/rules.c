@@ -1145,7 +1145,6 @@ static void flick_watch(void) {
 
 static void flick_axes(uint32_t ch, float *fx, float *fz, float *sx, float *sz);
 
-static void flick_key_place(int i, float *x, float *z);
 static void flick_start(int who, int mirror, int move) {
     if (g_flick.on || !flick_motion_load(&g_moves[move])) return;
     g_move = &g_moves[move];
@@ -1197,29 +1196,19 @@ static void flick_predict(void) {
     psp_dispatch(0x088EEF54u);                               /* the flight the other players read */
 }
 
-/* The backward sombrero's touches, as PES 2021 orders them (docs/87 §12.1): the ball is not carried. Up to the first
- * touch it rolls to the clip's contact place (the man is never dragged to it), and there gets one order, "be at the next touch's place when that touch comes". Both places are the clip's own: its ball
- * keys against his root. The port's ball physics flies it. */
-/* Where the clip's ball key i is on the pitch. */
-static void flick_key_place(int i, float *x, float *z) {
-    float adv, lat;
-    flick_root(g_move->ball[i].t, &adv, &lat);
-    const float side = lat + g_move->ball[i].x * FLICK_MODEL_SCALE, fwd = adv + g_move->ball[i].z * FLICK_MODEL_SCALE;
-    *x = g_flick.x0 + g_flick.fx * fwd + g_flick.sx * side;
-    *z = g_flick.z0 + g_flick.fz * fwd + g_flick.sz * side;
-}
+/* The backward sombrero's touches, as PES 2021 orders them: it does not adjust the man to the ball in this move
+ * (0x1407d6da0 takes only the kinds 0xC, 0x31..32, 0x43..44, 0x47..48, 0x5D..5E, 0x67..68, 0x6B..72; this one is
+ * 5B/5C/7F/80) nor carry it. The ball lies where it is until the first touch (0x1407df5e0), which orders it from
+ * there by the clip's ball displacement between the two touches, in the frames between them. */
 static void flick_hop(float frame) {
     const uint32_t ball = psp_read32(PES6_BALL_PTR);
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
     const float drag = psp_read_f32(0x08A2F404u);
     if (!ball || g_flick.hopped || !(dt > 0.0f) || !(drag > 0.0f)) return;
-    if (frame < g_move->ball[0].t) {       /* to the clip's first contact, from where it lies: the man is not moved */
-        const float k = frame / g_move->ball[0].t;
-        float kx, kz;
-        flick_key_place(0, &kx, &kz);
-        psp_write_f32(ball + 0x10u, g_flick.bx0 + (kx - g_flick.bx0) * k);
+    if (frame < g_move->ball[0].t) {                         /* it lies still */
+        psp_write_f32(ball + 0x10u, g_flick.bx0);
         psp_write_f32(ball + 0x14u, g_flick.by0);
-        psp_write_f32(ball + 0x18u, g_flick.bz0 + (kz - g_flick.bz0) * k);
+        psp_write_f32(ball + 0x18u, g_flick.bz0);
         psp_write32(ball + 0x50u, 0);
         psp_write_f32(ball + 0x30u, 0.0f);
         psp_write8(ball + 0x67u, 8);                         /* and his own body does not nudge it on the way in */
@@ -1227,10 +1216,10 @@ static void flick_hop(float frame) {
         return;
     }
     const int steps = (int)lroundf((g_move->touch - frame) / flick_rate());
-    float to_x, to_z;
-    flick_key_place(1, &to_x, &to_z);
-    const float dx = to_x - psp_read_f32(ball + 0x10u), dz = to_z - psp_read_f32(ball + 0x18u);
-    const float rise = fmaxf(0.0f, -g_move->ball[1].y * FLICK_MODEL_SCALE - 28.0f);
+    const float side = (g_move->ball[1].x - g_move->ball[0].x) * FLICK_MODEL_SCALE;
+    const float fwd = (g_move->ball[1].z - g_move->ball[0].z) * FLICK_MODEL_SCALE;
+    const float dx = g_flick.fx * fwd + g_flick.sx * side, dz = g_flick.fz * fwd + g_flick.sz * side;
+    const float rise = fmaxf(0.0f, -(g_move->ball[1].y - g_move->ball[0].y) * FLICK_MODEL_SCALE);
     const float dist = sqrtf(dx * dx + dz * dz);
     float lo_v = 0.0f, hi_v = 20000.0f, lo_s = 0.0f, hi_s = 20000.0f, vy = 0.0f, speed = 0.0f;
     for (int it = 0; it < 32; it++) {

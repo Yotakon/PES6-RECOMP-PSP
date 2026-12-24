@@ -323,8 +323,8 @@ la finta no ve R1.
 - Comando en el port (decisión del usuario, 2026-12-23): L2 + stick derecho hacia la espalda del jugador (sector de 45° opuesto a donde mira). Vale mientras se mantenga, hasta que arranca la jugada; después el stick vuelve al centro. En PES 2021 es R3 dos veces con el stick atrás. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
 - Altura del sombrero atrás: se toma la de la fuente anclada en el primer cuadro (tobillo a 37 sobre el suelo) y solo se sube el cuadro donde quedaría bajo el suelo. Antes todo el clip subía por un solo cuadro y el jugador se elevaba unos 22 cm al arrancar.
 - La misma regla de altura aplicada al especial (`arcoiris_flick`): arrancaba con el tobillo 54 por encima del suelo.
-- Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; queda quieto y en el cuadro 30 recibe un impulso con la física del port para estar en el sitio del segundo toque en 20 pasos. El último toque sigue con el vuelo del arcoíris en carrera.
-- El jugador no se arrastra hacia el balón (se veía como un tirón, hasta 1,9 m): el balón rueda hasta el primer contacto del clip, como en el arcoíris, y el primer impulso apunta a la clave del balón del segundo toque respecto a la raíz del clip.
+- Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; queda quieto hasta el primer toque y recibe un impulso con la física del port (ver abajo). El último toque sigue con el vuelo del arcoíris en carrera.
+- Sin ajuste del jugador al balón: `0x1407d6da0` solo lo hace en los tipos 0xC, 31/32, 43/44, 47/48, 5D/5E, 67/68 y 6B..72, no en 5B/5C/7F/80. El balón queda quieto hasta el primer toque (`0x1407df5e0`) y recibe destino = balón actual + (balón del toque 2 − balón del toque 1), en (cuadro 2 − cuadro 1) / ritmo.
 
 ### Sombrero atrás: ¿en carrera? (verificado)
 
