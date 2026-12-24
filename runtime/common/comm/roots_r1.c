@@ -7,10 +7,13 @@
 #include "roots_r1.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pes6.h"
 #include "roots_r2.h"
+#include "roots_r4.h"
+#include "roots_r5.h"
 
 /* ---- geometría (en el marco del que ataca: x > 0 hacia la portería rival). Constantes de FUN_00340630 y vecinas, sacadas del PS2. ---- */
 int r1_in_field(float x, float z) { return fabsf(x) <= 13657.0f && fabsf(z) <= 8921.0f; }
@@ -464,22 +467,25 @@ static void root23_tick(const r1_host_t *h, unsigned now) {                     
 
 /* ---- raíz 72: cambio de jugadores ----
  * FUN_00354820 espera la escena del cambio (fase 1 = 12 y subestado 15) con su indicador, FUN_00353BD0 habla una vez y FUN_00352430 espera a que la escena
- * acabe. Portados cantidad, lesión, tarjetas,
- * retiro y fichaje nuevo; puesto del que entra y "mantener la ventaja" solo con el equipo ganando. Faltan cansancio (bit 0x68), rendimiento del que sale
- * (bit 0x70) y las frases de empate o derrota, que van detrás de ese nodo (quedan a 0: no suenan). */
+ * acabe. Portados cantidad, lesión, tarjetas, retiro, fichaje nuevo, cansancio (bit 0x68), rendimiento del que sale (bit 0x70) y marcador.
+ * Sin portar: los toques (bit 0x77, umbral DAT_00591BD0 sin resolver) y el resultado global de una eliminatoria a doble partido empatada. */
 static int guest_ptr(uint32_t a) { return a >= 0x08800000u && a < 0x0A000000u; }
 /* FUN_00292ED0: 0 portero, 1 defensa, 2 medio, 3 delantero. */
 static int r72_line(int pos) { return pos == 0 ? 0 : pos < 5 ? 1 : pos < 10 ? 2 : 3; }
-/* Motivos 1 a 3 en algún cambio del equipo: el PS2 puede decir la frase de cansancio (nodo del bit 0x68), que va antes que las de marcador. */
-static int r72_may_be_tired(int t, int n) {
-    for (int i = 0; i < n && i < 16; i++) {
-        const int why = mem_r8(A_R72_RECORDS + (uint32_t)i * 8u + (uint32_t)t * 0x8Bu + 4u);
-        if (why >= 1 && why <= 3) return 1;
-    }
-    return 0;
+/* Bits 0x68 a 0x6C (FUN_00353090): quien cambia es el contrario del lado de FUN_003414D0(2) (lo fijan los mandos; si no, al azar) y el motivo de
+ * la tanda (FUN_00C17D30) es 1 a 3. La tabla PS2 0x3B7AA0 convierte los motivos 1, 2 y 3 en 0x6C, 0x6A y 0x6B; 0x69 no sale nunca. */
+static void r72_tired_bits(p2_ctx *c, int t) {
+    const int b = r4_pick_side(2, rand);                              /* mandos 2: 1; 1: 0; si no, al azar */
+    const int other = b ^ 1;
+    const unsigned n = mem_r16(A_R72_CHANGE_N + (uint32_t)other * 2u);
+    const int why = n < 16u ? mem_r8(A_R72_RECORDS + n * 8u + (uint32_t)other * 0x8Bu + 4u) : 0;
+    p2_ctx_set(c, 0x68, b == (t ^ 1));
+    p2_ctx_set(c, 0x6A, why == 2);
+    p2_ctx_set(c, 0x6B, why == 3);
+    p2_ctx_set(c, 0x6C, why == 1);
 }
-/* Rendimiento del defensa que sale (FUN_003534A0, papel 2) y sus bits 0x70 a 0x95 (FUN_003524C0). Los de tipo "toques" (0x77) no se cumplen
- * nunca en un defensa: su umbral es 0. Portero, medios y delanteros aún no están portados: no se les pone nada. */
+/* Rendimiento del que sale (FUN_003534A0) y sus bits 0x70 a 0x95 (FUN_003524C0). El de "toques" (0x77) no se porta: en portero y defensas su
+ * umbral es 0; en medios y delanteros es DAT_00591BD0, sin resolver. */
 static void r72_perf_bits(p2_ctx *c, int t, int out, int yellow, int role) {
     const unsigned slot = mem_r8(ML_LINEUP + (uint32_t)t * 0x20u + (uint32_t)out);           /* FUN_00C17E10 */
     const uint32_t stats = mem_r32(A_TEAM_STATS_PTR);
@@ -511,6 +517,13 @@ static void r72_perf_bits(p2_ctx *c, int t, int out, int yellow, int role) {
         p2_ctx_set(c, 0x84, f100);
         p2_ctx_set(c, 0x86, f40);
         p2_ctx_set(c, 0x88, f100);
+    } else if (role == 3) {                                                                   /* medio, máscara 0xF43: 0x10 no cuenta */
+        const int f10 = ml_midfield_won(p), f100 = ml_deep_pass(p);
+        any |= f100;
+        p2_ctx_set(c, 0x7C, f10);
+        p2_ctx_set(c, 0x84, f100);
+        p2_ctx_set(c, 0x85, 1);
+        p2_ctx_set(c, 0x88, f100);
     } else if (role == 4) {                                                                   /* puesto 9, máscara 0x83203 */
         const int f1000 = !ml_fw_linked(p), f2000 = !ml_fw_assisted_last(p), f80000 = mem_r16(mine + R72_S_32) == 0;
         any |= f1000 | f2000 | f80000;
@@ -531,7 +544,7 @@ static void r72_perf_bits(p2_ctx *c, int t, int out, int yellow, int role) {
     p2_ctx_set(c, 0x70, any);                                                                 /* FUN_003527C0 */
 }
 /* Bits del jugador que sale y del que entra (FUN_00353090, FUN_00352870, FUN_00352A10, FUN_003524C0). */
-static void r72_player_bits(p2_ctx *c, unsigned f, uint32_t info, int t, int n) {
+static void r72_player_bits(p2_ctx *c, unsigned f, uint32_t info, int t) {
     int out = (int8_t)mem_r8(info + 2), in = (int8_t)mem_r8(info + 3);
     if (out < 0) out = -out;
     if (in < 0) in = -in;
@@ -553,15 +566,8 @@ static void r72_player_bits(p2_ctx *c, unsigned f, uint32_t info, int t, int n) 
     p2_ctx_set(c, 0x64, (f >> 3 & 1u) && !(f >> 5 & 1u));   /* FUN_00C227A0 */
     p2_ctx_set(c, 0x1B, new_in && !(b33 && winning));
     p2_ctx_set(c, 0x1E, (mem_r8(pi + R72_P_NATION) & 7) >= 4);
-    /* Lo de abajo va detrás de los nodos 0x68 y 0x70 del guion. Ganando, el PS2 no pone el 0x70 (FUN_003524C0); el 0x68 pide un motivo 1 a 3. */
-    if (r72_may_be_tired(t, n)) return;
-    if (!winning) {
-        const int pos_out = mem_r8(info + 4);                              /* FUN_003534A0: papel según el puesto del que sale */
-        const int role = pos_out == 0 ? 1 : pos_out < 5 ? 2 : pos_out < 9 ? 3 : pos_out == 9 ? 4 : pos_out <= 12 ? 5 : 0;
-        if (role && role != 3) r72_perf_bits(c, t, out, yellow, role);    /* medios: pendiente */
-        return;
-    }
-    p2_ctx_set(c, 0x20, 1);
+    r72_tired_bits(c, t);
+    p2_ctx_set(c, 0x20, winning);
     p2_ctx_set(c, 0x21, !b10);
     p2_ctx_set(c, 0x22, new_out);
     p2_ctx_set(c, 0x40, mem_r8(A_R72_PERIOD) == 1);
@@ -569,6 +575,20 @@ static void r72_player_bits(p2_ctx *c, unsigned f, uint32_t info, int t, int n) 
     p2_ctx_set(c, 0x5B, line == 2);
     p2_ctx_set(c, 0x5C, pos_in == 9);
     p2_ctx_set(c, 0x5E, line == 1);
+    /* Empate y derrota (FUN_00352D20). Banderas del PS2: 1 empate, 2 derrota, 4 lesión, 8 sin goles (FUN_00333E50). */
+    const int draw = g_team_goals(t) == g_team_goals(t ^ 1), losing = g_team_goals(t) < g_team_goals(t ^ 1);
+    const int hurt = ((f >> 4 & 1u) && !(f >> 5 & 1u) && !(f >> 3 & 1u) && !(f >> 9 & 1u)) || (f >> 5 & 1u);
+    p2_ctx_set(c, 0x0A, (draw || losing) && !hurt);
+    p2_ctx_set(c, 0x0B, draw);
+    p2_ctx_set(c, 0x0C, mem_r8(A_R72_DONE + (uint32_t)t) && !mem_r8(A_R72_DONE + (uint32_t)(t ^ 1)) && mem_r8(A_R72_PERIOD) == 1);
+    p2_ctx_set(c, 0x0D, g_team_goals(0) == 0 && g_team_goals(1) == 0);
+    p2_ctx_set(c, 0x0F, line == 2 || line == 3);
+    p2_ctx_set(c, 0x10, losing);
+    p2_ctx_set(c, 0x19, r5_minute() > 0x4F);
+    if (winning) return;                                             /* FUN_003524C0 solo sin ir ganando */
+    const int pos_out = mem_r8(info + 4);                            /* FUN_003534A0: papel según el puesto del que sale */
+    const int role = pos_out == 0 ? 1 : pos_out < 5 ? 2 : pos_out < 9 ? 3 : pos_out == 9 ? 4 : pos_out <= 12 ? 5 : 0;
+    if (role) r72_perf_bits(c, t, out, yellow, role);
 }
 static void root72_tick(const r1_host_t *h) {
     if (g_phase(0) != 4 || g_phase(1) != 12 || mem_r8(A_R72_SUBSTATE) != 15) { S.t72_said = 0; return; }
@@ -597,7 +617,7 @@ static void root72_tick(const r1_host_t *h) {
     p2_ctx_set(&c, 0x9B, now == 2);
     p2_ctx_set(&c, 0x9C, now == 1 && total == 2);
     p2_ctx_set(&c, 0x9D, now == 1 && total == 1);
-    r72_player_bits(&c, f, info, t, total + now);
+    r72_player_bits(&c, f, info, t);
     h->say(72, &c, 6);
 }
 

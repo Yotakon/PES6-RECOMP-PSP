@@ -8,6 +8,7 @@
 #include "../../runtime/common/comm/roots_r2.h"
 #include "game_support.h"
 #include "../../runtime/common/comm/matchlog.h"
+#include "../../runtime/common/comm/roots_r4.h"
 
 #define BALL 0x09110000u
 
@@ -618,22 +619,31 @@ static void test_root72(void) {
     const uint32_t out = A_R72_PLAYERS + 5u * 0x348u;
     poke8(info + 2, 5); poke8(info + 3, 14); poke8(info + 5, 12);   /* entra un delantero */
     poke8(out + R72_P_YELLOW, 1);
+    const uint32_t st = 0x09200100u;
+    poke32(A_TEAM_STATS_PTR, st); poke16(st + 8u, 0); poke16(st + TEAM_STATS_SIZE + 8u, 0); /* el equipo 0 gana 1-0 */
     poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
     CHECK_EQ(bit(last_ctx(), 0x49), 1);
     CHECK_EQ(bit(last_ctx(), 0x4E), 1);
     CHECK_EQ(bit(last_ctx(), 0x4D), 1);
-    CHECK_EQ(bit(last_ctx(), 0x20), 0);               /* 0-0: nada de ventaja ni de puesto */
-    CHECK_EQ(bit(last_ctx(), 0x5A), 0);
+    CHECK_EQ(bit(last_ctx(), 0x20), 0);               /* 0-0: sin ventaja; frases de empate */
+    CHECK_EQ(bit(last_ctx(), 0x5A), 1);
+    CHECK_EQ(bit(last_ctx(), 0x0B), 1);
+    CHECK_EQ(bit(last_ctx(), 0x0D), 1);
+    CHECK_EQ(bit(last_ctx(), 0x10), 0);
+    CHECK_EQ(bit(last_ctx(), 0x0A), 0);               /* la lesión apaga el grupo */
 
-    const uint32_t st = 0x09200100u;                  /* el equipo 0 gana 1-0 */
-    poke32(A_TEAM_STATS_PTR, st); poke16(st + 8u, 1); poke16(st + TEAM_STATS_SIZE + 8u, 0);
+    poke16(st + 8u, 1); poke16(st + TEAM_STATS_SIZE + 8u, 0);
     poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
     CHECK_EQ(bit(last_ctx(), 0x20), 1);
     CHECK_EQ(bit(last_ctx(), 0x5A), 1);
-    poke8(A_R72_RECORDS + 4u, 2);                     /* motivo 2: puede tocar la frase de cansancio, que va antes */
+    CHECK_EQ(bit(last_ctx(), 0x0B), 0);
+    poke8(A_PAD_MODE, 2); poke8(A_R72_RECORDS + 4u, 2);                 /* mandos 2 (lado 1) y motivo 2 del equipo 0, que cambia */
     poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
-    CHECK_EQ(bit(last_ctx(), 0x20), 0);
-    CHECK_EQ(bit(last_ctx(), 0x49), 1);
+    CHECK_EQ(bit(last_ctx(), 0x68), 1);
+    CHECK_EQ(bit(last_ctx(), 0x6A), 1);
+    poke8(A_PAD_MODE, 1);                             /* mandos 1 (lado 0, el mismo que cambia): sin frase */
+    poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x68), 0);
 
     /* perdiendo y sale un defensa (puesto 3): bits de rendimiento; aquí, seis faltas en el hueco 2 */
     poke8(A_R72_RECORDS + 4u, 0); poke16(st + 8u, 0); poke16(st + TEAM_STATS_SIZE + 8u, 1);
@@ -649,10 +659,13 @@ static void test_root72(void) {
     poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
     CHECK_EQ(bit(last_ctx(), 0x70), 0);
     CHECK_EQ(bit(last_ctx(), 0x80), 0);
-    poke8(info + 4, 6); poke16(st + 2u * 0x28u + R72_S_FOULS, 6);   /* un medio: sin portar, sin bits */
+    poke8(info + 4, 6); poke16(st + 2u * 0x28u + R72_S_FOULS, 6);   /* un medio: las faltas no cuentan */
     poke8(A_PHASE + 1, 1); tick(2); poke8(A_PHASE + 1, 12); tick(2);
+    CHECK_EQ(bit(last_ctx(), 0x85), 1);
     CHECK_EQ(bit(last_ctx(), 0x7E), 0);
     CHECK_EQ(bit(last_ctx(), 0x70), 0);
+    CHECK_EQ(bit(last_ctx(), 0x10), 1);               /* 0-1: derrota */
+    CHECK_EQ(bit(last_ctx(), 0x0A), 0);
 }
 
 int main(void) {

@@ -68,6 +68,7 @@ void r1_set_mask(unsigned mask);
 #define R72_S_2C    0x2Cu  /* u16 (PS2 FUN_00C109C0/10B20, PSP FUN_09019038/19178) */
 #define R72_S_32    0x32u  /* u16 (PS2 FUN_00C10730..108E0, PSP FUN_09018DF8..18F80) */
 #define R72_S_FOULS     0x38u         /* u16 faltas cometidas (PS2 FUN_00C106C0, PSP FUN_09018D98) */
+#define A_R72_CHANGE_N  0x090C872Cu   /* u16[2] tandas hechas por equipo (PS2 FUN_00C17D30, 0x00CCAEBC) */
 #define A_R72_PERIOD    0x08A2F5D9u   /* u8 periodo (PS2 0x591DCD) */
 #define R72_P_NATION    0x4Du         /* &7: índice de la tabla PS2 0x3B7208 (bit 0x1E: valor mayor que 2 = 4 a 7) */
 #define R72_P_NEW       0x67u         /* bit 0: fichaje nuevo (FUN_00311C50) */
