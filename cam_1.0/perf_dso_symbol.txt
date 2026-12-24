@@ -1,0 +1,150 @@
+Cmdline: /system/bin/simpleperf record -p 4441 -e cpu-clock -f 1000 --duration 60 -o /data/local/tmp/perf.data
+Arch: x86_64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 60755
+Event count: 60755000000
+
+Overhead  Shared Object                                                                                        Symbol
+49.62%    /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc037cd71]
+7.87%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  vertex_transform
+6.83%     [kernel.kallsyms]                                                                                    internal_get_user_pages_fast
+2.42%     [kernel.kallsyms]                                                                                    finish_task_switch
+2.18%     [kernel.kallsyms]                                                                                    _raw_spin_unlock_irqrestore
+1.85%     [kernel.kallsyms]                                                                                    unpin_user_pages
+1.48%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  run_list
+1.45%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  kits_swap
+1.44%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  gl_draw
+1.29%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       memcpy
+1.23%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  pes6_ge_tex_clut
+1.20%     [kernel.kallsyms]                                                                                    mod_node_page_state
+0.85%     [kernel.kallsyms]                                                                                    clear_page_orig
+0.84%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  draw_prim
+0.70%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       memset_generic
+0.65%     [kernel.kallsyms]                                                                                    exit_to_user_mode_loop
+0.61%     [kernel.kallsyms]                                                                                    preempt_schedule_irq
+0.57%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  draw_setup
+0.56%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  mesh_draw
+0.49%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       memcmp
+0.43%     [kernel.kallsyms]                                                                                    do_user_addr_fault
+0.43%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  tex_hash
+0.39%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_mem_ptr
+0.35%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  vshared_lights
+0.33%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  pvw_matrix
+0.33%     /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc037cecf]
+0.31%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       read
+0.23%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  get_src
+0.23%     [kernel.kallsyms]                                                                                    syscall_enter_from_user_mode
+0.21%     [kernel.kallsyms]                                                                                    unmap_page_range
+0.20%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       syscall
+0.19%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  mix_to_guest
+0.18%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_dispatch_tail
+0.17%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  ge_thread
+0.15%     /vendor/lib64/libOpenglCodecCommon.so                                                                GLClientState::bindTexture(unsigned int, unsigned int, unsigned char*)
+0.15%     [kernel.kallsyms]                                                                                    vfs_read
+0.15%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  ff_atrac3p_decode_channel_unit
+0.15%     [kernel.kallsyms]                                                                                    __do_softirq
+0.14%     [kernel.kallsyms]                                                                                    __seccomp_filter
+0.14%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  put_dst
+0.14%     [kernel.kallsyms]                                                                                    handle_mm_fault
+0.13%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_dispatch
+0.12%     [kernel.kallsyms]                                                                                    selinux_file_permission
+0.12%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_hle_call
+0.11%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_088178F8
+0.11%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_fsqrt
+0.11%     [kernel.kallsyms]                                                                                    charge_memcg
+0.10%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  pes6_audio_pull
+0.10%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08816DC8
+0.10%     [kernel.kallsyms]                                                                                    check_preemption_disabled
+0.09%     /apex/com.android.vndk.v34/lib64/libcutils.so                                                        atrace_get_enabled_tags
+0.09%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  ff_atrac3p_ipqf
+0.09%     [kernel.kallsyms]                                                                                    __fdget_pos
+0.08%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       __errno
+0.08%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  faces_swap
+0.08%     [kernel.kallsyms]                                                                                    do_syscall_64
+0.08%     [kernel.kallsyms]                                                                                    get_page_from_freelist
+0.08%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_vunary
+0.08%     /vendor/lib64/libOpenglSystemCommon.so                                                               IOStream::alloc(unsigned long)
+0.07%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  gl_flush
+0.07%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_0881607C
+0.07%     [kernel.kallsyms]                                                                                    __rcu_read_unlock
+0.07%     [kernel.kallsyms]                                                                                    mas_state_walk
+0.07%     /vendor/lib64/libOpenglCodecCommon.so                                                                ChecksumCalculator::writeChecksum(void*, unsigned long)
+0.07%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08817DD4
+0.07%     [kernel.kallsyms]                                                                                    __fget_files
+0.07%     [kernel.kallsyms]                                                                                    ksys_read
+0.07%     [kernel.kallsyms]                                                                                    mutex_unlock
+0.07%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08816230
+0.07%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08815490
+0.07%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_vfpu_regs
+0.06%     /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc037ceee]
+0.06%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       __tls_get_addr
+0.06%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08815220
+0.06%     [kernel.kallsyms]                                                                                    futex_wake
+0.06%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08817034
+0.06%     /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc037cf05]
+0.06%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       __futex_wait_ex(void volatile*, bool, int, bool, timespec const*)
+0.06%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08810880
+0.06%     [kernel.kallsyms]                                                                                    security_file_permission
+0.05%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       pthread_cond_wait
+0.05%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_0899126C
+0.05%     /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc037cd75]
+0.05%     /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc037cef7]
+0.05%     [kernel.kallsyms]                                                                                    __fsnotify_parent
+0.05%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_0881594C
+0.05%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_088E2A7C
+0.05%     [kernel.kallsyms]                                                                                    preempt_count_add
+0.05%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_threadman_run
+0.05%     [kernel.kallsyms]                                                                                    fsnotify_perm
+0.05%     [kernel.kallsyms]                                                                                    syscall_exit_to_user_mode
+0.05%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       scudo::Allocator<scudo::AndroidConfig, &scudo_malloc_postinit>::allocate(unsigned long, scudo::Chunk::Origin, unsigned long, bool)
+0.05%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08815FBC
+0.05%     /vendor/lib64/libOpenglSystemCommon.so                                                               qemu_pipe_try_again
+0.05%     /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc037cee3]
+0.05%     /vendor/lib64/libOpenglSystemCommon.so                                                               QemuPipeStream::commitBufferAndReadFully(unsigned long, void*, unsigned long)
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08817E34
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08827978
+0.04%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       pthread_mutex_unlock
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08985E7C
+0.04%     [kernel.kallsyms]                                                                                    futex_q_lock
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08818858
+0.04%     /vendor/lib64/libOpenglCodecCommon.so                                                                ProgramData::compileValidationInfo(bool*) const
+0.04%     /vendor/lib64/libOpenglSystemCommon.so                                                               getEGLThreadInfo()
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  faces_mesh
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_089850E0
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_func_088EF260
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  output
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08816F48
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08817BB0
+0.04%     [kernel.kallsyms]                                                                                    ___slab_alloc
+0.04%     [kernel.kallsyms]                                                                                    preempt_count_sub
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_088130DC
+0.04%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_mtv
+0.04%     [kernel.kallsyms]                                                                                    do_futex
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08812384
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08816FC4
+0.03%     [kernel.kallsyms]                                                                                    __se_sys_futex
+0.03%     [kernel.kallsyms]                                                                                    fput
+0.03%     [kernel.kallsyms]                                                                                    futex_wait
+0.03%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       pthread_mutex_lock
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  kit_of
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  ovl_11_body_08D925C4
+0.03%     /vendor/lib/modules/goldfish_pipe.ko                                                                 [kernel.kallsyms][+ffffffffc037ceea]
+0.03%     [kernel.kallsyms]                                                                                    __secure_computing
+0.03%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       __set_errno_internal
+0.03%     /apex/com.android.runtime/lib64/bionic/libc.so                                                       __system_property_serial
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08827364
+0.03%     [kernel.kallsyms]                                                                                    __rcu_read_lock
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_vqmul
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  stadiums_swap
+0.03%     /vendor/lib64/libOpenglCodecCommon.so                                                                ChecksumCalculator::checksumByteSize() const
+0.03%     [kernel.kallsyms]                                                                                    __mod_lruvec_page_state
+0.03%     [kernel.kallsyms]                                                                                    __mod_memcg_lruvec_state
+0.03%     [kernel.kallsyms]                                                                                    folio_add_lru
+0.03%     [kernel.kallsyms]                                                                                    smp_call_function_many_cond
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08986698
+0.03%     /vendor/lib64/libOpenglSystemCommon.so                                                               HostConnection::gl2Encoder()
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08816820
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  psp_body_08984BB4
+0.03%     /data/app/~~0CKU8rU7U2VpBB5zS74qcw==/com.pes6port-_eXyRQHmHFL4sAOrMdSLNg==/lib/x86_64/libpes6_gl.so  scene_cb
+0.03%     /system/lib64/libutils.so                                                                            android::Looper::getForThread()
+0.03%     [kernel.kallsyms]                                                                                    __sched_text_start
