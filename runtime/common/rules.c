@@ -1394,7 +1394,16 @@ static float flick_send(uint32_t ball, float tx, float tz, float theta, int fram
         got = sqrtf(px * px + pz * pz);
         if (got < range) lo = speed; else hi = speed;
     }
-    psp_write8(ball + 0x67u, (uint8_t)(steps > 255 ? 255 : steps));    /* nothing of his touches it before it is there */
+    psp_cpu.r[4] = 224;                                      /* the whole flight: the usual prediction is shorter */
+    psp_dispatch(0x088EEF54u);
+    /* Nothing of his touches it before it comes down: up to the first step of the game's own prediction with the ball
+     * back on the grass (y -28), or N if that is later. Protected only for N it still was high up, and his running
+     * body caught it on the way down and knocked it away faster than it came. */
+    int down = 2;
+    while (down < 224 && psp_read_f32(ball + 0x7FCu + 4u * (uint32_t)down) < -30.0f) down++;
+    if (down < steps) down = steps;
+    psp_write8(ball + 0x67u, (uint8_t)(down > 255 ? 255 : down));
+    fprintf(stderr, "[flick] protect %d steps (N %d)\n", down, steps);
     flick_predict();
     fprintf(stderr, "[flick] sent: range %.2f m steps %d speed %.0f vy %.0f predicted %.2f m\n",
             range / unit, steps, speed, vy, got / unit);
