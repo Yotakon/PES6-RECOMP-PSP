@@ -1714,6 +1714,21 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   en modo carpeta padre con `1044/` genera `1044.p6m` PASS. `morph_tabla_c.py --check`
   al dia. Sin probar aun en APK/telefono.
 
+### Cierre de la app al convertir sin dt00 (25/12/2026)
+
+- **Sintoma:** en el telefono se cerraba la app entera al convertir Caras PES 19/20/21
+  (p. ej. `Ronaldinho_Barcelona_134845_PES2021_DP2` en Descargas).
+- **Causa:** en `pes6_pes2021face_convert_mod` (`runtime/common/pes2021face.c`), `m_skin`
+  y `m_lash` se declaraban e inicializaban despues de las primeras salidas `goto done`
+  (carga de dt00/FMDL/FTEX); al fallar la carga, el cleanup hacia `free()` de punteros
+  indeterminados y abortaba el proceso nativo. En el telefono no habia `dt00_x64.cpk` en
+  las rutas buscadas, asi que cualquier conversion caia en ese camino.
+- **Arreglo:** declarar `m_skin` y `m_lash` a NULL antes del primer `goto`.
+- **Prueba:** con ASAN y el mod real 134845 (PES 2021 DP2) sin dt00 -> error
+  `falta dt00_x64.cpk...` y salida 1 sin crash; inyectando los datos comunes de PES 2021
+  de la cache al harness -> 4969 v / 7769 tri / 6 piezas / 6 mat / 6 tex / 15 morphs,
+  `p6m validate --profile full` PASS. Falta APK nueva para el telefono.
+
 
 ## Sin solapa interna y normales corregidas (21/12/2026)
 

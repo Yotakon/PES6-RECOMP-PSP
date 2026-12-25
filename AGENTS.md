@@ -2088,3 +2088,12 @@ Aprendido (22/12):
   por colores de equipo, ganchos nuevos, orden de dibujo y pendientes.
 - Probado solo en el port de escritorio (Nou Camp). El conversor de PC sigue fuera del repo.
 - `0x2774..0x2778` ignoran a propósito la ocultación por subnodo (pedido del usuario).
+
+## Conversor nativo de caras PES 2019/2020/2021: cierre sin dt00 (25/12/2026)
+
+- Causa: `m_skin`/`m_lash` se inicializaban despues de los primeros `goto done` de
+  `pes6_pes2021face_convert_mod` (`runtime/common/pes2021face.c`); si fallaba la carga
+  (p. ej. falta `dt00_x64.cpk`), el cleanup liberaba punteros indeterminados y cerraba la app.
+- Arreglo: declararlos a NULL antes del primer `goto`. Ahora devuelve error y la app sigue.
+- Prueba ASAN con Ronaldinho 134845 DP2 de Descargas: sin dt00 error limpio; con los datos
+  comunes de PES 2021 inyectados -> 4969 v/7769 tri/6 mat/15 morphs, `p6m validate --profile full` PASS. Falta APK.

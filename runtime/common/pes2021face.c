@@ -1613,6 +1613,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
     int have_oral = 0, have_eyes = 0, have_hair_tex = 0;
     int bajar_sup = 0, bajar_inf = 0;
     int *dientes_sup = NULL, *dientes_inf = NULL;
+    int *m_skin = NULL, *m_lash = NULL;
     int oral_piece_idx = -1;
     p6m_model M; p6m_model_init(&M);
     int M_ready = 0;
@@ -1660,7 +1661,7 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
         have_hair_tex = 1;
 
     /* --- clasificar mallas de face_high por nombre de material --- */
-    int *m_skin = NULL, n_skin = 0, *m_lash = NULL, n_lash = 0;
+    int n_skin = 0, n_lash = 0;
     int m_eyeline_idx[16], n_eyeline = 0;
     char nmbuf[64];
     for (int k = 0; k < face_fm.nmesh; k++) {
