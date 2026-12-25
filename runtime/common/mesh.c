@@ -130,6 +130,11 @@ static void carga_textura_p6m(const p6m_model *pm, int ti, pes6_mesh *m) {
     }
 }
 
+static uint64_t morph_uid_nuevo(void) {          /* pes6_mesh.morph_uid */
+    static uint64_t cargas;
+    return __atomic_add_fetch(&cargas, 1, __ATOMIC_RELAXED);
+}
+
 /* P6M nativo: GEOM -> v[8] (x,y,z,u,v,nx,ny,nz), TEX del material -> tex_px, MORPH -> 15 gestos. */
 static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
     if (!pm->nv || !pm->nt || !pm->idx || !pm->pos || !pm->nrm || !pm->uv) return -1;
@@ -160,8 +165,7 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
     if (pm->nmorph && pm->morph) {
         m->morph = calloc((size_t)PES6_MORPHS * m->nv * 3, sizeof(float));
         if (m->morph) {
-            static uint64_t cargas;
-            m->morph_uid = __atomic_add_fetch(&cargas, 1, __ATOMIC_RELAXED);
+            m->morph_uid = morph_uid_nuevo();
             for (uint32_t i = 0; i < pm->nmorph && i < 64; i++) {
                 const p6m_morph_chan *c = &pm->morph[i];
                 int g = (int)i;
@@ -359,6 +363,7 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
     if (pm->nmorph && pm->morph) {
         m->morph = calloc((size_t)PES6_MORPHS * nv * 3, sizeof(float));
         if (m->morph) {
+            m->morph_uid = morph_uid_nuevo();
             for (uint32_t i = 0; i < pm->nmorph && i < 64; i++) {
                 const p6m_morph_chan *c = &pm->morph[i];
                 int g = (int)i;
