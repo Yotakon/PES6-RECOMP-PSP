@@ -468,7 +468,9 @@ static void ensure_ficha_pushed(uint32_t root) {
 
 /* PS2 B68940 injury pass over the training object's players (same order as the lineup
  * slots): existing records without a countdown are freed; players with no condition record,
- * fatigue >= 61, condition class 0 and a non-rest category roll for an injury. */
+ * fatigue >= 61, condition class 0 and a non-rest category roll for an injury. The PSP
+ * itself counts the record +8/+9 counters down to 0 (0x08D67428 from 0x08D672F0/0x08D673E0
+ * on match results and calendar advances), so the port does not decay them again. */
 struct train_slot { uint32_t entry, id; pes6_db_player *p; };
 
 static void injury_pass(uint32_t root, unsigned user, const struct train_slot *list, int n,

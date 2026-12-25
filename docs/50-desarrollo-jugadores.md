@@ -936,7 +936,23 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
     si procede, crea el registro de lesión con id/equipo, `+4..+6 = 0x18/4/3`, `+8 = +9 =`
     días, índice en `entry+6` y ranuras reiniciadas. El registro y las ranuras se
     leen/escriben en `root+0x49CA4+0x25298` (`0x1A` B) y la ficha en la entrada de plantilla.
-  - **Sincronización con el juego:** al cargar una partida con footer (`psp_savedata_notify`
+  - **Decadencia y recuperación nativas de la PSP (investigado 25/12/2026):** el juego ya
+  ejecuta los contadores de condición escritos por el port, por lo que no se duplican en
+  `apply_week`:
+  - Resultado de partido `0x08D71838` (llamado desde `0x08D59B90`, `0x08D716D8` y
+    `leaguecup` `0x08E9B970`): `0x08D672F0(equipo)` recorre los 32 jugadores y llama a
+    `0x08D67428`, que resta 5 a `record+8`, recalcula `record+6` con `0x088E10D4`, al llegar
+    a 0 limpia el bit 4 de `card[3]`/`0x08D8AED8`, y si `+8 == 0` y `+9 != 0` también resta 5
+    a `+9` (clase 0 cuando `+6 == 2`); además `0x08D69750(equipo)` → `0x08D695B0` actualiza la
+    etapa de reposo (`card[3]` bits 5–7: 1/2/3 según jugó) y en modos 1/2 `0x08D69368` limpia
+    la etapa y descansa.
+  - Avance de calendario `0x08D97BF8` (llamado desde `0x08D97C98`, `0x08D98548`,
+    `0x08D98F18`), `0x08DB52D8` (`0x08D85B60`, `0x08D98B48`) y `0x08DB0318` llaman a
+    `0x08D673E0`, que recorre los 1024 registros con `0x08D67428`; `0x08D97BF8` además llama
+    a `0x08D69418` (reinicio de `card[2]`/`card[1]` o descanso de toda la liga).
+  - Consecuencia: una lesión escrita por el port (`+4..+6 = 0x18/4/3`, `+8 = +9 =` 10 o 15)
+    se cuenta hacia atrás y vuelve a clase 0 sola; el port no debe restar días otra vez.
+- **Sincronización con el juego:** al cargar una partida con footer (`psp_savedata_notify`
     kind 0) se marca `g_ficha_push` y la entrada en la Liga Master vuelca los registros del
     footer en las fichas PSP (`ficha_push_all`) una sola vez, migrando también los `MLP1`–3.
     Al guardar el juego (kind 1) se leen las fichas vivas hacia los registros antes de
