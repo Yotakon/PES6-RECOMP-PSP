@@ -981,8 +981,8 @@ static r4_host_t r4_host(void) {
 
 /* El PS2 no comenta el saque de banda, el de puerta ni el córner al silbato sino cuando la escena del saque está montada: el emisor
  * (FUN_003204B0, FUN_00320030, FUN_0031FC30) lo lanza el vigilante de FUN_00320B60 / FUN_003208E0 en cuanto FUN_00BD9D90, 00BD9E70 o 00BDA430 dan cierto,
- * es decir, fase 4, el byte 0x5926FD (PSP 0x08A2FEFD) a 1 y el tipo de saque 1, 2 o 3. En un partido eso pasa unos 2 s después del silbato (al
- * entrar la fase 14). Comentarlo al silbato lo adelantaba (queja del usuario). Sin la escena montada no se comenta. */
+ * es decir, fase 4, el byte 0x5926FD (PSP 0x08A2FEFD) a 1 y el tipo de saque 1, 2 o 3. Medido en escritorio (2026-12-23): en el saque de puerta ya se cumple en el fotograma del
+ * silbato, así que la frase suena con el silbato, antes de la escena del saque. Pendiente (ver ESTADO.md). */
 static void defer_restart(int ev, int type, int miss_ev) {
     W.restart_pending = 1; W.restart_ev = ev; W.restart_type = type; W.restart_miss_ev = miss_ev; W.restart_at = g_vblank;
 }

@@ -180,3 +180,27 @@ fotograma (el PS2, cada 2 a 5). Solo probada en escritorio.
 - Bit 15 de la raíz 35: sigue apagado (`FUN_003336F0`).
 - Raíz 72, bit 0x77 (toques < `DAT_00591BD0`): sigue apagado. El ejecutable y los overlays solo leen ese byte a través de direcciones directas; no se encontró quién lo escribe.
 
+
+## Estado al 2026-12-25 y pendiente
+
+Hecho y en `main`: saludo de la entrada (raíz 2) y frase genérica de la raíz 35 (bit 168); CI de ambos en verde. Sin beta.
+
+### Abierto: «saque de puerta» suena antes que en PS2 (reporte del usuario)
+
+- Reproducido en escritorio llevando el balón tras la línea de fondo: `A_RESTART_READY` (PSP `0x08A2FEFD`) ya vale 1 en el
+  fotograma del silbato; el clip 5023 (raíz 52) suena ahí y la escena del saque (fases 12, 13, 14) llega 129-136 vblanks
+  (~2,3 s) después.
+- PS2 (estático): `FUN_009B1DC0` toca el sonido 0x37 y llama a `FUN_00C00440(2, …)`, que pone `0x5926FD = 1`, en la misma
+  rutina; la vigilancia `FUN_003208E0` crea la frase sin espera; la raíz 52 y la cola de voz no añaden retardo. El código
+  no explica el retraso que el usuario oye en PS2.
+- Falta: un video con audio de un saque de puerta en PS2 (desde antes de que salga el balón hasta que se saca) para medir
+  silbato -> frase, o que el usuario diga en qué momento la oye. No se cambia el tiempo sin esa medida.
+- Córner y banda usan la misma condición (`restart_tick`).
+
+### Otros pendientes
+
+- Raíz 3 (frase del partido): falta comprobar el modo de un amistoso (bit 0x51).
+- Raíz 35, bit 15 (`FUN_003336F0`) y raíz 72, bit 0x77 (`DAT_00591BD0`, sin escritor localizado): apagados.
+- Raíces parciales restantes (ver arriba).
+- Sin probar en partido: raíces 71 y 43, bit 168, saludo de noche; nada de esta tanda probado en el teléfono.
+- Tanda de penaltis: después del partido regular.
