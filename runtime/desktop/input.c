@@ -235,7 +235,7 @@ static void hle_CtrlRead(void) {
         pes6_ps2pad_on = g_ps2pad_env == 0 ? 0 : (g_ps2pad_env > 0 || g_analog_r_n > 0 || right != PES6_NO_RIGHT_STICK);
         pes6_ps2pad_right = right == PES6_NO_RIGHT_STICK ? 0x8080u : right;
         pes6_ps2pad_left = analog & 0xFFFFu;
-        pes6_ps2pad_buttons = buttons & (PES6_PAD_L2 | PES6_PAD_R2 | PES6_PAD_L3 | PES6_PAD_R3);
+        pes6_ps2pad_buttons = buttons & (PES6_PAD_L1 | PES6_PAD_L2 | PES6_PAD_R2 | PES6_PAD_L3 | PES6_PAD_R3);
         if (pes6_ps2pad_on) analog = stick_hold8(analog);   /* the gestures above read the stick as it is */
         if (!pes6_ps2pad_on && (buttons & (PES6_PAD_L2 | PES6_PAD_R2))) {
             psp_write32(PES6_PAD_TRIGGERS, 1);

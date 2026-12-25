@@ -465,8 +465,12 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 ### Excepciones pedidas por el usuario (2026-12-24)
 
 - Sombrero hacia atrás: del primer al segundo toque el balón va sobre el pie que lo levanta (`arcoiris_atras.mot.ball` con claves intermedias, en el hueso del pie); PES 2021 lo deja volar entre los dos. Con un archivo de solo dos claves se mantiene el vuelo.
-- Croqueta: las claves de `doble_toque*.mot.ball` llevan el balón pegado al pie que lo empuja y luego al otro, y el balón rueda (`+0x74`, eje por `+0x58`) en la dirección en que va.
 - Croqueta con salto: se pide con **L2** + stick derecho en diagonal (antes R2).
+- **Regla (decisión del usuario, 2026-12-25):** la croqueta (normal, inversa, diagonal y con salto) no admite carrera con **R1**; sin R1 (trote) o parado sí se hace. Se mira el bit de carrera del propio jugador (`+0xB0 & 0x800`) al pedirla.
+- **Excepción a PES 2021 (decisión del usuario, 2026-12-25):** el arcoíris en carrera con **R1** cae **2 m más lejos** que la orden de PES 2021 (mismo ángulo, más velocidad; `ARCOIRIS_DASH_MORE`). Sin R1 no cambia.
+- Todas las fintas salen del **stick derecho**, solo o con un botón. Los arcoíris exigen el balón a ≤ 0,4 m del jugador (radio de toque de PES 2021): el balón nunca se trae.
+- Croqueta diagonal: se pide con **L1** + stick derecho en diagonal (antes con el stick izquierdo en la misma diagonal).
+- Croqueta: el balón ya no sigue las claves de `.ball`. Queda suelto hasta el primer golpe (el jugador ajusta su paso para que la bota caiga donde estará el balón), cada golpe lo manda rodando con la física del juego (`flick_roll`) y solo la suela de la de salto lo lleva hasta el cuadro 32.
 
 
 ### Entrada brusca de las fintas (2026-12-24)

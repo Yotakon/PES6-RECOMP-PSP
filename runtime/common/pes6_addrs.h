@@ -115,6 +115,7 @@ enum {
 
 /* ---- the pad ------------------------------------------------------------------- */
 #define PES6_PAD_TRIGGERS      0x08AA59D8u   /* u32: ctrl_read turns the stick at full left / right into L2 / R2; +4 its hysteresis */
+#define PES6_PAD_L1            0x00000100u   /* the PSP's own L */
 #define PES6_PAD_L2            0x40000000u   /* host-side buttons, never given to the game as such (input.c) */
 #define PES6_PAD_R2            0x80000000u
 #define PES6_PAD_L3            0x20000000u   /* host-side too: the PS2 pad's stick clicks (docs/54) */

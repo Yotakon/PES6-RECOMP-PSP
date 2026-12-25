@@ -956,6 +956,8 @@ static struct {
     float ritmo;                       /* PES 2021's playback rhythm of this move */
     float bsx, bsz;                    /* the ball where the last touch sends it from */
     int sprint, n1;                    /* the regate the last touch counted on: which one and the steps to its hit */
+    float wx, wz;                      /* croqueta: how far he steps off the clip's way to meet the ball */
+    int dash;                          /* R1 was held when the move was asked */
 } g_flick;
 /* Each move's tables beside its .mot: ".root" the clip's root on the pitch (motion frame, forward, side, model units);
  * ".ball" the clip's ball on the contact keys (frame side up forward, up negative), in the motion's model space or, for the
@@ -1224,6 +1226,7 @@ static void flick_start(int who, int mirror, int move) {
     g_flick.ritmo = flick_ritmo(pes6_chara_sheet(pes6_chara_at(who)));
     fprintf(stderr, "[flick] rhythm %.3f\n", g_flick.ritmo);
     g_flick.hopped = 0;
+    g_flick.dash = (psp_read32(ch + 0xB0u) & 0x800u) != 0;
     g_flick.rf = -1.0f;
     {
         const uint32_t ball = psp_read32(PES6_BALL_PTR);
@@ -1239,6 +1242,17 @@ static void flick_start(int who, int mirror, int move) {
         g_flick.bx0 = psp_read_f32(ball + 0x10u);
         g_flick.by0 = psp_read_f32(ball + 0x14u);
         g_flick.bz0 = psp_read_f32(ball + 0x18u);
+        /* The croqueta does not take the ball to the boot: he steps so that the clip's first hit falls where the ball
+         * will be at that frame (the game's own prediction). */
+        g_flick.wx = g_flick.wz = 0.0f;
+        if (g_move->pitch && g_move->keys > 1) {
+            int n = (int)lroundf(g_move->ball[0].t / flick_rate());
+            n = n < 1 ? 1 : n > 224 ? 224 : n;
+            const float kx = g_move->ball[0].x * g_move->unit, kz = g_move->ball[0].z * g_move->unit;
+            g_flick.wx = psp_read_f32(ball + 0x47Cu + 4u * (uint32_t)(n - 1)) - (x + kx * g_flick.sx + kz * g_flick.fx);
+            g_flick.wz = psp_read_f32(ball + 0xB7Cu + 4u * (uint32_t)(n - 1)) - (z + kx * g_flick.sz + kz * g_flick.fz);
+            fprintf(stderr, "[flick] steps to the ball %.2f m\n", hypotf(g_flick.wx, g_flick.wz) / (13465.0f / 52.5f));
+        }
     }
     g_flick.on = 1;
 }
@@ -1326,6 +1340,39 @@ static void flick_hop(float frame) {
     fprintf(stderr, "[flick] hop frame %.0f steps %d speed %.0f vy %.0f\n", frame, steps, speed, vy);
 }
 
+/* A touch of the croqueta: the boot sends the ball along the grass to (tx, tz), to be there `steps` steps on, and from
+ * then it is the game's ball (PES 2021 orders each touch as destination and time, 0x1407df840): the speed found on the
+ * port's own ball prediction, rolling without slipping. */
+static void flick_roll(uint32_t ball, float tx, float tz, int steps) {
+    const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
+    const float x = psp_read_f32(ball + 0x10u), z = psp_read_f32(ball + 0x18u);
+    const float dx = tx - x, dz = tz - z, dist = sqrtf(dx * dx + dz * dz);
+    if (!(dt > 0.0f)) return;
+    if (steps < 2) steps = 2;
+    if (steps > 224) steps = 224;
+    float lo = 0.0f, hi = 4.0f * dist / (float)steps * 256.0f / dt;
+    psp_write8(ball + 0x62u, 2);
+    psp_write_f32(ball + 0x14u, -28.0f);
+    psp_write_f32(ball + 0x30u, 0.0f);
+    psp_write16(ball + 0x58u, (uint16_t)(int)lroundf(atan2f(-dz, dx) * (65536.0f / 6.2831853f)));
+    for (int it = 0; it < 14; it++) {
+        const float speed = 0.5f * (lo + hi);
+        psp_write32(ball + 0x50u, (uint32_t)speed);
+        psp_write32(ball + 0x74u, (uint32_t)speed);
+        psp_cpu.r[4] = (uint32_t)steps;
+        psp_dispatch(0x088EEF54u);
+        const float px = psp_read_f32(ball + 0x47Cu + 4u * (uint32_t)(steps - 1)) - x;
+        const float pz = psp_read_f32(ball + 0xB7Cu + 4u * (uint32_t)(steps - 1)) - z;
+        if (sqrtf(px * px + pz * pz) < dist) lo = speed; else hi = speed;
+    }
+    psp_write8(ball + 0x67u, (uint8_t)(steps > 255 ? 255 : steps));
+    flick_predict();
+    fprintf(stderr, "[flick] touch roll %.2f m in %d steps speed %.0f\n", dist / (13465.0f / 52.5f), steps, hi);
+}
+
+/* The sole's roll ends here (its last traced key before the other foot's). */
+#define FLICK_SOLE_OFF 32.0f
+
 /* Up to the first key the ball rolls on the grass from where it was to the place where he grips it (the clip gives no
  * ball before that frame); then it follows the clip's keys, on his feet, until the contact frame. */
 static void flick_hold(float frame) {
@@ -1334,6 +1381,24 @@ static void flick_hold(float frame) {
     /* The backward sombrero: its ".ball" from the first hit to the second rides on the lifting foot (the user's
      * exception; PES 2021 flies it between the two). A file with only the two hits keeps the flight. */
     if (g_move == &g_moves[FLICK_ARCOIRIS_BACK] && (frame < g_move->ball[0].t || g_move->keys == 2)) { flick_hop(frame); return; }
+    /* The croqueta's ball is a thing his boots hit, never part of the clip: it goes its own way until the first boot
+     * reaches it, that touch rolls it to the other one, and the contact frame's is the game's. Only the sole's roll
+     * carries it, while the boot is on top of it. */
+    if (g_move->pitch) {
+        const float first = g_move->ball[0].t, off = g_move == &g_moves[FLICK_DOUBLETOUCH_STEP] ? FLICK_SOLE_OFF : first;
+        if (frame < first) return;
+        if (frame >= off) {
+            const int last = g_move->keys - 1;
+            if (!g_flick.hopped) {
+                const float x = g_move->ball[last].x * g_move->unit, z = g_move->ball[last].z * g_move->unit;
+                flick_roll(ball, g_flick.x0 + g_flick.wx + x * g_flick.sx + z * g_flick.fx,
+                           g_flick.z0 + g_flick.wz + x * g_flick.sz + z * g_flick.fz,
+                           (int)lroundf((g_move->touch - frame) / flick_rate()));
+                g_flick.hopped = 1;
+            }
+            return;
+        }
+    }
     float x = g_move->ball[0].x, y = g_move->ball[0].y, z = g_move->ball[0].z;
     for (int i = 1; i < g_move->keys; i++) {
         if (frame <= g_move->ball[i - 1].t) break;
@@ -1345,7 +1410,7 @@ static void flick_hold(float frame) {
     const float unit = g_move->pitch ? g_move->unit : FLICK_MODEL_SCALE;
     x *= unit; z *= unit;
     y = g_move->pitch ? -28.0f : y * FLICK_MODEL_SCALE;      /* the double touch's keys are all on the grass */
-    const float ox = g_move->pitch ? g_flick.x0 : g_flick.tx, oz = g_move->pitch ? g_flick.z0 : g_flick.tz;
+    const float ox = g_move->pitch ? g_flick.x0 + g_flick.wx : g_flick.tx, oz = g_move->pitch ? g_flick.z0 + g_flick.wz : g_flick.tz;
     float wx = ox + x * g_flick.sx + z * g_flick.fx;
     float wz = oz + x * g_flick.sz + z * g_flick.fz;
     if (frame < g_move->ball[0].t) {
@@ -1426,6 +1491,7 @@ static float flick_range(float vy, float speed, float up, float dt, float drag, 
  * PES 6 Technique. The port does not draw the outcome (user's decision): under 75 in Technique or in Dribble accuracy the move is not there, 75..79 always
  * fails, 80..89 always comes off as PES 2021's normal type, from 90 as its special one. The angle and strength noise stay
  * PES 2021's, by the same Technique. The flight is the port's ball physics. */
+#define ARCOIRIS_DASH_MORE 2.0f    /* m; the user's rule (docs/87), not PES 2021 */
 #define SOMBRERO_MIN      75
 #define SOMBRERO_COMES_OFF 80
 #define SOMBRERO_SPECIAL  90
@@ -1444,7 +1510,18 @@ static float flick_sign(float v) { return flick_rand(100) < 50 ? v : -v; }
 /* Sends the ball PES 2021's way (0x1407bd430 -> 0x140868500): after `frames` (1/60 s) it is to have covered the
  * ground up to (tx, tz), going up tan(theta) * along; the speed by 10 halvings between D/N and 3 D/N, each flown by
  * the port's own ball prediction. Returns the distance the last one covers. */
-static float flick_send(uint32_t ball, float tx, float tz, float theta, int frames) {
+/* Where the game's prediction has the ball back on the grass: how far from (x0, z0), and the step. */
+static float flick_landing(uint32_t ball, float x0, float z0, int *step) {
+    psp_cpu.r[4] = 224;
+    psp_dispatch(0x088EEF54u);
+    int down = 2;
+    while (down < 224 && psp_read_f32(ball + 0x7FCu + 4u * (uint32_t)down) < -30.0f) down++;
+    *step = down;
+    const uint32_t at = 4u * (uint32_t)(down < 224 ? down : 223);
+    return hypotf(psp_read_f32(ball + 0x47Cu + at) - x0, psp_read_f32(ball + 0xB7Cu + at) - z0);
+}
+
+static float flick_send(uint32_t ball, float tx, float tz, float theta, int frames, float more) {
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE)), unit = 13465.0f / 52.5f;
     const float dx = tx - psp_read_f32(ball + 0x10u), dz = tz - psp_read_f32(ball + 0x18u);
     const float range = sqrtf(dx * dx + dz * dz), up = fmaxf(0.0f, -28.0f - psp_read_f32(ball + 0x14u));
@@ -1470,13 +1547,23 @@ static float flick_send(uint32_t ball, float tx, float tz, float theta, int fram
         got = sqrtf(px * px + pz * pz);
         if (got < range) lo = speed; else hi = speed;
     }
-    psp_cpu.r[4] = 224;                                      /* the whole flight: the usual prediction is shorter */
-    psp_dispatch(0x088EEF54u);
+    int down;                                                /* the whole flight: the usual prediction is shorter */
+    const float landed = flick_landing(ball, x0, z0, &down);
+    if (more > 0.0f) {          /* the user's exception: it comes down `more` metres further, same angle */
+        float a = speed, b = 2.0f * speed;
+        for (int it = 0; it < 12; it++) {
+            speed = 0.5f * (a + b);
+            vy = -speed * tn;
+            psp_write_f32(ball + 0x30u, vy);
+            psp_write32(ball + 0x50u, (uint32_t)speed);
+            psp_write32(ball + 0x74u, flick_spin());
+            if (flick_landing(ball, x0, z0, &down) < landed + more * unit) a = speed; else b = speed;
+        }
+    }
+    fprintf(stderr, "[flick] lands %.2f m (PES order %.2f m)\n", flick_landing(ball, x0, z0, &down) / unit, landed / unit);
     /* Nothing of his touches it before it comes down: up to the first step of the game's own prediction with the ball
      * back on the grass (y -28), or N if that is later. Protected only for N it still was high up, and his running
      * body caught it on the way down and knocked it away faster than it came. */
-    int down = 2;
-    while (down < 224 && psp_read_f32(ball + 0x7FCu + 4u * (uint32_t)down) < -30.0f) down++;
     if (down < steps) down = steps;
     psp_write8(ball + 0x67u, (uint8_t)(down > 255 ? 255 : down));
     fprintf(stderr, "[flick] protect %d steps (N %d)\n", down, steps);
@@ -1547,7 +1634,8 @@ static void flick_last_touch(void) {
     const int n1 = flick_regate_frames(sheet, sprint);
     g_flick.sprint = sprint; g_flick.n1 = n1;
     const int frames = n1 + (int)((g_move->blend - g_move->touch) / g_flick.ritmo + 0.5f);
-    const float got = flick_send(ball, tx, tz, theta, frames);
+    const float got = flick_send(ball, tx, tz, theta, frames,
+                                 g_move == &g_moves[FLICK_ARCOIRIS] && g_flick.dash ? ARCOIRIS_DASH_MORE : 0.0f);
     const float range = sqrtf((tx - g_flick.bsx) * (tx - g_flick.bsx) + (tz - g_flick.bsz) * (tz - g_flick.bsz));
     fprintf(stderr, "[flick] last touch cm %d special %d tec %d comes off %d turn %.0f factor %.3f angle %.1f range %.2f m frames %d (%d) predicted %.2f m\n",
             cm, special, tec, comes_off, turn, factor, theta, range / unit, frames, n1, got / unit);
@@ -1581,7 +1669,7 @@ static void flick_dt_touch(uint32_t ch) {
     const int frames = n1 + (int)((g_move->blend - g_move->touch) / g_flick.ritmo + 0.5f);
     fprintf(stderr, "[flick] croqueta cm %d tec %d sprint %d factor %.3f angle %.1f frames %d (%d)\n",
             cm, tec, sprint, factor, theta, frames, n1);
-    flick_send(ball, tx, tz, theta, frames);
+    flick_send(ball, tx, tz, theta, frames, 0.0f);
 }
 
 static int flick_owns(uint32_t ch) {
@@ -1630,6 +1718,10 @@ static void feint_state_hook(void) {
         if (frame > 2.0f) { g_flick.gx = x_in - g_flick.px; g_flick.gz = z_in - g_flick.pz; }
         g_flick.tx = g_flick.x0 + g_flick.fx * adv + g_flick.sx * lat;
         g_flick.tz = g_flick.z0 + g_flick.fz * adv + g_flick.sz * lat;
+        if (g_move->pitch && g_move->keys > 1) {             /* the step to the ball, eased in up to the first hit */
+            const float u = fminf(1.0f, fmaxf(0.0f, frame / g_move->ball[0].t)), k = u * u * (3.0f - 2.0f * u);
+            g_flick.tx += g_flick.wx * k; g_flick.tz += g_flick.wz * k;
+        }
         g_flick.px = g_flick.tx - g_flick.gx; g_flick.pz = g_flick.tz - g_flick.gz;
         psp_write_f32(ch + 0xE0u, g_flick.px);
         psp_write_f32(ch + 0xE8u, g_flick.pz);
@@ -1701,11 +1793,9 @@ static int doubletouch_flick(int *mirror, int *move, uint16_t *run) {
         const int fire = phase == 2 && (uint32_t)steps <= flick_steps(DT_FLICK_STEPS);
         phase = 1;
         if (fire) {
-            int lean;            /* the left stick on the same diagonal: he takes it that way, not straight on */
-            const int diagonal = stick_vector(pes6_ps2pad_left, &lean, facing) >= STICK_OUT && forward_diagonal(lean) &&
-                                 (lean > 0) == side && flick_motion_load(&g_moves[FLICK_DOUBLETOUCH_45]);
             *mirror = side;
             const int step = (pes6_ps2pad_buttons & PES6_PAD_L2) && flick_motion_load(&g_moves[FLICK_DOUBLETOUCH_STEP]);
+            const int diagonal = (pes6_ps2pad_buttons & PES6_PAD_L1) && flick_motion_load(&g_moves[FLICK_DOUBLETOUCH_45]);
             *move = step ? FLICK_DOUBLETOUCH_STEP : diagonal ? FLICK_DOUBLETOUCH_45 : FLICK_DOUBLETOUCH;
             *run = facing;
         }
@@ -1754,7 +1844,7 @@ static void rainbow_step(void) {
     static uint32_t first_press[8];
     static uint8_t ask[8], move[8], wanted_side[8];
     static float prev_x[PES6_CHARAS], prev_z[PES6_CHARAS];     /* each player a step ago: his speed */
-    static uint8_t want_dir[8];
+    static uint8_t want_dir[8], waited[8];
     static uint16_t first_facing[8];    /* him at the first R3: the stick is read against it */
     static uint16_t run_facing;          /* pad 0: the way he ran when the double touch was asked */
     static uint32_t clock;
@@ -1792,7 +1882,7 @@ static void rainbow_step(void) {
         /* PES 2021 takes the order on the frame it is given, no touch waited for (0x1407dd700, 0x1407ddd10): the man
          * free to act and the ball, as predicted 20 frames of 1/60 s on (+1), within 4 m of him. The clip then
          * brings the ball from where it is to its contact (flick_hold). */
-        if (!ask[pad]) continue;
+        if (!ask[pad]) { waited[pad] = 0; continue; }
         ask[pad] = 0;
         const int owner = psp_read8(PES6_LAST_TOUCH), holder = psp_read8(PES6_BALL_OWNER);
         const uint32_t ball = psp_read32(PES6_BALL_PTR);
@@ -1805,6 +1895,18 @@ static void rainbow_step(void) {
         const float dx = psp_read_f32(ball + 0x47Cu + 4u * n) - psp_read_f32(ch + 0xE0u);
         const float dz = psp_read_f32(ball + 0xB7Cu + 4u * n) - psp_read_f32(ch + 0xE8u);
         if (sqrtf(dx * dx + dz * dz) > 4.0f * (13465.0f / 52.5f)) continue;
+        /* An arcoiris starts only with the ball at his feet: within 0.4 m of him, the touch radius of PES 2021
+         * (0x1407dc7c0; its vtable +0xB0, 0x1407d8a60), measured here from the man. While he dribbles it comes and
+         * goes, so the order waits for it as long as PES 2021 looks ahead, 20 frames. */
+        if (!flick_is_doubletouch(move[pad]) &&
+            hypotf(psp_read_f32(ball + 0x10u) - psp_read_f32(ch + 0xE0u), psp_read_f32(ball + 0x18u) - psp_read_f32(ch + 0xE8u))
+                > 0.4f * (13465.0f / 52.5f)) {
+            if (waited[pad] < flick_steps(10)) { waited[pad]++; ask[pad] = 1; }
+            continue;
+        }
+        /* The croqueta is made at a jog or standing, never sprinting: with R1 held (the game's own dash bit in his
+         * command word) there is none (the user's rule, docs/87). */
+        if (flick_is_doubletouch(move[pad]) && (psp_read32(ch + 0xB0u) & 0x800u)) continue;
         const pes6_sheet *sheet = pes6_chara_sheet(pes6_chara_at(owner));
         if (!sheet) continue;
         const int tec = pes6_attr(sheet->base_attr, PES6_ATTR_TECHNIQUE);
