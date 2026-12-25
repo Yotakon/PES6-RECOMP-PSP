@@ -64,11 +64,11 @@ typedef struct {
     char io_root[700];
     int conv_type, conv_sel;
     int conv_eye_color;                   /* PES 2019/2020/2021: 0..10 iris */
-    char conv_in[700], conv_out[700];
+    char conv_in[700], conv_out[700], conv_dt00[700];
     int conv_running, conv_done, conv_total, conv_failed;
     char conv_msg[200];
     struct pes6_conv_job *conv_job;
-    int fb_for;         /* 0 entrada, 1 salida */
+    int fb_for;         /* 0 entrada, 1 salida, 2 archivo dt00_x64.cpk */
     char fb_path[700];
     int fb_sel, fb_first;
     /* The Online page (docs/41), page 3: the lobby server's rooms (online.h). */

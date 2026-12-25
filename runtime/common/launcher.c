@@ -2583,35 +2583,64 @@ static void short_path(char *out, size_t cap, const char *path) {
     snprintf(out, cap, "...%s", path + n - (cap - 4));
 }
 
-/* ---- selector de carpeta --------------------------------------------------------------- */
+/* ---- selector de carpeta / archivo dt00 ---------------------------------------------- */
 #define FB_MAX 256
 #define FB_Y   70
 #define FB_DY  20
-static char g_fb_names[FB_MAX][128];
+typedef struct { char name[128]; unsigned char file; } FbEntry;
+static FbEntry g_fb[FB_MAX];
 
 static int fb_cmp(const void *a, const void *b) {
-    return strcasecmp((const char *)a, (const char *)b);
+    const FbEntry *x = (const FbEntry *)a, *y = (const FbEntry *)b;
+    if (x->file != y->file) return x->file ? 1 : -1;
+    return strcasecmp(x->name, y->name);
 }
 
-static void fb_scan(const char *path) {
+static int fb_is_dir(const char *p) {
+    struct stat st;
+    return p && *p && stat(p, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static int fb_ends_cpk(const char *s) {
+    const size_t n = strlen(s);
+    return n >= 4 && !strcasecmp(s + n - 4, ".cpk");
+}
+
+static void fb_join(const char *base, const char *name, char *out, size_t cap) {
+    if (!strcmp(base, "/")) snprintf(out, cap, "/%s", name);
+    else snprintf(out, cap, "%s/%s", base, name);
+}
+
+static void fb_scan(const char *path, int files) {
     g_fb_n = 0;
     DIR *d = opendir(path);
     if (!d) return;
-    if (strcmp(path, "/") != 0) snprintf(g_fb_names[g_fb_n++], sizeof g_fb_names[0], "..");
+    if (strcmp(path, "/") != 0) {
+        snprintf(g_fb[g_fb_n].name, sizeof g_fb[0].name, "..");
+        g_fb[g_fb_n++].file = 0;
+    }
     struct dirent *e;
     while ((e = readdir(d)) != NULL && g_fb_n < FB_MAX) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         char full[1200];
         snprintf(full, sizeof full, "%s/%s", path, e->d_name);
         struct stat st;
-        if (stat(full, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
-        snprintf(g_fb_names[g_fb_n++], sizeof g_fb_names[0], "%s", e->d_name);
+        if (stat(full, &st) != 0) continue;
+        if (!S_ISDIR(st.st_mode) && (!files || !S_ISREG(st.st_mode) || !fb_ends_cpk(e->d_name))) continue;
+        snprintf(g_fb[g_fb_n].name, sizeof g_fb[0].name, "%s", e->d_name);
+        g_fb[g_fb_n++].file = S_ISREG(st.st_mode) ? 1 : 0;
     }
     closedir(d);
-    if (g_fb_n > 1) qsort(g_fb_names + 1, (size_t)(g_fb_n - 1), sizeof g_fb_names[0], fb_cmp);
+    if (g_fb_n > 1) qsort(g_fb + 1, (size_t)(g_fb_n - 1), sizeof g_fb[0], fb_cmp);
 }
 
 static void fb_enter(pes6_launcher *l, const char *name) {
+    if (l->fb_for == 2 && l->fb_sel >= 0 && l->fb_sel < g_fb_n && g_fb[l->fb_sel].file) {
+        fb_join(l->fb_path, name, l->conv_dt00, sizeof l->conv_dt00);
+        setenv("PES6_DT00", l->conv_dt00, 1);
+        l->page = 6;
+        return;
+    }
     char np[700];
     if (!strcmp(name, "..")) {
         snprintf(np, sizeof np, "%s", l->fb_path);
@@ -2626,26 +2655,42 @@ static void fb_enter(pes6_launcher *l, const char *name) {
     }
     snprintf(l->fb_path, sizeof l->fb_path, "%s", np);
     l->fb_sel = 0; l->fb_first = 0;
-    fb_scan(l->fb_path);
+    fb_scan(l->fb_path, l->fb_for == 2);
 }
 
 static void fb_open(pes6_launcher *l, int which) {
     l->fb_for = which;
-    snprintf(l->fb_path, sizeof l->fb_path, "%s", which ? l->conv_out : l->conv_in);
-    if (!l->fb_path[0]) snprintf(l->fb_path, sizeof l->fb_path, "%s", l->io_root[0] ? l->io_root : "/");
+    if (which == 2) {
+        char start[700] = "";
+        if (l->conv_dt00[0]) {
+            snprintf(start, sizeof start, "%s", l->conv_dt00);
+            char *s = strrchr(start, '/');
+            if (s) { if (s == start) start[1] = 0; else *s = 0; }
+        }
+        if (!fb_is_dir(start) && fb_is_dir("/storage/emulated/0/Download"))
+            snprintf(start, sizeof start, "%s", "/storage/emulated/0/Download");
+        if (!fb_is_dir(start) && fb_is_dir(l->conv_in)) snprintf(start, sizeof start, "%s", l->conv_in);
+        if (!fb_is_dir(start) && fb_is_dir(l->io_root)) snprintf(start, sizeof start, "%s", l->io_root);
+        if (!fb_is_dir(start)) snprintf(start, sizeof start, "/");
+        snprintf(l->fb_path, sizeof l->fb_path, "%s", start);
+    } else {
+        snprintf(l->fb_path, sizeof l->fb_path, "%s", which ? l->conv_out : l->conv_in);
+        if (!l->fb_path[0]) snprintf(l->fb_path, sizeof l->fb_path, "%s", l->io_root[0] ? l->io_root : "/");
+    }
     l->fb_sel = 0; l->fb_first = 0;
-    fb_scan(l->fb_path);
+    fb_scan(l->fb_path, which == 2);
     l->page = 7;
 }
 
 static void fb_use(pes6_launcher *l) {
+    if (l->fb_for == 2) { l->page = 6; return; }
     if (l->fb_for) snprintf(l->conv_out, sizeof l->conv_out, "%s", l->fb_path);
     else snprintf(l->conv_in, sizeof l->conv_in, "%s", l->fb_path);
     l->page = 6;
 }
 
 static void fb_draw(const pes6_launcher *l, uint32_t *px) {
-    header(px, L("Choose folder", "Elegir carpeta"));
+    header(px, l->fb_for == 2 ? L("Choose dt00_x64.cpk", "Elegir dt00_x64.cpk") : L("Choose folder", "Elegir carpeta"));
     at(0.5f * EX, EY);
     text_marquee(px, HUB_X, 58, 428 + EX, l->fb_path, &HELP, CREAM);
     for (int i = 0; i < FB_ROWS; i++) {
@@ -2655,10 +2700,13 @@ static void fb_draw(const pes6_launcher *l, uint32_t *px) {
         const int focus = k == l->fb_sel;
         gold_bar(px, HUB_X, y, 428 + EX, FB_DY - 2, focus);
         const uint32_t ink = focus ? GOLD_INK : GOLD_TXT;
-        text_marquee(px, HUB_X + 12, y + (FB_DY - 2 - LABEL.cap) / 2, 428 + EX - 24, g_fb_names[k], &LABEL, ink);
+        text_marquee(px, HUB_X + 12, y + (FB_DY - 2 - LABEL.cap) / 2, 428 + EX - 24, g_fb[k].name, &LABEL, ink);
     }
-    page_button(px, HUB_X, 194, 428 + EX, 22, L("Use this folder", "Usar esta carpeta"), 0, 1);
-    info_bar(px, l->fb_for ? L("Choose the output folder.", "Elige la carpeta de salida.") : L("Choose the input folder.", "Elige la carpeta de entrada."));
+    page_button(px, HUB_X, 194, 428 + EX, 22,
+                l->fb_for == 2 ? L("Cancel", "Cancelar") : L("Use this folder", "Usar esta carpeta"), 0, 1);
+    info_bar(px, l->fb_for == 2 ? L("PES 2021 common data file (dt00_x64.cpk).", "Archivo de datos comunes de PES 2021 (dt00_x64.cpk).")
+            : l->fb_for ? L("Choose the output folder.", "Elige la carpeta de salida.")
+                        : L("Choose the input folder.", "Elige la carpeta de entrada."));
     hints(px, L("\x05\x06 Select", "\x05\x06 Elegir"), L("\x04 Open", "\x04 Abrir"), L("\x03 Back", "\x03 Atrás"));
 }
 
@@ -2670,10 +2718,10 @@ static int fb_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float
     if (pressed & BTN_UP)   l->fb_sel = (l->fb_sel + g_fb_n - 1) % (g_fb_n ? g_fb_n : 1);
     if (pressed & BTN_DOWN) l->fb_sel = (l->fb_sel + 1) % (g_fb_n ? g_fb_n : 1);
     if (pressed & BTN_CROSS) {
-        if (g_fb_n) fb_enter(l, g_fb_names[l->fb_sel]);
+        if (g_fb_n) fb_enter(l, g_fb[l->fb_sel].name);
         return -1;
     }
-    if (pressed & BTN_SQUARE) { fb_use(l); return -1; }
+    if (pressed & BTN_SQUARE) { if (l->fb_for != 2) fb_use(l); return -1; }
     if (tap) {
         if (inside(lx, ly, HUB_X, 194, 428 + 2 * EX, 22, 3)) { fb_use(l); return -1; }
         for (int i = 0; i < FB_ROWS; i++) {
@@ -2681,7 +2729,7 @@ static int fb_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float
             if (k >= g_fb_n) break;
             if (inside(lx, ly, HUB_X, FB_Y + i * FB_DY, 428 + EX, FB_DY - 2, 1)) {
                 l->fb_sel = k;
-                fb_enter(l, g_fb_names[k]);
+                fb_enter(l, g_fb[k].name);
                 return -1;
             }
         }
@@ -2702,14 +2750,27 @@ static int fb_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float
 static void conv_open(pes6_launcher *l) {
     l->page = 6;
     l->conv_sel = 0;
+    if (!l->conv_dt00[0]) pes6_conv_find_dt00(l->conv_in, l->conv_dt00, sizeof l->conv_dt00);
 }
 
 static void conv_start(pes6_launcher *l) {
     if (l->conv_running) return;
     if (l->conv_job) { pes6_conv_free(l->conv_job); l->conv_job = NULL; }
+    if (l->conv_type == PES6_CONV_PES2021 && !l->conv_dt00[0]) {
+        if (!pes6_conv_find_dt00(l->conv_in, l->conv_dt00, sizeof l->conv_dt00)) {
+            snprintf(l->conv_msg, sizeof l->conv_msg, "%s",
+                     L("Choose dt00_x64.cpk first.", "Elige primero dt00_x64.cpk."));
+            l->conv_done = l->conv_total = l->conv_failed = 0;
+            l->conv_sel = 3;
+            fb_open(l, 2);
+            return;
+        }
+    }
     char err[200] = "";
     pes6_conv_job *j = pes6_conv_start(l->conv_type, l->conv_in, l->conv_out,
-                                       l->conv_eye_color, err, sizeof err);
+                                       l->conv_eye_color,
+                                       l->conv_type == PES6_CONV_PES2021 ? l->conv_dt00 : NULL,
+                                       err, sizeof err);
     if (!j) {
         snprintf(l->conv_msg, sizeof l->conv_msg, "%s", err);
         l->conv_done = l->conv_total = l->conv_failed = 0;
@@ -2743,10 +2804,10 @@ static void conv_progress(pes6_launcher *l) {
 }
 
 static int conv_rows(const pes6_launcher *l) {
-    return l->conv_type == PES6_CONV_PES2021 ? 5 : 4;
+    return l->conv_type == PES6_CONV_PES2021 ? 6 : 4;
 }
 static void conv_row_box(const pes6_launcher *l, int i, float *y, float *h) {
-    if (conv_rows(l) == 5) { *y = 58 + i * 20; *h = 18; }
+    if (conv_rows(l) == 6) { *y = 52 + i * 18; *h = 16; }
     else { *y = CV_Y0 + i * CV_DY; *h = CV_H; }
 }
 static const char *conv_eye_name(int v) {
@@ -2768,8 +2829,9 @@ static void conv_draw(const pes6_launcher *l, uint32_t *px) {
     at(0.5f * EX, EY);
     const int rows = conv_rows(l);
     const int last = rows - 1;
-    const char *labels[5] = { L("Conversion", "Conversión"), L("Input", "Entrada"), L("Output", "Salida"),
-                              rows == 5 ? L("Eye color", "Color de ojos") : "", "" };
+    const char *labels[6] = { L("Conversion", "Conversión"), L("Input", "Entrada"), L("Output", "Salida"),
+                              rows == 6 ? "dt00_x64.cpk" : "",
+                              rows == 6 ? L("Eye color", "Color de ojos") : "", "" };
     for (int i = 0; i < rows; i++) {
         float y, h; conv_row_box(l, i, &y, &h);
         const int focus = l->conv_sel == i;
@@ -2784,15 +2846,15 @@ static void conv_draw(const pes6_launcher *l, uint32_t *px) {
         if (i == 0) snprintf(sp, sizeof sp, "%s", conv_name(l->conv_type));
         else if (i == 1) snprintf(sp, sizeof sp, "%s", l->conv_in);
         else if (i == 2) snprintf(sp, sizeof sp, "%s", l->conv_out);
+        else if (rows == 6 && i == 3)
+            snprintf(sp, sizeof sp, "%s", l->conv_dt00[0] ? l->conv_dt00 : L("Choose file", "Elegir archivo"));
         else snprintf(sp, sizeof sp, "%s", conv_eye_name(l->conv_eye_color));
         const float vw = text_width(sp, &VALUE);
         const float vx0 = HUB_X + CV_W - 14 - 210;
         const float shown = fminf(vw, 210 - 24);
         text_marquee(px, vx0 + (210 - shown) / 2, y + (h - VALUE.cap) / 2, shown, sp, &VALUE, ink);
-        if (i != 1 && i != 2) {
-            chevron(px, vx0 + 4, y + h / 2, 5, 0, ink, 1);
-            chevron(px, HUB_X + CV_W - 14 - 4, y + h / 2, 5, 1, ink, 1);
-        }
+        if (i == 0 || (rows == 6 && i == 4)) chevron(px, vx0 + 4, y + h / 2, 5, 0, ink, 1);
+        if (i != 1 && i != 2) chevron(px, HUB_X + CV_W - 14 - 4, y + h / 2, 5, 1, ink, 1);
     }
     if (l->conv_running || l->conv_total > 0) {
         const int pct = l->conv_total > 0 ? l->conv_done * 100 / l->conv_total : 0;
@@ -2815,6 +2877,9 @@ static void conv_draw(const pes6_launcher *l, uint32_t *px) {
                                                "Carpeta con los archivos a convertir (carpeta de un mod o con carpetas de mods).")
                        : l->conv_sel == 2 ? L("Folder where converted assets are saved.", "Carpeta donde se guardan los assets convertidos.")
                        : l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3
+                           ? L("PES 2021 common data file (dt00_x64.cpk): eyes, mouth and eyelashes.",
+                               "Archivo de datos comunes de PES 2021 (dt00_x64.cpk): ojos, boca y pestañas.")
+                       : l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4
                            ? L("Iris color of the common eyes (eye_color_sub from dt00).", "Color de iris de los ojos comunes (eye_color_sub de dt00).")
                        : L("Start the conversion.", "Iniciar la conversión.");
     info_bar(px, help);
@@ -2834,13 +2899,14 @@ static int conv_update(pes6_launcher *l, uint32_t pressed, int tap, float x, flo
     else if (pressed & BTN_LEFT) delta = -1;
     if (delta) {
         if (l->conv_sel == 0) l->conv_type = (l->conv_type + delta + PES6_CONV_COUNT) % PES6_CONV_COUNT;
-        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) conv_cycle_eye(l, delta);
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4) conv_cycle_eye(l, delta);
     }
     if (pressed & BTN_CROSS) {
         if (l->conv_sel == 0) l->conv_type = (l->conv_type + 1) % PES6_CONV_COUNT;
         else if (l->conv_sel == 1) fb_open(l, 0);
         else if (l->conv_sel == 2) fb_open(l, 1);
-        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) conv_cycle_eye(l, 1);
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 3) fb_open(l, 2);
+        else if (l->conv_type == PES6_CONV_PES2021 && l->conv_sel == 4) conv_cycle_eye(l, 1);
         else conv_start(l);
         return -1;
     }
@@ -2852,7 +2918,8 @@ static int conv_update(pes6_launcher *l, uint32_t pressed, int tap, float x, flo
             if (i == 0) l->conv_type = (l->conv_type + 1) % PES6_CONV_COUNT;
             else if (i == 1) fb_open(l, 0);
             else if (i == 2) fb_open(l, 1);
-            else if (l->conv_type == PES6_CONV_PES2021 && i == 3) conv_cycle_eye(l, 1);
+            else if (l->conv_type == PES6_CONV_PES2021 && i == 3) fb_open(l, 2);
+            else if (l->conv_type == PES6_CONV_PES2021 && i == 4) conv_cycle_eye(l, 1);
             else if (i == last) conv_start(l);
             break;
         }

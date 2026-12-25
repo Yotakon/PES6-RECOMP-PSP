@@ -2095,5 +2095,8 @@ Aprendido (22/12):
   `pes6_pes2021face_convert_mod` (`runtime/common/pes2021face.c`); si fallaba la carga
   (p. ej. falta `dt00_x64.cpk`), el cleanup liberaba punteros indeterminados y cerraba la app.
 - Arreglo: declararlos a NULL antes del primer `goto`. Ahora devuelve error y la app sigue.
+- Interfaz: `Datos > Conversión > Caras PES 19/20/21` tiene fila **dt00_x64.cpk** con
+  navegador de archivos `.cpk`; si falta, Convertir abre el selector en Descargas. El archivo
+  elegido se pasa a `pes6_conv_start` y se fija `PES6_DT00`.
 - Prueba ASAN con Ronaldinho 134845 DP2 de Descargas: sin dt00 error limpio; con los datos
   comunes de PES 2021 inyectados -> 4969 v/7769 tri/6 mat/15 morphs, `p6m validate --profile full` PASS. Falta APK.

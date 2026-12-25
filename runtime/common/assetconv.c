@@ -191,8 +191,15 @@ static void busca_dt00(const char *in_dir, char *out, size_t cap) {
     }
 }
 
+int pes6_conv_find_dt00(const char *in_dir, char *out, size_t outcap) {
+    if (!out || !outcap) return 0;
+    out[0] = 0;
+    busca_dt00(in_dir ? in_dir : "", out, outcap);
+    return out[0] != 0;
+}
+
 pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir,
-                              int eye_color, char *err, size_t errlen) {
+                              int eye_color, const char *dt00_file, char *err, size_t errlen) {
     if (err && errlen) err[0] = 0;
     if (!in_dir || !*in_dir || !out_dir || !*out_dir) {
         snprintf(err, errlen, "elige carpeta de entrada y de salida");
@@ -206,7 +213,8 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
     snprintf(j->out, sizeof j->out, "%s", out_dir);
     if (type == PES6_CONV_PES2021) {
         if (!mkdir_p(out_dir)) { snprintf(err, errlen, "no puedo crear la carpeta de salida"); free(j); return NULL; }
-        busca_dt00(in_dir, j->dt00, sizeof j->dt00);
+        if (dt00_file && *dt00_file) snprintf(j->dt00, sizeof j->dt00, "%s", dt00_file);
+        else busca_dt00(in_dir, j->dt00, sizeof j->dt00);
         /* Modo padre (varias subcarpetas-mod) si alguna hija directa trae face_high + FTEX;
          * si no, la propia carpeta de entrada es un unico mod (p. ej. .../mod_134845). */
         DIR *d = opendir(in_dir);

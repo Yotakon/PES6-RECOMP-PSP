@@ -6,14 +6,17 @@ previo: **Datos > Conversión** (`runtime/common/launcher.c`, `runtime/common/as
 ## Pantalla
 
 - Fila **Conversión**: selector de tipo (`Caras y pelos PC`, `Balones PC`, `Caras PES 19/20/21`).
-  Con **Caras PES 19/20/21** aparece la fila **Color de ojos** (00..10, iris de
+  Con **Caras PES 19/20/21** aparecen las filas **dt00_x64.cpk** (archivo de datos comunes de
+  PES 2021, elegido con el navegador de archivos `.cpk`; se rellena solo si está en `PES6_DT00`,
+  la entrada, Descargas, `PES6Recomp` o la raíz) y **Color de ojos** (00..10, iris de
   `eye_color_sub_XX` de dt00; por defecto 01 marrón). El resto de tipos mantiene las
   cuatro filas de siempre.
 - Fila **Entrada**: abre un navegador de carpetas propio (solo lectura del árbol de
   directorios) y devuelve la carpeta elegida.
 - Fila **Salida**: igual, para la carpeta de salida (se crea al convertir).
-- Botón **Convertir**: inicia el trabajo; mientras corre, la pantalla dibuja la barra
-  de progreso (`procesados/total`, porcentaje y fallos) y un mensaje con el último
+- Botón **Convertir**: inicia el trabajo; si es Caras PES 19/20/21 y no hay `dt00_x64.cpk`,
+  avisa y abre el selector de archivos `.cpk` en Descargas. Mientras corre, la pantalla dibuja
+  la barra de progreso (`procesados/total`, porcentaje y fallos) y un mensaje con el último
   archivo/estadio. El trabajo avanza por pasos en el bucle del menú (`assetconv.c`), sin
   bloquear la interfaz.
 
@@ -29,10 +32,11 @@ previo: **Datos > Conversión** (`runtime/common/launcher.c`, `runtime/common/as
   auto-ajuste al aro del cuello, morphs del rig (15 gestos), soldadura
   de piel y color de iris (`eye_color_sub_XX`). La piel conserva el color del mod. La entrada es la carpeta de un
   mod descomprimido (`face_high.fmdl`, `hair_high.fmdl`, `oral.fmdl`, `face_diff.bin`,
-  `sourceimages/*.ftex`) o una carpeta con subcarpetas-mod. `dt00_x64.cpk` se busca en
-  `PES6_DT00`, en la entrada, en Descargas y en `PES6Recomp` (de él salen `eye_new.fmdl`,
-  `mouth.fmdl`, `oral_bsm.ftex`, `face_eyelash_alp.ftex`, `cm_eyes0_def_bsm.ftex` y
-  `eye_color_sub_*`). El nombre del mod (o subcarpeta) debe llevar el **id de jugador de
+  `sourceimages/*.ftex`) o una carpeta con subcarpetas-mod. `dt00_x64.cpk` se elige en la fila
+  **dt00_x64.cpk** (o se busca en `PES6_DT00`, en la entrada, en Descargas, en `PES6Recomp` y
+  en la raíz si la fila está vacía; de él salen `eye_new.fmdl`, `mouth.fmdl`, `oral_bsm.ftex`,
+  `face_eyelash_alp.ftex`, `cm_eyes0_def_bsm.ftex` y `eye_color_sub_*`). El nombre del mod
+  (o subcarpeta) debe llevar el **id de jugador de
   PES 6** (p. ej. carpeta `1044` -> `<salida>/1044.p6m`). Requiere extraer antes el
   `.fpk`/zip del mod; no se lee `face.fpk` directamente. Prueba host:
   `tools/pes2021face_test.c` (`--help`) sobre el mod oficial 134845 ->

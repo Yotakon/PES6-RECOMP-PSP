@@ -1723,7 +1723,10 @@ python3 tools/cara/pes2021_a_p6m.py CARPETA_DEL_MOD SALIDA.p6m --cuerpo CUERPO.p
   (carga de dt00/FMDL/FTEX); al fallar la carga, el cleanup hacia `free()` de punteros
   indeterminados y abortaba el proceso nativo. En el telefono no habia `dt00_x64.cpk` en
   las rutas buscadas, asi que cualquier conversion caia en ese camino.
-- **Arreglo:** declarar `m_skin` y `m_lash` a NULL antes del primer `goto`.
+- **Arreglo:** declarar `m_skin` y `m_lash` a NULL antes del primer `goto`. Se añade además
+  a la pantalla de Conversión la fila **dt00_x64.cpk** con selector de archivos `.cpk` (y al
+  pulsar Convertir sin dt00 se abre el selector); el navegador de carpetas también sirve para
+  archivos `.cpk`.
 - **Prueba:** con ASAN y el mod real 134845 (PES 2021 DP2) sin dt00 -> error
   `falta dt00_x64.cpk...` y salida 1 sin crash; inyectando los datos comunes de PES 2021
   de la cache al harness -> 4969 v / 7769 tri / 6 piezas / 6 mat / 6 tex / 15 morphs,
