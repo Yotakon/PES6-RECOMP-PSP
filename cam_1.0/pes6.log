@@ -1,0 +1,331 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+env: PES6_REF_MATCH_LOG
+[lang] English (from the locale en)
+ge_vk: fill-rate options 0x7
+ge_vk: SwiftShader Device (Subzero), Vulkan 1.3
+ge_vk: present mode mailbox, no vsync wait
+ge_vk: surface current=640x320 transform=0x2 supported=0x1ff -> pre=0x1 extent=640x320 rot=0 logical=640x320 (mode 0)
+ge_vk: pipeline cache on (0 bytes loaded)
+ge_vk: swapchain 640x320, 4 images, format 37, present mode 1
+ge_vk: fixed meshes: 24 MB of vertices, 4 MB of indices
+gpu: SwiftShader Device (Subzero) (Vulkan) -> automatic resolution up to x2
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[gameplay] controls PS2
+[assets] P6PAK /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak: 33 malla(s) P6M de estadio
+[assets] 33 malla(s) P6M de estadio en /storage/emulated/0/PES6Recomp/assets/stadiums (con P6PAK)
+[p6mbody] 149 cuerpo(s) P6M nativo(s) en /storage/emulated/0/PES6Recomp/assets/bodies; pose del rig vivo
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt); 4720 entrada(s) PC (1233 KIT_PNG, 882 config, 2605 asset) y 0 PS2 en /storage/emulated/0/PES6Recomp/assets/kits.p6pak
+[stadiums] 1 in /storage/emulated/0/PES6Recomp/mods/stadiums
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_vk: internal resolution 480x272, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[audio] t=0.00 started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 480x272
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4526 4543)
+[audio] 1 cuts (a channel ran dry)
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+ge_vk: memory: textures 1 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 3, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 16.4  (scene 2 frame 150) worst 127 ms, 106 over 50 ms; GE thread 42%, game waits for it 45.2 ms/frame; rss 171 MB
+[load] 2 textures 84 ms, 1 shaders 12 ms
+[fps] 14.7  (scene 2 frame 300) worst 183 ms, 137 over 50 ms; GE thread 45%, game waits for it 57.5 ms/frame; rss 171 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 1 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 3, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 15.6  (scene 2 frame 451) worst 143 ms, 137 over 50 ms; GE thread 57%, game waits for it 53.6 ms/frame; rss 171 MB
+[load] 2 textures 72 ms, 0 shaders 0 ms
+[stadiums] redes: del estadio (estadio 2 variante 0)
+[stadiums] 9583 minimo listo: 36864 bytes (clima 0: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+AllocPartition -> uid 0x10009 at 0x09F94000 size 106496 (ends 0x09FAE000)
+[kserv] 0_text.afs table replaced (pointer 1, absolute sectors)
+[stadiums] PS2 02 Catalonia Stadium (nativo P6M estadio 2, 9583 minimo)
+[p6mesh] estadio 2: 164 mallas, 705 secciones, 11930 triangulos, 59 texturas (237.0 ms)
+[p6mesh] estadio 2 v1: 171 mallas, 712 secciones, 12139 triangulos, 63 texturas (251.1 ms)
+[p6mesh] estadio 2 v2: 176 mallas, 718 secciones, 12167 triangulos, 66 texturas (211.8 ms)
+[fps] 15.4  (scene 3 frame 44) worst 137 ms, 131 over 50 ms; GE thread 54%, game waits for it 54.5 ms/frame; rss 193 MB
+[load] 1 textures 15 ms, 2 shaders 3 ms
+ge_vk: memory: textures 2 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 18.4  (scene 3 frame 195) worst 106 ms, 85 over 50 ms; GE thread 31%, game waits for it 42.7 ms/frame; rss 194 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 14.7  (scene 4 frame 1) worst 150 ms, 131 over 50 ms; GE thread 43%, game waits for it 56.5 ms/frame; rss 196 MB
+[load] 3 textures 123 ms, 0 shaders 0 ms
+ge_vk: memory: textures 6 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 15.2  (scene 4 frame 151) worst 227 ms, 122 over 50 ms; GE thread 38%, game waits for it 50.6 ms/frame; rss 199 MB
+[load] 6 textures 235 ms, 0 shaders 0 ms
+[audio] 2 cuts (a channel ran dry)
+[fps] 16.1  (scene 4 frame 301) worst 86 ms, 133 over 50 ms; GE thread 40%, game waits for it 50.3 ms/frame; rss 199 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 6 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 16.0  (scene 4 frame 451) worst 99 ms, 137 over 50 ms; GE thread 60%, game waits for it 52.9 ms/frame; rss 200 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 16.5  (scene 4 frame 602) worst 110 ms, 128 over 50 ms; GE thread 54%, game waits for it 49.7 ms/frame; rss 200 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 7 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 14.9  (scene 4 frame 753) worst 132 ms, 141 over 50 ms; GE thread 52%, game waits for it 55.9 ms/frame; rss 201 MB
+[load] 4 textures 123 ms, 0 shaders 0 ms
+[fps] 14.4  (scene 4 frame 903) worst 100 ms, 146 over 50 ms; GE thread 57%, game waits for it 60.0 ms/frame; rss 201 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 14.6  (scene 4 frame 1054) worst 130 ms, 143 over 50 ms; GE thread 56%, game waits for it 57.2 ms/frame; rss 203 MB
+[load] 12 textures 192 ms, 0 shaders 0 ms
+[fps] 14.4  (scene 4 frame 1204) worst 210 ms, 144 over 50 ms; GE thread 58%, game waits for it 59.2 ms/frame; rss 203 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 15.4  (scene 4 frame 1354) worst 89 ms, 142 over 50 ms; GE thread 57%, game waits for it 53.9 ms/frame; rss 204 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 18.5  (scene 4 frame 1505) worst 133 ms, 84 over 50 ms; GE thread 59%, game waits for it 42.3 ms/frame; rss 205 MB
+[load] 25 textures 152 ms, 0 shaders 0 ms
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 21.8  (scene 4 frame 1656) worst 74 ms, 24 over 50 ms; GE thread 61%, game waits for it 33.9 ms/frame; rss 205 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 21.8  (scene 4 frame 1806) worst 99 ms, 22 over 50 ms; GE thread 64%, game waits for it 35.5 ms/frame; rss 205 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 21.7  (scene 4 frame 1956) worst 74 ms, 26 over 50 ms; GE thread 60%, game waits for it 34.2 ms/frame; rss 205 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 20.8  (scene 4 frame 2106) worst 107 ms, 36 over 50 ms; GE thread 58%, game waits for it 37.9 ms/frame; rss 205 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 21.9  (scene 4 frame 2259) worst 114 ms, 23 over 50 ms; GE thread 58%, game waits for it 34.3 ms/frame; rss 206 MB
+[load] 25 textures 196 ms, 0 shaders 0 ms
+[fps] 22.0  (scene 4 frame 2409) worst 62 ms, 14 over 50 ms; GE thread 64%, game waits for it 33.7 ms/frame; rss 206 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 21.7  (scene 4 frame 2561) worst 93 ms, 25 over 50 ms; GE thread 67%, game waits for it 35.6 ms/frame; rss 207 MB
+[load] 2 textures 46 ms, 0 shaders 0 ms
+[fps] 20.3  (scene 4 frame 2711) worst 115 ms, 45 over 50 ms; GE thread 60%, game waits for it 36.3 ms/frame; rss 207 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 20.3  (scene 4 frame 2862) worst 98 ms, 50 over 50 ms; GE thread 66%, game waits for it 38.6 ms/frame; rss 207 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 20.5  (scene 4 frame 3014) worst 102 ms, 42 over 50 ms; GE thread 59%, game waits for it 36.8 ms/frame; rss 207 MB
+[load] 4 textures 176 ms, 0 shaders 0 ms
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 19.0  (scene 4 frame 3164) worst 86 ms, 79 over 50 ms; GE thread 57%, game waits for it 42.3 ms/frame; rss 207 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (42,198)-(73,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (54,198)-(85,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (390,140)-(437,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (402,198)-(432,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (389,198)-(420,229)
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (42,198)-(73,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (54,198)-(85,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (390,140)-(437,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (402,198)-(432,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (389,198)-(420,229)
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[fps] 20.1  (scene 4 frame 3314) worst 118 ms, 52 over 50 ms; GE thread 60%, game waits for it 37.3 ms/frame; rss 210 MB
+[load] 11 textures 44 ms, 0 shaders 0 ms
+ge_vk: memory: textures 18 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 19.7  (scene 4 frame 3464) worst 68 ms, 71 over 50 ms; GE thread 59%, game waits for it 39.3 ms/frame; rss 210 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 19.8  (scene 4 frame 3614) worst 65 ms, 64 over 50 ms; GE thread 57%, game waits for it 40.2 ms/frame; rss 210 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+ge_vk: memory: textures 18 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 19.5  (scene 4 frame 3765) worst 115 ms, 70 over 50 ms; GE thread 55%, game waits for it 38.6 ms/frame; rss 211 MB
+[load] 15 textures 103 ms, 1 shaders 9 ms
+[fps] 19.6  (scene 4 frame 3915) worst 69 ms, 69 over 50 ms; GE thread 58%, game waits for it 40.9 ms/frame; rss 211 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[weather] winter exhibition: snow
+[stadiums] redes: del estadio (estadio 2 variante 2)
+[stadiums] 9583 minimo listo: 36864 bytes (clima 2: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+ge_vk: memory: textures 18 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 20.2  (scene 5 frame 22) worst 121 ms, 66 over 50 ms; GE thread 58%, game waits for it 36.6 ms/frame; rss 208 MB
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 15.2  (scene 5 frame 173) worst 130 ms, 141 over 50 ms; GE thread 54%, game waits for it 50.5 ms/frame; rss 214 MB
+[load] 28 textures 135 ms, 0 shaders 0 ms
+ge_vk: memory: textures 20 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[fps] 15.7  (scene 8 frame 19) worst 166 ms, 133 over 50 ms; GE thread 56%, game waits for it 49.9 ms/frame; rss 215 MB
+[load] 1 textures 37 ms, 0 shaders 0 ms
+[audio] 1 cuts (a channel ran dry)
+[fps] 23.6  (scene 8 frame 170) worst 93 ms, 5 over 50 ms; GE thread 59%, game waits for it 30.1 ms/frame; rss 217 MB
+[load] 14 textures 56 ms, 0 shaders 0 ms
+ge_vk: memory: textures 20 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6, pipeline cache 0 kB; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[p6mesh] estadio 2 v2: 176 mallas, 718 secciones, 12167 triangulos, 66 texturas (59.0 ms)
+[p6mesh] estadio nativo 2 activo (variante 2, publico 3)
+[p6mesh] publico animado: banco 1 de /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak
+[p6m] ruta GPU fija activa (PES6_P6M_BATCH=1, PES6_P6M_FIXED=1)
+[hint] the match stayed at 22.0 fps: cores kept busy until it ends
+[fps] 22.0  (scene 8 frame 322) worst 204 ms, 14 over 50 ms; GE thread 60%, game waits for it 31.6 ms/frame; rss 228 MB
+[p6m] 10.54 ms/cuadro CPU escena (146.0 mallas, 10344 tris); fijas GPU 1287 reutilizadas, 143 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 145.0 draws P6M, 145.0 cmds, 12.0 binds pipeline, 83.0 set, 23.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 71 textures 95 ms, 6 shaders 2 ms
+[stadiums] swap red PS2 0x274f clima 2 (base cc1e3b12 -> cc29531b)
+[stadiums] swap red PS2 0x274e clima 2 (base 00000000 -> 00000000)
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces (nativas en assets/heads)
+[p6mbody] bloque 09ab0480: modelo 0 (body0996.p6m)
+[p6mbody] por cuadro: 3.4 ms reconociendo 1 primitivas, 1.3 ms dibujando; mallas en la GPU 16904 reutilizadas, 177 nuevas
+[p6mbody] modelo del kit 0 -> body0996.p6m
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04180f00: otro cuerpo en la misma memoria (trozo 04183170)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041ead00: otro cuerpo en la misma memoria (trozo 041ecf70)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[fps] 11.3  (scene 8 frame 471) worst 358 ms, 132 over 50 ms; GE thread 57%, game waits for it 73.9 ms/frame; rss 245 MB
+[p6m] 3.39 ms/cuadro CPU escena (143.6 mallas, 9985 tris); fijas GPU 18965 reutilizadas, 30 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 142.6 draws P6M, 142.6 cmds, 12.1 binds pipeline, 80.5 set, 22.6 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 331 textures 871 ms, 3 shaders 2 ms
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199960)
+ge_vk: memory: textures 48 MB, vertex buffers 12 MB, xf blocks 2 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 33195 of 524288 vertices, 63480 of 2097152 indices at most, 0 restarts
+[fps] 12.6  (scene 8 frame 621) worst 164 ms, 140 over 50 ms; GE thread 58%, game waits for it 63.7 ms/frame; rss 245 MB
+[p6m] 0.30 ms/cuadro CPU escena (60.0 mallas, 2220 tris); fijas GPU 8700 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 59.0 draws P6M, 59.0 cmds, 10.0 binds pipeline, 42.0 set, 16.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 7 textures 151 ms, 1 shaders 1 ms
+[p6mbody] poses guardadas por cuadro: hasta 67 (caben 256)
+[p6mbody] 10 s: 10388 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 33 ms en huesos
+[p6mbody]   identidad directa 111608, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 1.0 ms reconociendo 574 primitivas, 0.7 ms dibujando; mallas en la GPU 147 reutilizadas, 0 nuevas
+[fps] 13.1  (scene 8 frame 768) worst 184 ms, 128 over 50 ms; GE thread 56%, game waits for it 59.9 ms/frame; rss 249 MB
+[p6m] 0.16 ms/cuadro CPU escena (60.0 mallas, 2220 tris); fijas GPU 8526 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 59.0 draws P6M, 59.0 cmds, 10.0 binds pipeline, 42.0 set, 16.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 2 textures 76 ms, 0 shaders 0 ms
+[p6mbody] poses guardadas por cuadro: hasta 28 (caben 256)
+[p6mbody] 10 s: 10464 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 24 ms en huesos
+[p6mbody]   identidad directa 112488, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 1.1 ms reconociendo 558 primitivas, 0.3 ms dibujando; mallas en la GPU 135 reutilizadas, 0 nuevas
+ge_vk: memory: textures 48 MB, vertex buffers 12 MB, xf blocks 2 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 33195 of 524288 vertices, 63480 of 2097152 indices at most, 0 restarts
+[fps] 11.6  (scene 8 frame 916) worst 202 ms, 138 over 50 ms; GE thread 61%, game waits for it 69.7 ms/frame; rss 250 MB
+[p6m] 0.15 ms/cuadro CPU escena (60.0 mallas, 2220 tris); fijas GPU 8584 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 59.0 draws P6M, 59.0 cmds, 10.0 binds pipeline, 42.0 set, 16.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 12.2  (scene 8 frame 1062) worst 174 ms, 134 over 50 ms; GE thread 58%, game waits for it 64.5 ms/frame; rss 252 MB
+[p6m] 0.15 ms/cuadro CPU escena (60.0 mallas, 2220 tris); fijas GPU 8468 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 59.0 draws P6M, 59.0 cmds, 10.0 binds pipeline, 42.0 set, 16.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 2 textures 145 ms, 0 shaders 0 ms
+[p6mbody] poses guardadas por cuadro: hasta 34 (caben 256)
+[p6mbody] 10 s: 25808 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 80 ms en huesos
+[p6mbody]   identidad directa 278092, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 1.5 ms reconociendo 833 primitivas, 0.3 ms dibujando; mallas en la GPU 172 reutilizadas, 0 nuevas
+ge_vk: memory: textures 48 MB, vertex buffers 12 MB, xf blocks 2 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 33195 of 524288 vertices, 63480 of 2097152 indices at most, 0 restarts
+[fps] 12.1  (scene 8 frame 1211) worst 168 ms, 143 over 50 ms; GE thread 61%, game waits for it 66.4 ms/frame; rss 252 MB
+[p6m] 0.33 ms/cuadro CPU escena (63.3 mallas, 2307 tris); fijas GPU 9135 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 62.3 draws P6M, 62.3 cmds, 10.0 binds pipeline, 42.8 set, 16.2 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[audio] 1 cuts (a channel ran dry)
+[fps] 12.9  (scene 8 frame 1360) worst 161 ms, 140 over 50 ms; GE thread 60%, game waits for it 61.2 ms/frame; rss 255 MB
+[p6m] 0.26 ms/cuadro CPU escena (77.0 mallas, 2666 tris); fijas GPU 11175 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 76.0 draws P6M, 76.0 cmds, 10.0 binds pipeline, 46.0 set, 17.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 6 textures 271 ms, 0 shaders 0 ms
+ge_vk: memory: textures 48 MB, vertex buffers 12 MB, xf blocks 2 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 33195 of 524288 vertices, 63480 of 2097152 indices at most, 0 restarts
+[fps] 15.6  (scene 8 frame 1510) worst 132 ms, 138 over 50 ms; GE thread 59%, game waits for it 49.5 ms/frame; rss 257 MB
+[p6m] 0.18 ms/cuadro CPU escena (77.0 mallas, 2666 tris); fijas GPU 11250 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 76.0 draws P6M, 76.0 cmds, 10.0 binds pipeline, 46.0 set, 17.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 16.8  (scene 8 frame 1659) worst 135 ms, 128 over 50 ms; GE thread 57%, game waits for it 43.8 ms/frame; rss 258 MB
+[p6m] 0.31 ms/cuadro CPU escena (77.0 mallas, 2666 tris); fijas GPU 11175 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 76.0 draws P6M, 76.0 cmds, 10.0 binds pipeline, 46.0 set, 17.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[p6mbody] poses guardadas por cuadro: hasta 34 (caben 256)
+[p6mbody] 10 s: 19444 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 109 ms en huesos
+[p6mbody]   identidad directa 207022, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.8 ms reconociendo 341 primitivas, 0.2 ms dibujando; mallas en la GPU 122 reutilizadas, 0 nuevas
+ge_vk: memory: textures 49 MB, vertex buffers 12 MB, xf blocks 2 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 33195 of 524288 vertices, 63480 of 2097152 indices at most, 0 restarts
+[fps] 16.9  (scene 8 frame 1810) worst 132 ms, 120 over 50 ms; GE thread 57%, game waits for it 46.2 ms/frame; rss 258 MB
+[p6m] 0.16 ms/cuadro CPU escena (70.6 mallas, 2505 tris); fijas GPU 10355 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 69.6 draws P6M, 69.6 cmds, 9.5 binds pipeline, 42.7 set, 16.1 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 6 textures 293 ms, 0 shaders 0 ms
+[fps] 13.1  (scene 8 frame 1960) worst 158 ms, 137 over 50 ms; GE thread 56%, game waits for it 60.1 ms/frame; rss 259 MB
+[p6m] 0.14 ms/cuadro CPU escena (44.0 mallas, 1835 tris); fijas GPU 6300 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 43.0 draws P6M, 43.0 cmds, 7.0 binds pipeline, 28.0 set, 12.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 4 textures 201 ms, 0 shaders 0 ms
+ge_vk: memory: textures 50 MB, vertex buffers 12 MB, xf blocks 2 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 33195 of 524288 vertices, 63480 of 2097152 indices at most, 0 restarts
+[fps] 12.6  (scene 8 frame 2109) worst 153 ms, 146 over 50 ms; GE thread 60%, game waits for it 63.5 ms/frame; rss 259 MB
+[p6m] 0.19 ms/cuadro CPU escena (44.0 mallas, 1835 tris); fijas GPU 6258 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 43.0 draws P6M, 43.0 cmds, 7.0 binds pipeline, 28.0 set, 12.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[fps] 14.2  (scene 8 frame 2257) worst 162 ms, 135 over 50 ms; GE thread 59%, game waits for it 55.1 ms/frame; rss 260 MB
+[p6m] 0.19 ms/cuadro CPU escena (65.4 mallas, 2375 tris); fijas GPU 9376 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 64.4 draws P6M, 64.4 cmds, 9.1 binds pipeline, 40.2 set, 15.5 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
+[p6mbody] poses guardadas por cuadro: hasta 31 (caben 256)
+[p6mbody] 10 s: 29630 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 105 ms en huesos
+[p6mbody]   identidad directa 318412, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 1.0 ms reconociendo 531 primitivas, 0.2 ms dibujando; mallas en la GPU 127 reutilizadas, 0 nuevas
+ge_vk: memory: textures 50 MB, vertex buffers 12 MB, xf blocks 2 MB, pipelines 16, pipeline cache 0 kB; fixed meshes: 33195 of 524288 vertices, 63480 of 2097152 indices at most, 0 restarts
+[fps] 14.5  (scene 8 frame 2404) worst 133 ms, 134 over 50 ms; GE thread 58%, game waits for it 51.9 ms/frame; rss 260 MB
+[p6m] 0.23 ms/cuadro CPU escena (77.0 mallas, 2666 tris); fijas GPU 11025 reutilizadas, 0 nuevas; fallback CPU: flag 0, xf 0, buffer 0, otros 0; VK: 76.0 draws P6M, 76.0 cmds, 10.0 binds pipeline, 46.0 set, 17.0 push, 3.0 vbuf, 3.0 vp/sc/bc
+[load] 0 textures 0 ms, 0 shaders 0 ms
