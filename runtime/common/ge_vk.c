@@ -498,8 +498,6 @@ static struct {
     gl_tex tex[GL_TEX_CACHE];
     uint64_t tick;
     VkPipelineCache pcache;          /* compiled shaders kept between runs (the file g_pc_path) */
-    int pc_dirty;
-    time_t pc_saved;
     uint64_t draws, prims, tex_uploads, target_switches;
     gl_vert *verts;
 } G;
@@ -1084,7 +1082,10 @@ static char g_pc_path[720];
 /* The file is named after the shaders: a new shader means a new cache, so a driver can never reuse a
  * pipeline compiled for an older layout (a black screen after changing the vertex layout). */
 static char g_pc_legacy[720];        /* the old, unhashed name: its .keys list is still useful */
+static uint8_t *g_pc_preload;        /* the cache file, read before the GE thread starts (main.c) */
+static size_t g_pc_preload_len;
 void pes6_vk_set_cache(const char *path) {
+    free(g_pc_preload); g_pc_preload = NULL; g_pc_preload_len = 0;
     if (!path || !*path) { g_pc_path[0] = 0; return; }
     snprintf(g_pc_legacy, sizeof g_pc_legacy, "%s", path);
     uint32_t h = 2166136261u;
@@ -1093,22 +1094,27 @@ void pes6_vk_set_cache(const char *path) {
     for (int k = 0; k < 2; k++)
         for (size_t i = 0; i < n[k]; i++) { h ^= w[k][i]; h *= 16777619u; }
     snprintf(g_pc_path, sizeof g_pc_path, "%s.%08x", path, h);
-}
-
-static void vk_cache_open(void) {
-    if (G.pcache) return;
-    void *data = NULL;
-    size_t n = 0;
-    FILE *f = g_pc_path[0] ? fopen(g_pc_path, "rb") : NULL;
+    /* Read the pipeline cache here, on the main thread during app start: reading it from the GE
+     * thread on the first draw stalled menus on slow storage. */
+    FILE *f = fopen(g_pc_path, "rb");
     if (f) {
         fseek(f, 0, SEEK_END);
         const long sz = ftell(f);
         fseek(f, 0, SEEK_SET);
-        if (sz > 0 && sz < (64 << 20) && (data = malloc((size_t)sz)) != NULL) {
-            if (fread(data, 1, (size_t)sz, f) == (size_t)sz) n = (size_t)sz; else { free(data); data = NULL; }
+        if (sz > 0 && sz < (64 << 20)) {
+            g_pc_preload = (uint8_t *)malloc((size_t)sz);
+            if (g_pc_preload && fread(g_pc_preload, 1, (size_t)sz, f) == (size_t)sz) g_pc_preload_len = (size_t)sz;
+            else { free(g_pc_preload); g_pc_preload = NULL; }
         }
         fclose(f);
     }
+}
+
+static void vk_cache_open(void) {
+    if (G.pcache) return;
+    void *data = g_pc_preload;
+    size_t n = g_pc_preload_len;
+    g_pc_preload = NULL; g_pc_preload_len = 0;
     VkPipelineCacheCreateInfo ci = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
     ci.initialDataSize = n; ci.pInitialData = data;
     if (vkCreatePipelineCache(G.dev, &ci, NULL, &G.pcache) != VK_SUCCESS) {
@@ -1119,28 +1125,51 @@ static void vk_cache_open(void) {
     fprintf(stderr, "ge_vk: pipeline cache %s (%zu bytes loaded)\n", G.pcache ? "on" : "unavailable", n);
 }
 
-static void vk_cache_save(void) {
-    if (!G.pcache || !g_pc_path[0] || !G.pc_dirty) return;
-    G.pc_dirty = 0;
-    G.pc_saved = time(NULL);
-    size_t n = 0;
-    if (vkGetPipelineCacheData(G.dev, G.pcache, &n, NULL) != VK_SUCCESS || n == 0 || n > (64u << 20)) return;
-    void *data = malloc(n);
-    if (!data) return;
-    if (vkGetPipelineCacheData(G.dev, G.pcache, &n, data) == VK_SUCCESS) {
-        char tmp[760];
-        snprintf(tmp, sizeof tmp, "%s.tmp", g_pc_path);
-        FILE *f = fopen(tmp, "wb");
-        if (f) {
-            const int ok = fwrite(data, 1, n, f) == n;
-            if (fclose(f) == 0 && ok) rename(tmp, g_pc_path); else remove(tmp);
-        }
-    }
-    free(data);
-}
-
 static unsigned g_pgen;                                        /* bumps when the table is emptied */
 static pthread_mutex_t g_pmx = PTHREAD_MUTEX_INITIALIZER;     /* guards G.pipe / G.pkey / G.npipes */
+
+/* The list of pipeline states for the next session's background warm-up is written off the GE
+ * thread: on this phone even a small storage write on that thread is a visible hitch. */
+static _Atomic int g_keys_want, g_keys_busy;
+static void *vk_keys_thread(void *arg) {
+    (void)arg;
+    for (;;) {
+        atomic_store_explicit(&g_keys_want, 0, memory_order_relaxed);
+        vk_key *keys = NULL;
+        int n = 0;
+        pthread_mutex_lock(&g_pmx);
+        n = G.npipes;
+        if (n > 0 && (keys = (vk_key *)malloc(sizeof *keys * (size_t)n)) != NULL)
+            memcpy(keys, G.pkey, sizeof *keys * (size_t)n);
+        else n = 0;
+        pthread_mutex_unlock(&g_pmx);
+        if (g_pc_path[0]) {
+            char path[760], tmp[770];
+            snprintf(path, sizeof path, "%s.keys", g_pc_path);
+            snprintf(tmp, sizeof tmp, "%s.tmp", path);
+            FILE *f = fopen(tmp, "wb");
+            if (f) {
+                const int ok = !n || fwrite(keys, sizeof *keys, (size_t)n, f) == (size_t)n;
+                if (fclose(f) == 0 && ok) rename(tmp, path); else remove(tmp);
+            }
+        }
+        free(keys);
+        if (!atomic_load_explicit(&g_keys_want, memory_order_acquire)) {
+            atomic_store_explicit(&g_keys_busy, 0, memory_order_release);
+            if (!atomic_load_explicit(&g_keys_want, memory_order_acquire)) break;
+            if (atomic_exchange_explicit(&g_keys_busy, 1, memory_order_acq_rel)) break;
+        }
+    }
+    return NULL;
+}
+static void vk_keys_request(void) {
+    if (!g_pc_path[0]) return;
+    atomic_store_explicit(&g_keys_want, 1, memory_order_release);
+    if (atomic_exchange_explicit(&g_keys_busy, 1, memory_order_acq_rel)) return;
+    pthread_t t;
+    if (pthread_create(&t, NULL, vk_keys_thread, NULL) == 0) pthread_detach(t);
+    else atomic_store_explicit(&g_keys_busy, 0, memory_order_release);
+}
 
 /* The index of the key in the table, or -1. The caller holds g_pmx. */
 /* The pipelines are looked up by hash, not by walking the table: a match frame swaps state between a
@@ -1253,7 +1282,6 @@ static VkPipeline vk_pipe_add(const vk_key *k, VkPipeline p) {
     G.pkey[G.npipes] = *k;
     G.pipe[G.npipes++] = p;
     vk_pipe_rehash();
-    G.pc_dirty = 1;
     pthread_mutex_unlock(&g_pmx);
     return p;
 }
@@ -1309,12 +1337,7 @@ static VkPipeline vk_pipeline(const vk_key *k) {
     VkPipeline p = vk_pipeline_make(k);
     if (!p) return VK_NULL_HANDLE;
     p = vk_pipe_add(k, p);
-    if (g_pc_path[0]) {                                  /* remember the state for the next sessions' background pass */
-        char path[760];
-        snprintf(path, sizeof path, "%s.keys", g_pc_path);
-        FILE *f = fopen(path, "ab");
-        if (f) { fseek(f, 0, SEEK_END); if (ftell(f) < (long)(512 * sizeof *k)) fwrite(k, sizeof *k, 1, f); fclose(f); }
-    }
+    vk_keys_request();                                   /* remember the state for next session, off this thread */
     last_k = *k; last_p = p; last_gen = g_pgen;
     return p;
 }
@@ -2747,7 +2770,6 @@ static void vk_opaque(VkCommandBuffer cb) {
 /* The picture (and the controls, if any) go to the window. */
 void pes6_vk_swap(void) {
     if (!G.pend.active) return;
-    if (G.pc_dirty && time(NULL) - G.pc_saved >= 10) vk_cache_save();      /* new shaders compiled: keep them */
     VkCommandBuffer cb = G.pend.cb;
     const uint32_t idx = G.pend.idx;
     vk_frame *f = &G.fr[G.fidx];
@@ -2925,13 +2947,11 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     if (G.tick % 300 == 0) {                        /* where the memory is going (docs/43) */
         VkDeviceSize vb = 0;
         for (int i = 0; i < VK_NFRAMES; i++) vb += G.fr[i].vsize;
-        size_t pc = 0;
-        if (G.pcache) vkGetPipelineCacheData(G.dev, G.pcache, &pc, NULL);
         fprintf(stderr, "ge_vk: memory: textures %.0f MB, vertex buffers %.0f MB, xf blocks %.0f MB, "
-                "pipelines %d, pipeline cache %.0f kB; fixed meshes: %u of %u vertices, %u of %u indices at most, %u restarts\n",
+                "pipelines %d; fixed meshes: %u of %u vertices, %u of %u indices at most, %u restarts\n",
                 (double)g_tex_bytes / (1024.0 * 1024.0), (double)vb / (1024.0 * 1024.0),
                 (double)g_xf_maxblocks * XF_BLOCK_FLOATS * sizeof(float) / (1024.0 * 1024.0),
-                G.npipes, (double)pc / 1024.0, g_fix_peak_v, GL_FIXED_VERTS, g_fix_peak_i, GL_FIXED_IDX, g_fix_resets);
+                G.npipes, g_fix_peak_v, GL_FIXED_VERTS, g_fix_peak_i, GL_FIXED_IDX, g_fix_resets);
     }
     if (g_gl_timing > 0 && G.tick % 300 == 0) {
         fprintf(stderr, "[vk] %llu flushes, %llu commands; ms: copy %.0f  record+submit %.0f  GPU wait %.0f\n",

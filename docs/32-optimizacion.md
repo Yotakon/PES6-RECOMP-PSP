@@ -483,3 +483,18 @@ log del Retroid Pocket 5 se vio `record+submit` de 6,5–12 s por 300 cuadros, `
 `android_main` usa ahora un búfer de 64 KB para `stderr` y hace `fflush` cada 5 s (y al pausar,
 reanudar o salir); `[slow]` se limita a 12 líneas por ventana de 5 s e indica cuántas omite. Las
 pruebas de rendimiento deben hacerse sin `PES6_VK_TRACE`/`PES6_SLOW_LOG` si el almacenamiento va lento.
+
+## 17. Tirones de ~800 ms en menús y partido: `vkGetPipelineCacheData` en el hilo GE (25/12/2026)
+
+Log del Retroid Pocket 5 (Adreno 650), 1.1.77-beta: `[slow]` de 576–1238 ms con `waiting for the
+GE` ~800 ms y `GE thread busy` bajo (3–24 ms), también en `scene 2/4` (menús). Ocurría cada
+~300 presents. Causa: `pes6_ge_gl_present` imprime `ge_vk: memory` cada 300 cuadros y llamaba a
+`vkGetPipelineCacheData` para mostrar el tamaño del caché; además `vk_cache_save()` (cada 10 s
+tras compilar pipelines) y el append de `.keys` hacían lo mismo/en disco en el hilo GE. En
+Adreno esa llamada al driver bloquea cientos de ms.
+
+Arreglo (`runtime/common/ge_vk.c`): el caché binario se lee una vez en el hilo principal al
+arrancar (`pes6_vk_set_cache`), `ge_vk: memory` ya no consulta el driver, se elimina el guardado
+binario en caliente (`vk_cache_save`) y la lista `.keys` se escribe en un hilo aparte
+(`vk_keys_request`/`vk_keys_thread`) desde memoria; `vk_pipeline` no abre archivos. Sintaxis
+`ge.c` con Vulkan OK; falta APK y prueba en dispositivo.

@@ -2110,3 +2110,13 @@ Aprendido (22/12):
   `(elementos/64, trabajos)`; `cloth.comp` lee la entrada con el índice de workgroup Y. Mismo
   orden de pases, relojes y valores; 24 dispatches/cuadro normal y 662 en un settle de 60.
 - Verificado: `glslangValidator` OK y `ge.c` con Vulkan pasa sintaxis (CI); pendiente APK y prueba en dispositivo.
+
+## Tirones de ~800 ms en menús y partido (25/12/2026)
+
+- Log Adreno 650: `[slow]` de 576–1238 ms con `waiting for GE` ~800 ms y `GE thread busy` bajo,
+  cada ~300 presents también en menús. Causa: `ge_vk: memory` llamaba a `vkGetPipelineCacheData`
+  en el hilo GE cada 300 cuadros; también `vk_cache_save` y el append de `.keys` escribían en el
+  hilo GE. En Adreno esa consulta al driver bloquea cientos de ms.
+- Arreglo `runtime/common/ge_vk.c`: caché binario precargado en el hilo principal al arrancar,
+  sin consulta al driver en `ge_vk: memory`, sin guardado binario en caliente y `.keys` escrito
+  por un hilo aparte desde memoria. Verificado sintaxis Vulkan; falta APK.
