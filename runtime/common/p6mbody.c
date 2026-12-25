@@ -1127,42 +1127,16 @@ static void chunk_hook(void) {
     pthread_mutex_unlock(&g_mu);
 }
 
-/* Manos: el jugador de campo usa las deformables del juego (banderas +28/+56 de sus registros, como
- * PS2) y el portero con guantes solo el guante de su modelo (nodo 0x7b). La entidad dice cual es:
- * [12] distinto de 0 = de campo, [510] = portero con guantes. */
-#define KEEPERS 64
-static uint32_t g_keeper[KEEPERS];          /* objetos de porteros con guantes */
-
+/* Manos: la mano del cuerpo (cats 2/42 del nodo 0x65) no se dibuja nunca. El jugador de campo usa la
+ * deformable del juego (banderas +28/+56 de sus registros, como PS2) y el portero solo el guante de su
+ * modelo (nodo 0x7b). Entidad [12] distinto de 0 = jugador de campo. */
 static void state_near_hook(void) {
     const uint32_t ent = psp_cpu.r[4];
     psp_orig_player_state_near();
     const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
-    if (!regs) return;
-    const int field = psp_read32(ent + 12) != 0, gk = !field && psp_read8(ent + 510) != 0;
-    unsigned slot = (obj >> 4) % KEEPERS;
-    for (int i = 0; i < KEEPERS && g_keeper[slot] && g_keeper[slot] != obj; i++) slot = (slot + 1) % KEEPERS;
-    if (gk) g_keeper[slot] = obj;
-    else if (g_keeper[slot] == obj) g_keeper[slot] = 1;          /* el objeto pasa a otro jugador */
-    if (field) {
-        psp_write32(regs + 28, 1);
-        psp_write32(regs + 56, 1);
-    }
-    static uint32_t seen[96];
-    static unsigned nseen;
-    const uint32_t tag = obj ^ (field ? 1u : 0u) ^ (gk ? 2u : 0u);
-    unsigned k = 0;
-    while (k < nseen && seen[k] != tag) k++;
-    if (k == nseen && nseen < 96) {
-        seen[nseen++] = tag;
-        fprintf(stderr, "[manos] obj %08x campo=%d portero=%d\n", obj, field, gk);
-    }
-}
-
-static int is_keeper(uint32_t obj) {
-    unsigned slot = (obj >> 4) % KEEPERS;
-    for (int i = 0; i < KEEPERS && g_keeper[slot]; i++, slot = (slot + 1) % KEEPERS)
-        if (g_keeper[slot] == obj) return 1;
-    return 0;
+    if (!regs || !psp_read32(ent + 12)) return;
+    psp_write32(regs + 28, 1);
+    psp_write32(regs + 56, 1);
 }
 
 static void parts_hook(void) {
@@ -1174,15 +1148,7 @@ static void parts_hook(void) {
     const int n = (int8_t)psp_read8(set + 4);
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
-    /* la mano del cuerpo solo si el juego no dibuja la suya (deformable o guante del portero) */
-    const uint32_t regs = psp_read32(obj + 24);
-    const int own_hand = !is_keeper(obj) && !(regs && psp_read32(regs + 28));
-    const uint64_t bits = pes6_ps2vis(o, p) | (own_hand ? BARE_HAND_CATS : 0);
-    {   /* CI: cuantas veces se decide cada cosa */
-        static unsigned n[3], total;
-        n[is_keeper(obj) ? 0 : own_hand ? 2 : 1]++;
-        if (++total % 2000 == 0) fprintf(stderr, "[manos] portero=%u deformable=%u cuerpo=%u\n", n[0], n[1], n[2]);
-    }
+    const uint64_t bits = pes6_ps2vis(o, p);
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
@@ -1429,10 +1395,10 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     if (r.node == 0x7b) bits |= GLOVE_CATS;
     if (r.node == NODE_BOOTS) bits |= stud_cats();
     const int loose = (bits >> 0x14) & 1;
-    /* las manos desnudas son solo del nodo 0x65: en los demas nodos las cats 2/42 son accesorios */
-    if (r.node != 0x65 && (bits & BARE_HAND_CATS)) {
-        if (!p6mbody_any(bm, r.node, bits & ~BARE_HAND_CATS) && p6mbody_any(bm, r.node, bits)) { *mesh = NULL; return 1; }
-        bits &= ~BARE_HAND_CATS;
+    /* nodo que en el modelo solo trae cats 2/42 (accesorios que no se muestran): tampoco el del juego */
+    if (r.node != 0x65 && !p6mbody_any(bm, r.node, bits) && p6mbody_any(bm, r.node, bits | BARE_HAND_CATS)) {
+        *mesh = NULL;
+        return 1;
     }
     if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
     static int split = -1;
