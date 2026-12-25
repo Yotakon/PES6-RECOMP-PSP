@@ -1486,6 +1486,7 @@ static int xf_wanted(void) {
 
 #ifdef PES6_HAVE_GL
 static float g_xf_morph[36];         /* lo propio del bloque en modo 3 (mesh_draw) */
+static float g_xf_cloth;             /* modo 2: donde estan los desplazamientos de la tela (0 = no) */
 /* The block the vertex shader reads for one skinned draw, laid out as vec4 arrays (std140): eight
  * bone matrices (four columns each), the world matrix, the four lights, the material and the fog
  * row. It mirrors what light_vertex does, so the GPU and the CPU agree. Returns its index, or -1. */
@@ -1517,6 +1518,7 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
         o[8] = B[6]; o[9] = B[7]; o[10] = B[8];
         o[12] = B[9]; o[13] = B[10]; o[14] = B[11];
     }
+    if (mode == 2) b[3] = g_xf_cloth;                   /* bone[0].w, libre en los huesos */
     for (int k = 0; k < 3; k++) {                       /* world: wp = p*x + y + z + translation */
         b[128 + k] = S.world[k];
         b[132 + k] = S.world[3 + k];
@@ -2071,6 +2073,26 @@ static pes6_ge_body_fn g_body;
 void pes6_ge_set_body(pes6_ge_body_fn fn) { g_body = fn; }
 uint32_t pes6_ge_target(void) { return ((S.cmd[C_FBW] & 0xFF0000u) << 8) | S.cmd[C_FBP]; }
 void pes6_ge_set_mesh(pes6_ge_mesh_fn fn) { g_mesh = fn; }
+
+#if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
+int pes6_ge_cloth_ready(void) {          /* PES6_GPU_CLOTH=0: la tela en la CPU */
+    static int off = -1;
+    if (off < 0) { const char *e = getenv("PES6_GPU_CLOTH"); off = e && *e == '0'; }
+    return !off && G.on && g_cl_pipe && xf_wanted() >= 2;
+}
+int pes6_ge_cloth_slot(uint32_t slot, const pes6_ge_cloth_shape *shape) { return cloth_vk_slot(slot, shape); }
+void pes6_ge_cloth_step(uint32_t slot, const pes6_ge_cloth_plan *plan, const float *from, const float *to,
+                        const float *acc, const float *pose, uint32_t nbones) {
+    cloth_vk_step(slot, plan, from, to, acc, pose, nbones);
+}
+#else
+int pes6_ge_cloth_ready(void) { return 0; }
+int pes6_ge_cloth_slot(uint32_t slot, const pes6_ge_cloth_shape *shape) { (void)slot; (void)shape; return 0; }
+void pes6_ge_cloth_step(uint32_t slot, const pes6_ge_cloth_plan *plan, const float *from, const float *to,
+                        const float *acc, const float *pose, uint32_t nbones) {
+    (void)slot; (void)plan; (void)from; (void)to; (void)acc; (void)pose; (void)nbones;
+}
+#endif
 static pes6_ge_ball_fn g_ball;
 void pes6_ge_set_ball(pes6_ge_ball_fn fn) { __atomic_store_n(&g_ball, fn, __ATOMIC_RELEASE); }
 pes6_ge_mesh_fn pes6_ge_mesh_current(void) { return g_mesh; }
@@ -2404,6 +2426,8 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     int fixed_mode = skinned ? 2 : 0;
     if (!skinned) { g_xf_prim = 0; g_xf_bone = -1; }     /* cada pasada decide su ruta */
     int fixed_try = fixed_mode && m->uid && passes == 1 && g_xf_prim == 2;
+    /* Tela en la GPU: solo en la malla fija (el shader busca el nodo por el indice del vertice). */
+    const uint32_t cloth_at = skinned && m->cloth_uid && m->cloth_node ? cloth_vk_offsets(m->cloth_slot) : 0;
     /* Cara con gestos: vértices y los 15 desplazamientos quedan en la GPU (modo 3); la CPU solo
      * manda los pesos, la matriz y las UV del dibujo. PES6_GPU_MORPH=0: como antes, en la CPU. */
     int64_t morph_base = -1;
@@ -2469,7 +2493,8 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         const uint32_t what[] = { (uint32_t)id, (uint32_t)(id >> 32),
                                   fixed_mode == 3 ? first : tramo, sh.ambient,
                                   (uint32_t)sh.lit | ((uint32_t)fixed_mode << 8),
-                                  fixed_mode == 3 ? last : 0u };
+                                  fixed_mode == 3 ? last : 0u,
+                                  (uint32_t)m->cloth_uid, (uint32_t)(m->cloth_uid >> 32) };
         /* en modo 3 el vértice guarda las UV crudas y las del dibujo van en el bloque */
         const float how[] = { sh.su, sh.sv, sh.ou, sh.ov, sh.tw, sh.th };
         uint64_t key = 1469598103934665603ull;
@@ -2483,7 +2508,9 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         const int ready = n3 <= MAX_VERTS && gl_fixed_ready(e ? 0 : n3);
         if (ready) {
             /* un vaciado al hacer sitio olvida el bloque: se vuelve a hacer */
+            g_xf_cloth = (float)cloth_at;
             const int bi = xf_block_new(&sh, 0, fixed_mode);
+            g_xf_cloth = 0.0f;
             e = gl_fixed_find(key);
             if (bi >= 0) {
                 g_xf_prim = fixed_mode;
@@ -2579,13 +2606,15 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             }
         }
 #if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
-        const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n, fixed_src, fixed_mode == 3 ? morph_base : -1) : NULL;
+        const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n, fixed_src, fixed_mode == 3 ? morph_base : -1,
+                                                   cloth_at ? m->cloth_node : NULL) : NULL;
         if (kept) {
             g_fixed_new++;
             if (!skinned && g_p6m_scene_active && fixed_key) g_p6m.fixed_new++;
             gl_draw_fixed(c, kept);
         } else {
             if (!skinned && g_p6m_scene_active && fixed_key) g_p6m.fallback_mem++;
+            if (fixed_key && cloth_at) g_xf_bone = xf_block_new(&sh, 0, 2);   /* sin tela: no hay indice */
             if (G.on) gl_draw(c, 3, n);
             else raster_parallel(c, 3, n);
         }

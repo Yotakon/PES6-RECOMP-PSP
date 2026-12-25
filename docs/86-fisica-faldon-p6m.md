@@ -35,3 +35,13 @@ constante). El supuesto anterior de que la pose llegaba en el campo era falso. A
 guarda la vista con la que se compuso y la tela se simula con `vista^-1 * pose`, de modo que la
 gravedad apunta siempre al suelo y girar la cámara no empuja nada. Cambios por debajo de 1 mm se
 tratan como pose quieta (redondeo al restar la cámara). Prueba: `tools/p6mbody_camara_test.c`.
+
+## Tela en la GPU (Vulkan)
+
+`shaders/cloth.comp` hace los subpasos de `p6mcloth_substep` y `ge.vert` (modo 2) suma el resultado a la
+malla fija. La CPU solo decide el paso (`p6mcloth_prepare`: reinicio, pausa, aceleración, reloj).
+`PES6_GPU_CLOTH=0` la devuelve a la CPU; sin Vulkan o sin cola de cómputo se queda en la CPU.
+
+Los dos relojes del aleteo se pasan reducidos a una vuelta (el `sin()` de un móvil pierde precisión con
+ángulos grandes). La GPU y la CPU no dan números idénticos al correr: el método amplifica el redondeo
+(la CPU contra sí misma, moviendo un valor de la pose un paso de `float`, se separa lo mismo).

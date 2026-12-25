@@ -23,8 +23,8 @@ jobs:
       - name: Shaders
         run: |
           S=runtime/common/shaders
-          for f in ge.vert ge.frag ov.vert ov.frag; do glslc -O $S/$f -o /tmp/$f.spv; done
-          python3 tools/spv2c.py /tmp/ge.vert.spv /tmp/ge.frag.spv /tmp/ov.vert.spv /tmp/ov.frag.spv /tmp/ge_vk_spv.h
+          for f in ge.vert ge.frag ov.vert ov.frag cloth.comp; do glslc -O $S/$f -o /tmp/$f.spv; done
+          python3 tools/spv2c.py /tmp/ge.vert.spv /tmp/ge.frag.spv /tmp/ov.vert.spv /tmp/ov.frag.spv /tmp/cloth.comp.spv /tmp/ge_vk_spv.h
       - name: Compilar
         run: |
           cmake -S third_party/psprecomp -B /tmp/pr -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-DPSP_MEM_FAST

@@ -18,6 +18,7 @@
 #define RANGE_M     0.14f
 #define INERTIA     0.55f
 #define SUB_HZ      120.0f
+#define SETTLE_STEPS 60
 #define TELEPORT_M  1.0f
 #define STILL_M 0.001f          /* 1 mm */
 #define MAX_CATCHUP 6u                /* vblanks; mas es un corte: se reinicia */
@@ -25,6 +26,7 @@
 
 struct p6mcloth {
     const p6m_model *m;
+    uint64_t uid;                     /* distinto en cada p6mcloth_build */
     uint32_t nn, ne, nt, nshirt;      /* nodos, aristas, triangulos (los primeros, camiseta) */
     uint32_t *vert;                   /* vertice del modelo de cada nodo de tela */
     float *wt;                        /* 0 = sigue al cuerpo */
@@ -37,6 +39,7 @@ struct p6mcloth_state {
     float (*t)[3], (*vel)[3], (*acc)[3], (*x)[3], (*n)[3], (*push)[3], (*old)[3];
     float *len, *cnt;
     float (*off)[3];                  /* desplazamiento en reposo, por nodo */
+    float (*from)[3];                 /* posiciones del paso anterior (p6mcloth_prepare) */
     uint64_t vblank, seen;            /* ultimo paso simulado y ultima vez que se dibujo */
     double time;
     int live, moving;
@@ -327,6 +330,7 @@ p6mcloth *p6mcloth_build(const p6m_model *m, int loose) {
         if (!nn) goto done;
     }
     ok = 1;
+    { static uint64_t next; c->uid = ++next; }
 done:
     free(weld); free(rep); free(par); free(node); free(all); free(cat); free(sumy); free(wt); free(num); free(mark);
     if (!ok) { p6mcloth_free(c); return NULL; }
@@ -340,18 +344,18 @@ float p6mcloth_node_weight(const p6mcloth *c, uint32_t i) { return c->wt[i]; }
 void p6mcloth_state_free(p6mcloth_state *s) {
     if (!s) return;
     free(s->q); free(s->qv); free(s->t); free(s->vel); free(s->acc); free(s->x); free(s->n);
-    free(s->push); free(s->old); free(s->len); free(s->cnt); free(s->off); free(s);
+    free(s->push); free(s->old); free(s->len); free(s->cnt); free(s->off); free(s->from); free(s);
 }
 
 p6mcloth_state *p6mcloth_state_new(const p6mcloth *c) {
     p6mcloth_state *s = calloc(1, sizeof *s);
     if (!s) return NULL;
 #define A(f) s->f = calloc(c->nn, sizeof *s->f)
-    A(q); A(qv); A(t); A(vel); A(acc); A(x); A(n); A(push); A(old); A(cnt); A(off);
+    A(q); A(qv); A(t); A(vel); A(acc); A(x); A(n); A(push); A(old); A(cnt); A(off); A(from);
 #undef A
     s->len = calloc(c->ne, sizeof *s->len);
     if (!s->q || !s->qv || !s->t || !s->vel || !s->acc || !s->x || !s->n || !s->push || !s->old ||
-        !s->cnt || !s->off || !s->len) {
+        !s->cnt || !s->off || !s->len || !s->from) {
         p6mcloth_state_free(s);
         return NULL;
     }
@@ -468,15 +472,17 @@ static void settle(const p6mcloth *c, p6mcloth_state *s, float unit, float windi
         if (c->wt[i] > 0.02f) s->q[i][1] = 9.81f * unit * c->wt[i] / (om * om);   /* +Y abajo */
     const p6mcloth_env e = { .h = 1.0f / SUB_HZ, .unit = unit, .winding = winding, .up = { 0, -1, 0 } };
     memset(s->acc, 0, c->nn * sizeof *s->acc);
-    for (int j = 0; j < 60; j++) {
+    for (int j = 0; j < SETTLE_STEPS; j++) {
         p6mcloth_substep(c, s, (const float (*)[3])s->t, (const float (*)[3])s->acc, &e);
         for (uint32_t i = 0; i < c->nn; i++)
             for (int k = 0; k < 3; k++) s->qv[i][k] *= 0.85f;
     }
 }
 
-void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint64_t vblank) {
-    if (s->live && vblank == s->seen) return;
+/* Lo que decide cada paso (reinicio, pausa, aceleracion, reloj): va en la CPU tanto si los
+ * subpasos se calculan aqui como en la GPU (cloth.comp). 0 = este vblank no se simula. */
+int p6mcloth_prepare(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint64_t vblank, p6mcloth_plan *pl) {
+    if (s->live && vblank == s->seen) return 0;
     const p6m_model *m = c->m;
     /* corte = el jugador dejo de dibujarse; una pausa (pose igual) no lo es */
     int reset = !s->live || vblank - s->seen > MAX_CATCHUP, moved = 0;
@@ -501,57 +507,95 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
     s->seen = vblank;
     /* La tela solo se mueve porque el jugador se mueve: con la pose igual (cuadro repetido o
      * repeticion en pausa) queda como esta, gire lo que gire la camara. */
-    if (!reset && !moved) return;
+    if (!reset && !moved) return 0;
     if (passed > MAX_CATCHUP) { passed = 2; s->moving = 0; }   /* se reanuda tras una pausa */
     s->vblank = vblank;
     s->live = 1;
+    memset(pl, 0, sizeof *pl);
+    pl->reset = reset;
+    pl->unit = unit;
+    pl->winding = winding;
     if (reset) {
         memcpy(s->t, s->x, c->nn * sizeof *s->t);
-        memset(s->q, 0, c->nn * sizeof *s->q);
-        memset(s->qv, 0, c->nn * sizeof *s->qv);
+        memcpy(s->from, s->x, c->nn * sizeof *s->from);
+        memset(s->acc, 0, c->nn * sizeof *s->acc);
         s->moving = 0;
         s->time = (double)vblank / 60.0;
-        settle(c, s, unit, winding);
+        pl->steps = SETTLE_STEPS;
+        pl->h = 1.0f / SUB_HZ;
+        return 1;
+    }
+    const float dt = (float)passed / 60.0f;
+    float mean[3] = {0, 0, 0};
+    for (uint32_t i = 0; i < c->nn; i++)
+        for (int k = 0; k < 3; k++) {
+            const float v = (s->x[i][k] - s->t[i][k]) / dt;
+            s->acc[i][k] = s->moving ? (v - s->vel[i][k]) / dt : 0;
+            s->vel[i][k] = v;
+            mean[k] += v / (float)c->nn;
+        }
+    s->moving = 1;
+    pl->steps = (int)(dt * SUB_HZ + 0.5f);
+    pl->h = dt / (float)pl->steps;
+    pl->time0 = s->time;
+    for (int j = 0; j < pl->steps; j++) s->time += pl->h;
+    pl->speed = sqrtf(mean[0] * mean[0] + mean[2] * mean[2]);
+    for (int k = 0; k < 3; k++) pl->air[k] = -mean[k];       /* sin viento: solo el aire al moverse */
+    memcpy(s->from, s->t, c->nn * sizeof *s->from);
+    memcpy(s->t, s->x, c->nn * sizeof *s->t);
+    return 1;
+}
+
+/* El entorno del siguiente subpaso de un plan; *time empieza en pl->time0 y avanza con cada uno. */
+p6mcloth_env p6mcloth_plan_env(const p6mcloth_plan *pl, double *time) {
+    p6mcloth_env e = { .h = pl->h, .unit = pl->unit, .winding = pl->winding,
+                       .up = { 0, -1, 0 } };             /* en el juego +Y va hacia abajo */
+    if (pl->reset) return e;
+    *time += pl->h;
+    e.t = (float)fmod(*time, 3600.0);
+    e.speed = pl->speed;
+    memcpy(e.air, pl->air, sizeof e.air);
+    return e;
+}
+
+void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint64_t vblank) {
+    p6mcloth_plan pl;
+    if (!p6mcloth_prepare(c, s, pose, vblank, &pl)) return;
+    if (pl.reset) {
+        memset(s->q, 0, c->nn * sizeof *s->q);
+        memset(s->qv, 0, c->nn * sizeof *s->qv);
+        settle(c, s, pl.unit, pl.winding);
     } else {
-        const float dt = (float)passed / 60.0f;
-        float mean[3] = {0, 0, 0};
-        for (uint32_t i = 0; i < c->nn; i++)
-            for (int k = 0; k < 3; k++) {
-                const float v = (s->x[i][k] - s->t[i][k]) / dt;
-                s->acc[i][k] = s->moving ? (v - s->vel[i][k]) / dt : 0;
-                s->vel[i][k] = v;
-                mean[k] += v / (float)c->nn;
-            }
-        s->moving = 1;
-        const int steps = (int)(dt * SUB_HZ + 0.5f);
-        float (*from)[3] = malloc(c->nn * sizeof *from), (*to)[3] = malloc(c->nn * sizeof *to),
-              (*at)[3] = malloc(c->nn * sizeof *at);
-        if (from && to && at) {
-            memcpy(from, s->t, c->nn * sizeof *from);
-            memcpy(to, s->x, c->nn * sizeof *to);
-            for (int j = 1; j <= steps; j++) {
-                const float f = (float)j / (float)steps;
+        float (*at)[3] = malloc(c->nn * sizeof *at);
+        if (at) {
+            double time = pl.time0;
+            for (int j = 1; j <= pl.steps; j++) {
+                const float f = (float)j / (float)pl.steps;
                 for (uint32_t i = 0; i < c->nn; i++)
-                    for (int k = 0; k < 3; k++) at[i][k] = from[i][k] + (to[i][k] - from[i][k]) * f;
-                s->time += dt / (float)steps;
-                const float t = (float)fmod(s->time, 3600.0);
-                p6mcloth_env e = {
-                    .h = dt / (float)steps, .t = t, .unit = unit, .winding = winding,
-                    .up = { 0, -1, 0 },               /* en el juego +Y va hacia abajo */
-                    .speed = sqrtf(mean[0] * mean[0] + mean[2] * mean[2]),
-                    .air = { -mean[0], -mean[1], -mean[2] },   /* sin viento: solo el aire al moverse */
-                };
+                    for (int k = 0; k < 3; k++) at[i][k] = s->from[i][k] + (s->t[i][k] - s->from[i][k]) * f;
+                const p6mcloth_env e = p6mcloth_plan_env(&pl, &time);
                 p6mcloth_substep(c, s, (const float (*)[3])at, (const float (*)[3])s->acc, &e);
             }
-            memcpy(s->t, to, c->nn * sizeof *s->t);
         }
-        free(from); free(to); free(at);
+        free(at);
     }
+    const p6m_model *m = c->m;
     for (uint32_t i = 0; i < c->nn; i++) {
         float tg[3], lin[9];
         skin(m, pose, c->vert[i], tg, lin);
         if (!unskin(lin, s->q[i], s->off[i])) memset(s->off[i], 0, sizeof s->off[i]);
     }
+}
+
+void p6mcloth_state_reset(p6mcloth_state *s) { s->live = 0; }
+const float *p6mcloth_from(const p6mcloth_state *s) { return &s->from[0][0]; }
+const float *p6mcloth_to(const p6mcloth_state *s) { return &s->t[0][0]; }
+const float *p6mcloth_acc(const p6mcloth_state *s) { return &s->acc[0][0]; }
+
+p6mcloth_data p6mcloth_get_data(const p6mcloth *c) {
+    const p6mcloth_data d = { c->m, c->nn, c->ne, c->nt, c->vert, c->wt,
+                              (const uint32_t *)c->edge, (const uint32_t *)c->tri, c->uid };
+    return d;
 }
 
 int p6mcloth_node_of(const p6mcloth *c, uint32_t vi) { return vi < c->m->nv ? c->of_vertex[vi] : -1; }

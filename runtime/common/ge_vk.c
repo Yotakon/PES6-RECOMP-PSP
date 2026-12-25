@@ -58,6 +58,8 @@ static PFN_vkCmdCopyBufferToImage pf_vkCmdCopyBufferToImage;
 static PFN_vkCmdCopyImageToBuffer pf_vkCmdCopyImageToBuffer;
 static PFN_vkCmdDraw pf_vkCmdDraw;
 static PFN_vkCmdDrawIndexed pf_vkCmdDrawIndexed;
+static PFN_vkCmdDispatch pf_vkCmdDispatch;
+static PFN_vkCreateComputePipelines pf_vkCreateComputePipelines;
 static PFN_vkCmdBindIndexBuffer pf_vkCmdBindIndexBuffer;
 static PFN_vkCmdEndRenderPass pf_vkCmdEndRenderPass;
 static PFN_vkCmdPipelineBarrier pf_vkCmdPipelineBarrier;
@@ -144,6 +146,8 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkCmdCopyImageToBuffer pf_vkCmdCopyImageToBuffer
 #define vkCmdDraw pf_vkCmdDraw
 #define vkCmdDrawIndexed pf_vkCmdDrawIndexed
+#define vkCmdDispatch pf_vkCmdDispatch
+#define vkCreateComputePipelines pf_vkCreateComputePipelines
 #define vkCmdBindIndexBuffer pf_vkCmdBindIndexBuffer
 #define vkCmdEndRenderPass pf_vkCmdEndRenderPass
 #define vkCmdPipelineBarrier pf_vkCmdPipelineBarrier
@@ -242,6 +246,8 @@ static void vk_resolve(VkInstance inst) {
     pf_vkCmdCopyImageToBuffer = (PFN_vkCmdCopyImageToBuffer)pf_gipa(inst, "vkCmdCopyImageToBuffer");
     pf_vkCmdDraw = (PFN_vkCmdDraw)pf_gipa(inst, "vkCmdDraw");
     pf_vkCmdDrawIndexed = (PFN_vkCmdDrawIndexed)pf_gipa(inst, "vkCmdDrawIndexed");
+    pf_vkCmdDispatch = (PFN_vkCmdDispatch)pf_gipa(inst, "vkCmdDispatch");
+    pf_vkCreateComputePipelines = (PFN_vkCreateComputePipelines)pf_gipa(inst, "vkCreateComputePipelines");
     pf_vkCmdBindIndexBuffer = (PFN_vkCmdBindIndexBuffer)pf_gipa(inst, "vkCmdBindIndexBuffer");
     pf_vkCmdEndRenderPass = (PFN_vkCmdEndRenderPass)pf_gipa(inst, "vkCmdEndRenderPass");
     pf_vkCmdPipelineBarrier = (PFN_vkCmdPipelineBarrier)pf_gipa(inst, "vkCmdPipelineBarrier");
@@ -424,6 +430,7 @@ static struct {
     VkPhysicalDevice phys;
     VkDevice dev;
     VkQueue queue;
+    int compute;                 /* the queue runs compute too */
     uint32_t qfam;
     VkPhysicalDeviceMemoryProperties mem;
     int depth_clamp;
@@ -1400,6 +1407,14 @@ static VkDescriptorSet g_morph_set;
 static struct { uint64_t uid; uint32_t base; } g_morph_mesh[GL_MORPH_MESHES];
 static uint32_t g_morph_n, g_morph_used, g_morph_resets;
 
+#define GL_FIXED_VERTS (1u << 19)                /* 24 MB of distinct vertices: all the kits of a match */
+/* The cloth node of each fixed vertex (+1; 0 = none), beside g_fix (ge.vert, mode 2). */
+static VkBuffer g_node_buf;
+static VkDeviceMemory g_node_mem;
+static void *g_node_map;
+static void gl_flush(void);
+#include "cloth_vk.h"
+
 static int vk_init_morph(void) {
     VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
     ai.descriptorPool = G.dpool; ai.descriptorSetCount = 1; ai.pSetLayouts = &g_morph_dsl;
@@ -1412,6 +1427,14 @@ static int vk_init_morph(void) {
     w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w.pBufferInfo = &bi;
     vkUpdateDescriptorSets(G.dev, 1, &w, 0, NULL);
     g_morph_n = g_morph_used = 0;
+    if (cloth_vk_init() != 0) return -1;
+    if (vk_make_buffer((VkDeviceSize)GL_FIXED_VERTS * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                       &g_node_buf, &g_node_mem, &g_node_map) != 0) return -1;
+    VkDescriptorBufferInfo more[2] = { { g_node_buf, 0, VK_WHOLE_SIZE }, { g_cl_buf, 0, VK_WHOLE_SIZE } };
+    for (int i = 0; i < 2; i++) {
+        w.dstBinding = (uint32_t)(1 + i); w.pBufferInfo = &more[i];
+        vkUpdateDescriptorSets(G.dev, 1, &w, 0, NULL);
+    }
     return 0;
 }
 
@@ -1466,6 +1489,7 @@ static void vk_frame_ready(void) {
     f->dcb_n = 0;
     f->voff = 0;
     f->toff = 0;
+    g_cl_in = 0;
 
     f->ready = 1;
 }
@@ -1554,6 +1578,7 @@ int pes6_ge_gl_enable(int scale) {
         if ((qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && pres) G.qfam = i;
     }
     if (G.qfam == UINT32_MAX) { fprintf(stderr, "ge_vk: no graphics queue that presents\n"); return -1; }
+    G.compute = (qp[G.qfam].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qi = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
     qi.queueFamilyIndex = G.qfam; qi.queueCount = 1; qi.pQueuePriorities = &prio;
@@ -1612,9 +1637,12 @@ int pes6_ge_gl_enable(int scale) {
     li.bindingCount = 2; li.pBindings = lb;
     VKOK(vkCreateDescriptorSetLayout(G.dev, &li, NULL, &G.dsl));
     VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes };
-    VkDescriptorSetLayoutBinding mb = { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL };
+    VkDescriptorSetLayoutBinding mb[3] = {       /* gestures, cloth node of each vertex, cloth arena */
+        { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL },
+        { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL },
+        { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL } };
     VkDescriptorSetLayoutCreateInfo mli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-    mli.bindingCount = 1; mli.pBindings = &mb;
+    mli.bindingCount = 3; mli.pBindings = mb;
     VKOK(vkCreateDescriptorSetLayout(G.dev, &mli, NULL, &g_morph_dsl));
     const VkDescriptorSetLayout sets[2] = { G.dsl, g_morph_dsl };
     VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
@@ -1623,14 +1651,14 @@ int pes6_ge_gl_enable(int scale) {
     VkDescriptorPoolSize ps[3] = {
         { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DS_TOTAL },
         { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_DS_TOTAL },
-        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 } };
+        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4 } };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     /* vkFreeDescriptorSets only returns the sets to the pool when it was created with
      * FREE_DESCRIPTOR_SET_BIT. Without it the frees in vk_drop_tex_image were ignored: after
      * streaming ~16 500 textures (balls preview, match) the pool ran dry and every later draw
      * fell back to the dummy white texture (black text blocks, missing menus). */
     dpi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    dpi.maxSets = VK_DS_TOTAL + 1; dpi.poolSizeCount = 3; dpi.pPoolSizes = ps;
+    dpi.maxSets = VK_DS_TOTAL + 2; dpi.poolSizeCount = 3; dpi.pPoolSizes = ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
     if (vk_make_buffer(VK_XF_RING, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                        &G.xfbuf, &G.xfmem, &G.xfmap) != 0) return -1;
@@ -2139,7 +2167,7 @@ static void gl_note_frame(void) {
  * buffer. Submitted at once; the fence of the frame's last submission (the present) says when it is over. */
 static int g_end_frame;              /* set while the flush at the frame's end runs */
 static void gl_flush(void) {
-    if (!g_ncmds) return;
+    if (!g_ncmds && !g_cl_njobs) return;
     if (g_gl_timing < 0) g_gl_timing = getenv("PES6_GL_TIMING") != NULL;
     uint64_t _t = g_gl_timing ? gl_now() : 0;
     vk_frame_ready();
@@ -2207,6 +2235,7 @@ static void gl_flush(void) {
     for (int t = 0; t <= GL_MAX_TARGETS; t++) last_of[t] = -1;
     for (uint32_t i = 0; i < g_ncmds; i++) last_of[g_cmds[i].st.fbo] = (int)i;
     rs.last = last_of; rs.end_frame = g_end_frame;
+    cloth_vk_record(cb);              /* before the passes that read its offsets */
     for (uint32_t i = 0; i < g_ncmds; i++) { rs.idx = (int)i; gl_run(cb, &rs, &g_cmds[i]); }
     vk_end_pass(cb, &rs);
     vkEndCommandBuffer(cb);
@@ -2314,7 +2343,6 @@ static inline void gl_put_vert(gl_vert *o, const svert *v, int through) {
  * a buffer of their own: written once, then drawn every frame without the CPU touching a vertex.
  * They are indexed: a body repeats each vertex in about three triangles, so only the distinct ones are
  * stored (3x less memory) and the triangles are 16-bit indices into them. */
-#define GL_FIXED_VERTS (1u << 19)                /* 24 MB of distinct vertices: all the kits of a match */
 #define GL_FIXED_IDX   (1u << 21)                /* 4 MB of 16-bit indices */
 #define GL_FIXED_SLOTS 4096
 typedef struct { uint64_t key; uint32_t first, count, vfirst; int opaque; } gl_fixed;   /* first/count: indices */
@@ -2391,7 +2419,8 @@ static int64_t gl_morph_ready(uint64_t uid, uint32_t nv, const float *morph) {
  * morph_base >= 0 (mode 3): each vertex carries its slot in the gesture buffer.
  * src[k] is the mesh vertex that corner k was made from (0xFFFFFFFF: no sharing): corners from the
  * same one are the same vertex, so it is stored once. */
-static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *src, int64_t morph_base) {
+static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *src, int64_t morph_base,
+                                    const int32_t *node) {
     static uint32_t slot_of[65536], stamp_of[65536], gen;
     for (uint32_t i = 0; i < 16; i++) {
         gl_fixed *e = &g_fixed[(key + i) % GL_FIXED_SLOTS];
@@ -2415,6 +2444,7 @@ static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *sr
             }
             opaque &= (v.col >> 24) == 0xFF;
             out[nv] = v;
+            ((uint32_t *)g_node_map)[g_fix_used + nv] = node && s != 0xFFFFFFFFu ? (uint32_t)(node[s] + 1) : 0;
             if (s < 65536) { stamp_of[s] = gen; slot_of[s] = nv; }
             idx[k] = (uint16_t)nv++;
         }

@@ -114,6 +114,20 @@ float pes6_ge_model_scale(void);
  * (4x3: tres columnas y la traslación). */
 typedef struct { uint32_t first, count; float bone[8 * 12]; } pes6_ge_batch;
 
+/* Tela en la GPU (Vulkan, shaders/cloth.comp). La forma no cambia nunca bajo un mismo uid. */
+typedef struct {
+    uint64_t uid;
+    uint32_t nn, ne, nt;
+    const uint32_t *vert, *edge, *tri;   /* vertice del modelo de cada nodo; aristas y triangulos */
+    const float *wt, *pos;               /* peso de tela por nodo; posiciones del modelo */
+    const uint8_t *joints, *weights;     /* 4 por vertice del modelo */
+} pes6_ge_cloth_shape;
+typedef struct { int reset, steps; float h, unit, winding, speed, air[3]; double time0; } pes6_ge_cloth_plan;
+/* 0 = no hay tela en la GPU; si la hay, slot: 0 no cabe, 1 listo, 2 listo con estado nuevo. */
+int pes6_ge_cloth_ready(void);
+int pes6_ge_cloth_slot(uint32_t slot, const pes6_ge_cloth_shape *shape);
+void pes6_ge_cloth_step(uint32_t slot, const pes6_ge_cloth_plan *plan, const float *from, const float *to,
+                        const float *acc, const float *pose, uint32_t nbones);
 typedef struct pes6_ge_mesh {
     const float *v;
     uint32_t nv, nt;
@@ -145,6 +159,9 @@ typedef struct pes6_ge_mesh {
     uint32_t nbatch;
     uint64_t uid;            /* si no es 0, v/idx/wt no cambian nunca bajo ese número */
     uint64_t morph_uid;      /* si no es 0, v/idx/col/morph no cambian nunca bajo ese número */
+    const int32_t *cloth_node;   /* tela en la GPU: nodo de cada vertice (-1 = no se mueve) */
+    uint64_t cloth_uid;          /* 0 = sin tela en la GPU */
+    uint32_t cloth_slot;
     uint32_t tex_hash;       /* identidad de contenido de px si es estable (P6M): evita rehash por cuadro */
     int ad_anim;             /* valla PS2 animada: ventana V de 0.25 sobre textura 256x128 */
     float ad_phase;          /* fila inicial (0, 0.25, 0.5, 0.75) */

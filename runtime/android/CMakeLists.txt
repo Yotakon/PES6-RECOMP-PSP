@@ -144,10 +144,12 @@ function(pes6_engine name vulkan)
             COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
             COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ov.vert" -o "${SPV_DIR}/ov.vert.spv"
             COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ov.frag" -o "${SPV_DIR}/ov.frag.spv"
+            COMMAND ${SPV_COMPILE} "${COMMON}/shaders/cloth.comp" -o "${SPV_DIR}/cloth.comp.spv"
             COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv"
-                    "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv" "${SPV_DIR}/ge_vk_spv.h"
+                    "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv" "${SPV_DIR}/cloth.comp.spv"
+                    "${SPV_DIR}/ge_vk_spv.h"
             DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${COMMON}/shaders/ov.vert" "${COMMON}/shaders/ov.frag"
-                    "${PES6_ROOT}/tools/spv2c.py"
+                    "${COMMON}/shaders/cloth.comp" "${PES6_ROOT}/tools/spv2c.py"
             COMMENT "GE shaders -> SPIR-V")
         add_custom_target(ge_shaders DEPENDS "${SPV_DIR}/ge_vk_spv.h")
         add_dependencies(${name} ge_shaders)

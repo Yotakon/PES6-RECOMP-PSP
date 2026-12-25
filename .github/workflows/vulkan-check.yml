@@ -1,7 +1,7 @@
 name: vulkan-check
 on:
   push:
-    paths: ['runtime/common/ge_vk.c', 'runtime/common/ge.c', 'runtime/common/shaders/**', 'tools/spv2c.py', 'runtime/android/**', '.github/workflows/vulkan-check.yml']
+    paths: ['runtime/common/ge_vk.c', 'runtime/common/cloth_vk.h', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/shaders/**', 'tools/spv2c.py', 'runtime/android/**', '.github/workflows/vulkan-check.yml']
   workflow_dispatch:
 jobs:
   check:
@@ -17,8 +17,9 @@ jobs:
           glslangValidator -V runtime/common/shaders/ge.frag -o build/spv/ge.frag.spv
           glslangValidator -V runtime/common/shaders/ov.vert -o build/spv/ov.vert.spv
           glslangValidator -V runtime/common/shaders/ov.frag -o build/spv/ov.frag.spv
+          glslangValidator -V runtime/common/shaders/cloth.comp -o build/spv/cloth.comp.spv
           for f in build/spv/*.spv; do spirv-val "$f"; done
-          python3 tools/spv2c.py build/spv/ge.vert.spv build/spv/ge.frag.spv build/spv/ov.vert.spv build/spv/ov.frag.spv build/spv/ge_vk_spv.h
+          python3 tools/spv2c.py build/spv/ge.vert.spv build/spv/ge.frag.spv build/spv/ov.vert.spv build/spv/ov.frag.spv build/spv/cloth.comp.spv build/spv/ge_vk_spv.h
       - name: ge_vk.c compiles inside ge.c (Android surface code included)
         run: |
           gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPES6_HAVE_GL -DPES6_USE_VK -D__ANDROID__ -DPSP_MEM_FAST \
