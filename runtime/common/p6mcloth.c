@@ -3,7 +3,9 @@
  * Es la misma de la vista previa aprobada (pc_jugador_guantes), con sus mismos valores:
  * subdivision por punto medio, peso de tela segun la altura, muelle 1.7 Hz, amortiguacion 0.11,
  * alcance 14 cm, inercia 0.55, aire al correr, aleteo y gravedad (sin el viento de la previa). La tela no entra hacia
- * el cuerpo. Como en la vista previa, no hay colision con brazos ni piernas.
+ * el cuerpo. La pantaloneta no se acerca a los huesos de las piernas mas de lo que ya esta sin
+ * fisica; sin colision con los brazos.
+ * El dorsal, el nombre y los parches copian el punto de tela que tienen debajo.
  * Los pesos de tela los definimos nosotros: el modelo no los trae.
  */
 #include "p6mcloth.h"
@@ -29,6 +31,9 @@ struct p6mcloth {
     uint32_t *vert;                   /* vertice del modelo de cada nodo de tela */
     float *wt;                        /* 0 = sigue al cuerpo */
     uint32_t (*edge)[2], (*tri)[3];
+    uint8_t *lower;                   /* 1 = a la altura de la pantaloneta */
+    uint32_t nd, (*dn)[3];            /* dorsal y parches: tres nodos de debajo (UINT32_MAX = fijo) */
+    float (*dw)[3];                   /* y sus pesos baricentricos */
     int32_t *of_vertex;               /* vertice del modelo -> nodo, o -1 */
 };
 
@@ -37,6 +42,8 @@ struct p6mcloth_state {
     float (*t)[3], (*vel)[3], (*acc)[3], (*x)[3], (*n)[3], (*push)[3], (*old)[3];
     float *len, *cnt;
     float (*off)[3];                  /* desplazamiento en reposo, por nodo */
+    float seg[4][2][3];               /* piernas en el paso anterior */
+    int nseg;
     uint64_t vblank, seen;            /* ultimo paso simulado y ultima vez que se dibujo */
     double time;
     int live, moving;
@@ -59,7 +66,9 @@ static int in_cats(const p6m_section *s, int loose) {
 static int is_sleeve(uint32_t cat) {
     return cat == 3 || cat == 4 || cat == 23 || cat == 31 || cat == 32 || cat == 33 || cat == 39;
 }
-static int is_subdivided(const p6m_section *s) { return in_cats(s, 0) || in_cats(s, 1); }
+static int is_decal(uint32_t node) { return node == 0x6A || node == 0x79 || node == 0x7C || node == 0x6E; }
+/* lo que va pegado encima se parte igual que la tela de debajo */
+static int is_subdivided(const p6m_section *s) { return in_cats(s, 0) || in_cats(s, 1) || is_decal(s->node); }
 
 /* ---- subdivision ----------------------------------------------------------- */
 
@@ -164,6 +173,31 @@ fail:
 
 /* ---- construccion ---------------------------------------------------------- */
 
+/* punto del triangulo abc mas cercano a p (Ericson, Real-Time Collision Detection 5.1.5):
+ * devuelve la distancia al cuadrado y en w sus coordenadas baricentricas */
+static float closest(const float *p, const float *a, const float *b, const float *c, float w[3]) {
+    float ab[3], ac[3], ap[3], bp[3], cp[3];
+    for (int k = 0; k < 3; k++) { ab[k] = b[k] - a[k]; ac[k] = c[k] - a[k]; ap[k] = p[k] - a[k];
+                                  bp[k] = p[k] - b[k]; cp[k] = p[k] - c[k]; }
+#define DOT(x, y) ((x)[0] * (y)[0] + (x)[1] * (y)[1] + (x)[2] * (y)[2])
+    const float d1 = DOT(ab, ap), d2 = DOT(ac, ap), d3 = DOT(ab, bp), d4 = DOT(ac, bp),
+                d5 = DOT(ab, cp), d6 = DOT(ac, cp);
+    const float va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
+    float v = 0, u = 0;                 /* pesos de b y de c */
+    if (d1 <= 0 && d2 <= 0) { }
+    else if (d3 >= 0 && d4 <= d3) v = 1;
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) v = d1 / (d1 - d3);
+    else if (d6 >= 0 && d5 <= d6) u = 1;
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) u = d2 / (d2 - d6);
+    else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { u = (d4 - d3) / ((d4 - d3) + (d5 - d6)); v = 1 - u; }
+    else { const float den = va + vb + vc; if (den != 0) { v = vb / den; u = vc / den; } }
+#undef DOT
+    w[0] = 1 - v - u; w[1] = v; w[2] = u;
+    float d = 0;
+    for (int k = 0; k < 3; k++) { const float e = ap[k] - v * ab[k] - u * ac[k]; d += e * e; }
+    return d;
+}
+
 static uint32_t root(uint32_t *par, uint32_t a) {
     while (par[a] != a) { par[a] = par[par[a]]; a = par[a]; }
     return a;
@@ -171,7 +205,7 @@ static uint32_t root(uint32_t *par, uint32_t a) {
 
 void p6mcloth_free(p6mcloth *c) {
     if (!c) return;
-    free(c->vert); free(c->wt); free(c->edge); free(c->tri); free(c->of_vertex); free(c);
+    free(c->vert); free(c->wt); free(c->edge); free(c->tri); free(c->of_vertex); free(c->lower); free(c->dn); free(c->dw); free(c);
 }
 
 p6mcloth *p6mcloth_build(const p6m_model *m, int loose) {
@@ -253,12 +287,15 @@ p6mcloth *p6mcloth_build(const p6m_model *m, int loose) {
     c->wt = malloc((size_t)nw * sizeof *c->wt);
     c->edge = malloc((size_t)c->nt * 3 * sizeof *c->edge);
     c->of_vertex = malloc((size_t)nv * sizeof *c->of_vertex);
-    if (!c->vert || !c->wt || !c->edge || !c->of_vertex) goto done;
+    c->lower = malloc((size_t)nw * sizeof *c->lower);
+    if (!c->vert || !c->wt || !c->edge || !c->of_vertex || !c->lower) goto done;
     for (uint32_t w = 0; w < nw; w++) {
         node[w] = UINT32_MAX;
         if (!(mark[w] & 3)) continue;
         node[w] = c->nn;
         c->vert[c->nn] = rep[w];
+        /* la pantaloneta y el borde de camiseta que cuelga sobre ella */
+        c->lower[c->nn] = m->pos[3 * rep[w] + 1] <= top;
         c->wt[c->nn++] = wt[w];
     }
     for (uint32_t i = 0; i < c->nt; i++) {
@@ -272,29 +309,37 @@ p6mcloth *p6mcloth_build(const p6m_model *m, int loose) {
         }
     }
     for (uint32_t v = 0; v < nv; v++) c->of_vertex[v] = node[weld[v]] == UINT32_MAX ? -1 : (int32_t)node[weld[v]];
-    /* dorsal, nombre y parches siguen al vertice de tela mas cercano */
+    /* dorsal, nombre y parches: el triangulo de tela mas cercano a cada vertice y el punto de el */
+    c->dn = malloc((size_t)nv * sizeof *c->dn);
+    c->dw = malloc((size_t)nv * sizeof *c->dw);
+    int32_t *decal = malloc((size_t)nv * sizeof *decal);
+    if (!c->dn || !c->dw || !decal) { free(decal); goto done; }
+    for (uint32_t v = 0; v < nv; v++) decal[v] = -1;
     for (uint32_t s = 0; s < m->nsec; s++) {
         const p6m_section *sec = &m->sec[s];
-        if (sec->node != 0x6A && sec->node != 0x79 && sec->node != 0x7C && sec->node != 0x6E) continue;
+        if (!is_decal(sec->node)) continue;
         for (uint32_t i = 0; i < sec->index_count; i++) {
             const uint32_t v = m->idx[sec->first_index + i];
-            if (c->of_vertex[v] >= 0) continue;
-            float best = INFINITY;
-            for (uint32_t j = 0; j < c->nn; j++) {
-                float d = 0;
-                for (int k = 0; k < 3; k++) {
-                    const float x = m->pos[3 * v + k] - m->pos[3 * c->vert[j] + k];
-                    d += x * x;
-                }
-                if (d < best) { best = d; c->of_vertex[v] = (int32_t)j; }
+            if (c->of_vertex[v] >= 0 || decal[v] >= 0) continue;
+            float best = INFINITY, bw[3] = { 1, 0, 0 };
+            uint32_t bt = 0;
+            for (uint32_t t = 0; t < c->nt; t++) {
+                float w[3];
+                const float d = closest(m->pos + 3 * v, m->pos + 3 * c->vert[c->tri[t][0]],
+                                        m->pos + 3 * c->vert[c->tri[t][1]], m->pos + 3 * c->vert[c->tri[t][2]], w);
+                if (d < best) { best = d; bt = t; memcpy(bw, w, sizeof bw); }
             }
+            if (!c->nt) continue;
+            memcpy(c->dn[c->nd], c->tri[bt], sizeof c->dn[0]);
+            memcpy(c->dw[c->nd], bw, sizeof bw);
+            decal[v] = (int32_t)c->nd++;
         }
     }
     /* Solo se calcula lo que puede cambiar algo: aristas y triangulos con un punto de tela libre y
      * sus vecinos. El resultado es el mismo y son muchos menos puntos. */
     {
         uint32_t *to = malloc((size_t)(c->nn ? c->nn : 1) * sizeof *to);
-        if (!to) goto done;
+        if (!to) { free(decal); goto done; }
         for (uint32_t i = 0; i < c->nn; i++) to[i] = UINT32_MAX;
         uint32_t ne = 0, ntri = 0, nshirt = 0, nn = 0;
         for (uint32_t e = 0; e < c->ne; e++) {
@@ -314,6 +359,7 @@ p6mcloth *p6mcloth_build(const p6m_model *m, int loose) {
             if (to[i] != UINT32_MAX) {
                 to[i] = nn;
                 c->vert[nn] = c->vert[i];
+                c->lower[nn] = c->lower[i];
                 c->wt[nn++] = c->wt[i];
             }
         for (uint32_t e = 0; e < ne; e++) { c->edge[e][0] = to[c->edge[e][0]]; c->edge[e][1] = to[c->edge[e][1]]; }
@@ -322,8 +368,12 @@ p6mcloth *p6mcloth_build(const p6m_model *m, int loose) {
         for (uint32_t v = 0; v < nv; v++)
             if (c->of_vertex[v] >= 0)
                 c->of_vertex[v] = to[c->of_vertex[v]] == UINT32_MAX ? -1 : (int32_t)to[c->of_vertex[v]];
+        for (uint32_t i = 0; i < c->nd; i++)
+            for (int k = 0; k < 3; k++) c->dn[i][k] = to[c->dn[i][k]];
+        for (uint32_t v = 0; v < nv; v++)
+            if (decal[v] >= 0) c->of_vertex[v] = (int32_t)(nn + (uint32_t)decal[v]);
         c->nn = nn; c->ne = ne; c->nt = ntri; c->nshirt = nshirt;
-        free(to);
+        free(to); free(decal);
         if (!nn) goto done;
     }
     ok = 1;
@@ -334,6 +384,7 @@ done:
 }
 
 uint32_t p6mcloth_nodes(const p6mcloth *c) { return c->nn; }
+uint32_t p6mcloth_outputs(const p6mcloth *c) { return c->nn + c->nd; }
 uint32_t p6mcloth_node_vertex(const p6mcloth *c, uint32_t i) { return c->vert[i]; }
 float p6mcloth_node_weight(const p6mcloth *c, uint32_t i) { return c->wt[i]; }
 
@@ -347,8 +398,9 @@ p6mcloth_state *p6mcloth_state_new(const p6mcloth *c) {
     p6mcloth_state *s = calloc(1, sizeof *s);
     if (!s) return NULL;
 #define A(f) s->f = calloc(c->nn, sizeof *s->f)
-    A(q); A(qv); A(t); A(vel); A(acc); A(x); A(n); A(push); A(old); A(cnt); A(off);
+    A(q); A(qv); A(t); A(vel); A(acc); A(x); A(n); A(push); A(old); A(cnt);
 #undef A
+    s->off = calloc((size_t)c->nn + c->nd, sizeof *s->off);
     s->len = calloc(c->ne, sizeof *s->len);
     if (!s->q || !s->qv || !s->t || !s->vel || !s->acc || !s->x || !s->n || !s->push || !s->old ||
         !s->cnt || !s->off || !s->len) {
@@ -361,6 +413,34 @@ p6mcloth_state *p6mcloth_state_new(const p6mcloth *c) {
 const float *p6mcloth_q(const p6mcloth_state *s) { return &s->q[0][0]; }
 
 /* ---- un paso ---------------------------------------------------------------- */
+
+static float seg_point(const float p[3], const float s[2][3], float on[3]) {
+    float ab[3], t = 0, l = 0, d = 0;
+    for (int k = 0; k < 3; k++) { ab[k] = s[1][k] - s[0][k]; l += ab[k] * ab[k]; t += (p[k] - s[0][k]) * ab[k]; }
+    t = l > 0 ? clip01(t / l) : 0;
+    for (int k = 0; k < 3; k++) { on[k] = s[0][k] + t * ab[k]; d += (p[k] - on[k]) * (p[k] - on[k]); }
+    return sqrtf(d);
+}
+
+/* La pantaloneta y el borde que cuelga sobre ella no se acercan a ningun hueso de pierna mas de lo que ya esta sin fisica; a los de la
+ * otra pierna, ademas, le basta con su propio radio. Los radios salen del modelo en cada pose. */
+static void legs(const p6mcloth *c, p6mcloth_state *s, const float (*x0)[3], const p6mcloth_env *e) {
+    for (uint32_t i = 0; i < c->nn; i++) {
+        if (!c->lower[i] || c->wt[i] <= 0.02f) continue;
+        float rest[4], on[3], own = INFINITY;
+        for (int j = 0; j < e->nseg; j++) {
+            rest[j] = seg_point(x0[i], e->seg[j], on);
+            if (rest[j] < own) own = rest[j];
+        }
+        for (int j = 0; j < e->nseg; j++) {
+            float p[3];
+            for (int k = 0; k < 3; k++) p[k] = x0[i][k] + s->q[i][k];
+            const float d = seg_point(p, e->seg[j], on);
+            const float r = rest[j] < own ? rest[j] : own;
+            if (d < r && d > 1e-6f) for (int k = 0; k < 3; k++) s->q[i][k] += (p[k] - on[k]) * (r / d - 1);
+        }
+    }
+}
 
 void p6mcloth_substep(const p6mcloth *c, p6mcloth_state *s, const float (*x0)[3], const float (*acc)[3],
                       const p6mcloth_env *e) {
@@ -423,6 +503,7 @@ void p6mcloth_substep(const p6mcloth *c, p6mcloth_state *s, const float (*x0)[3]
             const float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]), lim = RANGE_M * S * c->wt[i];
             if (l > lim) for (int k = 0; k < 3; k++) q[k] *= lim / (l > 1e-9f ? l : 1e-9f);
         }
+        legs(c, s, x0, e);
     }
     for (uint32_t i = 0; i < c->nn; i++)
         if (c->wt[i] > 0.02f)
@@ -460,13 +541,30 @@ static int unskin(const float a[9], const float d[3], float out[3]) {
     return 1;
 }
 
+/* cadera-rodilla y rodilla-tobillo de cada pierna en el esqueleto t1 (huesos 2-4-12 y 3-5-13) */
+static int leg_segments(const p6m_model *m, const float *pose, float seg[4][2][3]) {
+    static const uint8_t ends[4][2] = { { 2, 4 }, { 4, 12 }, { 3, 5 }, { 5, 13 } };
+    if (!m->bones || m->nbones <= 13) return 0;
+    for (int j = 0; j < 4; j++)
+        for (int e = 0; e < 2; e++) {
+            const float *ib = m->bones[ends[j][e]].inv_bind, *P = pose + 16 * (size_t)ends[j][e];
+            const float a[9] = { ib[0], ib[1], ib[2], ib[4], ib[5], ib[6], ib[8], ib[9], ib[10] };
+            const float t[3] = { -ib[12], -ib[13], -ib[14] };
+            float rest[3];
+            if (!unskin(a, t, rest)) return 0;
+            for (int r = 0; r < 3; r++) seg[j][e][r] = P[r] * rest[0] + P[4 + r] * rest[1] + P[8 + r] * rest[2] + P[12 + r];
+        }
+    return 4;
+}
+
 /* Tras un corte la tela aparece ya caida por su peso, no cayendo (y rebotando) desde cero: parte del
  * equilibrio muelle-gravedad y lo ajusta a las aristas y al cuerpo sin velocidad. */
-static void settle(const p6mcloth *c, p6mcloth_state *s, float unit, float winding) {
+static void settle(const p6mcloth *c, p6mcloth_state *s, float unit, float winding, const float *pose) {
     const float om = 2 * PI * HZ;
     for (uint32_t i = 0; i < c->nn; i++)
         if (c->wt[i] > 0.02f) s->q[i][1] = 9.81f * unit * c->wt[i] / (om * om);   /* +Y abajo */
-    const p6mcloth_env e = { .h = 1.0f / SUB_HZ, .unit = unit, .winding = winding, .up = { 0, -1, 0 } };
+    p6mcloth_env e = { .h = 1.0f / SUB_HZ, .unit = unit, .winding = winding, .up = { 0, -1, 0 } };
+    e.nseg = leg_segments(c->m, pose, e.seg);
     memset(s->acc, 0, c->nn * sizeof *s->acc);
     for (int j = 0; j < 60; j++) {
         p6mcloth_substep(c, s, (const float (*)[3])s->t, (const float (*)[3])s->acc, &e);
@@ -511,7 +609,7 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
         memset(s->qv, 0, c->nn * sizeof *s->qv);
         s->moving = 0;
         s->time = (double)vblank / 60.0;
-        settle(c, s, unit, winding);
+        settle(c, s, unit, winding, pose);
     } else {
         const float dt = (float)passed / 60.0f;
         float mean[3] = {0, 0, 0};
@@ -524,6 +622,8 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
             }
         s->moving = 1;
         const int steps = (int)(dt * SUB_HZ + 0.5f);
+        float seg[4][2][3];
+        const int nseg = leg_segments(c->m, pose, seg);
         float (*from)[3] = malloc(c->nn * sizeof *from), (*to)[3] = malloc(c->nn * sizeof *to),
               (*at)[3] = malloc(c->nn * sizeof *at);
         if (from && to && at) {
@@ -540,17 +640,28 @@ void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint
                     .up = { 0, -1, 0 },               /* en el juego +Y va hacia abajo */
                     .speed = sqrtf(mean[0] * mean[0] + mean[2] * mean[2]),
                     .air = { -mean[0], -mean[1], -mean[2] },   /* sin viento: solo el aire al moverse */
+                    .nseg = s->nseg && nseg ? nseg : 0,
                 };
+                for (int a2 = 0; a2 < e.nseg * 6; a2++)
+                    (&e.seg[0][0][0])[a2] = (&s->seg[0][0][0])[a2] + ((&seg[0][0][0])[a2] - (&s->seg[0][0][0])[a2]) * f;
                 p6mcloth_substep(c, s, (const float (*)[3])at, (const float (*)[3])s->acc, &e);
             }
             memcpy(s->t, to, c->nn * sizeof *s->t);
         }
         free(from); free(to); free(at);
     }
+    s->nseg = leg_segments(m, pose, s->seg);
     for (uint32_t i = 0; i < c->nn; i++) {
         float tg[3], lin[9];
         skin(m, pose, c->vert[i], tg, lin);
         if (!unskin(lin, s->q[i], s->off[i])) memset(s->off[i], 0, sizeof s->off[i]);
+    }
+    for (uint32_t i = 0; i < c->nd; i++) {
+        float *o = s->off[c->nn + i];
+        o[0] = o[1] = o[2] = 0;
+        for (int v = 0; v < 3; v++)
+            if (c->dn[i][v] != UINT32_MAX)
+                for (int k = 0; k < 3; k++) o[k] += c->dw[i][v] * s->off[c->dn[i][v]][k];
     }
 }
 

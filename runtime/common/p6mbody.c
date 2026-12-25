@@ -513,7 +513,7 @@ static cloth_slot *cloth_of(const p6mcloth *b, uint32_t who, uint32_t nbones, ui
     cloth_drop(old);
     old->s = p6mcloth_state_new(b);
     old->pose = malloc((size_t)nbones * 16 * sizeof(float));
-    old->shown = calloc(p6mcloth_nodes(b), 3 * sizeof(float));
+    old->shown = calloc(p6mcloth_outputs(b), 3 * sizeof(float));
     if (!old->s || !old->pose || !old->shown) { cloth_drop(old); return NULL; }
     old->b = b; old->who = who; old->used = vblank; old->posted = ~(uint64_t)0;
     return old;
@@ -712,7 +712,7 @@ void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, 
         else memcpy(c->pose, b->pose, (size_t)b->M.nbones * 16 * sizeof(float));
         c->posted = vblank;
         if (!g_workers) cloth_run(c);
-        memcpy(c->shown, p6mcloth_offsets(c->s), (size_t)p6mcloth_nodes(cl) * 3 * sizeof(float));
+        memcpy(c->shown, p6mcloth_offsets(c->s), (size_t)p6mcloth_outputs(cl) * 3 * sizeof(float));
         if (g_workers) {
             atomic_store_explicit(&c->busy, 1, memory_order_release);
             pthread_mutex_lock(&g_job_mu);
