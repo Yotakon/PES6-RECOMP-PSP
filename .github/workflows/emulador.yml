@@ -95,7 +95,7 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure* || true
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake ninja-build ccache g++ python3 python3-pip zip unzip binutils
-          python3 -m pip install --quiet --break-system-packages pillow
+          python3 -m pip install --quiet --break-system-packages pillow numpy
 
       - name: Datos (ISO)
         env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
@@ -130,6 +130,11 @@ jobs:
           tar -xzf /tmp/pcdata/bodies.tar.gz -C fork/data/bodies
           python3 fork/tools/kits_pc_pack.py inspect fork/data/kits.p6pak | head -4
           test "$(ls fork/data/bodies/body*.p6m | wc -l)" = 149
+          # pc-data trae los huesos sin la paleta de PC y sin las piezas del inner (docs/87)
+          python3 fork/tools/p6m/fix_huesos.py fork/data/bodies
+          python3 fork/tools/p6m/add_inner.py fork/data/bodies
+          # inner puesto en todos los jugadores, solo para verlo en las capturas
+          seq 1 8191 > fork/data/inner.txt
           ls -l fork/data/kits.p6pak
 
       - name: Logos P6PAK (prueba)

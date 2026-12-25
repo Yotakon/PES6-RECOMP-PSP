@@ -37,6 +37,7 @@ if [ -d data/bodies ] && ls data/bodies/*.p6m >/dev/null 2>&1; then
   adb shell mkdir -p $D/assets/bodies >/dev/null 2>&1 || true
   adb push data/bodies/. $D/assets/bodies/ >/dev/null
 fi
+[ -f data/inner.txt ] && adb push data/inner.txt $D/inner.txt >/dev/null
 if [ -f data/kits.p6pak ]; then
   adb shell mkdir -p $D/assets >/dev/null 2>&1 || true
   adb push data/kits.p6pak $D/assets/kits.p6pak >/dev/null
@@ -69,6 +70,7 @@ if [ -n "${ENV_EXTRA:-}" ]; then
   EXTRA="${EXTRA}"$'\n'"$(printf %s "$ENV_EXTRA" | tr ' ' '\n')"
 fi
 if [ -n "${SIN_CUERPOS:-}" ]; then adb shell rm -rf $D/assets/bodies >/dev/null 2>&1 || true; fi
+adb shell wm size 1080x1920; adb shell wm density 420   # capturas 1920x1080
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
   printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
