@@ -1,0 +1,1566 @@
+--------- beginning of main
+12-25 03:42:12.314   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(13)
+12-25 03:42:12.521  4524  4608 D EGL_emulation: app_time_stats: avg=80.99ms min=76.08ms max=92.94ms count=13
+12-25 03:42:12.577   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:42:12.654   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:42:12.993   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:42:13.017   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:42:13.175   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:42:13.404   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(23)
+12-25 03:42:13.585  4524  4608 D EGL_emulation: app_time_stats: avg=81.85ms min=75.07ms max=97.29ms count=13
+12-25 03:42:13.667   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(14)
+12-25 03:42:13.742   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:42:14.037   466   499 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:42:14.060   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:42:14.334   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:42:14.656  4524  4608 D EGL_emulation: app_time_stats: avg=82.35ms min=74.77ms max=97.25ms count=13
+12-25 03:42:14.660   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(14)
+12-25 03:42:14.736   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:42:14.825   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:42:14.894   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(40)
+12-25 03:42:15.149   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(55)
+--------- beginning of radio
+12-25 03:42:15.247   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,22,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:42:15.248  1065  1409 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:42:15.251   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:42:15.318   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:42:15.386   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:42:15.413   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:42:15.511  6363  6363 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:42:15.511  6363  6363 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:42:15.543   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:42:15.543  6363  6364 I Gralloc4: mapper 4.x is not supported
+--------- beginning of kernel
+12-25 03:42:15.734     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:42:15.568   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(2)
+12-25 03:42:15.720  4524  4608 D EGL_emulation: app_time_stats: avg=88.58ms min=81.26ms max=102.44ms count=12
+12-25 03:42:15.994   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:42:16.044   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:42:16.226   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:42:16.429   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(42)
+12-25 03:42:16.610   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(9)
+12-25 03:42:16.761  4524  4608 D EGL_emulation: app_time_stats: avg=86.66ms min=73.77ms max=107.37ms count=12
+12-25 03:42:17.517   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:42:17.724   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(18)
+12-25 03:42:17.813  4524  4608 D EGL_emulation: app_time_stats: avg=87.64ms min=80.15ms max=100.44ms count=12
+12-25 03:42:17.857   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:42:18.013   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:42:18.193   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:42:18.265   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:42:18.659   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(13)
+12-25 03:42:18.715   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:42:18.843  4524  4608 D EGL_emulation: app_time_stats: avg=79.14ms min=73.74ms max=86.45ms count=13
+12-25 03:42:18.919   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(6)
+12-25 03:42:19.032   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+--------- beginning of system
+12-25 03:42:19.116   524   611 D OomAdjuster: Not killing cached processes
+12-25 03:42:19.117   524   611 W ProcessStats: Tracking association SourceState{f8298d5 com.google.android.googlequicksearchbox:search/10132 ImpBg #11817} whose proc state 6 is better than process ProcessState{4cd8ea6 com.google.android.gms/10128 pkg=com.google.android.gms} proc state 14 (14 skipped)
+12-25 03:42:19.125  1819  1819 I BgTaskExecutorImpl: Starting EXCLUSIVE background task INTERNAL_PERIODIC_TASK_SYNC.
+12-25 03:42:19.134  1819  1819 I BgTaskExecutorImpl: Starting EXCLUSIVE background task UPLOAD_ASSISTANT_DEVICE_SETTINGS.
+12-25 03:42:19.161  1819  2730 I A       : Using proto config with mendel
+12-25 03:42:19.161  1819  2730 I A       : Using proto config with mendel
+12-25 03:42:19.162  1819  2730 I A       : Using proto config with mendel
+12-25 03:42:19.162  1819  2730 I A       : Merging legacy hotword config map with new proto.
+12-25 03:42:19.162  1819  2730 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-25 03:42:19.162  1819  2730 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-25 03:42:19.162  1819  2730 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-25 03:42:19.162  1819  2730 I A       : Skipping. Expected model: 2 Found: 1
+12-25 03:42:19.162  1819  2730 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-25 03:42:19.163  1819  2730 I A       : Using proto config with mendel
+12-25 03:42:19.163  1819  2730 I A       : Using proto config with mendel
+12-25 03:42:19.163  1819  2730 I A       : Using proto config with mendel
+12-25 03:42:19.165  1819  2730 I MicroDetectionState: Should stop hotword detection immediately - true
+12-25 03:42:19.192  1819  6365 I NetworkRecognitionRnr: Using pair HTTP connection
+12-25 03:42:19.192  1819  2913 W LocationOracle: getBestLocation(): no location is available
+12-25 03:42:19.194  1819  1819 I BgTaskExecutorImpl: Starting PERIODIC background task OPA_ASSISTANT_LANGUAGE_TRANSITION_TASK.
+12-25 03:42:19.197  1819  2730 W SearchServiceCore: Abort, client detached.
+12-25 03:42:19.198  1819  2910 I A       : [Upload] Connected
+12-25 03:42:19.205  1819  2425 W LocationOracle: No location returned by GMS core getLastLocation()
+12-25 03:42:19.206  1819  1819 E A       : onError
+12-25 03:42:19.206  1819  1819 E A       : com.google.android.apps.gsa.shared.speech.a.m: errorCode: 65561, engine: 2
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.staticplugins.dc.a.e.a(PG:3)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.s3.n.hh(PG:1)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.cd.g.a.f.e(PG:2)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.speech.k.a.g.d(PG:22)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.speech.k.a.g.ks(PG:6)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.s3.o.e(PG:14)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.s3.p.run(PG:1)
+12-25 03:42:19.206  1819  1819 E A       : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+12-25 03:42:19.206  1819  1819 E A       : 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.shared.util.c.a.e.run(PG:2)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+12-25 03:42:19.206  1819  1819 E A       : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 03:42:19.206  1819  1819 E A       : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 03:42:19.206  1819  1819 E A       : 	at java.lang.Thread.run(Thread.java:1012)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.shared.util.c.a.l.run(PG:5)
+12-25 03:42:19.206  1819  1819 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.o: errorCode: 65586, engine: 2
+12-25 03:42:19.206  1819  1819 E A       : 	... 15 more
+12-25 03:42:19.206  1819  1819 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.k: errorCode: 401, engine: 2
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.assistant.shared.n.h.a(PG:5)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.s3.producers.j.hE(PG:2)
+12-25 03:42:19.206  1819  1819 E A       : 	at com.google.android.apps.gsa.speech.k.a.g.d(PG:16)
+12-25 03:42:19.206  1819  1819 E A       : 	... 12 more
+12-25 03:42:19.206  1819  2910 I NetworkRecognitionRnr: Using pair HTTP connection
+12-25 03:42:19.210  1819  2476 W A       : Failed to get connectivityLock in 4000 ms
+12-25 03:42:19.211   524  1899 W JobScheduler: Job didn't exist in JobStore: 50a73fa #u0a132/-49 com.google.android.googlequicksearchbox/com.google.android.apps.gsa.tasks.BackgroundTasksJobService
+12-25 03:42:19.212  1819  2913 I A       : [Upload] Connected
+12-25 03:42:19.218  1819  1819 W A       : Failed to sync device settings.
+12-25 03:42:19.218  1819  1819 I A       : Retrying to sync device settings.
+12-25 03:42:19.225   524  2022 W JobScheduler: Job didn't exist in JobStore: fb93f22 #u0a132/-353 com.google.android.googlequicksearchbox/com.google.android.apps.gsa.tasks.BackgroundTasksJobService
+12-25 03:42:19.226  1819  2730 W SearchServiceCore: Abort, client detached.
+12-25 03:42:19.328   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(2)
+12-25 03:42:19.463   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:42:19.830   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(60)
+12-25 03:42:19.905  4524  4608 D EGL_emulation: app_time_stats: avg=81.68ms min=75.10ms max=91.28ms count=13
+12-25 03:42:19.926   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:42:20.127   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:42:20.129   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:42:20.401   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:42:20.632   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:42:20.897   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(75)
+12-25 03:42:20.975  4524  4608 D EGL_emulation: app_time_stats: avg=82.25ms min=74.36ms max=94.62ms count=13
+12-25 03:42:21.018   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(12)
+12-25 03:42:21.127   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+--------- beginning of events
+12-25 03:42:21.195   524   544 I commit_sys_config_file: [jobs,7]
+12-25 03:42:21.240   524  2022 D ConnectivityService: requestNetwork for uid/pid:10132/1819 activeRequest: null callbackRequest: 149 [NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-25 03:42:21.243   336   372 I netd    : networkSetPermissionForNetwork(101, 0) <1.82ms>
+12-25 03:42:21.251  1065  1065 D TelephonyNetworkFactory[0]: got request NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-25 03:42:21.286   524   799 W TelephonyRegistry: Pid 524 has exceeded half the number of permissible registered listeners. Now at 32
+12-25 03:42:21.287   524   770 I service_manager_slow: [37,time_detector]
+12-25 03:42:21.287  1065  1065 D TelephonyNetworkFactory[0]: onNeedNetworkFor [NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ], mPriority=20, state=UNSATISFIED, mAttachedDataNetwork=null, isMetered=true, created time=03:42:21.251, evaluation result=null] shouldApply true
+12-25 03:42:21.288  1065  1065 D DNC-0   : onAddNetworkRequest: added [NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ], mPriority=20, state=UNSATISFIED, mAttachedDataNetwork=null, isMetered=true, created time=03:42:21.251, evaluation result=null]
+12-25 03:42:21.291  1065  1065 D DN-101-C: ConnectedState: Successfully attached network request [NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ], mPriority=20, state=SATISFIED, mAttachedDataNetwork=DN-101-C, isMetered=true, created time=03:42:21.252, evaluation result=null]
+12-25 03:42:21.292   524   779 D ConnectivityService: NetReassign [149 : null → 101] [c 1] [a 8] [i 42]
+12-25 03:42:21.292   524   779 D ConnectivityService: reportNetworkConnectivity(100, false) by 10132
+12-25 03:42:21.292  1016  2147 D NetworkMonitor/100: Forcing reevaluation for UID 10132. Dns signal count: 0
+12-25 03:42:21.294  1016  6371 D TrafficStats: tagSocket(68) with statsTag=0xffffff81, statsUid=-1
+12-25 03:42:21.295  1016  6371 D TrafficStats: tagSocket(68) with statsTag=0xffffff81, statsUid=-1
+12-25 03:42:21.295  1016  6372 D TrafficStats: tagSocket(75) with statsTag=0xffffff81, statsUid=-1
+12-25 03:42:21.296  1016  6372 D TrafficStats: tagSocket(68) with statsTag=0xffffff81, statsUid=-1
+12-25 03:42:21.297   336  6374 I resolv  : ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+12-25 03:42:21.299   336  6375 I resolv  : ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+12-25 03:42:21.299   336  6373 I resolv  : ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+12-25 03:42:21.299   336  6375 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x72252240e910
+12-25 03:42:21.300   336  6376 I resolv  : ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+12-25 03:42:21.304   336  6373 I resolv  : res_nsend: used send_dg 256 terrno: 0
+12-25 03:42:21.305   336  6374 I resolv  : res_nsend: used send_dg 75 terrno: 0
+12-25 03:42:21.305  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.306  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.307  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.307  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.308  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.308  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.309  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.313   336  6376 I resolv  : res_nsend: used send_dg 63 terrno: 0
+12-25 03:42:21.314  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.314  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.315  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.315  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.315  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.316  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.316  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.317  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.317  1016  1016 D TrafficStats: tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.318  1016  1016 D TrafficStats: tagSocket(68) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.318  1016  6371 D NetworkMonitor/100: PROBE_DNS www.google.com 24ms OK 142.251.154.119,142.251.157.119,142.251.155.119,142.251.151.119,142.251.156.119,142.251.150.119,142.251.153.119,142.251.152.119,2001:4860:4828:7700::,2001:4860:4826:7700::,2001:4860:482c:7700::,2001:4860:482b:7700::,2001:4860:482a:7700::,2001:4860:4829:7700::,2001:4860:4827:7700::,2001:4860:482d:7700::
+12-25 03:42:21.318  1016  1016 D TrafficStats: tagSocket(68) with statsTag=0xffffffff, statsUid=-1
+12-25 03:42:21.321  1016  6372 D NetworkMonitor/100: PROBE_DNS connectivitycheck.gstatic.com 25ms OK 142.251.150.120,2001:4860:4826:7800::
+12-25 03:42:21.322   336  6377 I resolv  : GetAddrInfoHandler::run: {100 983140 100 983140 1073 1}
+12-25 03:42:21.322   336  6378 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-25 03:42:21.322   336  6378 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x72241241a990
+12-25 03:42:21.322   336  6378 I resolv  : doQuery: rcode=0, ancount=8, return value=256
+12-25 03:42:21.325   336  6379 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-25 03:42:21.325   336  6379 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x72252240e910
+12-25 03:42:21.325   336  6379 I resolv  : doQuery: rcode=0, ancount=8, return value=160
+12-25 03:42:21.327  1016  6371 D TrafficStats: tagSocket(75) with statsTag=0xffffff81, statsUid=-1
+12-25 03:42:21.327   336  6380 I resolv  : GetAddrInfoHandler::run: {100 983140 100 983140 1073 1}
+12-25 03:42:21.327   336  6382 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-25 03:42:21.327   336  6382 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7224d240f690
+12-25 03:42:21.327   336  6382 I resolv  : doQuery: rcode=0, ancount=1, return value=75
+12-25 03:42:21.329   336  6383 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-25 03:42:21.329   336  6383 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7224d240edd0
+12-25 03:42:21.329   336  6383 I resolv  : doQuery: rcode=0, ancount=1, return value=63
+12-25 03:42:21.330  1016  6372 D TrafficStats: tagSocket(68) with statsTag=0xffffff81, statsUid=-1
+12-25 03:42:21.332   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(17)
+12-25 03:42:21.538   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:42:21.539  1016  6372 D NetworkMonitor/100: PROBE_HTTP http://connectivitycheck.gstatic.com/generate_204 time=217ms ret=204 request={Connection=[close], User-Agent=[Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.32 Safari/537.36]} headers={null=[HTTP/1.1 204 No Content], Connection=[close], Content-Length=[0], Cross-Origin-Resource-Policy=[cross-origin], Date=[Fri, 25 Dec 2026 03:42:21 GMT], X-Android-Received-Millis=[1798170141538], X-Android-Response-Source=[NETWORK 204], X-Android-Selected-Protocol=[http/1.1], X-Android-Sent-Millis=[1798170141335]}
+12-25 03:42:21.552  1016  6371 D NetworkMonitor/100: PROBE_HTTPS https://www.google.com/generate_204 time=230ms ret=204 request={Connection=[close], User-Agent=[Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.32 Safari/537.36]} headers={null=[HTTP/1.1 204 No Content], Alt-Svc=[h3=":443"; ma=2592000,h3-29=":443"; ma=2592000], Connection=[close], Content-Length=[0], Cross-Origin-Resource-Policy=[cross-origin], Date=[Fri, 25 Dec 2026 03:42:21 GMT], X-Android-Received-Millis=[1798170141551], X-Android-Response-Source=[NETWORK 204], X-Android-Selected-Protocol=[http/1.1], X-Android-Sent-Millis=[1798170141540]}
+12-25 03:42:21.553  1016  6370 D NetworkMonitor/100: isCaptivePortal: isSuccessful()=true isPortal()=false RedirectUrl=null isPartialConnectivity()=false Time=259ms
+12-25 03:42:21.555   524   779 D ConnectivityService: [100 WIFI] validation passed
+12-25 03:42:21.752   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(56)
+12-25 03:42:21.785   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:42:22.015   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:42:22.027  4524  4608 D EGL_emulation: app_time_stats: avg=80.94ms min=77.37ms max=93.38ms count=13
+12-25 03:42:22.435   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:42:22.551   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(54)
+12-25 03:42:22.765  1819  2943 W A       : [Download] response code: 400
+12-25 03:42:22.766   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:42:22.830   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:42:22.945   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:42:23.065  4524  4608 D EGL_emulation: app_time_stats: avg=79.79ms min=72.78ms max=91.31ms count=13
+12-25 03:42:23.128   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:42:23.464   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(42)
+12-25 03:42:23.807   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:42:23.863   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:42:23.946   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:42:23.994   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:42:24.137  4524  4608 D EGL_emulation: app_time_stats: avg=82.47ms min=76.24ms max=91.37ms count=13
+12-25 03:42:24.290   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:42:24.512   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(65)
+12-25 03:42:24.784   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:42:24.969   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(40)
+12-25 03:42:25.231  4524  4608 D EGL_emulation: app_time_stats: avg=84.09ms min=75.07ms max=96.55ms count=13
+12-25 03:42:25.248   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,21,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:42:25.249  1065  1409 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:42:25.252   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:42:25.260   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:42:25.442   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:42:25.714   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:42:25.885   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:42:25.950   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:42:26.224   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:42:26.247  4524  4608 D EGL_emulation: app_time_stats: avg=84.58ms min=78.10ms max=96.48ms count=12
+12-25 03:42:26.481   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:42:26.808   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(74)
+12-25 03:42:27.213   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(41)
+12-25 03:42:27.341  4524  4608 D EGL_emulation: app_time_stats: avg=84.16ms min=77.71ms max=96.50ms count=13
+12-25 03:42:27.825   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:42:27.833  6386  6386 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:42:27.833  6386  6386 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:42:27.890   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:42:27.890  6386  6387 I Gralloc4: mapper 4.x is not supported
+12-25 03:42:28.081     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:42:27.917   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:42:28.324   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(57)
+12-25 03:42:28.385  4524  4608 D EGL_emulation: app_time_stats: avg=94.88ms min=84.96ms max=139.89ms count=11
+12-25 03:42:29.186   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:42:29.198   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(47)
+12-25 03:42:29.432  4524  4608 D EGL_emulation: app_time_stats: avg=116.17ms min=87.16ms max=233.93ms count=9
+12-25 03:42:29.875   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:42:30.093   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:42:30.159   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:42:30.487  4524  4608 D EGL_emulation: app_time_stats: avg=95.91ms min=90.04ms max=106.60ms count=11
+12-25 03:42:30.542   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(54)
+12-25 03:42:30.579   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:42:31.143   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:42:31.457   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:42:31.522   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:42:31.552  4524  4608 D EGL_emulation: app_time_stats: avg=96.75ms min=92.97ms max=111.03ms count=11
+12-25 03:42:31.727   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(42)
+12-25 03:42:32.511   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(88)
+12-25 03:42:32.594  4524  4608 D EGL_emulation: app_time_stats: avg=94.65ms min=89.04ms max=99.91ms count=11
+12-25 03:42:33.046   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:42:33.448   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(41)
+12-25 03:42:33.641  4524  4608 D EGL_emulation: app_time_stats: avg=95.12ms min=88.41ms max=103.35ms count=11
+12-25 03:42:33.742   466   466 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:42:33.764   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:42:34.195   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:42:34.678  4524  4608 D EGL_emulation: app_time_stats: avg=94.21ms min=89.05ms max=99.33ms count=11
+12-25 03:42:35.128   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:42:35.216   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:42:35.255   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,20,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:42:35.256  1065  1409 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:42:35.261   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:42:35.417   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(2)
+12-25 03:42:35.613   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:42:35.646   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:42:35.755  4524  4608 D EGL_emulation: app_time_stats: avg=97.83ms min=87.75ms max=117.00ms count=11
+12-25 03:42:36.309   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:42:36.593   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(46)
+12-25 03:42:36.795   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:42:36.814  4524  4608 D EGL_emulation: app_time_stats: avg=95.97ms min=88.15ms max=104.53ms count=11
+12-25 03:42:37.086   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:42:37.119   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:42:37.388   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(57)
+12-25 03:42:37.663   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:42:37.882  4524  4608 D EGL_emulation: app_time_stats: avg=97.07ms min=88.25ms max=103.01ms count=11
+12-25 03:42:38.139   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(39)
+12-25 03:42:38.479   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(6)
+12-25 03:42:38.770   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:42:38.932  4524  4608 D EGL_emulation: app_time_stats: avg=95.36ms min=85.26ms max=110.83ms count=11
+12-25 03:42:39.410   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:42:39.455   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:42:39.591   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(4)
+12-25 03:42:39.634  6390  6390 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:42:39.634  6390  6390 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:42:39.845     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:42:39.654   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:42:39.659  6390  6391 I Gralloc4: mapper 4.x is not supported
+12-25 03:42:39.960  4524  4608 D EGL_emulation: app_time_stats: avg=102.73ms min=88.06ms max=116.66ms count=10
+12-25 03:42:40.320   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:42:41.003  4524  4608 D EGL_emulation: app_time_stats: avg=104.24ms min=98.52ms max=113.32ms count=10
+12-25 03:42:41.811   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(47)
+12-25 03:42:42.035  4524  4608 D EGL_emulation: app_time_stats: avg=103.13ms min=92.41ms max=116.09ms count=10
+12-25 03:42:42.389   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(54)
+12-25 03:42:42.569   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:42:42.725   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(18)
+12-25 03:42:43.077   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:42:43.089  4524  4608 D EGL_emulation: app_time_stats: avg=95.72ms min=90.29ms max=104.63ms count=11
+12-25 03:42:43.351   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(7)
+12-25 03:42:43.642   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:42:43.696   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:42:44.072   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(56)
+12-25 03:42:44.166  4524  4608 D EGL_emulation: app_time_stats: avg=97.88ms min=87.03ms max=105.31ms count=11
+12-25 03:42:44.231   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:42:44.388   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:42:44.478   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:42:44.591   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:42:44.886   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:42:45.186  4524  4608 D EGL_emulation: app_time_stats: avg=92.75ms min=85.37ms max=103.73ms count=11
+12-25 03:42:45.248   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,18,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:42:45.248  1065  1521 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:42:45.284   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:42:45.286   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:42:45.334   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:42:45.471   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:42:45.829   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:42:45.875   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:42:45.954   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:42:46.023   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:42:46.242  4524  4608 D EGL_emulation: app_time_stats: avg=95.93ms min=82.07ms max=110.39ms count=11
+12-25 03:42:47.021   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(52)
+12-25 03:42:47.191   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:42:47.298  4524  4608 D EGL_emulation: app_time_stats: avg=95.92ms min=87.55ms max=103.03ms count=11
+12-25 03:42:47.527   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:42:47.915   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:42:48.386  4524  4608 D EGL_emulation: app_time_stats: avg=98.59ms min=89.75ms max=119.63ms count=11
+12-25 03:42:48.615   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:42:48.850   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(52)
+12-25 03:42:49.008   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:42:49.231   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:42:49.300   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:42:49.413  4524  4608 D EGL_emulation: app_time_stats: avg=93.35ms min=88.26ms max=100.92ms count=11
+12-25 03:42:49.506   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(54)
+12-25 03:42:49.689   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:42:49.928   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(68)
+12-25 03:42:50.161   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:42:50.231   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(47)
+12-25 03:42:50.463  4524  4608 D EGL_emulation: app_time_stats: avg=95.37ms min=89.94ms max=109.54ms count=11
+12-25 03:42:50.521   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(18)
+12-25 03:42:50.706   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(82)
+12-25 03:42:50.865   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(9)
+12-25 03:42:50.909   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
+12-25 03:42:51.300   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:42:51.342   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(7)
+12-25 03:42:51.494  4524  4608 D EGL_emulation: app_time_stats: avg=93.67ms min=88.87ms max=99.80ms count=11
+12-25 03:42:51.585  6394  6394 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:42:51.586  6394  6394 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:42:51.815     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:42:51.625   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:42:51.626  6394  6395 I Gralloc4: mapper 4.x is not supported
+12-25 03:42:52.090   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:42:52.550  4524  4608 D EGL_emulation: app_time_stats: avg=105.48ms min=90.74ms max=119.09ms count=10
+12-25 03:42:53.362   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(57)
+12-25 03:42:53.453   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:42:53.556  4524  4608 D EGL_emulation: app_time_stats: avg=100.59ms min=88.51ms max=111.09ms count=10
+12-25 03:42:53.926   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:42:54.405   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:42:54.470   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:42:54.609  4524  4608 D EGL_emulation: app_time_stats: avg=95.68ms min=88.27ms max=107.24ms count=11
+12-25 03:42:54.811   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:42:55.039   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:42:55.248   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,17,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:42:55.249  1065  1409 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:42:55.255   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:42:55.279   847   919 D EGL_emulation: app_time_stats: avg=55223.58ms min=55223.58ms max=55223.58ms count=1
+12-25 03:42:55.445   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(41)
+12-25 03:42:55.631   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(39)
+12-25 03:42:55.657  4524  4608 D EGL_emulation: app_time_stats: avg=95.16ms min=90.24ms max=104.59ms count=11
+12-25 03:42:55.900   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:42:56.091   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:42:56.710  4524  4608 D EGL_emulation: app_time_stats: avg=95.73ms min=87.96ms max=107.34ms count=11
+12-25 03:42:57.079   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(61)
+12-25 03:42:57.303   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:42:57.506     0     0 W healthd : battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+12-25 03:42:57.654   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(60)
+12-25 03:42:57.754  4524  4608 D EGL_emulation: app_time_stats: avg=94.83ms min=86.46ms max=104.30ms count=11
+12-25 03:42:57.919   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:42:58.012   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:42:58.307   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(57)
+12-25 03:42:58.406   466   499 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:42:58.477   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:42:58.545   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:42:58.773  4524  4608 D EGL_emulation: app_time_stats: avg=92.53ms min=87.98ms max=101.83ms count=11
+12-25 03:42:58.974   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(53)
+12-25 03:42:59.346   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:42:59.449   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:42:59.483   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:42:59.720   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:42:59.811  4524  4608 D EGL_emulation: app_time_stats: avg=94.40ms min=88.77ms max=102.96ms count=11
+12-25 03:43:00.055  1634  1728 I AiAiEcho: Predicting[0]: 
+12-25 03:43:00.056  1634  1728 I AiAiEcho: EchoTargets: 
+12-25 03:43:00.056  1634  1728 I AiAiEcho: Filtered by AiAi flag check: 
+12-25 03:43:00.057  1634  1728 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-25 03:43:00.057  1634  1728 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-25 03:43:00.058   847   847 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-25 03:43:00.109   847   919 D EGL_emulation: app_time_stats: avg=4830.25ms min=4830.25ms max=4830.25ms count=1
+12-25 03:43:00.260   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:43:00.513   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:43:00.746   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:43:00.792   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:43:00.855  4524  4608 D EGL_emulation: app_time_stats: avg=94.78ms min=90.57ms max=100.55ms count=11
+12-25 03:43:01.044   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:43:01.252   524   779 D ConnectivityService: releasing NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ] (release request)
+12-25 03:43:01.253   524   779 I ConnectivityService: Update capabilities for net 101 : -FOREGROUND
+12-25 03:43:01.257   336   372 I netd    : networkSetPermissionForNetwork(101, 1) <2.20ms>
+12-25 03:43:01.275  1065  1065 D TelephonyNetworkFactory[0]: onReleaseNetworkFor [NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ], mPriority=20, state=UNSATISFIED, mAttachedDataNetwork=null, isMetered=true, created time=03:43:01.275, evaluation result=null] applied true
+12-25 03:43:01.275  1065  1065 D DNC-0   : onRemoveNetworkRequest: Removed [NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ], mPriority=20, state=SATISFIED, mAttachedDataNetwork=DN-101-C, isMetered=true, created time=03:42:21.251, evaluation result=null]
+12-25 03:43:01.344   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(78)
+12-25 03:43:01.530   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:43:01.823   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(55)
+12-25 03:43:01.914  4524  4608 D EGL_emulation: app_time_stats: avg=96.23ms min=91.12ms max=104.29ms count=11
+12-25 03:43:01.990   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:43:02.151   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:43:02.457   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:43:02.776   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(57)
+12-25 03:43:02.935   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:43:02.964  4524  4608 D EGL_emulation: app_time_stats: avg=95.41ms min=90.16ms max=107.76ms count=11
+12-25 03:43:03.228   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:43:03.339  6398  6398 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:43:03.339  6398  6398 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:43:03.373   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:43:03.374  6398  6399 I Gralloc4: mapper 4.x is not supported
+12-25 03:43:03.562     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:43:04.007  4524  4608 D EGL_emulation: app_time_stats: avg=104.27ms min=90.51ms max=120.37ms count=10
+12-25 03:43:04.970   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:43:05.036  4524  4608 D EGL_emulation: app_time_stats: avg=102.80ms min=94.57ms max=111.95ms count=10
+12-25 03:43:05.214   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(40)
+12-25 03:43:05.249   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,16,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:43:05.250  1065  1409 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:43:05.277   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:43:05.709   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:43:05.777   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:43:06.091  4524  4608 D EGL_emulation: app_time_stats: avg=95.86ms min=89.89ms max=101.35ms count=11
+12-25 03:43:06.703   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:43:06.887   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(40)
+12-25 03:43:07.066   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(2)
+12-25 03:43:07.137  4524  4608 D EGL_emulation: app_time_stats: avg=94.54ms min=90.78ms max=103.96ms count=11
+12-25 03:43:07.218   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(7)
+12-25 03:43:07.286   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:43:07.583   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(63)
+12-25 03:43:07.654   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:43:07.978   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:43:08.052   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
+12-25 03:43:08.150   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:43:08.165  4524  4608 D EGL_emulation: app_time_stats: avg=93.46ms min=89.74ms max=97.64ms count=11
+12-25 03:43:08.240   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:43:08.264   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:43:08.459   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:43:08.528   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:43:08.743   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:43:08.822   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(42)
+12-25 03:43:09.221  4524  4608 D EGL_emulation: app_time_stats: avg=95.92ms min=91.48ms max=105.85ms count=11
+12-25 03:43:09.389   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(46)
+12-25 03:43:09.502   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(17)
+12-25 03:43:09.874   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(56)
+12-25 03:43:10.218   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:43:10.263  4524  4608 D EGL_emulation: app_time_stats: avg=94.70ms min=89.07ms max=106.73ms count=11
+12-25 03:43:10.280   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:43:10.601   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:43:10.671   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:43:10.964   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:43:11.318  4524  4608 D EGL_emulation: app_time_stats: avg=95.83ms min=89.51ms max=114.09ms count=11
+12-25 03:43:11.871   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:43:12.053   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:43:12.291   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:43:12.382   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(56)
+12-25 03:43:12.400  4524  4608 D EGL_emulation: app_time_stats: avg=98.35ms min=90.06ms max=113.18ms count=11
+12-25 03:43:12.703   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(9)
+12-25 03:43:13.065   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:43:13.111   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:43:13.489  4524  4608 D EGL_emulation: app_time_stats: avg=98.92ms min=89.76ms max=104.65ms count=11
+12-25 03:43:13.584   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:43:13.630   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:43:13.939   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(93)
+12-25 03:43:14.420   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:43:14.453   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(109)
+12-25 03:43:14.521   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:43:14.555  4524  4608 D EGL_emulation: app_time_stats: avg=96.90ms min=89.85ms max=103.15ms count=11
+12-25 03:43:14.657   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:43:14.771   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:43:14.854  6402  6402 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:43:14.854  6402  6402 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:43:15.063     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:43:14.877   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:43:14.877  6402  6403 I Gralloc4: mapper 4.x is not supported
+12-25 03:43:15.250   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,14,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:43:15.252  1065  1521 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:43:15.270  1065  1065 D DN-101-C: ConnectedState: onBandwidthUpdated: downlinkBandwidthKbps=-1, uplinkBandwidthKbps=-1
+12-25 03:43:15.278  1065  1065 D DN-101-C: ConnectedState: updateNetworkCapabilities: dsri=android.telephony.DataSpecificRegistrationInfo :{ maxDataCalls = 16 isDcNrRestricted = false isNrAvailable = false isEnDcAvailable = false mLteAttachResultType = 0 mLteAttachExtraInfo = 0 LteVopsSupportInfo :  mVopsSupport = 3 mEmcBearerSupport = 3 }
+12-25 03:43:15.280  1065  1065 D DN-101-C: ConnectedState: updateNetworkCapabilities: Capabilities not changed.
+12-25 03:43:15.280   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:43:15.653  4524  4608 D EGL_emulation: app_time_stats: avg=109.79ms min=94.45ms max=126.04ms count=10
+12-25 03:43:16.162   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:43:16.431   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:43:16.659   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:43:16.676  4524  4608 D EGL_emulation: app_time_stats: avg=102.24ms min=94.15ms max=113.57ms count=10
+12-25 03:43:16.963   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:43:17.352   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:43:17.419   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:43:17.426   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:43:17.748   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:43:17.779  4524  4608 D EGL_emulation: app_time_stats: avg=100.22ms min=88.10ms max=112.00ms count=11
+12-25 03:43:18.067   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:43:18.678   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:43:18.834  4524  4608 D EGL_emulation: app_time_stats: avg=105.44ms min=99.31ms max=116.24ms count=10
+12-25 03:43:19.759   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:43:19.803   466   499 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:43:19.854   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:43:19.858  4524  4608 D EGL_emulation: app_time_stats: avg=102.34ms min=96.80ms max=115.08ms count=10
+12-25 03:43:20.120   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(67)
+12-25 03:43:20.435   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:43:20.552   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:43:20.883  4524  4608 D EGL_emulation: app_time_stats: avg=102.43ms min=98.08ms max=109.59ms count=10
+12-25 03:43:21.058   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:43:21.117   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(17)
+12-25 03:43:21.149   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(3)
+12-25 03:43:21.510   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:43:21.582   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:43:21.907  4524  4608 D EGL_emulation: app_time_stats: avg=102.44ms min=96.85ms max=113.96ms count=10
+12-25 03:43:22.074   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:43:22.233   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:43:22.371   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(17)
+12-25 03:43:22.836   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:43:22.948  4524  4608 D EGL_emulation: app_time_stats: avg=103.97ms min=96.45ms max=110.61ms count=10
+12-25 03:43:23.086   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:43:23.445   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:43:23.448   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(46)
+12-25 03:43:23.903   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:43:23.976  4524  4608 D EGL_emulation: app_time_stats: avg=102.78ms min=97.54ms max=108.87ms count=10
+12-25 03:43:24.753   524   553 I commit_sys_config_file: [sync-status,3]
+12-25 03:43:24.944   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:43:25.011  4524  4608 D EGL_emulation: app_time_stats: avg=103.28ms min=95.16ms max=107.46ms count=10
+12-25 03:43:25.253   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,30,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:43:25.285  1065  1521 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:43:25.290  1065  1065 D DN-101-C: ConnectedState: onBandwidthUpdated: downlinkBandwidthKbps=-1, uplinkBandwidthKbps=-1
+12-25 03:43:25.290  1065  1065 D DN-101-C: ConnectedState: updateNetworkCapabilities: dsri=android.telephony.DataSpecificRegistrationInfo :{ maxDataCalls = 16 isDcNrRestricted = false isNrAvailable = false isEnDcAvailable = false mLteAttachResultType = 0 mLteAttachExtraInfo = 0 LteVopsSupportInfo :  mVopsSupport = 3 mEmcBearerSupport = 3 }
+12-25 03:43:25.291  1065  1065 D DN-101-C: ConnectedState: updateNetworkCapabilities: Capabilities not changed.
+12-25 03:43:25.334   847   919 D EGL_emulation: app_time_stats: avg=25224.02ms min=25224.02ms max=25224.02ms count=1
+12-25 03:43:25.334   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:43:25.405   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(4)
+12-25 03:43:25.488   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:43:25.874   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:43:25.919   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:43:25.945   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:43:26.050  4524  4608 D EGL_emulation: app_time_stats: avg=103.85ms min=96.95ms max=115.80ms count=10
+12-25 03:43:26.070  6406  6406 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:43:26.070  6406  6406 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:43:26.364     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:43:26.179   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:43:26.179  6406  6407 I Gralloc4: mapper 4.x is not supported
+12-25 03:43:26.214   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(12)
+12-25 03:43:27.122  4524  4608 D EGL_emulation: app_time_stats: avg=118.99ms min=105.84ms max=134.66ms count=9
+12-25 03:43:27.371   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:43:28.146  4524  4608 D EGL_emulation: app_time_stats: avg=102.28ms min=95.25ms max=119.39ms count=10
+12-25 03:43:29.158  4524  4608 D EGL_emulation: app_time_stats: avg=101.19ms min=97.80ms max=105.41ms count=10
+12-25 03:43:29.541   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:43:29.591   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(23)
+12-25 03:43:30.193  4524  4608 D EGL_emulation: app_time_stats: avg=103.47ms min=95.85ms max=121.53ms count=10
+12-25 03:43:31.048  1542  2612 I PhenotypeProcessReaper: Memory state is: 200
+12-25 03:43:31.214  4524  4608 D EGL_emulation: app_time_stats: avg=102.06ms min=98.23ms max=106.05ms count=10
+12-25 03:43:31.631   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:43:31.722   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:43:32.268  4524  4608 D EGL_emulation: app_time_stats: avg=105.29ms min=97.25ms max=120.34ms count=10
+12-25 03:43:32.341   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(55)
+12-25 03:43:32.406   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(6)
+12-25 03:43:33.299  4524  4608 D EGL_emulation: app_time_stats: avg=103.13ms min=98.33ms max=109.13ms count=10
+12-25 03:43:33.604   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(59)
+12-25 03:43:33.999   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:43:34.331  4524  4608 D EGL_emulation: app_time_stats: avg=103.11ms min=96.91ms max=108.64ms count=10
+12-25 03:43:34.793   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:43:35.251   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,29,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:43:35.252  1065  1381 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:43:35.258   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:43:35.341   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:43:35.374  4524  4608 D EGL_emulation: app_time_stats: avg=104.27ms min=96.85ms max=118.38ms count=10
+12-25 03:43:35.404   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:43:36.396  4524  4608 D EGL_emulation: app_time_stats: avg=102.19ms min=97.86ms max=106.87ms count=10
+12-25 03:43:36.424   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:43:36.651   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:43:37.292   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:43:37.352   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:43:37.386   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(3)
+12-25 03:43:37.410  6410  6410 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:43:37.411  6410  6410 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:43:37.432  4524  4608 D EGL_emulation: app_time_stats: avg=103.17ms min=95.56ms max=112.48ms count=10
+12-25 03:43:37.627     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:43:37.451   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:43:37.451  6410  6411 I Gralloc4: mapper 4.x is not supported
+12-25 03:43:38.474   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(7)
+12-25 03:43:38.499  4524  4608 D EGL_emulation: app_time_stats: avg=118.51ms min=96.15ms max=152.00ms count=9
+12-25 03:43:39.200   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:43:39.528  4524  4608 D EGL_emulation: app_time_stats: avg=102.64ms min=95.32ms max=113.84ms count=10
+12-25 03:43:39.938   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
+12-25 03:43:40.047   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:43:40.115   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:43:40.546  4524  4608 D EGL_emulation: app_time_stats: avg=101.77ms min=96.20ms max=114.61ms count=10
+12-25 03:43:40.598   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(82)
+12-25 03:43:40.909   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:43:40.958   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:43:41.340   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:43:41.454   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:43:41.580  4524  4608 D EGL_emulation: app_time_stats: avg=103.36ms min=99.42ms max=108.14ms count=10
+12-25 03:43:41.859   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(41)
+12-25 03:43:42.265   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:43:42.445   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:43:42.618  4524  4608 D EGL_emulation: app_time_stats: avg=103.75ms min=99.83ms max=108.95ms count=10
+12-25 03:43:42.723   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:43:42.792   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:43:43.218   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(55)
+12-25 03:43:43.599   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(66)
+12-25 03:43:43.687  4524  4608 D EGL_emulation: app_time_stats: avg=106.84ms min=99.68ms max=122.85ms count=10
+12-25 03:43:43.882   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:43:43.950   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:43:44.608   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(46)
+12-25 03:43:44.738  4524  4608 D EGL_emulation: app_time_stats: avg=105.06ms min=96.70ms max=120.27ms count=10
+12-25 03:43:45.006   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(87)
+12-25 03:43:45.251   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,28,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:43:45.253  1065  1381 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:43:45.260   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:43:45.323   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:43:45.643   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(4)
+12-25 03:43:45.776  4524  4608 D EGL_emulation: app_time_stats: avg=103.76ms min=96.97ms max=117.10ms count=10
+12-25 03:43:46.049   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:43:46.710   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:43:46.778   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:43:46.823  4524  4608 D EGL_emulation: app_time_stats: avg=104.67ms min=97.02ms max=110.88ms count=10
+12-25 03:43:47.099   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:43:47.859  4524  4608 D EGL_emulation: app_time_stats: avg=103.54ms min=98.51ms max=117.57ms count=10
+12-25 03:43:48.076   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:43:48.276   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:43:48.341   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(39)
+12-25 03:43:48.667  6415  6415 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:43:48.667  6415  6415 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:43:48.718   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:43:48.718  6415  6416 I Gralloc4: mapper 4.x is not supported
+12-25 03:43:48.903     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:43:48.749   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(12)
+12-25 03:43:48.950  4524  4608 D EGL_emulation: app_time_stats: avg=109.07ms min=99.54ms max=130.01ms count=10
+12-25 03:43:49.840   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:43:50.007  4524  4608 D EGL_emulation: app_time_stats: avg=117.27ms min=100.90ms max=129.97ms count=9
+12-25 03:43:50.197   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(18)
+12-25 03:43:50.249   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:43:50.605   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(3)
+12-25 03:43:50.873   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:43:50.899   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:43:51.034  4524  4608 D EGL_emulation: app_time_stats: avg=102.63ms min=97.99ms max=112.52ms count=10
+12-25 03:43:51.304   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(41)
+12-25 03:43:51.603   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(71)
+12-25 03:43:52.068  4524  4608 D EGL_emulation: app_time_stats: avg=103.36ms min=94.95ms max=109.64ms count=10
+12-25 03:43:52.147   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(46)
+12-25 03:43:52.457   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:43:52.829   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(47)
+12-25 03:43:53.117   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:43:53.148  4524  4608 D EGL_emulation: app_time_stats: avg=107.98ms min=99.46ms max=125.58ms count=10
+12-25 03:43:53.201   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:43:53.254   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:43:53.480   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:43:53.642   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:43:54.169  4524  4608 D EGL_emulation: app_time_stats: avg=102.08ms min=97.04ms max=109.82ms count=10
+12-25 03:43:54.213   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(67)
+12-25 03:43:54.243   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:43:54.572   466   499 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:43:54.627   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:43:54.855   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:43:55.038   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(40)
+12-25 03:43:55.210  4524  4608 D EGL_emulation: app_time_stats: avg=104.02ms min=97.80ms max=112.89ms count=10
+12-25 03:43:55.251   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,26,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:43:55.252  1065  1381 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:43:55.260   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:43:55.262   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:43:55.849   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:43:56.233  4524  4608 D EGL_emulation: app_time_stats: avg=102.20ms min=96.60ms max=116.41ms count=10
+12-25 03:43:56.714   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:43:57.096   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:43:57.266  4524  4608 D EGL_emulation: app_time_stats: avg=103.21ms min=97.97ms max=110.75ms count=10
+12-25 03:43:57.503     0     0 W healthd : battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+12-25 03:43:57.512   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(77)
+12-25 03:43:57.918   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(40)
+12-25 03:43:58.295  4524  4608 D EGL_emulation: app_time_stats: avg=102.92ms min=97.78ms max=106.91ms count=10
+12-25 03:43:58.644   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(41)
+12-25 03:43:58.672   847   917 D ControlsListingControllerImpl: Subscribing callback, service count: 0
+12-25 03:43:58.674   847   917 D ControlsListingControllerImpl: Unsubscribing callback
+12-25 03:43:59.121   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:43:59.332  4524  4608 D EGL_emulation: app_time_stats: avg=103.55ms min=97.22ms max=112.50ms count=10
+12-25 03:43:59.621   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(53)
+12-25 03:43:59.870   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:44:00.006   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:00.070   847   919 D EGL_emulation: app_time_stats: avg=34736.24ms min=34736.24ms max=34736.24ms count=1
+12-25 03:44:00.087  1634  1728 I AiAiEcho: Predicting[0]: 
+12-25 03:44:00.087  1634  1728 I AiAiEcho: EchoTargets: 
+12-25 03:44:00.087  1634  1728 I AiAiEcho: Filtered by AiAi flag check: 
+12-25 03:44:00.087  1634  1728 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-25 03:44:00.087  1634  1728 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-25 03:44:00.094   847   847 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-25 03:44:00.135  6419  6419 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:44:00.135  6419  6419 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:44:00.188   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:44:00.371     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:44:00.188  6419  6420 I Gralloc4: mapper 4.x is not supported
+12-25 03:44:00.407  4524  4608 D EGL_emulation: app_time_stats: avg=107.45ms min=95.08ms max=127.85ms count=10
+12-25 03:44:00.776   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:44:01.012   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:44:01.138  4926  4971 W TimedProcessReaper: Memory state is: 125
+12-25 03:44:01.184   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:01.458  4524  4608 D EGL_emulation: app_time_stats: avg=105.06ms min=95.21ms max=111.96ms count=10
+12-25 03:44:01.615   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:44:01.683   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:44:01.867   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(12)
+12-25 03:44:02.048   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(41)
+12-25 03:44:02.072   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
+12-25 03:44:02.252   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(3)
+12-25 03:44:02.478   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(71)
+12-25 03:44:02.482  4524  4608 D EGL_emulation: app_time_stats: avg=102.34ms min=96.77ms max=114.74ms count=10
+12-25 03:44:03.264   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:44:03.499  4524  4608 D EGL_emulation: app_time_stats: avg=101.71ms min=94.93ms max=113.83ms count=10
+12-25 03:44:03.566   524  1899 D WifiNl80211Manager: Scan result ready event
+12-25 03:44:03.566   524  1899 D WifiNative: Scan result ready event
+12-25 03:44:03.584   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:44:03.762   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(52)
+12-25 03:44:03.970   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:04.017   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:04.279   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(58)
+12-25 03:44:04.462   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:04.538   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:04.576   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:44:04.582  4524  4608 D EGL_emulation: app_time_stats: avg=98.39ms min=94.34ms max=100.98ms count=11
+12-25 03:44:04.858   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:44:05.244   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:44:05.284   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,25,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:44:05.286  1065  1381 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:44:05.296   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:44:05.676  4524  4608 D EGL_emulation: app_time_stats: avg=99.44ms min=94.29ms max=110.27ms count=11
+12-25 03:44:05.858   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:05.903   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:06.760  4524  4608 D EGL_emulation: app_time_stats: avg=98.45ms min=91.96ms max=112.63ms count=11
+12-25 03:44:06.760   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(9)
+12-25 03:44:06.831   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:44:07.123   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(54)
+12-25 03:44:07.240   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:44:07.577   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(78)
+12-25 03:44:07.821  4524  4608 D EGL_emulation: app_time_stats: avg=96.43ms min=88.34ms max=105.76ms count=11
+12-25 03:44:07.851   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:44:07.919   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:44:08.266   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:44:08.306   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(18)
+12-25 03:44:08.440   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:44:08.718   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:44:08.819   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:44:08.834  4524  4608 D EGL_emulation: app_time_stats: avg=101.21ms min=91.72ms max=126.27ms count=10
+12-25 03:44:08.885   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:08.930   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:09.274   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(7)
+12-25 03:44:09.409   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:09.485   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:44:09.588   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:44:09.919  4524  4608 D EGL_emulation: app_time_stats: avg=98.63ms min=90.98ms max=111.91ms count=11
+12-25 03:44:09.921   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:44:09.998   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:44:10.052   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:44:10.394   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:44:10.587   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:10.656   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:10.953   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(73)
+12-25 03:44:11.011  4524  4608 D EGL_emulation: app_time_stats: avg=99.23ms min=93.42ms max=108.84ms count=11
+12-25 03:44:11.337  6423  6423 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:44:11.338  6423  6423 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:44:11.622     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:44:11.436   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:44:11.436  6423  6424 I Gralloc4: mapper 4.x is not supported
+12-25 03:44:11.452   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(6)
+12-25 03:44:12.120  4524  4608 D EGL_emulation: app_time_stats: avg=110.80ms min=93.38ms max=134.37ms count=10
+12-25 03:44:13.019   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:44:13.110   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(4)
+12-25 03:44:13.134  4524  4608 D EGL_emulation: app_time_stats: avg=101.35ms min=92.97ms max=106.44ms count=10
+12-25 03:44:13.413   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:44:13.478   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:44:13.822   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:13.873   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:14.218  4524  4608 D EGL_emulation: app_time_stats: avg=98.43ms min=91.31ms max=108.62ms count=11
+12-25 03:44:14.281   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:14.350   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:44:14.670   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:44:15.052   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(39)
+12-25 03:44:15.235   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:44:15.252   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,24,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:44:15.253  1065  1381 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:44:15.259   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:44:15.286  4524  4608 D EGL_emulation: app_time_stats: avg=97.09ms min=90.22ms max=105.75ms count=11
+12-25 03:44:15.551   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(82)
+12-25 03:44:15.709   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:44:15.735   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:15.846   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(7)
+12-25 03:44:15.962   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:44:16.382  4524  4608 D EGL_emulation: app_time_stats: avg=99.60ms min=90.76ms max=113.02ms count=11
+12-25 03:44:16.384   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:16.452   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:44:17.081   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(99)
+12-25 03:44:17.155   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:17.200   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:17.359   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(39)
+12-25 03:44:17.466  4524  4608 D EGL_emulation: app_time_stats: avg=98.47ms min=92.30ms max=105.74ms count=11
+12-25 03:44:17.518   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(23)
+12-25 03:44:17.790   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:44:18.039   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(41)
+12-25 03:44:18.254   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(9)
+12-25 03:44:18.267   466   491 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:44:18.338   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:18.451   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(53)
+12-25 03:44:18.543  4524  4608 D EGL_emulation: app_time_stats: avg=97.85ms min=93.03ms max=102.61ms count=11
+12-25 03:44:18.937   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(53)
+12-25 03:44:19.186   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:44:19.617  4524  4608 D EGL_emulation: app_time_stats: avg=97.53ms min=93.75ms max=104.39ms count=11
+12-25 03:44:19.688   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:44:19.774   524   611 W DeviceIdleController: motion timeout went off and device isn't stationary
+12-25 03:44:19.778   524   554 I ActivityManager: Killing 1829:com.google.android.youtube/u0a139 (adj 935): empty #17
+12-25 03:44:19.779   524   554 I am_kill : [0,1829,com.google.android.youtube,935,empty #17]
+12-25 03:44:19.785   524   554 I ActivityManager: Killing 3020:com.google.android.tts/u0a147 (adj 935): empty #18
+12-25 03:44:19.786   524   554 I am_kill : [0,3020,com.google.android.tts,935,empty #18]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 2065:com.google.android.partnersetup/u0a124 (adj 945): empty #19
+12-25 03:44:19.786   524   554 I am_kill : [0,2065,com.google.android.partnersetup,945,empty #19]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 4073:com.google.android.marvin.talkback/u0a138 (adj 945): empty #20
+12-25 03:44:19.786   524   554 I am_kill : [0,4073,com.google.android.marvin.talkback,945,empty #20]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 5337:com.google.android.settings.intelligence/u0a118 (adj 955): empty #21
+12-25 03:44:19.786   524   554 I am_kill : [0,5337,com.google.android.settings.intelligence,955,empty #21]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 1066:com.android.settings/1000 (adj 999): empty #22
+12-25 03:44:19.786   524   554 I am_kill : [0,1066,com.android.settings,999,empty #22]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 1933:com.google.android.as.oss/u0a120 (adj 999): empty #23
+12-25 03:44:19.786   524   554 I am_kill : [0,1933,com.google.android.as.oss,999,empty #23]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 5260:com.google.android.webview/u0a134 (adj 999): empty #24
+12-25 03:44:19.786   524   554 I am_kill : [0,5260,com.google.android.webview,999,empty #24]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 2436:com.google.android.apps.wallpaper/u0a161 (adj 999): empty #25
+12-25 03:44:19.786   524   554 I am_kill : [0,2436,com.google.android.apps.wallpaper,999,empty #25]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 4127:com.android.emergency/u0a164 (adj 999): empty #26
+12-25 03:44:19.786   524   554 I am_kill : [0,4127,com.android.emergency,999,empty #26]
+12-25 03:44:19.786   524   554 I ActivityManager: Killing 4076:com.google.android.healthconnect.controller/u0a183 (adj 999): empty #27
+12-25 03:44:19.786   524   554 I am_kill : [0,4076,com.google.android.healthconnect.controller,999,empty #27]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 1249:com.google.android.cellbroadcastreceiver/u0a170 (adj 999): empty #28
+12-25 03:44:19.787   524   554 I am_kill : [0,1249,com.google.android.cellbroadcastreceiver,999,empty #28]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 2940:com.android.traceur/u0a115 (adj 999): empty #29
+12-25 03:44:19.787   524   554 I am_kill : [0,2940,com.android.traceur,999,empty #29]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 2854:com.google.android.documentsui/u0a98 (adj 999): empty #30
+12-25 03:44:19.787   524   554 I am_kill : [0,2854,com.google.android.documentsui,999,empty #30]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 2711:com.android.externalstorage/u0a84 (adj 999): empty #31
+12-25 03:44:19.787   524   554 I am_kill : [0,2711,com.android.externalstorage,999,empty #31]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 2223:com.android.providers.calendar/u0a90 (adj 999): empty #32
+12-25 03:44:19.787   524   554 I am_kill : [0,2223,com.android.providers.calendar,999,empty #32]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 3550:com.google.android.packageinstaller/u0a95 (adj 999): empty #33
+12-25 03:44:19.787   524   554 I am_kill : [0,3550,com.google.android.packageinstaller,999,empty #33]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 1957:com.google.android.devicelockcontroller/u0a175 (adj 999): empty #34
+12-25 03:44:19.787   524   554 I am_kill : [0,1957,com.google.android.devicelockcontroller,999,empty #34]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 3397:com.android.shell/2000 (adj 999): empty #35
+12-25 03:44:19.787   524   554 I am_kill : [0,3397,com.android.shell,999,empty #35]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 3337:com.android.dynsystem:dynsystem/1000 (adj 999): empty #36
+12-25 03:44:19.787   524   554 I am_kill : [0,3337,com.android.dynsystem:dynsystem,999,empty #36]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 2630:com.android.imsserviceentitlement/u0a117 (adj 999): empty #37
+12-25 03:44:19.787   524   554 I am_kill : [0,2630,com.android.imsserviceentitlement,999,empty #37]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 3091:com.google.android.webview:webview_service/u0a134 (adj 999): empty #38
+12-25 03:44:19.787   524   554 I am_kill : [0,3091,com.google.android.webview:webview_service,999,empty #38]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 3266:com.android.dynsystem/1000 (adj 999): empty #39
+12-25 03:44:19.787   524   554 I am_kill : [0,3266,com.android.dynsystem,999,empty #39]
+12-25 03:44:19.787   524   554 I ActivityManager: Killing 3249:com.android.camera2/u0a145 (adj 999): empty #40
+12-25 03:44:19.787   524   554 I am_kill : [0,3249,com.android.camera2,999,empty #40]
+12-25 03:44:19.787   524   556 I libprocessgroup: Successfully killed process cgroup uid 10139 pid 1829 in 0ms
+12-25 03:44:19.788   524   554 I ActivityManager: Killing 1782:com.android.managedprovisioning/u0a99 (adj 999): empty #41
+12-25 03:44:19.788   524   554 I am_kill : [0,1782,com.android.managedprovisioning,999,empty #41]
+12-25 03:44:19.788   524   554 I ActivityManager: Killing 1281:com.android.cellbroadcastreceiver/u0a91 (adj 999): empty #42
+12-25 03:44:19.788   524   554 I am_kill : [0,1281,com.android.cellbroadcastreceiver,999,empty #42]
+12-25 03:44:19.788   524   554 I ActivityManager: Killing 3108:com.google.android.onetimeinitializer/u0a125 (adj 999): empty #43
+12-25 03:44:19.788   524   554 I am_kill : [0,3108,com.google.android.onetimeinitializer,999,empty #43]
+12-25 03:44:19.788   524   554 I ActivityManager: Killing 2118:com.android.carrierdefaultapp/u0a108 (adj 999): empty #44
+12-25 03:44:19.789   524   554 I am_kill : [0,2118,com.android.carrierdefaultapp,999,empty #44]
+12-25 03:44:19.789   524   554 I ActivityManager: Killing 1730:com.android.printspooler/u0a103 (adj 999): empty #45
+12-25 03:44:19.789   524   554 I am_kill : [0,1730,com.android.printspooler,999,empty #45]
+12-25 03:44:19.789   524   554 I ActivityManager: Killing 1784:com.google.android.googlesdksetup/u0a157 (adj 999): empty #46
+12-25 03:44:19.789   524   554 I am_kill : [0,1784,com.google.android.googlesdksetup,999,empty #46]
+12-25 03:44:19.789   524   554 I ActivityManager: Killing 2332:com.android.localtransport/1000 (adj 999): empty #47
+12-25 03:44:19.789   524   554 I am_kill : [0,2332,com.android.localtransport,999,empty #47]
+12-25 03:44:19.789   524   554 I ActivityManager: Killing 1441:com.android.carrierconfig/u0a163 (adj 999): empty #48
+12-25 03:44:19.789   524   554 I am_kill : [0,1441,com.android.carrierconfig,999,empty #48]
+12-25 03:44:19.789   524   554 I ActivityManager: Killing 1912:com.android.keychain/1000 (adj 999): empty #49
+12-25 03:44:19.789   524   554 I am_kill : [0,1912,com.android.keychain,999,empty #49]
+12-25 03:44:19.789   524   554 I ActivityManager: Killing 1122:com.android.bluetooth/1002 (adj 999): empty #50
+12-25 03:44:19.789   524   554 I am_kill : [0,1122,com.android.bluetooth,999,empty #50]
+12-25 03:44:19.789   524   554 W ProcessStats: Tracking association SourceState{f8298d5 com.google.android.googlequicksearchbox:search/10132 Service #11828} whose proc state 8 is better than process ProcessState{4cd8ea6 com.google.android.gms/10128 pkg=com.google.android.gms} proc state 14 (6 skipped)
+12-25 03:44:19.807   524   553 I am_pss  : [847,10168,com.android.systemui,97124352,78790656,0,273805312,0,0,5]
+12-25 03:44:19.830   524   553 I am_pss  : [524,1000,system,226150400,205123584,0,412880896,0,0,7]
+12-25 03:44:19.872   524  1899 I am_proc_died: [0,3108,com.google.android.onetimeinitializer,999,19]
+12-25 03:44:19.872   524  1899 I am_uid_stopped: 10125
+12-25 03:44:19.873   524   543 D DisplayManagerService: Drop pending events for gone uid 10125
+12-25 03:44:19.874   340   340 I Zygote  : Process 3108 exited due to signal 9 (Killed)
+12-25 03:44:19.876   524  1899 I ActivityManager: Killing 2186:android.process.media/u0a86 (adj 985): empty #17
+12-25 03:44:19.876   524  1899 I am_kill : [0,2186,android.process.media,985,empty #17]
+12-25 03:44:19.876   524  1899 I ActivityManager: Killing 3424:com.google.android.configupdater/u0a129 (adj 985): empty #18
+12-25 03:44:19.876   524  1899 I am_kill : [0,3424,com.google.android.configupdater,985,empty #18]
+12-25 03:44:19.895  5617  6425 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.auth.account.be.legacy.AuthCronService started execution. cause:4 exec_start_elapsed_seconds: 692 [CONTEXT service_id=218 ]
+12-25 03:44:19.899   340   340 I Zygote  : Process 3266 exited due to signal 9 (Killed)
+12-25 03:44:19.906   524  2024 D ActivityManager: sync unfroze 3173 com.google.android.gms.unstable for 6
+12-25 03:44:19.907   524   618 I am_unfreeze: [3173,com.google.android.gms.unstable,6]
+12-25 03:44:19.908   524  1899 I am_proc_died: [0,3266,com.android.dynsystem,999,19]
+12-25 03:44:19.921   524  2024 I am_proc_died: [0,3249,com.android.camera2,999,19]
+12-25 03:44:19.921   524  2024 I am_uid_stopped: 10145
+12-25 03:44:19.922   524   543 D DisplayManagerService: Drop pending events for gone uid 10145
+12-25 03:44:19.923   340   340 I Zygote  : Process 3249 exited due to signal 9 (Killed)
+12-25 03:44:19.923   524  2021 I am_proc_died: [0,1441,com.android.carrierconfig,999,19]
+12-25 03:44:19.923   524  2021 I am_uid_stopped: 10163
+12-25 03:44:19.923   524   543 D DisplayManagerService: Drop pending events for gone uid 10163
+12-25 03:44:19.924   340   340 I Zygote  : Process 1441 exited due to signal 9 (Killed)
+12-25 03:44:19.927   524  2530 I am_proc_died: [0,4076,com.google.android.healthconnect.controller,999,19]
+12-25 03:44:19.927   524  2530 I am_uid_stopped: 10183
+12-25 03:44:19.928   524   543 D DisplayManagerService: Drop pending events for gone uid 10183
+12-25 03:44:19.928   340   340 I Zygote  : Process 4076 exited due to signal 9 (Killed)
+12-25 03:44:19.936   524  2530 I am_proc_died: [0,1912,com.android.keychain,999,19]
+12-25 03:44:19.937   340   340 I Zygote  : Process 1912 exited due to signal 9 (Killed)
+12-25 03:44:19.938   524  2530 I am_proc_died: [0,1249,com.google.android.cellbroadcastreceiver,999,19]
+12-25 03:44:19.938   524  2530 I am_uid_stopped: 10170
+12-25 03:44:19.938   524   543 D DisplayManagerService: Drop pending events for gone uid 10170
+12-25 03:44:19.943   340   340 I Zygote  : Process 1249 exited due to signal 9 (Killed)
+12-25 03:44:19.944  3173  3745 I PhenotypeProcessReaper: Memory state is: 125
+12-25 03:44:19.944   524   553 I am_pss  : [4524,10192,com.pes6port,153731072,149676032,0,264232960,0,2,5]
+12-25 03:44:19.953   524   553 I am_pss  : [1684,10132,com.google.android.googlequicksearchbox:interactor,51651584,18931712,0,221356032,0,5,2]
+12-25 03:44:19.955   524   553 I am_pss  : [1905,10128,com.google.process.gservices,11414528,7442432,0,110559232,0,19,2]
+12-25 03:44:19.962   524   553 I am_pss  : [1544,10176,com.google.android.ext.services,7928832,4902912,446464,100216832,0,5,1]
+12-25 03:44:19.967   524   553 I am_pss  : [1041,1002,com.google.android.bluetooth,31028224,27385856,0,138629120,0,0,3]
+12-25 03:44:19.992   524   553 I am_pss  : [1681,10174,com.google.android.providers.media.module,35116032,30277632,0,148287488,0,0,3]
+12-25 03:44:20.009   524  2021 I am_proc_died: [0,2223,com.android.providers.calendar,999,19]
+12-25 03:44:20.009   524  2021 I am_uid_stopped: 10090
+12-25 03:44:20.010   524   543 D DisplayManagerService: Drop pending events for gone uid 10090
+12-25 03:44:20.035   340   340 I Zygote  : Process 2223 exited due to signal 9 (Killed)
+12-25 03:44:20.060   524  1935 I am_proc_died: [0,3337,com.android.dynsystem:dynsystem,999,19]
+12-25 03:44:20.063   340   340 I Zygote  : Process 1281 exited due to signal 9 (Killed)
+12-25 03:44:20.063   340   340 I Zygote  : Process 3550 exited due to signal 9 (Killed)
+12-25 03:44:20.064   340   340 I Zygote  : Process 3337 exited due to signal 9 (Killed)
+12-25 03:44:20.260     0     0 I binder  : undelivered transaction 634681, process died.
+12-25 03:44:20.266     0     0 I binder  : undelivered transaction 635997, process died.
+12-25 03:44:20.269     0     0 I binder  : undelivered transaction 608149, process died.
+12-25 03:44:20.270     0     0 I binder  : undelivered transaction 609095, process died.
+12-25 03:44:20.271     0     0 I binder  : undelivered transaction 609806, process died.
+12-25 03:44:20.066   340   340 I Zygote  : Process 1122 exited due to signal 9 (Killed)
+12-25 03:44:20.066   340   340 I Zygote  : Process 2118 exited due to signal 9 (Killed)
+12-25 03:44:20.066   340   340 I Zygote  : Process 2630 exited due to signal 9 (Killed)
+12-25 03:44:20.067   524  1771 I am_proc_died: [0,3550,com.google.android.packageinstaller,999,19]
+12-25 03:44:20.067   524  1771 I am_uid_stopped: 10095
+12-25 03:44:20.067   524  1102 I am_proc_died: [0,1281,com.android.cellbroadcastreceiver,999,19]
+12-25 03:44:20.067   524  1102 I am_uid_stopped: 10091
+12-25 03:44:20.068   524   543 D DisplayManagerService: Drop pending events for gone uid 10095
+12-25 03:44:20.068   524   543 D DisplayManagerService: Drop pending events for gone uid 10091
+12-25 03:44:20.072   524  2017 I am_proc_died: [0,2630,com.android.imsserviceentitlement,999,19]
+12-25 03:44:20.072   524  2017 I am_uid_stopped: 10117
+12-25 03:44:20.072   524   973 I am_proc_died: [0,1122,com.android.bluetooth,999,19]
+12-25 03:44:20.072   524  1777 I am_proc_died: [0,2118,com.android.carrierdefaultapp,999,19]
+12-25 03:44:20.072   524  1777 I am_uid_stopped: 10108
+12-25 03:44:20.073   524  2019 I MR2ServiceImpl: unregisterManager | package: com.android.settings, user: 0, manager: 2
+12-25 03:44:20.080   524   543 D DisplayManagerService: Drop pending events for gone uid 10117
+12-25 03:44:20.080   524   543 D DisplayManagerService: Drop pending events for gone uid 10108
+12-25 03:44:20.283     0     0 I binder  : undelivered transaction 112276, process died.
+12-25 03:44:20.284     0     0 I binder  : undelivered transaction 113212, process died.
+12-25 03:44:20.286     0     0 I binder  : undelivered transaction 114880, process died.
+12-25 03:44:20.287     0     0 I binder  : undelivered transaction 115179, process died.
+12-25 03:44:20.083   340   340 I Zygote  : Process 1066 exited due to signal 9 (Killed)
+12-25 03:44:20.291     0     0 I binder  : undelivered transaction 115457, process died.
+12-25 03:44:20.083   340   340 I Zygote  : Process 1784 exited due to signal 9 (Killed)
+12-25 03:44:20.090   524   973 I StatusBarManagerService: binder died for pkg=com.google.android.googlesdksetup
+12-25 03:44:20.103   340   340 I Zygote  : Process 2332 exited due to signal 9 (Killed)
+12-25 03:44:20.103   340   340 I Zygote  : Process 4127 exited due to signal 9 (Killed)
+12-25 03:44:20.115   340   340 I Zygote  : Process 1730 exited due to signal 9 (Killed)
+12-25 03:44:20.115   340   340 I Zygote  : Process 3091 exited due to signal 9 (Killed)
+12-25 03:44:20.116   340   340 I Zygote  : Process 2065 exited due to signal 9 (Killed)
+12-25 03:44:20.116   340   340 I Zygote  : Process 1957 exited due to signal 9 (Killed)
+12-25 03:44:20.120   340   340 I Zygote  : Process 1933 exited due to signal 9 (Killed)
+12-25 03:44:20.121   340   340 I Zygote  : Process 2940 exited due to signal 9 (Killed)
+12-25 03:44:20.121   340   340 I Zygote  : Process 5260 exited due to signal 9 (Killed)
+12-25 03:44:20.123   524   539 I MediaSessionStack: removeSession | record: com.google.android.youtube/YouTube playerlib (userId=0)
+12-25 03:44:20.124  1041  1041 V MediaPlayerList: onActiveSessionsChanged: number of controllers: 1
+12-25 03:44:20.129   340   340 I Zygote  : Process 1829 exited due to signal 9 (Killed)
+12-25 03:44:20.130  1041  1041 D MediaPlayerList: onActiveSessionsChanged: controller: com.google.android.googlequicksearchbox
+12-25 03:44:20.131   524   556 I libprocessgroup: Successfully killed process cgroup uid 10147 pid 3020 in 0ms
+12-25 03:44:20.131   524   779 D ConnectivityService: releasing NetworkRequest [ REQUEST id=45, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10139 RequestorUid: 10139 RequestorPkg: com.google.android.youtube UnderlyingNetworks: Null] ] (release request)
+12-25 03:44:20.132   524   779 D ConnectivityService: releasing NetworkRequest [ REQUEST id=47, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10139 RequestorUid: 10139 RequestorPkg: com.google.android.youtube UnderlyingNetworks: Null] ] (release request)
+12-25 03:44:20.132   524   779 D ConnectivityService: releasing NetworkRequest [ REQUEST id=51, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10139 RequestorUid: 10139 RequestorPkg: com.google.android.youtube UnderlyingNetworks: Null] ] (release request)
+12-25 03:44:20.132   524   779 D ConnectivityService: releasing NetworkRequest [ REQUEST id=54, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10139 RequestorUid: 10139 RequestorPkg: com.google.android.youtube UnderlyingNetworks: Null] ] (release request)
+12-25 03:44:20.134   524  3599 I am_proc_died: [0,1066,com.android.settings,999,19]
+12-25 03:44:20.135   340   340 I Zygote  : Process 1782 exited due to signal 9 (Killed)
+12-25 03:44:20.135   340   340 I Zygote  : Process 3397 exited due to signal 9 (Killed)
+12-25 03:44:20.137  1041  1041 I MediaPlayerList: sendMediaUpdate: Creating a one item queue for a player with no queue
+12-25 03:44:20.137  1041  1041 D MediaPlayerList: sendMediaUpdate state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=43163, actions=2409991, custom actions=[Action:mName='Rewind 10 seconds, mIcon=2131234345, mExtras=null, Action:mName='Fast forward 30 second, mIcon=2131234125, mExtras=null, Action:mName='Skip to next episode, mIcon=2131234405, mExtras=null], active item id=-1, error=null}
+12-25 03:44:20.139   524   545 W ActivityManager: setHasOverlayUi called on unknown pid: 1066
+12-25 03:44:20.140   340   340 I Zygote  : Process 2711 exited due to signal 9 (Killed)
+12-25 03:44:20.141   524   554 I dvm_lock_sample: [system_server,1,ActivityManager,44,BroadcastQueueModernImpl.java,293,boolean com.android.server.am.BroadcastQueueModernImpl.lambda$new$0(android.os.Message),,0,null,8]
+12-25 03:44:20.141   524  2027 I am_proc_died: [0,1730,com.android.printspooler,999,19]
+12-25 03:44:20.142   524  2027 I am_uid_stopped: 10103
+12-25 03:44:20.143   524   543 D DisplayManagerService: Drop pending events for gone uid 10103
+12-25 03:44:20.148  1041  1041 W MediaControlGattService: Feature PLAYER_NAME(BIT 1) support: true
+12-25 03:44:20.148  1041  1041 W MediaControlGattService: Feature PLAYER_NAME(BIT 1) support: true
+12-25 03:44:20.148  1041  1041 W MediaControlGattService: Feature MEDIA_STATE(BIT 17) support: true
+12-25 03:44:20.148  1041  1041 V MediaPlayerList: onActiveSessionsChanged: number of controllers: 1
+12-25 03:44:20.148  1041  1041 D MediaPlayerList: onActiveSessionsChanged: controller: com.google.android.googlequicksearchbox
+12-25 03:44:20.150  5648  6431 I ChimeraConfigurator: Starting update, reason: 4 urgentFeatures: vision.ocr:-1
+12-25 03:44:20.157  1041  1041 I MediaPlayerList: sendMediaUpdate: Creating a one item queue for a player with no queue
+12-25 03:44:20.157  1041  1041 D MediaPlayerList: sendMediaUpdate state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=43163, actions=2409991, custom actions=[Action:mName='Rewind 10 seconds, mIcon=2131234345, mExtras=null, Action:mName='Fast forward 30 second, mIcon=2131234125, mExtras=null, Action:mName='Skip to next episode, mIcon=2131234405, mExtras=null], active item id=-1, error=null}
+12-25 03:44:20.157  1041  1041 D AvrcpTargetJni: sendMediaUpdateNative
+12-25 03:44:20.157  1041  1041 I bt_stack: [INFO:avrcp_service.cc(515)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=0 :  queue=0
+12-25 03:44:20.162   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(18)
+12-25 03:44:20.162   524   934 I am_proc_died: [0,1957,com.google.android.devicelockcontroller,999,19]
+12-25 03:44:20.163   524   934 I am_uid_stopped: 10175
+12-25 03:44:20.163   524   835 I am_proc_died: [0,2065,com.google.android.partnersetup,945,19]
+12-25 03:44:20.163   524   543 D DisplayManagerService: Drop pending events for gone uid 10175
+12-25 03:44:20.164   524   835 I am_uid_stopped: 10124
+12-25 03:44:20.164   524   543 D DisplayManagerService: Drop pending events for gone uid 10124
+12-25 03:44:20.164   524   600 I dvm_lock_sample: [system_server,0,binder:524_4,48,ActivityManagerService.java,1582,void com.android.server.am.ActivityManagerService$AppDeathRecipient.binderDied(),,0,null,9]
+12-25 03:44:20.164   524   600 I am_proc_died: [0,1784,com.google.android.googlesdksetup,999,19]
+12-25 03:44:20.164   524   600 I am_uid_stopped: 10157
+12-25 03:44:20.165   524   543 D DisplayManagerService: Drop pending events for gone uid 10157
+12-25 03:44:20.166   524  2021 I am_proc_died: [0,1933,com.google.android.as.oss,999,19]
+12-25 03:44:20.166   524  2021 I am_uid_stopped: 10120
+12-25 03:44:20.166   524   543 D DisplayManagerService: Drop pending events for gone uid 10120
+12-25 03:44:20.168   524  2025 I dvm_lock_sample: [system_server,0,binder:524_1B,50,ActivityManagerService.java,1582,void com.android.server.am.ActivityManagerService$AppDeathRecipient.binderDied(),,0,null,10]
+12-25 03:44:20.168   524  2025 I am_proc_died: [0,4127,com.android.emergency,999,19]
+12-25 03:44:20.168   524  2025 I am_uid_stopped: 10164
+12-25 03:44:20.168   524   543 D DisplayManagerService: Drop pending events for gone uid 10164
+12-25 03:44:20.169   524   899 I am_proc_died: [0,1829,com.google.android.youtube,935,19]
+12-25 03:44:20.169   524   899 D ActivityManager: sync unfroze 2804 com.android.chrome for 5
+12-25 03:44:20.170   524   899 I am_uid_stopped: 10139
+12-25 03:44:20.170   524   618 I am_unfreeze: [2804,com.android.chrome,5]
+12-25 03:44:20.171   340   340 I Zygote  : Process 4073 exited due to signal 9 (Killed)
+12-25 03:44:20.171   524  2022 I am_proc_died: [0,2332,com.android.localtransport,999,19]
+12-25 03:44:20.172   524   543 D DisplayManagerService: Drop pending events for gone uid 10139
+12-25 03:44:20.172   524  2530 I am_proc_died: [0,2711,com.android.externalstorage,999,19]
+12-25 03:44:20.172   524  2530 I am_uid_stopped: 10084
+12-25 03:44:20.172   524   543 D DisplayManagerService: Drop pending events for gone uid 10084
+12-25 03:44:20.173   524  2026 I am_proc_died: [0,3091,com.google.android.webview:webview_service,999,19]
+12-25 03:44:20.175   524  2020 I am_proc_died: [0,5260,com.google.android.webview,999,19]
+12-25 03:44:20.175   524  2020 I am_uid_stopped: 10134
+12-25 03:44:20.176   524   543 D DisplayManagerService: Drop pending events for gone uid 10134
+12-25 03:44:20.176   524   599 I am_proc_died: [0,3397,com.android.shell,999,19]
+12-25 03:44:20.176   524   599 I am_uid_stopped: 2000
+12-25 03:44:20.177   524   543 D DisplayManagerService: Drop pending events for gone uid 2000
+12-25 03:44:20.177   524   538 I am_proc_died: [0,1782,com.android.managedprovisioning,999,19]
+12-25 03:44:20.177   524   538 I am_uid_stopped: 10099
+12-25 03:44:20.177   524   543 D DisplayManagerService: Drop pending events for gone uid 10099
+12-25 03:44:20.178   524  1766 I am_proc_died: [0,2940,com.android.traceur,999,19]
+12-25 03:44:20.178   524  1766 I am_uid_stopped: 10115
+12-25 03:44:20.178   524   543 D DisplayManagerService: Drop pending events for gone uid 10115
+12-25 03:44:20.179   524   539 I dvm_lock_sample: [system_server,1,binder:524_2,35,AppOpsService.java,3793,com.android.server.appop.AppOpsService$PackageVerificationResult com.android.server.appop.AppOpsService.verifyAndGetBypass(int, java.lang.String, java.lang.String, java.lang.String, boolean),-,2920,void com.android.server.appop.AppOpsService.collectAsyncNotedOp(int, java.lang.String, int, java.lang.String, int, java.lang.String, boolean),7]
+12-25 03:44:20.179   524  2016 I am_proc_died: [0,4073,com.google.android.marvin.talkback,945,19]
+12-25 03:44:20.179   524  2016 I am_uid_stopped: 10138
+12-25 03:44:20.180   524   543 D DisplayManagerService: Drop pending events for gone uid 10138
+12-25 03:44:20.185   524   599 I am_proc_died: [0,2854,com.google.android.documentsui,999,19]
+12-25 03:44:20.185   524   599 I am_uid_stopped: 10098
+12-25 03:44:20.186   524   543 D DisplayManagerService: Drop pending events for gone uid 10098
+12-25 03:44:20.196   524   553 I am_pss  : [1634,10126,com.google.android.as,79674368,72945664,0,200843264,0,5,4]
+12-25 03:44:20.198  5648  6431 I ChimeraConfigurator: Detected pending changes for urgent request: [vision.ocr]. Pending module sets: container:2318189190800+mlkit.ocr.common,tflite_dynamite:2640104055100800+tflite_dynamite,vision_ocr:2316024025100000+vision.ocr
+12-25 03:44:20.215   524  2019 I am_proc_died: [0,3424,com.google.android.configupdater,985,19]
+12-25 03:44:20.215   524  2019 I am_uid_stopped: 10129
+12-25 03:44:20.238   524   599 I am_proc_died: [0,5337,com.google.android.settings.intelligence,955,19]
+12-25 03:44:20.239   524   599 I am_uid_stopped: 10118
+12-25 03:44:20.254   524  1718 I am_proc_died: [0,2436,com.google.android.apps.wallpaper,999,19]
+12-25 03:44:20.254   524  1718 I am_uid_stopped: 10161
+12-25 03:44:20.272   524   543 D DisplayManagerService: Drop pending events for gone uid 10129
+12-25 03:44:20.272   524   543 D DisplayManagerService: Drop pending events for gone uid 10118
+12-25 03:44:20.272   524   543 D DisplayManagerService: Drop pending events for gone uid 10161
+12-25 03:44:20.276   340   340 I Zygote  : Process 2436 exited due to signal 9 (Killed)
+12-25 03:44:20.276   340   340 I Zygote  : Process 2854 exited due to signal 9 (Killed)
+12-25 03:44:20.276   524  2016 I am_proc_died: [0,3020,com.google.android.tts,935,19]
+12-25 03:44:20.277   524  2016 I am_uid_stopped: 10147
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10124 pid 2065 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10138 pid 4073 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10118 pid 5337 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 1066 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10120 pid 1933 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10134 pid 5260 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10161 pid 2436 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10164 pid 4127 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10183 pid 4076 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10170 pid 1249 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10115 pid 2940 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10098 pid 2854 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10084 pid 2711 in 0ms
+12-25 03:44:20.279   524   556 I libprocessgroup: Successfully killed process cgroup uid 10090 pid 2223 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10095 pid 3550 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10175 pid 1957 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 2000 pid 3397 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 3337 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10117 pid 2630 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10134 pid 3091 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 3266 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10145 pid 3249 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10099 pid 1782 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10091 pid 1281 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10125 pid 3108 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10108 pid 2118 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10103 pid 1730 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10157 pid 1784 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 2332 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 10163 pid 1441 in 0ms
+12-25 03:44:20.280   524   556 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 1912 in 0ms
+12-25 03:44:20.281   524   556 I libprocessgroup: Successfully killed process cgroup uid 1002 pid 1122 in 0ms
+12-25 03:44:20.281   524   556 I libprocessgroup: Successfully killed process cgroup uid 10086 pid 2186 in 0ms
+12-25 03:44:20.282  5648  6431 I GmsDebugLogger: [73] 1801
+12-25 03:44:20.284   524   553 I am_pss  : [1721,1000,com.android.emulator.multidisplay,5881856,3104768,0,97447936,0,0,2]
+12-25 03:44:20.287   340   340 I Zygote  : Process 3020 exited due to signal 9 (Killed)
+12-25 03:44:20.287   340   340 I Zygote  : Process 3424 exited due to signal 9 (Killed)
+12-25 03:44:20.287   340   340 I Zygote  : Process 5337 exited due to signal 9 (Killed)
+12-25 03:44:20.288   524   543 D DisplayManagerService: Drop pending events for gone uid 10147
+12-25 03:44:20.290   340   340 I Zygote  : Process 2186 exited due to signal 9 (Killed)
+12-25 03:44:20.338   524  1778 I am_proc_died: [0,2186,android.process.media,985,19]
+12-25 03:44:20.338   524  1778 I am_uid_stopped: 10086
+12-25 03:44:20.339  5648  6431 W ZappDownloader: No successful module downloads for requested features [vision.ocr].
+12-25 03:44:20.340  5648  6431 I GmsDebugLogger: [30] [VisionOcrDynamite.integ:231602402100000],[TfliteDynamiteDynamite.integ:264010405100800],[MlkitOcrCommon.optional:231818100800]
+12-25 03:44:20.347  5648  6431 W ChimeraConfigService: Retry attempt was throttled. [CONTEXT service_id=264 ]
+12-25 03:44:20.347  5648  6431 I GmsDebugLogger: [83] 1 [vision.ocr]
+12-25 03:44:20.348   524   543 D DisplayManagerService: Drop pending events for gone uid 10086
+12-25 03:44:20.353  5648  6430 W Vision  : Request for optional module download of ocr failed. Request again.
+12-25 03:44:20.354  5648  6430 W Vision  : Would have logged:
+12-25 03:44:20.354  5648  6430 W Vision  : # dsae@37884fe7
+12-25 03:44:20.354  5648  6430 I Vision  : Schedule retrying download ocr at 693361 with backoff 320 seconds
+12-25 03:44:20.374   524   556 I libprocessgroup: Successfully killed process cgroup uid 10129 pid 3424 in 0ms
+12-25 03:44:20.375   524   553 I am_pss  : [1065,1001,com.android.phone,31072256,24092672,0,151855104,0,0,3]
+12-25 03:44:20.382   524   553 I am_pss  : [1042,1068,com.android.se,5991424,3297280,0,96083968,0,0,2]
+12-25 03:44:20.385   524   553 I am_pss  : [1016,1073,com.android.networkstack.process,14539776,10711040,0,122798080,0,0,2]
+12-25 03:44:20.386   336  6439 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10128 0}
+12-25 03:44:20.387  3173  6426 D TrafficStats: tagSocket(67) with statsTag=0x1809, statsUid=-1
+12-25 03:44:20.390   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:44:20.431  3173  6426 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 03:44:20.431  3173  6426 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 03:44:20.421  3173  3173 I auditd  : type=1400 audit(0.0:216): avc:  denied  { read } for  comm="binder:3173_D" name="u:object_r:system_adbd_prop:s0" dev="tmpfs" ino=292 scontext=u:r:gmscore_app:s0:c512,c768 tcontext=u:object_r:system_adbd_prop:s0 tclass=file permissive=0 app=com.google.android.gms
+12-25 03:44:20.421  3173  3173 W binder:3173_D: type=1400 audit(0.0:216): avc:  denied  { read } for  name="u:object_r:system_adbd_prop:s0" dev="tmpfs" ino=292 scontext=u:r:gmscore_app:s0:c512,c768 tcontext=u:object_r:system_adbd_prop:s0 tclass=file permissive=0 app=com.google.android.gms
+12-25 03:44:20.429  3173  3173 I auditd  : type=1400 audit(0.0:217): avc:  denied  { read } for  comm="binder:3173_D" name="u:object_r:adbd_prop:s0" dev="tmpfs" ino=60 scontext=u:r:gmscore_app:s0:c512,c768 tcontext=u:object_r:adbd_prop:s0 tclass=file permissive=0 app=com.google.android.gms
+12-25 03:44:20.429  3173  3173 W binder:3173_D: type=1400 audit(0.0:217): avc:  denied  { read } for  name="u:object_r:adbd_prop:s0" dev="tmpfs" ino=60 scontext=u:r:gmscore_app:s0:c512,c768 tcontext=u:object_r:adbd_prop:s0 tclass=file permissive=0 app=com.google.android.gms
+12-25 03:44:20.456  5617  5820 W GmsUrlRequestImpl: Content-Type header is overwritten.
+12-25 03:44:20.457   336  6440 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10128 0}
+12-25 03:44:20.458   336  6442 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-25 03:44:20.459   336  6441 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-25 03:44:20.470   336  6441 I resolv  : res_nsend: used send_dg 264 terrno: 0
+12-25 03:44:20.471   336  6441 I resolv  : doQuery: rcode=0, ancount=8, return value=264
+12-25 03:44:20.489   336  6442 I resolv  : res_nsend: used send_dg 168 terrno: 0
+12-25 03:44:20.489   336  6442 I resolv  : doQuery: rcode=0, ancount=8, return value=168
+12-25 03:44:20.492  5617  5897 D TrafficStats: tagSocket(6) with statsTag=0x401, statsUid=10128
+12-25 03:44:20.552   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(4)
+12-25 03:44:20.600  5617  5820 W GLSUser : [AppCertManager] Exception while requesting key: 
+12-25 03:44:20.600  5617  5820 W GLSUser : java.util.concurrent.ExecutionException: avvw: Parse Proto Exception.
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dlnv.s(:com.google.android.gms@231818047@23.18.18 (190800-535401451):3)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dlnv.get(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at oub.b(:com.google.android.gms@231818047@23.18.18 (190800-535401451):78)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at otz.b(:com.google.android.gms@231818047@23.18.18 (190800-535401451):4)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at otu.a(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at otx.a(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at lzq.call(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at java.lang.Thread.run(Thread.java:1012)
+12-25 03:44:20.600  5617  5820 W GLSUser : Caused by: avvw: Parse Proto Exception.
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at avwn.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):5)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at avxk.onSucceeded(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at jf.onSucceeded(:com.google.android.gms.dynamite_cronetdynamite@231818047@23.18.18 (190800-0):0)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at ie.run(:com.google.android.gms.dynamite_cronetdynamite@231818047@23.18.18 (190800-0):4)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	... 6 more
+12-25 03:44:20.600  5617  5820 W GLSUser : Caused by: dzfz: Protocol message contained an invalid tag (zero).
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dzdb.k(:com.google.android.gms@231818047@23.18.18 (190800-535401451):13)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dzha.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):47)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dzha.h(:com.google.android.gms@231818047@23.18.18 (190800-535401451):45)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dzfd.A(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dzex.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dzcx.d(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dzcx.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at dzcx.n(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at avwn.h(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	at avwn.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-25 03:44:20.600  5617  5820 W GLSUser : 	... 9 more
+12-25 03:44:20.607  5617  6341 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.auth.account.be.legacy.AuthCronService finished executing. cause:4 result: 3 elapsed_millis: 749 uptime_millis: 749 exec_start_elapsed_seconds: 692 [CONTEXT service_id=218 ]
+12-25 03:44:20.659   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:44:20.700  4524  4608 D EGL_emulation: app_time_stats: avg=108.25ms min=98.49ms max=144.56ms count=10
+12-25 03:44:21.160   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(47)
+12-25 03:44:21.391   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:44:21.616   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:21.775  4524  4608 D EGL_emulation: app_time_stats: avg=97.61ms min=90.53ms max=106.10ms count=11
+12-25 03:44:21.960   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:44:22.469   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:22.514   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:22.857  4524  4608 D EGL_emulation: app_time_stats: avg=98.35ms min=88.60ms max=110.41ms count=11
+12-25 03:44:22.917   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:44:22.963   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:44:22.987   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:44:23.013  6445  6445 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:44:23.013  6445  6445 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:44:23.110   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:44:23.111  6445  6446 I Gralloc4: mapper 4.x is not supported
+12-25 03:44:23.297     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:44:23.125   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(14)
+12-25 03:44:23.668   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(13)
+12-25 03:44:23.680   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:44:23.857  4524  4608 D EGL_emulation: app_time_stats: avg=111.08ms min=103.77ms max=130.52ms count=9
+12-25 03:44:23.919   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:24.373   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:24.419   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:24.686   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(56)
+12-25 03:44:24.893  4524  4608 D EGL_emulation: app_time_stats: avg=103.53ms min=93.56ms max=126.02ms count=10
+12-25 03:44:24.895   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:24.963   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:44:25.252   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,22,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:44:25.254  1065  1521 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:44:25.324   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:44:25.394   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(61)
+12-25 03:44:25.568   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:44:25.629   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:25.973  4524  4608 D EGL_emulation: app_time_stats: avg=97.91ms min=92.87ms max=108.56ms count=11
+12-25 03:44:26.076   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:44:26.170   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:26.217   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:26.437   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:26.488   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:44:26.674   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:44:26.765   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(23)
+12-25 03:44:26.856   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:44:27.058  4524  4608 D EGL_emulation: app_time_stats: avg=98.63ms min=93.58ms max=102.46ms count=11
+12-25 03:44:27.102   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:27.149   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:27.175   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:44:27.425   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(46)
+12-25 03:44:27.742   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(55)
+12-25 03:44:28.110   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:44:28.140  4524  4608 D EGL_emulation: app_time_stats: avg=97.87ms min=92.99ms max=104.90ms count=11
+12-25 03:44:28.151   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:28.332   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:44:28.429   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(56)
+12-25 03:44:28.899   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:44:29.061   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:44:29.202  4524  4608 D EGL_emulation: app_time_stats: avg=96.57ms min=91.19ms max=101.99ms count=11
+12-25 03:44:29.299   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:44:29.387   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:29.455   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:44:29.692   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:29.698   847   847 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-25 03:44:29.726   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:29.763   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:29.934   524   618 D ActivityManager: freezing 1905 com.google.process.gservices
+12-25 03:44:29.934   524   618 I am_freeze: [1905,com.google.process.gservices]
+12-25 03:44:29.970   524   618 I am_compact: [1905,com.google.process.gservices,ANON,101816,52048,48996,0,-4216,0,-4216,4472,34,SOME,0,915,19,56576,-60]
+12-25 03:44:30.058   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(66)
+12-25 03:44:30.188   524   618 D ActivityManager: freezing 2804 com.android.chrome
+12-25 03:44:30.189   524   618 I am_freeze: [2804,com.android.chrome]
+12-25 03:44:30.189   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:30.237   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:44:30.282  4524  4608 D EGL_emulation: app_time_stats: avg=98.06ms min=92.58ms max=102.87ms count=11
+12-25 03:44:30.766   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:30.822   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:30.970   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(67)
+12-25 03:44:31.171   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:44:31.316   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(76)
+12-25 03:44:31.361  4524  4608 D EGL_emulation: app_time_stats: avg=98.13ms min=92.33ms max=106.13ms count=11
+12-25 03:44:32.049   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(75)
+12-25 03:44:32.287   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:44:32.427   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:32.437  4524  4608 D EGL_emulation: app_time_stats: avg=97.71ms min=92.53ms max=102.03ms count=11
+12-25 03:44:33.057   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:44:33.235   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
+12-25 03:44:33.300   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:33.519  4524  4608 D EGL_emulation: app_time_stats: avg=98.34ms min=92.63ms max=102.84ms count=11
+12-25 03:44:33.714   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(66)
+12-25 03:44:34.070   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(76)
+12-25 03:44:34.292  6449  6449 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:44:34.293  6449  6449 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:44:34.522     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:44:34.340   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:44:34.340  6449  6450 I Gralloc4: mapper 4.x is not supported
+12-25 03:44:34.547  4524  4608 D EGL_emulation: app_time_stats: avg=102.79ms min=93.36ms max=123.77ms count=10
+12-25 03:44:34.879   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:34.947   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(40)
+12-25 03:44:35.114   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:35.182   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:44:35.253   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,21,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:44:35.254  1065  1521 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:44:35.262   524   539 W ProcessStats: Tracking association SourceState{f8298d5 com.google.android.googlequicksearchbox:search/10132 Service #11919} whose proc state 8 is better than process ProcessState{4cd8ea6 com.google.android.gms/10128 pkg=com.google.android.gms} proc state 14 (125 skipped)
+12-25 03:44:35.288   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:44:35.485   524   618 D ActivityManager: freezing 3173 com.google.android.gms.unstable
+12-25 03:44:35.486   524   618 I am_freeze: [3173,com.google.android.gms.unstable]
+12-25 03:44:35.522   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:35.524   524   618 I am_compact: [3173,com.google.android.gms.unstable,ANON,177456,125644,50748,28964,-5020,0,-5020,5020,37,FULL,541695,905,19,56636,-324]
+12-25 03:44:35.553  4524  4608 D EGL_emulation: app_time_stats: avg=111.69ms min=94.97ms max=137.49ms count=9
+12-25 03:44:35.590   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(6)
+12-25 03:44:35.727   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:35.797   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:44:36.098   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:44:36.501   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(70)
+12-25 03:44:36.616  4524  4608 D EGL_emulation: app_time_stats: avg=96.15ms min=90.51ms max=104.40ms count=11
+12-25 03:44:36.811   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(84)
+12-25 03:44:37.137   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(66)
+12-25 03:44:37.185   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:37.392   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:44:37.591   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(17)
+12-25 03:44:37.652  4524  4608 D EGL_emulation: app_time_stats: avg=103.62ms min=97.94ms max=118.40ms count=10
+12-25 03:44:37.795   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(12)
+12-25 03:44:38.135   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:44:38.271   466   500 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:44:38.297   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:44:38.497   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:44:38.741  4524  4608 D EGL_emulation: app_time_stats: avg=98.90ms min=93.85ms max=113.82ms count=11
+12-25 03:44:38.741   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(56)
+12-25 03:44:38.834   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:44:39.013   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:44:39.234   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:44:39.280   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:39.574   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(3)
+12-25 03:44:39.678   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:39.732   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:44:39.744  4524  4608 D EGL_emulation: app_time_stats: avg=100.23ms min=91.21ms max=111.05ms count=10
+12-25 03:44:39.757   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(7)
+12-25 03:44:40.028   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:40.258   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:40.661   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:40.685   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(9)
+12-25 03:44:40.834  4524  4608 D EGL_emulation: app_time_stats: avg=99.09ms min=92.48ms max=109.33ms count=11
+12-25 03:44:40.939   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:41.038   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:44:41.099   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(17)
+12-25 03:44:41.312   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:41.380   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:44:41.551   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:41.586   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:44:41.845  4524  4608 D EGL_emulation: app_time_stats: avg=101.07ms min=95.10ms max=107.85ms count=10
+12-25 03:44:41.934   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(53)
+12-25 03:44:42.117   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(58)
+12-25 03:44:42.325   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:42.441   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:42.465   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:44:42.511   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(13)
+12-25 03:44:42.743   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:44:42.811   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:44:42.933  4524  4608 D EGL_emulation: app_time_stats: avg=98.86ms min=92.40ms max=106.10ms count=11
+12-25 03:44:43.035   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:43.090   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:44:43.149   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:44:43.421   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:44:43.620   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(42)
+12-25 03:44:43.681   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(6)
+12-25 03:44:43.718   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:44:43.874   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:44:44.023  4524  4608 D EGL_emulation: app_time_stats: avg=99.06ms min=94.81ms max=111.53ms count=11
+12-25 03:44:44.289   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(3)
+12-25 03:44:44.327   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:44:44.485   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(23)
+12-25 03:44:44.780   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:44:44.844   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(6)
+12-25 03:44:45.103  4524  4608 D EGL_emulation: app_time_stats: avg=97.89ms min=91.77ms max=109.63ms count=11
+12-25 03:44:45.230   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:45.254   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,20,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:44:45.258  1065  1521 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:44:45.261   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:44:45.479   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:44:45.508  6453  6453 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:44:45.508  6453  6453 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:44:45.519   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:44:45.710     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:44:45.526  6453  6454 I Gralloc4: mapper 4.x is not supported
+12-25 03:44:46.148   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(17)
+12-25 03:44:46.174  4524  4608 D EGL_emulation: app_time_stats: avg=107.03ms min=92.17ms max=120.39ms count=10
+12-25 03:44:46.279   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:44:46.324   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:46.484   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:46.687   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(6)
+12-25 03:44:46.984   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(47)
+12-25 03:44:47.204  4524  4608 D EGL_emulation: app_time_stats: avg=102.97ms min=94.65ms max=126.17ms count=10
+12-25 03:44:47.372   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:44:47.755   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:44:47.962   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:44:48.176   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:48.244   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:44:48.292  4524  4608 D EGL_emulation: app_time_stats: avg=98.92ms min=90.65ms max=109.83ms count=11
+12-25 03:44:48.437   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:44:48.548   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(23)
+12-25 03:44:48.706   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:44:48.979   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:44:49.245   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:49.296   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:44:49.371  4524  4608 D EGL_emulation: app_time_stats: avg=98.02ms min=92.87ms max=108.23ms count=11
+12-25 03:44:49.554   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:44:49.590   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:44:49.681   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(13)
+12-25 03:44:49.840   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(51)
+12-25 03:44:50.116   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(61)
+12-25 03:44:50.251   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:44:50.457  4524  4608 D EGL_emulation: app_time_stats: avg=98.65ms min=92.20ms max=106.30ms count=11
+12-25 03:44:50.525   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:50.615   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:44:50.794   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:44:50.841   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(14)
+12-25 03:44:51.055   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:51.229   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(81)
+12-25 03:44:51.523  4524  4608 D EGL_emulation: app_time_stats: avg=96.88ms min=92.36ms max=104.15ms count=11
+12-25 03:44:51.528   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(52)
+12-25 03:44:51.718   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:51.792   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:44:51.913   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:51.961   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:44:52.366   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(59)
+12-25 03:44:52.585  4524  4608 D EGL_emulation: app_time_stats: avg=96.44ms min=89.34ms max=105.30ms count=11
+12-25 03:44:52.750   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(73)
+12-25 03:44:53.125   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:53.244   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:44:53.584   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(23)
+12-25 03:44:53.681  4524  4608 D EGL_emulation: app_time_stats: avg=99.66ms min=93.77ms max=106.60ms count=11
+12-25 03:44:54.018   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:54.314   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(14)
+12-25 03:44:54.377   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:54.455   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:44:54.688  4524  4608 D EGL_emulation: app_time_stats: avg=100.59ms min=91.22ms max=117.36ms count=10
+12-25 03:44:54.785   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(47)
+12-25 03:44:54.893   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:44:55.174   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(59)
+12-25 03:44:55.253   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,18,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:44:55.254  1065  1381 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:44:55.295   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:44:55.336   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:44:55.517   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(5)
+12-25 03:44:55.649   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:44:55.689  4524  4608 D EGL_emulation: app_time_stats: avg=100.05ms min=93.22ms max=110.33ms count=10
+12-25 03:44:55.699   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(20)
+12-25 03:44:55.883   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(58)
+12-25 03:44:56.094   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:44:56.137   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:56.189   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:56.350   466   500 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:44:56.372   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(87)
+12-25 03:44:56.725   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:56.760   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:56.786  4524  4608 D EGL_emulation: app_time_stats: avg=99.71ms min=93.46ms max=110.93ms count=11
+12-25 03:44:56.920  6457  6457 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:44:56.921  6457  6457 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:44:56.976   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(45)
+12-25 03:44:57.202     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:44:57.013   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:44:57.013  6457  6458 I Gralloc4: mapper 4.x is not supported
+12-25 03:44:57.502     0     0 W healthd : battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+12-25 03:44:57.676   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(15)
+12-25 03:44:57.711   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:44:57.781   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:57.850   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:44:57.880  4524  4608 D EGL_emulation: app_time_stats: avg=109.35ms min=96.36ms max=122.86ms count=10
+12-25 03:44:58.468   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:44:58.788   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(68)
+12-25 03:44:58.856   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(35)
+12-25 03:44:58.891  4524  4608 D EGL_emulation: app_time_stats: avg=100.96ms min=92.98ms max=116.83ms count=10
+12-25 03:44:59.017   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:44:59.041   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:44:59.162   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(17)
+12-25 03:44:59.203   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:59.401   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:44:59.973  4524  4608 D EGL_emulation: app_time_stats: avg=98.36ms min=93.04ms max=104.74ms count=11
+12-25 03:45:00.108   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(46)
+12-25 03:45:00.175  1634  1728 I AiAiEcho: Predicting[0]: 
+12-25 03:45:00.180   847   919 D EGL_emulation: app_time_stats: avg=60106.54ms min=60106.54ms max=60106.54ms count=1
+12-25 03:45:00.181  1634  1728 I AiAiEcho: EchoTargets: 
+12-25 03:45:00.181  1634  1728 I AiAiEcho: Filtered by AiAi flag check: 
+12-25 03:45:00.182  1634  1728 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-25 03:45:00.183  1634  1728 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-25 03:45:00.184   847   847 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-25 03:45:00.247   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(69)
+12-25 03:45:00.478   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(52)
+12-25 03:45:00.925   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:45:00.974   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:45:00.982  4524  4608 D EGL_emulation: app_time_stats: avg=100.83ms min=93.33ms max=107.75ms count=10
+12-25 03:45:01.489   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(65)
+12-25 03:45:01.737   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:45:02.072  4524  4608 D EGL_emulation: app_time_stats: avg=99.02ms min=93.33ms max=113.61ms count=11
+12-25 03:45:02.211   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(79)
+12-25 03:45:02.390   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(18)
+12-25 03:45:03.141   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(1)
+12-25 03:45:03.174  4524  4608 D EGL_emulation: app_time_stats: avg=100.10ms min=94.63ms max=106.15ms count=11
+12-25 03:45:04.028   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(67)
+12-25 03:45:04.179  4524  4608 D EGL_emulation: app_time_stats: avg=100.48ms min=92.81ms max=115.28ms count=10
+12-25 03:45:04.345   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
+12-25 03:45:05.025   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(46)
+12-25 03:45:05.241  4524  4608 D EGL_emulation: app_time_stats: avg=96.31ms min=91.49ms max=101.61ms count=11
+12-25 03:45:05.322   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,17,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:45:05.323  1065  1521 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:45:05.348   847   919 D EGL_emulation: app_time_stats: avg=5167.47ms min=5167.47ms max=5167.47ms count=1
+12-25 03:45:05.348   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:45:05.445   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(25)
+12-25 03:45:05.514   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:45:05.743   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:45:06.319   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:45:06.339  4524  4608 D EGL_emulation: app_time_stats: avg=99.78ms min=93.08ms max=109.44ms count=11
+12-25 03:45:06.360   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
+12-25 03:45:06.861   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:45:07.169   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:45:07.218   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(16)
+12-25 03:45:07.260   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(11)
+12-25 03:45:07.428  4524  4608 D EGL_emulation: app_time_stats: avg=98.94ms min=91.61ms max=104.71ms count=11
+12-25 03:45:07.810   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:45:07.877   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:45:08.270  6461  6461 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:45:08.271  6461  6461 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:45:08.292   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(40)
+12-25 03:45:08.543     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:45:08.360   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:45:08.360  6461  6462 I Gralloc4: mapper 4.x is not supported
+12-25 03:45:08.449  4524  4608 D EGL_emulation: app_time_stats: avg=101.88ms min=93.14ms max=112.68ms count=10
+12-25 03:45:09.063   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(2)
+12-25 03:45:09.511  4524  4608 D EGL_emulation: app_time_stats: avg=105.03ms min=98.99ms max=116.97ms count=10
+12-25 03:45:09.585   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(31)
+12-25 03:45:09.764   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(86)
+12-25 03:45:10.269   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(62)
+12-25 03:45:10.569   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(49)
+12-25 03:45:10.604  4524  4608 D EGL_emulation: app_time_stats: avg=99.29ms min=92.80ms max=105.72ms count=11
+12-25 03:45:11.089   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(29)
+12-25 03:45:11.135   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(26)
+12-25 03:45:11.475   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:45:11.633  4524  4608 D EGL_emulation: app_time_stats: avg=102.86ms min=92.93ms max=114.04ms count=10
+12-25 03:45:11.974   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(32)
+12-25 03:45:12.290   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(30)
+12-25 03:45:12.356   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(27)
+12-25 03:45:12.560   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:45:12.727  4524  4608 D EGL_emulation: app_time_stats: avg=99.04ms min=94.33ms max=116.36ms count=11
+12-25 03:45:13.002   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(44)
+12-25 03:45:13.400   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(58)
+12-25 03:45:13.581   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(38)
+12-25 03:45:13.626   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
+12-25 03:45:13.786  4524  4608 D EGL_emulation: app_time_stats: avg=96.21ms min=92.61ms max=105.30ms count=11
+12-25 03:45:13.985   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(52)
+12-25 03:45:14.521   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(62)
+12-25 03:45:14.861  4524  4608 D EGL_emulation: app_time_stats: avg=97.62ms min=93.82ms max=102.08ms count=11
+12-25 03:45:14.954   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(52)
+12-25 03:45:15.137   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(43)
+12-25 03:45:15.254   475   498 D AT      : AT< +CSQ: 2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,16,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647,2147483647
+12-25 03:45:15.255  1065  1521 E CellSignalStrengthLte: convertRssiAsuToDBm: invalid RSSI in ASU=2147483647
+12-25 03:45:15.282   847   847 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-25 03:45:15.477   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:45:15.791   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(24)
+12-25 03:45:15.958  4524  4608 D EGL_emulation: app_time_stats: avg=99.55ms min=85.37ms max=108.45ms count=11
+12-25 03:45:16.133   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(48)
+12-25 03:45:16.344   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(52)
+12-25 03:45:16.649   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(34)
+12-25 03:45:16.687   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(14)
+12-25 03:45:16.966  4524  4608 D EGL_emulation: app_time_stats: avg=100.71ms min=91.75ms max=115.96ms count=10
+12-25 03:45:17.057   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(57)
+12-25 03:45:17.262   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(19)
+12-25 03:45:17.338   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(37)
+12-25 03:45:17.562   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(21)
+12-25 03:45:17.743   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(36)
+12-25 03:45:17.879   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(18)
+12-25 03:45:18.058  4524  4608 D EGL_emulation: app_time_stats: avg=99.20ms min=89.80ms max=113.40ms count=11
+12-25 03:45:18.182   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(28)
+12-25 03:45:18.426   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:45:18.562   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(22)
+12-25 03:45:19.152  4524  4608 D EGL_emulation: app_time_stats: avg=99.38ms min=95.38ms max=110.59ms count=11
+12-25 03:45:19.197   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(33)
+12-25 03:45:19.242   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(13)
+12-25 03:45:19.446  6465  6465 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-25 03:45:19.447  6465  6465 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-25 03:45:19.662     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-25 03:45:19.526   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-25 03:45:19.527  6465  6466 I Gralloc4: mapper 4.x is not supported
+12-25 03:45:19.579   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(23)
+12-25 03:45:19.853   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(3)
+12-25 03:45:20.100   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(50)
+12-25 03:45:20.250  4524  4608 D EGL_emulation: app_time_stats: avg=109.77ms min=91.99ms max=127.46ms count=10
+12-25 03:45:20.443   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(8)
+12-25 03:45:20.532   466   500 D AudioAnalytics: gc(1700, 2000): log size:1700 item map size:1, item map items:1700
+12-25 03:45:20.513  6471  6471 I auditd  : type=1400 audit(0.0:218): avc:  denied  { getattr } for  comm="ls" path="/data/tombstones" dev="dm-40" ino=16385 scontext=u:r:shell:s0 tcontext=u:object_r:tombstone_data_file:s0 tclass=dir permissive=0
+12-25 03:45:20.513  6471  6471 W ls      : type=1400 audit(0.0:218): avc:  denied  { getattr } for  path="/data/tombstones" dev="dm-40" ino=16385 scontext=u:r:shell:s0 tcontext=u:object_r:tombstone_data_file:s0 tclass=dir permissive=0
+12-25 03:45:20.554   398   505 D AudioFlinger: mixer(0x72fd88eb4930) throttle end: throttle time(10)
