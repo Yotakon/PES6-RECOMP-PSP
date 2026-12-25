@@ -783,6 +783,8 @@ static int g_body_assets;
 
 extern void (*psp_hook_body_chunk_draw)(void);
 extern void (*psp_hook_player_parts)(void);
+extern void (*psp_hook_player_state_near)(void);
+void psp_orig_player_state_near(void);
 void psp_orig_body_chunk_draw(void);
 void psp_orig_player_parts(void);
 
@@ -1125,6 +1127,44 @@ static void chunk_hook(void) {
     pthread_mutex_unlock(&g_mu);
 }
 
+/* Manos: el jugador de campo usa las deformables del juego (banderas +28/+56 de sus registros, como
+ * PS2) y el portero con guantes solo el guante de su modelo (nodo 0x7b). La entidad dice cual es:
+ * [12] distinto de 0 = de campo, [510] = portero con guantes. */
+#define KEEPERS 64
+static uint32_t g_keeper[KEEPERS];          /* objetos de porteros con guantes */
+
+static void state_near_hook(void) {
+    const uint32_t ent = psp_cpu.r[4];
+    psp_orig_player_state_near();
+    const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
+    if (!regs) return;
+    const int field = psp_read32(ent + 12) != 0, gk = !field && psp_read8(ent + 510) != 0;
+    unsigned slot = (obj >> 4) % KEEPERS;
+    for (int i = 0; i < KEEPERS && g_keeper[slot] && g_keeper[slot] != obj; i++) slot = (slot + 1) % KEEPERS;
+    if (gk) g_keeper[slot] = obj;
+    else if (g_keeper[slot] == obj) g_keeper[slot] = 1;          /* el objeto pasa a otro jugador */
+    if (field) {
+        psp_write32(regs + 28, 1);
+        psp_write32(regs + 56, 1);
+    }
+    static uint32_t seen[96];
+    static unsigned nseen;
+    const uint32_t tag = obj ^ (field ? 1u : 0u) ^ (gk ? 2u : 0u);
+    unsigned k = 0;
+    while (k < nseen && seen[k] != tag) k++;
+    if (k == nseen && nseen < 96) {
+        seen[nseen++] = tag;
+        fprintf(stderr, "[manos] obj %08x campo=%d portero=%d\n", obj, field, gk);
+    }
+}
+
+static int is_keeper(uint32_t obj) {
+    unsigned slot = (obj >> 4) % KEEPERS;
+    for (int i = 0; i < KEEPERS && g_keeper[slot]; i++, slot = (slot + 1) % KEEPERS)
+        if (g_keeper[slot] == obj) return 1;
+    return 0;
+}
+
 static void parts_hook(void) {
     const uint32_t obj = psp_cpu.r[4];
     psp_orig_player_parts();
@@ -1134,7 +1174,10 @@ static void parts_hook(void) {
     const int n = (int8_t)psp_read8(set + 4);
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
-    const uint64_t bits = pes6_ps2vis(o, p) | BARE_HAND_CATS;
+    /* la mano del cuerpo solo si el juego no dibuja la suya (deformable o guante del portero) */
+    const uint32_t regs = psp_read32(obj + 24);
+    const int own_hand = !is_keeper(obj) && !(regs && psp_read32(regs + 28));
+    const uint64_t bits = pes6_ps2vis(o, p) | (own_hand ? BARE_HAND_CATS : 0);
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
@@ -1386,16 +1429,6 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
         if (!p6mbody_any(bm, r.node, bits & ~BARE_HAND_CATS) && p6mbody_any(bm, r.node, bits)) { *mesh = NULL; return 1; }
         bits &= ~BARE_HAND_CATS;
     }
-    /* portero: su cuerpo del juego trae el guante (nodo 0x7b); la mano desnuda no va debajo */
-    if (r.node == 0x65 && (bits & BARE_HAND_CATS)) {
-        static uint32_t gk_block, gk_ver;
-        static int gk, gk_ok;
-        if (!gk_ok || gk_block != r.block || gk_ver != cr_ver) {
-            gk = psp_cats(r.block, 0x7b) != 0;
-            gk_block = r.block; gk_ver = cr_ver; gk_ok = 1;
-        }
-        if (gk) bits &= ~BARE_HAND_CATS;
-    }
     if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
@@ -1522,5 +1555,6 @@ void pes6_p6mbody_init(const char *root) {
     pes6_ge_set_body(hook);
     psp_hook_body_chunk_draw = chunk_hook;
     psp_hook_player_parts = parts_hook;
+    psp_hook_player_state_near = state_near_hook;
     fprintf(stderr, "[p6mbody] %d cuerpo(s) P6M nativo(s) en %s; pose del rig vivo\n", g_body_assets, dir);
 }
