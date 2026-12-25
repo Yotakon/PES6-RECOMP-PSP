@@ -321,12 +321,12 @@ static uint64_t g_vk_p6m_vp, g_vk_p6m_sc, g_vk_p6m_bc;
 
 #define GL_MAX_TARGETS  8
 #define GL_TEX_CACHE    1024
-/* Descriptor sets: 16 per texture (clamp u/v, linear, mipmapped), and the pool must also hold the
- * sets of the overlay's picture, the dummy and the font, 16 each. It was sized for 1024 + 2, so
+/* Descriptor sets: 24 per texture (clamp u/v, linear; no mips, mips, mips with linear minification), and the pool must also hold the
+ * sets of the overlay's picture, the dummy and the font, one group each. It was sized for 1024 + 2, so
  * those three took the headroom and, once a mode had streamed a thousand textures (the Master
  * League: crests, menus), the last ones got no sets at all: vkAllocateDescriptorSets returned
  * VK_ERROR_OUT_OF_POOL_MEMORY and the draws bound set 0, i.e. other pictures (docs/43 §sets). */
-#define VK_DS_PER_TEX   16
+#define VK_DS_PER_TEX   24
 #define VK_DS_TOTAL     (VK_DS_PER_TEX * (GL_TEX_CACHE + 8))
 #define GL_MAX_VERTS    (MAX_VERTS * 10)  /* one frame, as triangles (18 MB) */
 /* 10/12/2026: the smaller buffers (2 frames, 8 MB of staging) bought RAM at the price of stalls, and
@@ -366,7 +366,7 @@ typedef struct {
     VkImage img;
     VkDeviceMemory mem;
     VkImageView view;
-    VkDescriptorSet set[16];        /* clamp u, clamp v, linear, mipmapped */
+    VkDescriptorSet set[VK_DS_PER_TEX];   /* clamp u, clamp v, linear; + 8 mipmapped, + 16 linear minification */
     int levels;
     int iw, ih;
     uint32_t addr, clut_hash, data_hash;
@@ -441,7 +441,7 @@ static struct {
     VkPipelineLayout pl;
     VkDescriptorPool dpool;
     VkShaderModule vs, fs;
-    VkSampler sampler[16];
+    VkSampler sampler[VK_DS_PER_TEX];
     VkPipeline *pipe;
     vk_key *pkey;
     int npipes_cap;
@@ -662,16 +662,18 @@ static void gl_drop_all_targets(void) {
 }
 
 static void vk_make_samplers(void) {
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < VK_DS_PER_TEX; i++) {
         VkSamplerCreateInfo si = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
         si.magFilter = si.minFilter = (G.smooth_tex || (i & 4)) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-        /* mipmapped: as PES 6 asks (TEXFILTER 0x106): nearest texel, blended between levels */
-        if ((i & 8) && !G.smooth_tex) si.minFilter = VK_FILTER_NEAREST;
-        si.mipmapMode = (i & 8) ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        /* mipmapped (i >= 8): minified as the draw asks (TEXFILTER bit 0): nearest, or linear (i >= 16),
+         * blended between levels */
+        if (i >= 8 && i < 16 && !G.smooth_tex) si.minFilter = VK_FILTER_NEAREST;
+        if (i >= 16) si.minFilter = VK_FILTER_LINEAR;
+        si.mipmapMode = i >= 8 ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
         si.addressModeU = (i & 1) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.addressModeV = (i & 2) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        si.maxLod = (i & 8) ? 8.0f : 0.25f;
+        si.maxLod = i >= 8 ? 8.0f : 0.25f;
         vkCreateSampler(G.dev, &si, NULL, &G.sampler[i]);
     }
 }
@@ -689,7 +691,7 @@ static int g_xf_wraps, g_xf_warn;
 
 static void vk_write_sets(gl_tex *e) {
     VkDescriptorBufferInfo bi = { G.xfbuf, 0, VK_XF_BLOCK };
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < VK_DS_PER_TEX; i++) {
         VkDescriptorImageInfo di = { G.sampler[i], e->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
         VkWriteDescriptorSet w[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }, { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
         w[0].dstSet = e->set[i]; w[0].dstBinding = 0; w[0].descriptorCount = 1;
@@ -1641,7 +1643,7 @@ void pes6_ge_gl_configure(int scale, int smooth_textures, int smooth_present) {
     if (G.smooth_tex != !!smooth_textures || !G.sampler[0]) {
         G.smooth_tex = !!smooth_textures;
         vkDeviceWaitIdle(G.dev);
-        for (int i = 0; i < 16; i++) if (G.sampler[i]) vkDestroySampler(G.dev, G.sampler[i], NULL);
+        for (int i = 0; i < VK_DS_PER_TEX; i++) if (G.sampler[i]) vkDestroySampler(G.dev, G.sampler[i], NULL);
         vk_make_samplers();
         for (int i = 0; i < GL_TEX_CACHE; i++) if (G.tex[i].img_valid) vk_write_sets(&G.tex[i]);
         vk_write_sets(&G.dummy);
@@ -1720,7 +1722,7 @@ typedef struct {
     int gx;                          /* 0 off, 1 unskinned, 2 skinned (the shader does the bones too) */
     int bone;                        /* the block with the bones, lights and fog of a skinned draw */
     int flat, clear, clear_color, clear_alpha, clear_depth;
-    int tex_func, tex_alpha, linear, mip;
+    int tex_func, tex_alpha, linear, mip, min_linear;
     int dither;                  /* store as 5 bits a channel, after the GE's matrix */
     uint16_t dmx[4];
     uint32_t env, fix, mask, fog_col;
@@ -2021,7 +2023,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     if (!rs->have_sc || memcmp(&rs->sc, &sc, sizeof sc)) { if (cmd->p6m) g_vk_p6m_sc++; vkCmdSetScissor(cb, 0, 1, &sc); rs->sc = sc; rs->have_sc = 1; }
     if (!rs->have_bc || memcmp(rs->bc, blendc, sizeof blendc)) { if (cmd->p6m) g_vk_p6m_bc++; vkCmdSetBlendConstants(cb, blendc); memcpy(rs->bc, blendc, sizeof blendc); rs->have_bc = 1; }
     const gl_tex *tx = (!st->clear && st->tex) ? &G.tex[st->tex - 1] : &G.dummy;
-    VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? 8 : 0)];
+    VkDescriptorSet ds = tx->set[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? (st->min_linear ? 16 : 8) : 0)];
     /* Without a block the draw reads the zeroed first one: mode 0, the CPU did everything. */
     const uint32_t xoff = st->bone >= 0
         ? (uint32_t)(rs->xbase + (VkDeviceSize)st->bone * VK_XF_BLOCK)
@@ -2236,7 +2238,7 @@ GE_STAGE static int gl_state_of(const draw_ctx *c, uint32_t type, gl_state *out)
             if (st.tex) {
                 st.clamp_u = c->tex.clamp_u; st.clamp_v = c->tex.clamp_v;
                 st.tex_size[0] = (float)c->tex.w; st.tex_size[1] = (float)c->tex.h;
-                st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha; st.linear = c->linear; st.mip = c->nmip > 0;
+                st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha; st.linear = c->linear; st.mip = c->nmip > 0; st.min_linear = c->min_linear;
                 if (c->tex_func == 2) st.env = c->env & 0xFFFFFFu;
             }
         }

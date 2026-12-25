@@ -69,7 +69,7 @@ static struct {
     int wide, wide_max;              /* widescreen (widescreen.c): the frame's width in PSP pixels, targets' */
     GLenum present_filter;           /* scaling the picture to the window (pes6_ge_gl_configure) */
     GLuint prog, vao, vbo, cpu_tex, cpu_fbo;
-    GLuint sampler[16];              /* bit 0 clamps u, 1 clamps v, 2 linear, 3 mipmapped */
+    GLuint sampler[24];              /* bit 0 clamps u, 1 clamps v, 2 linear; + 8 mipmapped, + 16 linear minification */
     gl_prog pv[PROG_COUNT];
     int cur_prog;
     gl_target target[GL_MAX_TARGETS];
@@ -194,11 +194,12 @@ static void gl_make_target(GLuint *fbo, GLuint *color, GLuint *depth, int w, int
 }
 
 /* Each sampler's filters: what the game asks (bits 2 and 3 of its index), or linear everywhere when
- * the player wants smooth textures. Mipmapped is PES 6's 0x106: nearest texel, blended between levels. */
+ * the player wants smooth textures. Mipmapped (i >= 8) is minified as the draw asks (TEXFILTER bit 0):
+ * nearest, or linear (i >= 16), blended between levels. */
 static void gl_filters(int smooth) {
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 24; i++) {
         const GLint mag = (smooth || (i & 4)) ? GL_LINEAR : GL_NEAREST;
-        const GLint min = !(i & 8) ? mag : smooth ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR;
+        const GLint min = i < 8 ? mag : (smooth || i >= 16) ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR;
         glSamplerParameteri(G.sampler[i], GL_TEXTURE_MIN_FILTER, min);
         glSamplerParameteri(G.sampler[i], GL_TEXTURE_MAG_FILTER, mag);
     }
@@ -248,9 +249,9 @@ int pes6_ge_gl_enable(int scale) {
     glEnableVertexAttribArray(3);
     glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(gl_vert), (void *)(7 * sizeof(float)));
 
-    glGenSamplers(16, G.sampler);
+    glGenSamplers(24, G.sampler);
     gl_filters(0);
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 24; i++) {
         glSamplerParameteri(G.sampler[i], GL_TEXTURE_WRAP_S, (i & 1) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
         glSamplerParameteri(G.sampler[i], GL_TEXTURE_WRAP_T, (i & 2) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
     }
@@ -467,7 +468,7 @@ typedef struct {
     float mx[16];                    /* model -> clip, when gx: the shader does the transform (docs/43) */
     int gx;
     int flat, clear, clear_color, clear_alpha, clear_depth;
-    int tex_func, tex_alpha, linear, mip;
+    int tex_func, tex_alpha, linear, mip, min_linear;
     int dither;                  /* store as 5 bits a channel, after the GE's matrix */
     uint16_t dmx[4];
     uint32_t env, fix, mask, fog_col;
@@ -578,7 +579,7 @@ static void gl_run(const gl_cmd *cmd) {
             /* Wrap modes come from a sampler object. Setting them on the
              * texture itself modifies an object that queued draws still use,
              * and the Adreno driver submits its whole queue each time. */
-            glBindSampler(0, G.sampler[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? 8 : 0)]);
+            glBindSampler(0, G.sampler[(st->clamp_u ? 1 : 0) | (st->clamp_v ? 2 : 0) | (st->linear ? 4 : 0) | (st->mip ? (st->min_linear ? 16 : 8) : 0)]);
         }
         glUniform2f(P->tex_size, st->tex_size[0], st->tex_size[1]);
         glUniform3f(P->env, CR(st->env) / 255.0f, CG(st->env) / 255.0f, CB(st->env) / 255.0f);
@@ -715,7 +716,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
                 st.clamp_u = c->tex.clamp_u; st.clamp_v = c->tex.clamp_v;
                 st.tex_size[0] = (float)c->tex.w; st.tex_size[1] = (float)c->tex.h;
                 st.tex_func = c->tex_func; st.tex_alpha = c->tex_alpha;
-                st.linear = c->linear; st.mip = c->nmip > 0;
+                st.linear = c->linear; st.mip = c->nmip > 0; st.min_linear = c->min_linear;
                 if (c->tex_func == 2) st.env = c->env & 0xFFFFFFu;
             }
         }
