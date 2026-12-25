@@ -764,6 +764,7 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t c
  * tabla_0x3B1170[tipo del botin o[0x3e]]; la tabla de tipos arranca con 1 en los 9 botines
  * (0x001B42F0), o sea categoria 49. El editor de botines no esta portado; por eleccion del
  * usuario se usa la 52, la que mejor coincide con la suela de la F50 Tunit. env.txt PES6_STUDS=1..4 elige otro juego; 0 = sin tacos. */
+static uint64_t psp_cats(uint32_t block, int node);
 static uint64_t stud_cats(void) {
     static int type = -1;
     if (type < 0) {
@@ -1384,6 +1385,16 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     if (r.node != 0x65 && (bits & BARE_HAND_CATS)) {
         if (!p6mbody_any(bm, r.node, bits & ~BARE_HAND_CATS) && p6mbody_any(bm, r.node, bits)) { *mesh = NULL; return 1; }
         bits &= ~BARE_HAND_CATS;
+    }
+    /* portero: su cuerpo del juego trae el guante (nodo 0x7b); la mano desnuda no va debajo */
+    if (r.node == 0x65 && (bits & BARE_HAND_CATS)) {
+        static uint32_t gk_block, gk_ver;
+        static int gk, gk_ok;
+        if (!gk_ok || gk_block != r.block || gk_ver != cr_ver) {
+            gk = psp_cats(r.block, 0x7b) != 0;
+            gk_block = r.block; gk_ver = cr_ver; gk_ok = 1;
+        }
+        if (gk) bits &= ~BARE_HAND_CATS;
     }
     if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
     static int split = -1;
