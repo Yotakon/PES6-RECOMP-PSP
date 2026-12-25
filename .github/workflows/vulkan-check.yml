@@ -1,7 +1,7 @@
 name: vulkan-check
 on:
   push:
-    paths: ['runtime/common/ge_vk.c', 'runtime/common/cloth_vk.h', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/shaders/**', 'tools/spv2c.py', 'runtime/android/**', '.github/workflows/vulkan-check.yml']
+    paths: ['runtime/common/ge_vk.c', 'runtime/common/cloth_vk.h', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/shaders/**', 'tools/spv2c.py', 'runtime/android/**', 'runtime/desktop/**', '.github/workflows/vulkan-check.yml']
   workflow_dispatch:
 jobs:
   check:
@@ -25,6 +25,11 @@ jobs:
           gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPES6_HAVE_GL -DPES6_USE_VK -D__ANDROID__ -DPSP_MEM_FAST \
             -Ibuild/spv -Ithird_party/psprecomp/include -Ithird_party/psprecomp/src -Iruntime/common -Iruntime/desktop \
             runtime/common/ge.c
+      - name: desktop headless Vulkan compiles
+        run: |
+          INC="-Ibuild/spv -Ithird_party/psprecomp/include -Ithird_party/psprecomp/src -Iruntime/common -Iruntime/desktop"
+          gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS $INC runtime/common/ge.c
+          gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS '-DPES6_PRODUCT_VERSION=""' $INC runtime/desktop/main.c
       - name: The app's Java compiles
         run: |
           mkdir -p build/classes

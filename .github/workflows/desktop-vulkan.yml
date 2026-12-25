@@ -1,0 +1,131 @@
+name: Desktop Vulkan
+
+# Compila el host de escritorio con el rasterizador Vulkan sin ventana
+# (-DPES6_VULKAN=ON): ge_vk.c con PES6_USE_VK y PES6_VK_HEADLESS, shaders
+# SPIR-V, psprecomp y el C recompilado con los overlays. Sirve para validar la
+# compilación completa sin gastar el teléfono; el binario queda como artefacto.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'runtime/desktop/**'
+      - 'runtime/common/ge.c'
+      - 'runtime/common/ge.h'
+      - 'runtime/common/ge_vk.c'
+      - 'runtime/common/ge_gl.c'
+      - 'runtime/common/ge_rec.c'
+      - 'runtime/common/shaders/**'
+      - 'third_party/psprecomp/**'
+      - 'tools/analysis/**'
+      - 'tools/ovl_recomp.py'
+      - 'tools/afs_overlays.py'
+      - '.github/workflows/desktop-vulkan.yml'
+
+concurrency:
+  group: desktop-vulkan
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Comprobar secreto
+        env: { T: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: '[ -n "$T" ] || { echo "::error::falta PRIVATE_REPO_TOKEN (ISO para emitir el C)"; exit 1; }'
+
+      - name: Liberar disco
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+
+      - uses: actions/checkout@v4
+        with: { path: fork, submodules: false }
+
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build gcc g++ binutils python3 zlib1g-dev \
+            glslang-tools spirv-tools libvulkan-dev mesa-vulkan-drivers
+
+      - name: Cache del C emitido y los overlays
+        id: gencache
+        uses: actions/cache@v4
+        with:
+          path: |
+            fork/build/gen
+            fork/build/gen_ovl
+            fork/build/overlays
+            fork/build/EBOOT.elf
+            fork/data/extracted
+          key: gen-${{ hashFiles('fork/tools/analysis/**', 'fork/tools/names/**', 'fork/tools/ovl_recomp.py', 'fork/tools/afs_overlays.py', 'fork/runtime/common/pes6_hooks.h', 'fork/third_party/psprecomp/tools/**') }}
+
+      - name: Datos (ISO)
+        if: steps.gencache.outputs.cache-hit != 'true'
+        env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: |
+          set -euo pipefail
+          mkdir -p fork/build fork/data /tmp/iso
+          gh release download material-C --pattern ULES00476.iso --dir /tmp/iso -R Yotakon/PES-PSP --clobber
+          mv /tmp/iso/ULES00476.iso fork/data/pes6.iso
+          ls -l fork/data/pes6.iso
+
+      - name: Emitir C
+        if: steps.gencache.outputs.cache-hit != 'true'
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          cmake -S third_party/psprecomp -B third_party/psprecomp/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          ninja -j3 -C third_party/psprecomp/build allegrexrecomp
+          AR=third_party/psprecomp/build/tools/allegrexrecomp/allegrexrecomp
+          mkdir -p data/extracted
+          $AR extract data/pes6.iso SYSDIR data/extracted
+          git clone --depth 1 https://github.com/John-K/pspdecrypt /tmp/pspdecrypt
+          make -C /tmp/pspdecrypt -j3
+          PD=$(find /tmp/pspdecrypt -maxdepth 2 -type f -name pspdecrypt | head -1)
+          mkdir -p build build/gen build/gen_ovl
+          "$PD" data/extracted/PSP_GAME_SYSDIR_EBOOT.BIN -o build/EBOOT.elf
+          cat tools/analysis/pes6_semillas_auto.csv > build/seeds_ghidra_ppsspp.txt
+          tail -n +2 tools/analysis/pes6_functions_full.csv | cut -d, -f2 >> build/seeds_ghidra_ppsspp.txt
+          cat tools/analysis/pes6_semillas_stubs.txt >> build/seeds_ghidra_ppsspp.txt
+          cut -d, -f4 tools/analysis/pes6_tablas_destinos.csv | grep -i '^0x0' >> build/seeds_ghidra_ppsspp.txt || true
+          sed -i 's/^0x//' build/seeds_ghidra_ppsspp.txt
+          sort -u -o build/seeds_ghidra_ppsspp.txt build/seeds_ghidra_ppsspp.txt
+          wc -l build/seeds_ghidra_ppsspp.txt
+          export ALLEGREX_SEEDS=build/seeds_ghidra_ppsspp.txt
+          python3 tools/names/tunables.py
+          python3 tools/names/data_ranges.py || echo "sin data_ranges"
+          export ALLEGREX_NAMES=tools/names/pes6_eboot.txt
+          [ -f build/names/tunables_eboot.txt ] && export ALLEGREX_TUNABLES=build/names/tunables_eboot.txt
+          [ -f build/names/hooks_eboot.txt ] && export ALLEGREX_HOOKS=build/names/hooks_eboot.txt
+          [ -f build/names/data_ranges.txt ] && export ALLEGREX_DATA_NAMES=build/names/data_ranges.txt
+          $AR emit build/EBOOT.elf build/gen pes6 2>&1 | tail -15
+
+      - name: Overlays
+        if: steps.gencache.outputs.cache-hit != 'true'
+        working-directory: fork
+        run: |
+          set -euo pipefail
+          mkdir -p build/overlays
+          python3 tools/afs_overlays.py data/pes6.iso build/overlays 2>&1 | tail -5
+          python3 tools/ovl_recomp.py --jobs 3 2>&1 | tail -40
+
+      - name: Compilar host Vulkan headless
+        working-directory: fork
+        env:
+          JOBS: "3"
+        run: |
+          set -euo pipefail
+          cmake -S runtime/desktop -B runtime/desktop/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DPES6_VULKAN=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_SDL2=ON
+          ninja -C runtime/desktop/build -j"$JOBS" pes6
+          ls -lh runtime/desktop/build/pes6
+          # El enlazado debe llevar el rasterizador Vulkan headless y psprecomp nuevos.
+          nm -g runtime/desktop/build/pes6 | grep -E 'pes6_ge_pump|pes6_ge_gl_enable|pes6_ge_gl_present' | head
+
+      - name: Artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: pes6-desktop-vulkan
+          path: fork/runtime/desktop/build/pes6
+          retention-days: 14
+          if-no-files-found: error

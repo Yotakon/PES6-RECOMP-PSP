@@ -38,6 +38,8 @@ void pes6_window_apply(const pes6_settings *settings);   /* after the menu */
 #define pes6_window_right() 0xFFFFFFFFu
 #define pes6_window_report(out) ((void)(out))
 #define pes6_window_launcher(v, n, cap, sel, s, mods) (-1)
+#define pes6_window_ge_thread() ((void)0)
+#define pes6_window_apply(s) ((void)(s))
 #endif
 
 #endif

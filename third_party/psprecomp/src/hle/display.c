@@ -124,17 +124,20 @@ static void hle_SetMode(void) {
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
+void (*psp_display_on_flip)(void);
 static void hle_SetFrameBuf(void) {
     /* (topaddr, bufferwidth, pixelformat, sync) */
     if (getenv("PSP_FB_DEBUG") && psp_arg(2) != g_fb_format)
         fprintf(stderr, "[fb] SetFrameBuf(0x%08X, %u, fmt %u, sync %u) ra=0x%08X t=%llu ms vblanks=%llu\n", psp_arg(0),
                 psp_arg(1), psp_arg(2), psp_arg(3), psp_cpu.r[31], (unsigned long long)(psp_time_usec() / 1000),
                 (unsigned long long)g_vblank_count);
-    if (psp_arg(0) != g_fb_addr) g_flips++;
+    const int flip = psp_arg(0) != g_fb_addr;
+    if (flip) g_flips++;
     g_fb_addr   = psp_arg(0);
     g_fb_width  = psp_arg(1);
     g_fb_format = psp_arg(2);
     if (!g_fb_width) g_fb_width = 512;
+    if (flip && psp_display_on_flip) psp_display_on_flip();   /* hay un fotograma nuevo */
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
@@ -144,8 +147,11 @@ static void hle_SetFrameBuf(void) {
  * have during bring-up, because it tells you whether the game is looping or
  * stuck. */
 #define PSP_VBLANK_USEC 16683u   /* 59.94 Hz */
+/* Host hook: called on the game's thread on every vblank wait, after the counter. */
+void (*psp_display_on_vblank)(void);
 static void hle_WaitVblank(void) {
     g_vblank_count++;
+    if (psp_display_on_vblank) psp_display_on_vblank();
     /* PES6PORT: on hardware this blocks until the next vblank, which is when
      * other threads (loader, sound, ...) get CPU. With a cooperative scheduler
      * it must yield, or a render loop starves every peer. */

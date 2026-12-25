@@ -2120,3 +2120,19 @@ Aprendido (22/12):
 - Arreglo `runtime/common/ge_vk.c`: caché binario precargado en el hilo principal al arrancar,
   sin consulta al driver en `ge_vk: memory`, sin guardado binario en caliente y `.keys` escrito
   por un hilo aparte desde memoria. Verificado sintaxis Vulkan; falta APK.
+
+
+## Vulkan headless de escritorio (25/12/2026)
+
+- `runtime/desktop` compila con `-DPES6_VULKAN=ON` el rasterizador Vulkan sin ventana
+  (`PES6_HAVE_GL`, `PES6_USE_VK`, `PES6_VK_HEADLESS`; shaders SPIR-V con `glslc` o
+  `glslangValidator` y `tools/spv2c.py`). Sin SDL2 el host usa los stubs de `window.h`.
+- `PES6_GPU=1` (o `--gpu` sin `--window`) enciende `ge_vk.c` sin swapchain;
+  `pes6_ge_gl_present` espera a la cola y avanza `G.fidx`. `PES6_VK_LIB=/system/lib64/libvulkan.so`
+  carga el Vulkan de Android desde Termux (Adreno 650). `psp_display_on_vblank` y
+  `psp_display_on_flip` (en el hilo del juego) drenan callbacks, miden y presentan cada
+  fotograma; `pes6_ge_pump` entrega callbacks del hilo GE.
+- Variables: `PES6_GE_SCALE`, `PES6_WIDE=<ancho/alto>`, `PES6_REALTIME=1`,
+  `PES6_BENCH_VBLANK=V`/`PES6_BENCH_SPLIT=S`, `PES6_GE_ASYNC=0`; siguen valiendo `PES6_INPUT`,
+  `PES6_CAPTURE_AT`/`PES6_CAPTURE`, `PES6_STOP_AT`, `PES6_GPU_FINISH`, `PES6_GL_TIMING` y
+  `PES6_SLOW_LOG`. Detalle y comandos en `docs/43-vulkan.md` ("Vulkan sin ventana en escritorio").

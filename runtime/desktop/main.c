@@ -44,6 +44,7 @@
 #include "product.h"
 #include "version.h"
 #include "weather.h"
+#include "widescreen.h"
 #include "afs_mods.h"
 #include "patch.h"
 
@@ -52,6 +53,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
@@ -175,6 +177,58 @@ static void on_fatal(int sig) {
     psp_trace_dump();
     report();
     _exit(128 + sig);
+}
+
+/* Pruebas de escritorio con el rasterizador Vulkan sin ventana (PES6_GPU=1 o --gpu, compilado con
+ * PES6_USE_VK y PES6_VK_HEADLESS). PES6_GE_SCALE=N elige la resolución interna; PES6_WIDE=<ancho/alto>,
+ * como en la ventana. PES6_BENCH_VBLANK=V (y opcionalmente PES6_BENCH_SPLIT=S): al llegar al vblanco V
+ * imprime [bench] con tiempos, CPU del proceso/GE y el informe del GE, y termina. PES6_REALTIME=1 sigue
+ * el reloj del host; sin él, el reloj virtual determinista de los guiones. */
+static int g_gpu;
+static unsigned long long g_bench_until, g_bench_split, g_bench_t0;
+static uint64_t g_bench_split_us;
+static uint64_t bench_now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+}
+static void bench_done(unsigned long long v) {
+    if (g_bench_split && !g_bench_split_us && v >= g_bench_split) {
+        g_bench_split_us = bench_now();
+        fprintf(stderr, "[split] vblanks=%llu flips=%llu sec=%.3f\n",
+                v, (unsigned long long)psp_display_flips(), (double)(g_bench_split_us - g_bench_t0) / 1e6);
+        pes6_ge_report(stderr);                    /* totales en el punto de partida */
+        fflush(stderr);
+    }
+    if (!g_bench_until || v < g_bench_until) return;
+    g_bench_until = 0;
+    pes6_ge_report(stderr);                        /* drena el hilo del GE antes de medir */
+    const double sec = (double)(bench_now() - g_bench_t0) / 1e6;
+    const double part = g_bench_split_us ? (double)(bench_now() - g_bench_split_us) / 1e6 : sec;
+    struct timespec c;
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c);
+    uint64_t gc = 0, gw = 0;
+    pes6_ge_thread_stats(&gc, &gw);
+    fprintf(stderr, "[bench] vblanks=%llu flips=%llu sec=%.3f part_sec=%.3f proc_cpu=%.3f ge_cpu=%.3f ge_wait=%.3f\n",
+            v, (unsigned long long)psp_display_flips(), sec, part,
+            (double)c.tv_sec + (double)c.tv_nsec / 1e9, (double)gc / 1e9, (double)gw / 1e9);
+    fflush(stderr);
+    _exit(0);
+}
+static void on_flip(void) {
+#ifdef PES6_USE_VK
+    if (g_gpu) {
+        static uint32_t buf[1024 * 272];
+        const uint32_t fb = psp_display_framebuffer();
+        if (!pes6_ge_gl_present(fb, 0, 0) &&
+            pes6_ge_read_rgba(buf, fb, psp_display_stride(), psp_display_format()) == 0)
+            pes6_ge_gl_present_pixels(buf, 0, 0);
+    }
+#endif
+}
+static void on_vblank(void) {
+    pes6_ge_pump();
+    bench_done(psp_display_vblanks());
 }
 
 /* Bring-up probes (only effective in a -DPES6_TRACE=ON build, where generated
@@ -472,6 +526,13 @@ int main(int argc, char **argv) {
 #endif
     if (window && pes6_window_init(window, gpu) != 0) return 1;
     if (window && !seconds_set) seconds = 0;          /* play until the window closes */
+    const char *gpu_env = getenv("PES6_GPU");
+    const int headless_gpu = !window && (gpu || (gpu_env && *gpu_env && *gpu_env != '0'));
+    if (!window) {
+        psp_display_on_vblank = on_vblank;
+        const char *rt = getenv("PES6_REALTIME");
+        if (rt && *rt && *rt != '0') psp_threadman_set_realtime(1);
+    }
     /* Game version (docs/17): PES6_VERSION=<id>, else the launcher in a window,
      * else the product's (product.h). Mods live in PES6_MODS (default "mods"). */
     {
@@ -531,6 +592,23 @@ int main(int argc, char **argv) {
     setup_probes();
     setup_sampler();
     setup_fnprof();
+#ifdef PES6_USE_VK
+    if (headless_gpu) {
+        const int scale = getenv("PES6_GE_SCALE") ? atoi(getenv("PES6_GE_SCALE")) : 1;
+        if (pes6_ge_gl_enable(scale) != 0) { fprintf(stderr, "Vulkan no arrancó\n"); return 1; }
+        pes6_ge_gl_configure(scale, 0, 1);
+        const char *wide = getenv("PES6_WIDE");
+        const float aspect = wide && *wide ? (float)atof(wide) : 0.0f;
+        if (aspect > 480.0f / 272.0f) {
+            pes6_widescreen_set_aspect(aspect);
+            psp_add_vblank_task(pes6_widescreen_frame);
+        }
+        g_gpu = 1;
+        psp_display_on_flip = on_flip;
+    }
+#else
+    if (headless_gpu) { fprintf(stderr, "built without Vulkan: no headless GPU\n"); return 1; }
+#endif
 
     psp_cpu.r[PSP_REG_GP] = MODULE_GP;
     psp_cpu.r[PSP_REG_SP] = HOST_STACK;
@@ -572,6 +650,20 @@ int main(int argc, char **argv) {
     }
     alarm((unsigned)seconds);
 
+#ifdef PES6_USE_VK
+    if (g_gpu) {
+        const char *a = getenv("PES6_GE_ASYNC");
+        if (!(a && *a == '0')) {
+            if (pes6_ge_thread_start(NULL) != 0) fprintf(stderr, "sin hilo del GE\n");
+            else fprintf(stderr, "ge: on its own thread\n");
+        } else {
+            fprintf(stderr, "ge: on the game's thread\n");
+        }
+    }
+#endif
+    if (getenv("PES6_BENCH_VBLANK")) g_bench_until = strtoull(getenv("PES6_BENCH_VBLANK"), NULL, 0);
+    if (getenv("PES6_BENCH_SPLIT")) g_bench_split = strtoull(getenv("PES6_BENCH_SPLIT"), NULL, 0);
+    g_bench_t0 = bench_now();
     pes6_window_ge_thread();
     psp_dispatch(ENTRY_ADDR);
 

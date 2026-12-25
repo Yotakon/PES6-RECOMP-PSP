@@ -122,6 +122,10 @@ int      psp_display_capture(const char *path);
 uint64_t psp_display_vblanks(void);
 uint32_t psp_display_framebuffer(void);
 uint64_t psp_display_flips(void);      /* times the displayed buffer changed */
+/* Host hooks: called on the game's thread on a vblank wait and when sceDisplaySetFrameBuf changes
+ * the displayed buffer. */
+extern void (*psp_display_on_vblank)(void);
+extern void (*psp_display_on_flip)(void);
 uint32_t psp_display_stride(void);     /* pixels per row of the displayed buffer */
 void     psp_display_counters(uint64_t *vblanks, uint64_t *flips, int set);   /* PES6PORT, docs/27 §5 */
 int      psp_display_format(void);     /* 0=565 1=5551 2=4444 3=8888 */

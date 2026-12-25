@@ -3563,6 +3563,9 @@ static void ge_deliver(void) {
     busy = 0;
 }
 
+/* Entrega en el hilo guest los callbacks que dejó el hilo GE (vblank, flip o llamada GE). */
+void pes6_ge_pump(void) { ge_deliver(); }
+
 static void rec_list(const ge_list *l);
 
 static void run_list(ge_list *l) {

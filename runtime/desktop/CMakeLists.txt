@@ -164,6 +164,43 @@ else()
     message(STATUS "pes6: libavcodec not found, movies stay black")
 endif()
 
+# Vulkan rasterizer without a window (PES6_GPU=1 or --gpu): ge_vk.c with PES6_VK_HEADLESS.
+# The shaders are compiled with glslc or glslangValidator into ge_vk_spv.h (tools/spv2c.py).
+option(PES6_VULKAN "build the Vulkan rasterizer for headless desktop runs (PES6_GPU/--gpu)" OFF)
+if(PES6_VULKAN)
+    set(COMMON "${PES6_ROOT}/runtime/common")
+    find_program(GLSLC glslc)
+    if(GLSLC)
+        set(SPV_COMPILE "${GLSLC}" -O)
+    else()
+        find_program(GLSLANG_VALIDATOR glslangValidator)
+        if(NOT GLSLANG_VALIDATOR)
+            message(FATAL_ERROR "PES6_VULKAN: neither glslc nor glslangValidator found")
+        endif()
+        set(SPV_COMPILE "${GLSLANG_VALIDATOR}" -V)
+    endif()
+    set(SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/spv")
+    file(MAKE_DIRECTORY "${SPV_DIR}")
+    add_custom_command(OUTPUT "${SPV_DIR}/ge_vk_spv.h"
+        COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ge.vert" -o "${SPV_DIR}/ge.vert.spv"
+        COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
+        COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ov.vert" -o "${SPV_DIR}/ov.vert.spv"
+        COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ov.frag" -o "${SPV_DIR}/ov.frag.spv"
+        COMMAND ${SPV_COMPILE} "${COMMON}/shaders/cloth.comp" -o "${SPV_DIR}/cloth.comp.spv"
+        COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv"
+                "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv" "${SPV_DIR}/cloth.comp.spv"
+                "${SPV_DIR}/ge_vk_spv.h"
+        DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${COMMON}/shaders/ov.vert"
+                "${COMMON}/shaders/ov.frag" "${COMMON}/shaders/cloth.comp" "${PES6_ROOT}/tools/spv2c.py"
+        COMMENT "GE shaders -> SPIR-V")
+    add_custom_target(ge_shaders DEPENDS "${SPV_DIR}/ge_vk_spv.h")
+    add_dependencies(pes6 ge_shaders)
+    target_include_directories(pes6 PRIVATE "${SPV_DIR}")
+    target_compile_definitions(pes6 PRIVATE PES6_HAVE_GL=1 PES6_USE_VK=1 PES6_VK_HEADLESS=1)
+    target_link_libraries(pes6 PRIVATE dl)
+    message(STATUS "pes6: headless Vulkan enabled (PES6_GPU=1 / --gpu)")
+endif()
+
 # Window + real input (pes6 --window). Without SDL2 the host is headless only.
 find_package(SDL2 QUIET)
 if(SDL2_FOUND)

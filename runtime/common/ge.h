@@ -72,6 +72,8 @@ int  pes6_ge_thread_start(void (*on_thread)(void));
 int  pes6_ge_thread_on(void);
 void pes6_ge_post(pes6_ge_job fn, uint64_t a, uint64_t b);
 void pes6_ge_call(void (*fn)(void));
+/* Entrega en el hilo guest los callbacks que dejó el hilo GE (vblank, flip o llamada GE). */
+void pes6_ge_pump(void);
 /* The GE thread's CPU so far, and how long the game has waited for it. */
 void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns);
 

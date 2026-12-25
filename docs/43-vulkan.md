@@ -229,3 +229,47 @@ se repiten desde ese momento.
 
 **Arreglo:** `dpi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT` al crear el
 pool; ahora los 16 conjuntos vuelven de verdad al pool al liberar la textura.
+
+
+## Vulkan sin ventana en escritorio (25/12/2026)
+
+Para medir el render Vulkan en tiempo real en el Adreno 650 desde Termux, sin ventana ni APK, el host de
+escritorio tiene el mismo camino headless que PES 2011:
+
+- `runtime/desktop/CMakeLists.txt`: `-DPES6_VULKAN=ON` compila `ge_vk.c` con `PES6_HAVE_GL`,
+  `PES6_USE_VK` y `PES6_VK_HEADLESS`, y genera `spv/ge_vk_spv.h` con `glslc` o `glslangValidator`
+  (`tools/spv2c.py`). El host sin SDL2 usa los stubs de `window.h`.
+- `ge_vk.c`: `PES6_VK_LIB=<ruta>` fuerza el cargador Vulkan (p. ej. `/system/lib64/libvulkan.so` en
+  Termux para usar el de Android/Adreno); con `PES6_VK_HEADLESS`, `pes6_ge_gl_present` espera a la cola
+  (`vkQueueWaitIdle`), avanza la ranura de cuadro (`G.fidx`) y devuelve 1 sin swapchain ni superficie.
+- `ge.c`/`ge.h`: `pes6_ge_pump()` entrega en el hilo guest los callbacks que dejó el hilo GE.
+- `psprecomp`: `psp_display_on_vblank` y `psp_display_on_flip` se llaman en el hilo del juego al
+  esperar un vblanco y al cambiar el framebuffer mostrado (`sceDisplaySetFrameBuf`); el host headless
+  los usa para drenar callbacks del GE, medir y presentar cada fotograma nuevo, como PES 2011.
+- `runtime/desktop/main.c`: sin `--window`, `--gpu` o `PES6_GPU=1` enciende el rasterizador Vulkan
+  headless. Variables: `PES6_GE_SCALE=N` (resolución interna, por defecto 1), `PES6_WIDE=<ancho/alto>`
+  (pantalla ancha, como en la ventana), `PES6_GE_ASYNC=0` deja el GE en el hilo del juego (por defecto
+  va en su hilo, como en Android), `PES6_REALTIME=1` sigue el reloj del host (sin él, reloj virtual
+  determinista), `PES6_BENCH_VBLANK=V` y `PES6_BENCH_SPLIT=S` imprimen `[split]`/`[bench]` con
+  `vblanks`, `flips`, tiempos, CPU del proceso/GE y el informe del GE, y terminan. Siguen valiendo
+  `PES6_INPUT`, `PES6_CAPTURE_AT`, `PES6_CAPTURE`, `PES6_STOP_AT`, `PES6_GPU_FINISH`, `PES6_GL_TIMING`
+  y `PES6_SLOW_LOG`.
+
+Compilación y prueba (Termux, 4 núcleos pequeños, `-j2`):
+
+```bash
+cmake -S runtime/desktop -B runtime/desktop/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPES6_VULKAN=ON
+nice -n 19 taskset -c 0-3 cmake --build runtime/desktop/build -j2 --target pes6
+
+# Adreno 650 real desde Termux: cargador de Vulkan de Android y tiempo real
+PES6_VK_LIB=/system/lib64/libvulkan.so PES6_GPU=1 PES6_REALTIME=1 \
+PES6_IO_ROOT=/storage/emulated/0/PES6Recomp PES6_MODS=/storage/emulated/0/PES6Recomp/mods \
+  nice -n 19 taskset -c 0-3 runtime/desktop/build/pes6 build/EBOOT.elf --seconds 20
+```
+
+El log debe mostrar `ge_vk: Adreno (TM) 650, Vulkan 1.1` y `ge: on its own thread`. Sin
+`PES6_VK_LIB`, el cargador de Termux (`libvulkan.so` de Mesa/lavapipe) sirve para validar en escritorio.
+En la plataforma ARM64, `PES6_VK_HEADLESS` también se comprueba con `-fsyntax-only` en
+`.github/workflows/vulkan-check.yml`. El workflow `.github/workflows/desktop-vulkan.yml` emite el C,
+genera los overlays y compila el host completo con `-DPES6_VULKAN=ON` en CI (el binario queda como
+artefacto `pes6-desktop-vulkan`).

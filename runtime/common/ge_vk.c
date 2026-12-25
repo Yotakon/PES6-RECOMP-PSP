@@ -214,10 +214,11 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkUpdateDescriptorSets pf_vkUpdateDescriptorSets
 #define vkWaitForFences pf_vkWaitForFences
 static PFN_vkGetInstanceProcAddr pf_gipa;
-/* The system's Vulkan loader. */
+/* The system's Vulkan loader. PES6_VK_LIB allows forcing another loader (e.g. Android's in Termux). */
 static int vk_open(void) {
-    void *h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
-    if (!h) { fprintf(stderr, "ge_vk: libvulkan.so not found\n"); return -1; }
+    const char *lib = getenv("PES6_VK_LIB");
+    void *h = dlopen(lib && *lib ? lib : "libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    if (!h) { fprintf(stderr, "ge_vk: %s not found\n", lib && *lib ? lib : "libvulkan.so"); return -1; }
     pf_gipa = (PFN_vkGetInstanceProcAddr)dlsym(h, "vkGetInstanceProcAddr");
     if (!pf_gipa) return -1;
     pf_vkCreateInstance = (PFN_vkCreateInstance)pf_gipa(NULL, "vkCreateInstance");
@@ -2963,6 +2964,13 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
         memset(g_gl_ns, 0, sizeof g_gl_ns);
         g_gl_flushes = 0;
     }
+#ifdef PES6_VK_HEADLESS
+    /* Sin superficie: se termina el cuadro como haría la presentación (espera y siguiente ranura). */
+    vkQueueWaitIdle(G.queue);
+    G.fidx = (G.fidx + 1) % VK_NFRAMES;
+    if (finish && new_frame) gl_finish_report((t1 - t0) / 1e6, (gl_now() - t1) / 1e6);
+    return 1;
+#endif
     gl_target *t = gl_find_target(display_addr, 0);
     if (!t || t->drawn_at + 30 < G.tick) return 0;
     vk_present_picture(t, NULL, 0, 0, G.wide * G.scale, 272 * G.scale);
