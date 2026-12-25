@@ -111,7 +111,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p fork/data/faces
-          gh api -H "Accept: application/vnd.github.raw" "repos/Yotakon/PES-PSP/contents/1044.p6m?ref=tmp/cara-ci" > "fork/data/faces/$CARA_ID.p6m"
+          gh api -H "Accept: application/vnd.github.raw" "repos/Yotakon/PES-PSP/contents/head.p6m.gz?ref=ci-caras" | gunzip > /tmp/head.p6m
+          for id in ${CARA_ID//,/ }; do cp /tmp/head.p6m "fork/data/faces/$id.p6m"; done
 
       - name: Modelos P6M nativos de estadio y datos PC (cuerpos P6M y kits)
         env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
