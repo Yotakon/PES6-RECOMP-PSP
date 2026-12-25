@@ -2383,6 +2383,7 @@ static int64_t gl_morph_ready(uint64_t uid, uint32_t nv, const float *morph) {
     g_morph_mesh[g_morph_n].uid = uid;
     g_morph_mesh[g_morph_n++].base = base;
     g_morph_used += nv;
+    if (g_morph_n == 1 && !g_morph_resets) fprintf(stderr, "ge_vk: face gestures on the GPU (%u vertices)\n", nv);
     return base;
 }
 
