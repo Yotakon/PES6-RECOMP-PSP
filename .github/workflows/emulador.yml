@@ -133,6 +133,7 @@ jobs:
           # pc-data trae los huesos sin la paleta de PC y sin las piezas del inner (docs/87)
           python3 fork/tools/p6m/fix_huesos.py fork/data/bodies
           python3 fork/tools/p6m/add_inner.py fork/data/bodies
+          python3 fork/tools/p6m/espejo_x.py fork/data/bodies
           # inner puesto en todos los jugadores, solo para verlo en las capturas
           seq 1 8191 > fork/data/inner.txt
           ls -l fork/data/kits.p6pak
