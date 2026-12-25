@@ -1807,6 +1807,7 @@ static void feint_state_hook(void) {
     }
     if (g_flick.launched || psp_read8(PES6_LAST_TOUCH) != g_flick.who) return;
     const psp_cpu_state saved = psp_cpu;
+    flick_hold(frame);
     /* The normal croqueta's second hit is where the other boot meets the rolling ball, never later: it went through
      * the foot waiting for the clip's frame. */
     const int met = g_move == &g_moves[FLICK_DOUBLETOUCH] && flick_dt_met();
