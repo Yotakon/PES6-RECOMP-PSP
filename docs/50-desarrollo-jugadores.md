@@ -177,7 +177,7 @@ En el menú principal de la Liga Máster: **SELECT** abre los resultados del úl
   ahí es uno más de la máquina. La columna «al incorporarse» es la que enseña `0xB51460`.
 - No portado: en `0xAF6B00`, un jugador en declive con la marca `+7` a cero empieza con 40
   centésimas; no se sabe qué es la marca.
-- En `ml_dev.c` está la fatiga del entrenamiento (Fase 1); las fases 2–4 la conectaron al flujo/UI y a la ficha PSP, e implementaron las lesiones de `0xB68940` (ver Fase 4 al final; falta la prueba en dispositivo). Los de la máquina suben jueguen o no.
+- En `ml_dev.c` está la fatiga del entrenamiento (Fase 1); las fases 2–3 conectaron el flujo/UI y la Fase 4 conectó la acumulación de fatiga y el desarrollo con la ficha PSP existente, sin duplicar condición/lesiones/recuperación (ver Fase 4 al final; falta la prueba en dispositivo). Los de la máquina suben jueguen o no.
 
 ## Guardado dentro de la partida de Liga Máster y menú de guardado (16/12/2026)
 
@@ -779,36 +779,24 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   resultados 0–3 → `99`, 4–5 → `80`, 6 → `70`. Según los bits 5–7 de `ficha[3]`: con `1` divide
   `s2` entre 2, con `2` entre 4, con `3` no reduce (`s2=0`). Finalmente resta `s2` de `ficha[2]`
   con suelo 0.
-- Lesiones: `FUN_00b68c90` guarda por jugador la clase de `0x94B400` en `objeto+0x38E0`
-  (`1` si da 1, `0` si da 2, `2` en otro caso = sano) y `FUN_00b68940` (solo en `0x29` y
-  `0x2C`, no en `0x2B`) recorre los puestos de la plantilla. **Corregido con el binario
-  (23/12/2026):** la rama de lesión solo se ejecuta cuando **no hay registro de condición**
-  (`idx >= 0x400`), además de fatiga nueva `>= 0x3D` (**61**), `+0x38E0 == 2` (clase 0) y
-  categoría de la ficha distinta de **Descanso**. En tal caso pide el primer registro libre
-  (`0x94B510`; si no hay, sale de todo el bucle), lanza `random(100)` y le resta 10 o 5 si
-  los bits 6–7 del byte `+0x50` de la base del jugador (`0x970870 + 0x1C`, PSP
-  `0x8D8C078 + 0x1C`) valen 2 o 1; solo sigue si `random(100) < fatiga - 60` y
-  `0x229B70() < 0x2C`. `0x229B70()` devuelve el byte `+4` de la estructura de calendario
-  `0x229DF0()` (el contador de semana 1-based que `0x998F40` incrementa; `+3` es el índice
-  de semana 0-based), así que las semanas 37–40 dan 10 días (80 %) o 15 (20 %), las semanas
-  41–42 dan 10 días, la 43 da 0 y la 44 no puede lesionar. Si la duración es distinta de 0,
-  escribe el registro: `+4/+5/+6 = 0x18/4/3`, `+8 = +9 = duración`, id/equipo y el índice en
-  `entry+6`; la clase resultante es 1 (producto 10 < 21). El `0x930D90` previo calcula
-  `record+8 = producto(10)+5 = 15`, que no supera 15, por lo que **no** pone el bit 4 de
-  `card[3]`; luego B68940 sobrescribe `+8/+9` con 10 o 15. Si no se cumple la rama de lesión y
-  el jugador tiene registro de condición con `+8 == 0` (`0x930CE0` = 0), `0x94BB70` lo libera
-  (id 0, equipo 0xFF, limpia `+4..+6/+8/+9` y reinicia las 4 ranuras). Por eso los registros
-  sin cuenta atrás se limpian en cada sesión y la tirada de lesión solo actúa sobre jugadores
-  que en esa sesión no tenían registro.
+- Lesiones PS2 (referencia; **no se portan porque la PSP ya cuenta lesiones/fatiga/semanas
+  de recuperación**): `0xB68940`, solo en `0x29` y `0x2C`, con fatiga nueva `>= 61`,
+  clase 0 y categoría ≠ Descanso, solo actúa cuando **no hay registro de condición**
+  (`idx >= 0x400`): busca registro libre (`0x94B510`), lanza `rand(100)` con −10/−5 si los
+  bits 6–7 de `DB+0x50` valen 2/1 y compara con `fatiga-60`; con `week = 0x229B70() < 44`,
+  duración 10/15 (semanas 37–40), 10 (41–42), 0 (43) o sin tirada (44), y escribe
+  `+4..+6 = 0x18/4/3`, `+8 = +9 = días`, id/equipo e índice en `entry+6` (clase 1; no pone
+  el bit 4 de `card[3]`); la otra rama libera con `0x94BB70` los registros con `+8 == 0`.
+  En PSP esto ya lo cubre la tabla de condición nativa (`0x8D67428`).
 - **Fase 1 (23/12/2026) implementada en `ml_dev.c`:** `pes6_ml_dev` guarda `cat` (0..11) y
   `fatigue` (0..99) y los persiste en el footer `MLD7` (payload `MLP2` en Fase 1, ampliado a
   `MLP3` en Fase 2; lee `MLP1`/`MLP2`/`MLP3`);
   `pes6_ml_dev_train_mask()` porta la tabla `0xB7D4E0` en orden de `attr[]`; `train_adjust` suma
   `+8` al grupo de `cat`; `train_auto` suma `+2` a las 23 cualidades (incluida Portero: `AF46E0`
   no filtra portero) y `+25` de fatiga; `train_adjust_menu` suma `+8` y `+25` salvo **Descanso**,
-  que descansa; `train_full_rest` descansa. En Fase 1 `fatigue_rest` aplicaba solo 99 fijo; la
-  Fase 4 portó las variantes reales de `0x94CFE0` (ver abajo). Pruebas en
-  `tools/ml_dev_test.c` (incluido ida/vuelta MLD7).
+  que descansa. En Fase 1 `fatigue_rest` aplicaba recuperación; en Fase 4 se verificó que la
+  PSP ya tiene su propio sistema de fatiga/recuperación y se dejó de duplicar en el port (ver
+  abajo). Pruebas en `tools/ml_dev_test.c` (incluido ida/vuelta MLD7).
 - **Fase 2 (23/12/2026) implementada:** el hook automático `offseason_training` se retiró de
   `check_week`. En las semanas **37–44** (una sesión por semana; `train_week` en el header
   `MLP3`, se limpia al cambiar de temporada) los `md_player` de la plantilla exponen `cat` y
@@ -827,8 +815,8 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   control por mando (X, cruceta, ○) y táctil. Todo rechaza cambios fuera de las semanas 37–44
   o si la sesión de la semana ya se aplicó. `ml_dev_test` cubre reglas, fatiga y MLD7; sintaxis
   host de `ml_dev_game.c`/`ml_drawer.c`/`ml_drawer_game.c` OK.
-- **Pendiente en Fase 2:** iconos propios (resuelto en Fase 3), lesiones (`B68940`) y llevar
-  fatiga/categoría a la ficha PSP (resuelto en Fase 4; falta comprobarlo en dispositivo).
+- **Pendiente en Fase 2:** iconos propios (resuelto en Fase 3) y llevar fatiga/categoría a la
+  ficha PSP (resuelto en Fase 4; falta comprobarlo en dispositivo).
 
 ### Eliminada la pantalla automática tras el partido (23/12/2026)
 
@@ -874,99 +862,60 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   C11 `-Wall -Wextra -Werror` OK en `ml_dev.c`, `ml_drawer.c`, `savemenu.c`, `ml_dev_game.c`
   y `ml_drawer_game.c`; `ml_dev_test: OK`, `ml_drawer_test: OK`;
   `tools/ml_train_icons.py --check` OK; `git diff --check` limpio.
-- Las lesiones (`0xB68940`) y la sincronización con la condición/ficha PSP se implementaron
-  en la Fase 4 (ver abajo); falta la prueba en dispositivo y de la APK cuando el usuario lo pida.
+- La Fase 4 (ver abajo) conectó el entrenamiento, la acumulación de fatiga y el desarrollo
+  con la ficha/condición PSP existente, sin duplicar su sistema de lesiones ni recuperación;
+  falta la prueba en dispositivo y de la APK cuando el usuario lo pida.
 
 
-### Fase 4: lesiones y sincronización con la condición/ficha PSP (23/12/2026)
+### Fase 4: entrenamiento y desarrollo sobre los sistemas nativos PSP (25/12/2026)
 
-- **Ficha PSP (en la entrada de plantilla, `root + 0x4B760 + equipo*0x4D4 + puesto*0x16`):**
-  los 4 bytes `+0xC..+0xF` tienen el mismo reparto que la ficha PS2 de `FUN_00224520`:
-  `+0` nibble alto = categoría de entrenamiento (`B76DE0` / PSP `0x08F06CF0`, que preserva el
-  nibble bajo); `+1` = porcentaje de condición 60..100 (`0x94D930` / PSP `0x08D69A68`:
-  si `root+0x4791 == 0` es 100; si no, con fatiga <5 es 100 y con fatiga 5..99 se calcula con
-  `0x8820554` sobre el estado `0x089B00F4` y la fórmula `(v*40)/100+60`, donde v es 90..99
-  para fatiga 5..9 y para el resto `rand(100-fatiga etc)*30/20` más 70/50/30/10/1); `+2` =
-  fatiga 0..99;
-  `+3` bits 5–7 = etapa de reposo 0..7 (PSP `0x08D691C0` reduce `fatiga/2` con etapa 1,
-  `fatiga/4` con etapa 2 y nada con etapa 3; `0x08D695B0` fija 1/2/3 según si jugó y
-  `0x08D69368` limpia la etapa y descansa). El bit 4 de `+3` es la marca de condición
-  temporal que PSP `0x08D4F550` pone cuando `record+8 > 15`.
-- La PSP trae el **mismo objeto de entrenamiento** que PS2: `0x08F06F38` (equivalente a
-  `B77030`: copia `ficha[2]` a `objeto+0x508`, en una rama limpia el nibble alto de la
-  ficha) llama a `0x08F06DB8` (equivalente a `B76EB0`: carga la categoría del nibble alto en
-  `objeto+0x3D3` y marca `0xC`/`0xD` para las clases 1/2), y `0x08F06CF0` escribe las
-  categorías de vuelta (`B76DE0`: categorías >= 12 limpian el nibble alto). La PSP no aplica
-  con ello fatiga, lesiones ni desarrollo de cualidades; eso lo aporta el port con las reglas
-  PS2.
+- **Alcance confirmado:** la PSP ya implementa condición, lesiones, fatiga y semanas de
+  recuperación; al port solo le falta el entrenamiento y el desarrollo de jugadores. No se
+  reimplementan ni duplican esos sistemas.
+- **Mapeo PSP verificado (lectura/escritura mínima):**
+  - Ficha de plantilla (`entry+0xC`, 4 bytes, idéntica disposición a `0x224520`): `+0`
+    nibble alto categoría (`B76DE0` / PSP `0x08F06CF0`, conserva nibble bajo de estado PSP);
+    `+1` porcentaje de condición; `+2` fatiga 0..99; `+3` etapa de reposo/flags. El port
+    **solo** escribe el nibble alto de `+0` y `+2`; `+1` y `+3` son de la PSP y no se tocan.
+  - Tabla de condición (`root+0x49CA4+0x25298`, 1024 × `0x1A`): `+0` id, `+2` equipo,
+    `+4/+5/+6` bytes de condición, `+8/+9` contadores de lesión/recuperación, `+0xA..+0x19`
+    cuatro ranuras de forma de 4 bytes. La clase 0/1/2 se lee con las tablas reales de
+    `0x94B400`/PSP `0x08D676B8` (`0x089C413C`/`0x08D676B8`: 31 flotantes y 6×6 enteros,
+    idénticas en PS2 y PSP) solo para comprobar si el jugador puede entrenar (clase 0).
+  - La PSP ya cuenta las bajas y recupera: `0x08D71838` (resultado de liga) llama a
+    `0x08D672F0 → 0x08D67428` (resta 5 a `record+8/+9`, recalcula `+6` y limpia el bit 4 de
+    `card[3]` al llegar a 0), `0x08D69750 → 0x08D695B0` (etapa de reposo) y `0x08D69368`
+    (descanso); `0x08D97BF8`/`0x08DB52D8`/`0x08DB0318` llaman a `0x08D673E0` (recorre los
+    1024 registros con `0x08D67428`) y `0x08D97BF8` a `0x08D69418` (reinicio/descanso).
+    El port no escribe ni decae registros de condición ni etapas de reposo.
+  - Referencia investigada no portada (porque es de la PSP): variantes de recuperación
+    `0x94CFE0`/`0x08D691C0` con `0x225B20(equipo)` = PSP `0x8897AA8` (byte `+2` del equipo
+    1..32), `0x93DAA0()` = PSP `0x8D5A5E0` (3, o modo 4 → bits 5–3 de `root+0x4795`),
+    importes 30..49 / 99 / 80 / 70 / 0 según etapa 1/2/3, y `card[1]` por `0x94D930` /
+    `0x08D69A68` con `0x8820554` (estado `0x089B00F4`) y flag `root+0x4791`.
 - **Implementación del port:**
-  - `ml_dev.c`: `pes6_ml_dev` añade `rest` (bits 5–7 de la ficha) y el footer `MLD7` pasa a
-    payload **`MLP4`** (lee `MLP1`–`MLP4`; `rest` viaja tras `cat`/`fatigue`, 0 si el payload
-    es anterior). `pes6_ml_dev_cond_class(c0,c1,c2)` replica las tablas reales de
-    `0x94B400`/`0x08D676B8`; `pes6_ml_dev_rng()`/`rng_seed()` portan el xorshift `0x151EA0`;
-    `pes6_ml_dev_injury_days(fatiga, bits6-7, semana)` ejecuta la tirada `B68940` con su
-    consumo de `random(100)` y la duración 0/10/15. Las funciones de entrenamiento fijan las
-    etapas de reposo: Auto/Adjust activos la conservan, los descansos la ponen a 0 y Full
-    Rest la pone a 7 (`B68D70`). `pes6_ml_dev_fatigue_rest_variant(r, team_flag, phase)`
-    porta las variantes verificadas de `0x94CFE0`/`0x08D691C0`:
-    - `0x225B20(equipo)` = PSP `0x8897AA8`: byte `+2` del bloque de equipo
-      (`root+0x4B57C+equipo*0x4D4+2`) en `1..0x20` → 1, si no 0.
-    - `0x93DAA0()` = PSP `0x8D5A5E0`: 3 salvo modo global `0x08A2F415 == 4`, donde
-      `0x226940()` = PSP `0x88987C4` = bits 5..3 de `root+0x4795` (`(byte>>3)&7`).
-    - `team_flag == 0`: `rand(0x14)+0x1E` (30..49) con el PRNG PS2 `0x151EA0`; `team_flag ==
-      1`: fase 0..3 → 99, 4..5 → 80, 6 → 70, otra (7) → 0. Etapa de reposo 1 divide entre 2,
-      etapa 2 entre 4, etapa 3 **no resta ni consume random**; etapa 0/4..7 íntegra; se resta
-      de la fatiga con suelo 0. El guard de `0x210DF0==2`/`0xAFDD10` (partido en curso) está
-      portado en `rest_blocked()` con PSP `0x888D214()` = palabra `0x08A0C99C` y
-      `0x8EA6EA0()` = base `root+0xFF20` (listas en `+0x3960E/+0x39A18`, marcas `+0x39A0E`):
-      si coincide el jugador y equipo, se conserva el cambio de etapa pero no se resta fatiga
-      ni se actualiza `card[1]` hasta que el partido acabe.
-    - `pes6_ml_dev_cond_pct()` y `pes6_ml_dev_psp_rng()` portan `0x08D69A68`/`0x8820554` para
-      actualizar `card[1]` tras cada reposo; la semilla del xorshift PSP vive en
-      `0x089B00F4` y solo se usa cuando `root+0x4791 != 0` (si es 0, `card[1]=100`).
-  - `ml_dev_game.c`: `collect_train_slots()` recorre la plantilla propia en orden de puestos
-    de la alineación (como el objeto de entrenamiento PS2/PSP). Al aplicar una sesión lee la
-    ficha PSP de cada jugador (categoría, fatiga, etapa), aplica la regla, reescribe la ficha
-    (nibble alto de categoría, fatiga, etapa y `card[1]` con `0x08D69A68` cuando hubo reposo)
-    y después
-    llama a `injury_pass()` para Auto y Adjust: obtiene la clase real con
-    `user_cond_class()` (registro `+4/+5/+6`, índice en `entry+6 >> 5` con búsqueda/invalidación
-    como `0x94B600`/`0x08D678B8`), libera registros sin cuenta atrás replicando PSP
-    `0x08D67E00` (`0x08D4F8F8` + reinicio de las 4 ranuras con `0x08D9F1F0`/`0x08D9F478`) y,
-    si procede, crea el registro de lesión con id/equipo, `+4..+6 = 0x18/4/3`, `+8 = +9 =`
-    días, índice en `entry+6` y ranuras reiniciadas. El registro y las ranuras se
-    leen/escriben en `root+0x49CA4+0x25298` (`0x1A` B) y la ficha en la entrada de plantilla.
-  - **Decadencia y recuperación nativas de la PSP (investigado 25/12/2026):** el juego ya
-  ejecuta los contadores de condición escritos por el port, por lo que no se duplican en
-  `apply_week`:
-  - Resultado de partido `0x08D71838` (llamado desde `0x08D59B90`, `0x08D716D8` y
-    `leaguecup` `0x08E9B970`): `0x08D672F0(equipo)` recorre los 32 jugadores y llama a
-    `0x08D67428`, que resta 5 a `record+8`, recalcula `record+6` con `0x088E10D4`, al llegar
-    a 0 limpia el bit 4 de `card[3]`/`0x08D8AED8`, y si `+8 == 0` y `+9 != 0` también resta 5
-    a `+9` (clase 0 cuando `+6 == 2`); además `0x08D69750(equipo)` → `0x08D695B0` actualiza la
-    etapa de reposo (`card[3]` bits 5–7: 1/2/3 según jugó) y en modos 1/2 `0x08D69368` limpia
-    la etapa y descansa.
-  - Avance de calendario `0x08D97BF8` (llamado desde `0x08D97C98`, `0x08D98548`,
-    `0x08D98F18`), `0x08DB52D8` (`0x08D85B60`, `0x08D98B48`) y `0x08DB0318` llaman a
-    `0x08D673E0`, que recorre los 1024 registros con `0x08D67428`; `0x08D97BF8` además llama
-    a `0x08D69418` (reinicio de `card[2]`/`card[1]` o descanso de toda la liga).
-  - Consecuencia: una lesión escrita por el port (`+4..+6 = 0x18/4/3`, `+8 = +9 =` 10 o 15)
-    se cuenta hacia atrás y vuelve a clase 0 sola; el port no debe restar días otra vez.
-- **Sincronización con el juego:** al cargar una partida con footer (`psp_savedata_notify`
-    kind 0) se marca `g_ficha_push` y la entrada en la Liga Master vuelca los registros del
-    footer en las fichas PSP (`ficha_push_all`) una sola vez, migrando también los `MLP1`–3.
-    Al guardar el juego (kind 1) se leen las fichas vivas hacia los registros antes de
-    reescribir el footer, para no perder la fatiga que la PSP haya recuperado/actualizado por
-    su cuenta. La pestaña Entrenamiento lee la ficha viva (`pes6_ml_dev_train_card_get`) y
-    `pes6_ml_dev_train_set_category()` escribe la categoría en la ficha al cambiarla. Si al
-    volcar el footer la fatiga de la ficha no coincidía, se recalcula también `card[1]`.
-- **Pruebas:** `tools/ml_dev_test.c` cubre `MLP4` con `rest`, las etapas de reposo, las
-  variantes de recuperación (fases 0–7, `team_flag` 0/1, etapas 1/2/3 y consumo de RNG),
-  `pes6_ml_dev_cond_pct`/`psp_rng` (deshabilitado, fatiga 0 y 99, reproducibilidad), las
-  clases 0/1/2 con las tablas reales y la tirada de lesión (semilla fija, consumo de RNG en
-  semana 44, resultados 0/10/15, semanas 42/43). `tools/ml_drawer_test.c` y
-  `ml_train_icons.py --check` siguen en verde; sintaxis C11 `-Wall -Wextra -Werror` OK en
+  - `ml_dev.c`: `pes6_ml_dev` guarda `cat` (0..11) y `fatigue` (0..99), persistidos en el
+    pie `MLP3` del `DATA.BIN` (el parser sigue aceptando el `MLP4` intermedio descartando su
+    byte extra). `train_mask` porta la tabla `0xB7D4E0`; `train_auto` da `+2` a las 23 y
+    `train_adjust_menu` `+8` al grupo de `cat`, ambos con **acumulación de fatiga +25** (tope
+    99) solo a los jugadores activos (clase 0 y, en Auto, fatiga <35); Descanso/inactivos/
+    Full Rest no suman fatiga ni desarrollan. `pes6_ml_dev_cond_class()` implementa la
+    clase real de condición para la elegibilidad.
+  - `ml_dev_game.c`: en semanas 37–44 (`pes6_ml_dev_train_action/set_category`) recorre la
+    plantilla en orden de puestos de la alineación, lee la categoría/fatiga vivas de la
+    ficha (`card_read`) y la clase de condición nativa, aplica las reglas de desarrollo y
+    escritura de habilidades en la base viva (`write_stats`) y guarda solo categoría y
+    fatiga en la ficha (`card_write`) y en el pie `MLP3`. No implementa lesiones,
+    recuperación, semanas de baja, `card[1]` ni etapa de reposo.
+  - **Sincronización:** al cargar una partida con footer (`psp_savedata_notify` kind 0) y
+    entrar en la Liga Máster se vuelcan una vez las categorías/fatigas de los registros del
+    footer a las fichas PSP; al guardar el juego (kind 1) se leen las fichas vivas
+    (categoría/fatiga) hacia los registros antes de reescribir el footer. La pestaña
+    Entrenamiento muestra la ficha viva (`pes6_ml_dev_train_card_get`).
+- **Pruebas:** `tools/ml_dev_test.c` cubre el desarrollo, la acumulación +25, que
+  Descanso/inactivos/Full Rest no tocan la fatiga, las categorías, la clase de condición con
+  las tablas reales y el ida/vuelta `MLP3` del pie `MLD7`. `tools/ml_drawer_test.c` y
+  `tools/ml_train_icons.py --check` OK; sintaxis C11 `-Wall -Wextra -Werror` OK en
   `ml_dev.c`, `ml_dev_game.c`, `ml_drawer.c`, `ml_drawer_game.c` y `savemenu.c`.
-- **Pendiente:** comprobar en dispositivo que las fichas/condición que escribe el port son
-  las que muestra y usa la PSP (incluida la recuperación semanal nativa), y la prueba de la
-  APK cuando el usuario lo pida.
+- **Pendiente:** comprobar en dispositivo que la ficha y el pie se sincronizan con la PSP
+  (fatiga acumulada y desarrollo visible) y la prueba de la APK cuando el usuario lo pida.

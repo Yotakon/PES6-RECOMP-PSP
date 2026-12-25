@@ -399,70 +399,6 @@ void pes6_ml_dev_fatigue_add(pes6_ml_dev *r, int amount) {
     r->fatigue = (uint8_t)(v > PES6_ML_FATIGUE_MAX ? PES6_ML_FATIGUE_MAX : v);
 }
 
-/* PS2 0x94CFE0 / PSP 0x08D691C0 rest recovery:
- *  - rest stage 3 (card +3 bits 5..7) skips even the random draw and subtracts 0.
- *  - team_flag 0 (0x225B20==0): rand(0x14)+0x1E = 30..49.
- *  - team_flag 1: phase 0..3 -> 99, 4..5 -> 80, 6 -> 70, other -> 0.
- *  - stage 1 halves it, stage 2 quarters it; subtract with floor 0. */
-void pes6_ml_dev_fatigue_rest_variant(pes6_ml_dev *r, int team_flag, int phase) {
-    if (!r || r->rest == 3) return;
-    unsigned amount;
-    if (!team_flag) {
-        amount = pes6_ml_dev_rng(0x14) + 0x1Eu;
-    } else {
-        switch (phase) {
-        case 0: case 1: case 2: case 3: amount = 99; break;
-        case 4: case 5: amount = 80; break;
-        case 6: amount = 70; break;
-        default: amount = 0; break;
-        }
-    }
-    if (r->rest == 1) amount >>= 1;
-    else if (r->rest == 2) amount >>= 2;
-    r->fatigue = (uint8_t)(r->fatigue > amount ? r->fatigue - amount : 0);
-}
-
-void pes6_ml_dev_fatigue_rest(pes6_ml_dev *r) {
-    pes6_ml_dev_fatigue_rest_variant(r, 1, 3);
-}
-
-/* PSP 0x8820554 rand_below: same xorshift as 0x151EA0, float [0,n). */
-uint32_t pes6_ml_dev_psp_rng(uint32_t *state, uint32_t n) {
-    if (!state || !n) return 0;
-    uint32_t s = *state;
-    s ^= s << 17;
-    s ^= s >> 15;
-    *state = s;
-    const float f = (float)n * ((float)s * 2.3283064365386963e-10f);
-    float v = f;
-    if (v >= 2147483648.0f) v -= 2147483648.0f;
-    uint32_t r = (uint32_t)(int)v & 0xFFFFu;
-    if (r >= n) r = (n - 1u) & 0xFFFFu;
-    return r;
-}
-
-/* PS2 0x94D930 / PSP 0x08D69A68. */
-int pes6_ml_dev_cond_pct(int fatigue, int enabled, uint32_t *psp_state) {
-    if (!enabled) return 100;
-    if (fatigue < 0) fatigue = 0;
-    if (fatigue > PES6_ML_FATIGUE_MAX) fatigue = PES6_ML_FATIGUE_MAX;
-    unsigned v;
-    if (fatigue < 5) v = 100;
-    else if (fatigue < 10) v = pes6_ml_dev_psp_rng(psp_state, (uint32_t)(10 - fatigue)) + 0x5Au;
-    else if (fatigue < 20)
-        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(20 - fatigue)) * 0x1Eu) / 0x14u + 0x46u;
-    else if (fatigue < 40)
-        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(40 - fatigue)) * 0x1Eu) / 0x14u + 0x32u;
-    else if (fatigue < 60)
-        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(60 - fatigue)) * 0x1Eu) / 0x14u + 0x1Eu;
-    else if (fatigue < 80)
-        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(80 - fatigue)) * 0x1Eu) / 0x14u + 10u;
-    else
-        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(100 - fatigue)) * 0x1Eu) / 0x14u + 1u;
-    if (v >= 101) v = 100;
-    return (int)((v * 40u) / 100u) + 60;
-}
-
 void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active) {
     (void)keeper;   /* PS2 AF4440 has no keeper filter either */
     if (!r || !active) return;
@@ -473,34 +409,20 @@ void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active) {
     }
 }
 
-void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active, int team_flag, int phase) {
-    if (!r) return;
-    if (!active) {
-        r->rest = 0;
-        pes6_ml_dev_fatigue_rest_variant(r, team_flag, phase);
-        return;
-    }
+void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active) {
+    if (!r || !active) return;
     pes6_ml_dev_rest(r, keeper);
     pes6_ml_dev_fatigue_add(r, PES6_ML_FATIGUE_STEP);
 }
 
-void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active,
-                                   int team_flag, int phase) {
-    if (!r) return;
-    if (!active || r->cat == PES6_ML_TRAIN_REST || r->cat >= PES6_ML_TRAIN_CATS) {
-        r->rest = 0;
-        pes6_ml_dev_fatigue_rest_variant(r, team_flag, phase);
+void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active) {
+    if (!r || !active || r->cat == PES6_ML_TRAIN_REST || r->cat >= PES6_ML_TRAIN_CATS)
         return;
-    }
     pes6_ml_dev_train_adjust(r, keeper, 1);
     pes6_ml_dev_fatigue_add(r, PES6_ML_FATIGUE_STEP);
 }
 
-void pes6_ml_dev_train_full_rest(pes6_ml_dev *r, int team_flag, int phase) {
-    if (!r) return;
-    r->rest = 7;                       /* PS2 B68D70: ficha[3] bits 5-7 = 7 */
-    pes6_ml_dev_fatigue_rest_variant(r, team_flag, phase);
-}
+void pes6_ml_dev_train_full_rest(pes6_ml_dev *r) { (void)r; }
 
 void pes6_ml_dev_reset(void) { dev_reset_state(); }
 
@@ -527,34 +449,6 @@ int pes6_ml_dev_cond_class(unsigned c0, unsigned c1, unsigned c2) {
     const int v = (int)product;
     if (v == 0) return 0;
     return v < 0x15 ? 1 : 2;
-}
-
-/* PS2 0x151EA0: xorshift and float scaling to [0, n) (same sequence as weather's). */
-static uint32_t g_rng = 0x2545F491u;
-
-void pes6_ml_dev_rng_seed(uint32_t seed) { g_rng = seed ? seed : 0x2545F491u; }
-
-uint32_t pes6_ml_dev_rng(uint32_t n) {
-    if (!n) return 0;
-    g_rng ^= g_rng << 17;
-    g_rng ^= g_rng >> 15;
-    float v = (float)n * (float)g_rng * 2.3283064e-10f;
-    if (v >= 2147483648.0f) v -= 2147483648.0f;
-    uint32_t r = (uint32_t)(int)v & 0xFFFFu;
-    if (r >= n) r = (n - 1u) & 0xFFFFu;
-    return r;
-}
-
-int pes6_ml_dev_injury_days(int fatigue, int db_bits, int week) {
-    int roll = (int)pes6_ml_dev_rng(100);
-    if (db_bits == 2) roll -= 10;      /* PS2 0x970870 + 0x1C bits 6-7 */
-    else if (db_bits == 1) roll -= 5;
-    if (roll >= fatigue - 0x3C) return 0;
-    if (week >= PES6_ML_INJURY_LAST_WEEK) return 0;
-    const int u = (int)pes6_ml_dev_rng(100);
-    const int remain = PES6_ML_INJURY_LAST_WEEK - week;
-    if (remain < 4) return remain < 2 ? 0 : PES6_ML_INJURY_SHORT_DAYS;
-    return u < 0x50 ? PES6_ML_INJURY_SHORT_DAYS : PES6_ML_INJURY_LONG_DAYS;
 }
 
 int pes6_ml_other_week(int acc, int curve, int age, int week, int reborn) {
@@ -683,7 +577,7 @@ static uint32_t fnv32(const uint8_t *p, size_t n) {
 static uint8_t *payload_build(size_t *out_len) {
     wbuf b = { 0 };
     b.ok = 1;
-    wb_bytes(&b, "MLP4", 4);
+    wb_bytes(&b, "MLP3", 4);
     wb_u32(&b, (uint32_t)g_week);
     wb_u8(&b, (uint32_t)g_train_week);
     wb_u32(&b, (uint32_t)D.n);
@@ -696,7 +590,6 @@ static uint8_t *payload_build(size_t *out_len) {
         wb_bytes(&b, r->join, PES6_ML_STATS);
         wb_u8(&b, r->cat);
         wb_u8(&b, r->fatigue);
-        wb_u8(&b, r->rest);
     }
     uint32_t nh = 0;
     for (unsigned id = 0; id < HIST_IDS; id++) if (g_hist_n[id]) nh++;
@@ -735,7 +628,7 @@ static int payload_apply(const uint8_t *data, size_t len) {
         return -1;
     const int v2 = magic[3] != '1';                 /* records carry cat + fatigue */
     const int v3 = magic[3] == '3' || magic[3] == '4'; /* header carries train_week */
-    const int v4 = magic[3] == '4';                 /* records carry rest flags */
+    const int v4 = magic[3] == '4';                 /* obsolete intermediate rest byte */
     dev_reset_state();
     g_week = (int)rb_u32(&b);
     if (v3) g_train_week = (int)rb_u8(&b);
@@ -752,11 +645,11 @@ static int payload_apply(const uint8_t *data, size_t len) {
         for (int k = 0; k < PES6_ML_STATS; k++)
             acc[k] = (int16_t)clamp_acc((int16_t)rb_u16(&b));
         rb_bytes(&b, join, sizeof join);
-        uint8_t cat = 0, fatigue = 0, rest = 0;
+        uint8_t cat = 0, fatigue = 0;
         if (v2) {
             cat = (uint8_t)rb_u8(&b);
             fatigue = (uint8_t)rb_u8(&b);
-            if (v4) rest = (uint8_t)rb_u8(&b);
+            if (v4) (void)rb_u8(&b);                /* MLP4 intermediate: dropped rest */
         }
         if (!b.ok) goto fail;
         pes6_ml_dev *r = pes6_ml_dev_add(id, age, curve, base);
@@ -766,7 +659,6 @@ static int payload_apply(const uint8_t *data, size_t len) {
         for (int k = 0; k < PES6_ML_STATS; k++) r->acc[k] = acc[k];
         r->cat = cat < PES6_ML_TRAIN_CATS ? cat : 0;
         r->fatigue = fatigue > PES6_ML_FATIGUE_MAX ? PES6_ML_FATIGUE_MAX : fatigue;
-        r->rest = rest > 7 ? 7 : rest;
     }
     const uint32_t nh = rb_u32(&b);
     if (!b.ok || nh > HIST_IDS) goto fail;

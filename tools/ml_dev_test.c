@@ -68,105 +68,44 @@ int main(int argc, char **argv) {
     CHECK(pes6_ml_dev_train_mask(11) == (1u << 21));
     CHECK(pes6_ml_dev_train_mask(12) == 0u && pes6_ml_dev_train_mask(-1) == 0u);
 
-    /* Adjust Training (AF4440): +8 to the chosen category group, +25 fatigue (capped 99). */
+    /* Adjust Training (AF4440): +8 to the chosen category group, +25 fatigue (capped 99).
+     * Consumed fatigue accumulation only: rest/recovery belongs to the PSP game's own
+     * condition/fatigue system, so inactive and Descanso players are left untouched. */
     pes6_ml_dev *t = pes6_ml_dev_add(3, 20, 0, NULL);
     CHECK(t != NULL);
     memset(t->acc, 0, sizeof t->acc);
     t->fatigue = 90;
     t->cat = 2;                         /* Regate: 8, 9 */
-    pes6_ml_dev_train_adjust_menu(t, 1, 1, 1, 3);
+    pes6_ml_dev_train_adjust_menu(t, 1, 1);
     CHECK(t->acc[8] == 8 && t->acc[9] == 8 && t->acc[0] == 0);
     CHECK(t->fatigue == PES6_ML_FATIGUE_MAX);
     memset(t->acc, 0, sizeof t->acc); t->fatigue = 10;
     t->cat = 10;                        /* Portero: 25 and 6, also for a field player */
-    pes6_ml_dev_train_adjust_menu(t, 0, 1, 1, 3);
+    pes6_ml_dev_train_adjust_menu(t, 0, 1);
     CHECK(t->acc[25] == 8 && t->acc[6] == 8 && t->acc[0] == 0);
     CHECK(t->fatigue == 35);
     memset(t->acc, 0, sizeof t->acc); t->fatigue = 35;
-    t->cat = 0;                         /* Descanso: no stats, fatigue rest */
-    pes6_ml_dev_train_adjust_menu(t, 1, 1, 1, 3);
-    CHECK(t->acc[0] == 0 && t->fatigue == 0);
-    /* Inactive player on Adjust screen takes rest, no growth. */
+    t->cat = 0;                         /* Descanso: no stats and no fatigue accumulation */
+    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    CHECK(t->acc[0] == 0 && t->fatigue == 35);
+    /* Inactive player on Adjust screen: no growth and no added fatigue. */
     t->cat = 4; t->fatigue = 60;
-    pes6_ml_dev_train_adjust_menu(t, 1, 0, 1, 3);
-    CHECK(t->acc[1] == 0 && t->fatigue == 0);
+    pes6_ml_dev_train_adjust_menu(t, 1, 0);
+    CHECK(t->acc[1] == 0 && t->fatigue == 60);
 
     /* Auto Training (AF46E0): +2 to all 23 developing abilities and +25 fatigue. */
     memset(t->acc, 0, sizeof t->acc); t->fatigue = 50;
-    pes6_ml_dev_train_auto(t, 0, 1, 1, 3);
+    pes6_ml_dev_train_auto(t, 0, 1);
     for (int i = 0; i < PES6_ML_STATS; i++)
         CHECK(t->acc[i] == (pes6_ml_dev_develops(i) ? 2 : 0));
     CHECK(t->fatigue == 75);
-    /* Rest stage (ficha byte 3 bits 5-7): active sessions keep it, rest clears it, Full
-     * Rest sets 7 (PS2 B68D70/B68E70/B69030). */
-    t->rest = 5; t->fatigue = 10;
-    pes6_ml_dev_train_auto(t, 1, 1, 1, 3);
-    CHECK(t->rest == 5 && t->fatigue == 35);
+    /* Inactive Auto and Full Rest add nothing; PSP recovers fatigue itself. */
     t->fatigue = 40;
-    pes6_ml_dev_train_auto(t, 1, 0, 1, 3);
-    CHECK(t->fatigue == 0 && t->rest == 0);
-    t->rest = 4; t->fatigue = 10; t->cat = 5;
-    pes6_ml_dev_train_adjust_menu(t, 1, 1, 1, 3);
-    CHECK(t->rest == 4 && t->fatigue == 35);
-    t->rest = 4; t->fatigue = 88; t->cat = 0;
-    pes6_ml_dev_train_adjust_menu(t, 1, 1, 1, 3);
-    CHECK(t->rest == 0 && t->fatigue == 0);
-    t->rest = 2; t->fatigue = 88;
-    pes6_ml_dev_train_full_rest(t, 1, 3);
-    CHECK(t->rest == 7 && t->fatigue == 0);
-
-    /* Rest recovery variants (0x94CFE0): by team flag (0x225B20) and phase (0x93DAA0):
-     * phase 0-3 -> 99, 4-5 -> 80, 6 -> 70, 7 -> 0; team flag 0 -> rand(20)+30 (30..49);
-     * stage 1/2 halves/quarters; stage 3 skips both the draw and the reduction. */
-    t->fatigue = 99; t->rest = 0;
-    pes6_ml_dev_fatigue_rest_variant(t, 1, 0);
-    CHECK(t->fatigue == 0);
-    t->fatigue = 99; t->rest = 0;
-    pes6_ml_dev_fatigue_rest_variant(t, 1, 4);
-    CHECK(t->fatigue == 19);
-    t->fatigue = 99; t->rest = 0;
-    pes6_ml_dev_fatigue_rest_variant(t, 1, 5);
-    CHECK(t->fatigue == 19);
-    t->fatigue = 99; t->rest = 0;
-    pes6_ml_dev_fatigue_rest_variant(t, 1, 6);
-    CHECK(t->fatigue == 29);
-    t->fatigue = 99; t->rest = 0;
-    pes6_ml_dev_fatigue_rest_variant(t, 1, 7);
-    CHECK(t->fatigue == 99);
-    t->fatigue = 99; t->rest = 1;
-    pes6_ml_dev_fatigue_rest_variant(t, 1, 4);
-    CHECK(t->fatigue == 59);
-    t->fatigue = 99; t->rest = 2;
-    pes6_ml_dev_fatigue_rest_variant(t, 1, 4);
-    CHECK(t->fatigue == 79);
-    t->fatigue = 99; t->rest = 3;
-    pes6_ml_dev_fatigue_rest_variant(t, 1, 4);
-    CHECK(t->fatigue == 99);
-    pes6_ml_dev_rng_seed(777u);
-    const int r20 = (int)pes6_ml_dev_rng(0x14);
-    pes6_ml_dev_rng_seed(777u);
-    t->fatigue = 99; t->rest = 0;
-    pes6_ml_dev_fatigue_rest_variant(t, 0, 3);
-    CHECK(r20 + 30 <= 99 ? t->fatigue == 99 - (r20 + 30) : t->fatigue == 0);
-    pes6_ml_dev_rng_seed(777u);
-    const int r20b = (int)pes6_ml_dev_rng(0x14);
-    pes6_ml_dev_rng_seed(777u);
-    t->fatigue = 50; t->rest = 3;
-    pes6_ml_dev_fatigue_rest_variant(t, 0, 0);
-    CHECK(t->fatigue == 50 && pes6_ml_dev_rng(0x14) == (uint32_t)r20b);
-
-    /* Condition percentage (0x94D930 / 0x8D69A68): disabled or fatigue <5 -> 100; otherwise
-     * 60..100 using the PSP rand_below state. */
-    uint32_t pst = 0x12345678u;
-    CHECK(pes6_ml_dev_cond_pct(0, 0, &pst) == 100);
-    CHECK(pst == 0x12345678u);
-    CHECK(pes6_ml_dev_cond_pct(99, 1, &pst) >= 60 && pes6_ml_dev_cond_pct(0, 1, &pst) == 100);
-    pst = 0x12345678u;
-    const int pct1 = pes6_ml_dev_cond_pct(99, 1, &pst);
-    const uint32_t pst_after = pst;
-    pst = 0x12345678u;
-    CHECK(pes6_ml_dev_cond_pct(99, 1, &pst) == pct1 && pst == pst_after);
-    CHECK(pes6_ml_dev_psp_rng(&pst, 0) == 0 && pst == pst_after);
+    pes6_ml_dev_train_auto(t, 1, 0);
+    CHECK(t->fatigue == 40);
+    t->fatigue = 88;
+    pes6_ml_dev_train_full_rest(t);
+    CHECK(t->fatigue == 88);
 
     /* MLD7 round trip: category and fatigue travel in the DATA.BIN footer. */
     const char *td = getenv("TMPDIR");
@@ -177,7 +116,7 @@ int main(int argc, char **argv) {
     CHECK(pes6_ml_dev_load(dir) == 0);
     pes6_ml_dev *p = pes6_ml_dev_add(123, 24, 3, NULL);
     CHECK(p != NULL);
-    p->cat = 5; p->fatigue = 42; p->rest = 6; p->joined = 1; p->acc[17] = 77;
+    p->cat = 5; p->fatigue = 42; p->joined = 1; p->acc[17] = 77;
     pes6_ml_dev_set_week(7);
     pes6_ml_dev_set_train_week(41);
     char path[600];
@@ -192,8 +131,7 @@ int main(int argc, char **argv) {
     pes6_ml_dev_reset();
     pes6_ml_dev_on_savedata(0, path, 0);
     const pes6_ml_dev *back = pes6_ml_dev_find(123);
-    CHECK(back != NULL && back->cat == 5 && back->fatigue == 42 && back->rest == 6 &&
-          back->acc[17] == 77);
+    CHECK(back != NULL && back->cat == 5 && back->fatigue == 42 && back->acc[17] == 77);
     CHECK(pes6_ml_dev_last_week() == 7 && pes6_ml_dev_train_week() == 41);
     unlink(path);
     rmdir(dir);
@@ -206,41 +144,6 @@ int main(int argc, char **argv) {
     CHECK(pes6_ml_dev_cond_class(0, 0, 3) == 1);    /* 0.9 * 2 = 1.8 -> 1 */
     CHECK(pes6_ml_dev_cond_class(24, 4, 0) == 0);   /* row value 0 */
     CHECK(pes6_ml_dev_cond_class(31, 0, 3) == 0);   /* out of table */
-
-    /* Injury roll B68940: seeded xorshift 0x151EA0; week >= 44 never injures and still
-     * consumes the first round(100); only weeks < 44 can return 10/15 days. */
-    pes6_ml_dev_rng_seed(12345u);
-    const uint32_t a1 = pes6_ml_dev_rng(100), a2 = pes6_ml_dev_rng(100);
-    pes6_ml_dev_rng_seed(12345u);
-    CHECK(pes6_ml_dev_rng(100) == a1 && pes6_ml_dev_rng(100) == a2);
-    pes6_ml_dev_rng_seed(123u);
-    CHECK(pes6_ml_dev_injury_days(99, 0, 44) == 0);
-    pes6_ml_dev_rng_seed(123u);
-    (void)pes6_ml_dev_rng(100);
-    const uint32_t after = pes6_ml_dev_rng(100);
-    pes6_ml_dev_rng_seed(123u);
-    CHECK(pes6_ml_dev_injury_days(99, 0, 44) == 0 && pes6_ml_dev_rng(100) == after);
-    int hit = 0;
-    for (uint32_t seed = 1; seed < 500u && !hit; seed++) {
-        pes6_ml_dev_rng_seed(seed);
-        const int d = pes6_ml_dev_injury_days(99, 2, 38);
-        CHECK(d == 0 || d == 10 || d == 15);
-        if (d) hit = 1;
-    }
-    CHECK(hit == 1);
-    /* Week 43 (44-43 < 2) returns 0 even when the roll passes; week 42 returns 10. */
-    for (uint32_t seed = 1; seed < 500u; seed++) {
-        pes6_ml_dev_rng_seed(seed);
-        CHECK(pes6_ml_dev_injury_days(99, 2, 43) == 0);
-    }
-    int w42 = 0;
-    for (uint32_t seed = 1; seed < 500u && !w42; seed++) {
-        pes6_ml_dev_rng_seed(seed);
-        const int d = pes6_ml_dev_injury_days(99, 2, 42);
-        CHECK(d == 0 || d == 10);
-        if (d == 10) w42 = 1;
-    }
-    CHECK(w42 == 1);
 
     /* Free agent half-season (AF3840): +22 for reborn, penalty when the curve falls. */
     CHECK(pes6_ml_free_half(0, 0, 17, 0) == 73);
