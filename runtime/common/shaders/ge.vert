@@ -34,8 +34,13 @@ layout(set = 0, binding = 1) uniform DrawData {
     vec4 fog2;          // fog end, fog scale, fog on, lit
     vec4 m4;            // a vertex colour is present, MATALPHA | 1
     vec4 xm[4];         // model -> clip (PES6_GPU_XFORM, docs/43)
-    vec4 mode;          // x: 0 none, 1 the matrix only, 2 the bones, the lights and the fog too
+    vec4 mode;          // x: 0 none, 1 the matrix only, 2 the bones, the lights and the fog too,
+                        // 3 face gestures (no bones: bone[] carries the data below), lights and fog
 } dd;
+// Mode 3: the 15 gesture offsets of every face vertex, written once (ge_vk.c, gl_morph_ready).
+// bone[0..3] = the 15 weights; bone[4..6] = rows of the mods' turn, scale and offset;
+// bone[7], bone[8] = texels = uv * xy + zw, for z <= 0 and z > 0 (each eye has its own look).
+layout(std430, set = 1, binding = 0) readonly buffer Morph { float md[]; };
 layout(location=0) out vec4 v_col;
 layout(location=1) flat out vec4 v_flat;
 layout(location=2) out vec2 v_uv;
@@ -50,7 +55,23 @@ void main() {
     float fog = a_fog;
     vec3 sp = a_pos.xyz;                 // the vertex in model space (skinned below, if it has bones)
     vec3 sn = a_n.xyz;
-    if (dd.mode.x == 2.0) {
+    vec2 uv = a_uv;
+    if (dd.mode.x == 3.0) {
+        // the vertex's slot in md, carried in the eight weight bytes' first four
+        uvec4 b = uvec4(a_w0 * 255.0 + 0.5);
+        uint at = (b.x | (b.y << 8) | (b.z << 16) | (b.w << 24)) * 45u;
+        vec3 q = a_pos.xyz;
+        for (int t = 0; t < 15; t++) {
+            float wt = dd.bone[t >> 2][t & 3];
+            if (wt == 0.0) continue;
+            uint o = at + uint(t) * 3u;
+            q += wt * vec3(md[o], md[o + 1u], md[o + 2u]);
+        }
+        vec4 h = vec4(q, 1.0);
+        sp = vec3(dot(dd.bone[4], h), dot(dd.bone[5], h), dot(dd.bone[6], h));
+        vec4 k = a_pos.z > 0.0 ? dd.bone[8] : dd.bone[7];
+        uv = a_uv * k.xy + k.zw;
+    } else if (dd.mode.x == 2.0) {
         // 8-bit weights stored as w * 128 (the GE's own scale), read as UNORM (* 255/128)
         const float KW = 255.0 / 128.0;
         float w[8] = float[8](a_w0.x, a_w0.y, a_w0.z, a_w0.w, a_w1.x, a_w1.y, a_w1.z, a_w1.w);
@@ -110,5 +131,5 @@ void main() {
     float sy = p.y * pc.xf.z + pc.xf.w * p.w;
     float sz = p.z * pc.zw.x + pc.zw.y * p.w;
     gl_Position = vec4((sx + pc.zw.z * p.w) / pc.zw.w - p.w, sy / 136.0 - p.w, sz / 65535.0, p.w);
-    v_col = col; v_flat = col; v_uv = a_uv / pc.ts.xy; v_fog = fog;
+    v_col = col; v_flat = col; v_uv = uv / pc.ts.xy; v_fog = fog;
 }

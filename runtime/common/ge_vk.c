@@ -1388,6 +1388,33 @@ static int vk_make_overlay(void) {
 /* ---- init ------------------------------------------------------------------------------------- */
 
 static int gl_fixed_ready(uint32_t n);
+
+/* Gesture offsets on the GPU (ge.vert, mode 3): 15 x 3 floats a vertex, written once per mesh. */
+#define GL_MORPH_VERTS  (1u << 17)               /* 22,5 MB */
+#define GL_MORPH_MESHES 512
+static VkBuffer g_morph_buf;
+static VkDeviceMemory g_morph_mem;
+static void *g_morph_map;
+static VkDescriptorSetLayout g_morph_dsl;
+static VkDescriptorSet g_morph_set;
+static struct { uint64_t uid; uint32_t base; } g_morph_mesh[GL_MORPH_MESHES];
+static uint32_t g_morph_n, g_morph_used, g_morph_resets;
+
+static int vk_init_morph(void) {
+    VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+    ai.descriptorPool = G.dpool; ai.descriptorSetCount = 1; ai.pSetLayouts = &g_morph_dsl;
+    VKOK(vkAllocateDescriptorSets(G.dev, &ai, &g_morph_set));
+    if (vk_make_buffer((VkDeviceSize)GL_MORPH_VERTS * 45 * sizeof(float), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                       &g_morph_buf, &g_morph_mem, &g_morph_map) != 0) return -1;
+    VkDescriptorBufferInfo bi = { g_morph_buf, 0, VK_WHOLE_SIZE };
+    VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+    w.dstSet = g_morph_set; w.descriptorCount = 1;
+    w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w.pBufferInfo = &bi;
+    vkUpdateDescriptorSets(G.dev, 1, &w, 0, NULL);
+    g_morph_n = g_morph_used = 0;
+    return 0;
+}
+
 static int vk_init_frames(void) {
     VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
     pi.queueFamilyIndex = G.qfam;
@@ -1585,23 +1612,30 @@ int pes6_ge_gl_enable(int scale) {
     li.bindingCount = 2; li.pBindings = lb;
     VKOK(vkCreateDescriptorSetLayout(G.dev, &li, NULL, &G.dsl));
     VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes };
+    VkDescriptorSetLayoutBinding mb = { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL };
+    VkDescriptorSetLayoutCreateInfo mli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+    mli.bindingCount = 1; mli.pBindings = &mb;
+    VKOK(vkCreateDescriptorSetLayout(G.dev, &mli, NULL, &g_morph_dsl));
+    const VkDescriptorSetLayout sets[2] = { G.dsl, g_morph_dsl };
     VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
-    pli.setLayoutCount = 1; pli.pSetLayouts = &G.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
+    pli.setLayoutCount = 2; pli.pSetLayouts = sets; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
     VKOK(vkCreatePipelineLayout(G.dev, &pli, NULL, &G.pl));
-    VkDescriptorPoolSize ps[2] = {
+    VkDescriptorPoolSize ps[3] = {
         { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DS_TOTAL },
-        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_DS_TOTAL } };
+        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_DS_TOTAL },
+        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 } };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     /* vkFreeDescriptorSets only returns the sets to the pool when it was created with
      * FREE_DESCRIPTOR_SET_BIT. Without it the frees in vk_drop_tex_image were ignored: after
      * streaming ~16 500 textures (balls preview, match) the pool ran dry and every later draw
      * fell back to the dummy white texture (black text blocks, missing menus). */
     dpi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    dpi.maxSets = VK_DS_TOTAL; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
+    dpi.maxSets = VK_DS_TOTAL + 1; dpi.poolSizeCount = 3; dpi.pPoolSizes = ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
     if (vk_make_buffer(VK_XF_RING, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                        &G.xfbuf, &G.xfmem, &G.xfmap) != 0) return -1;
     memset(G.xfmap, 0, VK_XF_BLOCK);             /* block 0: "no hardware transform" */
+    if (vk_init_morph() != 0) return -1;
     VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
     mi.codeSize = sizeof ge_vert_spv; mi.pCode = ge_vert_spv;
     VKOK(vkCreateShaderModule(G.dev, &mi, NULL, &G.vs));
@@ -1905,6 +1939,7 @@ typedef struct {
     const int *last;                                         /* last command of each target in this flush */
     VkViewport vp; VkRect2D sc; float bc[4]; vk_pc pc;
     int fixed;                       /* the bound vertex buffer is g_fix */
+    int morph;                       /* set 1 (the gesture offsets) is bound in this command buffer */
 } vk_rs;
 
 static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
@@ -2028,6 +2063,10 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     const uint32_t xoff = st->bone >= 0
         ? (uint32_t)(rs->xbase + (VkDeviceSize)st->bone * VK_XF_BLOCK)
         : 0;                                     /* the zero block */
+    if (!rs->morph) {          /* the pipelines declare it: bound once, whether a draw reads it or not */
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 1, 1, &g_morph_set, 0, NULL);
+        rs->morph = 1;
+    }
     if (ds != rs->set || xoff != rs->xoff) {
         if (cmd->p6m) g_vk_p6m_set++;
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 1, &xoff);
@@ -2321,10 +2360,37 @@ static int gl_fixed_ready(uint32_t n) {
     return n <= GL_FIXED_VERTS && n <= GL_FIXED_IDX;
 }
 
+/* Where mesh `uid`'s offsets start in the gesture buffer, uploading them the first time; -1 if they
+ * don't fit. `morph` is pes6_ge_mesh's: 15 blocks of nv x 3 floats. Call before gl_fixed_ready: making
+ * room starts the fixed meshes over too (their vertices hold slots of this buffer). */
+static int64_t gl_morph_ready(uint64_t uid, uint32_t nv, const float *morph) {
+    for (uint32_t i = 0; i < g_morph_n; i++)
+        if (g_morph_mesh[i].uid == uid) return g_morph_mesh[i].base;
+    if (!g_morph_map || nv > GL_MORPH_VERTS) return -1;
+    if (g_morph_used + nv > GL_MORPH_VERTS || g_morph_n == GL_MORPH_MESHES) {
+        gl_flush();
+        vkQueueWaitIdle(G.queue);
+        memset(g_fixed, 0, sizeof g_fixed);
+        g_fix_used = g_fix_iused = g_fix_n = 0;
+        g_morph_n = g_morph_used = 0;
+        fprintf(stderr, "ge_vk: gesture buffer full, started over (%u)\n", ++g_morph_resets);
+    }
+    const uint32_t base = g_morph_used;
+    float *out = (float *)g_morph_map + (size_t)base * 45;
+    for (uint32_t v = 0; v < nv; v++)                /* by vertex, as the shader reads them */
+        for (int t = 0; t < 15; t++)
+            memcpy(out + (size_t)v * 45 + t * 3, morph + ((size_t)t * nv + v) * 3, 3 * sizeof(float));
+    g_morph_mesh[g_morph_n].uid = uid;
+    g_morph_mesh[g_morph_n++].base = base;
+    g_morph_used += nv;
+    return base;
+}
+
 /* Keep the triangles in g_verts[0..n) (g_xf_prim set) under `key`; gl_fixed_ready(n) came first.
+ * morph_base >= 0 (mode 3): each vertex carries its slot in the gesture buffer.
  * src[k] is the mesh vertex that corner k was made from (0xFFFFFFFF: no sharing): corners from the
  * same one are the same vertex, so it is stored once. */
-static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *src) {
+static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *src, int64_t morph_base) {
     static uint32_t slot_of[65536], stamp_of[65536], gen;
     for (uint32_t i = 0; i < 16; i++) {
         gl_fixed *e = &g_fixed[(key + i) % GL_FIXED_SLOTS];
@@ -2341,6 +2407,11 @@ static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *sr
             gl_vert v;
             memset(&v, 0, sizeof v);
             gl_put_vert(&v, &g_verts[k], 0);
+            if (morph_base >= 0) {
+                if (s == 0xFFFFFFFFu) return NULL;
+                const uint32_t slot = (uint32_t)morph_base + s;
+                for (int i = 0; i < 4; i++) v.wt[i] = (uint8_t)(slot >> (8 * i));
+            }
             opaque &= (v.col >> 24) == 0xFF;
             out[nv] = v;
             if (s < 65536) { stamp_of[s] = gen; slot_of[s] = nv; }

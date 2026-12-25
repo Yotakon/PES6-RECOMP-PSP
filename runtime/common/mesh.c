@@ -160,6 +160,8 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
     if (pm->nmorph && pm->morph) {
         m->morph = calloc((size_t)PES6_MORPHS * m->nv * 3, sizeof(float));
         if (m->morph) {
+            static uint64_t cargas;
+            m->morph_uid = __atomic_add_fetch(&cargas, 1, __ATOMIC_RELAXED);
             for (uint32_t i = 0; i < pm->nmorph && i < 64; i++) {
                 const p6m_morph_chan *c = &pm->morph[i];
                 int g = (int)i;
