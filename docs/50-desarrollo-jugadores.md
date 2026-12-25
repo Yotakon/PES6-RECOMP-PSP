@@ -806,10 +806,9 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
   `pes6_ml_dev_train_mask()` porta la tabla `0xB7D4E0` en orden de `attr[]`; `train_adjust` suma
   `+8` al grupo de `cat`; `train_auto` suma `+2` a las 23 cualidades (incluida Portero: `AF46E0`
   no filtra portero) y `+25` de fatiga; `train_adjust_menu` suma `+8` y `+25` salvo **Descanso**,
-  que descansa; `train_full_rest` descansa. `fatigue_rest` aplica el camino por defecto de
-  `0x94CFE0` (recupera 99, suelo 0). Pruebas en `tools/ml_dev_test.c` (incluido ida/vuelta MLD7).
-  Corrige la nota anterior: `0x94CFE0` puede dar 99/80/70 o aleatorio según el modo/equipo; la
-  variante por defecto está portada y las demás quedan para el flujo de PSP.
+  que descansa; `train_full_rest` descansa. En Fase 1 `fatigue_rest` aplicaba solo 99 fijo; la
+  Fase 4 portó las variantes reales de `0x94CFE0` (ver abajo). Pruebas en
+  `tools/ml_dev_test.c` (incluido ida/vuelta MLD7).
 - **Fase 2 (23/12/2026) implementada:** el hook automático `offseason_training` se retiró de
   `check_week`. En las semanas **37–44** (una sesión por semana; `train_week` en el header
   `MLP3`, se limpia al cambiar de temporada) los `md_player` de la plantilla exponen `cat` y
@@ -884,8 +883,11 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
 - **Ficha PSP (en la entrada de plantilla, `root + 0x4B760 + equipo*0x4D4 + puesto*0x16`):**
   los 4 bytes `+0xC..+0xF` tienen el mismo reparto que la ficha PS2 de `FUN_00224520`:
   `+0` nibble alto = categoría de entrenamiento (`B76DE0` / PSP `0x08F06CF0`, que preserva el
-  nibble bajo); `+1` = porcentaje de condición 60..100 (`0x94D930` / PSP `0x08D69A68`: con
-  fatiga <5 es 100 y por tanto tras el reposo por defecto queda 100); `+2` = fatiga 0..99;
+  nibble bajo); `+1` = porcentaje de condición 60..100 (`0x94D930` / PSP `0x08D69A68`:
+  si `root+0x4791 == 0` es 100; si no, con fatiga <5 es 100 y con fatiga 5..99 se calcula con
+  `0x8820554` sobre el estado `0x089B00F4` y la fórmula `(v*40)/100+60`, donde v es 90..99
+  para fatiga 5..9 y para el resto `rand(100-fatiga etc)*30/20` más 70/50/30/10/1); `+2` =
+  fatiga 0..99;
   `+3` bits 5–7 = etapa de reposo 0..7 (PSP `0x08D691C0` reduce `fatiga/2` con etapa 1,
   `fatiga/4` con etapa 2 y nada con etapa 3; `0x08D695B0` fija 1/2/3 según si jugó y
   `0x08D69368` limpia la etapa y descansa). El bit 4 de `+3` es la marca de condición
@@ -905,11 +907,25 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
     `pes6_ml_dev_injury_days(fatiga, bits6-7, semana)` ejecuta la tirada `B68940` con su
     consumo de `random(100)` y la duración 0/10/15. Las funciones de entrenamiento fijan las
     etapas de reposo: Auto/Adjust activos la conservan, los descansos la ponen a 0 y Full
-    Rest la pone a 7 (`B68D70`).
+    Rest la pone a 7 (`B68D70`). `pes6_ml_dev_fatigue_rest_variant(r, team_flag, phase)`
+    porta las variantes verificadas de `0x94CFE0`/`0x08D691C0`:
+    - `0x225B20(equipo)` = PSP `0x8897AA8`: byte `+2` del bloque de equipo
+      (`root+0x4B57C+equipo*0x4D4+2`) en `1..0x20` → 1, si no 0.
+    - `0x93DAA0()` = PSP `0x8D5A5E0`: 3 salvo modo global `0x08A2F415 == 4`, donde
+      `0x226940()` = PSP `0x88987C4` = bits 5..3 de `root+0x4795` (`(byte>>3)&7`).
+    - `team_flag == 0`: `rand(0x14)+0x1E` (30..49) con el PRNG PS2 `0x151EA0`; `team_flag ==
+      1`: fase 0..3 → 99, 4..5 → 80, 6 → 70, otra (7) → 0. Etapa de reposo 1 divide entre 2,
+      etapa 2 entre 4, etapa 3 **no resta ni consume random**; etapa 0/4..7 íntegra; se resta
+      de la fatiga con suelo 0. El guard de `0x210DF0==2`/`0xAFDD10` (partido en curso) no
+      concurre en la ventana de entrenamiento (menú de ML) y sigue en el código nativo PSP.
+    - `pes6_ml_dev_cond_pct()` y `pes6_ml_dev_psp_rng()` portan `0x08D69A68`/`0x8820554` para
+      actualizar `card[1]` tras cada reposo; la semilla del xorshift PSP vive en
+      `0x089B00F4` y solo se usa cuando `root+0x4791 != 0` (si es 0, `card[1]=100`).
   - `ml_dev_game.c`: `collect_train_slots()` recorre la plantilla propia en orden de puestos
     de la alineación (como el objeto de entrenamiento PS2/PSP). Al aplicar una sesión lee la
     ficha PSP de cada jugador (categoría, fatiga, etapa), aplica la regla, reescribe la ficha
-    (nibble alto de categoría, fatiga, etapa y `card[1]=100` cuando hubo reposo) y después
+    (nibble alto de categoría, fatiga, etapa y `card[1]` con `0x08D69A68` cuando hubo reposo)
+    y después
     llama a `injury_pass()` para Auto y Adjust: obtiene la clase real con
     `user_cond_class()` (registro `+4/+5/+6`, índice en `entry+6 >> 5` con búsqueda/invalidación
     como `0x94B600`/`0x08D678B8`), libera registros sin cuenta atrás replicando PSP
@@ -925,6 +941,8 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
     su cuenta. La pestaña Entrenamiento lee la ficha viva (`pes6_ml_dev_train_card_get`) y
     `pes6_ml_dev_train_set_category()` escribe la categoría en la ficha al cambiarla.
 - **Pruebas:** `tools/ml_dev_test.c` cubre `MLP4` con `rest`, las etapas de reposo, las
+  variantes de recuperación (fases 0–7, `team_flag` 0/1, etapas 1/2/3 y consumo de RNG),
+  `pes6_ml_dev_cond_pct`/`psp_rng` (deshabilitado, fatiga 0 y 99, reproducibilidad), las
   clases 0/1/2 con las tablas reales y la tirada de lesión (semilla fija, consumo de RNG en
   semana 44, resultados 0/10/15, semanas 42/43). `tools/ml_drawer_test.c` y
   `ml_train_icons.py --check` siguen en verde; sintaxis C11 `-Wall -Wextra -Werror` OK en

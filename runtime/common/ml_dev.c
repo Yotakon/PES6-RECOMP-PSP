@@ -399,11 +399,68 @@ void pes6_ml_dev_fatigue_add(pes6_ml_dev *r, int amount) {
     r->fatigue = (uint8_t)(v > PES6_ML_FATIGUE_MAX ? PES6_ML_FATIGUE_MAX : v);
 }
 
+/* PS2 0x94CFE0 / PSP 0x08D691C0 rest recovery:
+ *  - rest stage 3 (card +3 bits 5..7) skips even the random draw and subtracts 0.
+ *  - team_flag 0 (0x225B20==0): rand(0x14)+0x1E = 30..49.
+ *  - team_flag 1: phase 0..3 -> 99, 4..5 -> 80, 6 -> 70, other -> 0.
+ *  - stage 1 halves it, stage 2 quarters it; subtract with floor 0. */
+void pes6_ml_dev_fatigue_rest_variant(pes6_ml_dev *r, int team_flag, int phase) {
+    if (!r || r->rest == 3) return;
+    unsigned amount;
+    if (!team_flag) {
+        amount = pes6_ml_dev_rng(0x14) + 0x1Eu;
+    } else {
+        switch (phase) {
+        case 0: case 1: case 2: case 3: amount = 99; break;
+        case 4: case 5: amount = 80; break;
+        case 6: amount = 70; break;
+        default: amount = 0; break;
+        }
+    }
+    if (r->rest == 1) amount >>= 1;
+    else if (r->rest == 2) amount >>= 2;
+    r->fatigue = (uint8_t)(r->fatigue > amount ? r->fatigue - amount : 0);
+}
+
 void pes6_ml_dev_fatigue_rest(pes6_ml_dev *r) {
-    if (!r) return;
-    /* PS2 0x94CFE0 default path: recover 0x63 (99) points, floor 0. */
-    const int v = (int)r->fatigue - 99;
-    r->fatigue = (uint8_t)(v < 0 ? 0 : v);
+    pes6_ml_dev_fatigue_rest_variant(r, 1, 3);
+}
+
+/* PSP 0x8820554 rand_below: same xorshift as 0x151EA0, float [0,n). */
+uint32_t pes6_ml_dev_psp_rng(uint32_t *state, uint32_t n) {
+    if (!state || !n) return 0;
+    uint32_t s = *state;
+    s ^= s << 17;
+    s ^= s >> 15;
+    *state = s;
+    const float f = (float)n * ((float)s * 2.3283064365386963e-10f);
+    float v = f;
+    if (v >= 2147483648.0f) v -= 2147483648.0f;
+    uint32_t r = (uint32_t)(int)v & 0xFFFFu;
+    if (r >= n) r = (n - 1u) & 0xFFFFu;
+    return r;
+}
+
+/* PS2 0x94D930 / PSP 0x08D69A68. */
+int pes6_ml_dev_cond_pct(int fatigue, int enabled, uint32_t *psp_state) {
+    if (!enabled) return 100;
+    if (fatigue < 0) fatigue = 0;
+    if (fatigue > PES6_ML_FATIGUE_MAX) fatigue = PES6_ML_FATIGUE_MAX;
+    unsigned v;
+    if (fatigue < 5) v = 100;
+    else if (fatigue < 10) v = pes6_ml_dev_psp_rng(psp_state, (uint32_t)(10 - fatigue)) + 0x5Au;
+    else if (fatigue < 20)
+        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(20 - fatigue)) * 0x1Eu) / 0x14u + 0x46u;
+    else if (fatigue < 40)
+        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(40 - fatigue)) * 0x1Eu) / 0x14u + 0x32u;
+    else if (fatigue < 60)
+        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(60 - fatigue)) * 0x1Eu) / 0x14u + 0x1Eu;
+    else if (fatigue < 80)
+        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(80 - fatigue)) * 0x1Eu) / 0x14u + 10u;
+    else
+        v = (pes6_ml_dev_psp_rng(psp_state, (uint32_t)(100 - fatigue)) * 0x1Eu) / 0x14u + 1u;
+    if (v >= 101) v = 100;
+    return (int)((v * 40u) / 100u) + 60;
 }
 
 void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active) {
@@ -416,28 +473,33 @@ void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active) {
     }
 }
 
-void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active) {
+void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active, int team_flag, int phase) {
     if (!r) return;
-    if (!active) { r->rest = 0; pes6_ml_dev_fatigue_rest(r); return; }
+    if (!active) {
+        r->rest = 0;
+        pes6_ml_dev_fatigue_rest_variant(r, team_flag, phase);
+        return;
+    }
     pes6_ml_dev_rest(r, keeper);
     pes6_ml_dev_fatigue_add(r, PES6_ML_FATIGUE_STEP);
 }
 
-void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active) {
+void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active,
+                                   int team_flag, int phase) {
     if (!r) return;
     if (!active || r->cat == PES6_ML_TRAIN_REST || r->cat >= PES6_ML_TRAIN_CATS) {
         r->rest = 0;
-        pes6_ml_dev_fatigue_rest(r);
+        pes6_ml_dev_fatigue_rest_variant(r, team_flag, phase);
         return;
     }
     pes6_ml_dev_train_adjust(r, keeper, 1);
     pes6_ml_dev_fatigue_add(r, PES6_ML_FATIGUE_STEP);
 }
 
-void pes6_ml_dev_train_full_rest(pes6_ml_dev *r) {
+void pes6_ml_dev_train_full_rest(pes6_ml_dev *r, int team_flag, int phase) {
     if (!r) return;
     r->rest = 7;                       /* PS2 B68D70: ficha[3] bits 5-7 = 7 */
-    pes6_ml_dev_fatigue_rest(r);
+    pes6_ml_dev_fatigue_rest_variant(r, team_flag, phase);
 }
 
 void pes6_ml_dev_reset(void) { dev_reset_state(); }

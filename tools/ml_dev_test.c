@@ -74,46 +74,99 @@ int main(int argc, char **argv) {
     memset(t->acc, 0, sizeof t->acc);
     t->fatigue = 90;
     t->cat = 2;                         /* Regate: 8, 9 */
-    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    pes6_ml_dev_train_adjust_menu(t, 1, 1, 1, 3);
     CHECK(t->acc[8] == 8 && t->acc[9] == 8 && t->acc[0] == 0);
     CHECK(t->fatigue == PES6_ML_FATIGUE_MAX);
     memset(t->acc, 0, sizeof t->acc); t->fatigue = 10;
     t->cat = 10;                        /* Portero: 25 and 6, also for a field player */
-    pes6_ml_dev_train_adjust_menu(t, 0, 1);
+    pes6_ml_dev_train_adjust_menu(t, 0, 1, 1, 3);
     CHECK(t->acc[25] == 8 && t->acc[6] == 8 && t->acc[0] == 0);
     CHECK(t->fatigue == 35);
     memset(t->acc, 0, sizeof t->acc); t->fatigue = 35;
     t->cat = 0;                         /* Descanso: no stats, fatigue rest */
-    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    pes6_ml_dev_train_adjust_menu(t, 1, 1, 1, 3);
     CHECK(t->acc[0] == 0 && t->fatigue == 0);
     /* Inactive player on Adjust screen takes rest, no growth. */
     t->cat = 4; t->fatigue = 60;
-    pes6_ml_dev_train_adjust_menu(t, 1, 0);
+    pes6_ml_dev_train_adjust_menu(t, 1, 0, 1, 3);
     CHECK(t->acc[1] == 0 && t->fatigue == 0);
 
     /* Auto Training (AF46E0): +2 to all 23 developing abilities and +25 fatigue. */
     memset(t->acc, 0, sizeof t->acc); t->fatigue = 50;
-    pes6_ml_dev_train_auto(t, 0, 1);
+    pes6_ml_dev_train_auto(t, 0, 1, 1, 3);
     for (int i = 0; i < PES6_ML_STATS; i++)
         CHECK(t->acc[i] == (pes6_ml_dev_develops(i) ? 2 : 0));
     CHECK(t->fatigue == 75);
     /* Rest stage (ficha byte 3 bits 5-7): active sessions keep it, rest clears it, Full
      * Rest sets 7 (PS2 B68D70/B68E70/B69030). */
     t->rest = 5; t->fatigue = 10;
-    pes6_ml_dev_train_auto(t, 1, 1);
+    pes6_ml_dev_train_auto(t, 1, 1, 1, 3);
     CHECK(t->rest == 5 && t->fatigue == 35);
     t->fatigue = 40;
-    pes6_ml_dev_train_auto(t, 1, 0);
+    pes6_ml_dev_train_auto(t, 1, 0, 1, 3);
     CHECK(t->fatigue == 0 && t->rest == 0);
     t->rest = 4; t->fatigue = 10; t->cat = 5;
-    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    pes6_ml_dev_train_adjust_menu(t, 1, 1, 1, 3);
     CHECK(t->rest == 4 && t->fatigue == 35);
     t->rest = 4; t->fatigue = 88; t->cat = 0;
-    pes6_ml_dev_train_adjust_menu(t, 1, 1);
+    pes6_ml_dev_train_adjust_menu(t, 1, 1, 1, 3);
     CHECK(t->rest == 0 && t->fatigue == 0);
     t->rest = 2; t->fatigue = 88;
-    pes6_ml_dev_train_full_rest(t);
+    pes6_ml_dev_train_full_rest(t, 1, 3);
     CHECK(t->rest == 7 && t->fatigue == 0);
+
+    /* Rest recovery variants (0x94CFE0): by team flag (0x225B20) and phase (0x93DAA0):
+     * phase 0-3 -> 99, 4-5 -> 80, 6 -> 70, 7 -> 0; team flag 0 -> rand(20)+30 (30..49);
+     * stage 1/2 halves/quarters; stage 3 skips both the draw and the reduction. */
+    t->fatigue = 99; t->rest = 0;
+    pes6_ml_dev_fatigue_rest_variant(t, 1, 0);
+    CHECK(t->fatigue == 0);
+    t->fatigue = 99; t->rest = 0;
+    pes6_ml_dev_fatigue_rest_variant(t, 1, 4);
+    CHECK(t->fatigue == 19);
+    t->fatigue = 99; t->rest = 0;
+    pes6_ml_dev_fatigue_rest_variant(t, 1, 5);
+    CHECK(t->fatigue == 19);
+    t->fatigue = 99; t->rest = 0;
+    pes6_ml_dev_fatigue_rest_variant(t, 1, 6);
+    CHECK(t->fatigue == 29);
+    t->fatigue = 99; t->rest = 0;
+    pes6_ml_dev_fatigue_rest_variant(t, 1, 7);
+    CHECK(t->fatigue == 99);
+    t->fatigue = 99; t->rest = 1;
+    pes6_ml_dev_fatigue_rest_variant(t, 1, 4);
+    CHECK(t->fatigue == 59);
+    t->fatigue = 99; t->rest = 2;
+    pes6_ml_dev_fatigue_rest_variant(t, 1, 4);
+    CHECK(t->fatigue == 79);
+    t->fatigue = 99; t->rest = 3;
+    pes6_ml_dev_fatigue_rest_variant(t, 1, 4);
+    CHECK(t->fatigue == 99);
+    pes6_ml_dev_rng_seed(777u);
+    const int r20 = (int)pes6_ml_dev_rng(0x14);
+    pes6_ml_dev_rng_seed(777u);
+    t->fatigue = 99; t->rest = 0;
+    pes6_ml_dev_fatigue_rest_variant(t, 0, 3);
+    CHECK(r20 + 30 <= 99 ? t->fatigue == 99 - (r20 + 30) : t->fatigue == 0);
+    pes6_ml_dev_rng_seed(777u);
+    const int r20b = (int)pes6_ml_dev_rng(0x14);
+    pes6_ml_dev_rng_seed(777u);
+    t->fatigue = 50; t->rest = 3;
+    pes6_ml_dev_fatigue_rest_variant(t, 0, 0);
+    CHECK(t->fatigue == 50 && pes6_ml_dev_rng(0x14) == (uint32_t)r20b);
+
+    /* Condition percentage (0x94D930 / 0x8D69A68): disabled or fatigue <5 -> 100; otherwise
+     * 60..100 using the PSP rand_below state. */
+    uint32_t pst = 0x12345678u;
+    CHECK(pes6_ml_dev_cond_pct(0, 0, &pst) == 100);
+    CHECK(pst == 0x12345678u);
+    CHECK(pes6_ml_dev_cond_pct(99, 1, &pst) >= 60 && pes6_ml_dev_cond_pct(0, 1, &pst) == 100);
+    pst = 0x12345678u;
+    const int pct1 = pes6_ml_dev_cond_pct(99, 1, &pst);
+    const uint32_t pst_after = pst;
+    pst = 0x12345678u;
+    CHECK(pes6_ml_dev_cond_pct(99, 1, &pst) == pct1 && pst == pst_after);
+    CHECK(pes6_ml_dev_psp_rng(&pst, 0) == 0 && pst == pst_after);
 
     /* MLD7 round trip: category and fatigue travel in the DATA.BIN footer. */
     const char *td = getenv("TMPDIR");

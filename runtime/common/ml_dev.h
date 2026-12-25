@@ -123,16 +123,28 @@ void pes6_ml_dev_train_adjust(pes6_ml_dev *r, int keeper, int active);
 
 /* PS2 B69EC0/B68E70 (0x29 Auto Training) and B6A090/B69030 (0x2C Adjust Training, after
  * the category is written): active players add +8 (adjust, via r->cat) or +2 (auto) and
- * accumulate +25 fatigue; inactive players or Rest take the rest recovery (0x94CFE0). */
-void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active);
-void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active);
+ * accumulate +25 fatigue; inactive players or Rest take the rest recovery (0x94CFE0).
+ * team_flag is 0x225B20(team) (PSP 0x8897AA8: team block byte +2 in 1..32) and phase is
+ * 0x93DAA0() (PSP 0x8D5A5E0: 3, or when mode 0x8A2F415 == 4 the 3 bits 5..3 of root+0x4795). */
+void pes6_ml_dev_train_auto(pes6_ml_dev *r, int keeper, int active, int team_flag, int phase);
+void pes6_ml_dev_train_adjust_menu(pes6_ml_dev *r, int keeper, int active, int team_flag, int phase);
 
-/* PS2 0x2B Full Rest (B69CF0/B68D70): rest recovery for every player. */
-void pes6_ml_dev_train_full_rest(pes6_ml_dev *r);
+/* PS2 0x2B Full Rest (B69CF0/B68D70): sets rest stage 7 and rests every player. */
+void pes6_ml_dev_train_full_rest(pes6_ml_dev *r, int team_flag, int phase);
 
-/* Fatigue helpers (100-scale): add capped at 99, or rest recovery (0x94CFE0 default). */
+/* Fatigue helpers (100-scale): add capped at 99; rest recovery of 0x94CFE0 with its real
+ * variants (team_flag/phase and rest stage 1/2/3), and the default team_flag=1, phase=3. */
 void pes6_ml_dev_fatigue_add(pes6_ml_dev *r, int amount);
+void pes6_ml_dev_fatigue_rest_variant(pes6_ml_dev *r, int team_flag, int phase);
 void pes6_ml_dev_fatigue_rest(pes6_ml_dev *r);
+
+/* PSP 0x8820554 rand_below(n): xorshift over *state and float scaling; state is the
+ * game's global 0x089B00F4 when syncing the PSP ficha. */
+uint32_t pes6_ml_dev_psp_rng(uint32_t *state, uint32_t n);
+/* PS2 0x94D930 / PSP 0x8D69A68: condition percentage 60..100 derived from fatigue
+ * (card +2) into card +1. enabled is the result of 0x227DA0/0x8899930 being non-zero;
+ * when zero it is 100. Uses psp_rng on *state when enabled. */
+int  pes6_ml_dev_cond_pct(int fatigue, int enabled, uint32_t *psp_state);
 
 /* PS2 0x94B400 / 0x277360 and PSP 0x08D676B8: condition class 0, 1 or 2 from the
  * three bytes of a condition record (+4 factor index, +5 row, +6 column). Byte +6 == 2

@@ -243,6 +243,10 @@ static void sync_player(uint32_t root, pes6_ml_dev *r, pes6_db_player *p, uint32
 #define ML_FICHA_COND   0x0Du
 #define ML_PSP_MODE     0x08A2F415u  /* DAT_08a2f415 */
 #define ML_PSP_STATE_OFF 0x0Eu       /* 0x088985d4: *(0x08C16080)+0xC+2 */
+#define ML_TEAM_STRUCT   0x4B57Cu    /* 0x0889807C base; team +2: 0x08897AA8 rest flag */
+#define ML_REST_PHASE    0x4795u     /* root+0x4790+5 bits 5..3: 0x088987C4 */
+#define ML_COND_PCT_FLAG 0x4791u     /* root+0x4790+1: 0x08899930 */
+#define ML_PSP_RNG_STATE 0x089B00F4u /* xorshift state of 0x08820554 */
 
 static uint32_t user_team_entries(uint32_t root) {
     const unsigned user = psp_read8(root + ML_USER_TEAM);
@@ -258,6 +262,19 @@ static uint32_t user_entry_by_id(uint32_t root, uint32_t id) {
         if (psp_read16(e + ML_ENTRY_ID) == id) return e;
     }
     return 0;
+}
+
+/* 0x225B20(team) / PSP 0x8897AA8: team block byte +2 in 1..0x20. */
+static int rest_team_flag(uint32_t root, unsigned team) {
+    if (!root || team >= ML_TEAMS) return 0;
+    const unsigned v = psp_read8(root + ML_TEAM_STRUCT + team * ML_SQUAD_STRIDE + 2u);
+    return v >= 1u && v <= 0x20u;
+}
+
+/* 0x93DAA0() / PSP 0x8D5A5E0: 3, or in mode 4 the bits 5..3 of root+0x4795. */
+static int rest_phase(uint32_t root) {
+    if (psp_read8(ML_PSP_MODE) != 4) return 3;
+    return root ? (int)((psp_read8(root + ML_REST_PHASE) >> 3) & 7u) : 0;
 }
 
 static uint32_t cond_record(uint32_t root, uint32_t idx) {
@@ -378,6 +395,17 @@ static void card_write(uint32_t entry, const pes6_ml_dev *r) {
     psp_write8(card + 2, r->fatigue);
     const uint8_t b3 = psp_read8(card + 3);
     psp_write8(card + 3, (uint8_t)((b3 & 0x1Fu) | ((r->rest & 7u) << 5)));
+}
+
+/* PSP 0x08D69A68 / PS2 0x94D930 after a rest: card +1 from the new fatigue. */
+static void card_update_condition(uint32_t root, uint32_t entry, const pes6_ml_dev *r) {
+    int pct = 100;
+    if (root && psp_read8(root + ML_COND_PCT_FLAG) != 0) {
+        uint32_t state = psp_read32(ML_PSP_RNG_STATE);
+        pct = pes6_ml_dev_cond_pct(r->fatigue, 1, &state);
+        psp_write32(ML_PSP_RNG_STATE, state);
+    }
+    psp_write8(entry + ML_FICHA_COND, (uint8_t)pct);
 }
 
 /* Push every record of the user's squad into its PSP ficha (after loading a footer). */
@@ -553,6 +581,8 @@ int pes6_ml_dev_train_action(int action) {
     const int n = collect_train_slots(root, list, 32);
     if (!n) return 0;
     const int week = (int)psp_read8(root + ML_WEEK);
+    const int team_flag = rest_team_flag(root, user);
+    const int phase = rest_phase(root);
     for (int i = 0; i < n; i++) {
         const uint32_t id = list[i].id, entry = list[i].entry;
         pes6_db_player *p = list[i].p;
@@ -563,23 +593,23 @@ int pes6_ml_dev_train_action(int action) {
         const int keeper = (p->position >> 4) == 0;
         int did_rest = 0;
         if (action == PES6_ML_TRAIN_ACT_FULL_REST) {
-            pes6_ml_dev_train_full_rest(r);
+            pes6_ml_dev_train_full_rest(r, team_flag, phase);
             did_rest = 1;
         } else if (action == PES6_ML_TRAIN_ACT_AUTO) {
             const int active = cond0 && r->fatigue < ML_TRAIN_AUTO_FATIGUE_LIMIT;
-            pes6_ml_dev_train_auto(r, keeper, active);
+            pes6_ml_dev_train_auto(r, keeper, active, team_flag, phase);
             did_rest = !active;
         } else {
             /* PS2 B76DE0 clears the category nibble for condition class 1/2. */
             if (!cond0) r->cat = PES6_ML_TRAIN_REST;
             const int rest_cat = !cond0 || r->cat == PES6_ML_TRAIN_REST ||
                                  r->cat >= PES6_ML_TRAIN_CATS;
-            pes6_ml_dev_train_adjust_menu(r, keeper, cond0);
+            pes6_ml_dev_train_adjust_menu(r, keeper, cond0, team_flag, phase);
             did_rest = rest_cat;
         }
         write_stats(root, r, p);
         card_write(entry, r);
-        if (did_rest) psp_write8(entry + ML_FICHA_COND, 100); /* 94D930 at fatigue 0 */
+        if (did_rest) card_update_condition(root, entry, r);
     }
     if (action != PES6_ML_TRAIN_ACT_FULL_REST)
         injury_pass(root, user, list, n, week);
