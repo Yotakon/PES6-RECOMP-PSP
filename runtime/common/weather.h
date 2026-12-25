@@ -22,6 +22,7 @@ int pes6_weather_winter(void);
 int pes6_weather_night(void);
 /* model_render(model, instance, node+0x50): captura la boca (hueso 16) y los pies
  * (huesos 12/13) del personaje dueno del nodo para el vaho y las salpicaduras. */
+int pes6_chara_feet(int i, float out[2][16]);
 void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix);
 
 #endif

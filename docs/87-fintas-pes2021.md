@@ -325,8 +325,6 @@ la finta no ve R1.
 - La misma regla de altura aplicada al especial (`arcoiris_flick`): arrancaba con el tobillo 54 por encima del suelo.
 - Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; recibe en el primer toque un impulso con la física del port (ver abajo; antes del toque, ver la excepción). El último toque sigue con el vuelo del arcoíris en carrera.
 - Sin ajuste del jugador al balón: `0x1407d6da0` solo lo hace en los tipos 0xC, 31/32, 43/44, 47/48, 5D/5E, 67/68 y 6B..72, no en 5B/5C/7F/80. El balón queda quieto hasta el primer toque (`0x1407df5e0`) y recibe destino = balón actual + (balón del toque 2 − balón del toque 1), en (cuadro 2 − cuadro 1) / ritmo.
-- **Excepción a PES 2021 (decisión del usuario, 2026-12-24):** antes del primer toque el balón no queda quieto; va desde donde está hasta el punto donde el clip lo toca (clave 1 de `.ball` más la raíz de `.root` en ese cuadro). Sin esto el pie lo tomaba por detrás y la pierna lo atravesaba. Medido: llega a 1 cm.
-- **Pie izquierdo (2026-12-24):** PES 2021 solo registra toques del derecho (cuadros 15 y 25), pero en la animación el botín izquierdo pasa a unos 6 cm del balón en el cuadro 13 (reconstrucción propia, con unos centímetros de error). El port lleva el balón a su punto en el cuadro 13 (26 a 60 Hz) para que el izquierdo lo encuentre allí.
 - **Segundo toque (corregido 2026-12-24):** las claves de `.ball` son relativas a la raíz, así que el vector entre toques debe sumar el avance de la raíz entre ellos (`.root`, 45,6 unidades de juego ≈ 18 cm hacia delante y 20,8 ≈ 8 cm de lado en la prueba). El port lo omitía y el balón quedaba corto. Medido en el cuadro 50: a 9 mm del punto del toque, altura 0,642 m (clave 0,640). Probado solo parado y con jugador diestro.
 
 ### Sombrero atrás: ¿en carrera? (verificado)
@@ -464,7 +462,6 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 
 ### Excepciones pedidas por el usuario (2026-12-24)
 
-- Sombrero hacia atrás: del primer al segundo toque el balón va sobre el pie que lo levanta (`arcoiris_atras.mot.ball` con claves intermedias, en el hueso del pie); PES 2021 lo deja volar entre los dos. Con un archivo de solo dos claves se mantiene el vuelo.
 - Croqueta con salto: se pide con **L2** + stick derecho en diagonal (antes R2).
 - **Regla (decisión del usuario, 2026-12-25):** la croqueta (normal, inversa, diagonal y con salto) no admite carrera con **R1**; sin R1 (trote) o parado sí se hace. Se mira el bit de carrera del propio jugador (`+0xB0 & 0x800`) al pedirla.
 - **Excepción a PES 2021 (decisión del usuario, 2026-12-25):** el arcoíris en carrera con **R1** cae **2 m más lejos** que la orden de PES 2021 (mismo ángulo, más velocidad; `ARCOIRIS_DASH_MORE`). Sin R1 no cambia.
@@ -491,3 +488,25 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 - Arreglo (`flick_pose_build`): en el primer paso de la mezcla se vuelve a decodificar la última pose del clip con la
   raíz girada en sentido contrario y `+0x44` toma el rumbo nuevo. Solo para clips que giran más de 90°.
 - Verificado cuadro a cuadro (878-917): el jugador sigue de espaldas sin girar.
+
+### Croqueta: controles sin chocar con PES 6 (2026-12-25, decisión del usuario)
+
+- Normal e inversa: **L1** + stick derecho en diagonal. Con salto: **L2** + diagonal. Diagonal: **L1 + L2** + diagonal.
+- El stick derecho solo queda para las jugadas propias de PES 6. Antes el port borraba el "abajo" del stick cuando caía en la diagonal de la mirada y el levantar balón (abajo, arriba, soltar) no salía.
+
+### Sombrero: dos toques y vuelo libre, como PES 2021 (2026-12-25)
+
+- Los dos toques registrados son del pie derecho (cuadros 15 y 25); el izquierdo da el paso y queda de apoyo.
+- El balón está quieto hasta el primer toque (el jugador da el paso hasta él).
+- **Excepción a PES 2021 (decisión del usuario, 2026-12-25, «sombrero A»):** la bota lo arrastra pegado (hueso del tobillo del juego) hasta el cuadro 40, donde el tobillo llega a lo más alto de esa primera subida; ahí lo suelta y vuela en arco hasta el segundo golpe.
+- Giro: ninguno mientras lo arrastra ni en ese vuelo; el segundo golpe le da el de PES 2021 (2 vueltas/s).
+- **Excepción a PES 2021 (decisión del usuario, 2026-12-25):** el segundo toque se da en el empeine: el primero manda el balón más hacia delante (29 cm más que la clave de PES 2021) y algo menos alto, porque la clave lo deja sobre la espinilla.
+
+### Croqueta normal: dos golpes, sin postura previa (2026-12-25, pedido del usuario)
+
+- Arranca en el fotograma 10 del clip (`pivot_start` de PES 2021): pie de apoyo puesto y el otro en el balanceo.
+- Segundo toque: ocurre cuando el balón llega a la punta de la otra bota (ver abajo), no en el fotograma fijo, que dejaba el balón atravesar el pie.
+- Ese toque es leve: el balón sigue con él y termina el clip a la misma distancia delante que en el golpe (excepción a la distancia leída de PES 2021).
+- Primer toque en el fotograma 18 (PES: 20), con la primera clave de `doble_toque.mot.ball` (archivo privado) ajustada en juego: sin retroceso para acomodarse.
+- El segundo toque salta cuando el balón llega a la punta de la otra bota (16 cm desde el tobillo, sobre el eje del pie); el destino del primer toque se abre 12 cm en `doble_toque.mot.ball` para caer ahí.
+- `doble_toque.mot` (archivo privado): cadera 4 cm más abajo y 17 cm más adelante, medido en juego, para que las botas lleguen al balón.

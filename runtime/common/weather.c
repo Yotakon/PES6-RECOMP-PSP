@@ -569,6 +569,14 @@ static void wx_pose_read(int i, wx_pose *out) {
     *out = VC[i];
 }
 
+static float g_feet[PES6_CHARAS][2][16];
+/* Matrices de los tobillos (huesos 12/13) del personaje `i`, como se dibujaron la ultima vez. */
+int pes6_chara_feet(int i, float out[2][16]) {
+    if (i < 0 || i >= PES6_CHARAS || g_feet[i][0][15] == 0.0f) return 0;
+    memcpy(out, g_feet[i], sizeof g_feet[i]);
+    return 1;
+}
+
 /* model_render(model, instance, node+0x50): guarda la pose de huesos 12/13/16 del
  * personaje dueno del nodo. La instancia lleva en +0x1c el array de huesos 4x4. */
 void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix) {
@@ -586,6 +594,7 @@ void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix
     const float *b13 = (const float *)psp_mem_ptr(mats + 13u * 64u, 64);
     const float *b16 = (const float *)psp_mem_ptr(mats + 16u * 64u, 64);
     wx_pose_store(idx, nm, b12, b13, b16);
+    if (b12 && b13) { mat4_mul_col(g_feet[idx][0], nm, b12); mat4_mul_col(g_feet[idx][1], nm, b13); }
 }
 
 /* 0x99F490: disparadores de pies y balon en vivo. */
