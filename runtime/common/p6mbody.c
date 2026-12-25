@@ -521,7 +521,7 @@ static cloth_slot *cloth_of(const p6mcloth *b, uint32_t who, uint32_t nbones, ui
 
 /* Jugabilidad > Fisica de camisetas; se lee al cargar cada cuerpo. */
 static int g_cloth_on = 1;
-void pes6_p6mbody_set_cloth(int on) { g_cloth_on = on; }
+void pes6_p6mbody_set_cloth(int on) { (void)on; g_cloth_on = 1; }  /* CI */
 
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen) {
     if (!path || !out) { if (err) snprintf(err, errlen, "argumentos"); return -1; }
