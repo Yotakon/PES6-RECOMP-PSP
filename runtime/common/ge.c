@@ -1485,6 +1485,7 @@ static int xf_wanted(void) {
 #endif
 
 #ifdef PES6_HAVE_GL
+static float g_xf_morph[36];         /* lo propio del bloque en modo 3 (mesh_draw) */
 /* The block the vertex shader reads for one skinned draw, laid out as vec4 arrays (std140): eight
  * bone matrices (four columns each), the world matrix, the four lights, the material and the fog
  * row. It mirrors what light_vertex does, so the GPU and the CPU agree. Returns its index, or -1. */
@@ -1504,7 +1505,11 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
     float *b = g_xf_blocks + (size_t)g_xf_nblocks * XF_BLOCK_FLOATS;
     memcpy(b + 236, g_xf_m, 16 * sizeof(float));        /* model -> clip */
     b[252] = (float)mode;
-    for (int i = 0; mode >= 2 && i < 8; i++) {          /* columns of the 4x3, translation last */
+    if (mode == 3) {                                    /* face gestures: ge.vert, bone[0..8] */
+        memset(b, 0, 128 * sizeof(float));
+        memcpy(b, g_xf_morph, sizeof g_xf_morph);
+    }
+    for (int i = 0; mode == 2 && i < 8; i++) {          /* columns of the 4x3, translation last */
         const float *B = S.bone + i * 12;
         float *o = b + i * 16;
         o[0] = B[0]; o[1] = B[1]; o[2] = B[2];
@@ -2047,6 +2052,11 @@ void pes6_ge_face_eye_uv(float su, float sv, float ou, float ov) {
 }
 void pes6_ge_face_eye_uv_get(float out[4]) { memcpy(out, g_eye_uv, 4 * sizeof(float)); }
 static int g_morph_on = 1;              /* PES6_MORPH=0 */
+static int gpu_morph_on(void) {         /* PES6_GPU_MORPH=0: los gestos en la CPU */
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("PES6_GPU_MORPH"); on = !(e && *e == '0'); }
+    return on;
+}
 static int g_mesh_env = -1;
 static struct { uint32_t lo, hi, slot; } g_face[5];   /* trozos de la cabeza que se dibuja */
 static int g_nface;
@@ -2392,8 +2402,56 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     uint64_t fixed_key = 0;
     static uint32_t fixed_src[MAX_VERTS];            /* de qué vértice de la malla viene cada esquina */
     int fixed_mode = skinned ? 2 : 0;
+    if (!skinned) { g_xf_prim = 0; g_xf_bone = -1; }     /* cada pasada decide su ruta */
     int fixed_try = fixed_mode && m->uid && passes == 1 && g_xf_prim == 2;
-    if (!skinned && m->uid && passes == 1 && !m->ad_anim) {
+    /* Cara con gestos: vértices y los 15 desplazamientos quedan en la GPU (modo 3); la CPU solo
+     * manda los pesos, la matriz y las UV del dibujo. PES6_GPU_MORPH=0: como antes, en la CPU. */
+    int64_t morph_base = -1;
+    if (!skinned && m->morph && m->morph_uid && !m->ad_anim && G.on && !c->clear &&
+        m->nv <= MAX_VERTS && gpu_morph_on() && xf_wanted() >= 2) {
+        morph_base = gl_morph_ready(m->morph_uid, m->nv, m->morph);
+        if (morph_base >= 0) {
+            memset(g_xf_morph, 0, sizeof g_xf_morph);
+            for (int t = 0; g_morph_on && t < 15; t++) g_xf_morph[t] = g_morph_w[t];
+            for (int a = 0; a < 3; a++) {        /* columna a: la imagen del eje a (mismas cuentas
+                                                  * que la ruta de CPU, más abajo) */
+                const float q[3] = { a == 0, a == 1, a == 2 };
+                const float x = g_mesh_swap ? q[2] : q[0], y = q[1], z = g_mesh_swap ? q[0] : q[2];
+                const float y1 = y * cx - z * sx_, z1 = y * sx_ + z * cx;
+                const float x2 = x * cy + z1 * sy_, z2 = -x * sy_ + z1 * cy;
+                const float x3 = x2 * cz - y1 * sz, y3 = x2 * sz + y1 * cz;
+                g_xf_morph[16 + a] = x3 * mscale;
+                g_xf_morph[20 + a] = y3 * mscale;
+                g_xf_morph[24 + a] = z2 * mscale;
+            }
+            for (int a = 0; a < 3; a++) g_xf_morph[19 + a * 4] = g_mesh_off[a];
+            for (int l = 0; c->textured && l < 2; l++) {
+                float *k = g_xf_morph + 28 + l * 4;          /* Au, Av, Bu, Bv */
+                const float s_[2] = { sh.su, sh.sv }, o_[2] = { sh.ou, sh.ov }, t_[2] = { sh.tw, sh.th };
+                for (int a = 0; a < 2; a++) {
+                    float mul = 1.0f, add = 0.0f;            /* fu = p * mul + add */
+                    if (m->eye_uv && !game && !m->game_uv) {
+                        const float *d = m->eye_dens[l], *r = eye_ref_get(l);
+                        mul = m->eye_scale[a];
+                        add = m->eye_off[a] * (r && r[a] != 0.0f && d[a] != 0.0f ? d[a] / r[a] : 1.0f);
+                    }
+                    if (game || m->game_uv) {                /* (1 + p/8) * s + o */
+                        k[a] = s_[a] * t_[a] / 8.0f;
+                        k[2 + a] = (s_[a] + o_[a]) * t_[a];
+                    } else if (s_[a] != 0.0f) {
+                        k[a] = mul * t_[a];
+                        k[2 + a] = add * t_[a];
+                    } else {
+                        k[2 + a] = o_[a] * t_[a];
+                    }
+                }
+            }
+            pvw_matrix(g_xf_m);
+            fixed_mode = 3;
+            fixed_try = 1;
+        }
+    }
+    if (morph_base < 0 && !skinned && m->uid && passes == 1 && !m->ad_anim) {
         p6m_opt_log();
         fixed_try = 1;
         if (!p6m_fixed_on()) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_flag++; }
@@ -2407,12 +2465,16 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     }
     if (fixed_try) {
         const uint32_t n3 = (last - first) * 3;
-        const uint32_t what[] = { (uint32_t)m->uid, (uint32_t)(m->uid >> 32), tramo, sh.ambient,
-                                  (uint32_t)sh.lit | ((uint32_t)fixed_mode << 8) };
+        const uint64_t id = fixed_mode == 3 ? m->morph_uid : m->uid;
+        const uint32_t what[] = { (uint32_t)id, (uint32_t)(id >> 32),
+                                  fixed_mode == 3 ? first : tramo, sh.ambient,
+                                  (uint32_t)sh.lit | ((uint32_t)fixed_mode << 8),
+                                  fixed_mode == 3 ? last : 0u };
+        /* en modo 3 el vértice guarda las UV crudas y las del dibujo van en el bloque */
         const float how[] = { sh.su, sh.sv, sh.ou, sh.ov, sh.tw, sh.th };
         uint64_t key = 1469598103934665603ull;
         for (size_t q = 0; q < sizeof what / 4; q++) key = (key ^ what[q]) * 1099511628211ull;
-        for (size_t q = 0; q < sizeof how / 4; q++) {
+        for (size_t q = 0; fixed_mode != 3 && q < sizeof how / 4; q++) {
             uint32_t bits_of;
             memcpy(&bits_of, &how[q], 4);
             key = (key ^ bits_of) * 1099511628211ull;
@@ -2469,6 +2531,19 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                     if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
                     continue;
                 }
+#if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
+                if (fixed_key && fixed_mode == 3) {  /* crudo: gestos, giro y UV en el shader */
+                    float vb[9];
+                    memcpy(vb, p, 8 * sizeof(float));
+                    if (m->col) memcpy(vb + 8, &m->col[i], 4);
+                    vshared raw = sh;
+                    raw.su = raw.sv = raw.tw = raw.th = 1.0f;
+                    raw.ou = raw.ov = 0.0f;
+                    vertex_transform(&f, (const uint8_t *)vb, &raw, c->textured, &g_verts[n]);
+                    if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
+                    continue;
+                }
+#endif
                 float q[3] = { p[0], p[1], p[2] };
                 for (int t = 0; m->morph && g_morph_on && t < 15; t++) {
                     if (g_morph_w[t] == 0.0f) continue;
@@ -2504,7 +2579,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             }
         }
 #if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
-        const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n, fixed_src) : NULL;
+        const gl_fixed *kept = fixed_key ? gl_fixed_add(fixed_key, n, fixed_src, fixed_mode == 3 ? morph_base : -1) : NULL;
         if (kept) {
             g_fixed_new++;
             if (!skinned && g_p6m_scene_active && fixed_key) g_p6m.fixed_new++;
