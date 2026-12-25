@@ -1380,6 +1380,11 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     if (r.node == 0x7b) bits |= GLOVE_CATS;
     if (r.node == NODE_BOOTS) bits |= stud_cats();
     const int loose = (bits >> 0x14) & 1;
+    /* las manos desnudas son solo del nodo 0x65: en los demas nodos las cats 2/42 son accesorios */
+    if (r.node != 0x65 && (bits & BARE_HAND_CATS)) {
+        if (!p6mbody_any(bm, r.node, bits & ~BARE_HAND_CATS) && p6mbody_any(bm, r.node, bits)) { *mesh = NULL; return 1; }
+        bits &= ~BARE_HAND_CATS;
+    }
     if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
