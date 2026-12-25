@@ -59,6 +59,7 @@ static PFN_vkCmdCopyImageToBuffer pf_vkCmdCopyImageToBuffer;
 static PFN_vkCmdDraw pf_vkCmdDraw;
 static PFN_vkCmdDrawIndexed pf_vkCmdDrawIndexed;
 static PFN_vkCmdDispatch pf_vkCmdDispatch;
+static PFN_vkDestroyShaderModule pf_vkDestroyShaderModule;
 static PFN_vkCreateComputePipelines pf_vkCreateComputePipelines;
 static PFN_vkCmdBindIndexBuffer pf_vkCmdBindIndexBuffer;
 static PFN_vkCmdEndRenderPass pf_vkCmdEndRenderPass;
@@ -147,6 +148,7 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkCmdDraw pf_vkCmdDraw
 #define vkCmdDrawIndexed pf_vkCmdDrawIndexed
 #define vkCmdDispatch pf_vkCmdDispatch
+#define vkDestroyShaderModule pf_vkDestroyShaderModule
 #define vkCreateComputePipelines pf_vkCreateComputePipelines
 #define vkCmdBindIndexBuffer pf_vkCmdBindIndexBuffer
 #define vkCmdEndRenderPass pf_vkCmdEndRenderPass
@@ -247,6 +249,7 @@ static void vk_resolve(VkInstance inst) {
     pf_vkCmdDraw = (PFN_vkCmdDraw)pf_gipa(inst, "vkCmdDraw");
     pf_vkCmdDrawIndexed = (PFN_vkCmdDrawIndexed)pf_gipa(inst, "vkCmdDrawIndexed");
     pf_vkCmdDispatch = (PFN_vkCmdDispatch)pf_gipa(inst, "vkCmdDispatch");
+    pf_vkDestroyShaderModule = (PFN_vkDestroyShaderModule)pf_gipa(inst, "vkDestroyShaderModule");
     pf_vkCreateComputePipelines = (PFN_vkCreateComputePipelines)pf_gipa(inst, "vkCreateComputePipelines");
     pf_vkCmdBindIndexBuffer = (PFN_vkCmdBindIndexBuffer)pf_gipa(inst, "vkCmdBindIndexBuffer");
     pf_vkCmdEndRenderPass = (PFN_vkCmdEndRenderPass)pf_gipa(inst, "vkCmdEndRenderPass");
