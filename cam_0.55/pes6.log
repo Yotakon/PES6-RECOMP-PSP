@@ -1,0 +1,295 @@
+env: PES6_INPUT
+env: PES6_CAMERA
+env: PES6_FPS_LOG
+env: PES6_REF_MATCH_LOG
+env: PES6_WEATHER
+[lang] English (from the locale en)
+gpu: Android Emulator OpenGL ES Translator (Google SwiftShader) -> automatic resolution up to x2
+ge_gl: fill-rate options 0x7
+settings: touch stick (rim runs), right-handed
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[camera] match camera at 0.55 of the game's distance
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[gameplay] controls PS2
+[assets] P6PAK /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak: 33 malla(s) P6M de estadio
+[assets] 33 malla(s) P6M de estadio en /storage/emulated/0/PES6Recomp/assets/stadiums (con P6PAK)
+[p6mbody] 149 cuerpo(s) P6M nativo(s) en /storage/emulated/0/PES6Recomp/assets/bodies; pose del rig vivo
+[net] arrivals evened out: auto, from 30 ms buffer (PES6_NET_BUFFER)
+[net] repeats per datagram: auto (from the other side's reports)
+[version] Original: saves in /storage/emulated/0/PES6Recomp/SAVEDATA, mods none
+[balls] no balls/map.txt
+[kits] version "original": 0 team(s) in (no uni/map.txt); 4720 entrada(s) PC (1233 KIT_PNG, 882 config, 2605 asset) y 0 PS2 en /storage/emulated/0/PES6Recomp/assets/kits.p6pak
+[stadiums] 1 in /storage/emulated/0/PES6Recomp/mods/stadiums
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+ge_gl: internal resolution 960x544, textures sharp, picture scaled smoothly
+[lod] high detail at every distance: 08840618 08840508 0884040c 0884040c 08840324 -> 08840618 08840618 08840618 08840618 08840618
+[audio] t=0.00 started: burst 882, buffer 3528 (cap 4012), xruns 0
+ge: on its own thread
+entry 0x089943DC, internal resolution 960x544
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[hint] performance hint session on (threads 4525 4535)
+[audio] 1 cuts (a channel ran dry)
+psprecomp: savedata mode 0 (0 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) /storage/emulated/0/PES6Recomp/SAVEDATA/ULES004760013000 -> 0x00000000
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+[fps] 16.3  (scene 2 frame 153) worst 211 ms, 108 over 50 ms; GE thread 32%, game waits for it 41.6 ms/frame; rss 168 MB
+[fps] 16.7  (scene 2 frame 305) worst 152 ms, 136 over 50 ms; GE thread 33%, game waits for it 46.3 ms/frame; rss 168 MB
+[fps] 17.2  (scene 2 frame 455) worst 115 ms, 121 over 50 ms; GE thread 30%, game waits for it 45.6 ms/frame; rss 170 MB
+[stadiums] redes: del estadio (estadio 2 variante 0)
+[stadiums] 9583 minimo listo: 36864 bytes (clima 0: red 0x274e/0x274f y banderin 0x2750 PS2 tintados)
+AllocPartition -> uid 0x10009 at 0x09F94000 size 106496 (ends 0x09FAE000)
+[kserv] 0_text.afs table replaced (pointer 1, absolute sectors)
+[stadiums] PS2 02 Catalonia Stadium (nativo P6M estadio 2, 9583 minimo)
+[p6mesh] estadio 2: 164 mallas, 705 secciones, 11930 triangulos, 59 texturas (64.7 ms)
+[p6mesh] estadio 2 v1: 171 mallas, 712 secciones, 12139 triangulos, 63 texturas (90.8 ms)
+[p6mesh] estadio 2 v2: 176 mallas, 718 secciones, 12167 triangulos, 66 texturas (93.2 ms)
+[fps] 16.1  (scene 3 frame 51) worst 325 ms, 120 over 50 ms; GE thread 41%, game waits for it 47.1 ms/frame; rss 191 MB
+[fps] 18.3  (scene 3 frame 201) worst 113 ms, 78 over 50 ms; GE thread 30%, game waits for it 41.1 ms/frame; rss 191 MB
+[fps] 12.7  (scene 4 frame 6) worst 564 ms, 142 over 50 ms; GE thread 26%, game waits for it 64.1 ms/frame; rss 194 MB
+[audio] 2 cuts (a channel ran dry)
+[fps] 14.8  (scene 4 frame 161) worst 303 ms, 142 over 50 ms; GE thread 32%, game waits for it 49.1 ms/frame; rss 195 MB
+[audio] 4 cuts (a channel ran dry)
+[fps] 15.8  (scene 4 frame 311) worst 100 ms, 144 over 50 ms; GE thread 30%, game waits for it 50.3 ms/frame; rss 196 MB
+[fps] 15.9  (scene 4 frame 461) worst 124 ms, 133 over 50 ms; GE thread 26%, game waits for it 47.7 ms/frame; rss 196 MB
+[fps] 16.5  (scene 4 frame 614) worst 116 ms, 140 over 50 ms; GE thread 31%, game waits for it 46.3 ms/frame; rss 197 MB
+[fps] 14.1  (scene 4 frame 764) worst 147 ms, 144 over 50 ms; GE thread 40%, game waits for it 57.3 ms/frame; rss 197 MB
+[fps] 14.1  (scene 4 frame 914) worst 139 ms, 148 over 50 ms; GE thread 41%, game waits for it 58.0 ms/frame; rss 198 MB
+[fps] 13.7  (scene 4 frame 1065) worst 133 ms, 149 over 50 ms; GE thread 37%, game waits for it 57.7 ms/frame; rss 198 MB
+[audio] t=141.54 xruns +1 (total 1) scene 4 frame 1094
+[fps] 13.6  (scene 4 frame 1214) worst 96 ms, 149 over 50 ms; GE thread 50%, game waits for it 59.5 ms/frame; rss 199 MB
+[fps] 13.6  (scene 4 frame 1366) worst 111 ms, 152 over 50 ms; GE thread 48%, game waits for it 60.3 ms/frame; rss 199 MB
+[fps] 15.4  (scene 4 frame 1521) worst 136 ms, 140 over 50 ms; GE thread 66%, game waits for it 47.7 ms/frame; rss 200 MB
+[fps] 17.3  (scene 4 frame 1674) worst 116 ms, 130 over 50 ms; GE thread 76%, game waits for it 43.3 ms/frame; rss 200 MB
+[fps] 17.5  (scene 4 frame 1831) worst 99 ms, 134 over 50 ms; GE thread 75%, game waits for it 41.9 ms/frame; rss 200 MB
+[audio] t=198.03 xruns +1 (total 2) scene 4 frame 1986
+[fps] 17.8  (scene 4 frame 1986) worst 100 ms, 125 over 50 ms; GE thread 80%, game waits for it 42.1 ms/frame; rss 200 MB
+[fps] 17.4  (scene 4 frame 2143) worst 82 ms, 137 over 50 ms; GE thread 78%, game waits for it 42.0 ms/frame; rss 200 MB
+[fps] 17.1  (scene 4 frame 2298) worst 88 ms, 141 over 50 ms; GE thread 74%, game waits for it 43.8 ms/frame; rss 200 MB
+[fps] 17.1  (scene 4 frame 2453) worst 88 ms, 136 over 50 ms; GE thread 76%, game waits for it 45.9 ms/frame; rss 201 MB
+[fps] 16.4  (scene 4 frame 2606) worst 92 ms, 140 over 50 ms; GE thread 74%, game waits for it 43.6 ms/frame; rss 200 MB
+[audio] t=236.35 xruns +1 (total 3) scene 4 frame 2636
+[audio] t=238.27 xruns +1 (total 4) scene 4 frame 2667
+[fps] 16.0  (scene 4 frame 2759) worst 77 ms, 151 over 50 ms; GE thread 73%, game waits for it 49.7 ms/frame; rss 201 MB
+[fps] 16.1  (scene 4 frame 2914) worst 110 ms, 150 over 50 ms; GE thread 75%, game waits for it 46.3 ms/frame; rss 201 MB
+[audio] t=261.12 xruns +1 (total 5) scene 4 frame 3035
+[fps] 16.2  (scene 4 frame 3065) worst 108 ms, 147 over 50 ms; GE thread 70%, game waits for it 49.2 ms/frame; rss 201 MB
+[fps] 16.2  (scene 4 frame 3219) worst 79 ms, 148 over 50 ms; GE thread 73%, game waits for it 46.5 ms/frame; rss 201 MB
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (42,198)-(73,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (54,198)-(85,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (390,140)-(437,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (402,198)-(432,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (389,198)-(420,229)
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (42,198)-(73,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (54,198)-(85,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (390,140)-(437,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (397,172)-(428,195)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (402,198)-(432,229)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (389,198)-(420,229)
+[minikit] primitiva del juego cercana: tipo 6, 16 vertices, vtype 80011c through, (0,0)-(512,272)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 800182 through, (-16,-120)-(496,392)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,232)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,227)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,134)-(480,137)
+[minikit] primitiva del juego cercana: tipo 4, 4 vertices, vtype 80019e through, (0,231)-(480,234)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (43,140)-(90,171)
+[minikit] primitiva del juego oculta: tipo 4, 4 vertices, vtype 80019e through, (50,172)-(82,195)
+[fps] 10.0  (scene 4 frame 3370) worst 3324 ms, 148 over 50 ms; GE thread 76%, game waits for it 85.2 ms/frame; rss 206 MB
+[audio] 4 cuts (a channel ran dry)
+[fps] 15.5  (scene 4 frame 3521) worst 114 ms, 149 over 50 ms; GE thread 71%, game waits for it 51.2 ms/frame; rss 206 MB
+[fps] 15.4  (scene 4 frame 3675) worst 181 ms, 152 over 50 ms; GE thread 72%, game waits for it 43.6 ms/frame; rss 205 MB
+[fps] 15.3  (scene 4 frame 3826) worst 97 ms, 151 over 50 ms; GE thread 65%, game waits for it 49.0 ms/frame; rss 205 MB
+[fps] 15.3  (scene 4 frame 3979) worst 100 ms, 150 over 50 ms; GE thread 78%, game waits for it 51.1 ms/frame; rss 205 MB
+[weather] winter exhibition: clear
+[fps] 13.5  (scene 5 frame 84) worst 160 ms, 127 over 50 ms; GE thread 73%, game waits for it 56.0 ms/frame; rss 204 MB
+[audio] t=346.76 xruns +1 (total 6) scene 5 frame 176
+[fps] 10.8  (scene 5 frame 236) worst 128 ms, 152 over 50 ms; GE thread 74%, game waits for it 71.6 ms/frame; rss 208 MB
+[fps] 13.4  (scene 8 frame 83) worst 275 ms, 119 over 50 ms; GE thread 78%, game waits for it 58.3 ms/frame; rss 210 MB
+[audio] 2 cuts (a channel ran dry)
+[fps] 17.8  (scene 8 frame 239) worst 97 ms, 123 over 50 ms; GE thread 77%, game waits for it 40.4 ms/frame; rss 210 MB
+[p6mesh] estadio 2: 164 mallas, 705 secciones, 11930 triangulos, 59 texturas (48.8 ms)
+[p6mesh] estadio nativo 2 activo (variante 0, publico 3)
+[p6mesh] publico animado: banco 1 de /storage/emulated/0/PES6Recomp/assets/stadiums.p6pak
+[stadiums] swap red PS2 0x274f clima 0 (base cc7b7877 -> cca7a7ae)
+[stadiums] swap red PS2 0x274e clima 0 (base 00000000 -> 00000000)
+[hint] the match stayed at 12.2 fps: cores kept busy until it ends
+[fps] 12.2  (scene 8 frame 392) worst 872 ms, 144 over 50 ms; GE thread 78%, game waits for it 63.8 ms/frame; rss 218 MB
+[audio] 4 cuts (a channel ran dry)
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/stadiums/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/uni/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/boots/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/balls/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/afs/faces
+[mesh] no puedo abrir /storage/emulated/0/PES6Recomp/mods/playerlist.txt/faces
+[faces] 0 face(s), 0 malla(s) from /storage/emulated/0/PES6Recomp/mods/faces (nativas en assets/heads)
+[p6mbody] bloque 09add480: modelo 0 (body0996.p6m)
+[inner] camiseta 0, piel 0, sin color 0, puestos 0, sin jugador 0; ultimo color 00000000
+[p6mbody] modelo del kit 0 -> body0996.p6m
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164a60)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164a60)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164a60)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164a60)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164a60)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164a60)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04162b00: otro cuerpo en la misma memoria (trozo 04164a60)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192060)
+[audio] t=393.62 xruns +1 (total 7) scene 8 frame 482
+[fps] 10.8  (scene 8 frame 542) worst 522 ms, 139 over 50 ms; GE thread 73%, game waits for it 76.2 ms/frame; rss 237 MB
+[audio] 4 cuts (a channel ran dry)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] poses guardadas por cuadro: hasta 67 (caben 256)
+[p6mbody] 10 s: 6052 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 15 ms en huesos
+[p6mbody]   identidad directa 65584, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 44632, piel 9456, sin color 288, puestos 0, sin jugador 0; ultimo color ffe7e7e6
+[p6mbody] por cuadro: 0.3 ms reconociendo 336 primitivas, 1.2 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 12.6  (scene 8 frame 692) worst 139 ms, 150 over 50 ms; GE thread 75%, game waits for it 62.2 ms/frame; rss 237 MB
+[p6mbody] poses guardadas por cuadro: hasta 13 (caben 256)
+[p6mbody] 10 s: 4568 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 4 ms en huesos
+[p6mbody]   identidad directa 49712, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 34128, piel 7019, sin color 0, puestos 0, sin jugador 0; ultimo color ffe7e7e6
+[p6mbody] por cuadro: 0.3 ms reconociendo 246 primitivas, 0.8 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 12.4  (scene 8 frame 842) worst 146 ms, 147 over 50 ms; GE thread 77%, game waits for it 59.0 ms/frame; rss 241 MB
+[fps] 12.7  (scene 8 frame 992) worst 149 ms, 142 over 50 ms; GE thread 77%, game waits for it 57.2 ms/frame; rss 243 MB
+[fps] 13.4  (scene 8 frame 1144) worst 165 ms, 147 over 50 ms; GE thread 75%, game waits for it 52.1 ms/frame; rss 243 MB
+[audio] 1 cuts (a channel ran dry)
+[p6mbody] poses guardadas por cuadro: hasta 16 (caben 256)
+[p6mbody] 10 s: 10576 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 7 ms en huesos
+[p6mbody]   identidad directa 113797, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 76851, piel 17116, sin color 0, puestos 0, sin jugador 0; ultimo color ffe7e7e6
+[p6mbody] por cuadro: 0.4 ms reconociendo 344 primitivas, 1.1 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 12.3  (scene 8 frame 1294) worst 166 ms, 146 over 50 ms; GE thread 75%, game waits for it 55.8 ms/frame; rss 249 MB
+[fps] 11.9  (scene 8 frame 1444) worst 172 ms, 143 over 50 ms; GE thread 78%, game waits for it 64.5 ms/frame; rss 249 MB
+[p6mbody] poses guardadas por cuadro: hasta 28 (caben 256)
+[p6mbody] 10 s: 14528 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 11 ms en huesos
+[p6mbody]   identidad directa 155824, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 104400, piel 23656, sin color 0, puestos 0, sin jugador 0; ultimo color ffe7e7e6
+[p6mbody] por cuadro: 0.4 ms reconociendo 488 primitivas, 1.5 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 12.1  (scene 8 frame 1595) worst 165 ms, 143 over 50 ms; GE thread 75%, game waits for it 63.2 ms/frame; rss 248 MB
+[p6mbody] poses guardadas por cuadro: hasta 67 (caben 256)
+[p6mbody] 10 s: 8999 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 8 ms en huesos
+[p6mbody]   identidad directa 96197, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 63807, piel 14696, sin color 0, puestos 0, sin jugador 0; ultimo color ff4b6337
+[p6mbody] por cuadro: 0.4 ms reconociendo 466 primitivas, 1.5 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 12.5  (scene 8 frame 1746) worst 149 ms, 145 over 50 ms; GE thread 79%, game waits for it 55.4 ms/frame; rss 253 MB
+[audio] t=499.77 xruns +1 (total 8) scene 8 frame 1806
+[fps] 13.6  (scene 8 frame 1896) worst 140 ms, 139 over 50 ms; GE thread 78%, game waits for it 52.0 ms/frame; rss 256 MB
+[p6mbody] poses guardadas por cuadro: hasta 87 (caben 256)
+[p6mbody] 10 s: 6623 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 7 ms en huesos
+[p6mbody]   identidad directa 71299, deducida 0; a la PSP: sin piezas 0, pieza ausente 35
+[inner] camiseta 47567, piel 10774, sin color 0, puestos 0, sin jugador 215; ultimo color 00000000
+[p6mbody] por cuadro: 0.2 ms reconociendo 244 primitivas, 0.8 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 12.2  (scene 8 frame 2045) worst 169 ms, 141 over 50 ms; GE thread 80%, game waits for it 63.7 ms/frame; rss 255 MB
+[audio] t=520.84 xruns +1 (total 9) scene 8 frame 2074
+[p6mbody] poses guardadas por cuadro: hasta 48 (caben 256)
+[p6mbody] 10 s: 7644 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 19 ms en huesos
+[p6mbody]   identidad directa 94262, deducida 0; a la PSP: sin piezas 0, pieza ausente 1645
+[inner] camiseta 53540, piel 12058, sin color 0, puestos 0, sin jugador 10105; ultimo color ffcbc4c3
+[p6mbody] por cuadro: 0.5 ms reconociendo 464 primitivas, 1.2 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 12.8  (scene 8 frame 2196) worst 133 ms, 149 over 50 ms; GE thread 75%, game waits for it 57.9 ms/frame; rss 256 MB
+[audio] t=535.06 xruns +1 (total 10) scene 8 frame 2255
+[audio] t=537.39 xruns +1 (total 11) scene 8 frame 2285
+[fps] 13.2  (scene 8 frame 2346) worst 137 ms, 149 over 50 ms; GE thread 80%, game waits for it 58.5 ms/frame; rss 255 MB
+[p6mbody] poses guardadas por cuadro: hasta 64 (caben 256)
+[p6mbody] 10 s: 5273 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 6 ms en huesos
+[p6mbody]   identidad directa 57027, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 38569, piel 8567, sin color 0, puestos 0, sin jugador 0; ultimo color ffd2cccb
+[p6mbody] por cuadro: 0.3 ms reconociendo 280 primitivas, 0.8 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[audio] t=546.46 xruns +1 (total 12) scene 8 frame 2407
+[fps] 11.3  (scene 8 frame 2496) worst 214 ms, 144 over 50 ms; GE thread 77%, game waits for it 73.7 ms/frame; rss 260 MB
+[p6mbody] poses guardadas por cuadro: hasta 67 (caben 256)
+[p6mbody] 10 s: 8669 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 7 ms en huesos
+[p6mbody]   identidad directa 93468, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 63108, piel 14085, sin color 0, puestos 0, sin jugador 0; ultimo color ff4b6337
+[p6mbody] por cuadro: 0.4 ms reconociendo 462 primitivas, 1.5 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 10.1  (scene 8 frame 2646) worst 183 ms, 148 over 50 ms; GE thread 82%, game waits for it 78.1 ms/frame; rss 257 MB
+[fps] 11.2  (scene 8 frame 2795) worst 129 ms, 148 over 50 ms; GE thread 82%, game waits for it 66.3 ms/frame; rss 260 MB
+[fps] 9.9  (scene 8 frame 2942) worst 201 ms, 143 over 50 ms; GE thread 83%, game waits for it 78.5 ms/frame; rss 258 MB
+[fps] 12.1  (scene 8 frame 3094) worst 166 ms, 146 over 50 ms; GE thread 80%, game waits for it 60.8 ms/frame; rss 261 MB
+[audio] t=615.09 xruns +1 (total 13) scene 8 frame 3154
+[p6mbody] poses guardadas por cuadro: hasta 67 (caben 256)
+[p6mbody] 10 s: 41776 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 29 ms en huesos
+[p6mbody]   identidad directa 448046, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 299370, piel 67937, sin color 0, puestos 0, sin jugador 0; ultimo color ffe7e7e6
+[p6mbody] por cuadro: 0.6 ms reconociendo 767 primitivas, 2.0 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[fps] 13.5  (scene 8 frame 3245) worst 148 ms, 149 over 50 ms; GE thread 77%, game waits for it 55.4 ms/frame; rss 255 MB
+[fps] 13.3  (scene 8 frame 3400) worst 133 ms, 151 over 50 ms; GE thread 75%, game waits for it 54.6 ms/frame; rss 255 MB
+[fps] 13.4  (scene 8 frame 3551) worst 150 ms, 146 over 50 ms; GE thread 77%, game waits for it 55.2 ms/frame; rss 255 MB
+[fps] 13.2  (scene 8 frame 3703) worst 162 ms, 147 over 50 ms; GE thread 76%, game waits for it 58.7 ms/frame; rss 255 MB
+[p6mbody] poses guardadas por cuadro: hasta 4 (caben 256)
+[p6mbody] 10 s: 4800 nodos P6M; primitivas del juego: 0 sin modelo, 0 sin piezas, 0 sin pose; 7 ms en huesos
+[p6mbody]   identidad directa 51600, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[inner] camiseta 34800, piel 7800, sin color 0, puestos 0, sin jugador 0; ultimo color ffe7e7e6
+[p6mbody] por cuadro: 0.1 ms reconociendo 86 primitivas, 0.3 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[audio] t=667.64 xruns +1 (total 14) scene 8 frame 3855
+[fps] 13.2  (scene 8 frame 3855) worst 132 ms, 150 over 50 ms; GE thread 78%, game waits for it 58.0 ms/frame; rss 255 MB
+[fps] 13.3  (scene 8 frame 4007) worst 150 ms, 142 over 50 ms; GE thread 77%, game waits for it 54.0 ms/frame; rss 255 MB
