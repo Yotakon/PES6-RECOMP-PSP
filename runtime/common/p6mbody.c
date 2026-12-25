@@ -1178,6 +1178,11 @@ static void parts_hook(void) {
     const uint32_t regs = psp_read32(obj + 24);
     const int own_hand = !is_keeper(obj) && !(regs && psp_read32(regs + 28));
     const uint64_t bits = pes6_ps2vis(o, p) | (own_hand ? BARE_HAND_CATS : 0);
+    {   /* CI: cuantas veces se decide cada cosa */
+        static unsigned n[3], total;
+        n[is_keeper(obj) ? 0 : own_hand ? 2 : 1]++;
+        if (++total % 2000 == 0) fprintf(stderr, "[manos] portero=%u deformable=%u cuerpo=%u\n", n[0], n[1], n[2]);
+    }
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
