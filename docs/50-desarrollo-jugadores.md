@@ -916,8 +916,11 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
     - `team_flag == 0`: `rand(0x14)+0x1E` (30..49) con el PRNG PS2 `0x151EA0`; `team_flag ==
       1`: fase 0..3 → 99, 4..5 → 80, 6 → 70, otra (7) → 0. Etapa de reposo 1 divide entre 2,
       etapa 2 entre 4, etapa 3 **no resta ni consume random**; etapa 0/4..7 íntegra; se resta
-      de la fatiga con suelo 0. El guard de `0x210DF0==2`/`0xAFDD10` (partido en curso) no
-      concurre en la ventana de entrenamiento (menú de ML) y sigue en el código nativo PSP.
+      de la fatiga con suelo 0. El guard de `0x210DF0==2`/`0xAFDD10` (partido en curso) está
+      portado en `rest_blocked()` con PSP `0x888D214()` = palabra `0x08A0C99C` y
+      `0x8EA6EA0()` = base `root+0xFF20` (listas en `+0x3960E/+0x39A18`, marcas `+0x39A0E`):
+      si coincide el jugador y equipo, se conserva el cambio de etapa pero no se resta fatiga
+      ni se actualiza `card[1]` hasta que el partido acabe.
     - `pes6_ml_dev_cond_pct()` y `pes6_ml_dev_psp_rng()` portan `0x08D69A68`/`0x8820554` para
       actualizar `card[1]` tras cada reposo; la semilla del xorshift PSP vive en
       `0x089B00F4` y solo se usa cuando `root+0x4791 != 0` (si es 0, `card[1]=100`).
@@ -939,7 +942,8 @@ Bytes de la tabla `0xB7D4E0` (12 × 5): `ff ff ff ff ff`, `07 08 12 05 ff`, `02 
     Al guardar el juego (kind 1) se leen las fichas vivas hacia los registros antes de
     reescribir el footer, para no perder la fatiga que la PSP haya recuperado/actualizado por
     su cuenta. La pestaña Entrenamiento lee la ficha viva (`pes6_ml_dev_train_card_get`) y
-    `pes6_ml_dev_train_set_category()` escribe la categoría en la ficha al cambiarla.
+    `pes6_ml_dev_train_set_category()` escribe la categoría en la ficha al cambiarla. Si al
+    volcar el footer la fatiga de la ficha no coincidía, se recalcula también `card[1]`.
 - **Pruebas:** `tools/ml_dev_test.c` cubre `MLP4` con `rest`, las etapas de reposo, las
   variantes de recuperación (fases 0–7, `team_flag` 0/1, etapas 1/2/3 y consumo de RNG),
   `pes6_ml_dev_cond_pct`/`psp_rng` (deshabilitado, fatiga 0 y 99, reproducibilidad), las

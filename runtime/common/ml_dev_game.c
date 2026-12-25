@@ -247,6 +247,8 @@ static void sync_player(uint32_t root, pes6_ml_dev *r, pes6_db_player *p, uint32
 #define ML_REST_PHASE    0x4795u     /* root+0x4790+5 bits 5..3: 0x088987C4 */
 #define ML_COND_PCT_FLAG 0x4791u     /* root+0x4790+1: 0x08899930 */
 #define ML_PSP_RNG_STATE 0x089B00F4u /* xorshift state of 0x08820554 */
+#define ML_MATCH_STATE   0x08A0C99Cu /* 0x0888D214: match state (1/2) */
+#define ML_CALLLIST      0xFF20u     /* 0x0889A4C8: base of the four player lists */
 
 static uint32_t user_team_entries(uint32_t root) {
     const unsigned user = psp_read8(root + ML_USER_TEAM);
@@ -275,6 +277,25 @@ static int rest_team_flag(uint32_t root, unsigned team) {
 static int rest_phase(uint32_t root) {
     if (psp_read8(ML_PSP_MODE) != 4) return 3;
     return root ? (int)((psp_read8(root + ML_REST_PHASE) >> 3) & 7u) : 0;
+}
+
+/* 0x210DF0()==2 && 0xAFDD10(id, team)==1 / PSP 0x888D214()==2 && 0x8EA6EA0(): the rest
+ * call (0x94CFE0 / 0x8D691C0) returns without touching fatigue nor card[1] for a player
+ * present in one of the four call-up lists of the league block. */
+static int rest_blocked(uint32_t root, uint32_t id, unsigned team) {
+    const uint32_t st = psp_read32(ML_MATCH_STATE);
+    if (st != 1u && st != 2u) return 0;
+    if (st != 2u || !root) return 0;
+    const uint32_t base = root + ML_CALLLIST;
+    for (unsigned i = 0; i < 4; i++) {
+        if (psp_read16(base + 0x39A0Eu + i * 2u) == 0xFFFFu) continue;
+        for (unsigned k = 0; k < 32; k++) {
+            if (psp_read16(base + 0x3960Eu + i * 0x40u + k * 2u) == id &&
+                psp_read8(base + 0x39A18u + i * 0x20u + k) == (uint8_t)team)
+                return 1;
+        }
+    }
+    return 0;
 }
 
 static uint32_t cond_record(uint32_t root, uint32_t idx) {
@@ -417,7 +438,11 @@ static void ficha_push_all(uint32_t root) {
         const uint32_t id = psp_read16(e + ML_ENTRY_ID);
         if (!id || id >= ML_IDS) continue;
         pes6_ml_dev *r = pes6_ml_dev_find(id);
-        if (r) card_write(e, r);
+        if (r) {
+            const uint8_t old_fatigue = psp_read8(e + ML_FICHA_FATIGUE);
+            card_write(e, r);
+            if (old_fatigue != r->fatigue) card_update_condition(root, e, r);
+        }
     }
 }
 
@@ -591,21 +616,34 @@ int pes6_ml_dev_train_action(int action) {
         card_read(entry, r);
         const int cond0 = user_cond_class(root, user, entry, id, NULL, NULL) == 0;
         const int keeper = (p->position >> 4) == 0;
+        const int blocked = rest_blocked(root, id, user);
         int did_rest = 0;
         if (action == PES6_ML_TRAIN_ACT_FULL_REST) {
-            pes6_ml_dev_train_full_rest(r, team_flag, phase);
-            did_rest = 1;
+            if (blocked) {
+                r->rest = 7;                   /* B68D70 sets stage before 94CFE0 */
+            } else {
+                pes6_ml_dev_train_full_rest(r, team_flag, phase);
+                did_rest = 1;
+            }
         } else if (action == PES6_ML_TRAIN_ACT_AUTO) {
             const int active = cond0 && r->fatigue < ML_TRAIN_AUTO_FATIGUE_LIMIT;
-            pes6_ml_dev_train_auto(r, keeper, active, team_flag, phase);
-            did_rest = !active;
+            if (!active && blocked) {
+                r->rest = 0;                   /* B68E70 clears flags before 94CFE0 */
+            } else {
+                pes6_ml_dev_train_auto(r, keeper, active, team_flag, phase);
+                did_rest = !active;
+            }
         } else {
             /* PS2 B76DE0 clears the category nibble for condition class 1/2. */
             if (!cond0) r->cat = PES6_ML_TRAIN_REST;
             const int rest_cat = !cond0 || r->cat == PES6_ML_TRAIN_REST ||
                                  r->cat >= PES6_ML_TRAIN_CATS;
-            pes6_ml_dev_train_adjust_menu(r, keeper, cond0, team_flag, phase);
-            did_rest = rest_cat;
+            if (rest_cat && blocked) {
+                r->rest = 0;                   /* B69030 clears flags before 94CFE0 */
+            } else {
+                pes6_ml_dev_train_adjust_menu(r, keeper, cond0, team_flag, phase);
+                did_rest = rest_cat;
+            }
         }
         write_stats(root, r, p);
         card_write(entry, r);
