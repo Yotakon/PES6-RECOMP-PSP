@@ -2100,3 +2100,13 @@ Aprendido (22/12):
   elegido se pasa a `pes6_conv_start` y se fija `PES6_DT00`.
 - Prueba ASAN con Ronaldinho 134845 DP2 de Descargas: sin dt00 error limpio; con los datos
   comunes de PES 2021 inyectados -> 4969 v/7769 tri/6 mat/15 morphs, `p6m validate --profile full` PASS. Falta APK.
+
+## Tela en GPU por lotes (25/12/2026)
+
+- Causa de los bajones con la tela en Vulkan (`pes6.log` Adreno 650): un dispatch por jugador,
+  pase y subpaso (484/cuadro normal; 14 520 en un settle de reinicio). Al perder un vblank
+  los subpasos se doblan y el registro extra en el hilo GE realimenta el cuadro a 30 fps.
+- Arreglo: tabla de trabajos por tela en la arena del frame y un dispatch por pase con rejilla
+  `(elementos/64, trabajos)`; `cloth.comp` lee la entrada con el índice de workgroup Y. Mismo
+  orden de pases, relojes y valores; 24 dispatches/cuadro normal y 662 en un settle de 60.
+- Verificado: `glslangValidator` OK y `ge.c` con Vulkan pasa sintaxis (CI); pendiente APK y prueba en dispositivo.

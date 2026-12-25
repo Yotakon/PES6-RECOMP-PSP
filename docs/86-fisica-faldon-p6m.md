@@ -45,3 +45,20 @@ malla fija. La CPU solo decide el paso (`p6mcloth_prepare`: reinicio, pausa, ace
 Los dos relojes del aleteo se pasan reducidos a una vuelta (el `sin()` de un móvil pierde precisión con
 ángulos grandes). La GPU y la CPU no dan números idénticos al correr: el método amplifica el redondeo
 (la CPU contra sí misma, moviendo un valor de la pose un paso de `float`, se separa lo mismo).
+
+## Lotes de tela en Vulkan (25/12/2026)
+
+- **Causa de los bajones con la tela ya en GPU** (`pes6.log`, Adreno 650): `cloth_vk_record`
+  hacía un dispatch por jugador, pase y subpaso. Con 22 jugadores y 2 subpasos eran
+  `22 * 2 * 11 = 484` dispatches por cuadro (y `22 * 60 * 11 = 14 520` en el settle de
+  reinicio de la tela). Al caer un cuadro a 2 vblanks, `p6mcloth_prepare` pide 4 subpasos
+  y duplica ese registro en el hilo GE; el cuadro sigue pasando de 16,7 ms y se queda
+  realimentado a 30 fps (en el log, el resto del hilo GE pasaba de ~2 ms a 6–9 ms).
+- **Arreglo:** `cloth_vk_record` guarda una tabla de trabajos por tela en la arena (en la
+  zona libre del frame, creciendo desde el final) y hace **un dispatch por pase** con rejilla
+  `(elementos/64, nº de trabajos)`. `cloth.comp` saca su entrada de la tabla con
+  `jobs - (gl_WorkGroupID.y + 1) * 152`, y el push constant queda en `{pass, k, jobs}`.
+  Mismos valores, mismo orden de pases, relojes y redondeo que antes. Quedan 24 dispatches
+  por cuadro normal (2 subpasos) y 662 en un settle de 60.
+- **Prueba:** `glslangValidator` compila `cloth.comp`; `ge.c` con `PES6_USE_VK` pasa la
+  comprobación de sintaxis del CI. Falta probarlo en el teléfono con APK nueva.

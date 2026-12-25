@@ -1493,6 +1493,7 @@ static void vk_frame_ready(void) {
     f->voff = 0;
     f->toff = 0;
     g_cl_in = 0;
+    g_cl_tail = GL_CLOTH_FRAME;
 
     f->ready = 1;
 }

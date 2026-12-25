@@ -9,11 +9,12 @@
 #define GL_CLOTH_KEEP    (3u << 20)                 /* words: shapes and player states */
 #define GL_CLOTH_FRAME   (1u << 19)                 /* words: the inputs of one frame */
 
-typedef struct {
-    uint32_t rest, skin, tri, tadj, edge, eadj, state, in_, nn, nt, ne, nbones, pass;
-    float f, h, unit, speed, winding, damp, air[3], ph_buzz, ph_flap;
-} cloth_pc;
-typedef struct { cloth_pc pc; pes6_ge_cloth_plan plan; double time; uint32_t slot; } cloth_job;
+/* One job table entry per cloth in the arena (all words are float bit patterns, read as numeric
+ * floats by cloth.comp): 0..20 fixed fields, then CLOTH_CLOCKS flutter clocks. */
+#define CLOTH_CLOCKS     64u
+#define CLOTH_JOB_WORDS  152u
+typedef struct { uint32_t pass, k, jobs; } cloth_pc;   /* push constant; jobs = top of the descending table */
+typedef struct { pes6_ge_cloth_plan plan; uint32_t slot, shape, state, nbones, in_, tbl; } cloth_job;
 typedef struct { uint64_t uid; uint32_t rest, skin, tri, tadj, edge, eadj, nn, nt, ne; } cloth_shape;
 
 static VkBuffer g_cl_buf;
@@ -26,7 +27,7 @@ static VkPipeline g_cl_pipe;
 static cloth_shape g_cl_shape[GL_CLOTH_SHAPES];
 static struct { uint64_t uid; uint32_t state, shape; } g_cl_slot[GL_CLOTH_SLOTS];
 static cloth_job g_cl_job[GL_CLOTH_SLOTS];
-static uint32_t g_cl_nshapes, g_cl_njobs, g_cl_used, g_cl_in, g_cl_resets;
+static uint32_t g_cl_nshapes, g_cl_njobs, g_cl_used, g_cl_in, g_cl_tail, g_cl_resets;
 
 static int cloth_vk_init(void) {
     if (vk_make_buffer((VkDeviceSize)(GL_CLOTH_KEEP + VK_NFRAMES * GL_CLOTH_FRAME) * 4,
@@ -61,6 +62,7 @@ static int cloth_vk_init(void) {
     }
     vkDestroyShaderModule(G.dev, cs, NULL);
     g_cl_nshapes = g_cl_njobs = g_cl_used = g_cl_in = 0;
+    g_cl_tail = GL_CLOTH_FRAME;
     memset(g_cl_slot, 0, sizeof g_cl_slot);
     return 0;
 }
@@ -147,14 +149,19 @@ static void cloth_vk_step(uint32_t slot, const pes6_ge_cloth_plan *plan, const f
     const cloth_shape *s = &g_cl_shape[g_cl_slot[slot].shape];
     vk_frame_ready();                                             /* this frame's region is free */
     const uint32_t words = s->nn * 9 + nbones * 16;
-    if (words > GL_CLOTH_FRAME) return;
-    if (g_cl_in + words > GL_CLOTH_FRAME) {
+    if (words + CLOTH_JOB_WORDS > GL_CLOTH_FRAME) return;
+    /* Inputs grow up from the frame base; the job table grows down from its end. */
+    if (g_cl_in + words + CLOTH_JOB_WORDS > g_cl_tail) {
         gl_flush();
         vkQueueWaitIdle(G.queue);
         g_cl_in = 0;
+        g_cl_tail = GL_CLOTH_FRAME;
     }
-    const uint32_t in = GL_CLOTH_KEEP + (uint32_t)G.fidx * GL_CLOTH_FRAME + g_cl_in;
+    const uint32_t base = GL_CLOTH_KEEP + (uint32_t)G.fidx * GL_CLOTH_FRAME;
+    const uint32_t in = base + g_cl_in;
     g_cl_in += words;
+    g_cl_tail -= CLOTH_JOB_WORDS;
+    const uint32_t tbl = base + g_cl_tail;
     memcpy(cloth_words(in), from, (size_t)s->nn * 12);
     memcpy(cloth_words(in + s->nn * 3), to, (size_t)s->nn * 12);
     memcpy(cloth_words(in + s->nn * 6), acc, (size_t)s->nn * 12);
@@ -162,11 +169,12 @@ static void cloth_vk_step(uint32_t slot, const pes6_ge_cloth_plan *plan, const f
     cloth_job *j = &g_cl_job[g_cl_njobs++];
     memset(j, 0, sizeof *j);
     j->slot = slot;
+    j->shape = g_cl_slot[slot].shape;
+    j->state = g_cl_slot[slot].state;
     j->plan = *plan;
-    j->time = plan->time0;
-    j->pc = (cloth_pc){ .rest = s->rest, .skin = s->skin, .tri = s->tri, .tadj = s->tadj, .edge = s->edge,
-                        .eadj = s->eadj, .state = g_cl_slot[slot].state, .in_ = in, .nn = s->nn, .nt = s->nt,
-                        .ne = s->ne, .nbones = nbones };
+    j->nbones = nbones;
+    j->in_ = in;
+    j->tbl = tbl;
 }
 
 /* Where a slot's offsets are in the arena (words), 0 if it has none. */
@@ -183,56 +191,91 @@ static void cloth_barrier(VkCommandBuffer cb, VkPipelineStageFlags from, VkPipel
     vkCmdPipelineBarrier(cb, from, to, 0, 1, &mb, 0, NULL, 0, NULL);
 }
 
-static void cloth_dispatch(VkCommandBuffer cb, cloth_job *j, uint32_t pass, uint32_t n) {
-    j->pc.pass = pass;
-    vkCmdPushConstants(cb, g_cl_pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof j->pc, &j->pc);
-    vkCmdDispatch(cb, (n + 63) / 64, 1, 1);
+static void cloth_dispatch(VkCommandBuffer cb, uint32_t pass, uint32_t k, uint32_t jobs, uint32_t top,
+                           uint32_t maxel) {
+    const cloth_pc pc = { pass, k, top };
+    vkCmdPushConstants(cb, g_cl_pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
+    vkCmdDispatch(cb, (maxel + 63u) / 64u, jobs, 1);
 }
 
-/* The queued steps, all players side by side: one barrier per pass, not per player. */
+static uint32_t cloth_maxel(int what, uint32_t k, uint32_t jobs) {
+    uint32_t mx = 0;
+    for (uint32_t i = 0; i < jobs; i++) {
+        const cloth_job *j = &g_cl_job[i];
+        if (what == 5u && !j->plan.reset) continue;
+        if (k && k > (uint32_t)j->plan.steps) continue;
+        const cloth_shape *s = &g_cl_shape[j->shape];
+        const uint32_t n = what == 0u ? (s->nt > s->ne ? s->nt : s->ne) : what == 2u ? s->ne : s->nn;
+        if (n > mx) mx = n;
+    }
+    return mx;
+}
+
+/* Fill each job's table entry (the table is contiguous, entries in reverse order in the arena). */
+static void cloth_fill_table(uint32_t jobs) {
+    const double turn = 6.283185307179586;
+    for (uint32_t i = 0; i < jobs; i++) {
+        const cloth_job *j = &g_cl_job[i];
+        const cloth_shape *s = &g_cl_shape[j->shape];
+        float *w = cloth_words(j->tbl);
+        w[0] = (float)s->rest; w[1] = (float)s->skin; w[2] = (float)s->tri;
+        w[3] = (float)s->tadj; w[4] = (float)s->edge; w[5] = (float)s->eadj;
+        w[6] = (float)j->state; w[7] = (float)j->in_;
+        w[8] = (float)s->nn; w[9] = (float)s->nt; w[10] = (float)s->ne; w[11] = (float)j->nbones;
+        const pes6_ge_cloth_plan *p = &j->plan;
+        w[12] = p->reset ? 1.0f : 0.0f; w[13] = (float)p->steps;
+        w[14] = p->h; w[15] = p->unit; w[16] = p->winding; w[17] = p->speed;
+        w[18] = p->air[0]; w[19] = p->air[1]; w[20] = p->air[2];
+        double time = p->time0;
+        for (uint32_t k = 1; k <= CLOTH_CLOCKS; k++) {
+            if (k <= (uint32_t)p->steps) {
+                if (!p->reset) time += p->h;
+                const double t = p->reset ? 0.0 : (double)(float)fmod(time, 3600.0);
+                w[21 + k - 1] = (float)fmod(17.0 * t, turn);
+                w[85 + k - 1] = (float)fmod(turn * 3.2 * t, turn);
+            } else {
+                w[21 + k - 1] = 0.0f;
+                w[85 + k - 1] = 0.0f;
+            }
+        }
+    }
+}
+
+/* The queued steps, all players side by side: one dispatch per pass (the workgroup grid's Y is the
+ * job) and one barrier per pass. */
 static void cloth_vk_record(VkCommandBuffer cb) {
     if (!g_cl_njobs) return;
     const VkPipelineStageFlags cs = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+    const uint32_t jobs = g_cl_njobs;
+    const uint32_t top = g_cl_job[0].tbl + CLOTH_JOB_WORDS;
+    cloth_fill_table(jobs);
     cloth_barrier(cb, cs | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, cs);     /* the last frame is done with it */
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_cl_pipe);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_cl_pl, 0, 1, &g_cl_set, 0, NULL);
     int steps = 0;
-    for (uint32_t i = 0; i < g_cl_njobs; i++) {
-        cloth_job *j = &g_cl_job[i];
-        if (j->plan.steps > steps) steps = j->plan.steps;
-        j->pc.unit = j->plan.unit;
-        if (j->plan.reset) cloth_dispatch(cb, j, 5, j->pc.nn);
+    int any_reset = 0;
+    for (uint32_t i = 0; i < jobs; i++) {
+        const pes6_ge_cloth_plan *p = &g_cl_job[i].plan;
+        if (p->steps > steps) steps = p->steps;
+        if (p->reset) any_reset = 1;
+    }
+    if (any_reset) {
+        const uint32_t n = cloth_maxel(5u, 0, jobs);
+        if (n) cloth_dispatch(cb, 5u, 0, jobs, top, n);
     }
     cloth_barrier(cb, cs, cs);
-    for (int k = 1; k <= steps; k++) {
-        for (uint32_t i = 0; i < g_cl_njobs; i++) {
-            cloth_job *j = &g_cl_job[i];
-            const pes6_ge_cloth_plan *p = &j->plan;
-            if (k > p->steps) continue;
-            j->pc.h = p->h;
-            j->pc.winding = p->winding;
-            j->pc.damp = p->reset ? 0.85f : 1.0f;
-            j->pc.f = p->reset ? 1.0f : (float)k / (float)p->steps;
-            j->pc.speed = p->reset ? 0.0f : p->speed;
-            for (int a = 0; a < 3; a++) j->pc.air[a] = p->reset ? 0.0f : p->air[a];
-            if (!p->reset) j->time += p->h;
-            const double t = p->reset ? 0.0 : (double)(float)fmod(j->time, 3600.0), turn = 6.283185307179586;
-            j->pc.ph_buzz = (float)fmod(17.0 * t, turn);
-            j->pc.ph_flap = (float)fmod(turn * 3.2 * t, turn);
-        }
+    for (uint32_t k = 1; k <= (uint32_t)steps; k++) {
         for (int pass = 0; pass <= 10; pass++) {         /* 0, 1, (2, 3) x 4, 4 */
             const uint32_t what = pass < 2 ? (uint32_t)pass : pass == 10 ? 4u : 2u + (uint32_t)(pass & 1);
-            for (uint32_t i = 0; i < g_cl_njobs; i++) {
-                cloth_job *j = &g_cl_job[i];
-                if (k > j->plan.steps) continue;
-                const uint32_t n = what == 0 ? (j->pc.nt > j->pc.ne ? j->pc.nt : j->pc.ne)
-                                 : what == 2 ? j->pc.ne : j->pc.nn;
-                cloth_dispatch(cb, j, what, n);
-            }
+            const uint32_t n = cloth_maxel(what, k, jobs);
+            if (n) cloth_dispatch(cb, what, k, jobs, top, n);
             cloth_barrier(cb, cs, cs);
         }
     }
-    for (uint32_t i = 0; i < g_cl_njobs; i++) cloth_dispatch(cb, &g_cl_job[i], 6, g_cl_job[i].pc.nn);
+    {
+        const uint32_t n = cloth_maxel(6u, 0, jobs);
+        if (n) cloth_dispatch(cb, 6u, 0, jobs, top, n);
+    }
     cloth_barrier(cb, cs, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT);
     g_cl_njobs = 0;
 }

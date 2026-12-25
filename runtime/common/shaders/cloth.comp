@@ -1,89 +1,95 @@
 #version 450
 // The cloth of docs/86 on the GPU: the same maths, in the same order, as p6mcloth_substep
-// (p6mcloth.c). Sums over a node's triangles and edges are gathered in index order, as the CPU
-// adds them. One storage buffer holds everything; the push constants say where (cloth_vk.h).
+// (p6mcloth.c). All players of a pass are one dispatch (workgroup Y = job; the CPU fills a small
+// table per job in the arena). One storage buffer holds everything.
 layout(local_size_x = 64) in;
 layout(std430, set = 0, binding = 0) buffer Arena { float a[]; };
 layout(push_constant) uniform PC {
-    // static part of the cloth (words)
-    uint rest;      // nn x vec4: rest position, cloth weight
-    uint skin;      // nn x 8: four bone indices (as float), four weights
-    uint tri;       // nt x 3 node indices (as float)
-    uint tadj;      // nn+1 starts, then triangle indices
-    uint edge;      // ne x 2 node indices
-    uint eadj;      // nn+1 starts, then (edge index + 1, negative for the second node)
-    // this player
-    uint state;     // q, qv, old, n (nn x 3 each), tn (nt x 3), len (ne), d (ne x 3), off (nn x 3)
-    uint in_;       // from, to, acc (nn x 3 each), pose (bones x 16)
-    uint nn, nt, ne, nbones;
-    uint pass_;
-    float f;        // where between `from` and `to` this substep is
-    float h, unit, speed, winding, damp;
-    float airx, airy, airz;
-    // the two clocks of the flutter, already wrapped to one turn: a phone's sin() loses precision far out
-    float ph_buzz, ph_flap;
+    uint pass_;     // 0 tri+edge length, 1 integrate, 2 edge pull, 3 relax, 4 velocity, 5 start, 6 unskin
+    uint k;         // step 1..steps (0 for start/unskin)
+    uint jobs;      // top of the descending job-table block in the arena
 } pc;
 
+const uint JOB_WORDS = 152u;
+const uint PH_BUZZ = 21u;
+const uint PH_FLAP = 85u;
 const float HZ = 1.7, ZETA = 0.11, RANGE_M = 0.14, INERTIA = 0.55, PI = 3.14159265358979;
 
-uint Q(uint i)   { return pc.state + i * 3u; }
-uint QV(uint i)  { return pc.state + pc.nn * 3u + i * 3u; }
-uint OLD(uint i) { return pc.state + pc.nn * 6u + i * 3u; }
-uint NR(uint i)  { return pc.state + pc.nn * 9u + i * 3u; }
-uint TN(uint i)  { return pc.state + pc.nn * 12u + i * 3u; }
-uint LEN(uint j) { return pc.state + pc.nn * 12u + pc.nt * 3u + j; }
-uint D(uint j)   { return pc.state + pc.nn * 12u + pc.nt * 3u + pc.ne + j * 3u; }
-uint OFF(uint i) { return pc.state + pc.nn * 12u + pc.nt * 3u + pc.ne * 4u + i * 3u; }
+uint jb;                                    // this workgroup's job-table entry
+uint J(uint o) { return uint(a[jb + o]); }  // fixed fields are the same numeric floats as before
+float F(uint o) { return a[jb + o]; }
+uint Q(uint i)   { return J(6u) + i * 3u; }
+uint QV(uint i)  { return J(6u) + J(8u) * 3u + i * 3u; }
+uint OLD(uint i) { return J(6u) + J(8u) * 6u + i * 3u; }
+uint NR(uint i)  { return J(6u) + J(8u) * 9u + i * 3u; }
+uint TN(uint i)  { return J(6u) + J(8u) * 12u + i * 3u; }
+uint LEN(uint j) { return J(6u) + J(8u) * 12u + J(9u) * 3u + j; }
+uint D(uint j)   { return J(6u) + J(8u) * 12u + J(9u) * 3u + J(10u) + j * 3u; }
+uint OFF(uint i) { return J(6u) + J(8u) * 12u + J(9u) * 3u + J(10u) * 4u + i * 3u; }
 
 vec3 v3(uint at) { return vec3(a[at], a[at + 1u], a[at + 2u]); }
 void set3(uint at, vec3 v) { a[at] = v.x; a[at + 1u] = v.y; a[at + 2u] = v.z; }
 uint u(uint at) { return uint(a[at]); }
+bool is_reset() { return J(12u) != 0u; }
 // where the body puts the node at this substep
 vec3 x0(uint i) {
-    vec3 from = v3(pc.in_ + i * 3u), to = v3(pc.in_ + pc.nn * 3u + i * 3u);
-    return from + (to - from) * pc.f;
+    uint in_ = J(7u), nn = J(8u);
+    vec3 from = v3(in_ + i * 3u), to = v3(in_ + nn * 3u + i * 3u);
+    float f = is_reset() ? 1.0 : float(pc.k) / float(max(J(13u), 1u));
+    return from + (to - from) * f;
 }
 
 void tri_normal(uint i) {
-    uint n0 = u(pc.tri + i * 3u), n1 = u(pc.tri + i * 3u + 1u), n2 = u(pc.tri + i * 3u + 2u);
+    uint tri = J(2u);
+    uint n0 = u(tri + i * 3u), n1 = u(tri + i * 3u + 1u), n2 = u(tri + i * 3u + 2u);
     vec3 p = x0(n0), e1 = x0(n1) - p, e2 = x0(n2) - p;
     set3(TN(i), cross(e1, e2));
 }
 
 void edge_length(uint j) {
-    uint n0 = u(pc.edge + j * 2u), n1 = u(pc.edge + j * 2u + 1u);
+    uint edge = J(4u);
+    uint n0 = u(edge + j * 2u), n1 = u(edge + j * 2u + 1u);
     vec3 d = x0(n0) - x0(n1);
     a[LEN(j)] = sqrt(dot(d, d));
 }
 
 // the node's normal, then spring, gravity, air and flap
 void integrate(uint i) {
+    uint nn = J(8u), tadj = J(3u);
     vec3 n = vec3(0.0);
-    uint first = u(pc.tadj + i), last = u(pc.tadj + i + 1u), list = pc.tadj + pc.nn + 1u;
-    for (uint k = first; k < last; k++) n += pc.winding * v3(TN(u(list + k)));
+    uint first = u(tadj + i), last = u(tadj + i + 1u), list = tadj + nn + 1u;
+    float winding = F(16u);
+    for (uint k = first; k < last; k++) n += winding * v3(TN(u(list + k)));
     float l = sqrt(dot(n, n));
     n /= l > 1e-9 ? l : 1e-9;
     set3(NR(i), n);
     vec3 q = v3(Q(i)), qv = v3(QV(i));
     set3(OLD(i), q);
-    float wt = a[pc.rest + i * 4u + 3u];
+    uint rest = J(0u);
+    float wt = a[rest + i * 4u + 3u];
     if (wt <= 0.02) return;
-    vec3 p0 = v3(pc.rest + i * 4u), air = vec3(pc.airx, pc.airy, pc.airz), up = vec3(0.0, -1.0, 0.0);
-    float S = pc.unit, om = 2.0 * PI * HZ;
-    float run = pc.speed / (4.0 * S) < 1.0 ? pc.speed / (4.0 * S) : 1.0;
+    bool reset = is_reset();
+    vec3 p0 = v3(rest + i * 4u);
+    vec3 air = reset ? vec3(0.0) : vec3(F(18u), F(19u), F(20u));
+    vec3 up = vec3(0.0, -1.0, 0.0);
+    float h = F(14u), S = F(15u), speed = reset ? 0.0 : F(17u);
+    float om = 2.0 * PI * HZ;
+    float run = speed / (4.0 * S) < 1.0 ? speed / (4.0 * S) : 1.0;
     float na = dot(n, air);
-    float buzz = 0.25 * abs(na) * sin(pc.ph_buzz + p0.x * 0.06 + p0.z * 0.09);
-    float flap = sin(pc.ph_flap + p0.y * 0.045 + p0.x * 0.05) * run;
-    vec3 acc = v3(pc.in_ + pc.nn * 6u + i * 3u);
+    uint ci = pc.k > 0u ? min(pc.k - 1u, 63u) : 0u;
+    float buzz = 0.25 * abs(na) * sin(a[jb + PH_BUZZ + ci] + p0.x * 0.06 + p0.z * 0.09);
+    float flap = sin(a[jb + PH_FLAP + ci] + p0.y * 0.045 + p0.x * 0.05) * run;
+    vec3 acc = v3(J(7u) + nn * 6u + i * 3u);
     vec3 press = na * n * 3.0 + up * (buzz + flap * 1.6 * S - 9.81 * S) + n * (flap > 0.0 ? flap : 0.0) * 2.2 * S;
-    qv += pc.h * (-acc * INERTIA * wt + press * wt - om * om * q - 2.0 * ZETA * om * qv);
-    q += pc.h * qv;
+    qv += h * (-acc * INERTIA * wt + press * wt - om * om * q - 2.0 * ZETA * om * qv);
+    q += h * qv;
     set3(QV(i), qv);
     set3(Q(i), q);
 }
 
 void edge_pull(uint j) {
-    uint n0 = u(pc.edge + j * 2u), n1 = u(pc.edge + j * 2u + 1u);
+    uint edge = J(4u);
+    uint n0 = u(edge + j * 2u), n1 = u(edge + j * 2u + 1u);
     vec3 d = x0(n1) + v3(Q(n1)) - x0(n0) - v3(Q(n0));
     float l = sqrt(dot(d, d));
     float f = (l - a[LEN(j)]) / (l > 1e-9 ? l : 1e-9) * 0.5 * 0.45;
@@ -92,43 +98,47 @@ void edge_pull(uint j) {
 
 void relax(uint i) {
     vec3 push = vec3(0.0);
-    uint first = u(pc.eadj + i), last = u(pc.eadj + i + 1u), list = pc.eadj + pc.nn + 1u;
+    uint eadj = J(5u), nn = J(8u);
+    uint first = u(eadj + i), last = u(eadj + i + 1u), list = eadj + nn + 1u;
     for (uint k = first; k < last; k++) {
         int e = int(a[list + k]);
         vec3 d = v3(D(uint(abs(e) - 1)));
         push += e > 0 ? d : -d;
     }
-    float cnt = float(last - first), wt = a[pc.rest + i * 4u + 3u];
+    float cnt = float(last - first), wt = a[J(0u) + i * 4u + 3u];
     vec3 q = v3(Q(i)), n = v3(NR(i));
     if (wt > 0.02) q += 1.5 * push / (cnt > 1.0 ? cnt : 1.0);
     float inward = dot(q, n);
     if (inward < 0.0) q -= inward * n;
-    float l = sqrt(dot(q, q)), lim = RANGE_M * pc.unit * wt;
+    float l = sqrt(dot(q, q)), lim = RANGE_M * F(15u) * wt;
     if (l > lim) q *= lim / (l > 1e-9 ? l : 1e-9);
     set3(Q(i), q);
 }
 
 void velocity(uint i) {
-    if (a[pc.rest + i * 4u + 3u] <= 0.02) return;
-    set3(QV(i), (v3(Q(i)) - v3(OLD(i))) / pc.h * pc.damp);
+    if (a[J(0u) + i * 4u + 3u] <= 0.02) return;
+    float damp = is_reset() ? 0.85 : 1.0;
+    set3(QV(i), (v3(Q(i)) - v3(OLD(i))) / F(14u) * damp);
 }
 
 // after a cut: start at the spring-gravity balance, not falling from zero
 void start(uint i) {
-    float wt = a[pc.rest + i * 4u + 3u], om = 2.0 * PI * HZ;
-    set3(Q(i), vec3(0.0, wt > 0.02 ? 9.81 * pc.unit * wt / (om * om) : 0.0, 0.0));
+    float wt = a[J(0u) + i * 4u + 3u], om = 2.0 * PI * HZ;
+    float S = F(15u);
+    set3(Q(i), vec3(0.0, wt > 0.02 ? 9.81 * S * wt / (om * om) : 0.0, 0.0));
     set3(QV(i), vec3(0.0));
 }
 
 // world offset back to the rest space (the inverse of the bone blend, by cofactors)
 void unskin(uint i) {
-    uint pose = pc.in_ + pc.nn * 9u;
+    uint in_ = J(7u), nn = J(8u), skin = J(1u), nbones = J(11u);
+    uint pose = in_ + nn * 9u;
     mat3 m = mat3(0.0);
     float sum = 0.0;
     for (uint k = 0u; k < 4u; k++) {
-        float w = a[pc.skin + i * 8u + 4u + k];
-        uint b = u(pc.skin + i * 8u + k);
-        if (w == 0.0 || b >= pc.nbones) continue;
+        float w = a[skin + i * 8u + 4u + k];
+        uint b = u(skin + i * 8u + k);
+        if (w == 0.0 || b >= nbones) continue;
         uint at = pose + b * 16u;
         m += w * mat3(v3(at), v3(at + 4u), v3(at + 8u));
         sum += w;
@@ -141,14 +151,18 @@ void unskin(uint i) {
 }
 
 void main() {
+    uint job = gl_WorkGroupID.y;
+    jb = pc.jobs - (job + 1u) * JOB_WORDS;
     uint i = gl_GlobalInvocationID.x;
+    uint nn = J(8u), nt = J(9u), ne = J(10u);
+    if (pc.k != 0u && pc.k > J(13u)) return;
     switch (pc.pass_) {
-    case 0u: if (i < pc.nt) tri_normal(i); if (i < pc.ne) edge_length(i); break;
-    case 1u: if (i < pc.nn) integrate(i); break;
-    case 2u: if (i < pc.ne) edge_pull(i); break;
-    case 3u: if (i < pc.nn) relax(i); break;
-    case 4u: if (i < pc.nn) velocity(i); break;
-    case 5u: if (i < pc.nn) start(i); break;
-    case 6u: if (i < pc.nn) unskin(i); break;
+    case 0u: if (i < nt) tri_normal(i); if (i < ne) edge_length(i); break;
+    case 1u: if (i < nn) integrate(i); break;
+    case 2u: if (i < ne) edge_pull(i); break;
+    case 3u: if (i < nn) relax(i); break;
+    case 4u: if (i < nn) velocity(i); break;
+    case 5u: if (i < nn && J(12u) != 0u) start(i); break;
+    case 6u: if (i < nn) unskin(i); break;
     }
 }
