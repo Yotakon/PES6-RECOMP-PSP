@@ -726,6 +726,7 @@ static void carga_pendiente(pes6_mesh *m) {
 
 const pes6_mesh *pes6_mesh_for_player(int id) {
     const pes6_mesh *r = NULL;
+    if (getenv("PES6_PRUEBA_CARA") && id >= 0) id = 1475;    /* SOLO rama de prueba: una cabeza para todos */
     pthread_mutex_lock(&g_carga);
     for (int i = 0; i < L.n && !r; i++)
         if (es_cara_base(&L.m[i]) && L.m[i].id == id) {
