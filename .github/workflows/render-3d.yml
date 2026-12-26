@@ -175,19 +175,39 @@ jobs:
           ./build/render/game_bridge_test build/game_root build/game_bridge_face.ppm --width 640 --height 480 --frames 2 --face-id 1
           test -s build/game_bridge_face.ppm
           head -c 2 build/game_bridge_face.ppm | grep -q P6
-          ! cmp -s build/game_bridge.ppm build/game_bridge_face.ppm
           ./build/render/game_bridge_test build/game_root build/game_bridge_morph.ppm --width 640 --height 480 --frames 2 --face-id 1 --morph
           test -s build/game_bridge_morph.ppm
-          ! cmp -s build/game_bridge_face.ppm build/game_bridge_morph.ppm
           ./build/render/game_bridge_test build/game_root build/game_bridge_eye.ppm --width 640 --height 480 --frames 2 --face-id 1 --eye
           test -s build/game_bridge_eye.ppm
-          ! cmp -s build/game_bridge_face.ppm build/game_bridge_eye.ppm
           echo 1 > build/game_root/inner.txt
           ./build/render/game_bridge_test build/game_root build/game_bridge_inner.ppm --width 640 --height 480 --frames 2 --body-tex --inner
           test -s build/game_bridge_inner.ppm
           head -c 2 build/game_bridge_inner.ppm | grep -q P6
-          ! cmp -s build/game_bridge_tex.ppm build/game_bridge_inner.ppm
           rm build/game_root/inner.txt
+          python3 - <<'PY2'
+          def body(p):
+              d = open(p, "rb").read()
+              i = 0
+              for _ in range(3):
+                  i = d.index(b"\n", i) + 1
+              return d[i:]
+          base = body("build/game_bridge.ppm")
+          tex = body("build/game_bridge_tex.ppm")
+          def ndiff(a, b):
+              assert len(a) == len(b) and a[:2] == b[:2]
+              return sum(1 for i in range(0, len(a), 3) if a[i:i+3] != b[i:i+3])
+          face = body("build/game_bridge_face.ppm")
+          morph = body("build/game_bridge_morph.ppm")
+          eye = body("build/game_bridge_eye.ppm")
+          inner = body("build/game_bridge_inner.ppm")
+          d_face = ndiff(base, face); d_morph = ndiff(face, morph); d_eye = ndiff(face, eye)
+          d_inner = ndiff(tex, inner)
+          print("diffs: cara", d_face, "morph", d_morph, "ojos", d_eye, "inner", d_inner)
+          assert d_face > 0, "la cara/pelo no aparece"
+          assert d_morph > 0, "los morphs no cambian la cara"
+          assert d_eye > 0, "la mirada no cambia los ojos"
+          assert d_inner > 0, "el inner no cambia la manga"
+          PY2
           ls -lh build/game_bridge_face.ppm build/game_bridge_morph.ppm build/game_bridge_eye.ppm build/game_bridge_inner.ppm
 
       - name: Artefacto

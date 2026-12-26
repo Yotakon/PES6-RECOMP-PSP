@@ -132,7 +132,15 @@ def build_head():
     for name, rgba, aref, boxes in pieces:
         ti = len(texs)
         w = h = 8
-        texs.append({"w": w, "h": h, "rgba": bytes(rgba) * (w * h)})
+        if name == "ojos":                    # textura con patron: la mirada (UV) cambia pixeles
+            px = bytearray()
+            for y in range(h):
+                for x in range(w):
+                    px += bytes((235, 245, 255, 255) if (x + y) & 1 else (40, 90, 200, 255))
+            tdata = bytes(px)
+        else:
+            tdata = bytes(rgba) * (w * h)
+        texs.append({"w": w, "h": h, "rgba": tdata})
         mi = len(mats)
         m = p6m_lib.mat_default(name=name, tex=ti, atest=1, atest_func=7, atest_ref=aref, atest_mask=255)
         mats.append(m)

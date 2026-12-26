@@ -284,13 +284,17 @@ int main(int argc, char **argv) {
     float face_ref[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     if (face_id > 0) {
         float fm[16];
-        const float fs = rad * 4.0f;
-        mat_trs(fm, center_world[0], center_world[1] + rad * 0.04f, center_world[2], 25.0f, fs);
+        const float fs = rad * 8.0f;
+        const float fa = 25.0f * 3.14159265358979323846f / 180.0f;
+        const float fc = cosf(fa) * fs, fs_ = sinf(fa) * fs;
+        mat4_id(fm);
+        fm[0] = fc; fm[2] = -fs_; fm[5] = fs; fm[8] = fs_; fm[10] = fc;
+        fm[12] = center_world[0]; fm[13] = center_world[1] + rad * 0.04f; fm[14] = center_world[2];
         for (int c = 0; c < 3; c++)
             for (int r = 0; r < 3; r++) face_world[c * 3 + r] = fm[c * 4 + r];
         face_world[9] = fm[12]; face_world[10] = fm[13]; face_world[11] = fm[14];
         if (morph) for (int i = 0; i < 15; i++) face_morph[i] = 1.0f;
-        if (eye) { face_eye[0] = 0.8f; face_eye[1] = 0.9f; face_eye[2] = 0.05f; face_eye[3] = 0.02f; }
+        if (eye) { face_eye[0] = 0.2f; face_eye[1] = 0.2f; face_eye[2] = 0.4f; face_eye[3] = 0.4f; }
     }
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
