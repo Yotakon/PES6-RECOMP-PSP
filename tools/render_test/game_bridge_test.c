@@ -339,7 +339,7 @@ int main(int argc, char **argv) {
     for (int f = 0; f < frames; f++) {
         if (ball_path) pes6_render_bridge_capture_ball(b, ball_model, NULL);
         if (ball_orig)
-            pes6_render_bridge_capture_ball_prim(b, bpos, bnrm, buv, bcol, 8, btri, 12, ball_model,
+            pes6_render_bridge_capture_ball_prim(bpos, bnrm, buv, bcol, 8, btri, 12, ball_model,
                                                  btex, 8, 8, 0xB001u, 0, 0, 0, 0, 1, 0x80, 1, 1, NULL);
         if (want_overlay) {
             pes6_render_bridge_capture_overlay_tex(btex, 8, 8, ovt, 3);
