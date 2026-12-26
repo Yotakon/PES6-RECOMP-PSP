@@ -18,8 +18,12 @@ typedef struct pes6_p6mbody pes6_p6mbody;
  * instala los ganchos de identificacion/partes/dibujo; sin assets el juego sigue con sus
  * cuerpos PSP. */
 void pes6_p6mbody_init(const char *root);
-/* Tras cada model_render: guarda la pose del jugador que se esta dibujando. */
+/* Tras cada model_render: guarda la pose del jugador que se esta dibujando. `node` es el nodo
+ * de render (model_render recibe node+0x50); se usa para asociar rig y texturas al jugador. */
 void pes6_p6mbody_capture(void);
+void pes6_p6mbody_capture_node(uint32_t node);
+/* Nodo de render en curso (lo fija ge.c antes de hook_body en el hilo GE). */
+void pes6_p6mbody_set_render_node(uint32_t node);
 /* Hilo del juego, antes de model_render: el jugador del modelo que se va a dibujar (docs/88). */
 void pes6_p6mbody_model_player(int player);
 /* Modelo de cuerpo P6M y categorias visibles (con camisa viva) del jugador `db_id` en el ultimo

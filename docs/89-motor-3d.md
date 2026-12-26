@@ -222,7 +222,25 @@ muestras no-fondo 940/19200 y 561 colores. En el Adreno 650 con `stadiums.p6pak`
 167 mallas de estadio visibles + 22 cuerpos = 189 draw calls/cuadro; **5,31 ms/cuadro a 1440x816**
 y **5,50 ms/cuadro a 640x480** sin readback (300 cuadros, `taskset -c 0-3`, `nice -n 19`).
 
-Pendiente del puente: texturas/UV de kits en los cuerpos (los P6M de cuerpo no traen TEX; ahora
-salen con el material base), caras/pelo/inner, morphs; balón (geometría PSP, no P6M) y
-luces/sombras/clima/tela del GE; y llamarlo desde los hosts desktop/Android con swapchain (hoy
-solo lo ejercita `game_bridge_test`).
+### Texturas y UV de los cuerpos (26/12/2026)
+
+Mientras el GE siga resolviendo los binds de texturas del partido, `ge.c` pasa al puente la
+textura y el estado del nodo de cuerpo que acaba de dibujar:
+`pes6_render_bridge_capture_body(db_id, nodo, clave_textura, texels ABGR, w, h, su, sv, ou, ov,
+blend..., atest/ref)`. La textura sale de la sustitución de mods/caras/kits (`repl`/`hd`) o se
+decodifica una vez desde la textura PSP (`bridge_tex_snapshot`, caché por identidad de contenido).
+`p6mbody.c` expone el nodo y jugador del último `hook_body`; `faces.c` pasa el nodo de render a
+`pes6_p6mbody_capture_node` para que el rig y las texturas queden asociados al jugador correcto
+(`pes6_p6mbody_player_model/bits` usan el nodo de render, no sólo el `db_id` del inner).
+
+El puente agrupa los nodos capturados del jugador por textura+UV+estado, recorta las secciones del
+P6M por categorías visibles y por nodos capturados, construye un `p6m_model` multi-material con la
+UV del GE (`u = 1 + p/8`, `u*su + ou` → `uv_scale = su/8`, `uv_offset = su+ou`) y lo sube con
+`render_mesh_from_model`. Sin capturas (o en la prueba aislada) sigue el camino de un material sin
+textura. La prueba `--body-tex` captura texturas sintéticas por nodo y comprueba que la imagen
+cambia: run `51955686931` (verde) da `body_textured_1` con 8 grupos/10 materiales/10 texturas y
+254 draw calls/cuadro a 640x480; `game_bridge_tex.ppm` distinto de `game_bridge.ppm`.
+
+Pendiente del puente: caras/pelo/inner, morphs; balón (geometría PSP, no P6M); luces/sombras/
+clima/tela; sacar las texturas del camino del GE para que el motor sea autónomo; y llamarlo desde
+los hosts desktop/Android con swapchain (hoy solo lo ejercita `game_bridge_test`).

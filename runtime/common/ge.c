@@ -3322,6 +3322,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             int nat = 0;
             at[nat++] = g_dl_pc;
             for (int d = g_dl_sp ? *g_dl_sp - 1 : -1; d >= 0; d--) at[nat++] = g_dl_stack[d][0] - 4;
+            pes6_p6mbody_set_render_node(g_node);
             const int mine = hook_body(at, nat, S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
             clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {

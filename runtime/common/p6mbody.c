@@ -870,16 +870,19 @@ static const float *live_rig(void) {
 
 static uint32_t push_rig(const float *r);
 extern void pes6_render_bridge_capture_active(uint32_t node, const float *t1) __attribute__((weak));
-void pes6_p6mbody_capture(void) {
+static uint32_t g_capture_node;
+void pes6_p6mbody_capture_node(uint32_t node) {
+    g_capture_node = node;
     if (!g_body_assets) return;
     const float *r = live_rig();
     if (!r) return;
     pthread_mutex_lock(&g_mu);
     push_rig(r);
     pthread_mutex_unlock(&g_mu);
-    if (pes6_render_bridge_capture_active)
-        pes6_render_bridge_capture_active(pes6_ge_node(), r);
+    if (pes6_render_bridge_capture_active && node)
+        pes6_render_bridge_capture_active(node, r);
 }
+void pes6_p6mbody_capture(void) { pes6_p6mbody_capture_node(g_capture_node ? g_capture_node : pes6_ge_node()); }
 
 static int has_bone(const float *rig, const float *B) {
     for (int m = 0; m < 19; m++) {
@@ -1090,6 +1093,22 @@ static int g_model_player = -1;           /* hilo del juego: de quien es el mode
 static int g_player_model[8192];          /* db_id -> modelo de cuerpo P6M dibujado (para el puente) */
 static uint64_t g_player_bits[8192];      /* db_id -> categorias visibles con camisa viva */
 static int g_hook_node, g_hook_player;    /* ultimo hook_body: nodo y db_id en curso */
+static uint32_t g_ge_render_node;         /* nodo de render en curso en el hilo GE */
+
+void pes6_p6mbody_set_render_node(uint32_t node) { g_ge_render_node = node; }
+
+static int db_id_for_render_node(uint32_t node) {
+    if (!node) return -1;
+    for (int i = 1; i < 22 + 1; i++) {
+        pes6_chara *c = pes6_chara_at(i);
+        if (!c || !c->anim) continue;
+        const uint32_t obj = psp_read32(c->anim);
+        if (!obj || psp_read32(obj + PES6_CHARA_OBJ_NODE) != node) continue;
+        pes6_sheet *s = pes6_chara_sheet(c);
+        if (s && s->db_id > 0 && s->db_id < 8192) return (int)s->db_id;
+    }
+    return -1;
+}
 
 int pes6_p6mbody_player_model(int db_id) {
     if (db_id <= 0 || db_id >= 8192) return -1;
@@ -1416,7 +1435,9 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
         model = cmodel;
     }
     {
-        const int pm = direct ? rec.player : g_model_player;
+        int pm = direct ? rec.player : g_model_player;
+        const int db = db_id_for_render_node(g_ge_render_node);
+        if (db > 0) pm = db;
         if (pm > 0 && pm < 8192 && model >= 0 && model <= 148) g_player_model[pm] = model + 1;
     }
     const float *bones = NULL;
@@ -1469,7 +1490,9 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     }
     if (cbits_state) bits = live_shirt(bits, r.block, cbits_state);
     {
-        const int pv = direct ? rec.player : g_draw_player;
+        int pv = direct ? rec.player : g_draw_player;
+        const int db = db_id_for_render_node(g_ge_render_node);
+        if (db > 0) pv = db;
         if (pv > 0 && pv < 8192 && bits) g_player_bits[pv] = bits;
     }
     pes6_p6mbody *bm = body_get(model);
@@ -1496,7 +1519,9 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     }
     /* inner: la piel que tapa se cambia por sus piezas, pintadas con el color de la manga */
     const int player = direct ? rec.player : g_draw_player;
-    g_hook_node = (int)r.node; g_hook_player = player;
+    int db = db_id_for_render_node(g_ge_render_node);
+    if (db <= 0) db = player;
+    g_hook_node = (int)r.node; g_hook_player = db;
     const int inner = player > 0 && pes6_inner_get(player);
     uint64_t inner_bits = 0;
     if (player < 0 && pes6_inner_any()) g_in_noplayer++;
