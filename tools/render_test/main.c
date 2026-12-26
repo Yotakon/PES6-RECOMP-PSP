@@ -5,7 +5,7 @@
  *
  *   render_test <modelo.p6m|pack.p6pak> <salida.ppm> [--entry ID] [--width N] [--height N]
  *               [--yaw GRADOS] [--pitch GRADOS] [--fov GRADOS] [--dist FACTOR] [--light 0..1]
- *               [--morph INDICE:PESO ...]
+ *               [--morph INDICE:PESO ...] [--quad]
  */
 #include "render.h"
 
@@ -66,6 +66,7 @@ static void usage(FILE *f) {
             "  --dist FACTOR   distancia / tamano del modelo (2.4)\n"
             "  --light 0..1    fuerza de la luz direccional (0.25)\n"
             "  --morph I:P     fija el peso del morph I (repelible)\n"
+            "  --quad          dibuja dos quads 2D encima (prueba de la capa 2D)\n"
             "  --help          esta ayuda\n");
 }
 
@@ -77,7 +78,7 @@ int main(int argc, char **argv) {
     int width = 640, height = 480;
     float yaw = 35.0f, pitch = -20.0f, fov = 55.0f, dist = 2.4f, light = 0.25f;
     struct { uint32_t idx; float weight; } morphs[32];
-    int nmorphs = 0;
+    int nmorphs = 0, add_quads = 0;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--entry") && i + 1 < argc) entry = strtol(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -87,6 +88,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--fov") && i + 1 < argc) fov = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--dist") && i + 1 < argc) dist = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--light") && i + 1 < argc) light = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "--quad")) add_quads = 1;
         else if (!strcmp(argv[i], "--morph") && i + 1 < argc && nmorphs < 32) {
             unsigned idx = 0; float w = 0.0f;
             if (sscanf(argv[++i], "%u:%f", &idx, &w) != 2) {
@@ -132,20 +134,47 @@ int main(int argc, char **argv) {
     memset(&inst, 0, sizeof inst);
     inst.mesh = m;
     inst.model[0] = inst.model[5] = inst.model[10] = inst.model[15] = 1.0f;
-    if (render_frame_scene(e, &inst, 1, mvp, light_dir, light, err, sizeof err) != 0) {
+    render_texture *tex2d = NULL;
+    render_quad quads[2];
+    uint32_t nquads = 0;
+    if (add_quads) {
+        static const uint8_t magenta[4 * 4] = {
+            230, 40, 220, 255, 230, 40, 220, 255, 230, 40, 220, 255, 230, 40, 220, 255 };
+        tex2d = render_texture_create(e, magenta, 2, 2, err, sizeof err);
+        if (!tex2d) {
+            fprintf(stderr, "render_test: %s\n", err);
+            render_mesh_destroy(e, m); render_engine_destroy(e); return 1;
+        }
+        memset(quads, 0, sizeof quads);
+        quads[0].tex = tex2d;
+        quads[0].x = 0.0f; quads[0].y = 0.0f;
+        quads[0].w = (float)width * 0.5f; quads[0].h = (float)height * 0.5f;
+        quads[0].u1 = quads[0].v1 = 1.0f;
+        quads[0].color[0] = quads[0].color[1] = quads[0].color[2] = quads[0].color[3] = 1.0f;
+        quads[1].tex = NULL;
+        quads[1].x = (float)width * 0.5f; quads[1].y = (float)height * 0.5f;
+        quads[1].w = (float)width * 0.5f; quads[1].h = (float)height * 0.5f;
+        quads[1].u1 = quads[1].v1 = 1.0f;
+        quads[1].color[0] = 0.1f; quads[1].color[1] = 0.9f; quads[1].color[2] = 0.2f; quads[1].color[3] = 1.0f;
+        nquads = 2;
+    }
+    if (render_frame_scene_quads(e, &inst, 1, mvp, light_dir, light, quads, nquads, err, sizeof err) != 0) {
         fprintf(stderr, "render_test: %s\n", err);
+        render_texture_destroy(e, tex2d);
         render_mesh_destroy(e, m);
         render_engine_destroy(e);
         return 1;
     }
     if (render_engine_save_ppm(e, out, err, sizeof err) != 0) {
         fprintf(stderr, "render_test: %s\n", err);
+        render_texture_destroy(e, tex2d);
         render_mesh_destroy(e, m);
         render_engine_destroy(e);
         return 1;
     }
     fprintf(stderr, "render_test: %dx%d, %llu draw calls -> %s\n", width, height,
             (unsigned long long)render_engine_draw_calls(e), out);
+    render_texture_destroy(e, tex2d);
     render_mesh_destroy(e, m);
     render_engine_destroy(e);
     return 0;

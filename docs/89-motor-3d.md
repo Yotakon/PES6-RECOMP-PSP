@@ -23,6 +23,9 @@ quedan fuera de esta primera fase.
 - `tools/render_test/make_fixture.py`: cubo texturizado P6M + P6PAK de prueba (sin datos de PC ni
   del juego) para CI.
 - `runtime/render/CMakeLists.txt`: objetivo independiente `render_test`; enlaza `dl`, `m`, `z`.
+- Capa 2D inicial: `render_quad` en píxeles (origen arriba-izquierda), `render_texture_create/destroy`,
+  shaders `quad.vert`/`quad.frag` y dibujo dentro del mismo render pass; `render_test --quad` pinta un
+  quad texturizado y otro blanco para probarla en CI.
 - `.github/workflows/render-3d.yml`: compila el motor y ejecuta `render_test` con lavapipe sobre
   el P6M y el P6PAK del fixture, comprobando que ambas capturas son PPM válidos e idénticos.
 

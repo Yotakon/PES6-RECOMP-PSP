@@ -42,6 +42,7 @@ jobs:
           ./build/render/render_test build/fixture_skin.p6m build/p6m_skin.ppm
           ./build/render/render_test build/fixture_morph.p6m build/p6m_morph0.ppm
           ./build/render/render_test build/fixture_morph.p6m build/p6m_morph1.ppm --morph 0:1
+          ./build/render/render_test build/fixture.p6m build/p6m_quad.ppm --quad
           head -c 2 build/p6m.ppm | grep -q P6
           head -c 2 build/p6pak.ppm | grep -q P6
           head -c 2 build/p6m_skin.ppm | grep -q P6
@@ -49,6 +50,7 @@ jobs:
           cmp build/p6m.ppm build/p6pak.ppm
           cmp build/p6m.ppm build/p6m_morph0.ppm
           ! cmp -s build/p6m.ppm build/p6m_morph1.ppm
+          ! cmp -s build/p6m.ppm build/p6m_quad.ppm
           python3 - <<'PY'
           def read_ppm(path):
               d = open(path, "rb").read()
@@ -59,6 +61,16 @@ jobs:
           diff = max((abs(x - y) for x, y in zip(a[1], b[1])), default=0)
           print("skinning max diff:", diff)
           assert diff <= 2, "la piel de prueba se aparta de la malla"
+          hdr, q = read_ppm("build/p6m_quad.ppm")
+          w = int(hdr[1].split()[0]); h = int(hdr[1].split()[1])
+          def px(x, y):
+              i = (y * w + x) * 3
+              return q[i], q[i + 1], q[i + 2]
+          a = px(w // 4, h // 4)       # quad magenta texturizado arriba-izquierda
+          b = px(3 * w // 4, 3 * h // 4)  # quad verde sin textura abajo-derecha
+          print("quads 2D:", a, b)
+          assert a[0] > 180 and a[2] > 170 and a[1] < 100, "quad 2D texturizado incorrecto"
+          assert b[1] > 180 and b[0] < 100 and b[2] < 100, "quad 2D blanco incorrecto"
           PY
           ls -lh build/p6m.ppm build/p6pak.ppm build/p6m_skin.ppm
       - name: Cache de assets PS2
@@ -108,5 +120,6 @@ jobs:
             build/p6m_skin.ppm
             build/fixture_morph.p6m
             build/p6m_morph1.ppm
+            build/p6m_quad.ppm
           retention-days: 14
           if-no-files-found: error

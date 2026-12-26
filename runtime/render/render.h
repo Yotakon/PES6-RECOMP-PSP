@@ -12,6 +12,7 @@
 
 typedef struct render_engine render_engine;
 typedef struct render_mesh render_mesh;
+typedef struct render_texture render_texture;
 
 /* Crea el motor con un target offscreen de width x height. PES6_VK_LIB fuerza el cargador
  * Vulkan (p. ej. /system/lib64/libvulkan.so en Termux). */
@@ -36,6 +37,24 @@ typedef struct {
 int render_frame_scene(render_engine *e, const render_instance *inst, uint32_t count,
                        const float view_proj[16], const float light_dir[3], float light_strength,
                        char *err, size_t errlen);
+
+/* Capa 2D propia: texturas RGBA8 y quads en píxeles con origen arriba-izquierda. Se dibujan
+ * encima de la escena 3D dentro del mismo render pass. */
+render_texture *render_texture_create(render_engine *e, const uint8_t *rgba, int w, int h,
+                                      char *err, size_t errlen);
+void render_texture_destroy(render_engine *e, render_texture *t);
+typedef struct {
+    const render_texture *tex;       /* NULL = blanca 1x1 */
+    float x, y, w, h;                /* píxeles, origen arriba-izquierda */
+    float u0, v0, u1, v1;
+    float color[4];                  /* RGBA 0..1 */
+} render_quad;
+
+int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint32_t count,
+                             const float view_proj[16], const float light_dir[3], float light_strength,
+                             const render_quad *quads, uint32_t nquads, char *err, size_t errlen);
+int render_frame_2d(render_engine *e, const render_quad *quads, uint32_t nquads,
+                    char *err, size_t errlen);
 
 /* Huesos: el motor guarda hasta 64 matrices de skin (column-major, ya con inv_bind) por malla.
  * Al cargar se calcula la pose de reposo; el juego puede actualizarlas por fotograma. */
