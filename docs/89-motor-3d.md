@@ -68,3 +68,22 @@ Run `51943905636` (`3ef8998`): morphs P6M en CPU (`render_mesh_set_morph`), reca
 base y subiendo el buffer; fixture con morph y comprobación de que el peso 1 cambia la imagen y el
 peso 0 coincide con la malla rígida. Run `51944012235` (`db57573`): añade el render del cuerpo PS2
 real `body0996.p6m` en CI; todo en verde.
+
+## Primera medida real en Adreno 650 (26/12/2026)
+
+Con el artefacto `render_test-arm64` compilado en CI (commit `d51fdbd`) y ejecutado en el
+Retroid Pocket 5 (Adreno 650, `PES6_VK_LIB=/system/lib64/libvulkan.so`):
+
+| Escena | Resolución | Cuadros | ms/cuadro | Draw calls/cuadro |
+|---|---:|---:|---:|---:|
+| Estadio PS2 real (`stadiums.p6pak`, 7922 v/4257 tri/183 secciones/32 texturas) | 640x480 | 300 | **3,093** | 183 |
+| Estadio PS2 real | 1440x816 | 300 | **5,795** | 183 |
+| Cuerpo PS2 real (`body0996.p6m`, 3614 v/3700 tri/75 secciones, skinning) | 640x480 | 300 | **2,360** | 75 |
+| Cuerpo PS2 real | 1440x816 | 300 | **4,802** | 75 |
+| Fixture P6M con morph + 2D (`--morph 0:1 --quad`) | 640x480 | 100 | 1,361 | 3 |
+| Fixture P6M skinned | 640x480 | 100 | 1,452 | 1 |
+
+La medida incluye grabar/envíar el command buffer; el `render_test` espera a la cola y lee el
+target a CPU en cada cuadro (no es una prueba de presentación en ventana). El motor muestra
+`render: Adreno (TM) 650, Vulkan 1.1`, carga P6PAK/P6M reales y saca PPM no vacíos (estadio
+4,6 % de píxeles no-fondo, cuerpo 2,4 % con encuadre automático).
