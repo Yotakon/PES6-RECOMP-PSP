@@ -5,12 +5,13 @@
  *
  *   render_test <modelo.p6m|pack.p6pak> <salida.ppm> [--entry ID] [--width N] [--height N]
  *               [--yaw GRADOS] [--pitch GRADOS] [--fov GRADOS] [--dist FACTOR] [--light 0..1]
- *               [--morph INDICE:PESO ...] [--quad]
+ *               [--morph INDICE:PESO ...] [--quad] [--frames N]
  */
 #include "render.h"
 
 #include <math.h>
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -67,6 +68,7 @@ static void usage(FILE *f) {
             "  --light 0..1    fuerza de la luz direccional (0.25)\n"
             "  --morph I:P     fija el peso del morph I (repelible)\n"
             "  --quad          dibuja dos quads 2D encima (prueba de la capa 2D)\n"
+            "  --frames N      repite el cuadro N veces y mide ms/cuadro (1)\n"
             "  --help          esta ayuda\n");
 }
 
@@ -75,7 +77,7 @@ int main(int argc, char **argv) {
     if (argc < 3) { usage(stderr); return 2; }
     const char *asset = argv[1], *out = argv[2];
     long entry = -1;
-    int width = 640, height = 480;
+    int width = 640, height = 480, frames = 1;
     float yaw = 35.0f, pitch = -20.0f, fov = 55.0f, dist = 2.4f, light = 0.25f;
     struct { uint32_t idx; float weight; } morphs[32];
     int nmorphs = 0, add_quads = 0;
@@ -89,6 +91,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--dist") && i + 1 < argc) dist = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--light") && i + 1 < argc) light = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--quad")) add_quads = 1;
+        else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--morph") && i + 1 < argc && nmorphs < 32) {
             unsigned idx = 0; float w = 0.0f;
             if (sscanf(argv[++i], "%u:%f", &idx, &w) != 2) {
@@ -100,6 +103,7 @@ int main(int argc, char **argv) {
     }
     if (dist < 0.2f) dist = 0.2f;
     if (fov <= 1.0f || fov >= 170.0f) { fprintf(stderr, "render_test: fov invalido\n"); return 2; }
+    if (frames < 1) frames = 1;
 
     char err[256] = "";
     render_engine *e = render_engine_create(width, height, err, sizeof err);
@@ -158,13 +162,19 @@ int main(int argc, char **argv) {
         quads[1].color[0] = 0.1f; quads[1].color[1] = 0.9f; quads[1].color[2] = 0.2f; quads[1].color[3] = 1.0f;
         nquads = 2;
     }
-    if (render_frame_scene_quads(e, &inst, 1, mvp, light_dir, light, quads, nquads, err, sizeof err) != 0) {
-        fprintf(stderr, "render_test: %s\n", err);
-        render_texture_destroy(e, tex2d);
-        render_mesh_destroy(e, m);
-        render_engine_destroy(e);
-        return 1;
-    }
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    for (int fi = 0; fi < frames; fi++)
+        if (render_frame_scene_quads(e, &inst, 1, mvp, light_dir, light, quads, nquads, err, sizeof err) != 0) {
+            fprintf(stderr, "render_test: %s\n", err);
+            render_texture_destroy(e, tex2d);
+            render_mesh_destroy(e, m);
+            render_engine_destroy(e);
+            return 1;
+        }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    const double total_ms = ((double)(t1.tv_sec - t0.tv_sec) * 1000.0 +
+                             (double)(t1.tv_nsec - t0.tv_nsec) / 1e6);
     if (render_engine_save_ppm(e, out, err, sizeof err) != 0) {
         fprintf(stderr, "render_test: %s\n", err);
         render_texture_destroy(e, tex2d);
@@ -172,7 +182,8 @@ int main(int argc, char **argv) {
         render_engine_destroy(e);
         return 1;
     }
-    fprintf(stderr, "render_test: %dx%d, %llu draw calls -> %s\n", width, height,
+    fprintf(stderr, "render_test: %dx%d, %d frames, %.3f ms/frame, %llu draw calls -> %s\n",
+            width, height, frames, total_ms / (double)frames,
             (unsigned long long)render_engine_draw_calls(e), out);
     render_texture_destroy(e, tex2d);
     render_mesh_destroy(e, m);
