@@ -152,6 +152,7 @@ jobs:
           ./build/render/game_bridge_test build/game_root build/game_bridge_tex.ppm --width 640 --height 480 --frames 2 --body-tex
           test -s build/game_bridge_tex.ppm
           head -c 2 build/game_bridge_tex.ppm | grep -q P6
+          ! cmp -s build/game_bridge.ppm build/game_bridge_tex.ppm
           ls -lh build/game_bridge_tex.ppm
 
       - name: Artefacto

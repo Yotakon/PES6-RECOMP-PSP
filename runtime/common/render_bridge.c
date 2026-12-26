@@ -169,14 +169,16 @@ static int btex_has_player(const pes6_render_bridge *b, int db_id) {
 }
 
 static bridge_tex *tex_for_key(pes6_render_bridge *b, uint64_t key, const uint32_t *abgr, int w, int h) {
-    bridge_tex *victim = NULL;
+    int free_i = -1, lru_i = -1;
     for (int i = 0; i < BRIDGE_MAX_TEX; i++) {
         bridge_tex *t = &b->btex_mem[i];
-        if (t->used && t->key == key && t->w == w && t->h == h) { t->stamp = ++b->btex_clock; return t; }
-        if (!t->used) { if (!victim) victim = t; }
-        else if (!victim || t->stamp < victim->stamp) victim = t;
+        if (!t->used) { if (free_i < 0) free_i = i; continue; }
+        if (t->key == key && t->w == w && t->h == h) { t->stamp = ++b->btex_clock; return t; }
+        if (lru_i < 0 || t->stamp < b->btex_mem[lru_i].stamp) lru_i = i;
     }
-    if (!victim) return NULL;
+    const int pick = free_i >= 0 ? free_i : lru_i;
+    if (pick < 0) return NULL;
+    bridge_tex *victim = &b->btex_mem[pick];
     const size_t n = (size_t)w * (size_t)h;
     uint32_t *copy = (uint32_t *)malloc(n * sizeof(uint32_t));
     if (!copy) return NULL;
@@ -465,7 +467,8 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
         }
     }
     bb->mesh = m; bb->model = model; bb->cats = cats; bb->node = node;
-    bb->textured = textured; bb->tex_gen = textured ? b->btex_gen : 0;
+    bb->textured = have_tex; bb->tex_gen = have_tex ? b->btex_gen : 0;
+    (void)textured;
     return 0;
 }
 
