@@ -47,7 +47,8 @@ typedef struct {
     float *live;
     float *pose;
     uint8_t *done;
-    float *voff;                  /* nv * 3 desplazamientos de reposo por vertice */
+    uint32_t *node_v[2];          /* vertice del modelo de cada nodo de tela por variante */
+    uint32_t node_n[2];
 } bridge_cloth;
 
 static void cloth_free(bridge_cloth *c);
@@ -739,7 +740,8 @@ static void cloth_free(bridge_cloth *c) {
     }
     p6m_model_free(&c->M);
     free(c->kind); free(c->parent); free(c->t1); free(c->local); free(c->inv_bind);
-    free(c->live); free(c->pose); free(c->done); free(c->voff);
+    free(c->live); free(c->pose); free(c->done);
+    free(c->node_v[0]); free(c->node_v[1]);
     free(c);
 }
 
@@ -777,9 +779,8 @@ static bridge_cloth *cloth_prepare(const p6m_model *M, int loose_ok) {
     c->live = (float *)calloc((size_t)M->nbones, 16 * sizeof(float));
     c->pose = (float *)calloc((size_t)M->nbones, 16 * sizeof(float));
     c->done = (uint8_t *)calloc(M->nbones, 1);
-    c->voff = (float *)calloc((size_t)M->nv, 3 * sizeof(float));
     if (!C->pos || !C->joints || !C->weights || !C->idx || !C->sec || !c->kind || !c->parent || !c->t1 ||
-        !c->local || !c->inv_bind || !c->live || !c->pose || !c->done || !c->voff) {
+        !c->local || !c->inv_bind || !c->live || !c->pose || !c->done) {
         cloth_free(c); return NULL;
     }
     memcpy(C->pos, M->pos, (size_t)M->nv * 3u * sizeof(float));
@@ -804,7 +805,15 @@ static bridge_cloth *cloth_prepare(const p6m_model *M, int loose_ok) {
     }
     if (!rig_ok || seen != 0x7FFFFu) { cloth_free(c); return NULL; }
     (void)loose_ok;
-    for (int loose = 0; loose < 2; loose++) c->cloth[loose] = p6mcloth_build(C, loose);
+    for (int loose = 0; loose < 2; loose++) {
+        c->cloth[loose] = p6mcloth_build(C, loose);
+        if (!c->cloth[loose]) continue;
+        const uint32_t nn = p6mcloth_nodes(c->cloth[loose]);
+        c->node_v[loose] = (uint32_t *)malloc((size_t)(nn ? nn : 1) * sizeof(uint32_t));
+        if (!c->node_v[loose]) { p6mcloth_free(c->cloth[loose]); c->cloth[loose] = NULL; continue; }
+        c->node_n[loose] = nn;
+        for (uint32_t i = 0; i < nn; i++) c->node_v[loose][i] = p6mcloth_node_vertex(c->cloth[loose], i);
+    }
     if (!c->cloth[0] && !c->cloth[1]) { cloth_free(c); return NULL; }
     return c;
 }
@@ -1621,17 +1630,11 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
                     cloth_pose(cl, t1w);
                     p6mcloth_step(pc, cl->state[loose], cl->pose, cloth_vb);
                     const float *off = p6mcloth_offsets(cl->state[loose]);
-                    const uint32_t nn = p6mcloth_nodes(pc);
-                    memset(cl->voff, 0, (size_t)cl->M.nv * 3u * sizeof(float));
-                    for (uint32_t vi = 0; vi < cl->M.nv; vi++) {
-                        const int n = p6mcloth_node_of(pc, vi);
-                        if (n >= 0 && (uint32_t)n < nn)
-                            memcpy(&cl->voff[3u * vi], &off[3u * (uint32_t)n], 3u * sizeof(float));
-                    }
-                    if (render_mesh_set_vertex_offsets(bb->mesh, cl->voff, cl->M.nv) == 0) applied = 1;
+                    if (render_mesh_set_vertex_offsets(bb->mesh, cl->node_v[loose], off, cl->node_n[loose]) == 0)
+                        applied = 1;
                 }
             }
-            if (!applied) memset(cl->voff, 0, (size_t)cl->M.nv * 3u * sizeof(float));
+            if (!applied) (void)render_mesh_set_vertex_offsets(bb->mesh, NULL, NULL, 0);
             if (applied) b->st.cloth++;
         }
         memset(&inst[ni], 0, sizeof inst[ni]);

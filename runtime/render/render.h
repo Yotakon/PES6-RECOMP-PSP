@@ -122,9 +122,9 @@ int render_mesh_set_live_rig(render_mesh *m, const float *t1);
 /* Copia hasta max matrices de skin actuales (diagnostico/pruebas); devuelve cuantas copio. */
 uint32_t render_mesh_get_bones(const render_mesh *m, float *mats, uint32_t max);
 
-/* Desplazamientos por vertice en espacio de reposo (tela P6M): guarda la base la primera vez y
- * reescribe posicion = base + off3[i] en el buffer de vertices (la piel los aplica despues). */
-int render_mesh_set_vertex_offsets(render_mesh *m, const float *off3, uint32_t count);
+/* Desplazamientos de tela P6M en espacio de reposo para los vertices de `vidx` (count): guarda la
+ * base la primera vez, restaura los vertices del envio anterior y escribe base + off3[k]. */
+int render_mesh_set_vertex_offsets(render_mesh *m, const uint32_t *vidx, const float *off3, uint32_t count);
 
 /* Luces y niebla del GE para esta malla. `model` es la matriz de mundo 4x4 column-major que
  * se usa para normal/posicion mundial (identidad si la malla ya viene en mundo, p. ej. skin).

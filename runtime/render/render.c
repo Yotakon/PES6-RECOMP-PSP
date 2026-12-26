@@ -141,6 +141,8 @@ struct render_mesh {
     void *bmap, *lmap;
     render_vertex *base;
     render_vertex *obase;
+    uint32_t *olist;
+    uint32_t onum;
     void *vmap;
     render_morph *morph;
     uint32_t nmorph;
@@ -1603,21 +1605,31 @@ int render_mesh_update_texture_abgr(render_engine *e, render_mesh *m, uint32_t i
     return 0;
 }
 
-int render_mesh_set_vertex_offsets(render_mesh *m, const float *off3, uint32_t count) {
-    if (!m || !m->vmap || (count && !off3)) return -1;
-    if (count > m->nv) count = m->nv;
+int render_mesh_set_vertex_offsets(render_mesh *m, const uint32_t *vidx, const float *off3, uint32_t count) {
+    if (!m || !m->vmap || (count && (!vidx || !off3))) return -1;
     if (!m->obase) {
         m->obase = (render_vertex *)malloc((size_t)m->nv * sizeof *m->obase);
         if (!m->obase) return -1;
         memcpy(m->obase, m->vmap, (size_t)m->nv * sizeof *m->obase);
     }
     render_vertex *dst = (render_vertex *)m->vmap;
-    memcpy(dst, m->obase, (size_t)m->nv * sizeof *dst);
-    for (uint32_t i = 0; i < count; i++) {
-        dst[i].pos[0] += off3[3u * i];
-        dst[i].pos[1] += off3[3u * i + 1];
-        dst[i].pos[2] += off3[3u * i + 2];
+    for (uint32_t i = 0; i < m->onum; i++) {
+        const uint32_t vi = m->olist[i];
+        if (vi < m->nv) memcpy(dst[vi].pos, m->obase[vi].pos, 3u * sizeof(float));
     }
+    if (count) {
+        uint32_t *lst = (uint32_t *)realloc(m->olist, (size_t)count * sizeof(uint32_t));
+        if (!lst) return -1;
+        m->olist = lst;
+        uint32_t keep = 0;
+        for (uint32_t k = 0; k < count; k++) {
+            const uint32_t vi = vidx[k];
+            if (vi >= m->nv) continue;
+            for (int a = 0; a < 3; a++) dst[vi].pos[a] = m->obase[vi].pos[a] + off3[3u * k + (uint32_t)a];
+            m->olist[keep++] = vi;
+        }
+        m->onum = keep;
+    } else m->onum = 0;
     return 0;
 }
 
@@ -1692,6 +1704,7 @@ void render_mesh_destroy(render_engine *e, render_mesh *m) {
     }
     free(m->base);
     free(m->obase);
+    free(m->olist);
     for (uint32_t i = 0; i < m->nmorph; i++) {
         free(m->morph[i].vidx); free(m->morph[i].dv);
         free(m->morph[i].dnv); free(m->morph[i].duv);
