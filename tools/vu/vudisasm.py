@@ -90,8 +90,8 @@ def _imm5(c):
 
 
 def _imm11(c):
-    v = c & 0x3FF
-    return v - 0x400 if v & 0x400 else v
+    v = c & 0x7FF
+    return v - 0x800 if v & 0x400 else v
 
 
 def _imm15(c):
