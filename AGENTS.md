@@ -2146,4 +2146,7 @@ Aprendido (22/12):
   para saltar a todos los jugadores) de croqueta (también tras el último golpe de diagonal y salto) y sombrero;
   el sombrero sujeta el balón con la posición, no con la protección. `flick_watch` suelta al jugador si
   `PES6_LAST_TOUCH`/`PES6_BALL_OWNER` pasan a otro.
-- Compilado y probado: solo sintaxis de `rules.c`; falta la prueba en partido (build de escritorio en curso).
+- Verificado en headless de escritorio sin cuerpos P6M (`PES6_IO_ROOT=tmp/flick_io_np6m`, Barcelona-Athletic en
+  `8@815`): croqueta normal/inversa/diagonal/salto, sombrero atrás y arcoíris parado disparan y completan el clip;
+  vídeo de las jugadas en `/storage/emulated/0/Download/previa_fintas.mp4` (copia `tmp/preview/previa_fintas.mp4`).
+  El stick derecho se da relativo a la mirada del jugador (`+0x26`), no a la pantalla. Falta prueba en dispositivo.

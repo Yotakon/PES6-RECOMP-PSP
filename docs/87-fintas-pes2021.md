@@ -536,4 +536,12 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 - Así el rival puede robar el balón en cualquier cuadro en que esté libre (antes del primer toque, entre toques,
   tras el segundo y durante el arrastre del sombrero); la predicción del lanzamiento arcoíris mantiene su
   protección hasta caer.
-- Pendiente: prueba en partido (sin verificar aún en dispositivo).
+- Verificado en headless de escritorio (25/12/2026, `PES6_IO_ROOT=tmp/flick_io_np6m` sin `assets/bodies` -> cuerpos PSP
+  del juego, `PES6_DISC_ISO=/storage/emulated/0/PES6Recomp/pes6.iso`, `PES6_GPU=1`, `PES6_VK_LIB=/system/lib64/libvulkan.so`,
+  `HOME_SLOT=79 AWAY_SLOT=78 tools/club_match.sh`): Eto'o con el balón parado en el saque (último toque 10, pad 0,
+  `facing 0xD000`), stick derecho a 45° por delante de su mirada (`rx=79, ry=245`) + L1 a partir de 8@815:
+  `[flick] croqueta second touch fwd 0.32 m ... regate 18 steps`, salida `[flick] regate 4.94 m/s for 20 steps`.
+  Grabadas y unidas las previas de croqueta normal, inversa, diagonal (L1+L2), salto (L2), sombrero atrás (L2+stick
+  a la espalda) y arcoíris parado (R3×2): `/storage/emulated/0/Download/previa_fintas.mp4` (11.4 s, 960×544, 60 fps;
+  copia en `tmp/preview/previa_fintas.mp4`). El gesto debe ir referido al rumbo del jugador (`+0x26`), no a la pantalla.
+- Pendiente: prueba en dispositivo Android.
