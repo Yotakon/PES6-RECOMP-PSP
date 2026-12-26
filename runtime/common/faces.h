@@ -3,5 +3,7 @@
 #define PES6_FACES_H
 
 void pes6_faces_init(void);
+/* db_id del jugador cuya cabeza/cara se esta dibujando en el GE, o -1. */
+int pes6_faces_current(void);
 
 #endif

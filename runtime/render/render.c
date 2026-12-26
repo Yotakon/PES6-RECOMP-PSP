@@ -1331,6 +1331,18 @@ int render_mesh_set_morph(render_mesh *m, uint32_t index, float weight) {
     return 0;
 }
 
+int render_mesh_set_morphs(render_mesh *m, const float *weights, uint32_t count) {
+    if (!m || !m->morph || !m->base || !m->vmap) return -1;
+    if (count && !weights) return -1;
+    int changed = 0;
+    const uint32_t n = count < m->nmorph ? count : m->nmorph;
+    for (uint32_t i = 0; i < n; i++) {
+        if (m->morph[i].weight != weights[i]) { m->morph[i].weight = weights[i]; changed = 1; }
+    }
+    if (changed) mesh_apply_morphs(m);
+    return 0;
+}
+
 uint32_t render_mesh_anim_count(const render_mesh *m) { return m ? m->nanims : 0; }
 
 static void sample_chan(const render_chan *c, float t, float out[4]) {

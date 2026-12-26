@@ -87,6 +87,8 @@ int render_mesh_set_bones(render_mesh *m, const float *mats, uint32_t count);
  * y se actualiza el buffer de vertices (las caras usan 15 gestos). */
 uint32_t render_mesh_morph_count(const render_mesh *m);
 int render_mesh_set_morph(render_mesh *m, uint32_t index, float weight);
+/* Fija hasta `count` pesos de morph de una vez (recalcula la malla una sola vez). */
+int render_mesh_set_morphs(render_mesh *m, const float *weights, uint32_t count);
 
 /* Animaciones P6M embebidas (bloque ANIM): muestrea un clip en `time` segundos y actualiza las
  * matrices de skin (despues se puede sobrescribir con render_mesh_set_bones). */

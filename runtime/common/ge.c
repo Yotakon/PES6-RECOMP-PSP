@@ -20,6 +20,7 @@
 #include "inner.h"
 #include "png.h"
 #include "p6mbody.h"
+#include "faces.h"
 
 #include <psprecomp/hle.h>
 #include "eye_uv.h"
@@ -251,8 +252,12 @@ extern void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_ke
                                             const uint32_t *abgr, int w, int h,
                                             float su, float sv, float ou, float ov,
                                             int blend, int blend_a, int blend_b, int blend_eq,
-                                            int atest, int atest_ref) __attribute__((weak));
+                                            int atest, int atest_ref, int clamp_u, int clamp_v)
+    __attribute__((weak));
 extern void pes6_render_bridge_capture_ball(const float model[16]) __attribute__((weak));
+extern void pes6_render_bridge_capture_face_active(int db_id, const float world[12],
+                                                   const float morph[15], const float eye_uv[4],
+                                                   const float eye_ref[4]) __attribute__((weak));
 static int hook_ball(pes6_ge_ball_fn fn, uint32_t v, uint32_t c, const pes6_ge_mesh **mesh);
 static const pes6_ge_mesh *hook_scene(const float camera[12], int *count);
 static int hook_overlay(const float view[12], pes6_ge_pt *out, int max);
@@ -2237,6 +2242,18 @@ static int face_slot(uint32_t vaddr) {
         if ((vaddr & 0x0FFFFFFFu) >= g_face[i].lo && (vaddr & 0x0FFFFFFFu) < g_face[i].hi) return (int)g_face[i].slot;
     return -1;
 }
+
+/* La cabeza P6M que el GE acaba de dibujar (faces_mesh): su mundo, gestos y ojos van al puente. */
+static void bridge_capture_face(void) {
+    if (!pes6_render_bridge_capture_face_active) return;
+    const int fid = pes6_faces_current();
+    if (fid <= 0) return;
+    float er[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const float *r0 = eye_ref_get(0), *r1 = eye_ref_get(1);
+    if (r0) { er[0] = r0[0]; er[1] = r0[1]; }
+    if (r1) { er[2] = r1[0]; er[3] = r1[1]; }
+    pes6_render_bridge_capture_face_active(fid, S.world, g_morph_w, g_eye_uv, er);
+}
 void pes6_ge_morph_weight(uint64_t i, uint64_t bits) {   /* el peso tal cual, con su signo */
     const uint32_t b = (uint32_t)bits;
     if (i < 15) memcpy(&g_morph_w[i], &b, 4);
@@ -3307,7 +3324,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                             f24(S.cmd[C_TEXSCALEV]), f24(S.cmd[C_TEXOFFSETV]));
         const int by_part = face && face->part[0] + face->part[1] + face->part[2] > 0;
         if (by_part) {                  /* pieza a pieza: cada una en lugar de la del juego */
-            if (slot < 4 && !(g_face_done & (1u << slot))) mesh_draw(face, &c, slot);
+            if (slot < 4 && !(g_face_done & (1u << slot))) {
+                bridge_capture_face();
+                mesh_draw(face, &c, slot);
+            }
             g_face_done |= 1u << slot;
             drawable = 0;
         } else if (face && slot > 0) {  /* malla entera: los ojos y la boca del juego sobran */
@@ -3338,7 +3358,8 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                             pes6_render_bridge_capture_body(pid, node, tk, px, tw, th,
                                 f24(S.cmd[C_TEXSCALEU]), f24(S.cmd[C_TEXSCALEV]),
                                 f24(S.cmd[C_TEXOFFSETU]), f24(S.cmd[C_TEXOFFSETV]),
-                                c.blend, c.blend_a, c.blend_b, c.blend_eq, c.atest, c.atest_ref);
+                                c.blend, c.blend_a, c.blend_b, c.blend_eq, c.atest, c.atest_ref,
+                                c.tex.clamp_u, c.tex.clamp_v);
                         }
                     }
                     mesh_draw(bm, &c, -1);
@@ -3373,7 +3394,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 sub = hook_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             }
         }
-        if (sub) { mesh_draw(sub, &c, -1); g_mesh_skip = 1;
+        if (sub) { bridge_capture_face(); mesh_draw(sub, &c, -1); g_mesh_skip = 1;
             g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
             g_mesh_node = g_node; g_mesh_skipped = 0; }
 

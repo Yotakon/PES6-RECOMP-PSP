@@ -2,6 +2,8 @@
 #include "render_bridge.h"
 
 #include "assets.h"
+#include "inner.h"
+#include "mesh.h"
 #include "p6mesh.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
@@ -16,6 +18,7 @@
 #define BRIDGE_MAX_STAD 384
 #define BRIDGE_MAX_BTEX 512
 #define BRIDGE_MAX_TEX 256
+#define BRIDGE_MAX_FACES 64
 
 typedef struct {
     uint32_t node;
@@ -37,6 +40,7 @@ typedef struct {
     uint32_t node;
     uint32_t tex_gen;
     int textured;
+    int inner_on, inner;
 } bridge_body;
 
 typedef struct {
@@ -52,8 +56,18 @@ typedef struct {
     int db_id, node, tex;
     float su, sv, ou, ov;
     uint8_t blend, blend_a, blend_b, blend_eq, atest, atest_ref;
+    uint8_t clamp_u, clamp_v;
     uint64_t stamp;
 } bridge_btex;
+
+typedef struct {
+    int used, db_id, captured;
+    const struct pes6_mesh *src;
+    render_mesh *mesh;
+    int eye_mat[2];                /* materiales de ojos por lado (z<=0 / z>0), -1 si no hay */
+    float model[16], morph[15], eye_uv[4], eye_ref[4];
+    uint64_t stamp;
+} bridge_face;
 
 struct pes6_render_bridge {
     render_engine *e;
@@ -76,6 +90,8 @@ struct pes6_render_bridge {
     bridge_btex btex[BRIDGE_MAX_BTEX];
     uint32_t btex_gen;
     uint64_t btex_clock;
+    bridge_face face[BRIDGE_MAX_FACES];
+    uint64_t face_clock;
     bridge_rig rig[BRIDGE_MAX_RIGS];
     int nrig;
     uint64_t rig_clock;
@@ -203,7 +219,7 @@ void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_key,
                                      const uint32_t *abgr, int w, int h,
                                      float su, float sv, float ou, float ov,
                                      int blend, int blend_a, int blend_b, int blend_eq,
-                                     int atest, int atest_ref) {
+                                     int atest, int atest_ref, int clamp_u, int clamp_v) {
     pes6_render_bridge *b = g_active;
     if (!b || db_id <= 0 || node <= 0 || !abgr || w <= 0 || h <= 0) return;
     int tex_id = -1;
@@ -229,17 +245,20 @@ void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_key,
         e->su = su; e->sv = sv; e->ou = ou; e->ov = ov;
         e->blend = (uint8_t)(blend != 0); e->blend_a = (uint8_t)blend_a; e->blend_b = (uint8_t)blend_b;
         e->blend_eq = (uint8_t)blend_eq; e->atest = (uint8_t)(atest != 0); e->atest_ref = (uint8_t)atest_ref;
+        e->clamp_u = (uint8_t)(clamp_u != 0); e->clamp_v = (uint8_t)(clamp_v != 0);
         e->stamp = ++b->btex_clock;
         b->btex_gen++;
         return;
     }
     const int changed = e->tex != tex_id || e->su != su || e->sv != sv || e->ou != ou || e->ov != ov ||
                         e->blend != (blend != 0) || e->blend_a != (uint8_t)blend_a || e->blend_b != (uint8_t)blend_b ||
-                        e->blend_eq != (uint8_t)blend_eq || e->atest != (atest != 0) || e->atest_ref != (uint8_t)atest_ref;
+                        e->blend_eq != (uint8_t)blend_eq || e->atest != (atest != 0) || e->atest_ref != (uint8_t)atest_ref ||
+                        e->clamp_u != (uint8_t)(clamp_u != 0) || e->clamp_v != (uint8_t)(clamp_v != 0);
     e->tex = tex_id;
     e->su = su; e->sv = sv; e->ou = ou; e->ov = ov;
     e->blend = (uint8_t)(blend != 0); e->blend_a = (uint8_t)blend_a; e->blend_b = (uint8_t)blend_b;
     e->blend_eq = (uint8_t)blend_eq; e->atest = (uint8_t)(atest != 0); e->atest_ref = (uint8_t)atest_ref;
+    e->clamp_u = (uint8_t)(clamp_u != 0); e->clamp_v = (uint8_t)(clamp_v != 0);
     e->stamp = ++b->btex_clock;
     if (changed) b->btex_gen++;
 }
@@ -275,6 +294,60 @@ void pes6_render_bridge_set_ball_p6m(pes6_render_bridge *b, const char *path) {
     render_mesh_destroy(b->e, b->ball);
     b->ball = NULL;
     b->ball_loaded[0] = 0;
+}
+
+static bridge_face *face_entry(pes6_render_bridge *b, int db_id) {
+    bridge_face *free_e = NULL;
+    for (int i = 0; i < BRIDGE_MAX_FACES; i++) {
+        bridge_face *f = &b->face[i];
+        if (f->used && f->db_id == db_id) return f;
+        if (!f->used && !free_e) free_e = f;
+    }
+    bridge_face *old = free_e;
+    if (!old) {
+        for (int i = 0; i < BRIDGE_MAX_FACES; i++)
+            if (!old || b->face[i].stamp < old->stamp) old = &b->face[i];
+        render_mesh_destroy(b->e, old->mesh);
+        memset(old, 0, sizeof *old);
+    }
+    old->used = 1; old->db_id = db_id;
+    return old;
+}
+
+void pes6_render_bridge_capture_face(pes6_render_bridge *b, int db_id, const float world[12],
+                                     const float morph[15], const float eye_uv[4],
+                                     const float eye_ref[4]) {
+    if (!b || db_id <= 0 || !world) return;
+    if (!fin4(world, 12, 1e7f)) return;
+    bridge_face *f = face_entry(b, db_id);
+    if (!f) return;
+    /* GE mesh_draw: la cabeza se dibuja con el tamano medio de sus tres ejes (anula el
+     * estiramiento de Editar) y en unidades int16/32768; el puente copia esa misma cuenta. */
+    float w[12];
+    memcpy(w, world, sizeof w);
+    float len[3];
+    for (int k = 0; k < 3; k++)
+        len[k] = sqrtf(w[k * 3] * w[k * 3] + w[k * 3 + 1] * w[k * 3 + 1] +
+                       w[k * 3 + 2] * w[k * 3 + 2]);
+    const float mean = cbrtf(len[0] * len[1] * len[2]);
+    if (mean > 0.0f && len[0] > 0.0f && len[1] > 0.0f && len[2] > 0.0f)
+        for (int k = 0; k < 9; k++) w[k] = world[k] * (mean / len[k / 3]);
+    const float sc = 1.0f / 32768.0f;
+    memset(f->model, 0, sizeof f->model);
+    for (int c = 0; c < 3; c++)
+        for (int r = 0; r < 3; r++) f->model[c * 4 + r] = w[c * 3 + r] * sc;
+    f->model[12] = w[9]; f->model[13] = w[10]; f->model[14] = w[11]; f->model[15] = 1.0f;
+    for (int i = 0; i < 15; i++) f->morph[i] = morph ? morph[i] : 0.0f;
+    for (int i = 0; i < 4; i++) f->eye_uv[i] = eye_uv ? eye_uv[i] : (i < 2 ? 1.0f : 0.0f);
+    for (int i = 0; i < 4; i++) f->eye_ref[i] = eye_ref ? eye_ref[i] : 0.0f;
+    f->captured = 1;
+    f->stamp = ++b->face_clock;
+}
+
+void pes6_render_bridge_capture_face_active(int db_id, const float world[12],
+                                            const float morph[15], const float eye_uv[4],
+                                            const float eye_ref[4]) {
+    if (g_active) pes6_render_bridge_capture_face(g_active, db_id, world, morph, eye_uv, eye_ref);
 }
 
 static void stad_clear(pes6_render_bridge *b) {
@@ -314,6 +387,10 @@ void pes6_render_bridge_destroy(pes6_render_bridge *b) {
     body_clear(b);
     render_mesh_destroy(b->e, b->ball);
     b->ball = NULL;
+    for (int i = 0; i < BRIDGE_MAX_FACES; i++) {
+        render_mesh_destroy(b->e, b->face[i].mesh);
+        b->face[i].mesh = NULL;
+    }
     if (g_active == b) g_active = NULL;
     free(b);
 }
@@ -367,9 +444,293 @@ static uint32_t bgr_to_rgba(const uint32_t *abgr, int w, int h, uint8_t **out) {
     return 1;
 }
 
-/* Crea la malla P6M del cuerpo con una textura/material por grupo de nodos capturados del GE. */
+/* Piezas de una cabeza P6M en el orden en que faces.c las encadena (base, pelo, boca,
+ * ojos, oclusion, eyeline, pestanas). */
+enum { FACE_P_FACE = 0, FACE_P_HAIR, FACE_P_MOUTH, FACE_P_EYES, FACE_P_OCCL,
+       FACE_P_LINE, FACE_P_LASH, FACE_P_N };
+
+static void face_mat_setup(p6m_mat *m, int tex, int atest_ref, int blend, const char *name) {
+    p6m_mat_default(m);
+    snprintf(m->name, sizeof m->name, "%s", name);
+    m->tex = tex;
+    m->atest = 1; m->atest_func = 7;
+    m->atest_ref = (uint8_t)(atest_ref ? atest_ref : 0x80);
+    m->atest_mask = 0xFF;
+    m->blend = (uint8_t)(blend ? 1 : 0);
+    m->blend_a = 2; m->blend_b = 3; m->blend_eq = 0; m->cull = 0;
+    m->uv_scale[0] = m->uv_scale[1] = 1.0f;
+    m->uv_offset[0] = m->uv_offset[1] = 0.0f;
+}
+
+/* Construye una malla multi-material con una cabeza pes6_mesh (cara + pelo + boca + ojos +
+ * eyeline + pestanas + oclusion) y sus 15 morphs. Los ojos van partidos por lado (z<=0 / z>0)
+ * con su propia transformacion UV de mirada (material uv_scale/uv_offset que fija el cuadro). */
+static render_mesh *face_mesh_from_pes6(pes6_render_bridge *b, const pes6_mesh *base,
+                                        int eye_mat[2], char *err, size_t errlen) {
+    eye_mat[0] = eye_mat[1] = -1;
+    if (!base) return NULL;
+    const pes6_mesh *parts[FACE_P_N] = { base, base->hair, base->mouth, base->eyes,
+                                         base->eyeoccl, base->eyeline, base->eyelash };
+    static const char *const pname[FACE_P_N] = { "cara", "pelo", "boca", "ojos",
+                                                 "oclusion", "eyeline", "pestanas" };
+    int inc[FACE_P_N] = { 0 };
+    const uint32_t *tpx[FACE_P_N] = { 0 };
+    int tw[FACE_P_N] = { 0 }, th[FACE_P_N] = { 0 }, tidx[FACE_P_N];
+    uint32_t voff[FACE_P_N] = { 0 };
+    memset(tidx, 0xFF, sizeof tidx);
+    uint64_t nv_tot = 0, nt_tot = 0;
+    int ntex = 0, tex_piece[FACE_P_N];
+    for (int i = 0; i < FACE_P_N; i++) {
+        const pes6_mesh *p = parts[i];
+        if (!p || !p->v || !p->nv || !p->idx || !p->nt) continue;
+        const uint32_t *px = pes6_mesh_texture(p, &tw[i], &th[i]);
+        const int has_tex = px && tw[i] > 0 && th[i] > 0;
+        if (i != FACE_P_FACE && !has_tex) continue;      /* faces.c no encadena piezas sin textura */
+        inc[i] = 1;
+        voff[i] = (uint32_t)nv_tot;
+        nv_tot += p->nv;
+        nt_tot += p->nt;
+        if (has_tex) {
+            tpx[i] = px;
+            tidx[i] = ntex;
+            tex_piece[ntex++] = i;
+        } else {
+            tw[i] = th[i] = 0;
+        }
+    }
+    if (!nv_tot || !nt_tot) return NULL;
+    /* Dos pasadas del pelo/demas piezas con alfa sin umbral GEQUAL propio (faces.c: 0xE0 y 0x04). */
+    int passes2[FACE_P_N] = { 0 };
+    for (int i = 0; i < FACE_P_N; i++) {
+        const pes6_mesh *p = parts[i];
+        if (inc[i] && tpx[i] && p->alpha && !p->atest_ref) passes2[i] = 1;
+    }
+    typedef struct { int piece, side, pass; } fgroup;
+    fgroup grp[24];
+    int ng = 0;
+    int eye_tris[2] = { 0, 0 };
+    if (inc[FACE_P_EYES]) {
+        const pes6_mesh *p = parts[FACE_P_EYES];
+        for (uint32_t k = 0; k + 2 < p->nt * 3u; k += 3) {
+            const uint32_t ia = p->idx[k], ib = p->idx[k + 1], ic = p->idx[k + 2];
+            if (ia >= p->nv || ib >= p->nv || ic >= p->nv) continue;
+            const int sa = p->v[(size_t)ia * 8u + 2] > 0.0f;
+            const int sb = p->v[(size_t)ib * 8u + 2] > 0.0f;
+            const int sc = p->v[(size_t)ic * 8u + 2] > 0.0f;
+            if (sa != sb || sa != sc) {
+                if (err && errlen) snprintf(err, errlen, "render_bridge: cara %d: triangulo de ojos cruza z=0", base->id);
+                return NULL;
+            }
+            eye_tris[sa]++;
+        }
+    }
+    for (int i = 0; i < FACE_P_N && ng < 24; i++) {
+        if (!inc[i]) continue;
+        const int np = passes2[i] ? 2 : 1;
+        if (i == FACE_P_EYES) {
+            for (int side = 0; side < 2 && ng < 24; side++) {
+                if (!eye_tris[side]) continue;
+                for (int pass = 0; pass < np && ng < 24; pass++)
+                    grp[ng++] = (fgroup){ i, side, pass };
+            }
+        } else {
+            for (int pass = 0; pass < np && ng < 24; pass++)
+                grp[ng++] = (fgroup){ i, -1, pass };
+        }
+    }
+    if (!ng) return NULL;
+    uint64_t idx_cap = 0;
+    for (int g = 0; g < ng; g++) idx_cap += (uint64_t)parts[grp[g].piece]->nt * 3u;
+    p6m_model M;
+    p6m_model_init(&M);
+    M.nv = (uint32_t)nv_tot; M.nt = (uint32_t)(idx_cap / 3u);
+    M.profile = P6M_PROFILE_FULL;
+    M.pos = (float *)malloc((size_t)M.nv * 3u * sizeof(float));
+    M.nrm = (float *)malloc((size_t)M.nv * 3u * sizeof(float));
+    M.uv = (float *)malloc((size_t)M.nv * 2u * sizeof(float));
+    M.rgba = (uint8_t *)malloc((size_t)M.nv * 4u);
+    M.idx = (uint32_t *)malloc((size_t)idx_cap * sizeof(uint32_t));
+    M.nmats = (uint32_t)ng; M.nsec = (uint32_t)ng;
+    M.mats = (p6m_mat *)calloc((size_t)ng, sizeof *M.mats);
+    M.sec = (p6m_section *)calloc((size_t)ng, sizeof *M.sec);
+    M.ntex = (uint32_t)ntex;
+    M.tex = ntex ? (p6m_tex *)calloc((size_t)ntex, sizeof *M.tex) : NULL;
+    if (!M.pos || !M.nrm || !M.uv || !M.rgba || !M.idx || !M.mats || !M.sec || (ntex && !M.tex)) {
+        p6m_model_free(&M); return NULL;
+    }
+    for (int i = 0; i < FACE_P_N; i++) {
+        if (!inc[i]) continue;
+        const pes6_mesh *p = parts[i];
+        for (uint32_t k = 0; k < p->nv; k++) {
+            const float *v = p->v + (size_t)k * 8u;
+            const uint32_t o = voff[i] + k;
+            for (int a = 0; a < 3; a++) {
+                M.pos[3u * o + (uint32_t)a] = v[a];
+                M.nrm[3u * o + (uint32_t)a] = v[5 + a];
+            }
+            M.uv[2u * o] = v[3]; M.uv[2u * o + 1] = v[4];
+            M.rgba[4u * o] = M.rgba[4u * o + 1] = M.rgba[4u * o + 2] = M.rgba[4u * o + 3] = 255;
+        }
+    }
+    for (int t = 0; t < ntex; t++) {
+        const int i = tex_piece[t];
+        p6m_tex *tx = &M.tex[t];
+        tx->w = tw[i]; tx->h = th[i]; tx->fmt = 0;
+        tx->len = (size_t)tx->w * (size_t)tx->h * 4u;
+        tx->data = (uint8_t *)malloc(tx->len);
+        if (!tx->data) { p6m_model_free(&M); return NULL; }
+        for (size_t k = 0; k < (size_t)tx->w * (size_t)tx->h; k++) {
+            const uint32_t c = tpx[i][k];
+            tx->data[4u * k + 0] = (uint8_t)(c & 0xFFu);
+            tx->data[4u * k + 1] = (uint8_t)((c >> 8) & 0xFFu);
+            tx->data[4u * k + 2] = (uint8_t)((c >> 16) & 0xFFu);
+            tx->data[4u * k + 3] = (uint8_t)((c >> 24) & 0xFFu);
+        }
+    }
+    int g_write[24];
+    uint32_t out_idx = 0;
+    for (int g = 0; g < ng; g++) {
+        const int i = grp[g].piece, side = grp[g].side, pass = grp[g].pass;
+        const pes6_mesh *p = parts[i];
+        const int np = passes2[i] ? 2 : 1;
+        int atest_ref, blend, write;
+        if (np == 2) {
+            atest_ref = pass ? 0x04 : 0xE0;
+            blend = pass ? 1 : 0;
+            write = pass ? 0 : 1;
+        } else {
+            atest_ref = p->atest_ref ? p->atest_ref : 0x80;
+            blend = p->blend ? 1 : 0;
+            write = !blend;
+        }
+        g_write[g] = write;
+        face_mat_setup(&M.mats[g], tidx[i], atest_ref, blend, pname[i]);
+        p6m_section *sec = &M.sec[g];
+        sec->node = 8; sec->cat = 0; sec->mat = (uint32_t)g;
+        sec->first_index = out_idx;
+        const uint32_t first = out_idx;
+        for (uint32_t k = 0; k + 2 < p->nt * 3u; k += 3) {
+            const uint32_t ia = p->idx[k], ib = p->idx[k + 1], ic = p->idx[k + 2];
+            if (ia >= p->nv || ib >= p->nv || ic >= p->nv) continue;
+            if (i == FACE_P_EYES) {
+                const int s = p->v[(size_t)ia * 8u + 2] > 0.0f;
+                if (s != side) continue;
+            }
+            M.idx[out_idx++] = voff[i] + ia;
+            M.idx[out_idx++] = voff[i] + ib;
+            M.idx[out_idx++] = voff[i] + ic;
+        }
+        sec->index_count = out_idx - first;
+        if (i == FACE_P_EYES && side >= 0) eye_mat[side] = g;
+    }
+    M.nt = out_idx / 3u;
+    /* 15 gestos faciales: se conservan los indices aunque algun canal quede vacio. */
+    M.morph = (p6m_morph_chan *)calloc(PES6_MORPHS, sizeof *M.morph);
+    if (!M.morph) { p6m_model_free(&M); return NULL; }
+    uint32_t total_delta = 0;
+    for (int g = 0; g < PES6_MORPHS; g++) {
+        p6m_morph_chan *ch = &M.morph[g];
+        snprintf(ch->name, sizeof ch->name, "gesture_%d", g);
+        ch->flags = P6M_MORPH_POS; ch->weight = 0.0f;
+        uint32_t cnt = 0;
+        for (int i = 0; i < FACE_P_N; i++) {
+            const pes6_mesh *p = parts[i];
+            if (!inc[i] || !p->morph) continue;
+            for (uint32_t v = 0; v < p->nv; v++) {
+                const float *d = p->morph + ((size_t)g * p->nv + v) * 3u;
+                if (d[0] != 0.0f || d[1] != 0.0f || d[2] != 0.0f) cnt++;
+            }
+        }
+        ch->count = cnt;
+        if (!cnt) continue;
+        ch->vidx = (uint32_t *)malloc((size_t)cnt * sizeof(uint32_t));
+        ch->dv = (float *)malloc((size_t)cnt * 3u * sizeof(float));
+        if (!ch->vidx || !ch->dv) { p6m_model_free(&M); return NULL; }
+        uint32_t k = 0;
+        for (int i = 0; i < FACE_P_N; i++) {
+            const pes6_mesh *p = parts[i];
+            if (!inc[i] || !p->morph) continue;
+            for (uint32_t v = 0; v < p->nv; v++) {
+                const float *d = p->morph + ((size_t)g * p->nv + v) * 3u;
+                if (d[0] == 0.0f && d[1] == 0.0f && d[2] == 0.0f) continue;
+                ch->vidx[k] = voff[i] + v;
+                ch->dv[3u * k] = d[0]; ch->dv[3u * k + 1] = d[1]; ch->dv[3u * k + 2] = d[2];
+                k++;
+            }
+        }
+        total_delta += cnt;
+    }
+    if (!total_delta) { free(M.morph); M.morph = NULL; M.nmorph = 0; }
+    else M.nmorph = PES6_MORPHS;
+    char label[64];
+    snprintf(label, sizeof label, "face_%d", base->id);
+    render_mesh *rm = render_mesh_from_model(b->e, &M, label, err, errlen);
+    if (!rm) return NULL;
+    for (int g = 0; g < ng; g++) {
+        if (render_mesh_set_material_depth(b->e, rm, (uint32_t)g, 1, g_write[g], err, errlen) != 0) {
+            render_mesh_destroy(b->e, rm); return NULL;
+        }
+    }
+    return rm;
+}
+
+static int model_has_inner(const p6m_model *M, uint64_t want) {
+    for (uint32_t s = 0; s < M->nsec; s++) {
+        const p6m_section *sec = &M->sec[s];
+        if (sec->node != 0x65 || sec->cat >= 64) continue;
+        if (!((want >> sec->cat) & 1ull)) continue;
+        if (sec->first_index + sec->index_count <= (uint64_t)M->nt * 3u && sec->index_count >= 3) return 1;
+    }
+    return 0;
+}
+
+/* Color dominante de las mangas de la camiseta con la textura/UV capturados del GE (mismo
+ * calculo que p6mbody.c sleeve_probe + ge.c probe + pes6_inner_dominant). */
+static uint32_t inner_color_for(pes6_render_bridge *b, int db_id, const p6m_model *M, uint64_t cats) {
+    const bridge_btex *sh = btex_find(b, db_id, 0x68);
+    if (!sh) return 0;
+    const bridge_tex *tx = &b->btex_mem[sh->tex];
+    if (!tx->used || !tx->px || tx->w <= 0 || tx->h <= 0) return 0;
+    const uint64_t sleeve = (1ull << 3) | (1ull << 4) | (1ull << 31) | (1ull << 32) | (1ull << 33);
+    float probe[256][2];
+    uint32_t n = 0;
+    for (uint32_t s = 0; s < M->nsec && n < 256; s++) {
+        const p6m_section *sec = &M->sec[s];
+        if (sec->node != 0x68 || sec->cat >= 64) continue;
+        if (!((cats >> sec->cat) & 1ull) || !((sleeve >> sec->cat) & 1ull)) continue;
+        if ((uint64_t)sec->first_index + sec->index_count > (uint64_t)M->nt * 3u) continue;
+        for (uint32_t k = 0; k + 2 < sec->index_count && n < 256; k += 3) {
+            const uint32_t *ix = M->idx + sec->first_index + k;
+            if (ix[0] >= M->nv || ix[1] >= M->nv || ix[2] >= M->nv) continue;
+            for (int c = 0; c < 2; c++)
+                probe[n][c] = (M->uv[2u * ix[0] + (uint32_t)c] + M->uv[2u * ix[1] + (uint32_t)c] +
+                               M->uv[2u * ix[2] + (uint32_t)c]) / 3.0f;
+            n++;
+        }
+    }
+    if (!n) return 0;
+    uint32_t texel[256];
+    for (uint32_t i = 0; i < n; i++) {
+        const float u = (1.0f + probe[i][0] / 8.0f) * sh->su + sh->ou;
+        const float v = (1.0f + probe[i][1] / 8.0f) * sh->sv + sh->ov;
+        int x = (int)floorf(u * (float)tx->w);
+        int y = (int)floorf(v * (float)tx->h);
+        if (sh->clamp_u) { if (x < 0) x = 0; else if (x >= tx->w) x = tx->w - 1; }
+        else x &= tx->w - 1;
+        if (sh->clamp_v) { if (y < 0) y = 0; else if (y >= tx->h) y = tx->h - 1; }
+        else y &= tx->h - 1;
+        texel[i] = tx->px[y * tx->w + x];
+    }
+    return pes6_inner_dominant(texel, n);
+}
+
+/* Crea la malla P6M del cuerpo con una textura/material por grupo de nodos capturados del GE.
+ * Si el jugador tiene inner (inner.c) y color de manga, las piezas 54/55 sustituyen a la piel
+ * de brazos/munecas con la textura de arrugas propia. */
 static render_mesh *body_from_captures(pes6_render_bridge *b, int db_id, const char *path,
-                                       uint64_t cats, char *err, size_t errlen) {
+                                       uint64_t cats, int inner_on, int *inner_used,
+                                       char *err, size_t errlen) {
+    if (inner_used) *inner_used = 0;
     p6m_model M;
     char e0[256] = "";
     if (p6m_file_load(path, &M, e0, sizeof e0) != 0) {
@@ -377,6 +738,20 @@ static render_mesh *body_from_captures(pes6_render_bridge *b, int db_id, const c
         return NULL;
     }
     if (!M.nv || !M.nt || !M.sec || !M.nsec || !M.mats) { p6m_model_free(&M); return NULL; }
+    const int prepared = pes6_inner_prepare(&M);
+    int use_inner = 0;
+    uint64_t skin_cats = cats, inner_bits = 0;
+    uint32_t inner_color = 0;
+    if (inner_on && prepared && pes6_inner_get(db_id)) {
+        inner_color = inner_color_for(b, db_id, &M, cats);
+        if (inner_color) {
+            uint64_t skin = cats;
+            const uint64_t want = pes6_inner_split(&skin);
+            if (want && model_has_inner(&M, want)) {
+                inner_bits = want; skin_cats = skin; use_inner = 1;
+            }
+        }
+    }
     typedef struct { int node, tex; float su, sv, ou, ov; uint8_t blend, blend_a, blend_b, blend_eq, atest, atest_ref; } bgrp;
     bgrp grp[64];
     int ngrp = 0;
@@ -384,7 +759,7 @@ static render_mesh *body_from_captures(pes6_render_bridge *b, int db_id, const c
     const int maxg = (int)(sizeof grp / sizeof grp[0]);
     for (int i = 0; i < BRIDGE_MAX_BTEX; i++) {
         const bridge_btex *e = &b->btex[i];
-        if (!e->used || e->db_id != db_id || !e->node) continue;
+        if (!e->used || e->db_id != db_id || !e->node || e->node >= 0x10000) continue;
         int g = 0;
         while (g < ngrp &&
                !(grp[g].tex == e->tex && grp[g].su == e->su && grp[g].sv == e->sv &&
@@ -403,23 +778,28 @@ static render_mesh *body_from_captures(pes6_render_bridge *b, int db_id, const c
         nb++;
     }
     if (!ngrp || !nb) { p6m_model_free(&M); return NULL; }
-    /* Mapa nodo del P6M -> material del grupo capturado (varios nodos pueden compartir grupo). */
     p6m_section *nsec = (p6m_section *)calloc(M.nsec, sizeof *nsec);
     if (!nsec) { p6m_model_free(&M); return NULL; }
     uint32_t nk = 0;
     for (uint32_t s = 0; s < M.nsec; s++) {
         const p6m_section *sec = &M.sec[s];
-        if (sec->cat >= 64 || !((cats >> sec->cat) & 1ull)) continue;
+        if ((uint64_t)sec->first_index + sec->index_count > (uint64_t)M.nt * 3u) continue;
         int g = -1;
-        for (int i = 0; i < nb; i++) if (bnode[i] == (int)sec->node) { g = bmat[i]; break; }
-        if (g < 0) continue;
+        if (use_inner && sec->node == 0x65 && sec->cat < 64 && ((inner_bits >> sec->cat) & 1ull)) {
+            g = ngrp;                                     /* material del inner */
+        } else {
+            if (sec->cat >= 64 || !((skin_cats >> sec->cat) & 1ull)) continue;
+            for (int i = 0; i < nb; i++) if (bnode[i] == (int)sec->node) { g = bmat[i]; break; }
+            if (g < 0) continue;
+        }
         nsec[nk] = *sec;
         nsec[nk].mat = (uint32_t)g;
         nk++;
     }
     if (!nk) { free(nsec); p6m_model_free(&M); return NULL; }
-    p6m_mat *nm = (p6m_mat *)calloc((size_t)ngrp, sizeof *nm);
-    p6m_tex *nt = (p6m_tex *)calloc((size_t)ngrp, sizeof *nt);
+    const int ntex_n = ngrp + (use_inner ? 1 : 0);
+    p6m_mat *nm = (p6m_mat *)calloc((size_t)ntex_n, sizeof *nm);
+    p6m_tex *nt = (p6m_tex *)calloc((size_t)ntex_n, sizeof *nt);
     if (!nm || !nt) { free(nsec); free(nm); free(nt); p6m_model_free(&M); return NULL; }
     for (int g = 0; g < ngrp; g++) {
         const bridge_tex *tx = &b->btex_mem[grp[g].tex];
@@ -441,14 +821,35 @@ static render_mesh *body_from_captures(pes6_render_bridge *b, int db_id, const c
             free(nsec); free(nm); free(nt); p6m_model_free(&M); return NULL;
         }
     }
+    if (use_inner) {
+        uint32_t *buf = (uint32_t *)malloc((size_t)INNER_TW * INNER_TH * sizeof *buf);
+        if (!buf) { for (int k = 0; k < ngrp; k++) free(nt[k].data); free(nsec); free(nm); free(nt); p6m_model_free(&M); return NULL; }
+        pes6_inner_texture(inner_color, buf);
+        p6m_tex *tx = &nt[ngrp];
+        tx->w = INNER_TW; tx->h = INNER_TH; tx->fmt = 0; tx->len = (size_t)INNER_TW * INNER_TH * 4u;
+        if (!bgr_to_rgba(buf, INNER_TW, INNER_TH, &tx->data)) {
+            free(buf); for (int k = 0; k < ngrp; k++) free(nt[k].data); free(nsec); free(nm); free(nt); p6m_model_free(&M); return NULL;
+        }
+        free(buf);
+        p6m_mat *m = &nm[ngrp];
+        snprintf(m->name, sizeof m->name, "inner");
+        m->tex = ngrp;
+        m->atest = 1; m->atest_func = 7; m->atest_ref = 0x80; m->atest_mask = 0xFF;
+        m->blend = 0; m->blend_a = 2; m->blend_b = 3; m->blend_eq = 0; m->cull = 0;
+        m->uv_scale[0] = m->uv_scale[1] = 1.0f;
+        m->uv_offset[0] = m->uv_offset[1] = 0.0f;
+        m->base_color[0] = m->base_color[1] = m->base_color[2] = m->base_color[3] = 1.0f;
+    }
     free(M.sec); M.sec = nsec; M.nsec = nk;
-    free(M.mats); M.mats = nm; M.nmats = (uint32_t)ngrp;
+    free(M.mats); M.mats = nm; M.nmats = (uint32_t)ntex_n;
     for (uint32_t k = 0; k < M.ntex; k++) free(M.tex[k].data);
-    free(M.tex); M.tex = nt; M.ntex = (uint32_t)ngrp;
+    free(M.tex); M.tex = nt; M.ntex = (uint32_t)ntex_n;
     M.profile = P6M_PROFILE_FULL;
     char label[64];
     snprintf(label, sizeof label, "body_textured_%d", db_id);
-    return render_mesh_from_model(b->e, &M, label, err, errlen);
+    render_mesh *rm = render_mesh_from_model(b->e, &M, label, err, errlen);
+    if (rm && inner_used) *inner_used = use_inner;
+    return rm;
 }
 
 static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uint32_t node,
@@ -470,9 +871,11 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
     }
     uint64_t cats = chara_cats(c, o, p);
     const int have_tex = db_id > 0 && btex_has_player(b, db_id);
+    const int inner_on = db_id > 0 && pes6_inner_get(db_id);
     bridge_body *bb = &b->body[i];
     if (bb->mesh && bb->model == model && bb->cats == cats && bb->node == node &&
-        bb->tex_gen == (have_tex ? b->btex_gen : 0) && bb->textured == have_tex) return 0;
+        bb->tex_gen == (have_tex ? b->btex_gen : 0) && bb->textured == have_tex &&
+        bb->inner_on == inner_on) return 0;
     render_mesh_destroy(b->e, bb->mesh);
     memset(bb, 0, sizeof *bb);
     bb->model = -1;
@@ -480,9 +883,9 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
     snprintf(path, sizeof path, "%s/assets/bodies/body%04d.p6m", b->root, 996 + model);
     char e1[256] = "";
     render_mesh *m = NULL;
-    int textured = 0;
+    int textured = 0, inner_used = 0;
     if (have_tex) {
-        m = body_from_captures(b, db_id, path, cats, e1, sizeof e1);
+        m = body_from_captures(b, db_id, path, cats, inner_on, &inner_used, e1, sizeof e1);
         if (m) textured = 1;
     }
     if (!m) {
@@ -500,6 +903,7 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
     }
     bb->mesh = m; bb->model = model; bb->cats = cats; bb->node = node;
     bb->textured = have_tex; bb->tex_gen = have_tex ? b->btex_gen : 0;
+    bb->inner_on = inner_on; bb->inner = inner_used;
     (void)textured;
     return 0;
 }
@@ -714,6 +1118,44 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         ni++;
         b->st.players++;
         b->st.bodies++;
+        if (bb->inner) b->st.inner++;
+    }
+    for (int i = 0; i < BRIDGE_MAX_FACES; i++) {
+        bridge_face *f = &b->face[i];
+        if (!f->used || !f->captured) continue;
+        const pes6_mesh *src = pes6_mesh_for_player(f->db_id);
+        if (!src) { f->captured = 0; continue; }
+        if (!f->mesh || f->src != src) {
+            render_mesh_destroy(b->e, f->mesh);
+            f->mesh = NULL; f->src = NULL;
+            f->eye_mat[0] = f->eye_mat[1] = -1;
+            f->mesh = face_mesh_from_pes6(b, src, f->eye_mat, err, errlen);
+            if (!f->mesh) return -1;
+            f->src = src;
+            if (render_mesh_morph_count(f->mesh) > 0)
+                (void)render_mesh_set_morphs(f->mesh, f->morph, PES6_MORPHS);
+        } else if (render_mesh_morph_count(f->mesh) > 0) {
+            (void)render_mesh_set_morphs(f->mesh, f->morph, PES6_MORPHS);
+        }
+        if (src->eyes) {
+            for (int side = 0; side < 2; side++) {
+                if (f->eye_mat[side] < 0) continue;
+                const float du = (f->eye_ref[side * 2] != 0.0f && src->eyes->eye_dens[side][0] != 0.0f)
+                    ? src->eyes->eye_dens[side][0] / f->eye_ref[side * 2] : 1.0f;
+                const float dv = (f->eye_ref[side * 2 + 1] != 0.0f && src->eyes->eye_dens[side][1] != 0.0f)
+                    ? src->eyes->eye_dens[side][1] / f->eye_ref[side * 2 + 1] : 1.0f;
+                (void)render_mesh_set_material_uv(f->mesh, (uint32_t)f->eye_mat[side],
+                    f->eye_uv[0], f->eye_uv[1], f->eye_uv[2] * du, f->eye_uv[3] * dv);
+            }
+        }
+        if (ni < BRIDGE_MAX_INST) {
+            memset(&inst[ni], 0, sizeof inst[ni]);
+            inst[ni].mesh = f->mesh;
+            memcpy(inst[ni].model, f->model, sizeof f->model);
+            ni++;
+            b->st.faces++;
+        }
+        f->captured = 0;
     }
     const char *bpath = b->ball_path[0] ? b->ball_path : (pes6_balls_p6m_path ? pes6_balls_p6m_path() : NULL);
     if (bpath && bpath[0] && strcmp(bpath, b->ball_loaded) != 0) {

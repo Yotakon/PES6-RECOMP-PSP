@@ -8,10 +8,17 @@
  *
  *   game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]
  *                    [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]
+ *                    [--face-id ID] [--morph] [--eye] [--inner]
+ *
+ * --face-id captura la cabeza P6M de <root>/assets/heads/<ID>.p6m (o mods) para cada cuadro;
+ * --morph activa los 15 gestos a 1; --eye mueve la matriz UV de ojos; --inner exige que se
+ * dibuje el inner (la lista está en <root>/inner.txt, p. ej. "1").
  */
 #include "render.h"
 #include "render_bridge.h"
 #include "assets.h"
+#include "inner.h"
+#include "mesh.h"
 #include "p6mesh.h"
 #include "p6m.h"
 #include "pes6_game.h"
@@ -132,7 +139,8 @@ static void write_mat(uint32_t addr, const float m[16]) {
 int main(int argc, char **argv) {
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         fprintf(stdout, "uso: game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]\n"
-                        "                       [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]\n");
+                        "                       [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]\n"
+                        "                       [--face-id ID] [--morph] [--eye] [--inner]\n");
         return 0;
     }
     if (argc < 3) {
@@ -141,6 +149,7 @@ int main(int argc, char **argv) {
     }
     const char *root = argv[1], *out = argv[2];
     int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0, body_tex = 0;
+    int face_id = -1, morph = 0, eye = 0, want_inner = 0;
     const char *ball_path = NULL;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -151,6 +160,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--no-players")) no_players = 1;
         else if (!strcmp(argv[i], "--body-tex")) body_tex = 1;
         else if (!strcmp(argv[i], "--ball") && i + 1 < argc) ball_path = argv[++i];
+        else if (!strcmp(argv[i], "--face-id") && i + 1 < argc) face_id = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--morph")) morph = 1;
+        else if (!strcmp(argv[i], "--eye")) eye = 1;
+        else if (!strcmp(argv[i], "--inner")) want_inner = 1;
         else { fprintf(stderr, "game_bridge_test: opcion desconocida %s\n", argv[i]); return 2; }
     }
     if (width < 64 || height < 64 || frames < 1) { fprintf(stderr, "game_bridge_test: parametros invalidos\n"); return 2; }
@@ -188,6 +201,8 @@ int main(int argc, char **argv) {
     if (!e) { fprintf(stderr, "game_bridge_test: %s\n", err); psp_mem_free(); return 1; }
     if (no_readback) render_engine_set_readback(e, 0);
     pes6_p6mesh_init();
+    pes6_mesh_scan_native(root);
+    pes6_inner_init(root);
     pes6_render_bridge *b = pes6_render_bridge_create(e, root, err, sizeof err);
     if (!b) { fprintf(stderr, "game_bridge_test: %s\n", err); render_engine_destroy(e); psp_mem_free(); return 1; }
     if (pes6_render_bridge_set_stadium(b, no_stadium ? -1 : 2, 0) != 0) {
@@ -230,7 +245,7 @@ int main(int argc, char **argv) {
         for (unsigned k = 0; k < sizeof nodes / sizeof nodes[0]; k++) {
             uint32_t px[4] = { cols[k], cols[k], cols[k], cols[k] };
             pes6_render_bridge_capture_body(1, nodes[k], 0x7000u + k, px, 2, 2,
-                                            8.0f, 8.0f, -8.0f, -8.0f, 0, 0, 0, 0, 1, 1);
+                                            8.0f, 8.0f, -8.0f, -8.0f, 0, 0, 0, 0, 1, 1, 0, 0);
         }
     }
 
@@ -265,10 +280,24 @@ int main(int argc, char **argv) {
     mat4_id(ball_model);
     ball_model[0] = ball_model[5] = ball_model[10] = rad * 0.08f;
     ball_model[12] = center_world[0]; ball_model[13] = center_world[1]; ball_model[14] = center_world[2];
+    float face_world[12], face_morph[15] = {0}, face_eye[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+    float face_ref[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    if (face_id > 0) {
+        float fm[16];
+        const float fs = rad * 4.0f;
+        mat_trs(fm, center_world[0], center_world[1] + rad * 0.04f, center_world[2], 25.0f, fs);
+        for (int c = 0; c < 3; c++)
+            for (int r = 0; r < 3; r++) face_world[c * 3 + r] = fm[c * 4 + r];
+        face_world[9] = fm[12]; face_world[10] = fm[13]; face_world[11] = fm[14];
+        if (morph) for (int i = 0; i < 15; i++) face_morph[i] = 1.0f;
+        if (eye) { face_eye[0] = 0.8f; face_eye[1] = 0.9f; face_eye[2] = 0.05f; face_eye[3] = 0.02f; }
+    }
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     for (int f = 0; f < frames; f++) {
         if (ball_path) pes6_render_bridge_capture_ball(b, ball_model);
+        if (face_id > 0)
+            pes6_render_bridge_capture_face(b, face_id, face_world, face_morph, face_eye, face_ref);
         if (pes6_render_bridge_frame(b, err, sizeof err) != 0) {
             fprintf(stderr, "game_bridge_test: %s\n", err); goto fail;
         }
@@ -281,11 +310,12 @@ int main(int argc, char **argv) {
     pes6_render_bridge_stats st;
     pes6_render_bridge_stats_get(b, &st);
     fprintf(stderr, "game_bridge_test: %dx%d, %d cuadros, %.3f ms/cuadro, estadio %d (%d mallas), "
-                    "jugadores %d, cuerpos %d, draws %llu -> %s\n",
+                    "jugadores %d, cuerpos %d, caras %d, inner %d, draws %llu -> %s\n",
             width, height, frames, ms, st.stadium, st.stadium_meshes, st.players, st.bodies,
-            (unsigned long long)st.draws, out);
+            st.faces, st.inner, (unsigned long long)st.draws, out);
     if ((!no_stadium && st.stadium_meshes < 1) || (!no_players && (st.players < 1 || st.bodies < 1)) ||
-        (ball_path && !st.ball)) {
+        (ball_path && !st.ball) || (face_id > 0 && st.faces < 1) ||
+        (want_inner && st.inner < 1)) {
         fprintf(stderr, "game_bridge_test: escena incompleta\n"); goto fail;
     }
     pes6_render_bridge_destroy(b);

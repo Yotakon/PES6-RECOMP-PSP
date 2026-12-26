@@ -1027,6 +1027,8 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     return &g;
 }
 
+int pes6_faces_current(void) { return F.current; }
+
 void pes6_faces_init(void) {
     const char *log = getenv("PES6_FACE_LOG");
     F.log = log && *log >= '1' && *log <= '9' ? *log - '0' : 0;

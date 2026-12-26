@@ -68,6 +68,11 @@ add_executable(game_bridge_test
     "${COMMON}/assets.c"
     "${COMMON}/p6mesh.c"
     "${COMMON}/ps2vis.c"
+    "${COMMON}/mesh.c"
+    "${COMMON}/p6m_import.c"
+    "${COMMON}/png.c"
+    "${COMMON}/playerlist.c"
+    "${COMMON}/inner.c"
     "${COMMON}/render_bridge.c"
     "${PES6_ROOT}/third_party/psprecomp/src/mem.c"
 )

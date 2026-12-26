@@ -12,6 +12,16 @@ on:
       - 'runtime/common/render_bridge.h'
       - 'runtime/common/p6mbody.c'
       - 'runtime/common/ge.c'
+      - 'runtime/common/faces.c'
+      - 'runtime/common/faces.h'
+      - 'runtime/common/mesh.c'
+      - 'runtime/common/mesh.h'
+      - 'runtime/common/p6m_import.c'
+      - 'runtime/common/png.c'
+      - 'runtime/common/playerlist.c'
+      - 'runtime/common/inner.c'
+      - 'runtime/common/inner.h'
+      - 'runtime/common/eye_uv.h'
       - 'runtime/common/pes6_addrs.h'
       - 'runtime/common/p6m.h'
       - 'tools/render_test/**'
@@ -38,8 +48,9 @@ jobs:
       - name: Fixture P6M/P6PAK y capturas en lavapipe
         run: |
           set -euo pipefail
-          python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/fixture.p6pak --skinned build/fixture_skin.p6m --morph build/fixture_morph.p6m --blend build/fixture_blend.p6m --anim build/fixture_anim.p6m
+          python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/fixture.p6pak --skinned build/fixture_skin.p6m --morph build/fixture_morph.p6m --blend build/fixture_blend.p6m --anim build/fixture_anim.p6m --head build/head1.p6m
           python3 tools/p6m/p6m_lib.py info build/fixture.p6m
+          python3 tools/p6m/p6m_lib.py info build/head1.p6m
           python3 tools/p6m/p6m_lib.py info build/fixture_skin.p6m
           python3 tools/p6m/p6m_lib.py info build/fixture_morph.p6m
           python3 tools/p6m/p6m_lib.py info build/fixture_blend.p6m
@@ -125,9 +136,11 @@ jobs:
       - name: Probar puente de escena del partido (camara/estado -> estadio + 22 cuerpos)
         run: |
           set -euo pipefail
-          rm -rf build/game_root && mkdir -p build/game_root/assets/bodies
+          rm -rf build/game_root && mkdir -p build/game_root/assets/bodies build/game_root/assets/heads
           cp build/stadiums.p6pak build/game_root/assets/stadiums.p6pak
           cp build/body0996.p6m build/game_root/assets/bodies/body0996.p6m
+          python3 tools/p6m/add_inner.py build/game_root/assets/bodies
+          cp build/head1.p6m build/game_root/assets/heads/1.p6m
           ./build/render/game_bridge_test build/game_root build/game_bridge.ppm --width 640 --height 480 --frames 2
           head -c 2 build/game_bridge.ppm | grep -q P6
           python3 - <<'PY'
@@ -159,6 +172,23 @@ jobs:
           head -c 2 build/game_bridge_ball.ppm | grep -q P6
           ! cmp -s build/game_bridge.ppm build/game_bridge_ball.ppm
           ls -lh build/game_bridge_ball.ppm
+          ./build/render/game_bridge_test build/game_root build/game_bridge_face.ppm --width 640 --height 480 --frames 2 --face-id 1
+          test -s build/game_bridge_face.ppm
+          head -c 2 build/game_bridge_face.ppm | grep -q P6
+          ! cmp -s build/game_bridge.ppm build/game_bridge_face.ppm
+          ./build/render/game_bridge_test build/game_root build/game_bridge_morph.ppm --width 640 --height 480 --frames 2 --face-id 1 --morph
+          test -s build/game_bridge_morph.ppm
+          ! cmp -s build/game_bridge_face.ppm build/game_bridge_morph.ppm
+          ./build/render/game_bridge_test build/game_root build/game_bridge_eye.ppm --width 640 --height 480 --frames 2 --face-id 1 --eye
+          test -s build/game_bridge_eye.ppm
+          ! cmp -s build/game_bridge_face.ppm build/game_bridge_eye.ppm
+          echo 1 > build/game_root/inner.txt
+          ./build/render/game_bridge_test build/game_root build/game_bridge_inner.ppm --width 640 --height 480 --frames 2 --body-tex --inner
+          test -s build/game_bridge_inner.ppm
+          head -c 2 build/game_bridge_inner.ppm | grep -q P6
+          ! cmp -s build/game_bridge_tex.ppm build/game_bridge_inner.ppm
+          rm build/game_root/inner.txt
+          ls -lh build/game_bridge_face.ppm build/game_bridge_morph.ppm build/game_bridge_eye.ppm build/game_bridge_inner.ppm
 
       - name: Artefacto
         uses: actions/upload-artifact@v4
@@ -176,6 +206,7 @@ jobs:
             build/fixture_morph.p6m
             build/fixture_blend.p6m
             build/fixture_anim.p6m
+            build/head1.p6m
             build/p6m_blend.ppm
             build/p6m_anim1.ppm
             build/p6m_morph1.ppm
@@ -183,6 +214,10 @@ jobs:
             build/game_bridge.ppm
             build/game_bridge_tex.ppm
             build/game_bridge_ball.ppm
+            build/game_bridge_face.ppm
+            build/game_bridge_morph.ppm
+            build/game_bridge_eye.ppm
+            build/game_bridge_inner.ppm
           retention-days: 14
           if-no-files-found: error
   android-arm64:
