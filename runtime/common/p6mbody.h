@@ -22,6 +22,10 @@ void pes6_p6mbody_init(const char *root);
 void pes6_p6mbody_capture(void);
 /* Hilo del juego, antes de model_render: el jugador del modelo que se va a dibujar (docs/88). */
 void pes6_p6mbody_model_player(int player);
+/* Modelo de cuerpo P6M y categorias visibles (con camisa viva) del jugador `db_id` en el ultimo
+ * dibujo del GE; -1 / 0 si aun no se dibujo. Los usa el puente del motor propio. */
+int pes6_p6mbody_player_model(int db_id);
+uint64_t pes6_p6mbody_player_bits(int db_id);
 
 /* Carga directa de un cuerpo P6M nativo (pruebas/host). Solo acepta el contenedor "P6M ". */
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen);

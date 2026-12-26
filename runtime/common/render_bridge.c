@@ -55,6 +55,7 @@ struct pes6_render_bridge {
 };
 
 extern int pes6_p6mbody_player_model(int db_id) __attribute__((weak));
+extern uint64_t pes6_p6mbody_player_bits(int db_id) __attribute__((weak));
 static pes6_render_bridge *g_active;
 
 static int fin4(const float *m, int n, float lim) {
@@ -198,11 +199,18 @@ void pes6_render_bridge_set_body_model(pes6_render_bridge *b, int model) {
     if (b) b->body_model = model < 0 || model > 148 ? -1 : model;
 }
 
-/* Categorias visibles del cuerpo segun el estado de aspecto del chara (ps2vis.c), mas manos
- * propias, guante y tacos como hace p6mbody.c. El estado de camisa viva no se lee aqui aun. */
-static uint64_t chara_cats(const uint8_t *o, const uint8_t *p) {
-    if (!o || !p) return ~0ull;
-    uint64_t bits = pes6_ps2vis(o, p);
+/* Categorias visibles del cuerpo segun el estado de aspecto del chara (ps2vis.c) y, si
+ * p6mbody.c ya dibujo al jugador, sus bits con camisa viva; mas manos propias, guante y tacos. */
+static uint64_t chara_cats(const pes6_chara *c, const uint8_t *o, const uint8_t *p) {
+    uint64_t bits = 0;
+    if (pes6_p6mbody_player_bits) {
+        const pes6_sheet *s = pes6_chara_sheet(c);
+        if (s) bits = pes6_p6mbody_player_bits((int)s->db_id);
+    }
+    if (!bits) {
+        if (!o || !p) return ~0ull;
+        bits = pes6_ps2vis(o, p);
+    }
     bits |= (1ull << 2) | (1ull << 42);                  /* BARE_HAND_CATS */
     bits |= (1ull << 1) | (1ull << 53);                  /* GLOVE_CATS */
     bits |= 1ull << 52;                                  /* tacos: PES6_STUDS por defecto 4 */
@@ -221,7 +229,7 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
         }
     }
     if (model < 0) model = 0;
-    uint64_t cats = chara_cats(o, p);
+    uint64_t cats = chara_cats(c, o, p);
     bridge_body *bb = &b->body[i];
     if (bb->mesh && bb->model == model && bb->cats == cats && bb->node == node) return 0;
     render_mesh_destroy(b->e, bb->mesh);

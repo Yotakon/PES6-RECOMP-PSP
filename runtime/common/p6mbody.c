@@ -1088,10 +1088,16 @@ static struct { uint32_t addr, rec; } g_recmap[RECMAP];
 static uint32_t g_open_lo, g_open_rec;    /* el trozo que se esta escribiendo (el GE puede ir a la par) */
 static int g_model_player = -1;           /* hilo del juego: de quien es el model_render en curso */
 static int g_player_model[8192];          /* db_id -> modelo de cuerpo P6M dibujado (para el puente) */
+static uint64_t g_player_bits[8192];      /* db_id -> categorias visibles con camisa viva */
 
 int pes6_p6mbody_player_model(int db_id) {
     if (db_id <= 0 || db_id >= 8192) return -1;
     return g_player_model[db_id] ? g_player_model[db_id] - 1 : -1;
+}
+
+uint64_t pes6_p6mbody_player_bits(int db_id) {
+    if (db_id <= 0 || db_id >= 8192) return 0;
+    return g_player_bits[db_id];
 }
 
 void pes6_p6mbody_model_player(int player) { g_model_player = player; }
@@ -1456,6 +1462,10 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
         pthread_mutex_unlock(&g_mu);
     }
     if (cbits_state) bits = live_shirt(bits, r.block, cbits_state);
+    {
+        const int pv = direct ? rec.player : g_draw_player;
+        if (pv > 0 && pv < 8192 && bits) g_player_bits[pv] = bits;
+    }
     pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; psp_nobits++; return 0; }
