@@ -13,6 +13,7 @@
 
 #include <dlfcn.h>
 #include <float.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,7 +64,6 @@ typedef struct {
     VkImage img;
     VkDeviceMemory mem;
     VkImageView view;
-    VkDescriptorSet set;
 } render_texture;
 
 typedef struct {
@@ -77,8 +77,9 @@ typedef struct {
 } render_section;
 
 struct render_mesh {
-    VkBuffer vbuf, ibuf;
-    VkDeviceMemory vmem, imem;
+    VkBuffer vbuf, ibuf, bbuf;
+    VkDeviceMemory vmem, imem, bmem;
+    void *bmap;
     uint32_t nv, nindices;
     render_texture *tex;
     uint32_t ntex;
@@ -293,19 +294,6 @@ static int upload_tex(render_engine *e, const uint8_t *rgba, int w, int h, int f
                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     if (submit_wait(e, err, errlen) != 0) { free_buffer(e, &stage, &smem); return -1; }
     free_buffer(e, &stage, &smem);
-
-    VkDescriptorSetAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                       .descriptorPool = e->dpool, .descriptorSetCount = 1,
-                                       .pSetLayouts = &e->dsl };
-    VkResult r = p_vkAllocateDescriptorSets(e->dev, &ai, &t->set);
-    if (r != VK_SUCCESS) return fail(err, errlen, "vkAllocateDescriptorSets (%d)", (int)r);
-    VkDescriptorImageInfo di = { .sampler = e->sampler, .imageView = t->view,
-                                 .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
-    VkWriteDescriptorSet wr = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                                .dstSet = t->set, .dstBinding = 0, .dstArrayElement = 0,
-                                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                .descriptorCount = 1, .pImageInfo = &di };
-    p_vkUpdateDescriptorSets(e->dev, 1, &wr, 0, NULL);
     return 0;
 }
 
@@ -353,14 +341,16 @@ static int make_pipeline(render_engine *e, char *err, size_t errlen) {
           .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = e->fs, .pName = "main" } };
     VkVertexInputBindingDescription bd = { .binding = 0, .stride = sizeof(render_vertex),
                                            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX };
-    VkVertexInputAttributeDescription ad[4] = {
+    VkVertexInputAttributeDescription ad[6] = {
         { .location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = 0 },
         { .location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = 12 },
         { .location = 2, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = 24 },
-        { .location = 3, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UNORM, .offset = 32 } };
+        { .location = 3, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UNORM, .offset = 32 },
+        { .location = 4, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UINT, .offset = 36 },
+        { .location = 5, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UNORM, .offset = 40 } };
     VkPipelineVertexInputStateCreateInfo vi = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
                                                 .vertexBindingDescriptionCount = 1, .pVertexBindingDescriptions = &bd,
-                                                .vertexAttributeDescriptionCount = 4, .pVertexAttributeDescriptions = ad };
+                                                .vertexAttributeDescriptionCount = 6, .pVertexAttributeDescriptions = ad };
     VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
                                                   .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
     VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
@@ -522,11 +512,13 @@ render_engine *render_engine_create(int width, int height, char *err, size_t err
         render_engine_destroy(e); return NULL;
     }
 
-    VkDescriptorSetLayoutBinding lb = { .binding = 0,
-                                        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                        .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT };
+    VkDescriptorSetLayoutBinding lbs[2] = {
+        { .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+          .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT },
+        { .binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+          .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_VERTEX_BIT } };
     VkDescriptorSetLayoutCreateInfo dli = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-                                            .bindingCount = 1, .pBindings = &lb };
+                                            .bindingCount = 2, .pBindings = lbs };
     r = p_vkCreateDescriptorSetLayout(e->dev, &dli, NULL, &e->dsl);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateDescriptorSetLayout (%d)", (int)r); return NULL; }
     VkPushConstantRange pcr = { .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -536,9 +528,11 @@ render_engine *render_engine_create(int width, int height, char *err, size_t err
                                        .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr };
     r = p_vkCreatePipelineLayout(e->dev, &pli, NULL, &e->pl);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreatePipelineLayout (%d)", (int)r); return NULL; }
-    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4096 };
+    VkDescriptorPoolSize ps[2] = {
+        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4096 },
+        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4096 } };
     VkDescriptorPoolCreateInfo dpi = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-                                       .maxSets = 4096, .poolSizeCount = 1, .pPoolSizes = &ps };
+                                       .maxSets = 4096, .poolSizeCount = 2, .pPoolSizes = ps };
     r = p_vkCreateDescriptorPool(e->dev, &dpi, NULL, &e->dpool);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateDescriptorPool (%d)", (int)r); return NULL; }
 
@@ -569,6 +563,78 @@ void render_engine_destroy(render_engine *e) {
     destroy_engine_resources(e);
 }
 
+#define RENDER_MAX_BONES 64
+
+static void mat4_identity(float m[16]) {
+    memset(m, 0, 16 * sizeof(float));
+    m[0] = m[5] = m[10] = m[15] = 1.0f;
+}
+
+static void mat4_mul_f(float out[16], const float a[16], const float b[16]) {
+    for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++) {
+            float s = 0.0f;
+            for (int k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+            out[c * 4 + r] = s;
+        }
+}
+
+static void mat4_trs(const float t[3], const float q_in[4], const float s[3], float m[16]) {
+    float q[4] = { q_in[0], q_in[1], q_in[2], q_in[3] };
+    float len = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    if (len < 1e-12f) { q[0] = q[1] = q[2] = 0.0f; q[3] = 1.0f; len = 1.0f; }
+    const float x = q[0] / len, y = q[1] / len, z = q[2] / len, w = q[3] / len;
+    m[0] = (1.0f - 2.0f * y * y - 2.0f * z * z) * s[0];
+    m[1] = (2.0f * x * y + 2.0f * z * w) * s[0];
+    m[2] = (2.0f * x * z - 2.0f * y * w) * s[0];
+    m[3] = 0.0f;
+    m[4] = (2.0f * x * y - 2.0f * z * w) * s[1];
+    m[5] = (1.0f - 2.0f * x * x - 2.0f * z * z) * s[1];
+    m[6] = (2.0f * y * z + 2.0f * x * w) * s[1];
+    m[7] = 0.0f;
+    m[8] = (2.0f * x * z + 2.0f * y * w) * s[2];
+    m[9] = (2.0f * y * z - 2.0f * x * w) * s[2];
+    m[10] = (1.0f - 2.0f * x * x - 2.0f * y * y) * s[2];
+    m[11] = 0.0f;
+    m[12] = t[0]; m[13] = t[1]; m[14] = t[2]; m[15] = 1.0f;
+}
+
+static int bone_rest_matrices(const p6m_model *M, float skin[RENDER_MAX_BONES][16],
+                              char *err, size_t errlen) {
+    for (uint32_t i = 0; i < RENDER_MAX_BONES; i++) mat4_identity(skin[i]);
+    if (M->nbones > RENDER_MAX_BONES) {
+        return fail(err, errlen, "render: %u huesos supera el maximo %d", M->nbones, RENDER_MAX_BONES);
+    }
+    if (!M->nbones) return 0;
+    float local[RENDER_MAX_BONES][16], glob[RENDER_MAX_BONES][16];
+    uint8_t state[RENDER_MAX_BONES];
+    memset(state, 0, sizeof state);
+    for (uint32_t i = 0; i < M->nbones; i++)
+        mat4_trs(M->bones[i].t, M->bones[i].r, M->bones[i].s, local[i]);
+    for (uint32_t k = 0; k < M->nbones; k++) {
+        uint32_t chain[RENDER_MAX_BONES];
+        int n = 0;
+        uint32_t b = k;
+        while (state[b] != 1) {
+            if (n >= RENDER_MAX_BONES) return fail(err, errlen, "render: ciclo de huesos");
+            chain[n++] = b;
+            const uint32_t p = M->bones[b].parent;
+            if (p == 0xFFFFFFFFu || p >= M->nbones) break;
+            b = p;
+        }
+        for (int j = n - 1; j >= 0; j--) {
+            const uint32_t bi = chain[j];
+            const uint32_t p = M->bones[bi].parent;
+            if (p == 0xFFFFFFFFu || p >= M->nbones) memcpy(glob[bi], local[bi], 64);
+            else mat4_mul_f(glob[bi], glob[p], local[bi]);
+            state[bi] = 1;
+        }
+    }
+    for (uint32_t i = 0; i < M->nbones; i++)
+        mat4_mul_f(skin[i], glob[i], M->bones[i].inv_bind);
+    return 0;
+}
+
 static void bounds_of(const p6m_model *m, float lo[3], float hi[3]) {
     for (int k = 0; k < 3; k++) { lo[k] = FLT_MAX; hi[k] = -FLT_MAX; }
     for (uint32_t i = 0; i < m->nv; i++)
@@ -593,6 +659,29 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
     m->nv = M.nv;
     m->nindices = M.nt * 3u;
     bounds_of(&M, m->lo, m->hi);
+    if (M.nbones > RENDER_MAX_BONES) {
+        render_mesh_destroy(e, m);
+        p6m_model_free(&M);
+        fail(err, errlen, "%s: %u huesos supera %d", path, M.nbones, RENDER_MAX_BONES);
+        return NULL;
+    }
+    if (make_buffer(e, (VkDeviceSize)RENDER_MAX_BONES * 16u * sizeof(float),
+                    VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    &m->bbuf, &m->bmem, &m->bmap, err, errlen) != 0) {
+        render_mesh_destroy(e, m);
+        p6m_model_free(&M);
+        return NULL;
+    }
+    {
+        float skin[RENDER_MAX_BONES][16];
+        if (bone_rest_matrices(&M, skin, err, errlen) != 0) {
+            render_mesh_destroy(e, m);
+            p6m_model_free(&M);
+            return NULL;
+        }
+        memcpy(m->bmap, skin, sizeof skin);
+    }
 
     render_vertex *verts = (render_vertex *)calloc(M.nv, sizeof *verts);
     if (!verts) { render_mesh_destroy(e, m); p6m_model_free(&M); fail(err, errlen, "sin memoria"); return NULL; }
@@ -641,7 +730,29 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
         memcpy(dst->uv_offset, src->uv_offset, sizeof dst->uv_offset);
         dst->atest = src->atest;
         dst->atest_ref = src->atest_ref;
-        dst->set = (src->tex >= 0 && (uint32_t)src->tex < m->ntex) ? m->tex[src->tex].set : e->white.set;
+        VkDescriptorSetAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                                           .descriptorPool = e->dpool, .descriptorSetCount = 1,
+                                           .pSetLayouts = &e->dsl };
+        VkResult r = p_vkAllocateDescriptorSets(e->dev, &ai, &dst->set);
+        if (r != VK_SUCCESS) {
+            render_mesh_destroy(e, m); p6m_model_free(&M);
+            fail(err, errlen, "vkAllocateDescriptorSets material (%d)", (int)r);
+            return NULL;
+        }
+        const VkImageView view = (src->tex >= 0 && (uint32_t)src->tex < m->ntex)
+                                     ? m->tex[src->tex].view : e->white.view;
+        VkDescriptorImageInfo di = { .sampler = e->sampler, .imageView = view,
+                                     .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkDescriptorBufferInfo bi = { .buffer = m->bbuf, .offset = 0,
+                                      .range = RENDER_MAX_BONES * 16u * sizeof(float) };
+        VkWriteDescriptorSet wr[2] = {
+            { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = dst->set,
+              .dstBinding = 0, .descriptorCount = 1,
+              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &di },
+            { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = dst->set,
+              .dstBinding = 1, .descriptorCount = 1,
+              .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &bi } };
+        p_vkUpdateDescriptorSets(e->dev, 2, wr, 0, NULL);
     }
 
     m->sec = (render_section *)calloc(M.nsec, sizeof *m->sec);
@@ -672,6 +783,7 @@ void render_mesh_destroy(render_engine *e, render_mesh *m) {
         for (uint32_t i = 0; i < m->ntex; i++) free_image(e, &m->tex[i].img, &m->tex[i].mem, &m->tex[i].view);
         free_buffer(e, &m->vbuf, &m->vmem);
         free_buffer(e, &m->ibuf, &m->imem);
+        free_buffer(e, &m->bbuf, &m->bmem);
     }
     free(m->tex);
     free(m->mat);

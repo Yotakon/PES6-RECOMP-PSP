@@ -33,14 +33,28 @@ jobs:
       - name: Fixture P6M/P6PAK y capturas en lavapipe
         run: |
           set -euo pipefail
-          python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/fixture.p6pak
+          python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/fixture.p6pak --skinned build/fixture_skin.p6m
           python3 tools/p6m/p6m_lib.py info build/fixture.p6m
+          python3 tools/p6m/p6m_lib.py info build/fixture_skin.p6m
           ./build/render/render_test build/fixture.p6m build/p6m.ppm
           ./build/render/render_test build/fixture.p6pak build/p6pak.ppm --entry 0x02000200
+          ./build/render/render_test build/fixture_skin.p6m build/p6m_skin.ppm
           head -c 2 build/p6m.ppm | grep -q P6
           head -c 2 build/p6pak.ppm | grep -q P6
+          head -c 2 build/p6m_skin.ppm | grep -q P6
           cmp build/p6m.ppm build/p6pak.ppm
-          ls -lh build/p6m.ppm build/p6pak.ppm
+          python3 - <<'PY'
+          def read_ppm(path):
+              d = open(path, "rb").read()
+              parts = d.split(b"\n", 3)
+              return parts[:3], parts[3]
+          a, b = read_ppm("build/p6m.ppm"), read_ppm("build/p6m_skin.ppm")
+          assert a[0] == b[0] and len(a[1]) == len(b[1]), "cabeceras/tamanos distintos"
+          diff = max((abs(x - y) for x, y in zip(a[1], b[1])), default=0)
+          print("skinning max diff:", diff)
+          assert diff <= 2, "la piel de prueba se aparta de la malla"
+          PY
+          ls -lh build/p6m.ppm build/p6pak.ppm build/p6m_skin.ppm
       - name: Artefacto
         uses: actions/upload-artifact@v4
         with:
@@ -50,5 +64,7 @@ jobs:
             build/p6m.ppm
             build/fixture.p6m
             build/fixture.p6pak
+            build/fixture_skin.p6m
+            build/p6m_skin.ppm
           retention-days: 14
           if-no-files-found: error

@@ -5,7 +5,7 @@ Genera un cubo texturizado con una textura de cuadros de 8x8 (RGBA8 embebida en 
 en formato P6M v1 y empaquetado en un P6PAK v1 con una entrada type=2 MESH. Sirve para
 probar la cadena P6M/P6PAK -> motor Vulkan en CI sin usar assets de PC ni del juego.
 
-Uso: make_fixture.py --p6m out.p6m --p6pak out.p6pak
+Uso: make_fixture.py --p6m out.p6m --p6pak out.p6pak [--skinned out_skin.p6m]
 """
 import argparse
 import os
@@ -50,17 +50,26 @@ def cube_mesh():
     return verts, idx
 
 
-def build_model():
+def build_model(skinned=False):
     rgba, w, h = checker()
     verts, idx = cube_mesh()
+    if skinned:
+        verts = [(p, n, uv, col, (0, 0, 0, 0), (128, 0, 0, 0)) for p, n, uv, col, _j, _w in verts]
     mat = p6m_lib.mat_default(name="checker", tex=0, atest=0)
-    return {
+    model = {
         "vertices": verts,
         "indices": idx,
         "sections": [p6m_lib.section_default(mat=0, first_index=0, index_count=len(idx))],
         "materials": [mat],
         "textures": [{"w": w, "h": h, "rgba": rgba}],
     }
+    if skinned:
+        model["bones"] = [{
+            "parent": 0xFFFFFFFF, "name": "root",
+            "t": (0.0, 0.0, 0.0), "r": (0.0, 0.0, 0.0, 1.0), "s": (1.0, 1.0, 1.0),
+            "inv_bind": (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
+        }]
+    return model
 
 
 def pack_p6pak(blob, entry_id=0x02000200):
@@ -76,10 +85,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--p6m", help="archivo P6M de salida")
     ap.add_argument("--p6pak", help="archivo P6PAK de salida")
+    ap.add_argument("--skinned", help="P6M de salida con un hueso y pesos (prueba de skinning)")
     a = ap.parse_args()
-    if not a.p6m and not a.p6pak:
-        ap.error("indica --p6m y/o --p6pak")
-    blob = p6m_lib.pack_p6m(build_model())
+    if not a.p6m and not a.p6pak and not a.skinned:
+        ap.error("indica --p6m, --p6pak y/o --skinned")
+    blob = p6m_lib.pack_p6m(build_model(False))
     if a.p6m:
         open(a.p6m, "wb").write(blob)
         print("P6M:  %s (%d bytes)" % (a.p6m, len(blob)))
@@ -87,6 +97,10 @@ def main():
         pk = pack_p6pak(blob)
         open(a.p6pak, "wb").write(pk)
         print("P6PAK: %s (%d bytes, entrada 0x02000200)" % (a.p6pak, len(pk)))
+    if a.skinned:
+        sb = p6m_lib.pack_p6m(build_model(True))
+        open(a.skinned, "wb").write(sb)
+        print("P6M skinned: %s (%d bytes)" % (a.skinned, len(sb)))
 
 
 if __name__ == "__main__":
