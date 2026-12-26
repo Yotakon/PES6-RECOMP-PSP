@@ -2137,17 +2137,22 @@ Aprendido (22/12):
   `PES6_CAPTURE_AT`/`PES6_CAPTURE`, `PES6_STOP_AT`, `PES6_GPU_FINISH`, `PES6_GL_TIMING` y
   `PES6_SLOW_LOG`. Detalle y comandos en `docs/43-vulkan.md` ("Vulkan sin ventana en escritorio").
 
-## Fintas: croqueta normal e interrupción por la CPU (25/12/2026)
+## Fintas: croqueta normal e interrupción por la CPU (25–26/12/2026)
 
-- Croquetas normal, inversa y diagonal: el segundo toque es un golpe ligero con `flick_roll` que conserva el lado
-  del balón (balón actual + desplazamiento de la raíz hasta el fin del clip; no cruza entre las piernas); salto
-  conserva su toque anterior. `flick_ankles` usa el personaje propio. Detalle en `docs/87` («Croquetas ... toque
-  ligero conserva el lado...»).
-- Interrupción: se quita la protección `+0x67` (contador de no toque que `ball_collide_frame` `0x0906B970` lee
-  para saltar a todos los jugadores) de croqueta (también tras el último golpe de diagonal y salto) y sombrero;
-  el sombrero sujeta el balón con la posición, no con la protección. `flick_watch` suelta al jugador si
-  `PES6_LAST_TOUCH`/`PES6_BALL_OWNER` pasan a otro.
-- Verificado en headless de escritorio sin cuerpos P6M (`PES6_IO_ROOT=tmp/flick_io_np6m`, Barcelona-Athletic en
-  `8@815`): croqueta normal/inversa/diagonal/salto, sombrero atrás y arcoíris parado disparan y completan el clip;
-  previa solo de croquetas normal/inversa/diagonal en `/storage/emulated/0/Download/previa_croquetas_v2.mp4` (copia `tmp/preview/previa_croquetas_v2.mp4`, 6.22 s).
-  El stick derecho se da relativo a la mirada del jugador (`+0x26`), no a la pantalla. Falta prueba en dispositivo.
+- Croquetas normal, inversa y diagonal: el primer toque rueda con `flick_roll` al último key y el cuerpo retrocede
+  0,35 m entre ambos (el balón cruza por delante de las botas, no entre las piernas; en la diagonal ese primer vuelo
+  va con `+0x67 = pasos` para que el propio cuerpo no lo corte). El segundo toque ya no busca destino: al cumplirse
+  `flick_dt_met` se aplica `flick_kick` con la velocidad horizontal real del pie (`flick_track_feet` /
+  `pes6_chara_feet`) y la velocidad del toque ligero nativo con la velocidad media del clip (`flick_clip_speed`),
+  `+0x67 = 10` pasos, salida con el rumbo del golpe y `n1`/`sprint` para el regate. Diagonal usa `from = 10` como la
+  normal. Salto conserva su toque anterior. Detalle en `docs/87` («Croquetas normal, inversa y diagonal: segundo
+  toque físico del pie»).
+- Interrupción: `flick_watch` suelta al jugador si `PES6_LAST_TOUCH`/`PES6_BALL_OWNER` pasan a otro. Normal e
+  inversa dejan el balón libre entre los dos toques; tras el segundo golpe la protección dura solo 10 pasos para que
+  la bota que golpea no lo alcance; el rival lo puede robar después (visto: jugador 22, tipo 10, en `v872`). El
+  sombrero sujeta el balón con la posición, no con la protección.
+- Verificado en headless de escritorio sin cuerpos P6M (`PES6_IO_ROOT=tmp/flick_io_np6m`, Barcelona-Athletic,
+  `8@755`): normal/inversa segundo toque en cuadro 33 (6,53 m/s), diagonal en cuadro 42 (5,91 m/s), regate de salida
+  4,94 m/s (20/20/22 pasos). Previa solo de las tres con zoom: `/storage/emulated/0/Download/previa_croquetas_v3.mp4`
+  (copia `tmp/preview/previa_croquetas_v3.mp4`, 5,75 s, 960×540, 60 fps). El stick derecho se da relativo a la mirada
+  del jugador (`+0x26`), no a la pantalla. Falta prueba en dispositivo.
