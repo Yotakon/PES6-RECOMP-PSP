@@ -7,6 +7,7 @@
  * (inv_bind del P6M y bounds del estadio) para validar el camino completo en CI.
  *
  *   game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]
+ *                    [--no-readback] [--no-stadium] [--no-players]
  */
 #include "render.h"
 #include "render_bridge.h"
@@ -113,7 +114,8 @@ static void write_mat(uint32_t addr, const float m[16]) {
 
 int main(int argc, char **argv) {
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
-        fprintf(stdout, "uso: game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]\n");
+        fprintf(stdout, "uso: game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]\n"
+                        "                       [--no-readback] [--no-stadium] [--no-players]\n");
         return 0;
     }
     if (argc < 3) {
@@ -121,11 +123,14 @@ int main(int argc, char **argv) {
         return 2;
     }
     const char *root = argv[1], *out = argv[2];
-    int width = 640, height = 480, frames = 1;
+    int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--height") && i + 1 < argc) height = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--no-readback")) no_readback = 1;
+        else if (!strcmp(argv[i], "--no-stadium")) no_stadium = 1;
+        else if (!strcmp(argv[i], "--no-players")) no_players = 1;
         else { fprintf(stderr, "game_bridge_test: opcion desconocida %s\n", argv[i]); return 2; }
     }
     if (width < 64 || height < 64 || frames < 1) { fprintf(stderr, "game_bridge_test: parametros invalidos\n"); return 2; }
@@ -160,9 +165,10 @@ int main(int argc, char **argv) {
 
     render_engine *e = render_engine_create(width, height, err, sizeof err);
     if (!e) { fprintf(stderr, "game_bridge_test: %s\n", err); psp_mem_free(); return 1; }
+    if (no_readback) render_engine_set_readback(e, 0);
     pes6_render_bridge *b = pes6_render_bridge_create(e, root, err, sizeof err);
     if (!b) { fprintf(stderr, "game_bridge_test: %s\n", err); render_engine_destroy(e); psp_mem_free(); return 1; }
-    if (pes6_render_bridge_set_stadium(b, 2, 0) != 0) {
+    if (pes6_render_bridge_set_stadium(b, no_stadium ? -1 : 2, 0) != 0) {
         fprintf(stderr, "game_bridge_test: estadio invalido\n"); goto fail;
     }
 
@@ -191,7 +197,7 @@ int main(int argc, char **argv) {
     pes6_render_bridge_capture_view(b, view);
 
     /* 22 charas con nodo, objeto de aspecto y rig vivo derivado del P6M real. */
-    for (int i = 1; i < PES6_CHARAS; i++) {
+    for (int i = 1; i < PES6_CHARAS && !no_players; i++) {
         const uint32_t ca = PES6_PLAYERS + (uint32_t)i * PES6_PLAYER_SIZE;
         const uint32_t aa = 0x08A2B250u + (uint32_t)i * 0x80u;
         const uint32_t oa = 0x08B00000u + (uint32_t)i * 0x400u;
@@ -226,7 +232,7 @@ int main(int argc, char **argv) {
     }
     clock_gettime(CLOCK_MONOTONIC, &t1);
     const double ms = ((double)(t1.tv_sec - t0.tv_sec) * 1000.0 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e6) / (double)frames;
-    if (render_engine_save_ppm(e, out, err, sizeof err) != 0) {
+    if (!no_readback && render_engine_save_ppm(e, out, err, sizeof err) != 0) {
         fprintf(stderr, "game_bridge_test: %s\n", err); goto fail;
     }
     pes6_render_bridge_stats st;
@@ -235,7 +241,7 @@ int main(int argc, char **argv) {
                     "jugadores %d, cuerpos %d, draws %llu -> %s\n",
             width, height, frames, ms, st.stadium, st.stadium_meshes, st.players, st.bodies,
             (unsigned long long)st.draws, out);
-    if (st.stadium_meshes < 1 || st.players < 1 || st.bodies < 1) {
+    if ((!no_stadium && st.stadium_meshes < 1) || (!no_players && (st.players < 1 || st.bodies < 1))) {
         fprintf(stderr, "game_bridge_test: escena incompleta\n"); goto fail;
     }
     pes6_render_bridge_destroy(b);
