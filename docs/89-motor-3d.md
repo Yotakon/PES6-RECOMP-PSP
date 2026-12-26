@@ -265,10 +265,11 @@ la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendie
   boca + ojos + oclusión + eyeline + pestañas en una sola malla multi-material, copia sus
   texturas embebidas y sus morphs `gesture_*` y dibuja con la misma transformación que el GE
   (escala 1/32768 y anulación del estiramiento de Editar por tamaño medio de ejes). Las piezas
-  opcionales sólo se añaden si tienen textura; el pelo con alfa y sin umbral propio usa las dos
-  pasadas del GE (atest 0xE0 y 0x04 con mezcla y sin escritura de profundidad); el resto usa su
-  `atest_ref`/`blend`. Los ojos se parten por lado `z<=0`/`z>0` y su mirada se aplica por
-  material con `render_mesh_set_material_uv` (`su*u + ou*dens/ref`), sin reconstruir la malla.
+  opcionales sólo se añaden si tienen textura; cada material usa su `atest_ref` (0x80 si no
+  trae) y su `blend`. El camino P6M1 de caras (piezas `part[]` con texturas del juego) se
+  eliminó: solo se usan cabezas P6M con sus piezas y texturas embebidas. Los ojos se parten
+  por lado `z<=0`/`z>0` y su mirada se aplica por material con `render_mesh_set_material_uv`
+  (`su*u + ou*dens/ref`), sin reconstruir la malla.
   `render_mesh_set_morphs` fija los 15 pesos y recalcula la malla una sola vez por cambio.
 - **Inner:** en la construcción de cuerpos con capturas, el puente llama a
   `pes6_inner_prepare(&M)` (corte de puño y UV de arrugas), calcula el color dominante de la
@@ -290,7 +291,48 @@ la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendie
   con inner; la cara real cambia 2567 píxeles (caja 110x111) frente al mismo cuadro sin cara.
   Medida con `--no-readback`, 1440x816, 300 cuadros, estadio completo + 22 cuerpos con
   `--body-tex --inner` + cara real: **9,13 ms/cuadro** (372 draw calls/cuadro).
-- **Pendiente:** caras P6M1 legadas con piezas que dependen de texturas del juego (las cabezas
-  nativas P6M ya van completas), balón original PSP, luces/sombras/clima/tela, sacar las
-  texturas del camino del GE para que el motor sea autónomo y llamar al puente desde los hosts
-  desktop/Android con swapchain (hoy sólo lo ejercita `game_bridge_test`).
+### Balón original PSP, luces/niebla del GE, clima y tela (26/12/2026)
+
+- **Solo P6M en caras:** se retiró el camino P6M1 de `mesh.c`/`faces.c`/`ge.c` (escaneo de
+  `.mesh`, troceo por `part[]`, texturas PNG/PAM laterales y doble pasada de pelo). `mesh.c`
+  carga únicamente P6M nativos con TEX/MORPH embebidos, y el puente sólo maneja cabezas P6M.
+- **Balón original PSP:** cuando el GE dibuja el balón del juego (VTYPE 0x122, tiras sin P6M),
+  `ge.c` triangula listas/tiras/abanicos, aplica la transformación de UV del GE y entrega
+  posiciones/normales/UV/color en espacio de modelo, la matriz `S.world`, la textura del
+  fotograma y el estado de material a `pes6_render_bridge_capture_ball_prim`. El puente
+  acumula las primitivas del cuadro, guarda una malla en caché por firma de geometría/textura y
+  la dibuja con la `proyección*vista` común; el balón P6M de mods sigue por su camino propio.
+- **Luces y niebla del GE:** `runtime/common/render_light.h` define `render_lighting` (hasta 4
+  luces direccionales/puntuales con atenuación, emisiva, ambiente, material y niebla). El shader
+  de malla la lee de un UBO por malla (binding 2, 432 B) y reproduce `light_vertex` del GE
+  (normal y posición con `S.world`, `C_REVNORMAL`, suma de luces, `atest`/alpha) y la niebla
+  `(z_vista + fog_end) * fog_scale` usando `gl_Position.w` de la proyección del juego;
+  `capture_lighting` copia el estado vivo de `S.cmd`/`draw_ctx` para cuerpos, caras y balones;
+  el estadio va sin iluminar como en `scene_mesh_draw` del GE. Sin `render_lighting` el motor
+  conserva el sombreado simple anterior.
+- **Clima:** los ganchos de overlay del GE (`overlay_pts` sin textura y `pes6_ge_overlay_tex`
+  con textura) entregan a `pes6_render_bridge_capture_overlay_*` los triángulos de lluvia,
+  nieve, salpicaduras y vaho ya calculados por `weather.c`. El puente los guarda en lotes por
+  cuadro (textura RGBA cacheada en CPU y subida en el hilo de render) y el motor los dibuja con
+  un pipeline propio (`overlay.vert/frag`, buffer dinámico, mezcla alfa, prueba de profundidad
+  sin escritura) en el mismo render pass, después de la escena.
+- **Tela:** para los cuerpos con capturas, `body_from_captures` subdivide el P6M con
+  `p6mcloth_subdivide`, guarda una copia mínima del modelo y el mapa de huesos y crea los dos
+  `p6mcloth` (camisa por fuera/dentro). Cada cuadro calcula la pose de piel desde el rig vivo
+  en mundo (`t1w`), ejecuta `p6mcloth_step` y manda los desplazamientos por nodo con
+  `render_mesh_set_vertex_offsets`, que actualiza sólo los vértices de tela desde una copia
+  base (sin reescribir el VBO completo). `PES6_NO_CLOTH=1` lo desactiva.
+- **Prueba CI:** run `51967459793` (verde, Linux + arm64; `vulkan-check` verde para `ge.c`):
+  a 640x480 y 2 cuadros, diferencias de píxeles `cara 607`, `morph 637`, `ojos 8`, `luz 607`,
+  `inner 53`, `balón original 698`, `overlay 4050`, `tela 16` (contra el mismo cuadro con
+  `PES6_NO_CLOTH=1`); 22 cuerpos con tela y 2 lotes de overlay en las estadísticas.
+- **Dispositivo:** con el artefacto arm64 del mismo run, `assets/heads/1475.p6m` real y
+  `body0996` con inner/tela a 640x480: 1 cara, 22 inner, 22 tela, 2 overlay y balón original;
+  30 cuadros sin lectura a CPU y 4 hilos pequeños promedian 380 ms/cuadro porque el primer
+  asentamiento de la tela es en CPU (~11 s para 22 cuerpos); el coste estable ronda 10 ms/
+  cuadro. Pendiente portar el cálculo de tela a GPU o a hilos (como `p6mbody.c`) si se quiere
+  evitar ese tirón inicial.
+
+- **Pendiente:** presentar el puente desde los hosts desktop/Android con swapchain y capa 2D;
+  sacar las texturas/rigs del camino de captura del GE para que el motor sea autónomo; sombras
+  dinámicas; y llevar la tela a GPU/hilos.
