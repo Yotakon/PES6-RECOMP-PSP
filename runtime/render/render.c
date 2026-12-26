@@ -71,7 +71,7 @@ typedef struct { float x, y, u, v, r, g, b, a; } quad_vertex;
 
 typedef struct {
     float base_color[4], uv_scale[2], uv_offset[2];
-    uint8_t atest, atest_ref;
+    uint8_t atest, atest_ref, blend;
     VkDescriptorSet set;
 } render_material;
 
@@ -129,7 +129,7 @@ struct render_engine {
     VkDescriptorSetLayout dsl;
     VkPipelineLayout pl;
     VkDescriptorPool dpool;
-    VkPipeline pipe;
+    VkPipeline pipe, pipe_blend;
     VkShaderModule vs, fs;
     VkDescriptorSetLayout dsl2d;
     VkPipelineLayout pl2d;
@@ -339,6 +339,7 @@ static void destroy_engine_resources(render_engine *e) {
     if (!e) return;
     if (e->dev) {
         p_vkDeviceWaitIdle(e->dev);
+        if (e->pipe_blend) p_vkDestroyPipeline(e->dev, e->pipe_blend, NULL);
         if (e->pipe2d) p_vkDestroyPipeline(e->dev, e->pipe2d, NULL);
         if (e->pl2d) p_vkDestroyPipelineLayout(e->dev, e->pl2d, NULL);
         if (e->dsl2d) p_vkDestroyDescriptorSetLayout(e->dev, e->dsl2d, NULL);
@@ -366,17 +367,22 @@ static void destroy_engine_resources(render_engine *e) {
     free(e);
 }
 
-static int make_pipeline(render_engine *e, char *err, size_t errlen) {
-    VkShaderModuleCreateInfo vmi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-                                     .codeSize = sizeof render_mesh_vert_spv,
-                                     .pCode = render_mesh_vert_spv };
-    VkResult r = p_vkCreateShaderModule(e->dev, &vmi, NULL, &e->vs);
-    if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateShaderModule vert (%d)", (int)r);
-    VkShaderModuleCreateInfo fmi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-                                     .codeSize = sizeof render_mesh_frag_spv,
-                                     .pCode = render_mesh_frag_spv };
-    r = p_vkCreateShaderModule(e->dev, &fmi, NULL, &e->fs);
-    if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateShaderModule frag (%d)", (int)r);
+static int make_pipeline(render_engine *e, int blend, VkPipeline *out, char *err, size_t errlen) {
+    VkResult r = VK_SUCCESS;
+    if (!e->vs) {
+        VkShaderModuleCreateInfo vmi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+                                         .codeSize = sizeof render_mesh_vert_spv,
+                                         .pCode = render_mesh_vert_spv };
+        r = p_vkCreateShaderModule(e->dev, &vmi, NULL, &e->vs);
+        if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateShaderModule vert (%d)", (int)r);
+    }
+    if (!e->fs) {
+        VkShaderModuleCreateInfo fmi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+                                         .codeSize = sizeof render_mesh_frag_spv,
+                                         .pCode = render_mesh_frag_spv };
+        r = p_vkCreateShaderModule(e->dev, &fmi, NULL, &e->fs);
+        if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateShaderModule frag (%d)", (int)r);
+    }
 
     VkPipelineShaderStageCreateInfo stages[2] = {
         { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -407,7 +413,7 @@ static int make_pipeline(render_engine *e, char *err, size_t errlen) {
     VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
                                                  .depthTestEnable = VK_TRUE, .depthWriteEnable = VK_TRUE,
                                                  .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL };
-    VkPipelineColorBlendAttachmentState ba = { .blendEnable = VK_TRUE,
+    VkPipelineColorBlendAttachmentState ba = { .blendEnable = blend ? VK_TRUE : VK_FALSE,
                                                .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
                                                .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
                                                .colorBlendOp = VK_BLEND_OP_ADD,
@@ -428,7 +434,7 @@ static int make_pipeline(render_engine *e, char *err, size_t errlen) {
                                          .pMultisampleState = &ms, .pDepthStencilState = &ds,
                                          .pColorBlendState = &cb, .pDynamicState = &dy,
                                          .layout = e->pl, .renderPass = e->rp, .subpass = 0 };
-    r = p_vkCreateGraphicsPipelines(e->dev, VK_NULL_HANDLE, 1, &pci, NULL, &e->pipe);
+    r = p_vkCreateGraphicsPipelines(e->dev, VK_NULL_HANDLE, 1, &pci, NULL, out);
     if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateGraphicsPipelines (%d)", (int)r);
     return 0;
 }
@@ -670,7 +676,9 @@ render_engine *render_engine_create(int width, int height, char *err, size_t err
     r = p_vkCreateSampler(e->dev, &sci, NULL, &e->sampler);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateSampler (%d)", (int)r); return NULL; }
 
-    if (make_pipeline(e, err, errlen) != 0 || make_pipeline2d(e, err, errlen) != 0) {
+    if (make_pipeline(e, 0, &e->pipe, err, errlen) != 0 ||
+        make_pipeline(e, 1, &e->pipe_blend, err, errlen) != 0 ||
+        make_pipeline2d(e, err, errlen) != 0) {
         render_engine_destroy(e); return NULL;
     }
     static const uint8_t white[4] = { 255, 255, 255, 255 };
@@ -928,6 +936,7 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
         memcpy(dst->uv_offset, src->uv_offset, sizeof dst->uv_offset);
         dst->atest = src->atest;
         dst->atest_ref = src->atest_ref;
+        dst->blend = src->blend;
         VkDescriptorSetAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
                                            .descriptorPool = e->dpool, .descriptorSetCount = 1,
                                            .pSetLayouts = &e->dsl };
@@ -1055,11 +1064,11 @@ int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint
                                   .renderArea = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } },
                                   .clearValueCount = 2, .pClearValues = clears };
     p_vkCmdBeginRenderPass(e->cmd, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-    p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pipe);
     VkViewport vp = { 0.0f, 0.0f, (float)e->width, (float)e->height, 0.0f, 1.0f };
     VkRect2D sc = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } };
     p_vkCmdSetViewport(e->cmd, 0, 1, &vp);
     p_vkCmdSetScissor(e->cmd, 0, 1, &sc);
+    VkPipeline cur_pipe = VK_NULL_HANDLE;
     for (uint32_t ii = 0; ii < count; ii++) {
         const render_mesh *m = inst[ii].mesh;
         if (!m) continue;
@@ -1081,6 +1090,8 @@ int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint
             pc.uv_xf[2] = mat->uv_offset[0]; pc.uv_xf[3] = mat->uv_offset[1];
             pc.params[0] = mat->atest_ref / 255.0f;
             pc.params[1] = mat->atest ? 1.0f : 0.0f;
+            const VkPipeline want = mat->blend ? e->pipe_blend : e->pipe;
+            if (want != cur_pipe) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); cur_pipe = want; }
             p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl, 0, 1, &mat->set, 0, NULL);
             p_vkCmdPushConstants(e->cmd, e->pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                  0, sizeof pc, &pc);
