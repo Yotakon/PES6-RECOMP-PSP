@@ -458,6 +458,7 @@ static const int SCHEMES[N_SCHEMES] = { CTRL_CLASSIC, CTRL_DPAD, CTRL_PRO, CTRL_
 #define CREAM     RAW(250, 240, 190)
 #define HUB_X     28
 #define FB_ROWS   6          /* filas visibles del navegador de carpetas */
+#define FB_DY     20         /* alto de fila en unidades 480x272 */
 static int g_fb_n;             /* carpetas listadas */
 static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus);
 static void header(uint32_t *px, const char *title);
@@ -2601,7 +2602,6 @@ static void short_path(char *out, size_t cap, const char *path) {
 /* ---- selector de carpeta / archivo dt00 ---------------------------------------------- */
 #define FB_MAX 256
 #define FB_Y   70
-#define FB_DY  20
 typedef struct { char name[128]; unsigned char file; } FbEntry;
 static FbEntry g_fb[FB_MAX];
 
