@@ -218,7 +218,7 @@ static void bench_done(unsigned long long v) {
 static void on_flip(void) {
 #ifdef PES6_USE_VK
     if (g_gpu) {
-        static uint32_t buf[1024 * 272];
+        static uint32_t buf[480 * 272];
         const uint32_t fb = psp_display_framebuffer();
         if (!pes6_ge_gl_present(fb, 0, 0) &&
             pes6_ge_read_rgba(buf, fb, psp_display_stride(), psp_display_format()) == 0)
