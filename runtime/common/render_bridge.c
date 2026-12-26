@@ -63,6 +63,10 @@ struct pes6_render_bridge {
     uint64_t stad_uid0;
     uint8_t stad_hidden[BRIDGE_MAX_STAD];
     int body_model;
+    char ball_path[1024], ball_loaded[1024];
+    render_mesh *ball;
+    float ball_model[16];
+    int ball_model_ok, ball_captured;
     float view[16], proj[16];
     int view_ok;
     bridge_stad stad[BRIDGE_MAX_STAD];
@@ -80,6 +84,7 @@ struct pes6_render_bridge {
 
 extern int pes6_p6mbody_player_model(int db_id) __attribute__((weak));
 extern uint64_t pes6_p6mbody_player_bits(int db_id) __attribute__((weak));
+extern const char *pes6_balls_p6m_path(void) __attribute__((weak));
 static pes6_render_bridge *g_active;
 
 static int fin4(const float *m, int n, float lim) {
@@ -253,6 +258,25 @@ void pes6_render_bridge_capture_active_view(const float view[16]) {
     if (g_active) pes6_render_bridge_capture_view(g_active, view);
 }
 
+void pes6_render_bridge_capture_ball(pes6_render_bridge *b, const float model[16]) {
+    if (!b || !model || !mat_ok(model)) return;
+    memcpy(b->ball_model, model, sizeof b->ball_model);
+    b->ball_model_ok = 1;
+    b->ball_captured = 1;
+}
+
+void pes6_render_bridge_capture_ball_active(const float model[16]) {
+    if (g_active) pes6_render_bridge_capture_ball(g_active, model);
+}
+
+void pes6_render_bridge_set_ball_p6m(pes6_render_bridge *b, const char *path) {
+    if (!b) return;
+    snprintf(b->ball_path, sizeof b->ball_path, "%s", path && *path ? path : "");
+    render_mesh_destroy(b->e, b->ball);
+    b->ball = NULL;
+    b->ball_loaded[0] = 0;
+}
+
 static void stad_clear(pes6_render_bridge *b) {
     for (int i = 0; i < b->nstad; i++) {
         render_mesh_destroy(b->e, b->stad[i].mesh);
@@ -278,6 +302,7 @@ pes6_render_bridge *pes6_render_bridge_create(render_engine *e, const char *root
     b->stadium = -1; b->variant = 0; b->body_model = -1; b->stad_dirty = 1;
     for (int i = 0; i < PES6_CHARAS; i++) b->body[i].model = -1;
     mat4_id(b->view);
+    mat4_id(b->ball_model);
     pes6_assets_init(b->root);
     g_active = b;
     return b;
@@ -287,6 +312,8 @@ void pes6_render_bridge_destroy(pes6_render_bridge *b) {
     if (!b) return;
     stad_clear(b);
     body_clear(b);
+    render_mesh_destroy(b->e, b->ball);
+    b->ball = NULL;
     if (g_active == b) g_active = NULL;
     free(b);
 }
@@ -688,6 +715,23 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         b->st.players++;
         b->st.bodies++;
     }
+    const char *bpath = b->ball_path[0] ? b->ball_path : (pes6_balls_p6m_path ? pes6_balls_p6m_path() : NULL);
+    if (bpath && bpath[0] && strcmp(bpath, b->ball_loaded) != 0) {
+        render_mesh_destroy(b->e, b->ball);
+        b->ball = NULL;
+        char be[256] = "";
+        b->ball = render_mesh_load(b->e, bpath, -1, be, sizeof be);
+        if (!b->ball) fprintf(stderr, "render_bridge: balon %s: %s\n", bpath, be);
+        snprintf(b->ball_loaded, sizeof b->ball_loaded, "%s", b->ball ? bpath : "");
+    }
+    if (b->ball && b->ball_model_ok && b->ball_captured && ni < BRIDGE_MAX_INST) {
+        memset(&inst[ni], 0, sizeof inst[ni]);
+        inst[ni].mesh = b->ball;
+        memcpy(inst[ni].model, b->ball_model, sizeof b->ball_model);
+        ni++;
+        b->st.ball = 1;
+    }
+    b->ball_captured = 0;
     b->st.draws = 0;
     const float light[3] = { 0.0f, -1.0f, 0.2f };
     if (render_frame_scene(b->e, inst, ni, view_proj, light, 0.0f, err, errlen) != 0) return -1;

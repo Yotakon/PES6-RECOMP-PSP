@@ -14,6 +14,8 @@ void pes6_balls_step(int dir);
 /* From the menus: serves the chosen ball if it changed. */
 void pes6_balls_apply(void);
 
+/* Ruta del P6M del balon elegido (assets/balls o map.txt), o NULL si no es un P6M. */
+const char *pes6_balls_p6m_path(void);
 /* A line in <mods>/balls_log.txt (why the ball did or did not draw). */
 void pes6_balls_debug(const char *line);
 #endif

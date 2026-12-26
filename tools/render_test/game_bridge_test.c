@@ -7,7 +7,7 @@
  * (inv_bind del P6M y bounds del estadio) para validar el camino completo en CI.
  *
  *   game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]
- *                    [--no-readback] [--no-stadium] [--no-players] [--body-tex]
+ *                    [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]
  */
 #include "render.h"
 #include "render_bridge.h"
@@ -132,7 +132,7 @@ static void write_mat(uint32_t addr, const float m[16]) {
 int main(int argc, char **argv) {
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         fprintf(stdout, "uso: game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]\n"
-                        "                       [--no-readback] [--no-stadium] [--no-players] [--body-tex]\n");
+                        "                       [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]\n");
         return 0;
     }
     if (argc < 3) {
@@ -141,6 +141,7 @@ int main(int argc, char **argv) {
     }
     const char *root = argv[1], *out = argv[2];
     int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0, body_tex = 0;
+    const char *ball_path = NULL;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--height") && i + 1 < argc) height = atoi(argv[++i]);
@@ -149,6 +150,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--no-stadium")) no_stadium = 1;
         else if (!strcmp(argv[i], "--no-players")) no_players = 1;
         else if (!strcmp(argv[i], "--body-tex")) body_tex = 1;
+        else if (!strcmp(argv[i], "--ball") && i + 1 < argc) ball_path = argv[++i];
         else { fprintf(stderr, "game_bridge_test: opcion desconocida %s\n", argv[i]); return 2; }
     }
     if (width < 64 || height < 64 || frames < 1) { fprintf(stderr, "game_bridge_test: parametros invalidos\n"); return 2; }
@@ -191,6 +193,7 @@ int main(int argc, char **argv) {
     if (pes6_render_bridge_set_stadium(b, no_stadium ? -1 : 2, 0) != 0) {
         fprintf(stderr, "game_bridge_test: estadio invalido\n"); goto fail;
     }
+    if (ball_path) pes6_render_bridge_set_ball_p6m(b, ball_path);
 
     /* Bounds del estadio real (ranura 8 de la variante 0) para encuadrar la prueba. */
     float rad = 7000.0f, scenter[3] = { 0, 0, 0 };
@@ -258,9 +261,14 @@ int main(int argc, char **argv) {
         pes6_render_bridge_capture_model(b, na, t1v);
     }
 
+    float ball_model[16];
+    mat4_id(ball_model);
+    ball_model[0] = ball_model[5] = ball_model[10] = rad * 0.08f;
+    ball_model[12] = center_world[0]; ball_model[13] = center_world[1]; ball_model[14] = center_world[2];
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     for (int f = 0; f < frames; f++) {
+        if (ball_path) pes6_render_bridge_capture_ball(b, ball_model);
         if (pes6_render_bridge_frame(b, err, sizeof err) != 0) {
             fprintf(stderr, "game_bridge_test: %s\n", err); goto fail;
         }
@@ -276,7 +284,8 @@ int main(int argc, char **argv) {
                     "jugadores %d, cuerpos %d, draws %llu -> %s\n",
             width, height, frames, ms, st.stadium, st.stadium_meshes, st.players, st.bodies,
             (unsigned long long)st.draws, out);
-    if ((!no_stadium && st.stadium_meshes < 1) || (!no_players && (st.players < 1 || st.bodies < 1))) {
+    if ((!no_stadium && st.stadium_meshes < 1) || (!no_players && (st.players < 1 || st.bodies < 1)) ||
+        (ball_path && !st.ball)) {
         fprintf(stderr, "game_bridge_test: escena incompleta\n"); goto fail;
     }
     pes6_render_bridge_destroy(b);

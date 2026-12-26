@@ -154,6 +154,11 @@ jobs:
           head -c 2 build/game_bridge_tex.ppm | grep -q P6
           ! cmp -s build/game_bridge.ppm build/game_bridge_tex.ppm
           ls -lh build/game_bridge_tex.ppm
+          ./build/render/game_bridge_test build/game_root build/game_bridge_ball.ppm --width 640 --height 480 --frames 2 --ball build/fixture.p6m
+          test -s build/game_bridge_ball.ppm
+          head -c 2 build/game_bridge_ball.ppm | grep -q P6
+          ! cmp -s build/game_bridge.ppm build/game_bridge_ball.ppm
+          ls -lh build/game_bridge_ball.ppm
 
       - name: Artefacto
         uses: actions/upload-artifact@v4
@@ -177,6 +182,7 @@ jobs:
             build/p6m_quad.ppm
             build/game_bridge.ppm
             build/game_bridge_tex.ppm
+            build/game_bridge_ball.ppm
           retention-days: 14
           if-no-files-found: error
   android-arm64:

@@ -252,6 +252,7 @@ extern void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_ke
                                             float su, float sv, float ou, float ov,
                                             int blend, int blend_a, int blend_b, int blend_eq,
                                             int atest, int atest_ref) __attribute__((weak));
+extern void pes6_render_bridge_capture_ball(const float model[16]) __attribute__((weak));
 static int hook_ball(pes6_ge_ball_fn fn, uint32_t v, uint32_t c, const pes6_ge_mesh **mesh);
 static const pes6_ge_mesh *hook_scene(const float camera[12], int *count);
 static int hook_overlay(const float view[12], pes6_ge_pt *out, int max);
@@ -3352,7 +3353,16 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_ball_fn bf = __atomic_load_n(&g_ball, __ATOMIC_ACQUIRE);
             const pes6_ge_mesh *bm = NULL;
             if (bf && hook_ball(bf, S.vaddr, count, &bm)) {                 /* the mod's PC ball instead of the game's */
-                if (bm) mesh_draw(bm, &c, -1);
+                if (bm) {
+                    if (pes6_render_bridge_capture_ball) {
+                        const float W[12] = { S.world[0], S.world[1], S.world[2], S.world[3], S.world[4], S.world[5],
+                                              S.world[6], S.world[7], S.world[8], S.world[9], S.world[10], S.world[11] };
+                        const float m[16] = { W[0], W[1], W[2], 0.0f, W[3], W[4], W[5], 0.0f,
+                                              W[6], W[7], W[8], 0.0f, W[9], W[10], W[11], 1.0f };
+                        pes6_render_bridge_capture_ball(m);
+                    }
+                    mesh_draw(bm, &c, -1);
+                }
                 drawable = 0;
             }
         }

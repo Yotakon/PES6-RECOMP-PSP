@@ -194,6 +194,12 @@ static void scan_native(const char *root) {
 int pes6_balls_count(void) { return B.n; }
 const char *pes6_balls_name(void) { return B.sel >= 0 && B.sel < B.n ? B.b[B.sel].name : NULL; }
 
+const char *pes6_balls_p6m_path(void) {
+    if (B.sel < 0 || B.sel >= B.n) return NULL;
+    const ball *b = &B.b[B.sel];
+    return b->model[0] && is_p6m_file(b->model) ? b->model : NULL;
+}
+
 void pes6_balls_debug(const char *line) {
     fprintf(stderr, "[balls] %s\n", line);        /* pes6.log; ya no se crea balls_log.txt */
 }

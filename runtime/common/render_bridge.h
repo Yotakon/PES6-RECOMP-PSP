@@ -21,6 +21,7 @@ typedef struct {
     int players;                   /* jugadores dibujados en el ultimo cuadro */
     int bodies;                    /* cuerpos con rig vivo capturado */
     int stadium_meshes;            /* mallas de estadio cargadas */
+    int ball;                      /* 1 si se dibujo el balon P6M capturado */
     uint64_t draws;                /* draw calls del ultimo render_frame_scene */
 } pes6_render_bridge_stats;
 
@@ -52,6 +53,11 @@ void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_key,
                                      float su, float sv, float ou, float ov,
                                      int blend, int blend_a, int blend_b, int blend_eq,
                                      int atest, int atest_ref);
+/* Fija el P6M del balon (pruebas/host); sin fijarlo se usa pes6_balls_p6m_path() si existe. */
+void pes6_render_bridge_set_ball_p6m(pes6_render_bridge *b, const char *path);
+/* Matriz de mundo 4x4 del balon P6M capturada por ge.c al dibujarlo. */
+void pes6_render_bridge_capture_ball(pes6_render_bridge *b, const float model[16]);
+void pes6_render_bridge_capture_ball_active(const float model[16]);
 /* Dibuja el cuadro actual al target del motor con camara, estadio y jugadores del partido. */
 int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen);
 void pes6_render_bridge_stats_get(const pes6_render_bridge *b, pes6_render_bridge_stats *out);
