@@ -241,6 +241,10 @@ textura. La prueba `--body-tex` captura texturas sintéticas por nodo y comprueb
 cambia: run `51955686931` (verde) da `body_textured_1` con 8 grupos/10 materiales/10 texturas y
 254 draw calls/cuadro a 640x480; `game_bridge_tex.ppm` distinto de `game_bridge.ppm`.
 
+En el Adreno 650 con el estadio completo y `--no-readback`, el mismo cuadro pasa de 5,12 ms
+(189 draw calls/cuadro) a **6,46 ms/cuadro** con `--body-tex` (343 draw calls/cuadro: 8 grupos
+por cuerpo con las texturas sintéticas de la prueba), 1440x816, 300 cuadros, núcleos 0-3.
+
 Pendiente del puente: caras/pelo/inner, morphs; balón (geometría PSP, no P6M); luces/sombras/
 clima/tela; sacar las texturas del camino del GE para que el motor sea autónomo; y llamarlo desde
 los hosts desktop/Android con swapchain (hoy solo lo ejercita `game_bridge_test`).
