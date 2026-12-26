@@ -206,8 +206,22 @@ calls/cuadro), `taskset -c 0-3`, `nice -n 19`, 300 cuadros:
 La lectura a CPU domina el coste en los núcleos pequeños; en tiempo real se usa
 `render_engine_set_readback(0)` y `render_engine_present`.
 
+El estadio del puente ya no carga las ranuras por su cuenta: `pes6_p6mesh_scene()` expone la
+misma salida que el callback de escena del GE, así que el puente recibe la visibilidad viva de
+ranuras/subnodos, el público animado, la pantalla, las vallas animadas, las franjas del césped y
+el orden de capas (cielo/fondo, opacos, mezcla, decales de suelo). Cada `pes6_ge_mesh` se convierte
+a una malla del motor (`render_mesh_from_model`) con su textura y estado de material; el motor
+actualiza texturas dinámicas (`render_mesh_update_texture_abgr`), UV de vallas/pantalla
+(`render_mesh_set_material_uv`) y prueba/escritura de profundidad por material
+(`render_mesh_set_material_depth`, con caché de pipelines por profundidad).
+
+Run `51954262875` (verde, `Render 3D` Linux + arm64): el pack de CI (una ranura) da 78 mallas de
+estadio/180 secciones/4229 triángulos/29 texturas, 22 cuerpos, 100 draw calls/cuadro a 640x480;
+muestras no-fondo 940/19200 y 561 colores. En el Adreno 650 con `stadiums.p6pak` completo:
+167 mallas de estadio visibles + 22 cuerpos = 189 draw calls/cuadro; **5,31 ms/cuadro a 1440x816**
+y **5,50 ms/cuadro a 640x480** sin readback (300 cuadros, `taskset -c 0-3`, `nice -n 19`).
+
 Pendiente del puente: texturas/UV de kits en los cuerpos (los P6M de cuerpo no traen TEX; ahora
-salen con el material base), estado de camisa viva, caras/pelo/inner, morphs; visibilidad de
-ranuras/subnodos del estadio, público animado, pantalla, vallas y orden de capas; balón (geometría
+salen con el material base), estado de camisa viva, caras/pelo/inner, morphs; balón (geometría
 PSP, no P6M) y luces/sombras/clima/tela del GE; y llamarlo desde los hosts desktop/Android con
 swapchain (hoy solo lo ejercita `game_bridge_test`).
