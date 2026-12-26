@@ -17,7 +17,11 @@ typedef struct render_texture render_texture;
 /* Crea el motor con un target offscreen de width x height. PES6_VK_LIB fuerza el cargador
  * Vulkan (p. ej. /system/lib64/libvulkan.so en Termux). */
 render_engine *render_engine_create(int width, int height, char *err, size_t errlen);
+/* Android: crea el motor con swapchain sobre un ANativeWindow* y permite presentar. */
+render_engine *render_engine_create_window(void *native_window, int width, int height, char *err, size_t errlen);
 void render_engine_destroy(render_engine *e);
+/* Copia el último frame al swapchain y lo presenta (solo con create_window). */
+int render_engine_present(render_engine *e, char *err, size_t errlen);
 
 /* Carga un P6M suelto o una entrada type=2 MESH de un P6PAK v1. entry_id < 0: primera malla. */
 render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id, char *err, size_t errlen);

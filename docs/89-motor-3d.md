@@ -123,3 +123,13 @@ crea dos pipelines de malla: opaco (sin blending) para `blend=0` y con mezcla no
 resto. En el Adreno 650, escena estadio + 22 cuerpos: **3,6 ms/cuadro a 640x480** (300 cuadros)
 y **6,4 ms/cuadro a 1440x816**, 54 draw calls; la imagen solo cambia en pixels con alfa < 1
 (antes se mezclaban aunque el material no pidiera mezcla). CI **Render 3D** en verde (`9db8890`).
+
+## Swapchain Android (26/12/2026)
+
+`render_engine_create_window(void *ANativeWindow, w, h)` crea instancia con
+`VK_KHR_surface`/`VK_KHR_android_surface`, swapchain (`VK_KHR_swapchain`, MAILBOX o IMMEDIATE
+si existen, si no FIFO), vistas y semáforos por imagen. `render_engine_present()` adquiere la
+imagen, blitea el target offscreen (letterbox/scale lineal al extent real) y presenta con
+sincronización de semáforos. `render_engine_create` (offscreen) queda igual para CI/headless;
+en Linux `create_window` devuelve error. Compilación verificada en CI para Linux y `arm64-v8a`;
+la presentación real en pantalla se probará al conectar el host Android.

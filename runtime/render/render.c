@@ -3,6 +3,9 @@
  * Independiente de ge.c/ge_vk.c: carga P6M/P6PAK (formato 3D propio), sube mallas y
  * texturas, dibuja con cámara/profundidad/una luz y devuelve píxeles RGBA o un PPM.
  * Sin ventana: target offscreen + readback; la swapchain/UI 2D se añadirán encima. */
+#ifdef __ANDROID__
+#define VK_USE_PLATFORM_ANDROID_KHR 1
+#endif
 #define VK_NO_PROTOTYPES 1
 #include <vulkan/vulkan.h>
 
@@ -38,11 +41,19 @@
     X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdBindPipeline) X(CmdSetViewport) \
     X(CmdSetScissor) X(CmdBindDescriptorSets) X(CmdBindVertexBuffers) \
     X(CmdBindIndexBuffer) X(CmdPushConstants) X(CmdDrawIndexed) X(CmdDraw) \
-    X(CmdPipelineBarrier) X(CmdCopyImageToBuffer) X(CmdCopyBufferToImage)
+    X(CmdPipelineBarrier) X(CmdCopyImageToBuffer) X(CmdCopyBufferToImage) \
+    X(CmdBlitImage) X(CreateSwapchainKHR) X(DestroySwapchainKHR) X(GetSwapchainImagesKHR) \
+    X(AcquireNextImageKHR) X(QueuePresentKHR) X(CreateSemaphore) X(DestroySemaphore) \
+    X(DestroySurfaceKHR) X(GetPhysicalDeviceSurfaceSupportKHR) \
+    X(GetPhysicalDeviceSurfaceCapabilitiesKHR) X(GetPhysicalDeviceSurfaceFormatsKHR) \
+    X(GetPhysicalDeviceSurfacePresentModesKHR)
 
 #define X(n) static PFN_vk##n p_vk##n;
 RENDER_VK_FUNCS(X)
 #undef X
+#ifdef __ANDROID__
+static PFN_vkCreateAndroidSurfaceKHR p_vkCreateAndroidSurfaceKHR;
+#endif
 static void *g_vk_lib;
 
 typedef struct {
@@ -141,6 +152,15 @@ struct render_engine {
     uint32_t max_quads;
     VkSampler sampler;
     render_texture white;
+    VkSurfaceKHR surf;
+    VkSwapchainKHR sc;
+    VkFormat sc_fmt;
+    VkExtent2D sc_ext;
+    uint32_t sc_n;
+    VkImage sc_img[8];
+    VkImageView sc_view[8];
+    VkSemaphore sc_sem[8];
+    VkSemaphore acquire_sem;
     uint8_t *pixels;
     uint64_t draws;
 };
@@ -167,6 +187,10 @@ static int vk_load(char *err, size_t errlen) {
     } while (0);
     RENDER_VK_FUNCS(X)
 #undef X
+#ifdef __ANDROID__
+    p_vkCreateAndroidSurfaceKHR = (PFN_vkCreateAndroidSurfaceKHR)dlsym(h, "vkCreateAndroidSurfaceKHR");
+    if (!p_vkCreateAndroidSurfaceKHR) { fail(err, errlen, "render: falta vkCreateAndroidSurfaceKHR"); dlclose(h); return -1; }
+#endif
     g_vk_lib = h;
     return 0;
 }
@@ -360,8 +384,17 @@ static void destroy_engine_resources(render_engine *e) {
         free_image(e, &e->depth_img, &e->depth_mem, &e->depth_view);
         free_buffer(e, &e->rb, &e->rb_mem);
         if (e->cmdpool) p_vkDestroyCommandPool(e->dev, e->cmdpool, NULL);
+        if (e->sc) {
+            for (uint32_t i = 0; i < e->sc_n && i < 8; i++) {
+                if (e->sc_view[i]) p_vkDestroyImageView(e->dev, e->sc_view[i], NULL);
+                if (e->sc_sem[i]) p_vkDestroySemaphore(e->dev, e->sc_sem[i], NULL);
+            }
+            if (e->acquire_sem) p_vkDestroySemaphore(e->dev, e->acquire_sem, NULL);
+            p_vkDestroySwapchainKHR(e->dev, e->sc, NULL);
+        }
         p_vkDestroyDevice(e->dev, NULL);
     }
+    if (e->surf && e->inst) p_vkDestroySurfaceKHR(e->inst, e->surf, NULL);
     if (e->inst) p_vkDestroyInstance(e->inst, NULL);
     free(e->pixels);
     free(e);
@@ -519,7 +552,79 @@ static int make_pipeline2d(render_engine *e, char *err, size_t errlen) {
     return 0;
 }
 
-render_engine *render_engine_create(int width, int height, char *err, size_t errlen) {
+static int make_swapchain(render_engine *e, int width, int height, char *err, size_t errlen) {
+    if (!e->surf) return fail(err, errlen, "render: sin superficie");
+    VkSurfaceCapabilitiesKHR cap;
+    VkResult r = p_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(e->phys, e->surf, &cap);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR (%d)", (int)r);
+    uint32_t nf = 0;
+    p_vkGetPhysicalDeviceSurfaceFormatsKHR(e->phys, e->surf, &nf, NULL);
+    VkSurfaceFormatKHR fm[32];
+    if (nf > 32) nf = 32;
+    if (nf) p_vkGetPhysicalDeviceSurfaceFormatsKHR(e->phys, e->surf, &nf, fm);
+    if (!nf) return fail(err, errlen, "render: la superficie no ofrece formatos");
+    VkSurfaceFormatKHR pick = fm[0];
+    for (uint32_t i = 0; i < nf; i++)
+        if (fm[i].format == VK_FORMAT_R8G8B8A8_UNORM || fm[i].format == VK_FORMAT_B8G8R8A8_UNORM) { pick = fm[i]; break; }
+    uint32_t nm = 0;
+    p_vkGetPhysicalDeviceSurfacePresentModesKHR(e->phys, e->surf, &nm, NULL);
+    VkPresentModeKHR pm[16];
+    if (nm > 16) nm = 16;
+    if (nm) p_vkGetPhysicalDeviceSurfacePresentModesKHR(e->phys, e->surf, &nm, pm);
+    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
+    for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = VK_PRESENT_MODE_MAILBOX_KHR;
+    if (mode == VK_PRESENT_MODE_FIFO_KHR)
+        for (uint32_t i = 0; i < nm; i++) if (pm[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+    uint32_t n = cap.minImageCount + 1u;
+    if (cap.maxImageCount && n > cap.maxImageCount) n = cap.maxImageCount;
+    if (n > 8u) n = 8u;
+    if (n < 1u) n = 1u;
+    VkExtent2D ext = cap.currentExtent;
+    if (ext.width == 0 || ext.height == 0 || ext.width == UINT32_MAX) {
+        ext.width = (uint32_t)(width < 16 ? 16 : width);
+        ext.height = (uint32_t)(height < 16 ? 16 : height);
+    }
+    VkSwapchainCreateInfoKHR si = { .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+                                    .surface = e->surf, .minImageCount = n,
+                                    .imageFormat = pick.format, .imageColorSpace = pick.colorSpace,
+                                    .imageExtent = ext, .imageArrayLayers = 1,
+                                    .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                    .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
+                                    .preTransform = (cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)
+                                                        ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : cap.currentTransform,
+                                    .compositeAlpha = (cap.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
+                                                          ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+                                    .presentMode = mode, .clipped = VK_TRUE, .oldSwapchain = VK_NULL_HANDLE };
+    e->sc_n = 0;
+    r = p_vkCreateSwapchainKHR(e->dev, &si, NULL, &e->sc);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateSwapchainKHR (%d)", (int)r);
+    e->sc_fmt = pick.format;
+    e->sc_ext = ext;
+    uint32_t count = 8;
+    r = p_vkGetSwapchainImagesKHR(e->dev, e->sc, &count, e->sc_img);
+    if (r != VK_SUCCESS && r != VK_INCOMPLETE) return fail(err, errlen, "vkGetSwapchainImagesKHR (%d)", (int)r);
+    if (count > 8u) count = 8u;
+    e->sc_n = count;
+    for (uint32_t i = 0; i < count; i++) {
+        VkImageViewCreateInfo vi = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                                     .image = e->sc_img[i], .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                                     .format = pick.format,
+                                     .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
+        r = p_vkCreateImageView(e->dev, &vi, NULL, &e->sc_view[i]);
+        if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateImageView swapchain (%d)", (int)r);
+        VkSemaphoreCreateInfo sm = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+        r = p_vkCreateSemaphore(e->dev, &sm, NULL, &e->sc_sem[i]);
+        if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateSemaphore swapchain (%d)", (int)r);
+    }
+    VkSemaphoreCreateInfo sm = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+    r = p_vkCreateSemaphore(e->dev, &sm, NULL, &e->acquire_sem);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateSemaphore acquire (%d)", (int)r);
+    fprintf(stderr, "render: swapchain %ux%u, %u imagenes, formato %d, present %d\n",
+            ext.width, ext.height, count, (int)pick.format, (int)mode);
+    return 0;
+}
+
+static render_engine *engine_create(int width, int height, void *window, char *err, size_t errlen) {
     if (width < 16 || height < 16 || width > 4096 || height > 4096) {
         fail(err, errlen, "render: tamano invalido %dx%d", width, height);
         return NULL;
@@ -535,9 +640,22 @@ render_engine *render_engine_create(int width, int height, char *err, size_t err
     VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                               .pApplicationName = "PES6Render", .applicationVersion = 1,
                               .apiVersion = VK_API_VERSION_1_1 };
-    VkInstanceCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app };
+    const char *iext[2] = { "VK_KHR_surface", "VK_KHR_android_surface" };
+    VkInstanceCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
+                                .enabledExtensionCount = window ? 2u : 0u,
+                                .ppEnabledExtensionNames = window ? iext : NULL };
     VkResult r = p_vkCreateInstance(&ii, NULL, &e->inst);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateInstance (%d)", (int)r); return NULL; }
+#ifdef __ANDROID__
+    if (window) {
+        VkAndroidSurfaceCreateInfoKHR ssi = { .sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR,
+                                              .window = (struct ANativeWindow *)window };
+        r = p_vkCreateAndroidSurfaceKHR(e->inst, &ssi, NULL, &e->surf);
+        if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateAndroidSurfaceKHR (%d)", (int)r); return NULL; }
+    }
+#else
+    (void)window;
+#endif
 
     uint32_t np = 0;
     p_vkEnumeratePhysicalDevices(e->inst, &np, NULL);
@@ -563,8 +681,16 @@ render_engine *render_engine_create(int width, int height, char *err, size_t err
     if (!qp) { render_engine_destroy(e); fail(err, errlen, "sin memoria"); return NULL; }
     p_vkGetPhysicalDeviceQueueFamilyProperties(e->phys, &nq, qp);
     e->qfam = UINT32_MAX;
-    for (uint32_t i = 0; i < nq; i++)
-        if ((qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && qp[i].queueCount) { e->qfam = i; break; }
+    for (uint32_t i = 0; i < nq; i++) {
+        if (!(qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) || !qp[i].queueCount) continue;
+        if (e->surf) {
+            VkBool32 pres = VK_FALSE;
+            p_vkGetPhysicalDeviceSurfaceSupportKHR(e->phys, i, e->surf, &pres);
+            if (!pres) continue;
+        }
+        e->qfam = i;
+        break;
+    }
     free(qp);
     if (e->qfam == UINT32_MAX) { render_engine_destroy(e); fail(err, errlen, "render: no hay cola grafica"); return NULL; }
     p_vkGetPhysicalDeviceMemoryProperties(e->phys, &e->mem);
@@ -572,11 +698,18 @@ render_engine *render_engine_create(int width, int height, char *err, size_t err
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
                                    .queueFamilyIndex = e->qfam, .queueCount = 1, .pQueuePriorities = &prio };
+    const char *dext[1] = { "VK_KHR_swapchain" };
     VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-                              .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi };
+                              .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi,
+                              .enabledExtensionCount = e->surf ? 1u : 0u,
+                              .ppEnabledExtensionNames = e->surf ? dext : NULL };
     r = p_vkCreateDevice(e->phys, &di, NULL, &e->dev);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateDevice (%d)", (int)r); return NULL; }
     p_vkGetDeviceQueue(e->dev, e->qfam, 0, &e->queue);
+    if (e->surf && make_swapchain(e, width, height, err, errlen) != 0) {
+        render_engine_destroy(e);
+        return NULL;
+    }
 
     VkCommandPoolCreateInfo cpi = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
                                     .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
@@ -687,9 +820,25 @@ render_engine *render_engine_create(int width, int height, char *err, size_t err
     return e;
 }
 
+render_engine *render_engine_create(int width, int height, char *err, size_t errlen) {
+    return engine_create(width, height, NULL, err, errlen);
+}
+
+render_engine *render_engine_create_window(void *native_window, int width, int height, char *err, size_t errlen) {
+#ifndef __ANDROID__
+    (void)native_window; (void)width; (void)height;
+    fail(err, errlen, "render: create_window solo esta implementado en Android");
+    return NULL;
+#else
+    if (!native_window) { fail(err, errlen, "render: ventana nula"); return NULL; }
+    return engine_create(width, height, native_window, err, errlen);
+#endif
+}
+
 void render_engine_destroy(render_engine *e) {
     if (!e) return;
     if (!e->dev) {
+        if (e->surf && e->inst && p_vkDestroySurfaceKHR) p_vkDestroySurfaceKHR(e->inst, e->surf, NULL);
         if (e->inst && p_vkDestroyInstance) p_vkDestroyInstance(e->inst, NULL);
         free(e->pixels);
         free(e);
@@ -1161,6 +1310,49 @@ int render_frame(render_engine *e, const render_mesh *m, const float mvp[16],
     inst.mesh = m;
     inst.model[0] = inst.model[5] = inst.model[10] = inst.model[15] = 1.0f;
     return render_frame_scene(e, &inst, 1, mvp, light_dir, light_strength, err, errlen);
+}
+
+int render_engine_present(render_engine *e, char *err, size_t errlen) {
+    if (!e || !e->sc) return fail(err, errlen, "render: present sin swapchain");
+    uint32_t idx = 0;
+    VkResult r = p_vkAcquireNextImageKHR(e->dev, e->sc, UINT64_MAX, e->acquire_sem, VK_NULL_HANDLE, &idx);
+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return fail(err, errlen, "vkAcquireNextImageKHR (%d)", (int)r);
+    if (idx >= e->sc_n) return fail(err, errlen, "render: imagen de swapchain fuera de rango");
+    if (begin_once(e, err, errlen) != 0) return -1;
+    img_barrier(e->cmd, e->sc_img[idx], VK_IMAGE_ASPECT_COLOR_BIT,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkImageBlit blit = { 0 };
+    blit.srcSubresource = (VkImageSubresourceLayers){ VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    blit.dstSubresource = (VkImageSubresourceLayers){ VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    blit.srcOffsets[1] = (VkOffset3D){ e->width, e->height, 1 };
+    blit.dstOffsets[1] = (VkOffset3D){ (int32_t)e->sc_ext.width, (int32_t)e->sc_ext.height, 1 };
+    p_vkCmdBlitImage(e->cmd, e->color_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                     e->sc_img[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+    img_barrier(e->cmd, e->sc_img[idx], VK_IMAGE_ASPECT_COLOR_BIT,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                VK_ACCESS_TRANSFER_WRITE_BIT, 0,
+                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+    r = p_vkEndCommandBuffer(e->cmd);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkEndCommandBuffer (%d)", (int)r);
+    const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+                        .waitSemaphoreCount = 1, .pWaitSemaphores = &e->acquire_sem,
+                        .pWaitDstStageMask = &wait_stage,
+                        .commandBufferCount = 1, .pCommandBuffers = &e->cmd,
+                        .signalSemaphoreCount = 1, .pSignalSemaphores = &e->sc_sem[idx] };
+    r = p_vkQueueSubmit(e->queue, 1, &si, VK_NULL_HANDLE);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkQueueSubmit present (%d)", (int)r);
+    r = p_vkQueueWaitIdle(e->queue);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkQueueWaitIdle present (%d)", (int)r);
+    VkPresentInfoKHR pi = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+                            .waitSemaphoreCount = 1, .pWaitSemaphores = &e->sc_sem[idx],
+                            .swapchainCount = 1, .pSwapchains = &e->sc, .pImageIndices = &idx };
+    r = p_vkQueuePresentKHR(e->queue, &pi);
+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)
+        return fail(err, errlen, "vkQueuePresentKHR (%d)", (int)r);
+    return 0;
 }
 
 const uint8_t *render_engine_pixels(const render_engine *e, int *w, int *h) {
