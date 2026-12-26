@@ -104,7 +104,14 @@ Medido en el Adreno 650 real con `PES6_VK_LIB=/system/lib64/libvulkan.so`:
 | Estadio + 22 cuerpos P6M | 640x480 | 100 | **19,980** | 1833 |
 | Estadio + 22 cuerpos P6M | 1440x816 | 100 | **25,460** | 1833 |
 
-Coste actual: ~11 µs por draw call en el Adreno 650; el siguiente cuello del motor es el
-número de draw calls por sección (agrupar por material/textura, instancing y quitar la espera
-por cuadro para la presentación). La escena de prueba sirve de referencia para medir cada
-optimización.
+Coste inicial: ~11 µs por draw call; el cuello era el número de draw calls por sección.
+`render_mesh_load` agrupa ahora los índices P6M por material (una sección GPU por material):
+el estadio pasa de 183 a 32 draw calls y cada cuerpo de 75 a 1. En el mismo Adreno 650:
+
+| Escena (tras agrupar) | Resolución | Cuadros | ms/cuadro | Draw calls/cuadro |
+|---|---:|---:|---:|---:|
+| Estadio + 22 cuerpos P6M | 640x480 | 100 | **3,164** | 54 |
+| Estadio + 22 cuerpos P6M | 1440x816 | 100 | **7,091** | 54 |
+
+Siguiente cuello: quitar la espera/lectura de CPU por cuadro para presentación directa,
+instancing de cuerpos y el puente con el estado de la partida.
