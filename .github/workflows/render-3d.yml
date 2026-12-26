@@ -195,6 +195,14 @@ jobs:
           ./build/render/game_bridge_test build/game_root build/game_bridge_overlay.ppm --width 640 --height 480 --frames 2 --overlay
           test -s build/game_bridge_overlay.ppm
           head -c 2 build/game_bridge_overlay.ppm | grep -q P6
+          ./build/render/game_bridge_test build/game_root build/game_bridge_shadow.ppm --width 640 --height 480 --frames 2 --shadow
+          test -s build/game_bridge_shadow.ppm
+          head -c 2 build/game_bridge_shadow.ppm | grep -q P6
+          ./build/render/game_bridge_test build/game_root build/game_bridge_shadow_night.ppm --width 640 --height 480 --frames 2 --shadow --night
+          test -s build/game_bridge_shadow_night.ppm
+          head -c 2 build/game_bridge_shadow_night.ppm | grep -q P6
+          ! cmp -s build/game_bridge_shadow.ppm build/game_bridge.ppm
+          ! cmp -s build/game_bridge_shadow_night.ppm build/game_bridge_shadow.ppm
           ./build/render/game_bridge_test build/game_root build/game_bridge_cloth.ppm --width 640 --height 480 --frames 2 --body-tex --cloth
           test -s build/game_bridge_cloth.ppm
           head -c 2 build/game_bridge_cloth.ppm | grep -q P6

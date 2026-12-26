@@ -338,15 +338,10 @@ def cmd_state(a):
     return 0
 
 
-def export_block1_2(blocks, bi, body_p6m, outdir):
+def build_lod_geo(blocks, bi):
+    """Vertices en reposo (pos, uv, hueso t1) y triangulos de los bloques 1/2."""
     b = blocks[bi]
-    h = block_header(b)
     mats = rest_matrices(b)
-    # El bloque 1 y el 2 usan indices de matriz 0..5 = t1_00..t1_05.
-    with open(body_p6m, "rb") as f:
-        body = p6m_lib.read_p6m(f.read())
-    if len(body.get("bones", [])) < 19:
-        raise SystemExit("el cuerpo no trae SKEL t1_00..t1_18")
     c, s = p2.ps2_chunks(b)[0]
     mem, idx, vs, tris = valid_tris(b, c, s)
     gs, base, n1, n2, blist = chunk_layout(b, c, s)
@@ -365,7 +360,7 @@ def export_block1_2(blocks, bi, body_p6m, outdir):
                 slot = (gs[g]["bones"][0] - base) // 4
                 bone_t1 = blist[slot]
                 if bone_t1 >= 19:
-                    return None, "hueso %d fuera de t1" % bone_t1
+                    return None, None, "hueso %d fuera de t1" % bone_t1
                 P = np.array(mem[ad], dtype=float) / 16.0
                 M = mats[bone_t1]
                 W = P @ M[:3, :3] + M[3, :3]
@@ -374,6 +369,17 @@ def export_block1_2(blocks, bi, body_p6m, outdir):
                 verts.append(dict(pos=W, uv=(t[0] / 4096.0, t[1] / 4096.0), bone=bone_t1))
             ids.append(remap[ad])
         face_ids.append(tuple(ids))
+    return verts, face_ids, None
+
+
+def export_block1_2(blocks, bi, body_p6m, outdir):
+    with open(body_p6m, "rb") as f:
+        body = p6m_lib.read_p6m(f.read())
+    if len(body.get("bones", [])) < 19:
+        raise SystemExit("el cuerpo no trae SKEL t1_00..t1_18")
+    verts, face_ids, err = build_lod_geo(blocks, bi)
+    if err:
+        return None, err
     # normales geometricas ponderadas por area
     nrm = np.zeros((len(verts), 3), dtype=float)
     for ia, ib, ic in face_ids:
@@ -406,6 +412,50 @@ def export_block1_2(blocks, bi, body_p6m, outdir):
         P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max(), P[:, 2].min(), P[:, 2].max())
 
 
+def cmd_header(a):
+    """Genera el header C con vertices en espacio local de hueso (inv_bind * pos_en_reposo)."""
+    blocks = load_entry(a)
+    with open(a.body_p6m, "rb") as f:
+        body = p6m_lib.read_p6m(f.read())
+    if len(body.get("bones", [])) < 19:
+        raise SystemExit("el cuerpo no trae SKEL t1_00..t1_18")
+    out = []
+    out.append("/* Datos de mallas de sombra PES 6 PS2 (entrada 5316) en coordenadas locales de hueso P6M.\n"
+               " * Generado por tools/ps2/pes6_ps2_shadows.py; no editar a mano. */\n"
+               "#ifndef PES6_PS2_SHADOW_DATA_H\n#define PES6_PS2_SHADOW_DATA_H\n#include <stdint.h>\n")
+    for lod in (1, 2):
+        verts, face_ids, err = build_lod_geo(blocks, lod)
+        if err:
+            raise SystemExit("bloque %d: %s" % (lod, err))
+        pos = []
+        bones = []
+        for v in verts:
+            b = v["bone"]
+            # inv_bind de P6M con la misma convencion fila-vector que el lector C/Render.
+            inv = np.array(body["bones"][b]["inv_bind"], dtype=float).reshape(4, 4)
+            p = np.array(v["pos"], dtype=float)
+            loc = p @ inv[:3, :3] + inv[3, :3]
+            pos.append(loc)
+            bones.append(int(b))
+        out.append("#define PS2_SHADOW%d_NV %d\n#define PS2_SHADOW%d_NTRI %d\n" % (lod, len(verts), lod, len(face_ids)))
+        out.append("static const float ps2_shadow%d_local[%d][3] = {\n" % (lod, len(verts)))
+        for p in pos:
+            out.append("    { %.6ff, %.6ff, %.6ff },\n" % (p[0], p[1], p[2]))
+        out.append("};\n")
+        out.append("static const uint8_t ps2_shadow%d_bone[%d] = { %s };\n" %
+                   (lod, len(verts), ", ".join(str(b) for b in bones)))
+        out.append("static const uint16_t ps2_shadow%d_idx[%d] = {\n" % (lod, len(face_ids) * 3))
+        flat = [k for t in face_ids for k in t]
+        for i in range(0, len(flat), 18):
+            out.append("    " + ", ".join(str(x) for x in flat[i:i + 18]) + ",\n")
+        out.append("};\n\n")
+    out.append("#endif\n")
+    with open(a.out, "w") as f:
+        f.write("".join(out))
+    print("header -> %s" % a.out)
+    return 0
+
+
 def cmd_export(a):
     blocks = load_entry(a)
     os.makedirs(a.out, exist_ok=True)
@@ -425,7 +475,7 @@ def cmd_export(a):
 def main():
     ap = argparse.ArgumentParser(description="Sombras dinamicas de PES 6 PS2 (recurso 5316 y savestates)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("blocks", "state", "export"):
+    for name in ("blocks", "state", "export", "header"):
         sp = sub.add_parser(name)
         sp.add_argument("--afs", default=None, help="ps2_0_text.afs (por defecto pes6data/ps2_0_text.afs)")
         sp.add_argument("--raw", default=None, help="entrada 5316 ya descomprimida (entry5316.raw)")
@@ -437,10 +487,14 @@ def main():
         elif name == "state":
             sp.add_argument("state", help="savestate .p2s o eeMemory.bin")
             sp.set_defaults(fn=cmd_state)
-        else:
+        elif name == "export":
             sp.add_argument("--body-p6m", required=True, help="P6M de cuerpo (p. ej. body0996.p6m)")
             sp.add_argument("out", help="carpeta de salida")
             sp.set_defaults(fn=cmd_export)
+        else:
+            sp.add_argument("--body-p6m", required=True, help="P6M de cuerpo (p. ej. body0996.p6m)")
+            sp.add_argument("out", help="header C de salida")
+            sp.set_defaults(fn=cmd_header)
     a = ap.parse_args()
     return a.fn(a)
 

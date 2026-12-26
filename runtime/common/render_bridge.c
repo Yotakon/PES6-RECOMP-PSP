@@ -8,6 +8,7 @@
 #include "p6mesh.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
+#include "ps2_shadow_data.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -161,12 +162,17 @@ struct pes6_render_bridge {
     bridge_rig rig[BRIDGE_MAX_RIGS];
     int nrig;
     uint64_t rig_clock;
+    render_overlay_vertex *shadow_v;
+    uint32_t shadow_n, shadow_cap;
+    int shadow_on;
     pes6_render_bridge_stats st;
 };
 
 extern int pes6_p6mbody_player_model(int db_id) __attribute__((weak));
 extern uint64_t pes6_p6mbody_player_bits(int db_id) __attribute__((weak));
 extern const char *pes6_balls_p6m_path(void) __attribute__((weak));
+extern int pes6_weather_kind(void) __attribute__((weak));
+extern int pes6_weather_night(void) __attribute__((weak));
 static pes6_render_bridge *g_active;
 
 static int fin4(const float *m, int n, float lim) {
@@ -651,6 +657,8 @@ pes6_render_bridge *pes6_render_bridge_create(render_engine *e, const char *root
     b->e = e;
     snprintf(b->root, sizeof b->root, "%s", root && *root ? root : ".");
     b->stadium = -1; b->variant = 0; b->body_model = -1; b->stad_dirty = 1;
+    b->shadow_on = 1;
+    { const char *sh = getenv("PES6_SHADOWS"); if (sh && sh[0] == '0') b->shadow_on = 0; }
     for (int i = 0; i < PES6_CHARAS; i++) b->body[i].model = -1;
     mat4_id(b->view);
     mat4_id(b->ball_model);
@@ -667,6 +675,7 @@ void pes6_render_bridge_destroy(pes6_render_bridge *b) {
     b->ball = NULL;
     render_mesh_destroy(b->e, b->ball_orig.mesh);
     b->ball_orig.mesh = NULL;
+    free(b->shadow_v);
     free(b->ball_orig.pos); free(b->ball_orig.nrm); free(b->ball_orig.uv);
     free(b->ball_orig.col); free(b->ball_orig.idx); free(b->ball_orig.tex_px);
     for (int i = 0; i < b->ovcap; i++) free(b->ov[i].v);
@@ -1542,6 +1551,90 @@ static int body_light_for(const pes6_render_bridge *b, int db_id, render_lightin
     return ok;
 }
 
+
+/* Sombras dinamicas PS2: mallas de la entrada 5316 en reposo, con pesos rigidos a t1.
+ * El puente las deforma con el rig vivo (misma formula que render_mesh_set_live_rig), las
+ * proyecta al suelo y=0 con la matriz de luz (fila 1 = Lx*fila0 + Lz*fila2 -> x'=x-y*Lx,
+ * z'=z-y*Lz) y calcula el alfa por vertice del microcodigo VU1:
+ *   alfa = trunc(clamp(Cy + Cx*Y_ps2, 0, Cy)), con Y_ps2 = -y_mundo.
+ * Dia despejado: bloque 1 (114 tri) x 1, L=(-1.28,+1.2), H=100 (Cx=Cy/H, Cy=28.16).
+ * Noche despejada: bloque 2 (28 tri) x 4, Lx=sx-X/5120, Lz=sz-Z/5120, H=80, Cy=32.
+ * Lluvia/nieve no usan 5316 (mascara redonda 0x0081, pendiente). */
+static int shadow_push(pes6_render_bridge *b, float x, float y, float z, float a) {
+    if (b->shadow_n >= b->shadow_cap) {
+        uint32_t nc = b->shadow_cap ? b->shadow_cap * 2u : 2048u;
+        while (nc < b->shadow_n + 1u) nc *= 2u;
+        render_overlay_vertex *q = (render_overlay_vertex *)realloc(b->shadow_v, (size_t)nc * sizeof *q);
+        if (!q) return 0;
+        b->shadow_v = q; b->shadow_cap = nc;
+    }
+    render_overlay_vertex *v = &b->shadow_v[b->shadow_n++];
+    v->x = x; v->y = y; v->z = z; v->u = v->v = 0.0f;
+    v->r = 0.0f; v->g = 0.0f; v->b = 0.0f; v->a = a;
+    return 1;
+}
+
+static void shadow_emit_copy(pes6_render_bridge *b, const float (*t1w)[16], int lod,
+                             float Lx, float Lz, float Cy, float H) {
+    const float Cx = Cy / H;
+    const float (*local)[3] = lod == 1 ? ps2_shadow1_local : ps2_shadow2_local;
+    const uint8_t *bone = lod == 1 ? ps2_shadow1_bone : ps2_shadow2_bone;
+    const uint16_t *idx = lod == 1 ? ps2_shadow1_idx : ps2_shadow2_idx;
+    const uint32_t nv = lod == 1 ? PS2_SHADOW1_NV : PS2_SHADOW2_NV;
+    const uint32_t ntri = lod == 1 ? PS2_SHADOW1_NTRI : PS2_SHADOW2_NTRI;
+    float wx[128], wy[128], wz[128], wa[128];
+    if (nv > 128) return;
+    for (uint32_t i = 0; i < nv; i++) {
+        const float *m = t1w[bone[i]];
+        const float lx = local[i][0], ly = local[i][1], lz = local[i][2];
+        const float s = 1.0f / 2048.0f;
+        const float x = (m[0] * lx + m[4] * ly + m[8] * lz) * s + m[12];
+        const float y = (m[1] * lx + m[5] * ly + m[9] * lz) * s + m[13];
+        const float z = (m[2] * lx + m[6] * ly + m[10] * lz) * s + m[14];
+        float a = Cy - Cx * y;              /* Y_ps2 = -y_mundo (P6M arriba +y) */
+        if (a < 0.0f) a = 0.0f;
+        if (a > Cy) a = Cy;
+        int ai = (int)a;                    /* FTOI0: trunca hacia cero */
+        wx[i] = x - y * Lx;
+        wy[i] = 0.0f;
+        wz[i] = z - y * Lz;
+        wa[i] = (ai > 0 ? (float)ai : 0.0f) / 128.0f;  /* As/128 de PS2 */
+    }
+    for (uint32_t t = 0; t < ntri; t++) {
+        const uint16_t a = idx[3u * t], c = idx[3u * t + 1u], d = idx[3u * t + 2u];
+        if (!shadow_push(b, wx[a], wy[a], wz[a], wa[a])) return;
+        if (!shadow_push(b, wx[c], wy[c], wz[c], wa[c])) return;
+        if (!shadow_push(b, wx[d], wy[d], wz[d], wa[d])) return;
+    }
+}
+
+static void shadows_build(pes6_render_bridge *b, const float (*srig)[6 * 16], const int *sok) {
+    b->shadow_n = 0;
+    b->st.shadows = 0;
+    b->st.shadow_vertices = 0;
+    if (!b->shadow_on) return;
+    const int wk = pes6_weather_kind ? pes6_weather_kind() : 0;
+    const int night = pes6_weather_night ? pes6_weather_night() : 0;
+    if (wk != 0) return;                    /* lluvia/nieve: mascara 0x0081, pendiente */
+    for (int i = 1; i < PES6_CHARAS; i++) {
+        if (!sok[i]) continue;
+        const float (*t1w)[16] = (const float (*)[16])srig[i];
+        if (!night) {
+            shadow_emit_copy(b, t1w, 1, -1.28f, 1.2f, 28.16f, 100.0f);
+        } else {
+            const float X = t1w[0][12], Z = t1w[0][14];
+            const float sx[2] = { 1.0f, -1.0f }, sz[2] = { 1.0f, -1.0f };
+            for (int k = 0; k < 4; k++) {
+                const float Lx = sx[k & 1] - X / 5120.0f;
+                const float Lz = sz[k >> 1] - Z / 5120.0f;
+                shadow_emit_copy(b, t1w, 2, Lx, Lz, 32.0f, 80.0f);
+            }
+        }
+        b->st.shadows++;
+    }
+    b->st.shadow_vertices = (int)b->shadow_n;
+}
+
 int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     if (!b) return -1;
     memset(&b->st, 0, sizeof b->st);
@@ -1588,6 +1681,9 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     }
     b->st.stadium_meshes = visible_stad;
     const uint64_t cloth_vb = ++b->cloth_vblank;
+    float srig[PES6_CHARAS][6 * 16];
+    int sok[PES6_CHARAS];
+    memset(sok, 0, sizeof sok);
 
     for (int i = 1; i < PES6_CHARAS && ni < BRIDGE_MAX_INST; i++) {
         pes6_chara *c = pes6_chara_at(i);
@@ -1607,6 +1703,8 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         float t1w[19 * 16];
         for (int k = 0; k < 19; k++) mat4_mul(&t1w[16 * k], inv_view, &rig->t1[16 * k]);
         if (render_mesh_set_live_rig(bb->mesh, t1w) != 0) continue;
+        memcpy(srig[i], t1w, 6u * 16u * sizeof(float));
+        sok[i] = 1;
         {
             const pes6_sheet *sh = pes6_chara_sheet(c);
             const int bdb = sh ? (int)sh->db_id : -1;
@@ -1719,9 +1817,18 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     }
     b->ball_orig.nv = 0;
     b->ball_orig.ni = 0;
-    render_overlay_batch ovb[128];
+    shadows_build(b, srig, sok);
+    render_overlay_batch ovb[130];
     if (b->nov > 128) { if (err && errlen) snprintf(err, errlen, "render_bridge: demasiados lotes de overlay"); return -1; }
     uint32_t nov = 0;
+    if (b->shadow_n >= 3) {
+        memset(&ovb[nov], 0, sizeof ovb[nov]);
+        ovb[nov].verts = b->shadow_v;
+        ovb[nov].count = b->shadow_n;
+        ovb[nov].tex = NULL;
+        ovb[nov].depth_test = 1;
+        nov++;
+    }
     for (int i = 0; i < b->nov && i < 128; i++) {
         if (!b->ov[i].n) continue;
         memset(&ovb[nov], 0, sizeof ovb[nov]);
@@ -1731,7 +1838,7 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         ovb[nov].depth_test = b->ov[i].depth_test;
         nov++;
     }
-    b->st.overlays = (int)nov;
+    b->st.overlays = (int)(nov - (b->shadow_n >= 3 ? 1u : 0u));
     b->nov = 0;
     b->st.draws = 0;
     if (render_frame_scene_overlay(b->e, inst, ni, view_proj, ovb, nov, err, errlen) != 0) return -1;

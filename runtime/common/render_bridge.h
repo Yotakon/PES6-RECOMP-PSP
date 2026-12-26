@@ -27,6 +27,8 @@ typedef struct {
     int inner;                     /* cuerpos con manga inner dibujada */
     int cloth;                     /* cuerpos con tela P6M aplicada */
     int overlays;                  /* lotes de overlay (clima) dibujados */
+    int shadows;                   /* jugadores con sombra dinamica dibujada */
+    int shadow_vertices;           /* vertices de sombra emitidos al motor */
     uint64_t draws;                /* draw calls del ultimo render_frame_scene */
 } pes6_render_bridge_stats;
 

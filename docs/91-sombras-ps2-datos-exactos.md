@@ -109,3 +109,25 @@ python3 tools/ps2/pes6_ps2_shadows.py export --raw tmp/entry5316.raw \
 Resultados: `blocks` lista los 3 bloques con huesos t1/t2 y 262/114/28 triángulos
 válidos; `state` reproduce las filas de la tabla; `export` genera los dos P6M y
 `p6m_lib.py info` confirma sus conteos.
+
+## Alfa exacto del microcódigo VU1 (26/12/2026)
+
+La subrutina VU1 en `0x00d6..0x011a` del microcódigo del savestate calcula el alfa
+por vértice. `ITOF4`/`FTOI0` son in-place (campo `ft`), y las FMAC `ADDx..` usan
+`ft` como escalar broadcast. Resultado:
+
+```
+Y_ps2 = (p_raw/16) @ columna_y(matriz_hueso) + T_y   (y negativa hacia arriba)
+C     = qword 0x3ef (1007), cargado por un tag previo UNPACK V4-32 n=2 addr 0x3ee
+alfa  = trunc( clamp(C.y + C.x * Y_ps2, C.z, C.w) ),  C.z=0, C.w=C.y
+```
+
+El tag `C` está en la cadena a `mesh_tag - 0x80` (luz en `-0x40`, malla en `0`), con
+payload `(0,0,0,0)` a `0x3ee` y `C` a `0x3ef`:
+
+- Día (bloque 1): `H=100`, `C.x = C.y/100`; `C.y` máximo `28.16` (`{0.2816,28.16,0,28.16}`).
+- Noche (bloque 2): `H=80`, `C.x = C.y/80`; `C.y` máximo `32.0` (`{0.4,32,0,32}`).
+- `C.y` varía por jugador/distancia (p. ej. replay día: 25.27, 22.93, 7.23, 3.00);
+  la curva exacta de `C.y` con la profundidad queda pendiente de ajustar.
+- Día despejado `L=(-1.28,+1.2)`; noche `Lx=sx-X/5120`, `Lz=sz-Z/5120` con
+  `sx,sz=±1`, donde `(X,Z)` es la posición del jugador en el mundo.

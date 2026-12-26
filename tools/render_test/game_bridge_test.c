@@ -9,6 +9,7 @@
  *   game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]
  *                    [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]
  *                    [--face-id ID] [--morph] [--eye] [--light] [--inner] [--cloth] [--ball-orig] [--overlay]
+ *                    [--shadow] [--night]
  *
  * --face-id captura la cabeza P6M de <root>/assets/heads/<ID>.p6m (o mods) para cada cuadro;
  * --morph activa los 15 gestos a 1; --eye mueve la matriz UV de ojos; --inner exige que se
@@ -38,8 +39,9 @@ uint32_t psp_trace_last(void) { return 0; }
 
 /* Stubs de los modulos que p6mesh.c usa y que esta prueba aislada no enlaza (clima, ganchos de
  * la EBOOT y registro en el GE). En la app real los aportan weather.c, rules.c y ge.c. */
+static int g_test_night;
 int pes6_weather_kind(void) { return 0; }
-int pes6_weather_night(void) { return 0; }
+int pes6_weather_night(void) { return g_test_night; }
 int pes6_weather_winter(void) { return 0; }
 void (*psp_hook_stadium_slot_subvis)(void);
 void (*psp_hook_stadium_slots_reset)(void);
@@ -150,6 +152,7 @@ int main(int argc, char **argv) {
     const char *root = argv[1], *out = argv[2];
     int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0, body_tex = 0;
     int face_id = -1, morph = 0, eye = 0, want_light = 0, want_inner = 0, want_cloth = 0, ball_orig = 0, want_overlay = 0;
+    int want_shadow = 0;
     const char *ball_path = NULL;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -168,6 +171,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--cloth")) want_cloth = 1;
         else if (!strcmp(argv[i], "--ball-orig")) ball_orig = 1;
         else if (!strcmp(argv[i], "--overlay")) want_overlay = 1;
+        else if (!strcmp(argv[i], "--shadow")) want_shadow = 1;
+        else if (!strcmp(argv[i], "--night")) g_test_night = 1;
         else { fprintf(stderr, "game_bridge_test: opcion desconocida %s\n", argv[i]); return 2; }
     }
     if (width < 64 || height < 64 || frames < 1) { fprintf(stderr, "game_bridge_test: parametros invalidos\n"); return 2; }
@@ -380,13 +385,16 @@ int main(int argc, char **argv) {
     pes6_render_bridge_stats st;
     pes6_render_bridge_stats_get(b, &st);
     fprintf(stderr, "game_bridge_test: %dx%d, %d cuadros, %.3f ms/cuadro, estadio %d (%d mallas), "
-                    "jugadores %d, cuerpos %d, caras %d, inner %d, tela %d, overlays %d, draws %llu -> %s\n",
+                    "jugadores %d, cuerpos %d, caras %d, inner %d, tela %d, overlays %d, "
+                    "sombras %d (%d vertices), draws %llu -> %s\n",
             width, height, frames, ms, st.stadium, st.stadium_meshes, st.players, st.bodies,
-            st.faces, st.inner, st.cloth, st.overlays, (unsigned long long)st.draws, out);
+            st.faces, st.inner, st.cloth, st.overlays, st.shadows, st.shadow_vertices,
+            (unsigned long long)st.draws, out);
     if ((!no_stadium && st.stadium_meshes < 1) || (!no_players && (st.players < 1 || st.bodies < 1)) ||
         ((ball_path || ball_orig) && !st.ball) || (face_id > 0 && st.faces < 1) ||
         (want_inner && st.inner < 1) || (want_cloth && st.cloth < 1) ||
-        (want_overlay && st.overlays < 1)) {
+        (want_overlay && st.overlays < 1) ||
+        (want_shadow && (st.shadows < 1 || st.shadow_vertices < 3))) {
         fprintf(stderr, "game_bridge_test: escena incompleta\n"); goto fail;
     }
     pes6_render_bridge_destroy(b);
