@@ -141,3 +141,14 @@ la presentación real en pantalla se probará al conectar el host Android.
 cuadro; el target se queda en GPU listo para `render_engine_present`. `render_test`/`scene_test`
 aceptan `--no-readback` para medir el coste real de render sin la copia a host; por defecto
 sigue activo (CI y capturas).
+
+Medido en el Adreno 650 sin lectura a CPU (`--no-readback`, 300 cuadros, estadio + 22 cuerpos):
+
+| Escena | Resolución | ms/cuadro | Draw calls/cuadro |
+|---|---:|---:|---:|
+| Estadio + 22 cuerpos P6M | 640x480 | **1,941** | 54 |
+| Estadio + 22 cuerpos P6M | 1440x816 | **2,037** | 54 |
+| Estadio solo | 1440x816 | **0,962** | 32 |
+
+La copia a CPU era ~4,3 ms/cuadro a 1440x816; en tiempo real el target se queda en GPU para
+`render_engine_present`, con mucho margen sobre 16,7 ms.
