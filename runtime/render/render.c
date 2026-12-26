@@ -822,6 +822,43 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
         if (M.joints) memcpy(v->joints, M.joints + 4u * i, 4);
         if (M.weights) memcpy(v->weights, M.weights + 4u * i, 4);
     }
+    /* Agrupa los indices por material: una seccion P6M por material en vez de una por
+     * trozo/node (el estadio pasa de 183 a 32 draw calls y un cuerpo de 75 a 1). */
+    m->sec = (render_section *)calloc(M.nmats ? M.nmats : 1u, sizeof *m->sec);
+    uint32_t *sorted_idx = (uint32_t *)malloc((size_t)M.nt * 3u * sizeof(uint32_t));
+    if (!m->sec || !sorted_idx) {
+        free(sorted_idx); free(verts);
+        render_mesh_destroy(e, m); p6m_model_free(&M);
+        fail(err, errlen, "sin memoria"); return NULL;
+    }
+    uint32_t out_idx = 0;
+    for (uint32_t mat = 0; mat < M.nmats; mat++) {
+        const uint32_t first = out_idx;
+        for (uint32_t k = 0; k < M.nsec; k++) {
+            const p6m_section *sec = &M.sec[k];
+            if (sec->mat != mat) continue;
+            if (sec->first_index > M.nt * 3u || sec->index_count > M.nt * 3u - sec->first_index) continue;
+            uint32_t count = sec->index_count - sec->index_count % 3u;
+            if (count < 3u) continue;
+            memcpy(sorted_idx + out_idx, M.idx + sec->first_index, (size_t)count * sizeof(uint32_t));
+            out_idx += count;
+        }
+        if (out_idx > first) {
+            m->sec[m->nsec].first = first;
+            m->sec[m->nsec].count = out_idx - first;
+            m->sec[m->nsec].mat = mat;
+            m->nsec++;
+        }
+    }
+    if (!m->nsec) {
+        const uint32_t count = M.nt * 3u;
+        memcpy(sorted_idx, M.idx, (size_t)count * sizeof(uint32_t));
+        out_idx = count;
+        m->sec[0].first = 0; m->sec[0].count = count; m->sec[0].mat = 0;
+        m->nsec = 1;
+    }
+    m->nindices = out_idx;
+
     void *vmap = NULL, *imap = NULL;
     if (make_buffer(e, (VkDeviceSize)M.nv * sizeof *verts, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
@@ -829,7 +866,7 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
         make_buffer(e, (VkDeviceSize)m->nindices * sizeof(uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                     &m->ibuf, &m->imem, &imap, err, errlen) != 0) {
-        free(verts); render_mesh_destroy(e, m); p6m_model_free(&M); return NULL;
+        free(sorted_idx); free(verts); render_mesh_destroy(e, m); p6m_model_free(&M); return NULL;
     }
     m->vmap = vmap;
     if (M.nmorph) {
@@ -866,8 +903,9 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
         memcpy(m->vmap, verts, (size_t)M.nv * sizeof *verts);
         free(verts);
     }
-    memcpy(imap, M.idx, (size_t)m->nindices * sizeof(uint32_t));
+    memcpy(imap, sorted_idx, (size_t)m->nindices * sizeof(uint32_t));
     p_vkUnmapMemory(e->dev, m->imem);
+    free(sorted_idx);
 
     m->ntex = M.ntex;
     m->tex = M.ntex ? (render_texture *)calloc(M.ntex, sizeof *m->tex) : NULL;
@@ -915,24 +953,8 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
         p_vkUpdateDescriptorSets(e->dev, 2, wr, 0, NULL);
     }
 
-    m->sec = (render_section *)calloc(M.nsec, sizeof *m->sec);
-    if (!m->sec) { render_mesh_destroy(e, m); p6m_model_free(&M); fail(err, errlen, "sin memoria"); return NULL; }
-    for (uint32_t i = 0; i < M.nsec; i++) {
-        const p6m_section *s = &M.sec[i];
-        if (s->first_index > m->nindices || s->index_count > m->nindices - s->first_index) continue;
-        uint32_t count = s->index_count - s->index_count % 3u;
-        if (count < 3u) continue;
-        render_section *d = &m->sec[m->nsec++];
-        d->first = s->first_index;
-        d->count = count;
-        d->mat = s->mat < m->nmat ? s->mat : 0u;
-    }
-    if (!m->nsec) {
-        m->sec[0].first = 0; m->sec[0].count = m->nindices; m->sec[0].mat = 0;
-        m->nsec = 1;
-    }
-    fprintf(stderr, "render: %s: %u vertices, %u triangulos, %u secciones, %u materiales, %u texturas\n",
-            path, M.nv, M.nt, m->nsec, m->nmat, m->ntex);
+    fprintf(stderr, "render: %s: %u vertices, %u triangulos, %u grupos (secciones P6M %u), %u materiales, %u texturas\n",
+            path, M.nv, M.nt, m->nsec, M.nsec, m->nmat, m->ntex);
     p6m_model_free(&M);
     return m;
 }
