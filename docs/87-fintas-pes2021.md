@@ -510,3 +510,30 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 - Primer toque en el fotograma 18 (PES: 20), con la primera clave de `doble_toque.mot.ball` (archivo privado) ajustada en juego: sin retroceso para acomodarse.
 - El segundo toque salta cuando el balón llega a la punta de la otra bota (16 cm desde el tobillo, sobre el eje del pie); el destino del primer toque se abre 12 cm en `doble_toque.mot.ball` para caer ahí.
 - `doble_toque.mot` (archivo privado): cadera 4 cm más abajo y 17 cm más adelante, medido en juego, para que las botas lleguen al balón.
+
+### Croqueta normal: salida con el ritmo del regate y toque en el frente (2026-12-25)
+
+- Causa de que el balón se quedara atrás: `flick_dt_nudge` no fijaba `g_flick.n1` ni `g_flick.sprint`;
+  `flick_regate_start` salía sin escribir la velocidad de salida (`+0x1C`) y el jugador dejaba el clip con la
+  velocidad que traía (0 si estaba parado). Ahora fija `n1 = flick_regate_frames(sheet, sprint)` con el bit de
+  esprint del mando en el golpe, como `flick_dt_touch`.
+- El destino conservaba el desplazamiento lateral de la clave `.ball` del golpe (0,55 m al lado) y dejaba el balón
+  fuera del alcance del regate; ahora es la raíz en la salida más la misma distancia delante de la raíz que tiene el
+  balón en el cuadro real del segundo toque (0,30 m con la clave actual), centrado en él.
+- `flick_ankles` lee el personaje propio (`g_flick.who`) en vez de buscar el dibujado más cercano, que podía tomar
+  la bota de un rival pegado.
+
+### Interrupción por el rival (2026-12-25)
+
+- `ball+0x67` es el contador de no toque: `ball_collide_frame` (`0x0906B970`) salta a todos los jugadores mientras
+  no es 0. `flick_roll` lo ponía a `steps` (toda la croqueta) y el sombrero a 8; el toque nativo de finta
+  (`0x08E358F8`) no lo toca. El rival no podía quitar el balón.
+- Ahora la croqueta deja `+0x67 = 0` en cada golpe (también tras el último de la diagonal y del salto, que
+  `flick_send` protegía hasta caer); el sombrero mantiene el balón quieto con su posición (`+0x10`, antes del primer
+  toque) o pegado al tobillo (arrastre) y también deja `+0x67 = 0`. `flick_watch` comprueba
+  `PES6_LAST_TOUCH` y `PES6_BALL_OWNER`: si son de otro jugador, suelta al jugador (estado 0x13, mezcla a la
+  carrera, sin forzar rumbo ni regate) y `flick_regate_start` no aplica velocidad de salida si el balón es de otro.
+- Así el rival puede robar el balón en cualquier cuadro en que esté libre (antes del primer toque, entre toques,
+  tras el segundo y durante el arrastre del sombrero); la predicción del lanzamiento arcoíris mantiene su
+  protección hasta caer.
+- Pendiente: prueba en partido (sin verificar aún en dispositivo).

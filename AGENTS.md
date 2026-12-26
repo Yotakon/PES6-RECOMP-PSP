@@ -2136,3 +2136,14 @@ Aprendido (22/12):
   `PES6_BENCH_VBLANK=V`/`PES6_BENCH_SPLIT=S`, `PES6_GE_ASYNC=0`; siguen valiendo `PES6_INPUT`,
   `PES6_CAPTURE_AT`/`PES6_CAPTURE`, `PES6_STOP_AT`, `PES6_GPU_FINISH`, `PES6_GL_TIMING` y
   `PES6_SLOW_LOG`. Detalle y comandos en `docs/43-vulkan.md` ("Vulkan sin ventana en escritorio").
+
+## Fintas: croqueta normal e interrupción por la CPU (25/12/2026)
+
+- Croqueta normal: `flick_dt_nudge` ahora fija `n1`/`sprint` (el regate 590 de salida) y manda el segundo toque
+  al frente (misma distancia delante que la clave en el golpe, sin el desplazamiento lateral que dejaba el balón a
+  55 cm del jugador); `flick_ankles` usa el personaje propio. Detalle en `docs/87` («Croqueta normal: salida...»).
+- Interrupción: se quita la protección `+0x67` (contador de no toque que `ball_collide_frame` `0x0906B970` lee
+  para saltar a todos los jugadores) de croqueta (también tras el último golpe de diagonal y salto) y sombrero;
+  el sombrero sujeta el balón con la posición, no con la protección. `flick_watch` suelta al jugador si
+  `PES6_LAST_TOUCH`/`PES6_BALL_OWNER` pasan a otro.
+- Compilado y probado: solo sintaxis de `rules.c`; falta la prueba en partido (build de escritorio en curso).
