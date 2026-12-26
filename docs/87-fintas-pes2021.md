@@ -545,3 +545,15 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
   a la espalda) y arcoíris parado (R3×2): `/storage/emulated/0/Download/previa_fintas.mp4` (11.4 s, 960×544, 60 fps;
   copia en `tmp/preview/previa_fintas.mp4`). El gesto debe ir referido al rumbo del jugador (`+0x26`), no a la pantalla.
 - Pendiente: prueba en dispositivo Android.
+
+### Croquetas normal, inversa y diagonal: salida con el pie en el último toque (2026-12-25)
+
+- Síntoma del usuario en la previa: la normal y la inversa enredaban el balón al final, y las variantes de croqueta
+  salvo la de salto no salían adelante en el último toque. La causa era `flick_dt_nudge` en normal/inversa (dejaba
+  el balón pegado al pie hasta el final del clip) y que la diagonal usaba el rumbo del clip (`turn` de 48°) en vez
+  del pie que toca. `flick_dt_nudge` se retiró: normal, inversa y diagonal usan ya el toque final de PES 2021
+  (`flick_dt_touch`), y la dirección del envío sale del pie que toca el balón (`flick_last_foot_dir`: eje
+  tobillo->punta del hueso del pie más próximo al balón, en el cuadro del toque). Salto conserva su toque anterior.
+- Verificado en headless sin cuerpos P6M (`tmp/flick_io_np6m`): normal/inversa con L1, diagonal con L1+L2; el
+  balón sale separado del jugador y el regate de salida sigue siendo 4.94 m/s. Previa actualizada:
+  `/storage/emulated/0/Download/previa_fintas.mp4` (13.9 s, 960×544, 60 fps; copia en `tmp/preview/previa_fintas.mp4`).

@@ -2139,14 +2139,15 @@ Aprendido (22/12):
 
 ## Fintas: croqueta normal e interrupción por la CPU (25/12/2026)
 
-- Croqueta normal: `flick_dt_nudge` ahora fija `n1`/`sprint` (el regate 590 de salida) y manda el segundo toque
-  al frente (misma distancia delante que la clave en el golpe, sin el desplazamiento lateral que dejaba el balón a
-  55 cm del jugador); `flick_ankles` usa el personaje propio. Detalle en `docs/87` («Croqueta normal: salida...»).
+- Croquetas normal, inversa y diagonal: retirado `flick_dt_nudge` (enredaba el balón al final); usan el toque
+  final de `flick_dt_touch` con la dirección del pie que toca (`flick_last_foot_dir`, eje tobillo->punta). Salto
+  conserva el suyo. `flick_ankles` usa el personaje propio. Detalle en `docs/87` («Croqueta normal: salida...» y
+  «Croquetas normal, inversa y diagonal...»).
 - Interrupción: se quita la protección `+0x67` (contador de no toque que `ball_collide_frame` `0x0906B970` lee
   para saltar a todos los jugadores) de croqueta (también tras el último golpe de diagonal y salto) y sombrero;
   el sombrero sujeta el balón con la posición, no con la protección. `flick_watch` suelta al jugador si
   `PES6_LAST_TOUCH`/`PES6_BALL_OWNER` pasan a otro.
 - Verificado en headless de escritorio sin cuerpos P6M (`PES6_IO_ROOT=tmp/flick_io_np6m`, Barcelona-Athletic en
   `8@815`): croqueta normal/inversa/diagonal/salto, sombrero atrás y arcoíris parado disparan y completan el clip;
-  vídeo de las jugadas en `/storage/emulated/0/Download/previa_fintas.mp4` (copia `tmp/preview/previa_fintas.mp4`).
+  vídeo actualizado de las jugadas en `/storage/emulated/0/Download/previa_fintas.mp4` (copia `tmp/preview/previa_fintas.mp4`, 13.9 s).
   El stick derecho se da relativo a la mirada del jugador (`+0x26`), no a la pantalla. Falta prueba en dispositivo.
