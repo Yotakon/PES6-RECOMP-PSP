@@ -878,7 +878,7 @@ void pes6_p6mbody_capture(void) {
     push_rig(r);
     pthread_mutex_unlock(&g_mu);
     if (pes6_render_bridge_capture_active)
-        pes6_render_bridge_capture_active(psp_ge_node(), r);
+        pes6_render_bridge_capture_active(pes6_ge_node(), r);
 }
 
 static int has_bone(const float *rig, const float *B) {

@@ -160,3 +160,54 @@ La copia a CPU era ~4,3 ms/cuadro a 1440x816; en tiempo real el target se queda 
 las matrices de skin del UBO de huesos. Fixture `--anim`: el cubo skinned se desplaza en X al
 tiempo 1 y la captura cambia; con tiempo 0 coincide con la malla rígida. Se puede seguir
 sobrescribiendo con `render_mesh_set_bones` (rig vivo del juego).
+
+## Puente de escena del partido (26/12/2026)
+
+`runtime/common/render_bridge.c|h` une el estado real del partido con el motor propio:
+
+- **Cámara:** lee la proyección GE del juego en `0x089D67D0` (`PES6_CAMERA_PROJ`) y la vista
+  principal capturada por `ge.c` en `camera_set_view` (RA `0x08839240`) mediante el símbolo débil
+  `pes6_render_bridge_capture_active_view`; si no hubo captura, lee `0x089D66D0`. El
+  `mat4_perspective` de la EBOOT (`0x0880C274`) ya escribe profundidad 0..1 y `w=+z`
+  (`m[11]=1`, `m[5]=-2f/h`), así que se usa tal cual como proyección Vulkan, sin remapear.
+- **Estadio:** carga las ranuras nativas del estadio y variante elegidos (8, 11, 9, 10, 3, 7)
+  desde `assets/stadiums*.p6pak` o `.p6m` con el índice de `assets.c`; la entrada P6PAK es
+  `(2<<24)|(variante<<16)|(estadio<<8)|ranura`. Aplica el giro 180° sobre Y del P6M PS2
+  (`diag(-1,1,-1,1)`) igual que `ge.c`.
+- **Jugadores:** recorre los 23 registros de `0x08A2BDD0`; por cada chara con `anim`/objeto/nodo
+  toma el rig vivo de 19 matrices 4x4 que `p6mbody.c` captura tras cada `model_render`. El rig
+  llega en espacio de vista (docs/86): el puente lo pasa a mundo con `vista^-1` y el motor aplica
+  el mismo `proyección*vista` que al estadio. El modelo de cuerpo lo da
+  `pes6_p6mbody_player_model(db_id)` (o `--body-model`/modelo 0 si no hay esa información), y las
+  categorías visibles salen de `pes6_ps2vis` + manos propias/guante/tacos como `p6mbody.c`.
+- **Motor:** `render_mesh_load_cats` conserva solo las secciones `cat` visibles de un cuerpo;
+  `render_mesh_set_live_rig` compone huesos `t1_NN` (rig vivo) y `t2_NN` (local P6M con
+  traslación `/2048`), aplica `(M_vivo*S_in)*inv_bind` (`S_in=diag(1/2048,...,1)`) y actualiza el
+  UBO; el mapa de huesos se precalcula al cargar. `render_mesh_get_bones` devuelve las matrices
+  actuales para diagnóstico.
+- **Prueba CI:** `tools/render_test/game_bridge_test.c` escribe en RAM PSP una vista/proyección,
+  22 charas con nodo y rig derivado de `inv_bind` de `body0996.p6m`, carga el estadio real y los
+  cuerpos, y dibuja con `pes6_render_bridge_frame`. Run `51951885085` (primer puente, verde):
+  pack de CI con ranura 8, 640x480, 22 jugadores/22 cuerpos, 54 draw calls/cuadro, 3782/76800
+  muestras no-fondo, 1614 colores. Runs `51952217681` y `51952474619` (rig precalculado y opciones
+  `--no-readback/--no-stadium/--no-players`) verdes; `vanilla` también compila en
+  `vulkan-check`/`Render 3D`.
+
+Medido en el Adreno 650 con el `stadiums.p6pak` completo (6 ranuras, 22 cuerpos, 142 draw
+calls/cuadro), `taskset -c 0-3`, `nice -n 19`, 300 cuadros:
+
+| Modo | Resolución | ms/cuadro |
+|---|---:|---:|
+| Con lectura a CPU (captura/CI) | 640x480 | 17,4 |
+| Con lectura a CPU (captura/CI) | 1440x816 | 51,0 |
+| Sin lectura a CPU (`--no-readback`, presentación) | 640x480 | **5,87** |
+| Sin lectura a CPU (`--no-readback`, presentación) | 1440x816 | **5,73** |
+
+La lectura a CPU domina el coste en los núcleos pequeños; en tiempo real se usa
+`render_engine_set_readback(0)` y `render_engine_present`.
+
+Pendiente del puente: texturas/UV de kits en los cuerpos (los P6M de cuerpo no traen TEX; ahora
+salen con el material base), estado de camisa viva, caras/pelo/inner, morphs; visibilidad de
+ranuras/subnodos del estadio, público animado, pantalla, vallas y orden de capas; balón (geometría
+PSP, no P6M) y luces/sombras/clima/tela del GE; y llamarlo desde los hosts desktop/Android con
+swapchain (hoy solo lo ejercita `game_bridge_test`).

@@ -8,6 +8,11 @@ on:
     paths:
       - 'runtime/render/**'
       - 'runtime/common/p6m.c'
+      - 'runtime/common/render_bridge.c'
+      - 'runtime/common/render_bridge.h'
+      - 'runtime/common/p6mbody.c'
+      - 'runtime/common/ge.c'
+      - 'runtime/common/pes6_addrs.h'
       - 'runtime/common/p6m.h'
       - 'tools/render_test/**'
       - 'tools/spv2c_pairs.py'
