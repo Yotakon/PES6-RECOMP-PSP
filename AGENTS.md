@@ -2139,15 +2139,15 @@ Aprendido (22/12):
 
 ## Fintas: croqueta normal e interrupción por la CPU (25/12/2026)
 
-- Croquetas normal, inversa y diagonal: el segundo toque es un golpe ligero con `flick_roll` (rueda hacia la
-  dirección del rumbo `d`, sin `flick_send` que lo lanzaba a ~4 m y se perdía); salto conserva su toque anterior.
-  `flick_ankles` usa el personaje propio. Detalle en `docs/87` («Croqueta normal: salida...» y «Croquetas normal,
-  inversa y diagonal: golpe ligero...»).
+- Croquetas normal, inversa y diagonal: el segundo toque es un golpe ligero con `flick_roll` que conserva el lado
+  del balón (balón actual + desplazamiento de la raíz hasta el fin del clip; no cruza entre las piernas); salto
+  conserva su toque anterior. `flick_ankles` usa el personaje propio. Detalle en `docs/87` («Croquetas ... toque
+  ligero conserva el lado...»).
 - Interrupción: se quita la protección `+0x67` (contador de no toque que `ball_collide_frame` `0x0906B970` lee
   para saltar a todos los jugadores) de croqueta (también tras el último golpe de diagonal y salto) y sombrero;
   el sombrero sujeta el balón con la posición, no con la protección. `flick_watch` suelta al jugador si
   `PES6_LAST_TOUCH`/`PES6_BALL_OWNER` pasan a otro.
 - Verificado en headless de escritorio sin cuerpos P6M (`PES6_IO_ROOT=tmp/flick_io_np6m`, Barcelona-Athletic en
   `8@815`): croqueta normal/inversa/diagonal/salto, sombrero atrás y arcoíris parado disparan y completan el clip;
-  previa solo de croquetas normal/inversa/diagonal en `/storage/emulated/0/Download/previa_croquetas.mp4` (copia `tmp/preview/previa_croquetas.mp4`, 6.05 s).
+  previa solo de croquetas normal/inversa/diagonal en `/storage/emulated/0/Download/previa_croquetas_v2.mp4` (copia `tmp/preview/previa_croquetas_v2.mp4`, 6.22 s).
   El stick derecho se da relativo a la mirada del jugador (`+0x26`), no a la pantalla. Falta prueba en dispositivo.

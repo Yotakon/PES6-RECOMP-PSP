@@ -1764,15 +1764,13 @@ static void flick_dt_touch(uint32_t ch, float frame) {
     g_flick.sprint = sprint; g_flick.n1 = n1;
     if (g_move != &g_moves[FLICK_DOUBLETOUCH_STEP]) {
         const float bx = psp_read_f32(ball + 0x10u), bz = psp_read_f32(ball + 0x18u);
-        const float fwd = (bx - g_flick.tx) * g_flick.fx + (bz - g_flick.tz) * g_flick.fz;
-        const float dist = fwd > 0.0f ? fwd : 0.0f;
         const float ex = g_flick.tx + unit * (rest_fwd * g_flick.fx + rest_side * g_flick.sx);
         const float ez = g_flick.tz + unit * (rest_fwd * g_flick.fz + rest_side * g_flick.sz);
-        const float ux = cosf(d), uz = -sinf(d);
+        const float tx2 = bx + (ex - g_flick.tx), tz2 = bz + (ez - g_flick.tz);
         const int steps = (int)lroundf((g_move->exit - frame) / flick_rate());
-        flick_roll(ball, ex + ux * dist, ez + uz * dist, steps);
-        fprintf(stderr, "[flick] croqueta toque ligero pie %.3f %.3f dist %.2f m en %d pasos\n",
-                ux, uz, dist / unit, steps);
+        flick_roll(ball, tx2, tz2, steps);
+        fprintf(stderr, "[flick] croqueta toque ligero desplazamiento %.2f %.2f m en %d pasos\n",
+                (ex - g_flick.tx) / unit, (ez - g_flick.tz) / unit, steps);
         return;
     }
     const int frames = n1 + (int)((g_move->blend - g_move->touch) / g_flick.ritmo + 0.5f);

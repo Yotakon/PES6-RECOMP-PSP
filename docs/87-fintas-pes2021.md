@@ -570,3 +570,16 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
   aún no están encima. En las pruebas tardías (`8@820`) el rival lo robaba al terminar el clip, por estar el
   defensa al lado. Previa solo con las tres jugadas: `/storage/emulated/0/Download/previa_croquetas.mp4`
   (6,05 s, 960×544, 60 fps; copia en `tmp/preview/previa_croquetas.mp4`).
+
+### Croquetas normal, inversa y diagonal: el toque ligero conserva el lado del balón (2026-12-25)
+
+- Referencia del usuario (vídeo de PES 2021): el segundo toque empuja el balón hacia delante por el lado donde
+  está la bota, sin cruzarlo entre las piernas. Causa del fallo anterior: el destino se centraba delante de la raíz
+  y el balón cruzaba del pie de un lado al centro. Ahora el destino de `flick_roll` conserva el desplazamiento
+  lateral: balón actual + desplazamiento de la raíz hasta el final del clip (`rest_fwd`/`rest_side`), rodando en
+  `(exit - frame) / flick_rate()` pasos. Salto sigue con su toque anterior.
+- Comprobado en headless sin cuerpos P6M (Barcelona-Athletic, Eto'o): normal y diagonal desde el saque recién
+  hecho (`8@755`); la inversa se grabó tras correr a la izquierda (`PES6_ANALOG=8@745,35,0,128`, gesto en
+  `8@800`) porque en el lado derecho del saque el rival intercepta el toque (la interrupción por la CPU sigue
+  activa). Previa nueva solo con las tres: `/storage/emulated/0/Download/previa_croquetas_v2.mp4` (6,22 s,
+  960×544, 60 fps; copia en `tmp/preview/previa_croquetas_v2.mp4`).
