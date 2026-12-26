@@ -115,3 +115,11 @@ el estadio pasa de 183 a 32 draw calls y cada cuerpo de 75 a 1. En el mismo Adre
 
 Siguiente cuello: quitar la espera/lectura de CPU por cuadro para presentación directa,
 instancing de cuerpos y el puente con el estado de la partida.
+
+## Pipeline opaco para P6M sin mezcla (26/12/2026)
+
+Los materiales P6M de los assets reales llevan `blend=0` (alpha test sí, mezcla no). El motor
+crea dos pipelines de malla: opaco (sin blending) para `blend=0` y con mezcla normal para el
+resto. En el Adreno 650, escena estadio + 22 cuerpos: **3,6 ms/cuadro a 640x480** (300 cuadros)
+y **6,4 ms/cuadro a 1440x816**, 54 draw calls; la imagen solo cambia en pixels con alfa < 1
+(antes se mezclaban aunque el material no pidiera mezcla). CI **Render 3D** en verde (`9db8890`).
