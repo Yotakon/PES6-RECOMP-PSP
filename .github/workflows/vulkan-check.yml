@@ -30,7 +30,7 @@ jobs:
           INC="-Ibuild/spv -Ithird_party/psprecomp/include -Ithird_party/psprecomp/src -Iruntime/common -Iruntime/desktop"
           gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS $INC runtime/common/ge.c
           gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS '-DPES6_PRODUCT_VERSION=""' $INC runtime/desktop/main.c
-      - name: Botines: P6PAK y swaps de textura
+      - name: "Botines: P6PAK y swaps de textura"
         run: bash tools/boots_test.sh
       - name: The app's Java compiles
         run: |
