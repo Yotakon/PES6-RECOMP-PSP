@@ -47,3 +47,14 @@ add_dependencies(render_test render_shaders)
 target_include_directories(render_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SPV_DIR}" "${COMMON}")
 target_compile_options(render_test PRIVATE -O2 -Wall -Wextra)
 target_link_libraries(render_test PRIVATE dl m z)
+
+add_executable(render_scene_test
+    "${PES6_ROOT}/tools/render_test/scene_test.c"
+    render.c
+    asset.c
+    "${COMMON}/p6m.c"
+)
+add_dependencies(render_scene_test render_shaders)
+target_include_directories(render_scene_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SPV_DIR}" "${COMMON}")
+target_compile_options(render_scene_test PRIVATE -O2 -Wall -Wextra)
+target_link_libraries(render_scene_test PRIVATE dl m z)

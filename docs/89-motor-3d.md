@@ -20,6 +20,9 @@ quedan fuera de esta primera fase.
     `tools/spv2c_pairs.py`; push constants de 128 B (MVP, luz, color base, UV, alpha test).
 - `tools/render_test/main.c`: `render_test <modelo.p6m|pack.p6pak> <salida.ppm>`; encuadra el
   modelo por su caja, elige cámara/luz y saca un PPM sin ventana.
+- `tools/render_test/scene_test.c`: `render_scene_test <estadio.p6pak> <id> <cuerpo.p6m> <salida.ppm>`;
+  escena mínima con estadio PS2 y N cuerpos instanciados (22 por defecto), para medir el coste
+  de varias instancias/skinning y draw calls.
 - `tools/render_test/make_fixture.py`: cubo texturizado P6M + P6PAK de prueba (sin datos de PC ni
   del juego) para CI.
 - `runtime/render/CMakeLists.txt`: objetivo independiente `render_test`; enlaza `dl`, `m`, `z`.

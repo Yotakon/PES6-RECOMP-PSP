@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           cmake -S runtime/render -B build/render -G Ninja -DCMAKE_BUILD_TYPE=Release
           ninja -C build/render -j3
-          ls -lh build/render/render_test
+          ls -lh build/render/render_test build/render/render_scene_test
       - name: Fixture P6M/P6PAK y capturas en lavapipe
         run: |
           set -euo pipefail
@@ -105,7 +105,10 @@ jobs:
           ./build/render/render_test build/body0996.p6m build/body_ps2.ppm
           test -s build/body_ps2.ppm
           head -c 2 build/body_ps2.ppm | grep -q P6
-          ls -lh build/stadium.ppm build/body_ps2.ppm
+          ./build/render/render_scene_test build/stadiums.p6pak 0x02000208 build/body0996.p6m build/scene_ps2.ppm --bodies 22 --frames 3
+          test -s build/scene_ps2.ppm
+          head -c 2 build/scene_ps2.ppm | grep -q P6
+          ls -lh build/stadium.ppm build/body_ps2.ppm build/scene_ps2.ppm
 
       - name: Artefacto
         uses: actions/upload-artifact@v4
@@ -113,6 +116,7 @@ jobs:
           name: render-3d-test
           path: |
             build/render/render_test
+            build/render/render_scene_test
             build/p6m.ppm
             build/fixture.p6m
             build/fixture.p6pak
@@ -145,12 +149,13 @@ jobs:
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
             -DCMAKE_BUILD_TYPE=Release
           ninja -C build/render-android -j3
-          file build/render-android/render_test
-          ls -lh build/render-android/render_test
+          ls -lh build/render-android/render_test build/render-android/render_scene_test
       - name: Artefacto arm64
         uses: actions/upload-artifact@v4
         with:
           name: render_test-arm64
-          path: build/render-android/render_test
+          path: |
+            build/render-android/render_test
+            build/render-android/render_scene_test
           retention-days: 14
           if-no-files-found: error
