@@ -256,6 +256,41 @@ no queda una instancia vieja. `--ball P6M` en `game_bridge_test` fuerza un P6M y
 prueba: run `51956752678` (verde) da 202 draw calls/cuadro con el balón y una imagen distinta de
 la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendiente de conversión.
 
-Pendiente del puente: caras/pelo/inner, morphs; balón original PSP; luces/sombras/clima/tela;
-sacar las texturas del camino del GE para que el motor sea autónomo; y llamarlo desde los hosts
-desktop/Android con swapchain (hoy solo lo ejercita `game_bridge_test`).
+### Caras, pelo, inner y morphs (26/12/2026)
+
+- **Cara y pelo:** cuando el GE dibuja una cabeza P6M de `faces_mesh`, `ge.c` captura su
+  `S.world` (4x3), los 15 pesos de `g_morph_w`, la matriz UV de ojos `g_eye_uv` y las
+  densidades de referencia de los ojos del juego (`eye_ref_get`) y las entrega al puente. El
+  puente carga la cabeza de `mesh.c` (`assets/heads/<id>.p6m` o mods), reúne base + pelo +
+  boca + ojos + oclusión + eyeline + pestañas en una sola malla multi-material, copia sus
+  texturas embebidas y sus morphs `gesture_*` y dibuja con la misma transformación que el GE
+  (escala 1/32768 y anulación del estiramiento de Editar por tamaño medio de ejes). Las piezas
+  opcionales sólo se añaden si tienen textura; el pelo con alfa y sin umbral propio usa las dos
+  pasadas del GE (atest 0xE0 y 0x04 con mezcla y sin escritura de profundidad); el resto usa su
+  `atest_ref`/`blend`. Los ojos se parten por lado `z<=0`/`z>0` y su mirada se aplica por
+  material con `render_mesh_set_material_uv` (`su*u + ou*dens/ref`), sin reconstruir la malla.
+  `render_mesh_set_morphs` fija los 15 pesos y recalcula la malla una sola vez por cambio.
+- **Inner:** en la construcción de cuerpos con capturas, el puente llama a
+  `pes6_inner_prepare(&M)` (corte de puño y UV de arrugas), calcula el color dominante de la
+  manga con la textura/UV capturados del nodo 0x68 (`pes6_inner_dominant`), lee `inner.txt`
+  por `pes6_inner_get` y, si hay color, aplica `pes6_inner_split`: las piezas 54/55 del nodo
+  0x65 se dibujan con textura `pes6_inner_texture` (128x256) y UV propias, y la piel restante
+  conserva las suyas (incluida la categoría 56 del puño). El corte y la textura son los mismos
+  de `inner.c`/`p6mbody.c`.
+- **Prueba CI:** `make_fixture.py --head` genera una cabeza P6M empaquetada de prueba (6
+  materiales, 6 texturas y morph `gesture_0`). `game_bridge_test` añade `--face-id`, `--morph`,
+  `--eye` e `--inner`; el workflow ejecuta cara, morphs (los 15 pesos a 1), mirada y inner
+  (cuerpo `body0996` con `add_inner.py` y `inner.txt` con el jugador 1) y comprueba con Python
+  que cada captura cambia píxeles respecto a la anterior (no sólo que el fichero exista):
+  run `51959610575` (verde, Linux + arm64) da `cara 606`, `morph 636`, `ojos 7`, `inner 54`
+  píxeles distintos a 640x480; 200/214/552 draw calls y 1 cara/22 inner en las estadísticas.
+- **Dispositivo:** con el artefacto arm64 del mismo run y la cabeza real
+  `assets/heads/1475.p6m` (6924 v/9917 tri, 6 texturas) + `body0996` con inner, en Adreno 650
+  (640x480, 2 cuadros, `taskset -c 0-3`, `nice -n 19`): carga y dibuja `face_1475` y 22 cuerpos
+  con inner; la cara real cambia 2567 píxeles (caja 110x111) frente al mismo cuadro sin cara.
+  Medida con `--no-readback`, 1440x816, 300 cuadros, estadio completo + 22 cuerpos con
+  `--body-tex --inner` + cara real: **9,13 ms/cuadro** (372 draw calls/cuadro).
+- **Pendiente:** caras P6M1 legadas con piezas que dependen de texturas del juego (las cabezas
+  nativas P6M ya van completas), balón original PSP, luces/sombras/clima/tela, sacar las
+  texturas del camino del GE para que el motor sea autónomo y llamar al puente desde los hosts
+  desktop/Android con swapchain (hoy sólo lo ejercita `game_bridge_test`).
