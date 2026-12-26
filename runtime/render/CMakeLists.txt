@@ -58,3 +58,19 @@ add_dependencies(render_scene_test render_shaders)
 target_include_directories(render_scene_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SPV_DIR}" "${COMMON}")
 target_compile_options(render_scene_test PRIVATE -O2 -Wall -Wextra)
 target_link_libraries(render_scene_test PRIVATE dl m z)
+
+add_executable(game_bridge_test
+    "${PES6_ROOT}/tools/render_test/game_bridge_test.c"
+    render.c
+    asset.c
+    "${COMMON}/p6m.c"
+    "${COMMON}/assets.c"
+    "${COMMON}/ps2vis.c"
+    "${COMMON}/render_bridge.c"
+    "${PES6_ROOT}/third_party/psprecomp/src/mem.c"
+)
+add_dependencies(game_bridge_test render_shaders)
+target_include_directories(game_bridge_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SPV_DIR}" "${COMMON}"
+    "${PES6_ROOT}/third_party/psprecomp/include")
+target_compile_options(game_bridge_test PRIVATE -O2 -Wall -Wextra)
+target_link_libraries(game_bridge_test PRIVATE dl m z)

@@ -63,6 +63,10 @@ enum {
  * Width and height in pixels that camera_update_matrices (0x0880C9C8) builds the projection and
  * the culling frustum from (set by 0x0880C704: 480, 272); camera_dirty asks it to run again. */
 #define PES6_CAMERA_SCREEN_W  0x089D65A4u
+#define PES6_CAMERA_SCREEN_H  0x089D65A8u
+#define PES6_CAMERA_VIEW      0x089D66D0u  /* float[16] view matrix (camera_set_view) */
+#define PES6_CAMERA_PROJ      0x089D67D0u  /* float[16] GE projection (camera_get_projection) */
+#define PES6_CAMERA_VIEW_PROJ 0x089D6750u  /* float[16] view x projection (screen projections) */
 #define PES6_CAMERA_DIRTY     0x089D68A2u
 
 /* ---- frame pacing (docs/18 §5) --------------------------------------------

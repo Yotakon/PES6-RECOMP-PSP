@@ -869,6 +869,7 @@ static const float *live_rig(void) {
 }
 
 static uint32_t push_rig(const float *r);
+extern void pes6_render_bridge_capture_active(uint32_t node, const float *t1) __attribute__((weak));
 void pes6_p6mbody_capture(void) {
     if (!g_body_assets) return;
     const float *r = live_rig();
@@ -876,6 +877,8 @@ void pes6_p6mbody_capture(void) {
     pthread_mutex_lock(&g_mu);
     push_rig(r);
     pthread_mutex_unlock(&g_mu);
+    if (pes6_render_bridge_capture_active)
+        pes6_render_bridge_capture_active(psp_ge_node(), r);
 }
 
 static int has_bone(const float *rig, const float *B) {
@@ -1084,6 +1087,12 @@ static unsigned g_nrec;
 static struct { uint32_t addr, rec; } g_recmap[RECMAP];
 static uint32_t g_open_lo, g_open_rec;    /* el trozo que se esta escribiendo (el GE puede ir a la par) */
 static int g_model_player = -1;           /* hilo del juego: de quien es el model_render en curso */
+static int g_player_model[8192];          /* db_id -> modelo de cuerpo P6M dibujado (para el puente) */
+
+int pes6_p6mbody_player_model(int db_id) {
+    if (db_id <= 0 || db_id >= 8192) return -1;
+    return g_player_model[db_id] ? g_player_model[db_id] - 1 : -1;
+}
 
 void pes6_p6mbody_model_player(int player) { g_model_player = player; }
 
@@ -1393,6 +1402,10 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
             lookup_model(r.block, &cmodel, &cmodel_ver), cmodel_block = r.block, cmodel_ok = 1;
         if (cmodel < 0) { nomodel++; note_lost(r.block); return 0; }
         model = cmodel;
+    }
+    {
+        const int pm = direct ? rec.player : g_model_player;
+        if (pm > 0 && pm < 8192 && model >= 0 && model <= 148) g_player_model[pm] = model + 1;
     }
     const float *bones = NULL;
     (void)pes6_ge_bones(&bones);

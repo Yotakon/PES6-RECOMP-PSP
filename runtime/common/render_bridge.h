@@ -1,0 +1,48 @@
+/* PES6PORT — puente entre el estado del partido y el motor gráfico propio (runtime/render).
+ *
+ * La cámara es la del juego (vista 0x089D66D0 y proyección GE 0x089D67D0). El estadio se carga
+ * de assets/stadiums (P6PAK/P6M) con la entrada que corresponde a estadio/variante/ranura. Los
+ * cuerpos son P6M nativos de assets/bodies y usan el rig vivo capturado tras cada model_render.
+ * Los huesos del juego llegan en espacio de vista: el puente los pasa a mundo con vista^-1 para
+ * compartir view*projection con el estadio.
+ */
+#ifndef PES6_RENDER_BRIDGE_H
+#define PES6_RENDER_BRIDGE_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#include "render.h"
+
+typedef struct pes6_render_bridge pes6_render_bridge;
+
+typedef struct {
+    int stadium, variant;          /* estadio PS2 y variante (0 dia despejado ... 5 noche nieve) */
+    int players;                   /* jugadores dibujados en el ultimo cuadro */
+    int bodies;                    /* cuerpos con rig vivo capturado */
+    int stadium_meshes;            /* mallas de estadio cargadas */
+    uint64_t draws;                /* draw calls del ultimo render_frame_scene */
+} pes6_render_bridge_stats;
+
+/* root: carpeta con assets/stadiums*.p6pak|assets/stadiums y assets/bodies. */
+pes6_render_bridge *pes6_render_bridge_create(render_engine *e, const char *root, char *err, size_t errlen);
+void pes6_render_bridge_destroy(pes6_render_bridge *b);
+
+/* Elige el estadio PS2 y su variante (0..5). -1 = sin estadio nativo. */
+int pes6_render_bridge_set_stadium(pes6_render_bridge *b, int stadium, int variant);
+/* Fuerza el modelo de cuerpo (0..148); -1 = deducir del jugador/del kit. */
+void pes6_render_bridge_set_body_model(pes6_render_bridge *b, int model);
+
+/* Captura la vista principal desde el hilo del juego (camera_set_view con RA 0x08839240).
+ * Si no se llama, el puente lee 0x089D66D0; la proyeccion se lee siempre de 0x089D67D0. */
+void pes6_render_bridge_capture_view(pes6_render_bridge *b, const float view[16]);
+/* Captura el rig vivo (19 matrices 4x4, espacio de vista) del nodo que se acaba de dibujar. */
+void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, const float t1[19 * 16]);
+/* Usado por p6mbody.c (simbolo debil) al capturar cada modelo: mismo puente activo. */
+void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16]);
+
+/* Dibuja el cuadro actual al target del motor con camara, estadio y jugadores del partido. */
+int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen);
+void pes6_render_bridge_stats_get(const pes6_render_bridge *b, pes6_render_bridge_stats *out);
+
+#endif

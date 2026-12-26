@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           cmake -S runtime/render -B build/render -G Ninja -DCMAKE_BUILD_TYPE=Release
           ninja -C build/render -j3
-          ls -lh build/render/render_test build/render/render_scene_test
+          ls -lh build/render/render_test build/render/render_scene_test build/render/game_bridge_test
       - name: Fixture P6M/P6PAK y capturas en lavapipe
         run: |
           set -euo pipefail
@@ -117,6 +117,33 @@ jobs:
           test -s build/scene_ps2.ppm
           head -c 2 build/scene_ps2.ppm | grep -q P6
           ls -lh build/stadium.ppm build/body_ps2.ppm build/scene_ps2.ppm
+      - name: Probar puente de escena del partido (camara/estado -> estadio + 22 cuerpos)
+        run: |
+          set -euo pipefail
+          rm -rf build/game_root && mkdir -p build/game_root/assets/bodies
+          cp build/stadiums.p6pak build/game_root/assets/stadiums.p6pak
+          cp build/body0996.p6m build/game_root/assets/bodies/body0996.p6m
+          ./build/render/game_bridge_test build/game_root build/game_bridge.ppm --width 640 --height 480 --frames 2
+          head -c 2 build/game_bridge.ppm | grep -q P6
+          python3 - <<'PY'
+          d = open("build/game_bridge.ppm", "rb").read()
+          hdr, px = d.split(b"\n", 3)[:3], d.split(b"\n", 3)[3]
+          w, h = map(int, hdr[1].split())
+          bg = (18, 23, 33)
+          nonbg = 0
+          colors = set()
+          for y in range(0, h, 4):
+              for x in range(0, w, 4):
+                  i = (y * w + x) * 3
+                  c = (px[i], px[i+1], px[i+2])
+                  if max(abs(c[k] - bg[k]) for k in range(3)) > 12:
+                      nonbg += 1
+                      colors.add(c)
+          total = (w // 4) * (h // 4)
+          print("game_bridge ppm:", w, "x", h, "non-bg sampled", nonbg, "/", total, "colors", len(colors))
+          assert nonbg > total // 100, "la escena del puente sale vacia"
+          PY
+          ls -lh build/game_bridge.ppm
 
       - name: Artefacto
         uses: actions/upload-artifact@v4
@@ -125,6 +152,7 @@ jobs:
           path: |
             build/render/render_test
             build/render/render_scene_test
+            build/render/game_bridge_test
             build/p6m.ppm
             build/fixture.p6m
             build/fixture.p6pak
@@ -137,6 +165,7 @@ jobs:
             build/p6m_anim1.ppm
             build/p6m_morph1.ppm
             build/p6m_quad.ppm
+            build/game_bridge.ppm
           retention-days: 14
           if-no-files-found: error
   android-arm64:
@@ -161,7 +190,7 @@ jobs:
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
             -DCMAKE_BUILD_TYPE=Release
           ninja -C build/render-android -j3
-          ls -lh build/render-android/render_test build/render-android/render_scene_test
+          ls -lh build/render-android/render_test build/render-android/render_scene_test build/render-android/game_bridge_test
       - name: Artefacto arm64
         uses: actions/upload-artifact@v4
         with:
@@ -169,5 +198,6 @@ jobs:
           path: |
             build/render-android/render_test
             build/render-android/render_scene_test
+            build/render-android/game_bridge_test
           retention-days: 14
           if-no-files-found: error
