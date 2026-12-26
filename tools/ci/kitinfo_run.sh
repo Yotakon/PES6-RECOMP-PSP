@@ -4,11 +4,11 @@
 #
 #   tools/ci/kitinfo_run.sh ["control modelo ubic-a ubic-b"] <segundos hasta el final>
 #
-# El mod de prueba (kit sintetico para Arsenal 64 y London FC 69) va dentro del APK (PATCHES=kitinfo,
-# ver .github/workflows/emulador.yml); aqui solo se arranca con PES6_VERSION=kitinfo y PES6_INPUT del
-# guion de partido. Las variantes cambian PES6_KIT_INFO (no se puede crear una carpeta por adb bajo
-# /sdcard/Android/data: scoped storage), captura cada PASO segundos y guarda pes6.log.
-# Resultado en out/kit/<variante>.
+# El mod de prueba (Arsenal 64 y London FC 69) se genera como kits.p6pak y se envia a
+# $D/assets/kits.p6pak; el runtime solo lee assets P6PAK (sin PNG sueltos). El mod de version
+# (version.txt) va dentro del APK (PATCHES=kitinfo, ver .github/workflows/emulador.yml); aqui se
+# arranca con PES6_VERSION=kitinfo y PES6_INPUT del guion de partido. Las variantes cambian
+# PES6_KIT_INFO, capturan cada PASO segundos y guardan pes6.log. Resultado en out/kit/<variante>.
 set -u
 VARIANTS=${1:-"control modelo ubic-a ubic-b"}
 WAIT=${2:-200}
@@ -48,6 +48,8 @@ for v in $VARIANTS; do
     python3 tools/ci/kitinfo_mod.py "$TMP/kitmod" "$v" || exit 1
     adb shell rm -rf "$D/mods/kitinfo"
     adb push "$TMP/kitmod" "$D/mods/kitinfo" >/dev/null || exit 1
+    adb shell mkdir -p "$D/assets"
+    adb push "$TMP/kitmod/kits.p6pak" "$D/assets/kits.p6pak" >/dev/null || exit 1
     printf 'PES6_INPUT=%s\nPES6_VERSION=kitinfo\nPES6_KIT_LOG=1\nPES6_FPS_LOG=1\nPES6_KIT_INFO=%s\n' "$INPUT" "$KITINFO" > "$TMP/env.txt"
     adb push "$TMP/env.txt" "$D/env.txt" >/dev/null || exit 1
     adb shell am force-stop $PKG

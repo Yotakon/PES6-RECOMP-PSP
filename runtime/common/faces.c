@@ -1,27 +1,22 @@
-/* PES6PORT — players' own faces (docs/28 §5).
+/* PES6PORT — cabezas P6M de los jugadores (docs/28 §5, docs/69 y docs/89).
  *
- * The PSP builds each player's face texture from his face settings in the database (32x64:
- * the front of the face; characters with the same settings share one) and draws his head with
- * it. A version can bring a face per player instead: mods/<id>/faces/<db id>.pam (made by
- * tools/pech_faces.py from a PC patch's faces), with faces/index.txt listing those ids.
+ * Las caras y el pelo propios salen de cabezas P6M empaquetadas en assets/heads/<id>.p6m (mesh.c),
+ * con sus piezas (cara, pelo, boca, ojos, eyeline, pestanas y oclusion) y sus texturas y morphs
+ * embebidos. No se leen PNG/PAM sueltos de mods: solo assets P6M.
  *
  * Which character is being drawn: model_render (renderer) draws one model instance into a
  * display list of its own, which the GE runs right there, and the pieces hung on its bones
  * (the head among them) right after it, the same way; its matrix argument sits in the
  * instance's render node, and every match character's object points to its node. So the hook
- * finds the character, its team sheet, its database id and where its face texels are; until
- * the next model drawn, the GE (faces_swap) draws that player's face instead when it binds
- * exactly those texels. PES6_FACES=0 leaves the game's own faces (a control, docs/28 §5). */
+ * finds the character, its team sheet, its database id and where its face texels are; the GE
+ * uses the player's P6M head for that model. PES6_FACES=0 deja las caras del propio juego. */
 #include "faces.h"
-#include "playerlist.h"
 
-#include "boots.h"
 #include "kserv.h"
 #include "ge.h"
 #include "p6mbody.h"
 #include "inner.h"
 #include "mesh.h"
-#include "png.h"
 #include "pes6_game.h"
 #include "weather.h"
 
@@ -40,29 +35,15 @@
 #include "pes6_hooks.h"
 #undef PES6_HOOK
 
-/* A player's face, loaded when first drawn and then kept (the GL backend may still hold the
- * texels by this pointer); px NULL: not loaded yet, w < 0: unreadable. */
-typedef struct { int id; int w, h; uint32_t *px; char *png; uint32_t *small; int sw, sh; } face_tex;
-
 static struct {
     int inited, on;
-    char dir[600];                     /* mods/<id>/faces */
-    face_tex *faces;                   /* sorted by id */
-    int nfaces;
     int current;                       /* database id of the player being drawn, or -1 */
-    int boot;                          /* ... and his own boots (boots.c), or -1 */
-    int nboots;
     uint32_t texels;                   /* ... and where the game's face texels for him are */
-    float near;                        /* model scale (pes6_ge_model_scale) from which the game's face is drawn */
     int look_dump;                     /* PES6_LOOK_DUMP=1 (look_dump) */
-    int log;                           /* PES6_FACE_LOG=1: each player seen, once; 2: every swap (with the model's
-                                          screen scale); 3: a flat colour per player; 5: also
-                                          one per texture size for his other textures */
+    int log;                           /* PES6_FACE_LOG=1: each player seen, once */
     int edit;                          /* la cabeza en curso es la vista previa de Editar (escena 6) */
     int hair_id;                       /* id de pelo que el juego usa para el jugador en curso */
-} F = { .current = -1, .boot = -1, .hair_id = -1 };
-
-static int face_cmp(const void *a, const void *b) { return ((const face_tex *)a)->id - ((const face_tex *)b)->id; }
+} F = { .current = -1, .hair_id = -1 };
 
 /* Escenas donde se dibujan las caras propias: partido, entrenamiento y WIRELESS; en Editar
  * (escena 6) solo la vista previa del jugador que se esta editando (F.edit). */
@@ -72,110 +53,15 @@ static int escena_cara_flags(uint32_t sc, int edit) {
 }
 static int escena_cara(uint32_t sc) { return escena_cara_flags(sc, F.edit); }
 
-/* RGBA PAM (P7, DEPTH 4, MAXVAL 255) -> 0xAABBGGRR texels. */
-static uint32_t *read_pam(const char *path, int *w, int *h) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    char line[128];
-    int depth = 0, maxval = 0;
-    *w = *h = 0;
-    uint32_t *px = NULL;
-    if (fgets(line, sizeof line, f) && !strncmp(line, "P7", 2)) {
-        while (fgets(line, sizeof line, f) && strncmp(line, "ENDHDR", 6)) {
-            sscanf(line, "WIDTH %d", w); sscanf(line, "HEIGHT %d", h);
-            sscanf(line, "DEPTH %d", &depth); sscanf(line, "MAXVAL %d", &maxval);
-        }
-        if (depth == 4 && maxval == 255 && *w > 0 && *h > 0 && *w <= 1024 && *h <= 1024 &&
-            (px = malloc((size_t)*w * (size_t)*h * 4)) &&
-            fread(px, 4, (size_t)*w * (size_t)*h, f) != (size_t)*w * (size_t)*h) {
-            free(px);
-            px = NULL;
-        }
-    }
-    fclose(f);
-    return px;
-}
-
-/* The version's faces/ (the same mods directory and version as texture replacement, ge.c). */
-/* faces/map.txt: <id jugador>,"<cara>.bin": la textura de ese jugador es <cara>.png (cualquier tamano
- * mayor que el del juego). Las lineas .p6m las lee mesh.c, con su propia textura. */
-static void faces_map(void) {
-    char path[700], line[512];
-    snprintf(path, sizeof path, "%s/map.txt", F.dir);
-    FILE *f = fopen(path, "r");
-    while (f && fgets(line, sizeof line, f)) {
-        int id = -1;
-        char name[256];
-        if (!pes6_playerlist_line(line, &id, name, sizeof name)) continue;
-        for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
-        char *dot = strrchr(name, '.');
-        if (id < 0 || !dot || strncmp(dot, ".bin", 4)) continue;
-        *dot = 0;
-        char png[700];
-        snprintf(png, sizeof png, "%s/%s.png", F.dir, name);
-        FILE *t = fopen(png, "rb");
-        if (!t) continue;
-        fclose(t);
-        face_tex *n = realloc(F.faces, sizeof *n * (size_t)(F.nfaces + 1));
-        if (!n) break;
-        F.faces = n;
-        F.faces[F.nfaces++] = (face_tex){ .id = id, .png = strdup(png) };
-        fprintf(stderr, "[faces] %d -> %s (map.txt)\n", id, png);
-    }
-    if (f) fclose(f);
-}
-
+/* Cabezas P6M de assets/heads (mesh.c): sin PNG/PAM directos ni mods/faces. */
 static void faces_load(void) {
     F.inited = 1;
-    const char *off = getenv("PES6_FACES");          /* PES6_FACES=0: the game's own faces */
+    const char *off = getenv("PES6_FACES");
     if (off && *off == '0') return;
-    const char *mods = getenv("PES6_MODS"), *only = getenv("PES6_MOD");
-    /* the version's faces/ or, with the Original (no version), the mods root (faces/map.txt) */
-    if (only && *only) snprintf(F.dir, sizeof F.dir, "%s/%s/faces", mods && *mods ? mods : "mods", only);
-    else snprintf(F.dir, sizeof F.dir, "%s/faces", mods && *mods ? mods : "mods");
-    if (pes6_mesh_count() == 0 && mods && *mods) {                        /* shared storage may come later */
-        char root[600];
-        snprintf(root, sizeof root, "%s", mods);
-        const size_t rl = strlen(root);
-        if (rl > 5 && !strcmp(root + rl - 5, "/mods")) root[rl - 5] = 0;
-        pes6_mesh_scan_native(root);
-        pes6_mesh_scan(mods);
-    }
-    char path[700], line[64];
-    snprintf(path, sizeof path, "%s/index.txt", F.dir);      /* the database ids with a face */
-    FILE *f = fopen(path, "r");
-    while (f && fgets(line, sizeof line, f)) {
-        face_tex *n = realloc(F.faces, sizeof *n * (size_t)(F.nfaces + 1));
-        if (!n) break;
-        F.faces = n;
-        F.faces[F.nfaces++] = (face_tex){ .id = atoi(line) };
-    }
-    if (f) fclose(f);
-    faces_map();
-    qsort(F.faces, (size_t)F.nfaces, sizeof *F.faces, face_cmp);
-    /* cabezas P6M de assets/heads o mods: el seguimiento del jugador hace falta aunque no haya index.txt */
-    char root[600];                                          /* boots/ is next to faces/ */
-    snprintf(root, sizeof root, "%.*s", (int)(strlen(F.dir) - strlen("/faces")), F.dir);
-    F.nboots = pes6_boots_init(root);
-    F.on = F.nfaces > 0 || pes6_mesh_count() > 0 || F.nboots > 0;
-    fprintf(stderr, "[faces] %d face(s), %d malla(s) from %s (nativas en assets/heads)\n",
-            F.nfaces, pes6_mesh_count(), F.dir);
+    F.on = pes6_mesh_count() > 0;
+    fprintf(stderr, "[faces] %d malla(s) P6M de cara en assets/heads\n", pes6_mesh_count());
 }
 
-static face_tex *face_of(int id) {
-    face_tex key = { .id = id };
-    face_tex *t = bsearch(&key, F.faces, (size_t)F.nfaces, sizeof key, face_cmp);
-    if (t && !t->px && t->w >= 0) {
-        char path[700];
-        snprintf(path, sizeof path, "%s/%d.pam", F.dir, id);
-        t->px = t->png ? pes6_png_load(t->png, &t->w, &t->h) : read_pam(path, &t->w, &t->h);
-        if (!t->px) t->w = -1;
-    }
-    return t && t->px ? t : NULL;
-}
-
-/* ge.c asks at every texture bind: the face texels of the player being drawn become his own
- * face (the same size as the game's, as tools/pech_faces.py makes them). */
 /* La piel del cuerpo del jugador con cara convertida, llevada al color de su cara. Las 8 texturas de
  * piel del juego (una por tono; tools/pech_kits.py SKINS) se comparten entre jugadores: se entrega
  * una copia propia. neck_rgb es el color de la cara en el aro del cuello (medido al convertir).
@@ -292,72 +178,10 @@ static const uint32_t *piel_del_cuerpo(uint64_t name, int w, int h, const uint32
     return c[i].px;
 }
 
-static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr, const uint32_t *(*base)(void)) {
-    const uint32_t *piel = piel_del_cuerpo(name, w, h, base);
-    if (piel) return piel;
-    const uint32_t *boot = pes6_boots_swap(F.boot, w, h, addr);
-    if (boot) return boot;
-    if (F.log == 5 && F.current >= 0 && (addr & 0x0FFFFFFFu) != F.texels && w * h <= 256 * 256) {
-        /* every other texture of the player being drawn: a flat colour per size */
-        static uint32_t buf[16][256 * 256];
-        static int done[16];
-        const int k = (__builtin_ctz((unsigned)w) * 3 + __builtin_ctz((unsigned)h)) & 15;
-        static const uint32_t pal[8] = { 0xFF0000FFu, 0xFFFF0000u, 0xFF00FFFFu, 0xFFFF00FFu,
-                                         0xFFFFFF00u, 0xFFFFFFFFu, 0xFF0080FFu, 0xFF80FF00u };
-        if (!done[k]) {
-            for (int i = 0; i < 256 * 256; i++) buf[k][i] = pal[k & 7];
-            done[k] = 1;
-            fprintf(stderr, "[faces] size %dx%d -> colour %08X\n", w, h, pal[k & 7]);
-        }
-        return buf[k];
-    }
-    if (F.current < 0 || (addr & 0x0FFFFFFFu) != F.texels) return NULL;
-    /* Only in the match: the line-up and the menus draw the players with other matrices and the
-     * mesh (a foreign display list) came out wrong there (the app closed at the line-up). */
-    if (!escena_cara(pes6_scene())) return NULL;
-    /* Close to the camera (goal celebrations, replays, cut-scenes) the game animates the face:
-     * the jaw opens onto a band of the face texture made for it (open mouth, teeth) and the brows
-     * move. A PC face has its own anatomy there (beard, higher brows) and comes out stretched, so
-     * from this size on the game's own face is drawn (docs/28 §5). */
-    const float scale = fabsf(pes6_ge_model_scale());
-    if (F.log == 2)                    /* PES6_FACE_LOG=2: every bind of a face, with its scale */
-        fprintf(stderr, "[faces] vblank %llu: %d on %08X (%dx%d) scale %.2f%s\n",
-                (unsigned long long)psp_display_vblanks(), F.current, addr, w, h, scale,
-                scale >= F.near ? " (game's face)" : "");
-    face_tex *t = face_of(F.current);
-    /* Una textura mas grande que la del juego (con su mismo reparto) es para verse de cerca: se usa
-     * tambien en las repeticiones. */
-    const int hd = t && t->w > w && t->h >= h;
-    if (scale >= F.near && !hd) return NULL;
-    if ((F.log == 3 || F.log == 5) && t) {   /* PES6_FACE_LOG=3: a flat colour per player (who is where) */
-        static uint32_t flat[64][32 * 64];
-        static int flat_id[64];
-        const int k = F.current & 63;
-        if (flat_id[k] != F.current + 1) {
-            const uint32_t c = 0xFF000000u | ((uint32_t)F.current * 2654435761u & 0x00FFFFFFu);
-            for (int i = 0; i < 32 * 64; i++) flat[k][i] = c;
-            flat_id[k] = F.current + 1;
-            fprintf(stderr, "[faces] colour %06X = %d\n", c & 0xFFFFFFu, F.current);
-        }
-        return w * h <= 32 * 64 ? flat[k] : NULL;
-    }
-    if (hd) {
-        /* El GE pide ademas los texels al tamano del juego; la grande va aparte (como los uniformes).
-         * El buffer pequeno es de esta cara, no uno compartido: si no, todas las caras HD comparten
-         * puntero en la cache del GE y el jugador cambia de cara segun el orden de dibujado. */
-        if (w * h > 64 * 128) return NULL;
-        if (!t->small || t->sw != w || t->sh != h) {
-            uint32_t *nb = realloc(t->small, (size_t)w * (size_t)h * 4);
-            if (!nb) return NULL;
-            t->small = nb; t->sw = w; t->sh = h;
-        }
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                t->small[y * w + x] = t->px[(size_t)(y * t->h / h) * (size_t)t->w + (size_t)(x * t->w / w)];
-        pes6_ge_swap_hd(t->px, t->w, t->h);
-        return t->small;
-    }
-    return t && t->w == w && t->h == h ? t->px : NULL;
+static const uint32_t *faces_swap(uint64_t name, int w, int h, uint32_t addr,
+                                  const uint32_t *(*base)(void)) {
+    (void)addr;
+    return piel_del_cuerpo(name, w, h, base);
 }
 
 /* PES6_LOOK_DUMP=1: for each player, once, the appearance the game decoded into his character
@@ -416,11 +240,6 @@ static int editor_preview_id(int chara, const pes6_sheet *s) {
         if (app[k] != want[k]) return -1;
     }
     return id;
-}
-
-static void set_boot(uint64_t boot, uint64_t unused) {
-    (void)unused;
-    F.boot = (int)(int64_t)boot;
 }
 
 static void set_current(uint64_t id, uint64_t texels) {
@@ -720,23 +539,8 @@ static hair_sig *hair_sig_of(int hid) {
     return s;
 }
 
-/* La textura del pelo propio, si existe (PNG o PAM): un mapa que apunta a un pelo sin textura no
- * debe dejar calvo al jugador; se sigue dibujando el pelo normal del juego (mixto cara + pelo). */
-static int mesh_hair_ready(const pes6_mesh *h) {
-    if (!h) return 0;
-    if (h->tex_px) return 1;                    /* P6M: textura embebida */
-    char path[600];
-    snprintf(path, sizeof path, "%s", h->path);
-    char *dot = strrchr(path, '.');
-    if (!dot) return 0;
-    static const char *const ext[2] = { ".png", ".pam" };
-    for (int i = 0; i < 2; i++) {
-        snprintf(dot, sizeof path - (size_t)(dot - path), "%s", ext[i]);
-        FILE *f = fopen(path, "rb");
-        if (f) { fclose(f); return 1; }
-    }
-    return 0;
-}
+/* El pelo de una cabeza P6M trae su textura embebida; sin TEX no se dibuja. */
+static int mesh_hair_ready(const pes6_mesh *h) { return h && h->tex_px; }
 
 /* Oculta el modelo si es el pelo del juego de quien se dibuja. Solo con un jugador conocido: los
  * modelos sin cara mod (current < 0) no tienen pelo que ocultar y antes recorrian todas las mallas
@@ -788,7 +592,7 @@ static void faces_model_render_attached(void) {
 }
 
 /* Carga al entrar al partido las texturas y firmas de los jugadores que juegan: asi el primer
- * plano de cada uno no lee el PNG/ISO en mitad del partido (tirones al girar la camara). Corre en
+ * plano de cada uno no lee el ISO en mitad del partido (tirones al girar la camara). Corre en
  * el hilo del GE, que es el que usa las texturas, antes de encolar el cuadro actual. */
 static void preload_match(void) {
     for (int i = 1; i < PES6_CHARAS; i++) {
@@ -806,8 +610,6 @@ static void preload_match(void) {
                 if (hid >= 0 && hid < 4096) hair_sig_of(hid);
             }
         }
-        if (F.nfaces) face_of(s->db_id);
-        if (F.nboots) pes6_boots_prepare(s->db_id);
     }
 }
 
@@ -825,7 +627,7 @@ static void faces_model_render(void) {
     }
     if (getenv("PES6_SKEL_LOG")) skel_probe(psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6]);
     pes6_weather_model_render(psp_cpu.r[6] - PES6_NODE_MATRIX, psp_cpu.r[5], psp_cpu.r[6]);
-    int current = -1, boot = -1, chara_idx = -1, edit = 0, hair_id = -1;
+    int current = -1, chara_idx = -1, edit = 0, hair_id = -1;
     uint32_t texels = 0;
     if (F.look_dump) look_dump(psp_cpu.r[6] - PES6_NODE_MATRIX);
     if (F.on) {
@@ -840,7 +642,7 @@ static void faces_model_render(void) {
                     const int eid = editor_preview_id(i, s);
                     if (eid >= 0) { pid = eid; es_edit = 1; }
                 }
-                if (s && pid >= 0 && (face_of(pid) || pes6_mesh_for_player(pid))) {
+                if (s && pid >= 0 && pes6_mesh_for_player(pid)) {
                     texels = pes6_chara_face_texels(i);
                     /* con cabeza P6M no hace falta esperar a que el builder del juego tenga
                      * texeles: la malla se dibuja por las piezas de la cabeza del modelo */
@@ -850,7 +652,6 @@ static void faces_model_render(void) {
                         hair_id = obj ? (int)psp_read16(obj + 0x34) : -1;
                     }
                 }
-                if (s && F.nboots) boot = pes6_boots_prepare(s->db_id);
                 if (F.log && s) {
                     static uint8_t seen[0x10000 / 8];
                     if (pid >= 0 && !(seen[pid >> 3] & (1 << (pid & 7)))) {
@@ -882,7 +683,6 @@ static void faces_model_render(void) {
             pes6_ge_face_eye_uv(v[0], v[1], v[2], v[3]);
         }
     }
-    pes6_ge_post(set_boot, (uint64_t)(int64_t)boot, 0);
     {   /* de quien es el modelo, para su inner (docs/87); no depende de los mods de caras */
         int p = -1;
         if (pes6_inner_any()) {
@@ -1033,8 +833,6 @@ void pes6_faces_init(void) {
     const char *log = getenv("PES6_FACE_LOG");
     F.log = log && *log >= '1' && *log <= '9' ? *log - '0' : 0;
     F.look_dump = getenv("PES6_LOOK_DUMP") != NULL;
-    const char *near = getenv("PES6_FACE_NEAR");     /* measured: 0.25-1.5 in play, 2-14 in close-ups */
-    F.near = near && *near ? (float)atof(near) : 1.75f;
     psp_hook_model_render = faces_model_render;
     psp_hook_model_render_attached = faces_model_render_attached;
     psp_hook_model_morph = faces_model_morph;

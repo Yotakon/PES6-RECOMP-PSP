@@ -3,7 +3,6 @@
 #include "eye_uv.h"
 
 #include "p6m.h"
-#include "playerlist.h"
 
 #include <pthread.h>
 #include <dirent.h>
@@ -434,91 +433,10 @@ static int add_face_pack(const char *path) {
     return 1;
 }
 
-/* faces/map.txt: <id jugador>,"<archivo>" (el mismo de Kitserver; toda la info va ahi).
- * De aqui solo se toman las lineas que apuntan a un .p6m; las .bin de caras y pelos del juego
- * se dejan para kserv, que a su vez ignora estos. El nombre <id>.p6m vale si no hay mapa. */
-static void set_id(const char *path, int id) {
-    for (int i = 0; i < L.n; i++)
-        if (!strcmp(L.m[i].path, path)) {
-            if (L.m[i].id != id) {
-                fprintf(stderr, "[mesh] %s: id %d -> %d (map.txt)\n", path, L.m[i].id, id);
-                L.m[i].id = id;
-            }
-            return;
-        }
-    int before = L.n;
-    add(path);
-    if (L.n > before) L.m[L.n - 1].id = id;
-}
-
-static void scan_map_file(const char *dir, const char *file) {
-    char path[700];
-    snprintf(path, sizeof path, "%s/%s", dir, file);
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    char line[512];
-    while (fgets(line, sizeof line, f)) {
-        char *p = line;
-        while (*p == ' ' || *p == '\t') p++;
-        if (!*p || *p == '#' || *p == ';' || *p == '\n' || *p == '\r') continue;
-        const char *end = NULL;
-        const long id = pes6_playerlist_field(p, &end);       /* ID o nombre (playerlist.txt) */
-        if (id < 0) continue;
-        p = (char *)end;
-        while (*p == ' ' || *p == '\t' || *p == ',') p++;
-        if (*p == '"') p++;
-        char name[256];
-        size_t k = 0;
-        while (*p && *p != '"' && *p != ',' && *p != '\n' && *p != '\r' && k + 1 < sizeof name)
-            name[k++] = *p++;
-        name[k] = 0;
-        while (k && (name[k - 1] == ' ' || name[k - 1] == '\t')) name[--k] = 0;
-        if (!k) continue;
-        for (char *c = name; *c; c++) if (*c == '\\') *c = '/';   /* rutas de Kitserver (Windows) */
-        if (!ext_malla(name))
-            continue;   /* not ours: kserv's entry */
-        char full[900];
-        if (name[0] == '/') snprintf(full, sizeof full, "%s", name);
-        else snprintf(full, sizeof full, "%s/%s", dir, name);
-        set_id(full, (int)id);
-    }
-    fclose(f);
-}
-
-static void scan_map(const char *dir) {
-    scan_map_file(dir, "map.txt");      /* the Kitserver file, shared: .p6m lines only */
-}
-
-static void scan_dir(const char *dir, int hair) {
-    const int first = L.n;
-    DIR *d = opendir(dir);
-    if (!d) {
-        if (!hair) fprintf(stderr, "[mesh] no puedo abrir %s\n", dir);
-        return;
-    }
-    struct dirent *e;
-    while ((e = readdir(d)) != NULL) {
-        if (ext_malla(e->d_name)) {
-            char path[700];
-            snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
-            add(path);
-        }
-    }
-    closedir(d);
-    scan_map(dir);
-    for (int i = first; hair && i < L.n; i++) L.m[i].is_hair = L.m[i].alpha = 1;
-}
-
-/* Misma version: las dos rutas cuelgan de la misma carpeta (la de encima de faces/ o hair/). */
-static int same_root(const char *a, const char *af, const char *b, const char *bf) {
-    const char *x = strstr(a, af), *y = strstr(b, bf);
-    return x && y && x - a == y - b && !strncmp(a, b, (size_t)(x - a));
-}
-
 /* Assets nativos de cabeza: <root>/assets/heads/<id>.p6m (P6M FULL con todas las piezas:
  * cara, pelo, boca, ojos, eyeline, pestanas y oclusion). Un solo directorio y un solo archivo
- * por cabeza; mismo patron que los estadios nativos de assets/stadiums. Se cargan antes que
- * los mods heredados (mods/faces y mods/hair siguen aceptandose para mods Kitserver). */
+ * por cabeza; mismo patron que los estadios nativos de assets/stadiums. No se escanean PNG,
+ * PAM ni carpetas mods/faces o mods/hair: solo estos P6M nativos. */
 static int scan_native_dir(const char *dir, int kind) {
     DIR *d = opendir(dir);
     if (!d) return 0;
@@ -566,57 +484,6 @@ int pes6_mesh_scan_native(const char *root) {
     if (nh)
         fprintf(stderr, "[mesh] assets nativos: %d cabeza(s) en %s/assets/heads\n", nh, root);
     return nh;
-}
-
-int pes6_mesh_scan(const char *mods) {
-    if (!mods || !*mods) return 0;
-    char dir[600];
-    snprintf(dir, sizeof dir, "%s/faces", mods);
-    scan_dir(dir, 0);
-    snprintf(dir, sizeof dir, "%s/hair", mods);
-    scan_dir(dir, 1);
-    DIR *top = opendir(mods);
-    if (top) {
-        struct dirent *e;
-        while ((e = readdir(top)) != NULL) {
-            if (e->d_name[0] == '.') continue;
-            if (!strcmp(e->d_name, "faces") || !strcmp(e->d_name, "hair")) continue;
-            snprintf(dir, sizeof dir, "%s/%s/faces", mods, e->d_name);
-            scan_dir(dir, 0);
-            snprintf(dir, sizeof dir, "%s/%s/hair", mods, e->d_name);
-            scan_dir(dir, 1);
-        }
-        closedir(top);
-    }
-    /* <nombre>_pelo.p6m se dibuja con <nombre>.p6m */
-    for (int i = 0; i < L.n; i++) {
-        const char *ext = ext_malla(L.m[i].path);
-        if (!ext) continue;
-        const size_t pl = strlen(L.m[i].path), el = strlen(ext);
-        if (pl <= el + 5 || strncasecmp(L.m[i].path + pl - el - 5, "_pelo", 5)) continue;
-        char base[600];
-        snprintf(base, sizeof base, "%.*s%s", (int)(pl - el - 5), L.m[i].path, ext);
-        for (int j = 0; j < L.n; j++)
-            if (!strcmp(L.m[j].path, base) && !L.m[j].hair) {
-                L.m[j].hair = &L.m[i];
-                L.m[i].id = -1;                  /* el pelo no se busca por jugador */
-                fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
-                break;
-            }
-    }
-    /* hair/<id>.p6m o hair/map.txt: el pelo de ese jugador (manda sobre _pelo) */
-    for (int i = 0; i < L.n; i++) {
-        if (!L.m[i].is_hair || L.m[i].id < 0) continue;
-        for (int j = 0; j < L.n; j++)
-            if (es_cara_base(&L.m[j]) && !L.m[j].hair && L.m[j].id == L.m[i].id
-                && same_root(L.m[j].path, "/faces/", L.m[i].path, "/hair/")) {
-                L.m[j].hair = &L.m[i];
-                fprintf(stderr, "[mesh] pelo %s -> %s\n", L.m[i].path, L.m[j].path);
-            }
-    }
-    if (L.n) fprintf(stderr, "[mesh] %d malla(s) de cara/pelo, %d textura(s) distintas, %d reutilizada(s)\n",
-                     L.n, g_npool, g_reusadas);
-    return L.n;
 }
 
 const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {

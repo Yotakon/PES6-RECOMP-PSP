@@ -1,7 +1,7 @@
 /* PES6PORT -- the ball preview drawn in 3D in real time (docs/45).
  *
- * The mod's ball (the model of the map: the game's own "@N" or a .bin in balls/mdl/) drawn with
- * the texture of its PNG, each frame, turning on its own axis like the Ballserver of Kitserver PC.
+ * El balon P6M (modelo nativo con su textura embebida) se dibuja cada cuadro, girando sobre su eje
+ * como el Ballserver de Kitserver PC. Sin PNG externo: los modelos PC solo los usan los conversores.
  * There are no pre-rendered frames: the model is parsed once and rasterized (z-buffer, one fixed
  * light) into an RGBA picture that the host draws over the game.
  *
@@ -31,7 +31,7 @@
 typedef struct { float p[3], t[2], n[3]; } bv;
 
 static struct {
-    uint32_t *tex;                 /* the PNG, 256x256 (0xAABBGGRR) */
+    uint32_t *tex;                 /* textura embebida P6M, 256x256 (0xAABBGGRR) */
     bv *tri;                       /* 3 vertices a triangle */
     int ntri;
     float zbuf[MAX_SIDE * MAX_SIDE];
@@ -297,7 +297,7 @@ static int parse_p6m(const uint8_t *m, uint32_t len) {
     return B.ntri > 0;
 }
 
-/* Textura embebida P6M -> texels 0xAABBGGRR (para la previa si no hay PNG externo). */
+/* Textura embebida P6M -> texels 0xAABBGGRR para la previa. */
 static uint32_t *p6m_embedded_tex(const uint8_t *m, uint32_t len, int *w, int *h) {
     p6m_model pm;
     char err[128] = "";
@@ -439,7 +439,7 @@ int pes6_ball3d_prim_hashes(const uint8_t *raw, uint32_t len, uint32_t *out, int
     return n;
 }
 
-int pes6_ball3d_init(const uint8_t *model, uint32_t len, const char *png) {
+int pes6_ball3d_init(const uint8_t *model, uint32_t len) {
     B.ready = 0;
     free(B.tri);
     B.tri = NULL;
@@ -454,8 +454,7 @@ int pes6_ball3d_init(const uint8_t *model, uint32_t len, const char *png) {
     const int ok = parse_model(m, mlen);
     if (!ok) { free(m); return 0; }
     int w = 0, h = 0;
-    uint32_t *px = (png && *png) ? pes6_png_load(png, &w, &h) : NULL;
-    if (!px && is_p6m) px = p6m_embedded_tex(m, mlen, &w, &h);
+    uint32_t *px = is_p6m ? p6m_embedded_tex(m, mlen, &w, &h) : NULL;
     free(m);
     if (!px) {
         free(B.tri);

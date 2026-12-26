@@ -48,8 +48,6 @@ typedef struct pes6_mesh {
 int pes6_mesh_load(const char *path, pes6_mesh *m);
 void pes6_mesh_free(pes6_mesh *m);
 
-/* Recorre las carpetas faces y hair de los mods (ficheros .p6m) y devuelve cuantos cargo. */
-int pes6_mesh_scan(const char *mods);
 /* Carga los assets nativos <root>/assets/heads/<id>.p6m (P6M FULL con todas las piezas de la
  * cabeza: cara, pelo, boca, ojos, eyeline, pestanas y oclusion). */
 int pes6_mesh_scan_native(const char *root);

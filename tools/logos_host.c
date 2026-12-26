@@ -4,8 +4,8 @@
  *   logos_host <base banks dir> <mods dir> <mod id> <output dir> <root>
  *
  * <base banks dir>/bank2347.flg and bank2350.flg stand in for the ISO's 0_text.afs banks;
- * <root>/assets/logos.p6pak is the P6PAK container when present; the laid banks are
- * written to <output dir>/out2347.flg and out2350.flg. */
+ * <root>/assets/logos.p6pak es el contenedor P6PAK que lee el runtime; los bancos aplicados
+ * se escriben en <output dir>/out2347.flg y out2350.flg. No se usan PNG sueltos de mods. */
 #include "logos.h"
 
 #include <psprecomp/hle.h>

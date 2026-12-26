@@ -1,7 +1,7 @@
 #!/bin/bash
-# Test for editable logos (docs/80): real PSP banks from the ISO, deterministic per-logo
-# replacement preserving untouched logos and soft alpha, P6PAK container (from-iso/unpack/
-# pack/set, CRC rejection), PNG mod overlays and the patch importer validation.
+# Test de logos (docs/80): bancos PSP reales de la ISO, edicion determinista por logo desde
+# tools/logos_pack.py (from-iso/unpack/pack/set, CRC), contenedor P6PAK aplicado en runtime,
+# rechazo de PNG sueltos en mods y validacion del importador de parches.
 # Needs data/pes6.iso (or ISO=<path>). Writes only build/logotest/.
 #
 #   tools/logos_test.sh
@@ -74,12 +74,16 @@ assert json.load(open(os.path.join(d, "mod.json")))["replaces"] == ["logos"]
 PY
 
 clang -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" -I"$ROOT/third_party/psprecomp/include" \
-    "$ROOT/tools/logos_host.c" "$ROOT/runtime/common/logos.c" "$ROOT/runtime/common/png.c" \
+    "$ROOT/tools/logos_host.c" "$ROOT/runtime/common/logos.c" \
     -lz -o "$T/logos_host"
 
-# 1) mod PNG overrides, no container (runtime rebuilds with its shared quantiser)
-"$T/logos_host" "$T" "$T/mods" prueba "$T/out" "$T/root" | tee "$T/host.log"
-grep -q "banks applied: 2" "$T/host.log"
+# 1) PNG sueltos en mods ignorados: el runtime solo aplica el contenedor P6PAK
+set +e
+"$T/logos_host" "$T" "$T/mods" prueba "$T/out" "$T/root" > "$T/host_mod.log" 2>&1
+rc=$?
+set -e
+[ "$rc" -ne 0 ] || exit 1
+grep -q "banks applied: 0" "$T/host_mod.log"
 
 # 2) container: exact from ISO, deterministic set with soft alpha, unpack/pack round-trip
 python3 "$ROOT/tools/logos_pack.py" from-iso "$ISO" "$T/root/assets/logos.p6pak" > "$T/fromiso.log"
@@ -204,17 +208,6 @@ def check_override(bank, gi, eid, rgb, transparent_corner=True):
         c = im.getpixel((0, 0))
         assert c[3] == 0, f"bank {bank.w} g{gi} id{eid}: corner not transparent: {c}"
 
-# 1) mod PNG runtime output
-b32 = load_bank(os.path.join(t, "out", "out2347.flg"))
-b64 = load_bank(os.path.join(t, "out", "out2350.flg"))
-assert (b32.w, b64.w) == (32, 64)
-check_override(b64, 0, 0, (255, 0, 170))
-check_override(b64, 1, 0, (0, 220, 255), transparent_corner=False)
-check_override(b64, 1, 5, (0, 190, 60), transparent_corner=False)
-check_override(b32, 0, 0, (255, 0, 170))
-check_override(b32, 1, 0, (0, 220, 255), transparent_corner=False)
-assert 168 not in {e[0] for e in b64.groups[1]["ents"]}
-PY
 # 2) deterministic container edit: other logos/palette entries byte-identical, alpha preserved.
 python3 - "$ROOT" "$ISO" "$T" <<'PY'
 import os, sys, zlib

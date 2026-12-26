@@ -92,7 +92,6 @@ add_executable(pes6
     ../common/referee.c
     ../common/flow.c
     ../common/faces.c
-    ../common/boots.c
     ../common/playerlist.c
     ../common/kits.c
     ../common/png.c

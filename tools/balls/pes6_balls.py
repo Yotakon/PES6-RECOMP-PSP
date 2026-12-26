@@ -25,8 +25,9 @@ Ejemplo (balon nuevo con el modelo del balon 3 del juego):
   python3 tools/balls/pes6_balls.py make --name "Mi balon" --png mi_balon.png --game-model 3 \\
           --root /sdcard/PES6Recomp/mods
 
-La previa de la pantalla de uniformes la dibuja el port en 3D y en tiempo real con el modelo del
-mapa y el PNG: no hay fotogramas precalculados. El balon da una vuelta cada 4 s.
+Nota (26/12/2026): el runtime solo carga assets/balls/*.p6m con textura embebida; las carpetas
+balls/map.txt, balls/mdl y PNG sueltos de este script son legado de conversion. La previa se
+dibuja en 3D con el P6M y da una vuelta cada 4 s.
 """
 import argparse
 import os

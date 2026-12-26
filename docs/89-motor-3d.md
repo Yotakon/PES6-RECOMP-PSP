@@ -247,8 +247,8 @@ por cuerpo con las texturas sintéticas de la prueba), 1440x816, 300 cuadros, n�
 
 ### Balón P6M (26/12/2026)
 
-`balls.c` expone `pes6_balls_p6m_path()` (balón elegido si su modelo es un P6M nativo o de
-`map.txt`). Cuando el GE dibuja un balón P6M de mod, `ge.c` captura su matriz de mundo (la que
+`balls.c` expone `pes6_balls_p6m_path()` (balón elegido, siempre un P6M nativo de
+`assets/balls/`). Cuando el GE dibuja un balón P6M de mod, `ge.c` captura su matriz de mundo (la que
 `mesh_draw` recibe en `S.world`) y llama a `pes6_render_bridge_capture_ball`. El puente carga el
 P6M del balón, aplica esa matriz y lo dibuja con la misma `proyección*vista`; la captura se
 consume una vez por cuadro, de modo que si el GE no dibuja el balón (menú, balón del juego PSP)
@@ -261,7 +261,7 @@ la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendie
 - **Cara y pelo:** cuando el GE dibuja una cabeza P6M de `faces_mesh`, `ge.c` captura su
   `S.world` (4x3), los 15 pesos de `g_morph_w`, la matriz UV de ojos `g_eye_uv` y las
   densidades de referencia de los ojos del juego (`eye_ref_get`) y las entrega al puente. El
-  puente carga la cabeza de `mesh.c` (`assets/heads/<id>.p6m` o mods), reúne base + pelo +
+  puente carga la cabeza de `mesh.c` (`assets/heads/<id>.p6m`), reúne base + pelo +
   boca + ojos + oclusión + eyeline + pestañas en una sola malla multi-material, copia sus
   texturas embebidas y sus morphs `gesture_*` y dibuja con la misma transformación que el GE
   (escala 1/32768 y anulación del estiramiento de Editar por tamaño medio de ejes). Las piezas
@@ -332,6 +332,31 @@ la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendie
   asentamiento de la tela es en CPU (~11 s para 22 cuerpos); el coste estable ronda 10 ms/
   cuadro. Pendiente portar el cálculo de tela a GPU o a hilos (como `p6mbody.c`) si se quiere
   evitar ese tirón inicial.
+
+### Solo archivos assets, sin PNG directo (26/12/2026)
+
+El runtime gráfico consume solo assets empaquetados; ningún cargador del juego lee PNG/PAM
+sueltos de `mods/`:
+
+- **Kits:** solo `<raiz>/assets/kits.p6pak` (`kits.c`); se retiró `mods/<id>/uni/map.txt` y la
+  prioridad de PNG sueltos. Los payloads `KIT_PNG`/`KIT_ASSET` del PAK siguen siendo PNG
+  internos del contenedor (CRC/zlib validados). Para cambiar un kit se edita/regenera el PAK
+  con `tools/kits_pc_pack.py` o `tools/kits_ps2_pack.py`; `kits_test.c` y la prueba KITINFO
+  (`tools/ci/kitinfo_mod.py`, que ahora genera `kits.p6pak`) usan esa ruta.
+- **Balones:** solo `<raiz>/assets/balls/<nombre>.p6m` con su textura embebida; `balls.c` ya no
+  lee `balls/map.txt`, PNG ni modelos PC. El balón P6M se sirve como balón 0 del juego (modelo
+  del disco + textura convertida a la entrada del AFS) y el GE dibuja la malla P6M; la previa
+  `ball3d` usa el mismo P6M. Se retiró `pes6_balltex_from_png` y el argumento PNG de
+  `pes6_ball3d_init`.
+- **Caras:** solo `<raiz>/assets/heads/<id>.p6m` (`mesh.c`/`faces.c`), con sus piezas,
+  texturas y morphs embebidos; sin `mods/faces`, PNG ni PAM. Se eliminó `boots.c/h` (los
+  botines quedan del juego/cuerpo P6M).
+- **Logos:** solo `<raiz>/assets/logos.p6pak` (`logos.c`); se retiró el escaneo y la
+  reconstrucción de `mods/<id>/logos/<id>.png`. Para editarlos se usa `tools/logos_pack.py`
+  (`unpack`/`pack`/`set`) y se repone el PAK; `PES6_LOGOS=<archivo.p6pak>` permite otro.
+- **Conversores:** `pcface.c`, `pcball.c`, `p6m_import.c` y las herramientas Python pueden
+  leer PNG/BMP como entrada offline para generar P6M/P6PAK; no son rutas de carga del juego.
+  `tools/ci/emu_run.sh` sube cabezas de prueba a `assets/heads/`.
 
 - **Pendiente:** presentar el puente desde los hosts desktop/Android con swapchain y capa 2D;
   sacar las texturas/rigs del camino de captura del GE para que el motor sea autónomo; sombras

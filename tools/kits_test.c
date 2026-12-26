@@ -6,8 +6,8 @@
  *                 [kit.pam] [numbers.pam] [shorts.pam] [font.pam]
  *
  * `<0_text.afs>` is the extracted PSP file (sector table) or the ISO with its AFS offset/size
- * (`tools/afs_dump.py where <iso> 0_text.afs`); `<mod dir>` is the port's mods root (with
- * `uni/map.txt` and kit folders) or a root whose `uni/` is directly there.
+ * (`tools/afs_dump.py where <iso> 0_text.afs`). `<mod dir>` se conserva en la firma pero el
+ * runtime ya no lee PNG ni uni/map.txt: todo sale de `assets/kits.p6pak`.
  *
  * Environment:
  *   PES6_IO_ROOT      root with assets/kits.p6pak (default: current directory)
@@ -303,10 +303,7 @@ int main(int argc, char **argv) {
     const uint32_t k = db + 62u * (uint32_t)idx[slot];
     if (test_model) psp_write8(k + 0x3C, (uint8_t)atoi(test_model));
 
-    char probe[900];
-    snprintf(probe, sizeof probe, "%s/uni/map.txt", mod);
-    if (access(probe, R_OK) == 0) pes6_kits_init(root, mod, "");
-    else pes6_kits_init(root, mod, "test");
+    pes6_kits_init(root, mod, "");
     if (!swap_fn) { fprintf(stderr, "the kits module did not register a swap\n"); return 1; }
 
     const int entry = 5606 + 12 * team + 3 * slot;      /* GA_KIT, GB_KIT, PA_SHIRT, PB_SHIRT */

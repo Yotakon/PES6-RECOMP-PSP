@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""A test mod for the KITINFO experiment (docs/45): kits by PNG with the attributes of a variant.
+"""Mod de prueba de KITINFO (docs/45, docs/84): kits en un P6PAK con las variantes de atributos.
 
     python3 tools/ci/kitinfo_mod.py <mod dir> <variant>
 
-Writes <mod dir>/{version.txt, uni/map.txt, uni/<team>/{pa,pb,ga,gb}/{shirt.png,numbers.png,
-font.png,config.txt}} for Arsenal (64) and London FC (69), with a plain, synthetic kit (no game
-asset is shipped). The variants change only what the test looks at:
+Escribe <mod dir>/{version.txt, kits.p6pak}. El p6pak (P6PAK v1) lleva para Arsenal (64) y
+London FC (69), en sus cuatro ranuras, el kit sintetico (type 8 KIT_PNG), su config.txt (type 9
+KIT_CFG), la fuente (type 10 asset rol 0) y los numeros (rol 1). No deja PNG sueltos: el runtime
+solo lee assets/kits.p6pak. Las variantes cambian solo lo que mira la prueba:
 
-    control   collar = 1                            (nothing else)
-    modelo    model = 33, collar = 0                (positive control: is the KITINFO applied?)
-    radar     collar = 1 (PES6_KIT_INFO adds radar.color=FF00FF: the minimap dots go magenta)
+    control   collar = 1                            (nada mas)
+    modelo    model = 33, collar = 0                (control positivo: se aplica el KITINFO?)
+    radar     collar = 1 (PES6_KIT_INFO anade radar.color=FF00FF: puntos del minimapa magenta)
     ubic-a    name top, logo top, number center, shorts left
     ubic-b    name bottom, logo bottom, number topright, shorts both
-    ubic-off  name, logo, shirt number and shorts number off (do they disappear?)
+    ubic-off  name, logo, shirt number y shorts number off (desaparecen?)
 
-The kit image is the same in every variant, so any difference in the match comes from the KITINFO.
+La imagen del kit es la misma en todas las variantes, asi que cualquier diferencia en el partido
+viene del KITINFO.
 """
+import io
 import os
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from kits_ps2_pack import write_p6pak  # noqa: E402
 
 try:
     from PIL import Image, ImageDraw
@@ -25,7 +31,11 @@ except ImportError:
     sys.exit("needs Pillow (pip install pillow)")
 
 TEAMS = {64: "Arsenal", 69: "London FC"}
-SLOTS = ("ga", "gb", "pa", "pb")
+TYPE_KIT_PNG = 8
+TYPE_KIT_CFG = 9
+TYPE_KIT_ASSET = 10
+ROLE_FONT = 0
+ROLE_NUMBERS = 1
 
 VARIANTS = {
     "control": ["collar = 1"],
@@ -40,9 +50,15 @@ VARIANTS = {
 }
 
 
-def kit_image(path):
-    """512x256 (the Kitserver size) with the four parts of the game's layout in flat colours:
-    shirt / sleeves on top, shorts and socks below; a thin grid makes a shifted element visible."""
+def png_bytes(im):
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
+
+
+def kit_image():
+    """512x256 (tamano Kitserver) con las cuatro partes del layout del juego en colores planos:
+    camiseta/mangas arriba, pantalon y medias abajo; una rejilla fina hace visible un desplazamiento."""
     im = Image.new("RGBA", (512, 256), (24, 96, 40, 255))
     d = ImageDraw.Draw(im)
     d.rectangle([0, 0, 255, 127], fill=(24, 96, 40, 255))        # shirt front
@@ -53,26 +69,26 @@ def kit_image(path):
         d.line([(0, y), (511, y)], fill=(255, 255, 255, 60))
     for x in range(0, 512, 32):
         d.line([(x, 0), (x, 255)], fill=(255, 255, 255, 60))
-    im.save(path)
+    return png_bytes(im)
 
 
-def numbers_image(path):
+def numbers_image():
     im = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     for i in range(10):                                          # 0-9, two rows of five
         x, y = (i % 5) * 50, (i // 5) * 62
         d.rectangle([x + 4, y + 4, x + 46, y + 58], outline=(255, 255, 255, 255), width=6)
-    im.save(path)
+    return png_bytes(im)
 
 
-def font_image(path):
+def font_image():
     im = Image.new("RGBA", (256, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     for i in range(26):                                          # 26 letter boxes, A-Z
         x = (i % 13) * 19 + 3
         y = (i // 13) * 30 + 4
         d.rectangle([x, y, x + 13, y + 22], outline=(255, 255, 255, 255), width=3)
-    im.save(path)
+    return png_bytes(im)
 
 
 def main():
@@ -81,22 +97,24 @@ def main():
     out, variant = sys.argv[1], sys.argv[2]
     if variant not in VARIANTS:
         sys.exit("unknown variant %s (one of %s)" % (variant, ", ".join(VARIANTS)))
-    os.makedirs(os.path.join(out, "uni"), exist_ok=True)
+    os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "version.txt"), "w") as f:
         f.write("kitinfo %s\n" % variant)
-    with open(os.path.join(out, "uni", "map.txt"), "w") as f:
-        for tid, folder in TEAMS.items():
-            f.write('%d,"%s"\n' % (tid, folder))
-    for folder in TEAMS.values():
-        for slot in SLOTS:
-            d = os.path.join(out, "uni", folder, slot)
-            os.makedirs(d, exist_ok=True)
-            kit_image(os.path.join(d, "shirt.png"))
-            numbers_image(os.path.join(d, "numbers.png"))
-            font_image(os.path.join(d, "font.png"))
-            with open(os.path.join(d, "config.txt"), "w") as f:
-                f.write("\n".join(VARIANTS[variant]) + "\n")
-    print("%s: %s" % (out, variant))
+    cfg = ("\n".join(VARIANTS[variant]) + "\n").encode("utf-8")
+    kit, numbers, font = kit_image(), numbers_image(), font_image()
+    rows = []
+    for tid in TEAMS:
+        for slot in range(4):
+            rows.append(((TYPE_KIT_PNG << 24) | (tid << 12) | (slot << 4) | 0,
+                         TYPE_KIT_PNG, 0, 0, kit))
+            rows.append(((TYPE_KIT_CFG << 24) | (tid << 12) | (slot << 4),
+                         TYPE_KIT_CFG, 0, 0, cfg))
+            rows.append(((TYPE_KIT_ASSET << 24) | (tid << 12) | (slot << 4) | ROLE_FONT,
+                         TYPE_KIT_ASSET, 0, 0, font))
+            rows.append(((TYPE_KIT_ASSET << 24) | (tid << 12) | (slot << 4) | ROLE_NUMBERS,
+                         TYPE_KIT_ASSET, 0, 0, numbers))
+    write_p6pak(os.path.join(out, "kits.p6pak"), rows)
+    print("%s: %s (kits.p6pak, %d entradas)" % (out, variant, len(rows)))
 
 
 if __name__ == "__main__":

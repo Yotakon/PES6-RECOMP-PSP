@@ -31,8 +31,8 @@
   siguen en la base de equipos en RAM (`0x0992E310` selecciones / `0x09933B10` clubes), que
   el juego carga de la entrada 51/option file y que `kits.c` ya lee/escribe. Los numeros y
   fuentes son entradas aparte (`+1`/`+2` de cada ranura), no forman parte de estas texturas.
-  En mods, `mods/<id>/uni/map.txt` + `<carpeta>/<ranura>/config.txt` sigue mandando sobre el
-  kit base (modelo, cuello, colores, numeros, fuente, partes, mascara y overlay).
+  El runtime ya no lee `mods/<id>/uni/map.txt` ni PNG sueltos: la configuración y los assets
+  van en `assets/kits.p6pak` (entradas `KIT_CFG`/`KIT_ASSET`, docs/84).
 - El option file real (`tmp/mspes6/.../DATA.BIN`, 204 equipos activos × 4 kits = 816
   registros) guarda `model` en `0..148`: 110 modelos distintos usados, ninguno fuera de rango;
   por ejemplo Arsenal `pa` = 71 (y `gb/pb` = 72), London FC = 0. El modelo `< 149` es exactamente una de las 149

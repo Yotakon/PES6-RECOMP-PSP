@@ -1,17 +1,14 @@
-/* PES6PORT — kits from the mods, the way Kitserver 6 does it (docs/45).
+/* PES6PORT — kits desde assets/kits.p6pak (docs/45, docs/82 y docs/84).
  *
- * A version may carry, next to the game's own files:
+ * El runtime solo lee el contenedor P6PAK v1 <raiz>/assets/kits.p6pak (o PES6_KITS_PAK):
  *
- *   mods/<id>/uni/map.txt                 <team id>,"<folder>"
- *   mods/<id>/uni/<folder>/<pa|pb|ga|gb>/ all.png | shirt.png   (the kit, any size; 512x256 is the
- *                                          Kitserver layout, the game's is 256x128: it is reduced)
- *                                          [shirt|all-gloves.png: the keeper's gloves]
- *                                          [numbers.png: the shirt numbers, 256x128 4-bit in the game]
- *                                          [font.png: the name letters, 256x64 4-bit in the game]
- *                                          config.txt      (the keys of Kitserver 6: model, collar,
- *                                                           radar.color, shorts.color, name.*,
- *                                                           *.number.location, logo.location,
- *                                                           numbers, shorts.num-pal[.<slot>])
+ *   type 7  KIT       legado PS2: P6TX fmt=8 (partes 0 kit, 1 lejos, 2 guantes).
+ *   type 8  KIT_PNG   PC: bytes PNG exactos dentro del PAK (partes 0 kit, 2 guantes).
+ *   type 9  KIT_CFG   config.txt original del kit (texto) con las claves de Kitserver 6.
+ *   type 10 KIT_ASSET PNG exacto dentro del PAK de fuente, numeros, paletas, mascara u overlay.
+ *
+ * No se leen PNG sueltos ni mods/<id>/uni/map.txt: para modificar un kit se genera/edita el
+ * p6pak correspondiente (tools/kits_pc_pack.py, tools/kits_ps2_pack.py).
  *
  * As in Kitserver, no game file is touched: the images are put in place of the texels the game
  * binds (ge.c asks its swap hooks at every bind) and the kit attributes go into the team database
@@ -23,9 +20,9 @@
  * address+size is remembered (Kitserver's kservProcessKit does the same with its decBuf), so later
  * frames need no state.
  *
- * Numbers, as in Kitserver: the game's pack has the digits and two extra 16-colour palettes for the
- * shorts numbers. The shorts binds (same texels, other CLUT) are recognised by comparing the bound
- * palette with the game's own: a mod's shorts palette (shorts.num-pal) colours them instead. */
+ * Numbers, as in Kitserver: the game's pack has the digits and two extra 16-colour palettes for
+ * the shorts numbers. The shorts binds (same texels, other CLUT) are recognised by comparing the
+ * bound palette with the game's own: a kit's shorts palette colours them instead. */
 #include "kits.h"
 #include "kserv.h"
 
@@ -99,7 +96,7 @@ typedef struct {
     int state;                        /* 0 not tried, 1 loaded, -1 no image */
     int cfg_loaded;
     kitcfg cfg;
-    int source;                       /* 1 = PNG de mods/uni, 2 = kit licenciado de kits.p6pak */
+    int source;                       /* 2 = kit del PAK (PC o PS2) */
     pes6_img tex, far_img, gloves;
     int far_state, gloves_state;      /* 0 not tried, 1 loaded, -1 none (PAK por parte) */
     pes6_img small[3];                /* 256x128, 128x64, 64x128 */
@@ -114,17 +111,6 @@ typedef struct {
 } kit;
 
 #define EXTRAS 16
-/* A team of map.txt. Its extra kits are the folders p* (players) and g* (keepers) besides pa, pb, ga
- * and gb, as in Kitserver 6; `pick` is the one chosen on the strip screen (0: the game's). */
-typedef struct {
-    int id;
-    char folder[224];
-    int scanned, n[2], pick[2], strip;                 /* [0] players, [1] keepers */
-    char extra[2][EXTRAS][64];
-    kit *alt[2][EXTRAS][2];                           /* loaded when first chosen: 1st and 2nd slot */
-    struct { int ok; uint8_t orig[62], written[62]; } db[4];
-} mteam;
-
 typedef struct { uint32_t addr; int w, h, team, slot, kind, part; uint32_t sig; int model; } bindmap;
 typedef struct { uint32_t off, len; } afs_ent;      /* a member of 0_text.afs, from its directory */
 
@@ -148,13 +134,10 @@ enum { KIT_ASSET_FONT = 0, KIT_ASSET_NUMBERS, KIT_ASSET_SHIRT_PAL, KIT_ASSET_SHO
 static struct {
     int inited, on, log;
     unsigned char applied[TEAMS];     /* its KITINFO was written for this match */
-    char dir[600];                    /* mods/<id>/uni */
     char pak_path[1200];              /* assets/kits.p6pak (o PES6_KITS_PAK) */
     pak_kit *pak;
-    uint32_t npak;                    /* entradas type=7 del PAK */
-    mteam *teams;
-    int nteams;
-    kit kits[TEAMS * 4];              /* by team*4 + slot; only touched when the map has the team */
+    uint32_t npak;                    /* entradas del PAK */
+    kit kits[TEAMS * 4];              /* by team*4 + slot */
     bindmap map[64];
     int nmap;
     int pend_team, pend_slot, pend_kind;   /* the entry whose textures are about to be bound */
@@ -195,24 +178,6 @@ static int hexcolor(const char *v, int c[3]) {
 /* 0x8000 | red | green << 5 | blue << 10: what Kitserver's SetKitInfo writes (kserv_std.cpp). */
 static uint16_t kit_color(const int c[3]) {
     return (uint16_t)(0x8000u | ((unsigned)c[0] >> 3) | (((unsigned)c[1] >> 3) << 5) | (((unsigned)c[2] >> 3) << 10));
-}
-
-/* A path of a config.txt (Windows backslashes and "..") inside the mod, from the kit folder. */
-static void mod_path(char *out, size_t cap, const char *folder, const char *slot, const char *rel) {
-    char base[700];
-    snprintf(base, sizeof base, "%s/%s/%s", K.dir, folder, slot);
-    snprintf(out, cap, "%s/%s", base, rel);
-    for (char *p = out; *p; p++) if (*p == '\\') *p = '/';
-    for (;;) {                                   /* resolve "/../" */
-        char *up = strstr(out, "/../");
-        if (!up) break;
-        char *start = up;
-        while (start > out && start[-1] != '/') start--;
-        if (start == out) break;
-        memmove(start, up + 4, strlen(up + 4) + 1);
-    }
-    char *dot = strstr(out, "/./");
-    if (dot) memmove(dot, dot + 2, strlen(dot + 2) + 1);
 }
 
 /* ---- config.txt --------------------------------------------------------- */
@@ -275,15 +240,6 @@ static void cfg_line(kitcfg *c, char *line, const char *kitname) {
     }
 }
 
-/* A config.txt of the mod. */
-static void cfg_read(kitcfg *c, const char *path, const char *kitname) {
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    char line[512];
-    while (fgets(line, sizeof line, f)) cfg_line(c, line, kitname);
-    fclose(f);
-}
-
 /* El mismo parser sobre un buffer (config.txt del kit PC dentro del PAK). */
 static void cfg_parse_buf(kitcfg *c, char *buf, const char *kitname) {
     for (char *p = buf; p && *p;) {
@@ -305,100 +261,14 @@ static void cfg_env(kitcfg *c, const char *kitname) {
     for (char *save, *tok = strtok_r(buf, ";", &save); tok; tok = strtok_r(NULL, ";", &save)) cfg_line(c, tok, kitname);
 }
 
-/* ---- uni/map.txt and the kit images ------------------------------------- */
+/* ---- busqueda de kits y su config.txt en el PAK --------------------------- */
 
-static void teams_read(void) {
-    char path[700];
-    snprintf(path, sizeof path, "%s/map.txt", K.dir);
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    char line[400];
-    int cap = 0;
-    while (fgets(line, sizeof line, f)) {
-        char *p = line;
-        if (!strncmp(p, "\xEF\xBB\xBF", 3)) p += 3;          /* the BOM of a Windows editor */
-        while (*p == ' ' || *p == '\t') p++;
-        if (*p < '0' || *p > '9') continue;
-        const int id = atoi(p);
-        char *comma = strchr(p, ',');
-        if (!comma || id < 0 || id >= TEAMS) continue;
-        char *folder = trim(comma + 1);
-        if (!*folder) continue;
-        for (char *q = folder; *q; q++) if (*q == '\\') *q = '/';   /* Kitserver maps use backslashes */
-        if (K.nteams == cap) {
-            cap = cap ? cap * 2 : 64;
-            void *n = realloc(K.teams, sizeof *K.teams * (size_t)cap);
-            if (!n) break;
-            K.teams = n;
-        }
-        memset(&K.teams[K.nteams], 0, sizeof *K.teams);
-        K.teams[K.nteams].strip = -1;
-        K.teams[K.nteams].id = id;
-        snprintf(K.teams[K.nteams].folder, sizeof K.teams[0].folder, "%s", folder);
-        K.nteams++;
-    }
-    fclose(f);
-    fprintf(stderr, "[kits] %d team(s) from %s\n", K.nteams, path);
-}
-
-static mteam *team_row(int team) {
-    for (int i = 0; i < K.nteams; i++)
-        if (K.teams[i].id == team) return &K.teams[i];
-    return NULL;
-}
-
-static const char *team_folder(int team) {
-    const mteam *t = team_row(team);
-    return t ? t->folder : NULL;
-}
-
-static int file_ok(const char *path) {
-    FILE *f = fopen(path, "rb");
-    if (f) fclose(f);
-    return f != NULL;
-}
-
-static int cmp_name(const void *a, const void *b) { return strcasecmp(a, b); }
-
-static void extras_scan(mteam *t) {
-    if (t->scanned) return;
-    t->scanned = 1;
-    char path[1100];
-    snprintf(path, sizeof path, "%s/%s", K.dir, t->folder);
-    DIR *d = opendir(path);
-    if (!d) return;
-    for (struct dirent *e; (e = readdir(d)); ) {
-        const char *n = e->d_name;
-        const int group = n[0] == 'p' ? 0 : n[0] == 'g' ? 1 : -1;
-        if (group < 0 || strlen(n) >= sizeof t->extra[0][0] || t->n[group] == EXTRAS) continue;
-        if (!strcmp(n, "pa") || !strcmp(n, "pb") || !strcmp(n, "ga") || !strcmp(n, "gb")) continue;
-        static const char *const must[] = { "config.txt", "shirt.png", "all.png" };
-        for (int i = 0; i < 3; i++) {
-            snprintf(path, sizeof path, "%s/%s/%s/%s", K.dir, t->folder, n, must[i]);
-            if (!file_ok(path)) continue;
-            strcpy(t->extra[group][t->n[group]++], n);
-            break;
-        }
-    }
-    closedir(d);
-    for (int g = 0; g < 2; g++) qsort(t->extra[g], (size_t)t->n[g], sizeof t->extra[g][0], cmp_name);
-}
-
-/* The kit the mod gives one of the four slots of a team now: its own folder or the extra one chosen. */
 static kit *kit_of(int team, int slot) {
     kit *k = &K.kits[team * 4 + slot];
-    mteam *t = team_row(team);
-    const int group = slot < 2, pick = t ? t->pick[group] : 0;
-    if (pick) {
-        kit **alt = &t->alt[group][pick - 1][slot & 1];
-        if (!*alt) *alt = calloc(1, sizeof **alt);
-        if (*alt) k = *alt;
-    }
     if (!*k->name) {
         k->team = team;
         k->slot = slot;
-        snprintf(k->name, sizeof k->name, "%s", pick && k != &K.kits[team * 4 + slot] ? t->extra[group][pick - 1]
-                                                                                      : SLOTS[slot]);
+        snprintf(k->name, sizeof k->name, "%s", SLOTS[slot]);
     }
     return k;
 }
@@ -409,19 +279,12 @@ static int kit_cfg_load(int team, int slot) {
     kit *k = kit_of(team, slot);
     if (k->cfg_loaded) return 1;
     k->cfg_loaded = 1;
-    const char *folder = team_folder(team);
-    if (folder) {
-        char path[900];
-        snprintf(path, sizeof path, "%s/%s/%s/config.txt", K.dir, folder, k->name);
-        cfg_read(&k->cfg, path, k->name);
-    } else {
-        pak_cfg_read(team, slot, &k->cfg, k->name);
-    }
+    pak_cfg_read(team, slot, &k->cfg, k->name);
     cfg_env(&k->cfg, k->name);
     return 1;
 }
 
-/* ---- kits licenciados de PS2: assets/kits.p6pak (docs/82) ---------------- */
+/* ---- lectura de assets/kits.p6pak (docs/82, docs/84) -------------------- */
 
 static uint32_t kit_rd32(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -624,44 +487,7 @@ static int kit_load(int team, int slot) {
     kit *k = kit_of(team, slot);
     if (k->state) return k->state > 0;
     k->state = -1;
-    const char *folder = team_folder(team);
-    if (!folder) {
-        kit_cfg_load(team, slot);
-        if (pak_part_image(team, slot, PART_KIT, &k->tex)) {
-            k->source = 2;
-            k->state = 1;
-            if (K.log)
-                fprintf(stderr, "[kits] team %d %s: %s %dx%d (kits.p6pak)\n", team, SLOTS[slot],
-                        pak_part_is_png(team, slot, PART_KIT) ? "PC" : "PS2", k->tex.w, k->tex.h);
-            return 1;
-        }
-        return 0;
-    }
     kit_cfg_load(team, slot);
-    static const char *const names[] = { "shirt.png", "all.png" };
-    char path[900];
-    int ok = 0;
-    for (int i = 0; i < 2 && !ok; i++) {
-        snprintf(path, sizeof path, "%s/%s/%s/%s", K.dir, folder, *k->cfg.shirt_folder ? k->cfg.shirt_folder : k->name, names[i]);
-        if (!file_ok(path)) continue;
-        k->tex.px = pes6_png_load(path, &k->tex.w, &k->tex.h);
-        ok = k->tex.px != NULL;
-    }
-    if (ok) {
-        k->source = 1;
-        if (slot < 2) {                              /* keepers: the gloves, if the mod brings them */
-            static const char *const gnames[] = { "shirt-gloves.png", "all-gloves.png", "gloves.png" };
-            for (int i = 0; i < 3 && !k->gloves.px; i++) {
-                snprintf(path, sizeof path, "%s/%s/%s/%s", K.dir, folder, k->name, gnames[i]);
-                if (file_ok(path)) k->gloves.px = pes6_png_load(path, &k->gloves.w, &k->gloves.h);
-            }
-        }
-        k->state = 1;
-        if (K.log)
-            fprintf(stderr, "[kits] team %d %s: %dx%d image%s\n", team, SLOTS[slot], k->tex.w, k->tex.h,
-                    k->gloves.px ? " + gloves" : "");
-        return 1;
-    }
     if (pak_part_image(team, slot, PART_KIT, &k->tex)) {
         k->source = 2;
         k->state = 1;
@@ -680,52 +506,15 @@ static int kit_load(int team, int slot) {
 static int is_blue(uint32_t c) { return ((c >> 16) & 0xFF) > 200 && (c & 0xFF) < 60 && ((c >> 8) & 0xFF) < 60; }
 static int is_yellow(uint32_t c) { return (c & 0xFF) > 200 && ((c >> 8) & 0xFF) > 200 && ((c >> 16) & 0xFF) < 60; }
 
-/* One part: "shorts.png" in the kit folder or in *.folder. all.png is *not* a part (it is the whole
- * kit, and Kitserver only takes it as the mask); with no part there is nothing to mix. */
-static uint32_t *part_load(const char *folder, const char *suffix, pes6_img *out) {
-    char path[900], name[64];
-    snprintf(name, sizeof name, "%s.png", suffix);
-    snprintf(path, sizeof path, "%s/%s/%s", K.dir, folder, name);
-    if (file_ok(path)) out->px = pes6_png_load(path, &out->w, &out->h);
-    return out->px;
-}
-
 static int parts_load(kit *k) {
     if (k->parts_state) return k->parts_state > 0;
     k->parts_state = 1;
-    const char *folder = team_folder(k->team);
-    if (!folder) {
-        /* Kit PC del PAK: overlay/mascara opcionales (los kits del GDB son all.png). */
-        pak_asset_png(k->team, k->slot, KIT_ASSET_OVERLAY, &k->overlay);
-        pak_asset_png(k->team, k->slot, KIT_ASSET_MASK, &k->mask);
-        k->parts_state = k->overlay.px ? 1 : -1;
-        if (K.log && k->parts_state > 0)
-            fprintf(stderr, "[kits] team %d %s: parts%s\n", k->team, k->name, k->overlay.px ? " overlay" : "");
-        return k->parts_state > 0;
-    }
-    char path[900], sub[400];
-    const char *slot = k->name;
-    snprintf(sub, sizeof sub, "%s/%s", folder, *k->cfg.shorts_folder ? k->cfg.shorts_folder : slot);
-    part_load(sub, "shorts", &k->shorts);
-    snprintf(sub, sizeof sub, "%s/%s", folder, *k->cfg.socks_folder ? k->cfg.socks_folder : slot);
-    part_load(sub, "socks", &k->socks);
-    if (k->shorts.px || k->socks.px) {                /* Kitserver: the kit's mask, else masks/mask.png */
-        *path = 0;
-        if (*k->cfg.mask) {
-            mod_path(path, sizeof path, folder, slot, k->cfg.mask);
-            if (!file_ok(path)) snprintf(path, sizeof path, "%s/masks/%s", K.dir, k->cfg.mask);
-        }
-        if (!file_ok(path)) snprintf(path, sizeof path, "%s/masks/mask.png", K.dir);
-        if (file_ok(path)) k->mask.px = pes6_png_load(path, &k->mask.w, &k->mask.h);
-    }
-    if (*k->cfg.overlay) {
-        mod_path(path, sizeof path, folder, slot, k->cfg.overlay);
-        if (file_ok(path)) k->overlay.px = pes6_png_load(path, &k->overlay.w, &k->overlay.h);
-    }
-    k->parts_state = (k->shorts.px || k->socks.px || k->overlay.px) ? 1 : -1;
+    /* Kit PC del PAK: overlay/mascara opcionales (los kits del GDB son all.png). */
+    pak_asset_png(k->team, k->slot, KIT_ASSET_OVERLAY, &k->overlay);
+    pak_asset_png(k->team, k->slot, KIT_ASSET_MASK, &k->mask);
+    k->parts_state = k->overlay.px ? 1 : -1;
     if (K.log && k->parts_state > 0)
-        fprintf(stderr, "[kits] team %d %s: parts%s%s%s\n", k->team, slot, k->shorts.px ? " shorts" : "",
-                k->socks.px ? " socks" : "", k->overlay.px ? " overlay" : "");
+        fprintf(stderr, "[kits] team %d %s: parts overlay\n", k->team, k->name);
     return k->parts_state > 0;
 }
 
@@ -802,24 +591,6 @@ static const uint32_t *kit_image(int team, int slot, int part, int w, int h, con
     return k->small[part].px;
 }
 
-/* The most used colour of an image (alpha 0 left out): the colour a palette image gives. */
-static uint32_t dominant(const pes6_img *img) {
-    if (!img || !img->px) return 0;
-    struct { uint32_t c; int n; } top[8] = { 0 };
-    for (int i = 0; i < img->w * img->h; i++) {
-        const uint32_t c = img->px[i];
-        if (!(c >> 24)) continue;
-        const uint32_t q = c & 0xF8F8F8u;            /* 5 bits a channel, as the palettes */
-        int j;
-        for (j = 0; j < 8; j++) if (top[j].n && top[j].c == q) { top[j].n++; break; }
-        if (j == 8) for (j = 0; j < 8; j++) if (!top[j].n) { top[j].c = q; top[j].n = 1; break; }
-    }
-    uint32_t best = 0;
-    int bn = 0;
-    for (int j = 0; j < 8; j++) if (top[j].n > bn) { bn = top[j].n; best = top[j].c; }
-    return best | 0xFF000000u;
-}
-
 /* The palette indices of a w*h image with 16 colours at most: the colours of the PNG, the
  * transparent one first; beyond 16, the nearest one kept. */
 static void sheet_quantize(const uint32_t *px, int n, uint32_t pal[16], uint8_t *idx) {
@@ -875,23 +646,7 @@ static void font_order(uint32_t pal[16], uint8_t *idx, int n) {
     memcpy(pal, out, sizeof out);
 }
 
-/* shirt.num-pal / shorts.num-pal: the palette of that image replaces the numbers' own, index by
- * index, as Kitserver does. */
-static void num_palette(const kit *k, const char *folder, const char *rel, uint32_t pal[16]) {
-    if (!*rel) return;
-    char path[900];
-    mod_path(path, sizeof path, folder, k->name, rel);
-    if (!file_ok(path)) return;
-    int w, h;
-    uint8_t *idx = NULL;
-    uint32_t own[256];
-    uint32_t *px = pes6_png_load_indexed(path, &w, &h, &idx, own);
-    if (idx) memcpy(pal, own, 16 * sizeof *pal);
-    free(idx);
-    free(px);
-}
-
-/* La misma paleta, para el kit PC guardado en el PAK (asset PNG exacto). */
+/* La misma paleta, para el kit PC guardado en el PAK (asset PNG interno). */
 static void num_palette_pak(int team, int slot, int role, uint32_t pal[16]) {
     uint8_t *data = NULL;
     uint32_t len = 0;
@@ -909,7 +664,6 @@ static void num_palette_pak(int team, int slot, int role, uint32_t pal[16]) {
 /* The numbers sheet (256x128, 4 bits in the game) and the colours of shirt and shorts. */
 static int numbers_load(int team, int slot) {
     kit *k = kit_of(team, slot);
-    const char *folder = team_folder(team);
     kit_cfg_load(team, slot);
     if (k->num_state) return k->num_state > 0;
     k->num_state = -1;
@@ -917,21 +671,11 @@ static int numbers_load(int team, int slot) {
     uint8_t *idx = NULL;
     uint32_t own[256];
     pes6_img src = { 0 };
-    if (folder) {
-        char path[900];
-        if (*k->cfg.numbers)                         /* the key names the file (any path) */
-            mod_path(path, sizeof path, folder, k->name, k->cfg.numbers);
-        else
-            snprintf(path, sizeof path, "%s/%s/%s/numbers.png", K.dir, folder, k->name);
-        if (!file_ok(path)) return 0;
-        src.px = pes6_png_load_indexed(path, &src.w, &src.h, &idx, own);
-    } else {
-        uint8_t *data = NULL;
-        uint32_t len = 0;
-        if (!pak_asset_data(team, slot, KIT_ASSET_NUMBERS, &data, &len)) return 0;
-        src.px = pes6_png_load_indexed_mem(data, len, &src.w, &src.h, &idx, own);
-        free(data);
-    }
+    uint8_t *data = NULL;
+    uint32_t len = 0;
+    if (!pak_asset_data(team, slot, KIT_ASSET_NUMBERS, &data, &len)) return 0;
+    src.px = pes6_png_load_indexed_mem(data, len, &src.w, &src.h, &idx, own);
+    free(data);
     if (!src.px) return 0;
     w = src.w;
     h = src.h;
@@ -952,33 +696,18 @@ static int numbers_load(int team, int slot) {
     free(src.px);
     if (!k->num_idx) return 0;
     memcpy(k->num_pal[1], k->num_pal[0], sizeof k->num_pal[0]);
-    if (folder) {
-        num_palette(k, folder, k->cfg.shirt_pal, k->num_pal[0]);
-        num_palette(k, folder, k->cfg.shorts_pal, k->num_pal[1]);
-    } else {
-        num_palette_pak(team, slot, KIT_ASSET_SHIRT_PAL, k->num_pal[0]);
-        num_palette_pak(team, slot, KIT_ASSET_SHORTS_PAL, k->num_pal[1]);
-    }
+    num_palette_pak(team, slot, KIT_ASSET_SHIRT_PAL, k->num_pal[0]);
+    num_palette_pak(team, slot, KIT_ASSET_SHORTS_PAL, k->num_pal[1]);
     k->num_state = 1;
     return 1;
 }
 
 static const uint32_t *font_image(int team, int slot) {
     kit *k = kit_of(team, slot);
-    const char *folder = team_folder(team);
     if (!k->font_state) {
         k->font_state = -1;
         pes6_img src = { 0 };
-        if (folder) {
-            static const char *const names[] = { "font.png", "name.png", "letters.png" };
-            char path[900];
-            for (int i = 0; i < 3 && !src.px; i++) {
-                snprintf(path, sizeof path, "%s/%s/%s/%s", K.dir, folder, k->name, names[i]);
-                if (file_ok(path)) src.px = pes6_png_load(path, &src.w, &src.h);
-            }
-        } else {
-            pak_asset_png(team, slot, KIT_ASSET_FONT, &src);
-        }
+        pak_asset_png(team, slot, KIT_ASSET_FONT, &src);
         if (src.px) {
             k->font_state = pes6_img_resize(&src, &k->font, 256, 64) ? 1 : -1;
             free(src.px);
@@ -1101,19 +830,9 @@ static int sheet_point(int entry, const uint8_t *idx, const uint32_t pal[16], co
     if (psp_io_disc_virtual(VLBN_SHEET(entry), out, 32 + comp) != 0) return 0;
     if (!pes6_kserv_toc_point(entry, VLBN_SHEET(entry), 32 + comp)) return 0;
     if (g_nsheets < TEAMS * 8) { g_sheets[g_nsheets].entry = entry; g_sheets[g_nsheets++].len = 32 + comp; }
-    if (K.log) fprintf(stderr, "[kits] entry %d rebuilt from the mod (%u bytes, the game's %u)\n", entry,
+    if (K.log) fprintf(stderr, "[kits] entry %d rebuilt from the PAK (%u bytes, the game's %u)\n", entry,
                        32 + comp, len);
     return 1;
-}
-
-/* Back to the game's own entry: another kit is chosen and it may not bring this sheet. */
-static void sheet_forget(int entry) {
-    for (int i = 0; i < g_nsheets; i++)
-        if (g_sheets[i].entry == entry) {
-            pes6_kserv_toc_point(entry, 0, 0);
-            g_sheets[i] = g_sheets[--g_nsheets];
-            return;
-        }
 }
 
 static void sheets_apply(int team) {
@@ -1134,103 +853,26 @@ static void sheets_apply(int team) {
     }
 }
 
-/* Atributos del equipo (mods/uni o config.txt del PAK PC); las imagenes se leen al enlazarlas. */
+/* Atributos del equipo (config.txt del kit en assets/kits.p6pak); las imagenes se leen al enlazarlas. */
 static void db_apply(int team) {
-    mteam *t = team_row(team);
     const uint32_t base = team_db(team);
     int wrote = 0;
     for (int slot = 0; slot < 4; slot++) {
         kit_cfg_load(team, slot);
         kit *k = kit_of(team, slot);
-        /* Sin mod, solo se toca el KITINFO si el PAK trae config del kit (no equipos sin kit PC). */
-        if (!t && !k->cfg.set) continue;
-        const uint32_t at = base + (uint32_t)slot_index(slot) * 62u;
-        if (t && base) {
-            uint8_t now[62];
-            for (int i = 0; i < 62; i++) now[i] = psp_read8(at + i);
-            if (!t->db[slot].ok || memcmp(now, t->db[slot].written, 62)) memcpy(t->db[slot].orig, now, 62);
-            for (int i = 0; i < 62; i++) psp_write8(at + i, t->db[slot].orig[i]);
-        }
+        if (!k->cfg.set) continue;              /* sin config en el PAK: no se toca el KITINFO */
+        (void)base;
         kitinfo_write(team, slot, &k->cfg);
         wrote = 1;
-        if (t && base) {
-            for (int i = 0; i < 62; i++) t->db[slot].written[i] = psp_read8(at + i);
-            t->db[slot].ok = 1;
-        }
     }
     sheets_apply(team);
     if (K.log && wrote) fprintf(stderr, "[kits] KITINFO team %d written\n", team);
 }
 
-/* ---- the extra kits (Kitserver's px-..., g...) -------------------------- */
-
-static void extra_set(mteam *t, int group, int pick) {
-    if (t->pick[group] == pick) return;
-    t->pick[group] = pick;
-    for (int slot = group ? 0 : 2; slot < (group ? 2 : 4); slot++) {
-        const int entry = KIT_FIRST + t->id * FILES_TEAM + slot * 3;
-        sheet_forget(entry + KIND_NUM);
-        sheet_forget(entry + KIND_FONT);
-    }
-    map_clear();
-    db_apply(t->id);
-    K.applied[t->id] = 1;
-}
-
-/* The team of one side of the strip screen. Changing its 1st/2nd strip in the game's screen goes
- * back to the game's kits, as in Kitserver. */
-static mteam *side_team(int side) {
-    if (!K.on || side < 0 || side > 1 || !pes6_menu_strip()) return NULL;
-    mteam *t = team_row((int)pes6_match_team(side));
-    if (!t) return NULL;
-    extras_scan(t);
-    const int second = (pes6_menu_strip_choice() & (side ? 1u : 2u)) != 0;
-    if (t->strip >= 0 && t->strip != second) extra_set(t, 0, 0);
-    t->strip = second;
-    return t;
-}
-
-int pes6_kits_extra_count(int side, int keeper) {
-    const mteam *t = side_team(side);
-    return t ? t->n[keeper != 0] : 0;
-}
-
-const char *pes6_kits_extra_name(int side, int keeper) {
-    mteam *t = side_team(side);
-    const int group = keeper != 0;
-    if (!t || !t->pick[group]) return NULL;
-    const int slot = group ? 0 : 2;
-    kit_cfg_load(t->id, slot);
-    const kit *k = kit_of(t->id, slot);
-    return *k->cfg.description ? k->cfg.description : k->name;
-}
-
-void pes6_kits_extra_step(int side, int keeper, int dir) {
-    mteam *t = side_team(side);
-    const int group = keeper != 0;
-    if (!t || !t->n[group]) return;
-    const int n = t->n[group] + 1;
-    extra_set(t, group, (t->pick[group] + (dir < 0 ? n - 1 : 1)) % n);
-}
-
-/* PES6_KIT_EXTRA="84:px-blue;85:g-pink": extra kits chosen from the start (tests on the desktop,
- * which has no strip screen selector). */
-static void extra_env(void) {
-    const char *e = getenv("PES6_KIT_EXTRA");
-    if (!e) return;
-    char buf[512];
-    snprintf(buf, sizeof buf, "%s", e);
-    for (char *save, *tok = strtok_r(buf, ";", &save); tok; tok = strtok_r(NULL, ";", &save)) {
-        char *colon = strchr(tok, ':');
-        if (!colon) continue;
-        mteam *t = team_row(atoi(tok));
-        if (!t) continue;
-        extras_scan(t);
-        for (int g = 0; g < 2; g++)
-            for (int i = 0; i < t->n[g]; i++)
-                if (!strcmp(t->extra[g][i], colon + 1)) t->pick[g] = i + 1;
-    }
-}
+/* El PAK actual no trae kits extra: la API se mantiene para el host. */
+int pes6_kits_extra_count(int side, int keeper) { (void)side; (void)keeper; return 0; }
+const char *pes6_kits_extra_name(int side, int keeper) { (void)side; (void)keeper; return NULL; }
+void pes6_kits_extra_step(int side, int keeper, int dir) { (void)side; (void)keeper; (void)dir; }
 
 /* ---- 0_text.afs: which entry a disc read is ----------------------------- */
 
@@ -1429,7 +1071,7 @@ int pes6_kits_minikit(int side, const pes6_img **shirt, const pes6_img **shorts,
     const int second = (choice & (side ? 1u : 2u)) != 0;         /* bit 0 away, bit 1 home */
     int slot = second ? 3 : 2;                                   /* 2 pa (1st), 3 pb (2nd) */
     if (!kit_load(team, slot)) {
-        /* si la equipación elegida no está en mods/uni, la otra del equipo (antes que el minikit del juego) */
+        /* si la equipacion elegida no esta en kits.p6pak, la otra del equipo (antes que el minikit del juego) */
         const int alt = slot == 3 ? 2 : 3;
         if (!kit_load(team, alt)) return 0;
         slot = alt;
@@ -1442,18 +1084,17 @@ int pes6_kits_minikit(int side, const pes6_img **shirt, const pes6_img **shorts,
     const uint32_t db = team_db(team);               /* no `model` in config.txt: the one the game uses */
     *model = (k->cfg.set & CFG_MODEL) ? k->cfg.model
              : db ? (int)psp_read8(db + (uint32_t)slot_index(slot) * 62u + KI_MODEL) : -1;
-    const mteam *t = team_row(team);
-    *key = team * 4 + slot + (t ? t->pick[0] * 4096 : 0);
+    *key = team * 4 + slot;
     return 1;
 }
 
-/* El equipo de un lado tiene algún kit en mods/uni (pa/pb/ga/gb con imagen): se oculta el minikit
- * del sistema aunque el kit elegido no se haya podido cargar. Si no tiene kit, se queda el original. */
+/* El equipo de un lado tiene algún kit en assets/kits.p6pak: se oculta el minikit del sistema. */
 int pes6_kits_has_kit(int side) {
-    mteam *t = side_team(side);
-    if (!t) return 0;
+    if (!K.on || side < 0 || side > 1 || !pes6_menu_strip()) return 0;
+    const int team = (int)pes6_match_team(side);
+    if (team < 0 || team >= TEAMS) return 0;
     for (int slot = 0; slot < 4; slot++)
-        if (kit_load(t->id, slot)) return 1;
+        if (kit_load(team, slot)) return 1;
     return 0;
 }
 
@@ -1526,12 +1167,6 @@ static const uint32_t *kits_swap(uint64_t name, int w, int h, uint32_t addr, con
         }
         /* The match copies the four KITINFO records into its own structure when it is set up
          * (game.ovl, 0x08AB7588): write them before that, at the team and strip screens. */
-        if (scene == 4 || scene == 5) {
-            for (int i = 0; i < K.nteams; i++) {
-                db_apply(K.teams[i].id);
-                K.applied[K.teams[i].id] = 1;
-            }
-        }
         K.scene = scene;
     }
     int kind, part;
@@ -1575,24 +1210,14 @@ void pes6_kits_init(const char *root, const char *mods_dir, const char *id) {
     const char *off = getenv("PES6_KITS");
     if (off && *off == '0') return;
     K.log = getenv("PES6_KIT_LOG") != NULL;
-    /* Kits licenciados de PS2: <raiz>/assets/kits.p6pak (docs/82). */
+    /* Kits del PAK: <raiz>/assets/kits.p6pak (PC docs/84, PS2 legado docs/82). */
     const char *rt = root && *root ? root : ".";
     const char *envpak = getenv("PES6_KITS_PAK");
     char pak[1400];
     if (envpak && *envpak) snprintf(pak, sizeof pak, "%s", envpak);
     else snprintf(pak, sizeof pak, "%s/assets/kits.p6pak", rt);
     pak_index_load(pak);
-    /* A patch's own kits are in mods/<id>/uni; otherwise mods/uni, next to balls/ and faces/. The
-     * original game's id is "original" (version.c), not empty. */
-    const char *base = mods_dir && *mods_dir ? mods_dir : "mods";
-    if (id && *id) {
-        snprintf(K.dir, sizeof K.dir, "%s/%s/uni", base, id);
-        teams_read();
-    }
-    if (!K.nteams) {
-        snprintf(K.dir, sizeof K.dir, "%s/uni", base);
-        teams_read();
-    }
+    (void)mods_dir; (void)id;
     {
         uint32_t npc = 0, nps2 = 0, ncfg = 0, nass = 0;
         for (uint32_t i = 0; i < K.npak; i++) {
@@ -1601,13 +1226,10 @@ void pes6_kits_init(const char *root, const char *mods_dir, const char *id) {
             else if (K.pak[i].type == KIT_CFG_TYPE) ncfg++;
             else if (K.pak[i].type == KIT_ASSET_TYPE) nass++;
         }
-        fprintf(stderr, "[kits] version \"%s\": %d team(s) in %s; %u entrada(s) PC (%u KIT_PNG, "
-                "%u config, %u asset) y %u PS2 en %s\n",
-                id ? id : "", K.nteams, K.nteams ? K.dir : "(no uni/map.txt)",
+        fprintf(stderr, "[kits] assets: %u entrada(s) PC (%u PNG interno, %u config, %u asset) y %u PS2 en %s\n",
                 npc + ncfg + nass, npc, ncfg, nass, nps2, K.npak ? K.pak_path : "(sin kits.p6pak)");
     }
     K.on = 1;
-    extra_env();
     K.pend_team = K.pend_slot = K.pend_kind = -1;
     K.scene = pes6_scene();
     K.bound_model = -1;

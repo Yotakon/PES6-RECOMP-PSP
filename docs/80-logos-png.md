@@ -1,4 +1,4 @@
-# 80 — Logos propios: `assets/logos.p6pak` (P6PAK) y PNG por mod
+# 80 — Logos propios: `assets/logos.p6pak` (P6PAK)
 
 El juego dibuja banderas y escudos desde los bancos `.flg` de `0_text.afs`:
 
@@ -30,7 +30,8 @@ fallback `Android/data/com.pes6port/files/assets/`; escritorio
 
 El runtime (`runtime/common/logos.c`) valida cabecera/CRC y aplica ambos bancos con
 `pes6_afs_slot_data`; sin PNGs de por medio en el bucle de juego. `PES6_LOGOS=0` lo apaga;
-`PES6_LOGOS=<ruta>` fuerza un `.p6pak` o una carpeta de PNGs concreta.
+`PES6_LOGOS=<archivo.p6pak>` sustituye el contenedor (solo se admite un archivo P6PAK; una
+carpeta de PNGs ya no se carga).
 
 ### Cambiar los logos fácilmente (sin tocar los demás)
 
@@ -66,40 +67,35 @@ python3 tools/logos_pack.py info assets/logos.p6pak
 - El alfa por entrada se guarda con la precisión del `.flg` (byte 0..128 → alfa efectivo
   par 0..254 o 255). Lo generado no se commitea (datos del juego). Contenedor ~296 KB.
 
-## PNG por parche (override opcional)
+## Solo assets P6PAK
 
-`mods/<id>/logos/<id>.png` (o `mods/logos/<id>.png` para el Original; id 0–114 banderas,
-115–285 escudos) sigue funcionando como capa encima del contenedor/banco base del parche o
-del disco: el runtime reconstruye los bancos en memoria y pisa los ids presentes.
-`tools/logos_extract.py <ISO> <mod_dir> [--ids ...]` exporta PNGs a un parche y crea un
-`mod.json` mínimo (`"replaces": ["logos"]`). Para editar los logos del contenedor global es
-mejor `logos_pack.py`; el extractor por mod sirve para parches que quieran sus propios logos.
+El runtime ya no lee PNG sueltos de `mods/<id>/logos` ni reconstruye bancos en memoria: la
+única entrada de logos es `<raiz>/assets/logos.p6pak` (o `PES6_LOGOS=<archivo.p6pak>`). Los
+PNG son solo el formato de edición de `tools/logos_pack.py` (`unpack` → editar → `pack`/`set`),
+que vuelve a escribir el contenedor. `tools/logos_extract.py` y la validación legacy de
+`patch.c` siguen existiendo como herramientas de extracción/validación, pero sus carpetas
+`logos/` no las carga el juego.
 
 ## Runtime y parches
 
 - **`runtime/common/logos.c|h`**: `pes6_logos_init(mods_dir, id, root)`, llamada en
-  `pes6_version_apply` tras `pes6_afs_mods_load`. Lee el contenedor y/o los PNG; si solo hay
-  contenedor aplica sus `.flg` exactos (comprobando CRC), sin re-cuantizar ni tocar la paleta
-  (así se conserva el alfa suave y los logos ajenos tal cual). Si hay PNG por mod, reconstruye
-  con la paleta compartida (`bank_rebuild`: histograma 5 bits + median cut + zlib, transparencia
-  binaria). El banco base es el contenedor, si no `mods/<id>/afs/0_text.afs/<slot>.bin`, si no
-  el del disco.
+  `pes6_version_apply` tras `pes6_afs_mods_load`. Lee solo el contenedor P6PAK v1, valida
+  cabecera/CRC y aplica sus dos bancos `.flg` exactos con `pes6_afs_slot_data`, sin
+  re-cuantizar ni tocar la paleta (así se conserva el alfa suave y los logos ajenos tal cual).
 - **`runtime/common/afs_mods.c|h`**: `pes6_afs_slot_data(archive, slot, data, len)` sirve
   los bytes en memoria (encima del miembro o en extent virtual reescribiendo el ITOC).
 - **Validación de parches** (`patch.c|h`, `docs/38`): `PATCH_LOGOS`/`"replaces":["logos"]`,
   solo `<0..285>.png` PNG 8..1024 px; zip a lo bruto con carpeta `logos/`; `android_build.sh`
-  copia `logos/`.
+  copia `logos/` (legacy; el runtime no lo carga).
 - CMake escritorio/Android incluyen `logos.c`.
 
 ## Pruebas
 
 `tools/logos_test.sh` (con `ISO=<ruta>`; por defecto `data/pes6.iso`): PASS.
 
-- Extrae los bancos reales 2347/2350 de la ISO y compila `tools/logos_host.c` + `logos.c` +
-  `png.c` con stubs de disco.
-- Mod PNG: 4 overrides (bandera 0, escudos 115/120 a 64/128, escudo 283 solo 32×32); valida
-  bancos reconstruidos con `pes6_flg.py` (reconstrucción byte a byte, tamaños, overrides
-  exactos, entrada intacta diff máx. 5).
+- Extrae los bancos reales 2347/2350 de la ISO y compila `tools/logos_host.c` + `logos.c`
+  con stubs de disco.
+- PNG sueltos en `mods/<id>/logos` se ignoran (sin contenedor el host aplica 0 bancos).
 - Contenedor: `from-iso` produce bancos idénticos a la ISO (`cmp`); `set` de un logo con PNG
   de alfa suave conserva los 285 logos restantes idénticos (streams/RGBA/paleta congelada) y
   el alfa; `pack` de todos los PNG sin cambios reproduce los bancos exactos; editar solo

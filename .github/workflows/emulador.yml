@@ -110,8 +110,8 @@ jobs:
         env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}", CARA_ID: "${{ inputs.cara_id }}" }
         run: |
           set -euo pipefail
-          mkdir -p fork/data/faces
-          gh api -H "Accept: application/vnd.github.raw" "repos/Yotakon/PES-PSP/contents/1044.p6m?ref=tmp/cara-ci" > "fork/data/faces/$CARA_ID.p6m"
+          mkdir -p fork/data/heads
+          gh api -H "Accept: application/vnd.github.raw" "repos/Yotakon/PES-PSP/contents/1044.p6m?ref=tmp/cara-ci" > "fork/data/heads/$CARA_ID.p6m"
 
       - name: Modelos P6M nativos de estadio y datos PC (cuerpos P6M y kits)
         env: { GH_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }

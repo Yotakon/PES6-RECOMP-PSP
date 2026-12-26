@@ -43,9 +43,12 @@ if [ -f data/kits.p6pak ]; then
 else
   adb shell rm -f $D/assets/kits.p6pak >/dev/null 2>&1 || true
 fi
-if ls data/faces/*.p6m >/dev/null 2>&1; then
-  adb shell mkdir -p $D/mods/faces >/dev/null 2>&1 || true
-  adb push data/faces/. $D/mods/faces/ >/dev/null
+if ls data/heads/*.p6m >/dev/null 2>&1; then
+  adb shell mkdir -p $D/assets/heads >/dev/null 2>&1 || true
+  adb push data/heads/. $D/assets/heads/ >/dev/null
+elif ls data/faces/*.p6m >/dev/null 2>&1; then
+  adb shell mkdir -p $D/assets/heads >/dev/null 2>&1 || true
+  adb push data/faces/. $D/assets/heads/ >/dev/null
 fi
 if [ -n "${CAPTURA:-}" ]; then     # capturas en alta resolucion (3x: 1440x816 o mas ancha)
   { echo "res=3"; [ -z "${GFX:-}" ] || echo "gfx=$GFX"; } > /tmp/settings_cap.txt

@@ -73,12 +73,13 @@ y fuentes `256×64`. `build --strict` falla si falta algún equipo/ranura del ju
 - `pak_part_image` intenta primero `KIT_PNG` (PNG de PC con `pes6_png_load_mem`) y si no existe
   cae al `KIT` legado P6TX. Para porteros (`ga/gb`) la parte 2 `64×128` se enlaza cuando el GE
   pide los guantes; sin parte 2 se queda la textura del juego.
-- `kit_cfg_load` lee el `config.txt` del mod si hay carpeta de mapa; si el equipo no está en
-  `mods/uni`, lee `KIT_CFG` del PAK. `kit_model`, `db_apply`, `numbers_load`, `font_image`,
-  `num_palette`, `parts_load` y `pes6_kits_minikit` usan la misma configuración y los recursos del
-  PAK (`KIT_ASSET`), manteniendo la prioridad **PNG de `mods/<id>/uni` > PAK PC > textura del
-  juego**. `db_apply` solo escribe `KITINFO` de un equipo sin mod si el PAK trae config de ese
-  kit, de modo que los 56 equipos sin kit no se tocan.
+- `kit_cfg_load` lee solo `KIT_CFG` del PAK (`assets/kits.p6pak` o `PES6_KITS_PAK`); ya no se
+  lee `mods/<id>/uni/map.txt` ni PNG sueltos. `kit_model`, `db_apply`, `numbers_load`,
+  `font_image`, `num_palette`, `parts_load` y `pes6_kits_minikit` usan la misma configuración y
+  los recursos del PAK (`KIT_ASSET`), con prioridad **PAK PC > textura del juego**. Para cambiar
+  un kit se modifica el p6pak (`kits_pc_pack.py build/set`); `PES6_KITS_PAK` permite otro archivo
+  (pruebas/CI). `db_apply` solo escribe `KITINFO` si el PAK trae config de ese kit, de modo que
+  los 56 equipos sin kit no se tocan.
 - Números: se carga el PNG indexado exacto (`pes6_png_load_indexed_mem`, añadido a `png.c`) o se
   cuantiza a 4 bits igual que con un mod; `shirt.num-pal`/`shorts.num-pal.<ranura>` se aplican
   desde `KIT_ASSET` 2/3. Fuente: PNG del PAK → `256×64` → 4 bits con `sheet_quantize` y
@@ -101,6 +102,7 @@ comprobar color y tamaño sin el juego. Compilación y ejemplos con el `0_text.a
 cc -O1 -o /tmp/kits_test tools/kits_test.c runtime/common/kits.c runtime/common/png.c \
    -Iruntime/common -Ithird_party/psprecomp/include -lz
 PES6_IO_ROOT=<raiz con assets/kits.p6pak> /tmp/kits_test <psp_0_text.afs> 0 <tam> <mods> 64 2
+# (el directorio <mods> se mantiene en la firma pero ya no se leen PNG ni uni/map.txt)
 ```
 
 - Arsenal 64 `pa` y `ga`: kit PC 512×256 con HD, lejos 128×64, `ga` guantes 64×128, modelo 0 del

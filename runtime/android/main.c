@@ -1678,7 +1678,7 @@ static void minikit_draw(void) {
         else for (int y = 0; y < h; y++) memset(px + y * 2 * w + side * w, 0, (size_t)w * 4);
     }
     {   /* the game's own two mini-kits (PSP x 44-88 / 391-435, y 142-225) go under ours: hide them
-         * for good whenever the team has a kit in mods/uni; keep the system one if it has none */
+         * for good whenever the team has a kit in assets/kits.p6pak; keep the system one if it has none */
         static const float box[2][4] = { { 36.0f, 136.0f, 96.0f, 232.0f }, { 383.0f, 136.0f, 443.0f, 232.0f } };
         float r[2][4];
         int n = 0;
@@ -1705,7 +1705,7 @@ static void minikit_draw(void) {
 }
 
 
-/* On the strip screen (scene 4 or 7, menu screen 31 / subscreen 0), the ball of balls/map.txt
+/* On the strip screen (scene 4 or 7, menu screen 31 / subscreen 0), the native P6M ball
  * turns below the kits. PES6_BALL_PREVIEW=1 shows it on any scene-4 screen; =0 hides it. */
 static void ball_preview_draw(void) {
     const char *env = getenv("PES6_BALL_PREVIEW");
@@ -3888,11 +3888,10 @@ void android_main(struct android_app *app) {
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_playerlist_init(mods);                  /* <mods>/playerlist.txt: ID : nombre de los jugadores */
     pes6_inner_init(dir);
-    pes6_balls_init(mods);                       /* <mods>/balls/map.txt: ball by PNG (docs/45) */
-    pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* assets/kits.p6pak + mods/<id>/uni (docs/82) */
+    pes6_balls_init(mods);                       /* solo assets/balls/*.p6m nativos (docs/45) */
+    pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* solo assets/kits.p6pak (docs/82/84) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
     pes6_mesh_scan_native(dir);                 /* assets/heads/<id>.p6m (nativo, docs/69) */
-    pes6_mesh_scan(mods);                       /* mods heredados: faces/*.p6m|mesh y map.txt */
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution (settings.h) */
         scale = pes6_settings_scale(cs, g_h);

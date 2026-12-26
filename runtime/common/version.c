@@ -176,7 +176,7 @@ int pes6_version_apply(const pes6_version *v, const char *io_root, const char *m
     /* mods/afs va por numero de ENTRADA (pes6_afs_entries_load). No leerlo aqui como slots: 1144.bin
      * pisaba el miembro del slot 1144 y el juego se cerraba. Los de cada parche van por slot. */
     if (!original) pes6_afs_mods_load(mods_dir, v->id);
-    /* editable logos by PNG (docs/80): after the afs banks so the PNGs win over afs/0_text.afs/{2347,2350}.bin */
+    /* logos desde assets/logos.p6pak (docs/80): despues de los bancos afs para que el P6PAK mande */
     pes6_logos_init(mods_dir, original ? "" : v->id, io_root);
 
     char path[1024];

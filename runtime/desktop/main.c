@@ -565,8 +565,8 @@ int main(int argc, char **argv) {
             fprintf(stderr, "version %s: cannot prepare its save\n", v[i].id);
             return 1;
         }
-        pes6_kits_init(psp_io_root(), mods, v[i].id);   /* assets/kits.p6pak + mods/<id>/uni (docs/82) */
-        pes6_balls_init(mods);                  /* <mods>/balls/map.txt: ball by PNG (docs/45) */
+        pes6_kits_init(psp_io_root(), mods, v[i].id);   /* solo assets/kits.p6pak (docs/82/84) */
+        pes6_balls_init(mods);                  /* solo assets/balls/*.p6m nativos (docs/45) */
     }
     pes6_mpeg_init();
     pes6_atrac_init();

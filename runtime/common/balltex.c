@@ -1,7 +1,5 @@
 #include "balltex.h"
 
-#include "png.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -221,14 +219,5 @@ int pes6_balltex_from_px(const uint32_t *px, int w, int h, uint8_t **out, uint32
         free(tex);
     }
     free(scaled);
-    return ok;
-}
-
-int pes6_balltex_from_png(const char *path, uint8_t **out, uint32_t *len) {
-    int w = 0, h = 0;
-    uint32_t *px = pes6_png_load(path, &w, &h);
-    if (!px) return 0;
-    const int ok = pes6_balltex_from_px(px, w, h, out, len);
-    free(px);
     return ok;
 }
