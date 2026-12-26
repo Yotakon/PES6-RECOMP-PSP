@@ -245,6 +245,17 @@ En el Adreno 650 con el estadio completo y `--no-readback`, el mismo cuadro pasa
 (189 draw calls/cuadro) a **6,46 ms/cuadro** con `--body-tex` (343 draw calls/cuadro: 8 grupos
 por cuerpo con las texturas sintéticas de la prueba), 1440x816, 300 cuadros, núcleos 0-3.
 
-Pendiente del puente: caras/pelo/inner, morphs; balón (geometría PSP, no P6M); luces/sombras/
-clima/tela; sacar las texturas del camino del GE para que el motor sea autónomo; y llamarlo desde
-los hosts desktop/Android con swapchain (hoy solo lo ejercita `game_bridge_test`).
+### Balón P6M (26/12/2026)
+
+`balls.c` expone `pes6_balls_p6m_path()` (balón elegido si su modelo es un P6M nativo o de
+`map.txt`). Cuando el GE dibuja un balón P6M de mod, `ge.c` captura su matriz de mundo (la que
+`mesh_draw` recibe en `S.world`) y llama a `pes6_render_bridge_capture_ball`. El puente carga el
+P6M del balón, aplica esa matriz y lo dibuja con la misma `proyección*vista`; la captura se
+consume una vez por cuadro, de modo que si el GE no dibuja el balón (menú, balón del juego PSP)
+no queda una instancia vieja. `--ball P6M` en `game_bridge_test` fuerza un P6M y una matriz de
+prueba: run `51956752678` (verde) da 202 draw calls/cuadro con el balón y una imagen distinta de
+la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendiente de conversión.
+
+Pendiente del puente: caras/pelo/inner, morphs; balón original PSP; luces/sombras/clima/tela;
+sacar las texturas del camino del GE para que el motor sea autónomo; y llamarlo desde los hosts
+desktop/Android con swapchain (hoy solo lo ejercita `game_bridge_test`).
