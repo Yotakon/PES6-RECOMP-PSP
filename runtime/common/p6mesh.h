@@ -42,4 +42,9 @@ int pes6_p6mesh_has_stadium(int stadium);
 /* Pide a la GE usar el estadio nativo `stadium` (-1: volver al del juego). */
 void pes6_p6mesh_select(int stadium);
 
+/* Mallas del estadio activo con la visibilidad, publico, pantalla y vallas ya actualizados
+ * para este cuadro (la misma salida que usa el callback de escena del GE). `camera` es la
+ * vista 4x3 empaquetada como la pasa ge.c (columnas 0..2 y traslacion). */
+const pes6_ge_mesh *pes6_p6mesh_scene(const float camera[12], int *count);
+
 #endif

@@ -2,6 +2,7 @@
 #include "render_bridge.h"
 
 #include "assets.h"
+#include "p6mesh.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
 
@@ -11,8 +12,8 @@
 #include <string.h>
 
 #define BRIDGE_MAX_RIGS 64
-#define BRIDGE_MAX_INST 32
-#define BRIDGE_SLOTS 6
+#define BRIDGE_MAX_INST 512
+#define BRIDGE_MAX_STAD 384
 
 typedef struct {
     uint32_t node;
@@ -21,9 +22,10 @@ typedef struct {
 } bridge_rig;
 
 typedef struct {
-    char path[1024];
-    long entry_id;
     render_mesh *mesh;
+    uint32_t tex_hash;
+    const uint32_t *px;
+    int tw, th;
 } bridge_stad;
 
 typedef struct {
@@ -37,10 +39,13 @@ struct pes6_render_bridge {
     render_engine *e;
     char root[1024];
     int stadium, variant;
+    int stad_dirty;
+    uint64_t stad_uid0;
+    uint8_t stad_hidden[BRIDGE_MAX_STAD];
     int body_model;
     float view[16], proj[16];
     int view_ok;
-    bridge_stad stad[BRIDGE_SLOTS];
+    bridge_stad stad[BRIDGE_MAX_STAD];
     int nstad;
     bridge_body body[PES6_CHARAS];
     bridge_rig rig[BRIDGE_MAX_RIGS];
@@ -129,14 +134,14 @@ void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16]) {
     if (g_active) pes6_render_bridge_capture_model(g_active, node, t1);
 }
 
-void pes6_render_bridge_capture_active_view(const float view[16]) {
-    if (g_active) pes6_render_bridge_capture_view(g_active, view);
-}
-
 void pes6_render_bridge_capture_view(pes6_render_bridge *b, const float view[16]) {
     if (!b || !view || !mat_ok(view)) return;
     memcpy(b->view, view, sizeof b->view);
     b->view_ok = 1;
+}
+
+void pes6_render_bridge_capture_active_view(const float view[16]) {
+    if (g_active) pes6_render_bridge_capture_view(g_active, view);
 }
 
 static void stad_clear(pes6_render_bridge *b) {
@@ -161,7 +166,7 @@ pes6_render_bridge *pes6_render_bridge_create(render_engine *e, const char *root
     if (!b) { if (err && errlen) snprintf(err, errlen, "render_bridge: sin memoria"); return NULL; }
     b->e = e;
     snprintf(b->root, sizeof b->root, "%s", root && *root ? root : ".");
-    b->stadium = -1; b->variant = 0; b->body_model = -1;
+    b->stadium = -1; b->variant = 0; b->body_model = -1; b->stad_dirty = 1;
     for (int i = 0; i < PES6_CHARAS; i++) b->body[i].model = -1;
     mat4_id(b->view);
     pes6_assets_init(b->root);
@@ -183,6 +188,8 @@ int pes6_render_bridge_set_stadium(pes6_render_bridge *b, int stadium, int varia
         stad_clear(b);
         b->stadium = stadium;
         b->variant = variant < 0 ? 0 : variant > 5 ? 0 : variant;
+        b->stad_dirty = 1;
+        pes6_p6mesh_select(stadium);
     }
     return 0;
 }
@@ -238,32 +245,145 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
     return 0;
 }
 
-static int load_stadium(pes6_render_bridge *b, char *err, size_t errlen) {
-    if (b->nstad || b->stadium < 0) return 0;
-    static const int slots[BRIDGE_SLOTS] = { 8, 11, 9, 10, 3, 7 };
-    for (int k = 0; k < BRIDGE_SLOTS; k++) {
-        const int slot = slots[k];
-        const pes6_p6m_asset *a = pes6_assets_find_variant(b->stadium, b->variant, slot);
-        if (!a && b->variant) a = pes6_assets_find_variant(b->stadium, 0, slot);
-        if (!a) continue;
-        long id = (long)((2u << 24) | ((uint32_t)a->variant << 16) |
-                         ((uint32_t)a->stadium << 8) | (uint32_t)slot);
-        char e1[256] = "";
-        render_mesh *m = render_mesh_load(b->e, a->path, id, e1, sizeof e1);
-        if (!m && a->entry_size) m = render_mesh_load(b->e, a->path, -1, e1, sizeof e1);
-        if (!m) {
-            if (err && errlen) snprintf(err, errlen, "render_bridge: estadio ranura %d: %s", slot, e1);
-            continue;
-        }
-        bridge_stad *s = &b->stad[b->nstad++];
-        snprintf(s->path, sizeof s->path, "%s", a->path);
-        s->entry_id = id;
-        s->mesh = m;
+/* Convierte una malla de p6mesh (pes6_ge_mesh) a p6m_model en memoria y crea la malla Vulkan. */
+static render_mesh *ge_to_mesh(pes6_render_bridge *b, const pes6_ge_mesh *g, int idx,
+                               char *err, size_t errlen) {
+    if (!g || !g->v || !g->idx || !g->nv || !g->nt) return NULL;
+    p6m_model M;
+    p6m_model_init(&M);
+    const uint32_t nv = g->nv, nt = g->nt;
+    const int has_tex = g->px && g->tw > 0 && g->th > 0;
+    M.nv = nv; M.nt = nt; M.nsec = 1; M.nmats = 1; M.ntex = has_tex ? 1u : 0u;
+    M.profile = P6M_PROFILE_FULL;
+    M.pos = (float *)malloc((size_t)nv * 3u * sizeof(float));
+    M.nrm = (float *)malloc((size_t)nv * 3u * sizeof(float));
+    M.uv = (float *)malloc((size_t)nv * 2u * sizeof(float));
+    M.rgba = (uint8_t *)malloc((size_t)nv * 4u);
+    M.idx = (uint32_t *)malloc((size_t)nt * 3u * sizeof(uint32_t));
+    M.sec = (p6m_section *)calloc(1, sizeof *M.sec);
+    M.mats = (p6m_mat *)calloc(1, sizeof *M.mats);
+    if (!M.pos || !M.nrm || !M.uv || !M.rgba || !M.idx || !M.sec || !M.mats) {
+        p6m_model_free(&M);
+        if (err && errlen) snprintf(err, errlen, "render_bridge: sin memoria (malla estadio %d)", idx);
+        return NULL;
     }
-    if (!b->nstad) {
-        if (err && errlen) snprintf(err, errlen, "render_bridge: estadio %d v%d sin mallas en assets",
-                                    b->stadium, b->variant);
-        return -1;
+    for (uint32_t i = 0; i < nv; i++) {
+        const float *v = g->v + (size_t)i * 8u;
+        M.pos[3u * i + 0] = v[0]; M.pos[3u * i + 1] = v[1]; M.pos[3u * i + 2] = v[2];
+        M.uv[2u * i + 0] = v[3]; M.uv[2u * i + 1] = v[4];
+        M.nrm[3u * i + 0] = v[5]; M.nrm[3u * i + 1] = v[6]; M.nrm[3u * i + 2] = v[7];
+        if (g->col) {
+            const uint32_t c = g->col[i];
+            M.rgba[4u * i + 0] = (uint8_t)(c & 0xFFu);
+            M.rgba[4u * i + 1] = (uint8_t)((c >> 8) & 0xFFu);
+            M.rgba[4u * i + 2] = (uint8_t)((c >> 16) & 0xFFu);
+            M.rgba[4u * i + 3] = (uint8_t)((c >> 24) & 0xFFu);
+        } else {
+            M.rgba[4u * i + 0] = M.rgba[4u * i + 1] = M.rgba[4u * i + 2] = M.rgba[4u * i + 3] = 255;
+        }
+    }
+    memcpy(M.idx, g->idx, (size_t)nt * 3u * sizeof(uint32_t));
+    M.sec[0].node = 8; M.sec[0].cat = 0; M.sec[0].mat = 0;
+    M.sec[0].first_index = 0; M.sec[0].index_count = nt * 3u;
+    p6m_mat *mat = &M.mats[0];
+    snprintf(mat->name, sizeof mat->name, "p6mesh");
+    mat->tex = has_tex ? 0 : -1;
+    mat->atest = 1; mat->atest_func = 7;
+    mat->atest_ref = g->atest_ref ? g->atest_ref : 0x80; mat->atest_mask = 0xFF;
+    mat->blend = g->blend ? 1 : 0;
+    mat->blend_a = 2; mat->blend_b = 3; mat->blend_eq = 0;
+    mat->cull = 0;
+    if (g->ad_anim) {
+        mat->uv_scale[0] = g->ad_su; mat->uv_scale[1] = g->ad_sv;
+        mat->uv_offset[0] = g->ad_ou; mat->uv_offset[1] = g->ad_ov;
+    } else {
+        mat->uv_scale[0] = mat->uv_scale[1] = 1.0f;
+        mat->uv_offset[0] = mat->uv_offset[1] = 0.0f;
+    }
+    mat->base_color[0] = mat->base_color[1] = mat->base_color[2] = mat->base_color[3] = 1.0f;
+    if (has_tex) {
+        const int w = g->tw, h = g->th;
+        M.tex = (p6m_tex *)calloc(1, sizeof *M.tex);
+        if (!M.tex) {
+            p6m_model_free(&M);
+            if (err && errlen) snprintf(err, errlen, "render_bridge: sin memoria (textura estadio %d)", idx);
+            return NULL;
+        }
+        M.tex[0].w = w; M.tex[0].h = h; M.tex[0].fmt = 0;
+        M.tex[0].len = (size_t)w * (size_t)h * 4u;
+        M.tex[0].data = (uint8_t *)malloc(M.tex[0].len);
+        if (!M.tex[0].data) {
+            p6m_model_free(&M);
+            if (err && errlen) snprintf(err, errlen, "render_bridge: sin memoria (textura estadio %d)", idx);
+            return NULL;
+        }
+        for (size_t i = 0; i < (size_t)w * (size_t)h; i++) {
+            const uint32_t c = g->px[i];
+            M.tex[0].data[4u * i + 0] = (uint8_t)(c & 0xFFu);
+            M.tex[0].data[4u * i + 1] = (uint8_t)((c >> 8) & 0xFFu);
+            M.tex[0].data[4u * i + 2] = (uint8_t)((c >> 16) & 0xFFu);
+            M.tex[0].data[4u * i + 3] = (uint8_t)((c >> 24) & 0xFFu);
+        }
+    }
+    char label[64];
+    snprintf(label, sizeof label, "p6mesh[%d]", idx);
+    render_mesh *m = render_mesh_from_model(b->e, &M, label, err, errlen);
+    if (!m) return NULL;
+    const int depth = !(g->sky || g->ground_decal);
+    if (render_mesh_set_material_depth(b->e, m, 0, depth, depth, err, errlen) != 0) {
+        render_mesh_destroy(b->e, m);
+        return NULL;
+    }
+    return m;
+}
+
+static void bridge_camera_pack(const float view[16], float cam[12]) {
+    static const int pick[12] = { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14 };
+    for (int i = 0; i < 12; i++) cam[i] = view[pick[i]];
+}
+
+/* Obtiene la escena del estadio de p6mesh (visibilidad, publico, pantalla, vallas, orden) y
+ * mantiene las mallas Vulkan y sus texturas dinamicas sincronizadas. */
+static int sync_stadium(pes6_render_bridge *b, const float view[16], char *err, size_t errlen) {
+    if (b->stadium < 0) { b->nstad = 0; return 0; }
+    float cam[12];
+    bridge_camera_pack(view, cam);
+    int count = 0;
+    const pes6_ge_mesh *list = pes6_p6mesh_scene(cam, &count);
+    if (!list || count <= 0) {
+        if (b->stad_dirty || b->nstad) stad_clear(b);
+        b->stad_dirty = 0;
+        return 0;
+    }
+    if (count > BRIDGE_MAX_STAD) count = BRIDGE_MAX_STAD;
+    const uint64_t uid0 = list[0].uid;
+    if (b->stad_dirty || b->nstad != count || b->stad_uid0 != uid0) {
+        stad_clear(b);
+        b->stad_uid0 = uid0;
+        for (int i = 0; i < count; i++) {
+            bridge_stad *s = &b->stad[b->nstad];
+            s->mesh = ge_to_mesh(b, &list[i], i, err, errlen);
+            if (!s->mesh) { stad_clear(b); return -1; }
+            s->tex_hash = list[i].tex_hash;
+            s->px = list[i].px;
+            s->tw = list[i].tw; s->th = list[i].th;
+            b->nstad++;
+        }
+        b->stad_dirty = 0;
+    }
+    for (int i = 0; i < b->nstad; i++) {
+        const pes6_ge_mesh *g = &list[i];
+        bridge_stad *s = &b->stad[i];
+        b->stad_hidden[i] = g->hidden ? 1 : 0;
+        if (!s->mesh) continue;
+        if (g->px && g->tw > 0 && g->th > 0 &&
+            (g->tex_hash != s->tex_hash || g->px != s->px || g->tw != s->tw || g->th != s->th)) {
+            if (render_mesh_update_texture_abgr(b->e, s->mesh, 0, g->px, g->tw, g->th, err, errlen) != 0)
+                return -1;
+            s->tex_hash = g->tex_hash; s->px = g->px; s->tw = g->tw; s->th = g->th;
+        }
+        if (g->ad_anim)
+            (void)render_mesh_set_material_uv(s->mesh, 0, g->ad_su, g->ad_sv, g->ad_ou, g->ad_ov);
     }
     return 0;
 }
@@ -296,19 +416,20 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         return -1;
     }
     mat4_mul(view_proj, proj, view);
-    if (load_stadium(b, err, errlen) != 0) return -1;
+    if (sync_stadium(b, view, err, errlen) != 0) return -1;
 
     render_instance inst[BRIDGE_MAX_INST];
     uint32_t ni = 0;
     const float stad_model[16] = { -1, 0, 0, 0,  0, 1, 0, 0,  0, 0, -1, 0,  0, 0, 0, 1 };
+    int visible_stad = 0;
     for (int i = 0; i < b->nstad && ni < BRIDGE_MAX_INST; i++) {
-        if (!b->stad[i].mesh) continue;
+        if (!b->stad[i].mesh || b->stad_hidden[i]) continue;
         memset(&inst[ni], 0, sizeof inst[ni]);
         inst[ni].mesh = b->stad[i].mesh;
         memcpy(inst[ni].model, stad_model, sizeof stad_model);
-        ni++;
+        ni++; visible_stad++;
     }
-    b->st.stadium_meshes = b->nstad;
+    b->st.stadium_meshes = visible_stad;
 
     for (int i = 1; i < PES6_CHARAS && ni < BRIDGE_MAX_INST; i++) {
         pes6_chara *c = pes6_chara_at(i);

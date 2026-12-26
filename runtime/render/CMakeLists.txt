@@ -2,6 +2,7 @@
 # Objetivo independiente del GE y del juego recompilado: solo P6M/P6PAK + Vulkan 1.1.
 cmake_minimum_required(VERSION 3.16)
 project(pes6_render C)
+find_package(Threads REQUIRED)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -65,6 +66,7 @@ add_executable(game_bridge_test
     asset.c
     "${COMMON}/p6m.c"
     "${COMMON}/assets.c"
+    "${COMMON}/p6mesh.c"
     "${COMMON}/ps2vis.c"
     "${COMMON}/render_bridge.c"
     "${PES6_ROOT}/third_party/psprecomp/src/mem.c"
@@ -73,4 +75,4 @@ add_dependencies(game_bridge_test render_shaders)
 target_include_directories(game_bridge_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SPV_DIR}" "${COMMON}"
     "${PES6_ROOT}/third_party/psprecomp/include")
 target_compile_options(game_bridge_test PRIVATE -O2 -Wall -Wextra)
-target_link_libraries(game_bridge_test PRIVATE dl m z)
+target_link_libraries(game_bridge_test PRIVATE dl m z Threads::Threads)

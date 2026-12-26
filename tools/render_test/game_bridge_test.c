@@ -11,6 +11,8 @@
  */
 #include "render.h"
 #include "render_bridge.h"
+#include "assets.h"
+#include "p6mesh.h"
 #include "p6m.h"
 #include "pes6_game.h"
 
@@ -26,6 +28,21 @@
 /* psprecomp/src/mem.c (ruta checked) referencia estos dos simbolos. */
 psp_cpu_state psp_cpu;
 uint32_t psp_trace_last(void) { return 0; }
+
+/* Stubs de los modulos que p6mesh.c usa y que esta prueba aislada no enlaza (clima, ganchos de
+ * la EBOOT y registro en el GE). En la app real los aportan weather.c, rules.c y ge.c. */
+int pes6_weather_kind(void) { return 0; }
+int pes6_weather_night(void) { return 0; }
+int pes6_weather_winter(void) { return 0; }
+void (*psp_hook_stadium_slot_subvis)(void);
+void (*psp_hook_stadium_slots_reset)(void);
+void (*psp_hook_stadium_vis_restore)(void);
+void (*psp_hook_stadium_screen_step)(void);
+void psp_orig_stadium_slot_subvis(void) {}
+void psp_orig_stadium_slots_reset(void) {}
+void psp_orig_stadium_vis_restore(void) {}
+void psp_orig_stadium_screen_step(void) {}
+void pes6_ge_set_scene(pes6_ge_scene_fn fn) { (void)fn; }
 
 static void mat4_id(float m[16]) {
     memset(m, 0, 64);
@@ -135,6 +152,7 @@ int main(int argc, char **argv) {
     }
     if (width < 64 || height < 64 || frames < 1) { fprintf(stderr, "game_bridge_test: parametros invalidos\n"); return 2; }
     if (psp_mem_init() != 0) { fprintf(stderr, "game_bridge_test: psp_mem_init fallo\n"); return 1; }
+    psp_write32(PES6_SCENE_STACK, PES6_SCENE_MATCH);
     char err[512] = "";
     char body_path[1400];
     snprintf(body_path, sizeof body_path, "%s/assets/bodies/body0996.p6m", root);
@@ -166,16 +184,18 @@ int main(int argc, char **argv) {
     render_engine *e = render_engine_create(width, height, err, sizeof err);
     if (!e) { fprintf(stderr, "game_bridge_test: %s\n", err); psp_mem_free(); return 1; }
     if (no_readback) render_engine_set_readback(e, 0);
+    pes6_p6mesh_init();
     pes6_render_bridge *b = pes6_render_bridge_create(e, root, err, sizeof err);
     if (!b) { fprintf(stderr, "game_bridge_test: %s\n", err); render_engine_destroy(e); psp_mem_free(); return 1; }
     if (pes6_render_bridge_set_stadium(b, no_stadium ? -1 : 2, 0) != 0) {
         fprintf(stderr, "game_bridge_test: estadio invalido\n"); goto fail;
     }
 
-    /* Bounds del estadio real (para encuadrar como scene_test). */
+    /* Bounds del estadio real (ranura 8 de la variante 0) para encuadrar la prueba. */
     float rad = 7000.0f, scenter[3] = { 0, 0, 0 };
     {
-        render_mesh *sm = render_mesh_load(e, "build/stadiums.p6pak", 0x02000208, err, sizeof err);
+        const pes6_p6m_asset *a = pes6_assets_find_variant(2, 0, 8);
+        render_mesh *sm = a ? render_mesh_load(e, a->path, 0x02000208, err, sizeof err) : NULL;
         if (sm) {
             float lo[3], hi[3];
             render_mesh_bounds(sm, lo, hi);

@@ -76,6 +76,7 @@ struct render_texture {
     VkDeviceMemory mem;
     VkImageView view;
     VkDescriptorSet set2d;
+    int w, h;
 };
 
 typedef struct { float x, y, u, v, r, g, b, a; } quad_vertex;
@@ -83,6 +84,8 @@ typedef struct { float x, y, u, v, r, g, b, a; } quad_vertex;
 typedef struct {
     float base_color[4], uv_scale[2], uv_offset[2];
     uint8_t atest, atest_ref, blend, blend_a, blend_b, blend_eq;
+    int32_t tex;
+    uint8_t depth_test, depth_write;
     VkDescriptorSet set;
     VkPipeline pipe;
 } render_material;
@@ -164,7 +167,7 @@ struct render_engine {
     VkDescriptorSetLayout dsl;
     VkPipelineLayout pl;
     VkDescriptorPool dpool;
-    struct { int blend, src, dst, eq; VkPipeline pipe; } mpipes[16];
+    struct { int blend, src, dst, eq, depth_test, depth_write; VkPipeline pipe; } mpipes[64];
     int nmpipes;
     VkShaderModule vs, fs;
     VkDescriptorSetLayout dsl2d;
@@ -337,6 +340,7 @@ static int upload_tex(render_engine *e, const uint8_t *rgba, int w, int h, int f
                       render_texture *t, char *err, size_t errlen) {
     memset(t, 0, sizeof *t);
     if (!rgba || w <= 0 || h <= 0) return fail(err, errlen, "render: textura invalida");
+    t->w = w; t->h = h;
     const VkDeviceSize bytes = (VkDeviceSize)w * (VkDeviceSize)h * 4u;
     (void)force_linear;
     if (make_image(e, w, h, VK_FORMAT_R8G8B8A8_UNORM,
@@ -444,7 +448,7 @@ static VkBlendOp blend_eq_op(int eq) {
 }
 
 static int make_pipeline(render_engine *e, int blend, VkBlendFactor src, VkBlendFactor dst, VkBlendOp eq,
-                         VkPipeline *out, char *err, size_t errlen) {
+                         int depth_test, int depth_write, VkPipeline *out, char *err, size_t errlen) {
     VkResult r = VK_SUCCESS;
     if (!e->vs) {
         VkShaderModuleCreateInfo vmi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
@@ -488,7 +492,8 @@ static int make_pipeline(render_engine *e, int blend, VkBlendFactor src, VkBlend
     VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
                                                 .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
     VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
-                                                 .depthTestEnable = VK_TRUE, .depthWriteEnable = VK_TRUE,
+                                                 .depthTestEnable = depth_test ? VK_TRUE : VK_FALSE,
+                                                 .depthWriteEnable = depth_write ? VK_TRUE : VK_FALSE,
                                                  .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL };
     VkPipelineColorBlendAttachmentState ba = { .blendEnable = blend ? VK_TRUE : VK_FALSE,
                                                .srcColorBlendFactor = blend ? src : VK_BLEND_FACTOR_ONE,
@@ -516,8 +521,8 @@ static int make_pipeline(render_engine *e, int blend, VkBlendFactor src, VkBlend
     return 0;
 }
 
-static int get_mesh_pipeline(render_engine *e, const p6m_mat *m, VkPipeline *out,
-                             char *err, size_t errlen) {
+static int get_mesh_pipeline_ex(render_engine *e, const p6m_mat *m, int depth_test, int depth_write,
+                                VkPipeline *out, char *err, size_t errlen) {
     int blend = m->blend ? 1 : 0;
     VkBlendFactor src = VK_BLEND_FACTOR_ONE, dst = VK_BLEND_FACTOR_ZERO;
     VkBlendOp eq = VK_BLEND_OP_ADD;
@@ -526,23 +531,32 @@ static int get_mesh_pipeline(render_engine *e, const p6m_mat *m, VkPipeline *out
         dst = blend_factor_sel(m->blend_b, 0);
         eq = blend_eq_op(m->blend_eq);
     }
+    depth_test = depth_test ? 1 : 0; depth_write = depth_write ? 1 : 0;
     for (int i = 0; i < e->nmpipes; i++)
         if (e->mpipes[i].blend == blend && e->mpipes[i].src == (int)src &&
-            e->mpipes[i].dst == (int)dst && e->mpipes[i].eq == (int)eq) {
+            e->mpipes[i].dst == (int)dst && e->mpipes[i].eq == (int)eq &&
+            e->mpipes[i].depth_test == depth_test && e->mpipes[i].depth_write == depth_write) {
             *out = e->mpipes[i].pipe;
             return 0;
         }
-    if (e->nmpipes >= 16) return fail(err, errlen, "render: demasiadas variantes de pipeline de malla");
+    if (e->nmpipes >= 64) return fail(err, errlen, "render: demasiadas variantes de pipeline de malla");
     VkPipeline p = VK_NULL_HANDLE;
-    if (make_pipeline(e, blend, src, dst, eq, &p, err, errlen) != 0) return -1;
+    if (make_pipeline(e, blend, src, dst, eq, depth_test, depth_write, &p, err, errlen) != 0) return -1;
     e->mpipes[e->nmpipes].blend = blend;
     e->mpipes[e->nmpipes].src = (int)src;
     e->mpipes[e->nmpipes].dst = (int)dst;
     e->mpipes[e->nmpipes].eq = (int)eq;
+    e->mpipes[e->nmpipes].depth_test = depth_test;
+    e->mpipes[e->nmpipes].depth_write = depth_write;
     e->mpipes[e->nmpipes].pipe = p;
     e->nmpipes++;
     *out = p;
     return 0;
+}
+
+static int get_mesh_pipeline(render_engine *e, const p6m_mat *m, VkPipeline *out,
+                             char *err, size_t errlen) {
+    return get_mesh_pipeline_ex(e, m, 1, 1, out, err, errlen);
 }
 
 static int make_pipeline2d(render_engine *e, char *err, size_t errlen) {
@@ -1001,11 +1015,9 @@ static void bounds_of(const p6m_model *m, float lo[3], float hi[3]) {
         }
 }
 
-static render_mesh *mesh_load_ex(render_engine *e, const char *path, long entry_id,
-                                 int filter, uint64_t cat_bits, char *err, size_t errlen) {
-    if (!e || !path) { fail(err, errlen, "render: argumentos invalidos"); return NULL; }
-    p6m_model M;
-    if (render_asset_load_p6m(path, entry_id, &M, err, errlen) != 0) return NULL;
+static render_mesh *mesh_from_model(render_engine *e, p6m_model M, const char *path,
+                                    int filter, uint64_t cat_bits, char *err, size_t errlen) {
+    if (!e || !path) { p6m_model_free(&M); fail(err, errlen, "render: argumentos invalidos"); return NULL; }
     if (!M.nv || !M.nt || !M.idx || !M.pos || !M.nrm || !M.uv || !M.sec || !M.nsec || !M.nmats || !M.mats) {
         p6m_model_free(&M);
         fail(err, errlen, "%s: P6M sin geometria/materiales", path);
@@ -1230,7 +1242,9 @@ static render_mesh *mesh_load_ex(render_engine *e, const char *path, long entry_
         dst->blend_a = src->blend_a;
         dst->blend_b = src->blend_b;
         dst->blend_eq = src->blend_eq;
-        if (get_mesh_pipeline(e, src, &dst->pipe, err, errlen) != 0) {
+        dst->tex = src->tex;
+        dst->depth_test = dst->depth_write = 1;
+        if (get_mesh_pipeline_ex(e, src, 1, 1, &dst->pipe, err, errlen) != 0) {
             render_mesh_destroy(e, m); p6m_model_free(&M);
             return NULL;
         }
@@ -1263,6 +1277,22 @@ static render_mesh *mesh_load_ex(render_engine *e, const char *path, long entry_
             path, M.nv, M.nt, m->nsec, M.nsec, m->nmat, m->ntex);
     p6m_model_free(&M);
     return m;
+}
+
+static render_mesh *mesh_load_ex(render_engine *e, const char *path, long entry_id,
+                                 int filter, uint64_t cat_bits, char *err, size_t errlen) {
+    if (!e || !path) { fail(err, errlen, "render: argumentos invalidos"); return NULL; }
+    p6m_model M;
+    if (render_asset_load_p6m(path, entry_id, &M, err, errlen) != 0) return NULL;
+    return mesh_from_model(e, M, path, filter, cat_bits, err, errlen);
+}
+
+render_mesh *render_mesh_from_model(render_engine *e, p6m_model *src, const char *label,
+                                    char *err, size_t errlen) {
+    if (!src) { fail(err, errlen, "render: modelo nulo"); return NULL; }
+    p6m_model M = *src;
+    memset(src, 0, sizeof *src);
+    return mesh_from_model(e, M, label && *label ? label : "modelo", 0, 0, err, errlen);
 }
 
 render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id, char *err, size_t errlen) {
@@ -1399,6 +1429,62 @@ uint32_t render_mesh_get_bones(const render_mesh *m, float *mats, uint32_t max) 
     const uint32_t n = m->nbones < max ? m->nbones : max;
     if (n) memcpy(mats, m->bmap, (size_t)n * 16u * sizeof(float));
     return n;
+}
+
+int render_mesh_update_texture_abgr(render_engine *e, render_mesh *m, uint32_t index,
+                                    const uint32_t *abgr, int w, int h, char *err, size_t errlen) {
+    if (!e || !m || !m->tex || index >= m->ntex || !abgr || w <= 0 || h <= 0)
+        return fail(err, errlen, "render: textura de malla invalida");
+    const size_t n = (size_t)w * (size_t)h;
+    uint8_t *rgba = (uint8_t *)malloc(n * 4u);
+    if (!rgba) return fail(err, errlen, "sin memoria");
+    for (size_t i = 0; i < n; i++) {
+        const uint32_t c = abgr[i];
+        rgba[4u * i + 0] = (uint8_t)(c & 0xFFu);
+        rgba[4u * i + 1] = (uint8_t)((c >> 8) & 0xFFu);
+        rgba[4u * i + 2] = (uint8_t)((c >> 16) & 0xFFu);
+        rgba[4u * i + 3] = (uint8_t)((c >> 24) & 0xFFu);
+    }
+    render_texture nt;
+    const int rc = upload_tex(e, rgba, w, h, 0, &nt, err, errlen);
+    free(rgba);
+    if (rc != 0) return -1;
+    free_image(e, &m->tex[index].img, &m->tex[index].mem, &m->tex[index].view);
+    m->tex[index] = nt;
+    for (uint32_t i = 0; i < m->nmat; i++) {
+        render_material *mat = &m->mat[i];
+        if (mat->tex != (int32_t)index) continue;
+        VkDescriptorImageInfo di = { .sampler = e->sampler, .imageView = m->tex[index].view,
+                                     .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet wr = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = mat->set,
+                                    .dstBinding = 0, .dstArrayElement = 0,
+                                    .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                    .descriptorCount = 1, .pImageInfo = &di };
+        p_vkUpdateDescriptorSets(e->dev, 1, &wr, 0, NULL);
+    }
+    return 0;
+}
+
+int render_mesh_set_material_uv(render_mesh *m, uint32_t mat, float su, float sv, float ou, float ov) {
+    if (!m || !m->mat || mat >= m->nmat) return -1;
+    m->mat[mat].uv_scale[0] = su; m->mat[mat].uv_scale[1] = sv;
+    m->mat[mat].uv_offset[0] = ou; m->mat[mat].uv_offset[1] = ov;
+    return 0;
+}
+
+int render_mesh_set_material_depth(render_engine *e, render_mesh *m, uint32_t mat, int test, int write,
+                                   char *err, size_t errlen) {
+    if (!e || !m || !m->mat || mat >= m->nmat) return fail(err, errlen, "render: material invalido");
+    render_material *dst = &m->mat[mat];
+    test = test ? 1 : 0; write = write ? 1 : 0;
+    if (dst->depth_test == test && dst->depth_write == write) return 0;
+    p6m_mat tmp;
+    memset(&tmp, 0, sizeof tmp);
+    tmp.blend = dst->blend; tmp.blend_a = dst->blend_a; tmp.blend_b = dst->blend_b; tmp.blend_eq = dst->blend_eq;
+    VkPipeline pipe = VK_NULL_HANDLE;
+    if (get_mesh_pipeline_ex(e, &tmp, test, write, &pipe, err, errlen) != 0) return -1;
+    dst->depth_test = (uint8_t)test; dst->depth_write = (uint8_t)write; dst->pipe = pipe;
+    return 0;
 }
 
 void render_mesh_destroy(render_engine *e, render_mesh *m) {

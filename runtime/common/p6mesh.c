@@ -1340,3 +1340,7 @@ void pes6_p6mesh_select(int stadium) {
     atomic_store_explicit(&g_pending, stadium, memory_order_release);
     pes6_p6mesh_preload(stadium);
 }
+
+const pes6_ge_mesh *pes6_p6mesh_scene(const float camera[12], int *count) {
+    return scene_cb(camera, count);
+}

@@ -10,6 +10,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "p6m.h"
+
 typedef struct render_engine render_engine;
 typedef struct render_mesh render_mesh;
 typedef struct render_texture render_texture;
@@ -29,6 +31,18 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
  * P6M traen todas las variantes de camisa/manos/botas; el juego elige por categoria. */
 render_mesh *render_mesh_load_cats(render_engine *e, const char *path, long entry_id,
                                    uint64_t cat_bits, char *err, size_t errlen);
+/* Crea una malla desde un p6m_model en memoria. Toma posesion de M (lo libera y lo deja a cero). */
+render_mesh *render_mesh_from_model(render_engine *e, p6m_model *M, const char *label,
+                                    char *err, size_t errlen);
+/* Reemplaza los texels RGBA (0xAABBGGRR) de la textura `index` y actualiza los materiales que la
+ * usan (publico animado, pantalla, franjas del estadio). */
+int render_mesh_update_texture_abgr(render_engine *e, render_mesh *m, uint32_t index,
+                                    const uint32_t *abgr, int w, int h, char *err, size_t errlen);
+/* Ajusta escala/desplazamiento UV de un material (vallas animadas, pantalla). */
+int render_mesh_set_material_uv(render_mesh *m, uint32_t mat, float su, float sv, float ou, float ov);
+/* Ajusta prueba/escritura de profundidad de un material (cielo/fondo sin profundidad, decales). */
+int render_mesh_set_material_depth(render_engine *e, render_mesh *m, uint32_t mat, int test, int write,
+                                   char *err, size_t errlen);
 void render_mesh_destroy(render_engine *e, render_mesh *m);
 void render_mesh_bounds(const render_mesh *m, float lo[3], float hi[3]);
 
