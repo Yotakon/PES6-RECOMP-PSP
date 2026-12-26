@@ -232,7 +232,12 @@ def parse_gif_frame(payloads):
                     elif nm == 'UV':
                         setreg('UV', (u32(e, 0) & 0x3fff) | ((u32(e, 4) & 0x3fff) << 16))
                     elif nm == 'STQ':
-                        setreg('STQ', struct.unpack_from('<Q', e, 0)[0])
+                        # PCSX2 16-byte block: S, T, Q, extra (float32). La UV
+                        # real es S/Q,T/Q; Q no viene en RGBAQ en PACKED.
+                        s, t, q, _ = struct.unpack_from('<4f', e, 0)
+                        curv['s'], curv['t'] = s, t
+                        if q:
+                            curv['q'] = q
                     elif nm in ('XYZF2', 'XYZF3'):
                         x, y = struct.unpack_from('<H', e, 0)[0], struct.unpack_from('<H', e, 4)[0]
                         w2, w3 = u32(e, 8), u32(e, 12)
