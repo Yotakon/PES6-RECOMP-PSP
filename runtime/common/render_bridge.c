@@ -14,6 +14,8 @@
 #define BRIDGE_MAX_RIGS 64
 #define BRIDGE_MAX_INST 512
 #define BRIDGE_MAX_STAD 384
+#define BRIDGE_MAX_BTEX 512
+#define BRIDGE_MAX_TEX 256
 
 typedef struct {
     uint32_t node;
@@ -33,7 +35,25 @@ typedef struct {
     int model;
     uint64_t cats;
     uint32_t node;
+    uint32_t tex_gen;
+    int textured;
 } bridge_body;
+
+typedef struct {
+    int used;
+    uint64_t key;
+    uint32_t *px;
+    int w, h;
+    uint64_t stamp;
+} bridge_tex;
+
+typedef struct {
+    int used;
+    int db_id, node, tex;
+    float su, sv, ou, ov;
+    uint8_t blend, blend_a, blend_b, blend_eq, atest, atest_ref;
+    uint64_t stamp;
+} bridge_btex;
 
 struct pes6_render_bridge {
     render_engine *e;
@@ -48,6 +68,10 @@ struct pes6_render_bridge {
     bridge_stad stad[BRIDGE_MAX_STAD];
     int nstad;
     bridge_body body[PES6_CHARAS];
+    bridge_tex btex_mem[BRIDGE_MAX_TEX];
+    bridge_btex btex[BRIDGE_MAX_BTEX];
+    uint32_t btex_gen;
+    uint64_t btex_clock;
     bridge_rig rig[BRIDGE_MAX_RIGS];
     int nrig;
     uint64_t rig_clock;
@@ -129,6 +153,83 @@ void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, cons
     }
     memcpy(r->t1, t1, 19 * 16 * sizeof(float));
     r->stamp = ++b->rig_clock;
+}
+
+static bridge_btex *btex_find(pes6_render_bridge *b, int db_id, int node) {
+    for (int i = 0; i < BRIDGE_MAX_BTEX; i++)
+        if (b->btex[i].used && b->btex[i].db_id == db_id && b->btex[i].node == node) return &b->btex[i];
+    return NULL;
+}
+
+static int btex_has_player(const pes6_render_bridge *b, int db_id) {
+    if (db_id <= 0) return 0;
+    for (int i = 0; i < BRIDGE_MAX_BTEX; i++)
+        if (b->btex[i].used && b->btex[i].db_id == db_id) return 1;
+    return 0;
+}
+
+static bridge_tex *tex_for_key(pes6_render_bridge *b, uint64_t key, const uint32_t *abgr, int w, int h) {
+    bridge_tex *victim = NULL;
+    for (int i = 0; i < BRIDGE_MAX_TEX; i++) {
+        bridge_tex *t = &b->btex_mem[i];
+        if (t->used && t->key == key && t->w == w && t->h == h) { t->stamp = ++b->btex_clock; return t; }
+        if (!t->used) { if (!victim) victim = t; }
+        else if (!victim || t->stamp < victim->stamp) victim = t;
+    }
+    if (!victim) return NULL;
+    const size_t n = (size_t)w * (size_t)h;
+    uint32_t *copy = (uint32_t *)malloc(n * sizeof(uint32_t));
+    if (!copy) return NULL;
+    memcpy(copy, abgr, n * sizeof(uint32_t));
+    free(victim->px);
+    victim->used = 1; victim->key = key; victim->px = copy; victim->w = w; victim->h = h;
+    victim->stamp = ++b->btex_clock;
+    return victim;
+}
+
+void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_key,
+                                     const uint32_t *abgr, int w, int h,
+                                     float su, float sv, float ou, float ov,
+                                     int blend, int blend_a, int blend_b, int blend_eq,
+                                     int atest, int atest_ref) {
+    pes6_render_bridge *b = g_active;
+    if (!b || db_id <= 0 || node <= 0 || !abgr || w <= 0 || h <= 0) return;
+    int tex_id = -1;
+    for (int i = 0; i < BRIDGE_MAX_TEX; i++)
+        if (b->btex_mem[i].used && b->btex_mem[i].key == tex_key &&
+            b->btex_mem[i].w == w && b->btex_mem[i].h == h) { tex_id = i; b->btex_mem[i].stamp = ++b->btex_clock; break; }
+    if (tex_id < 0) {
+        bridge_tex *t = tex_for_key(b, tex_key, abgr, w, h);
+        if (!t) return;
+        tex_id = (int)(t - b->btex_mem);
+    }
+    bridge_btex *e = btex_find(b, db_id, node);
+    if (!e) {
+        bridge_btex *old = NULL;
+        for (int i = 0; i < BRIDGE_MAX_BTEX; i++) {
+            if (!b->btex[i].used) { e = &b->btex[i]; break; }
+            if (!old || b->btex[i].stamp < old->stamp) old = &b->btex[i];
+        }
+        if (!e) e = old;
+        if (!e) return;
+        memset(e, 0, sizeof *e);
+        e->used = 1; e->db_id = db_id; e->node = node; e->tex = tex_id;
+        e->su = su; e->sv = sv; e->ou = ou; e->ov = ov;
+        e->blend = (uint8_t)(blend != 0); e->blend_a = (uint8_t)blend_a; e->blend_b = (uint8_t)blend_b;
+        e->blend_eq = (uint8_t)blend_eq; e->atest = (uint8_t)(atest != 0); e->atest_ref = (uint8_t)atest_ref;
+        e->stamp = ++b->btex_clock;
+        b->btex_gen++;
+        return;
+    }
+    const int changed = e->tex != tex_id || e->su != su || e->sv != sv || e->ou != ou || e->ov != ov ||
+                        e->blend != (blend != 0) || e->blend_a != (uint8_t)blend_a || e->blend_b != (uint8_t)blend_b ||
+                        e->blend_eq != (uint8_t)blend_eq || e->atest != (atest != 0) || e->atest_ref != (uint8_t)atest_ref;
+    e->tex = tex_id;
+    e->su = su; e->sv = sv; e->ou = ou; e->ov = ov;
+    e->blend = (uint8_t)(blend != 0); e->blend_a = (uint8_t)blend_a; e->blend_b = (uint8_t)blend_b;
+    e->blend_eq = (uint8_t)blend_eq; e->atest = (uint8_t)(atest != 0); e->atest_ref = (uint8_t)atest_ref;
+    e->stamp = ++b->btex_clock;
+    if (changed) b->btex_gen++;
 }
 
 void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16]) {
@@ -217,6 +318,105 @@ static uint64_t chara_cats(const pes6_chara *c, const uint8_t *o, const uint8_t 
     return bits;
 }
 
+static uint32_t bgr_to_rgba(const uint32_t *abgr, int w, int h, uint8_t **out) {
+    const size_t n = (size_t)w * (size_t)h;
+    uint8_t *px = (uint8_t *)malloc(n * 4u);
+    if (!px) return 0;
+    for (size_t i = 0; i < n; i++) {
+        const uint32_t c = abgr[i];
+        px[4u * i + 0] = (uint8_t)(c & 0xFFu);
+        px[4u * i + 1] = (uint8_t)((c >> 8) & 0xFFu);
+        px[4u * i + 2] = (uint8_t)((c >> 16) & 0xFFu);
+        px[4u * i + 3] = (uint8_t)((c >> 24) & 0xFFu);
+    }
+    *out = px;
+    return 1;
+}
+
+/* Crea la malla P6M del cuerpo con una textura/material por grupo de nodos capturados del GE. */
+static render_mesh *body_from_captures(pes6_render_bridge *b, int db_id, const char *path,
+                                       uint64_t cats, char *err, size_t errlen) {
+    p6m_model M;
+    char e0[256] = "";
+    if (p6m_file_load(path, &M, e0, sizeof e0) != 0) {
+        if (err && errlen) snprintf(err, errlen, "render_bridge: cuerpo %s: %s", path, e0);
+        return NULL;
+    }
+    if (!M.nv || !M.nt || !M.sec || !M.nsec || !M.mats) { p6m_model_free(&M); return NULL; }
+    typedef struct { int node, tex; float su, sv, ou, ov; uint8_t blend, blend_a, blend_b, blend_eq, atest, atest_ref; } bgrp;
+    bgrp grp[64];
+    int ngrp = 0;
+    int bnode[BRIDGE_MAX_BTEX], bmat[BRIDGE_MAX_BTEX], nb = 0;
+    const int maxg = (int)(sizeof grp / sizeof grp[0]);
+    for (int i = 0; i < BRIDGE_MAX_BTEX; i++) {
+        const bridge_btex *e = &b->btex[i];
+        if (!e->used || e->db_id != db_id || !e->node) continue;
+        int g = 0;
+        while (g < ngrp &&
+               !(grp[g].tex == e->tex && grp[g].su == e->su && grp[g].sv == e->sv &&
+                 grp[g].ou == e->ou && grp[g].ov == e->ov && grp[g].blend == e->blend &&
+                 grp[g].blend_a == e->blend_a && grp[g].blend_b == e->blend_b &&
+                 grp[g].blend_eq == e->blend_eq && grp[g].atest == e->atest &&
+                 grp[g].atest_ref == e->atest_ref)) g++;
+        if (g == ngrp) {
+            if (ngrp >= maxg) continue;
+            grp[g] = (bgrp){ e->node, e->tex, e->su, e->sv, e->ou, e->ov, e->blend,
+                             e->blend_a, e->blend_b, e->blend_eq, e->atest, e->atest_ref };
+            ngrp++;
+        }
+        bnode[nb] = e->node;
+        bmat[nb] = g;
+        nb++;
+    }
+    if (!ngrp || !nb) { p6m_model_free(&M); return NULL; }
+    /* Mapa nodo del P6M -> material del grupo capturado (varios nodos pueden compartir grupo). */
+    p6m_section *nsec = (p6m_section *)calloc(M.nsec, sizeof *nsec);
+    if (!nsec) { p6m_model_free(&M); return NULL; }
+    uint32_t nk = 0;
+    for (uint32_t s = 0; s < M.nsec; s++) {
+        const p6m_section *sec = &M.sec[s];
+        if (sec->cat >= 64 || !((cats >> sec->cat) & 1ull)) continue;
+        int g = -1;
+        for (int i = 0; i < nb; i++) if (bnode[i] == (int)sec->node) { g = bmat[i]; break; }
+        if (g < 0) continue;
+        nsec[nk] = *sec;
+        nsec[nk].mat = (uint32_t)g;
+        nk++;
+    }
+    if (!nk) { free(nsec); p6m_model_free(&M); return NULL; }
+    p6m_mat *nm = (p6m_mat *)calloc((size_t)ngrp, sizeof *nm);
+    p6m_tex *nt = (p6m_tex *)calloc((size_t)ngrp, sizeof *nt);
+    if (!nm || !nt) { free(nsec); free(nm); free(nt); p6m_model_free(&M); return NULL; }
+    for (int g = 0; g < ngrp; g++) {
+        const bridge_tex *tx = &b->btex_mem[grp[g].tex];
+        if (!tx->used || !tx->px) { free(nsec); free(nm); free(nt); p6m_model_free(&M); return NULL; }
+        p6m_mat *m = &nm[g];
+        snprintf(m->name, sizeof m->name, "node_%d", grp[g].node);
+        m->tex = g;
+        m->atest = grp[g].atest;
+        m->atest_func = 7; m->atest_ref = grp[g].atest_ref; m->atest_mask = 0xFF;
+        m->blend = grp[g].blend; m->blend_a = grp[g].blend_a; m->blend_b = grp[g].blend_b; m->blend_eq = grp[g].blend_eq;
+        m->cull = 0;
+        /* El P6M de cuerpo guarda la UV cruda; el GE usa u = 1 + p/8 y luego u*su + ou. */
+        m->uv_scale[0] = grp[g].su / 8.0f; m->uv_scale[1] = grp[g].sv / 8.0f;
+        m->uv_offset[0] = grp[g].su + grp[g].ou; m->uv_offset[1] = grp[g].sv + grp[g].ov;
+        m->base_color[0] = m->base_color[1] = m->base_color[2] = m->base_color[3] = 1.0f;
+        nt[g].w = tx->w; nt[g].h = tx->h; nt[g].fmt = 0; nt[g].len = (size_t)tx->w * (size_t)tx->h * 4u;
+        if (!bgr_to_rgba(tx->px, tx->w, tx->h, &nt[g].data)) {
+            for (int k = 0; k < g; k++) free(nt[k].data);
+            free(nsec); free(nm); free(nt); p6m_model_free(&M); return NULL;
+        }
+    }
+    free(M.sec); M.sec = nsec; M.nsec = nk;
+    free(M.mats); M.mats = nm; M.nmats = (uint32_t)ngrp;
+    for (uint32_t k = 0; k < M.ntex; k++) free(M.tex[k].data);
+    free(M.tex); M.tex = nt; M.ntex = (uint32_t)ngrp;
+    M.profile = P6M_PROFILE_FULL;
+    char label[64];
+    snprintf(label, sizeof label, "body_textured_%d", db_id);
+    return render_mesh_from_model(b->e, &M, label, err, errlen);
+}
+
 static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uint32_t node,
                           const uint8_t *o, const uint8_t *p, char *err, size_t errlen) {
     int model = b->body_model;
@@ -229,27 +429,43 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
         }
     }
     if (model < 0) model = 0;
+    int db_id = -1;
+    {
+        const pes6_sheet *s = pes6_chara_sheet(c);
+        if (s && s->db_id > 0 && s->db_id < 8192) db_id = (int)s->db_id;
+    }
     uint64_t cats = chara_cats(c, o, p);
+    const int have_tex = db_id > 0 && btex_has_player(b, db_id);
     bridge_body *bb = &b->body[i];
-    if (bb->mesh && bb->model == model && bb->cats == cats && bb->node == node) return 0;
+    if (bb->mesh && bb->model == model && bb->cats == cats && bb->node == node &&
+        bb->tex_gen == (have_tex ? b->btex_gen : 0) && bb->textured == have_tex) return 0;
     render_mesh_destroy(b->e, bb->mesh);
     memset(bb, 0, sizeof *bb);
     bb->model = -1;
     char path[1400];
     snprintf(path, sizeof path, "%s/assets/bodies/body%04d.p6m", b->root, 996 + model);
     char e1[256] = "";
-    render_mesh *m = render_mesh_load_cats(b->e, path, -1, cats, e1, sizeof e1);
+    render_mesh *m = NULL;
+    int textured = 0;
+    if (have_tex) {
+        m = body_from_captures(b, db_id, path, cats, e1, sizeof e1);
+        if (m) textured = 1;
+    }
     if (!m) {
-        /* sin bits utiles (o sin esa variante): se intenta el modelo entero */
-        render_mesh *all = render_mesh_load_cats(b->e, path, -1, ~0ull, e1, sizeof e1);
-        if (!all) {
-            if (err && errlen) snprintf(err, errlen, "render_bridge: cuerpo %s: %s", path, e1);
-            return -1;
+        m = render_mesh_load_cats(b->e, path, -1, cats, e1, sizeof e1);
+        if (!m) {
+            /* sin bits utiles (o sin esa variante): se intenta el modelo entero */
+            render_mesh *all = render_mesh_load_cats(b->e, path, -1, ~0ull, e1, sizeof e1);
+            if (!all) {
+                if (err && errlen) snprintf(err, errlen, "render_bridge: cuerpo %s: %s", path, e1);
+                return -1;
+            }
+            m = all;
+            cats = ~0ull;
         }
-        m = all;
-        cats = ~0ull;
     }
     bb->mesh = m; bb->model = model; bb->cats = cats; bb->node = node;
+    bb->textured = textured; bb->tex_gen = textured ? b->btex_gen : 0;
     return 0;
 }
 

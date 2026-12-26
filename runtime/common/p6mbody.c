@@ -1089,6 +1089,7 @@ static uint32_t g_open_lo, g_open_rec;    /* el trozo que se esta escribiendo (e
 static int g_model_player = -1;           /* hilo del juego: de quien es el model_render en curso */
 static int g_player_model[8192];          /* db_id -> modelo de cuerpo P6M dibujado (para el puente) */
 static uint64_t g_player_bits[8192];      /* db_id -> categorias visibles con camisa viva */
+static int g_hook_node, g_hook_player;    /* ultimo hook_body: nodo y db_id en curso */
 
 int pes6_p6mbody_player_model(int db_id) {
     if (db_id <= 0 || db_id >= 8192) return -1;
@@ -1098,6 +1099,11 @@ int pes6_p6mbody_player_model(int db_id) {
 uint64_t pes6_p6mbody_player_bits(int db_id) {
     if (db_id <= 0 || db_id >= 8192) return 0;
     return g_player_bits[db_id];
+}
+
+void pes6_p6mbody_last_node_player(int *node, int *player) {
+    if (node) *node = g_hook_node;
+    if (player) *player = g_hook_player;
 }
 
 void pes6_p6mbody_model_player(int player) { g_model_player = player; }
@@ -1490,6 +1496,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     }
     /* inner: la piel que tapa se cambia por sus piezas, pintadas con el color de la manga */
     const int player = direct ? rec.player : g_draw_player;
+    g_hook_node = (int)r.node; g_hook_player = player;
     const int inner = player > 0 && pes6_inner_get(player);
     uint64_t inner_bits = 0;
     if (player < 0 && pes6_inner_any()) g_in_noplayer++;

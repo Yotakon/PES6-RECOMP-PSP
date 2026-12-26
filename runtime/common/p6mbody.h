@@ -26,6 +26,8 @@ void pes6_p6mbody_model_player(int player);
  * dibujo del GE; -1 / 0 si aun no se dibujo. Los usa el puente del motor propio. */
 int pes6_p6mbody_player_model(int db_id);
 uint64_t pes6_p6mbody_player_bits(int db_id);
+/* Nodo y jugador (db_id) del ultimo hook_body, para que ge.c capture su textura/UV. */
+void pes6_p6mbody_last_node_player(int *node, int *player);
 
 /* Carga directa de un cuerpo P6M nativo (pruebas/host). Solo acepta el contenedor "P6M ". */
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen);

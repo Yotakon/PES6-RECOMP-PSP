@@ -43,6 +43,15 @@ void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, cons
 void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16]);
 void pes6_render_bridge_capture_active_view(const float view[16]);
 
+/* Captura la textura/estado de un nodo de cuerpo que el GE acaba de resolver para `db_id`.
+ * `tex_key` identifica la textura (mismo key = mismos texels); abgr son texels 0xAABBGGRR.
+ * La usan ge.c/p6mbody.c (simbolo debil) para que el puente dibuje los kits con las texturas y
+ * UV reales del juego mientras el GE siga resolviendo los binds. */
+void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_key,
+                                     const uint32_t *abgr, int w, int h,
+                                     float su, float sv, float ou, float ov,
+                                     int blend, int blend_a, int blend_b, int blend_eq,
+                                     int atest, int atest_ref);
 /* Dibuja el cuadro actual al target del motor con camara, estadio y jugadores del partido. */
 int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen);
 void pes6_render_bridge_stats_get(const pes6_render_bridge *b, pes6_render_bridge_stats *out);

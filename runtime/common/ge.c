@@ -247,6 +247,11 @@ static void rec_texture(texture *t, int ok);
 static void rec_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count);
 static const pes6_ge_mesh *hook_mesh(uint32_t a, int w, int h);
 static int hook_body(const uint32_t *cmd, int ncmd, uint32_t v, uint32_t t, int n, const pes6_ge_mesh **mesh);
+extern void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_key,
+                                            const uint32_t *abgr, int w, int h,
+                                            float su, float sv, float ou, float ov,
+                                            int blend, int blend_a, int blend_b, int blend_eq,
+                                            int atest, int atest_ref) __attribute__((weak));
 static int hook_ball(pes6_ge_ball_fn fn, uint32_t v, uint32_t c, const pes6_ge_mesh **mesh);
 static const pes6_ge_mesh *hook_scene(const float camera[12], int *count);
 static int hook_overlay(const float view[12], pes6_ge_pt *out, int max);
@@ -457,6 +462,56 @@ static void tex_hash(texture *t) {
             seen[k].data = t->data; seen[k].vblank = vb; seen[k].sample = t->sample; seen[k].hash = f;
         }
     }
+}
+
+/* Copia ABGR (0xAABB GGRR) de la textura enlazada en el GE para el puente del motor propio.
+ * Usa la sustitucion (mods/caras/kits) si existe; si no, decodifica la textura de la PSP una vez
+ * por identidad de contenido y la guarda en una cache pequena. */
+static const uint32_t *bridge_tex_snapshot(const texture *src, int *w, int *h, uint64_t *key) {
+    texture t = *src;
+    if ((t.repl || t.hd) && t.w > 0 && t.h > 0) {
+        const uint32_t *px = t.hd && t.hd_w > 0 && t.hd_h > 0 ? t.hd : t.repl;
+        if (!px) return NULL;
+        const int tw = t.hd && t.hd_w > 0 && t.hd_h > 0 ? t.hd_w : t.w;
+        const int th = t.hd && t.hd_w > 0 && t.hd_h > 0 ? t.hd_h : t.h;
+        *w = tw; *h = th;
+        *key = (uint64_t)(uintptr_t)px * 1099511628211ull ^ ((uint64_t)tw << 32) ^ (uint64_t)th;
+        return px;
+    }
+    if (!t.data || t.w <= 0 || t.h <= 0 || t.w > 1024 || t.h > 1024) return NULL;
+    tex_hash(&t);
+    uint64_t k = (uint64_t)(uintptr_t)t.data * 1099511628211ull;
+    k = (k ^ ((uint64_t)t.w << 32) ^ (uint64_t)t.h) * 1099511628211ull;
+    k = (k ^ ((uint64_t)t.bufw << 16) ^ ((uint64_t)t.fmt << 48) ^ ((uint64_t)t.swizzled << 56)) * 1099511628211ull;
+    k = (k ^ ((uint64_t)t.clut_hash << 1) ^ ((uint64_t)t.sample << 33)) * 1099511628211ull;
+    k = (k ^ (uint64_t)t.clut_fmt ^ ((uint64_t)t.clut_shift << 8) ^ ((uint64_t)t.clut_mask << 16) ^ ((uint64_t)t.clut_start << 32));
+    static struct { int used; uint64_t key, stamp; uint32_t *px; int w, h; } cache[64];
+    static uint64_t clock;
+    for (int i = 0; i < 64; i++) {
+        if (!cache[i].used) continue;
+        if (cache[i].key == k && cache[i].w == t.w && cache[i].h == t.h) {
+            cache[i].stamp = ++clock;
+            *w = cache[i].w; *h = cache[i].h; *key = k;
+            return cache[i].px;
+        }
+    }
+    int slot = -1;
+    for (int i = 0; i < 64; i++) {
+        if (!cache[i].used) { slot = i; break; }
+        if (slot < 0 || cache[i].stamp < cache[slot].stamp) slot = i;
+    }
+    if (slot < 0) return NULL;
+    const size_t n = (size_t)t.w * (size_t)t.h;
+    uint32_t *px = (uint32_t *)malloc(n * sizeof *px);
+    if (!px) return NULL;
+    for (int y = 0; y < t.h; y++)
+        for (int x = 0; x < t.w; x++)
+            px[(size_t)y * (size_t)t.w + (size_t)x] = tex_fetch(&t, x, y);
+    free(cache[slot].px);
+    cache[slot].used = 1; cache[slot].key = k; cache[slot].stamp = ++clock;
+    cache[slot].px = px; cache[slot].w = t.w; cache[slot].h = t.h;
+    *w = t.w; *h = t.h; *key = k;
+    return px;
 }
 
 static void texrepl_apply(texture *t, uint32_t addr) {
@@ -3270,7 +3325,22 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const int mine = hook_body(at, nat, S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
             clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {
-                if (bm) mesh_draw(bm, &c, -1);
+                if (bm) {
+                    if (pes6_render_bridge_capture_body) {
+                        int node = -1, pid = -1;
+                        pes6_p6mbody_last_node_player(&node, &pid);
+                        int tw = 0, th = 0;
+                        uint64_t tk = 0;
+                        const uint32_t *px = bridge_tex_snapshot(&c.tex, &tw, &th, &tk);
+                        if (px && pid > 0) {
+                            pes6_render_bridge_capture_body(pid, node, tk, px, tw, th,
+                                f24(S.cmd[C_TEXSCALEU]), f24(S.cmd[C_TEXSCALEV]),
+                                f24(S.cmd[C_TEXOFFSETU]), f24(S.cmd[C_TEXOFFSETV]),
+                                c.blend, c.blend_a, c.blend_b, c.blend_eq, c.atest, c.atest_ref);
+                        }
+                    }
+                    mesh_draw(bm, &c, -1);
+                }
                 drawable = 0;
             }
             clock_gettime(CLOCK_MONOTONIC, &t2);

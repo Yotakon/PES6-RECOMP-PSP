@@ -149,6 +149,10 @@ jobs:
           assert nonbg > total // 100, "la escena del puente sale vacia"
           PY
           ls -lh build/game_bridge.ppm
+          ./build/render/game_bridge_test build/game_root build/game_bridge_tex.ppm --width 640 --height 480 --frames 2 --body-tex
+          test -s build/game_bridge_tex.ppm
+          head -c 2 build/game_bridge_tex.ppm | grep -q P6
+          ls -lh build/game_bridge_tex.ppm
 
       - name: Artefacto
         uses: actions/upload-artifact@v4
@@ -171,6 +175,7 @@ jobs:
             build/p6m_morph1.ppm
             build/p6m_quad.ppm
             build/game_bridge.ppm
+            build/game_bridge_tex.ppm
           retention-days: 14
           if-no-files-found: error
   android-arm64:

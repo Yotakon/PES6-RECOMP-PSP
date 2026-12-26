@@ -7,7 +7,7 @@
  * (inv_bind del P6M y bounds del estadio) para validar el camino completo en CI.
  *
  *   game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]
- *                    [--no-readback] [--no-stadium] [--no-players]
+ *                    [--no-readback] [--no-stadium] [--no-players] [--body-tex]
  */
 #include "render.h"
 #include "render_bridge.h"
@@ -132,7 +132,7 @@ static void write_mat(uint32_t addr, const float m[16]) {
 int main(int argc, char **argv) {
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         fprintf(stdout, "uso: game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]\n"
-                        "                       [--no-readback] [--no-stadium] [--no-players]\n");
+                        "                       [--no-readback] [--no-stadium] [--no-players] [--body-tex]\n");
         return 0;
     }
     if (argc < 3) {
@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     const char *root = argv[1], *out = argv[2];
-    int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0;
+    int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0, body_tex = 0;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--height") && i + 1 < argc) height = atoi(argv[++i]);
@@ -148,6 +148,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--no-readback")) no_readback = 1;
         else if (!strcmp(argv[i], "--no-stadium")) no_stadium = 1;
         else if (!strcmp(argv[i], "--no-players")) no_players = 1;
+        else if (!strcmp(argv[i], "--body-tex")) body_tex = 1;
         else { fprintf(stderr, "game_bridge_test: opcion desconocida %s\n", argv[i]); return 2; }
     }
     if (width < 64 || height < 64 || frames < 1) { fprintf(stderr, "game_bridge_test: parametros invalidos\n"); return 2; }
@@ -215,6 +216,20 @@ int main(int argc, char **argv) {
     write_mat(PES6_CAMERA_VIEW, view);
     write_mat(PES6_CAMERA_PROJ, proj);
     pes6_render_bridge_capture_view(b, view);
+
+    /* Modo de prueba de texturas de cuerpo: captura sintetica por nodo (el GE lo hace en partido). */
+    if (body_tex) {
+        psp_write16(PES6_SHEETS + 0x46u, 1);            /* db_id de la ficha */
+        static const int nodes[] = { 0x68, 0x65, 0x71, 0x70, 0x6A, 0x79, 0x7B, 0x7C, 0x6E, 0x41A };
+        static const uint32_t cols[] = { 0xFF3030D0u, 0xFF90B0E0u, 0xFF2050D0u, 0xFFF0F0F0u,
+                                         0xFF101010u, 0xFF204020u, 0xFFFFFFFFu, 0xFF808080u, 0xFF404040u,
+                                         0xFF00C0FFu };
+        for (unsigned k = 0; k < sizeof nodes / sizeof nodes[0]; k++) {
+            uint32_t px[4] = { cols[k], cols[k], cols[k], cols[k] };
+            pes6_render_bridge_capture_body(1, nodes[k], 0x7000u + k, px, 2, 2,
+                                            8.0f, 8.0f, -8.0f, -8.0f, 0, 0, 0, 0, 1, 1);
+        }
+    }
 
     /* 22 charas con nodo, objeto de aspecto y rig vivo derivado del P6M real. */
     for (int i = 1; i < PES6_CHARAS && !no_players; i++) {
