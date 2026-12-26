@@ -164,6 +164,7 @@ struct render_engine {
     VkSemaphore sc_sem[8];
     VkSemaphore acquire_sem;
     uint8_t *pixels;
+    int readback;
     uint64_t draws;
 };
 
@@ -683,6 +684,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     if (!e) { fail(err, errlen, "sin memoria"); return NULL; }
     e->width = width;
     e->height = height;
+    e->readback = 1;
     e->pixels = (uint8_t *)malloc((size_t)width * (size_t)height * 4u);
     if (!e->pixels) { render_engine_destroy(e); fail(err, errlen, "sin memoria"); return NULL; }
 
@@ -1329,17 +1331,21 @@ int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint
         }
     }
     p_vkCmdEndRenderPass(e->cmd);
-    VkBufferImageCopy bc = { .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0,
-                             .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-                             .imageOffset = { 0, 0, 0 },
-                             .imageExtent = { (uint32_t)e->width, (uint32_t)e->height, 1 } };
-    p_vkCmdCopyImageToBuffer(e->cmd, e->color_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                             e->rb, 1, &bc);
+    if (e->readback) {
+        VkBufferImageCopy bc = { .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0,
+                                 .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                                 .imageOffset = { 0, 0, 0 },
+                                 .imageExtent = { (uint32_t)e->width, (uint32_t)e->height, 1 } };
+        p_vkCmdCopyImageToBuffer(e->cmd, e->color_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                 e->rb, 1, &bc);
+    }
     if (submit_wait(e, err, errlen) != 0) return -1;
-    const uint8_t *src = (const uint8_t *)e->rb_map;
-    const size_t row = (size_t)e->width * 4u;
-    for (int y = 0; y < e->height; y++)
-        memcpy(e->pixels + (size_t)y * row, src + (size_t)(e->height - 1 - y) * row, row);
+    if (e->readback) {
+        const uint8_t *src = (const uint8_t *)e->rb_map;
+        const size_t row = (size_t)e->width * 4u;
+        for (int y = 0; y < e->height; y++)
+            memcpy(e->pixels + (size_t)y * row, src + (size_t)(e->height - 1 - y) * row, row);
+    }
     return 0;
 }
 
@@ -1408,6 +1414,8 @@ int render_engine_present(render_engine *e, char *err, size_t errlen) {
         return fail(err, errlen, "vkQueuePresentKHR (%d)", (int)r);
     return 0;
 }
+
+void render_engine_set_readback(render_engine *e, int on) { if (e) e->readback = on != 0; }
 
 const uint8_t *render_engine_pixels(const render_engine *e, int *w, int *h) {
     if (w) *w = e ? e->width : 0;

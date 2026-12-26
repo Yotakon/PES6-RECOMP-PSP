@@ -5,7 +5,7 @@
  *
  *   render_test <modelo.p6m|pack.p6pak> <salida.ppm> [--entry ID] [--width N] [--height N]
  *               [--yaw GRADOS] [--pitch GRADOS] [--fov GRADOS] [--dist FACTOR] [--light 0..1]
- *               [--morph INDICE:PESO ...] [--quad] [--frames N]
+ *               [--morph INDICE:PESO ...] [--quad] [--frames N] [--no-readback]
  */
 #include "render.h"
 
@@ -69,6 +69,7 @@ static void usage(FILE *f) {
             "  --morph I:P     fija el peso del morph I (repelible)\n"
             "  --quad          dibuja dos quads 2D encima (prueba de la capa 2D)\n"
             "  --frames N      repite el cuadro N veces y mide ms/cuadro (1)\n"
+            "  --no-readback   no copia pixeles a CPU (prueba de rendimiento; no guarda PPM)\n"
             "  --help          esta ayuda\n");
 }
 
@@ -80,7 +81,7 @@ int main(int argc, char **argv) {
     int width = 640, height = 480, frames = 1;
     float yaw = 35.0f, pitch = -20.0f, fov = 55.0f, dist = 2.4f, light = 0.25f;
     struct { uint32_t idx; float weight; } morphs[32];
-    int nmorphs = 0, add_quads = 0;
+    int nmorphs = 0, add_quads = 0, no_readback = 0;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--entry") && i + 1 < argc) entry = strtol(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -91,6 +92,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--dist") && i + 1 < argc) dist = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--light") && i + 1 < argc) light = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--quad")) add_quads = 1;
+        else if (!strcmp(argv[i], "--no-readback")) no_readback = 1;
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--morph") && i + 1 < argc && nmorphs < 32) {
             unsigned idx = 0; float w = 0.0f;
@@ -108,6 +110,7 @@ int main(int argc, char **argv) {
     char err[256] = "";
     render_engine *e = render_engine_create(width, height, err, sizeof err);
     if (!e) { fprintf(stderr, "render_test: %s\n", err); return 1; }
+    if (no_readback) render_engine_set_readback(e, 0);
     render_mesh *m = render_mesh_load(e, asset, entry, err, sizeof err);
     if (!m) { fprintf(stderr, "render_test: %s\n", err); render_engine_destroy(e); return 1; }
     for (int i = 0; i < nmorphs; i++) {
@@ -175,7 +178,7 @@ int main(int argc, char **argv) {
     clock_gettime(CLOCK_MONOTONIC, &t1);
     const double total_ms = ((double)(t1.tv_sec - t0.tv_sec) * 1000.0 +
                              (double)(t1.tv_nsec - t0.tv_nsec) / 1e6);
-    if (render_engine_save_ppm(e, out, err, sizeof err) != 0) {
+    if (!no_readback && render_engine_save_ppm(e, out, err, sizeof err) != 0) {
         fprintf(stderr, "render_test: %s\n", err);
         render_texture_destroy(e, tex2d);
         render_mesh_destroy(e, m);

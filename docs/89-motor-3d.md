@@ -134,3 +134,10 @@ imagen, blitea el target offscreen (letterbox/scale lineal al extent real) y pre
 sincronización de semáforos. `render_engine_create` (offscreen) queda igual para CI/headless;
 en Linux `create_window` devuelve error. Compilación verificada en CI para Linux y `arm64-v8a`;
 la presentación real en pantalla se probará al conectar el host Android.
+
+## Lectura a CPU opcional (26/12/2026)
+
+`render_engine_set_readback(e, 0)` evita `vkCmdCopyImageToBuffer` y el volcado a CPU por
+cuadro; el target se queda en GPU listo para `render_engine_present`. `render_test`/`scene_test`
+aceptan `--no-readback` para medir el coste real de render sin la copia a host; por defecto
+sigue activo (CI y capturas).

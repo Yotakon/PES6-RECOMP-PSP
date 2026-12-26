@@ -70,6 +70,9 @@ int render_mesh_set_bones(render_mesh *m, const float *mats, uint32_t count);
 uint32_t render_mesh_morph_count(const render_mesh *m);
 int render_mesh_set_morph(render_mesh *m, uint32_t index, float weight);
 
+/* Lectura de píxeles a CPU: por defecto sí (capturas/CI); en tiempo real se puede apagar
+ * para no copiar el target cada cuadro (el present usa la imagen del target directamente). */
+void render_engine_set_readback(render_engine *e, int on);
 const uint8_t *render_engine_pixels(const render_engine *e, int *w, int *h);
 int render_engine_save_ppm(const render_engine *e, const char *path, char *err, size_t errlen);
 uint64_t render_engine_draw_calls(const render_engine *e);

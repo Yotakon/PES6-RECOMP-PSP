@@ -5,7 +5,7 @@
  * medir draw calls/ms por cuadro en lavapipe o en el Adreno 650.
  *
  *   scene_test <estadio.p6pak> <id-entrada> <cuerpo.p6m> <salida.ppm>
- *              [--bodies N] [--width W] [--height H] [--frames F]
+ *              [--bodies N] [--width W] [--height H] [--frames F] [--no-readback]
  */
 #include "render.h"
 
@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         fprintf(stdout,
                 "uso: scene_test <estadio.p6pak> <id-entrada> <cuerpo.p6m> <salida.ppm>\n"
-                "                 [--bodies N] [--width W] [--height H] [--frames F]\n");
+                "                 [--bodies N] [--width W] [--height H] [--frames F] [--no-readback]\n");
         return 0;
     }
     if (argc < 5) {
@@ -82,12 +82,13 @@ int main(int argc, char **argv) {
     }
     const char *stadium_path = argv[1], *body_path = argv[3], *out = argv[4];
     const long entry = strtol(argv[2], NULL, 0);
-    int width = 640, height = 480, nbodies = 22, frames = 1;
+    int width = 640, height = 480, nbodies = 22, frames = 1, no_readback = 0;
     for (int i = 5; i < argc; i++) {
         if (!strcmp(argv[i], "--bodies") && i + 1 < argc) nbodies = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--height") && i + 1 < argc) height = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--no-readback")) no_readback = 1;
         else { fprintf(stderr, "scene_test: opcion desconocida %s\n", argv[i]); return 2; }
     }
     if (nbodies < 0) nbodies = 0;
@@ -97,6 +98,7 @@ int main(int argc, char **argv) {
     char err[256] = "";
     render_engine *e = render_engine_create(width, height, &err[0], sizeof err);
     if (!e) { fprintf(stderr, "scene_test: %s\n", err); return 1; }
+    if (no_readback) render_engine_set_readback(e, 0);
     render_mesh *stadium = render_mesh_load(e, stadium_path, entry, err, sizeof err);
     if (!stadium) { fprintf(stderr, "scene_test: %s\n", err); render_engine_destroy(e); return 1; }
     render_mesh *body = render_mesh_load(e, body_path, -1, err, sizeof err);
@@ -161,7 +163,7 @@ int main(int argc, char **argv) {
     clock_gettime(CLOCK_MONOTONIC, &t1);
     const double total_ms = ((double)(t1.tv_sec - t0.tv_sec) * 1000.0 +
                              (double)(t1.tv_nsec - t0.tv_nsec) / 1e6);
-    if (render_engine_save_ppm(e, out, err, sizeof err) != 0) {
+    if (!no_readback && render_engine_save_ppm(e, out, err, sizeof err) != 0) {
         fprintf(stderr, "scene_test: %s\n", err);
         render_mesh_destroy(e, body); render_mesh_destroy(e, stadium); render_engine_destroy(e);
         return 1;
