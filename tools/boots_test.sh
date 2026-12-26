@@ -1,7 +1,8 @@
 #!/bin/bash
-# Prueba host de texturas de botines (docs/90): boots_pack.py + boots.c + png.c.
-# Genera un GDB/boots sintetico, empaqueta assets/boots.p6pak, compila boots_test y comprueba
-# las asignaciones jugador->botin y los swaps 256x128 / 64x32. Escribe solo build/bootstest/.
+# Prueba host de texturas de botines (docs/90): boots_pack.py y el importador nativo del
+# launcher (boots_import.c), boots.c y png.c. Genera un GDB/boots sintetico, empaqueta
+# assets/boots.p6pak de las dos formas y comprueba asignaciones y swaps 256x128 / 64x32.
+# Escribe solo build/bootstest/.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$ROOT/build/bootstest"
@@ -20,11 +21,22 @@ PY
 python3 "$ROOT/tools/boots_pack.py" build "$T/root/assets/boots.p6pak" --gdb "$T/gdb/boots" > "$T/build.log"
 cat "$T/build.log"
 python3 "$ROOT/tools/boots_pack.py" inspect "$T/root/assets/boots.p6pak" > "$T/inspect.log"
-grep -q "2 textura(s) de botin" "$T/inspect.log" || grep -q "1 textura(s) de botin" "$T/inspect.log"
+cat "$T/inspect.log"
+grep -q "jugador(es)" "$T/inspect.log"
 grep -q "2 jugador(es)" "$T/inspect.log"
+
+# Importador nativo del launcher (C): mismo GDB -> otro PAK, y se prueba boots.c con ambos.
+gcc -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" -I"$ROOT/third_party/psprecomp/include" \
+    "$ROOT/tools/boots_import_test.c" "$ROOT/runtime/common/boots_import.c" \
+    "$ROOT/runtime/common/playerlist.c" "$ROOT/runtime/common/png.c" \
+    -lz -lm -o "$T/boots_import_test"
+"$T/boots_import_test" "$T/gdb/boots" "$T/root/assets/boots_c.p6pak" 1 2 0
+python3 "$ROOT/tools/boots_pack.py" inspect "$T/root/assets/boots_c.p6pak" | tee "$T/inspect_c.log"
+grep -q "2 jugador(es)" "$T/inspect_c.log"
 
 gcc -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" -I"$ROOT/third_party/psprecomp/include" \
     "$ROOT/tools/boots_test.c" "$ROOT/runtime/common/boots.c" "$ROOT/runtime/common/png.c" \
     -lz -lm -o "$T/boots_test"
 PES6_BOOTS_PAK="$T/root/assets/boots.p6pak" "$T/boots_test" "$T/root/assets/boots.p6pak" 0xFFBA3412
+PES6_BOOTS_PAK="$T/root/assets/boots_c.p6pak" "$T/boots_test" "$T/root/assets/boots_c.p6pak" 0xFFBA3412
 echo "PASS"

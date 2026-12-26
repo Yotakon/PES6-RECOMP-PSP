@@ -260,3 +260,61 @@ int pes6_png_save(const char *path, const uint32_t *px, int w, int h) {
     fclose(f);
     return 0;
 }
+
+typedef struct { uint8_t *p; size_t n, cap; int bad; } pngbuf;
+static void pb_bytes(pngbuf *b, const void *d, size_t n) {
+    if (b->bad) return;
+    if (b->n + n > b->cap) {
+        size_t c = b->cap ? b->cap * 2 : 4096;
+        while (c < b->n + n) c *= 2;
+        uint8_t *q = realloc(b->p, c);
+        if (!q) { b->bad = 1; return; }
+        b->p = q; b->cap = c;
+    }
+    if (n) memcpy(b->p + b->n, d, n);
+    b->n += n;
+}
+
+static void pb_chunk(pngbuf *b, const char *type, const uint8_t *data, size_t n) {
+    uint8_t len[4];
+    be32w(len, (uint32_t)n);
+    pb_bytes(b, len, 4);
+    pb_bytes(b, type, 4);
+    if (n) pb_bytes(b, data, n);
+    uLong crc = crc32(0L, Z_NULL, 0);
+    crc = crc32(crc, (const Bytef *)type, 4);
+    if (n) crc = crc32(crc, data, (uInt)n);
+    uint8_t c[4];
+    be32w(c, (uint32_t)crc);
+    pb_bytes(b, c, 4);
+}
+
+int pes6_png_encode(const uint32_t *px, int w, int h, uint8_t **out, size_t *outlen) {
+    if (out) *out = NULL;
+    if (outlen) *outlen = 0;
+    if (!out || !outlen || !px || w <= 0 || h <= 0) return -1;
+    const size_t row = (size_t)w * 4, raw = (row + 1) * (size_t)h;
+    uint8_t *buf = malloc(raw);
+    if (!buf) return -1;
+    for (int y = 0; y < h; y++) {                 /* filtro 0 y los texeles tal cual (RGBA en LE) */
+        buf[(row + 1) * (size_t)y] = 0;
+        memcpy(buf + (row + 1) * (size_t)y + 1, px + (size_t)y * w, row);
+    }
+    uLongf zlen = compressBound((uLong)raw);
+    uint8_t *z = malloc(zlen);
+    if (!z || compress2(z, &zlen, buf, (uLong)raw, 6) != Z_OK) { free(z); free(buf); return -1; }
+    pngbuf b = { 0 };
+    static const uint8_t sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    pb_bytes(&b, sig, 8);
+    uint8_t ihdr[13];
+    be32w(ihdr, (uint32_t)w); be32w(ihdr + 4, (uint32_t)h);
+    ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+    pb_chunk(&b, "IHDR", ihdr, sizeof ihdr);
+    pb_chunk(&b, "IDAT", z, (size_t)zlen);
+    pb_chunk(&b, "IEND", NULL, 0);
+    free(z); free(buf);
+    if (b.bad) { free(b.p); return -1; }
+    *out = b.p;
+    *outlen = b.n;
+    return 0;
+}

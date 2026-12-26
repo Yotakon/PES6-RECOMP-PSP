@@ -496,7 +496,6 @@ int main(int argc, char **argv) {
     pes6_mesh_scan_native(psp_io_root());       /* assets/heads/<id>.p6m (nativo) */
     pes6_p6mesh_init();                          /* escena nativa P6M en el GE */
     pes6_p6mbody_init(psp_io_root());             /* cuerpos P6M nativos en assets/bodies */
-    pes6_boots_init(psp_io_root());             /* assets/boots.p6pak (docs/90) */
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
     /* we10psp is 20 MB in memory: its BSS reaches 0x09C0C000 and contains the
@@ -569,6 +568,7 @@ int main(int argc, char **argv) {
         }
         pes6_kits_init(psp_io_root(), mods, v[i].id);   /* solo assets/kits.p6pak (docs/82/84) */
         pes6_balls_init(mods);                  /* solo assets/balls/*.p6m nativos (docs/45) */
+        pes6_boots_init(psp_io_root());         /* assets/boots.p6pak (el launcher puede importarlo antes) */
     }
     pes6_mpeg_init();
     pes6_atrac_init();

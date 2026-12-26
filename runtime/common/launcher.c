@@ -9,6 +9,7 @@
  * the chosen one, its description and EDITAR. Text comes from a 5x7 bitmap font smoothed when
  * scaled; nothing is taken from the game's data. Its words are in the phone's language (lang.h). */
 #include "assetconv.h"
+#include "boots_import.h"
 #include "launcher.h"
 #include "flow_icons.h"
 #include "lang.h"
@@ -542,7 +543,7 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 /* ---- the rows ------------------------------------------------------------ */
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
-       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS,
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS, ROW_BOOTS,
        ROW_GAME_CTRL, ROW_KICKBAR, ROW_CLOTH, ROW_COMMENTARY, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's categories */
 
@@ -573,6 +574,7 @@ static int rows(const pes6_launcher *l, int *kind) {
         if (l->n > 1) kind[n++] = ROW_VERSION;
         kind[n++] = ROW_CONV;
         kind[n++] = ROW_MODELS;
+        kind[n++] = ROW_BOOTS;
         if (l->android) kind[n++] = ROW_CHANNEL;
         break;
     default: break;
@@ -580,7 +582,7 @@ static int rows(const pes6_launcher *l, int *kind) {
     return n;
 }
 static int is_button(int kind) {
-    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_CONV || kind == ROW_MODELS;
+    return kind == ROW_ISO || kind == ROW_CTLPAGE || kind == ROW_PADMAP || kind == ROW_PATCHES || kind == ROW_ONLINE || kind == ROW_CONV || kind == ROW_MODELS || kind == ROW_BOOTS;
 }
 
 
@@ -605,6 +607,7 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_PATCHES: return L("Patches", "Parches");
     case ROW_CONV:    return L("Conversion", "Conversión");
     case ROW_MODELS:  return L("3D models", "Modelos 3D");
+    case ROW_BOOTS:   return L("Import boots", "Importar botines");
     case ROW_ONLINE:  return "Online";
     case ROW_VOL:     return L("Volume", "Volumen");
     case ROW_VOLMUS:  return L("Music", "Música");
@@ -661,6 +664,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         out[0] = L("No", "No"); out[1] = L("Spanish", "Español"); *current = s->commentary; return 2;
     case ROW_CONV:     out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_MODELS:   out[0] = L("Open", "Abrir"); *current = 0; return 1;
+    case ROW_BOOTS:    out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_PATCHES: case ROW_ONLINE:
                        out[0] = L("Open", "Abrir"); *current = 0; return 1;
     case ROW_VERSION:
@@ -711,6 +715,7 @@ static const char *row_help(const pes6_launcher *l, int kind) {
         return L("The PS2 PES6 commentator. Only Spanish for now.", "El comentarista del PES6 de PS2. De momento solo en español.");
     case ROW_CONV:    return L("Convert PC faces/balls and PES 2019-2021 faces to native assets.", "Convierte caras/balones de PC y caras PES 2019-2021 a assets nativos.");
     case ROW_MODELS:  return L("P6M 3D model viewer, converter and checker.", "Visor, conversión y validación de modelos 3D P6M.");
+    case ROW_BOOTS:   return L("Import GDB/boots PNGs into assets/boots.p6pak.", "Importa los PNG de GDB/boots a assets/boots.p6pak.");
     case ROW_ONLINE:  return L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.");
     case ROW_VOL:     return L("Everything the game plays, up to full scale.", "Todo lo que suena en el juego, hasta el máximo.");
     case ROW_VOLMUS:  return L("The menus' music.", "La música de los menús.");
@@ -2395,6 +2400,7 @@ static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
 
 static void conv_open(pes6_launcher *l);
 static void models_open(pes6_launcher *l);
+static void boots_open(pes6_launcher *l);
 
 
 static int row_act(pes6_launcher *l, int kind) {
@@ -2406,6 +2412,7 @@ static int row_act(pes6_launcher *l, int kind) {
     case ROW_ONLINE:  return online_open(l);
     case ROW_CONV:    conv_open(l); return -1;
     case ROW_MODELS:  models_open(l); return -1;
+    case ROW_BOOTS:   boots_open(l); return -1;
     default:          return -1;
     }
 }
@@ -2634,6 +2641,10 @@ static void fb_scan(const char *path, int files) {
     if (g_fb_n > 1) qsort(g_fb + 1, (size_t)(g_fb_n - 1), sizeof g_fb[0], fb_cmp);
 }
 
+static int fb_back_page(const pes6_launcher *l) {
+    return l->fb_for == 3 ? 9 : 6;
+}
+
 static void fb_enter(pes6_launcher *l, const char *name) {
     if (l->fb_for == 2 && l->fb_sel >= 0 && l->fb_sel < g_fb_n && g_fb[l->fb_sel].file) {
         fb_join(l->fb_path, name, l->conv_dt00, sizeof l->conv_dt00);
@@ -2673,6 +2684,19 @@ static void fb_open(pes6_launcher *l, int which) {
         if (!fb_is_dir(start) && fb_is_dir(l->io_root)) snprintf(start, sizeof start, "%s", l->io_root);
         if (!fb_is_dir(start)) snprintf(start, sizeof start, "/");
         snprintf(l->fb_path, sizeof l->fb_path, "%s", start);
+    } else if (which == 3) {
+        char start[700] = "";
+        const char *env = getenv("PES6_BOOTS_GDB");
+        if (l->boots_in[0] && fb_is_dir(l->boots_in)) snprintf(start, sizeof start, "%s", l->boots_in);
+        else if (env && *env && fb_is_dir(env)) snprintf(start, sizeof start, "%s", env);
+        else if (fb_is_dir("/storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB/boots"))
+            snprintf(start, sizeof start, "%s", "/storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB/boots");
+        else if (fb_is_dir("/storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB"))
+            snprintf(start, sizeof start, "%s", "/storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB");
+        else if (fb_is_dir("/storage/emulated/0")) snprintf(start, sizeof start, "%s", "/storage/emulated/0");
+        else if (fb_is_dir(l->io_root)) snprintf(start, sizeof start, "%s", l->io_root);
+        if (!start[0]) snprintf(start, sizeof start, "/");
+        snprintf(l->fb_path, sizeof l->fb_path, "%s", start);
     } else {
         snprintf(l->fb_path, sizeof l->fb_path, "%s", which ? l->conv_out : l->conv_in);
         if (!l->fb_path[0]) snprintf(l->fb_path, sizeof l->fb_path, "%s", l->io_root[0] ? l->io_root : "/");
@@ -2684,13 +2708,21 @@ static void fb_open(pes6_launcher *l, int which) {
 
 static void fb_use(pes6_launcher *l) {
     if (l->fb_for == 2) { l->page = 6; return; }
+    if (l->fb_for == 3) {
+        snprintf(l->boots_in, sizeof l->boots_in, "%s", l->fb_path);
+        l->boots_msg[0] = 0;
+        l->page = 9;
+        return;
+    }
     if (l->fb_for) snprintf(l->conv_out, sizeof l->conv_out, "%s", l->fb_path);
     else snprintf(l->conv_in, sizeof l->conv_in, "%s", l->fb_path);
     l->page = 6;
 }
 
 static void fb_draw(const pes6_launcher *l, uint32_t *px) {
-    header(px, l->fb_for == 2 ? L("Choose dt00_x64.cpk", "Elegir dt00_x64.cpk") : L("Choose folder", "Elegir carpeta"));
+    header(px, l->fb_for == 2 ? L("Choose dt00_x64.cpk", "Elegir dt00_x64.cpk")
+                  : l->fb_for == 3 ? L("Choose GDB boots folder", "Elegir carpeta GDB/boots")
+                  : L("Choose folder", "Elegir carpeta"));
     at(0.5f * EX, EY);
     text_marquee(px, HUB_X, 58, 428 + EX, l->fb_path, &HELP, CREAM);
     for (int i = 0; i < FB_ROWS; i++) {
@@ -2705,14 +2737,15 @@ static void fb_draw(const pes6_launcher *l, uint32_t *px) {
     page_button(px, HUB_X, 194, 428 + EX, 22,
                 l->fb_for == 2 ? L("Cancel", "Cancelar") : L("Use this folder", "Usar esta carpeta"), 0, 1);
     info_bar(px, l->fb_for == 2 ? L("PES 2021 common data file (dt00_x64.cpk).", "Archivo de datos comunes de PES 2021 (dt00_x64.cpk).")
+            : l->fb_for == 3 ? L("Folder with map.txt and the boot PNGs (GDB/boots).", "Carpeta con map.txt y los PNG de botines (GDB/boots).")
             : l->fb_for ? L("Choose the output folder.", "Elige la carpeta de salida.")
                         : L("Choose the input folder.", "Elige la carpeta de entrada."));
     hints(px, L("\x05\x06 Select", "\x05\x06 Elegir"), L("\x04 Open", "\x04 Abrir"), L("\x03 Back", "\x03 Atrás"));
 }
 
 static int fb_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
-    if (pressed & BTN_CIRCLE) { l->page = 6; return -1; }
-    if (tap && y < 52 && x < HUB_X + 170) { l->page = 6; return -1; }
+    if (pressed & BTN_CIRCLE) { l->page = fb_back_page(l); return -1; }
+    if (tap && y < 52 && x < HUB_X + 170) { l->page = fb_back_page(l); return -1; }
     const float lx = x - 0.5f * EX, ly = y - EY;
     const int maxf = g_fb_n > FB_ROWS ? g_fb_n - FB_ROWS : 0;
     if (pressed & BTN_UP)   l->fb_sel = (l->fb_sel + g_fb_n - 1) % (g_fb_n ? g_fb_n : 1);
@@ -2925,6 +2958,89 @@ static int conv_update(pes6_launcher *l, uint32_t pressed, int tap, float x, flo
         }
     }
     (void)ly;
+    return -1;
+}
+
+/* ---- pagina Importar botines (Datos > Importar botines, docs/90) --------------------------- */
+#define BO_Y0 62
+#define BO_ROW_H 28
+#define BO_BTN_Y 118
+
+static void boots_open(pes6_launcher *l) {
+    l->page = 9;
+    l->boots_sel = 0;
+    l->boots_msg[0] = 0;
+    if (!l->boots_in[0]) {
+        const char *env = getenv("PES6_BOOTS_GDB");
+        if (env && *env && fb_is_dir(env)) snprintf(l->boots_in, sizeof l->boots_in, "%s", env);
+        else if (fb_is_dir("/storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB/boots"))
+            snprintf(l->boots_in, sizeof l->boots_in, "%s", "/storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB/boots");
+    }
+}
+
+static void boots_import_run(pes6_launcher *l) {
+    if (!l->boots_in[0] || !fb_is_dir(l->boots_in)) {
+        snprintf(l->boots_msg, sizeof l->boots_msg, "%s", L("Choose the GDB/boots folder first.", "Elige primero la carpeta GDB/boots."));
+        return;
+    }
+    char out[1100];
+    snprintf(out, sizeof out, "%s/assets/boots.p6pak", l->io_root[0] ? l->io_root : ".");
+    int nt = 0, np = 0, nsk = 0;
+    char emsg[200] = "";
+    if (pes6_boots_import_folder(l->boots_in, out, &nt, &np, &nsk, emsg, sizeof emsg) != 0) {
+        snprintf(l->boots_msg, sizeof l->boots_msg, "%s", emsg[0] ? emsg : L("No se pudo importar.", "No se pudo importar."));
+        return;
+    }
+    if (nsk)
+        snprintf(l->boots_msg, sizeof l->boots_msg,
+                 L("Imported: %d textures, %d players (%d skipped)", "Importado: %d texturas, %d jugadores (%d omitidos)"),
+                 nt, np, nsk);
+    else
+        snprintf(l->boots_msg, sizeof l->boots_msg,
+                 L("Imported: %d textures, %d players", "Importado: %d texturas, %d jugadores"), nt, np);
+}
+
+static void boots_draw(const pes6_launcher *l, uint32_t *px) {
+    header(px, L("Import boots", "Importar botines"));
+    at(0.5f * EX, EY);
+    const float w = 428 + EX;
+    const int f0 = l->boots_sel == 0, f1 = l->boots_sel == 1;
+    gold_bar(px, HUB_X, BO_Y0, w, BO_ROW_H, f0);
+    const uint32_t ink = f0 ? GOLD_INK : GOLD_TXT;
+    text_draw(px, HUB_X + 14, BO_Y0 + (BO_ROW_H - LABEL.cap) / 2, L("GDB boots folder", "Carpeta GDB/boots"), &LABEL, ink, ink, 0);
+    char sp[700];
+    if (l->boots_in[0]) short_path(sp, sizeof sp, l->boots_in);
+    else snprintf(sp, sizeof sp, "%s", L("Choose folder", "Elegir carpeta"));
+    text_marquee(px, HUB_X + w - 14 - 250, BO_Y0 + (BO_ROW_H - VALUE.cap) / 2, 250, sp, &VALUE, ink);
+    page_button(px, HUB_X, BO_BTN_Y, w, BO_ROW_H, L("Import", "Importar"), f1, 1);
+    char outp[1024];
+    snprintf(outp, sizeof outp, "%s: assets/boots.p6pak", l->io_root[0] ? l->io_root : ".");
+    short_path(sp, sizeof sp, outp);
+    text_draw(px, HUB_X + 2, 158, sp, &HELP, CREAM, CREAM, 0);
+    if (l->boots_msg[0]) wrap2(px, HUB_X + 2, 176, w - 6, l->boots_msg, CREAM);
+    const char *help = f0 ? L("GDB/boots folder with map.txt and the PNGs; player names use playerlist.txt.",
+                              "Carpeta GDB/boots con map.txt y los PNG; los nombres usan playerlist.txt.")
+                          : L("Build assets/boots.p6pak (textures 256x128 and player map).",
+                              "Genera assets/boots.p6pak (texturas 256x128 y mapa de jugadores).");
+    info_bar(px, help);
+    hints(px, L("\x05\x06 Select", "\x05\x06 Elegir"), L("\x04 Open / Import", "\x04 Abrir / Importar"), L("\x03 Back", "\x03 Atrás"));
+}
+
+static int boots_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
+    if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
+    if (tap && y < 56 && x < HUB_X + 170) { l->page = 0; return -1; }
+    if (pressed & (BTN_UP | BTN_DOWN)) l->boots_sel ^= 1;
+    if (pressed & BTN_CROSS) {
+        if (l->boots_sel == 0) fb_open(l, 3);
+        else boots_import_run(l);
+        return -1;
+    }
+    if (tap) {
+        const float lx = x - 0.5f * EX, ly = y - EY;
+        const float w = 428 + EX;
+        if (inside(lx, ly, HUB_X, BO_Y0, w, BO_ROW_H, 2)) { l->boots_sel = 0; fb_open(l, 3); }
+        else if (inside(lx, ly, HUB_X, BO_BTN_Y, w, BO_ROW_H, 2)) { l->boots_sel = 1; boots_import_run(l); }
+    }
     return -1;
 }
 
@@ -3322,6 +3438,7 @@ void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
 }
 
 static void page_draw(const pes6_launcher *l, uint32_t *px) {
+    if (l->page == 9) { boots_draw(l, px); return; }
     if (l->page == 8) { models_draw(l, px); return; }
     if (l->page == 7) { fb_draw(l, px); return; }
     if (l->page == 6) { conv_draw(l, px); return; }
@@ -3392,6 +3509,7 @@ int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, 
         conv_progress(l);
         if (l->conv_running) return -1;
     }
+    if (l->page == 9) return boots_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 8) return models_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 7) return fb_update(l, pressed, tap, tx * CW, ty * CH);
     if (l->page == 6) return conv_update(l, pressed, tap, tx * CW, ty * CH);

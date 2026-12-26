@@ -30,6 +30,23 @@ resuelve `jugador -> textura`. `PES6_BOOTS=0` lo apaga.
   de UV del juego no deje de mostrar el botin personalizado. La copia 64x32 se usa en los
   jugadores lejanos.
 
+## Launcher: Datos > Importar botines
+
+En el launcher, **Datos** tiene la fila **Import boots / Importar botines** (page 9 de
+`runtime/common/launcher.c`):
+
+1. **GDB boots folder / Carpeta GDB/boots** abre el navegador de carpetas (modo 3:
+   solo carpetas, con `map.txt`). Por defecto propone
+   `/storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB/boots` (o `PES6_BOOTS_GDB`).
+2. **Import / Importar** llama al importador nativo en C
+   (`runtime/common/boots_import.c`, sin Python/Pillow): lee `map.txt`, resuelve nombres con
+   `playerlist.c`, decodifica cada PNG con `png.c`, compone 256x128 con los tres paneles
+   (misma formula que `boots_pack.py`) y escribe `<raiz>/assets/boots.p6pak` (temporal `.tmp`
+   + `rename`). Muestra cuantas texturas y jugadores importo, y cuantos omitio.
+3. La importacion se hace **antes** de iniciar el juego: Android inicializa `boots.c` despues
+   del launcher y en escritorio `boots.c` se inicializa tras elegir version. El juego lee el
+   PAK nuevo en la siguiente partida.
+
 ## Herramienta: `tools/boots_pack.py`
 
 ```bash
@@ -51,8 +68,9 @@ python3 tools/boots_pack.py inspect data/boots.p6pak
 ## Prueba
 
 `tools/boots_test.sh` genera un GDB/boots sintetico (PNG solido + `map.txt`), construye el
-P6PAK con `boots_pack.py`, compila `tools/boots_test.c` + `runtime/common/boots.c` +
-`runtime/common/png.c` y comprueba en host:
+P6PAK con `boots_pack.py` y tambien con el importador nativo (`tools/boots_import_test.c` +
+`boots_import.c` + `playerlist.c` + `png.c`), compila `tools/boots_test.c` +
+`runtime/common/boots.c` + `runtime/common/png.c` y comprueba en host ambos PAK:
 - `pes6_boots_init` devuelve 2 jugadores y `prepare(7/8)` la misma textura, `prepare(9)` -1.
 - Con una tabla hash de texturas simulada, `pes6_boots_swap` devuelve 256x128 para las
   direcciones de los ids 0x514..0x516 y 64x32 para 0x517..0x519, con todos los texeles del

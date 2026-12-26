@@ -23,6 +23,8 @@ uint32_t *pes6_png_load_indexed_mem(const uint8_t *data, size_t len, int *ow, in
 
 /* Guarda una imagen RGBA (0xAABBGGRR por texel) como PNG de 8 bits sin entrelazar. 0 = bien. */
 int pes6_png_save(const char *path, const uint32_t *px, int w, int h);
+/* La misma imagen PNG en memoria (malloc en *out, libre con free); 0 = bien. */
+int pes6_png_encode(const uint32_t *px, int w, int h, uint8_t **out, size_t *outlen);
 
 /* An image in memory, already RGBA. */
 typedef struct { int w, h; uint32_t *px; } pes6_img;

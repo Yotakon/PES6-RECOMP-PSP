@@ -1,7 +1,7 @@
 name: vulkan-check
 on:
   push:
-    paths: ['runtime/common/ge_vk.c', 'runtime/common/cloth_vk.h', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/boots.c', 'runtime/common/boots.h', 'runtime/common/faces.c', 'runtime/common/shaders/**', 'tools/spv2c.py', 'tools/boots_pack.py', 'tools/boots_test.c', 'tools/boots_test.sh', 'runtime/android/**', 'runtime/desktop/**', '.github/workflows/vulkan-check.yml']
+    paths: ['runtime/common/ge_vk.c', 'runtime/common/cloth_vk.h', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/boots.c', 'runtime/common/boots.h', 'runtime/common/boots_import.c', 'runtime/common/boots_import.h', 'runtime/common/faces.c', 'runtime/common/launcher.c', 'runtime/common/launcher.h', 'runtime/common/png.c', 'runtime/common/png.h', 'runtime/common/shaders/**', 'tools/spv2c.py', 'tools/boots_pack.py', 'tools/boots_test.c', 'tools/boots_import_test.c', 'tools/boots_test.sh', 'runtime/android/**', 'runtime/desktop/**', '.github/workflows/vulkan-check.yml']
   workflow_dispatch:
 jobs:
   check:

@@ -68,9 +68,12 @@ typedef struct {
     int conv_running, conv_done, conv_total, conv_failed;
     char conv_msg[200];
     struct pes6_conv_job *conv_job;
-    int fb_for;         /* 0 entrada, 1 salida, 2 archivo dt00_x64.cpk */
+    int fb_for;         /* 0 entrada, 1 salida, 2 archivo dt00_x64.cpk, 3 carpeta GDB/boots */
     char fb_path[700];
     int fb_sel, fb_first;
+    /* Datos > Importar botines (page 9): carpeta GDB/boots y resultado. */
+    int boots_sel;
+    char boots_in[700], boots_msg[200];
     /* The Online page (docs/41), page 3: the lobby server's rooms (online.h). */
     int online;         /* the host offers it (pes6_launcher_set_online) */
     int osel;           /* its focus */

@@ -99,6 +99,7 @@ add_executable(pes6
     ../common/inner.c
     ../common/balls.c
     ../common/boots.c
+    ../common/boots_import.c
     ../common/stadiums.c
     ../common/weather.c
     ../common/balltex.c
