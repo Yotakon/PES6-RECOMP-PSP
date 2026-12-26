@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
         memcpy(inst[1 + i].model, body_mat[i], sizeof body_mat[i]);
     }
 
-    float view[16], proj[16], vp[16], mvp[16];
+    float view[16], proj[16], vp[16];
     mat_view(view, center_world, 35.0f, -20.0f, rad * 1.55f);
     mat_proj(proj, 55.0f, (float)width / (float)height, rad * 0.05f, rad * 12.0f);
     mat_mul(vp, proj, view);

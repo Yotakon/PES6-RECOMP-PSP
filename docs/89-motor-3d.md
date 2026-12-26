@@ -90,3 +90,21 @@ La medida incluye grabar/envíar el command buffer; el `render_test` espera a la
 target a CPU en cada cuadro (no es una prueba de presentación en ventana). El motor muestra
 `render: Adreno (TM) 650, Vulkan 1.1`, carga P6PAK/P6M reales y saca PPM no vacíos (estadio
 4,6 % de píxeles no-fondo, cuerpo 2,4 % con encuadre automático).
+
+## Escena con estadio y 22 cuerpos (26/12/2026)
+
+`render_scene_test` combina el estadio PS2 (`0x02000208`, 183 secciones) con 22 instancias
+del cuerpo PS2 `body0996.p6m` (75 secciones cada una, skinning en shader), en el mismo render
+pass. Verificado en CI (run `51945766520`, commit `092a16e`): `5301 draw calls` en 3 cuadros.
+
+Medido en el Adreno 650 real con `PES6_VK_LIB=/system/lib64/libvulkan.so`:
+
+| Escena | Resolución | Cuadros | ms/cuadro | Draw calls/cuadro |
+|---|---:|---:|---:|---:|
+| Estadio + 22 cuerpos P6M | 640x480 | 100 | **19,980** | 1833 |
+| Estadio + 22 cuerpos P6M | 1440x816 | 100 | **25,460** | 1833 |
+
+Coste actual: ~11 µs por draw call en el Adreno 650; el siguiente cuello del motor es el
+número de draw calls por sección (agrupar por material/textura, instancing y quitar la espera
+por cuadro para la presentación). La escena de prueba sirve de referencia para medir cada
+optimización.
