@@ -71,6 +71,21 @@ typedef struct {
 } render_vertex;
 _Static_assert(sizeof(render_vertex) == 48, "vertice P6M: 48 B");
 
+/* Bloque Lighting del shader (binding 2): std140, 432 B. */
+typedef struct { float pos[4], att[4], amb[4], dif[4]; } render_light_gpu;
+typedef struct {
+    float model[16];
+    float emissive_alpha[4];
+    float ambient_g[4];
+    float mat_amb[4];
+    float mat_dif[4];
+    float counts[4];              /* nlights, lit, fog, enabled */
+    float fog_color[4];
+    float fog_end_scale[4];       /* fog_end, fog_scale */
+    render_light_gpu light[4];
+} render_light_gpu_block;
+_Static_assert(sizeof(render_light_gpu_block) == 432, "bloque de luces del shader: 432 B");
+
 struct render_texture {
     VkImage img;
     VkDeviceMemory mem;
@@ -121,10 +136,11 @@ typedef struct {
 } render_anim;
 
 struct render_mesh {
-    VkBuffer vbuf, ibuf, bbuf;
-    VkDeviceMemory vmem, imem, bmem;
-    void *bmap;
+    VkBuffer vbuf, ibuf, bbuf, lbuf;
+    VkDeviceMemory vmem, imem, bmem, lmem;
+    void *bmap, *lmap;
     render_vertex *base;
+    render_vertex *obase;
     void *vmap;
     render_morph *morph;
     uint32_t nmorph;
@@ -178,6 +194,13 @@ struct render_engine {
     VkDeviceMemory qvmem;
     void *qvmap;
     uint32_t max_quads;
+    VkPipeline pipe_ov, pipe_ov_nz;
+    VkPipelineLayout pl_ov;
+    VkShaderModule vs_ov, fs_ov;
+    VkBuffer ovbuf;
+    VkDeviceMemory ovmem;
+    void *ovmap;
+    uint32_t ovcap;
     VkSampler sampler;
     render_texture white;
     VkSurfaceKHR surf;
@@ -389,12 +412,92 @@ static int bind_tex2d(render_engine *e, render_texture *t, char *err, size_t err
     return 0;
 }
 
+static int make_pipeline_overlay(render_engine *e, int depth_test, VkPipeline *out,
+                                 char *err, size_t errlen) {
+    VkResult r = VK_SUCCESS;
+    if (!e->pl_ov) {
+        VkPushConstantRange pcr = { .stageFlags = VK_SHADER_STAGE_VERTEX_BIT, .offset = 0, .size = 64 };
+        VkPipelineLayoutCreateInfo pli = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+                                           .setLayoutCount = 1, .pSetLayouts = &e->dsl2d,
+                                           .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr };
+        r = p_vkCreatePipelineLayout(e->dev, &pli, NULL, &e->pl_ov);
+        if (r != VK_SUCCESS) return fail(err, errlen, "vkCreatePipelineLayout overlay (%d)", (int)r);
+        VkShaderModuleCreateInfo vmi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+                                         .codeSize = sizeof render_overlay_vert_spv,
+                                         .pCode = render_overlay_vert_spv };
+        r = p_vkCreateShaderModule(e->dev, &vmi, NULL, &e->vs_ov);
+        if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateShaderModule overlay vert (%d)", (int)r);
+        VkShaderModuleCreateInfo fmi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+                                         .codeSize = sizeof render_overlay_frag_spv,
+                                         .pCode = render_overlay_frag_spv };
+        r = p_vkCreateShaderModule(e->dev, &fmi, NULL, &e->fs_ov);
+        if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateShaderModule overlay frag (%d)", (int)r);
+    }
+    VkPipelineShaderStageCreateInfo stages[2] = {
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+          .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = e->vs_ov, .pName = "main" },
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+          .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = e->fs_ov, .pName = "main" } };
+    VkVertexInputBindingDescription bd = { .binding = 0, .stride = sizeof(render_overlay_vertex),
+                                           .inputRate = VK_VERTEX_INPUT_RATE_VERTEX };
+    VkVertexInputAttributeDescription ad[3] = {
+        { .location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = 0 },
+        { .location = 1, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = 12 },
+        { .location = 2, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 20 } };
+    VkPipelineVertexInputStateCreateInfo vi = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+                                                .vertexBindingDescriptionCount = 1, .pVertexBindingDescriptions = &bd,
+                                                .vertexAttributeDescriptionCount = 3, .pVertexAttributeDescriptions = ad };
+    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+                                                  .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
+    VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+                                             .viewportCount = 1, .scissorCount = 1 };
+    VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+                                                  .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE,
+                                                  .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f };
+    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+                                                .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
+    VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+                                                 .depthTestEnable = depth_test ? VK_TRUE : VK_FALSE,
+                                                 .depthWriteEnable = VK_FALSE,
+                                                 .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL };
+    VkPipelineColorBlendAttachmentState ba = { .blendEnable = VK_TRUE,
+                                               .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
+                                               .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                                               .colorBlendOp = VK_BLEND_OP_ADD,
+                                               .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+                                               .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                                               .alphaBlendOp = VK_BLEND_OP_ADD,
+                                               .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                                                 VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT };
+    VkPipelineColorBlendStateCreateInfo cb = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+                                               .attachmentCount = 1, .pAttachments = &ba };
+    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkPipelineDynamicStateCreateInfo dy = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+                                            .dynamicStateCount = 2, .pDynamicStates = dyn };
+    VkGraphicsPipelineCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+                                         .stageCount = 2, .pStages = stages,
+                                         .pVertexInputState = &vi, .pInputAssemblyState = &ia,
+                                         .pViewportState = &vp, .pRasterizationState = &rs,
+                                         .pMultisampleState = &ms, .pDepthStencilState = &ds,
+                                         .pColorBlendState = &cb, .pDynamicState = &dy,
+                                         .layout = e->pl_ov, .renderPass = e->rp, .subpass = 0 };
+    r = p_vkCreateGraphicsPipelines(e->dev, VK_NULL_HANDLE, 1, &pci, NULL, out);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateGraphicsPipelines overlay (%d)", (int)r);
+    return 0;
+}
+
 static void destroy_engine_resources(render_engine *e) {
     if (!e) return;
     if (e->dev) {
         p_vkDeviceWaitIdle(e->dev);
         for (int i = 0; i < e->nmpipes; i++) p_vkDestroyPipeline(e->dev, e->mpipes[i].pipe, NULL);
         if (e->pipe2d) p_vkDestroyPipeline(e->dev, e->pipe2d, NULL);
+        if (e->pipe_ov) p_vkDestroyPipeline(e->dev, e->pipe_ov, NULL);
+        if (e->pipe_ov_nz) p_vkDestroyPipeline(e->dev, e->pipe_ov_nz, NULL);
+        if (e->pl_ov) p_vkDestroyPipelineLayout(e->dev, e->pl_ov, NULL);
+        if (e->vs_ov) p_vkDestroyShaderModule(e->dev, e->vs_ov, NULL);
+        if (e->fs_ov) p_vkDestroyShaderModule(e->dev, e->fs_ov, NULL);
+        free_buffer(e, &e->ovbuf, &e->ovmem);
         if (e->pl2d) p_vkDestroyPipelineLayout(e->dev, e->pl2d, NULL);
         if (e->dsl2d) p_vkDestroyDescriptorSetLayout(e->dev, e->dsl2d, NULL);
         if (e->vs2d) p_vkDestroyShaderModule(e->dev, e->vs2d, NULL);
@@ -863,13 +966,15 @@ static render_engine *engine_create(int width, int height, void *window, char *e
         render_engine_destroy(e); return NULL;
     }
 
-    VkDescriptorSetLayoutBinding lbs[2] = {
+    VkDescriptorSetLayoutBinding lbs[3] = {
         { .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
           .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT },
         { .binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-          .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_VERTEX_BIT } };
+          .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_VERTEX_BIT },
+        { .binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+          .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT } };
     VkDescriptorSetLayoutCreateInfo dli = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-                                            .bindingCount = 2, .pBindings = lbs };
+                                            .bindingCount = 3, .pBindings = lbs };
     r = p_vkCreateDescriptorSetLayout(e->dev, &dli, NULL, &e->dsl);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateDescriptorSetLayout (%d)", (int)r); return NULL; }
     VkPushConstantRange pcr = { .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -897,7 +1002,15 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     r = p_vkCreateSampler(e->dev, &sci, NULL, &e->sampler);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateSampler (%d)", (int)r); return NULL; }
 
-    if (make_pipeline2d(e, err, errlen) != 0) {
+    if (make_pipeline2d(e, err, errlen) != 0 ||
+        make_pipeline_overlay(e, 1, &e->pipe_ov, err, errlen) != 0 ||
+        make_pipeline_overlay(e, 0, &e->pipe_ov_nz, err, errlen) != 0) {
+        render_engine_destroy(e); return NULL;
+    }
+    e->ovcap = 16384;
+    if (make_buffer(e, (VkDeviceSize)e->ovcap * sizeof(render_overlay_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    &e->ovbuf, &e->ovmem, &e->ovmap, err, errlen) != 0) {
         render_engine_destroy(e); return NULL;
     }
     static const uint8_t white[4] = { 255, 255, 255, 255 };
@@ -1043,6 +1156,14 @@ static render_mesh *mesh_from_model(render_engine *e, p6m_model M, const char *p
         p6m_model_free(&M);
         return NULL;
     }
+    if (make_buffer(e, (VkDeviceSize)sizeof(render_light_gpu_block), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    &m->lbuf, &m->lmem, &m->lmap, err, errlen) != 0) {
+        render_mesh_destroy(e, m);
+        p6m_model_free(&M);
+        return NULL;
+    }
+    memset(m->lmap, 0, sizeof(render_light_gpu_block));
     {
         float skin[RENDER_MAX_BONES][16];
         if (bone_rest_matrices(&M, skin, err, errlen) != 0) {
@@ -1263,14 +1384,19 @@ static render_mesh *mesh_from_model(render_engine *e, p6m_model M, const char *p
                                      .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
         VkDescriptorBufferInfo bi = { .buffer = m->bbuf, .offset = 0,
                                       .range = RENDER_MAX_BONES * 16u * sizeof(float) };
-        VkWriteDescriptorSet wr[2] = {
+        VkDescriptorBufferInfo bl = { .buffer = m->lbuf, .offset = 0,
+                                      .range = sizeof(render_light_gpu_block) };
+        VkWriteDescriptorSet wr[3] = {
             { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = dst->set,
               .dstBinding = 0, .descriptorCount = 1,
               .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &di },
             { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = dst->set,
               .dstBinding = 1, .descriptorCount = 1,
-              .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &bi } };
-        p_vkUpdateDescriptorSets(e->dev, 2, wr, 0, NULL);
+              .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &bi },
+            { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = dst->set,
+              .dstBinding = 2, .descriptorCount = 1,
+              .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &bl } };
+        p_vkUpdateDescriptorSets(e->dev, 3, wr, 0, NULL);
     }
 
     fprintf(stderr, "render: %s: %u vertices, %u triangulos, %u grupos (secciones P6M %u), %u materiales, %u texturas\n",
@@ -1477,6 +1603,64 @@ int render_mesh_update_texture_abgr(render_engine *e, render_mesh *m, uint32_t i
     return 0;
 }
 
+int render_mesh_set_vertex_offsets(render_mesh *m, const float *off3, uint32_t count) {
+    if (!m || !m->vmap || (count && !off3)) return -1;
+    if (count > m->nv) count = m->nv;
+    if (!m->obase) {
+        m->obase = (render_vertex *)malloc((size_t)m->nv * sizeof *m->obase);
+        if (!m->obase) return -1;
+        memcpy(m->obase, m->vmap, (size_t)m->nv * sizeof *m->obase);
+    }
+    render_vertex *dst = (render_vertex *)m->vmap;
+    memcpy(dst, m->obase, (size_t)m->nv * sizeof *dst);
+    for (uint32_t i = 0; i < count; i++) {
+        dst[i].pos[0] += off3[3u * i];
+        dst[i].pos[1] += off3[3u * i + 1];
+        dst[i].pos[2] += off3[3u * i + 2];
+    }
+    return 0;
+}
+
+/* Desplazamientos por vertice en espacio de reposo (tela P6M): guarda la base la primera vez y
+ * reescribe posicion = base + off3[i] en el buffer de vertices (la piel los aplica despues). */
+int render_mesh_set_vertex_offsets(render_mesh *m, const float *off3, uint32_t count);
+
+/* Luces y niebla del GE para esta malla.
+    if (!m || !m->lmap) return -1;
+    render_light_gpu_block b;
+    memset(&b, 0, sizeof b);
+    if (!l || !l->enabled) { memcpy(m->lmap, &b, sizeof b); return 0; }
+    if (model) memcpy(b.model, model, 16 * sizeof(float));
+    else for (int k = 0; k < 4; k++) b.model[5u * k] = 1.0f;
+    for (int k = 0; k < 3; k++) {
+        b.emissive_alpha[k] = l->emissive[k];
+        b.ambient_g[k] = l->ambient_g[k];
+        b.mat_amb[k] = l->mat_amb[k];
+        b.mat_dif[k] = l->mat_dif[k];
+        b.fog_color[k] = l->fog_color[k];
+    }
+    b.emissive_alpha[3] = l->mat_alpha;
+    b.ambient_g[3] = l->nsign;
+    b.counts[0] = (float)(l->nlights < 0 ? 0 : l->nlights > 4 ? 4 : l->nlights);
+    b.counts[1] = l->lit ? 1.0f : 0.0f;
+    b.counts[2] = l->fog ? 1.0f : 0.0f;
+    b.counts[3] = 1.0f;
+    b.fog_end_scale[0] = l->fog_end;
+    b.fog_end_scale[1] = l->fog_scale;
+    for (int i = 0; i < 4; i++) {
+        const render_light_src *s = &l->light[i];
+        for (int k = 0; k < 3; k++) {
+            b.light[i].pos[k] = s->pos[k];
+            b.light[i].att[k] = s->att[k];
+            b.light[i].amb[k] = s->amb[k];
+            b.light[i].dif[k] = s->dif[k];
+        }
+        b.light[i].pos[3] = s->point ? 1.0f : 0.0f;
+    }
+    memcpy(m->lmap, &b, sizeof b);
+    return 0;
+}
+
 int render_mesh_set_material_uv(render_mesh *m, uint32_t mat, float su, float sv, float ou, float ov) {
     if (!m || !m->mat || mat >= m->nmat) return -1;
     m->mat[mat].uv_scale[0] = su; m->mat[mat].uv_scale[1] = sv;
@@ -1507,8 +1691,11 @@ void render_mesh_destroy(render_engine *e, render_mesh *m) {
         free_buffer(e, &m->vbuf, &m->vmem);
         free_buffer(e, &m->ibuf, &m->imem);
         free_buffer(e, &m->bbuf, &m->bmem);
+        if (m->lmap) { p_vkUnmapMemory(e->dev, m->lmem); m->lmap = NULL; }
+        free_buffer(e, &m->lbuf, &m->lmem);
     }
     free(m->base);
+    free(m->obase);
     for (uint32_t i = 0; i < m->nmorph; i++) {
         free(m->morph[i].vidx); free(m->morph[i].dv);
         free(m->morph[i].dnv); free(m->morph[i].duv);
@@ -1645,6 +1832,107 @@ int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint
                                  .imageExtent = { (uint32_t)e->width, (uint32_t)e->height, 1 } };
         p_vkCmdCopyImageToBuffer(e->cmd, e->color_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                  e->rb, 1, &bc);
+    }
+    if (submit_wait(e, err, errlen) != 0) return -1;
+    if (e->readback) {
+        const uint8_t *src = (const uint8_t *)e->rb_map;
+        const size_t row = (size_t)e->width * 4u;
+        for (int y = 0; y < e->height; y++)
+            memcpy(e->pixels + (size_t)y * row, src + (size_t)(e->height - 1 - y) * row, row);
+    }
+    return 0;
+}
+
+int render_frame_scene_overlay(render_engine *e, const render_instance *inst, uint32_t count,
+                               const float view_proj[16], const render_overlay_batch *batches,
+                               uint32_t nbatches, char *err, size_t errlen) {
+    if (!e) return fail(err, errlen, "render: frame sin motor");
+    if (count && (!inst || !view_proj)) return fail(err, errlen, "render: escena invalida");
+    if (nbatches && !batches) return fail(err, errlen, "render: overlay invalido");
+    if (nbatches > 256) return fail(err, errlen, "render: demasiados lotes de overlay (%u)", nbatches);
+    uint32_t off[256];
+    uint32_t total = 0;
+    for (uint32_t i = 0; i < nbatches; i++) {
+        const render_overlay_batch *b = &batches[i];
+        if (b->count % 3u || (b->count && !b->verts)) return fail(err, errlen, "render: overlay invalido");
+        off[i] = total;
+        if (b->count > e->ovcap - (total > e->ovcap ? e->ovcap : total))
+            return fail(err, errlen, "render: demasiados vertices de overlay");
+        total += b->count;
+    }
+    if (total) {
+        render_overlay_vertex *dst = (render_overlay_vertex *)e->ovmap;
+        for (uint32_t i = 0; i < nbatches; i++)
+            if (batches[i].count) memcpy(dst + off[i], batches[i].verts, (size_t)batches[i].count * sizeof *dst);
+    }
+    if (begin_once(e, err, errlen) != 0) return -1;
+    VkClearValue clears[2];
+    memset(clears, 0, sizeof clears);
+    clears[0].color.float32[0] = 0.07f; clears[0].color.float32[1] = 0.09f;
+    clears[0].color.float32[2] = 0.13f; clears[0].color.float32[3] = 1.0f;
+    clears[1].depthStencil.depth = 1.0f;
+    VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
+                                  .renderPass = e->rp, .framebuffer = e->fb,
+                                  .renderArea = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } },
+                                  .clearValueCount = 2, .pClearValues = clears };
+    p_vkCmdBeginRenderPass(e->cmd, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+    VkViewport vp = { 0.0f, 0.0f, (float)e->width, (float)e->height, 0.0f, 1.0f };
+    VkRect2D sc = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } };
+    p_vkCmdSetViewport(e->cmd, 0, 1, &vp);
+    p_vkCmdSetScissor(e->cmd, 0, 1, &sc);
+    VkPipeline cur_pipe = VK_NULL_HANDLE;
+    for (uint32_t ii = 0; ii < count; ii++) {
+        const render_mesh *m = inst[ii].mesh;
+        if (!m) continue;
+        float mvp[16];
+        mat4_mul_f(mvp, view_proj, inst[ii].model);
+        VkDeviceSize voff = 0;
+        p_vkCmdBindVertexBuffers(e->cmd, 0, 1, &m->vbuf, &voff);
+        p_vkCmdBindIndexBuffer(e->cmd, m->ibuf, 0, VK_INDEX_TYPE_UINT32);
+        for (uint32_t i = 0; i < m->nsec; i++) {
+            const render_section *sec = &m->sec[i];
+            const render_material *mat = &m->mat[sec->mat];
+            render_pc pc;
+            memset(&pc, 0, sizeof pc);
+            memcpy(pc.mvp, mvp, sizeof pc.mvp);
+            pc.light[1] = -1.0f; pc.light[2] = 0.2f;
+            memcpy(pc.base_color, mat->base_color, sizeof pc.base_color);
+            pc.uv_xf[0] = mat->uv_scale[0]; pc.uv_xf[1] = mat->uv_scale[1];
+            pc.uv_xf[2] = mat->uv_offset[0]; pc.uv_xf[3] = mat->uv_offset[1];
+            pc.params[0] = mat->atest_ref / 255.0f;
+            pc.params[1] = mat->atest ? 1.0f : 0.0f;
+            const VkPipeline want = mat->pipe;
+            if (want != cur_pipe) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); cur_pipe = want; }
+            p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl, 0, 1, &mat->set, 0, NULL);
+            p_vkCmdPushConstants(e->cmd, e->pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                 0, sizeof pc, &pc);
+            p_vkCmdDrawIndexed(e->cmd, sec->count, 1, sec->first, 0, 0);
+            e->draws++;
+        }
+    }
+    if (total) {
+        VkDeviceSize voff0 = 0;
+        p_vkCmdBindVertexBuffers(e->cmd, 0, 1, &e->ovbuf, &voff0);
+        VkPipeline ovp = VK_NULL_HANDLE;
+        for (uint32_t i = 0; i < nbatches; i++) {
+            const render_overlay_batch *b = &batches[i];
+            if (b->count < 3) continue;
+            const VkPipeline want = b->depth_test ? e->pipe_ov : e->pipe_ov_nz;
+            if (want != ovp) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); ovp = want; }
+            const VkDescriptorSet set = b->tex ? b->tex->set2d : e->white.set2d;
+            p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl_ov, 0, 1, &set, 0, NULL);
+            p_vkCmdPushConstants(e->cmd, e->pl_ov, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, view_proj);
+            p_vkCmdDraw(e->cmd, b->count, 1, off[i], 0);
+            e->draws++;
+        }
+    }
+    p_vkCmdEndRenderPass(e->cmd);
+    if (e->readback) {
+        VkBufferImageCopy bc = { .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0,
+                                 .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                                 .imageOffset = { 0, 0, 0 },
+                                 .imageExtent = { (uint32_t)e->width, (uint32_t)e->height, 1 } };
+        p_vkCmdCopyImageToBuffer(e->cmd, e->color_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, e->rb, 1, &bc);
     }
     if (submit_wait(e, err, errlen) != 0) return -1;
     if (e->readback) {

@@ -21,6 +21,7 @@
 #include "png.h"
 #include "p6mbody.h"
 #include "faces.h"
+#include "render_light.h"
 
 #include <psprecomp/hle.h>
 #include "eye_uv.h"
@@ -252,12 +253,24 @@ extern void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_ke
                                             const uint32_t *abgr, int w, int h,
                                             float su, float sv, float ou, float ov,
                                             int blend, int blend_a, int blend_b, int blend_eq,
-                                            int atest, int atest_ref, int clamp_u, int clamp_v)
-    __attribute__((weak));
-extern void pes6_render_bridge_capture_ball(const float model[16]) __attribute__((weak));
+                                            int atest, int atest_ref, int clamp_u, int clamp_v,
+                                            const render_lighting *light) __attribute__((weak));
+extern void pes6_render_bridge_capture_ball_active(const float model[16],
+                                                   const render_lighting *light) __attribute__((weak));
+extern void pes6_render_bridge_capture_ball_prim_active(const float *pos, const float *nrm, const float *uv,
+                                                        const uint32_t *rgba, uint32_t nv,
+                                                        const uint32_t *tri, uint32_t nt, const float model[16],
+                                                        const uint32_t *abgr, int w, int h, uint64_t tex_key,
+                                                        int blend, int blend_a, int blend_b, int blend_eq,
+                                                        int atest, int atest_ref, int ztest, int zwrite,
+                                                        const render_lighting *light) __attribute__((weak));
+extern void pes6_render_bridge_capture_overlay_pts_active(const pes6_ge_pt *pts, int count) __attribute__((weak));
+extern void pes6_render_bridge_capture_overlay_tex_active(const uint32_t *px, int w, int h,
+                                                           const pes6_ge_tpt *pts, int count) __attribute__((weak));
 extern void pes6_render_bridge_capture_face_active(int db_id, const float world[12],
                                                    const float morph[15], const float eye_uv[4],
-                                                   const float eye_ref[4]) __attribute__((weak));
+                                                   const float eye_ref[4],
+                                                   const render_lighting *light) __attribute__((weak));
 static int hook_ball(pes6_ge_ball_fn fn, uint32_t v, uint32_t c, const pes6_ge_mesh **mesh);
 static const pes6_ge_mesh *hook_scene(const float camera[12], int *count);
 static int hook_overlay(const float view[12], pes6_ge_pt *out, int max);
@@ -1440,6 +1453,116 @@ GE_STAGE static void vshared_lights(vshared *sh) {
     sh->nsign = (S.cmd[C_REVNORMAL] & 1) ? -1.0f : 1.0f;
 }
 
+/* Copia el estado de luces/material/niebla que el GE usa al dibujar una primitiva. */
+static void capture_lighting(render_lighting *L, const draw_ctx *c) {
+    memset(L, 0, sizeof *L);
+    L->enabled = 1;
+    L->lit = (int)(S.cmd[C_LIGHTING] & 1) && !c->clear;
+    L->nsign = (S.cmd[C_REVNORMAL] & 1) ? -1.0f : 1.0f;
+    if (L->lit) {
+        vshared sh;
+        memset(&sh, 0, sizeof sh);
+        vshared_lights(&sh);
+        L->nlights = sh.nlights;
+        for (int i = 0; i < sh.nlights && i < 4; i++) {
+            for (int k = 0; k < 3; k++) {
+                L->light[i].pos[k] = sh.light[i].v[k];
+                L->light[i].att[k] = sh.light[i].att[k];
+                L->light[i].amb[k] = sh.light[i].amb[k];
+                L->light[i].dif[k] = sh.light[i].dif[k];
+            }
+            L->light[i].point = sh.light[i].point;
+        }
+        for (int k = 0; k < 3; k++) {
+            L->emissive[k] = sh.emissive[k];
+            L->ambient_g[k] = sh.ambient_g[k];
+            L->mat_amb[k] = sh.mat_amb[k];
+            L->mat_dif[k] = sh.mat_dif[k];
+        }
+        L->mat_alpha = sh.alpha;
+    } else {
+        rgb01(S.cmd[C_MATAMBIENT], L->mat_amb);
+        rgb01(S.cmd[C_MATDIFFUSE], L->mat_dif);
+        L->mat_alpha = (float)(S.cmd[C_MATALPHA] & 0xFF) / 255.0f;
+        if (L->mat_alpha <= 0.0f) L->mat_alpha = 1.0f;
+    }
+    L->fog = c->fog;
+    if (c->fog) {
+        rgb01(c->fog_col, L->fog_color);
+        L->fog_end = f24(S.cmd[C_FOGEND]);
+        L->fog_scale = f24(S.cmd[C_FOGSCALE]);
+    }
+}
+
+/* Triangulos del balon original de la PSP (tiras sin P6M): pos/UV/normal a espacio de modelo. */
+static void bridge_capture_ball_prim(int type, const vformat *f, uint32_t stride, uint32_t vaddr,
+                                     uint32_t count, const draw_ctx *c) {
+    if (!pes6_render_bridge_capture_ball_prim_active) return;
+    enum { BALL_MAXV = 1024 };
+    if (count < 3 || count > BALL_MAXV) return;
+    if (type != 3 && type != 4 && type != 5) return;
+    const uint8_t *vp = (const uint8_t *)psp_mem_ptr(vaddr, count * stride);
+    if (!vp) return;
+    static float pos[BALL_MAXV * 3], nrm[BALL_MAXV * 3], uv[BALL_MAXV * 2];
+    static uint32_t rgba[BALL_MAXV], tri[BALL_MAXV * 3];
+    const float su = f24(S.cmd[C_TEXSCALEU]), sv = f24(S.cmd[C_TEXSCALEV]);
+    const float ou = f24(S.cmd[C_TEXOFFSETU]), ov = f24(S.cmd[C_TEXOFFSETV]);
+    for (uint32_t i = 0; i < count; i++) {
+        const uint8_t *p = vp + (size_t)i * stride;
+        float x = 0, y = 0, z = 0, u = 0, v = 0, nx = 0, ny = 0, nz = 1;
+        if (f->pos == 1) { x = (int8_t)p[f->pos_off] / 128.0f; y = (int8_t)p[f->pos_off + 1] / 128.0f;
+                           z = (int8_t)p[f->pos_off + 2] / 128.0f; }
+        else if (f->pos == 2) { x = rds16(p + f->pos_off) / 32768.0f; y = rds16(p + f->pos_off + 2) / 32768.0f;
+                                z = rds16(p + f->pos_off + 4) / 32768.0f; }
+        else if (f->pos == 3) { x = rdf(p + f->pos_off); y = rdf(p + f->pos_off + 4); z = rdf(p + f->pos_off + 8); }
+        if (f->tc == 1) { u = p[f->tc_off] / 128.0f; v = p[f->tc_off + 1] / 128.0f; }
+        else if (f->tc == 2) { u = rdu16(p + f->tc_off) / 32768.0f; v = rdu16(p + f->tc_off + 2) / 32768.0f; }
+        else if (f->tc == 3) { u = rdf(p + f->tc_off); v = rdf(p + f->tc_off + 4); }
+        if (f->nrm == 1) { nx = (int8_t)p[f->nrm_off] / 127.0f; ny = (int8_t)p[f->nrm_off + 1] / 127.0f;
+                           nz = (int8_t)p[f->nrm_off + 2] / 127.0f; }
+        else if (f->nrm == 2) { nx = rds16(p + f->nrm_off) / 32767.0f; ny = rds16(p + f->nrm_off + 2) / 32767.0f;
+                                nz = rds16(p + f->nrm_off + 4) / 32767.0f; }
+        else if (f->nrm == 3) { nx = rdf(p + f->nrm_off); ny = rdf(p + f->nrm_off + 4); nz = rdf(p + f->nrm_off + 8); }
+        pos[3u * i] = x; pos[3u * i + 1] = y; pos[3u * i + 2] = z;
+        nrm[3u * i] = nx; nrm[3u * i + 1] = ny; nrm[3u * i + 2] = nz;
+        uv[2u * i] = u * su + ou; uv[2u * i + 1] = v * sv + ov;
+        uint32_t col = 0xFFFFFFFFu;
+        if (f->col == 4) col = from565(rdu16(p + f->col_off));
+        else if (f->col == 5) col = from5551(rdu16(p + f->col_off));
+        else if (f->col == 6) col = from4444(rdu16(p + f->col_off));
+        else if (f->col == 7) memcpy(&col, p + f->col_off, 4);
+        rgba[i] = col;
+    }
+    uint32_t nt = 0;
+    if (type == 3) {
+        for (uint32_t i = 0; i + 2 < count; i += 3, nt++) {
+            tri[3u * nt] = i; tri[3u * nt + 1] = i + 1; tri[3u * nt + 2] = i + 2;
+        }
+    } else if (type == 4) {
+        for (uint32_t i = 0; i + 2 < count; i++, nt++) {
+            tri[3u * nt] = i; tri[3u * nt + 1] = i + 1; tri[3u * nt + 2] = i + 2;
+        }
+    } else {
+        for (uint32_t i = 1; i + 1 < count; i++, nt++) {
+            tri[3u * nt] = 0; tri[3u * nt + 1] = i; tri[3u * nt + 2] = i + 1;
+        }
+    }
+    if (!nt) return;
+    int tw = 0, th = 0;
+    uint64_t tk = 0;
+    const uint32_t *px = bridge_tex_snapshot(&c->tex, &tw, &th, &tk);
+    if (!px) return;
+    const float W[12] = { S.world[0], S.world[1], S.world[2], S.world[3], S.world[4], S.world[5],
+                          S.world[6], S.world[7], S.world[8], S.world[9], S.world[10], S.world[11] };
+    const float m[16] = { W[0], W[1], W[2], 0.0f, W[3], W[4], W[5], 0.0f,
+                          W[6], W[7], W[8], 0.0f, W[9], W[10], W[11], 1.0f };
+    render_lighting light;
+    capture_lighting(&light, c);
+    pes6_render_bridge_capture_ball_prim_active(pos, nrm, uv, rgba, count, tri, nt, m, px, tw, th, tk,
+                                                c->blend, c->blend_a, c->blend_b, c->blend_eq,
+                                                c->atest, c->atest_ref, c->ztest, c->zwrite, &light);
+}
+
 /* The GE's vertex lighting: emissive + ambient + the diffuse term of each light, with directional
  * and point lights. Specular and spot lights are left out: PES 6's match uses neither. (px, py, pz)
  * and (nx, ny, nz) are in model space after skinning; the lights are in world space. */
@@ -2243,7 +2366,7 @@ static int face_slot(uint32_t vaddr) {
 }
 
 /* La cabeza P6M que el GE acaba de dibujar (faces_mesh): su mundo, gestos y ojos van al puente. */
-static void bridge_capture_face(void) {
+static void bridge_capture_face(const draw_ctx *c) {
     if (!pes6_render_bridge_capture_face_active) return;
     const int fid = pes6_faces_current();
     if (fid <= 0) return;
@@ -2251,7 +2374,9 @@ static void bridge_capture_face(void) {
     const float *r0 = eye_ref_get(0), *r1 = eye_ref_get(1);
     if (r0) { er[0] = r0[0]; er[1] = r0[1]; }
     if (r1) { er[2] = r1[0]; er[3] = r1[1]; }
-    pes6_render_bridge_capture_face_active(fid, S.world, g_morph_w, g_eye_uv, er);
+    render_lighting light;
+    capture_lighting(&light, c);
+    pes6_render_bridge_capture_face_active(fid, S.world, g_morph_w, g_eye_uv, er, &light);
 }
 void pes6_ge_morph_weight(uint64_t i, uint64_t bits) {   /* el peso tal cual, con su signo */
     const uint32_t b = (uint32_t)bits;
@@ -2746,6 +2871,8 @@ static float g_ov_call_cam[12];
 void pes6_ge_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count) {
     if (!g_ov_call || !px || !pts || count < 3 || w <= 0 || h <= 0) return;
     rec_overlay_tex(px, w, h, pts, count);
+    if (pes6_render_bridge_capture_overlay_tex_active)
+        pes6_render_bridge_capture_overlay_tex_active(px, w, h, pts, count);
     overlay_tex_pts_draw(g_ov_call_cmd, g_ov_call_proj, g_ov_call_cam, px, w, h, pts, count);
 }
 #define OVERLAY_CAMS 8
@@ -3062,6 +3189,8 @@ static void overlay_draw(void) {
     g_ov_call = 1;
     const int count = hook_overlay(camera, g_pts, OVERLAY_MAX);
     g_ov_call = 0;
+    if (count >= 3 && pes6_render_bridge_capture_overlay_pts_active)
+        pes6_render_bridge_capture_overlay_pts_active(g_pts, count);
     overlay_pts_draw(src_cmd, src_proj, camera, g_pts, count, 1);
 }
 
@@ -3322,11 +3451,13 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                         uint64_t tk = 0;
                         const uint32_t *px = bridge_tex_snapshot(&c.tex, &tw, &th, &tk);
                         if (px && pid > 0) {
+                            render_lighting light;
+                            capture_lighting(&light, &c);
                             pes6_render_bridge_capture_body(pid, node, tk, px, tw, th,
                                 f24(S.cmd[C_TEXSCALEU]), f24(S.cmd[C_TEXSCALEV]),
                                 f24(S.cmd[C_TEXOFFSETU]), f24(S.cmd[C_TEXOFFSETV]),
                                 c.blend, c.blend_a, c.blend_b, c.blend_eq, c.atest, c.atest_ref,
-                                c.tex.clamp_u, c.tex.clamp_v);
+                                c.tex.clamp_u, c.tex.clamp_v, &light);
                         }
                     }
                     mesh_draw(bm, &c);
@@ -3342,16 +3473,20 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_mesh *bm = NULL;
             if (bf && hook_ball(bf, S.vaddr, count, &bm)) {                 /* the mod's PC ball instead of the game's */
                 if (bm) {
-                    if (pes6_render_bridge_capture_ball) {
+                    if (pes6_render_bridge_capture_ball_active) {
                         const float W[12] = { S.world[0], S.world[1], S.world[2], S.world[3], S.world[4], S.world[5],
                                               S.world[6], S.world[7], S.world[8], S.world[9], S.world[10], S.world[11] };
                         const float m[16] = { W[0], W[1], W[2], 0.0f, W[3], W[4], W[5], 0.0f,
                                               W[6], W[7], W[8], 0.0f, W[9], W[10], W[11], 1.0f };
-                        pes6_render_bridge_capture_ball(m);
+                        render_lighting light;
+                        capture_lighting(&light, &c);
+                        pes6_render_bridge_capture_ball_active(m, &light);
                     }
                     mesh_draw(bm, &c);
                 }
                 drawable = 0;
+            } else if (drawable) {
+                bridge_capture_ball_prim(type, &f, stride, S.vaddr, count, &c);
             }
         }
         if (drawable && g_mesh && !g_mesh_skip) {
@@ -3361,7 +3496,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 sub = hook_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             }
         }
-        if (sub) { bridge_capture_face(); mesh_draw(sub, &c); g_mesh_skip = 1;
+        if (sub) { bridge_capture_face(&c); mesh_draw(sub, &c); g_mesh_skip = 1;
             g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
             g_mesh_node = g_node; g_mesh_skipped = 0; }
 

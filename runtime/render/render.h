@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "p6m.h"
+#include "render_light.h"
 
 typedef struct render_engine render_engine;
 typedef struct render_mesh render_mesh;
@@ -60,6 +61,24 @@ int render_frame_scene(render_engine *e, const render_instance *inst, uint32_t c
                        const float view_proj[16], const float light_dir[3], float light_strength,
                        char *err, size_t errlen);
 
+/* Triangulos de overlay (clima: lluvia, nieve, salpicaduras, vaho) en espacio de mundo con su
+ * textura opcional (NULL = blanca), color por vertice y prueba de profundidad sin escritura. */
+typedef struct {
+    float x, y, z, u, v;
+    float r, g, b, a;
+} render_overlay_vertex;
+
+typedef struct {
+    const render_overlay_vertex *verts;
+    uint32_t count;                 /* multiplo de 3 */
+    const render_texture *tex;      /* NULL = blanca */
+    int depth_test;                 /* 1: contra el depth buffer de la escena */
+} render_overlay_batch;
+
+int render_frame_scene_overlay(render_engine *e, const render_instance *inst, uint32_t count,
+                               const float view_proj[16], const render_overlay_batch *batches,
+                               uint32_t nbatches, char *err, size_t errlen);
+
 /* Capa 2D propia: texturas RGBA8 y quads en píxeles con origen arriba-izquierda. Se dibujan
  * encima de la escena 3D dentro del mismo render pass. */
 render_texture *render_texture_create(render_engine *e, const uint8_t *rgba, int w, int h,
@@ -102,6 +121,15 @@ int render_mesh_set_animation(render_mesh *m, uint32_t index, float time);
 int render_mesh_set_live_rig(render_mesh *m, const float *t1);
 /* Copia hasta max matrices de skin actuales (diagnostico/pruebas); devuelve cuantas copio. */
 uint32_t render_mesh_get_bones(const render_mesh *m, float *mats, uint32_t max);
+
+/* Desplazamientos por vertice en espacio de reposo (tela P6M): guarda la base la primera vez y
+ * reescribe posicion = base + off3[i] en el buffer de vertices (la piel los aplica despues). */
+int render_mesh_set_vertex_offsets(render_mesh *m, const float *off3, uint32_t count);
+
+/* Luces y niebla del GE para esta malla. `model` es la matriz de mundo 4x4 column-major que
+ * se usa para normal/posicion mundial (identidad si la malla ya viene en mundo, p. ej. skin).
+ * Con enabled=0 (por defecto) sigue el sombreado simple de render_frame_scene. */
+int render_mesh_set_lighting(render_mesh *m, const render_lighting *l, const float model[16]);
 
 /* Lectura de píxeles a CPU: por defecto sí (capturas/CI); en tiempo real se puede apagar
  * para no copiar el target cada cuadro (el present usa la imagen del target directamente). */

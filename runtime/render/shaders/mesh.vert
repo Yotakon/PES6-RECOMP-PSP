@@ -11,6 +11,24 @@ layout(set = 0, binding = 1) uniform Bones {
     mat4 bone[64];
 } bones;
 
+struct PLight {
+    vec4 pos;
+    vec4 att;
+    vec4 amb;
+    vec4 dif;
+};
+layout(set = 0, binding = 2) uniform Lighting {
+    mat4 model;
+    vec4 emissive_alpha;
+    vec4 ambient_g;
+    vec4 mat_amb;
+    vec4 mat_dif;
+    vec4 counts;          /* nlights, lit, fog, enabled */
+    vec4 fog_color;
+    vec4 fog_end_scale;   /* fog_end, fog_scale */
+    PLight light[4];
+} lt;
+
 layout(push_constant) uniform PC {
     mat4 mvp;
     vec4 light;
@@ -22,6 +40,7 @@ layout(push_constant) uniform PC {
 layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_col;
 layout(location = 2) out float v_shade;
+layout(location = 3) out float v_fog;
 
 void main() {
     vec4 w = in_weights * (255.0 / 128.0);
@@ -44,9 +63,50 @@ void main() {
     }
     gl_Position = pc.mvp * vec4(pos, 1.0);
     v_uv = in_uv * pc.uv_xf.xy + pc.uv_xf.zw;
-    v_col = in_col * pc.base_color;
-    vec3 n = length(nrm) > 1e-6 ? normalize(nrm) : vec3(0.0, 1.0, 0.0);
-    vec3 l = normalize(pc.light.xyz);
-    float ndl = abs(dot(n, l));
-    v_shade = mix(1.0, 0.55 + 0.45 * ndl, pc.light.w);
+    vec4 vcol = in_col;
+    float shade = 1.0;
+    float fogf = 1.0;
+    if (lt.counts.w > 0.5) {
+        vec3 wpos = (lt.model * vec4(pos, 1.0)).xyz;
+        vec3 wn = mat3(lt.model) * nrm;
+        float nl = length(wn);
+        if (nl > 0.00001) wn = wn / nl;
+        wn *= lt.ambient_g.w;
+        if (lt.counts.y > 0.5) {
+            vec3 amb = lt.mat_amb.rgb;
+            vec3 dif = lt.mat_dif.rgb;
+            vec3 o = lt.emissive_alpha.rgb + lt.ambient_g.rgb * amb;
+            int n = int(lt.counts.x + 0.5);
+            for (int i = 0; i < 4; i++) {
+                if (i >= n) break;
+                vec3 L = lt.light[i].pos.xyz;
+                float point = lt.light[i].pos.w;
+                if (point > 0.5) L = L - wpos;
+                float d = length(L);
+                float att = 1.0;
+                if (point > 0.5) {
+                    float q = lt.light[i].att.x + lt.light[i].att.y * d + lt.light[i].att.z * d * d;
+                    att = q > 0.0 ? 1.0 / q : 1.0;
+                    if (att > 1.0) att = 1.0;
+                }
+                float ndl = d > 0.0 ? max(dot(L / d, wn), 0.0) : 0.0;
+                o += att * (lt.light[i].amb.rgb * amb + lt.light[i].dif.rgb * dif * ndl);
+            }
+            vcol = vec4(clamp(o, 0.0, 1.0), lt.emissive_alpha.a);
+        } else {
+            vcol = vec4(in_col.rgb * lt.mat_amb.rgb, in_col.a * lt.emissive_alpha.a);
+        }
+        if (lt.counts.z > 0.5) {
+            float k = (gl_Position.w + lt.fog_end_scale.x) * lt.fog_end_scale.y;
+            fogf = clamp(k, 0.0, 1.0);
+        }
+    } else {
+        vec3 n = length(nrm) > 1e-6 ? normalize(nrm) : vec3(0.0, 1.0, 0.0);
+        vec3 l = normalize(pc.light.xyz);
+        float ndl = abs(dot(n, l));
+        shade = mix(1.0, 0.55 + 0.45 * ndl, pc.light.w);
+    }
+    v_col = vcol * pc.base_color;
+    v_shade = shade;
+    v_fog = fogf;
 }

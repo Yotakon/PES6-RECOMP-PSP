@@ -8,7 +8,7 @@
  *
  *   game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]
  *                    [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]
- *                    [--face-id ID] [--morph] [--eye] [--inner]
+ *                    [--face-id ID] [--morph] [--eye] [--inner] [--cloth] [--ball-orig] [--overlay]
  *
  * --face-id captura la cabeza P6M de <root>/assets/heads/<ID>.p6m (o mods) para cada cuadro;
  * --morph activa los 15 gestos a 1; --eye mueve la matriz UV de ojos; --inner exige que se
@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
     }
     const char *root = argv[1], *out = argv[2];
     int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0, body_tex = 0;
-    int face_id = -1, morph = 0, eye = 0, want_inner = 0;
+    int face_id = -1, morph = 0, eye = 0, want_inner = 0, want_cloth = 0, ball_orig = 0, want_overlay = 0;
     const char *ball_path = NULL;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -164,6 +164,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--morph")) morph = 1;
         else if (!strcmp(argv[i], "--eye")) eye = 1;
         else if (!strcmp(argv[i], "--inner")) want_inner = 1;
+        else if (!strcmp(argv[i], "--cloth")) want_cloth = 1;
+        else if (!strcmp(argv[i], "--ball-orig")) ball_orig = 1;
+        else if (!strcmp(argv[i], "--overlay")) want_overlay = 1;
         else { fprintf(stderr, "game_bridge_test: opcion desconocida %s\n", argv[i]); return 2; }
     }
     if (width < 64 || height < 64 || frames < 1) { fprintf(stderr, "game_bridge_test: parametros invalidos\n"); return 2; }
@@ -245,7 +248,7 @@ int main(int argc, char **argv) {
         for (unsigned k = 0; k < sizeof nodes / sizeof nodes[0]; k++) {
             uint32_t px[4] = { cols[k], cols[k], cols[k], cols[k] };
             pes6_render_bridge_capture_body(1, nodes[k], 0x7000u + k, px, 2, 2,
-                                            8.0f, 8.0f, -8.0f, -8.0f, 0, 0, 0, 0, 1, 1, 0, 0);
+                                            8.0f, 8.0f, -8.0f, -8.0f, 0, 0, 0, 0, 1, 1, 0, 0, NULL);
         }
     }
 
@@ -296,12 +299,54 @@ int main(int argc, char **argv) {
         if (morph) for (int i = 0; i < 15; i++) face_morph[i] = 1.0f;
         if (eye) { face_eye[0] = 0.2f; face_eye[1] = 0.2f; face_eye[2] = 0.4f; face_eye[3] = 0.4f; }
     }
+    static uint32_t btex[8 * 8];
+    static const float bpos[8 * 3] = { -1.2f, -1.2f, -1.2f, 1.2f, -1.2f, -1.2f, 1.2f, 1.2f, -1.2f, -1.2f, 1.2f, -1.2f,
+                                        -1.2f, -1.2f, 1.2f, 1.2f, -1.2f, 1.2f, 1.2f, 1.2f, 1.2f, -1.2f, 1.2f, 1.2f };
+    static const float bnrm[8 * 3] = { -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
+                                        -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1 };
+    static const float buv[8 * 2] = { 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0 };
+    static const uint32_t btri[12 * 3] = { 0,1,2, 0,2,3, 4,6,5, 4,7,6, 0,4,5, 0,5,1, 1,5,6, 1,6,2, 2,6,7, 2,7,3, 3,7,4, 3,4,0 };
+    static const uint32_t bcol[8] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
+                                      0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu };
+    if (ball_orig || want_overlay) {
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++)
+            btex[y * 8 + x] = ((x ^ y) & 1) ? 0xFF3030D0u : 0xFFF0F0F0u;
+    }
+    pes6_ge_tpt ovt[3];
+    pes6_ge_pt ovp[3];
+    if (want_overlay) {
+        float inv[16];
+        if (mat4_inv_affine(inv, view) != 0) { fprintf(stderr, "game_bridge_test: vista no inversible\n"); goto fail; }
+        const float cx = inv[12], cy = inv[13], cz = inv[14];
+        float dx = center_world[0] - cx, dy = center_world[1] - cy, dz = center_world[2] - cz;
+        const float dl = sqrtf(dx * dx + dy * dy + dz * dz);
+        dx /= dl; dy /= dl; dz /= dl;
+        const float tx = cx + dx * rad * 0.8f, ty = cy + dy * rad * 0.8f, tz = cz + dz * rad * 0.8f;
+        const float rx[3] = { inv[0], inv[1], inv[2] }, ux[3] = { inv[4], inv[5], inv[6] };
+        const float sz = rad * 0.12f;
+        const float px[3] = { tx - rx[0] * sz - ux[0] * sz, ty - rx[1] * sz - ux[1] * sz, tz - rx[2] * sz - ux[2] * sz };
+        const float qx[3] = { tx + rx[0] * sz - ux[0] * sz, ty + rx[1] * sz - ux[1] * sz, tz + rx[2] * sz - ux[2] * sz };
+        const float sx[3] = { tx - ux[0] * sz, ty - ux[1] * sz, tz - ux[2] * sz };
+        const float v[3][3] = { { px[0], px[1], px[2] }, { qx[0], qx[1], qx[2] }, { sx[0], sx[1], sx[2] } };
+        const float uv[3][2] = { { 0, 1 }, { 1, 1 }, { 0, 0 } };
+        for (int i = 0; i < 3; i++) {
+            ovt[i] = (pes6_ge_tpt){ v[i][0], v[i][1], v[i][2], uv[i][0], uv[i][1], 0xFFFFFFFFu };
+            ovp[i] = (pes6_ge_pt){ v[i][0], v[i][1], v[i][2], 0xFFFF4040u };
+        }
+    }
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     for (int f = 0; f < frames; f++) {
-        if (ball_path) pes6_render_bridge_capture_ball(b, ball_model);
+        if (ball_path) pes6_render_bridge_capture_ball(b, ball_model, NULL);
+        if (ball_orig)
+            pes6_render_bridge_capture_ball_prim(b, bpos, bnrm, buv, bcol, 8, btri, 12, ball_model,
+                                                 btex, 8, 8, 0xB001u, 0, 0, 0, 0, 1, 0x80, 1, 1, NULL);
+        if (want_overlay) {
+            pes6_render_bridge_capture_overlay_tex(btex, 8, 8, ovt, 3);
+            pes6_render_bridge_capture_overlay_pts(ovp, 3);
+        }
         if (face_id > 0)
-            pes6_render_bridge_capture_face(b, face_id, face_world, face_morph, face_eye, face_ref);
+            pes6_render_bridge_capture_face(b, face_id, face_world, face_morph, face_eye, face_ref, NULL);
         if (pes6_render_bridge_frame(b, err, sizeof err) != 0) {
             fprintf(stderr, "game_bridge_test: %s\n", err); goto fail;
         }
@@ -314,12 +359,13 @@ int main(int argc, char **argv) {
     pes6_render_bridge_stats st;
     pes6_render_bridge_stats_get(b, &st);
     fprintf(stderr, "game_bridge_test: %dx%d, %d cuadros, %.3f ms/cuadro, estadio %d (%d mallas), "
-                    "jugadores %d, cuerpos %d, caras %d, inner %d, draws %llu -> %s\n",
+                    "jugadores %d, cuerpos %d, caras %d, inner %d, tela %d, overlays %d, draws %llu -> %s\n",
             width, height, frames, ms, st.stadium, st.stadium_meshes, st.players, st.bodies,
-            st.faces, st.inner, (unsigned long long)st.draws, out);
+            st.faces, st.inner, st.cloth, st.overlays, (unsigned long long)st.draws, out);
     if ((!no_stadium && st.stadium_meshes < 1) || (!no_players && (st.players < 1 || st.bodies < 1)) ||
-        (ball_path && !st.ball) || (face_id > 0 && st.faces < 1) ||
-        (want_inner && st.inner < 1)) {
+        ((ball_path || ball_orig) && !st.ball) || (face_id > 0 && st.faces < 1) ||
+        (want_inner && st.inner < 1) || (want_cloth && st.cloth < 1) ||
+        (want_overlay && st.overlays < 1)) {
         fprintf(stderr, "game_bridge_test: escena incompleta\n"); goto fail;
     }
     pes6_render_bridge_destroy(b);

@@ -13,6 +13,7 @@
 #include <stddef.h>
 
 #include "render.h"
+#include "ge.h"
 
 typedef struct pes6_render_bridge pes6_render_bridge;
 
@@ -24,6 +25,8 @@ typedef struct {
     int ball;                      /* 1 si se dibujo el balon P6M capturado */
     int faces;                     /* cabezas P6M (cara/pelo/ojos...) dibujadas */
     int inner;                     /* cuerpos con manga inner dibujada */
+    int cloth;                     /* cuerpos con tela P6M aplicada */
+    int overlays;                  /* lotes de overlay (clima) dibujados */
     uint64_t draws;                /* draw calls del ultimo render_frame_scene */
 } pes6_render_bridge_stats;
 
@@ -54,22 +57,49 @@ void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_key,
                                      const uint32_t *abgr, int w, int h,
                                      float su, float sv, float ou, float ov,
                                      int blend, int blend_a, int blend_b, int blend_eq,
-                                     int atest, int atest_ref, int clamp_u, int clamp_v);
+                                     int atest, int atest_ref, int clamp_u, int clamp_v,
+                                     const render_lighting *light);
 /* Captura la matriz de mundo 4x3 (S.world), los 15 pesos de morph y la matriz UV de ojos
  * (su,sv,ou,ov) de la cabeza P6M del jugador `db_id` que el GE acaba de dibujar; eye_ref son
  * las densidades UV de los ojos del juego (du/dz,dv/dy por lado; 0 = sin medida). El puente
  * carga la cabeza de mesh.c (assets/heads o mods) y aplica morphs y mirada con su motor. */
 void pes6_render_bridge_capture_face(pes6_render_bridge *b, int db_id, const float world[12],
                                      const float morph[15], const float eye_uv[4],
-                                     const float eye_ref[4]);
+                                     const float eye_ref[4], const render_lighting *light);
 void pes6_render_bridge_capture_face_active(int db_id, const float world[12],
                                             const float morph[15], const float eye_uv[4],
-                                            const float eye_ref[4]);
+                                            const float eye_ref[4], const render_lighting *light);
+/* Captura un triangulo/primitiva del balon original PSP que el GE dibuja (sin P6M): pos/nrm/uv
+ * ya en espacio de modelo y UV finales, tri indices locales, model 4x4, textura ABGR y estado. */
+void pes6_render_bridge_capture_ball_prim(const float *pos, const float *nrm, const float *uv,
+                                          const uint32_t *rgba, uint32_t nv,
+                                          const uint32_t *tri, uint32_t nt, const float model[16],
+                                          const uint32_t *abgr, int w, int h, uint64_t tex_key,
+                                          int blend, int blend_a, int blend_b, int blend_eq,
+                                          int atest, int atest_ref, int ztest, int zwrite,
+                                          const render_lighting *light);
+void pes6_render_bridge_capture_ball_prim_active(const float *pos, const float *nrm, const float *uv,
+                                                 const uint32_t *rgba, uint32_t nv,
+                                                 const uint32_t *tri, uint32_t nt, const float model[16],
+                                                 const uint32_t *abgr, int w, int h, uint64_t tex_key,
+                                                 int blend, int blend_a, int blend_b, int blend_eq,
+                                                 int atest, int atest_ref, int ztest, int zwrite,
+                                                 const render_lighting *light);
+/* Captura los triangulos del overlay del GE (clima: lluvia/nieve/salpicaduras/vaho).
+ * pts sin textura: pes6_ge_pt (x,y,z,rgba); pts texturados: pes6_ge_tpt (x,y,z,u,v,rgba)
+ * con px/w/h en texels 0xAABBGGRR. El puente los dibuja en el mismo cuadro con su view_proj. */
+void pes6_render_bridge_capture_overlay_pts(const pes6_ge_pt *pts, int count);
+void pes6_render_bridge_capture_overlay_tex(const uint32_t *px, int w, int h,
+                                             const pes6_ge_tpt *pts, int count);
+void pes6_render_bridge_capture_overlay_pts_active(const pes6_ge_pt *pts, int count);
+void pes6_render_bridge_capture_overlay_tex_active(const uint32_t *px, int w, int h,
+                                                    const pes6_ge_tpt *pts, int count);
 /* Fija el P6M del balon (pruebas/host); sin fijarlo se usa pes6_balls_p6m_path() si existe. */
 void pes6_render_bridge_set_ball_p6m(pes6_render_bridge *b, const char *path);
 /* Matriz de mundo 4x4 del balon P6M capturada por ge.c al dibujarlo. */
-void pes6_render_bridge_capture_ball(pes6_render_bridge *b, const float model[16]);
-void pes6_render_bridge_capture_ball_active(const float model[16]);
+void pes6_render_bridge_capture_ball(pes6_render_bridge *b, const float model[16],
+                                     const render_lighting *light);
+void pes6_render_bridge_capture_ball_active(const float model[16], const render_lighting *light);
 /* Dibuja el cuadro actual al target del motor con camara, estadio y jugadores del partido. */
 int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen);
 void pes6_render_bridge_stats_get(const pes6_render_bridge *b, pes6_render_bridge_stats *out);
