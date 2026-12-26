@@ -1621,11 +1621,7 @@ int render_mesh_set_vertex_offsets(render_mesh *m, const float *off3, uint32_t c
     return 0;
 }
 
-/* Desplazamientos por vertice en espacio de reposo (tela P6M): guarda la base la primera vez y
- * reescribe posicion = base + off3[i] en el buffer de vertices (la piel los aplica despues). */
-int render_mesh_set_vertex_offsets(render_mesh *m, const float *off3, uint32_t count);
-
-/* Luces y niebla del GE para esta malla.
+int render_mesh_set_lighting(render_mesh *m, const render_lighting *l, const float model[16]) {
     if (!m || !m->lmap) return -1;
     render_light_gpu_block b;
     memset(&b, 0, sizeof b);
