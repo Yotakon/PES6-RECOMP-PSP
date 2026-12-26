@@ -499,13 +499,7 @@ static render_mesh *face_mesh_from_pes6(pes6_render_bridge *b, const pes6_mesh *
         }
     }
     if (!nv_tot || !nt_tot) return NULL;
-    /* Dos pasadas del pelo/demas piezas con alfa sin umbral GEQUAL propio (faces.c: 0xE0 y 0x04). */
-    int passes2[FACE_P_N] = { 0 };
-    for (int i = 0; i < FACE_P_N; i++) {
-        const pes6_mesh *p = parts[i];
-        if (inc[i] && tpx[i] && p->alpha && !p->atest_ref) passes2[i] = 1;
-    }
-    typedef struct { int piece, side, pass; } fgroup;
+    typedef struct { int piece, side; } fgroup;
     fgroup grp[24];
     int ng = 0;
     int eye_tris[2] = { 0, 0 };
@@ -526,16 +520,11 @@ static render_mesh *face_mesh_from_pes6(pes6_render_bridge *b, const pes6_mesh *
     }
     for (int i = 0; i < FACE_P_N && ng < 24; i++) {
         if (!inc[i]) continue;
-        const int np = passes2[i] ? 2 : 1;
         if (i == FACE_P_EYES) {
-            for (int side = 0; side < 2 && ng < 24; side++) {
-                if (!eye_tris[side]) continue;
-                for (int pass = 0; pass < np && ng < 24; pass++)
-                    grp[ng++] = (fgroup){ i, side, pass };
-            }
+            for (int side = 0; side < 2 && ng < 24; side++)
+                if (eye_tris[side]) grp[ng++] = (fgroup){ i, side };
         } else {
-            for (int pass = 0; pass < np && ng < 24; pass++)
-                grp[ng++] = (fgroup){ i, -1, pass };
+            grp[ng++] = (fgroup){ i, -1 };
         }
     }
     if (!ng) return NULL;
@@ -590,19 +579,11 @@ static render_mesh *face_mesh_from_pes6(pes6_render_bridge *b, const pes6_mesh *
     int g_write[24];
     uint32_t out_idx = 0;
     for (int g = 0; g < ng; g++) {
-        const int i = grp[g].piece, side = grp[g].side, pass = grp[g].pass;
+        const int i = grp[g].piece, side = grp[g].side;
         const pes6_mesh *p = parts[i];
-        const int np = passes2[i] ? 2 : 1;
-        int atest_ref, blend, write;
-        if (np == 2) {
-            atest_ref = pass ? 0x04 : 0xE0;
-            blend = pass ? 1 : 0;
-            write = pass ? 0 : 1;
-        } else {
-            atest_ref = p->atest_ref ? p->atest_ref : 0x80;
-            blend = p->blend ? 1 : 0;
-            write = !blend;
-        }
+        const int atest_ref = p->atest_ref ? p->atest_ref : 0x80;
+        const int blend = p->blend ? 1 : 0;
+        const int write = !blend;
         g_write[g] = write;
         face_mat_setup(&M.mats[g], tidx[i], atest_ref, blend, pname[i]);
         p6m_section *sec = &M.sec[g];

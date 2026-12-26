@@ -98,7 +98,7 @@ static uint32_t *read_pam(const char *path, int *w, int *h) {
 
 /* The version's faces/ (the same mods directory and version as texture replacement, ge.c). */
 /* faces/map.txt: <id jugador>,"<cara>.bin": la textura de ese jugador es <cara>.png (cualquier tamano
- * mayor que el del juego). Las lineas .mesh las lee mesh.c, con su propia textura. */
+ * mayor que el del juego). Las lineas .p6m las lee mesh.c, con su propia textura. */
 static void faces_map(void) {
     char path[700], line[512];
     snprintf(path, sizeof path, "%s/map.txt", F.dir);
@@ -153,7 +153,7 @@ static void faces_load(void) {
     if (f) fclose(f);
     faces_map();
     qsort(F.faces, (size_t)F.nfaces, sizeof *F.faces, face_cmp);
-    /* heads from the mods (the .mesh files): the player tracking is needed even without index.txt */
+    /* cabezas P6M de assets/heads o mods: el seguimiento del jugador hace falta aunque no haya index.txt */
     char root[600];                                          /* boots/ is next to faces/ */
     snprintf(root, sizeof root, "%.*s", (int)(strlen(F.dir) - strlen("/faces")), F.dir);
     F.nboots = pes6_boots_init(root);
@@ -904,9 +904,9 @@ static void faces_model_render(void) {
     pes6_p6mbody_capture_node(psp_cpu.r[6] - PES6_NODE_MATRIX);
 }
 
-/* The GE asks per primitive: the face texels of the player being drawn become his .mesh (a P6M1
- * head, drawn with the game's matrices). Only in the match: the line-up and the menus draw the
- * players with other matrices (docs/49). */
+/* El GE pregunta por primitiva: los texeles de la cara del jugador que se dibuja pasan a su
+ * cabeza P6M (con sus piezas encadenadas y sus matrices). Solo en el partido: alineaciones y menus
+ * dibujan a los jugadores con otras matrices (docs/49). */
 static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     (void)w; (void)h;
     if (F.current < 0 || (texaddr != PES6_ANY_TEX && (texaddr & 0x0FFFFFFFu) != F.texels)) return NULL;
@@ -926,7 +926,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     g.alpha = m->alpha; g.atest_ref = m->atest_ref; g.blend = m->blend;
     g.line_layer = g.ground_decal = g.bilinear = g.sky = g.ad_anim = 0;
     g.unlit = 0;
-    g.hair = NULL; g.morph = m->morph; g.morph_uid = m->morph_uid; memcpy(g.part, m->part, sizeof g.part);
+    g.hair = NULL; g.morph = m->morph; g.morph_uid = m->morph_uid;
     const pes6_ge_mesh **tail = &g.hair;
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
@@ -935,7 +935,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
         const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
         if (hpx) {
             gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
-            gh.morph = NULL; memset(gh.part, 0, sizeof gh.part); gh.px = hpx; gh.tex_hash = hpx == m->hair->tex_px ? m->hair->tex_hash : 0; gh.tw = hw; gh.th = hh;
+            gh.morph = NULL; gh.px = hpx; gh.tex_hash = hpx == m->hair->tex_px ? m->hair->tex_hash : 0; gh.tw = hw; gh.th = hh;
             gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
             gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0;
             gh.unlit = 0;                        /* pelo iluminado como la cara: coincide con el pelo pintado del atlas */

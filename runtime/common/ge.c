@@ -2123,7 +2123,6 @@ static int gpu_morph_on(void) {         /* PES6_GPU_MORPH=0: los gestos en la CP
 static int g_mesh_env = -1;
 static struct { uint32_t lo, hi, slot; } g_face[5];   /* trozos de la cabeza que se dibuja */
 static int g_nface;
-static unsigned g_face_done;                          /* ranuras ya sustituidas */
 static uint32_t g_hide_lo, g_hide_hi;                 /* el pelo del juego del modelo en curso */
 static float g_mesh_scale = 1.0f / 32768.0f;
 static float g_mesh_off[3];
@@ -2165,14 +2164,14 @@ static void set_node_job(uint64_t node, uint64_t unused) { (void)unused; g_node 
 void pes6_ge_set_node(uint32_t node) { pes6_ge_post(set_node_job, node, 0); }
 void pes6_ge_mesh_model_start(void) {
     g_mesh_skip = 0; g_mesh_tex = 0; g_mesh_skipped = 0;
-    g_nface = 0; g_face_done = 0;
+    g_nface = 0;
     g_hide_lo = g_hide_hi = 0;
     memset(g_morph_w, 0, sizeof g_morph_w);
     g_eye_uv[0] = g_eye_uv[1] = 1.0f; g_eye_uv[2] = g_eye_uv[3] = 0.0f;
 }
 void pes6_ge_hide(uint64_t lo, uint64_t hi) { g_hide_lo = (uint32_t)lo; g_hide_hi = (uint32_t)hi; }
 void pes6_ge_face_part(uint64_t range, uint64_t slot) {
-    if (slot >> 8) { g_nface = 0; g_face_done = 0; }       /* primer trozo de una cabeza */
+    if (slot >> 8) g_nface = 0;                            /* primer trozo de una cabeza */
     if (g_nface >= 5) return;
     g_face[g_nface].lo = (uint32_t)range; g_face[g_nface].hi = (uint32_t)(range >> 32);
     g_face[g_nface++].slot = (uint32_t)slot & 7;
@@ -2325,18 +2324,11 @@ void pes6_ge_p6m_report(FILE *out) {
     memset(&g_p6m, 0, sizeof g_p6m);
 }
 
-/* slot < 0: la malla entera. slot 0: cabeza (y pelo); 1-3: ojos, cuencas o boca, con la textura y
- * las UV del juego. */
-GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int slot) {
+/* Malla P6M completa (cara, pelo, cuerpo, estadio): sus piezas van encadenadas en `hair`. */
+GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
     if (!g_mesh_env) mesh_env();
     if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
     uint32_t first = 0, last = m->nt;
-    const uint32_t parts = m->part[0] + m->part[1] + m->part[2];
-    if (slot >= 0 && parts <= m->nt) {
-        first = 0; last = m->nt - parts;
-        for (int k = 0; k < slot; k++) { first = last; last += m->part[k]; }
-    }
-    const int game = slot > 0;                 /* textura y UV del juego */
     draw_ctx ctx = *base, *c = &ctx;
     if (m->probe_n && m->probe_out && !m->px && c->textured) {   /* color de la manga (docs/87) */
         const float su = f24(S.cmd[C_TEXSCALEU]), ou = f24(S.cmd[C_TEXOFFSETU]);
@@ -2350,7 +2342,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         }
         *m->probe_out = pes6_inner_dominant(texel, n);
     }
-    if (!game && m->px) {                /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
+    if (m->px) {                /* el atlas del mod trae alfa: se corta (atest) y no se mezcla,
                                          * o la cara sale translucida (la paleta de PS2 va a 0x80) */
         c->atest = 1; c->atest_func = 7; c->atest_ref = m->atest_ref ? m->atest_ref : 0x80; c->atest_mask = 0xFF;
         c->blend = m->blend ? 1 : 0;    /* capas de estadio con alfa real: mezcla; el resto, opaco */
@@ -2405,7 +2397,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     memset(&sh, 0, sizeof sh);              /* estado limpio: el bloque fijo se deduplica por memcmp */
     sh.su = f24(S.cmd[C_TEXSCALEU]); sh.ou = f24(S.cmd[C_TEXOFFSETU]);
     sh.sv = f24(S.cmd[C_TEXSCALEV]); sh.ov = f24(S.cmd[C_TEXOFFSETV]);
-    if (!game && m->ad_anim) { sh.su = m->ad_su; sh.ou = m->ad_ou; sh.sv = m->ad_sv; sh.ov = m->ad_ov; }
+    if (m->ad_anim) { sh.su = m->ad_su; sh.ou = m->ad_ou; sh.sv = m->ad_sv; sh.ov = m->ad_ov; }
     sh.tw = (float)c->tex.w; sh.th = (float)c->tex.h;
     sh.ambient = (S.cmd[C_MATAMBIENT] & 0xFFFFFFu) | ((S.cmd[C_MATALPHA] & 0xFFu) << 24);
     sh.screen = 1;
@@ -2427,9 +2419,8 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #endif
     if (!sh.screen) vshared_matrix(&sh);
 #ifdef PES6_HAVE_GL
-    /* A rigid mesh (P6M1 has no weights) must not take the GPU's bone path: it would blend it with
-     * zero weights and collapse it to a point. A skinned one (P6M bodies) picks that path again per
-     * batch below. Either way the caller's hardware path is left as it was. */
+    /* Una malla rigida P6M no tiene huesos: no debe tomar el camino de huesos de la GPU (se
+     * colapsaria a un punto). Un cuerpo P6M con pesos lo vuelve a pedir por tramo mas abajo. */
     const int xf_saved = g_xf_prim, xf_bone_saved = g_xf_bone;
     g_xf_prim = 0;
 #endif
@@ -2456,19 +2447,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 
     const uint32_t cull = S.cmd[C_CULLENABLE];
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
-    /* El pelo, como lo mezcla el juego, en dos pasadas: la parte solida escribe la profundidad y
-     * despues los bordes se mezclan sin escribirla (escribiendola se veia el cesped a traves). */
-    /* P6M pelo con alpha-test propio (m->atest_ref, p.ej. 64): un solo pase que respeta
-     * el umbral del material, como el visor. El doble pase 0xE0/0x04 era para P6M1
-     * heredado (atest_ref 0) y sobreescribia el umbral del pelo. */
-    const int passes = !game && m->px && m->alpha && !m->atest_ref ? 2 : 1;
-    for (int pass = 0; pass < passes; pass++) {
-    if (passes == 2) {
-        c->atest_ref = pass ? 0x04 : 0xE0;
-        c->blend = pass;
-        c->blend_eq = 0; c->blend_a = 2; c->blend_b = 3;     /* alfa del texel / 1 - alfa */
-        if (pass) c->zwrite = 0;
-    }
     /* Cada vértice se transforma una vez por llamada: en una malla cerrada lo comparten varios
      * triángulos (los cuerpos de PS2, unas tres esquinas por vértice). */
     static svert cache[MAX_VERTS];
@@ -2498,7 +2476,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     static uint32_t fixed_src[MAX_VERTS];            /* de qué vértice de la malla viene cada esquina */
     int fixed_mode = skinned ? 2 : 0;
     if (!skinned) { g_xf_prim = 0; g_xf_bone = -1; }     /* cada pasada decide su ruta */
-    int fixed_try = fixed_mode && m->uid && passes == 1 && g_xf_prim == 2;
+    int fixed_try = fixed_mode && m->uid && g_xf_prim == 2;
     /* Tela en la GPU: solo en la malla fija (el shader busca el nodo por el indice del vertice). */
     const uint32_t cloth_at = skinned && m->cloth_uid && m->cloth_node ? cloth_vk_offsets(m->cloth_slot) : 0;
     /* Cara con gestos: vértices y los 15 desplazamientos quedan en la GPU (modo 3); la CPU solo
@@ -2527,12 +2505,12 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 const float s_[2] = { sh.su, sh.sv }, o_[2] = { sh.ou, sh.ov }, t_[2] = { sh.tw, sh.th };
                 for (int a = 0; a < 2; a++) {
                     float mul = 1.0f, add = 0.0f;            /* fu = p * mul + add */
-                    if (m->eye_uv && !game && !m->game_uv) {
+                    if (m->eye_uv && !m->game_uv) {
                         const float *d = m->eye_dens[l], *r = eye_ref_get(l);
                         mul = m->eye_scale[a];
                         add = m->eye_off[a] * (r && r[a] != 0.0f && d[a] != 0.0f ? d[a] / r[a] : 1.0f);
                     }
-                    if (game || m->game_uv) {                /* (1 + p/8) * s + o */
+                    if (m->game_uv) {                        /* (1 + p/8) * s + o */
                         k[a] = s_[a] * t_[a] / 8.0f;
                         k[2 + a] = (s_[a] + o_[a]) * t_[a];
                     } else if (s_[a] != 0.0f) {
@@ -2548,7 +2526,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
             fixed_try = 1;
         }
     }
-    if (morph_base < 0 && !skinned && m->uid && passes == 1 && !m->ad_anim) {
+    if (morph_base < 0 && !skinned && m->uid && !m->ad_anim) {
         p6m_opt_log();
         fixed_try = 1;
         if (!p6m_fixed_on()) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_flag++; }
@@ -2661,18 +2639,18 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 /* en las piezas del juego las UV van crudas como las suyas (1 + u/8), para que les
                  * aplique su escala y su desplazamiento (la mirada); en el atlas se anulan */
                 float fu = p[3], fv = p[4];
-                if (m->eye_uv && !game && !m->game_uv) {   /* la mirada, en UV finales del juego */
+                if (m->eye_uv && !m->game_uv) {   /* la mirada, en UV finales del juego */
                     /* la matriz es la de los ojos del juego: mismo recorrido del iris que en ellos */
                     const int l = p[2] > 0;
                     const float *d = m->eye_dens[l], *r = eye_ref_get(l);
                     fu = m->eye_scale[0] * fu + m->eye_off[0] * (r && r[0] != 0.0f && d[0] != 0.0f ? d[0] / r[0] : 1.0f);
                     fv = m->eye_scale[1] * fv + m->eye_off[1] * (r && r[1] != 0.0f && d[1] != 0.0f ? d[1] / r[1] : 1.0f);
                 }
-                float uv_u = game || m->game_uv ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (fu - sh.ou) / sh.su : fu;
-                float uv_v = game || m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (fv - sh.ov) / sh.sv : fv;
+                float uv_u = m->game_uv ? 1.0f + p[3] / 8.0f : sh.su != 0.0f ? (fu - sh.ou) / sh.su : fu;
+                float uv_v = m->game_uv ? 1.0f + p[4] / 8.0f : sh.sv != 0.0f ? (fv - sh.ov) / sh.sv : fv;
                 buf[3] = uv_u; buf[4] = uv_v;
                 buf[5] = p[5]; buf[6] = p[6]; buf[7] = p[7];
-                if (!game && m->ad_anim) { buf[3] = p[3]; buf[4] = p[4]; }
+                if (m->ad_anim) { buf[3] = p[3]; buf[4] = p[4]; }
                 if (m->col) memcpy((uint8_t *)buf + 32, &m->col[i], 4);
                 vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
                 if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
@@ -2699,7 +2677,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #endif
     }
     }                                               /* tramos */
-    }
     if (skinned) memcpy(S.bone, bones_saved, sizeof bones_saved);
     S.cmd[C_CULLENABLE] = cull;
     memcpy(S.world, world, sizeof world);
@@ -2707,7 +2684,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
     g_xf_prim = xf_saved;
     g_xf_bone = xf_bone_saved;
 #endif
-    if (m->hair && slot <= 0) mesh_draw(m->hair, base, -1);  /* el pelo, despues de la cara */
+    if (m->hair) mesh_draw(m->hair, base);                   /* piezas encadenadas (pelo, ojos, inner...) */
 }
 
 /* ---- the overlay (weather.c): see pes6_ge_set_overlay ------------------- */
@@ -2891,7 +2868,7 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
              * que gradas/jugadores/redes lo tapen y no oculte la estructura exterior. */
             if (list[i].sky) { c.ztest = 0; c.zwrite = 0; }
             else { c.ztest = 1; c.zwrite = 1; c.ztest_func = 7; }
-            mesh_draw(&list[i], &c, -1);
+            mesh_draw(&list[i], &c);
             g_p6m.tris += list[i].nt;
             drawn++;
         }
@@ -3322,17 +3299,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                             f.idx ? (const uint8_t *)psp_mem_ptr(S.iaddr, count * ISZ[f.idx]) : NULL, count,
                             f24(S.cmd[C_TEXSCALEU]), f24(S.cmd[C_TEXOFFSETU]),
                             f24(S.cmd[C_TEXSCALEV]), f24(S.cmd[C_TEXOFFSETV]));
-        const int by_part = face && face->part[0] + face->part[1] + face->part[2] > 0;
-        if (by_part) {                  /* pieza a pieza: cada una en lugar de la del juego */
-            if (slot < 4 && !(g_face_done & (1u << slot))) {
-                bridge_capture_face();
-                mesh_draw(face, &c, slot);
-            }
-            g_face_done |= 1u << slot;
-            drawable = 0;
-        } else if (face && slot > 0) {  /* malla entera: los ojos y la boca del juego sobran */
-            drawable = 0;
-        }
+        if (face && slot > 0) drawable = 0;   /* los ojos/boca del juego los dibuja la cabeza P6M */
         if (drawable && g_body && c.textured && g_mesh_skinned) {
             const uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
             const pes6_ge_mesh *bm = NULL;
@@ -3362,7 +3329,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                                 c.tex.clamp_u, c.tex.clamp_v);
                         }
                     }
-                    mesh_draw(bm, &c, -1);
+                    mesh_draw(bm, &c);
                 }
                 drawable = 0;
             }
@@ -3382,19 +3349,19 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                                               W[6], W[7], W[8], 0.0f, W[9], W[10], W[11], 1.0f };
                         pes6_render_bridge_capture_ball(m);
                     }
-                    mesh_draw(bm, &c, -1);
+                    mesh_draw(bm, &c);
                 }
                 drawable = 0;
             }
         }
-        if (drawable && g_mesh && !g_mesh_skip && !by_part && !g_face_done) {
+        if (drawable && g_mesh && !g_mesh_skip) {
             if (!g_mesh_env) mesh_env();
             if (g_mesh && c.textured) {
                 uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
                 sub = hook_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
             }
         }
-        if (sub) { bridge_capture_face(); mesh_draw(sub, &c, -1); g_mesh_skip = 1;
+        if (sub) { bridge_capture_face(); mesh_draw(sub, &c); g_mesh_skip = 1;
             g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
             g_mesh_node = g_node; g_mesh_skipped = 0; }
 

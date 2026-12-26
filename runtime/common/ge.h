@@ -108,7 +108,7 @@ uint32_t *pes6_ge_mip_chain(const uint32_t *px, int w, int h, int max, pes6_mips
    matrix's translation) on the 272-line screen. For a swap that depends on the camera (faces.c). */
 float pes6_ge_model_scale(void);
 
-/* A mesh from the mods (PS2 bodies, P6M1 heads) drawn instead of the game's model: ge.c asks the hook
+/* A mesh from the mods (P6M bodies/heads) drawn instead of the game's model: ge.c asks the hook
  * for every textured primitive with the texture's guest address and size; returning a mesh replaces that
  * primitive and hides the rest of the same model instance (until model_start). Vertices are 8 floats
  * (x,y,z,u,v,nx,ny,nz) in the model's space; ge.c applies the GE's matrices. */
@@ -152,7 +152,6 @@ typedef struct pes6_ge_mesh {
     int sky;                 /* malla de cielo P6M (0x2718): se dibuja primera, sin z-test ni z-write */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
     const float *morph;      /* 15 * nv * 3 desplazamientos de los gestos, o NULL */
-    uint32_t part[3];        /* ojos, cuencas y boca: los ultimos triangulos, en ese orden */
     /* Malla con huesos (cuerpo PS2): v está en el espacio del modelo, wt da 8 pesos (128 = 1) por
      * vértice y cada tramo trae sus matrices. La mueve la GPU como a los cuerpos del juego (o la CPU
      * si no hay transformación por hardware). Triángulos, `first` y `count` van en triángulos. */

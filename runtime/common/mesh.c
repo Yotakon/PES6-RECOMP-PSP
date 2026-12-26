@@ -1,10 +1,8 @@
-/* PES6PORT — carga de caras/pelo P6M nativo (y P6M1 legado; ver mesh.h). */
+/* PES6PORT — carga de caras/pelo en P6M nativo (ver mesh.h). */
 #include "mesh.h"
 #include "eye_uv.h"
 
 #include "p6m.h"
-#include "p6m_import.h"
-#include "png.h"
 #include "playerlist.h"
 
 #include <pthread.h>
@@ -179,33 +177,26 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
             }
         }
     }
-    if (pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
-        m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
-    }
     return 0;
 }
 
-/* Compara el final del nombre con una extension (".p6m" mide 4, ".mesh" mide 5). */
+/* Compara el final del nombre con una extension. */
 static int termina_con(const char *s, const char *ext) {
     const size_t n = strlen(s), e = strlen(ext);
     return n >= e && !strcasecmp(s + n - e, ext);
 }
 
-/* Extension de malla cara/pelo soportada (".p6m" o ".mesh"), o NULL. */
+/* Extension de malla cara/pelo soportada (solo P6M), o NULL. */
 static const char *ext_malla(const char *s) {
-    if (termina_con(s, ".p6m")) return ".p6m";
-    if (termina_con(s, ".mesh")) return ".mesh";
-    return NULL;
+    return termina_con(s, ".p6m") ? ".p6m" : NULL;
 }
 
 int pes6_mesh_load(const char *path, pes6_mesh *m) {
     memset(m, 0, sizeof *m);
     m->id = -1;
-    /* Un solo camino modular: p6m_import_file lee P6M nativo y migra P6M1
-     * (.mesh) + .morf (P6MF) sin un segundo lector P6M1 en mesh.c. */
     p6m_model pm;
     char err[128] = "";
-    if (p6m_import_file(path, &pm, err, sizeof err) != 0) {
+    if (p6m_file_load(path, &pm, err, sizeof err) != 0) {
         if (err[0]) fprintf(stderr, "[mesh] %s: %s\n", path, err);
         return -1;
     }
@@ -213,14 +204,13 @@ int pes6_mesh_load(const char *path, pes6_mesh *m) {
     p6m_model_free(&pm);
     if (!ok) { pes6_mesh_free(m); return -1; }
     snprintf(m->path, sizeof m->path, "%s", path);
-    {   /* <id>.p6m/.mesh -> id */
+    {   /* <id>.p6m -> id */
         const char *base = strrchr(path, '/');
         base = base ? base + 1 : path;
         char *end = NULL;
         long id = strtol(base, &end, 10);
-        if (end && *end == '.' ) m->id = (int)id;
-        if (termina_con(base, "_pelo.p6m") || termina_con(base, "_pelo.mesh"))
-            m->alpha = 1;
+        if (end && *end == '.') m->id = (int)id;
+        if (termina_con(base, "_pelo.p6m")) m->alpha = 1;
     }
     return 0;
 }
@@ -272,7 +262,7 @@ static void add(const char *path) {
     if (add_pendiente(path)) return;
     if (add_face_pack(path)) return;
     if (pes6_mesh_load(path, &m) != 0) {
-        fprintf(stderr, "[mesh] %s: no es P6M/P6M1 valido\n", path);
+        fprintf(stderr, "[mesh] %s: no es P6M valido\n", path);
         return;
     }
     if (lista_agrega(m) != 0) { pes6_mesh_free(&m); return; }
@@ -377,9 +367,6 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
             }
         }
     }
-    if (kind == PK_CARA && pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
-        m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
-    }
     m->id = id;
     snprintf(m->path, sizeof m->path, "%s", path);
     free(vmap);
@@ -391,7 +378,7 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
 static int carga_pack(const char *path, pes6_mesh *out) {
     p6m_model pm;
     char err[128] = "";
-    if (p6m_import_file(path, &pm, err, sizeof err) != 0) return 0;
+    if (p6m_file_load(path, &pm, err, sizeof err) != 0) return 0;
     if (!es_pack_cara(&pm)) { p6m_model_free(&pm); return 0; }
     const int id = id_de_path(path);
     pes6_mesh base;
@@ -448,9 +435,8 @@ static int add_face_pack(const char *path) {
 }
 
 /* faces/map.txt: <id jugador>,"<archivo>" (el mismo de Kitserver; toda la info va ahi).
- * De aqui solo se toman las lineas que apuntan a un .p6m o .mesh; las .bin de caras y
- * pelos del juego se dejan para kserv, que a su vez ignora estos. El nombre <id>.p6m o
- * <id>.mesh vale si no hay mapa. */
+ * De aqui solo se toman las lineas que apuntan a un .p6m; las .bin de caras y pelos del juego
+ * se dejan para kserv, que a su vez ignora estos. El nombre <id>.p6m vale si no hay mapa. */
 static void set_id(const char *path, int id) {
     for (int i = 0; i < L.n; i++)
         if (!strcmp(L.m[i].path, path)) {
@@ -500,7 +486,7 @@ static void scan_map_file(const char *dir, const char *file) {
 }
 
 static void scan_map(const char *dir) {
-    scan_map_file(dir, "map.txt");      /* the Kitserver file, shared: .mesh lines only */
+    scan_map_file(dir, "map.txt");      /* the Kitserver file, shared: .p6m lines only */
 }
 
 static void scan_dir(const char *dir, int hair) {
@@ -602,7 +588,7 @@ int pes6_mesh_scan(const char *mods) {
         }
         closedir(top);
     }
-    /* <nombre>_pelo.p6m/.mesh se dibuja con <nombre>.p6m/.mesh */
+    /* <nombre>_pelo.p6m se dibuja con <nombre>.p6m */
     for (int i = 0; i < L.n; i++) {
         const char *ext = ext_malla(L.m[i].path);
         if (!ext) continue;
@@ -633,75 +619,11 @@ int pes6_mesh_scan(const char *mods) {
     return L.n;
 }
 
-/* ---- textura (.pam RGBA) tal cual, la del atlas del mesh ---- */
-static uint32_t *read_pam(const char *path, int *w, int *h) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    char line[128];
-    int depth = 0, maxval = 0;
-    *w = *h = 0;
-    if (!fgets(line, sizeof line, f) || strncmp(line, "P7", 2)) { fclose(f); return NULL; }
-    while (fgets(line, sizeof line, f) && strncmp(line, "ENDHDR", 6)) {
-        sscanf(line, "WIDTH %d", w);
-        sscanf(line, "HEIGHT %d", h);
-        sscanf(line, "DEPTH %d", &depth);
-        sscanf(line, "MAXVAL %d", &maxval);
-    }
-    uint32_t *px = NULL;
-    if (depth == 4 && maxval == 255 && *w > 0 && *h > 0 && *w <= 2048 && *h <= 2048 &&
-        (px = malloc((size_t)*w * (size_t)*h * 4)) &&
-        fread(px, 4, (size_t)*w * (size_t)*h, f) != (size_t)*w * (size_t)*h) {
-        free(px);
-        px = NULL;
-    }
-    fclose(f);
-    return px;
-}
-
-/* <mesh>.pam, the atlas as it is (0xAABBGGRR texels); loaded once and kept.
- * La lista crece: antes tenia 32 entradas fijas y, con mas caras/pelos en un partido, las
- * texturas que no cabian se volvian a leer del PNG en cada dibujo (tirones y fugas). */
-typedef struct { const pes6_mesh *m; uint32_t *px; int w, h; } mesh_tex;
-static mesh_tex *g_mtex;
-static int g_nmtex, g_cmtex;
-
 const uint32_t *pes6_mesh_texture(const pes6_mesh *m, int *w, int *h) {
-    if (!m || !w || !h) return NULL;
-    if (m->tex_px) { *w = m->tex_w; *h = m->tex_h; return m->tex_px; }
-    for (int i = 0; i < g_nmtex; i++)
-        if (g_mtex[i].m == m) { *w = g_mtex[i].w; *h = g_mtex[i].h; return g_mtex[i].px; }
-    static int log = -1;
-    if (log < 0) { const char *e = getenv("PES6_MESH_LOG"); log = e && *e && *e != '0'; }
-    char path[600];
-    snprintf(path, sizeof path, "%s", m->path);
-    char *dot = strrchr(path, '.');
-    if (!dot) return NULL;
-    int tw = 0, th = 0;
-    uint32_t *px = NULL;
-    snprintf(dot, sizeof path - (size_t)(dot - path), ".png");
-    px = pes6_png_load(path, &tw, &th);          /* PNG (lo normal en los mods) */
-    if (!px) {                                   /* ... y el .pam de antes, si está */
-        snprintf(dot, sizeof path - (size_t)(dot - path), ".pam");
-        px = read_pam(path, &tw, &th);
-        if (px && log) fprintf(stderr, "[mesh] %s: PAM (mejor en PNG)\n", path);
-    }
-    if (!px) {
-        if (log) fprintf(stderr, "[mesh] %s: sin textura\n", path);
-        tw = th = 0;
-    } else {
-        px = texture_cap(px, tw, th, &tw, &th);
-    }
-    if (g_nmtex == g_cmtex) {
-        const int cap = g_cmtex ? g_cmtex * 2 : 8;
-        mesh_tex *n = realloc(g_mtex, sizeof *n * (size_t)cap);
-        if (n) { g_mtex = n; g_cmtex = cap; }
-    }
-    if (g_nmtex < g_cmtex) {
-        g_mtex[g_nmtex++] = (mesh_tex){ m, px, tw, th };   /* tambien los fallos: no reintentar cada cuadro */
-    }
-    *w = tw;
-    *h = th;
-    return px;
+    if (!m || !w || !h || !m->tex_px) return NULL;
+    *w = m->tex_w;
+    *h = m->tex_h;
+    return m->tex_px;
 }
 
 int pes6_mesh_count(void) { return L.n; }

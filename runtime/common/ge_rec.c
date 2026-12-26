@@ -32,7 +32,7 @@ static struct {
 typedef struct {
     int mesh_skip, mesh_skipped, mesh_skinned, nface, hide2d_n, main_view_ok, scene_drawn, scene_world_on;
     int mesh_swap, morph_on, gl_scale, gl_wide, view_wide;
-    uint32_t mesh_tex, mesh_node, node, face_done, hide_lo, hide_hi, hooks;
+    uint32_t mesh_tex, mesh_node, node, hide_lo, hide_hi, hooks;
     uint32_t face[5][3], eye_lo[64], eye_next;
     float eye_d[64][2][2];               /* ojos del juego medidos en cuadros anteriores */
     float morph_w[15], eye_uv[4], hide2d[2][4], main_view[16], mesh_scale, mesh_off[3], mesh_rot[3];
@@ -308,7 +308,7 @@ static void rec_side_put(void) {
     memset(&z, 0, sizeof z);
     z.mesh_skip = g_mesh_skip; z.mesh_skipped = g_mesh_skipped; z.mesh_skinned = g_mesh_skinned;
     z.mesh_tex = g_mesh_tex; z.mesh_node = g_mesh_node; z.node = g_node;
-    z.nface = g_nface; z.face_done = g_face_done; z.hide_lo = g_hide_lo; z.hide_hi = g_hide_hi;
+    z.nface = g_nface; z.hide_lo = g_hide_lo; z.hide_hi = g_hide_hi;
     for (int i = 0; i < 5; i++) { z.face[i][0] = g_face[i].lo; z.face[i][1] = g_face[i].hi; z.face[i][2] = g_face[i].slot; }
     for (int i = 0; i < 64; i++) { z.eye_lo[i] = g_eye_ref[i].lo; memcpy(z.eye_d[i], g_eye_ref[i].d, sizeof z.eye_d[i]); }
     z.eye_next = g_eye_ref_next;
@@ -336,7 +336,7 @@ static void rec_side_get(void) {
     rec_read(&z, sizeof z);
     g_mesh_skip = z.mesh_skip; g_mesh_skipped = z.mesh_skipped; g_mesh_skinned = z.mesh_skinned;
     g_mesh_tex = z.mesh_tex; g_mesh_node = z.mesh_node; g_node = z.node;
-    g_nface = z.nface; g_face_done = z.face_done; g_hide_lo = z.hide_lo; g_hide_hi = z.hide_hi;
+    g_nface = z.nface; g_hide_lo = z.hide_lo; g_hide_hi = z.hide_hi;
     for (int i = 0; i < 5; i++) { g_face[i].lo = z.face[i][0]; g_face[i].hi = z.face[i][1]; g_face[i].slot = z.face[i][2]; }
     for (int i = 0; i < 64; i++) { g_eye_ref[i].lo = z.eye_lo[i]; memcpy(g_eye_ref[i].d, z.eye_d[i], sizeof z.eye_d[i]); }
     g_eye_ref_next = z.eye_next;
