@@ -119,10 +119,11 @@ instancing de cuerpos y el puente con el estado de la partida.
 ## Pipeline opaco para P6M sin mezcla (26/12/2026)
 
 Los materiales P6M de los assets reales llevan `blend=0` (alpha test sí, mezcla no). El motor
-crea dos pipelines de malla: opaco (sin blending) para `blend=0` y con mezcla normal para el
-resto. En el Adreno 650, escena estadio + 22 cuerpos: **3,6 ms/cuadro a 640x480** (300 cuadros)
-y **6,4 ms/cuadro a 1440x816**, 54 draw calls; la imagen solo cambia en pixels con alfa < 1
-(antes se mezclaban aunque el material no pidiera mezcla). CI **Render 3D** en verde (`9db8890`).
+crea pipelines de malla bajo demanda por estado de mezcla: opaco para `blend=0` y factores/op
+PSP de `blend_a/blend_b/blend_eq` para `blend=1` (caché de 16 variantes). Fixture `--blend` con
+textura alfa 128 y `SRC_ALPHA/ONE_MINUS_SRC_ALPHA` comprueba que la imagen cambia. En el
+Adreno 650, escena estadio + 22 cuerpos: **3,6 ms/cuadro a 640x480** (300 cuadros) y
+**6,4 ms/cuadro a 1440x816**, 54 draw calls. CI **Render 3D** en verde (`9db8890`).
 
 ## Swapchain Android (26/12/2026)
 

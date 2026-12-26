@@ -5,7 +5,8 @@ Genera un cubo texturizado con una textura de cuadros de 8x8 (RGBA8 embebida en 
 en formato P6M v1 y empaquetado en un P6PAK v1 con una entrada type=2 MESH. Sirve para
 probar la cadena P6M/P6PAK -> motor Vulkan en CI sin usar assets de PC ni del juego.
 
-Uso: make_fixture.py --p6m out.p6m --p6pak out.p6pak [--skinned out_skin.p6m] [--morph out_morph.p6m]
+Uso: make_fixture.py --p6m out.p6m --p6pak out.p6pak [--skinned out_skin.p6m]
+                      [--morph out_morph.p6m] [--blend out_blend.p6m]
 """
 import argparse
 import os
@@ -18,14 +19,14 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "p6m"))
 import p6m_lib  # noqa: E402
 
 
-def checker(w=8, h=8):
+def checker(w=8, h=8, alpha=255):
     px = bytearray()
     for y in range(h):
         for x in range(w):
             if (x + y) & 1:
-                px += bytes((235, 180, 40, 255))
+                px += bytes((235, 180, 40, alpha))
             else:
-                px += bytes((40, 90, 180, 255))
+                px += bytes((40, 90, 180, alpha))
     return bytes(px), w, h
 
 
@@ -50,12 +51,14 @@ def cube_mesh():
     return verts, idx
 
 
-def build_model(skinned=False):
-    rgba, w, h = checker()
+def build_model(skinned=False, blend=False):
+    rgba, w, h = checker(alpha=128 if blend else 255)
     verts, idx = cube_mesh()
     if skinned:
         verts = [(p, n, uv, col, (0, 0, 0, 0), (128, 0, 0, 0)) for p, n, uv, col, _j, _w in verts]
     mat = p6m_lib.mat_default(name="checker", tex=0, atest=0)
+    if blend:
+        mat.update(blend=1, blend_a=2, blend_b=3, blend_eq=0)
     model = {
         "vertices": verts,
         "indices": idx,
@@ -100,9 +103,10 @@ def main():
     ap.add_argument("--p6pak", help="archivo P6PAK de salida")
     ap.add_argument("--skinned", help="P6M de salida con un hueso y pesos (prueba de skinning)")
     ap.add_argument("--morph", help="P6M de salida con un morph de prueba")
+    ap.add_argument("--blend", help="P6M de salida con material alfa y blending")
     a = ap.parse_args()
-    if not a.p6m and not a.p6pak and not a.skinned and not a.morph:
-        ap.error("indica --p6m, --p6pak, --skinned y/o --morph")
+    if not a.p6m and not a.p6pak and not a.skinned and not a.morph and not a.blend:
+        ap.error("indica --p6m, --p6pak, --skinned, --morph y/o --blend")
     blob = p6m_lib.pack_p6m(build_model(False))
     if a.p6m:
         open(a.p6m, "wb").write(blob)
@@ -119,6 +123,10 @@ def main():
         mb = p6m_lib.pack_p6m(with_morph(build_model(False)))
         open(a.morph, "wb").write(mb)
         print("P6M morph: %s (%d bytes)" % (a.morph, len(mb)))
+    if a.blend:
+        bb = p6m_lib.pack_p6m(build_model(False, True))
+        open(a.blend, "wb").write(bb)
+        print("P6M blend: %s (%d bytes)" % (a.blend, len(bb)))
 
 
 if __name__ == "__main__":

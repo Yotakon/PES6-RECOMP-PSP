@@ -82,8 +82,9 @@ typedef struct { float x, y, u, v, r, g, b, a; } quad_vertex;
 
 typedef struct {
     float base_color[4], uv_scale[2], uv_offset[2];
-    uint8_t atest, atest_ref, blend;
+    uint8_t atest, atest_ref, blend, blend_a, blend_b, blend_eq;
     VkDescriptorSet set;
+    VkPipeline pipe;
 } render_material;
 
 typedef struct {
@@ -140,7 +141,8 @@ struct render_engine {
     VkDescriptorSetLayout dsl;
     VkPipelineLayout pl;
     VkDescriptorPool dpool;
-    VkPipeline pipe, pipe_blend;
+    struct { int blend, src, dst, eq; VkPipeline pipe; } mpipes[16];
+    int nmpipes;
     VkShaderModule vs, fs;
     VkDescriptorSetLayout dsl2d;
     VkPipelineLayout pl2d;
@@ -363,14 +365,13 @@ static void destroy_engine_resources(render_engine *e) {
     if (!e) return;
     if (e->dev) {
         p_vkDeviceWaitIdle(e->dev);
-        if (e->pipe_blend) p_vkDestroyPipeline(e->dev, e->pipe_blend, NULL);
+        for (int i = 0; i < e->nmpipes; i++) p_vkDestroyPipeline(e->dev, e->mpipes[i].pipe, NULL);
         if (e->pipe2d) p_vkDestroyPipeline(e->dev, e->pipe2d, NULL);
         if (e->pl2d) p_vkDestroyPipelineLayout(e->dev, e->pl2d, NULL);
         if (e->dsl2d) p_vkDestroyDescriptorSetLayout(e->dev, e->dsl2d, NULL);
         if (e->vs2d) p_vkDestroyShaderModule(e->dev, e->vs2d, NULL);
         if (e->fs2d) p_vkDestroyShaderModule(e->dev, e->fs2d, NULL);
         free_buffer(e, &e->qvbuf, &e->qvmem);
-        if (e->pipe) p_vkDestroyPipeline(e->dev, e->pipe, NULL);
         if (e->pl) p_vkDestroyPipelineLayout(e->dev, e->pl, NULL);
         if (e->dsl) p_vkDestroyDescriptorSetLayout(e->dev, e->dsl, NULL);
         if (e->dpool) p_vkDestroyDescriptorPool(e->dev, e->dpool, NULL);
@@ -400,7 +401,26 @@ static void destroy_engine_resources(render_engine *e) {
     free(e);
 }
 
-static int make_pipeline(render_engine *e, int blend, VkPipeline *out, char *err, size_t errlen) {
+static VkBlendFactor blend_factor_sel(int sel, int is_src) {
+    switch (sel) {
+    case 0: return is_src ? VK_BLEND_FACTOR_DST_COLOR : VK_BLEND_FACTOR_SRC_COLOR;
+    case 1: return is_src ? VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR : VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+    case 2: case 6: return VK_BLEND_FACTOR_SRC_ALPHA;
+    case 3: case 7: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    case 4: case 8: return VK_BLEND_FACTOR_DST_ALPHA;
+    case 5: case 9: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+    default: return VK_BLEND_FACTOR_CONSTANT_COLOR;
+    }
+}
+
+static VkBlendOp blend_eq_op(int eq) {
+    static const VkBlendOp EQ[6] = { VK_BLEND_OP_ADD, VK_BLEND_OP_SUBTRACT, VK_BLEND_OP_REVERSE_SUBTRACT,
+                                     VK_BLEND_OP_MIN, VK_BLEND_OP_MAX, VK_BLEND_OP_ADD };
+    return EQ[eq < 0 ? 0 : eq > 5 ? 5 : eq];
+}
+
+static int make_pipeline(render_engine *e, int blend, VkBlendFactor src, VkBlendFactor dst, VkBlendOp eq,
+                         VkPipeline *out, char *err, size_t errlen) {
     VkResult r = VK_SUCCESS;
     if (!e->vs) {
         VkShaderModuleCreateInfo vmi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
@@ -447,12 +467,12 @@ static int make_pipeline(render_engine *e, int blend, VkPipeline *out, char *err
                                                  .depthTestEnable = VK_TRUE, .depthWriteEnable = VK_TRUE,
                                                  .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL };
     VkPipelineColorBlendAttachmentState ba = { .blendEnable = blend ? VK_TRUE : VK_FALSE,
-                                               .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
-                                               .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-                                               .colorBlendOp = VK_BLEND_OP_ADD,
-                                               .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
-                                               .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-                                               .alphaBlendOp = VK_BLEND_OP_ADD,
+                                               .srcColorBlendFactor = blend ? src : VK_BLEND_FACTOR_ONE,
+                                               .dstColorBlendFactor = blend ? dst : VK_BLEND_FACTOR_ZERO,
+                                               .colorBlendOp = eq,
+                                               .srcAlphaBlendFactor = blend ? src : VK_BLEND_FACTOR_ONE,
+                                               .dstAlphaBlendFactor = blend ? dst : VK_BLEND_FACTOR_ZERO,
+                                               .alphaBlendOp = eq,
                                                .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                                                                  VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT };
     VkPipelineColorBlendStateCreateInfo cb = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
@@ -469,6 +489,35 @@ static int make_pipeline(render_engine *e, int blend, VkPipeline *out, char *err
                                          .layout = e->pl, .renderPass = e->rp, .subpass = 0 };
     r = p_vkCreateGraphicsPipelines(e->dev, VK_NULL_HANDLE, 1, &pci, NULL, out);
     if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateGraphicsPipelines (%d)", (int)r);
+    return 0;
+}
+
+static int get_mesh_pipeline(render_engine *e, const p6m_mat *m, VkPipeline *out,
+                             char *err, size_t errlen) {
+    int blend = m->blend ? 1 : 0;
+    VkBlendFactor src = VK_BLEND_FACTOR_ONE, dst = VK_BLEND_FACTOR_ZERO;
+    VkBlendOp eq = VK_BLEND_OP_ADD;
+    if (blend) {
+        src = blend_factor_sel(m->blend_a, 1);
+        dst = blend_factor_sel(m->blend_b, 0);
+        eq = blend_eq_op(m->blend_eq);
+    }
+    for (int i = 0; i < e->nmpipes; i++)
+        if (e->mpipes[i].blend == blend && e->mpipes[i].src == (int)src &&
+            e->mpipes[i].dst == (int)dst && e->mpipes[i].eq == (int)eq) {
+            *out = e->mpipes[i].pipe;
+            return 0;
+        }
+    if (e->nmpipes >= 16) return fail(err, errlen, "render: demasiadas variantes de pipeline de malla");
+    VkPipeline p = VK_NULL_HANDLE;
+    if (make_pipeline(e, blend, src, dst, eq, &p, err, errlen) != 0) return -1;
+    e->mpipes[e->nmpipes].blend = blend;
+    e->mpipes[e->nmpipes].src = (int)src;
+    e->mpipes[e->nmpipes].dst = (int)dst;
+    e->mpipes[e->nmpipes].eq = (int)eq;
+    e->mpipes[e->nmpipes].pipe = p;
+    e->nmpipes++;
+    *out = p;
     return 0;
 }
 
@@ -809,9 +858,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     r = p_vkCreateSampler(e->dev, &sci, NULL, &e->sampler);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateSampler (%d)", (int)r); return NULL; }
 
-    if (make_pipeline(e, 0, &e->pipe, err, errlen) != 0 ||
-        make_pipeline(e, 1, &e->pipe_blend, err, errlen) != 0 ||
-        make_pipeline2d(e, err, errlen) != 0) {
+    if (make_pipeline2d(e, err, errlen) != 0) {
         render_engine_destroy(e); return NULL;
     }
     static const uint8_t white[4] = { 255, 255, 255, 255 };
@@ -1086,6 +1133,13 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
         dst->atest = src->atest;
         dst->atest_ref = src->atest_ref;
         dst->blend = src->blend;
+        dst->blend_a = src->blend_a;
+        dst->blend_b = src->blend_b;
+        dst->blend_eq = src->blend_eq;
+        if (get_mesh_pipeline(e, src, &dst->pipe, err, errlen) != 0) {
+            render_mesh_destroy(e, m); p6m_model_free(&M);
+            return NULL;
+        }
         VkDescriptorSetAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
                                            .descriptorPool = e->dpool, .descriptorSetCount = 1,
                                            .pSetLayouts = &e->dsl };
@@ -1239,7 +1293,7 @@ int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint
             pc.uv_xf[2] = mat->uv_offset[0]; pc.uv_xf[3] = mat->uv_offset[1];
             pc.params[0] = mat->atest_ref / 255.0f;
             pc.params[1] = mat->atest ? 1.0f : 0.0f;
-            const VkPipeline want = mat->blend ? e->pipe_blend : e->pipe;
+            const VkPipeline want = mat->pipe;
             if (want != cur_pipe) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); cur_pipe = want; }
             p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl, 0, 1, &mat->set, 0, NULL);
             p_vkCmdPushConstants(e->cmd, e->pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
