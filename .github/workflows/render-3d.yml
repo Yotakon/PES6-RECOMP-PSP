@@ -55,6 +55,34 @@ jobs:
           assert diff <= 2, "la piel de prueba se aparta de la malla"
           PY
           ls -lh build/p6m.ppm build/p6pak.ppm build/p6m_skin.ppm
+      - name: Cache del estadio PS2
+        id: ps2cache
+        uses: actions/cache@v4
+        with:
+          path: build/stadiums.p6pak
+          key: ps2-stadium-${{ hashFiles('tools/ps2/p6_import.py', 'tools/p6m/p6m_lib.py') }}
+
+      - name: Generar estadio PS2 (P6PAK)
+        if: steps.ps2cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p build /tmp/ps2
+          gh release download Ps2 --pattern 0_text.afs --dir /tmp/ps2 -R Yotakon/PES-PSP --clobber
+          python3 tools/ps2/p6_import.py stadiums /tmp/ps2/0_text.afs build/stadiums.p6pak \
+            --stadium 2 --variant 0 --slots 8
+          ls -lh build/stadiums.p6pak
+
+      - name: Render estadio PS2 real
+        run: |
+          set -euo pipefail
+          ls -lh build/stadiums.p6pak
+          ./build/render/render_test build/stadiums.p6pak build/stadium.ppm --entry 0x02000208
+          test -s build/stadium.ppm
+          head -c 2 build/stadium.ppm | grep -q P6
+          ls -lh build/stadium.ppm
+
       - name: Artefacto
         uses: actions/upload-artifact@v4
         with:

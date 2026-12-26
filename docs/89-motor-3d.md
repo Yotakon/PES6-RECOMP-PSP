@@ -50,3 +50,8 @@ reproducir el job `.github/workflows/render-3d.yml`.
 Run `51934237638` (workflow Render 3D, commit `2ecf640`): compila `runtime/render` y `render_test`,
 genera el fixture P6M/P6PAK y ejecuta ambos en lavapipe (`llvmpipe`, Vulkan 1.4), salida 640x480 con
 1 draw call cada uno y PPM idénticos; el artefacto `render-3d-test` queda en la corrida.
+
+Run `51943461252` (commit `0170b1b`): añade skinning P6M en el shader (huesos por UBO, `inv_bind`),
+un fixture con hueso/pesos y comprueba que la salida con skinning coincide con la malla rígida
+(diferencia máxima 0). El estadio PS2 real (`stadiums.p6pak` generado desde `0_text.afs` de PS2)
+se prueba en el mismo workflow en el paso `Render estadio PS2 real` (entrada `0x02000208`).
