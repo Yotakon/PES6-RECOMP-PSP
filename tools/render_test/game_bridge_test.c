@@ -8,7 +8,7 @@
  *
  *   game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]
  *                    [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]
- *                    [--face-id ID] [--morph] [--eye] [--inner] [--cloth] [--ball-orig] [--overlay]
+ *                    [--face-id ID] [--morph] [--eye] [--light] [--inner] [--cloth] [--ball-orig] [--overlay]
  *
  * --face-id captura la cabeza P6M de <root>/assets/heads/<ID>.p6m (o mods) para cada cuadro;
  * --morph activa los 15 gestos a 1; --eye mueve la matriz UV de ojos; --inner exige que se
@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
     }
     const char *root = argv[1], *out = argv[2];
     int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0, body_tex = 0;
-    int face_id = -1, morph = 0, eye = 0, want_inner = 0, want_cloth = 0, ball_orig = 0, want_overlay = 0;
+    int face_id = -1, morph = 0, eye = 0, want_light = 0, want_inner = 0, want_cloth = 0, ball_orig = 0, want_overlay = 0;
     const char *ball_path = NULL;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -163,6 +163,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--face-id") && i + 1 < argc) face_id = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--morph")) morph = 1;
         else if (!strcmp(argv[i], "--eye")) eye = 1;
+        else if (!strcmp(argv[i], "--light")) want_light = 1;
         else if (!strcmp(argv[i], "--inner")) want_inner = 1;
         else if (!strcmp(argv[i], "--cloth")) want_cloth = 1;
         else if (!strcmp(argv[i], "--ball-orig")) ball_orig = 1;
@@ -299,6 +300,25 @@ int main(int argc, char **argv) {
         if (morph) for (int i = 0; i < 15; i++) face_morph[i] = 1.0f;
         if (eye) { face_eye[0] = 0.2f; face_eye[1] = 0.2f; face_eye[2] = 0.4f; face_eye[3] = 0.4f; }
     }
+    render_lighting rl;
+    memset(&rl, 0, sizeof rl);
+    if (want_light) {
+        rl.enabled = 1; rl.lit = 1; rl.nlights = 2; rl.nsign = 1.0f;
+        rl.ambient_g[0] = rl.ambient_g[1] = rl.ambient_g[2] = 0.25f;
+        rl.mat_amb[0] = rl.mat_amb[1] = rl.mat_amb[2] = 0.4f;
+        rl.mat_dif[0] = rl.mat_dif[1] = rl.mat_dif[2] = 0.8f;
+        rl.mat_alpha = 1.0f;
+        rl.light[0].pos[0] = 0.3f; rl.light[0].pos[1] = -0.8f; rl.light[0].pos[2] = 0.4f;
+        rl.light[0].amb[0] = rl.light[0].amb[1] = rl.light[0].amb[2] = 0.1f;
+        rl.light[0].dif[0] = rl.light[0].dif[1] = rl.light[0].dif[2] = 0.9f;
+        rl.light[1].pos[0] = center_world[0] + rad * 0.3f;
+        rl.light[1].pos[1] = center_world[1] - rad * 0.5f;
+        rl.light[1].pos[2] = center_world[2] + rad * 0.3f;
+        rl.light[1].att[0] = 1.0f; rl.light[1].point = 1;
+        rl.light[1].dif[0] = rl.light[1].dif[1] = rl.light[1].dif[2] = 0.5f;
+        rl.fog = 1; rl.fog_color[0] = 0.1f; rl.fog_color[1] = 0.2f; rl.fog_color[2] = 0.3f;
+        rl.fog_end = 0.0f; rl.fog_scale = 0.5f / rad;
+    }
     static uint32_t btex[8 * 8];
     static const float bpos[8 * 3] = { -1.2f, -1.2f, -1.2f, 1.2f, -1.2f, -1.2f, 1.2f, 1.2f, -1.2f, -1.2f, 1.2f, -1.2f,
                                         -1.2f, -1.2f, 1.2f, 1.2f, -1.2f, 1.2f, 1.2f, 1.2f, 1.2f, -1.2f, 1.2f, 1.2f };
@@ -326,7 +346,7 @@ int main(int argc, char **argv) {
         const float sz = rad * 0.12f;
         const float px[3] = { tx - rx[0] * sz - ux[0] * sz, ty - rx[1] * sz - ux[1] * sz, tz - rx[2] * sz - ux[2] * sz };
         const float qx[3] = { tx + rx[0] * sz - ux[0] * sz, ty + rx[1] * sz - ux[1] * sz, tz + rx[2] * sz - ux[2] * sz };
-        const float sx[3] = { tx - ux[0] * sz, ty - ux[1] * sz, tz - ux[2] * sz };
+        const float sx[3] = { tx + ux[0] * sz, ty + ux[1] * sz, tz + ux[2] * sz };
         const float v[3][3] = { { px[0], px[1], px[2] }, { qx[0], qx[1], qx[2] }, { sx[0], sx[1], sx[2] } };
         const float uv[3][2] = { { 0, 1 }, { 1, 1 }, { 0, 0 } };
         for (int i = 0; i < 3; i++) {
@@ -346,7 +366,8 @@ int main(int argc, char **argv) {
             pes6_render_bridge_capture_overlay_pts(ovp, 3);
         }
         if (face_id > 0)
-            pes6_render_bridge_capture_face(b, face_id, face_world, face_morph, face_eye, face_ref, NULL);
+            pes6_render_bridge_capture_face(b, face_id, face_world, face_morph, face_eye, face_ref,
+                                            want_light ? &rl : NULL);
         if (pes6_render_bridge_frame(b, err, sizeof err) != 0) {
             fprintf(stderr, "game_bridge_test: %s\n", err); goto fail;
         }

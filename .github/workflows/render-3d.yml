@@ -182,6 +182,8 @@ jobs:
           test -s build/game_bridge_morph.ppm
           ./build/render/game_bridge_test build/game_root build/game_bridge_eye.ppm --width 640 --height 480 --frames 2 --face-id 1 --eye
           test -s build/game_bridge_eye.ppm
+          ./build/render/game_bridge_test build/game_root build/game_bridge_light.ppm --width 640 --height 480 --frames 2 --face-id 1 --light
+          test -s build/game_bridge_light.ppm
           echo 1 > build/game_root/inner.txt
           ./build/render/game_bridge_test build/game_root build/game_bridge_inner.ppm --width 640 --height 480 --frames 2 --body-tex --inner
           test -s build/game_bridge_inner.ppm
@@ -213,19 +215,22 @@ jobs:
           face = body("build/game_bridge_face.ppm")
           morph = body("build/game_bridge_morph.ppm")
           eye = body("build/game_bridge_eye.ppm")
+          light = body("build/game_bridge_light.ppm")
           inner = body("build/game_bridge_inner.ppm")
           borig = body("build/game_bridge_ball_orig.ppm")
           over = body("build/game_bridge_overlay.ppm")
           cloth = body("build/game_bridge_cloth.ppm")
           nocloth = body("build/game_bridge_nocloth.ppm")
           d_face = ndiff(base, face); d_morph = ndiff(face, morph); d_eye = ndiff(face, eye)
+          d_light = ndiff(face, light)
           d_inner = ndiff(tex, inner); d_borig = ndiff(base, borig); d_over = ndiff(base, over)
           d_cloth = ndiff(cloth, nocloth)
-          print("diffs: cara", d_face, "morph", d_morph, "ojos", d_eye, "inner", d_inner,
+          print("diffs: cara", d_face, "morph", d_morph, "ojos", d_eye, "luz", d_light, "inner", d_inner,
                 "balon_orig", d_borig, "overlay", d_over, "tela", d_cloth)
           assert d_face > 0, "la cara/pelo no aparece"
           assert d_morph > 0, "los morphs no cambian la cara"
           assert d_eye > 0, "la mirada no cambia los ojos"
+          assert d_light > 0, "las luces/niebla no cambian la cara"
           assert d_inner > 0, "el inner no cambia la manga"
           assert d_borig > 0, "el balon original no aparece"
           assert d_over > 0, "el overlay no aparece"
@@ -260,6 +265,7 @@ jobs:
             build/game_bridge_face.ppm
             build/game_bridge_morph.ppm
             build/game_bridge_eye.ppm
+            build/game_bridge_light.ppm
             build/game_bridge_inner.ppm
             build/game_bridge_ball_orig.ppm
             build/game_bridge_overlay.ppm
