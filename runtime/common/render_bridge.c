@@ -4,6 +4,7 @@
 #include "assets.h"
 #include "inner.h"
 #include "mesh.h"
+#include "p6mcloth.h"
 #include "p6mesh.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
