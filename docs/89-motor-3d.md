@@ -44,3 +44,9 @@ python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/
 
 La compilación del proyecto se hace en CI (regla de la sesión); este texto deja los comandos para
 reproducir el job `.github/workflows/render-3d.yml`.
+
+## Verificado en CI (26/12/2026)
+
+Run `51934237638` (workflow Render 3D, commit `2ecf640`): compila `runtime/render` y `render_test`,
+genera el fixture P6M/P6PAK y ejecuta ambos en lavapipe (`llvmpipe`, Vulkan 1.4), salida 640x480 con
+1 draw call cada uno y PPM idénticos; el artefacto `render-3d-test` queda en la corrida.
