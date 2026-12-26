@@ -1,0 +1,111 @@
+# 91 — Sombras dinámicas PS2: recurso 5316, cadenas y luces exactas (26/12/2026)
+
+Resuelve la geometría, el rig y las luces del pase de sombras de jugadores de PES 6 PS2
+a partir de `ps2_0_text.afs` entrada **5316** y de los savestates PCSX2/ARMSX2.
+Herramienta: `tools/ps2/pes6_ps2_shadows.py` (`blocks`, `state`, `export`; cabecera y `--help`).
+
+## Recurso 5316 (`ps2_0_text.afs`)
+
+Tres bloques de malla (`03 00 FF FF`, 64 B por matriz en `+0x80`):
+
+| Bloque | Papel | Trozos | Triángulos válidos | Posiciones únicas | Matrices de hueso por copia |
+|---|---|---:|---:|---:|---:|
+| 0 | LOD 0 (cámara cercana / repetición) | 3 | 262 | 144 | 8, 10 y 6 |
+| 1 | LOD 1 (partido diurno) | 1 | 114 | 62 | 6 |
+| 2 | Noche (4 copias) | 1 | 28 | 18 | 4 |
+
+- **Bloque 0:** matrices 0..14 = `t1_00, t1_01, t1_02, t1_03, t1_04, t1_05, t1_12,
+  t1_13, t1_06, t1_07, t1_08, t1_09, t1_10, t1_14, t1_15` (identificadas contra las 19
+  matrices de reposo de `body0996`); tabla 2 propia de 6 matrices locales, pares
+  `(0,1),(1,2),(1,3),(2,3),(2,4),(3,5)`. Listas de huesos de los trozos (s16):
+  - trozo 0: tabla1 `[0,1,2,3]` + tabla2 `[0,1,2,3]` (8 slots, 9 grupos con pesos);
+  - trozo 1: tabla1 `[0,1,2,3,5]` + tabla2 `[0,1,2,3,5]` (10 slots, 10 grupos);
+  - trozo 2: tabla1 `[2,3,4,5]` + tabla2 `[4,5]` (6 slots, 6 grupos).
+  Los trozos 0 y 1 del VIF llevan 16 B de relleno al inicio; el tag DMA apunta a VIF+0x10
+  y QWC baja en 2 (157/158 en lugar de 158/159). El trozo 2 empieza directo.
+- **Bloque 1:** un trozo, 6 grupos con un solo hueso cada uno; lista `[0,1,2,3,4,5]` =
+  `t1_00..t1_05`; 6 matrices por copia; caja de reposo `x -90.4..90.4, y 0..783.2,
+  z -85.2..62.2`.
+- **Bloque 2:** un trozo, 4 grupos de un hueso; lista `[0,1,4,5]` = `t1_00, t1_01,
+  t1_04, t1_05`; 4 matrices por copia; caja de reposo `x -91.2..91.2, y 0..701.8,
+  z -65.6..69.6`. Es la plantilla de 18 posiciones / 28 triángulos del dump nocturno.
+
+## Cadenas de sombra en los savestates
+
+Cada copia de sombra es una cadena DMA de 16 B por tag: tag de matriz de luz
+(`id=3, qwc=4, addr=matriz`), VIF de relleno, tag de malla (`id=3, addr=VIF`) y tags de
+matrices de hueso (`id=3, qwc=4`), tantos como slots tiene el trozo. En el estado:
+
+| Savestate | Día/noche | Bloques referenciados | Copias válidas |
+|---|---|---|---:|
+| `despejado_dia.p2s` | día, partido | bloque 1 | 6 jugadores × 1 copia (6 huesos) |
+| `Noche_despejado.p2s` | noche despejada | bloque 2 | 9 jugadores × 4 copias = 36 cadenas válidas |
+| `SLES-54362 (2D2AF931).00.p2s` (subido) | día, repetición cercana | bloque 0 + bloque 1 | 1 jugador con bloque 0 (3 trozos) + 5 con bloque 1 |
+| `SLES-54362 (2D2AF931).01.p2s` | menú/otra escena | ninguno | 0 |
+| `lluvia.p2s`, `Nieve.p2s` | lluvia / nieve | ninguno | 0 (quads texturados `0x0081`) |
+
+- En `Noche_despejado` hay 52 apariciones de la dirección VIF del bloque 2, pero solo 36
+  forman cadenas completas con 4 matrices de hueso y luz; el resto son referencias
+  sueltas o copias viejas incompletas en RAM. No contar las 52 como cadenas activas.
+- En la repetición subida, el jugador de LOD 0 (profundidad de vista 772,25) usa los tres
+  trozos del bloque 0; el jugador contiguo de LOD 1 está a profundidad 775,49 y usa el
+  bloque 1. El umbral exacto de LOD no queda fijado con un solo caso; en partido diurno
+  normal el bloque 1 es el usado en `despejado_dia`.
+
+## Matriz de luz y proyección
+
+La matriz de luz es la vista de cámara `V` con la fila 1 sustituida por
+`Lx * fila0 + Lz * fila2` (filas 0, 2 y 3 idénticas a la vista; residuo máximo medido
+`< 3.5e-8`). Con la convención fila-vector de PES (`p @ M[:3,:3] + M[3,:3]`) equivale a
+proyectar al suelo `y=0`:
+
+```
+x' = x + y * Lx
+y' = 0
+z' = z + y * Lz
+```
+
+- **Día despejado:** una sola proyección con `L = (-1.28, +1.2)` en todas las cadenas
+  (partido y repetición).
+- **Noche despejada:** cuatro proyecciones por jugador, una por foco. Las parejas
+  observadas en cada jugador son `Lx = sx - X/5120`, `Lz = sz - Z/5120` con
+  `sx, sz ∈ {-1, +1}` y `(X, Z)` la posición de referencia del jugador en el mundo.
+  Ejemplo exacto (jugador con `T=(561.7484, -57.8179, 364.9187)`):
+  `Lx ∈ {+0.89028341, -1.10971628}`, `Lz ∈ {+0.92872670, -1.07127298}`; las diferencias
+  por eje son exactamente 2.0. En otros jugadores el centro coincide con `-T/5120` a
+  ~1e-8 cuando `T` es grande, y difiere hasta ~6 u cuando el hueso raíz animado no está
+  en el ancla del nodo; falta confirmar `(X, Z)` contra la posición del nodo del
+  savestate (no está en la cadena).
+- El balón en los dumps nocturnos usa su malla real (156 triángulos / 80 posiciones),
+  4 copias; no es el bloque 2.
+
+## Exportación a P6M
+
+`export` escribe `shadow_lod1.p6m` (86 v / 114 tri) y `shadow_lod2.p6m` (67 v / 28 tri)
+en pose de reposo con el `SKEL` de `body0996` (19 huesos `t1_00..t1_18`), pesos rígidos
+(u8 128) al hueso `t1` de cada grupo y normales geométricas normalizadas; el bloque 0 no
+se exporta aún porque necesita su tabla 2 propia. Verificado con `p6m_lib.py`:
+ambos releen como perfil `full`, 19 huesos, 1 sección, 1 material.
+
+## Pendiente
+
+1. Fórmula exacta de alfa por vértice del microcódigo VU1 (altura/profundidad; en GS el
+   alfa va de 0 arriba a ~10 abajo en jugadores lejanos y ~22 en el cercano) y estado
+   GS completo del pase (negro, `ALPHA=0x44`, `FGT`/`FGE`, `ZTST=ALWAYS`, `ZMSK=0`).
+2. Confirmar el umbral exacto de LOD diurno (bloque 0 frente a 1) con más repeticiones o
+   el código PS2; usar el nodo del jugador para `(X, Z)` nocturno.
+3. Balón (malla real) y lluvia/nieve (quads con textura `0x0081`, UV exactas en
+   `docs/66`); integrar el pase en el puente Vulkan y validar en CI/dispositivo.
+
+## Pruebas de la herramienta
+
+```
+python3 tools/ps2/pes6_ps2_shadows.py blocks --raw tmp/entry5316.raw
+python3 tools/ps2/pes6_ps2_shadows.py state <estado.p2s> --raw tmp/entry5316.raw
+python3 tools/ps2/pes6_ps2_shadows.py export --raw tmp/entry5316.raw \
+    --body-p6m tmp/bodies_p6m_pc/body0996.p6m tmp/shadow_export
+```
+
+Resultados: `blocks` lista los 3 bloques con huesos t1/t2 y 262/114/28 triángulos
+válidos; `state` reproduce las filas de la tabla; `export` genera los dos P6M y
+`p6m_lib.py info` confirma sus conteos.

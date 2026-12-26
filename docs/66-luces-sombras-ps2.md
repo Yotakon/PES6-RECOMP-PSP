@@ -1,5 +1,9 @@
 # 66 — Luces y sombras de PES 6 PS2 (16/12/2026)
 
+> **Actualización (26/12/2026):** la geometría, el rig y las luces exactas están en
+> `docs/91-sombras-ps2-datos-exactos.md` (recurso 5316, bloques LOD 0/1/2, cadenas DMA y
+> fórmula de las 4 luces nocturnas). Lo de abajo queda como historial de la investigación.
+
 Investigación del sistema de sombras/luces de PES 6 PS2 (`SLES-543.62`) con el GS
 dump real de Nou Camp de noche (`dump.gs`, 4 frames) y la captura de referencia
 (`Pro Evolution Soccer 6_SLES-54362_20261216152423.png`), el ejecutable PS2, el
