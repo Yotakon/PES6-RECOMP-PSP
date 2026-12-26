@@ -129,6 +129,10 @@ void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16]) {
     if (g_active) pes6_render_bridge_capture_model(g_active, node, t1);
 }
 
+void pes6_render_bridge_capture_active_view(const float view[16]) {
+    if (g_active) pes6_render_bridge_capture_view(g_active, view);
+}
+
 void pes6_render_bridge_capture_view(pes6_render_bridge *b, const float view[16]) {
     if (!b || !view || !mat_ok(view)) return;
     memcpy(b->view, view, sizeof b->view);
@@ -242,8 +246,8 @@ static int load_stadium(pes6_render_bridge *b, char *err, size_t errlen) {
         const pes6_p6m_asset *a = pes6_assets_find_variant(b->stadium, b->variant, slot);
         if (!a && b->variant) a = pes6_assets_find_variant(b->stadium, 0, slot);
         if (!a) continue;
-        long id = (long)((2u << 24) | ((uint32_t)b->variant << 16) |
-                         ((uint32_t)b->stadium << 8) | (uint32_t)slot);
+        long id = (long)((2u << 24) | ((uint32_t)a->variant << 16) |
+                         ((uint32_t)a->stadium << 8) | (uint32_t)slot);
         char e1[256] = "";
         render_mesh *m = render_mesh_load(b->e, a->path, id, e1, sizeof e1);
         if (!m && a->entry_size) m = render_mesh_load(b->e, a->path, -1, e1, sizeof e1);

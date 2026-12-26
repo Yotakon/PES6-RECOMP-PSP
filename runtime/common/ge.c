@@ -2645,6 +2645,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
  * camara (detras del estadio). */
 extern void (*psp_hook_camera_set_view)(void);
 void psp_orig_camera_set_view(void);
+extern void pes6_render_bridge_capture_active_view(const float view[16]) __attribute__((weak));
 static float g_main_view[16];
 static int g_main_view_ok;
 static void camera_set_view_hook(void) {
@@ -2658,7 +2659,10 @@ static void camera_set_view_hook(void) {
                 memcpy(&m[i], &w, 4);
                 if (!isfinite(m[i]) || fabsf(m[i]) > 1e6f) ok = 0;
             }
-            if (ok) { memcpy(g_main_view, m, sizeof m); g_main_view_ok = 1; pes6_p6mbody_set_view(m); }
+            if (ok) {
+                memcpy(g_main_view, m, sizeof m); g_main_view_ok = 1; pes6_p6mbody_set_view(m);
+                if (pes6_render_bridge_capture_active_view) pes6_render_bridge_capture_active_view(m);
+            }
         }
     }
     psp_orig_camera_set_view();

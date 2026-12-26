@@ -102,6 +102,8 @@ typedef struct {
     uint32_t parent;
     char name[32];
     float t[3], r[4], s[3], inv_bind[16];
+    uint8_t rig_kind, rig_t1;      /* 1 = t1_NN (rig vivo), 2 = t2_NN (local en rig_local) */
+    float rig_local[16];           /* local t2 con traslacion /2048 (espacio del rig vivo) */
 } render_bone;
 
 typedef struct {
@@ -127,6 +129,7 @@ struct render_mesh {
     render_anim *anims;
     uint32_t nanims;
     uint32_t nv, nindices, nbones;
+    int rig_ok;                     /* huesos t1_00..18 + t2_NN con padre valido */
     render_texture *tex;
     uint32_t ntex;
     render_material *mat;
@@ -1051,6 +1054,25 @@ static render_mesh *mesh_load_ex(render_engine *e, const char *path, long entry_
             memcpy(dst->s, src->s, sizeof dst->s);
             memcpy(dst->inv_bind, src->inv_bind, sizeof dst->inv_bind);
         }
+        /* Mapa de huesos al rig vivo (una vez al cargar; set_live_rig no analiza nombres). */
+        unsigned seen = 0;
+        int rig_ok = 1;
+        for (uint32_t i = 0; i < M.nbones; i++) {
+            render_bone *dst = &m->bones[i];
+            int idx = -1;
+            if (sscanf(dst->name, "t1_%d", &idx) == 1 && idx >= 0 && idx < 19) {
+                dst->rig_kind = 1; dst->rig_t1 = (uint8_t)idx;
+                seen |= 1u << idx;
+            } else if (sscanf(dst->name, "t2_%d", &idx) == 1) {
+                if (dst->parent >= M.nbones) { rig_ok = 0; break; }
+                dst->rig_kind = 2;
+                mat4_trs(dst->t, dst->r, dst->s, dst->rig_local);
+                dst->rig_local[12] /= 2048.0f; dst->rig_local[13] /= 2048.0f; dst->rig_local[14] /= 2048.0f;
+            } else {
+                rig_ok = 0; break;
+            }
+        }
+        m->rig_ok = rig_ok && seen == 0x7FFFFu;
     }
     if (M.nanims) {
         m->anims = (render_anim *)calloc(M.nanims, sizeof *m->anims);
@@ -1338,69 +1360,31 @@ int render_mesh_set_animation(render_mesh *m, uint32_t index, float time) {
 }
 
 int render_mesh_set_live_rig(render_mesh *m, const float *t1) {
-    if (!m || !m->bmap || !m->bones || !t1 || m->nbones < 19u || m->nbones > RENDER_MAX_BONES) return -1;
+    if (!m || !m->bmap || !m->bones || !t1 || !m->rig_ok || m->nbones > RENDER_MAX_BONES) return -1;
     const uint32_t nb = m->nbones;
-    float live[RENDER_MAX_BONES][16], skin[RENDER_MAX_BONES][16];
-    uint8_t kind[RENDER_MAX_BONES], done[RENDER_MAX_BONES];
-    int t1idx[RENDER_MAX_BONES];
-    memset(live, 0, sizeof live);
+    float live[RENDER_MAX_BONES][16], out[RENDER_MAX_BONES][16];
+    uint8_t done[RENDER_MAX_BONES];
     memset(done, 0, sizeof done);
-    memset(kind, 0, sizeof kind);
-    unsigned seen = 0;
     for (uint32_t i = 0; i < nb; i++) {
-        int idx = -1;
-        if (sscanf(m->bones[i].name, "t1_%d", &idx) == 1 && idx >= 0 && idx < 19) {
-            if (idx >= 19 || (seen & (1u << idx))) return -1;
-            seen |= 1u << idx;
-            kind[i] = 1; t1idx[i] = idx;
-            memcpy(live[i], t1 + 16 * (size_t)idx, 64);
+        if (m->bones[i].rig_kind == 1) {
+            memcpy(live[i], t1 + 16u * (size_t)m->bones[i].rig_t1, 64);
             done[i] = 1;
-        } else if (sscanf(m->bones[i].name, "t2_%d", &idx) == 1) {
-            const uint32_t p = m->bones[i].parent;
-            if (p >= nb) return -1;
-            kind[i] = 2; t1idx[i] = -1;
-        } else {
-            return -1;
         }
-    }
-    if (seen != 0x7FFFFu) return -1;
-    /* Locales de tabla 2 en el espacio del rig vivo: traslacion /2048. */
-    for (uint32_t i = 0; i < nb; i++) {
-        if (kind[i] != 2) continue;
-        const render_bone *b = &m->bones[i];
-        memset(skin[i], 0, 64);
-        const float x = b->r[0], y = b->r[1], z = b->r[2], w = b->r[3];
-        float l = sqrtf(x*x + y*y + z*z + w*w);
-        float qx = x, qy = y, qz = z, qw = w;
-        if (l < 1e-12f) { qx = qy = qz = 0.0f; qw = 1.0f; }
-        else { qx /= l; qy /= l; qz /= l; qw /= l; }
-        skin[i][0] = (1.0f - 2.0f*qy*qy - 2.0f*qz*qz) * b->s[0];
-        skin[i][1] = (2.0f*qx*qy + 2.0f*qz*qw) * b->s[0];
-        skin[i][2] = (2.0f*qx*qz - 2.0f*qy*qw) * b->s[0];
-        skin[i][4] = (2.0f*qx*qy - 2.0f*qz*qw) * b->s[1];
-        skin[i][5] = (1.0f - 2.0f*qx*qx - 2.0f*qz*qz) * b->s[1];
-        skin[i][6] = (2.0f*qy*qz + 2.0f*qx*qw) * b->s[1];
-        skin[i][8] = (2.0f*qx*qz + 2.0f*qy*qw) * b->s[2];
-        skin[i][9] = (2.0f*qy*qz - 2.0f*qx*qw) * b->s[2];
-        skin[i][10] = (1.0f - 2.0f*qx*qx - 2.0f*qy*qy) * b->s[2];
-        skin[i][12] = b->t[0] / 2048.0f; skin[i][13] = b->t[1] / 2048.0f; skin[i][14] = b->t[2] / 2048.0f;
-        skin[i][15] = 1.0f;
     }
     uint32_t left = 0;
     for (uint32_t i = 0; i < nb; i++) if (!done[i]) left++;
     for (uint32_t pass = 0; pass < nb && left; pass++) {
         int progress = 0;
         for (uint32_t i = 0; i < nb; i++) {
-            if (done[i] || kind[i] != 2) continue;
+            if (done[i] || m->bones[i].rig_kind != 2) continue;
             const uint32_t p = m->bones[i].parent;
             if (!done[p]) continue;
-            mat4_mul_f(live[i], live[p], skin[i]);
+            mat4_mul_f(live[i], live[p], m->bones[i].rig_local);
             done[i] = 1; left--; progress = 1;
         }
         if (!progress) return -1;
     }
     if (left) return -1;
-    float out[RENDER_MAX_BONES][16];
     for (uint32_t i = 0; i < nb; i++) {
         float m2[16];
         memcpy(m2, live[i], 64);
