@@ -42,6 +42,11 @@ int render_frame_scene(render_engine *e, const render_instance *inst, uint32_t c
 uint32_t render_mesh_bone_count(const render_mesh *m);
 int render_mesh_set_bones(render_mesh *m, const float *mats, uint32_t count);
 
+/* Morphs P6M: canales dispersos de posicion/normal/UV; se aplican en CPU sobre la malla base
+ * y se actualiza el buffer de vertices (las caras usan 15 gestos). */
+uint32_t render_mesh_morph_count(const render_mesh *m);
+int render_mesh_set_morph(render_mesh *m, uint32_t index, float weight);
+
 const uint8_t *render_engine_pixels(const render_engine *e, int *w, int *h);
 int render_engine_save_ppm(const render_engine *e, const char *path, char *err, size_t errlen);
 uint64_t render_engine_draw_calls(const render_engine *e);

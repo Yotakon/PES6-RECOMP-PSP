@@ -33,16 +33,22 @@ jobs:
       - name: Fixture P6M/P6PAK y capturas en lavapipe
         run: |
           set -euo pipefail
-          python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/fixture.p6pak --skinned build/fixture_skin.p6m
+          python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/fixture.p6pak --skinned build/fixture_skin.p6m --morph build/fixture_morph.p6m
           python3 tools/p6m/p6m_lib.py info build/fixture.p6m
           python3 tools/p6m/p6m_lib.py info build/fixture_skin.p6m
+          python3 tools/p6m/p6m_lib.py info build/fixture_morph.p6m
           ./build/render/render_test build/fixture.p6m build/p6m.ppm
           ./build/render/render_test build/fixture.p6pak build/p6pak.ppm --entry 0x02000200
           ./build/render/render_test build/fixture_skin.p6m build/p6m_skin.ppm
+          ./build/render/render_test build/fixture_morph.p6m build/p6m_morph0.ppm
+          ./build/render/render_test build/fixture_morph.p6m build/p6m_morph1.ppm --morph 0:1
           head -c 2 build/p6m.ppm | grep -q P6
           head -c 2 build/p6pak.ppm | grep -q P6
           head -c 2 build/p6m_skin.ppm | grep -q P6
+          test -s build/p6m_morph1.ppm
           cmp build/p6m.ppm build/p6pak.ppm
+          cmp build/p6m.ppm build/p6m_morph0.ppm
+          ! cmp -s build/p6m.ppm build/p6m_morph1.ppm
           python3 - <<'PY'
           def read_ppm(path):
               d = open(path, "rb").read()
@@ -94,5 +100,7 @@ jobs:
             build/fixture.p6pak
             build/fixture_skin.p6m
             build/p6m_skin.ppm
+            build/fixture_morph.p6m
+            build/p6m_morph1.ppm
           retention-days: 14
           if-no-files-found: error

@@ -5,6 +5,7 @@
  *
  *   render_test <modelo.p6m|pack.p6pak> <salida.ppm> [--entry ID] [--width N] [--height N]
  *               [--yaw GRADOS] [--pitch GRADOS] [--fov GRADOS] [--dist FACTOR] [--light 0..1]
+ *               [--morph INDICE:PESO ...]
  */
 #include "render.h"
 
@@ -64,6 +65,7 @@ static void usage(FILE *f) {
             "  --fov GRADOS    campo de vision (55)\n"
             "  --dist FACTOR   distancia / tamano del modelo (2.4)\n"
             "  --light 0..1    fuerza de la luz direccional (0.25)\n"
+            "  --morph I:P     fija el peso del morph I (repelible)\n"
             "  --help          esta ayuda\n");
 }
 
@@ -74,6 +76,8 @@ int main(int argc, char **argv) {
     long entry = -1;
     int width = 640, height = 480;
     float yaw = 35.0f, pitch = -20.0f, fov = 55.0f, dist = 2.4f, light = 0.25f;
+    struct { uint32_t idx; float weight; } morphs[32];
+    int nmorphs = 0;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--entry") && i + 1 < argc) entry = strtol(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -83,6 +87,13 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--fov") && i + 1 < argc) fov = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--dist") && i + 1 < argc) dist = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--light") && i + 1 < argc) light = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "--morph") && i + 1 < argc && nmorphs < 32) {
+            unsigned idx = 0; float w = 0.0f;
+            if (sscanf(argv[++i], "%u:%f", &idx, &w) != 2) {
+                fprintf(stderr, "render_test: --morph espera INDICE:PESO\n"); return 2;
+            }
+            morphs[nmorphs].idx = idx; morphs[nmorphs].weight = w; nmorphs++;
+        }
         else { fprintf(stderr, "render_test: opcion desconocida '%s'\n", argv[i]); usage(stderr); return 2; }
     }
     if (dist < 0.2f) dist = 0.2f;
@@ -93,6 +104,12 @@ int main(int argc, char **argv) {
     if (!e) { fprintf(stderr, "render_test: %s\n", err); return 1; }
     render_mesh *m = render_mesh_load(e, asset, entry, err, sizeof err);
     if (!m) { fprintf(stderr, "render_test: %s\n", err); render_engine_destroy(e); return 1; }
+    for (int i = 0; i < nmorphs; i++) {
+        if (render_mesh_set_morph(m, morphs[i].idx, morphs[i].weight) != 0) {
+            fprintf(stderr, "render_test: morph %u no existe\n", morphs[i].idx);
+            render_mesh_destroy(e, m); render_engine_destroy(e); return 1;
+        }
+    }
 
     float lo[3], hi[3], center[3];
     render_mesh_bounds(m, lo, hi);

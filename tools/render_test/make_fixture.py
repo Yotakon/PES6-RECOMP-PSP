@@ -5,7 +5,7 @@ Genera un cubo texturizado con una textura de cuadros de 8x8 (RGBA8 embebida en 
 en formato P6M v1 y empaquetado en un P6PAK v1 con una entrada type=2 MESH. Sirve para
 probar la cadena P6M/P6PAK -> motor Vulkan en CI sin usar assets de PC ni del juego.
 
-Uso: make_fixture.py --p6m out.p6m --p6pak out.p6pak [--skinned out_skin.p6m]
+Uso: make_fixture.py --p6m out.p6m --p6pak out.p6pak [--skinned out_skin.p6m] [--morph out_morph.p6m]
 """
 import argparse
 import os
@@ -72,6 +72,19 @@ def build_model(skinned=False):
     return model
 
 
+def with_morph(model):
+    nv = len(model["vertices"])
+    dv = []
+    for _ in range(nv):
+        dv += [0.0, 0.0, 0.35]          # desplaza la malla en Z; la imagen debe cambiar
+    model = dict(model)
+    model["morphs"] = [{
+        "name": "shift_z", "count": nv, "flags": p6m_lib.MORPH_POS, "weight": 0.0,
+        "vidx": list(range(nv)), "dv": dv, "dnv": None, "duv": None,
+    }]
+    return model
+
+
 def pack_p6pak(blob, entry_id=0x02000200):
     # P6PAK v1: cabecera 16 B + indice 32 B + payload alineado a 16 B (empieza en 48).
     hdr = b"P6PK" + struct.pack("<III", 1, 1, 0)
@@ -86,9 +99,10 @@ def main():
     ap.add_argument("--p6m", help="archivo P6M de salida")
     ap.add_argument("--p6pak", help="archivo P6PAK de salida")
     ap.add_argument("--skinned", help="P6M de salida con un hueso y pesos (prueba de skinning)")
+    ap.add_argument("--morph", help="P6M de salida con un morph de prueba")
     a = ap.parse_args()
-    if not a.p6m and not a.p6pak and not a.skinned:
-        ap.error("indica --p6m, --p6pak y/o --skinned")
+    if not a.p6m and not a.p6pak and not a.skinned and not a.morph:
+        ap.error("indica --p6m, --p6pak, --skinned y/o --morph")
     blob = p6m_lib.pack_p6m(build_model(False))
     if a.p6m:
         open(a.p6m, "wb").write(blob)
@@ -101,6 +115,10 @@ def main():
         sb = p6m_lib.pack_p6m(build_model(True))
         open(a.skinned, "wb").write(sb)
         print("P6M skinned: %s (%d bytes)" % (a.skinned, len(sb)))
+    if a.morph:
+        mb = p6m_lib.pack_p6m(with_morph(build_model(False)))
+        open(a.morph, "wb").write(mb)
+        print("P6M morph: %s (%d bytes)" % (a.morph, len(mb)))
 
 
 if __name__ == "__main__":

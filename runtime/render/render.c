@@ -76,10 +76,21 @@ typedef struct {
     uint32_t first, count, mat;
 } render_section;
 
+typedef struct {
+    uint32_t count, flags;
+    float weight;
+    uint32_t *vidx;
+    float *dv, *dnv, *duv;
+} render_morph;
+
 struct render_mesh {
     VkBuffer vbuf, ibuf, bbuf;
     VkDeviceMemory vmem, imem, bmem;
     void *bmap;
+    render_vertex *base;
+    void *vmap;
+    render_morph *morph;
+    uint32_t nmorph;
     uint32_t nv, nindices, nbones;
     render_texture *tex;
     uint32_t ntex;
@@ -704,11 +715,43 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
                     &m->ibuf, &m->imem, &imap, err, errlen) != 0) {
         free(verts); render_mesh_destroy(e, m); p6m_model_free(&M); return NULL;
     }
-    memcpy(vmap, verts, (size_t)M.nv * sizeof *verts);
+    m->vmap = vmap;
+    if (M.nmorph) {
+        m->base = verts;
+        m->nmorph = M.nmorph;
+        m->morph = (render_morph *)calloc(M.nmorph, sizeof *m->morph);
+        if (!m->morph) {
+            render_mesh_destroy(e, m); p6m_model_free(&M);
+            fail(err, errlen, "sin memoria"); return NULL;
+        }
+        for (uint32_t i = 0; i < M.nmorph; i++) {
+            const p6m_morph_chan *src = &M.morph[i];
+            render_morph *dst = &m->morph[i];
+            dst->count = src->count;
+            dst->flags = src->flags;
+            dst->weight = src->weight;
+            if (src->count) {
+                dst->vidx = (uint32_t *)malloc((size_t)src->count * sizeof(uint32_t));
+                dst->dv = (float *)malloc((size_t)src->count * 3u * sizeof(float));
+                if (src->dnv) dst->dnv = (float *)malloc((size_t)src->count * 3u * sizeof(float));
+                if (src->duv) dst->duv = (float *)malloc((size_t)src->count * 2u * sizeof(float));
+                if (!dst->vidx || !dst->dv || (src->dnv && !dst->dnv) || (src->duv && !dst->duv)) {
+                    render_mesh_destroy(e, m); p6m_model_free(&M);
+                    fail(err, errlen, "sin memoria"); return NULL;
+                }
+                memcpy(dst->vidx, src->vidx, (size_t)src->count * sizeof(uint32_t));
+                memcpy(dst->dv, src->dv, (size_t)src->count * 3u * sizeof(float));
+                if (src->dnv) memcpy(dst->dnv, src->dnv, (size_t)src->count * 3u * sizeof(float));
+                if (src->duv) memcpy(dst->duv, src->duv, (size_t)src->count * 2u * sizeof(float));
+            }
+        }
+        (void)render_mesh_set_morph(m, 0, m->morph[0].weight);
+    } else {
+        memcpy(m->vmap, verts, (size_t)M.nv * sizeof *verts);
+        free(verts);
+    }
     memcpy(imap, M.idx, (size_t)m->nindices * sizeof(uint32_t));
-    p_vkUnmapMemory(e->dev, m->vmem);
     p_vkUnmapMemory(e->dev, m->imem);
-    free(verts);
 
     m->ntex = M.ntex;
     m->tex = M.ntex ? (render_texture *)calloc(M.ntex, sizeof *m->tex) : NULL;
@@ -778,14 +821,48 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
     return m;
 }
 
+uint32_t render_mesh_morph_count(const render_mesh *m) { return m ? m->nmorph : 0; }
+
+static void mesh_apply_morphs(render_mesh *m) {
+    memcpy(m->vmap, m->base, (size_t)m->nv * sizeof *m->base);
+    render_vertex *dst = (render_vertex *)m->vmap;
+    for (uint32_t c = 0; c < m->nmorph; c++) {
+        const render_morph *mc = &m->morph[c];
+        const float w = mc->weight;
+        if (w == 0.0f) continue;
+        for (uint32_t k = 0; k < mc->count; k++) {
+            const uint32_t vi = mc->vidx[k];
+            if (vi >= m->nv) continue;
+            render_vertex *v = &dst[vi];
+            for (int a = 0; a < 3; a++) v->pos[a] += w * mc->dv[3u * k + (uint32_t)a];
+            if (mc->dnv) for (int a = 0; a < 3; a++) v->nrm[a] += w * mc->dnv[3u * k + (uint32_t)a];
+            if (mc->duv) for (int a = 0; a < 2; a++) v->uv[a] += w * mc->duv[2u * k + (uint32_t)a];
+        }
+    }
+}
+
+int render_mesh_set_morph(render_mesh *m, uint32_t index, float weight) {
+    if (!m || !m->morph || index >= m->nmorph || !m->base || !m->vmap) return -1;
+    m->morph[index].weight = weight;
+    mesh_apply_morphs(m);
+    return 0;
+}
+
 void render_mesh_destroy(render_engine *e, render_mesh *m) {
     if (!m) return;
     if (e && e->dev) {
         for (uint32_t i = 0; i < m->ntex; i++) free_image(e, &m->tex[i].img, &m->tex[i].mem, &m->tex[i].view);
+        if (m->vmap && m->vmem) { p_vkUnmapMemory(e->dev, m->vmem); m->vmap = NULL; }
         free_buffer(e, &m->vbuf, &m->vmem);
         free_buffer(e, &m->ibuf, &m->imem);
         free_buffer(e, &m->bbuf, &m->bmem);
     }
+    free(m->base);
+    for (uint32_t i = 0; i < m->nmorph; i++) {
+        free(m->morph[i].vidx); free(m->morph[i].dv);
+        free(m->morph[i].dnv); free(m->morph[i].duv);
+    }
+    free(m->morph);
     free(m->tex);
     free(m->mat);
     free(m->sec);
