@@ -178,6 +178,11 @@ static bridge_tex *tex_for_key(pes6_render_bridge *b, uint64_t key, const uint32
     }
     const int pick = free_i >= 0 ? free_i : lru_i;
     if (pick < 0) return NULL;
+    for (int i = 0; i < BRIDGE_MAX_BTEX; i++)
+        if (b->btex[i].used && b->btex[i].tex == pick) {
+            b->btex[i].used = 0;
+            b->btex_gen++;
+        }
     bridge_tex *victim = &b->btex_mem[pick];
     const size_t n = (size_t)w * (size_t)h;
     uint32_t *copy = (uint32_t *)malloc(n * sizeof(uint32_t));
