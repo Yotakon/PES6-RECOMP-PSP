@@ -46,7 +46,9 @@ python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/
 ```
 
 La compilación del proyecto se hace en CI (regla de la sesión); este texto deja los comandos para
-reproducir el job `.github/workflows/render-3d.yml`.
+reproducir el job `.github/workflows/render-3d.yml`. El mismo workflow compila `render_test` para
+`arm64-v8a` Android (NDK r27c) y lo deja como artefacto `render_test-arm64` para ejecutarlo en el
+teléfono con `PES6_VK_LIB=/system/lib64/libvulkan.so`.
 
 ## Verificado en CI (26/12/2026)
 

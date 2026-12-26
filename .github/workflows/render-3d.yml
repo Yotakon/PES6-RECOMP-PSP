@@ -123,3 +123,34 @@ jobs:
             build/p6m_quad.ppm
           retention-days: 14
           if-no-files-found: error
+  android-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with: { ndk-version: r27c, add-to-path: false }
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build python3             glslang-tools spirv-tools
+      - name: Compilar render_test arm64 Android (bionic)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          cmake -S runtime/render -B build/render-android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release
+          ninja -C build/render-android -j3
+          file build/render-android/render_test
+          ls -lh build/render-android/render_test
+      - name: Artefacto arm64
+        uses: actions/upload-artifact@v4
+        with:
+          name: render_test-arm64
+          path: build/render-android/render_test
+          retention-days: 14
+          if-no-files-found: error
