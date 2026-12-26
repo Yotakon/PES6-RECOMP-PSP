@@ -98,6 +98,22 @@ typedef struct {
     float *dv, *dnv, *duv;
 } render_morph;
 
+typedef struct {
+    uint32_t parent;
+    float t[3], r[4], s[3], inv_bind[16];
+} render_bone;
+
+typedef struct {
+    uint32_t bone, path, nkeys;
+    float *times, *vals;
+} render_chan;
+
+typedef struct {
+    float duration, fps;
+    uint32_t nch;
+    render_chan *ch;
+} render_anim;
+
 struct render_mesh {
     VkBuffer vbuf, ibuf, bbuf;
     VkDeviceMemory vmem, imem, bmem;
@@ -106,6 +122,9 @@ struct render_mesh {
     void *vmap;
     render_morph *morph;
     uint32_t nmorph;
+    render_bone *bones;
+    render_anim *anims;
+    uint32_t nanims;
     uint32_t nv, nindices, nbones;
     render_texture *tex;
     uint32_t ntex;
@@ -1017,6 +1036,47 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
         memcpy(m->bmap, skin, sizeof skin);
     }
 
+    if (M.nbones) {
+        m->bones = (render_bone *)calloc(M.nbones, sizeof *m->bones);
+        if (!m->bones) { render_mesh_destroy(e, m); p6m_model_free(&M); fail(err, errlen, "sin memoria"); return NULL; }
+        for (uint32_t i = 0; i < M.nbones; i++) {
+            const p6m_bone *src = &M.bones[i];
+            render_bone *dst = &m->bones[i];
+            dst->parent = src->parent;
+            memcpy(dst->t, src->t, sizeof dst->t);
+            memcpy(dst->r, src->r, sizeof dst->r);
+            memcpy(dst->s, src->s, sizeof dst->s);
+            memcpy(dst->inv_bind, src->inv_bind, sizeof dst->inv_bind);
+        }
+    }
+    if (M.nanims) {
+        m->anims = (render_anim *)calloc(M.nanims, sizeof *m->anims);
+        if (!m->anims) { render_mesh_destroy(e, m); p6m_model_free(&M); fail(err, errlen, "sin memoria"); return NULL; }
+        m->nanims = M.nanims;
+        for (uint32_t a = 0; a < M.nanims; a++) {
+            const p6m_anim *sa = &M.anims[a];
+            render_anim *da = &m->anims[a];
+            da->duration = sa->duration; da->fps = sa->fps; da->nch = sa->nch;
+            if (!sa->nch) continue;
+            da->ch = (render_chan *)calloc(sa->nch, sizeof *da->ch);
+            if (!da->ch) { render_mesh_destroy(e, m); p6m_model_free(&M); fail(err, errlen, "sin memoria"); return NULL; }
+            for (uint32_t c = 0; c < sa->nch; c++) {
+                const p6m_chan *sc = &sa->ch[c];
+                render_chan *dc = &da->ch[c];
+                dc->bone = sc->bone; dc->path = sc->path; dc->nkeys = sc->nkeys;
+                if (!sc->nkeys) continue;
+                dc->times = (float *)malloc((size_t)sc->nkeys * sizeof(float));
+                dc->vals = (float *)malloc((size_t)sc->nkeys * 4u * sizeof(float));
+                if (!dc->times || !dc->vals) {
+                    render_mesh_destroy(e, m); p6m_model_free(&M);
+                    fail(err, errlen, "sin memoria"); return NULL;
+                }
+                memcpy(dc->times, sc->times, (size_t)sc->nkeys * sizeof(float));
+                memcpy(dc->vals, sc->vals, (size_t)sc->nkeys * 4u * sizeof(float));
+            }
+        }
+    }
+
     render_vertex *verts = (render_vertex *)calloc(M.nv, sizeof *verts);
     if (!verts) { render_mesh_destroy(e, m); p6m_model_free(&M); fail(err, errlen, "sin memoria"); return NULL; }
     for (uint32_t i = 0; i < M.nv; i++) {
@@ -1200,6 +1260,64 @@ int render_mesh_set_morph(render_mesh *m, uint32_t index, float weight) {
     return 0;
 }
 
+uint32_t render_mesh_anim_count(const render_mesh *m) { return m ? m->nanims : 0; }
+
+static void sample_chan(const render_chan *c, float t, float out[4]) {
+    if (!c || !c->nkeys) return;
+    if (t <= c->times[0]) { memcpy(out, c->vals, 16); return; }
+    if (t >= c->times[c->nkeys - 1]) { memcpy(out, c->vals + 4u * (c->nkeys - 1), 16); return; }
+    uint32_t hi = 1;
+    while (hi < c->nkeys && c->times[hi] < t) hi++;
+    const uint32_t lo = hi - 1u;
+    const float dt = c->times[hi] - c->times[lo];
+    const float a = dt > 1e-9f ? (t - c->times[lo]) / dt : 0.0f;
+    for (int k = 0; k < 4; k++) out[k] = c->vals[4u * lo + (uint32_t)k] * (1.0f - a) + c->vals[4u * hi + (uint32_t)k] * a;
+    if (c->path == 1) {
+        const float l = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3]);
+        if (l > 1e-12f) for (int k = 0; k < 4; k++) out[k] /= l;
+    }
+}
+
+int render_mesh_set_animation(render_mesh *m, uint32_t index, float time) {
+    if (!m || !m->bmap || !m->bones || !m->anims || index >= m->nanims || m->nbones == 0) return -1;
+    const render_anim *a = &m->anims[index];
+    const uint32_t nb = m->nbones;
+    float local[RENDER_MAX_BONES][16], glob[RENDER_MAX_BONES][16], skin[RENDER_MAX_BONES][16];
+    for (uint32_t i = 0; i < nb; i++) {
+        const render_bone *b = &m->bones[i];
+        float t[3] = { b->t[0], b->t[1], b->t[2] };
+        float r[4] = { b->r[0], b->r[1], b->r[2], b->r[3] };
+        float s[3] = { b->s[0], b->s[1], b->s[2] };
+        for (uint32_t c = 0; c < a->nch; c++) {
+            const render_chan *ch = &a->ch[c];
+            if (ch->bone != i) continue;
+            float o[4];
+            sample_chan(ch, time, o);
+            if (ch->path == 0) { t[0] = o[0]; t[1] = o[1]; t[2] = o[2]; }
+            else if (ch->path == 1) { r[0] = o[0]; r[1] = o[1]; r[2] = o[2]; r[3] = o[3]; }
+            else if (ch->path == 2) { s[0] = o[0]; s[1] = o[1]; s[2] = o[2]; }
+        }
+        mat4_trs(t, r, s, local[i]);
+    }
+    uint8_t done[RENDER_MAX_BONES];
+    memset(done, 0, sizeof done);
+    for (uint32_t pass = 0; pass < nb; pass++) {
+        int progress = 0;
+        for (uint32_t i = 0; i < nb; i++) {
+            if (done[i]) continue;
+            const uint32_t p = m->bones[i].parent;
+            if (p == 0xFFFFFFFFu || p >= nb) { memcpy(glob[i], local[i], 64); done[i] = 1; progress = 1; }
+            else if (done[p]) { mat4_mul_f(glob[i], glob[p], local[i]); done[i] = 1; progress = 1; }
+        }
+        if (!progress) break;
+    }
+    for (uint32_t i = 0; i < nb; i++) {
+        if (!done[i]) mat4_identity(glob[i]);
+        mat4_mul_f(skin[i], glob[i], m->bones[i].inv_bind);
+    }
+    return render_mesh_set_bones(m, &skin[0][0], nb);
+}
+
 void render_mesh_destroy(render_engine *e, render_mesh *m) {
     if (!m) return;
     if (e && e->dev) {
@@ -1215,6 +1333,14 @@ void render_mesh_destroy(render_engine *e, render_mesh *m) {
         free(m->morph[i].dnv); free(m->morph[i].duv);
     }
     free(m->morph);
+    free(m->bones);
+    for (uint32_t a = 0; a < m->nanims; a++) {
+        for (uint32_t c = 0; c < m->anims[a].nch; c++) {
+            free(m->anims[a].ch[c].times); free(m->anims[a].ch[c].vals);
+        }
+        free(m->anims[a].ch);
+    }
+    free(m->anims);
     free(m->tex);
     free(m->mat);
     free(m->sec);

@@ -5,7 +5,8 @@
  *
  *   render_test <modelo.p6m|pack.p6pak> <salida.ppm> [--entry ID] [--width N] [--height N]
  *               [--yaw GRADOS] [--pitch GRADOS] [--fov GRADOS] [--dist FACTOR] [--light 0..1]
- *               [--morph INDICE:PESO ...] [--quad] [--frames N] [--no-readback]
+ *               [--morph INDICE:PESO ...] [--anim INDICE:TIEMPO] [--quad]
+ *               [--frames N] [--no-readback]
  */
 #include "render.h"
 
@@ -67,6 +68,7 @@ static void usage(FILE *f) {
             "  --dist FACTOR   distancia / tamano del modelo (2.4)\n"
             "  --light 0..1    fuerza de la luz direccional (0.25)\n"
             "  --morph I:P     fija el peso del morph I (repelible)\n"
+            "  --anim I:T      evalua la animacion I en T segundos (una vez)\n"
             "  --quad          dibuja dos quads 2D encima (prueba de la capa 2D)\n"
             "  --frames N      repite el cuadro N veces y mide ms/cuadro (1)\n"
             "  --no-readback   no copia pixeles a CPU (prueba de rendimiento; no guarda PPM)\n"
@@ -81,7 +83,8 @@ int main(int argc, char **argv) {
     int width = 640, height = 480, frames = 1;
     float yaw = 35.0f, pitch = -20.0f, fov = 55.0f, dist = 2.4f, light = 0.25f;
     struct { uint32_t idx; float weight; } morphs[32];
-    int nmorphs = 0, add_quads = 0, no_readback = 0;
+    int nmorphs = 0, add_quads = 0, no_readback = 0, anim_idx = -1;
+    float anim_time = 0.0f;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--entry") && i + 1 < argc) entry = strtol(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -94,6 +97,13 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--quad")) add_quads = 1;
         else if (!strcmp(argv[i], "--no-readback")) no_readback = 1;
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--anim") && i + 1 < argc) {
+            int idx = 0; float tm = 0.0f;
+            if (sscanf(argv[++i], "%d:%f", &idx, &tm) != 2) {
+                fprintf(stderr, "render_test: --anim espera INDICE:TIEMPO\n"); return 2;
+            }
+            anim_idx = idx; anim_time = tm;
+        }
         else if (!strcmp(argv[i], "--morph") && i + 1 < argc && nmorphs < 32) {
             unsigned idx = 0; float w = 0.0f;
             if (sscanf(argv[++i], "%u:%f", &idx, &w) != 2) {
@@ -118,6 +128,10 @@ int main(int argc, char **argv) {
             fprintf(stderr, "render_test: morph %u no existe\n", morphs[i].idx);
             render_mesh_destroy(e, m); render_engine_destroy(e); return 1;
         }
+    }
+    if (anim_idx >= 0 && render_mesh_set_animation(m, (uint32_t)anim_idx, anim_time) != 0) {
+        fprintf(stderr, "render_test: animacion %d no existe\n", anim_idx);
+        render_mesh_destroy(e, m); render_engine_destroy(e); return 1;
     }
 
     float lo[3], hi[3], center[3];

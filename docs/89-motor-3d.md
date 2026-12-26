@@ -152,3 +152,11 @@ Medido en el Adreno 650 sin lectura a CPU (`--no-readback`, 300 cuadros, estadio
 
 La copia a CPU era ~4,3 ms/cuadro a 1440x816; en tiempo real el target se queda en GPU para
 `render_engine_present`, con mucho margen sobre 16,7 ms.
+
+## Animaciones P6M (26/12/2026)
+
+`render_mesh_anim_count` y `render_mesh_set_animation(m, indice, tiempo)` muestrean un bloque
+`ANIM` P6M (claves de traslación/rotación/escala por hueso, interpolación lineal) y actualizan
+las matrices de skin del UBO de huesos. Fixture `--anim`: el cubo skinned se desplaza en X al
+tiempo 1 y la captura cambia; con tiempo 0 coincide con la malla rígida. Se puede seguir
+sobrescribiendo con `render_mesh_set_bones` (rig vivo del juego).

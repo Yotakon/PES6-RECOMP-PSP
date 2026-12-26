@@ -70,6 +70,11 @@ int render_mesh_set_bones(render_mesh *m, const float *mats, uint32_t count);
 uint32_t render_mesh_morph_count(const render_mesh *m);
 int render_mesh_set_morph(render_mesh *m, uint32_t index, float weight);
 
+/* Animaciones P6M embebidas (bloque ANIM): muestrea un clip en `time` segundos y actualiza las
+ * matrices de skin (despues se puede sobrescribir con render_mesh_set_bones). */
+uint32_t render_mesh_anim_count(const render_mesh *m);
+int render_mesh_set_animation(render_mesh *m, uint32_t index, float time);
+
 /* Lectura de píxeles a CPU: por defecto sí (capturas/CI); en tiempo real se puede apagar
  * para no copiar el target cada cuadro (el present usa la imagen del target directamente). */
 void render_engine_set_readback(render_engine *e, int on);

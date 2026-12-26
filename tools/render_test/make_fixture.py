@@ -6,7 +6,7 @@ en formato P6M v1 y empaquetado en un P6PAK v1 con una entrada type=2 MESH. Sirv
 probar la cadena P6M/P6PAK -> motor Vulkan en CI sin usar assets de PC ni del juego.
 
 Uso: make_fixture.py --p6m out.p6m --p6pak out.p6pak [--skinned out_skin.p6m]
-                      [--morph out_morph.p6m] [--blend out_blend.p6m]
+                      [--morph out_morph.p6m] [--blend out_blend.p6m] [--anim out_anim.p6m]
 """
 import argparse
 import os
@@ -104,9 +104,10 @@ def main():
     ap.add_argument("--skinned", help="P6M de salida con un hueso y pesos (prueba de skinning)")
     ap.add_argument("--morph", help="P6M de salida con un morph de prueba")
     ap.add_argument("--blend", help="P6M de salida con material alfa y blending")
+    ap.add_argument("--anim", help="P6M skinned de salida con una animacion de traslacion")
     a = ap.parse_args()
-    if not a.p6m and not a.p6pak and not a.skinned and not a.morph and not a.blend:
-        ap.error("indica --p6m, --p6pak, --skinned, --morph y/o --blend")
+    if not a.p6m and not a.p6pak and not a.skinned and not a.morph and not a.blend and not a.anim:
+        ap.error("indica --p6m, --p6pak, --skinned, --morph, --blend y/o --anim")
     blob = p6m_lib.pack_p6m(build_model(False))
     if a.p6m:
         open(a.p6m, "wb").write(blob)
@@ -127,6 +128,19 @@ def main():
         bb = p6m_lib.pack_p6m(build_model(False, True))
         open(a.blend, "wb").write(bb)
         print("P6M blend: %s (%d bytes)" % (a.blend, len(bb)))
+    if a.anim:
+        am = build_model(True)
+        am["anims"] = [{
+            "name": "move_x", "duration": 1.0, "fps": 30.0,
+            "channels": [{
+                "bone": 0, "path": 0, "nkeys": 2,
+                "times": [0.0, 1.0],
+                "vals": [0.0, 0.0, 0.0, 0.0, 0.6, 0.0, 0.0, 0.0],
+            }],
+        }]
+        ab = p6m_lib.pack_p6m(am)
+        open(a.anim, "wb").write(ab)
+        print("P6M anim: %s (%d bytes)" % (a.anim, len(ab)))
 
 
 if __name__ == "__main__":
