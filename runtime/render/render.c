@@ -80,7 +80,7 @@ struct render_mesh {
     VkBuffer vbuf, ibuf, bbuf;
     VkDeviceMemory vmem, imem, bmem;
     void *bmap;
-    uint32_t nv, nindices;
+    uint32_t nv, nindices, nbones;
     render_texture *tex;
     uint32_t ntex;
     render_material *mat;
@@ -658,6 +658,7 @@ render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id,
     if (!m) { p6m_model_free(&M); fail(err, errlen, "sin memoria"); return NULL; }
     m->nv = M.nv;
     m->nindices = M.nt * 3u;
+    m->nbones = M.nbones;
     bounds_of(&M, m->lo, m->hi);
     if (M.nbones > RENDER_MAX_BONES) {
         render_mesh_destroy(e, m);
@@ -795,9 +796,18 @@ void render_mesh_bounds(const render_mesh *m, float lo[3], float hi[3]) {
     for (int k = 0; k < 3; k++) { lo[k] = m->lo[k]; hi[k] = m->hi[k]; }
 }
 
-int render_frame(render_engine *e, const render_mesh *m, const float mvp[16],
-                 const float light_dir[3], float light_strength, char *err, size_t errlen) {
-    if (!e || !m) return fail(err, errlen, "render: frame sin motor/malla");
+uint32_t render_mesh_bone_count(const render_mesh *m) { return m ? m->nbones : 0; }
+
+int render_mesh_set_bones(render_mesh *m, const float *mats, uint32_t count) {
+    if (!m || !m->bmap || count > RENDER_MAX_BONES || (count && !mats)) return -1;
+    if (count) memcpy(m->bmap, mats, (size_t)count * 16u * sizeof(float));
+    return 0;
+}
+
+int render_frame_scene(render_engine *e, const render_instance *inst, uint32_t count,
+                       const float view_proj[16], const float light_dir[3], float light_strength,
+                       char *err, size_t errlen) {
+    if (!e) return fail(err, errlen, "render: frame sin motor");
     if (begin_once(e, err, errlen) != 0) return -1;
     VkClearValue clears[2];
     memset(clears, 0, sizeof clears);
@@ -814,27 +824,33 @@ int render_frame(render_engine *e, const render_mesh *m, const float mvp[16],
     VkRect2D sc = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } };
     p_vkCmdSetViewport(e->cmd, 0, 1, &vp);
     p_vkCmdSetScissor(e->cmd, 0, 1, &sc);
-    VkDeviceSize voff = 0;
-    p_vkCmdBindVertexBuffers(e->cmd, 0, 1, &m->vbuf, &voff);
-    p_vkCmdBindIndexBuffer(e->cmd, m->ibuf, 0, VK_INDEX_TYPE_UINT32);
-    for (uint32_t i = 0; i < m->nsec; i++) {
-        const render_section *sec = &m->sec[i];
-        const render_material *mat = &m->mat[sec->mat];
-        render_pc pc;
-        memset(&pc, 0, sizeof pc);
-        memcpy(pc.mvp, mvp, sizeof pc.mvp);
-        pc.light[0] = light_dir[0]; pc.light[1] = light_dir[1]; pc.light[2] = light_dir[2];
-        pc.light[3] = light_strength;
-        memcpy(pc.base_color, mat->base_color, sizeof pc.base_color);
-        pc.uv_xf[0] = mat->uv_scale[0]; pc.uv_xf[1] = mat->uv_scale[1];
-        pc.uv_xf[2] = mat->uv_offset[0]; pc.uv_xf[3] = mat->uv_offset[1];
-        pc.params[0] = mat->atest_ref / 255.0f;
-        pc.params[1] = mat->atest ? 1.0f : 0.0f;
-        p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl, 0, 1, &mat->set, 0, NULL);
-        p_vkCmdPushConstants(e->cmd, e->pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                             0, sizeof pc, &pc);
-        p_vkCmdDrawIndexed(e->cmd, sec->count, 1, sec->first, 0, 0);
-        e->draws++;
+    for (uint32_t ii = 0; ii < count; ii++) {
+        const render_mesh *m = inst[ii].mesh;
+        if (!m) continue;
+        float mvp[16];
+        mat4_mul_f(mvp, view_proj, inst[ii].model);
+        VkDeviceSize voff = 0;
+        p_vkCmdBindVertexBuffers(e->cmd, 0, 1, &m->vbuf, &voff);
+        p_vkCmdBindIndexBuffer(e->cmd, m->ibuf, 0, VK_INDEX_TYPE_UINT32);
+        for (uint32_t i = 0; i < m->nsec; i++) {
+            const render_section *sec = &m->sec[i];
+            const render_material *mat = &m->mat[sec->mat];
+            render_pc pc;
+            memset(&pc, 0, sizeof pc);
+            memcpy(pc.mvp, mvp, sizeof pc.mvp);
+            pc.light[0] = light_dir[0]; pc.light[1] = light_dir[1]; pc.light[2] = light_dir[2];
+            pc.light[3] = light_strength;
+            memcpy(pc.base_color, mat->base_color, sizeof pc.base_color);
+            pc.uv_xf[0] = mat->uv_scale[0]; pc.uv_xf[1] = mat->uv_scale[1];
+            pc.uv_xf[2] = mat->uv_offset[0]; pc.uv_xf[3] = mat->uv_offset[1];
+            pc.params[0] = mat->atest_ref / 255.0f;
+            pc.params[1] = mat->atest ? 1.0f : 0.0f;
+            p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl, 0, 1, &mat->set, 0, NULL);
+            p_vkCmdPushConstants(e->cmd, e->pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                 0, sizeof pc, &pc);
+            p_vkCmdDrawIndexed(e->cmd, sec->count, 1, sec->first, 0, 0);
+            e->draws++;
+        }
     }
     p_vkCmdEndRenderPass(e->cmd);
     VkBufferImageCopy bc = { .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0,
@@ -849,6 +865,16 @@ int render_frame(render_engine *e, const render_mesh *m, const float mvp[16],
     for (int y = 0; y < e->height; y++)
         memcpy(e->pixels + (size_t)y * row, src + (size_t)(e->height - 1 - y) * row, row);
     return 0;
+}
+
+int render_frame(render_engine *e, const render_mesh *m, const float mvp[16],
+                 const float light_dir[3], float light_strength, char *err, size_t errlen) {
+    if (!e || !m) return fail(err, errlen, "render: frame sin motor/malla");
+    render_instance inst;
+    memset(&inst, 0, sizeof inst);
+    inst.mesh = m;
+    inst.model[0] = inst.model[5] = inst.model[10] = inst.model[15] = 1.0f;
+    return render_frame_scene(e, &inst, 1, mvp, light_dir, light_strength, err, errlen);
 }
 
 const uint8_t *render_engine_pixels(const render_engine *e, int *w, int *h) {

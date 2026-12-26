@@ -27,6 +27,21 @@ void render_mesh_bounds(const render_mesh *m, float lo[3], float hi[3]);
 int render_frame(render_engine *e, const render_mesh *m, const float mvp[16],
                  const float light_dir[3], float light_strength, char *err, size_t errlen);
 
+/* Escena mínima: varias mallas con su matriz de modelo (column-major) y una vista-proyección. */
+typedef struct {
+    const render_mesh *mesh;
+    float model[16];                 /* column-major; identidad si no se cambia */
+} render_instance;
+
+int render_frame_scene(render_engine *e, const render_instance *inst, uint32_t count,
+                       const float view_proj[16], const float light_dir[3], float light_strength,
+                       char *err, size_t errlen);
+
+/* Huesos: el motor guarda hasta 64 matrices de skin (column-major, ya con inv_bind) por malla.
+ * Al cargar se calcula la pose de reposo; el juego puede actualizarlas por fotograma. */
+uint32_t render_mesh_bone_count(const render_mesh *m);
+int render_mesh_set_bones(render_mesh *m, const float *mats, uint32_t count);
+
 const uint8_t *render_engine_pixels(const render_engine *e, int *w, int *h);
 int render_engine_save_ppm(const render_engine *e, const char *path, char *err, size_t errlen);
 uint64_t render_engine_draw_calls(const render_engine *e);

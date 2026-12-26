@@ -111,7 +111,11 @@ int main(int argc, char **argv) {
     mat4_proj_vk(proj, fov, (float)width / (float)height, near_z, far_z);
     mat4_mul(mvp, proj, view);
     const float light_dir[3] = { 0.35f, 0.85f, 0.40f };
-    if (render_frame(e, m, mvp, light_dir, light, err, sizeof err) != 0) {
+    render_instance inst;
+    memset(&inst, 0, sizeof inst);
+    inst.mesh = m;
+    inst.model[0] = inst.model[5] = inst.model[10] = inst.model[15] = 1.0f;
+    if (render_frame_scene(e, &inst, 1, mvp, light_dir, light, err, sizeof err) != 0) {
         fprintf(stderr, "render_test: %s\n", err);
         render_mesh_destroy(e, m);
         render_engine_destroy(e);
