@@ -179,7 +179,8 @@ sobrescribiendo con `render_mesh_set_bones` (rig vivo del juego).
   llega en espacio de vista (docs/86): el puente lo pasa a mundo con `vista^-1` y el motor aplica
   el mismo `proyección*vista` que al estadio. El modelo de cuerpo lo da
   `pes6_p6mbody_player_model(db_id)` (o `--body-model`/modelo 0 si no hay esa información), y las
-  categorías visibles salen de `pes6_ps2vis` + manos propias/guante/tacos como `p6mbody.c`.
+  categorías visibles salen de `pes6_p6mbody_player_bits(db_id)` (camisa viva incluida) con
+  respaldo en `pes6_ps2vis` + manos propias/guante/tacos como `p6mbody.c`.
 - **Motor:** `render_mesh_load_cats` conserva solo las secciones `cat` visibles de un cuerpo;
   `render_mesh_set_live_rig` compone huesos `t1_NN` (rig vivo) y `t2_NN` (local P6M con
   traslación `/2048`), aplica `(M_vivo*S_in)*inv_bind` (`S_in=diag(1/2048,...,1)`) y actualiza el
@@ -222,6 +223,6 @@ muestras no-fondo 940/19200 y 561 colores. En el Adreno 650 con `stadiums.p6pak`
 y **5,50 ms/cuadro a 640x480** sin readback (300 cuadros, `taskset -c 0-3`, `nice -n 19`).
 
 Pendiente del puente: texturas/UV de kits en los cuerpos (los P6M de cuerpo no traen TEX; ahora
-salen con el material base), estado de camisa viva, caras/pelo/inner, morphs; balón (geometría
-PSP, no P6M) y luces/sombras/clima/tela del GE; y llamarlo desde los hosts desktop/Android con
-swapchain (hoy solo lo ejercita `game_bridge_test`).
+salen con el material base), caras/pelo/inner, morphs; balón (geometría PSP, no P6M) y
+luces/sombras/clima/tela del GE; y llamarlo desde los hosts desktop/Android con swapchain (hoy
+solo lo ejercita `game_bridge_test`).
