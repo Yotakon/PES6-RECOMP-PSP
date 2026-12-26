@@ -56,3 +56,10 @@ un fixture con hueso/pesos y comprueba que la salida con skinning coincide con l
 (diferencia máxima 0). El estadio y un cuerpo PS2 reales (`stadiums.p6pak` y `body0996.p6m`
 generados desde `0_text.afs` de PS2, sin modelos de PC) se prueban en el mismo workflow: el estadio
 con 183 secciones/32 texturas (entrada `0x02000208`) y el cuerpo con esqueleto/pesos de 19 huesos.
+
+Run `51943720143` (`10e2e1f`): API de escena con instancias (`render_frame_scene`) y actualización
+de matrices de huesos (`render_mesh_set_bones`), con `render_test` pasando ya por la escena.
+Run `51943905636` (`3ef8998`): morphs P6M en CPU (`render_mesh_set_morph`), recalculando la malla
+base y subiendo el buffer; fixture con morph y comprobación de que el peso 1 cambia la imagen y el
+peso 0 coincide con la malla rígida. Run `51944012235` (`db57573`): añade el render del cuerpo PS2
+real `body0996.p6m` en CI; todo en verde.
