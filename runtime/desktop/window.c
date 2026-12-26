@@ -325,7 +325,7 @@ int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6
                 tap = 1;
                 pes6_launcher_window_point((float)e.button.x, (float)e.button.y, w, h, &tx, &ty);
             }
-            if (e.type == SDL_MOUSEWHEEL && l.page) pes6_launcher_scroll(&l, -12.0f * (float)e.wheel.y);
+            if (e.type == SDL_MOUSEWHEEL && l.page) pes6_launcher_scroll(&l, -20.0f * (float)e.wheel.y);
         }
         read_input();
         pes6_launcher_set_pad(&l, g_pad ? SDL_GameControllerName(g_pad) : "");

@@ -38,6 +38,11 @@ En el launcher, **Datos** tiene la fila **Import boots / Importar botines** (pag
 1. **GDB boots folder / Carpeta GDB/boots** abre el navegador de carpetas (modo 3:
    solo carpetas, con `map.txt`). Por defecto propone
    `/storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB/boots` (o `PES6_BOOTS_GDB`).
+   La lista es deslizable con el dedo (arrastre proporcional en `pes6_launcher_scroll`,
+   acumulador `fb_drag` en `launcher.h`): al arrastrar 20 unidades de alto avanza una fila,
+   acompaña la seleccion visible, muestra una barra lateral de posicion y oculta las carpetas
+   ocultas (`.`), como `.nearby`/`.temp_*`. La rueda del raton en escritorio avanza una fila
+   por muesca.
 2. **Import / Importar** llama al importador nativo en C
    (`runtime/common/boots_import.c`, sin Python/Pillow): lee `map.txt`, resuelve nombres con
    `playerlist.c`, decodifica cada PNG con `png.c`, compone 256x128 con los tres paneles

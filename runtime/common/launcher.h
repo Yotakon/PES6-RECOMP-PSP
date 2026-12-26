@@ -71,6 +71,7 @@ typedef struct {
     int fb_for;         /* 0 entrada, 1 salida, 2 archivo dt00_x64.cpk, 3 carpeta GDB/boots */
     char fb_path[700];
     int fb_sel, fb_first;
+    float fb_drag;      /* recorrido táctil/rueda acumulado para deslizar la lista de carpetas */
     /* Datos > Importar botines (page 9): carpeta GDB/boots y resultado. */
     int boots_sel;
     char boots_in[700], boots_msg[200];

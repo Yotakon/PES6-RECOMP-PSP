@@ -1020,11 +1020,19 @@ void pes6_launcher_scroll(pes6_launcher *l, float d) {
         if (l->pdrag >= 28 || l->pdrag <= -28) l->pdrag = 0;
         return;
     }
-    if (l->page == 7) {
+    if (l->page == 7) {                          /* lista de carpetas: arrastre proporcional */
         const int max = g_fb_n > FB_ROWS ? g_fb_n - FB_ROWS : 0;
-        l->fb_first = l->fb_first + (d > 0 ? 1 : -1);
+        if (g_fb_n <= 0) { l->fb_drag = 0; return; }
+        l->fb_drag += d;
+        while (l->fb_drag >= FB_DY && l->fb_first < max) { l->fb_first++; l->fb_drag -= FB_DY; }
+        while (l->fb_drag <= -FB_DY && l->fb_first > 0) { l->fb_first--; l->fb_drag += FB_DY; }
+        if (l->fb_first <= 0 && l->fb_drag < 0) l->fb_drag = 0;
+        if (l->fb_first >= max && l->fb_drag > 0) l->fb_drag = 0;
         if (l->fb_first < 0) l->fb_first = 0;
         if (l->fb_first > max) l->fb_first = max;
+        if (l->fb_sel < l->fb_first) l->fb_sel = l->fb_first;
+        if (l->fb_sel >= l->fb_first + FB_ROWS) l->fb_sel = l->fb_first + FB_ROWS - 1;
+        if (l->fb_sel >= g_fb_n) l->fb_sel = g_fb_n - 1;
         return;
     }
     l->scroll = clampf(l->scroll + d, 0, scroll_max(l));
@@ -2628,7 +2636,7 @@ static void fb_scan(const char *path, int files) {
     }
     struct dirent *e;
     while ((e = readdir(d)) != NULL && g_fb_n < FB_MAX) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (e->d_name[0] == '.') continue;         /* ocultas (.nearby, .temp...) fuera de la lista */
         char full[1200];
         snprintf(full, sizeof full, "%s/%s", path, e->d_name);
         struct stat st;
@@ -2665,7 +2673,7 @@ static void fb_enter(pes6_launcher *l, const char *name) {
         snprintf(np, sizeof np, "%s/%s", l->fb_path, name);
     }
     snprintf(l->fb_path, sizeof l->fb_path, "%s", np);
-    l->fb_sel = 0; l->fb_first = 0;
+    l->fb_sel = 0; l->fb_first = 0; l->fb_drag = 0;
     fb_scan(l->fb_path, l->fb_for == 2);
 }
 
@@ -2701,7 +2709,7 @@ static void fb_open(pes6_launcher *l, int which) {
         snprintf(l->fb_path, sizeof l->fb_path, "%s", which ? l->conv_out : l->conv_in);
         if (!l->fb_path[0]) snprintf(l->fb_path, sizeof l->fb_path, "%s", l->io_root[0] ? l->io_root : "/");
     }
-    l->fb_sel = 0; l->fb_first = 0;
+    l->fb_sel = 0; l->fb_first = 0; l->fb_drag = 0;
     fb_scan(l->fb_path, which == 2);
     l->page = 7;
 }
@@ -2734,6 +2742,14 @@ static void fb_draw(const pes6_launcher *l, uint32_t *px) {
         const uint32_t ink = focus ? GOLD_INK : GOLD_TXT;
         text_marquee(px, HUB_X + 12, y + (FB_DY - 2 - LABEL.cap) / 2, 428 + EX - 24, g_fb[k].name, &LABEL, ink);
     }
+    if (g_fb_n > FB_ROWS) {                      /* barra: posicion dentro de la carpeta */
+        const int max = g_fb_n - FB_ROWS;
+        const float x = HUB_X + 428 + EX + 5, y0 = FB_Y + 2, track = FB_ROWS * FB_DY - 6;
+        const float th = track * FB_ROWS / (float)g_fb_n < 12.0f ? 12.0f : track * FB_ROWS / (float)g_fb_n;
+        const float ty = y0 + (track - th) * (max > 0 ? (float)l->fb_first / (float)max : 0);
+        rrect(px, x, y0, 4, track, 2, 0, RAW(70, 60, 20), 0.8f);
+        rrect(px, x, ty, 4, th, 2, 0, GOLD_TXT, 1);
+    }
     page_button(px, HUB_X, 194, 428 + EX, 22,
                 l->fb_for == 2 ? L("Cancel", "Cancelar") : L("Use this folder", "Usar esta carpeta"), 0, 1);
     info_bar(px, l->fb_for == 2 ? L("PES 2021 common data file (dt00_x64.cpk).", "Archivo de datos comunes de PES 2021 (dt00_x64.cpk).")
@@ -2748,8 +2764,8 @@ static int fb_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float
     if (tap && y < 52 && x < HUB_X + 170) { l->page = fb_back_page(l); return -1; }
     const float lx = x - 0.5f * EX, ly = y - EY;
     const int maxf = g_fb_n > FB_ROWS ? g_fb_n - FB_ROWS : 0;
-    if (pressed & BTN_UP)   l->fb_sel = (l->fb_sel + g_fb_n - 1) % (g_fb_n ? g_fb_n : 1);
-    if (pressed & BTN_DOWN) l->fb_sel = (l->fb_sel + 1) % (g_fb_n ? g_fb_n : 1);
+    if (pressed & BTN_UP)   { l->fb_sel = (l->fb_sel + g_fb_n - 1) % (g_fb_n ? g_fb_n : 1); l->fb_drag = 0; }
+    if (pressed & BTN_DOWN) { l->fb_sel = (l->fb_sel + 1) % (g_fb_n ? g_fb_n : 1); l->fb_drag = 0; }
     if (pressed & BTN_CROSS) {
         if (g_fb_n) fb_enter(l, g_fb[l->fb_sel].name);
         return -1;
