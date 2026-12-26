@@ -6,7 +6,7 @@ Fuente de la lógica: rama `pes6-kitserver` de `Yotakon/PES-PSP` (`pes6-kitserve
 > **26/12/2026 — solo assets en runtime:** el juego ya no carga PNG/PAM sueltos de `mods/`.
 > Kits: `assets/kits.p6pak` (docs/82, docs/84; se edita el PAK con `kits_pc_pack.py` /
 > `kits_ps2_pack.py`). Balones: `assets/balls/<nombre>.p6m`. Caras: `assets/heads/<id>.p6m`.
-> Logos: `assets/logos.p6pak` (docs/80). `boots.c` se retiró. Las tablas de abajo describen
+> Logos: `assets/logos.p6pak` (docs/80). Botines: `assets/boots.p6pak` (docs/90). Las tablas de abajo describen
 > el diseño histórico; el estado vigente está en docs/89, "Solo archivos assets".
 
 ## Carpetas (dentro de `/sdcard/PES6Recomp/mods/`)

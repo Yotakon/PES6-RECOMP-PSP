@@ -26,7 +26,7 @@ ISO/`0_text.afs` de PS2 queda solo en la herramienta de importación.
 - Cabecera 16 B: `"P6PK"` (50 36 50 4B), `u32 version=1`, `u32 n`, `u32 reservado`.
 - Índice `n × 32 B`: `u32 id, type, flags, offset, size, crc32, version, reservado`.
   `type`: `1` textura P6TX, `2` malla P6M2, `3` animación, `4` esqueleto, `5` escudo,
-  `6` estadio PSP directo, `7` kit (P6TX, docs/82). `flags bit0=1` = payload zlib y
+  `6` estadio PSP directo, `7` kit (P6TX, docs/82); `8/9/10` kit PC/CFG/ASSET (docs/84); `11` publico, `12` redes; `13/14` botin textura/mapa jugador (docs/90). `flags bit0=1` = payload zlib y
   `reserved` = tamaño descomprimido (kits). `offset/size` apuntan al pack; datos alineados
   a 16 B; `crc32` (zlib) sobre los bytes guardados, verificado al leer.
 - IDs por convención del importador de estadios:

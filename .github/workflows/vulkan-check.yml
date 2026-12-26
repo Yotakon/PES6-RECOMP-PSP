@@ -1,7 +1,7 @@
 name: vulkan-check
 on:
   push:
-    paths: ['runtime/common/ge_vk.c', 'runtime/common/cloth_vk.h', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/shaders/**', 'tools/spv2c.py', 'runtime/android/**', 'runtime/desktop/**', '.github/workflows/vulkan-check.yml']
+    paths: ['runtime/common/ge_vk.c', 'runtime/common/cloth_vk.h', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/boots.c', 'runtime/common/boots.h', 'runtime/common/faces.c', 'runtime/common/shaders/**', 'tools/spv2c.py', 'tools/boots_pack.py', 'tools/boots_test.c', 'tools/boots_test.sh', 'runtime/android/**', 'runtime/desktop/**', '.github/workflows/vulkan-check.yml']
   workflow_dispatch:
 jobs:
   check:
@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools libvulkan-dev libsdl2-dev
+        run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools libvulkan-dev libsdl2-dev zlib1g-dev python3-pil
       - name: Shaders (compile, validate, turn into a header)
         run: |
           mkdir -p build/spv
@@ -30,6 +30,8 @@ jobs:
           INC="-Ibuild/spv -Ithird_party/psprecomp/include -Ithird_party/psprecomp/src -Iruntime/common -Iruntime/desktop"
           gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS $INC runtime/common/ge.c
           gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS '-DPES6_PRODUCT_VERSION=""' $INC runtime/desktop/main.c
+      - name: Botines: P6PAK y swaps de textura
+        run: bash tools/boots_test.sh
       - name: The app's Java compiles
         run: |
           mkdir -p build/classes

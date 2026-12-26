@@ -43,6 +43,12 @@ if [ -f data/kits.p6pak ]; then
 else
   adb shell rm -f $D/assets/kits.p6pak >/dev/null 2>&1 || true
 fi
+if [ -f data/boots.p6pak ]; then
+  adb shell mkdir -p $D/assets >/dev/null 2>&1 || true
+  adb push data/boots.p6pak $D/assets/boots.p6pak >/dev/null
+else
+  adb shell rm -f $D/assets/boots.p6pak >/dev/null 2>&1 || true
+fi
 if ls data/heads/*.p6m >/dev/null 2>&1; then
   adb shell mkdir -p $D/assets/heads >/dev/null 2>&1 || true
   adb push data/heads/. $D/assets/heads/ >/dev/null

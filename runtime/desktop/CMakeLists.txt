@@ -98,6 +98,7 @@ add_executable(pes6
     ../common/kserv.c
     ../common/inner.c
     ../common/balls.c
+    ../common/boots.c
     ../common/stadiums.c
     ../common/weather.c
     ../common/balltex.c

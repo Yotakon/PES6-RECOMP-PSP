@@ -349,8 +349,11 @@ sueltos de `mods/`:
   `ball3d` usa el mismo P6M. Se retiró `pes6_balltex_from_png` y el argumento PNG de
   `pes6_ball3d_init`.
 - **Caras:** solo `<raiz>/assets/heads/<id>.p6m` (`mesh.c`/`faces.c`), con sus piezas,
-  texturas y morphs embebidos; sin `mods/faces`, PNG ni PAM. Se eliminó `boots.c/h` (los
-  botines quedan del juego/cuerpo P6M).
+  texturas y morphs embebidos; sin `mods/faces`, PNG ni PAM.
+- **Botines:** `<raiz>/assets/boots.p6pak` (P6PAK v1, tipos 13/14, docs/90) con la textura
+  compuesta 256x128 y el mapa jugador->botin; `boots.c` la sirve por el swap de textura del
+  GE (ids 0x514..0x519) y `faces.c` sigue al jugador. Se genera desde GDB/boots con
+  `tools/boots_pack.py`; no se leen PNG sueltos ni `mods/boots/map.txt`.
 - **Logos:** solo `<raiz>/assets/logos.p6pak` (`logos.c`); se retiró el escaneo y la
   reconstrucción de `mods/<id>/logos/<id>.png`. Para editarlos se usa `tools/logos_pack.py`
   (`unpack`/`pack`/`set`) y se repone el PAK; `PES6_LOGOS=<archivo.p6pak>` permite otro.
