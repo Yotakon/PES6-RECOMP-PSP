@@ -1741,29 +1741,7 @@ static void flick_last_touch(void) {
  * on the forward diagonals (sectors 5..12): 1.3, 1.1 sprinting; + (99 - Technique) * 0.004 + rand((99 - Technique) / 2
  * + 20) / 100, angle 8 + rand(8). The regate it adds is 590, or 4286 sprinting (the pad's speed reaches 0.7 only at its
  * top level, docs/87). */
-/* Direccion horizontal que da al balon el pie que lo toca: el eje longitudinal del hueso del pie
- * (tobillo -> punta, el mismo que usa flick_dt_met para la punta de la bota). */
-static int flick_last_foot_dir(const uint32_t ball, float *ux, float *uz) {
-    float a[2][3];
-    if (!flick_ankles(a)) return 0;
-    const float bx = psp_read_f32(ball + 0x10u), bz = psp_read_f32(ball + 0x18u);
-    int k = 0;
-    float best = 1e30f;
-    for (int i = 0; i < 2; i++) {
-        const float len = hypotf(g_toe[i][0], g_toe[i][1]);
-        if (!(len > 0.0f)) continue;
-        const float tx = a[i][0] + g_toe[i][0] / len * DT_TOE, tz = a[i][2] + g_toe[i][1] / len * DT_TOE;
-        const float d = hypotf(tx - bx, tz - bz);
-        if (d < best) { best = d; k = i; }
-    }
-    const float len = hypotf(g_toe[k][0], g_toe[k][1]);
-    if (!(len > 0.0f)) return 0;
-    *ux = g_toe[k][0] / len;
-    *uz = g_toe[k][1] / len;
-    return 1;
-}
-
-static void flick_dt_touch(uint32_t ch) {
+static void flick_dt_touch(uint32_t ch, float frame) {
     const uint32_t ball = psp_read32(PES6_BALL_PTR);
     const pes6_sheet *sheet = pes6_chara_sheet(pes6_chara_at(g_flick.who));
     if (!ball || !sheet || !(psp_read_f32(psp_read32(PES6_MOTION_TABLE)) > 0.0f) || !(psp_read_f32(0x08A2F404u) > 0.0f)) return;
@@ -1782,17 +1760,21 @@ static void flick_dt_touch(uint32_t ch) {
     const float m = g_flick.mirror ? -1.0f : 1.0f, unit = 13465.0f / 52.5f;
     float tx = g_flick.tx + unit * (rest_fwd * g_flick.fx + rest_side * g_flick.sx + (hit_fwd + extra) * cosf(d) + m * hit_side * sinf(d));
     float tz = g_flick.tz + unit * (rest_fwd * g_flick.fz + rest_side * g_flick.sz - (hit_fwd + extra) * sinf(d) + m * hit_side * cosf(d));
-    /* Croquetas normal, inversa y diagonal: el ultimo toque sale en la direccion del pie que toca el
-     * balon, no en el rumbo del clip (que en la diagonal gira 48 grados). El salto conserva la suya. */
-    if (g_move != &g_moves[FLICK_DOUBLETOUCH_STEP]) {
-        float ux, uz;
-        if (flick_last_foot_dir(ball, &ux, &uz)) {
-            tx = g_flick.tx + unit * (rest_fwd * g_flick.fx + rest_side * g_flick.sx + (hit_fwd + extra) * ux + m * hit_side * (-uz));
-            tz = g_flick.tz + unit * (rest_fwd * g_flick.fz + rest_side * g_flick.sz + (hit_fwd + extra) * uz + m * hit_side * ux);
-        }
-    }
     const int n1 = flick_regate_frames(sheet, sprint);
     g_flick.sprint = sprint; g_flick.n1 = n1;
+    if (g_move != &g_moves[FLICK_DOUBLETOUCH_STEP]) {
+        const float bx = psp_read_f32(ball + 0x10u), bz = psp_read_f32(ball + 0x18u);
+        const float fwd = (bx - g_flick.tx) * g_flick.fx + (bz - g_flick.tz) * g_flick.fz;
+        const float dist = fwd > 0.0f ? fwd : 0.0f;
+        const float ex = g_flick.tx + unit * (rest_fwd * g_flick.fx + rest_side * g_flick.sx);
+        const float ez = g_flick.tz + unit * (rest_fwd * g_flick.fz + rest_side * g_flick.sz);
+        const float ux = cosf(d), uz = -sinf(d);
+        const int steps = (int)lroundf((g_move->exit - frame) / flick_rate());
+        flick_roll(ball, ex + ux * dist, ez + uz * dist, steps);
+        fprintf(stderr, "[flick] croqueta toque ligero pie %.3f %.3f dist %.2f m en %d pasos\n",
+                ux, uz, dist / unit, steps);
+        return;
+    }
     const int frames = n1 + (int)((g_move->blend - g_move->touch) / g_flick.ritmo + 0.5f);
     fprintf(stderr, "[flick] croqueta cm %d tec %d sprint %d factor %.3f angle %.1f frames %d (%d)\n",
             cm, tec, sprint, factor, theta, frames, n1);
@@ -1870,7 +1852,7 @@ static void feint_state_hook(void) {
     if (g_move != &g_moves[FLICK_ARCOIRIS]) psp_write16(ch + 0x26u, g_flick.heading);   /* the ball leaves the way he does */
     psp_orig_feint_touch();                                  /* last touch, direction, the game's bookkeeping */
     psp_write16(ch + 0x26u, now);
-    if (flick_is_doubletouch((int)(g_move - g_moves))) flick_dt_touch(ch);
+    if (flick_is_doubletouch((int)(g_move - g_moves))) flick_dt_touch(ch, frame);
     else flick_last_touch();
     psp_cpu = saved;
     g_flick.launched = 1;

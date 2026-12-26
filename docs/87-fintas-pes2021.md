@@ -557,3 +557,16 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 - Verificado en headless sin cuerpos P6M (`tmp/flick_io_np6m`): normal/inversa con L1, diagonal con L1+L2; el
   balón sale separado del jugador y el regate de salida sigue siendo 4.94 m/s. Previa actualizada:
   `/storage/emulated/0/Download/previa_fintas.mp4` (13.9 s, 960×544, 60 fps; copia en `tmp/preview/previa_fintas.mp4`).
+
+### Croquetas normal, inversa y diagonal: golpe ligero en el segundo toque (2026-12-25)
+
+- Ajuste pedido por el usuario: en el segundo toque el jugador da un golpe ligero hacia donde golpea el pie; el
+  balón no sale disparado como con `flick_send` (que lo mandaba a ~4 m por el aire y se perdía). Normal, inversa y
+  diagonal usan ahora `flick_roll` en ese toque: rueda por el césped hacia el punto de salida (raíz al final del
+  clip + la distancia del toque en la dirección del rumbo `d`), en `(exit - frame) / flick_rate()` pasos, con
+  `+0x67 = 0` para que el rival pueda quitarlo. Salto conserva su toque anterior.
+- Verificado en headless sin cuerpos P6M con el saque recién hecho (`8@755` L1/L1+L2 y stick derecho, Eto'o):
+  normal/inversa/diagonal disparan el clip y el balón sigue al jugador pegado al pie sin perderse; los defensas
+  aún no están encima. En las pruebas tardías (`8@820`) el rival lo robaba al terminar el clip, por estar el
+  defensa al lado. Previa solo con las tres jugadas: `/storage/emulated/0/Download/previa_croquetas.mp4`
+  (6,05 s, 960×544, 60 fps; copia en `tmp/preview/previa_croquetas.mp4`).
