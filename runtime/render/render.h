@@ -1,0 +1,34 @@
+/* PES6PORT — motor gráfico propio (docs/89-motor-3d.md).
+ *
+ * Núcleo Vulkan 1.1 independiente del GE y del juego: dispositivo, target de color/
+ * profundidad, mallas P6M/P6PAK, materiales/texturas, pipeline y lectura de píxeles.
+ * El primer hito es render_test: un P6M/P6PAK real a PPM sin ventana.
+ */
+#ifndef PES6_RENDER_H
+#define PES6_RENDER_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct render_engine render_engine;
+typedef struct render_mesh render_mesh;
+
+/* Crea el motor con un target offscreen de width x height. PES6_VK_LIB fuerza el cargador
+ * Vulkan (p. ej. /system/lib64/libvulkan.so en Termux). */
+render_engine *render_engine_create(int width, int height, char *err, size_t errlen);
+void render_engine_destroy(render_engine *e);
+
+/* Carga un P6M suelto o una entrada type=2 MESH de un P6PAK v1. entry_id < 0: primera malla. */
+render_mesh *render_mesh_load(render_engine *e, const char *path, long entry_id, char *err, size_t errlen);
+void render_mesh_destroy(render_engine *e, render_mesh *m);
+void render_mesh_bounds(const render_mesh *m, float lo[3], float hi[3]);
+
+/* Dibuja la malla en el target con la matriz MVP column-major y una luz direccional. */
+int render_frame(render_engine *e, const render_mesh *m, const float mvp[16],
+                 const float light_dir[3], float light_strength, char *err, size_t errlen);
+
+const uint8_t *render_engine_pixels(const render_engine *e, int *w, int *h);
+int render_engine_save_ppm(const render_engine *e, const char *path, char *err, size_t errlen);
+uint64_t render_engine_draw_calls(const render_engine *e);
+
+#endif

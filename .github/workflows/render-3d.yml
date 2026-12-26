@@ -1,0 +1,54 @@
+name: Render 3D
+
+# Compila y prueba el primer hito del motor gráfico propio (runtime/render + render_test):
+# P6M/P6PAK -> Vulkan 1.1 -> PPM en lavapipe. No usa el GE ni el juego recompilado.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'runtime/render/**'
+      - 'runtime/common/p6m.c'
+      - 'runtime/common/p6m.h'
+      - 'tools/render_test/**'
+      - 'tools/spv2c_pairs.py'
+      - '.github/workflows/render-3d.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build gcc python3 zlib1g-dev \
+            glslang-tools spirv-tools libvulkan-dev mesa-vulkan-drivers
+      - name: Compilar motor y render_test
+        run: |
+          set -euo pipefail
+          cmake -S runtime/render -B build/render -G Ninja -DCMAKE_BUILD_TYPE=Release
+          ninja -C build/render -j3
+          ls -lh build/render/render_test
+      - name: Fixture P6M/P6PAK y capturas en lavapipe
+        run: |
+          set -euo pipefail
+          python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/fixture.p6pak
+          python3 tools/p6m/p6m_lib.py info build/fixture.p6m
+          ./build/render/render_test build/fixture.p6m build/p6m.ppm
+          ./build/render/render_test build/fixture.p6pak build/p6pak.ppm --entry 0x02000200
+          head -c 2 build/p6m.ppm | grep -q P6
+          head -c 2 build/p6pak.ppm | grep -q P6
+          cmp build/p6m.ppm build/p6pak.ppm
+          ls -lh build/p6m.ppm build/p6pak.ppm
+      - name: Artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-3d-test
+          path: |
+            build/render/render_test
+            build/p6m.ppm
+            build/fixture.p6m
+            build/fixture.p6pak
+          retention-days: 14
+          if-no-files-found: error

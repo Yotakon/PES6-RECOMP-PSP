@@ -1,0 +1,131 @@
+/* PES6PORT — render_test: primer hito del motor gráfico propio (docs/89-motor-3d.md).
+ *
+ * Carga un P6M o una entrada P6M de un P6PAK, lo encuadra automáticamente, lo dibuja con
+ * el motor Vulkan propio (sin GE ni ventana) y escribe un PPM.
+ *
+ *   render_test <modelo.p6m|pack.p6pak> <salida.ppm> [--entry ID] [--width N] [--height N]
+ *               [--yaw GRADOS] [--pitch GRADOS] [--fov GRADOS] [--dist FACTOR] [--light 0..1]
+ */
+#include "render.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void mat4_mul(float out[16], const float a[16], const float b[16]) {
+    for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++) {
+            float s = 0.0f;
+            for (int k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+            out[c * 4 + r] = s;
+        }
+}
+
+static void mat4_view(float m[16], const float center[3], float yaw_deg, float pitch_deg, float dist) {
+    const float yaw = yaw_deg * 3.14159265358979323846f / 180.0f;
+    const float pitch = pitch_deg * 3.14159265358979323846f / 180.0f;
+    const float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
+    /* Mismas convenciones que p6m_view: cámara mirando a -Z, Y arriba. */
+    const float r0[3] = { cy, 0.0f, sy };
+    const float r1[3] = { sp * sy, cp, -sp * cy };
+    const float r2[3] = { cp * sy, -sp, -cp * cy };
+    float tx = 0.0f, ty = 0.0f, tz = 0.0f;
+    for (int k = 0; k < 3; k++) {
+        tx -= r0[k] * center[k];
+        ty -= r1[k] * center[k];
+        tz -= r2[k] * center[k];
+    }
+    memset(m, 0, 16 * sizeof(float));
+    m[0] = r0[0]; m[1] = r1[0]; m[2] = r2[0]; m[3] = 0.0f;
+    m[4] = r0[1]; m[5] = r1[1]; m[6] = r2[1]; m[7] = 0.0f;
+    m[8] = r0[2]; m[9] = r1[2]; m[10] = r2[2]; m[11] = 0.0f;
+    m[12] = tx; m[13] = ty; m[14] = tz - dist; m[15] = 1.0f;
+}
+
+static void mat4_proj_vk(float m[16], float fov_deg, float aspect, float near, float far) {
+    const float f = 1.0f / tanf(fov_deg * 3.14159265358979323846f / 360.0f);
+    memset(m, 0, 16 * sizeof(float));
+    m[0] = f / aspect;
+    m[5] = f;
+    m[10] = far / (near - far);
+    m[11] = -1.0f;
+    m[14] = (far * near) / (near - far);
+}
+
+static void usage(FILE *f) {
+    fprintf(f,
+            "uso: render_test <modelo.p6m|pack.p6pak> <salida.ppm> [opciones]\n"
+            "  --entry ID      id de entrada P6PAK (por defecto, la primera malla type=2)\n"
+            "  --width N       ancho del target (640)\n"
+            "  --height N      alto del target (480)\n"
+            "  --yaw GRADOS    giro horizontal (35)\n"
+            "  --pitch GRADOS  inclinacion (-20)\n"
+            "  --fov GRADOS    campo de vision (55)\n"
+            "  --dist FACTOR   distancia / tamano del modelo (2.4)\n"
+            "  --light 0..1    fuerza de la luz direccional (0.25)\n"
+            "  --help          esta ayuda\n");
+}
+
+int main(int argc, char **argv) {
+    if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) { usage(stdout); return 0; }
+    if (argc < 3) { usage(stderr); return 2; }
+    const char *asset = argv[1], *out = argv[2];
+    long entry = -1;
+    int width = 640, height = 480;
+    float yaw = 35.0f, pitch = -20.0f, fov = 55.0f, dist = 2.4f, light = 0.25f;
+    for (int i = 3; i < argc; i++) {
+        if (!strcmp(argv[i], "--entry") && i + 1 < argc) entry = strtol(argv[++i], NULL, 0);
+        else if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--height") && i + 1 < argc) height = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--yaw") && i + 1 < argc) yaw = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "--pitch") && i + 1 < argc) pitch = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "--fov") && i + 1 < argc) fov = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "--dist") && i + 1 < argc) dist = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "--light") && i + 1 < argc) light = (float)atof(argv[++i]);
+        else { fprintf(stderr, "render_test: opcion desconocida '%s'\n", argv[i]); usage(stderr); return 2; }
+    }
+    if (dist < 0.2f) dist = 0.2f;
+    if (fov <= 1.0f || fov >= 170.0f) { fprintf(stderr, "render_test: fov invalido\n"); return 2; }
+
+    char err[256] = "";
+    render_engine *e = render_engine_create(width, height, err, sizeof err);
+    if (!e) { fprintf(stderr, "render_test: %s\n", err); return 1; }
+    render_mesh *m = render_mesh_load(e, asset, entry, err, sizeof err);
+    if (!m) { fprintf(stderr, "render_test: %s\n", err); render_engine_destroy(e); return 1; }
+
+    float lo[3], hi[3], center[3];
+    render_mesh_bounds(m, lo, hi);
+    float rad = 0.0f;
+    for (int k = 0; k < 3; k++) {
+        center[k] = 0.5f * (lo[k] + hi[k]);
+        const float d = hi[k] - lo[k];
+        if (d > rad) rad = d;
+    }
+    if (rad < 1e-5f) rad = 1.0f;
+    const float eye_dist = dist * rad;
+    const float near_z = eye_dist * 0.05f;
+    const float far_z = eye_dist + rad * 10.0f;
+    float view[16], proj[16], mvp[16];
+    mat4_view(view, center, yaw, pitch, eye_dist);
+    mat4_proj_vk(proj, fov, (float)width / (float)height, near_z, far_z);
+    mat4_mul(mvp, proj, view);
+    const float light_dir[3] = { 0.35f, 0.85f, 0.40f };
+    if (render_frame(e, m, mvp, light_dir, light, err, sizeof err) != 0) {
+        fprintf(stderr, "render_test: %s\n", err);
+        render_mesh_destroy(e, m);
+        render_engine_destroy(e);
+        return 1;
+    }
+    if (render_engine_save_ppm(e, out, err, sizeof err) != 0) {
+        fprintf(stderr, "render_test: %s\n", err);
+        render_mesh_destroy(e, m);
+        render_engine_destroy(e);
+        return 1;
+    }
+    fprintf(stderr, "render_test: %dx%d, %llu draw calls -> %s\n", width, height,
+            (unsigned long long)render_engine_draw_calls(e), out);
+    render_mesh_destroy(e, m);
+    render_engine_destroy(e);
+    return 0;
+}

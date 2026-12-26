@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""make_fixture.py — crea un P6M y un P6PAK de prueba para render_test (sin datos del juego).
+
+Genera un cubo texturizado con una textura de cuadros de 8x8 (RGBA8 embebida en el P6M),
+en formato P6M v1 y empaquetado en un P6PAK v1 con una entrada type=2 MESH. Sirve para
+probar la cadena P6M/P6PAK -> motor Vulkan en CI sin usar assets de PC ni del juego.
+
+Uso: make_fixture.py --p6m out.p6m --p6pak out.p6pak
+"""
+import argparse
+import os
+import struct
+import sys
+import zlib
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tools", "p6m"))
+import p6m_lib  # noqa: E402
+
+
+def checker(w=8, h=8):
+    px = bytearray()
+    for y in range(h):
+        for x in range(w):
+            if (x + y) & 1:
+                px += bytes((235, 180, 40, 255))
+            else:
+                px += bytes((40, 90, 180, 255))
+    return bytes(px), w, h
+
+
+def cube_mesh():
+    # Seis caras con normales y UVs propias; el motor dibuja sin culling.
+    faces = [
+        ((0, 0, 1), (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)),
+        ((0, 0, -1), (1, -1, -1), (-1, -1, -1), (-1, 1, -1), (1, 1, -1)),
+        ((1, 0, 0), (1, -1, 1), (1, -1, -1), (1, 1, -1), (1, 1, 1)),
+        ((-1, 0, 0), (-1, -1, -1), (-1, -1, 1), (-1, 1, 1), (-1, 1, -1)),
+        ((0, 1, 0), (-1, 1, 1), (1, 1, 1), (1, 1, -1), (-1, 1, -1)),
+        ((0, -1, 0), (-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1)),
+    ]
+    uv = ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))
+    verts, idx = [], []
+    for n, p0, p1, p2, p3 in faces:
+        b = len(verts)
+        for p, t in zip((p0, p1, p2, p3), uv):
+            verts.append((tuple(float(x) * 0.8 for x in p), tuple(float(x) for x in n), t,
+                          (255, 255, 255, 255), (0, 0, 0, 0), (0, 0, 0, 0)))
+        idx += [b, b + 1, b + 2, b, b + 2, b + 3]
+    return verts, idx
+
+
+def build_model():
+    rgba, w, h = checker()
+    verts, idx = cube_mesh()
+    mat = p6m_lib.mat_default(name="checker", tex=0, atest=0)
+    return {
+        "vertices": verts,
+        "indices": idx,
+        "sections": [p6m_lib.section_default(mat=0, first_index=0, index_count=len(idx))],
+        "materials": [mat],
+        "textures": [{"w": w, "h": h, "rgba": rgba}],
+    }
+
+
+def pack_p6pak(blob, entry_id=0x02000200):
+    # P6PAK v1: cabecera 16 B + indice 32 B + payload alineado a 16 B (empieza en 48).
+    hdr = b"P6PK" + struct.pack("<III", 1, 1, 0)
+    off = 16 + 32
+    crc = zlib.crc32(blob) & 0xFFFFFFFF
+    entry = struct.pack("<8I", entry_id, 2, 0, off, len(blob), crc, 1, 0)
+    return hdr + entry + blob
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--p6m", help="archivo P6M de salida")
+    ap.add_argument("--p6pak", help="archivo P6PAK de salida")
+    a = ap.parse_args()
+    if not a.p6m and not a.p6pak:
+        ap.error("indica --p6m y/o --p6pak")
+    blob = p6m_lib.pack_p6m(build_model())
+    if a.p6m:
+        open(a.p6m, "wb").write(blob)
+        print("P6M:  %s (%d bytes)" % (a.p6m, len(blob)))
+    if a.p6pak:
+        pk = pack_p6pak(blob)
+        open(a.p6pak, "wb").write(pk)
+        print("P6PAK: %s (%d bytes, entrada 0x02000200)" % (a.p6pak, len(pk)))
+
+
+if __name__ == "__main__":
+    main()

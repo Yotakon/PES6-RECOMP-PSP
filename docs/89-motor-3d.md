@@ -1,0 +1,46 @@
+# 89 — Motor gráfico propio: primer hito 3D (26/12/2026)
+
+Objetivo acordado: sustituir el GE por un motor gráfico propio en Vulkan 1.1, sin `ge.c`/`ge_vk.c`
+en el build final. Primero el 3D con el formato propio **P6M** empaquetado en **P6PAK**; después la
+capa 2D (primitivas propias) para HUD/menús/vídeo. El audio, la CPU/gameplay y la lógica del juego
+quedan fuera de esta primera fase.
+
+## Qué se ha creado
+
+- `runtime/render/`: motor Vulkan 1.1 independiente del GE y del juego.
+  - `render.h`: API mínima (`render_engine_create/destroy`, `render_mesh_load/destroy/bounds`,
+    `render_frame`, `render_engine_pixels/save_ppm/draw_calls`).
+  - `render.c`: carga dinámica del cargador Vulkan (`PES6_VK_LIB`, por defecto `libvulkan.so`),
+    instancia/dispositivo/cola, target offscreen color RGBA8 + profundidad D24S8, render pass,
+    pipeline con un shader de malla (posición/normal/UV/color por vértice), textura combinada,
+    una luz direccional, alpha test y mezcla; subida de texturas P6M; lectura a RGBA y PPM.
+  - `asset.c`: lee un `.p6m` suelto o una entrada `type=2 MESH` de un P6PAK v1 (índice, CRC,
+    zlib opcional) y delega en el lector canónico `runtime/common/p6m.c`.
+  - `shaders/mesh.vert` y `shaders/mesh.frag`: SPIR-V con `glslangValidator`/`glslc` y
+    `tools/spv2c_pairs.py`; push constants de 128 B (MVP, luz, color base, UV, alpha test).
+- `tools/render_test/main.c`: `render_test <modelo.p6m|pack.p6pak> <salida.ppm>`; encuadra el
+  modelo por su caja, elige cámara/luz y saca un PPM sin ventana.
+- `tools/render_test/make_fixture.py`: cubo texturizado P6M + P6PAK de prueba (sin datos de PC ni
+  del juego) para CI.
+- `runtime/render/CMakeLists.txt`: objetivo independiente `render_test`; enlaza `dl`, `m`, `z`.
+- `.github/workflows/render-3d.yml`: compila el motor y ejecuta `render_test` con lavapipe sobre
+  el P6M y el P6PAK del fixture, comprobando que ambas capturas son PPM válidos e idénticos.
+
+## Alcance de este hito
+
+Sí: P6M/P6PAK real → Vulkan propio → PPM, en CI y sin el GE. No: swapchain/ventana, integración
+con el estado del partido, skinning/morphs/animación en GPU, sombras/clima/tela/postproceso, ni
+la capa 2D. Los P6M derivados de PC están descartados; el motor carga P6M/P6PAK del formato propio.
+
+## Compilación y prueba
+
+```bash
+cmake -S runtime/render -B build/render -G Ninja -DCMAKE_BUILD_TYPE=Release
+ninja -C build/render -j3
+python3 tools/render_test/make_fixture.py --p6m build/fixture.p6m --p6pak build/fixture.p6pak
+./build/render/render_test build/fixture.p6m build/out.ppm
+./build/render/render_test build/fixture.p6pak build/out2.ppm --entry 0x02000200
+```
+
+La compilación del proyecto se hace en CI (regla de la sesión); este texto deja los comandos para
+reproducir el job `.github/workflows/render-3d.yml`.
