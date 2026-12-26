@@ -61,14 +61,16 @@ jobs:
           assert diff <= 2, "la piel de prueba se aparta de la malla"
           PY
           ls -lh build/p6m.ppm build/p6pak.ppm build/p6m_skin.ppm
-      - name: Cache del estadio PS2
+      - name: Cache de assets PS2
         id: ps2cache
         uses: actions/cache@v4
         with:
-          path: build/stadiums.p6pak
-          key: ps2-stadium-${{ hashFiles('tools/ps2/p6_import.py', 'tools/p6m/p6m_lib.py') }}
+          path: |
+            build/stadiums.p6pak
+            build/body0996.p6m
+          key: ps2-render-${{ hashFiles('tools/ps2/p6_import.py', 'tools/ps2/bodies_p6m.py', 'tools/ps2/vif_to_p6m.py', 'tools/p6m/p6m_lib.py') }}
 
-      - name: Generar estadio PS2 (P6PAK)
+      - name: Generar assets PS2 (estadio P6PAK y cuerpo P6M)
         if: steps.ps2cache.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
@@ -78,16 +80,20 @@ jobs:
           gh release download Ps2 --pattern 0_text.afs --dir /tmp/ps2 -R Yotakon/PES-PSP --clobber
           python3 tools/ps2/p6_import.py stadiums /tmp/ps2/0_text.afs build/stadiums.p6pak \
             --stadium 2 --variant 0 --slots 8
-          ls -lh build/stadiums.p6pak
+          python3 tools/ps2/bodies_p6m.py /tmp/ps2/0_text.afs build --entry 996
+          ls -lh build/stadiums.p6pak build/body0996.p6m
 
-      - name: Render estadio PS2 real
+      - name: Render estadio y cuerpo PS2 reales
         run: |
           set -euo pipefail
-          ls -lh build/stadiums.p6pak
+          ls -lh build/stadiums.p6pak build/body0996.p6m
           ./build/render/render_test build/stadiums.p6pak build/stadium.ppm --entry 0x02000208
           test -s build/stadium.ppm
           head -c 2 build/stadium.ppm | grep -q P6
-          ls -lh build/stadium.ppm
+          ./build/render/render_test build/body0996.p6m build/body_ps2.ppm
+          test -s build/body_ps2.ppm
+          head -c 2 build/body_ps2.ppm | grep -q P6
+          ls -lh build/stadium.ppm build/body_ps2.ppm
 
       - name: Artefacto
         uses: actions/upload-artifact@v4

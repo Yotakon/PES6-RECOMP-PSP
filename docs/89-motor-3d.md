@@ -53,5 +53,6 @@ genera el fixture P6M/P6PAK y ejecuta ambos en lavapipe (`llvmpipe`, Vulkan 1.4)
 
 Run `51943461252` (commit `0170b1b`): añade skinning P6M en el shader (huesos por UBO, `inv_bind`),
 un fixture con hueso/pesos y comprueba que la salida con skinning coincide con la malla rígida
-(diferencia máxima 0). El estadio PS2 real (`stadiums.p6pak` generado desde `0_text.afs` de PS2)
-se prueba en el mismo workflow en el paso `Render estadio PS2 real` (entrada `0x02000208`).
+(diferencia máxima 0). El estadio y un cuerpo PS2 reales (`stadiums.p6pak` y `body0996.p6m`
+generados desde `0_text.afs` de PS2, sin modelos de PC) se prueban en el mismo workflow: el estadio
+con 183 secciones/32 texturas (entrada `0x02000208`) y el cuerpo con esqueleto/pesos de 19 huesos.
