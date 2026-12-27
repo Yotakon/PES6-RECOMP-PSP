@@ -107,53 +107,15 @@ set_source_files_properties(
     "${COMMON}/ge.c" "${COMMON}/audio.c" "${PSPRECOMP}/src/vfpu.c" "${PSPRECOMP}/src/mem.c"
     "${PSPRECOMP}/src/dispatch.c" "${PSPRECOMP}/src/hle/sascore.c"
     PROPERTIES COMPILE_OPTIONS "-O2;-g")   # -g: line numbers for simpleperf; stripped from the APK
-# P6VK (motor 3D propio, docs/89/docs/92): shaders de runtime/render, compilados una vez.
-set(RENDER_SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/render_spv")
-file(MAKE_DIRECTORY "${RENDER_SPV_DIR}")
-file(GLOB _PES6_GLSLC_DIRS LIST_DIRECTORIES true "${ANDROID_NDK}/shader-tools/*")
-find_program(PES6_RENDER_GLSLC glslc HINTS ${_PES6_GLSLC_DIRS})
-if(PES6_RENDER_GLSLC)
-    set(PES6_RENDER_SPV_COMPILE "${PES6_RENDER_GLSLC}" -O)
-else()
-    find_program(PES6_RENDER_GLSLANG glslangValidator)
-    if(NOT PES6_RENDER_GLSLANG)
-        message(FATAL_ERROR "P6VK: neither glslc nor glslangValidator found")
-    endif()
-    set(PES6_RENDER_SPV_COMPILE "${PES6_RENDER_GLSLANG}" -V)
-endif()
-add_custom_command(OUTPUT "${RENDER_SPV_DIR}/render_spv.h"
-    COMMAND ${PES6_RENDER_SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/mesh.vert" -o "${RENDER_SPV_DIR}/mesh.vert.spv"
-    COMMAND ${PES6_RENDER_SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/mesh.frag" -o "${RENDER_SPV_DIR}/mesh.frag.spv"
-    COMMAND ${PES6_RENDER_SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/quad.vert" -o "${RENDER_SPV_DIR}/quad.vert.spv"
-    COMMAND ${PES6_RENDER_SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/quad.frag" -o "${RENDER_SPV_DIR}/quad.frag.spv"
-    COMMAND ${PES6_RENDER_SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/overlay.vert" -o "${RENDER_SPV_DIR}/overlay.vert.spv"
-    COMMAND ${PES6_RENDER_SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/overlay.frag" -o "${RENDER_SPV_DIR}/overlay.frag.spv"
-    COMMAND python3 "${PES6_ROOT}/tools/spv2c_pairs.py" --out "${RENDER_SPV_DIR}/render_spv.h"
-            render_mesh_vert_spv=${RENDER_SPV_DIR}/mesh.vert.spv
-            render_mesh_frag_spv=${RENDER_SPV_DIR}/mesh.frag.spv
-            render_quad_vert_spv=${RENDER_SPV_DIR}/quad.vert.spv
-            render_quad_frag_spv=${RENDER_SPV_DIR}/quad.frag.spv
-            render_overlay_vert_spv=${RENDER_SPV_DIR}/overlay.vert.spv
-            render_overlay_frag_spv=${RENDER_SPV_DIR}/overlay.frag.spv
-    DEPENDS "${PES6_ROOT}/runtime/render/shaders/mesh.vert" "${PES6_ROOT}/runtime/render/shaders/mesh.frag"
-            "${PES6_ROOT}/runtime/render/shaders/quad.vert" "${PES6_ROOT}/runtime/render/shaders/quad.frag"
-            "${PES6_ROOT}/runtime/render/shaders/overlay.vert" "${PES6_ROOT}/runtime/render/shaders/overlay.frag"
-            "${PES6_ROOT}/tools/spv2c_pairs.py"
-    COMMENT "P6VK shaders -> SPIR-V")
-add_custom_target(render_shaders DEPENDS "${RENDER_SPV_DIR}/render_spv.h")
-
 # The two engine libraries (docs/43-vulkan.md): the same game, ge.c with
 # ge_gl.c (OpenGL ES) or with ge_vk.c (Vulkan, shaders compiled by the NDK's glslc into a header,
 # tools/spv2c.py). libpes6.so (loader.c) chooses between them when the app starts.
 option(PES6_VULKAN "also build the Vulkan engine (libpes6_vk.so)" OFF)
 function(pes6_engine name vulkan)
     add_library(${name} SHARED main.c "${COMMON}/ge.c" "${COMMON}/dbgmem.c" "${COMMON}/mesh.c" "${COMMON}/ps2vis.c"
-        "${COMMON}/render_bridge.c" "${COMMON}/p6vk3d.c"
-        "${PES6_ROOT}/runtime/render/render.c" "${PES6_ROOT}/runtime/render/asset.c"
         $<TARGET_OBJECTS:pes6_core>)
-    add_dependencies(${name} render_shaders)
     target_include_directories(${name} PRIVATE "${GEN}" "${GEN_OVL}" "${PSPRECOMP}/include" "${COMMON}"
-        "${PES6_ROOT}/runtime/desktop" "${GLUE}" "${PES6_ROOT}/runtime/render" "${RENDER_SPV_DIR}")
+        "${PES6_ROOT}/runtime/desktop" "${GLUE}")
     target_compile_definitions(${name} PRIVATE PES6_HAVE_GL=1)
     if(PES6_FFMPEG_LIBS)
         target_include_directories(${name} PRIVATE "${FFMPEG}/include")

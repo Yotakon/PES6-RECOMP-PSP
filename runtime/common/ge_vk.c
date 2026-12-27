@@ -2927,13 +2927,17 @@ static void mem_dump(const char *why) {
 }
 
 
-void pes6_ge_gl_flush_frame(void) {
+int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
+    (void)win_w; (void)win_h;
     static int finish = -1;
     if (finish < 0) finish = getenv("PES6_GPU_FINISH") != NULL;
+    const int new_frame = g_ncmds != 0;
+    const uint64_t t0 = finish ? gl_now() : 0;
     g_end_frame = 1;
     gl_flush();
     g_end_frame = 0;
     if (finish) vkQueueWaitIdle(G.queue);
+    const uint64_t t1 = finish ? gl_now() : 0;
     G.tick++;
     if (G.tick % 13 == 0) vk_tex_trim();
 
@@ -2960,20 +2964,20 @@ void pes6_ge_gl_flush_frame(void) {
         memset(g_gl_ns, 0, sizeof g_gl_ns);
         g_gl_flushes = 0;
     }
-}
-
-int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
-    (void)win_w; (void)win_h;
-    pes6_ge_gl_flush_frame();
 #ifdef PES6_VK_HEADLESS
     /* Sin superficie: se termina el cuadro como haría la presentación (espera y siguiente ranura). */
     vkQueueWaitIdle(G.queue);
     G.fidx = (G.fidx + 1) % VK_NFRAMES;
+    if (finish && new_frame) gl_finish_report((t1 - t0) / 1e6, (gl_now() - t1) / 1e6);
     return 1;
 #endif
     gl_target *t = gl_find_target(display_addr, 0);
     if (!t || t->drawn_at + 30 < G.tick) return 0;
     vk_present_picture(t, NULL, 0, 0, G.wide * G.scale, 272 * G.scale);
+    if (finish && new_frame) {
+        vkQueueWaitIdle(G.queue);
+        gl_finish_report((t1 - t0) / 1e6, (gl_now() - t1) / 1e6);
+    }
     return 1;
 }
 

@@ -846,11 +846,14 @@ static void gl_finish_report(double pass_ms, double show_ms) {
 /* Show the guest framebuffer at `display_addr` in a win_w x win_h window.
  * Returns 1 if the GPU held it (drawn recently), 0 if the caller must supply
  * the pixels from guest memory with pes6_ge_gl_present_pixels. */
-void pes6_ge_gl_flush_frame(void) {
+int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
     static int finish = -1;
     if (finish < 0) finish = getenv("PES6_GPU_FINISH") != NULL;
+    const int new_frame = g_ncmds != 0;
+    const uint64_t t0 = finish ? gl_now() : 0;
     gl_flush();
     if (finish) glFinish();
+    const uint64_t t1 = finish ? gl_now() : 0;
     G.tick++;
     if (g_gl_timing > 0 && G.tick % 300 == 0) {
         fprintf(stderr, "[gl] %llu flushes, %llu commands; ms: upload %.0f  state+draw %.0f\n",
@@ -862,13 +865,13 @@ void pes6_ge_gl_flush_frame(void) {
         memset(g_gl_ns, 0, sizeof g_gl_ns);
         g_gl_flushes = 0;
     }
-}
-
-int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
-    pes6_ge_gl_flush_frame();
     gl_target *t = gl_find_target(display_addr, 0);
     if (!t || t->drawn_at + 30 < G.tick) return 0;
     gl_blit_to_window(t->fbo, G.wide * G.scale, 272 * G.scale, 0, win_w, win_h);
+    if (finish && new_frame) {
+        glFinish();
+        gl_finish_report((t1 - t0) / 1e6, (gl_now() - t1) / 1e6);
+    }
     return 1;
 }
 

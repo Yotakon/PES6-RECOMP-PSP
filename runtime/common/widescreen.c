@@ -19,8 +19,6 @@ void pes6_widescreen_set_ps2_view(int on) {
     if (on && !added) { added = 1; psp_add_vblank_task(pes6_widescreen_frame); }   /* also on a 16:9 screen */
 }
 
-int pes6_widescreen_width(void) { return g_width; }
-
 void pes6_widescreen_set_aspect(float aspect) {
     int w = aspect > 0.0f ? (int)(272.0f * aspect + 0.5f) & ~1 : 480;
     g_width = w < 480 ? 480 : w > 1024 ? 1024 : w;

@@ -13,8 +13,6 @@ on:
       - 'runtime/common/ge.h'
       - 'runtime/common/p6mbody.c'
       - 'runtime/common/p6mbody.h'
-      - 'runtime/common/render_bridge.c'
-      - 'runtime/common/render_bridge.h'
       - 'runtime/common/pes6_addrs.h'
       - 'runtime/common/ge_vk.c'
       - 'runtime/common/ge_gl.c'
