@@ -2,7 +2,7 @@
 """Prepara un cuerpo P6M para previsualizar el inner (mangas interiores) de forma visible.
 
 Uso:
-  preview_inner.py CUERPO.p6m SALIDA.p6m [--color RRGGBB] [--kit PNG] [--help]
+  preview_inner.py CUERPO.p6m SALIDA.p6m [--color RRGGBB] [--kit PNG] [--gloves] [--help]
 
 Copia el cuerpo y, si trae inner (nodo 0x65 cats 54/55), oculta la piel y las variantes
 de manga que lo taparian (deja la manga corta exterior 0x68 cats 3/31 y las manos) y
@@ -11,7 +11,9 @@ pinta las piezas del inner (54/55/56) con la textura de arrugas de PES 2021
 (p. ej. un kit PNG de `kits.p6pak`) aplica ademas la textura real al nodo 0x68 y deja
 solo las categorias visibles de un jugador de campo (mismo calculo que
 `runtime/common/ps2vis.c`), con el color del inner tomado de la manga (como
-`pes6_inner_dominant`). No modifica el archivo de entrada.
+`pes6_inner_dominant`). `--gloves` pone los guantes de frio de jugador de campo (nodo
+0x7b cats 1/53, exclusivos del jugador; el portero usa el guante de portero deformable
+de la entrada 5451) y oculta las manos desnudas. No modifica el archivo de entrada.
 Para la imagen:
   p6m render SALIDA.p6m previa.png --mode tex --dist 0.8 --size 900x900
 """
@@ -88,6 +90,7 @@ def main():
     ap.add_argument("salida", help="P6M de previa de salida")
     ap.add_argument("--color", default=None, help="color RGB hexadecimal del inner (defecto e03030; con --kit, el de la manga)")
     ap.add_argument("--kit", default=None, help="PNG del kit (p. ej. all.png de kits.p6pak) para texturizar la previa")
+    ap.add_argument("--gloves", action="store_true", help="guantes de frio de jugador de campo (nodo 0x7b cats 1/53); oculta manos")
     a = ap.parse_args()
     if a.color is not None:
         c = a.color.lstrip("#")
@@ -125,25 +128,22 @@ def main():
         rgba = tuple(int(round(lerp(va[3][k], vb[3][k]))) for k in range(4))
         return (pos, nrm, uv, rgba, va[4], va[5])
 
-    def clip_side(ids, axis, sign, limit, keep_le):
-        # polygon clip de cada triangulo contra axis*sign <= limit (keep_le) o >=
+    def clip_abs(ids, keep_le):
+        """Recorta cada triangulo a |x| <= CUT (keep_le) o |x| >= CUT, como inner.c."""
         out = []
         for t in range(0, len(ids), 3):
             poly = [ids[t], ids[t + 1], ids[t + 2]]
             res = []
-            for k in range(len(poly)):
-                a, b = poly[k], poly[(k + 1) % len(poly)]
-                da = V[a][0][axis] * sign
-                db = V[b][0][axis] * sign
-                ina = da <= limit if keep_le else da >= limit
-                inb = db <= limit if keep_le else db >= limit
+            for k in range(3):
+                a, b = poly[k], poly[(k + 1) % 3]
+                xi, xj = abs(V[a][0][0]), abs(V[b][0][0])
+                ina = xi <= CUT if keep_le else xi >= CUT
+                inb = xj <= CUT if keep_le else xj >= CUT
                 if ina:
                     res.append(a)
-                if ina != inb:
-                    den = db - da
-                    tpar = (limit - da) / den if abs(den) > 1e-9 else 0.0
+                if ina != inb and xi != CUT and xj != CUT:
                     nv = len(V)
-                    V.append(mixv(a, b, tpar))
+                    V.append(mixv(a, b, (CUT - xi) / (xj - xi)))
                     res.append(nv)
             if len(res) < 3:
                 continue
@@ -184,6 +184,8 @@ def main():
         ki = len(mats) - 1
     mats.append(P.mat_default(name="boots", base_color=(0.28, 0.28, 0.30, 1.0)))
     bi = len(mats) - 1
+    mats.append(P.mat_default(name="glove", base_color=(0.06, 0.06, 0.07, 1.0)))
+    gi = len(mats) - 1
     bits = vis_field_player() if kit_png is not None else None
 
     keep = []
@@ -205,7 +207,12 @@ def main():
                 if ct in (0, 52):
                     keep.append(s)
                 continue
+            if nd == 0x65 and a.gloves and ct in (2, 42):
+                hidden += 1
+                continue                          # manos desnudas: las tapa el guante
             if nd == 0x7b:
+                if a.gloves and ct in (1, 53):
+                    keep.append(dict(s, mat=gi))
                 continue
             if nd in (0x6a, 0x6e, 0x71, 0x79, 0x7b, 0x7c, 0x41a):
                 hidden += 1
@@ -218,6 +225,13 @@ def main():
             elif nd == 0x65 and ct not in (54, 55):
                 s = dict(s, mat=skin_mat)
             keep.append(s)
+            continue
+        # guantes de frio (nodo 0x7b cats 1/53) y sin manos desnudas
+        if a.gloves and s["node"] == 0x7b:
+            if s["cat"] in (1, 53):
+                keep.append(dict(s, mat=gi))
+            continue
+        if a.gloves and s["node"] == 0x65 and s["cat"] in (2, 42):
             continue
         # oculta variantes de manga/brazo que taparian el inner; deja manga corta 0x68 3/31
         pp = np.array([V[i][0] for i in ids], float)
@@ -236,15 +250,11 @@ def main():
     sk_tris = []
     for s in inner_secs:
         ids = I[s["first_index"]:s["first_index"] + s["index_count"]]
-        ta = clip_side(ids, 0, 1, CUT, True)
-        tb = clip_side(ids, 0, -1, CUT, True)
-        in_tris += ta + tb
+        in_tris += clip_abs(ids, True)
     for s in secs:
         if s["node"] == 0x65 and s["cat"] in (34, 35):
             ids = I[s["first_index"]:s["first_index"] + s["index_count"]]
-            ta = clip_side(ids, 0, 1, CUT, False)
-            tb = clip_side(ids, 0, -1, CUT, False)
-            sk_tris += ta + tb
+            sk_tris += clip_abs(ids, False)
     # nota: los vertices nuevos se añaden a V pero I se reconstruye desde keep; hay que
     # conservar los indices originales de las secciones que no cambian.
     newI = []
