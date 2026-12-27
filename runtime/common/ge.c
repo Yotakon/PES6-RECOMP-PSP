@@ -264,6 +264,8 @@ extern void pes6_render_bridge_capture_ball_prim_active(const float *pos, const 
                                                         int blend, int blend_a, int blend_b, int blend_eq,
                                                         int atest, int atest_ref, int ztest, int zwrite,
                                                         const render_lighting *light) __attribute__((weak));
+extern int pes6_p6vk3d_owns3d(void) __attribute__((weak));
+static inline int p6vk3d_owns(void) { return pes6_p6vk3d_owns3d && pes6_p6vk3d_owns3d(); }
 extern void pes6_render_bridge_capture_overlay_pts_active(const pes6_ge_pt *pts, int count) __attribute__((weak));
 extern void pes6_render_bridge_capture_overlay_tex_active(const uint32_t *px, int w, int h,
                                                            const pes6_ge_tpt *pts, int count) __attribute__((weak));
@@ -2451,6 +2453,7 @@ void pes6_ge_p6m_report(FILE *out) {
 
 /* Malla P6M completa (cara, pelo, cuerpo, estadio): sus piezas van encadenadas en `hair`. */
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
+    if (p6vk3d_owns()) return;               /* 3D en P6VK: se conservan las capturas */
     if (!g_mesh_env) mesh_env();
     if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
     uint32_t first = 0, last = m->nt;
@@ -2943,6 +2946,7 @@ static int view_ok(const float m[12]) {
 /* Dibuja las mallas P6PAK del estadio nativo con la camara de la escena. */
 static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int best, const float camera[12]) {
     if (!g_scene_mesh) return;
+    if (p6vk3d_owns()) { g_scene_world_on = 1; return; }
     int count = 0;
     const pes6_ge_mesh *list = hook_scene(camera, &count);
     if (!list || count <= 0) { g_scene_world_on = 0; return; }
@@ -3015,7 +3019,7 @@ static void scene_mesh_draw(const uint32_t *src_cmd, const float *src_proj, int 
  * camera, depth-tested against the 3D scene, without writing depth, and alpha-blended. */
 static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, const float camera[12],
                              const pes6_ge_pt *pts, int count, int use_ztest) {
-    if (count < 3) return;
+    if (count < 3 || p6vk3d_owns()) return;
     static uint32_t cmd[256];
     float world[12], view[12], proj[16];
     memcpy(cmd, S.cmd, sizeof cmd);
@@ -3079,7 +3083,7 @@ static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, con
  * overlay_pts_draw, with the caller's RGBA texture (PSMT4/8 already decoded to 0xAABBGGRR). */
 static void overlay_tex_pts_draw(const uint32_t *src_cmd, const float *src_proj, const float camera[12],
                                  const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count) {
-    if (!px || !pts || count < 3) return;
+    if (!px || !pts || count < 3 || p6vk3d_owns()) return;
     static uint32_t cmd[256];
     float world[12], view[12], proj[16];
     memcpy(cmd, S.cmd, sizeof cmd);
@@ -3646,7 +3650,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             }
         }
 
-        if (!sub && drawable) {    /* drawable = 0: la pieza del juego la sustituye la malla */
+        if (!sub && drawable && !p6vk3d_owns()) {    /* drawable = 0: la pieza la sustituye la malla */
 #ifdef PES6_HAVE_GL
             if (G.on) gl_draw(&c, type, n);
             else

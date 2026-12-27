@@ -448,6 +448,10 @@ static int by_name(const void *a, const void *b) {
 
 int pes6_stadiums_count(void) { return S.n; }
 const char *pes6_stadiums_name(void) { return S.sel >= 0 ? S.st[S.sel].name : NULL; }
+int pes6_stadiums_current_ps2(void) {
+    if (S.applied < 0 || S.applied >= S.n) return -1;
+    return S.st[S.applied].kind == 3 ? S.st[S.applied].ps2idx : -1;
+}
 
 int pes6_stadiums_init(const char *root) {
     char dir[700], path[800];

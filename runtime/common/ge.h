@@ -55,6 +55,8 @@ void pes6_ge_gl_raster(int on);                     /* 0: software raster, GL pr
 void pes6_ge_gl_configure(int scale, int smooth_textures, int smooth_present);
 /* Vulkan: times the slot's vertex ring had to wait for the GPU (mid-frame wrap) and had to grow. */
 void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow);
+/* Cierra el cuadro del GE (flush/submit y contabilidad) sin blit a la ventana. */
+void pes6_ge_gl_flush_frame(void);
 int  pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h);
 void pes6_ge_gl_present_pixels(const uint32_t *rgba, int win_w, int win_h);
 void pes6_ge_gl_present_image(const uint32_t *rgba, int w, int h, int win_w, int win_h);   /* any size */

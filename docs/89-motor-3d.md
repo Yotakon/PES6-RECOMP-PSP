@@ -364,6 +364,8 @@ sueltos de `mods/`:
   leer PNG/BMP como entrada offline para generar P6M/P6PAK; no son rutas de carga del juego.
   `tools/ci/emu_run.sh` sube cabezas de prueba a `assets/heads/`.
 
-- **Pendiente:** presentar el puente desde los hosts desktop/Android con swapchain y capa 2D;
-  sacar las texturas/rigs y el resto de capturas del camino del GE para que el motor sea
-  autónomo (la máscara 0x81 ya se genera desde la lista de efectos del juego, docs/92).
+- **Pendiente:** el Android ya presenta el 3D de P6VK en partido (offscreen + present del
+  backend GE, sin HUD 2D; docs/92); faltan la capa 2D, el host de escritorio, la
+  verificacion visual en dispositivo, y sacar las texturas/rigs y el resto de capturas del
+  camino del GE para que el motor sea autónomo (la máscara 0x81 ya se genera desde la
+  lista de efectos del juego, docs/92).

@@ -67,3 +67,29 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   `game_bridge_test --mask-auto` añade 2 draws y cambia la imagen respecto a la base
   (208 bytes, máx. 7). Pendiente: verificación visual en dispositivo y la integración
   final del puente en los hosts.
+
+
+## Integracion en Android: el 3D pasa a P6VK (27/12/2026)
+
+- **Controlador:** `runtime/common/p6vk3d.c|h` crea bajo demanda el motor P6VK
+  (`render_engine_create`, offscreen RGBA8, escala `PES6_P6VK_SCALE`, 2 por defecto) y el
+  puente (`pes6_render_bridge_create`) con la raiz de datos de la app. En partido
+  (`PES6_SCENE_MATCH`, `TRAINING`, `DEMO` o `WIRELESS` con `game.ovl`) elige el estadio
+  P6M activo (`pes6_stadiums_current_ps2`), o el 2 si existe, o el primero disponible en
+  `assets/stadiums`; se puede forzar con `PES6_P6VK_STADIUM=N`. La variante sigue clima
+  (`pes6_weather_kind`) y noche (`pes6_weather_night`). El ancho del target sigue el cuadro
+  ancho del juego (`pes6_widescreen_width`, 480..1024) para casar con su proyeccion.
+- **Host:** `runtime/android/main.c` llama a `pes6_p6vk3d_init(dir)` y, en `show_job`,
+  renderiza el cuadro P6VK y lo presenta con `pes6_ge_gl_flush_frame()` +
+  `pes6_ge_gl_present_image()` (el backend GL o Vulkan del host, sin swapchain propia);
+  las capas tactiles del host siguen encima. Los menus y pantallas fuera de partido siguen
+  dibujandose con el GE. `PES6_P6VK=0` devuelve todo al GE.
+- **Capturas y GE:** con P6VK activo el GE sigue procesando listas y capturas debiles
+  (cuerpos, caras, rigs, balon, overlay/clima) pero `p6vk3d_owns3d` hace que no emita
+  rasterizado ni `mesh_draw`/overlay; `pes6_p6vk3d_init` fija `PES6_GE_ASYNC=0` para que
+  capturas y cuadro compartan hilo mientras no haya copia sincronizada de rigs/vista.
+- **Pendiente de esta fase:** la 2D (HUD, marcador, radar, menus dentro del partido y fade)
+  no se dibuja sobre el 3D de P6VK; queda para la fase siguiente. El host de escritorio y
+  la verificacion visual en dispositivo quedan pendientes. CMake Android compila los
+  shaders de `runtime/render` y enlaza `runtime/render` + `render_bridge.c` + `p6vk3d.c` en
+  `libpes6_gl.so` y `libpes6_vk.so`.
