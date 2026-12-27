@@ -454,7 +454,9 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
 - Los 149 `body0996..1144.p6m` PS2+inner se copiaron a
   `/storage/emulated/0/PES6Recomp/assets/bodies/` sustituyendo los de PC (md5 149/149
   identico al directorio generado). La previa visible con la textura de arrugas esta en
-  `tmp/preview_ps2inner/previa_ps2_p6m_inner.png` (`tools/p6m/preview_inner.py`, `--mode tex`).
+  `tmp/preview_ps2inner/previa_ps2_p6m_inner.png` (`tools/p6m/preview_inner.py`, `--mode tex`);
+  la version con textura real del kit (Arsenal 2006-07 de `kits.p6pak`, vista corregida sin
+  espejo) se hace con `preview_inner.py ... --kit team64.png` y `p6m render ... --mode tex`.
   Las sombras siguen desactivadas por defecto (`PES6_SHADOWS=1` para probar).
 
 ## Sombras desactivadas por defecto (27/12/2026)

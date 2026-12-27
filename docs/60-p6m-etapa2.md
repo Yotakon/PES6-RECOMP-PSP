@@ -72,6 +72,10 @@ visor 3D software integrado en el menú Android. Sin tocar la recompilación del
   ahora cada eje se promedia por separado (el modelo queda centrado en la previa).
 - `p6m_view.c`: en modo sólido los materiales sin textura salían con color plano; ahora
   aplican `base_color` e iluminación, útil para inspeccionar la forma de modelos sin TEX.
+- **27/12/2026:** `p6m_view.c` pintaba la vista frontal espejada horizontalmente (texto de
+  los kits al revés). La cámara efectiva es `-Z` mirando a `+Z` (el frente del modelo es
+  `z<0`), así que la derecha es `-x`: se niegan `vx`, `nx1` y las líneas de esqueleto.
+  Ahora el texto se lee y la equipación queda en su lado real.
 
 ## Siguiente
 

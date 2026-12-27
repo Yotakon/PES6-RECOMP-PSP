@@ -2,13 +2,16 @@
 """Prepara un cuerpo P6M para previsualizar el inner (mangas interiores) de forma visible.
 
 Uso:
-  preview_inner.py CUERPO.p6m SALIDA.p6m [--color RRGGBB] [--help]
+  preview_inner.py CUERPO.p6m SALIDA.p6m [--color RRGGBB] [--kit PNG] [--help]
 
 Copia el cuerpo y, si trae inner (nodo 0x65 cats 54/55), oculta la piel y las variantes
 de manga que lo taparian (deja la manga corta exterior 0x68 cats 3/31 y las manos) y
-pinta las piezas del inner (54/55/56) con el color rojo y la textura de arrugas de
-PES 2021 (`runtime/common/inner_shade.h`), como se ve la manga interior bajo una camiseta
-de manga corta. No modifica el archivo de entrada.
+pinta las piezas del inner (54/55/56) con la textura de arrugas de PES 2021
+(`runtime/common/inner_shade.h`) tintada con el color de la manga. Con `--kit PNG`
+(p. ej. un kit PNG de `kits.p6pak`) aplica ademas la textura real al nodo 0x68 y deja
+solo las categorias visibles de un jugador de campo (mismo calculo que
+`runtime/common/ps2vis.c`), con el color del inner tomado de la manga (como
+`pes6_inner_dominant`). No modifica el archivo de entrada.
 Para la imagen:
   p6m render SALIDA.p6m previa.png --mode tex --dist 0.8 --size 900x900
 """
@@ -26,18 +29,82 @@ import p6m_lib as P  # noqa: E402
 INNER = (54, 55, 56)
 
 
+def vis_field_player():
+    """Categorias visibles de un jugador de campo por defecto (pes6_ps2vis, role 0, o/p a 0)."""
+    v = 0
+    def show(c): nonlocal v; v |= 1 << c
+    show(0)
+    # manga corta: SHOW(3) + SHOW(31), munecas 34/35, cuello 40
+    show(3); show(31); show(34); show(35); show(40)
+    # camisa recogida (19), piernas 12, calcetines 5, cinta 21, pantalon 17
+    show(19); show(12); show(5); show(21); show(17)
+    # manos propias del modelo (BARE_HAND_CATS) y botas (PES6_STUDS=4 -> cat 52 + cat 0 base)
+    show(2); show(42)
+    return v
+
+
+def kit_texels_shade(rgb, shade):
+    r0, g0, b0 = (int(round(x * 255)) for x in rgb[:3])
+    px = bytearray()
+    for q in shade:
+        px += bytes((min(255, r0 * q // 160), min(255, g0 * q // 160),
+                     min(255, b0 * q // 160), 255))
+    return bytes(px)
+
+
+def sleeve_color_kit(kit, m):
+    """Color dominante de la textura del kit en los triangulos de manga (0x68 cats 3/31)."""
+    w, h = kit[0], kit[1]
+    px = kit[2]
+    V, I = m["vertices"], m["indices"]
+    counts = {}
+    sums = {}
+    for sec in m["sections"]:
+        if sec["node"] != 0x68 or sec["cat"] not in (3, 4, 31, 32, 33):
+            continue
+        ids = I[sec["first_index"]:sec["first_index"] + sec["index_count"]]
+        for t in range(0, len(ids), 3):
+            pts = [V[ids[t + k]][2] for k in range(3)]
+            u = (pts[0][0] + pts[1][0] + pts[2][0]) / 3.0
+            vv = (pts[0][1] + pts[1][1] + pts[2][1]) / 3.0
+            x = int(u * w) % w
+            y = int(vv * h) % h
+            o = (y * w + x) * 4
+            r, g, b = px[o], px[o + 1], px[o + 2]
+            bkey = (r >> 4) | ((g >> 4) << 4) | ((b >> 4) << 8)
+            counts[bkey] = counts.get(bkey, 0) + 1
+            s = sums.setdefault(bkey, [0, 0, 0, 0])
+            s[0] += r; s[1] += g; s[2] += b; s[3] += 1
+    if not counts:
+        return (0.75, 0.75, 0.75, 1.0)
+    best = max(counts, key=counts.get)
+    r, g, b, n = sums[best]
+    return (r / n / 255.0, g / n / 255.0, b / n / 255.0, 1.0)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cuerpo", help="P6M FULL del cuerpo (p. ej. assets/bodies/body0996.p6m)")
     ap.add_argument("salida", help="P6M de previa de salida")
-    ap.add_argument("--color", default="e03030", help="color RGB hexadecimal del inner (defecto e03030)")
+    ap.add_argument("--color", default=None, help="color RGB hexadecimal del inner (defecto e03030; con --kit, el de la manga)")
+    ap.add_argument("--kit", default=None, help="PNG del kit (p. ej. all.png de kits.p6pak) para texturizar la previa")
     a = ap.parse_args()
-    c = a.color.lstrip("#")
-    if len(c) != 6:
-        ap.error("--color espera RRGGBB")
-    rgb = tuple(int(c[i:i + 2], 16) / 255.0 for i in (0, 2, 4)) + (1.0,)
+    if a.color is not None:
+        c = a.color.lstrip("#")
+        if len(c) != 6:
+            ap.error("--color espera RRGGBB")
+        rgb = tuple(int(c[i:i + 2], 16) / 255.0 for i in (0, 2, 4)) + (1.0,)
+    else:
+        rgb = (0.88, 0.19, 0.19, 1.0)
 
     m = P.read_p6m_file(a.cuerpo)
+    kit_png = None
+    if a.kit:
+        from PIL import Image
+        kim = Image.open(a.kit).convert("RGBA")
+        kit_png = (kim.width, kim.height, kim.tobytes())
+        if a.color is None:
+            rgb = sleeve_color_kit(kit_png, m)
     V = [tuple(v) for v in m["vertices"]]
     I = list(m["indices"])
     secs = m["sections"]
@@ -92,31 +159,32 @@ def main():
         return dict(src, node=node, cat=cat, mat=mat,
                     first_index=first, index_count=len(triangles))
 
-    mats = list(m.get("materials", []))
-    if not mats:
-        mats.append(P.mat_default())
-    for s in mats:
-        s["base_color"] = (0.85, 0.88, 0.93, 1.0)
+    mats = [P.mat_default()]
+    mats[0]["base_color"] = (0.85, 0.88, 0.93, 1.0)
     skin_mat = len(mats)
     mats.append(P.mat_default(name="skin", base_color=(0.84, 0.65, 0.50, 1.0)))
+    textures = []
     tex = None
     shade_path = os.path.normpath(os.path.join(HERE, "..", "..", "runtime", "common", "inner_shade.h"))
     if os.path.exists(shade_path):
         txt = open(shade_path).read()
         nums = [int(x) for x in re.findall(r"\b\d+\b", txt.split("{", 1)[1].rsplit("}", 1)[0])]
         if len(nums) == 256 * 128:
-            px = bytearray()
-            r0, g0, b0 = int(round(rgb[0] * 255)), int(round(rgb[1] * 255)), int(round(rgb[2] * 255))
-            for q in nums:
-                px += bytes((min(255, r0 * q // 160), min(255, g0 * q // 160),
-                             min(255, b0 * q // 160), 255))
-            tex = dict(w=256, h=128, rgba=bytes(px))
+            tex = dict(w=256, h=128, rgba=kit_texels_shade(rgb, nums))
     if tex is not None:
-        m["textures"] = [tex]
-        mats.append(P.mat_default(name="inner", tex=0, base_color=(1.0, 1.0, 1.0, 1.0)))
+        textures.append(tex)
+        mats.append(P.mat_default(name="inner", tex=len(textures) - 1, base_color=(1.0, 1.0, 1.0, 1.0)))
     else:
         mats.append(P.mat_default(name="inner", base_color=rgb))
     mi = len(mats) - 1
+    ki = -1
+    if kit_png is not None:
+        textures.append(dict(w=kit_png[0], h=kit_png[1], rgba=kit_png[2]))
+        mats.append(P.mat_default(name="kit", tex=len(textures) - 1, base_color=(1.0, 1.0, 1.0, 1.0), atest=0))
+        ki = len(mats) - 1
+    mats.append(P.mat_default(name="boots", base_color=(0.28, 0.28, 0.30, 1.0)))
+    bi = len(mats) - 1
+    bits = vis_field_player() if kit_png is not None else None
 
     keep = []
     hidden = 0
@@ -127,6 +195,30 @@ def main():
         p = V[ids[0]][0]
         if s["node"] == 0x65 and s["cat"] in (3, 31, 34, 35, 54, 55):
             continue                              # se reemplazan por las piezas recortadas
+        if bits is not None:
+            nd, ct = s["node"], s["cat"]
+            if nd == 0x65 and 41 <= ct <= 50:
+                hidden += 1
+                continue                          # mallas fijas de mano de la PSP
+            if nd == 0x70:
+                s = dict(s, mat=bi)
+                if ct in (0, 52):
+                    keep.append(s)
+                continue
+            if nd == 0x7b:
+                continue
+            if nd in (0x6a, 0x6e, 0x71, 0x79, 0x7b, 0x7c, 0x41a):
+                hidden += 1
+                continue                          # numero/escudo/guante: usan otra textura
+            if not ((bits >> ct) & 1):
+                hidden += 1
+                continue
+            if nd == 0x68:
+                s = dict(s, mat=ki)
+            elif nd == 0x65 and ct not in (54, 55):
+                s = dict(s, mat=skin_mat)
+            keep.append(s)
+            continue
         # oculta variantes de manga/brazo que taparian el inner; deja manga corta 0x68 3/31
         pp = np.array([V[i][0] for i in ids], float)
         arm = pp[:, 1].min() < 645 and pp[:, 1].max() > 555 and (pp[:, 0].max() > 150 or pp[:, 0].min() < -150)
@@ -135,6 +227,8 @@ def main():
         if arm and not is_short and not is_hand:
             hidden += 1
             continue
+        if s["node"] == 0x65:
+            s = dict(s, mat=skin_mat)
         keep.append(s)
 
     # inner: |x| <= CUT (corte de la muneca); piel de muneca 34/35 -> 56 con |x| >= CUT
@@ -169,6 +263,7 @@ def main():
     newsecs.append(dict(inner_secs[0], node=0x65, cat=54, mat=mi,
                         first_index=st, index_count=len(in_tris)))
     m["vertices"], m["indices"], m["sections"], m["materials"] = V, newI, newsecs, mats
+    m["textures"] = textures
     P.write_p6m(a.salida, m)
     print("previa: %s -> %s (%d piezas inner, corte |x|<=%.0f, %d secciones de brazo ocultas)" %
           (a.cuerpo, a.salida, len(inner_secs), CUT, hidden + 4))

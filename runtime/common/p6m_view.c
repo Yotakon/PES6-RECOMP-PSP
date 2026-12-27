@@ -225,10 +225,10 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
         float x = ppos[3*i] - cx, y = ppos[3*i+1] - cy, z = ppos[3*i+2] - cz;
         float x1 = x * cyaw + z * syaw, z1 = -x * syaw + z * cyaw;
         float y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
-        /* camara en +Z mirando a -Z */
-        float vx = x1 - panx * 1.0f, vy = y1 - pany, vz = -(z2 + dist);
+        /* camara en -Z mirando a +Z (el frente del modelo es z<0); derecha = -x */
+        float vx = -x1 - panx * 1.0f, vy = y1 - pany, vz = -(z2 + dist);
         float nx = pnrm[3*i], ny = pnrm[3*i+1], nz = pnrm[3*i+2];
-        float nx1 = nx * cyaw + nz * syaw, nz1 = -nx * syaw + nz * cyaw;
+        float nx1 = -(nx * cyaw + nz * syaw), nz1 = -nx * syaw + nz * cyaw;
         float ny1 = ny * cp - nz1 * sp, nz2 = ny * sp + nz1 * cp;
         vv[i].x = vx; vv[i].y = vy; vv[i].z = vz; vv[i].w = 1;
         vv[i].nx = nx1; vv[i].ny = ny1; vv[i].nz = nz2;
@@ -392,11 +392,11 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                         float wx = ax - cx, wy = ay - cy, wz = az - cz;
                         float x1 = wx * cyaw + wz * syaw, z1 = -wx * syaw + wz * cyaw;
                         float y1 = wy * cp - z1 * sp, z2 = wy * sp + z1 * cp;
-                        float vax = x1, vay = y1, vaz = -(z2 + dist);
+                        float vax = -x1, vay = y1, vaz = -(z2 + dist);
                         float ux = bx - cx, uy = by - cy, uz = bz - cz;
                         float x2 = ux * cyaw + uz * syaw, z2_ = -ux * syaw + uz * cyaw;
                         float y2 = uy * cp - z2_ * sp, z3 = uy * sp + z2_ * cp;
-                        float vbx = x2, vby = y2, vbz = -(z3 + dist);
+                        float vbx = -x2, vby = y2, vbz = -(z3 + dist);
                         if (vaz < -1e-3f && vbz < -1e-3f) {
                             float d1 = -vaz, d2 = -vbz;
                             line_px(px, w, h, zb, ((vax*fl*(h/(float)w))/d1*0.5f+0.5f)*w, (0.5f-(vay*fl)/d1*0.5f)*h, d1,

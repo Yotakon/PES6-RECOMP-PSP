@@ -29,3 +29,9 @@
 - **Previa visible:** `python3 tools/p6m/preview_inner.py CUERPO.p6m SALIDA.p6m` oculta las
   secciones de brazo que taparian el inner y lo pinta en rojo; luego
   `p6m render SALIDA.p6m previa.png --mode solid --dist 0.8 --size 900x900`.
+  Con `--kit PNG` (p. ej. un kit de `kits.p6pak`) aplica la textura real al nodo `0x68`,
+  filtra las categorías visibles de un jugador de campo (`ps2vis.c`), toma el color del
+  inner de la manga (`pes6_inner_dominant`) y conserva las arrugas de `inner_shade.h`;
+  la previa texturizada de `body0996` con el kit de Arsenal se genera con
+  `python3 tools/p6m/preview_inner.py tmp/bodies_p6m_ps2/body0996.p6m SALIDA.p6m --kit team64.png`
+  y `p6m render ... --mode tex`.
