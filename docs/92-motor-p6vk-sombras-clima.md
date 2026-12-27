@@ -123,3 +123,46 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   GE dibujando el 3D. El APK instalado es anterior a `3ec04f5` (o se forzo `PES6_P6VK=0`)
   y no incluye las correcciones de mangas/colision del puente P6VK. Hay que instalar el
   artefacto de `333b50f` (o posterior) para probarlas.
+
+## Verificacion headless del 3D P6VK y LOD lejano de 13 huesos (27/12/2026)
+
+- **Host headless:** `runtime/desktop/CMakeLists.txt` enlaza `render_bridge.c`, `p6vk3d.c` y
+  `runtime/render` en el target `pes6` cuando `PES6_USE_VK` esta activo, con los shaders
+  SPIR-V generados por `tools/spv2c_pairs.py`. `main.c` llama a `pes6_p6vk3d_init(root)` con
+  `PES6_P6VK=1` y a `pes6_p6vk3d_render` en cada flip; `PES6_P6VK_CAPTURE=file.ppm` guarda
+  el cuadro P6VK, `PES6_P6VK_LOG=1` imprime `[p6vk3d] cuadro N: jugadores/cuerpos/...` cada
+  120 cuadros y `PES6_P6VK_BODY_MODEL=N` fuerza el modelo de cuerpo. `PES6_IO_ROOT` apunta a
+  una raiz con symlinks a assets (en `tmp/p6vk_io` con `inner.txt`).
+- **Bug de captura de rigs (`faces.c`):** `psp_orig_model_render()` pisa los registros de
+  argumento `r5`/`r6`; al leerlos despues quedaban matriz/instancia equivocadas y los rigs
+  de 19 huesos no se capturaban (solo se veian 22 cuerpos tras guardar `mr_matrix` y
+  `mr_instance` antes de llamar al original). El numero de huesos del modelo se lee tambien
+  antes (`psp_read32(r4 + 0x0C)`).
+- **Rayas gigantes desde algunos jugadores:** la PSP dibuja a los jugadores lejanos con un
+  modelo de **13 huesos** (p. ej. `model=09afbd90`, `+0x0C = 13`, frente a `09add480` de
+  19). En `model_render` (`0x0881607C`/`0x08816230`) se copian `*(model+0x0C)` matrices a la
+  tabla 1 (`0x089E19C0`); con 13 huesos solo se escriben las ranuras 0..12. Medido en
+  partido: ranuras 0..11 identicas a las del modelo de 19 y **ranura 12 = cabeza**
+  (`t1_16`); las ranuras 13..18 quedan con la pose del ultimo jugador de 19 huesos (otra
+  posicion en el campo). El puente usaba la tabla completa: los vertices con peso a `t1_12..18`
+  se iban a otro jugador y formaban triangulos de cientos de unidades (bbox `maxedge` 715..1379
+  u; con el jugador correcto ~15 u).
+- **Correccion:** los huesos ausentes en el LOD de 13 siguen **rigidos a su ancestro
+  presente** en el esqueleto de 19 (pies `t1_12,t1_13` → `4,5`; antebrazos/manos
+  `t1_14,t1_15,t1_17,t1_18` → `9,10`; la cabeza usa la ranura 12). `faces.c` pasa el numero
+  de huesos a `pes6_p6mbody_capture_node`/`pes6_render_bridge_capture_active`; el puente
+  guarda `bridge_rig.low13`, construye `t1w` con la ranura 12 = cabeza y los ausentes
+  duplicando a su ancestro, y `render_mesh_set_live_rig_lod` (`render.c`) y `cloth_pose`
+  (`render_bridge.c`) copian la **matriz de skin ya calculada** del ancestro (`out[ancestro]`,
+  con su `inv_bind`) a los huesos ausentes, no solo la matriz viva. El camino GE
+  (`p6mbody.c`) guarda `g_rig_low`, incluye el LOD en hash/pose y en `pose_from_rig` mapea
+  las ranuras y copia la pose del ancestro.
+- **Verificacion:** `tools/ref_match.sh` headless con
+  `PES6_GPU=1 PES6_VK_LIB=/system/lib64/libvulkan.so PES6_P6VK=1 PES6_P6VK_LOG=1
+  PES6_P6VK_CAPTURE=... PES6_IO_ROOT=tmp/p6vk_io PES6_STOP_AT=8@530` (con tela CPU):
+  `[p6vk3d] cuadro 481: jugadores 22 cuerpos 22 inner 0 tela 22 caras 0 balon 1 ... draws
+  75295`; captura `cap_final2` limpia (22 cuerpos y 22 telas, sin rayas). `P2M`/`SKIN`:
+  bbox de los cuerpos ~`-24..22 x -76..2 x -15..10`, `maxedge` max 15.4 u. `p6mbody_test`
+  149/149 PASS con la prueba nueva `lod13` (error max 8e-6). Captura GE sin P6VK en
+  `tmp/p6vk_io/ge_low13_s8_000530.ppm` (ver `run_ge_low13.log`).
+- **Pendiente:** probar en dispositivo con APK nueva; la capa 2D sobre P6VK sigue pendiente.

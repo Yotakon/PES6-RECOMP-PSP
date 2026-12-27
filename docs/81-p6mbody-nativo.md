@@ -91,3 +91,21 @@ ejecución es el contenedor P6M v1.
   `PES6_PS2BODY` en `ge_vk.c`/`emu_run.sh`.
 - Los conversores offline `tools/ps2/vif_to_p6m.py`, `tools/ps2/pes6_ps2model.py` y
   `tools/body/ids.py` siguen existiendo solo para generar P6M/ids desde el AFS PS2.
+
+## LOD lejano PSP de 13 huesos (27/12/2026)
+
+- En partido la PSP dibuja a los jugadores lejanos con un modelo de **13 huesos**
+  (`model+0x0C == 13`; p. ej. `09afbd90` frente a `09add480` de 19). La tabla 1 solo se
+  escribe para las ranuras 0..12: 0..11 son los mismos huesos que el modelo de 19 y la
+  ranura **12 es la cabeza** (`t1_16`). Las ranuras 13..18 de la tabla conservan lo que
+  dejo el ultimo jugador de 19 huesos: si se usan tal cual, pies/brazos salen estirados
+  entre dos jugadores (rayas gigantes en P6VK). Los huesos ausentes siguen rigidos a su
+  ancestro presente en el esqueleto de 19: `t1_12,t1_13` (pies) → `4,5`;
+  `t1_14,t1_15,t1_17,t1_18` (antebrazos/manos) → `9,10`.
+- `faces.c` lee `model+0x0C` antes de `model_render` y lo pasa a `pes6_p6mbody_capture_node`;
+  `p6mbody.c` guarda el flag por rig (`g_rig_low`) e incluye el LOD en hash/pose; en
+  `pes6_p6mbody_mesh_rig_lod` / `pose_from_rig` las ranuras 13..18 de la tabla se mapean a
+  la ranura de 13 huesos y la pose final de los huesos ausentes copia la de su ancestro
+  (con el `inv_bind` del ancestro). El puente P6VK hace lo mismo en
+  `render_mesh_set_live_rig_lod` y `cloth_pose`. `p6mbody_test` 149/149 PASS con
+  `lod13` (error max 8e-6). Detalle y capturas en `docs/92`.

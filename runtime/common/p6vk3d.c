@@ -118,11 +118,29 @@ const uint8_t *pes6_p6vk3d_render(int *w, int *h) {
     if (var < 0 || var > 2) var = 0;
     if (pes6_weather_night()) var += 3;
     pes6_render_bridge_set_stadium(g_b, st, var);
+    {   static int model_set = -1;
+        if (model_set < 0) {
+            const char *e = getenv("PES6_P6VK_BODY_MODEL");
+            model_set = e && *e ? atoi(e) : -2;
+            if (model_set >= 0) pes6_render_bridge_set_body_model(g_b, model_set);
+        }
+    }
     char err[512] = "";
     if (pes6_render_bridge_frame(g_b, err, sizeof err) != 0) {
         if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] cuadro fallido: %s\n", err);
         g_owners = 0;
         return NULL;
+    }
+    {   static int log_on = -1, nlog;
+        if (log_on < 0) log_on = getenv("PES6_P6VK_LOG") != NULL;
+        if (log_on && (nlog++ % 120) == 0) {
+            pes6_render_bridge_stats st;
+            pes6_render_bridge_stats_get(g_b, &st);
+            fprintf(stderr, "[p6vk3d] cuadro %u: jugadores %d cuerpos %d inner %d tela %d caras %d "
+                    "balon %d sombras %d overlays %d draws %llu\n",
+                    nlog, st.players, st.bodies, st.inner, st.cloth, st.faces, st.ball,
+                    st.shadows, st.overlays, (unsigned long long)st.draws);
+        }
     }
     int ew = 0, eh = 0;
     const uint8_t *px = render_engine_pixels(g_e, &ew, &eh);

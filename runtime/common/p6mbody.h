@@ -21,7 +21,7 @@ void pes6_p6mbody_init(const char *root);
 /* Tras cada model_render: guarda la pose del jugador que se esta dibujando. `node` es el nodo
  * de render (model_render recibe node+0x50); se usa para asociar rig y texturas al jugador. */
 void pes6_p6mbody_capture(void);
-void pes6_p6mbody_capture_node(uint32_t node);
+void pes6_p6mbody_capture_node(uint32_t node, int nbones);
 /* Nodo de render en curso (lo fija ge.c antes de hook_body en el hilo GE). */
 void pes6_p6mbody_set_render_node(uint32_t node);
 /* Hilo del juego, antes de model_render: el jugador del modelo que se va a dibujar (docs/88). */
@@ -57,6 +57,11 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t c
  * S = (M_vivo * S_in) * invBind, con S_in = diag(1/2048,1/2048,1/2048,1). */
 const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t cat_bits,
                                           const uint8_t *state_vis, const float *t1, uint32_t rig_hash);
+/* Igual con el LOD lejano de 13 huesos (0..11 y 12 = cabeza/t1_16); los pies y brazos
+ * ausentes (t1_12..15, t1_17, t1_18) siguen rigidos a su ancestro presente. */
+const pes6_ge_mesh *pes6_p6mbody_mesh_rig_lod(pes6_p6mbody *b, int node, uint64_t cat_bits,
+                                              const uint8_t *state_vis, const float *t1,
+                                              uint32_t rig_hash, int low13);
 
 /* La vista de la camara del partido (16 floats), llamada desde el hilo del juego. */
 void pes6_p6mbody_set_cloth(int on);

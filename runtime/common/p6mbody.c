@@ -73,6 +73,7 @@ struct pes6_p6mbody {
     float (*bone_local)[16];     /* kind 2: local del SKEL con traslacion /2048 */
     float *rig_src;              /* ultima T1 viva copiada (19*16) */
     uint32_t rig_hash;
+    int rig_low;
     int rig_valid;
     p6mcloth *cloth[2];          /* [camisa por fuera] */
 };
@@ -396,19 +397,40 @@ static int setup_rig_map(pes6_p6mbody *b, char *err, size_t errlen) {
     return 0;
 }
 
-static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash) {
+static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash, int low13) {
     const p6m_model *m = &b->M;
     if (!m->nbones || !b->pose || !b->live || !t1) return 0;
-    if (b->rig_valid && b->rig_hash == rig_hash &&
-        !memcmp(b->rig_src, t1, 19 * 16 * sizeof(float))) return 1;
-    memcpy(b->rig_src, t1, 19 * 16 * sizeof(float));
+    const size_t nfl = (low13 ? 13u : 19u) * 16u * sizeof(float);
+    if (b->rig_valid && b->rig_hash == rig_hash && b->rig_low == low13 &&
+        !memcmp(b->rig_src, t1, nfl)) return 1;
+    memset(b->rig_src, 0, 19 * 16 * sizeof(float));
+    memcpy(b->rig_src, t1, nfl);
     b->rig_hash = rig_hash;
+    b->rig_low = low13;
     b->rig_valid = 1;
     const uint32_t nb = m->nbones;
+    int *inherit = (int *)calloc(nb, sizeof *inherit);
+    if (!inherit) return 0;
     memset(b->done, 0, nb);
     for (uint32_t i = 0; i < nb; i++) {
         if (b->bone_kind[i] != 1) continue;
-        memcpy(b->live + 16 * (size_t)i, t1 + 16 * (size_t)b->bone_t1[i], 16 * sizeof(float));
+        const int j = b->bone_t1[i];
+        int slot = j;
+        if (low13) {
+            if (j <= 11) slot = j;
+            else if (j == 16) slot = 12;
+            else {
+                uint32_t p = m->bones[i].parent;
+                while (p < nb) {
+                    if (b->bone_kind[p] == 1 && (b->bone_t1[p] <= 11 || b->bone_t1[p] == 16)) break;
+                    p = m->bones[p].parent;
+                }
+                if (p >= nb) { free(inherit); return 0; }
+                inherit[i] = (int)p + 1;
+                slot = b->bone_t1[p] == 16 ? 12 : b->bone_t1[p];
+            }
+        }
+        memcpy(b->live + 16 * (size_t)i, t1 + 16 * (size_t)slot, 16 * sizeof(float));
         b->done[i] = 1;
     }
     uint32_t left = 0;
@@ -426,7 +448,7 @@ static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash) {
         }
         if (!progress) break;
     }
-    if (left) return 0;
+    if (left) { free(inherit); return 0; }
     for (uint32_t i = 0; i < nb; i++) {
         float m2[16];
         memcpy(m2, b->live + 16 * (size_t)i, sizeof m2);
@@ -434,6 +456,9 @@ static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash) {
         for (int k = 0; k < 12; k++) m2[k] /= 2048.0f;
         pm_mul(b->pose + 16 * (size_t)i, m2, m->bones[i].inv_bind);
     }
+    for (uint32_t i = 0; i < nb; i++)
+        if (inherit[i]) memcpy(b->pose + 16 * (size_t)i, b->pose + 16 * (size_t)(inherit[i] - 1), 16 * sizeof(float));
+    free(inherit);
     return 1;
 }
 
@@ -664,15 +689,21 @@ void pes6_p6mbody_set_player(uint64_t player, uint64_t unused) {
     g_draw_player = p > 0 && p < 8192 ? p : -1;
 }
 
-const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t cat_bits,
-                                          const uint8_t *state_vis, const float *t1, uint32_t rig_hash) {
+const pes6_ge_mesh *pes6_p6mbody_mesh_rig_lod(pes6_p6mbody *b, int node, uint64_t cat_bits,
+                                              const uint8_t *state_vis, const float *t1,
+                                              uint32_t rig_hash, int low13) {
     if (!b || !t1) return NULL;
     if (state_vis) cat_bits = pes6_ps2vis_live(cat_bits, state_vis);
     body_var *var = get_variant(b, node, cat_bits);
     if (!var) return NULL;
-    if (!pose_from_rig(b, t1, rig_hash)) return NULL;
+    if (!pose_from_rig(b, t1, rig_hash, low13)) return NULL;
     fill_batch_bones(var, b, b->pose);
     return &var->mesh;
+}
+
+const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t cat_bits,
+                                          const uint8_t *state_vis, const float *t1, uint32_t rig_hash) {
+    return pes6_p6mbody_mesh_rig_lod(b, node, cat_bits, state_vis, t1, rig_hash, 0);
 }
 
 /* ---- tela ------------------------------------------------------------------ */
@@ -852,6 +883,7 @@ void psp_orig_player_parts(void);
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
+static uint8_t g_rig_low[RIGS];      /* rig de modelo PSP de 13 huesos (LOD lejano) */
 static float g_view[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
 static float g_rig_view[RIGS][16];   /* la camara con la que el juego compuso cada rig */
 
@@ -861,28 +893,30 @@ static unsigned g_nrig, g_next;
 static unsigned g_pushes, g_push_cur, g_push_peak;
 static uint64_t g_push_vb;
 static _Atomic uint32_t g_ver_range, g_ver_who, g_ver_vis, g_ver_block;
-static uint32_t rig_hash_fn(const float *rig);
+static uint32_t rig_hash_fn(const float *rig, int low13);
 
 static const float *live_rig(void) {
     const uint32_t t1 = psp_read32(RIG_STRUCT);
     return t1 ? (const float *)psp_mem_ptr(t1, RIG_FLOATS * 4) : NULL;
 }
 
-static uint32_t push_rig(const float *r);
-extern void pes6_render_bridge_capture_active(uint32_t node, const float *t1) __attribute__((weak));
+static uint32_t push_rig(const float *r, int low13);
+extern void pes6_render_bridge_capture_active(uint32_t node, const float *t1, int nbones) __attribute__((weak));
 static uint32_t g_capture_node;
-void pes6_p6mbody_capture_node(uint32_t node) {
+static int g_capture_bones = 19;
+void pes6_p6mbody_capture_node(uint32_t node, int nbones) {
     g_capture_node = node;
+    g_capture_bones = nbones;
     if (!g_body_assets) return;
     const float *r = live_rig();
     if (!r) return;
     pthread_mutex_lock(&g_mu);
-    push_rig(r);
+    push_rig(r, nbones == 13);
     pthread_mutex_unlock(&g_mu);
     if (pes6_render_bridge_capture_active && node)
-        pes6_render_bridge_capture_active(node, r);
+        pes6_render_bridge_capture_active(node, r, nbones);
 }
-void pes6_p6mbody_capture(void) { pes6_p6mbody_capture_node(g_capture_node ? g_capture_node : pes6_ge_node()); }
+void pes6_p6mbody_capture(void) { pes6_p6mbody_capture_node(g_capture_node ? g_capture_node : pes6_ge_node(), g_capture_bones); }
 
 static int has_bone(const float *rig, const float *B) {
     for (int m = 0; m < 19; m++) {
@@ -902,8 +936,18 @@ static int has_bone(const float *rig, const float *B) {
     return 0;
 }
 
+static int live_rig_low(const float *live) {
+    for (unsigned k = 0; k < g_nrig; k++) {
+        const unsigned r = (g_next + RIGS - 1 - k) % RIGS;
+        const int low = g_rig_low[r];
+        const size_t nfl = (low ? 13u : 19u) * 16u * sizeof(float);
+        if (!memcmp(g_rig[r], live, nfl)) return low;
+    }
+    return 0;
+}
+
 static int find_rig(float out[RIG_FLOATS], float view[16], uint32_t *hash_out, uint32_t *ver_out,
-                    int nweights) {
+                    int *low_out, int nweights) {
     const float *bones = NULL;
     (void)pes6_ge_bones(&bones);
     const int n = nweights < 8 ? nweights : 8;
@@ -921,9 +965,11 @@ static int find_rig(float out[RIG_FLOATS], float view[16], uint32_t *hash_out, u
         const float *B = bones + i * 12;
         if (fabsf(B[9]) + fabsf(B[10]) + fabsf(B[11]) < 1.0f) continue;
         if (live && has_bone(live, B)) {
+            const int low = live_rig_low(live);
             memcpy(out, live, RIG_FLOATS * 4);
             memcpy(view, g_view, sizeof g_view);
-            *hash_out = rig_hash_fn(live);
+            *hash_out = rig_hash_fn(live, low);
+            *low_out = low;
             found = 1;
             break;
         }
@@ -933,6 +979,7 @@ static int find_rig(float out[RIG_FLOATS], float view[16], uint32_t *hash_out, u
             memcpy(out, g_rig[r], RIG_FLOATS * 4);
             memcpy(view, g_rig_view[r], sizeof g_view);
             *hash_out = g_rig_hash[r];
+            *low_out = g_rig_low[r];
             last = r;
             found = 1;
             break;
@@ -1045,21 +1092,28 @@ static int range_after(uint32_t a) {
     return lo;
 }
 
-static uint32_t rig_hash_fn(const float *rig) {
+static uint32_t rig_hash_fn(const float *rig, int low13) {
     uint32_t h = 2166136261u, w;
-    for (int k = 0; k < 16; k++) { memcpy(&w, rig + k, 4); h = (h ^ w) * 16777619u; }
-    for (int b = 1; b < 19; b++)
+    const int nmat = low13 ? 13 : 19;
+    const int nb = low13 ? 13 : 19;
+    memcpy(&w, &low13, sizeof w); h = (h ^ w) * 16777619u;
+    for (int k = 0; k < 16 && k < nmat * 16; k++) { memcpy(&w, rig + k, 4); h = (h ^ w) * 16777619u; }
+    for (int b = 1; b < nb; b++)
         for (int k = 12; k < 15; k++) { memcpy(&w, rig + b * 16 + k, 4); h = (h ^ w) * 16777619u; }
     return h;
 }
 
-static uint32_t push_rig(const float *r) {
-    if (g_nrig && !memcmp(g_rig[(g_next + RIGS - 1) % RIGS], r, sizeof g_rig[0]))
-        return g_rig_hash[(g_next + RIGS - 1) % RIGS];
-    const uint32_t h = rig_hash_fn(r);
-    memcpy(g_rig[g_next], r, sizeof g_rig[0]);
+static uint32_t push_rig(const float *r, int low13) {
+    const size_t nfl = (low13 ? 13u : 19u) * 16u * sizeof(float);
+    const int prev = (g_next + RIGS - 1) % RIGS;
+    if (g_nrig && g_rig_low[prev] == (uint8_t)low13 && !memcmp(g_rig[prev], r, nfl))
+        return g_rig_hash[prev];
+    const uint32_t h = rig_hash_fn(r, low13);
+    memset(g_rig[g_next], 0, sizeof g_rig[0]);
+    memcpy(g_rig[g_next], r, nfl);
     memcpy(g_rig_view[g_next], g_view, sizeof g_view);
     g_rig_hash[g_next] = h;
+    g_rig_low[g_next] = (uint8_t)low13;
     g_pushes++;
     g_next = (g_next + 1) % RIGS;
     if (g_nrig < RIGS) g_nrig++;
@@ -1167,7 +1221,7 @@ static void chunk_hook(void) {
             last_vblank = psp_display_vblanks();
             if (last_vblank != g_push_vb) { if (g_push_cur > g_push_peak) g_push_peak = g_push_cur; g_push_cur = 0; g_push_vb = last_vblank; }
             g_push_cur++;
-            last_hash = push_rig(rig);
+            last_hash = push_rig(rig, psp_read32(block + 12) == 13);
             g_who[g_nwho % (RIGS * 2)].hash = last_hash;
             g_who[g_nwho % (RIGS * 2)].block = block;
             g_who[g_nwho++ % (RIGS * 2)].state = state;
@@ -1201,7 +1255,7 @@ static void chunk_hook(void) {
         }
         if (direct) {
             /* la pose de ESTE dibujo, aunque no haya cambiado el jugador desde el trozo anterior */
-            push_rig(rig);
+            push_rig(rig, psp_read32(block + 12) == 13);
             rec.rig = (int)((g_next + RIGS - 1) % RIGS);
             rec.push = g_pushes;
             rec.state = state;
@@ -1347,6 +1401,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     if (nweights < 1) return 0;
     static float rig[RIG_FLOATS], rig_view[16];
     static uint32_t rig_h, rig_ver;
+    static int rig_low;
     static int rig_ok;
     static range cr;
     static uint32_t cr_ver;
@@ -1465,12 +1520,13 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
             memcpy(rig, g_rig[rec.rig], RIG_FLOATS * 4);
             memcpy(rig_view, g_rig_view[rec.rig], sizeof rig_view);
             rig_h = g_rig_hash[rec.rig];
+            rig_low = g_rig_low[rec.rig];
         }
         pthread_mutex_unlock(&g_mu);
         if (!live) { misses++; return 0; }
         rig_ok = 0;
     } else if (!rig_ok) {
-        if (!find_rig(rig, rig_view, &rig_h, &rig_ver, nweights)) { misses++; return 0; }
+        if (!find_rig(rig, rig_view, &rig_h, &rig_ver, &rig_low, nweights)) { misses++; return 0; }
         rig_ok = 1;
     }
     if (!(cbits_ok && cbits_rh == rig_h && cbits_block == r.block && cbits_wv == wv && cbits_vv == vv)) {
@@ -1548,11 +1604,11 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     /* Dos variantes: crear una puede mover el arreglo de variantes, asi que primero se crean las
      * dos y despues se piden los punteros. Sin piel restante, el inner es la malla principal. */
     if (inner_bits && bits) {
-        (void)pes6_p6mbody_mesh_rig(bm, r.node, inner_bits, NULL, rig, rig_h);
-        (void)pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h);
+        (void)pes6_p6mbody_mesh_rig_lod(bm, r.node, inner_bits, NULL, rig, rig_h, rig_low);
+        (void)pes6_p6mbody_mesh_rig_lod(bm, r.node, bits, NULL, rig, rig_h, rig_low);
     }
-    const pes6_ge_mesh *under = inner_bits ? pes6_p6mbody_mesh_rig(bm, r.node, inner_bits, NULL, rig, rig_h) : NULL;
-    const pes6_ge_mesh *out = bits ? pes6_p6mbody_mesh_rig(bm, r.node, bits, NULL, rig, rig_h) : under;
+    const pes6_ge_mesh *under = inner_bits ? pes6_p6mbody_mesh_rig_lod(bm, r.node, inner_bits, NULL, rig, rig_h, rig_low) : NULL;
+    const pes6_ge_mesh *out = bits ? pes6_p6mbody_mesh_rig_lod(bm, r.node, bits, NULL, rig, rig_h, rig_low) : under;
     if (!out || !out->nt) return 0;
     {
         /* texturas del inner: una por color de manga, sin reescribir las que se estan usando */

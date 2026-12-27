@@ -199,7 +199,38 @@ if(PES6_VULKAN)
     target_include_directories(pes6 PRIVATE "${SPV_DIR}")
     target_compile_definitions(pes6 PRIVATE PES6_HAVE_GL=1 PES6_USE_VK=1 PES6_VK_HEADLESS=1)
     target_link_libraries(pes6 PRIVATE dl)
-    message(STATUS "pes6: headless Vulkan enabled (PES6_GPU=1 / --gpu)")
+
+    # P6VK (motor 3D propio, docs/89/docs/92) en el host headless: motor + puente + shaders.
+    set(RENDER_SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/render_spv")
+    file(MAKE_DIRECTORY "${RENDER_SPV_DIR}")
+    add_custom_command(OUTPUT "${RENDER_SPV_DIR}/render_spv.h"
+        COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/mesh.vert" -o "${RENDER_SPV_DIR}/mesh.vert.spv"
+        COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/mesh.frag" -o "${RENDER_SPV_DIR}/mesh.frag.spv"
+        COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/quad.vert" -o "${RENDER_SPV_DIR}/quad.vert.spv"
+        COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/quad.frag" -o "${RENDER_SPV_DIR}/quad.frag.spv"
+        COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/overlay.vert" -o "${RENDER_SPV_DIR}/overlay.vert.spv"
+        COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/overlay.frag" -o "${RENDER_SPV_DIR}/overlay.frag.spv"
+        COMMAND python3 "${PES6_ROOT}/tools/spv2c_pairs.py" --out "${RENDER_SPV_DIR}/render_spv.h"
+                render_mesh_vert_spv=${RENDER_SPV_DIR}/mesh.vert.spv
+                render_mesh_frag_spv=${RENDER_SPV_DIR}/mesh.frag.spv
+                render_quad_vert_spv=${RENDER_SPV_DIR}/quad.vert.spv
+                render_quad_frag_spv=${RENDER_SPV_DIR}/quad.frag.spv
+                render_overlay_vert_spv=${RENDER_SPV_DIR}/overlay.vert.spv
+                render_overlay_frag_spv=${RENDER_SPV_DIR}/overlay.frag.spv
+        DEPENDS "${PES6_ROOT}/runtime/render/shaders/mesh.vert" "${PES6_ROOT}/runtime/render/shaders/mesh.frag"
+                "${PES6_ROOT}/runtime/render/shaders/quad.vert" "${PES6_ROOT}/runtime/render/shaders/quad.frag"
+                "${PES6_ROOT}/runtime/render/shaders/overlay.vert" "${PES6_ROOT}/runtime/render/shaders/overlay.frag"
+                "${PES6_ROOT}/tools/spv2c_pairs.py"
+        COMMENT "P6VK shaders -> SPIR-V")
+    add_custom_target(p6vk_shaders DEPENDS "${RENDER_SPV_DIR}/render_spv.h")
+    target_sources(pes6 PRIVATE
+        "${COMMON}/render_bridge.c"
+        "${COMMON}/p6vk3d.c"
+        "${PES6_ROOT}/runtime/render/render.c"
+        "${PES6_ROOT}/runtime/render/asset.c")
+    add_dependencies(pes6 p6vk_shaders)
+    target_include_directories(pes6 PRIVATE "${PES6_ROOT}/runtime/render" "${RENDER_SPV_DIR}")
+    message(STATUS "pes6: headless Vulkan enabled (PES6_GPU=1 / --gpu); P6VK with PES6_P6VK=1")
 endif()
 
 # Window + real input (pes6 --window). Without SDL2 the host is headless only.

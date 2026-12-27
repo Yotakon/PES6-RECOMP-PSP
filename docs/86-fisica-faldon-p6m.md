@@ -92,3 +92,13 @@ Los dos relojes del aleteo se pasan reducidos a una vuelta (el `sin()` de un mó
 - **Pendiente:** `cloth.comp` (tela en GPU del GE) aun no replica esta colision; el 3D de P6VK
   usa el camino CPU del puente (`p6mcloth_step`, con colision). En el GE de respaldo se puede
   forzar `PES6_GPU_CLOTH=0` para usar la CPU con la misma colision.
+
+## Tela con el LOD lejano de 13 huesos (27/12/2026)
+
+- `cloth_pose` (`render_bridge.c`) recibe el flag `low13` del rig capturado: en el modelo PSP
+  de 13 huesos las ranuras 0..11 y 12=cabeza (`t1_16`) son las validas y los huesos
+  ausentes (pies 12/13, antebrazos/manos 14/15/17/18) heredan la matriz ya calculada de su
+  ancestro presente (4/5/9/10). Sin esto los vertices de tela de esos huesos se estiraban
+  (lineas blancas verticales en la captura headless 8@530 con 22 telas); con la herencia la
+  captura queda limpia (`cuadro 481: jugadores 22 cuerpos 22 inner 0 tela 22`). Detalle en
+  `docs/92`.

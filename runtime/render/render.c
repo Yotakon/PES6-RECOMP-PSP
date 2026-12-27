@@ -1529,7 +1529,7 @@ int render_mesh_set_animation(render_mesh *m, uint32_t index, float time) {
     return render_mesh_set_bones(m, &skin[0][0], nb);
 }
 
-int render_mesh_set_live_rig(render_mesh *m, const float *t1) {
+int render_mesh_set_live_rig_lod(render_mesh *m, const float *t1, int low13) {
     if (!m || !m->bmap || !m->bones || !t1 || !m->rig_ok || m->nbones > RENDER_MAX_BONES) return -1;
     const uint32_t nb = m->nbones;
     float live[RENDER_MAX_BONES][16], out[RENDER_MAX_BONES][16];
@@ -1561,7 +1561,26 @@ int render_mesh_set_live_rig(render_mesh *m, const float *t1) {
         for (int k = 0; k < 12; k++) m2[k] /= 2048.0f;
         mat4_mul_f(out[i], m2, m->bones[i].inv_bind);
     }
+    if (low13) {
+        for (uint32_t i = 0; i < nb; i++) {
+            if (m->bones[i].rig_kind != 1) continue;
+            const int j = m->bones[i].rig_t1;
+            if (j <= 11 || j == 16) continue;       /* presentes en el rig de 13 */
+            /* ancestro presente: 12->4, 13->5, 14->9, 15->10, 17->9, 18->10 (cadena de padres) */
+            uint32_t p = m->bones[i].parent;
+            while (p < nb) {
+                if (m->bones[p].rig_kind == 1 &&
+                    (m->bones[p].rig_t1 <= 11 || m->bones[p].rig_t1 == 16)) break;
+                p = m->bones[p].parent;
+            }
+            if (p < nb) memcpy(out[i], out[p], 64);
+        }
+    }
     return render_mesh_set_bones(m, &out[0][0], nb);
+}
+
+int render_mesh_set_live_rig(render_mesh *m, const float *t1) {
+    return render_mesh_set_live_rig_lod(m, t1, 0);
 }
 
 uint32_t render_mesh_get_bones(const render_mesh *m, float *mats, uint32_t max) {

@@ -9,7 +9,8 @@
  *   cc -std=c11 -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections \
  *      -Iruntime/common -Ithird_party/psprecomp/include \
  *      -o tmp/p6mbody_test tools/p6mbody_test.c runtime/common/p6mbody.c \
- *      runtime/common/p6m.c runtime/common/ps2vis.c runtime/common/inner.c -lm -lz
+ *      runtime/common/p6m.c runtime/common/ps2vis.c runtime/common/inner.c \
+ *      runtime/common/p6mcloth.c -lm -lz
  *
  * Comprueba, sobre datos reales:
  *  - carga P6M nativo estricto (p6m_file_load) y SKEL con t1_00..t1_18;
@@ -17,7 +18,9 @@
  *    inv(invBind), M_vivo = c * W_rest * S_in^-1, c = 263/2048) y comprueba que
  *    pes6_p6mbody_mesh_rig() devuelve todos los vertices en c * posicion de reposo;
  *  - aplica una transformacion global rigida G al rig vivo y comprueba que todos
- *    los vertices pasan a c * G * reposo (incluye tabla 2 y lotes de <=8 huesos).
+ *    los vertices pasan a c * G * reposo (incluye tabla 2 y lotes de <=8 huesos);
+ *  - con el rig de 13 huesos del LOD lejano PSP (0..11 y 12 = t1_16) comprueba que
+ *    el cuerpo entero (pies y brazos rigidizados a su ancestro) coincide con G.
  * Tolerancia: solo error de coma flotante; se imprime el error maximo medido.
  */
 #include "p6mbody.h"
@@ -186,6 +189,49 @@ static int test_file(const char *path, float *max_err_out) {
         }
         if (maxg > 0.05f) { fprintf(stderr, "FAIL %s: pose err max %.6f\n", path, maxg); ok = 0; }
     }
+    /* LOD lejano de 13 huesos (docs/92): 0..11 y cabeza en la ranura 12 (= t1_16). Los
+     * huesos ausentes siguen rigidos a su ancestro presente; en reposo y con una transformacion
+     * global G el cuerpo completo debe quedar igual que con los 19 huesos. */
+    float maxl = 0.0f;
+    if (ok) {
+        float live13[19 * 16] = {0};
+        memcpy(live13, live, 12 * 16 * sizeof(float));
+        memcpy(live13 + 12 * 16, live + 16 * 16, 16 * sizeof(float));
+        const float a = 37.0f * 3.14159265358979323846f / 180.0f;
+        const float G[16] = { cosf(a), 0, -sinf(a), 0,
+                              0, 1, 0, 0,
+                              sinf(a), 0, cosf(a), 0,
+                              12.0f, -7.0f, 23.0f, 1.0f };
+        for (int k = 0; k < 13; k++) {
+            float tmp[16];
+            mul4(tmp, G, live13 + 16 * k);
+            memcpy(live13 + 16 * k, tmp, sizeof tmp);
+        }
+        const pes6_ge_mesh *ml = pes6_p6mbody_mesh_rig_lod(b, -1, all, NULL, live13, 0x55556666u, 1);
+        if (!ml) { fprintf(stderr, "FAIL %s: mesh_rig_lod 13 NULL\n", path); ok = 0; }
+        else {
+            for (uint32_t t = 0; t < ml->nbatch && ok; t++) {
+                const pes6_ge_batch *bt = &ml->batch[t];
+                for (uint32_t k = bt->first; k < bt->first + bt->count; k++) {
+                    for (int c3 = 0; c3 < 3; c3++) {
+                        const uint32_t vi = ml->idx[3ULL * k + (uint32_t)c3];
+                        float got[3], exp[3];
+                        transform_vert(ml, bt, vi, got);
+                        const float *p = ml->v + 8ULL * vi;
+                        const float x = c * p[0], y = c * p[1], z = c * p[2];
+                        exp[0] = x * G[0] + y * G[4] + z * G[8] + G[12];
+                        exp[1] = x * G[1] + y * G[5] + z * G[9] + G[13];
+                        exp[2] = x * G[2] + y * G[6] + z * G[10] + G[14];
+                        for (int d = 0; d < 3; d++) {
+                            const float e = fabsf(got[d] - exp[d]);
+                            if (e > maxl) maxl = e;
+                        }
+                    }
+                }
+            }
+        }
+        if (maxl > 0.05f) { fprintf(stderr, "FAIL %s: LOD 13 err max %.6f\n", path, maxl); ok = 0; }
+    }
     /* Forzar mas de 4 variantes (realloc de b->vars) y reutilizar la malla completa:
      * mesh.batch apunta a gb[] dentro de cada body_var y no debe quedar colgando. */
     if (ok) {
@@ -221,11 +267,11 @@ static int test_file(const char *path, float *max_err_out) {
                 ok = 0;
             }
             if (ok)
-                printf("PASS %s: %d bones, %u v, %u tri, %u lotes, reposo %.6f, pose %.6f\n",
-                       path, nb, again->nv, again->nt, again->nbatch, maxe, maxg);
+                printf("PASS %s: %d bones, %u v, %u tri, %u lotes, reposo %.6f, pose %.6f, lod13 %.6f\n",
+                       path, nb, again->nv, again->nt, again->nbatch, maxe, maxg, maxl);
         }
     }
-    if (max_err_out) { if (maxe > *max_err_out) *max_err_out = maxe; if (maxg > *max_err_out) *max_err_out = maxg; }
+    if (max_err_out) { if (maxe > *max_err_out) *max_err_out = maxe; if (maxg > *max_err_out) *max_err_out = maxg; if (maxl > *max_err_out) *max_err_out = maxl; }
     p6m_model_free(&M);
     pes6_p6mbody_free(b);
     return ok;

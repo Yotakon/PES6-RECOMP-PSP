@@ -29,6 +29,7 @@ typedef struct {
     float t1[19 * 16];
     float node_m[16];             /* matriz del nodo en espacio de vista (node + PES6_NODE_MATRIX) */
     int node_ok;
+    uint8_t low13;                /* modelo PSP de 13 huesos (LOD lejano): 0..11 y 12=cabeza */
     uint64_t stamp;
 } bridge_rig;
 
@@ -238,9 +239,12 @@ static bridge_rig *rig_find(pes6_render_bridge *b, uint32_t node) {
     return NULL;
 }
 
-void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, const float t1[19 * 16]) {
+void pes6_render_bridge_capture_model_bones(pes6_render_bridge *b, uint32_t node,
+                                            const float t1[19 * 16], int nbones) {
     if (!b || !node || !t1) return;
-    if (!fin4(t1, 19 * 16, 1e7f)) return;
+    const int low13 = (nbones == 13);
+    const int nvalid = low13 ? 13 : 19;
+    if (!fin4(t1, (size_t)nvalid * 16, 1e7f)) return;
     bridge_rig *r = rig_find(b, node);
     if (!r) {
         if (b->nrig >= BRIDGE_MAX_RIGS) {
@@ -252,7 +256,9 @@ void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, cons
         }
         r->node = node;
     }
-    memcpy(r->t1, t1, 19 * 16 * sizeof(float));
+    if (low13) memset(r->t1, 0, sizeof r->t1);
+    memcpy(r->t1, t1, (size_t)nvalid * 16 * sizeof(float));
+    r->low13 = (uint8_t)low13;
     {
         const float *nm = (const float *)psp_mem_ptr(node + PES6_NODE_MATRIX, 16 * sizeof(float));
         r->node_ok = 0;
@@ -262,6 +268,10 @@ void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, cons
         }
     }
     r->stamp = ++b->rig_clock;
+}
+
+void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, const float t1[19 * 16]) {
+    pes6_render_bridge_capture_model_bones(b, node, t1, 19);
 }
 
 static bridge_btex *btex_find(pes6_render_bridge *b, int db_id, int node) {
@@ -354,8 +364,8 @@ void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_key,
     if (changed) b->btex_gen++;
 }
 
-void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16]) {
-    if (g_active) pes6_render_bridge_capture_model(g_active, node, t1);
+void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16], int nbones) {
+    if (g_active) pes6_render_bridge_capture_model_bones(g_active, node, t1, nbones);
 }
 
 void pes6_render_bridge_capture_view(pes6_render_bridge *b, const float view[16]) {
@@ -932,7 +942,7 @@ static void cloth_run_jobs(const cloth_job *jobs, int n) {
     pthread_mutex_unlock(&g_cw.done_mu);
 }
 
-static void cloth_pose(bridge_cloth *c, const float *t1w) {
+static void cloth_pose(bridge_cloth *c, const float *t1w, int low13) {
     memset(c->done, 0, c->nbones);
     for (uint32_t i = 0; i < c->nbones; i++) {
         if (c->kind[i] != 1) continue;
@@ -958,6 +968,19 @@ static void cloth_pose(bridge_cloth *c, const float *t1w) {
         memcpy(m2, c->live + 16 * (size_t)i, sizeof m2);
         for (int k = 0; k < 12; k++) m2[k] /= 2048.0f;
         mat4_mul(c->pose + 16 * (size_t)i, m2, c->inv_bind[i]);
+    }
+    if (low13) {
+        for (uint32_t i = 0; i < c->nbones; i++) {
+            if (c->kind[i] != 1) continue;
+            const int j = c->t1[i];
+            if (j <= 11 || j == 16) continue;
+            uint32_t p = c->parent[i];
+            while (p < c->nbones) {
+                if (c->kind[p] == 1 && (c->t1[p] <= 11 || c->t1[p] == 16)) break;
+                p = c->parent[p];
+            }
+            if (p < c->nbones) memcpy(c->pose + 16 * (size_t)i, c->pose + 16 * (size_t)p, 16 * sizeof(float));
+        }
     }
 }
 
@@ -2224,8 +2247,20 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         bridge_body *bb = &b->body[i];
         if (!bb->mesh) continue;
         float t1w[19 * 16];
-        for (int k = 0; k < 19; k++) mat4_mul(&t1w[16 * k], inv_view, &rig->t1[16 * k]);
-        if (render_mesh_set_live_rig(bb->mesh, t1w) != 0) continue;
+        if (rig->low13) {
+            /* Modelo PSP de 13 huesos (LOD lejano): ranuras 0..11 y 12 = cabeza (t1_16 del
+             * esqueleto de 19). Los huesos ausentes (pies 12/13, brazos 14/15/17/18) van
+             * rigidos al ancestro que si existe (4/5/9/10/9/10). */
+            for (int k = 0; k < 13; k++) mat4_mul(&t1w[16 * k], inv_view, &rig->t1[16 * k]);
+            memcpy(&t1w[16 * 16], &t1w[16 * 12], 64);
+            static const int src[19] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 4, 5, 9, 10, 12, 9, 10 };
+            for (int k = 0; k < 19; k++)
+                if (k != 16 && src[k] != k) memcpy(&t1w[16 * k], &t1w[16 * src[k]], 64);
+            if (render_mesh_set_live_rig_lod(bb->mesh, t1w, 1) != 0) continue;
+        } else {
+            for (int k = 0; k < 19; k++) mat4_mul(&t1w[16 * k], inv_view, &rig->t1[16 * k]);
+            if (render_mesh_set_live_rig(bb->mesh, t1w) != 0) continue;
+        }
         {
             bridge_shadow_src *ss = &ssrc[i];
             memcpy(ss->t1, t1w, sizeof ss->t1);
@@ -2263,7 +2298,7 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
             if (pc) {
                 if (!cl->state[loose]) cl->state[loose] = p6mcloth_state_new(pc);
                 if (cl->state[loose] && ncjobs < CLOTH_MAX_JOBS) {
-                    cloth_pose(cl, t1w);
+                    cloth_pose(cl, t1w, rig->low13);
                     cjobs[ncjobs] = (cloth_job){ pc, cl->state[loose], cl->pose, cloth_vb };
                     job = ncjobs++;
                 }

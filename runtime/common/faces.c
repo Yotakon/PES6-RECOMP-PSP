@@ -716,10 +716,12 @@ static void faces_model_render(void) {
     if (F.on) hide_game_hair(psp_cpu.r[4], current, edit);
     g_morph_player = current;
     g_morph_edit = edit;
+    /* model_render clobberea los registros de argumento al volver: guardar matriz e instancia. */
+    const uint32_t mr_matrix = psp_cpu.r[6], mr_instance = psp_cpu.r[5];
+    const int mr_bones = psp_read32(psp_cpu.r[4] + 12) == 13 ? 13 : 19;
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
-    /* Tras model_render el rig vivo (0x089AFF10) ya es el del personaje actual. */
-    pes6_weather_model_render(psp_cpu.r[6] - PES6_NODE_MATRIX, psp_cpu.r[5], psp_cpu.r[6]);
-    pes6_p6mbody_capture_node(psp_cpu.r[6] - PES6_NODE_MATRIX);
+    pes6_weather_model_render(mr_matrix - PES6_NODE_MATRIX, mr_instance, mr_matrix);
+    pes6_p6mbody_capture_node(mr_matrix - PES6_NODE_MATRIX, mr_bones);
 }
 
 /* El GE pregunta por primitiva: los texeles de la cara del jugador que se dibuja pasan a su

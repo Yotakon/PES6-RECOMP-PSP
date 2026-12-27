@@ -44,11 +44,15 @@ void pes6_render_bridge_set_body_model(pes6_render_bridge *b, int model);
 /* Captura la vista principal desde el hilo del juego (camera_set_view con RA 0x08839240).
  * Si no se llama, el puente lee 0x089D66D0; la proyeccion se lee siempre de 0x089D67D0. */
 void pes6_render_bridge_capture_view(pes6_render_bridge *b, const float view[16]);
-/* Captura el rig vivo (19 matrices 4x4, espacio de vista) del nodo que se acaba de dibujar. */
+/* Captura el rig vivo (19 matrices 4x4, espacio de vista) del nodo que se acaba de dibujar.
+ * `nbones` es el numero de huesos del modelo PSP dibujado: 19 (LOD cercano) o 13 (LOD lejano,
+ * huesos 0..11 y la cabeza en la ranura 12; los demas huesos de tabla 1 quedan sin tocar). */
 void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, const float t1[19 * 16]);
+void pes6_render_bridge_capture_model_bones(pes6_render_bridge *b, uint32_t node,
+                                            const float t1[19 * 16], int nbones);
 /* Usado por p6mbody.c/ge.c (simbolos debiles) con el puente activo: rig de cada modelo y
  * vista principal de la camara. */
-void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16]);
+void pes6_render_bridge_capture_active(uint32_t node, const float t1[19 * 16], int nbones);
 void pes6_render_bridge_capture_active_view(const float view[16]);
 
 /* Captura la textura/estado de un nodo de cuerpo que el GE acaba de resolver para `db_id`.

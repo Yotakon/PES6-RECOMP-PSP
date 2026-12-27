@@ -127,6 +127,9 @@ int render_mesh_set_animation(render_mesh *m, uint32_t index, float time);
  * y su local P6M (traslacion /2048), y el skin exacto es (M_vivo * S_in) * inv_bind con
  * S_in = diag(1/2048,1/2048,1/2048,1), igual que p6mbody.c. */
 int render_mesh_set_live_rig(render_mesh *m, const float *t1);
+/* Rig de 13 huesos (LOD lejano de la PSP: 0..11 y 12 = cabeza/t1_16). Los huesos del
+ * esqueleto de 19 que no existen alli heredan la matriz de su ancestro presente. */
+int render_mesh_set_live_rig_lod(render_mesh *m, const float *t1, int low13);
 /* Copia hasta max matrices de skin actuales (diagnostico/pruebas); devuelve cuantas copio. */
 uint32_t render_mesh_get_bones(const render_mesh *m, float *mats, uint32_t max);
 

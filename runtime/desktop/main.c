@@ -27,6 +27,7 @@
 #include "../common/faces.h"
 #include "../common/boots.h"
 #include "../common/kserv.h"
+#include "../common/inner.h"
 #include "../common/kits.h"
 #include "../common/balls.h"
 #include "../common/mesh.h"
@@ -48,6 +49,9 @@
 #include "widescreen.h"
 #include "afs_mods.h"
 #include "patch.h"
+#ifdef PES6_USE_VK
+#include "p6vk3d.h"
+#endif
 
 #include <signal.h>
 #include <stdint.h>
@@ -84,6 +88,23 @@ void psp_unimplemented(uint32_t addr, const char *what) {
 #define SCENE_STACK   PES6_SCENE_STACK
 
 static FILE *g_sample_out;
+#ifdef PES6_USE_VK
+static uint8_t *g_p6vk_px;
+static int g_p6vk_w, g_p6vk_h;
+static void p6vk_write_capture(void) {
+    const char *path = getenv("PES6_P6VK_CAPTURE");
+    if (!path || !*path || !g_p6vk_px || g_p6vk_w <= 0 || g_p6vk_h <= 0) return;
+    FILE *f = fopen(path, "wb");
+    if (!f) { fprintf(stderr, "P6VK capture %s: failed\n", path); return; }
+    fprintf(f, "P6\n%d %d\n255\n", g_p6vk_w, g_p6vk_h);
+    for (int i = 0; i < g_p6vk_w * g_p6vk_h; i++) {
+        const uint8_t *q = g_p6vk_px + (size_t)i * 4;
+        fwrite(q, 1, 3, f);
+    }
+    fclose(f);
+    fprintf(stderr, "P6VK capture %s: ok (%dx%d)\n", path, g_p6vk_w, g_p6vk_h);
+}
+#endif
 static void fnprof_write(void);
 
 /* CPU time of the host thread that runs every guest thread (the cooperative scheduler keeps
@@ -159,6 +180,9 @@ static void report(void) {
     const char *cap = getenv("PES6_CAPTURE");
     if (cap && *cap)
         fprintf(stderr, "capture %s: %s\n", cap, pes6_ge_capture(cap, psp_display_framebuffer(), psp_display_stride(), psp_display_format()) == 0 ? "ok" : "failed");
+#ifdef PES6_USE_VK
+    p6vk_write_capture();
+#endif
 }
 
 static void on_alarm(int sig) {
@@ -224,6 +248,19 @@ static void on_flip(void) {
         if (!pes6_ge_gl_present(fb, 0, 0) &&
             pes6_ge_read_rgba(buf, fb, psp_display_stride(), psp_display_format()) == 0)
             pes6_ge_gl_present_pixels(buf, 0, 0);
+    }
+    {
+        int pw = 0, ph = 0;
+        const uint8_t *px = pes6_p6vk3d_render(&pw, &ph);
+        if (px && pw > 0 && ph > 0 && getenv("PES6_P6VK_CAPTURE") && *getenv("PES6_P6VK_CAPTURE")) {
+            const size_t n = (size_t)pw * (size_t)ph * 4u;
+            uint8_t *q = (uint8_t *)realloc(g_p6vk_px, n);
+            if (q) {
+                g_p6vk_px = q;
+                memcpy(g_p6vk_px, px, n);
+                g_p6vk_w = pw; g_p6vk_h = ph;
+            }
+        }
     }
 #endif
 }
@@ -496,6 +533,12 @@ int main(int argc, char **argv) {
     pes6_mesh_scan_native(psp_io_root());       /* assets/heads/<id>.p6m (nativo) */
     pes6_p6mesh_init();                          /* escena nativa P6M en el GE */
     pes6_p6mbody_init(psp_io_root());             /* cuerpos P6M nativos en assets/bodies */
+#ifdef PES6_USE_VK
+    {   /* PES6_P6VK=1: sustituir el 3D del partido por P6VK tambien en el host headless */
+        const char *p6 = getenv("PES6_P6VK");
+        if (p6 && *p6 && *p6 != '0') pes6_p6vk3d_init(psp_io_root());
+    }
+#endif
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
     /* we10psp is 20 MB in memory: its BSS reaches 0x09C0C000 and contains the
@@ -566,6 +609,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "version %s: cannot prepare its save\n", v[i].id);
             return 1;
         }
+        pes6_inner_init(psp_io_root());         /* <raiz>/inner.txt: inner por jugador (docs/87) */
         pes6_kits_init(psp_io_root(), mods, v[i].id);   /* solo assets/kits.p6pak (docs/82/84) */
         pes6_balls_init(mods);                  /* solo assets/balls/*.p6m nativos (docs/45) */
         pes6_boots_init(psp_io_root());         /* assets/boots.p6pak (el launcher puede importarlo antes) */
