@@ -166,3 +166,14 @@ payload `(0,0,0,0)` a `0x3ee` y `C` a `0x3ef`:
   0..673, campo en y=0); por tanto `Y_ps2 = -y_mundo`, `alfa = C.y - C.x*y_mundo` y la
   proyección es `x' = x - y*Lx`, `z' = z - y*Lz`. El punto de profundidad es el ancla del
   nodo + `0.512*altura_cm` (cabeza). La nota anterior de "signo invertido" era errónea.
+
+## Mascara 0x81 y lluvia/nublado (27/12/2026)
+
+- El atlas `0x0081` de PSP (entrada 5584, alfa exacto 128x128) se extrae con
+  `pes6_shadow_masks.py --psp-entry 5584 --header runtime/common/shadow_mask_psp.h`.
+- Las primitivas texturadas `0x81` que dibuja el juego se detectan en `ge.c` comparando
+  exactamente RGB=0 y el plano de alfa 128x128 (normal o volteado vertical), y se
+  capturan como lotes de sombra intermedios (`pes6_render_bridge_capture_shadow_mask`)
+  con su geometria, UV, color y textura originales. No se aproxima ningun quad.
+- `weather.c` lee ahora el rig vivo real de `0x089AFF10` (huesos 12/13/16) y usa el LOD
+  cercano PSP (`obj+0x1ba == 1`) para el vaho.

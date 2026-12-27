@@ -1587,6 +1587,7 @@ static int shadow_mask_texture(const texture *src, const uint32_t **px_out, int 
         const uint8_t *rn = shadow_mask_psp_alpha + y * SHADOW_MASK_W;
         const uint8_t *rf = shadow_mask_psp_alpha + (SHADOW_MASK_H - 1 - y) * SHADOW_MASK_W;
         for (int x = 0; x < SHADOW_MASK_W; x++) {
+            if ((r0[x] & 0x00FFFFFFu) != 0) { normal = 0; flipped = 0; break; }
             const uint8_t a = (uint8_t)(r0[x] >> 24);
             if (a != rn[x]) normal = 0;
             if (a != rf[x]) flipped = 0;

@@ -43,5 +43,12 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   la posición lógica del balón (`pes6_ball_obj` o centro de mundo), `v118` = valor
   cercano del blob; día 1 copia y noche 4 copias. `C.x`: día `Cy/(H*4)` y noche `Cy/H`
   (valores C de los savestates PS2 verificados contra los alfas GS 21 y 16..19).
-- **Pendiente:** lluvia/nieve (pase texturado con máscara real `0x0081`; falta revertir
-  la generación exacta de los quads) y verificación visual en dispositivo.
+- **Máscara 0x81 / lluvia-nieve:** las primitivas texturadas que el propio juego (PSP,
+  código compartido con PS2) dibuja con el atlas 0x81 se capturan en `ge.c` (detección
+  exacta del alfa 128x128 contra `runtime/common/shadow_mask_psp.h`, generado por
+  `pes6_shadow_masks.py --psp-entry 5584 --header`) y se pasan al puente como lotes de
+  sombra intermedios (`pes6_render_bridge_capture_shadow_mask`), conservando geometría,
+  UV, color y textura. Así lluvia/nublado (punto), noche (estrella) y los blobs de
+  contacto de día/noche usan el atlas real sin heurísticas.
+- **Pendiente:** verificación visual en dispositivo de la máscara capturada y del vaho
+  corregido (rig `0x089AFF10` y LOD PSP 1).
