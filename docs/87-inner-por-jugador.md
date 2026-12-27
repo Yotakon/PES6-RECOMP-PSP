@@ -4,14 +4,20 @@
   de balones/estadios (misma pestaña, apertura con dedo o SELECT) con los apartados del jugador;
   hoy solo «Inner: Puesto / Sin inner». Nuevos apartados: otro valor `SEL_*` a partir de `SEL_INNER`.
 - **Guardado**: `config/inner.txt` en la carpeta del juego (antes `inner.txt` en la raíz), un id de jugador por línea (`inner.[ch]`).
-- **Dibujo**: en los cuerpos P6M (PS2 o PC), la piel del brazo (cats 3/31) y la muñeca (34/35) se cambian
-  por las piezas 54 y 55 del P6M (`cuerpos_inner.zip`; sin ellas no se dibuja inner). Color: el más
+- **Dibujo**: en los cuerpos P6M, la piel del brazo (cats 3/31) y la muñeca (34/35) se cambian
+  por las piezas del inner (nodo 0x65 cat 54/55; sin ellas no se dibuja inner). Color: el más
   repetido de la textura de la camiseta en las mangas (4 bits por canal), sombreado con las
   arrugas de PES 2021 (`inner_shade.h`, 128x256, de `accessory_nrm`; luz fija).
 - **Puño**: al cargar el cuerpo (`pes6_inner_prepare`) la pieza 55 se corta recta en |x| = 298 (el
   anillo más angosto de la muñeca), la piel desde ahí hasta la mano pasa a la categoría 56 y las
   piezas 54/55 reciben UV cilíndricas. Los P6M no cambian.
-- Los cuerpos usados ahora son los 149 convertidos desde PS2 (`tmp/bodies_p6m_ps2`, ver docs/92); `python3 tools/p6m/add_inner.py` deja 146/149 con 54/55 (1116/1117/1118 sin brazos). `tools/p6mbody_test.c` verifica ademas que las mangas del nodo 0x68 (cats 3/31) siguen intactas con el inner.
+- Los cuerpos usados son los 149 convertidos desde PS2 (`tmp/bodies_p6m_ps2_real`, ver docs/92).
+  El inner real es el de PES 2021 (`inner.fmdl` pieza `accessory`, sin `skin_dirt`) convertido
+  con `tools/ps2/bodies_p6m_pes2021.py --retarget-huesos --skip-material skin_dirt` (queda en
+  T-pose, 1797 v / 3330 tri, caja x±295 y±23, huesos t1_00..t1_18) y pegado con
+  `tools/p6m/add_inner_pes2021.py DIRECTORIO INNER.p6m` como cat 54 en 146/149 cuerpos
+  (1116/1117/1118 sin brazos). El viejo `add_inner.py` (duplicar la piel del brazo) queda como
+  respaldo historico. `tools/p6mbody_test.c` verifica la manga del nodo 0x68 (cats 3/31).
 
 
 ## Nota P6VK (26/12/2026)

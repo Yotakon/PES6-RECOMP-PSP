@@ -120,14 +120,14 @@ static unsigned sleeve_tris(const p6m_model *m) {
  * mangas de la camiseta (nodo 0x68, cats 3/31) siguen presentes e identicas tras inner_prepare. */
 static int inner_sleeve_check(const char *path, pes6_p6mbody *b, p6m_model *M, const float *live,
                               int *had_inner) {
-    if (!has_sec(M, 0x65, 54) || !has_sec(M, 0x65, 55)) { *had_inner = 0; return 1; }
+    if (!has_sec(M, 0x65, 54) && !has_sec(M, 0x65, 55)) { *had_inner = 0; return 1; }
     *had_inner = 1;
     const unsigned st0 = sleeve_tris(M);
     const uint64_t sh0 = sleeve_hash(M);
     if (!st0) { fprintf(stderr, "FAIL %s: con inner pero sin mangas en nodo 0x68 cats 3/31\n", path); return 0; }
     if (pes6_inner_prepare(M) != 1) { fprintf(stderr, "FAIL %s: pes6_inner_prepare\n", path); return 0; }
-    if (!has_sec(M, 0x65, 54) || !has_sec(M, 0x65, 55) || !has_sec(M, 0x65, 56)) {
-        fprintf(stderr, "FAIL %s: faltan piezas inner 54/55/56\n", path); return 0;
+    if (!(has_sec(M, 0x65, 54) || has_sec(M, 0x65, 55)) || !has_sec(M, 0x65, 56)) {
+        fprintf(stderr, "FAIL %s: faltan piezas inner 54/55 y 56\n", path); return 0;
     }
     uint64_t bits = ~0ull;
     const uint64_t want = pes6_inner_split(&bits);

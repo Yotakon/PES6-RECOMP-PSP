@@ -6,13 +6,15 @@ Uso:
 
 Copia el cuerpo y, si trae inner (nodo 0x65 cats 54/55), oculta la piel y las variantes
 de manga que lo taparian (deja la manga corta exterior 0x68 cats 3/31 y las manos) y
-pinta las piezas del inner (54/55/56) con un material rojo propio, como se ve la manga
-interior bajo una camiseta de manga corta. No modifica el archivo de entrada.
+pinta las piezas del inner (54/55/56) con el color rojo y la textura de arrugas de
+PES 2021 (`runtime/common/inner_shade.h`), como se ve la manga interior bajo una camiseta
+de manga corta. No modifica el archivo de entrada.
 Para la imagen:
-  p6m render SALIDA.p6m previa.png --mode solid --dist 0.8 --size 900x900
+  p6m render SALIDA.p6m previa.png --mode tex --dist 0.8 --size 900x900
 """
 import argparse
 import os
+import re
 import sys
 
 sys.dont_write_bytecode = True
@@ -46,7 +48,23 @@ def main():
         mats.append(P.mat_default())
     for s in mats:
         s["base_color"] = (0.85, 0.88, 0.93, 1.0)
-    mats.append(P.mat_default(name="inner", base_color=rgb))
+    tex = None
+    shade_path = os.path.normpath(os.path.join(HERE, "..", "..", "runtime", "common", "inner_shade.h"))
+    if os.path.exists(shade_path):
+        txt = open(shade_path).read()
+        nums = [int(x) for x in re.findall(r"\b\d+\b", txt.split("{", 1)[1].rsplit("}", 1)[0])]
+        if len(nums) == 256 * 128:
+            px = bytearray()
+            r0, g0, b0 = int(round(rgb[0] * 255)), int(round(rgb[1] * 255)), int(round(rgb[2] * 255))
+            for q in nums:
+                px += bytes((min(255, r0 * q // 160), min(255, g0 * q // 160),
+                             min(255, b0 * q // 160), 255))
+            tex = dict(w=256, h=128, rgba=bytes(px))
+    if tex is not None:
+        m["textures"] = [tex]
+        mats.append(P.mat_default(name="inner", tex=0, base_color=(1.0, 1.0, 1.0, 1.0)))
+    else:
+        mats.append(P.mat_default(name="inner", base_color=rgb))
     mi = len(mats) - 1
     keep = []
     hidden = 0
