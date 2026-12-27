@@ -17,6 +17,7 @@
  * logic ops, dithering, colour test.
  */
 #include "ge.h"
+#include "shadow_mask_psp.h"
 #include "inner.h"
 #include "png.h"
 #include "p6mbody.h"
@@ -264,6 +265,9 @@ extern void pes6_render_bridge_capture_ball_prim_active(const float *pos, const 
                                                         int blend, int blend_a, int blend_b, int blend_eq,
                                                         int atest, int atest_ref, int ztest, int zwrite,
                                                         const render_lighting *light) __attribute__((weak));
+extern void pes6_render_bridge_capture_shadow_mask_active(const float *world, const float *uv,
+    const uint32_t *rgba, uint32_t nv, const uint32_t *tri, uint32_t nt,
+    const uint32_t *px, int w, int h) __attribute__((weak));
 extern void pes6_render_bridge_capture_overlay_pts_active(const pes6_ge_pt *pts, int count) __attribute__((weak));
 extern void pes6_render_bridge_capture_overlay_tex_active(const uint32_t *px, int w, int h,
                                                            const pes6_ge_tpt *pts, int count) __attribute__((weak));
@@ -1561,6 +1565,69 @@ static void bridge_capture_ball_prim(int type, const vformat *f, uint32_t stride
     pes6_render_bridge_capture_ball_prim_active(pos, nrm, uv, rgba, count, tri, nt, m, px, tw, th, tk,
                                                 c->blend, c->blend_a, c->blend_b, c->blend_eq,
                                                 c->atest, c->atest_ref, c->ztest, c->zwrite, &light);
+}
+
+/* Deteccion exacta del atlas de sombra 0x81 en una textura del GE (alfa 128x128). */
+static int shadow_mask_texture(const texture *src, const uint32_t **px_out, int *w_out, int *h_out) {
+    if (!src || src->w != SHADOW_MASK_W || src->h != SHADOW_MASK_H || src->fmt != 4) return 0;
+    int w = 0, h = 0;
+    uint64_t key = 0;
+    const uint32_t *px = bridge_tex_snapshot(src, &w, &h, &key);
+    if (!px || w != SHADOW_MASK_W || h != SHADOW_MASK_H) return 0;
+    static struct { uint64_t key; int ok; } cache[8];
+    static unsigned next;
+    for (unsigned i = 0; i < 8; i++)
+        if (cache[i].key == key && key) {
+            if (cache[i].ok) { *px_out = px; *w_out = w; *h_out = h; }
+            return cache[i].ok;
+        }
+    int normal = 1, flipped = 1;
+    for (int y = 0; y < SHADOW_MASK_H; y++) {
+        const uint32_t *r0 = px + y * SHADOW_MASK_W;
+        const uint8_t *rn = shadow_mask_psp_alpha + y * SHADOW_MASK_W;
+        const uint8_t *rf = shadow_mask_psp_alpha + (SHADOW_MASK_H - 1 - y) * SHADOW_MASK_W;
+        for (int x = 0; x < SHADOW_MASK_W; x++) {
+            const uint8_t a = (uint8_t)(r0[x] >> 24);
+            if (a != rn[x]) normal = 0;
+            if (a != rf[x]) flipped = 0;
+        }
+        if (!normal && !flipped) break;
+    }
+    const int ok = normal || flipped;
+    const unsigned slot = next++ & 7u;
+    cache[slot].key = key; cache[slot].ok = ok;
+    if (ok) { *px_out = px; *w_out = w; *h_out = h; }
+    return ok;
+}
+
+static void shadow_mask_world_pos(const vformat *f, const uint8_t *p, float out[3]) {
+    float x = 0, y = 0, z = 0;
+    switch (f->pos) {
+    case 1: x = (int8_t)p[f->pos_off] / 128.0f; y = (int8_t)p[f->pos_off + 1] / 128.0f;
+            z = (int8_t)p[f->pos_off + 2] / 128.0f; break;
+    case 2: x = rds16(p + f->pos_off) / 32768.0f; y = rds16(p + f->pos_off + 2) / 32768.0f;
+            z = rds16(p + f->pos_off + 4) / 32768.0f; break;
+    case 3: x = rdf(p + f->pos_off); y = rdf(p + f->pos_off + 4); z = rdf(p + f->pos_off + 8); break;
+    default: break;
+    }
+    if (f->wt && !f->through) {
+        float sx = 0, sy = 0, sz = 0;
+        for (int i = 0; i < f->nweights; i++) {
+            const uint8_t *wp = p + f->wt_off;
+            const float w = f->wt == 1 ? (float)wp[i] / 128.0f
+                          : f->wt == 2 ? (float)rdu16(wp + i * 2) / 32768.0f : rdf(wp + i * 4);
+            if (w == 0) continue;
+            const float *B = S.bone + i * 12;
+            sx += w * (x * B[0] + y * B[3] + z * B[6] + B[9]);
+            sy += w * (x * B[1] + y * B[4] + z * B[7] + B[10]);
+            sz += w * (x * B[2] + y * B[5] + z * B[8] + B[11]);
+        }
+        x = sx; y = sy; z = sz;
+    }
+    const float *W = S.world;
+    out[0] = x * W[0] + y * W[3] + z * W[6] + W[9];
+    out[1] = x * W[1] + y * W[4] + z * W[7] + W[10];
+    out[2] = x * W[2] + y * W[5] + z * W[8] + W[11];
 }
 
 /* The GE's vertex lighting: emissive + ambient + the diffuse term of each light, with directional
@@ -3504,6 +3571,14 @@ GE_STAGE static void draw_prim(uint32_t arg) {
          * vertices en CPU para descartarlos despues. */
         if (drawable && !sub) {
         uint32_t n = 0;
+        int shm = 0;
+        const uint32_t *shm_px = NULL;
+        int shm_w = 0, shm_h = 0;
+        static float shm_pos[1024 * 3], shm_uv[1024 * 2];
+        static uint32_t shm_col[1024], shm_tri[1024 * 3];
+        if (pes6_render_bridge_capture_shadow_mask_active && c.textured && !f.through &&
+            count >= 3 && count <= 1024 && (type == 3 || type == 4 || type == 5))
+            shm = shadow_mask_texture(&c.tex, &shm_px, &shm_w, &shm_h);
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;
             if (f.idx) {
@@ -3519,6 +3594,12 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (!p) break;
 #endif
             vertex_transform(&f, p, &sh, c.textured, &g_verts[i]);
+            if (shm && i < 1024) {
+                shadow_mask_world_pos(&f, p, &shm_pos[3u * i]);
+                shm_uv[2u * i] = g_verts[i].u / (float)c.tex.w;
+                shm_uv[2u * i + 1u] = g_verts[i].v / (float)c.tex.h;
+                shm_col[i] = g_verts[i].col;
+            }
             if (g_tr.uv && g_tr.uv_all && c.textured && !f.through && i == 0 && f.wt &&
                 (c.tex.w == 256 || c.tex.w == 128) && c.tex.w == 2 * c.tex.h && psp_display_vblanks() % 30 < 2)
                 /* where a skinned kit-sized texture is drawn: which side a kit is on */
@@ -3581,6 +3662,25 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             }
         }
 
+        if (shm && n >= 3) {
+            uint32_t nt = 0;
+            if (type == 3) {
+                for (uint32_t i = 0; i + 2 < n; i += 3, nt++) {
+                    shm_tri[3u * nt] = i; shm_tri[3u * nt + 1] = i + 1; shm_tri[3u * nt + 2] = i + 2;
+                }
+            } else if (type == 4) {
+                for (uint32_t i = 0; i + 2 < n; i++, nt++) {
+                    shm_tri[3u * nt] = i; shm_tri[3u * nt + 1] = i + 1; shm_tri[3u * nt + 2] = i + 2;
+                }
+            } else {
+                for (uint32_t i = 1; i + 1 < n; i++, nt++) {
+                    shm_tri[3u * nt] = 0; shm_tri[3u * nt + 1] = i; shm_tri[3u * nt + 2] = i + 1;
+                }
+            }
+            if (nt)
+                pes6_render_bridge_capture_shadow_mask_active(shm_pos, shm_uv, shm_col, n,
+                    shm_tri, nt, shm_px, shm_w, shm_h);
+        }
         if (g_debug_prims > 0 && g_stats.prims > g_debug_skip &&
             (!g_debug_at || psp_display_vblanks() >= g_debug_at)) {
             /* PES6_GE_DEBUG=N[,skip]: describe N primitives after `skip`. */

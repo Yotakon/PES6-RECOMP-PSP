@@ -102,6 +102,7 @@ typedef struct {
     uint32_t n, cap;
     struct bridge_ovtex_s *tx;
     int depth_test;
+    int shadow;                   /* 1 = mascara de sombra 0x81 (capa intermedia) */
 } bridge_ovbatch;
 
 typedef struct bridge_ovtex_s {
@@ -433,7 +434,7 @@ static render_texture *ovtex_ready(pes6_render_bridge *b, bridge_ovtex *tx) {
     return tx->tex;
 }
 
-static bridge_ovbatch *ov_begin(pes6_render_bridge *b, bridge_ovtex *tx, int depth_test) {
+static bridge_ovbatch *ov_begin(pes6_render_bridge *b, bridge_ovtex *tx, int depth_test, int shadow) {
     if (b->nov >= b->ovcap) {
         int nc = b->ovcap ? b->ovcap * 2 : 16;
         bridge_ovbatch *q = (bridge_ovbatch *)realloc(b->ov, (size_t)nc * sizeof *q);
@@ -447,7 +448,7 @@ static bridge_ovbatch *ov_begin(pes6_render_bridge *b, bridge_ovtex *tx, int dep
         o->v = (render_overlay_vertex *)malloc((size_t)o->cap * sizeof *o->v);
         if (!o->v) { b->nov--; return NULL; }
     }
-    o->n = 0; o->tx = tx; o->depth_test = depth_test;
+    o->n = 0; o->tx = tx; o->depth_test = depth_test; o->shadow = shadow;
     return o;
 }
 
@@ -464,7 +465,7 @@ static int ov_reserve(bridge_ovbatch *o, uint32_t need) {
 void pes6_render_bridge_capture_overlay_pts(const pes6_ge_pt *pts, int count) {
     pes6_render_bridge *b = g_active;
     if (!b || !pts || count < 3) return;
-    bridge_ovbatch *o = ov_begin(b, NULL, 1);
+    bridge_ovbatch *o = ov_begin(b, NULL, 1, 0);
     if (!o || !ov_reserve(o, (uint32_t)count)) return;
     for (int i = 0; i < count; i++) {
         render_overlay_vertex *v = &o->v[o->n++];
@@ -480,7 +481,7 @@ void pes6_render_bridge_capture_overlay_tex(const uint32_t *px, int w, int h,
     if (!b || !px || w <= 0 || h <= 0 || !pts || count < 3) return;
     bridge_ovtex *tx = ovtex_for(b, px, w, h);
     if (!tx) return;
-    bridge_ovbatch *o = ov_begin(b, tx, 1);
+    bridge_ovbatch *o = ov_begin(b, tx, 1, 0);
     if (!o || !ov_reserve(o, (uint32_t)count)) return;
     for (int i = 0; i < count; i++) {
         render_overlay_vertex *v = &o->v[o->n++];
@@ -497,6 +498,40 @@ void pes6_render_bridge_capture_overlay_pts_active(const pes6_ge_pt *pts, int co
 void pes6_render_bridge_capture_overlay_tex_active(const uint32_t *px, int w, int h,
                                                     const pes6_ge_tpt *pts, int count) {
     if (g_active) pes6_render_bridge_capture_overlay_tex(px, w, h, pts, count);
+}
+
+/* Mascara de sombra 0x81 de la PSP: quads texturados tal cual los dibuja el juego
+ * (posiciones ya en mundo, UV finales y color por vertice), en la capa intermedia. */
+void pes6_render_bridge_capture_shadow_mask(const float *world, const float *uv,
+                                            const uint32_t *rgba, uint32_t nv,
+                                            const uint32_t *tri, uint32_t nt,
+                                            const uint32_t *px, int w, int h) {
+    pes6_render_bridge *b = g_active;
+    if (!b || !world || !uv || !rgba || !tri || !px || nv == 0 || nt == 0 || w <= 0 || h <= 0) return;
+    bridge_ovtex *tx = ovtex_for(b, px, w, h);
+    if (!tx) return;
+    bridge_ovbatch *o = ov_begin(b, tx, 0, 1);
+    if (!o || !ov_reserve(o, nt * 3u)) return;
+    for (uint32_t t = 0; t < nt; t++) {
+        for (int k = 0; k < 3; k++) {
+            const uint32_t i = tri[3u * t + (uint32_t)k];
+            if (i >= nv) continue;
+            render_overlay_vertex *v = &o->v[o->n++];
+            v->x = world[3u * i]; v->y = world[3u * i + 1u]; v->z = world[3u * i + 2u];
+            v->u = uv[2u * i]; v->v = uv[2u * i + 1u];
+            float c[4]; ov_rgba(rgba[i], c);
+            v->r = c[0]; v->g = c[1]; v->b = c[2]; v->a = c[3];
+        }
+    }
+    if (o->n < 3) o->n = 0;
+}
+
+void pes6_render_bridge_capture_shadow_mask_active(const float *world, const float *uv,
+                                                   const uint32_t *rgba, uint32_t nv,
+                                                   const uint32_t *tri, uint32_t nt,
+                                                   const uint32_t *px, int w, int h) {
+    if (g_active)
+        pes6_render_bridge_capture_shadow_mask(world, uv, rgba, nv, tri, nt, px, w, h);
 }
 
 static int grow_f(void **p, uint32_t *cap, uint32_t need, size_t elem) {
@@ -2184,25 +2219,32 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     b->ball_orig.nv = 0;
     b->ball_orig.ni = 0;
     shadows_build(b, ssrc, &bsh, view, inv_view);
-    render_overlay_batch shb[1], ovb[130];
+    render_overlay_batch shb[130], ovb[130];
     uint32_t nsh = 0, nov = 0;
     if (b->shadow_n >= 3) {
-        memset(&shb[0], 0, sizeof shb[0]);
-        shb[0].verts = b->shadow_v;
-        shb[0].count = b->shadow_n;
-        shb[0].tex = NULL;
-        shb[0].depth_test = 0;              /* ZTEST=ALWAYS, ZMSK=0 */
-        nsh = 1;
+        memset(&shb[nsh], 0, sizeof shb[nsh]);
+        shb[nsh].verts = b->shadow_v;
+        shb[nsh].count = b->shadow_n;
+        shb[nsh].tex = NULL;
+        shb[nsh].depth_test = 0;            /* ZTEST=ALWAYS, ZMSK=0 */
+        nsh++;
     }
-    if (b->nov > 128) { if (err && errlen) snprintf(err, errlen, "render_bridge: demasiados lotes de overlay"); return -1; }
-    for (int i = 0; i < b->nov && i < 128; i++) {
+    if (b->nov > 256) { if (err && errlen) snprintf(err, errlen, "render_bridge: demasiados lotes de overlay"); return -1; }
+    for (int i = 0; i < b->nov && i < 256; i++) {
         if (!b->ov[i].n) continue;
-        memset(&ovb[nov], 0, sizeof ovb[nov]);
-        ovb[nov].verts = b->ov[i].v;
-        ovb[nov].count = b->ov[i].n;
-        ovb[nov].tex = b->ov[i].tx ? ovtex_ready(b, b->ov[i].tx) : NULL;
-        ovb[nov].depth_test = b->ov[i].depth_test;
-        nov++;
+        render_overlay_batch *dst;
+        if (b->ov[i].shadow) {
+            if (nsh >= 130) continue;
+            dst = &shb[nsh++];
+        } else {
+            if (nov >= 130) continue;
+            dst = &ovb[nov++];
+        }
+        memset(dst, 0, sizeof *dst);
+        dst->verts = b->ov[i].v;
+        dst->count = b->ov[i].n;
+        dst->tex = b->ov[i].tx ? ovtex_ready(b, b->ov[i].tx) : NULL;
+        dst->depth_test = b->ov[i].shadow ? 0 : b->ov[i].depth_test;
     }
     b->st.overlays = (int)nov;
     b->nov = 0;

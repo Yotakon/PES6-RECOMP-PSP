@@ -10,6 +10,7 @@ máscaras de solo alfa (RGB negro, 16 niveles de alfa 0..100):
 Uso:
   pes6_shadow_masks.py 0_text.afs --out DIR [--entry 5451] [--id 0x81]
   pes6_shadow_masks.py 0_text.afs --list
+  pes6_shadow_masks.py psp_0_text.afs --psp-entry 5584 --header runtime/common/shadow_mask_psp.h
 
 Opciones:
   --entry N   entrada del AFS que contiene el pack (por defecto 5451)
@@ -26,12 +27,15 @@ import argparse
 import os
 import struct
 import sys
+import zlib
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 sys.path.insert(0, os.path.normpath(os.path.join(AQUI, "..")))
 import gsdump_inspect as G  # noqa: E402
 import p6_import as I  # noqa: E402
+import pes6_afs  # noqa: E402
+import pes2_tex  # noqa: E402
 
 
 def unpack_pes4(t):
@@ -75,6 +79,44 @@ def crop_rgba(rgba, w, x0, y0, x1, y1):
     return cw, ch, bytes(out)
 
 
+
+def psp_mask(afs, entry=5584):
+    """Devuelve (w, h, rgba) de la textura 0x81 en el 0_text.afs de PSP."""
+    with open(afs, "rb") as f:
+        fmt, ents = pes6_afs.read_toc(f)
+        off, size = ents[entry]
+        f.seek(off)
+        raw = f.read(size)
+    d = None
+    for magic in (b"\x00\x06\x01\x00", b"\x00\x00\x01\x00", b"\x00\x04\x01\x00"):
+        if raw[:4] == magic:
+            comp, orig = struct.unpack_from("<II", raw, 4)
+            d = zlib.decompress(raw[0x20:0x20 + comp])
+            break
+    if d is None:
+        raise ValueError("entrada PSP %d no comprime con cabecera conocida" % entry)
+    p = d.find(b"\x94\x72\x85\x29")
+    if p < 0:
+        raise ValueError("entrada PSP %d sin textura" % entry)
+    te = p + 0x80 + 128 * 128 // 2
+    t = d[p:te]
+    return pes2_tex.decode_psp(t, False)
+
+
+def write_alpha_header(path, w, h, rgba):
+    alpha = rgba[3::4]
+    rows = []
+    for i in range(0, len(alpha), 16):
+        rows.append("    " + ",".join(str(x) for x in alpha[i:i + 16]) + ",")
+    with open(path, "w") as f:
+        f.write("/* Alfa exacta (128x128) de la mascara de sombra 0x0081 de PSP (entrada 5584).\n"
+                " * Generado por tools/ps2/pes6_shadow_masks.py --header; no editar a mano. */\n"
+                "#ifndef PES6_SHADOW_MASK_PSP_H\n#define PES6_SHADOW_MASK_PSP_H\n"
+                "#include <stdint.h>\n#define SHADOW_MASK_W %d\n#define SHADOW_MASK_H %d\n"
+                "static const uint8_t shadow_mask_psp_alpha[%d] = {\n%s\n};\n#endif\n" %
+                (w, h, w * h, "\n".join(rows)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -83,7 +125,20 @@ def main():
     ap.add_argument("--id", type=lambda s: int(s, 0), default=0x81)
     ap.add_argument("--out", help="directorio de salida")
     ap.add_argument("--list", action="store_true", help="lista las imagenes del pack")
+    ap.add_argument("--psp-entry", type=lambda s: int(s, 0), default=None,
+                    help="extrae la mascara de un 0_text.afs de PSP (entrada 5584 por defecto)")
+    ap.add_argument("--header", help="genera cabecera C con el alfa exacto (con --psp-entry)")
     a = ap.parse_args()
+    if a.psp_entry is not None:
+        entry = a.psp_entry or 5584
+        w, h, rgba = psp_mask(a.afs, entry)
+        alpha = rgba[3::4]
+        print("PSP textura 0x81 entrada %d: %dx%d, alfa %d..%d" %
+              (entry, w, h, min(alpha), max(alpha)))
+        if a.header:
+            write_alpha_header(a.header, w, h, rgba)
+            print("cabecera -> %s" % a.header)
+        return 0
     src = I.Ps2Source(a.afs)
     if not (0 <= a.entry < len(src.ent)):
         sys.exit("entrada %d fuera de rango (0..%d)" % (a.entry, len(src.ent) - 1))
