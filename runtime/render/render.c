@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define RENDER_VK_FUNCS(X) \
     X(CreateInstance) X(DestroyInstance) X(EnumeratePhysicalDevices) \
@@ -42,7 +43,7 @@
     X(CmdSetScissor) X(CmdBindDescriptorSets) X(CmdBindVertexBuffers) \
     X(CmdBindIndexBuffer) X(CmdPushConstants) X(CmdDrawIndexed) X(CmdDraw) \
     X(CmdPipelineBarrier) X(CmdCopyImageToBuffer) X(CmdCopyBufferToImage) \
-    X(CmdBlitImage) X(CreateSwapchainKHR) X(DestroySwapchainKHR) X(GetSwapchainImagesKHR) \
+    X(CmdBlitImage) X(InvalidateMappedMemoryRanges) X(CreateSwapchainKHR) X(DestroySwapchainKHR) X(GetSwapchainImagesKHR) \
     X(AcquireNextImageKHR) X(QueuePresentKHR) X(CreateSemaphore) X(DestroySemaphore) \
     X(DestroySurfaceKHR) X(GetPhysicalDeviceSurfaceSupportKHR) \
     X(GetPhysicalDeviceSurfaceCapabilitiesKHR) X(GetPhysicalDeviceSurfaceFormatsKHR) \
@@ -143,6 +144,7 @@ struct render_mesh {
     render_vertex *obase;
     uint32_t *olist;
     uint32_t onum;
+    const void *osrc;               /* ultimo vidx aplicado (si es el mismo, no hay que limpiar) */
     void *vmap;
     render_morph *morph;
     uint32_t nmorph;
@@ -182,6 +184,7 @@ struct render_engine {
     VkBuffer rb;
     VkDeviceMemory rb_mem;
     void *rb_map;
+    int rb_nc;                      /* rb en memoria cacheada no coherente: invalidar antes de leer */
     VkDescriptorSetLayout dsl;
     VkPipelineLayout pl;
     VkDescriptorPool dpool;
@@ -253,6 +256,49 @@ static uint32_t find_mem(const render_engine *e, uint32_t bits, VkMemoryProperty
     for (uint32_t i = 0; i < e->mem.memoryTypeCount; i++)
         if ((bits & (1u << i)) && (e->mem.memoryTypes[i].propertyFlags & flags) == flags) return i;
     return UINT32_MAX;
+}
+
+/* Buffer de lectura CPU->pixels: en Adreno el tipo HOST_VISIBLE|HOST_COHERENT (coherente)
+ * es write-combined y leerlo son ~25 ms por 2 MB; el tipo HOST_VISIBLE|HOST_CACHED sin
+ * coherencia lee ~140x mas rapido, pero exige vkInvalidateMappedMemoryRanges tras la GPU. */
+static int make_readback_buffer(render_engine *e, VkDeviceSize size, char *err, size_t errlen) {
+    VkBufferCreateInfo bi = { .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size,
+                              .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE };
+    VkResult r = p_vkCreateBuffer(e->dev, &bi, NULL, &e->rb);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkCreateBuffer (%d)", (int)r);
+    VkMemoryRequirements rq;
+    p_vkGetBufferMemoryRequirements(e->dev, e->rb, &rq);
+    uint32_t ti = UINT32_MAX;
+    for (uint32_t i = 0; i < e->mem.memoryTypeCount && ti == UINT32_MAX; i++) {
+        const VkMemoryPropertyFlags f = e->mem.memoryTypes[i].propertyFlags;
+        if (!(rq.memoryTypeBits & (1u << i))) continue;
+        if ((f & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) ==
+                (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT) &&
+            !(f & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) ti = i;
+    }
+    if (ti == UINT32_MAX) {
+        const uint32_t c = find_mem(e, rq.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+        if (c != UINT32_MAX) ti = c;
+    }
+    if (ti == UINT32_MAX) ti = find_mem(e, rq.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (ti == UINT32_MAX) return fail(err, errlen, "render: tipo de memoria de lectura no encontrado");
+    e->rb_nc = !(e->mem.memoryTypes[ti].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = rq.size, .memoryTypeIndex = ti };
+    r = p_vkAllocateMemory(e->dev, &ai, NULL, &e->rb_mem);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkAllocateMemory lectura (%d)", (int)r);
+    r = p_vkBindBufferMemory(e->dev, e->rb, e->rb_mem, 0);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkBindBufferMemory lectura (%d)", (int)r);
+    e->rb_map = NULL;
+    r = p_vkMapMemory(e->dev, e->rb_mem, 0, VK_WHOLE_SIZE, 0, &e->rb_map);
+    if (r != VK_SUCCESS) return fail(err, errlen, "vkMapMemory lectura (%d)", (int)r);
+    return 0;
+}
+
+static void rb_invalidate(render_engine *e) {
+    if (!e || !e->rb_nc || !e->rb_mem) return;
+    VkMappedMemoryRange mr = { .sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, .memory = e->rb_mem,
+                               .offset = 0, .size = VK_WHOLE_SIZE };
+    p_vkInvalidateMappedMemoryRanges(e->dev, 1, &mr);
 }
 
 static int make_buffer(render_engine *e, VkDeviceSize size, VkBufferUsageFlags usage,
@@ -395,6 +441,85 @@ static int upload_tex(render_engine *e, const uint8_t *rgba, int w, int h, int f
                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     if (submit_wait(e, err, errlen) != 0) { free_buffer(e, &stage, &smem); return -1; }
     free_buffer(e, &stage, &smem);
+    return 0;
+}
+
+/* Sube varias texturas RGBA de una malla con un solo staging, un command buffer y un
+ * vkQueueWaitIdle. Antes cada textura hacia su propio submit+wait (una malla de cuerpo con 8
+ * texturas y 42 cabezas al entrar al partido sumaban cientos de esperas). */
+static int upload_tex_batch(render_engine *e, const p6m_tex *src, uint32_t n, render_texture *out,
+                            char *err, size_t errlen) {
+    if (!e || !out) return fail(err, errlen, "render: textura invalida");
+    if (!n) return 0;
+    if (!src) return fail(err, errlen, "render: textura invalida");
+    VkDeviceSize *offs = (VkDeviceSize *)calloc(n, sizeof *offs);
+    if (!offs) return fail(err, errlen, "sin memoria");
+    VkDeviceSize total = 0;
+    int made = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (!src[i].data || src[i].w <= 0 || src[i].h <= 0) {
+            free(offs);
+            for (uint32_t k = 0; k < (uint32_t)made; k++) free_image(e, &out[k].img, &out[k].mem, &out[k].view);
+            return fail(err, errlen, "render: textura invalida");
+        }
+        offs[i] = (total + 15u) & ~(VkDeviceSize)15u;
+        out[i].w = src[i].w; out[i].h = src[i].h;
+        if (make_image(e, src[i].w, src[i].h, VK_FORMAT_R8G8B8A8_UNORM,
+                       VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                       VK_IMAGE_ASPECT_COLOR_BIT, &out[i].img, &out[i].mem, &out[i].view,
+                       err, errlen) != 0) {
+            free(offs);
+            for (uint32_t k = 0; k < (uint32_t)made; k++) free_image(e, &out[k].img, &out[k].mem, &out[k].view);
+            return -1;
+        }
+        made++;
+        total = offs[i] + (VkDeviceSize)src[i].w * (VkDeviceSize)src[i].h * 4u;
+    }
+    VkBuffer stage = VK_NULL_HANDLE;
+    VkDeviceMemory smem = VK_NULL_HANDLE;
+    void *map = NULL;
+    if (make_buffer(e, total, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    &stage, &smem, &map, err, errlen) != 0) {
+        free(offs);
+        for (uint32_t k = 0; k < (uint32_t)made; k++) free_image(e, &out[k].img, &out[k].mem, &out[k].view);
+        return -1;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        const size_t bytes = (size_t)src[i].w * (size_t)src[i].h * 4u;
+        memcpy((uint8_t *)map + offs[i], src[i].data, bytes);
+    }
+    p_vkUnmapMemory(e->dev, smem);
+    if (begin_once(e, err, errlen) != 0) {
+        free_buffer(e, &stage, &smem); free(offs);
+        for (uint32_t k = 0; k < (uint32_t)made; k++) free_image(e, &out[k].img, &out[k].mem, &out[k].view);
+        return -1;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        img_barrier(e->cmd, out[i].img, VK_IMAGE_ASPECT_COLOR_BIT,
+                    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkBufferImageCopy bc = { .bufferOffset = offs[i], .bufferRowLength = 0, .bufferImageHeight = 0,
+                                 .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                                 .imageOffset = { 0, 0, 0 },
+                                 .imageExtent = { (uint32_t)src[i].w, (uint32_t)src[i].h, 1 } };
+        p_vkCmdCopyBufferToImage(e->cmd, stage, out[i].img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+        img_barrier(e->cmd, out[i].img, VK_IMAGE_ASPECT_COLOR_BIT,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    }
+    const int rc = submit_wait(e, err, errlen);
+    free_buffer(e, &stage, &smem);
+    free(offs);
+    if (rc != 0) {
+        for (uint32_t k = 0; k < (uint32_t)made; k++) {
+            free_image(e, &out[k].img, &out[k].mem, &out[k].view);
+            memset(&out[k], 0, sizeof out[k]);
+        }
+        return -1;
+    }
     return 0;
 }
 
@@ -962,9 +1087,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     r = p_vkCreateFramebuffer(e->dev, &fbi, NULL, &e->fb);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateFramebuffer (%d)", (int)r); return NULL; }
 
-    if (make_buffer(e, (VkDeviceSize)width * (VkDeviceSize)height * 4u, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                    &e->rb, &e->rb_mem, &e->rb_map, err, errlen) != 0) {
+    if (make_readback_buffer(e, (VkDeviceSize)width * (VkDeviceSize)height * 4u, err, errlen) != 0) {
         render_engine_destroy(e); return NULL;
     }
 
@@ -1343,11 +1466,8 @@ static render_mesh *mesh_from_model(render_engine *e, p6m_model M, const char *p
     m->ntex = M.ntex;
     m->tex = M.ntex ? (render_texture *)calloc(M.ntex, sizeof *m->tex) : NULL;
     if (M.ntex && !m->tex) { render_mesh_destroy(e, m); p6m_model_free(&M); fail(err, errlen, "sin memoria"); return NULL; }
-    for (uint32_t i = 0; i < M.ntex; i++) {
-        if (upload_tex(e, M.tex[i].data, M.tex[i].w, M.tex[i].h, 0, &m->tex[i], err, errlen) != 0) {
-            m->ntex = i;
-            render_mesh_destroy(e, m); p6m_model_free(&M); return NULL;
-        }
+    if (M.ntex && upload_tex_batch(e, M.tex, M.ntex, m->tex, err, errlen) != 0) {
+        render_mesh_destroy(e, m); p6m_model_free(&M); return NULL;
     }
 
     m->nmat = M.nmats;
@@ -1632,6 +1752,16 @@ int render_mesh_set_vertex_offsets(render_mesh *m, const uint32_t *vidx, const f
         memcpy(m->obase, m->vmap, (size_t)m->nv * sizeof *m->obase);
     }
     render_vertex *dst = (render_vertex *)m->vmap;
+    /* La tela de un cuerpo usa siempre la misma lista de vertices: si coincide con la
+     * anterior no hace falta restaurar las posiciones viejas ni rehacer olist. */
+    if (count && vidx && m->osrc == (const void *)vidx && m->onum == count) {
+        for (uint32_t k = 0; k < count; k++) {
+            const uint32_t vi = vidx[k];
+            if (vi >= m->nv) continue;
+            for (int a = 0; a < 3; a++) dst[vi].pos[a] = m->obase[vi].pos[a] + off3[3u * k + (uint32_t)a];
+        }
+        return 0;
+    }
     for (uint32_t i = 0; i < m->onum; i++) {
         const uint32_t vi = m->olist[i];
         if (vi < m->nv) memcpy(dst[vi].pos, m->obase[vi].pos, 3u * sizeof(float));
@@ -1648,7 +1778,11 @@ int render_mesh_set_vertex_offsets(render_mesh *m, const uint32_t *vidx, const f
             m->olist[keep++] = vi;
         }
         m->onum = keep;
-    } else m->onum = 0;
+        m->osrc = keep == count ? (const void *)vidx : NULL;
+    } else {
+        m->onum = 0;
+        m->osrc = NULL;
+    }
     return 0;
 }
 
@@ -1886,6 +2020,7 @@ int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint
     }
     if (submit_wait(e, err, errlen) != 0) return -1;
     if (e->readback) {
+        rb_invalidate(e);
         const uint8_t *src = (const uint8_t *)e->rb_map;
         const size_t row = (size_t)e->width * 4u;
         for (int y = 0; y < e->height; y++)
@@ -1982,6 +2117,12 @@ int render_frame_scene_overlay_split(render_engine *e, const render_instance *in
         for (uint32_t i = 0; i < nbatches; i++)
             if (batches[i].count) memcpy(dst + offb[i], batches[i].verts, (size_t)batches[i].count * sizeof *dst);
     }
+    static int rtim = -1;
+    static double rt[3];
+    static unsigned rtn;
+    struct timespec rts[5];
+    if (rtim < 0) rtim = getenv("PES6_RENDER_TIMING") != NULL;
+    if (rtim) clock_gettime(CLOCK_MONOTONIC, &rts[0]);
     if (begin_once(e, err, errlen) != 0) return -1;
     VkClearValue clears[2];
     memset(clears, 0, sizeof clears);
@@ -2003,6 +2144,7 @@ int render_frame_scene_overlay_split(render_engine *e, const render_instance *in
     draw_instances_range(e, inst, split, count, view_proj, &cur_pipe);
     draw_overlay_batches(e, batches, nbatches, offb, view_proj, &ovp);
     p_vkCmdEndRenderPass(e->cmd);
+    if (rtim) clock_gettime(CLOCK_MONOTONIC, &rts[1]);
     if (e->readback) {
         VkBufferImageCopy bc = { .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0,
                                  .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
@@ -2011,12 +2153,29 @@ int render_frame_scene_overlay_split(render_engine *e, const render_instance *in
         p_vkCmdCopyImageToBuffer(e->cmd, e->color_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                  e->rb, 1, &bc);
     }
+    if (rtim) clock_gettime(CLOCK_MONOTONIC, &rts[2]);
     if (submit_wait(e, err, errlen) != 0) return -1;
+    if (rtim) clock_gettime(CLOCK_MONOTONIC, &rts[3]);
     if (e->readback) {
+        rb_invalidate(e);
         const uint8_t *src = (const uint8_t *)e->rb_map;
         const size_t row = (size_t)e->width * 4u;
         for (int y = 0; y < e->height; y++)
             memcpy(e->pixels + (size_t)y * row, src + (size_t)(e->height - 1 - y) * row, row);
+    }
+    if (rtim) {
+        clock_gettime(CLOCK_MONOTONIC, &rts[4]);
+        const double a = (double)(rts[1].tv_sec - rts[0].tv_sec) * 1000.0 + (double)(rts[1].tv_nsec - rts[0].tv_nsec) / 1e6;
+        const double b = (double)(rts[2].tv_sec - rts[1].tv_sec) * 1000.0 + (double)(rts[2].tv_nsec - rts[1].tv_nsec) / 1e6;
+        const double c = (double)(rts[3].tv_sec - rts[2].tv_sec) * 1000.0 + (double)(rts[3].tv_nsec - rts[2].tv_nsec) / 1e6;
+        const double d = (double)(rts[4].tv_sec - rts[3].tv_sec) * 1000.0 + (double)(rts[4].tv_nsec - rts[3].tv_nsec) / 1e6;
+        rt[0] += a; rt[1] += c; rt[2] += d;
+        (void)b;
+        if (++rtn % 120u == 0) {
+            fprintf(stderr, "[render-time] %u: encode %.2f submit_wait %.2f readback %.2f ms (%.2f draws)\n",
+                    rtn, rt[0] / 120.0, rt[1] / 120.0, rt[2] / 120.0, (double)(e->draws) / 120.0);
+            memset(rt, 0, sizeof rt);
+        }
     }
     return 0;
 }

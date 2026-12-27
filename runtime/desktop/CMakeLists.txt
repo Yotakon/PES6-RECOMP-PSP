@@ -254,6 +254,10 @@ endif()
 # keeps its warnings, unlike the generated sources.
 set_source_files_properties(../common/ge.c ../common/mpeg.c ../common/atrac.c ../common/audio.c
     PROPERTIES COMPILE_OPTIONS "-O2;-Wall;-Wextra")
+# P6VK: mismo nivel que Android (-O2); con -O0 las medidas de CPU del puente/tela no son comparables.
+set_source_files_properties(../common/render_bridge.c ../common/p6mcloth.c ../common/p6mbody.c
+    ../common/p6vk3d.c ../common/stadiums.c ../common/faces.c ../common/balls.c ../render/render.c
+    PROPERTIES COMPILE_OPTIONS "-O2")
 
 # Instrumented build: records function entries, interior marks and loop
 # back-edges so a hang can be located. Toggle with -DPES6_TRACE=ON.

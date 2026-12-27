@@ -41,10 +41,19 @@ void pes6_p6vk3d_init(const char *root) {
     g_owners = 0;
     if (!g_enabled) return;
     snprintf(g_root, sizeof g_root, "%s", root && *root ? root : ".");
-    /* El puente lee rigs/vista que escribe el hilo del juego: con el GE síncrono todo
-     * ocurre en el mismo hilo. El hilo del GE se arranca después de esta llamada. */
+    /* En Android las capturas y el cuadro P6VK (show_job) van al hilo del GE, en serie con
+     * sus dibujos; el hilo del juego sigue simulando. En escritorio sin ventana el render se
+     * llama desde el hilo del juego, asi que el GE debe ir en ese mismo hilo. */
+#ifndef __ANDROID__
     setenv("PES6_GE_ASYNC", "0", 1);
-    if (root && *root) fprintf(stderr, "[p6vk3d] motor 3D propio activo (P6VK, GE síncrono)\n");
+#endif
+    if (root && *root) fprintf(stderr, "[p6vk3d] motor 3D propio activo (P6VK, %s)\n",
+#ifdef __ANDROID__
+                              "GE en hilo propio"
+#else
+                              "GE síncrono"
+#endif
+    );
 }
 
 void pes6_p6vk3d_shutdown(void) {

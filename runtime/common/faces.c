@@ -427,7 +427,6 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
 }
 
 static int g_morph_player = -1;      /* jugador del modelo en curso (hilo del juego), para el registro */
-static int g_face_player = -1;       /* jugador del modelo en curso, tenga o no cabeza P6M */
 static int g_morph_edit;             /* ... y si es la vista previa de Editar */
 
 /* La cabeza deformable tiene 4 o 5 trozos segun la cara. La pieza se reconoce por su id (+0x10):
@@ -651,16 +650,6 @@ static void faces_model_render(void) {
     int current = -1, boot = -1, chara_idx = -1, edit = 0, hair_id = -1;
     uint32_t texels = 0;
     if (F.look_dump) look_dump(psp_cpu.r[6] - PES6_NODE_MATRIX);
-    g_face_player = -1;
-    {
-        const uint32_t node0 = psp_cpu.r[6] - PES6_NODE_MATRIX;
-        for (int i = 1; i < PES6_CHARAS; i++)
-            if (pes6_chara_render_node(i) == node0) {
-                pes6_sheet *s0 = pes6_chara_sheet(pes6_chara_at(i));
-                if (s0 && s0->db_id >= 0) g_face_player = s0->db_id;
-                break;
-            }
-    }
     if (F.on) {
         const uint32_t node = psp_cpu.r[6] - PES6_NODE_MATRIX;
         const uint32_t sc = pes6_scene();
@@ -673,7 +662,6 @@ static void faces_model_render(void) {
                     const int eid = editor_preview_id(i, s);
                     if (eid >= 0) { pid = eid; es_edit = 1; }
                 }
-                if (s && pid >= 0) g_face_player = pid;
                 if (s && pid >= 0 && pes6_mesh_for_player(pid)) {
                     texels = pes6_chara_face_texels(i);
                     /* con cabeza P6M no hace falta esperar a que el builder del juego tenga
@@ -866,7 +854,6 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
 }
 
 int pes6_faces_current(void) { return F.current; }
-int pes6_faces_player(void) { return g_face_player; }
 
 void pes6_faces_init(void) {
     const char *log = getenv("PES6_FACE_LOG");

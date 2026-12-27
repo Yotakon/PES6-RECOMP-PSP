@@ -2695,12 +2695,13 @@ static void fb_open(pes6_launcher *l, int which) {
         if (!fb_is_dir(start)) snprintf(start, sizeof start, "/");
         snprintf(l->fb_path, sizeof l->fb_path, "%s", start);
     } else if (which == 4) {
-        char start[700] = "";
+        char start[700] = "", sub[800];
+        const char *ir = l->io_root[0] ? l->io_root : ".";
+        snprintf(sub, sizeof sub, "%s/models", ir);
         if (g_models_dir[0] && fb_is_dir(g_models_dir)) snprintf(start, sizeof start, "%s", g_models_dir);
-        else {
-            snprintf(start, sizeof start, "%s/mods/models", l->io_root[0] ? l->io_root : ".");
-            if (!fb_is_dir(start) && l->io_root[0]) snprintf(start, sizeof start, "%s", l->io_root);
-        }
+        else if (fb_is_dir(sub)) snprintf(start, sizeof start, "%s", sub);
+        else if (fb_is_dir(ir)) snprintf(start, sizeof start, "%s", ir);
+        else snprintf(start, sizeof start, "%s", ir);
         if (!fb_is_dir(start) && fb_is_dir("/storage/emulated/0")) snprintf(start, sizeof start, "/storage/emulated/0");
         if (!fb_is_dir(start)) snprintf(start, sizeof start, "/");
         snprintf(l->fb_path, sizeof l->fb_path, "%s", start);
@@ -3226,13 +3227,15 @@ static void models_set_dir(const char *dir) {
 static void models_open(pes6_launcher *l) {
     l->page = 8;
     if (!g_models_dir[0] || !fb_is_dir(g_models_dir)) {
-        snprintf(g_models_dir, sizeof g_models_dir, "%s/mods/models", l->io_root[0] ? l->io_root : ".");
-        mkdir(g_models_dir, 0755);
+        const char *ir = l->io_root[0] ? l->io_root : ".";
+        char sub[800];
+        snprintf(sub, sizeof sub, "%s/models", ir);
+        snprintf(g_models_dir, sizeof g_models_dir, "%s", fb_is_dir(sub) ? sub : ir);
         M.sel = -1; M.first = 0;
     }
     models_scan();
-    if (!M.n) snprintf(M.msg, sizeof M.msg, "%s", L("Pon modelos (.p6m/.mesh/.obj/.gltf/.glb) en mods/models",
-                                                   "Pon modelos (.p6m/.mesh/.obj/.gltf/.glb) en mods/models"));
+    if (!M.n) snprintf(M.msg, sizeof M.msg, "%s", L("Pulsa Carpeta para elegir la carpeta de modelos",
+                                                   "Pulsa Carpeta para elegir la carpeta de modelos"));
     M.first = 0;
 }
 static void models_convert(pes6_launcher *l) {

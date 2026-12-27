@@ -2354,7 +2354,6 @@ static int gpu_morph_on(void) {         /* PES6_GPU_MORPH=0: los gestos en la CP
     return on;
 }
 static int g_mesh_env = -1;
-#define PES6_HEAD_KEY_PLAYER 0x40000000u   /* clave estable por jugador (no por nodo reciclado) */
 enum { GE_FACE_MAX = 64 };
 static struct { uint32_t lo, hi, slot; } g_face[GE_FACE_MAX]; /* trozos de cabeza/pelo del jugador actual */
 static int g_nface;
@@ -2935,6 +2934,14 @@ void psp_orig_camera_set_view(void);
 extern void pes6_render_bridge_capture_active_view(const float view[16]) __attribute__((weak));
 static float g_main_view[16];
 static int g_main_view_ok;
+enum { VIEW_RING = 64 };
+static struct { float m[16]; } g_view_ring[VIEW_RING];
+static uint32_t g_view_ring_n;
+static void view_capture_job(uint64_t a, uint64_t b) {
+    (void)b;
+    if (pes6_render_bridge_capture_active_view)
+        pes6_render_bridge_capture_active_view(g_view_ring[a % VIEW_RING].m);
+}
 static void camera_set_view_hook(void) {
     if (psp_cpu.r[31] == 0x08839240u) {
         const uint32_t a0 = psp_cpu.r[4];
@@ -2948,7 +2955,11 @@ static void camera_set_view_hook(void) {
             }
             if (ok) {
                 memcpy(g_main_view, m, sizeof m); g_main_view_ok = 1; pes6_p6mbody_set_view(m);
-                if (pes6_render_bridge_capture_active_view) pes6_render_bridge_capture_active_view(m);
+                if (pes6_render_bridge_capture_active_view) {
+                    const uint32_t slot = g_view_ring_n++ % VIEW_RING;
+                    memcpy(g_view_ring[slot].m, m, sizeof m);
+                    pes6_ge_post(view_capture_job, slot, 0);
+                }
             }
         }
     }
@@ -3548,9 +3559,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         }
         if (slot >= 0 && !face && p6vk3d_owns() && drawable) {
             const int group = (uint32_t)slot == PES6_GE_FACE_SLOT_HAIR ? 1 : 0;
-            const int hpid = pes6_faces_player();
-            const uint32_t hkey = hpid > 0 ? (PES6_HEAD_KEY_PLAYER | (uint32_t)hpid) : g_node;
-            bridge_capture_head_prim(type, &f, stride, S.vaddr, count, &c, &sh, hkey, group);
+            bridge_capture_head_prim(type, &f, stride, S.vaddr, count, &c, &sh, g_node, group);
             drawable = 0;
         }
         if (slot == 1 && face)
@@ -3573,25 +3582,23 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const int mine = hook_body(at, nat, S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
             clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {
-                if (bm) {
-                    if (pes6_render_bridge_capture_body) {
-                        int node = -1, pid = -1;
-                        pes6_p6mbody_last_node_player(&node, &pid);
-                        int tw = 0, th = 0;
-                        uint64_t tk = 0;
-                        const uint32_t *px = bridge_tex_snapshot(&c.tex, &tw, &th, &tk);
-                        if (px && pid > 0) {
-                            render_lighting light;
-                            capture_lighting(&light, &c);
-                            pes6_render_bridge_capture_body(pid, node, tk, px, tw, th,
-                                f24(S.cmd[C_TEXSCALEU]), f24(S.cmd[C_TEXSCALEV]),
-                                f24(S.cmd[C_TEXOFFSETU]), f24(S.cmd[C_TEXOFFSETV]),
-                                c.blend, c.blend_a, c.blend_b, c.blend_eq, c.atest, c.atest_ref,
-                                c.tex.clamp_u, c.tex.clamp_v, &light);
-                        }
+                if ((bm || p6vk3d_owns()) && pes6_render_bridge_capture_body) {
+                    int node = -1, pid = -1;
+                    pes6_p6mbody_last_node_player(&node, &pid);
+                    int tw = 0, th = 0;
+                    uint64_t tk = 0;
+                    const uint32_t *px = bridge_tex_snapshot(&c.tex, &tw, &th, &tk);
+                    if (px && pid > 0) {
+                        render_lighting light;
+                        capture_lighting(&light, &c);
+                        pes6_render_bridge_capture_body(pid, node, tk, px, tw, th,
+                            f24(S.cmd[C_TEXSCALEU]), f24(S.cmd[C_TEXSCALEV]),
+                            f24(S.cmd[C_TEXOFFSETU]), f24(S.cmd[C_TEXOFFSETV]),
+                            c.blend, c.blend_a, c.blend_b, c.blend_eq, c.atest, c.atest_ref,
+                            c.tex.clamp_u, c.tex.clamp_v, &light);
                     }
-                    mesh_draw(bm, &c);
                 }
+                if (bm) mesh_draw(bm, &c);
                 drawable = 0;
             }
             clock_gettime(CLOCK_MONOTONIC, &t2);

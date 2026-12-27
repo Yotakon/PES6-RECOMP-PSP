@@ -91,15 +91,19 @@ static int cmp_nombre(const void *a, const void *b) {
     return strcmp((const char *)a, (const char *)b);
 }
 
+static void balls_root(const char *root, char out[700]) {
+    snprintf(out, 700, "%s", root && *root ? root : ".");
+    size_t n = strlen(out);
+    while (n > 1 && out[n - 1] == '/') out[--n] = 0;
+    if (n > 5 && !strcmp(out + n - 5, "/mods")) out[n - 5] = 0;
+    else if (!strcmp(out, "mods")) snprintf(out, 700, ".");
+}
+
 /* Assets nativos de balon: <raiz>/assets/balls/<nombre>.p6m, al mismo nivel que assets/stadiums
  * y assets/heads. */
 static void scan_native(const char *root) {
     char shared[700];
-    snprintf(shared, sizeof shared, "%s", root && *root ? root : ".");
-    size_t n = strlen(shared);
-    while (n > 1 && shared[n - 1] == '/') shared[--n] = 0;
-    if (n > 5 && !strcmp(shared + n - 5, "/mods")) shared[n - 5] = 0;
-    else if (!strcmp(shared, "mods")) snprintf(shared, sizeof shared, ".");
+    balls_root(root, shared);
     char dir[760];
     snprintf(dir, sizeof dir, "%s/assets/balls", shared);
     DIR *d = opendir(dir);
@@ -155,9 +159,14 @@ void pes6_balls_init(const char *root) {
     scan_native(root);
     if (!B.n) { pes6_balls_debug("no hay assets/balls/*.p6m"); return; }
     B.sel = 0;
-    char path[760];
-    snprintf(path, sizeof path, "%s/balls/last.txt", B.root);
+    char shared[700], path[1000];
+    balls_root(B.root, shared);
+    snprintf(path, sizeof path, "%s/assets/balls/last.txt", shared);
     FILE *f = fopen(path, "r");
+    if (!f) {
+        snprintf(path, sizeof path, "%s/balls/last.txt", B.root);
+        f = fopen(path, "r");
+    }
     if (f) {
         char last[64] = "";
         if (fgets(last, sizeof last, f)) last[strcspn(last, "\r\n")] = 0;
@@ -346,8 +355,9 @@ void pes6_balls_apply(void) {
         if (!pes6_kserv_toc_point(e, lbn, len)) return;       /* la tabla del juego aun no esta */
     }
     B.applied = i;
-    char path[760];
-    snprintf(path, sizeof path, "%s/balls/last.txt", B.root);
+    char shared[700], path[1000];
+    balls_root(B.root, shared);
+    snprintf(path, sizeof path, "%s/assets/balls/last.txt", shared);
     FILE *f = fopen(path, "w");
     if (f) { fprintf(f, "%s\n", pes6_balls_name() ? pes6_balls_name() : ""); fclose(f); }
     pes6_balls_debug(pes6_balls_name() ? pes6_balls_name() : "los balones del juego");

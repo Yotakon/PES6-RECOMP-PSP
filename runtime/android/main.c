@@ -2701,6 +2701,72 @@ static int load_elf(const char *path, uint32_t *module_end) {
     return 0;
 }
 
+static void rm_tree(const char *path) {
+    struct stat st;
+    if (lstat(path, &st) != 0) return;
+    if (S_ISDIR(st.st_mode)) {
+        DIR *d = opendir(path);
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d)) != NULL) {
+                if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+                char q[1400];
+                snprintf(q, sizeof q, "%s/%s", path, e->d_name);
+                rm_tree(q);
+            }
+            closedir(d);
+        }
+        rmdir(path);
+    } else unlink(path);
+}
+
+static int has_mod_patch(const char *mods) {
+    DIR *d = opendir(mods);
+    if (!d) return 0;
+    int found = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL && !found) {
+        if (e->d_name[0] == '.') continue;
+        char q[1400];
+        snprintf(q, sizeof q, "%s/%s/mod.json", mods, e->d_name);
+        if (access(q, F_OK) == 0) found = 1;
+        snprintf(q, sizeof q, "%s/%s/version.txt", mods, e->d_name);
+        if (access(q, F_OK) == 0) found = 1;
+    }
+    closedir(d);
+    return found;
+}
+
+/* Copia un archivo pequeno de la carpeta mods heredada a su nueva ubicacion si esta no existe. */
+static void migrate_file(const char *from, const char *to) {
+    if (access(from, R_OK) != 0 || access(to, F_OK) == 0) return;
+    FILE *in = fopen(from, "rb"), *out = in ? fopen(to, "wb") : NULL;
+    if (in && out) {
+        char buf[256];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+    }
+    if (in) fclose(in);
+    if (out) fclose(out);
+}
+
+/* Migra lo que aun tenia valor de la carpeta mods heredada antes de retirarla: ultimo balon,
+ * ultimo estadio y la carpeta de modelos del visor (models/ en la raiz). */
+static void migrate_legacy_mods(const char *root) {
+    char a[900], b[900];
+    snprintf(a, sizeof a, "%s/mods/balls/last.txt", root);
+    snprintf(b, sizeof b, "%s/assets/balls/last.txt", root);
+    migrate_file(a, b);
+    snprintf(a, sizeof a, "%s/mods/stadiums/last.txt", root);
+    snprintf(b, sizeof b, "%s/assets/stadiums/last.txt", root);
+    migrate_file(a, b);
+    snprintf(a, sizeof a, "%s/mods/models", root);
+    snprintf(b, sizeof b, "%s/models", root);
+    struct stat st;
+    if (stat(a, &st) == 0 && S_ISDIR(st.st_mode) && access(b, F_OK) != 0)
+        rename(a, b);
+}
+
 /* Game versions (docs/17). The APK may carry mods (tools/android_build.sh
  * bundle): assets/mods/index.txt lists "<path> <size> <sha1>" for every file
  * under assets/mods/; each is copied to <files>/mods/<path> unless already there
@@ -2710,6 +2776,20 @@ static int load_elf(const char *path, uint32_t *module_end) {
 static void extract_mods(AAssetManager *am, const char *mods) {
     AAsset *ix = AAssetManager_open(am, "mods/index.txt", AASSET_MODE_BUFFER);
     const size_t len = ix ? (size_t)AAsset_getLength(ix) : 0;    /* no index: the APK has no mods */
+    if (!ix || len == 0) {
+        if (ix) AAsset_close(ix);
+        /* La carpeta mods que generaban versiones anteriores ya no tiene funcion: se migra
+         * el ultimo balon elegido y se borra si no contiene parches instalados por el usuario. */
+        if (!has_mod_patch(mods)) {
+            char root[800];
+            snprintf(root, sizeof root, "%s", mods);
+            char *sl = strrchr(root, '/');
+            if (sl && !strcmp(sl, "/mods")) *sl = 0;
+            migrate_legacy_mods(root);
+            rm_tree(mods);
+        }
+        return;
+    }
     char *list = malloc(len + 1);
     if (!list) { if (ix) AAsset_close(ix); return; }
     if (ix) { memcpy(list, AAsset_getBuffer(ix), len); AAsset_close(ix); }
@@ -3727,14 +3807,10 @@ static const char *pick_root(struct android_app *app) {
     }
     if (!ok) return fallback;
     mkdir(root, 0755);
-    static const char *const sub[] = { "mods", "assets", "assets/stadiums", "audio", "cache" };
+    static const char *const sub[] = { "assets", "assets/stadiums", "audio", "cache" };
     char p[300];
     for (size_t i = 0; i < sizeof sub / sizeof sub[0]; i++) { snprintf(p, sizeof p, "%s/%s", root, sub[i]); mkdir(p, 0755); }
-    /* inside mods/: the layout of Kitserver 6 (PC) without its GDB level: uni (kits), faces, hair, boots, balls, afs */
-    static const char *const ks[] = { "uni", "faces", "hair", "boots", "balls", "balls/mdl", "afs", "afs/0_text" };
-    for (size_t i = 0; i < sizeof ks / sizeof ks[0]; i++) { snprintf(p, sizeof p, "%s/mods/%s", root, ks[i]); mkdir(p, 0755); }
-    snprintf(p, sizeof p, "%s/mods", root);
-    if (access(root, W_OK) != 0 || access(p, W_OK) != 0) return fallback;
+    if (access(root, W_OK) != 0) return fallback;
     return root;
 }
 
@@ -3896,9 +3972,8 @@ void android_main(struct android_app *app) {
 
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
-    pes6_playerlist_init(mods);                  /* <mods>/playerlist.txt: ID : nombre de los jugadores */
     pes6_inner_init(dir);
-    pes6_balls_init(mods);                       /* solo assets/balls/*.p6m nativos (docs/45) */
+    pes6_balls_init(dir);                        /* solo assets/balls/*.p6m nativos (docs/45) */
     pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* solo assets/kits.p6pak (docs/82/84) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
     pes6_mesh_scan_native(dir);                 /* assets/heads/<id>.p6m (nativo, docs/69) */

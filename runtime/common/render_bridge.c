@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define P6M_BALL_SCALE   (1.0f / 32768.0f)   /* vertices P6M del balon (int16/32768) */
 #define PS2_DAY_LIGHT_LX  1.28f             /* L diurna PS2 en ejes P6VK (giro 180) */
@@ -63,12 +64,18 @@ typedef struct {
 
 static void cloth_free(bridge_cloth *c);
 
+static double bridge_now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
+
 typedef struct {
     render_mesh *mesh;
     int model;
     uint64_t cats;
     uint32_t node;
-    uint32_t tex_gen;
+    uint64_t tex_sig;              /* firma de las texturas/parametros de este jugador */
     int textured;
     int inner_on, inner;
     bridge_cloth *cloth;
@@ -343,6 +350,42 @@ static int btex_has_player(const pes6_render_bridge *b, int db_id) {
     for (int i = 0; i < BRIDGE_MAX_BTEX; i++)
         if (b->btex[i].used && b->btex[i].db_id == db_id) return 1;
     return 0;
+}
+
+/* Firma estable de las entradas de cuerpo de un jugador: si otra textura cambia o entra otro
+ * jugador, los demas cuerpos no se reconstruyen. */
+static uint64_t btex_player_sig(const pes6_render_bridge *b, int db_id) {
+    uint64_t h[BRIDGE_MAX_BTEX];
+    int n = 0;
+    for (int i = 0; i < BRIDGE_MAX_BTEX; i++) {
+        const bridge_btex *e = &b->btex[i];
+        if (!e->used || e->db_id != db_id) continue;
+        const bridge_tex *tx = e->tex >= 0 && e->tex < BRIDGE_MAX_TEX ? &b->btex_mem[e->tex] : NULL;
+        uint64_t x = 1469598103934665603ull;
+        uint32_t w[4] = { (uint32_t)e->node, (uint32_t)(tx ? tx->w : 0), (uint32_t)(tx ? tx->h : 0), 0 };
+        x = (x ^ (tx ? tx->key : 0)) * 1099511628211ull;
+        for (int k = 0; k < 4; k++) x = (x ^ w[k]) * 1099511628211ull;
+        uint32_t f[4];
+        memcpy(&f[0], &e->su, 4); memcpy(&f[1], &e->sv, 4);
+        memcpy(&f[2], &e->ou, 4); memcpy(&f[3], &e->ov, 4);
+        for (int k = 0; k < 4; k++) x = (x ^ f[k]) * 1099511628211ull;
+        uint32_t q = (uint32_t)e->blend | ((uint32_t)e->blend_a << 8) | ((uint32_t)e->blend_b << 16) |
+                     ((uint32_t)e->blend_eq << 24);
+        x = (x ^ q) * 1099511628211ull;
+        q = (uint32_t)e->atest | ((uint32_t)e->atest_ref << 8) | ((uint32_t)e->clamp_u << 16) |
+            ((uint32_t)e->clamp_v << 24);
+        x = (x ^ q) * 1099511628211ull;
+        h[n++] = x;
+    }
+    for (int i = 1; i < n; i++) {              /* ordenacion por insercion: n es pequeno */
+        uint64_t v = h[i];
+        int j = i - 1;
+        while (j >= 0 && h[j] > v) { h[j + 1] = h[j]; j--; }
+        h[j + 1] = v;
+    }
+    uint64_t acc = 1469598103934665603ull ^ (uint64_t)n;
+    for (int i = 0; i < n; i++) acc = (acc ^ h[i]) * 1099511628211ull;
+    return acc;
 }
 
 static bridge_tex *tex_for_key(pes6_render_bridge *b, uint64_t key, const uint32_t *abgr, int w, int h) {
@@ -1658,10 +1701,11 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
     }
     uint64_t cats = chara_cats(c, o, p);
     const int have_tex = db_id > 0 && btex_has_player(b, db_id);
+    const uint64_t tex_sig = have_tex ? btex_player_sig(b, db_id) : 0;
     const int inner_on = db_id > 0 && pes6_inner_get(db_id);
     bridge_body *bb = &b->body[i];
     if (bb->mesh && bb->model == model && bb->cats == cats && bb->node == node &&
-        bb->tex_gen == (have_tex ? b->btex_gen : 0) && bb->textured == have_tex &&
+        bb->tex_sig == tex_sig && bb->textured == have_tex &&
         bb->inner_on == inner_on) return 0;
     render_mesh_destroy(b->e, bb->mesh);
     cloth_free(bb->cloth);
@@ -1691,7 +1735,7 @@ static int body_for_chara(pes6_render_bridge *b, int i, const pes6_chara *c, uin
         }
     }
     bb->mesh = m; bb->model = model; bb->cats = cats; bb->node = node;
-    bb->textured = have_tex; bb->tex_gen = have_tex ? b->btex_gen : 0;
+    bb->textured = have_tex; bb->tex_sig = tex_sig;
     bb->inner_on = inner_on; bb->inner = inner_used; bb->cloth = bc;
     (void)textured;
     return 0;
@@ -2627,6 +2671,11 @@ static void mask_auto_build(pes6_render_bridge *b) {
 
 int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     if (!b) return -1;
+    static int tim_env = -1;
+    static double tsum[8];
+    static unsigned tn;
+    if (tim_env < 0) tim_env = getenv("PES6_BRIDGE_TIMING") != NULL;
+    const double t_start = tim_env ? bridge_now_ms() : 0.0;
     memset(&b->st, 0, sizeof b->st);
     b->st.stadium = b->stadium; b->st.variant = b->variant;
     /* Proyeccion GE del juego (la escribe camera_get_projection) y vista principal. */
@@ -2654,6 +2703,7 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     }
     mat4_mul(view_proj, proj, view);
     if (sync_stadium(b, view, err, errlen) != 0) return -1;
+    const double t_sync = tim_env ? bridge_now_ms() : 0.0;
 
     render_instance inst[BRIDGE_MAX_INST];
     uint32_t ni = 0;
@@ -2762,7 +2812,9 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         b->st.bodies++;
         if (bb->inner) b->st.inner++;
     }
+    const double t_bodies = tim_env ? bridge_now_ms() : 0.0;
     cloth_run_jobs(cjobs, ncjobs);
+    const double t_cloth = tim_env ? bridge_now_ms() : 0.0;
     for (int i = 0; i < ncpend; i++) {
         const int loose = cpend[i].loose;
         bridge_cloth *cl = cpend[i].cl;
@@ -2775,6 +2827,7 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         if (!applied) (void)render_mesh_set_vertex_offsets(cpend[i].bb->mesh, NULL, NULL, 0);
         if (applied) b->st.cloth++;
     }
+    const double t_apply = tim_env ? bridge_now_ms() : 0.0;
     for (int i = 0; i < BRIDGE_MAX_FACES; i++) {
         bridge_face *f = &b->face[i];
         if (!f->used || !f->captured) continue;
@@ -2937,9 +2990,27 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     b->st.overlays = (int)nov;
     b->nov = 0;
     b->st.draws = 0;
+    const double t_pre = tim_env ? bridge_now_ms() : 0.0;
     if (render_frame_scene_overlay_split(b->e, inst, ni, stadium_count, view_proj,
                                          shb, nsh, ovb, nov, err, errlen) != 0) return -1;
     b->st.draws = render_engine_draw_calls(b->e);
+    if (tim_env) {
+        const double t_end = bridge_now_ms();
+        tsum[0] += t_end - t_start;
+        tsum[1] += t_sync - t_start;
+        tsum[2] += t_bodies - t_sync;
+        tsum[3] += t_pre - t_bodies;
+        tsum[4] += t_end - t_pre;
+        tsum[5] += t_cloth - t_bodies;
+        tsum[6] += t_apply - t_cloth;
+        tsum[7] += t_pre - t_apply;
+        if (++tn % 120u == 0) {
+            fprintf(stderr, "[bridge-time] %u: total %.2f sync %.2f bodies %.2f mas_cpu %.2f gpu_render %.2f ms (cloth %.2f apply %.2f resto %.2f)\n",
+                    tn, tsum[0] / 120.0, tsum[1] / 120.0, tsum[2] / 120.0, tsum[3] / 120.0, tsum[4] / 120.0,
+                    tsum[5] / 120.0, tsum[6] / 120.0, tsum[7] / 120.0);
+            memset(tsum, 0, sizeof tsum);
+        }
+    }
     return 0;
 }
 

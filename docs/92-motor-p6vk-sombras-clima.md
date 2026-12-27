@@ -276,14 +276,73 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   contenido no cambia.
 - **Reconstruccion por cuadro (causa de ir lento):** con `BRIDGE_MAX_HEADS=32` habia 42
   entradas jugador/grupo (21 jugadores x cabeza y pelo) y el LRU las expulsaba y
-  reconstruia cada cuadro: `run_hair.log` tenia 579 `render: head_orig`. El nodo del
-  jugador puede reciclarse, asi que la clave pasa a ser el `db_id`
-  (`PES6_HEAD_KEY_PLAYER`) y la tabla sube a 128. Con eso `run_time3.log` hace 45
-  construcciones hasta 8@620 (42 iniciales + 3 por cambio de material), sin
-  expulsiones (`used=42`), y los buffers de vertice del cuadro se reutilizan
-  (`render_mesh_update_vertices`, scratch `ht_*` en el puente). En partido hasta 8@780
-  (`run_game.log`): 52 construcciones totales y 0 primitivas en `PES6_P6VK_MISS_LOG`;
-  captura `cap_game.ppm` con pelo, cabezas, balon y sombras.
+  reconstruia cada cuadro: `run_hair.log` tenia 579 `render: head_orig`. La tabla sube a
+  128 entradas (clave: nodo de render; los 23 nodos de jugador son estables). Con eso
+  `run_time3.log` hace 45 construcciones hasta 8@620 (42 iniciales + 3 por cambio de
+  material), sin expulsiones (`used=42`), y los buffers de vertice del cuadro se
+  reutilizan (`render_mesh_update_vertices`, scratch `ht_*` en el puente). En partido
+  hasta 8@780 (`run_game.log`): 52 construcciones totales y 0 primitivas en
+  `PES6_P6VK_MISS_LOG`; captura `cap_game.ppm` con pelo, cabezas, balon y sombras.
 - **Diagnostico:** `[p6vk3d]` incluye ahora `orig N` y el tiempo de
   `pes6_render_bridge_frame` en ms; `PES6_BRIDGE_LOG=1` imprime cabezas
   `active/used/builds` cada 120 cuadros.
+
+
+## Rendimiento P6VK, lectura GPU y retirada de la carpeta mods (27/12/2026)
+
+- **La lectura CPU era el cuello real:** `render_frame_scene_overlay_split` copiaba el
+  target con `memcpy` desde un buffer `HOST_VISIBLE|HOST_COHERENT`. En Adreno 650 ese
+  tipo (0x0F) se comporta como write-combined: 2 MB de `memcpy` costaban 23-25 ms por
+  cuadro (`[render-time]`), mientras la GPU (`submit_wait`) tardaba solo ~2-3 ms. El
+  microbanco con `vkCreateBuffer` + `vkMapMemory` da 25,56 ms por 10 copias (una copia
+  por iteracion) para el tipo 0x0F frente a 1,81 ms para el tipo `0x0B`
+  (`HOST_VISIBLE|HOST_CACHED` sin coherencia). `make_readback_buffer` elige ahora ese
+  tipo cacheado no coherente y `rb_invalidate` llama a `vkInvalidateMappedMemoryRanges`
+  tras `vkQueueWaitIdle`. Resultado en headless (`run_steady2.log`, `run_batch.log`):
+  `readback` 1,5-2,6 ms, `submit_wait` 1,8-3,8 ms, `encode` 1,1-1,6 ms.
+- **GE en hilo propio en Android:** `p6vk3d.c` ya no fuerza `PES6_GE_ASYNC=0` en
+  Android. Las capturas de rigs/vista se encolan con `pes6_ge_post` (anillos de 256 y 64
+  ranuras) y el cuadro P6VK (`show_job`) se dibuja en el hilo del GE, en serie con sus
+  dibujos; el hilo del juego sigue simulando. En escritorio sin ventana se mantiene el GE
+  sincrono porque `on_flip` llama al render desde el hilo del juego.
+- **Ruta rapida del cuerpo en el GE:** cuando P6VK ya posee el 3D
+  (`pes6_p6vk3d_owns3d()`), el hook de `p6mbody.c` no construye rig/bits/malla/tela del
+  GE: solo identifica nodo y jugador y devuelve `*mesh=NULL`; `ge.c` sigue capturando la
+  textura del cuerpo. Fuera de la escena 3D (p. ej. Editar) el camino GE completo sigue
+  activo. Esto elimina el `[p6mbody] por cuadro: 7.8 ms` y el 3D duplicado en la GE del
+  log de dispositivo.
+- **Firma de texturas por jugador:** la clave global `btex_gen` reconstruia los 22
+  cuerpos cada vez que entraba o cambiaba la textura de cualquier jugador.
+  `btex_player_sig` firma las entradas `btex` de cada `db_id` (ordenadas) y
+  `bridge_body` solo se reconstruye si cambia su firma. `run_batch.log`: 25
+  `body_textured` (22 iniciales + 3) frente a 88 antes; sin reconstrucciones por cuadro.
+- **Subida de texturas por lotes:** `upload_tex_batch` (`runtime/render/render.c`) crea
+  todas las imagenes de una malla, copia sus texeles en un solo staging y hace un unico
+  `vkQueueSubmit` + `vkQueueWaitIdle` (antes habia una espera por textura: cientos al
+  entrar los 22 cuerpos y 42 cabezas). `cap_batch.ppm` es identica pixel a pixel a
+  `cap_steady2.ppm`.
+- **Medicion headless (archivos P6VK compilados -O2, 4 nucleos pequenos nice 19,
+  `PES6_NO_CLOTH=1`, 8@620):** `run_batch.log` en 600: total 12,16 ms (`sync 0,11`,
+  `bodies 1,69` promedio con 3 reconstrucciones, `mas_cpu 2,76` promedio con 3 cabezas,
+  `gpu_render 7,59` = encode 1,58 + submit_wait 3,17 + readback 2,59); `[p6vk3d] cuadro
+  601` 11,55 ms con 22 cuerpos, 22 sombras, 11 orig, 0 primitivas sin capturar. Antes de
+  estos cambios el mismo cuadro daba ~31,8 ms (`run_fast.log`) solo por la lectura.
+- **Tela en el puente (CPU) y `set_vertex_offsets`:** `PES6_BRIDGE_TIMING=1` desglosa
+  ahora `cloth` (espera a los hilos de tela), `apply` (subir offsets de tela a los vertices)
+  y `resto`. En `run_cloth2.log`/`run_break.log`/`run_final.log` (4 nucleos pequenos,
+  con tela): la ventana 480 incluye el primer paso de tela (settle de 22 telas, ~44 ms de
+  promedio en headless) y 3 reconstrucciones de cuerpo con tela; la ventana 600 queda en
+  `cloth 13,46 apply 1,05 resto 3,24` ms de promedio. `render_mesh_set_vertex_offsets`
+  detecta la misma lista de vertices de tela y evita restaurar/rehacer `olist` cada
+  cuadro (`apply` medio 1,38 -> 1,05 ms). `run_final.log` termina con 0 lineas
+  `p6vk-miss`, 25 `body_textured` (22+3) y 45 `head_orig` (42+3); `cap_final2.ppm` es
+  identica a `cap_cloth2.ppm`. El coste de tela en dispositivo (nucleos grandes, O2) no
+  se ha medido aun; la prueba con APK nueva dira si el presupuesto de 16,7 ms se cumple
+  con tela activa (sin tela el headless O2 ya da 12,16 ms en la ventana 600).
+- **Limpieza de `mods`:** `pick_root` ya no crea `mods/` ni sus subcarpetas y se quita
+  `pes6_playerlist_init(mods)`; `balls.c` y `stadiums.c` guardan `last.txt` en
+  `assets/balls/last.txt` y `assets/stadiums/last.txt` (con lectura de respaldo de la
+  ruta antigua). `extract_mods` migra `mods/balls/last.txt`, `mods/stadiums/last.txt` y
+  `mods/models` (a `<raiz>/models`) y borra `mods/` si el APK no trae indice de mods y no
+  hay parches instalados (`mod.json`/`version.txt`). El visor de modelos abre por defecto
+  `<raiz>/models` si existe y el selector de carpeta parte de ahi.

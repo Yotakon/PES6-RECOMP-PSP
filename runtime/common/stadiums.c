@@ -453,6 +453,18 @@ int pes6_stadiums_current_ps2(void) {
     return S.st[S.applied].kind == 3 ? S.st[S.applied].ps2idx : -1;
 }
 
+/* Ruta del ultimo estadio: se guarda junto a los assets (assets/stadiums/last.txt). Si el
+ * llamador pasa la carpeta mods heredada, se usa la raiz hermana. */
+static void stadiums_last_path(const char *root, char *out, size_t n) {
+    char shared[700];
+    snprintf(shared, sizeof shared, "%s", root && *root ? root : ".");
+    size_t l = strlen(shared);
+    while (l > 1 && shared[l - 1] == '/') shared[--l] = 0;
+    if (l > 5 && !strcmp(shared + l - 5, "/mods")) shared[l - 5] = 0;
+    else if (!strcmp(shared, "mods")) snprintf(shared, sizeof shared, ".");
+    snprintf(out, n, "%s/assets/stadiums/last.txt", shared);
+}
+
 int pes6_stadiums_init(const char *root) {
     char dir[700], path[800];
     if (build_swap_textures()) pes6_ge_add_tex_swap(stadiums_swap);
@@ -485,8 +497,9 @@ int pes6_stadiums_init(const char *root) {
     }
     qsort(S.st, (size_t)S.n, sizeof S.st[0], by_name);
     S.sel = -1;
-    snprintf(path, sizeof path, "%s/last.txt", dir);
+    stadiums_last_path(root, path, sizeof path);
     FILE *f = fopen(path, "r");
+    if (!f) { snprintf(path, sizeof path, "%s/last.txt", dir); f = fopen(path, "r"); }
     char last[96] = "";
     if (f && fgets(last, sizeof last, f)) last[strcspn(last, "\r\n")] = 0;
     if (f) fclose(f);
@@ -573,8 +586,8 @@ void pes6_stadiums_apply(void) {
         }
         pes6_p6mesh_select(S.st[i].ps2idx);
         S.applied = i;
-        char path[700];
-        snprintf(path, sizeof path, "%s/stadiums/last.txt", S.root);
+        char path[900];
+        stadiums_last_path(S.root, path, sizeof path);
         FILE *f = fopen(path, "w");
         if (f) { fprintf(f, "%s\n", pes6_stadiums_name() ? pes6_stadiums_name() : ""); fclose(f); }
         fprintf(stderr, "[stadiums] %s (nativo P6M estadio %d%s)\n",
@@ -595,8 +608,8 @@ void pes6_stadiums_apply(void) {
     if (!ok) return;
     for (uint32_t k = 0; k < 4; k++) psp_write32(TABLE_ADDR + 4 * k, i >= 0 ? ID_9583 : ID_9583 - 2u + k);
     S.applied = i;
-    char path[700];
-    snprintf(path, sizeof path, "%s/stadiums/last.txt", S.root);
+    char path[900];
+    stadiums_last_path(S.root, path, sizeof path);
     FILE *f = fopen(path, "w");
     if (f) { fprintf(f, "%s\n", pes6_stadiums_name() ? pes6_stadiums_name() : ""); fclose(f); }
     fprintf(stderr, "[stadiums] %s\n", pes6_stadiums_name() ? pes6_stadiums_name() : "the game's own");
