@@ -30,8 +30,9 @@
   secciones de brazo que taparian el inner y lo pinta en rojo; luego
   `p6m render SALIDA.p6m previa.png --mode solid --dist 0.8 --size 900x900`.
   `--gloves` añade el guante de frío estático del jugador de campo (nodo 0x7b cats 1/53, no
-  el guante deformable del portero) y oculta la mano desnuda; el corte se hace a `|x|<=298`
-  y la piel de muñeca a `|x|>=298` como en `pes6_inner_prepare`.
+  el guante deformable del portero) y oculta la mano; sin `--gloves` la mano estática del
+  P6M es solo referencia (en el juego el jugador sin frío usa la mano deformable 5451). El
+  corte se hace a `|x|<=298` y la piel de muñeca a `|x|>=298` como en `pes6_inner_prepare`.
   Con `--kit PNG` (p. ej. un kit de `kits.p6pak`) aplica la textura real al nodo `0x68`,
   filtra las categorías visibles de un jugador de campo (`ps2vis.c`), toma el color del
   inner de la manga (`pes6_inner_dominant`) y conserva las arrugas de `inner_shade.h`;

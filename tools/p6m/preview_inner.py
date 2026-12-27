@@ -13,7 +13,9 @@ solo las categorias visibles de un jugador de campo (mismo calculo que
 `runtime/common/ps2vis.c`), con el color del inner tomado de la manga (como
 `pes6_inner_dominant`). `--gloves` pone los guantes de frio de jugador de campo (nodo
 0x7b cats 1/53, exclusivos del jugador; el portero usa el guante de portero deformable
-de la entrada 5451) y oculta las manos desnudas. No modifica el archivo de entrada.
+de la entrada 5451) y oculta las manos. Sin `--gloves` deja la mano estatica del P6M solo
+como referencia: en el juego el jugador de campo sin frio usa la mano deformable (5451
+bloques 0/1). No modifica el archivo de entrada.
 Para la imagen:
   p6m render SALIDA.p6m previa.png --mode tex --dist 0.8 --size 900x900
 """

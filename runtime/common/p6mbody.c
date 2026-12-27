@@ -883,8 +883,7 @@ static uint64_t stud_cats(void) {
     }
     return type ? 1ull << (48 + type) : 0;
 }
-#define BARE_HAND_CATS ((1ull << 2) | (1ull << 42))
-#define GLOVE_CATS     ((1ull << 1) | (1ull << 53))
+#define GLOVE_CATS     ((1ull << 1) | (1ull << 53))   /* guante de frio: 1 guante + 53 puno */
 #define GAME_FIXED_HAND(c) ((c) >= 41 && (c) <= 50)
 
 static struct { char path[1024]; pes6_p6mbody *b; int tried; } g_slot[MODELS];
@@ -1312,10 +1311,11 @@ static void parts_hook(void) {
                           (uint32_t)o[0x0E] << 16 | (uint32_t)o[0x0F] << 24;
     const int gk = role == 1;
     const int cold = o[0x1FE] != 0;
+    (void)gk;
     uint64_t bits = pes6_ps2vis(o, p);
-    /* Campo sin guantes de frio: mano del modelo. Campo con guantes de frio o portero: la mano
-     * desnuda no se carga; el portero lleva solo el guante de portero deformable del juego. */
-    if (!gk && !cold) bits |= BARE_HAND_CATS;
+    /* Sin mano estatica del modelo: el jugador de campo lleva mano deformable (entrada 5451,
+     * bloques 0/1) o, con guantes de frio (o[0x1FE]), el guante de frio estatico node 0x7b
+     * cats 1/53; el portero lleva siempre el guante de portero deformable (bloques 2/3). */
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
         const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
@@ -1699,9 +1699,9 @@ static int ends_p6m(const char *s) {
     return n > 4 && !strcmp(s + n - 4, ".p6m");
 }
 
-/* El portero usa el guante de portero deformable de la entrada 5451 (bloques 2/3): se encienden
- * las banderas de mano cercana solo en rol 1. El jugador de campo no usa deformables: su guante
- * de frio es el estatico node 0x7b cats 1/53. */
+/* Mallas deformables de la entrada 5451: el jugador de campo sin guantes de frio usa la mano
+ * deformable (bloques 0/1); el portero usa siempre el guante de portero deformable (bloques
+ * 2/3). El jugador con guantes de frio no usa deformables: lleva el guante estatico 0x7b 1/53. */
 static void state_near_hook(void) {
     const uint32_t ent = psp_cpu.r[4];
     psp_orig_player_state_near();
@@ -1709,7 +1709,9 @@ static void state_near_hook(void) {
     if (!o) return;
     const uint32_t role = (uint32_t)o[0x0C] | (uint32_t)o[0x0D] << 8 |
                           (uint32_t)o[0x0E] << 16 | (uint32_t)o[0x0F] << 24;
-    if (role != 1) return;
+    /* Jugador de campo con guantes de frio: guante estatico, sin deformables. Jugador sin frio:
+     * mano deformable. Portero (rol 1): siempre guante de portero deformable. */
+    if (role == 0 && o[0x1FE]) return;
     const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
     if (!regs) return;
     psp_write32(regs + 28, 1);
