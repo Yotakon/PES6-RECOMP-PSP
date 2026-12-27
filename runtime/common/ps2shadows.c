@@ -579,13 +579,18 @@ static void shadow_build_vertices(const float view12[12]) {
             else
                 shadow_emit_block12(&ctx, (const float (*)[16])t1w, 1, PS2_DAY_LIGHT_LX, PS2_DAY_LIGHT_LZ, Cx, Cy);
         } else {
+            /* Noche: misma silueta que de dia (bloque 0 en LOD 0/1, bloque 1 en el resto) en
+             * las 4 direcciones de las torres de luz, no la plantilla en estrella (bloque 2). */
             static const float sx[4] = { 1.0f, -1.0f, 1.0f, -1.0f };
             static const float sz[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
             const float X = wx, Z = wz;
             for (int k = 0; k < 4; k++) {
                 const float Lx = sx[k] - X / 5120.0f;
                 const float Lz = sz[k] - Z / 5120.0f;
-                shadow_emit_block12(&ctx, (const float (*)[16])t1w, 2, Lx, Lz, Cx, Cy);
+                if (lod == 0 || lod == 1)
+                    shadow_emit_block0(&ctx, (const float (*)[16])t1w, Lx, Lz, Cx, Cy);
+                else
+                    shadow_emit_block12(&ctx, (const float (*)[16])t1w, 1, Lx, Lz, Cx, Cy);
             }
         }
     }
