@@ -329,8 +329,10 @@ static void test_vaho(void) {
     wr8(anim + 0x2c, 1); wr8(anim + 0x2d, 0);
     wrf(anim + 0x28, 1.0f); wrf(anim + 0x38, 0.0f); wr16(anim + 0x30, 692);
     wr8(obj + 1, 2); wr8(obj + 3, 0); wr32(obj + 0x10, node);
+    wr8(obj + 0x1ba, 1);                       /* LOD cercano en PSP */
     wr32(node + 0x18, 0x09000c00u); wr32(0x09000c08u, 0);
-    wr32(inst + 0x1c, mats);
+    wr32(0x089AFF10u, mats);                   /* RIG_STRUCT -> 19 matrices 4x4 */
+    wr32(inst + 0x1c, 17);                     /* numero de huesos (no puntero) */
     /* node * bone16 identidad: boca = (50,-10,0,1); pies en el origen. */
     const float ident[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
     for (int k = 0; k < 16; k++) {

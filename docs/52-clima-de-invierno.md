@@ -201,6 +201,11 @@ salpicaduras 0x18E140/0x18DB60).
 - **Pendiente:** posiciones de replay de `0x99F490`/`0x99FAF0`; verificación visual en
   partido/emulador; salpicaduras/huella de gotas no existen en PS2; estadio mojado/nevado
   fuera de las variantes P6M.
+- **Corrección 27/12/2026 (captura de vaho en PSP):** `instance+0x1c` es el número de
+  huesos (no un puntero al array); el rig vivo se lee de `RIG_STRUCT 0x089AFF10` (19
+  matrices 4x4: pies 12/13, cabeza 16) y la captura se hace tras `model_render`. La
+  exclusión por LOD usa `obj+0x1ba != 1` (en PSP el LOD cercano es 1; en PS2 era 0).
+  `tools/weather_test.c` actualizado para usar 0x089AFF10 y LOD 1.
 
 ## Texturas de nieve en el campo desde el GS dump (19/12)
 

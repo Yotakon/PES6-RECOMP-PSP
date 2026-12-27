@@ -641,7 +641,6 @@ static void faces_model_render(void) {
         }
     }
     if (getenv("PES6_SKEL_LOG")) skel_probe(psp_cpu.r[4], psp_cpu.r[5], psp_cpu.r[6]);
-    pes6_weather_model_render(psp_cpu.r[6] - PES6_NODE_MATRIX, psp_cpu.r[5], psp_cpu.r[6]);
     int current = -1, boot = -1, chara_idx = -1, edit = 0, hair_id = -1;
     uint32_t texels = 0;
     if (F.look_dump) look_dump(psp_cpu.r[6] - PES6_NODE_MATRIX);
@@ -718,6 +717,8 @@ static void faces_model_render(void) {
     g_morph_player = current;
     g_morph_edit = edit;
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
+    /* Tras model_render el rig vivo (0x089AFF10) ya es el del personaje actual. */
+    pes6_weather_model_render(psp_cpu.r[6] - PES6_NODE_MATRIX, psp_cpu.r[5], psp_cpu.r[6]);
     pes6_p6mbody_capture_node(psp_cpu.r[6] - PES6_NODE_MATRIX);
 }
 

@@ -578,9 +578,11 @@ int pes6_chara_feet(int i, float out[2][16]) {
 }
 
 /* model_render(model, instance, node+0x50): guarda la pose de huesos 12/13/16 del
- * personaje dueno del nodo. La instancia lleva en +0x1c el array de huesos 4x4. */
+ * personaje dueno del nodo. En PSP, instance+0x1c es el numero de huesos; el rig vivo
+ * esta en RIG_STRUCT (0x089AFF10): puntero a 19 matrices 4x4 (t1_00..t1_18). */
 void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix) {
-    if (!instance || !matrix) return;
+    (void)instance;
+    if (!matrix) return;
     if (pes6_scene() != PES6_SCENE_MATCH) return;
     int idx = -1;
     for (int i = 0; i < PES6_CHARAS; i++)
@@ -588,7 +590,7 @@ void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix
     if (idx < 0) return;
     const float *nm = (const float *)psp_mem_ptr(matrix, 64);
     if (!nm) return;
-    const uint32_t mats = psp_read32(instance + 0x1c);
+    const uint32_t mats = psp_read32(0x089AFF10u);
     if (!mats) return;
     const float *b12 = (const float *)psp_mem_ptr(mats + 12u * 64u, 64);
     const float *b13 = (const float *)psp_mem_ptr(mats + 13u * 64u, 64);
@@ -726,7 +728,7 @@ static const float VAHO_ROT[5] = { -0.02f, 0.02f, 0.01f, -0.03f, 0.02f };
 static int wx_vaho_excluded(uint32_t anim, uint32_t obj, uint32_t node, uint16_t motion) {
     (void)anim;
     if (psp_read8(obj + 3) != 0) return 1;
-    if (psp_read8(obj + 0x1ba) != 0) return 1;
+    if (psp_read8(obj + 0x1ba) != 1) return 1;   /* PSP: LOD cercano = 1 (PS2: 0) */
     if (motion >= 1555u) return 1;
     if ((WX_MOTION_NO_BREATH[motion >> 3] >> (motion & 7)) & 1u) return 1;
     const uint32_t a = psp_read32(node + 0x18);
