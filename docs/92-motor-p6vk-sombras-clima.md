@@ -50,5 +50,10 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   sombra intermedios (`pes6_render_bridge_capture_shadow_mask`), conservando geometría,
   UV, color y textura. Así lluvia/nublado (punto), noche (estrella) y los blobs de
   contacto de día/noche usan el atlas real sin heurísticas.
-- **Pendiente:** verificación visual en dispositivo de la máscara capturada y del vaho
-  corregido (rig `0x089AFF10` y LOD PSP 1).
+- **Verificación local (27/12):** ejecución headless del juego recompilado en partido de
+  lluvia (`PES6_WEATHER=rain`): la detección exacta de `ge.c` reconoce la textura 0x81 del
+  juego y registra el quad real de tipo strip (4 vértices, UV `0.5..1 x 0..0.5` = forma
+  `punto`, color `0x4CFFFFFF`, billboard de 30x30 unidades mirando a cámara). El atlas
+  `shadow_mask_psp.h` coincide con el que sube el juego y la captura llega al puente.
+  Pendiente: verificación visual en dispositivo y revisar el cierre del partido local
+  tras esa primitiva (el run de depuración terminó con SIGSEGV en 8@431).
