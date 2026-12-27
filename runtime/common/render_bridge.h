@@ -92,21 +92,22 @@ void pes6_render_bridge_capture_ball_prim_active(const float *pos, const float *
                                                  int blend, int blend_a, int blend_b, int blend_eq,
                                                  int atest, int atest_ref, int ztest, int zwrite,
                                                  const render_lighting *light);
-/* Captura una primitiva de la cabeza original del juego (jugador sin P6M en assets/heads):
- * geometria en espacio de modelo (ya marcada/iluminada en rgba), matriz del nodo, textura ABGR
- * y estado de material. El puente la dibuja en P6VK en lugar de la cabeza P6M que no existe. */
-void pes6_render_bridge_capture_head(uint32_t node, const float *pos, const float *nrm, const float *uv,
+/* Captura una primitiva de la cabeza o pelo originales del juego (jugador sin P6M en
+ * assets/heads): geometria en espacio de modelo, color crudo en rgba, matriz del nodo, luz
+ * capturada del GE, textura ABGR y estado de material. El puente la dibuja en P6VK en lugar
+ * de la cabeza/pelo P6M que no existe. */
+void pes6_render_bridge_capture_head(uint32_t node, int group, const float *pos, const float *nrm, const float *uv,
                                      const uint32_t *rgba, uint32_t nv,
                                      const uint32_t *tri, uint32_t nt, const float model[16],
                                      const uint32_t *abgr, int w, int h, uint64_t tex_key,
                                      int blend, int blend_a, int blend_b, int blend_eq,
-                                     int atest, int atest_ref);
-void pes6_render_bridge_capture_head_active(uint32_t node, const float *pos, const float *nrm, const float *uv,
+                                     int atest, int atest_ref, const render_lighting *light);
+void pes6_render_bridge_capture_head_active(uint32_t node, int group, const float *pos, const float *nrm, const float *uv,
                                             const uint32_t *rgba, uint32_t nv,
                                             const uint32_t *tri, uint32_t nt, const float model[16],
                                             const uint32_t *abgr, int w, int h, uint64_t tex_key,
                                             int blend, int blend_a, int blend_b, int blend_eq,
-                                            int atest, int atest_ref);
+                                            int atest, int atest_ref, const render_lighting *light);
 /* Captura los triangulos del overlay del GE (clima: lluvia/nieve/salpicaduras/vaho).
  * pts sin textura: pes6_ge_pt (x,y,z,rgba); pts texturados: pes6_ge_tpt (x,y,z,u,v,rgba)
  * con px/w/h en texels 0xAABBGGRR. El puente los dibuja en el mismo cuadro con su view_proj. */

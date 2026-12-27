@@ -427,6 +427,7 @@ static void skel_probe(uint32_t model, uint32_t inst, uint32_t mtx) {
 }
 
 static int g_morph_player = -1;      /* jugador del modelo en curso (hilo del juego), para el registro */
+static int g_face_player = -1;       /* jugador del modelo en curso, tenga o no cabeza P6M */
 static int g_morph_edit;             /* ... y si es la vista previa de Editar */
 
 /* La cabeza deformable tiene 4 o 5 trozos segun la cara. La pieza se reconoce por su id (+0x10):
@@ -434,19 +435,25 @@ static int g_morph_edit;             /* ... y si es la vista previa de Editar */
  * oculta); el resto es la cabeza. Ranura que se manda: 0 cabeza, 1 ojos, 2 cuencas, 3 boca, 4 ocultar.
  * Se anuncia en model_render_attached, que es quien dibuja la cabeza (model_render dibuja el cuerpo),
  * y no en model_morph: asi no depende de que el juego aplique gestos en ese plano. */
+/* Trozos del modelo colgado del jugador (cabeza y pelo/adjuntos). Los de la cabeza usan
+ * las ranuras 0..4; los de cualquier otro modelo adjunto (pelo) van a la ranura 5 para que el
+ * puente los capture/dibuje tambien. El reinicio de rangos lo hace model_start al cambiar de
+ * jugador; aqui solo se anaden (cabeza y pelo pueden anunciarse en dos llamadas seguidas). */
 static void face_parts(uint32_t model) {
-    const uint32_t *n = (const uint32_t *)psp_mem_ptr(model + 0x4C, 4);
-    if (!n || *n != PES6_MORPHS) return;                 /* solo cabezas (las manos tienen 9) */
     const uint32_t *hd = (const uint32_t *)psp_mem_ptr(model + 0x20, 8);
-    if (!hd || (hd[0] != 4 && hd[0] != 5)) return;
+    if (!hd || hd[0] < 1 || hd[0] > 16) return;
+    const uint32_t *n = (const uint32_t *)psp_mem_ptr(model + 0x4C, 4);
+    const int head = n && *n == PES6_MORPHS;
+    if (head && hd[0] != 4 && hd[0] != 5) return;
     uint32_t at = model + hd[1];
     for (uint32_t k = 0; k < hd[0]; k++) {
         const uint32_t *ch = (const uint32_t *)psp_mem_ptr(at, 0x38);
         if (!ch || ch[0] < 0x38 || ch[0] > 0x10000) break;
         const uint32_t lo = at & 0x0FFFFFFFu;
-        const uint32_t slot = ch[4] == 17u ? 1u : ch[4] == 81u || ch[4] == 75u ? 2u : ch[4] == 16u ? 3u :
+        const uint32_t slot = !head ? (uint32_t)PES6_GE_FACE_SLOT_HAIR :
+                              ch[4] == 17u ? 1u : ch[4] == 81u || ch[4] == 75u ? 2u : ch[4] == 16u ? 3u :
                               ch[4] == 83u ? 4u : 0u;
-        pes6_ge_post(pes6_ge_face_part, lo | (uint64_t)(lo + ch[0]) << 32, slot | (k ? 0u : 0x100u));
+        pes6_ge_post(pes6_ge_face_part, lo | (uint64_t)(lo + ch[0]) << 32, slot);
         at += ch[0];
     }
 }
@@ -587,7 +594,7 @@ static void hide_game_hair(uint32_t model, int current, int edit) {
 /* Lo que cuelga del jugador que se acaba de dibujar (g_morph_player): si es su pelo, se oculta. */
 static void faces_model_render_attached(void) {
     const uint32_t model = psp_cpu.r[4];
-    if (F.on) face_parts(model);
+    face_parts(model);
     if (F.on && g_morph_player >= 0 && pes6_mesh_for_player(g_morph_player)) {
         if (F.log) {
             const uint32_t *h = (const uint32_t *)psp_mem_ptr(model + 0x20, 8);
@@ -644,6 +651,16 @@ static void faces_model_render(void) {
     int current = -1, boot = -1, chara_idx = -1, edit = 0, hair_id = -1;
     uint32_t texels = 0;
     if (F.look_dump) look_dump(psp_cpu.r[6] - PES6_NODE_MATRIX);
+    g_face_player = -1;
+    {
+        const uint32_t node0 = psp_cpu.r[6] - PES6_NODE_MATRIX;
+        for (int i = 1; i < PES6_CHARAS; i++)
+            if (pes6_chara_render_node(i) == node0) {
+                pes6_sheet *s0 = pes6_chara_sheet(pes6_chara_at(i));
+                if (s0 && s0->db_id >= 0) g_face_player = s0->db_id;
+                break;
+            }
+    }
     if (F.on) {
         const uint32_t node = psp_cpu.r[6] - PES6_NODE_MATRIX;
         const uint32_t sc = pes6_scene();
@@ -656,6 +673,7 @@ static void faces_model_render(void) {
                     const int eid = editor_preview_id(i, s);
                     if (eid >= 0) { pid = eid; es_edit = 1; }
                 }
+                if (s && pid >= 0) g_face_player = pid;
                 if (s && pid >= 0 && pes6_mesh_for_player(pid)) {
                     texels = pes6_chara_face_texels(i);
                     /* con cabeza P6M no hace falta esperar a que el builder del juego tenga
@@ -848,6 +866,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
 }
 
 int pes6_faces_current(void) { return F.current; }
+int pes6_faces_player(void) { return g_face_player; }
 
 void pes6_faces_init(void) {
     const char *log = getenv("PES6_FACE_LOG");

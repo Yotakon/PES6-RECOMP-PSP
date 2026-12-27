@@ -209,6 +209,7 @@ void pes6_ge_set_ball(pes6_ge_ball_fn fn);
 typedef int (*pes6_ge_body_fn)(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh);
 void pes6_ge_set_body(pes6_ge_body_fn fn);
 #define PES6_ANY_TEX 0xFFFFFFFFu     /* pide la malla del jugador actual, sea cual sea la textura */
+#define PES6_GE_FACE_SLOT_HAIR 5u    /* trozo de un modelo adjunto (pelo): se captura/dibuja como original */
 /* Un trozo de la cabeza deformable del juego: direcciones [a32 bajos, a32 altos) y su ranura
  * (0 cabeza, 1 ojos, 2 cuencas y orejas, 3 boca). Sirve para pintar cada pieza de la malla del mod
  * con la textura y el desplazamiento de UV que el juego pone a la suya. */

@@ -17,6 +17,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define P6M_BALL_SCALE   (1.0f / 32768.0f)   /* vertices P6M del balon (int16/32768) */
+#define PS2_DAY_LIGHT_LX  1.28f             /* L diurna PS2 en ejes P6VK (giro 180) */
+#define PS2_DAY_LIGHT_LZ (-1.2f)
+
 #define BRIDGE_MAX_RIGS 64
 #define BRIDGE_MAX_INST 512
 #define BRIDGE_MAX_STAD 384
@@ -100,7 +104,7 @@ typedef struct {
     uint64_t stamp;
 } bridge_face;
 
-#define BRIDGE_MAX_HEADS 32
+#define BRIDGE_MAX_HEADS 128          /* 23 chara x 2 grupos (cabeza/pelo) + margen */
 #define BRIDGE_MAX_HMATS 8
 #define BRIDGE_MAX_HTEX 96
 
@@ -110,6 +114,12 @@ typedef struct {
     int w, h;
     uint32_t *px;
 } bridge_htex;
+
+typedef struct {
+    int used;
+    uint64_t raw, content, stamp;
+    int w, h, htex;
+} bridge_hmemo;
 
 typedef struct {
     int used;
@@ -125,12 +135,15 @@ typedef struct {
 typedef struct {
     int used;
     uint32_t node;
+    int group;
     uint32_t frame_mark;
     uint64_t stamp;
     int nmat;
     bridge_hmat mat[BRIDGE_MAX_HMATS];
     float model[16];
     int model_ok;
+    render_lighting light;
+    int light_ok;
     render_mesh *mesh;
     uint64_t mesh_sig;
 } bridge_head;
@@ -205,6 +218,11 @@ struct pes6_render_bridge {
     bridge_head head[BRIDGE_MAX_HEADS];
     uint32_t head_frame;
     uint64_t head_clock;
+    bridge_hmemo hmemo[128];
+    uint64_t hmemo_clock;
+    float *ht_pos, *ht_nrm, *ht_uv;
+    uint8_t *ht_rgba;
+    uint32_t ht_capv;
     bridge_rig rig[BRIDGE_MAX_RIGS];
     int nrig;
     uint64_t rig_clock;
@@ -552,26 +570,62 @@ void pes6_render_bridge_capture_overlay_tex_active(const uint32_t *px, int w, in
     if (g_active) pes6_render_bridge_capture_overlay_tex(px, w, h, pts, count);
 }
 
-static int htex_get(pes6_render_bridge *b, uint64_t key, const uint32_t *px, int w, int h) {
-    if (!b || !key || !px || w <= 0 || h <= 0) return -1;
+static uint64_t px_hash(const uint32_t *px, int w, int h) {
+    uint64_t k = 1469598103934665603ull;
+    const size_t n = (size_t)w * (size_t)h;
+    for (size_t i = 0; i < n; i++) k = (k ^ px[i]) * 1099511628211ull;
+    k = (k ^ ((uint64_t)(uint32_t)w << 32) ^ (uint32_t)h) * 1099511628211ull;
+    return k ? k : 1;
+}
+
+/* Identidad de una textura por su CONTENIDO RGBA (no por el puntero del guest, que puede
+ * cambiar entre cuadros): el mismo aspecto reutiliza textura y evita reconstruir mallas. */
+static int htex_get(pes6_render_bridge *b, uint64_t raw_key, const uint32_t *px, int w, int h) {
+    if (!b || !px || w <= 0 || h <= 0) return -1;
+    if (raw_key) {
+        for (int i = 0; i < (int)(sizeof b->hmemo / sizeof b->hmemo[0]); i++) {
+            const bridge_hmemo *m = &b->hmemo[i];
+            if (!m->used || m->raw != raw_key || m->w != w || m->h != h) continue;
+            if (m->htex < 0 || m->htex >= BRIDGE_MAX_HTEX) break;
+            bridge_htex *e = &b->htex[m->htex];
+            if (!e->used || e->key != m->content || e->w != w || e->h != h) break;
+            e->stamp = ++b->htex_clock;
+            b->hmemo[i].stamp = ++b->hmemo_clock;
+            return m->htex;
+        }
+    }
+    const uint64_t ck = px_hash(px, w, h);
     bridge_htex *old = NULL;
+    int found = -1;
     for (int i = 0; i < BRIDGE_MAX_HTEX; i++) {
         bridge_htex *e = &b->htex[i];
-        if (e->used && e->key == key && e->w == w && e->h == h) {
-            e->stamp = ++b->htex_clock;
-            return i;
-        }
+        if (e->used && e->key == ck && e->w == w && e->h == h) { found = i; e->stamp = ++b->htex_clock; break; }
         if (!old || !e->used || e->stamp < old->stamp) old = e;
     }
-    if (!old) return -1;
-    const size_t n = (size_t)w * (size_t)h;
-    uint32_t *copy = (uint32_t *)malloc(n * sizeof *copy);
-    if (!copy) return -1;
-    memcpy(copy, px, n * sizeof *copy);
-    free(old->px);
-    old->used = 1; old->key = key; old->w = w; old->h = h; old->px = copy;
-    old->stamp = ++b->htex_clock;
-    return (int)(old - b->htex);
+    if (found < 0) {
+        if (!old) return -1;
+        const size_t n = (size_t)w * (size_t)h;
+        uint32_t *copy = (uint32_t *)malloc(n * sizeof *copy);
+        if (!copy) return -1;
+        memcpy(copy, px, n * sizeof *copy);
+        free(old->px);
+        old->used = 1; old->key = ck; old->w = w; old->h = h; old->px = copy;
+        old->stamp = ++b->htex_clock;
+        found = (int)(old - b->htex);
+    }
+    if (raw_key) {
+        int slot = -1;
+        for (int i = 0; i < (int)(sizeof b->hmemo / sizeof b->hmemo[0]); i++) {
+            if (!b->hmemo[i].used) { slot = i; break; }
+            if (slot < 0 || b->hmemo[i].stamp < b->hmemo[slot].stamp) slot = i;
+        }
+        if (slot >= 0) {
+            b->hmemo[slot].used = 1; b->hmemo[slot].raw = raw_key; b->hmemo[slot].content = ck;
+            b->hmemo[slot].w = w; b->hmemo[slot].h = h; b->hmemo[slot].htex = found;
+            b->hmemo[slot].stamp = ++b->hmemo_clock;
+        }
+    }
+    return found;
 }
 
 static void hmat_free(bridge_hmat *m) {
@@ -608,12 +662,12 @@ static int hmat_reserve(bridge_hmat *m, uint32_t nv, uint32_t nt) {
     return 1;
 }
 
-void pes6_render_bridge_capture_head(uint32_t node, const float *pos, const float *nrm, const float *uv,
+void pes6_render_bridge_capture_head(uint32_t node, int group, const float *pos, const float *nrm, const float *uv,
                                      const uint32_t *rgba, uint32_t nv,
                                      const uint32_t *tri, uint32_t nt, const float model[16],
                                      const uint32_t *abgr, int w, int h, uint64_t tex_key,
                                      int blend, int blend_a, int blend_b, int blend_eq,
-                                     int atest, int atest_ref) {
+                                     int atest, int atest_ref, const render_lighting *light) {
     pes6_render_bridge *b = g_active;
     if (!b || !node || !pos || !nrm || !uv || !rgba || !tri || !model || !nv || !nt) return;
     if (!fin4(pos, (int)(nv * 3u), 1e7f) || !fin4(nrm, (int)(nv * 3u), 1e7f) || !fin4(uv, (int)(nv * 2u), 1e7f)) return;
@@ -621,32 +675,39 @@ void pes6_render_bridge_capture_head(uint32_t node, const float *pos, const floa
     if (nv > 8192 || nt > 8192) return;
     int ti = htex_get(b, tex_key, abgr, w, h);
     if (ti < 0) return;
+    const uint64_t ckey = b->htex[ti].key;
     bridge_head *hd = NULL, *old = NULL;
     for (int i = 0; i < BRIDGE_MAX_HEADS; i++) {
         bridge_head *e = &b->head[i];
-        if (e->used && e->node == node) { hd = e; break; }
+        if (e->used && e->node == node && e->group == group) { hd = e; break; }
         if (!old || !e->used || e->stamp < old->stamp) old = e;
     }
+    static int evict_log;
     if (!hd) {
+        if (old && old->used && getenv("PES6_BRIDGE_LOG") && evict_log++ < 12)
+            fprintf(stderr, "[head] evict node=%08X g=%d -> node=%08X g=%d frame=%u\n",
+                    old->node, old->group, node, group, b->head_frame);
         hd = old;
         if (!hd) return;
         for (int i = 0; i < hd->nmat; i++) hmat_free(&hd->mat[i]);
         render_mesh_destroy(b->e, hd->mesh);
         memset(hd, 0, sizeof *hd);
-        hd->used = 1; hd->node = node;
+        hd->used = 1; hd->node = node; hd->group = group;
     }
     hd->stamp = ++b->head_clock;
     if (hd->frame_mark != b->head_frame) {
         hd->frame_mark = b->head_frame;
         for (int i = 0; i < hd->nmat; i++) { hd->mat[i].nv = 0; hd->mat[i].nt = 0; }
         hd->model_ok = 0;
+        hd->light_ok = 0;
     }
     memcpy(hd->model, model, sizeof hd->model);
     hd->model_ok = 1;
+    if (light) { hd->light = *light; hd->light_ok = 1; }
     bridge_hmat *m = NULL;
     for (int i = 0; i < hd->nmat; i++) {
         bridge_hmat *e = &hd->mat[i];
-        if (e->used && e->tex_key == tex_key && e->tex_w == w && e->tex_h == h &&
+        if (e->used && e->tex_key == ckey && e->tex_w == w && e->tex_h == h &&
             e->atest == (uint8_t)(atest != 0) && e->atest_ref == (uint8_t)atest_ref &&
             e->blend == (uint8_t)(blend != 0) && e->blend_a == (uint8_t)blend_a &&
             e->blend_b == (uint8_t)blend_b && e->blend_eq == (uint8_t)blend_eq) {
@@ -666,7 +727,7 @@ void pes6_render_bridge_capture_head(uint32_t node, const float *pos, const floa
         memset(m, 0, sizeof *m);
         m->pos = kp; m->nrm = kn; m->uv = ku; m->rgba = kc; m->tri = kt;
         m->capv = keep_capv; m->capt = keep_capt;
-        m->used = 1; m->tex_key = tex_key; m->tex_w = w; m->tex_h = h; m->htex = ti;
+        m->used = 1; m->tex_key = ckey; m->tex_w = w; m->tex_h = h; m->htex = ti;
         m->atest = (uint8_t)(atest != 0); m->atest_ref = (uint8_t)atest_ref;
         m->blend = (uint8_t)(blend != 0); m->blend_a = (uint8_t)blend_a;
         m->blend_b = (uint8_t)blend_b; m->blend_eq = (uint8_t)blend_eq;
@@ -692,15 +753,15 @@ void pes6_render_bridge_capture_head(uint32_t node, const float *pos, const floa
     m->nv += nv; m->nt += nt;
 }
 
-void pes6_render_bridge_capture_head_active(uint32_t node, const float *pos, const float *nrm, const float *uv,
+void pes6_render_bridge_capture_head_active(uint32_t node, int group, const float *pos, const float *nrm, const float *uv,
                                             const uint32_t *rgba, uint32_t nv,
                                             const uint32_t *tri, uint32_t nt, const float model[16],
                                             const uint32_t *abgr, int w, int h, uint64_t tex_key,
                                             int blend, int blend_a, int blend_b, int blend_eq,
-                                            int atest, int atest_ref) {
+                                            int atest, int atest_ref, const render_lighting *light) {
     if (g_active)
-        pes6_render_bridge_capture_head(node, pos, nrm, uv, rgba, nv, tri, nt, model, abgr, w, h,
-                                        tex_key, blend, blend_a, blend_b, blend_eq, atest, atest_ref);
+        pes6_render_bridge_capture_head(node, group, pos, nrm, uv, rgba, nv, tri, nt, model, abgr, w, h,
+                                        tex_key, blend, blend_a, blend_b, blend_eq, atest, atest_ref, light);
 }
 
 static int grow_f(void **p, uint32_t *cap, uint32_t need, size_t elem) {
@@ -898,6 +959,7 @@ void pes6_render_bridge_destroy(pes6_render_bridge *b) {
         render_mesh_destroy(b->e, b->head[i].mesh);
     }
     for (int i = 0; i < BRIDGE_MAX_HTEX; i++) free(b->htex[i].px);
+    free(b->ht_pos); free(b->ht_nrm); free(b->ht_uv); free(b->ht_rgba);
     free(b->sh_grid); free(b->sh_blob);
     free(b->ball_orig.pos); free(b->ball_orig.nrm); free(b->ball_orig.uv);
     free(b->ball_orig.col); free(b->ball_orig.idx); free(b->ball_orig.tex_px);
@@ -1867,8 +1929,34 @@ static void lighting_unlit_white(render_lighting *l) {
     l->mat_alpha = 1.0f;
 }
 
+static int head_scratch(pes6_render_bridge *b, uint32_t nv) {
+    if (nv <= b->ht_capv) return 1;
+    uint32_t nc = b->ht_capv ? b->ht_capv : 256;
+    while (nc < nv) nc *= 2;
+    float *p = (float *)realloc(b->ht_pos, (size_t)nc * 3u * sizeof(float));
+    if (!p) return 0;
+    b->ht_pos = p;
+    float *n = (float *)realloc(b->ht_nrm, (size_t)nc * 3u * sizeof(float));
+    if (!n) return 0;
+    b->ht_nrm = n;
+    float *u = (float *)realloc(b->ht_uv, (size_t)nc * 2u * sizeof(float));
+    if (!u) return 0;
+    b->ht_uv = u;
+    uint8_t *c = (uint8_t *)realloc(b->ht_rgba, (size_t)nc * 4u);
+    if (!c) return 0;
+    b->ht_rgba = c;
+    b->ht_capv = nc;
+    return 1;
+}
+
 static int heads_frame(pes6_render_bridge *b, render_instance *inst, uint32_t *ni,
                        const float inv_view[16], const render_lighting *unlit, char *err, size_t errlen) {
+    static unsigned builds, calls;
+    int active = 0, used = 0;
+    for (int hi = 0; hi < BRIDGE_MAX_HEADS; hi++) {
+        if (b->head[hi].used) used++;
+        if (b->head[hi].used && b->head[hi].frame_mark == b->head_frame) active++;
+    }
     for (int hi = 0; hi < BRIDGE_MAX_HEADS; hi++) {
         bridge_head *h = &b->head[hi];
         if (!h->used || h->frame_mark != b->head_frame || !h->model_ok) continue;
@@ -1883,10 +1971,10 @@ static int heads_frame(pes6_render_bridge *b, render_instance *inst, uint32_t *n
         if (!na || !totv || !tott) continue;
         uint64_t sg = 1469598103934665603ull;
 #define SH(x) do { __typeof__(x) _v = (x); const uint8_t *_p = (const uint8_t *)&_v; for (size_t _i = 0; _i < sizeof _v; _i++) sg = (sg ^ _p[_i]) * 1099511628211ull; } while (0)
-        SH(h->node); SH((uint32_t)na); SH(totv); SH(tott);
+        SH(h->node); SH(h->group); SH((uint32_t)na); SH(totv); SH(tott);
         for (int g = 0; g < na; g++) {
             const bridge_hmat *m = act[g];
-            SH(m->tex_key); SH((uint32_t)m->tex_w); SH((uint32_t)m->tex_h); SH(m->htex);
+            SH(m->tex_key); SH((uint32_t)m->tex_w); SH((uint32_t)m->tex_h);
             SH(m->atest); SH(m->atest_ref); SH(m->blend); SH(m->blend_a); SH(m->blend_b); SH(m->blend_eq);
             SH(m->nv); SH(m->nt);
             for (uint32_t k = 0; k < m->nt * 3u; k++) SH(m->tri[k]);
@@ -1895,7 +1983,21 @@ static int heads_frame(pes6_render_bridge *b, render_instance *inst, uint32_t *n
         float world[16];
         mat4_mul(world, inv_view, h->model);
         int rebuilt = 0;
+        if (h->mesh && h->mesh_sig != sg && getenv("PES6_BRIDGE_LOG")) {
+            static int rlog;
+            if (rlog++ < 8) {
+                fprintf(stderr, "[head] rebuild node=%08X g=%d na=%d v=%u t=%u sig=%llx->%llx:",
+                        h->node, h->group, na, totv, tott, (unsigned long long)h->mesh_sig, (unsigned long long)sg);
+                for (int g = 0; g < na; g++)
+                    fprintf(stderr, " [%llx %dx%d h%d nv%u nt%u a%d/%d b%d %d,%d,%d]",
+                            (unsigned long long)act[g]->tex_key, act[g]->tex_w, act[g]->tex_h, act[g]->htex,
+                            act[g]->nv, act[g]->nt, act[g]->atest, act[g]->atest_ref, act[g]->blend,
+                            act[g]->blend_a, act[g]->blend_b, act[g]->blend_eq);
+                fprintf(stderr, "\n");
+            }
+        }
         if (!h->mesh || h->mesh_sig != sg) {
+            builds++;
             p6m_model M;
             p6m_model_init(&M);
             M.nv = totv; M.nt = tott; M.nsec = (uint32_t)na; M.nmats = (uint32_t)na;
@@ -1960,11 +2062,9 @@ static int heads_frame(pes6_render_bridge *b, render_instance *inst, uint32_t *n
             rebuilt = 1;
         }
         if (!rebuilt) {
-            float *p = (float *)malloc((size_t)totv * 3u * sizeof(float));
-            float *n = (float *)malloc((size_t)totv * 3u * sizeof(float));
-            float *u = (float *)malloc((size_t)totv * 2u * sizeof(float));
-            uint8_t *c = (uint8_t *)malloc((size_t)totv * 4u);
-            if (!p || !n || !u || !c) { free(p); free(n); free(u); free(c); return -1; }
+            if (!head_scratch(b, totv)) return -1;
+            float *p = b->ht_pos, *n = b->ht_nrm, *u = b->ht_uv;
+            uint8_t *c = b->ht_rgba;
             uint32_t vo = 0;
             for (int g = 0; g < na; g++) {
                 const bridge_hmat *m = act[g];
@@ -1975,9 +2075,8 @@ static int heads_frame(pes6_render_bridge *b, render_instance *inst, uint32_t *n
                 vo += m->nv;
             }
             (void)render_mesh_update_vertices(h->mesh, p, n, u, c, totv);
-            free(p); free(n); free(u); free(c);
         }
-        (void)render_mesh_set_lighting(h->mesh, unlit, world);
+        (void)render_mesh_set_lighting(h->mesh, h->light_ok ? &h->light : unlit, h->model);
         if (*ni < BRIDGE_MAX_INST) {
             memset(&inst[*ni], 0, sizeof inst[*ni]);
             inst[*ni].mesh = h->mesh;
@@ -1986,6 +2085,9 @@ static int heads_frame(pes6_render_bridge *b, render_instance *inst, uint32_t *n
             b->st.orig_heads++;
         }
     }
+    calls++;
+    if (getenv("PES6_BRIDGE_LOG") && (calls % 120u) == 0)
+        fprintf(stderr, "[head] frame %u active=%d used=%d builds=%u\n", b->head_frame, active, used, builds);
     return 0;
 }
 
@@ -2363,9 +2465,9 @@ static void shadows_build(pes6_render_bridge *b, const bridge_shadow_src *src,
         const float Cx = Cy / H;
         if (!night) {
             if (s->lod == 0 || s->lod == 1)
-                shadow_emit_block0(b, t1w, 1.28f, -1.2f, Cx, Cy);
+                shadow_emit_block0(b, t1w, PS2_DAY_LIGHT_LX, PS2_DAY_LIGHT_LZ, Cx, Cy);
             else
-                shadow_emit_block12(b, t1w, 1, 1.28f, -1.2f, Cx, Cy);
+                shadow_emit_block12(b, t1w, 1, PS2_DAY_LIGHT_LX, PS2_DAY_LIGHT_LZ, Cx, Cy);
         } else {
             static const float sx[4] = { 1.0f, -1.0f, 1.0f, -1.0f };
             static const float sz[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
@@ -2385,7 +2487,7 @@ static void shadows_build(pes6_render_bridge *b, const bridge_shadow_src *src,
         /* Dia: C.x = Cy/(H*4) (byte+8 del owner = 1); noche: Cy/H (savestate PS2). */
         const float Cx = Cy / (H * (night ? 1.0f : 4.0f));
         if (!night) {
-            shadow_emit_ball(b, ball, 1.28f, -1.2f, Cx, Cy);
+            shadow_emit_ball(b, ball, PS2_DAY_LIGHT_LX, PS2_DAY_LIGHT_LZ, Cx, Cy);
         } else {
             static const float sx[4] = { 1.0f, -1.0f, 1.0f, -1.0f };
             static const float sz[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
@@ -2735,7 +2837,7 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         float ms[16], bm[16];
         memcpy(ms, b->ball_model, sizeof ms);
         for (int c = 0; c < 3; c++)
-            for (int r = 0; r < 4; r++) ms[c * 4 + r] *= 1.0f / 32768.0f;
+            for (int r = 0; r < 4; r++) ms[c * 4 + r] *= P6M_BALL_SCALE;
         mat4_mul(bm, inv_view, ms);
         (void)render_mesh_set_lighting(b->ball, b->ball_light_ok ? &b->ball_light : &unlit, bm);
         memset(&inst[ni], 0, sizeof inst[ni]);

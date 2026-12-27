@@ -254,3 +254,36 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   P6M (materiales `cara/pelo/...` o nodos `0x9000..0x900f`) se pasan del espacio de cara
   `(x,y,z)` al del visor con `(-z,-y,-x)` para verse de pie y de frente (probado con
   `1044.p6m`: frente, perfil y tres cuartos derechos).
+
+## Cabellos, todo el 3D en P6VK y rendimiento (27/12/2026)
+
+- **Cabellos:** los modelos adjuntos al jugador que no son la cabeza (pelo, etc.) se
+  anuncian tambien en `faces.c` (`face_parts` recorre cualquier modelo adjunto de
+  1..16 trozos; los de cabeza usan ranuras 0..4 y los demas la ranura
+  `PES6_GE_FACE_SLOT_HAIR = 5`). `ge.c` los captura igual que la cabeza original (grupo
+  1 del puente, misma matriz de nodo) y el puente los dibuja con su textura,
+  alpha-test/blend y luz capturada. La cabeza y el pelo de jugadores sin P6M en
+  `assets/heads` salen ya con el aspecto del juego (`cap_hair.ppm`, `cap_lit.ppm`).
+  Con `PES6_P6VK_MISS_LOG=1` no queda ninguna primitiva 3D (tipo 3..5) sin capturar en
+  la escena 8: estadio, cuerpos, caras/pelos, balon, sombras y clima los dibuja el
+  puente propio.
+- **Iluminacion en GPU:** las primitivas capturadas de cabeza/pelo llevan color crudo y
+  `render_lighting` capturado del GE; el shader de `runtime/render` las ilumina con la
+  misma matriz de vista del GE (`h->model`), sin `light_vertex` en CPU por vertice.
+- **Identidad y cache de texturas:** `htex_get` identifica las texturas por el hash
+  exacto de sus pixeles RGBA (`px_hash`) y no por el puntero del guest; un memo por
+  `tex_key` evita rehacer el hash dentro del cuadro. El puente reutiliza textura si el
+  contenido no cambia.
+- **Reconstruccion por cuadro (causa de ir lento):** con `BRIDGE_MAX_HEADS=32` habia 42
+  entradas jugador/grupo (21 jugadores x cabeza y pelo) y el LRU las expulsaba y
+  reconstruia cada cuadro: `run_hair.log` tenia 579 `render: head_orig`. El nodo del
+  jugador puede reciclarse, asi que la clave pasa a ser el `db_id`
+  (`PES6_HEAD_KEY_PLAYER`) y la tabla sube a 128. Con eso `run_time3.log` hace 45
+  construcciones hasta 8@620 (42 iniciales + 3 por cambio de material), sin
+  expulsiones (`used=42`), y los buffers de vertice del cuadro se reutilizan
+  (`render_mesh_update_vertices`, scratch `ht_*` en el puente). En partido hasta 8@780
+  (`run_game.log`): 52 construcciones totales y 0 primitivas en `PES6_P6VK_MISS_LOG`;
+  captura `cap_game.ppm` con pelo, cabezas, balon y sombras.
+- **Diagnostico:** `[p6vk3d]` incluye ahora `orig N` y el tiempo de
+  `pes6_render_bridge_frame` en ms; `PES6_BRIDGE_LOG=1` imprime cabezas
+  `active/used/builds` cada 120 cuadros.

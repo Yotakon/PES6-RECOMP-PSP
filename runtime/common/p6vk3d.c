@@ -14,6 +14,7 @@
 #include "widescreen.h"
 
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -126,20 +127,25 @@ const uint8_t *pes6_p6vk3d_render(int *w, int *h) {
         }
     }
     char err[512] = "";
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
     if (pes6_render_bridge_frame(g_b, err, sizeof err) != 0) {
         if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] cuadro fallido: %s\n", err);
         g_owners = 0;
         return NULL;
     }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    const double frame_ms = (double)(t1.tv_sec - t0.tv_sec) * 1000.0 +
+                            (double)(t1.tv_nsec - t0.tv_nsec) / 1e6;
     {   static int log_on = -1, nlog;
         if (log_on < 0) log_on = getenv("PES6_P6VK_LOG") != NULL;
         if (log_on && (nlog++ % 120) == 0) {
             pes6_render_bridge_stats st;
             pes6_render_bridge_stats_get(g_b, &st);
             fprintf(stderr, "[p6vk3d] cuadro %u: jugadores %d cuerpos %d inner %d tela %d caras %d "
-                    "orig %d balon %d sombras %d overlays %d draws %llu\n",
+                    "orig %d balon %d sombras %d overlays %d draws %llu (%.2f ms)\n",
                     nlog, st.players, st.bodies, st.inner, st.cloth, st.faces, st.orig_heads, st.ball,
-                    st.shadows, st.overlays, (unsigned long long)st.draws);
+                    st.shadows, st.overlays, (unsigned long long)st.draws, frame_ms);
         }
     }
     int ew = 0, eh = 0;
