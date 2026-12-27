@@ -198,9 +198,8 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   usuario: con `(-1.28,+1.2)` las sombras caian al lado contrario (derecha-abajo);
   usando `(+1.28,-1.2)` caen a la izquierda-arriba como en PS2; de noche el conjunto de
   cuatro luces `sx - X/5120` es invariante al giro 180. Captura final
-  `cap_shadow_fix.ppm` (8@490). En lluvia/nieve `shadows_build` sale a proposito
-  (`wk != 0`) y se usa la mascara 0x81 de `mask_auto_build`. Falta APK nueva y prueba
-  visual en dispositivo.
+  `cap_shadow_fix.ppm` (8@490). En lluvia/nieve `shadows_build` salia a proposito
+  (`wk != 0`) y se usaba la mascara 0x81 de `mask_auto_build`.
 
 - **Alfa de la sombra (27/12/2026):** el codigo restaba `C.x*y` dando alfa constante
   (`0.164` en todo el vertice, porque `y` es negativa): la sombra salia entera oscura
@@ -209,3 +208,49 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   ahora el alfa baja de `Cy` en los pies (~0.164) a ~0.02 en la cabeza y la sombra se
   apaga hacia la punta como en la captura PS2 (`tmp/ps2states/despejado_dia/Screenshot.png`).
   Captura headless `cap_shadow_fade.ppm` (8@490).
+
+
+## Correcciones P6VK del 27/12/2026 (continuacion)
+
+- **Sombras en lluvia/nieve:** `shadows_build` ya no sale con `wk != 0`: elige la variante
+  del pack de sombras por noche (`night ? 3 : 0`, disponibles v0 y v3 para los 36
+  estadios) y emite las sombras PS2 normales; `mask_auto_build` sigue disponible para la
+  mascara 0x81. La direccion diurna se mantiene en `(+1.28,-1.2)` con `dx = -y*Lx`
+  (`shadow_emit_*`); el intento con `(-1.28,+1.2)` ponia las sombras a la derecha-abajo
+  (captura `cap_diag2.ppm` anotada por el usuario) y se revirtio: en `cap_fix560.ppm`
+  caen a la izquierda-arriba como en `tmp/ps2states/despejado_dia/Screenshot.png`.
+  Verificado tambien con nieve (`PES6_WEATHER=snow`, `8@560`, `run_snow_fix.log`,
+  `cap_snow_fix.ppm`): `sombras 22`, `orig 2`, `balon 1`, `overlays 2` y sombras
+  izquierda-arriba.
+- **Rendimiento: el anillo de transformacion se llenaba en P6VK.** `draw_prim` seguia
+  llamando a `xf_block_new` y transformando todos los vertices en CPU aunque
+  `p6vk3d_owns3d()` fuera cierto; como el GE no vaciaba, a los ~12000 bloques el anillo
+  quedaba lleno y el log del dispositivo mostraba `ge_vk: the transform ring filled
+  (12000 blocks): 893060 primitives on the CPU`, bajando de 60 a ~20 fps. Ahora con P6VK
+  activo se saltan tanto `xf_block_new` como el bucle de `vertex_transform` (las
+  capturas debiles siguen haciendose antes). Headless sin mensaje de anillo.
+- **Caras y balon P6VK en espacio de vista:** las capturas del GE (`S.world`) estan en
+  espacio de vista; el puente las usaba tal cual con `view_proj` y salian fuera de sitio
+  (p. ej. cara en `t=(1.8,-29.3,2167.3)`). Ahora se pasan a mundo con `mat4_mul(inv_view,
+  model)`: la cara 1873 queda en `t=(-1.8,-74.6,4.5)`. El balon P6M ademas necesita la
+  escala `1/32768` de sus vertices (`ball_model` escalado en columnas 0..2 antes de
+  `inv_view`), y el respaldo `ball_orig` tambien usa `inv_view`; antes la malla P6M
+  quedaba desplazada/escalada y no se veia. En escritorio `on_flip` llama a
+  `pes6_balls_apply()` como el selector de Android para probar la ruta P6M.
+- **Balones P6M mayores de 1 MiB:** `balls.c` `MAX_FILE` sube a 16 MiB (hay balones P6M
+  de hasta ~4,3 MB; antes `serve()` los rechazaba con "no es un P6M valido").
+- **Cabezas originales del juego en P6VK:** para los jugadores sin P6M en
+  `assets/heads`, el GE sustituia su cabeza y P6VK solo dibujaba la cabeza generica del
+  cuerpo P6M. `faces.c` llama ahora a `face_parts()` para todos los modelos de cabeza, y
+  `ge.c` captura las primitivas originales (`wt=0`, texturas 32x64 y 256x128, hasta ~37
+  primitivas por jugador) con color ya iluminado (`light_vertex`). El puente agrupa por
+  nodo/material, reutiliza una `render_mesh` por nodo y actualiza vertices cada cuadro
+  (`render_mesh_update_vertices`); `PES6_P6VK_PRIM_LOG=1` registra las primitivas. En
+  `cap_heads.ppm` (8@560) los dos jugadores del circulo central muestran pelo y piel
+  distintos del juego, ademas del balon P6M y las sombras; antes eran cabezas genericas
+  iguales.
+- **Visor de modelos:** boton **Carpeta** en Datos > Modelos 3D con el navegador de
+  carpetas nativo (`fb_for=4`, se conserva la carpeta elegida en la sesion); las cabezas
+  P6M (materiales `cara/pelo/...` o nodos `0x9000..0x900f`) se pasan del espacio de cara
+  `(x,y,z)` al del visor con `(-z,-y,-x)` para verse de pie y de frente (probado con
+  `1044.p6m`: frente, perfil y tres cuartos derechos).

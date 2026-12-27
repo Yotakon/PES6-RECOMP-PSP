@@ -1652,6 +1652,29 @@ int render_mesh_set_vertex_offsets(render_mesh *m, const uint32_t *vidx, const f
     return 0;
 }
 
+int render_mesh_update_vertices(render_mesh *m, const float *pos, const float *nrm, const float *uv,
+                                const uint8_t *rgba, uint32_t nv) {
+    if (!m || !m->vmap || !pos || !nrm || !uv || m->nv != nv || m->nmorph || m->base) return -1;
+    render_vertex *dst = (render_vertex *)m->vmap;
+    for (uint32_t i = 0; i < nv; i++) {
+        render_vertex *v = &dst[i];
+        for (int k = 0; k < 3; k++) { v->pos[k] = pos[3u * i + (uint32_t)k]; v->nrm[k] = nrm[3u * i + (uint32_t)k]; }
+        v->uv[0] = uv[2u * i]; v->uv[1] = uv[2u * i + 1u];
+        if (rgba) memcpy(v->rgba, rgba + 4u * i, 4);
+        else memset(v->rgba, 255, 4);
+        memset(v->joints, 0, 4);
+        memset(v->weights, 0, 4);
+    }
+    for (int k = 0; k < 3; k++) { m->lo[k] = FLT_MAX; m->hi[k] = -FLT_MAX; }
+    for (uint32_t i = 0; i < nv; i++)
+        for (int k = 0; k < 3; k++) {
+            const float q = pos[3u * i + (uint32_t)k];
+            if (q < m->lo[k]) m->lo[k] = q;
+            if (q > m->hi[k]) m->hi[k] = q;
+        }
+    return 0;
+}
+
 int render_mesh_set_lighting(render_mesh *m, const render_lighting *l, const float model[16]) {
     if (!m || !m->lmap) return -1;
     render_light_gpu_block b;

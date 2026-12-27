@@ -81,3 +81,17 @@ visor 3D software integrado en el menú Android. Sin tocar la recompilación del
 - Etapa 4: validador estructural PASS/WARNING/FAIL e informes exportables.
 - Etapa 5: comparador; Etapa 6: esqueleto/animaciones glTF y pruebas de rig; Etapa 7:
   adaptador P6M → `pes6_ge_mesh` en Android y sustitución de formatos heredados.
+
+
+## Visor: carpeta elegible y cabezas de pie (27/12/2026)
+
+- La pagina Datos > Modelos 3D tiene un boton **Carpeta** (`fb_for=4` en `launcher.c`)
+  que abre el navegador de carpetas nativo, empieza en la carpeta actual o en
+  `<raiz>/mods/models`, y al confirmar reescanea esa carpeta y vuelve al visor; la
+  eleccion se conserva durante la sesion (`g_models_dir`).
+- `p6m_view.c` detecta las cabezas P6M por sus materiales (`cara`, `pelo`, `boca`,
+  `ojos`, `eyeline`, `pestanas`, `head`, `hair`) o secciones `0x9000..0x900f`, que estan
+  en el espacio de cara de PES (`x` adelante, `y` abajo, `z` lateral), y las pasa al
+  espacio del visor con `(x,y,z) -> (-z,-y,-x)` (posiciones y normales). Verificado con
+  `1044.p6m`: vista frontal, perfil y tres cuartos con ojos encima de boca; los cuerpos
+  no se tocan.

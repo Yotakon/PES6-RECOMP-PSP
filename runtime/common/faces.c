@@ -587,7 +587,7 @@ static void hide_game_hair(uint32_t model, int current, int edit) {
 /* Lo que cuelga del jugador que se acaba de dibujar (g_morph_player): si es su pelo, se oculta. */
 static void faces_model_render_attached(void) {
     const uint32_t model = psp_cpu.r[4];
-    if (F.on && g_morph_player >= 0) face_parts(model);
+    if (F.on) face_parts(model);
     if (F.on && g_morph_player >= 0 && pes6_mesh_for_player(g_morph_player)) {
         if (F.log) {
             const uint32_t *h = (const uint32_t *)psp_mem_ptr(model + 0x20, 8);

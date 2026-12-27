@@ -460,6 +460,8 @@ static const int SCHEMES[N_SCHEMES] = { CTRL_CLASSIC, CTRL_DPAD, CTRL_PRO, CTRL_
 #define FB_ROWS   6          /* filas visibles del navegador de carpetas */
 #define FB_DY     20         /* alto de fila en unidades 480x272 */
 static int g_fb_n;             /* carpetas listadas */
+static char g_models_dir[800]; /* carpeta de modelos elegida (se conserva al salir) */
+static void models_set_dir(const char *dir);
 static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus);
 static void header(uint32_t *px, const char *title);
 static void info_bar(uint32_t *px, const char *text);
@@ -2650,7 +2652,7 @@ static void fb_scan(const char *path, int files) {
 }
 
 static int fb_back_page(const pes6_launcher *l) {
-    return l->fb_for == 3 ? 9 : 6;
+    return l->fb_for == 3 ? 9 : l->fb_for == 4 ? 8 : 6;
 }
 
 static void fb_enter(pes6_launcher *l, const char *name) {
@@ -2692,6 +2694,16 @@ static void fb_open(pes6_launcher *l, int which) {
         if (!fb_is_dir(start) && fb_is_dir(l->io_root)) snprintf(start, sizeof start, "%s", l->io_root);
         if (!fb_is_dir(start)) snprintf(start, sizeof start, "/");
         snprintf(l->fb_path, sizeof l->fb_path, "%s", start);
+    } else if (which == 4) {
+        char start[700] = "";
+        if (g_models_dir[0] && fb_is_dir(g_models_dir)) snprintf(start, sizeof start, "%s", g_models_dir);
+        else {
+            snprintf(start, sizeof start, "%s/mods/models", l->io_root[0] ? l->io_root : ".");
+            if (!fb_is_dir(start) && l->io_root[0]) snprintf(start, sizeof start, "%s", l->io_root);
+        }
+        if (!fb_is_dir(start) && fb_is_dir("/storage/emulated/0")) snprintf(start, sizeof start, "/storage/emulated/0");
+        if (!fb_is_dir(start)) snprintf(start, sizeof start, "/");
+        snprintf(l->fb_path, sizeof l->fb_path, "%s", start);
     } else if (which == 3) {
         char start[700] = "";
         const char *env = getenv("PES6_BOOTS_GDB");
@@ -2716,6 +2728,11 @@ static void fb_open(pes6_launcher *l, int which) {
 
 static void fb_use(pes6_launcher *l) {
     if (l->fb_for == 2) { l->page = 6; return; }
+    if (l->fb_for == 4) {
+        models_set_dir(l->fb_path);
+        l->page = 8;
+        return;
+    }
     if (l->fb_for == 3) {
         snprintf(l->boots_in, sizeof l->boots_in, "%s", l->fb_path);
         l->boots_msg[0] = 0;
@@ -2730,6 +2747,7 @@ static void fb_use(pes6_launcher *l) {
 static void fb_draw(const pes6_launcher *l, uint32_t *px) {
     header(px, l->fb_for == 2 ? L("Choose dt00_x64.cpk", "Elegir dt00_x64.cpk")
                   : l->fb_for == 3 ? L("Choose GDB boots folder", "Elegir carpeta GDB/boots")
+                  : l->fb_for == 4 ? L("Choose models folder", "Elegir carpeta de modelos")
                   : L("Choose folder", "Elegir carpeta"));
     at(0.5f * EX, EY);
     text_marquee(px, HUB_X, 58, 428 + EX, l->fb_path, &HELP, CREAM);
@@ -2754,6 +2772,7 @@ static void fb_draw(const pes6_launcher *l, uint32_t *px) {
                 l->fb_for == 2 ? L("Cancel", "Cancelar") : L("Use this folder", "Usar esta carpeta"), 0, 1);
     info_bar(px, l->fb_for == 2 ? L("PES 2021 common data file (dt00_x64.cpk).", "Archivo de datos comunes de PES 2021 (dt00_x64.cpk).")
             : l->fb_for == 3 ? L("Folder with map.txt and the boot PNGs (GDB/boots).", "Carpeta con map.txt y los PNG de botines (GDB/boots).")
+            : l->fb_for == 4 ? L("Folder with .p6m/.mesh/.obj/.gltf/.glb models.", "Carpeta con modelos .p6m/.mesh/.obj/.gltf/.glb.")
             : l->fb_for ? L("Choose the output folder.", "Elige la carpeta de salida.")
                         : L("Choose the input folder.", "Elige la carpeta de entrada."));
     hints(px, L("\x05\x06 Select", "\x05\x06 Elegir"), L("\x04 Open", "\x04 Abrir"), L("\x03 Back", "\x03 Atrás"));
@@ -3127,7 +3146,7 @@ static float notice_btn_x(const pes6_launcher *l, int i) {
 /* ---- pagina Modelos 3D (Datos > Modelos 3D): P6M unico (docs/59) ---------------------------- */
 #include <time.h>
 static struct {
-    char dir[800], names[64][128], selpath[900];
+    char names[64][128], selpath[900];
     int n, sel, first, panel, playing;
     p6m_model model;
     int loaded;
@@ -3147,7 +3166,7 @@ static struct {
 #define MD_VW    ((int)(CW - MD_M - MD_VX))
 #define MD_BY    232                                        /* botones */
 #define MD_BGAP  4
-#define MD_BW    ((CW - 2 * MD_M - 6 * MD_BGAP) / 7.0f)
+#define MD_BW    ((CW - 2 * MD_M - 7 * MD_BGAP) / 8.0f)
 #define MD_MSGY  258
 static void md_fit(char *out, size_t cap, const char *in, float w, const font_style *f) {
     snprintf(out, cap, "%s", in);
@@ -3167,22 +3186,23 @@ static int model_ext_ok(const char *n) {
 static int model_cmp(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
 static void models_scan(void) {
     M.n = 0;
-    DIR *d = opendir(M.dir);
+    DIR *d = opendir(g_models_dir);
     if (!d) return;
     struct dirent *e;
     while ((e = readdir(d)) != NULL && M.n < 64) {
         if (e->d_name[0] == '.' || !model_ext_ok(e->d_name)) continue;
-        struct stat st; char p[1400]; snprintf(p, sizeof p, "%s/%s", M.dir, e->d_name);
+        struct stat st; char p[1400]; snprintf(p, sizeof p, "%s/%s", g_models_dir, e->d_name);
         if (stat(p, &st) != 0 || !S_ISREG(st.st_mode)) continue;
         snprintf(M.names[M.n++], 128, "%s", e->d_name);
     }
     closedir(d);
     qsort(M.names, (size_t)M.n, 128, model_cmp);
+    if (M.sel >= M.n) M.sel = M.n ? 0 : -1;
 }
 static void models_load(pes6_launcher *l, int i) {
     if (i < 0 || i >= M.n) return;
     M.sel = i;
-    char path[1600]; snprintf(path, sizeof path, "%s/%s", M.dir, M.names[i]);
+    char path[1600]; snprintf(path, sizeof path, "%s/%s", g_models_dir, M.names[i]);
     if (M.loaded) { p6m_model_free(&M.model); M.loaded = 0; }
     char err[200] = "";
     if (p6m_import_file(path, &M.model, err, sizeof err) != 0) {
@@ -3197,10 +3217,19 @@ static void models_load(pes6_launcher *l, int i) {
              M.names[i], M.model.nv, M.model.nt, M.model.nmats, M.model.ntex, M.model.nbones, M.model.nanims);
     (void)l;
 }
+static void models_set_dir(const char *dir) {
+    snprintf(g_models_dir, sizeof g_models_dir, "%s", dir && *dir ? dir : ".");
+    M.sel = -1; M.first = 0; M.msg[0] = 0;
+    if (M.loaded) { p6m_model_free(&M.model); M.loaded = 0; }
+    models_scan();
+}
 static void models_open(pes6_launcher *l) {
     l->page = 8;
-    snprintf(M.dir, sizeof M.dir, "%s/mods/models", l->io_root[0] ? l->io_root : ".");
-    mkdir(M.dir, 0755);
+    if (!g_models_dir[0] || !fb_is_dir(g_models_dir)) {
+        snprintf(g_models_dir, sizeof g_models_dir, "%s/mods/models", l->io_root[0] ? l->io_root : ".");
+        mkdir(g_models_dir, 0755);
+        M.sel = -1; M.first = 0;
+    }
     models_scan();
     if (!M.n) snprintf(M.msg, sizeof M.msg, "%s", L("Pon modelos (.p6m/.mesh/.obj/.gltf/.glb) en mods/models",
                                                    "Pon modelos (.p6m/.mesh/.obj/.gltf/.glb) en mods/models"));
@@ -3324,9 +3353,10 @@ static void models_draw(const pes6_launcher *l, uint32_t *px) {
         }
     }
     /* botones inferiores */
-    const char *labs[7] = { L("Vista", "Vista"), L("Modo", "Modo"), L("Panel", "Panel"), L("Anim", "Anim"),
-                            L("Zoom+", "Zoom+"), L("Zoom-", "Zoom-"), L("Convertir", "Convertir") };
-    for (int i = 0; i < 7; i++) {
+    const char *labs[8] = { L("Vista", "Vista"), L("Modo", "Modo"), L("Panel", "Panel"), L("Anim", "Anim"),
+                            L("Zoom+", "Zoom+"), L("Zoom-", "Zoom-"), L("Convertir", "Convertir"),
+                            L("Carpeta", "Carpeta") };
+    for (int i = 0; i < 8; i++) {
         page_button(px, MD_M + i * (MD_BW + MD_BGAP), MD_BY, MD_BW, 20, labs[i], 0, 1);
     }
     if (M.msg[0]) { char sp[200]; md_fit(sp, sizeof sp, M.msg, CW - 2 * MD_M, &HELP); text_draw(px, MD_M, MD_MSGY, sp, &HELP, CREAM, CREAM, 0); }
@@ -3365,7 +3395,7 @@ static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
         }
         if (ly >= MD_BY && ly <= MD_BY + 22 && lx >= MD_M) {
             int b = (int)((lx - MD_M) / (MD_BW + MD_BGAP));
-            if (b >= 0 && b < 7) {
+            if (b >= 0 && b < 8) {
                 switch (b) {
                 case 0: { static int pv; pv = (pv + 1) % 4; p6m_view_preset(&M.view, pv); break; }
                 case 1: {
@@ -3382,6 +3412,7 @@ static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
                 case 4: M.view.dist *= 0.82f; if (M.view.dist < 0.3f) M.view.dist = 0.3f; break;
                 case 5: M.view.dist *= 1.22f; if (M.view.dist > 12.0f) M.view.dist = 12.0f; break;
                 case 6: models_convert(l); break;
+                case 7: fb_open(l, 4); break;
                 }
             }
             return -1;

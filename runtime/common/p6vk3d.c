@@ -137,8 +137,8 @@ const uint8_t *pes6_p6vk3d_render(int *w, int *h) {
             pes6_render_bridge_stats st;
             pes6_render_bridge_stats_get(g_b, &st);
             fprintf(stderr, "[p6vk3d] cuadro %u: jugadores %d cuerpos %d inner %d tela %d caras %d "
-                    "balon %d sombras %d overlays %d draws %llu\n",
-                    nlog, st.players, st.bodies, st.inner, st.cloth, st.faces, st.ball,
+                    "orig %d balon %d sombras %d overlays %d draws %llu\n",
+                    nlog, st.players, st.bodies, st.inner, st.cloth, st.faces, st.orig_heads, st.ball,
                     st.shadows, st.overlays, (unsigned long long)st.draws);
         }
     }

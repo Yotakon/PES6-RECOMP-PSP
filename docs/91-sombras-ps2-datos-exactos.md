@@ -190,4 +190,7 @@ payload `(0,0,0,0)` a `0x3ee` y `C` a `0x3ef`:
   `y` de `-88..+3`), igual que `Y_ps2` del VU. Por tanto `alfa = C.y + C.x*y` (no
   `C.y - C.x*y`, que daba alfa constante) y la proyeccion es `x' = x + y*Lx` con la
   `L=(-1.28,+1.2)` de PS2 (en el codigo puente, con `L_p6=(+1.28,-1.2)`,
-  `dx = -y*Lx`). Ver captura `cap_shadow_fade` y docs/92.
+  `dx = -y*Lx`). Ver captura `cap_shadow_fade` y docs/92. El 27/12 se probo el signo
+  opuesto (`L_p6=(-1.28,+1.2)`): las sombras salian a la derecha-abajo
+  (`cap_diag2.ppm`, anotado por el usuario como incorrecto) y se restauro
+  `(+1.28,-1.2)`; en `cap_fix560.ppm` coinciden en direccion con la captura PS2.

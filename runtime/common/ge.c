@@ -257,6 +257,12 @@ extern void pes6_render_bridge_capture_body(int db_id, int node, uint64_t tex_ke
                                             const render_lighting *light) __attribute__((weak));
 extern void pes6_render_bridge_capture_ball_active(const float model[16],
                                                    const render_lighting *light) __attribute__((weak));
+extern void pes6_render_bridge_capture_head_active(uint32_t node, const float *pos, const float *nrm, const float *uv,
+                                                   const uint32_t *rgba, uint32_t nv,
+                                                   const uint32_t *tri, uint32_t nt, const float model[16],
+                                                   const uint32_t *abgr, int w, int h, uint64_t tex_key,
+                                                   int blend, int blend_a, int blend_b, int blend_eq,
+                                                   int atest, int atest_ref) __attribute__((weak));
 extern void pes6_render_bridge_capture_ball_prim_active(const float *pos, const float *nrm, const float *uv,
                                                         const uint32_t *rgba, uint32_t nv,
                                                         const uint32_t *tri, uint32_t nt, const float model[16],
@@ -1604,6 +1610,104 @@ GE_STAGE static uint32_t light_vertex(const vshared *sh, float px, float py, flo
     }
     return RGBA(clamp255((int)(out[0] * 255.0f)), clamp255((int)(out[1] * 255.0f)),
                 clamp255((int)(out[2] * 255.0f)), clamp255((int)(a * 255.0f + 0.5f)));
+}
+
+/* Cabeza original del juego (jugador sin P6M en assets/heads): misma decodificacion que
+ * vertex_transform, pero guardando pos/normal en espacio de modelo, UV finales y el color ya
+ * iluminado por light_vertex (el puente la dibuja sin luces en P6VK). */
+static void bridge_capture_head_prim(int type, const vformat *f, uint32_t stride, uint32_t vaddr,
+                                     uint32_t count, const draw_ctx *c, const vshared *sh, uint32_t node) {
+    if (!pes6_render_bridge_capture_head_active) return;
+    enum { HEAD_MAXV = 2048 };
+    if (count < 3 || count > HEAD_MAXV) return;
+    if (type != 3 && type != 4 && type != 5) return;
+    const uint8_t *vp = (const uint8_t *)psp_mem_ptr(vaddr, count * stride);
+    if (!vp) return;
+    const uint8_t *ip = f->idx ? (const uint8_t *)psp_mem_ptr(S.iaddr, count * (f->idx == 1 ? 1u : f->idx == 2 ? 2u : 4u)) : NULL;
+    static float pos[HEAD_MAXV * 3], nrm[HEAD_MAXV * 3], uv[HEAD_MAXV * 2];
+    static uint32_t rgba[HEAD_MAXV], tri[HEAD_MAXV * 3];
+    const float su = f24(S.cmd[C_TEXSCALEU]), sv = f24(S.cmd[C_TEXSCALEV]);
+    const float ou = f24(S.cmd[C_TEXOFFSETU]), ov = f24(S.cmd[C_TEXOFFSETV]);
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t index = i;
+        if (f->idx) {
+            if (!ip) return;
+            if (f->idx == 1) index = ip[i];
+            else if (f->idx == 2) index = (uint32_t)rdu16(ip + i * 2);
+            else memcpy(&index, ip + i * 4, 4);
+        }
+        const uint8_t *p = vp + (size_t)index * stride;
+        float x = 0, y = 0, z = 0, u = 0, v = 0;
+        if (f->pos == 1) { x = (int8_t)p[f->pos_off] / 128.0f; y = (int8_t)p[f->pos_off + 1] / 128.0f;
+                           z = (int8_t)p[f->pos_off + 2] / 128.0f; }
+        else if (f->pos == 2) { x = rds16(p + f->pos_off) / 32768.0f; y = rds16(p + f->pos_off + 2) / 32768.0f;
+                                z = rds16(p + f->pos_off + 4) / 32768.0f; }
+        else if (f->pos == 3) { x = rdf(p + f->pos_off); y = rdf(p + f->pos_off + 4); z = rdf(p + f->pos_off + 8); }
+        if (f->tc == 1) { u = p[f->tc_off] / 128.0f; v = p[f->tc_off + 1] / 128.0f; }
+        else if (f->tc == 2) { u = rdu16(p + f->tc_off) / 32768.0f; v = rdu16(p + f->tc_off + 2) / 32768.0f; }
+        else if (f->tc == 3) { u = rdf(p + f->tc_off); v = rdf(p + f->tc_off + 4); }
+        float nx = 0, ny = 0, nz = 1;
+        if (f->nrm == 1) { nx = (int8_t)p[f->nrm_off] / 127.0f; ny = (int8_t)p[f->nrm_off + 1] / 127.0f;
+                           nz = (int8_t)p[f->nrm_off + 2] / 127.0f; }
+        else if (f->nrm == 2) { nx = rds16(p + f->nrm_off) / 32767.0f; ny = rds16(p + f->nrm_off + 2) / 32767.0f;
+                                nz = rds16(p + f->nrm_off + 4) / 32767.0f; }
+        else if (f->nrm == 3) { nx = rdf(p + f->nrm_off); ny = rdf(p + f->nrm_off + 4); nz = rdf(p + f->nrm_off + 8); }
+        uint32_t col = sh->ambient;
+        if (f->col == 4) col = from565((uint32_t)rdu16(p + f->col_off));
+        else if (f->col == 5) col = from5551((uint32_t)rdu16(p + f->col_off));
+        else if (f->col == 6) col = from4444((uint32_t)rdu16(p + f->col_off));
+        else if (f->col == 7) memcpy(&col, p + f->col_off, 4);
+        if (f->wt && !f->through) {
+            float sx = 0, sy = 0, sz = 0, tx = 0, ty = 0, tz = 0;
+            for (int b = 0; b < f->nweights; b++) {
+                const uint8_t *wp = p + f->wt_off;
+                float w = f->wt == 1 ? (float)wp[b] / 128.0f
+                        : f->wt == 2 ? (float)rdu16(wp + b * 2) / 32768.0f : rdf(wp + b * 4);
+                if (w == 0) continue;
+                const float *B = S.bone + b * 12;
+                sx += w * (x * B[0] + y * B[3] + z * B[6] + B[9]);
+                sy += w * (x * B[1] + y * B[4] + z * B[7] + B[10]);
+                sz += w * (x * B[2] + y * B[5] + z * B[8] + B[11]);
+                if (sh->lit) {
+                    tx += w * (nx * B[0] + ny * B[3] + nz * B[6]);
+                    ty += w * (nx * B[1] + ny * B[4] + nz * B[7]);
+                    tz += w * (nx * B[2] + ny * B[5] + nz * B[8]);
+                }
+            }
+            x = sx; y = sy; z = sz;
+            if (sh->lit) { nx = tx; ny = ty; nz = tz; }
+        }
+        if (sh->lit) col = light_vertex(sh, x, y, z, nx, ny, nz, col, f->col >= 4);
+        pos[3u * i] = x; pos[3u * i + 1u] = y; pos[3u * i + 2u] = z;
+        nrm[3u * i] = nx; nrm[3u * i + 1u] = ny; nrm[3u * i + 2u] = nz;
+        uv[2u * i] = u * su + ou; uv[2u * i + 1u] = v * sv + ov;
+        rgba[i] = col;
+    }
+    uint32_t nt = 0;
+    if (type == 3) {
+        for (uint32_t i = 0; i + 2 < count; i += 3, nt++) {
+            tri[3u * nt] = i; tri[3u * nt + 1] = i + 1; tri[3u * nt + 2] = i + 2;
+        }
+    } else if (type == 4) {
+        for (uint32_t i = 0; i + 2 < count; i++, nt++) {
+            tri[3u * nt] = i; tri[3u * nt + 1] = i + 1; tri[3u * nt + 2] = i + 2;
+        }
+    } else {
+        for (uint32_t i = 1; i + 1 < count; i++, nt++) {
+            tri[3u * nt] = 0; tri[3u * nt + 1] = i; tri[3u * nt + 2] = i + 1;
+        }
+    }
+    if (!nt) return;
+    int tw = 0, th = 0;
+    uint64_t tk = 0;
+    const uint32_t *px = bridge_tex_snapshot(&c->tex, &tw, &th, &tk);
+    if (!px) return;
+    const float W[12] = { S.world[0], S.world[1], S.world[2], S.world[3], S.world[4], S.world[5],
+                          S.world[6], S.world[7], S.world[8], S.world[9], S.world[10], S.world[11] };
+    const float m[16] = { W[0], W[1], W[2], 0.0f, W[3], W[4], W[5], 0.0f,
+                          W[6], W[7], W[8], 0.0f, W[9], W[10], W[11], 1.0f };
+    pes6_render_bridge_capture_head_active(node, pos, nrm, uv, rgba, count, tri, nt, m, px, tw, th, tk,
+                                           c->blend, c->blend_a, c->blend_b, c->blend_eq, c->atest, c->atest_ref);
 }
 
 /* projection x view x world, column-major: the four matrices of the GE as one. */
@@ -3381,7 +3485,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
          * takes the projection this primitive already folded; the chained mode (PES6_GE_FOLD=0)
          * folds it once here, still not per vertex. Skinned geometry needs the whole block. */
         const int xf = xf_wanted();
-        if (xf && G.on && !f.through && type != 6 && !c.clear) {
+        if (xf && G.on && !p6vk3d_owns() && !f.through && type != 6 && !c.clear) {
             const int skin = f.wt && xf >= 2;
             if (!f.wt) {
                 if (!sh.screen) memcpy(g_xf_m, sh.m, sizeof g_xf_m);
@@ -3427,6 +3531,19 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             drawable = 0;
         const int slot = g_mesh && g_nface && c.textured ? face_slot(S.vaddr) : -1;
         const pes6_ge_mesh *face = slot >= 0 ? hook_mesh(PES6_ANY_TEX, 0, 0) : NULL;
+        static int prim_log_env = -1, prim_log_n;
+        if (prim_log_env < 0) prim_log_env = getenv("PES6_P6VK_PRIM_LOG") != NULL;
+        if (slot >= 0 && !face && p6vk3d_owns() && prim_log_env && prim_log_n < 40) {
+            const int nlog = prim_log_n++;
+            if (nlog < 40)
+                fprintf(stderr, "[p6vk-prim] slot=%d node=%08X type=%u count=%u vtype=%06X wt=%d nw=%d tex=%dx%d addr=%08X vaddr=%08X\n",
+                        slot, g_node, type, count, S.cmd[C_VTYPE], f.wt, f.nweights, c.tex.w, c.tex.h,
+                        ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0], S.vaddr);
+        }
+        if (slot >= 0 && !face && p6vk3d_owns() && drawable) {
+            bridge_capture_head_prim(type, &f, stride, S.vaddr, count, &c, &sh, g_node);
+            drawable = 0;
+        }
         if (slot == 1 && face)
             eye_ref_measure(&f, S.vaddr,
                             f.idx ? (const uint8_t *)psp_mem_ptr(S.iaddr, count * ISZ[f.idx]) : NULL, count,
@@ -3506,7 +3623,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
          * vertices en CPU para descartarlos despues. */
-        if (drawable && !sub) {
+        if (drawable && !sub && !p6vk3d_owns()) {
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;

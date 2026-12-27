@@ -249,6 +249,7 @@ static void on_flip(void) {
             pes6_ge_read_rgba(buf, fb, psp_display_stride(), psp_display_format()) == 0)
             pes6_ge_gl_present_pixels(buf, 0, 0);
     }
+    pes6_balls_apply();                                  /* como el selector de Android: aplica el balon elegido */
     {
         int pw = 0, ph = 0;
         const uint8_t *px = pes6_p6vk3d_render(&pw, &ph);

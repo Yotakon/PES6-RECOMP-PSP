@@ -136,6 +136,10 @@ uint32_t render_mesh_get_bones(const render_mesh *m, float *mats, uint32_t max);
 /* Desplazamientos de tela P6M en espacio de reposo para los vertices de `vidx` (count): guarda la
  * base la primera vez, restaura los vertices del envio anterior y escribe base + off3[k]. */
 int render_mesh_set_vertex_offsets(render_mesh *m, const uint32_t *vidx, const float *off3, uint32_t count);
+/* Reemplaza pos/normal/UV/color de todos los vertices de una malla dinamica (sin morphs) en su
+ * buffer mapeado; mismo orden que la malla original. */
+int render_mesh_update_vertices(render_mesh *m, const float *pos, const float *nrm, const float *uv,
+                                const uint8_t *rgba, uint32_t nv);
 
 /* Luces y niebla del GE para esta malla. `model` es la matriz de mundo 4x4 column-major que
  * se usa para normal/posicion mundial (identidad si la malla ya viene en mundo, p. ej. skin).

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define PV_MAXV 2000000u
 typedef struct { float x, y, z, w; float u, v; float nx, ny, nz; uint32_t col; } vtx;
@@ -77,6 +78,19 @@ static void sample_chan(const p6m_chan *c, float t, float out[4]) {
     }
 }
 
+/* Las cabezas PES 6 (assets/heads, cara/pelo/...) se guardan en el espacio de cara
+ * (x adelante, y abajo, z lateral); el visor dibuja con +Y arriba y la camara en +Z.
+ * Se pasan a ese espacio con (x,y,z) -> (-z,-y,-x) para verlas de pie y de frente. */
+static int model_is_head(const p6m_model *m) {
+    static const char *const names[] = { "cara", "pelo", "boca", "ojos", "eyeline", "pestanas", "head", "hair" };
+    for (uint32_t i = 0; i < m->nmats; i++)
+        for (size_t k = 0; k < sizeof names / sizeof names[0]; k++)
+            if (!strcasecmp(m->mats[i].name, names[k])) return 1;
+    for (uint32_t i = 0; i < m->nsec; i++)
+        if (m->sec[i].node >= 0x9000u && m->sec[i].node <= 0x900Fu) return 1;
+    return 0;
+}
+
 /* Aplica animacion/reposo y devuelve posiciones/normales transformadas para el modelo. */
 static int make_pose(const p6m_model *m, const p6m_view *v, float **out_pos, float **out_nrm, float **out_skin) {
     const uint32_t nv = m->nv;
@@ -132,6 +146,14 @@ static int make_pose(const p6m_model *m, const p6m_view *v, float **out_pos, flo
         }
         pos[3*i] = x; pos[3*i+1] = y; pos[3*i+2] = z;
         nrm[3*i] = nx; nrm[3*i+1] = ny; nrm[3*i+2] = nz;
+    }
+    if (model_is_head(m)) {
+        for (uint32_t i = 0; i < nv; i++) {
+            const float x = pos[3*i], y = pos[3*i+1], z = pos[3*i+2];
+            pos[3*i] = -z; pos[3*i+1] = -y; pos[3*i+2] = -x;
+            const float nx = nrm[3*i], ny = nrm[3*i+1], nz = nrm[3*i+2];
+            nrm[3*i] = -nz; nrm[3*i+1] = -ny; nrm[3*i+2] = -nx;
+        }
     }
     *out_pos = pos; *out_nrm = nrm; if (out_skin) *out_skin = skin; else free(skin);
     return 1;

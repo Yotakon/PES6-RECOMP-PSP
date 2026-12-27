@@ -32,7 +32,7 @@
 #define NOT_A_BALL   38
 #define VLBN_MODEL(i)   (0x00D00000u + (uint32_t)(i) * 0x400u)
 #define VLBN_TEXTURE(i) (VLBN_MODEL(i) + 0x200u)
-#define MAX_FILE        (0x200u * 2048u)
+#define MAX_FILE        (16u * 1024u * 1024u)   /* los P6M de balon miden hasta ~4,3 MB */
 #define MAX_BALLS 64
 
 /* Malla P6M dibujada por el GE en lugar del balon 0 del juego (que hace de sustituto). Se
