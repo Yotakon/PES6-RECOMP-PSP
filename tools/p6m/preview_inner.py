@@ -4,10 +4,10 @@
 Uso:
   preview_inner.py CUERPO.p6m SALIDA.p6m [--color RRGGBB] [--help]
 
-Copia el cuerpo y, si trae inner (nodo 0x65 cats 54/55), oculta las secciones de brazo
-que lo taparian en la previa (piel 3/31/34/35 y variantes de manga de los nodos 0x65,
-0x68, 0x71 y 0x7b en la zona de brazos), conserva manos y cuerpo, y pinta las piezas
-del inner (54/55/56) con un material rojo propio. No modifica el archivo de entrada.
+Copia el cuerpo y, si trae inner (nodo 0x65 cats 54/55), oculta la piel y las variantes
+de manga que lo taparian (deja la manga corta exterior 0x68 cats 3/31 y las manos) y
+pinta las piezas del inner (54/55/56) con un material rojo propio, como se ve la manga
+interior bajo una camiseta de manga corta. No modifica el archivo de entrada.
 Para la imagen:
   p6m render SALIDA.p6m previa.png --mode solid --dist 0.8 --size 900x900
 """
@@ -57,8 +57,9 @@ def main():
         p = V[ids]
         arm = p[:, 1].min() < 645 and p[:, 1].max() > 555 and (p[:, 0].max() > 150 or p[:, 0].min() < -150)
         is_inner = s["node"] == 0x65 and s["cat"] in INNER
+        is_short_sleeve = s["node"] == 0x68 and s["cat"] in (3, 31)
         is_hand = ((s["node"] == 0x65 and s["cat"] in (2, 42, 36, 37)) or s["node"] == 0x71)
-        if arm and not is_inner and not is_hand:
+        if arm and not is_inner and not is_short_sleeve and not is_hand:
             hidden += 1
             continue
         if is_inner:
