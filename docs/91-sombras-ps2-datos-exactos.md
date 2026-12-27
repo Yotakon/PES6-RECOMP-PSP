@@ -184,3 +184,10 @@ payload `(0,0,0,0)` a `0x3ee` y `C` a `0x3ef`:
   `(+1.28,-1.2)` (las sombras caian al lado contrario con el signo anterior). De noche
   las cuatro luces `sx - X/5120` con `sx,sz ∈ {-1,+1}` forman el mismo conjunto tras
   girar 180, asi que no cambian. Verificado en captura headless 8@490 (`cap_shadow_fix`).
+
+- **Signo de y y alfa en P6VK (27/12/2026):** las matrices T1/W del mundo P6VK que usa
+  `render_bridge` tienen la **y negativa hacia arriba** (pies ~0, cabeza ~-88; sombra
+  `y` de `-88..+3`), igual que `Y_ps2` del VU. Por tanto `alfa = C.y + C.x*y` (no
+  `C.y - C.x*y`, que daba alfa constante) y la proyeccion es `x' = x + y*Lx` con la
+  `L=(-1.28,+1.2)` de PS2 (en el codigo puente, con `L_p6=(+1.28,-1.2)`,
+  `dx = -y*Lx`). Ver captura `cap_shadow_fade` y docs/92.

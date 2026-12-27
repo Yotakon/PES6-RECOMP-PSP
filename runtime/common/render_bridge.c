@@ -1845,7 +1845,9 @@ static int shadow_push(pes6_render_bridge *b, float x, float y, float z, float a
 
 static void shadow_alpha(float y, float Cx, float Cy, float Lx, float Lz,
                          float *ox, float *oz, float *oa) {
-    float a = Cy - Cx * y;                  /* Y_ps2 = -y_mundo */
+    /* El mundo P6VK tiene y negativa hacia arriba (pies ~0, cabeza ~-88), igual que
+     * Y_ps2 del VU: alfa = C.y + C.x * Y_ps2; se apaga hacia la cabeza. */
+    float a = Cy + Cx * y;
     if (a < 0.0f) a = 0.0f;
     if (a > Cy) a = Cy;
     int ai = (int)a;                        /* FTOI0: trunca hacia cero */

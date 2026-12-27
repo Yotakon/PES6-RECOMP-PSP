@@ -28,7 +28,9 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   por cobertura exacta de la rejilla (`FUN_00186a60/186fe0/186ce0`, lógica `[-30000,30000)`)
   y override de cámara de `FUN_001afdd0`; `v118` por el blob del estadio con
   `d = view_z/focal` y el punto de profundidad ancla + `0.512*altura_cm`.
-  `alfa = trunc(clamp(C.y - C.x*y_mundo, 0, C.y))` (P6VK con `y` arriba +).
+  `alfa = trunc(clamp(C.y + C.x*y, 0, C.y))` (en P6VK las y de los cuerpos son
+  negativas hacia arriba, pies ~0 y cabeza ~-88, igual que `Y_ps2`; medido con
+  `PES6_SHADOW_LOG`: rango y de una sombra `[-88, +3]`).
 - **Luces y LOD:** en este mundo P6VK los ejes x,z estan girados 180 respecto al mundo PS2
   (el estadio P6M se dibuja con `stad_model` -x,-z), asi que la luz diurna PS2
   `(-1.28,+1.2)` pasa a `(+1.28,-1.2)`; bloque 0 con LOD PSP 1 (cercano) o bloque 1
@@ -199,3 +201,11 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   `cap_shadow_fix.ppm` (8@490). En lluvia/nieve `shadows_build` sale a proposito
   (`wk != 0`) y se usa la mascara 0x81 de `mask_auto_build`. Falta APK nueva y prueba
   visual en dispositivo.
+
+- **Alfa de la sombra (27/12/2026):** el codigo restaba `C.x*y` dando alfa constante
+  (`0.164` en todo el vertice, porque `y` es negativa): la sombra salia entera oscura
+  hasta la punta y el tramo lejano parecia una mancha difusa. El VU PS2 usa
+  `C.y + C.x*Y_ps2` y la `y` del mundo P6VK ya es `Y_ps2` (negativa arriba), asi que
+  ahora el alfa baja de `Cy` en los pies (~0.164) a ~0.02 en la cabeza y la sombra se
+  apaga hacia la punta como en la captura PS2 (`tmp/ps2states/despejado_dia/Screenshot.png`).
+  Captura headless `cap_shadow_fade.ppm` (8@490).
