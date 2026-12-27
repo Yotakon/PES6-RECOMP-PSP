@@ -1637,10 +1637,10 @@ static float sh_tri_cov(float px, float pz, const uint8_t *a, const uint8_t *b, 
         }
     }
     /* Longitudes |BC|, |Q-B| y |Q-A|, |P-A| (sqrtf = 0x1cd9e0). */
-    float f1 = f20 - f24;
+    const float f1 = f20 - f24;
     const float lenBC = sqrtf(f2 * f2 + f3 * f3);
-    float f0 = f21 - f25;
-    const float lenQB = sqrtf(f1 * f1 + f0 * f0);
+    const float fdz = f21 - f25;
+    const float lenQB = sqrtf(f1 * f1 + fdz * fdz);
     const float wQ = wb + (wc - wb) * lenQB / lenBC;
     const float lenQA = sqrtf(f20 * f20 + f21 * f21);
     const float lenPA = sqrtf((px - xa) * (px - xa) + (pz - za) * (pz - za));
