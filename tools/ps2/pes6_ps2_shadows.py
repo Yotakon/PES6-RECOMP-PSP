@@ -42,6 +42,7 @@ Uso real:
 """
 import argparse
 import io
+import math
 import os
 import struct
 import sys
@@ -495,6 +496,45 @@ def build_block0_geo(blocks, bi, body):
     return verts, face_ids, None
 
 
+
+def build_ball_geo(a, entry=39):
+    """Malla real del balon PS2 (0_text.afs entrada 39: 156 tri / 80 posiciones)."""
+    afs = getattr(a, "afs", None) or default_afs()
+    with open(afs, "rb") as f:
+        _fmt, ents = pes6_afs.read_toc(f)
+        raw = pm.read_entry(f, ents, entry)
+    d = pm.unwrap(raw)
+    if not d:
+        return None, None, "entrada %d no descomprime" % entry
+    if d[:4] == b"\x03\x00\xff\xff":
+        b = d
+    else:
+        bl = pm.parts(d)
+        if not bl:
+            return None, None, "entrada %d sin bloques de modelo" % entry
+        b = bl[0]
+    if b[:4] != b"\x03\x00\xff\xff":
+        return None, None, "entrada %d no es bloque de modelo PS2" % entry
+    remap = {}
+    verts = []
+    tris = []
+    for c, s in p2.ps2_chunks(b):
+        mem, idx, vs, tris_src = valid_tris(b, c, s)
+        for tri in tris_src:
+            out = []
+            for ad in tri:
+                p = mem[ad]
+                if p is None:
+                    return None, None, "vertice sin posicion"
+                key = tuple(p)
+                if key not in remap:
+                    remap[key] = len(verts)
+                    verts.append((p[0] / 16.0, p[1] / 16.0, p[2] / 16.0))
+                out.append(remap[key])
+            tris.append(tuple(out))
+    return verts, tris, None
+
+
 def cmd_header(a):
     """Genera el header C con vertices en espacio local de hueso (inv_bind * pos_en_reposo)."""
     blocks = load_entry(a)
@@ -561,11 +601,26 @@ def cmd_header(a):
     flat = [k for t in face_ids for k in t]
     for i in range(0, len(flat), 18):
         out.append("    " + ", ".join(str(x) for x in flat[i:i + 18]) + ",\n")
+    out.append("};\n\n")
+    bverts, btris, berr = build_ball_geo(a)
+    if berr:
+        raise SystemExit("balon: %s" % berr)
+    brad = max(math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) for p in bverts)
+    out.append("#define PS2_SHADOW_BALL_NV %d\n#define PS2_SHADOW_BALL_NTRI %d\n"
+               "#define PS2_SHADOW_BALL_R %.6ff\n" % (len(bverts), len(btris), brad))
+    out.append("static const float ps2_shadow_ball_local[%d][3] = {\n" % len(bverts))
+    for p in bverts:
+        out.append("    { %.6ff, %.6ff, %.6ff },\n" % p)
+    out.append("};\n")
+    out.append("static const uint16_t ps2_shadow_ball_idx[%d] = {\n" % (len(btris) * 3))
+    flat = [k for t in btris for k in t]
+    for i in range(0, len(flat), 18):
+        out.append("    " + ", ".join(str(x) for x in flat[i:i + 18]) + ",\n")
     out.append("};\n\n#endif\n")
     with open(a.out, "w") as f:
         f.write("".join(out))
-    print("header -> %s (bloque 0: %d v / %d tri; bloques 1/2 incluidos)" %
-          (a.out, len(verts), len(face_ids)))
+    print("header -> %s (bloque 0: %d v / %d tri; bloques 1/2 y balon: %d v / %d tri)" %
+          (a.out, len(verts), len(face_ids), len(bverts), len(btris)))
     return 0
 
 

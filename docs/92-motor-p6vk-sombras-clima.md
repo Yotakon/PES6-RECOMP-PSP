@@ -37,5 +37,11 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   ALPHA=0x44) → jugadores/balón → clima. Variables `PES6_SHADOWS=0`; stats
   `shadows`/`shadow_vertices`; CI `game_bridge_test --shadow [--night]` ya genera y usa
   variante 0 y 3 del estadio 2.
-- **Pendiente:** sombra del balón (malla PS2 real 156 tri/80 pos y copias 1/4 con k=4),
-  lluvia/nieve (máscara `0x0081`), y verificación visual en dispositivo.
+- **Balón:** malla real PS2 de la entrada **39** (`ps2_0_text.afs`: 156 triángulos / 80
+  posiciones, radio 5.7886) exportada por `pes6_ps2_shadows.py header`; se coloca con
+  el centro/rotación/radio del balón vivo y el mismo alfa VU1. `v114` por rejilla con
+  la posición lógica del balón (`pes6_ball_obj` o centro de mundo), `v118` = valor
+  cercano del blob; día 1 copia y noche 4 copias. `C.x`: día `Cy/(H*4)` y noche `Cy/H`
+  (valores C de los savestates PS2 verificados contra los alfas GS 21 y 16..19).
+- **Pendiente:** lluvia/nieve (pase texturado con máscara real `0x0081`; falta revertir
+  la generación exacta de los quads) y verificación visual en dispositivo.

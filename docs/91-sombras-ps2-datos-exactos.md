@@ -157,6 +157,11 @@ payload `(0,0,0,0)` a `0x3ee` y `C` a `0x3ef`:
   con hasta 4 influencias (local por hueso, hueso t1 global 0..18 y peso u8 0..128). Los
   slots de tabla 2 siguen al hueso padre de su par `(frame,padre)`; su deformación es la
   del padre. Datos en `runtime/common/ps2_shadow_data.h`.
+- **Balón:** entrada PS2 **39** (156 tri / 80 posiciones; 39/43/47 comparten conteo y
+  39 coincide con el dump); el header incluye `ps2_shadow_ball_local/idx`. Savestates:
+  día C=(0.0544,21.76) = `Cy/(100*4)`; noche C=(0.24,19.2) = `Cy/80`; `Cy=128*v114*near`
+  con `v114` por rejilla y `v118` fijo al valor cercano del blob. Alfas GS coherentes:
+  día 21; noche 16..19.
 - **Convención de signo:** el mundo P6VK tiene `y` positiva hacia arriba (cuerpo P6M
   0..673, campo en y=0); por tanto `Y_ps2 = -y_mundo`, `alfa = C.y - C.x*y_mundo` y la
   proyección es `x' = x - y*Lx`, `z' = z - y*Lz`. El punto de profundidad es el ancla del
