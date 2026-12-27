@@ -26,6 +26,14 @@
 #define SH_LIVE_MAX 48
 #define PS2_DAY_LIGHT_LX  1.28f             /* L diurna PS2 en ejes del mundo GE/P6M (giro 180) */
 #define PS2_DAY_LIGHT_LZ (-1.2f)
+/* Noche: las 4 direcciones en la alineacion de la sombra de dia/PSP (dia, opuesta y las dos
+ * perpendiculares en el plano del campo), con la misma longitud que la de dia. */
+static const float SH_DAY4[4][2] = {
+    {  PS2_DAY_LIGHT_LX, PS2_DAY_LIGHT_LZ },
+    { -PS2_DAY_LIGHT_LX, -PS2_DAY_LIGHT_LZ },
+    { -PS2_DAY_LIGHT_LZ,  PS2_DAY_LIGHT_LX },
+    {  PS2_DAY_LIGHT_LZ, -PS2_DAY_LIGHT_LX },
+};
 
 typedef struct {
     pes6_ge_pt *v;
@@ -579,14 +587,10 @@ static void shadow_build_vertices(const float view12[12]) {
             else
                 shadow_emit_block12(&ctx, (const float (*)[16])t1w, 1, PS2_DAY_LIGHT_LX, PS2_DAY_LIGHT_LZ, Cx, Cy);
         } else {
-            /* Noche: misma silueta que de dia (bloque 0 en LOD 0/1, bloque 1 en el resto) en
-             * las 4 direcciones de las torres de luz, no la plantilla en estrella (bloque 2). */
-            static const float sx[4] = { 1.0f, -1.0f, 1.0f, -1.0f };
-            static const float sz[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
-            const float X = wx, Z = wz;
+            /* Noche: misma silueta y misma alineacion que la sombra de dia/PSP, en sus 4
+             * direcciones (dia, opuesta y las dos perpendiculares en el plano del campo). */
             for (int k = 0; k < 4; k++) {
-                const float Lx = sx[k] - X / 5120.0f;
-                const float Lz = sz[k] - Z / 5120.0f;
+                const float Lx = SH_DAY4[k][0], Lz = SH_DAY4[k][1];
                 if (lod == 0 || lod == 1)
                     shadow_emit_block0(&ctx, (const float (*)[16])t1w, Lx, Lz, Cx, Cy);
                 else
@@ -622,14 +626,8 @@ static void shadow_build_vertices(const float view12[12]) {
             if (!night) {
                 shadow_emit_ball(&ctx, &bs, PS2_DAY_LIGHT_LX, PS2_DAY_LIGHT_LZ, Cx, Cy);
             } else {
-                static const float sx4[4] = { 1.0f, -1.0f, 1.0f, -1.0f };
-                static const float sz4[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
-                const float X = bm[12], Z = bm[14];
-                for (int k = 0; k < 4; k++) {
-                    const float Lx = sx4[k] - X / 5120.0f;
-                    const float Lz = sz4[k] - Z / 5120.0f;
-                    shadow_emit_ball(&ctx, &bs, Lx, Lz, Cx, Cy);
-                }
+                for (int k = 0; k < 4; k++)
+                    shadow_emit_ball(&ctx, &bs, SH_DAY4[k][0], SH_DAY4[k][1], Cx, Cy);
             }
         }
         g_ball.ok = 0;

@@ -398,14 +398,16 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
     (`cap_base_s600_on.ppm` vs `cap_base_s600_off.ppm`): 876 pixeles cambiados, todos mas
     oscuros y de la superficie del campo (cesped y 4 pixeles de linea gris); ningun pixel de
     jugador/balon cambia.
-  - Noche (`PES6_TEST_NIGHT=1`, `run_base_night_sil_on.log`): el juego elige la entrada 9582
+  - Noche (`PES6_TEST_NIGHT=1`, `run_base_night_final.log`): el juego elige la entrada 9582
     (`night=1`, `entrada=9582 grid=7216 blob=416`). Las sombras de noche usan la **misma
-    silueta que de dia** (bloque 0 en LOD 0/1, bloque 1 en el resto) repetida en las 4
-    direcciones de las torres de luz; ya no se usa la plantilla en estrella (bloque 2):
-    65712 vertices, alfa 0..0.298. Contra `PES6_SHADOWS=0`
-    (`cap_base_night_sil_on.ppm` vs `cap_base_night_off.ppm`): 2125 pixeles cambiados, todos
-    mas oscuros y de campo; ningun cuerpo cambia (1 pixel de un borde antialiasado del texto
-    del HUD cambia 1/255 al componerse el glifo sobre el cesped ya sombreado).
+    silueta que de dia** (bloque 0 en LOD 0/1, bloque 1 en el resto) y las **4 direcciones en
+    la alineacion de la sombra de dia/PSP**: `D=(+1.28,-1.2)`, `-D` y sus perpendiculares
+    `(1.2,1.28)` y `(-1.2,-1.28)` (misma longitud que `D`), para jugadores y balon; ya no se
+    usa la plantilla en estrella (bloque 2) ni las luces de esquina `sx - X/5120` que
+    quedaban mas cortas y formaban un capullo en vez de una X. Resultado: 65712 vertices de
+    jugador y 1872 de balon, alfa 0..0.298. Contra `PES6_SHADOWS=0`
+    (`cap_base_night_final.ppm` vs `cap_base_night_off.ppm`): 2688 pixeles cambiados, todos
+    mas oscuros y de campo; ningun cuerpo cambia.
 
 ## Config, log de Android y version_last (27/12/2026)
 
