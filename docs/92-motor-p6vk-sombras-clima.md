@@ -436,15 +436,12 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
 
 - Se vuelve a los **cuerpos convertidos desde PS2** (`tools/ps2/bodies_p6m.py` con
   `~/pes6data/ps2_0_text.afs`, 149 entradas 996..1144 en `tmp/bodies_p6m_ps2_raw/`). El inner
-  es el **real de PES 2021** (`inner.fmdl` `accessory`, 1797 v / 3330 tri, con pliegues de
-  tela): `tools/ps2/bodies_p6m_pes2021.py --skl .../body.skl --template
-  tmp/bodies_p6m_pc/body0996.p6m --retarget-huesos --skip-material skin_dirt` lo deja en
-  T-pose (`tmp/pes2021_body/inner_T_ps2.p6m`, caja x±295, y 576..622) y
-  `tools/p6m/add_inner_pes2021.py` lo pega como nodo 0x65 cat 54 en 146/149 cuerpos
-  (`tmp/bodies_p6m_ps2_real/`); sin brazos 1116/1117/1118. `validate --profile full`
-  149/149 PASS; 146 con `inner+mangas OK` en `p6mbody_test` (logs
-  `tmp/bodies_p6m_ps2_real_p6mbody.log`). El antiguo `add_inner.py` (duplicar la piel) queda
-  para los cuerpos PC antiguos.
+  se hace copiando la malla del brazo con `tools/p6m/add_inner.py` (cats 3/31 -> 54 y
+  34/35 -> 55): manga encima del brazo con textura de arrugas y corte en la muneca
+  (`|x| <= 298`), 146/149 con inner en `tmp/bodies_p6m_ps2/` (1116/1117/1118 sin brazos).
+  `validate --profile full` 149/149 PASS; `p6mbody_test` 149/149 PASS (146
+  `inner+mangas OK`). Se descarto el `inner.fmdl` de PES 2021 retargetado A->T: su brazo
+  queda ~7 u desplazado respecto al de PS2 y choca con la camisa.
 - `p6mbody.c` (`pose_from_rig`, LOD 13): los huesos `t2_*` colgados de un `t1` heredado
   (cuerpos PS2 con 46 huesos) van rigidos con el mismo ancestro y sus hijos `t2` heredan a su
   vez. Antes el LOD 13 PS2 daba error max 19,9; ahora `p6mbody_test` pasa 149/149 con error
@@ -454,7 +451,7 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   inner y piel restante no esten vacias, y que las mangas del nodo 0x68 (cats 3/31) sigan
   presentes con el mismo hash/geometria que antes de preparar el inner. Resultado en los 149
   PS2: 149 PASS, 146 con `inner+mangas OK` (`tmp/bodies_p6m_ps2_p6mbody.log`).
-- Los 149 `body0996..1144.p6m` PS2+inner real se copiaron a
+- Los 149 `body0996..1144.p6m` PS2+inner se copiaron a
   `/storage/emulated/0/PES6Recomp/assets/bodies/` sustituyendo los de PC (md5 149/149
   identico al directorio generado). La previa visible con la textura de arrugas esta en
   `tmp/preview_ps2inner/previa_ps2_p6m_inner.png` (`tools/p6m/preview_inner.py`, `--mode tex`).

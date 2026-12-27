@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Agrega a los cuerpos P6M de PC las piezas del inner (nodo 0x65, cats 54 y 55; docs/87).
+"""Agrega a los cuerpos P6M (PS2 o PC) las piezas del inner (nodo 0x65, cats 54 y 55; docs/87).
 
     add_inner.py DIRECTORIO     (modifica en el sitio los body*.p6m con piel de brazo)
 
-54 sustituye la piel 3/31 (brazo) y 55 la 34/35 (muneca). Lo original queda intacto."""
+54 sustituye la piel 3/31 (brazo) y 55 la 34/35 (muneca) con una copia encima del brazo;
+el runtime aplica la textura de arrugas y el corte en la muneca. Lo original queda intacto."""
 import glob, os, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

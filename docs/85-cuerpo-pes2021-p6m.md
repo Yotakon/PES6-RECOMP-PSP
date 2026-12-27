@@ -799,12 +799,11 @@ Vitor Roque + interna de Salah, ver comando y pruebas arriba).
   (larga `--cats 0,4,20`; encajadas `0,4,19` y `0,3,19`); previa actualizada en
   `/storage/emulated/0/Download/preview_pes2021_kit_london.png`.
 
-## Inner real de PES 2021 en los cuerpos PS2 (27/12/2026)
+## Inner en los cuerpos PS2: copia de la malla del brazo (27/12/2026)
 
-- El inner de los cuerpos PS2 ya no es una copia de la piel del brazo: se usa el
-  `inner.fmdl` real de `dt00_x64` (pieza `accessory`; 1797 v / 3330 tri con pliegues),
-  convertido con `bodies_p6m_pes2021.py --retarget-huesos --skip-material skin_dirt` a
-  T-pose (caja x±295, y 576..622) y pegado por `tools/p6m/add_inner_pes2021.py` como
-  nodo 0x65 cat 54 en 146/149 cuerpos PS2 (`tmp/bodies_p6m_ps2_real/`). La previa con
-  la textura de arrugas (`inner_shade.h`) esta en
-  `tmp/preview_ps2inner/previa_ps2_p6m_inner.png`. Doc `docs/92`.
+- El inner de los cuerpos PS2 es la copia de la malla de piel del brazo con
+  `tools/p6m/add_inner.py` (cats 3/31 -> 54 y 34/35 -> 55), con textura de arrugas y
+  corte en la muneca; no se usa el `inner.fmdl` de PES 2021 porque su retarget A->T
+  queda ~7 u desplazado respecto al brazo PS2 y choca con la camisa. La previa con
+  la textura (`inner_shade.h`) esta en `tmp/preview_ps2inner/previa_ps2_p6m_inner.png`.
+  Doc `docs/92`.

@@ -11,13 +11,13 @@
 - **Puño**: al cargar el cuerpo (`pes6_inner_prepare`) la pieza 55 se corta recta en |x| = 298 (el
   anillo más angosto de la muñeca), la piel desde ahí hasta la mano pasa a la categoría 56 y las
   piezas 54/55 reciben UV cilíndricas. Los P6M no cambian.
-- Los cuerpos usados son los 149 convertidos desde PS2 (`tmp/bodies_p6m_ps2_real`, ver docs/92).
-  El inner real es el de PES 2021 (`inner.fmdl` pieza `accessory`, sin `skin_dirt`) convertido
-  con `tools/ps2/bodies_p6m_pes2021.py --retarget-huesos --skip-material skin_dirt` (queda en
-  T-pose, 1797 v / 3330 tri, caja x±295 y±23, huesos t1_00..t1_18) y pegado con
-  `tools/p6m/add_inner_pes2021.py DIRECTORIO INNER.p6m` como cat 54 en 146/149 cuerpos
-  (1116/1117/1118 sin brazos). El viejo `add_inner.py` (duplicar la piel del brazo) queda como
-  respaldo historico. `tools/p6mbody_test.c` verifica la manga del nodo 0x68 (cats 3/31).
+- Los cuerpos usados son los 149 convertidos desde PS2 (`tmp/bodies_p6m_ps2/`, ver docs/92).
+  El inner se hace copiando la malla de piel del brazo (cats 3/31 -> 54 y 34/35 -> 55) con
+  `tools/p6m/add_inner.py`: queda como una manga encima del brazo, con las UV cilindricas y la
+  textura de arrugas; el runtime hace el corte en la muneca (|x| <= 298) y conserva la piel de
+  la muneca en cat 56. 146/149 con inner (1116/1117/1118 sin brazos). Se probo a parte el
+  `inner.fmdl` de PES 2021 retargetado y se descarto: queda desplazado ~7 u respecto al brazo
+  PS2 y choca con la camisa. `tools/p6mbody_test.c` verifica la manga del nodo 0x68 (cats 3/31).
 
 
 ## Nota P6VK (26/12/2026)
