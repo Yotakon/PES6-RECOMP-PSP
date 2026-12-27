@@ -3277,7 +3277,9 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         if (!px) px = (uint32_t *)malloc(sizeof(uint32_t) * PES6_LAUNCHER_MAX_PIXELS);
         if (!px) return NULL;
         pes6_launcher l;
-        pes6_launcher_init(&l, v, n, i >= 0 ? i : pes6_version_last(io_root, v, n), &settings, 1);
+        int last = i >= 0 ? i : pes6_version_find(v, n, settings.version);
+        if (last < 0) last = 0;
+        pes6_launcher_init(&l, v, n, last, &settings, 1);
         pes6_launcher_set_patches(&l, mods, v, PES6_PATCH_MAX + 1, 1);
         pes6_launcher_set_root(&l, io_root);
         pes6_launcher_set_online(&l);
@@ -3819,11 +3821,6 @@ void android_main(struct android_app *app) {
     g_app_root = dir;
     char path[768];
     snprintf(path, sizeof path, "%s/pes6.log", dir);
-    {   /* el log de la sesion anterior se guarda: si el juego se cerro, su pila esta ahi */
-        char prev[800];
-        snprintf(prev, sizeof prev, "%s/pes6_anterior.log", dir);
-        rename(path, prev);
-    }
     static char logbuf[1 << 16];
     if (freopen(path, "w", stderr)) setvbuf(stderr, logbuf, _IOFBF, sizeof logbuf);
     pes6_crash_init();                           /* una señal fatal deja la pila en pes6.log */
@@ -3891,7 +3888,7 @@ void android_main(struct android_app *app) {
     snprintf(mods, sizeof mods, "%s/mods", dir);
     extract_mods(app->activity->assetManager, mods);
     snprintf(g_iso_path, sizeof g_iso_path, "%s", iso);
-    psp_io_set_root(dir);                       /* the lobby's net_id (online.c) lives there too */
+    psp_io_set_root(dir);                       /* config/net_id (online.c) hangs from here */
     setenv("PES6_DISC_ISO", iso, 1);
     setenv("PES6_IO_ROOT", dir, 1);
     const pes6_version *version = choose_version(dir, mods);
@@ -3966,6 +3963,7 @@ void android_main(struct android_app *app) {
     if (pes6_version_apply(version, dir, mods) != 0) { LOGE("cannot prepare the chosen version"); return; }
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_inner_init(dir);
+    pes6_playerlist_init(dir);                   /* config/playerlist.txt (docs/45) */
     pes6_balls_init(dir);                        /* solo assets/balls/*.p6m nativos (docs/45) */
     pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* solo assets/kits.p6pak (docs/82/84) */
     pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */

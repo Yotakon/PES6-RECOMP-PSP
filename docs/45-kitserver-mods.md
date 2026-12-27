@@ -380,7 +380,7 @@ original. El balón elegido se guarda en `balls/last.txt`.
 
 ## playerlist.txt y registros (15/12/2026)
 
-- `<mods>/playerlist.txt` (raíz de mods, se crea si falta): `ID : nombre` de los 4783 jugadores, como el de Kitserver. Sirve para saber el ID de un jugador.
+- `<raiz>/config/playerlist.txt` (se crea si falta; antes en `mods/playerlist.txt`): `ID : nombre` de los 4783 jugadores, como el de Kitserver. Sirve para saber el ID de un jugador.
 - Los `map.txt` de caras, pelo (`.mesh`) y botines aceptan el nombre en vez del ID: `Henry,"henry.png"` (sin acentos ni mayúsculas, nombre exacto como en la lista; el primero con ese nombre gana).
 - Ya no se crean `balls_log.txt` ni `kits_log.txt` (van a `pes6.log`) ni la carpeta `drivers`; los dos registros viejos y `drivers` vacía se borran al abrir.
 

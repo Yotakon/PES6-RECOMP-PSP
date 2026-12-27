@@ -30,7 +30,7 @@
  * the global broadcast, to each interface's directed broadcast and -- while
  * nobody has answered -- to every address of the local /24 one by one, since
  * phones often drop incoming broadcast. The MAC comes from a random id kept in
- * <io root>/net_id, so it is stable per device and differs between devices.
+ * <io root>/config/net_id, so it is stable per device and differs between devices.
  *
  * The match rate (docs/15 §18): each console says in its CAPS the rate its menu asks for. The
  * peer whose challenge we accepted, or who accepted ours, is the opponent; a match against it
@@ -68,6 +68,7 @@
  *                                with wall ms, scene frame, ports and length
  */
 #include "net.h"
+#include "confdir.h"
 #include "rules.h"
 #include "pes6_addrs.h"
 #include "pes6_game.h"
@@ -242,12 +243,14 @@ static void call_guest(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2, uint3
 
 /* ---- the socket ----------------------------------------------------------- */
 
-/* A random id for this device, created once and kept in <io root>/net_id. */
+/* A random id for this device, created once and kept in <io root>/config/net_id. */
 static uint32_t device_id(void) {
     static uint32_t id;
     if (id) return id;
     char path[1024];
-    snprintf(path, sizeof path, "%s/net_id", psp_io_root() ? psp_io_root() : ".");
+    const char *root = psp_io_root() ? psp_io_root() : ".";
+    pes6_config_move_old(root, "net_id", "net_id");
+    pes6_config_path(path, sizeof path, root, "net_id");
     FILE *f = fopen(path, "r");
     if (!f || fscanf(f, "%x", &id) != 1 || !id) {
         FILE *r = fopen("/dev/urandom", "rb");

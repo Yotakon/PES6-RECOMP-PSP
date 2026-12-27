@@ -108,6 +108,7 @@ add_executable(pes6
     ../common/online.c
     ../common/osk.c
     ../common/settings.c
+    ../common/confdir.c
     ../common/lang.c
     ../common/version.c
     ../common/afs_mods.c

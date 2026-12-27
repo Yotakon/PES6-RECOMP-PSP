@@ -1,4 +1,5 @@
 #include "inner.h"
+#include "confdir.h"
 #include "inner_shade.h"
 #include <math.h>
 #include <stdlib.h>
@@ -24,7 +25,8 @@ static void mark(int p, int on) {
 void pes6_inner_init(const char *dir) {
     memset(g_has, 0, sizeof g_has);
     g_count = 0;
-    snprintf(g_path, sizeof g_path, "%s/inner.txt", dir);
+    pes6_config_move_old(dir, "inner.txt", "inner.txt");
+    pes6_config_path(g_path, sizeof g_path, dir, "inner.txt");
     FILE *f = fopen(g_path, "r");
     if (!f) return;
     int p;

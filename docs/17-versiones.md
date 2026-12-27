@@ -27,7 +27,7 @@ y genera `DATA.BIN` con `tools/chile_apertura2007.py`; los `.orig` nunca se copi
 | `PES6_MOD` | vacío: ninguna textura | `<id>`: solo `mods/<id>/textures` |
 
 - **Guardados separados**: `vendor/psprecomp/src/hle/misc.c` usa `PES6_SAVEDATA` si está definida
-  (si no, `<raíz>/SAVEDATA`) y crea la ruta completa al guardar. La raíz de E/S no cambia: `net_id`
+  (si no, `<raíz>/SAVEDATA`) y crea la ruta completa al guardar. La raíz de E/S no cambia: `config/net_id`
   (identidad en red) y `env.txt` siguen siendo uno por dispositivo. El *player file* de WIRELESS es
   un guardado más, así que cada versión tiene el suyo.
 - **Primer arranque de un mod**: se copia `mods/<id>/save/*` a su `SAVEDATA` (sin pisar lo que ya
@@ -35,7 +35,7 @@ y genera `DATA.BIN` con `tools/chile_apertura2007.py`; los `.orig` nunca se copi
 - **Mods**: el reemplazo de texturas (`ge.c`) se inicializa con la primera textura, no al arrancar el
   GE (el menú se dibuja con el GE ya en marcha), y con `PES6_MOD` definida escanea solo ese mod;
   sin definir, todos (para las herramientas).
-- La elección se recuerda en `<raíz E/S>/version_last.txt` y el menú la preselecciona.
+- La elección se recuerda en `<raíz E/S>/settings.txt` (`version=`) y el menú la preselecciona. `version_last.txt` ya no se usa.
 
 ## 3. El menú (`runtime/common/launcher.c`)
 

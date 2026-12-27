@@ -31,7 +31,7 @@ anterior de este documento se basaba en ellos.
 ## En el port
 
 - `ml_dev.c` (reglas), `ml_dev_game.c` (disparo).
-- Curvas: `<carpeta raíz>/ml_curves.bin`, del disco del usuario
+- Curvas: `<carpeta raíz>/config/ml_curves.bin`, del disco del usuario
   (`tools/ps2_ml_curves.py masterleague.ovl --export ml_curves.bin`). Sin él, las 6 primeras por posición.
 - Solo partidos empezados desde la Liga Master, y solo la plantilla propia: equipo en
   `*0x08C16080 + 0x49CA5`, plantillas en `+0x4B760` (id en +0; accesor `0x08896B90`).
@@ -186,7 +186,7 @@ En el menú principal de la Liga Máster: **SELECT** abre los resultados del úl
   al final del `DATA.BIN` de la Liga Máster (`SAVEDATA/ULES00476*/DATA.BIN`, 801 792 B de base).
   Un gancho en `sceUtilitySavedata` (`psp_savedata_notify`) lo lee al cargar, lo reescribe al
   guardar y borra los antiguos `ml_dev.bin`/`ml_hist.bin` de la raíz tras migrarlos. La curva sigue
-  en `<raíz>/ml_curves.bin`.
+  en `<raíz>/config/ml_curves.bin`.
 - Al cargar otra partida (o empezar una nueva sin pie) se limpia el estado de la anterior; al entrar
   en la escena 7 se reaplican las habilidades a la base y se restauran los resultados del último
   partido para que la pestaña «Resultados» y «Mi curva» lean lo ganado.

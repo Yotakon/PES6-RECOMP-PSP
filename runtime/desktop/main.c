@@ -28,6 +28,7 @@
 #include "../common/boots.h"
 #include "../common/kserv.h"
 #include "../common/inner.h"
+#include "../common/playerlist.h"
 #include "../common/kits.h"
 #include "../common/balls.h"
 #include "../common/stadiums.h"
@@ -554,7 +555,9 @@ int main(int argc, char **argv) {
         int i = pes6_version_find(v, n, want);
         if (i < 0 && want && *want) { fprintf(stderr, "unknown version '%s'\n", want); return 1; }
         if (i < 0 && menu) {
-            i = pes6_window_launcher(v, &n, PES6_PATCH_MAX + 1, pes6_version_last(psp_io_root(), v, n), &settings, mods);
+            int last = pes6_version_find(v, n, settings.version);
+            if (last < 0) last = 0;
+            i = pes6_window_launcher(v, &n, PES6_PATCH_MAX + 1, last, &settings, mods);
             if (i < 0) return 0;                      /* window closed in the menu */
             snprintf(settings.version, sizeof settings.version, "%s", v[i].id);
             pes6_settings_save(&settings, psp_io_root());
@@ -571,7 +574,8 @@ int main(int argc, char **argv) {
             fprintf(stderr, "version %s: cannot prepare its save\n", v[i].id);
             return 1;
         }
-        pes6_inner_init(psp_io_root());         /* <raiz>/inner.txt: inner por jugador (docs/87) */
+        pes6_inner_init(psp_io_root());         /* <raiz>/config/inner.txt: inner por jugador (docs/87) */
+        pes6_playerlist_init(psp_io_root());    /* <raiz>/config/playerlist.txt (docs/45) */
         pes6_kits_init(psp_io_root(), mods, v[i].id);   /* solo assets/kits.p6pak (docs/82/84) */
         pes6_balls_init(mods);                  /* solo assets/balls/*.p6m nativos (docs/45) */
         pes6_boots_init(psp_io_root());         /* assets/boots.p6pak (el launcher puede importarlo antes) */

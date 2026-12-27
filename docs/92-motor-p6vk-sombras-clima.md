@@ -348,8 +348,8 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   identica a `cap_cloth2.ppm`. El coste de tela en dispositivo (nucleos grandes, O2) no
   se ha medido aun; la prueba con APK nueva dira si el presupuesto de 16,7 ms se cumple
   con tela activa (sin tela el headless O2 ya da 12,16 ms en la ventana 600).
-- **Limpieza de `mods`:** `pick_root` ya no crea `mods/` ni sus subcarpetas y se quita
-  `pes6_playerlist_init(mods)`; `balls.c` y `stadiums.c` guardan `last.txt` en
+- **Limpieza de `mods`:** `pick_root` ya no crea `mods/` ni sus subcarpetas y `pes6_playerlist_init`
+  escribe en `<raiz>/config/playerlist.txt` (migra `mods/playerlist.txt`); `balls.c` y `stadiums.c` guardan `last.txt` en
   `assets/balls/last.txt` y `assets/stadiums/last.txt` (con lectura de respaldo de la
   ruta antigua). `extract_mods` migra `mods/balls/last.txt`, `mods/stadiums/last.txt` y
   `mods/models` (a `<raiz>/models`) y borra `mods/` si el APK no trae indice de mods y no
@@ -406,3 +406,20 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
     (`cap_base_night_sil_on.ppm` vs `cap_base_night_off.ppm`): 2125 pixeles cambiados, todos
     mas oscuros y de campo; ningun cuerpo cambia (1 pixel de un borde antialiasado del texto
     del HUD cambia 1/255 al componerse el glifo sobre el cesped ya sombreado).
+
+## Config, log de Android y version_last (27/12/2026)
+
+- Nuevo `runtime/common/confdir.c|h` (`pes6_config_path`, `pes6_config_move_old`): los archivos
+  de configuracion del jugador viven en `<raiz>/config/`:
+  `net_id`, `ml_curves.bin`, `inner.txt` y `playerlist.txt`. Al primer uso se migran las rutas
+  viejas (`<raiz>/net_id`, `<raiz>/ml_curves.bin`, `<raiz>/inner.txt`,
+  `<raiz>/mods/playerlist.txt`) y `pes6_playerlist_init(root)` vuelve a llamarse al arrancar
+  (escritorio y Android) para crear `config/playerlist.txt` si falta.
+- Android ya no rota `pes6.log` a `pes6_anterior.log`: el log de la sesion se abre de cero en
+  `pes6.log` y no se genera el archivo anterior.
+- `version_last.txt` eliminado: `pes6_version_last()` desaparece y el lanzador preselecciona la
+  version guardada en `settings.txt` (`version=`). El archivo viejo sin uso se borra al aplicar
+  la version.
+- Verificado en escritorio con una raiz temporal (`tmp/cfgtest`): `net_id`, `ml_curves.bin`,
+  `inner.txt` y `mods/playerlist.txt` viejos quedan movidos a `config/` y `version_last.txt`
+  desaparece; `build` de escritorio OK. La build Android no se compila en local (solo CI).

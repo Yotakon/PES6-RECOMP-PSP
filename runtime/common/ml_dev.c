@@ -1,5 +1,6 @@
 /* PES6PORT — Master League player development (see ml_dev.h, docs/50). */
 #include "ml_dev.h"
+#include "confdir.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -842,7 +843,8 @@ int pes6_ml_dev_load(const char *io_root) {
     dev_reset_state();
     char path[1024];
     g_full = 0;
-    snprintf(path, sizeof path, "%s/ml_curves.bin", g_io_root);
+    pes6_config_move_old(g_io_root, "ml_curves.bin", "ml_curves.bin");
+    pes6_config_path(path, sizeof path, g_io_root, "ml_curves.bin");
     FILE *c = fopen(path, "rb");
     if (c) {
         static int16_t all[PES6_ML_CURVES][PES6_ML_AGES];     /* little-endian, as the hosts */

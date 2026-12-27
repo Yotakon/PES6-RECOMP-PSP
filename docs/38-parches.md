@@ -175,7 +175,7 @@ escritorio. Capturas: `build/shots/patches2/f*.png` (escritorio, `PES6_LAUNCHER_
 ```
 
 - Cada fila: nombre, autor, versión, tamaño en disco y si está activa (●). Tocar una la activa: es la que juega
-  Jugar. Es la misma elección que la fila de versión de antes (`version_last.txt`).
+  Jugar. Es la misma elección que la fila de versión de antes (guardada en `settings.txt`, `version=`).
 - La línea de abajo es la descripción del parche enfocado, o el mensaje del último import (aceptado o el motivo del
   rechazo).
 - **Importar** abre el selector de archivos de Android (el mismo de la ISO, `IsoPicker.java`, `*/*`). El trabajo va

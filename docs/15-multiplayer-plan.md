@@ -151,7 +151,7 @@ VISITA y el reloj a la par (sin desincronización visible en ~18 min de juego).
   3658 → partido (sigue siendo la escena 15).
 - BYE tras ESTABLISHED se entrega como evento 10 (antes CANCEL).
 - **Preparado para Android (sin probar en teléfono):** MAC = hash de un id aleatorio guardado en
-  `<raíz E/S>/net_id` (el host es "localhost" en todos los teléfonos); HELLO también a la
+  `<raíz E/S>/config/net_id` (el host es "localhost" en todos los teléfonos); HELLO también a la
   difusión dirigida de cada interfaz y, mientras no hay pares, barrido unicast del /24 cada 3 s;
   permisos `INTERNET`/`ACCESS_NETWORK_STATE`/`ACCESS_WIFI_STATE`; nombre del player file por
   defecto `PES<nnnn>` distinto por dispositivo.

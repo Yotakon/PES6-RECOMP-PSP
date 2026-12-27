@@ -25,9 +25,6 @@ typedef struct {
  * 0 when none is named. Otherwise [0] is the original. */
 int pes6_versions_list(const char *mods_dir, pes6_version *out, int max);
 
-/* Index of the version last chosen (remembered under the io root), or 0. */
-int pes6_version_last(const char *io_root, const pes6_version *v, int n);
-
 /* Index of the version named `id` (PES6_VERSION), or -1. */
 int pes6_version_find(const pes6_version *v, int n, const char *id);
 

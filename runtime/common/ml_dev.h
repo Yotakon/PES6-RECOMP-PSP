@@ -9,7 +9,7 @@
  * the end), so every saved career keeps its own growth and curve. The old root sidecars
  * <io root>/ml_dev.bin ("MLD6") and <io root>/ml_hist.bin ("MLH1") are only read once to
  * migrate and then removed; they are never written again.
- * Curves (the user's own disc, not in the repo): <io root>/ml_curves.bin, 256 x 30 int16
+ * Curves (the user's own disc, not in the repo): <io root>/config/ml_curves.bin, 256 x 30 int16
  *   (tools/ps2_ml_curves.py --export). Without it only the first six are available.
  */
 #ifndef PES6_ML_DEV_H

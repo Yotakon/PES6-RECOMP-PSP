@@ -1,5 +1,6 @@
 /* PES6PORT -- playerlist.txt: ver playerlist.h. */
 #include "playerlist.h"
+#include "confdir.h"
 #include "playerlist_data.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -49,13 +50,15 @@ static void load(void) {
     }
 }
 
-void pes6_playerlist_init(const char *mods) {
-    char path[700];
-    static const char *const old[] = { "balls_log.txt", "kits_log.txt" };      /* los registros viejos: ahora van a pes6.log */
-    for (unsigned i = 0; i < 2; i++) { snprintf(path, sizeof path, "%s/%s", mods, old[i]); unlink(path); }
-    snprintf(path, sizeof path, "%s/../drivers", mods);                            /* carpeta ya sin uso (solo si esta vacia) */
+void pes6_playerlist_init(const char *root) {
+    char path[1024];
+    pes6_config_move_old(root, "playerlist.txt", "mods/playerlist.txt");
+    pes6_config_move_old(root, "playerlist.txt", "playerlist.txt");
+    static const char *const old[] = { "mods/balls_log.txt", "mods/kits_log.txt" };   /* los registros viejos: ahora van a pes6.log */
+    for (unsigned i = 0; i < 2; i++) { snprintf(path, sizeof path, "%s/%s", root, old[i]); unlink(path); }
+    snprintf(path, sizeof path, "%s/drivers", root);                              /* carpeta ya sin uso (solo si esta vacia) */
     rmdir(path);
-    snprintf(path, sizeof path, "%s/playerlist.txt", mods);
+    pes6_config_path(path, sizeof path, root, "playerlist.txt");
     FILE *f = fopen(path, "rb");
     if (f) { fclose(f); return; }
     f = fopen(path, "wb");

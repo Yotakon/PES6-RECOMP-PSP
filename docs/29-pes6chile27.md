@@ -271,7 +271,7 @@ o **No** (el original: sin escudos, caras, texturas del parche, con su guardado 
 `<raíz>/SAVEDATA`, aparte del del parche). Con **No** tampoco suenan las canciones del usuario
 (`atrac.c`: sin `mods/music` si `PES6_MOD` está vacío) ni se carga el fondo del menú propio
 (`ge.c`: `mods/common` solo con una versión mod): música y fondo de Konami. Es el juego de
-fábrica; solo quedan los ajustes del port (controles, resolución, sin demo en el título). La elección se recuerda (`version_last.txt`). Sin menú
+fábrica; solo quedan los ajustes del port (controles, resolución, sin demo en el título). La elección se recuerda en `settings.txt` (`version=`). Sin menú
 (guiones, `PES6_MENU=0`) se arranca el parche, como antes; `PES6_VERSION=original` sigue valiendo
 aunque falten los datos del parche (lo usa la regresión). Con seis filas (APK `iso`) las filas
 miden 24 unidades en vez de 28.

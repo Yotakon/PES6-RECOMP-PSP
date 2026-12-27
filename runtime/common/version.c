@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static int cmp_id(const void *a, const void *b) {
     return strcmp(((const pes6_version *)a)->id, ((const pes6_version *)b)->id);
@@ -53,19 +54,6 @@ int pes6_version_find(const pes6_version *v, int n, const char *id) {
     for (int i = 0; id && i < n; i++)
         if (!strcmp(v[i].id, id)) return i;
     return -1;
-}
-
-int pes6_version_last(const char *io_root, const pes6_version *v, int n) {
-    char path[1024], id[64] = "";
-    snprintf(path, sizeof path, "%s/version_last.txt", io_root);
-    FILE *f = fopen(path, "r");
-    if (f) {
-        if (!fgets(id, sizeof id, f)) id[0] = 0;
-        fclose(f);
-    }
-    id[strcspn(id, "\r\n")] = 0;
-    const int i = pes6_version_find(v, n, id);
-    return i < 0 ? 0 : i;
 }
 
 static void mkdirs(const char *path) {
@@ -181,8 +169,7 @@ int pes6_version_apply(const pes6_version *v, const char *io_root, const char *m
 
     char path[1024];
     snprintf(path, sizeof path, "%s/version_last.txt", io_root);
-    FILE *f = fopen(path, "w");
-    if (f) { fprintf(f, "%s\n", v->id); fclose(f); }
+    unlink(path);                               /* archivo viejo sin uso */
     fprintf(stderr, "[version] %s: saves in %s, mods %s\n", v->title, saves, original ? "none" : v->id);
     return 0;
 }

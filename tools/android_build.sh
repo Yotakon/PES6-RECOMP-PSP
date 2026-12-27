@@ -124,7 +124,7 @@ for lib in libpes6.so libpes6_gl.so libpes6_vk.so; do
     if [ "$TERMUX" = 1 ]; then STRIP=llvm-strip; else STRIP=$("$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -h >/dev/null 2>&1 && echo "$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip); fi
     "$STRIP" -o "$OUT/pkg/lib/$ABI/$lib" "$ROOT/runtime/android/build/$lib"
 done
-# Simbolos de la libreria del juego sin recortar: el log de un cierre trae direcciones (pes6_anterior.log) y
+# Simbolos de la libreria del juego sin recortar: el log de un cierre trae direcciones (pes6.log) y
 # con este mapa se ve en que funcion estaban. Va como archivo aparte, no dentro del APK.
 NM=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-nm 2>/dev/null | head -1 || true)
 [ -n "$NM" ] || NM=$(command -v llvm-nm || true)

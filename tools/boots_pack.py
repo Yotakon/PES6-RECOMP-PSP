@@ -23,7 +23,7 @@ Comandos:
 Ejemplo con el GDB real del telefono:
   python3 tools/boots_pack.py build data/boots.p6pak \
       --gdb /storage/emulated/0/PSP/PLUGINS/pes6_kitserver/GDB/boots \
-      --players /storage/emulated/0/PES6Recomp/mods/playerlist.txt
+      --players /storage/emulated/0/PES6Recomp/config/playerlist.txt
   python3 tools/boots_pack.py inspect data/boots.p6pak
 """
 import argparse
