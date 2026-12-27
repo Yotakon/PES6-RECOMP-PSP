@@ -83,10 +83,12 @@ Los dos relojes del aleteo se pasan reducidos a una vuelta (el `sin()` de un mó
   caja y plano antes de proyectar; si el punto esta dentro del triangulo lo empuja a `margen`
   por la normal, y si esta fuera usa el lado/vertice mas cercano a menos de `margen`. Se aplica
   una vez por subpaso, al final de las 4 iteraciones de aristas.
-- **Pruebas:** `tools/p6mcloth_test.c` con `body0996` PS2 y PC: movimiento max **13,96 cm**,
-  **0 fallos**; ASAN+UBSAN sin avisos. `game_bridge_test --body-tex --cloth` (22 telas) OK.
-  Sobre este telefono el coste de `p6mcloth_test` pasa de 0,78 s a 0,94 s por cuerpo (240
-  cuadros, ~+20 %).
+- **Pruebas:** `tools/p6mcloth_test.c` con los 149 cuerpos PC: movimiento max **14,00 cm**,
+  **0 fallos**; el tope blando de 14 cm se supera como mucho 0,264 cm por el margen de
+  colision (0,358 cm), por lo que la prueba admite `+0,36 cm`. Con `body0996` PS2 y PC:
+  max 13,96 cm, 0 fallos; ASAN+UBSAN sin avisos. `game_bridge_test --body-tex --cloth`
+  (22 telas) OK. Sobre este telefono el coste de `p6mcloth_test` pasa de 0,78 s a 0,94 s
+  por cuerpo (240 cuadros, ~+20 %).
 - **Pendiente:** `cloth.comp` (tela en GPU del GE) aun no replica esta colision; el 3D de P6VK
   usa el camino CPU del puente (`p6mcloth_step`, con colision). En el GE de respaldo se puede
   forzar `PES6_GPU_CLOTH=0` para usar la CPU con la misma colision.

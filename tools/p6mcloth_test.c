@@ -60,7 +60,9 @@ int main(int argc, char **argv) {
                 for (uint32_t i = 0; i < p6mcloth_nodes(c); i++) {
                     const float l = sqrtf(q[3 * i] * q[3 * i] + q[3 * i + 1] * q[3 * i + 1] + q[3 * i + 2] * q[3 * i + 2]);
                     const float cm = l / (0.5f * 419.515f) * 100;
-                    if (!isfinite(l) || cm > 14.01f * p6mcloth_node_weight(c, i) + 0.001f) fails++;
+                    /* el tope de 14 cm es blando; la colision dura puede empujar hasta el
+                     * margen de piel (0,75 u = 0,358 cm con la escala 0,5 de esta prueba). */
+                    if (!isfinite(l) || cm > 14.01f * p6mcloth_node_weight(c, i) + 0.36f) fails++;
                     if (cm > top) top = cm;
                 }
             }
