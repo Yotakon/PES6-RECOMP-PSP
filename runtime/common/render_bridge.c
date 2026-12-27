@@ -11,6 +11,7 @@
 #include "ps2_shadow_data.h"
 
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -874,6 +875,94 @@ static bridge_cloth *cloth_prepare(const p6m_model *M, int loose_ok) {
     }
     if (!c->cloth[0] && !c->cloth[1]) { cloth_free(c); return NULL; }
     return c;
+}
+
+#define CLOTH_MAX_JOBS 64
+#define CLOTH_MAX_THREADS 4
+typedef struct {
+    const p6mcloth *pc;
+    p6mcloth_state *st;
+    const float *pose;
+    uint64_t vblank;
+} cloth_job;
+
+static struct {
+    int init, threads;
+    pthread_t tid[CLOTH_MAX_THREADS];
+    pthread_mutex_t mu, done_mu;
+    pthread_cond_t work, done;
+    cloth_job jobs[CLOTH_MAX_JOBS];
+    int n, next, finished;
+    unsigned gen, seen;
+    int quit;
+} g_cw = {
+    .mu = PTHREAD_MUTEX_INITIALIZER,
+    .done_mu = PTHREAD_MUTEX_INITIALIZER,
+    .work = PTHREAD_COND_INITIALIZER,
+    .done = PTHREAD_COND_INITIALIZER,
+};
+
+static void *cloth_worker(void *arg) {
+    (void)arg;
+    unsigned seen = 0;
+    for (;;) {
+        pthread_mutex_lock(&g_cw.mu);
+        while (!g_cw.quit && g_cw.gen == seen) pthread_cond_wait(&g_cw.work, &g_cw.mu);
+        if (g_cw.quit) { pthread_mutex_unlock(&g_cw.mu); return NULL; }
+        seen = g_cw.gen;
+        pthread_mutex_unlock(&g_cw.mu);
+        for (;;) {
+            pthread_mutex_lock(&g_cw.mu);
+            if (g_cw.next >= g_cw.n) { pthread_mutex_unlock(&g_cw.mu); break; }
+            const int i = g_cw.next++;
+            pthread_mutex_unlock(&g_cw.mu);
+            const cloth_job *j = &g_cw.jobs[i];
+            p6mcloth_step(j->pc, j->st, j->pose, j->vblank);
+            pthread_mutex_lock(&g_cw.done_mu);
+            g_cw.finished++;
+            if (g_cw.finished >= g_cw.n) pthread_cond_signal(&g_cw.done);
+            pthread_mutex_unlock(&g_cw.done_mu);
+        }
+    }
+}
+
+/* Hilos del paso de tela del puente (PES6_CLOTH_THREADS, 0 = serie). Por cuadro
+ * se entregan los trabajos de todos los cuerpos y se espera su fin: el resultado
+ * es el mismo que en serie, sin retraso de cuadro. */
+static void cloth_pool_init(void) {
+    if (g_cw.init) return;
+    g_cw.init = 1;
+    const char *e = getenv("PES6_CLOTH_THREADS");
+    int nt = e && *e ? atoi(e) : 2;
+    if (nt < 0) nt = 0;
+    if (nt > CLOTH_MAX_THREADS) nt = CLOTH_MAX_THREADS;
+    for (int i = 0; i < nt; i++) {
+        if (pthread_create(&g_cw.tid[i], NULL, cloth_worker, NULL) == 0) {
+            pthread_detach(g_cw.tid[i]);
+            g_cw.threads++;
+        } else break;
+    }
+}
+
+static void cloth_run_jobs(const cloth_job *jobs, int n) {
+    if (n <= 0) return;
+    cloth_pool_init();
+    if (g_cw.threads <= 0) {
+        for (int i = 0; i < n; i++)
+            p6mcloth_step(jobs[i].pc, jobs[i].st, jobs[i].pose, jobs[i].vblank);
+        return;
+    }
+    pthread_mutex_lock(&g_cw.mu);
+    memcpy(g_cw.jobs, jobs, (size_t)n * sizeof *jobs);
+    g_cw.n = n;
+    g_cw.next = 0;
+    g_cw.finished = 0;
+    g_cw.gen++;
+    pthread_cond_broadcast(&g_cw.work);
+    pthread_mutex_unlock(&g_cw.mu);
+    pthread_mutex_lock(&g_cw.done_mu);
+    while (g_cw.finished < n) pthread_cond_wait(&g_cw.done, &g_cw.done_mu);
+    pthread_mutex_unlock(&g_cw.done_mu);
 }
 
 static void cloth_pose(bridge_cloth *c, const float *t1w) {
@@ -2036,6 +2125,10 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     b->st.stadium_meshes = visible_stad;
     const uint32_t stadium_count = ni;
     const uint64_t cloth_vb = ++b->cloth_vblank;
+    cloth_job cjobs[CLOTH_MAX_JOBS];
+    int ncjobs = 0;
+    struct { bridge_body *bb; bridge_cloth *cl; int loose; int job; } cpend[CLOTH_MAX_JOBS];
+    int ncpend = 0;
     bridge_shadow_src ssrc[PES6_CHARAS];
     memset(ssrc, 0, sizeof ssrc);
 
@@ -2090,19 +2183,17 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
             bridge_cloth *cl = bb->cloth;
             const int loose = (int)((bb->cats >> 20) & 1);
             p6mcloth *pc = cl->cloth[loose];
-            int applied = 0;
+            int job = -1;
             if (pc) {
                 if (!cl->state[loose]) cl->state[loose] = p6mcloth_state_new(pc);
-                if (cl->state[loose]) {
+                if (cl->state[loose] && ncjobs < CLOTH_MAX_JOBS) {
                     cloth_pose(cl, t1w);
-                    p6mcloth_step(pc, cl->state[loose], cl->pose, cloth_vb);
-                    const float *off = p6mcloth_offsets(cl->state[loose]);
-                    if (render_mesh_set_vertex_offsets(bb->mesh, cl->node_v[loose], off, cl->node_n[loose]) == 0)
-                        applied = 1;
+                    cjobs[ncjobs] = (cloth_job){ pc, cl->state[loose], cl->pose, cloth_vb };
+                    job = ncjobs++;
                 }
             }
-            if (!applied) (void)render_mesh_set_vertex_offsets(bb->mesh, NULL, NULL, 0);
-            if (applied) b->st.cloth++;
+            if (ncpend < CLOTH_MAX_JOBS)
+                cpend[ncpend++] = (typeof(cpend[0])){ bb, cl, loose, job };
         }
         memset(&inst[ni], 0, sizeof inst[ni]);
         inst[ni].mesh = bb->mesh;
@@ -2111,6 +2202,19 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         b->st.players++;
         b->st.bodies++;
         if (bb->inner) b->st.inner++;
+    }
+    cloth_run_jobs(cjobs, ncjobs);
+    for (int i = 0; i < ncpend; i++) {
+        const int loose = cpend[i].loose;
+        bridge_cloth *cl = cpend[i].cl;
+        int applied = 0;
+        if (cpend[i].job >= 0 && cl->state[loose]) {
+            const float *off = p6mcloth_offsets(cl->state[loose]);
+            if (render_mesh_set_vertex_offsets(cpend[i].bb->mesh, cl->node_v[loose], off, cl->node_n[loose]) == 0)
+                applied = 1;
+        }
+        if (!applied) (void)render_mesh_set_vertex_offsets(cpend[i].bb->mesh, NULL, NULL, 0);
+        if (applied) b->st.cloth++;
     }
     for (int i = 0; i < BRIDGE_MAX_FACES; i++) {
         bridge_face *f = &b->face[i];

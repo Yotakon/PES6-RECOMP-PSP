@@ -321,7 +321,10 @@ la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendie
   `p6mcloth` (camisa por fuera/dentro). Cada cuadro calcula la pose de piel desde el rig vivo
   en mundo (`t1w`), ejecuta `p6mcloth_step` y manda los desplazamientos por nodo con
   `render_mesh_set_vertex_offsets`, que actualiza sólo los vértices de tela desde una copia
-  base (sin reescribir el VBO completo). `PES6_NO_CLOTH=1` lo desactiva.
+  base (sin reescribir el VBO completo). `PES6_NO_CLOTH=1` lo desactiva. El paso de tela del
+  puente se reparte entre hilos (`PES6_CLOTH_THREADS`, 2 por defecto; `0` = serie) por
+  cuadro, esperando a que terminen todos los cuerpos antes de enviar los desplazamientos,
+  así que el resultado es el mismo que en serie y sin retraso de cuadro.
 - **Prueba CI:** run `51967459793` (verde, Linux + arm64; `vulkan-check` verde para `ge.c`):
   a 640x480 y 2 cuadros, diferencias de píxeles `cara 607`, `morph 637`, `ojos 8`, `luz 607`,
   `inner 53`, `balón original 698`, `overlay 4050`, `tela 16` (contra el mismo cuadro con
@@ -329,9 +332,9 @@ la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendie
 - **Dispositivo:** con el artefacto arm64 del mismo run, `assets/heads/1475.p6m` real y
   `body0996` con inner/tela a 640x480: 1 cara, 22 inner, 22 tela, 2 overlay y balón original;
   30 cuadros sin lectura a CPU y 4 hilos pequeños promedian 380 ms/cuadro porque el primer
-  asentamiento de la tela es en CPU (~11 s para 22 cuerpos); el coste estable ronda 10 ms/
-  cuadro. Pendiente portar el cálculo de tela a GPU o a hilos (como `p6mbody.c`) si se quiere
-  evitar ese tirón inicial.
+  asentamiento de la tela era en CPU (~11 s para 22 cuerpos); el coste estable ronda 10 ms/
+  cuadro. El paso de tela del puente ya usa hilos (2 por defecto; pendiente medir el tirón
+  inicial en dispositivo).
 
 ### Solo archivos assets, sin PNG directo (26/12/2026)
 
@@ -362,5 +365,5 @@ sueltos de `mods/`:
   `tools/ci/emu_run.sh` sube cabezas de prueba a `assets/heads/`.
 
 - **Pendiente:** presentar el puente desde los hosts desktop/Android con swapchain y capa 2D;
-  sacar las texturas/rigs del camino de captura del GE para que el motor sea autónomo; sombras
-  dinámicas; y llevar la tela a GPU/hilos.
+  sacar las texturas/rigs del camino de captura del GE para que el motor sea autónomo; y
+  generar la máscara 0x81 sin captura del GE.
