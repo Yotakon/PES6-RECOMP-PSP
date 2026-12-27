@@ -112,3 +112,14 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   de piel del nodo 0x65 (tronco, brazos, piernas, munecas/manos). `game_bridge_test --body-tex
   --cloth` con y sin inner pasa (22 telas); `p6mcloth_test` con PS2 y PC da movimiento max
   13,96 cm y 0 fallos.
+
+## Log de dispositivo del 26/12 (23:18): APK anterior al 3D P6VK
+
+- `pes6.log` de `/storage/emulated/0/PES6Recomp`: `[p6mbody] 149 cuerpo(s) P6M ...`
+  (los instalados en `assets/bodies`), sin errores ni cierre; `[inner] ... puestos 0` en
+  todas las ventanas de 10 s.
+- **No uso P6VK:** no hay linea `[p6vk3d] motor 3D propio activo` y si aparecen
+  `[p6mbody] tela: en la GPU`, `[p6m] ruta GPU fija activa` y `VK: draws P6M`, o sea el
+  GE dibujando el 3D. El APK instalado es anterior a `3ec04f5` (o se forzo `PES6_P6VK=0`)
+  y no incluye las correcciones de mangas/colision del puente P6VK. Hay que instalar el
+  artefacto de `333b50f` (o posterior) para probarlas.
