@@ -29,7 +29,9 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   y override de cámara de `FUN_001afdd0`; `v118` por el blob del estadio con
   `d = view_z/focal` y el punto de profundidad ancla + `0.512*altura_cm`.
   `alfa = trunc(clamp(C.y - C.x*y_mundo, 0, C.y))` (P6VK con `y` arriba +).
-- **Luces y LOD:** día `L=(-1.28,+1.2)` y bloque 0 con LOD PSP 1 (cercano) o bloque 1
+- **Luces y LOD:** en este mundo P6VK los ejes x,z estan girados 180 respecto al mundo PS2
+  (el estadio P6M se dibuja con `stad_model` -x,-z), asi que la luz diurna PS2
+  `(-1.28,+1.2)` pasa a `(+1.28,-1.2)`; bloque 0 con LOD PSP 1 (cercano) o bloque 1
   con LOD 2..4; noche 4 copias bloque 2 con `Lx=sx-X/5120`, `Lz=sz-Z/5120` usando la
   posición de mundo del nodo (matriz del nodo `node+0x50`, no el hueso raíz).
 - **Estado y orden:** `render_frame_scene_overlay_split` dibuja estadio → sombras
@@ -166,3 +168,34 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   149/149 PASS con la prueba nueva `lod13` (error max 8e-6). Captura GE sin P6VK en
   `tmp/p6vk_io/ge_low13_s8_000530.ppm` (ver `run_ge_low13.log`).
 - **Pendiente:** probar en dispositivo con APK nueva; la capa 2D sobre P6VK sigue pendiente.
+
+## Sombras PS2 que no se veian en P6VK (27/12/2026)
+
+- **Sin GRID/BLOB en los assets instalados:** `assets/stadiums.p6pak` y los
+  `assets/stadiums/stadium_XX.p6pak` (36) se generaron antes de que `p6_import.py`
+  anadiese las entradas type 13 GRID y 14 BLOB. `pes6_assets_shadow()` devolvia 0,
+  `sh_assets_load()` fallaba y `shadows_build` salia con `sombras 0` aunque el estadio
+  se viera. Nuevo modo `tools/ps2/p6_import.py stadiums ... --shadows-only`: extrae solo
+  GRID/BLOB de la ISO/AFS PS2 (variantes 0 dia y 3 noche, 36 estadios = 144 entradas,
+  603 824 B) a un P6PAK compacto que se usa como `assets/stadiums.p6pak` (los modelos
+  siguen en `assets/stadiums/`). Generado `tmp/stadiums_sombras.p6pak`
+  (SHA-256 `18b55afc0d9a34a22e7744768e630a0ef5ee4fce89cd559311fee417ef776775`) y copiado al dispositivo.
+- **Desbordamiento del buffer de overlay:** `render_engine` tenia `ovcap = 16384`
+  vertices; una sombra LOD0 (bloque 0) son 258 v / 262 tri = 786 vertices, y 22
+  jugadores + balon superan 16 384 -> `render: demasiados vertices de sombra` y el cuadro
+  P6VK fallaba (se veia el ultimo cuadro valido). Subido `ovcap` a 65 536 en
+  `runtime/render/render.c`.
+- **Diagnostico:** `PES6_SHADOW_LOG=1` imprime `[shadows] log N: wk=.. night=..
+  estadio=.. assets=.. grid=.. blob=.. src=.. ball=..` cada 120 cuadros y el resumen de
+  rango/alfa de los vertices de sombra.
+- **Verificado en headless** (`PES6_P6VK=1 PES6_WEATHER=clear PES6_NO_CLOTH=1
+  PES6_SHADOW_LOG=1`, `PES6_IO_ROOT=tmp/p6vk_io` con `assets/stadiums.p6pak` apuntando
+  al P6PAK de sombras): `8@481` con `sombras 22`, `cuadro 481` sin fallos y capturas
+  `8@490`/`8@530` con sombras PS2 largas de los jugadores (`cap_shadow7`/
+  `cap_shadow_wide`). La direccion diurna se corrigio el 27/12 tras la indicacion del
+  usuario: con `(-1.28,+1.2)` las sombras caian al lado contrario (derecha-abajo);
+  usando `(+1.28,-1.2)` caen a la izquierda-arriba como en PS2; de noche el conjunto de
+  cuatro luces `sx - X/5120` es invariante al giro 180. Captura final
+  `cap_shadow_fix.ppm` (8@490). En lluvia/nieve `shadows_build` sale a proposito
+  (`wk != 0`) y se usa la mascara 0x81 de `mask_auto_build`. Falta APK nueva y prueba
+  visual en dispositivo.

@@ -176,3 +176,11 @@ payload `(0,0,0,0)` a `0x3ee` y `C` a `0x3ef`:
   verificacion en partido de lluvia estan en `docs/92-motor-p6vk-sombras-clima.md`.
 - `weather.c` lee ahora el rig vivo real de `0x089AFF10` (huesos 12/13/16) y usa el LOD
   cercano PSP (`obj+0x1ba == 1`) para el vaho.
+
+- **Correccion de ejes P6VK (27/12/2026):** la convencion anterior daba por hecho que los
+  ejes x,z de P6VK coincidian con los de PS2; no es asi: el estadio P6M de PS2 se dibuja
+  con `stad_model = diag(-1,1,-1)` (giro 180 en Y) para casar con el mundo de los
+  jugadores PSP/P6VK. Por tanto la luz diurna PS2 `L=(-1.28,+1.2)` se usa en P6VK como
+  `(+1.28,-1.2)` (las sombras caian al lado contrario con el signo anterior). De noche
+  las cuatro luces `sx - X/5120` con `sx,sz ∈ {-1,+1}` forman el mismo conjunto tras
+  girar 180, asi que no cambian. Verificado en captura headless 8@490 (`cap_shadow_fix`).

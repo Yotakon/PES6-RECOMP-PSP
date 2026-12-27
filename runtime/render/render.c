@@ -1009,7 +1009,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
         make_pipeline_overlay(e, 0, &e->pipe_ov_nz, err, errlen) != 0) {
         render_engine_destroy(e); return NULL;
     }
-    e->ovcap = 16384;
+    e->ovcap = 65536;   /* 22 sombras LOD0 (786 v) + balon + clima */
     if (make_buffer(e, (VkDeviceSize)e->ovcap * sizeof(render_overlay_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                     &e->ovbuf, &e->ovmem, &e->ovmap, err, errlen) != 0) {

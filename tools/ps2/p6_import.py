@@ -4,6 +4,7 @@
 Uso:
   p6_import.py stadiums FUENTE SALIDA [--stadium N ...] [--variant V ...] [--all]
                  [--slots 8,11,...] [--psp-template ULES00476.iso|0_text.afs-PSP]
+                 [--shadows-only]
   p6_import.py inspect ARCHIVO.p6m | ARCHIVO.p6pak
 
 SALIDA es un directorio donde se escriben `stadium_XX_slotNN.p6m` (variante 0, dia
@@ -1186,6 +1187,24 @@ def import_stadiums(args):
     for v in variants:
         if v < 0 or v >= len(VARIANT_NAMES):
             sys.exit("p6_import: variante %d fuera de rango (0..%d)" % (v, len(VARIANT_NAMES) - 1))
+    if getattr(args, "shadows_only", False):
+        if not args.output.lower().endswith(".p6pak"):
+            sys.exit("p6_import: --shadows-only necesita una salida .p6pak")
+        entries = []
+        for v in variants:
+            for s in args.stadiums:
+                raw = src.entry(PS2_GROUP[s * 6 + v] + 8)
+                grid, blob = stadium_shadow_data(raw)
+                gid = (TYPE_GRID << 24) | (v << 16) | (s << 8)
+                bid = (TYPE_BLOB << 24) | (v << 16) | (s << 8)
+                entries.append((gid, TYPE_GRID, grid))
+                entries.append((bid, TYPE_BLOB, blob))
+                print("P6PAK id=%08X tipo GRID estadio=%d v%d: %d B" % (gid, s, v, len(grid)))
+                print("P6PAK id=%08X tipo BLOB estadio=%d v%d: %d B" % (bid, s, v, len(blob)))
+        src.close()
+        total = write_p6pak(args.output, entries)
+        print("escrito %s: %d bytes, %d entradas P6PAK (solo sombras GRID/BLOB)" % (args.output, total, len(entries)))
+        return
     st_list = []
     ground_adjust = {}
     nets = {}
@@ -1425,6 +1444,8 @@ def main():
     s.add_argument("--psp-template", help="0_text.afs de PSP o ISO de PSP para generar stad1_main.bin")
     s.add_argument("--keep-isolated", action="store_true",
                    help="conservar los triangulos sueltos del centro del campo (por defecto se omiten)")
+    s.add_argument("--shadows-only", action="store_true",
+                   help="solo GRID/BLOB (rejilla y blob de sombras PS2) en un .p6pak compacto, sin convertir modelos")
     s.set_defaults(fn=import_stadiums)
     s = sp.add_parser("inspect", help="resume un .p6m o un P6PAK (contenedor v1)")
     s.add_argument("pack")

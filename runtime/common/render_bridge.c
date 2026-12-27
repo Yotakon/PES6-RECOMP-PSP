@@ -1986,8 +1986,18 @@ static void shadows_build(pes6_render_bridge *b, const bridge_shadow_src *src,
     if (!b->shadow_on) return;
     const int wk = pes6_weather_kind ? pes6_weather_kind() : 0;
     const int night = pes6_weather_night ? pes6_weather_night() : 0;
+    const int assets_ok = sh_assets_load(b, night ? 3 : 0);
+    if (getenv("PES6_SHADOW_LOG")) {
+        static int nlog;
+        if ((nlog++ % 120) == 0) {
+            int nsrc = 0;
+            for (int i = 1; i < PES6_CHARAS; i++) if (src[i].ok) nsrc++;
+            fprintf(stderr, "[shadows] log %d: wk=%d night=%d estadio=%d assets=%d grid=%u blob=%u src=%d ball=%d\n",
+                    nlog, wk, night, b->stadium, assets_ok, b->sh_grid_sz, b->sh_blob_sz, nsrc, ball ? ball->ok : 0);
+        }
+    }
     if (wk != 0) return;                    /* lluvia/nieve: mascara 0x0081, pendiente */
-    if (!sh_assets_load(b, night ? 3 : 0)) return;
+    if (!assets_ok) return;
     const uint8_t *blob = b->sh_blob + 0x48;
     const float H = sh_rdf(blob + 0x8c);
     const float nearVal = sh_rdf(blob + 0x94), nearD = sh_rdf(blob + 0x98);
@@ -2034,9 +2044,9 @@ static void shadows_build(pes6_render_bridge *b, const bridge_shadow_src *src,
         const float Cx = Cy / H;
         if (!night) {
             if (s->lod == 0 || s->lod == 1)
-                shadow_emit_block0(b, t1w, -1.28f, 1.2f, Cx, Cy);
+                shadow_emit_block0(b, t1w, 1.28f, -1.2f, Cx, Cy);
             else
-                shadow_emit_block12(b, t1w, 1, -1.28f, 1.2f, Cx, Cy);
+                shadow_emit_block12(b, t1w, 1, 1.28f, -1.2f, Cx, Cy);
         } else {
             static const float sx[4] = { 1.0f, -1.0f, 1.0f, -1.0f };
             static const float sz[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
@@ -2056,7 +2066,7 @@ static void shadows_build(pes6_render_bridge *b, const bridge_shadow_src *src,
         /* Dia: C.x = Cy/(H*4) (byte+8 del owner = 1); noche: Cy/H (savestate PS2). */
         const float Cx = Cy / (H * (night ? 1.0f : 4.0f));
         if (!night) {
-            shadow_emit_ball(b, ball, -1.28f, 1.2f, Cx, Cy);
+            shadow_emit_ball(b, ball, 1.28f, -1.2f, Cx, Cy);
         } else {
             static const float sx[4] = { 1.0f, -1.0f, 1.0f, -1.0f };
             static const float sz[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
@@ -2069,6 +2079,23 @@ static void shadows_build(pes6_render_bridge *b, const bridge_shadow_src *src,
         }
     }
     b->st.shadow_vertices = (int)b->shadow_n;
+    if (getenv("PES6_SHADOW_LOG") && b->shadow_n) {
+        static int slog;
+        if ((slog++ % 120) == 0) {
+            float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
+            float amin = 1e30f, amax = -1e30f;
+            for (uint32_t i = 0; i < b->shadow_n; i++) {
+                const render_overlay_vertex *v = &b->shadow_v[i];
+                if (v->x < mn[0]) mn[0] = v->x; if (v->x > mx[0]) mx[0] = v->x;
+                if (v->y < mn[1]) mn[1] = v->y; if (v->y > mx[1]) mx[1] = v->y;
+                if (v->z < mn[2]) mn[2] = v->z; if (v->z > mx[2]) mx[2] = v->z;
+                if (v->a < amin) amin = v->a; if (v->a > amax) amax = v->a;
+            }
+            const render_overlay_vertex *v0 = &b->shadow_v[0];
+            fprintf(stderr, "[shadows] verts=%u x[%.1f %.1f] y[%.1f %.1f] z[%.1f %.1f] a[%.3f %.3f] v0=(%.1f %.1f %.1f a=%.3f)\n",
+                    b->shadow_n, mn[0], mx[0], mn[1], mx[1], mn[2], mx[2], amin, amax, v0->x, v0->y, v0->z, v0->a);
+        }
+    }
 }
 
 /* Mascara de sombra 0x81 (atlas PSP) generada sin captura del GE: replica exacta de la
