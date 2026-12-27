@@ -51,7 +51,8 @@ for v in $VARIANTS; do
     adb shell mkdir -p "$D/assets"
     adb push "$TMP/kitmod/kits.p6pak" "$D/assets/kits.p6pak" >/dev/null || exit 1
     printf 'PES6_INPUT=%s\nPES6_VERSION=kitinfo\nPES6_KIT_LOG=1\nPES6_FPS_LOG=1\nPES6_KIT_INFO=%s\n' "$INPUT" "$KITINFO" > "$TMP/env.txt"
-    adb push "$TMP/env.txt" "$D/env.txt" >/dev/null || exit 1
+    adb shell mkdir -p "$D/config" >/dev/null 2>&1 || true
+    adb push "$TMP/env.txt" "$D/config/env.txt" >/dev/null || exit 1
     adb shell am force-stop $PKG
     adb shell rm -f "$D/pes6.log"
     adb logcat -c || true

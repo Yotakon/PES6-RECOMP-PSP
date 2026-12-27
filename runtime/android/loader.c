@@ -12,13 +12,23 @@
 
 #define TAG "pes6port"
 
-/* "gfx=vk" in <dir>/settings.txt or "PES6_GFX=vk" in <dir>/env.txt; 0 = gl, 1 = vk, -1 = not said */
+/* "gfx=vk" in <dir>/config/settings.txt or "PES6_GFX=vk" in <dir>/config/env.txt
+ * (old files in <dir>/settings.txt / env.txt are read as fallback); 0 = gl, 1 = vk, -1 = not said */
 #define PES6_ROOT_DIR "/storage/emulated/0/PES6Recomp"
 static int read_choice(const char *dir, const char *file, const char *key) {
     char path[600], line[256];
     /* the shared root folder (main.c pick_root) wins when it is readable, else the app's own */
-    snprintf(path, sizeof path, "%s/%s", PES6_ROOT_DIR, file);
-    FILE *f = fopen(path, "r");
+    FILE *f = NULL;
+    snprintf(path, sizeof path, "%s/config/%s", PES6_ROOT_DIR, file);
+    f = fopen(path, "r");
+    if (!f) {
+        snprintf(path, sizeof path, "%s/%s", PES6_ROOT_DIR, file);
+        f = fopen(path, "r");
+    }
+    if (!f) {
+        snprintf(path, sizeof path, "%s/config/%s", dir, file);
+        f = fopen(path, "r");
+    }
     if (!f) {
         snprintf(path, sizeof path, "%s/%s", dir, file);
         f = fopen(path, "r");

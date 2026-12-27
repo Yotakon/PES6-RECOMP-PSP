@@ -69,7 +69,7 @@ por frame presentado (y antes de leer un framebuffer o de reutilizar una textura
 Lección: el perfilador decía "driver + kernel" pero no qué llamada; los cronómetros alrededor de
 cada grupo de llamadas GL lo señalaron a la primera. En desktop nada de esto se notaba.
 
-Ayudas añadidas al host Android: `<files>/env.txt` (líneas `CLAVE=VALOR` → variables `PES6_*`,
+Ayudas añadidas al host Android: `<files>/config/env.txt` (líneas `CLAVE=VALOR` → variables `PES6_*`,
 p. ej. `PES6_INPUT` para un recorrido guionizado o `PES6_GL_TIMING=1`), línea `[fps]` en
 `pes6.log` cada ~5 s con la escena, pantalla siempre encendida, e `input.c` compartido con
 desktop (los guiones `PES6_INPUT/STOP_AT/CAPTURE_AT` valen en el teléfono).

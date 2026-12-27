@@ -28,7 +28,7 @@ y genera `DATA.BIN` con `tools/chile_apertura2007.py`; los `.orig` nunca se copi
 
 - **Guardados separados**: `vendor/psprecomp/src/hle/misc.c` usa `PES6_SAVEDATA` si está definida
   (si no, `<raíz>/SAVEDATA`) y crea la ruta completa al guardar. La raíz de E/S no cambia: `config/net_id`
-  (identidad en red) y `env.txt` siguen siendo uno por dispositivo. El *player file* de WIRELESS es
+  (identidad en red) y `config/env.txt` siguen siendo uno por dispositivo. El *player file* de WIRELESS es
   un guardado más, así que cada versión tiene el suyo.
 - **Primer arranque de un mod**: se copia `mods/<id>/save/*` a su `SAVEDATA` (sin pisar lo que ya
   exista: las partidas del jugador mandan).
@@ -50,7 +50,7 @@ segunda línea. Caben 3 versiones.
   `PES6_MODS` (por defecto `mods`). Para pruebas desatendidas: `PES6_LAUNCHER_KEYS="down,cross"`
   (una tecla cada 20 cuadros) y `PES6_LAUNCHER_CAPTURE=prefijo` (una captura PPM por tecla).
 - **Android** (`runtime/android/main.c`): tras activar el GPU y antes de arrancar el juego. Con el
-  táctil: los botones dibujados o un toque sobre la opción. `PES6_VERSION` en `env.txt` lo salta.
+  táctil: los botones dibujados o un toque sobre la opción. `PES6_VERSION` en `config/env.txt` lo salta.
 
 ## 4. Sin adb: la APK lleva las versiones
 

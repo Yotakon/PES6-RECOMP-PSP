@@ -20,11 +20,15 @@
  *  - aplica una transformacion global rigida G al rig vivo y comprueba que todos
  *    los vertices pasan a c * G * reposo (incluye tabla 2 y lotes de <=8 huesos);
  *  - con el rig de 13 huesos del LOD lejano PSP (0..11 y 12 = t1_16) comprueba que
- *    el cuerpo entero (pies y brazos rigidizados a su ancestro) coincide con G.
+ *    el cuerpo entero (pies y brazos rigidizados a su ancestro) coincide con G;
+ *  - si el cuerpo trae inner (nodo 0x65 cats 54/55), tras pes6_inner_prepare comprueba
+ *    las piezas 54/55/56, el split de piel y que las mangas del nodo 0x68 (cats 3/31)
+ *    siguen presentes e identicas.
  * Tolerancia: solo error de coma flotante; se imprime el error maximo medido.
  */
 #include "p6mbody.h"
 #include "p6m.h"
+#include "inner.h"
 #include <dirent.h>
 #include <math.h>
 #include <stdio.h>
@@ -79,6 +83,71 @@ static void transform_vert(const pes6_ge_mesh *m, const pes6_ge_batch *b, uint32
         sz += w * (p[0] * B[2] + p[1] * B[5] + p[2] * B[8] + B[11]);
     }
     out[0] = sx; out[1] = sy; out[2] = sz;
+}
+
+static uint64_t sleeve_hash(const p6m_model *m) {
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t s = 0; s < m->nsec; s++) {
+        const p6m_section *sec = &m->sec[s];
+        if (sec->node != 0x68 || (sec->cat != 3 && sec->cat != 31)) continue;
+        h ^= ((uint64_t)sec->cat << 32) ^ sec->index_count; h *= 1099511628211ull;
+        for (uint32_t i = 0; i < sec->index_count; i++) {
+            const uint32_t v = m->idx[sec->first_index + i];
+            const float *p = m->pos + 3ull * v;
+            for (int k = 0; k < 3; k++) { uint32_t u; memcpy(&u, &p[k], 4); h ^= u; h *= 1099511628211ull; }
+            h ^= v; h *= 1099511628211ull;
+        }
+    }
+    return h;
+}
+
+static int has_sec(const p6m_model *m, uint32_t node, uint32_t cat) {
+    for (uint32_t s = 0; s < m->nsec; s++)
+        if (m->sec[s].node == node && m->sec[s].cat == cat) return 1;
+    return 0;
+}
+
+static unsigned sleeve_tris(const p6m_model *m) {
+    unsigned n = 0;
+    for (uint32_t s = 0; s < m->nsec; s++)
+        if (m->sec[s].node == 0x68 && (m->sec[s].cat == 3 || m->sec[s].cat == 31))
+            n += m->sec[s].index_count;
+    return n;
+}
+
+/* Integridad de manga con inner (docs/87): las piezas 54/55 se anaden al nodo 0x65, la
+ * division de piel (pes6_inner_split) quita 3/31/34/35 y anade 54/55/56 solo en 0x65, y las
+ * mangas de la camiseta (nodo 0x68, cats 3/31) siguen presentes e identicas tras inner_prepare. */
+static int inner_sleeve_check(const char *path, pes6_p6mbody *b, p6m_model *M, const float *live,
+                              int *had_inner) {
+    if (!has_sec(M, 0x65, 54) || !has_sec(M, 0x65, 55)) { *had_inner = 0; return 1; }
+    *had_inner = 1;
+    const unsigned st0 = sleeve_tris(M);
+    const uint64_t sh0 = sleeve_hash(M);
+    if (!st0) { fprintf(stderr, "FAIL %s: con inner pero sin mangas en nodo 0x68 cats 3/31\n", path); return 0; }
+    if (pes6_inner_prepare(M) != 1) { fprintf(stderr, "FAIL %s: pes6_inner_prepare\n", path); return 0; }
+    if (!has_sec(M, 0x65, 54) || !has_sec(M, 0x65, 55) || !has_sec(M, 0x65, 56)) {
+        fprintf(stderr, "FAIL %s: faltan piezas inner 54/55/56\n", path); return 0;
+    }
+    uint64_t bits = ~0ull;
+    const uint64_t want = pes6_inner_split(&bits);
+    const uint64_t need = (1ull << 54) | (1ull << 55);
+    const uint64_t skin_cats = (1ull << 3) | (1ull << 31) | (1ull << 34) | (1ull << 35);
+    if (want != need || (bits & skin_cats) || !(bits & (1ull << 56))) {
+        fprintf(stderr, "FAIL %s: pes6_inner_split want=%llx bits=%llx\n", path,
+                (unsigned long long)want, (unsigned long long)bits); return 0;
+    }
+    const uint64_t skin = bits;
+    const pes6_ge_mesh *mi = pes6_p6mbody_mesh_rig(b, 0x65, need, NULL, live, 0x51510001u);
+    const pes6_ge_mesh *ms = pes6_p6mbody_mesh_rig(b, 0x65, skin, NULL, live, 0x51510002u);
+    const pes6_ge_mesh *mv = pes6_p6mbody_mesh_rig(b, 0x68, bits, NULL, live, 0x51510003u);
+    if (!mi || !mi->nt) { fprintf(stderr, "FAIL %s: malla inner 54/55/56 vacia\n", path); return 0; }
+    if (!ms || !ms->nt) { fprintf(stderr, "FAIL %s: piel restante del nodo 0x65 vacia\n", path); return 0; }
+    if (!mv || !mv->nt) { fprintf(stderr, "FAIL %s: malla nodo 0x68 (mangas) vacia con inner\n", path); return 0; }
+    if (sleeve_tris(M) != st0 || sleeve_hash(M) != sh0) {
+        fprintf(stderr, "FAIL %s: las mangas 0x68 cambiaron tras inner_prepare\n", path); return 0;
+    }
+    return 1;
 }
 
 static int test_file(const char *path, float *max_err_out) {
@@ -266,9 +335,12 @@ static int test_file(const char *path, float *max_err_out) {
                 fprintf(stderr, "FAIL %s: batch tras realloc err %.6f\n", path, e);
                 ok = 0;
             }
+            int had_inner = 0;
+            if (ok && !inner_sleeve_check(path, b, &M, live, &had_inner)) ok = 0;
             if (ok)
-                printf("PASS %s: %d bones, %u v, %u tri, %u lotes, reposo %.6f, pose %.6f, lod13 %.6f\n",
-                       path, nb, again->nv, again->nt, again->nbatch, maxe, maxg, maxl);
+                printf("PASS %s: %d bones, %u v, %u tri, %u lotes, reposo %.6f, pose %.6f, lod13 %.6f%s\n",
+                       path, nb, again->nv, again->nt, again->nbatch, maxe, maxg, maxl,
+                       had_inner ? ", inner+mangas OK" : "");
         }
     }
     if (max_err_out) { if (maxe > *max_err_out) *max_err_out = maxe; if (maxg > *max_err_out) *max_err_out = maxg; if (maxl > *max_err_out) *max_err_out = maxl; }
@@ -284,7 +356,7 @@ static int ends(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
-        printf("Uso: %s ARCHIVO.p6m | DIRECTORIO.p6m\n", argv[0]);
+        printf("Uso: %s ARCHIVO.p6m | DIRECTORIO.p6m\nComprueba P6M PS2/PC, rig/SKEL y, si trae inner 54/55, que la manga (nodo 0x68 cats 3/31) siga intacta.\n", argv[0]);
         return 0;
     }
     if (argc != 2) { fprintf(stderr, "Uso: %s ARCHIVO.p6m | DIRECTORIO\n", argv[0]); return 2; }

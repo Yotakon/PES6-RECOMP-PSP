@@ -55,7 +55,8 @@ typedef struct {
 
 static int sh_on(void) {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("PES6_SHADOWS"); on = !(e && *e == '0'); }
+    /* Desactivadas por defecto: PES6_SHADOWS=1 las activa (PES6_SHADOWS=0 las apaga). */
+    if (on < 0) { const char *e = getenv("PES6_SHADOWS"); on = e && *e && *e != '0'; }
     return on;
 }
 
@@ -362,6 +363,7 @@ static void shadow_cap_job(uint64_t slot, uint64_t unused) {
 }
 
 void pes6_ps2shadows_capture_node(uint32_t node, const float *t1, int low13) {
+    if (!sh_on()) return;
     if (!node || !t1 || node < 0x08800000u || node >= 0x0A000000u) return;
     const float *nm = (const float *)psp_mem_ptr(node + PES6_NODE_MATRIX, 16 * sizeof(float));
     const uint32_t slot = g_cap_next++ % SH_CAP_RING;

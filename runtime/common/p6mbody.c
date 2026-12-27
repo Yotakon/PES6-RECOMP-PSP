@@ -450,6 +450,19 @@ static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash, in
         if (!progress) break;
     }
     if (left) { free(inherit); return 0; }
+    if (low13) {
+        /* Los huesos t2 colgados de un t1 heredado (LOD 13) van rigidos con el mismo
+         * ancestro; sus hijos t2 heredan a su vez. */
+        for (uint32_t i = 0; i < nb; i++) {
+            if (inherit[i] || b->bone_kind[i] != 2) continue;
+            uint32_t q = m->bones[i].parent;
+            while (q < nb) {
+                if (inherit[q]) { inherit[i] = inherit[q]; break; }
+                if (b->bone_kind[q] == 1) break;
+                q = m->bones[q].parent;
+            }
+        }
+    }
     for (uint32_t i = 0; i < nb; i++) {
         float m2[16];
         memcpy(m2, b->live + 16 * (size_t)i, sizeof m2);

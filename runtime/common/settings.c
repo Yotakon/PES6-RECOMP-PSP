@@ -1,6 +1,7 @@
 /* PES6PORT — the player's settings. See settings.h. */
 #include "settings.h"
 #include "pes6_addrs.h"
+#include "confdir.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,7 +50,9 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
     *s = defaults;
     char path[1024], line[256];
     int seen_layout = 0;
-    snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
+    const char *root = io_root && *io_root ? io_root : ".";
+    pes6_config_move_old(root, "settings.txt", "settings.txt");
+    pes6_config_path(path, sizeof path, root, "settings.txt");
     FILE *f = fopen(path, "r");
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
@@ -142,7 +145,9 @@ int pes6_settings_scale(const pes6_settings *s, int screen_h) {
 
 int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     char path[1024];
-    snprintf(path, sizeof path, "%s/settings.txt", io_root && *io_root ? io_root : ".");
+    const char *root = io_root && *io_root ? io_root : ".";
+    pes6_config_move_old(root, "settings.txt", "settings.txt");
+    pes6_config_path(path, sizeof path, root, "settings.txt");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
     fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\npower_bar=%d\nshirt_physics=%d\ncommentary=%d\n",

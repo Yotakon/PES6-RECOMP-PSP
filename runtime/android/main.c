@@ -77,6 +77,7 @@ void pes6_vk_set_cache(const char *path);
 #include "ml_drawer.h"
 #include "ui_layout.h"
 #include "inner.h"
+#include "confdir.h"
 #include "p6mbody.h"
 #include "kserv.h"
 #include "kits.h"
@@ -1224,12 +1225,14 @@ static uint32_t android_analog(void) {
     return (uint32_t)(lx & 0xFF) | ((uint32_t)(ly & 0xFF) << 8);
 }
 
-/* Optional <files>/env.txt: KEY=VALUE lines, set as environment variables
+/* Optional <files>/config/env.txt: KEY=VALUE lines, set as environment variables
  * before the runtime starts -- the way to pass the PES6_* switches on a
- * device (PES6_INPUT for a scripted run, PES6_FPS_LOG, ...). */
+ * device (PES6_INPUT for a scripted run, PES6_FPS_LOG, ...). Migra el viejo
+ * <files>/env.txt. */
 static void load_env(const char *dir) {
     char path[768], line[4096];
-    snprintf(path, sizeof path, "%s/env.txt", dir);
+    pes6_config_move_old(dir, "env.txt", "env.txt");
+    pes6_config_path(path, sizeof path, dir, "env.txt");
     FILE *f = fopen(path, "r");
     if (!f) {                                    /* first run: leave a template to edit (all lines off) */
         f = fopen(path, "w");

@@ -63,11 +63,12 @@ EXTRA=""
 if [ -n "${CLIMA:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_WEATHER='"$CLIMA"
 fi
+adb shell mkdir -p $D/config >/dev/null 2>&1 || true
 if [ -n "${GFX:-}" ]; then
   printf 'gfx=%s\n' "$GFX" > /tmp/settings_gfx.txt
-  adb push /tmp/settings_gfx.txt $D/settings.txt >/dev/null
+  adb push /tmp/settings_gfx.txt $D/config/settings.txt >/dev/null
 fi
-if [ -n "${CAPTURA:-}" ]; then adb push /tmp/settings_cap.txt $D/settings.txt >/dev/null; fi
+if [ -n "${CAPTURA:-}" ]; then adb push /tmp/settings_cap.txt $D/config/settings.txt >/dev/null; fi
 if [ -n "${STADIUM_VIS:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'
 fi
@@ -81,7 +82,8 @@ if [ -n "${SIN_CUERPOS:-}" ]; then adb shell rm -rf $D/assets/bodies >/dev/null 
 for k in $CAMS; do
   o=out/cam_$k; mkdir -p "$o"
   printf 'PES6_INPUT=%s\nPES6_CAMERA=%s\nPES6_FPS_LOG=1\nPES6_REF_MATCH_LOG=1%s\n' "$INPUT" "$k" "$EXTRA" > /tmp/env.txt
-  adb push /tmp/env.txt $D/env.txt >/dev/null
+  adb shell mkdir -p $D/config >/dev/null 2>&1 || true
+  adb push /tmp/env.txt $D/config/env.txt >/dev/null
   adb shell am force-stop $PKG; adb shell rm -f $D/pes6.log
   adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   t=0

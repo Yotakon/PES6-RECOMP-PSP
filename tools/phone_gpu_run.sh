@@ -19,8 +19,9 @@ printf 'move=0\nrim_run=1\nhand=0\ngpu=1\ncontrols=2\nres=%s\nquality=1\nversion
     [ -n "$EXTRA_ENV" ] && printf '%b\n' "$EXTRA_ENV"
 } > "$T/env.txt"
 $ADB shell am force-stop $PKG
-$ADB push "$T/settings.txt" $F/settings.txt >/dev/null
-$ADB push "$T/env.txt" $F/env.txt >/dev/null
+$ADB shell mkdir -p "$F/config" >/dev/null 2>&1 || true
+$ADB push "$T/settings.txt" $F/config/settings.txt >/dev/null
+$ADB push "$T/env.txt" $F/config/env.txt >/dev/null
 $ADB shell input keyevent KEYCODE_WAKEUP
 $ADB shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 for i in $(seq 1 120); do

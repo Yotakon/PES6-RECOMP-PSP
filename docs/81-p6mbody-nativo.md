@@ -109,3 +109,13 @@ ejecución es el contenedor P6M v1.
   (con el `inv_bind` del ancestro). El puente P6VK hace lo mismo en
   `render_mesh_set_live_rig_lod` y `cloth_pose`. `p6mbody_test` 149/149 PASS con
   `lod13` (error max 8e-6). Detalle y capturas en `docs/92`.
+
+## Cuerpos PS2 de nuevo en uso + inner (27/12/2026)
+
+- Se regeneraron los 149 cuerpos desde PS2 (`tools/ps2/bodies_p6m.py`), se les aplico
+  `tools/p6m/add_inner.py` (146/149 con 54/55) y se copiaron a `assets/bodies` en el
+  dispositivo, sustituyendo los de PC. `p6m validate --profile full`: 149/149 PASS.
+- `p6mbody.c` LOD 13: los `t2_*` bajo un `t1` heredado se heredan igual que el (cuerpos PS2
+  de 46 huesos); `p6mbody_test` 149/149 PASS (error max 0.000015) y comprueba que las mangas
+  del nodo 0x68 (cats 3/31) siguen intactas con el inner (146 `inner+mangas OK`). Detalle en
+  docs/92.

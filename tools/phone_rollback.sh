@@ -122,11 +122,12 @@ mkdir -p "$OUT" && ln -sfn "$(basename "$OUT")" build/phone_rb/latest
 # ---- 2. env.txt, kept and always put back ---------------------------------------------------------
 sh_ am force-stop "$PKG"
 HAD_ENV=0
-if "$ADB" pull "$F/env.txt" "$OUT/env.txt.orig" >/dev/null 2>&1; then HAD_ENV=1; else : > "$OUT/env.txt.orig"; fi
+sh_ mkdir -p "$F/config" 2>/dev/null || "$ADB" shell mkdir -p "$F/config" >/dev/null 2>&1
+if "$ADB" pull "$F/config/env.txt" "$OUT/env.txt.orig" >/dev/null 2>&1; then HAD_ENV=1; else : > "$OUT/env.txt.orig"; fi
 restore_env() {
     sh_ am force-stop "$PKG"
-    if [ "$HAD_ENV" = 1 ]; then "$ADB" push "$OUT/env.txt.orig" "$F/env.txt" >/dev/null 2>&1 && say "env.txt del teléfono devuelto."
-    else sh_ rm -f "$F/env.txt"; fi
+    if [ "$HAD_ENV" = 1 ]; then "$ADB" push "$OUT/env.txt.orig" "$F/config/env.txt" >/dev/null 2>&1 && say "env.txt del teléfono devuelto."
+    else sh_ rm -f "$F/config/env.txt"; fi
 }
 trap restore_env EXIT
 trap 'say ""; say "Cortado."; exit 130' INT TERM
@@ -150,7 +151,8 @@ PES6_RB_SKIPDRAW=2
 PES6_SIM60=$([ "$hz" = 60 ] && echo 1 || echo 0)
 PES6_SPIN=0
 EOF
-    "$ADB" push "$OUT/env_$hz.txt" "$F/env.txt" >/dev/null || die "no pude escribir env.txt en el teléfono"
+    "$ADB" shell mkdir -p "$F/config" >/dev/null 2>&1
+    "$ADB" push "$OUT/env_$hz.txt" "$F/config/env.txt" >/dev/null || die "no pude escribir env.txt en el teléfono"
     sh_ rm -f "$F/pes6.log"
     sh_ input keyevent KEYCODE_WAKEUP
     sh_ monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null

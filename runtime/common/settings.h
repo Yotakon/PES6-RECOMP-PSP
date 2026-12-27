@@ -1,5 +1,5 @@
 /* PES6PORT — the player's settings, chosen in the pre-game menu (launcher.c)
- * and kept in <io root>/settings.txt ("key=value" lines). See docs/19. */
+ * and kept in <io root>/config/settings.txt ("key=value" lines). See docs/19. */
 #ifndef PES6_SETTINGS_H
 #define PES6_SETTINGS_H
 
@@ -56,7 +56,7 @@ unsigned pes6_padmap_psp(const pes6_settings *s, int key);            /* what th
 void     pes6_padmap_assign(pes6_settings *s, int i, int key);        /* another button's key is swapped over */
 enum { LATENCY_LOW, LATENCY_NORMAL, LATENCY_HIGH, LATENCY_COUNT };
 
-/* Defaults, then whatever <io_root>/settings.txt says. */
+/* Defaults, then whatever <io_root>/config/settings.txt says. */
 int  pes6_settings_scale(const pes6_settings *s, int screen_h);    /* internal scale for RES_* */
 /* RES_AUTO never goes above pes6_settings_gpu_cap (default 3), which the host sets from
  * pes6_gpu_scale_cap(GL_RENDERER): x1 on an Adreno 610, x3 on a Mali-G57 MC4 (docs/32 §9). */

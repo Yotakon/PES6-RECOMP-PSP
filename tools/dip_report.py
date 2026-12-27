@@ -157,7 +157,7 @@ def main():
 
     out(f"Informe de {a.log}")
     envs = [l[5:] for l in info if l.startswith("env: ")]
-    out("  env.txt: " + (", ".join(envs) if envs else "(vacío)"))
+    out("  config/env.txt: " + (", ".join(envs) if envs else "(vacío)"))
     for l in info:
         if not l.startswith("env: "):
             out("  " + l[:150])

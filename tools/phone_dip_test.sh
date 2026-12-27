@@ -159,7 +159,7 @@ do_prep() {
 
     if [ -e "$OUT/env.txt.orig" ] || [ -e "$OUT/env.txt.none" ]; then
         say "env.txt original ya guardado en $OUT (no lo piso)."
-    elif adb_ pull "$F/env.txt" "$OUT/env.txt.orig" >/dev/null 2>&1; then
+    elif adb_ pull "$F/config/env.txt" "$OUT/env.txt.orig" >/dev/null 2>&1; then
         say "env.txt actual guardado en $OUT/env.txt.orig:"
         sed 's/^/   /' "$OUT/env.txt.orig"
     else
@@ -172,7 +172,8 @@ do_prep() {
         grep -v -E "^($(echo $drop | tr ' ' '|'))=" "$base" | grep -v '^$'
         for k in $KEYS; do echo "$k=1"; done
     } > "$OUT/env.txt.test"
-    adb_ push "$OUT/env.txt.test" "$F/env.txt" >/dev/null || die "no pude escribir env.txt en el teléfono"
+    adb_ shell mkdir -p "$F/config" >/dev/null 2>&1 || true
+    adb_ push "$OUT/env.txt.test" "$F/config/env.txt" >/dev/null || die "no pude escribir config/env.txt en el teléfono"
     say "env.txt de la prueba en el teléfono:"
     sed 's/^/   /' "$OUT/env.txt.test"
 }
@@ -272,9 +273,9 @@ do_report() {
 
 do_restore() {
     if [ -e "$OUT/env.txt.orig" ]; then
-        adb_ push "$OUT/env.txt.orig" "$F/env.txt" >/dev/null && say "env.txt original devuelto al teléfono (vale desde el próximo arranque)."
+        adb_ shell mkdir -p "$F/config" >/dev/null 2>&1 || true; adb_ push "$OUT/env.txt.orig" "$F/config/env.txt" >/dev/null && say "config/env.txt original devuelto al teléfono (vale desde el próximo arranque)."
     elif [ -e "$OUT/env.txt.none" ]; then
-        adb_ shell rm -f "$F/env.txt" && say "env.txt de la prueba borrado (el teléfono no tenía uno)."
+        adb_ shell rm -f "$F/config/env.txt" && say "config/env.txt de la prueba borrado (el teléfono no tenía uno)."
     else
         say "No hay env.txt guardado en $OUT: no toco el del teléfono."
     fi

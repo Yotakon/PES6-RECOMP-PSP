@@ -378,7 +378,8 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
     43 con triangulos) y blob `H=100, nearVal=0.3, nearD=0.2, farD=2.5, farVal=0.35`;
     9582/9584 noche, rejilla de 7216 B (todas las celdas a cero) y blob
     `H=80, nearVal=0.3, nearD=0, farD=2.5, farVal=0.25`. Se cachea la ultima entrada leida.
-  `PES6_SHADOWS=0` lo apaga; `PES6_SHADOW_LOG=1` imprime `[shadows]` con
+  Desactivadas por defecto por rendimiento: `PES6_SHADOWS=1` las activa (y `=0` las apaga,
+  sin capturar ni construir vertices); `PES6_SHADOW_LOG=1` imprime `[shadows]` con
   `estadio/assets/grid/blob/ball` (`base PSP -1` en el estadio base) y rango de
   vertices/alfa. `PES6_TEST_NIGHT=1` fuerza el byte de noche `0x089F5F76` (como en
   `p6mesh_test`) para probar la variante nocturna tambien en el juego.
@@ -413,15 +414,49 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
 
 - Nuevo `runtime/common/confdir.c|h` (`pes6_config_path`, `pes6_config_move_old`): los archivos
   de configuracion del jugador viven en `<raiz>/config/`:
-  `net_id`, `ml_curves.bin`, `inner.txt` y `playerlist.txt`. Al primer uso se migran las rutas
-  viejas (`<raiz>/net_id`, `<raiz>/ml_curves.bin`, `<raiz>/inner.txt`,
-  `<raiz>/mods/playerlist.txt`) y `pes6_playerlist_init(root)` vuelve a llamarse al arrancar
-  (escritorio y Android) para crear `config/playerlist.txt` si falta.
+  `net_id`, `ml_curves.bin`, `inner.txt`, `playerlist.txt`, `settings.txt` y `env.txt`. Al primer
+  uso se migran las rutas viejas (`<raiz>/net_id`, `<raiz>/ml_curves.bin`, `<raiz>/inner.txt`,
+  `<raiz>/mods/playerlist.txt`, `<raiz>/settings.txt`, `<raiz>/env.txt`), y
+  `pes6_playerlist_init(root)` vuelve a llamarse al arrancar (escritorio y Android) para crear
+  `config/playerlist.txt` si falta. `runtime/android/loader.c` lee `config/settings.txt` y
+  `config/env.txt` (con la ruta vieja como respaldo) antes de elegir motor.
 - Android ya no rota `pes6.log` a `pes6_anterior.log`: el log de la sesion se abre de cero en
   `pes6.log` y no se genera el archivo anterior.
 - `version_last.txt` eliminado: `pes6_version_last()` desaparece y el lanzador preselecciona la
   version guardada en `settings.txt` (`version=`). El archivo viejo sin uso se borra al aplicar
   la version.
+- Herramientas de telefono/CI (`phone_dip_test.sh`, `phone_gpu_run.sh`, `phone_rollback.sh`,
+  `ci/emu_run.sh`, `ci/kitinfo_run.sh`) escriben `config/settings.txt` y `config/env.txt`.
 - Verificado en escritorio con una raiz temporal (`tmp/cfgtest`): `net_id`, `ml_curves.bin`,
-  `inner.txt` y `mods/playerlist.txt` viejos quedan movidos a `config/` y `version_last.txt`
-  desaparece; `build` de escritorio OK. La build Android no se compila en local (solo CI).
+  `inner.txt`, `mods/playerlist.txt` y `settings.txt` viejos quedan movidos a `config/` y
+  `version_last.txt` desaparece; `env.txt` se migra en Android (`load_env`). `build` de
+  escritorio OK. La build Android no se compila en local (solo CI).
+
+## Cuerpos PS2 con inner y manga verificada (27/12/2026)
+
+- Se vuelve a los **cuerpos convertidos desde PS2** (`tools/ps2/bodies_p6m.py` con
+  `~/pes6data/ps2_0_text.afs`, 149 entradas 996..1144 en `tmp/bodies_p6m_ps2/`) y se les
+  anade el inner con `tools/p6m/add_inner.py`: 146/149 con piezas 54/55 (1116/1117/1118 no
+  tienen brazos), `validate --profile full` 149/149 PASS. Logs:
+  `tmp/bodies_p6m_ps2_build.log`, `tmp/bodies_p6m_ps2_inner.log`.
+- `p6mbody.c` (`pose_from_rig`, LOD 13): los huesos `t2_*` colgados de un `t1` heredado
+  (cuerpos PS2 con 46 huesos) van rigidos con el mismo ancestro y sus hijos `t2` heredan a su
+  vez. Antes el LOD 13 PS2 daba error max 19,9; ahora `p6mbody_test` pasa 149/149 con error
+  max 0.000015.
+- `tools/p6mbody_test.c`: si el cuerpo trae inner comprueba `pes6_inner_prepare` (54/55/56),
+  `pes6_inner_split` (quita 3/31/34/35 y anade 54/55/56 solo en el nodo 0x65), que las mallas
+  inner y piel restante no esten vacias, y que las mangas del nodo 0x68 (cats 3/31) sigan
+  presentes con el mismo hash/geometria que antes de preparar el inner. Resultado en los 149
+  PS2: 149 PASS, 146 con `inner+mangas OK` (`tmp/bodies_p6m_ps2_p6mbody.log`).
+- Los 149 `body0996..1144.p6m` PS2+inner se copiaron a
+  `/storage/emulated/0/PES6Recomp/assets/bodies/` sustituyendo los de PC (md5 149/149
+  identico al directorio generado). Las sombras siguen desactivadas por defecto
+  (`PES6_SHADOWS=1` para probar).
+
+## Sombras desactivadas por defecto (27/12/2026)
+
+- `ps2shadows.c`: `sh_on()` devuelve 0 si `PES6_SHADOWS` no es `1`/distinto de 0; la captura
+  de rigs (`pes6_ps2shadows_capture_node`) tambien sale sin encolar trabajo cuando estan
+  apagadas. Para probarlas: `PES6_SHADOWS=1`. El resto de verificaciones de sombras de este
+  documento se hicieron con `PES6_SHADOWS=1` (las pruebas de comparacion con `=0` siguen
+  valiendo como estado apagado).

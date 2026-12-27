@@ -12,7 +12,7 @@ la resolución automática, sin suavizado), menú **en inglés** y **nítido** (
 
 | Pieza | Archivo |
 |---|---|
-| Ajustes (`settings.txt` en la raíz de E/S, líneas `clave=valor`) | `runtime/common/settings.{c,h}` |
+| Ajustes (`config/settings.txt` en la raíz de E/S, líneas `clave=valor`) | `runtime/common/settings.{c,h}` |
 | Menú (dibujo en un búfer 480×272 y entrada; común a los dos hosts) | `runtime/common/launcher.{c,h}` |
 | Rasterizar en software presentando por OpenGL; presentar una imagen de cualquier tamaño | `pes6_ge_gl_raster()`, `pes6_ge_gl_present_image()` en `runtime/common/ge_gl.c` |
 | Escritorio: ventana, mando SDL, aplicar ajustes | `runtime/desktop/window.c` (`pes6_window_launcher`, `pes6_window_apply`), `main.c` |
@@ -68,7 +68,7 @@ lo recorren y capturan cada paso (`prefijo_full_N.ppm` a resolución completa).
 
 ## Verificación
 
-- Escritorio: el menú responde al guion de teclas, guarda `settings.txt` y lo aplica; captura a
+- Escritorio: el menú responde al guion de teclas, guarda `config/settings.txt` y lo aplica; captura a
   1920×1088 nítida.
 - Android (Redmi Note 13): el menú nítido (×4) con sus tres filas y Play; elegidos D-pad y Left
   con toques (`adb shell input tap`), el juego arranca con `settings: touch d-pad, left-handed` y
