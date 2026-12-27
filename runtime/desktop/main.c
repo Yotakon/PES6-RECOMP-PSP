@@ -30,6 +30,7 @@
 #include "../common/inner.h"
 #include "../common/kits.h"
 #include "../common/balls.h"
+#include "../common/stadiums.h"
 #include "../common/mesh.h"
 #include "ge.h"
 #include "mpeg.h"
@@ -231,6 +232,7 @@ static void on_flip(void) {
 }
 static void on_vblank(void) {
     pes6_ge_pump();
+    pes6_stadiums_apply();
     bench_done(psp_display_vblanks());
 }
 
@@ -497,6 +499,7 @@ int main(int argc, char **argv) {
     pes6_assets_init(psp_io_root());            /* assets/stadiums o PES6_ASSETS (P6M) */
     pes6_mesh_scan_native(psp_io_root());       /* assets/heads/<id>.p6m (nativo) */
     pes6_p6mesh_init();                          /* escena nativa P6M en el GE */
+    pes6_stadiums_init(psp_io_root());           /* estadios P6M/PS2 y last.txt en assets/stadiums */
     pes6_p6mbody_init(psp_io_root());             /* cuerpos P6M nativos en assets/bodies */
     pes6_faces_init();                          /* players' own faces (docs/28 §5) */
     pes6_ml_dev_init();                         /* Master League development (docs/50) */

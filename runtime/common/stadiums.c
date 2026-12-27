@@ -460,6 +460,11 @@ static void stadiums_last_path(const char *root, char *out, size_t n) {
     snprintf(out, n, "%s/assets/stadiums/last.txt", shared);
 }
 
+int pes6_stadiums_current_ps2(void) {
+    if (S.applied < 0 || S.applied >= S.n) return -1;
+    return S.st[S.applied].kind == 3 ? S.st[S.applied].ps2idx : -1;
+}
+
 int pes6_stadiums_init(const char *root) {
     char dir[700], path[800];
     if (build_swap_textures()) pes6_ge_add_tex_swap(stadiums_swap);

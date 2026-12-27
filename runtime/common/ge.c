@@ -17,6 +17,7 @@
  * logic ops, dithering, colour test.
  */
 #include "ge.h"
+#include "ps2shadows.h"
 #include "inner.h"
 #include "png.h"
 #include "p6mbody.h"
@@ -2983,14 +2984,19 @@ static void overlay_draw(void) {
     g_ov.n = 0;
     g_fb.valid = 0;
     g_fb.drawn = 1;
-    if (!g_overlay) return;
     g_ov_call_cmd = src_cmd;
     g_ov_call_proj = src_proj;
     memcpy(g_ov_call_cam, camera, sizeof g_ov_call_cam);
     g_ov_call = 1;
-    const int count = hook_overlay(camera, g_pts, OVERLAY_MAX);
+    /* Sombras PS2 de jugadores/balon: triangulos negros con alfa sobre el cesped, ya
+     * dibujados todos los cuerpos. Es una pasada de overlay aparte que guarda y restaura
+     * S.cmd/world/view/proj; no cambia la luz ni el estado GE de los cuerpos. */
+    int shn = 0;
+    const pes6_ge_pt *shp = pes6_ps2shadows_build(camera, &shn);
+    if (shp && shn >= 3) overlay_pts_draw(src_cmd, src_proj, camera, shp, shn, 1);
+    const int count = g_overlay ? hook_overlay(camera, g_pts, OVERLAY_MAX) : 0;
     g_ov_call = 0;
-    overlay_pts_draw(src_cmd, src_proj, camera, g_pts, count, 1);
+    if (count >= 3) overlay_pts_draw(src_cmd, src_proj, camera, g_pts, count, 1);
 }
 
 /* PES6_GE_NODRAW=1: lists, signals and vertex addresses as ever, but no triangle set up or drawn -- for
@@ -3253,7 +3259,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_ball_fn bf = __atomic_load_n(&g_ball, __ATOMIC_ACQUIRE);
             const pes6_ge_mesh *bm = NULL;
             if (bf && hook_ball(bf, S.vaddr, count, &bm)) {                 /* the mod's PC ball instead of the game's */
-                if (bm) mesh_draw(bm, &c);
+                if (bm) { pes6_ps2shadows_capture_ball(S.world, bm); mesh_draw(bm, &c); }
                 drawable = 0;
             }
         }

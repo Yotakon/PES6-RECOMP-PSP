@@ -355,3 +355,27 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   `mods/models` (a `<raiz>/models`) y borra `mods/` si el APK no trae indice de mods y no
   hay parches instalados (`mod.json`/`version.txt`). El visor de modelos abre por defecto
   `<raiz>/models` si existe y el selector de carpeta parte de ahi.
+
+## Sombras PS2 en el GE (27/12/2026)
+
+- El calculo de sombras dinamicas PS2 del puente P6VK se separa en `runtime/common/ps2shadows.c|h`
+  (mismos datos `ps2_shadow_data.h`, rejilla/blob de `assets/stadiums.p6pak`, alfa VU1 y
+  luces dia/noche) y se dibuja en la **pasada de overlay del GE**, cuando ya terminaron todos
+  los cuerpos del cuadro. `ge.c` guarda/restaura `S.cmd/world/view/proj` en `overlay_pts_draw`,
+  asi que las sombras no tocan la iluminacion, el estado ni los shaders de los cuerpos: solo
+  escriben triangulos negros con alfa sobre el cesped (con z-test, sin escribir Z).
+- Captura de fuentes: `p6mbody.c` llama a `pes6_ps2shadows_capture_node` en el hilo del juego
+  (copia T1 de los huesos 0..5 y la matriz `node+0x50`) y encola un trabajo al hilo del GE;
+  el balon P6M se captura en `ge.c` al dibujarlo (`S.world` + radio de la malla).
+  `pes6_ps2shadows_build` usa la vista 4x3 del overlay y solo dibuja si el estadio nativo P6M
+  activo (`pes6_stadiums_current_ps2() >= 0`); con el estadio propio de la PSP sigue el
+  dibujo original del juego. `PES6_SHADOWS=0` lo apaga; `PES6_SHADOW_LOG=1` imprime
+  `[shadows]` con `estadio/assets/grid/blob/ball` y rango de vertices/alfa.
+  `runtime/desktop/main.c` inicializa ahora `pes6_stadiums_init(psp_io_root())` y aplica el
+  estadio en `on_vblank` para poder probar el estadio P6M en escritorio como en Android.
+- Verificado en headless (estadio `PS2 02 Catalonia Stadium`, `run_shadow_on.log`): 22
+  sombras de jugador + balon (`verts=16428` en el cuadro 481, alfa 0.000..0.220; balon 468
+  vertices, alfa 0.165), `cap_shadow_on.ppm` con sombras largas correctas. Contra la misma
+  corrida con `PES6_SHADOWS=0` (`cap_shadow_off.ppm`): 840 pixeles cambiados, todos de cesped
+  (luminancia <= 128), ninguno de cuerpo/textura clara; la iluminacion de los cuerpos es
+  identica pixel a pixel.

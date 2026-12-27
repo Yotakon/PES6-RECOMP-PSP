@@ -126,6 +126,7 @@ add_executable(pes6
     ../common/p6m_view.c
     ../common/p6mbody.c
     ../common/p6mcloth.c
+    ../common/ps2shadows.c
     ../common/p6m_import.c
     ../common/p6m.c
     ../common/ml_dev.c
@@ -226,7 +227,7 @@ set_source_files_properties(../common/ge.c ../common/mpeg.c ../common/atrac.c ..
     PROPERTIES COMPILE_OPTIONS "-O2;-Wall;-Wextra")
 # Mallas/cuerpos/tela P6M: mismo nivel que Android (-O2).
 set_source_files_properties(../common/p6mcloth.c ../common/p6mbody.c ../common/stadiums.c
-    ../common/faces.c ../common/balls.c PROPERTIES COMPILE_OPTIONS "-O2")
+    ../common/faces.c ../common/balls.c ../common/ps2shadows.c PROPERTIES COMPILE_OPTIONS "-O2")
 
 # Instrumented build: records function entries, interior marks and loop
 # back-edges so a hang can be located. Toggle with -DPES6_TRACE=ON.

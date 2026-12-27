@@ -18,6 +18,7 @@
 #include "p6mcloth.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
+#include "ps2shadows.h"
 
 #include <dirent.h>
 #include <math.h>
@@ -912,6 +913,7 @@ void pes6_p6mbody_capture_node(uint32_t node, int nbones) {
     pthread_mutex_lock(&g_mu);
     push_rig(r, nbones == 13);
     pthread_mutex_unlock(&g_mu);
+    pes6_ps2shadows_capture_node(node, r, nbones == 13);
 }
 void pes6_p6mbody_capture(void) { pes6_p6mbody_capture_node(g_capture_node ? g_capture_node : pes6_ge_node(), g_capture_bones); }
 
