@@ -37,6 +37,7 @@ enum { CLEAR, RAIN, SNOW };
 static _Atomic int g_now;
 
 static struct { int rolled, forced, kind, light, was_match; } R;
+static int g_test_night;      /* PES6_TEST_NIGHT: fuerza 0x089F5F76 para probar la noche */
 
 /* PES6_WEATHER only forces the climate for tests; it does not touch CFG_SEASON, so a winter
  * clear match still runs the game's winter rules (long sleeves, temperature...). */
@@ -75,6 +76,7 @@ static void roll(int winter) {
 /* The setter the match's loading calls with the configured weather. The menus and the loading keep
  * resetting that configuration, so the roll goes in here. */
 static void set_flags(void) {
+    if (g_test_night) psp_write8(0x089F5F76u, 1);
     const int winter = psp_read8(CFG_SEASON) != 0;
     const int exhibition = psp_read8(CFG_MODE) == 0;
     int stadium_weather = 0;
@@ -96,6 +98,7 @@ static void set_flags(void) {
 }
 
 void pes6_weather_frame(void) {
+    if (g_test_night) psp_write8(0x089F5F76u, 1);
     static int seeded;
     if (!seeded) { srand((unsigned)time(NULL)); seeded = 1; }
     const uint32_t scene = pes6_scene();
@@ -1040,6 +1043,8 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
 }
 
 void pes6_weather_init(void) {
+    const char *tn = getenv("PES6_TEST_NIGHT");
+    g_test_night = tn && *tn && *tn != '0';
     wx_tex_init();
     pes6_ge_set_overlay(draw);
     psp_hook_scene3d_set_flags = set_flags;

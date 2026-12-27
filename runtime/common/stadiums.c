@@ -465,6 +465,97 @@ int pes6_stadiums_current_ps2(void) {
     return S.st[S.applied].kind == 3 ? S.st[S.applied].ps2idx : -1;
 }
 
+/* Sombras PS2 del estadio base de la PSP: las entradas 9581..9584 llevan en el bloque 3 la
+ * rejilla de cobertura (subbloque con cabecera 0x0c + 900 celdas) y el blob de clima/luces
+ * (416 B). La entrada activa la elige el juego con 0x089F5F78 y la noche (tabla 0x089B1754).
+ * Solo lectura del disco; se cachea la ultima entrada leida. */
+static struct {
+    int entry, ok;
+    uint8_t *grid, *blob;
+    uint32_t grid_sz, blob_sz;
+} g_base_sh;
+
+int pes6_stadiums_base_shadow(const uint8_t **grid, uint32_t *grid_sz,
+                              const uint8_t **blob, uint32_t *blob_sz) {
+    if (grid) *grid = NULL;
+    if (blob) *blob = NULL;
+    if (grid_sz) *grid_sz = 0;
+    if (blob_sz) *blob_sz = 0;
+    if (S.sel >= 0 || S.applied >= 0) return 0;      /* no es el estadio base del juego */
+    const int night = psp_read8(0x089F5F76u) != 0;
+    const int sel = psp_read8(0x089F5F78u);
+    const int idx = 2 * sel + night;
+    int entry = 9581 + (idx >= 0 && idx <= 3 ? idx : (night ? 3 : 2));
+    if (idx >= 0 && idx <= 3) {
+        const uint32_t id = psp_read32(TABLE_ADDR + 4u * (uint32_t)idx);
+        if (id >= 0x10000u && id < 0x20000u) entry = (int)(id - 0x10000u);
+    }
+    if (entry < 9581 || entry > 9584) return 0;
+    if (g_base_sh.entry != entry) {
+        free(g_base_sh.grid); free(g_base_sh.blob);
+        memset(&g_base_sh, 0, sizeof g_base_sh);
+        g_base_sh.entry = entry;
+        uint8_t toc[8];
+        uint8_t *raw = NULL, *d3 = NULL;
+        if (psp_io_disc_read(AFS_PATH, 8ll * entry, toc, 8) != 0) goto done;
+        const uint32_t sec = le32(toc), cnt = le32(toc + 4);
+        if (!sec || !cnt || cnt > 512) goto done;
+        const size_t olen = (size_t)cnt * 2048u;
+        raw = (uint8_t *)malloc(olen);
+        if (!raw || psp_io_disc_read(AFS_PATH, (int64_t)sec * 2048, raw, (uint32_t)olen) != 0) goto done;
+        const uint32_t used = le32(raw + 4);
+        const uint8_t *c = raw + 0x20;
+        if (used < 0x40 || used > olen || le32(c) != 5) goto done;
+        uint32_t bo[5];
+        for (int k = 0; k < 5; k++) bo[k] = le32(c + 8 + 4 * k);
+        if (bo[3] < 0x20 || bo[3] >= bo[4] || bo[4] >= used - 0x20) goto done;
+        const uint8_t *b3 = c + bo[3];
+        const uint32_t l3 = bo[4] - bo[3];
+        if (l3 < 0x20 || le32(b3 + 4) > l3 - 0x20) goto done;
+        const uint32_t comp = le32(b3 + 4), dec = le32(b3 + 8);
+        if (!dec || dec > 4u * 1024u * 1024u) goto done;
+        d3 = (uint8_t *)malloc(dec);
+        if (!d3) goto done;
+        uLongf dl = (uLongf)dec;
+        if (uncompress(d3, &dl, b3 + 0x20, comp) != Z_OK || dl != dec) goto done;
+        const uint32_t n = le32(d3);
+        if (n < 2 || n > 16 || 8 + 4 * n > dec) goto done;
+        uint32_t off[16];
+        for (uint32_t i = 0; i < n; i++) off[i] = le32(d3 + 8 + 4 * i);
+        for (uint32_t i = 0; i < n; i++) {
+            if (!off[i] || off[i] >= dec) continue;
+            uint32_t end = dec;
+            for (uint32_t j = 0; j < n; j++) if (off[j] > off[i] && off[j] < end) end = off[j];
+            const uint8_t *p = d3 + off[i];
+            const uint32_t len = end - off[i];
+            if (len == 416 && !g_base_sh.blob) {
+                g_base_sh.blob = (uint8_t *)malloc(416);
+                if (g_base_sh.blob) { memcpy(g_base_sh.blob, p, 416); g_base_sh.blob_sz = 416; }
+            } else if (len >= 12 + 900 * 8 && le32(p) == 12 && !g_base_sh.grid) {
+                const uint32_t o0 = le32(p), o1 = le32(p + 4), o2 = le32(p + 8);
+                if (o1 >= o0 + 900 * 8 && o1 <= len && o2 <= len) {
+                    g_base_sh.grid = (uint8_t *)malloc(len);
+                    if (g_base_sh.grid) { memcpy(g_base_sh.grid, p, len); g_base_sh.grid_sz = len; }
+                }
+            }
+        }
+        g_base_sh.ok = g_base_sh.grid && g_base_sh.blob;
+    done:
+        free(raw); free(d3);
+        if (g_base_sh.ok)
+            fprintf(stderr, "[stadiums] sombras base PSP: entrada=%d grid=%u blob=%u\n",
+                    entry, g_base_sh.grid_sz, g_base_sh.blob_sz);
+        else
+            fprintf(stderr, "[stadiums] sombras base PSP: entrada=%d sin rejilla/blob\n", entry);
+    }
+    if (!g_base_sh.ok) return 0;
+    if (grid) *grid = g_base_sh.grid;
+    if (grid_sz) *grid_sz = g_base_sh.grid_sz;
+    if (blob) *blob = g_base_sh.blob;
+    if (blob_sz) *blob_sz = g_base_sh.blob_sz;
+    return 1;
+}
+
 int pes6_stadiums_init(const char *root) {
     char dir[700], path[800];
     if (build_swap_textures()) pes6_ge_add_tex_swap(stadiums_swap);

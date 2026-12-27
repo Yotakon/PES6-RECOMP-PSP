@@ -429,6 +429,18 @@ static int shadow_assets(int stadium, int var) {
     free(g_assets.grid); free(g_assets.blob);
     memset(&g_assets, 0, sizeof g_assets);
     g_assets.loaded = 1; g_assets.stadium = stadium; g_assets.var = var;
+    if (stadium < 0) {
+        const uint8_t *bg = NULL, *bb = NULL;
+        uint32_t gs = 0, bs = 0;
+        if (!pes6_stadiums_base_shadow(&bg, &gs, &bb, &bs) || !bg || !bb) return 0;
+        g_assets.grid = (uint8_t *)malloc(gs);
+        g_assets.blob = (uint8_t *)malloc(bs);
+        if (!g_assets.grid || !g_assets.blob) return 0;
+        memcpy(g_assets.grid, bg, gs); g_assets.grid_sz = gs;
+        memcpy(g_assets.blob, bb, bs); g_assets.blob_sz = bs;
+        g_assets.ok = g_assets.blob_sz >= 0x48 + 0xa4;
+        return g_assets.ok;
+    }
     const char *path = NULL;
     uint32_t off = 0, size = 0, crc = 0;
     if (!pes6_assets_shadow(stadium, var, 0, &path, &off, &size, &crc) || !size) return 0;
@@ -478,12 +490,15 @@ static void shadow_build_vertices(const float view12[12]) {
     const int stadium = pes6_stadiums_current_ps2();
     const int night = pes6_weather_night() ? 1 : 0;
     const int var = night ? 3 : 0;
-    const int assets_ok = stadium >= 0 && shadow_assets(stadium, var);
+    /* Estadio nativo P6M: rejilla/blob PS2 del P6PAK. Estadio base de la PSP: los de la
+     * entrada 9581..9584 que el juego carga (misma rejilla/ blob del paquete PSP). */
+    const int assets_ok = stadium >= 0 ? shadow_assets(stadium, var) : shadow_assets(-1, night);
     if (getenv("PES6_SHADOW_LOG")) {
         static int nlog;
         if ((nlog++ % 120) == 0) {
-            fprintf(stderr, "[shadows] log %d: wk=%d night=%d estadio=%d assets=%d grid=%u blob=%u ball=%d\n",
-                    nlog, pes6_weather_kind(), night, stadium, assets_ok, g_assets.grid_sz, g_assets.blob_sz, g_ball.ok);
+            fprintf(stderr, "[shadows] log %d: wk=%d night=%d estadio=%s%d assets=%d grid=%u blob=%u ball=%d\n",
+                    nlog, pes6_weather_kind(), night, stadium < 0 ? "base PSP " : "", stadium,
+                    assets_ok, g_assets.grid_sz, g_assets.blob_sz, g_ball.ok);
         }
     }
     if (!assets_ok) { g_ball.ok = 0; return; }

@@ -1195,7 +1195,7 @@ las **caras/pelos** y los **balones**, y el menú Datos > Conversión de balones
   Nou Camp v0..v5 (72 entradas, 57 261 008 B, SHA-256 `be24c485...`) en
   `/storage/emulated/0/PES6Recomp/assets/stadiums.p6pak`. `p6mesh_test` PASS con Kanji
   día/noche (`145 mallas/717 sec/14467 tri/59 tex` día y `145/713/14083/59` noche) y Nou
-  Camp pack día/noche; `PES6_TEST_NIGHT=1` activa el byte `0x089F5F76` para probar 3..5.
+  Camp pack día/noche; `PES6_TEST_NIGHT=1` activa el byte `0x089F5F76` para probar 3..5 (tambien en el runtime, `weather.c`, desde docs/92).
   Pendiente: niebla PS2 por vértice en P6M y la CLUT dinámica de `0x2724` (se omite); el
   APK del teléfono necesita nueva compilación para usar noche/blend/precarga.
 

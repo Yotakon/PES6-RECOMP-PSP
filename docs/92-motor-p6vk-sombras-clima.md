@@ -367,15 +367,40 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
 - Captura de fuentes: `p6mbody.c` llama a `pes6_ps2shadows_capture_node` en el hilo del juego
   (copia T1 de los huesos 0..5 y la matriz `node+0x50`) y encola un trabajo al hilo del GE;
   el balon P6M se captura en `ge.c` al dibujarlo (`S.world` + radio de la malla).
-  `pes6_ps2shadows_build` usa la vista 4x3 del overlay y solo dibuja si el estadio nativo P6M
-  activo (`pes6_stadiums_current_ps2() >= 0`); con el estadio propio de la PSP sigue el
-  dibujo original del juego. `PES6_SHADOWS=0` lo apaga; `PES6_SHADOW_LOG=1` imprime
-  `[shadows]` con `estadio/assets/grid/blob/ball` y rango de vertices/alfa.
-  `runtime/desktop/main.c` inicializa ahora `pes6_stadiums_init(psp_io_root())` y aplica el
+  `pes6_ps2shadows_build` usa la vista 4x3 del overlay y elige la rejilla/blob del estadio:
+  - **Estadio nativo P6M** (`pes6_stadiums_current_ps2() >= 0`): entradas `type=14` de
+    `assets/stadiums.p6pak` (variante 0 dia / 3 noche).
+  - **Estadio base de la PSP** (`S.sel == -1 && S.applied == -1`):
+    `pes6_stadiums_base_shadow()` lee del `0_text.afs` la entrada que el juego eligio con
+    `tabla[2*byte[0x089F5F78] + noche]` (`0x089B1754`, 9581..9584) y saca del bloque 3 su
+    rejilla de cobertura y su blob de 416 B, con el mismo formato que usa el calculo de
+    sombras PS2. Datos reales: 9581/9583 dia, rejilla de 8528 B (cabecera `0c` + 900 celdas,
+    43 con triangulos) y blob `H=100, nearVal=0.3, nearD=0.2, farD=2.5, farVal=0.35`;
+    9582/9584 noche, rejilla de 7216 B (todas las celdas a cero) y blob
+    `H=80, nearVal=0.3, nearD=0, farD=2.5, farVal=0.25`. Se cachea la ultima entrada leida.
+  `PES6_SHADOWS=0` lo apaga; `PES6_SHADOW_LOG=1` imprime `[shadows]` con
+  `estadio/assets/grid/blob/ball` (`base PSP -1` en el estadio base) y rango de
+  vertices/alfa. `PES6_TEST_NIGHT=1` fuerza el byte de noche `0x089F5F76` (como en
+  `p6mesh_test`) para probar la variante nocturna tambien en el juego.
+  `runtime/desktop/main.c` inicializa `pes6_stadiums_init(psp_io_root())` y aplica el
   estadio en `on_vblank` para poder probar el estadio P6M en escritorio como en Android.
 - Verificado en headless (estadio `PS2 02 Catalonia Stadium`, `run_shadow_on.log`): 22
-  sombras de jugador + balon (`verts=16428` en el cuadro 481, alfa 0.000..0.220; balon 468
-  vertices, alfa 0.165), `cap_shadow_on.ppm` con sombras largas correctas. Contra la misma
-  corrida con `PES6_SHADOWS=0` (`cap_shadow_off.ppm`): 840 pixeles cambiados, todos de cesped
-  (luminancia <= 128), ninguno de cuerpo/textura clara; la iluminacion de los cuerpos es
-  identica pixel a pixel.
+  sombras de jugador + balon (`verts=16428`, alfa 0.000..0.220; balon 468 vertices, alfa
+  0.165), captura con sombras largas correctas. Contra la misma corrida con
+  `PES6_SHADOWS=0`: 840 pixeles cambiados, todos de cesped (luminancia <= 128), ninguno de
+  cuerpo/textura clara; la iluminacion de los cuerpos es identica pixel a pixel. Regresion
+  tras anadir el estadio base (`run_nat_s600_on.log`, `8@600`): mismos 16428 vertices,
+  `grid=8320 blob=416`.
+- Verificado en headless con **estadio base** (`last.txt` vacio, `PES6_IO_ROOT=tmp/shadow_io`,
+  `8@600`, `PES6_WEATHER=clear`):
+  - Dia (`run_base_s600_on.log`): `entrada=9581 grid=8528 blob=416`, 16428 vertices en
+    `[shadows] verts=...` (22 jugadores + balon), alfa 0..0.345. Contra `PES6_SHADOWS=0`
+    (`cap_base_s600_on.ppm` vs `cap_base_s600_off.ppm`): 876 pixeles cambiados, todos mas
+    oscuros y de la superficie del campo (cesped y 4 pixeles de linea gris); ningun pixel de
+    jugador/balon cambia.
+  - Noche (`PES6_TEST_NIGHT=1`, `run_base_night_on.log`): el juego elige la entrada 9582
+    (`night=1`, `entrada=9582 grid=7216 blob=416`), 9264 vertices con las 4 copias de noche
+    (alfa 0..0.298). Contra `PES6_SHADOWS=0` (`cap_base_night_on.ppm` vs
+    `cap_base_night_off.ppm`): 2058 pixeles cambiados, todos mas oscuros y de campo; ningun
+    cuerpo cambia (2 pixeles de un borde antialiasado del texto del HUD cambian 1/255 al
+    componerse el glifo sobre el cesped ya sombreado).
