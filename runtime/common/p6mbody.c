@@ -1007,7 +1007,7 @@ typedef struct { uint32_t start, end, block; int node, cat; uint32_t sig; } rang
 static range g_range[RANGES];
 static int g_nrange;
 
-typedef struct { uint32_t state; uint64_t bits; uint8_t gk, cold; } vis_entry;
+typedef struct { uint32_t state; uint64_t bits; uint8_t gk, gloves; } vis_entry;
 static vis_entry g_vis[STATES];
 static struct { uint32_t hash, state, block; } g_who[RIGS * 2];
 static unsigned g_nvis, g_nwho;
@@ -1306,15 +1306,16 @@ static void parts_hook(void) {
     const int n = (int8_t)psp_read8(set + 4);
     const uint32_t pairs = psp_read32(set + 0x14);
     if (n <= 0 || n > 8 || !pairs) return;
-    /* rol 0 = jugador de campo, 1 = portero (08935D18 / pes6_ps2vis); o[0x1FE] = guantes de frio. */
+    /* Rol (o[0xC..0xF]): 0 = portero, distinto de 0 = jugador de campo. El juego (088D992C)
+     * deja o[0x1FE] a 1 siempre en el portero y, en el jugador, solo si hace frio (088FE4E4)
+     * y el jugador tiene activado el ajuste de guantes (bit 7 de su aspecto). */
     const uint32_t role = (uint32_t)o[0x0C] | (uint32_t)o[0x0D] << 8 |
                           (uint32_t)o[0x0E] << 16 | (uint32_t)o[0x0F] << 24;
-    const int gk = role == 1;
-    const int cold = o[0x1FE] != 0;
-    (void)gk;
+    const int gk = role == 0;
+    const int gloves = o[0x1FE] != 0;
     uint64_t bits = pes6_ps2vis(o, p);
     /* Sin mano estatica del modelo: el jugador de campo lleva mano deformable (entrada 5451,
-     * bloques 0/1) o, con guantes de frio (o[0x1FE]), el guante de frio estatico node 0x7b
+     * bloques 0/1) o, si el juego activa o[0x1FE], el guante de frio estatico node 0x7b
      * cats 1/53; el portero lleva siempre el guante de portero deformable (bloques 2/3). */
     pthread_mutex_lock(&g_mu);
     for (int i = 0; i < n; i++) {
@@ -1325,7 +1326,7 @@ static void parts_hook(void) {
         g_vis[k].state = state;
         g_vis[k].bits = bits;
         g_vis[k].gk = (uint8_t)gk;
-        g_vis[k].cold = (uint8_t)cold;
+        g_vis[k].gloves = (uint8_t)gloves;
     }
     atomic_fetch_add_explicit(&g_ver_vis, 1, memory_order_release);
     pthread_mutex_unlock(&g_mu);
@@ -1353,17 +1354,17 @@ static int lookup_model(uint32_t block, int *model, uint32_t *ver) {
 }
 
 static int lookup_bits(uint32_t h, uint32_t block, uint64_t *bits, uint32_t *state_out,
-                       uint8_t *gk_out, uint8_t *cold_out,
+                       uint8_t *gk_out, uint8_t *gloves_out,
                        uint32_t *wver, uint32_t *vver) {
     pthread_mutex_lock(&g_mu);
     uint64_t b = 0;
-    uint8_t gk = 0, cold = 0;
+    uint8_t gk = 0, gloves = 0;
     for (unsigned n = 0; n < RIGS * 2 && n < g_nwho && !b; n++) {
         const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
         if (g_who[w].hash != h) continue;
         for (unsigned k = 0; k < g_nvis && k < STATES; k++)
             if (g_vis[k].state == g_who[w].state) {
-                b = g_vis[k].bits; gk = g_vis[k].gk; cold = g_vis[k].cold;
+                b = g_vis[k].bits; gk = g_vis[k].gk; gloves = g_vis[k].gloves;
             }
     }
     *state_out = 0;
@@ -1371,7 +1372,7 @@ static int lookup_bits(uint32_t h, uint32_t block, uint64_t *bits, uint32_t *sta
         const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
         if (g_who[w].hash == h && g_who[w].block == block) { *state_out = g_who[w].state; break; }
     }
-    *bits = b; *gk_out = gk; *cold_out = cold;
+    *bits = b; *gk_out = gk; *gloves_out = gloves;
     *wver = atomic_load_explicit(&g_ver_who, memory_order_relaxed);
     *vver = atomic_load_explicit(&g_ver_vis, memory_order_relaxed);
     pthread_mutex_unlock(&g_mu);
@@ -1439,7 +1440,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     static int cmodel = -1, cmodel_ok;
     static uint32_t cbits_rh, cbits_wv, cbits_vv, cbits_state, cbits_block;
     static uint64_t cbits;
-    static uint8_t cbits_gk, cbits_cold;
+    static uint8_t cbits_gk, cbits_gloves;
     static int cbits_ok;
     static struct { uint32_t hash, epoch, seq; } drawn[DRAWN];
     static unsigned pieces, nomodel, novis, misses;
@@ -1566,28 +1567,28 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
         rig_ok = 1;
     }
     if (!(cbits_ok && cbits_rh == rig_h && cbits_block == r.block && cbits_wv == wv && cbits_vv == vv)) {
-        lookup_bits(rig_h, r.block, &cbits, &cbits_state, &cbits_gk, &cbits_cold, &cbits_wv, &cbits_vv);
+        lookup_bits(rig_h, r.block, &cbits, &cbits_state, &cbits_gk, &cbits_gloves, &cbits_wv, &cbits_vv);
         cbits_block = r.block;
         cbits_rh = rig_h;
         cbits_ok = 1;
     }
     bits = cbits;
-    uint8_t gk = cbits_gk, cold = cbits_cold;
+    uint8_t gk = cbits_gk, gloves = cbits_gloves;
     if (direct) {
         cbits_ok = 0;
         cbits_state = rec.state;
         pthread_mutex_lock(&g_mu);
         for (unsigned k = 0; k < g_nvis && k < STATES; k++)
             if (g_vis[k].state == rec.state) {
-                bits = g_vis[k].bits; gk = g_vis[k].gk; cold = g_vis[k].cold;
+                bits = g_vis[k].bits; gk = g_vis[k].gk; gloves = g_vis[k].gloves;
             }
         pthread_mutex_unlock(&g_mu);
     }
     if (cbits_state) bits = live_shirt(bits, r.block, cbits_state);
     if (r.node == 0x7b) {
-        /* Guante de frio: solo jugador de campo con o[0x1FE]. El portero usa su guante deformable
-         * (entrada 5451 bloques 2/3) y no carga el guante estatico. */
-        if (gk || !cold) { *mesh = NULL; return 1; }
+        /* Guante de frio estatico: solo jugador de campo con o[0x1FE] (frio + su ajuste). El
+         * portero usa siempre su guante de portero deformable (entrada 5451 bloques 2/3). */
+        if (gk || !gloves) { *mesh = NULL; return 1; }
         bits |= GLOVE_CATS;
     }
     {
@@ -1700,8 +1701,9 @@ static int ends_p6m(const char *s) {
 }
 
 /* Mallas deformables de la entrada 5451: el jugador de campo sin guantes de frio usa la mano
- * deformable (bloques 0/1); el portero usa siempre el guante de portero deformable (bloques
- * 2/3). El jugador con guantes de frio no usa deformables: lleva el guante estatico 0x7b 1/53. */
+ * deformable (bloques 0/1); el portero (rol 0) usa siempre el guante de portero deformable
+ * (bloques 2/3). El jugador con guantes de frio (o[0x1FE] que pone el juego) no usa
+ * deformables: lleva el guante estatico 0x7b cats 1/53. */
 static void state_near_hook(void) {
     const uint32_t ent = psp_cpu.r[4];
     psp_orig_player_state_near();
@@ -1709,9 +1711,10 @@ static void state_near_hook(void) {
     if (!o) return;
     const uint32_t role = (uint32_t)o[0x0C] | (uint32_t)o[0x0D] << 8 |
                           (uint32_t)o[0x0E] << 16 | (uint32_t)o[0x0F] << 24;
-    /* Jugador de campo con guantes de frio: guante estatico, sin deformables. Jugador sin frio:
-     * mano deformable. Portero (rol 1): siempre guante de portero deformable. */
-    if (role == 0 && o[0x1FE]) return;
+    /* Reglas por defecto del juego: jugador de campo con guantes de frio activados (o[0x1FE] lo
+     * pone el juego con frio + ajuste del jugador) usa el guante estatico y no deformables; sin
+     * ellos usa la mano deformable. Portero (rol 0): siempre guante de portero deformable. */
+    if (role != 0 && o[0x1FE]) return;
     const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
     if (!regs) return;
     psp_write32(regs + 28, 1);

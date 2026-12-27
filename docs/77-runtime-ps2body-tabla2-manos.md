@@ -52,23 +52,26 @@ Dos correcciones en `runtime/common/ps2body.c` tras la previa P6M y la prueba en
 
 ## Separación guante de portero / guante de frío (27/12/2026)
 
-- En la visibilidad de la PSP (`08935D18`, `runtime/common/ps2vis.c`) el rol esta en
-  `o[0x0C..0x0F]`: **0 = jugador de campo, 1 = portero**; `o[0x1FE]` (510) es el flag de
-  **guantes de frío**, exclusivo del jugador de campo. Con frío (`rol 0` y `o[0x1FE]!=0`) la
-  PSP enseña el guante estático del cuerpo: nodo `0x7b` cat 1 (guante) y cat 53 (puño), y no
-  la mano desnuda (`0x65` cats 2/42). Sin frío el jugador de campo lleva la mano desnuda.
-- El **jugador de campo sin guantes de frío** usa la **mano deformable** de la entrada 5451
-  (bloques 0/1, docs/78). El **con guantes de frío** no usa deformables: lleva el guante de
-  frío estático `0x7b` cats 1/53.
-- El **portero** (rol 1) es otro caso: su guante es el **guante de portero deformable** de la
-  entrada 5451 de `0_text.afs` (bloques 2/3, docs/78), con textura de guantes del kit. No
-  carga mano desnuda, ni guante de frío estático, ni mano deformable (bloques 0/1).
+- **Reglas por defecto del juego** (comprobadas en `088D992C` y `08935D18`): el rol está en
+  `o[0x0C..0x0F]`: **0 = portero, distinto de 0 = jugador de campo**. El juego deja
+  `o[0x1FE]` (510) a **1 siempre en el portero**; en el jugador de campo lo pone a 1 solo si
+  hace frío (`088FE4E4`, temperatura) **y** el jugador tiene activado su ajuste de guantes
+  (bit 7 del aspecto); si no, queda 0. La visibilidad de la PSP (`08935D18`) usa ese flag:
+  con guantes enseña el guante estático del cuerpo (`0x7b` cat 1 guante y cat 53 puño) y no la
+  mano (`0x65` cats 2/42).
+- **Jugador de campo:** si `o[0x1FE]!=0` (frío + ajuste activado) lleva el **guante de frío
+  estático** `0x7b` cats 1/53, sin deformables; si `o[0x1FE]==0` (aunque haga frío, si no
+  tiene el ajuste) no lleva guantes y usa la **mano deformable** de la entrada 5451 (bloques
+  0/1, docs/78).
+- **Portero (rol 0):** usa **siempre** el **guante de portero deformable** de la entrada 5451
+  (bloques 2/3, docs/78), con textura de guantes del kit; no carga mano rígida, ni guante de
+  frío estático, ni mano deformable (bloques 0/1).
 - `runtime/common/p6mbody.c` no añade ninguna mano rígida (`0x65` cats 2/42) al P6M; guarda
-  por estado `gk`/`cold` (`g_vis`), pone `GLOVE_CATS` (1/53) en el nodo `0x7b` solo al
-  jugador de campo con frío y oculta el nodo `0x7b` al portero y al jugador sin guantes. El
-  gancho `player_state_near` enciende las banderas `regs+28`/`regs+56` de la mano cercana
-  para el jugador sin frío y para el portero; las deja apagadas en el jugador con guantes
-  de frío.
+  por estado `gk` (rol 0) y `gloves` (`o[0x1FE]`), pone `GLOVE_CATS` (1/53) en el nodo `0x7b`
+  solo al jugador de campo con `gloves` y oculta el nodo `0x7b` al portero y al jugador sin
+  guantes. El gancho `player_state_near` enciende las banderas `regs+28`/`regs+56` de la mano
+  cercana para el portero y para el jugador sin guantes de frío; las deja apagadas en el
+  jugador de campo con guantes de frío.
 - `tools/p6m/preview_inner.py --gloves` dibuja ese guante de frío estático (cats 1/53) y ya
   recorta el inner a `|x|<=298` / piel de muñeca a `|x|>=298` igual que `pes6_inner_prepare`
   (antes la unión de dos recortes dejaba el inner hasta 316).
