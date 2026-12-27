@@ -98,3 +98,12 @@ python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' 
   `t1_00..t1_18`.
 - Pendiente: prueba visual en partido con Arsenal/Chelsea (`mods/uni` PC) para confirmar
   que el kit PC encaja sobre el cuerpo PC.
+
+## Reinstalacion en el dispositivo (26/12/2026)
+
+- `assets/bodies` estaba vacio en `/storage/emulated/0/PES6Recomp`. Se copiaron los 149
+  `body0996..1144.p6m` PC corregidos de `tmp/bodies_p6m_pc/` (SHA-1 coincide con los
+  `bien` de `huesos_pc.json`) y se ejecuto `add_inner.py` sobre el destino: 146/149 con
+  piezas 54/55 (1116/1117/1118 no tienen brazos), `body0996` queda en 3764 v / 77
+  secciones. `p6m validate --profile full`: 149/149 PASS. Se dejo intacto `mods/bodies`
+  (copia antigua) y `inner.txt` (jugador 195).
