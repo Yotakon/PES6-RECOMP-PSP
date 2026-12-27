@@ -251,10 +251,17 @@ el idioma del teléfono: **español si el teléfono está en español, inglés e
 
 Decisión del usuario: los niveles Bajo/Normal/Alto solo cambiaban los samplers (bilineal o no, en la
 textura y en el blit) y la tabla de LOD; mipmaps, niebla, dithering y luces se generan igual en todos.
-Queda **una** imagen, la fiel a la PSP: filtrado del GE (nearest + mezcla de mips), blit suave a la
-pantalla y **High LOD** siempre activo (`main.c`, `pes6_ge_gl_configure(scale, 0, 1)` + `pes6_high_lod(1)`).
+Queda **una** imagen, la fiel a la PSP: filtrado del GE (nearest + mezcla de mips) y blit suave a la
+pantalla (`main.c`, `pes6_ge_gl_configure(scale, 0, 1)`).
 La clave `quality` de `settings.txt` se sigue leyendo y guardando, pero ya no se usa. El host de
 escritorio conserva la suya para las capturas de regresión.
+
+**Experimento 27/12/2026 — High LOD desactivado por defecto.** La tabla `0x089B0C90` (cinco estados de
+LOD que el juego guarda por objeto en `+452` desde `0x08935AE8`, solo para los personajes/jugadores)
+se deja con sus cinco punteros originales: cada jugador usa el LOD por distancia del juego y el resto
+del entorno no cambia. Los cuerpos y cabezas P6M propios siguen dibujándose a detalle completo porque
+no dependen de esa tabla. `PES6_HIGH_LOD=1` en `env.txt` vuelve a forzar la tabla a detalle máximo en
+todas las distancias (comportamiento anterior). El log `[lod]` indica cuál se aplicó.
 
 ## 10/12/2026 — «Sin mando» en Controles
 

@@ -3974,12 +3974,19 @@ void android_main(struct android_app *app) {
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution (settings.h) */
         scale = pes6_settings_scale(cs, g_h);
-        /* One picture, the faithful one (10/12/2026, decision of the user): the GE's own sharp texture
-         * filtering with mip levels, a smooth blit to the panel, and the most detailed model at every
-         * distance. The old Low/Normal/High row only changed the samplers and this LOD table; mipmaps,
-         * fog, dithering and lights are generated either way, so the selector is gone. */
+        /* One picture, the faithful one (10/12/2026): the GE's own sharp texture filtering with mip
+         * levels and a smooth blit to the panel. The old Low/Normal/High row only changed the samplers
+         * and this LOD table; mipmaps, fog, dithering and lights are generated either way, so the
+         * selector is gone. */
         pes6_ge_gl_configure(scale, 0, 1);
-        pes6_high_lod(1);
+        /* Experimento 27/12/2026: High LOD (tabla de los 5 estados de los jugadores, 0x089B0C90)
+         * desactivado por defecto: el juego usa su LOD por distancia y solo los modelos P6M de los
+         * jugadores (cuerpos/cabezas propios) van siempre a detalle completo. PES6_HIGH_LOD=1
+         * devuelve la tabla forzada a detalle máximo en todas las distancias. */
+        {
+            const char *hl = getenv("PES6_HIGH_LOD");
+            pes6_high_lod(hl && *hl == '1');
+        }
         const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
         pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */
         pes6_match_ps2_bar(cs->power_bar == BAR_PS2);
