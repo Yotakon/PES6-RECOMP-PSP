@@ -1240,15 +1240,17 @@ static render_mesh *body_from_captures(pes6_render_bridge *b, int db_id, const c
     const int prepared = pes6_inner_prepare(&M);
     const int sub_cloth = !getenv("PES6_NO_CLOTH") && p6mcloth_subdivide(&M);
     int use_inner = 0;
-    uint64_t skin_cats = cats, inner_bits = 0;
+    uint64_t skin65_cats = cats, inner_bits = 0;
     uint32_t inner_color = 0;
     if (inner_on && prepared && pes6_inner_get(db_id)) {
         inner_color = inner_color_for(b, db_id, &M, cats);
         if (inner_color) {
+            /* La piel y el inner solo existen en el nodo 0x65: no hay que quitar las
+             * categorias 3/31 del nodo 0x68, que son las mangas de la camiseta. */
             uint64_t skin = cats;
             const uint64_t want = pes6_inner_split(&skin);
             if (want && model_has_inner(&M, want)) {
-                inner_bits = want; skin_cats = skin; use_inner = 1;
+                inner_bits = want; skin65_cats = skin; use_inner = 1;
             }
         }
     }
@@ -1288,7 +1290,8 @@ static render_mesh *body_from_captures(pes6_render_bridge *b, int db_id, const c
         if (use_inner && sec->node == 0x65 && sec->cat < 64 && ((inner_bits >> sec->cat) & 1ull)) {
             g = ngrp;                                     /* material del inner */
         } else {
-            if (sec->cat >= 64 || !((skin_cats >> sec->cat) & 1ull)) continue;
+            const uint64_t scats = (use_inner && sec->node == 0x65) ? skin65_cats : cats;
+            if (sec->cat >= 64 || !((scats >> sec->cat) & 1ull)) continue;
             for (int i = 0; i < nb; i++) if (bnode[i] == (int)sec->node) { g = bmat[i]; break; }
             if (g < 0) continue;
         }

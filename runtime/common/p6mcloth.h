@@ -14,8 +14,9 @@ p6mcloth *p6mcloth_build(const p6m_model *m, int loose);
 void p6mcloth_free(p6mcloth *c);
 p6mcloth_state *p6mcloth_state_new(const p6mcloth *c);
 void p6mcloth_state_free(p6mcloth_state *s);
-/* pose: matrices de piel (column-major, por hueso) que dan posiciones de mundo, +Y hacia abajo.
- * vblank: reloj a 60 Hz. Repetir el mismo vblank no avanza la simulacion. */
+/* pose: matrices de piel (column-major, por hueso) que dan posiciones de mundo.
+ * vblank: reloj a 60 Hz. Repetir el mismo vblank no avanza la simulacion.
+ * Incluye colision contra la piel del cuerpo (triangulos del nodo 0x65) en cada subpaso. */
 void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint64_t vblank);
 /* Desplazamiento en el espacio de reposo del vertice `vi` del modelo, o NULL si no se mueve. */
 const float *p6mcloth_offset(const p6mcloth *c, const p6mcloth_state *s, uint32_t vi);

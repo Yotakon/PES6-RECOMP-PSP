@@ -23,6 +23,11 @@
 #define STILL_M 0.001f          /* 1 mm */
 #define MAX_CATCHUP 6u                /* vblanks; mas es un corte: se reinicia */
 #define PI          3.14159265358979f
+/* Colision de la tela con la piel del cuerpo (tronco, brazos, piernas) por triangulos:
+ * malla reducida a los vertices del nodo 0x65 y rejilla espacial en espacio de mundo. */
+#define COL_CELL    32.0f
+#define COL_GRID    4096u
+#define COL_MARGIN  0.75f
 
 struct p6mcloth {
     const p6m_model *m;
@@ -32,6 +37,10 @@ struct p6mcloth {
     float *wt;                        /* 0 = sigue al cuerpo */
     uint32_t (*edge)[2], (*tri)[3];
     int32_t *of_vertex;               /* vertice del modelo -> nodo, o -1 */
+    uint32_t ncv, nct;                /* vertices y triangulos de colision */
+    uint32_t *cv;                     /* indice en el modelo de cada vertice de colision */
+    uint32_t (*ct)[3];                /* triangulos sobre cv */
+    int8_t *ct_sign;                  /* +1: cross(a,b,c) es normal exterior */
 };
 
 struct p6mcloth_state {
@@ -43,6 +52,13 @@ struct p6mcloth_state {
     uint64_t vblank, seen;            /* ultimo paso simulado y ultima vez que se dibujo */
     double time;
     int live, moving;
+    float (*cp)[3];                   /* posicion de mundo de los vertices de colision */
+    int8_t *cws;                      /* signo del determinante de la piel: +1 o -1 */
+    float (*tn)[3], *td;              /* normal exterior y plano de cada triangulo */
+    float (*tlo)[3], (*thi)[3];       /* caja de cada triangulo (mundo) */
+    int32_t *ghead;                   /* rejilla espacial (hash) de triangulos */
+    int32_t *gtri, *gnext;
+    uint32_t gn, gcap;
 };
 
 static int same_pos(const float *a, const float *b) {
@@ -174,7 +190,77 @@ static uint32_t root(uint32_t *par, uint32_t a) {
 
 void p6mcloth_free(p6mcloth *c) {
     if (!c) return;
-    free(c->vert); free(c->wt); free(c->edge); free(c->tri); free(c->of_vertex); free(c);
+    free(c->vert); free(c->wt); free(c->edge); free(c->tri); free(c->of_vertex);
+    free(c->cv); free(c->ct); free(c->ct_sign);
+    free(c);
+}
+
+static int build_colliders(p6mcloth *c, const p6m_model *m) {
+    int32_t *map = (int32_t *)malloc((size_t)(m->nv ? m->nv : 1) * sizeof *map);
+    if (!map) return 0;
+    for (uint32_t i = 0; i < m->nv; i++) map[i] = -1;
+    uint32_t ncv = 0, capv = 0, nct = 0, capt = 0;
+    uint32_t *cv = NULL;
+    uint32_t (*ct)[3] = NULL;
+    int8_t *sg = NULL;
+    int ok = 1;
+    for (uint32_t si = 0; si < m->nsec && ok; si++) {
+        const p6m_section *sec = &m->sec[si];
+        /* Solo piel del cuerpo: brazos y piernas (nodo 0x65). Las prendas (0x68) y el
+         * pelo/botas/guantes no son obstaculo para la camiseta ni la pantaloneta. */
+        if (sec->node != 0x65) continue;
+        if ((uint64_t)sec->first_index + sec->index_count > (uint64_t)m->nt * 3u) continue;
+        for (uint32_t k = 0; k + 2 < sec->index_count; k += 3) {
+            const uint32_t in[3] = { m->idx[sec->first_index + k], m->idx[sec->first_index + k + 1],
+                                     m->idx[sec->first_index + k + 2] };
+            if (in[0] >= m->nv || in[1] >= m->nv || in[2] >= m->nv) continue;
+            if (in[0] == in[1] || in[1] == in[2] || in[0] == in[2]) continue;
+            uint32_t v[3];
+            for (int j = 0; j < 3; j++) {
+                if (map[in[j]] < 0) {
+                    if (ncv == capv) {
+                        const uint32_t nc = capv ? capv * 2 : 256;
+                        uint32_t *q = (uint32_t *)realloc(cv, (size_t)nc * sizeof *cv);
+                        if (!q) { ok = 0; break; }
+                        cv = q; capv = nc;
+                    }
+                    map[in[j]] = (int32_t)ncv;
+                    cv[ncv++] = in[j];
+                }
+                v[j] = (uint32_t)map[in[j]];
+            }
+            if (!ok) break;
+            if (nct == capt) {
+                const uint32_t nc = capt ? capt * 2 : 256;
+                uint32_t (*q)[3] = (uint32_t (*)[3])realloc(ct, (size_t)nc * sizeof *ct);
+                if (!q) { ok = 0; break; }
+                ct = q;
+                int8_t *q2 = (int8_t *)realloc(sg, (size_t)nc * sizeof *sg);
+                if (!q2) { ok = 0; break; }
+                sg = q2; capt = nc;
+            }
+            const float *p0 = m->pos + 3u * in[0], *p1 = m->pos + 3u * in[1], *p2 = m->pos + 3u * in[2];
+            const float u[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] };
+            const float w[3] = { p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2] };
+            const float cr[3] = { u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2],
+                                  u[0] * w[1] - u[1] * w[0] };
+            const float len2 = cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2];
+            if (len2 < 1e-8f) continue;
+            ct[nct][0] = v[0]; ct[nct][1] = v[1]; ct[nct][2] = v[2];
+            int8_t sign = 1;
+            if (m->nrm) {
+                const float *n0 = m->nrm + 3u * in[0], *n1 = m->nrm + 3u * in[1], *n2 = m->nrm + 3u * in[2];
+                const float nsum[3] = { n0[0] + n1[0] + n2[0], n0[1] + n1[1] + n2[1], n0[2] + n1[2] + n2[2] };
+                const float dot = cr[0] * nsum[0] + cr[1] * nsum[1] + cr[2] * nsum[2];
+                if (dot > 0.0f) sign = -1;       /* las normales P6M miran hacia dentro */
+            }
+            sg[nct++] = sign;
+        }
+    }
+    free(map);
+    if (!ok || !ncv || !nct) { free(cv); free(ct); free(sg); return ok; }
+    c->cv = cv; c->ct = ct; c->ct_sign = sg; c->ncv = ncv; c->nct = nct;
+    return 1;
 }
 
 p6mcloth *p6mcloth_build(const p6m_model *m, int loose) {
@@ -329,6 +415,7 @@ p6mcloth *p6mcloth_build(const p6m_model *m, int loose) {
         free(to);
         if (!nn) goto done;
     }
+    if (!build_colliders(c, m)) goto done;
     ok = 1;
     { static uint64_t next; c->uid = ++next; }
 done:
@@ -344,7 +431,10 @@ float p6mcloth_node_weight(const p6mcloth *c, uint32_t i) { return c->wt[i]; }
 void p6mcloth_state_free(p6mcloth_state *s) {
     if (!s) return;
     free(s->q); free(s->qv); free(s->t); free(s->vel); free(s->acc); free(s->x); free(s->n);
-    free(s->push); free(s->old); free(s->len); free(s->cnt); free(s->off); free(s->from); free(s);
+    free(s->push); free(s->old); free(s->len); free(s->cnt); free(s->off); free(s->from);
+    free(s->cp); free(s->cws); free(s->tn); free(s->td); free(s->tlo); free(s->thi);
+    free(s->ghead); free(s->gtri); free(s->gnext);
+    free(s);
 }
 
 p6mcloth_state *p6mcloth_state_new(const p6mcloth *c) {
@@ -354,17 +444,109 @@ p6mcloth_state *p6mcloth_state_new(const p6mcloth *c) {
     A(q); A(qv); A(t); A(vel); A(acc); A(x); A(n); A(push); A(old); A(cnt); A(off); A(from);
 #undef A
     s->len = calloc(c->ne, sizeof *s->len);
+    if (c->ncv) {
+        s->cp = calloc(c->ncv, sizeof *s->cp);
+        s->cws = (int8_t *)malloc(c->ncv * sizeof *s->cws);
+        s->tn = calloc(c->nct, sizeof *s->tn);
+        s->td = calloc(c->nct, sizeof *s->td);
+        s->tlo = calloc(c->nct, sizeof *s->tlo);
+        s->thi = calloc(c->nct, sizeof *s->thi);
+        s->ghead = (int32_t *)malloc(COL_GRID * sizeof *s->ghead);
+    }
     if (!s->q || !s->qv || !s->t || !s->vel || !s->acc || !s->x || !s->n || !s->push || !s->old ||
-        !s->cnt || !s->off || !s->len || !s->from) {
+        !s->cnt || !s->off || !s->len || !s->from ||
+        (c->ncv && (!s->cp || !s->cws || !s->tn || !s->td || !s->tlo || !s->thi || !s->ghead))) {
         p6mcloth_state_free(s);
         return NULL;
     }
+    if (s->ghead) for (uint32_t i = 0; i < COL_GRID; i++) s->ghead[i] = -1;
     return s;
 }
 
 const float *p6mcloth_q(const p6mcloth_state *s) { return &s->q[0][0]; }
 
 /* ---- un paso ---------------------------------------------------------------- */
+
+static inline float col_dot3(const float a[3], const float b[3]) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+static void col_cross3(const float a[3], const float b[3], float out[3]) {
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+}
+/* Saca p (mundo) fuera de los triangulos de piel cercanos; usa la normal y la caja ya
+ * calculadas en collide_update. */
+static void collide_project(const p6mcloth *c, p6mcloth_state *s, float p[3]) {
+    if (!c->nct || !s->gn || !s->ghead) return;
+    const float inv = 1.0f / COL_CELL;
+    const int cx = (int)floorf(p[0] * inv), cy = (int)floorf(p[1] * inv), cz = (int)floorf(p[2] * inv);
+    const uint32_t h = (((uint32_t)cx * 73856093u) ^ ((uint32_t)cy * 19349663u) ^
+                        ((uint32_t)cz * 83492791u)) & (COL_GRID - 1u);
+    for (int32_t e = s->ghead[h]; e >= 0; e = s->gnext[e]) {
+        const uint32_t t = (uint32_t)s->gtri[e];
+        const float *lo = s->tlo[t], *hi = s->thi[t];
+        if (p[0] < lo[0] - COL_MARGIN || p[0] > hi[0] + COL_MARGIN ||
+            p[1] < lo[1] - COL_MARGIN || p[1] > hi[1] + COL_MARGIN ||
+            p[2] < lo[2] - COL_MARGIN || p[2] > hi[2] + COL_MARGIN) continue;
+        const float *n = s->tn[t];
+        const float sd = p[0] * n[0] + p[1] * n[1] + p[2] * n[2] + s->td[t];
+        if (sd >= COL_MARGIN) continue;
+        const uint32_t *tri = c->ct[t];
+        const float *a = s->cp[tri[0]], *b = s->cp[tri[1]], *d = s->cp[tri[2]];
+        float pr[3] = { p[0] - n[0] * sd, p[1] - n[1] * sd, p[2] - n[2] * sd };
+        /* proyeccion dentro del triangulo: tres lados con el mismo sentido que n */
+        const float ea[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+        const float eb[3] = { d[0] - b[0], d[1] - b[1], d[2] - b[2] };
+        const float ec[3] = { a[0] - d[0], a[1] - d[1], a[2] - d[2] };
+        const float qa[3] = { pr[0] - a[0], pr[1] - a[1], pr[2] - a[2] };
+        const float qb[3] = { pr[0] - b[0], pr[1] - b[1], pr[2] - b[2] };
+        const float qc[3] = { pr[0] - d[0], pr[1] - d[1], pr[2] - d[2] };
+        float ca[3], cb[3], cc[3];
+        col_cross3(ea, qa, ca); col_cross3(eb, qb, cb); col_cross3(ec, qc, cc);
+        /* si el winding del modelo no coincide con la normal exterior, los tres cruces
+         * apuntan al otro lado: se corrige con el mismo signo que la normal. */
+        const float sgn = (float)(c->ct_sign[t] * s->cws[tri[0]]);
+        if (sgn * col_dot3(ca, n) >= 0.0f && sgn * col_dot3(cb, n) >= 0.0f &&
+            sgn * col_dot3(cc, n) >= 0.0f) {
+            const float push = COL_MARGIN - sd;
+            p[0] += n[0] * push; p[1] += n[1] * push; p[2] += n[2] * push;
+            continue;
+        }
+        /* fuera del triangulo: lado/vertice mas cercano; si esta a menos del margen en 3D,
+         * se empuja desde ese punto. */
+        const float *vs[3] = { a, b, d };
+        float best[3] = { 0, 0, 0 }, bd2 = INFINITY;
+        for (int k = 0; k < 3; k++) {
+            const float *v0 = vs[k], *v1 = vs[(k + 1) % 3];
+            float ed[3] = { v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2] };
+            const float ll = col_dot3(ed, ed);
+            float u = 0;
+            if (ll > 1e-12f) {
+                const float ap[3] = { p[0] - v0[0], p[1] - v0[1], p[2] - v0[2] };
+                u = col_dot3(ap, ed) / ll;
+                if (u < 0) u = 0; else if (u > 1) u = 1;
+            }
+            float cp[3] = { v0[0] + ed[0] * u, v0[1] + ed[1] * u, v0[2] + ed[2] * u };
+            const float dp[3] = { p[0] - cp[0], p[1] - cp[1], p[2] - cp[2] };
+            const float d2 = col_dot3(dp, dp);
+            if (d2 < bd2) { bd2 = d2; best[0] = cp[0]; best[1] = cp[1]; best[2] = cp[2]; }
+        }
+        if (bd2 < COL_MARGIN * COL_MARGIN) {
+            const float dist = sqrtf(bd2);
+            if (dist > 1e-6f) {
+                const float k = (COL_MARGIN - dist) / dist;
+                p[0] += (p[0] - best[0]) * k;
+                p[1] += (p[1] - best[1]) * k;
+                p[2] += (p[2] - best[2]) * k;
+            } else {
+                p[0] = best[0] + n[0] * COL_MARGIN;
+                p[1] = best[1] + n[1] * COL_MARGIN;
+                p[2] = best[2] + n[2] * COL_MARGIN;
+            }
+        }
+    }
+}
 
 void p6mcloth_substep(const p6mcloth *c, p6mcloth_state *s, const float (*x0)[3], const float (*acc)[3],
                       const p6mcloth_env *e) {
@@ -428,6 +610,15 @@ void p6mcloth_substep(const p6mcloth *c, p6mcloth_state *s, const float (*x0)[3]
             if (l > lim) for (int k = 0; k < 3; k++) q[k] *= lim / (l > 1e-9f ? l : 1e-9f);
         }
     }
+    if (c->nct && s->gn) {
+        for (uint32_t i = 0; i < c->nn; i++) {
+            if (c->wt[i] <= 0.02f) continue;
+            float *q = s->q[i];
+            float pw[3] = { x0[i][0] + q[0], x0[i][1] + q[1], x0[i][2] + q[2] };
+            collide_project(c, s, pw);
+            for (int k = 0; k < 3; k++) q[k] = pw[k] - x0[i][k];
+        }
+    }
     for (uint32_t i = 0; i < c->nn; i++)
         if (c->wt[i] > 0.02f)
             for (int k = 0; k < 3; k++) s->qv[i][k] = (s->q[i][k] - s->old[i][k]) / h;
@@ -462,6 +653,69 @@ static int unskin(const float a[9], const float d[3], float out[3]) {
     out[1] = (c1[0] * d[0] + c1[1] * d[1] + c1[2] * d[2]) / det;
     out[2] = (c2[0] * d[0] + c2[1] * d[1] + c2[2] * d[2]) / det;
     return 1;
+}
+
+static void collide_update(const p6mcloth *c, p6mcloth_state *s, const float *pose) {
+    if (!c->nct || !s->cp || !s->ghead) return;
+    const p6m_model *m = c->m;
+    for (uint32_t i = 0; i < c->ncv; i++) {
+        float lin[9];
+        skin(m, pose, c->cv[i], s->cp[i], lin);
+        const float det = lin[0] * (lin[4] * lin[8] - lin[5] * lin[7]) -
+                          lin[3] * (lin[1] * lin[8] - lin[2] * lin[7]) +
+                          lin[6] * (lin[1] * lin[5] - lin[2] * lin[4]);
+        s->cws[i] = det < 0.0f ? -1 : 1;
+    }
+    for (uint32_t i = 0; i < COL_GRID; i++) s->ghead[i] = -1;
+    s->gn = 0;
+    for (uint32_t t = 0; t < c->nct; t++) {
+        const uint32_t *tr = c->ct[t];
+        const float *a = s->cp[tr[0]], *b = s->cp[tr[1]], *d = s->cp[tr[2]];
+        float lo[3], hi[3];
+        int ok = 1;
+        for (int k = 0; k < 3; k++) {
+            lo[k] = fminf(fminf(a[k], b[k]), d[k]);
+            hi[k] = fmaxf(fmaxf(a[k], b[k]), d[k]);
+            s->tlo[t][k] = lo[k]; s->thi[t][k] = hi[k];
+            if (!isfinite(lo[k]) || !isfinite(hi[k])) { ok = 0; break; }
+        }
+        if (!ok) continue;
+        float e0[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+        float e1[3] = { d[0] - a[0], d[1] - a[1], d[2] - a[2] };
+        float n[3];
+        col_cross3(e0, e1, n);
+        const float nl = sqrtf(col_dot3(n, n));
+        if (nl < 1e-9f) continue;
+        const float sg = (float)(c->ct_sign[t] * s->cws[tr[0]]);
+        n[0] *= sg / nl; n[1] *= sg / nl; n[2] *= sg / nl;
+        s->tn[t][0] = n[0]; s->tn[t][1] = n[1]; s->tn[t][2] = n[2];
+        s->td[t] = -(a[0] * n[0] + a[1] * n[1] + a[2] * n[2]);
+        for (int k = 0; k < 3; k++) { lo[k] -= COL_MARGIN; hi[k] += COL_MARGIN; }
+        int x0 = (int)floorf(lo[0] / COL_CELL), x1 = (int)floorf(hi[0] / COL_CELL);
+        int y0 = (int)floorf(lo[1] / COL_CELL), y1 = (int)floorf(hi[1] / COL_CELL);
+        int z0 = (int)floorf(lo[2] / COL_CELL), z1 = (int)floorf(hi[2] / COL_CELL);
+        if ((x1 - x0) > 64 || (y1 - y0) > 64 || (z1 - z0) > 64) continue;
+        for (int z = z0; z <= z1; z++)
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++) {
+                    if (s->gn == s->gcap) {
+                        const uint32_t nc = s->gcap ? s->gcap * 2u : 2048u;
+                        int32_t *qt = (int32_t *)realloc(s->gtri, (size_t)nc * sizeof *qt);
+                        if (!qt) return;
+                        s->gtri = qt;
+                        int32_t *qn = (int32_t *)realloc(s->gnext, (size_t)nc * sizeof *qn);
+                        if (!qn) return;
+                        s->gnext = qn;
+                        s->gcap = nc;
+                    }
+                    const uint32_t h = (((uint32_t)x * 73856093u) ^ ((uint32_t)y * 19349663u) ^
+                                        ((uint32_t)z * 83492791u)) & (COL_GRID - 1u);
+                    const uint32_t at = s->gn++;
+                    s->gtri[at] = (int32_t)t;
+                    s->gnext[at] = s->ghead[h];
+                    s->ghead[h] = (int32_t)at;
+                }
+    }
 }
 
 /* Tras un corte la tela aparece ya caida por su peso, no cayendo (y rebotando) desde cero: parte del
@@ -561,6 +815,7 @@ p6mcloth_env p6mcloth_plan_env(const p6mcloth_plan *pl, double *time) {
 void p6mcloth_step(const p6mcloth *c, p6mcloth_state *s, const float *pose, uint64_t vblank) {
     p6mcloth_plan pl;
     if (!p6mcloth_prepare(c, s, pose, vblank, &pl)) return;
+    collide_update(c, s, pose);
     if (pl.reset) {
         memset(s->q, 0, c->nn * sizeof *s->q);
         memset(s->qv, 0, c->nn * sizeof *s->qv);

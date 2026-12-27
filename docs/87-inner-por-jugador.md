@@ -13,3 +13,10 @@
   piezas 54/55 reciben UV cilíndricas. Los P6M no cambian.
 - Los cuerpos publicados (`pc-data`) aun no traen 54/55: `python3 tools/p6m/add_inner.py assets/bodies`.
 - `pc-data` (20 dic) trae los huesos sin la paleta de PC y sale deforme: antes de `add_inner.py`, `python3 tools/p6m/fix_huesos.py assets/bodies`.
+
+
+## Nota P6VK (26/12/2026)
+
+- El puente P6VK (`render_bridge.c`, `body_from_captures`) aplica el split de piel/inner solo al
+  nodo `0x65`; el nodo `0x68` mantiene 3/31/34/35 para que las mangas de la camiseta no
+  desaparezcan. Detalle en docs/92.

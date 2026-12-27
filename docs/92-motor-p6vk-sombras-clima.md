@@ -93,3 +93,22 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   la verificacion visual en dispositivo quedan pendientes. CMake Android compila los
   shaders de `runtime/render` y enlaza `runtime/render` + `render_bridge.c` + `p6vk3d.c` en
   `libpes6_gl.so` y `libpes6_vk.so`.
+
+
+## Cuerpos P6VK: mangas con inner y colision de tela (26/12/2026)
+
+- **Mangas que desaparecian con inner:** en `body_from_captures` (`render_bridge.c`) se aplicaba
+  `skin_cats` (resultado de `pes6_inner_split`, que quita 3/31/34/35 y anade 54/55/56) a **todos**
+  los nodos. Eso borraba del nodo `0x68` las categorias 3/31 (mangas de la camiseta) cuando el
+  jugador tenia inner y el cuerpo traia las piezas 54/55. El camino GE (`p6mbody.c`) ya lo
+  limitaba al nodo `0x65`. Ahora en el puente el split de piel/inner se aplica solo al nodo
+  `0x65`; el nodo `0x68` conserva las categorias completas. Cuerpos sin 54/55 (PS2/PC antiguos)
+  siguen sin activar inner hasta ejecutar `add_inner.py`/`fix_huesos.py` (docs/87).
+- **Verificado en fixture local:** `body0996` PC + `add_inner.py` + `inner.txt`: 22 inner,
+  22 tela, 25 secciones, 365 draws; `body0996` PS2 + `add_inner.py`: 22 inner, 22 tela,
+  24 secciones, 365 draws. Antes el nodo 0x68 perdia las secciones de manga al activar inner.
+- **Colision de tela:** detalle en docs/86 ("Colision de la tela con brazos y piernas"). El
+  puente P6VK simula la tela en CPU (`p6mcloth_step`) con la colision nueva contra los triangulos
+  de piel del nodo 0x65 (tronco, brazos, piernas, munecas/manos). `game_bridge_test --body-tex
+  --cloth` con y sin inner pasa (22 telas); `p6mcloth_test` con PS2 y PC da movimiento max
+  13,96 cm y 0 fallos.

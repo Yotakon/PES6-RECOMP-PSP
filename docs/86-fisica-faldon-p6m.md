@@ -4,9 +4,9 @@
   (definido por nosotros), 1.7 Hz, amortiguacion 0.11, 14 cm, inercia 0.55, viento, aleteo, gravedad.
 - `runtime/common/p6mcloth.c`; se activa en `p6mbody.c` (uid 0: la malla movida no usa la ruta fija
   de GPU). `PES6_NO_CLOTH=1` la apaga.
-- Sin colision con brazos ni piernas (la vista previa tampoco la aplicaba).
-- Pruebas: `tools/p6mcloth_cmp.c` (contra el Python, < 0,002 cm) y `tools/p6mcloth_test.c` (149
-  cuerpos). Sin probar en partido ni en telefono.
+- Colision con brazos y piernas desde el 26/12/2026 (ver abajo).
+- Pruebas: `tools/p6mcloth_cmp.c` (contra el Python, < 0,002 cm) y `tools/p6mcloth_test.c`
+  (149 cuerpos). Sin probar en partido ni en telefono.
 - Coste en PC: ~0,4 ms por jugador y cuadro de 30.
 
 ## Solo la mueve el jugador (22/12/2026)
@@ -62,3 +62,31 @@ Los dos relojes del aleteo se pasan reducidos a una vuelta (el `sin()` de un mó
   por cuadro normal (2 subpasos) y 662 en un settle de 60.
 - **Prueba:** `glslangValidator` compila `cloth.comp`; `ge.c` con `PES6_USE_VK` pasa la
   comprobación de sintaxis del CI. Falta probarlo en el teléfono con APK nueva.
+
+
+## Colision de la tela con brazos y piernas (26/12/2026)
+
+- **Causa del clipping:** `p6mcloth` no colisionaba con nada; la camisa y la pantaloneta podian
+  atravesar la piel del tronco, brazos y piernas. Las mangas tienen `wt = 0` (siguen al hueso,
+  no se simulan); la colision se aplica a los nodos de camisa y pantaloneta con `wt > 0.02`.
+- **Colisionador exacto:** no se inventa geometria: se usan los triangulos de piel del **nodo
+  `0x65`** del mismo cuerpo P6M (tronco cat 12, piernas 6/7, brazos 3/31/30/23, munecas/manos
+  y cuello). Se eliminan duplicados por vertice y se guardan `cv` (indice al modelo) y `ct`
+  (triangulos). Cada cuadro se pielan con la **misma** `pose` que la tela, en espacio de mundo.
+- **Normales:** las normales P6M miran hacia dentro; el signo exterior por triangulo se deduce
+  de `dot(cross(a,b,c), n0+n1+n2)` (`-1` si el cross ya es interior). En `collide_update` se
+  multiplica por el signo del determinante de la matriz de piel del vertice (las poses con
+  espejo, como la del test `diag(0.5,-0.5,0.5)`, invierten el winding) y se guardan normal
+  unitaria, plano y caja de cada triangulo.
+- **Rejilla y coste:** hash de 4096 celdas de 32 u de mundo; cada triangulo se inserta en las
+  celdas de su caja + margen `0.75 u` (~3,6 mm a escala 0.5). `collide_project` descarta por
+  caja y plano antes de proyectar; si el punto esta dentro del triangulo lo empuja a `margen`
+  por la normal, y si esta fuera usa el lado/vertice mas cercano a menos de `margen`. Se aplica
+  una vez por subpaso, al final de las 4 iteraciones de aristas.
+- **Pruebas:** `tools/p6mcloth_test.c` con `body0996` PS2 y PC: movimiento max **13,96 cm**,
+  **0 fallos**; ASAN+UBSAN sin avisos. `game_bridge_test --body-tex --cloth` (22 telas) OK.
+  Sobre este telefono el coste de `p6mcloth_test` pasa de 0,78 s a 0,94 s por cuerpo (240
+  cuadros, ~+20 %).
+- **Pendiente:** `cloth.comp` (tela en GPU del GE) aun no replica esta colision; el 3D de P6VK
+  usa el camino CPU del puente (`p6mcloth_step`, con colision). En el GE de respaldo se puede
+  forzar `PES6_GPU_CLOTH=0` para usar la CPU con la misma colision.
