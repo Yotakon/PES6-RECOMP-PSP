@@ -9,6 +9,7 @@
 #include "pes6_game.h"
 #include "ps2vis.h"
 #include "ps2_shadow_data.h"
+#include "shadow_mask_psp.h"
 
 #include <math.h>
 #include <pthread.h>
@@ -499,40 +500,6 @@ void pes6_render_bridge_capture_overlay_pts_active(const pes6_ge_pt *pts, int co
 void pes6_render_bridge_capture_overlay_tex_active(const uint32_t *px, int w, int h,
                                                     const pes6_ge_tpt *pts, int count) {
     if (g_active) pes6_render_bridge_capture_overlay_tex(px, w, h, pts, count);
-}
-
-/* Mascara de sombra 0x81 de la PSP: quads texturados tal cual los dibuja el juego
- * (posiciones ya en mundo, UV finales y color por vertice), en la capa intermedia. */
-void pes6_render_bridge_capture_shadow_mask(const float *world, const float *uv,
-                                            const uint32_t *rgba, uint32_t nv,
-                                            const uint32_t *tri, uint32_t nt,
-                                            const uint32_t *px, int w, int h) {
-    pes6_render_bridge *b = g_active;
-    if (!b || !world || !uv || !rgba || !tri || !px || nv == 0 || nt == 0 || w <= 0 || h <= 0) return;
-    bridge_ovtex *tx = ovtex_for(b, px, w, h);
-    if (!tx) return;
-    bridge_ovbatch *o = ov_begin(b, tx, 0, 1);
-    if (!o || !ov_reserve(o, nt * 3u)) return;
-    for (uint32_t t = 0; t < nt; t++) {
-        for (int k = 0; k < 3; k++) {
-            const uint32_t i = tri[3u * t + (uint32_t)k];
-            if (i >= nv) continue;
-            render_overlay_vertex *v = &o->v[o->n++];
-            v->x = world[3u * i]; v->y = world[3u * i + 1u]; v->z = world[3u * i + 2u];
-            v->u = uv[2u * i]; v->v = uv[2u * i + 1u];
-            float c[4]; ov_rgba(rgba[i], c);
-            v->r = c[0]; v->g = c[1]; v->b = c[2]; v->a = c[3];
-        }
-    }
-    if (o->n < 3) o->n = 0;
-}
-
-void pes6_render_bridge_capture_shadow_mask_active(const float *world, const float *uv,
-                                                   const uint32_t *rgba, uint32_t nv,
-                                                   const uint32_t *tri, uint32_t nt,
-                                                   const uint32_t *px, int w, int h) {
-    if (g_active)
-        pes6_render_bridge_capture_shadow_mask(world, uv, rgba, nv, tri, nt, px, w, h);
 }
 
 static int grow_f(void **p, uint32_t *cap, uint32_t need, size_t elem) {
@@ -2078,6 +2045,112 @@ static void shadows_build(pes6_render_bridge *b, const bridge_shadow_src *src,
     b->st.shadow_vertices = (int)b->shadow_n;
 }
 
+/* Mascara de sombra 0x81 (atlas PSP) generada sin captura del GE: replica exacta de la
+ * pasada render_pass_world (0x08826758) sobre la lista de efectos de 0x089ECFB0.
+ * Cada nodo activo actualiza 4 vertices de su malla de sprite (x,z +- medio tamano) y el
+ * alfa del color; todo se envia con el atlas PSP 0x0081 a la capa de sombra intermedia. */
+static uint32_t mask_u32(uint32_t a) {
+    const uint8_t *p = (const uint8_t *)psp_mem_ptr(a, 4);
+    return p ? sh_rd32(p) : 0u;
+}
+static uint16_t mask_u16(uint32_t a) {
+    const uint8_t *p = (const uint8_t *)psp_mem_ptr(a, 2);
+    return p ? sh_rd16(p) : 0u;
+}
+static uint8_t mask_u8(uint32_t a) {
+    const uint8_t *p = (const uint8_t *)psp_mem_ptr(a, 1);
+    return p ? p[0] : 0u;
+}
+static float mask_f32(uint32_t a) {
+    const uint8_t *p = (const uint8_t *)psp_mem_ptr(a, 4);
+    return p ? sh_rdf(p) : 0.0f;
+}
+static int mask_addr_ok(uint32_t a) { return a >= 0x08800000u && a < 0x0A000000u; }
+
+static void mask_auto_build(pes6_render_bridge *b) {
+    if (!b || !b->shadow_on) return;
+    if (mask_u16(0x089ED010u) != 0x0081u) return;     /* textura enlazada por la pasada */
+    uint32_t node = mask_u32(0x089ECFB0u);
+    if (!mask_addr_ok(node)) return;
+    bridge_ovtex *tx = NULL;
+    bridge_ovbatch *o = NULL;
+    for (int guard = 0; guard < 1024 && mask_addr_ok(node); guard++) {
+        const uint32_t next = mask_u32(node + 0x130u);
+        if (mask_u8(node) == 0) { node = next; continue; }
+        const uint32_t desc = mask_u32(node + 0x34u);
+        if (!mask_addr_ok(desc)) { node = next; continue; }
+        const float f114 = mask_f32(node + 0x114u), f118 = mask_f32(node + 0x118u);
+        if (!(f114 > 0.0f)) { node = next; continue; }
+        float f27 = f118 * f114;
+        if (!(f27 > 0.0f)) { node = next; continue; }
+        const uint32_t mesh = mask_u32(desc + 0xCu);
+        if (!mask_addr_ok(mesh)) { node = next; continue; }
+        const uint32_t vb = mask_u32(mesh + 8u);
+        if (!mask_addr_ok(vb)) { node = next; continue; }
+        const float half = mask_f32(desc + 0x10u);
+        if (!isfinite(half) || half <= 0.0f) { node = next; continue; }
+        f27 *= mask_f32(0x089B0524u);
+        if (!(f27 > 0.0f)) { node = next; continue; }
+        float px, pz;
+        const uint32_t m0 = mask_u32(node + 0x2Cu);
+        if (m0) {
+            if (!mask_addr_ok(m0)) { node = next; continue; }
+            const uint32_t a0 = mask_u32(m0 + 4u);
+            if (!mask_addr_ok(a0)) { node = next; continue; }
+            const uint32_t p = mask_u32(a0 + 0x1Cu);
+            if (!mask_addr_ok(p + 0x30u) || !mask_addr_ok(p + 0x3Cu)) { node = next; continue; }
+            float M[16], v[4];
+            for (int k = 0; k < 16; k++) M[k] = mask_f32(node + 0x50u + 4u * (uint32_t)k);
+            for (int k = 0; k < 4; k++) v[k] = mask_f32(p + 0x30u + 4u * (uint32_t)k);
+            px = M[0] * v[0] + M[4] * v[1] + M[8] * v[2] + M[12] * v[3];
+            pz = M[2] * v[0] + M[6] * v[1] + M[10] * v[2] + M[14] * v[3];
+        } else {
+            const float y = mask_f32(node + 0x84u);
+            float fac = 1.0f + y / 200.0f;
+            if (fac < 0.2f) fac = 0.2f;
+            f27 *= fac;
+            if (!(f27 > 0.0f)) { node = next; continue; }
+            px = mask_f32(node + 0x80u);
+            pz = mask_f32(node + 0x88u);
+        }
+        if (!isfinite(px) || !isfinite(pz)) { node = next; continue; }
+        if (!o) {
+            const size_t n = (size_t)SHADOW_MASK_W * (size_t)SHADOW_MASK_H;
+            uint32_t *atlas = (uint32_t *)malloc(n * sizeof *atlas);
+            if (!atlas) return;
+            for (size_t i = 0; i < n; i++) atlas[i] = (uint32_t)shadow_mask_psp_alpha[i] << 24;
+            tx = ovtex_for(b, atlas, SHADOW_MASK_W, SHADOW_MASK_H);
+            free(atlas);
+            if (!tx) return;
+            o = ov_begin(b, tx, 0, 1);
+            if (!o) return;
+        }
+        if (!ov_reserve(o, o->n + 6u)) return;
+        const int alpha = f27 < 1.0f ? ((int)(255.0f * f27) & 0xFF) : 0xFF;
+        const uint32_t rgba = (mask_u32(mesh + 4u) & 0x00FFFFFFu) | ((uint32_t)alpha << 24);
+        float col[4];
+        ov_rgba(rgba, col);
+        float vx[4], vy[4], vz[4], vu[4], vv[4];
+        for (int i = 0; i < 4; i++) {
+            const uint32_t vi = vb + 24u * (uint32_t)i;
+            vx[i] = px + ((i == 1 || i == 3) ? half : -half);
+            vz[i] = pz + ((i >= 2) ? half : -half);
+            vy[i] = mask_f32(vi + 4u);
+            vu[i] = mask_f32(vi + 16u);
+            vv[i] = mask_f32(vi + 20u);
+        }
+        static const int tri[6] = { 0, 1, 2, 1, 2, 3 };   /* strip de 4 vertices */
+        for (int k = 0; k < 6; k++) {
+            const int i = tri[k];
+            render_overlay_vertex *v = &o->v[o->n++];
+            v->x = vx[i]; v->y = vy[i]; v->z = vz[i];
+            v->u = vu[i]; v->v = vv[i];
+            v->r = col[0]; v->g = col[1]; v->b = col[2]; v->a = col[3];
+        }
+        node = next;
+    }
+}
+
 int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     if (!b) return -1;
     memset(&b->st, 0, sizeof b->st);
@@ -2323,6 +2396,7 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     b->ball_orig.nv = 0;
     b->ball_orig.ni = 0;
     shadows_build(b, ssrc, &bsh, view, inv_view);
+    mask_auto_build(b);
     render_overlay_batch shb[130], ovb[130];
     uint32_t nsh = 0, nov = 0;
     if (b->shadow_n >= 3) {

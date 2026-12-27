@@ -171,9 +171,8 @@ payload `(0,0,0,0)` a `0x3ee` y `C` a `0x3ef`:
 
 - El atlas `0x0081` de PSP (entrada 5584, alfa exacto 128x128) se extrae con
   `pes6_shadow_masks.py --psp-entry 5584 --header runtime/common/shadow_mask_psp.h`.
-- Las primitivas texturadas `0x81` que dibuja el juego se detectan en `ge.c` comparando
-  exactamente RGB=0 y el plano de alfa 128x128 (normal o volteado vertical), y se
-  capturan como lotes de sombra intermedios (`pes6_render_bridge_capture_shadow_mask`)
-  con su geometria, UV, color y textura originales. No se aproxima ningun quad.
+- El puente ya genera esa mascara sin depender de una captura del GE replicando
+  `render_pass_world` (`0x08826758`) y su lista de efectos `0x089ECFB0`; el detalle y la
+  verificacion en partido de lluvia estan en `docs/92-motor-p6vk-sombras-clima.md`.
 - `weather.c` lee ahora el rig vivo real de `0x089AFF10` (huesos 12/13/16) y usa el LOD
   cercano PSP (`obj+0x1ba == 1`) para el vaho.

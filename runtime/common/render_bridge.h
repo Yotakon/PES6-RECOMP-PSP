@@ -73,16 +73,6 @@ void pes6_render_bridge_capture_face_active(int db_id, const float world[12],
                                             const float eye_ref[4], const render_lighting *light);
 /* Captura un triangulo/primitiva del balon original PSP que el GE dibuja (sin P6M): pos/nrm/uv
  * ya en espacio de modelo y UV finales, tri indices locales, model 4x4, textura ABGR y estado. */
-/* Mascara de sombra 0x81 (atlas PSP): triangulos en mundo con UV finales y color por
- * vertice, tal como los dibuja el GE del juego (capa de sombra intermedia). */
-void pes6_render_bridge_capture_shadow_mask(const float *world, const float *uv,
-                                            const uint32_t *rgba, uint32_t nv,
-                                            const uint32_t *tri, uint32_t nt,
-                                            const uint32_t *px, int w, int h);
-void pes6_render_bridge_capture_shadow_mask_active(const float *world, const float *uv,
-                                                   const uint32_t *rgba, uint32_t nv,
-                                                   const uint32_t *tri, uint32_t nt,
-                                                   const uint32_t *px, int w, int h);
 void pes6_render_bridge_capture_ball_prim(const float *pos, const float *nrm, const float *uv,
                                           const uint32_t *rgba, uint32_t nv,
                                           const uint32_t *tri, uint32_t nt, const float model[16],

@@ -365,5 +365,5 @@ sueltos de `mods/`:
   `tools/ci/emu_run.sh` sube cabezas de prueba a `assets/heads/`.
 
 - **Pendiente:** presentar el puente desde los hosts desktop/Android con swapchain y capa 2D;
-  sacar las texturas/rigs del camino de captura del GE para que el motor sea autónomo; y
-  generar la máscara 0x81 sin captura del GE.
+  sacar las texturas/rigs y el resto de capturas del camino del GE para que el motor sea
+  autónomo (la máscara 0x81 ya se genera desde la lista de efectos del juego, docs/92).

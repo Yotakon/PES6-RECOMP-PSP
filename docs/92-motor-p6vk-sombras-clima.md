@@ -43,17 +43,27 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   la posición lógica del balón (`pes6_ball_obj` o centro de mundo), `v118` = valor
   cercano del blob; día 1 copia y noche 4 copias. `C.x`: día `Cy/(H*4)` y noche `Cy/H`
   (valores C de los savestates PS2 verificados contra los alfas GS 21 y 16..19).
-- **Máscara 0x81 / lluvia-nieve:** las primitivas texturadas que el propio juego (PSP,
-  código compartido con PS2) dibuja con el atlas 0x81 se capturan en `ge.c` (detección
-  exacta del alfa 128x128 contra `runtime/common/shadow_mask_psp.h`, generado por
-  `pes6_shadow_masks.py --psp-entry 5584 --header`) y se pasan al puente como lotes de
-  sombra intermedios (`pes6_render_bridge_capture_shadow_mask`), conservando geometría,
-  UV, color y textura. Así lluvia/nublado (punto), noche (estrella) y los blobs de
-  contacto de día/noche usan el atlas real sin heurísticas.
-- **Verificación local (27/12):** ejecución headless del juego recompilado en partido de
-  lluvia (`PES6_WEATHER=rain`): la detección exacta de `ge.c` reconoce la textura 0x81 del
-  juego y registra el quad real de tipo strip (4 vértices, UV `0.5..1 x 0..0.5` = forma
-  `punto`, color `0x4CFFFFFF`, billboard de 30x30 unidades mirando a cámara). El atlas
-  `shadow_mask_psp.h` coincide con el que sube el juego y la captura llega al puente.
-  Pendiente: verificación visual en dispositivo y revisar el cierre del partido local
-  tras esa primitiva (el run de depuración terminó con SIGSEGV en 8@431).
+- **Máscara 0x81 / lluvia-nieve (autónoma, 27/12):** ya no se captura del GE. El puente
+  (`mask_auto_build` en `render_bridge.c`) replica la pasada `render_pass_world`
+  (`0x08826758`) sobre la lista de efectos `0x089ECFB0`: por cada nodo activo con
+  descriptor `+0x34`, malla `desc+0xC` (vértices en `mesh+8`), medio tamaño `desc+0x10`,
+  `f27 = f114*f118*[0x089B0524]` y texto `0x089ED010 == 0x0081`; si `node+0x2C == 0`
+  usa la traslación `node+0x80/+0x88` y factor `max(1+node.y/200, 0.2)`, si no
+  transforma el vector `(*(*(node+0x2C)+4)+0x1C)+0x30` por la matriz `node+0x50`.
+  Escribe los 4 vértices del sprite (stride 24: posición `x,y,z` y UV en `+16/+20`,
+  `x,z = centro +- half`) y calcula el alfa
+  `f27 < 1 ? trunc(255*f27) : 255`; color = RGB de `mesh+4` y ese alfa. Usa el atlas
+  exacto `shadow_mask_psp.h` (`pes6_shadow_masks.py --psp-entry 5584 --header`) y se
+  dibuja en la capa de sombra intermedia (tras estadio, antes de jugadores/clima).
+  `PES6_SHADOWS=0` lo desactiva. Se retiró la detección/captura de `ge.c` y la API
+  `pes6_render_bridge_capture_shadow_mask` de `render_bridge.h`.
+- **Datos verificados en el juego real (27/12, headless, lluvia):** en `8@431` la pasada
+  dibuja el quad con malla `0x089C40B0` (vb `0x089C4050`), plantilla local
+  `(-15,0,-15),(15,0,-15),(-15,0,15),(15,0,15)` con UV `(0.5,0),(1,0),(0.5,0.5),(1,0.5)`
+  (forma `punto` del atlas), color `0x4CFFFFFF` (alfa 76), material `MATALPHA 0x4C`,
+  nodo `0x09D21810` activo con traslación `(0,0,0)`, `f114=0.5`, `f118=0.3` y factor
+  global `2.0`; `S.view` es identidad y `S.world` es la vista (la posición del quad es
+  directamente el mundo de la malla, no `S.world`). Prueba local del puente:
+  `game_bridge_test --mask-auto` añade 2 draws y cambia la imagen respecto a la base
+  (208 bytes, máx. 7). Pendiente: verificación visual en dispositivo y la integración
+  final del puente en los hosts.

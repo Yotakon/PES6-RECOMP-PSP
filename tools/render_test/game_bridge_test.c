@@ -9,7 +9,10 @@
  *   game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]
  *                    [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]
  *                    [--face-id ID] [--morph] [--eye] [--light] [--inner] [--cloth] [--ball-orig] [--overlay]
- *                    [--shadow] [--night]
+ *                    [--shadow] [--night] [--mask-auto]
+ *
+ * --mask-auto arma en memoria de invitado un nodo de la lista de sprites 0x089ECFB0
+ * (mascara 0x81) para probar la generacion autonoma del puente.
  *
  * --face-id captura la cabeza P6M de <root>/assets/heads/<ID>.p6m (o mods) para cada cuadro;
  * --morph activa los 15 gestos a 1; --eye mueve la matriz UV de ojos; --inner exige que se
@@ -142,7 +145,7 @@ int main(int argc, char **argv) {
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         fprintf(stdout, "uso: game_bridge_test <root> <salida.ppm> [--width W] [--height H] [--frames N]\n"
                         "                       [--no-readback] [--no-stadium] [--no-players] [--body-tex] [--ball P6M]\n"
-                        "                       [--face-id ID] [--morph] [--eye] [--inner]\n");
+                        "                       [--face-id ID] [--morph] [--eye] [--inner] [--mask-auto]\n");
         return 0;
     }
     if (argc < 3) {
@@ -152,7 +155,7 @@ int main(int argc, char **argv) {
     const char *root = argv[1], *out = argv[2];
     int width = 640, height = 480, frames = 1, no_readback = 0, no_stadium = 0, no_players = 0, body_tex = 0;
     int face_id = -1, morph = 0, eye = 0, want_light = 0, want_inner = 0, want_cloth = 0, ball_orig = 0, want_overlay = 0;
-    int want_shadow = 0;
+    int want_shadow = 0, want_mask_auto = 0;
     const char *ball_path = NULL;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
@@ -173,6 +176,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--overlay")) want_overlay = 1;
         else if (!strcmp(argv[i], "--shadow")) want_shadow = 1;
         else if (!strcmp(argv[i], "--night")) g_test_night = 1;
+        else if (!strcmp(argv[i], "--mask-auto")) want_mask_auto = 1;
         else { fprintf(stderr, "game_bridge_test: opcion desconocida %s\n", argv[i]); return 2; }
     }
     if (width < 64 || height < 64 || frames < 1) { fprintf(stderr, "game_bridge_test: parametros invalidos\n"); return 2; }
@@ -362,6 +366,33 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 3; i++) {
             ovt[i] = (pes6_ge_tpt){ v[i][0], v[i][1], v[i][2], uv[i][0], uv[i][1], 0xFFFFFFFFu };
             ovp[i] = (pes6_ge_pt){ v[i][0], v[i][1], v[i][2], 0xFFFF4040u };
+        }
+    }
+    if (want_mask_auto) {
+        /* Fixture de la lista de sprites 0x089ECFB0 (render_pass_world, docs/92). */
+        const uint32_t node = 0x09D00000u, desc = 0x09D01000u, mesh = 0x09D01100u, vb = 0x09D01200u;
+        psp_write16(0x089ED010u, 0x0081u);
+        psp_write32(0x089ECFB0u, node);
+        wr_f32(0x089B0524u, 2.0f);
+        psp_write8(node, 1);
+        psp_write32(node + 0x34u, desc);
+        psp_write32(node + 0x2Cu, 0);
+        wr_f32(node + 0x80u, center_world[0]);
+        wr_f32(node + 0x84u, center_world[1]);
+        wr_f32(node + 0x88u, center_world[2]);
+        wr_f32(node + 0x114u, 0.5f);
+        wr_f32(node + 0x118u, 0.3f);
+        psp_write32(node + 0x130u, 0);
+        psp_write32(desc + 0x0Cu, mesh);
+        wr_f32(desc + 0x10u, rad * 0.06f);
+        psp_write32(mesh + 4u, 0x00FFFFFFu);
+        psp_write32(mesh + 8u, vb);
+        static const float muv[4][2] = { { 0.5f, 0.0f }, { 1.0f, 0.0f }, { 0.5f, 0.5f }, { 1.0f, 0.5f } };
+        for (int i = 0; i < 4; i++) {
+            const uint32_t vi = vb + 24u * (uint32_t)i;
+            wr_f32(vi + 4u, center_world[1]);
+            wr_f32(vi + 16u, muv[i][0]);
+            wr_f32(vi + 20u, muv[i][1]);
         }
     }
     struct timespec t0, t1;
