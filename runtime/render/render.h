@@ -78,6 +78,14 @@ typedef struct {
 int render_frame_scene_overlay(render_engine *e, const render_instance *inst, uint32_t count,
                                const float view_proj[16], const render_overlay_batch *batches,
                                uint32_t nbatches, char *err, size_t errlen);
+/* Igual que render_frame_scene_overlay pero con un pase intermedio: dibuja inst[0..split),
+ * luego mid_batches (p. ej. sombras PS2 detras de los jugadores), luego inst[split..count)
+ * y por ultimo batches (clima). */
+int render_frame_scene_overlay_split(render_engine *e, const render_instance *inst, uint32_t count,
+                                     uint32_t split, const float view_proj[16],
+                                     const render_overlay_batch *mid_batches, uint32_t nmid,
+                                     const render_overlay_batch *batches, uint32_t nbatches,
+                                     char *err, size_t errlen);
 
 /* Capa 2D propia: texturas RGBA8 y quads en píxeles con origen arriba-izquierda. Se dibujan
  * encima de la escena 3D dentro del mismo render pass. */

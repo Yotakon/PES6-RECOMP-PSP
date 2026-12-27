@@ -25,6 +25,8 @@
 typedef struct {
     uint32_t node;
     float t1[19 * 16];
+    float node_m[16];             /* matriz del nodo en espacio de vista (node + PES6_NODE_MATRIX) */
+    int node_ok;
     uint64_t stamp;
 } bridge_rig;
 
@@ -165,6 +167,9 @@ struct pes6_render_bridge {
     render_overlay_vertex *shadow_v;
     uint32_t shadow_n, shadow_cap;
     int shadow_on;
+    uint8_t *sh_grid, *sh_blob;   /* rejilla y blob PS2 del estadio/variante de sombras */
+    uint32_t sh_grid_sz, sh_blob_sz;
+    int sh_st, sh_var, sh_loaded;
     pes6_render_bridge_stats st;
 };
 
@@ -245,6 +250,14 @@ void pes6_render_bridge_capture_model(pes6_render_bridge *b, uint32_t node, cons
         r->node = node;
     }
     memcpy(r->t1, t1, 19 * 16 * sizeof(float));
+    {
+        const float *nm = (const float *)psp_mem_ptr(node + PES6_NODE_MATRIX, 16 * sizeof(float));
+        r->node_ok = 0;
+        if (nm && fin4(nm, 16, 1e7f) && mat_ok(nm)) {
+            memcpy(r->node_m, nm, 16 * sizeof(float));
+            r->node_ok = 1;
+        }
+    }
     r->stamp = ++b->rig_clock;
 }
 
@@ -676,6 +689,7 @@ void pes6_render_bridge_destroy(pes6_render_bridge *b) {
     render_mesh_destroy(b->e, b->ball_orig.mesh);
     b->ball_orig.mesh = NULL;
     free(b->shadow_v);
+    free(b->sh_grid); free(b->sh_blob);
     free(b->ball_orig.pos); free(b->ball_orig.nrm); free(b->ball_orig.uv);
     free(b->ball_orig.col); free(b->ball_orig.idx); free(b->ball_orig.tex_px);
     for (int i = 0; i < b->ovcap; i++) free(b->ov[i].v);
@@ -1552,14 +1566,152 @@ static int body_light_for(const pes6_render_bridge *b, int db_id, render_lightin
 }
 
 
-/* Sombras dinamicas PS2: mallas de la entrada 5316 en reposo, con pesos rigidos a t1.
- * El puente las deforma con el rig vivo (misma formula que render_mesh_set_live_rig), las
- * proyecta al suelo y=0 con la matriz de luz (fila 1 = Lx*fila0 + Lz*fila2 -> x'=x-y*Lx,
- * z'=z-y*Lz) y calcula el alfa por vertice del microcodigo VU1:
- *   alfa = trunc(clamp(Cy + Cx*Y_ps2, 0, Cy)), con Y_ps2 = -y_mundo.
- * Dia despejado: bloque 1 (114 tri) x 1, L=(-1.28,+1.2), H=100 (Cx=Cy/H, Cy=28.16).
- * Noche despejada: bloque 2 (28 tri) x 4, Lx=sx-X/5120, Lz=sz-Z/5120, H=80, Cy=32.
- * Lluvia/nieve no usan 5316 (mascara redonda 0x0081, pendiente). */
+/* Sombras dinamicas PS2: mallas de la entrada 5316, rejilla de cobertura y blob de clima
+ * del estadio (P6PAK type=13/14), matriz de luz y alfa por vertice del microcodigo VU1:
+ *   alfa = trunc(clamp(C.y + C.x*Y_ps2, 0, C.y)), Y_ps2 = -y_mundo (P6VK y arriba +)
+ *   C.y = 128 * v114 * v118; C.x = C.y/(H*k), k=1 jugador, k=4 balon.
+ * Dia despejado: bloque 1 (o bloque 0 con LOD 0 cercano) x1, H=100, L=(-1.28,+1.2).
+ * Noche despejada: bloque 2 x4, H=80, Lx=sx-X/5120, Lz=sz-Z/5120.
+ * Estado GS: negro, ALPHA=0x44 (dest*(1-As/128)), ZTE=1 ZTST=ALWAYS, ZMSK=0; se dibuja
+ * entre el estadio y los jugadores. */
+static uint16_t sh_rd16(const uint8_t *p) { return (uint16_t)(p[0] | (uint16_t)p[1] << 8); }
+static uint32_t sh_rd32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static float sh_rdf(const uint8_t *p) { uint32_t u = sh_rd32(p); float f; memcpy(&f, &u, 4); return f; }
+static float sh_clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+
+/* FUN_00186fe0: interior de triangulo por signo de los tres productos cruzados (>=0). */
+static int sh_in_tri(float px, float pz, const uint8_t *a, const uint8_t *b, const uint8_t *c) {
+    const float ax = (float)(int16_t)sh_rd16(a), az = (float)(int16_t)sh_rd16(a + 2);
+    const float bx = (float)(int16_t)sh_rd16(b), bz = (float)(int16_t)sh_rd16(b + 2);
+    const float cx = (float)(int16_t)sh_rd16(c), cz = (float)(int16_t)sh_rd16(c + 2);
+    float dx, dz, qx, qz;
+    dx = bx - ax; dz = bz - az; qx = px - ax; qz = pz - az;
+    if (dx * qz < dz * qx) return 0;
+    dx = cx - bx; dz = cz - bz; qx = px - bx; qz = pz - bz;
+    if (dx * qz < dz * qx) return 0;
+    dx = ax - cx; dz = az - cz; qx = px - cx; qz = pz - cz;
+    if (dx * qz < dz * qx) return 0;
+    return 1;
+}
+
+/* FUN_00186ce0: peso interpolado en el triangulo (vertices int16 x,z + u16 peso). */
+static float sh_tri_cov(float px, float pz, const uint8_t *a, const uint8_t *b, const uint8_t *c) {
+    const float xa = (float)(int16_t)sh_rd16(a), za = (float)(int16_t)sh_rd16(a + 2);
+    const float xb = (float)(int16_t)sh_rd16(b), zb = (float)(int16_t)sh_rd16(b + 2);
+    const float xc = (float)(int16_t)sh_rd16(c), zc = (float)(int16_t)sh_rd16(c + 2);
+    const float wa = (float)sh_rd16(a + 4) / 65535.0f;
+    const float wb = (float)sh_rd16(b + 4) / 65535.0f;
+    const float wc = (float)sh_rd16(c + 4) / 65535.0f;
+    const float f22 = px - xa, f24 = xb - xa, f25 = zb - za;
+    const float f3 = (xc - xa) - f24, f23 = pz - za, f2 = (zc - za) - f25;
+    float f0, f20 = 0.0f, f21 = 0.0f;
+    if (f2 == 0.0f) {
+        f21 = f25;
+        f0 = f22 / f23;
+        f20 = f0 * f25;
+    } else if (f3 == 0.0f) {
+        f20 = f24;
+        f0 = f23 / f22;
+        f21 = f0 * f24;
+    } else {
+        f0 = f2 / f3;
+        if (f22 == 0.0f) {
+            /* Rama 186dac: en el codigo PS2 salta el msub; el punto Q queda en x=0. */
+            f21 = f25 - f0 * f24;
+            f20 = 0.0f;
+        } else {
+            const float acc = f25;
+            f21 = acc - f0 * f24;             /* msub.s: ACC - f0*f24 */
+            if (f23 == 0.0f) {
+                const float f1 = f21 / f0;
+                f21 = 0.0f;
+                f20 = -1.0f * f1;              /* rama 186f7c */
+            } else {
+                const float f1 = f23 / f22;
+                f0 = f1 - f0;
+                f20 = f21 / f0;
+                f21 = f1 * f20;
+            }
+        }
+    }
+    /* Longitudes |BC|, |Q-B| y |Q-A|, |P-A| (sqrtf = 0x1cd9e0). */
+    float f1 = f20 - f24;
+    const float lenBC = sqrtf(f2 * f2 + f3 * f3);
+    float f0 = f21 - f25;
+    const float lenQB = sqrtf(f1 * f1 + f0 * f0);
+    const float wQ = wb + (wc - wb) * lenQB / lenBC;
+    const float lenQA = sqrtf(f20 * f20 + f21 * f21);
+    const float lenPA = sqrtf((px - xa) * (px - xa) + (pz - za) * (pz - za));
+    if (!(lenPA < lenQA)) return wQ;
+    return wa + (wQ - wa) * lenPA / lenQA;
+}
+
+/* FUN_00186a60: cobertura de la rejilla PS2 en coordenadas logicas [-30000,30000). */
+static float sh_grid_coverage(const uint8_t *g, uint32_t gsz, float x, float z) {
+    if (!g || gsz < 0x0c) return 0.0f;
+    if (x <= -30000.0f || x >= 30000.0f || z <= -30000.0f || z >= 30000.0f) return 0.0f;
+    const uint32_t off0 = sh_rd32(g), off1 = sh_rd32(g + 4), off2 = sh_rd32(g + 8);
+    const int ix = (int)((x + 30000.0f) / 2000.0f);
+    const int iz = (int)((z + 30000.0f) / 2000.0f);
+    if (ix < 0 || ix >= 30 || iz < 0 || iz >= 30) return 0.0f;
+    const uint32_t cp = off0 + 8u * (uint32_t)(ix + iz * 30);
+    if (cp + 8u > gsz) return 0.0f;
+    const int16_t cnt = (int16_t)sh_rd16(g + cp);
+    const uint16_t val = sh_rd16(g + cp + 2);
+    const uint32_t ptr = sh_rd32(g + cp + 4);
+    if (cnt == 0) {
+        float c = (float)val / 65535.0f;
+        if (c > 1.0f) c = 1.0f;
+        return c;
+    }
+    for (int i = 0; i < cnt; i++) {
+        const uint32_t lp = ptr + 2u * (uint32_t)i;
+        if (lp + 2u > gsz) break;
+        const uint32_t ti = sh_rd16(g + lp);
+        const uint32_t tb = off1 + 6u * ti;
+        if (tb + 6u > gsz) continue;
+        uint32_t vi[3];
+        for (int k = 0; k < 3; k++) vi[k] = off2 + 6u * sh_rd16(g + tb + 2u * (uint32_t)k);
+        if (vi[0] + 6u > gsz || vi[1] + 6u > gsz || vi[2] + 6u > gsz) continue;
+        const uint8_t *pa = g + vi[0], *pb = g + vi[1], *pc = g + vi[2];
+        if (!sh_in_tri(x, z, pa, pb, pc)) continue;
+        const float cov = sh_tri_cov(x, z, pa, pb, pc);
+        return cov > 1.0f ? 1.0f : cov;
+    }
+    return 0.0f;
+}
+
+static uint8_t *sh_read_span(const char *path, uint32_t off, uint32_t size, uint32_t *out) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fseek(f, (long)off, SEEK_SET) != 0) { fclose(f); return NULL; }
+    uint8_t *buf = (uint8_t *)malloc(size ? size : 1u);
+    if (!buf) { fclose(f); return NULL; }
+    const size_t got = fread(buf, 1, size, f);
+    fclose(f);
+    if (got != size) { free(buf); return NULL; }
+    if (out) *out = size;
+    return buf;
+}
+
+static int sh_assets_load(pes6_render_bridge *b, int var) {
+    if (b->sh_loaded && b->sh_st == b->stadium && b->sh_var == var)
+        return b->sh_grid != NULL && b->sh_blob != NULL && b->sh_blob_sz >= 0x48 + 0xa4;
+    free(b->sh_grid); b->sh_grid = NULL; b->sh_grid_sz = 0;
+    free(b->sh_blob); b->sh_blob = NULL; b->sh_blob_sz = 0;
+    b->sh_loaded = 1; b->sh_st = b->stadium; b->sh_var = var;
+    const char *path = NULL;
+    uint32_t off = 0, size = 0, crc = 0;
+    if (!pes6_assets_shadow(b->stadium, var, 0, &path, &off, &size, &crc)) return 0;
+    b->sh_grid = sh_read_span(path, off, size, &b->sh_grid_sz);
+    path = NULL;
+    if (b->sh_grid && pes6_assets_shadow(b->stadium, var, 1, &path, &off, &size, &crc))
+        b->sh_blob = sh_read_span(path, off, size, &b->sh_blob_sz);
+    return b->sh_grid != NULL && b->sh_blob != NULL && b->sh_blob_sz >= 0x48 + 0xa4;
+}
+
 static int shadow_push(pes6_render_bridge *b, float x, float y, float z, float a) {
     if (b->shadow_n >= b->shadow_cap) {
         uint32_t nc = b->shadow_cap ? b->shadow_cap * 2u : 2048u;
@@ -1574,31 +1726,35 @@ static int shadow_push(pes6_render_bridge *b, float x, float y, float z, float a
     return 1;
 }
 
-static void shadow_emit_copy(pes6_render_bridge *b, const float (*t1w)[16], int lod,
-                             float Lx, float Lz, float Cy, float H) {
-    const float Cx = Cy / H;
-    const float (*local)[3] = lod == 1 ? ps2_shadow1_local : ps2_shadow2_local;
-    const uint8_t *bone = lod == 1 ? ps2_shadow1_bone : ps2_shadow2_bone;
-    const uint16_t *idx = lod == 1 ? ps2_shadow1_idx : ps2_shadow2_idx;
-    const uint32_t nv = lod == 1 ? PS2_SHADOW1_NV : PS2_SHADOW2_NV;
-    const uint32_t ntri = lod == 1 ? PS2_SHADOW1_NTRI : PS2_SHADOW2_NTRI;
+static void shadow_alpha(float y, float Cx, float Cy, float Lx, float Lz,
+                         float *ox, float *oz, float *oa) {
+    float a = Cy - Cx * y;                  /* Y_ps2 = -y_mundo */
+    if (a < 0.0f) a = 0.0f;
+    if (a > Cy) a = Cy;
+    int ai = (int)a;                        /* FTOI0: trunca hacia cero */
+    *ox = -y * Lx;                          /* desplazamiento a y=0 (se suma a x,z) */
+    *oz = -y * Lz;
+    *oa = (ai > 0 ? (float)ai : 0.0f) / 128.0f;
+}
+
+static void shadow_emit_block12(pes6_render_bridge *b, const float (*t1w)[16], int block,
+                                float Lx, float Lz, float Cx, float Cy) {
+    const float (*local)[3] = block == 1 ? ps2_shadow1_local : ps2_shadow2_local;
+    const uint8_t *bone = block == 1 ? ps2_shadow1_bone : ps2_shadow2_bone;
+    const uint16_t *idx = block == 1 ? ps2_shadow1_idx : ps2_shadow2_idx;
+    const uint32_t nv = block == 1 ? PS2_SHADOW1_NV : PS2_SHADOW2_NV;
+    const uint32_t ntri = block == 1 ? PS2_SHADOW1_NTRI : PS2_SHADOW2_NTRI;
     float wx[128], wy[128], wz[128], wa[128];
     if (nv > 128) return;
     for (uint32_t i = 0; i < nv; i++) {
         const float *m = t1w[bone[i]];
         const float lx = local[i][0], ly = local[i][1], lz = local[i][2];
-        const float s = 1.0f / 2048.0f;
-        const float x = (m[0] * lx + m[4] * ly + m[8] * lz) * s + m[12];
-        const float y = (m[1] * lx + m[5] * ly + m[9] * lz) * s + m[13];
-        const float z = (m[2] * lx + m[6] * ly + m[10] * lz) * s + m[14];
-        float a = Cy - Cx * y;              /* Y_ps2 = -y_mundo (P6M arriba +y) */
-        if (a < 0.0f) a = 0.0f;
-        if (a > Cy) a = Cy;
-        int ai = (int)a;                    /* FTOI0: trunca hacia cero */
-        wx[i] = x - y * Lx;
-        wy[i] = 0.0f;
-        wz[i] = z - y * Lz;
-        wa[i] = (ai > 0 ? (float)ai : 0.0f) / 128.0f;  /* As/128 de PS2 */
+        const float x = (m[0] * lx + m[4] * ly + m[8] * lz) * (1.0f / 2048.0f) + m[12];
+        const float y = (m[1] * lx + m[5] * ly + m[9] * lz) * (1.0f / 2048.0f) + m[13];
+        const float z = (m[2] * lx + m[6] * ly + m[10] * lz) * (1.0f / 2048.0f) + m[14];
+        float dx, dz, a;
+        shadow_alpha(y, Cx, Cy, Lx, Lz, &dx, &dz, &a);
+        wx[i] = x + dx; wy[i] = 0.0f; wz[i] = z + dz; wa[i] = a;
     }
     for (uint32_t t = 0; t < ntri; t++) {
         const uint16_t a = idx[3u * t], c = idx[3u * t + 1u], d = idx[3u * t + 2u];
@@ -1608,7 +1764,56 @@ static void shadow_emit_copy(pes6_render_bridge *b, const float (*t1w)[16], int 
     }
 }
 
-static void shadows_build(pes6_render_bridge *b, const float (*srig)[6 * 16], const int *sok) {
+static void shadow_emit_block0(pes6_render_bridge *b, const float (*t1w)[16],
+                               float Lx, float Lz, float Cx, float Cy) {
+    float wx[PS2_SHADOW0_NV], wy[PS2_SHADOW0_NV], wz[PS2_SHADOW0_NV], wa[PS2_SHADOW0_NV];
+    for (uint32_t i = 0; i < PS2_SHADOW0_NV; i++) {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        int any = 0;
+        for (int k = 0; k < 4; k++) {
+            const float w = (float)ps2_shadow0_weight[i][k] / 128.0f;
+            if (w <= 0.0f) continue;
+            const float *m = t1w[ps2_shadow0_bone[i][k]];
+            const float lx = ps2_shadow0_local[i][k][0];
+            const float ly = ps2_shadow0_local[i][k][1];
+            const float lz = ps2_shadow0_local[i][k][2];
+            x += ((m[0] * lx + m[4] * ly + m[8] * lz) * (1.0f / 2048.0f) + m[12]) * w;
+            y += ((m[1] * lx + m[5] * ly + m[9] * lz) * (1.0f / 2048.0f) + m[13]) * w;
+            z += ((m[2] * lx + m[6] * ly + m[10] * lz) * (1.0f / 2048.0f) + m[14]) * w;
+            any = 1;
+        }
+        if (!any) { x = y = z = 0.0f; }
+        float dx, dz, a;
+        shadow_alpha(y, Cx, Cy, Lx, Lz, &dx, &dz, &a);
+        wx[i] = x + dx; wy[i] = 0.0f; wz[i] = z + dz; wa[i] = a;
+    }
+    for (uint32_t t = 0; t < PS2_SHADOW0_NTRI; t++) {
+        const uint16_t a = ps2_shadow0_idx[3u * t], c = ps2_shadow0_idx[3u * t + 1u],
+                       d = ps2_shadow0_idx[3u * t + 2u];
+        if (!shadow_push(b, wx[a], wy[a], wz[a], wa[a])) return;
+        if (!shadow_push(b, wx[c], wy[c], wz[c], wa[c])) return;
+        if (!shadow_push(b, wx[d], wy[d], wz[d], wa[d])) return;
+    }
+}
+
+typedef struct {
+    uint8_t ok;
+    float t1[19 * 16];
+    float wx, wy, wz;                 /* posicion de mundo del nodo */
+    float lx, lz;                     /* coordenadas logicas para la rejilla */
+    float height;                     /* altura en cm (ficha +0x58) */
+    int lod;                          /* obj + 0x1ba (PSP 1 = LOD mas cercano) */
+} bridge_shadow_src;
+
+static float shadow_height_cm(const pes6_chara *c) {
+    const pes6_sheet *sh = c ? pes6_chara_sheet(c) : NULL;
+    const pes6_db_player *db = sh ? pes6_db_player_at(sh->db_id) : NULL;
+    if (!db) return 0.0f;                  /* sin ficha: sin offset de altura */
+    return (float)((((const uint8_t *)db)[0x58] & 0x3Fu) + 148u);
+}
+
+static void shadows_build(pes6_render_bridge *b, const bridge_shadow_src *src,
+                          const float view[16], const float inv_view[16]) {
     b->shadow_n = 0;
     b->st.shadows = 0;
     b->st.shadow_vertices = 0;
@@ -1616,18 +1821,64 @@ static void shadows_build(pes6_render_bridge *b, const float (*srig)[6 * 16], co
     const int wk = pes6_weather_kind ? pes6_weather_kind() : 0;
     const int night = pes6_weather_night ? pes6_weather_night() : 0;
     if (wk != 0) return;                    /* lluvia/nieve: mascara 0x0081, pendiente */
+    if (!sh_assets_load(b, night ? 3 : 0)) return;
+    const uint8_t *blob = b->sh_blob + 0x48;
+    const float H = sh_rdf(blob + 0x8c);
+    const float nearVal = sh_rdf(blob + 0x94), nearD = sh_rdf(blob + 0x98);
+    const float farD = sh_rdf(blob + 0x9c), farVal = sh_rdf(blob + 0xa0);
+    float focal = 0.0f;
+    {
+        uint32_t w = psp_read32(0x089D6590u);
+        memcpy(&focal, &w, 4);
+    }
+    if (!(focal > 1.0f)) focal = 1430.0f;
+    /* Factor de camara f26 de FUN_001afdd0: pitch y altura en unidades PS2. */
+    const float camy = inv_view[13];
+    const float fwd_y = inv_view[9];        /* eje +Z de camara en mundo (columna 2) */
+    const int xi = (int)(32768.0f * asinf(sh_clampf(fwd_y, -1.0f, 1.0f)) / 3.14159265358979323846f);
+    const int yi = (int)(-5.0f * camy);
+    float f26 = 1.0f;
+    if (xi >= -1849 && yi >= -1849) {
+        const int mn = xi < yi ? xi : yi;
+        f26 = (float)(-1350 - mn) / 500.0f;
+    }
     for (int i = 1; i < PES6_CHARAS; i++) {
-        if (!sok[i]) continue;
-        const float (*t1w)[16] = (const float (*)[16])srig[i];
+        const bridge_shadow_src *s = &src[i];
+        if (!s->ok) continue;
+        const float (*t1w)[16] = (const float (*)[16])s->t1;
+        /* Punto de profundidad PS2: ancla + 0.512*altura_cm (cabeza en mundo P6VK). */
+        const float px = s->wx, py = s->wy + 0.512f * s->height, pz = s->wz;
+        const float view_z = view[2] * px + view[6] * py + view[10] * pz + view[14];
+        const float d = view_z / focal;
+        float v118;
+        if (d <= nearD) v118 = nearVal;
+        else if (d >= farD) v118 = farVal;
+        else {
+            const float t = (d - farD) / (nearD - farD);
+            v118 = nearVal * (1.0f - t) + farVal * t;
+        }
+        const float cov = sh_grid_coverage(b->sh_grid, b->sh_grid_sz, s->lx, s->lz);
+        float v114 = sh_clampf(1.0f - cov, 0.3f, 1.0f);
+        const float ov = (2.0f - d) * 2.0f;
+        if (ov < 1.0f && f26 < 1.0f) {
+            v114 = ov > f26 ? ov : f26;
+            if (v114 < 0.0f) v114 = 0.0f;
+        }
+        const float Cy = 128.0f * v114 * v118;
+        const float Cx = Cy / H;
         if (!night) {
-            shadow_emit_copy(b, t1w, 1, -1.28f, 1.2f, 28.16f, 100.0f);
+            if (s->lod == 0 || s->lod == 1)
+                shadow_emit_block0(b, t1w, -1.28f, 1.2f, Cx, Cy);
+            else
+                shadow_emit_block12(b, t1w, 1, -1.28f, 1.2f, Cx, Cy);
         } else {
-            const float X = t1w[0][12], Z = t1w[0][14];
-            const float sx[2] = { 1.0f, -1.0f }, sz[2] = { 1.0f, -1.0f };
+            static const float sx[4] = { 1.0f, -1.0f, 1.0f, -1.0f };
+            static const float sz[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
+            const float X = s->wx, Z = s->wz;
             for (int k = 0; k < 4; k++) {
-                const float Lx = sx[k & 1] - X / 5120.0f;
-                const float Lz = sz[k >> 1] - Z / 5120.0f;
-                shadow_emit_copy(b, t1w, 2, Lx, Lz, 32.0f, 80.0f);
+                const float Lx = sx[k] - X / 5120.0f;
+                const float Lz = sz[k] - Z / 5120.0f;
+                shadow_emit_block12(b, t1w, 2, Lx, Lz, Cx, Cy);
             }
         }
         b->st.shadows++;
@@ -1680,10 +1931,10 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         ni++; visible_stad++;
     }
     b->st.stadium_meshes = visible_stad;
+    const uint32_t stadium_count = ni;
     const uint64_t cloth_vb = ++b->cloth_vblank;
-    float srig[PES6_CHARAS][6 * 16];
-    int sok[PES6_CHARAS];
-    memset(sok, 0, sizeof sok);
+    bridge_shadow_src ssrc[PES6_CHARAS];
+    memset(ssrc, 0, sizeof ssrc);
 
     for (int i = 1; i < PES6_CHARAS && ni < BRIDGE_MAX_INST; i++) {
         pes6_chara *c = pes6_chara_at(i);
@@ -1703,8 +1954,23 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         float t1w[19 * 16];
         for (int k = 0; k < 19; k++) mat4_mul(&t1w[16 * k], inv_view, &rig->t1[16 * k]);
         if (render_mesh_set_live_rig(bb->mesh, t1w) != 0) continue;
-        memcpy(srig[i], t1w, 6u * 16u * sizeof(float));
-        sok[i] = 1;
+        {
+            bridge_shadow_src *ss = &ssrc[i];
+            memcpy(ss->t1, t1w, sizeof ss->t1);
+            if (rig->node_ok) {
+                float nw[16];
+                mat4_mul(nw, inv_view, rig->node_m);
+                ss->wx = nw[12]; ss->wy = nw[13]; ss->wz = nw[14];
+            } else {
+                ss->wx = -0.2f * c->pos.x;
+                ss->wy = -0.2f * c->pos.y;
+                ss->wz = 0.2f * c->pos.z;
+            }
+            ss->lx = c->pos.x; ss->lz = c->pos.z;
+            ss->height = shadow_height_cm(c);
+            ss->lod = psp_read8(obj + 0x1ba);
+            ss->ok = 1;
+        }
         {
             const pes6_sheet *sh = pes6_chara_sheet(c);
             const int bdb = sh ? (int)sh->db_id : -1;
@@ -1817,18 +2083,18 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
     }
     b->ball_orig.nv = 0;
     b->ball_orig.ni = 0;
-    shadows_build(b, srig, sok);
-    render_overlay_batch ovb[130];
-    if (b->nov > 128) { if (err && errlen) snprintf(err, errlen, "render_bridge: demasiados lotes de overlay"); return -1; }
-    uint32_t nov = 0;
+    shadows_build(b, ssrc, view, inv_view);
+    render_overlay_batch shb[1], ovb[130];
+    uint32_t nsh = 0, nov = 0;
     if (b->shadow_n >= 3) {
-        memset(&ovb[nov], 0, sizeof ovb[nov]);
-        ovb[nov].verts = b->shadow_v;
-        ovb[nov].count = b->shadow_n;
-        ovb[nov].tex = NULL;
-        ovb[nov].depth_test = 1;
-        nov++;
+        memset(&shb[0], 0, sizeof shb[0]);
+        shb[0].verts = b->shadow_v;
+        shb[0].count = b->shadow_n;
+        shb[0].tex = NULL;
+        shb[0].depth_test = 0;              /* ZTEST=ALWAYS, ZMSK=0 */
+        nsh = 1;
     }
+    if (b->nov > 128) { if (err && errlen) snprintf(err, errlen, "render_bridge: demasiados lotes de overlay"); return -1; }
     for (int i = 0; i < b->nov && i < 128; i++) {
         if (!b->ov[i].n) continue;
         memset(&ovb[nov], 0, sizeof ovb[nov]);
@@ -1838,10 +2104,11 @@ int pes6_render_bridge_frame(pes6_render_bridge *b, char *err, size_t errlen) {
         ovb[nov].depth_test = b->ov[i].depth_test;
         nov++;
     }
-    b->st.overlays = (int)(nov - (b->shadow_n >= 3 ? 1u : 0u));
+    b->st.overlays = (int)nov;
     b->nov = 0;
     b->st.draws = 0;
-    if (render_frame_scene_overlay(b->e, inst, ni, view_proj, ovb, nov, err, errlen) != 0) return -1;
+    if (render_frame_scene_overlay_split(b->e, inst, ni, stadium_count, view_proj,
+                                         shb, nsh, ovb, nov, err, errlen) != 0) return -1;
     b->st.draws = render_engine_draw_calls(b->e);
     return 0;
 }

@@ -131,3 +131,33 @@ payload `(0,0,0,0)` a `0x3ee` y `C` a `0x3ef`:
   la curva exacta de `C.y` con la profundidad queda pendiente de ajustar.
 - Día despejado `L=(-1.28,+1.2)`; noche `Lx=sx-X/5120`, `Lz=sz-Z/5120` con
   `sx,sz=±1`, donde `(X,Z)` es la posición del jugador en el mundo.
+
+## Cierre exacto (26/12/2026, tarde)
+
+- **Alfa y C:** `C.y = 128*v114*v118`; `C.x = C.y/(H*k)` (`k=1` jugador, `k=4` balón),
+  `C.z=0`, `C.w=C.y`. `v118` sale del blob del estadio (subbloque 4, base +0x48):
+  `H` en +0x8c, valor cercano +0x94, umbral cercano +0x98, umbral lejano +0x9c, valor
+  lejano +0xa0; interpolación lineal entre umbrales (día 0.17..0.22, d 0.2..2.5; noche
+  0.15..0.25, d 0.0..2.5) con `d = view_z/focal`. Balón: `v118` fijo al valor cercano.
+- **v114:** `clamp(1 - cobertura_rejilla(logic_x, logic_z), 0.3, 1.0)`; después, si
+  `(2-d)*2 < 1` y `f26 < 1`, `v114 = max((2-d)*2, f26)` y luego `>= 0`. `f26` viene de
+  `FUN_001afdd0`: ángulo `x = trunc(32768*asin(fwd_y_mundo)/pi)` y altura de cámara
+  `y = trunc(-5*cam_y_mundo)` en unidades PS2; si `x >= -1849` y `y >= -1849`,
+  `f26 = (-1350 - min(x,y))/500`, si no `f26=1`.
+- **Rejilla exacta:** `FUN_00186fe0` (interior por tres productos cruzados `>= 0`) y
+  `FUN_00186ce0` (peso interpolado por longitudes `|BC|,|Q-B|,|Q-A|,|P-A|`). El
+  exportador `p6_import.py` mete la rejilla (type 13) y el blob (type 14) en P6PAK; el
+  subbloque de rejilla se recorta a los datos referenciados (dia 8320 B, noche 7216 B).
+- **Luces:** día `L=(-1.28,+1.2)`. Noche: la tabla de luces PS2 `0x511250` tiene 4
+  entradas tipo 4 con vector `(±5120,-5120,±5120)`; `FUN_001044a0` construye
+  `Lx = -(light_x-pos_x)/(light_y-pos_y)` con `dy=-5120`, es decir
+  `Lx = sx - X/5120`, `Lz = sz - Z/5120` usando la posición de mundo del nodo (no el
+  hueso raíz animado).
+- **Bloque 0 exportado:** `pes6_ps2_shadows.py header` añade 258 vértices / 262 triángulos
+  con hasta 4 influencias (local por hueso, hueso t1 global 0..18 y peso u8 0..128). Los
+  slots de tabla 2 siguen al hueso padre de su par `(frame,padre)`; su deformación es la
+  del padre. Datos en `runtime/common/ps2_shadow_data.h`.
+- **Convención de signo:** el mundo P6VK tiene `y` positiva hacia arriba (cuerpo P6M
+  0..673, campo en y=0); por tanto `Y_ps2 = -y_mundo`, `alfa = C.y - C.x*y_mundo` y la
+  proyección es `x' = x - y*Lx`, `z' = z - y*Lz`. El punto de profundidad es el ancla del
+  nodo + `0.512*altura_cm` (cabeza). La nota anterior de "signo invertido" era errónea.

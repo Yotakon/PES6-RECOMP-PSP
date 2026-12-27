@@ -17,13 +17,14 @@ cadenas de sombra que el juego construye en eeMemory (PCSX2/ARMSX2 `.p2s`):
   pes6_ps2_shadows.py export --raw ENTRY.raw --body-p6m body0996.p6m OUTDIR
       Escribe shadow_lod1.p6m y shadow_lod2.p6m en pose de reposo con el SKEL
       de body0996 (t1_00..t1_18), pesos rigidos al hueso t1 de cada grupo y
-      triangulos validos del VIF. El bloque 0 (LOD 0) no se exporta aun porque
-      usa la tabla 2 propia de 5316.
+      triangulos validos del VIF.
 
 Datos verificados (26/12/2026):
   - Bloque 0 (LOD 0 diurno): 3 trozos, 262 tri validos, 144 posiciones unicas;
     matrices 0..14 = t1_00,01,02,03,04,05,12,13,06,07,08,09,10,14,15; tabla 2
-    de 6 matrices locales (pares (0,1),(1,2),(1,3),(2,3),(2,4),(3,5)).
+    de 6 matrices locales (pares frame,padre: (0,1),(1,2),(1,3),(2,3),(2,4),
+    (3,5)); los slots de tabla 2 siguen al hueso padre y se exportan con pesos
+    normalizados (u8 0..128) para el bloque 0.
   - Bloque 1 (LOD 1 diurno): 1 trozo, 6 grupos, 114 tri validos, 62 posiciones;
     usa t1_00..t1_05 y recibe 6 matrices de hueso por copia.
   - Bloque 2 (noche): 1 trozo, 4 grupos, 28 tri validos, 18 posiciones; usa
@@ -412,6 +413,88 @@ def export_block1_2(blocks, bi, body_p6m, outdir):
         P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max(), P[:, 2].min(), P[:, 2].max())
 
 
+
+def build_block0_geo(blocks, bi, body):
+    """Bloque 0 (LOD 0): 3 trozos con pesos por vertice. Devuelve por vertice
+    (posicion de reposo mundial, influencias[(t1_global, peso 0..128, local en hueso)])
+    y triangulos; el slot de tabla 2 sigue al hueso padre de su par (frame, padre)."""
+    b = blocks[bi]
+    h = block_header(b)
+    mats = rest_matrices(b)
+    invb = [np.array(body["bones"][i]["inv_bind"], dtype=float).reshape(4, 4)
+            for i in range(19)]
+    rest_body = [np.linalg.inv(x) for x in invb]
+    t1map = map_t1(mats, rest_body)
+    pairs = [struct.unpack_from("<2h", b, h["p2off"] + 4 * j) for j in range(h["t2cnt"])]
+    verts = []
+    face_ids = []
+    for c, s in p2.ps2_chunks(b):
+        mem, idx, vs, tris = valid_tris(b, c, s)
+        gs, base, n1, n2, blist = chunk_layout(b, c, s)
+        def group_of(a):
+            for g in gs:
+                if g["start"] <= a < g["end"]:
+                    return g
+            return None
+        remap = {}
+        for tri in tris:
+            ids = []
+            for ad in tri:
+                if ad not in remap:
+                    g = group_of(ad)
+                    if g is None:
+                        return None, None, "vertice %d sin grupo" % ad
+                    nb = (g["nweights"] // 2 + 1) if g["nweights"] else 1
+                    rawp = np.array(mem[ad], dtype=float) / 16.0
+                    raw = []
+                    for k in range(nb):
+                        slot = (g["bones"][k] - base) // 4
+                        if slot < 0 or slot >= len(blist):
+                            return None, None, "slot %d fuera de lista" % slot
+                        m = blist[slot]
+                        if slot < n1:
+                            rest = mats[m]
+                            bone = t1map[m]
+                        else:
+                            if m >= len(pairs):
+                                return None, None, "tabla2 %d fuera de rango" % m
+                            x, y = pairs[m]
+                            rest = mats[x]
+                            bone = t1map[y]
+                        if bone is None or bone < 0 or bone >= 19:
+                            return None, None, "hueso t1 invalido"
+                        wt = 1.0 if nb == 1 else float((mem[ad + 2] or (0,))[k])
+                        if wt > 0:
+                            raw.append((bone, rest, wt))
+                    if not raw:
+                        raw = [(t1map[blist[0]], mats[blist[0]], 1.0)]
+                    tot = sum(x[2] for x in raw)
+                    W = np.zeros(3)
+                    for bone, rest, wt in raw:
+                        W += (rawp @ rest[:3, :3] + rest[3, :3]) * (wt / tot)
+                    merged = {}
+                    for bone, _rest, wt in raw:
+                        merged[bone] = merged.get(bone, 0.0) + wt / tot
+                    items = sorted(merged.items(), key=lambda kv: (-kv[1], kv[0]))[:4]
+                    q = [[b0, int(round(w0 * 128.0))] for b0, w0 in items]
+                    diff = 128 - sum(x[1] for x in q)
+                    if q:
+                        big = max(range(len(q)), key=lambda k: q[k][1])
+                        q[big][1] += diff
+                    inf = []
+                    for b0, wq in q:
+                        if wq <= 0:
+                            continue
+                        ib = invb[b0]
+                        local = W @ ib[:3, :3] + ib[3, :3]
+                        inf.append((int(b0), int(wq), local))
+                    remap[ad] = len(verts)
+                    verts.append(dict(pos=W, inf=inf))
+                ids.append(remap[ad])
+            face_ids.append(tuple(ids))
+    return verts, face_ids, None
+
+
 def cmd_header(a):
     """Genera el header C con vertices en espacio local de hueso (inv_bind * pos_en_reposo)."""
     blocks = load_entry(a)
@@ -431,7 +514,6 @@ def cmd_header(a):
         bones = []
         for v in verts:
             b = v["bone"]
-            # inv_bind de P6M con la misma convencion fila-vector que el lector C/Render.
             inv = np.array(body["bones"][b]["inv_bind"], dtype=float).reshape(4, 4)
             p = np.array(v["pos"], dtype=float)
             loc = p @ inv[:3, :3] + inv[3, :3]
@@ -449,10 +531,41 @@ def cmd_header(a):
         for i in range(0, len(flat), 18):
             out.append("    " + ", ".join(str(x) for x in flat[i:i + 18]) + ",\n")
         out.append("};\n\n")
-    out.append("#endif\n")
+    # Bloque 0 (LOD 0): 3 trozos con hasta 4 influencias por vertice.
+    verts, face_ids, err = build_block0_geo(blocks, 0, body)
+    if err:
+        raise SystemExit("bloque 0: %s" % err)
+    out.append("#define PS2_SHADOW0_NV %d\n#define PS2_SHADOW0_NTRI %d\n" % (len(verts), len(face_ids)))
+    out.append("static const float ps2_shadow0_local[%d][4][3] = {\n" % len(verts))
+    for v in verts:
+        row = []
+        for k in range(4):
+            if k < len(v["inf"]):
+                l = v["inf"][k][2]
+                row.append("{ %.6ff, %.6ff, %.6ff }" % (l[0], l[1], l[2]))
+            else:
+                row.append("{ 0.0f, 0.0f, 0.0f }")
+        out.append("    { " + ", ".join(row) + " },\n")
+    out.append("};\n")
+    out.append("static const uint8_t ps2_shadow0_bone[%d][4] = {\n" % len(verts))
+    for v in verts:
+        b = [v["inf"][k][0] if k < len(v["inf"]) else 0 for k in range(4)]
+        out.append("    { %d, %d, %d, %d },\n" % tuple(b))
+    out.append("};\n")
+    out.append("static const uint8_t ps2_shadow0_weight[%d][4] = {\n" % len(verts))
+    for v in verts:
+        w = [v["inf"][k][1] if k < len(v["inf"]) else 0 for k in range(4)]
+        out.append("    { %d, %d, %d, %d },\n" % tuple(w))
+    out.append("};\n")
+    out.append("static const uint16_t ps2_shadow0_idx[%d] = {\n" % (len(face_ids) * 3))
+    flat = [k for t in face_ids for k in t]
+    for i in range(0, len(flat), 18):
+        out.append("    " + ", ".join(str(x) for x in flat[i:i + 18]) + ",\n")
+    out.append("};\n\n#endif\n")
     with open(a.out, "w") as f:
         f.write("".join(out))
-    print("header -> %s" % a.out)
+    print("header -> %s (bloque 0: %d v / %d tri; bloques 1/2 incluidos)" %
+          (a.out, len(verts), len(face_ids)))
     return 0
 
 
@@ -468,7 +581,7 @@ def cmd_export(a):
         else:
             print("bloque %d -> %s: %s" % (bi, path, info))
     if len(blocks) > 0:
-        print("bloque 0 (LOD 0): no exportado a P6M; usa tabla 2 propia de 5316")
+        print("bloque 0 (LOD 0): se exporta en el header C (pesos y tabla 2)")
     return 0
 
 

@@ -38,6 +38,8 @@ import p6m_lib as L  # noqa: E402
 TYPE_TEX, TYPE_MESH, TYPE_STAD = 1, 2, 6
 TYPE_NET = 12              # redes y banderin PSP del estadio/variante (net_textures)
 TYPE_CROWD = 11            # banco de cuadros del publico animado (crowd_bank)
+TYPE_GRID = 13             # rejilla de cobertura de sombras PS2 (bloque 3 subbloque 2)
+TYPE_BLOB = 14             # blob de clima/sombras PS2 (bloque 3 subbloque 4, 416 B)
 SECTOR = 2048
 
 
@@ -468,6 +470,52 @@ def ps2_pixels_with_palette(t, pal_rgba):
 # trunc((s0+s1)*0.9) (maximo 255); alfa final = (alfa del archivo * s) >> 8. lo/hi salen del
 # bloque 3 del paquete (registro en +20; con la estacion 0x51FF47 != 0, en +30), bytes 9 y 8.
 STRIPE_TEX = 0x2724
+
+
+def stadium_shadow_data(raw):
+    """(grid, blob) de la entrada base+8: bloque 3 subbloque 2 (rejilla de sombras) y
+    subbloque 4 (blob de clima/luces, 416 B). La rejilla conserva el formato PS2
+    desarrollado con la cabecera de 3 offsets (celdas, triangulos, vertices); los
+    punteros de celda son offsets relativos al inicio del subbloque."""
+    pkg = parse_container(raw[0x20:0x20 + u32(raw, 4)])
+    block = unwrap(pkg[3])
+    parts = parse_container(block)
+    if not parts or len(parts) < 5 or parts[2] is None or parts[4] is None:
+        raise ValueError("bloque 3 sin subbloques de rejilla/blob")
+    sb = parts[2]
+    if len(sb) < 0x0C:
+        raise ValueError("rejilla de sombras corta")
+    off0, off1, off2 = struct.unpack_from("<3I", sb, 0)
+    if off0 != 0x0C or off1 < off0 + 900 * 8 or off2 < off1 or off2 > len(sb):
+        raise ValueError("rejilla de sombras con offsets invalidos")
+    max_list = off1
+    max_tri = -1
+    for i in range(900):
+        cnt, val, ptr = struct.unpack_from("<hHI", sb, off0 + 8 * i)
+        if cnt < 0 or cnt > 64:
+            raise ValueError("rejilla: celda %d con %d triangulos" % (i, cnt))
+        if cnt and (ptr < off0 + 900 * 8 or ptr + 2 * cnt > off1):
+            raise ValueError("rejilla: puntero de celda %d fuera de rango" % i)
+        if cnt:
+            max_list = max(max_list, ptr + 2 * cnt)
+            tris = struct.unpack_from("<%dH" % cnt, sb, ptr)
+            max_tri = max(max_tri, max(tris))
+    ntri = max_tri + 1
+    if ntri > (off2 - off1) // 6:
+        raise ValueError("rejilla: %d triangulos fuera de tabla" % ntri)
+    max_vert = -1
+    for t in range(ntri):
+        a, b, c = struct.unpack_from("<3H", sb, off1 + 6 * t)
+        max_vert = max(max_vert, a, b, c)
+    if max_vert >= 0 and off2 + 6 * (max_vert + 1) > len(sb):
+        raise ValueError("rejilla: vertices fuera del subbloque")
+    end = max(off1, off2 + 6 * (max_vert + 1))
+    end = min(len(sb), (end + 15) & ~15)
+    grid = bytes(sb[:end])
+    blob = bytes(parts[4])
+    if len(blob) != 416:
+        raise ValueError("blob de estadio: %d B (se esperaban 416)" % len(blob))
+    return grid, blob
 
 
 def stadium_ground_record(raw):
@@ -1141,6 +1189,8 @@ def import_stadiums(args):
     st_list = []
     ground_adjust = {}
     nets = {}
+    grids = {}
+    blobs = {}
     adboard_cache = {}
     adboard_anim_cache = {}
     raw_tex_cache = {}
@@ -1156,6 +1206,7 @@ def import_stadiums(args):
             ground_adjust[s, v] = ground_palette_suffixes(raw)
             if args.output.lower().endswith(".p6pak"):
                 nets[s, v] = net_textures(raw)
+                grids[s, v], blobs[s, v] = stadium_shadow_data(raw)
             if s not in adboard_cache:
                 adboard_cache[s] = adboard_textures(src, s)
                 anim = {}
@@ -1277,6 +1328,14 @@ def import_stadiums(args):
                 len(model["indices"]) // 3, len(model["sections"]), len(model["textures"])))
         for (s, v), blob in sorted(nets.items()):
             entries.append(((TYPE_NET << 24) | (v << 16) | (s << 8), TYPE_NET, blob))
+        for (s, v), blob in sorted(grids.items()):
+            entries.append(((TYPE_GRID << 24) | (v << 16) | (s << 8), TYPE_GRID, blob))
+            print("P6PAK id=%08X tipo GRID estadio=%d v%d: %d B" %
+                  ((TYPE_GRID << 24) | (v << 16) | (s << 8), s, v, len(blob)))
+        for (s, v), blob in sorted(blobs.items()):
+            entries.append(((TYPE_BLOB << 24) | (v << 16) | (s << 8), TYPE_BLOB, blob))
+            print("P6PAK id=%08X tipo BLOB estadio=%d v%d: %d B" %
+                  ((TYPE_BLOB << 24) | (v << 16) | (s << 8), s, v, len(blob)))
         entries += crowd
         total = write_p6pak(args.output, entries)
         print("escrito %s: %d bytes, %d entradas P6PAK" % (args.output, total, len(entries)))
@@ -1342,6 +1401,10 @@ def inspect(path):
             info = "P6TX %dx%d fmt=%d pal=%d" % (w, h, fmt, pal)
         elif typ == TYPE_STAD:
             info = "STAD PSP directo (%d bytes)" % len(bl)
+        elif typ in (TYPE_GRID, TYPE_BLOB):
+            info = "%s estadio=%d v%d (%d bytes)" % (
+                "GRID" if typ == TYPE_GRID else "BLOB", (ident >> 8) & 0xFF,
+                (ident >> 16) & 0xFF, len(bl))
         counts[typ] = counts.get(typ, 0) + 1
         print("  id=%08X type=%d size=%6d crc=ok %s" % (ident, typ, size, info))
     print("resumen:", counts)

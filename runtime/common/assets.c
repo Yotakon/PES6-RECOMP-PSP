@@ -17,6 +17,8 @@
 #define P6PAK_MESH 2u
 #define P6PAK_CROWD 11u       /* banco de cuadros del publico animado */
 #define P6PAK_NET 12u
+#define P6PAK_GRID 13u
+#define P6PAK_BLOB 14u
 #define P6PAK_MAX_INDEX 4096u
 
 static struct {
@@ -26,6 +28,7 @@ static struct {
     int from_p6pak;
     struct crowd_ref { char path[1024]; uint32_t off, size, crc; } crowd[2];
     struct crowd_ref net[64][6];              /* redes por estadio y variante */
+    struct shadow_ref { char path[512]; uint32_t off, size, crc; } grid[64][8], blob[64][8];
 } A;
 
 static uint32_t rd32(const uint8_t *p) {
@@ -117,6 +120,17 @@ static int scan_p6pak(const char *path) {
                 struct crowd_ref *c = &A.net[s][v];
                 snprintf(c->path, sizeof c->path, "%s", path);
                 c->off = off; c->size = size; c->crc = crc;
+            }
+            continue;
+        }
+        if (type == P6PAK_GRID || type == P6PAK_BLOB) {
+            const int var = (int)((id >> 16) & 0xFFu), st = (int)((id >> 8) & 0xFFu);
+            if (st < 64 && var < 8 && ver == 1 && off >= idx_end && (uint64_t)off + size <= (uint64_t)flen) {
+                struct shadow_ref *r = type == P6PAK_GRID ? &A.grid[st][var] : &A.blob[st][var];
+                if (!r->path[0]) {
+                    snprintf(r->path, sizeof r->path, "%s", path);
+                    r->off = off; r->size = size; r->crc = crc;
+                }
             }
             continue;
         }
@@ -229,6 +243,18 @@ int pes6_assets_init(const char *root) {
     if (A.n) fprintf(stderr, "[assets] %d malla(s) P6M de estadio en %s%s\n", A.n, base,
                      A.from_p6pak ? " (con P6PAK)" : "");
     return A.n;
+}
+
+int pes6_assets_shadow(int stadium, int variant, int blob,
+                       const char **path, uint32_t *off, uint32_t *size, uint32_t *crc) {
+    if (stadium < 0 || stadium >= 64 || variant < 0 || variant >= 8) return 0;
+    const struct shadow_ref *r = blob ? &A.blob[stadium][variant] : &A.grid[stadium][variant];
+    if (!r->path[0]) return 0;
+    if (path) *path = r->path;
+    if (off) *off = r->off;
+    if (size) *size = r->size;
+    if (crc) *crc = r->crc;
+    return 1;
 }
 
 int pes6_assets_crowd(int bank, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc) {

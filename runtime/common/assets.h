@@ -36,5 +36,9 @@ const char *pes6_assets_dir(void);
 /* Redes y banderin PSP del estadio/variante (entrada P6PAK tipo 12). */
 int pes6_assets_net(int stadium, int variant, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc);
 int pes6_assets_crowd(int bank, const char **path, uint32_t *off, uint32_t *size, uint32_t *crc);
+/* Datos de sombras PS2 del estadio/variante en P6PAK: grid=0 rejilla de cobertura
+ * (bloque 3 subbloque 2) y grid=1 blob de clima/luces (subbloque 4, 416 B). */
+int pes6_assets_shadow(int stadium, int variant, int blob,
+                       const char **path, uint32_t *off, uint32_t *size, uint32_t *crc);
 
 #endif

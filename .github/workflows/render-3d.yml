@@ -118,7 +118,7 @@ jobs:
           mkdir -p build /tmp/ps2
           gh release download Ps2 --pattern 0_text.afs --dir /tmp/ps2 -R Yotakon/PES-PSP --clobber
           python3 tools/ps2/p6_import.py stadiums /tmp/ps2/0_text.afs build/stadiums.p6pak \
-            --stadium 2 --variant 0 --slots 8
+            --stadium 2 --variant 0 --variant 3 --slots 8
           python3 tools/ps2/bodies_p6m.py /tmp/ps2/0_text.afs build --entry 996
           ls -lh build/stadiums.p6pak build/body0996.p6m
 

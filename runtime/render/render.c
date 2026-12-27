@@ -1852,45 +1852,9 @@ int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint
     return 0;
 }
 
-int render_frame_scene_overlay(render_engine *e, const render_instance *inst, uint32_t count,
-                               const float view_proj[16], const render_overlay_batch *batches,
-                               uint32_t nbatches, char *err, size_t errlen) {
-    if (!e) return fail(err, errlen, "render: frame sin motor");
-    if (count && (!inst || !view_proj)) return fail(err, errlen, "render: escena invalida");
-    if (nbatches && !batches) return fail(err, errlen, "render: overlay invalido");
-    if (nbatches > 256) return fail(err, errlen, "render: demasiados lotes de overlay (%u)", nbatches);
-    uint32_t off[256];
-    uint32_t total = 0;
-    for (uint32_t i = 0; i < nbatches; i++) {
-        const render_overlay_batch *b = &batches[i];
-        if (b->count % 3u || (b->count && !b->verts)) return fail(err, errlen, "render: overlay invalido");
-        off[i] = total;
-        if (b->count > e->ovcap - (total > e->ovcap ? e->ovcap : total))
-            return fail(err, errlen, "render: demasiados vertices de overlay");
-        total += b->count;
-    }
-    if (total) {
-        render_overlay_vertex *dst = (render_overlay_vertex *)e->ovmap;
-        for (uint32_t i = 0; i < nbatches; i++)
-            if (batches[i].count) memcpy(dst + off[i], batches[i].verts, (size_t)batches[i].count * sizeof *dst);
-    }
-    if (begin_once(e, err, errlen) != 0) return -1;
-    VkClearValue clears[2];
-    memset(clears, 0, sizeof clears);
-    clears[0].color.float32[0] = 0.07f; clears[0].color.float32[1] = 0.09f;
-    clears[0].color.float32[2] = 0.13f; clears[0].color.float32[3] = 1.0f;
-    clears[1].depthStencil.depth = 1.0f;
-    VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-                                  .renderPass = e->rp, .framebuffer = e->fb,
-                                  .renderArea = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } },
-                                  .clearValueCount = 2, .pClearValues = clears };
-    p_vkCmdBeginRenderPass(e->cmd, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-    VkViewport vp = { 0.0f, 0.0f, (float)e->width, (float)e->height, 0.0f, 1.0f };
-    VkRect2D sc = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } };
-    p_vkCmdSetViewport(e->cmd, 0, 1, &vp);
-    p_vkCmdSetScissor(e->cmd, 0, 1, &sc);
-    VkPipeline cur_pipe = VK_NULL_HANDLE;
-    for (uint32_t ii = 0; ii < count; ii++) {
+static void draw_instances_range(render_engine *e, const render_instance *inst, uint32_t from,
+                                 uint32_t to, const float view_proj[16], VkPipeline *cur_pipe) {
+    for (uint32_t ii = from; ii < to; ii++) {
         const render_mesh *m = inst[ii].mesh;
         if (!m) continue;
         float mvp[16];
@@ -1911,7 +1875,7 @@ int render_frame_scene_overlay(render_engine *e, const render_instance *inst, ui
             pc.params[0] = mat->atest_ref / 255.0f;
             pc.params[1] = mat->atest ? 1.0f : 0.0f;
             const VkPipeline want = mat->pipe;
-            if (want != cur_pipe) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); cur_pipe = want; }
+            if (want != *cur_pipe) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); *cur_pipe = want; }
             p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl, 0, 1, &mat->set, 0, NULL);
             p_vkCmdPushConstants(e->cmd, e->pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                  0, sizeof pc, &pc);
@@ -1919,29 +1883,91 @@ int render_frame_scene_overlay(render_engine *e, const render_instance *inst, ui
             e->draws++;
         }
     }
-    if (total) {
-        VkDeviceSize voff0 = 0;
-        p_vkCmdBindVertexBuffers(e->cmd, 0, 1, &e->ovbuf, &voff0);
-        VkPipeline ovp = VK_NULL_HANDLE;
-        for (uint32_t i = 0; i < nbatches; i++) {
-            const render_overlay_batch *b = &batches[i];
-            if (b->count < 3) continue;
-            const VkPipeline want = b->depth_test ? e->pipe_ov : e->pipe_ov_nz;
-            if (want != ovp) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); ovp = want; }
-            const VkDescriptorSet set = b->tex ? b->tex->set2d : e->white.set2d;
-            p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl_ov, 0, 1, &set, 0, NULL);
-            p_vkCmdPushConstants(e->cmd, e->pl_ov, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, view_proj);
-            p_vkCmdDraw(e->cmd, b->count, 1, off[i], 0);
-            e->draws++;
-        }
+}
+
+static void draw_overlay_batches(render_engine *e, const render_overlay_batch *batches,
+                                 uint32_t nbatches, const uint32_t *offs, const float view_proj[16],
+                                 VkPipeline *ovp) {
+    if (!nbatches) return;
+    VkDeviceSize voff0 = 0;
+    p_vkCmdBindVertexBuffers(e->cmd, 0, 1, &e->ovbuf, &voff0);
+    for (uint32_t i = 0; i < nbatches; i++) {
+        const render_overlay_batch *b = &batches[i];
+        if (b->count < 3) continue;
+        const VkPipeline want = b->depth_test ? e->pipe_ov : e->pipe_ov_nz;
+        if (want != *ovp) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); *ovp = want; }
+        const VkDescriptorSet set = b->tex ? b->tex->set2d : e->white.set2d;
+        p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl_ov, 0, 1, &set, 0, NULL);
+        p_vkCmdPushConstants(e->cmd, e->pl_ov, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, view_proj);
+        p_vkCmdDraw(e->cmd, b->count, 1, offs[i], 0);
+        e->draws++;
     }
+}
+
+int render_frame_scene_overlay_split(render_engine *e, const render_instance *inst, uint32_t count,
+                                     uint32_t split, const float view_proj[16],
+                                     const render_overlay_batch *mid_batches, uint32_t nmid,
+                                     const render_overlay_batch *batches, uint32_t nbatches,
+                                     char *err, size_t errlen) {
+    if (!e) return fail(err, errlen, "render: frame sin motor");
+    if (count && (!inst || !view_proj)) return fail(err, errlen, "render: escena invalida");
+    if (!view_proj) return fail(err, errlen, "render: overlay sin proyeccion");
+    if (split > count) return fail(err, errlen, "render: split de escena invalido");
+    if ((nmid && !mid_batches) || (nbatches && !batches)) return fail(err, errlen, "render: overlay invalido");
+    if (nmid > 256) return fail(err, errlen, "render: demasiados lotes de sombra (%u)", nmid);
+    if (nbatches > 256) return fail(err, errlen, "render: demasiados lotes de overlay (%u)", nbatches);
+    uint32_t offm[256], offb[256];
+    uint32_t total_mid = 0, total_all = 0;
+    for (uint32_t i = 0; i < nmid; i++) {
+        const render_overlay_batch *b = &mid_batches[i];
+        if (b->count % 3u || (b->count && !b->verts)) return fail(err, errlen, "render: sombra invalida");
+        offm[i] = total_mid;
+        if (b->count > e->ovcap - total_mid) return fail(err, errlen, "render: demasiados vertices de sombra");
+        total_mid += b->count;
+    }
+    total_all = total_mid;
+    for (uint32_t i = 0; i < nbatches; i++) {
+        const render_overlay_batch *b = &batches[i];
+        if (b->count % 3u || (b->count && !b->verts)) return fail(err, errlen, "render: overlay invalido");
+        offb[i] = total_all;
+        if (b->count > e->ovcap - total_all) return fail(err, errlen, "render: demasiados vertices de overlay");
+        total_all += b->count;
+    }
+    if (total_all) {
+        render_overlay_vertex *dst = (render_overlay_vertex *)e->ovmap;
+        for (uint32_t i = 0; i < nmid; i++)
+            if (mid_batches[i].count) memcpy(dst + offm[i], mid_batches[i].verts, (size_t)mid_batches[i].count * sizeof *dst);
+        for (uint32_t i = 0; i < nbatches; i++)
+            if (batches[i].count) memcpy(dst + offb[i], batches[i].verts, (size_t)batches[i].count * sizeof *dst);
+    }
+    if (begin_once(e, err, errlen) != 0) return -1;
+    VkClearValue clears[2];
+    memset(clears, 0, sizeof clears);
+    clears[0].color.float32[0] = 0.07f; clears[0].color.float32[1] = 0.09f;
+    clears[0].color.float32[2] = 0.13f; clears[0].color.float32[3] = 1.0f;
+    clears[1].depthStencil.depth = 1.0f;
+    VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
+                                  .renderPass = e->rp, .framebuffer = e->fb,
+                                  .renderArea = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } },
+                                  .clearValueCount = 2, .pClearValues = clears };
+    p_vkCmdBeginRenderPass(e->cmd, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+    VkViewport vp = { 0.0f, 0.0f, (float)e->width, (float)e->height, 0.0f, 1.0f };
+    VkRect2D sc = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } };
+    p_vkCmdSetViewport(e->cmd, 0, 1, &vp);
+    p_vkCmdSetScissor(e->cmd, 0, 1, &sc);
+    VkPipeline cur_pipe = VK_NULL_HANDLE, ovp = VK_NULL_HANDLE;
+    draw_instances_range(e, inst, 0, split, view_proj, &cur_pipe);
+    draw_overlay_batches(e, mid_batches, nmid, offm, view_proj, &ovp);
+    draw_instances_range(e, inst, split, count, view_proj, &cur_pipe);
+    draw_overlay_batches(e, batches, nbatches, offb, view_proj, &ovp);
     p_vkCmdEndRenderPass(e->cmd);
     if (e->readback) {
         VkBufferImageCopy bc = { .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0,
                                  .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
                                  .imageOffset = { 0, 0, 0 },
                                  .imageExtent = { (uint32_t)e->width, (uint32_t)e->height, 1 } };
-        p_vkCmdCopyImageToBuffer(e->cmd, e->color_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, e->rb, 1, &bc);
+        p_vkCmdCopyImageToBuffer(e->cmd, e->color_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                 e->rb, 1, &bc);
     }
     if (submit_wait(e, err, errlen) != 0) return -1;
     if (e->readback) {
@@ -1951,6 +1977,13 @@ int render_frame_scene_overlay(render_engine *e, const render_instance *inst, ui
             memcpy(e->pixels + (size_t)y * row, src + (size_t)(e->height - 1 - y) * row, row);
     }
     return 0;
+}
+
+int render_frame_scene_overlay(render_engine *e, const render_instance *inst, uint32_t count,
+                               const float view_proj[16], const render_overlay_batch *batches,
+                               uint32_t nbatches, char *err, size_t errlen) {
+    return render_frame_scene_overlay_split(e, inst, count, count, view_proj, NULL, 0,
+                                            batches, nbatches, err, errlen);
 }
 
 int render_frame_scene(render_engine *e, const render_instance *inst, uint32_t count,

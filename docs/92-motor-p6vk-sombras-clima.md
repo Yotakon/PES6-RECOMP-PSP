@@ -18,23 +18,24 @@ PES 6 y PES 2011). Vive en `runtime/render` y el puente de partido en
 
 ## Sombras dinámicas PS2 en P6VK (26/12/2026)
 
-Nuevo pase en `render_bridge.c` + datos `runtime/common/ps2_shadow_data.h` (generado por
-`tools/ps2/pes6_ps2_shadows.py header`):
+Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shadow_data.h`:
 
-- Mallas de `entry5316` con pesos rígidos a `t1`: bloque 1 (LOD día, 86 v/114 tri) y
-  bloque 2 (noche, 67 v/28 tri) guardadas en espacio local de hueso (`inv_bind * pos`).
-  El puente las deforma con el rig vivo (`t1w`/2048, misma convención que
-  `render_mesh_set_live_rig`), las proyecta al suelo `y=0` y emite un lote de overlay
-  negro con alfa `As/128` (blend source-over; `ZTEST` con profundidad del cuadro, sin
-  escribir Z) antes de los lotes de clima.
-- **Día despejado:** 1 copia con `L=(-1.28,+1.2)`, `H=100`, `C.y=28.16`.
-- **Noche despejada:** 4 copias con `Lx=sx-X/5120`, `Lz=sz-Z/5120` (`sx,sz=±1`,
-  `(X,Z)` traslación del hueso raíz) y `H=80`, `C.y=32.0`.
-- **Alfa exacto del microcódigo VU1:** `alfa=trunc(clamp(C.y+C.x*Y_ps2,0,C.y))`,
-  `Y_ps2=-y_mundo`, `C.x=C.y/H` (ver `docs/91`).
-- Variables: `PES6_SHADOWS=0` desactiva el pase; stats `shadows`/`shadow_vertices` en
-  `pes6_render_bridge_stats`; `game_bridge_test --shadow` y `--shadow --night` lo validan
-  (CI `Render 3D`).
-- **Pendiente:** curva exacta de `C.y` por distancia (hoy constante máxima), sombra del
-  balón, lluvia/nieve (máscara circular `0x0081`), LOD 0 de repetición (bloque 0) y
-  conectar clima/sombras sin los ganchos del GE.
+- **Datos:** bloques 1/2 (LOD día/noche) y bloque 0 (LOD 0, 3 trozos, 258 vértices / 262
+  triángulos, hasta 4 influencias por vértice) exportados por `pes6_ps2_shadows.py header`.
+  Rejilla de cobertura y blob de clima/luces del estadio salen al P6PAK desde
+  `p6_import.py` (type 13 GRID y 14 BLOB; `assets.c/h` los indexa).
+- **Alfa/C exactos:** `C.y = 128*v114*v118`, `C.x = C.y/(H*k)` (`k=1` jugador); `v114`
+  por cobertura exacta de la rejilla (`FUN_00186a60/186fe0/186ce0`, lógica `[-30000,30000)`)
+  y override de cámara de `FUN_001afdd0`; `v118` por el blob del estadio con
+  `d = view_z/focal` y el punto de profundidad ancla + `0.512*altura_cm`.
+  `alfa = trunc(clamp(C.y - C.x*y_mundo, 0, C.y))` (P6VK con `y` arriba +).
+- **Luces y LOD:** día `L=(-1.28,+1.2)` y bloque 0 con LOD PSP 1 (cercano) o bloque 1
+  con LOD 2..4; noche 4 copias bloque 2 con `Lx=sx-X/5120`, `Lz=sz-Z/5120` usando la
+  posición de mundo del nodo (matriz del nodo `node+0x50`, no el hueso raíz).
+- **Estado y orden:** `render_frame_scene_overlay_split` dibuja estadio → sombras
+  (`depth_test=0`: ZTEST ALWAYS sin escritura Z, negro, blend source-over igual que
+  ALPHA=0x44) → jugadores/balón → clima. Variables `PES6_SHADOWS=0`; stats
+  `shadows`/`shadow_vertices`; CI `game_bridge_test --shadow [--night]` ya genera y usa
+  variante 0 y 3 del estadio 2.
+- **Pendiente:** sombra del balón (malla PS2 real 156 tri/80 pos y copias 1/4 con k=4),
+  lluvia/nieve (máscara `0x0081`), y verificación visual en dispositivo.

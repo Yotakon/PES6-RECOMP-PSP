@@ -242,6 +242,7 @@ int main(int argc, char **argv) {
     mat_proj_game(proj, 0.62f * (float)height, (float)width, (float)height, 10.0f, rad * 12.0f);
     write_mat(PES6_CAMERA_VIEW, view);
     write_mat(PES6_CAMERA_PROJ, proj);
+    wr_f32(0x089D6590u, 0.62f * (float)height);   /* focal de la camara (0x089D6590) */
     pes6_render_bridge_capture_view(b, view);
 
     /* Modo de prueba de texturas de cuerpo: captura sintetica por nodo (el GE lo hace en partido). */
@@ -269,7 +270,6 @@ int main(int argc, char **argv) {
         psp_write32(aa + 0x00u, oa);
         psp_write32(oa + 0x10u, na);
         psp_write32(oa + 0x14u, xa);
-        psp_write32(ca + 0xE0u, 0); /* pos logic */
         (void)0;
         float G[16], tc[16], Gc[16], pre[16], t1v[19 * 16];
         const float a = 2.0f * 3.14159265358979323846f * (float)(i - 1) / 22.0f;
@@ -282,6 +282,11 @@ int main(int argc, char **argv) {
         mat4_mul(Gc, G, tc);
         mat4_mul(pre, view, Gc);
         for (int k = 0; k < 19; k++) mat4_mul(&t1v[16 * k], pre, &t1_rest[16 * k]);
+        wr_f32(ca + 0xE0u, -5.0f * px);            /* logica x = mundo / -0.2 */
+        wr_f32(ca + 0xE4u, 0.0f);
+        wr_f32(ca + 0xE8u, 5.0f * pz);             /* logica z = mundo / +0.2 */
+        for (int k = 0; k < 16; k++) wr_f32(na + 0x50u + 4u * (uint32_t)k, pre[k]);
+        psp_write8(oa + 0x1BAu, (i & 1) ? 1u : 2u); /* LOD PSP: 1 cercano (bloque 0), 2 lejano */
         pes6_render_bridge_capture_model(b, na, t1v);
     }
 
