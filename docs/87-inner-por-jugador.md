@@ -19,3 +19,7 @@
 - El puente P6VK (`render_bridge.c`, `body_from_captures`) aplica el split de piel/inner solo al
   nodo `0x65`; el nodo `0x68` mantiene 3/31/34/35 para que las mangas de la camiseta no
   desaparezcan. Detalle en docs/92.
+
+- **Previa visible:** `python3 tools/p6m/preview_inner.py CUERPO.p6m SALIDA.p6m` oculta las
+  secciones de brazo que taparian el inner y lo pinta en rojo; luego
+  `p6m render SALIDA.p6m previa.png --mode solid --dist 0.8 --size 900x900`.
