@@ -1,8 +1,8 @@
-/* PES6PORT — controlador del 3D con P6VK en los hosts (docs/92).
- * En el partido toma el relevo del GE: el puente lee cámara/rigs/texturas del juego
- * (capturas débiles de ge.c, faces.c y p6mbody.c), carga el estadio P6M activo y dibuja
- * con runtime/render. El resultado se entrega al present del host; la capa 2D queda
- * pendiente. Mientras tanto el GE sigue dibujando menús y pantallas fuera del partido. */
+/* PES6PORT — controlador de P6VK en los hosts (docs/92).
+ * Por defecto (etapa 1) P6VK dibuja todo lo que manda el juego, 3D y 2D, en cualquier escena: ge.c
+ * transforma y recorta, y los triangulos van a p6vk2d.c con su etapa de pixel. El GE no rasteriza.
+ * PES6_P6VK_3D=assets: modo de los assets nuevos, donde el 3D del partido lo reconstruye el puente
+ * (estadio P6M activo, cuerpos, balon) con runtime/render y del juego solo sale el 2D. */
 #include "p6vk3d.h"
 
 #include "render.h"
@@ -21,7 +21,7 @@
 #include <string.h>
 
 static char g_root[1024];
-static int g_enabled, g_owners, g_logged;
+static int g_enabled, g_owners, g_logged, g_assets;
 static render_engine *g_e;
 static pes6_render_bridge *g_b;
 static int g_w, g_h, g_base_w;
@@ -52,7 +52,9 @@ void pes6_p6vk3d_init(const char *root) {
     g_owners = 0;
     if (!g_enabled) return;
     snprintf(g_root, sizeof g_root, "%s", root && *root ? root : ".");
-    psp_hook_layer2d_draw_c_part_088356EC = ground_layer_hook;
+    const char *m = getenv("PES6_P6VK_3D");
+    g_assets = m && !strcmp(m, "assets");
+    if (g_assets) psp_hook_layer2d_draw_c_part_088356EC = ground_layer_hook;
     /* En Android las capturas y el cuadro P6VK (show_job) van al hilo del GE, en serie con
      * sus dibujos; el hilo del juego sigue simulando. En escritorio sin ventana el render se
      * llama desde el hilo del juego, asi que el GE debe ir en ese mismo hilo. */
@@ -118,34 +120,31 @@ static int ensure_engine(void) {
     return 1;
 }
 
-/* Menus: todo el 2D es de P6VK, desde la primera primitiva. Lo unico que sigue en el GE es un
- * cuadro de menu con 3D (P6VK aun no lo dibuja) o un motor que no arranca. */
-static int g_menu, g_menu_3d, g_no_engine, g_was_menu;
+/* Flujo del juego: todo es de P6VK desde la primera primitiva; el GE solo sigue si el motor no
+ * arranca. */
+static int g_stream, g_no_engine, g_was_stream = -1;
 
-int pes6_p6vk3d_menu_scene(void) {
-    return g_enabled && psp_mem.ram && !scene_3d();
+int pes6_p6vk3d_stream(void) {
+    return g_enabled && !g_no_engine && psp_mem.ram && (!g_assets || !scene_3d());
 }
 
-void pes6_p6vk3d_menu_fail(uint32_t fb) {
-    (void)fb;
-    static int told;
-    if (!told++) fprintf(stderr, "[p6vk3d] menu con 3D: ese cuadro lo pinta el GE\n");
-    g_menu_3d = 2;
+int pes6_p6vk3d_view_wide(void) {
+    const int w = pes6_widescreen_width();
+    return w < 480 ? 480 : w > 1024 ? 1024 : w;
 }
 
-static const uint8_t *render_menu(uint32_t fb, int *w, int *h) {
+static const uint8_t *render_stream(uint32_t fb, int *w, int *h) {
     static const float ident[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
     static uint8_t *out;
     static size_t cap;
     g_have_px = 0;
-    g_menu = 1; g_owners = 0;
-    if (g_menu_3d) { g_menu_3d--; return NULL; }
+    g_stream = 1; g_owners = 0;
     if (!ensure_engine()) { g_no_engine = 1; return NULL; }
     /* sin primitivas ni contenido: el framebuffer es lo que escribio la CPU */
     if (!pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 1)) return NULL;
     char err[512] = "";
     if (render_frame_scene_overlay(g_e, NULL, 0, ident, NULL, 0, err, sizeof err) != 0) {
-        if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] menu fallido: %s\n", err);
+        if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] cuadro fallido: %s\n", err);
         return NULL;
     }
     int ew = 0, eh = 0;
@@ -164,11 +163,11 @@ static const uint8_t *render_menu(uint32_t fb, int *w, int *h) {
 const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {
     if (w) *w = 0;
     if (h) *h = 0;
-    const int menu = pes6_p6vk3d_menu_scene();
-    if (menu != g_was_menu) { pes6_p6vk2d_reset(); g_was_menu = menu; }
-    if (menu) return render_menu(fb, w, h);
+    const int stream = pes6_p6vk3d_stream();
+    if (stream != g_was_stream) { pes6_p6vk2d_reset(); g_was_stream = stream; }
+    if (stream) return render_stream(fb, w, h);
     if (!scene_3d()) { g_owners = 0; g_have_px = 0; return NULL; }
-    g_menu = 0;
+    g_stream = 0;
     const uint32_t sc = pes6_scene(), fr = psp_read32(PES6_SCENE_FRAME);
     if (!ensure_engine()) return NULL;
     if (g_have_px && sc == g_last_sc && fr == g_last_fr && (fb & 0x1FFFFF) == g_last_fb) {
@@ -228,6 +227,6 @@ const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {
 }
 
 int pes6_p6vk3d_owns3d(void) {
-    if (pes6_p6vk3d_menu_scene()) return !g_menu_3d && !g_no_engine;
-    return g_owners && !g_menu && scene_3d();
+    if (pes6_p6vk3d_stream()) return 0;
+    return g_owners && !g_stream && scene_3d();
 }

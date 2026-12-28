@@ -4,15 +4,16 @@
 #include "../render/p2d_state.h"
 
 typedef struct {
-    float x, y, u, v;            /* pixeles PSP (480x272) y UV normalizada */
+    float x, y, u, v;            /* pixeles PSP (480x272) y texeles del nivel 0 */
     float z;                     /* profundidad GE 0..65535 */
     uint32_t col;                /* 0xAABBGGRR */
+    float iw;                    /* 1/w (1 en through) */
+    float fog;                   /* 1 = sin niebla */
 } pes6_p6vk2d_vert;
 
 typedef struct {
     uint64_t tex_key;            /* 0 = sin textura */
-    int linear, clamp_u, clamp_v;
-    int unit;                    /* vertices por pieza: 6 (sprite) o 3 (triangulo) */
+    int through;                 /* 2D ya en pantalla (reglas de pantalla ancha) */
     int zfunc, zwrite;           /* prueba de profundidad del GE (1 = siempre) */
     int sx0, sy0, sx1, sy1;      /* recorte inclusivo en pixeles PSP */
     render_p2d_state gs;         /* etapa de pixel */

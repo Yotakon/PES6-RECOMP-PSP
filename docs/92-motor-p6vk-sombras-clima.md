@@ -457,3 +457,17 @@ Pase exacto en `render_bridge.c`, `render.c/h` y datos `runtime/common/ps2_shado
   apagadas. Para probarlas: `PES6_SHADOWS=1`. El resto de verificaciones de sombras de este
   documento se hicieron con `PES6_SHADOWS=1` (las pruebas de comparacion con `=0` siguen
   valiendo como estado apagado).
+
+## Etapa 3D del juego original
+
+P6VK dibuja todo lo que envía el juego (3D y 2D, todas las escenas): `ge.c` transforma, recorta y
+descarta con su propio código y entrega los triángulos; el píxel lo resuelve `p2d.frag` con las
+reglas enteras del GE. `PES6_P6VK_3D=assets` conserva el modo anterior (partido reconstruido con
+assets PS2/P6M). Referencia de comparación: `PES6_GPU=0` (GE por software).
+
+- Fase 1 (hecha): partido, menús, pausa y 16:9 con modelos y texturas originales.
+- Fase 2: transformación, skinning e iluminación en la GPU.
+- Fase 3: rendimiento en Android y retirar lo que quede del rasterizado GE.
+- Fase 4: assets nuevos uno por uno (estadio, cuerpos, caras, balón).
+
+Sin cubrir: framebuffers y videos escritos por la CPU y copias de bloques a VRAM.

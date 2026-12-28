@@ -1,7 +1,7 @@
 /* PES6PORT — capa 2D de P6VK en el motor (incluido por render.c). Segundo subpase con el color
  * tambien como input attachment: el fragment shader hace la etapa de pixel del GE (shaders/p2d.frag). */
 #define P2D_SLOTS 4
-#define P2D_MAXV  (1u << 17)
+#define P2D_MAXV  (1u << 19)
 
 static void p2d_destroy(render_engine *e) {
     for (int i = 0; i < 16; i++) if (e->p2d_pipe[i]) p_vkDestroyPipeline(e->dev, e->p2d_pipe[i], NULL);
@@ -55,7 +55,7 @@ static int p2d_init(render_engine *e, char *err, size_t errlen) {
     vmi.codeSize = sizeof render_p2d_frag_spv; vmi.pCode = render_p2d_frag_spv;
     r = p_vkCreateShaderModule(e->dev, &vmi, NULL, &e->p2d_fs);
     if (r != VK_SUCCESS) return fail(err, errlen, "p2d: shader frag (%d)", (int)r);
-    if (make_buffer(e, (VkDeviceSize)P2D_MAXV * sizeof(render_overlay_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+    if (make_buffer(e, (VkDeviceSize)P2D_MAXV * sizeof(render_p2d_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                     &e->p2d_vbuf, &e->p2d_vmem, &e->p2d_vmap, err, errlen) != 0) return -1;
     return 0;
@@ -74,14 +74,15 @@ static VkPipeline p2d_pipeline(render_engine *e, int zfunc, int zwrite) {
           .module = e->p2d_vs, .pName = "main" },
         { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
           .module = e->p2d_fs, .pName = "main" } };
-    VkVertexInputBindingDescription vb = { 0, sizeof(render_overlay_vertex), VK_VERTEX_INPUT_RATE_VERTEX };
-    VkVertexInputAttributeDescription va[3] = {
-        { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(render_overlay_vertex, x) },
-        { 1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(render_overlay_vertex, u) },
-        { 2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(render_overlay_vertex, r) } };
+    VkVertexInputBindingDescription vb = { 0, sizeof(render_p2d_vertex), VK_VERTEX_INPUT_RATE_VERTEX };
+    VkVertexInputAttributeDescription va[4] = {
+        { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(render_p2d_vertex, x) },
+        { 1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(render_p2d_vertex, u) },
+        { 2, 0, VK_FORMAT_R32_SFLOAT, offsetof(render_p2d_vertex, fog) },
+        { 3, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(render_p2d_vertex, col) } };
     VkPipelineVertexInputStateCreateInfo vi = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
         .vertexBindingDescriptionCount = 1, .pVertexBindingDescriptions = &vb,
-        .vertexAttributeDescriptionCount = 3, .pVertexAttributeDescriptions = va };
+        .vertexAttributeDescriptionCount = 4, .pVertexAttributeDescriptions = va };
     VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
     VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
@@ -138,7 +139,7 @@ static void p2d_copy(render_engine *e, VkImage from, VkImage to, int to_was_vali
 /* Segundo subpase (ya iniciado). */
 static void p2d_draw(render_engine *e) {
     if (!e->np2d) return;
-    render_overlay_vertex *dst = (render_overlay_vertex *)e->p2d_vmap;
+    render_p2d_vertex *dst = (render_p2d_vertex *)e->p2d_vmap;
     VkDeviceSize off0 = 0;
     p_vkCmdBindVertexBuffers(e->cmd, 0, 1, &e->p2d_vbuf, &off0);
     p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->p2d_pl, 1, 1, &e->p2d_set, 0, NULL);
@@ -153,13 +154,15 @@ static void p2d_draw(render_engine *e) {
         const VkPipeline want = p2d_pipeline(e, b->zfunc, b->zwrite);
         if (!want) continue;
         memcpy(dst + at, b->verts, (size_t)b->count * sizeof *dst);
-        /* lo que escribio el lote anterior tiene que verse al leer el destino */
-        VkMemoryBarrier mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-                               .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                               .dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT };
-        p_vkCmdPipelineBarrier(e->cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                               VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_DEPENDENCY_BY_REGION_BIT,
-                               1, &mb, 0, NULL, 0, NULL);
+        /* solo leen el destino los lotes con mezcla o mascara: tienen que ver lo ya escrito */
+        if (b->st.blend || b->st.write_mask) {
+            VkMemoryBarrier mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                                   .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                                   .dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT };
+            p_vkCmdPipelineBarrier(e->cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_DEPENDENCY_BY_REGION_BIT,
+                                   1, &mb, 0, NULL, 0, NULL);
+        }
         if (want != cur) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); cur = want; }
         const VkDescriptorSet set = b->tex ? b->tex->set2d : e->white.set2d;
         p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->p2d_pl, 0, 1, &set, 0, NULL);

@@ -2,7 +2,14 @@
 #include "p2d_state.h"
 
 typedef struct {
-    const render_overlay_vertex *verts;  /* posicion ya en recorte; z = 1 - zGE/65535 */
+    float x, y, z, w;                    /* recorte antes de multiplicar por w; z = 1 - zGE/65535 */
+    float u, v;                          /* texeles del nivel 0 */
+    float fog;                           /* 1 = sin niebla */
+    uint32_t col;                        /* 0xAABBGGRR */
+} render_p2d_vertex;
+
+typedef struct {
+    const render_p2d_vertex *verts;
     uint32_t count;
     const render_texture *tex;
     int zfunc, zwrite;                   /* prueba del GE (0..7; 1 = siempre) y escritura */

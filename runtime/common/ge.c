@@ -274,10 +274,12 @@ extern void pes6_render_bridge_capture_ball_prim_active(const float *pos, const 
                                                         int atest, int atest_ref, int ztest, int zwrite,
                                                         const render_lighting *light) __attribute__((weak));
 extern int pes6_p6vk3d_owns3d(void) __attribute__((weak));
+extern int pes6_p6vk3d_stream(void) __attribute__((weak));
+extern int pes6_p6vk3d_view_wide(void) __attribute__((weak));
+/* stream: P6VK dibuja lo que manda el juego (todas las escenas). bridge: modo de assets nuevos,
+ * donde el 3D del partido lo reconstruye el puente y del GE solo sale el 2D. */
+static inline int p6vk_stream(void) { return pes6_p6vk3d_stream && pes6_p6vk3d_stream(); }
 static inline int p6vk3d_owns(void) { return pes6_p6vk3d_owns3d && pes6_p6vk3d_owns3d(); }
-extern int pes6_p6vk3d_menu_scene(void) __attribute__((weak));
-extern void pes6_p6vk3d_menu_fail(uint32_t fb) __attribute__((weak));
-static inline int p6vk_menu(void) { return pes6_p6vk3d_menu_scene && pes6_p6vk3d_menu_scene(); }
 extern void pes6_render_bridge_capture_overlay_pts_active(const pes6_ge_pt *pts, int count) __attribute__((weak));
 extern void pes6_render_bridge_capture_overlay_tex_active(const uint32_t *px, int w, int h,
                                                            const pes6_ge_tpt *pts, int count) __attribute__((weak));
@@ -856,6 +858,7 @@ typedef struct {
     int dither;                  /* add dmx[y & 3][x & 3] before the colour is stored */
     int8_t dmx[4][4];
     uint64_t *npix;              /* where to count pixels (per thread) */
+    int capture;                 /* P6VK: los triangulos van a su capa en vez de rasterizarse */
 } draw_ctx;
 
 static inline int compare(int func, int a, int b) {
@@ -1174,6 +1177,10 @@ static inline int top_left(const svert *a, const svert *b) {
     return dy < 0 || (dy == 0 && dx > 0);
 }
 
+static void p6vk_tri(const draw_ctx *c, const svert *const t[3], uint32_t flat);
+static void p6vk_sprite(const svert *b, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1);
+static void ge_emit(const draw_ctx *c, uint32_t type, uint32_t n);
+
 static void draw_triangle(const draw_ctx *c, const svert *a, const svert *b, const svert *v2) {
     if (a->clipped || b->clipped || v2->clipped) return;
     const svert *cc = v2;
@@ -1189,6 +1196,7 @@ static void draw_triangle(const draw_ctx *c, const svert *a, const svert *b, con
     float fminx = fminf(a->x, fminf(b->x, cc->x)), fmaxx = fmaxf(a->x, fmaxf(b->x, cc->x));
     float fminy = fminf(a->y, fminf(b->y, cc->y)), fmaxy = fmaxf(a->y, fmaxf(b->y, cc->y));
     if (!(fmaxx >= c->sx0 && fminx <= c->sx1 + 1 && fmaxy >= c->sy0 && fminy <= c->sy1 + 1)) return;
+    if (c->capture) { const svert *const t[3] = { a, b, cc }; p6vk_tri(c, t, v2->col); return; }
     int minx = fminx < c->sx0 ? c->sx0 : (int)floorf(fminx);
     int maxx = fmaxx > c->sx1 ? c->sx1 : (int)ceilf(fmaxx);
     int miny = fminy < c->sy0 ? c->sy0 : (int)floorf(fminy);
@@ -1355,6 +1363,7 @@ static void draw_sprite(const draw_ctx *c, const svert *a, const svert *b) {
     if (x0 > x1) { float t = x0; x0 = x1; x1 = t; t = u0; u0 = u1; u1 = t; }
     if (y0 > y1) { float t = y0; y0 = y1; y1 = t; t = v0; v0 = v1; v1 = t; }
     if (!isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1)) return;
+    if (c->capture) { p6vk_sprite(b, x0, y0, x1, y1, u0, v0, u1, v1); return; }
 
     /* Pixel centres inside [x0, x1): adjacent sprites tile without overlap. */
     int ix0 = (int)ceilf(x0 - 0.5f), ix1 = (int)ceilf(x1 - 0.5f) - 1;
@@ -2717,7 +2726,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
         sh.fog_scale = f24(S.cmd[C_FOGSCALE]);
     }
 #ifdef PES6_HAVE_GL
-    if (G.on) sh.screen = 0;
+    if (G.on && !p6vk_stream()) sh.screen = 0;
 #endif
     if (!sh.screen) vshared_matrix(&sh);
 #ifdef PES6_HAVE_GL
@@ -2762,7 +2771,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
 #ifdef PES6_HAVE_GL
         g_xf_prim = 0;
         g_xf_bone = -1;
-        if (G.on && !c->clear && xf_wanted() >= 2) {
+        if (G.on && !p6vk_stream() && !c->clear && xf_wanted() >= 2) {
             pvw_matrix(g_xf_m);
             const int bi = xf_block_new(&sh, 0, 2);
             if (bi >= 0) { g_xf_prim = 2; g_xf_bone = bi; }
@@ -2784,7 +2793,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
     /* Cara con gestos: vértices y los 15 desplazamientos quedan en la GPU (modo 3); la CPU solo
      * manda los pesos, la matriz y las UV del dibujo. PES6_GPU_MORPH=0: como antes, en la CPU. */
     int64_t morph_base = -1;
-    if (!skinned && m->morph && m->morph_uid && !m->ad_anim && G.on && !c->clear &&
+    if (!skinned && m->morph && m->morph_uid && !m->ad_anim && G.on && !p6vk_stream() && !c->clear &&
         m->nv <= MAX_VERTS && gpu_morph_on() && xf_wanted() >= 2) {
         morph_base = gl_morph_ready(m->morph_uid, m->nv, m->morph);
         if (morph_base >= 0) {
@@ -2832,7 +2841,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
         p6m_opt_log();
         fixed_try = 1;
         if (!p6m_fixed_on()) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_flag++; }
-        else if (!G.on || xf_wanted() < 1) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_xf++; }
+        else if (!G.on || p6vk_stream() || xf_wanted() < 1) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_xf++; }
         else if (sh.lit || c->fog || m->morph || m->eye_uv || m->wt || m->scale != 1.0f || m->game_uv) {
             fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_other++;
         } else {
@@ -2968,14 +2977,10 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
         } else {
             if (!skinned && g_p6m_scene_active && fixed_key) g_p6m.fallback_mem++;
             if (fixed_key && cloth_at) g_xf_bone = xf_block_new(&sh, 0, 2);   /* sin tela: no hay indice */
-            if (G.on) gl_draw(c, 3, n);
-            else raster_parallel(c, 3, n);
+            ge_emit(c, 3, n);
         }
-#elif defined(PES6_HAVE_GL)
-        if (G.on) gl_draw(c, 3, n);
-        else raster_parallel(c, 3, n);
 #else
-        raster_parallel(c, 3, n);
+        ge_emit(c, 3, n);
 #endif
     }
     }                                               /* tramos */
@@ -3233,7 +3238,7 @@ static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, con
         sh.ambient = 0xFFFFFFFFu;
         sh.screen = 1;
 #ifdef PES6_HAVE_GL
-        if (G.on) sh.screen = 0;
+        if (G.on && !p6vk_stream()) sh.screen = 0;
         const int xf_saved = g_xf_prim;
         g_xf_prim = 0;
 #endif
@@ -3249,11 +3254,7 @@ static void overlay_pts_draw(const uint32_t *src_cmd, const float *src_proj, con
             uint32_t n = 0;
             for (; done < count && n < MAX_VERTS - MAX_VERTS % 3; done++, n++)
                 vertex_transform(&f, (const uint8_t *)&pts[done], &sh, 0, &g_verts[n]);
-#ifdef PES6_HAVE_GL
-            if (G.on) gl_draw(&c, 3, n);
-            else
-#endif
-            raster_parallel(&c, 3, n);
+            ge_emit(&c, 3, n);
         }
 #ifdef PES6_HAVE_GL
         g_xf_prim = xf_saved;
@@ -3310,7 +3311,7 @@ static void overlay_tex_pts_draw(const uint32_t *src_cmd, const float *src_proj,
         sh.ambient = 0xFFFFFFFFu;
         sh.screen = 1;
 #ifdef PES6_HAVE_GL
-        if (G.on) sh.screen = 0;
+        if (G.on && !p6vk_stream()) sh.screen = 0;
         const int xf_saved = g_xf_prim;
         g_xf_prim = 0;
 #endif
@@ -3326,11 +3327,7 @@ static void overlay_tex_pts_draw(const uint32_t *src_cmd, const float *src_proj,
             uint32_t n = 0;
             for (; done < count && n < MAX_VERTS - MAX_VERTS % 3; done++, n++)
                 vertex_transform(&f, (const uint8_t *)&pts[done], &sh, 1, &g_verts[n]);
-#ifdef PES6_HAVE_GL
-            if (G.on) gl_draw(&c, 3, n);
-            else
-#endif
-            raster_parallel(&c, 3, n);
+            ge_emit(&c, 3, n);
         }
 #ifdef PES6_HAVE_GL
         g_xf_prim = xf_saved;
@@ -3461,30 +3458,73 @@ extern void pes6_p6vk2d_clear(uint32_t fb) __attribute__((weak));
 extern void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2d_vert *v,
                              uint32_t nv) __attribute__((weak));
 
-/* Identidad de la textura 2D: los bytes del guest, la paleta y el formato. */
-static uint64_t p6vk2d_key(const texture *t) {
+/* Identidad de la textura: los bytes del guest (todos los niveles), la paleta y el formato. */
+static uint64_t p6vk2d_key(const draw_ctx *c) {
+    const texture *t = &c->tex;
     uint64_t h = 1469598103934665603ull;
 #define H64(x) (h = (h ^ (uint64_t)(x)) * 1099511628211ull)
-    H64(t->w); H64(t->h); H64(t->fmt); H64(t->bufw); H64(t->swizzled);
-    if (t->repl) { for (int i = 0; i < t->w * t->h; i++) H64(t->repl[i]); return h | 1; }
+    H64(t->w); H64(t->h); H64(t->fmt); H64(t->swizzled); H64(c->nmip);
     static const int BPP[8] = { 16, 16, 16, 32, 4, 8, 16, 32 };
-    if (t->fmt > 7) return 0;                    /* DXT: no lo usa el 2D observado */
-    const uint32_t row = (((uint32_t)t->bufw * BPP[t->fmt] / 8u) + 15u) & ~15u;
-    const uint32_t n = row * (((uint32_t)t->h + 7u) & ~7u);
-    for (uint32_t i = 0; i + 4 <= n; i += 4) { uint32_t v; memcpy(&v, t->data + i, 4); H64(v); }
-    if (t->fmt >= 4) for (int i = 0; i < (t->fmt == 4 ? 16 : 256); i++) H64(clut_lookup(t, (uint32_t)i));
+    if (!t->repl && t->fmt > 7) return 0;        /* DXT: el GE tampoco lo decodifica */
+    for (int l = 0; l <= c->nmip; l++) {
+        const texture m = mip_level(c, l);
+        H64(m.w); H64(m.h); H64(m.bufw);
+        if (m.repl) { for (int i = 0; i < m.w * m.h; i++) H64(m.repl[i]); continue; }
+        const uint32_t row = (((uint32_t)m.bufw * BPP[m.fmt] / 8u) + 15u) & ~15u;
+        const uint32_t n = row * (((uint32_t)m.h + 7u) & ~7u);
+        for (uint32_t i = 0; i + 8 <= n; i += 8) { uint64_t v; memcpy(&v, m.data + i, 8); H64(v); }
+    }
+    if (!t->repl && t->fmt >= 4) for (int i = 0; i < (t->fmt == 4 ? 16 : 256); i++) H64(clut_lookup(t, (uint32_t)i));
 #undef H64
     return h | 1;
 }
 
-/* Una primitiva "through" para la capa 2D de P6VK, con los vertices ya en g_verts. */
+/* Triangulos de la primitiva en curso, ya recortados y descartados por las reglas del GE. */
+static pes6_p6vk2d_vert *g_p6v;
+static uint32_t g_p6n, g_p6cap;
+
+static pes6_p6vk2d_vert *p6vk_more(uint32_t n) {
+    if (g_p6n + n > g_p6cap) {
+        const uint32_t cap = g_p6cap ? g_p6cap * 2 + n : 4096;
+        pes6_p6vk2d_vert *v = (pes6_p6vk2d_vert *)realloc(g_p6v, (size_t)cap * sizeof *v);
+        if (!v) return NULL;
+        g_p6v = v; g_p6cap = cap;
+    }
+    pes6_p6vk2d_vert *o = g_p6v + g_p6n;
+    g_p6n += n;
+    return o;
+}
+
+static void p6vk_tri(const draw_ctx *c, const svert *const t[3], uint32_t flat) {
+    pes6_p6vk2d_vert *o = p6vk_more(3);
+    if (!o) return;
+    for (int i = 0; i < 3; i++)
+        o[i] = (pes6_p6vk2d_vert){ .x = t[i]->x, .y = t[i]->y, .z = t[i]->z, .iw = t[i]->iw,
+                                   .u = t[i]->u, .v = t[i]->v, .fog = c->fog ? t[i]->fog : 1.0f,
+                                   .col = c->gouraud ? t[i]->col : flat };
+}
+
+/* Sprite: color, profundidad y niebla del segundo vertice; sin perspectiva. */
+static void p6vk_sprite(const svert *b, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1) {
+    pes6_p6vk2d_vert *o = p6vk_more(6);
+    if (!o) return;
+    const float X[6] = { x0, x1, x0, x1, x1, x0 }, Y[6] = { y0, y0, y1, y0, y1, y1 };
+    const float U[6] = { u0, u1, u0, u1, u1, u0 }, V[6] = { v0, v0, v1, v0, v1, v1 };
+    const float z = b->z < 0 ? 0 : b->z > 65535.0f ? 65535.0f : (float)(int)b->z;
+    for (int i = 0; i < 6; i++)
+        o[i] = (pes6_p6vk2d_vert){ .x = X[i], .y = Y[i], .z = z, .iw = 1.0f, .u = U[i], .v = V[i],
+                                   .fog = b->fog, .col = b->col };
+}
+
+/* Una primitiva para P6VK, con los vertices ya en g_verts. */
 static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
     if (type < 3) return;                        /* lineas y puntos: el GE tampoco los dibuja */
     pes6_p6vk2d_state st;
     memset(&st, 0, sizeof st);
-    st.unit = type == 6 ? 6 : 3;
     st.sx0 = c->sx0; st.sy0 = c->sy0; st.sx1 = c->sx1; st.sy1 = c->sy1;
     st.zfunc = 1;
+    st.through = (int)((S.cmd[C_VTYPE] >> 23) & 1);
+    const int stream = p6vk_stream();
     render_p2d_state *g = &st.gs;
     g->fmt = (uint32_t)c->fb_fmt;
     if (c->clear) {                              /* borrado: color y/o alfa y/o profundidad */
@@ -3493,9 +3533,9 @@ static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
     } else {
         if (c->ztest && c->ztest_func != 1) {
             st.zfunc = c->ztest_func;
-            if (!p6vk_menu()) {
-                /* En partido el Z-buffer es el de la escena 3D, sin la escala del GE: el HUD usa
-                 * GEQUAL con z = 65534 (delante de todo). Otra cosa no se puede comparar. */
+            if (!stream) {
+                /* Modo assets: el Z-buffer es el de la escena del puente, sin la escala del GE: el
+                 * HUD usa GEQUAL con z = 65534 (delante de todo). Otra cosa no se puede comparar. */
                 for (uint32_t i = 0; i < n; i++)
                     if (g_verts[i].z < 65534.0f) {
                         static int told;
@@ -3506,7 +3546,7 @@ static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
                 st.zfunc = 1;
             }
         }
-        st.zwrite = p6vk_menu() && c->ztest && c->zwrite;
+        st.zwrite = stream && c->ztest && c->zwrite;
         g->textured = (uint32_t)c->textured;
         g->tex_func = (uint32_t)c->tex_func; g->tex_alpha = (uint32_t)c->tex_alpha; g->env = c->env & 0xFFFFFFu;
         g->atest = (uint32_t)c->atest; g->atest_func = (uint32_t)c->atest_func;
@@ -3516,17 +3556,37 @@ static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
         g->write_mask = c->write_mask;
         if (c->dither)
             for (int y = 0; y < 4; y++) g->dmx[y] = (S.cmd[C_DITHER0 + y] & 0xFFFFu) | 0x10000u;
+        if (c->fog) { g->tp[1] |= P2D_FOG; g->tp[3] = c->fog_col; }
     }
     if (g->textured) {
-        st.tex_key = p6vk2d_key(&c->tex);
+        draw_ctx tc = *c;                        /* niveles de mipmap que cuadran con la cadena */
+        for (int l = 1; l <= tc.nmip; l++) {
+            const int w = tc.tex.w >> l, h = tc.tex.h >> l;
+            if (tc.mip[l - 1].w != (w ? w : 1) || tc.mip[l - 1].h != (h ? h : 1)) {
+                static int told;
+                if (!told++) fprintf(stderr, "[p6vk2d] mipmap %d de %dx%d con tamano distinto\n", l, tc.tex.w, tc.tex.h);
+                tc.nmip = l - 1;
+            }
+        }
+        st.tex_key = p6vk2d_key(&tc);
         if (!st.tex_key) { static int told; if (!told++) fprintf(stderr, "[p6vk2d] formato %d: el GE tampoco lo decodifica\n", c->tex.fmt); return; }
-        st.linear = c->linear; st.clamp_u = c->tex.clamp_u; st.clamp_v = c->tex.clamp_v;
+        g->tp[0] = (uint32_t)c->tex.w | (uint32_t)c->tex.h << 16;
+        g->tp[1] |= (c->linear ? P2D_LINEAR : 0) | (c->min_linear ? P2D_MIN_LINEAR : 0) |
+                    (c->tex.clamp_u ? P2D_CLAMP_U : 0) | (c->tex.clamp_v ? P2D_CLAMP_V : 0) |
+                    (tc.nmip && c->mip_linear ? P2D_MIP_LINEAR : 0) | (tc.nmip && c->lod_mode == 1 ? P2D_LOD_FIXED : 0);
+        g->tp[2] = (uint32_t)tc.nmip | ((uint32_t)(int)lroundf(c->lod_bias * 16.0f) & 0xFFu) << 8;
         if (pes6_p6vk2d_need_texture(st.tex_key)) {
-            uint32_t *px = (uint32_t *)malloc((size_t)c->tex.w * (size_t)c->tex.h * 4u);
+            int rows = 0;                        /* niveles apilados de arriba abajo */
+            for (int l = 0; l <= tc.nmip; l++) rows += mip_level(&tc, l).h;
+            uint32_t *px = (uint32_t *)calloc((size_t)c->tex.w * (size_t)rows, 4u);
             if (!px) return;
-            for (int y = 0; y < c->tex.h; y++)
-                for (int x = 0; x < c->tex.w; x++) px[y * c->tex.w + x] = tex_fetch(&c->tex, x, y);
-            pes6_p6vk2d_texture(st.tex_key, px, c->tex.w, c->tex.h);
+            for (int l = 0, at = 0; l <= tc.nmip; l++) {
+                const texture m = mip_level(&tc, l);
+                for (int y = 0; y < m.h; y++)
+                    for (int x = 0; x < m.w; x++) px[(at + y) * c->tex.w + x] = tex_fetch(&m, x, y);
+                at += m.h;
+            }
+            pes6_p6vk2d_texture(st.tex_key, px, c->tex.w, rows);
             free(px);
         }
     }
@@ -3534,29 +3594,25 @@ static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
     if (c->clear && c->clear_color && c->clear_alpha && c->clear_depth && c->sx0 <= 0 && c->sy0 <= 0 &&
         c->sx1 >= 479 && c->sy1 >= 271)
         pes6_p6vk2d_clear(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF);
-    static pes6_p6vk2d_vert out[3 * 4096];
-    uint32_t no = 0;
-    const float iw = g->textured ? 1.0f / (float)c->tex.w : 0.0f, ih = g->textured ? 1.0f / (float)c->tex.h : 0.0f;
-#define OUT(X, Y, U, V, C, Z) do { if (no < 3 * 4096) { pes6_p6vk2d_vert *o = &out[no++]; \
-        o->x = (X); o->y = (Y); o->u = (U) * iw; o->v = (V) * ih; o->col = (C); o->z = (Z); } } while (0)
-    if (type == 6) {                             /* sprites, como ge_vk.c */
-        for (uint32_t i = 0; i + 1 < n; i += 2) {
-            const svert *a = &g_verts[i], *b = &g_verts[i + 1];
-            float x0 = a->x, x1 = b->x, y0 = a->y, y1 = b->y, u0 = a->u, u1 = b->u, v0 = a->v, v1 = b->v;
-            if (x0 > x1) { float t = x0; x0 = x1; x1 = t; t = u0; u0 = u1; u1 = t; }
-            if (y0 > y1) { float t = y0; y0 = y1; y1 = t; t = v0; v0 = v1; v1 = t; }
-            OUT(x0, y0, u0, v0, b->col, b->z); OUT(x1, y0, u1, v0, b->col, b->z); OUT(x0, y1, u0, v1, b->col, b->z);
-            OUT(x1, y0, u1, v0, b->col, b->z); OUT(x1, y1, u1, v1, b->col, b->z); OUT(x0, y1, u0, v1, b->col, b->z);
-        }
-    } else {                                     /* 3 lista, 4 tira, 5 abanico */
-        for (uint32_t i = 0; i + 2 < n; i += type == 3 ? 3 : 1) {
-            const svert *t[3] = { &g_verts[type == 5 ? 0 : i], &g_verts[i + 1], &g_verts[i + 2] };
-            for (int m = 0; m < 3; m++)
-                OUT(t[m]->x, t[m]->y, t[m]->u, t[m]->v, c->gouraud ? t[m]->col : t[2]->col, t[m]->z);
-        }
+    draw_ctx mine = *c;
+    mine.capture = 1;
+    /* 16:9: el 3D de pantalla completa llega tambien a los margenes (el recorte del juego es 0..479) */
+    if (stream && !st.through && pes6_p6vk3d_view_wide && c->sx0 <= 0 && c->sx1 >= 479) {
+        const int pad = (pes6_p6vk3d_view_wide() - 480 + 1) / 2;
+        mine.sx0 -= pad; mine.sx1 += pad;
     }
-#undef OUT
-    pes6_p6vk2d_prim(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF, &st, out, no);
+    g_p6n = 0;
+    raster(&mine, type, n);
+    if (g_p6n) pes6_p6vk2d_prim(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF, &st, g_p6v, g_p6n);
+}
+
+/* Todo lo que se dibuja pasa por aqui. */
+static void ge_emit(const draw_ctx *c, uint32_t type, uint32_t n) {
+    if (p6vk_stream() && pes6_p6vk2d_prim) { p6vk2d_capture(c, type, n); return; }
+#ifdef PES6_HAVE_GL
+    if (G.on) { gl_draw(c, type, n); return; }
+#endif
+    raster_parallel(c, type, n);
 }
 
 GE_STAGE static void draw_prim(uint32_t arg) {
@@ -3653,6 +3709,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         sh.ambient = (S.cmd[C_MATAMBIENT] & 0xFFFFFFu) | ((S.cmd[C_MATALPHA] & 0xFFu) << 24);
         sh.screen = 1;
         sh.fog = c.fog;
+        if (p6vk_stream() && pes6_p6vk3d_view_wide) g_view_wide = pes6_p6vk3d_view_wide();
         sh.lit = (int)(S.cmd[C_LIGHTING] & 1) && !f.through && !c.clear;
         if (sh.lit) vshared_lights(&sh);
         if (c.fog) {
@@ -3663,7 +3720,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             sh.fog_scale = f24(S.cmd[C_FOGSCALE]);
         }
 #ifdef PES6_HAVE_GL
-        if (G.on && type != 6 && g_debug_prims <= 0 && !g_tr.uv) sh.screen = 0;
+        if (G.on && !p6vk_stream() && type != 6 && g_debug_prims <= 0 && !g_tr.uv) sh.screen = 0;
 #endif
         if (!sh.screen && !f.through) {
             static int fold = -1;                /* PES6_GE_FOLD=0: the chained matrices (measuring) */
@@ -3678,7 +3735,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
          * takes the projection this primitive already folded; the chained mode (PES6_GE_FOLD=0)
          * folds it once here, still not per vertex. Skinned geometry needs the whole block. */
         const int xf = xf_wanted();
-        if (xf && G.on && !p6vk3d_owns() && !f.through && type != 6 && !c.clear) {
+        if (xf && G.on && !p6vk_stream() && !p6vk3d_owns() && !f.through && type != 6 && !c.clear) {
             const int skin = f.wt && xf >= 2;
             if (!f.wt) {
                 if (!sh.screen) memcpy(g_xf_m, sh.m, sizeof g_xf_m);
@@ -3820,11 +3877,8 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
          * vertices en CPU para descartarlos despues. */
         /* Con P6VK el 3D sale del puente; el 2D se transforma aqui y va a su capa. */
-        const int menu = p6vk_menu();
-        const int two_d = (p6vk3d_owns() || menu) && f.through && pes6_p6vk2d_prim;
-        if (menu && drawable && !sub && !f.through && !c.clear)
-            pes6_p6vk3d_menu_fail(vram_addr(S.cmd[C_FBP]));
-        if (two_d && !menu && drawable && c.clear && c.clear_color)
+        const int two_d = p6vk3d_owns() && f.through && pes6_p6vk2d_prim;
+        if (two_d && drawable && c.clear && c.clear_color)
             pes6_p6vk2d_clear(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF);
         if (drawable && !sub && (!p6vk3d_owns() || two_d)) {
         uint32_t n = 0;
@@ -3991,13 +4045,9 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         }
         /* Menus: el framebuffer PSP entero es de P6VK, borrados incluidos. En partido detras va el 3D
          * y un borrado de color solo vacia la lista 2D (arriba). */
-        if (!sub && drawable && two_d && (!c.clear || menu)) p6vk2d_capture(&c, type, n);
+        if (!sub && drawable && two_d && !c.clear) p6vk2d_capture(&c, type, n);
         if (!sub && drawable && !p6vk3d_owns()) {    /* drawable = 0: la pieza la sustituye la malla */
-#ifdef PES6_HAVE_GL
-            if (G.on) gl_draw(&c, type, n);
-            else
-#endif
-            raster_parallel(&c, type, n);
+            ge_emit(&c, type, n);
         }
         }
     }

@@ -10,14 +10,60 @@ layout(push_constant) uniform PC {
     uvec4 bl;      // x activa, y factor A, z factor B, w ecuacion
     uvec4 fx;      // x FIXA, y FIXB, z mascara de escritura, w formato (0 565, 1 5551, 2 4444, 3 8888)
     uvec4 dm;      // filas de la matriz de tramado; bit 16 = activo
+    uvec4 tp;      // x ancho|alto<<16, y banderas, z niveles|sesgo<<8, w color de niebla
     vec4 geo;      // escala x, escala y, margen de pantalla ancha (pixeles PSP), alto del destino
 } pc;
 layout(location=0) in vec2 v_uv;
 layout(location=1) in vec4 v_col;
+layout(location=2) in float v_fog;
+layout(location=3) in float v_z;
 layout(location=0) out vec4 o_col;
 
 ivec4 bytes4(vec4 v) { return ivec4(v * 255.0 + 0.5); }
 ivec3 rgb_of(uint c) { return ivec3(int(c & 255u), int((c >> 8) & 255u), int((c >> 16) & 255u)); }
+
+// tex_fetch, tex_bilinear y tex_sample de ge.c; los niveles van apilados en la imagen
+ivec4 fetch(ivec2 p, ivec2 size, int top) {
+    uint fl = pc.tp.y;
+    p.x = (fl & 4u) != 0u ? clamp(p.x, 0, size.x - 1) : p.x & (size.x - 1);
+    p.y = (fl & 8u) != 0u ? clamp(p.y, 0, size.y - 1) : p.y & (size.y - 1);
+    return bytes4(texelFetch(u_tex, ivec2(p.x, top + p.y), 0));
+}
+ivec4 level(int n, vec2 uv, bool linear) {
+    ivec2 base = ivec2(int(pc.tp.x & 0xFFFFu), int(pc.tp.x >> 16)), size = base;
+    int top = 0;
+    for (int i = 0; i < n; i++) { top += size.y; size = max(base >> (i + 1), ivec2(1)); }
+    uv = uv * vec2(size) / vec2(base);
+    if (!linear) return fetch(ivec2(floor(uv)), size, top);
+    ivec2 f = ivec2(floor(uv * 16.0)) - 8, p = f >> 4, a = f & 15;
+    return (fetch(p, size, top) * ((16 - a.x) * (16 - a.y)) + fetch(p + ivec2(1, 0), size, top) * (a.x * (16 - a.y)) +
+            fetch(p + ivec2(0, 1), size, top) * ((16 - a.x) * a.y) + fetch(p + ivec2(1, 1), size, top) * (a.x * a.y)) >> 8;
+}
+ivec4 sample_tex(vec2 uv) {
+    uint fl = pc.tp.y;
+    int nmip = int(pc.tp.z & 255u);
+    float lod = 0.0;
+    if (nmip != 0) {
+        vec3 q = vec3(uv, 1.0) * gl_FragCoord.w;          // (u/w, v/w, 1/w): afines en pantalla
+        if ((fl & 32u) == 0u && q.z != 0.0) {
+            // d(U/Q) = (dU - u dQ) / Q por pixel de PSP
+            vec3 dx = dFdx(q) * pc.geo.x, dy = dFdy(q) * pc.geo.y;
+            vec2 a = abs(dx.xy - uv * dx.z), b = abs(dy.xy - uv * dy.z);
+            float m = max(max(a.x, a.y), max(b.x, b.y)) / abs(q.z);
+            lod = m > 0.0 ? log2(m) : 0.0;
+        }
+        lod += float(bitfieldExtract(int(pc.tp.z), 8, 8)) / 16.0;
+    }
+    bool linear = lod > 0.0 ? (fl & 2u) != 0u : (fl & 1u) != 0u;
+    if (nmip == 0 || lod <= 0.0) return level(0, uv, linear);
+    lod = min(lod, float(nmip));
+    bool mip_linear = (fl & 16u) != 0u;
+    int l0 = mip_linear ? int(lod) : int(lod + 0.5);
+    int k = mip_linear && l0 < nmip ? int((lod - float(l0)) * 16.0) : 0;
+    ivec4 c0 = level(l0, uv, linear);
+    if (k == 0) return c0;
+    return (c0 * (16 - k) + level(l0 + 1, uv, linear) * k) >> 4;
+}
 
 bool test_func(uint f, int a, int b) {
     if (f == 0u) return false;
@@ -54,9 +100,9 @@ ivec3 factor(uint sel, ivec3 other, int sa, int da, uint fix_c) {
 }
 
 void main() {
-    ivec4 vc = bytes4(v_col), c = vc;
+    ivec4 vc = ivec4(v_col * gl_FragCoord.w * 255.0 + 0.002), c = vc;          // el GE trunca al interpolar
     if (pc.tx.x != 0u) {
-        ivec4 t = bytes4(texture(u_tex, v_uv));
+        ivec4 t = sample_tex(v_uv);
         ivec3 env = rgb_of(pc.tx.w);
         bool ta = pc.tx.z != 0u;
         int ma = ta ? vc.a * t.a / 255 : vc.a;
@@ -66,9 +112,14 @@ void main() {
         else if (pc.tx.y == 3u) c = ivec4(t.rgb, ta ? t.a : vc.a);
         else                    c = ivec4(min(vc.rgb + t.rgb, ivec3(255)), ma);
     }
+    if ((pc.tp.y & 64u) != 0u) {
+        int k = clamp(int(v_fog * 255.0 + 0.5), 0, 255);
+        c.rgb = (c.rgb * k + rgb_of(pc.tp.w) * (255 - k) + 255) >> 8;
+    }
     if (pc.at.x != 0u && !test_func(pc.at.y, c.a & int(pc.at.w), int(pc.at.z & pc.at.w))) discard;
 
-    ivec4 d = stored(bytes4(subpassLoad(u_dst)));
+    ivec4 d = ivec4(0);                                      // solo se lee si hace falta
+    if (pc.bl.x != 0u || pc.fx.z != 0u) d = stored(bytes4(subpassLoad(u_dst)));
     if (pc.bl.x != 0u) {
         uint a = pc.bl.y, b = pc.bl.z, eq = pc.bl.w;
         if (eq == 0u && a == 2u && b == 3u && c.a == 255) c.a = d.a;
@@ -97,4 +148,5 @@ void main() {
         c.rgb = clamp(c.rgb + v, 0, 255);
     }
     o_col = vec4(stored(c)) / 255.0;
+    gl_FragDepth = clamp(v_z * gl_FragCoord.w, 0.0, 1.0);
 }
