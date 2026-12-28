@@ -148,5 +148,6 @@ void main() {
         c.rgb = clamp(c.rgb + v, 0, 255);
     }
     o_col = vec4(stored(c)) / 255.0;
+    if ((pc.tp.y & 256u) != 0u) o_col.a = float(c.a) / 255.0;    // factor de la mezcla de la GPU
     gl_FragDepth = clamp(v_z * gl_FragCoord.w, 0.0, 1.0);
 }

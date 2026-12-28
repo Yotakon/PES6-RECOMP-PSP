@@ -141,7 +141,7 @@ static const uint8_t *render_stream(uint32_t fb, int *w, int *h) {
     g_stream = 1; g_owners = 0;
     if (!ensure_engine()) { g_no_engine = 1; return NULL; }
     /* sin primitivas ni contenido: el framebuffer es lo que escribio la CPU */
-    if (!pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 1)) return NULL;
+    if (!pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 1, scene_3d())) return NULL;
     char err[512] = "";
     if (render_frame_scene_overlay(g_e, NULL, 0, ident, NULL, 0, err, sizeof err) != 0) {
         if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] cuadro fallido: %s\n", err);
@@ -193,7 +193,7 @@ const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {
             if (model_set >= 0) pes6_render_bridge_set_body_model(g_b, model_set);
         }
     }
-    pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 0);
+    pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 0, 1);
     char err[512] = "";
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);

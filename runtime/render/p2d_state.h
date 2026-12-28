@@ -15,5 +15,6 @@ typedef struct {
 
 enum { P2D_LINEAR = 1, P2D_MIN_LINEAR = 2, P2D_CLAMP_U = 4, P2D_CLAMP_V = 8, P2D_MIP_LINEAR = 16,
        P2D_LOD_FIXED = 32, P2D_FOG = 64,
-       P2D_KEEP_ALPHA = 128 };           /* opaco: se escribe solo RGB y el alfa (stencil) queda */
+       P2D_KEEP_ALPHA = 128,             /* opaco: se escribe solo RGB y el alfa (stencil) queda */
+       P2D_HW_BLEND = 256 };             /* alfa de la fuente mezclada por la GPU (partido) */
 #endif

@@ -313,7 +313,7 @@ static uint32_t barriers(void) {
     return n;
 }
 
-int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep) {
+int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep, int match) {
     static render_p2d_vertex *ov;
     g_engine = e;
     list2d *l = list_of(fb, 0);
@@ -332,6 +332,18 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep) {
     static pes6_p6vk2d_vert *pos;        /* posiciones finales, para los solapes */
     if (!pos && !(pos = (pes6_p6vk2d_vert *)malloc(sizeof *pos * MAX_VERT))) return 0;
     int barrier = 0;
+    /* En partido (match) la mezcla "alfa de la fuente" la hace la GPU: sin leer el destino ni
+     * barreras. No es la cuenta exacta del GE (8 bits en vez de 16; aprobado 28/12/2026).
+     * PES6_P6VK_HWBLEND=0 vuelve a la del GE. Los menus siguen con la del GE. */
+    static int hw_on = -1;
+    if (hw_on < 0) { const char *v = getenv("PES6_P6VK_HWBLEND"); hw_on = !(v && *v == '0'); }
+    const int hw = hw_on && match;
+    int readers = 0;                     /* sin lectores no hace falta la rejilla */
+    for (uint32_t i = 0; i < l->nb; i++) {
+        const render_p2d_state *g = &l->b[i].st.gs;
+        if ((g->blend || g->write_mask) && !(hw && g->blend && !g->write_mask && g->blend_eq == 0 &&
+                                             g->blend_a == 2 && g->blend_b == 3)) readers = 1;
+    }
     for (uint32_t i = 0; i < l->nb; i++) {
         const batch2d *b = &l->b[i];
         const pes6_p6vk2d_vert *src = l->v + b->first;
@@ -380,8 +392,11 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep) {
          * 255 no depende de el: sale como opaco (solo RGB). El resto necesita barrera si pisa algo
          * escrito desde la anterior (no hay acceso en orden de rasterizado en Vulkan 1.1). */
         const render_p2d_state *g = &b->st.gs;
-        const int reads = g->blend || g->write_mask;
-        const int can = g->blend && !g->write_mask && g->blend_eq == 0 && g->blend_a == 2 && g->blend_b == 3;
+        const int std = g->blend && !g->write_mask && g->blend_eq == 0 && g->blend_a == 2 && g->blend_b == 3;
+        const int fixed = hw && std;
+        const int reads = !fixed && (g->blend || g->write_mask);
+        const int can = std && !fixed;
+        if (fixed) { o.st.blend = 0; o.st.tp[1] |= P2D_HW_BLEND; }
         tex2d *tx = can && b->st.tex_key ? find_tex(b->st.tex_key) : NULL;
         render_p2d_batch opaque = o;
         opaque.st.blend = 0;
@@ -399,7 +414,7 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep) {
             }
             if (hit) { barrier = 1; grid_reset(); }
             solid = is_solid;
-            grid_add(pos, b->first + t);
+            if (readers) grid_add(pos, b->first + t);
         }
         if (count > start) {
             render_p2d_batch d = solid ? opaque : o;

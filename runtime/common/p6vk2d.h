@@ -14,6 +14,6 @@ void pes6_p6vk2d_reset(void);            /* cambia el modo (menu / partido): lis
 /* Prepara los lotes del framebuffer fb. keep = 1 (menus): van sobre el contenido guardado del
  * framebuffer y la lista se consume; keep = 0 (partido): encima de la escena, la lista sigue.
  * Devuelve 0 si no hay nada de ese framebuffer (ni nuevo ni guardado). */
-int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep);
+int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep, int match);
 void pes6_p6vk2d_release(render_engine *e);
 #endif
