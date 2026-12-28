@@ -1,0 +1,39 @@
+name: Cuerpos pc-data
+
+# Corrige el paquete de cuerpos de la release pc-data (docs/83). El viejo queda como respaldo.
+on:
+  workflow_dispatch:
+  push:
+    branches: [p6vk-2d]
+    paths: [.github/workflows/cuerpos-pc-data.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  corregir:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VIEJO: 557592518cabab2ccd556df3677025d34cb21fb6570d0a632829c333e63240e8
+      CORREGIDOS: eec9df43d4322784b62a401bd9bee90f0d1e10a5178e5b4686ddb44593d2646c
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar, corregir y reemplazar
+        run: |
+          set -euo pipefail
+          gh release download pc-data --pattern bodies.tar.gz --dir /tmp/viejo -R "$GITHUB_REPOSITORY"
+          if [ "$(sha256sum /tmp/viejo/bodies.tar.gz | cut -d' ' -f1)" != "$VIEJO" ]; then
+            echo "El asset ya no es el del 20/12: no se toca."; exit 0
+          fi
+          mkdir /tmp/cuerpos && tar -xzf /tmp/viejo/bodies.tar.gz -C /tmp/cuerpos
+          pip install -q numpy
+          python3 tools/p6m/fix_huesos.py /tmp/cuerpos
+          python3 tools/p6m/add_inner.py /tmp/cuerpos | tail -1
+          python3 tools/p6m/espejo_x.py /tmp/cuerpos
+          test "$(cd /tmp/cuerpos && cat body*.p6m | sha256sum | cut -d' ' -f1)" = "$CORREGIDOS"
+          (cd /tmp/cuerpos && tar --owner=0 --group=0 -czf /tmp/bodies.tar.gz body*.p6m)
+          cp /tmp/viejo/bodies.tar.gz /tmp/bodies-20dic-mal.tar.gz
+          gh release upload pc-data /tmp/bodies-20dic-mal.tar.gz -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload pc-data /tmp/bodies.tar.gz -R "$GITHUB_REPOSITORY" --clobber
+          gh release view pc-data -R "$GITHUB_REPOSITORY" --json assets -q '.assets[] | "\(.name) \(.size)"'
