@@ -379,11 +379,9 @@ reloj. Ahora solo entra con `PES6_SPIN=1` o como respaldo tras **tres ventanas d
 debajo del objetivo (antes bastaba una). Con el present sin bloqueo (docs/43) las siestas del
 planificador bastan. `[hint]` sigue diciendo si está encendido.
 
-**27/12/2026 — experimento de rendimiento:** en `runtime/android/main.c` el High LOD queda apagado por
-defecto (`pes6_high_lod(0)`); `PES6_HIGH_LOD=1` lo reactiva. La tabla `0x089B0C90` solo la usa el alta
-de personajes (`0x08935AE8` → `+452`); no toca estadio, césped, público ni vallas. Con el High LOD
-apagado los jugadores usan el LOD por distancia del juego (incluidos accesorios) y solo los modelos P6M
-propios de cuerpo/cabeza siguen a detalle completo.
+**27/12/2026 — High LOD fijo:** tras probar el experimento de apagarlo, en `runtime/android/main.c`
+queda siempre activo (`pes6_high_lod(1)`), sin interruptor: la tabla `0x089B0C90` solo la usa el alta de
+personajes (`0x08935AE8` → `+452`); no toca estadio, césped, público ni vallas.
   Gasta más batería.
 - **Estado por la red** (`pes6_net_set_status`): cada HELLO lleva una línea como
   `2312DRA50G sdk33 hint+ spin- 60Hz 45fps`, con modelo, Android, si hay avisos, si hay CPU ocupada, el ritmo

@@ -256,12 +256,11 @@ pantalla (`main.c`, `pes6_ge_gl_configure(scale, 0, 1)`).
 La clave `quality` de `settings.txt` se sigue leyendo y guardando, pero ya no se usa. El host de
 escritorio conserva la suya para las capturas de regresión.
 
-**Experimento 27/12/2026 — High LOD desactivado por defecto.** La tabla `0x089B0C90` (cinco estados de
-LOD que el juego guarda por objeto en `+452` desde `0x08935AE8`, solo para los personajes/jugadores)
-se deja con sus cinco punteros originales: cada jugador usa el LOD por distancia del juego y el resto
-del entorno no cambia. Los cuerpos y cabezas P6M propios siguen dibujándose a detalle completo porque
-no dependen de esa tabla. `PES6_HIGH_LOD=1` en `env.txt` vuelve a forzar la tabla a detalle máximo en
-todas las distancias (comportamiento anterior). El log `[lod]` indica cuál se aplicó.
+**High LOD siempre activo (27/12/2026).** La tabla `0x089B0C90` (cinco estados de LOD que el juego
+guarda por objeto en `+452` desde `0x08935AE8`, solo para los personajes/jugadores) se fuerza a
+detalle máximo en todas las distancias y **no se puede desactivar** (`pes6_high_lod(1)` fijo en
+`main.c`; se retiró el interruptor `PES6_HIGH_LOD`). El resto del entorno no pasa por esa tabla. El
+log `[lod]` indica la tabla aplicada.
 
 ## 10/12/2026 — «Sin mando» en Controles
 
