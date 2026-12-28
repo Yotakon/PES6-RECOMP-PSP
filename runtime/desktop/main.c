@@ -7,7 +7,7 @@
  * firmware-call / trace report.
  *
  * Usage: pes6 [path/to/EBOOT.elf] [--seconds N] [--window [scale]] [--gpu]
- *   --gpu (with --window) rasterizes on the GPU instead of in software.
+ *   --gpu (without --window) rasterizes on the GPU with Vulkan; the window draws in software.
  *   --window opens an SDL window with keyboard/controller input, runs in
  *   real time and has no time limit unless --seconds is also given.
  */
@@ -557,8 +557,7 @@ int main(int argc, char **argv) {
     psp_add_vblank_task(pes6_weather_frame);
     pes6_input_init();
     /* The pre-game menu (docs/19) in a window, unless a script drives the run
-     * (PES6_INPUT) or PES6_MENU=0. It opens the window with OpenGL to present;
-     * its renderer setting decides who rasterizes. */
+     * (PES6_INPUT) or PES6_MENU=0. It opens the software window. */
     pes6_settings settings;
     {   /* the port's own screens in the computer's language (lang.h) */
         const char *lc = getenv("LC_ALL");
@@ -569,11 +568,8 @@ int main(int argc, char **argv) {
     pes6_settings_load(&settings, psp_io_root());
     const char *menu_env = getenv("PES6_MENU");
     const int menu = window && !getenv("PES6_INPUT") && !(menu_env && *menu_env == '0');
-    if (menu && gpu) settings.gpu = 1;
-#ifdef PES6_HAVE_GL
-    if (menu) gpu = 1;
-#endif
-    if (window && pes6_window_init(window, gpu) != 0) return 1;
+    if (window && gpu) { fprintf(stderr, "--gpu is Vulkan without a window; drop --window\n"); return 1; }
+    if (window && pes6_window_init(window) != 0) return 1;
     if (window && !seconds_set) seconds = 0;          /* play until the window closes */
     const char *gpu_env = getenv("PES6_GPU");
     const int headless_gpu = !window && (gpu || (gpu_env && *gpu_env && *gpu_env != '0'));
@@ -606,7 +602,6 @@ int main(int argc, char **argv) {
         } else if (i < 0) {
             i = 0;
         }
-        if (menu) pes6_window_apply(&settings);
         pes6_settings_current = settings;
         pes6_gameplay_apply(settings.game_controls);
         if (menu) pes6_match_rate_60(settings.rate == MATCH_60);

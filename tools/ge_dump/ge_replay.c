@@ -4,10 +4,6 @@
  * Los volcados llevan datos del juego: no se versionan ni se publican. */
 #include "ge.c"
 #include "psprecomp/hle.h"
-#if defined(PES6_HAVE_GL) && !defined(PES6_USE_VK)
-#include <EGL/egl.h>
-#include <EGL/eglext.h>
-#endif
 /* Del codigo recompilado del juego, que el reproductor no enlaza (gancho de camara de ge.c). */
 void (*psp_hook_camera_set_view)(void);
 void psp_orig_camera_set_view(void) {}
@@ -30,33 +26,6 @@ static uint32_t put(const uint8_t *p, uint32_t sz) {
     if (g_data + sz > 0x09F00000u) { run(); g_data = DATA_AT; }
     uint32_t at = g_data; memcpy(psp_mem_ptr(at, sz), p, sz); g_data += (sz + 31) & ~15u; return at;
 }
-#if defined(PES6_HAVE_GL) && !defined(PES6_USE_VK)
-/* An OpenGL ES 3 context with no window (Mesa's surfaceless platform). */
-static int gl_context(void) {
-    PFNEGLGETPLATFORMDISPLAYEXTPROC get = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
-    EGLDisplay d = get ? get(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL) : EGL_NO_DISPLAY;
-    if (d == EGL_NO_DISPLAY || !eglInitialize(d, NULL, NULL) || !eglBindAPI(EGL_OPENGL_ES_API)) return -1;
-    const EGLint ca[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
-    EGLContext x = eglCreateContext(d, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, ca);
-    return x != EGL_NO_CONTEXT && eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, x) ? 0 : -1;
-}
-static int gl_capture(const char *path, uint32_t addr) {
-    gl_flush();
-    gl_target *t = gl_find_target(addr, 0);
-    if (!t) { fprintf(stderr, "ge_replay: nothing was drawn at %08X\n", addr); return 1; }
-    static uint8_t px[480 * 272 * 4];
-    glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
-    glReadPixels(0, 0, 480, 272, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    if (glGetError() != GL_NO_ERROR) fprintf(stderr, "ge_replay: GL error\n");
-    FILE *o = fopen(path, "wb");
-    if (!o) return 1;
-    fprintf(o, "P6\n480 272\n255\n");
-    for (int y = 271; y >= 0; y--)                 /* GL's rows go up */
-        for (int x = 0; x < 480; x++) fwrite(px + (y * 480 + x) * 4, 1, 3, o);
-    fclose(o);
-    return 0;
-}
-#endif
 #ifdef PES6_USE_VK
 /* The Vulkan target of the displayed buffer, as a PPM. */
 static int vk_capture(const char *path, uint32_t addr) {
@@ -86,9 +55,6 @@ static int vk_capture(const char *path, uint32_t addr) {
 static int backend_on(void) {
 #ifdef PES6_USE_VK
     return pes6_ge_gl_enable(1) != 0;
-#elif defined(PES6_HAVE_GL)
-    if (gl_context() != 0 || pes6_ge_gl_enable(1) != 0) { fprintf(stderr, "ge_replay: no GL\n"); return 1; }
-    return 0;
 #else
     return 0;
 #endif
@@ -101,9 +67,6 @@ static int out_picture(const char *path, uint32_t addr, uint32_t stride, int for
 #ifdef PES6_USE_VK
     (void)stride; (void)format;
     return vk_capture(path, addr);
-#elif defined(PES6_HAVE_GL)
-    (void)stride; (void)format;
-    return gl_capture(path, addr);
 #else
     return pes6_ge_capture(path, addr, stride, format);
 #endif

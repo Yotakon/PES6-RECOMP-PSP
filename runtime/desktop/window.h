@@ -10,7 +10,7 @@
 #include "version.h"
 
 /* Open the window at `scale` x 480x272. Call after psp_hle_init(). 0 on success. */
-int pes6_window_init(int scale, int gpu);   /* gpu: rasterize with OpenGL (ge_gl.c) */
+int pes6_window_init(int scale);            /* software rasterizer; the GPU is Vulkan, headless (--gpu) */
 int pes6_window_active(void);
 
 /* Current pad state: PSP button mask, and the analog stick as lx | ly << 8. */
@@ -28,10 +28,9 @@ void pes6_window_report(FILE *out);
 /* versions[cap] is rebuilt when the Patches page deletes one (mods, audio: docs/38); *n follows. */
 int pes6_window_launcher(pes6_version *versions, int *n, int cap, int sel, pes6_settings *settings, const char *mods);
 void pes6_window_ge_thread(void);
-void pes6_window_apply(const pes6_settings *settings);   /* after the menu */
 
 #ifndef PES6_HAVE_SDL
-#define pes6_window_init(scale, gpu) (fprintf(stderr, "built without SDL2: no --window\n"), -1)
+#define pes6_window_init(scale) (fprintf(stderr, "built without SDL2: no --window\n"), -1)
 #define pes6_window_active() 0
 #define pes6_window_buttons() 0u
 #define pes6_window_analog() 0x8080u
@@ -39,7 +38,6 @@ void pes6_window_apply(const pes6_settings *settings);   /* after the menu */
 #define pes6_window_report(out) ((void)(out))
 #define pes6_window_launcher(v, n, cap, sel, s, mods) (-1)
 #define pes6_window_ge_thread() ((void)0)
-#define pes6_window_apply(s) ((void)(s))
 #endif
 
 #endif

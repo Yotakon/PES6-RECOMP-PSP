@@ -13,17 +13,19 @@ echo "dumps tras L3+R3 1,5 s (debe ser igual): $(adb shell ls $D/dumps | wc -l)"
 adb shell input keycombination -t 3600 106 107; sleep 10
 echo "dumps tras L3+R3 3,6 s (uno mas): $(adb shell ls $D/dumps | wc -l)"
 rm -rf /tmp/dumps; adb pull $D/dumps /tmp/dumps >/dev/null
-sudo apt-get install -y -qq libegl-dev libgles-dev libegl-mesa0 >/dev/null
+sudo apt-get install -y -qq glslc libvulkan-dev mesa-vulkan-drivers >/dev/null
+for f in ge.vert ge.frag ov.vert ov.frag cloth.comp; do glslc -O runtime/common/shaders/$f -o /tmp/$f.spv; done
+python3 tools/spv2c.py /tmp/ge.vert.spv /tmp/ge.frag.spv /tmp/ov.vert.spv /tmp/ov.frag.spv /tmp/cloth.comp.spv /tmp/ge_vk_spv.h
 cmake -S third_party/psprecomp -B /tmp/pr -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-DPSP_MEM_FAST >/dev/null && ninja -C /tmp/pr psprecomp >/dev/null
-# La reproduccion va por OpenGL (Mesa), como el equipo: misma resolucion interna y mismo ancho.
-gcc -O2 -w -DPSP_MEM_FAST -DPES6_HAVE_GL -Iruntime/common -Ithird_party/psprecomp/include tools/ge_dump/ge_replay.c runtime/common/png.c \
-    "$(find /tmp/pr -name libpsprecomp.a | head -1)" -lEGL -lGLESv2 -lz -lm -lpthread -o /tmp/replay_gl
+# La reproduccion va por Vulkan (lavapipe), como el equipo: misma resolucion interna y mismo ancho.
+gcc -O2 -w -DPSP_MEM_FAST -DPES6_HAVE_GL -DPES6_USE_VK -DPES6_VK_HEADLESS -I/tmp -Iruntime/common -Ithird_party/psprecomp/include tools/ge_dump/ge_replay.c runtime/common/png.c \
+    "$(find /tmp/pr -name libpsprecomp.a | head -1)" -ldl -lz -lm -lpthread -o /tmp/replay_vk
 i=0
 for d in /tmp/dumps/*/; do
   i=$((i+1))
   ls -l "$d"
   cp "$d/pantalla.png" "$o/pantalla_$i.png"
-  if /tmp/replay_gl "$d/ge.p6gd" "/tmp/rep$i.ppm" > /tmp/rep.log 2>&1; then
+  if /tmp/replay_vk "$d/ge.p6gd" "/tmp/rep$i.ppm" > /tmp/rep.log 2>&1; then
     grep -E "^(display|ge:)|captura" /tmp/rep.log
     python3 - "/tmp/rep$i.ppm" "$o/pantalla_$i.png" "$o/reproducido_$i.png" <<'PY'
 import math, sys

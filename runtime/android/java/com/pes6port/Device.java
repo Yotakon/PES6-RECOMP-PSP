@@ -32,6 +32,12 @@ public final class Device {
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
+    /* A short message on the screen, from the game's thread (no Vulkan 1.1: main.c). */
+    public static void notice(final Activity activity, final String text) {
+        activity.runOnUiThread(() ->
+                android.widget.Toast.makeText(activity.getApplicationContext(), text, android.widget.Toast.LENGTH_LONG).show());
+    }
+
     /* Opens the system page where the player allows it (or asks for the permission before Android 11). */
     public static void storageRequest(final Activity activity) {
         activity.runOnUiThread(() -> {

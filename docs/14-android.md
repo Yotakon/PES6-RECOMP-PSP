@@ -26,7 +26,7 @@ una pantalla roja unos segundos y sale.
 
 | Pieza | Cómo |
 |---|---|
-| `main.c` | `android_main` con `native_app_glue`: EGL + **OpenGL ES 3** (`ge_gl.c`, el mismo backend que `--gpu`), **AAudio** (`pes6_audio_pull`), tiempo real, entrada |
+| `main.c` | `android_main` con `native_app_glue`: **Vulkan 1.1** (`ge_vk.c` + P6VK, `docs/43`; el port ya no usa OpenGL), **AAudio** (`pes6_audio_pull`), tiempo real, entrada |
 | `CMakeLists.txt` | `libpes6.so`: C recompilado (ELF + overlays) + runtime del toolkit + `runtime/common` |
 | Hilos | Android no tiene `makecontext/swapcontext`: `threadman.c` usa un cambio de contexto propio en ensamblador AArch64 (`psp_ctx_switch`) |
 | Táctil | stick analógico flotante a la izquierda (ver iteraciones 22–24); rombo a la derecha = △ ○ ✕ □; L sobre el rombo, R en la esquina superior derecha; abajo al centro = SELECT / START |

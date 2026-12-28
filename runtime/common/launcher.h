@@ -170,7 +170,7 @@ void pes6_launcher_draw_editor(uint32_t *rgba, int scale, const char *help, int 
 int  pes6_launcher_editor_hit(float tx, float ty);
 
 /* A point of a win_w x win_h window -> (tx, ty) on the picture, which the hosts
- * letterbox to 480:272 (ge_gl.c). Outside the picture gives values beyond 0..1. */
+ * letterbox to 480:272 (ge_vk.c). Outside the picture gives values beyond 0..1. */
 void pes6_launcher_window_point(float x, float y, int win_w, int win_h, float *tx, float *ty);
 
 #endif

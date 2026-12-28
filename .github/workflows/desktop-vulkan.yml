@@ -17,7 +17,6 @@ on:
       - 'runtime/common/render_bridge.h'
       - 'runtime/common/pes6_addrs.h'
       - 'runtime/common/ge_vk.c'
-      - 'runtime/common/ge_gl.c'
       - 'runtime/common/ge_rec.c'
       - 'runtime/common/shaders/**'
       - 'third_party/psprecomp/**'

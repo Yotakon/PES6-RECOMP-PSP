@@ -36,16 +36,14 @@ jobs:
         run: |
           mkdir -p build/classes
           javac --release 8 -cp "$ANDROID_HOME/platforms/android-34/android.jar" -d build/classes $(find runtime/android/java -name '*.java')
-      - name: main.c and ge.c with the NDK (GLES and Vulkan builds)
+      - name: main.c and ge.c with the NDK (Vulkan)
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
           CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           INC="-Ibuild/spv -Ithird_party/psprecomp/include -Iruntime/common -Iruntime/desktop -I$NDK/sources/android/native_app_glue"
-          for vk in "" "-DPES6_USE_VK=1"; do
-            echo "== main.c $vk"
-            $CC -fsyntax-only -std=gnu11 -w -DPSP_MEM_FAST -DPES6_HAVE_GL=1 '-DPES6_PRODUCT_VERSION=""' $vk $INC runtime/android/main.c
-            echo "== ge.c $vk"
-            $CC -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL=1 $vk $INC runtime/common/ge.c
-          done
+          echo "== main.c"
+          $CC -fsyntax-only -std=gnu11 -w -DPSP_MEM_FAST -DPES6_HAVE_GL=1 -DPES6_USE_VK=1 '-DPES6_PRODUCT_VERSION=""' $INC runtime/android/main.c
+          echo "== ge.c"
+          $CC -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPSP_MEM_FAST -DPES6_HAVE_GL=1 -DPES6_USE_VK=1 $INC runtime/common/ge.c
           echo "== flow.c, launcher.c, settings.c"
           for f in flow launcher settings; do $CC -fsyntax-only -std=gnu11 -w -DPSP_MEM_FAST $INC runtime/common/$f.c; done

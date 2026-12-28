@@ -1,4 +1,16 @@
-# 43 — Estudio: GE en Vulkan en lugar de OpenGL ES
+# 43 — Vulkan 1.1, la única API gráfica del port
+
+**Este es un port que funciona en Vulkan.** Desde el 28/12/2026:
+
+- La app Android compila una sola librería (`libpes6.so`) con `ge_vk.c` y P6VK, sobre Vulkan 1.1.
+- OpenGL ES se retiró (`ge_gl.c`, `loader.c`, EGL) y ya no hay fila "Renderizador" en Gráficos.
+  Un `gfx=` antiguo en `settings.txt` se ignora.
+- Sin Vulkan 1.1 la app muestra un aviso y se cierra; el manifiesto lo declara como requisito.
+- Escritorio: `-DPES6_VULKAN=ON` compila el Vulkan sin ventana (`--gpu`); `--window` dibuja por software.
+
+Lo que sigue es el estudio y el historial de la migración; las menciones a OpenGL son anteriores al cambio.
+
+## Estudio inicial: GE en Vulkan en lugar de OpenGL ES
 
 Base: `runtime/common/ge_gl.c` (865 líneas) más `ge.c`. Referencia propia ya probada en móvil: `src/ge/ge_gpu_vk.cpp` de PES6-Recomp (backend Vulkan sobre triángulos 2D).
 

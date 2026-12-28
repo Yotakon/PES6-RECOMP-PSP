@@ -57,17 +57,13 @@ elif ls data/faces/*.p6m >/dev/null 2>&1; then
   adb push data/faces/. $D/assets/heads/ >/dev/null
 fi
 if [ -n "${CAPTURA:-}" ]; then     # capturas en alta resolucion (3x: 1440x816 o mas ancha)
-  { echo "res=3"; [ -z "${GFX:-}" ] || echo "gfx=$GFX"; } > /tmp/settings_cap.txt
+  { echo "res=3"; } > /tmp/settings_cap.txt
 fi
 EXTRA=""
 if [ -n "${CLIMA:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_WEATHER='"$CLIMA"
 fi
 adb shell mkdir -p $D/config >/dev/null 2>&1 || true
-if [ -n "${GFX:-}" ]; then
-  printf 'gfx=%s\n' "$GFX" > /tmp/settings_gfx.txt
-  adb push /tmp/settings_gfx.txt $D/config/settings.txt >/dev/null
-fi
 if [ -n "${CAPTURA:-}" ]; then adb push /tmp/settings_cap.txt $D/config/settings.txt >/dev/null; fi
 if [ -n "${STADIUM_VIS:-}" ]; then
   EXTRA="${EXTRA}"$'\nPES6_STADIUM_VIS=1'

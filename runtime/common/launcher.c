@@ -545,8 +545,8 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 
 /* ---- the rows ------------------------------------------------------------ */
 
-enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
-       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_GFX, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS, ROW_BOOTS,
+enum { ROW_ISO, ROW_VERSION, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
+       ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS, ROW_BOOTS,
        ROW_GAME_CTRL, ROW_KICKBAR, ROW_CLOTH, ROW_COMMENTARY, ROW_KINDS };
 enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's categories */
 
@@ -554,8 +554,7 @@ enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's cat
 static int rows(const pes6_launcher *l, int *kind) {
     int n = 0;
     switch (l->cat - 1) {
-    case CAT_GFX:                        /* the renderer first, then picture, fit and match speed */
-        if (l->android) kind[n++] = ROW_GFX;
+    case CAT_GFX:                        /* picture and fit */
         kind[n++] = ROW_RES;
         if (l->android) kind[n++] = ROW_SCREEN;
                                                         /* PES6-RECOMP: no camera row, the original game's */
@@ -599,7 +598,6 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return "ISO";
     case ROW_VERSION: return league_switch(l) ? L("Chilean league", "Liga chilena") : L("Version", "Versión");
-    case ROW_RENDER:  return L("Engine", "Motor");
     case ROW_HAND:    return L("Hand", "Mano");
     case ROW_SCREEN:  return L("Screen", "Pantalla");
     case ROW_RATE:    return L("Match", "Partido");
@@ -618,7 +616,6 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_OUTPUT:  return L("Output", "Salida");
     case ROW_LATENCY: return L("Latency", "Latencia");
     case ROW_COMMENTARY: return L("Commentary language", "Idioma de comentarios");
-    case ROW_GFX:     return L("Renderer", "Renderizador");
     case ROW_CHANNEL: return L("Update channel", "Canal de actualización");
     case ROW_GAME_CTRL: return L("Controls", "Controles");
     case ROW_KICKBAR: return L("Power bar", "Barra de potencia");
@@ -681,9 +678,7 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
         out[0] = names[1]; *current = 0; return 1;
     case ROW_OUTPUT:   out[0] = L("Stereo", "Estéreo"); out[1] = "Mono"; *current = s->mono; return 2;
     case ROW_LATENCY:  out[0] = L("Low", "Baja"); out[1] = "Normal"; out[2] = L("High", "Alta"); *current = s->latency; return LATENCY_COUNT;
-    case ROW_RENDER:   out[0] = "GPU"; out[1] = "Software"; *current = !s->gpu; return 2;
     case ROW_SCREEN:   out[0] = L("Full", "Completa"); out[1] = "16:9"; *current = s->screen; return SCREEN_COUNT;
-    case ROW_GFX:      out[0] = "OpenGL ES"; out[1] = "Vulkan"; *current = s->gfx; return GFX_COUNT;
     case ROW_RATE:     out[0] = "30 fps"; out[1] = "60 fps"; *current = s->rate; return MATCH_RATE_COUNT;
     case ROW_HAND:     out[0] = L("Right", "Derecha"); out[1] = L("Left", "Izquierda"); *current = s->hand; return 2;
     case ROW_GAME_CTRL: out[0] = "PS2"; out[1] = "PSP";
@@ -704,7 +699,6 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_CLOTH:   return L("Shirt and shorts move on the PC bodies; needs a faster device.", "Camiseta y pantaloneta se mueven en los cuerpos de PC; pide más equipo.");
     case ROW_CHANNEL: return L("What Update looks for: stable versions or the newest betas.", "Qué busca Actualizar: versiones estables o las betas más nuevas.");
     case ROW_VERSION: return L("Which game version or patch to start.", "Qué versión o parche del juego iniciar.");
-    case ROW_RENDER:  return L("GPU draws on the graphics card; Software on the processor.", "GPU dibuja con la tarjeta gráfica; Software con el procesador.");
     case ROW_HAND:    return L("Which side the touch buttons sit on.", "De qué lado van los botones táctiles.");
     case ROW_SCREEN:  return L("Fill the screen or keep the PSP's 16:9.", "Llenar la pantalla o mantener el 16:9 de la PSP.");
     case ROW_RATE:    return L("60 fps needs a faster device.", "60 fps necesita un dispositivo más rápido.");
@@ -725,7 +719,6 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_VOLAMB:  return L("The stadium's background crowd.", "El público de fondo del estadio.");
     case ROW_OUTPUT:  return L("Stereo, or the same sound on both speakers.", "Estéreo, o el mismo sonido en los dos parlantes.");
     case ROW_LATENCY: return L("Low answers sooner; raise it if the sound crackles.", "Baja responde antes; súbela si el sonido se entrecorta.");
-    case ROW_GFX:     return L("Graphics API used to draw: OpenGL ES or Vulkan. Changing it restarts the app.", "API gráfica con que se dibuja: OpenGL ES o Vulkan. Al cambiarlo la app se reinicia.");
     case ROW_GAME_CTRL: return L("PS2: right stick, L2/R2 and R1+R2 cancel. PSP: the original PSP combos and R x2.", "PS2: stick derecho, L2/R2 y cancelar con R1+R2. PSP: las combinaciones originales de PSP y R x2.");
     default:          return "";
     }
@@ -735,10 +728,8 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     pes6_settings *s = l->s;
     switch (kind) {
     case ROW_VERSION:  l->ver = choice; break;
-    case ROW_RENDER:   s->gpu = choice == 0; break;
     case ROW_HAND:     s->hand = choice; break;
     case ROW_SCREEN:   s->screen = choice; break;
-    case ROW_GFX:      s->gfx = choice; break;
     case ROW_RATE:     s->rate = choice; break;
     case ROW_OUTPUT:   s->mono = choice; break;
     case ROW_LATENCY:  s->latency = choice; break;

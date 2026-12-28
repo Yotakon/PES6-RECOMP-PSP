@@ -1,5 +1,5 @@
 /* PES6PORT — Android host: a NativeActivity (no Java) that runs the recompiled
- * game with the GPU rasterizer (ge_gl.c, OpenGL ES 3), AAudio output and
+ * game with the GPU rasterizer (ge_vk.c, Vulkan 1.1), AAudio output and
  * touch / gamepad input.
  *
  * The game's data is the user's own copy. Either put it in the app's external
@@ -29,14 +29,8 @@
 #include <android/log.h>
 #include <android/window.h>
 #include <aaudio/AAudio.h>
-#ifdef PES6_USE_VK
-/* The GE on Vulkan (docs/43-vulkan.md): no EGL. The names stay, so the lifecycle code below is the same;
- * g_surf is 1 while the window exists, and the buffer swap is ge_vk.c's. */
+/* The GE on Vulkan (docs/43-vulkan.md): g_surf is 1 while the window exists. */
 #include <android/native_window.h>
-typedef int EGLDisplay, EGLSurface, EGLContext, EGLConfig;
-#define EGL_NO_DISPLAY 0
-#define EGL_NO_SURFACE 0
-#define EGL_NO_CONTEXT 0
 extern void *pes6_vk_window;
 void pes6_vk_set_window(void *w);
 void pes6_vk_swap(void);
@@ -47,12 +41,6 @@ void pes6_vk_overlay_canvas(const uint32_t *rgba, int w, int h, int changed);
 void pes6_vk_load_stats(uint64_t out[4]);
 const char *pes6_vk_gpu_name(void);
 void pes6_vk_set_cache(const char *path);
-#define eglSwapBuffers(d, s) pes6_vk_swap()
-#define eglMakeCurrent(d, s, r, c) ((void)0)
-#else
-#include <EGL/egl.h>
-#include <GLES3/gl3.h>
-#endif
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/dispatch.h>
@@ -144,10 +132,8 @@ void psp_unimplemented(uint32_t addr, const char *what) {
 }
 
 static struct android_app *g_app;
-static EGLDisplay g_dpy = EGL_NO_DISPLAY;
-static EGLSurface g_surf = EGL_NO_SURFACE;
-static EGLContext g_ctx = EGL_NO_CONTEXT;
-static EGLConfig g_cfg;
+static int g_surf;                   /* the window has a Vulkan surface */
+static int g_ctx;                    /* the renderer may create it (vk_init) */
 static AAudioStream *g_audio;
 static atomic_int g_audio_lost;     /* the output was closed under us (headphones in or out): open another */
 static int g_paused;                 /* the activity is not in the foreground */
@@ -1262,165 +1248,14 @@ static void load_env(const char *dir) {
  * glass body, a light rim and the button's symbol -- so edges are smooth at
  * any size and nothing needs a texture. */
 typedef struct { float x, y, u, v, r, g, b, shape, pressed, aspect; } ov_vert;
-#ifdef PES6_USE_VK
 static struct { int prog, tex; ov_vert v[6 * 1200]; int n; } OV;
-#else
-static struct { GLuint prog, vao, vbo, tex, img, canvas, pic; GLint size, tex_at; ov_vert v[6 * 1200]; int n; } OV;
-#endif
 
 enum { OV_TRIANGLE = 1, OV_CIRCLE, OV_CROSS, OV_SQUARE, OV_L, OV_R, OV_SELECT, OV_START, OV_STICK, OV_KNOB,
        OV_ARROW, OV_TEXT = 13, OV_FLOW, OV_WELL = 16, OV_CAMERA = 18 };   /* OV_ARROW: d-pad arrow; its last parameter is the
                                        * direction 0..3 (up, right, down, left). OV_TEXT: a glyph of the distance
                                        * field. OV_FLOW, OV_WELL: FLOW's button and stick (docs/37 §9) */
 
-static const char *OV_FS =
-    "#version 300 es\nprecision highp float;\n"
-    "in vec2 uv; in vec3 col; in vec3 prm; out vec4 o; uniform sampler2D tex; uniform sampler2D img;\n"
-    "float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a;\n"
-    "  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }\n"
-    "float box(vec2 p, vec2 h) { vec2 q = abs(p) - h; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }\n"
-    "float gface(int f, vec2 p) {   /* 1 triangle, 2 circle, 3 cross, 4 square */\n"
-    "  if (f == 1) return min(seg(p, vec2(0.0, -0.50), vec2(-0.47, 0.33)), min(seg(p, vec2(-0.47, 0.33), vec2(0.47, 0.33)), seg(p, vec2(0.47, 0.33), vec2(0.0, -0.50))));\n"
-    "  if (f == 2) return abs(length(p) - 0.44);\n"
-    "  if (f == 3) return min(seg(p, vec2(-0.38, -0.38), vec2(0.38, 0.38)), seg(p, vec2(-0.38, 0.38), vec2(0.38, -0.38)));\n"
-    "  return abs(box(p, vec2(0.38))); }\n"
-    "float gletter(int r, vec2 p) {  /* 0 L, 1 R */\n"
-    "  if (r == 0) return min(seg(p, vec2(-0.17, -0.40), vec2(-0.17, 0.40)), seg(p, vec2(-0.17, 0.40), vec2(0.23, 0.40)));\n"
-    "  vec2 c = vec2(0.03, -0.20); float g = seg(p, vec2(-0.21, -0.40), vec2(-0.21, 0.40));\n"
-    "  g = min(g, min(seg(p, vec2(-0.21, -0.40), vec2(c.x, -0.40)), seg(p, vec2(-0.21, 0.0), vec2(c.x, 0.0))));\n"
-    "  if (p.x >= c.x) g = min(g, abs(length(p - c) - 0.20));\n"
-    "  return min(g, seg(p, vec2(c.x, 0.0), vec2(0.24, 0.40))); }\n"
-    "void main() {\n"
-    "  int shape = int(prm.x + 0.5); float pressed = prm.y, asp = prm.z;\n"
-    "  if (shape == 22) {           /* an RGBA picture (the ball preview): texels as they are, asp scales the alpha */\n"
-    "    vec4 c = texture(img, uv); o = vec4(c.rgb, c.a * asp); return; }\n"
-    "  if (shape == 17) {           /* a flat panel or bar: asp is its alpha, the quad is the shape */\n"
-    "    o = vec4(col, clamp(asp, 0.0, 1.0)); return; }\n"
-    "  if (shape == 13) {           /* a letter, with a soft edge of shadow to lift it off the pitch */\n"
-    "    float d = texture(tex, uv).r, e = max(fwidth(d) * 0.7, 0.012);\n"
-    "    float ink = smoothstep(0.5 - e, 0.5 + e, d), sh = smoothstep(0.26, 0.5, d) * 0.55;\n"
-    "    o = vec4(mix(vec3(0.0), col, ink), max(ink, sh) * asp); return; }\n"
-    "  if (shape == 14) {           /* FLOW's button: smoked glass, a chalk ring in the play's colour; asp: 1 2 4 8\n"
-    "                                  the gestures, as notches (up down left right); * 16 a PSP symbol */\n"
-    "    float r = length(uv), e = fwidth(r) * 1.1, in1 = 1.0 - smoothstep(1.0 - e, 1.0, r);\n"
-    "    vec3 c = mix(vec3(0.030, 0.070, 0.072), vec3(0.105, 0.165, 0.160), clamp(0.5 - uv.y * 0.5, 0.0, 1.0));\n"
-    "    c = mix(c, col * 0.72, pressed * (0.85 - r * 0.40));\n"
-    "    vec3 rc = mix(col, vec3(1.0), 0.16 - uv.y * 0.16);\n"
-    "    float ring = 1.0 - smoothstep(0.020, 0.020 + e, abs(r - 0.925));\n"
-    "    float hair = 1.0 - smoothstep(0.004, 0.004 + e, abs(r - 0.815));\n"
-    "    float al = mix(0.52, 0.86, pressed) * in1;\n"
-    "    c = mix(c, vec3(1.0), hair * 0.13);\n"
-    "    c = mix(c, rc, ring); al = max(al, ring * in1);\n"
-    "    int m = int(asp + 0.5), sym = m / 16;\n"
-    "    for (int i = 0; i < 4; i++) {\n"
-    "      if ((m >> i & 1) == 0) continue;\n"
-    "      vec2 d = i == 0 ? vec2(0.0, -1.0) : i == 1 ? vec2(0.0, 1.0) : i == 2 ? vec2(-1.0, 0.0) : vec2(1.0, 0.0);\n"
-    "      float n = 1.0 - smoothstep(0.024, 0.024 + e, seg(uv, d * 0.74, d * 0.875));\n"
-    "      c = mix(c, rc, n); al = max(al, n * in1); }\n"
-    "    if (sym > 0) {\n"
-    "      float g2 = sym <= 4 ? gface(sym, uv / 0.66) * 0.66 : gletter(sym - 5, uv / 0.66) * 0.66;\n"
-    "      float n = 1.0 - smoothstep(0.042, 0.042 + e, g2);\n"
-    "      c = mix(c, rc, n); al = max(al, n * in1); }\n"
-    "    o = vec4(c, al); return; }\n"
-    "  if (shape == 16) {           /* FLOW's stick: the same chalk; the Dash zone in the play's colour, the 8\n"
-    "                                  ways it reads, and with asp > 0 the Low-speed zone. pressed 0: idle */\n"
-    "    float r = length(uv), e = fwidth(r) * 1.1, in1 = 1.0 - smoothstep(1.0 - e, 1.0, r);\n"
-    "    float ang = atan(uv.y, uv.x), k = floor(ang / 0.7853982 + 0.5) * 0.7853982;\n"
-    "    vec3 c = vec3(0.030, 0.070, 0.072); float al = mix(0.07, 0.26, pressed) * in1;\n"
-    "    float band = smoothstep(0.80 - e, 0.80 + e, r) * in1;\n"
-    "    c = mix(c, col, band * 0.7); al = max(al, band * mix(0.10, 0.34, pressed));\n"
-    "    float ring = (1.0 - smoothstep(0.012, 0.012 + e, abs(r - 0.975))) * in1;\n"
-    "    c = mix(c, col, ring); al = max(al, ring * mix(0.34, 0.95, pressed));\n"
-    "    float dash = step(0.42, fract(ang * 36.0 / 6.2831853));\n"
-    "    float lim = (1.0 - smoothstep(0.007, 0.007 + e, abs(r - 0.80))) * dash;\n"
-    "    c = mix(c, vec3(1.0), lim); al = max(al, lim * mix(0.16, 0.62, pressed));\n"
-    "    if (asp > 0.0) { float s = (1.0 - smoothstep(0.006, 0.006 + e, abs(r - asp))) * dash;\n"
-    "      c = mix(c, vec3(1.0), s); al = max(al, s * mix(0.10, 0.44, pressed)); }\n"
-    "    float n = 1.0 - smoothstep(0.012, 0.012 + e, seg(uv, vec2(cos(k), sin(k)) * 0.86, vec2(cos(k), sin(k)) * 0.955));\n"
-    "    c = mix(c, vec3(1.0), n); al = max(al, n * mix(0.26, 0.85, pressed));\n"
-    "    o = vec4(c, al); return; }\n"
-    "  vec2 p = uv; float aa = fwidth(uv.y) * 1.3;\n"
-    "  bool pill = shape == 7 || shape == 8 || shape == 18;\n"
-    "  vec2 q = vec2(p.x * asp, p.y);\n"
-    "  float body = pill ? box(q, vec2(asp - 1.0, 0.0)) - 1.0 : length(p) - 1.0;\n"
-    "  float inside = 1.0 - smoothstep(-aa, aa, body);\n"
-    "  float rim = 1.0 - smoothstep(0.0, aa * 1.5, abs(body + 0.075) - 0.03);\n"
-    "  float g = 1e9, w = 0.07;\n"
-    "  if (shape == 1) g = min(seg(p, vec2(0.0, -0.50), vec2(-0.47, 0.33)), min(seg(p, vec2(-0.47, 0.33), vec2(0.47, 0.33)), seg(p, vec2(0.47, 0.33), vec2(0.0, -0.50))));\n"
-    "  else if (shape == 2) g = abs(length(p) - 0.44);\n"
-    "  else if (shape == 3) g = min(seg(p, vec2(-0.38, -0.38), vec2(0.38, 0.38)), seg(p, vec2(-0.38, 0.38), vec2(0.38, -0.38)));\n"
-    "  else if (shape == 4) g = abs(box(p, vec2(0.38)));\n"
-    "  else if (shape == 5) { g = min(seg(p, vec2(-0.17, -0.40), vec2(-0.17, 0.40)), seg(p, vec2(-0.17, 0.40), vec2(0.23, 0.40))); w = 0.048; }\n"
-    "  else if (shape == 6) {      /* R: stem, a round bowl, a straight leg -- thin, geometric strokes */\n"
-    "    vec2 c = vec2(0.03, -0.20); float rb = 0.20;\n"
-    "    g = seg(p, vec2(-0.21, -0.40), vec2(-0.21, 0.40));\n"
-    "    g = min(g, min(seg(p, vec2(-0.21, -0.40), vec2(c.x, -0.40)), seg(p, vec2(-0.21, 0.0), vec2(c.x, 0.0))));\n"
-    "    if (p.x >= c.x) g = min(g, abs(length(p - c) - rb));\n"
-    "    g = min(g, seg(p, vec2(c.x, 0.0), vec2(0.24, 0.40))); w = 0.048; }\n"
-    "  else if (shape == 7) { g = abs(box(q, vec2(0.55, 0.20))); w = 0.06; }\n"
-    "  else if (shape == 8) { g = min(seg(q, vec2(-0.35, -0.40), vec2(0.45, 0.0)), min(seg(q, vec2(0.45, 0.0), vec2(-0.35, 0.40)), seg(q, vec2(-0.35, 0.40), vec2(-0.35, -0.40)))); w = 0.06; }\n"
-    "  else if (shape == 18) { g = min(abs(box(q - vec2(0.0, 0.05), vec2(0.50, 0.30))), min(abs(length(q - vec2(0.0, 0.06)) - 0.15), seg(q, vec2(-0.16, -0.38), vec2(0.16, -0.38)))); w = 0.06; }\n"
-    "  else if (shape == 12) {      /* L or R with a face button: code = face + 10 * (1 L, 2 R) */\n"
-    "    int code = int(asp + 0.5);\n"
-    "    g = min(gface(code % 10, (p - vec2(0.17, 0.14)) / 0.60) * 0.60, gletter(code / 10 - 1, (p - vec2(-0.40, -0.36)) / 0.46) * 0.46);\n"
-    "    w = 0.055; }\n"
-    "  else if (shape == 11) {      /* d-pad arrow, turned to its direction */\n"
-    "    int dir = int(asp + 0.5); vec2 r = dir == 1 ? vec2(p.y, -p.x) : dir == 2 ? -p : dir == 3 ? vec2(-p.y, p.x) : p;\n"
-    "    g = min(seg(r, vec2(0.0, -0.42), vec2(-0.40, 0.22)), min(seg(r, vec2(-0.40, 0.22), vec2(0.40, 0.22)), seg(r, vec2(0.40, 0.22), vec2(0.0, -0.42)))); }\n"
-    "  vec3 rgb = mix(vec3(0.04, 0.05, 0.07), vec3(0.92), pressed * 0.55);\n"
-    "  float a = mix(0.30, 0.50, pressed) * inside;\n"
-    "  if (shape == 9) {            /* stick base: faint well, rim, dashed walk/run boundary */\n"
-    "    a = mix(0.14, 0.22, pressed) * inside;\n"
-    "    float dash = step(0.5, fract(atan(p.y, p.x) * 14.0 / 6.2831853));\n"
-    "    float ring = (1.0 - smoothstep(0.0, aa * 1.5, abs(length(p) - prm.z) - 0.012)) * dash;\n"
-    "    rgb = mix(rgb, col, ring); a = max(a, ring * 0.55);\n"
-    "  } else if (shape == 10) {    /* knob: a lit dome */\n"
-    "    float l = length(p - vec2(-0.25, -0.30));\n"
-    "    rgb = mix(col, col * 0.45, smoothstep(0.0, 1.4, l));\n"
-    "    a = mix(0.62, 0.85, pressed) * inside;\n"
-    "  }\n"
-    "  float rs = shape == 14 ? 0.95 : 0.55;\n"
-    "  rgb = mix(rgb, shape == 14 ? col : vec3(1.0), rim * rs); a = max(a, rim * rs * inside);\n"
-    "  float gm = (1.0 - smoothstep(w - aa, w + aa, g)) * inside;\n"
-    "  rgb = mix(rgb, col, gm); a = max(a, gm * 0.95);\n"
-    "  if (shape == 5 || shape == 6) a *= mix(asp, 1.0, pressed);\n"
-    "  o = vec4(rgb, a);\n"
-    "}\n";
-
-#ifdef PES6_USE_VK
 static void ov_init(void) { OV.prog = 1; }          /* ge_vk.c made the pipeline with the swapchain */
-#else
-static void ov_init(void) {
-    static const char *vs =
-        "#version 300 es\nlayout(location=0) in vec2 a_p; layout(location=1) in vec2 a_uv;\n"
-        "layout(location=2) in vec3 a_col; layout(location=3) in vec3 a_prm;\n"
-        "uniform vec2 size; out vec2 uv; out vec3 col; out vec3 prm;\n"
-        "void main() { uv = a_uv; col = a_col; prm = a_prm;\n"
-        "  gl_Position = vec4(a_p.x / size.x * 2.0 - 1.0, 1.0 - a_p.y / size.y * 2.0, 0.0, 1.0); }\n";
-    GLuint v = glCreateShader(GL_VERTEX_SHADER), f = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(v, 1, &vs, NULL); glCompileShader(v);
-    glShaderSource(f, 1, &OV_FS, NULL); glCompileShader(f);
-    GLint ok = 0;
-    glGetShaderiv(f, GL_COMPILE_STATUS, &ok);
-    if (!ok) { char log[512]; glGetShaderInfoLog(f, sizeof log, NULL, log); LOGE("overlay shader: %s", log); }
-    OV.prog = glCreateProgram();
-    glAttachShader(OV.prog, v); glAttachShader(OV.prog, f); glLinkProgram(OV.prog);
-    OV.size = glGetUniformLocation(OV.prog, "size");
-    OV.tex_at = glGetUniformLocation(OV.prog, "tex");
-    glUseProgram(OV.prog);
-    glUniform1i(glGetUniformLocation(OV.prog, "img"), 1);     /* the picture, always unit 1 */
-    glGenVertexArrays(1, &OV.vao);
-    glBindVertexArray(OV.vao);
-    glGenBuffers(1, &OV.vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, OV.vbo);
-    for (int i = 0; i < 4; i++) glEnableVertexAttribArray((GLuint)i);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(ov_vert), (void *)0);
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(ov_vert), (void *)(2 * sizeof(float)));
-    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(ov_vert), (void *)(4 * sizeof(float)));
-    glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(ov_vert), (void *)(7 * sizeof(float)));
-}
-
-#endif
 
 /* One control: centre, half-size in pixels, shape, pressed, colour. `extra`
  * is the pill's width/height ratio, or the stick's run radius. */
@@ -1464,7 +1299,6 @@ static unsigned char *atlas_make(void) {
     return a;
 }
 
-#ifdef PES6_USE_VK
 static void font_init(void) {
     unsigned char *a = atlas_make();
     if (!a) return;
@@ -1472,22 +1306,6 @@ static void font_init(void) {
     free(a);
     OV.tex = 1;
 }
-#else
-static void font_init(void) {
-    unsigned char *a = atlas_make();
-    if (!a) return;
-    glGenTextures(1, &OV.tex);
-    glBindTexture(GL_TEXTURE_2D, OV.tex);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, FLOW_FONT_W, ATLAS_H, 0, GL_RED, GL_UNSIGNED_BYTE, a);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    free(a);
-}
-
-#endif
 
 /* One pictogram centred on (cx, cy), its cell `half` pixels each way. */
 static void ov_icon(float cx, float cy, float half, int icon, float alpha) {
@@ -1505,7 +1323,7 @@ static void ov_icon(float cx, float cy, float half, int icon, float alpha) {
     }
 }
 
-/* A flat rectangle: a panel, a bar's track or its fill (shape 17 in OV_FS / ov.frag). */
+/* A flat rectangle: a panel, a bar's track or its fill (shape 17 in ov.frag). */
 static void ov_rect(float x, float y, float w, float h, float r, float g, float b, float a) {
     static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
     if (OV.n + 6 > (int)(sizeof OV.v / sizeof OV.v[0])) return;
@@ -1608,7 +1426,7 @@ static void ov_submit(void);
 #define MAX_SIDE_OV 320
 /* A picture over the game: the ball that gives its own map's name, turning on its own axis, as the
  * Ballserver of Kitserver PC draws it. The frames come from tools/balls/pes6_balls.py preview
- * (<texture>.pv). Only the GL engine draws pictures: the Vulkan one skips it. */
+ * (<texture>.pv). */
 
 static void ov_image_quad(float x, float y, float w, float h, float a) {
     static const float X[6] = { 0, 1, 0, 1, 1, 0 }, Y[6] = { 0, 0, 1, 0, 1, 1 };
@@ -1622,30 +1440,7 @@ static void ov_image_quad(float x, float y, float w, float h, float a) {
     }
 }
 
-#ifndef PES6_USE_VK
-static void ov_image_upload(const uint32_t *px, int w, int h) {
-    if (!OV.img) {
-        glGenTextures(1, &OV.img);
-        glBindTexture(GL_TEXTURE_2D, OV.img);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
-    glBindTexture(GL_TEXTURE_2D, OV.img);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-}
-
-static void ov_canvas_upload(const uint32_t *px, int w, int h) {
-    const GLuint ball = OV.img;                  /* ov_image_upload fills OV.img: borrow it */
-    OV.img = OV.canvas;
-    ov_image_upload(px, w, h);
-    OV.canvas = OV.img;
-    OV.img = ball;
-}
-#else
 static void ov_image_upload(const uint32_t *px, int w, int h) { (void)px; (void)w; (void)h; }
-#endif
 
 /* A quad with the u0..u1 slice of the picture (the two mini-kits share one). */
 static void ov_slice_quad(float x, float y, float w, float h, float u0, float u1) {
@@ -1693,20 +1488,12 @@ static void minikit_draw(void) {
     }
     if (keys[0] < 0 && keys[1] < 0) return;
     if (!OV.prog) ov_init();
-#ifdef PES6_USE_VK
     pes6_vk_overlay_canvas(px, 2 * w, h, changed);
-#else
-    if (changed || !OV.canvas) ov_canvas_upload(px, 2 * w, h);
-    OV.pic = OV.canvas;
-#endif
     OV.n = 0;
     if (keys[0] >= 0) ov_slice_quad(ox + 44.0f * u, oy + 142.0f * u, (float)w, (float)h, 0.0f, 0.5f);
     if (keys[1] >= 0) ov_slice_quad(ox + 391.0f * u, oy + 142.0f * u, (float)w, (float)h, 0.5f, 1.0f);
     ov_submit();
     OV.n = 0;
-#ifndef PES6_USE_VK
-    OV.pic = 0;
-#endif
 }
 
 
@@ -1737,14 +1524,9 @@ static void ball_preview_draw(void) {
     if (now - last >= 33 || !last) {                 /* 30 veces por segundo basta para el giro */
         const float angle = (float)((now - t0) % 4000u) * (6.2831853f / 4000.0f);
         pes6_ball3d_render(angle, side, px);
-#ifndef PES6_USE_VK
-        ov_image_upload(px, side, side);
-#endif
         last = now;
     }
-#ifdef PES6_USE_VK
     pes6_vk_overlay_image(px, side, side);   /* it holds for one overlay draw only */
-#endif
     OV.n = 0;
     ov_image_quad(W * 0.5f - s, cy - s, 2 * s, 2 * s, 1.0f);
     ov_submit();                             /* apart from the text: Vulkan binds one picture a draw */
@@ -1997,44 +1779,17 @@ static void ov_layout(uint32_t lit, int chosen) {
 }
 
 /* The quads gathered in OV, drawn over whatever is on the screen. */
-#ifdef PES6_USE_VK
 static void ov_submit(void) { pes6_vk_overlay(OV.v, OV.n, g_w, g_h); }
-#else
-static void ov_submit(void) {
-    const float W = (float)g_w, H = (float)g_h;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, g_w, g_h);
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_DEPTH_TEST);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glEnable(GL_BLEND);
-    glBlendEquation(GL_FUNC_ADD);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(OV.prog);
-    glUniform2f(OV.size, W, H);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, OV.tex);
-    glUniform1i(OV.tex_at, 0);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, OV.pic ? OV.pic : OV.img);
-    glActiveTexture(GL_TEXTURE0);
-    glBindVertexArray(OV.vao);
-    glBindBuffer(GL_ARRAY_BUFFER, OV.vbo);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)OV.n * sizeof(ov_vert)), OV.v, GL_STREAM_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, OV.n);
-}
-#endif
 
 /* ---- lifecycle, video ----------------------------------------------------- */
 
-/* Leaving the app freezes the game; coming back resumes it. The EGL context
+/* Leaving the app freezes the game; coming back resumes it. The Vulkan surface
  * (and with it every texture and framebuffer) is kept; only the window
  * surface goes away and is made again. The actual waiting happens in
  * on_vblank(), on the scheduler's stack, so the guest is stopped at a clean
  * point. */
 /* The surface's size, read again on every event pump: a window may first come
  * 1x1, or portrait, and be resized once the activity turns landscape. */
-#ifdef PES6_USE_VK
 static void surface_size(void) {
     if (!g_surf || !g_app->window) return;
     g_w = ANativeWindow_getWidth(g_app->window);
@@ -2055,48 +1810,19 @@ static void surface_create(void) {
     pes6_vk_set_window(g_app->window);
     surface_size();
 }
-#else
-static void surface_size(void) {
-    if (g_surf == EGL_NO_SURFACE) return;
-    EGLint w = 0, h = 0;
-    eglQuerySurface(g_dpy, g_surf, EGL_WIDTH, &w);
-    eglQuerySurface(g_dpy, g_surf, EGL_HEIGHT, &h);
-    g_w = w; g_h = h;
-}
-
-static void surface_create(void) {
-    if (g_surf != EGL_NO_SURFACE || !g_app->window) return;
-    g_surf = eglCreateWindowSurface(g_dpy, g_cfg, g_app->window, NULL);
-    eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx);
-    eglSwapInterval(g_dpy, 0);               /* pacing is the scheduler's job */
-    surface_size();
-}
-#endif
 
 static int g_immersive = 1;          /* the system bars are to be hidden (again): Device.immersive */
 static int g_bars_req;               /* ...asked of the JNI thread once the game runs (wifi_thread) */
 static int g_jni_thread;             /* wifi_thread is up */
 static void immersive(void);
 
-/* The context and the surface belong to the GE thread once it runs (docs/32 §11). */
-#ifdef PES6_USE_VK
+/* The surface belongs to the GE thread once it runs (docs/32 §11). */
 static void surface_destroy(void) {
     pes6_vk_set_window(NULL);
     g_surf = 0;
 }
 
-static void take_gl(void) {}
-#else
-static void surface_destroy(void) {
-    eglMakeCurrent(g_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-    eglDestroySurface(g_dpy, g_surf);
-    g_surf = EGL_NO_SURFACE;
-}
-
-static void take_gl(void) {
-    if (g_surf != EGL_NO_SURFACE) eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx);
-}
-#endif
+static void take_gpu(void) {}
 
 static void on_cmd(struct android_app *app, int32_t cmd) {
     (void)app;
@@ -2112,14 +1838,10 @@ static void on_cmd(struct android_app *app, int32_t cmd) {
         g_immersive = 1;
         break;
     case APP_CMD_TERM_WINDOW:
-#ifdef PES6_USE_VK
-        if (g_surf) pes6_ge_call(surface_destroy);      /* no EGL display in this build: the old test never held */
-#else
-        if (g_dpy != EGL_NO_DISPLAY && g_surf != EGL_NO_SURFACE) pes6_ge_call(surface_destroy);
-#endif
+        if (g_surf) pes6_ge_call(surface_destroy);
         break;
     case APP_CMD_INIT_WINDOW:
-        if (g_ctx != EGL_NO_CONTEXT) pes6_ge_call(surface_create);
+        if (g_ctx) pes6_ge_call(surface_create);
         g_immersive = 1;
         break;
     case APP_CMD_DESTROY:
@@ -2148,34 +1870,13 @@ static void pump_events(int wait_ms) {
     surface_size();
 }
 
-#ifdef PES6_USE_VK
-static int egl_init(void) {
+static int vk_init(void) {
     g_ctx = 1;
     surface_create();
     if (!g_surf) return -1;
     LOGI("window %dx%d (Vulkan)", g_w, g_h);
     return 0;
 }
-#else
-static int egl_init(void) {
-    const EGLint cfg_attr[] = { EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
-                                EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE };
-    const EGLint ctx_attr[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
-    EGLint n = 0;
-    g_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    if (!eglInitialize(g_dpy, NULL, NULL) || !eglChooseConfig(g_dpy, cfg_attr, &g_cfg, 1, &n) || n < 1) return -1;
-    g_ctx = eglCreateContext(g_dpy, g_cfg, EGL_NO_CONTEXT, ctx_attr);
-    if (g_ctx == EGL_NO_CONTEXT) return -1;
-    surface_create();
-    if (g_surf == EGL_NO_SURFACE) return -1;
-    const int w = g_w, h = g_h;
-    const char *gpu = (const char *)glGetString(GL_RENDERER);
-    LOGI("EGL %dx%d, %s", w, h, gpu);
-    pes6_settings_gpu_cap = pes6_gpu_scale_cap(gpu);       /* what Auto resolution may use (docs/32 §9) */
-    fprintf(stderr, "gpu: %s -> automatic resolution up to x%d\n", gpu ? gpu : "?", pes6_settings_gpu_cap);
-    return 0;
-}
-#endif
 
 /* Once per guest vblank, on the scheduler's stack: events, picture, swap. */
 /* One picture on its way to the screen: on the GE thread, behind the lists of its frame. */
@@ -2250,7 +1951,7 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
         drawer_draw();                       /* the Master League's tab (docs/50) */
     }
     capture_notice();
-    eglSwapBuffers(g_dpy, g_surf);
+    pes6_vk_swap();
     atomic_fetch_sub(&g_shows, 1);
 }
 
@@ -2371,7 +2072,7 @@ static void on_vblank(void) {
     if (hint < 0) { const char *h = getenv("PES6_HINT"); hint = !(h && *h == '0'); }
     if (hint) hint_frame();
     audio_watch();
-    if (g_paused || g_surf == EGL_NO_SURFACE) {
+    if (g_paused || !g_surf) {
         /* In the background: stop the clock and the sound, and sit here until
          * the activity is in front again with a window to draw on. */
         psp_threadman_set_realtime(0);
@@ -2379,7 +2080,7 @@ static void on_vblank(void) {
         if (g_audio) AAudioStream_requestPause(g_audio);
         fprintf(stderr, "[android] paused\n");
         fflush(stderr);
-        while (g_paused || g_surf == EGL_NO_SURFACE) pump_events(250);
+        while (g_paused || !g_surf) pump_events(250);
         fprintf(stderr, "[android] resumed\n");
         fflush(stderr);
         if (g_audio && AAudioStream_requestStart(g_audio) != AAUDIO_OK) atomic_store(&g_audio_lost, 1);
@@ -2497,7 +2198,6 @@ static void on_vblank(void) {
                     (double)(flips - last_flips) / dt, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME), g_worst_ms, g_hitches,
                     (double)(ge_cpu - ge_cpu0) / (dt * 1e7), flips != last_flips ? (double)(ge_wait - ge_wait0) / 1e6 / (double)(flips - last_flips) : 0.0,
                     rss_mb());
-#ifdef PES6_USE_VK
         static uint64_t load0[4];
         uint64_t load[4];
         pes6_vk_load_stats(load);
@@ -2516,7 +2216,6 @@ static void on_vblank(void) {
                     (unsigned long long)(load[0] - load0[0]), (double)(load[1] - load0[1]) / 1000.0,
                     (unsigned long long)(load[2] - load0[2]), (double)(load[3] - load0[3]) / 1000.0);
         memcpy(load0, load, sizeof load0);
-#endif
         static unsigned dry0;
         const unsigned dry = pes6_audio_underruns();
         if (dry != dry0) fprintf(stderr, "[audio] %u cuts (a channel ran dry)\n", dry - dry0);
@@ -2547,7 +2246,7 @@ static int save_menu_run(int kind, const char *prefix, const char *file, const c
     int state = SM_OPEN;
     while (state == SM_OPEN) {
         pump_events(16);
-        if (g_paused || g_surf == EGL_NO_SURFACE) continue;
+        if (g_paused || !g_surf) continue;
         const uint32_t now = g_key_buttons | pad_buttons(1) | (g_back ? 0x2000u : 0);
         const uint32_t pressed = now & ~was;
         was = now;
@@ -2914,6 +2613,17 @@ static void immersive(void) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
+/* This port only draws with Vulkan 1.1: say so before closing (there is no other engine). */
+static void no_vulkan_notice(void) {
+    JNIEnv *env = main_env();
+    jclass cls = env ? app_class(env, "com.pes6port.Device") : NULL;
+    if (!cls) return;
+    jstring msg = (*env)->NewStringUTF(env, L("This game needs a phone with Vulkan 1.1.", "Este juego necesita un teléfono con Vulkan 1.1."));
+    (*env)->CallStaticVoidMethod(env, cls, (*env)->GetStaticMethodID(env, cls, "notice", "(Landroid/app/Activity;Ljava/lang/String;)V"),
+                                 g_app->activity->clazz, msg);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+}
+
 /* "Actualizar": Updater.java asks GitHub; its answer is drawn by the menu itself. */
 static jclass updater_class(JNIEnv *env) {
     static jclass cls;
@@ -3174,7 +2884,7 @@ static int edit_controls(uint32_t *px) {
         held = b;
         if ((pressed & 0x2008u) || g_back) g_ed.done = 1;     /* circle, START or Back */
         g_back = 0;
-        if (g_surf == EGL_NO_SURFACE) continue;
+        if (!g_surf) continue;
         char help[128];
         if (g_ed.sel < 0)
             snprintf(help, sizeof help, "%s", L("Drag a button to move it. Tap one and use - and + for its size.",
@@ -3190,7 +2900,7 @@ static int edit_controls(uint32_t *px) {
         OV.n = 0;
         ov_layout(0, g_ed.sel);
         ov_submit();
-        eglSwapBuffers(g_dpy, g_surf);
+        pes6_vk_swap();
     }
     g_ed.on = 0;
     layout_save();
@@ -3231,35 +2941,7 @@ static _Atomic int g_ltext_state;                /* 0 none, 1 asked, 2 answered 
 static int g_ltext_ok;
 static char g_ltext[96];
 
-/* The engine running now (libpes6_gl.so / libpes6_vk.so, loader.c): changing the Graphics row
- * relaunches the app so the loader picks the other one. */
-#ifdef PES6_USE_VK
-#define RUNNING_GFX GFX_VK
-#else
-#define RUNNING_GFX GFX_GL
-#endif
-static void restart_app(void) {
-    JavaVM *vm = g_app->activity->vm;
-    JNIEnv *env = NULL;
-    if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) return;
-    jobject act = g_app->activity->clazz;
-    jclass ac = (*env)->GetObjectClass(env, act);
-    jobject pm = (*env)->CallObjectMethod(env, act, (*env)->GetMethodID(env, ac, "getPackageManager", "()Landroid/content/pm/PackageManager;"));
-    jobject name = (*env)->CallObjectMethod(env, act, (*env)->GetMethodID(env, ac, "getPackageName", "()Ljava/lang/String;"));
-    jclass pc = (*env)->GetObjectClass(env, pm);
-    jobject in = (*env)->CallObjectMethod(env, pm, (*env)->GetMethodID(env, pc, "getLaunchIntentForPackage",
-                 "(Ljava/lang/String;)Landroid/content/Intent;"), name);
-    if (in) {
-        jclass ic = (*env)->GetObjectClass(env, in);
-        (*env)->CallObjectMethod(env, in, (*env)->GetMethodID(env, ic, "addFlags", "(I)Landroid/content/Intent;"), 0x10008000);
-        (*env)->CallVoidMethod(env, act, (*env)->GetMethodID(env, ac, "startActivity", "(Landroid/content/Intent;)V"), in);
-    }
-    (*env)->ExceptionClear(env);
-    _exit(0);
-}
-
 /* The compiled-shader cache on disk, shared by every run (the system's Vulkan driver only). */
-#ifdef PES6_USE_VK
 static void vk_cache_setup(const char *dir) {
     char cd[800], pc[820];
     snprintf(cd, sizeof cd, "%s/cache", dir);
@@ -3267,7 +2949,6 @@ static void vk_cache_setup(const char *dir) {
     snprintf(pc, sizeof pc, "%s/cache/pipeline_cache.bin", dir);
     pes6_vk_set_cache(pc);
 }
-#endif
 
 static const pes6_version *choose_version(const char *io_root, const char *mods) {
     pes6_version *v = g_versions;
@@ -3292,10 +2973,6 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         pes6_launcher_set_patches(&l, mods, v, PES6_PATCH_MAX + 1, 1);
         pes6_launcher_set_root(&l, io_root);
         pes6_launcher_set_online(&l);
-#if defined(__aarch64__)
-#endif
-#ifndef PES6_USE_VK
-#endif
         g_tap = g_back = 0;
         if (I.on) iso_step(&l, 0);
         for (i = -1; i < 0; ) {
@@ -3381,17 +3058,16 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT) i = -1;
             if (i >= 0 && P.state) i = -1;                   /* Play waits for an import to end */
             n = l.n;
-            if (g_surf == EGL_NO_SURFACE) continue;            /* paused: nothing to draw on */
+            if (!g_surf) continue;            /* paused: nothing to draw on */
             const int k = pes6_launcher_scale_for(g_w, g_h);
             pes6_launcher_draw(&l, px, k);
             int iw, ih;
             pes6_launcher_image_size(k, &iw, &ih);
             pes6_ge_gl_present_image(px, iw, ih, g_w, g_h);
-            eglSwapBuffers(g_dpy, g_surf);
+            pes6_vk_swap();
         }
         snprintf(settings.version, sizeof settings.version, "%s", v[i].id);
         pes6_settings_save(&settings, io_root);
-        if (settings.gfx != RUNNING_GFX && !getenv("PES6_GFX_FALLBACK")) restart_app();
         /* the other engine: relaunch */
     }
     if (i < 0) i = 0;
@@ -3845,7 +3521,7 @@ void android_main(struct android_app *app) {
     }
 
     while (!app->window) pump_events(100);
-    if (egl_init() != 0) { LOGE("EGL / OpenGL ES 3 unavailable"); return; }
+    if (vk_init() != 0) { LOGE("no window for Vulkan"); return; }
 
     char elf[768], iso[768];
     snprintf(elf, sizeof elf, "%s/EBOOT.elf", dir);
@@ -3871,29 +3547,20 @@ void android_main(struct android_app *app) {
     int scale = g_h / 272;
     if (scale > 3) scale = 3;
     if (scale < 1) scale = 1;
-#ifdef PES6_USE_VK
     vk_cache_setup(dir);
-#endif
     if (pes6_ge_gl_enable(scale) != 0) {
-        LOGE("GPU rasterizer failed to start");
-#ifdef PES6_USE_VK
-        {   /* no usable Vulkan on this phone: back to OpenGL ES and relaunch */
-            pes6_settings fix;
-            pes6_settings_load(&fix, dir);
-            fix.gfx = GFX_GL;
-            pes6_settings_save(&fix, dir);
-            restart_app();
-        }
-#endif
+        LOGE("Vulkan 1.1 unavailable");
+        fprintf(stderr, "this port needs a phone with Vulkan 1.1\n");
+        no_vulkan_notice();
+        ANativeActivity_finish(app->activity);
+        while (!app->destroyRequested) pump_events(100);
         return;
     }
-#ifdef PES6_USE_VK
     {
         const char *gpu = pes6_vk_gpu_name();
         pes6_settings_gpu_cap = pes6_gpu_scale_cap(gpu);    /* what Auto resolution may use (docs/32 §9) */
         fprintf(stderr, "gpu: %s (Vulkan) -> automatic resolution up to x%d\n", gpu, pes6_settings_gpu_cap);
     }
-#endif
     char mods[800];
     snprintf(mods, sizeof mods, "%s/mods", dir);
     extract_mods(app->activity->assetManager, mods);
@@ -3913,11 +3580,7 @@ void android_main(struct android_app *app) {
         /* Red screen instead of a silent exit, so the cause is visible. */
         for (int i = 0; i < 300; i++) {
             pump_events(16);
-#ifndef PES6_USE_VK
-            glClearColor(0.5f, 0.0f, 0.0f, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-#endif
-            eglSwapBuffers(g_dpy, g_surf);
+            pes6_vk_swap();
         }
         return;
     }
@@ -4017,8 +3680,7 @@ void android_main(struct android_app *app) {
     {   /* PES6_GE_ASYNC=0: the GE on the game's thread, as it was */
         const char *a = getenv("PES6_GE_ASYNC");
         if (!(a && *a == '0')) {
-            eglMakeCurrent(g_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-            if (pes6_ge_thread_start(take_gl) != 0) { take_gl(); LOGE("no GE thread: the GE stays on the game's"); }
+                        if (pes6_ge_thread_start(take_gpu) != 0) { take_gpu(); LOGE("no GE thread: the GE stays on the game's"); }
             fprintf(stderr, "ge: %s\n", pes6_ge_thread_on() ? "on its own thread" : "on the game's thread");
         }
     }

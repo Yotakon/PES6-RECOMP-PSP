@@ -15,7 +15,6 @@ enum { CTRL_CLASSIC = 0, CTRL_DPAD, CTRL_PRO, CTRL_PRO_KEYS, CTRL_RETIRED, CTRL_
 enum { RES_AUTO = 0, RES_1X, RES_2X, RES_3X, RES_4X, RES_COUNT };          /* internal resolution */
 enum { QUALITY_LOW = 0, QUALITY_NORMAL, QUALITY_HIGH, QUALITY_COUNT };
 enum { SCREEN_FULL = 0, SCREEN_169, SCREEN_COUNT };              /* the match: whole screen or PSP 16:9 */
-enum { GFX_GL = 0, GFX_VK, GFX_COUNT };                           /* graphics engine */
 enum { MATCH_30 = 0, MATCH_60, MATCH_RATE_COUNT };              /* the match's logic rate (docs/18 §5b) */
 
 enum { CHANNEL_ASK, CHANNEL_STABLE, CHANNEL_BETA };
@@ -27,12 +26,10 @@ typedef struct {
     int rim_run;        /* 1: pushing the touch stick to its rim also presses R (sprint); the Controls page's switch
                          * (kept as edge_run). 0: R does, and FLOW gets a Dash button */
     int hand;           /* touch layout, HAND_* (Android) */
-    int gpu;            /* desktop window: 1 = GPU renderer, 0 = software */
     int controls;       /* touch scheme, CTRL_* (Android); sets move and rim_run */
     int res;            /* internal resolution, RES_*: 480x272 times 1-3, or by the screen */
     int quality;        /* legacy: read and saved, ignored. One picture now (main.c, 10/12/2026) */
     int screen;         /* SCREEN_*: the match fills a wide phone (docs/31) or keeps the PSP's 16:9 */
-    int gfx;            /* GFX_*: the graphics engine (Android: OpenGL ES or Vulkan); read by loader.c too, as gfx=gl|vk */
     int rate;           /* always MATCH_60 (the launcher offers no 30); a WIRELESS opponent at 30 still brings it to 30 */
     char version[64];   /* game version id (docs/17), "" = the last one */
     char net_name[24];  /* the name in the online lobby (docs/41); "" until the player picks one */

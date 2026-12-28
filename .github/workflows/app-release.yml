@@ -1,6 +1,6 @@
 name: App Release
 
-# Compila la app para Android ARM64 (OpenGL ES y Vulkan en el mismo APK), la firma con ANDROID_KEY y
+# Compila la app para Android ARM64 (Vulkan 1.1), la firma con ANDROID_KEY y
 # publica una release versionada en este repo: "beta" (pre-release, el siguiente número tras la última
 # estable) o "estable" (la última beta sin el estado beta; un número más si hubo cambios desde ella). El APK no lleva datos del juego
 # (android_build.sh lo comprueba): cada uno pone su ISO. Los datos para compilar (ELF/ISO) se bajan en
@@ -8,9 +8,6 @@ name: App Release
 on:
   workflow_dispatch:
     inputs:
-      vulkan:
-        description: "1 = Vulkan, vacio = OpenGL ES"
-        default: "1"
       publicar:
         description: "1 = publicar release; 0 = solo compilar (el APK queda en la corrida)"
         default: "1"
@@ -257,7 +254,6 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ABI: arm64-v8a
           JOBS: "3"
-          VULKAN: ${{ inputs.vulkan }}
         run: |
           set -euo pipefail
           SDK=$ANDROID_HOME

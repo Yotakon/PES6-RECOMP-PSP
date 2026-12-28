@@ -6,6 +6,12 @@
 
 ---
 
+## Gráficos: solo Vulkan 1.1 (28/12/2026)
+
+**Este es un port que funciona en Vulkan.** No hay OpenGL ni selector de motor gráfico, y no se vuelven
+a añadir. Las notas más abajo que mencionan OpenGL/GLES o `ge_gl.c` son historial. Detalle en
+`docs/43-vulkan.md`. Orden del motor propio: GPU (P6VK, `docs/92`), después CPU y después Sonido.
+
 ## Reglas de trabajo — PES6-RECOMP-PSP
 
 ### Objetivo

@@ -31,7 +31,7 @@ for i in $(seq 1 120); do
     [ -n "$f" ] && [ "$f" -ge "$LAST" ] && break
 done
 $ADB shell am force-stop $PKG
-grep -E 'ge_gl: fill|internal resolution|^gpu:' "$T/pes6.log" | head -4
+grep -E 'ge_vk: fill|internal resolution|^gpu:' "$T/pes6.log" | head -4
 awk '/^\[fps\].*scene 8 /{print} /^\[gpu\]/{print} /^\[slow\]/{print}' "$T/pes6.log"
 $ADB shell dumpsys thermalservice 2>/dev/null | grep -m1 -E 'Temperature\{mValue=.*mName=(battery|xo|cpu)' | cut -c1-70
 rm -rf "$T"

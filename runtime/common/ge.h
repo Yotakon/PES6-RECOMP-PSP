@@ -44,8 +44,8 @@ int pes6_ge_read_rgba(uint32_t *out, uint32_t addr, uint32_t stride, int format)
 
 int pes6_ge_capture_depth(const char *path);
 
-/* GPU rasterization (built with PES6_HAVE_GL; see ge_gl.c). With a GL context
- * current, pes6_ge_gl_enable sends every primitive to the GPU from then on,
+/* GPU rasterization on Vulkan 1.1 (built with PES6_HAVE_GL; see ge_vk.c; the "gl" in the
+ * names is historical). pes6_ge_gl_enable sends every primitive to the GPU from then on,
  * at `scale` x 480x272. Each vblank the host calls pes6_ge_gl_present with the
  * displayed buffer's address; if it returns 0 the GPU does not hold that
  * buffer and the host passes its pixels (480x272 RGBA) to

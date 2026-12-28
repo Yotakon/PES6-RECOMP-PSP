@@ -2383,11 +2383,7 @@ static struct {
 } g_p6m;
 
 #ifdef PES6_HAVE_GL
-#ifdef PES6_USE_VK
-#include "ge_vk.c"          /* the same, on Vulkan (docs/43-vulkan.md) */
-#else
-#include "ge_gl.c"          /* GPU rasterization; shares this file's private types */
-#endif
+#include "ge_vk.c"          /* GPU rasterization, Vulkan 1.1 (docs/43-vulkan.md); shares this file's private types */
 #endif
 
 static uint32_t g_fixed_hits, g_fixed_new;   /* mallas fijas, para el log de los cuerpos */
@@ -4281,7 +4277,7 @@ static void run_list(ge_list *l) {
             const void *p = psp_mem_ptr(addr, bytes ? bytes : 4);
             /* The game reloads the palette before every texture bind (a million times in the
              * reference match), mostly with the same bytes. Only a real change bumps the
-             * generation, which is what makes the palette hashes (ge_gl.c, texrepl_apply)
+             * generation, which is what makes the palette hashes (ge_vk.c, texrepl_apply)
              * recompute: they depend on the content alone (docs/18 §7). */
             if (p && bytes && memcmp(S.clut, p, bytes) != 0) {
                 memcpy(S.clut, p, bytes);

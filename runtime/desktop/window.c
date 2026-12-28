@@ -45,8 +45,6 @@ static uint64_t g_last_ns;           /* wall time of the previous vblank */
 static int g_fast;
 static uint64_t g_frames, g_late;
 static int g_active, g_fps_log, g_unlimited;
-static int g_gpu;                    /* presenting through OpenGL (ge_gl.c) */
-static SDL_GLContext g_glctx;
 static double g_fps;
 
 static uint64_t now_ns(void) {
@@ -99,35 +97,9 @@ static void read_input(void) {
     g_buttons = b;
 }
 
-#ifdef PES6_HAVE_GL
-/* One picture on its way to the window (the GE thread's, when it has one: docs/32 §11). */
-static SDL_atomic_t g_shows;
-
-static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
-    const uint32_t fb = (uint32_t)fb_stride, stride = (uint32_t)(fb_stride >> 32);
-    const int fmt = (int)(fmt_w_h & 0xFF), w = (int)((fmt_w_h >> 8) & 0xFFFFFF), h = (int)(fmt_w_h >> 32);
-    if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0)
-        pes6_ge_gl_present_pixels(g_pixels, w, h);      /* a buffer the game filled itself */
-    if (pes6_scene() == PES6_SCENE_TITLE || pes6_scene() == PES6_SCENE_MENU) {
-        pes6_balls_apply();                                 /* the choices of the mods (docs/45) */
-        pes6_stadiums_apply();
-    }
-    SDL_GL_SwapWindow(g_window);
-    SDL_AtomicAdd(&g_shows, -1);
-}
-
-static void take_gl(void) { SDL_GL_MakeCurrent(g_window, g_glctx); }
-#endif
 
 /* PES6_GE_ASYNC=1: the GE on a thread of its own, for testing it here; on the phone it's the default. */
 void pes6_window_ge_thread(void) {
-#ifdef PES6_HAVE_GL
-    const char *a = getenv("PES6_GE_ASYNC");
-    if (!g_gpu || !a || *a != '1') return;
-    SDL_GL_MakeCurrent(g_window, NULL);
-    if (pes6_ge_thread_start(take_gl) != 0) take_gl();
-    fprintf(stderr, "ge: %s\n", pes6_ge_thread_on() ? "on its own thread" : "on the game's thread");
-#endif
 }
 
 static void on_vblank(void) {
@@ -145,20 +117,6 @@ static void on_vblank(void) {
     }
     read_input();
 
-#ifdef PES6_HAVE_GL
-    static uint64_t shown = ~0ull;
-    if (g_gpu && psp_display_flips() == shown) {
-        /* Nothing new to show: leave the GPU on the frame it is drawing. */
-    } else if (g_gpu) {
-        int w, h;
-        shown = psp_display_flips();
-        SDL_GL_GetDrawableSize(g_window, &w, &h);
-        while (SDL_AtomicGet(&g_shows) >= 2) SDL_Delay(1);
-        SDL_AtomicAdd(&g_shows, 1);
-        pes6_ge_post(show_job, (uint64_t)psp_display_framebuffer() | (uint64_t)psp_display_stride() << 32,
-                     (uint64_t)(psp_display_format() & 0xFF) | (uint64_t)(w & 0xFFFFFF) << 8 | (uint64_t)h << 32);
-    } else
-#endif
     if (pes6_ge_read_rgba(g_pixels, psp_display_framebuffer(), psp_display_stride(), psp_display_format()) == 0) {
         SDL_UpdateTexture(g_texture, NULL, g_pixels, 480 * 4);
         SDL_RenderClear(g_renderer);
@@ -193,53 +151,21 @@ static void audio_callback(void *user, Uint8 *stream, int len) {
     pes6_audio_pull((int16_t *)stream, len / 4);
 }
 
-int pes6_window_init(int scale, int gpu) {
+int pes6_window_init(int scale) {
     if (scale < 1) scale = 2;
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0) {
         fprintf(stderr, "window: SDL_Init failed: %s\n", SDL_GetError());
         return -1;
     }
-#ifdef PES6_HAVE_GL
-    if (gpu) {
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
-        /* PES6_WIDE=<width/height>: the match in that shape (docs/31), the window too */
-        const char *wide = getenv("PES6_WIDE");
-        const float aspect = wide && *wide ? (float)atof(wide) : 0.0f;
-        g_window = SDL_CreateWindow(PES6_PRODUCT_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                    aspect > 480.0f / 272.0f ? (int)(272 * scale * aspect) : 480 * scale, 272 * scale,
-                                    SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI);
-        if (g_window) g_glctx = SDL_GL_CreateContext(g_window);
-        int w = 0, h = 0;
-        if (g_glctx) SDL_GL_GetDrawableSize(g_window, &w, &h);
-        /* Internal resolution follows the window's real pixel size. */
-        if (!g_glctx || pes6_ge_gl_enable(w / 480 > 0 ? w / 480 : 1) != 0) {
-            fprintf(stderr, "window: OpenGL unavailable (%s)\n", SDL_GetError());
-            return -1;
-        }
-        SDL_GL_SetSwapInterval(0);       /* pacing is the scheduler's job */
-        g_gpu = 1;
-        if (aspect > 480.0f / 272.0f) {
-            pes6_widescreen_set_aspect(aspect);
-            psp_add_vblank_task(pes6_widescreen_frame);
-        }
+    g_window = SDL_CreateWindow(PES6_PRODUCT_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                480 * scale, 272 * scale, SDL_WINDOW_RESIZABLE);
+    if (g_window) g_renderer = SDL_CreateRenderer(g_window, -1, 0);
+    if (g_renderer) {
+        SDL_RenderSetLogicalSize(g_renderer, 480, 272);
+        g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA32,
+                                      SDL_TEXTUREACCESS_STREAMING, 480, 272);
     }
-#else
-    if (gpu) { fprintf(stderr, "built without OpenGL: no --gpu\n"); return -1; }
-#endif
-    if (!g_gpu) {
-        g_window = SDL_CreateWindow(PES6_PRODUCT_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                    480 * scale, 272 * scale, SDL_WINDOW_RESIZABLE);
-        if (g_window) g_renderer = SDL_CreateRenderer(g_window, -1, 0);
-        if (g_renderer) {
-            SDL_RenderSetLogicalSize(g_renderer, 480, 272);
-            g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA32,
-                                          SDL_TEXTUREACCESS_STREAMING, 480, 272);
-        }
-    }
-    if (!g_gpu && !g_texture) {
+    if (!g_texture) {
         fprintf(stderr, "window: %s\n", SDL_GetError());
         return -1;
     }
@@ -263,15 +189,6 @@ int pes6_window_init(int scale, int gpu) {
 }
 
 static void present_pixels(void) {
-#ifdef PES6_HAVE_GL
-    if (g_gpu) {
-        int w, h;
-        SDL_GL_GetDrawableSize(g_window, &w, &h);
-        pes6_ge_gl_present_pixels(g_pixels, w, h);
-        SDL_GL_SwapWindow(g_window);
-        return;
-    }
-#endif
     SDL_UpdateTexture(g_texture, NULL, g_pixels, 480 * 4);
     SDL_RenderClear(g_renderer);
     SDL_RenderCopy(g_renderer, g_texture, NULL, NULL);
@@ -353,61 +270,12 @@ int pes6_window_launcher(pes6_version *versions, int *n, int vcap, int sel, pes6
             pes6_launcher_text_done(&l, t && *t, t ? t : "");
             chosen = -1;
         }
-#ifdef PES6_HAVE_GL
-        if (g_gpu) {                                    /* drawn at the window's resolution: sharp */
-            static uint32_t *menu;
-            if (!menu) menu = (uint32_t *)malloc(sizeof(uint32_t) * PES6_LAUNCHER_MAX_PIXELS);
-            int w, h;
-            SDL_GL_GetDrawableSize(g_window, &w, &h);
-            const int k = pes6_launcher_scale_for(w, h);
-            if (menu) {
-                pes6_launcher_draw(&l, menu, k);
-                int iw, ih;
-                pes6_launcher_image_size(k, &iw, &ih);
-                if (cap && next && frame % 20 == 9) {    /* scripted capture, at full resolution */
-                    char path[512];
-                    snprintf(path, sizeof path, "%s_full_%d.ppm", cap, step);
-                    FILE *f = fopen(path, "wb");
-                    if (f) {
-                        fprintf(f, "P6\n%d %d\n255\n", iw, ih);
-                        for (int i = 0; i < iw * ih; i++) {
-                            const unsigned char rgb[3] = { (unsigned char)menu[i], (unsigned char)(menu[i] >> 8),
-                                                           (unsigned char)(menu[i] >> 16) };
-                            fwrite(rgb, 1, 3, f);
-                        }
-                        fclose(f);
-                    }
-                }
-                pes6_ge_gl_present_image(menu, iw, ih, w, h);
-                SDL_GL_SwapWindow(g_window);
-                if (chosen >= 0) { *n = l.n; return chosen; }
-                SDL_Delay(16);
-                continue;
-            }
-        }
-#endif
         pes6_launcher_scale_for(480, 272);          /* the software window is 480x272 */
         pes6_launcher_draw(&l, g_pixels, 1);
         present_pixels();
         if (chosen >= 0) { *n = l.n; return chosen; }
         SDL_Delay(16);
     }
-}
-
-/* After the menu: the settings it chose (docs/19). Without the GPU renderer
- * the game is rasterized in software and only presented through OpenGL. */
-void pes6_window_apply(const pes6_settings *s) {
-#ifdef PES6_HAVE_GL
-    if (!g_gpu) return;
-    if (!s->gpu) {
-        pes6_ge_gl_raster(0);
-        fprintf(stderr, "window: software renderer, presented through OpenGL\n");
-    }
-    /* Resolution and quality (settings.h); RES_AUTO keeps the window's. */
-    pes6_ge_gl_configure(s->res == RES_AUTO ? 0 : s->res, s->quality == QUALITY_HIGH, s->quality != QUALITY_LOW);
-#else
-    (void)s;
-#endif
 }
 
 int pes6_window_active(void) { return g_active; }

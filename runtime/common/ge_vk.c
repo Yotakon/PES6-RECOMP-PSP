@@ -1576,6 +1576,7 @@ int pes6_ge_gl_enable(int scale) {
     vkGetPhysicalDeviceProperties(G.phys, &props);
     snprintf(G.gpu_name, sizeof G.gpu_name, "%s", props.deviceName);
     fprintf(stderr, "ge_vk: %s, Vulkan %u.%u\n", props.deviceName, VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion));
+    if (props.apiVersion < VK_API_VERSION_1_1) { fprintf(stderr, "ge_vk: this port needs Vulkan 1.1\n"); return -1; }
     /* Push constants have to take the whole draw state. The minimum a Vulkan device must offer is 128
      * bytes, which is the state before the hardware transform; a device that small keeps that and the
      * transform stays on the CPU (docs/43). */
