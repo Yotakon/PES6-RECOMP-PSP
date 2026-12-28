@@ -277,7 +277,7 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep) {
                                .zwrite = b->st.zwrite, .sc_x = cx, .sc_y = cy, .sc_w = cw, .sc_h = ch,
                                .st = b->st.gs };
         /* Los que leen el destino (mezcla, mascara) no pueden juntar triangulos que se pisen. */
-        if (!b->st.gs.blend && !b->st.gs.write_mask) { push_batch(&o); continue; }
+        if (render_engine_p2d_ordered(e) || (!b->st.gs.blend && !b->st.gs.write_mask)) { push_batch(&o); continue; }
         uint32_t start = 0;
         grid_reset();
         for (uint32_t t = 0; t + 2 < count; t += 3) {

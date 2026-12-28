@@ -22,4 +22,5 @@ typedef struct {
  * PSP tenia (se conserva entre cuadros, como la VRAM), tambien con n = 0. wide_pad: margen lateral en pixeles PSP. */
 void render_engine_set_p2d(render_engine *e, const render_p2d_batch *b, uint32_t n, int slot,
                            float wide_pad);
+int render_engine_p2d_ordered(const render_engine *e);   /* 1: los solapes se resuelven en la GPU */
 int render_engine_p2d_ready(const render_engine *e, int slot);   /* 1: el slot ya tiene contenido */

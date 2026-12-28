@@ -481,3 +481,12 @@ Sin cubrir: framebuffers y videos escritos por la CPU y copias de bloques a VRAM
 - 8@560: imagen P6VK identica pixel a pixel; 1410 -> 1306 dibujos en el cuadro medido.
 - Falta: transformar en GPU (huesos, luz, niebla) lo que va por este camino; lo que mezcla de
   verdad sigue necesitando las posiciones en CPU.
+
+## Fase 2, paso 2: solapes resueltos por la GPU (28/12/2026)
+
+- Con `VK_EXT_rasterization_order_attachment_access` (o la de ARM) el fragment shader lee el destino
+  en orden de rasterizado: no hace falta partir los lotes ni barreras entre dibujos.
+- Sin la extension se sigue como antes. `PES6_P6VK_ORDERED=0` la apaga.
+- 8@560: 1306 -> 83 dibujos; imagen identica pixel a pixel (partido y menu 4@700); 0 VUIDs.
+- Con la extension ya no se necesitan posiciones de pantalla en CPU para ordenar: queda transformar
+  en GPU (huesos, luz, niebla).
