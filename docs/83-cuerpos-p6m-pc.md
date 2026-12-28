@@ -107,3 +107,11 @@ python3 tools/ps2/bodies_p6m_pc.py '/storage/emulated/0/PES6 PC/dat/0_text.afs' 
   piezas 54/55 (1116/1117/1118 no tienen brazos), `body0996` queda en 3764 v / 77
   secciones. `p6m validate --profile full`: 149/149 PASS. Se dejo intacto `mods/bodies`
   (copia antigua) y `inner.txt` (jugador 195).
+
+## Paquete `bodies.tar.gz` de `pc-data` (28/12/2026)
+
+- El paquete publicado (20/12) es la version vieja: indices de hueso sin la paleta de PC
+  (149/149 con el SHA-1 `mal` de `huesos_pc.json`). En partido deforma brazos y piernas.
+- Correccion, en este orden, sobre una copia: `fix_huesos.py`, `add_inner.py`,
+  `espejo_x.py` (en `tools/p6m/`). Comprobado en partido (GE software y P6VK).
+- Pendiente: reemplazar el asset de la release (la usa el workflow Emulador).
