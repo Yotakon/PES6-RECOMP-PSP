@@ -16,6 +16,11 @@ typedef struct {
     int sc_x, sc_y, sc_w, sc_h;
     render_p2d_state st;
     int barrier;                         /* 1: lee algo escrito desde la ultima barrera */
+    /* Geometria para la GPU (xv != NULL): count indices en idx sobre nxv vertices; verts no se usa. */
+    const render_p2d_xvert *xv;
+    uint32_t nxv;
+    const uint32_t *idx;
+    const float *block;                  /* P2D_XF_FLOATS */
 } render_p2d_batch;
 
 /* Lotes 2D de los siguientes cuadros, en orden; dentro de un lote no hay triangulos que se pisen.

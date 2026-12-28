@@ -12,13 +12,18 @@
 #define MAX_VERT  (1u << 19)         /* lo que cabe en el bufer del motor (p2d.inc.c) */
 
 typedef struct { uint64_t key; uint32_t *px; int w, h, opaque; uint32_t *bad; int bad_h, margin; render_texture *rt; uint64_t used; } tex2d;
-typedef struct { pes6_p6vk2d_state st; uint32_t first, count; } batch2d;
+typedef struct { pes6_p6vk2d_state st; uint32_t first, count;     int xf;                       /* 1: vertices en xv, indices en ix; first/count son de indices */
+    uint32_t xfirst, xn, block;   /* primer vertice, cuantos, y su bloque */
+} batch2d;
 typedef struct {
     uint32_t fb;
     int valid;
     uint32_t nv, nb, capv, capb;
     pes6_p6vk2d_vert *v;
     batch2d *b;
+    render_p2d_xvert *xv; uint32_t nxv, capxv;
+    uint32_t *ix; uint32_t nix, capix;
+    float *blk; uint32_t nblk, capblk;
 } list2d;
 
 static tex2d g_tex[MAX_TEX];
@@ -147,13 +152,13 @@ static list2d *list_of(uint32_t fb, int make) {
     }
     if (!make || free_slot < 0) return NULL;
     list2d *l = &g_list[free_slot];
-    l->fb = fb; l->valid = 1; l->nv = l->nb = 0;
+    l->fb = fb; l->valid = 1; l->nv = l->nb = l->nxv = l->nix = l->nblk = 0;
     return l;
 }
 
 void pes6_p6vk2d_clear(uint32_t fb) {
     list2d *l = list_of(fb, 1);
-    if (l) l->nv = l->nb = 0;
+    if (l) l->nv = l->nb = l->nxv = l->nix = l->nblk = 0;
 }
 
 void pes6_p6vk2d_reset(void) {
@@ -182,9 +187,53 @@ void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2
     }
     memcpy(l->v + l->nv, v, (size_t)nv * sizeof *v);
     batch2d *b = l->nb ? &l->b[l->nb - 1] : NULL;
-    if (b && !memcmp(&b->st, st, sizeof *st)) b->count += nv;
-    else { b = &l->b[l->nb++]; b->st = *st; b->first = l->nv; b->count = nv; }
+    if (b && !b->xf && !memcmp(&b->st, st, sizeof *st)) b->count += nv;
+    else { b = &l->b[l->nb++]; b->st = *st; b->first = l->nv; b->count = nv; b->xf = 0; }
     l->nv += nv;
+}
+
+static int grow(void **p, uint32_t *cap, uint32_t need, size_t size) {
+    if (need <= *cap) return 1;
+    const uint32_t c = *cap * 2 + need + 1024;
+    void *q = realloc(*p, (size_t)c * size);
+    if (!q) return 0;
+    *p = q; *cap = c;
+    return 1;
+}
+
+int pes6_p6vk2d_hw_blend(void) {
+    static int on = -1;
+    if (on < 0) { const char *v = getenv("PES6_P6VK_HWBLEND"); on = !(v && *v == '0'); }
+    return on;
+}
+
+void pes6_p6vk2d_prim_xf(uint32_t fb, const pes6_p6vk2d_state *st, const render_p2d_xvert *v, uint32_t nv,
+                         const uint32_t *idx, uint32_t ni, const float *block) {
+    list2d *l = list_of(fb, 1);
+    if (!l || !nv || !ni) return;
+    if (l->nxv + nv > P2D_MAXXV || l->nix + ni > P2D_MAXXI) {
+        static int told;
+        if (!told++) fprintf(stderr, "[p6vk2d] lista de geometria llena (%u vertices)\n", l->nxv);
+        return;
+    }
+    if (!grow((void **)&l->xv, &l->capxv, l->nxv + nv, sizeof *l->xv) ||
+        !grow((void **)&l->ix, &l->capix, l->nix + ni, sizeof *l->ix) ||
+        !grow((void **)&l->b, &l->capb, l->nb + 1, sizeof *l->b)) return;
+    const size_t bs = P2D_XF_FLOATS * sizeof(float);
+    if (!l->nblk || memcmp(l->blk + (size_t)(l->nblk - 1) * P2D_XF_FLOATS, block, bs) != 0) {
+        if (l->nblk >= P2D_MAXBLK || !grow((void **)&l->blk, &l->capblk, l->nblk + 1, bs)) return;
+        memcpy(l->blk + (size_t)l->nblk++ * P2D_XF_FLOATS, block, bs);
+    }
+    batch2d *b = l->nb ? &l->b[l->nb - 1] : NULL;
+    if (!(b && b->xf && b->block == l->nblk - 1 && !memcmp(&b->st, st, sizeof *st))) {
+        b = &l->b[l->nb++];
+        b->st = *st; b->xf = 1; b->block = l->nblk - 1;
+        b->first = l->nix; b->count = 0; b->xfirst = l->nxv; b->xn = 0;
+    }
+    memcpy(l->xv + l->nxv, v, (size_t)nv * sizeof *v);
+    for (uint32_t i = 0; i < ni; i++) l->ix[l->nix + i] = idx[i] + b->xn;
+    l->nxv += nv; l->nix += ni;
+    b->xn += nv; b->count += ni;
 }
 
 /* El shader lee texeles sueltos (texelFetch): filtro y repeticion los hace el, como el GE. */
@@ -313,13 +362,25 @@ static uint32_t barriers(void) {
     return n;
 }
 
+/* recorte en pixeles del objetivo (filas invertidas) */
+static void scissor_of(const pes6_p6vk2d_state *st, float pad, float sx, float sy, int w, render_p2d_batch *o) {
+    const int full = st->sx0 <= 0 && st->sx1 >= 479;
+    int cx = full ? 0 : (int)(((float)st->sx0 + pad) * sx);
+    const int cw = full ? w : (int)((float)(st->sx1 - st->sx0 + 1) * sx);
+    int cy = (int)((float)(271 - st->sy1) * sy);
+    const int ch = (int)((float)(st->sy1 - st->sy0 + 1) * sy);
+    if (cx < 0) cx = 0;
+    if (cy < 0) cy = 0;
+    o->sc_x = cx; o->sc_y = cy; o->sc_w = cw; o->sc_h = ch;
+}
+
 int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep, int match) {
     static render_p2d_vertex *ov;
     g_engine = e;
     list2d *l = list_of(fb, 0);
     const int slot = keep && l ? (int)(l - g_list) : -1;
     const float pad = (float)(wide - 480) / 2.0f, half = 240.0f + pad;
-    if (!l || (!l->nv && !(keep && render_engine_p2d_ready(e, slot)))) {
+    if (!l || (!l->nv && !l->nix && !(keep && render_engine_p2d_ready(e, slot)))) {
         render_engine_set_p2d(e, NULL, 0, -1, 0.0f);
         return 0;
     }
@@ -335,9 +396,8 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep, int ma
     /* En partido (match) la mezcla "alfa de la fuente" la hace la GPU: sin leer el destino ni
      * barreras. No es la cuenta exacta del GE (8 bits en vez de 16; aprobado 28/12/2026).
      * PES6_P6VK_HWBLEND=0 vuelve a la del GE. Los menus siguen con la del GE. */
-    static int hw_on = -1;
-    if (hw_on < 0) { const char *v = getenv("PES6_P6VK_HWBLEND"); hw_on = !(v && *v == '0'); }
-    const int hw = hw_on && match;
+    const int hw = pes6_p6vk2d_hw_blend() && match;
+    int unknown = 0;                     /* la GPU transformo algo: no se sabe que pixeles escribio */
     int readers = 0;                     /* sin lectores no hace falta la rejilla */
     for (uint32_t i = 0; i < l->nb; i++) {
         const render_p2d_state *g = &l->b[i].st.gs;
@@ -346,6 +406,20 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep, int ma
     }
     for (uint32_t i = 0; i < l->nb; i++) {
         const batch2d *b = &l->b[i];
+        if (b->xf) {
+            float *block = l->blk + (size_t)b->block * P2D_XF_FLOATS;
+            block[P2D_XF_HALF] = (float)wide / 2.0f;
+            const render_texture *t = NULL;
+            if (b->st.tex_key && !(t = engine_tex(e, b->st.tex_key))) continue;
+            render_p2d_batch o = { .count = b->count, .tex = t, .zfunc = b->st.zfunc, .zwrite = b->st.zwrite,
+                                   .st = b->st.gs, .xv = l->xv + b->xfirst, .nxv = b->xn,
+                                   .idx = l->ix + b->first, .block = block };
+            scissor_of(&b->st, pad, sx, sy, w, &o);
+            if (o.st.blend) { o.st.blend = 0; o.st.tp[1] |= P2D_HW_BLEND; }
+            push_batch(&o);
+            unknown = 1;
+            continue;
+        }
         const pes6_p6vk2d_vert *src = l->v + b->first;
         const uint32_t count = b->count - b->count % 3u;
         /* Pantalla ancha, igual que ge_vk.c (docs/31): el 2D de lado a lado se estira; el resto queda
@@ -377,17 +451,9 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep, int ma
         }
         const render_texture *tex = NULL;
         if (b->st.tex_key && !(tex = engine_tex(e, b->st.tex_key))) continue;
-        /* recorte en pixeles del objetivo (filas invertidas) */
-        const int full = b->st.sx0 <= 0 && b->st.sx1 >= 479;
-        int cx = full ? 0 : (int)(((float)b->st.sx0 + pad) * sx);
-        int cw = full ? w : (int)((float)(b->st.sx1 - b->st.sx0 + 1) * sx);
-        int cy = (int)((float)(271 - b->st.sy1) * sy);
-        int ch = (int)((float)(b->st.sy1 - b->st.sy0 + 1) * sy);
-        if (cx < 0) cx = 0;
-        if (cy < 0) cy = 0;
         render_p2d_batch o = { .verts = ov + b->first, .count = count, .tex = tex, .zfunc = b->st.zfunc,
-                               .zwrite = b->st.zwrite, .sc_x = cx, .sc_y = cy, .sc_w = cw, .sc_h = ch,
-                               .st = b->st.gs };
+                               .zwrite = b->st.zwrite, .st = b->st.gs };
+        scissor_of(&b->st, pad, sx, sy, w, &o);
         /* Leen el destino la mezcla y la mascara. Un triangulo con mezcla "alfa de la fuente" y alfa
          * 255 no depende de el: sale como opaco (solo RGB). El resto necesita barrera si pisa algo
          * escrito desde la anterior (no hay acceso en orden de rasterizado en Vulkan 1.1). */
@@ -403,6 +469,7 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep, int ma
         if (g->fmt != 0) opaque.st.tp[1] |= P2D_KEEP_ALPHA;
         uint32_t start = 0;
         int solid = 0;
+        if (reads && unknown && count) { barrier = 1; grid_reset(); unknown = 0; }
         for (uint32_t t = 0; t + 2 < count; t += 3) {
             const int is_solid = can && tri_opaque(g, tx, src + t);
             const int hit = reads && !is_solid && grid_hits(pos, b->first + t);
@@ -426,9 +493,9 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep, int ma
     { static int log_on = -1, n;
       if (log_on < 0) log_on = getenv("PES6_P6VK_LOG") != NULL;
       if (log_on && n++ % 60 == 0) fprintf(stderr, "[p6vk2d] %u triangulos, %u lotes, %u dibujos, %u barreras, %d texturas\n",
-                                          l->nv / 3, l->nb, g_nob, barriers(), g_ntex); }
+                                          (l->nv + l->nix) / 3, l->nb, g_nob, barriers(), g_ntex); }
     render_engine_set_p2d(e, g_ob, g_nob, slot, pad);
-    if (keep) l->nv = l->nb = 0;         /* ya esta en el framebuffer guardado */
+    if (keep) l->nv = l->nb = l->nxv = l->nix = l->nblk = 0;         /* ya esta en el framebuffer guardado */
     return 1;
 }
 

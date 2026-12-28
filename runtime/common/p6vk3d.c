@@ -132,6 +132,8 @@ static int ensure_engine(void) {
  * arranca. */
 static int g_stream, g_no_engine, g_was_stream = -1;
 
+int pes6_p6vk3d_match(void) { return scene_3d(); }
+
 int pes6_p6vk3d_stream(void) {
     return g_enabled && !g_no_engine && psp_mem.ram && (!g_assets || !scene_3d());
 }

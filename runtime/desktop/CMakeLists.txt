@@ -214,6 +214,7 @@ if(PES6_VULKAN)
         COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/overlay.frag" -o "${RENDER_SPV_DIR}/overlay.frag.spv"
         COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/p2d.vert" -o "${RENDER_SPV_DIR}/p2d.vert.spv"
         COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/p2d.frag" -o "${RENDER_SPV_DIR}/p2d.frag.spv"
+        COMMAND ${SPV_COMPILE} "${PES6_ROOT}/runtime/render/shaders/p2d_xf.vert" -o "${RENDER_SPV_DIR}/p2d_xf.vert.spv"
         COMMAND python3 "${PES6_ROOT}/tools/spv2c_pairs.py" --out "${RENDER_SPV_DIR}/render_spv.h"
                 render_mesh_vert_spv=${RENDER_SPV_DIR}/mesh.vert.spv
                 render_mesh_frag_spv=${RENDER_SPV_DIR}/mesh.frag.spv
@@ -223,9 +224,11 @@ if(PES6_VULKAN)
                 render_overlay_frag_spv=${RENDER_SPV_DIR}/overlay.frag.spv
                 render_p2d_vert_spv=${RENDER_SPV_DIR}/p2d.vert.spv
                 render_p2d_frag_spv=${RENDER_SPV_DIR}/p2d.frag.spv
+                render_p2d_xf_vert_spv=${RENDER_SPV_DIR}/p2d_xf.vert.spv
         DEPENDS "${PES6_ROOT}/runtime/render/shaders/mesh.vert" "${PES6_ROOT}/runtime/render/shaders/mesh.frag"
                 "${PES6_ROOT}/runtime/render/shaders/quad.vert" "${PES6_ROOT}/runtime/render/shaders/quad.frag"
                 "${PES6_ROOT}/runtime/render/shaders/overlay.vert" "${PES6_ROOT}/runtime/render/shaders/overlay.frag" "${PES6_ROOT}/runtime/render/shaders/p2d.vert" "${PES6_ROOT}/runtime/render/shaders/p2d.frag"
+                "${PES6_ROOT}/runtime/render/shaders/p2d_xf.vert"
                 "${PES6_ROOT}/tools/spv2c_pairs.py"
         COMMENT "P6VK shaders -> SPIR-V")
     add_custom_target(p6vk_shaders DEPENDS "${RENDER_SPV_DIR}/render_spv.h")

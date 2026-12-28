@@ -276,6 +276,7 @@ extern void pes6_render_bridge_capture_ball_prim_active(const float *pos, const 
 extern int pes6_p6vk3d_owns3d(void) __attribute__((weak));
 extern int pes6_p6vk3d_stream(void) __attribute__((weak));
 extern int pes6_p6vk3d_view_wide(void) __attribute__((weak));
+extern int pes6_p6vk3d_match(void) __attribute__((weak));
 /* stream: P6VK dibuja lo que manda el juego (todas las escenas). bridge: modo de assets nuevos,
  * donde el 3D del partido lo reconstruye el puente y del GE solo sale el 2D. */
 static inline int p6vk_stream(void) { return pes6_p6vk3d_stream && pes6_p6vk3d_stream(); }
@@ -3452,6 +3453,9 @@ extern int pes6_p6vk2d_need_texture(uint64_t key) __attribute__((weak));
 extern int pes6_p6vk2d_texture_opaque(uint64_t key) __attribute__((weak));
 extern void pes6_p6vk2d_texture(uint64_t key, const uint32_t *abgr, int w, int h) __attribute__((weak));
 extern void pes6_p6vk2d_clear(uint32_t fb) __attribute__((weak));
+extern int pes6_p6vk2d_hw_blend(void) __attribute__((weak));
+extern void pes6_p6vk2d_prim_xf(uint32_t fb, const pes6_p6vk2d_state *st, const render_p2d_xvert *v, uint32_t nv,
+                                const uint32_t *idx, uint32_t ni, const float *block) __attribute__((weak));
 extern void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2d_vert *v,
                              uint32_t nv) __attribute__((weak));
 
@@ -3512,6 +3516,64 @@ static void p6vk_sprite(const svert *b, float x0, float y0, float x1, float y1, 
         o[i] = (pes6_p6vk2d_vert){ .x = X[i], .y = Y[i], .z = z, .iw = 1.0f, .u = U[i], .v = V[i],
                                    .fog = b->fog, .col = b->col };
 }
+
+#ifdef PES6_HAVE_GL
+/* Geometria para la GPU (docs/92): con PES6_P6VK_GPUGEO=0, o si el estado lee el destino, la CPU
+ * transforma como siempre. Solo en partido, donde la mezcla la hace la GPU. */
+static int p6vk_geometry_ok(const draw_ctx *c) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("PES6_P6VK_GPUGEO"); on = !(e && *e == '0'); }
+    if (!on || !pes6_p6vk2d_prim_xf || !pes6_p6vk2d_hw_blend || !pes6_p6vk3d_match) return 0;
+    if (!p6vk_stream() || !pes6_p6vk3d_match() || c->clear || !c->gouraud || c->write_mask) return 0;
+    if (!c->blend) return 1;
+    return pes6_p6vk2d_hw_blend() && c->blend_eq == 0 && c->blend_a == 2 && c->blend_b == 3;
+}
+
+/* El bloque del dibujo que leera p2d_xf.vert. Devuelve 1 y deja g_xf_prim puesto. */
+static int p6vk_geometry_begin(const vshared *sh, int has_col, int mode) {
+    pvw_matrix(g_xf_m);
+    g_xf_nblocks = 0; g_xf_last1 = -1;               /* P6VK copia cada bloque: basta uno */
+    if (g_xf_maxblocks) memset(g_xf_blocks, 0, XF_BLOCK_FLOATS * sizeof(float));
+    const int bi = xf_block_new(sh, has_col, mode);
+    if (bi < 0) return 0;
+    g_xf_prim = mode; g_xf_bone = bi;
+    return 1;
+}
+
+/* Los vertices de g_verts (espacio del modelo) como lista de triangulos indexada. */
+static void p6vk_geometry(const draw_ctx *c, const pes6_p6vk2d_state *st, uint32_t type, uint32_t n) {
+    static render_p2d_xvert *xv;
+    static uint32_t *ix;
+    if (!xv) xv = (render_p2d_xvert *)malloc(sizeof *xv * MAX_VERTS);
+    if (!ix) ix = (uint32_t *)malloc(sizeof *ix * MAX_VERTS * 3);
+    if (!xv || !ix || n < 3 || g_xf_bone < 0) return;
+    for (uint32_t i = 0; i < n; i++) {
+        const svert *s = &g_verts[i];
+        render_p2d_xvert *o = &xv[i];
+        o->pos[0] = s->cx; o->pos[1] = s->cy; o->pos[2] = s->cz;
+        o->uv[0] = s->u; o->uv[1] = s->v; o->col = s->col;
+        if (g_xf_prim == 2) memcpy(o->wt, s->wt, 8); else memset(o->wt, 0, 8);
+        memcpy(o->nrm, s->nrm, sizeof o->nrm);
+    }
+    uint32_t ni = 0;
+    if (type == 3)
+        for (uint32_t i = 0; i < n - n % 3u; i++) ix[ni++] = i;
+    else
+        for (uint32_t i = 0; i + 2 < n; i++) {
+            ix[ni++] = type == 5 ? 0 : i; ix[ni++] = i + 1; ix[ni++] = i + 2;
+        }
+    float block[P2D_XF_FLOATS] = { 0 };
+    memcpy(block, g_xf_blocks + (size_t)g_xf_bone * XF_BLOCK_FLOATS, XF_BLOCK_FLOATS * sizeof(float));
+    block[256] = vp_xscale();
+    block[257] = f24(S.cmd[C_VPXCENTER]) - (float)(S.cmd[C_OFFSETX] & 0xFFFF) / 16.0f - 240.0f;
+    block[258] = f24(S.cmd[C_VPYSCALE]);
+    block[259] = f24(S.cmd[C_VPYCENTER]) - (float)(S.cmd[C_OFFSETY] & 0xFFFF) / 16.0f;
+    block[260] = f24(S.cmd[C_VPZSCALE]) / 65535.0f;
+    block[261] = f24(S.cmd[C_VPZCENTER]) / 65535.0f;
+    (void)c;
+    pes6_p6vk2d_prim_xf(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF, st, xv, n, ix, ni, block);
+}
+#endif
 
 /* Una primitiva para P6VK, con los vertices ya en g_verts. */
 static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
@@ -3589,7 +3651,7 @@ static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
     }
     /* Mezcla "alfa de la fuente" con alfa 255 en todo el lote: el resultado es el color de la fuente y
      * el alfa del destino (stencil) no cambia. No hace falta leer el destino ni separar solapes. */
-    if (stream && !c->clear && g->blend && !g->write_mask && g->blend_eq == 0 && g->blend_a == 2 &&
+    if (stream && !c->clear && !g_xf_prim && g->blend && !g->write_mask && g->blend_eq == 0 && g->blend_a == 2 &&
         g->blend_b == 3 &&
         (!g->textured || !g->tex_alpha || pes6_p6vk2d_texture_opaque(st.tex_key))) {
         uint32_t a = 0xFF000000u;
@@ -3610,6 +3672,9 @@ static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
         const int pad = (pes6_p6vk3d_view_wide() - 480 + 1) / 2;
         mine.sx0 -= pad; mine.sx1 += pad;
     }
+#ifdef PES6_HAVE_GL
+    if (g_xf_prim) { p6vk_geometry(&mine, &st, type, n); return; }
+#endif
     g_p6n = 0;
     raster(&mine, type, n);
     if (g_p6n) pes6_p6vk2d_prim(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF, &st, g_p6v, g_p6n);
@@ -3744,7 +3809,9 @@ GE_STAGE static void draw_prim(uint32_t arg) {
          * takes the projection this primitive already folded; the chained mode (PES6_GE_FOLD=0)
          * folds it once here, still not per vertex. Skinned geometry needs the whole block. */
         const int xf = xf_wanted();
-        if (xf && G.on && !p6vk_stream() && !p6vk3d_owns() && !f.through && type != 6 && !c.clear) {
+        if (!f.through && type >= 3 && type <= 5 && p6vk_geometry_ok(&c))
+            p6vk_geometry_begin(&sh, f.col >= 4, f.wt ? 2 : 1);
+        else if (xf && G.on && !p6vk_stream() && !p6vk3d_owns() && !f.through && type != 6 && !c.clear) {
             const int skin = f.wt && xf >= 2;
             if (!f.wt) {
                 if (!sh.screen) memcpy(g_xf_m, sh.m, sizeof g_xf_m);

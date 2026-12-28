@@ -219,7 +219,14 @@ struct render_engine {
     VkDescriptorSet p2d_set;
     VkPipelineLayout p2d_pl;
     VkShaderModule p2d_vs, p2d_fs;
-    VkPipeline p2d_pipe[64];
+    VkPipeline p2d_pipe[128];
+    VkShaderModule xf_vs;            /* geometria en la GPU (p2d_xf.vert) */
+    VkDescriptorSetLayout xf_dsl;
+    VkDescriptorPool xf_dpool;
+    VkDescriptorSet xf_set;
+    VkBuffer xf_vbuf, xf_ibuf, xf_ubuf;
+    VkDeviceMemory xf_vmem, xf_imem, xf_umem;
+    void *xf_vmap, *xf_imap, *xf_umap;
     VkBuffer p2d_vbuf;
     VkDeviceMemory p2d_vmem;
     void *p2d_vmap;
