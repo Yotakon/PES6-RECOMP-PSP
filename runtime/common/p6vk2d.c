@@ -1,5 +1,4 @@
-/* PES6PORT — capa 2D de P6VK (p6vk2d.h). Solo admite el estado que ge.c ha comprobado
- * (modulate con alfa de textura, source-over, ztest ALWAYS); el resto lo informa ge.c. */
+/* PES6PORT — capa 2D de P6VK (p6vk2d.h): listas por framebuffer PSP y lotes para el motor. */
 #include "p6vk2d.h"
 
 #include <math.h>
@@ -9,7 +8,8 @@
 
 #define MAX_TEX   512
 #define MAX_FB    4
-#define MAX_BATCH 1024
+#define MAX_BATCH 4096
+#define MAX_OUT   16384
 #define MAX_VERT  65536
 
 typedef struct { uint64_t key; uint32_t *px; int w, h; render_texture *rt[8]; uint64_t used; } tex2d;
@@ -17,7 +17,6 @@ typedef struct { pes6_p6vk2d_state st; uint32_t first, count; } batch2d;
 typedef struct {
     uint32_t fb;
     int valid;
-    int full, bad;      /* empezo con borrado de color / algo que la capa no sabe dibujar */
     uint32_t nv, nb;
     pes6_p6vk2d_vert v[MAX_VERT];
     batch2d b[MAX_BATCH];
@@ -72,23 +71,17 @@ static list2d *list_of(uint32_t fb, int make) {
     if (!g_list[free_slot]) g_list[free_slot] = (list2d *)malloc(sizeof(list2d));
     list2d *l = g_list[free_slot];
     if (!l) return NULL;
-    l->fb = fb; l->valid = 1; l->nv = l->nb = 0; l->full = l->bad = 0;
+    l->fb = fb; l->valid = 1; l->nv = l->nb = 0;
     return l;
 }
 
 void pes6_p6vk2d_clear(uint32_t fb) {
     list2d *l = list_of(fb, 1);
-    if (l) { l->nv = l->nb = 0; l->full = 1; l->bad = 0; }
+    if (l) l->nv = l->nb = 0;
 }
 
-void pes6_p6vk2d_bad(uint32_t fb) {
-    list2d *l = list_of(fb, 1);
-    if (l) l->bad = 1;
-}
-
-int pes6_p6vk2d_complete(uint32_t fb) {
-    const list2d *l = list_of(fb, 0);
-    return l && l->full && !l->bad && l->nv > 6;   /* algo mas que el fondo del borrado */
+void pes6_p6vk2d_reset(void) {
+    for (int i = 0; i < MAX_FB; i++) if (g_list[i]) g_list[i]->valid = 0;
 }
 
 void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2d_vert *v, uint32_t nv) {
@@ -97,7 +90,6 @@ void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2
     if (l->nv + nv > MAX_VERT || l->nb >= MAX_BATCH) {
         static int told;
         if (!told++) fprintf(stderr, "[p6vk2d] lista 2D llena (%u vertices, %u lotes)\n", l->nv, l->nb);
-        l->bad = 1;
         return;
     }
     memcpy(l->v + l->nv, v, (size_t)nv * sizeof *v);
@@ -120,71 +112,101 @@ static const render_texture *engine_tex(render_engine *e, const pes6_p6vk2d_stat
     return t->rt[k];
 }
 
-int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide) {
-    static render_overlay_batch ob[MAX_BATCH];
+typedef struct { float x0, y0, x1, y1; } box2d;
+
+static box2d box_of(const pes6_p6vk2d_vert *v, uint32_t n) {
+    box2d b = { v[0].x, v[0].y, v[0].x, v[0].y };
+    for (uint32_t i = 1; i < n; i++) {
+        b.x0 = fminf(b.x0, v[i].x); b.y0 = fminf(b.y0, v[i].y);
+        b.x1 = fmaxf(b.x1, v[i].x); b.y1 = fmaxf(b.y1, v[i].y);
+    }
+    return b;
+}
+
+int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide, int keep) {
+    static render_p2d_batch ob[MAX_OUT];
     static render_overlay_vertex *ov;
+    static box2d box[MAX_VERT / 3];
     g_engine = e;
     list2d *l = list_of(fb, 0);
-    if (!l || !l->nv) { render_engine_set_top(e, NULL, 0, NULL); return 0; }
-    if (!ov && !(ov = (render_overlay_vertex *)malloc(sizeof *ov * MAX_VERT))) return 0;
+    const int slot = keep && l ? (int)(l == g_list[0] ? 0 : l == g_list[1] ? 1 : l == g_list[2] ? 2 : 3) : -1;
     const float pad = (float)(wide - 480) / 2.0f, half = 240.0f + pad;
+    if (!l || (!l->nv && !(keep && render_engine_p2d_ready(e, slot)))) {
+        render_engine_set_p2d(e, NULL, 0, -1, 0.0f);
+        return 0;
+    }
+    if (!ov && !(ov = (render_overlay_vertex *)malloc(sizeof *ov * MAX_VERT))) return 0;
+    int w = 0, h = 0;
+    render_engine_size(e, &w, &h);
+    const float sx = (float)w / (float)wide, sy = (float)h / 272.0f;
     uint32_t nb = 0;
     for (uint32_t i = 0; i < l->nb; i++) {
         const batch2d *b = &l->b[i];
         const pes6_p6vk2d_vert *src = l->v + b->first;
+        const uint32_t unit = b->st.unit == 6 ? 6u : 3u, count = b->count - b->count % unit;
         /* Pantalla ancha, igual que ge_vk.c (docs/31): el 2D de lado a lado se estira; el resto
          * queda en los 480 del centro. */
         int whole = 0;
         if (pad > 0) {
             float lo_all = 1e9f, hi_all = -1e9f, narrow = 1e9f;
-            for (uint32_t t = 0; t + 2 < b->count; t += 3) {
-                const float lo = fminf(src[t].x, fminf(src[t + 1].x, src[t + 2].x));
-                const float hi = fmaxf(src[t].x, fmaxf(src[t + 1].x, src[t + 2].x));
-                lo_all = fminf(lo_all, lo); hi_all = fmaxf(hi_all, hi); narrow = fminf(narrow, hi - lo);
+            for (uint32_t t = 0; t + 2 < count; t += 3) {
+                const box2d q = box_of(src + t, 3);
+                lo_all = fminf(lo_all, q.x0); hi_all = fmaxf(hi_all, q.x1); narrow = fminf(narrow, q.x1 - q.x0);
             }
             whole = lo_all <= 0.0f && hi_all >= 480.0f && narrow >= 32.0f;
         }
-        for (uint32_t t = 0; t + 2 < b->count; t += 3) {
-            const float lo = fminf(src[t].x, fminf(src[t + 1].x, src[t + 2].x));
-            const float hi = fmaxf(src[t].x, fmaxf(src[t + 1].x, src[t + 2].x));
-            const float k = pad > 0 && (whole || (lo <= 0.0f && hi >= 480.0f)) ? half / 240.0f : 1.0f;
+        for (uint32_t t = 0; t + 2 < count; t += 3) {
+            const box2d q = box_of(src + t, 3);
+            const float k = pad > 0 && (whole || (q.x0 <= 0.0f && q.x1 >= 480.0f)) ? half / 240.0f : 1.0f;
             for (int m = 0; m < 3; m++) {
                 const pes6_p6vk2d_vert *s = &src[t + m];
                 render_overlay_vertex *o = &ov[b->first + t + m];
                 o->x = (s->x - 240.0f) * k / half;
                 o->y = 1.0f - s->y / 136.0f;     /* el objetivo se lee de abajo arriba */
-                o->z = b->st.depth ? 1.0f - s->z / 65535.0f : 0.0f; o->u = s->u; o->v = s->v;
+                o->z = 1.0f - s->z / 65535.0f; o->u = s->u; o->v = s->v;
                 o->r = (float)(s->col & 0xFF) / 255.0f;
                 o->g = (float)((s->col >> 8) & 0xFF) / 255.0f;
                 o->b = (float)((s->col >> 16) & 0xFF) / 255.0f;
                 o->a = (float)(s->col >> 24) / 255.0f;
+                o->fog = 1.0f;
             }
         }
-        render_overlay_batch *d = &ob[nb];
-        memset(d, 0, sizeof *d);
-        d->verts = ov + b->first;
-        d->depth_test = b->st.depth ? 2 : 0;
-        d->count = b->count - b->count % 3u;
-        if (b->st.tex_key && !(d->tex = engine_tex(e, &b->st))) continue;
+        const render_texture *tex = NULL;
+        if (b->st.tex_key && !(tex = engine_tex(e, &b->st))) continue;
         /* recorte en pixeles del objetivo (filas invertidas) */
-        int w = 0, h = 0;
-        render_engine_size(e, &w, &h);
-        const float sx = (float)w / (float)wide, sy = (float)h / 272.0f;
         const int full = b->st.sx0 <= 0 && b->st.sx1 >= 479;
-        d->scissor = 1;
-        d->sc_x = full ? 0 : (int)(((float)b->st.sx0 + pad) * sx);
-        d->sc_w = full ? w : (int)((float)(b->st.sx1 - b->st.sx0 + 1) * sx);
-        d->sc_y = (int)((float)(271 - b->st.sy1) * sy);
-        d->sc_h = (int)((float)(b->st.sy1 - b->st.sy0 + 1) * sy);
-        if (d->sc_w < 0) d->sc_w = 0;
-        if (d->sc_h < 0) d->sc_h = 0;
-        if (d->sc_x < 0) d->sc_x = 0;
-        if (d->sc_y < 0) d->sc_y = 0;
-        nb++;
+        int cx = full ? 0 : (int)(((float)b->st.sx0 + pad) * sx);
+        int cw = full ? w : (int)((float)(b->st.sx1 - b->st.sx0 + 1) * sx);
+        int cy = (int)((float)(271 - b->st.sy1) * sy);
+        int ch = (int)((float)(b->st.sy1 - b->st.sy0 + 1) * sy);
+        if (cx < 0) cx = 0;
+        if (cy < 0) cy = 0;
+        /* Cada pieza lee lo que dejaron las anteriores: un lote solo junta piezas que no se pisan. */
+        uint32_t start = 0, nbox = 0;
+        for (uint32_t t = 0; t <= count; t += unit) {
+            int cut = t == count;
+            box2d q = { 0, 0, 0, 0 };
+            if (!cut) {
+                q = box_of(src + t, unit);
+                for (uint32_t k = 0; k < nbox && !cut; k++)
+                    cut = q.x0 < box[k].x1 && q.x1 > box[k].x0 && q.y0 < box[k].y1 && q.y1 > box[k].y0;
+            }
+            if (cut && t > start) {
+                if (nb >= MAX_OUT) { static int told; if (!told++) fprintf(stderr, "[p6vk2d] demasiados lotes\n"); break; }
+                render_p2d_batch *d = &ob[nb++];
+                d->verts = ov + b->first + start; d->count = t - start; d->tex = tex;
+                d->zfunc = b->st.zfunc; d->zwrite = b->st.zwrite;
+                d->sc_x = cx; d->sc_y = cy; d->sc_w = cw > 0 ? cw : 0; d->sc_h = ch > 0 ? ch : 0;
+                d->st = b->st.gs;
+                start = t; nbox = 0;
+            }
+            if (t == count) break;
+            box[nbox++] = q;
+        }
     }
-    static const float ident[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
-    render_engine_set_top(e, ob, nb, ident);
-    return (int)nb;
+    render_engine_set_p2d(e, ob, nb, slot, pad > 0 ? pad : 0.0f);
+    if (keep) l->nv = l->nb = 0;                 /* ya esta en el framebuffer guardado */
+    return 1;
 }
 
 void pes6_p6vk2d_release(render_engine *e) {

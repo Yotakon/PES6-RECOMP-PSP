@@ -42,7 +42,7 @@
     X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdBindPipeline) X(CmdSetViewport) \
     X(CmdSetScissor) X(CmdBindDescriptorSets) X(CmdBindVertexBuffers) \
     X(CmdBindIndexBuffer) X(CmdPushConstants) X(CmdDrawIndexed) X(CmdDraw) \
-    X(CmdPipelineBarrier) X(CmdCopyImageToBuffer) X(CmdCopyBufferToImage) \
+    X(CmdPipelineBarrier) X(CmdCopyImageToBuffer) X(CmdCopyBufferToImage) X(CmdCopyImage) X(CmdNextSubpass) \
     X(CmdBlitImage) X(InvalidateMappedMemoryRanges) X(CreateSwapchainKHR) X(DestroySwapchainKHR) X(GetSwapchainImagesKHR) \
     X(AcquireNextImageKHR) X(QueuePresentKHR) X(CreateSemaphore) X(DestroySemaphore) \
     X(DestroySurfaceKHR) X(GetPhysicalDeviceSurfaceSupportKHR) \
@@ -199,7 +199,7 @@ struct render_engine {
     VkDeviceMemory qvmem;
     void *qvmap;
     uint32_t max_quads;
-    VkPipeline pipe_ov, pipe_ov_nz, pipe_ov_zw;
+    VkPipeline pipe_ov, pipe_ov_nz;
     VkPipelineLayout pl_ov;
     VkShaderModule vs_ov, fs_ov;
     VkBuffer ovbuf;
@@ -208,9 +208,24 @@ struct render_engine {
     uint32_t ovcap;
     VkSampler sampler;
     VkSampler samplers2d[8];        /* bit0 lineal, bit1 clamp u, bit2 clamp v */
-    const render_overlay_batch *top;
-    uint32_t ntop;
-    float top_mvp[16];
+    const render_p2d_batch *p2d;
+    uint32_t np2d;
+    int p2d_target;                 /* -1: sobre el cuadro; 0..3: framebuffer PSP guardado */
+    float p2d_pad;
+    VkRenderPass rp_keep;           /* como rp, pero conserva color y profundidad */
+    VkDescriptorSetLayout p2d_dsl;
+    VkDescriptorPool p2d_dpool;
+    VkDescriptorSet p2d_set;
+    VkPipelineLayout p2d_pl;
+    VkShaderModule p2d_vs, p2d_fs;
+    VkPipeline p2d_pipe[16];
+    VkBuffer p2d_vbuf;
+    VkDeviceMemory p2d_vmem;
+    void *p2d_vmap;
+    VkImage p2d_slot_img[4];
+    VkDeviceMemory p2d_slot_mem[4];
+    VkImageView p2d_slot_view[4];
+    int p2d_valid[4];
     render_texture white;
     VkSurfaceKHR surf;
     VkSwapchainKHR sc;
@@ -590,7 +605,7 @@ static int make_pipeline_overlay(render_engine *e, int depth_test, VkPipeline *o
                                                 .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
     VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
                                                  .depthTestEnable = depth_test ? VK_TRUE : VK_FALSE,
-                                                 .depthWriteEnable = depth_test == 2 ? VK_TRUE : VK_FALSE,
+                                                 .depthWriteEnable = VK_FALSE,
                                                  .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL };
     VkPipelineColorBlendAttachmentState ba = { .blendEnable = VK_TRUE,
                                                .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
@@ -618,15 +633,17 @@ static int make_pipeline_overlay(render_engine *e, int depth_test, VkPipeline *o
     return 0;
 }
 
+#include "p2d.inc.c"
+
 static void destroy_engine_resources(render_engine *e) {
     if (!e) return;
     if (e->dev) {
         p_vkDeviceWaitIdle(e->dev);
+        p2d_destroy(e);
         for (int i = 0; i < e->nmpipes; i++) p_vkDestroyPipeline(e->dev, e->mpipes[i].pipe, NULL);
         if (e->pipe2d) p_vkDestroyPipeline(e->dev, e->pipe2d, NULL);
         if (e->pipe_ov) p_vkDestroyPipeline(e->dev, e->pipe_ov, NULL);
         if (e->pipe_ov_nz) p_vkDestroyPipeline(e->dev, e->pipe_ov_nz, NULL);
-        if (e->pipe_ov_zw) p_vkDestroyPipeline(e->dev, e->pipe_ov_zw, NULL);
         if (e->pl_ov) p_vkDestroyPipelineLayout(e->dev, e->pl_ov, NULL);
         if (e->vs_ov) p_vkDestroyShaderModule(e->dev, e->vs_ov, NULL);
         if (e->fs_ov) p_vkDestroyShaderModule(e->dev, e->fs_ov, NULL);
@@ -1048,7 +1065,8 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkAllocateCommandBuffers (%d)", (int)r); return NULL; }
 
     if (make_image(e, width, height, VK_FORMAT_R8G8B8A8_UNORM,
-                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                   VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
                    VK_IMAGE_ASPECT_COLOR_BIT, &e->color_img, &e->color_mem, &e->color_view, err, errlen) != 0 ||
         make_image(e, width, height, VK_FORMAT_D24_UNORM_S8_UINT,
                    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
@@ -1056,6 +1074,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
                    &e->depth_img, &e->depth_mem, &e->depth_view, err, errlen) != 0) {
         render_engine_destroy(e); return NULL;
     }
+    e->p2d_target = -1;
 
     VkAttachmentDescription att[2] = {
         { .format = VK_FORMAT_R8G8B8A8_UNORM, .samples = VK_SAMPLE_COUNT_1_BIT,
@@ -1063,29 +1082,43 @@ static render_engine *engine_create(int width, int height, void *window, char *e
           .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
           .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED, .finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL },
         { .format = VK_FORMAT_D24_UNORM_S8_UINT, .samples = VK_SAMPLE_COUNT_1_BIT,
-          .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+          .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
           .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
           .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED, .finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL } };
     VkAttachmentReference cr = { .attachment = 0, .layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
     VkAttachmentReference dr = { .attachment = 1, .layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
-    VkSubpassDescription sp = { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                .colorAttachmentCount = 1, .pColorAttachments = &cr,
-                                .pDepthStencilAttachment = &dr };
-    VkSubpassDependency dep[2] = { { 0 }, { 0 } };
-    dep[0].srcSubpass = VK_SUBPASS_EXTERNAL; dep[0].dstSubpass = 0;
-    dep[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    dep[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    dep[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    dep[1].srcSubpass = 0; dep[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-    dep[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dep[1].dstStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    dep[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    dep[1].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    /* subpase 0: la escena; subpase 1: el 2D de P6VK, que lee el destino (p2d.frag) */
+    VkAttachmentReference gr = { .attachment = 0, .layout = VK_IMAGE_LAYOUT_GENERAL };
+    VkSubpassDescription sp[2] = {
+        { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1,
+          .pColorAttachments = &cr, .pDepthStencilAttachment = &dr },
+        { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .inputAttachmentCount = 1,
+          .pInputAttachments = &gr, .colorAttachmentCount = 1, .pColorAttachments = &gr,
+          .pDepthStencilAttachment = &dr } };
+    const VkPipelineStageFlags outz = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+        VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    const VkAccessFlags wr_cz = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    const VkAccessFlags rw_cz = wr_cz | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+    VkSubpassDependency dep[4] = {
+        { VK_SUBPASS_EXTERNAL, 0, outz | VK_PIPELINE_STAGE_TRANSFER_BIT, outz,
+          wr_cz | VK_ACCESS_TRANSFER_WRITE_BIT, rw_cz, 0 },
+        { 0, 1, outz, outz | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, wr_cz,
+          rw_cz | VK_ACCESS_INPUT_ATTACHMENT_READ_BIT, VK_DEPENDENCY_BY_REGION_BIT },
+        { 1, 1, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+          VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_INPUT_ATTACHMENT_READ_BIT, VK_DEPENDENCY_BY_REGION_BIT },
+        { 1, VK_SUBPASS_EXTERNAL, outz, VK_PIPELINE_STAGE_TRANSFER_BIT, wr_cz, VK_ACCESS_TRANSFER_READ_BIT, 0 } };
     VkRenderPassCreateInfo rpi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
                                    .attachmentCount = 2, .pAttachments = att,
-                                   .subpassCount = 1, .pSubpasses = &sp,
-                                   .dependencyCount = 2, .pDependencies = dep };
+                                   .subpassCount = 2, .pSubpasses = sp,
+                                   .dependencyCount = 4, .pDependencies = dep };
     r = p_vkCreateRenderPass(e->dev, &rpi, NULL, &e->rp);
+    if (r == VK_SUCCESS) {
+        att[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        att[0].initialLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        att[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        att[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        r = p_vkCreateRenderPass(e->dev, &rpi, NULL, &e->rp_keep);
+    }
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateRenderPass (%d)", (int)r); return NULL; }
     VkImageView fbv[2] = { e->color_view, e->depth_view };
     VkFramebufferCreateInfo fbi = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
@@ -1136,8 +1169,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
 
     if (make_pipeline2d(e, err, errlen) != 0 ||
         make_pipeline_overlay(e, 1, &e->pipe_ov, err, errlen) != 0 ||
-        make_pipeline_overlay(e, 0, &e->pipe_ov_nz, err, errlen) != 0 ||
-        make_pipeline_overlay(e, 2, &e->pipe_ov_zw, err, errlen) != 0) {
+        make_pipeline_overlay(e, 0, &e->pipe_ov_nz, err, errlen) != 0) {
         render_engine_destroy(e); return NULL;
     }
     e->ovcap = 65536;   /* 22 sombras LOD0 (786 v) + balon + clima */
@@ -1149,6 +1181,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     static const uint8_t white[4] = { 255, 255, 255, 255 };
     if (upload_tex(e, white, 1, 1, 1, &e->white, err, errlen) != 0 ||
         bind_tex2d(e, &e->white, err, errlen) != 0) { render_engine_destroy(e); return NULL; }
+    if (p2d_init(e, err, errlen) != 0) { render_engine_destroy(e); return NULL; }
     return e;
 }
 
@@ -1949,14 +1982,6 @@ render_texture *render_texture_create_sampled(render_engine *e, const uint8_t *r
     return t;
 }
 
-void render_engine_set_top(render_engine *e, const render_overlay_batch *batches, uint32_t n,
-                           const float mvp[16]) {
-    if (!e) return;
-    e->top = n ? batches : NULL;
-    e->ntop = batches && mvp ? n : 0;
-    if (mvp) memcpy(e->top_mvp, mvp, sizeof e->top_mvp);
-}
-
 void render_engine_size(const render_engine *e, int *w, int *h) {
     if (w) *w = e ? e->width : 0;
     if (h) *h = e ? e->height : 0;
@@ -2059,6 +2084,7 @@ int render_frame_scene_quads(render_engine *e, const render_instance *inst, uint
             e->draws++;
         }
     }
+    p_vkCmdNextSubpass(e->cmd, VK_SUBPASS_CONTENTS_INLINE);
     p_vkCmdEndRenderPass(e->cmd);
     if (e->readback) {
         VkBufferImageCopy bc = { .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0,
@@ -2122,7 +2148,7 @@ static void draw_overlay_batches(render_engine *e, const render_overlay_batch *b
     for (uint32_t i = 0; i < nbatches; i++) {
         const render_overlay_batch *b = &batches[i];
         if (b->count < 3) continue;
-        const VkPipeline want = b->depth_test == 2 ? e->pipe_ov_zw : b->depth_test ? e->pipe_ov : e->pipe_ov_nz;
+        const VkPipeline want = b->depth_test ? e->pipe_ov : e->pipe_ov_nz;
         if (want != *ovp) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); *ovp = want; }
         const VkDescriptorSet set = b->tex ? b->tex->set2d : e->white.set2d;
         p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl_ov, 0, 1, &set, 0, NULL);
@@ -2167,21 +2193,12 @@ int render_frame_scene_overlay_split(render_engine *e, const render_instance *in
         if (b->count > e->ovcap - total_all) return fail(err, errlen, "render: demasiados vertices de overlay");
         total_all += b->count;
     }
-    static uint32_t offt[1024];
-    const uint32_t ntop = e->ntop < 1024u ? e->ntop : 1024u;
-    for (uint32_t i = 0; i < ntop; i++) {
-        offt[i] = total_all;
-        if (e->top[i].count > e->ovcap - total_all) return fail(err, errlen, "render: demasiados vertices 2D");
-        total_all += e->top[i].count;
-    }
     if (total_all) {
         render_overlay_vertex *dst = (render_overlay_vertex *)e->ovmap;
         for (uint32_t i = 0; i < nmid; i++)
             if (mid_batches[i].count) memcpy(dst + offm[i], mid_batches[i].verts, (size_t)mid_batches[i].count * sizeof *dst);
         for (uint32_t i = 0; i < nbatches; i++)
             if (batches[i].count) memcpy(dst + offb[i], batches[i].verts, (size_t)batches[i].count * sizeof *dst);
-        for (uint32_t i = 0; i < ntop; i++)
-            if (e->top[i].count) memcpy(dst + offt[i], e->top[i].verts, (size_t)e->top[i].count * sizeof *dst);
     }
     static int rtim = -1;
     static double rt[3];
@@ -2199,6 +2216,21 @@ int render_frame_scene_overlay_split(render_engine *e, const render_instance *in
                                   .renderPass = e->rp, .framebuffer = e->fb,
                                   .renderArea = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } },
                                   .clearValueCount = 2, .pClearValues = clears };
+    const int slot = e->p2d_target;
+    if (slot >= 0 && !e->p2d_slot_view[slot]) {
+        if (make_image(e, e->width, e->height, VK_FORMAT_R8G8B8A8_UNORM,
+                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                       VK_IMAGE_ASPECT_COLOR_BIT, &e->p2d_slot_img[slot], &e->p2d_slot_mem[slot],
+                       &e->p2d_slot_view[slot], err, errlen) != 0) return -1;
+    }
+    if (slot >= 0) {
+        if (e->p2d_valid[slot]) {
+            p2d_copy(e, e->p2d_slot_img[slot], e->color_img, 1);
+            rbi.renderPass = e->rp_keep;
+        } else {                                /* VRAM sin escribir: negro */
+            memset(&clears[0], 0, sizeof clears[0]);
+        }
+    }
     p_vkCmdBeginRenderPass(e->cmd, &rbi, VK_SUBPASS_CONTENTS_INLINE);
     VkViewport vp = { 0.0f, 0.0f, (float)e->width, (float)e->height, 0.0f, 1.0f };
     VkRect2D sc = { { 0, 0 }, { (uint32_t)e->width, (uint32_t)e->height } };
@@ -2209,8 +2241,13 @@ int render_frame_scene_overlay_split(render_engine *e, const render_instance *in
     draw_overlay_batches(e, mid_batches, nmid, offm, view_proj, &ovp);
     draw_instances_range(e, inst, split, count, view_proj, &cur_pipe);
     draw_overlay_batches(e, batches, nbatches, offb, view_proj, &ovp);
-    draw_overlay_batches(e, e->top, ntop, offt, e->top_mvp, &ovp);
+    p_vkCmdNextSubpass(e->cmd, VK_SUBPASS_CONTENTS_INLINE);
+    p2d_draw(e);
     p_vkCmdEndRenderPass(e->cmd);
+    if (slot >= 0) {
+        p2d_copy(e, e->color_img, e->p2d_slot_img[slot], e->p2d_valid[slot]);
+        e->p2d_valid[slot] = 1;
+    }
     if (rtim) clock_gettime(CLOCK_MONOTONIC, &rts[1]);
     if (e->readback) {
         VkBufferImageCopy bc = { .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0,

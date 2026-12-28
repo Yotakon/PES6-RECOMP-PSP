@@ -1,0 +1,18 @@
+/* Capa 2D de P6VK en el motor (incluido por render.h): el estado de pixel del GE por lote. */
+#include "p2d_state.h"
+
+typedef struct {
+    const render_overlay_vertex *verts;  /* posicion ya en recorte; z = 1 - zGE/65535 */
+    uint32_t count;
+    const render_texture *tex;
+    int zfunc, zwrite;                   /* prueba del GE (0..7; 1 = siempre) y escritura */
+    int sc_x, sc_y, sc_w, sc_h;
+    render_p2d_state st;
+} render_p2d_batch;
+
+/* Lotes 2D de los siguientes cuadros, en orden; dentro de un lote no hay triangulos que se pisen.
+ * slot < 0: encima de lo que dibuje el cuadro. slot 0..3: sobre el contenido que ese framebuffer
+ * PSP tenia (se conserva entre cuadros, como la VRAM), tambien con n = 0. wide_pad: margen lateral en pixeles PSP. */
+void render_engine_set_p2d(render_engine *e, const render_p2d_batch *b, uint32_t n, int slot,
+                           float wide_pad);
+int render_engine_p2d_ready(const render_engine *e, int slot);   /* 1: el slot ya tiene contenido */

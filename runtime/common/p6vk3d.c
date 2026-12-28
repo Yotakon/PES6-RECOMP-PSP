@@ -118,47 +118,57 @@ static int ensure_engine(void) {
     return 1;
 }
 
-/* Menus: P6VK los dibuja si toda la pantalla salio por la capa 2D; si no, sigue el GE. */
-static int g_menu, g_menu_good;
+/* Menus: todo el 2D es de P6VK, desde la primera primitiva. Lo unico que sigue en el GE es un
+ * cuadro de menu con 3D (P6VK aun no lo dibuja) o un motor que no arranca. */
+static int g_menu, g_menu_3d, g_no_engine, g_was_menu;
 
 int pes6_p6vk3d_menu_scene(void) {
     return g_enabled && psp_mem.ram && !scene_3d();
 }
 
 void pes6_p6vk3d_menu_fail(uint32_t fb) {
-    pes6_p6vk2d_bad(fb & 0x1FFFFF);
-    if (g_menu) g_owners = 0;               /* lo que queda del cuadro lo pinta el GE */
-    g_menu_good = 0;
+    (void)fb;
+    static int told;
+    if (!told++) fprintf(stderr, "[p6vk3d] menu con 3D: ese cuadro lo pinta el GE\n");
+    g_menu_3d = 2;
 }
 
 static const uint8_t *render_menu(uint32_t fb, int *w, int *h) {
     static const float ident[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
+    static uint8_t *out;
+    static size_t cap;
     g_have_px = 0;
-    if (!pes6_p6vk2d_complete(fb & 0x1FFFFF)) g_menu_good = 0;
-    else if (g_menu_good < 2) g_menu_good++;
-    if (g_menu_good < 2 || !ensure_engine()) { g_owners = 0; g_menu = 0; return NULL; }
-    pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w);
+    g_menu = 1; g_owners = 0;
+    if (g_menu_3d) { g_menu_3d--; return NULL; }
+    if (!ensure_engine()) { g_no_engine = 1; return NULL; }
+    /* sin primitivas ni contenido: el framebuffer es lo que escribio la CPU */
+    if (!pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 1)) return NULL;
     char err[512] = "";
     if (render_frame_scene_overlay(g_e, NULL, 0, ident, NULL, 0, err, sizeof err) != 0) {
         if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] menu fallido: %s\n", err);
-        g_owners = 0; g_menu = 0; g_menu_good = 0;
         return NULL;
     }
     int ew = 0, eh = 0;
     const uint8_t *px = render_engine_pixels(g_e, &ew, &eh);
-    if (!px || ew <= 0 || eh <= 0) { g_owners = 0; g_menu = 0; return NULL; }
-    g_owners = 1; g_menu = 1;
+    if (!px || ew <= 0 || eh <= 0) return NULL;
+    /* el alfa del framebuffer PSP es el stencil: en pantalla va opaco */
+    const size_t n = (size_t)ew * (size_t)eh * 4u;
+    if (n > cap) { uint8_t *p = (uint8_t *)realloc(out, n); if (!p) return NULL; out = p; cap = n; }
+    memcpy(out, px, n);
+    for (size_t i = 3; i < n; i += 4) out[i] = 0xFF;
     if (w) *w = ew;
     if (h) *h = eh;
-    return px;
+    return out;
 }
 
 const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {
     if (w) *w = 0;
     if (h) *h = 0;
-    if (pes6_p6vk3d_menu_scene()) return render_menu(fb, w, h);
+    const int menu = pes6_p6vk3d_menu_scene();
+    if (menu != g_was_menu) { pes6_p6vk2d_reset(); g_was_menu = menu; }
+    if (menu) return render_menu(fb, w, h);
     if (!scene_3d()) { g_owners = 0; g_have_px = 0; return NULL; }
-    g_menu = 0; g_menu_good = 0;
+    g_menu = 0;
     const uint32_t sc = pes6_scene(), fr = psp_read32(PES6_SCENE_FRAME);
     if (!ensure_engine()) return NULL;
     if (g_have_px && sc == g_last_sc && fr == g_last_fr && (fb & 0x1FFFFF) == g_last_fb) {
@@ -184,7 +194,7 @@ const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {
             if (model_set >= 0) pes6_render_bridge_set_body_model(g_b, model_set);
         }
     }
-    pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w);
+    pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 0);
     char err[512] = "";
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
@@ -218,5 +228,6 @@ const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {
 }
 
 int pes6_p6vk3d_owns3d(void) {
-    return g_owners && (g_menu ? !scene_3d() : scene_3d());
+    if (pes6_p6vk3d_menu_scene()) return !g_menu_3d && !g_no_engine;
+    return g_owners && !g_menu && scene_3d();
 }

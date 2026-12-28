@@ -29,6 +29,8 @@ add_custom_command(OUTPUT "${SPV_DIR}/render_spv.h"
     COMMAND ${SPV_COMPILE} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/quad.frag" -o "${SPV_DIR}/quad.frag.spv"
     COMMAND ${SPV_COMPILE} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/overlay.vert" -o "${SPV_DIR}/overlay.vert.spv"
     COMMAND ${SPV_COMPILE} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/overlay.frag" -o "${SPV_DIR}/overlay.frag.spv"
+    COMMAND ${SPV_COMPILE} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/p2d.vert" -o "${SPV_DIR}/p2d.vert.spv"
+    COMMAND ${SPV_COMPILE} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/p2d.frag" -o "${SPV_DIR}/p2d.frag.spv"
     COMMAND python3 "${PES6_ROOT}/tools/spv2c_pairs.py" --out "${SPV_DIR}/render_spv.h"
             render_mesh_vert_spv=${SPV_DIR}/mesh.vert.spv
             render_mesh_frag_spv=${SPV_DIR}/mesh.frag.spv
@@ -36,9 +38,11 @@ add_custom_command(OUTPUT "${SPV_DIR}/render_spv.h"
             render_quad_frag_spv=${SPV_DIR}/quad.frag.spv
             render_overlay_vert_spv=${SPV_DIR}/overlay.vert.spv
             render_overlay_frag_spv=${SPV_DIR}/overlay.frag.spv
+            render_p2d_vert_spv=${SPV_DIR}/p2d.vert.spv
+            render_p2d_frag_spv=${SPV_DIR}/p2d.frag.spv
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh.vert" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh.frag"
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders/quad.vert" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/quad.frag"
-            "${CMAKE_CURRENT_SOURCE_DIR}/shaders/overlay.vert" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/overlay.frag"
+            "${CMAKE_CURRENT_SOURCE_DIR}/shaders/overlay.vert" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/overlay.frag" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/p2d.vert" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/p2d.frag"
             "${PES6_ROOT}/tools/spv2c_pairs.py"
     COMMENT "render shaders -> SPIR-V")
 add_custom_target(render_shaders DEPENDS "${SPV_DIR}/render_spv.h")

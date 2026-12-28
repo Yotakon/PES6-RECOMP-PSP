@@ -3479,38 +3479,47 @@ static uint64_t p6vk2d_key(const texture *t) {
 
 /* Una primitiva "through" para la capa 2D de P6VK, con los vertices ya en g_verts. */
 static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
-    const int blend_ok = c->blend && c->blend_a == 2 && c->blend_b == 3 && c->blend_eq == 0;
-    const int atest_ok = !c->atest || (c->atest_func == 6 && c->atest_ref == 0);
-    const int tex_ok = !c->textured || (c->tex_func == 0 && c->tex_alpha && !(S.cmd[C_TEXFUNC] & 0x10000));
-    /* El HUD usa ALWAYS o GEQUAL con z = 65534, la mas cercana: queda delante de toda la escena. */
-    int z_ok = !c->ztest || c->ztest_func == 1;
-    /* En menus no hay 3D: el Z-buffer es solo del 2D y P6VK hace la misma prueba GEQUAL. */
-    const int depth = p6vk_menu() && c->ztest && c->ztest_func == 7 && c->atest && !(S.cmd[0xE7] & 1);
-    if (depth) z_ok = 1;
-    else if (p6vk_menu() && c->ztest) z_ok = 0;   /* otra prueba de profundidad en menus: la pinta el GE */
-    else if (!z_ok && c->ztest_func == 7) {
-        z_ok = 1;
-        for (uint32_t i = 0; i < n; i++) if (g_verts[i].z < 65534.0f) z_ok = 0;
-    }
-    const int other = (S.cmd[0x27] & 1) || (S.cmd[0x24] & 1) || (S.cmd[0x28] & 1) || c->write_mask;
-    if (!blend_ok || !atest_ok || !tex_ok || !z_ok || other) {
-        static int told;
-        if (told++ < 20)
-            fprintf(stderr, "[p6vk2d] estado sin soporte, no se dibuja: bl %d %d,%d,%d at %d %d/%d func %d a %d "
-                    "zt %d %d otros %d\n", c->blend, c->blend_a, c->blend_b, c->blend_eq, c->atest, c->atest_func,
-                    c->atest_ref, c->tex_func, c->tex_alpha, c->ztest, c->ztest_func, other);
-        if (p6vk_menu()) pes6_p6vk3d_menu_fail(vram_addr(S.cmd[C_FBP]));
-        return;
-    }
+    if (type < 3) return;                        /* lineas y puntos: el GE tampoco los dibuja */
     pes6_p6vk2d_state st;
     memset(&st, 0, sizeof st);
-    st.depth = depth;
+    st.unit = type == 6 ? 6 : 3;
     st.sx0 = c->sx0; st.sy0 = c->sy0; st.sx1 = c->sx1; st.sy1 = c->sy1;
-    if (c->textured) {
+    st.zfunc = 1;
+    render_p2d_state *g = &st.gs;
+    g->fmt = (uint32_t)c->fb_fmt;
+    if (c->clear) {                              /* borrado: color y/o alfa y/o profundidad */
+        g->write_mask = (c->clear_color ? 0u : 0x00FFFFFFu) | (c->clear_alpha ? 0u : 0xFF000000u);
+        st.zwrite = c->clear_depth;
+    } else {
+        if (c->ztest && c->ztest_func != 1) {
+            st.zfunc = c->ztest_func;
+            if (!p6vk_menu()) {
+                /* En partido el Z-buffer es el de la escena 3D, sin la escala del GE: el HUD usa
+                 * GEQUAL con z = 65534 (delante de todo). Otra cosa no se puede comparar. */
+                for (uint32_t i = 0; i < n; i++)
+                    if (g_verts[i].z < 65534.0f) {
+                        static int told;
+                        if (!told++) fprintf(stderr, "[p6vk2d] 2D de partido con profundidad %d z %.0f: sin dibujar\n",
+                                             c->ztest_func, g_verts[i].z);
+                        return;
+                    }
+                st.zfunc = 1;
+            }
+        }
+        st.zwrite = p6vk_menu() && c->ztest && c->zwrite;
+        g->textured = (uint32_t)c->textured;
+        g->tex_func = (uint32_t)c->tex_func; g->tex_alpha = (uint32_t)c->tex_alpha; g->env = c->env & 0xFFFFFFu;
+        g->atest = (uint32_t)c->atest; g->atest_func = (uint32_t)c->atest_func;
+        g->atest_ref = (uint32_t)c->atest_ref; g->atest_mask = (uint32_t)c->atest_mask;
+        g->blend = (uint32_t)c->blend; g->blend_a = (uint32_t)c->blend_a; g->blend_b = (uint32_t)c->blend_b;
+        g->blend_eq = (uint32_t)c->blend_eq; g->fix_a = c->fix_a & 0xFFFFFFu; g->fix_b = c->fix_b & 0xFFFFFFu;
+        g->write_mask = c->write_mask;
+        if (c->dither)
+            for (int y = 0; y < 4; y++) g->dmx[y] = (S.cmd[C_DITHER0 + y] & 0xFFFFu) | 0x10000u;
+    }
+    if (g->textured) {
         st.tex_key = p6vk2d_key(&c->tex);
-        if (!st.tex_key) { static int told; if (!told++) fprintf(stderr, "[p6vk2d] formato %d sin soporte\n", c->tex.fmt);
-            if (p6vk_menu()) pes6_p6vk3d_menu_fail(vram_addr(S.cmd[C_FBP]));
-            return; }
+        if (!st.tex_key) { static int told; if (!told++) fprintf(stderr, "[p6vk2d] formato %d: el GE tampoco lo decodifica\n", c->tex.fmt); return; }
         st.linear = c->linear; st.clamp_u = c->tex.clamp_u; st.clamp_v = c->tex.clamp_v;
         if (pes6_p6vk2d_need_texture(st.tex_key)) {
             uint32_t *px = (uint32_t *)malloc((size_t)c->tex.w * (size_t)c->tex.h * 4u);
@@ -3521,9 +3530,13 @@ static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
             free(px);
         }
     }
+    /* un borrado completo tapa todo lo anterior */
+    if (c->clear && c->clear_color && c->clear_alpha && c->clear_depth && c->sx0 <= 0 && c->sy0 <= 0 &&
+        c->sx1 >= 479 && c->sy1 >= 271)
+        pes6_p6vk2d_clear(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF);
     static pes6_p6vk2d_vert out[3 * 4096];
     uint32_t no = 0;
-    const float iw = c->textured ? 1.0f / (float)c->tex.w : 0.0f, ih = c->textured ? 1.0f / (float)c->tex.h : 0.0f;
+    const float iw = g->textured ? 1.0f / (float)c->tex.w : 0.0f, ih = g->textured ? 1.0f / (float)c->tex.h : 0.0f;
 #define OUT(X, Y, U, V, C, Z) do { if (no < 3 * 4096) { pes6_p6vk2d_vert *o = &out[no++]; \
         o->x = (X); o->y = (Y); o->u = (U) * iw; o->v = (V) * ih; o->col = (C); o->z = (Z); } } while (0)
     if (type == 6) {                             /* sprites, como ge_vk.c */
@@ -3811,7 +3824,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         const int two_d = (p6vk3d_owns() || menu) && f.through && pes6_p6vk2d_prim;
         if (menu && drawable && !sub && !f.through && !c.clear)
             pes6_p6vk3d_menu_fail(vram_addr(S.cmd[C_FBP]));
-        if (two_d && drawable && c.clear && c.clear_color)
+        if (two_d && !menu && drawable && c.clear && c.clear_color)
             pes6_p6vk2d_clear(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF);
         if (drawable && !sub && (!p6vk3d_owns() || two_d)) {
         uint32_t n = 0;
@@ -3976,18 +3989,9 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 }
             }
         }
-        if (!sub && drawable && two_d && !c.clear) p6vk2d_capture(&c, type, n);
-        /* Menus: el color del borrado es el fondo de la pantalla (en partido detras va el 3D). */
-        if (!sub && drawable && two_d && c.clear && c.clear_color && menu && n) {
-            const uint32_t col = g_verts[n - 1].col | 0xFF000000u;
-            const pes6_p6vk2d_vert q[6] = {
-                { .x = 0, .y = 0, .col = col }, { .x = 480, .y = 0, .col = col }, { .x = 0, .y = 272, .col = col },
-                { .x = 480, .y = 0, .col = col }, { .x = 480, .y = 272, .col = col }, { .x = 0, .y = 272, .col = col } };
-            pes6_p6vk2d_state st;
-            memset(&st, 0, sizeof st);
-            st.sx1 = 479; st.sy1 = 271;
-            pes6_p6vk2d_prim(vram_addr(S.cmd[C_FBP]) & 0x1FFFFF, &st, q, 6);
-        }
+        /* Menus: el framebuffer PSP entero es de P6VK, borrados incluidos. En partido detras va el 3D
+         * y un borrado de color solo vacia la lista 2D (arriba). */
+        if (!sub && drawable && two_d && (!c.clear || menu)) p6vk2d_capture(&c, type, n);
         if (!sub && drawable && !p6vk3d_owns()) {    /* drawable = 0: la pieza la sustituye la malla */
 #ifdef PES6_HAVE_GL
             if (G.on) gl_draw(&c, type, n);
@@ -4015,7 +4019,10 @@ static void block_transfer(uint32_t arg) {
     uint32_t bpp = (arg & 1) ? 4 : 2;
     if (src < 0x04000000u) src = vram_addr(src);
     if (dst < 0x04000000u) dst = vram_addr(dst);
-    if (p6vk_menu() && (dst & 0x1F000000u) == 0x04000000u) pes6_p6vk3d_menu_fail(dst);
+    if (p6vk3d_owns() && (dst & 0x1F000000u) == 0x04000000u) {
+        static int told;
+        if (!told++) fprintf(stderr, "[p6vk2d] copia de bloques a VRAM %x: P6VK no la ve\n", dst);
+    }
 
     g_stats.transfers++;
     for (uint32_t y = 0; y < h; y++) {
