@@ -184,11 +184,12 @@ jobs:
           test -s build/game_bridge_eye.ppm
           ./build/render/game_bridge_test build/game_root build/game_bridge_light.ppm --width 640 --height 480 --frames 2 --face-id 1 --light
           test -s build/game_bridge_light.ppm
-          echo 1 > build/game_root/inner.txt
+          mkdir -p build/game_root/config
+          echo 1 > build/game_root/config/inner.txt
           ./build/render/game_bridge_test build/game_root build/game_bridge_inner.ppm --width 640 --height 480 --frames 2 --body-tex --inner
           test -s build/game_bridge_inner.ppm
           head -c 2 build/game_bridge_inner.ppm | grep -q P6
-          rm build/game_root/inner.txt
+          rm build/game_root/config/inner.txt
           ./build/render/game_bridge_test build/game_root build/game_bridge_ball_orig.ppm --width 640 --height 480 --frames 2 --ball-orig
           test -s build/game_bridge_ball_orig.ppm
           head -c 2 build/game_bridge_ball_orig.ppm | grep -q P6
