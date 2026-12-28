@@ -17,5 +17,7 @@ void pes6_widescreen_frame(void);
  * 136/f, so the PSP sees 384/272 = 1.41x closer) and 384 x aspect wide, in a match and training only. The game
  * then places the 3D and the indicator by its own matrices; the 2D HUD is untouched. */
 void pes6_widescreen_set_ps2_view(int on);
+/* Ancho actual del cuadro del partido en pixeles PSP (480..1024). */
+int pes6_widescreen_width(void);
 
 #endif

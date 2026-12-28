@@ -91,6 +91,7 @@ void pes6_vk_set_cache(const char *path);
 #include "p6mesh.h"
 #include "mesh.h"
 #include "ge.h"
+#include "p6vk3d.h"
 #include "mpeg.h"
 #include "net.h"
 #include "osk.h"
@@ -2231,7 +2232,12 @@ static void capture_notice(void) {
 static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     const uint32_t fb = (uint32_t)fb_stride, stride = (uint32_t)(fb_stride >> 32);
     const int fmt = (int)(fmt_w_h & 0xFF), w = (int)((fmt_w_h >> 8) & 0xFFFFFF), h = (int)(fmt_w_h >> 32);
-    if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0) {
+    int p6w = 0, p6h = 0;
+    const uint8_t *p6 = pes6_p6vk3d_render(&p6w, &p6h);
+    if (p6) {
+        pes6_ge_gl_flush_frame();
+        pes6_ge_gl_present_image((const uint32_t *)p6, p6w, p6h, g_w, g_h);
+    } else if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0) {
         pes6_ge_gl_present_pixels(g_pixels, w, h);
     }
     if (atomic_load(&g_sm_on)) save_menu_draw();
@@ -3830,6 +3836,7 @@ void android_main(struct android_app *app) {
     pes6_watchdog_init(&g_frames);               /* y un bloqueo de 3 s, la pila de cada hilo */
     LOGI("data directory: %s", dir);
     load_env(dir);
+    pes6_p6vk3d_init(dir);
     layout_load(dir);
     {   /* the port's own screens in the phone's language (lang.h) */
         char lang[3] = { 0 };

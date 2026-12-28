@@ -916,8 +916,17 @@ static const float *live_rig(void) {
 }
 
 static uint32_t push_rig(const float *r, int low13);
+extern void pes6_render_bridge_capture_active(uint32_t node, const float *t1, int nbones) __attribute__((weak));
 static uint32_t g_capture_node;
 static int g_capture_bones = 19;
+enum { CAP_RING = 256 };
+static struct { uint32_t node; int nbones; float t1[19 * 16]; } g_cap[CAP_RING];
+static uint32_t g_cap_next;
+static void cap_bridge_job(uint64_t slot, uint64_t unused) {
+    (void)unused;
+    if (pes6_render_bridge_capture_active)
+        pes6_render_bridge_capture_active(g_cap[slot].node, g_cap[slot].t1, g_cap[slot].nbones);
+}
 void pes6_p6mbody_capture_node(uint32_t node, int nbones) {
     g_capture_node = node;
     g_capture_bones = nbones;
@@ -928,6 +937,15 @@ void pes6_p6mbody_capture_node(uint32_t node, int nbones) {
     push_rig(r, nbones == 13);
     pthread_mutex_unlock(&g_mu);
     pes6_ps2shadows_capture_node(node, r, nbones == 13);
+    if (pes6_render_bridge_capture_active && node) {
+        const uint32_t slot = g_cap_next++ % CAP_RING;
+        const int n = nbones == 13 ? 13 : 19;
+        g_cap[slot].node = node;
+        g_cap[slot].nbones = nbones;
+        memset(g_cap[slot].t1, 0, sizeof g_cap[slot].t1);
+        memcpy(g_cap[slot].t1, r, (size_t)n * 16u * sizeof(float));
+        pes6_ge_post(cap_bridge_job, slot, 0);
+    }
 }
 void pes6_p6mbody_capture(void) { pes6_p6mbody_capture_node(g_capture_node ? g_capture_node : pes6_ge_node(), g_capture_bones); }
 
@@ -1426,6 +1444,8 @@ static void report_lost(void) {
     memset(g_lost, 0, sizeof g_lost);
 }
 
+extern int pes6_p6vk3d_owns3d(void) __attribute__((weak));
+
 static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr, int nweights,
                 const pes6_ge_mesh **mesh) {
     if (nweights < 1) return 0;
@@ -1531,6 +1551,15 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
         const int db = db_cache;
         if (db > 0) pm = db;
         if (pm > 0 && pm < 8192 && model >= 0 && model <= 148) g_player_model[pm] = model + 1;
+        /* P6VK dibuja los cuerpos con el puente y el rig vivo: no necesita la malla GE ni
+         * el rig/bits de p6mbody por primitiva. Solo el nodo y el jugador para capturar su
+         * textura de cuerpo. */
+        if (pes6_p6vk3d_owns3d && pes6_p6vk3d_owns3d()) {
+            g_hook_node = (int)r.node;
+            g_hook_player = db;
+            *mesh = NULL;
+            return 1;
+        }
     }
     const float *bones = NULL;
     (void)pes6_ge_bones(&bones);
