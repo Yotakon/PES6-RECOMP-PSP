@@ -1,0 +1,195 @@
+loaded PT_LOAD vaddr=0x08804000 filesz=0x1D2070 memsz=0x1408000 (ends 0x09C0C000)
+[tuning] menu_idle_step = 0 (original 1): main menu: frames counted per frame without input (0 = no going back to the title)
+[tuning] attract_cycle_step = 0 (original 1): title: attract counter step (0 = never the demo)
+[camera] PS2 view, camera type the game's own option
+[rules] match at 60 Hz (the menu's choice; a WIRELESS opponent at 30 brings it to 30)
+[assets] P6PAK build/assets/stadiums.p6pak: 11 malla(s) P6M de estadio
+[assets] 11 malla(s) P6M de estadio en build/assets/stadiums (con P6PAK)
+[stadiums] 1 in build/stadiums
+[p6mbody] 149 cuerpo(s) P6M nativo(s) en build/assets/bodies; pose del rig vivo
+[lang] English (from the locale C.UTF-8)
+[gameplay] controls PS2
+[version] Original: saves in build/SAVEDATA, mods none
+[kits] assets: 0 entrada(s) PC (0 PNG interno, 0 config, 0 asset) y 0 PS2 en (sin kits.p6pak)
+[balls] no hay assets/balls/*.p6m
+[net] repeats per datagram: auto (from the other side's reports)
+ge_vk: fill-rate options 0x7
+ge_vk: llvmpipe (LLVM 20.1.2, 256 bits), Vulkan 1.4
+ge_vk: fixed meshes: 24 MB of vertices, 4 MB of indices
+ge_vk: internal resolution 480x272, textures sharp, picture scaled smoothly
+entry 0x089943DC  gp=0x089DE060 sp=0x087FF000  (3000 s)
+ge: on its own thread
+AllocPartition -> uid 0x10000 at 0x09FF8000 size 32768 (ends 0x0A000000)
+entering scheduler
+AllocPartition -> uid 0x10001 at 0x09C0C000 size 2404352 (ends 0x09E57000)
+GetBlockHeadAddr(uid=0x10001) -> 0x09C0C000 (size 2404352, ends 0x09E57000)
+- PES6 for PSP No.0001 - (Sep 29 2006 20:03:03)
+[rules] matches now at 60 Hz
+AllocPartition -> uid 0x10002 at 0x09FF4000 size 16384 (ends 0x09FF8000)
+AllocPartition -> uid 0x10003 at 0x09FF2000 size 8192 (ends 0x09FF4000)
+AllocPartition -> uid 0x10004 at 0x09FF0000 size 8192 (ends 0x09FF2000)
+AllocPartition -> uid 0x10005 at 0x09FEE000 size 8192 (ends 0x09FF0000)
+AllocPartition -> uid 0x10006 at 0x09FDE000 size 65536 (ends 0x09FEE000)
+AllocPartition -> uid 0x10007 at 0x09FCE000 size 65536 (ends 0x09FDE000)
+AllocPartition -> uid 0x10008 at 0x09FAE000 size 131072 (ends 0x09FCE000)
+[rules] WIRELESS: players ease towards each state message for 6 frames (game: 3)
+ge_vk: pipeline cache on (0 bytes loaded)
+psprecomp: savedata mode 0 (0 bytes) build/SAVEDATA/ULES004760013000 -> 0x80110307
+psprecomp: message dialog (options 0x1): No Option File found. Here you can overwrite save the default Option File, or create a new one.
+psprecomp: savedata mode 3 (1191936 bytes) build/SAVEDATA/ULES004760013000 -> 0x00000000
+psprecomp: message dialog (options 0x1): From here on, save or load an Option File using "PES Data control" under "OPTIONS". Load or save at least once and Auto Save will be enabled.
+ge_vk: memory: textures 1 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 3; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 1 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 3; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 2 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[capture] vblank 1940 -> /tmp/out/ge_s3_000200.ppm
+ge_vk: memory: textures 6 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 6 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 7 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[capture] vblank 2970 -> /tmp/out/ge_s4_000700.ppm
+ge_vk: memory: textures 7 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 8 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[capture] vblank 4270 -> /tmp/out/ge_s4_002000.ppm
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 9 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 5; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 10 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+ge_vk: memory: textures 10 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[weather] winter exhibition: clear
+ge_vk: memory: textures 12 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 6; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[capture] vblank 6649 -> /tmp/out/ge_s5_000300.ppm
+ge_vk: memory: textures 17 MB, vertex buffers 12 MB, xf blocks 0 MB, pipelines 12; fixed meshes: 0 of 524288 vertices, 0 of 2097152 indices at most, 0 restarts
+[p6mbody] poses guardadas por cuadro: hasta 17 (caben 256)
+[p6mbody] 10 s: 0 nodos P6M; primitivas del juego: 313773 sin modelo, 0 sin piezas, 0 sin pose; 0 ms en huesos
+[p6mbody]   sin modelo: bloque 090fe090, 25382 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 0911f340, 50764 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 091251c0, 36701 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 0912a0d0, 45619 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 0912e7d0, 233 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 09138a10, 101528 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 09144030, 7546 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 0914ae00, 9604 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 09152e10, 14406 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 0915cc10, 38 primitivas (ningun trozo reconocido)
+[p6mbody]   sin modelo: bloque 09164210, 21952 primitivas (ningun trozo reconocido)
+[p6mbody]   identidad directa 313773, deducida 0; a la PSP: sin piezas 0, pieza ausente 0
+[p6mbody] por cuadro: 0.1 ms reconociendo 914 primitivas, 0.0 ms dibujando; mallas en la GPU 0 reutilizadas, 0 nuevas
+[faces] 0 malla(s) P6M de cara en assets/heads; 0 jugador(es) con botin
+[p6mbody] bloque 09ab0480: modelo 0 (body0996.p6m)
+[p6mbody] bloque 09ab0480: modelo 5 (body1001.p6m)
+[p6mbody] bloque 09ab0480: modelo 16 (body1012.p6m)
+[p6mbody] bloque 09ab0480: modelo 23 (body1019.p6m)
+[p6mbody] bloque 09ab0480: modelo 48 (body1044.p6m)
+[p6mbody] bloque 09ab0480: modelo 49 (body1045.p6m)
+[p6mbody] bloque 09add480: modelo 19 (body1015.p6m)
+[p6mbody] bloque 09add480: modelo 147 (body1143.p6m)
+[p6mbody] modelo del kit 49 -> body1045.p6m
+[p6mbody] modelo del kit 147 -> body1143.p6m
+ge_vk: vertex buffer 16 MB (1 grows)
+ge_vk: vertex buffer 16 MB (2 grows)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+ge_vk: vertex buffer 16 MB (3 grows)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04197a00: otro cuerpo en la misma memoria (trozo 04199c70)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 04190100: otro cuerpo en la misma memoria (trozo 04192370)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 09acffe0: modelo 0 (body0996.p6m)
+[p6mbody] bloque 09acffe0: modelo 48 (body1044.p6m)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 09afc840: modelo 0 (body0996.p6m)
+[p6mbody] bloque 09afc840: modelo 19 (body1015.p6m)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 041e3400: otro cuerpo en la misma memoria (trozo 041e5670)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[p6mbody] bloque 04188800: otro cuerpo en la misma memoria (trozo 0418aa70)
+[capture] vblank 7628 -> /tmp/out/ge_s8_000530.ppm
+
+[watchdog] run limit reached
+  (no function trace -- build the generated code with PSPRECOMP_TRACE to enable it)
+game thread user CPU: -1.00 s
+GE thread CPU: 2.78 s (game waited for it 1.63 s)
+guest ra=0x08994E84 sp=0x09FFFA60 a0=0x09FFFA70 a1=0x00000001 s0=0x089EC690
+dispatch: 189834 registered, 0 misses
+bad mem accesses: 0
+scene stack: (8,530) (0,530) (0,530) (0,0)
+vblanks: 7628  io bytes: 17764352  sas frames: 17234  audio blocks: 0
+sas: 3 of 32 voices playing
+  voice  1: sustain env 0x40000000 rates a 4096 d 16384 s 0x40000000 r 32768 modes 0/3/0/1
+  voice  4: sustain env 0x40000000 rates a 4096 d 16384 s 0x40000000 r 32768 modes 0/3/0/1
+  voice 16: sustain env 0x40000000 rates a 469762048 d 16384 s 0x40000000 r 268435456 modes 0/3/0/1
+ge: 40001 lists, 22590398 commands, 2151016 prims (2118492 textured), 11348702 vertices, 0 pixels, 0 transfers
+ge texture memo: 1901876 reused, 216616 resolved
+ge gpu (vulkan): 2108652 primitives in 237974 draw calls, 472 texture uploads, 5999 target switches, 5995 presents, internal resolution 480x272, 15 pipelines
+ge gpu targets: 0x000000 0x044000
+ge prims: triangles=756 tri-strip=1705026 sprites=445234  (not drawn: 0)
+ge depth: zb=0x04088000 stride=512 test=1 func=7 write=1  clearmode=0x0  minz=0 maxz=65535
+ge target: fb=0x04000000 stride=512 fmt=1  tex=0x0968E690 128x16 fmt=4 swizzled
+display framebuffer 0x04044000
+atrac: 2 streams opened, 1570 frames requested (0 decoded; built without libavcodec), 0 loops
+audio ch5: 1569 blocks, 72.9 s of sound
+audio ch6: 17234 blocks, 100.0 s of sound
+resident overlays:
+  0x08C16000 id=0x03 leagueWork.ovl           code=0x40 data=0x80 bss=0xBF200  (NOT recompiled)
+  0x08D17800 id=0x0F training_free.ovl        code=0x34ED0 data=0x1F70 bss=0x80
+  0x08D4E800 id=0x11 game.ovl                 code=0x34A638 data=0x1A188 bss=0x18280
+threads (virtual time 100014609 us):
+  0x40000 user_main            entry=0x089944B0 prio=32  running wait=- ra=0x088149E4 sp=0x09FFFAA0
+  0x4000B kt thread            entry=0x0882CE90 prio=21  blocked wait=sema 0x40008 'kt sema' count=0 ra=0x0880CDE4 sp=0x09FF3FA0
+  0x4000C kt thread            entry=0x0882CE60 prio=22  blocked wait=sema 0x40009 'kt sema' count=0 ra=0x0880CDE4 sp=0x09FF1F90
+  0x4000D kt thread            entry=0x0882CE14 prio=23  blocked wait=sema 0x4000A 'kt sema' count=0 ra=0x0880CDE4 sp=0x09FEFF90
+  0x40010 thread 1             entry=0x088CA0CC prio=18  blocked wait=time ra=0x08992264 sp=0x09FEDF90
+  0x40011 thread 2             entry=0x088CA084 prio=17  blocked wait=sleep ra=0x088CA0AC sp=0x09FDDFB0
+  0x40014 At3 Sound Thread     entry=0x088CADBC prio=16  blocked wait=time ra=0x088CADD8 sp=0x09FCDF80
+  alarm 0x40012 handler=0x088CA3B8 due in 9314 us
+  last 16 firmware calls that returned zero, newest first
+  (note: success is also zero -- see the comment in hle.c):
+    0x6AD345D7  sceKernelSetGPO
+    0x5F10D406  sceKernelCpuResumeIntr
+    0x5F10D406  sceKernelCpuResumeIntr
+    0x5F10D406  sceKernelCpuResumeIntr
+    0x5F10D406  sceKernelCpuResumeIntr
+    0x5F10D406  sceKernelCpuResumeIntr
+    0x5F10D406  sceKernelCpuResumeIntr
+    0x289D82FE  sceDisplaySetFrameBuf
+    0x46F186C3  sceDisplayWaitVblankStartCB
+    0x984C27E7  sceDisplayWaitVblankStart
+    0xA3589D81  __sceSasCore
+    0x3F53E640  sceKernelSignalSema
+    0x4E3A1105  sceKernelWaitSema
+    0x3F53E640  sceKernelSignalSema
+    0x4E3A1105  sceKernelWaitSema
+    0x74AE582A  __sceSasGetEnvelopeHeight
+capture /tmp/out/ge_8_530.ppm: ok
