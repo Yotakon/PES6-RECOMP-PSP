@@ -513,3 +513,14 @@ que esos fallos no se reproducen aqui. Vuelve el dibujo de la 1.1.88; `PES6_P6VK
 P6VK usa el dispositivo Vulkan de ge_vk y su imagen se copia (volteada) a la pantalla en la GPU: ya no
 baja a memoria, se copia en CPU y se vuelve a subir. `PES6_P6VK_DIRECT=0` vuelve al camino anterior.
 Falta: la CPU aun espera a la GPU al terminar el cuadro, y las transformaciones siguen en CPU.
+
+## Geometria en la GPU (partido)
+
+En partido, los vertices llegan a P6VK en espacio del modelo y `runtime/render/shaders/p2d_xf.vert`
+los transforma e ilumina (mismas cuentas que `ge.vert`); la etapa de pixel sigue siendo `p2d.frag`.
+Cubre las primitivas del juego y las mallas (cuerpos, piezas y estadio P6M). Siguen en la CPU: menus,
+2D, borrados, sombreado plano y estados que leen el destino. `PES6_P6VK_GPUGEO=0` lo desactiva.
+
+Comprobado en PC (llvmpipe, 960x544) contra el camino de CPU: 8@200, 8@561 y 8@900, con y sin
+estadio de PS2, 0 VUIDs; diferencias solo de pixeles sueltos. El rendimiento en el telefono no esta
+medido. Pendiente: vertices de las mallas guardados en la GPU (hoy se copian cada cuadro).
