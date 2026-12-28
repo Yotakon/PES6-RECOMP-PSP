@@ -75,6 +75,7 @@ add_executable(game_bridge_test
     "${COMMON}/ps2vis.c"
     "${COMMON}/mesh.c"
     "${COMMON}/playerlist.c"
+    "${COMMON}/confdir.c"
     "${COMMON}/inner.c"
     "${COMMON}/p6mcloth.c"
     "${COMMON}/render_bridge.c"
