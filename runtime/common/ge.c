@@ -2632,6 +2632,11 @@ void pes6_ge_p6m_report(FILE *out) {
 }
 
 /* Malla P6M completa (cara, pelo, cuerpo, estadio): sus piezas van encadenadas en `hair`. */
+#ifdef PES6_HAVE_GL
+static int p6vk_geometry_ok(const draw_ctx *c);
+static int p6vk_geometry_begin(const vshared *sh, int has_col, int mode);
+#endif
+
 GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
     if (p6vk3d_owns()) return;               /* 3D en P6VK: se conservan las capturas */
     if (!g_mesh_env) mesh_env();
@@ -2768,7 +2773,8 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
 #ifdef PES6_HAVE_GL
         g_xf_prim = 0;
         g_xf_bone = -1;
-        if (G.on && !p6vk_stream() && !c->clear && xf_wanted() >= 2) {
+        if (p6vk_geometry_ok(c)) p6vk_geometry_begin(&sh, f.col >= 4, 2);
+        else if (G.on && !p6vk_stream() && !c->clear && xf_wanted() >= 2) {
             pvw_matrix(g_xf_m);
             const int bi = xf_block_new(&sh, 0, 2);
             if (bi >= 0) { g_xf_prim = 2; g_xf_bone = bi; }
@@ -2784,7 +2790,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
     static uint32_t fixed_src[MAX_VERTS];            /* de qué vértice de la malla viene cada esquina */
     int fixed_mode = skinned ? 2 : 0;
     if (!skinned) { g_xf_prim = 0; g_xf_bone = -1; }     /* cada pasada decide su ruta */
-    int fixed_try = fixed_mode && m->uid && g_xf_prim == 2;
+    int fixed_try = fixed_mode && m->uid && g_xf_prim == 2 && !p6vk_stream();    /* la malla fija es de ge_vk */
     /* Tela en la GPU: solo en la malla fija (el shader busca el nodo por el indice del vertice). */
     const uint32_t cloth_at = skinned && m->cloth_uid && m->cloth_node ? cloth_vk_offsets(m->cloth_slot) : 0;
     /* Cara con gestos: vértices y los 15 desplazamientos quedan en la GPU (modo 3); la CPU solo
@@ -2889,6 +2895,10 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
             if (g_p6m_scene_active && fixed_mode == 1) g_p6m.fallback_mem++;
         }
     }
+#endif
+#ifdef PES6_HAVE_GL
+    /* P6VK: las mallas rigidas (estadio, piezas de cabeza) tambien las mueve la GPU. */
+    if (!skinned && p6vk_geometry_ok(c)) p6vk_geometry_begin(&sh, f.col >= 4, 1);
 #endif
     while (done < last) {
         uint32_t n = 0;
