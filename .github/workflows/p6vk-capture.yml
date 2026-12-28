@@ -14,10 +14,13 @@ concurrency:
   group: p6vk-capture
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - name: Comprobar secreto
         env: { T: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
@@ -127,19 +130,32 @@ jobs:
           PES6_GPU: "1"
           PES6_VK_LIB: libvulkan.so.1
           PES6_STOP_AT: "8@530"
+          PES6_SECONDS: "3000"   # lavapipe es mucho mas lento que el telefono
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           mkdir -p /tmp/out
           PES6_CAPTURE=/tmp/out/ge_8_530.ppm PES6_CAPTURE_AT="3@200,4@700,4@2000,5@300,8@530" \
-            PES6_CAPTURE_PREFIX=/tmp/out/ge timeout 2400 tools/ref_match.sh > /tmp/out/ge.log 2>&1
+            PES6_CAPTURE_PREFIX=/tmp/out/ge timeout 3100 tools/ref_match.sh > /tmp/out/ge.log 2>&1
           echo "GE salida $?"; tail -n 15 /tmp/out/ge.log
           PES6_P6VK=1 PES6_P6VK_LOG=1 PES6_P6VK_CAPTURE=/tmp/out/p6vk_8_530.ppm \
-            timeout 2400 tools/ref_match.sh > /tmp/out/p6vk.log 2>&1
+            timeout 3100 tools/ref_match.sh > /tmp/out/p6vk.log 2>&1
           echo "P6VK salida $?"; grep -E '\[p6vk3d\]|render:' /tmp/out/p6vk.log | tail -n 15; tail -n 15 /tmp/out/p6vk.log
           python3 -c "import glob; from PIL import Image; [Image.open(p).save(p[:-3]+'png') for p in glob.glob('/tmp/out/*.ppm')]"
           rm -f /tmp/out/*.ppm
           ls -l /tmp/out
           test -f /tmp/out/p6vk_8_530.png
+
+      # El almacen de artefactos no siempre es accesible; las PNG van tambien a una rama.
+      - name: Publicar capturas en la rama p6vk-capturas
+        if: always()
+        run: |
+          set -euo pipefail
+          cd /tmp/out
+          for l in *.log; do tail -n 300 "$l" > "$l.tail" && mv "$l.tail" "$l"; done
+          git init -q -b p6vk-capturas
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "capturas $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" p6vk-capturas
 
       - name: Capturas
         if: always()

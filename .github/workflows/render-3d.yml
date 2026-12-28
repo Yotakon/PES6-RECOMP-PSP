@@ -190,7 +190,7 @@ jobs:
           ./build/render/game_bridge_test build/game_root build/game_bridge_inner.ppm --width 640 --height 480 --frames 2 --body-tex --inner
           test -s build/game_bridge_inner.ppm
           head -c 2 build/game_bridge_inner.ppm | grep -q P6
-          rm build/game_root/inner.txt
+          rm -f build/game_root/inner.txt build/game_root/config/inner.txt   # inner.c lo mueve a config/
           ./build/render/game_bridge_test build/game_root build/game_bridge_ball_orig.ppm --width 640 --height 480 --frames 2 --ball-orig
           test -s build/game_bridge_ball_orig.ppm
           head -c 2 build/game_bridge_ball_orig.ppm | grep -q P6
