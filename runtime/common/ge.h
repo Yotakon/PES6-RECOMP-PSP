@@ -55,6 +55,8 @@ void pes6_ge_gl_raster(int on);                     /* 0: software raster, GL pr
 void pes6_ge_gl_configure(int scale, int smooth_textures, int smooth_present);
 /* Vulkan: times the slot's vertex ring had to wait for the GPU (mid-frame wrap) and had to grow. */
 void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow);
+/* Cierra el cuadro del GE (flush/submit y contabilidad) sin blit a la ventana. */
+void pes6_ge_gl_flush_frame(void);
 int  pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h);
 void pes6_ge_gl_present_pixels(const uint32_t *rgba, int win_w, int win_h);
 void pes6_ge_gl_present_image(const uint32_t *rgba, int w, int h, int win_w, int win_h);   /* any size */
@@ -207,6 +209,7 @@ void pes6_ge_set_ball(pes6_ge_ball_fn fn);
 typedef int (*pes6_ge_body_fn)(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr, int nweights, const pes6_ge_mesh **mesh);
 void pes6_ge_set_body(pes6_ge_body_fn fn);
 #define PES6_ANY_TEX 0xFFFFFFFFu     /* pide la malla del jugador actual, sea cual sea la textura */
+#define PES6_GE_FACE_SLOT_HAIR 5u    /* trozo de un modelo adjunto (pelo): se captura/dibuja como original */
 /* Un trozo de la cabeza deformable del juego: direcciones [a32 bajos, a32 altos) y su ranura
  * (0 cabeza, 1 ojos, 2 cuencas y orejas, 3 boca). Sirve para pintar cada pieza de la malla del mod
  * con la textura y el desplazamiento de UV que el juego pone a la suya. */
@@ -240,6 +243,7 @@ void pes6_ge_set_overlay(pes6_ge_overlay_fn fn);
  * texture per call, in the same world/camera space as pes6_ge_pt. Only valid while the overlay
  * callback runs: the batch is drawn at once, so the caller may reuse its vertex array. */
 typedef struct { float x, y, z, u, v; uint32_t rgba; } pes6_ge_tpt;
+void pes6_ge_set_ground_decal(int on);      /* hilo del juego: empieza/acaba la capa de suelo */
 void pes6_ge_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pts, int count);
 
 /* The framebuffer format/stride the game last selected for drawing. */

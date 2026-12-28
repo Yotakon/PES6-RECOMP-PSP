@@ -448,6 +448,11 @@ static int by_name(const void *a, const void *b) {
 
 int pes6_stadiums_count(void) { return S.n; }
 const char *pes6_stadiums_name(void) { return S.sel >= 0 ? S.st[S.sel].name : NULL; }
+int pes6_stadiums_current_ps2(void) {
+    if (S.applied < 0 || S.applied >= S.n) return -1;
+    return S.st[S.applied].kind == 3 ? S.st[S.applied].ps2idx : -1;
+}
+
 /* Ruta del ultimo estadio: se guarda junto a los assets (assets/stadiums/last.txt). Si el
  * llamador pasa la carpeta mods heredada, se usa la raiz hermana. */
 static void stadiums_last_path(const char *root, char *out, size_t n) {
@@ -458,11 +463,6 @@ static void stadiums_last_path(const char *root, char *out, size_t n) {
     if (l > 5 && !strcmp(shared + l - 5, "/mods")) shared[l - 5] = 0;
     else if (!strcmp(shared, "mods")) snprintf(shared, sizeof shared, ".");
     snprintf(out, n, "%s/assets/stadiums/last.txt", shared);
-}
-
-int pes6_stadiums_current_ps2(void) {
-    if (S.applied < 0 || S.applied >= S.n) return -1;
-    return S.st[S.applied].kind == 3 ? S.st[S.applied].ps2idx : -1;
 }
 
 /* Sombras PS2 del estadio base de la PSP: las entradas 9581..9584 llevan en el bloque 3 la

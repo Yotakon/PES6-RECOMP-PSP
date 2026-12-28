@@ -79,6 +79,8 @@ PES6_HOOK(frustum_cull_pt, "EBOOT.elf", 0x08813934u, "renderer: frustum test of 
 
 /* camera: the view matrix from the camera's eye (0x089F64E0) and target (0x089F64F0) with
  * mat4_look_at, each frame (camera_frame); rules.c moves the eye back for a wider match camera */
+/* the ground layer drawn over the grass (team crests at the centre): P6VK takes its quads (p6vk3d.c) */
+PES6_HOOK(layer2d_draw_c_part_088356EC, "EBOOT.elf", 0x088356ECu, "ground decals: team crests on the pitch")
 PES6_HOOK(camera_build_view, "EBOOT.elf", 0x08839348u, "camera: view matrix from eye and target")
 
 /* main loop, after scene_dispatch: camera_frame, then the frame callback list (sky, players,

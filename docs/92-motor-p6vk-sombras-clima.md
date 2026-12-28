@@ -1,12 +1,3 @@
-# 92 — Motor P6VK: sombras, clima, rendimiento y estado
-
-> **Estado (27/12/2026):** el motor P6VK (controller `p6vk3d`, puente `render_bridge`,
-> `runtime/render`, sus pruebas y su integracion en el GE/hosts) se ha retirado de `main`
-> y se conserva completo en la rama **`p6vk-pendiente`** (commit `ec61033`), pendiente de
-> retomar. `main` juega con el GE de siempre, con el backend **Vulkan (`ge_vk.c`)** que ya
-> aporta lotes fijos P6M, skinning/gestos/tela en GPU, cache de texturas y present directo
-> sin lectura a CPU. Las secciones de abajo documentan el trabajo del motor en esa rama.
-
 # 92 — Motor gráfico P6VK: sombras y clima integrados (26/12/2026)
 
 El motor gráfico propio pasa a llamarse **P6VK** (Vulkan 1.1, P6M/P6PAK, común a
