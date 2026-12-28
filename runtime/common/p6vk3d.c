@@ -104,6 +104,12 @@ static int ensure_engine(void) {
     if (scale < 1) scale = 1;
     if (scale > 4) scale = 4;
     char err[512] = "";
+#if defined(PES6_USE_VK) || defined(__ANDROID__)
+    {   /* el dispositivo de ge_vk: el cuadro va a la pantalla sin pasar por memoria */
+        void *i, *ph, *d, *q; unsigned fam;
+        if (pes6_ge_vk_device(&i, &ph, &d, &q, &fam)) render_use_device(i, ph, d, q, fam);
+    }
+#endif
     render_engine *e = render_engine_create(base_w * scale, 272 * scale, err, sizeof err);
     if (!e) {
         if (g_fail_log++ < 3) fprintf(stderr, "[p6vk3d] no se pudo crear P6VK: %s\n", err);
@@ -156,6 +162,15 @@ static const uint8_t *render_stream(uint32_t fb, int *w, int *h) {
     /* sin primitivas ni contenido: el framebuffer es lo que escribio la CPU */
     if (!pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 1, scene_3d())) return NULL;
     char err[512] = "";
+    /* En el telefono la imagen va directa a la pantalla (PES6_P6VK_DIRECT=0: por memoria, como antes). */
+#ifdef __ANDROID__
+    static int direct = -1;
+    if (direct < 0) { const char *v = getenv("PES6_P6VK_DIRECT"); direct = !(v && *v == '0'); }
+#else
+    const int direct = 0;                /* las capturas de PC leen los pixeles */
+#endif
+    const int to_screen = direct && render_engine_shared(g_e);
+    render_engine_set_readback(g_e, !to_screen);
     const double t1 = ms_now();
     if (render_frame_scene_overlay(g_e, NULL, 0, ident, NULL, 0, err, sizeof err) != 0) {
         if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] cuadro fallido: %s\n", err);
@@ -165,6 +180,16 @@ static const uint8_t *render_stream(uint32_t fb, int *w, int *h) {
     int ew = 0, eh = 0;
     const uint8_t *px = render_engine_pixels(g_e, &ew, &eh);
     if (!px || ew <= 0 || eh <= 0) return NULL;
+    if (to_screen) {                     /* sin copia: show_job presenta la imagen */
+        sum[0] += t1 - t0; sum[1] += t2 - t1;
+        if (++frames == 300) {
+            fprintf(stderr, "[p6vk] ms por cuadro (directo): lotes %.2f, GPU %.2f\n", sum[0] / frames, sum[1] / frames);
+            sum[0] = sum[1] = sum[2] = 0; frames = 0;
+        }
+        if (w) *w = ew;
+        if (h) *h = eh;
+        return px;
+    }
     /* el alfa del framebuffer PSP es el stencil: en pantalla va opaco */
     const size_t n = (size_t)ew * (size_t)eh * 4u;
     if (n > cap) { uint8_t *p = (uint8_t *)realloc(out, n); if (!p) return NULL; out = p; cap = n; }
@@ -179,6 +204,12 @@ static const uint8_t *render_stream(uint32_t fb, int *w, int *h) {
     if (w) *w = ew;
     if (h) *h = eh;
     return out;
+}
+
+/* El cuadro recien dibujado esta en una imagen del mismo dispositivo que la pantalla. */
+unsigned long long pes6_p6vk3d_image(void) {
+    const char *v = getenv("PES6_P6VK_DIRECT");
+    return !(v && *v == '0') && render_engine_shared(g_e) ? render_engine_color_image(g_e) : 0;
 }
 
 const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {

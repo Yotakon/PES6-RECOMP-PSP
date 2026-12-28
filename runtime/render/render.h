@@ -19,6 +19,12 @@ typedef struct render_texture render_texture;
 
 /* Crea el motor con un target offscreen de width x height. PES6_VK_LIB fuerza el cargador
  * Vulkan (p. ej. /system/lib64/libvulkan.so en Termux). */
+/* Dispositivo ajeno (el de ge_vk): los motores creados despues lo usan y no lo destruyen, asi su
+ * imagen de color puede copiarse a la pantalla sin pasar por memoria. Handles como punteros. */
+void render_use_device(void *instance, void *physical, void *device, void *queue, unsigned family);
+int render_engine_shared(const render_engine *e);
+unsigned long long render_engine_color_image(const render_engine *e);   /* VkImage, TRANSFER_SRC, de abajo arriba */
+
 render_engine *render_engine_create(int width, int height, char *err, size_t errlen);
 /* Android: crea el motor con swapchain sobre un ANativeWindow* y permite presentar. */
 render_engine *render_engine_create_window(void *native_window, int width, int height, char *err, size_t errlen);

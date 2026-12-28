@@ -1937,7 +1937,9 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
     const uint8_t *p6 = pes6_p6vk3d_render(fb, &p6w, &p6h);
     if (p6) {
         pes6_ge_gl_flush_frame();
-        pes6_ge_gl_present_image((const uint32_t *)p6, p6w, p6h, g_w, g_h);
+        const unsigned long long img = pes6_p6vk3d_image();
+        if (img) pes6_ge_vk_present_foreign(img, p6w, p6h);
+        else pes6_ge_gl_present_image((const uint32_t *)p6, p6w, p6h, g_w, g_h);
     } else if (!pes6_ge_gl_present(fb, w, h) && pes6_ge_read_rgba(g_pixels, fb, stride, fmt) == 0) {
         pes6_ge_gl_present_pixels(g_pixels, w, h);
     }

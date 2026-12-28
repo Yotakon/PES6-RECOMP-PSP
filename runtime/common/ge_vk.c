@@ -2643,7 +2643,7 @@ static void vk_rot_quad(VkCommandBuffer cb) {
 
 /* Show a picture on the window: a GPU target (`t`) or w x h RGBA from memory, letterboxed to the
  * picture's shape and filtered. One command buffer: [upload], blit, present. */
-static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh) {
+static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh, VkImage foreign) {
     if (getenv("PES6_VK_STATS")) {
         static time_t t; static uint64_t a, b, c, d, e_;
         const time_t now = time(NULL);
@@ -2669,7 +2669,10 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     if (r == VK_ERROR_SURFACE_LOST_KHR) { pes6_vk_set_window(pes6_vk_window); return; }       /* the surface died: a new one */
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
     VkImage src;
-    if (rgba) {
+    if (foreign) {
+        src = foreign;
+        sw = w; sh = h;
+    } else if (rgba) {
         const VkDeviceSize bytes = (VkDeviceSize)w * (VkDeviceSize)h * 4;
         if (G.cpu_w != w || G.cpu_h != h) {
             vkDeviceWaitIdle(G.dev);
@@ -2699,6 +2702,11 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
         vkCmdCopyBufferToImage(cb, f->stage, src, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
         vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+    } else if (foreign) {
+        /* la dejo lista para copiar su motor, en esta misma cola */
+        vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
     } else {
         vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
@@ -2721,6 +2729,7 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; blit.srcSubresource.layerCount = 1;
     blit.dstSubresource = blit.srcSubresource;
     blit.srcOffsets[1].x = sw; blit.srcOffsets[1].y = sh; blit.srcOffsets[1].z = 1;
+    if (foreign) { blit.srcOffsets[0].y = sh; blit.srcOffsets[1].y = 0; }     /* P6VK dibuja de abajo arriba */
     blit.dstOffsets[0].x = bx; blit.dstOffsets[0].y = by;
     blit.dstOffsets[1].x = bx + bw; blit.dstOffsets[1].y = by + bh; blit.dstOffsets[1].z = 1;
     if (G.rot) {
@@ -2735,7 +2744,7 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     } else
     vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
                    G.smooth_present ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
-    if (!rgba)
+    if (!rgba && !foreign)
         vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
@@ -2974,19 +2983,29 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
 #endif
     gl_target *t = gl_find_target(display_addr, 0);
     if (!t || t->drawn_at + 30 < G.tick) return 0;
-    vk_present_picture(t, NULL, 0, 0, G.wide * G.scale, 272 * G.scale);
+    vk_present_picture(t, NULL, 0, 0, G.wide * G.scale, 272 * G.scale, VK_NULL_HANDLE);
     return 1;
 }
 
 void pes6_ge_gl_present_pixels(const uint32_t *rgba, int win_w, int win_h) {
     (void)win_w; (void)win_h;
-    vk_present_picture(NULL, rgba, 480, 272, 480, 272);
+    vk_present_picture(NULL, rgba, 480, 272, 480, 272, VK_NULL_HANDLE);
 }
 
 /* Any w x h RGBA picture (top row first), letterboxed and filtered to the window: the pre-game menu. */
 void pes6_ge_gl_present_image(const uint32_t *rgba, int w, int h, int win_w, int win_h) {
     (void)win_w; (void)win_h;
-    vk_present_picture(NULL, rgba, w, h, w, h);
+    vk_present_picture(NULL, rgba, w, h, w, h, VK_NULL_HANDLE);
+}
+
+void pes6_ge_vk_present_foreign(unsigned long long image, int w, int h) {
+    vk_present_picture(NULL, NULL, w, h, w, h, (VkImage)image);
+}
+
+int pes6_ge_vk_device(void **inst, void **phys, void **dev, void **queue, unsigned *family) {
+    if (!G.dev) return 0;
+    *inst = (void *)G.inst; *phys = (void *)G.phys; *dev = (void *)G.dev; *queue = (void *)G.queue; *family = G.qfam;
+    return 1;
 }
 
 /* The w x h top-left part of a target, as RGBA, into G.rbuf_map (top row first). */

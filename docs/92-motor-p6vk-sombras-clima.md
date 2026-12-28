@@ -507,3 +507,9 @@ La 1.1.89-beta, probada en un Adreno 650: paneles sin dibujar en el arranque, ba
 partido a 25-30 fps (hilo del GE al 70-77 %). En PC (llvmpipe) los menus salen igual que con el GE, asi
 que esos fallos no se reproducen aqui. Vuelve el dibujo de la 1.1.88; `PES6_P6VK=1` en
 `config/env.txt` activa P6VK para seguir probando.
+
+## Cuadro directo a la pantalla (28/12/2026)
+
+P6VK usa el dispositivo Vulkan de ge_vk y su imagen se copia (volteada) a la pantalla en la GPU: ya no
+baja a memoria, se copia en CPU y se vuelve a subir. `PES6_P6VK_DIRECT=0` vuelve al camino anterior.
+Falta: la CPU aun espera a la GPU al terminar el cuadro, y las transformaciones siguen en CPU.

@@ -59,6 +59,8 @@ void pes6_ge_vb_stats(unsigned *wrap, unsigned *grow);
 void pes6_ge_gl_flush_frame(void);
 int  pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h);
 void pes6_ge_gl_present_pixels(const uint32_t *rgba, int win_w, int win_h);
+int pes6_ge_vk_device(void **inst, void **phys, void **dev, void **queue, unsigned *family);
+void pes6_ge_vk_present_foreign(unsigned long long image, int w, int h);       /* imagen de P6VK, sin copia a memoria */
 void pes6_ge_gl_present_image(const uint32_t *rgba, int w, int h, int win_w, int win_h);   /* any size */
 void pes6_ge_gl_set_wide_max(int max);   /* widescreen (widescreen.h): targets this many PSP pixels across */
 void pes6_ge_gl_set_wide(int w);         /* ... and this frame's width, 480 .. max */

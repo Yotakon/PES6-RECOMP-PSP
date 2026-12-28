@@ -174,6 +174,7 @@ struct render_engine {
     VkCommandPool cmdpool;
     VkCommandBuffer cmd;
     VkImage color_img;
+    int external;                  /* dispositivo de ge_vk */
     VkDeviceMemory color_mem;
     VkImageView color_view;
     VkImage depth_img;
@@ -412,6 +413,13 @@ static int begin_once(render_engine *e, char *err, size_t errlen) {
     r = p_vkBeginCommandBuffer(e->cmd, &bi);
     if (r != VK_SUCCESS) return fail(err, errlen, "vkBeginCommandBuffer (%d)", (int)r);
     return 0;
+}
+
+static struct { VkInstance inst; VkPhysicalDevice phys; VkDevice dev; VkQueue queue; uint32_t qfam; } g_ext;
+
+void render_use_device(void *instance, void *physical, void *device, void *queue, unsigned family) {
+    g_ext.inst = (VkInstance)instance; g_ext.phys = (VkPhysicalDevice)physical;
+    g_ext.dev = (VkDevice)device; g_ext.queue = (VkQueue)queue; g_ext.qfam = family;
 }
 
 static int submit_wait(render_engine *e, char *err, size_t errlen) {
@@ -675,10 +683,10 @@ static void destroy_engine_resources(render_engine *e) {
             if (e->acquire_sem) p_vkDestroySemaphore(e->dev, e->acquire_sem, NULL);
             p_vkDestroySwapchainKHR(e->dev, e->sc, NULL);
         }
-        p_vkDestroyDevice(e->dev, NULL);
+        if (!e->external) p_vkDestroyDevice(e->dev, NULL);
     }
     if (e->surf && e->inst) p_vkDestroySurfaceKHR(e->inst, e->surf, NULL);
-    if (e->inst) p_vkDestroyInstance(e->inst, NULL);
+    if (e->inst && !e->external) p_vkDestroyInstance(e->inst, NULL);
     free(e->pixels);
     free(e);
 }
@@ -986,7 +994,10 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     VkInstanceCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
                                 .enabledExtensionCount = window ? 2u : 0u,
                                 .ppEnabledExtensionNames = window ? iext : NULL };
-    VkResult r = p_vkCreateInstance(&ii, NULL, &e->inst);
+    VkResult r = VK_SUCCESS;
+    e->external = g_ext.dev != VK_NULL_HANDLE && !window;
+    if (e->external) e->inst = g_ext.inst;
+    else r = p_vkCreateInstance(&ii, NULL, &e->inst);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateInstance (%d)", (int)r); return NULL; }
 #ifdef __ANDROID__
     if (window) {
@@ -999,6 +1010,8 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     (void)window;
 #endif
 
+    if (e->external) e->phys = g_ext.phys;
+    else {
     uint32_t np = 0;
     p_vkEnumeratePhysicalDevices(e->inst, &np, NULL);
     if (!np) { render_engine_destroy(e); fail(err, errlen, "render: no hay dispositivo Vulkan"); return NULL; }
@@ -1007,6 +1020,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     p_vkEnumeratePhysicalDevices(e->inst, &np, devs);
     e->phys = devs[0];
     free(devs);
+    }
     VkPhysicalDeviceProperties props;
     p_vkGetPhysicalDeviceProperties(e->phys, &props);
     if (props.limits.maxPushConstantsSize < sizeof(render_pc)) {
@@ -1014,9 +1028,12 @@ static render_engine *engine_create(int width, int height, void *window, char *e
         fail(err, errlen, "render: push constants %u < 128", props.limits.maxPushConstantsSize);
         return NULL;
     }
-    fprintf(stderr, "render: %s, Vulkan %u.%u\n", props.deviceName,
-            VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion));
+    fprintf(stderr, "render: %s, Vulkan %u.%u%s\n", props.deviceName,
+            VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion),
+            e->external ? " (dispositivo de ge_vk)" : "");
 
+    if (e->external) e->qfam = g_ext.qfam;
+    else {
     uint32_t nq = 0;
     p_vkGetPhysicalDeviceQueueFamilyProperties(e->phys, &nq, NULL);
     VkQueueFamilyProperties *qp = nq ? (VkQueueFamilyProperties *)malloc((size_t)nq * sizeof *qp) : NULL;
@@ -1035,8 +1052,11 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     }
     free(qp);
     if (e->qfam == UINT32_MAX) { render_engine_destroy(e); fail(err, errlen, "render: no hay cola grafica"); return NULL; }
+    }
     p_vkGetPhysicalDeviceMemoryProperties(e->phys, &e->mem);
 
+    if (e->external) { e->dev = g_ext.dev; e->queue = g_ext.queue; }
+    else {
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
                                    .queueFamilyIndex = e->qfam, .queueCount = 1, .pQueuePriorities = &prio };
@@ -1048,6 +1068,7 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     r = p_vkCreateDevice(e->phys, &di, NULL, &e->dev);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateDevice (%d)", (int)r); return NULL; }
     p_vkGetDeviceQueue(e->dev, e->qfam, 0, &e->queue);
+    }
     if (e->surf && make_swapchain(e, width, height, err, errlen) != 0) {
         render_engine_destroy(e);
         return NULL;
@@ -2356,6 +2377,9 @@ int render_engine_present(render_engine *e, char *err, size_t errlen) {
         return fail(err, errlen, "vkQueuePresentKHR (%d)", (int)r);
     return 0;
 }
+
+int render_engine_shared(const render_engine *e) { return e && e->external; }
+unsigned long long render_engine_color_image(const render_engine *e) { return e ? (unsigned long long)e->color_img : 0; }
 
 void render_engine_set_readback(render_engine *e, int on) { if (e) e->readback = on != 0; }
 
