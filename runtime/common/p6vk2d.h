@@ -13,6 +13,8 @@ int pes6_p6vk2d_need_texture(uint64_t key);
 void pes6_p6vk2d_texture(uint64_t key, const uint32_t *abgr, int w, int h);
 /* Borrado de color del bufer `fb` (direccion VRAM): empieza su lista 2D. */
 void pes6_p6vk2d_clear(uint32_t fb);
+void pes6_p6vk2d_bad(uint32_t fb);       /* este cuadro tiene algo sin soporte */
+int pes6_p6vk2d_complete(uint32_t fb);   /* 1: la lista tiene la pantalla entera */
 /* `v` son triangulos sueltos (nv multiplo de 3). */
 void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2d_vert *v, uint32_t nv);
 /* Entrega al motor la lista 2D del bufer mostrado; `wide` es el ancho del cuadro en pixeles PSP. */

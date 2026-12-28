@@ -8,6 +8,7 @@ layout(location = 3) in flat vec3 v_fog_rgb;
 layout(location = 0) out vec4 out_color;
 void main() {
     vec4 c = texture(tex, v_uv) * v_col;
+    if (c.a < 1.0 / 255.0) discard;    /* transparente: ni color ni profundidad (alpha test > 0 del GE) */
     c.rgb = mix(v_fog_rgb, c.rgb, v_fog);
     out_color = c;
 }

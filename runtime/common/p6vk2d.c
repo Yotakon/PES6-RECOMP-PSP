@@ -17,6 +17,7 @@ typedef struct { pes6_p6vk2d_state st; uint32_t first, count; } batch2d;
 typedef struct {
     uint32_t fb;
     int valid;
+    int full, bad;      /* empezo con borrado de color / algo que la capa no sabe dibujar */
     uint32_t nv, nb;
     pes6_p6vk2d_vert v[MAX_VERT];
     batch2d b[MAX_BATCH];
@@ -71,13 +72,23 @@ static list2d *list_of(uint32_t fb, int make) {
     if (!g_list[free_slot]) g_list[free_slot] = (list2d *)malloc(sizeof(list2d));
     list2d *l = g_list[free_slot];
     if (!l) return NULL;
-    l->fb = fb; l->valid = 1; l->nv = l->nb = 0;
+    l->fb = fb; l->valid = 1; l->nv = l->nb = 0; l->full = l->bad = 0;
     return l;
 }
 
 void pes6_p6vk2d_clear(uint32_t fb) {
     list2d *l = list_of(fb, 1);
-    if (l) l->nv = l->nb = 0;
+    if (l) { l->nv = l->nb = 0; l->full = 1; l->bad = 0; }
+}
+
+void pes6_p6vk2d_bad(uint32_t fb) {
+    list2d *l = list_of(fb, 1);
+    if (l) l->bad = 1;
+}
+
+int pes6_p6vk2d_complete(uint32_t fb) {
+    const list2d *l = list_of(fb, 0);
+    return l && l->full && !l->bad && l->nv > 6;   /* algo mas que el fondo del borrado */
 }
 
 void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2d_vert *v, uint32_t nv) {
@@ -86,6 +97,7 @@ void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2
     if (l->nv + nv > MAX_VERT || l->nb >= MAX_BATCH) {
         static int told;
         if (!told++) fprintf(stderr, "[p6vk2d] lista 2D llena (%u vertices, %u lotes)\n", l->nv, l->nb);
+        l->bad = 1;
         return;
     }
     memcpy(l->v + l->nv, v, (size_t)nv * sizeof *v);
@@ -141,7 +153,7 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide) {
                 render_overlay_vertex *o = &ov[b->first + t + m];
                 o->x = (s->x - 240.0f) * k / half;
                 o->y = 1.0f - s->y / 136.0f;     /* el objetivo se lee de abajo arriba */
-                o->z = 0.0f; o->u = s->u; o->v = s->v;
+                o->z = b->st.depth ? 1.0f - s->z / 65535.0f : 0.0f; o->u = s->u; o->v = s->v;
                 o->r = (float)(s->col & 0xFF) / 255.0f;
                 o->g = (float)((s->col >> 8) & 0xFF) / 255.0f;
                 o->b = (float)((s->col >> 16) & 0xFF) / 255.0f;
@@ -151,6 +163,7 @@ int pes6_p6vk2d_submit(render_engine *e, uint32_t fb, int wide) {
         render_overlay_batch *d = &ob[nb];
         memset(d, 0, sizeof *d);
         d->verts = ov + b->first;
+        d->depth_test = b->st.depth ? 2 : 0;
         d->count = b->count - b->count % 3u;
         if (b->st.tex_key && !(d->tex = engine_tex(e, &b->st))) continue;
         /* recorte en pixeles del objetivo (filas invertidas) */

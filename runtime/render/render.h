@@ -73,7 +73,7 @@ typedef struct {
     const render_overlay_vertex *verts;
     uint32_t count;                 /* multiplo de 3 */
     const render_texture *tex;      /* NULL = blanca */
-    int depth_test;                 /* 1: contra el depth buffer de la escena */
+    int depth_test;                 /* 1: contra el depth buffer de la escena; 2: ademas lo escribe */
     int fog;                        /* 1: mezclar con fog_rgb segun el factor de cada vertice */
     float fog_rgb[3];
     int scissor, sc_x, sc_y, sc_w, sc_h;  /* recorte en pixeles del objetivo (scissor=1) */

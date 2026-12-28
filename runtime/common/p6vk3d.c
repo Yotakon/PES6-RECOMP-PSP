@@ -118,10 +118,47 @@ static int ensure_engine(void) {
     return 1;
 }
 
+/* Menus: P6VK los dibuja si toda la pantalla salio por la capa 2D; si no, sigue el GE. */
+static int g_menu, g_menu_good;
+
+int pes6_p6vk3d_menu_scene(void) {
+    return g_enabled && psp_mem.ram && !scene_3d();
+}
+
+void pes6_p6vk3d_menu_fail(uint32_t fb) {
+    pes6_p6vk2d_bad(fb & 0x1FFFFF);
+    if (g_menu) g_owners = 0;               /* lo que queda del cuadro lo pinta el GE */
+    g_menu_good = 0;
+}
+
+static const uint8_t *render_menu(uint32_t fb, int *w, int *h) {
+    static const float ident[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
+    g_have_px = 0;
+    if (!pes6_p6vk2d_complete(fb & 0x1FFFFF)) g_menu_good = 0;
+    else if (g_menu_good < 2) g_menu_good++;
+    if (g_menu_good < 2 || !ensure_engine()) { g_owners = 0; g_menu = 0; return NULL; }
+    pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w);
+    char err[512] = "";
+    if (render_frame_scene_overlay(g_e, NULL, 0, ident, NULL, 0, err, sizeof err) != 0) {
+        if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] menu fallido: %s\n", err);
+        g_owners = 0; g_menu = 0; g_menu_good = 0;
+        return NULL;
+    }
+    int ew = 0, eh = 0;
+    const uint8_t *px = render_engine_pixels(g_e, &ew, &eh);
+    if (!px || ew <= 0 || eh <= 0) { g_owners = 0; g_menu = 0; return NULL; }
+    g_owners = 1; g_menu = 1;
+    if (w) *w = ew;
+    if (h) *h = eh;
+    return px;
+}
+
 const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {
     if (w) *w = 0;
     if (h) *h = 0;
+    if (pes6_p6vk3d_menu_scene()) return render_menu(fb, w, h);
     if (!scene_3d()) { g_owners = 0; g_have_px = 0; return NULL; }
+    g_menu = 0; g_menu_good = 0;
     const uint32_t sc = pes6_scene(), fr = psp_read32(PES6_SCENE_FRAME);
     if (!ensure_engine()) return NULL;
     if (g_have_px && sc == g_last_sc && fr == g_last_fr && (fb & 0x1FFFFF) == g_last_fb) {
@@ -181,5 +218,5 @@ const uint8_t *pes6_p6vk3d_render(uint32_t fb, int *w, int *h) {
 }
 
 int pes6_p6vk3d_owns3d(void) {
-    return g_owners && scene_3d();
+    return g_owners && (g_menu ? !scene_3d() : scene_3d());
 }

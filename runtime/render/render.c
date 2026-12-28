@@ -199,7 +199,7 @@ struct render_engine {
     VkDeviceMemory qvmem;
     void *qvmap;
     uint32_t max_quads;
-    VkPipeline pipe_ov, pipe_ov_nz;
+    VkPipeline pipe_ov, pipe_ov_nz, pipe_ov_zw;
     VkPipelineLayout pl_ov;
     VkShaderModule vs_ov, fs_ov;
     VkBuffer ovbuf;
@@ -590,7 +590,7 @@ static int make_pipeline_overlay(render_engine *e, int depth_test, VkPipeline *o
                                                 .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
     VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
                                                  .depthTestEnable = depth_test ? VK_TRUE : VK_FALSE,
-                                                 .depthWriteEnable = VK_FALSE,
+                                                 .depthWriteEnable = depth_test == 2 ? VK_TRUE : VK_FALSE,
                                                  .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL };
     VkPipelineColorBlendAttachmentState ba = { .blendEnable = VK_TRUE,
                                                .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
@@ -626,6 +626,7 @@ static void destroy_engine_resources(render_engine *e) {
         if (e->pipe2d) p_vkDestroyPipeline(e->dev, e->pipe2d, NULL);
         if (e->pipe_ov) p_vkDestroyPipeline(e->dev, e->pipe_ov, NULL);
         if (e->pipe_ov_nz) p_vkDestroyPipeline(e->dev, e->pipe_ov_nz, NULL);
+        if (e->pipe_ov_zw) p_vkDestroyPipeline(e->dev, e->pipe_ov_zw, NULL);
         if (e->pl_ov) p_vkDestroyPipelineLayout(e->dev, e->pl_ov, NULL);
         if (e->vs_ov) p_vkDestroyShaderModule(e->dev, e->vs_ov, NULL);
         if (e->fs_ov) p_vkDestroyShaderModule(e->dev, e->fs_ov, NULL);
@@ -1135,7 +1136,8 @@ static render_engine *engine_create(int width, int height, void *window, char *e
 
     if (make_pipeline2d(e, err, errlen) != 0 ||
         make_pipeline_overlay(e, 1, &e->pipe_ov, err, errlen) != 0 ||
-        make_pipeline_overlay(e, 0, &e->pipe_ov_nz, err, errlen) != 0) {
+        make_pipeline_overlay(e, 0, &e->pipe_ov_nz, err, errlen) != 0 ||
+        make_pipeline_overlay(e, 2, &e->pipe_ov_zw, err, errlen) != 0) {
         render_engine_destroy(e); return NULL;
     }
     e->ovcap = 65536;   /* 22 sombras LOD0 (786 v) + balon + clima */
@@ -2120,7 +2122,7 @@ static void draw_overlay_batches(render_engine *e, const render_overlay_batch *b
     for (uint32_t i = 0; i < nbatches; i++) {
         const render_overlay_batch *b = &batches[i];
         if (b->count < 3) continue;
-        const VkPipeline want = b->depth_test ? e->pipe_ov : e->pipe_ov_nz;
+        const VkPipeline want = b->depth_test == 2 ? e->pipe_ov_zw : b->depth_test ? e->pipe_ov : e->pipe_ov_nz;
         if (want != *ovp) { p_vkCmdBindPipeline(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, want); *ovp = want; }
         const VkDescriptorSet set = b->tex ? b->tex->set2d : e->white.set2d;
         p_vkCmdBindDescriptorSets(e->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e->pl_ov, 0, 1, &set, 0, NULL);
