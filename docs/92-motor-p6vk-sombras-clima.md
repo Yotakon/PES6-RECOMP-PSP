@@ -500,3 +500,10 @@ Sin cubrir: framebuffers y videos escritos por la CPU y copias de bloques a VRAM
   cuadro medido. Menus y resto de modos siguen con la cuenta del GE. `PES6_P6VK_HWBLEND=0` la apaga.
 - No es identica: el GE mezcla y guarda en 5551 con tramado; aqui se mezcla en 8888. En la secuencia
   8@720..900, 94 % de pixeles a 8 niveles o menos (maximo 42). Aprobada por el usuario con video.
+
+## P6VK apagado por defecto (28/12/2026)
+
+La 1.1.89-beta, probada en un Adreno 650: paneles sin dibujar en el arranque, banderas cortadas y
+partido a 25-30 fps (hilo del GE al 70-77 %). En PC (llvmpipe) los menus salen igual que con el GE, asi
+que esos fallos no se reproducen aqui. Vuelve el dibujo de la 1.1.88; `PES6_P6VK=1` en
+`config/env.txt` activa P6VK para seguir probando.

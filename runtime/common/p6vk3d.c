@@ -48,7 +48,9 @@ static void ground_layer_hook(void) {
 
 void pes6_p6vk3d_init(const char *root) {
     const char *e = getenv("PES6_P6VK");
-    g_enabled = !(e && *e == '0');
+    /* Apagado salvo PES6_P6VK=1: en el telefono (1.1.89-beta, Adreno 650) faltaba dibujo en el
+     * arranque y el partido iba a 25-30 fps, porque transforma en CPU. */
+    g_enabled = e && *e && *e != '0';
     g_owners = 0;
     if (!g_enabled) return;
     snprintf(g_root, sizeof g_root, "%s", root && *root ? root : ".");
