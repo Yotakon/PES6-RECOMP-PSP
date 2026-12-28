@@ -8,6 +8,7 @@
 int pes6_p6vk2d_need_texture(uint64_t key);
 void pes6_p6vk2d_texture(uint64_t key, const uint32_t *abgr, int w, int h);
 void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2d_vert *v, uint32_t nv);
+int pes6_p6vk2d_texture_opaque(uint64_t key);   /* 1: todos los texeles (y niveles) con alfa 255 */
 void pes6_p6vk2d_clear(uint32_t fb);     /* lo anterior de este framebuffer queda tapado */
 void pes6_p6vk2d_reset(void);            /* cambia el modo (menu / partido): listas vacias */
 /* Prepara los lotes del framebuffer fb. keep = 1 (menus): van sobre el contenido guardado del

@@ -218,7 +218,7 @@ struct render_engine {
     VkDescriptorSet p2d_set;
     VkPipelineLayout p2d_pl;
     VkShaderModule p2d_vs, p2d_fs;
-    VkPipeline p2d_pipe[16];
+    VkPipeline p2d_pipe[32];
     VkBuffer p2d_vbuf;
     VkDeviceMemory p2d_vmem;
     void *p2d_vmap;

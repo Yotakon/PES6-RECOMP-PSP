@@ -11,7 +11,7 @@
 #define MAX_FB    4
 #define MAX_VERT  (1u << 19)         /* lo que cabe en el bufer del motor (p2d.inc.c) */
 
-typedef struct { uint64_t key; uint32_t *px; int w, h; render_texture *rt; uint64_t used; } tex2d;
+typedef struct { uint64_t key; uint32_t *px; int w, h, opaque; render_texture *rt; uint64_t used; } tex2d;
 typedef struct { pes6_p6vk2d_state st; uint32_t first, count; } batch2d;
 typedef struct {
     uint32_t fb;
@@ -58,6 +58,14 @@ void pes6_p6vk2d_texture(uint64_t key, const uint32_t *abgr, int w, int h) {
     if (!t->px) return;
     memcpy(t->px, abgr, n);
     t->key = key; t->w = w; t->h = h; t->used = ++g_tick;
+    t->opaque = 1;
+    for (size_t i = 0; i < n / 4u; i++)
+        if (abgr[i] >> 24 != 255u) { t->opaque = 0; break; }
+}
+
+int pes6_p6vk2d_texture_opaque(uint64_t key) {
+    const tex2d *t = find_tex(key);
+    return t && t->opaque;
 }
 
 static list2d *list_of(uint32_t fb, int make) {

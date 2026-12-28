@@ -471,3 +471,13 @@ assets PS2/P6M). Referencia de comparación: `PES6_GPU=0` (GE por software).
 - Fase 4: assets nuevos uno por uno (estadio, cuerpos, caras, balón).
 
 Sin cubrir: framebuffers y videos escritos por la CPU y copias de bloques a VRAM.
+
+## Fase 2, paso 1: lo opaco sin leer el destino (28/12/2026)
+
+- Medido en partido: casi todos los vertices 3D llegan con la mezcla activa, y el lector del destino
+  obliga a separar solapes con posiciones de pantalla calculadas en CPU.
+- Con mezcla "alfa de la fuente", textura y vertices con alfa 255, el resultado es exactamente la
+  fuente: se dibuja sin leer el destino, escribiendo solo RGB (el alfa/stencil queda).
+- 8@560: imagen P6VK identica pixel a pixel; 1410 -> 1306 dibujos en el cuadro medido.
+- Falta: transformar en GPU (huesos, luz, niebla) lo que va por este camino; lo que mezcla de
+  verdad sigue necesitando las posiciones en CPU.

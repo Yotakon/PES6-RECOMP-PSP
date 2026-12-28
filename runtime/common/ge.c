@@ -3449,6 +3449,7 @@ static void draw_timed(uint32_t arg) {
 }
 
 extern int pes6_p6vk2d_need_texture(uint64_t key) __attribute__((weak));
+extern int pes6_p6vk2d_texture_opaque(uint64_t key) __attribute__((weak));
 extern void pes6_p6vk2d_texture(uint64_t key, const uint32_t *abgr, int w, int h) __attribute__((weak));
 extern void pes6_p6vk2d_clear(uint32_t fb) __attribute__((weak));
 extern void pes6_p6vk2d_prim(uint32_t fb, const pes6_p6vk2d_state *st, const pes6_p6vk2d_vert *v,
@@ -3584,6 +3585,18 @@ static void p6vk2d_capture(const draw_ctx *c, uint32_t type, uint32_t n) {
             }
             pes6_p6vk2d_texture(st.tex_key, px, c->tex.w, rows);
             free(px);
+        }
+    }
+    /* Mezcla "alfa de la fuente" con alfa 255 en todo el lote: el resultado es el color de la fuente y
+     * el alfa del destino (stencil) no cambia. No hace falta leer el destino ni separar solapes. */
+    if (stream && !c->clear && g->blend && !g->write_mask && g->blend_eq == 0 && g->blend_a == 2 &&
+        g->blend_b == 3 &&
+        (!g->textured || !g->tex_alpha || pes6_p6vk2d_texture_opaque(st.tex_key))) {
+        uint32_t a = 0xFF000000u;
+        for (uint32_t i = 0; i < n; i++) a &= g_verts[i].col;
+        if (a == 0xFF000000u) {
+            g->blend = 0;
+            if (g->fmt != 0) g->tp[1] |= P2D_KEEP_ALPHA;    /* 565 no guarda alfa: se escribe 255 */
         }
     }
     /* un borrado completo tapa todo lo anterior */

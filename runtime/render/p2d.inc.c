@@ -4,7 +4,7 @@
 #define P2D_MAXV  (1u << 19)
 
 static void p2d_destroy(render_engine *e) {
-    for (int i = 0; i < 16; i++) if (e->p2d_pipe[i]) p_vkDestroyPipeline(e->dev, e->p2d_pipe[i], NULL);
+    for (int i = 0; i < 32; i++) if (e->p2d_pipe[i]) p_vkDestroyPipeline(e->dev, e->p2d_pipe[i], NULL);
     if (e->p2d_pl) p_vkDestroyPipelineLayout(e->dev, e->p2d_pl, NULL);
     if (e->p2d_vs) p_vkDestroyShaderModule(e->dev, e->p2d_vs, NULL);
     if (e->p2d_fs) p_vkDestroyShaderModule(e->dev, e->p2d_fs, NULL);
@@ -61,9 +61,9 @@ static int p2d_init(render_engine *e, char *err, size_t errlen) {
     return 0;
 }
 
-/* Una tuberia por prueba de profundidad (8) y escritura (2). */
-static VkPipeline p2d_pipeline(render_engine *e, int zfunc, int zwrite) {
-    VkPipeline *slot = &e->p2d_pipe[(zfunc & 7) * 2 + (zwrite ? 1 : 0)];
+/* Una tuberia por prueba de profundidad (8), escritura (2) y conservar el alfa (2). */
+static VkPipeline p2d_pipeline(render_engine *e, int zfunc, int zwrite, int keep_alpha) {
+    VkPipeline *slot = &e->p2d_pipe[(zfunc & 7) * 2 + (zwrite ? 1 : 0) + (keep_alpha ? 16 : 0)];
     if (*slot) return *slot;
     /* la z de recorte esta invertida (1 - z/65535): las comparaciones de orden se dan la vuelta */
     static const VkCompareOp OP[8] = { VK_COMPARE_OP_NEVER, VK_COMPARE_OP_ALWAYS, VK_COMPARE_OP_EQUAL,
@@ -93,7 +93,7 @@ static VkPipeline p2d_pipeline(render_engine *e, int zfunc, int zwrite) {
         .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
     VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         .depthTestEnable = VK_TRUE, .depthWriteEnable = zwrite ? VK_TRUE : VK_FALSE, .depthCompareOp = OP[zfunc & 7] };
-    VkPipelineColorBlendAttachmentState ba = { .colorWriteMask = 15 };
+    VkPipelineColorBlendAttachmentState ba = { .colorWriteMask = keep_alpha ? 7 : 15 };
     VkPipelineColorBlendStateCreateInfo cb = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
         .attachmentCount = 1, .pAttachments = &ba };
     VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
@@ -151,7 +151,7 @@ static void p2d_draw(render_engine *e) {
     for (uint32_t i = 0; i < e->np2d; i++) {
         const render_p2d_batch *b = &e->p2d[i];
         if (b->count < 3 || b->count > P2D_MAXV - at || b->sc_w <= 0 || b->sc_h <= 0) continue;
-        const VkPipeline want = p2d_pipeline(e, b->zfunc, b->zwrite);
+        const VkPipeline want = p2d_pipeline(e, b->zfunc, b->zwrite, (b->st.tp[1] & P2D_KEEP_ALPHA) != 0);
         if (!want) continue;
         memcpy(dst + at, b->verts, (size_t)b->count * sizeof *dst);
         /* solo leen el destino los lotes con mezcla o mascara: tienen que ver lo ya escrito */
