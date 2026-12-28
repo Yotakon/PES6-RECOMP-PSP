@@ -271,6 +271,9 @@ Solo se lee; no se modifica ni se desprotege el ejecutable.
   prestado (`0x367`, devuelto al terminar) la repetición dibujaba la animación original.
 - Ahora cada clip ocupa un número vacío de la tabla del juego (`0x5A0` + fila de `g_moves`; `0x59A..0x5C9` están a cero). Se vuelven
   a poner en cada paso, con los cuatro clips cargados; su entrada `+4` es la del `0x367`.
+- (28/12/2026) Solo están puestos en juego (fase 4/1) y en repeticiones (`PES6_REPLAY_ON`); en las escenas se devuelven a cero, y
+  nunca se escribe sobre un número ocupado. Antes, en una tarjeta, jugadores y árbitro podían reproducir los clips de las fintas.
+  Sin probar en una tarjeta.
 - Probado en escritorio (arcoíris): adelante y atrás en el visor, cuadros 1..52. Sin probar: repeticiones guardadas vistas desde el menú.
 
 ## Variantes del comando arcoíris (0x1A)
@@ -600,3 +603,29 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 - Parado: `feint_doubletouch_0_3_000_sole` (`doble_toque_salto.mot`). Al trote (más de 8,8 km/h, sin R1): `feintrun_doubletouch_3_3_000_sole` (`doble_toque_salto_trote.mot`).
 - El `.ball` lleva solo los dos toques de `hit_data`. Desde el primero, el pie de encima arrastra el balón mientras avanza sobre el campo; al retroceder, el balón rueda hacia la posición del segundo toque.
 - Pendiente: en la de parado el segundo pie queda a unos 5 cm del balón.
+
+- 28/12/2026 (decisión del usuario): se quita la croqueta en diagonal (L1+L2). Quedan la normal/inversa (L1) y la de suela (L2); las dos son versiones de habilidad de PES 2021 (tipos 0x81/0x82 y 0x83/0x84).
+
+Versiones por Técnica (28/12/2026): cada habilidad tiene versión normal (menos de 90) y especial (90 o más). Croqueta L1: la normal es `feint_doubletouch_0_3_000` (anim 995, `doble_toque_basico.mot`), parado y al trote porque no hay clip básico en carrera en los archivos; la puede hacer cualquier jugador. La especial es `doble_toque_parado.mot` (anim 9329) parado y `doble_toque.mot` al trote (más de 8,8 km/h). La de suela (L2) sigue solo para regateadores.
+
+Orden guardada (28/12/2026): toda finta pide el balón a 0,4 m del jugador; si al pedirla está más lejos, la orden espera a que el mismo jugador lo alcance (1 s en todas). La anula que lo toque otro, rival o compañero.
+
+Primer toque de la especial parado (28/12/2026): el balón no sale hasta que una bota (tobillo a punta) lo toca, con 8 cuadros de clip como máximo. Al trote sin cambios (balón en movimiento; la bota sigue unos cm corta).
+
+## Túnel (PES 2021 comando 0x10, tipos 0x0F/0x10)
+
+- Control del port (acordado con el usuario): **L1 + stick derecho recto al frente** y soltar. La diagonal sigue siendo la croqueta. Acordados y sin implementar: sombrerito = L1 + stick derecho atrás; control levantar = R3 sostenido al recibir.
+- Animaciones: `tunel_parado.mot` (`feint_nutmeg_0_4_000`, anim 972) hasta 8,8 km/h; `tunel_trote.mot` (`feintrun_nutmeg_3_4_000`, anim 982) por encima. Un toque en el fotograma 10, blend_start 29.
+- Balón (`0x1407dfac0`, orden subtipo 4): el vector es la velocidad, recta y a ras: `0,1 × (2 × rand((99 − técnica)/2 + 30)/100 + (99 − técnica) × 0,004)` m por paso de 1/54 s (`0x14042d470`, `0x14351AE54`).
+- El jugador se ajusta para que el primer toque caiga en el balón (como la croqueta) y el balón sale cuando la bota lo alcanza.
+- Sin leer: la base 0,12 de `0x1407dfac0` cuando `jugador+0x245f` está en 4..13 (no se sabe qué es ese dato; el port usa 0,1).
+
+## Fintas de control (regla del usuario)
+
+- Solo al recibir un pase de un compañero para el jugador que controlas (hasta 5 s antes de que llegue).
+- R3 + stick izquierdo (la dirección es obligatoria). Cualquier toque de otro jugador anula la orden.
+- Primer R3: control. Por bajo, con el pie (anim 8000). Por alto, el pecho lo hace la animación del juego, entera y sin cortarla; al terminar, el balón cae a la rodilla (7765). Si el balón ya viene a la altura de la rodilla, va directo con ella.
+- Segundo R3 + dirección, antes de que acabe la animación del primer toque: el pie (feint_chapeau_meialua_0_3_180_sidenear_y4) lo pasa por encima del rival más cercano en esa dirección (6 m, 45°; cae 1,5 m detrás) o 3 m adelante.
+- Contacto adaptado al cuerpo del port: el balón se coloca con su superficie sobre la rodilla (a 83 cm) y sobre el pie (a 101 cm), hacia donde lo tiene PES 2021.
+- Vuelo con la física del port; cada toque empieza donde acaba el anterior. Valores del port: 1,1 s del último toque al césped, alcance de 1 m al balón, 6 cm de radio de la pierna.
+- El túnel es solo de balón por bajo.
