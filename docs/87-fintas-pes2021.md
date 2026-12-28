@@ -594,3 +594,9 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
   - normal/inversa (L1; diagonales `79,245` y `245,177`): primer toque 1,70/1,68 m en 14 pasos (velocidad 8524/8403), segundo toque en el cuadro 33 (`dir 0,15 0,99` / `0,59 0,81`, 6,53 m/s) y regate de salida 4,94 m/s durante 20 pasos. El rival (jugador 22) toca el balón en `v872` (tipo 10) en la prueba normal, tras los 10 pasos de protección.
   - diagonal (L1+L2; `79,245`): primer toque 1,28 m en 19 pasos (4886), segundo toque en el cuadro 42 (`dir -0,22 0,98`, 5,91 m/s), regate 4,94 m/s durante 22 pasos.
   - Capturados y unidos solo los tres lances en `/storage/emulated/0/Download/previa_croquetas_v3.mp4` (5,75 s, 960×540, 60 fps, zoom sobre el jugador, copia en `tmp/preview/previa_croquetas_v3.mp4`). Falta prueba en dispositivo.
+
+## Croqueta con suela en el port (27/12/2026)
+
+- Parado: `feint_doubletouch_0_3_000_sole` (`doble_toque_salto.mot`). Al trote (más de 8,8 km/h, sin R1): `feintrun_doubletouch_3_3_000_sole` (`doble_toque_salto_trote.mot`).
+- El `.ball` lleva solo los dos toques de `hit_data`. Desde el primero, el pie de encima arrastra el balón mientras avanza sobre el campo; al retroceder, el balón rueda hacia la posición del segundo toque.
+- Pendiente: en la de parado el segundo pie queda a unos 5 cm del balón.

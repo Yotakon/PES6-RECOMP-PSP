@@ -584,7 +584,6 @@ int pes6_chara_feet(int i, float out[2][16]) {
  * personaje dueno del nodo. En PSP, instance+0x1c es el numero de huesos; el rig vivo
  * esta en RIG_STRUCT (0x089AFF10): puntero a 19 matrices 4x4 (t1_00..t1_18). */
 void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix) {
-    (void)instance;
     if (!matrix) return;
     if (pes6_scene() != PES6_SCENE_MATCH) return;
     int idx = -1;
@@ -599,7 +598,12 @@ void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix
     const float *b13 = (const float *)psp_mem_ptr(mats + 13u * 64u, 64);
     const float *b16 = (const float *)psp_mem_ptr(mats + 16u * 64u, 64);
     wx_pose_store(idx, nm, b12, b13, b16);
-    if (b12 && b13) { mat4_mul_col(g_feet[idx][0], nm, b12); mat4_mul_col(g_feet[idx][1], nm, b13); }
+    /* The boots, for the feints: the instance's own bone array (+0x1c), which gives them where they are on the
+     * pitch; the live rig's translations do not. */
+    const uint32_t own = instance ? psp_read32(instance + 0x1cu) : 0u;
+    const float *f12 = own ? (const float *)psp_mem_ptr(own + 12u * 64u, 64) : NULL;
+    const float *f13 = own ? (const float *)psp_mem_ptr(own + 13u * 64u, 64) : NULL;
+    if (f12 && f13) { mat4_mul_col(g_feet[idx][0], nm, f12); mat4_mul_col(g_feet[idx][1], nm, f13); }
 }
 
 /* 0x99F490: disparadores de pies y balon en vivo. */
