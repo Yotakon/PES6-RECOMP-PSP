@@ -104,9 +104,6 @@ static VkPipeline p2d_pipeline(render_engine *e, int zfunc, int zwrite, int keep
         .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
         .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy,
         .layout = e->p2d_pl, .renderPass = e->rp, .subpass = 1 };
-#ifdef VK_EXT_rasterization_order_attachment_access
-    if (e->p2d_ordered) cb.flags = VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT;
-#endif
     if (p_vkCreateGraphicsPipelines(e->dev, VK_NULL_HANDLE, 1, &pci, NULL, slot) != VK_SUCCESS) *slot = VK_NULL_HANDLE;
     return *slot;
 }
@@ -151,14 +148,17 @@ static void p2d_draw(render_engine *e) {
     p_vkCmdPushConstants(e->cmd, e->p2d_pl, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(render_p2d_state), 16, geo);
     VkPipeline cur = VK_NULL_HANDLE;
     uint32_t at = 0;
+    int barrier = 0;
     for (uint32_t i = 0; i < e->np2d; i++) {
         const render_p2d_batch *b = &e->p2d[i];
+        barrier |= b->barrier;
         if (b->count < 3 || b->count > P2D_MAXV - at || b->sc_w <= 0 || b->sc_h <= 0) continue;
         const VkPipeline want = p2d_pipeline(e, b->zfunc, b->zwrite, (b->st.tp[1] & P2D_KEEP_ALPHA) != 0);
         if (!want) continue;
         memcpy(dst + at, b->verts, (size_t)b->count * sizeof *dst);
-        /* solo leen el destino los lotes con mezcla o mascara: tienen que ver lo ya escrito */
-        if (!e->p2d_ordered && (b->st.blend || b->st.write_mask)) {
+        /* p6vk2d.c marca donde una lectura del destino pisa algo aun sin barrera */
+        if (barrier) {
+            barrier = 0;
             VkMemoryBarrier mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                                    .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                                    .dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT };

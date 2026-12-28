@@ -52,11 +52,6 @@
 #define X(n) static PFN_vk##n p_vk##n;
 RENDER_VK_FUNCS(X)
 #undef X
-#ifdef VK_EXT_rasterization_order_attachment_access
-/* opcionales: sin ellas el 2D separa los solapes en la CPU */
-static PFN_vkEnumerateDeviceExtensionProperties p_vkEnumerateDeviceExtensionProperties;
-static PFN_vkGetPhysicalDeviceFeatures2 p_vkGetPhysicalDeviceFeatures2;
-#endif
 #ifdef __ANDROID__
 static PFN_vkCreateAndroidSurfaceKHR p_vkCreateAndroidSurfaceKHR;
 #endif
@@ -224,7 +219,6 @@ struct render_engine {
     VkPipelineLayout p2d_pl;
     VkShaderModule p2d_vs, p2d_fs;
     VkPipeline p2d_pipe[32];
-    int p2d_ordered;                 /* subpase 2D con acceso en orden de rasterizado */
     VkBuffer p2d_vbuf;
     VkDeviceMemory p2d_vmem;
     void *p2d_vmap;
@@ -269,11 +263,6 @@ static int vk_load(char *err, size_t errlen) {
     } while (0);
     RENDER_VK_FUNCS(X)
 #undef X
-#ifdef VK_EXT_rasterization_order_attachment_access
-    p_vkEnumerateDeviceExtensionProperties =
-        (PFN_vkEnumerateDeviceExtensionProperties)dlsym(h, "vkEnumerateDeviceExtensionProperties");
-    p_vkGetPhysicalDeviceFeatures2 = (PFN_vkGetPhysicalDeviceFeatures2)dlsym(h, "vkGetPhysicalDeviceFeatures2");
-#endif
 #ifdef __ANDROID__
     p_vkCreateAndroidSurfaceKHR = (PFN_vkCreateAndroidSurfaceKHR)dlsym(h, "vkCreateAndroidSurfaceKHR");
     if (!p_vkCreateAndroidSurfaceKHR) { fail(err, errlen, "render: falta vkCreateAndroidSurfaceKHR"); dlclose(h); return -1; }
@@ -976,40 +965,6 @@ static int make_swapchain(render_engine *e, int width, int height, char *err, si
     return 0;
 }
 
-/* La extension que da lectura del destino en orden de rasterizado (EXT o la de ARM, mismos valores),
- * o NULL. PES6_P6VK_ORDERED=0 la apaga. */
-static const char *ordered_access_ext(VkPhysicalDevice phys) {
-#ifdef VK_EXT_rasterization_order_attachment_access
-    const char *env = getenv("PES6_P6VK_ORDERED");
-    if ((env && *env == '0') || !p_vkEnumerateDeviceExtensionProperties || !p_vkGetPhysicalDeviceFeatures2)
-        return NULL;
-    uint32_t n = 0;
-    p_vkEnumerateDeviceExtensionProperties(phys, NULL, &n, NULL);
-    VkExtensionProperties *x = n ? (VkExtensionProperties *)malloc((size_t)n * sizeof *x) : NULL;
-    if (!x) return NULL;
-    p_vkEnumerateDeviceExtensionProperties(phys, NULL, &n, x);
-    const char *found = NULL;
-    for (uint32_t i = 0; i < n; i++) {
-        if (!strcmp(x[i].extensionName, "VK_EXT_rasterization_order_attachment_access")) {
-            found = "VK_EXT_rasterization_order_attachment_access";
-            break;
-        }
-        if (!strcmp(x[i].extensionName, "VK_ARM_rasterization_order_attachment_access"))
-            found = "VK_ARM_rasterization_order_attachment_access";
-    }
-    free(x);
-    if (!found) return NULL;
-    VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT f = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT };
-    VkPhysicalDeviceFeatures2 f2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f };
-    p_vkGetPhysicalDeviceFeatures2(phys, &f2);
-    return f.rasterizationOrderColorAttachmentAccess ? found : NULL;
-#else
-    (void)phys;
-    return NULL;
-#endif
-}
-
 static render_engine *engine_create(int width, int height, void *window, char *err, size_t errlen) {
     if (width < 16 || height < 16 || width > 4096 || height > 4096) {
         fail(err, errlen, "render: tamano invalido %dx%d", width, height);
@@ -1085,23 +1040,11 @@ static render_engine *engine_create(int width, int height, void *window, char *e
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
                                    .queueFamilyIndex = e->qfam, .queueCount = 1, .pQueuePriorities = &prio };
-    const char *dext[2];
-    uint32_t ndext = 0;
-    if (e->surf) dext[ndext++] = "VK_KHR_swapchain";
-    const char *ordered = ordered_access_ext(e->phys);
-    if (ordered) dext[ndext++] = ordered;
-    e->p2d_ordered = ordered != NULL;
-    fprintf(stderr, "render: 2D con lectura en orden de rasterizado: %s\n", ordered ? ordered : "no (solapes en CPU)");
+    const char *dext[1] = { "VK_KHR_swapchain" };
     VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
                               .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi,
-                              .enabledExtensionCount = ndext,
-                              .ppEnabledExtensionNames = ndext ? dext : NULL };
-#ifdef VK_EXT_rasterization_order_attachment_access
-    VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT rof = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT,
-        .rasterizationOrderColorAttachmentAccess = VK_TRUE };
-    if (ordered) di.pNext = &rof;
-#endif
+                              .enabledExtensionCount = e->surf ? 1u : 0u,
+                              .ppEnabledExtensionNames = e->surf ? dext : NULL };
     r = p_vkCreateDevice(e->phys, &di, NULL, &e->dev);
     if (r != VK_SUCCESS) { render_engine_destroy(e); fail(err, errlen, "vkCreateDevice (%d)", (int)r); return NULL; }
     p_vkGetDeviceQueue(e->dev, e->qfam, 0, &e->queue);
@@ -1152,9 +1095,6 @@ static render_engine *engine_create(int width, int height, void *window, char *e
         { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .inputAttachmentCount = 1,
           .pInputAttachments = &gr, .colorAttachmentCount = 1, .pColorAttachments = &gr,
           .pDepthStencilAttachment = &dr } };
-#ifdef VK_EXT_rasterization_order_attachment_access
-    if (e->p2d_ordered) sp[1].flags = VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT;
-#endif
     const VkPipelineStageFlags outz = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
         VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     const VkAccessFlags wr_cz = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
@@ -2041,8 +1981,6 @@ render_texture *render_texture_create_sampled(render_engine *e, const uint8_t *r
     p_vkUpdateDescriptorSets(e->dev, 1, &wr, 0, NULL);
     return t;
 }
-
-int render_engine_p2d_ordered(const render_engine *e) { return e && e->p2d_ordered; }
 
 void render_engine_size(const render_engine *e, int *w, int *h) {
     if (w) *w = e ? e->width : 0;

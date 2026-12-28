@@ -482,11 +482,14 @@ Sin cubrir: framebuffers y videos escritos por la CPU y copias de bloques a VRAM
 - Falta: transformar en GPU (huesos, luz, niebla) lo que va por este camino; lo que mezcla de
   verdad sigue necesitando las posiciones en CPU.
 
-## Fase 2, paso 2: solapes resueltos por la GPU (28/12/2026)
+## Fase 2 para Adreno 650 (Vulkan 1.1 sin extensiones, 28/12/2026)
 
-- Con `VK_EXT_rasterization_order_attachment_access` (o la de ARM) el fragment shader lee el destino
-  en orden de rasterizado: no hace falta partir los lotes ni barreras entre dibujos.
-- Sin la extension se sigue como antes. `PES6_P6VK_ORDERED=0` la apaga.
-- 8@560: 1306 -> 83 dibujos; imagen identica pixel a pixel (partido y menu 4@700); 0 VUIDs.
-- Con la extension ya no se necesitan posiciones de pantalla en CPU para ordenar: queda transformar
-  en GPU (huesos, luz, niebla).
+- Se quita la via `rasterization_order_attachment_access`: el 650 del proyecto no la usa.
+- Triangulo con mezcla "alfa de la fuente" y alfa 255 en vertices y en todos los texeles que puede
+  leer (todos los niveles): se dibuja opaco, solo RGB.
+- Barrera solo si un triangulo que lee el destino pisa algo escrito desde la anterior (tambien
+  entre lotes distintos).
+- 8@560: 1410 -> 869 dibujos, 415 barreras en el cuadro medido; imagen identica (partido y menu),
+  0 VUIDs.
+- Coste: el analisis en CPU sube alrededor de 1-2 ms por cuadro de partido en el PC de pruebas.
+  Falta medir en el telefono si lo ahorrado en el controlador lo compensa.
