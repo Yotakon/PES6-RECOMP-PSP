@@ -76,6 +76,7 @@ add_executable(game_bridge_test
     "${COMMON}/mesh.c"
     "${COMMON}/playerlist.c"
     "${COMMON}/inner.c"
+    "${COMMON}/confdir.c"
     "${COMMON}/p6mcloth.c"
     "${COMMON}/render_bridge.c"
     "${PES6_ROOT}/third_party/psprecomp/src/mem.c"

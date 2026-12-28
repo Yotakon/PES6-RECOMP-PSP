@@ -20,6 +20,8 @@ on:
       - 'runtime/common/png.c'
       - 'runtime/common/playerlist.c'
       - 'runtime/common/inner.c'
+      - 'runtime/common/confdir.c'
+      - 'runtime/render/CMakeLists.txt'
       - 'runtime/common/inner.h'
       - 'runtime/common/p6mcloth.c'
       - 'runtime/common/p6mcloth.h'
